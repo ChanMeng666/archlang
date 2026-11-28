@@ -21,7 +21,7 @@ import {
 } from "./geometry.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
 import { roomCorners } from "./geometry/room-ring.js";
-import { PointInterner, edgeEnd, edgeStart, wallBand } from "./geometry/band.js";
+import { PointInterner, edgeStart, wallBand } from "./geometry/band.js";
 import type { Point } from "./ast.js";
 import { SIDE_NORMAL } from "./algebra/d4.js";
 
@@ -116,10 +116,11 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
   const crossOf = (p: Point): number => (axis === "h" ? p.y : p.x);
   const profile: FacadeProfile = { segs: [], curves: [] };
   for (const w of walls) {
-    // Both ends of every edge of the wall's drawn band, so a curve's ends are read whichever
-    // way the loop runs (its bulge is not: a curve states no face coordinate here).
+    // Every vertex of the wall's drawn band: a loop is closed, so each vertex starts one edge,
+    // a curve's included (both of its ends, whichever way the loop runs; not its bulge, since a
+    // curve states no face coordinate here).
     const pts: Point[] = [];
-    for (const loop of wallBand(w, new PointInterner())) for (const e of loop) pts.push(edgeStart(e), edgeEnd(e));
+    for (const loop of wallBand(w, new PointInterner())) for (const e of loop) pts.push(edgeStart(e));
     for (const s of segmentsOfWall(w)) {
       if (s.arc) {
         // Closed-form band extremes (endpoints + any axis extreme inside the sweep),
