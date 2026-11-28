@@ -7,7 +7,10 @@
  * with `site`, may move its score). R3 (intimacy gradient), and the `zoning` subscore it feeds, read
  * it too where the street chooses the main entrance (`mainEntrance.basis === "street"`, PS0.10
  * step 2): R3 measures door depth from that entrance, and a turn under a fixed north can put another
- * door on the street side, or none. The frames are the equivariance oracle's own (`test/helpers/d4-oracle.ts`):
+ * door on the street side, or none. R38 (the entrance room, RM9.20), and the `circulation` subscore
+ * it feeds, read the room that entrance opens into, so they are set aside with R3 there: on
+ * `bungalow`, `courtyard-family` and `laneway-house` a turn under a fixed north names another front
+ * door, or none. The frames are the equivariance oracle's own (`test/helpers/d4-oracle.ts`):
  * P₀ is the example placed whole by `place … as g`, gP the same placement turned or mirrored, so
  * every id is `g.<id>` on both sides and the reports compare byte for byte.
  *
@@ -16,7 +19,8 @@
  * - north fixed (PS5.1b): the report with R12 and what it feeds (the `light` subscore, the total,
  *   the coverage weight) set aside, on every example and every turn and mirror; the validity
  *   verdict (and so the cap) is set aside too, because lint reads the compass on a `site` plan;
- *   and R3 with the `zoning` subscore wherever either side's main entrance is chosen by the street.
+ *   and R3 with the `zoning` subscore, and R38 with the `circulation` subscore, wherever either
+ *   side's main entrance is chosen by the street.
  *
  * One part of the report is compared under the translation only: `validity.drafting`, the
  * drafting-layer lint findings. `W_ANNOTATION_OVERLAP` (PS2.12) reads the drawn sheet, whose text
@@ -105,17 +109,20 @@ describe("taste() is invariant under translation and D4 (north carried)", () => 
   }
 });
 
-/** A report with R3 and the `zoning` subscore it feeds set aside (the street's compass reader). */
+/** A report with the main entrance's readers set aside where the street chooses it: R3 and the
+ *  `zoning` subscore it feeds, and R38 (RM9.20: the room the main entrance opens into) with its
+ *  skips and the `circulation` subscore it feeds. R14's and R16's own entries are still compared. */
 const withoutR3 = (r: TasteReport): TasteReport => ({
   ...r,
-  subscores: { ...r.subscores, zoning: null },
-  criteria: r.criteria.filter((c) => c.id !== "R3"),
+  coverage: { ...r.coverage, skipped: r.coverage.skipped.filter((s) => s.criterion !== "R38") },
+  subscores: { ...r.subscores, zoning: null, circulation: null },
+  criteria: r.criteria.filter((c) => c.id !== "R3" && c.id !== "R38"),
 });
 
 /** The turns and mirrors, north fixed. */
 const FIXED_NORTH_FRAMES = D4_TEST_ELEMENTS.filter((x) => x.name !== "e" && !x.translate);
 
-describe("with north fixed, every criterion but the compass readers (R12; R3 where the street chooses the entrance) is invariant under D4", () => {
+describe("with north fixed, every criterion but the compass readers (R12; R3 and R38 where the street chooses the entrance) is invariant under D4", () => {
   for (const rel of ELIGIBLE_EXAMPLES) {
     it(rel, () => {
       const ast = astOf(rel);

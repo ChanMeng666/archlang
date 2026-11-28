@@ -15,7 +15,11 @@
  * (wet-room stacking, product-roadmap RM1.2b item 2): {@link MEASURED_MAX}, now on
  * `examples/hillside-villa.arch` (5,958 for the eleven, plus R20's 246 on its two storeys and four
  * baths and WCs); `terrace-row` charges 6,164 (R20 costs 1 on a plan of one storey). The budget did not
- * move: 6,500,000 is 1,047 times the new maximum. If the corpus grows a plan that charges more,
+ * move: 6,500,000 is 1,047 times the new maximum. Re-measured with R38 (the entrance room,
+ * product-roadmap RM9.20): {@link MEASURED_MAX} is 6,351, still on `hillside-villa` (R38 costs 147
+ * there: its rooms on both storeys, and on the ground storey its names, rooms, edges and elements);
+ * `library` charges 6,350 and `terrace-row` 6,343. The budget did not move: 6,500,000 is 1,023 times
+ * the new maximum. If the corpus grows a plan that charges more,
  * this test names it: re-measure, and raise the budget only with the new measurement recorded here
  * and in `TASTE_BUDGET`'s doc comment.
  */
@@ -26,7 +30,7 @@ import { tasteCharges, tasteWork } from "../src/taste/index.js";
 import { TASTE_SOURCES, TASTE_WORLD } from "./helpers/taste-sources.js";
 
 /** The largest per-call charge over the corpus when the budget was set. */
-const MEASURED_MAX = { charge: 6204, file: "examples/hillside-villa.arch" };
+const MEASURED_MAX = { charge: 6351, file: "examples/hillside-villa.arch" };
 
 /** What room `i` of the probe is: a living room, a kitchen or a bedroom, in a fixed rotation. */
 const probeUse = (i: number): string => (i % 4 === 0 ? "living" : i % 4 === 1 ? "kitchen" : "bedroom");
@@ -149,6 +153,7 @@ describe("each criterion's declared cost bounds the work its judge counts", () =
       "R17",
       "R18",
       "R20",
+      "R38",
     ]);
     for (const r of rows) {
       // R20 compares storeys: on one it does nothing and costs 1 (its own probe is below).

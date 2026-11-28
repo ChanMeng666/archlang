@@ -1574,9 +1574,11 @@ ramp anchor.
 | R17 axis economy | geometry | distinct x and y lines of room and wall edges (lines within 100 mm are one) per room that is not circulation; four rooms or more | 2.5 → 1.5 | Brandão 2008 [S] |
 | R18 shape regularity | geometry | per bedroom, bath or kitchen, floor area ÷ the area of its minimum enclosing rectangle (a circle is skipped) | 0.75 → 0.9 | Alexander 191 [V]; ResPlan rectangularity p10 [prior] |
 | R20 wet stacking | zoning | on two or more storeys with a bath or WC, the share of those rooms whose floor overlaps, in plan, by more than 1 mm across, one on the nearest storey above or below that has one (read from the shapes, exactly, never the boxes; touching is never stacked; an overlap of 1 mm or less at a polygon's inside corner can read either way; a utility room is not read; one storey is not judged) | 0 → 1 | Scottish Government, *Conversion of traditional buildings: guidance*, 3.12.4 [V] |
+| R38 entrance room | circulation | the room the main entrance opens into, one door in: 0 when it is a living, dining or kitchen room with no entry, hall or circulation use, else 1 (the main entrance is the one `describe` names; on a tie, every tied door, and a tie whose doors read differently is not judged; a room written `uses living entry` is an entrance room; a storey with no living, dining or kitchen room, and a studio whose one habitable room is the room entered, are not judged; homes only) | — | Alexander, *A Pattern Language*, 130 [V] |
 
 A criterion that cannot judge (no entrance, nothing to compare, an upper storey, a building that
-reads as non-residential for R6, R11 and R12, a plan of one storey for R20) says so with
+reads as non-residential for R6, R11, R12 and R38, a plan of one storey for R20, a front door
+that cannot be named for R38) says so with
 `assessable: false` and a `reason`, and is left out of the total, never counted as a pass;
 `coverage.weight` says how much of the profile was judged. A criterion below 1 carries an
 `A_*` advice code. Rooms are named by label in `message`; ids appear only in
@@ -1586,6 +1588,13 @@ R20 (`A_WET_UNSTACKED`) is advice about plumbing runs, not a defect: baths and W
 stack are legal, `lint` never reports them, and the language has no fact for a pipe wall or a duct.
 To make a stack a checked statement of the plan, write `keep stacked` on the room
 ([Edit one room](edit-one-room.md#keep-a-wet-room-over-the-one-below)).
+
+R38 (`A_NO_ENTRANCE_ROOM`) is advice about arrival, not a defect: a front door straight into
+the living room is legal, and `lint` never reports it (a front door into a bedroom, bath or WC
+is `W_ENTRANCE_INTO_PRIVATE`'s). It reads one door in because a plan's rooms are its only areas:
+the source, pattern 130, gives no depth for the indoor part of the entrance room, and no
+foyer size is assumed for any country. A living room that is meant to be the entrance room says
+so with `uses living entry`.
 
 **The validity cap.** While default-profile `lint` reports a warning from a *validity* rule,
 the total is capped at 0.5 (`capped: true`, the value before the cap in `uncapped`), so a plan
@@ -1601,17 +1610,17 @@ A hall → bath → bedroom → living chain, abridged to its first criterion:
   "profile": "generic",
   "ok": true,
   "score": 0.5,
-  "uncapped": 0.6875,
+  "uncapped": 0.7431,
   "capped": true,
   "validity": { "pass": false, "warnings": 6,
                 "codes": ["W_ROOM_NO_FIXTURE", "W_CIRCUITOUS_PATH", "W_ROOM_VIA_PRIVATE"],
                 "drafting": { "warnings": 0, "codes": [] } },
   "advisory": [],
   "coverage": { "rooms": 5, "classified": 5, "unclassified": [],
-                "weight": { "assessable": 10, "total": 12 },
+                "weight": { "assessable": 11, "total": 13 },
                 "skipped": [{ "criterion": "R6", "reason": "too-few-items" },
                             { "criterion": "R20", "reason": "too-few-items" }] },
-  "subscores": { "circulation": 0.3334, "zoning": 0.5, "light": 1,
+  "subscores": { "circulation": 0.5556, "zoning": 0.5, "light": 1,
                  "geometry": 0.9167, "furnishing": null, "facade": null },
   "criteria": [
     { "id": "R3", "name": "intimacy-gradient", "subscore": "zoning", "kind": "taste",

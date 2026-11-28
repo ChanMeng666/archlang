@@ -161,6 +161,7 @@ describe("the report", () => {
       "R17",
       "R18",
       "R20",
+      "R38",
     ]);
   });
 
@@ -169,7 +170,8 @@ describe("the report", () => {
     expect(r.validity.codes).toContain("W_ROOM_VIA_PRIVATE");
     expect(r.capped).toBe(true);
     expect(r.score).toBe(0.5);
-    expect(r.uncapped).toBe(0.6875);
+    // RM9.20 (was 0.6875): R38 reads the chain's front door into its hall as 1, in circulation.
+    expect(r.uncapped).toBe(0.7431);
   });
 
   it("a drafting-layer warning is listed and never caps", () => {
@@ -230,8 +232,9 @@ describe("the report", () => {
     const t = tasteWithBudget(read(`${CHAIN}.arch`), {}, 0);
     expect(t.score).toBeNull();
     expect(t.criteria.every((c) => !c.assessable && c.reason === "taste-budget")).toBe(true);
-    expect(t.coverage.skipped.map((s) => s.reason)).toEqual(Array(12).fill("taste-budget"));
-    expect(t.coverage.weight).toEqual({ assessable: 0, total: 12 });
+    // RM9.20 (was 12): one more criterion, R38.
+    expect(t.coverage.skipped.map((s) => s.reason)).toEqual(Array(13).fill("taste-budget"));
+    expect(t.coverage.weight).toEqual({ assessable: 0, total: 13 });
   });
 });
 
@@ -578,10 +581,104 @@ describe("each criterion's acceptance line (design §3)", () => {
     });
   });
 
+  describe("R38: the room the main entrance opens into", () => {
+    /** A one-bedroom flat: a hall beside the living room, the front door on `front`'s outside wall. */
+    const flat = (living: string, front: string, bedroom = 'label "Bedroom" uses bedroom'): string =>
+      [
+        'plan "Flat" {',
+        "  units mm",
+        "  grid 100",
+        '  room id=r_hall at (0,0) size 2000x4000 label "Hall" uses hall',
+        `  room id=r_living at (2000,0) size 4000x4000 ${living}`,
+        `  room id=r_bed at (2000,4000) size 4000x3000 ${bedroom}`,
+        "  walls from rooms exterior 200 partition 100",
+        `  door id=d_front on ${front}.top at center width 900`,
+        "  door id=d_hall_living between r_hall and r_living at center width 900",
+        "  door id=d_living_bed between r_living and r_bed at 750 from start width 900",
+        "}",
+      ].join("\n");
+
+    it("a door straight into a living room or a kitchen scores 0; into a hall or a corridor, 1", () => {
+      const living = crit(corpus("r38-door-into-living"), "R38");
+      expect(living.measured).toEqual({ num: 0, den: 1 });
+      expect(living.score).toBe(0);
+      expect(living.advice).toBe("A_NO_ENTRANCE_ROOM");
+      expect(living.subscore).toBe("circulation");
+      expect(living.message).toBe(
+        'The main entrance opens straight into "Living", with no hall, foyer or entry between the door and the living space.',
+      );
+      expect(living.evidence).toEqual([
+        {
+          ids: ["d_front", "r_living"],
+          fact: "opens straight into a living, dining or kitchen room with no entry, hall or circulation use",
+        },
+      ]);
+      const hall = crit(corpus("r38-door-into-living.good"), "R38");
+      expect(hall.measured).toEqual({ num: 1, den: 1 });
+      expect(hall.advice).toBeNull();
+      expect(hall.message).toBe(
+        'The main entrance opens into "Hall", not straight into a living, dining or kitchen room.',
+      );
+      expect(hall.evidence).toEqual([
+        { ids: ["d_front", "r_hall"], fact: "opens into a room with an entry, hall or circulation use" },
+      ]);
+      expect(crit(corpus("r38-door-into-kitchen"), "R38").score).toBe(0);
+      expect(crit(corpus("r38-door-into-kitchen.good"), "R38").score).toBe(1);
+    });
+
+    it("the author's intent is the plan's: a living room that is also the entry passes", () => {
+      expect(crit(taste(flat('label "Living" uses living', "r_living")), "R38").score).toBe(0);
+      expect(crit(taste(flat('label "Living" uses living entry', "r_living")), "R38").score).toBe(1);
+      expect(crit(taste(flat('label "Living" uses living hall', "r_living")), "R38").score).toBe(1);
+    });
+
+    it("a studio's one room is not judged; a one-bedroom whose door opens into the living room is", () => {
+      // The landing room is the storey's only habitable room: there is no other room to screen.
+      const studio = flat('label "Studio" uses living kitchen bedroom', "r_living", 'label "Bath" uses bath');
+      expect(crit(taste(studio), "R38").reason).toBe("too-few-items");
+      expect(crit(taste(read("examples/one-room.arch")), "R38").reason).toBe("too-few-items");
+      const oneBed = crit(taste(read("examples/studio.arch"), { world: TASTE_WORLD }), "R38");
+      expect(oneBed.score).toBe(0);
+      expect(oneBed.message).toContain('"Living / Kitchen"');
+    });
+
+    it("no day room, an unclassified landing room, a non-residential plan: not judged", () => {
+      // A storey with no living, dining or kitchen room: a pass would be vacuous.
+      expect(crit(taste(flat('label "Study" uses office', "r_living")), "R38").reason).toBe("too-few-items");
+      const kitchen = 'label "Kitchen" uses kitchen';
+      expect(crit(taste(flat('label "Room"', "r_living", kitchen)), "R38").reason).toBe("no-uses");
+      expect(crit(taste(read("examples/clinic.arch"), { world: TASTE_WORLD }), "R38").reason).toBe("non-dwelling");
+    });
+
+    it("a tie is read door by door: all into a day room 0, all into a hall 1, split not judged", () => {
+      const row = crit(taste(read("examples/terrace-row.arch"), { world: TASTE_WORLD }), "R38");
+      expect(row.score).toBe(0);
+      expect(row.message).toBe(
+        'Each of the 4 doors that could be the front door opens straight into "Living", with no hall, foyer or entry between the door and the living space.',
+      );
+      expect(row.evidence).toHaveLength(4);
+      expect(crit(taste(read("examples/museum-wings.arch"), { world: TASTE_WORLD }), "R38").score).toBe(1);
+      // townhouse: one candidate opens into its hall, the other into a day room.
+      const town = taste(read("examples/townhouse.arch"), { world: TASTE_WORLD });
+      expect(crit(town, "R38").reason).toBe("no-main-entrance");
+      expect(town.coverage.skipped).toContainEqual({ criterion: "R38", reason: "no-main-entrance" });
+    });
+  });
+
   it("an upper storey is skipped for the depth readers, filed with its level", () => {
     const t = taste(read("examples/townhouse.arch"), { world: TASTE_WORLD });
     const upper = t.coverage.skipped.filter((s) => s.reason === "upper-storey");
-    expect(upper.map((s) => `${s.criterion}@${s.level}`)).toEqual(["R3@2", "R3@3", "R14@2", "R14@3", "R15@2", "R15@3"]);
+    // RM9.20: R38 reads the ground storey's front door only, so it files the upper ones too.
+    expect(upper.map((s) => `${s.criterion}@${s.level}`)).toEqual([
+      "R3@2",
+      "R3@3",
+      "R14@2",
+      "R14@3",
+      "R15@2",
+      "R15@3",
+      "R38@2",
+      "R38@3",
+    ]);
   });
 });
 
@@ -619,7 +716,9 @@ describe("arch score --taste (the CLI contract)", () => {
   it("prints a human summary line and exits 0", async () => {
     const r = await run(["score", `${CHAIN}.arch`, "--taste", "generic"]);
     expect(r.status).toBe(0);
-    expect(r.stdout).toBe("taste generic: 0.5 (capped; uncapped 0.6875) · judged 10/12 of the weight\n");
+    // RM9.20 (was "uncapped 0.6875 · judged 10/12"): R38 judges the chain's front door, which opens
+    // into its hall, 1, lifting the circulation subscore, and its weight is added.
+    expect(r.stdout).toBe("taste generic: 0.5 (capped; uncapped 0.7431) · judged 11/13 of the weight\n");
     expect(r.stderr).toContain("A_INTIMACY_INVERSION");
   }, 30000);
 
