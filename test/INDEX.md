@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-582 test files in `test/`, 306 `src` modules, 112 modules no test imports.
+583 test files in `test/`, 306 `src` modules, 112 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -37,7 +37,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/axes.ts` (1) — `axes`
 - `src/backends/ascii.ts` (10) — `axes`, `fence`, `furniture-curves-backends`, `opening`, `outdoor`, `room-floor`, `scene-path-prim`, `schedule` (+2)
 - `src/backends/error-svg.ts` (1) — `error-svg`
-- `src/backends/font.ts` (1) — `export-font-cjk`
+- `src/backends/font.ts` (2) — `export-font-cjk`, `font-url-bundlers`
 - `src/backends/png.ts` (2) — `export-font-cjk`, `wrapped-label-text`
 - `src/backends/svg.ts` (6) — `furniture-curves-backends`, `glyph-lib`, `scene-path-prim`, `scene`, `style`, `wrapped-label-text`
 - `src/catalog-fix.ts` (1) — `explain`
@@ -130,7 +130,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/impact.ts` (2) — `rectilinear-doors`, `rectilinear-rooms`
 - `src/import.ts` (39) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `block-stair-byte-identity`, `corner-window-byte-identity`, `dim-swap-reprint`, `dim-thickness-callout`, `drawing-budget` (+31)
 - `src/import/limits.ts` (1) — `openplan3d-malformed`
-- `src/index.ts` (436) — `acc-metadata`, `access-graph`, `access-policy`, `accessible-svg`, `af9-byte-identity`, `af9-fixes`, `agent-gallery`, `alias-match` (+428)
+- `src/index.ts` (437) — `acc-metadata`, `access-graph`, `access-policy`, `accessible-svg`, `af9-byte-identity`, `af9-fixes`, `agent-gallery`, `alias-match` (+429)
 - `src/input-limit.ts` (2) — `import-rooted`, `workspace-seams`
 - `src/intent-concepts.ts` (3) — `vocabulary-es-pt`, `vocabulary-living-dining`, `vocabulary-matcher-oracle`
 - `src/intent-feasibility.ts` (1) — `intent-infeasible`
@@ -428,6 +428,7 @@ The first sentence of each file's header comment.
 - `test/floor-materials-byte-identity.test.ts` — The floor words `timber`, `carpeting`, `stone` (`room … floor <word>`) and the `outdoor` kinds `sand`, `soil` (card RM8.7, design `docs/plans/product-roadmap/design/visual-language.md` §3): the byte-identity law, one...
 - `test/fmt-lossless.test.ts` — M.8 / AF6 — `arch fmt` prints every number literal losslessly: the text reads back as the same double, so a formatted plan compiles to the same drawing, facts and findings, and `fmt` stays a fixed point.
 - `test/font-cjk-pins.test.ts` — the CJK font package's version, its exact pin in the core, its files and its recorded SHA-256 are pinned on every PR (release.yml only checked the version at tag time)
+- `test/font-url-bundlers.test.ts` — The bundled-font lookup is opaque to a consumer's bundler, in the form that ships (backlog BND.1).
 - `test/footprint-any-placement.test.ts` — A catalogued footprint under every placement (card CO-2): `furniture wc in bath anchor right` and `furniture wc at (x,y)` may leave `size` out, as `against` always could, and a kind with no footprint is `E_FURN_SIZE`...
 - `test/format.test.ts` — T5.2 — `arch fmt` formatter.
 - `test/frame.test.ts` — frame algebra — signed permutation + translation; tp — mapping a point local → global; transformRect — a top-left + size box; transformDeg — carrying a fixture'…
