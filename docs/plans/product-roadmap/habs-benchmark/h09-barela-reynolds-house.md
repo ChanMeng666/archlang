@@ -58,5 +58,5 @@ Final `validate --strict`: not ok, 9 warnings.
 
 - Partial: 5 of about 20 spaces; the adobe plan is irregular enough (skewed rooms, varying 13-24 in walls, buttresses, splayed reveals) that one wing took the whole time box. Each remaining room needs four scaled corners and a thickness per wall.
 - The language expresses skewed adobe geometry well with explicit walls and polygon rooms; what is lost is per-wall thickness variation and reveal/buttress shape.
-- Possible defect for the roadmap: `dims auto overall` on this plan (open exterior ring, slanted runs) prints 10704.17 x 31541.12 mm for an 8864 x 14467 mm building and inflates the page about 12 times; repro = add `dims auto overall` back to the fixture. h18 (closed ring with slanted bays and an arc) prints near-correct values (11531 x 16456.06 vs bbox_outer 11594 x 16439).
+- Possible defect for the roadmap: `dims auto overall` on this plan (open exterior ring, slanted runs) prints 10704.17 x 31541.12 mm for an 8864 x 14467 mm building and inflates the page about 12 times; repro = add `dims auto overall` back to the fixture. Mechanism and a minimal plan: card RM9.37 (a near-axis but skewed wall; review round 1).
 - The break lines fall outside the written wing; a full fixture would need a break-line form or a note.

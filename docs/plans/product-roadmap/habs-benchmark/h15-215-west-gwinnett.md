@@ -1,6 +1,6 @@
 # h15 · 215 West Gwinnett Street (House), Savannah Victorian Historic District, Savannah, Chatham County, GA
 
-- HABS survey: GA-1169A (title block "Survey no. GA 1169A", "Sheet 2 of 2"; LOC call number HABS GA,26-SAV,53A-), sheet 2 of 2, "First Floor Plan, Parlor Level" + "Second Floor Plan"
+- HABS survey: GA-1169-A (survey number per the LOC record; the title block spells it "Survey no. GA 1169A", "Sheet 2 of 2"; LOC call number HABS GA,26-SAV,53A-), sheet 2 of 2, "First Floor Plan, Parlor Level" + "Second Floor Plan"
 - Commons: https://commons.wikimedia.org/wiki/File:First_Floor_Plan_and_Second_Floor_Plan_-_Savannah_Victorian_Historic_District,_215_West_Gwinnett_Street_(House),_Savannah,_Chatham_County,_GA_HABS_GA,26-SAV,53A-_(sheet_2_of_2).png
 - LOC: https://www.loc.gov/pictures/item/ga0086.sheet.00002a
 - Rights seen: Commons licence "Public domain", template PD-USGov-NPS

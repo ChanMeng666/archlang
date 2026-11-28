@@ -122,10 +122,10 @@ plan "Wolf House (HABS NC-412)" {
   furniture fireplace at (mm(604.5), mm(282)) size mm(18.5)x mm(136.7) rotate 90 label "Fireplace"
   furniture counter at (mm(336.9), mm(448)) size mm(223.8)x mm(28.75) rotate 180 label "Built-in cabinets"
   furniture wardrobe at (mm(200.5), mm(442.6)) size mm(42.6)x mm(34.15) rotate 180 label "Coat closet"
-  furniture vanity at (mm(316), mm(37.6)) size mm(20.9)x mm(113) rotate 90
+  furniture basin at (mm(316), mm(37.6)) size mm(20.9)x mm(113) rotate 90
   furniture wc at (mm(50.7), mm(391.25)) size mm(23)x mm(27)
   furniture shower at (mm(80.7), mm(391.25)) size mm(41.5)x mm(39)
-  furniture vanity at (mm(6.9), mm(460.5)) size mm(83)x mm(16.25) rotate 180
+  furniture basin at (mm(6.9), mm(460.5)) size mm(83)x mm(16.25) rotate 180
   furniture counter at (mm(696.8), mm(388.5)) size mm(48.5)x mm(36.9)
   furniture counter at (mm(745.3), mm(388.5)) size mm(25.2)x mm(115.3) rotate 90
   furniture counter at (mm(660), mm(593.5)) size mm(110.5)x mm(29.75) rotate 180

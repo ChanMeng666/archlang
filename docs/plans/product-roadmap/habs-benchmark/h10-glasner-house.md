@@ -1,10 +1,10 @@
 # h10 · W. A. Glasner House, 850 Sheridan Road, Glencoe, Cook County, IL
 
-- HABS survey: ILL-1098 (title block "SURVEY NO. ILL 1098"; LOC call number HABS ILL,16-GLENC,2-), sheet 2 of 4, "First Floor Plan"
+- HABS survey: IL-1098 (survey number per the LOC record on Commons; the title block spells it "SURVEY NO. ILL 1098"; LOC call number HABS ILL,16-GLENC,2-), sheet 2 of 4, "First Floor Plan"
 - Commons: https://commons.wikimedia.org/wiki/File:First_floor_plan_-_W._A._Glasner_House,_850_Sheridan_Road,_Glencoe,_Cook_County,_IL_HABS_ILL,16-GLENC,2-_(sheet_2_of_4).png
 - LOC: https://www.loc.gov/pictures/item/il0326.sheet.00002a
 - Rights seen: Commons licence "Public domain", template PD-USGov-NPS
-- Building: W. A. Glasner House (Frank Lloyd Wright; date not printed on this sheet); main floor of a house on a ravine (stairs DN to a lower level, none up); frame construction with stone fireplace wall and stone garden walls; octagonal study and octagonal bedroom; Glencoe, Illinois.
+- Building: W. A. Glasner House (Frank Lloyd Wright; the date of building is not printed on this sheet and the LOC record on Commons gives none, so it is unknown from the sources used); main floor of a house on a ravine (stairs DN to a lower level, none up); frame construction with stone fireplace wall and stone garden walls; octagonal study and octagonal bedroom; Glencoe, Illinois.
 - Drawing: drawn by "V.R.", July 1967 (gift of Rudolph J. & Elizabeth K. Nedved, Architects); scale 1/8" = 1'-0" with a graphic bar (50.3 px per foot on the 9586 px scan); **scale bar only**: no dimension, no room size. North arrow about 30° east of up.
 - Fixture: `h10-glasner-house.arch` · author time ~50 min · compile rounds 6 · strict-validate rounds 6 · **partial** (representative: the main rooms, both octagons, window ribbons as separate windows, a few fixtures; see Elements)
 

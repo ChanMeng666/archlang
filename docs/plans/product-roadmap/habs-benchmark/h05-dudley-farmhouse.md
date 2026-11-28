@@ -18,7 +18,8 @@
 | Utility, Dining, Kitchen, Bath, Back Porch, Company Room, Closet, Clo., Parent's Bedroom, 2 closets, Parlor | rooms (rectangular) | 12 | a | rooms on scaled centrelines |
 | Boys' Room (closet bites its corner), Stair Hall (Clo. bites its side) | rooms (non-rectangular) | 2 | a | rectilinear `room polygon` |
 | Dining / Kitchen / Back Porch open to one another (no wall on the sheet) | interior walls | 2 | a | `open between … width` = the full clear between the meeting walls (2800 / 1200 mm); a wider value is E_WALL_BETWEEN_WIDTH |
-| Hinged doors (exterior 3, interior 11) | doors (hinged) | 14 | a | `door on room.edge` / `door between`; one by point (`door at (x,y) … wall partition`) because the rooms share 3 runs |
+| Hinged doors (exterior 3, interior 11), where measured | doors (hinged) | 13 | a | `door on room.edge` / `door between`; one by point (`door at (x,y) … wall partition`) because the rooms share 3 runs |
+| Back-porch east door | doors (hinged) | 1 | b | refused by `E_OPENING_NIB` (scaled jamb 93.5 mm from the bath partition face); moved 7 mm south |
 | Pair of leaves on the Boys' closet | doors (other kinds) | 1 | a | `door double` |
 | Screen doors hung on the same openings as the front, back-porch and utility doors (second leaf swinging the other way) | doors (other kinds) | 3 | c | one door per opening; recorded in `notes` |
 | Windows (exterior), incl. ganged triples on the dining and kitchen north wall | windows | 18 | a | `window on room.edge at … from start` |

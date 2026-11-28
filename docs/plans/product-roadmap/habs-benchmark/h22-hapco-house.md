@@ -17,15 +17,17 @@
 | Bedrooms 103, 104 (104 with a north bump-out under "SLOPE AT CEILING"), closet, bathroom 105, hot water closet, kitchen 102, living room 101, garage 106 | rooms (rectangular) | 7 | a | rooms on wall lines (single-board walls: line = face) |
 | Bedroom 104 with its north bay | rooms (non-rectangular) | 1 | a | rectilinear `room polygon` |
 | Living room 101 and kitchen 102 with no wall between | other (open-plan room pair) | 1 | b | two rooms `open between`; the boundary (x = 15'-1.9", closet's west wall line) is the author's, not printed |
-| Hinged doors (leaf + arc) | doors (hinged) | 6 | a | `door between …` / `door on <room>.<edge>`; 5 moved by `E_OPENING_NIB` |
+| Hinged doors (leaf + arc) | doors (hinged) | 2 | a | `door between …` / `door on <room>.<edge>` |
+| Doors hard against a meeting wall: lanai–living, 104–living, 104–bath, kitchen–bath | doors (hinged) | 4 | b | refused by `E_OPENING_NIB`; moved 90, 96, 49 and 62 mm (Diagnostics) |
 | Screen door (second leaf swinging out onto the lanai at the living-room door) | doors (other kinds) | 1 | c | one opening carries one leaf; the outward screen leaf is not drawn |
-| Hot water closet, open front (no leaf drawn); garage front open to the dirt roadway | cased openings | 2 | a | `opening`; both narrowed by `E_OPENING_NIB` |
-| Windows (single sash between jamb blocks) | windows | 9 | a | `window on <room>.<edge> …` and one `window at (x,y)` (bedroom 104's main north wall, which `br104.top` does not name: the bay run is its outermost top) |
+| Hot water closet, open front (no leaf drawn); garage front open to the dirt roadway | cased openings | 2 | b | `opening`; both refused by `E_OPENING_NIB` and narrowed 60 and 42 mm (Diagnostics) |
+| Bedroom 103 north window | windows | 1 | b | refused by `E_OPENING_NIB`; moved 66 mm west (Diagnostics) |
+| Windows (single sash between jamb blocks) | windows | 8 | a | `window on <room>.<edge> …` and one `window at (x,y)` (bedroom 104's main north wall, which `br104.top` does not name: the bay run is its outermost top) |
 | Lanai 100 (wood deck under the roof, rail W and S, corner posts) | porches / verandas / open roofed space | 1 | b | `outdoor deck` labelled "100 Lanai": written as a `room` it left the whole house unreachable (see Diagnostics); no room number/area in `rooms[]`, rail not drawn |
 | Steps down from the lanai to grade ("DOWN"); concrete walk | outdoor ground | 2 | b | `outdoor paving` "Steps (down)" / "Concrete walk"; treads and arrow not drawn |
 | "GRASS AREA", "DIRT ROADWAY" | outdoor ground | 2 | c | unbounded on the sheet; left as nothing (no label without an area) |
 | Lanai posts, garage corner posts (crossed boxes) | columns / posts | 5 | a | `column` |
-| Bath: WC, vanity with oval basin; bedroom 103 wall basin; kitchen L counter with sink | kitchen and bath fixtures | 6 | b | `wc`, `vanity`, `basin`, two-plus-one `counter` pieces and `kitchen_sink`; the L's 45° corner and the dashed upper cabinets are lost |
+| Bath: WC, vanity with oval basin; bedroom 103 wall basin; kitchen L counter with sink | kitchen and bath fixtures | 6 | b | `wc`, `basin` (twice: the vanity unit at its cabinet size, review round 1; first written `vanity`, the dressing table), two-plus-one `counter` pieces and `kitchen_sink`; the L's 45° corner and the dashed upper cabinets are lost |
 | Dashed shelf/cabinet outlines (bedroom 103 basin surround, bedroom 104 NE, closet shelf, garage north) | built-ins | 4 | c | dashed = overhead; no form |
 | Exterior cabinet box on the garage's east wall ("EXTERIOR CABINET" in Section A) | built-ins | 1 | c | left out (outside the wall line; depth only scalable) |
 | "SLOPE AT CEILING" hatching (bedroom 104 bay, living/lanai) | other (ceiling slope hatch) | 3 | c | no ceiling form; `height` draws nothing |
@@ -71,7 +73,7 @@ Final `validate --strict`: not ok, 7 warnings.
 
 ## Notes
 
-- Single-wall (1") construction needs `exterior 25`; the language accepts it. The opening rule's 100 mm minimum is then the binding constraint: 8 of 17 openings (5 doors, 2 openings, 1 window) sit closer than that to a meeting wall on the sheet.
+- Single-wall (1") construction needs `exterior 25`; the language accepts it. The opening rule's 100 mm minimum is then the binding constraint: 7 of 17 openings (4 doors, 2 openings, 1 window; Diagnostics) sit closer than that to a meeting wall on the sheet and were refused.
 - An open roofed deck numbered as a room (100 Lanai) has no faithful form: as a `room` it needs walls (or `except`, which cut off the access graph), as `outdoor deck` it loses its room number and area.
 - Open-plan pairs (101/102) force an undrawn boundary whose position decides which room a window, door or warning belongs to (it moved `W_ROOM_TOO_SMALL` in and out).
 - The sections give heights (7'-10" plate, 16'-3 1/4" ridge) and post foundations; not written (plan only, `height` draws nothing).

@@ -21,7 +21,7 @@
 | Cased openings: dressing closet to the master, closets, family room to dining room, dining room to kitchen beside the spine | cased openings | 7 | a | `opening` x5 (4 placed by point), `open between` x2 |
 | Windows: master-bedroom glass between 4 posts, west windows in pairs, family-room glass, kitchen and dining glazing | windows | 25 | b | one `window` per bay; the posts and mullions are not drawn separately (see the W_OPENING_OVERLAP row) |
 | Fireplace in the spine, raised hearth | fireplaces / hearths / chimneys | 1 | b | `fireplace` sized to the hearth; the firebox is cut into the spine on the sheet, but it is drawn as a block in front of the 38" wall |
-| Bath: WC, corner shower (angled front), vanity; master bath: long vanity with basin | kitchen and bath fixtures | 4 | b | catalogued symbols; the shower's angled front is drawn square |
+| Bath: WC, corner shower (angled front), vanity; master bath: long vanity with basin | kitchen and bath fixtures | 4 | b | catalogued symbols; both basin units written as `basin` at the cabinet size (review round 1; first written `vanity`, the dressing table); the shower's angled front is drawn square |
 | Kitchen L counter, back counter (no sink or range drawn on the sheet) | kitchen and bath fixtures | 3 | a | `counter` x3 |
 | Built-in cabinets between the family room and the entry, coat-closet cabinet | built-ins | 2 | a | `counter` / `wardrobe`, labelled |
 | Detached storage building (16'-3" x 8'-3") | separate buildings | 1 | b | a room `except`ed from walls-from-rooms with `wall … around [storage]` (E_ROOMS_NOT_TILING otherwise) |
@@ -57,7 +57,7 @@ Rejections that forced a geometry change: none. E_ROOMS_NOT_TILING (1) forced a 
 | E_OPENING_NIB | 15 | rule too strict for a real building | glass and doors run to the corners of a small frame house, e.g. "its span x 8730-10668 leaves a jamb 3.5 mm from the face of the exterior wall" |
 | E_OPENING_NIB | 3 | real error (author) | the dining-room west wall was taken at its inner face (4.6" off); the hall-to-bath door and the kitchen's corner window were read 1" past the wall end |
 | E_WALL_BETWEEN_OPEN | 1 | real error (author) | a hand-typed spine stub on an edge declared `open`; replaced by a 38" derived wall with an opening below the spine |
-| W_FURNITURE_WALL_COLLISION / W_FURNITURE_OVERLAP | 3 | real error (author) | cabinets 32 mm and the coat closet 38 mm into walls (scaled 1"-1.5" too deep); basin laid over the counter (now a `vanity`); storage walls first written 4.6" (net +11%) |
+| W_FURNITURE_WALL_COLLISION / W_FURNITURE_OVERLAP | 3 | real error (author) | cabinets 32 mm and the coat closet 38 mm into walls (scaled 1"-1.5" too deep); basin laid over the counter (then a `vanity`, now a `basin` at the cabinet size); storage walls first written 4.6" (net +11%) |
 | W_OPENING_AT_JUNCTION | 15 | rule too strict for a real building | jambs 2-73 mm from a meeting wall: glass and doors set tight to corners and to the chimney spine |
 | W_OPENING_AT_JUNCTION | 3 | undecidable | the partition "stands inside its span" by 1, 12 and 21 mm: inside the ±0.5" scaling error |
 | W_OPENING_OVERLAP | 9 | rule too strict for a real building | "leaving a 61 mm pier between them, under the 100 mm of a mullion": the sheet's paired and ganged windows share 1.5"-3" mullions or posts |
@@ -65,17 +65,18 @@ Rejections that forced a geometry change: none. E_ROOMS_NOT_TILING (1) forced a 
 | W_PATH_TOO_NARROW (storage) / W_DOOR_CLEARANCE | 2 | rule too strict for a real building | "one of its two leaves, 613 mm": a 4'-5" pair of storage doors opened together |
 | W_DOOR_NEAR_CORNER | 1 | rule too strict for a real building | the bath door sits in the corner of the hall ("measures 0 mm"), as drawn |
 | W_FIXTURE_FLOATING | 1 | rule too strict for a real building | the kitchen counter's L arm is a peninsula: "not against a wall" by design |
-| W_ROOM_NO_FIXTURE (master bath) | 1 | rule too strict for a real building | "has no fixtures (WC, basin, shower…)": the drawn fixture is a vanity with basin, which the rule does not count; the sheet draws nothing else there |
-| W_ROOM_MISSING_DEFINING (bath: no basin) | 1 | rule too strict for a real building | the bath's vanity is drawn with a basin; a `vanity` is not counted as one |
+| W_ROOM_NO_FIXTURE (master bath) | 1 | real error (author) | "has no fixtures (WC, basin, shower…)": the basin unit was written as `vanity`, the catalogue's dressing table; rewritten as `basin` in review round 1, which clears it |
+| W_ROOM_MISSING_DEFINING (master bath) | 1 | undecidable | after the `basin` correction: "is furnished (basin) but has no bathtub or shower"; the sheet draws nothing else in the master bath |
+| W_ROOM_MISSING_DEFINING (bath: no basin) | 1 | real error (author) | the same word choice (`vanity` for the basin unit); cleared by `basin` in review round 1 |
 | W_ROOM_MISSING_DEFINING (kitchen: no sink, no stove) | 1 | undecidable | the sheet draws counters only |
 | W_ROOM_DISCONNECTED | 1 | undecidable | "Utility Closet … can't be entered": no door is legible on the sheet |
 
-Final `validate --strict`: not ok, 39 warnings.
+Final `validate --strict`: not ok, 38 warnings (39 before the review round 1 `basin` correction).
 
 ## Notes
 
 - `walls from rooms` assumes one connected building. A detached outbuilding drawn on the same plan needs `except` + `around`, and first produced 35 cascade errors.
 - E_OPENING_NIB again refuses most real glass-to-corner and door-to-corner conditions. Placing them by point keeps the geometry but moves them into 18 W_OPENING_AT_JUNCTION warnings.
-- `vanity` holds a basin on both real sheets (h11, h17), yet the bath rules count it as neither a basin nor a fixture.
+- The basin units were first written `vanity`; in the catalogue that word is a dressing table, and `spec.llm.md` does not gloss it. Rewritten as `basin` in review round 1.
 - With only six room sizes printed at 1:96, interior accuracy is about ±0.5"; three junction warnings sit inside that noise.
 - Partial: the roof outline, the full walk to the street and the other five views on the sheet are not written.

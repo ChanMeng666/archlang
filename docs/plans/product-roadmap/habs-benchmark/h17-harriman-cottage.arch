@@ -151,7 +151,7 @@ plan "Harriman Cottage (HABS NC-407-AA)" {
     furniture wc at (mm(298.6), mm(12.9)) size mm(27.3)x mm(20) rotate 270
     furniture basin at (mm(339.5), mm(6.5)) size mm(20.5)x mm(16.2)
     furniture shower at (mm(298.6), mm(44)) size mm(35.4)x mm(31)
-    furniture vanity at (mm(614.5), mm(176.45)) size mm(46.4)x mm(18)
+    furniture basin at (mm(614.5), mm(176.45)) size mm(46.4)x mm(18)
     furniture wc at (mm(670), mm(176.45)) size mm(19)x mm(28.5)
     furniture bathtub at (mm(591.8), mm(227.3)) size mm(66.4)x mm(36.9) rotate 180
     furniture shower at (mm(660), mm(229)) size mm(34.5)x mm(35.25)

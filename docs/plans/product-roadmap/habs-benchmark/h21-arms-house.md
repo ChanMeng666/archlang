@@ -18,10 +18,13 @@
 | Pilasters / wall thickenings at window piers (N wall of the NE bedroom; the east "bay" 1'-8 5/8" proud from 37'-10 1/2" to 59'-5", chain) | other (wall projections) | ~6 | c | one thickness per ring; projections not drawn, the east windows sit in the plain wall |
 | Six labelled rooms (Servant Bed Room, Bed Room x2, Office, Sitting Room, Bath Rooms) + hall, back-stair hall, passage, 2 closet groups | rooms (rectangular) | 8 | b | rectangles on scaled centrelines; closet groups merged |
 | Servant bed room + open back hall; NE bedroom wrapping the closets; central stair hall | rooms (non-rectangular) | 3 | b | rectilinear `room polygon`; the servant room's north alcove and closet (x 14–30 ft, y 1.7–7.4 ft) left out |
-| Hinged doors (leaf + arc) | doors (hinged) | 10 | a | `door between … at … from start/<room>.<edge>`; 2 moved by `E_OPENING_NIB` |
-| Doorless openings (hall–bedroom, hall–sitting, sitting–bedroom, hall–bedroom S, servant room–hall) | cased openings | 5 | a | `opening between`; 2 moved/narrowed by `E_OPENING_NIB` |
+| Hinged doors (leaf + arc) | doors (hinged) | 8 | a | `door between … at … from start/<room>.<edge>` |
+| Office–hall south door, bath–hall door | doors (hinged) | 2 | b | refused by `E_OPENING_NIB`; moved 122 and 137 mm north (Diagnostics) |
+| Doorless openings (hall–bedroom, hall–sitting, sitting–bedroom) | cased openings | 3 | a | `opening between` |
+| Doorless openings hall–bedroom S, servant room–hall | cased openings | 2 | b | refused by `E_OPENING_NIB`; narrowed 153 mm, moved 47 mm (Diagnostics) |
 | Closet and WC doors inside the merged closet groups | doors (hinged) | ~6 | c | partial: left out with the closets |
-| Windows (double-hung, in deep reveals) | windows | 14 | a | `window on <room>.<edge> at … from start`, positions from the printed chains; 2 changed by `E_OPENING_NIB` |
+| Windows (double-hung, in deep reveals) | windows | 12 | a | `window on <room>.<edge> at … from start`, positions from the printed chains |
+| North window over the hall (printed 7'-7"), servant room south window | windows | 2 | b | refused by `E_OPENING_NIB`; narrowed 239 mm, moved 3 mm (Diagnostics) |
 | Sitting-room fireplace (chimney mass in the west wall) | fireplaces / hearths / chimneys | 1 | b | `fireplace against sitting.left`, sized; the chimney mass is not drawn |
 | Chimney mass north of the office | fireplaces / hearths / chimneys | 1 | c | no firebox drawn; left out |
 | Back stair: two flights joined by winders at the head (U-turn) | stairs | 1 | b | two straight `stair`s; one turning stair with two winder quarters is refused (`E_STAIR_PIECES`: "must alternate flights and landings: piece 3 is a landing") |

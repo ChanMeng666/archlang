@@ -26,7 +26,8 @@
 | Fireplace (hatched masonry with brick hearth), living room | fireplaces / hearths / chimneys | 1 | b | `fireplace` 80.9" x 18.75" in the living room; the part of the mass behind the wall, the splayed firebox and the brick hearth are not drawn |
 | Attic stair: two treads, quarter-turn winders, flight north | stairs | 1 | b | turning `stair` (flight, landing `winders 4`, flight); the 2-tread bottom flight is shorter than it is wide, so it is written over the 22" of floor at the corridor door to keep it running E-W |
 | Exterior basement (areaway) stair, DN on the first floor and UP in the basement | stairs | 1 | a | `stair id=areaway` on both levels (dir down / dir up) = one vertical connection |
-| Bath fixtures: WC x2, basin, vanity with basin, tub, showers x2 | kitchen and bath fixtures | 7 | a | catalogued symbols |
+| Bath fixtures: WC x2, basin, tub, showers x2 | kitchen and bath fixtures | 6 | a | catalogued symbols |
+| Vanity cabinet with an inset basin (bath 2) | kitchen and bath fixtures | 1 | b | written as a `basin` at the cabinet's size (review round 1; first written `vanity`, the catalogue's dressing table); no basin-in-cabinet symbol |
 | Kitchen: one unlabelled box against the south wall; no sink or stove drawn | kitchen and bath fixtures | 1 | b | `counter`; what the box is is not said on the sheet |
 | Closets (6) | built-ins | 6 | a | closets as small `storage` rooms with doors |
 | Porch steps (N and S), areaway landing | outdoor ground | 3 | a | `outdoor paving` labelled |
@@ -75,7 +76,7 @@ Rejections that forced a geometry change: none. E_OPENING_NIB refused 9 relation
 | W_LEAF_ACROSS_DOORWAY | 2 | real error (building) | both linen-closet doors open into bath 2 across its bedroom doors (hinges read from the drawn arcs) |
 | W_WC_SIDE_CLEARANCE | 1 | real error (building) | "centreline 368 mm from an exterior wall" (scaled) |
 | W_ROOM_MISSING_DEFINING (kitchen) | 1 | undecidable | "no kitchen sink and no stove": the sheet draws none; the kitchen's fittings are not recorded |
-| W_ROOM_MISSING_DEFINING (bath 2) | 1 | rule too strict for a real building | "has no basin": the drawn vanity has an inset basin, but the rule does not count a `vanity` as a basin |
+| W_ROOM_MISSING_DEFINING (bath 2) | 1 | real error (author) | "has no basin": the basin unit was written as `vanity`, the catalogue's dressing table; rewritten as `basin` in review round 1, which clears it |
 | W_STAIR_NO_LANDING (basement, areaway foot) | 1 | real error (building) | "stands 634 mm past the bottom step … needs 775 mm": the areaway bottom is that tight (scaled) |
 | W_STAIR_NO_LANDING (attic stair foot) | 1 | real error (building) | the real foot has ~22" of floor at the corridor door, under the 889 mm the rule wants; written over (see stairs row) |
 | W_STAIR_NO_LANDING (areaway head, level 1) | 1 | undecidable | "there is no floor": the grade at the stair head is not drawn |
@@ -83,7 +84,7 @@ Rejections that forced a geometry change: none. E_OPENING_NIB refused 9 relation
 | W_STAIR_UNMATCHED | 1 | undecidable | the attic stair goes to a storey not on this sheet |
 | W_ANNOTATION_OVERLAP | 1 | rule too strict for a real building | the stair hall is filled by its stair, so its area figure has nowhere else to print |
 
-Final `validate --strict`: not ok, 37 warnings.
+Final `validate --strict`: not ok, 36 warnings (37 before the review round 1 `basin` correction).
 
 ## Notes
 

@@ -19,9 +19,11 @@
 | 45° corner walls of the parlor/master-bedroom/dining fireplace; patio's canted east end; bath linen-closet diagonal | non-orthogonal or curved walls | 3 | c | written square: rooms meet at a right-angled corner; diagonals not drawn |
 | Parlor, Master Bedroom, Stair Hall, Office, Closet (former outer office), Hallway 1, Bath, Den, Kitchen, unlabelled closet off the master bedroom | rooms (rectangular) | 10 | b | rooms on scaled centrelines; Stair Hall absorbs the under-stair closet and passage (x 18.6–23.65 ft), Hallway 1 written as a plain rectangle open to the Den |
 | Dining Room with canted bay | rooms (non-rectangular) | 1 | b | rectangle; bay floor lost (see above) |
-| Hinged doors, leaf + arc drawn | doors (hinged) | 11 | a | `door between … at … from start/<room>.<edge>` and `door on <room>.<edge>`; 4 moved by `E_OPENING_NIB` (Diagnostics) |
+| Hinged doors, leaf + arc drawn | doors (hinged) | 8 | a | `door between … at … from start/<room>.<edge>` and `door on <room>.<edge>` |
+| Hinged doors hard against a meeting wall: master-bedroom east, hallway–bath, kitchen–patio | doors (hinged) | 3 | b | refused by `E_OPENING_NIB`; moved 59, 83 and 72 mm (Diagnostics) |
 | Pair of small leaves, stair hall to dining (scaled 2'-2" overall) | doors (other kinds) | 1 | a | `door double` |
-| Leaf-less openings (bedroom–dining, parlor–stair hall, dining–hallway, den–kitchen, hallway–den) | cased openings | 5 | a | `opening between …`; hallway–den as `open between` (no wall) |
+| Leaf-less openings (bedroom–dining, parlor–stair hall, den–kitchen, hallway–den) | cased openings | 4 | a | `opening between …`; hallway–den as `open between` (no wall) |
+| Leaf-less opening dining–hallway | cased openings | 1 | b | refused by `E_OPENING_NIB`; moved 42 mm south (Diagnostics) |
 | Windows (single sash between trim blocks) | windows | 13 | a | `window on <room>.<edge> at … from start`; bay window `window at (x,y)` on the hand wall |
 | Dining-room bay | bay or oriel windows | 1 | b | see canted walls; the bay is not part of the room |
 | Diagonal corner fireplace (parlor side, hatched firebox) | fireplaces / hearths / chimneys | 1 | b | `fireplace in parlor anchor bottom-right flush`: axis-aligned (rotate takes 0/90/180/270 only) |

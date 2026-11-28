@@ -1,6 +1,6 @@
 # h13 · David Dexter House, Claremont, Sullivan County, NH
 
-- HABS survey: NH-10-CLAR-1 (LOC call number NH,10-CLAR,1-, item 28 "First floor plan"; LOC item nh0123); the image is a photograph of the measured drawing, the title block is not in the frame (delineator T. West per LOC/Commons credits)
+- HABS survey: NH-195 (survey number per the LOC record on Commons; LOC call number NH,10-CLAR,1-, item 28 "First floor plan"; LOC item nh0123); the image is a photograph of the measured drawing, the title block is not in the frame (delineator T. West per LOC/Commons credits)
 - Commons: https://commons.wikimedia.org/wiki/File:First_floor_plan_-_David_Dexter_House,_Claremont,_Sullivan_County,_NH_HABS_NH,10-CLAR,1-28.tif
 - LOC: https://www.loc.gov/pictures/item/nh0123.photos.104396p
 - Rights seen: Commons licence "Public domain", template PD-USGov-NPS
