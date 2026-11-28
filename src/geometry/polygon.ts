@@ -456,10 +456,10 @@ export function rectInsidePolygon(r: BBox, ring: readonly Point[]): boolean {
  * the budget's own rate: {@link import("../expr.js").MAX_EVAL_STEPS} is set on a loop iteration of
  * 14 steps in 2 µs, about 140 ns a step, and a read is a few comparisons with no allocation, 6 to
  * 20 ns over staircases, combs and round rooms alike. {@link polygonsOverlap}'s edge pairs also
- * measure a shared run (SR.26), which costs over the rate where many pairs are read: two combs of
- * 200 teeth slanting along one direction, interleaved half a pitch apart, read at about 700 ns a
- * step (about 100 ns before), an identical 720-gon about 220 ns, zigzag slabs a few mm apart about
- * 120 ns (backlog SR.26a). A count, never a time.
+ * measure a shared run (SR.26), after a `cross3` rejection that spares most pairs the measure:
+ * two combs of 200 teeth slanting along one direction, interleaved half a pitch apart, read at
+ * about 165 ns a step (about 100 ns before), over the rate (backlog SR.26a); an identical 720-gon
+ * about 95 ns, zigzag slabs a few mm apart about 35 ns. A count, never a time.
  */
 export const RING_READS_PER_STEP = 14;
 
@@ -565,17 +565,17 @@ function containmentReads(a: readonly Point[], b: readonly Point[], wa: Windowed
  * Exact, four closed-form cases: a properly crossing edge pair (two rings cutting through
  * each other), a vertex of one strictly inside the other (containment), an edge midpoint
  * strictly inside the other (a shared-edge pair where one ring's vertices all sit on the
- * boundary), or runs of edge both rings share, each longer than `eps` (and than
- * {@link VERTEX_EPS}, so two edges meeting end to end on one line share none), with the interiors
- * on the same side of every one (backlog SR.26: two identical outlines, or a rectangle filling one
- * arm of an L, have every vertex and midpoint on the other's boundary). The side is read from the
- * run's direction in each ring and the two windings: two rooms either side of a partition share
- * it running opposite ways when they wind alike. A ring that doubles back on one line (a spike or
- * a back-track, whose vertices {@link effectiveVertices} drops) shares such a run both ways, so
- * it reads as the effective ring the compiler accepts would, or as apart, when each way is longer
- * than `eps`. A spike drawn up in pieces of `eps` or less and back in one longer edge counts only
- * the way back, and can read as overlapping (backlog SR.26a). A winding is
- * read only when the caller passes `simple` (a ring refused as self-intersecting has none). The
+ * boundary), or a run of edge both rings share with the interiors on the same side, longer than
+ * `eps` (and than {@link VERTEX_EPS}, so two edges meeting end to end on one line share none),
+ * when no run longer than {@link VERTEX_EPS} has them on opposite sides (backlog SR.26: two
+ * identical outlines, or a rectangle filling one arm of an L, have every vertex and midpoint on
+ * the other's boundary). The side is read from the run's direction in each ring and the two
+ * windings: two rooms either side of a partition share it running opposite ways when they wind
+ * alike. A ring that doubles back on one line (a spike or a back-track, whose vertices
+ * {@link effectiveVertices} drops) shares such a run both ways, so it reads as the effective ring
+ * the compiler accepts would, or as apart, even when it goes up in pieces of `eps` or less and back
+ * in one longer edge. A winding is read only when the caller passes `simple` (a ring refused as
+ * self-intersecting has none). The
  * run says nothing of depth: a sliver thinner than `eps` along a shared run reads as overlapping,
  * as a shallow crossing does (backlog SR.26a). Each case reads only what reaches the window the
  * two boxes share ({@link overlapWindow}), so two round rooms that clip at a corner read a few
@@ -605,8 +605,16 @@ export function polygonsOverlap(
       if (segmentsProperlyCross(a1, a2, b1, b2) && !(sharedCurves && crossingAtAnEnd(a1, a2, b1, b2, eps))) return true;
       // A run of rounding (edges meeting end to end on one line) is no run, whatever `eps` is. One
       // side: alike windings with the edges running alike, or opposite ones with them opposed.
-      if (collinearOverlapLength(a1, a2, b1, b2, VERTEX_EPS) > Math.max(eps, VERTEX_EPS))
-        runs |= ((a2.x - a1.x) * (b2.x - b1.x) + (a2.y - a1.y) * (b2.y - b1.y)) * turns > 0 ? 1 : 2;
+      // `cross3` is twice the area b1 makes with a: past `VERTEX_EPS` times a's taxicab length, b1 is
+      // off a's line by more than that, so the run is not measured (two hypots and a call spared).
+      const run =
+        Math.abs(cross3(a1, a2, b1)) > VERTEX_EPS * (Math.abs(a2.x - a1.x) + Math.abs(a2.y - a1.y))
+          ? 0
+          : collinearOverlapLength(a1, a2, b1, b2, VERTEX_EPS);
+      // A run with the interiors on opposite sides vetoes past rounding; one on the same side counts
+      // past `eps` too, so a spike drawn up in pieces of `eps` or less still runs back down.
+      if (run > VERTEX_EPS)
+        runs |= ((a2.x - a1.x) * (b2.x - b1.x) + (a2.y - a1.y) * (b2.y - b1.y)) * turns > 0 ? +(run > eps) : 2;
     }
   }
   chargeRingReads(containmentReads(a, b, wa, wb));

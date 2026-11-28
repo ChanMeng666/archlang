@@ -78,6 +78,7 @@
  */
 
 import type { Point } from "../ast.js";
+import { polygonSignedArea2 } from "../geometry/polygon.js";
 
 /**
  * A point in the plan's frame, lifted: plan `x`/`y` in mm, `z` up from the lowest floor.
@@ -188,14 +189,8 @@ export function cameraFor(view: ViewName): Camera {
  * positive value is a *clockwise* loop as the reader sees it — which is the convention
  * {@link Camera.frontSign} is stated in.
  *
+ * It is {@link polygonSignedArea2}, the one shoelace sum, under this name.
+ *
  * @deprecated illustrative only; removed in 2.0 — ArchLang draws plans. See ADR 0021.
  */
-export function projectedArea2(pts: readonly Projected[]): number {
-  let s = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[i]!;
-    const b = pts[(i + 1) % pts.length]!;
-    s += a.x * b.y - b.x * a.y;
-  }
-  return s;
-}
+export const projectedArea2: (pts: readonly Projected[]) => number = polygonSignedArea2;

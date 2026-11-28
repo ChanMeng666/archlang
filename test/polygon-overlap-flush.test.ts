@@ -3,7 +3,7 @@
  * on the other's boundary (backlog SR.26). Two identical outlines and a rectangle filling one arm
  * of an L overlap; two rings that share only an edge or a vertex do not, and neither does a ring
  * that doubles back along the other's edge (a spike, a back-track), which the compiler accepts as
- * its effective ring; a spike drawn in pieces of `eps` or less is a pinned residue (SR.26a). For
+ * its effective ring, even a spike drawn in pieces of `eps` or less. For
  * each pair in the table the answer is the same whichever ring comes first and whichever way each
  * winds, at every `eps` below (0 included); under the eight quarter turns and mirrors and three
  * moves; and, all but the back-track, at the four other angles below. These are the cases pinned,
@@ -185,13 +185,12 @@ describe("W_ROOM_OVERLAP on flush polygon rooms (SR.26)", () => {
     expect(c).not.toContain("W_ROOM_OVERLAP");
   });
 
-  it("residue: a spike up the other room's edge in pieces under eps reads as overlapping", () => {
-    // A 0.6 mm step up `x = 4000` and a 1.2 mm step back: only the way back is a run past `eps`, so
-    // it reads as one on the same side. On main the plan reports nothing. Pinned as it stands so the
-    // fix (an opposite-side run vetoing past `VERTEX_EPS`, `docs/backlog.md` SR.26a) flips it.
+  it("a spike up the other room's edge in pieces under eps does not, as on main", () => {
+    // A 0.6 mm step up `x = 4000` and a 1.2 mm step back: only the way back is a run past `eps`, and
+    // the pieces up, runs past `VERTEX_EPS` with the interiors on the other side, veto it.
     const split = "  room id=a polygon (0,0) (4000,0) (4000,2000.6) (4000,2001.2) (4000,2000) (0,2000) uses living";
     const over = "  room id=b polygon (4000,2000) (6000,2000) (6000,4000) (0,4000) (0,2500) (4000,2500) uses kitchen";
-    expect(codes(`${split}\n${over}`)).toContain("W_ROOM_OVERLAP");
+    expect(codes(`${split}\n${over}`)).not.toContain("W_ROOM_OVERLAP");
     expect(codes(`  room id=a at (0,0) size 4000x2000 uses living\n${over}`)).not.toContain("W_ROOM_OVERLAP");
   });
 
@@ -233,12 +232,12 @@ describe("W_OUTDOOR_OVERLAPS_ROOM and finish on flush outlines (SR.26)", () => {
     expect(lintCodes(`${room}\n${patio}`)).not.toContain("W_OUTDOOR_OVERLAPS_ROOM");
   });
 
-  it("residue: a patio ring spiking up the house's edge in pieces under eps reads as overlapping", () => {
-    // As the room pair above (SR.26a): main reports nothing; the fix flips this pin.
+  it("a patio ring spiking up the house's edge in pieces under eps does not, as on main", () => {
+    // As the room pair above: the pieces up veto the step back down.
     const home =
       "  room id=house polygon (4000,2000) (6000,2000) (6000,4000) (0,4000) (0,2500) (4000,2500) uses living";
     const split = "  outdoor id=patio patio polygon (0,0) (4000,0) (4000,2000.6) (4000,2001.2) (4000,2000) (0,2000)";
-    expect(lintCodes(`${home}\n${split}`)).toContain("W_OUTDOOR_OVERLAPS_ROOM");
+    expect(lintCodes(`${home}\n${split}`)).not.toContain("W_OUTDOOR_OVERLAPS_ROOM");
     const clean = "  outdoor id=patio patio polygon (0,0) (4000,0) (4000,2000) (0,2000)";
     expect(lintCodes(`${home}\n${clean}`)).not.toContain("W_OUTDOOR_OVERLAPS_ROOM");
   });
