@@ -2331,7 +2331,7 @@ assertion on a closed ring in `test/taste.test.ts`.
 
 ### SR.26 · `polygonsOverlap` misses identical or flush-aligned outlines (#1007 red team) — `note`
 
-Done by #PRNUM, waiting to be archived: a run of edge longer than `eps` that both rings share with
+Done by #1077, waiting to be archived: a run of edge longer than `eps` that both rings share with
 their interiors on one side (read from the run's direction and the two windings) is an overlap, so
 two identical L rooms and an L with a rectangle filling one arm raise `W_ROOM_OVERLAP`; a shared
 edge or vertex still does not. Charges unchanged; no tracked plan's output moves. Residue: SR.26a.
