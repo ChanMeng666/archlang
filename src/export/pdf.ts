@@ -47,7 +47,14 @@ import type { Point } from "../ast.js";
 import type { Paint, PathLoop, Scene, SceneNode } from "../scene.js";
 import { RENDER_PASSES } from "../scene.js";
 import type { Theme } from "../theme.js";
-import { historicalNorth, layoutChrome, scaleBarLabel, type TitleRow } from "../chrome-layout.js";
+import {
+  historicalNorth,
+  layoutChrome,
+  northArrowBox,
+  scaleBarLabel,
+  type ChromeLayout,
+  type TitleRow,
+} from "../chrome-layout.js";
 import { plainText } from "../text-safe.js";
 import { textLines } from "../text-layout.js";
 import { northBearingDeg } from "../algebra/d4.js";
@@ -252,6 +259,51 @@ function drawNode(doc: any, node: SceneNode, theme: Theme, ctx: TextCtx): void {
   }
 }
 
+/**
+ * The page chrome a Scene carries, or, for a hand-built Scene that carries none, the chrome
+ * `toScene` lays out from the same inputs: the same `layoutChrome` call, then the same north
+ * arrow placement (`northArrowBox`, recorded only when the arrow leaves `historicalNorth`, as
+ * `toScene` records it). Without the second step a Scene whose dimension chains push the arrow
+ * off its historical spot printed it there anyway, with the margins it had before the arrow
+ * moved (RM9.37). The SVG backend's own fallback still skips it (`backends/svg.ts`).
+ */
+function sceneChrome(scene: Scene): ChromeLayout {
+  if (scene.chrome) return scene.chrome;
+  const { sizes, bounds: b, nodes } = scene;
+  const chrome = layoutChrome({
+    bounds: b,
+    refDim: sizes.refDim,
+    baseMargin: sizes.margin,
+    nodes,
+    title: scene.title,
+    scale: scene.scale,
+  });
+  if (scene.northHidden) return chrome;
+  const m = chrome.margin;
+  const content = {
+    x: b.minX - m.left,
+    y: b.minY - m.top,
+    w: b.maxX - b.minX + m.left + m.right,
+    h: b.maxY - b.minY + m.top + m.bottom,
+  };
+  const placed = northArrowBox({
+    bounds: b,
+    refDim: sizes.refDim,
+    baseMargin: sizes.margin,
+    nodes,
+    deg: northBearingDeg(scene.north),
+    word: scene.northLabel ?? "N",
+    page: scene.sheet ? scene.sheet.page : content,
+    margin: m,
+    sheet: scene.sheet !== undefined,
+    chrome,
+  });
+  const was = historicalNorth(b, sizes.margin, sizes.refDim);
+  return placed.north.cx !== was.cx || placed.north.cy !== was.cy
+    ? { ...chrome, margin: placed.margin, north: placed.north }
+    : chrome;
+}
+
 /** Convert a {@link Scene} to a vector PDF (Uint8Array). Requires optional `pdfkit`. */
 export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8Array> {
   let PDFDocument: any;
@@ -264,17 +316,7 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   const { theme, sizes, bounds: b } = scene;
   // Per-side margins from the shared chrome layout (match scene.width/height).
   // `toScene` already computed the layout; fall back for hand-built Scenes.
-  const m = (
-    scene.chrome ??
-    layoutChrome({
-      bounds: b,
-      refDim: sizes.refDim,
-      baseMargin: sizes.margin,
-      nodes: scene.nodes,
-      title: scene.title,
-      scale: scene.scale,
-    })
-  ).margin;
+  const m = sceneChrome(scene).margin;
   const page = scene.sheet?.page;
   const vbX = page ? page.x : b.minX - m.left;
   const vbY = page ? page.y : b.minY - m.top;
@@ -385,16 +427,7 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
 
   // Scale bar + title block come from the shared chrome layout (placed below the
   // dimension band; the bottom margin already grew to fit — see scene.height).
-  const chrome =
-    scene.chrome ??
-    layoutChrome({
-      bounds: b,
-      refDim,
-      baseMargin: margin,
-      nodes: scene.nodes,
-      title: scene.title,
-      scale: scene.scale,
-    });
+  const chrome = sceneChrome(scene);
 
   // North arrow (triangle rotated by bearing; "N" stays upright), where `toScene` placed it
   // (`ChromeLayout.north`); a hand-built Scene draws it where it always stood.

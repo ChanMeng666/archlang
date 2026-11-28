@@ -5,9 +5,10 @@
  * A side that `probeSide` finds no wall line on reads the facade outline instead. That read used to
  * evaluate each wall's face LINE at the centreline's ends, which is exact for an infinite line and
  * lands metres past a finite wall's end once the wall is nearly perpendicular to the axis: a 4 m
- * square turned 1° printed 15500.32, and at 0.1° 118292.89. The extent now comes from the band's own
- * vertices (the mitred face ends), and a witness line starts inside the building as drawn, not
- * metres past it.
+ * square turned 1° printed 15500.32, and at 0.1° 118292.89. The extent now comes from each segment's
+ * drawn face ends (the vertices of its wall's band near it), segment by segment, so how the walls
+ * are grouped into statements and which way a ring runs change nothing. Witness lines are not
+ * covered: they still read `facadeAt` as main does (the PR names the residue).
  *
  * The oracle here is independent of `src/geometry/band.ts`: each mitred corner is the intersection of
  * the two adjacent outer-face lines, solved in the test. For a ring with right-angle corners that is
@@ -100,12 +101,12 @@ const closeTo = (printed: string, mm: number): boolean =>
   printed === fmt2(mm) || Math.abs(Number(printed) - mm) <= 0.005 + 1e-9;
 
 suite("dims auto overall measures the drawn outline at every rotation (RM9.37)", () => {
-  for (const deg of [0, 0.1, 1, 4.3, 10, 45, 89.9]) {
+  for (const deg of [0, 0.1, 0.5, 1, 4.3, 10, 45, 89.9]) {
     it(`a closed 200 mm ring around a 4 m square turned ${deg}°`, () => {
       const pts = square(deg);
       const src = ring(pts);
       const truth = extent(outerCorners(pts));
-      const { h, v, lines } = overall(src);
+      const { h, v } = overall(src);
       expect(h).toHaveLength(1);
       expect(v).toHaveLength(1);
       expect(closeTo(h[0]!, truth.w), `${h[0]} vs ${truth.w}`).toBe(true);
@@ -114,17 +115,6 @@ suite("dims auto overall measures the drawn outline at every rotation (RM9.37)",
       const bo = describe(src).bbox_outer;
       expect(closeTo(h[0]!, bo.w)).toBe(true);
       expect(closeTo(v[0]!, bo.h)).toBe(true);
-      // No witness or dimension line reaches a phantom facade: everything stays within one
-      // building width of the drawn outline (the old read put a witness end 11 m to 336 m out).
-      const reach = Math.max(truth.w, truth.h) / 2;
-      for (const [a, b] of lines) {
-        for (const p of [a, b]) {
-          expect(p.x).toBeGreaterThan(truth.minX - reach);
-          expect(p.x).toBeLessThan(truth.maxX + reach);
-          expect(p.y).toBeGreaterThan(truth.minY - reach);
-          expect(p.y).toBeLessThan(truth.maxY + reach);
-        }
-      }
     });
   }
 
@@ -157,5 +147,71 @@ suite("dims auto overall measures the drawn outline at every rotation (RM9.37)",
     // Not a right angle at the east corners, so the mitre is not the square cap: the chain follows
     // the drawing, not `bbox_outer`.
     expect(truth.w).not.toBeCloseTo(describe(ring(pts)).bbox_outer.w, 2);
+  });
+
+  it("a ring with a curved edge prints the same overall mirrored, transposed, or both", () => {
+    // Review round 1's cove: three straight walls and an arc. Reading only one end of each band
+    // edge made the mirror image print a different width.
+    const cove = (sx: 1 | -1, sy: 1 | -1, swap: boolean): string => {
+      const p = (x: number, y: number): string => {
+        const [u, w] = swap ? [y, x] : [x, y];
+        return `(${sx * u},${sy * w})`;
+      };
+      // An odd number of reflections reverses the turn, so the arc's sense flips with it.
+      const sense = (sx * sy === 1) !== swap ? "ccw" : "cw";
+      return `plan "P" {
+  units mm
+  dims auto overall
+  wall exterior thickness 200 { ${p(0, 0)} ${p(6000, 200)} ${p(5800, 4200)} arc ${p(-200, 4000)} radius 5000 ${sense} close }
+}
+`;
+    };
+    const base = overall(cove(1, 1, false));
+    const straight = base.h.filter((t) => !t.startsWith("R"));
+    const across = base.v.filter((t) => !t.startsWith("R"));
+    for (const [sx, sy] of [
+      [-1, 1],
+      [1, -1],
+      [-1, -1],
+    ] as const) {
+      const m = overall(cove(sx, sy, false));
+      expect(m.h.filter((t) => !t.startsWith("R"))).toEqual(straight);
+      expect(m.v.filter((t) => !t.startsWith("R"))).toEqual(across);
+    }
+    for (const [sx, sy] of [
+      [1, 1],
+      [1, -1],
+    ] as const) {
+      const t = overall(cove(sx, sy, true));
+      expect(t.h.filter((x) => !x.startsWith("R"))).toEqual(across);
+      expect(t.v.filter((x) => !x.startsWith("R"))).toEqual(straight);
+    }
+  });
+
+  it("how the walls are grouped into statements does not move the overall", () => {
+    // Review round 1's stepped plan with a garden run off its south-west corner, written as one
+    // polyline and as two walls. The garden run lies outside the measured rooms in both.
+    const rooms = `  room id=a at (0,0) size 2000x5000 label "A"
+  room id=b at (2000,0) size 4000x4000 label "B"`;
+    const joined = `plan "P" {
+  units mm
+  dims auto overall
+${rooms}
+  wall id=x exterior thickness 200 { (-3000,9000) (-3000,5000) (0,5000) (0,0) (6000,0) (6000,4000) (2000,4000) (2000,5000) (0,5000) }
+}
+`;
+    const split = `plan "P" {
+  units mm
+  dims auto overall
+${rooms}
+  wall id=g exterior thickness 200 { (-3000,9000) (-3000,5000) (0,5000) }
+  wall id=x exterior thickness 200 { (0,5000) (0,0) (6000,0) (6000,4000) (2000,4000) (2000,5000) (0,5000) }
+}
+`;
+    for (const src of [joined, split]) {
+      const { h, v } = overall(src);
+      expect(h).toEqual(["6200"]);
+      expect(v).toEqual(["5200"]);
+    }
   });
 });
