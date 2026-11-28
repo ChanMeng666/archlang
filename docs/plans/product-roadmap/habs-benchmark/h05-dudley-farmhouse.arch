@@ -1,0 +1,146 @@
+# HABS FL-565 (LOC call number FL-565 / item fl0707), sheet 2 of 22: Dudley Farm, Farmhouse, First Floor Plan, Newberry, Alachua County, FL.
+# Source: https://commons.wikimedia.org/wiki/File:Farmhouse_-_First_Floor_Plan_-_Dudley_Farm,_Farmhouse_and_Outbuildings,_18730_West_Newberry_Road,_Newberry,_Alachua_County,_FL_HABS_FL-565_(sheet_2_of_22).png
+# LOC: https://www.loc.gov/pictures/item/fl0707.sheet.00002a  Licence: Public domain (PD-USGov-NPS).
+# Benchmark fixture (RM9.28): an as-built record; not a design.
+# The sheet prints NO dimensions: scale 1/4" = 1'-0" and a scale bar only. Every number below is SCALED from the
+# full-resolution scan (scale bar: 10'-0" = 1005.5 px, i.e. 8.38 px per inch), rounded to the whole inch, origin at the
+# outer face of the west wall / north wall. Expect +-2 in on any one position.
+plan "Dudley Farmhouse (HABS FL-565)" {
+  units mm
+  grid 1
+  paper A2 portrait
+  scale 1:48
+  north up
+  dims auto overall
+
+  let IN = 25.4
+  let mm(i) = round(i * IN)
+  let S(a, b) = mm(b) - mm(a)   # a length between two scaled positions, so rounding never opens a gap
+
+  # Rooms on wall centrelines (inches, scaled).
+  # Kitchen wing (north): utility (enclosed porch), dining, kitchen, bath, back porch / passage.
+  room id=utility at (mm(3), mm(3)) size S(3, 138) x S(3, 172) label "Utility" uses utility
+  room id=dining at (mm(138), mm(3)) size S(138, 283) x S(3, 172) label "Dining" uses dining
+  room id=kitchen at (mm(283), mm(3)) size S(283, 434) x S(3, 119) label "Kitchen" uses kitchen
+  room id=bath at (mm(434), mm(3)) size S(434, 505) x S(3, 119) label "Bath" uses bath
+  room id=backporch at (mm(283), mm(119)) size S(283, 505) x S(119, 172) label "Back Porch" uses circulation
+  # Main block (the original house): two rooms each side of a central stair hall.
+  room id=boys polygon (mm(3), mm(172)) (mm(196), mm(172)) (mm(196), mm(296)) (mm(122), mm(296)) (mm(122), mm(339)) (mm(3), mm(339)) label "Boys' Room" uses bedroom
+  room id=company at (mm(3), mm(339)) size S(3, 196) x S(339, 505) label "Company Room" uses living
+  room id=closet at (mm(122), mm(296)) size S(122, 196) x S(296, 339) label "Closet" uses storage
+  room id=clo at (mm(196), mm(296)) size S(196, 228) x S(296, 335) label "Clo." uses storage
+  room id=hall polygon (mm(196), mm(172)) (mm(314), mm(172)) (mm(314), mm(505)) (mm(196), mm(505)) (mm(196), mm(335)) (mm(228), mm(335)) (mm(228), mm(296)) (mm(196), mm(296)) label "Stair Hall" uses hall
+  room id=bedroom at (mm(314), mm(172)) size S(314, 505) x S(172, 336) label "Parent's Bedroom" uses bedroom
+  room id=closetA at (mm(314), mm(336)) size S(314, 383) x S(336, 363) label "Closet" uses storage
+  room id=closetB at (mm(439), mm(336)) size S(439, 505) x S(336, 363) label "Closet" uses storage
+  room id=parlor at (mm(314), mm(363)) size S(314, 505) x S(363, 505) label "Parlor" uses living
+
+  # Exterior 6 1/2" (main block, scaled 53-58 px); board partitions drawn as one line (~1"); thicker ones named.
+  walls from rooms exterior mm(6.5) partition mm(1) {
+    open between dining and kitchen width mm(116 - 3.25 - 2.5)
+    open between dining and backporch width mm(53 - 2.5 - 3.25)
+    between utility and dining thickness mm(5)
+    between kitchen and backporch thickness mm(5)
+    between bath and backporch thickness mm(5)
+    between kitchen and bath thickness mm(6)
+    between utility and boys thickness mm(6.5)
+    between dining and boys thickness mm(6.5)
+    between dining and hall thickness mm(6.5)
+    between backporch and hall thickness mm(6.5)
+    between backporch and bedroom thickness mm(6.5)
+    between boys and company thickness mm(10)
+    between boys and hall thickness mm(3)
+    between company and hall thickness mm(3)
+    between bedroom and hall thickness mm(3)
+    between parlor and hall thickness mm(3)
+    between closetA and hall thickness mm(3)
+    between closetA and parlor thickness mm(2.5)
+    between closetB and parlor thickness mm(2.5)
+  }
+
+  # North wall (rooms' top edges start at x = 3 in or the room's own left).
+  door on utility.top at (mm(41) - mm(3)) from start width mm(36) hinge near start swing inward
+  window on utility.top at (mm(95) - mm(3)) from start width mm(34)
+  window on dining.top at (mm(162) - mm(138)) from start width mm(28)
+  window on dining.top at (mm(209) - mm(138)) from start width mm(26)
+  window on dining.top at (mm(242) - mm(138)) from start width mm(26)
+  window on kitchen.top at (mm(329) - mm(283)) from start width mm(26)
+  window on kitchen.top at (mm(362) - mm(283)) from start width mm(25)
+  window on kitchen.top at (mm(395) - mm(283)) from start width mm(28)
+  # West wall.
+  window on utility.left at (mm(32.5) - mm(3)) from start width mm(36)
+  window on utility.left at (mm(72.7) - mm(3)) from start width mm(38)
+  window on utility.left at (mm(135.4) - mm(3)) from start width mm(27)
+  window on boys.left at (mm(256.6) - mm(172)) from start width mm(34)
+  window on company.left at (mm(422.6) - mm(339)) from start width mm(33)
+  # South wall.
+  window on company.bottom at (mm(100.2) - mm(3)) from start width mm(34)
+  door on hall.bottom at (mm(258.4) - mm(196)) from start width mm(34) hinge near start swing inward
+  window on parlor.bottom at (mm(409.2) - mm(314)) from start width mm(32)
+  # East wall.
+  window on bath.right at (mm(70.9) - mm(3)) from start width mm(27)
+  # Moved 7 mm south: E_OPENING_NIB refused the scaled position (jamb 93.5 mm from the bath partition face, needs 100).
+  door on backporch.right at (mm(143.2) - mm(119) + 7) from start width mm(36) hinge near end swing inward
+  window on bedroom.right at (mm(216.9) - mm(172)) from start width mm(38)
+  window on bedroom.right at (mm(255.4) - mm(172)) from start width mm(31)
+  window on parlor.right at (mm(421.2) - mm(363)) from start width mm(32)
+
+  # Interior doors (positions to the opening centre, from the shared wall's start = smaller x / y).
+  door between utility and dining at (mm(129.7) - mm(3)) from start width mm(35) hinge near end swing into dining
+  door between dining and hall at (mm(259.5) - mm(196)) from start width mm(35) hinge near start swing into hall
+  door between backporch and bedroom at (mm(407.2) - mm(314)) from start width mm(33) hinge near start swing into backporch
+  door between boys and hall at (mm(257.3) - mm(172)) from start width mm(35) hinge near end swing into boys
+  door between company and hall at (mm(448.7) - mm(339)) from start width mm(35) hinge near start swing into company
+  door between bedroom and hall at (mm(289.3) - mm(172)) from start width mm(34) hinge near start swing into bedroom
+  door between parlor and hall at (mm(456.7) - mm(363)) from start width mm(35) hinge near start swing into parlor
+  door double between closet and boys at (mm(158.5) - mm(122)) from closet.left width mm(27) swing into boys
+  # Hosted by point: by rooms the clo and the hall share three runs (E_OPENING_HOST_AMBIGUOUS, even with `from clo.left`).
+  door at (mm(211.8), mm(296)) width mm(18) wall partition hinge near start swing out
+  door between closetA and bedroom at (mm(349.4) - mm(314)) from start width mm(22) hinge near start swing into bedroom
+  door between closetB and bedroom at (mm(468.6) - mm(439)) from start width mm(19) hinge near end swing into bedroom
+  door between bath and backporch at (mm(465.9) - mm(434)) from start width mm(23) hinge near start swing into bath
+
+  # Stair (entered from the south, rising north; upper end under the "Clo.").
+  stair id=st at (mm(198), mm(335)) size S(198, 228) x S(335, 437) dir up
+
+  # Chimney between the parents' bedroom and the parlor: masonry core + two back-to-back fireplaces.
+  # The masonry core is no room: walls from rooms refuses an uncovered hole (E_ROOMS_NOT_TILING), so it is a void too.
+  void at (mm(383), mm(336)) size S(383, 439) x S(336, 363)
+  column at (mm(383), mm(336)) size S(383, 439) x S(336, 363)
+  furniture fireplace at (mm(383), mm(319)) size S(383, 439) x S(319, 336) rotate 180 label "Fireplace"
+  furniture fireplace at (mm(383), mm(363)) size S(383, 439) x S(363, 385) label "Fireplace"
+  # Chimney stack of the dining-room stove, outside the north wall.
+  column at (mm(136), mm(-18)) size S(136, 155) x S(-18, 0)
+  # Wood stove on a tiled hearth (dining).
+  furniture fireplace at (mm(141), mm(49)) size S(141, 183) x S(49, 106) rotate 270 label "Stove, hearth"
+
+  # Built-ins (`at` size is the plan footprint; `rotate` turns the back to the wall it stands on).
+  # Scaled edges that fell inside a wall face were pulled back to the face (author: scaling noise of 1-1.5 in).
+  furniture pantry at (mm(267), mm(6)) size S(267, 302) x S(6, 71) rotate 90 label "Cupboard"
+  furniture counter at (mm(141), mm(152)) size S(141, 221) x S(152, 168.75) rotate 180 label "Counter"
+  furniture wardrobe at (mm(180), mm(177)) size S(180, 194.5) x S(177, 199) rotate 90 label "Cupbd"
+  furniture counter at (mm(408), mm(7)) size S(408, 431) x S(7, 18) rotate 90
+  furniture counter at (mm(408), mm(18)) size S(408, 431) x S(18, 47) rotate 90
+  furniture counter at (mm(408), mm(48)) size S(408, 431) x S(48, 66) rotate 90
+  furniture kitchen_sink at (mm(408), mm(66)) size S(408, 431) x S(66, 96) rotate 90
+  furniture counter at (mm(408), mm(96)) size S(408, 431) x S(96, 115) rotate 90
+  furniture bathtub at (mm(436), mm(6.25)) size S(436, 467) x S(6.25, 65.25) rotate 270
+  furniture wc at (mm(474), mm(6.25)) size S(474, 492) x S(6.25, 35.25)
+  furniture basin at (mm(480), mm(67)) size S(480, 501) x S(67, 91) rotate 90
+
+  # Front porch (open, roofed, on posts), steps, east steps, north-west steps, cistern.
+  outdoor deck at (mm(133), mm(508)) size S(133, 378) x S(508, 607) label "Porch"
+  column at (mm(136), mm(599)) size S(136, 140) x S(599, 604)
+  column at (mm(218), mm(599)) size S(218, 223) x S(599, 604)
+  column at (mm(293), mm(599)) size S(293, 298) x S(599, 604)
+  column at (mm(371), mm(599)) size S(371, 375) x S(599, 604)
+  outdoor paving at (mm(221), mm(607)) size S(221, 292) x S(607, 641)
+  outdoor paving at (mm(509), mm(102)) size S(509, 606) x S(102, 183)
+  outdoor paving at (mm(0), mm(-71)) size S(0, 70) x S(-71, 0)
+  outdoor water polygon (mm(545), mm(-49)) (mm(590), mm(-56)) (mm(653), mm(-49)) (mm(653), mm(43)) (mm(600), mm(54)) (mm(545), mm(43)) label "Cistern"
+  # Eaves (dashed on the sheet), including the porch roof.
+  roof polygon (mm(-9), mm(-16)) (mm(524), mm(-16)) (mm(524), mm(526)) (mm(388), mm(526)) (mm(388), mm(624)) (mm(119), mm(624)) (mm(119), mm(526)) (mm(-9), mm(526))
+
+  notes "As-built record of HABS FL-565 sheet 2 (del. K. Blackey, G. Hall); no printed dimensions: all sizes scaled from the 1/4 in = 1 ft scale bar." "Screen doors hung on the same openings as the front, back-porch and utility doors are not drawn."
+  title { project "Dudley Farmhouse" drawn_by "ArchLang RM9.28 benchmark" number "HABS FL-565 sheet 2" }
+}

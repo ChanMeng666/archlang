@@ -1,0 +1,192 @@
+# HABS TX-3378 (LOC item tx0688), sheet 2 of 3: The Old G. H. Cunningham Farmstead, Waxahachie vicinity, Ellis County, TX.
+# Floor plan of the tenant house and floor plan of the main house (two separate buildings on one sheet).
+# Source: https://commons.wikimedia.org/wiki/File:Floor_Plan_of_Tenant_House_and_Floor_Plan_of_Main_House_-_G._H._Cunningham_Farmstead,_230_feet_southeast_of_intersection_of_Curry_and_Vincent_Roads,_Waxahachie,_Ellis_HABS_TX-3378_(sheet_2_of_3).png
+# LOC: https://www.loc.gov/pictures/item/tx0688.sheet.00002a  Licence: Public domain (PD-USGov-NPS).
+# Benchmark fixture (RM9.28): an as-built record written from the printed dimensions; not a design.
+# Inches convert at 25.4 mm and every coordinate is rounded to a whole millimetre.
+# Printed: main house top chain 2'-0" | 6'-1" | 20'-1 1/2" | 22'-6 1/4" (total printed 50'-7 3/4"; the parts sum
+# to 50'-8 3/4") and side chain 20'-3" | 26'-5" | 7'-8" (54'-4"); tenant house 24'-4" x 28'-4". Everything else is
+# SCALED from the 3840 px image (2.22 px per inch at 1/4" = 1'-0", interpolated between the printed chain ticks),
+# about +/- 1". Origin: main house, outer face of the west wall (x) and of the rear ell's north wall (y).
+# The two buildings keep their relative places on the SHEET; the sheet gives no site relation between them.
+plan "G. H. Cunningham Farmstead (HABS TX-3378)" {
+  units mm
+  grid 1
+  paper A1 landscape
+  scale 1:48
+
+  let IN = 25.4
+  let P(i) = round(i * IN)
+  let T = 6                    # walls, scaled (13 px)
+  let TT = 3                   # thin partitions 106|105 and 105|104 (scaled, 6-7 px)
+
+  # ---- Tenant house: 24'-4" x 28'-4" (printed), rooms 100-103 ----
+  component tenant() {
+    let TW = 292               # 24'-4"
+    let TH = 340               # 28'-4"
+    let X0 = T / 2
+    let X9 = TW - T / 2
+    let Y0 = T / 2
+    let Y9 = TH - T / 2
+    let XM = 147.3             # centre partition (s)
+    let YM = 169.8             # cross partition (s)
+    dim (P(TW), 0)->(0, 0) offset P(90) text "24'-4\""
+    dim (P(TW), P(TH))->(P(TW), 0) offset P(30) text "28'-4\""
+    room id=r101 polygon (P(X0), P(Y0)) (P(XM), P(Y0)) (P(XM), P(YM)) (P(X0), P(YM)) label "101"
+    room id=r100 polygon (P(XM), P(Y0)) (P(X9), P(Y0)) (P(X9), P(YM)) (P(XM), P(YM)) label "100"
+    room id=r102 polygon (P(X0), P(YM)) (P(XM), P(YM)) (P(XM), P(Y9)) (P(X0), P(Y9)) label "102"
+    room id=r103 polygon (P(XM), P(YM)) (P(X9), P(YM)) (P(X9), P(Y9)) (P(XM), P(Y9)) label "103"
+    wall id=ext exterior thickness P(T) { (P(X0), P(Y0)) (P(X9), P(Y0)) (P(X9), P(Y9)) (P(X0), P(Y9)) close }
+    wall id=wx partition thickness P(T) { (P(XM), P(Y0)) (P(XM), P(Y9)) }
+    wall id=wy partition thickness P(T) { (P(X0), P(YM)) (P(X9), P(YM)) }
+    # Brick flue in the corner of room 100 at the partitions.
+    column at (P(XM + T / 2), P(147.1)) size P(21.7) x (P(YM - T / 2) - P(147.1))
+    # Front porch (planked floor, posts; the east part is shown dashed) and its posts.
+    outdoor deck at (P(8.1), P(-65.6)) size (P(264.2) - P(8.1)) x P(65.6)
+    let TPOST = [32.8, 86.7, 145.1, 259.7]
+    for i in 0..4 {
+      column at (P(TPOST[i] - 2.5), P(-63.6)) size P(5) x P(5)
+    }
+    door at (P(181), P(Y0)) width P(31.5) wall ext swing into r100
+    door at (P(179.7), P(Y9)) width P(33) wall ext swing into r103
+    door at (P(XM), P(83.7)) width P(31.5) wall wx swing into r101
+    door at (P(XM), P(262.6)) width P(31.5) wall wx swing into r102
+    door at (P(72.3), P(YM)) width P(29) wall wy swing into r102
+    door at (P(257.4), P(YM)) width P(31) wall wy swing into r103
+    window at (P(74.3), P(Y0)) width P(29) wall ext
+    window at (P(243.9), P(Y0)) width P(31) wall ext
+    window at (P(X0), P(84.7)) width P(34) wall ext
+    window at (P(X0), P(253.5)) width P(36) wall ext
+    window at (P(X9), P(84.7)) width P(34) wall ext
+    window at (P(X9), P(253.5)) width P(36) wall ext
+    window at (P(71.9), P(Y9)) width P(29) wall ext
+    window at (P(242.6), P(Y9)) width P(34) wall ext
+  }
+  place tenant() as th at (P(-596.4), P(208.6))
+
+  # ---- Main house ----
+  let XW = T / 2               # west wall
+  let X107 = 101.5             # rear ell west wall / 106|105 (s; chain puts the ell's outer face at 97)
+  let X1 = 197                 # 100|101 (s)
+  let X2 = 265.5               # 107|108 and 107|screened porch (s)
+  let X3 = 290.7               # 105|104 (s)
+  let X4 = 336.5               # 108 east wall and the porch screen (s; chain: outer face 338.5)
+  let X5 = 390                 # 104|103 and 101|stair strip (s)
+  let X6 = 418.5               # stair strip|102 (s)
+  let XE = 608.75 - T / 2      # east wall (chain parts)
+  let Y0 = T / 2               # rear ell north wall
+  let Y108 = 85                # 108|screened porch (s)
+  let Y107 = 212.8             # 107|105 (s)
+  let YN = 243 + T / 2         # main block north wall (chain: outer face 20'-3")
+  let YM = 368.6               # front rooms | back rooms (s)
+  let YS = 560 - T / 2         # main block south wall (chain: 20'-3" + 26'-5")
+  let YC1 = 424.5              # closet top (s)
+  let YC2 = 501                # closet bottom (s)
+
+  let TOPX = [0, 24, 97, 338.5, 608.75]
+  let TOPT = ["2'-0\"", "6'-1\"", "20'-1 1/2\"", "22'-6 1/4\""]
+  for i in 0..4 {
+    dim (P(TOPX[i + 1]), 0)->(P(TOPX[i]), 0) offset P(40) text "{TOPT[i]}"
+  }
+  dim (P(608.75), 0)->(0, 0) offset P(58) text "50'-7 3/4\""
+  let SY = [0, 243, 560, 652]
+  let ST = ["20'-3\"", "26'-5\"", "7'-8\""]
+  for i in 0..3 {
+    dim (P(608.75), P(SY[i + 1]))->(P(608.75), P(SY[i])) offset P(40) text "{ST[i]}"
+  }
+  dim (P(608.75), P(652))->(P(608.75), 0) offset P(58) text "54'-4\""
+
+  room id=r107 polygon (P(X107), P(Y0)) (P(X2), P(Y0)) (P(X2), P(Y107)) (P(X107), P(Y107)) label "107"
+  room id=r108 polygon (P(X2), P(Y0)) (P(X4), P(Y0)) (P(X4), P(Y108)) (P(X2), P(Y108)) label "108"
+  room id=sp polygon (P(X2), P(Y108)) (P(X4), P(Y108)) (P(X4), P(YN)) (P(X2), P(YN))
+  room id=r105 polygon (P(X107), P(Y107)) (P(X2), P(Y107)) (P(X2), P(YN)) (P(X3), P(YN)) (P(X3), P(YM)) (P(X107), P(YM)) label "105"
+  room id=r106 polygon (P(XW), P(YN)) (P(X107), P(YN)) (P(X107), P(YM)) (P(XW), P(YM)) label "106"
+  room id=r104 polygon (P(X3), P(YN)) (P(X5), P(YN)) (P(X5), P(YM)) (P(X3), P(YM)) label "104"
+  room id=r103 polygon (P(X5), P(YN)) (P(XE), P(YN)) (P(XE), P(YM)) (P(X5), P(YM)) label "103"
+  room id=r100 polygon (P(XW), P(YM)) (P(X1), P(YM)) (P(X1), P(YS)) (P(XW), P(YS)) label "100"
+  room id=r101 polygon (P(X1), P(YM)) (P(X5), P(YM)) (P(X5), P(YS)) (P(X1), P(YS)) label "101"
+  room id=pas polygon (P(X5), P(YM)) (P(X6), P(YM)) (P(X6), P(YC1)) (P(X5), P(YC1))
+  room id=clo polygon (P(X5), P(YC1)) (P(X6), P(YC1)) (P(X6), P(YC2)) (P(X5), P(YC2))
+  room id=stw polygon (P(X5), P(YC2)) (P(X6), P(YC2)) (P(X6), P(YS)) (P(X5), P(YS))
+  room id=r102 polygon (P(X6), P(YM)) (P(XE), P(YM)) (P(XE), P(YS)) (P(X6), P(YS)) label "102"
+
+  # Main block ring, and the rear ell's three outer sides as one run.
+  wall id=mext exterior thickness P(T) { (P(XW), P(YN)) (P(XE), P(YN)) (P(XE), P(YS)) (P(XW), P(YS)) close }
+  wall id=ext exterior thickness P(T) { (P(X107), P(YN)) (P(X107), P(Y0)) (P(X4), P(Y0)) (P(X4), P(Y108)) }
+  # The screened porch's east side: a screen on posts, written as a thin wall.
+  wall id=scr partition thickness P(1.5) { (P(X4), P(Y108)) (P(X4), P(YN)) }
+  wall id=w108 partition thickness P(T) { (P(X2), P(Y0)) (P(X2), P(YN)) }
+  wall id=w108s partition thickness P(T) { (P(X2), P(Y108)) (P(X4), P(Y108)) }
+  wall id=w107 partition thickness P(T) { (P(X107), P(Y107)) (P(X2), P(Y107)) }
+  wall id=w106 partition thickness P(TT) { (P(X107), P(YN)) (P(X107), P(YM)) }
+  wall id=w104 partition thickness P(TT) { (P(X3), P(YN)) (P(X3), P(YM)) }
+  wall id=wm partition thickness P(T) { (P(XW), P(YM)) (P(XE), P(YM)) }
+  wall id=wx1 partition thickness P(T) { (P(X1), P(YM)) (P(X1), P(YS)) }
+  wall id=wx5 partition thickness P(T) { (P(X5), P(YN)) (P(X5), P(YS)) }
+  wall id=wx6 partition thickness P(T) { (P(X6), P(YM)) (P(X6), P(YS)) }
+  wall id=wc1 partition thickness P(T) { (P(X5), P(YC1)) (P(X6), P(YC1)) }
+  wall id=wc2 partition thickness P(T) { (P(X5), P(YC2)) (P(X6), P(YC2)) }
+
+  # West porch (open, concrete, three posts) beside the rear ell; south porch (7'-8", six posts).
+  outdoor paving at (P(24), 0) size (P(97) - P(24)) x (P(243) - 0)
+  let WPOST = [5, 88.7, 170.1]
+  for i in 0..3 {
+    column at (P(24), P(WPOST[i] - 2)) size P(4) x P(4)
+  }
+  outdoor paving at (0, P(560)) size P(608.75) x (P(652) - P(560))
+  let SPOST = [7.3, 132.1, 252.4, 379.4, 500.8, 604.75]
+  for i in 0..6 {
+    column at (P(SPOST[i] - 2), P(646)) size P(4) x P(4)
+  }
+  # Steps off the west end of the south porch (wider than deep across their run): paving.
+  outdoor paving at (P(-26), P(585)) size P(26) x (P(621) - P(585)) label "Steps"
+  # Exterior chimney on the west wall of room 100, firebox inside.
+  column at (P(-32), P(434)) size P(32) x (P(497.6) - P(434))
+  furniture fireplace against r100.left offset P(465.2 - YM) size P(48) x P(20)
+  # Bath 104: tub and WC as drawn.
+  furniture bathtub against r104.left offset P(280 - YN) size P(53) x P(27)
+  furniture wc against r104.top offset P(370 - X3)
+  # Attic stair in the strip east of room 101 (direction not printed).
+  stair at (P(X5 + T / 2), P(YC2 + T / 2)) size (P(X6 - T / 2) - P(X5 + T / 2)) x (P(YS - T / 2) - P(YC2 + T / 2)) dir up
+
+  # Doors (scaled; centre points on the wall centreline).
+  door at (P(X107), P(186.8)) width P(31) wall ext swing into r107
+  door at (P(159.6), P(Y107)) width P(32) wall w107 swing into r105
+  door at (P(X2), P(106.2)) width P(31) wall w108 swing into r107
+  door at (P(285.7), P(Y108)) width P(29) wall w108s swing into r108
+  door at (P(X4), P(104.5)) width P(32) wall scr swing outward
+  door at (P(X107), P(349)) width P(30) wall w106 swing into r106
+  door at (P(132.4), P(YM)) width P(34) wall wm swing into r100
+  door at (P(228.9), P(YM)) width P(34) wall wm swing into r101
+  door at (P(X1), P(483.8)) width P(32) wall wx1 swing into r101
+  door at (P(131.5), P(YS)) width P(32) wall mext swing into r100
+  door at (P(241.2), P(YS)) width P(32) wall mext swing into r101
+  door at (P(463), P(YS)) width P(29) wall mext swing into r102
+  door at (P(X6), P(517.4)) width P(21) wall wx6 swing into r102
+  door at (P(X6), P(404.8)) width P(31) wall wx6 hinge near end swing into r102
+  door at (P(460), P(YM)) width P(29) wall wm hinge near end swing into r102
+  door at (P(X5), P(297.1)) width P(32) wall wx5 swing into r103
+  door at (P(X3), P(334.6)) width P(32) wall w104 swing into r104
+  # A 46" gap in the wall between room 101 and the closet, crossed by a thin line (no swing drawn).
+  opening at (P(X5), P(457.4)) width P(46) wall wx5
+
+  # Windows (scaled).
+  window at (P(159.6), P(Y0)) width P(36) wall ext
+  window at (P(199.3), P(Y0)) width P(36) wall ext
+  window at (P(290.3), P(Y0)) width P(36) wall ext
+  window at (P(X107), P(94.3)) width P(32) wall ext
+  window at (P(70.4), P(YN)) width P(40) wall mext
+  window at (P(319), P(YN)) width P(38) wall mext
+  window at (P(454.2), P(YN)) width P(31) wall mext
+  window at (P(541.4), P(YN)) width P(31) wall mext
+  window at (P(XW), P(404.3)) width P(27) wall mext
+  window at (P(XW), P(522.3)) width P(34) wall mext
+  window at (P(XE), P(409.3)) width P(31) wall mext
+  window at (P(XE), P(512.9)) width P(34) wall mext
+  window at (P(67.2), P(YS)) width P(29) wall mext
+  window at (P(323.2), P(YS)) width P(42) wall mext
+  window at (P(538.4), P(YS)) width P(27) wall mext
+
+  notes "As-built record of HABS TX-3378 sheet 2 (Edward T. Sergeant, July 1992)." "Room numbers 100-108 refer to room identification numbers in the narrative." "Printed top chain parts sum to 50'-8 3/4 in; the printed total is 50'-7 3/4 in."
+  title { project "Cunningham Farmstead" drawn_by "ArchLang RM9.28 benchmark" number "HABS TX-3378 sheet 2" }
+}

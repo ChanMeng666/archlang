@@ -182,3 +182,110 @@
 - 第 4 条：两条会分开出现，所以不该删掉任何一条；如果要处理"计数虚高"，可以在 `W_PATH_TOO_NARROW` 的消息里注明同一扇门已有 `W_DOOR_CLEARANCE`。这会移动语料里两条同时出现处的 `lint()`，要单独开卡。
 - 第 1、2、6 条在"记录一栋已建成的房子"时是否降为报告，归 RM9.30。
 - 第 3 条的修法不看地面种类和楼层的关系：二层的 `outdoor lawn` 也算楼面（屋顶花园可以，草地悬在半空不行），种植床 `planting` 也算能踩。要分清，得让地面种类知道自己在哪一层，或给楼梯平台单独一张可踩表；要单独开卡。
+
+## 9. RM9.32：缺口清单分诊（2026-11-29）
+
+§3 的 31 条逐条对照 `cards.md`、`docs/backlog.md` 与 `docs/adr/`，标成四类之一：**已有卡**（写卡号）/ **新卡候选**（写 RM9.33 起的新卡）/ **按设计不做**（写 ADR）/ **不值得做**（写理由）。§3 标 (a) 的、或标 (b) 但现有写法已覆盖的条目（写出依据）没有缺口，标"无缺口"。复现用 `main`（`8794a555`）的构建、`arch compile|lint|describe --json`；最小平面不进仓库。本卡不写代码、不改 `spec.llm.md`。
+
+### 9.1 三项必查
+
+**英尺英寸（§3 第 6、22 条）。** RM3.4 的"`units ft` 输入已存在"写得不准：`units` 只认 `mm`；英尺英寸是**长度字面量**（`12ft`、`6in`、`12ft6in`，`docs/language-reference.md` 第 351 行起），输入可用，输出仍是毫米。探针代理的报告是对的，它试的是 `units ft`。下面两份平面是跑过的完整文件。
+
+```
+plan "ft" {
+  units ft
+  room id=a at (0,0) size 12x10 uses living
+}
+$ arch compile ft1.arch --json
+E_PARSE: Unsupported units "ft" (only "mm" is supported)   expected ["mm"]
+W_LENGTH_IN_METRES: Room "a" size 12 x 10 is read as 12 mm x 10 mm: lengths are millimetres
+   hint: If you meant metres, write `size 12000x10000`.
+
+plan "ft" {
+  units mm
+  room id=a at (0,0) size 12ft6in x 10ft uses living
+  room id=b right-of a size 10ft9.125in x 10ft uses hall
+}
+$ arch compile ft2.arch --json
+{"ok":true,"diagnostics":[]}
+$ arch describe ft2.arch --json --select rooms
+a: x 0 y 0 w 3810 h 3048 (11.61 m2)    b: x 3810 y 0 w 3280 h 3048 (10 m2)
+```
+
+`10ft9.125in` = 3279.775 mm，存成 3280：正是 RM9.8 要消掉的"换算后舍入再存"。结论：RM3.4 那句应读作"英尺英寸**长度字面量**输入已存在，`units ft` 不存在"（已就地改正），仍由 RM9.8 一并裁掉；一行证据已写进 RM9.8。`units ft` 的两处措辞有误导：`E_PARSE` 只说 "only mm"，没指向字面量；随后的 `W_LENGTH_IN_METRES` 提示"若是米，写 `size 12000x10000`"，对一个想写英尺的人是错路。两处并入 RM9.33。
+
+**墙体（§3 第 1、2 条）。**
+
+- *混用外墙厚度（第 1 条）：按设计不做。* `walls from rooms exterior <mm>` 只有一个环厚，这是 ADR 0028 §3 的闭合子句表（"The clause list is closed at these three"；第四条子句，例如逐边材料，是 D5 的反转条件）。设计给的出路是 §4 的混合写法：`{ except garage }` 加 `wall id=g exterior thickness 280 around [garage]`，已核对能编译（只有 `grid 100` 把 280 吸成 300 的 `W_GRID_SNAPPED`）；内墙用 `{ between garage and house thickness 280 }`，零诊断。代价是车库自带一整圈，与相邻房间共用的那段要作者自己处理，探针的 6"–7" 内缩就是没走这条路的结果。若真要"同一个环上分段不同厚度"，要先有 ADR 0028 的修订或所有者裁定，再谈卡；本卡不开。
+- *不连通楼面（第 2 条）：已有卡 RM9.4（done），残留归 SR.3。* 最小平面（完整）：
+
+  ```
+  plan "disc2" {
+    units mm
+    grid 100
+    room id=a at (0,0) size 4000x4000 uses living
+    room id=b right-of a size 3000x4000 uses bedroom
+    room id=annex at (9000,0) size 3000x4000 uses office
+    walls from rooms exterior 200 partition 100 { open between a and b }
+    door on annex.bottom at center width 900 swing into annex
+    window on annex.right width 1200
+    window on a.left width 1200
+    door on b.bottom at center width 900 swing into b
+    furniture bed in b anchor bottom-right flush size 1500x2000
+  }
+  ```
+
+  `arch compile --json` 得 5 条：根因 `E_ROOMS_NOT_TILING`（"the rooms form 2 separate parts (one room from each: "a", "annex")"，已点名第二栋）加 4 条 `E_OPENING_NO_SHARED_WALL`；根因排第一，每条依赖都带 `cause`（指回 `E_ROOMS_NOT_TILING` 的位置）、`related`，提示是 "Fix the `E_ROOMS_NOT_TILING` this follows from first: `walls from rooms` refused, so it derived no wall here."。探针里的 33 是 33 个开洞各一条。这正是 RM9.4 的设计（每个依赖保留自己的报告，指向根因；`test/root-cause-first.test.ts`、`CHANGELOG.md` 都钉着"不丢掉任何一条"），所以**不删依赖**；删掉要推翻 RM9.4，需所有者裁定。留下的只有 `docs/backlog.md` SR.3 已列的残留。可以做的小事：给根因 `E_ROOMS_NOT_TILING` 加一条提示，指向 `except <room>` 加 `wall … around […]` 的写法（探针的 Annex 就是这么解的），并入 RM9.33。
+
+**图纸排版（§3 第 4、9、29、30 条）。** 两层一张图纸没有：多层平面每层一页（`docs/cli-reference.md` 第 103 行；`--level` 选一层）。引线只有 ADR 0035 的房名引线，没有自由引线标注。折断线只有楼梯梯段中途那一条（`docs/language-reference.md` 第 2430 行），没有图纸级折断线。百叶：`fence panel` 不是墙，没有百叶样式，也没有 ADR 反对。四项都要新语法，不能在本卡里决定：合并成一张只出设计稿的新卡 RM9.34，与 RM9.23 的图纸表现审计互相引用（RM9.23 下已补反向一行）。
+
+**图框（§3 第 25 条）。** 长值溢出已有规则：`arch lint --json` 对 `title { project "<92 个 A>" }`（`paper A4 landscape`）报 `W_TITLE_OVERFLOW: The title block's PROJECT value is 92 characters, wider than its row, which holds about 25 …`；40 个字符同样报。所以溢出一半是"已报告"。D.7 管的是细线，N.6 管 NOTES 的字形宽度，都不是这一条。竖向标题栏见 9.2 第 25 行。
+
+### 9.2 分诊表
+
+| # | 条目 | 类别 | 去向 / 依据 |
+|---|---|---|---|
+| 1 | 混用墙厚 | 按设计不做 | ADR 0028 §3（子句表闭合）与 §4（`except` 加 `wall … around` 的混合写法）；出路已核对（9.1）。要改先有 ADR 修订或所有者裁定 |
+| 2 | 独立附属建筑，一错连带 33 个 | 已有卡 | RM9.4（done）：依赖各保留自己的报告并指向根因，不删；残留归 `docs/backlog.md` SR.3；根因的提示补一句 `except` 写法并入 RM9.33 |
+| 3 | 开敞门廊 | 不值得做 | 两道墙加铺地已经表达；单样本，等 RM9.28 的频次 |
+| 4 | 百叶屏风墙 | 新卡候选 | RM9.34（设计稿） |
+| 5 | 连续玻璃墙与 100 mm 窗间墙 | 已有卡 | RM9.30（"窗间墙下限"在它的第 1 问里）；规则本身是设计下限 |
+| 6 | 英寸小数换算 | 已有卡 | RM9.8（证据行已补）；RM3.4 并入 |
+| 7 | `E_OPENING_NIB` 拒绝贴角门 | 按设计不做 | ADR 0004、0005、0028 §5；探针 §8 表第 6 行（RM9.31）已复现确认；记录语境归 RM9.30 |
+| 8 | 推拉门、车库门 | 无缺口 | (a) |
+| 9 | 窗型读不出；"original window frame" 引线 | 新卡候选 | 引线并入 RM9.34；窗型本身不做（单样本） |
+| 10 | 厨卫洁具 | 无缺口 | (a) |
+| 11 | 壁炉阶梯形砌体体量 | 不值得做 | 单样本，等 RM9.28 的频次 |
+| 12 | 二层烟道 | 不值得做 | `column` 已够 |
+| 13 | 成排壁柜：浅柜被当步入式，报通行受阻 | 新卡候选 | RM9.35：疑似误报，先最小复现（与 RM9.31 同法）；本卡没有复现 |
+| 14 | 浴缸四周玻璃砖 | 不值得做 | 单样本 |
+| 15 | 转折室内楼梯连二层 | 无缺口 | (a) |
+| 16 | 室外楼梯的地面与阳台平台 | 已有卡 | RM9.31（探针 §8 表第 3 行），已修（#1067）；它留下的"二层草地悬空也算楼面"是新卡 RM9.36 |
+| 17 | 北侧石台阶 | 不值得做 | `stair` 能写一段短梯（`spec.llm.md` 第 85 行）；是没画，不是做不到 |
+| 18 | 层高图上没有，默认 3000 | 已有卡 | RM9.30 第 3 问：输出标明假定值 |
+| 19 | 阶地与草地 | 无缺口 | (a) |
+| 20 | 不规则石板纹 | 不值得做 | 规则填充已够 |
+| 21 | 入口雨篷，每张平面一个屋顶轮廓 | 无缺口 | (a)：`roof` 轮廓能写；"一张平面一个轮廓"是现有设计，要多轮廓是新语法，单样本不立卡 |
+| 22 | 英尺英寸尺寸链；自动尺寸只出毫米 | 已有卡 | RM9.8（显示）；`units ft` 两处报错措辞见 RM9.33 |
+| 23 | 房间标签带印刷尺寸 | 已有卡 | RM4.2（U.9 净尺寸）覆盖尺寸链上的净尺寸；标签内嵌尺寸不做：标签只载名称与面积，印刷尺寸放进 `label` 文字会在 `describe()` 之外再留一份会漂移的数字，作者要写可以自己写进文字 |
+| 24 | 注释、材料表 | 不值得做 | 现有写法已够用 |
+| 25 | 图框：竖向标题栏、长值溢出 | 不值得做 | 竖向标题栏：单样本，且标题栏布局在 D.7 裁定前不动（RM4.1 的"不许"）；长值溢出已由 `W_TITLE_OVERFLOW` 报告（9.1 已复现） |
+| 26 | `north 236` 与 `E_SECTION_LOOK` | 已有卡 | RM9.31（探针 §8 表第 5 行）：行为按设计；`spec.llm.md` 第 54 行补 `\|<deg>` 并入 RM9.33 |
+| 27 | 剖切符号、HABS 字体 | 无缺口 | 剖切符号 (a)；字体风格不做：字体由图纸主题统一，不为一张图仿制字体，单样本 |
+| 28 | 英尺与米双刻度比例尺 | 已有卡 | RM9.8（已把"比例尺（英制/双单位）"写进它的范围）；比例尺档位见 RM4.1（U.11） |
+| 29 | 两层一张图纸 | 新卡候选 | RM9.34（设计稿） |
+| 30 | 折断线 | 新卡候选 | RM9.34（设计稿） |
+| 31 | 只给车库的砌体填充 | 无缺口 | (b) 但已覆盖：墙自带 `material`（`spec.llm.md` 第 77 行） |
+
+计数：已有卡 9（2、5、6、16、18、22、23、26、28），按设计不做 2（1、7），新卡候选 5 条（4、9、13、29、30，落在 RM9.34、RM9.35），不值得做 8（3、11、12、14、17、20、24、25），无缺口 7（8、10、15、19、21、27、31）；合计 31（9 + 2 + 5 + 8 + 7）。新卡共 4 张（RM9.33–RM9.36）：RM9.34、RM9.35 来自上面 5 条候选，RM9.33 来自 2、22、26 的措辞与 spec 小修，RM9.36 是第 16 条的残留。
+
+### 9.3 新卡
+
+出自 RM9.32，已写入 `cards.md`，状态 `todo`：
+
+| 卡 | 内容 | 条目 |
+|---|---|---|
+| RM9.33 | 诊断措辞与 spec 小修：`E_ROOMS_NOT_TILING` 的提示指向 `except` 加 `wall … around` 的写法（只加提示，不动"点名第二栋"的措辞，不删依赖）；`units ft` 的 `E_PARSE` 与随后的 `W_LENGTH_IN_METRES` 提示指向长度字面量；`spec.llm.md` 补 `\|<deg>` | 2、22、26 |
+| RM9.34 | 图纸排版设计稿：两层一张、自由引线、图纸级折断线、百叶墙（只出设计稿） | 4、9、29、30 |
+| RM9.35 | 浅柜被当步入式的最小复现 | 13 |
+| RM9.36 | 楼梯平台的地面种类与楼层（二层草地悬空不应算楼面） | 16 |
