@@ -1,0 +1,175 @@
+# HABS GA-1169A (title block "GA 1169A", sheet 2 of 2; LOC call number HABS GA,26-SAV,53A-): 215 West Gwinnett Street (House),
+# Savannah Victorian Historic District, Savannah, Chatham County, GA. First floor (parlor level) and second floor.
+# Source: https://commons.wikimedia.org/wiki/File:First_Floor_Plan_and_Second_Floor_Plan_-_Savannah_Victorian_Historic_District,_215_West_Gwinnett_Street_(House),_Savannah,_Chatham_County,_GA_HABS_GA,26-SAV,53A-_(sheet_2_of_2).png
+# LOC: https://www.loc.gov/pictures/item/ga0086.sheet.00002a  Licence: Public domain (PD-USGov-NPS).
+# Benchmark fixture (RM9.28): an as-built record written from the printed dimensions; not a design.
+# Inches convert at 25.4 mm and every coordinate is rounded to a whole millimetre.
+# Origin: west face of the side piazza (room H) and the north face of room D. Overall chains are printed
+# (49'-8 3/4" x 58'-4"); interior walls and openings are scaled (1/4" = 1'-0", 2.215 px per inch).
+# The bay is slanted, which walls-from-rooms refuses, so every wall is written by its centreline.
+plan "215 West Gwinnett Street (HABS GA-1169A)" {
+  units mm
+  grid 1
+  paper A1 landscape
+  scale 1:48
+  north down
+  dims auto overall
+
+  let IN = 25.4
+  let mm(i) = round(i * IN)
+  let T = mm(6.75)              # frame walls, scaled
+  let TP = mm(12)               # pocket-door walls, scaled 12.5"-13.7"
+  let TH = mm(6)                # glazed piazza wall (posts ~11", glazing ~3")
+
+  # Wall centrelines, inches (shared by both storeys; the upper walls stack within ~3").
+  let XH = 14.2                 # piazza west wall
+  let XW = 106.9                # main west wall (outer face 103.5 by the chain)
+  let XD = 168.6                # rear-wing west wall (outer face 165.25 by the chain)
+  let XCA = 314                 # C|A, B|A (outer corner 317 by the chain)
+  let XDE = 356                 # D|E
+  let XE = 440                  # E|G, main east wall (outer face 442.5 by the chain)
+  let XR = 593.4                # rear-wing east wall (outer face 596.75 by the chain)
+  let YN = 3.4                  # north wall of D (outer face 0)
+  let YNE = -2                  # north wall of E and G (5.4" further north)
+  let YGF = 111
+  let YM = 210.2                # D|C, main north wall
+  let YF = 209.5                # F south wall
+  let YCB = 419                 # C|B
+  let YIL = 475.6               # upper hall | room L
+  let YS = 603.4                # south wall of A (outer face 606.75 by the chain)
+  let YB = 622.9                # south wall of B (outer face 626.25 by the chain)
+  let YBF = 696.6               # bay front (outer face 700 by the chain)
+  let YHN = 110.8               # piazza north wall
+  let YHS = 603.6               # piazza south wall
+
+  level 1 "First Floor (parlor level)" {
+    wall id=ext exterior thickness T { (mm(XD), mm(YN)) (mm(XDE), mm(YN)) (mm(XDE), mm(YNE)) (mm(XR), mm(YNE)) (mm(XR), mm(YF)) (mm(XE), mm(YF)) (mm(XE), mm(YS)) (mm(XCA), mm(YS)) (mm(XCA), mm(YB)) (mm(294.7), mm(YB)) (mm(245.7), mm(YBF)) (mm(174.8), mm(YBF)) (mm(125.8), mm(YB)) (mm(XW), mm(YB)) (mm(XW), mm(YM)) (mm(XD), mm(YM)) close }
+    wall id=piazza exterior thickness TH { (mm(XD), mm(YHN)) (mm(XH), mm(YHN)) (mm(XH), mm(YHS)) (mm(XW), mm(YHS)) }
+    wall id=wde partition thickness T { (mm(XDE), mm(YN)) (mm(XDE), mm(YM)) }
+    wall id=weg partition thickness T { (mm(XE), mm(YNE)) (mm(XE), mm(YF)) }
+    wall id=wgf partition thickness T { (mm(XE), mm(YGF)) (mm(XR), mm(YGF)) }
+    wall id=wdc partition thickness TP { (mm(XD), mm(YM)) (mm(XCA), mm(YM)) }
+    wall id=wda partition thickness T { (mm(XCA), mm(YM)) (mm(XDE), mm(YM)) }
+    wall id=wca partition thickness T { (mm(XCA), mm(YM)) (mm(XCA), mm(YS)) }
+    wall id=wcb partition thickness TP { (mm(XW), mm(YCB)) (mm(XCA), mm(YCB)) }
+
+    room id=d at (mm(XD), mm(YN)) size (mm(XDE) - mm(XD)) x (mm(YM) - mm(YN)) label "Room D" uses living
+    room id=g at (mm(XE), mm(YNE)) size (mm(XR) - mm(XE)) x (mm(YGF) - mm(YNE)) label "Room G" uses utility
+    room id=f at (mm(XE), mm(YGF)) size (mm(XR) - mm(XE)) x (mm(YF) - mm(YGF)) label "Room F" uses utility
+    room id=c at (mm(XW), mm(YM)) size (mm(XCA) - mm(XW)) x (mm(YCB) - mm(YM)) label "Room C" uses living
+    room id=b polygon (mm(XW), mm(YCB)) (mm(XCA), mm(YCB)) (mm(XCA), mm(YB)) (mm(294.7), mm(YB)) (mm(245.7), mm(YBF)) (mm(174.8), mm(YBF)) (mm(125.8), mm(YB)) (mm(XW), mm(YB)) label "Room B" uses living
+    # Rooms E and A are one open hall on the sheet (no wall between them): one polygon room.
+    room id=ea polygon (mm(XDE), mm(YNE)) (mm(XE), mm(YNE)) (mm(XE), mm(YS)) (mm(XCA), mm(YS)) (mm(XCA), mm(YM)) (mm(XDE), mm(YM)) label "Rooms E + A" uses hall
+    room id=h polygon (mm(XH), mm(YHN)) (mm(XD), mm(YHN)) (mm(XD), mm(YM)) (mm(XW), mm(YM)) (mm(XW), mm(YHS)) (mm(XH), mm(YHS)) label "Room H" uses circulation
+
+    # Doors (scaled). Pocket doors are bi-parting pairs on the sheet; written as one pocket door.
+    door at (mm(XDE), mm(53.3)) width mm(31.5) wall wde swing into d
+    door at (mm(398.6), mm(YNE)) width mm(36) wall ext hinge near start swing into ea
+    door at (mm(XE), mm(34.1)) width mm(33.9) wall weg swing into g
+    door at (mm(XE), mm(132.5)) width mm(36) wall weg swing into f
+    door pocket at (mm(241.75), mm(YM)) width mm(70) wall wdc
+    door pocket at (mm(211.25), mm(YCB)) width mm(99) wall wcb
+    door at (mm(XCA), mm(253)) width mm(38) wall wca swing into c
+    door at (mm(XCA), mm(562.3)) width mm(34) wall wca swing into b
+    door double at (mm(XE), mm(538.6)) width mm(49.6) wall ext swing into ea
+
+    # Windows (scaled centres and widths).
+    window at (mm(200), mm(YN)) width mm(36) wall ext
+    window at (mm(314), mm(YN)) width mm(42.8) wall ext
+    window at (mm(XD), mm(56.65)) width mm(42.9) wall ext
+    window at (mm(XD), mm(151.45)) width mm(42.9) wall ext
+    window at (mm(517.2), mm(YNE)) width mm(47.4) wall ext
+    window at (mm(XR), mm(52.15)) width mm(42.9) wall ext
+    window at (mm(XR), mm(148.1)) width mm(40.6) wall ext
+    window at (mm(XW), mm(240.5)) width mm(45) wall ext
+    window at (mm(XW), mm(363.5)) width mm(47) wall ext
+    window at (mm(XW), mm(449.5)) width mm(43) wall ext
+    window at (mm(XW), mm(581.5)) width mm(36) wall ext
+    window at (mm(150.3), mm(659.75)) width mm(36) wall ext
+    window at (mm(210.25), mm(YBF)) width mm(34) wall ext
+    window at (mm(270.2), mm(659.75)) width mm(36) wall ext
+    window at (mm(382.85), mm(YS)) width mm(45) wall ext
+    window at (mm(XE), mm(258.5)) width mm(45) wall ext
+
+    # Stair up (entered from the south; the flared, curved bottom steps are drawn straight).
+    stair id=main at (mm(317.4), mm(308.4)) size mm(45.1)x mm(198.6) dir up
+
+    # Fireplaces and the counter in room G (scaled).
+    furniture fireplace at (mm(227), mm(6.8)) size mm(63.3)x mm(19.4) label "Fireplace"
+    furniture fireplace at (mm(110.3), mm(266.8)) size mm(22)x mm(72.2) rotate 270 label "Fireplace"
+    furniture fireplace at (mm(110.3), mm(488)) size mm(23.3)x mm(60.5) rotate 270 label "Fireplace"
+    furniture counter at (mm(491.2), mm(78.1)) size mm(98.8)x mm(29.4) rotate 180
+
+    # Outside: east piazza (open, columns) with its stair to grade; back stoop on the north.
+    outdoor deck at (mm(443.4), mm(YF + 3.4)) size mm(102)x (mm(592.8) - mm(YF + 3.4)) label "Piazza"
+    column at (mm(536.6), mm(332.7)) size mm(10)x mm(10)
+    column at (mm(536.6), mm(458.2)) size mm(10)x mm(10)
+    column at (mm(536.6), mm(583.3)) size mm(10)x mm(10)
+    stair id=porchstair at (mm(442.5), mm(592.8)) size mm(99.3)x mm(144.4) dir down
+    outdoor deck at (mm(345.8), mm(-55)) size mm(94.8)x mm(49.6) label "Stoop"
+  }
+
+  level 2 "Second Floor" {
+    wall id=ext exterior thickness T { (mm(XD), mm(YN)) (mm(XDE), mm(YN)) (mm(XDE), mm(YNE)) (mm(XR), mm(YNE)) (mm(XR), mm(YF)) (mm(XE), mm(YF)) (mm(XE), mm(YS)) (mm(XCA), mm(YS)) (mm(XCA), mm(YB)) (mm(294.7), mm(YB)) (mm(245.7), mm(YBF)) (mm(174.8), mm(YBF)) (mm(125.8), mm(YB)) (mm(XW), mm(YB)) (mm(XW), mm(YM)) (mm(XD), mm(YM)) close }
+    wall id=wnm partition thickness T { (mm(XDE), mm(YN)) (mm(XDE), mm(YM)) }
+    wall id=wmp partition thickness T { (mm(XE), mm(YNE)) (mm(XE), mm(YF)) }
+    wall id=wpo partition thickness T { (mm(XE), mm(YGF)) (mm(XR), mm(YGF)) }
+    wall id=wnk partition thickness T { (mm(XD), mm(YM)) (mm(XDE), mm(YM)) }
+    wall id=wki partition thickness T { (mm(XCA), mm(YM)) (mm(XCA), mm(YS)) }
+    wall id=wkj partition thickness mm(9) { (mm(XW), mm(YCB)) (mm(XCA), mm(YCB)) }
+    wall id=wil partition thickness T { (mm(XCA), mm(YIL)) (mm(XE), mm(YIL)) }
+
+    room id=n at (mm(XD), mm(YN)) size (mm(XDE) - mm(XD)) x (mm(YM) - mm(YN)) label "Room N" uses bedroom
+    room id=p at (mm(XE), mm(YNE)) size (mm(XR) - mm(XE)) x (mm(YGF) - mm(YNE)) label "Room P" uses bath
+    room id=o at (mm(XE), mm(YGF)) size (mm(XR) - mm(XE)) x (mm(YF) - mm(YGF)) label "Room O" uses bedroom
+    room id=k at (mm(XW), mm(YM)) size (mm(XCA) - mm(XW)) x (mm(YCB) - mm(YM)) label "Room K" uses bedroom
+    # Rooms M and I are one open hall on the sheet: one polygon room.
+    room id=mi polygon (mm(XDE), mm(YNE)) (mm(XE), mm(YNE)) (mm(XE), mm(YIL)) (mm(XCA), mm(YIL)) (mm(XCA), mm(YM)) (mm(XDE), mm(YM)) label "Rooms M + I" uses hall
+    room id=l at (mm(XCA), mm(YIL)) size (mm(XE) - mm(XCA)) x (mm(YS) - mm(YIL)) label "Room L" uses bedroom
+    room id=j polygon (mm(XW), mm(YCB)) (mm(XCA), mm(YCB)) (mm(XCA), mm(YB)) (mm(294.7), mm(YB)) (mm(245.7), mm(YBF)) (mm(174.8), mm(YBF)) (mm(125.8), mm(YB)) (mm(XW), mm(YB)) label "Room J" uses bedroom
+
+    door at (mm(208.35), mm(YM)) width mm(34) wall wnk swing into n
+    door at (mm(XDE), mm(56.9)) width mm(35) wall wnm swing into n
+    door at (mm(XE), mm(55.55)) width mm(38) wall wmp swing into p
+    door at (mm(XE), mm(162.1)) width mm(35) wall wmp swing into o
+    door at (mm(505.65), mm(YGF)) width mm(35) wall wpo swing into p
+    door at (mm(209.5), mm(YCB)) width mm(35) wall wkj swing into k
+    door at (mm(XCA), mm(243.75)) width mm(32.5) wall wki swing into k
+    door at (mm(XCA), mm(448.1)) width mm(35) wall wki swing into j
+    door at (mm(414), mm(YIL)) width mm(37.6) wall wil swing into l
+
+    window at (mm(196.85), mm(YN)) width mm(45) wall ext
+    window at (mm(316.25), mm(YN)) width mm(43) wall ext
+    window at (mm(XD), mm(54.15)) width mm(45) wall ext
+    window at (mm(XD), mm(153.25)) width mm(43) wall ext
+    window at (mm(392.75), mm(YNE)) width mm(45) wall ext
+    window at (mm(514.2), mm(YNE)) width mm(47.8) wall ext
+    window at (mm(XR), mm(56.65)) width mm(40) wall ext
+    window at (mm(XR), mm(148.3)) width mm(47.4) wall ext
+    window at (mm(XW), mm(244.85)) width mm(55.7) wall ext
+    window at (mm(XW), mm(360.25)) width mm(55) wall ext
+    window at (mm(XW), mm(512)) width mm(48) wall ext
+    window at (mm(XW), mm(583.75)) width mm(45) wall ext
+    window at (mm(150.3), mm(659.75)) width mm(36) wall ext
+    window at (mm(210.25), mm(YBF)) width mm(34) wall ext
+    window at (mm(270.2), mm(659.75)) width mm(36) wall ext
+    window at (mm(XE), mm(257.6)) width mm(40) wall ext
+    window at (mm(XE), mm(445.6)) width mm(45) wall ext
+    window at (mm(XE), mm(541)) width mm(40) wall ext
+    window at (mm(378.8), mm(YS)) width mm(47.8) wall ext
+
+    # The same stair seen from above: the flight runs down to the south, rail returning at the well.
+    stair id=main at (mm(317.4), mm(270)) size mm(45.1)x mm(153) dir down
+    # The well over the flight below (the sheet draws the rail returning at its south end).
+    void at (mm(317.4), mm(308.4)) size mm(45.1)x mm(114.6)
+
+    furniture fireplace at (mm(227), mm(6.8)) size mm(60)x mm(19.8) label "Fireplace"
+    furniture fireplace at (mm(110.3), mm(287.6)) size mm(23)x mm(50.1) rotate 270 label "Fireplace"
+    furniture fireplace at (mm(110.3), mm(488.4)) size mm(25.6)x mm(60.2) rotate 270 label "Fireplace"
+    furniture wc at (mm(553), mm(1.4)) size mm(22.6)x mm(26.8)
+    furniture bathtub at (mm(483), mm(1.4)) size mm(67.8)x mm(29.8)
+  }
+
+  notes "As-built record of HABS GA-1169A sheet 2 (Savannah Project 1979, drawn by Stephen H. Lauf)." "Room H is an enclosed piazza; its glazing between posts and the porch roofs drawn on the upper plan are not written."
+  title { project "215 W. Gwinnett St." drawn_by "ArchLang RM9.28 benchmark" number "HABS GA-1169A sheet 2" }
+}

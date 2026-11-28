@@ -1,0 +1,126 @@
+# HABS SC-876 (LOC call number HABS SC-876), sheet 2 of 13: MacColl House, 1157 Highway 15-401 West, Bennettsville, Marlboro County, SC.
+# Source: https://commons.wikimedia.org/wiki/File:First_Floor_Plan_and_Attic_Floor_Plan_-_MacColl_House,_1157_Highway_15-401_West,_Bennettsville,_Marlboro_County,_SC_HABS_SC-876_(sheet_2_of_13).png
+# LOC: https://www.loc.gov/pictures/item/sc1182.sheet.00002a  Licence: Public domain (PD-USGov-NPS).
+# Benchmark fixture (RM9.28): an as-built record written from the printed dimensions; not a design.
+# Inches convert at 25.4 mm and every coordinate is rounded to a whole millimetre.
+# The sheet prints clear room sizes only; every opening position is scaled at 1/4" = 1'-0" (marked "scaled").
+plan "MacColl House (HABS SC-876)" {
+  units mm
+  grid 1
+  paper A1 landscape
+  scale 1:48
+
+  let IN = 25.4
+  let mm(i) = round(i * IN)
+  # Wall thickness is not printed: (34'-3 1/8" - 9'-0" - 15'-1 1/4" - 8'-10 5/8") / 3 walls = 5 1/12" = 129 mm; 130 used.
+  let T = 130
+  let H = T / 2
+  # Clear sizes as printed: rear rooms 9'-5 7/8" | porch 6'-1" | 11'-4 1/4", 8'-10 5/8" deep; main block 15'-1 1/4" deep.
+  let WR = mm(113.875)
+  let WP = mm(73)
+  let WE = mm(136.25)
+  let DR = mm(106.625)
+  let DM = mm(181.25)
+  # Wall centrelines (outer west face x = 0, outer rear face y = 0).
+  let X1 = T + WR + H
+  let X2 = X1 + T + WP
+  let XE = X2 + T + WE
+  let WT = XE + H
+  let Y1 = T + DR + H
+  let Y2 = Y1 + T + DM
+  let YF = Y2 + H
+  # Attic: clear depth 4'-7" + 5'-9 3/4" + 4'-7" = 14'-11 3/4" (east chain), over the main block.
+  let DA = mm(55) + mm(69.75) + mm(55)
+
+  # Stair to the attic: entered from the big room at its north end, climbing south (winders at the foot, not written).
+  component stair_up() {
+    stair id=s at (0, 0) size mm(32.6) x mm(70) dir up
+  }
+  component stair_down() {
+    stair id=s at (0, 0) size mm(32.6) x mm(70) dir down
+  }
+  # Stair box scaled: west side 87.8" from the outer west face, north end 5 5/8" below the middle wall's north face.
+  let SX = mm(87.8)
+  let SY = Y1 - H + mm(5.6)
+
+  level 1 "First Floor Plan" {
+    room id=rw at (H, H) size (WR + T) x (DR + T) floor timber
+    room id=re at (X2, H) size (WE + T) x (DR + T) floor timber
+    room id=mw at (H, Y1) size (X1 - H) x (DM + T) floor timber
+    room id=big at (X1, Y1) size (XE - X1) x (DM + T) floor timber
+    walls from rooms exterior T partition T
+
+    # Recessed rear porch between the rear rooms (6'-1" clear), roofed, open to the steps.
+    outdoor deck at (X1 + H, 0) size WP x (Y1 - H) label "Rear porch"
+    # Rear steps 5'-8 1/2" deep across the porch width (newel posts at the foot).
+    outdoor deck at (X1 - H, 0 - mm(68.5)) size (WP + 2 * T) x mm(68.5) label "Steps"
+    column at (X1 - H, 0 - mm(68.5)) size mm(6) x mm(6)
+    column at (X2 + H - mm(6), 0 - mm(68.5)) size mm(6) x mm(6)
+    # Front porch 9'-0" deep, full width; front steps 4'-9" deep, ~5'-11" wide (scaled), 136.5" from the west face.
+    outdoor deck at (0, YF) size WT x mm(108) label "Front porch"
+    outdoor deck at (mm(136.5), YF + mm(108)) size mm(71) x mm(57) label "Steps"
+    # Porch posts (scaled ~6" square) and the railing between them.
+    column at (mm(5), YF + mm(108) - mm(6)) size mm(6) x mm(6)
+    column at (mm(140), YF + mm(108) - mm(6)) size mm(6) x mm(6)
+    column at (mm(201.5), YF + mm(108) - mm(6)) size mm(6) x mm(6)
+    column at (WT - mm(11), YF + mm(108) - mm(6)) size mm(6) x mm(6)
+    fence picket { (mm(8), YF) (mm(8), YF + mm(105)) (mm(140), YF + mm(105)) }
+    fence picket { (mm(207.5), YF + mm(105)) (WT - mm(8), YF + mm(105)) (WT - mm(8), YF) }
+
+    # Windows: all 2'-3" between jambs (scaled).
+    window on rw.top at (mm(59.5) - H) from start width mm(27)
+    window on re.top at (mm(63) - H) from end width mm(27)
+    window on mw.left at (H + mm(88.4)) from start width mm(27)
+    window on mw.bottom at (mm(73.1) - H) from start width mm(27)
+    window on big.bottom at (mm(66.7) - H) from end width mm(27)
+    window on big.right at (H + mm(29.2)) from start width mm(27)
+    window on big.right at (H + mm(146.4)) from start width mm(27)
+
+    # Doors (scaled positions).
+    door on rw.right at (mm(83) - H) from start width mm(34) hinge near end swing into rw
+    door on big.top at (H + mm(46.7)) from start width mm(34) hinge near start swing into big
+    door between re and big at (mm(96) - H) from end width mm(35) hinge near start swing into re
+    door between mw and big at (H + mm(90.8)) from start width mm(34) hinge near start swing into mw
+    door on big.bottom at (mm(169) - X1) from start width mm(33) hinge near start swing into big
+
+    # The sheet's chains: clear sizes (dim clear) and the porch/steps/overall (outside faces).
+    dim clear (X1, mm(24))->(H, mm(24)) offset (mm(24) + 2300) text "9'-5 7/8\""
+    dim clear (X2, mm(24))->(X1, mm(24)) offset (mm(24) + 2300) text "6'-1\""
+    dim clear (XE, mm(24))->(X2, mm(24)) offset (mm(24) + 2300) text "11'-4 1/4\""
+    dim (0, 0 - mm(68.5))->(0, 0) offset 900 text "5'-8 1/2\""
+    dim clear (mm(24), H)->(mm(24), Y1) offset (mm(24) + 900) text "8'-10 5/8\""
+    dim clear (mm(24), Y1)->(mm(24), Y2) offset (mm(24) + 900) text "15'-1 1/4\""
+    dim (0, YF)->(0, YF + mm(108)) offset 900 text "9'-0\""
+    dim (0, YF + mm(108))->(0, YF + mm(165)) offset 900 text "4'-9\""
+    dim (0, 0)->(0, YF + mm(108)) offset 1700 text "34'-3 1/8\""
+
+    place stair_up() as st at (SX, SY + mm(70)) mirror y
+
+    # Chimney: outside stack 5'-9 3/4" wide (attic chain), 4'-7" from the inner north face, ~2'-10" projection (scaled).
+    furniture fireplace at (WT, Y1 + H + mm(55)) size mm(34) x mm(69.75) rotate 270 label "Chimney"
+  }
+
+  level 2 "Attic Floor Plan" {
+    room id=attic at (H, Y1) size (XE - H) x (DA + T) floor timber
+    wall exterior thickness T around [attic]
+    # Knee-wall windows shown open (hopper sashes on stays), 2'-3" (scaled).
+    window on attic.top at (mm(103) - H) from start width mm(27)
+    window on attic.top at (mm(240) - H) from start width mm(27)
+    window on attic.bottom at (mm(109) - H) from start width mm(27)
+    window on attic.bottom at (mm(208.4) - H) from start width mm(27)
+    window on attic.left at (H + mm(89.5)) from start width mm(27)
+    window on attic.right at (H + mm(31)) from start width mm(27)
+    window on attic.right at (H + mm(146.7)) from start width mm(27)
+    # East-wall chain (inner north face, chimney, inner south face).
+    dim (WT + mm(34), Y1 + H + DA)->(WT + mm(34), Y1 + H + mm(124.75)) offset 600 text "4'-7\""
+    dim (WT + mm(34), Y1 + H + mm(124.75))->(WT + mm(34), Y1 + H + mm(55)) offset 600 text "5'-9 3/4\""
+    dim (WT + mm(34), Y1 + H + mm(55))->(WT + mm(34), Y1 + H) offset 600 text "4'-7\""
+
+    place stair_down() as st at (SX, SY + mm(70)) mirror y
+    void at (SX, SY) size mm(32.6) x mm(70)
+    furniture chimney at (WT, Y1 + H + mm(55)) size mm(34) x mm(69.75) label "Chimney"
+  }
+
+  notes "Clear room sizes as printed; wall thickness not printed (5 1/12\" derived from the 34'-3 1/8\" overall)." "Attic floor plan: lower roofs (rear wing, front porch) and steps seen below are not drawn." "Door from the rear east room is drawn dashed on the sheet (meaning not stated)."
+  title { project "MacColl House" drawn_by "ArchLang RM9.28 benchmark" number "HABS SC-876 sheet 2" }
+}

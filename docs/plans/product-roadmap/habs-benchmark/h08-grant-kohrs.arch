@@ -1,0 +1,180 @@
+# HABS MT-39-A (LOC call number HABS MONT,39-DELO,1-A-), sheet 2 of 5: Grant-Kohrs Ranch, Ranch House, Highway 10, Deer Lodge, Powell County, MT.
+# Source: https://commons.wikimedia.org/wiki/File:First_Floor_Plan_-_Grant-Kohrs_Ranch,_Ranch_House,_Highway_10,_Deer_Lodge,_Powell_County,_MT_HABS_MONT,39-DELO,1-A-_(sheet_2_of_5).png
+# LOC: https://www.loc.gov/pictures/item/mt0047.sheet.00002a  Licence: Public domain (PD-USGov-NPS).
+# Benchmark fixture (RM9.28): an as-built record written from the printed dimensions; not a design.
+# The sheet prints room sizes only (no chains). Room clear sizes are as printed (fi); everything else is
+# scaled at 1/4" = 1'-0" from the drawing (ft, decimal feet, marked "scaled"). The sheet is drawn sideways;
+# this file is written with the sheet's north arrow up (front porch east).
+plan "Grant-Kohrs Ranch House (HABS MT-39-A)" {
+  units mm
+  grid 1
+  paper A1 landscape
+  scale 1:48
+  north up
+
+  let mm(i) = round(i * 25.4)
+  let fi(f, i) = round((f * 12 + i) * 25.4)
+  let ft(f) = round(f * 304.8)
+  # Wall thicknesses (not printed; scaled): exterior ~10" (rear wing brick ~12"), partitions 5", heavier interior walls 6"-12".
+  # Rounded to even millimetres so that half-thicknesses stay on the 1 mm grid.
+  let T10 = 254
+  let T5 = 128
+  let T6 = 152
+  let T8 = 204
+  let T11 = 280
+  let T12 = 304
+
+  # Wall centrelines. x: kitchen west exterior is scaled; then printed widths, west to east.
+  let V0 = ft(0.55)
+  let V1 = V0 + T10 / 2 + fi(13, 6) + T5 / 2
+  let V2 = V1 + T5 / 2 + fi(6, 11) + T5 / 2
+  let V3 = V2 + T5 / 2 + fi(24, 2) + T6 / 2
+  let V4 = V3 + T6 / 2 + fi(22, 6) + T8 / 2
+  let V5 = V4 + T8 / 2 + fi(19, 4) + T10 / 2
+  let V6 = V5 - T10 / 2 - fi(13, 8) - T5 / 2
+  let V7 = V4 - T8 / 2 - fi(11, 3) - T10 / 2
+  let V8 = V4 - T8 / 2 - fi(11, 0) - T10 / 2
+  let VF = V8 - T10 - fi(8, 0)
+  let VW0 = ft(10.08)
+  let VW1 = VW0 + T10 + fi(7, 6)
+  # East vestibule scaled at 38.78 ft..; moved 144 mm west so its east wall is the sitting-room wall line
+  # (E_PARTITION_TOO_SHORT: a 144 mm sliver of shared edge with the sitting room).
+  let VE1 = V3
+  let VE0 = VE1 - T10 - fi(7, 6)
+  let VP = V0 + T10 + fi(23, 4)
+  # y: rear-wing north wall scaled at 0.5 ft; printed depths north to south.
+  let H0 = ft(0.5)
+  let H1 = H0 + T10 / 2 + fi(21, 3) + T10 / 2
+  let H2 = H1 - T10 / 2 - fi(14, 11) - T5 / 2
+  let HB = H2 + T5 / 2 + fi(19, 3) + T10 / 2
+  let H3 = H0 + T10 / 2 + fi(21, 2) + T11 / 2
+  let H4 = H3 + T11 / 2 + fi(16, 7) + T10 / 2
+  let HF = H3 + T11 / 2 + fi(22, 6) + T10 / 2
+  let HP = H1 + T10 + fi(13, 2)
+  let HW = H0 - T10 - fi(5, 8)
+  # North-east wing (bedroom wing), printed depths south to north from the bath.
+  let N1 = H0 - T12 / 2 - fi(10, 0) - T5 / 2
+  let N2 = N1 - T5 / 2 - fi(14, 7) - T10 / 2
+  let N3 = N2 - T10 - fi(7, 9)
+  let M1 = N2 + T10 / 2 + fi(13, 6) + T5 / 2
+  let M2 = M1 + T5 + fi(14, 9)
+  let M3 = ft(11.0)
+  let M4 = M3 + T5 + fi(10, 3)
+  let M5 = M4 + T5 / 2 + fi(18, 0) + T10 / 2
+
+  room id=kitchen at (V0, H0) size (V1 - V0) x (H1 - H0) label "Kitchen" uses kitchen
+  room id=pantry at (V1, H2) size (V2 - V1) x (H1 - H2) label "Pantry" uses storage
+  room id=backhall at (V1, H0) size (V3 - V1) x (H2 - H0) label "Back Hall" uses hall
+  # Dining room; its canted bay (corners scaled) is a separate polygon room because `walls from rooms` refuses a
+  # slanted room (E_ROOM_NOT_RECTANGLE); the bay walls are written by hand and the bay opens off the dining room.
+  room id=dining at (V2, H2) size (V3 - V2) x (H1 - H2) label "Dining Room" uses dining
+  room id=bay polygon (ft(26.45), H1) (ft(40.3), H1) (ft(37.6), HB) (ft(29.75), HB)
+  wall exterior thickness T10 { (ft(26.45), H1) (ft(29.75), HB) (ft(37.6), HB) (ft(40.3), H1) }
+  room id=sitting at (V3, H0) size (V4 - V3) x (H3 - H0) label "Sitting Room" uses living
+  room id=bath at (V7, N1) size (V4 - V7) x (H0 - N1) label "Bath" uses bath
+  room id=bedne at (V7, N2) size (V4 - V7) x (N1 - N2) label "Bedroom" uses bedroom
+  room id=vestn at (V7, N3) size (V4 - V7) x (N2 - N3) label "Vestibule" uses entry
+  room id=master at (V4, N2) size (V5 - V4) x (M1 - N2) label "Master Bedroom" uses bedroom
+  room id=store at (V4, M1) size (V6 - V4) x (M2 - M1) label "Store-room" uses storage
+  room id=office at (V6, M1) size (V5 - V6) x (M2 - M1) label "Office" uses office
+  room id=fronthall at (V4, M2) size (V5 - V4) x (M3 - M2) label "Front Hall" uses hall
+  room id=music at (V4, M3) size (V5 - V4) x (M4 - M3) label "Music Room" uses living
+  room id=parlor at (V4, M4) size (V5 - V4) x (M5 - M4) label "Parlor" uses living
+  room id=beds at (V8, H3) size (V4 - V8) x (H4 - H3) label "Bedroom" uses bedroom
+  room id=flower at (VF, H3) size (V8 - VF) x (HF - H3) label "Flower House"
+  room id=vestw at (VW0, HW) size (VW1 - VW0) x (H0 - HW) label "Vestibule" uses entry
+  room id=veste at (VE0, HW) size (VE1 - VE0) x (H0 - HW) label "Vestibule" uses entry
+  room id=swporch at (V0, H1) size (VP - V0) x (HP - H1) label "S.W. Porch"
+
+  walls from rooms exterior T10 partition T5 {
+    except bay
+    between bath and sitting thickness T12
+    between sitting and beds thickness T11
+    between sitting and flower thickness T11
+    between bedne and master thickness T8
+    between bath and store thickness T8
+    between sitting and store thickness T8
+    between sitting and fronthall thickness T8
+    between sitting and music thickness T8
+    between sitting and parlor thickness T8
+    between beds and parlor thickness T8
+    between dining and sitting thickness T6
+    between backhall and sitting thickness T6
+    between kitchen and swporch thickness T10
+    between pantry and swporch thickness T10
+    between dining and swporch thickness T10
+    between vestw and kitchen thickness T10
+    between vestw and backhall thickness T10
+    between veste and backhall thickness T10
+    between bedne and vestn thickness T10
+    between flower and beds thickness T10
+  }
+
+  opening at ((ft(26.45) + ft(40.3)) / 2, H1) width (ft(40.3) - ft(26.45) - 2 * T10 - 2 * T5 - 4) wall exterior
+
+  # Front porch (scaled), open.
+  outdoor deck at (V5 + T10 / 2, ft(-2.6)) size ft(5.8) x ft(20.3) label "Front Porch"
+
+  # Doors (positions and widths scaled; hinge side not written).
+  door at (ft(63.8), N2) width ft(2.5) wall partition hinge near start swing into bedne
+  door at (V7, ft(-29.6)) width ft(2.6) wall exterior hinge near end swing into vestn
+  door at (V4, ft(-16.1)) width ft(2.6) wall partition hinge near end swing into bedne
+  door at (ft(60.7), N1) width ft(2.6) wall partition hinge near start swing into bedne
+  door at (ft(82.3), M1) width ft(2.6) wall partition hinge near start swing into master
+  door at (ft(82.0), M2) width ft(2.6) wall partition hinge near end swing into office
+  door at (ft(72.9), M2) width ft(2.4) wall partition hinge near end swing into store
+  door at (ft(60.3), H0) width ft(2.7) wall partition hinge near end swing into bath
+  door at (V4, ft(6.0)) width ft(2.7) wall partition hinge near end swing into fronthall
+  door at (V4, ft(19.8)) width ft(2.6) wall partition hinge near end swing into sitting
+  door at (ft(64.0), H3) width ft(2.7) wall partition hinge near end swing into beds
+  door at (ft(54.0), H3) width ft(3.3) wall partition hinge near start swing into sitting
+  opening at (ft(79.6), M4) width ft(9.25) wall partition
+  door at (ft(86.8), M3) width ft(2.7) wall partition hinge near start swing into music
+  door at (V5, ft(7.5)) width ft(2.7) wall exterior hinge near start swing into fronthall
+  door at (V3, ft(3.9)) width ft(2.8) wall partition hinge near end swing into backhall
+  opening at (V3, ft(16.0)) width ft(5.3) wall partition
+  door at (ft(34.2), H2) width ft(2.65) wall partition hinge near end swing into dining
+  door at (V2, ft(14.7)) width ft(2.8) wall partition hinge near end swing into dining
+  door at (V1, ft(15.0)) width ft(2.6) wall partition hinge near start swing into kitchen
+  door at (V1, ft(5.6) - 150) width ft(2.6) wall partition swing into backhall
+  door at (ft(9.7), H1) width ft(2.8) wall partition hinge near start swing into kitchen
+  door at (ft(12.6), H0) width ft(2.65) wall partition hinge near start swing into kitchen
+  door at (VW1, ft(-3.7)) width ft(2.8) wall exterior hinge near start swing into vestw
+  door at (ft(43.0), H0) width ft(2.65) wall partition hinge near start swing into backhall
+  door at (VE1, ft(-3.7)) width ft(2.8) wall exterior hinge near start swing into veste
+  door at (V0, ft(26.3)) width ft(2.5) wall exterior hinge near start swing into swporch
+  door at (VP, ft(34.0)) width ft(2.5) wall exterior hinge near end swing into swporch
+
+  # Windows (scaled).
+  window at (V4, ft(-29.3)) width ft(3.0) wall exterior
+  window at (V7, ft(-16.4)) width ft(2.6) wall exterior
+  window at (ft(75.0), N2) width ft(3.0) wall exterior
+  window at (ft(84.6), N2) width ft(3.0) wall exterior
+  window at (V5, ft(-19.6)) width ft(2.8) wall exterior
+  window at (V5, ft(-8.6)) width ft(2.8) wall exterior
+  window at (V5, ft(1.4)) width ft(2.8) wall exterior
+  window at (V7, ft(-7.7)) width ft(2.8) wall exterior
+  window at (V5, ft(13.1)) width ft(2.8) wall exterior
+  window at (V5, ft(23.7)) width ft(2.8) wall exterior
+  window at (V5, ft(34.1)) width ft(2.8) wall exterior
+  window at (ft(74.9), M5) width ft(2.8) wall exterior
+  window at (ft(84.3), M5) width ft(2.8) wall exterior
+  window at (ft(63.7), H4) width ft(2.8) wall exterior
+  window at (ft(54.2), H0) width ft(2.8) wall exterior
+  window at (ft(50.0), H0) width ft(2.8) wall exterior
+  window at (V0, ft(6.3)) width ft(2.8) wall exterior
+  window at (ft(7.2), H0) width ft(2.8) wall exterior
+  window at (ft(30.7), H0) width ft(3.0) wall exterior
+  window at (ft(18.3), H1) width ft(2.8) wall partition
+  window at (ft(31.6), HB) width ft(3.0) wall exterior
+  window at (ft(35.6), HB) width ft(3.0) wall exterior
+  window at (ft(14.3), HW) width ft(2.4) wall exterior
+  window at (ft(42.9), HW) width ft(2.4) wall exterior
+
+  # Stairs (scaled). Front hall: up, entered from the east. Back hall: up, entered from the east (a cellar flight
+  # down from its west end shares the run and is not written).
+  stair id=frontstair at (ft(76.5), M3 - T5 / 2 - ft(3.0)) size ft(8.9) x ft(3.0) dir up
+  stair id=backstair at (ft(14.9), ft(0.95)) size ft(16.4) x ft(2.9) dir up
+
+  title { project "Grant-Kohrs Ranch House" drawn_by "ArchLang RM9.28 benchmark" number "HABS MT-39-A sheet 2" }
+}

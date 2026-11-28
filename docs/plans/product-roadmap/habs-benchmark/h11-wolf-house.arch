@@ -1,0 +1,145 @@
+# HABS NC-412 (title block "NC-412", sheet 1 of 1): Wolf House, 3821 Arbor Way, Charlotte, Mecklenburg County, NC. Floor plan only
+# (the sheet also carries an elevation, a site plan, a site-plan section, a section detail and addition diagrams).
+# Source: https://commons.wikimedia.org/wiki/File:Floor_plan,_elevation,_site_plan_and_site_plan_section_-_Wolf_House,_3821_Arbor_Way,_Charlotte,_Mecklenburg_County,_NC_HABS_NC-412_(sheet_1_of_1).png
+# LOC: https://www.loc.gov/pictures/item/nc0592.sheet.00001a  Licence: Public domain (PD-USGov-NPS).
+# Benchmark fixture (RM9.28): an as-built record written from the printed dimensions; not a design.
+# Inches convert at 25.4 mm and every coordinate is rounded to a whole millimetre.
+# Origin: outer face of the west bedroom wall (x; the 64'-9" and 88'-3" chains start there) and the north face
+# of the master bedroom (y; the 52'-7 1/2" chain). Walls and openings are scaled (1/8" = 1'-0", 4.16 px per inch).
+plan "Wolf House (HABS NC-412)" {
+  units mm
+  grid 1
+  paper A2 landscape
+  scale 1:96
+  dims auto overall
+
+  let IN = 25.4
+  let mm(i) = round(i * IN)
+
+  # Wall centrelines, inches (scaled; the printed chains fix 0, 26'-7" + its start, 64'-9", 88'-3", 52'-7 1/2").
+  let XW = 3.4                  # west wall, bedrooms and bath
+  let XM = 26.5                 # master bedroom west wall
+  let XB = 124.6                # bath east wall
+  let XC = 164.5                # closet line east of bedroom 1
+  let XP = 198                  # passage west / bedroom 2 east
+  let XU = 245.6                # utility west / vestibule west
+  let XMB = 260                 # master bedroom | master bath
+  let XF = 340.3                # master bath / utility | family room
+  let XD = 436.1                # dining west wall
+  let XS = 641                  # masonry spine (centre), family/dining | kitchen
+  let XK = 773.75               # kitchen east wall (outer face 64'-9")
+  let YN = 4.6
+  let YMB = 155.3
+  let YUN = 198.6
+  let YDC = 211.7               # dressing closet top
+  let YF = 243                  # family-room north wall (outer face 52'-7 1/2" - 32'-8 1/2")
+  let YM = 245.2                # master | bedroom 1
+  let YBF = 315.6               # bifold line
+  let YUS = 356.7
+  let YH = 388                  # bedroom 1 | bath, hall
+  let YC = 428                  # corridor south
+  let YS1 = 480                 # bath | bedroom 2, entry wall, dining north
+  let YS = 626.5                # south walls (outer face 52'-7 1/2")
+  let YB2 = 624.9               # bedroom 2 south wall
+
+  room id=master polygon (mm(XM), mm(YN)) (mm(XMB), mm(YN)) (mm(XMB), mm(YUN)) (mm(XU), mm(YUN)) (mm(XU), mm(YDC)) (mm(XC), mm(YDC)) (mm(XC), mm(YM)) (mm(XM), mm(YM)) label "Master Bedroom" uses bedroom
+  room id=mbath at (mm(XMB), mm(YN)) size (mm(XF) - mm(XMB)) x (mm(YMB) - mm(YN)) label "Master Bath" uses bath
+  room id=mclo at (mm(XMB), mm(YMB)) size (mm(XF) - mm(XMB)) x (mm(YUN) - mm(YMB)) uses storage
+  room id=utility at (mm(XU), mm(YUN)) size (mm(XF) - mm(XU)) x (mm(YUS) - mm(YUN)) label "Utility Closet" uses utility
+  room id=dress at (mm(XC), mm(YDC)) size (mm(XU) - mm(XC)) x (mm(YBF) - mm(YDC)) uses storage
+  room id=bed1 at (mm(XW), mm(YM)) size (mm(XC) - mm(XW)) x (mm(YH) - mm(YM)) label "Bedroom" uses bedroom
+  room id=c1 at (mm(XC), mm(YBF)) size (mm(XP) - mm(XC)) x (mm(YH) - mm(YBF)) uses storage
+  room id=bath at (mm(XW), mm(YH)) size (mm(XB) - mm(XW)) x (mm(YS1) - mm(YH)) label "Bath Room" uses bath
+  room id=hall polygon (mm(XB), mm(YH)) (mm(XP), mm(YH)) (mm(XP), mm(YBF)) (mm(XU), mm(YBF)) (mm(XU), mm(YS1)) (mm(XP), mm(YS1)) (mm(XP), mm(YC)) (mm(XC), mm(YC)) (mm(XC), mm(YS1)) (mm(XB), mm(YS1)) uses hall
+  room id=c3 at (mm(XC), mm(YC)) size (mm(XP) - mm(XC)) x (mm(YS1) - mm(YC)) uses storage
+  room id=bed2 at (mm(XW), mm(YS1)) size (mm(XP) - mm(XW)) x (mm(YB2) - mm(YS1)) label "Bedroom" uses bedroom
+  room id=family polygon (mm(XF), mm(YF)) (mm(XS), mm(YF)) (mm(XS), mm(YS1)) (mm(XU), mm(YS1)) (mm(XU), mm(YUS)) (mm(XF), mm(YUS)) label "Family Room" uses living
+  room id=dining at (mm(XD), mm(YS1)) size (mm(XS) - mm(XD)) x (mm(YS) - mm(YS1)) label "Dinning Room" uses dining
+  room id=kitchen at (mm(XS), mm(YF)) size (mm(XK) - mm(XS)) x (mm(YS) - mm(YF)) label "Kitchen" uses kitchen
+  # Storage: a separate building east of the kitchen, 16'-3" x 8'-3" clear (printed).
+  room id=storage at (mm(852.6), mm(514.8)) size (mm(1058.4) - mm(852.6)) x (mm(626) - mm(514.8)) label "Storage" uses storage
+
+  # The storage building stands apart; walls-from-rooms needs one connected floor (E_ROOMS_NOT_TILING),
+  # so its ring is written with `around`.
+  walls from rooms exterior mm(6.5) partition mm(5) {
+    except storage
+    open between hall and family
+    open between c1 and bed1
+    # The stacked-slate chimney spine between the family room, dining room and kitchen (scaled 38").
+    between family and kitchen thickness mm(38)
+    between dining and kitchen thickness mm(38)
+  }
+
+  # Doors (scaled).
+  door double at (mm(277), mm(YS1)) width mm(57.7) wall exterior swing inward
+  wall exterior thickness mm(11.6) around [storage]
+  # Openings refused by E_OPENING_NIB as relational placements are placed by point, unchanged.
+
+  door at (mm(143.5), mm(YH)) width mm(31.2) wall partition swing into bed1
+  door at (mm(23), mm(YH)) width mm(27.7) wall partition swing into bath
+  door at (mm(XB), mm(465.6)) width mm(30) wall partition swing into bath
+  door at (mm(144.15), mm(YS1)) width mm(30) wall partition swing into bed2
+  door bifold at (mm(220.5), mm(YBF)) width mm(36) wall partition
+  opening at (mm(221.5), mm(YDC)) width mm(41.5) wall partition
+  opening at (mm(XC), mm(463.75)) width mm(26.5) wall partition
+  door between master and mbath at mm(102.2) - mm(YN) from start width mm(27.6) swing into mbath
+  opening between mbath and mclo at mm(301.1) - mm(XMB) from start width mm(25.4)
+  opening at (mm(562.5), mm(YS1)) width mm(119) wall partition
+  # Below the spine (from 547.6") the dining room and kitchen are open to each other.
+  opening at (mm(XS), mm(585.4)) width mm(75.6) wall partition
+  door at (mm(678.5), mm(YF)) width mm(34.6) wall exterior hinge near start swing outward
+  door on kitchen.right at (mm(566) - mm(YF)) from start width mm(32.3) swing inward
+  door double on storage.top at (mm(926.5) - mm(852.6)) from start width mm(53) swing outward
+
+  # Windows (scaled): master north glass between four posts, bedrooms/bath west, family north, kitchen, dining.
+  window at (mm(48.35), mm(YN)) width mm(32.3) wall exterior
+  window on master.top at (mm(85.35) - mm(XM)) from start width mm(32.3)
+  window on master.top at (mm(124.55) - mm(XM)) from start width mm(36.9)
+  window on master.top at (mm(163.8) - mm(XM)) from start width mm(32.4)
+  window on master.top at (mm(203) - mm(XM)) from start width mm(36.8)
+  window on mbath.right at (mm(95.25) - mm(YN)) from start width mm(41.5)
+  window on bed1.left at (mm(315.6) - mm(YM)) from start width mm(43.8)
+  window at (mm(XW), mm(364)) width mm(43.9) wall exterior
+  window at (mm(XW), mm(413.65)) width mm(41.5) wall exterior
+  window at (mm(XW), mm(457.55)) width mm(41.5) wall exterior
+  window on bed2.left at (mm(508.25) - mm(YS1)) from start width mm(41.5)
+  window on bed2.left at (mm(551) - mm(YS1)) from start width mm(39.2)
+  window at (mm(381.85), mm(YF)) width mm(76.3) wall exterior
+  window on family.top at (mm(482) - mm(XF)) from start width mm(116)
+  window at (mm(582.25), mm(YF)) width mm(75.5) wall exterior
+  window on kitchen.top at (mm(717.7) - mm(XS)) from start width mm(41.4)
+  window at (mm(757.4), mm(YF)) width mm(35.2) wall exterior
+  window on kitchen.right at (mm(362.5) - mm(YF)) from start width mm(45)
+  window on kitchen.right at (mm(410.5) - mm(YF)) from start width mm(45)
+  window on kitchen.right at (mm(458) - mm(YF)) from start width mm(45)
+  window on kitchen.right at (mm(506) - mm(YF)) from start width mm(45)
+  window at (mm(XD), mm(504.5)) width mm(39) wall exterior
+  window at (mm(478.75), mm(YS)) width mm(76) wall exterior
+  window on dining.bottom at (mm(536.5) - mm(XD)) from start width mm(34.6)
+  window on dining.bottom at (mm(575.7) - mm(XD)) from start width mm(39.2)
+
+  # Fixtures drawn on the sheet (scaled; `at` sizes are plan W x H).
+  furniture fireplace at (mm(604.5), mm(282)) size mm(18.5)x mm(136.7) rotate 90 label "Fireplace"
+  furniture counter at (mm(336.9), mm(448)) size mm(223.8)x mm(28.75) rotate 180 label "Built-in cabinets"
+  furniture wardrobe at (mm(200.5), mm(442.6)) size mm(42.6)x mm(34.15) rotate 180 label "Coat closet"
+  furniture basin at (mm(316), mm(37.6)) size mm(20.9)x mm(113) rotate 90
+  furniture wc at (mm(50.7), mm(391.25)) size mm(23)x mm(27)
+  furniture shower at (mm(80.7), mm(391.25)) size mm(41.5)x mm(39)
+  furniture basin at (mm(6.9), mm(460.5)) size mm(83)x mm(16.25) rotate 180
+  furniture counter at (mm(696.8), mm(388.5)) size mm(48.5)x mm(36.9)
+  furniture counter at (mm(745.3), mm(388.5)) size mm(25.2)x mm(115.3) rotate 90
+  furniture counter at (mm(660), mm(593.5)) size mm(110.5)x mm(29.75) rotate 180
+
+  # Outside: the stone walk to the front door and the open carport (posts and roof outline scaled from the sheet).
+  outdoor paving at (mm(247), mm(483.5)) size mm(90)x mm(216.5) label "Stone walk"
+  outdoor paving at (mm(631.5), mm(630)) size mm(432.5)x mm(378) label "Carport"
+  column at (mm(700), mm(696)) size mm(6)x mm(6)
+  column at (mm(845), mm(696)) size mm(6)x mm(6)
+  column at (mm(990), mm(696)) size mm(6)x mm(6)
+  column at (mm(700), mm(958)) size mm(6)x mm(6)
+  column at (mm(845), mm(958)) size mm(6)x mm(6)
+  column at (mm(990), mm(958)) size mm(6)x mm(6)
+
+  notes "As-built record of the floor plan on HABS NC-412 (2011 Leicester B. Holland Prize entry, drawn by C. Derek Boesch)." "Materials (sheet): stacked slate chimney/party wall, slate paver walkway/kitchen floor, exposed glulam beams, wood siding with stone sill."
+  title { project "Wolf House" drawn_by "ArchLang RM9.28 benchmark" number "HABS NC-412 sheet 1" }
+}
