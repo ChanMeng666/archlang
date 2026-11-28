@@ -203,6 +203,24 @@ suite("W_CORRIDOR_DRAWN_INSIDE", () => {
     expect(of(p29)).toEqual([]);
     // The hall bath read as a hall alone would report: the uses are what clears it.
     expect(of(p28.replace('label "Hall Bath"', 'label "Hall Bath" uses hall'))).toHaveLength(1);
+    expect(of(p28.replace('label "Hall Bath"', 'label "Hall"'))).toHaveLength(1);
+    // Round 2 (q06-p28): a store the vocabulary reads as a plain hall or entry is cleared by its label,
+    // with its uses authored or not.
+    for (const label of [
+      "Hall Closet",
+      "Entry Closet",
+      "Hall Cupboard",
+      "Hall Store",
+      "Hall Pantry",
+      "Hall Laundry",
+      "Hall Linen",
+      "Hall Study",
+      "Hall / Utility",
+      "Entry / Coats",
+    ]) {
+      expect(of(p28.replace('label "Hall Bath"', `label "${label}"`)), label).toEqual([]);
+      expect(of(p28.replace('label "Hall Bath"', `label "${label}" uses hall`)), label).toEqual([]);
+    }
     for (const uses of ["hall bath", "hall wc", "hall storage", "entry dining", "circulation bedroom"])
       expect(of(edit('label "Corridor" uses circulation', `label "Corridor" uses ${uses}`)), uses).toEqual([]);
   });
@@ -220,6 +238,18 @@ suite("W_CORRIDOR_DRAWN_INSIDE", () => {
     );
     expect(of(p04b)).toEqual([]);
     expect(of(p04b.replace(/^ {2}stair id=st .*\n/m, ""))).toHaveLength(1);
+    // Round 2 (q08): the same floor with a "Landing Cupboard" off the landing is silent too.
+    const q08 = p04b
+      .replace(
+        "  room id=r_bed below",
+        '  room id=r_cup right-of r_land align top size 1200x1500 label "Landing Cupboard"\n  room id=r_bed below',
+      )
+      .replace(
+        "  door id=d_bed between",
+        "  door id=d_cup between r_land and r_cup at center width 700 swing into r_land\n  door id=d_bed between",
+      );
+    expect(compile(q08).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(of(q08)).toEqual([]);
     // Round 1 (p04d): a duplex whose lower storey has the defect; only the lower storey reports.
     const body = CASE.slice(CASE.indexOf("{\n") + 2, CASE.lastIndexOf("}")).replace(
       /^ {2}units mm\n {2}grid 100\n/,
@@ -254,6 +284,54 @@ suite("W_CORRIDOR_DRAWN_INSIDE", () => {
     const ds = of(src);
     expect(ds).toHaveLength(1);
     expect(ds[0]!.message).toBe(MESSAGE);
+  });
+
+  it("reads a run's room from its shape: a stair or lift standing in the next room does not exempt the corridor", () => {
+    const window = "  window on r_living.left at center width 1500\n";
+    // Round 2 (q01d): a stair in the living room whose footprint overhangs the partition into the corridor.
+    expect(of(edit(window, `${window}  stair id=st at (500,1550) size 1000x3000 dir up\n`))).toHaveLength(1);
+    // Round 2 (q01f): a lift in the living room, 100 mm over the partition.
+    expect(of(edit(window, `${window}  elevator id=lf at (3000,3000) size 1600x1600\n`))).toHaveLength(1);
+    // A stair whose flight stands in the corridor does exempt it.
+    expect(of(edit(window, `${window}  stair id=st at (1000,4700) size 3000x1000 dir up\n`))).toEqual([]);
+    // Round 2 (q02a): a block stair in the living room whose box wraps the corridor's corner.
+    const q02a = [
+      'plan "Block stair wraps the corridor\'s corner" {',
+      "  units mm",
+      "  grid 100",
+      '  room id=r_living polygon (0,0) (7000,0) (7000,5000) (2000,5000) (2000,3000) (0,3000) label "Living" uses living',
+      '  room id=r_corr at (0,3000) size 2000x2000 label "Corridor" uses circulation',
+      "  walls from rooms exterior 200 partition 100",
+      '  outdoor balcony at (800,-1600) size 3400x1500 label "Balcony"',
+      "  stair id=st dir up width 1000 { flight at (600,1900) size 2500x1000 landing at (3100,1900) size 1000x1000 flight at (3100,2900) size 1000x1900 }",
+      "  door id=d_front at (2000,4000) width 1000 wall partition",
+      "  door id=d_balc sliding on r_living.top at 1600 from start width 1800",
+      "  window on r_living.right at center width 1500",
+      "}",
+      "",
+    ].join("\n");
+    expect(compile(q02a).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(describe(q02a).verticals?.map((v) => v.room)).toEqual(["r_living"]);
+    expect(of(q02a)).toHaveLength(1);
+  });
+
+  it("is silent on a hall cupboard, closet or other store off the hall, by its label", () => {
+    // Round 2 (q06): the public case plus a "Hall Cupboard" off the hall: one warning, the corridor's.
+    const q06 = edit(
+      "  door id=d_bed between r_hall and r_bed at center width 900 swing into r_bed\n",
+      "  door id=d_bed between r_hall and r_bed at center width 900 swing into r_bed\n" +
+        "  door id=d_cup between r_hall and r_cup at center width 800 swing into r_hall\n",
+    )
+      .replace(
+        '  room id=r_bed right-of r_hall size 3400x4500 label "Bedroom" uses bedroom\n',
+        '  room id=r_cup right-of r_hall align top size 3400x1500 label "Hall Cupboard"\n' +
+          '  room id=r_bed below r_cup align left size 3400x3000 label "Bedroom" uses bedroom\n',
+      )
+      .replace("  window on r_bed.top at center width 1500\n", "  window on r_bed.right at center width 1500\n");
+    expect(compile(q06).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const ds = of(q06);
+    expect(ds).toHaveLength(1);
+    expect(q06.slice(ds[0]!.span!.start, ds[0]!.span!.end)).toBe(FRONT.trim());
   });
 
   it("files `non-dwelling` on every non-residential plan, so a plan without the pattern keeps privacy skipped", () => {

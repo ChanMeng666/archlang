@@ -56,6 +56,8 @@ import type { RDoor, RRoom } from "../../ir.js";
 import { fmt0, fmt2 } from "../../num-format.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingClauseById } from "../../wall-ref.js";
+import { roomOfVertical } from "../../vertical.js";
+import { FALLBACK_USE_VOCABULARY, matchVocabulary, type VocabEntry } from "../../vocabulary.js";
 import { capFirst } from "../../naming.js";
 import { cite } from "../rule-ref.js";
 
@@ -992,31 +994,45 @@ function circulationOnly(uses: ReadonlySet<UseKind>): boolean {
 }
 
 /**
- * Does the room hold a stair, lift or escalator of this storey: the centre of its footprint, or a
- * corner 1 mm inside it, on the room's floor ({@link pointInRoomBox}, shape-aware)? Such a room is
- * a landing, the storey's way in from another storey, whether or not the other storey is drawn.
+ * Does the room hold a stair, lift or escalator of this storey? A run belongs to the room
+ * {@link roomOfVertical} names, the room `describe().verticals[].room` names: the first whose
+ * floor (its shape) holds the centre of the flight boarded here, never the box round a block
+ * stair. Such a room is a landing, the storey's way in from another storey, whether or not the
+ * other storey is drawn.
  */
-function holdsVertical(ctx: LintContext, box: RoomBox): boolean {
-  for (const v of ctx.verticals) {
-    const r = rectOf(v);
-    const points: Point[] = [
-      { x: r.x + r.w / 2, y: r.y + r.h / 2 },
-      { x: r.x + 1, y: r.y + 1 },
-      { x: r.x + r.w - 1, y: r.y + 1 },
-      { x: r.x + r.w - 1, y: r.y + r.h - 1 },
-      { x: r.x + 1, y: r.y + r.h - 1 },
-    ];
-    if (points.some((p) => pointInRoomBox(p, box))) return true;
-  }
-  return false;
+function holdsVertical(ctx: LintContext, room: RRoom): boolean {
+  return ctx.verticals.some((v) => roomOfVertical(v, ctx.rooms) === room.id);
+}
+
+/**
+ * Words that make a label a store, a utility room or a place of work, read in any label: the
+ * fallback vocabulary's `storage`, `office` and `utility` rows ({@link FALLBACK_USE_VOCABULARY},
+ * the words `classifyLabelUses` reads only when no other row matched, so "Hall Cupboard" or
+ * "Hall Closet" classifies as a hall alone), and {@link STORE_WORDS}. The shared vocabulary is
+ * left as it is: changing what it reads would move other rules.
+ */
+const NOT_A_WAY_THROUGH: readonly VocabEntry[] = [
+  FALLBACK_USE_VOCABULARY.storage,
+  FALLBACK_USE_VOCABULARY.office,
+  FALLBACK_USE_VOCABULARY.utility,
+];
+/** Store words no vocabulary row holds: a "Hall Cupboard", a "Landing Cupboard", an "Entry / Coats". */
+const STORE_WORDS: VocabEntry = { canonical: ["cupboard", "coats", "coat"], aliases: [] };
+
+/** Does the room's label name a store, a utility room or a place of work ({@link NOT_A_WAY_THROUGH})? */
+function labelNamesStore(r: RRoom): boolean {
+  const label = r.label;
+  if (label === undefined) return false;
+  return [...NOT_A_WAY_THROUGH, STORE_WORDS].some((v) => matchVocabulary(label, v) !== null);
 }
 
 /**
  * The rooms {@link corridorDrawnInside} reports, each with its door into the dwelling and the room
  * that door opens into: on a storey no shaft arrives on, where every door to the outside opens onto
  * an `outdoor balcony` ({@link entranceWays}' `balcony`, the one probe behind it), a room whose every
- * use is entry, hall or circulation ({@link circulationOnly}), that holds no stair, lift or escalator
- * ({@link holdsVertical}), has no door to the outside, and whose every connector joins it to the same
+ * use is entry, hall or circulation ({@link circulationOnly}) and whose label names no store, utility
+ * room or place of work ({@link labelNamesStore}), that holds no stair, lift or escalator
+ * ({@link holdsVertical}, {@link roomOfVertical}), has no door to the outside, and whose every connector joins it to the same
  * one room, at least one of them a door with a hinged leaf ({@link hinged}, the leaf the
  * main-entrance chooser's street step asks of a front door; its entry-room step takes any leaf, but
  * a slider or a cased opening off a corridor is a shop front or a passage as often as a front door).
@@ -1047,7 +1063,7 @@ function corridorsDrawnInside(ctx: LintContext): Array<{ corridor: RRoom; door: 
     (a, b) => Number(roomUses(b).has("circulation")) - Number(roomUses(a).has("circulation")),
   );
   for (const c of order) {
-    if (!circulationOnly(roomUses(c))) continue;
+    if (!circulationOnly(roomUses(c)) || labelNamesStore(c)) continue;
     const own = edgesOf.get(c.id) ?? [];
     // A connector the probe could not place, or one to the outside: not this case.
     if (own.length === 0 || own.some((e) => e.ambiguous || e.exterior || e.between.includes(EXTERIOR_NODE))) continue;
@@ -1056,7 +1072,7 @@ function corridorsDrawnInside(ctx: LintContext): Array<{ corridor: RRoom; door: 
     const into = byId.get([...others][0]!);
     if (!into || into.id === c.id) continue;
     const door = own.map((e) => (e.kind === "door" ? doors.get(e.doorId) : undefined)).find((d) => d && hinged(d));
-    if (!door || reported.has(door.id) || holdsVertical(ctx, ctx.roomRects.get(c.id)!)) continue;
+    if (!door || reported.has(door.id) || holdsVertical(ctx, c)) continue;
     reported.add(door.id);
     out.push({ corridor: c, door, into });
   }
@@ -1070,9 +1086,9 @@ function corridorsDrawnInside(ctx: LintContext): Array<{ corridor: RRoom; door: 
  * room inside the dwelling's exterior walls, so the front door reads as an inside door; or the
  * room is the dwelling's own entrance and its door to the outside is not drawn. Reported when every
  * door to the outside on the storey opens onto an `outdoor balcony`, no shaft arrives on it, and a
- * room that is only entry, hall or circulation, holds no stair, lift or escalator and has no door to
- * the outside opens only into one other room, by a door with a hinged leaf. One warning per such
- * door.
+ * room that is only entry, hall or circulation, whose label names no store, utility room or place of
+ * work, that holds no stair, lift or escalator and has no door to the outside, opens only into one
+ * other room, by a door with a hinged leaf. One warning per such door.
  *
  * It does not re-read the room as the way in (PS2.14's dwelling context): the plan says what it
  * draws, and its floor area still counts the corridor. A plan that reads as non-residential
