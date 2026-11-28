@@ -21,7 +21,7 @@ import {
 } from "./geometry.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
 import { roomCorners } from "./geometry/room-ring.js";
-import { PointInterner, wallBand, type BandFaces } from "./geometry/band.js";
+import { PointInterner, wallBand } from "./geometry/band.js";
 import type { Point } from "./ast.js";
 import { SIDE_NORMAL } from "./algebra/d4.js";
 
@@ -72,7 +72,7 @@ export interface SideGeom {
  * `faceOff` — how far the OUTER face sits from that centerline **measured on the cross
  * axis**. A line of slope `m` offset perpendicularly by `h` moves by `h·√(1+m²)` on the
  * cross axis, so that factor is exact, not an approximation — for the INFINITE line.
- * The finite wall's faces end where its band ends, which is what `band` holds.
+ * The finite wall ends where its drawn band ends, which is what `band` holds.
  */
 export interface ProfileSeg {
   lo: number;
@@ -81,9 +81,9 @@ export interface ProfileSeg {
   c0: number;
   faceOff: number;
   m: number;
-  /** The box of the segment's DRAWN band in (along, cross) terms (`x` = along, `y` =
-   *  cross): the ends of its two faces as {@link wallBand} draws them, mitred, bevelled or
-   *  capped; its centreline when it has no band. */
+  /** The cross-axis range (`minY`..`maxY`; `x` unused) of the segment's wall as DRAWN:
+   *  the vertices of its {@link wallBand} (mitred, bevelled or capped faces) and its
+   *  centreline, which is all a wall with no band has. Shared by the wall's segments. */
   band: Bounds;
 }
 
@@ -116,9 +116,13 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
   const crossOf = (p: Point): number => (axis === "h" ? p.y : p.x);
   const profile: FacadeProfile = { segs: [], curves: [] };
   for (const w of walls) {
-    const f: BandFaces = {};
-    wallBand(w, new PointInterner(), f);
-    const faces = new Map(f.segs?.map((g, i) => [g.index, [f.plus![i]!, f.minus![i]!]]));
+    // The centreline lies inside the band, so it widens nothing a band already covers. A
+    // curve's bulge is not read: a curve states no face coordinate here either.
+    const band = emptyBounds();
+    for (const p of w.points) extendBounds(band, 0, crossOf(p));
+    for (const loop of wallBand(w, new PointInterner())) {
+      for (const e of loop) if (e.t === "line") extendBounds(band, 0, crossOf(e.a));
+    }
     for (const s of segmentsOfWall(w)) {
       if (s.arc) {
         // Closed-form band extremes (endpoints + any axis extreme inside the sweep),
@@ -131,9 +135,6 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
       const dAl = alongOf(s.b) - a0;
       if (dAl === 0) continue; // perpendicular to this axis: no cross value at a given `along`
       const m = (crossOf(s.b) - crossOf(s.a)) / dAl;
-      const band = emptyBounds();
-      for (const p of faces.get(s.index)?.flatMap((x) => (x.t === "line" ? [x.a, x.b] : [])) ?? [s.a, s.b])
-        extendBounds(band, alongOf(p), crossOf(p));
       profile.segs.push({
         lo: Math.min(a0, a0 + dAl),
         hi: Math.max(a0, a0 + dAl),
@@ -148,7 +149,7 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
   return profile;
 }
 
-/** The outermost cross coordinate of a segment's drawn band, signed so that "outermost" is "largest". */
+/** The outermost cross coordinate of a segment's drawn wall, signed so that "outermost" is "largest". */
 const bandOuter = (s: ProfileSeg, out: number): number => (out > 0 ? s.band.maxY : -s.band.minY);
 
 /** Distance from `v` to a span; 0 when the span covers it. */
@@ -167,12 +168,10 @@ const spanGap = (s: { lo: number; hi: number }, v: number): number => Math.max(0
  *   instead of its bounding box.
  * - When none spans `v` — the overall chain's ticks sit half a wall THROUGH the last
  *   corner, on the outer-face plane — the nearest segments' lines are EXTENDED to `v`,
- *   which lands exactly on the mitred outer corner. Of those, the ones whose drawn band
- *   reaches `v` are the facade there when there are any: a line extended past its own
- *   band's end (a partition stopping on the shell's centreline) describes empty paper.
- * - A face never stands outside its own wall's drawn band (`band`): a face line
- *   nearly perpendicular to the axis, read at a `v` its finite face does not reach, runs
- *   metres past the wall's end (RM9.37), so it stops at the band's outermost vertex. An
+ *   which lands exactly on the mitred outer corner.
+ * - A face never stands outside its own wall as drawn (`band`): a face line nearly
+ *   perpendicular to the axis, read at a `v` its finite face does not reach, runs metres
+ *   past the wall's end (RM9.37), so it stops at the wall's outermost band vertex. An
  *   axis-parallel face is a vertex of its band already, so it never moves.
  * - Where two facades meet, their centerlines tie and the drawn outline is the mitre
  *   between their faces. Taking the INNERMOST face of the tied set puts the terminus
@@ -191,9 +190,8 @@ export function facadeAt(profile: FacadeProfile, out: 1 | -1, v: number): number
   // Signed so that "outermost" is always "largest", whichever way the side faces.
   let bestCr = Number.NEGATIVE_INFINITY;
   let bestFace = 0;
-  const near = profile.segs.filter((s) => spanGap(s, v) <= nearest + TICK_TOL);
-  const reach = near.filter((s) => nearest > 0 && Math.max(s.band.minX - v, v - s.band.maxX) <= TICK_TOL);
-  for (const s of reach[0] ? reach : near) {
+  for (const s of profile.segs) {
+    if (spanGap(s, v) > nearest + TICK_TOL) continue;
     const cr = out * (s.c0 + s.m * (v - s.a0));
     const face = Math.min(Math.max(cr + s.faceOff, -bandOuter(s, -out)), bandOuter(s, out));
     if (cr > bestCr + TICK_TOL) {
@@ -331,9 +329,9 @@ export function probeSide(walls: RWall[], ext: Bounds, side: Side): { line: numb
  * from a line inside the wall, landing the innermost chain on the outer leg's face. Reading the outline puts the baseline where the building
  * actually ends.
  *
- * Evaluated per segment of the facade profile whose span reaches into `[lo,hi]`, at the
- * ends of its two DRAWN faces ({@link ProfileSeg.band}: the mitred, bevelled or capped
- * ends the band has), which are a straight face's extremes. Never at its face LINE
+ * A wall takes part when one of its facade-profile segments reaches into `[lo,hi]`, and
+ * then contributes its band as DRAWN ({@link ProfileSeg.band}: the vertices of its mitred,
+ * bevelled or capped faces), which holds a straight face's extremes. Never a face LINE
  * evaluated at the centreline's ends: that is exact only for an infinite line, and on a
  * wall nearly perpendicular to the axis it lands metres past the wall's end (RM9.37). A
  * curve contributes nothing (its face is not a line); `base` still bounds the answer from
