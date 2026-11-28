@@ -133,8 +133,8 @@
 <line x1="942.96" y1="15002.46" x2="682.04" y2="14741.54" stroke="#0E5484" stroke-width="24.6"/>
 <line x1="16317.96" y1="15002.46" x2="16057.04" y2="14741.54" stroke="#0E5484" stroke-width="24.6"/>
 <text x="8500" y="15087.25" font-size="307.5" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 8500 15087.25)">15375</text>
-<line x1="5365.84" y1="850" x2="-909.5" y2="850" stroke="#0E5484" stroke-width="17.22"/>
-<line x1="5365.84" y1="13150" x2="-909.5" y2="13150" stroke="#0E5484" stroke-width="17.22"/>
+<line x1="5313.2" y1="850" x2="-909.5" y2="850" stroke="#0E5484" stroke-width="17.22"/>
+<line x1="5313.2" y1="13150" x2="-909.5" y2="13150" stroke="#0E5484" stroke-width="17.22"/>
 <line x1="-909.5" y1="850" x2="-909.5" y2="13150" stroke="#0E5484" stroke-width="24.6"/>
 <line x1="-1039.96" y1="980.46" x2="-779.04" y2="719.54" stroke="#0E5484" stroke-width="24.6"/>
 <line x1="-1039.96" y1="13280.46" x2="-779.04" y2="13019.54" stroke="#0E5484" stroke-width="24.6"/>

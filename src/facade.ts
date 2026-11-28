@@ -81,9 +81,9 @@ export interface ProfileSeg {
   c0: number;
   faceOff: number;
   m: number;
-  /** The cross-axis range (`minY`..`maxY`; `x` unused) of the segment's wall as DRAWN:
-   *  the vertices of its {@link wallBand} (mitred, bevelled or capped faces) and its
-   *  centreline, which is all a wall with no band has. Shared by the wall's segments. */
+  /** The cross-axis range (`minY`..`maxY`; `x` unused) of the segment's WALL as drawn:
+   *  the vertices of its {@link wallBand}, its mitred, bevelled or capped faces. Shared by
+   *  the wall's segments. */
   band: Bounds;
 }
 
@@ -95,6 +95,8 @@ export interface FacadeProfile {
   segs: ProfileSeg[];
   /** Along-spans (`[lo,hi]`, full wall band incl. the bulge) covered by an `arc` edge. */
   curves: { lo: number; hi: number }[];
+  /** The cross-axis range of every wall's band (`minY`..`maxY`): the building as drawn. */
+  band: Bounds;
 }
 
 /**
@@ -114,14 +116,18 @@ export interface FacadeProfile {
 export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeProfile {
   const alongOf = (p: Point): number => (axis === "h" ? p.x : p.y);
   const crossOf = (p: Point): number => (axis === "h" ? p.y : p.x);
-  const profile: FacadeProfile = { segs: [], curves: [] };
+  const profile: FacadeProfile = { segs: [], curves: [], band: emptyBounds() };
   for (const w of walls) {
-    // The centreline lies inside the band, so it widens nothing a band already covers. A
-    // curve's bulge is not read: a curve states no face coordinate here either.
+    // Every edge starts where the one before it ends, so a curve's two ends are read too;
+    // its bulge is not (a curve states no face coordinate here). A wall with no band (no
+    // positive thickness) is a resolve error and never reaches a drawing.
     const band = emptyBounds();
-    for (const p of w.points) extendBounds(band, 0, crossOf(p));
     for (const loop of wallBand(w, new PointInterner())) {
-      for (const e of loop) if (e.t === "line") extendBounds(band, 0, crossOf(e.a));
+      for (const e of loop) {
+        if (e.t !== "line") continue;
+        extendBounds(band, 0, crossOf(e.a));
+        extendBounds(profile.band, 0, crossOf(e.a));
+      }
     }
     for (const s of segmentsOfWall(w)) {
       if (s.arc) {
@@ -149,8 +155,8 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
   return profile;
 }
 
-/** The outermost cross coordinate of a segment's drawn wall, signed so that "outermost" is "largest". */
-const bandOuter = (s: ProfileSeg, out: number): number => (out > 0 ? s.band.maxY : -s.band.minY);
+/** The outermost cross coordinate of a drawn band, signed so that "outermost" is "largest". */
+const bandOuter = (b: Bounds, out: number): number => (out > 0 ? b.maxY : -b.minY);
 
 /** Distance from `v` to a span; 0 when the span covers it. */
 const spanGap = (s: { lo: number; hi: number }, v: number): number => Math.max(0, s.lo - v, v - s.hi);
@@ -169,10 +175,10 @@ const spanGap = (s: { lo: number; hi: number }, v: number): number => Math.max(0
  * - When none spans `v` — the overall chain's ticks sit half a wall THROUGH the last
  *   corner, on the outer-face plane — the nearest segments' lines are EXTENDED to `v`,
  *   which lands exactly on the mitred outer corner.
- * - A face never stands outside its own wall as drawn (`band`): a face line nearly
+ * - A face never stands outside the building as drawn (`profile.band`): a face line nearly
  *   perpendicular to the axis, read at a `v` its finite face does not reach, runs metres
- *   past the wall's end (RM9.37), so it stops at the wall's outermost band vertex. An
- *   axis-parallel face is a vertex of its band already, so it never moves.
+ *   past the wall's end and off the building (RM9.37), so it stops at the outermost band
+ *   vertex. A terminus inside the building does not move.
  * - Where two facades meet, their centerlines tie and the drawn outline is the mitre
  *   between their faces. Taking the INNERMOST face of the tied set puts the terminus
  *   inside the poché rather than a hair off the wall — the safe side of the join, and
@@ -193,7 +199,7 @@ export function facadeAt(profile: FacadeProfile, out: 1 | -1, v: number): number
   for (const s of profile.segs) {
     if (spanGap(s, v) > nearest + TICK_TOL) continue;
     const cr = out * (s.c0 + s.m * (v - s.a0));
-    const face = Math.min(Math.max(cr + s.faceOff, -bandOuter(s, -out)), bandOuter(s, out));
+    const face = Math.min(Math.max(cr + s.faceOff, -bandOuter(profile.band, -out)), bandOuter(profile.band, out));
     if (cr > bestCr + TICK_TOL) {
       bestCr = cr;
       bestFace = face;
@@ -341,7 +347,7 @@ function outlineOuter(profile: FacadeProfile, out: 1 | -1, lo: number, hi: numbe
   let best = out * base;
   for (const s of profile.segs) {
     if (!(Math.min(s.hi, hi) > Math.max(s.lo, lo))) continue;
-    best = Math.max(best, bandOuter(s, out));
+    best = Math.max(best, bandOuter(s.band, out));
   }
   return out * best;
 }

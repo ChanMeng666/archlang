@@ -6,7 +6,7 @@
  * evaluate each wall's face LINE at the centreline's ends, which is exact for an infinite line and
  * lands metres past a finite wall's end once the wall is nearly perpendicular to the axis: a 4 m
  * square turned 1° printed 15500.32, and at 0.1° 118292.89. The extent now comes from the band's own
- * vertices (the mitred face ends), and a witness line starts inside its wall's drawn extent, not
+ * vertices (the mitred face ends), and a witness line starts inside the building as drawn, not
  * metres past it.
  *
  * The oracle here is independent of `src/geometry/band.ts`: each mitred corner is the intersection of
