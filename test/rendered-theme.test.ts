@@ -109,7 +109,7 @@ const BASELINE: [string, string][] = [
   ["9bf244567364f85ea64f1aa4bc8ee19e63c1edc34ed5fe340ed116a54a8c0c84", "inline:every-family-1:50"],
   ["bf7b18dd8444e5103a8726224ce84ad92e0944ff80bd743620c1ae8695ff2463", "inline:every-family-unscaled"], // AL3b: one label placed again on its own floor, its report gone
   ["f710bc7958bde0aa45a0543fc9759e169a0a42e2fc122da01cb3fcc8e5f0ad27", "inline:style-furniture"],
-  ["e9c2a013c6a38997b1cd572c7928e2225e64fa91fcb910963f75e6a2ed2de701", "inline:theme-override"],
+  ["6b8da741a8ab53109c05d804e594f3724943f828a01aedef9bcbcc9a661720cb", "inline:theme-override"], // CV-F1 (was e9c2a013): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
   ["92ea18e1ca9fb80fbefac0afd13212c17bfcb84efb7977381adad1c8144064b5", "inline:uncatalogued"],
 ];
 

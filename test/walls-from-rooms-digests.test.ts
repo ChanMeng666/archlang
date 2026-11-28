@@ -30,8 +30,8 @@ const DIGESTS: [string, string][] = [
   ["two-bed-twin", "4ecbf69b660c412c57ccb6b8dd7ee7b3e8b55906ab9605f25560ac622128e5c6"], // PS2.11e, see header; RM1.4: snapping is now reported (the twin's 850x2000 sofa and 450x600 basin under grid 100 raise W_GRID_SNAPPED; steps 629 -> 757, +128 = two DIAGNOSTIC_STEPS) (was a458ded6); CO.1 (RM-D56): its sizeless `against` fridge (600x650 on grid 100) raises W_GRID_SNAPPED too; with exactly that entry removed from compile() and describe() diagnostics, main's source through this compiler gives e481c569 again (was e481c569); CV13 (was 655771bf): twin source edited (the two chairs examples/two-bed gained)
   ["widen-4000", "caaf25e6f0f27dc2409f4d81d2434d83c7c75b62e5bcad55cd8a08d5a8dbce19"],
   ["widen-4500", "5756d730cbb5d2bb27471d50e24023b29b6826aa359bf76a4cd43b2a156afef9"],
-  ["courtyard", "ddab523168af17603cb23ef2ade5be2c433e2f48992a8cdf7b6e5e7a71d00d59"], // PS2.29: message text only, same code, same span
-  ["void-hole", "1f2cc21de6c54b4c5fda96e2ca562ce248ba50c65e8100dc70ca348931f2e30b"], // PS2.29: message text only, same code, same span
+  ["courtyard", "27db3b88067586119826a8ad285ec31ce8f6ef9d0cddc2c5e51e64f6b38bc8ce"], // PS2.29: message text only, same code, same span; CV-F1 (was ddab5231): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+  ["void-hole", "a69e95660f9ecb680a3ebd166bb6cc11ab34293199561fc6279b747e5caf1c5f"], // PS2.29: message text only, same code, same span; CV-F1 (was 1f2cc21d): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
   ["instances", "9cee7cee0d0fcdf4a673ef1ebd3dd085bc570542fb857da1b7efd1b7c4fdfde2"], // PS2.29: message text only, same code, same span
   ["coexist", "edbb7e715c8919e1128ff4bb6376d16f3f491cceb3729ef6627c4461b1173957"], // PS2.29: message text only, same code, same span
   ["refused", "5175630e99b1863600e2ab57f5b803c7ea953d08e7d5264b52612b31b87c8052"], // PS2.29: message text only, same code, same span // AF7 (RM-D69): only added related notes (was 76e0b471, AF7_MAIN)
@@ -39,9 +39,9 @@ const DIGESTS: [string, string][] = [
   // Re-pinned in red team round 1 (S1): the first pin carried a false W_OPENING_AT_JUNCTION (a
   // 25 mm "nib" beside the thinner wall at the a|c (150) / b|c (100) end); with the HEAD rule
   // restored the old digest reproduces exactly, so the rule fix is the only change.
-  ["open-plan", "b867a283a1802a6029163acc3e54d9631c7282447b84e45e4a02dbf2e72a524e"], // PS2.29: message text only, same code, same span; PS2.11e, see header
-  ["open-width", "344521e8aa15d7ca129431ae065306c80c82f741826ec7f5ccf0fa6637adf77a"], // PS2.29: message text only, same code, same span (round 2: no capital mid-sentence); PS2.11e, see header
-  ["open-instances", "9cc496c9a3d3d220f2757d41a02bf1803de88b1f932156f2b7f10784372b34c7"], // PS2.29: message text only, same code, same span; PS2.11e, see header
+  ["open-plan", "6f208a402a6d29514292ce5610e116cac6e446a89390549699617bd75cb2126f"], // PS2.29: message text only, same code, same span; PS2.11e, see header; CV-F1 (was b867a283): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+  ["open-width", "4e933ef45e29486bc52a784a01c12897cd06d79713000290063131391042937c"], // PS2.29: message text only, same code, same span (round 2: no capital mid-sentence); PS2.11e, see header; CV-F1 (was 344521e8): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+  ["open-instances", "ec35a2261fb92d49d6a85ecb6ae0177f6344ff6da17b10a5562d28b2200c3cde"], // PS2.29: message text only, same code, same span; PS2.11e, see header; CV-F1 (was 9cc496c9): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
   ["clauses-refused", "2ee033192ebca84b6e8d593937ed348915530b2805b38f8d339ad7a5a6d6fe02"],
 ];
 

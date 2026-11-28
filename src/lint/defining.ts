@@ -16,7 +16,9 @@ import type { BBox } from "../geometry/rect.js";
 import type { RFurniture, RRoom } from "../ir.js";
 import { verticalObstacles } from "../vertical.js";
 import type { LintContext, LintRule } from "./context.js";
-import { type PasteFailure, pasteFixture } from "./fixture-paste.js";
+import { canonicalFixture } from "../elements/fixtures-glyphs.js";
+import { isCookingSurface } from "./clearance-measure.js";
+import { type PasteFailure, pasteFixture, pasteLandingRun, runRoom } from "./fixture-paste.js";
 import { distPointToRect } from "./measure.js";
 
 /**
@@ -138,7 +140,24 @@ export function pasteSet(
   const stmts: string[] = [];
   const rects: (BBox & { rotate: number })[] = [];
   let here = ctx;
+  // A cooking surface is quoted between two landing worktops (CV-F1, NKBA guideline 17), placed
+  // before the other pieces so the run has the room's walls to choose from; it is written where the
+  // hob stands in `items`, and stands for the set's worktop item too. In a room the run's form
+  // reads (a placed rectangle) a hob no run fits is not quoted: a hob with no landing beside it is
+  // a set that warns. In any other room the pieces are placed one by one, as before.
+  const run = landingRun(here, room, items);
+  if (run === "none") {
+    const hob = items.find((i) => itemWords(i).some(isCookingSurface))!;
+    return { item: hob, footprint: footprintsOf(hob, hob.category)[0] ?? null, failure: "no-room" };
+  }
+  if (run) here = { ...here, furniture: [...here.furniture, ...run.pieces] };
   for (const item of items) {
+    if (run && item === run.hob) {
+      stmts.push(...run.stmts);
+      rects.push(...run.rects);
+      continue;
+    }
+    if (run && item === run.landing) continue;
     let first: { footprint: { along: number; depth: number } | null; failure: PasteFailure } | null = null;
     let placed = false;
     for (const [w, fp] of itemWords(item).flatMap((w) => footprintsOf(item, w).map((fp) => [w, fp] as const))) {
@@ -229,6 +248,46 @@ export function pasteSet(
   }
   return { stmts, rects };
 }
+
+/**
+ * The landing run for the cooking surface of `items`, when it has one (CV-F1): the hob item, the
+ * item it stands for as its worktop (the set's own `counter`-family item, else none: the kitchen
+ * row's worktop is quoted with the hob all the same, since a hob is never quoted without its
+ * landings where a run fits), and the checked statements ({@link pasteLandingRun}). The hob is
+ * tried at each of its words' footprints, the landing at each of the worktop item's (the furnish
+ * table's 600 mm module, then its 400 mm one). `null` when the set has no cooking surface or the
+ * room is not one the run's form reads ({@link runRoom}); `"none"` when it is and no run fits.
+ */
+function landingRun(
+  ctx: LintContext,
+  room: RRoom,
+  items: readonly FurnishItem[],
+):
+  | {
+      hob: FurnishItem;
+      landing: FurnishItem | undefined;
+      stmts: string[];
+      rects: (BBox & { rotate: number })[];
+      pieces: RFurniture[];
+    }
+  | "none"
+  | null {
+  const hob = items.find((i) => itemWords(i).some(isCookingSurface));
+  if (hob === undefined || !runRoom(room)) return null;
+  const landing = items.find((i) => i !== hob && itemWords(i).some(isServiceWorktop));
+  const worktop = landing ?? FURNISH_TABLE.kitchen?.find((i) => i.required && itemWords(i).some(isServiceWorktop));
+  if (worktop === undefined) return null;
+  const lands = itemWords(worktop).flatMap((w) => footprintsOf(worktop, w).map((fp) => ({ word: w, ...fp })));
+  for (const w of itemWords(hob).filter(isCookingSurface))
+    for (const fp of footprintsOf(hob, w)) {
+      const run = pasteLandingRun(ctx, room, { word: w, ...fp }, lands);
+      if (run) return { hob, landing, ...run };
+    }
+  return "none";
+}
+
+/** A landing worktop's word: the `counter` family (`counter`, `worktop`), not a bar counter. */
+const isServiceWorktop = (word: string): boolean => canonicalFixture(word) === "counter";
 
 /**
  * The most quoted fixture sets one `lint()` run re-lints before quoting them (counted per

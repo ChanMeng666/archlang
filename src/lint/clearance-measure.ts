@@ -21,6 +21,7 @@ import {
   clearStrips,
   clipToRect,
   measureStrip,
+  polygonStandoff,
   type Strip,
 } from "../furniture-relation.js";
 import type { WallSegment } from "../geometry.js";
@@ -30,7 +31,7 @@ import { pointInRoomBox } from "../analyze.js";
 import type { RFurniture, RRoom, RWindow } from "../ir.js";
 import type { LintContext } from "./context.js";
 import { WALL_COLLISION_SLACK_MM } from "./measure.js";
-import { rectRing } from "../geometry/polygon.js";
+import { rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 
 /** Is this category a WC (the `wc` family: `wc`, `toilet`)? */
 export const isWc = (category: string): boolean => canonicalFixture(category) === "wc";
@@ -272,6 +273,58 @@ export function measureWcSides(
 /** A side that is short: something stands in it nearer than the figure. */
 export const isShort = (s: WcSide, depth: number): boolean => s.m.by !== null && s.m.measured < depth;
 
+/**
+ * The pieces a WC's access zone leaves in it: a basin (Approved Document M Vol 1 M4(2) Diagram 2.5
+ * places one beside or opposite the pan and lets it encroach on the zone, its keys b to f; a bare
+ * `sink` serves as one) and a shower (a level-access shower is floor that is stood on, and the
+ * diagram's turning circle "may overlap with shower"). By family, aliases included.
+ */
+const WC_ZONE_ALLOWED: ReadonlySet<string> = new Set(["basin", "shower"]);
+export const allowedInWcZone = (category: string): boolean =>
+  category === "sink" || WC_ZONE_ALLOWED.has(canonicalFixture(category) ?? category);
+
+/**
+ * The WC access zone of Approved Document M Vol 1 (2015) M4(2) Diagram 2.5, key "a. WC access
+ * zone" [V]: 1100 mm deep in front of the pan, and the 350 mm to the wall side of its centreline,
+ * read to both sides (a plan does not say which side is open). `finish` keeps its pieces out of it
+ * and a quoted fixture hint does too (`clearancesClear`), so neither writes a set a front-zone
+ * check would report (card CV-F1, ahead of that rule, product roadmap RM9.6 coverage class CV10).
+ */
+export const WC_FRONT_ZONE_MM: Readonly<{ depth: number; half: number }> = Object.freeze({ depth: 1100, half: 350 });
+
+/**
+ * The access zone in front of a pan `rect` at quarter-turn `turn`: `depth` deep from the front of
+ * its footprint (the edge opposite its back), `half` to each side of its centreline.
+ */
+export function wcFrontZone(rect: BBox, turn: number | undefined, depth: number, half: number): Strip {
+  const front = clearStrips(rect, turn, "front", depth)[0]!;
+  const mid = (front.lo + front.hi) / 2;
+  return { ...front, lo: mid - half, hi: mid + half };
+}
+
+/**
+ * The nearest piece of `pieces` standing in a WC's front `zone`: at the cut plane, not one
+ * {@link allowedInWcZone} leaves there, its footprint sharing positive area with the zone, and
+ * nearer the pan than the nearest straight wall body in the zone (`walls`, {@link wcWorld}'s
+ * segments). `null` when none does.
+ */
+export function wcFrontIntruder(
+  zone: Strip,
+  pieces: readonly RFurniture[],
+  walls: ClearWorld,
+  self: RFurniture,
+): { at: number; piece: RFurniture } | null {
+  const wall = measureStrip(zone, { ...walls, furniture: [], swings: [] }, self);
+  let near: { at: number; piece: RFurniture } | null = null;
+  for (const p of pieces) {
+    if (p === self || cutPlaneLayer(p.category) !== "body" || allowedInWcZone(p.category)) continue;
+    const at = polygonStandoff(zone, rectRing({ x: p.at.x, y: p.at.y, w: p.size.w, h: p.size.h }));
+    if (at === null || at >= wall.measured) continue;
+    if (near === null || at < near.at) near = { at, piece: p };
+  }
+  return near;
+}
+
 /** A window's band in its own frame: the centre of its span, the host's unit direction `d`
  *  and its normal `n`. */
 export interface WindowBand {
@@ -384,6 +437,49 @@ export function hobNearHost(band: WindowBand, r: BBox): number {
 }
 
 /**
+ * Does a piece of `category` at footprint `fr` and turn `rotate` keep every WC's access zone
+ * ({@link WC_FRONT_ZONE_MM}) clear, both ways (card CV-F1)? A WC whose zone holds a piece of its
+ * room that {@link wcFrontIntruder} reads, and a piece at the cut plane, not one the zone admits
+ * ({@link allowedInWcZone}), standing in the zone of a WC of its room, are refused. The room is the
+ * one {@link roomOf} reads (a quoted piece is declared in the room it is quoted for, and its
+ * footprint is on that room's floor), and the walls are {@link wcWorld}'s.
+ */
+function wcZoneClearOf(
+  ctx: LintContext,
+  fr: BBox,
+  category: string,
+  rotate: number,
+  others: readonly RFurniture[],
+): boolean {
+  const wc = isWc(category);
+  if (!wc && (cutPlaneLayer(category) !== "body" || allowedInWcZone(category))) return true;
+  const probe = {
+    at: { x: fr.x, y: fr.y },
+    size: { w: fr.w, h: fr.h },
+    rotate,
+    category,
+  } as RFurniture;
+  const room = roomOf(probe, ctx);
+  if (room === null) return true;
+  const mine = others.filter((f) => roomOf(f, ctx) === room);
+  const walls = wcWorld([], ctx);
+  const { depth, half } = WC_FRONT_ZONE_MM;
+  if (wc) return wcFrontIntruder(wcFrontZone(fr, rotate, depth, half), mine, walls, probe) === null;
+  return mine.every(
+    (f) =>
+      !isWc(f.category) ||
+      wcFrontIntruder(wcFrontZone(rectOfPiece(f), f.rotate, depth, half), [probe], walls, f) === null,
+  );
+}
+
+const rectOfPiece = (f: RFurniture): BBox => ({
+  x: f.at.x,
+  y: f.at.y,
+  w: f.size.w,
+  h: f.size.h,
+});
+
+/**
  * Would a piece of `category` at footprint `fr` and turn `rotate` raise or change a clearance
  * finding? A WC whose own side is short; a piece standing nearer a WC's centreline than the
  * figure and no farther than what already stands on that side (`<=`, deliberately: at an equal
@@ -421,6 +517,7 @@ export function clearancesClear(
       }
     }
   }
+  if (!wcZoneClearOf(ctx, fr, category, rotate, others)) return false;
   const tol = ctx.rules.fixtureWallTolMm;
   if (isTallUnit(category)) {
     if (windowBands(ctx.windows).some((b) => windowCover(b, fr, tol) !== null)) return false;
@@ -486,4 +583,71 @@ export function hobSideGap(
       best = { piece, gap: m.measured };
   }
   return best;
+}
+
+/** Is this category a landing worktop beside a hob (the `counter` family: `counter`, `worktop`)? A
+ *  sink, a fridge, a bar counter or an island is not one (`W_HOB_NO_LANDING`). */
+export const isLandingCounter = (category: string): boolean => canonicalFixture(category) === "counter";
+
+/** One side of a cooking surface as {@link hobLandings} measured it. */
+export interface HobLandingSide {
+  /** The worktop that side lands on: the run of counters abutting the hob's side face with no
+   *  gap, each abutting the one before, measured from the face along the side's normal (0 when
+   *  no counter abuts it). */
+  landing: number;
+  /** The nearest straight wall body inside the side's strip (doorways and openings cut out),
+   *  measured from the hob's side face, or `null` when none stands within the strip's depth. */
+  wall: number | null;
+}
+
+/** How far apart two faces may be and still abut (mm): the vertex tolerance, so float noise in a
+ *  resolved position never opens a gap, and a real gap of any drawn size does. */
+const ABUT_EPS_MM = VERTEX_EPS;
+
+/**
+ * The two side landings of cooking surface `f` (`W_HOB_NO_LANDING`, product roadmap RM9.6, coverage
+ * class CV11). A side is the strip beside one of the two edges next to the hob's back (its
+ * `rotate`, as {@link hobSideGap} reads it), over the hob's depth. A counter lands that side when
+ * its footprint overlaps the strip's lateral span with positive length and its near face is at
+ * the landing reached so far (the hob's face, first) or nearer: the run is the union of such
+ * footprints from the face outward, and the first gap ends it. A footprint is a quarter-turned
+ * rectangle, so its rectangle is its shape. The wall is read `depth` deep (the longer landing
+ * figure), against the straight wall bodies with their doorways and openings cut out
+ * ({@link cutSegments}). Sorting the spans is the only work beyond one pass over `counters` per
+ * side; no other piece is read.
+ */
+export function hobLandings(
+  src: HobWorldSource,
+  f: RFurniture,
+  counters: readonly RFurniture[],
+  depth: number,
+): [HobLandingSide, HobLandingSide] {
+  const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
+  const walls: ClearWorld = { furniture: [], segments: cutSegments(src), swings: [] };
+  const one = (s: Strip): HobLandingSide => {
+    const alongX = s.u.x !== 0;
+    const sign = alongX ? s.u.x : s.u.y;
+    const spans: Array<[number, number]> = [];
+    for (const c of counters) {
+      if (c === f) continue;
+      const l0 = alongX ? c.at.y : c.at.x;
+      const l1 = l0 + (alongX ? c.size.h : c.size.w);
+      if (Math.min(l1, s.hi) - Math.max(l0, s.lo) <= 0) continue;
+      const n0 = alongX ? c.at.x : c.at.y;
+      const n1 = n0 + (alongX ? c.size.w : c.size.h);
+      const s0 = (n0 - s.face) * sign;
+      const s1 = (n1 - s.face) * sign;
+      spans.push(s0 <= s1 ? [s0, s1] : [s1, s0]);
+    }
+    spans.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    let landing = 0;
+    for (const [s0, s1] of spans) {
+      if (s0 > landing + ABUT_EPS_MM) break;
+      if (s1 > landing) landing = s1;
+    }
+    const m = measureStrip(s, walls, f);
+    return { landing, wall: m.by === null ? null : m.measured };
+  };
+  const [a, b] = clearStrips(rect, f.rotate, "sides", depth);
+  return [one(a!), one(b!)];
 }

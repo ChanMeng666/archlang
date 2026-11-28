@@ -386,7 +386,7 @@ suite("furnish law — named: a room left empty is in `unresolved`, whatever lef
 });
 
 suite("furnish law — a room with several uses gets the union: the wall run first, then the largest use", () => {
-  it("a studio gets the kitchen run, then the bed before the sofa, each word once", () => {
+  it("a studio gets the kitchen run, then the bed before the sofa, each word once (the kitchen's two worktops apart)", () => {
     const src = `plan "Studio" {
   units mm
   wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
@@ -397,7 +397,10 @@ suite("furnish law — a room with several uses gets the union: the wall run fir
     const r = finish(src, { only: "furnish" });
     expect(r.unresolved).toEqual([]);
     const words = r.changes.map((c) => c.text.split(" ")[1]!);
-    expect(new Set(words).size).toBe(words.length);
+    // Each word once across the uses; within the kitchen's own row, its second worktop (CV-F1: a
+    // landing either side of the hob) is the one word written twice.
+    expect(words.filter((w) => w === "counter")).toHaveLength(2);
+    expect(new Set(words).size).toBe(words.length - 1);
     expect(words.indexOf("bed")).toBeLessThan(words.indexOf("sofa"));
     expect(words.indexOf("kitchen_sink")).toBe(0);
     expect(words.length).toBeLessThanOrEqual(MAX_PIECES_PER_ROOM);

@@ -14,7 +14,8 @@ import {
   MAX_SET_CHECKS_PER_ROOM,
 } from "../src/furnish.js";
 import { compile, finish, FURNISH_TABLE, LINT_PROFILE_NAMES, LINT_PROFILES, lint } from "../src/index.js";
-import { ADVISORY_CODE_PROFILES } from "../src/lint.js";
+import { ADVISORY_CODE_PROFILES, DEFAULT_RULESET } from "../src/lint.js";
+import { canonicalFixture } from "../src/elements/fixtures-glyphs.js";
 import type { World } from "../src/world.js";
 import { countsByClass, GATED, sweep } from "../scripts/probe-finish-wet-rooms.js";
 import { floorAt, runs } from "./setup/fast-check.js";
@@ -177,7 +178,26 @@ suite("furnish — the table is built from words the catalogue has, and the docs
         for (const w of [item.category, ...(item.or ?? [])]) expect(wet).toContain(w);
     for (const item of FURNISH_TABLE.kitchen!) expect(kitchen).toContain(item.category);
     expect(FURNISH_TABLE.bath!.map((i) => i.category)).toEqual(["wc", "basin", "bathtub"]);
-    expect(FURNISH_TABLE.kitchen!.map((i) => i.category)).toEqual(["kitchen_sink", "stove", "counter", "fridge"]);
+    // CV-F1: a second worktop, optional, the hob's other landing.
+    expect(FURNISH_TABLE.kitchen!.map((i) => i.category)).toEqual([
+      "kitchen_sink",
+      "stove",
+      "counter",
+      "counter",
+      "fridge",
+    ]);
+  });
+
+  it("every kitchen worktop module is a full landing either side of a hob (CV-F1, NKBA guideline 17)", () => {
+    // 15 in, the greater of guideline 17's two landing figures; the lesser is the ruleset's own.
+    const greater = 381;
+    const landings = FURNISH_TABLE.kitchen!.filter((i) => canonicalFixture(i.category) === "counter");
+    expect(landings.map((i) => i.required)).toEqual([true, false]);
+    for (const item of landings)
+      for (const [along] of item.sizes ?? []) {
+        expect(along).toBeGreaterThanOrEqual(greater);
+        expect(along).toBeGreaterThanOrEqual(DEFAULT_RULESET.hobLandingMm!);
+      }
   });
 
   it("docs/furniture.md prints the table as the source has it", () => {
@@ -188,7 +208,7 @@ suite("furnish — the table is built from words the catalogue has, and the docs
     };
     const expected = rows.map(([use, items]) => `| \`${use}\` | ${items.map(cell).join(" · ")} |`);
     const doc = readFileSync("docs/furniture.md", "utf8").split(/\r?\n/);
-    const head = doc.indexOf("| Room use | Pieces, in the order they are placed |");
+    const head = doc.indexOf("| Room use | Pieces, in the table's order |");
     expect(head).toBeGreaterThan(0);
     expect(doc.slice(head + 2, head + 2 + expected.length)).toEqual(expected);
     expect(doc[head + 2 + expected.length]).toBe("");
@@ -294,7 +314,8 @@ suite("furnish law — a use's wall run is placed first and stays together", () 
     const r = finish(OPEN, { only: "furnish" });
     const texts = r.changes.map((c) => c.text);
     const k = run(texts);
-    expect(k.map((p) => p.word)).toEqual(["kitchen_sink", "stove", "counter", "fridge"]);
+    // CV-F1: the stove stands between two worktops.
+    expect(k.map((p) => p.word)).toEqual(["kitchen_sink", "counter", "stove", "counter", "fridge"]);
     expect(new Set(k.map((p) => p.wall)).size).toBe(1);
     const sorted = [...k].sort((a, b) => a.offset - b.offset);
     const half = (w: string): number => defaultFootprint(w)!.along / 2;
