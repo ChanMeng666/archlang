@@ -734,8 +734,8 @@ describe("each criterion's acceptance line (design §3)", () => {
       // A garage storey whose only door is a garage door (f3b): the storey above holds the front
       // door, and its bedroom's own door out is no candidate.
       const garage = [
-        'room id=r_garage at (0,0) size 6000x6000 label "Garage" uses garage',
-        'room id=r_stairhall at (6000,0) size 3000x6000 label "Stair Hall" uses hall',
+        'room id=r_garage at (0,0) size 6000x4000 label "Garage" uses garage',
+        'room id=r_stairhall at (6000,0) size 3000x4000 label "Stair Hall" uses hall',
         "door id=d_gar garage on r_garage.bottom at center width 4800",
         "door id=d_gs between r_garage and r_stairhall at center width 900",
       ];
