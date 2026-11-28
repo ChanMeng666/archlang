@@ -73,7 +73,8 @@ export { TASTE_PROFILES, TASTE_PROFILE_NAMES } from "./profiles.js";
  * 6,500,000, 1,054 times that (at least 1,000 times, as the step budget was). With R20 it is 6,204
  * (`examples/hillside-villa.arch`; re-measured by `test/taste-budget.test.ts`, which also holds
  * every judge's counted work at or under its cost), 1,047 times under the same budget; with R38 it
- * is 6,319 (`hillside-villa` again), 1,028 times under the same budget. A
+ * is 6,319 (`hillside-villa` again), 1,028 times under the same budget; with the CV11 examples edit
+ * (counters beside the hobs) it is 6,345 (`examples/terrace-row.arch`), 1,024 times under it. A
  * storey at the 5,000-element cap (`MAX_ELEMENTS`) exceeds it on the all-pairs criteria (R14,
  * R15): they then report `taste-budget` instead of running.
  */

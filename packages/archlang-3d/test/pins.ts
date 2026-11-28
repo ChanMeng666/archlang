@@ -50,8 +50,8 @@ export const PIN_GENERATOR = "archlang-3d 0.0.0";
  * id put back, the GLB hashes to 73182a46… exactly.
  *
  * Moved by RM9.6 CV11-examples (was 4ed1ffaa…) with the Mesh3D alone: the example source was edited
- * so the stove has a worktop abutting each side; a new `furniture:k_landing` node, and the stove and
+ * so the stove has a worktop abutting each side; a new `furniture:c_land` node, and the stove and
  * sink nodes moved along the run. The writer is unchanged: the base source reproduces 4ed1ffaa…
  * exactly on this tree.
  */
-export const LANEWAY_GLB_SHA256 = "3ba7de9ef035c582fe5be39c29a3f77ce76c4d7ae9c85d5c3af741eaf4774ca3";
+export const LANEWAY_GLB_SHA256 = "3b049176edf01453707febe883aa2ea9b20c1cf9f734b375eab26b79c3bc1cac";

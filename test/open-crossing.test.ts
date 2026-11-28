@@ -199,41 +199,41 @@ const CORPUS: [string, string][] = [
   ["examples/accessible.arch", "5f69fe78d45db6b096e3e7f4c44bfcdb537c4201d06fee8780e813112869f20c"],
   ["examples/aquarium.arch", "0d4ae229f5ad16397ba93dc0aa90d6fb0a7eab0cec0253bd43e619c3292e08b2"],
   ["examples/attached.arch", "07995653257dff5785f4fe210e3c4f6f9d6fc35165be2e5ae34df364079029dc"],
-  ["examples/bungalow.arch", "8825b7ecdb4320009a40ce23fb58462ef52e5ab99f047e139288db5f53d8499f"], // CV13 (was 074d5531): example source edited (chairs added); CV11-examples (was 0dd331e2): example source edited (hob landings added)
+  ["examples/bungalow.arch", "38feafb20aa27f81287fe78894b9b75275d905f6c8330b697cf7d02f02d76cd5"], // CV13 (was 074d5531): example source edited (chairs added); CV11-examples (was 0dd331e2): example source edited (hob landings added)
   ["examples/classroom-block.arch", "4d558795c0b345b3a9a1e5454bc476125983a63dee7d3227c0d3afe09b7ed3bd"],
   ["examples/clinic.arch", "6a8b78ce84d10bea939f48f431d16e127cb95b982f473d33072889e110ff4788"],
-  ["examples/corner-cafe.arch", "680ddbeea9039036ff47dd6d82ce995b5f25dce953281ad5e6d95b5a744043cc"], // #367, see test/byte-identity-baseline.ts; CV11-examples (was d669e11a): example source edited (hob landings added)
-  ["examples/courtyard-family.arch", "2e7183c889c138f1fd660b321ae50a35b810975bed969237afba325377e012da"], // new example (RM8.5, the courtyard-family showcase); CV11-examples (was 50c9cc31): example source edited (hob landings added)
-  ["examples/courtyard-house.arch", "3ce3c72f6915ece00f2eca8d9321651aca7c2644b95cc423f10397395fc9ab12"], // CV13 (was 0f6dddac): example source edited (chairs added)
-  ["examples/furnished-flat.arch", "cdb42b5c1bee8dd931d9b99b1e338dd895e4cb5d2de1915de8a85f04a3fd444a"],
+  ["examples/corner-cafe.arch", "21e81f0b90b8285b7df189caad7a20d0f63413275a7673252681954d352d4434"], // #367, see test/byte-identity-baseline.ts; CV11-examples (was d669e11a): example source edited (hob landings added)
+  ["examples/courtyard-family.arch", "ecdde2728d1fc85cd963ce651de606d0c19ccdf0066f62135afe65fd0015e8d5"], // new example (RM8.5, the courtyard-family showcase); CV11-examples (was 50c9cc31): example source edited (hob landings added)
+  ["examples/courtyard-house.arch", "87c6418e8dab8bb1171156cd731600256b9dba197f1702a448036e1fff096f64"], // CV13 (was 0f6dddac): example source edited (chairs added); CV11-examples (was 3ce3c72f): example source edited (hob landings added)
+  ["examples/furnished-flat.arch", "b5cba498f6b0bb0bf349929d2ea18b5354dd27c28f599e79bae0b20f85c5b5a9"], // CV11-examples (was cdb42b5c): example source edited (hob landings added)
   ["examples/gallery-l.arch", "f3d86da1d7aed260f386efa6ca98b440c89ee7b2b84b0d0937401c72d7bb113e"],
-  ["examples/garden-house.arch", "6fa587523174f6612a1f726cf3e59f9147e7591258130c3612af34544f31369f"], // RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added)
-  ["examples/garden-loft.arch", "92ddf50a696e8ffd84050a92b6d568a8e08fafde18bce25856ebcb7fb73e2fd1"], // CV13 (was e0ce8a5f): example source edited (chairs added); CV11-examples (was 2814a292): example source edited (hob landings added)
+  ["examples/garden-house.arch", "b7c8ce117c2759562430fe9b42e1c3501e2ddd6c2d1d0f8da76f1d9332a08a8c"], // RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added)
+  ["examples/garden-loft.arch", "8af3d3941d9bb530bdf62e212f0d00e961b30fd4362f310a38118f2b23308075"], // CV13 (was e0ce8a5f): example source edited (chairs added); CV11-examples (was 2814a292): example source edited (hob landings added)
   ["examples/hexagon-pavilion.arch", "752b391b72fa247a99b979b8e1f4fc6f7a6783316cd29ad0bea4447245b0e311"], // CV13 (was 3078765c): example source edited (chairs added)
-  ["examples/hillside-villa.arch", "5903dbcfa8a0ee3872ea064d7fce7338651d5e05e95039c2fee6de74ec5a3931"], // RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added)
-  ["examples/imports.arch", "a0341285f4e3699b738aa1916bba278eed61e347df4d3a2de139b9f0185d9678"],
-  ["examples/knob-flat.arch", "71274bec4d1de6c5b2189325a19213d36a08de24227b9ffe086ef959065a5bbc"], // new example (P4, the knobs example), see header; CV11-examples (was 578ec755): example source edited (hob landings added)
-  ["examples/laneway-house.arch", "114e6f9bed48e17bc0c79451c0d2616c52f13e3393549b6ccc050e88cdb33b24"], // CV13 (was 958934b4): example source edited (chairs added); CV11-examples (was 21f4d5bc): example source edited (hob landings added)
-  ["examples/library.arch", "f4bafc852ff031796b67878d9750caf585cc3aae170cfeed027513deb4a95a8c"], // CV11-examples (was aa107b1b): example source edited (hob landings added)
+  ["examples/hillside-villa.arch", "06b1da1571e8f7ea3032deda48d56b71e003179d8b89bf453b72233eec50a7df"], // RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added)
+  ["examples/imports.arch", "02d2b0b71c8992ea7c0e15fd277d8086d6972c5edb2085f6c3f6ecbca0f4345d"], // CV11-examples (was a0341285): example source edited (hob landings added)
+  ["examples/knob-flat.arch", "acde10d2abc691a45d1520baad6605c682e293bcf71f000aa85d5b3d143a3e76"], // new example (P4, the knobs example), see header; CV11-examples (was 578ec755): example source edited (hob landings added)
+  ["examples/laneway-house.arch", "72918224314000b5dcf20014819d3e273433d2b6eda7a26484683b00cb48b0f1"], // CV13 (was 958934b4): example source edited (chairs added); CV11-examples (was 21f4d5bc): example source edited (hob landings added)
+  ["examples/library.arch", "e85129bec28c74e4da03ad046758693ac6768e5ecbec7be4f92e5edfa432ddc4"], // CV11-examples (was aa107b1b): example source edited (hob landings added)
   ["examples/materials.arch", "b3d629675b1a43d4d1113f10b38e732d0b826fdb2b019fcf14ac4b166abd435d"],
   ["examples/museum-wing.arch", "add9b13a425ec75dd2b88c4eba087465228822c37321b3d1952db6f0795ef6c7"],
   ["examples/museum-wings.arch", "c6dbf64c3a35e4021c173e5a10e875cb9abdc6319bb2d1cd297bdde36a6a3794"],
   ["examples/museum.arch", "bf1d425c9bf21d6ddb3e4757f53a1820f186cca67c3300c0a6ce8eb6b4e73713"],
   ["examples/one-room.arch", "8c47e263f778993d69c2f85d07a24b3a62c0b96d9f17ccb5cd9ebf2af6fa0120"],
   ["examples/parametric.arch", "7cceeb1be4622a8b84e1625a124d31f44fdfc15cd5362c4f4f25fa67f5560989"],
-  ["examples/practice-office.arch", "bf127fd8266fe3d85e9f25712ac69c02bd42370c7027cf1a01baeafe1d3aa36c"],
-  ["examples/relational.arch", "ddd3da295462fd4d402bc068371adf3dd29f3c4bfd4b7efe00d7a6c694489daa"], // `centreline_at`, see ./byte-identity-baseline.ts; CV11-examples (was d99a898c): example source edited (hob landings added)
-  ["examples/remodel.arch", "080430980048298446a431acd6be685cadb3bcefc8de2308d2f5469d2e73bc3a"], // SR.15 (was 5fd914bb); `centreline_at`, see ./byte-identity-baseline.ts; CV13 (was f0f4a5aa): example source edited (chairs added); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
+  ["examples/practice-office.arch", "5834d23aa4598a6efe9d17724ffeadc71e5eb5779c9ace102776429fb77adbb6"], // CV11-examples (was bf127fd8): example source edited (hob landings added)
+  ["examples/relational.arch", "5961f2f4162b4f5f209f4d4735f6bd4c284a8cea3c87a3b38e38186866b4be29"], // `centreline_at`, see ./byte-identity-baseline.ts; CV11-examples (was d99a898c): example source edited (hob landings added)
+  ["examples/remodel.arch", "6e70087687220253f4c097453fa4d120164b7cb02a36ed2a8990e3082288ea7e"], // SR.15 (was 5fd914bb); `centreline_at`, see ./byte-identity-baseline.ts; CV13 (was f0f4a5aa): example source edited (chairs added); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
   ["examples/sheet-notes.arch", "708332c1a3f4cf35989718277b996af6f718d2e5fb8bd3d2912d8f87f7d61a2a"],
-  ["examples/studio.arch", "a64b22d0557930ce17908a5d0be84b69cc13101b6d32903dfeecddf1381bfff1"], // CV11-examples (was b64f7234): example source edited (hob landings added)
-  ["examples/terrace-row.arch", "1e8df6d3ccf86ae5775de08a32829604c971952002a20509dc6f354b057af98e"], // CV08 (was 6667da00): example source edited (sofa turned to face the room); CV11-examples (was 3e8d6696): example source edited (hob landings added)
+  ["examples/studio.arch", "4833f2f138cb682fa15ca06b0cc84171ea4820dacd5ec52b6a2d5da65bca2765"], // CV11-examples (was b64f7234): example source edited (hob landings added)
+  ["examples/terrace-row.arch", "fa5792f32b7fce327dca317c0d470b52bc6f084a9e5f68905f73561b7079ce16"], // CV08 (was 6667da00): example source edited (sofa turned to face the room); CV11-examples (was 3e8d6696): example source edited (hob landings added)
   ["examples/themed.arch", "edd65eb6b725687bb30a7c956132e01bc2b9c57d772afaa9c234745af332f8bf"],
-  ["examples/tiny-house.arch", "973d3b8bec904079e403381e430fc7cfc7a198196964523289ae8e259ebb7b09"], // CV11-examples (was 7dec52e5): example source edited (hob landings added)
-  ["examples/townhouse.arch", "e1e724954a774cd59001fe91e8dcdecdac93f9957b692897e3dbe175fed16503"], // RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV13 (was 3657648f): example source edited (chairs added); CV08 (was 3395a3eb): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was e51de067); CV11-examples (was 42be4e4d): example source edited (hob landings added)
+  ["examples/tiny-house.arch", "680b175fd29d0f670bc43f7aee92a1532dd0433dc55e07eb82d5ca4f8a30ed4c"], // CV11-examples (was 7dec52e5): example source edited (hob landings added)
+  ["examples/townhouse.arch", "c6c253bed9c6f9698666f74dda3c2e878ccb4a6b0d032304411bc18c83892cd7"], // RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV13 (was 3657648f): example source edited (chairs added); CV08 (was 3395a3eb): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was e51de067); CV11-examples (was 42be4e4d): example source edited (hob landings added)
   ["examples/transit-hall.arch", "649e39d370d434467bee6f23ad8c7fc0bef578d44081f18d96ec82ed2532c5be"],
   ["examples/turning-stair.arch", "4278a96ba7b215a43f121d04bd47fd94c94ab0c145cb7f7a2a7aba5201e2c6a2"], // new example (S2), see header; `centreline_at`, see ./byte-identity-baseline.ts; RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 4d2fb9dc)
-  ["examples/two-bed.arch", "cce60939ec26e8cd3d1e0bd6ca4b7aa3082df035cff73f17c8da6d915954915a"], // `centreline_at`, see ./byte-identity-baseline.ts; CV13 (was fe871cbb): example source edited (chairs added); CV11-examples (was 6393e032): example source edited (hob landings added)
-  ["examples/two-storey.arch", "58cbbc9a3552856a4630786f8b7c6a64f87a78d97888755530f4bd5ae96bd467"], // RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV11-examples (was 92a71843): example source edited (hob landings added)
+  ["examples/two-bed.arch", "1785700c07cceb74cf97952a853a2ee27ce08d90874e454358ca338fda14e497"], // `centreline_at`, see ./byte-identity-baseline.ts; CV13 (was fe871cbb): example source edited (chairs added); CV11-examples (was 6393e032): example source edited (hob landings added)
+  ["examples/two-storey.arch", "cc78135a93142ad300ae732267abf94840bb8d00f967a211e12438b28dbfaa1e"], // RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV11-examples (was 92a71843): example source edited (hob landings added)
   ["test/fixtures/axes-grid.arch", "32dad3e21d1e5c40424473fdf05896088a2f848fd7f90d395d6cbd70169a0655"],
   ["test/fixtures/chain30.arch", "ce81264ecdc3a086f99708f90aee5dd929c71b9e8ccaaa54a1da5ce5aa213325"], // #367, see test/byte-identity-baseline.ts
   ["test/fixtures/dense-bays.arch", "9f4ad4538851a27b463113cd7e563823d185bc7e18b342fd9eebb45f2887992f"],

@@ -1,5 +1,5 @@
 {
-  "_reason": "RM9.6 CV11-examples on 434c256c (origin/main e7fca6fc): counters added beside the hobs of 17 examples add evaluation steps and drawing units",
+  "_reason": "RM9.6 CV11-examples round 1 on 3ba7d374 (origin/main c8aefecc merged): counters added beside the hobs of 21 examples add evaluation steps and drawing units",
   "_tolerance": 0.1,
   "_totalTolerance": 0.03,
   "_floor": 8,
@@ -117,13 +117,13 @@
       "labelLeaders": 0
     },
     "examples/courtyard-house.arch": {
-      "steps": 1681,
-      "drawUnits": 2848,
-      "elements": 78,
+      "steps": 1701,
+      "drawUnits": 2855,
+      "elements": 79,
       "leafDoorPairs": 0,
-      "boundaryRunTests": 96,
+      "boundaryRunTests": 112,
       "navCells": 18400,
-      "tableSeatTests": 264,
+      "tableSeatTests": 275,
       "stairVoidTests": 0,
       "seatWallTests": 17,
       "joinerySplitTests": 712,
@@ -131,11 +131,11 @@
       "labelLeaders": 0
     },
     "examples/furnished-flat.arch": {
-      "steps": 969,
-      "drawUnits": 920,
-      "elements": 69,
+      "steps": 997,
+      "drawUnits": 933,
+      "elements": 71,
       "leafDoorPairs": 0,
-      "boundaryRunTests": 52,
+      "boundaryRunTests": 70,
       "navCells": 9072,
       "tableSeatTests": 0,
       "stairVoidTests": 0,
@@ -215,9 +215,9 @@
       "labelLeaders": 0
     },
     "examples/imports.arch": {
-      "steps": 261,
-      "drawUnits": 88,
-      "elements": 8,
+      "steps": 335,
+      "drawUnits": 102,
+      "elements": 10,
       "leafDoorPairs": 0,
       "boundaryRunTests": 0,
       "navCells": 2000,
@@ -355,11 +355,11 @@
       "labelLeaders": 0
     },
     "examples/practice-office.arch": {
-      "steps": 1001,
-      "drawUnits": 1353,
-      "elements": 55,
+      "steps": 1013,
+      "drawUnits": 1360,
+      "elements": 56,
       "leafDoorPairs": 0,
-      "boundaryRunTests": 64,
+      "boundaryRunTests": 78,
       "navCells": 22500,
       "tableSeatTests": 0,
       "stairVoidTests": 0,

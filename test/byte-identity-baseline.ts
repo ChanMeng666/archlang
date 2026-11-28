@@ -2119,41 +2119,41 @@ export const BASELINE: [string, string][] = [
   ["accessible", "697c11114da0d8d3b16dda0bac1e2492d550b797add8a3fe8799729a4e0b0a4f"],
   ["aquarium", "e16a3e6952dbefcd81aae132d9a3885f7c10a018cb71b737804bb2574912c6c6"], // re-measured for PS2.4, see header; PS2.10 dims fixed, see header; PS2.11e, see header; ARC-W1, see header
   ["attached", "ab37b9000bd5ca7cf5f6940241f6b6945e338b207756773a2a9712a525100d72"],
-  ["bungalow", "b367119247dae7b5528e2b35f792e13e05493a09754732e26fd47bfa973bed0f"], // PS2.11e, see header; CV13 (was ee5c6944): example source edited (chairs added); CV11-examples (was 4fd27a7c): example source edited (hob landings added)
+  ["bungalow", "fb3d3f989e3e72f08b17d591ed78c72caa80728f74e4aed73e3c2f13a4296598"], // PS2.11e, see header; CV13 (was ee5c6944): example source edited (chairs added); CV11-examples (was 4fd27a7c): example source edited (hob landings added)
   ["classroom-block", "825ebce1e06d54b6927539f698c96a961bebc8785891ccb99038a83e103c91fd"], // SR.15 (was aabc5d76); added with the example, re-measured for net area, see header; PS2.11e, see header
   ["clinic", "7be33f5b382e3a66a633b99ab9da9c1c3ddc9852f03a528504d9efba3d2a0404"], // SR.15 (was 4da5fef9)
-  ["corner-cafe", "ede3da5d4a191e56ecf5be1f88606bd48d6335d4dea506169b556658edda3242"], // added with the example, re-measured for net area, see header; #367, see test/byte-identity-baseline.ts; CV11-examples (was b95b03d2): example source edited (hob landings added)
-  ["courtyard-family", "92046563e6403ec45fa1f200fd600a3d14f95e19b9bff43644e870b1605006f6"], // added with the example (RM8.5), see header; CV11-examples (was d51fc40b): example source edited (hob landings added)
-  ["courtyard-house", "5bdb37b5e2b37a4f8fd9a9a5c2c9025611c267a5c321b29e094cfea6a79d3ef4"], // re-measured for PS2.4, see header; PS2.11e, see header; CV13 (was b9cd8746): example source edited (chairs added)
-  ["furnished-flat", "52b8bee1afff224fca393b2fd77bf7a4720009b91d0a625da434648220a5eb87"], // PS2.11e, see header
+  ["corner-cafe", "795e4f9719049bb1cf1caae7cb10b539401114f0966a9622378d4deb2006f8b6"], // added with the example, re-measured for net area, see header; #367, see test/byte-identity-baseline.ts; CV11-examples (was b95b03d2): example source edited (hob landings added)
+  ["courtyard-family", "f5fc5c8a560b3795445278445c67d160617b73153143fec0ea0025be22114f90"], // added with the example (RM8.5), see header; CV11-examples (was d51fc40b): example source edited (hob landings added)
+  ["courtyard-house", "9594abeb91fc7cab969b397e8732e2a2b6d136af4a42ce05043d5011f62a3b62"], // re-measured for PS2.4, see header; PS2.11e, see header; CV13 (was b9cd8746): example source edited (chairs added); CV11-examples (was 5bdb37b5): example source edited (hob landings added)
+  ["furnished-flat", "09e85e1b70348c825bcd795fbb1ec18350879ec4260014fa1feb9966b0e9bdbb"], // PS2.11e, see header; CV11-examples (was 52b8bee1): example source edited (hob landings added)
   ["gallery-l", "7ac8620f4d47923ca075d1e1affb925326e50f520a71bb7b2cb2107375b4816d"], // PS2.10 dim fixed, see header; PS2.11e, see header
-  ["garden-house", "35f11d6021a78e2980000b79c46bc822dae5f936494cffb900360221e773b5ac"], // re-measured, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was b364b3a1); CV11-examples (was dc284c37): example source edited (hob landings added)
-  ["garden-loft", "ef2dea139fcec9a21312436d7b27d1f2afa31f1cf7174447c949fbe78b242fa0"], // PS2.11e, see header; CV13 (was 18475d2c): example source edited (chairs added); CV11-examples (was 823ca475): example source edited (hob landings added)
+  ["garden-house", "e93de894af0cf2dc258cbdeac7bfe17afb64eaddff0240cee6b6ecba7688a377"], // re-measured, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was b364b3a1); CV11-examples (was dc284c37): example source edited (hob landings added)
+  ["garden-loft", "dae63ec79ed94b024512aec4531251da1ad0a82b6ff6817fadee65eca6bd5921"], // PS2.11e, see header; CV13 (was 18475d2c): example source edited (chairs added); CV11-examples (was 823ca475): example source edited (hob landings added)
   ["hexagon-pavilion", "29348219f7714f3551c3bf2ef6ea312983f67a491be0094f96eeb4f4e86303f8"], // CV13 (was c9feff36): example source edited (chairs added); ARC-W1, see header
-  ["hillside-villa", "9250b673fa38edcddf41d8981ddea30aa9c7fe343a8a4b950aa447560350dac1"], // re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 38fbb6c9); ARC-W1, see header; CV11-examples (was 6fddbc9d): example source edited (hob landings added)
-  ["imports", "1de644a1f7abfb2b5cc67269fac11a191810d959379f7b04e14c259014d1e9f4"],
-  ["knob-flat", "e409680bcdd900932980c3aedbe57c783a74e0c1ebacfb223bfd350839c08016"], // added with the example, see header; CV11-examples (was a99858f7): example source edited (hob landings added)
-  ["laneway-house", "177cae33b9ee5c96c07eddf9b8d5a7fda886f1f7f5833ab035dc69d3cd12385a"], // PS2.11e, see header; CV13 (was 8ede769d): example source edited (chairs added); CV11-examples (was eb03b3f2): example source edited (hob landings added)
-  ["library", "673d3381da1d6dcf7bb8fa19bdb05271fef92818aac5f510192395408af589a8"], // SR.15 (was 0da11bfe); PS2.11e, see header; ARC-W1, see header; CV11-examples (was 7e12451d): example source edited (hob landings added)
+  ["hillside-villa", "87a4c0a90de5f0f002afad55879dad02c3ce07f61fb8284ca86319b81de701fd"], // re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 38fbb6c9); ARC-W1, see header; CV11-examples (was 6fddbc9d): example source edited (hob landings added)
+  ["imports", "1dd3e2a269e9d8327022a519ae134984a2a15b3f09cf2ca12494a2cdba1c874d"], // CV11-examples (was 1de644a1): example source edited (hob landings added)
+  ["knob-flat", "2e7dc88c56f85f5ea2fe90a0fa06af0823ad581438214244d0c21069bf592f2c"], // added with the example, see header; CV11-examples (was a99858f7): example source edited (hob landings added)
+  ["laneway-house", "d0c2ca0303bdf8dd80de556b6e9da48ba51e9cd4c3225de4fd89bcfdf53cf67a"], // PS2.11e, see header; CV13 (was 8ede769d): example source edited (chairs added); CV11-examples (was eb03b3f2): example source edited (hob landings added)
+  ["library", "9a27a5cf6fbf5b918187f840c8b3c900249ccaac452b5250a979323ed0d3063e"], // SR.15 (was 0da11bfe); PS2.11e, see header; ARC-W1, see header; CV11-examples (was 7e12451d): example source edited (hob landings added)
   ["materials", "26e7ea4574248ccd8f73e34cf1bfb68501eee154cbacafbfff4b861a68eed0af"],
   ["museum-wing", "9cd492d6f597fc12e2c403466488e66a36b09f035bef9a9eb4bcea1fc164d9ff"],
   ["museum-wings", "951c488f6407e4508660a0d256034f27a0705ae2737f2b61695f4a7668dc4e7b"], // re-measured, see header; PS2.11e, see header
   ["museum", "e62aeec536defd232b4850e2f12b8acc6a37aa4b81830459aa75651560e8e5f2"], // PS2.11e, see header; PS2.74 source edit, see header
   ["one-room", "17b12740d9e290ca59ea17013f89d54c42a3d6907c915db4338416966d988ce0"],
   ["parametric", "71a3a25418add312c9e75fbc196fed30666f88f4c3a6be27d2020949baa76105"],
-  ["practice-office", "2932ece4df520783f39e5f15ebd93b0fa7abd1db188997c0a41c62a3be41c425"], // SR.15 (was c146a7f2); added with the example, re-measured for net area, see header; PS2.11e, see header; PS2.74 source edit, see header
-  ["relational", "4f18289db7fca1eca40d27e3e3bb69d1fdfa747ea4e6f108034f7c2bb5c863f7"], // re-measured for PS2.4, see header; PS3.6 source rewrite, see header; PS2.11e, see header; `centreline_at`, see header; CV11-examples (was e159c877): example source edited (hob landings added)
-  ["remodel", "467a559ec38d028305013136aa424c53eaa24a6eac57acbaa99d5e393b580a3c"], // SR.15 (was f76c772b); added with the example, see header; `centreline_at`, see header; CV13 (was ac397a1a): example source edited (chairs added); CV11-examples (was 0347857e): example source edited (hob landings added)
+  ["practice-office", "0c28618c96cb4df25e084f8fc8b3fcfc6a90747be66502415df00f0bda1da0ae"], // SR.15 (was c146a7f2); added with the example, re-measured for net area, see header; PS2.11e, see header; PS2.74 source edit, see header; CV11-examples (was 2932ece4): example source edited (hob landings added)
+  ["relational", "73b395f067d2519087abfbbd2ac490e110969290749d5b9a3977e9b49ea8c98c"], // re-measured for PS2.4, see header; PS3.6 source rewrite, see header; PS2.11e, see header; `centreline_at`, see header; CV11-examples (was e159c877): example source edited (hob landings added)
+  ["remodel", "5730ba0ac2a8521ff3a7ac287717925079f989404ff1a8196036a1cb2ece3f5a"], // SR.15 (was f76c772b); added with the example, see header; `centreline_at`, see header; CV13 (was ac397a1a): example source edited (chairs added); CV11-examples (was 0347857e): example source edited (hob landings added)
   ["sheet-notes", "3178042f5c9770726dbf700add62817f0522b662585cfc4a971e43d41f853c7a"], // re-measured, see header
-  ["studio", "4e449d5fbcc56a9205d0f06d928a32fc3c1c87a5219fa0cbe0f29a4d4ea4c381"], // PS2.11e, see header; CV11-examples (was c1b79a49): example source edited (hob landings added)
-  ["terrace-row", "f1f3d738a79140d90eca493bbc04b39252394c90786d6b082b93b111d19567c8"], // re-measured, see header; CV08 (was ec839a41): example source edited (sofa turned to face the room); CV11-examples (was 1a7bbcde): example source edited (hob landings added)
+  ["studio", "9b40fae0718e1ecfb88b9b341c60ec730c747b25447153a3237146532ce4f97d"], // PS2.11e, see header; CV11-examples (was c1b79a49): example source edited (hob landings added)
+  ["terrace-row", "91d19e70016635420e64d28446585c1155fea16774c850f973c924fdf2f61dff"], // re-measured, see header; CV08 (was ec839a41): example source edited (sofa turned to face the room); CV11-examples (was 1a7bbcde): example source edited (hob landings added)
   ["themed", "24c18315c2fcc753391aa01a506f69f611f6d9ac8512053981dc8ce75f36f746"], // PS2.11e, see header
-  ["tiny-house", "23c4a200716367c215d715f44c3d72608f81347eb19fe8edc381d1174c7184d8"], // PS2.11e, see header; CV11-examples (was 8236b2c8): example source edited (hob landings added)
-  ["townhouse", "10bfa130b024114245bbf67536d9e06795844d4c54fc4192a7097d1717e88e8f"], // re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV13 (was 65bb836a): example source edited (chairs added); CV08 (was 374746a1): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was 63c9943b); CV11-examples (was f3904d3f): example source edited (hob landings added)
+  ["tiny-house", "96ea160bea2ba03afa923ecc15c52fe568ffb548de882853cebdd4265e7c6350"], // PS2.11e, see header; CV11-examples (was 8236b2c8): example source edited (hob landings added)
+  ["townhouse", "d2655d336eab1e6c21d5ae4dae19eb5c835d86a99352a345d3aa02020cc247ef"], // re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV13 (was 65bb836a): example source edited (chairs added); CV08 (was 374746a1): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was 63c9943b); CV11-examples (was f3904d3f): example source edited (hob landings added)
   ["transit-hall", "84d3e195a6c9ffb9687fbe345b1a902672a024a67a6b8f57b35c1151aba7424e"], // PS2.11e, see header
   ["turning-stair", "dd208e665d3cab5ce3f72cc35adcbe569dbc47bde9ec7bba4dbbecb49358c579"], // added with the example, see header; `centreline_at`, see header; RM1.3a, see header; RM1.2a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was f14a63c2)
-  ["two-bed", "0e4dff0cd109deadbe770d47032f0712f788d97e58cd55d64b0bb25f596c6aa5"], // PS3.6 source rewrite, see header; PS2.11e, see header; `centreline_at`, see header; CV13 (was 21101fea): example source edited (chairs added); CV11-examples (was 4235a55f): example source edited (hob landings added)
-  ["two-storey", "63c24e96c1dd57f3d84623fccda252e432ec8cc44f40349828dd9b621b065b91"], // re-measured, see header; RM1.3a, see header; RM1.2a, see header; RM9.2, see header; CV11-examples (was f71d76a6): example source edited (hob landings added)
+  ["two-bed", "7a722c5045e2d87fc4049869fae9394b4e6b03aa9dde025d008ce2f026404215"], // PS3.6 source rewrite, see header; PS2.11e, see header; `centreline_at`, see header; CV13 (was 21101fea): example source edited (chairs added); CV11-examples (was 4235a55f): example source edited (hob landings added)
+  ["two-storey", "dc036b90b199f685036cdb66c5c31354b9839d0506f4a6c758406a9d0035c4c5"], // re-measured, see header; RM1.3a, see header; RM1.2a, see header; RM9.2, see header; CV11-examples (was f71d76a6): example source edited (hob landings added)
 ];
 
 /**
@@ -2171,41 +2171,41 @@ export const SEMANTIC_BASELINE: [string, string][] = [
   ["accessible", "337d9fc2cd8075fb8c3cacb6511df291e35c5419528e9070e5348a0bc56d6d45"],
   ["aquarium", "323cc760461ca7f9461d99e3cae6d38943e844b31a4308a7830d47cc7d1ae841"], // re-measured for PS2.4, see header; PS2.11e, see header
   ["attached", "ac26cc9877820bd6591a2bb6f2ca6378c9138b5b7a2f1c73d9884c758bacb2dc"],
-  ["bungalow", "d56f6cc4e1fa60b6494daea100684d2dd63265a9464b50074fefe8bdb43d15ff"], // CV13 (was 54cc6ddd): example source edited (chairs added); CV11-examples (was 3460c52b): example source edited (hob landings added)
+  ["bungalow", "6ce4a4b373cc22da9883edf187c5c3a76ecdd24cbd6ceb9b5b2b92869250a9e6"], // CV13 (was 54cc6ddd): example source edited (chairs added); CV11-examples (was 3460c52b): example source edited (hob landings added)
   ["classroom-block", "b86879c36a9484c05cae6176ef53b20f04886103aa33d4da854d2858aa5c5959"], // added with the example, re-measured for net area, see header; PS2.11e, see header
   ["clinic", "c01524dcae509c38f6eae88980c9ba715efe947991247b5494bbd51cc57e6381"],
-  ["corner-cafe", "a2b0cd5f4b393a37bb807771cc1eddda3ce537dde7504064dc3dd7d27bb849c9"], // added with the example, re-measured for net area, see header; CV11-examples (was 602c1cc6): example source edited (hob landings added)
-  ["courtyard-family", "dd3ce0fec964c4cea3bbe5846fbfc31f70b66e9dce1daa85eb41c213e05873a7"], // added with the example (RM8.5), see header; CV11-examples (was 9ef08f2e): example source edited (hob landings added)
-  ["courtyard-house", "7bd900ef189a3e039942f81bbc475d883d6411ecf788ce50534757bcb3b059ce"], // re-measured for PS2.4, see header; CV13 (was cbbeb130): example source edited (chairs added)
-  ["furnished-flat", "d4f5194c4a9f26337646b7bf28a05645fc083fe1e1ec7eb4b6e3cd93b0f32641"],
+  ["corner-cafe", "6db0b381a47b077281dc9c975a9b66042359629f23023ab6962c9df3e0ef86b7"], // added with the example, re-measured for net area, see header; CV11-examples (was 602c1cc6): example source edited (hob landings added)
+  ["courtyard-family", "4185a12dd65a3b788f526c16dd41d40efa8fc9564906faabd2e38d4553428725"], // added with the example (RM8.5), see header; CV11-examples (was 9ef08f2e): example source edited (hob landings added)
+  ["courtyard-house", "663eb4210a3e99f0a3410e3aa1b1b20c9f18af11db3d86cc8a09df42a4d1f701"], // re-measured for PS2.4, see header; CV13 (was cbbeb130): example source edited (chairs added); CV11-examples (was 7bd900ef): example source edited (hob landings added)
+  ["furnished-flat", "628fdd6a872d2eff87bfcf94611f19fff6ca083e648178d55c7599c2c28a73d1"], // CV11-examples (was d4f5194c): example source edited (hob landings added)
   ["gallery-l", "5dec4904ac00c1d5a20747336ec0acaa4b6682f40b02008aad554ccfa87f0025"], // PS2.11e, see header
-  ["garden-house", "e4c93fdf27cbff4cefea3523761af3a1ca099453147c7e0a410dbcd46739db74"], // re-measured, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 17d99286); CV11-examples (was 8a7d9bce): example source edited (hob landings added)
-  ["garden-loft", "7550f8aee14f0da56cc342383b0f485a837cc310f8bf26a4b36a1a1726e44ffd"], // CV13 (was d37d7f67): example source edited (chairs added); CV11-examples (was 47894469): example source edited (hob landings added)
+  ["garden-house", "dbb3dd1bd79dd23b7d99ea2983f368be793c23e57c06ee69202a26373130a0ec"], // re-measured, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 17d99286); CV11-examples (was 8a7d9bce): example source edited (hob landings added)
+  ["garden-loft", "6e5f1ab6e41f78276a347d9e57c5a844acdfd92b944546f791c1dc02f5e82a83"], // CV13 (was d37d7f67): example source edited (chairs added); CV11-examples (was 47894469): example source edited (hob landings added)
   ["hexagon-pavilion", "4380bb63e797b577f2678fff1d699a24b20e7eeca9297beb3d3960e1189e51a9"], // CV13 (was 435b9fb0): example source edited (chairs added)
-  ["hillside-villa", "8d7a6886e90bd838c0798505a32bb46cb2743b08b6e55f4ee4f5caf87628a882"], // re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 3e74b76a); CV11-examples (was 3400f557): example source edited (hob landings added)
-  ["imports", "85b77c3fa1a9961a884cf5966ae5f87af436edf6adf3c16f2e426f72ed2b1b2f"],
-  ["knob-flat", "cf31c507a752d8da70af27e599a6e82b9af977efcdc9b42742986fa3e7ff9e7d"], // added with the example, see header; CV11-examples (was 0649d38e): example source edited (hob landings added)
-  ["laneway-house", "cd8d379f457a7c149da43088623ee225b99aa6c5f5a677aeb5b14b380ccafd58"], // CV13 (was 55f68cc6): example source edited (chairs added); CV11-examples (was 505ec5dc): example source edited (hob landings added)
-  ["library", "990a338a57e99268f2225c33425af8b6bd8300e64c8eb122b87f48cefaa2d7b5"], // PS2.11e, see header; CV11-examples (was bb9953f9): example source edited (hob landings added)
+  ["hillside-villa", "53a42416efefef57c1b90529bfd4485f28df39a4c5c7098b9acbfcd5e3898449"], // re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 3e74b76a); CV11-examples (was 3400f557): example source edited (hob landings added)
+  ["imports", "c1fa35622a900476d8a3b5f2768ac9bbddda17c6a5e26ace2b6bf9df005d75c9"], // CV11-examples (was 85b77c3f): example source edited (hob landings added)
+  ["knob-flat", "1fe096c891cd99aa751cd1cf63d16d1054028bc310cdee37acc495d520c06a19"], // added with the example, see header; CV11-examples (was 0649d38e): example source edited (hob landings added)
+  ["laneway-house", "53909e5dd3109dbd19b87132f4feb847b0abb9ae27066a7a8d138022f830b07a"], // CV13 (was 55f68cc6): example source edited (chairs added); CV11-examples (was 505ec5dc): example source edited (hob landings added)
+  ["library", "f1f404d46b9dc55bcd041572cbbc4661855105be60b2d4e41f322185711e293e"], // PS2.11e, see header; CV11-examples (was bb9953f9): example source edited (hob landings added)
   ["materials", "076c820e1a3ec44538143118ff196db360fcbe6cf12a34b436c607cee8bd82b6"],
   ["museum-wing", "e185d55c240c1c3df463aed1665aec2b33159838277d65d2246e984bd58aed1b"],
   ["museum-wings", "78c6d81ace5c9aed14cbf82c965e5f0ff63d769ee6706114fe10ac0812005058"], // re-measured, see header; PS2.11e, see header
   ["museum", "e01a7d9b9b26ed3d22f200ad386bd49235253b61cdc83fde90743e0df4575eeb"], // PS2.11e, see header
   ["one-room", "48eb98086894551bb9dddcab954a4e3f3d5a532158da11e38fd711134709605a"],
   ["parametric", "144703a7cf28e64c70cfc57451525839dd84da0f1d310135750b5d9f532d565a"],
-  ["practice-office", "bf39a9a46d2635dd1cb6f14d61d222859d2e6439c9c5307dece6ae180bd62eb2"], // added with the example, re-measured for net area, see header
-  ["relational", "cb0610592989f9201684aa07040cb51a94f1a02ad8900735a769c93388c08587"], // re-measured for PS2.4, see header; PS3.6 source rewrite, see header; PS2.11e, see header; `centreline_at`, see header; CV11-examples (was 4589a3ee): example source edited (hob landings added)
-  ["remodel", "44c20d638afa209620c939d098bb21a2e2db24a7d49a539441508f742144a98a"], // added with the example, see header; `centreline_at`, see header; CV13 (was b6eba3f1): example source edited (chairs added); CV11-examples (was 98186703): example source edited (hob landings added)
+  ["practice-office", "cdac72da96e53d0832ef73e582230fb219732af26957ea78071e6a7c678c5df2"], // added with the example, re-measured for net area, see header; CV11-examples (was bf39a9a4): example source edited (hob landings added)
+  ["relational", "bb3e9211c33b304383a8df295d156b9aa2839d2b576413df9a8ec253eb4f7b27"], // re-measured for PS2.4, see header; PS3.6 source rewrite, see header; PS2.11e, see header; `centreline_at`, see header; CV11-examples (was 4589a3ee): example source edited (hob landings added)
+  ["remodel", "5eab48bb7e58bc880a7ce247dbe1a16eafd4d081f34afb517d55f11db8168583"], // added with the example, see header; `centreline_at`, see header; CV13 (was b6eba3f1): example source edited (chairs added); CV11-examples (was 98186703): example source edited (hob landings added)
   ["sheet-notes", "148de5f5a58fb9533999df816a742074ec901216e3b9fb78eff338b91633a4b8"], // added with the example, see header
-  ["studio", "75bec6ec4e537568cc10d094cdbe1545b43247b65f41302d687ea7da79562321"], // CV11-examples (was 8ec08c91): example source edited (hob landings added)
-  ["terrace-row", "62f24ef883d6881214ec3a060078c2f8fa69d6e22e704906562667e4ee811524"], // CV08 (was 0c37d23b): example source edited (sofa turned to face the room); CV11-examples (was 816ee27f): example source edited (hob landings added)
+  ["studio", "b12bfa67d38d5f3646144f0f3a257ed9078a42e4894996d988129d72fa617e58"], // CV11-examples (was 8ec08c91): example source edited (hob landings added)
+  ["terrace-row", "0c6a718e41994d2dd96348ff899c63380b6b06e6c510933b6c86495dbfdf22a8"], // CV08 (was 0c37d23b): example source edited (sofa turned to face the room); CV11-examples (was 816ee27f): example source edited (hob landings added)
   ["themed", "7e222ca408876d502b7e8662d90b695bfa3e8712c855023a6dacc3d21a3bbacd"],
-  ["tiny-house", "60fe7501bca9359fb684d99138949ee1a03e78ad5634e81a6c27a9d1b8f73099"], // PS2.11e, see header; CV11-examples (was 3513ef53): example source edited (hob landings added)
-  ["townhouse", "852044b070aaa789ad603bbfd27085387146885ee61bb74fd26a2bca9f404aad"], // re-measured, see header; RM1.3a, see header; RM9.2, see header; CV13 (was 147c8167): example source edited (chairs added); CV08 (was ee07e827): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was d97b1c02); CV11-examples (was 7e355438): example source edited (hob landings added)
+  ["tiny-house", "f6e827846e77133b5d993c2dc27d4e2f63a0ad004bc785f55b83d578d8eaa51b"], // PS2.11e, see header; CV11-examples (was 3513ef53): example source edited (hob landings added)
+  ["townhouse", "961e363e36cdc5605b36347043f10825318a3d064d04c147712ba79a1b137346"], // re-measured, see header; RM1.3a, see header; RM9.2, see header; CV13 (was 147c8167): example source edited (chairs added); CV08 (was ee07e827): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was d97b1c02); CV11-examples (was 7e355438): example source edited (hob landings added)
   ["transit-hall", "4092fd0a7d88401cc49781d8021f0863300e8cbe65804d5735a9271a0c6c3eff"], // PS2.11e, see header
   ["turning-stair", "f8bdc06303120e15484b7a570c47f6ae7ce4783e4f93bd8d9e102e1b596f9911"], // added with the example, see header; `centreline_at`, see header; RM1.3a, see header; RM1.2a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 95a95623)
-  ["two-bed", "a84807991f1ca9f85528ca1089ece8209afb7217f44b685b6a2b745f6164b4e8"], // PS3.6 source rewrite, see header; `centreline_at`, see header; CV13 (was 436fadba): example source edited (chairs added); CV11-examples (was 51c6bbc0): example source edited (hob landings added)
-  ["two-storey", "f4faa9f744ce59e6c0d4d52b19e9b8cc7bc5dbf7beab80392dc27c9699fd12a8"], // re-measured, see header; RM1.3a, see header; RM1.2a, see header; RM9.2, see header; CV11-examples (was 9ef96f2f): example source edited (hob landings added)
+  ["two-bed", "228648bae45992e4fde5fb520abbfe18f11cf7c563c4c60b0ad81b920cbeb094"], // PS3.6 source rewrite, see header; `centreline_at`, see header; CV13 (was 436fadba): example source edited (chairs added); CV11-examples (was 51c6bbc0): example source edited (hob landings added)
+  ["two-storey", "2c4f795a59381d0c9b391848e9c1b301c40de864c69d66426500c36ad19a1dd5"], // re-measured, see header; RM1.3a, see header; RM1.2a, see header; RM9.2, see header; CV11-examples (was 9ef96f2f): example source edited (hob landings added)
 ];
 
 /**

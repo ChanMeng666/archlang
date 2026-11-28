@@ -542,7 +542,7 @@ describe("replay HTML", () => {
  * table hashes to d3e3b2ac… exactly.
  *
  * Moved by RM9.6 CV11-examples (was d8ebcd57…): the example source was edited so the stove has a
- * worktop abutting each side; the new counter's node (`k_landing`) rises with the fixtures and the
+ * worktop abutting each side; the new counter's node (`c_land`) rises with the fixtures and the
  * ranks after it shift. The base source reproduces d8ebcd57… exactly on this tree.
  */
-const LANEWAY_EVENTS_SHA256 = "bdc727618b534866c7f33ad57546e233e7576acfd2f4c4f06a672183a0ef0bc2";
+const LANEWAY_EVENTS_SHA256 = "d790fa15786a781d79d7d2be0dda5a10188b38c1230def5285b6e92f2b226b3a";
