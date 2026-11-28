@@ -156,7 +156,7 @@ plan "Courtyard Family House" {
 
   # The stove's west landing, a worktop abutting it where the oven stood (the oven moved to
   # the run's east end); written last, so no other piece's id moves.
-  furniture id=k_landing counter against kitchen.top offset 1100 size 600x600
+  furniture id=c_land counter against kitchen.top offset 1100 size 600x600
 
   title {
     project "Courtyard Family House"

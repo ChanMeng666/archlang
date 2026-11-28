@@ -198,7 +198,7 @@ plan "Garden House" {
 
     # The stove's west landing, a worktop abutting it between the sink and the hob (written
     # last, so no other piece's id moves).
-    furniture id=k_landing counter against wall w_e1 offset 1200 size 400x600 in r_kitchen
+    furniture id=c_land counter against wall w_e1 offset 1200 size 400x600 in r_kitchen
   }
 
   level 2 "First floor" {

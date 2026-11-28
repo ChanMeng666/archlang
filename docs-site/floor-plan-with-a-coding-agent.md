@@ -114,8 +114,8 @@ plan "Flat with a shower room" {
   furniture kitchen_sink against living.top
   furniture stove against living.left
   furniture counter against living.left offset 2600
-  furniture counter against living.left offset 1400
   furniture shower in shower anchor top-right flush size 900x900
+  furniture id=c_land counter against living.left offset 1400
 }
 ```
 

@@ -229,8 +229,8 @@ plan "Reading Room Library" {
   furniture basin against wall w_wcm_e offset 3500 in r_wc_a
 
   # The cafe stove's landings, a worktop abutting each side (last, so no id moves).
-  furniture id=k_landing  counter against wall shell segment 1 offset 6300 size 400x600 in r_kitchen
-  furniture id=k_landing2 counter against wall shell segment 1 offset 7300 size 400x600 in r_kitchen
+  furniture id=c_land  counter against wall shell segment 1 offset 6300 size 400x600 in r_kitchen
+  furniture id=c_land2 counter against wall shell segment 1 offset 7300 size 400x600 in r_kitchen
 
   # ---- the explicit curve call-outs (see the head of the file) --------------
   dim radius w_drum segment 0

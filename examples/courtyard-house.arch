@@ -170,9 +170,9 @@ plan "Courtyard House" {
 
   # The kitchen run rides the shell's north segment; `offset` is the distance of each
   # piece's CENTRE along it from (0,0), and the footprints come from the catalogue.
-  furniture kitchen_sink against wall shell segment 0 offset 14400 in r_kitchen
-  furniture stove        against wall shell segment 0 offset 13100 in r_kitchen
-  furniture counter      against wall shell segment 0 offset 13700 in r_kitchen
+  furniture kitchen_sink against wall shell segment 0 offset 14500 in r_kitchen
+  furniture stove        against wall shell segment 0 offset 13200 in r_kitchen
+  furniture counter      against wall shell segment 0 offset 13800 in r_kitchen
   furniture fridge       against wall shell segment 0 offset 15500 in r_kitchen
 
   furniture bathtub in r_bath anchor top-right    flush size 1700x700
@@ -216,6 +216,8 @@ plan "Courtyard House" {
   furniture chair at (r_living.cx + 150, r_living.cy + 500) size 500x500 facing t_living in r_living
   furniture chair at (r_dining.cx - 650, r_dining.cy + 500) size 500x500 facing t_dining in r_dining
   furniture chair at (r_dining.cx + 150, r_dining.cy + 500) size 500x500 facing t_dining in r_dining
+  # The stove's west landing, a worktop between it and the kitchen's west wall (last, so no id moves).
+  furniture id=c_land counter against wall shell segment 0 offset 12725 size 350x600 in r_kitchen
 
   # The courtyard's ground. Walls close it on every side, so without a surface it would be
   # walled floor that belongs to nothing; `outdoor` says it is open air, not a room.

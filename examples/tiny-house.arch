@@ -126,8 +126,8 @@ plan "Tiny House" {
   # renderer has no metrics to shrink it with — it would simply run out over the wall.
   furniture ladder   at (4650,100)  size 600x700   label "Ladder"   in r_main
   # The stove's two landings (see the galley above; last, so no other piece's id moves).
-  furniture id=k_landing  counter against wall shell segment 0 offset 925  size 450x600 in r_main
-  furniture id=k_landing2 counter against wall shell segment 0 offset 1925 size 350x600 in r_main
+  furniture id=c_land  counter against wall shell segment 0 offset 925  size 450x600 in r_main
+  furniture id=c_land2 counter against wall shell segment 0 offset 1925 size 350x600 in r_main
 
   # ---- dimensions -----------------------------------------------------------
   # Hand chains rather than `dims auto`: on a plan this small the automatic GB/T set

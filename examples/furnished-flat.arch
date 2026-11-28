@@ -100,11 +100,13 @@ plan "Furnished Flat" {
   furniture radiator     against wall w_west offset 4300 in r_live
 
   # --- Kitchen: a fitted run of centres along the north wall -------------------
-  furniture counter       against wall w_north offset 5650 size 1200x600 in r_kitchen
-  furniture kitchen_sink  against wall w_north offset 6650 in r_kitchen
-  furniture stove         against wall w_north offset 7950 in r_kitchen
-  furniture range_hood    against wall w_north offset 7350 in r_kitchen
-  furniture dishwasher    against wall w_north offset 7350 in r_kitchen
+  # The stove stands between two worktops (the second, `c_land`, is written last), off the
+  # window and clear of the east wall, with its hood over it.
+  furniture counter       against wall w_north offset 5250 size 400x600 in r_kitchen
+  furniture kitchen_sink  against wall w_north offset 6800 in r_kitchen
+  furniture stove         against wall w_north offset 5750 in r_kitchen
+  furniture range_hood    against wall w_north offset 5750 in r_kitchen
+  furniture dishwasher    against wall w_north offset 7500 in r_kitchen
   furniture fridge        against wall w_east  offset 1000 in r_kitchen
   furniture upper_cabinet against wall w_east  offset 1800 in r_kitchen
   furniture microwave     against wall w_east  offset 2600 in r_kitchen
@@ -137,6 +139,10 @@ plan "Furnished Flat" {
   furniture wc      against wall w_east  offset 9200 in r_bath
   furniture bathtub against wall w_south offset 7450 in r_bath
   furniture bidet   against wall w_east  offset 8500 in r_bath
+  # The kitchen run's other worktops: the stove's east landing, and the run's end past the
+  # dishwasher (last, so no other piece's id moves).
+  furniture id=c_land  counter against wall w_north offset 6225 size 350x600 in r_kitchen
+  furniture id=c_land2 counter against wall w_north offset 8050 size 500x600 in r_kitchen
 
   title { project "Furnished Flat" drawn_by "ArchLang" date "2026-08-26" }
 }

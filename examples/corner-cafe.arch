@@ -90,5 +90,5 @@ plan "Corner Cafe" {
   furniture wc against wall w_s offset 2900 in r_wc
   furniture basin against wall w_wc offset 1500 in r_wc
   # The stove's second landing, a worktop abutting its east side (written last, so no id moves).
-  furniture id=k_landing counter against wall shell segment 0 offset 13200 in r_kitchen
+  furniture id=c_land counter against wall shell segment 0 offset 13200 in r_kitchen
 }
