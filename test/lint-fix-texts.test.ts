@@ -226,7 +226,8 @@ describe("W_ROOM_NO_FIXTURE — the hint's statement compiles, clears it, and ra
     for (const src of [BATH, DOOR_ON_TOP, POLY, L_SHAPE, RELATIONAL])
       expect(allQuoted(of(src, "W_ROOM_NO_FIXTURE")[0]!.hints!.join(" "), /^furniture /)).toHaveLength(1);
     // A kitchen is defined by three pieces, its sink, its hob and its worktop: all are quoted.
-    expect(allQuoted(of(KITCHEN, "W_ROOM_NO_FIXTURE")[0]!.hints!.join(" "), /^furniture /)).toHaveLength(3);
+    // Since CV-F1 the hob is quoted between two worktops (a landing either side), so four statements.
+    expect(allQuoted(of(KITCHEN, "W_ROOM_NO_FIXTURE")[0]!.hints!.join(" "), /^furniture /)).toHaveLength(4);
   });
 
   it("a room with no clear wall run gets the footprint, not a statement that would collide", () => {
