@@ -45,8 +45,8 @@ plan "Relational 1BR" {
 
   # The serviced pieces back onto the east facade, the ring's segment 1 (it runs from
   # (8000,0) down to (8000,7500), so `offset` is the piece's centre y).
-  furniture counter against wall exterior segment 1 offset 1500 size 600x600 in kitchen
-  furniture sink    against wall exterior segment 1 offset 2300 size 800x600 in kitchen
+  furniture counter against wall exterior segment 1 offset 1300 size 600x600 in kitchen
+  furniture sink    against wall exterior segment 1 offset 2000 size 800x600 in kitchen
   furniture stove   against wall exterior segment 1 offset 3100 size 600x600 in kitchen
 
   furniture basin  against wall exterior segment 1 offset 5800 size 600x450 in bath
@@ -59,6 +59,9 @@ plan "Relational 1BR" {
 
   # The fridge closes the kitchen's work triangle (sink, stove, fridge on the east run).
   furniture id=fridge fridge against wall exterior segment 1 offset 700 size 600x650 in kitchen
+  # A worktop abutting each side of the stove, to land a pan on.
+  furniture id=k_landing  counter against wall exterior segment 1 offset 2600 size 400x600 in kitchen
+  furniture id=k_landing2 counter against wall exterior segment 1 offset 3600 size 400x600 in kitchen
 
   title {
     project "Relational Layout Demo"

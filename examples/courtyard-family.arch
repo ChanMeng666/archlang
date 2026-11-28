@@ -103,11 +103,11 @@ plan "Courtyard Family House" {
   furniture sideboard against living.right offset 4000
 
   furniture fridge       against kitchen.top offset 500
-  furniture oven         against kitchen.top offset 1100 size 600x600
+  furniture oven         against kitchen.top offset 5000 size 600x600
   furniture stove        against kitchen.top offset 1700
   furniture counter      against kitchen.top offset 2250 size 500x600
   furniture kitchen_sink against kitchen.top offset 3100 size 1200x600
-  furniture counter      against kitchen.top offset 4250 size 1100x600
+  furniture counter      against kitchen.top offset 4200 size 1000x600
   furniture dining_table in kitchen centered size 1800x1400
 
   # ---- furniture: the middle and the garden band --------------------------------
@@ -153,6 +153,10 @@ plan "Courtyard Family House" {
   furniture tree    at (9500,19500) size 2400x2400
   furniture shrub   at (600,20500)  size 1200x1200
   furniture shrub   at (15500,20800) size 1200x1200
+
+  # The stove's west landing, a worktop abutting it where the oven stood (the oven moved to
+  # the run's east end); written last, so no other piece's id moves.
+  furniture id=k_landing counter against kitchen.top offset 1100 size 600x600
 
   title {
     project "Courtyard Family House"

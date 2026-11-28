@@ -50,9 +50,11 @@ plan "Two-storey house" {
 
     furniture sofa in living anchor top flush inset 300 size 2000x850 label "Sofa"
     furniture kitchen_sink against wall kitchen_w offset 1200 in kitchen
-    furniture stove against wall kitchen_w offset 2200 in kitchen
+    furniture stove against wall kitchen_w offset 2300 in kitchen
     furniture counter against wall kitchen_w offset 2900 in kitchen
     furniture fridge against wall kitchen_w offset 3600 in kitchen
+    # The stove's west landing, a worktop between it and the sink (last, so no id moves).
+    furniture id=k_landing counter against wall kitchen_w offset 1800 size 400x600 in kitchen
     # 3250 mm draws 12 treads (one per 280 mm): 13 risers of about 208 mm up the 2700 storey.
     stair id=stair at (100,1000) size 900x3250 dir up
   }

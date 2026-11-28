@@ -36,23 +36,23 @@
 <circle cx="489" cy="9500" r="28.47" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
 <circle cx="213" cy="9500" r="21" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
 <line x1="234" y1="9500" x2="357.6" y2="9500" stroke="#a8a29a" stroke-width="6.5"/>
-<polygon points="150,8900 150,8300 750,8300 750,8900" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
-<path d="M 186,8849 L 186,8351 A 15 15 0 0 1 201,8336 L 579,8336 A 15 15 0 0 1 594,8351 L 594,8849 A 15 15 0 0 1 579,8864 L 201,8864 A 15 15 0 0 1 186,8849 Z" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="294.12" cy="8725.88" r="76.7" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="294.12" cy="8725.88" r="42.19" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="294.12" cy="8474.12" r="76.7" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="294.12" cy="8474.12" r="42.19" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="485.88" cy="8725.88" r="55.61" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="485.88" cy="8725.88" r="30.59" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="485.88" cy="8474.12" r="55.61" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="485.88" cy="8474.12" r="30.59" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="687" cy="8780" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="687" cy="8660" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="687" cy="8540" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="687" cy="8420" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="6.5"/>
-<path d="M 150,7788 L 150,7212 A 12 12 0 0 1 162,7200 L 788,7200 A 12 12 0 0 1 800,7212 L 800,7788 A 12 12 0 0 1 788,7800 L 162,7800 A 12 12 0 0 1 150,7788 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
-<line x1="709" y1="7800" x2="709" y2="7200" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="754.5" y1="7596" x2="754.5" y2="7404" stroke="#6c6864" stroke-width="9"/>
+<polygon points="150,8700 150,8100 750,8100 750,8700" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
+<path d="M 186,8649 L 186,8151 A 15 15 0 0 1 201,8136 L 579,8136 A 15 15 0 0 1 594,8151 L 594,8649 A 15 15 0 0 1 579,8664 L 201,8664 A 15 15 0 0 1 186,8649 Z" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="294.12" cy="8525.88" r="76.7" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="294.12" cy="8525.88" r="42.19" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="294.12" cy="8274.12" r="76.7" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="294.12" cy="8274.12" r="42.19" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="485.88" cy="8525.88" r="55.61" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="485.88" cy="8525.88" r="30.59" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="485.88" cy="8274.12" r="55.61" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="485.88" cy="8274.12" r="30.59" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="687" cy="8580" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="687" cy="8460" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="687" cy="8340" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="687" cy="8220" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="6.5"/>
+<path d="M 150,7688 L 150,7112 A 12 12 0 0 1 162,7100 L 788,7100 A 12 12 0 0 1 800,7112 L 800,7688 A 12 12 0 0 1 788,7700 L 162,7700 A 12 12 0 0 1 150,7688 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
+<line x1="709" y1="7700" x2="709" y2="7100" stroke="#a8a29a" stroke-width="6.5"/>
+<line x1="754.5" y1="7496" x2="754.5" y2="7304" stroke="#6c6864" stroke-width="9"/>
 <polygon points="150,10500 150,9900 750,9900 750,10500" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
 <line x1="177" y1="10500" x2="177" y2="9900" stroke="#a8a29a" stroke-width="6.5"/>
 <line x1="714" y1="10500" x2="714" y2="9900" stroke="#a8a29a" stroke-width="6.5"/>
@@ -62,6 +62,12 @@
 <path d="M 2380,7850 L 2820,7850 A 30 30 0 0 1 2850,7880 A 30 30 0 0 1 2820,7910 L 2380,7910 A 30 30 0 0 1 2350,7880 A 30 30 0 0 1 2380,7850 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
 <path d="M 2760,9810 L 2440,9810 A 60 60 0 0 1 2380,9750 L 2380,9410 A 60 60 0 0 1 2440,9350 L 2760,9350 A 60 60 0 0 1 2820,9410 L 2820,9750 A 60 60 0 0 1 2760,9810 Z" fill="#ffffff" stroke="#6c6864" stroke-width="9"/>
 <path d="M 2820,9850 L 2380,9850 A 30 30 0 0 1 2350,9820 A 30 30 0 0 1 2380,9790 L 2820,9790 A 30 30 0 0 1 2850,9820 A 30 30 0 0 1 2820,9850 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
+<polygon points="150,9100 150,8700 750,8700 750,9100" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
+<line x1="177" y1="9100" x2="177" y2="8700" stroke="#a8a29a" stroke-width="6.5"/>
+<line x1="714" y1="9100" x2="714" y2="8700" stroke="#a8a29a" stroke-width="6.5"/>
+<polygon points="150,8100 150,7700 750,7700 750,8100" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
+<line x1="177" y1="8100" x2="177" y2="7700" stroke="#a8a29a" stroke-width="6.5"/>
+<line x1="714" y1="8100" x2="714" y2="7700" stroke="#a8a29a" stroke-width="6.5"/>
 </g>
 <g id="A-FLOR-STRS" inkscape:groupmode="layer" inkscape:label="A-FLOR-STRS">
 <polygon points="4150,2600 5050,2600 5050,5800 4150,5800" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>

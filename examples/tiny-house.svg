@@ -6,11 +6,11 @@
 <polygon points="5300,0 7000,0 7000,2800 5300,2800" fill="#fbfaf7"/>
 </g>
 <g id="A-FURN" inkscape:groupmode="layer" inkscape:label="A-FURN">
-<polygon points="100,100 900,100 900,700 100,700" fill="#f4f2ee" stroke="#6c6864" stroke-width="12.8"/>
-<path d="M 270.05,220 L 729.95,220 A 43.8 43.8 0 0 1 773.75,263.8 L 773.75,614.2 A 43.8 43.8 0 0 1 729.95,658 L 270.05,658 A 43.8 43.8 0 0 1 226.25,614.2 L 226.25,263.8 A 43.8 43.8 0 0 1 270.05,220 Z" fill="#ffffff" stroke="#6c6864" stroke-width="12.8"/>
-<circle cx="500" cy="439" r="28.47" fill="#ffffff" stroke="#a8a29a" stroke-width="9.24"/>
-<circle cx="500" cy="163" r="21" fill="none" stroke="#a8a29a" stroke-width="9.24"/>
-<line x1="500" y1="184" x2="500" y2="307.6" stroke="#a8a29a" stroke-width="9.24"/>
+<polygon points="100,100 700,100 700,700 100,700" fill="#f4f2ee" stroke="#6c6864" stroke-width="12.8"/>
+<path d="M 185.8,220 L 614.2,220 A 43.8 43.8 0 0 1 658,263.8 L 658,614.2 A 43.8 43.8 0 0 1 614.2,658 L 185.8,658 A 43.8 43.8 0 0 1 142,614.2 L 142,263.8 A 43.8 43.8 0 0 1 185.8,220 Z" fill="#ffffff" stroke="#6c6864" stroke-width="12.8"/>
+<circle cx="400" cy="439" r="28.47" fill="#ffffff" stroke="#a8a29a" stroke-width="9.24"/>
+<circle cx="400" cy="163" r="21" fill="none" stroke="#a8a29a" stroke-width="9.24"/>
+<line x1="400" y1="184" x2="400" y2="307.6" stroke="#a8a29a" stroke-width="9.24"/>
 <polygon points="1150,100 1750,100 1750,700 1150,700" fill="#f4f2ee" stroke="#6c6864" stroke-width="12.8"/>
 <path d="M 1201,136 L 1699,136 A 15 15 0 0 1 1714,151 L 1714,529 A 15 15 0 0 1 1699,544 L 1201,544 A 15 15 0 0 1 1186,529 L 1186,151 A 15 15 0 0 1 1201,136 Z" fill="none" stroke="#a8a29a" stroke-width="9.24"/>
 <circle cx="1324.12" cy="244.12" r="76.7" fill="none" stroke="#a8a29a" stroke-width="9.24"/>
@@ -100,6 +100,12 @@
 <line x1="153.28" y1="2647.5" x2="153.28" y2="2402.5" stroke="#a8a29a" stroke-width="9.24"/>
 <polygon points="4650,100 5250,100 5250,800 4650,800" fill="#f4f2ee" stroke="#a8a29a" stroke-width="12.8"/>
 <text x="4950" y="450" font-size="136" fill="#9a948c" text-anchor="middle" dominant-baseline="central">Ladder</text>
+<polygon points="700,100 1150,100 1150,700 700,700" fill="#f4f2ee" stroke="#6c6864" stroke-width="12.8"/>
+<line x1="700" y1="127" x2="1150" y2="127" stroke="#a8a29a" stroke-width="9.24"/>
+<line x1="700" y1="664" x2="1150" y2="664" stroke="#a8a29a" stroke-width="9.24"/>
+<polygon points="1750,100 2100,100 2100,700 1750,700" fill="#f4f2ee" stroke="#6c6864" stroke-width="12.8"/>
+<line x1="1750" y1="127" x2="2100" y2="127" stroke="#a8a29a" stroke-width="9.24"/>
+<line x1="1750" y1="664" x2="2100" y2="664" stroke="#a8a29a" stroke-width="9.24"/>
 </g>
 <g id="A-WALL" inkscape:groupmode="layer" inkscape:label="A-WALL">
 <path d="M -100,-100 L 250,-100 L 250,100 L 100,100 L 100,950 L -100,950 Z M -100,1850 L 100,1850 L 100,1950 L 200,1950 L 200,2050 L 100,2050 L 100,2700 L 1950,2700 L 1950,2050 L 1800,2050 L 1800,1950 L 2050,1950 L 2050,2700 L 2250,2700 L 2250,2900 L -100,2900 Z M 1150,-100 L 3100,-100 L 3100,100 L 1150,100 Z M 3150,2700 L 3700,2700 L 3700,2900 L 3150,2900 Z M 4300,-100 L 7100,-100 L 7100,1200 L 6900,1200 L 6900,100 L 5350,100 L 5350,1100 L 5250,1100 L 5250,100 L 4300,100 Z M 4900,2700 L 5250,2700 L 5250,1900 L 5350,1900 L 5350,2700 L 6900,2700 L 6900,1800 L 7100,1800 L 7100,2900 L 4900,2900 Z" fill="url(#poche)" fill-rule="nonzero"/>

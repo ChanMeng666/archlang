@@ -34,10 +34,12 @@ plan "Studio 1BR" {
   window at (7000,1500) width 1200 wall exterior
   window at (7000,5200) width 700  wall exterior
 
-  # Kitchen run along the north wall: sink · stove · counter · fridge (drawn as symbols).
+  # Kitchen run along the north wall: sink · counter · stove · counter · fridge (drawn as
+  # symbols), a worktop abutting each side of the stove to land a pan on (`k_landing`,
+  # written after the bathroom so no other piece's id moves).
   furniture kitchen_sink at (300,250)  size 800x600
-  furniture counter      at (1950,250) size 600x600
-  furniture stove        at (1200,250) size 600x600
+  furniture counter      at (2100,250) size 600x600
+  furniture stove        at (1500,250) size 600x600
   furniture fridge       at (2700,250) size 600x650
 
   # Living + bedroom furniture, kept clear of the door swings.
@@ -53,6 +55,7 @@ plan "Studio 1BR" {
   furniture shower at (6000,5000) size 900x900   # against the E + S walls (corner)
   furniture basin  at (5200,4450) size 600x450   # back to the hall partition
   furniture wc     against r_bath.bottom offset 700 size 400x700
+  furniture id=k_landing counter at (1100,250) size 400x600   # the stove's west landing
 
   # Dimension strings: room widths above, overall extents around. The reference
   # (witness) points sit on the building's OUTER faces (x=-100/7100, y=-100/6100 for

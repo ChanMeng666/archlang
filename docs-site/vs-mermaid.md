@@ -42,7 +42,8 @@ plan "Kitchen and dining" {
   window on dining.top width 1800
   furniture kitchen_sink against kitchen.top
   furniture stove against kitchen.left
-  furniture counter against kitchen.left offset 2600
+  furniture counter against kitchen.left offset 2400
+  furniture counter against kitchen.left offset 1200
   furniture dining_table in dining centered size 1600x900
 }
 ```
