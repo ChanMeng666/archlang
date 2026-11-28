@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: CV-F1 on origin/main 8794a555 (rebased): a kitchen's W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint quotes the hob between two counters; only that hint text moved (with the landing-run quote turned off the old table returns)
+ * Taken: CV-F1 round 2 on origin/main 8794a555: the W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hints quote a kitchen's hob between two counters and keep a quoted piece out of a WC's access zone; only that hint text moved (with that quote turned off the old table returns)
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -1678,7 +1678,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/4-cafe.arch",
-    "e728db6a7471d3131281b604476ab317aa1a251f310b51dc27aba28636f7ca0e",
+    "593acf7af8eee4bf158b2bbdd16c500fc0f74dc4d9a10b740e6421dac1b35ff6",
     1813,
   ],
   [
