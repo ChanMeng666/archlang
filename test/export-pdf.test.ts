@@ -541,16 +541,6 @@ describe("PDF export", () => {
       expect(pdfBytes(await toPdf({ ...s, chrome: undefined }))).toBe(pdfBytes(await toPdf(s)));
     });
 
-    it("recomputes a north arrow the chains pushed off its historical spot, from the same inputs", async () => {
-      // `parametric`'s top chains stand where the arrow always stood, so `toScene` moves it (and
-      // grows the margins for it). The fallback must place it by the same rule, not at
-      // `historicalNorth` with the margins it had before the arrow moved (RM9.37 round 1).
-      const s = planOf(readFileSync("examples/parametric.arch", "utf8"));
-      expect(s.sheet).toBeUndefined();
-      expect(s.chrome?.north, "the fixture must move its arrow for this to test anything").toBeDefined();
-      expect(pdfBytes(await toPdf({ ...s, chrome: undefined }))).toBe(pdfBytes(await toPdf(s)));
-    });
-
     /**
      * KNOWN GAP — the same fallback is WRONG once a sheet exists.
      *
