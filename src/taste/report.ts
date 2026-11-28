@@ -17,8 +17,10 @@ export type TasteSubscore = (typeof TASTE_SUBSCORES)[number];
  * with the room), `upper-storey` (an upper storey's depths are unreliable until PS0.3),
  * `taste-budget` (the call's counted budget would be exceeded), `curved-room` (a circular room
  * R18 cannot read as a rectangle), `door-off-ring` (R16: a door whose centre is on no edge of
- * the side room's floor ring). From lint: `non-dwelling` (R6, R11 and R12, PS2.18's reading) and
- * `non-rectangular-room` (R16).
+ * the side room's floor ring). From lint: `non-dwelling` (R6, R11, R12 and R38, PS2.18's reading),
+ * `non-rectangular-room` (R16), and for R38 `no-main-entrance` (no front door can be named, or a
+ * tie whose doors read differently) and `no-uses` (the room the main entrance opens into has no
+ * classified use).
  */
 export type TasteSkipReason =
   | "no-entrance"
@@ -29,7 +31,9 @@ export type TasteSkipReason =
   | "non-dwelling"
   | "non-rectangular-room"
   | "curved-room"
-  | "door-off-ring";
+  | "door-off-ring"
+  | "no-main-entrance"
+  | "no-uses";
 
 /** How a criterion's source was checked: read in the source [V], second-hand [S], remembered [M]. */
 export type TasteVerified = "V" | "S" | "M";
