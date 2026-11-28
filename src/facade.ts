@@ -149,7 +149,7 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
 }
 
 /** The outermost cross coordinate of a segment's drawn band, signed so that "outermost" is "largest". */
-const bandOuter = (s: ProfileSeg, out: 1 | -1): number => (out > 0 ? s.band.maxY : -s.band.minY);
+const bandOuter = (s: ProfileSeg, out: number): number => (out > 0 ? s.band.maxY : -s.band.minY);
 
 /** Distance from `v` to a span; 0 when the span covers it. */
 const spanGap = (s: { lo: number; hi: number }, v: number): number => Math.max(0, s.lo - v, v - s.hi);
