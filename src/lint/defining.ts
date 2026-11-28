@@ -126,27 +126,34 @@ function footprintsOf(item: FurnishItem, word: string): { along: number; depth: 
  * nothing the placement rules measure. Each item tries its words in order. When an item has no
  * clear position, nothing is quoted and the first such item is returned with the reason.
  */
-export function pasteSet(
+export function pasteSet(ctx: LintContext, room: RRoom, items: readonly FurnishItem[]): PasteSetResult {
+  const got = pasteSetOf(ctx, room, items, null, false, false);
+  return "stmts" in got ? { stmts: got.stmts, rects: got.rects } : got;
+}
+
+/**
+ * The defining-piece hints' set (`W_ROOM_NO_FIXTURE`, `W_ROOM_MISSING_DEFINING`; card CV-F1): `main`,
+ * the {@link pasteSet} those hints quoted before, with a cooking surface quoted between two landing
+ * worktops ({@link landingRun}) and, in a room with a WC, no piece quoted into its access zone
+ * (`pasteFixture`'s `zone`). Tried only after `main` is quoted, verified out of an allowance of
+ * its own ({@link MAX_CLEARANCE_VERIFICATIONS}), so every set `main` quotes is still quoted and the
+ * run's coverage is unchanged; kept only when it quotes every item with the word `main` quotes it
+ * with. Otherwise `main`.
+ */
+export function withClearances(
   ctx: LintContext,
   room: RRoom,
   items: readonly FurnishItem[],
-  /**
-   * The defining-piece hints (`W_ROOM_NO_FIXTURE`, `W_ROOM_MISSING_DEFINING`) set `clearances`
-   * (card CV-F1): a cooking surface is quoted between two landing worktops ({@link landingRun}), and
-   * in a room with a WC no piece is quoted into its access zone (`pasteFixture`'s `zone`). When that
-   * set cannot be quoted, the set quoted without them is.
-   */
-  opts: { clearances?: boolean } = {},
+  main: PasteSetResult,
 ): PasteSetResult {
-  if (opts.clearances) {
-    const run = landingRun(ctx, room, items);
-    const zone = items.some((i) => itemWords(i).some(isWc)) || ctx.furniture.some((f) => isWc(f.category));
-    if (run || zone) {
-      const got = pasteSetOf(ctx, room, items, run, zone);
-      if ("stmts" in got) return got;
-    }
-  }
-  return pasteSetOf(ctx, room, items, null, false);
+  if (!("stmts" in main)) return main;
+  const run = landingRun(ctx, room, items);
+  const zone = items.some((i) => itemWords(i).some(isWc)) || ctx.furniture.some((f) => isWc(f.category));
+  if (!run && !zone) return main;
+  const was = pasteSetOf(ctx, room, items, null, false, true, false);
+  const got = pasteSetOf(ctx, room, items, run, zone, true);
+  if (!("stmts" in got) || !("words" in was) || got.words.join() !== was.words.join()) return main;
+  return { stmts: got.stmts, rects: got.rects };
 }
 
 type PasteSetResult =
@@ -156,24 +163,35 @@ type PasteSetResult =
     }
   | { item: FurnishItem; footprint: { along: number; depth: number } | null; failure: PasteFailure };
 
-/** {@link pasteSet} with a landing `run` already checked (written where its hob stands in `items`) and the WC `zone` kept. */
+/**
+ * {@link pasteSet}, with a landing `run` already checked (written where its hob stands in `items`)
+ * and the WC `zone` kept; `own` verifies out of the clearance allowance, and `verify: false` only
+ * places (for the words the set is quoted with). `words` is each item's word, in `items` order.
+ */
 function pasteSetOf(
   ctx: LintContext,
   room: RRoom,
   items: readonly FurnishItem[],
   run: LandingRun | null,
   zone: boolean,
-): PasteSetResult {
+  own: boolean,
+  verify = true,
+): (Extract<PasteSetResult, { stmts: string[] }> & { words: string[] }) | Exclude<PasteSetResult, { stmts: string[] }> {
   const stmts: string[] = [];
   const rects: (BBox & { rotate: number })[] = [];
+  const words: string[] = [];
   let here = run ? { ...ctx, furniture: [...ctx.furniture, ...run.pieces] } : ctx;
   for (const item of items) {
     if (run && item === run.hob) {
       stmts.push(...run.stmts);
       rects.push(...run.rects);
+      words.push(run.pieces[1]!.category);
       continue;
     }
-    if (run && item === run.landing) continue;
+    if (run && item === run.landing) {
+      words.push(run.pieces[0]!.category);
+      continue;
+    }
     let first: { footprint: { along: number; depth: number } | null; failure: PasteFailure } | null = null;
     let placed = false;
     for (const [w, fp] of itemWords(item).flatMap((w) => footprintsOf(item, w).map((fp) => [w, fp] as const))) {
@@ -191,6 +209,7 @@ function pasteSetOf(
           room: room.id,
         } as RFurniture;
         here = { ...here, furniture: [...here.furniture, phantom] };
+        words.push(w);
         placed = true;
         break;
       }
@@ -219,14 +238,14 @@ function pasteSetOf(
   // everything by that width cannot narrow any walk below it. The
   // copies file no coverage notes and keep an attribution budget of their own, so this check
   // changes nothing outside itself.
-  if (stmts.length > 0 && !(VERIFYING in ctx)) {
-    const run = runOf(ctx);
+  if (verify && stmts.length > 0 && !(VERIFYING in ctx)) {
+    const run = runOf(ctx, own);
     const unverified = (): {
       item: FurnishItem;
       footprint: { along: number; depth: number } | null;
       failure: PasteFailure;
     } => {
-      if (!run.reported) {
+      if (!own && !run.reported) {
         run.reported = true;
         ctx.skip("hint-budget");
       }
@@ -236,10 +255,10 @@ function pasteSetOf(
     // Charged before the work: one pass, tested before any geometry is measured; then, for a
     // walk, the rooms it walks (the plan's own walk, the first time, and this pass's), which
     // only {@link mayPinch} can say.
-    if (run.used + 1 > MAX_HINT_VERIFICATIONS) return unverified();
+    if (run.used + 1 > (own ? MAX_CLEARANCE_VERIFICATIONS : MAX_HINT_VERIFICATIONS)) return unverified();
     const walk = mayPinch(ctx, room, here.furniture.slice(ctx.furniture.length), here.furniture);
-    const walkCost = walk ? ctx.rooms.length * (BASELINE.get(ctx)?.walked ? 1 : 2) : 0;
-    if (run.walked + walkCost > MAX_HINT_WALK_ROOMS) return unverified();
+    const walkCost = walk ? ctx.rooms.length * ((own ? BASELINE_OWN : BASELINE).get(ctx)?.walked ? 1 : 2) : 0;
+    if (run.walked + walkCost > (own ? MAX_CLEARANCE_WALK_ROOMS : MAX_HINT_WALK_ROOMS)) return unverified();
     run.used++;
     run.walked += walkCost;
     const wet = nearWetRoom(ctx, room);
@@ -247,7 +266,7 @@ function pasteSetOf(
       (r) =>
         r.readsFurniture === true || (walk && r.readsFurniture === "walk") || (wet && r.readsFurniture === "wet-door"),
     );
-    const before = new Set(rules.flatMap((r) => baselineOf(ctx, r)));
+    const before = new Set(rules.flatMap((r) => baselineOf(ctx, r, own)));
     const pass = quietCopy(here);
     const gained = rules
       .flatMap((r) => r.check(pass))
@@ -262,7 +281,7 @@ function pasteSetOf(
       };
     }
   }
-  return { stmts, rects };
+  return { stmts, rects, words };
 }
 
 /** A cooking surface's landing run as {@link landingRun} found it. */
@@ -318,6 +337,16 @@ export const MAX_HINT_VERIFICATIONS = 64;
  */
 export const MAX_HINT_WALK_ROOMS = 128;
 
+/**
+ * The allowance {@link withClearances} verifies its sets out of (card CV-F1), per lint run as
+ * {@link MAX_HINT_VERIFICATIONS} is, and apart from it: those sets are tried only after the hint's
+ * own set is quoted, so they never spend the budget that set needed. Past it, the hint's own set is
+ * quoted, and no coverage skip is filed.
+ */
+export const MAX_CLEARANCE_VERIFICATIONS = 16;
+/** The rooms {@link withClearances}'s verifications may walk, as {@link MAX_HINT_WALK_ROOMS} and apart from it. */
+export const MAX_CLEARANCE_WALK_ROOMS = 64;
+
 /** A finding as the verification compares it. */
 const said = (d: { code?: string; message: string }): string => `${d.code}|${d.message}`;
 
@@ -331,11 +360,14 @@ function quietCopy(c: LintContext): LintContext {
 /** The plan's own findings of each `readsFurniture` rule, taken once per lint context and rule,
  *  all from one copy of the context. */
 const BASELINE = new WeakMap<LintContext, { pass: LintContext; byRule: Map<LintRule, string[]>; walked?: true }>();
-function baselineOf(ctx: LintContext, rule: LintRule): string[] {
-  let b = BASELINE.get(ctx);
+/** {@link BASELINE} for {@link withClearances}'s verifications, kept apart so they never change what the hint's own set is charged. */
+const BASELINE_OWN = new WeakMap<LintContext, { pass: LintContext; byRule: Map<LintRule, string[]>; walked?: true }>();
+function baselineOf(ctx: LintContext, rule: LintRule, own = false): string[] {
+  const map = own ? BASELINE_OWN : BASELINE;
+  let b = map.get(ctx);
   if (b === undefined) {
     b = { pass: quietCopy(ctx), byRule: new Map() };
-    BASELINE.set(ctx, b);
+    map.set(ctx, b);
   }
   let found = b.byRule.get(rule);
   if (found === undefined) {
@@ -542,12 +574,15 @@ function segRectGap(a: { x: number; y: number }, b: { x: number; y: number }, r:
 /** The verifications one lint run has spent: keyed by the run's shared attribution budget
  *  object (one per multi-storey run), else by the storey's own context. */
 const SPENT = new WeakMap<object, { used: number; walked: number; reported: boolean }>();
-function runOf(ctx: LintContext): { used: number; walked: number; reported: boolean } {
+/** {@link SPENT} for {@link withClearances}'s allowance. */
+const SPENT_OWN = new WeakMap<object, { used: number; walked: number; reported: boolean }>();
+function runOf(ctx: LintContext, own = false): { used: number; walked: number; reported: boolean } {
   const key: object = ctx.building.attributionMeasures ?? ctx;
-  let s = SPENT.get(key);
+  const spent = own ? SPENT_OWN : SPENT;
+  let s = spent.get(key);
   if (s === undefined) {
     s = { used: 0, walked: 0, reported: false };
-    SPENT.set(key, s);
+    spent.set(key, s);
   }
   return s;
 }

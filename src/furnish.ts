@@ -665,12 +665,12 @@ export function furnishStage(
        * It is tried only when it can improve the room (a kitchen use, or a WC of `first` with a piece
        * in its zone), and kept only when it lands the hob both sides or clears the zone, holds every
        * piece `first` holds (a multiset, by word) and every piece that defines its uses, and raises no
-       * code (drafting ones included) more often than the plan with `first` (`accepted`: its codes
-       * when the gate took it, else the plan before the room). Otherwise `first` stands, as before.
-       * One compile check, charged to {@link MAX_UPGRADE_CHECKS_PER_ROOM}.
+       * code (drafting ones included) more often than the plan with `first` (`accepted`, its codes:
+       * only a first proposal the gate took is upgraded). Otherwise `first` stands, as before. One
+       * compile check, charged to {@link MAX_UPGRADE_CHECKS_PER_ROOM}.
        */
       let upgrades = MAX_UPGRADE_CHECKS_PER_ROOM;
-      const upgradeOf = (first: readonly Placed[], accepted: FurnishCodes | null): Placed[] | null => {
+      const upgradeOf = (first: readonly Placed[], accepted: FurnishCodes): Placed[] | null => {
         const uses = new Set(first.map((p) => p.use));
         const families = new Set(first.flatMap((p) => servedBy(wordOf(p))));
         const held = (i: FurnishItem): boolean => [i.category, ...(i.or ?? [])].some((w) => families.has(familyOf(w)));
@@ -704,7 +704,7 @@ export function furnishStage(
         if (!landed && !intruded(first, zone)) return null;
         upgrades--;
         if (refusal(render(got.map((p) => p.text))) !== null) return null;
-        return exceeds(measured, accepted ?? before) ? null : got;
+        return exceeds(measured, accepted) ? null : got;
       };
 
       // First proposal: use by use, the first candidate of every piece that clears the room's
@@ -732,9 +732,9 @@ export function furnishStage(
       }
       budget--;
       let blocking = refusal(render(first.map((p) => p.text)));
-      const better = upgradeOf(first, blocking === null ? measured : null);
-      if (better || blocking === null) {
-        settle(room, uses, better ?? first, () => leftOut(absent));
+      if (blocking === null) {
+        // CV-F1: only a proposal the gate took is upgraded; a refused one goes piece by piece, as before.
+        settle(room, uses, upgradeOf(first, measured) ?? first, () => leftOut(absent));
         continue;
       }
 

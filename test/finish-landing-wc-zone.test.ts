@@ -24,7 +24,7 @@ import { compile, lint } from "../src/index.js";
 import type { RFurniture, RRoom } from "../src/ir.js";
 import { isCookingSurface, isWc, wcWorld } from "../src/lint/clearance-measure.js";
 import { buildLintContext, type LintContext } from "../src/lint/context.js";
-import { pasteSet, roomDefiningItems } from "../src/lint/defining.js";
+import { pasteSet, roomDefiningItems, withClearances } from "../src/lint/defining.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { wcZoneClear } from "../src/lint/wc-front-zone.js";
@@ -34,7 +34,7 @@ import { wcZoneClear } from "../src/lint/wc-front-zone.js";
 function* plans(seed0: number, n: number, family: "one" | "mixed" | "L"): Generator<string> {
   let seed = seed0;
   const rnd = (): number => {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; // 32-bit: a float product loses its low bits
     return seed / 0x7fffffff;
   };
   const pick = <T>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)]!;
@@ -186,11 +186,109 @@ describe("the superset law: the upgrade adds, never takes", () => {
         }
       }
       // Not vacuous: the upgrade lands hobs the stage landed on one side only (measured on these seeds,
-      // 0 hobs landed both sides before and 15 after, in each family).
-      expect(landedAfter).toBeGreaterThan(landedBefore + 10);
+      // 0 hobs landed both sides before, and after it 13 one-room, 13 mixed-use and 7 L-shaped).
+      expect(landedAfter).toBeGreaterThan(landedBefore + 5);
     },
     120_000,
   );
+});
+
+describe("the PR #1073 review's cases: furnished exactly as before CV-F1", () => {
+  const room = (w: number, h: number, wall: number, uses: string, body: string, dIn = w / 2) => `plan "F" {
+  units mm
+  grid 50
+  wall id=shell exterior thickness 200 { (0,0) (${w},0) (${w},${h + 3000}) (0,${h + 3000}) close }
+  wall id=w_mid partition thickness ${wall} { (0,${h}) (${w},${h}) }
+  room id=r_x at (0,0) size ${w}x${h} label "X" uses ${uses}
+  room id=r_h at (0,${h}) size ${w}x3000 label "Hall" uses hall
+  door id=d_in at (${dIn},${h + 3000}) width 900 wall shell
+${body}}
+`;
+  // Round 2's refused-then-upgraded rooms: main's first proposal is refused by the gate, so the
+  // room goes piece by piece, which the upgrade never touches (kitchen-wc-lost-3, sofa-lost,
+  // kitchen-wc-lost-min).
+  it.each([
+    [
+      "kitchen-wc-lost-3",
+      room(
+        2900,
+        2700,
+        150,
+        "kitchen wc",
+        "  door id=d_x at (2000,2700) width 800 wall w_mid swing in\n  window at (0,850) width 600 wall shell\n",
+      ),
+    ],
+    [
+      "sofa-lost",
+      room(
+        3800,
+        2700,
+        150,
+        "kitchen bath living",
+        "  door id=d_x at (1600,2700) width 700 wall w_mid swing in\n  window at (0,1350) width 1200 wall shell\n" +
+          "  window at (3800,1850) width 600 wall shell\n  window at (2700,0) width 900 wall shell\n",
+      ),
+    ],
+    [
+      "kitchen-wc-lost-min",
+      room(
+        2850,
+        3050,
+        150,
+        "kitchen wc",
+        "  door id=d_x at (800,3050) width 900 wall w_mid swing in\n  window at (0,800) width 1200 wall shell\n" +
+          "  window at (2850,1700) width 900 wall shell\n",
+        1450,
+      ),
+    ],
+  ])("%s: the same pieces, in the same places", (_, src) => {
+    const { before, after } = both(src);
+    expect(after.source).toBe(before.source);
+    expect(after.changes.map((c) => c.text.split(" ")[1])).toEqual(
+      ["kitchen_sink", "stove", "counter", "wc", "basin"].concat(src.includes("living") ? ["sofa", "shower"] : []),
+    );
+  });
+
+  it("label-tub-gain: the hint keeps main's words, so a label naming the tub is still answered", () => {
+    const src = `plan "F" {
+  units mm
+  grid 50
+  wall id=shell exterior thickness 200 { (0,0) (2100,0) (2100,6100) (0,6100) close }
+  wall id=w_mid partition thickness 100 { (0,3100) (2100,3100) }
+  room id=r_x at (0,0) size 2100x3100 label "Tub Bath" uses wc bath
+  room id=r_h at (0,3100) size 2100x3000 label "Hall" uses hall
+  door id=d_in at (1050,6100) width 900 wall shell
+  door id=d_x at (700,3100) width 900 wall w_mid swing out
+  window at (0,2100) width 600 wall shell
+}
+`;
+    // As main quotes it, word for word: the zone-clear set would have quoted a shower for the tub.
+    expect(lint(src).map((d) => [d.code, d.hints?.[0]])).toEqual([
+      [
+        "W_ROOM_NO_FIXTURE",
+        "Place the fixtures that make it a bathroom (nothing to import) — e.g. `furniture wc in r_x anchor top flush size 400x700` and `furniture bathtub in r_x anchor bottom-right flush size 700x1700`.",
+      ],
+    ]);
+  });
+
+  it("kitchen-lost-tub-label: a bath-kitchen whose zone-clear set would change a word keeps its kitchen", () => {
+    const src = `plan "F" {
+  units mm
+  grid 100
+  wall id=shell exterior thickness 200 { (0,0) (2700,0) (2700,5100) (0,5100) close }
+  wall id=w_mid partition thickness 100 { (0,3600) (2700,3600) }
+  room id=r0 at (0,0) size 2700x3600 label "Tub Bath" uses bath kitchen living
+  room id=hall at (0,3600) size 2700x1500 label "Hall" uses hall
+  door id=d_in at (1400,5100) width 900 wall shell
+  opening id=o0 at (1700,3600) width 700 wall w_mid
+  window at (1300,0) width 600 wall shell
+}
+`;
+    const { before, after } = both(src);
+    expect(after.source).toBe(before.source);
+    expect(after.changes.map((c) => c.text.split(" ")[1])).toEqual(["kitchen_sink", "stove", "counter", "sofa"]);
+    expect(lint(src).filter((d) => d.code === "W_LABEL_PIECE_MISSING")).toEqual([]);
+  });
 });
 
 describe("finish stands a hob between two worktops (NKBA guideline 17)", () => {
@@ -269,7 +367,7 @@ describe("a quoted kitchen set stands its hob between two landings, or is the se
       const ctx = ctxOf(src);
       const room = ctx.rooms.find((r): r is RRoom => r.id === "r_x")!;
       if (!roomDefiningItems(room).some((i) => isCookingSurface(i.category))) continue;
-      const paste = pasteSet(ctx, room, roomDefiningItems(room), { clearances: true });
+      const paste = withClearances(ctx, room, roomDefiningItems(room), pasteSet(ctx, room, roomDefiningItems(room)));
       if (!("stmts" in paste) || paste.stmts.length === 0) continue;
       quoted++;
       const pasted = src.replace(/\n}\s*$/, `\n${paste.stmts.map((s) => `  ${s}`).join("\n")}\n}\n`);

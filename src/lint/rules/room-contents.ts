@@ -27,7 +27,15 @@ import type { RFurniture, RRoom } from "../../ir.js";
 import { fmt2 } from "../../num-format.js";
 import { FALLBACK_USE_VOCABULARY, normalizeLabel, USE_VOCABULARY } from "../../vocabulary.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
-import { definingItems, itemWords, pasteSet, roomDefiningItems, useNoun, washItems } from "../defining.js";
+import {
+  definingItems,
+  itemWords,
+  pasteSet,
+  roomDefiningItems,
+  useNoun,
+  washItems,
+  withClearances,
+} from "../defining.js";
 import { capFirst } from "../../naming.js";
 import { canonicalFixture } from "../../elements/fixtures-glyphs.js";
 import { SEATS } from "./furniture-relations.js";
@@ -279,7 +287,7 @@ export const roomMissingDefining: LintRule = {
       const said = wash
         ? `${lacks}: a room with a WC needs one to wash hands at, in the room or in one a door joins it to (not a kitchen)`
         : `${lacks}: ${items.length === 1 ? "the piece that makes" : "the pieces that make"} it ${nouns}`;
-      const paste = pasteSet(ctx, r, items, { clearances: true });
+      const paste = withClearances(ctx, r, items, pasteSet(ctx, r, items));
       const add =
         "stmts" in paste
           ? `Add ${paste.stmts.length === 1 ? "it" : "them"} (nothing to import), e.g. ${paste.stmts.map((s) => `\`${s}\``).join(" and ")}.`
