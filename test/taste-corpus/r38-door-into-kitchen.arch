@@ -1,0 +1,26 @@
+# criterion: R38
+# origin: a two-bedroom flat whose front door opens straight into the kitchen and dining room, the
+#   corridor to the bedrooms reached only through it; nothing is reached through a private room,
+#   so lint is silent
+# fact: the main entrance (the one door from outside) opens into "Kitchen / Dining", a kitchen and
+#   dining room with no entry, hall or circulation use, R38 = 0/1
+plan "R38 door into the kitchen" {
+  units mm
+  grid 100
+  room id=r_kd at (0,0) size 4000x6000 label "Kitchen / Dining" uses kitchen dining
+  room id=r_corr at (4000,0) size 1200x6000 label "Corridor" uses circulation
+  room id=r_bed1 at (5200,0) size 3500x3000 label "Bedroom 1" uses bedroom
+  room id=r_bed2 at (5200,3000) size 3500x3000 label "Bedroom 2" uses bedroom
+  walls from rooms exterior 200 partition 100
+  door id=d_front on r_kd.left at center width 900 swing into r_kd
+  door id=d_kd between r_corr and r_kd at center width 900 swing into r_kd
+  door id=d_bed1 between r_corr and r_bed1 at 750 from start width 900 swing into r_bed1
+  door id=d_bed2 between r_corr and r_bed2 at 750 from end width 900 swing into r_bed2
+  window id=w_kd on r_kd.bottom at center width 1500
+  window id=w_bed1 on r_bed1.right at center width 1500
+  window id=w_bed2 on r_bed2.right at center width 1500
+  furniture kitchen_sink against r_kd.top offset 600 in r_kd
+  furniture stove against r_kd.top offset 1500 in r_kd
+  furniture counter against r_kd.top offset 2200 in r_kd
+  furniture dining_table in r_kd centered size 1600x900
+}

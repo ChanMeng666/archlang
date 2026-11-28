@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.6 CV11-examples on 434c256c (origin/main e7fca6fc): 17 examples and the walls-from-rooms twins give each hob a worktop either side (counters added or moved); SVG, describe() furniture and steps move, lint() does not
+ * Taken: RM9.20 round 2 sync (origin/main e7fca6fc merged into 147651a8): main's CV-F1 table plus the four RM9.20 taste-corpus files, test/taste-corpus/r38-door-into-kitchen(.good).arch and r38-door-into-living(.good).arch; no other row moves
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -33,8 +33,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/bungalow.arch",
-    "1800467698e92f58101a652ee16f56cc7cf6c820534f48798f9c15d7c24a3e9c",
-    947,
+    "935332fb935d4b119dae90c2d5137c38cdb253dae99ff5d0a03ef78eb5be2cd0",
+    911,
   ],
   [
     "examples/classroom-block.arch",
@@ -48,13 +48,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/corner-cafe.arch",
-    "11ae197d93b8af3eb263cd836d23a9e58b5ead1692c59d82a955f31b5feab4ec",
-    1408,
+    "3243a2a64be9a18bf42e97823e7861f1962c922e9c64615aa52cadafcb3ca8dc",
+    1394,
   ],
   [
     "examples/courtyard-family.arch",
-    "1cef8001ea664d8f680c9b088377e5cca7802bf6e8372a630e0ecd7b63c174d8",
-    9450,
+    "b4e2a3e9cfc8eaf5f2fbe15ea87d5efda96e8ff5443cb90ca5763fd50f9457d8",
+    9359,
   ],
   [
     "examples/courtyard-house.arch",
@@ -73,13 +73,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "9b72726bdf1e94c490e523e8b6e93f43c3bd3ac6829cde4c5807f0b663636f89",
-    3944,
+    "1dca916ac008c1f398ed926ccc43a72fb10ec7a1bb5a70eb74c2eb6f1d7bfd57",
+    3914,
   ],
   [
     "examples/garden-loft.arch",
-    "69c7af1a825059878904da0458d2a5ae98694cd72d108f3e6651f5f5fce7eb66",
-    580,
+    "3063592f5b888f27b7931b5a2a57f9e89b06f4457edff6c072fa9cfb5e6bb54d",
+    562,
   ],
   [
     "examples/hexagon-pavilion.arch",
@@ -88,8 +88,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hillside-villa.arch",
-    "599cf6627ddf42977783ca92379f474f5b5f59ee54c99429b9887bca576651fe",
-    5400,
+    "5ee571aea2f1d9075d3800aabfabe74d77fd8452dc566ef289f6c926fc7a80ee",
+    5336,
   ],
   [
     "examples/imports.arch",
@@ -98,18 +98,18 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/knob-flat.arch",
-    "884be9b81867d410377a780c2a39a9ec40816026eba0e151277bde7eb0fa9b51",
-    1002,
+    "0836e8d0b654fb61b429f5593e41839a7c2f9d14e8e5763fd8d3c6547359a7ad",
+    965,
   ],
   [
     "examples/laneway-house.arch",
-    "08ac6872761e25f35c773af3d6327142f720465f7dae33916c0282bdb02e878a",
-    675,
+    "6837496815361092d5eb14e66576aade7badced5637288be663d5c609b343566",
+    659,
   ],
   [
     "examples/library.arch",
-    "f93add7a59608b91680ced3fdd9444647e863f255a3c78287920293ee8a98bcd",
-    2719,
+    "c694e2e5573880142823d18fff0c36f864e6dcac9123df913ed6f9e4c6d3a216",
+    2687,
   ],
   [
     "examples/materials.arch",
@@ -148,13 +148,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/relational.arch",
-    "d35b35c3cb15587ba64ab9a77777cb0936dcbbcd80d2ed8e33ffbb4ba688872d",
-    1056,
+    "4015af17b33c2edd934cbbab81ed3e811273a41b9f3c1e6170b220ae53758915",
+    1020,
   ],
   [
     "examples/remodel.arch",
-    "8358b2ab2c856a493f82c377dbccc1fc0d403e802a1302027c9b5f7d6c0f40c8",
-    1456,
+    "2dcf0726d454c5647c8df514f68a1274f7cf4f330b9b3c9c9ae982b632222db1",
+    1413,
   ],
   [
     "examples/sheet-notes.arch",
@@ -163,13 +163,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/studio.arch",
-    "44369ce5ca92f1e512b0c9a1f394fb0e81c65a55844858250a2a154c8461bf91",
-    498,
+    "6238c6c7a3fe5bccae8542824c68255f58afe7298e4bc1a97a89f0bf0f3069bf",
+    484,
   ],
   [
     "examples/terrace-row.arch",
-    "3b3094e5db73abeccfbae09e2a12fe5951b0c9890a4013d9f0fef284a494de4a",
-    5482,
+    "0a09882d9dd39017aaa2732fe6f150eee1e8ea2610bde518d443efe75aec9c42",
+    5202,
   ],
   [
     "examples/themed.arch",
@@ -178,13 +178,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/tiny-house.arch",
-    "d3713f61881503b3e3d86d3cb5083e931b39a6b83ed438e7846039c845ad6855",
-    519,
+    "9b8b6d60771b8a36a046570987fd39eb86fcbbc7d30a15e31642e0a301385391",
+    485,
   ],
   [
     "examples/townhouse.arch",
-    "b1258184e625dcdda30f4c3c43742f3ac39cfc9bd7f6c4b4caaebf1c5513e509",
-    4226,
+    "669fd62de1440d25208d255dc78629c262766fc341f574c61e6434c32750fcbd",
+    4130,
   ],
   [
     "examples/transit-hall.arch",
@@ -198,13 +198,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/two-bed.arch",
-    "aa096737c7033850653a02cc3ab62b70f74a3f980424a69cfb1a05782675a916",
-    1458,
+    "66f1df3dc5df461789a3ed6ee73f0a35263885e257a23123ce920a56aa7584ac",
+    1418,
   ],
   [
     "examples/two-storey.arch",
-    "f96d17b1e10f21108d385922e9b1a645a13b3ea800e8843193a09013b7b2b6f4",
-    1858,
+    "d6b0adfc521dfd5a3fcda0dcde65db27d9ee4b4df34033df5f9f10ea40bd9d8c",
+    1822,
   ],
   [
     "eval/goldens/accessible-bath.arch",
@@ -1390,6 +1390,26 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     "test/taste-corpus/r3-living-behind-corridor.good.arch",
     "4ae34d5d506b4a5e41dbac59f54d6679acfb29f9588e0f9195e8233c23fcf388",
     553,
+  ],
+  [
+    "test/taste-corpus/r38-door-into-kitchen.arch",
+    "38ae858157e146a028b8d17d61a77f208d1d20f6975b6482872299259f0f5519",
+    696,
+  ],
+  [
+    "test/taste-corpus/r38-door-into-kitchen.good.arch",
+    "09cc486bbae99870f8c8bec3bdae357272795e3daa6c9783d9a2fd27206ec0b7",
+    696,
+  ],
+  [
+    "test/taste-corpus/r38-door-into-living.arch",
+    "92dddfed75d685f28bed1ecbd1b416417657a9b78ab4626685cd3be56f898de5",
+    423,
+  ],
+  [
+    "test/taste-corpus/r38-door-into-living.good.arch",
+    "47623a12d6a0ee354c64f85d609ee8b6395acf7cd2f842950fa0e698a06f8225",
+    423,
   ],
   [
     "test/taste-corpus/r6-bed-in-kitchen.arch",
