@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: CV-F1 round 3 on 6cd54101 (origin/main a64f8f3d merged): the W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hints quote a kitchen's hob between two counters, keeping main's words; only that hint text moved (with that quote turned off the old table returns)
+ * Taken: RM9.20 round 2 sync (origin/main e7fca6fc merged into 147651a8): main's CV-F1 table plus the four RM9.20 taste-corpus files, test/taste-corpus/r38-door-into-kitchen(.good).arch and r38-door-into-living(.good).arch; no other row moves
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -1390,6 +1390,26 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     "test/taste-corpus/r3-living-behind-corridor.good.arch",
     "4ae34d5d506b4a5e41dbac59f54d6679acfb29f9588e0f9195e8233c23fcf388",
     553,
+  ],
+  [
+    "test/taste-corpus/r38-door-into-kitchen.arch",
+    "38ae858157e146a028b8d17d61a77f208d1d20f6975b6482872299259f0f5519",
+    696,
+  ],
+  [
+    "test/taste-corpus/r38-door-into-kitchen.good.arch",
+    "09cc486bbae99870f8c8bec3bdae357272795e3daa6c9783d9a2fd27206ec0b7",
+    696,
+  ],
+  [
+    "test/taste-corpus/r38-door-into-living.arch",
+    "92dddfed75d685f28bed1ecbd1b416417657a9b78ab4626685cd3be56f898de5",
+    423,
+  ],
+  [
+    "test/taste-corpus/r38-door-into-living.good.arch",
+    "47623a12d6a0ee354c64f85d609ee8b6395acf7cd2f842950fa0e698a06f8225",
+    423,
   ],
   [
     "test/taste-corpus/r6-bed-in-kitchen.arch",
