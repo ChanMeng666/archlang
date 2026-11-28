@@ -34,26 +34,30 @@ This skill is a workflow, not a language reference. The language is whatever `ar
    your list from step 2: an entrance with somewhere for coats, a wardrobe in each bedroom, a place
    for laundry, storage, and the number of bathrooms. Before you write `.arch`, write down each item
    the brief does not mention and, for each, either the assumption you take (draw it or not, and
-   why) or a question for the user. If you cannot ask, draw it as assumed and list it in the report.
-   This skill gives no sizes: fit an assumed item to the plan's own rooms. An assumption never
-   outranks the brief: if one would change a number the brief states, do not draw it, and say so.
-   Do not quietly add or leave out any item on the list.
+   why) or a question for the user. If you cannot ask, follow your assumption and list it in the
+   report. This skill gives no sizes: fit an assumed item to the plan's own rooms, or add a room for
+   it. An assumption never outranks the brief: if one would change a number or a connection the
+   brief states, do not draw it, and say so. Draw a bedroom's wardrobe together with its bed, since
+   `finish` furnishes only empty rooms. Do not quietly add or leave out any item on the list.
 4. **Write `plan.arch`.** Give every room an `id`, a `label` and a `uses`. Attach doors and windows
    to walls and place furniture by anchor, as `archlang spec` shows, instead of computing coordinates.
    Give every room a door or an opening.
 5. **Compile.** `archlang compile plan.arch -o plan.svg --json`. If `ok` is false, read each
    `diagnostics[].fix`. Preview the mechanical fixes with `archlang fix plan.arch --dry-run --json`,
    then apply them with `archlang fix plan.arch`. Fix the rest by hand and compile again.
-6. **Check the plan against your list.** `archlang describe plan.arch --select rooms,doors,windows,totals --json`.
-   Compare room count, labels, each area, what each door connects and which rooms have windows
-   with the list from step 2. Edit and repeat from step 5 until they match. `area_m2` is measured on
+6. **Check the plan against your list.** `archlang describe plan.arch --select rooms,doors,windows,furniture,totals --json`.
+   Compare room count, labels, each area, what each door connects, which rooms have windows and
+   which furniture is drawn with the list from step 2 plus the step 3 items you chose to draw. Edit
+   and repeat from step 5 until they match. `area_m2` is measured on
    wall centrelines; `net_area_m2` is the floor no wall stands on.
 7. **Check soundness.** `archlang lint plan.arch --json`. Fix each warning, or keep it on purpose and
    say why. If a room cannot be reached or a bedroom has no window, `archlang suggest plan.arch --json`
    returns door and window statements you can paste.
 8. **Finish the drawing.** `archlang finish plan.arch --dry-run --json` shows the furniture and sheet
    statements it would add; `archlang finish plan.arch` applies them. Read `unresolved`: it names each
-   room left empty and each statement left out, with the reason.
+   room left empty and each statement left out, with the reason. `finish` can add an item you chose
+   in step 3 not to draw (a wardrobe in an empty bedroom): run step 6's `describe` again, and either
+   remove it or report it as drawn.
 9. **Gate and show.** `archlang validate plan.arch --strict --json` must exit `0`, or you must be able
    to name each remaining warning as deliberate. Then `archlang preview plan.arch -o plan.png` to show
    the user.
@@ -66,7 +70,7 @@ This skill is a workflow, not a language reference. The language is whatever `ar
     stands. The review image rings and numbers every warned element; on a lint-clean plan it still
     shows the access graph (which rooms each door joins, which rooms the entrance reaches) and which
     door is the main entrance or that the choice is a tie: check those against your list from
-    step 2. If they contradict the brief, that is a fault in the plan, not taste: go back to step 6,
+    steps 2 and 3. If they contradict the brief, that is a fault in the plan, not taste: go back to step 6,
     fix it, and run this step again. Taste advice is not an error: do not iterate on it and do not
     change the plan to raise the score. Report it; the user decides.
 
