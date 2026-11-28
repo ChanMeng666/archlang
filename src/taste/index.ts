@@ -24,7 +24,7 @@
  * are integer permyriads, and the validity cap reads each rule's `layer`.
  */
 
-import { resolvePlan } from "../analyze.js";
+import { buildingGround, DEFAULT_TOL, resolvePlan } from "../analyze.js";
 import { describe, type SceneSummary } from "../describe.js";
 import type { ResolvedLevel, ResolvedPlan } from "../ir.js";
 import type { Diagnostic } from "../diagnostics.js";
@@ -64,13 +64,16 @@ export { TASTE_PROFILES, TASTE_PROFILE_NAMES } from "./profiles.js";
  * bounds the loop steps its judge counts (R3 about rooms + P·B pairs, R7 about elements +
  * windows + rooms, R14 about V·(V + 2E) on the access graph, R9/R18 about Σ V log V over the
  * room rings, R15 about V + E + B², R16 about D·V, R17 about L log L, R20 about V + E per storey
- * and the wet-room pairs of neighbouring storeys; `src/taste/criteria.ts`),
+ * and the wet-room pairs of neighbouring storeys, R38 about V + E per storey (+ X and the balcony
+ * probes where its candidate path is asked);
+ * `src/taste/criteria.ts`),
  * and the cost is charged before the judge runs. Set by measurement: the largest charge over the
  * examples, the defect corpus and the taste corpus was 6,163 units with the eleven criteria of
  * PS5.1 (`examples/terrace-row.arch`; it was 1,559 with PS5.1a's three), and the budget,
  * 6,500,000, 1,054 times that (at least 1,000 times, as the step budget was). With R20 it is 6,204
  * (`examples/hillside-villa.arch`; re-measured by `test/taste-budget.test.ts`, which also holds
- * every judge's counted work at or under its cost), 1,047 times under the same budget. A
+ * every judge's counted work at or under its cost), 1,047 times under the same budget; with R38 it
+ * is 6,319 (`hillside-villa` again), 1,028 times under the same budget. A
  * storey at the 5,000-element cap (`MAX_ELEMENTS`) exceeds it on the all-pairs criteria (R14,
  * R15): they then report `taste-budget` instead of running.
  */
@@ -258,11 +261,29 @@ function advisoryOf(
   return out;
 }
 
-/** One {@link TasteStorey} per storey: the lowest is judged by the depth readers, the rest are `upper`. */
+/**
+ * One {@link TasteStorey} per storey: the lowest is judged by the depth readers, the rest are `upper`.
+ * On two storeys or more each carries the doors `buildingGround().notWayIn` rules out (a door onto the
+ * roof of a storey below, where its storey has another arrival): the reading `describe()` makes once
+ * for the same plan, made once here, outside every criterion's charge, as `describe()` and `lint()`
+ * are.
+ */
 function storeysOf(summary: SceneSummary, ir: ResolvedPlan, levels: readonly ResolvedLevel[]): TasteStorey[] {
-  return levels.length > 0 && summary.levels
-    ? summary.levels.map((l, i) => ({ level: l.level, summary: l, ir: levels[i]!.ir, upper: i > 0 }))
-    : [{ summary, ir, upper: false }];
+  if (!(levels.length > 0 && summary.levels)) return [{ summary, ir, upper: false }];
+  const ground =
+    levels.length > 1
+      ? buildingGround(
+          levels.map((l) => ({ level: l.level, ir: l.ir })),
+          DEFAULT_TOL,
+        )
+      : undefined;
+  return summary.levels.map((l, i) => ({
+    level: l.level,
+    summary: l,
+    ir: levels[i]!.ir,
+    upper: i > 0,
+    ...(ground ? { notWayIn: new Set(ground.notWayIn(levels[i]!.level).keys()) } : {}),
+  }));
 }
 
 /**
