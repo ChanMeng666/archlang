@@ -1,0 +1,48 @@
+# HABS UT-142 (LOC item ut0714), sheet 3 of 4: Stone Cabin, Arches National Park, Moab, Grand County, UT.
+# Source: https://commons.wikimedia.org/wiki/File:Floor_Plan_-_Stone_Cabin,_Moab,_Grand_County,_UT_HABS_UT-142_(sheet_3_of_4).png
+# LOC: https://www.loc.gov/pictures/item/ut0714.sheet.00003a  Licence: Public domain (PD-USGov-NPS).
+# Benchmark fixture (RM9.28): an as-built record written from the printed dimensions; not a design.
+# Inches convert at 25.4 mm and every coordinate is rounded to a whole millimetre.
+# Page orientation as printed: north is to the LEFT of the sheet (north arrow "N" points left).
+plan "Stone Cabin (HABS UT-142)" {
+  units mm
+  grid 1
+  paper A2 landscape
+  scale 1:24
+  north left
+  dims auto overall
+
+  let IN = 25.4
+  let mm(i) = round(i * IN)
+  # Outside: 15'-8" across the top (east) chain, 19'-2" down both side chains.
+  # Inside: "DIRT FLOOR 15'-2" x 12'-0"" -> top/bottom (east/west) walls 2'-0" each, left/right (north/south) 1'-10" each.
+  let W = 188                  # 15'-8"
+  let D = 230                  # 19'-2"
+  let TNS = 22                 # north (left) and south (right) walls, inches
+  let TEW = 24                 # east (top) and west (bottom) walls, inches
+
+  # The one room, on wall centrelines.
+  room id=cabin at (mm(TNS / 2), mm(TEW / 2)) size mm(W - TNS) x mm(D - TEW) label "Dirt floor" uses living
+
+  # Rubble-stone walls: two thicknesses, one wall per side so each keeps its printed thickness.
+  # A free wall end is drawn with a square cap of half its thickness, so each run stops half a thickness
+  # short of the outer corner and the cap reaches the printed outer face.
+  wall id=wtop exterior thickness mm(TEW) { (mm(TEW / 2), mm(TEW / 2)) (mm(W - TEW / 2), mm(TEW / 2)) }
+  wall id=wbot exterior thickness mm(TEW) { (mm(TEW / 2), mm(D - TEW / 2)) (mm(W - TEW / 2), mm(D - TEW / 2)) }
+  wall id=wleft exterior thickness mm(TNS) { (mm(TNS / 2), mm(TNS / 2)) (mm(TNS / 2), mm(D - TNS / 2)) }
+  wall id=wright exterior thickness mm(TNS) { (mm(W - TNS / 2), mm(TNS / 2)) (mm(W - TNS / 2), mm(D - TNS / 2)) }
+
+  # East (top) wall: 8'-0" + 2'-3" window + 5'-5" = 15'-8".
+  window on wtop at (mm(96) + mm(27) / 2 - mm(TEW / 2)) from start width mm(27)
+  # South (right) wall: 5'-11 1/2" + 3'-0 1/2" window + 10'-2" = 19'-2".
+  window on wright at (mm(71.5) + mm(36.5) / 2 - mm(TNS / 2)) from start width mm(36.5)
+  # West (bottom) wall: 3'-11 1/2" + 3'-8 1/2" (fallen rubble) + 3'-0" gap + 5'-4" (16'-0" chain).
+  opening on wbot at (mm(47.5) + mm(44.5) + mm(36) / 2 - mm(TEW / 2)) from start width mm(36)
+
+  # Fireplace: a recess in the north (left) wall about 2'-0" wide, 1'-0" deep (scaled), centre about
+  # 12'-8" from the outside top corner (scaled); the printed 3'-3" chain dims the chimney bulge outside.
+  furniture fireplace against cabin.left offset (mm(152) - mm(TEW / 2)) size mm(24) x mm(12) label "Fireplace"
+
+  notes "As-built record of HABS UT-142 sheet 3 (delineated by Alexander Matsov, 2012)." "3 in drain pipe under south wall; surface drainage out through the west gap." "West wall: 3'-8 1/2 in of fallen rubble beside the 3'-0 in gap; rubble at NW and SW corners."
+  title { project "Stone Cabin, Arches NP" drawn_by "ArchLang RM9.28 benchmark" number "HABS UT-142 sheet 3" }
+}
