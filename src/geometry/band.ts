@@ -62,7 +62,7 @@
 import type { Point } from "../ast.js";
 import type { Arc } from "./arc.js";
 import { arcExtremes, arcOffset, arcOpeningSpan, arcPointAt, arcTangentAt, arcTessellate, spanArc } from "./arc.js";
-import type { WallLike } from "../geometry.js";
+import type { WallLike, WallSegment } from "../geometry.js";
 import { distPointToWallSegment, segmentsOfWall } from "../geometry.js";
 import type { GridBox } from "./grid-index.js";
 import { MITER_LIMIT } from "../scene.js";
@@ -384,6 +384,17 @@ export interface BandWall {
 /** One offset FACE, before it is joined to its neighbours. */
 type Face = { t: "line"; a: Point; b: Point; d: Vec2 } | { t: "arc"; arc: Arc };
 
+/**
+ * What {@link wallBand} hands back through its `faces` argument: the segments that have a band,
+ * and each one's `+σ` and `−σ` face, index for index. Read after the call, a face's ends are
+ * vertices of the drawn band (mitred, bevelled or capped), not of a square-capped rectangle.
+ */
+export interface BandFaces {
+  segs?: readonly WallSegment[];
+  plus?: readonly unknown[];
+  minus?: readonly unknown[];
+}
+
 const asWallLike = (w: BandWall): WallLike => ({
   id: "",
   category: "",
@@ -519,7 +530,7 @@ const along = (p: Point, t: Vec2, d: number): Point => ({ x: p.x + t.x * d, y: p
  * pinch — which is what a drawing wants: the poché is solid there, rather than carrying
  * a hole the wall does not have.
  */
-export function wallBand(w: BandWall, intern: PointInterner): EdgeLoop[] {
+export function wallBand(w: BandWall, intern: PointInterner, faces?: BandFaces): EdgeLoop[] {
   const h = w.thickness / 2;
   if (!(h > 0)) return [];
   const all = segmentsOfWall(asWallLike(w));
@@ -561,6 +572,8 @@ export function wallBand(w: BandWall, intern: PointInterner): EdgeLoop[] {
 
   const plus = build(1);
   const minus = build(-1);
+  // The arrays themselves: the caps below replace their end faces in place.
+  if (faces) Object.assign(faces, { segs, plus: plus.faces, minus: minus.faces });
 
   const finish = (edges: Edge[]): EdgeLoop => internLoop(edges, intern);
 
