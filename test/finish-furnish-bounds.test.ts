@@ -12,6 +12,7 @@ import {
   MAX_CHECKS_PER_ROOM,
   MAX_PIECE_CHECKS_PER_ROOM,
   MAX_SET_CHECKS_PER_ROOM,
+  MAX_UPGRADE_CHECKS_PER_ROOM,
 } from "../src/furnish.js";
 import { compile, finish, FURNISH_TABLE, LINT_PROFILE_NAMES, LINT_PROFILES, lint } from "../src/index.js";
 import { ADVISORY_CODE_PROFILES } from "../src/lint.js";
@@ -294,7 +295,8 @@ suite("furnish law — a use's wall run is placed first and stays together", () 
     const r = finish(OPEN, { only: "furnish" });
     const texts = r.changes.map((c) => c.text);
     const k = run(texts);
-    expect(k.map((p) => p.word)).toEqual(["kitchen_sink", "stove", "counter", "fridge"]);
+    // CV-F1's upgrade keeps every piece and stands the hob between two worktops.
+    expect(k.map((p) => p.word)).toEqual(["kitchen_sink", "counter", "stove", "counter", "fridge"]);
     expect(new Set(k.map((p) => p.wall)).size).toBe(1);
     const sorted = [...k].sort((a, b) => a.offset - b.offset);
     const half = (w: string): number => defaultFootprint(w)!.along / 2;
@@ -385,8 +387,9 @@ suite("furnish law — a wet room's pieces are placed together (PS2.45)", () => 
       .map((d) => d.code ?? "")
       .filter((c) => (GATED as readonly string[]).includes(c));
 
-  it("the bound: a room's checks are its pieces' and its sets'", () => {
-    expect(MAX_CHECKS_PER_ROOM).toBe(MAX_PIECE_CHECKS_PER_ROOM + MAX_SET_CHECKS_PER_ROOM);
+  it("the bound: a room's checks are its pieces', its upgrade's (CV-F1) and its sets'", () => {
+    expect(MAX_CHECKS_PER_ROOM).toBe(MAX_PIECE_CHECKS_PER_ROOM + MAX_UPGRADE_CHECKS_PER_ROOM + MAX_SET_CHECKS_PER_ROOM);
+    expect(MAX_UPGRADE_CHECKS_PER_ROOM).toBe(1);
     expect(MAX_PIECE_CHECKS_PER_ROOM).toBe(13);
   });
 

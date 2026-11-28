@@ -672,8 +672,10 @@ suite("finish on an L", () => {
       `  room id=k polygon ${L_RING} label "Kitchen" uses kitchen\n  wall id=w exterior thickness 200 { ${L_RING} close }\n  door id=d on w at 15500 width 1000\n  window id=x on w at 1500 width 1500`,
     );
     const r = finish(src, { only: "furnish" });
+    // CV-F1's upgrade keeps every piece and stands the hob between two worktops.
     expect(r.changes.map((c) => c.text.split(" ").slice(0, 4).join(" "))).toEqual([
       "furniture kitchen_sink against wall",
+      "furniture counter against wall",
       "furniture stove against wall",
       "furniture counter against wall",
       "furniture fridge against wall",
