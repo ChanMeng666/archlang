@@ -59,17 +59,18 @@ export async function bundledFontPath(): Promise<string> {
   // Node-only, never-reached-in-browser path).
   const fs = await import(/* webpackIgnore: true */ /* @vite-ignore */ "node:fs");
   const url = await import(/* webpackIgnore: true */ /* @vite-ignore */ "node:url");
-  // String-CONCAT paths (not literals or template literals) so browser bundlers'
-  // `new URL(..., import.meta.url)` asset plugins don't statically pick the font
-  // up — it ships only in the npm tarball (dist/assets) and is read here at
-  // runtime under Node. (Vite/Rollup match literal/template forms, not `+`.)
+  // `url.URL`, never the global `URL`: a bundler reads `new URL(<string>, import.meta.url)`
+  // as an asset to resolve and copy. Turbopack folds `"./assets/" + file` to a constant, so
+  // it copies the font into a browser bundle, and fails to resolve the source-layout path
+  // outright (backlog BND.1); a string concat hides nothing from it, and the core's own
+  // build folds one anyway. Read off the ignored `node:url` namespace, the constructor is
+  // opaque to the bundlers we checked (Turbopack 15.5, webpack 5.113, Vite 6.4). The font
+  // ships only in the npm tarball (dist/assets) and is
+  // read here at runtime under Node. `test/font-url-bundlers.test.ts` holds the built form.
   const file = "Roboto-Regular.ttf";
-  const candidates = [
-    new URL("./assets/" + file, import.meta.url), // bundled: dist/assets
-    new URL("../.." + "/assets/fonts/" + file, import.meta.url), // source: repo/assets/fonts
-  ];
-  for (const u of candidates) {
-    const p = url.fileURLToPath(u);
+  // dist/assets when bundled; repo/assets/fonts from src/backends/.
+  for (const dir of ["./assets/", "../../assets/fonts/"]) {
+    const p = url.fileURLToPath(new url.URL(dir + file, import.meta.url));
     if (fs.existsSync(p)) {
       fontPathCache = p;
       return p;
