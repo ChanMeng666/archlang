@@ -626,14 +626,26 @@ describe("each criterion's acceptance line (design §3)", () => {
       expect(crit(corpus("r38-door-into-kitchen.good"), "R38").score).toBe(1);
     });
 
-    it("the author's intent is the plan's: a living room that is also the entry passes", () => {
+    it("the author's intent is the plan's: a living room that is also the entry passes, and says so", () => {
       expect(crit(taste(flat('label "Living" uses living', "r_living")), "R38").score).toBe(0);
-      expect(crit(taste(flat('label "Living" uses living entry', "r_living")), "R38").score).toBe(1);
-      expect(crit(taste(flat('label "Living" uses living hall', "r_living")), "R38").score).toBe(1);
+      const entry = crit(taste(flat('label "Living" uses living entry', "r_living")), "R38");
+      expect(entry.score).toBe(1);
+      expect(entry.message).toBe('The main entrance opens into "Living", which also serves as an entry.');
+      expect(entry.evidence[0]!.fact).toBe(
+        "opens into a living, dining or kitchen room that also has an entry, hall or circulation use",
+      );
+      const hall = crit(taste(flat('label "Living" uses living hall', "r_living")), "R38");
+      expect(hall.message).toBe('The main entrance opens into "Living", which also serves as an entry.');
+      // A label sets the uses only where none are written: "Living Hall" reads as both, while
+      // "Entry/Living" with `uses living` is a living room, the author's word.
+      expect(crit(taste(flat('label "Living Hall"', "r_living")), "R38").message).toBe(
+        'The main entrance opens into "Living Hall", which also serves as an entry.',
+      );
+      expect(crit(taste(flat('label "Entry/Living" uses living', "r_living")), "R38").score).toBe(0);
     });
 
     it("a studio's one room is not judged; a one-bedroom whose door opens into the living room is", () => {
-      // The landing room is the storey's only habitable room: there is no other room to screen.
+      // The landing room is the plan's only habitable room: there is no other room to screen.
       const studio = flat('label "Studio" uses living kitchen bedroom', "r_living", 'label "Bath" uses bath');
       expect(crit(taste(studio), "R38").reason).toBe("too-few-items");
       expect(crit(taste(read("examples/one-room.arch")), "R38").reason).toBe("too-few-items");
@@ -663,22 +675,121 @@ describe("each criterion's acceptance line (design §3)", () => {
       expect(crit(town, "R38").reason).toBe("no-main-entrance");
       expect(town.coverage.skipped).toContainEqual({ criterion: "R38", reason: "no-main-entrance" });
     });
+
+    it("a tie of many doors names three rooms and counts the rest", () => {
+      const houses = Array.from({ length: 5 }, (_, i) => [
+        `room id=l${i} at (${i * 4000},0) size 4000x5000 label "Living ${i + 1}" uses living`,
+        `room id=b${i} at (${i * 4000},5000) size 4000x3000 label "Bedroom ${i + 1}" uses bedroom`,
+        `door id=f${i} on l${i}.top at center width 900`,
+        `door id=g${i} between l${i} and b${i} at 750 from start width 900`,
+      ]).flat();
+      const row = crit(taste(roomsOnly(houses, ["walls from rooms exterior 200 partition 100"])), "R38");
+      expect(row.message).toBe(
+        'Each of the 5 doors that could be the front door opens straight into "Living 1", "Living 2", "Living 3" and 2 more, with no hall, foyer or entry between the door and the living space.',
+      );
+    });
+
+    /** Two storeys joined by a stair: `lower` and `upper` are each storey's rooms and doors. */
+    const twoStorey = (lower: string[], upper: string[]): string =>
+      [
+        'plan "Two storeys" {',
+        "  units mm",
+        "  grid 100",
+        '  level 1 "Lower" {',
+        ...lower.map((l) => `    ${l}`),
+        "    walls from rooms exterior 200 partition 100",
+        "    stair id=st at (500,500) size 1000x2800 dir up",
+        "  }",
+        '  level 2 "Upper" {',
+        ...upper.map((l) => `    ${l}`),
+        "    walls from rooms exterior 200 partition 100",
+        "    stair id=st at (500,500) size 1000x2800 dir down",
+        "    void id=v at (500,500) size 1000x2800",
+        "  }",
+        "}",
+      ].join("\n");
+    const living2 = [
+      'room id=r_living at (0,0) size 6000x4000 label "Living" uses living',
+      'room id=r_bed at (6000,0) size 3000x4000 label "Bedroom" uses bedroom',
+      "door id=d_front on r_living.bottom at 4500 from start width 900",
+      "door id=d_bed between r_living and r_bed at center width 900",
+    ];
+
+    it("every storey is asked: the front door above a basement, or above a garage, is the one judged", () => {
+      // A basement with no door from the ground (f1 of the review of #1076).
+      const basement = [
+        'room id=r_store at (0,0) size 6000x4000 label "Store" uses storage',
+        'room id=r_util at (6000,0) size 3000x4000 label "Plant" uses utility',
+        "door id=d_su between r_store and r_util at center width 900",
+      ];
+      const f1 = crit(taste(twoStorey(basement, living2)), "R38");
+      expect(f1.score).toBe(0);
+      expect(f1.evidence).toEqual([
+        {
+          ids: ["d_front", "r_living"],
+          fact: "opens straight into a living, dining or kitchen room with no entry, hall or circulation use",
+          level: 2,
+        },
+      ]);
+      // A garage storey whose only door is a garage door (f3b): the storey above holds the front
+      // door, and its bedroom's own door out is no candidate.
+      const garage = [
+        'room id=r_garage at (0,0) size 6000x6000 label "Garage" uses garage',
+        'room id=r_stairhall at (6000,0) size 3000x6000 label "Stair Hall" uses hall',
+        "door id=d_gar garage on r_garage.bottom at center width 4800",
+        "door id=d_gs between r_garage and r_stairhall at center width 900",
+      ];
+      const bedOut = [...living2, "door id=d_bedout on r_bed.top at center width 900"];
+      const f3b = crit(taste(twoStorey(garage, bedOut)), "R38");
+      expect(f3b.score).toBe(0);
+      expect(f3b.evidence.map((e) => e.level)).toEqual([2]);
+    });
+
+    it("ways in on two storeys are read together: a garden door below and a foyer door above split", () => {
+      // f2: a walk-out lower ground's garden door into the family room, and a street-level front
+      // door into a foyer on the storey above. Nothing in the plan says which is the front door (the
+      // main-entrance choice never ranks a hall above a day room), so it is not judged.
+      const lower = [
+        'room id=r_family at (0,0) size 6000x4000 label "Family Room" uses living',
+        'room id=r_guest at (6000,0) size 3000x4000 label "Guest Bedroom" uses bedroom',
+        "door id=d_garden on r_family.bottom at 4500 from start width 900",
+        "door id=d_guest between r_family and r_guest at center width 900",
+      ];
+      const foyer = [
+        'room id=r_foyer at (0,0) size 2000x4000 label "Foyer" uses entry',
+        'room id=r_living at (2000,0) size 4000x4000 label "Living" uses living',
+        "door id=d_front on r_foyer.top at 1400 from start width 900",
+        "door id=d_fl between r_foyer and r_living at center width 900",
+      ];
+      expect(crit(taste(twoStorey(lower, foyer)), "R38").reason).toBe("no-main-entrance");
+      // With the garden door gone, the foyer's door is the one way in, and it passes.
+      const noGarden = lower.filter((l) => !l.includes("d_garden"));
+      expect(crit(taste(twoStorey(noGarden, foyer)), "R38").score).toBe(1);
+    });
+
+    it("the studio test counts every storey: one living room below and bedrooms above is no studio", () => {
+      // p1: the front door opens into the ground floor's one habitable room; the bedrooms are above.
+      const ground = [
+        'room id=r_living at (0,0) size 6000x4000 label "Living / Kitchen" uses living kitchen',
+        'room id=r_wc at (6000,0) size 3000x4000 label "WC" uses wc',
+        "door id=d_front on r_living.bottom at 4500 from start width 900",
+        "door id=d_wc between r_living and r_wc at center width 800",
+      ];
+      const first = [
+        'room id=r_landing at (0,0) size 3000x4000 label "Landing" uses hall',
+        'room id=r_bed1 at (3000,0) size 3000x4000 label "Bedroom 1" uses bedroom',
+        'room id=r_bed2 at (6000,0) size 3000x4000 label "Bedroom 2" uses bedroom',
+        "door id=d_b1 between r_landing and r_bed1 at center width 800",
+        "door id=d_b2 between r_bed1 and r_bed2 at center width 800",
+      ];
+      expect(crit(taste(twoStorey(ground, first)), "R38").score).toBe(0);
+    });
   });
 
   it("an upper storey is skipped for the depth readers, filed with its level", () => {
     const t = taste(read("examples/townhouse.arch"), { world: TASTE_WORLD });
     const upper = t.coverage.skipped.filter((s) => s.reason === "upper-storey");
-    // RM9.20: R38 reads the ground storey's front door only, so it files the upper ones too.
-    expect(upper.map((s) => `${s.criterion}@${s.level}`)).toEqual([
-      "R3@2",
-      "R3@3",
-      "R14@2",
-      "R14@3",
-      "R15@2",
-      "R15@3",
-      "R38@2",
-      "R38@3",
-    ]);
+    expect(upper.map((s) => `${s.criterion}@${s.level}`)).toEqual(["R3@2", "R3@3", "R14@2", "R14@3", "R15@2", "R15@3"]);
   });
 });
 

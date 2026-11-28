@@ -140,19 +140,41 @@ describe("with north fixed, every criterion but the compass readers (R12; R3 and
     }, 120_000);
   }
 
-  it("the street-chosen exemption is not vacuous: on some such plan R3 really moves", () => {
-    const street = ELIGIBLE_EXAMPLES.filter(
-      (rel) => astOf(rel).site !== undefined && streetChosen(wrapperSource(rel, null)),
+  /** The street-chosen plans on which `part` (the report with the OTHER entrance reader set aside)
+   *  moves under some turn or mirror: each exemption is pinned on its own, so it fails when unneeded. */
+  const moversOf = (part: (r: TasteReport) => TasteReport): string[] =>
+    ELIGIBLE_EXAMPLES.filter((rel) => astOf(rel).site !== undefined && streetChosen(wrapperSource(rel, null))).filter(
+      (rel) => {
+        const ast = astOf(rel);
+        const p0 = view(part(report(wrapperSource(rel, null))), false, "none");
+        return FIXED_NORTH_FRAMES.some(
+          (g) => view(part(report(wrapperSource(rel, g, { north: ast.north }))), false, "none") !== p0,
+        );
+      },
     );
-    expect(street.length).toBeGreaterThan(0);
-    const movers = street.filter((rel) => {
-      const ast = astOf(rel);
-      const p0 = view(report(wrapperSource(rel, null)), false, "none");
-      return FIXED_NORTH_FRAMES.some(
-        (g) => view(report(wrapperSource(rel, g, { north: ast.north })), false, "none") !== p0,
-      );
+
+  it("the street-chosen exemption is not vacuous for R3: with R38 set aside, R3 really moves", () => {
+    const withoutR38 = (r: TasteReport): TasteReport => ({
+      ...r,
+      coverage: { ...r.coverage, skipped: r.coverage.skipped.filter((s) => s.criterion !== "R38") },
+      subscores: { ...r.subscores, circulation: null },
+      criteria: r.criteria.filter((c) => c.id !== "R38"),
     });
-    expect(movers.length, "no street-chosen plan moves R3 any more: the exemption guards nothing").toBeGreaterThan(0);
+    expect(moversOf(withoutR38).length, "no street-chosen plan moves R3: its exemption guards nothing").toBeGreaterThan(
+      0,
+    );
+  }, 120_000);
+
+  it("the street-chosen exemption is not vacuous for R38: with R3 set aside, R38 really moves", () => {
+    const withoutR3Only = (r: TasteReport): TasteReport => ({
+      ...r,
+      subscores: { ...r.subscores, zoning: null },
+      criteria: r.criteria.filter((c) => c.id !== "R3"),
+    });
+    expect(
+      moversOf(withoutR3Only).length,
+      "no street-chosen plan moves R38: its exemption guards nothing",
+    ).toBeGreaterThan(0);
   }, 120_000);
 });
 

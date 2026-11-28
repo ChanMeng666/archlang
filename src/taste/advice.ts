@@ -145,7 +145,7 @@ export const TASTE_ADVICE: readonly TasteAdviceRow[] = [
     subscore: "circulation",
     code: "A_NO_ENTRANCE_ROOM",
     source:
-      "Alexander, A Pattern Language, 130 (entrance room: the inside like a hall, so that from the open door no room is seen but the entrance room)",
+      "Alexander, A Pattern Language, 130 (entrance room: the inside like a hall or sitting room, so that from the open door no room is seen but the entrance room)",
     verified: "V",
     asks: "a main entrance that opens into a hall, foyer or entry, not straight into a living, dining or kitchen room",
   },

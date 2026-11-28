@@ -1574,7 +1574,7 @@ ramp anchor.
 | R17 axis economy | geometry | distinct x and y lines of room and wall edges (lines within 100 mm are one) per room that is not circulation; four rooms or more | 2.5 → 1.5 | Brandão 2008 [S] |
 | R18 shape regularity | geometry | per bedroom, bath or kitchen, floor area ÷ the area of its minimum enclosing rectangle (a circle is skipped) | 0.75 → 0.9 | Alexander 191 [V]; ResPlan rectangularity p10 [prior] |
 | R20 wet stacking | zoning | on two or more storeys with a bath or WC, the share of those rooms whose floor overlaps, in plan, by more than 1 mm across, one on the nearest storey above or below that has one (read from the shapes, exactly, never the boxes; touching is never stacked; an overlap of 1 mm or less at a polygon's inside corner can read either way; a utility room is not read; one storey is not judged) | 0 → 1 | Scottish Government, *Conversion of traditional buildings: guidance*, 3.12.4 [V] |
-| R38 entrance room | circulation | the room the main entrance opens into, one door in: 0 when it is a living, dining or kitchen room with no entry, hall or circulation use, else 1 (the main entrance is the one `describe` names; on a tie, every tied door, and a tie whose doors read differently is not judged; a room written `uses living entry` is an entrance room; a storey with no living, dining or kitchen room, and a studio whose one habitable room is the room entered, are not judged; homes only) | — | Alexander, *A Pattern Language*, 130 [V] |
+| R38 entrance room | circulation | the room the main entrance opens into, one door in: 0 when it is a living, dining or kitchen room with no entry, hall or circulation use, else 1 (the main entrance is the one `describe` names, asked of every storey, so a front door above a basement or a garage is the one read; when doors on one storey tie, or ways in stand on two storeys, every one is read, and doors that read differently are not judged; a room written `uses living entry` is an entrance room; a plan with no living, dining or kitchen room, and a studio whose one habitable room on any storey is the room entered, are not judged; homes only) | — | Alexander, *A Pattern Language*, 130 [V] |
 
 A criterion that cannot judge (no entrance, nothing to compare, an upper storey, a building that
 reads as non-residential for R6, R11, R12 and R38, a plan of one storey for R20, a front door
@@ -1593,8 +1593,15 @@ R38 (`A_NO_ENTRANCE_ROOM`) is advice about arrival, not a defect: a front door s
 the living room is legal, and `lint` never reports it (a front door into a bedroom, bath or WC
 is `W_ENTRANCE_INTO_PRIVATE`'s). It reads one door in because a plan's rooms are its only areas:
 the source, pattern 130, gives no depth for the indoor part of the entrance room, and no
-foyer size is assumed for any country. A living room that is meant to be the entrance room says
-so with `uses living entry`.
+foyer size is assumed for any country. So any room with an entry, hall or circulation use passes
+whatever its size: a 1 m² vestibule or a stub of corridor is read as an entrance space. A living
+room that is meant to be the entrance room says so with `uses living entry`, and the message says
+it "also serves as an entry". The uses decide: a room labelled "Entry / Living" but written
+`uses living` is a living room, because the author's `uses` wins over the label. Writing
+`entry` beside `living` can also change which door is the main entrance (the choice's
+`entry-room` step), as it always has. Known limits, not read: an alcove of the living room by the
+door, which is part of that room; and outdoor ground in front of the door, such as a porch deck or
+a courtyard, which is not a room.
 
 **The validity cap.** While default-profile `lint` reports a warning from a *validity* rule,
 the total is capped at 0.5 (`capped: true`, the value before the cap in `uncapped`), so a plan
