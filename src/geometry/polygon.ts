@@ -469,6 +469,8 @@ interface WindowedRing {
   edges: Array<[Point, Point]>;
   /** Its vertices and edge midpoints, each one the only points a containment test asks about. */
   points: Point[];
+  /** Its winding: the sign of {@link polygonSignedArea2}, summed in that order in the same pass. */
+  turn: number;
 }
 
 /**
@@ -493,9 +495,11 @@ function overlapWindow(a: readonly Point[], b: readonly Point[], eps: number): [
   const windowed = (ring: readonly Point[]): WindowedRing => {
     const edges: Array<[Point, Point]> = [];
     const points: Point[] = [];
+    let area2 = 0;
     for (let i = 0; i < ring.length; i++) {
       const p = ring[i]!;
       const q = ring[(i + 1) % ring.length]!;
+      area2 += p.x * q.y - q.x * p.y;
       if (inWindow(p)) points.push(p);
       const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
       if (inWindow(mid)) points.push(mid);
@@ -508,7 +512,7 @@ function overlapWindow(a: readonly Point[], b: readonly Point[], eps: number): [
         edges.push([p, q]);
       }
     }
-    return { edges, points };
+    return { edges, points, turn: Math.sign(area2) };
   };
   return [windowed(a), windowed(b)];
 }
@@ -554,11 +558,17 @@ function containmentReads(a: readonly Point[], b: readonly Point[], wa: Windowed
  * partition — is NOT an overlap, matching {@link import("./rect.js").rectsOverlap},
  * which needs more than 1 mm on both axes before it calls two rectangles overlapping.
  *
- * Exact, three closed-form cases: a properly crossing edge pair (two rings cutting
- * through each other), a vertex of one strictly inside the other (containment), or an
- * edge midpoint strictly inside the other (a shared-edge pair where one ring's vertices
- * all sit on the boundary). Each case reads only what reaches the window the two boxes share
- * ({@link overlapWindow}), so two round rooms that clip at a corner read a few edges of each.
+ * Exact, four closed-form cases: a properly crossing edge pair (two rings cutting through
+ * each other), a vertex of one strictly inside the other (containment), an edge midpoint
+ * strictly inside the other (a shared-edge pair where one ring's vertices all sit on the
+ * boundary), or a run of edge longer than `eps` that both rings share with their interiors on
+ * the same side of it (backlog SR.26: two identical outlines, or a rectangle filling one arm of an
+ * L, have every vertex and midpoint on the other's boundary). The side is read from the run's
+ * direction in each ring and the two windings: two rooms either side of a partition share it
+ * running opposite ways when they wind alike. Each case reads only what reaches the window the
+ * two boxes share ({@link overlapWindow}), so two round rooms that clip at a corner read a few
+ * edges of each. The shared run is read with the crossings, on their charge, and answers only
+ * once containment has not, so every pair pays what it paid before.
  *
  * Past the box test each case is charged before it runs, in {@link RING_READS_PER_STEP}, so a pair
  * that a box rejects costs nothing and the charge falls with the work. Outside a resolution
@@ -569,15 +579,21 @@ export function polygonsOverlap(a: readonly Point[], b: readonly Point[], eps = 
   chargeRingReads(a.length + b.length);
   const [wa, wb] = overlapWindow(a, b, eps);
   chargeRingReads(wa.edges.length * wb.edges.length);
+  const turns = wa.turn * wb.turn;
+  let meets = false;
   for (const [a1, a2] of wa.edges) {
     for (const [b1, b2] of wb.edges) {
       if (segmentsProperlyCross(a1, a2, b1, b2) && !(sharedCurves && crossingAtAnEnd(a1, a2, b1, b2, eps))) return true;
+      // A shared run: alike windings with the edges running alike, or opposite ones with them opposed.
+      meets ||=
+        turns * ((a2.x - a1.x) * (b2.x - b1.x) + (a2.y - a1.y) * (b2.y - b1.y)) > 0 &&
+        collinearOverlapLength(a1, a2, b1, b2, VERTEX_EPS) > eps;
     }
   }
   chargeRingReads(containmentReads(a, b, wa, wb));
   for (const p of wa.points) if (strictlyInside(p, b, eps)) return true;
   for (const p of wb.points) if (strictlyInside(p, a, eps)) return true;
-  return false;
+  return meets;
 }
 
 /**

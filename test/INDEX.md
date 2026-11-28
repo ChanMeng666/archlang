@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-580 test files in `test/`, 305 `src` modules, 112 modules no test imports.
+581 test files in `test/`, 305 `src` modules, 112 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -32,7 +32,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/analyze/symmetry.ts` (1) — `rect-ring`
 - `src/analyze/wall-faces.ts` (2) — `lint-space-enclosure`, `wall-status`
 - `src/any-catalog-fix.ts` (1) — `explain`
-- `src/ast.ts` (127) — `arc-openings`, `arc-radius-exact`, `ast-values-frozen`, `band`, `circulation-concave`, `circulation-translation`, `closed-vocabularies`, `corner-window` (+119)
+- `src/ast.ts` (128) — `arc-openings`, `arc-radius-exact`, `ast-values-frozen`, `band`, `circulation-concave`, `circulation-translation`, `closed-vocabularies`, `corner-window` (+120)
 - `src/attach.ts` (1) — `attach`
 - `src/axes.ts` (1) — `axes`
 - `src/backends/ascii.ts` (10) — `axes`, `fence`, `furniture-curves-backends`, `opening`, `outdoor`, `room-floor`, `scene-path-prim`, `schedule` (+2)
@@ -121,7 +121,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/geometry/intersect.ts` (5) — `band`, `intersect`, `joinery-oracle`, `joinery-split-oracle`, `joinery-pipeline`
 - `src/geometry/joinery.ts` (4) — `joinery-oracle`, `joinery-split-oracle`, `joinery-split`, `joinery`
 - `src/geometry/min-rect.ts` (1) — `min-rect`
-- `src/geometry/polygon.ts` (22) — `circulation-concave`, `dim-thickness-callout`, `furniture-label-fit`, `label-leaders`, `label-placement-oracle`, `label-placement`, `label-symbol-ink`, `label-wrap` (+14)
+- `src/geometry/polygon.ts` (23) — `circulation-concave`, `dim-thickness-callout`, `furniture-label-fit`, `label-leaders`, `label-placement-oracle`, `label-placement`, `label-symbol-ink`, `label-wrap` (+15)
 - `src/geometry/rect.ts` (10) — `between-face-probes`, `block-stair-winders`, `finish-furnish-laws`, `finish-levels`, `label-placement-oracle`, `label-wrap`, `lint-clearances-kitchen-doors`, `lint-measure` (+2)
 - `src/geometry/room-ring.ts` (2) — `room-arc-edges`, `room-ring`
 - `src/geometry/union.ts` (3) — `band`, `joinery-oracle`, `union`
@@ -130,7 +130,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/impact.ts` (2) — `rectilinear-doors`, `rectilinear-rooms`
 - `src/import.ts` (39) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `block-stair-byte-identity`, `corner-window-byte-identity`, `dim-swap-reprint`, `dim-thickness-callout`, `drawing-budget` (+31)
 - `src/import/limits.ts` (1) — `openplan3d-malformed`
-- `src/index.ts` (434) — `acc-metadata`, `access-graph`, `access-policy`, `accessible-svg`, `af9-byte-identity`, `af9-fixes`, `agent-gallery`, `alias-match` (+426)
+- `src/index.ts` (435) — `acc-metadata`, `access-graph`, `access-policy`, `accessible-svg`, `af9-byte-identity`, `af9-fixes`, `agent-gallery`, `alias-match` (+427)
 - `src/input-limit.ts` (2) — `import-rooted`, `workspace-seams`
 - `src/intent-concepts.ts` (3) — `vocabulary-es-pt`, `vocabulary-living-dining`, `vocabulary-matcher-oracle`
 - `src/intent-feasibility.ts` (1) — `intent-infeasible`
@@ -638,6 +638,7 @@ The first sentence of each file's header comment.
 - `test/playwright-flaky.test.ts` — findFlaky; main.
 - `test/plugins.test.ts` — T4.1 — cache key reflects plugin identity.
 - `test/png.test.ts` — PNG backend (T6.3).
+- `test/polygon-overlap-flush.test.ts` — `polygonsOverlap` (`src/geometry/polygon.ts`) on rings whose every vertex and edge midpoint lies on the other's boundary (backlog SR.26).
 - `test/polygon-overlap-oracle.test.ts` — `polygonsOverlap` (`src/geometry/polygon.ts`) against the form it replaced, kept here VERBATIM as the oracle (`docs/backlog.md` M.19): every edge pair, then every vertex and midpoint against the whole other ring.
 - `test/polygon-rooms.test.ts` — polygon rooms — parsing and shape; polygon rooms — exact area (shoelace); polygon rooms — rejected rings; polygon rooms — label placement; polygon rooms — the l…
 - `test/print-roundtrip.test.ts` — The central law motivating this task: **a printer is a section of the parser**.

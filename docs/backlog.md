@@ -2329,7 +2329,12 @@ example `polygon (2000,0) (5000,0) (5000,3000) (2000,3000) (2000,0)`) was skippe
 different total. The records PR of 2026-11-22 adds the CHANGELOG sentence. **Gate:** an R16
 assertion on a closed ring in `test/taste.test.ts`.
 
-### SR.26 · `polygonsOverlap` misses identical or flush-aligned outlines (#1007 red team) — `todo`
+### SR.26 · `polygonsOverlap` misses identical or flush-aligned outlines (#1007 red team) — `note`
+
+Done by #PRNUM, waiting to be archived: a run of edge longer than `eps` that both rings share with
+their interiors on one side (read from the run's direction and the two windings) is an overlap, so
+two identical L rooms and an L with a rectangle filling one arm raise `W_ROOM_OVERLAP`; a shared
+edge or vertex still does not. Charges unchanged; no tracked plan's output moves. Residue: SR.26a.
 
 `polygonsOverlap` (core geometry) reads two identical polygon outlines, or a rectangle that fills
 one arm of an L, as not overlapping: every vertex and edge midpoint of each ring lies on the other's
@@ -2337,6 +2342,17 @@ boundary and no edge crosses properly. So two identical polygon rooms on one sto
 `W_ROOM_OVERLAP`, while two identical rectangles do. R20 (#1007) stopped using it and decides on the
 0.001 mm lattice instead. **Gate:** the identical-L and arm-filling cases raise `W_ROOM_OVERLAP`;
 the corpus re-count names every report that moves (it is a shared check).
+
+### SR.26a · `polygonsOverlap` misses rings that pass through each other's vertices (SR.26 residue) — `todo`
+
+Two parallelogram rooms `polygon (3000,3000) (9000,3000) (6000,6000) (0,6000)` and
+`polygon (6000,3000) (6000,9000) (3000,6000) (3000,0)` overlap on the 3 m square (3000..6000)², but
+every crossing is a touch at a vertex inside the other ring's edge, no run is shared and no vertex
+or midpoint is strictly inside, so neither `main` nor SR.26 reports `W_ROOM_OVERLAP`. The fix is an
+edge that leaves such a vertex more than `eps` into the side of the edge the other ring's winding
+fills. A prototype answered as an area oracle (`test/helpers/interiors-meet.ts`) on 590,260
+lattice pairs, but cost +62 B gzip on the compiler path beside SR.26's +64 B (146 B of headroom).
+**Gate:** the residue pin in `test/polygon-overlap-flush.test.ts` flips, within the path budget.
 
 ### SR.27 · `W_AREA_AS_LENGTH` residue (#1006) — `todo`
 
