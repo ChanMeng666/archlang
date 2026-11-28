@@ -64,7 +64,8 @@ export async function bundledFontPath(): Promise<string> {
   // it copies the font into a browser bundle, and fails to resolve the source-layout path
   // outright (backlog BND.1); a string concat hides nothing from it, and the core's own
   // build folds one anyway. Read off the ignored `node:url` namespace, the constructor is
-  // opaque to every bundler. The font ships only in the npm tarball (dist/assets) and is
+  // opaque to the bundlers we checked (Turbopack 15.5, webpack 5.113, Vite 6.4). The font
+  // ships only in the npm tarball (dist/assets) and is
   // read here at runtime under Node. `test/font-url-bundlers.test.ts` holds the built form.
   const file = "Roboto-Regular.ttf";
   // dist/assets when bundled; repo/assets/fonts from src/backends/.

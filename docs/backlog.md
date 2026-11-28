@@ -282,7 +282,7 @@ Non-blockers from the second review of #968:
 
 ### BND.1 · The bundled font lookup breaks a consumer's Turbopack dev server: done by #1081, waiting to be archived — `note`
 
-**Result:** the lookup builds its URLs with `new url.URL(…, import.meta.url)` on the ignored `node:url` namespace, which no bundler reads; `next dev --turbopack`, `next build`, plain webpack 5 (which also failed on 1.69.0) and Vite build with no error and no font in their output; `test/font-url-bundlers.test.ts` holds the built form.
+**Result:** the lookup builds its URLs with `new url.URL(…, import.meta.url)` on the ignored `node:url` namespace, which Turbopack 15.5, webpack 5.113 and Vite 6.4 do not read; `next dev --turbopack`, `next build` and plain webpack 5 (which also failed on 1.69.0) build with no resolve error and no font in their output, and Vite (never affected; it still needs the optional backends external) ships no font; `test/font-url-bundlers.test.ts` holds the built form.
 
 **Observed (ArchCanvas, core 1.68.2, Next.js 15.5 `next dev --turbopack`, 2026-11-27):** every page whose
 client bundle reaches the core (the canvas pages) returns 500 with

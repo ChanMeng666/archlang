@@ -630,7 +630,9 @@ jobs:
       # test matrix has no dist/ and skips the dist half of this file.
       - name: Built font lookup is opaque to bundlers
         if: env.FULL_CI == 'true'
-        run: npx vitest run test/font-url-bundlers.test.ts
+        run: |
+          test -f dist/index.js || { echo "dist/ missing: the dist half would be skipped"; exit 1; }
+          npx vitest run test/font-url-bundlers.test.ts
 
       # A `*.test.ts` outside vitest.config.ts's `test.include` list is not skipped
       # and not reported — it is never collected, so it reads as coverage in the

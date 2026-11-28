@@ -7,7 +7,7 @@
  * `"./assets/" + file`, copies the font into the client output, and fails the whole page with
  * `Module not found: Can't resolve '../../assets/fonts/Roboto-Regular.ttf'` on the source-layout
  * candidate. A split string literal is no defence: the core's own build folds it back. So the lookup
- * builds its URLs with `url.URL` off the ignored `node:url` namespace, which no bundler can see.
+ * builds its URLs with `url.URL` off the ignored `node:url` namespace, which Turbopack 15.5, webpack 5.113 and Vite 6.4 do not trace.
  *
  * What these tests pin, on the BUILT output and not on `src/` text (the build is what a consumer
  * reads, and what folded the split literal):
@@ -98,7 +98,7 @@ describe("the font lookup as a bundler reads it (BND.1)", () => {
 
   it("src/backends/font.ts built as tsup builds it", async () => {
     const out = await build({
-      entryPoints: [join(ROOT, "src", "backends", "font.ts")],
+      entryPoints: [join(ROOT, "src/backends/font.ts")],
       bundle: true,
       platform: "node",
       format: "esm",
@@ -112,7 +112,11 @@ describe("the font lookup as a bundler reads it (BND.1)", () => {
 });
 
 describe.skipIf(!HAS_DIST)("the built dist/ (BND.1; needs `npm run build`)", () => {
-  const files = HAS_DIST ? readdirSync(DIST).filter((f) => f.endsWith(".js")) : [];
+  const files = HAS_DIST
+    ? readdirSync(DIST, { recursive: true, encoding: "utf8" })
+        .map((f) => f.replaceAll("\\", "/"))
+        .filter((f) => f.endsWith(".js"))
+    : [];
 
   it("no dist/*.js file has a global new URL(…, import.meta.url)", () => {
     const found = files.flatMap((f) =>
