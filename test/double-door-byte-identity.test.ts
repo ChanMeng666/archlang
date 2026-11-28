@@ -397,7 +397,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
       ],
       [
         "  furniture ladder   at (4650,100)  size 600x700   label \"Ladder\"   in r_main\n  # The stove's two landings (see the galley above; last, so no other piece's id moves).\n  furniture id=k_landing  counter against wall shell segment 0 offset 925  size 450x600 in r_main\n  furniture id=k_landing2 counter against wall shell segment 0 offset 1925 size 350x600 in r_main",
-        "  furniture ladder   at (4650,100)  size 600x700   label \"Ladder\"   in r_main",
+        '  furniture ladder   at (4650,100)  size 600x700   label "Ladder"   in r_main',
       ],
       [
         "  # depth or wall face is written down twice. The stove stands past the window's end, off\n  # the flames' curtain, and the fridge is a 500 mm slimline: it keeps a worktop's 305 mm\n  # from the stove and still ends where the bed begins. The worktop turns the corner onto the",
