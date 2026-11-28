@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**170 errors** · **109 warnings**
+**170 errors** · **110 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -193,6 +193,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_CJK_FONT_MISSING`](#w_cjk_font_missing) | warning | PDF/PNG text has CJK characters, but the optional CJK font package is not installed. |
 | [`W_CLEAR_HEIGHT_MISMATCH`](#w_clear_height_mismatch) | warning | A storey's written clear height disagrees with the one its heights give. |
 | [`W_CONNECTOR_AMBIGUOUS`](#w_connector_ambiguous) | warning | A door or cased opening does not join two rooms cleanly. |
+| [`W_CORRIDOR_DRAWN_INSIDE`](#w_corridor_drawn_inside) | warning | The only way in reads as the balcony: a corridor, hall or entry with no door out opens only into the dwelling. |
 | [`W_DIAGNOSTIC_LIMIT`](#w_diagnostic_limit) | warning | More than 500 diagnostics, all warnings; further diagnostics were not collected. |
 | [`W_DIM_INSIDE`](#w_dim_inside) | warning | A hand-written dimension line lands inside the building. |
 | [`W_DIM_NO_WALL`](#w_dim_no_wall) | warning | A `dim faces`/`dim clear` endpoint has no wall to measure to. |
@@ -3632,6 +3633,43 @@ door on shell at 2000 width 900   # fixed: its inner side is in one room
 door at (4000,2500) width 800 wall partition
 ```
 
+## W_CORRIDOR_DRAWN_INSIDE
+
+*warning* — The only way in reads as the balcony: a corridor, hall or entry with no door out opens only into the dwelling.
+
+**Cause.** Every door to the outside on this storey opens onto an `outdoor balcony`, and a room whose every use is entry, hall or circulation (a hall bath or a hall WC is not one), whose label names no store, utility room or place of work (a word of the fallback vocabulary's storage, office and utility rows, such as closet, store, pantry, linen, wardrobe, laundry, utility, study or office, or cupboard or coats: a "Hall Cupboard" or an "Entry Closet" is not one), that holds no stair, lift or escalator (the room `describe().verticals[].room` names) and has no door to the outside, opens only into one other room, by a door with a hinged leaf. Most often it is the building's common corridor or landing drawn as a room inside the dwelling's exterior walls, and that door is the front door; or it is the dwelling's own entrance and its door to the outside is not drawn. Either way the front door reads as an inside door, `describe().access.entrances` lists only the balcony door, the floor area counts the corridor, and the rules that start from the entrance cannot judge the plan (the lint coverage report says `balcony-only-entrance`). Not checked: a storey a stair or lift arrives on, and a landing that holds a stair, lift or escalator (its way in is from another storey, drawn or not; a run whose boarded flight's centre stands in the next room, overhanging the partition, belongs to that room); a room with a door to the outside or with connectors into two rooms. Where two such rooms open only into each other, the door is reported once. A plan that reads as non-residential (a café, restaurant or clinic label; or, with no bedroom or living room, a room whose use is `office` or a shop, lobby, reception, waiting or meeting label) is not checked, and the lint coverage report says so (`non-dwelling`); the `residential-basic` profile checks every plan. No number is read: which doors lead outside and which room holds the front door are facts of the door graph.
+
+**Fix.** If the corridor is the building's, draw it outside the dwelling's exterior walls (for example as an `outdoor paving` surface labelled "Corridor") and hang the front door on the exterior wall that faces it, so it is a door from outside. If the room belongs to the dwelling, draw its door to the outside: that door is the way in. The hints lead with the corridor reading for a `circulation` room and with the front door for an entry or hall. Accept it when the plan is a fragment of a larger dwelling whose way in is not drawn. There is no machine fix: which side of a wall the dwelling is on is the author's decision (ADR 0005).
+
+```arch static
+plan "Corridor drawn inside" {
+  units mm
+  wall exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+  wall partition thickness 100 { (0,4500) (6000,4500) }
+  room at (0,0) size 6000x4500 label "Living" uses living
+  room at (0,4500) size 6000x1500 label "Corridor" uses circulation
+  outdoor balcony at (1000,-1600) size 3000x1500
+  door sliding at (2500,0) width 1800 wall exterior
+  window at (5000,0) width 1000 wall exterior
+  door at (3000,4500) width 1000 wall partition   # lint: the front door opens off a corridor inside the walls
+}
+```
+
+**Fixed.**
+
+```arch static
+plan "Corridor outside the flat" {
+  units mm
+  wall exterior thickness 200 { (0,0) (6000,0) (6000,4500) (0,4500) close }
+  room at (0,0) size 6000x4500 label "Living" uses living
+  outdoor balcony at (1000,-1600) size 3000x1500
+  outdoor paving at (0,4600) size 6000x1500 label "Corridor"
+  door sliding at (2500,0) width 1800 wall exterior
+  window at (5000,0) width 1000 wall exterior
+  door at (3000,4500) width 1000 wall exterior   # fixed: the front door is a door from outside
+}
+```
+
 ## W_DIAGNOSTIC_LIMIT
 
 *warning* — More than 500 diagnostics, all warnings; further diagnostics were not collected.
@@ -5077,7 +5115,7 @@ level 2 "First" {
 
 *warning* — A flight has no landing at its foot or head, or a landing between two flights is too short.
 
-**Cause.** Beyond the end a flight is entered from on this storey (its foot where it goes `up`, its head where it comes `down`, and the head of a flight from below that continues upward), a wall stands, a `void` opens (at a foot), or the floor ends, nearer than the landing the flight needs: as long as the flight is wide (Approved Document K (2013) 1.20, "At the top and bottom of every flight, provide landings the width and length at least as great as the smallest width of the flight"; at least 1200 mm in a building other than a dwelling, 1.23a). The depth is measured across the middle half of the flight's width, from the wall's drawn body (a cased opening is passable and cut out; a door's closed leaf is not), so a wall drawn along the flight's flank is not read as standing across its end. A person stepping off walks into the wall, or must turn on the last step. A curved wall is not measured. On a block stair the foot is the first flight's and the head the last's, and another part of the same stair standing past that end cuts the landing short, as it does for the walking grid. A landing between its flights must run that length along each flight that meets it, from that flight's step, because a flight is stepped off straight ahead: the walking line is read leg by leg, never as its whole length, which a half-turn landing 500 mm deep would pass. Each flight meets its landing along its whole `width` (`E_STAIR_PIECES`), so a landing at a corner is never shorter than that: there only a wall across it, or the 1200 mm of a building other than a dwelling, reports. A wall counts only on a stop the flights rise from, as far up as it stands, because the landing stands above that floor, and one drawn on the landing's edge is half in it. A `dir down` stop with no matching block below reads the landing's own length and no wall, because its walls stand above its floor and the landing below it. A `void` or the lack of a room under a landing does not count. Such a landing is read on the stop its flights climb from, so a shaft reports it once; lengthen it, with the flights moved so they still touch it.
+**Cause.** Beyond the end a flight is entered from on this storey (its foot where it goes `up`, its head where it comes `down`, and the head of a flight from below that continues upward), a wall stands, a `void` opens (at a foot), or the floor ends, nearer than the landing the flight needs: as long as the flight is wide (Approved Document K (2013) 1.20, "At the top and bottom of every flight, provide landings the width and length at least as great as the smallest width of the flight"; at least 1200 mm in a building other than a dwelling, 1.23a). The floor is a room's, or `outdoor` ground a person can walk on (every kind but `water`; where surfaces overlap, the one drawn last), so an exterior stair steps off onto paving or a balcony. Ground has no walls, so it counts only as deep as it covers the middle half of the flight's width, read on its shape: a strip shallower than the landing reports where the floor ends ("the floor ends 600 mm past the bottom step"), and a path narrower than that band, or ground that begins only some way past the step, reports that there is no floor; either hint says to extend the ground or move the stair. The depth is measured across the middle half of the flight's width, from the wall's drawn body (a cased opening is passable and cut out; a door's closed leaf is not), so a wall drawn along the flight's flank is not read as standing across its end. A person stepping off walks into the wall, or must turn on the last step. A curved wall is not measured. On a block stair the foot is the first flight's and the head the last's, and another part of the same stair standing past that end cuts the landing short, as it does for the walking grid. A landing between its flights must run that length along each flight that meets it, from that flight's step, because a flight is stepped off straight ahead: the walking line is read leg by leg, never as its whole length, which a half-turn landing 500 mm deep would pass. Each flight meets its landing along its whole `width` (`E_STAIR_PIECES`), so a landing at a corner is never shorter than that: there only a wall across it, or the 1200 mm of a building other than a dwelling, reports. A wall counts only on a stop the flights rise from, as far up as it stands, because the landing stands above that floor, and one drawn on the landing's edge is half in it. A `dir down` stop with no matching block below reads the landing's own length and no wall, because its walls stand above its floor and the landing below it. A `void` or the lack of a room under a landing does not count. Such a landing is read on the stop its flights climb from, so a shaft reports it once; lengthen it, with the flights moved so they still touch it.
 
 **Fix.** Move the stair, shorten it, or move the wall until the quoted depth stands clear beyond the end. There is no machine-applicable fix: moving a stair moves the rooms around it.
 
