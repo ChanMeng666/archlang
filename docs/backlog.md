@@ -2331,10 +2331,13 @@ assertion on a closed ring in `test/taste.test.ts`.
 
 ### SR.26 · `polygonsOverlap` misses identical or flush-aligned outlines (#1007 red team) — `note`
 
-Done by #1077, waiting to be archived: a run of edge longer than `eps` that both rings share with
-their interiors on one side (read from the run's direction and the two windings) is an overlap, so
-two identical L rooms and an L with a rectangle filling one arm raise `W_ROOM_OVERLAP`; a shared
-edge or vertex still does not. Charges unchanged; no tracked plan's output moves. Residue: SR.26a.
+Done by #1077, waiting to be archived: runs of edge longer than `eps` (and than `VERTEX_EPS`)
+that both rings share, every one with the interiors on one side (read from the run's direction and
+the two windings), are an overlap, so two identical L rooms and an L with a rectangle filling one
+arm raise `W_ROOM_OVERLAP`; a shared edge or vertex still does not, nor does a ring that doubles
+back along the other's edge (it shares the run both ways), nor a ring refused as self-intersecting
+(its caller passes `simple` false). Charges unchanged; no tracked plan's output moves. Residue:
+SR.26a.
 
 `polygonsOverlap` (core geometry) reads two identical polygon outlines, or a rectangle that fills
 one arm of an L, as not overlapping: every vertex and edge midpoint of each ring lies on the other's
@@ -2351,8 +2354,13 @@ every crossing is a touch at a vertex inside the other ring's edge, no run is sh
 or midpoint is strictly inside, so neither `main` nor SR.26 reports `W_ROOM_OVERLAP`. The fix is an
 edge that leaves such a vertex more than `eps` into the side of the edge the other ring's winding
 fills. A prototype answered as an area oracle (`test/helpers/interiors-meet.ts`) on 590,260
-lattice pairs, but cost +62 B gzip on the compiler path beside SR.26's +64 B (146 B of headroom).
-**Gate:** the residue pin in `test/polygon-overlap-flush.test.ts` flips, within the path budget.
+lattice pairs, but with the edge-box prefilter it needs for speed it took the compiler path to
++176 B gzip over `main`, against 146 B of headroom, where SR.26 alone is about +60 B. Also left
+here: a shared run, like a proper crossing, does not measure depth, so a sliver thinner than `eps`
+along a run both rings share (a room `(0,0) (4000,0) (6000,3000) (4000,0.5) (0,0.5)` over a
+4000×3000 room at the origin) reads as overlapping; a pair whose shared runs fall on both sides
+(an S-shaped ring along a straight edge) reads by the three other cases only. **Gate:** the residue
+pin in `test/polygon-overlap-flush.test.ts` flips, within the path budget.
 
 ### SR.27 · `W_AREA_AS_LENGTH` residue (#1006) — `todo`
 

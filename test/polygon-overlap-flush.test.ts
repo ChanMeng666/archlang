@@ -1,16 +1,19 @@
 /**
  * `polygonsOverlap` (`src/geometry/polygon.ts`) on rings whose every vertex and edge midpoint lies
  * on the other's boundary (backlog SR.26). Two identical outlines and a rectangle filling one arm
- * of an L overlap; two rings that share only an edge or a vertex do not. The answer is the same
- * whichever ring comes first, whichever way each winds, and under every turn, mirror and move of the
- * pair, at quarter turns exactly and at any other angle to within `VERTEX_EPS`.
- * `test/helpers/interiors-meet.ts` decides each case by area, sharing none of the function's cases.
+ * of an L overlap; two rings that share only an edge or a vertex do not, and neither does a ring
+ * that doubles back along the other's edge (a spike, a back-track), which the compiler accepts as
+ * its effective ring. For each pair in the table the answer is the same whichever ring comes
+ * first and whichever way each winds, at every `eps` below (0 included); under the eight quarter
+ * turns and mirrors and three moves; and, all but the back-track, at the four other angles below.
+ * These are the cases pinned, not a claim about every ring. `test/helpers/interiors-meet.ts` decides each case by
+ * area, sharing none of the function's cases.
  */
 
 import { describe, expect, it } from "vitest";
 import type { Point } from "../src/ast.js";
-import { polygonsOverlap } from "../src/geometry/polygon.js";
-import { compile } from "../src/index.js";
+import { VERTEX_EPS, polygonsOverlap } from "../src/geometry/polygon.js";
+import { compile, finish, lint } from "../src/index.js";
 import { interiorsMeet } from "./helpers/interiors-meet.js";
 
 const ring = (...xy: number[]): Point[] => {
@@ -35,7 +38,31 @@ const CASES: Array<[string, Point[], Point[], boolean]> = [
   ["a room at the L's corner: one shared vertex", L, rect(4000, 2000, 2000, 2000), false],
   ["collinear edges meeting at one vertex", L, rect(4000, -2000, 2000, 2000), false],
   ["apart", L, rect(5000, 5000, 1000, 1000), false],
+  // A spike up the notch room's edge and back: the effective ring is the L.
+  [
+    "an L with a spike along the notch room's edge",
+    ring(0, 0, 4000, 0, 4000, 2000, 4000, 4000, 4000, 2000, 2000, 2000, 2000, 4000, 0, 4000),
+    rect(2000, 2000, 2000, 2000),
+    false,
+  ],
+  // A back-track along the notch room's top edge: the effective ring is the L.
+  [
+    "an L that back-tracks along the notch room's edge",
+    ring(0, 0, 4000, 0, 4000, 2000, 2500, 2000, 3500, 2000, 2000, 2000, 2000, 4000, 0, 4000),
+    rect(2000, 2000, 2000, 2000),
+    false,
+  ],
+  // Two triangles either side of a slanted edge, two more of their edges meeting end to end on one
+  // line: the end-to-end "run" is a rounding residue (~1e-13 mm), never a run, even at eps 0.
+  [
+    "triangles either side of a slanted edge",
+    ring(2000, 0, 1500, 500, 500, 2000),
+    ring(500, 2000, 1000, 1000, 1500, 500),
+    false,
+  ],
 ];
+/** Every `eps` a caller passes, 0 included. */
+const EPS = [1, 0.5, 0, VERTEX_EPS];
 
 const reversed = (r: readonly Point[]): Point[] => [...r].reverse();
 
@@ -66,17 +93,20 @@ const turned =
 
 describe("polygonsOverlap on flush-aligned rings (SR.26)", () => {
   for (const [name, a, b, want] of CASES) {
-    it(`${name}: ${want ? "overlap" : "no overlap"}, in either order and either winding`, () => {
+    it(`${name}: ${want ? "overlap" : "no overlap"}, in either order and either winding, at every eps`, () => {
       // The oracle agrees, and can say no: half the table is its "no".
       expect(interiorsMeet(a, b)).toBe(want);
-      for (const [p, q] of [
-        [a, b],
-        [b, a],
-        [reversed(a), b],
-        [a, reversed(b)],
-        [reversed(a), reversed(b)],
-      ] as const) {
-        expect(polygonsOverlap(p, q)).toBe(want);
+      for (const eps of EPS) {
+        for (const [p, q] of [
+          [a, b],
+          [b, a],
+          [reversed(a), b],
+          [a, reversed(b)],
+          [reversed(a), reversed(b)],
+          [reversed(b), reversed(a)],
+        ] as const) {
+          expect(polygonsOverlap(p, q, eps), `eps ${eps}`).toBe(want);
+        }
       }
     });
   }
@@ -100,13 +130,21 @@ describe("polygonsOverlap on flush-aligned rings (SR.26)", () => {
   });
 
   it("the same answer at angles off the quarter, where the shared edges agree only to a rounding", () => {
-    for (const [name, a, b, want] of CASES) {
+    // Not the back-track: turned, its three collinear edges and the room's edge can round to a
+    // proper crossing (at 0.3 rad on main as here), which no shared-run rule decides.
+    for (const [name, a, b, want] of CASES.filter(([name]) => !name.includes("back-tracks"))) {
       for (const theta of ANGLES) {
         const f = turned(theta, { x: 1234.5678, y: -987.25 });
         expect(polygonsOverlap(a.map(f), b.map(f)), `${name} ${theta}`).toBe(want);
         expect(polygonsOverlap(b.map(f), reversed(a.map(f)))).toBe(want);
       }
     }
+  });
+
+  it("a caller that has not proven both rings simple gets no shared run read", () => {
+    // `checkRoomOverlaps` passes `simple` false for a ring refused as self-intersecting.
+    expect(polygonsOverlap(L, L)).toBe(true);
+    expect(polygonsOverlap(L, L, 1, false, false)).toBe(false);
   });
 
   it("residue: two rings that each pass through the other's vertices still read as apart", () => {
@@ -141,5 +179,49 @@ describe("W_ROOM_OVERLAP on flush polygon rooms (SR.26)", () => {
   it("the room in the L's notch and the room beside it do not", () => {
     const c = codes(`${lRoom("a")}\n  room id=b at (2000,2000) size 2000x2000\n  room id=c at (4000,0) size 2000x2000`);
     expect(c).not.toContain("W_ROOM_OVERLAP");
+  });
+
+  it("an L whose leg doubles back along the notch room's edge does not, as on main", () => {
+    // The 40 mm leg snaps to 0 on the 100 mm grid, or a parameter makes it 0: the hall's ring then
+    // runs up the study's edge and back down it, and the ring the compiler accepts is the L.
+    const study = "  room id=study at (2000,2000) size 2000x2000 uses office";
+    const leg = (x: string): string =>
+      `  room id=hall polygon (0,0) (${x},0) (${x},4000) (4000,4000) (4000,2000) (2000,2000) (2000,4000) (0,4000) uses hall`;
+    expect(codes(`  grid 100\n${leg("4040")}\n${study}`)).not.toContain("W_ROOM_OVERLAP");
+    expect(codes(`  let leg = 0\n${leg("4000+leg")}\n${study}`)).not.toContain("W_ROOM_OVERLAP");
+  });
+});
+
+describe("W_OUTDOOR_OVERLAPS_ROOM and finish on flush outlines (SR.26)", () => {
+  const plan = (body: string): string => `plan "P" {\n  units mm\n${body}\n}\n`;
+  const lintCodes = (body: string): Array<string | undefined> => lint(plan(body)).map((d) => d.code);
+  const house = "  room id=house at (0,0) size 8000x6000 uses living";
+
+  it("a lawn with the house's own outline overlaps it; a lawn round the house does not", () => {
+    expect(lintCodes(`${house}\n  outdoor id=lawn lawn at (0,0) size 8000x6000`)).toContain("W_OUTDOOR_OVERLAPS_ROOM");
+    const round = "  outdoor id=lawn lawn polygon (8000,0) (8000,6000) (0,6000) (0,9000) (11000,9000) (11000,0)";
+    expect(lintCodes(`${house}\n${round}`)).not.toContain("W_OUTDOOR_OVERLAPS_ROOM");
+  });
+
+  it("a patio ring that back-tracks along the house's wall does not, as on main", () => {
+    const room = "  room id=house at (0,0) size 4000x4000 uses living";
+    const patio =
+      "  outdoor id=patio patio polygon (4000,0) (4000,1500) (4000,500) (4000,4000) (0,4000) (0,6000) (6000,6000) (6000,0)";
+    expect(lintCodes(`${room}\n${patio}`)).not.toContain("W_OUTDOOR_OVERLAPS_ROOM");
+  });
+
+  it("finish furnishes a bedroom whose ring has a spike along the study's edge, as on main", () => {
+    // The spike runs up the study's edge and back: a bookshelf in the study is not on the bedroom's
+    // floor, so the bedroom still holds no furniture and `finish` gives it some.
+    const src = plan(
+      [
+        "  room id=bed polygon (0,0) (6000,0) (6000,3000) (6000,6000) (6000,3000) (3000,3000) (3000,6000) (0,6000) uses bedroom",
+        "  room id=study at (3000,3000) size 3000x3000 uses office",
+        "  wall exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }",
+        "  furniture bookshelf at (5600,3500) size 400x1200",
+      ].join("\n"),
+    );
+    const furnished = finish(src).changes.filter((c) => c.stage === "furnish" && c.room === "bed");
+    expect(furnished.length).toBeGreaterThan(0);
   });
 });
