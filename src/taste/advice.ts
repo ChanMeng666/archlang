@@ -9,7 +9,9 @@ import type { TasteSubscore, TasteVerified } from "./report.js";
 
 export interface TasteAdviceRow {
   /** The criterion id, `R<n>` as numbered in
-   *  `archlang-lab/plans/plan-soundness/research/2026-10-24-ps5-taste-design.md` §3. */
+   *  `archlang-lab/plans/plan-soundness/research/2026-10-24-ps5-taste-design.md` §3 (R20 from its
+   *  catalogue, `design-taste.md` §5.2, which ends at R37; R38, the entrance room, is numbered past
+   *  it by product-roadmap RM9.20). */
   id: string;
   name: string;
   subscore: TasteSubscore;
@@ -136,6 +138,16 @@ export const TASTE_ADVICE: readonly TasteAdviceRow[] = [
       "Scottish Government, Conversion of traditional buildings: guidance, 3.12.4 (in multi-storey projects, sanitary facilities stacked one above the other where possible)",
     verified: "V",
     asks: "every bath and WC over or under one on the next storey that has one",
+  },
+  {
+    id: "R38",
+    name: "entrance-room",
+    subscore: "circulation",
+    code: "A_NO_ENTRANCE_ROOM",
+    source:
+      "Alexander, A Pattern Language, 130 (entrance room: the inside like a hall or sitting room, so that from the open door no room is seen but the entrance room)",
+    verified: "V",
+    asks: "a main entrance that opens into a hall, foyer or entry, not straight into a living, dining or kitchen room",
   },
 ];
 
