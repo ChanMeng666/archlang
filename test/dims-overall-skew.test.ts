@@ -70,7 +70,9 @@ function outerCorners(pts: readonly P[]): P[] {
   return corners;
 }
 
-const extent = (pts: readonly P[]): { w: number; h: number; minX: number; maxX: number; minY: number; maxY: number } => {
+const extent = (
+  pts: readonly P[],
+): { w: number; h: number; minX: number; maxX: number; minY: number; maxY: number } => {
   const xs = pts.map((p) => p.x);
   const ys = pts.map((p) => p.y);
   const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
@@ -93,7 +95,8 @@ function overall(src: string): { h: string[]; v: string[]; lines: [P, P][] } {
 }
 
 /** Equal to the num-format rounding: the printed value is the oracle formatted, or within half a unit of it. */
-const closeTo = (printed: string, mm: number): boolean => printed === fmt2(mm) || Math.abs(Number(printed) - mm) <= 0.005 + 1e-9;
+const closeTo = (printed: string, mm: number): boolean =>
+  printed === fmt2(mm) || Math.abs(Number(printed) - mm) <= 0.005 + 1e-9;
 
 suite("dims auto overall measures the drawn outline at every rotation (RM9.37)", () => {
   for (const deg of [0, 0.1, 1, 4.3, 10, 45, 89.9]) {
