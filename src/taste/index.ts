@@ -24,7 +24,7 @@
  * are integer permyriads, and the validity cap reads each rule's `layer`.
  */
 
-import { resolvePlan } from "../analyze.js";
+import { buildingGround, DEFAULT_TOL, resolvePlan } from "../analyze.js";
 import { describe, type SceneSummary } from "../describe.js";
 import type { ResolvedLevel, ResolvedPlan } from "../ir.js";
 import type { Diagnostic } from "../diagnostics.js";
@@ -260,11 +260,29 @@ function advisoryOf(
   return out;
 }
 
-/** One {@link TasteStorey} per storey: the lowest is judged by the depth readers, the rest are `upper`. */
+/**
+ * One {@link TasteStorey} per storey: the lowest is judged by the depth readers, the rest are `upper`.
+ * On two storeys or more each carries the doors `buildingGround().notWayIn` rules out (a door onto the
+ * roof of a storey below, where its storey has another arrival): the reading `describe()` makes once
+ * for the same plan, made once here, outside every criterion's charge, as `describe()` and `lint()`
+ * are.
+ */
 function storeysOf(summary: SceneSummary, ir: ResolvedPlan, levels: readonly ResolvedLevel[]): TasteStorey[] {
-  return levels.length > 0 && summary.levels
-    ? summary.levels.map((l, i) => ({ level: l.level, summary: l, ir: levels[i]!.ir, upper: i > 0 }))
-    : [{ summary, ir, upper: false }];
+  if (!(levels.length > 0 && summary.levels)) return [{ summary, ir, upper: false }];
+  const ground =
+    levels.length > 1
+      ? buildingGround(
+          levels.map((l) => ({ level: l.level, ir: l.ir })),
+          DEFAULT_TOL,
+        )
+      : undefined;
+  return summary.levels.map((l, i) => ({
+    level: l.level,
+    summary: l,
+    ir: levels[i]!.ir,
+    upper: i > 0,
+    ...(ground ? { notWayIn: new Set(ground.notWayIn(levels[i]!.level).keys()) } : {}),
+  }));
 }
 
 /**

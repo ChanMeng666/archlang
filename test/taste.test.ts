@@ -745,10 +745,190 @@ describe("each criterion's acceptance line (design §3)", () => {
       expect(f3b.evidence.map((e) => e.level)).toEqual([2]);
     });
 
+    /** A plan of two storeys written out in full: `head` after `units`/`grid`, then each storey's lines. */
+    const storeys2 = (head: string[], ground: string[], upper: string[]): string =>
+      [
+        'plan "Storeys" {',
+        "  units mm",
+        "  grid 100",
+        ...head.map((l) => `  ${l}`),
+        '  level 1 "Ground" {',
+        ...ground.map((l) => `    ${l}`),
+        "  }",
+        '  level 2 "Upper" {',
+        ...upper.map((l) => `    ${l}`),
+        "  }",
+        "}",
+      ].join("\n");
+    const WALLS = "walls from rooms exterior 200 partition 100";
+    const UP = ["stair id=st at (500,500) size 1000x2800 dir up"];
+    const DOWN = ["stair id=st at (500,500) size 1000x2800 dir down", "void id=v at (500,500) size 1000x2800"];
+    /** A ground storey of a living room and a kitchen, `depth` deep, with the front door `front`. */
+    const livingKitchen = (front: string, depth = 4000) => [
+      `room id=r_living at (0,0) size 6000x${depth} label "Living" uses living`,
+      `room id=r_kitchen at (6000,0) size 3000x${depth} label "Kitchen" uses kitchen`,
+      WALLS,
+      front,
+      "door id=d_lk between r_living and r_kitchen at center width 900",
+      ...UP,
+    ];
+    /** An upper storey: a landing or a sitting room (`up`) and a second room, with a door out on `out`. */
+    const upperWith = (up: string, other: string, out: string[], extra: string[] = []) => [
+      `room id=r_up at (0,0) size 5000x4000 ${up}`,
+      `room id=r_other at (5000,0) size 4000x4000 ${other}`,
+      WALLS,
+      ...extra,
+      ...out,
+      "door id=d_uo between r_up and r_other at center width 900",
+      ...DOWN,
+    ];
+    const deck = 'outdoor id=terrace deck at (2000,-2500) size 6000x2500 label "Roof Terrace"';
+
+    it("(a) the door describe() names, on the lowest storey that names one, alone (t1, t2 of round 2)", () => {
+      const site = ["north up", "site { street north }"];
+      const terraces = [
+        "door id=d_t1 on r_up.top at 3500 from start width 900",
+        "door id=d_t2 on r_other.top at 1500 from start width 900",
+      ];
+      // t2: the card's own case. The street door opens into the living room; the upper storey's two
+      // roof-terrace doors (basis `upper-storey`) are not read.
+      const t2 = storeys2(
+        site,
+        [
+          ...livingKitchen("door id=d_front on r_living.top at 4500 from start width 900"),
+          "door id=d_back on r_kitchen.bottom at center width 900",
+        ],
+        upperWith('label "Landing" uses hall', 'label "Study" uses office', terraces, [deck]),
+      );
+      const r2t = crit(taste(t2), "R38");
+      expect(r2t.score).toBe(0);
+      expect(r2t.evidence.map((e) => [e.ids, e.level])).toEqual([[["d_front", "r_living"], 1]]);
+      // t1: the street door opens into a hall; the living room's garden door and the sitting room's
+      // terrace door above are not read.
+      const t1 = storeys2(
+        site,
+        [
+          'room id=r_hall at (0,0) size 2000x4000 label "Hall" uses hall',
+          'room id=r_living at (2000,0) size 4000x4000 label "Living" uses living',
+          WALLS,
+          "door id=d_front on r_hall.top at 1400 from start width 900",
+          "door id=d_garden on r_living.bottom at 1000 from start width 900",
+          "door id=d_hl between r_hall and r_living at 3000 from r_hall.top width 900",
+          ...UP,
+        ],
+        upperWith('label "Sitting Room" uses living', 'label "Study" uses office', terraces, [deck]),
+      );
+      expect(crit(taste(t1), "R38").score).toBe(1);
+    });
+
+    it("(c) a door onto the roof below (notWayIn) and a door onto a balcony are never read (r2, s5b)", () => {
+      // r2: the ground storey is deeper than the one above, and the landing's door opens onto its roof,
+      // which is no way in.
+      const r2 = storeys2(
+        [],
+        livingKitchen("door id=d_front on r_living.top at 4500 from start width 900", 6000),
+        upperWith('label "Landing" uses hall', 'label "Bedroom" uses bedroom', [
+          "door id=d_roof on r_up.bottom at 3500 from start width 900",
+        ]),
+      );
+      expect(crit(taste(r2), "R38").score).toBe(0);
+      // s5b: the landing's door opens onto a balcony, which is no way in.
+      const s5b = storeys2(
+        [],
+        livingKitchen("door id=d_front on r_living.top at 4500 from start width 900"),
+        upperWith(
+          'label "Landing" uses hall',
+          'label "Bedroom" uses bedroom',
+          ["door id=d_balc on r_up.top at 3500 from start width 900"],
+          ['outdoor id=balc balcony at (2000,-1500) size 3000x1500 label "Balcony"'],
+        ),
+      );
+      expect(crit(taste(s5b), "R38").score).toBe(0);
+    });
+
+    it("(d) nothing to name is silent, never a false report (t6, s2)", () => {
+      // t6: the ground storey is entered by a cased opening, which the choice never names; the sitting
+      // room's terrace door above is not read in its place.
+      const t6 = storeys2(
+        [],
+        [
+          'room id=r_hall at (0,0) size 2000x4000 label "Hall" uses hall',
+          'room id=r_living at (2000,0) size 4000x4000 label "Living" uses living',
+          WALLS,
+          "opening id=o_front on r_hall.top at 1400 from start width 900",
+          "door id=d_hl between r_hall and r_living at 3000 from r_hall.top width 900",
+          ...UP,
+        ],
+        upperWith(
+          'label "Sitting Room" uses living',
+          'label "Bedroom" uses bedroom',
+          ["door id=d_terrace on r_up.top at 3500 from start width 900"],
+          [deck],
+        ),
+      );
+      expect(crit(taste(t6), "R38").reason).toBe("no-main-entrance");
+      // s2: the front door opens into the living room, and the landing above has a terrace door. Both are
+      // candidates and read differently: not judged, and so no report on the landing's door.
+      const s2 = storeys2(
+        [],
+        livingKitchen("door id=d_front on r_living.top at 4500 from start width 900"),
+        upperWith(
+          'label "Landing" uses hall',
+          'label "Bedroom" uses bedroom',
+          ["door id=d_terrace on r_up.top at 3500 from start width 900"],
+          [deck],
+        ),
+      );
+      const s2r = crit(taste(s2), "R38");
+      expect(s2r.reason).toBe("no-main-entrance");
+      expect(s2r.advice).toBeNull();
+    });
+
+    it("rooms on different storeys are named with their storey; a mixed pass and a plural pass say so", () => {
+      // s7: the living room below and a sitting room above, each with a door out: both day rooms.
+      const s7 = storeys2(
+        [],
+        livingKitchen("door id=d_front on r_living.top at 4500 from start width 900"),
+        upperWith(
+          'label "Sitting Room" uses living',
+          'label "Bedroom" uses bedroom',
+          ["door id=d_terrace on r_up.top at 3500 from start width 900"],
+          [deck],
+        ),
+      );
+      expect(crit(taste(s7), "R38").message).toBe(
+        'Each of the 2 doors that could be the front door opens straight into "Living" on level 1 and "Sitting Room" on level 2, with no hall, foyer or entry between the door and the living space.',
+      );
+      // A tie into a hall and into a living room that is also the entry: the mixed pass.
+      const pair = (a: string, b: string) =>
+        roomsOnly(
+          [
+            `room id=a at (0,0) size 4000x5000 ${a}`,
+            `room id=b at (4000,0) size 4000x5000 ${b}`,
+            'room id=c at (0,5000) size 8000x3000 label "Bedroom" uses bedroom',
+          ],
+          [
+            "walls from rooms exterior 200 partition 100",
+            "door id=fa on a.top at center width 900",
+            "door id=fb on b.top at center width 900",
+            "door id=ab between a and b at center width 900",
+            "door id=ac between a and c at 750 from start width 900",
+          ],
+        );
+      expect(crit(taste(pair('label "Hall" uses hall', 'label "Living" uses living entry')), "R38").message).toBe(
+        'Each of the 2 doors that could be the front door opens into "Hall" and "Living": an entrance space, or a day room that also serves as an entry.',
+      );
+      expect(
+        crit(taste(pair('label "Living" uses living entry', 'label "Dining" uses dining hall')), "R38").message,
+      ).toBe(
+        'Each of the 2 doors that could be the front door opens into "Living" and "Dining", which also serve as an entry.',
+      );
+    });
+
     it("ways in on two storeys are read together: a garden door below and a foyer door above split", () => {
       // f2: a walk-out lower ground's garden door into the family room, and a street-level front
-      // door into a foyer on the storey above. Nothing in the plan says which is the front door (the
-      // main-entrance choice never ranks a hall above a day room), so it is not judged.
+      // door into a foyer on the storey above. Neither storey names a main entrance (each has one way
+      // in), and both are candidates that read differently, so it is not judged.
       const lower = [
         'room id=r_family at (0,0) size 6000x4000 label "Family Room" uses living',
         'room id=r_guest at (6000,0) size 3000x4000 label "Guest Bedroom" uses bedroom',

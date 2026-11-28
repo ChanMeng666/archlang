@@ -298,16 +298,28 @@
  * 0.9221, `two-storey` 0.649 → 0.699, and others). Twelve rows are new: the
  * `test/taste-corpus/r38-door-into-living` and `r38-door-into-kitchen` pairs under each profile.
  *
- * Re-measured in RM9.20's red-team round 1 (PR #1076): EVERY row moved again, and only inside R38's
- * entry, checked by a script over every row against the PR's previous head (`d7596ff2`, whose reports
- * hash to the previous pins on all 780 rows): R38's `source` now quotes the pattern's "a hall or sitting
- * room", and on 30 rows (the `label-over-bed`, `label-over-wc`, `bed-undersized`,
- * `garage-door-undersized` and `garage-too-shallow` pairs under each profile) R38's skip reads
- * `too-few-items` (no living, dining or kitchen room, now asked first) where it read
- * `no-main-entrance`. No score, total, subscore or other criterion moved: R38's other round-1 changes
- * (every storey asked, the studio counted over every storey, a day room with an entry use named as
- * one, three rooms named in a tie) change no report in this table. The swap-back above still holds on
+ * Re-measured in RM9.20's red-team round 1 (PR #1076): EVERY row moved again, and only inside R38,
+ * checked by a script over every row against the PR's previous head (`d7596ff2`, whose reports hash
+ * to the previous pins on all 780 rows). Three classes of move, and no other:
+ *  - on all 780 rows, R38's `source`, which now quotes the pattern's "a hall or sitting room";
+ *  - on 30 rows (the `annotation-collisions/label-over-bed` and `label-over-wc`,
+ *    `clearances/bed-undersized`, `garage-door-undersized` and `garage-too-shallow` pairs, under each
+ *    profile), R38's skip reads `too-few-items` (no living, dining or kitchen room, now asked first),
+ *    with its message, where it read `no-main-entrance`;
+ *  - on 63 rows (the multi-storey plans: `examples/garden-house`, `hillside-villa`, `townhouse`,
+ *    `turning-stair` and `two-storey`; `circulation-privacy/door-onto-roof`; the stair-safety pairs
+ *    `head-against-wall`, `no-void-at-head`, `riser-too-high`, `shaft-footprint-mismatch`,
+ *    `stair-too-steep` and `void-at-stair-head`; the `r20-bath-off-the-stack` pair; under each profile),
+ *    `coverage.skipped` loses R38's `upper-storey` rows: R38 no longer reads the lowest storey alone,
+ *    so it files no storey as skipped.
+ * No score, total, subscore, R38 verdict or other criterion moved. The swap-back above still holds on
  * all 768 old rows: with R38 taken out, each report hashes to the `RM9.20 (was …)` pin it names.
+ *
+ * Red-team round 2 of PR #1076 changed which doors R38 reads (the ruling: the door `describe()`
+ * names on the lowest storey that names one, else the candidates of storeys whose basis is not
+ * `upper-storey`, never a door onto the roof below or onto a balcony, and nothing where a storey read
+ * is entered by a cased opening). No row moved: the reports of every row equal round 1's head
+ * (`d470f8dd`) byte for byte, checked by the same script.
  */
 
 import { describe, expect, it } from "vitest";

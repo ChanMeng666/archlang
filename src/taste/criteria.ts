@@ -17,7 +17,7 @@
  * messages by label; ids go only in `evidence[].ids`.
  */
 
-import { accessDigraph } from "../analyze.js";
+import { type AccessEdge, accessDigraph, doorFacesBalcony } from "../analyze.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { entranceCandidates, entranceInputs } from "../analyze/entrance.js";
 import { isCirculation, roomBox, type RoomBox } from "../analyze/rooms.js";
@@ -27,7 +27,7 @@ import type { LevelSummary, SceneSummary } from "../describe.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
 import { segmentsOfWall } from "../geometry.js";
 import { type LatticePoint, latticeArea2, minAreaRect, minRectCost } from "../geometry/min-rect.js";
-import type { RDoor, ResolvedPlan, RFurniture, RRoom, RWindow } from "../ir.js";
+import type { RDoor, ResolvedPlan, RFurniture, ROpening, ROutdoor, RRoom, RWindow } from "../ir.js";
 import { definingItems } from "../lint/defining.js";
 import { capFirst, makeNaming, type NameableRoom, sizeWords } from "../naming.js";
 import { polygonLabelPoint, rectRing, ringWithArcs } from "../geometry/polygon.js";
@@ -45,6 +45,10 @@ export interface TasteStorey {
   ir: ResolvedPlan;
   /** Not the lowest storey of a multi-storey plan (its depths wait for PS0.3). */
   upper: boolean;
+  /** The storey's doors to the outside that are no way in (`buildingGround().notWayIn`, RM9.10: a
+   *  door onto the roof of a storey below, where the storey has another arrival). Absent on a plan
+   *  of one storey, which has none. R38 never reads them. */
+  notWayIn?: ReadonlySet<string>;
 }
 
 /** A profile's taste numbers (PS5.2 adds `cn-`, `uk-`, `us-residential-advisory`). */
@@ -1883,30 +1887,100 @@ function nameList(names: readonly string[]): string {
   return `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
 }
 
-/** Does {@link r38Doors} ask the storey's own candidates (and so read its elements)? */
+/** Is door `id` one R38 never reads on storey `s`: a door `buildingGround().notWayIn` rules out? */
+const r38NoWay = (s: TasteStorey, id: string): boolean => s.notWayIn?.has(id) ?? false;
+
+/** The storey's `outdoor balcony` surfaces (a door onto one is no way in). */
+const balconiesOf = (s: TasteStorey): number =>
+  s.ir.elements.filter((e) => e.kind === "outdoor" && (e as { surface?: string }).surface === "balcony").length;
+
+/** The storey's cased openings to the outside, as `describe().access` lists them. */
+const exteriorOpenings = (s: TasteStorey): AccessEdge[] =>
+  s.summary.access.edges.filter((e) => e.exterior && !e.ambiguous && e.kind === "opening" && !r38NoWay(s, e.doorId));
+
+/** Does step (b) of {@link r38Pick} ask the storey's own candidates (`entranceCandidates`)? */
 const r38AsksCandidates = (s: TasteStorey): boolean => {
-  const fact = s.summary.access.mainEntrance;
-  return s.summary.access.hasEntrance && !fact?.door && fact?.basis !== "tie" && fact?.basis !== "no-candidate";
+  const access = s.summary.access;
+  const fact = access.mainEntrance;
+  if (!access.hasEntrance || fact?.basis === "upper-storey" || fact?.basis === "no-candidate" || fact?.basis === "tie")
+    return false;
+  return !fact?.door || r38NoWay(s, fact.door);
 };
 
-/**
- * One storey's own ways in that the main-entrance choice leaves (`src/analyze/entrance.ts`): the door
- * `describe().access.mainEntrance` names; every door of a tie; nothing when the choice found no
- * candidate; and, where `describe()` states no fact (one way in) or names none because a shaft
- * arrives on the storey (`upper-storey`), the storey's own candidates (`entranceCandidates`: a door
- * with a leaf, not a garage door, not onto a balcony, not into a private room). Work: the storey's
- * elements (X) when the candidates are asked for.
- */
-function r38Doors(s: TasteStorey, work: Work): string[] {
-  const access = s.summary.access;
-  if (!access.hasEntrance) return [];
-  const fact = access.mainEntrance;
-  if (fact?.door) return [fact.door];
-  if (fact?.basis === "tie") return [...fact.candidates];
-  if (fact?.basis === "no-candidate") return [];
-  work.n += s.ir.elements.length;
+/** What the candidate path of storey `s` can cost, charged before it runs: `entranceInputs`' four
+ *  filters over the elements (4X), the room boxes (V), the edge scan of `entranceWays` (E), and per
+ *  way in the balcony probe (`balconyOfDoor`: both wall faces against every room, then every balcony;
+ *  W · (2V + B)). */
+const r38CandidateCost = (s: TasteStorey): number => {
+  const v = s.summary.rooms.length;
+  return (
+    4 * s.ir.elements.length +
+    v +
+    s.summary.access.edges.length +
+    s.summary.access.entrances.length * (2 * v + balconiesOf(s))
+  );
+};
+
+/** What the opening probe of storey `s` can cost: per cased opening to the outside, the balcony
+ *  probe (2V + B). */
+const r38OpeningCost = (s: TasteStorey): number =>
+  exteriorOpenings(s).length * (2 * s.summary.rooms.length + balconiesOf(s));
+
+/** The storey's own candidates (`entranceCandidates`: a door with a leaf, not a garage door, not onto
+ *  a balcony, not into a private room), charged at {@link r38CandidateCost} before they are built. */
+function r38Candidates(s: TasteStorey, work: Work): string[] {
+  work.n += r38CandidateCost(s);
   const rects = new Map<string, RoomBox>(irRoomsOf(s).map((r) => [r.id, roomBox(r)]));
-  return entranceCandidates(access, entranceInputs(s.ir, rects)).map((c) => c.door.id);
+  return entranceCandidates(s.summary.access, entranceInputs(s.ir, rects)).map((c) => c.door.id);
+}
+
+/**
+ * The doors R38 reads (product-roadmap RM9.20, ruling of PR #1076's red-team round 2), storey by
+ * storey, in level order, or `null` when no front door can be named:
+ *  (a) when `describe().access.mainEntrance` names a door on any storey, that door alone, on the
+ *      lowest storey that names one;
+ *  (b) otherwise, the entrance candidates on every storey whose access basis is not `upper-storey`
+ *      (the doors of a tie, or the storey's own candidates where `describe()` states no fact);
+ *  (c) never a door `buildingGround().notWayIn` rules out ({@link TasteStorey.notWayIn}), nor one onto
+ *      an `outdoor balcony` (no candidate is);
+ *  (d) `null` when (a) and (b) leave nothing, and also when a storey that (b) reads has a cased
+ *      opening to the outside that is a way in: the front door may be that doorway, which the choice
+ *      never names, so no door is read in its place.
+ * Work: per storey read, its edges (the opening scan, E) and, where asked, the candidate path and the
+ * opening probes, each charged before it runs.
+ */
+function r38Pick(storeys: readonly TasteStorey[], work: Work): Array<{ s: TasteStorey; doors: string[] }> | null {
+  for (const s of storeys) {
+    const door = s.summary.access.mainEntrance?.door;
+    if (door && !r38NoWay(s, door)) return [{ s, doors: [door] }];
+  }
+  const out: Array<{ s: TasteStorey; doors: string[] }> = [];
+  for (const s of storeys) {
+    const access = s.summary.access;
+    const fact = access.mainEntrance;
+    if (!access.hasEntrance || fact?.basis === "upper-storey" || fact?.basis === "no-candidate") continue;
+    work.n += access.edges.length;
+    const openings = exteriorOpenings(s);
+    if (openings.length > 0) {
+      work.n += r38OpeningCost(s);
+      const rooms = irRoomsOf(s);
+      const balconies = s.ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor" && e.surface === "balcony");
+      const byId = new Map(s.ir.elements.filter((e): e is ROpening => e.kind === "opening").map((o) => [o.id, o]));
+      // A cased opening onto a balcony is no way in; any other is, and names no front door.
+      if (
+        openings.some((e) => {
+          const o = byId.get(e.doorId);
+          return o === undefined || !doorFacesBalcony(o, rooms, balconies);
+        })
+      )
+        return null;
+    }
+    const doors = (fact?.basis === "tie" ? [...fact.candidates] : r38Candidates(s, work)).filter(
+      (d) => !r38NoWay(s, d),
+    );
+    if (doors.length > 0) out.push({ s, doors });
+  }
+  return out.length > 0 ? out : null;
 }
 
 /**
@@ -1916,18 +1990,19 @@ function r38Doors(s: TasteStorey, work: Work): string[] {
  * any size) passes, and so does any room that is not a day room (a mud room, a utility, a porch
  * drawn as a room; a bedroom is `W_ENTRANCE_INTO_PRIVATE`'s, never this criterion's).
  *
- * Which door is the main entrance is the main-entrance choice's (`src/analyze/entrance.ts`, the one
- * `preview --review` marks), read storey by storey ({@link r38Doors}): the door
- * `describe().access.mainEntrance` names, every door of a tie, or a storey's own candidates where
- * it states none. Every storey is asked, not only the lowest: a basement with no door from the
- * ground, or a garage storey whose only door is a garage door, leaves the front door on the storey
- * above, and that is the storey judged. When more than one door is left (a tie, or ways in on two
- * storeys, such as a walk-out lower ground's garden door and a street-level front door), every one
- * is read: when all open straight into a day room the plan has no entrance room whichever is the
+ * Which doors are read is {@link r38Pick}'s: the main-entrance choice's (`src/analyze/entrance.ts`,
+ * the one `preview --review` marks). (a) The door `describe().access.mainEntrance` names, on the
+ * lowest storey that names one, alone. (b) Otherwise the entrance candidates (and the doors of a
+ * tie) of every storey whose access basis is not `upper-storey`: so a front door above a basement
+ * with no door out, or above a garage storey whose only door is a garage door, is the one read.
+ * (c) Never a door onto the roof of a storey below that `buildingGround().notWayIn` rules out, nor a
+ * door onto an `outdoor balcony`. (d) When nothing is left, or a storey read in (b) is entered by a
+ * cased opening (a doorway with no leaf, which the choice never names), no front door is named
+ * (`no-main-entrance`). When more than one door is read (a tie, or candidates on two storeys), every
+ * one is: when all open straight into a day room the plan has no entrance room whichever is the
  * front door, and when all open into a transition it has one; when they read differently no front
  * door is named to judge (`no-main-entrance`, ADR 0005: the choice is not guessed). A plan with no
- * way in is `no-entrance`; one whose ways in are all refused (a garage door, a balcony door, a door
- * into a bedroom) is `no-main-entrance`.
+ * way in is `no-entrance`.
  *
  * Not judged: a plan that reads as non-residential (`dwellingReading`, `non-dwelling`); a plan with
  * no living, dining or kitchen room (`too-few-items`: a pass there would say nothing); a studio, a
@@ -1953,9 +2028,10 @@ function r38Doors(s: TasteStorey, work: Work): string[] {
  * room with no `uses`): with `uses living`, a label "Entry / Living" is a living room. Taste never
  * reads a brief, and `lint()` never reads this criterion.
  *
- * Work: every storey's rooms for the dwelling reading and the plan-wide counts and, on a storey with
- * a way in, its names and its use map (V each), the candidate test where asked ({@link r38Doors}: X),
- * the door set (D, at most E) and its edges (E).
+ * Work: every storey's rooms for the dwelling reading and the plan-wide counts; per storey with a way
+ * in, its edges for the opening scan, the opening probes ({@link r38OpeningCost}) and, where asked,
+ * the candidate path ({@link r38CandidateCost}), each charged before it runs; and per storey read,
+ * its names and its use map (V each), the door set (D, at most E) and its edges (E).
  *
  * Source: Alexander, Ishikawa and Silverstein, *A Pattern Language* (1977), 130 "Entrance room"
  * ("At the main entrance to a building, make a light-filled room which marks the entrance … the
@@ -1969,16 +2045,18 @@ function r38Doors(s: TasteStorey, work: Work): string[] {
 const R38: TasteCriterionDef = {
   id: "R38",
   weight: 1,
-  // Per storey: the rooms twice (the dwelling reading, the plan-wide counts); on a storey with a way
-  // in, the rooms twice more (the names, the use map), the door set (at most E) and the edges (E), and
-  // its elements (X) where its own candidates are asked for.
+  // Per storey: the rooms twice (the dwelling reading, the plan-wide counts); with a way in, the
+  // rooms twice more (the names, the use map), the edges three times (the opening scan, the door
+  // set, the edge scan), the opening probes, and the candidate path where it is asked.
   cost: (storeys) =>
     storeys.reduce(
       (n, s) =>
         n +
         2 * s.summary.rooms.length +
-        (s.summary.access.hasEntrance ? 2 * s.summary.rooms.length + 2 * s.summary.access.edges.length : 0) +
-        (r38AsksCandidates(s) ? s.ir.elements.length : 0),
+        (s.summary.access.hasEntrance
+          ? 2 * s.summary.rooms.length + 3 * s.summary.access.edges.length + r38OpeningCost(s)
+          : 0) +
+        (r38AsksCandidates(s) ? r38CandidateCost(s) : 0),
       1,
     ),
   judge(storeys, _profile, work) {
@@ -1995,12 +2073,12 @@ const R38: TasteCriterionDef = {
       }
     // No living, dining or kitchen room: there is nothing for an entrance room to stand before.
     if (dayRooms === 0) return skipped("R38", "too-few-items");
+    const picked = r38Pick(storeys, work);
+    if (picked === null) return skipped("R38", "no-main-entrance");
     const multi = storeys.length > 1;
     const landings: Array<{ s: TasteStorey; name: string; door: string; room: string; reads: R38Landing }> = [];
     let doorCount = 0;
-    for (const s of storeys) {
-      const doors = r38Doors(s, work);
-      if (doors.length === 0) continue;
+    for (const { s, doors } of picked) {
       doorCount += doors.length;
       work.n += doors.length;
       const want = new Set(doors);
@@ -2039,7 +2117,11 @@ const R38: TasteCriterionDef = {
     const door = several
       ? `Each of the ${landings.length} doors that could be the front door opens`
       : "The main entrance opens";
-    const named = [...new Set(landings.map((l) => l.name))];
+    // Rooms on different storeys are named with their storey.
+    const levels = new Set(landings.map((l) => l.s.level));
+    const label = (l: (typeof landings)[number]): string =>
+      levels.size > 1 && l.s.level !== undefined ? `${l.name} on level ${l.s.level}` : l.name;
+    const named = [...new Set(landings.map(label))];
     const message = !ok
       ? `${door} straight into ${nameList(named)}, with no hall, foyer or entry between the door and the living space.`
       : landings.every((l) => l.reads === "entry-day-room")
