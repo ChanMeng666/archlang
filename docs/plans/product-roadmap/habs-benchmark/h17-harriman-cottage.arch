@@ -1,0 +1,174 @@
+# HABS NC-407-AA (title block "NC-407-AA", sheet 2 of 8): Overhills, Harriman Cottage (Building No. 46), Overhills, Harnett County, NC.
+# Source: https://commons.wikimedia.org/wiki/File:Basement_and_First_Floor_Plan_-_Overhills,_Harriman_Cottage,_West_of_Thurman_Road_and_East_of_Overhills_Golf_Course,_Overhills,_Harnett_County,_NC_HABS_NC-407-AA_(sheet_2_of_8).png
+# LOC: https://www.loc.gov/pictures/item/nc0559.sheet.00002a  Licence: Public domain (PD-USGov-NPS).
+# Benchmark fixture (RM9.28): an as-built record written from the printed dimensions; not a design.
+# Inches convert at 25.4 mm and every coordinate is rounded to a whole millimetre.
+# Origin: outer face of the dining-room west wall (x) and of the north wall (y). The printed chains
+# locate window and door CENTRES; walls, sash widths and door leaves are scaled (1/4" = 1'-0", 2.2 px/in).
+plan "Harriman Cottage (HABS NC-407-AA)" {
+  units mm
+  grid 1
+  paper A1 landscape
+  scale 1:48
+  north right
+  dims auto overall
+
+  let IN = 25.4
+  let mm(i) = round(i * IN)
+  let T = mm(6.5)               # frame walls, scaled 6.4"-6.9"
+  let TS = mm(3.25)             # screen / porch walls, scaled
+  let TB = mm(8)                # basement common-brick walls
+  let PB = mm(5)                # basement pine partition, scaled
+
+  # First-floor wall centrelines, inches.
+  let XW = 3.25
+  let XD = 195.2                # dining | kitchen | living
+  let XBA = 295.2               # bath west wall
+  let XK = 365.9                # kitchen | bedroom 2
+  let XS = 401.4                # stair hall west wall
+  let XC5 = 442.5               # closet under the stair landing
+  let XC = 479.3                # bedroom 2 | closets | corridor
+  let XCE = 508.9               # closets | bedroom 3
+  let XLB = 524.8               # corridor | linen | living | bedroom 4
+  let XB2 = 558.2               # linen | bath 2
+  let XE = 697.25               # east wall (outer face 700.5 = 58'-4 1/2")
+  let YN = 3.25
+  let YCA = 55
+  let YBS = 75.9
+  let YP = 98.2
+  let YCB = 105
+  let YB3 = 173.2
+  let YB2 = 188
+  let YC5 = 227.5
+  let YKS = 267.5
+  let YDS = 315.75              # dining south wall (outer face 26'-7")
+  let YLS = 465.75
+  let YPS = 599.25              # porch screen line (porch clear 10'-8")
+  let XB0 = 191.95              # basement west outer face, under the kitchen wall
+
+  level 0 "Basement" {
+    # 24'-2 1/2" x 21'-0" + walls; brick 8". Storage room 10'-10" x 8'-10" (printed clear).
+    room id=storage at (mm(XB0 + 4), mm(4)) size (mm(XB0 + 8 + 106 + 2.5) - mm(XB0 + 4)) x (mm(8 + 130 + 2.5) - mm(4)) label "Storage Room" uses storage
+    room id=basement polygon (mm(XB0 + 8 + 106 + 2.5), mm(4)) (mm(XB0 + 290.5 - 4), mm(4)) (mm(XB0 + 290.5 - 4), mm(264)) (mm(XB0 + 4), mm(264)) (mm(XB0 + 4), mm(8 + 130 + 2.5)) (mm(XB0 + 8 + 106 + 2.5), mm(8 + 130 + 2.5)) label "Basement" uses utility
+    walls from rooms exterior TB partition PB
+    opening between storage and basement at mm(70.8) - mm(4) from storage.top width mm(29.2)
+    # Door from the areaway: 17'-1 1/2" from the west outer face to its centre.
+    # The areaway wall stands 2" from the jamb: placed by point (relational is E_OPENING_NIB).
+    door at (mm(XB0 + 205.5), mm(4)) width mm(26) wall exterior hinge near end swing into basement
+    # Brick pilasters (outside the wall line) and the chimney base, scaled.
+    column at (mm(XB0 - 8.1), mm(80.5)) size mm(8.1)x mm(20.1)
+    column at (mm(XB0 - 8.1), mm(175.6)) size mm(8.1)x mm(20.1)
+    column at (mm(XB0 + 290.5), mm(80.5)) size mm(8.1)x mm(20.1)
+    column at (mm(XB0 + 290.5), mm(175.6)) size mm(8.1)x mm(20.1)
+    column at (mm(327.6), mm(268)) size mm(73.1)x mm(9)
+    # Areaway: concrete retaining wall and the stair up to grade (UP to the west).
+    wall exterior thickness mm(4.5) material concrete { (mm(287.3), mm(-34.2)) (mm(414.6), mm(-34.2)) (mm(414.6), 0) }
+    stair id=areaway at (mm(296.4), mm(-32)) size mm(91)x mm(30.5) dir up
+    outdoor paving at (mm(387.4), mm(-32)) size mm(25)x mm(32) label "Areaway"
+  }
+
+  level 1 "First Floor" {
+    room id=porchn at (mm(1.625), mm(1.625)) size (mm(XD) - mm(1.625)) x (mm(YP) - mm(1.625)) label "Porch" uses entry
+    room id=dining at (mm(XW), mm(YP)) size (mm(XD) - mm(XW)) x (mm(YDS) - mm(YP)) label "Dining Room" uses dining
+    room id=kitchen polygon (mm(XD), mm(YN)) (mm(XBA), mm(YN)) (mm(XBA), mm(YP)) (mm(XK), mm(YP)) (mm(XK), mm(YKS)) (mm(XD), mm(YKS)) label "Kitchen" uses kitchen
+    room id=bath1 at (mm(XBA), mm(YN)) size (mm(XK) - mm(XBA)) x (mm(YBS) - mm(YN)) label "Bath" uses bath
+    room id=clo1 at (mm(XBA), mm(YBS)) size (mm(XK) - mm(XBA)) x (mm(YP) - mm(YBS)) uses storage
+    room id=bed2 at (mm(XK), mm(YN)) size (mm(XC) - mm(XK)) x (mm(YB2) - mm(YN)) label "Bedroom" uses bedroom
+    room id=cloa at (mm(XC), mm(YN)) size (mm(XCE) - mm(XC)) x (mm(YCA) - mm(YN)) uses storage
+    room id=clob at (mm(XC), mm(YCA)) size (mm(XCE) - mm(XC)) x (mm(YCB) - mm(YCA)) uses storage
+    room id=bed3 polygon (mm(XCE), mm(YN)) (mm(XE), mm(YN)) (mm(XE), mm(YB3)) (mm(XC), mm(YB3)) (mm(XC), mm(YCB)) (mm(XCE), mm(YCB)) label "Bedroom" uses bedroom
+    room id=lobby at (mm(XK), mm(YB2)) size (mm(XS) - mm(XK)) x (mm(YKS) - mm(YB2)) uses storage
+    room id=stairhall polygon (mm(XS), mm(YB2)) (mm(XC5), mm(YB2)) (mm(XC5), mm(YC5)) (mm(XC), mm(YC5)) (mm(XC), mm(YKS)) (mm(XS), mm(YKS)) uses hall
+    room id=clo5 at (mm(XC5), mm(YB2)) size (mm(XC) - mm(XC5)) x (mm(YC5) - mm(YB2)) uses storage
+    room id=corridor at (mm(XC), mm(YB3)) size (mm(XLB) - mm(XC)) x (mm(YKS) - mm(YB3)) uses hall
+    room id=linen at (mm(XLB), mm(YB3)) size (mm(XB2) - mm(XLB)) x (mm(YKS) - mm(YB3)) uses storage
+    room id=bath2 at (mm(XB2), mm(YB3)) size (mm(XE) - mm(XB2)) x (mm(YKS) - mm(YB3)) label "Bath" uses bath
+    room id=living at (mm(XD), mm(YKS)) size (mm(XLB) - mm(XD)) x (mm(YLS) - mm(YKS)) label "Living Room" uses living
+    room id=bed4 at (mm(XLB), mm(YKS)) size (mm(XE) - mm(XLB)) x (mm(YLS) - mm(YKS)) label "Bedroom" uses bedroom
+    room id=porchs at (mm(XD), mm(YLS)) size (mm(XE) - mm(XD)) x (mm(YPS) - mm(YLS)) label "Porch" uses entry
+
+    # The wall between the bath and the closet under it is scaled 3.6", not 6.5".
+    walls from rooms exterior T partition T { except porchn porchs
+      between bath1 and clo1 thickness mm(3.6) }
+    # The two porches are screened; their outer walls are thin.
+    wall id=pwn exterior thickness TS { (mm(XD), mm(1.625)) (mm(1.625), mm(1.625)) (mm(1.625), mm(YP)) }
+    wall id=pws exterior thickness TS { (mm(XD), mm(YLS)) (mm(XD), mm(YPS)) (mm(XE), mm(YPS)) (mm(XE), mm(YLS)) }
+
+    # Doors (centres from the chains where printed, else scaled).
+    door at (mm(96.25), mm(1.625)) width mm(34) wall pwn swing into porchn
+    door between porchn and kitchen at mm(52) - mm(YN) from kitchen.top width mm(32) swing into kitchen
+    door between porchn and dining at mm(58.85) - mm(XW) from dining.left width mm(32) hinge near start swing into dining
+    door between dining and kitchen at mm(194.3) - mm(YP) from dining.top width mm(29.5) swing into dining
+    door between dining and living at mm(291) - mm(YKS) from living.top width mm(32) swing into dining
+    door at (mm(216), mm(YKS)) width mm(32) wall partition swing into kitchen
+    door at (mm(XK), mm(119.75)) width mm(29.5) wall partition swing into bed2
+    door between bath1 and bed2 at mm(25.5) - mm(YN) from bed2.top width mm(28) swing into bed2
+    door between clo1 and kitchen at mm(327) - mm(XBA) from clo1.left width mm(30) swing into kitchen
+    door between kitchen and lobby at mm(227) - mm(YB2) from lobby.top width mm(32) swing into kitchen
+    door between cloa and bed2 at mm(30) - mm(YN) from bed2.top width mm(30) swing into bed2
+    door between clob and bed3 at mm(79.3) - mm(YCA) from clob.top width mm(28.6) swing into bed3
+    door at (mm(505), mm(YB3)) width mm(30) wall partition swing into bed3
+    door at (mm(577.6), mm(YB3)) width mm(29) wall partition swing into bed3
+    door at (mm(XC), mm(251)) width mm(28) wall partition swing into corridor
+    door at (mm(XC), mm(206.8)) width mm(26.4) wall partition swing into corridor
+    door between corridor and living at mm(502.25) - mm(XC) from corridor.left width mm(30) swing into living
+    door between linen and bath2 at mm(198.9) - mm(YB3) from linen.top width mm(27.7) hinge near start swing into bath2
+    door between linen and bath2 at mm(243.4) - mm(YB3) from linen.top width mm(28.6) hinge near end swing into bath2
+    door at (mm(576.5), mm(YKS)) width mm(29) wall partition swing into bed4
+    door between living and bed4 at mm(365.5) - mm(YKS) from bed4.top width mm(31.8) swing into bed4
+    # French doors onto the porch: centres 21'-0 1/2" and 34'-9 1/4" from the living-room west face.
+    door double on living.bottom at (mm(XB0 + 251.75) - mm(XD)) from start width mm(49) swing into living
+    door double on bed4.bottom at (mm(XB0 + 417.25) - mm(XLB)) from start width mm(49.5) swing into bed4
+    door at (mm(447), mm(YPS)) width mm(33) wall pws swing into porchs
+
+    # Windows: centres printed by the chains, sash widths scaled.
+    window on dining.left at (mm(170.75) - mm(YP)) from start width mm(65)
+    window on dining.left at (mm(244.5) - mm(YP)) from start width mm(65)
+    window on dining.bottom at (mm(62.5) - mm(XW)) from start width mm(65)
+    window on dining.bottom at (mm(136.25) - mm(XW)) from start width mm(64.5)
+    window on living.left at (mm(396) - mm(YKS)) from start width mm(64.5)
+    window on living.bottom at (mm(XB0 + 75.75) - mm(XD)) from start width mm(64.5)
+    window on living.bottom at (mm(337.3) - mm(XD)) from start width mm(40.9)
+    window on living.bottom at (mm(384.8) - mm(XD)) from start width mm(40.5)
+    window on kitchen.top at (mm(242.5) - mm(XD)) from start width mm(65)
+    window on bath1.top at (mm(319.25) - mm(XBA)) from start width mm(24.5)
+    window at (mm(402.75), mm(YN)) width mm(41) wall exterior
+    window on bed3.top at (mm(603.5) - mm(XCE)) from start width mm(41)
+    window on bed3.right at (mm(89) - mm(YN)) from start width mm(41)
+    window on bath2.right at (mm(205.5) - mm(YB3)) from start width mm(22.7)
+    window on bed4.right at (mm(367) - mm(YKS)) from start width mm(41)
+
+    # Stair to the attic: two treads west from the corridor door, quarter-turn winders, flight north.
+    stair id=attic dir up width mm(35) {
+      flight at (mm(438.6), mm(229)) size mm(36.9)x mm(35)
+      landing at (mm(403.6), mm(229)) size mm(35)x mm(35) winders 4
+      flight at (mm(403.6), mm(191.4)) size mm(35)x mm(37.6)
+    }
+
+    # Fixtures drawn on the sheet (scaled; `at` sizes are plan W x H).
+    furniture fireplace at (mm(321.8), mm(270.75)) size mm(80.9)x mm(18.75) label "Fireplace"
+    furniture counter at (mm(259), mm(250.6)) size mm(48.7)x mm(14) rotate 180
+    furniture wc at (mm(298.6), mm(12.9)) size mm(27.3)x mm(20) rotate 270
+    furniture basin at (mm(339.5), mm(6.5)) size mm(20.5)x mm(16.2)
+    furniture shower at (mm(298.6), mm(44)) size mm(35.4)x mm(31)
+    furniture vanity at (mm(614.5), mm(176.45)) size mm(46.4)x mm(18)
+    furniture wc at (mm(670), mm(176.45)) size mm(19)x mm(28.5)
+    furniture bathtub at (mm(591.8), mm(227.3)) size mm(66.4)x mm(36.9) rotate 180
+    furniture shower at (mm(660), mm(229)) size mm(34.5)x mm(35.25)
+
+    # Outside: porch floor beyond the screen with four 1'-2" pine columns, steps, areaway.
+    outdoor deck at (mm(XB0), mm(YPS) + TS / 2) size (mm(700.5) - mm(XB0)) x (mm(617.5) - mm(YPS) - TS / 2) label "Porch edge"
+    column at (mm(200.9 - 7), mm(606.8 - 7)) size mm(14)x mm(14)
+    column at (mm(372.3 - 7), mm(606.8 - 7)) size mm(14)x mm(14)
+    column at (mm(516.8 - 7), mm(606.8 - 7)) size mm(14)x mm(14)
+    column at (mm(690.9 - 7), mm(606.8 - 7)) size mm(14)x mm(14)
+    outdoor paving at (mm(372.7), mm(617.5)) size mm(142.3)x mm(24.5) label "Steps"
+    outdoor paving at (mm(69.5), mm(-36.4)) size mm(60.5)x mm(36.4) label "Steps"
+    wall exterior thickness mm(4.5) material concrete { (mm(287.3), mm(-34.2)) (mm(414.6), mm(-34.2)) (mm(414.6), 0) }
+    stair id=areaway at (mm(296.4), mm(-32)) size mm(91)x mm(30.5) dir down
+  }
+
+  notes "Floors: concrete. Walls: common brick, 8\" tongue and groove pine for partition." "Furnace and water heater not shown (as on the sheet)."
+  notes "Floors: 3 3/8\" tongue and groove in living room, dining room and bedrooms; painted tongue and groove on porches; vinyl in kitchen and bathroom." "Walls: paint on bead board in all rooms except east bedroom (paneling). Ceiling: bead board; 12\" sq fiberboard in dining room and east bedroom."
+  title { project "Harriman Cottage" drawn_by "ArchLang RM9.28 benchmark" number "HABS NC-407-AA sheet 2" }
+}
