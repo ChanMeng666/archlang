@@ -313,7 +313,7 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
     throw new Error("PDF export needs the optional dependency 'pdfkit'. Install it: npm install pdfkit");
   }
 
-  const { theme, sizes, bounds: b } = scene;
+  const { theme, bounds: b } = scene;
   // Per-side margins from the shared chrome layout (match scene.width/height).
   // `toScene` already computed the layout; fall back for hand-built Scenes.
   const m = sceneChrome(scene).margin;
