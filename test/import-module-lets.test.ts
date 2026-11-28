@@ -622,9 +622,9 @@ const BASELINE: [string, string][] = [
   ["test/recovery-corpus/two-storey.arch", "8065e049121b8421fd8886c0f8c2a6666979b1eb616580c7f9e6a37e866a7586"], // re-measured for S2 (#362): `W_STAIR_TOO_STEEP`'s hint reworded, nothing else; was 2102a710477b9a23e3eb5a99256840119629b128297515d9603ec459c800ff99; RM1.3a, see ./byte-identity-baseline.ts; RM1.2a review, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was ea270416); CV-F1 (was 98124d8d): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["eval/goldens/accessible-bath.arch", "d92fb8bf1dafde517a579409ff32602a06687a29149d3c2e7e1de69bd4cc4fce"],
   ["eval/goldens/accessible-flat.arch", "3809f58573d9685eb190389ae026bdbafa161dd57bdbf109a90048f4bb3e802a"],
-  ["eval/goldens/against-wall-bath.arch", "5cbed6271d77b30eea6f33b23ddea590b384ffa1ae63073e8dac171e60409c38"], // PS2.11e, see header; CV-F1 (was 731d8f1f): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["eval/goldens/against-wall-bath.arch", "731d8f1fc40ba19a5f431d54a643f236d70e4ae92aca19368cea2a38f29d734e"], // PS2.11e, see header
   ["eval/goldens/anchor-furniture.arch", "3c33e40ffc675247a37cae711308c5484cf740b171f76b5fba2b5b2c137c8a96"], // RM9.6 CV13 (was 9be77fd0): W_TABLE_NO_SEAT reports its table (a table in a home's day room with nothing to sit on); with the rule taken out the old digest returns
-  ["eval/goldens/attach-openings.arch", "20f234810f6d38763e5d25bb3c700dbe66b87cf7432402587c6806603cd7796e"], // PS2.11e, see header; CV-F1 (was 658dd5a6): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["eval/goldens/attach-openings.arch", "658dd5a6589283292b8269548c0f38d01e57503ed244e40cd1084add86c290c1"], // PS2.11e, see header
   ["eval/goldens/bungalow.arch", "8c685c18b9651a339158e040310869881ee190ead53c7309913f86e171c09d71"], // RM1.4: snapping is now reported (eval golden, not edited: W_GRID_SNAPPED x2) (was 4271ab6f); RM1.4: the W_GRID_SNAPPED span points at the written value (was a85eb29f); steps 465 -> 593, +128 = two DIAGNOSTIC_STEPS
   ["eval/goldens/compact-studio.arch", "3117bb82cb95c26d76aa060cd7fe9fa9f039d292956c01339c0548634bfd21f7"], // PS2.11e, see header; CV-F1 (was 36b588ea): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["eval/goldens/core-and-shell.arch", "02099b91f6e8345b81f521102d13728f6183a7721f9f0fb39085a4b443f0f484"], // SR.15 (was d9b566a0); PS2.11e, see header; RM1.4: snapping is now reported (eval golden, not edited: W_GRID_SNAPPED x2) (was b84aa455); RM1.4: the W_GRID_SNAPPED span points at the written value (was e036e8fc); steps 284 -> 412, +128 = two DIAGNOSTIC_STEPS; CV-F1 (was 5a5529c3): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
@@ -673,7 +673,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "eval/fidelity-plans/two-bed-min-area.laundered.arch",
-    "dab5674d34fc12e45fd2384a4615213f64c7da70b69bf3b66bb107df6b1eb5e0", // CV-F1 (was 5d728d9e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+    "5d728d9eb59b4204bc828462cc3a79b299a79f9f26d5d2612acf11c3f4d9b88f",
   ],
   [
     "eval/fidelity-plans/wide-doorways.faithful.arch",

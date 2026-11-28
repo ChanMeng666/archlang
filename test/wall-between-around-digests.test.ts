@@ -24,9 +24,9 @@ const DIGESTS: [string, string][] = [
   // quotes its fixture set (the counter's placement would stand in front of the exterior door and
   // raise `W_EXIT_APPROACH_BLOCKED`, which the hint's set verification now re-lints, PS2.17), so it
   // names the fixtures and says why; same code, same span, no new code.
-  ["pairwise-forms", "e44879bd764927e05396a97edb01bff8489737cdef7aed4e63043be3005e571d"], // `centreline_at`, see ./byte-identity-baseline.ts; CV-F1 (was 40e35506): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-  ["beside-walls-from-rooms", "5bf4a8d2164a87607136292198fdce3cccbcd8098312b77f361385dce004a6f2"], // `centreline_at`, see ./byte-identity-baseline.ts; CV-F1 (was 2b099428): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-  ["frames", "f3ffe85d11620b87b988e0b3008491f9b7d27c147b261c8f6e70be14733ff371"], // `centreline_at`, see ./byte-identity-baseline.ts; #367, see test/byte-identity-baseline.ts; AL3a: SVG + lint, see ./byte-identity-baseline.ts; CV-F1 (was d9f1e88d): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["pairwise-forms", "40e355067438606cc04800bd7fddef29300ecaa16a1cf781069ea9aff8605d59"], // `centreline_at`, see ./byte-identity-baseline.ts
+  ["beside-walls-from-rooms", "2b099428e6ddc133abf357450a697883b156a28ad3d4fdb767109996faf963c3"], // `centreline_at`, see ./byte-identity-baseline.ts
+  ["frames", "9538cf26fe21ec3d6aa84a4799f42a9a2bd07612029ae5f27376ae6696836df8"], // `centreline_at`, see ./byte-identity-baseline.ts; #367, see test/byte-identity-baseline.ts; AL3a: SVG + lint, see ./byte-identity-baseline.ts; CV-F1 (was d9f1e88d): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["widen-4000", "c728d0c567f3b3b116fd00b8870ae67ff5ca525f490f51d7d1dae511ab77e3e3"], // `centreline_at`, see ./byte-identity-baseline.ts
   ["widen-4500", "867ccff0da3eb30c562df83da26c5ef86835cd62e16486efe3fdf61f3d91e0a2"], // `centreline_at`, see ./byte-identity-baseline.ts
   ["refused", "1f4fb408b16b085005e80e9768e4f6b1c4e13e13eb8041750d808a7b622e6328"], // PS2.29: message text only, same code, same span // AF7 (RM-D69): only added related notes (was 7e18b4bf, AF7_MAIN)

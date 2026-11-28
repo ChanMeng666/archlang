@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: CV-F1 round 2 on origin/main 8794a555: the W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hints quote a kitchen's hob between two counters and keep a quoted piece out of a WC's access zone; only that hint text moved (with that quote turned off the old table returns)
+ * Taken: CV-F1 round 3 on 6cd54101 (origin/main a64f8f3d merged): the W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hints quote a kitchen's hob between two counters, keeping main's words; only that hint text moved (with that quote turned off the old table returns)
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -218,7 +218,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/against-wall-bath.arch",
-    "d68dfdf739452cd208e996300b57693762e50f8995606d483091d8b058410e9c",
+    "657558f426d014c540d56fa47a212ef4f40b1e5d58eb602b10ccff40dc5bacd8",
     276,
   ],
   [
@@ -228,7 +228,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/attach-openings.arch",
-    "e7c704e48d78d28f7e51a80bb90e92157c16b9cbc934162ea792be92d90af347",
+    "a249a945c9b78159e3a7155e6d7881970ab8c800dd598229f82e0c6d82536ab7",
     299,
   ],
   [
