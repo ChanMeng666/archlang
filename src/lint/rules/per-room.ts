@@ -41,7 +41,7 @@ import { DEFAULT_RULESET, DOUBLE_BED_MIN_WIDTH_MM, type LintRuleset } from "../r
 import { cite, type RuleKey } from "../rule-ref.js";
 import { innerFaceOfRoomEdge } from "../../fixture-orientation.js";
 import { memoRoomNetAreaMm2, netAreaOmission, storeyNetAreaBands } from "../../analyze/net-area-memo.js";
-import { itemWords, pasteSet, roomDefiningItems } from "../defining.js";
+import { itemWords, pasteSet, roomDefiningItems, withClearances } from "../defining.js";
 import type { PasteFailure } from "../fixture-paste.js";
 
 /** Furniture categories that count as a plumbing fixture for a wet room — derived
@@ -154,7 +154,7 @@ function noFixtureHint(ctx: LintContext, r: RRoom): string {
   // lacking its defining piece, which `W_ROOM_MISSING_DEFINING` reports — a hint that trades
   // one warning for another.
   const items = roomDefiningItems(r);
-  const paste = noFixturePaste(ctx, r);
+  const paste = withClearances(ctx, r, items, noFixturePaste(ctx, r));
   const named = items
     .map((i) =>
       itemWords(i)

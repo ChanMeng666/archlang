@@ -37,13 +37,14 @@ import {
 } from "../analyze.js";
 import type { FurnitureAnchor } from "../ast.js";
 import { defaultFootprint, frontClearanceMm, requiresWall } from "../fixtures-catalog.js";
-import { doorLeaves, sectorIntersectsRect } from "../geometry.js";
+import { doorLeaves, sectorIntersectsRect, segmentsOfWall } from "../geometry.js";
 import { pointInPolygon } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { type BBox, doorLandingRect, rectsOverlap, wallIntrusionDepth } from "../geometry/rect.js";
 import type { RFurniture, RRoom } from "../ir.js";
 import { fmt2 } from "../num-format.js";
-import { clearancesClear } from "./clearance-measure.js";
+import { clearancesClear, roomOf, wcWorld } from "./clearance-measure.js";
+import { wcZoneClear } from "./wc-front-zone.js";
 import type { LintContext } from "./context.js";
 import { WALL_COLLISION_SLACK_MM } from "./measure.js";
 
@@ -120,7 +121,8 @@ export type PasteFailure = "no-wall" | "no-room" | "grid" | "grid-offset" | "squ
  * The statement that places one `category` fixture clear in `room`, or why there is none.
  * `along`/`depth` are the catalogued footprint, and the statement quotes them as they are; the
  * geometry is checked at the size the resolver will actually draw (snapped to the plan grid),
- * and a grid so coarse that it snaps the footprint away quotes nothing.
+ * and a grid so coarse that it snaps the footprint away quotes nothing. With `zone`, the piece also
+ * keeps every WC's access zone in the room clear, both ways (card CV-F1, `wcZoneClear`).
  */
 export function pasteFixture(
   ctx: LintContext,
@@ -128,6 +130,7 @@ export function pasteFixture(
   category: string,
   along: number,
   depth: number,
+  zone = false,
 ): { stmt: string; rect: BBox; rotate: number } | { failure: PasteFailure } {
   const g = ctx.ir.grid;
   const snap = (v: number) => (g > 0 ? Math.round(v / g) * g : v);
@@ -146,7 +149,8 @@ export function pasteFixture(
     box !== undefined &&
     rectInRoomBox(fr, box) &&
     backingWallForRoomEdge(fr, edge, ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs) !== null &&
-    placementClear(ctx, fr, category, rotateForBackEdge(edge));
+    placementClear(ctx, fr, category, rotateForBackEdge(edge)) &&
+    (!zone || zoneClearIn(ctx, room, fr, category, rotateForBackEdge(edge)));
   let walled = false;
   let offGrid = false;
 
@@ -252,4 +256,145 @@ export function pasteFixture(
     }
   }
   return { failure: offGrid ? "grid-offset" : walled ? "no-room" : "no-wall" };
+}
+
+/** Does a piece of `category` at `fr` keep the access zone of every WC in `room` clear, both ways? */
+function zoneClearIn(ctx: LintContext, room: RRoom, fr: BBox, category: string, rotate: number): boolean {
+  const piece = { category, at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, room: room.id } as RFurniture;
+  const mine = ctx.furniture.filter((f) => roomOf(f, ctx)?.id === room.id);
+  return wcZoneClear(piece, mine, wcWorld([], ctx));
+}
+
+/** Is `room` one {@link pasteLandingRun} quotes in: a placed rectangle, whose edges
+ *  `against <room>.<edge>` reads (a relational room is placed before any piece reads it)? */
+export const runRoom = (room: RRoom): boolean => !room.poly && !room.circle && room._unplaced !== true;
+
+/** One footprint a run piece is pasted at: its word and its catalogued `along` × `depth`. */
+export interface RunPiece {
+  word: string;
+  along: number;
+  depth: number;
+}
+
+/**
+ * Statements that stand a cooking surface between two landing worktops on one walled edge of a
+ * rectangular room (card CV-F1; NKBA Kitchen Planning Guidelines, guideline 17: a landing either
+ * side of the hob, 305 mm one side and 381 mm the other): `landing | hob | landing`, each abutting
+ * the next with no gap, every piece CHECKED as {@link pasteFixture} checks one (on the room's floor,
+ * backed by a wall, {@link placementClear} with the pieces before it standing). Each is quoted
+ * `against <room>.<edge> offset <mm>`, whose position the resolver takes as written (the offset is
+ * not snapped; the size is, so the run is laid out at the snapped sizes and quotes the catalogued
+ * ones, as {@link pasteFixture} does). The form is quoted only where the resolver accepts it: the
+ * walls on the edge line over each piece's span stand on the line, all of one thickness, none
+ * `open between` or coming out, and cover the span ({@link againstEdgeBack}).
+ *
+ * Tried edge by edge (top, bottom, left, right: the walled ones), each `landings` footprint in turn
+ * (the same at both ends), the run against the edge's first corner, then its last, then centred.
+ * `null` for a room that is not a placed rectangle ({@link runRoom}: `against <room>.<edge>` reads
+ * the room's own edges), or when no position clears. Bounded by four edges × the footprints × three
+ * positions × three pieces, each one placement check.
+ */
+export function pasteLandingRun(
+  ctx: LintContext,
+  room: RRoom,
+  hob: RunPiece,
+  landings: readonly RunPiece[],
+): { stmts: string[]; rects: (BBox & { rotate: number })[]; pieces: RFurniture[] } | null {
+  if (!runRoom(room)) return null;
+  const g = ctx.ir.grid;
+  const snap = (v: number) => (g > 0 ? Math.round(v / g) * g : v);
+  const rect = { x: room.at.x, y: room.at.y, w: room.size.w, h: room.size.h };
+  const box = ctx.roomRects.get(room.id);
+  if (box === undefined) return null;
+  const face = (edge: RectEdge) => innerFaceOfRoomEdge(rect, edge, ctx.ir.walls, FIXTURE_WALL_TOL_MM, ctx.wallSegs);
+  const H = { ...hob, A: snap(hob.along), D: snap(hob.depth) };
+  if (H.A <= 0 || H.D <= 0) return null;
+  for (const edge of ["top", "bottom", "left", "right"] as const) {
+    if (face(edge) === null) continue;
+    const horizontal = edge === "top" || edge === "bottom";
+    const lo = horizontal ? rect.x : rect.y;
+    const loFace = face(horizontal ? "left" : "top") ?? lo;
+    const hiFace = face(horizontal ? "right" : "bottom") ?? lo + (horizontal ? rect.w : rect.h);
+    const rotate = rotateForBackEdge(edge);
+    for (const land of landings) {
+      const L = { ...land, A: snap(land.along), D: snap(land.depth) };
+      if (L.A <= 0 || L.D <= 0) continue;
+      const len = 2 * L.A + H.A;
+      for (const start of [loFace, hiFace - len, (loFace + hiFace) / 2 - len / 2]) {
+        let here = ctx;
+        const stmts: string[] = [];
+        const rects: (BBox & { rotate: number })[] = [];
+        const pieces: RFurniture[] = [];
+        let s = start;
+        for (const p of [L, H, L]) {
+          const back = againstEdgeBack(ctx, rect, edge, s, s + p.A);
+          if (back === null) break;
+          const near = edge === "top" || edge === "left" ? back : back - p.D;
+          const fr = horizontal ? { x: s, y: near, w: p.A, h: p.D } : { x: near, y: s, w: p.D, h: p.A };
+          if (
+            !rectInRoomBox(fr, box) ||
+            backingWallForRoomEdge(fr, edge, ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs) === null ||
+            !placementClear(here, fr, p.word, rotate)
+          )
+            break;
+          stmts.push(
+            `furniture ${p.word} against ${room.id}.${edge} offset ${fmt2(s + p.A / 2 - lo)} size ${fmt2(p.along)}x${fmt2(p.depth)}`,
+          );
+          rects.push({ ...fr, rotate });
+          const piece = {
+            kind: "furniture",
+            id: `hint-run-${pieces.length + 1}`,
+            category: p.word,
+            at: { x: fr.x, y: fr.y },
+            size: { w: fr.w, h: fr.h },
+            rotate,
+            room: room.id,
+          } as RFurniture;
+          pieces.push(piece);
+          here = { ...here, furniture: [...here.furniture, piece] };
+          s += p.A;
+        }
+        if (pieces.length === 3) return { stmts, rects, pieces };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * The face a piece `against <room>.<edge>` backs onto over its span `s0..s1` along the edge, as the
+ * resolver reads it (`placeAgainstEdge`, `src/elements/furniture.ts`), or `null` where the resolver
+ * would refuse the statement or find no wall: every straight wall segment parallel to the edge within
+ * {@link FIXTURE_WALL_TOL_MM} of its line and overlapping the span stands exactly on the line, none is
+ * `status demolish` or a run declared `open between`, all are of one thickness, and together they
+ * cover the span. The face is the line moved half that thickness into the room.
+ */
+function againstEdgeBack(ctx: LintContext, rect: BBox, edge: RectEdge, s0: number, s1: number): number | null {
+  const horizontal = edge === "top" || edge === "bottom";
+  const c = edge === "top" ? rect.y : edge === "bottom" ? rect.y + rect.h : edge === "left" ? rect.x : rect.x + rect.w;
+  const runs: Array<[number, number]> = [];
+  let t: number | null = null;
+  for (const w of ctx.ir.walls)
+    for (const seg of segmentsOfWall(w)) {
+      if (seg.arc) continue;
+      if (horizontal ? seg.a.y !== seg.b.y : seg.a.x !== seg.b.x) continue;
+      const line = horizontal ? seg.a.y : seg.a.x;
+      if (Math.abs(line - c) > FIXTURE_WALL_TOL_MM) continue;
+      const a = horizontal ? Math.min(seg.a.x, seg.b.x) : Math.min(seg.a.y, seg.b.y);
+      const b = horizontal ? Math.max(seg.a.x, seg.b.x) : Math.max(seg.a.y, seg.b.y);
+      if (Math.min(b, s1) - Math.max(a, s0) <= 0) continue;
+      if (line !== c || w.status === "demolish" || w._derived?.open !== undefined) return null;
+      if (t !== null && seg.thickness !== t) return null;
+      t = seg.thickness;
+      runs.push([a, b]);
+    }
+  if (t === null) return null;
+  runs.sort((p, q) => p[0] - q[0]);
+  let reach = s0;
+  for (const [a, b] of runs) {
+    if (a > reach) break;
+    reach = Math.max(reach, b);
+  }
+  if (reach < s1) return null;
+  return edge === "top" || edge === "left" ? c + t / 2 : c - t / 2;
 }

@@ -688,13 +688,25 @@ the fridge next to the worktop, on one wall. A worktop with no room left in the 
 another wall (the other leg of an L, or across a galley), a 400 mm module when 600 does not fit. A
 use whose required pieces cannot be placed together is left out whole and named in `unresolved`.
 
+Once a room's pieces are proposed, `finish` tries them once more as an upgrade, kept only when it
+holds every piece the first layout holds and raises no code the first layout does not. A kitchen's
+run becomes sink, worktop, stove, a second worktop, then the fridge, so a cook has a landing either
+side of the hob (the NKBA Kitchen Planning Guidelines, guideline 17, ask 12 in, 305 mm, on one side
+and 15 in, 381 mm, on the other; either module is a full landing). Where the room cannot hold that
+run with every piece of the first layout, the fridge included, the first layout is written as it
+was, with the hob landed on one side.
+
 A WC stands with its centreline at least as far from each side face as `W_WC_SIDE_CLEARANCE`
 asks under `accessibility-advisory` (450 mm; [analysis](analysis.md)), the strictest ruleset the
 never-worse check holds. A bathroom or WC that the pieces,
 placed one at a time, would leave empty is tried as whole sets: each position of the pan, with
 the basin and the bath or shower completed around it, the basin also tried against the end of a
 door's approach or of the floor kept in front of the pan. The first set the check accepts is
-written; a room that no set fits stays empty, with the reason.
+written; a room that no set fits stays empty, with the reason. The same upgrade keeps the access
+zone in front of a pan clear, 1100 mm deep from its front and 350 mm either side of its centreline
+(Approved Document M vol 1, Diagram 2.5), up to the nearest wall in it; a basin or a shower may
+stand in it. It moves a bathtub out of the zone where the room holds every piece elsewhere, and
+otherwise leaves the first layout as it was.
 
 - **Fill only.** A room gains pieces only when nothing stands on its floor and nothing is
   declared `in` it. A piece stands on a room's floor when its footprint reaches it; a piece
