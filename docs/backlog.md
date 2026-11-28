@@ -2337,7 +2337,7 @@ the two windings), are an overlap, so two identical L rooms and an L with a rect
 arm raise `W_ROOM_OVERLAP`; a shared edge or vertex still does not, nor does a ring that doubles
 back along the other's edge (it shares the run both ways), nor a ring refused as self-intersecting
 (its caller passes `simple` false). Charges unchanged; no tracked plan's output moves. Residue:
-SR.26a.
+SR.26a (a spike split into short pieces, and the speed of the run test).
 
 `polygonsOverlap` (core geometry) reads two identical polygon outlines, or a rectangle that fills
 one arm of an L, as not overlapping: every vertex and edge midpoint of each ring lies on the other's
@@ -2363,8 +2363,29 @@ reads by the three other cases only (the price of reading a doubled-back ring as
 ring for about 3 B), as two L rooms `(0,0) (4,0) (4,1) (2,1) (2,4) (0,4)` and
 `(2,2) (3,2) (3,1) (4,1) (4,0) (2,0)` (× 1000 mm) do: one fills part of the other's arm and they
 share a partition, about 2 % of the lattice pairs SR.26 fixes. A vertex test like
-`effectiveVertices`'s costs about 27 B more. **Gate:** the residue pin in
-`test/polygon-overlap-flush.test.ts` flips, within the path budget.
+`effectiveVertices`'s costs about 27 B more. For the same reason two identical doubled-back
+outlines read as apart, as on `main`: two `hall` rooms each written `(0,0) (4040,0) (4040,4000)
+(4000,4000) (4000,2000) (2000,2000) (2000,4000) (0,4000)` on a 100 mm grid (the leg snaps to
+nothing), or two L rooms each with a spike `(4000,2000) (4000,4000) (4000,2000)` up one edge.
+
+Two more, from #1077's round-2 review, measured but not fitted within the compiler path's budget
+(SR.26 is +60 B gzip over `main` `43f709cf`, the coordinator's cap about +62 B):
+(1) A spike drawn up the other ring's edge in pieces of `eps` or less and back down in one longer
+edge counts only the way back, so it reads as overlapping where `main` did not: a room
+`(0,0) (4000,0) (4000,2000.6) (4000,2001.2) (4000,2000) (0,2000)` against a room whose edge runs up
+`x = 4000` from `y = 2000` raises `W_ROOM_OVERLAP`, and the same as an outdoor ring raises
+`W_OUTDOOR_OVERLAPS_ROOM` (also an arc-edged room, whose threshold is its sagitta). The fix: a run
+with the interiors on opposite sides vetoes past `VERTEX_EPS`, one on the same side counts past
+`max(eps, VERTEX_EPS)`. It makes those plans match `main` and costs +15 B (+75 B in all).
+(2) Speed: the run test reads `collinearOverlapLength`, two hypots and a call, on every edge pair in
+the window, so where many pairs are read it costs more than the 140 ns a step
+`RING_READS_PER_STEP` assumes: two combs of 200 teeth slanting along (1,1), interleaved half a
+pitch apart, about 700 ns a step (about 100 on `main`); an identical 720-gon about 220 (about 80);
+zigzag slabs a few mm apart about 120 (about 25). A rejection before the call, when `cross3` puts
+`b1` more than `VERTEX_EPS` off `a`'s line by `a`'s taxicab length, takes them to about 165, 95 and
+35 ns, and costs +19 B (+79 B in all; both fixes +94 B). The step charges are unchanged either way.
+The patch for both is in #1077's description.
+**Gate:** the residue pins in `test/polygon-overlap-flush.test.ts` flip, within the path budget.
 
 ### SR.27 · `W_AREA_AS_LENGTH` residue (#1006) — `todo`
 

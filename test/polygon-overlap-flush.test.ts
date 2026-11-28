@@ -3,11 +3,12 @@
  * on the other's boundary (backlog SR.26). Two identical outlines and a rectangle filling one arm
  * of an L overlap; two rings that share only an edge or a vertex do not, and neither does a ring
  * that doubles back along the other's edge (a spike, a back-track), which the compiler accepts as
- * its effective ring. For each pair in the table the answer is the same whichever ring comes
- * first and whichever way each winds, at every `eps` below (0 included); under the eight quarter
- * turns and mirrors and three moves; and, all but the back-track, at the four other angles below.
- * These are the cases pinned, not a claim about every ring. `test/helpers/interiors-meet.ts` decides each case by
- * area, sharing none of the function's cases.
+ * its effective ring; a spike drawn in pieces of `eps` or less is a pinned residue (SR.26a). For
+ * each pair in the table the answer is the same whichever ring comes first and whichever way each
+ * winds, at every `eps` below (0 included); under the eight quarter turns and mirrors and three
+ * moves; and, all but the back-track, at the four other angles below. These are the cases pinned,
+ * not a claim about every ring. `test/helpers/interiors-meet.ts` decides each case by area,
+ * sharing none of the function's cases.
  */
 
 import { describe, expect, it } from "vitest";
@@ -60,6 +61,9 @@ const CASES: Array<[string, Point[], Point[], boolean]> = [
     ring(500, 2000, 1000, 1000, 1500, 500),
     false,
   ],
+  // Two triangles meeting only at (500,500), an edge of each continuing the other's along y = x:
+  // the end-to-end residue is ~1e-13 mm, so even at eps 0 they share no run.
+  ["triangles meeting only at a vertex", ring(0, 0, 500, 500, 0, 1000), ring(500, 500, 1500, 1500, 400, 1500), false],
 ];
 /** Every `eps` a caller passes, 0 included. */
 const EPS = [1, 0.5, 0, VERTEX_EPS];
@@ -181,6 +185,25 @@ describe("W_ROOM_OVERLAP on flush polygon rooms (SR.26)", () => {
     expect(c).not.toContain("W_ROOM_OVERLAP");
   });
 
+  it("residue: a spike up the other room's edge in pieces under eps reads as overlapping", () => {
+    // A 0.6 mm step up `x = 4000` and a 1.2 mm step back: only the way back is a run past `eps`, so
+    // it reads as one on the same side. On main the plan reports nothing. Pinned as it stands so the
+    // fix (an opposite-side run vetoing past `VERTEX_EPS`, `docs/backlog.md` SR.26a) flips it.
+    const split = "  room id=a polygon (0,0) (4000,0) (4000,2000.6) (4000,2001.2) (4000,2000) (0,2000) uses living";
+    const over = "  room id=b polygon (4000,2000) (6000,2000) (6000,4000) (0,4000) (0,2500) (4000,2500) uses kitchen";
+    expect(codes(`${split}\n${over}`)).toContain("W_ROOM_OVERLAP");
+    expect(codes(`  room id=a at (0,0) size 4000x2000 uses living\n${over}`)).not.toContain("W_ROOM_OVERLAP");
+  });
+
+  it("a room refused as self-intersecting reports that alone, as on main", () => {
+    // Its ring shares an edge with the neighbour on the side its signed area would claim; the
+    // caller passes `simple` false, so only the refusal is reported.
+    const bowtie = "  room id=a polygon (0,0) (4000,0) (1000,3000) (3000,3000)";
+    const next =
+      "  room id=b polygon (1000,3000) (3000,3000) (3000,3500) (5000,3500) (5000,1000) (6000,1000) (6000,4500) (1000,4500)";
+    expect(codes(`${bowtie}\n${next}`)).toEqual(["E_ROOM_POLY_SELF_INTERSECT"]);
+  });
+
   it("an L whose leg doubles back along the notch room's edge does not, as on main", () => {
     // The 40 mm leg snaps to 0 on the 100 mm grid, or a parameter makes it 0: the hall's ring then
     // runs up the study's edge and back down it, and the ring the compiler accepts is the L.
@@ -208,6 +231,16 @@ describe("W_OUTDOOR_OVERLAPS_ROOM and finish on flush outlines (SR.26)", () => {
     const patio =
       "  outdoor id=patio patio polygon (4000,0) (4000,1500) (4000,500) (4000,4000) (0,4000) (0,6000) (6000,6000) (6000,0)";
     expect(lintCodes(`${room}\n${patio}`)).not.toContain("W_OUTDOOR_OVERLAPS_ROOM");
+  });
+
+  it("residue: a patio ring spiking up the house's edge in pieces under eps reads as overlapping", () => {
+    // As the room pair above (SR.26a): main reports nothing; the fix flips this pin.
+    const home =
+      "  room id=house polygon (4000,2000) (6000,2000) (6000,4000) (0,4000) (0,2500) (4000,2500) uses living";
+    const split = "  outdoor id=patio patio polygon (0,0) (4000,0) (4000,2000.6) (4000,2001.2) (4000,2000) (0,2000)";
+    expect(lintCodes(`${home}\n${split}`)).toContain("W_OUTDOOR_OVERLAPS_ROOM");
+    const clean = "  outdoor id=patio patio polygon (0,0) (4000,0) (4000,2000) (0,2000)";
+    expect(lintCodes(`${home}\n${clean}`)).not.toContain("W_OUTDOOR_OVERLAPS_ROOM");
   });
 
   it("finish furnishes a bedroom whose ring has a spike along the study's edge, as on main", () => {

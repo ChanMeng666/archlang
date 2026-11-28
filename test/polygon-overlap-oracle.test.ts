@@ -252,7 +252,8 @@ describe("the windowed exact ring test answers as the whole-ring test did", () =
     expect(hits).toBeGreaterThan(floorAt(500));
     expect(misses).toBeGreaterThan(floorAt(500));
     // Every confirmed pair, in each order and winding, at each scale and eps, reached the fix's arm
-    // and the area oracle agreed; the generated runs add theirs at FC_SCALE 1. Not vacuous at 0.25.
+    // and the area oracle agreed. The fixed pairs alone meet the floor (the seeded generated runs
+    // reach none), so it holds at every FC_SCALE, 0.25 included.
     expect(shared).toBeGreaterThanOrEqual(CONFIRMED.length * 3 * 3 * EPS.length);
   }, 120_000);
 

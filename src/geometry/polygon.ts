@@ -456,8 +456,10 @@ export function rectInsidePolygon(r: BBox, ring: readonly Point[]): boolean {
  * the budget's own rate: {@link import("../expr.js").MAX_EVAL_STEPS} is set on a loop iteration of
  * 14 steps in 2 µs, about 140 ns a step, and a read is a few comparisons with no allocation, 6 to
  * 20 ns over staircases, combs and round rooms alike. {@link polygonsOverlap}'s edge pairs also
- * measure a shared run (SR.26), which takes its worst case, two zigzag slabs a few mm apart whose
- * every pair is read, to about 120 ns a step, still under the rate. A count, never a time.
+ * measure a shared run (SR.26), which costs over the rate where many pairs are read: two combs of
+ * 200 teeth slanting along one direction, interleaved half a pitch apart, read at about 700 ns a
+ * step (about 100 ns before), an identical 720-gon about 220 ns, zigzag slabs a few mm apart about
+ * 120 ns (backlog SR.26a). A count, never a time.
  */
 export const RING_READS_PER_STEP = 14;
 
@@ -568,9 +570,11 @@ function containmentReads(a: readonly Point[], b: readonly Point[], wa: Windowed
  * on the same side of every one (backlog SR.26: two identical outlines, or a rectangle filling one
  * arm of an L, have every vertex and midpoint on the other's boundary). The side is read from the
  * run's direction in each ring and the two windings: two rooms either side of a partition share
- * it running opposite ways when they wind alike. A ring that doubles back on one line (a spike, a
- * back-track, a repeated vertex: what {@link effectiveVertices} drops) shares such a run both
- * ways, so it reads as the effective ring the compiler accepts would, or as apart. A winding is
+ * it running opposite ways when they wind alike. A ring that doubles back on one line (a spike or
+ * a back-track, whose vertices {@link effectiveVertices} drops) shares such a run both ways, so
+ * it reads as the effective ring the compiler accepts would, or as apart, when each way is longer
+ * than `eps`. A spike drawn up in pieces of `eps` or less and back in one longer edge counts only
+ * the way back, and can read as overlapping (backlog SR.26a). A winding is
  * read only when the caller passes `simple` (a ring refused as self-intersecting has none). The
  * run says nothing of depth: a sliver thinner than `eps` along a shared run reads as overlapping,
  * as a shallow crossing does (backlog SR.26a). Each case reads only what reaches the window the
