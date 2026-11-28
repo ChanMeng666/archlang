@@ -21,6 +21,7 @@ import {
 } from "./geometry.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
 import { roomCorners } from "./geometry/room-ring.js";
+import { PointInterner, wallBand, type BandFaces } from "./geometry/band.js";
 import type { Point } from "./ast.js";
 import { SIDE_NORMAL } from "./algebra/d4.js";
 
@@ -70,7 +71,8 @@ export interface SideGeom {
  * centerline as `cross = c0 + m·(along − a0)` over the along-span `[lo,hi]`, plus
  * `faceOff` — how far the OUTER face sits from that centerline **measured on the cross
  * axis**. A line of slope `m` offset perpendicularly by `h` moves by `h·√(1+m²)` on the
- * cross axis, so that factor is exact, not an approximation.
+ * cross axis, so that factor is exact, not an approximation — for the INFINITE line.
+ * The finite wall's faces end where its drawn band ends, which is what `faces` holds.
  */
 export interface ProfileSeg {
   lo: number;
@@ -79,6 +81,9 @@ export interface ProfileSeg {
   c0: number;
   faceOff: number;
   m: number;
+  /** The segment's two DRAWN faces, each `[along, cross]` of one end then the other: the
+   *  mitred, bevelled or capped faces its wall's {@link wallBand} draws for it. */
+  faces: number[][];
 }
 
 /**
@@ -110,17 +115,21 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
   const crossOf = (p: Point): number => (axis === "h" ? p.y : p.x);
   const profile: FacadeProfile = { segs: [], curves: [] };
   for (const w of walls) {
-    for (const s of segmentsOfWall(w)) {
+    // The segments that have a band, each with its own two faces, index for index. A wall with
+    // no band (no positive thickness) is a resolve error and never reaches a drawing.
+    const f: BandFaces = {};
+    wallBand(w, new PointInterner(), f);
+    f.segs?.forEach((s, i) => {
       if (s.arc) {
         // Closed-form band extremes (endpoints + any axis extreme inside the sweep),
         // so the bulge is inside the declined span, not just the chord.
         const pts = [s.a, s.b, ...segmentFaceExtremes(s, s.thickness)].map(alongOf);
         profile.curves.push({ lo: Math.min(...pts), hi: Math.max(...pts) });
-        continue;
+        return;
       }
       const a0 = alongOf(s.a);
       const dAl = alongOf(s.b) - a0;
-      if (dAl === 0) continue; // perpendicular to this axis: no cross value at a given `along`
+      if (dAl === 0) return; // perpendicular to this axis: no cross value at a given `along`
       const m = (crossOf(s.b) - crossOf(s.a)) / dAl;
       profile.segs.push({
         lo: Math.min(a0, a0 + dAl),
@@ -129,8 +138,13 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
         c0: crossOf(s.a),
         faceOff: (s.thickness / 2) * Math.sqrt(1 + m * m),
         m,
+        // A straight segment's faces are lines.
+        faces: [f.plus![i]!, f.minus![i]!].map((x) => {
+          const { a, b } = x as { a: Point; b: Point };
+          return [alongOf(a), crossOf(a), alongOf(b), crossOf(b)];
+        }),
       });
-    }
+    });
   }
   return profile;
 }
@@ -306,17 +320,29 @@ export function probeSide(walls: RWall[], ext: Bounds, side: Side): { line: numb
  * bounding-box midpoint. Falling back to the extent edge — the ROOM boundary, a wall
  * thickness or more inside the outermost leg — would offset every chain on that side
  * from a line inside the wall, landing the innermost chain on the outer leg's face. Reading the outline puts the baseline where the building
- * actually ends. Evaluated per segment at its clipped ends: a straight line's cross
- * coordinate is linear along it, so its extremes are at the ends. A curve contributes
- * nothing (its face is not a line); `base` still bounds the answer from inside.
+ * actually ends.
+ *
+ * A segment takes part when its centreline reaches into `[lo,hi]`, as it always did. It is then
+ * read on its own two DRAWN faces ({@link ProfileSeg.faces}), each clipped to the span and
+ * evaluated at the clipped ends, ON the face: a straight face's cross coordinate is linear along
+ * it, so its extremes are there. Only a segment's own faces count, so how walls are grouped into
+ * statements, and where a run has a vertex, change nothing. The span is widened by the mitre
+ * limit (`reach`), because the measured span is in centreline (or room) terms and a corner's
+ * mitre stands up to that far beyond its vertex; an axis-parallel face reads `c0 ± h` wherever
+ * it is clipped, so an orthogonal plan reads exactly what it always did. The face LINE is never
+ * extended past the wall's end: exact only for an infinite line, on a wall nearly perpendicular
+ * to the axis it landed metres away (RM9.37). A curve contributes nothing (its face is not a
+ * line); `base` still bounds the answer from inside.
  */
 function outlineOuter(profile: FacadeProfile, out: 1 | -1, lo: number, hi: number, base: number): number {
   let best = out * base;
   for (const s of profile.segs) {
-    const a = Math.max(s.lo, lo);
-    const b = Math.min(s.hi, hi);
-    if (!(b > a)) continue;
-    for (const v of [a, b]) best = Math.max(best, out * (s.c0 + s.m * (v - s.a0)) + s.faceOff);
+    for (const [a1, c1, a2, c2] of s.faces) {
+      const u = Math.max(lo, Math.min(a1!, a2!));
+      const w = Math.min(hi, Math.max(a1!, a2!));
+      if (u <= w)
+        for (const v of [u, w]) best = Math.max(best, out * (c1! + ((c2! - c1!) * (v - a1!)) / (a2! - a1! || 1)));
+    }
   }
   return out * best;
 }
