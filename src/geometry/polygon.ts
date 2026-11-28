@@ -457,7 +457,7 @@ export function rectInsidePolygon(r: BBox, ring: readonly Point[]): boolean {
  * 14 steps in 2 µs, about 140 ns a step, and a read is a few comparisons with no allocation, 6 to
  * 20 ns over staircases, combs and round rooms alike. {@link polygonsOverlap}'s edge pairs also
  * measure a shared run (SR.26), which takes its worst case, two zigzag slabs a few mm apart whose
- * every pair is read, to about 115 ns a step, still under the rate. A count, never a time.
+ * every pair is read, to about 120 ns a step, still under the rate. A count, never a time.
  */
 export const RING_READS_PER_STEP = 14;
 
@@ -602,7 +602,7 @@ export function polygonsOverlap(
       // A run of rounding (edges meeting end to end on one line) is no run, whatever `eps` is. One
       // side: alike windings with the edges running alike, or opposite ones with them opposed.
       if (collinearOverlapLength(a1, a2, b1, b2, VERTEX_EPS) > Math.max(eps, VERTEX_EPS))
-        runs |= turns * ((a2.x - a1.x) * (b2.x - b1.x) + (a2.y - a1.y) * (b2.y - b1.y)) > 0 ? 1 : 2;
+        runs |= ((a2.x - a1.x) * (b2.x - b1.x) + (a2.y - a1.y) * (b2.y - b1.y)) * turns > 0 ? 1 : 2;
     }
   }
   chargeRingReads(containmentReads(a, b, wa, wb));

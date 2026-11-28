@@ -359,7 +359,7 @@ export function checkRoomOverlaps(
       roomRing(r2),
       Math.max(1, roomRingSag(r1), roomRingSag(r2)),
       !!(r1.edges || r2.edges),
-      !(r1._ringRefused || r2._ringRefused),
+      !r1._ringRefused && !r2._ringRefused,
     );
   };
   /** The classes overlapping class `c` (itself included when its members overlap one

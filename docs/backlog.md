@@ -2355,12 +2355,16 @@ or midpoint is strictly inside, so neither `main` nor SR.26 reports `W_ROOM_OVER
 edge that leaves such a vertex more than `eps` into the side of the edge the other ring's winding
 fills. A prototype answered as an area oracle (`test/helpers/interiors-meet.ts`) on 590,260
 lattice pairs, but with the edge-box prefilter it needs for speed it took the compiler path to
-+176 B gzip over `main`, against 146 B of headroom, where SR.26 alone is about +60 B. Also left
++176 B gzip over `main`, against 146 B of headroom, where SR.26 alone is +58 B. Also left
 here: a shared run, like a proper crossing, does not measure depth, so a sliver thinner than `eps`
 along a run both rings share (a room `(0,0) (4000,0) (6000,3000) (4000,0.5) (0,0.5)` over a
 4000×3000 room at the origin) reads as overlapping; a pair whose shared runs fall on both sides
-(an S-shaped ring along a straight edge) reads by the three other cases only. **Gate:** the residue
-pin in `test/polygon-overlap-flush.test.ts` flips, within the path budget.
+reads by the three other cases only (the price of reading a doubled-back ring as its effective
+ring for about 3 B), as two L rooms `(0,0) (4,0) (4,1) (2,1) (2,4) (0,4)` and
+`(2,2) (3,2) (3,1) (4,1) (4,0) (2,0)` (× 1000 mm) do: one fills part of the other's arm and they
+share a partition, about 2 % of the lattice pairs SR.26 fixes. A vertex test like
+`effectiveVertices`'s costs about 27 B more. **Gate:** the residue pin in
+`test/polygon-overlap-flush.test.ts` flips, within the path budget.
 
 ### SR.27 · `W_AREA_AS_LENGTH` residue (#1006) — `todo`
 
