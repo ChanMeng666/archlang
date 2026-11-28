@@ -152,22 +152,22 @@ const BASELINE: [string, string][] = [
   ["e33e9923337208c91bf7093a0fa63040f132db455f3e3e85d584740a18a8f611", "examples/accessible.arch"],
   ["bd2c1700c1e9cb50319e4a48b4de1f4003feca5e70bcd99635a2f72dbf6ad332", "examples/aquarium.arch"],
   ["90680592ce7aef9b99598ec8e547044bedf53cebf2edbf890d7fac8db64763ef", "examples/attached.arch"],
-  ["199a5fd1b547984cb93e2302d7d896516c3ab4ebb5b09266f5d78c1f24480cee", "examples/bungalow.arch"], // CV13 (was 6f42bf9e): example source edited (chairs added)
+  ["889d376c2a77586c4c2ed52d4699cc17b2153afad67d1da5d8b7c0ff05659718", "examples/bungalow.arch"], // CV13 (was 6f42bf9e): example source edited (chairs added); CV11-examples (was 199a5fd1): example source edited (hob landings added)
   ["d49a6cfcf374789298424d6d76f4615d5d1bc2c72367ca8a5dc4444bd7521447", "examples/classroom-block.arch"],
   ["c442a6f4db56c04ac6c2e9c4db6d5efa0ac24fa28bec2847199d4308a9a3cedb", "examples/clinic.arch"],
-  ["eaa167d41d7272aaae9866cfd38f24392fb9cb768640f0c8efb0d13cb5fac7b0", "examples/corner-cafe.arch"],
-  ["c6b64e3fa5815d6b9cbeb2e272f64c23d973fbb059c83ea6e57cc41d9b7195f2", "examples/courtyard-family.arch"], // CO.1: the example writes its snapped `against` size out (+14 bytes), so only spans and the steps of the written clauses (+2) moved; see the header (was 64e5593c)
+  ["c89b00983d63f3019777be750028bd6b96978bb0719a10c9ce2788e8b45e8552", "examples/corner-cafe.arch"], // CV11-examples (was eaa167d4): example source edited (hob landings added)
+  ["23932c7838d173f4504245fc9da1fed3e6c0810db3782841c89f49b092027671", "examples/courtyard-family.arch"], // CO.1: the example writes its snapped `against` size out (+14 bytes), so only spans and the steps of the written clauses (+2) moved; see the header (was 64e5593c); CV11-examples (was c6b64e3f): example source edited (hob landings added)
   ["5f557f7ac891e6d732cbcc24ac46b5b337beda47a890eba2528dc8998f8e1efb", "examples/courtyard-house.arch"], // CV13 (was e9866c6c): example source edited (chairs added)
   ["fcb5a98c9bf892177daef2174831cb56be4314d6c9ac66526b1046cd6618438b", "examples/furnished-flat.arch"],
   ["5ebdd5ec17e7e29eeab8413c31506ebca7b1afc26168d4455e29ddf45d4f65a5", "examples/gallery-l.arch"],
-  ["6b0d83c3fb0f9404d411550ed3454f988c19ab8bac61fe7cd84108b35caa51b0", "examples/garden-house.arch"], // RM1.3b, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; CO.1: the example writes its 2 snapped `against` sizes out (+26 bytes), so only spans and the steps of the written clauses (+8) moved; see the header (was dd673d71); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 6d595522)
-  ["8be510d3825258cde0ae8e0030e44a2b76be0741860e9cc20da7720e5648586a", "examples/garden-loft.arch"], // CV13 (was e9080ba7): example source edited (chairs added)
+  ["33be580d38bddc3bfd3aebc26f2db9ad5db1e130b1a01ad93f5a7188caa7bc5b", "examples/garden-house.arch"], // RM1.3b, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; CO.1: the example writes its 2 snapped `against` sizes out (+26 bytes), so only spans and the steps of the written clauses (+8) moved; see the header (was dd673d71); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 6d595522); CV11-examples (was 6b0d83c3): example source edited (hob landings added)
+  ["5d67760247e027e335abeba6095c01cb59003ab00d3ec073ddc2feaba72f9a8e", "examples/garden-loft.arch"], // CV13 (was e9080ba7): example source edited (chairs added); CV11-examples (was 8be510d3): example source edited (hob landings added)
   ["a2205a1c25e2672c70547350b948efd67b2fbf8e23df25958fc41ce842b5b18e", "examples/hexagon-pavilion.arch"], // CV13 (was 6544b4c8): example source edited (chairs added)
-  ["2ddd96e738e9da1d90156ff2b724e5e8bb3b6818829d3da84819fa353678ff3b", "examples/hillside-villa.arch"], // RM1.3b, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; CO.1: the example writes its 3 snapped `against` sizes out (+40 bytes), so only spans and the steps of the written clauses (+12) moved; see the header (was 6a0a3529); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was c9f89e9a)
+  ["76efa267106c31e24b7f2c3ec7c12652be89fa25f9c1241654eeb862db941fe5", "examples/hillside-villa.arch"], // RM1.3b, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; CO.1: the example writes its 3 snapped `against` sizes out (+40 bytes), so only spans and the steps of the written clauses (+12) moved; see the header (was 6a0a3529); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was c9f89e9a); CV11-examples (was 2ddd96e7): example source edited (hob landings added)
   ["943cb8dbb7c0438d4f7d62160dafba83a6861b912a5c8cbf70db47e11ec80be7", "examples/imports.arch"],
-  ["5ab98e5edbb819a917045eeeec6448af5fbb7d08837f644769b75274e744fbc8", "examples/knob-flat.arch"],
-  ["d454b14329c3e568cb56b2f00143521457a1c90a2095ce46aca979651e5091a9", "examples/laneway-house.arch"], // CV13 (was 9613d624): example source edited (chairs added)
-  ["9cb4907a94ed6c2246b5a4b7d22689f30da10bca12c2fdbcec5b2ba07a551cf4", "examples/library.arch"],
+  ["031d0893f301ebedf5d907fb00434525c9f51b549321cf3982a578e45c1eb0a8", "examples/knob-flat.arch"], // CV11-examples (was 5ab98e5e): example source edited (hob landings added)
+  ["3c4bff53df0fdf4e229cdbd6d92fe0ae1766223b158a0e2a04f3a1c97d3e32ab", "examples/laneway-house.arch"], // CV13 (was 9613d624): example source edited (chairs added); CV11-examples (was d454b143): example source edited (hob landings added)
+  ["92bba712706c0275d6987fa24d48de7f881306354a9025c98a0ee2fe4a964640", "examples/library.arch"], // CV11-examples (was 9cb4907a): example source edited (hob landings added)
   ["cff60bd4ed0f2ed238f0837b5d0a51193d69f1cc46956891b8b5af3db846c21f", "examples/materials.arch"],
   ["289fb16b2c4e880275b772afb4a730decc12702d72cb286b0fcd7ac97579be97", "examples/museum-wing.arch"],
   ["e19d0a54eaff1473ea28e9df9fb6cf32702ab4db9246f8e038b08de75664eded", "examples/museum-wings.arch"],
@@ -175,17 +175,17 @@ const BASELINE: [string, string][] = [
   ["232be7cd74316c370773ffc6c75d17076cbffdd4ba37df3a9b3c3cf3c3b9a6c2", "examples/one-room.arch"],
   ["3db8c2ad95fdbed22f538d47519d500e27e08e5a600dfbe18292ed99ff24b169", "examples/parametric.arch"],
   ["a599080fd1894b11ac3da49e83a604f29f4ba1d0a8a667a4360f6db543b197e5", "examples/practice-office.arch"],
-  ["02918cde41f10b126dee8f4a0a847c25168eead83c4be59553b88acabb47bd00", "examples/relational.arch"],
-  ["b21d357f71c9f44a16d965987eabf1f6665b1c7cdaadcb50e5a6a8e38f798969", "examples/remodel.arch"], // SR.15 (was 478656af); CO.1: the example writes its snapped `against` size out (+13 bytes), so only spans and the steps of the written clauses (+2) moved; see the header (was a4a2014e); CV13 (was 0e04f3b7): example source edited (chairs added)
+  ["4fae5c1b027b19fc1d707004fde0c9fb5830b882525ae187775eba76cbe4eda3", "examples/relational.arch"], // CV11-examples (was 02918cde): example source edited (hob landings added)
+  ["08a0c547ec06df3c9800e735843a5a69cdea611e35dc51d2cafd0e91fec6f3e9", "examples/remodel.arch"], // SR.15 (was 478656af); CO.1: the example writes its snapped `against` size out (+13 bytes), so only spans and the steps of the written clauses (+2) moved; see the header (was a4a2014e); CV13 (was 0e04f3b7): example source edited (chairs added); CV11-examples (was b21d357f): example source edited (hob landings added)
   ["76ddb8d12efbead64517024344615685c65b65652b9ab457851117796db72f6d", "examples/sheet-notes.arch"],
-  ["f6a6a81fa57cd5183bfbb7c607bdb9599ddf2eebfbc657c0cc4e69c7c0bcae7a", "examples/studio.arch"],
-  ["4cf26b4a1904c5041ee1f653efbbf549f487e90af5bed197628d93fe5bdd55ce", "examples/terrace-row.arch"], // CV08 (was bd6056a8): example source edited (sofa turned to face the room)
+  ["d759d713cae906bc16dbb85836fac9ceb2cd7e7ed18cd50a480483f219134bcf", "examples/studio.arch"], // CV11-examples (was f6a6a81f): example source edited (hob landings added)
+  ["942b3fd868d638aebc6224265ce1ff108bceb4a73f93c4a72863aba1f362d01b", "examples/terrace-row.arch"], // CV08 (was bd6056a8): example source edited (sofa turned to face the room); CV11-examples (was 4cf26b4a): example source edited (hob landings added)
   ["503b89ecf0ca78f6c1100f1fd059c0b63080a9bdb3b9401c675c74971816cd21", "examples/themed.arch"],
-  ["1a78c5532e6c4bb783da712f6f27c83f5c771765278ec8552940d4f73e32beaa", "examples/tiny-house.arch"],
-  ["a45a94dfe137be6cf35965d9b5b8c0e9f64eb6da40894da4e0a3065d8e7e640e", "examples/townhouse.arch"], // RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV13 (was efcb311a): example source edited (chairs added); CV08 (was 8643a4e3): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was b217f543)
+  ["b54a0d009fbf92733b7b57f67d8744fea7413327588db5f664ecec2842aa3364", "examples/tiny-house.arch"], // CV11-examples (was 1a78c553): example source edited (hob landings added)
+  ["293bacd164e70983229ebc51e25dd196af2827c23c5c4b77c63c83686d660d7c", "examples/townhouse.arch"], // RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV13 (was efcb311a): example source edited (chairs added); CV08 (was 8643a4e3): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was b217f543); CV11-examples (was a45a94df): example source edited (hob landings added)
   ["0fd9ba46a50b7e9438b7f3be5472c52c44a58219a29f22b493f3bd653766a971", "examples/transit-hall.arch"],
-  ["6fa4bd1d0de5cc6aa3bc3434687929ece4ac4052356462caecb5e55109480d6a", "examples/two-bed.arch"], // CO.1: the example writes its snapped `against` size out (+13 bytes), so only spans and the steps of the written clauses (+2) moved; see the header (was f220acec); CV13 (was ea10c4f2): example source edited (chairs added)
-  ["9c3489d30cb4bcdea2d3ef3272820bba64eee730f4123585e19f4be3a440ccf3", "examples/two-storey.arch"], // RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts
+  ["b1114a973b05aa556d7f747d4a86dd8256122bbf0f1a7553c1b70a2807f7c884", "examples/two-bed.arch"], // CO.1: the example writes its snapped `against` size out (+13 bytes), so only spans and the steps of the written clauses (+2) moved; see the header (was f220acec); CV13 (was ea10c4f2): example source edited (chairs added); CV11-examples (was 6fa4bd1d): example source edited (hob landings added)
+  ["4c364a6f6169ba9f6e2cfad5c41df2a66d5fc580b96eaddbe298dc286756204e", "examples/two-storey.arch"], // RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV11-examples (was 9c3489d3): example source edited (hob landings added)
   ["429d048d147ff95c56bf15fe655fb6a2e7870b21b111d82109e7d9fbc25a8655", "test/fixtures/axes-grid.arch"],
   ["8b201a108d4f8cf901579b200c92b809000d77b9550cda3e092994c09fbba1d5", "test/fixtures/chain30.arch"],
   ["c08051d0ac804cb6ddbc6d6a073934ce248aab2951f1b3bcbb05e242ec1f4c22", "test/fixtures/dense-bays.arch"],
@@ -203,16 +203,16 @@ const BASELINE: [string, string][] = [
   ["143ddd7bfd82d51b4527ba8607803a99e38c4f1bd4997d9cf8acf95fb216e29d", "test/fixtures/storeys-eaves-overflow.arch"], // RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts
   ["5febcfb91b9a3e7bc23705df313a0ac218fb64f35aae5a19b607b313ddca79fb", "test/fixtures/zones-levels.arch"], // RM9.2, see ./byte-identity-baseline.ts
   ["ee9f057b82b717e4b7c0753daef62a2baa9b3df5c5d8aa617079c3dedce0081e", "test/fixtures/zones-wings.arch"],
-  ["61565f3850374e2db98b80a12890579d8899928f2e32c7ddc45fb5b43169f7c9", "test/walls-from-rooms/relational.arch"], // AF9 (was edc62a57): under `accessibility-advisory` (a 450 mm landing) `W_DOORWAY_BLOCKED` gains a maybe-incorrect move of the door; SVG, describe(), the diagnostics, the default lint() and the steps are unchanged, and with that fix taken out the old digest returns
-  ["beff13e3b3255103bc80d0698d9bf7b9052f66bf78bf8d0626033bfeeb02adc5", "test/walls-from-rooms/studio.arch"],
-  ["ede95165106807f3d77fd531424fea9645eaedddf4078c98907567eb5aba5cdd", "test/walls-from-rooms/two-bed.arch"], // CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header (was cd33c0b4); CV13 (was 4a1ab38e): twin source edited (the two chairs examples/two-bed gained)
+  ["0c876e28d4300f779415176fb05d5a23a8585e2763daddd7b271c74769e45b22", "test/walls-from-rooms/relational.arch"], // AF9 (was edc62a57): under `accessibility-advisory` (a 450 mm landing) `W_DOORWAY_BLOCKED` gains a maybe-incorrect move of the door; SVG, describe(), the diagnostics, the default lint() and the steps are unchanged, and with that fix taken out the old digest returns; CV11-examples (was 61565f38): example source edited (hob landings added)
+  ["a16ae0e5e763ae4dd247be0a7797ed7d1c594cebfba0933670e011dafefbcc4d", "test/walls-from-rooms/studio.arch"], // CV11-examples (was beff13e3): example source edited (hob landings added)
+  ["299bc01ddf2545f0b2bf8376335b4f4fc7a476ca5d7f6d3332ed7856c025587f", "test/walls-from-rooms/two-bed.arch"], // CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header (was cd33c0b4); CV13 (was 4a1ab38e): twin source edited (the two chairs examples/two-bed gained); CV11-examples (was ede95165): example source edited (hob landings added)
   [
     "ef6b4cf52454c07cdd3c22449f6545da111fb35e7f1085d1ec15cd8c94903e4b",
     "test/walls-from-rooms/widen-after-authored.arch",
   ],
   ["218c72e6d0d121539ce5514c3cd77c9c27e13f0cbaf3a6d9b49ca20c8d502e62", "test/walls-from-rooms/widen.arch"],
-  ["beff13e3b3255103bc80d0698d9bf7b9052f66bf78bf8d0626033bfeeb02adc5", "plans:studio-twin"],
-  ["ede95165106807f3d77fd531424fea9645eaedddf4078c98907567eb5aba5cdd", "plans:two-bed-twin"], // CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header (was cd33c0b4); CV13 (was 4a1ab38e): twin source edited (the two chairs examples/two-bed gained)
+  ["a16ae0e5e763ae4dd247be0a7797ed7d1c594cebfba0933670e011dafefbcc4d", "plans:studio-twin"], // CV11-examples (was beff13e3): example source edited (hob landings added)
+  ["299bc01ddf2545f0b2bf8376335b4f4fc7a476ca5d7f6d3332ed7856c025587f", "plans:two-bed-twin"], // CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header (was cd33c0b4); CV13 (was 4a1ab38e): twin source edited (the two chairs examples/two-bed gained); CV11-examples (was ede95165): example source edited (hob landings added)
   ["218c72e6d0d121539ce5514c3cd77c9c27e13f0cbaf3a6d9b49ca20c8d502e62", "plans:widen-4000"],
   ["f472897ea01f13b118a0efeb189ffce7083a9629f880d9a6b9b267ad7becb10e", "plans:widen-4500"],
   ["0270eae7294f61262470f88366e57420055d7cb5f46397d4f736042c67798b2b", "plans:courtyard"], // CV-F1 (was ebc0bb54): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns

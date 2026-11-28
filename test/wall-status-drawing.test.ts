@@ -270,9 +270,9 @@ suite("examples/remodel.arch", () => {
 });
 
 const PINS = {
-  svg: "44f515fcf6c36762788c7d93af460703229bf062eea04e45d925b99c5a27ded7", // SR.15 (was 65b37f01); CV13 (was 70df86ff): example source edited (chairs added)
-  dxf: "8971ef0345e030f323f8c5ccc1c8e65c5278ca885bb0851e2d9b121d37c2239e", // CV13 (was e2aeaa84): example source edited (chairs added)
-  dxfFlat: "be2f52f660936088e1a4b2837dab2583d4ff82d592b7c66786976066312efbdb", // CV13 (was 837b1718): example source edited (chairs added)
-  describe: "08560cbbd51ca902e1fa7c554b2cd13ea37266fb668c2d61b333575476a48d62", // CV13 (was d266e4f6): example source edited (chairs added)
+  svg: "5d3346421870adb9a8c0ddd2f94cd4c3158eb2522e2776a7a6944d6fa4cd3e69", // SR.15 (was 65b37f01); CV13 (was 70df86ff): example source edited (chairs added); CV11-examples (was 44f515fc): example source edited (hob landings added)
+  dxf: "6451c7e8cb97512d6763314c7a4714de8d50dbd8a4d8757a3fa59d8c3c8badf6", // CV13 (was e2aeaa84): example source edited (chairs added); CV11-examples (was 8971ef03): example source edited (hob landings added)
+  dxfFlat: "2de548e26618806a9b3ab8f0a388c217e75678f1a7bfe9a878230c6c9138d54d", // CV13 (was 837b1718): example source edited (chairs added); CV11-examples (was be2f52f6): example source edited (hob landings added)
+  describe: "ef49c6a31cc7d5d92f44cc597f8fc45e868764ee7b9a35760e28db8c53ecfced", // CV13 (was d266e4f6): example source edited (chairs added); CV11-examples (was 08560cbb): example source edited (hob landings added)
   lint: "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
 };

@@ -48,5 +48,10 @@ export const PIN_GENERATOR = "archlang-3d 0.0.0";
  * writer is unchanged. Its table is named `t_dining` (was the auto id `table_6`), so the chairs can
  * face it. With those two nodes and the chair's two ledger rows taken out of the Mesh3D and the table's
  * id put back, the GLB hashes to 73182a46… exactly.
+ *
+ * Moved by RM9.6 CV11-examples (was 4ed1ffaa…) with the Mesh3D alone: the example source was edited
+ * so the stove has a worktop abutting each side; a new `furniture:k_landing` node, and the stove and
+ * sink nodes moved along the run. The writer is unchanged: the base source reproduces 4ed1ffaa…
+ * exactly on this tree.
  */
-export const LANEWAY_GLB_SHA256 = "4ed1ffaabd95ffbe145a65d3e1ae776d3b9d40cea36ba2bd77b402ae038ad68c";
+export const LANEWAY_GLB_SHA256 = "3ba7de9ef035c582fe5be39c29a3f77ce76c4d7ae9c85d5c3af741eaf4774ca3";

@@ -540,5 +540,9 @@ describe("replay HTML", () => {
  * ranks after them shift; the dining table is named `t_dining` (was `table_6`). With the two nodes
  * (and the chair's two ledger rows) taken out of the Mesh3D and the table's id put back, the event
  * table hashes to d3e3b2ac… exactly.
+ *
+ * Moved by RM9.6 CV11-examples (was d8ebcd57…): the example source was edited so the stove has a
+ * worktop abutting each side; the new counter's node (`k_landing`) rises with the fixtures and the
+ * ranks after it shift. The base source reproduces d8ebcd57… exactly on this tree.
  */
-const LANEWAY_EVENTS_SHA256 = "d8ebcd57bed278fd48524982533d36692b84ad42ad96ddd81360b0c1e9a2615d";
+const LANEWAY_EVENTS_SHA256 = "bdc727618b534866c7f33ad57546e233e7576acfd2f4c4f06a672183a0ef0bc2";

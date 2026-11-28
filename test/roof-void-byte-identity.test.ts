@@ -260,8 +260,8 @@ const BASELINE: [string, string][] = [
   // PS4.4: every row whose plan resolves re-measured once for the new totals key (gross internal area); see test/byte-identity-baseline.ts.
   // Both laneway-house rows re-measured 2026-10-20 (PS2.17): its kitchen gained a worktop; the new
   // compiler on the previous source, the worktop finding removed, reproduces 1e163ea9… and f3afd6b5….
-  ["laneway-house", "5fba9a6cfbff1d0cb7be1439f111ffedd1011c4cecd9716f4624f2f8452bf628"], // PS2.11e, see header; CV13 (was 230ec0c6): example source edited (chairs added)
-  ["studio", "7dac86ce77ab71a1d3be8eda909e523aba3655579103db09b061e003ab8287c6"], // PS2.11e, see header
+  ["laneway-house", "a96db063b79edcd339124d52a301e96fd73f4674cd4d6e871da1833f46fb82e7"], // PS2.11e, see header; CV13 (was 230ec0c6): example source edited (chairs added); CV11-examples (was 5fba9a6c): example source edited (hob landings added)
+  ["studio", "6b5dff9d3e87de224881ca25c6c67339bff9c63342ce56c3b9e2a5a9dbbf0481"], // PS2.11e, see header; CV11-examples (was 7dac86ce): example source edited (hob landings added)
   ["gallery-l", "b523d020cbb5eaacceefae1ef43b427ba21572b918fb3886552b6adaa458a8ec"], // PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see header
   ["aquarium", "c943f344ccfef3f0ab217a4c5d946c455f89a6d3d47141a2b23c307b1255ed9d"], // re-measured for PS2.4, see header; PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see header
 ];
@@ -269,8 +269,8 @@ const BASELINE: [string, string][] = [
 /** The SUMMARY half of the same law — see the header. Re-measured for `aquarium` twice, both times because its rooms were wrong (the second: PS2.4). */
 const SEMANTIC_BASELINE: [string, string][] = [
   // PS4.4: every row whose plan resolves re-measured once for the new totals key (gross internal area); see test/byte-identity-baseline.ts.
-  ["laneway-house", "505ec5dc09a07758dd953ebd0b0dc885bdf746d8ccfbd28fdeb0dbbdcf5e94ce"], // CV13 (was 55f68cc6): example source edited (chairs added)
-  ["studio", "8ec08c91405139bf3d9979ad20d712299e82409bbec8d6ec9e70e89a856973e4"],
+  ["laneway-house", "cd8d379f457a7c149da43088623ee225b99aa6c5f5a677aeb5b14b380ccafd58"], // CV13 (was 55f68cc6): example source edited (chairs added); CV11-examples (was 505ec5dc): example source edited (hob landings added)
+  ["studio", "75bec6ec4e537568cc10d094cdbe1545b43247b65f41302d687ea7da79562321"], // CV11-examples (was 8ec08c91): example source edited (hob landings added)
   ["gallery-l", "5dec4904ac00c1d5a20747336ec0acaa4b6682f40b02008aad554ccfa87f0025"], // PS2.11e, see header
   ["aquarium", "323cc760461ca7f9461d99e3cae6d38943e844b31a4308a7830d47cc7d1ae841"], // re-measured for PS2.4, see header; PS2.11e, see header
 ];

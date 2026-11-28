@@ -117,9 +117,9 @@ const BASELINE: [string, string, string][] = [
     "examples/attached.arch",
   ],
   [
-    "0dd331e28b8f4e20c3b359c8e819ed738290295cc83934c1a38808d2fd83dc13", // CV13 (was 074d5531): example source edited (chairs added)
+    "8825b7ecdb4320009a40ce23fb58462ef52e5ab99f047e139288db5f53d8499f", // CV13 (was 074d5531): example source edited (chairs added); CV11-examples (was 0dd331e2): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 37e4e7f9)
-    "a52b6fc933604b7cccca296afd6a3e15baf31919920a015edb99acbabbd5b6c4", // CV13 (was 4f704af6): example source edited (chairs added)
+    "016685b727b107759e3def330927be8002444a805328770e0c12c1db287f1e77", // CV13 (was 4f704af6): example source edited (chairs added); CV11-examples (was a52b6fc9): example source edited (hob landings added)
     "examples/bungalow.arch",
   ],
   [
@@ -135,16 +135,16 @@ const BASELINE: [string, string, string][] = [
     "examples/clinic.arch",
   ],
   [
-    "d669e11a11740a841311fe359a3d5bc650343ba1f16e827bc4d869dc65206bd5",
+    "680ddbeea9039036ff47dd6d82ce995b5f25dce953281ad5e6d95b5a744043cc", // CV11-examples (was d669e11a): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 492b9b4b)
-    "e8a6df5589fc37f425524228a7b5554834044e7df2bc630ec4cf610b35c71a44",
+    "2b527ceba93721d139a0b7f2e450b503ba2f0603c01dcf8fc7ffc3907f4280ec", // CV11-examples (was e8a6df55): example source edited (hob landings added)
     "examples/corner-cafe.arch",
   ],
   [
-    "50c9cc316efda2bf16183e877d4be16443df160c9c13fc2a0210d62945c4bd67",
+    "2e7183c889c138f1fd660b321ae50a35b810975bed969237afba325377e012da", // CV11-examples (was 50c9cc31): example source edited (hob landings added)
     // CO.1: the parse holds the `size` clause the example now writes; without them, offsets mapped back, it is the parse pinned here (was d98a3db2)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was e466b6cb)
-    "5dc7f53b3c8b4f699474d8a84528a6e084f27abf041dde5e9dbff4d14f5f8405",
+    "6121e0b43084b7d9fd3e760281c749a40f1d8502a180f5efcb7d8229680e344a", // CV11-examples (was 5dc7f53b): example source edited (hob landings added)
     "examples/courtyard-family.arch",
   ],
   [
@@ -166,16 +166,16 @@ const BASELINE: [string, string, string][] = [
     "examples/gallery-l.arch",
   ],
   [
-    "5b0ec567a174809bd4d5a7c62907b611741e3537577e9552026d400c28cedcd6", // RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f)
+    "6fa587523174f6612a1f726cf3e59f9147e7591258130c3612af34544f31369f", // RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added)
     // CO.1: the parse holds the 2 `size` clauses the example now writes; without them, offsets mapped back, it is the parse pinned here (was c7dbe7c1)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 93f0b4a6)
-    "619ba02298d75b3de27b5c8129bd0d1531db86f2226b3083cae174342d32be12", // CV14: example source edited (stairwell void added) (was 26740b1a)
+    "3469aa0ecca9445c29fa368717f5d9dbc4f13dc24440a8a270a8610ad04d264c", // CV14: example source edited (stairwell void added) (was 26740b1a); CV11-examples (was 619ba022): example source edited (hob landings added)
     "examples/garden-house.arch",
   ],
   [
-    "2814a29269f878cd596372eafe0fdf8c1d1bc9f0c478b33f1cae2906b6db8d8d", // CV13 (was e0ce8a5f): example source edited (chairs added)
+    "92ddf50a696e8ffd84050a92b6d568a8e08fafde18bce25856ebcb7fb73e2fd1", // CV13 (was e0ce8a5f): example source edited (chairs added); CV11-examples (was 2814a292): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 0b5dc494)
-    "34d4975b1123541353e3e137423ad7b489ca59e92f53ac4042566ddb23411431", // CV13 (was 5e89d1d7): example source edited (chairs added)
+    "a8234d3f333865e1a931d82979f4f2e3ea3d9cbd30d62cc7bf8cc36ef324bd7a", // CV13 (was 5e89d1d7): example source edited (chairs added); CV11-examples (was 34d4975b): example source edited (hob landings added)
     "examples/garden-loft.arch",
   ],
   [
@@ -185,10 +185,10 @@ const BASELINE: [string, string, string][] = [
     "examples/hexagon-pavilion.arch",
   ],
   [
-    "846971b81c64739f79f3d185160d4323d6db273cc77cafb5a933387c0e9b5f3b", // RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2)
+    "5903dbcfa8a0ee3872ea064d7fce7338651d5e05e95039c2fee6de74ec5a3931", // RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added)
     // CO.1: the parse holds the 3 `size` clauses the example now writes; without them, offsets mapped back, it is the parse pinned here (was db3a5d1e)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 664292dc)
-    "4b224a4d653928c62587dc39cf7b7d3f4446fd2fe8139eeb7639f6a488f93a5a", // CV14: example source edited (stairwell void added) (was b122bb73)
+    "4788792ebf6562d3806047def825bdd8ddecf36dbec822cd9a280539688faddd", // CV14: example source edited (stairwell void added) (was b122bb73); CV11-examples (was 4b224a4d): example source edited (hob landings added)
     "examples/hillside-villa.arch",
   ],
   [
@@ -197,15 +197,15 @@ const BASELINE: [string, string, string][] = [
     "examples/imports.arch",
   ],
   [
-    "578ec7551025df65b704f453b7af3493bf4abcfb19737fdece206e4c85fd2586",
+    "71274bec4d1de6c5b2189325a19213d36a08de24227b9ffe086ef959065a5bbc", // CV11-examples (was 578ec755): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 861d0bfa)
-    "e6b9f7049932590eff5c7ad67ef68ec3b7e726a288068150626a93ed844ffd15",
+    "19fb96b08650342258e83295978513931c2f5585c014611bd666c4973c89054a", // CV11-examples (was e6b9f704): example source edited (hob landings added)
     "examples/knob-flat.arch",
   ],
   [
-    "21f4d5bc82e2e8d46536bd2dc5623b05ea76e937db31c7d4ed482a4c5e3118bc", // CV13 (was 958934b4): example source edited (chairs added)
+    "114e6f9bed48e17bc0c79451c0d2616c52f13e3393549b6ccc050e88cdb33b24", // CV13 (was 958934b4): example source edited (chairs added); CV11-examples (was 21f4d5bc): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was d2822380)
-    "47e83095a8a9d3ddef9af8ddfb75a44aa7c12e85dd2cd91b380eb2d8153c59f3", // CV13 (was 4fb3e26f): example source edited (chairs added)
+    "8f181bcaed9a4fa58b05f820057807e0f237cd7f1c1047589005e3b26b9a90fe", // CV13 (was 4fb3e26f): example source edited (chairs added); CV11-examples (was 47e83095): example source edited (hob landings added)
     "examples/laneway-house.arch",
   ],
   [
@@ -224,9 +224,9 @@ const BASELINE: [string, string, string][] = [
     "examples/lib/furniture.arch",
   ],
   [
-    "aa107b1b311d1545f228eaac173cc95a396a6acd86fdeb6db58de4ba3617f7b7",
+    "f4bafc852ff031796b67878d9750caf585cc3aae170cfeed027513deb4a95a8c", // CV11-examples (was aa107b1b): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 2656d94d)
-    "6e737b9180bb6c0cc5f9276ca1547e0d0bd6f6f252ac87019b80837cdf41aabb",
+    "81edaf5cd0cce9dec4d9d830e84c3fd5f00fdca01b43387e33340cdd706d0510", // CV11-examples (was 6e737b91): example source edited (hob landings added)
     "examples/library.arch",
   ],
   [
@@ -270,16 +270,16 @@ const BASELINE: [string, string, string][] = [
     "examples/practice-office.arch",
   ],
   [
-    "d99a898c06b322f203c7f9f3d34740be351b523712bb04fe7b0d846e85811084",
+    "ddd3da295462fd4d402bc068371adf3dd29f3c4bfd4b7efe00d7a6c694489daa", // CV11-examples (was d99a898c): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 7e457015)
-    "5b148e27a57bd530b390e3337dc9bc3fb824381e07de94cda7d6517f61489a96",
+    "3ab37978a37c734406fff8d820ad7f2814b7fd9cb57a6d07b632d35962eb39fd", // CV11-examples (was 5b148e27): example source edited (hob landings added)
     "examples/relational.arch",
   ],
   [
-    "b7fc3b7f11be692ffdc3125d66d01e9c70cb9ade93ab673f4bb4ddaebd0e085c", // SR.15 (was 5fd914bb); CV13 (was f0f4a5aa): example source edited (chairs added)
+    "080430980048298446a431acd6be685cadb3bcefc8de2308d2f5469d2e73bc3a", // SR.15 (was 5fd914bb); CV13 (was f0f4a5aa): example source edited (chairs added); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
     // CO.1: the parse holds the `size` clause the example now writes; without them, offsets mapped back, it is the parse pinned here (was 32255022)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was efcd3520)
-    "4a222c2fe62a853f0b4aec7581b543b1cb19c4d0a8d65166ab003f3a60cb6308", // CV13 (was a6ed253f): example source edited (chairs added)
+    "340334e5225a069f041d4e0fceedb063fd3272ec5a38d61ecaed8f9b82210c7f", // CV13 (was a6ed253f): example source edited (chairs added); CV11-examples (was 4a222c2f): example source edited (hob landings added)
     "examples/remodel.arch",
   ],
   [
@@ -296,14 +296,14 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/garden-courtyard.arch",
   ],
   [
-    "b64f7234dddc6527a0176033e82b38b70ad4fe84ca8df22b7a2e3269a1029553",
-    "b148bf3fdd24b2c6be8e9035576005dcb5878e73cecbb7d884d8efc48e215859",
+    "a64b22d0557930ce17908a5d0be84b69cc13101b6d32903dfeecddf1381bfff1", // CV11-examples (was b64f7234): example source edited (hob landings added)
+    "b01cfa5b06eb7a86a6ffd977cb56d89f2d21b1636c411fc4312b4f3d71f2e63e", // CV11-examples (was b148bf3f): example source edited (hob landings added)
     "examples/studio.arch",
   ],
   [
-    "3e8d6696f955b554411c7379e3a8bc9ce5cbf83a9521930129f18915bca585d0", // CV08 (was 6667da00): example source edited (sofa turned to face the room)
+    "1e8df6d3ccf86ae5775de08a32829604c971952002a20509dc6f354b057af98e", // CV08 (was 6667da00): example source edited (sofa turned to face the room); CV11-examples (was 3e8d6696): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 3d73f2d0)
-    "293020ff50d53c6ce3f54985b8ae63325282e63ba35e88e722c1390417fa029d", // CV08 (was 4833269d): example source edited (sofa turned to face the room)
+    "22e9ab1869b09bebaf76ee66693f8910906f48280e76d9af9de1f61547c355bd", // CV08 (was 4833269d): example source edited (sofa turned to face the room); CV11-examples (was 293020ff): example source edited (hob landings added)
     "examples/terrace-row.arch",
   ],
   [
@@ -312,15 +312,15 @@ const BASELINE: [string, string, string][] = [
     "examples/themed.arch",
   ],
   [
-    "7dec52e5621d9af9dbdcf7cb73e58791705e6d976bbecf5ae59419c1c9a9ea17",
+    "973d3b8bec904079e403381e430fc7cfc7a198196964523289ae8e259ebb7b09", // CV11-examples (was 7dec52e5): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was f9d5547a)
-    "7bbc51323f944115bd415a3dc8cfbe32dd721aa2b7dd628b8f8294b735d289e2",
+    "1961f07d657ef212b386413d697aceabdf7a72b8c8425d5d15e6e0488c185a84", // CV11-examples (was 7bbc5132): example source edited (hob landings added)
     "examples/tiny-house.arch",
   ],
   [
-    "42be4e4d302a36d2a95f93fe215539d45739f5f21c9dbca3a96089b8f6c18afd", // RM9.2, see ./byte-identity-baseline.ts; CV13 (was 3657648f): example source edited (chairs added); CV08 (was 3395a3eb): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was e51de067)
+    "e1e724954a774cd59001fe91e8dcdecdac93f9957b692897e3dbe175fed16503", // RM9.2, see ./byte-identity-baseline.ts; CV13 (was 3657648f): example source edited (chairs added); CV08 (was 3395a3eb): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was e51de067); CV11-examples (was 42be4e4d): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 355d36bd)
-    "2a4a5862de988788b1fdaa8e1e7bef3df068b25cad5ee432b77233013b3f18b8", // CV13 (was 15248124): example source edited (chairs added); CV08 (was fe053841): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was b1a3d925)
+    "c6f9bd2cabcb7ac7e330bce6e64a1d4c86bd6d6583a5c7f79edc572105ec0fd0", // CV13 (was 15248124): example source edited (chairs added); CV08 (was fe053841): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was b1a3d925); CV11-examples (was 2a4a5862): example source edited (hob landings added)
     "examples/townhouse.arch",
   ],
   [
@@ -336,16 +336,16 @@ const BASELINE: [string, string, string][] = [
     "examples/turning-stair.arch",
   ],
   [
-    "6393e0321cc48a44fbf17b7aa6008d89dcfbbcceea13418c4045875c5ffdf6c0", // CV13 (was fe871cbb): example source edited (chairs added)
+    "cce60939ec26e8cd3d1e0bd6ca4b7aa3082df035cff73f17c8da6d915954915a", // CV13 (was fe871cbb): example source edited (chairs added); CV11-examples (was 6393e032): example source edited (hob landings added)
     // CO.1: the parse holds the `size` clause the example now writes; without them, offsets mapped back, it is the parse pinned here (was a1f390c9)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was f38a7543)
-    "3b728bc5f8d7b4b063074a2e66e8dfa5fa5ef40c75cd46338174fabbfb680f4d", // CV13 (was 5d492952): example source edited (chairs added)
+    "a65cc1192795dc81c993d83d5c406336f19b7f6c11653470e98ced9d6ea41e3f", // CV13 (was 5d492952): example source edited (chairs added); CV11-examples (was 3b728bc5): example source edited (hob landings added)
     "examples/two-bed.arch",
   ],
   [
-    "92a71843b7de0b87acb1ef3ea1b859d1c0bedbe4ef35025f3524ecea1d674aa8", // RM9.2, see ./byte-identity-baseline.ts
+    "58cbbc9a3552856a4630786f8b7c6a64f87a78d97888755530f4bd5ae96bd467", // RM9.2, see ./byte-identity-baseline.ts; CV11-examples (was 92a71843): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was a2400915)
-    "26bcf83dc033b49cea2a5dd4acc9c16c946af221d3408cd80149d6b437334680",
+    "817ebfd4fa264fafaffeedf6de5d71e42c06ed94ced4c35e1a6a56991b672f28", // CV11-examples (was 26bcf83d): example source edited (hob landings added)
     "examples/two-storey.arch",
   ],
 ];
