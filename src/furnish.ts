@@ -74,6 +74,8 @@ import {
   wcWorld,
 } from "./lint/clearance-measure.js";
 import { type BuildingContext, buildLintContext } from "./lint/context.js";
+import { wcZoneClear } from "./lint/wc-front-zone.js";
+import type { ClearWorld } from "./furniture-relation.js";
 import { definingItems, pasteSet, useNoun } from "./lint/defining.js";
 import { type ExitApproachStrip, exitApproachStrips } from "./lint/rules/doors.js";
 import { floorGapsOf } from "./lint/rules/floor-gaps.js";
@@ -111,9 +113,12 @@ interface Detail {
    * A `run` piece that, when no place next to the run is clear, may stand against any wall
    * instead (a worktop on the opposite wall of a galley, or the other leg of an L). It never
    * constrains where the pieces before it stand, so the run is placed exactly as it would be
-   * without it.
+   * without it. Only a required piece spills ({@link spills}): the hob's second landing, which is
+   * optional ({@link landingItems}), stands against the hob or not at all.
    */
   spill?: true;
+  /** A worktop a cook lands a pan on beside a cooking surface ({@link landingItems}, CV-F1). */
+  landing?: true;
 }
 const DETAIL: Readonly<Record<string, Detail>> = {
   wardrobe: { front: 600, tall: true },
@@ -121,12 +126,16 @@ const DETAIL: Readonly<Record<string, Detail>> = {
   coffee_table: { gap: 400 },
   desk: { middle: true },
   office_chair: { gap: 100, faces: true },
-  counter: { run: true, spill: true },
-  worktop: { run: true, spill: true },
+  counter: { run: true, spill: true, landing: true },
+  worktop: { run: true, spill: true, landing: true },
   stove: { run: true },
   fridge: { run: true, tall: true },
   shower: { tall: true },
 };
+
+/** Does `item`, tried as `category`, spill ({@link Detail.spill})? Only a required piece does. */
+const spills = (item: FurnishItem, category: string = item.category): boolean =>
+  item.required && DETAIL[category]?.spill === true;
 
 // ---------------------------------------------------------------------------
 // bounds
@@ -143,8 +152,14 @@ export const MAX_PIECE_CHECKS_PER_ROOM = 13;
  * ({@link wetSet}, PS2.45): one per layout, in the layouts' fixed order.
  */
 export const MAX_SET_CHECKS_PER_ROOM = 4;
-/** Compile checks spent on one room: its pieces, then (a wet room left empty) its sets. */
-export const MAX_CHECKS_PER_ROOM = MAX_PIECE_CHECKS_PER_ROOM + MAX_SET_CHECKS_PER_ROOM;
+/**
+ * Compile checks spent on one room's upgrade ({@link upgradeOf}, CV-F1): the first proposal laid
+ * out again so that a hob has a worktop either side and no piece stands in a WC's access zone,
+ * kept only when it holds every piece the first proposal holds. One check, beside the room's own.
+ */
+export const MAX_UPGRADE_CHECKS_PER_ROOM = 1;
+/** Compile checks spent on one room: its pieces, its upgrade, then (a wet room left empty) its sets. */
+export const MAX_CHECKS_PER_ROOM = MAX_PIECE_CHECKS_PER_ROOM + MAX_UPGRADE_CHECKS_PER_ROOM + MAX_SET_CHECKS_PER_ROOM;
 
 /** The most compile checks one run of the stage makes on a plan with `rooms` rooms. */
 export const furnishCheckBound = (rooms: number): number => 1 + rooms * MAX_CHECKS_PER_ROOM;
@@ -273,6 +288,8 @@ export function furnishStage(
   source: string,
   env: AnalyzeOptions,
   codesOf: (source: string) => FurnishCodes,
+  /** `upgrade: false` furnishes without the CV-F1 upgrade ({@link MAX_UPGRADE_CHECKS_PER_ROOM}): the stage as it stood before it, which the superset law compares with. */
+  opts: { upgrade?: boolean } = {},
 ): FurnishStageResult {
   const none = (unresolved: FinishNote[], checks = 0, rooms = 0): FurnishStageResult => ({
     source,
@@ -397,10 +414,13 @@ export function furnishStage(
   };
   let conflicts = new Set(sourceConflicts(source, env).conflicts.keys());
   let checks = 0;
+  /** The codes the last {@link refusal} measured, for an upgrade to compare with ({@link upgradeOf}). */
+  let measured: FurnishCodes = before;
   /** null when `candidate` is no worse than the plan so far; otherwise what it would add. */
   const refusal = (candidate: string): string[] | null => {
     checks++;
     const after = codesOf(candidate);
+    measured = after;
     const gained = gainedCodes(before, after).filter((c) => c !== JUDGED_BY_PIECES);
     if (gained.length > 0) return gained;
     if (after.errors) return ["E_PARSE"];
@@ -501,18 +521,22 @@ export function furnishStage(
           items: g.items.filter((i) => i.place === "wall"),
         }));
       }
-      const site = new Site(
-        room,
-        walls,
-        segs,
-        passages,
-        doors,
-        exits.filter((x) => x.room === room.id),
-        stairs,
-        gaps,
-        windows,
-        !relational,
-      );
+      /** The room read once; `zone` also keeps every WC's access zone clear ({@link upgradeOf}). */
+      const siteOf = (zone: ClearWorld | null): Site =>
+        new Site(
+          room,
+          walls,
+          segs,
+          passages,
+          doors,
+          exits.filter((x) => x.room === room.id),
+          stairs,
+          gaps,
+          windows,
+          !relational,
+          zone,
+        );
+      const site = siteOf(null);
       let budget = MAX_PIECE_CHECKS_PER_ROOM;
       /**
        * A wet room the piece-by-piece run is about to leave empty: try its pieces as whole sets
@@ -633,6 +657,56 @@ export function furnishStage(
           note(room, `the ${l.use} pieces were left out of ${said(room)} — ${why(l)}`, [JUDGED_BY_PIECES]);
       };
 
+      /**
+       * The upgrade of a room's first proposal (CV-F1): the same uses laid out again, a kitchen's in
+       * {@link landingItems} order (the hob between two worktops: NKBA guideline 17, 305 mm of landing
+       * one side and 381 mm the other; either module is wider than both), on a reading of the room
+       * that keeps every WC's access zone clear (Approved Document M vol 1, Diagram 2.5: `wcZoneClear`).
+       * It is tried only when it can improve the room (a kitchen use, or a WC of `first` with a piece
+       * in its zone), and kept only when it lands the hob both sides or clears the zone, holds every
+       * piece `first` holds (a multiset, by word) and every piece that defines its uses, and raises no
+       * code (drafting ones included) more often than the plan with `first` (`accepted`, its codes:
+       * only a first proposal the gate took is upgraded). Otherwise `first` stands, as before. One
+       * compile check, charged to {@link MAX_UPGRADE_CHECKS_PER_ROOM}.
+       */
+      let upgrades = MAX_UPGRADE_CHECKS_PER_ROOM;
+      const upgradeOf = (first: readonly Placed[], accepted: FurnishCodes): Placed[] | null => {
+        const uses = new Set(first.map((p) => p.use));
+        const families = new Set(first.flatMap((p) => servedBy(wordOf(p))));
+        const held = (i: FurnishItem): boolean => [i.category, ...(i.or ?? [])].some((w) => families.has(familyOf(w)));
+        if (opts.upgrade === false || upgrades === 0 || ![...uses].every((u) => definingItems(u).every(held)))
+          return null;
+        const zone = wcWorld([], wcSrc);
+        const kitchens = groups.filter((g) => uses.has(g.use) && landingItems(g.items) !== null);
+        if (kitchens.length === 0 && !intruded(first, zone)) return null;
+        const up = siteOf(zone);
+        const got: Placed[] = [];
+        const seconds: FurnishItem[] = [];
+        for (const g of groups) {
+          if (!uses.has(g.use)) continue;
+          const land = landingItems(g.items);
+          if (land) seconds.push(land.second);
+          const items = land?.items ?? g.items;
+          for (const [i, item] of items.entries()) {
+            const [c] = up.candidates(item, g.use, got, runAfter(items, i), land ? items.slice(i + 1) : []);
+            if (c) got.push(c);
+            else if (item.required) return null;
+          }
+        }
+        const count = (set: readonly Placed[]): Map<string, number> => {
+          const m = new Map<string, number>();
+          for (const p of set) m.set(wordOf(p), (m.get(wordOf(p)) ?? 0) + 1);
+          return m;
+        };
+        const now = count(got);
+        if (got.length > MAX_PIECES_PER_ROOM || [...count(first)].some(([w, n]) => (now.get(w) ?? 0) < n)) return null;
+        const landed = seconds.some((s) => got.some((p) => p.item === s));
+        if (!landed && !intruded(first, zone)) return null;
+        upgrades--;
+        if (refusal(render(got.map((p) => p.text))) !== null) return null;
+        return exceeds(measured, accepted) ? null : got;
+      };
+
       // First proposal: use by use, the first candidate of every piece that clears the room's
       // geometry. A use whose required piece has no position is left out whole.
       const first: Placed[] = [];
@@ -659,7 +733,8 @@ export function furnishStage(
       budget--;
       let blocking = refusal(render(first.map((p) => p.text)));
       if (blocking === null) {
-        settle(room, uses, first, () => leftOut(absent));
+        // CV-F1: only a proposal the gate took is upgraded; a refused one goes piece by piece, as before.
+        settle(room, uses, upgradeOf(first, measured) ?? first, () => leftOut(absent));
         continue;
       }
 
@@ -827,6 +902,71 @@ const followers = (items: readonly FurnishItem[], i: number): FurnishItem[] =>
   items.slice(i + 1).filter((f) => f.required && DETAIL[f.category]?.run === true && !DETAIL[f.category]?.spill);
 
 /**
+ * {@link followers} in {@link landingItems} order, where a `spill` worktop comes before the hob: a
+ * spilled piece re-anchors the run, so nothing past it constrains `items[i]`.
+ */
+const runAfter = (items: readonly FurnishItem[], i: number): FurnishItem[] => {
+  const rest = items.slice(i + 1);
+  const cut = rest.findIndex((f) => spills(f));
+  return (cut < 0 ? rest : rest.slice(0, cut)).filter((f) => f.required && DETAIL[f.category]?.run === true);
+};
+
+/**
+ * A use's pieces in the order an upgrade places them (CV-F1), when the use has a cooking surface and
+ * a landing worktop after it: the worktop moves to just before the hob, and a copy of it, optional,
+ * goes just after it, so the run reads sink | counter | hob | counter, each `run` piece next to the
+ * last. `second` is that copy; `null` for any other use.
+ */
+function landingItems(items: readonly FurnishItem[]): { items: FurnishItem[]; second: FurnishItem } | null {
+  const hob = items.findIndex((i) => isCookingSurface(i.category));
+  const land = items.findIndex((i, k) => k > hob && i.required && DETAIL[i.category]?.landing === true);
+  if (hob < 0 || land < 0) return null;
+  const second: FurnishItem = { ...items[land]!, required: false };
+  const out = items.filter((_, k) => k !== land);
+  out.splice(hob, 0, items[land]!);
+  out.splice(hob + 2, 0, second);
+  return { items: out, second };
+}
+
+/** The word a proposed piece is written with. */
+const wordOf = (p: Placed): string => p.text.split(" ")[1] ?? p.item.category;
+
+/** A proposed piece as the clearance measures read furniture: its word, footprint and turn. */
+const pieceOf = (p: Placed): RFurniture =>
+  ({
+    category: wordOf(p),
+    at: { x: p.rect.x, y: p.rect.y },
+    size: { w: p.rect.w, h: p.rect.h },
+    rotate: p.edge === null ? 0 : rotateForBackEdge(p.edge),
+  }) as RFurniture;
+
+/** Does a WC of `set` have another piece of `set` in its access zone ({@link wcZoneClear})? */
+function intruded(set: readonly Placed[], walls: ClearWorld): boolean {
+  const pieces = set.map(pieceOf);
+  return pieces.some(
+    (f, i) =>
+      isWc(f.category) &&
+      !wcZoneClear(
+        f,
+        pieces.filter((_, j) => j !== i),
+        walls,
+      ),
+  );
+}
+
+/** Does `after` hold any code more often than `ref`, drafting ones included, on any ruleset or storey? */
+function exceeds(after: FurnishCodes, ref: FurnishCodes): boolean {
+  const more = (now: ReadonlyMap<string, number>, was: ReadonlyMap<string, number> | undefined): boolean =>
+    [...now].some(([c, n]) => n > (was?.get(c) ?? 0));
+  return (
+    after.errors ||
+    more(after.codes, ref.codes) ||
+    [...(after.profiles ?? [])].some(([k, m]) => more(m, ref.profiles?.get(k))) ||
+    [...(after.storeys ?? [])].some(([k, m]) => more(m, ref.storeys?.get(k)))
+  );
+}
+
+/**
  * A wet room's pieces placed together (PS2.45). The piece-by-piece run stands the pan at its
  * first clear position and then looks for the basin and the bath or shower around it; when the
  * pan's first position leaves no room for them, the room was left empty although another pan
@@ -902,15 +1042,7 @@ function wetSet(
  * code only through a piece outside the room, which the compile check then refuses.
  */
 function wcSidesClear(set: readonly Placed[], src: WcWorldSource): boolean {
-  const pieces = set.map(
-    (p) =>
-      ({
-        category: p.text.split(" ")[1] ?? p.item.category,
-        at: { x: p.rect.x, y: p.rect.y },
-        size: { w: p.rect.w, h: p.rect.h },
-        rotate: p.edge === null ? 0 : rotateForBackEdge(p.edge),
-      }) as RFurniture,
-  );
+  const pieces = set.map(pieceOf);
   const world = wcWorld(pieces, src);
   return pieces.every((f, i) => {
     if (!isWc(f.category)) return true;
@@ -1118,6 +1250,9 @@ class Site {
     windows: readonly RWindow[],
     /** Can a piece be written `in <room> anchor`? Not in a relational room. */
     private readonly anchors: boolean,
+    /** When set, a piece also keeps every WC's access zone clear (`wcZoneClear`), these the walls
+     *  that end a zone; `null` reads the room as the stage always has (CV-F1). */
+    private readonly zone: ClearWorld | null = null,
   ) {
     const rect: BBox = { x: room.at.x, y: room.at.y, w: room.size.w, h: room.size.h };
     const x1 = rect.x + rect.w;
@@ -1233,7 +1368,14 @@ class Site {
    * so a use's run is one unbroken row; a piece with `after` is offered only where each of
    * those can then join the run.
    */
-  candidates(item: FurnishItem, use: UseKind, placed: readonly Placed[], after: readonly FurnishItem[] = []): Placed[] {
+  candidates(
+    item: FurnishItem,
+    use: UseKind,
+    placed: readonly Placed[],
+    after: readonly FurnishItem[] = [],
+    /** Pieces a position is preferred for: those where each of them can then join come first. */
+    prefer: readonly FurnishItem[] = [],
+  ): Placed[] {
     const out: Placed[] = [];
     for (const category of [item.category, ...(item.or ?? [])]) {
       const detail = DETAIL[category] ?? {};
@@ -1270,11 +1412,11 @@ class Site {
               offer(this.against(item, category, next, mate.lo - along / 2, along, depth), true);
             }
           }
-          if (mate && detail.spill) {
+          if (mate && spills(item, category)) {
             // Every place beside the run first (under a window included), then any wall.
             out.push(...here.splice(0), ...late.splice(0));
           }
-          if (!mate || detail.spill) {
+          if (!mate || spills(item, category)) {
             const at = (e: Edge, slot: 0 | 1 | 2): void => {
               // A wall no statement can name: the fixture is written in the anchored form.
               if (item.place !== "wall" || !e.ref) {
@@ -1297,16 +1439,19 @@ class Site {
         out.push(...here, ...late);
       }
     }
-    if (after.length === 0) return out;
-    return out.filter((c) => {
+    if (after.length === 0 && prefer.length === 0) return out;
+    const follows = (c: Placed, list: readonly FurnishItem[]): boolean => {
       const row = [...placed, c];
-      for (const f of after) {
+      for (const f of list) {
         const [n] = this.candidates(f, use, row);
         if (!n) return false;
         row.push(n);
       }
       return true;
-    });
+    };
+    const kept = out.filter((c) => follows(c, after));
+    const yes = prefer.length === 0 ? kept : kept.filter((c) => follows(c, prefer));
+    return yes.length === kept.length ? kept : [...yes, ...kept.filter((c) => !yes.includes(c))];
   }
 
   /**
@@ -1526,7 +1671,7 @@ class Site {
       const block = openingBlock(x.door, x.depth, hit);
       if (block && block.stretch < Math.min(x.door.width, DOORWAY_WIDTH_MM)) return false;
     }
-    return true;
+    return this.zone === null || wcZoneClear(pieceOf(p), placed.map(pieceOf), this.zone);
   }
 }
 

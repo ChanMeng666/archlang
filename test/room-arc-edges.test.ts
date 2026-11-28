@@ -128,7 +128,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/lock-window-moved.arch", "5178ac32070a056b37462b4169b3fbdbbb0ee9a94ca05221cc0c64cedf89dd99"],
   ["test/fixtures/off-path-bypass.arch", "3c4ca1f843918cd8d3de1c1cf7efd00dec9a75bfffab468dc05c71ca5cb6361b"],
   ["test/fixtures/schedule-sheet.arch", "7894657cc6c6afff831d31be9a8658f9761f90c4ddfc4015c9b28571863fc780"],
-  ["test/fixtures/section/marks.arch", "f3f86bd0d88495132173c7cca1a8bd4a7d90275bf4f5c14bb358effebe890619"],
+  ["test/fixtures/section/marks.arch", "0a55c6743939e979763cac4a9c7c86e28632bc4c61fa276a5d556db5ab18e2d6"], // CV-F1 (was f3f86bd0): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["test/fixtures/shared-grid/shared-grid.arch", "13b94a1b78249062d101d078da9121be525e166f8a060fc375cd1a4f16b2b84f"],
   ["test/fixtures/sheet-text/sheet-text.arch", "897cb42b47b9effa6c433b3f0a7871b1ff4ea3db1d4345f75a6d1cdd715002aa"],
   ["test/fixtures/slab-clear/levels.arch", "336af3324635e877288d244c31dfbe9f9e7fcdeb6331288b6b835f5bca4c2c75"],
