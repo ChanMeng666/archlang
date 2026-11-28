@@ -279,7 +279,7 @@ export const roomMissingDefining: LintRule = {
       const said = wash
         ? `${lacks}: a room with a WC needs one to wash hands at, in the room or in one a door joins it to (not a kitchen)`
         : `${lacks}: ${items.length === 1 ? "the piece that makes" : "the pieces that make"} it ${nouns}`;
-      const paste = pasteSet(ctx, r, items);
+      const paste = pasteSet(ctx, r, items, { clearances: true });
       const add =
         "stmts" in paste
           ? `Add ${paste.stmts.length === 1 ? "it" : "them"} (nothing to import), e.g. ${paste.stmts.map((s) => `\`${s}\``).join(" and ")}.`

@@ -550,7 +550,8 @@ ${extra}}
   window at (1250,0) width 900 wall shell
 }
 `;
-    // CV-F1: the hob stands between two worktops (the run is placed sink, counter, stove, counter).
+    // CV-F1's upgrade keeps every piece and adds the hob's second worktop (sink, counter, stove,
+    // counter); before it, `["kitchen_sink", "stove", "counter", "fridge"]`.
     expect(words(src)).toEqual(["kitchen_sink", "counter", "stove", "counter", "fridge"]);
     // The dining use is left out and says so; the lint then reports the room's missing table.
     const r = finish(src, { only: "furnish" });
@@ -582,9 +583,8 @@ ${extra}}
           "  window at (2600,0) width 900 wall shell\n  window at (0,800) width 600 wall shell\n",
         ),
       ),
-      // CV-F1: the hob's second worktop takes the run's last module; the optional fridge, which
-      // stood there before, no longer fits.
-    ).toEqual(["kitchen_sink", "counter", "stove", "counter"]);
+      // CV-F1's upgrade: every piece kept, the hob's second worktop added.
+    ).toEqual(["kitchen_sink", "counter", "stove", "counter", "fridge"]);
   });
 
   it("fz-bath-1800x4200: the stage's own candidates have no bathtub position, the lint's search has one", () => {
@@ -707,12 +707,13 @@ ${extra}}
       .map((c) => c.text);
   const codes = (src: string): string[] => lint(finish(src, { only: "furnish" }).source).map((d) => d.code!);
 
-  it("stands the worktop in the run, and the hob between two worktops (CV-F1)", () => {
+  it("stands the worktop in the run, and (CV-F1) the hob between two worktops", () => {
     const src = kitchen(
       4200,
       3550,
       "  door id=d_x at (2850,3550) width 800 wall w_mid swing out\n  window at (1400,0) width 1200 wall shell\n",
     );
+    // Before CV-F1's upgrade: sink 500, stove 1200, counter 1800, fridge 2400, on segment 1.
     expect(written(src)).toEqual([
       "furniture kitchen_sink against wall shell segment 1 offset 500 side left in r_x",
       "furniture counter against wall shell segment 1 offset 1200 side left in r_x",
@@ -723,35 +724,20 @@ ${extra}}
     expect(codes(src)).not.toContain("W_ROOM_MISSING_DEFINING");
   });
 
-  it("stands the sink where the whole run can follow it (CV-F1)", () => {
-    // Before CV-F1 the sink and hob stood on segment 1 and the worktop spilled to segment 3; the
-    // sink now stands where counter | stove | counter can follow it, which is segment 3.
+  it("spills it to another wall when the run has no room, and (CV-F1) the hob joins it there between two worktops", () => {
     const src = kitchen(
       2650,
       2900,
       "  door id=d_x at (2200,2900) width 800 wall w_mid swing in\n  window at (1500,0) width 1200 wall shell\n",
     );
-    expect(written(src)).toEqual([
-      "furniture kitchen_sink against wall shell segment 3 offset 5400 side left in r_x",
-      "furniture counter against wall shell segment 3 offset 4700 side left in r_x",
-      "furniture stove against wall shell segment 3 offset 4100 side left in r_x",
-      "furniture counter against wall shell segment 3 offset 3500 side left in r_x",
-    ]);
-    expect(codes(src)).not.toContain("W_ROOM_MISSING_DEFINING");
-  });
-
-  it("spills the worktop to another wall when the run beside the sink has no room, and the hob joins it there", () => {
-    // Main left this kitchen empty: no wall held the sink with the hob beside it and a worktop.
-    const src = kitchen(
-      4950,
-      1500,
-      "  door id=d_x at (2000,1500) width 800 wall w_mid swing out\n  window at (1750,0) width 1200 wall shell\n" +
-        "  door id=d_y at (4950,600) width 800 wall shell swing in\n",
-    );
-    expect(written(src)).toEqual([
-      "furniture kitchen_sink against wall shell segment 3 offset 4000 side left in r_x",
-      "furniture counter against wall shell segment 0 offset 2475 side left size 400x600 in r_x",
-      "furniture stove against wall shell segment 0 offset 2975 side left in r_x",
+    // Before CV-F1's upgrade the hob stood beside the sink on segment 1 (offset 775) and the worktop
+    // spilled to segment 3; the upgrade keeps the sink and every piece, and lands the hob there.
+    const t = written(src);
+    expect(t[0]).toBe("furniture kitchen_sink against wall shell segment 1 offset 1475 side left in r_x");
+    expect(t.slice(1, 4)).toEqual([
+      "furniture counter against wall shell segment 3 offset 5500 side left in r_x",
+      "furniture stove against wall shell segment 3 offset 4900 side left in r_x",
+      "furniture counter against wall shell segment 3 offset 4300 side left in r_x",
     ]);
     expect(codes(src)).not.toContain("W_ROOM_MISSING_DEFINING");
   });
@@ -780,13 +766,13 @@ ${extra}}
     const src = readFileSync(resolvePath(__dirname, "../eval/fidelity-plans/min-bedroom-flat.faithful.arch"), "utf8");
     const [d] = lint(src).filter((x) => x.code === "W_ROOM_NO_FIXTURE" && x.message.startsWith("Kitchen"));
     expect(d!.hints![0]).not.toContain("does not fit");
-    // CV-F1: the hob is quoted between two worktops, each a module the furnish table tries.
+    // CV-F1: the hob is quoted between two worktops (before: a 400 mm counter at `top-left`).
     expect(d!.hints![0]).toContain(
       "`furniture counter against r_live.top offset 400 size 600x600` and `furniture stove against r_live.top offset 1000 size 600x600` and `furniture counter against r_live.top offset 1600 size 600x600`",
     );
   });
 
-  it("the empty-kitchen hint quotes the 400 mm worktop either side of the hob where 600 does not fit", () => {
+  it("the empty-kitchen hint quotes a 400 mm worktop either side of the hob where 600 does not fit (CV-F1)", () => {
     const src = `plan "F" {
   units mm
   grid 50
@@ -808,9 +794,9 @@ ${extra}}
   it("a 400 mm worktop quoted in a corner says its rotation, so pasting the hint raises nothing", () => {
     // Review round 2: the resolver reads a `counter` as the catalogue's square piece, so in a
     // corner with two walls it derives no rotation, and the pasted 400 x 600 worktop stood with
-    // its back to the room (W_FIXTURE_BACK_TO_ROOM). Since CV-F1 an empty kitchen's hint quotes the
-    // worktops beside the hob, `against` the room's edge, so the corner is the hint for a kitchen
-    // that holds its sink and hob (the two pieces the review round's set quoted) and lacks the worktop.
+    // its back to the room (W_FIXTURE_BACK_TO_ROOM). Since CV-F1 an empty kitchen's hint quotes
+    // the worktops beside the hob, `against` the room's edge, so this is the hint for a kitchen
+    // that holds the sink and hob that round's set quoted, and lacks only its worktop.
     const src = `plan "F" {
   units mm
   grid 50

@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-581 test files in `test/`, 305 `src` modules, 112 modules no test imports.
+581 test files in `test/`, 306 `src` modules, 112 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -71,7 +71,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/elements/dim.ts` (2) — `annotation-collisions`, `lint-thickness-unplaced`
 - `src/elements/door.ts` (1) — `window-kinds`
 - `src/elements/facets.ts` (1) — `element-facets`
-- `src/elements/fixtures-glyphs.ts` (26) — `catalogue-images`, `cli-manifest`, `drawing-budget`, `equivariance-scene`, `finish-furnish-bounds`, `finish-furnish`, `fixture-classifier-drift`, `footprint-any-placement` (+18)
+- `src/elements/fixtures-glyphs.ts` (25) — `catalogue-images`, `cli-manifest`, `drawing-budget`, `equivariance-scene`, `finish-furnish`, `fixture-classifier-drift`, `footprint-any-placement`, `furniture-mirror` (+17)
 - `src/elements/furniture.ts` (12) — `furniture-label-fit`, `furniture-relations`, `furniture-rotate`, `glyph-chirality`, `glyph-lib`, `glyphs-kitchen`, `glyphs-living`, `glyphs-misc` (+4)
 - `src/elements/glyph-chirality.ts` (12) — `furniture-mirror`, `glyph-chirality`, `glyph-lib`, `glyphs-bath`, `glyphs-bedroom`, `glyphs-kitchen`, `glyphs-living`, `glyphs-misc` (+4)
 - `src/elements/glyph-lib.ts` (18) — `doors`, `equivariance-scene`, `furniture-mirror`, `glyph-chirality`, `glyph-lib`, `glyphs-batch2`, `glyphs-bath`, `glyphs-bedroom` (+10)
@@ -100,7 +100,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/expr-source.ts` (1) — `emit-opening-oracle`
 - `src/expr.ts` (18) — `block-stair`, `cursor-exhaustive`, `did-you-mean`, `error-value`, `expr`, `furniture-relations`, `import-module-lets`, `keep` (+10)
 - `src/facade.ts` (1) — `equivariance-corpus`
-- `src/finish.ts` (5) — `finish-levels`, `finish-sheet-degrade`, `keep`, `lint-dwelling-reading`, `lint-furniture-on-stair`
+- `src/finish.ts` (6) — `finish-landing-wc-zone`, `finish-levels`, `finish-sheet-degrade`, `keep`, `lint-dwelling-reading`, `lint-furniture-on-stair`
 - `src/fix-apply.ts` (1) — `fix-apply`
 - `src/fix-producers.ts` (2) — `emit-opening-oracle`, `fix-printer`
 - `src/fixable-codes.ts` (1) — `fixable-codes`
@@ -109,7 +109,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/format.ts` (63) — `axes`, `dim-faces`, `fence`, `furniture-against`, `furniture-lint`, `furniture-rotate`, `opening`, `openings-between` (+55)
 - `src/frame.ts` (49) — `compose-assoc`, `d4`, `equivariance-corpus`, `equivariance-fuzz`, `equivariance-scene`, `frame`, `furniture-mirror`, `symmetry` (+41)
 - `src/furnish-table.ts` (1) — `lint-label-piece-missing`
-- `src/furnish.ts` (13) — `finish-furnish-bounds`, `finish-furnish-laws`, `finish-levels`, `finish-sheet-degrade`, `fuzz`, `keep`, `lint-furniture-on-stair`, `lint-hint-paste` (+5)
+- `src/furnish.ts` (14) — `finish-furnish-bounds`, `finish-furnish-laws`, `finish-landing-wc-zone`, `finish-levels`, `finish-sheet-degrade`, `fuzz`, `keep`, `lint-furniture-on-stair` (+6)
 - `src/furniture-relation.ts` (2) — `furniture-relations`, `rect-ring`
 - `src/geometry.ts` (32) — `arc-openings`, `band`, `circle-enclosure`, `curves`, `dim-thickness-callout`, `doors`, `double-door-byte-identity`, `equivariance-corpus` (+24)
 - `src/geometry/arc-band.ts` (1) — `furniture-lint`
@@ -160,6 +160,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/lint/rules/stairs.ts` (7) — `block-stair-landing`, `block-stair-lint`, `block-stair-winders-walking-arc`, `lint-stair-no-void`, `lint-stair-riser-too-high`, `lint-stairs`, `repair-no-worse`
 - `src/lint/ruleset.ts` (20) — `block-stair-landing`, `block-stair-lint`, `block-stair-shaft`, `block-stair`, `circle-enclosure`, `finish-landing-wc-zone`, `lint-clearances-kitchen-doors`, `lint-clearances-wc-window` (+12)
 - `src/lint/storeys.ts` (50) — `block-stair-landing`, `block-stair-lint`, `block-stair-shaft`, `block-stair`, `lint-index-superset`, `lint-stair-no-void`, `lint-table-no-seat`, `block-stair-frames` (+42)
+- `src/lint/wc-front-zone.ts` (1) — `finish-landing-wc-zone`
 - `src/lsp.ts` (2) — `block-stair-lint`, `lsp-codeactions`
 - `src/manifest.ts` (9) — `cli-context`, `cli-manifest`, `cli-storey-names`, `context-starter`, `describe-depends`, `docs-flags`, `llms-full-drift`, `site-doors` (+1)
 - `src/markdown.ts` (7) — `label-fit`, `label-placement-oracle`, `label-wrap`, `room-adjacency-oracle`, `room-overlap-oracle`, `step-budget`, `vocabulary-matcher-oracle`
@@ -409,7 +410,7 @@ The first sentence of each file's header comment.
 - `test/finish-furnish-bounds.test.ts` — furnish laws — bounded, generated rows of rooms, the table and the docs, the profiles, relational rooms, wall runs, smaller placement rules, wet rooms (PS2.45).
 - `test/finish-furnish-laws.test.ts` — furnish laws — never worse, pure insertion, scope, named (issue #370), several uses, the default run furnishes first.
 - `test/finish-furnish.test.ts` — furnish — the corpus is not empty; placement is relative; fill only (a room that holds furniture, a partly furnished room).
-- `test/finish-landing-wc-zone.test.ts` — `finish` and the fixture hints keep two sourced clearances (card CV-F1, ahead of the rules of product roadmap RM9.6 coverage classes CV11 and CV10): - a hob stands between two landing worktops, abutting it with no gap...
+- `test/finish-landing-wc-zone.test.ts` — Card CV-F1: `finish` and the defining-piece hints keep two sourced clearances, ahead of the rules of product roadmap RM9.6 coverage classes CV11 and CV10: - a hob between two landing worktops: NKBA Kitchen Planning Gu...
 - `test/finish-levels.test.ts` — finish on `level` blocks — the issue's plans; finish on `level` blocks — the floor a piece stands on; finish on `level` blocks — the same id on several levels;…
 - `test/finish-never-worse.test.ts` — finish law 2 — never worse: no error and no new diagnostic code, also under every lint profile.
 - `test/finish-sheet-degrade.test.ts` — finish — the sheet stage degrades instead of giving up.

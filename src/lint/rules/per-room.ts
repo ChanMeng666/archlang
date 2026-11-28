@@ -180,7 +180,7 @@ export function noFixturePaste(ctx: LintContext, r: RRoom): ReturnType<typeof pa
   }
   let paste = byRoom.get(r.id);
   if (paste === undefined) {
-    paste = pasteSet(ctx, r, roomDefiningItems(r));
+    paste = pasteSet(ctx, r, roomDefiningItems(r), { clearances: true });
     byRoom.set(r.id, paste);
   }
   return paste;

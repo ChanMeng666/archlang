@@ -47,17 +47,6 @@ const zoned = (zone: ReadonlySet<string>, required: boolean, category: string, .
 };
 
 /**
- * The footprints a kitchen's worktop is tried at, `along` × `depth` in mm: the catalogue's 600 mm
- * module, then a 400 mm one. Both are at least the greater of NKBA guideline 17's two landing
- * figures (15 in, 381 mm), so either, standing against a hob's side, is a full landing
- * (`test/finish-furnish-bounds.test.ts` holds it).
- */
-export const LANDING_SIZES: readonly (readonly [along: number, depth: number])[] = [
-  [600, 600],
-  [400, 600],
-];
-
-/**
  * What goes in a room, by use. Every word is one `src/fixtures-catalog.ts` already has; the
  * wet-room and kitchen rows are read through the catalogue's own zones. A use with no row
  * (`hall`, `circulation`, `entry`, `storage`, `garage`, `utility`) is never furnished; a room
@@ -126,19 +115,17 @@ export const FURNISH_TABLE: Readonly<Partial<Record<UseKind, readonly FurnishIte
   // PS2.17: a worktop is required, so a kitchen is never a sink, a hob and a fridge butted
   // together with nowhere to prepare food. `finish` stands it in the run beside the hob, and
   // against another wall only when the run has no room for it (`src/furnish.ts`, `spill`).
-  // CV-F1: a cook lands a pan either side of the hob (NKBA Kitchen Planning Guidelines,
-  // guideline 17: 12 in, 305 mm, of landing on one side and 15 in, 381 mm, on the other), so a
-  // second worktop, optional, stands against the hob's other side: `finish` writes the run
-  // sink | counter | hob | counter. Each module is at least the greater figure, 381 mm. Optional,
-  // so the reading of what defines a kitchen (`src/lint/defining.ts`, the required pieces) is
-  // unchanged, and a kitchen whose run has no room for it is furnished as before.
   kitchen: [
     ...zoned(kitchen, true, "kitchen_sink"),
     ...zoned(kitchen, true, "stove"),
     // The catalogue's 600 mm module first, then a 400 mm one, before the kitchen is given up.
-    ...zoned(kitchen, true, "counter", "worktop").map((i) => ({ ...i, sizes: LANDING_SIZES })),
-    // The hob's second landing (CV-F1).
-    ...zoned(kitchen, false, "counter", "worktop").map((i) => ({ ...i, sizes: LANDING_SIZES })),
+    ...zoned(kitchen, true, "counter", "worktop").map((i) => ({
+      ...i,
+      sizes: [
+        [600, 600],
+        [400, 600],
+      ] as const,
+    })),
     ...zoned(kitchen, false, "fridge"),
   ],
   bath: [...zoned(wet, true, "wc"), ...zoned(wet, true, "basin"), ...zoned(wet, false, "bathtub", "shower")],

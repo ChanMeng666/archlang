@@ -9,15 +9,14 @@ import { rectOf, roomUses } from "../analyze.js";
 import { navCellSizeMm, navExtent } from "../analyze/circulation.js";
 import type { UseKind } from "../ast.js";
 import { defaultFootprint } from "../fixtures-catalog.js";
-import { FURNISH_TABLE, type FurnishItem } from "../furnish-table.js";
+import { FURNISH_TABLE, type FurnishItem, familyOf } from "../furnish-table.js";
 import { arcExtremes } from "../geometry/arc.js";
 import { distPointToSegment } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
 import type { RFurniture, RRoom } from "../ir.js";
 import { verticalObstacles } from "../vertical.js";
 import type { LintContext, LintRule } from "./context.js";
-import { canonicalFixture } from "../elements/fixtures-glyphs.js";
-import { isCookingSurface } from "./clearance-measure.js";
+import { isCookingSurface, isWc } from "./clearance-measure.js";
 import { type PasteFailure, pasteFixture, pasteLandingRun, runRoom } from "./fixture-paste.js";
 import { distPointToRect } from "./measure.js";
 
@@ -131,26 +130,43 @@ export function pasteSet(
   ctx: LintContext,
   room: RRoom,
   items: readonly FurnishItem[],
-):
+  /**
+   * The defining-piece hints (`W_ROOM_NO_FIXTURE`, `W_ROOM_MISSING_DEFINING`) set `clearances`
+   * (card CV-F1): a cooking surface is quoted between two landing worktops ({@link landingRun}), and
+   * in a room with a WC no piece is quoted into its access zone (`pasteFixture`'s `zone`). When that
+   * set cannot be quoted, the set quoted without them is.
+   */
+  opts: { clearances?: boolean } = {},
+): PasteSetResult {
+  if (opts.clearances) {
+    const run = landingRun(ctx, room, items);
+    const zone = items.some((i) => itemWords(i).some(isWc)) || ctx.furniture.some((f) => isWc(f.category));
+    if (run || zone) {
+      const got = pasteSetOf(ctx, room, items, run, zone);
+      if ("stmts" in got) return got;
+    }
+  }
+  return pasteSetOf(ctx, room, items, null, false);
+}
+
+type PasteSetResult =
   | {
       stmts: string[] /** Each statement's footprint and turn as the check placed it (tests compare them with the resolver's). */;
       rects: (BBox & { rotate: number })[];
     }
-  | { item: FurnishItem; footprint: { along: number; depth: number } | null; failure: PasteFailure } {
+  | { item: FurnishItem; footprint: { along: number; depth: number } | null; failure: PasteFailure };
+
+/** {@link pasteSet} with a landing `run` already checked (written where its hob stands in `items`) and the WC `zone` kept. */
+function pasteSetOf(
+  ctx: LintContext,
+  room: RRoom,
+  items: readonly FurnishItem[],
+  run: LandingRun | null,
+  zone: boolean,
+): PasteSetResult {
   const stmts: string[] = [];
   const rects: (BBox & { rotate: number })[] = [];
-  let here = ctx;
-  // A cooking surface is quoted between two landing worktops (CV-F1, NKBA guideline 17), placed
-  // before the other pieces so the run has the room's walls to choose from; it is written where the
-  // hob stands in `items`, and stands for the set's worktop item too. In a room the run's form
-  // reads (a placed rectangle) a hob no run fits is not quoted: a hob with no landing beside it is
-  // a set that warns. In any other room the pieces are placed one by one, as before.
-  const run = landingRun(here, room, items);
-  if (run === "none") {
-    const hob = items.find((i) => itemWords(i).some(isCookingSurface))!;
-    return { item: hob, footprint: footprintsOf(hob, hob.category)[0] ?? null, failure: "no-room" };
-  }
-  if (run) here = { ...here, furniture: [...here.furniture, ...run.pieces] };
+  let here = run ? { ...ctx, furniture: [...ctx.furniture, ...run.pieces] } : ctx;
   for (const item of items) {
     if (run && item === run.hob) {
       stmts.push(...run.stmts);
@@ -161,7 +177,7 @@ export function pasteSet(
     let first: { footprint: { along: number; depth: number } | null; failure: PasteFailure } | null = null;
     let placed = false;
     for (const [w, fp] of itemWords(item).flatMap((w) => footprintsOf(item, w).map((fp) => [w, fp] as const))) {
-      const paste = pasteFixture(here, room, w, fp.along, fp.depth);
+      const paste = pasteFixture(here, room, w, fp.along, fp.depth, zone);
       if ("stmt" in paste) {
         stmts.push(paste.stmt);
         rects.push({ ...paste.rect, rotate: paste.rotate });
@@ -249,45 +265,38 @@ export function pasteSet(
   return { stmts, rects };
 }
 
+/** A cooking surface's landing run as {@link landingRun} found it. */
+interface LandingRun {
+  /** The hob item, and the set's worktop item the run stands for (none: the table's worktop is quoted). */
+  hob: FurnishItem;
+  landing: FurnishItem | undefined;
+  stmts: string[];
+  rects: (BBox & { rotate: number })[];
+  pieces: RFurniture[];
+}
+
 /**
- * The landing run for the cooking surface of `items`, when it has one (CV-F1): the hob item, the
- * item it stands for as its worktop (the set's own `counter`-family item, else none: the kitchen
- * row's worktop is quoted with the hob all the same, since a hob is never quoted without its
- * landings where a run fits), and the checked statements ({@link pasteLandingRun}). The hob is
- * tried at each of its words' footprints, the landing at each of the worktop item's (the furnish
- * table's 600 mm module, then its 400 mm one). `null` when the set has no cooking surface or the
- * room is not one the run's form reads ({@link runRoom}); `"none"` when it is and no run fits.
+ * The landing run for the cooking surface of `items` (CV-F1, NKBA guideline 17): the hob between two
+ * worktops on one walled edge ({@link pasteLandingRun}), the hob tried at each of its words'
+ * footprints and the worktops at each of the worktop item's (the set's own, else the kitchen row's
+ * required one), or `null` when the set has no hob, the room is not one the run's form reads
+ * ({@link runRoom}), or no run fits.
  */
-function landingRun(
-  ctx: LintContext,
-  room: RRoom,
-  items: readonly FurnishItem[],
-):
-  | {
-      hob: FurnishItem;
-      landing: FurnishItem | undefined;
-      stmts: string[];
-      rects: (BBox & { rotate: number })[];
-      pieces: RFurniture[];
-    }
-  | "none"
-  | null {
+function landingRun(ctx: LintContext, room: RRoom, items: readonly FurnishItem[]): LandingRun | null {
   const hob = items.find((i) => itemWords(i).some(isCookingSurface));
   if (hob === undefined || !runRoom(room)) return null;
-  const landing = items.find((i) => i !== hob && itemWords(i).some(isServiceWorktop));
-  const worktop = landing ?? FURNISH_TABLE.kitchen?.find((i) => i.required && itemWords(i).some(isServiceWorktop));
-  if (worktop === undefined) return null;
-  const lands = itemWords(worktop).flatMap((w) => footprintsOf(worktop, w).map((fp) => ({ word: w, ...fp })));
+  const worktop = (i: FurnishItem): boolean => itemWords(i).some((w) => familyOf(w) === "counter");
+  const landing = items.find((i) => i !== hob && worktop(i));
+  const source = landing ?? FURNISH_TABLE.kitchen?.find((i) => i.required && worktop(i));
+  if (source === undefined) return null;
+  const lands = itemWords(source).flatMap((w) => footprintsOf(source, w).map((fp) => ({ word: w, ...fp })));
   for (const w of itemWords(hob).filter(isCookingSurface))
     for (const fp of footprintsOf(hob, w)) {
       const run = pasteLandingRun(ctx, room, { word: w, ...fp }, lands);
       if (run) return { hob, landing, ...run };
     }
-  return "none";
+  return null;
 }
-
-/** A landing worktop's word: the `counter` family (`counter`, `worktop`), not a bar counter. */
-const isServiceWorktop = (word: string): boolean => canonicalFixture(word) === "counter";
 
 /**
  * The most quoted fixture sets one `lint()` run re-lints before quoting them (counted per

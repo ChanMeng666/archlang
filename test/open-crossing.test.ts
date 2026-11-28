@@ -87,21 +87,21 @@ const DIRECTIONS = {
 
 /** Measured at `2649b9dd` (see the header). */
 const FOUR_OPEN_SVG = "194956c02cebd53cba314bc794cf6bfa2925f016de48dbe1bdf70ef0ef863e54";
-const FOUR_OPEN_SEMANTIC = "43f40eeebe799810d044349d13f124db9bb886c24dacc07e1cc55558cbd45019"; // CV-F1 (was 49c3ae1b): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+const FOUR_OPEN_SEMANTIC = "43f40eeebe799810d044349d13f124db9bb886c24dacc07e1cc55558cbd45019"; // CV-F1 (was 49c3ae1b): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
 // was 6680e7767ccf03d14e31beeafec0c9eb502f2234f71ca9b524acfbbfb6d109fa. RM1.4: snapping is now reported: the plan writes
 // `partition 120` under `grid 50` (drawn 100), so describe() carries two W_GRID_SNAPPED; with them removed the old digest returns.
 // Then bb3dce0d; RM1.4: the W_GRID_SNAPPED span points at the written value (`120`, not the whole statement).
-const PLACED_SEMANTIC = "a9d6f14e255ccec46ed45fc755e2eb14162bc0b58753efff99571f9ffcff465f"; // CV-F1 (was 90a48e9e): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+const PLACED_SEMANTIC = "a9d6f14e255ccec46ed45fc755e2eb14162bc0b58753efff99571f9ffcff465f"; // CV-F1 (was 90a48e9e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
 
 /** Measured at `2649b9dd` (see the header), the first three at `dff02717`. */
 const UNMOVED_DIGESTS: [string, string][] = [
-  ["two-open-corner", "c287dad10e828e10992bdbddbd4c3b5f83f506030128bab43b8c1dc156a710c5"], // CV-F1 (was e89d040b): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-  ["two-open-across", "b5dee64bf0cc4346a3e44cc506b0e21902df44ddbd6e3e6b5581891475f71273"], // CV-F1 (was 7bbebfa5): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-  ["authored-fourth", "0700e99268f362a2f556156399ded73a974d2a1d62c71b02edfa049bd2026bf7"], // CV-F1 (was cbfd782f): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-  ["wall-through", "5705e661567fc9e2e13a6fbfa7dd7f297250841dd56974d46f1d15cbc5a3e42f"], // CV-F1 (was 45f54c9e): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-  ["wall-over", "13ffcf3d8e9df84c03d10fe6d0041f72a852d1d205414f539ac5c9c49e6e0ab4"], // CV-F1 (was b063a68e): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-  ["wall-beside", "61c8f0c1b69874d0616bd2fa5af45125c71b92f46c5b37e56fe09994e18c4d4a"], // CV-F1 (was feb4d99b): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-  ["authored-flush", "fd9f696db7c10e9bf6e849b5d084ad50862e85ad4e280fe1293ba2422d7e2d2d"], // CV-F1 (was d8516588): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+  ["two-open-corner", "c287dad10e828e10992bdbddbd4c3b5f83f506030128bab43b8c1dc156a710c5"], // CV-F1 (was e89d040b): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["two-open-across", "b5dee64bf0cc4346a3e44cc506b0e21902df44ddbd6e3e6b5581891475f71273"], // CV-F1 (was 7bbebfa5): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["authored-fourth", "0700e99268f362a2f556156399ded73a974d2a1d62c71b02edfa049bd2026bf7"], // CV-F1 (was cbfd782f): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["wall-through", "5705e661567fc9e2e13a6fbfa7dd7f297250841dd56974d46f1d15cbc5a3e42f"], // CV-F1 (was 45f54c9e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["wall-over", "13ffcf3d8e9df84c03d10fe6d0041f72a852d1d205414f539ac5c9c49e6e0ab4"], // CV-F1 (was b063a68e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["wall-beside", "61c8f0c1b69874d0616bd2fa5af45125c71b92f46c5b37e56fe09994e18c4d4a"], // CV-F1 (was feb4d99b): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["authored-flush", "fd9f696db7c10e9bf6e849b5d084ad50862e85ad4e280fe1293ba2422d7e2d2d"], // CV-F1 (was d8516588): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
 ];
 
 /**
@@ -118,43 +118,43 @@ const FLUSH_DIGESTS: [string, string, string][] = [
   // stubs of the three open runs; it now ends on the point, the issue's expected drawing.
   [
     "three-open",
-    "fe1ec48f27f41ec9a8428645233661c4a154dc989f8ba1fd4f9f038148745162", // CV-F1 (was c9072388): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-    "021a86eaa618fe474267b1494ecc81f26360f08d5848f46675546e0f81e9fe86", // CV-F1 (was d98dae7a): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "fe1ec48f27f41ec9a8428645233661c4a154dc989f8ba1fd4f9f038148745162", // CV-F1 (was c9072388): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+    "021a86eaa618fe474267b1494ecc81f26360f08d5848f46675546e0f81e9fe86", // CV-F1 (was d98dae7a): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ],
   // New rows, the same reading in the other three directions, at dff02717 the same 60 mm past.
   [
     "three-open-north",
-    "fab43a6041f3d84d4514d8e13fdb4d05e1a274593d5c9a2c408422d89c652d6a", // CV-F1 (was 97b92846): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-    "24c517675556cc7208cc2a16d05ccabe9ac6893821b80b187978722609761a80", // CV-F1 (was a4c0f984): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "fab43a6041f3d84d4514d8e13fdb4d05e1a274593d5c9a2c408422d89c652d6a", // CV-F1 (was 97b92846): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+    "24c517675556cc7208cc2a16d05ccabe9ac6893821b80b187978722609761a80", // CV-F1 (was a4c0f984): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ],
   [
     "three-open-west",
-    "a70e4cf0fd1432414f2c9cb7a1c88a78e8d15086a4cfafc31f8c0b4eda3e2e07", // CV-F1 (was 721bd2e8): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-    "2a50166731f241ccfeb7e349937ddb9e0b8e36c5a85b14a770fe00fe44e22dff", // CV-F1 (was 83a6e877): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "a70e4cf0fd1432414f2c9cb7a1c88a78e8d15086a4cfafc31f8c0b4eda3e2e07", // CV-F1 (was 721bd2e8): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+    "2a50166731f241ccfeb7e349937ddb9e0b8e36c5a85b14a770fe00fe44e22dff", // CV-F1 (was 83a6e877): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ],
   [
     "three-open-east",
-    "3e6a0f3a45fa56a80c8c054217020a8a3d1382f38d6a6873321ccc26daa734a2", // CV-F1 (was 76675bfb): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-    "eeedcaa6ff82d1af3b0f1df7ac6696ee7814d6298321b57775577e60953380a8", // CV-F1 (was 01609ebd): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "3e6a0f3a45fa56a80c8c054217020a8a3d1382f38d6a6873321ccc26daa734a2", // CV-F1 (was 76675bfb): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+    "eeedcaa6ff82d1af3b0f1df7ac6696ee7814d6298321b57775577e60953380a8", // CV-F1 (was 01609ebd): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ],
   // New row: the wall left is 200 mm, and it ran 100 mm past on its own cap.
   [
     "three-open-thick",
-    "1102dbe04f7517918e9f45f838fc6bcbeade24121631da32625965d8ee54a0b5", // CV-F1 (was aa604050): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-    "c66350f2749a5f6a9b81662bec600e84fec3a80714e4f75767d7757c30597d2e", // CV-F1 (was 1689fbad): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "1102dbe04f7517918e9f45f838fc6bcbeade24121631da32625965d8ee54a0b5", // CV-F1 (was aa604050): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+    "c66350f2749a5f6a9b81662bec600e84fec3a80714e4f75767d7757c30597d2e", // CV-F1 (was 1689fbad): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ],
   // New row: the wall left is 60 mm, and the 120 mm block stood wider than it on both sides.
   [
     "three-open-thin",
-    "d4b83b205e001c66dfffc4d75caa9684afaafa0f61ab1c40cafe6f90e16a335f", // CV-F1 (was 894aeef5): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-    "38247eded8a0c6b10f40f6a1bc879ba757053ae7c393655cbfda2d9f6642f54f", // CV-F1 (was cd44cfff): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "d4b83b205e001c66dfffc4d75caa9684afaafa0f61ab1c40cafe6f90e16a335f", // CV-F1 (was 894aeef5): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+    "38247eded8a0c6b10f40f6a1bc879ba757053ae7c393655cbfda2d9f6642f54f", // CV-F1 (was cd44cfff): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ],
   // was d3a57ef3 (at 2649b9dd, when it sat in the unmoved table). A `width` that stops short leaves the run standing at the
   // crossing, so this is `three-open` with the wall's far end cut by an opening: the same 60 mm.
   [
     "narrowed",
-    "3a3350c10259a2f4238002eec5017158cea265c7217477f7e55f56fc3b3489e0", // CV-F1 (was efa0f967): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-    "cdd40b6eeb237d3ffd71af90ed18977ece05ab150e77653a8510899ab758eb42", // CV-F1 (was 1fe71128): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "3a3350c10259a2f4238002eec5017158cea265c7217477f7e55f56fc3b3489e0", // CV-F1 (was efa0f967): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+    "cdd40b6eeb237d3ffd71af90ed18977ece05ab150e77653a8510899ab758eb42", // CV-F1 (was 1fe71128): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ],
   // was 63d4b612 (at 2649b9dd, when it sat in the unmoved table). The same 60 mm; the door's jamb at y 3060 keeps the 60 mm
   // of c|d between it and the crossing, which is what stands there of the wall it hangs on.
@@ -164,27 +164,27 @@ const FLUSH_DIGESTS: [string, string, string][] = [
   // digests come back, so nothing else in either payload moved.
   [
     "door-on-narrowed",
-    "efa200d0833b48e92dae450772442328e290a944f388210138369bbd3ac312dc", // CV-F1 (was 6e080fe8): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-    "0286333cc81449ec0c38b821913a26bc09bef41cd4dac518410f58f1a4771de4", // CV-F1 (was cc034f7e): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "efa200d0833b48e92dae450772442328e290a944f388210138369bbd3ac312dc", // CV-F1 (was 6e080fe8): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+    "0286333cc81449ec0c38b821913a26bc09bef41cd4dac518410f58f1a4771de4", // CV-F1 (was cc034f7e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ],
   // was a122b452 (at 2649b9dd, when it sat in the unmoved table), pinned then as outside #368's four. Three open runs meet
   // at the T and none stands, so its 120 mm square is the same pier: re-pinned on the issue's
   // "no wall material stays" now every arm at a point is read, whatever their number.
   [
     "open-tee",
-    "3b6d78f7eb4b8a74eb7bb6483d943da23f786fb4408f3a4f09455c1bb320d7dc", // CV-F1 (was 931fb92a): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-    "416784f1a2dae73dd0a02d4a2ae5a8022e3a429258592f85b139468a9c63c1f8", // CV-F1 (was ebcf80e7): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "931fb92a8d31b1e13387534ae7e2f706592cd4a9cd45b8442347795ccffd0a8c",
+    "ebcf80e77472143c6ef231e645110493c5727ddebb6c6c5abb847e2e5b3eecbe",
   ],
   // New rows: one run stands at a T, and it ran 60 mm past the point as `three-open` did.
   [
     "tee-stem-stands",
-    "af5ad0c29d525aa53ad68ceba9abc05a5b6c61fc55b5b5568ac7c5a708eb94ec", // CV-F1 (was 5e211ac0): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-    "700af7f18f84e557f6f054fed008087c8d04c8a3256bd929144f46fa20bfe0e8", // CV-F1 (was 812e65c5): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "af5ad0c29d525aa53ad68ceba9abc05a5b6c61fc55b5b5568ac7c5a708eb94ec", // CV-F1 (was 5e211ac0): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+    "700af7f18f84e557f6f054fed008087c8d04c8a3256bd929144f46fa20bfe0e8", // CV-F1 (was 812e65c5): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ],
   [
     "tee-line-stands",
-    "a672a39bea7e3770110734869681c47ff1eb8c371e30b9780949e4578b9d5716", // CV-F1 (was cdc23ca3): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-    "a6f1495e02e83e8ad5ce9f566a9085a473214e541f487f28113348f71804671d", // CV-F1 (was 8ffa05c8): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "a672a39bea7e3770110734869681c47ff1eb8c371e30b9780949e4578b9d5716", // CV-F1 (was cdc23ca3): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+    "a6f1495e02e83e8ad5ce9f566a9085a473214e541f487f28113348f71804671d", // CV-F1 (was 8ffa05c8): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ],
 ];
 
@@ -192,7 +192,7 @@ const FLUSH_DIGESTS: [string, string, string][] = [
 // was c8fb85b921a2bd06e974356a3e1b065b052d33ca53978a4035b1c4fee609001a. RM1.4: snapping is now reported, as for
 // PLACED_SEMANTIC above (two W_GRID_SNAPPED for `partition 120` under `grid 50`); with them removed the old digest returns.
 // Then 565dff9d; RM1.4: the W_GRID_SNAPPED span points at the written value.
-const THREE_PLACED_SEMANTIC = "aebfffeb0fbacbab685cc5180250ad4cbd70884b6a4882bd519dfc6d0fa48162"; // CV-F1 (was cf41d127): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+const THREE_PLACED_SEMANTIC = "aebfffeb0fbacbab685cc5180250ad4cbd70884b6a4882bd519dfc6d0fa48162"; // CV-F1 (was cf41d127): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
 
 /** Measured at `2649b9dd` (see the header): every plan of `examples/` and `test/fixtures/`. */
 const CORPUS: [string, string][] = [

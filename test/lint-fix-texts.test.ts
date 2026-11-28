@@ -225,8 +225,8 @@ describe("W_ROOM_NO_FIXTURE — the hint's statement compiles, clears it, and ra
   it("the default cases each DO quote a statement (the clean-paste tests above are not vacuous)", () => {
     for (const src of [BATH, DOOR_ON_TOP, POLY, L_SHAPE, RELATIONAL])
       expect(allQuoted(of(src, "W_ROOM_NO_FIXTURE")[0]!.hints!.join(" "), /^furniture /)).toHaveLength(1);
-    // A kitchen is defined by three pieces, its sink, its hob and its worktop: all are quoted, the
-    // hob between two worktops (CV-F1, a landing either side), so four statements.
+    // A kitchen is defined by three pieces, its sink, its hob and its worktop: all are quoted.
+    // Since CV-F1 the hob is quoted between two worktops (a landing either side), so four statements.
     expect(allQuoted(of(KITCHEN, "W_ROOM_NO_FIXTURE")[0]!.hints!.join(" "), /^furniture /)).toHaveLength(4);
   });
 

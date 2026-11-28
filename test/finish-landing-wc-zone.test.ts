@@ -1,104 +1,200 @@
 /**
- * `finish` and the fixture hints keep two sourced clearances (card CV-F1, ahead of the rules of
- * product roadmap RM9.6 coverage classes CV11 and CV10):
- *  - a hob stands between two landing worktops, abutting it with no gap: NKBA Kitchen Planning
- *    Guidelines, guideline 17, 12 in (305 mm, the ruleset's `hobLandingMm`) on one side and 15 in
- *    (381 mm) on the other. Measured with `hobLandings`, the reading the landing rule will make.
- *  - no piece but a basin or a shower stands in a WC's access zone, 1100 mm deep from the front of
- *    the pan and 350 mm either side of its centreline (Approved Document M vol 1, Diagram 2.5).
- *    Measured with `wcFrontZone` and `wcFrontIntruder`, the reading the front-zone rule will make.
- * The fuzz is seeded, so every count is the same on every run.
+ * Card CV-F1: `finish` and the defining-piece hints keep two sourced clearances, ahead of the rules
+ * of product roadmap RM9.6 coverage classes CV11 and CV10:
+ *  - a hob between two landing worktops: NKBA Kitchen Planning Guidelines, guideline 17, 12 in
+ *    (305 mm, the ruleset's `hobLandingMm`) on one side and 15 in (381 mm) on the other. Every
+ *    worktop module the table tries (600 and 400 mm) is wider than both, so a counter abutting each
+ *    side of the hob lands it;
+ *  - no piece but a basin or a shower in a WC's access zone, 1100 mm deep from the front of the pan
+ *    and 350 mm either side of its centreline (Approved Document M vol 1, Diagram 2.5).
+ *
+ * THE LAW (coordinator's ruling for PR #1073): per room, `finish` with the CV-F1 upgrade places a
+ * superset (a multiset, by word) of the pieces it places without it, and its finished plan holds no
+ * lint code more often than that plan does. The upgrade is strictly additive: where it cannot meet
+ * both landings, or clear a zone without dropping a piece, the room is furnished as before (a hob
+ * landed one side, or a bathtub in the zone, is then the rule's to report). Measured over seeded
+ * one-room, mixed-use and L-shaped fuzz, so every count below is the same on every run.
  */
 
 import { describe, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
-import { finish, lint } from "../src/index.js";
+import { codesOf } from "../src/finish.js";
+import { furnishStage } from "../src/furnish.js";
+import { compile, lint } from "../src/index.js";
 import type { RFurniture, RRoom } from "../src/ir.js";
-import {
-  hobLandings,
-  isCookingSurface,
-  isLandingCounter,
-  isWc,
-  WC_FRONT_ZONE_MM,
-  wcFrontIntruder,
-  wcFrontZone,
-  wcWorld,
-} from "../src/lint/clearance-measure.js";
+import { isCookingSurface, isWc, wcWorld } from "../src/lint/clearance-measure.js";
 import { buildLintContext, type LintContext } from "../src/lint/context.js";
 import { pasteSet, roomDefiningItems } from "../src/lint/defining.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
+import { wcZoneClear } from "../src/lint/wc-front-zone.js";
 
-/** NKBA guideline 17's two figures: the ruleset's lesser one, and 15 in. */
-const LESSER = DEFAULT_RULESET.hobLandingMm!;
-const GREATER = 381;
-
-/** One room off a hall, a door into it and windows and a side door at random (seeded). */
-function* rooms(seed0: number, n: number, uses: readonly string[]): Generator<string> {
+/** A seeded generator of one room off a hall, as `family` asks: one-room kitchens and wet rooms,
+ *  mixed-use rooms (the PR review's), or L-shaped rooms (a polygon with its top-right corner cut). */
+function* plans(seed0: number, n: number, family: "one" | "mixed" | "L"): Generator<string> {
   let seed = seed0;
   const rnd = (): number => {
     seed = (seed * 1103515245 + 12345) & 0x7fffffff;
     return seed / 0x7fffffff;
   };
   const pick = <T>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)]!;
-  const g = (v: number) => 50 * Math.round(v / 50);
+  const USES = {
+    one: ["kitchen", "kitchen", "living kitchen", "kitchen dining", "bath", "bath", "wc"],
+    mixed: [
+      "kitchen dining",
+      "kitchen living dining",
+      "kitchen living dining office",
+      "kitchen bath",
+      "kitchen bedroom",
+    ],
+    L: ["kitchen", "bath", "kitchen dining"],
+  } as const;
   for (let k = 0; k < n; k++) {
-    const use = pick(uses);
-    const W = g(1600 + rnd() * 3400);
-    const H = g(1400 + rnd() * 3000);
-    const dx = g(300 + rnd() * (W - 1200));
+    const grid = pick([50, 100]);
+    const g = (v: number) => grid * Math.round(v / grid);
+    const use = pick(USES[family]);
+    const big = family === "mixed";
+    const W = g((big ? 2400 : 1600) + rnd() * (big ? 5000 : 3400));
+    const H = g((big ? 2400 : 1400) + rnd() * (big ? 4000 : 3000));
+    const dx = g(450 + rnd() * Math.max(0, W - 1200));
     let extra = "";
-    if (rnd() < 0.7)
-      extra += `  window at (${g(400 + rnd() * (W - 1400))},0) width ${pick([600, 900, 1200])} wall shell\n`;
-    if (rnd() < 0.5) extra += `  window at (0,${g(600 + rnd() * (H - 1200))}) width 600 wall shell\n`;
-    if (rnd() < 0.4) extra += `  door id=d_y at (${W},${g(600 + rnd() * (H - 1200))}) width 800 wall shell swing in\n`;
+    if (rnd() < 0.6 && W >= 1600) extra += `  window at (${g(500 + rnd() * (W - 1000))},0) width 600 wall shell\n`;
+    if (rnd() < 0.4 && H >= 1600) extra += `  window at (0,${g(500 + rnd() * (H - 1000))}) width 600 wall shell\n`;
+    if (rnd() < 0.3 && H >= 1600)
+      extra += `  door id=d_y at (${W},${g(600 + rnd() * (H - 1200))}) width 800 wall shell swing ${pick(["in", "out"])}\n`;
+    const room =
+      family === "L"
+        ? (() => {
+            const nx = g(W * (0.5 + rnd() * 0.3));
+            const ny = g(H * (0.3 + rnd() * 0.3));
+            return {
+              shell: `(0,0) (${nx},0) (${nx},${ny}) (${W},${ny}) (${W},${H + 3000}) (0,${H + 3000})`,
+              room: `room id=r_x polygon (0,0) (${nx},0) (${nx},${ny}) (${W},${ny}) (${W},${H}) (0,${H}) label "X" uses ${use}`,
+            };
+          })()
+        : {
+            shell: `(0,0) (${W},0) (${W},${H + 3000}) (0,${H + 3000})`,
+            room: `room id=r_x at (0,0) size ${W}x${H} label "X" uses ${use}`,
+          };
     yield `plan "F" {
   units mm
-  grid 50
-  wall id=shell exterior thickness 200 { (0,0) (${W},0) (${W},${H + 3000}) (0,${H + 3000}) close }
+  grid ${grid}
+  wall id=shell exterior thickness 200 { ${room.shell} close }
   wall id=w_mid partition thickness 100 { (0,${H}) (${W},${H}) }
-  room id=r_x at (0,0) size ${W}x${H} label "X" uses ${use}
+  ${room.room}
   room id=r_h at (0,${H}) size ${W}x3000 label "Hall" uses hall
-  door id=d_in at (${W / 2},${H + 3000}) width 900 wall shell
-  door id=d_x at (${dx + 450},${H}) width 800 wall w_mid swing ${pick(["in", "out"])}
-${extra}}
+  door id=d_in at (${g(W / 2)},${H + 3000}) width 900 wall shell
+  door id=d_x at (${dx},${H}) width 800 wall w_mid swing ${pick(["in", "out"])}
+${family === "L" ? "" : extra}}
 `;
   }
 }
 
+/** `finish`'s furnish stage with and without the upgrade, measured as `finish` measures a plan. */
+function both(src: string) {
+  const memo = new Map();
+  const codes = (s: string) => codesOf(s, {}, memo);
+  return { before: furnishStage(src, {}, codes, { upgrade: false }), after: furnishStage(src, {}, codes) };
+}
+
+/** The words each room was given. */
+function byRoom(r: ReturnType<typeof furnishStage>): Map<string, Map<string, number>> {
+  const out = new Map<string, Map<string, number>>();
+  for (const c of r.changes) {
+    const m = out.get(c.room!) ?? new Map<string, number>();
+    const w = c.text.split(" ")[1]!;
+    m.set(w, (m.get(w) ?? 0) + 1);
+    out.set(c.room!, m);
+  }
+  return out;
+}
+
+/** Every lint code of a source, drafting ones included, as a multiset. */
+function lintCodes(src: string): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const d of lint(src)) m.set(d.code!, (m.get(d.code!) ?? 0) + 1);
+  return m;
+}
+
 const ctxOf = (src: string): LintContext => buildLintContext(resolvePlan(src).ir!, DEFAULT_RULESET, LINT_RULES);
+const rect = (f: RFurniture) => ({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h });
 
-/** Each hob of `ctx`: its two landings, and whether a wall ends the run within the greater figure
- *  on a side (a hob at the end of a run, which the landing rule leaves to card PS2.59). */
-function hobs(ctx: LintContext): Array<{ lo: number; hi: number; walled: boolean }> {
-  const counters = ctx.furniture.filter((f) => isLandingCounter(f.category));
-  return ctx.furniture
-    .filter((f) => isCookingSurface(f.category))
-    .map((f) => {
-      const [a, b] = hobLandings(ctx, f, counters, GREATER);
-      return {
-        lo: Math.min(a.landing, b.landing),
-        hi: Math.max(a.landing, b.landing),
-        walled: [a, b].some((s) => s.wall !== null && s.wall < GREATER),
-      };
-    });
+/** How many hobs of `ctx` have a counter abutting each side face along their wall. */
+function landedHobs(ctx: LintContext): number {
+  const counters = ctx.furniture.filter((f) => f.category === "counter" || f.category === "worktop");
+  return ctx.furniture.filter((f) => {
+    if (!isCookingSurface(f.category)) return false;
+    const s = rect(f);
+    const alongX = (f.rotate ?? 0) % 180 === 0;
+    const abuts = (lo: boolean) =>
+      counters.some((c) => {
+        const r = rect(c);
+        if (alongX)
+          return (
+            Math.abs(lo ? r.x + r.w - s.x : r.x - (s.x + s.w)) < 1e-6 &&
+            Math.min(r.y + r.h, s.y + s.h) - Math.max(r.y, s.y) > 0
+          );
+        return (
+          Math.abs(lo ? r.y + r.h - s.y : r.y - (s.y + s.h)) < 1e-6 &&
+          Math.min(r.x + r.w, s.x + s.w) - Math.max(r.x, s.x) > 0
+        );
+      });
+    return abuts(true) && abuts(false);
+  }).length;
 }
-const landed = (h: { lo: number; hi: number }): boolean => h.lo >= LESSER && h.hi >= GREATER;
 
-/** The pieces in the access zone of each WC of `ctx` that the zone does not admit. */
-function intruders(ctx: LintContext): RFurniture[] {
+/** How many WCs of `ctx` have a piece the zone does not admit in front of them. */
+function intrudedWcs(ctx: LintContext): number {
   const walls = wcWorld([], ctx);
-  const { depth, half } = WC_FRONT_ZONE_MM;
-  return ctx.furniture.flatMap((f) => {
-    if (!isWc(f.category)) return [];
-    const zone = wcFrontZone({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h }, f.rotate, depth, half);
-    const near = wcFrontIntruder(zone, ctx.furniture, walls, f);
-    return near ? [near.piece] : [];
-  });
+  return ctx.furniture.filter(
+    (f) =>
+      isWc(f.category) &&
+      !wcZoneClear(
+        f,
+        ctx.furniture.filter((o) => o !== f && o.room === f.room),
+        walls,
+      ),
+  ).length;
 }
 
-describe("finish stands a hob between two landing worktops (NKBA guideline 17)", () => {
-  it("an empty kitchen: sink, then counter | stove | counter on one wall, each abutting the next", () => {
+describe("the superset law: the upgrade adds, never takes", () => {
+  it.each([
+    ["one-room", 4242, 70, "one"],
+    ["mixed-use", 7, 50, "mixed"],
+    ["L-shaped", 9, 50, "L"],
+  ] as const)(
+    "%s fuzz: every room keeps every piece, and the plan gains no lint code",
+    (_, seed, n, family) => {
+      let landedBefore = 0;
+      let landedAfter = 0;
+      for (const src of plans(seed, n, family)) {
+        const { before, after } = both(src);
+        const a = byRoom(before);
+        const b = byRoom(after);
+        for (const [room, words] of a)
+          for (const [w, k] of words)
+            expect(b.get(room)?.get(w) ?? 0, `${room}: ${w}\n${src}`).toBeGreaterThanOrEqual(k);
+        const was = lintCodes(before.source);
+        for (const [code, k] of lintCodes(after.source))
+          expect(k, `${code}\n${src}`).toBeLessThanOrEqual(was.get(code) ?? 0);
+        if (before.changed) landedBefore += landedHobs(ctxOf(before.source));
+        if (after.changed) {
+          const ctx = ctxOf(after.source);
+          landedAfter += landedHobs(ctx);
+          // The zone is never made worse.
+          expect(intrudedWcs(ctx), src).toBeLessThanOrEqual(before.changed ? intrudedWcs(ctxOf(before.source)) : 0);
+        }
+      }
+      // Not vacuous: the upgrade lands hobs the stage landed on one side only (measured on these seeds,
+      // 0 hobs landed both sides before and 15 after, in each family).
+      expect(landedAfter).toBeGreaterThan(landedBefore + 10);
+    },
+    120_000,
+  );
+});
+
+describe("finish stands a hob between two worktops (NKBA guideline 17)", () => {
+  it("an empty kitchen: sink, then counter | stove | counter | fridge on one wall, each abutting the next", () => {
     const src = `plan "K" {
   units mm
   grid 50
@@ -110,99 +206,82 @@ describe("finish stands a hob between two landing worktops (NKBA guideline 17)",
   door id=d_k at (2000,3000) width 800 wall w_mid swing in
 }
 `;
-    const r = finish(src, { only: "furnish" });
-    expect(r.changes.map((c) => c.text.split(" ")[1])).toEqual([
+    const { before, after } = both(src);
+    expect(before.changes.map((c) => c.text.split(" ")[1])).toEqual(["kitchen_sink", "stove", "counter", "fridge"]);
+    expect(after.changes.map((c) => c.text.split(" ")[1])).toEqual([
       "kitchen_sink",
       "counter",
       "stove",
       "counter",
       "fridge",
     ]);
-    const [h] = hobs(ctxOf(r.source));
-    expect(h).toEqual({ lo: 600, hi: 600, walled: false });
+    expect(landedHobs(ctxOf(after.source))).toBe(1);
   });
 
-  it("over seeded kitchens: every furnished hob is landed both sides, ends its run at a wall, or the walls hold no run", () => {
-    let stoves = 0;
-    let full = 0;
-    let atWall = 0;
-    for (const src of rooms(4242, 160, ["kitchen", "living kitchen", "kitchen dining"])) {
-      const r = finish(src, { only: "furnish" });
-      if (!r.changed) continue;
-      for (const h of hobs(ctxOf(r.source))) {
-        stoves++;
-        if (landed(h)) full++;
-        else if (h.walled) atWall++;
-      }
-    }
-    // Measured on this seed (CV-F1): 142 hobs, 132 landed both sides, 3 at the end of a run; the other
-    // 7 stand in a kitchen whose walls, doors and windows leave no run of worktop | hob | worktop, where
-    // the table's own order is written as before. Not vacuous, and most are landed.
-    expect(stoves).toBeGreaterThan(100);
-    expect((full + atWall) / stoves).toBeGreaterThan(0.85);
-  }, 120_000);
+  it("a 3 x 3 m kitchen keeps its fridge (PR #1073 review, finding 8)", () => {
+    const src = `plan "F" {
+  units mm
+  grid 50
+  wall id=shell exterior thickness 200 { (0,0) (3000,0) (3000,6000) (0,6000) close }
+  wall id=w_mid partition thickness 100 { (0,3000) (3000,3000) }
+  room id=r_x at (0,0) size 3000x3000 label "X" uses kitchen
+  room id=r_h at (0,3000) size 3000x3000 label "Hall" uses hall
+  door id=d_in at (1500,6000) width 900 wall shell
+  door id=d_x at (1500,3000) width 800 wall w_mid swing in
+}
+`;
+    const words = both(src).after.changes.map((c) => c.text.split(" ")[1]);
+    expect(words).toContain("fridge");
+    expect(words.filter((w) => w === "counter")).toHaveLength(2);
+  });
 });
 
-describe("finish keeps a WC's access zone clear (Approved Document M vol 1, Diagram 2.5)", () => {
-  it("over seeded wet rooms: no furnished WC has a piece the zone does not admit in front of it", () => {
-    let wcs = 0;
-    for (const src of rooms(4242, 160, ["bath", "wc", "bath"])) {
-      const r = finish(src, { only: "furnish" });
-      if (!r.changed) continue;
-      const ctx = ctxOf(r.source);
-      wcs += ctx.furniture.filter((f) => isWc(f.category)).length;
-      expect(
-        intruders(ctx).map((p) => p.category),
-        r.source,
-      ).toEqual([]);
-    }
-    expect(wcs).toBeGreaterThan(60);
-  }, 120_000);
-
-  it("a bathroom too shallow for a bathtub clear of the zone gets the shower its row allows", () => {
-    // `test/defect-corpus/openings-ignore-walls/fa-door-across-tee.clean.arch`'s Bathroom 2: on main the
-    // lint's placement search stood the bathtub 50 mm in front of the pan.
+describe("finish keeps a WC's access zone clear where it drops nothing (Approved Document M vol 1, Diagram 2.5)", () => {
+  it("a bathtub the first proposal stands in front of the pan moves along its wall, out of the zone", () => {
+    // `test/defect-corpus/openings-ignore-walls/fa-door-across-tee.clean.arch`'s Bathroom 1.
     const src = `plan "Door clear of a partition tee" {
   units mm
   grid 50
   wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
   wall id=p_v partition thickness 100 { (3000,0) (3000,4000) }
   wall id=p_h partition thickness 100 { (0,2400) (3000,2400) }
-  room id=bath2 at (0,2400) size 3000x1600 label "Bathroom 2" uses bath
+  room id=bath1 at (0,0) size 3000x2400 label "Bathroom 1" uses bath
   room id=hall at (3000,0) size 3000x4000 label "Hall" uses hall
-  room id=bath1 at (0,0) size 3000x2400 label "Bathroom 1" uses hall
+  room id=r_rest at (0,2400) size 3000x1600 label "Store" uses storage
   door id=d_front on shell at 8000 width 900
-  door id=d_tee at (3000,3200) width 800 wall p_v
+  door id=d_bath1 at (3000,1000) width 700 wall p_v
 }
 `;
-    const r = finish(src, { only: "furnish" });
-    const words = r.changes.filter((c) => c.room === "bath2").map((c) => c.text.split(" ")[1]);
-    expect(words).toContain("shower");
-    expect(words).not.toContain("bathtub");
-    expect(intruders(ctxOf(r.source))).toEqual([]);
+    const { before, after } = both(src);
+    expect(intrudedWcs(ctxOf(before.source))).toBe(1);
+    expect(intrudedWcs(ctxOf(after.source))).toBe(0);
+    expect(after.changes.map((c) => c.text.split(" ")[1]).sort()).toEqual(
+      before.changes.map((c) => c.text.split(" ")[1]).sort(),
+    );
   });
 });
 
-describe("a quoted kitchen set stands its hob between two landings", () => {
-  it("over seeded empty kitchens, every quoted set, pasted, lands its hob both sides", () => {
+describe("a quoted kitchen set stands its hob between two landings, or is the set quoted before", () => {
+  it("over seeded empty kitchens, each quoted set lands its hob, or quotes what the hint quoted without CV-F1", () => {
+    let landed = 0;
     let quoted = 0;
-    for (const src of rooms(987, 200, ["kitchen", "living kitchen", "kitchen dining"])) {
+    for (const src of plans(987, 120, "one")) {
       const ctx = ctxOf(src);
       const room = ctx.rooms.find((r): r is RRoom => r.id === "r_x")!;
-      const paste = pasteSet(ctx, room, roomDefiningItems(room));
+      if (!roomDefiningItems(room).some((i) => isCookingSurface(i.category))) continue;
+      const paste = pasteSet(ctx, room, roomDefiningItems(room), { clearances: true });
       if (!("stmts" in paste) || paste.stmts.length === 0) continue;
       quoted++;
       const pasted = src.replace(/\n}\s*$/, `\n${paste.stmts.map((s) => `  ${s}`).join("\n")}\n}\n`);
-      const after = ctxOf(pasted);
-      const found = hobs(after);
-      expect(found, pasted).toHaveLength(1);
-      expect(landed(found[0]!), pasted).toBe(true);
-      // The statements compile as quoted (`against <room>.<edge> offset`).
+      // The statements compile as quoted (`against <room>.<edge> offset`): no error from the resolver.
       expect(
-        lint(pasted).filter((d) => d.severity === "error"),
+        compile(pasted).diagnostics.filter((d) => d.severity === "error"),
         pasted,
       ).toEqual([]);
+      if (landedHobs(ctxOf(pasted)) === 1) landed++;
+      else expect(paste, src).toEqual(pasteSet(ctxOf(src), room, roomDefiningItems(room)));
     }
-    expect(quoted).toBeGreaterThan(100);
+    expect(quoted).toBeGreaterThan(40);
+    expect(landed).toBeGreaterThan(quoted * 0.8);
   }, 120_000);
 });

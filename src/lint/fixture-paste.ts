@@ -43,7 +43,8 @@ import { roomRing } from "../geometry/room-ring.js";
 import { type BBox, doorLandingRect, rectsOverlap, wallIntrusionDepth } from "../geometry/rect.js";
 import type { RFurniture, RRoom } from "../ir.js";
 import { fmt2 } from "../num-format.js";
-import { clearancesClear } from "./clearance-measure.js";
+import { clearancesClear, roomOf, wcWorld } from "./clearance-measure.js";
+import { wcZoneClear } from "./wc-front-zone.js";
 import type { LintContext } from "./context.js";
 import { WALL_COLLISION_SLACK_MM } from "./measure.js";
 
@@ -120,7 +121,8 @@ export type PasteFailure = "no-wall" | "no-room" | "grid" | "grid-offset" | "squ
  * The statement that places one `category` fixture clear in `room`, or why there is none.
  * `along`/`depth` are the catalogued footprint, and the statement quotes them as they are; the
  * geometry is checked at the size the resolver will actually draw (snapped to the plan grid),
- * and a grid so coarse that it snaps the footprint away quotes nothing.
+ * and a grid so coarse that it snaps the footprint away quotes nothing. With `zone`, the piece also
+ * keeps every WC's access zone in the room clear, both ways (card CV-F1, `wcZoneClear`).
  */
 export function pasteFixture(
   ctx: LintContext,
@@ -128,6 +130,7 @@ export function pasteFixture(
   category: string,
   along: number,
   depth: number,
+  zone = false,
 ): { stmt: string; rect: BBox; rotate: number } | { failure: PasteFailure } {
   const g = ctx.ir.grid;
   const snap = (v: number) => (g > 0 ? Math.round(v / g) * g : v);
@@ -146,7 +149,8 @@ export function pasteFixture(
     box !== undefined &&
     rectInRoomBox(fr, box) &&
     backingWallForRoomEdge(fr, edge, ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs) !== null &&
-    placementClear(ctx, fr, category, rotateForBackEdge(edge));
+    placementClear(ctx, fr, category, rotateForBackEdge(edge)) &&
+    (!zone || zoneClearIn(ctx, room, fr, category, rotateForBackEdge(edge)));
   let walled = false;
   let offGrid = false;
 
@@ -252,6 +256,13 @@ export function pasteFixture(
     }
   }
   return { failure: offGrid ? "grid-offset" : walled ? "no-room" : "no-wall" };
+}
+
+/** Does a piece of `category` at `fr` keep the access zone of every WC in `room` clear, both ways? */
+function zoneClearIn(ctx: LintContext, room: RRoom, fr: BBox, category: string, rotate: number): boolean {
+  const piece = { category, at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, room: room.id } as RFurniture;
+  const mine = ctx.furniture.filter((f) => roomOf(f, ctx)?.id === room.id);
+  return wcZoneClear(piece, mine, wcWorld([], ctx));
 }
 
 /** Is `room` one {@link pasteLandingRun} quotes in: a placed rectangle, whose edges

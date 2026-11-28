@@ -664,13 +664,13 @@ flat furnished with twenty-nine of the thirty-six kinds across all five domains,
 use comes from `uses`, else from its label. A room with several uses gets the union, the wall
 fixtures first. The table describes the rooms of a dwelling.
 
-| Room use | Pieces, in the table's order |
+| Room use | Pieces, in the order they are placed |
 |---|---|
 | `bedroom` | `bed` 1500 × 2000, then 900 × 2000 · `wardrobe` 1800 × 600, then 1200 × 600 (optional) |
 | `living` | `sofa` 2000 × 900, then 1600 × 900 · `coffee_table` 1000 × 600 (optional) |
 | `dining` | `dining_table` 1800 × 1500, then 1400 × 1300 |
 | `office` | `desk` 1400 × 700, then 1200 × 600 · `office_chair` 500 × 500 (optional) |
-| `kitchen` | `kitchen_sink` · `stove` · `counter` or `worktop` 600 × 600, then 400 × 600 · `counter` or `worktop` 600 × 600, then 400 × 600 (optional) · `fridge` (optional) |
+| `kitchen` | `kitchen_sink` · `stove` · `counter` or `worktop` 600 × 600, then 400 × 600 · `fridge` (optional) |
 | `bath` | `wc` · `basin` · `bathtub` or `shower` (optional) |
 | `wc` | `wc` · `basin` |
 
@@ -683,17 +683,18 @@ the uses that would furnish it. Such a note carries `scope: "outside-table"` and
 the author unless the room should hold furniture. A room larger than 100 m² is not a dwelling
 room; it is named in `unresolved` and left as it is.
 
-A use's wall fixtures form one run. A kitchen's is placed sink, worktop, stove, worktop, fridge:
-the first worktop next to the sink, the stove next to it, the second worktop against the stove's
-other side and the fridge next to that, on one wall, so a cook has a landing either side of the
-hob (the NKBA Kitchen Planning Guidelines, guideline 17, ask 12 in, 305 mm, on one side and 15 in,
-381 mm, on the other; either module is a full landing). Where the sink takes a position that leaves
-no room for the rest, the first worktop stands against another wall (the other leg of an L, or
-across a galley) with the stove and the second worktop beside it, a 400 mm module when 600 does
-not fit. The second worktop stands against the stove or not at all, and a kitchen whose walls hold
-no run of worktop, stove and worktop is placed as before: the stove next to the sink and the worktop
-next to the stove. A use whose required pieces cannot be placed together is left out whole and
-named in `unresolved`.
+A use's wall fixtures form one run: the stove next to the sink, the worktop next to the stove and
+the fridge next to the worktop, on one wall. A worktop with no room left in the run stands against
+another wall (the other leg of an L, or across a galley), a 400 mm module when 600 does not fit. A
+use whose required pieces cannot be placed together is left out whole and named in `unresolved`.
+
+Once a room's pieces are proposed, `finish` tries them once more as an upgrade, kept only when it
+holds every piece the first layout holds and raises no code the first layout does not. A kitchen's
+run becomes sink, worktop, stove, a second worktop, then the fridge, so a cook has a landing either
+side of the hob (the NKBA Kitchen Planning Guidelines, guideline 17, ask 12 in, 305 mm, on one side
+and 15 in, 381 mm, on the other; either module is a full landing). Where the room cannot hold that
+run with every piece of the first layout, the fridge included, the first layout is written as it
+was, with the hob landed on one side.
 
 A WC stands with its centreline at least as far from each side face as `W_WC_SIDE_CLEARANCE`
 asks under `accessibility-advisory` (450 mm; [analysis](analysis.md)), the strictest ruleset the
@@ -701,11 +702,11 @@ never-worse check holds. A bathroom or WC that the pieces,
 placed one at a time, would leave empty is tried as whole sets: each position of the pan, with
 the basin and the bath or shower completed around it, the basin also tried against the end of a
 door's approach or of the floor kept in front of the pan. The first set the check accepts is
-written; a room that no set fits stays empty, with the reason. No piece stands in the access zone
-in front of a pan, 1100 mm deep from its front and 350 mm either side of its centreline (Approved
-Document M vol 1, Diagram 2.5), up to the nearest wall in it; a basin or a shower may, as the
-diagram lets a basin encroach on the zone. So where a bathtub would stand in it, the shower the row
-allows instead is tried.
+written; a room that no set fits stays empty, with the reason. The same upgrade keeps the access
+zone in front of a pan clear, 1100 mm deep from its front and 350 mm either side of its centreline
+(Approved Document M vol 1, Diagram 2.5), up to the nearest wall in it; a basin or a shower may
+stand in it. It moves a bathtub out of the zone where the room holds every piece elsewhere, and
+otherwise leaves the first layout as it was.
 
 - **Fill only.** A room gains pieces only when nothing stands on its floor and nothing is
   declared `in` it. A piece stands on a room's floor when its footprint reaches it; a piece

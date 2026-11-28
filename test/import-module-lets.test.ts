@@ -619,28 +619,28 @@ const BASELINE: [string, string][] = [
   ["test/recovery-corpus/terrace-row.arch", "a6d9d6ac0cc4182c93e076a445d4306639d3388781ed909bf6a4e31cf17022ce"], // RM9.6 CV08 (was 776d912f): lint() gains W_SEAT_FACING_WALL x4 (this copy keeps the sofa the example turned)
   // Re-measured 2026-10-18 (PS0.7): a copy of `examples/themed.arch`, the same cause and value.
   ["test/recovery-corpus/themed.arch", "ad274a10c13b1aa035e3e32fed8b6aecc0b0d6a1b2e5112008a647f5fde638e3"], // PS2.11e, see header
-  ["test/recovery-corpus/two-storey.arch", "8065e049121b8421fd8886c0f8c2a6666979b1eb616580c7f9e6a37e866a7586"], // re-measured for S2 (#362): `W_STAIR_TOO_STEEP`'s hint reworded, nothing else; was 2102a710477b9a23e3eb5a99256840119629b128297515d9603ec459c800ff99; RM1.3a, see ./byte-identity-baseline.ts; RM1.2a review, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was ea270416); CV-F1 (was 98124d8d): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+  ["test/recovery-corpus/two-storey.arch", "8065e049121b8421fd8886c0f8c2a6666979b1eb616580c7f9e6a37e866a7586"], // re-measured for S2 (#362): `W_STAIR_TOO_STEEP`'s hint reworded, nothing else; was 2102a710477b9a23e3eb5a99256840119629b128297515d9603ec459c800ff99; RM1.3a, see ./byte-identity-baseline.ts; RM1.2a review, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was ea270416); CV-F1 (was 98124d8d): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["eval/goldens/accessible-bath.arch", "d92fb8bf1dafde517a579409ff32602a06687a29149d3c2e7e1de69bd4cc4fce"],
   ["eval/goldens/accessible-flat.arch", "3809f58573d9685eb190389ae026bdbafa161dd57bdbf109a90048f4bb3e802a"],
-  ["eval/goldens/against-wall-bath.arch", "5cbed6271d77b30eea6f33b23ddea590b384ffa1ae63073e8dac171e60409c38"], // PS2.11e, see header; CV-F1 (was 731d8f1f): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+  ["eval/goldens/against-wall-bath.arch", "5cbed6271d77b30eea6f33b23ddea590b384ffa1ae63073e8dac171e60409c38"], // PS2.11e, see header; CV-F1 (was 731d8f1f): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["eval/goldens/anchor-furniture.arch", "3c33e40ffc675247a37cae711308c5484cf740b171f76b5fba2b5b2c137c8a96"], // RM9.6 CV13 (was 9be77fd0): W_TABLE_NO_SEAT reports its table (a table in a home's day room with nothing to sit on); with the rule taken out the old digest returns
-  ["eval/goldens/attach-openings.arch", "20f234810f6d38763e5d25bb3c700dbe66b87cf7432402587c6806603cd7796e"], // PS2.11e, see header; CV-F1 (was 658dd5a6): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+  ["eval/goldens/attach-openings.arch", "20f234810f6d38763e5d25bb3c700dbe66b87cf7432402587c6806603cd7796e"], // PS2.11e, see header; CV-F1 (was 658dd5a6): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["eval/goldens/bungalow.arch", "8c685c18b9651a339158e040310869881ee190ead53c7309913f86e171c09d71"], // RM1.4: snapping is now reported (eval golden, not edited: W_GRID_SNAPPED x2) (was 4271ab6f); RM1.4: the W_GRID_SNAPPED span points at the written value (was a85eb29f); steps 465 -> 593, +128 = two DIAGNOSTIC_STEPS
-  ["eval/goldens/compact-studio.arch", "3117bb82cb95c26d76aa060cd7fe9fa9f039d292956c01339c0548634bfd21f7"], // PS2.11e, see header; CV-F1 (was 36b588ea): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
-  ["eval/goldens/core-and-shell.arch", "02099b91f6e8345b81f521102d13728f6183a7721f9f0fb39085a4b443f0f484"], // SR.15 (was d9b566a0); PS2.11e, see header; RM1.4: snapping is now reported (eval golden, not edited: W_GRID_SNAPPED x2) (was b84aa455); RM1.4: the W_GRID_SNAPPED span points at the written value (was e036e8fc); steps 284 -> 412, +128 = two DIAGNOSTIC_STEPS; CV-F1 (was 5a5529c3): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+  ["eval/goldens/compact-studio.arch", "3117bb82cb95c26d76aa060cd7fe9fa9f039d292956c01339c0548634bfd21f7"], // PS2.11e, see header; CV-F1 (was 36b588ea): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["eval/goldens/core-and-shell.arch", "02099b91f6e8345b81f521102d13728f6183a7721f9f0fb39085a4b443f0f484"], // SR.15 (was d9b566a0); PS2.11e, see header; RM1.4: snapping is now reported (eval golden, not edited: W_GRID_SNAPPED x2) (was b84aa455); RM1.4: the W_GRID_SNAPPED span points at the written value (was e036e8fc); steps 284 -> 412, +128 = two DIAGNOSTIC_STEPS; CV-F1 (was 5a5529c3): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["eval/goldens/dims-auto-cottage.arch", "a26077dde45054e1c4e7f97afb2cc5dc002d8d1e3c13f46784411c6a07e20811"], // PS2.11e, see header
   ["eval/goldens/galley-kitchen.arch", "34aeb2569136729162f1a17662cb84f988ce243a208e3cb9c83cdc7ab6989979"], // PS2.11e, see header
   ["eval/goldens/l-shaped-flat.arch", "432dd9f0381d4dae484cb2bbcc1a3985abefc72d41a1944b5e228e0f3229652f"], // #367, see test/byte-identity-baseline.ts
   // Re-measured 2026-10-20 for PS2.19 (`describe()` only: "Open Office" reads `office`) and again for
   // PS2.18 (`lint()` only: the kitchenette's daylight warning declines); see header.
-  ["eval/goldens/office.arch", "edabd6c459ea76f74bbcfc5b7b6fe6a16dff14c0d459c715bf2822652bf13c27"], // CV-F1 (was 1a973564): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+  ["eval/goldens/office.arch", "edabd6c459ea76f74bbcfc5b7b6fe6a16dff14c0d459c715bf2822652bf13c27"], // CV-F1 (was 1a973564): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["eval/goldens/open-plan-loft.arch", "63b2581c909426a3bc1cda32ae6e2f18ab6b55c054d15ab50cd8854139438440"],
-  ["eval/goldens/reception-suite.arch", "d56864643d045b22eebd8a492f557b08595d42c42d3127c72b3626961d5f138a"], // #367, see test/byte-identity-baseline.ts; RM1.4: snapping is now reported (eval golden, not edited: W_GRID_SNAPPED x1; steps 439 -> 503, +64 = one DIAGNOSTIC_STEPS) (was 01663fc8); CV-F1 (was 9def9ad2): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+  ["eval/goldens/reception-suite.arch", "d56864643d045b22eebd8a492f557b08595d42c42d3127c72b3626961d5f138a"], // #367, see test/byte-identity-baseline.ts; RM1.4: snapping is now reported (eval golden, not edited: W_GRID_SNAPPED x1; steps 439 -> 503, +64 = one DIAGNOSTIC_STEPS) (was 01663fc8); CV-F1 (was 9def9ad2): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["eval/goldens/relational-studio.arch", "e4eec5ae0421fb401d506e00aeb8caa6f00af6523a88975a5249840c60d0400b"],
   ["eval/goldens/scripting-units.arch", "4278fd060523d0683d10698e5b664ca08c18f1bdef0bc6c5e3502d40cb928396"],
   ["eval/goldens/sized-bedrooms.arch", "d89893bae1e7569300d69f5984e7ef04a959c0fa72081758a247d81d50f959c8"],
   ["eval/goldens/sized-kitchen-flat.arch", "c1426cda7baa416b544ca2fee61c9ca1fd11656e86294d0cf325e0c0c1934cf0"], // PS2.11e, see header
-  ["eval/goldens/sized-office-mix.arch", "fcd3e937d42e10eb24c53b8b77b12e8c5ef6537214bd55239e9c9333c29361c3"], // RM1.4: snapping is now reported (eval golden, not edited: W_GRID_SNAPPED x1; steps 325 -> 389, +64 = one DIAGNOSTIC_STEPS) (was d129cf5e); CV-F1 (was 8991b392): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+  ["eval/goldens/sized-office-mix.arch", "fcd3e937d42e10eb24c53b8b77b12e8c5ef6537214bd55239e9c9333c29361c3"], // RM1.4: snapping is now reported (eval golden, not edited: W_GRID_SNAPPED x1; steps 325 -> 389, +64 = one DIAGNOSTIC_STEPS) (was d129cf5e); CV-F1 (was 8991b392): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["eval/goldens/sized-wet-room.arch", "7c6a75b0fdb78471728925e3fb4057fdeee8e1c3ec213cf062b834c644dc7961"], // PS2.11e, see header
   ["eval/goldens/strip-attach-clean.arch", "de82e3e66dcaf656743890891a14e893306fc09e09dad8a72407288388557494"], // re-measured, see header
   ["eval/goldens/strip-corridor.arch", "3f4df475aef8e3fda40bb8371c7550c777eceb2add0639fff5c4a0f8f8a4fee7"],
@@ -657,31 +657,31 @@ const BASELINE: [string, string][] = [
   ],
   [
     "eval/fidelity-plans/min-bedroom-flat.faithful.arch",
-    "5c98e61c2291b49bdeb04ddb7b6aa194c1162514a0988046671308f958242e7b", // #367, see test/byte-identity-baseline.ts; CV-F1 (was 5ccd03f6): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "5c98e61c2291b49bdeb04ddb7b6aa194c1162514a0988046671308f958242e7b", // #367, see test/byte-identity-baseline.ts; CV-F1 (was 5ccd03f6): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ],
   [
     "eval/fidelity-plans/min-bedroom-flat.laundered.arch",
-    "b5df0a5a8842216a5e9b7a835a97c9156259612f162306da55db69cbeae29ebe", // CV-F1 (was 144db7eb): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "b5df0a5a8842216a5e9b7a835a97c9156259612f162306da55db69cbeae29ebe", // CV-F1 (was 144db7eb): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ],
   [
     "eval/fidelity-plans/over-programmed-flat.laundered.arch",
-    "08052b9b7f2fc7fb8b3d372808f35ad9e331788c05aec3c029a8e014b6143b1c", // CV-F1 (was bd25f8cb): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "08052b9b7f2fc7fb8b3d372808f35ad9e331788c05aec3c029a8e014b6143b1c", // CV-F1 (was bd25f8cb): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ],
   [
     "eval/fidelity-plans/two-bed-min-area.faithful.arch",
-    "5b1894155a3b731680ca20567a67b1fd7350498514014d399977cbf45584c9f4", // CV-F1 (was b12281ae): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "5b1894155a3b731680ca20567a67b1fd7350498514014d399977cbf45584c9f4", // CV-F1 (was b12281ae): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ],
   [
     "eval/fidelity-plans/two-bed-min-area.laundered.arch",
-    "dab5674d34fc12e45fd2384a4615213f64c7da70b69bf3b66bb107df6b1eb5e0", // CV-F1 (was 5d728d9e): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "dab5674d34fc12e45fd2384a4615213f64c7da70b69bf3b66bb107df6b1eb5e0", // CV-F1 (was 5d728d9e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ],
   [
     "eval/fidelity-plans/wide-doorways.faithful.arch",
-    "29e4afbfdf6aff42b4c390f8dfa13be2041c871fe1fce4e52fc06e81b628a90e", // CV-F1 (was df29e492): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "29e4afbfdf6aff42b4c390f8dfa13be2041c871fe1fce4e52fc06e81b628a90e", // CV-F1 (was df29e492): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ],
   [
     "eval/fidelity-plans/wide-doorways.laundered.arch",
-    "5299e8a6b0a447b5ba1a588cc6fb8cf33ea03bc6e243e800606d052ed4c20bc0", // CV-F1 (was 5e6c84fb): only lint()'s kitchen hint text moved (the hob quoted between two counters); with that quote turned off the old digest returns
+    "5299e8a6b0a447b5ba1a588cc6fb8cf33ea03bc6e243e800606d052ed4c20bc0", // CV-F1 (was 5e6c84fb): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ],
   ["eval/faults/blocked-doorway.arch", "84a24569f8086d67be092825cdadae91c9ba24001902a55318da0cd9cc31458b"], // PS2.11e, see header
   ["eval/faults/combined.arch", "a6b4816b4c253235c5ea01927c60546416b36c07305cd2b9bf39f18519f28176"], // PS2.11e, see header
