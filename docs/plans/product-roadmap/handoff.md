@@ -85,7 +85,7 @@ AF9 阶段 A 的最终模糊测试（#992）：188 个修复，0 个硬性失败
 
 每个代码 PR 都过了新上下文红队（多数两轮）；同步过 `main` 的 PR 合并前再审了合并后的头（#1011 那次只重叠 backlog，由协调者自己核对）；第二轮之后的修复由协调者亲自探针核对。
 留出夹具（CV08、CV14、AF10、R20）只在私有 `archlang-lab`，已推送。裁定 RM-D78…D82 在 `README.md` §6.35。
-体积上限（`playground/e2e/startup-chunks.baseline.json`）现在是编译器路径 321,000、embed 308,000、首次使用 423,000 B gzip；`lint()` 在 `lint` chunk，不占首次使用；规则与编译共用的代码仍在编译器 chunk。
+体积上限（`playground/e2e/startup-chunks.baseline.json`）在 #1094 合并前是编译器路径 321,000、embed 308,000、首次使用 423,000 B gzip；PR #1094 把它们重取到 330,000 / 315,000 / 434,000（RM-D114，所有者裁定，只此一次，`rulings.md` §6.46）；`lint()` 在 `lint` chunk，不占首次使用；规则与编译共用的代码仍在编译器 chunk。
 
 **下一步：**
 - RM9.6 其余各类按 `design/rm9.0-coverage-classes.md` §4 的队列：CV12 排第 1，但先决是 PS2.30 的验收，所以先做 CV11（`W_HOB_NO_LANDING`，出处已是 `V`，补记 381 mm 一行；与 `W_HOB_FRIDGE_GAP` 分工）→ CV16 → CV10 → CV09 → CV15，PS2.30 验收后做 CV12；会落在示例上的照 RM-D73 拆。
