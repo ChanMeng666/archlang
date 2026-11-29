@@ -383,7 +383,13 @@ describe("W_FURNITURE_WALL_COLLISION — names the wall; `offset` is the CENTRE;
     );
     expect(errorsOf(fixed)).toEqual([]);
     expect(of(fixed, "W_FURNITURE_WALL_COLLISION", p)).toEqual([]);
-    expect(gained(src, fixed, p)).toEqual([]);
+    // RM9.6 CV11: a hob `W_HOB_FRIDGE_GAP` reports is not judged for its worktop (one fact, one
+    // code). Where the quoted offset takes the fridge out of the hob's landing, the hob is judged
+    // again, and a hob with no worktop beside it is then `W_HOB_NO_LANDING`'s, one per hob cleared.
+    const cleared = of(src, "W_HOB_FRIDGE_GAP", p).length - of(fixed, "W_HOB_FRIDGE_GAP", p).length;
+    const unmasked = of(fixed, "W_HOB_NO_LANDING", p).length - of(src, "W_HOB_NO_LANDING", p).length;
+    expect(unmasked).toBeLessThanOrEqual(Math.max(0, cleared));
+    expect(gained(src, fixed, p).filter((c) => c !== "W_HOB_NO_LANDING")).toEqual([]);
     return offset;
   }
 
@@ -902,6 +908,8 @@ describe("the four reworded hints' messages name things as a reader would; ids s
     // label; a door by the rooms it opens onto; a cased opening `W_DOORWAY_BLOCKED` names likewise.
     "W_HOB_UNDER_WINDOW",
     "W_HOB_FRIDGE_GAP",
+    // A hob short of worktop (RM9.6 CV11): the hob by its label or category, its room by label.
+    "W_HOB_NO_LANDING",
     "W_LEAF_TOO_WIDE",
     "W_DOORWAY_BLOCKED",
     // An accessible WC far from every side wall (PS2.74): the pan by its label or category, the room
@@ -983,6 +991,7 @@ describe("the four reworded hints' messages name things as a reader would; ids s
       // And the PS2.11e/PS2.46 rules, from their defect-corpus cases.
       expect(seen.get("W_HOB_UNDER_WINDOW") ?? 0).toBeGreaterThan(0);
       expect(seen.get("W_HOB_FRIDGE_GAP") ?? 0).toBeGreaterThan(0);
+      expect(seen.get("W_HOB_NO_LANDING") ?? 0).toBeGreaterThan(0);
       expect(seen.get("W_LEAF_TOO_WIDE") ?? 0).toBeGreaterThan(0);
       expect(seen.get("W_DOORWAY_BLOCKED") ?? 0).toBeGreaterThan(0);
       // And PS2.74, from its defect-corpus case.

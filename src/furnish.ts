@@ -28,8 +28,10 @@
  * named profile, as multisets, over the plan and on each storey) and no hard furniture conflict
  * it did not have before that room. Otherwise the next candidate is tried; when a required piece
  * cannot be placed its use is left out whole, and a room with no use left is left empty. Both are
- * reported. The one code the gate does not count is `W_ROOM_MISSING_DEFINING`, which every partial state of a
- * room raises; a use is judged on its finished pieces instead. A defining piece the stage's own
+ * reported. The gate does not count `W_ROOM_MISSING_DEFINING`, which every partial state of a
+ * room raises; a use is judged on its finished pieces instead. Nor `W_HOB_NO_LANDING`
+ * ({@link NAMED_NOT_GATED}): a kitchen whose hob no layout lands both sides keeps its layout, and
+ * its note in `unresolved` names the code. A defining piece the stage's own
  * candidates cannot place is tried once more with the lint's placement search (the statement the
  * rule's hint quotes); a use whose defining piece neither places is left out whole, and reported.
  *
@@ -178,6 +180,16 @@ export const MAX_ROOM_AREA_M2 = 100;
  * out whole, and reported.
  */
 const JUDGED_BY_PIECES = "W_ROOM_MISSING_DEFINING";
+
+/**
+ * The code the gate does not count, and names instead (product roadmap RM9.6, coverage class
+ * CV11): `W_HOB_NO_LANDING`, a hob without a worktop either side (NKBA guideline 17). The stage
+ * lays a kitchen out as it always has and then tries the hob between two worktops (the CV-F1
+ * upgrade, {@link landingItems}); where no layout it tries lands both sides, it keeps the one it
+ * placed before the rule existed rather than leave the kitchen empty, and the room's note in
+ * `unresolved` names the code. A refused hob would empty a kitchen the stage furnished before.
+ */
+export const NAMED_NOT_GATED = "W_HOB_NO_LANDING";
 
 /** The default ruleset and the universal advisory profiles: a position is pruned by the strictest
  *  of them. The rule: the never-worse law holds under these, never under a jurisdiction's
@@ -421,7 +433,7 @@ export function furnishStage(
     checks++;
     const after = codesOf(candidate);
     measured = after;
-    const gained = gainedCodes(before, after).filter((c) => c !== JUDGED_BY_PIECES);
+    const gained = gainedCodes(before, after).filter((c) => c !== JUDGED_BY_PIECES && c !== NAMED_NOT_GATED);
     if (gained.length > 0) return gained;
     if (after.errors) return ["E_PARSE"];
     for (const k of sourceConflicts(candidate, env).conflicts.keys())
@@ -431,7 +443,14 @@ export function furnishStage(
   const accept = (room: RRoom, uses: UseKind[], placed: Placed[]): void => {
     const texts = placed.map((p) => p.text);
     const out = render(texts);
+    const was = before;
     before = codesOf(out);
+    if (gainedCodes(was, before).includes(NAMED_NOT_GATED))
+      note(
+        room,
+        `the hob in ${said(room)} lacks the landing worktop NKBA guideline 17 asks on one side or both — no layout furnish tries stands enough counter against each side, so the room keeps its first layout, and \`${NAMED_NOT_GATED}\` says what to add`,
+        [NAMED_NOT_GATED],
+      );
     conflicts = new Set(sourceConflicts(out, env).conflicts.keys());
     run.lines.push(...texts);
     const level = levelOf.get(room);

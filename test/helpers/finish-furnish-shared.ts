@@ -7,7 +7,7 @@
 
 import { readFileSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
-import { NOT_GATED_DRAFTING } from "../../src/furnish.js";
+import { NAMED_NOT_GATED, NOT_GATED_DRAFTING } from "../../src/furnish.js";
 import { compile, lint } from "../../src/index.js";
 import type { World } from "../../src/world.js";
 import { exampleNames } from "./corpus.js";
@@ -37,8 +37,12 @@ export function codes(src: string, w: World | undefined = world): Map<string, nu
 }
 export const gainedBy = (before: string, after: string, w?: World): string[] => {
   const was = codes(before, w);
-  // The drafting-layer codes the law exempts (`NOT_GATED_DRAFTING`, ADR 0032).
-  return [...codes(after, w)].filter(([c, n]) => !NOT_GATED_DRAFTING.has(c) && n > (was.get(c) ?? 0)).map(([c]) => c);
+  // The drafting-layer codes the law exempts (`NOT_GATED_DRAFTING`, ADR 0032), and the one code the stage
+  // names instead of gating (`NAMED_NOT_GATED`, `W_HOB_NO_LANDING`: a kitchen is kept with its hob landed
+  // one side; `test/finish-landing-wc-zone.test.ts` pins that the room is named and nothing else moves).
+  return [...codes(after, w)]
+    .filter(([c, n]) => !NOT_GATED_DRAFTING.has(c) && c !== NAMED_NOT_GATED && n > (was.get(c) ?? 0))
+    .map(([c]) => c);
 };
 export const errorsOf = (src: string): string[] =>
   compile(src, { world, noCache: true })

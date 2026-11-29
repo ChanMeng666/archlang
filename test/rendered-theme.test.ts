@@ -106,8 +106,8 @@ const BASELINE: [string, string][] = [
   ["b8a1663c354d7e7867d052b0d1ba5e7c722284e10dd50bc5b1f944a69ae75dcc", "examples/turning-stair.arch"], // RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 2b978c23)
   ["7762c66e952656a988fbe8fe6771edaab7119bc712fe5797967b0aa432a033ab", "examples/two-bed.arch"], // CV13 (was caf049e3): example source edited (chairs added); CV11-examples (was a8f1f8b2): example source edited (hob landings added)
   ["46060513b12b0dbaa4fa5a7f8de567a4ba2f8d3d0f0129211eb60247c053340f", "examples/two-storey.arch"], // RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV11-examples (was 48ac5c2d): example source edited (hob landings added)
-  ["9bf244567364f85ea64f1aa4bc8ee19e63c1edc34ed5fe340ed116a54a8c0c84", "inline:every-family-1:50"],
-  ["bf7b18dd8444e5103a8726224ce84ad92e0944ff80bd743620c1ae8695ff2463", "inline:every-family-unscaled"], // AL3b: one label placed again on its own floor, its report gone
+  ["b5275bbeb6aa4df9f5cf7ce52c00afd46fd4ed0d7ef473d5a6d93c5d8ec8dcd8", "inline:every-family-1:50"], // CV11 (was 9bf24456): W_HOB_NO_LANDING registered
+  ["6ad0c5defa2f3d2e750bc0df8ae8147b6b8a0eceeb33beb19026eea2010bbf8b", "inline:every-family-unscaled"], // AL3b: one label placed again on its own floor, its report gone; CV11 (was bf7b18dd): W_HOB_NO_LANDING registered
   ["f710bc7958bde0aa45a0543fc9759e169a0a42e2fc122da01cb3fcc8e5f0ad27", "inline:style-furniture"],
   ["6b8da741a8ab53109c05d804e594f3724943f828a01aedef9bcbcc9a661720cb", "inline:theme-override"], // CV-F1 (was e9c2a013): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["92ea18e1ca9fb80fbefac0afd13212c17bfcb84efb7977381adad1c8144064b5", "inline:uncatalogued"],

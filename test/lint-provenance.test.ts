@@ -648,6 +648,7 @@ const RULE_KEY_TABLE: Readonly<Record<string, Readonly<Record<string, KeyRow>>>>
   "eval/goldens/dims-auto-cottage.arch": {
     W_DOORWAY_BLOCKED: "doorwayLandingMm",
     W_DOOR_CLEARANCE: { "accessibility-advisory": "minDoorWidthMm" },
+    W_HOB_NO_LANDING: "hobLandingMm", // RM9.6 CV11: its stove lands on 0 mm one side
     W_PATH_TOO_NARROW: { "accessibility-advisory": "minPathClearWidthMm" },
     W_ROOM_TOO_SMALL: {
       "uk-residential-advisory": "minRoomAreaByUseM2.bedroom",
@@ -706,6 +707,7 @@ const RULE_KEY_TABLE: Readonly<Record<string, Readonly<Record<string, KeyRow>>>>
   },
   "eval/goldens/two-bed-hall.arch": {
     W_DOOR_CLEARANCE: { "accessibility-advisory": "minDoorWidthMm" },
+    W_HOB_NO_LANDING: "hobLandingMm", // RM9.6 CV11: its stove lands on 0 mm one side
     W_PATH_TOO_NARROW: { "accessibility-advisory": "minPathClearWidthMm" },
     W_ROOM_TOO_NARROW: {
       "cn-residential-advisory": "minPathClearWidthByUseMm.bedroom",

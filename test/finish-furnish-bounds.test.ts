@@ -13,6 +13,7 @@ import {
   MAX_PIECE_CHECKS_PER_ROOM,
   MAX_SET_CHECKS_PER_ROOM,
   MAX_UPGRADE_CHECKS_PER_ROOM,
+  NAMED_NOT_GATED,
 } from "../src/furnish.js";
 import { compile, finish, FURNISH_TABLE, LINT_PROFILE_NAMES, LINT_PROFILES, lint } from "../src/index.js";
 import { ADVISORY_CODE_PROFILES } from "../src/lint.js";
@@ -129,6 +130,16 @@ suite("furnish law — generated rows of rooms: fixpoint, never worse, pure inse
             gained.filter((c) => c !== "W_ROOM_MISSING_DEFINING"),
             `worse:\n${src}\n→\n${r.source}`,
           ).toEqual([]);
+          // `W_HOB_NO_LANDING` is not counted by `gainedBy` (the stage names it rather than refuse the
+          // kitchen); when the finished plan has more of it, the run names the room.
+          if (
+            lint(r.source).filter((d) => d.code === NAMED_NOT_GATED).length >
+            lint(src).filter((d) => d.code === NAMED_NOT_GATED).length
+          )
+            expect(
+              r.unresolved.some((u) => u.codes?.includes(NAMED_NOT_GATED)),
+              `a hob was landed one side and no note names it:\n${r.source}`,
+            ).toBe(true);
           if (gained.includes("W_ROOM_MISSING_DEFINING"))
             expect(
               r.unresolved.some((u) => /pieces were left out of/.test(u.reason)),

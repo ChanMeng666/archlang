@@ -17,6 +17,7 @@ plan "R11 kitchen open to the living room" {
   window id=w_living on r_living.top at center width 1800
   window id=w_kitchen on r_kitchen.bottom at center width 1500
   furniture kitchen_sink against r_kitchen.right offset 600 in r_kitchen
-  furniture stove against r_kitchen.right offset 1500 in r_kitchen
-  furniture counter against r_kitchen.right offset 2200 in r_kitchen
+  furniture stove against r_kitchen.right offset 1700 in r_kitchen
+  furniture counter against r_kitchen.right offset 2300 in r_kitchen
+  furniture counter against r_kitchen.right offset 1200 size 400x600 in r_kitchen
 }

@@ -48,9 +48,18 @@ export interface LintWork {
    * its elements, which no counter charges.
    */
   seatWallTests: number;
+  /**
+   * `W_HOB_NO_LANDING` (product roadmap RM9.6, coverage class CV11): per cooking surface it
+   * judges, one test per counter on each of its two sides; per fix its hint tries, two placement
+   * checks and one test per counter (the tried two included) on each side. A hob
+   * `W_HOB_FRIDGE_GAP` reports is not judged, and charges nothing. Absent until the rule first
+   * charges it (read it as 0), so {@link newLintWork}, which the compiler path's modules share,
+   * carries no field for it.
+   */
+  hobLandingTests?: number;
 }
 
-/** A fresh set of counters, all 0. */
+/** A fresh set of counters, all 0 (`hobLandingTests` absent until charged). */
 export function newLintWork(): LintWork {
   return { leafDoorPairs: 0, boundaryRunTests: 0, navCells: 0, tableSeatTests: 0, stairVoidTests: 0, seatWallTests: 0 };
 }
