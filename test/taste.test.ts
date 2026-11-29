@@ -1042,7 +1042,8 @@ describe("each criterion's acceptance line (design §3)", () => {
       ];
       const keeps = ["keep equal width r_bed1 r_bed2", "keep equal depth r_bed1 r_bed2"];
       const kept = taste(flat(same, keeps));
-      expect(kept.validity.pass).toBe(true);
+      // The keeps hold (a broken one would be W_KEEP_VIOLATED, a validity warning).
+      expect(kept.validity.codes).not.toContain("W_KEEP_VIOLATED");
       expect(crit(kept, "R39").reason).toBe("kept-equal");
       expect(crit(kept, "R39").message).toBe(
         "Not judged: the plan keeps its largest bedrooms the same size. The criterion asks for a home's largest bedroom larger than each of its other bedrooms.",

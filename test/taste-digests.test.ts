@@ -349,4602 +349,4602 @@ const UK_INHERITS = "uk-residential-advisory";
 
 const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was 68bec9ae)
-  ["6df45ddaf11056521ee53b105c7d8f1ea752a98254acc77be458d753cdad0c88", "generic", "examples/accessible.arch"],
+  ["ebc5789b62289202ebec226bb2b20c8e1d1baa13e4f04475228b376d3de31b0f", "generic", "examples/accessible.arch"],
   // RM9.21 (was 921bfeb2)
-  ["70441eeeb109ca823fab05fe8b62b6bf05f05b610e81f56c42a2a4ecf438e97e", "generic", "examples/aquarium.arch"],
+  ["c89974512e41f625adef56d73540230806b76cdf3bf4b7ee055a86734f440823", "generic", "examples/aquarium.arch"],
   // RM9.21 (was a27b184d)
-  ["65b7ca8195386d25955a5fd3f04d8b85109734350c2688ec35facc3db72c4b6e", "generic", "examples/attached.arch"],
+  ["3821ff185f284a9c247ae8a23a57cb324acc769f502b5ccd5d2cf98716d29474", "generic", "examples/attached.arch"],
   // RM9.21 (was cdef3b5d)
-  ["85bcb963ce51e644fd80b9272ccd9bed8cff40212f8f10bcbcab1f433fa83820", "generic", "examples/bungalow.arch"],
+  ["a3a5745c6b9a2bf7a74a1fdcfc5c8bdb4515f6da4353b8db78778da025ca384d", "generic", "examples/bungalow.arch"],
   // RM9.21 (was 93695190)
-  ["c02d3364a66a2bbe1824ee4f8f55054dc0cc3c6cfbd22e44bc18aa1438abbd22", "generic", "examples/classroom-block.arch"],
+  ["f7603b8bf981ebf48b79cd11fcd62378fee72b5ec167d739903a1226985857bb", "generic", "examples/classroom-block.arch"],
   // RM9.21 (was 3bd8e2b6)
-  ["8853ac0ee60d9d508352142dd935a3317ece8e705be75d271b963d9df4ccc29f", "generic", "examples/clinic.arch"],
+  ["046723616b5856d81712a300ec3ebcdd0b627f6e46baa7a7f8f44eda16554875", "generic", "examples/clinic.arch"],
   // RM9.21 (was b4f029cb)
-  ["5d1cee168d4ac39acbbde52f5efbdef180312a8d01e860443a9dce38b03b9287", "generic", "examples/corner-cafe.arch"],
+  ["49a7481e2b142dbafd9cd616d11917ad35c7d0031517de5e25600c06b9bc6bff", "generic", "examples/corner-cafe.arch"],
   // RM9.21 (was 4608a8e2)
-  ["3050537e323f2cec133a723aa1f0aa48e314662155020c382306261f43fcf080", "generic", "examples/courtyard-family.arch"],
+  ["d99948418f7e93b38edd45ad5528aaaf0661b4b12e3349413a1fd9f615772eca", "generic", "examples/courtyard-family.arch"],
   // RM9.21 (was bf7e7dcc)
-  ["a93d6cc8cbb708abd35756ebb80926daa65b8c6e9cc983b803e4640ff70104de", "generic", "examples/courtyard-house.arch"],
+  ["c3e3d1f9730013c111d9c29f308bb8f16eb9ff478fe7ff936a4c6ef7ec715c43", "generic", "examples/courtyard-house.arch"],
   // RM9.21 (was 4129a5ea)
-  ["6a5bff549c06200a057c18db124482adf1fee573f4dc6abb60d94903972919be", "generic", "examples/furnished-flat.arch"],
+  ["b6f8c8314bbdaed0d52606007d03b7fc93c186fc160cd2c9b2569ad608aa10ae", "generic", "examples/furnished-flat.arch"],
   // RM9.21 (was a990cccb)
-  ["aead52145534724c0ffa9b33cc1e5cb377b3e279bfb722731001970406357fe8", "generic", "examples/gallery-l.arch"],
+  ["f0d2761bbe9176db6e8b65f90d61cbe519aefbf6e5c178e9669556f2afeceb8e", "generic", "examples/gallery-l.arch"],
   // RM9.21 (was a68e8620)
-  ["0ba43b8d0a697e3dd4eea85dc49b7f35b2b7e09f1bdf4c1e379814e2f23ac3d3", "generic", "examples/garden-house.arch"],
+  ["34baab050964660a71b2ae2d32ef90a6b844a7035d7d610d943f3bf6d2bfe9ac", "generic", "examples/garden-house.arch"],
   // RM9.21 (was d4a2e590)
-  ["321127d9f48c738de91a968833d23286fbb4bc10b6f1b3eb534e42c421f3263f", "generic", "examples/garden-loft.arch"],
+  ["27ac2c689a29ed9cd5936038ffda2c83ac790bdc9b85107667d08510bea44b8b", "generic", "examples/garden-loft.arch"],
   // RM9.21 (was c5be8c8f)
-  ["3ea4b6aab40225fb249a7c68730e6f8b07807297f2121fca0df07c7f257b4423", "generic", "examples/hexagon-pavilion.arch"],
+  ["6f4424897c5952d6d954c08c7e88a4eb5591e22cf8c1ed6c0b52e6b4bd7bb12d", "generic", "examples/hexagon-pavilion.arch"],
   // RM9.21 (was bf52c1d6)
-  ["4224841d5a2d3f25c9c8507907cb8aaa0ec86019e7a17293395f6967cc2227c9", "generic", "examples/hillside-villa.arch"],
+  ["c3ff287c23e33f39bc24b926b3b8e24904cd447fd7133654019b30d3b9bec8cf", "generic", "examples/hillside-villa.arch"],
   // RM9.21 (was c3ef0fdc)
-  ["f4703ef117cd55a8aec762719df97f854fc890c7fa1f4f5db799f5de5661f63e", "generic", "examples/imports.arch"],
+  ["14b8ea822c92c73899413b5c44379ae3ccf77c6c6c39b781f982efd99625c42d", "generic", "examples/imports.arch"],
   // RM9.21 (was 6773eab8)
-  ["22a1ab9a0d77b625a56b52f90517e45ba70ec504ec85d3710f6c1fee24d792b8", "generic", "examples/knob-flat.arch"],
+  ["27da702d83235da469f42946790c15b0d9e99649f1974c74c5257c7438cefb99", "generic", "examples/knob-flat.arch"],
   // RM9.21 (was c523d09f)
-  ["a3c0afeb9fba57e60811cc8c5cde4a74316b2121c07f8bb96f56b7fe93b22a32", "generic", "examples/laneway-house.arch"],
+  ["3ced2efe7f5655b6270ed145423debacf80eaeb58d590414c969f36ddac3681d", "generic", "examples/laneway-house.arch"],
   // RM9.21 (was 7f671ad4)
-  ["e7928da79d82939828c215a40bdd7a8d48fcca7c6b9924462dd701e46c73cc70", "generic", "examples/library.arch"],
+  ["a6d569bffe25e15b04cd13570a60c4f040470d902d7e30b0843d3642a9ccfb53", "generic", "examples/library.arch"],
   // RM9.21 (was 9c4a6d64)
-  ["009e3fab8ab4c12791e467c1d18dbc4982e21e4daee0fb994bd0fc2c541b8e40", "generic", "examples/materials.arch"],
+  ["4c3bb6ad9566c33399798a77b70806b03326e18654ff5541fbeb21d7ea140c8c", "generic", "examples/materials.arch"],
   // RM9.21 (was 1213255e)
-  ["4892770f4e7a5b6726a4dbb349e6d98c2a074fc045012899985ea7fb69e60c37", "generic", "examples/museum-wing.arch"],
+  ["f2868860f17f4e45696f2411bfd766c7f4c2656d0673e373e58119fb452483bd", "generic", "examples/museum-wing.arch"],
   // RM9.21 (was 58b3149e)
-  ["642caabbe501a56a24bb8bf55296f76cbb070bf424dc0f24be614a87601949db", "generic", "examples/museum-wings.arch"],
+  ["ba29e1c3b250f038b55dae5c7f149c54bef0ab7d8e010a1252c162415955c7d4", "generic", "examples/museum-wings.arch"],
   // RM9.21 (was 74039a4c)
-  ["b1b5600c2ecf3ba56973c4754b59201b30718600f52f400ca8fb44dbbfc88026", "generic", "examples/museum.arch"],
+  ["af138f2bca5633bb7747264163c2ccf542b87ca7ed729f1f9ffb4980d28ead65", "generic", "examples/museum.arch"],
   // RM9.21 (was 40d6ca43)
-  ["0b1075c3f8986203766b6461bb7c831af4fe0b673bfb43a5cf2dc90cd159f045", "generic", "examples/one-room.arch"],
+  ["c582d6573927bd71f75856e0f953646c202c111d75c71d2deee9d2c67b03dbdd", "generic", "examples/one-room.arch"],
   // RM9.21 (was 8df92ca4)
-  ["a28dd46b4fb9248fb46b2f422d9b13bd3586d59e59c090014ef45650d2b0b320", "generic", "examples/parametric.arch"],
+  ["034dc2510d5e364612dd951215f3b79b395dec64357c93fdc821e10347b7dea2", "generic", "examples/parametric.arch"],
   // RM9.21 (was d97f27e0)
-  ["60bbb276b33d9fbeadd56137aa21a5344203c58d094d66e2dff3cba40c8b5007", "generic", "examples/practice-office.arch"],
+  ["4b97155506807fc1151ab9911589792ed9e8bd42af9485f2728bdb65c5150dcf", "generic", "examples/practice-office.arch"],
   // RM9.21 (was d1802018)
-  ["5d0d2f4f481c3102b00160b0611317d8ffa794830b81c80605d4ba34dc26dccb", "generic", "examples/relational.arch"],
+  ["ea0a334343529240bea1a4dd71831fae57e328c7482f4f42cd5b3f81cbcd399d", "generic", "examples/relational.arch"],
   // RM9.21 (was 71d768f5)
-  ["a9d1a9a078500f077e88fdadf30706d084e72d8165dfd98081e7814931564a41", "generic", "examples/remodel.arch"],
+  ["c732e87a5ee9e40a09e39db6787adc5392eae0911b6311b3227fadc4f400a825", "generic", "examples/remodel.arch"],
   // RM9.21 (was 34a0e504)
-  ["26eecd45669b46aba5f97f657ceefeac67e4a504c29ed5d65bd8f5bb0f256f94", "generic", "examples/sheet-notes.arch"],
+  ["d8feaca39d7cf6a7c2ba480777cefc84e156ff5101c39b654c09f2740f92178c", "generic", "examples/sheet-notes.arch"],
   // RM9.21 (was 72e115c8)
-  ["683d0fbf731bdd48c3da742b448f831345bc17f67719d0ad650dbfd60eb7cdea", "generic", "examples/studio.arch"],
+  ["6eb6e1827d812f1fea165acbb17139f372e9f61e4c41b6f7ba4f5fa39359f4de", "generic", "examples/studio.arch"],
   // RM9.21 (was c38f8ffd)
-  ["0675d773a887985cb8b22e4aab752fb16a6de56069869db8c7467a5a97a45547", "generic", "examples/terrace-row.arch"],
+  ["463312ffda0802e1f71bc373506979fa6c17e7e2a8dbf6d4f3219303111ee7ba", "generic", "examples/terrace-row.arch"],
   // RM9.21 (was 03ec1281)
-  ["23daa112337e66103ac4c2640d781a58cd8019ece09cdaa3ce4e61f4091c85d7", "generic", "examples/themed.arch"],
+  ["f349da61398ce622bf1754c3195f7471df59884b2b18e18a9122c7bd43137a8f", "generic", "examples/themed.arch"],
   // RM9.21 (was bdafc35d)
-  ["59ea6daee6206cd24345d87fd5184886bb9bda8671d69102ae43ba1d23743475", "generic", "examples/tiny-house.arch"],
+  ["23f59fe299ad73f65c06cd7bfedad4df91c6860bcecea00d40fcb1d1caba9bdc", "generic", "examples/tiny-house.arch"],
   // RM9.21 (was 5bf67724)
-  ["03759ccb8113a03e5e4e23cb3fc5b5088febf45d2643cfd02b46dd4d89d8b4a4", "generic", "examples/townhouse.arch"],
+  ["ec5414f74eac5db15aa3fb4567de8b437f6afef3fd7830e8a2b4658586903f82", "generic", "examples/townhouse.arch"],
   // RM9.21 (was 57d4252e)
-  ["5fc728767eb1921a472e334d963b248fdeb98e70e9cf5fc6725eac27c9973eb0", "generic", "examples/transit-hall.arch"],
+  ["dcf95bfb99c77c75b778cb360f458dcf1fc0a4e7aed16d82851ee09ae599e6ee", "generic", "examples/transit-hall.arch"],
   // RM9.21 (was 3ebe7fa8)
-  ["745783bf56f2f19723b6140c614ca2c1764283d6c0d81cca5aabb97735ddecd5", "generic", "examples/turning-stair.arch"],
+  ["d7e5112edd9e60ebe7f1e013af9942bc7a4cb1d94c86bfcd8a62fe1189f1daf5", "generic", "examples/turning-stair.arch"],
   // RM9.21 (was d3820350)
-  ["a30b392b404089fdb38a74e0d654a8e4ff3534dad75dcfd57f1c8fb8398b15f9", "generic", "examples/two-bed.arch"],
+  ["281e0c42b6f8dabd3326ccd85c396ca2aef513beb202c6331c634c0e321a8e83", "generic", "examples/two-bed.arch"],
   // RM9.21 (was 0dbc6947)
-  ["bcae4585523fa8fd27fe2b0a746ca015482a6c46e7ca29ce839be520d56eaa29", "generic", "examples/two-storey.arch"],
+  ["bdace5e50eedad927518f0f59ab0fe3c67ae235a4c730a3f7f340afca61b0c84", "generic", "examples/two-storey.arch"],
   // RM9.21 (was 31a8c7d9)
   [
-    "1d5d87385c623435bdf7644b9266f07a3ad5ef563626499d2884efae29855d55",
+    "45df08fface92cfc71fc6c035257ee18c4d4bf15a3893ef2bd6a9e91169a5aba",
     "generic",
     "test/defect-corpus/annotation-collisions/auto-dims-in-room.arch",
   ],
   // RM9.21 (was 31a8c7d9)
   [
-    "1d5d87385c623435bdf7644b9266f07a3ad5ef563626499d2884efae29855d55",
+    "45df08fface92cfc71fc6c035257ee18c4d4bf15a3893ef2bd6a9e91169a5aba",
     "generic",
     "test/defect-corpus/annotation-collisions/auto-dims-in-room.clean.arch",
   ],
   // RM9.21 (was 129ecb13)
   [
-    "1f8a09d18f6e3511401e5a58f5492d0ef0a0a3102dfeaaa0a64d329d43234c6b",
+    "78e520cc52bb943953575b2bed96d1cadf28e08d3056cfe20656fa85fb03430e",
     "generic",
     "test/defect-corpus/annotation-collisions/dim-text-lies.arch",
   ],
   // RM9.21 (was cead7564)
   [
-    "c394e2673f1c3005d684576af4465a78bf99b972b9795ef40ad7409fa2d45637",
+    "41f785c385d23be06a7f1cd62c75f61bd4bb933e7670b9e050de01f4b745b824",
     "generic",
     "test/defect-corpus/annotation-collisions/dim-text-lies.clean.arch",
   ],
   // RM9.21 (was 8498d3cb)
   [
-    "6a235bbe3cbd7ec249700d4188231892e6bbed1ce8075e6d1f5f7d0b829e11bd",
+    "a5007a6cb7946e735795c1bca49bc8a0e920eeb1f43c34d3967f23088fb9d5c0",
     "generic",
     "test/defect-corpus/annotation-collisions/label-over-bed.arch",
   ],
   // RM9.21 (was f402eb40)
   [
-    "749243777364e3f5931f6d8afa56c5747e7b86ea3b5b1ed2745e84f37cbe26ae",
+    "5cd2df310a4898c710c4b93d02034fed190e521f63556fdeaa91edca404aaf0c",
     "generic",
     "test/defect-corpus/annotation-collisions/label-over-bed.clean.arch",
   ],
   // RM9.21 (was cbdb5ff8)
   [
-    "5544ef6af12b5cb89ab5af231f5de986983c6a2eaec12a20bb38fcdbf7fbd367",
+    "7c1dcea185abdeb72b6ab3511d564390ded357000937c4d7d5639c32f16d27e9",
     "generic",
     "test/defect-corpus/annotation-collisions/label-over-wc.arch",
   ],
   // RM9.21 (was 6f02eccd)
   [
-    "252f21a3f5722d892d3171676d20dae2f02d2fae059cedc8afd39fbc7faa2334",
+    "77ec7ba47fe73b8e0900067ba0e401c0475d26cae087cce9a4baab0be5800375",
     "generic",
     "test/defect-corpus/annotation-collisions/label-over-wc.clean.arch",
   ],
   // RM9.21 (was a132874f)
   [
-    "dd904e1204003a4af0e0d897998227a26163d9d5b8b49975ebc21dd54ab03c8e",
+    "45e289d932f482bcf40356f79389ae063c6716439c1e46d209310857bd7bc272",
     "generic",
     "test/defect-corpus/annotation-collisions/radius-over-label.arch",
   ],
   // RM9.21 (was d1e35574)
   [
-    "d9ae1ab4bc338ec717e4970e82669c7b377cebf66d86279e67c6f42f3e2b85a7",
+    "11060b238c665a6f67ac4ed269cb14909a0914ad7085f8db24de90599c0e4b7e",
     "generic",
     "test/defect-corpus/annotation-collisions/radius-over-label.clean.arch",
   ],
   // RM9.21 (was abbfe6f6)
   [
-    "229139501913fe3ea782fe390a23c2502039567a3efe34cd6839d9d30d8d05a6",
+    "19b4a066a7dad88675c8deeeb880c4587544c2f9466365e2982b8c52a73cda08",
     "generic",
     "test/defect-corpus/annotation-collisions/radius-over-piece.arch",
   ],
   // RM9.21 (was bd3de665)
   [
-    "4a60d55240727451c37220bacbf4f4c62d11a1e7a1412dca18a1df04aab248fd",
+    "4959391e661e509a85401b05390ebaed660c807aad52e835ad50cdf5ae4688cf",
     "generic",
     "test/defect-corpus/annotation-collisions/radius-over-piece.clean.arch",
   ],
   // RM9.21 (was 63049502)
   [
-    "373515975ed2b2ccbf8e977e6e0422193ec51ba596f00813c49492349b828ccb",
+    "02b84d61e4b23861d73c7a4ed9fbc90d0f13dfa5783a5a7cc9b2bd79e7c41e77",
     "generic",
     "test/defect-corpus/annotation-collisions/title-overflow.arch",
   ],
   // RM9.21 (was e65aa1cb)
   [
-    "2e64aedb96d4ace0a378cc6eeecaa63fb9299479d6e6addec9459b3980d93003",
+    "c1aba37be399870e930f5ea7817f20a4e49fd19e8836f87579b3db93e9b918ea",
     "generic",
     "test/defect-corpus/annotation-collisions/title-overflow.clean.arch",
   ],
   // RM9.21 (was 675f6103)
   [
-    "05bf34741bac5fa7d5fafd9a66982c0dbca7a4fc421a08ccb4f2cc5f25b577d5",
+    "71f04f0bac8d7f13b54562ebcc68dd08057f9e52b0fa78976be1986d8b46cc48",
     "generic",
     "test/defect-corpus/circulation-privacy/bath-door-off-kitchen.arch",
   ],
   // RM9.21 (was 199cc1e6)
   [
-    "aa6a157abdff4b1fff7d3ddd9fdf3c71cb515f9b7195706a41f3c07b11507373",
+    "cd18087985e978e583c34f2628cd6025dd1988a9954b817997220bf9ae3f9b6d",
     "generic",
     "test/defect-corpus/circulation-privacy/bath-door-off-kitchen.clean.arch",
   ],
   // RM9.21 (was 3088a43e)
   [
-    "cd60a31e27c65a0b5d3f66d9cf8bead204e3844d381524f56eccb20b6c8191df",
+    "f52b95f1ee4c6f1e8a2b3ae3d13459d19c87bb729e3cdd470585a572eeb9cbb4",
     "generic",
     "test/defect-corpus/circulation-privacy/bath-leafless-to-living.arch",
   ],
   // RM9.21 (was 2c4668e9)
   [
-    "e20ddb99531bde4e3b00024fcbf10097003603976cea4076346145c6300130c1",
+    "5083b8bff67ab114582628744415f1ea2ad731111c125db01fa84bfa57b8553d",
     "generic",
     "test/defect-corpus/circulation-privacy/bath-leafless-to-living.clean.arch",
   ],
   // RM9.21 (was 9f9328c9)
   [
-    "5bfa63d34be2cbdf61ed23ef282714e01feb289134b4b5324ebe0cb4e30fc4f4",
+    "6780c36ae35655a6ab6b35b2a89bcd97d2d73b9d9e683a30fb24fa436bf44c6f",
     "generic",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.arch",
   ],
   // RM9.21 (was 510dc4e5)
   [
-    "a955c1970dedcf749e6eff66a0ae714874d60e059ad42698ad20687d141b529d",
+    "53b1f9c79c059b80a11c59d37a94b1eee4309bec6452f6acd4468b4a50ca2395",
     "generic",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.clean.arch",
   ],
   // RM9.21 (was 7b383a2d)
   [
-    "a9fa976564f11b1978f5eb06282284905364cf6b801d984af67b4ac7e303d10c",
+    "8c2e4b40e9d7f3420dd55e718198edd4ba1e712b10d654f060152a6bdf7d2fac",
     "generic",
     "test/defect-corpus/circulation-privacy/bath-via-bedroom.arch",
   ],
   // RM9.21 (was 9c61d555)
   [
-    "2ab44247cd7b28838ecf4a99b001edec67c88b90e75ce3325108b0a301ca016f",
+    "6acb260724f1f1b962deca580b8cf4edbed96659844dc0ba82bfa02a7e39d7ed",
     "generic",
     "test/defect-corpus/circulation-privacy/bath-via-bedroom.clean.arch",
   ],
   // RM9.21 (was 6182139f)
   [
-    "bfd2815ed76c49f6ffec8045ee3e7751e6e65fb4212aa3430df1677f94f507c5",
+    "e91517be1bb180b6130b11c85024024cd80b2eebb0cbb12932ea6f5d9cb8c371",
     "generic",
     "test/defect-corpus/circulation-privacy/bedroom-via-bedroom.arch",
   ],
   // RM9.21 (was 119fbfb3)
   [
-    "72af395f9b010a0c8f77d50877204a1fdada0533fa1bc3b23a257e07dfb41b46",
+    "905bef5e2b30a1bd41b5fcd8c325241caa49bcd2a80d15d2d1109e405c5794c1",
     "generic",
     "test/defect-corpus/circulation-privacy/bedroom-via-bedroom.clean.arch",
   ],
   // RM9.21 (was 4e563646)
   [
-    "ed74ce180e3034291724a3fe1a791261528bf8fe315f7e0ca58dfaf39fd136c5",
+    "c2946b15ecca5721d1f05d4720c688672a4649a5f112a01efe273af937337e7f",
     "generic",
     "test/defect-corpus/circulation-privacy/corridor-drawn-inside.arch",
   ],
   // RM9.21 (was eb973b3b)
   [
-    "2c1a5a933b31eb29f87ac08adf7e59f2631b451699a2d31733bc15a7dcc609a1",
+    "2a9d37923d6445b65343d3a596bf6efb21f3b92faf106e43f8a6848eae115313",
     "generic",
     "test/defect-corpus/circulation-privacy/corridor-drawn-inside.clean.arch",
   ],
   // RM9.21 (was f9c8580f)
   [
-    "f6ac5b937f27cb0aa658eb5d99c9788bec0b280b3f2323523e527004ab57d24d",
+    "3166bdd69af42a5daf3cc45ea5c573f940d2c259b9a01fa60583b5f9f4f34344",
     "generic",
     "test/defect-corpus/circulation-privacy/door-onto-roof.arch",
   ],
   // RM9.21 (was a11eac23)
   [
-    "fbd5b0d205dfdf82aac967c9226ec360f224cc8d4ea9bd761a0e880aa6c31718",
+    "173e89b7a309a26d6765335ffef5c8a9735639c2292b71c9b5b89e8eb74aa85b",
     "generic",
     "test/defect-corpus/circulation-privacy/door-onto-roof.clean.arch",
   ],
   // RM9.21 (was 28ef546f)
   [
-    "cf456a9ac02df7150acecaa4fe878602a30dad6811dacf5f5490a676bc3a05f6",
+    "fbb88a179de8802b447167434bdb1d31e3715111d950d56293b17b3feb217663",
     "generic",
     "test/defect-corpus/circulation-privacy/entry-into-bedroom.arch",
   ],
   // RM9.21 (was ff39ba86)
   [
-    "e58620ebc1e1b10e873e475517cc1a1260ad6fa5af07e05a836ad7bea911b705",
+    "848fe53e48b3e6c64f8e6467d71fb5e1dc596510b2fe2c5b93105a1e06567f0a",
     "generic",
     "test/defect-corpus/circulation-privacy/entry-into-bedroom.clean.arch",
   ],
   // RM9.21 (was 25002080)
   [
-    "e99d93302969fe5b2eb3f375968fa471bcf4889ebcade41f9988b2e1d85a24ba",
+    "efb16c8fda347aee7a8e03547b713054878977bcce7a282927eb6c36fa0e2460",
     "generic",
     "test/defect-corpus/circulation-privacy/fire-door-inward.arch",
   ],
   // RM9.21 (was 25002080)
   [
-    "e99d93302969fe5b2eb3f375968fa471bcf4889ebcade41f9988b2e1d85a24ba",
+    "efb16c8fda347aee7a8e03547b713054878977bcce7a282927eb6c36fa0e2460",
     "generic",
     "test/defect-corpus/circulation-privacy/fire-door-inward.clean.arch",
   ],
   // RM9.21 (was 04fbafd9)
   [
-    "48c874d2a27db2d9e65fd9e25a85df14a95f425d6c1659e45fc49c72e33cf65b",
+    "080bbbbfb2a26cb7622ea0e46d3371225b4d435312e42140c4be1c6e52965fb5",
     "generic",
     "test/defect-corpus/circulation-privacy/living-via-bedrooms.arch",
   ],
   // RM9.21 (was 624a1477)
   [
-    "9fe5979ed145efcddce1b427094f35ae9ac89f3c7247792d774a1a2e229df6d3",
+    "88edf1c8453611f6327284d9be7f88a526d2173db9e70a7dce052043c08b10d2",
     "generic",
     "test/defect-corpus/circulation-privacy/living-via-bedrooms.clean.arch",
   ],
   // RM9.21 (was 9a8916bb)
   [
-    "08b33889563b341145c1b376f6e94b71d03c357421c7ce18da1b5a887f2a2a0a",
+    "3a2d4ad2c8a07d4c6f2ca86a65490e5cf0706da4df5ef3c8f2c6da497ec998e0",
     "generic",
     "test/defect-corpus/circulation-privacy/two-bed-chain.arch",
   ],
   // RM9.21 (was 866bad3a)
   [
-    "f1eba23155af9804dab3a1a16490111d7203df5b1092658e4edb058d5d11befe",
+    "702db75d278aafff898d3d48fe5000a9808770ab720ad2eb64b1fd847de58556",
     "generic",
     "test/defect-corpus/circulation-privacy/two-bed-chain.clean.arch",
   ],
   // RM9.21 (was 3d411e2e)
   [
-    "27a574e02b7f730520f82a632f90c8cf0db590346d61e950cbdf11c42e11e906",
+    "751238efcd45347098baba020f6048e4a68a28d227cdb66123d91c24d4983eb4",
     "generic",
     "test/defect-corpus/circulation-privacy/wc-off-dining.arch",
   ],
   // RM9.21 (was 981e0590)
   [
-    "6ea28d5c94da9306f8317e1508a6ebe034673a8c803a5ce18a55dcdec771f3fc",
+    "b93903b886eb816152b98ede78086b0441afd0b18909d5860e77df776595959f",
     "generic",
     "test/defect-corpus/circulation-privacy/wc-off-dining.clean.arch",
   ],
   // RM9.21 (was fd6ef320)
   [
-    "e1521605c5000af64cf2ce222813fbfc15621329ae049be3367d84e59d5cd6f6",
+    "1e4f18022cb7e32c509e61aa58a30b7e2dd80e075c5eb9935165a550dcc35fa8",
     "generic",
     "test/defect-corpus/circulation-privacy/wc-off-servery.arch",
   ],
   // RM9.21 (was 68473bc2)
   [
-    "8ebf70920711c56cd7680d146b39de5bd880a3ff97894138f2c573ce031217d4",
+    "1d800817be8e2f77197010be18f70cc01f177010cebc0ab4779523f57cbd7155",
     "generic",
     "test/defect-corpus/circulation-privacy/wc-off-servery.clean.arch",
   ],
   // RM9.21 (was 981be657)
   [
-    "d0ef32cc4312bdc2beb47405586d080fc0852315bb84a82007f6e32eaef38ce0",
+    "babfc1ea53c49a360046099d4a57fb4cf235fe9f97d51224efb387808b9c1362",
     "generic",
     "test/defect-corpus/circulation-privacy/wc-utility-passage.arch",
   ],
   // RM9.21 (was f4ac6063)
   [
-    "aaa14afb2d18285e2553c4677e5649f2c5b49a77ca2f99e9ba3a747dee5ef8a9",
+    "84a4b113342b038006f7e9cdde677561ba3d5d27cb3118873ec14ef6cc7feef5",
     "generic",
     "test/defect-corpus/circulation-privacy/wc-utility-passage.clean.arch",
   ],
   // RM9.21 (was 71213904)
   [
-    "de730c85957bc5cd2d4f0cdf005b451f15f00828fa89d8b4e9e4898ab6023909",
+    "642926055c10167b979a59081d970995ec07b8942294e7c492060462e681aa1b",
     "generic",
     "test/defect-corpus/clearances/accessible-wc-pan-far.arch",
   ],
   // RM9.21 (was 7d7b5e73)
   [
-    "b7ab3fa6a7800ffcd957a1060a8b26fea8b26e0bc62e7c0099f622938ee3e624",
+    "88cef00a26cbccd81d8dc95785b917bb20673ef385372caada71a3bac203989c",
     "generic",
     "test/defect-corpus/clearances/accessible-wc-pan-far.clean.arch",
   ],
   // RM9.21 (was 66100a9d)
   [
-    "4c4e72d6cebb43f9419fd4cafeb96cc3ffda1bfa0e8fd6b4bedaa3dadc10b592",
+    "84d057334ff625b5cf19cbe2c66ee49ec8b75db9538f6a8a7c62be96bfe2836e",
     "generic",
     "test/defect-corpus/clearances/bed-before-door-face.arch",
   ],
   // RM9.21 (was 713b26c8)
   [
-    "56df8fb8b8a1a3d17bad338346e753f15260f403501c6002f7ad8c2723cc40e5",
+    "98fa570f93579ab186e6c3873fdfe2f691d94cdcaa14bc54c3b5450da2ffcfb0",
     "generic",
     "test/defect-corpus/clearances/bed-before-door-face.clean.arch",
   ],
   // RM9.21 (was 4b2cf511)
   [
-    "d6ee75c485d07fd4e2866a16e1a072b596164a9bcab2fcb32021e29ec36acd55",
+    "dfb75874ca9674f10f87b518cabea61e857fb4b8fee53c4e9b4cf7dab3414075",
     "generic",
     "test/defect-corpus/clearances/bed-blocks-alcove.arch",
   ],
   // RM9.21 (was d5b29a21)
   [
-    "223266070087d3fdc4544f91fc6a21ecee5ba33faa97529f18d9ff1c3204d1a8",
+    "2bbb35e36e99ab4d98bb1dc7ea15e758b43049fb837a413238207574cadd52b9",
     "generic",
     "test/defect-corpus/clearances/bed-blocks-alcove.clean.arch",
   ],
   // RM9.21 (was 00775ce7)
   [
-    "0fe7f9f9bd25917dfe2cde65335e3cc7d029f7ab9c4c493430be52b16255ee84",
+    "fe3cf006ba2eec3cf2fee25eb41bb5bd13d260f6d4d6682d21c9b737c9a87692",
     "generic",
     "test/defect-corpus/clearances/bed-undersized.arch",
   ],
   // RM9.21 (was f3a2277d)
   [
-    "dddb4463ef48a5259716e570aecbb39da33878d74064ccc862c1a3fcc9df852f",
+    "7a43fe32034dec7484ddd2dd7237891311257afe9be5c947d81e928099c7847d",
     "generic",
     "test/defect-corpus/clearances/bed-undersized.clean.arch",
   ],
   // RM9.21 (was 0ccde192)
   [
-    "9e09880ec7ea9ff7d28ad9633586731a03eb047bd932055a6588f5f3e45a8f8d",
+    "2f666f21ca2e7110790d885a46faaddab5d12a0809e41bb549e7e6d3727e40cf",
     "generic",
     "test/defect-corpus/clearances/bench-across-opening.arch",
   ],
   // RM9.21 (was e45581ab)
   [
-    "ffd4c09e00056fcbbe06846141acbe27563f80c102021f3d81f48965dcc84f14",
+    "4d7fd0089d24327497aa8ae3ec5691eadc1bb23e0975ad28f8c6e3472ff06b58",
     "generic",
     "test/defect-corpus/clearances/bench-across-opening.clean.arch",
   ],
   // RM9.21 (was e45581ab)
   [
-    "ffd4c09e00056fcbbe06846141acbe27563f80c102021f3d81f48965dcc84f14",
+    "4d7fd0089d24327497aa8ae3ec5691eadc1bb23e0975ad28f8c6e3472ff06b58",
     "generic",
     "test/defect-corpus/clearances/bench-diagonal-pinch.arch",
   ],
   // RM9.21 (was e45581ab)
   [
-    "ffd4c09e00056fcbbe06846141acbe27563f80c102021f3d81f48965dcc84f14",
+    "4d7fd0089d24327497aa8ae3ec5691eadc1bb23e0975ad28f8c6e3472ff06b58",
     "generic",
     "test/defect-corpus/clearances/bench-diagonal-pinch.clean.arch",
   ],
   // RM9.21 (was cc9ffc83)
   [
-    "acd37694c7ee648ee3481759d15bc9196002ecde7ab779f61d9095d550252ef0",
+    "bac5c036cce9032210d67249b4743af1ad7c0db5ed5cac5e5bf3ee7af6b934fe",
     "generic",
     "test/defect-corpus/clearances/desk-in-opening.arch",
   ],
   // RM9.21 (was 54d7eff4)
   [
-    "8b553c872523099601ec9879d907adf51b67bd80f65ee06ac823f24505a38128",
+    "ccd46a824db3312b43dbdec309d7477e0772196b126ed526b3824cf3e2160878",
     "generic",
     "test/defect-corpus/clearances/desk-in-opening.clean.arch",
   ],
   // RM9.21 (was 2321f8d4)
   [
-    "6189e259a1c1ca4e5b7414d6d5f6f5da14f2eefc29ebd092e26e6dd96c2212ad",
+    "1fceb3019eaa30cc06ae1743fea7f3377fdb8459cf3e135667d01753dbf0ebad",
     "generic",
     "test/defect-corpus/clearances/exit-approach-blocked.arch",
   ],
   // RM9.21 (was 73c34892)
   [
-    "b8aea26aebf85436df2143654daa51fc0887e5ebc9405b784c27d3ca9d31c266",
+    "ef44d7692ee2e2f776344addb9ce0097c1b0fefd9ab1dd823ca7e18fc24bc85b",
     "generic",
     "test/defect-corpus/clearances/exit-approach-blocked.clean.arch",
   ],
   // RM9.21 (was 2600a7cb)
   [
-    "7fe32713d23775c8f7b2a3c00161d6471c1583c7876b058e250f2aa59951ad73",
+    "81ae41efc35368b92d38bd1288a0a397d02a6d8dd993105fcb01b69f6c7b1c15",
     "generic",
     "test/defect-corpus/clearances/fridge-in-swing.arch",
   ],
   // RM9.21 (was 483e1d58)
   [
-    "d0317bed979a54cd0f0c6e76d122c7cc26bd2e6610c8fcf806ec49dd531f72dd",
+    "f38d66420552cd0e1237ffbc3079b4db96e7be020ad5068d058d810b4364fa7b",
     "generic",
     "test/defect-corpus/clearances/fridge-in-swing.clean.arch",
   ],
   // RM9.21 (was ad1ca623)
   [
-    "4b2edbac5ab8f54a73e9787d331fed91ec3f0b295ee37f6aa4be123969975a80",
+    "a978be9157edf0c35c7028608a430c41109bfbd9fc9ec3c2960494953ef5f373",
     "generic",
     "test/defect-corpus/clearances/fridge-over-window-end.arch",
   ],
   // RM9.21 (was 32de0de5)
   [
-    "5232fb33811cf6f3288598d03e433fb56706f103a9d42a4ea765c5a1d413b06c",
+    "8e5ba4f44e683b9642ad9158da1aa40dc4a5bd87607b3b06823a0214b63a7242",
     "generic",
     "test/defect-corpus/clearances/fridge-over-window-end.clean.arch",
   ],
   // RM9.21 (was 0fbc4ff1)
   [
-    "1fe4a36b8e6f352a750637e80b267ce57ee5413a7d10e1178315e3152491fed4",
+    "ff43f80cf67ea9f9840fe658cd3ae3edf40a1792fe071d86b428991196b9426d",
     "generic",
     "test/defect-corpus/clearances/fridge-over-window.arch",
   ],
   // RM9.21 (was ce9d8899)
   [
-    "12c5f18165216232a4b7feb1873341bbe4ffeb0eb74f9d86fbb2484b4e0d2cff",
+    "24f2fe09ede77693edd1ee498b06aa3ab8c2dc010f7fe3fd8454cfab19f86471",
     "generic",
     "test/defect-corpus/clearances/fridge-over-window.clean.arch",
   ],
   // RM9.21 (was 88d8d146)
   [
-    "b4ad4f67e6b4cf192bd3b61ba136c41d58ce0c37cf55dae0db6fc5210a19378e",
+    "bc4108b449a4866601ee2b7bce91fe9e2a99e9e9907b6631762cf9d1a0240c5b",
     "generic",
     "test/defect-corpus/clearances/garage-door-undersized.arch",
   ],
   // RM9.21 (was b40d734b)
   [
-    "6f3d16984da5972fc0f7d6785efbba5190184acfa42879fcfe2b2fc2a8ddb415",
+    "dbc91cc849c887e3bbf6db7eea1e28e6cfdbc9ac056bb4fc1b804c877a61ae01",
     "generic",
     "test/defect-corpus/clearances/garage-door-undersized.clean.arch",
   ],
   // RM9.21 (was 877eed34)
   [
-    "4736a3dd708e714ed83fa116079cde5c3a074a2bb4a0acd05b2f62223ccb0a65",
+    "86fa7585ada6b3a38f5e2063b4722f734e32480259bf6dd7f5de4aeacfd50135",
     "generic",
     "test/defect-corpus/clearances/garage-too-shallow.arch",
   ],
   // RM9.21 (was b40d734b)
   [
-    "6f3d16984da5972fc0f7d6785efbba5190184acfa42879fcfe2b2fc2a8ddb415",
+    "dbc91cc849c887e3bbf6db7eea1e28e6cfdbc9ac056bb4fc1b804c877a61ae01",
     "generic",
     "test/defect-corpus/clearances/garage-too-shallow.clean.arch",
   ],
   // RM9.21 (was 6570f670)
   [
-    "211452c1758738bcdb7deb87e8af4d72904f944d013bdd6a2def070d45392b7c",
+    "91aecdbe909aa1092edaddb3f6d85935be3d8a5738620b4e08f5cba67e206909",
     "generic",
     "test/defect-corpus/clearances/hob-against-fridge.arch",
   ],
   // RM9.21 (was 9b73842f)
   [
-    "71a4fcec673c729c38640f02efc1f86cd5209e5051bf0478b499519c3a27e4a4",
+    "a6f89ab517e8cdb97599cedc9b7d8041530e7d1794a08c2b40c2ba53cef7d48b",
     "generic",
     "test/defect-corpus/clearances/hob-against-fridge.clean.arch",
   ],
   // RM9.21 (was beedc9e0)
   [
-    "148b42a125884c4273b6a736cc8cf91f0c018be2ddf4ff904e38564c6e37b2bc",
+    "3d560446f3fcb56d341eb25554d71da47b3828ef63522b8d2c17ab4ac29a794b",
     "generic",
     "test/defect-corpus/clearances/hob-under-window.arch",
   ],
   // RM9.21 (was 147ee092)
   [
-    "8ab990b54328671938343524145f10ce30a2f234cfa9d3757deff40649a28232",
+    "99b05ca1849130eb25dacf9e45fdb6aa40b60025b3e0c795e31d2d1f03da7fdf",
     "generic",
     "test/defect-corpus/clearances/hob-under-window.clean.arch",
   ],
   // RM9.21 (was 6273d33e)
   [
-    "886c532fb8c3ba2b3bda0f6faabfe568e3f6ad5709205cd3a523342eb843b026",
+    "c0d21068a970f39cd3cd4850a4c23e9da9832daac073a91aba1243f9368860e3",
     "generic",
     "test/defect-corpus/clearances/leaf-across-doorway.arch",
   ],
   // RM9.21 (was 965a0031)
   [
-    "a6b9bd2e6b3ec14a2353ccea91e56069b5386aad7efb0625bef79bf3f1657296",
+    "be334def28a5191c16a7625d924d4a8d7e7ec19d5d9e5dcb4ba763d63034a029",
     "generic",
     "test/defect-corpus/clearances/leaf-across-doorway.clean.arch",
   ],
   // RM9.21 (was 287f71ec)
   [
-    "e9e081b6b658f6df347d4b977cddd12d71bb829bed61157b4a416d68c801a5c1",
+    "50432a6c3272ad395f7cf3c1923daebec2800f077b9c06038ccf413944adeeda",
     "generic",
     "test/defect-corpus/clearances/masked-route-balcony-door.arch",
   ],
   // RM9.21 (was 6352105a)
   [
-    "9fae7570429ce28933ec56d54c21dd73a48e9f07df945445d6b892a3a0f91e23",
+    "09296a4c7e4c23e60d91b192d9d8a97323c807ab88db3c9b57568fb466dd72f8",
     "generic",
     "test/defect-corpus/clearances/masked-route-balcony-door.clean.arch",
   ],
   // RM9.21 (was 7569383b)
   [
-    "581247248df1e5bf550ef1e713be6ddd815533c19f19585ce1ef60f28444f3a2",
+    "64d461e1390203520601cab375e8ee9ccce205e182242b11eaccb0535f244858",
     "generic",
     "test/defect-corpus/clearances/masked-route-patio-door.arch",
   ],
   // RM9.21 (was 385c8c98)
   [
-    "04c7ab08531bb0075af75fb5685474fc0d208c80abb7cd9ebf4b0ac84bd0595a",
+    "6891fdc72921a478f5ed9d3d532994abf06924f24d168c81c9c9d7df277cc56e",
     "generic",
     "test/defect-corpus/clearances/masked-route-patio-door.clean.arch",
   ],
   // RM9.21 (was 264f2db3)
   [
-    "a15896767396a6d27d23d93f0f27baef91e5bb93cb2323a77a3ed6108a06d93a",
+    "becf272de6e5067f5e4f333c92b69b266785ed18a915de3462a7e0634277be51",
     "generic",
     "test/defect-corpus/clearances/seat-faces-wall.arch",
   ],
   // RM9.21 (was 846e3836)
   [
-    "7c60b3f4f49e2a69fa62fd682d988451a3bbb1792a96c9eb10fe542f753b00e0",
+    "c625ffb93ae76d09eec5ba7ff4e8cfc62dc15d340fbdf3643fc4816a773c3e15",
     "generic",
     "test/defect-corpus/clearances/seat-faces-wall.clean.arch",
   ],
   // RM9.21 (was a6de25b3)
   [
-    "7f6a67ee12accb763a103aeacdfa52d6ef8912c910f56c87df74bee3c3da8149",
+    "c06b6833a07a9cdc04a6b697f9e44ddc526ee873a11958434d9070ca520aa356",
     "generic",
     "test/defect-corpus/clearances/seat-facing-away.arch",
   ],
   // RM9.21 (was f34aacb7)
   [
-    "61044733631642c343a130a368f5b6907d17e43dadc52ccb5b9e9e5ca30cf71f",
+    "383987db3d46e585ee9c49c0885762cd61843b08ff1733a94ff35cad1c753581",
     "generic",
     "test/defect-corpus/clearances/seat-facing-away.clean.arch",
   ],
   // RM9.21 (was 9acb1892)
   [
-    "356767b9a2189bceace96cddb3c387bbe06bb8d23d879997021f7bdebcff8d65",
+    "97ac0b1b160223ad667a98981fd9c2db661cd5efae36a3dd01d19de4d1e87f27",
     "generic",
     "test/defect-corpus/clearances/single-leaf-2400.arch",
   ],
   // RM9.21 (was b40d734b)
   [
-    "6f3d16984da5972fc0f7d6785efbba5190184acfa42879fcfe2b2fc2a8ddb415",
+    "dbc91cc849c887e3bbf6db7eea1e28e6cfdbc9ac056bb4fc1b804c877a61ae01",
     "generic",
     "test/defect-corpus/clearances/single-leaf-2400.clean.arch",
   ],
   // RM9.21 (was f164d438)
   [
-    "994101221653d4fdb4d3c04b8fc7d4733b14c53e6fb0fa869e4b38fc669c5e33",
+    "a07c34638bb109aaf33433286e2630e07a343e02f0296f082ffc0b92206dd177",
     "generic",
     "test/defect-corpus/clearances/sofa-l-transposed.arch",
   ],
   // RM9.21 (was 6e17a0d3)
   [
-    "726535d5561386c2ee531e9ce325ef6a6f222fe221a51f92662b03fb5858f009",
+    "c7da36c8c6191fa7199928361599b1ed4e6e722ca2e57a777d288492f921bf68",
     "generic",
     "test/defect-corpus/clearances/sofa-l-transposed.clean.arch",
   ],
   // RM9.21 (was fa272c30)
   [
-    "65f3b512d1e62d963f5f671dfdd6ea918067435a05ec4edcd0bd5a71bdfe6fe7",
+    "0ae049a98f7259bf46f189dcfa8c319d90d7e17a27b51448c342b6e36c615b25",
     "generic",
     "test/defect-corpus/clearances/sofa-transposed.arch",
   ],
   // RM9.21 (was fa272c30)
   [
-    "65f3b512d1e62d963f5f671dfdd6ea918067435a05ec4edcd0bd5a71bdfe6fe7",
+    "0ae049a98f7259bf46f189dcfa8c319d90d7e17a27b51448c342b6e36c615b25",
     "generic",
     "test/defect-corpus/clearances/sofa-transposed.clean.arch",
   ],
   // RM9.21 (was 17f65dcb)
   [
-    "36e4e9151516ac74d42f7a342bb638fe7d5eba141e885b1cce46acf4db037d80",
+    "9f65ce8de28fa2c95703bec1504a6abac4f1e9513d3deceac78bf5bed7c3d4c3",
     "generic",
     "test/defect-corpus/clearances/wardrobe-faces-bed.arch",
   ],
   // RM9.21 (was 17f65dcb)
   [
-    "36e4e9151516ac74d42f7a342bb638fe7d5eba141e885b1cce46acf4db037d80",
+    "9f65ce8de28fa2c95703bec1504a6abac4f1e9513d3deceac78bf5bed7c3d4c3",
     "generic",
     "test/defect-corpus/clearances/wardrobe-faces-bed.clean.arch",
   ],
   // RM9.21 (was a18a6d60)
   [
-    "b432b362062e6321bf112ed72528e45f8ace8e7b1784c4dc08289558faf5c9e7",
+    "f4320b057234aaedb6801327c7d0c6ea39bb3d3ef55f5ff63ace754507627172",
     "generic",
     "test/defect-corpus/clearances/wardrobe-front-550.arch",
   ],
   // RM9.21 (was a18a6d60)
   [
-    "b432b362062e6321bf112ed72528e45f8ace8e7b1784c4dc08289558faf5c9e7",
+    "f4320b057234aaedb6801327c7d0c6ea39bb3d3ef55f5ff63ace754507627172",
     "generic",
     "test/defect-corpus/clearances/wardrobe-front-550.clean.arch",
   ],
   // RM9.21 (was cb3c8c95)
   [
-    "3e8cc13a508d3fdd4d2b2ec116b17816f2e812acb30357bf7317ddabd8354e44",
+    "a2b581c068a710e106e38d4385833ecf64b1e6c56b5fe6fd320af3280616f4b0",
     "generic",
     "test/defect-corpus/clearances/wc-centre-to-basin.arch",
   ],
   // RM9.21 (was cb22bbc9)
   [
-    "96dd60ba53e823c2e542340148819685da63ca600ccbba7d26c29bf0464b9a4b",
+    "abe202b5dfdaa445476ad0780ea91fbd5f1b04cfbf0dff4d33dccf5c0a26b293",
     "generic",
     "test/defect-corpus/clearances/wc-centre-to-basin.clean.arch",
   ],
   // RM9.21 (was 8210e5ba)
   [
-    "6a03e88018a42826bd4d2facf9b3b012275407b899f8a4c373286ee0129a5a0e",
+    "748569d80fc09147a0f7f4f90f9684b8e314e5bdcf2c6486526e51ad9bd18403",
     "generic",
     "test/defect-corpus/clearances/wc-side-clearance.arch",
   ],
   // RM9.21 (was cf89ed83)
   [
-    "7c6988bcdac688b4f3f02fb64842f7585a30f26c9b8bebf9165f7a2c5148f110",
+    "c14f7009341f7f93b9bea1410c2c523c3c6431e19b77bf1aa575af5340df0e1b",
     "generic",
     "test/defect-corpus/clearances/wc-side-clearance.clean.arch",
   ],
   // RM9.21 (was 213cca27)
   [
-    "3c3ffd6fbd4f58414098805085ddba6d794eacc5cc1dd6f38a048d534d0c8328",
+    "1f6d4e4fc5f063946940f8cfb6e7c7ec684af21fc37d1acc5b10421f54918122",
     "generic",
     "test/defect-corpus/daylight/accessible-living-no-window.arch",
   ],
   // RM9.21 (was 7e9086c0)
   [
-    "55b58dfbe4c36dd2042ec6a3cc71127ca939822514410e6a5759cd92a7dcaeab",
+    "3791e96cd4af3f3f1328e972b7097d9aa97749d6e5c55e01056eda537db68b47",
     "generic",
     "test/defect-corpus/daylight/accessible-living-no-window.clean.arch",
   ],
   // RM9.21 (was 7466f4ed)
   [
-    "66a22d08ab28ba615fec98e906df096e90512a0326333b34cb071fc25445da30",
+    "4780d07db89e53bcf7086ff76d15ab9735ae4245283cdc76bc3c51b0e989b64f",
     "generic",
     "test/defect-corpus/daylight/bedroom-no-window.arch",
   ],
   // RM9.21 (was 8cf3b6a3)
   [
-    "a1acdccdad7572f2422e59a88d7698382e5a62935995d12bd5d5a11949a84148",
+    "8e2fa4745f59e9d7879010dd836641e55a71a1627404ce55d73a3f8043adcae4",
     "generic",
     "test/defect-corpus/daylight/bedroom-no-window.clean.arch",
   ],
   // RM9.21 (was 3ee65565)
   [
-    "20edd60edb4eccafb58740c91e25708a3f37ab3a16028ec5aebe7490ad4b4c6a",
+    "bb387f0fa901de9d832c01a8ba72e8fadc80aa17ad508b79e5ebe27e42cf34a5",
     "generic",
     "test/defect-corpus/daylight/living-bay-no-window.arch",
   ],
   // RM9.21 (was 9ba5c321)
   [
-    "5288f352f3779f86530f8013f54d3a130b571b8d69a96e09243e1b4f54cb38ea",
+    "dce22884443ddba829e807dbfd3c2662319ce657a4af15ac48b8ac76a81e63b3",
     "generic",
     "test/defect-corpus/daylight/living-bay-no-window.clean.arch",
   ],
   // RM9.21 (was 127537d7)
   [
-    "8df4402a70c81e54f50c1b2e11b0784562e316dbd39a190311f2da6f8d7c2b35",
+    "e646b47c91bf4fac3d7ad4a07b3c162455b30a438214b44f524005a18782ed32",
     "generic",
     "test/defect-corpus/daylight/living-label-no-window.arch",
   ],
   // RM9.21 (was 57eb76f5)
   [
-    "41f3dc90e4d30700e5fd320970968333e6a5d0601cbe1c879f4619dd9f7a2422",
+    "2753471d126d77eb7d05a5e9d66744558f538c6a6621d5fb0e77f29ecc8c72f8",
     "generic",
     "test/defect-corpus/daylight/living-label-no-window.clean.arch",
   ],
   // RM9.21 (was ef64f589)
   [
-    "d6fb267e0381148675f45dfa9b6c4f15374287afc6072deed5ec6ab2657d17a8",
+    "e3403de396188d10a52a69837f1c1262d6c4532b31205099da2ef54143692574",
     "generic",
     "test/defect-corpus/missing-defining-contents/bath-no-shower.arch",
   ],
   // RM9.21 (was f9ca45b5)
   [
-    "eda78baf41f4a9e5390820453287a5af42dd5ff15bd87c7e7eca548075405b95",
+    "8a3d6d29ad0e7b216601e97e4796ba041cbd62ee0d367b2668647d7303700dc4",
     "generic",
     "test/defect-corpus/missing-defining-contents/bath-no-shower.clean.arch",
   ],
   // RM9.21 (was 34c69121)
   [
-    "5b06dee7f5c6676ac8191ce0995a72ac77193fae6191975772a1d3bf48c0f044",
+    "2c18cec3b2c1f96886ea05d0037c34c03b756764e1b01e4058a34efa6171ff89",
     "generic",
     "test/defect-corpus/missing-defining-contents/bath-wc-no-basin.arch",
   ],
   // RM9.21 (was f263927e)
   [
-    "d31e415587c7b0a553e5659490a4df0f0b7d017b1a273efdf0797fe73f767820",
+    "0f77e916e4aaf03d073fcdd89a56c03607c93d1b5653a0e3aa3f09416b582976",
     "generic",
     "test/defect-corpus/missing-defining-contents/bath-wc-no-basin.clean.arch",
   ],
   // RM9.21 (was 1824bc28)
   [
-    "01eea7095add529f4320eda97d709fe11e62d4a574755a1d4e043e7b896985bf",
+    "19f007cab9f7c6bf8db6c9450d0641093f51e0a08a6c65cef335892adbd1b4ec",
     "generic",
     "test/defect-corpus/missing-defining-contents/bedroom-no-bed.arch",
   ],
   // RM9.21 (was 5b46fb2b)
   [
-    "bd222a941b58c1417bb3c9d0a8ca44e058fc540f703f03c3f69496c067f63773",
+    "cbacbfd134a87136f78213bba606ad49746d2dc4e7c71d4f4c73186e92dfbd5a",
     "generic",
     "test/defect-corpus/missing-defining-contents/bedroom-no-bed.clean.arch",
   ],
   // RM9.21 (was 8f324d31)
   [
-    "7fe73ea4f4de7d6f4e622c4f9270a2df386aa5e5a4fb22a9d59375edf35de5df",
+    "ffc35db3459b222f5aa26d317bea44a1006cf43c5d25b208e8552ffa55360b1c",
     "generic",
     "test/defect-corpus/missing-defining-contents/desk-nook-no-desk.arch",
   ],
   // RM9.21 (was 34e8a8b8)
   [
-    "9bb123cf1665f16a983a2ab3ad153cd08eea3f93b8fe903db4e7f7e4cc583f52",
+    "5c83c945e05fa1faa052b5a737e6f7f350aa85f916d9ae272e985723e442981c",
     "generic",
     "test/defect-corpus/missing-defining-contents/desk-nook-no-desk.clean.arch",
   ],
   // RM9.21 (was 59fbff05)
   [
-    "20d9df81cbda55547bcb421eb145be6c16b600553fba14240eb10b224d92b236",
+    "0f3c522661c0a9b2861eed3f1b7e25f0f3e1b6b620e61f28729d48fb43cbff5c",
     "generic",
     "test/defect-corpus/missing-defining-contents/dining-no-table.arch",
   ],
   // RM9.21 (was 6a8ff9a8)
   [
-    "ffecada9788f934e28d5d51fcadd6cd84443485099ed9caf258ff19bd9731bf7",
+    "354b95c894a3dc1ab9836f1a2a948abaeddf26f2dded6e50c50d87993eaee4c6",
     "generic",
     "test/defect-corpus/missing-defining-contents/dining-no-table.clean.arch",
   ],
   // RM9.21 (was 734acc7b)
   [
-    "3f572c352e47ec312e057d33219fb7b7eb74988d67d12eefaa3308f4d5f0f75e",
+    "e02bf13d90f6a7d21a879e9f262b3172cfbc619aa8164455be7590b81e58b294",
     "generic",
     "test/defect-corpus/missing-defining-contents/kitchen-no-worktop.arch",
   ],
   // RM9.21 (was 338dbfee)
   [
-    "50f755ee3fb5abe08464a2ccf3cf23cfad47938be2dcc4c3f52bc1ef65d4ee63",
+    "3bf10ba9859cbbf97804a9e9650050047ffe931bef92eefa740ee3d3583eeb42",
     "generic",
     "test/defect-corpus/missing-defining-contents/kitchen-no-worktop.clean.arch",
   ],
   // RM9.21 (was bdafc60c)
   [
-    "4ee49a561758829974c72151151da98631fc4c9261ff55f1ee14968c5d13110d",
+    "022fb1d21d103c72e42bfee95240adf0175e572474ca8004d977b155bba10dc5",
     "generic",
     "test/defect-corpus/missing-defining-contents/servery-no-sink.arch",
   ],
   // RM9.21 (was bf1993e2)
   [
-    "5157f278452b2802cc60b2fe9d858b0ee71df673aaa78e09145bc9af6fbcbffd",
+    "835434f47f4f946276ceae2dafc4e41958c7adcda60fa7f48ba57169a28f9c18",
     "generic",
     "test/defect-corpus/missing-defining-contents/servery-no-sink.clean.arch",
   ],
   // RM9.21 (was 1b393dac)
   [
-    "7ece2656163bece39f7aadb82bcfc7f9849280241963ce73f65765f46223c2af",
+    "8ea50185427ea07549c889827a4fbaa99beeaf7f54e111573073b95dd45ae72b",
     "generic",
     "test/defect-corpus/missing-defining-contents/table-no-chairs.arch",
   ],
   // RM9.21 (was c5b86d0f)
   [
-    "caf172fb7c3594a76dcc3890425f37874b43beaf791bd9b66f674736129dd5ee",
+    "94f9ce844dc10915d0011fa96ea1b4fbb4bc458a94e659838dfdb2917336a0ec",
     "generic",
     "test/defect-corpus/missing-defining-contents/table-no-chairs.clean.arch",
   ],
   // RM9.21 (was a5e12fa1)
   [
-    "2b2a547769b51f2df8b179353ce29bfd6df7aa0e49456973330f88447bc0136e",
+    "09429bafe864a60749ebccc091309c517f6062bcc5456cb6d24c06de56e3fc60",
     "generic",
     "test/defect-corpus/openings-ignore-walls/bifold-overlaps-window.arch",
   ],
   // RM9.21 (was e14edb23)
   [
-    "a1477b16f047c52a869d177d9cba31bc001919829baef13ae5a7da94993d9a8e",
+    "d8fde50c549648bb54cd960f1230b3b99910ab075ba46b6371cd685366bc7c52",
     "generic",
     "test/defect-corpus/openings-ignore-walls/bifold-overlaps-window.clean.arch",
   ],
   // RM9.21 (was 31a8c7d9)
   [
-    "1d5d87385c623435bdf7644b9266f07a3ad5ef563626499d2884efae29855d55",
+    "45df08fface92cfc71fc6c035257ee18c4d4bf15a3893ef2bd6a9e91169a5aba",
     "generic",
     "test/defect-corpus/openings-ignore-walls/door-fills-gap.arch",
   ],
   // RM9.21 (was 85a668a3)
   [
-    "130f60264b95f9cce3ffb9a5d075c01f0f26eee013bb81e43d507fc54d856277",
+    "a40dc5f47f54f4df8d05ebc03e4cefe1b974ce820ad7dc62a204e87084076a86",
     "generic",
     "test/defect-corpus/openings-ignore-walls/door-fills-gap.clean.arch",
   ],
   // RM9.21 (was 42676cc5)
   [
-    "420267b5958abb3b24069422cb9c42de19f362611bd01ce98b82d54d76a3e8cd",
+    "c28667b231be5e199beaad6ff3cbbd17355a0420f0305f90dc6b7d1a5719c65d",
     "generic",
     "test/defect-corpus/openings-ignore-walls/door-jamb-50-from-tee.arch",
   ],
   // RM9.21 (was c468863a)
   [
-    "125861c96d54d388171c63001dbc42b5685c58b075c828fd7c88c1b22f882e80",
+    "88fbb36dbae38969bcaf72caaf4d3b1eda1eaff62ac5efa142533e9a0202ccae",
     "generic",
     "test/defect-corpus/openings-ignore-walls/door-jamb-50-from-tee.clean.arch",
   ],
   // RM9.21 (was 9deb641d)
   [
-    "7b52e1eb9ce57adc7c7c818e63da549ca97c8931fb12127d8a0bf1d7abc4ecd7",
+    "cd2bd494b43842a67e2cb6f797027bd4ba310561834a6b0000d853033236f72d",
     "generic",
     "test/defect-corpus/openings-ignore-walls/door-near-l-corner.arch",
   ],
   // RM9.21 (was b77b5045)
   [
-    "f49193cd8f3ecf2dcb2c91ffd7592ebee307bb121d1ee42ea626456d85684dd1",
+    "0da57807a3716f5220408b3b0fa86bea43fc5208c48d7365eadec4a86401c738",
     "generic",
     "test/defect-corpus/openings-ignore-walls/door-near-l-corner.clean.arch",
   ],
   // RM9.21 (was 39b7e463)
   [
-    "d4a8c8af60154a05e048c9d91532733a1e238d8c029d51c03b27edb383747295",
+    "375607abea06178da54b196013ee83812836f3103aaccd9c182cd0471f085f98",
     "generic",
     "test/defect-corpus/openings-ignore-walls/door-notches-tee-wall.arch",
   ],
   // RM9.21 (was 78803846)
   [
-    "0279a6fe424204ae433e18a22dc4ece4be8ce300f5239dcf530525cd983c0577",
+    "720c38a5bdbef9033f1a2598a15454d0dde4f2e43f1f417b180034d6ebe59967",
     "generic",
     "test/defect-corpus/openings-ignore-walls/door-notches-tee-wall.clean.arch",
   ],
   // RM9.21 (was 6fbdcef6)
   [
-    "c92e9287b0a7febaed70bff7a37e4ecb81f0d8693603057a4b2a7808b56d4398",
+    "ea383567edeae5d8c1177338531c5a9290ebe910a1ea8f3487fb245f1b11dd6b",
     "generic",
     "test/defect-corpus/openings-ignore-walls/door-on-exterior-tee.arch",
   ],
   // RM9.21 (was d596aa76)
   [
-    "f9fa14df66bd8fa23e6c8c057af7e7ce6160bc11e9a5e88c0e412943a99e16bd",
+    "c32a3e363c48a07cf8ba25045719f72e6f600a5bb7f756902591cae166cbc48b",
     "generic",
     "test/defect-corpus/openings-ignore-walls/door-on-exterior-tee.clean.arch",
   ],
   // RM9.21 (was cfa3ced0)
   [
-    "7ea29b3a72eeb9e01f9da0e1fcf8da3ec9ef16b9d5af8312145e0f55dd810713",
+    "7a316c6bbebd69572d33adb7e6a947e61ca91f753793624c6ae72b77f231a672",
     "generic",
     "test/defect-corpus/openings-ignore-walls/door-window-overlap-chamfer.arch",
   ],
   // RM9.21 (was 3f09b784)
   [
-    "cc92ffeb5e393be2e3c4015e54bd8dc7f5c1d47a7bb5c5da47e05d204b935050",
+    "f9d76294a43dfe4bc13693973ceadfc3f1f271d378d10a667ab88864fccb9511",
     "generic",
     "test/defect-corpus/openings-ignore-walls/door-window-overlap-chamfer.clean.arch",
   ],
   // RM9.21 (was 344d20b5)
   [
-    "678b4ae15018013abdda08d70ad38471ea5d69681fa73a77478ef02b6b975f1b",
+    "f20e7c2433a562485c7ab1408df6385db2489cd03d5ea099c71bf1adf73eda79",
     "generic",
     "test/defect-corpus/openings-ignore-walls/double-leaf-pier-chamfer.arch",
   ],
   // RM9.21 (was 2c8dbc7b)
   [
-    "f84bd0e2293ede925971b89a6eb1a600fff536497decb692e3d05bf5b9d08516",
+    "027dff840ea31bb337998437b333073c2a56dfc527d0b0a5106bd5d92419051d",
     "generic",
     "test/defect-corpus/openings-ignore-walls/double-leaf-pier-chamfer.clean.arch",
   ],
   // RM9.21 (was 43821453)
   [
-    "70fa88f86dbe015a107f59f0ea99b8488931dd9d066508a314c678dfbc737070",
+    "78e3a1f38edb32916b0d20fb4c7b6f95188165c8f54a67ab12d7963705cff051",
     "generic",
     "test/defect-corpus/openings-ignore-walls/fa-door-across-tee.arch",
   ],
   // RM9.21 (was 66b64b5e)
   [
-    "e042cbf1385af5ad877680e54d989b4c541cc3124cd9260ef80bc4796a4c35e5",
+    "80073b6047672bc55701911170bd82603005634d0d1ebc784f91b0d4fc8b3bd9",
     "generic",
     "test/defect-corpus/openings-ignore-walls/fa-door-across-tee.clean.arch",
   ],
   // RM9.21 (was b9bbca24)
   [
-    "e9f8e9c84de68d61fab62ddf97c54cf2b6b597deb46ccdacc8f9cfb5cf9b0c22",
+    "4642f3303bd6c2052419eae45154461db02b9ef8e117be962a6c43cba32b6167",
     "generic",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.arch",
   ],
   // RM9.21 (was b5e8855c)
   [
-    "2072e0c6fae3dc934a776e27c870390a7b6675c7b4d506db9a756d776c48bc71",
+    "833e8775cb063fd6314b85b7bfa305c4e48dec4288a294610fe8b87d6c71a6b1",
     "generic",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.clean.arch",
   ],
   // RM9.21 (was d47b8034)
   [
-    "1842073f275ab6d1ef143fb098ddfbde6fc4581385c97e028b93f2a2876b23c6",
+    "003433046a9ba9b36a7654e2b5ca2a3c7e128871f7452dfbefbd31c2b62f5a99",
     "generic",
     "test/defect-corpus/openings-ignore-walls/opening-between-two-tees.arch",
   ],
   // RM9.21 (was e7e5e98f)
   [
-    "eb0ce7b3fccaa8ae54f97c0cea304096a626d06e48f1fdb4c5386cc7de2c425a",
+    "0f3e2ef8c6afac961791aff1c97260b386a39935eec935ec14aa8c1b34c56c28",
     "generic",
     "test/defect-corpus/openings-ignore-walls/opening-between-two-tees.clean.arch",
   ],
   // RM9.21 (was 368d0ef8)
   [
-    "6f2a886838e51e87121bbc41898b31f281a0fab93bb6b1d5bd9a9a7c631d13d0",
+    "42f557e52d1270dd4eeac4591951abf3c9c3be73e7f829b808e3222775cb38ec",
     "generic",
     "test/defect-corpus/openings-ignore-walls/opening-crossed-by-partition.arch",
   ],
   // RM9.21 (was 6280dcf4)
   [
-    "94b30265b075015bf539e8e35c583565fffe40ff1124cc932ec55257df03375f",
+    "b34c3f0ffaed5a0048e83b726a918b067e7e27ab90b29046db1406895ba9bfe2",
     "generic",
     "test/defect-corpus/openings-ignore-walls/opening-crossed-by-partition.clean.arch",
   ],
   // RM9.21 (was 58c07ae2)
   [
-    "a990b3cc71fb550fcfd84612e27f35a10bd9f2999e73a32e5579bbb1ed64e92f",
+    "5adb13db13b48293a647b4838d0f34dfc841a98b29b48316a7029fe701afe01b",
     "generic",
     "test/defect-corpus/openings-ignore-walls/wc-window-crossed-by-partition.arch",
   ],
   // RM9.21 (was 920ea0f6)
   [
-    "22648904d1c55c741c427cebe9f874509cd0dcd6e5f70a1c9df1b156d1be8a80",
+    "0ccee541c7d2da9c67dbb4781a86136698888aca02dc5ab55cdc0a781fd54abb",
     "generic",
     "test/defect-corpus/openings-ignore-walls/wc-window-crossed-by-partition.clean.arch",
   ],
   // RM9.21 (was aa32368c)
   [
-    "75af9f1ca660c951ecc8b1690c248a7ceb8e50043ba1b598b8569264bac170b9",
+    "b4661468d07e8caa7651f4b248b22c9be80d0290c52bc7bbcc00fd7353f2acbf",
     "generic",
     "test/defect-corpus/openings-ignore-walls/window-overlaps-door.arch",
   ],
   // RM9.21 (was 84df7a61)
   [
-    "114aec6f1d334273f0097d476fa6f9a45cecd0b0918441a76b7c994a11cbf9ca",
+    "c9583b5032bccc6be64d01e428d8c583857d2d28303b8f6dfe57f6a62e728394",
     "generic",
     "test/defect-corpus/openings-ignore-walls/window-overlaps-door.clean.arch",
   ],
   // RM9.21 (was 047cab51)
   [
-    "67400de2ee0c42d0e8ea2b8013edbc3cbbacb5a7018caccaf57afaab5668279a",
+    "3a511b99f92105ee6e0c5d7b75ca0613894d3867447465193e54b1443ac70ea2",
     "generic",
     "test/defect-corpus/openings-ignore-walls/window-past-corner.arch",
   ],
   // RM9.21 (was 2ace1265)
   [
-    "94b2cec9db8b4f769638ecab4fa792d0b51459b2ac9165de3e992a97f5b9ebb7",
+    "6804b9dedc4db7632b5d690f083f981c0d2c09f5549728281f41f3c034617528",
     "generic",
     "test/defect-corpus/openings-ignore-walls/window-past-corner.clean.arch",
   ],
   // RM9.21 (was 4bd59a97)
   [
-    "0a5e8e816a73d6f6f8effa73d2504e2bf96f20610ae9d76834f97a193a7fb1a7",
+    "c1598084eb6a38e82ac96b956be17ae354de998d0d44e9d5ae2df300ca733dc5",
     "generic",
     "test/defect-corpus/openings-ignore-walls/window-straddles-tee.arch",
   ],
   // RM9.21 (was e42815f8)
   [
-    "1b1d6e0ff6604d3c124768b82bba1980751c20205d64b215d11701ada7d373be",
+    "92eb74b48ed1483b2aba5312d8b87af6dfdafa6dd0dc6b7bc266929bd2e445ae",
     "generic",
     "test/defect-corpus/openings-ignore-walls/window-straddles-tee.clean.arch",
   ],
   // RM9.21 (was 0de991b3)
   [
-    "3797c5b45882197f8b0d0677a85f3a6966cbaedf6fe7d70d9ca28df906db36b5",
+    "b177365c81863be93c101fd314d2889426e873bc75d731aded00d303c77dc203",
     "generic",
     "test/defect-corpus/space-not-enclosed/bath-open-side.arch",
   ],
   // RM9.21 (was b65011c1)
   [
-    "63def59442993fda2c29e33a0e2e5f873303ee7cb06ebf930e80b6f06f88c7be",
+    "f127bfba432121dfa875b78ba14b055e712878781e59a5b7d1da96fef11536a0",
     "generic",
     "test/defect-corpus/space-not-enclosed/bath-open-side.clean.arch",
   ],
   // RM9.21 (was e0a33359)
   [
-    "1fd055e95b33f000613d5eb22e0b579881d86b8d59f206f40027fceda9fb7409",
+    "cf56e2bbbbb01cb84e716727a225da965365d7f8735b5cf90b378d9d42d2c2eb",
     "generic",
     "test/defect-corpus/space-not-enclosed/bow-strip-unassigned.arch",
   ],
   // RM9.21 (was e1fab8c1)
   [
-    "4d7d532060b37d22e7d9761bbc06b0cc4c32b97d13d5572985e54a363d6c759f",
+    "7e45a65b4a5c17b01fe11e970ab43e1133e81a8d6eec6f0413d3c67430829d34",
     "generic",
     "test/defect-corpus/space-not-enclosed/bow-strip-unassigned.clean.arch",
   ],
   // RM9.21 (was 1b49a8ad)
   [
-    "6608ff37eab97eae9281f17210eac03df796ad6a450eecb8562af1bdcbc06f77",
+    "9aa50826958e03b297f3787c67b15f657b3199e20d8a54b01e89953c2ebe0e49",
     "generic",
     "test/defect-corpus/space-not-enclosed/exterior-ring-open.arch",
   ],
   // RM9.21 (was 5599fbc8)
   [
-    "be37d79c2df46c55e10b26a884483ffbee805b79db5d5f85e3d211c7c3fafa72",
+    "0bec3dd6d5378634e6a50a5ecc2dfe0b36182629e6ab5aa5b6d7dd047d1db44c",
     "generic",
     "test/defect-corpus/space-not-enclosed/exterior-ring-open.clean.arch",
   ],
   // RM9.21 (was 54d3a530)
   [
-    "b6ad827984222829dd1efb240aa2fd9970c520808aa300f4b332d4def357681f",
+    "f54b82493cae0ed9123484a3084f9e9dd4a8b092495d0ab50cdc5e53d1327630",
     "generic",
     "test/defect-corpus/space-not-enclosed/fa-no-wall-living-bedrooms.arch",
   ],
   // RM9.21 (was 6446574a)
   [
-    "3c702cc7dde5a1e759ecc250143742fe6cfb96ccebf28dd851be826986e8ce34",
+    "84ceda39afa7bc1c43a5a9d89ca4a0e9b6c14ad441e3a00218eddd587c964330",
     "generic",
     "test/defect-corpus/space-not-enclosed/fa-no-wall-living-bedrooms.clean.arch",
   ],
   // RM9.21 (was 9fba4e08)
   [
-    "c1038214df1221b93f131c96e6f888db91c2ea9143866d824eb90badcbb7c435",
+    "7e7957950a47d3c8132b0563abfcffe08215fda8f037b033e3ca46eb72a025ae",
     "generic",
     "test/defect-corpus/space-not-enclosed/room-past-shell.arch",
   ],
   // RM9.21 (was 5599fbc8)
   [
-    "be37d79c2df46c55e10b26a884483ffbee805b79db5d5f85e3d211c7c3fafa72",
+    "0bec3dd6d5378634e6a50a5ecc2dfe0b36182629e6ab5aa5b6d7dd047d1db44c",
     "generic",
     "test/defect-corpus/space-not-enclosed/room-past-shell.clean.arch",
   ],
   // RM9.21 (was 73b0548f)
   [
-    "40edd16a348afda1d2c6776beb29c91826eab62a37fa1363d919351b2a553d57",
+    "1d3a7527e2b4fb8b7c5d6cdcf4a9ad3134e485860f6681357a4ab7d2def1cda4",
     "generic",
     "test/defect-corpus/space-not-enclosed/round-snug-unassigned.arch",
   ],
   // RM9.21 (was 9db07da3)
   [
-    "7976611f0ca05100b368e072ba539fcb1d5a1717a24deb143a9d4f7295a19bbf",
+    "49a09622e594838a07bd2ad77c8214ce23578dbe1f66f75be13e767c8492ec80",
     "generic",
     "test/defect-corpus/space-not-enclosed/round-snug-unassigned.clean.arch",
   ],
   // RM9.21 (was 9cd1a55c)
   [
-    "74fb13ecb2ad8db57e225a11d18396b85e2644979072d53dc8c8947b429ec7ba",
+    "d38bc2dd511c884c8c31c85b74321beb59c9ab4f0a4d94d7b5cddeb425ff58f3",
     "generic",
     "test/defect-corpus/space-not-enclosed/wall-end-short-derived.arch",
   ],
   // RM9.21 (was 75122d90)
   [
-    "0b2b76a91202a05a167f8d9b0e7725bf4055f7f23733b5d377479c3820ab7032",
+    "261b6526a6ebfd3718ed38ef8e4d8896b97b1a194a8548ba357ffaa8926b18bb",
     "generic",
     "test/defect-corpus/space-not-enclosed/wall-end-short-derived.clean.arch",
   ],
   // RM9.21 (was ffb6de62)
   [
-    "0de3544748279a74be07b5f36c8e3b49cf290fd74af039beca8dc37d8e3e5f07",
+    "48a425819f51cea5c711c7b5376d11348b905097f98d3ad794b1a40cf725ac84",
     "generic",
     "test/defect-corpus/space-not-enclosed/wall-end-short.arch",
   ],
   // RM9.21 (was 5599fbc8)
   [
-    "be37d79c2df46c55e10b26a884483ffbee805b79db5d5f85e3d211c7c3fafa72",
+    "0bec3dd6d5378634e6a50a5ecc2dfe0b36182629e6ab5aa5b6d7dd047d1db44c",
     "generic",
     "test/defect-corpus/space-not-enclosed/wall-end-short.clean.arch",
   ],
   // RM9.21 (was cde57022)
   [
-    "3beaa8cad661f8be06d35d03dd6ca94c38df70c2d4c637163c6e250f915a2e61",
+    "0fa3fc38b1820260295930a9765c11281a188c8b6fb33a019e2a040d04ab9799",
     "generic",
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.arch",
   ],
   // RM9.21 (was 0aa06415)
   [
-    "0464d7c8773052b9b8dcdc4c34520253b73b3a5f561301c92944abb2e6e5e15e",
+    "cfcb0be5e6db17cd9b8fd2142aa000c10b30e8229d2c155419951abe8d9b9a18",
     "generic",
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.clean.arch",
   ],
   // RM9.21 (was fb9d9fd7)
   [
-    "8865515142fbc103d4f4f77eaba2a6aa753ffe9512e92333874fbe10772f1b02",
+    "8963150410c850919a2a54ff1f36baa9b457027beb61c49a0b9adc50a0956c87",
     "generic",
     "test/defect-corpus/stair-safety/door-onto-flank.arch",
   ],
   // RM9.21 (was 0829dfe6)
   [
-    "c49fb24e6aaf7d9f2b47559542d23b5e82e3793a04c90a8548a8b0e85d0006c7",
+    "e3f1729943c8c3285901fb4d36931761cd07cc98686d440509e298dde412440f",
     "generic",
     "test/defect-corpus/stair-safety/door-onto-flank.clean.arch",
   ],
   // RM9.21 (was d6e32d3a)
   [
-    "931c29814ebcf724ed2761e552c62542ad866e3529f6e74fed4d5662bb282e32",
+    "55b37ecc409bce6be65ecf553093fa494226baefbe0ae6c66f9c416f18f01ede",
     "generic",
     "test/defect-corpus/stair-safety/foot-against-partition.arch",
   ],
   // RM9.21 (was 1d723607)
   [
-    "6184de18b38abd960da9b7699196d3028c4c4b78437b42cb57497676311a8ee1",
+    "43ca4225be04d5ecb1fb7e8724d0f5d60c056e06e622fb1f0547f5afc929f9e3",
     "generic",
     "test/defect-corpus/stair-safety/foot-against-partition.clean.arch",
   ],
   // RM9.21 (was 5c53f1b2)
   [
-    "449501fed3ec774724a6c8ee8cd0a212add6cda13367fb71d7b7b3e06fbed825",
+    "807d94f423f6f55980c8524962fb34348674c4c55cc0c05a0619cae5fdd1a25b",
     "generic",
     "test/defect-corpus/stair-safety/furniture-on-flight.arch",
   ],
   // RM9.21 (was 953654d3)
   [
-    "b69a0f103f67ba4bf2aa1d011bb1ccb0df13d6d6a6d7bb8c862c6a8c005e0625",
+    "a2029cd15f1b04c43b41b31a732414ebafc3f0a34435a47c4358efefa2e6fe16",
     "generic",
     "test/defect-corpus/stair-safety/furniture-on-flight.clean.arch",
   ],
   // RM9.21 (was 976fa98b)
   [
-    "59963b385af102b29d79d0e6de35734baa2e7baaa5f9cc95c207902d628575c7",
+    "17bcb59d68578ebe20f65a39f5372adc3edd0bb496ba6f1ba144c690a405fabe",
     "generic",
     "test/defect-corpus/stair-safety/furniture-on-landing.arch",
   ],
   // RM9.21 (was b40d734b)
   [
-    "6f3d16984da5972fc0f7d6785efbba5190184acfa42879fcfe2b2fc2a8ddb415",
+    "dbc91cc849c887e3bbf6db7eea1e28e6cfdbc9ac056bb4fc1b804c877a61ae01",
     "generic",
     "test/defect-corpus/stair-safety/furniture-on-landing.clean.arch",
   ],
   // RM9.21 (was 3293bac9)
   [
-    "b47f5d49243a963e003c3efcb64b3ef9e7d9b6e245c9c0c031247e4decad1084",
+    "92c0b5e6fa0e7e4e77e1aa702ae7b294ababd14d0fa8542b399c5e3777306ca1",
     "generic",
     "test/defect-corpus/stair-safety/head-against-wall.arch",
   ],
   // RM9.21 (was faa418f7)
   [
-    "0fbeb0148493bae9a11bb46d82103ff4cdcd25e1073fdc99f821ec5c8f6fbced",
+    "9c663d4ba7b4cf31862e888cb51649dbcd65746eaf7fa56acfaa7c413a11cfcc",
     "generic",
     "test/defect-corpus/stair-safety/head-against-wall.clean.arch",
   ],
   // RM9.21 (was af2717f3)
   [
-    "b6142f1a3c2457158989f04c8600b28a532b2cdd4d4854218eb22c0c17f01b34",
+    "ea863d45d5fefd800b5ca5f1bd7c247aee35cb7d42c41f8a2f13d14835f21a51",
     "generic",
     "test/defect-corpus/stair-safety/no-void-at-head.arch",
   ],
   // RM9.21 (was d74dfc8f)
   [
-    "ff2c1e990f335e342d931d51ec48da48565b4128515fadbf91d85312922c3aaf",
+    "67c61a3839e9c77c1b5094b436e2d01666e8367006d008b325bee25203826329",
     "generic",
     "test/defect-corpus/stair-safety/no-void-at-head.clean.arch",
   ],
   // RM9.21 (was 8f181586)
   [
-    "e86619967a2a6d64b570b4f5f76b85b02841fcaa85ba3863e0c7fe8ffbb6a8ea",
+    "2d47bd6b9fb1941cf45761143f17ada6fb4147c38499497eba47a4587b3a9f7d",
     "generic",
     "test/defect-corpus/stair-safety/riser-too-high.arch",
   ],
   // RM9.21 (was 776b1862)
   [
-    "203ee32a9ce7513d5a6abd0c2941029a872e8eb2954572d1f4eac1d191c0cf52",
+    "e155de0a3a77e1b09457d7cc9e6cff21cb5e45d7e580d43df1eac9d3e642502c",
     "generic",
     "test/defect-corpus/stair-safety/riser-too-high.clean.arch",
   ],
   // RM9.21 (was 3af72f3e)
   [
-    "f2c026018faced390af52e01ec528432d80beaa50425f9f200c74b6cc62dfc80",
+    "cbd1b4b18113f1e404e868153d0fdc225e0d4d61198e8ae9fa698fbcdadb6ecc",
     "generic",
     "test/defect-corpus/stair-safety/shaft-footprint-mismatch.arch",
   ],
   // RM9.21 (was faa418f7)
   [
-    "0fbeb0148493bae9a11bb46d82103ff4cdcd25e1073fdc99f821ec5c8f6fbced",
+    "9c663d4ba7b4cf31862e888cb51649dbcd65746eaf7fa56acfaa7c413a11cfcc",
     "generic",
     "test/defect-corpus/stair-safety/shaft-footprint-mismatch.clean.arch",
   ],
   // RM9.21 (was 36253ee0)
   [
-    "5236ac776c0126a12d15364cb7bd3cec7f904c2663865e5fd5ba59763d70fd67",
+    "0aed03c25a0e9e3cad97c09fabc32325a237ee2c1b2e1ee82c540e65dc61ae95",
     "generic",
     "test/defect-corpus/stair-safety/stair-too-steep.arch",
   ],
   // RM9.21 (was 776b1862)
   [
-    "203ee32a9ce7513d5a6abd0c2941029a872e8eb2954572d1f4eac1d191c0cf52",
+    "e155de0a3a77e1b09457d7cc9e6cff21cb5e45d7e580d43df1eac9d3e642502c",
     "generic",
     "test/defect-corpus/stair-safety/stair-too-steep.clean.arch",
   ],
   // RM9.21 (was cbef4102)
   [
-    "e791ae7c26c7df7ddd89683cff5cd01d959f86387130656a956c66a40d33b52c",
+    "43b78d0f578094208c3e66af8018daee6058fc8a0e9458c81fa1a0cf9820c099",
     "generic",
     "test/defect-corpus/stair-safety/swing-at-stair-foot.arch",
   ],
   // RM9.21 (was 9f25e363)
   [
-    "43ce2ee102dfe9010c64b69812c6c19be70ea1826875a199b0b1b5349ea26cbe",
+    "17a989f235d151da6e8b4599018b2a668b24ffd9e93a73a49115c657ee0b1fb2",
     "generic",
     "test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch",
   ],
   // RM9.21 (was cc2e0ba2)
   [
-    "25605b5d861a8121511bdaea49769a7357301427a537fe33f584386016233cbf",
+    "8189c9e1e3a9b0974879aaacb790be828106b619919279e780b336118ab80569",
     "generic",
     "test/defect-corpus/stair-safety/swing-over-stair.arch",
   ],
   // RM9.21 (was 9e06d57c)
   [
-    "42d166abeaa2210434e8d4c984e4a60402b4142bd8c7f8bfdfadeb5682df3fa4",
+    "38047bb0dde9e0059166b14212cade052c8c7cd33f1ed1eded3b435d552c5b1c",
     "generic",
     "test/defect-corpus/stair-safety/swing-over-stair.clean.arch",
   ],
   // RM9.21 (was e42b6356)
   [
-    "be4cef5dd4b7338208d771c5b59e5153affa660ff9ee06dd22ba6f0ddd243496",
+    "b24b357c98c16029b850e479e6be1d70276d163b13a2084b28a93fe97e9d08e0",
     "generic",
     "test/defect-corpus/stair-safety/void-at-stair-head.arch",
   ],
   // RM9.21 (was 7af76228)
   [
-    "b368a07482e3315161808acc7403fa61f4a8589d4c4a891a58908c7d49f9de80",
+    "6dcaffa73beff850522567ac44b9514a5f78ce4844343d6e3eeb067763da70c8",
     "generic",
     "test/defect-corpus/stair-safety/void-at-stair-head.clean.arch",
   ],
   // RM9.21 (was ee4f8588)
   [
-    "a0ddb0c6d21433525f02d96760405fc326b9a28c88ba94bb9cc3745e089d2067",
+    "51598ed030021565a45a1e5ac4622dad5f7065b8c79bc1ea52da0804829981ad",
     "generic",
     "test/taste-corpus/r11-kitchen-off-hall.arch",
   ],
   // RM9.21 (was 531b0458)
   [
-    "89d01cc013e888f2bb3647f5568f399e235a213f81c40745bd39bf3d6a4470d3",
+    "7fbf2261f9690ff1ea82642f70a02a1f677ecd03c2e7f9b9b3ed7ad31a993d06",
     "generic",
     "test/taste-corpus/r11-kitchen-off-hall.good.arch",
   ],
   // RM9.21 (was 0c611322)
   [
-    "182ca3d6f6ca92616be76983c656aca06326beda06f5fb54c4143b26c0f55c6d",
+    "6e751ac01e0a383052d8b073e638c7411eeb162337efc0764be97d5965a9fc2e",
     "generic",
     "test/taste-corpus/r12-single-aspect.arch",
   ],
   // RM9.21 (was 457fec73)
   [
-    "39d2437adb0d679aae7b9d186619a304f80d9d5968f640e12e6fd6855577ed99",
+    "657dc95dfa2e4fb26ff4f9c621153b01efe1545d994df83a35ec5c1753e0ffb8",
     "generic",
     "test/taste-corpus/r12-single-aspect.good.arch",
   ],
   // RM9.21 (was 322f992f)
   [
-    "5fd0eb815c28d5d97a0e8218af68fff1b1d8f4a7c95368057468d19b8061980f",
+    "fcd3c552730a42477e78f5f2772e94f349b07114a38532e139e8b36768e2a3f4",
     "generic",
     "test/taste-corpus/r14-living-off-to-one-side.arch",
   ],
   // RM9.21 (was a5c07213)
   [
-    "ead46f0058406b1b1ed9aa571e8f8926f1aafde98fb0899abf2708684c4432cd",
+    "a4fe3402aa86c9875a8679e9f5bdc0e809bb1d9c4e29b92332762911a9bb1af5",
     "generic",
     "test/taste-corpus/r14-living-off-to-one-side.good.arch",
   ],
   // RM9.21 (was bc4731b4)
   [
-    "b221ef4e44846d40e6a1976ea499ee8fadf4319db9fe58690260408dae1c74eb",
+    "705485f16cf7232873e5cd6210c70a205c889779be4b529babe19d1328583e7f",
     "generic",
     "test/taste-corpus/r15-bedroom-off-living.arch",
   ],
   // RM9.21 (was e5960d7d)
   [
-    "13105b4052c6f1dc1410a25e125ee0de8b79bc46de5b338a8db62e1e7f1aa88c",
+    "93b1dae964f3c70d15fd508a1c42a673f19c4507c390e5a02fc40151d79f121b",
     "generic",
     "test/taste-corpus/r15-bedroom-off-living.good.arch",
   ],
   // RM9.21 (was f628c9a0)
   [
-    "68c7997f79a5f55b3dcb03e0687d16bbcdee813b2545d664ce7481f8fe790187",
+    "43746502d3bf579a04738a2698c8ef4270b91baff787907fa896f6d47402e502",
     "generic",
     "test/taste-corpus/r16-door-mid-wall.arch",
   ],
   // RM9.21 (was d75683a5)
   [
-    "46e5029d56dc76de2d9ce195f8fe0ac40166001f5847be10d937be743f370685",
+    "8fcf7cf4cd13ffeff48abb2be6680b4b5c26a1507897b75300d5e081321a6be8",
     "generic",
     "test/taste-corpus/r16-door-mid-wall.good.arch",
   ],
   // RM9.21 (was 37be4372)
   [
-    "2ae0a4f8d8ebfb7dd7a1e77bec9ed44e72175e3ca6b33045e4e6679b220b1675",
+    "bba2f11dd91abe3dc20e39691f1dc12872d6f01d3607e56e4b4962bdf900c203",
     "generic",
     "test/taste-corpus/r17-staggered-partition.arch",
   ],
   // RM9.21 (was 4d04a7c6)
   [
-    "19412524e9070fd52272ad4b90111de1253596cbb4db42baab0640058371a7a6",
+    "c86916b9c9ab117550d20ccf74d37122f5744f014ad84399050c71af96364b24",
     "generic",
     "test/taste-corpus/r17-staggered-partition.good.arch",
   ],
   // RM9.21 (was a2fcc8e8)
   [
-    "32c44c28fa007124f25e277e66bf27f881e417feb476725cfe828722d57b17c5",
+    "9ca8380d29b7d357220539283733f50fb19a371d98a6bc54d890ec2a71c52b11",
     "generic",
     "test/taste-corpus/r18-l-shaped-bedroom.arch",
   ],
   // RM9.21 (was e4b12b17)
   [
-    "40cc2c74b03c6e453bc9569d3e506f7a54052bce277e19a0a8c833a375a416c4",
+    "e820f3800fd543a7c49c7cbecb8a6f852f929d7aa9b26a31e86e093f98a4b7d1",
     "generic",
     "test/taste-corpus/r18-l-shaped-bedroom.good.arch",
   ],
   // RM9.21 (was ef88e307)
   [
-    "f891cec6e802d5eff67f7158a857926640a0798415d8b7f6dbb8562a811da17a",
+    "239f8715eeb68653bfc4b5fbd36384a7c7c5023e835a595312512f7c0ac35281",
     "generic",
     "test/taste-corpus/r20-bath-off-the-stack.arch",
   ],
   // RM9.21 (was 6c7dbbbc)
   [
-    "62df24b5c1e0e55dc1dab03a9b9c6048a5bafd44d61dc90394e2bb1bdaee0759",
+    "f546855dc127942dc63f3541a613239a4b5b5b0dab1bd47b8f88bb78f1daca11",
     "generic",
     "test/taste-corpus/r20-bath-off-the-stack.good.arch",
   ],
   // RM9.21 (was 61558308)
   [
-    "3ff0a2acbfb0b2455382027d8c70797aa20cd04e59a1e5174aa48d0fe330ca5a",
+    "5b9bd554bf7f5f81160cb31ff5f3439d86bc4c54d0ddf0203febad08d6b5b5f8",
     "generic",
     "test/taste-corpus/r3-living-behind-corridor.arch",
   ],
   // RM9.21 (was 7345e82a)
   [
-    "92e3fc107b7a822735cc9b14c05fee653b579851ab975fb2bd61f4c22b338c37",
+    "62f94f363b5b1afcc18601946977aedcb9ab3e23dd933eb05d7ca0ddfb572d90",
     "generic",
     "test/taste-corpus/r3-living-behind-corridor.good.arch",
   ],
   // RM9.21 (was be7a935f)
   [
-    "e52953a2263fcf9e70f4be4578951bbdf69727fb6740e95b1ffc8abb01cea58b",
+    "075c5585af033a2e2fa344c09e60fa317084cda60ee58f46c02c44939f71ebe4",
     "generic",
     "test/taste-corpus/r38-door-into-kitchen.arch",
   ],
   // RM9.21 (was ab2a3255)
   [
-    "6255efb30fff738160b9a2cce86db1bc2a4eec90f2e3d00efa36b7945c42a1f9",
+    "fd543c13ef26ec37fe59881fbb2325403e7bfffd37bd04781af2eb20d4aeceb3",
     "generic",
     "test/taste-corpus/r38-door-into-kitchen.good.arch",
   ],
   // RM9.21 (was 7b28cef2)
   [
-    "24a248c02274cb9e18459eb29796bd40289908c601860c2ef3778c26f29ed42c",
+    "9066340ee395b019334ef97e290485ebf47663c8e121422420c443ab2c4e4961",
     "generic",
     "test/taste-corpus/r38-door-into-living.arch",
   ],
   // RM9.21 (was 976b723a)
   [
-    "3ecbf220aded8545010735620b1d1e323bcf8ea85051db7cbbfef19614420c4e",
+    "2c0fdc43e1151921fdac84369753475a919c7eeca6643aa2e7a73d2aca65e700",
     "generic",
     "test/taste-corpus/r38-door-into-living.good.arch",
   ],
   // RM9.21 (new row)
   [
-    "6255efb30fff738160b9a2cce86db1bc2a4eec90f2e3d00efa36b7945c42a1f9",
+    "fd543c13ef26ec37fe59881fbb2325403e7bfffd37bd04781af2eb20d4aeceb3",
     "generic",
     "test/taste-corpus/r39-equal-bedrooms.arch",
   ],
   // RM9.21 (new row)
   [
-    "3e8f66ede771c6c816015264f958c5919c435d63d13b6076779eae81939f637f",
+    "68786395f03729eb216acc5440ab3e93026db9e3203b4bbc6f684b799e7b9c33",
     "generic",
     "test/taste-corpus/r39-equal-bedrooms.good.arch",
   ],
   // RM9.21 (new row)
   [
-    "ddca088c6c80152625ddd862477f363c0473bfcf478b4ef14dfba5e57752c536",
+    "2508a3cdabb613e982dcdbcc3c0bc6b0edfcaf3ff896a9e56271feaf7d60f1fc",
     "generic",
     "test/taste-corpus/r39-two-largest-bedrooms-equal.arch",
   ],
   // RM9.21 (new row)
   [
-    "dd3b0a85d614334d65450f4f3b6b87fd157581b793d541e569b9fe6c95a8dc5e",
+    "8edb98e250c8b6b56298dea906182b72888663a18731ca0f5777364af20aca71",
     "generic",
     "test/taste-corpus/r39-two-largest-bedrooms-equal.good.arch",
   ],
   // RM9.21 (was 78277677)
   [
-    "da878d6d2fc0d91a4a2edb7cf7a074f7027bda057616738db42f406b8aa8113c",
+    "9cf4f918fd556dbecc19b18e7d480c49e96f4cef64d2d9f376c27f796810faf4",
     "generic",
     "test/taste-corpus/r6-bed-in-kitchen.arch",
   ],
   // RM9.21 (was 3200a9c0)
   [
-    "96b8c9c53c122854598b4a8f0508f27bc86bce787608fd9e07e5a5394119d7ba",
+    "128da5f0ec7c7b556a55fe5aff9598074ad7bff1d6deffced391d6e3acd23a13",
     "generic",
     "test/taste-corpus/r6-bed-in-kitchen.good.arch",
   ],
   // RM9.21 (was 7d73c4d9)
   [
-    "cfc8df108dabd973667e0120e51da211ed7a712d6ad2e9128b5cd06e3b94a716",
+    "5137c989be8856dd9d2f474c3f4166f3307029d85f8abd66186e870fbebafcad",
     "generic",
     "test/taste-corpus/r7-small-window.arch",
   ],
   // RM9.21 (was 9473aa69)
   [
-    "d1234ba57066f85786b9f90d5b4a70c5fc7c2b812dffda702711f2099b5415a1",
+    "48424d87c5d6153753715b8e343fabe895165e610766fef5bcab5d0216b1dc9d",
     "generic",
     "test/taste-corpus/r7-small-window.good.arch",
   ],
   // RM9.21 (was 379e924e)
   [
-    "b2a3e24dbd37f09e9dc4338376cb939fc23dd21ef79cf47d5097dc1ccbfbba07",
+    "3ad5cda1783571c72457c9a69b13215228d01ceeabfb76c2b570a1dc82303eec",
     "generic",
     "test/taste-corpus/r9-long-bedroom.arch",
   ],
   // RM9.21 (was 57f3b9b3)
   [
-    "15be474df9dca70122ceddc11b0146a2efbd886be65c7a3c09d0a4d5be4e7f20",
+    "f48c3723c2849eba6766a6ad27bb433f15d5d52cbbfec006510e58e391b27acb",
     "generic",
     "test/taste-corpus/r9-long-bedroom.good.arch",
   ],
   // RM9.21 (was 8236b731)
   [
-    "76ba30dd21584f887f251fbde95704df25eb735d91ad812a4344d39602dfd681",
+    "1b7774d7e069a4b7a3f797c6648bf97f65869f0ca62da47492d30c9852c55c91",
     "cn-residential-advisory",
     "examples/accessible.arch",
   ],
   // RM9.21 (was b90ea467)
   [
-    "4cff59d2a652c76d3039cc811c29f1d6185a5902bae271f294c309e7d208ef8f",
+    "88f19bc58e7ae618dd55ec532f2ddd1070daa2f74b233bd5acfdd668408fe364",
     "cn-residential-advisory",
     "examples/aquarium.arch",
   ],
   // RM9.21 (was cd9d4c2c)
   [
-    "42e2a8166bee60d2d6549677df97a83315a89a8f749592c720896453e37f0a2b",
+    "5ad75e12ee50896c455151c0e529821e7fbab7a696ca80ea819bf281742148d5",
     "cn-residential-advisory",
     "examples/attached.arch",
   ],
   // RM9.21 (was b9346c33)
   [
-    "e0082e11fc2e02d8febe8c534339c1f852f010a73773ac018abc5e365890fa7c",
+    "8316f9198ac03b35e9f109b18c4e5ed8f53df5faf3d0f9728705eb8330cecd7e",
     "cn-residential-advisory",
     "examples/bungalow.arch",
   ],
   // RM9.21 (was 77a5be71)
   [
-    "ad53586fbda7c055f83b24414945f7445a0e8cf3856466c3b01cfb5cd9eae454",
+    "7b5f442f85ebf75140a33707aed72eaf347d23a08311fc8d7348b7d08d85134d",
     "cn-residential-advisory",
     "examples/classroom-block.arch",
   ],
   // RM9.21 (was 9771cbf0)
   [
-    "dde9a7df361c35f5ec0d030dd3084184ce9e14b280e1529a459ead1457510bfb",
+    "fde5711b270b2ed5e8717348cdd4d55370d99c36bfc99b397544573ee55e8fab",
     "cn-residential-advisory",
     "examples/clinic.arch",
   ],
   // RM9.21 (was ec14d7d2)
   [
-    "3fedfcaf28b63c9fa118afb0e04ae74518fab27d28550edb4f07187e6a41455b",
+    "c5f87a9090bb2e79fa631d600efe4d36c9a1ece8d27874ab8a0bf2781f514326",
     "cn-residential-advisory",
     "examples/corner-cafe.arch",
   ],
   // RM9.21 (was 685ec467)
   [
-    "ce95bdc5ae984fe9b77faf3ea7ecd5625396eb0e00705af291d6e67a7ec560f8",
+    "48076017392a10db0e67476e3a64ab730fada2519180ce42f795e8cf044e6580",
     "cn-residential-advisory",
     "examples/courtyard-family.arch",
   ],
   // RM9.21 (was 8617a667)
   [
-    "121043651c64c346d740adb9b87ba3285001976ec3201c8e1976e77eff49b349",
+    "cefc61603ebfb9758c6452c2eee8f1da96941d326da6262a38cc4d75bba869eb",
     "cn-residential-advisory",
     "examples/courtyard-house.arch",
   ],
   // RM9.21 (was 23383644)
   [
-    "796475e51a4f962e80d91134c709e5e20238008f4abbee265e03583b54184605",
+    "e64bc219cad765fb74e778a577adfe7538b8608dcd5e8d218315e5486d1a3e75",
     "cn-residential-advisory",
     "examples/furnished-flat.arch",
   ],
   // RM9.21 (was 5c0fe6af)
   [
-    "de8ca5c4e8267a6c7af5701f181f9e12634985649b60c997c46775774228c215",
+    "a47055b9ebbdfa326bd1d6c9c67cdd572b66828a02989044f367aaa78ccfc76c",
     "cn-residential-advisory",
     "examples/gallery-l.arch",
   ],
   // RM9.21 (was 1590afa3)
   [
-    "5ec7bf28c4cb802d0c4c3e3f262a95ae8b607eb425e9a80368ac6a699cf546d3",
+    "08115d44e674e4da659e57e09ccbae0f6e6f239bc1345c542dbe1985c2bb2beb",
     "cn-residential-advisory",
     "examples/garden-house.arch",
   ],
   // RM9.21 (was e81c5691)
   [
-    "68f0696dde1de9a396624451ff43bf04cacdc2951b2d5d5d4c7bd10d161a72c1",
+    "eb6dd67ca672a158a39948a8013ebb24caf1a0fb23b0a3e38b7aa6c1408c6565",
     "cn-residential-advisory",
     "examples/garden-loft.arch",
   ],
   // RM9.21 (was 15bef8cf)
   [
-    "797a588b23d29867a1f362ec756643e2570a234001b69375871c5c529c12f33f",
+    "f09b6f61dce4cbecb4d1e6c3ae2bd03660d08e6510a5cae7e05dedf7b786ba58",
     "cn-residential-advisory",
     "examples/hexagon-pavilion.arch",
   ],
   // RM9.21 (was bc1c7715)
   [
-    "23c2f831c7797fcf572e4cffc1a9a684846113006dba4d9acffcc2c66f413ccb",
+    "4967dc542db6259d74a222031cc361e146c6b27075c713583e81a5411bdc23df",
     "cn-residential-advisory",
     "examples/hillside-villa.arch",
   ],
   // RM9.21 (was b192f29b)
   [
-    "22e1f3539c3d02491004be7d48128d593c7f1a6c6a73cf82b598b16ca2950afb",
+    "7d721b8592158b34770c151e9a81a841dc0f4afde42a4c312c1af796bc52cd40",
     "cn-residential-advisory",
     "examples/imports.arch",
   ],
   // RM9.21 (was 189afe25)
   [
-    "8d17e529cc8cbf7ed1d603811e34ac23ef9bfcc100ebe6c18e058c6fe0eaca86",
+    "9226452f3f5bbf86393f8b0c908d8f4cf24546288eb7acd7107c1031c05bb9c4",
     "cn-residential-advisory",
     "examples/knob-flat.arch",
   ],
   // RM9.21 (was 306ec05c)
   [
-    "547d45523f6c19945e97efd646a972f6f1550c273678e1ff20b2dcf72d63a8f1",
+    "de0e6c1c36bea2382851539dc591ad7d2b01c2e485170fb849932450030017f0",
     "cn-residential-advisory",
     "examples/laneway-house.arch",
   ],
   // RM9.21 (was 044f9cc1)
   [
-    "15e4ed074cf314ae15357399cf1e945809ffa81d6dcbe6d91b5c1a136882f0b0",
+    "ab39dc7ccd2208f413c42d7baa218c65090e306431eb7150b88ff15b203c1872",
     "cn-residential-advisory",
     "examples/library.arch",
   ],
   // RM9.21 (was 19b7733d)
   [
-    "0c44ef29cc4762d1a094d632e8014af243c6e675e36c034d7f308492c46c5d04",
+    "f4da4546f0610be6a1b8b477bc3055789ee48c69750dced2ccc753a882f8b63a",
     "cn-residential-advisory",
     "examples/materials.arch",
   ],
   // RM9.21 (was 5ee52dd0)
   [
-    "691b2b362c9f139c5b52a11e2393d60f6d04a08b3392b4367adf87897ac0f064",
+    "9bf92e908c64bca4a0dfc1d16f322153e1d837ccb9c73b1db06d6ca8575ad012",
     "cn-residential-advisory",
     "examples/museum-wing.arch",
   ],
   // RM9.21 (was d34b3e83)
   [
-    "e8b475ca678fb54c43b5fa06300472750f9bcc74b108189f0b6ac666649524b7",
+    "7dcccf4dfd85f5658896d28f2f156ea9b3c48654a64d9d377ac551a6a00d8841",
     "cn-residential-advisory",
     "examples/museum-wings.arch",
   ],
   // RM9.21 (was 9344dfc2)
   [
-    "ccab123ac39583b1bded3a08ad4c63813a0f95ca5fc349bec34cdee939a36e74",
+    "c5d38507b35372b0cae7185f837bb55b931bf15b48a126d2123ac7eaf1fd2349",
     "cn-residential-advisory",
     "examples/museum.arch",
   ],
   // RM9.21 (was 8667701d)
   [
-    "fd1536218ee827ebbfa491d244dc57cb0aab96fda76e57b8785449801234ddc8",
+    "ce32071c1745102fb99a6f24fd38f32e396d14db727e2878c60057e95898ef0f",
     "cn-residential-advisory",
     "examples/one-room.arch",
   ],
   // RM9.21 (was 0eef3566)
   [
-    "9491871657c2e3de7b087306ce38776c93b4a60959ef63de185bca1622e3f86b",
+    "ca7cb93ec7bd3e13213ca42b872f2d0e1ec6dfaa7f36e9079a989376a46467df",
     "cn-residential-advisory",
     "examples/parametric.arch",
   ],
   // RM9.21 (was 80225990)
   [
-    "ccd775a02e2b9bc4c1f898d8a64ad826134eb596ac863698e544df349573cf75",
+    "c679d9c9ef15e449efd0dc84231dbf320b7af87d52a7f22508ef8007e5357594",
     "cn-residential-advisory",
     "examples/practice-office.arch",
   ],
   // RM9.21 (was 5a4ebfc6)
   [
-    "e966069f6cb7be19acc80d83fc276fccf0d3ffbf3d9d9bac98633f1d0c191556",
+    "04265913dd50589a39233fa3f3d1f24d8f90d4614d3473d7ebbd6d30552c8290",
     "cn-residential-advisory",
     "examples/relational.arch",
   ],
   // RM9.21 (was 6394b2c1)
   [
-    "6b53c68e53d69747a59b4c0383324e1793602f971fae3dce09c69dd638cfa590",
+    "0769f0efbfc3d0015667895025a2fb8316b7e0b5bf1c95a73bc9f9308409b9c2",
     "cn-residential-advisory",
     "examples/remodel.arch",
   ],
   // RM9.21 (was 7d70296a)
   [
-    "d54c6ddbb882a8fd77e343eb898c95c25b1ea9abf1a05343e76c9aaacd6a3c39",
+    "15fc8d9c415dafd913e8dc118de93d1a52a01af5c0d524d832656563a05c02a7",
     "cn-residential-advisory",
     "examples/sheet-notes.arch",
   ],
   // RM9.21 (was c76c8b9b)
   [
-    "06b3adabe9cc8bcaf751924fd1a4d18b9f0446ab33e5821225de2bcb51658276",
+    "976c1de6bd2daaa4a271b6f436e5b2d40c7b2b59e3c88e6eef1c73f0ef88305a",
     "cn-residential-advisory",
     "examples/studio.arch",
   ],
   // RM9.21 (was 3103d61d)
   [
-    "986853d7ae3fa7a9caec4b10901ae6a553e0b6117b81197e64ba3f4f292c2e0f",
+    "a1ec3d0bc5f6fe0338b4b9f83667a19b8fbf3e7e6b75d0a8799e34c37258495d",
     "cn-residential-advisory",
     "examples/terrace-row.arch",
   ],
   // RM9.21 (was 8b8eebe5)
   [
-    "836640f335a7c0d747311abc8c5e3f757359a30d05a5d04e56292a6bc7ff1779",
+    "472109f8c1506f971515e81559a0e7bc78e7958c127d71c7548c783ceb761b49",
     "cn-residential-advisory",
     "examples/themed.arch",
   ],
   // RM9.21 (was 5dbe796f)
   [
-    "99b948ebe31345c769d3ae79101034be2b3dc364978ed7f7d4019773f2591623",
+    "8b051109b950f5ed67430d41843334f981f3b7e8479c06b97cb011c9a204376b",
     "cn-residential-advisory",
     "examples/tiny-house.arch",
   ],
   // RM9.21 (was 8b1daf2f)
   [
-    "47921f8893d62c7b3b41929b7c0c434be5465c4e7f5e15db20ecde785cd339f2",
+    "be530d4d1b24395252a564074449fcdd598ee8ff73ed47e811eaa783d8e9258b",
     "cn-residential-advisory",
     "examples/townhouse.arch",
   ],
   // RM9.21 (was f417439d)
   [
-    "aca252c2a6af65c6efab6a2e295270697111394db99ba68784f8f5c46fcf464e",
+    "228233b1dfaa4c2f559e3df53700a0a741605a890ffde3896efd0c892512d594",
     "cn-residential-advisory",
     "examples/transit-hall.arch",
   ],
   // RM9.21 (was fe22df50)
   [
-    "2545978070f4fe1c01dc8b30e5cfb8e20e797e95157adb8cbeb42c079e11cbee",
+    "4c9bcb27e4f735cf44c7bfa4cdf928ff3feb6bdcc6daa685103d50ad28730c57",
     "cn-residential-advisory",
     "examples/turning-stair.arch",
   ],
   // RM9.21 (was f6d70f74)
   [
-    "bebb0c1975bad868438fe270036afbfa36afe236f80a153679a9c530f0844f51",
+    "57f70a76c0743a155c850a81c5e5e6d256e17dc02cfa05e6c8bbd948bdca3029",
     "cn-residential-advisory",
     "examples/two-bed.arch",
   ],
   // RM9.21 (was 723b42d2)
   [
-    "a3a264fbddf49159a13b590ee8321cd56eab227b67f4e4878ca3a0607ad4f9d2",
+    "0a55480c30331f04c9231f21b4f9e2aa79fc4c052d274d34dc0e6c2698acf924",
     "cn-residential-advisory",
     "examples/two-storey.arch",
   ],
   // RM9.21 (was f4bbbcbb)
   [
-    "89847a13f0c4432b6af6b34e2735227a718cb0e8e6dce617ad5678feb314ac90",
+    "756e28258555d598be747101db0948941a1b7eb4c17c976e8d079371e97ef87a",
     "cn-residential-advisory",
     "test/defect-corpus/annotation-collisions/auto-dims-in-room.arch",
   ],
   // RM9.21 (was f4bbbcbb)
   [
-    "89847a13f0c4432b6af6b34e2735227a718cb0e8e6dce617ad5678feb314ac90",
+    "756e28258555d598be747101db0948941a1b7eb4c17c976e8d079371e97ef87a",
     "cn-residential-advisory",
     "test/defect-corpus/annotation-collisions/auto-dims-in-room.clean.arch",
   ],
   // RM9.21 (was 59bdc8f7)
   [
-    "13c6a62bf0b6e463b3e75f5aaf72659b1939a74f8a1952d8eb35d46331cf50f3",
+    "a8c8be2969bcd41dd22eabc5e3516bfca831ce7aeaaa36a3f7cae2c0874f5c5b",
     "cn-residential-advisory",
     "test/defect-corpus/annotation-collisions/dim-text-lies.arch",
   ],
   // RM9.21 (was 7fb4911a)
   [
-    "09a791578160658c8e8cf188ad2742b7665f77ae2bcfa2e2f646c9c4d0992b5b",
+    "2193bcd68f8955b1290f47116979f12811a4e819ed47e3b59e8727b6619c3486",
     "cn-residential-advisory",
     "test/defect-corpus/annotation-collisions/dim-text-lies.clean.arch",
   ],
   // RM9.21 (was b1e1b7a8)
   [
-    "76f5606be8c0a53fd010a9e2c6d03dd2907b8438415edcae3050363b562c22c1",
+    "d1563bda4c06edce395d264cfedf372f6415c840030d9fbae57c89e1699838d5",
     "cn-residential-advisory",
     "test/defect-corpus/annotation-collisions/label-over-bed.arch",
   ],
   // RM9.21 (was 814dd3c8)
   [
-    "c4eb8261d0bd6b62170e277e4e7335f38e482b46649ded8cf0c4a17d8587fb4c",
+    "308975cd0ddb865ba7241051a28551dae8f8e398ce8f91a6de47ab9d0ab7f33c",
     "cn-residential-advisory",
     "test/defect-corpus/annotation-collisions/label-over-bed.clean.arch",
   ],
   // RM9.21 (was 19a9ffbd)
   [
-    "7685dc0bc39514f07c8bfa2a640555b9105c4e9add5b6ca300405d20f437f9cd",
+    "c9bb16b05f364507b07bd84d7d1e9cbe36fe8a11328e1526f6629404413f5235",
     "cn-residential-advisory",
     "test/defect-corpus/annotation-collisions/label-over-wc.arch",
   ],
   // RM9.21 (was 251a9709)
   [
-    "eb9986a0f647e45fbe5614d9758416fefc6258ebba111ace799791f4881c9154",
+    "cab08143166553487a3ec7e1ee11ebe71e0e92f4f9598629955e9875ea19a371",
     "cn-residential-advisory",
     "test/defect-corpus/annotation-collisions/label-over-wc.clean.arch",
   ],
   // RM9.21 (was e0631a5d)
   [
-    "ae4f76e018895dc3f887b4a0c86fdabf3aa6d219e0365260fa38f3fe16053793",
+    "ea0f4a5818d8699baa68a9e6aaf6f7748894a9584b76a720a319ac156115b2b1",
     "cn-residential-advisory",
     "test/defect-corpus/annotation-collisions/radius-over-label.arch",
   ],
   // RM9.21 (was 34e0607b)
   [
-    "9f5bea80096ae0d093cde843b4a0f69da8ac5ede68fdae15070bf2c6bcd83b58",
+    "127efde3ec36ab54eccfd85021adb9770b66dbc0247931ac68a1e902eea5b2e3",
     "cn-residential-advisory",
     "test/defect-corpus/annotation-collisions/radius-over-label.clean.arch",
   ],
   // RM9.21 (was ae57e6f6)
   [
-    "facb11670140f79e9a7728d77432298caca6f0b5a8415405c5abcbb158fccf91",
+    "802ed54fcc4be0f84feb650702c825ea07a452f8471882cb239bedb7f05fcbcd",
     "cn-residential-advisory",
     "test/defect-corpus/annotation-collisions/radius-over-piece.arch",
   ],
   // RM9.21 (was d6ae9b52)
   [
-    "2af528416841da17f05c261862df121f1258edc5782a4fd9915a34bea60b081b",
+    "86b096474d205b255f26fd1d0e41c3e30da497958262f60f1aebbfb261b7e786",
     "cn-residential-advisory",
     "test/defect-corpus/annotation-collisions/radius-over-piece.clean.arch",
   ],
   // RM9.21 (was d48d001b)
   [
-    "ab316b51746869db7993f7cabca2b5425f378642c1be472a2d19586a9eb465ad",
+    "94e44f45c8772e9957b1e8e67fab3afb8d8e6a12e70d8797dca8b93a27c8f2cf",
     "cn-residential-advisory",
     "test/defect-corpus/annotation-collisions/title-overflow.arch",
   ],
   // RM9.21 (was ce29b33c)
   [
-    "520c93e40ef89a630416e933a2fb02362f806ed722d3c0177974e0d9138b1765",
+    "4a7109a9a42e96b02b962954eb0ad21703d0d160cfe12725fd3e48bf87a5e227",
     "cn-residential-advisory",
     "test/defect-corpus/annotation-collisions/title-overflow.clean.arch",
   ],
   // RM9.21 (was d01ce4e5)
   [
-    "8fa0ff0a5d642211d8ab90bd963863a294fc2305da54ddc79d5a155b79bbff39",
+    "7f5af2f644ced366ff3570d4dc1410dccd1f893259b8b9cd7316c47a2f2545ea",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-door-off-kitchen.arch",
   ],
   // RM9.21 (was d3f23b4a)
   [
-    "3cd52e10c2a1edff95d82056dc1b6630e80c9b9e8fad1f771661694355da4a9b",
+    "0d52cb2336e236f1ba07e29c78ff5364894d5def3ada3a931f3db0d1f24f2e2f",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-door-off-kitchen.clean.arch",
   ],
   // RM9.21 (was 5d24b6c6)
   [
-    "ca281579b81405fe03194d0236c39061889222acfee5ed8d9c12586adf494022",
+    "35c28be5f1e8be38f489981a5fdc831f2f90ad81a522cdab1afedfa49a7bfa5b",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-leafless-to-living.arch",
   ],
   // RM9.21 (was e4e79ac4)
   [
-    "e358a49c5f40843cba764b9707f8680924c6cbc0960f8565d94168cfc0d5a7bb",
+    "1d99be85ac50fe77c71250da0a826bcdc465d6b936156ff150c76cc7fad844a0",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-leafless-to-living.clean.arch",
   ],
   // RM9.21 (was 66e1e919)
   [
-    "ab6ef10db518f41df16c311415495ad896132aa9084a4908b57c47b05826005d",
+    "f1dfc4a1c112b7bdce380eff38708ee8e75eaaa90a0259bb9e6b977478e79c23",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.arch",
   ],
   // RM9.21 (was 67746d0f)
   [
-    "a66f9cafb72c0871088fbd4f1b2c98f8c7caf6bb593bb0639e85b9c4fa464df7",
+    "6f3a4048dd7923b1a36296df1c581a60ccc52012b1b81c28ef872fd012f4ad91",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.clean.arch",
   ],
   // RM9.21 (was d6c43bb5)
   [
-    "0f28af5605469c62cd267025731f8cc0deb8d2b915b878ab1fc9f0e4149bf9bd",
+    "d8b5ce34123bc21ff0298eb63f89a8727eba6f571296c955885ff80a33516d92",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-via-bedroom.arch",
   ],
   // RM9.21 (was e59ec7ba)
   [
-    "ef7642fbfbb9b9eab246ef1b31b2895bc98a97c6617b3f1fdac9bc30904344b8",
+    "560fa1dd084054cd72d3f93dd4ec6c7a81c9e57ac9b2462a2db3012db2842e0c",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-via-bedroom.clean.arch",
   ],
   // RM9.21 (was 5f881f91)
   [
-    "6e224db137f6f0eeca888c16d2b1dd37c9c93afcb86b87f924e54fc74c52dc9f",
+    "4f0c2e67b5b3c9b6c288bb6c535fe409cb432aa01879a4898b1534470b17b418",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/bedroom-via-bedroom.arch",
   ],
   // RM9.21 (was a5d85c70)
   [
-    "c370ed59a6a6865dc7aa70a4c2299b157d69e00127f0ff2dabb7d0d200219ec4",
+    "9339d8e317e8e643fa4417e5d221474e488491925ffd244ee79fb6f694cf3e24",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/bedroom-via-bedroom.clean.arch",
   ],
   // RM9.21 (was b844f8a4)
   [
-    "9eca8f67c613d2a1abe10b565b50ffca04c5acef5ba94120e73d682d3d996132",
+    "a793711e3b35b1214ccb1e4482b38a6d094192fa86238a7e3310e8920f2360c0",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/corridor-drawn-inside.arch",
   ],
   // RM9.21 (was 0dd41257)
   [
-    "e96654058dfb8ecf57531676b81a281e34f36987ba6a05e6936b0ee7d99f234a",
+    "7dcbc6e0d85b1b1a8262e076915801baeed1000c846178a7312503dc282efb8a",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/corridor-drawn-inside.clean.arch",
   ],
   // RM9.21 (was 7ed2ace9)
   [
-    "9b649f056709da5b47d3a827495fd97a67fdbf1957c43d02224fc507fdc0b184",
+    "46cb794b8ee8144582509bb58839ff6111aaf68911240cc6f2c9a22a047417df",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/door-onto-roof.arch",
   ],
   // RM9.21 (was 48e3edcc)
   [
-    "569a825471aa75806f00f01ce93f92415afa744b6756c5783bc5b3ff5c460c91",
+    "46d6fc5ff074b842036b87a948cd9cf494689b22448f7c0c146691bf51a2d9e6",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/door-onto-roof.clean.arch",
   ],
   // RM9.21 (was 6dbd1b2b)
   [
-    "9d542085d53401acf1d4f05bd9412811f4b6015beff4f26823e52ec2fb8fce69",
+    "4eba5b16d79723186293a904c79fb486cba2e4891894d562b811e17707431d4f",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/entry-into-bedroom.arch",
   ],
   // RM9.21 (was 26fe0b81)
   [
-    "76b76bf2459d275ec9655848d923d003b31f05e38b9f28b8aef378cd5a7f1905",
+    "8afd4c995a1cac818d0273fac40d82aba297f3c9a7daa2dbeee58e961a6ae554",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/entry-into-bedroom.clean.arch",
   ],
   // RM9.21 (was 91a654ad)
   [
-    "6f6181778a4f8ca58bdcdde59b6c295e52e51660436211195c9b035bdaf5119d",
+    "36072f5681e13a85cd4e9b525f410ff0f85eece758ac02fcd9f6f392de6d4e99",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/fire-door-inward.arch",
   ],
   // RM9.21 (was 91a654ad)
   [
-    "6f6181778a4f8ca58bdcdde59b6c295e52e51660436211195c9b035bdaf5119d",
+    "36072f5681e13a85cd4e9b525f410ff0f85eece758ac02fcd9f6f392de6d4e99",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/fire-door-inward.clean.arch",
   ],
   // RM9.21 (was d8714bea)
   [
-    "5f651942f828586a60f78250ea49bf27555dd4b8a4f9ea1788e4eeb14cb79d67",
+    "baeec19b2567407628e05bc8a1c0fb0df063130057edd414c68d7f6162de8876",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/living-via-bedrooms.arch",
   ],
   // RM9.21 (was 069726bd)
   [
-    "3bccc3a502495f9858f73a2cfb9e7ae954fc9d17e654fd2874153993419cb7a8",
+    "31666c540c0d62c12d6f656fcd040955a618ea2e001f4eb7d885efd6f7234d06",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/living-via-bedrooms.clean.arch",
   ],
   // RM9.21 (was a1e64b2c)
   [
-    "3c12620c491a48d4414c63f7276283e4ea3adccb5091575c7ee9f9a6e3e1a995",
+    "275eb27b82f2a03d108cccee5852af3b7538c7d321d10e159713098ee110025e",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/two-bed-chain.arch",
   ],
   // RM9.21 (was 658375c4)
   [
-    "46a12d96fdc33f38493ffb4a197f1fec024d82dcea44c5b75207c52eeae61195",
+    "8595139c350a608b74a31c472026509c2f938d5bbe95e55649a7d0be332d989c",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/two-bed-chain.clean.arch",
   ],
   // RM9.21 (was 6eade615)
   [
-    "4d8193520bc02690fea5e867b3905e9cac0221e0a9adce21b1b44603fdc35a9c",
+    "cc629d00d63790cff9f9463f53c7de8431b984632e36acb289e44f883b06f133",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/wc-off-dining.arch",
   ],
   // RM9.21 (was 713e13d1)
   [
-    "02ca2cc409f8bed60fa6aa4e003f9cd3468d4fe0b3e6dace87104ef67ff262f8",
+    "14e9bb241e3dd6f33c14141913db5b37bfb4ef7de9a8860d066d3c5e0342d80d",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/wc-off-dining.clean.arch",
   ],
   // RM9.21 (was 17dc6ddd)
   [
-    "94a0a7d275f23a3008f76b77e1a91593f69a28463696a15b81f9efdc817edc04",
+    "de49cd2653b11263824d3508297e213c89c599d2fff6728e334fb3bdcb3cd4d4",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/wc-off-servery.arch",
   ],
   // RM9.21 (was c22341c6)
   [
-    "2756e25d4ca20908fdbf3dfe0939b4041912f6c8eb4bcbee7395e9bd779cb695",
+    "ff26c39acf78212c68bf3f25201a935c6fd9d27a8e855b5ecc148f03f22a7d95",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/wc-off-servery.clean.arch",
   ],
   // RM9.21 (was 118fbe05)
   [
-    "c90da3b75ee3de9cb711c955c59bacd04b41513c0001e5e687f017e1d4a22341",
+    "b16a4548944834b1a1a092f1d23f71e342a5bd5f74ae3cbf131f41d75784a154",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/wc-utility-passage.arch",
   ],
   // RM9.21 (was a468abf3)
   [
-    "db37e0087b74ca3e12512f56c55da22b597c7262f3eeb6e3b349c84589a16f71",
+    "384361ff64954ae0b913d3bfc45cdb75c8965326a65e1e6bdd76f7563dea7645",
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/wc-utility-passage.clean.arch",
   ],
   // RM9.21 (was 89d64df2)
   [
-    "1042037a337991dce887554ef7b17925267458d62531bd1c061781d0b6e5ab84",
+    "09be9a8bbbda9f326bd1097074fd55c9ea9d8bb5b1e0f76b2ce9bbcde9b0992c",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/accessible-wc-pan-far.arch",
   ],
   // RM9.21 (was c36015aa)
   [
-    "f00a5de592915043e0dd31bb50f036c54c7312865b6bc0a884086a3ab8803e1f",
+    "f45edc1afa607cae6d510a8851af9450e9a3d7d01b805dac0d6c6e7e45effd88",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/accessible-wc-pan-far.clean.arch",
   ],
   // RM9.21 (was d8b7495e)
   [
-    "5f8f94307de3e83982bbcb3a4dc4825d7d96dfa8e9d899d351f8a66a5bf148bb",
+    "b23b0ae63f6bc58ce38607beda6f75dd070287a6c6cd08034cda6f44bef76187",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/bed-before-door-face.arch",
   ],
   // RM9.21 (was d09b4254)
   [
-    "d7d2d391d197edb6e330e27a29b64ba3c8c89170f26adffb56b6776040701b35",
+    "9aadb9e8cc0b00b36b1b1832c91535699b5aceb550d0ebcd41f44f60db036ac6",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/bed-before-door-face.clean.arch",
   ],
   // RM9.21 (was f0d081b3)
   [
-    "13eadc2f2240ea170a10e53259f8809cb291f48b5be48b1db24d0fa4ce1e5ce7",
+    "c6db2a8e278ac1327dbeb70123801e227e07b4b4d7234c7b847533204d78ab71",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/bed-blocks-alcove.arch",
   ],
   // RM9.21 (was 841d431a)
   [
-    "decf40aa5a6847659edbac3c703f2b127c87e8e2f093d0f9d18cf4d591bb16e8",
+    "560c65964e4a7d96ca18dbdb14fa5e4589ce7fcd7e0253c5d4ecca74b5ccfd0c",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/bed-blocks-alcove.clean.arch",
   ],
   // RM9.21 (was a7c4f741)
   [
-    "50e1d945a537cd1944e74c4b9d6f898d3e447a81a588da5b53b61cf894521e76",
+    "659d4c3a3bec5feb40fab3109fa3dfb3942bb9e2995625d93fb44041e1a586bb",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/bed-undersized.arch",
   ],
   // RM9.21 (was bedc1497)
   [
-    "2a5f0e4c6bce868db76ea87ee1146227c38a0f03d953f6441c772aa2fe68b8cb",
+    "ffa32b1bdb696adcc7e7fb325b624161dfde5ffb855a8b0ceccf2b0e6af4520b",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/bed-undersized.clean.arch",
   ],
   // RM9.21 (was 948fa9c5)
   [
-    "6ad02a5c1a4e6b30bafa3a85d3ae3083b195e9a006ba195816f7c37c4116ec29",
+    "7ae06cc0b35f146d550239a6ed4ce11d81fe8b275b176b21db67d723a130f417",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/bench-across-opening.arch",
   ],
   // RM9.21 (was 705d93c0)
   [
-    "2964629f4d89e8ba24513d64a8d1fc513f140f66c637e534f5ad28891a90557f",
+    "d5f163887c94bf607c5dc7f01f73a15b3b961931cd8002be34eb483cf12f8ff5",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/bench-across-opening.clean.arch",
   ],
   // RM9.21 (was 705d93c0)
   [
-    "2964629f4d89e8ba24513d64a8d1fc513f140f66c637e534f5ad28891a90557f",
+    "d5f163887c94bf607c5dc7f01f73a15b3b961931cd8002be34eb483cf12f8ff5",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/bench-diagonal-pinch.arch",
   ],
   // RM9.21 (was 705d93c0)
   [
-    "2964629f4d89e8ba24513d64a8d1fc513f140f66c637e534f5ad28891a90557f",
+    "d5f163887c94bf607c5dc7f01f73a15b3b961931cd8002be34eb483cf12f8ff5",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/bench-diagonal-pinch.clean.arch",
   ],
   // RM9.21 (was 4df3ae60)
   [
-    "84f2a707909c30a0d203e5d7755b52c35d4c43d4c16a970d7ce85815101b0100",
+    "f656be187b101c0f9e747e11a9fd4c67930bfad3c1da17183da80636aa9043e1",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/desk-in-opening.arch",
   ],
   // RM9.21 (was 283b86b1)
   [
-    "2008c6a820b3e63813a1155debd55c53a7df2c02a1e8640a3f1834c010d5cc57",
+    "f799a753665f45ccc8d6e2cd960c0e3735cdce2d0c4e275f4f7c3865e069d68b",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/desk-in-opening.clean.arch",
   ],
   // RM9.21 (was 1b0487f7)
   [
-    "83c5b96beb6cc69b51a306b73b9ec37163fe1facdccbb788da139fbfb7254808",
+    "d44edbc086179221a392aacfbe1de8b2ae8bd15f7d9006a202c34cbb99425e5b",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/exit-approach-blocked.arch",
   ],
   // RM9.21 (was bf4b28de)
   [
-    "0a903db9d7157842500b91b07d3e0f282cd8734d2fedd23b9d72c0b1336a4441",
+    "ac3f21961ccbd7a642fc138b63d2c117ccc6cecfb792c738286aea75f66f8c3b",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/exit-approach-blocked.clean.arch",
   ],
   // RM9.21 (was 59f2dd11)
   [
-    "d68dafd612c5b664ef7f8cac9a36edd68a9a31c78f76d1ab2bfe81cfd21b407c",
+    "109aaa056d36d74fb251810727d28def432bf29b57246123422aa822ceb7081e",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/fridge-in-swing.arch",
   ],
   // RM9.21 (was 6e08a556)
   [
-    "87e2115e9f054d8455f54842d57dac2529cbe1e2e22ea27727529824a66f06f4",
+    "18a0abc1f8d4ad3faf49a058204754a09e2c579b738e8e43603544552afdfd87",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/fridge-in-swing.clean.arch",
   ],
   // RM9.21 (was a3ba4e28)
   [
-    "72b0f24046e7c1da8a2d436b9f439802695f8861e1843ec09cfbbb73c9ce0b11",
+    "12386c1b645b76d892348e4270c33962617315d3cf88c46f35d25d546c828744",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/fridge-over-window-end.arch",
   ],
   // RM9.21 (was 0550c7a8)
   [
-    "da3fb00540718177407a9dc004b455dbd724cf5f85a4b15131b3b1599be0ea26",
+    "6374bd95d58f33335e03ae2cf84aad4c5bc069e2da2f06e1c1737b8bbdd37b02",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/fridge-over-window-end.clean.arch",
   ],
   // RM9.21 (was a43bf6df)
   [
-    "1e74ed1ec7df81968d74c14f83f5f39f4e258e17f1fc1e0af5cac5ae1a4ffe24",
+    "e4be9b20caa89433e090081dd5a3238945d7b94f4b2eef4b64f56ab0a6619a85",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/fridge-over-window.arch",
   ],
   // RM9.21 (was cb230d77)
   [
-    "2e3286142d44d87ce018bb8022ec8a68049562c5b2622361b8ce8ca7ae5f6169",
+    "222fcccd1feb10c0f3fe13b351de07119d62ef58e989fdffabce085e15bf06ca",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/fridge-over-window.clean.arch",
   ],
   // RM9.21 (was f766e31d)
   [
-    "920619e1bb0c88710c45ca7003a93934d9a6c3ef119ee2974812d73162466f70",
+    "d7f1efd9b6be7da572e4fd2e8ef3d96305ed679cb95755bd9e0aae8aeddd427d",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/garage-door-undersized.arch",
   ],
   // RM9.21 (was faae6141)
   [
-    "c1dc1e0eeb91113ae00fa271505755e716d82081dd4a58e1c3f6270ad3d3e0ed",
+    "4b3aeda5f507807e575e1250cad448c3c3cfbe8dab2d4a91ff01cfc98544d25f",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/garage-door-undersized.clean.arch",
   ],
   // RM9.21 (was 1f75b5ca)
   [
-    "c000c08d8e60891446710233095f755732b9d4b19e6dfd9ba72e067ba37bbbe1",
+    "8d536834d5eea638c495ae71a536d55e09fe98772abf04943bcd79d3b9cfb88b",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/garage-too-shallow.arch",
   ],
   // RM9.21 (was faae6141)
   [
-    "c1dc1e0eeb91113ae00fa271505755e716d82081dd4a58e1c3f6270ad3d3e0ed",
+    "4b3aeda5f507807e575e1250cad448c3c3cfbe8dab2d4a91ff01cfc98544d25f",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/garage-too-shallow.clean.arch",
   ],
   // RM9.21 (was 24dfa761)
   [
-    "082fc8d48f40835c7d530571e39c9c1dca2a4763a83492a0207aeeaa1aa2acf3",
+    "9c95096b8f043a42fb28f175f073d1392296aabe63ec9ec20d43dc5ce25a13c8",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/hob-against-fridge.arch",
   ],
   // RM9.21 (was 254a5b79)
   [
-    "f444d23fcf116642a32109ea9a6aaaa848969dd46c6174197ed1652e4659405f",
+    "45a8bd5d8f9aa120f713998af1f35e6888d881b0eb3162d147d685785cc603dd",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/hob-against-fridge.clean.arch",
   ],
   // RM9.21 (was b279d9b8)
   [
-    "7a732daebadc18a9298eb17655b6a3b8fb8ad65a9ea98f8894e897d5957df89d",
+    "37f1027dc8a928c96188778157bcfcbaa81ada8364a3691ee29d0d87c7bd3b95",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/hob-under-window.arch",
   ],
   // RM9.21 (was ee108743)
   [
-    "7933cdcf74ec7137093ea57cfda6bf6616e7bb28e1e7f10af37f580205c44b39",
+    "4ac5ddfe2f3e08989a4db132d6a08726eb5c4835e0d3eb2e728a4dde5b805a92",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/hob-under-window.clean.arch",
   ],
   // RM9.21 (was 9a3c25e5)
   [
-    "deb1bf5871295201d791f9c06b919559304f0c6852f5cdf533e881d98030b1eb",
+    "c1f7b4f5b3c04d7c0f6c117857b747f3a07566ef4ff27c35a25c59a788d78cb3",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/leaf-across-doorway.arch",
   ],
   // RM9.21 (was 05c95131)
   [
-    "e59b7cdea46c7396f2a5cb5b6fef038e6344192c2d74d5ba985574f652ea59f4",
+    "a0364affa704085f5e65adaeb27b4828a72d059df3fb2eccd89d35d8c4a27371",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/leaf-across-doorway.clean.arch",
   ],
   // RM9.21 (was 54a8af35)
   [
-    "f3134104e2bc0cd9918a300e22ece3a460f5af9551b86de7ef9cbf87f081e346",
+    "dcdd6e4175643930741b265eb52e4e6a5ba872774c92ca1304f4ee3bf25660c3",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/masked-route-balcony-door.arch",
   ],
   // RM9.21 (was bcd752ba)
   [
-    "417235ad6364ddbe7de738e87a25a5b06d0a00c5b79053731e0b0f2d28082209",
+    "9971488485082275166ebb0eb3d7c22ae9dc7fe989f93fea25e1fdf757593d09",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/masked-route-balcony-door.clean.arch",
   ],
   // RM9.21 (was cf8accfb)
   [
-    "987bb4c57c783e3009bb6f1809e7f673cde3f71b5397a025ac28763cea649b5f",
+    "83d6af67af79444453c9d0d994768950f5cb0f545e9c72299918736c913dc347",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/masked-route-patio-door.arch",
   ],
   // RM9.21 (was 592fdb73)
   [
-    "8f9be951d0d7f46f8ecd807d583ea69b5a1c46de5851b071166386ebc716ce06",
+    "84a9c2282c1b7f94ee3660dd675ef0f6cfe33e6d60132f33f0c1337eb5ff675f",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/masked-route-patio-door.clean.arch",
   ],
   // RM9.21 (was e37fedf8)
   [
-    "e50f39a9aeae3d59fe52195dc241b800d4198c9a682c2e353e7eacfe61199149",
+    "de1e6a2195560566cd323fbba487c2fce5044d9fbbffce4912807bfcb2521703",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/seat-faces-wall.arch",
   ],
   // RM9.21 (was 6bc7cb95)
   [
-    "0af415ceefa569570484d2326a00ef6d0e100e51aaa4c2dd2e82a9a37eb50959",
+    "cc0d7966e2b8c651d95c216c795cb20c075b50dad4a805e6987fd34fd7c07d05",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/seat-faces-wall.clean.arch",
   ],
   // RM9.21 (was 87fda744)
   [
-    "0e2d0ff996841178fd0f34faee4397f96b1aa05460e87fa83b100e2aef191e96",
+    "d24d43a83272d4e780c765d22826e056fa58c9b5d3e386923f615ac1a81ce7cb",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/seat-facing-away.arch",
   ],
   // RM9.21 (was 534b6266)
   [
-    "decbeddb271fbf96727e6aadd42380f81f99e026006dd47367c61942765ba3ba",
+    "d923a6133543b3276075c67c2014289623107692c340ef16d6f7116c37bd3acb",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/seat-facing-away.clean.arch",
   ],
   // RM9.21 (was 381c380f)
   [
-    "df82916fe9e70e88000638e301fef072017fd189a7c1491037af07d94326a30d",
+    "1532157aebec455d9d51717b599a7e3b8fdfad0c029b4105bb39efa1d8ebb5b1",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/single-leaf-2400.arch",
   ],
   // RM9.21 (was faae6141)
   [
-    "c1dc1e0eeb91113ae00fa271505755e716d82081dd4a58e1c3f6270ad3d3e0ed",
+    "4b3aeda5f507807e575e1250cad448c3c3cfbe8dab2d4a91ff01cfc98544d25f",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/single-leaf-2400.clean.arch",
   ],
   // RM9.21 (was c87bb254)
   [
-    "4239cf76f6eeb8e615f053a3b42cae6b121118aceb5a61ceb9628efd126bbfe2",
+    "614140de92f73bc6e362ac79e79d42e56dbed6fa5ca2527732b510a356a2bf13",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/sofa-l-transposed.arch",
   ],
   // RM9.21 (was 5f28dce7)
   [
-    "8be0645ca4739027674536f7c2da53c3ac5f46762a13a9c53bf1f954f488fa1d",
+    "8c0660e624d646358d92bf46935b7297d9f6ff9aa069ab296c6231b8bf42abb1",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/sofa-l-transposed.clean.arch",
   ],
   // RM9.21 (was 9508bdde)
   [
-    "363d19005ef4d964b769dfe4f3b014c5de0060c0e20a6040b899f72b2ca1a2a2",
+    "3a2e4c0635fd1c3f6ce806c8ed5564bcff51888d3ee6475b4263c76414848c1b",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/sofa-transposed.arch",
   ],
   // RM9.21 (was 9508bdde)
   [
-    "363d19005ef4d964b769dfe4f3b014c5de0060c0e20a6040b899f72b2ca1a2a2",
+    "3a2e4c0635fd1c3f6ce806c8ed5564bcff51888d3ee6475b4263c76414848c1b",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/sofa-transposed.clean.arch",
   ],
   // RM9.21 (was acdeb0b1)
   [
-    "2d30cbea1821645323ad8c663f2c05c815693b476fc97400abdf12412eb5b21f",
+    "c0e7bbb5c6c2a3909091c93ff60b74a1b8a91b9f31f893ff2281acf85ed60157",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/wardrobe-faces-bed.arch",
   ],
   // RM9.21 (was acdeb0b1)
   [
-    "2d30cbea1821645323ad8c663f2c05c815693b476fc97400abdf12412eb5b21f",
+    "c0e7bbb5c6c2a3909091c93ff60b74a1b8a91b9f31f893ff2281acf85ed60157",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/wardrobe-faces-bed.clean.arch",
   ],
   // RM9.21 (was f54f4ee6)
   [
-    "037078f58018df6ae1d60d40d12986f4227436a8907e6ee989307ef073a32ca9",
+    "167a62d900255fe574b22512e066589e5317c888fb917391a76655ceb15a1809",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/wardrobe-front-550.arch",
   ],
   // RM9.21 (was f54f4ee6)
   [
-    "037078f58018df6ae1d60d40d12986f4227436a8907e6ee989307ef073a32ca9",
+    "167a62d900255fe574b22512e066589e5317c888fb917391a76655ceb15a1809",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/wardrobe-front-550.clean.arch",
   ],
   // RM9.21 (was 056b7521)
   [
-    "e4e7aa98460a2972a8d1b2f3286f105013d34bc98faf00867e1b7d50e56362a9",
+    "3e981af1406f360860c2f65edbdf7c0b4334bc8b46985d39710706970fb6bdcb",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/wc-centre-to-basin.arch",
   ],
   // RM9.21 (was d4c54070)
   [
-    "3b9f5169885c20287bde7844803378decef3919630df20d77788af89fff84bc7",
+    "22ad813aa3da521c4d4b49e926bf7575435bff20bc9aef042237286280b90f0d",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/wc-centre-to-basin.clean.arch",
   ],
   // RM9.21 (was 746adbf9)
   [
-    "969bbd0f7ead9f388872e92192e0e9d25519d1e49a42338f0b9a3fd1a3cc5afc",
+    "58458222b7b2c3170e5a627f696919055f2812552ffe832d7b1de4c40ca724c6",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/wc-side-clearance.arch",
   ],
   // RM9.21 (was 102621b3)
   [
-    "f6295727afcfa68caa68090f3f316087e074e2080f7a23a5332dd67052cb1fec",
+    "a32e4484376e5230cb5ef7b2b7d36ce3ad9782b19549a130558d1bf965f5c815",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/wc-side-clearance.clean.arch",
   ],
   // RM9.21 (was 53c0929c)
   [
-    "1413f6032a45110db8c98e6cc79ab58b625f35e177d0261f927de0d36884bb51",
+    "e03b69746f15d6c798c010ada5c4d3c7ce76c040516f3b6d3b79df9e187f5d38",
     "cn-residential-advisory",
     "test/defect-corpus/daylight/accessible-living-no-window.arch",
   ],
   // RM9.21 (was 1f1c00aa)
   [
-    "c7e05d3194c2b938d7c760f7372a973cf8bbd1329eca01d578805f20020d6800",
+    "d7f6ec008958c9c6ff0409d08925a0a976202fa3b61cd053f06b26586ed21d89",
     "cn-residential-advisory",
     "test/defect-corpus/daylight/accessible-living-no-window.clean.arch",
   ],
   // RM9.21 (was 53a63beb)
   [
-    "b2b445e9aa65e66c51db36dcd59173e9e1284708d620f566e759f1b1ca567d06",
+    "2d71f2c167857fad15fe4bcfe7dab36c077551d0d0d032ba3c7fd1e3b3132aaf",
     "cn-residential-advisory",
     "test/defect-corpus/daylight/bedroom-no-window.arch",
   ],
   // RM9.21 (was 85d7be32)
   [
-    "df38667afebc3c6e9c658834495c39351cde608e080fabe5902e5778dcdb891e",
+    "c4370068ead2ba5ebabfc0becbb1cd2c2b660ff89decec62f92e7a8f784533bd",
     "cn-residential-advisory",
     "test/defect-corpus/daylight/bedroom-no-window.clean.arch",
   ],
   // RM9.21 (was 43c63e71)
   [
-    "bfbbce06d4da4461ff50430fe28d4356d216781ed06c28bef432287e7a5071af",
+    "4a917c1866b1409f274835c52142a76d6216f147a7e8eccdb58435446de368ce",
     "cn-residential-advisory",
     "test/defect-corpus/daylight/living-bay-no-window.arch",
   ],
   // RM9.21 (was 8f220004)
   [
-    "bc1f3405b0fddc0784e257a583f82c252ae90d9d79948da7ce6d574867cfc74f",
+    "53a069e3ebc14c5a8bbbed44c5a828fe0736363ded1e02c9597a27a194d57d9f",
     "cn-residential-advisory",
     "test/defect-corpus/daylight/living-bay-no-window.clean.arch",
   ],
   // RM9.21 (was b57c7550)
   [
-    "cb690ec4c9f7017f2af18ca5bea48a9ef2ba96673ee749db020bf0a853e48b32",
+    "8a0215626d7bf0dee81667f5b6323b42003dd595968e062ec8a13d713ede21d3",
     "cn-residential-advisory",
     "test/defect-corpus/daylight/living-label-no-window.arch",
   ],
   // RM9.21 (was 134c3c35)
   [
-    "a5deea0c9c30e8416a13e0a469edaa253c4ca321b963dc4d68b420b2d265222c",
+    "5b08dd32476bbe5d06a34e4771be1d028087d587b0fc1f7391658687557042d5",
     "cn-residential-advisory",
     "test/defect-corpus/daylight/living-label-no-window.clean.arch",
   ],
   // RM9.21 (was d8440afa)
   [
-    "a776406c9cffbc5bd904e4dafe0532c420f12dce25bfb1416d0e22e507e8b1d2",
+    "4bdd370fc70a092216016f53f0457f1bf499aa2972e11ee5253a920859b182e3",
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/bath-no-shower.arch",
   ],
   // RM9.21 (was 7812a839)
   [
-    "173e051253097a7fb4312c37efb08ad44600d983267013561de45a2525f71a79",
+    "0ddeb590fa21408d1988e68d28dac4908a7554c32868b7604a3e5d32699e121c",
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/bath-no-shower.clean.arch",
   ],
   // RM9.21 (was c276d52e)
   [
-    "1857b5e5e8e35e3bb6c82c5e53470233ccddc56f75f7928599017085e561e52c",
+    "d0d35f0dd0ad43ec92930a3b6db5b4804f7f39e44767d9393777da3ce2ff1a5e",
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/bath-wc-no-basin.arch",
   ],
   // RM9.21 (was 3e6ed5d3)
   [
-    "c87381d3edb17562f09bffecf63bff1d16835a82c3646ca5ce9b063b7d58983c",
+    "babf03b4e5fcbe5329d875e1484dd321383a8f5e4480f055b2cf7b5da7f4f61c",
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/bath-wc-no-basin.clean.arch",
   ],
   // RM9.21 (was 18ed27ea)
   [
-    "d5130fb43090329152e17c3ea8722323066150fc58885f239cbcc16a0ffe590f",
+    "e1844645d936ef00184b001884f881b2eaba9d4c8bb9b1252642de0c8cef4e90",
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/bedroom-no-bed.arch",
   ],
   // RM9.21 (was 3165e5e6)
   [
-    "51f834dd0ba2087a863abbfd5734abc7fd66d40b472b78a39ea09a703cf6e1b2",
+    "641995f4f398d6c5d136b3a5f9a48a4f2368931deb767aa444f938a00df9f993",
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/bedroom-no-bed.clean.arch",
   ],
   // RM9.21 (was 67281a82)
   [
-    "62a5876b37342e16491cbcc9be9cb63a57f2d4ccce8b4aaa5c3e8d748beec20e",
+    "938c670b8a3eb4b8211d482e0ee4de372ce98ea9a14f4b91bddabd2f850e720f",
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/desk-nook-no-desk.arch",
   ],
   // RM9.21 (was af78ed4c)
   [
-    "8cf066845c197eb98f36201c2be3d80993436fa020ebfc24ed5b28fecf1ee344",
+    "76323d9f48ed2441aa0f2fedf6e32e1f0df67fe3e199dc3094c718e94275fe07",
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/desk-nook-no-desk.clean.arch",
   ],
   // RM9.21 (was 527a8f70)
   [
-    "6d072dc335228dc19f26fe5a257710625541f43bc52109893efcd9c3d4bbc46f",
+    "0ada5d9178d3945c5a5627c7baa09430453d980a4a37d07863e7319e3835af48",
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/dining-no-table.arch",
   ],
   // RM9.21 (was 6d8573b3)
   [
-    "30e28f3f0b9abdd267e0d76516ddda40c2b502398a13e73ffbc4ea396d6c657a",
+    "18bf3d75fd03a8e9d1eafd940ce589657134b405d1b152031c0bf4b679d23d0b",
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/dining-no-table.clean.arch",
   ],
   // RM9.21 (was 6c1ba2ac)
   [
-    "70ba805aa8d6a61313c041250aa59778a911a781f160950f3c3e2af56580ba26",
+    "602abc541787d590a63c2d9370420b6579c37af51d7981a2252a5445453495bc",
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/kitchen-no-worktop.arch",
   ],
   // RM9.21 (was 27f324e0)
   [
-    "a23230dfc8c0a43a833d6e9311aeffb9b25e3ea88b3044c225eda4d566b4dc43",
+    "86291b178a381eb99c4f98d58ff72298b24adcc99783e6b0decae9fd694bfb51",
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/kitchen-no-worktop.clean.arch",
   ],
   // RM9.21 (was 381fca59)
   [
-    "3f8d142d4184bed4654ac10c2cec429e03c45eb1f8e61ceb0074c95cf680da3b",
+    "ec8cb43b14251a350a43b7551d7bb7b74d19d428b8d97b843aa552badacb6f47",
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/servery-no-sink.arch",
   ],
   // RM9.21 (was c80b0b63)
   [
-    "48ab71212094bfb59dfc1c95aacc1813dbf1fd40137e44faf52c2568175c77b1",
+    "bedf2e22c2c4f4f3828c534811a4e8c0abe01fedf83ca47fbf297a37cca6b679",
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/servery-no-sink.clean.arch",
   ],
   // RM9.21 (was bd17348b)
   [
-    "4abfa56335d07529fee016cf9a73e3526f446805f0c81085439afb787dc91968",
+    "4bed15b3294911d711e31090e67dc053de0bd3221f42b10a761f30267514cc4e",
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/table-no-chairs.arch",
   ],
   // RM9.21 (was e9113a52)
   [
-    "7a011fce09f05a22f415481e17e45f7e9329e7c3bd00e2bef9360f0505e27ff5",
+    "57f6cacba01e109a86e5c436574ff22b094178fc0853a2d981bf9e40e8771c26",
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/table-no-chairs.clean.arch",
   ],
   // RM9.21 (was 72f21165)
   [
-    "f6fb9dc07b9373d22bc64bed62f395190d4e13fb8d6535d0bde324c0d524b584",
+    "a488de46a0b10e3515af88f1f91983029079d0902a5735a239e2349e5ab2199e",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/bifold-overlaps-window.arch",
   ],
   // RM9.21 (was e157b51a)
   [
-    "7f920f192c8c60c3bedb2dc146b9093ca358d8f8cf249c414713488618a2a601",
+    "04afa226c55cf2a4160cad2f9cf2b9f396f38c333bf37bcf53056a75e8ba30e6",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/bifold-overlaps-window.clean.arch",
   ],
   // RM9.21 (was f4bbbcbb)
   [
-    "89847a13f0c4432b6af6b34e2735227a718cb0e8e6dce617ad5678feb314ac90",
+    "756e28258555d598be747101db0948941a1b7eb4c17c976e8d079371e97ef87a",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-fills-gap.arch",
   ],
   // RM9.21 (was 7bfdeb0e)
   [
-    "c4a84bc6d712ac9d0575f49b1deede2c775723a0a6cbd0a87b03829748d455d9",
+    "e290a572f79a58289fe83afa71d1e4217f58a3fb5ae0790932243ea0e9736a24",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-fills-gap.clean.arch",
   ],
   // RM9.21 (was 33a1f00e)
   [
-    "b0f68b0cc913f94d9fa9816a1e968753ba5b0738d9498ac6254dba1bb39270eb",
+    "8490194de40f27c7825cd4fe169489681958312adec4d2be4dd002f27227b323",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-jamb-50-from-tee.arch",
   ],
   // RM9.21 (was 3ae39669)
   [
-    "a53a91944cfc497dc0bb79a4a123c5a126e93e6a41a073dc2d4742997fb915c8",
+    "6ae97276dc54510327e450fbe52c30a5d5c686cd0bb3d6762f2d7b91757dc783",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-jamb-50-from-tee.clean.arch",
   ],
   // RM9.21 (was 923faeec)
   [
-    "fdee4d6ca6e75ca6246edb4e38fb337a01b02bcd303199ab11e148116da6f68c",
+    "d489544261a877932b3ff5c6ee5bdbfbd0874a0eb85593858a2cc294fcbebcc8",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-near-l-corner.arch",
   ],
   // RM9.21 (was c8122259)
   [
-    "4de1db82c167eeef75b4e8cab05360e8ed8673c7a36e0315c4abae40bde0ec84",
+    "cc4aa9c8f0c086a8a90ddafec1e16234bd1f30f4953a7b6d9b80b387fc0fbc1d",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-near-l-corner.clean.arch",
   ],
   // RM9.21 (was d9b63cde)
   [
-    "86ae81e6140cf0de557e58c6eea9490eab5f23673816c6e95c159a1b12108018",
+    "a75d6539c53c0ec9107ce41dfbac1bd1a64c0024f8665fc56a15c8251dda1df2",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-notches-tee-wall.arch",
   ],
   // RM9.21 (was 56d1767a)
   [
-    "c640007c315737a8c1bc250ae5bc4f95a917bba2e9e7cf315ed06ea2719041e5",
+    "d78cc19d199acbf2e1884cbaf8e37bd50ada90446322ba4279bd5a3397818893",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-notches-tee-wall.clean.arch",
   ],
   // RM9.21 (was 04a1c49d)
   [
-    "313793246243408d5f3704293018ba6379c4ed701b18e09ca3ac6c4682d78283",
+    "b7a4b96a3b31354efc567c6368f93ecb8b748c64b3ab8730b81eaeb8482d3bb4",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-on-exterior-tee.arch",
   ],
   // RM9.21 (was 4cbfbb01)
   [
-    "9c3e377c5bd48f54b67eb2b4b9766e7ad4de22ab21fa19cf51ec5b82db57472f",
+    "34979434359a3db57377d998d1e9c7a5838e213d157059b371f0a307d533f42e",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-on-exterior-tee.clean.arch",
   ],
   // RM9.21 (was 78254565)
   [
-    "e5ebf11a9705d9099b2d2b6bb246b5d85dd8af52bc4e2a868cf0a2fc7f077a20",
+    "4a7d4c0c5910880e7094f7e7554299d843fc0499a61546d47d70f09d083292c5",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-window-overlap-chamfer.arch",
   ],
   // RM9.21 (was e02cc44c)
   [
-    "ef4a84d88bfca8d909698fec6a76bef5c68de2a49c9ba3eaa936ca142f2a6b36",
+    "9a5f375414b912cc1a1e75d2563fb0ab5fa8958480ae3256ecc2736d42d249a6",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-window-overlap-chamfer.clean.arch",
   ],
   // RM9.21 (was bf872c26)
   [
-    "e50c878ee241f7b95b0e8d43272e6b525ec4e27d0b22f0d05f19c0a2b14bd826",
+    "c557ddb8561fd84da01d4f61464b6beb284a0cbf2ac0d0e15d8fcc14b289c944",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/double-leaf-pier-chamfer.arch",
   ],
   // RM9.21 (was 01287fca)
   [
-    "d989d94e545eb2918727c38e5d2a3426c88e9196d91cb90e715d00a5a28901d2",
+    "fc9d386275b47853e311d483b278665256cfe6df2ea18642757b0f117e749f20",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/double-leaf-pier-chamfer.clean.arch",
   ],
   // RM9.21 (was 192fdcf2)
   [
-    "ea571a17931a213a133e4cea087a8ba914478a768d7d0757ffa9601d67d6280c",
+    "43c5ae8a886732481d9303423856413d933c4cf4a0925a0b30e6644669bb8c2f",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/fa-door-across-tee.arch",
   ],
   // RM9.21 (was 2d668e25)
   [
-    "651987eb18cbd87d57198a7b2d8f4d8c121ea6dd456e85fa9a14a2d17a6ce956",
+    "b43201dea6a303caf54c8db3839ae471c5d79dace991dc1bb353e21f9bc6dca4",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/fa-door-across-tee.clean.arch",
   ],
   // RM9.21 (was 5289c925)
   [
-    "ceb37e1b90b8df84c2ddfcf5e83a057c7499513abdd85a0276ebc483ceb52a17",
+    "e84e8dfb4fe0f00bc14ad926281ac55f0299dc2bb5c515e64e9039caa5cb2d9f",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.arch",
   ],
   // RM9.21 (was 7ce5a4c3)
   [
-    "2f5330fb3b65f02749de8490d8a76940a852867c03ff870ecd92ae7ec7d78f6c",
+    "14e7fa74f1dd53d44e1fb449912459eae06d637ee9789ecd48be4680e20a5c16",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.clean.arch",
   ],
   // RM9.21 (was f9fd5c1e)
   [
-    "4c752ee45162343db4c4a324bea4be29a92f511022780c89f008152951232565",
+    "1fc588d269b8c5d9092cfa32e1d3b1954c6f3d81d83a09721c8ab6721eb9fb3b",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/opening-between-two-tees.arch",
   ],
   // RM9.21 (was 02e0eaf2)
   [
-    "fbec53ed56830532d1404754fc4df46ea82c7e83342761f851de14bc7048368f",
+    "725766fbf13e8379e45cc62f9f72ad802d8109a9a54531f1299bcd9c7af01e60",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/opening-between-two-tees.clean.arch",
   ],
   // RM9.21 (was 51eb8464)
   [
-    "c63ba24d5c3056118d73f524a71facdb0f92cadea8daf38e9367bf184e10ed50",
+    "32079c929838c2a326461116c0b586f377eaa8067c921307e83c9d3b3921473d",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/opening-crossed-by-partition.arch",
   ],
   // RM9.21 (was 7548d17a)
   [
-    "6d44487d541d27d6ab3de9b4ceac29d376343d7f28bd30b7c492632dd50c41c2",
+    "dc11e7da0e7095d0dd18bb5138c6d184f6e2ee0d3061e1897767b722cd215fa0",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/opening-crossed-by-partition.clean.arch",
   ],
   // RM9.21 (was f2211d86)
   [
-    "87aa1a7c525d016bf145c956d2f94499f6f381a5998fb60106837156c7eed4e4",
+    "0575b0fb7a5a078c9374ffb5e373e5b962bb4f484af0fde1d7f8d9e34c7cefd4",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/wc-window-crossed-by-partition.arch",
   ],
   // RM9.21 (was 4b99dd9b)
   [
-    "f93399d691ce3144874351b23f36371bf470791127b1ecc9822a0af037d2afa8",
+    "cdca2c108224a23d19d3b65fa825fe2e9e297549c2a0989b233e022e0d270c0f",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/wc-window-crossed-by-partition.clean.arch",
   ],
   // RM9.21 (was 8dfa748c)
   [
-    "4d7d03b9c2f242b586a5779bcba93bca5dbac985fb1d54844b63a11e7ffd10ab",
+    "2fd500aa2985759de19234284b4f1a3e5666407b874eb26d9293ea45d6509ae5",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/window-overlaps-door.arch",
   ],
   // RM9.21 (was 5b23e41d)
   [
-    "fdf78a31ae7d487c305c767f9a589733303f636f14cdb17a2b1581bf6c87a082",
+    "cfd038df0435bfbb3d4dca8e91cb63a97a8373a8cbd3625f3de5a8bb7c0b7b4b",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/window-overlaps-door.clean.arch",
   ],
   // RM9.21 (was dfdaf67b)
   [
-    "44d87e75062e1441d0010be3c66bc56c1b92eb64677e911841b6239a00604401",
+    "90e1bfecc2ad530dba6a5cc9e68a818b6db32e9d671bdf24c836f42b1c100e84",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/window-past-corner.arch",
   ],
   // RM9.21 (was 68750297)
   [
-    "fbd888290ef7e26653ddd85942587a0bb6f0d841c5399f0db2881d47061bafa6",
+    "b6541a53a33cc4d7f27ed19c72128e483e56225354e0a0f75dc8fe2d95a93fc3",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/window-past-corner.clean.arch",
   ],
   // RM9.21 (was a3662f99)
   [
-    "e74f3f96f77f6e4292cbba62899f6078d6921e32f272cce996d79ebfa9e97bd0",
+    "fc226d62f52a339608a1d2de7f6f7657d91ca41fda3edba1d57d5ca718e55269",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/window-straddles-tee.arch",
   ],
   // RM9.21 (was b9552d92)
   [
-    "ae25c073f6aa84a7d60babfa15f05a5950e6fa3d503984a01479b451f01aa43b",
+    "5313675c9490b61b1314db3dab8c8fdaef7109379a76fcab1c9e16b806330252",
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/window-straddles-tee.clean.arch",
   ],
   // RM9.21 (was 15f0690e)
   [
-    "b518986d00c4447aca6437c3a9ad9bcb4bbabfb1f4fec2b90a92f216a4902446",
+    "8dd24b7565e14498536204610c84ee9dd7b27fc97be3947134d67799a79ed21b",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/bath-open-side.arch",
   ],
   // RM9.21 (was 932ac5ed)
   [
-    "c6dd94f293ef02e9c29bfb1d5d725babe9e2c7470b35005ba952c85ff54f8fac",
+    "10d73ead22ca247e320cf3634d786ce9c5ae92243fc42fb44a275aa56395e7b7",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/bath-open-side.clean.arch",
   ],
   // RM9.21 (was b822b90d)
   [
-    "862a9df2e6a82606e01f107c5e2706f29113b70b3f1f65df574c9cab534a0f03",
+    "4de5156d204c48e3b1f114bb417740d11dcf98b9d7bca677cd084b02b3cd8a4f",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/bow-strip-unassigned.arch",
   ],
   // RM9.21 (was 4a3ac8a3)
   [
-    "39e2f58c5ff4de98a387834c7e78403e52955de664c77ed162062e05f6402061",
+    "09c9f06d050a76d91b028bc9ebea21f747b214eb32bb4fb4f638617d198795a7",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/bow-strip-unassigned.clean.arch",
   ],
   // RM9.21 (was 59dd1b1f)
   [
-    "65a6cc56320c7c935435107f61be503aba8d6393390b16fecf5c7ffd8de3cfc4",
+    "9d6626097af49f2dad5544016fca63b087ab845faf68a4b6a287d6bcc4b523c0",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/exterior-ring-open.arch",
   ],
   // RM9.21 (was 056c2aec)
   [
-    "bd3c4f0a6d6fa69f72c251b3e6db85ed4f6218ff7199c6287c39585b432f4766",
+    "b43fd6fd76e3d208295e3098a09556d82e751e4771d41471d5c54c1ffb2d47db",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/exterior-ring-open.clean.arch",
   ],
   // RM9.21 (was 8c507502)
   [
-    "4d15a2b53c0b640a3ad8e2f5946d9fee2a100368ed621450d199f14afcb61f33",
+    "dbaa785c2388fda1dc53bdc4c92afb7f44307699c651095bd48c13b8fde64755",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/fa-no-wall-living-bedrooms.arch",
   ],
   // RM9.21 (was 10a535b5)
   [
-    "2205c34b3728771309cdebabd8b7022fa56d00a5787611a7717f9c16384db0fd",
+    "de470c5bf4f3d20ea903aaf1cacca630d28ecf9d07f10183b3d4bb8d045b7306",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/fa-no-wall-living-bedrooms.clean.arch",
   ],
   // RM9.21 (was 578ee7fc)
   [
-    "69e4b1efc87e49455abb364a83d4560170771777b29d8a3e66ad8d699dd6b72d",
+    "1df960def780c9bab86039775e96c3677a79a4ea7ca1d89f3a4fa77b8d0b135c",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/room-past-shell.arch",
   ],
   // RM9.21 (was 056c2aec)
   [
-    "bd3c4f0a6d6fa69f72c251b3e6db85ed4f6218ff7199c6287c39585b432f4766",
+    "b43fd6fd76e3d208295e3098a09556d82e751e4771d41471d5c54c1ffb2d47db",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/room-past-shell.clean.arch",
   ],
   // RM9.21 (was ff652e3a)
   [
-    "f2d244ff605cf932be72521bee5ea2ff9fba8323435faeef6ce14d18961a3a60",
+    "35924bac5a7621be938b66cdb2bd5cba2bc085454079889b62c24434677b8856",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/round-snug-unassigned.arch",
   ],
   // RM9.21 (was 9816fd98)
   [
-    "dedfa6a169ed4f765f082cc0ca0e2d94a99b110c58d25ae92f120fc7fa48b332",
+    "d4454a0627b2f6071a3eac7d92a3cc62db266d4c88c9a61b7174f35e44ea48bc",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/round-snug-unassigned.clean.arch",
   ],
   // RM9.21 (was 64dfc962)
   [
-    "3fe75afa5b21427f0a89c427c189aca7f00e4c5535a861b9bfd7db0e8140f517",
+    "19d442c072b291acffc20a3fe99c83784805a14b771d91aabc3e0bac55308776",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/wall-end-short-derived.arch",
   ],
   // RM9.21 (was cfb28bf9)
   [
-    "fce0295f3a05965865cc9086e5eb48caf956617056939e1809044d6ef1727bca",
+    "c7d58555dad7f5c4096e54f55904998ede0622d78926f33c6aa7786e4417bf5f",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/wall-end-short-derived.clean.arch",
   ],
   // RM9.21 (was 300411a3)
   [
-    "d9bd24712599a47e20e6149aaecfb72a849ddb97c511101f88e260baa4488aa6",
+    "97871faa7af4322a958b2d99c8199ec8c886cb5ec0e0b821734e68196baa5517",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/wall-end-short.arch",
   ],
   // RM9.21 (was 056c2aec)
   [
-    "bd3c4f0a6d6fa69f72c251b3e6db85ed4f6218ff7199c6287c39585b432f4766",
+    "b43fd6fd76e3d208295e3098a09556d82e751e4771d41471d5c54c1ffb2d47db",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/wall-end-short.clean.arch",
   ],
   // RM9.21 (was 5549b446)
   [
-    "b6e6c4069277ff3a718cd2ba2617713772b7c5c5f8833ceaed7a62da2df80794",
+    "5c0ff35ecd95df7e25bd330c9bc748e53ed0eab77210f56847eafa56c518e484",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.arch",
   ],
   // RM9.21 (was 673cab33)
   [
-    "38aa9c94c4f1d3086b6fcf502aa032501b4a094312ef5659aa95225d10a28770",
+    "b5b2a2ee6cef1311fab0536441eb356e2d50500b4eb462263e71078260ea8c10",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.clean.arch",
   ],
   // RM9.21 (was 27bd6a64)
   [
-    "646884abe17346e12e11369b7b6468c449d727c8bc1cdc04c68c54d195a02202",
+    "29834f4331ac816d92bbd5ed7e9d3bc4efb11285b316b932d17b073c79bc45fd",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/door-onto-flank.arch",
   ],
   // RM9.21 (was 682c7b60)
   [
-    "b4d13bdd3e4adc505be782b4c636892f3ba03a5e919519f092c44b5a01c1a15e",
+    "1bf306ae4fa4e90497727c75e9e17e13dc94ca590d1564aff2293e98addce169",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/door-onto-flank.clean.arch",
   ],
   // RM9.21 (was a3f5b38a)
   [
-    "48ed57c837ee29fae33c6626e5afdfc26253609672b9fb6aea4bf18590710e74",
+    "f0fd8287daff8a07bd7d333d58d82504763ff03d76ce1cd814cf3dead4bb24a8",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/foot-against-partition.arch",
   ],
   // RM9.21 (was 86fa1c41)
   [
-    "e01b4d405b2d9521632a15c48e9abff88ed718ef2a06c96c7418feeaebadc27a",
+    "494ab0d7b4a895ad3ca2887edde66939cc48acc8c21ce27deae65f1eb4da9917",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/foot-against-partition.clean.arch",
   ],
   // RM9.21 (was 91f8ea0d)
   [
-    "55031c781343d2d9167e8a69ef8f806e69c7796ee5717e88a91be0f55ba9e40f",
+    "6d4485d240673e05a385c2ca5f7b595f053e730441709084614e7c61a3844030",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/furniture-on-flight.arch",
   ],
   // RM9.21 (was c3814d5b)
   [
-    "ff757a451689a0ae22ae19ec13544ba914e61d2a8e9667766a97a99c6b11198a",
+    "9c70bd49e1b0e636f9de30701db21a07a11d6f3b0badc76e5491919ae9afe8cd",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/furniture-on-flight.clean.arch",
   ],
   // RM9.21 (was ad356ca2)
   [
-    "9678e1bfd700657c9119d2f38b028bd007b24394e05343909a66db84635e05fd",
+    "fc634081f2741ea83578ef48942ec99ffea1873aca684fe9d53b401ce99376d1",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/furniture-on-landing.arch",
   ],
   // RM9.21 (was faae6141)
   [
-    "c1dc1e0eeb91113ae00fa271505755e716d82081dd4a58e1c3f6270ad3d3e0ed",
+    "4b3aeda5f507807e575e1250cad448c3c3cfbe8dab2d4a91ff01cfc98544d25f",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/furniture-on-landing.clean.arch",
   ],
   // RM9.21 (was 837bbfd6)
   [
-    "cb8454c19a588462b467fc7705d7f58a883217d237a84d35266f4f257ba1014c",
+    "086b4b8c289595667866313658974ad50c8db7dbec02c04f6d931a93d2ef320d",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/head-against-wall.arch",
   ],
   // RM9.21 (was 02932ee7)
   [
-    "3b6eeef22be62bc72e2d1c6ef073bec5455b0f72b9cd009aa8899ce050fcd06b",
+    "71bb14a8760104ec343db8be2e6cd1bfd6f6e0139a98bf4fca746570f7052c1c",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/head-against-wall.clean.arch",
   ],
   // RM9.21 (was 6b38c9f2)
   [
-    "7fcef5a6efd4fc6c998342be9c3b4fc7c67216dede48ec759e3127b5fd012e74",
+    "68dbb0dc42c3fe687a4810ef18f86b7a04f4d5324524d710c6edd62a6e60af43",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/no-void-at-head.arch",
   ],
   // RM9.21 (was 678dc612)
   [
-    "76a1815a869d66ea2af3e0570bf77ef3c0fcfdae91d365f2e0cad848b2ebe023",
+    "80c5c9e60e5df48513067e434340157e518e2056a1f52c75fdfc5b973ef727c2",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/no-void-at-head.clean.arch",
   ],
   // RM9.21 (was 414de38a)
   [
-    "c0c649c962baba80ca3b4832d68a3210c8f59986e5c8831de6e16ccfd3c70c26",
+    "d534ba0e4c2ac66f565133a358d52467160b3b5129c752219d72f9ada8136775",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/riser-too-high.arch",
   ],
   // RM9.21 (was fca79ed5)
   [
-    "258ca3db0ce656a41aa896a79c010f121c345b50ff58ddc7d5c0979f54ca14ef",
+    "1914fe91ec47f3dead427f926fe19cf4f2de0350252cf49873b4a0b7e4673de2",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/riser-too-high.clean.arch",
   ],
   // RM9.21 (was d2fc8212)
   [
-    "834d71d75c1cc995b1c97387effa8bfe994a668b82e0fd4e616957498614a81e",
+    "eb9ea007f228df876fd698ae007a42706a190b0474a692d7594f652eb5bbfe82",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/shaft-footprint-mismatch.arch",
   ],
   // RM9.21 (was 02932ee7)
   [
-    "3b6eeef22be62bc72e2d1c6ef073bec5455b0f72b9cd009aa8899ce050fcd06b",
+    "71bb14a8760104ec343db8be2e6cd1bfd6f6e0139a98bf4fca746570f7052c1c",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/shaft-footprint-mismatch.clean.arch",
   ],
   // RM9.21 (was 5a4dddbb)
   [
-    "881b41b644021a324f8fde66dcdbbd01ee796f7dcede2c7c8798c81d0a5f5004",
+    "9634f6ebc58e86c18b693747630c200e015ed1ed6c2d91535f2c210c293afb1e",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/stair-too-steep.arch",
   ],
   // RM9.21 (was fca79ed5)
   [
-    "258ca3db0ce656a41aa896a79c010f121c345b50ff58ddc7d5c0979f54ca14ef",
+    "1914fe91ec47f3dead427f926fe19cf4f2de0350252cf49873b4a0b7e4673de2",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/stair-too-steep.clean.arch",
   ],
   // RM9.21 (was 9780a63c)
   [
-    "136d7bbee9cba07d4e265b8c17b4666a205780215ad776a583a3063f42a3203f",
+    "c097c73d27bc4f26c1ead7e4127d4db786bb3ca8f28cfd3f7a29251be4a64986",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/swing-at-stair-foot.arch",
   ],
   // RM9.21 (was 3a716ce2)
   [
-    "53fedc0bc7a7ef8c491d8b0b38ca1498af943bcc08a6ec40475badc04816185c",
+    "8a021a232be086229c5c2f11e592064d2db7a0db61c96918d68b50a7c3a637fe",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch",
   ],
   // RM9.21 (was 8201953b)
   [
-    "636f35917f05716b454b4b0308dedb69c65bb8df2aff15664f45bf089c229d60",
+    "ee1ee019c5a5d2dba964017a531dc8e4551db5d625279e6d879427f26e7281af",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/swing-over-stair.arch",
   ],
   // RM9.21 (was a66a69f2)
   [
-    "a78f77bebd0cf3090981056c232bd4e56f8c13ba4fa5123c4f680f0b9f49014f",
+    "7cb538b5ec670a231b2dfcb4db8556b60e2d571632ca2094681771e2fabf38db",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/swing-over-stair.clean.arch",
   ],
   // RM9.21 (was ea12e662)
   [
-    "bc0dd820b9a4464d3f0c5d2d6ceeee1f2627da420824c8c5aa5d33617d692456",
+    "bdc12f6a83d1cce61a2f80bdc8b9bc69b8a44adbeeea3058ab82814ae764dfcf",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/void-at-stair-head.arch",
   ],
   // RM9.21 (was 27d92477)
   [
-    "fc8e9bf4401066f61b80967d8ba7c435b6f37a1df24220f8a00e030263bc2fb2",
+    "f1b6e9def6e86b93cf79b6345a21bbf09c2df33c618e30f77c6c80a505dff94f",
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/void-at-stair-head.clean.arch",
   ],
   // RM9.21 (was 853e59c0)
   [
-    "47bc5657559889faa5e3b6df84fac2efbf9e9a3166e9dfb839ad06a1aac00776",
+    "57b681643eca91daafbccb5049ee883ec6b2e46ca88d71a7e069f21483550282",
     "cn-residential-advisory",
     "test/taste-corpus/r11-kitchen-off-hall.arch",
   ],
   // RM9.21 (was 9a317fde)
   [
-    "d3f7e0e2cf7104620cc7aa138031e3f6aea00c0675568fdf4f99077f19aab2e4",
+    "608fd7d30ba2c37eb915a325d94ec3e890bed43a40bbf83a88ef708d90ccec4b",
     "cn-residential-advisory",
     "test/taste-corpus/r11-kitchen-off-hall.good.arch",
   ],
   // RM9.21 (was 2f07bb62)
   [
-    "89bce67e2966bfe23fc95e7007e51ba38a879bfa476a637ed3fc5709ad218b12",
+    "df36ba1f7086241847a5dd7bb36ed86befc191b7582eaeeb9573dcf2d931577d",
     "cn-residential-advisory",
     "test/taste-corpus/r12-single-aspect.arch",
   ],
   // RM9.21 (was 0aec0340)
   [
-    "d6c1b0e26927814fad38aa5355e67ab34ca7303ed64b149897b3ce4b06b359a7",
+    "0bf7de9b2bfff2cfc1af9408febce6e5d6cfdfa714b1ba0b0f9988623f274119",
     "cn-residential-advisory",
     "test/taste-corpus/r12-single-aspect.good.arch",
   ],
   // RM9.21 (was 32504eab)
   [
-    "c39401ac4ded35b1856e44ea70784a78af1351a4ff38bf2adf032536dd86a2ce",
+    "1e5fee1180c55239280b092d579cb4f91611adddbe240d3f7b603f7f4e6921a4",
     "cn-residential-advisory",
     "test/taste-corpus/r14-living-off-to-one-side.arch",
   ],
   // RM9.21 (was 47171f99)
   [
-    "17e4cf6e67d532f0ec1ff4197ad0b1c3efbd601e929c363ad3602d7c901e8bc8",
+    "f0dcae110bba2579a3cdafe44cae0edd848f90b12c7fe5a194db55d9cb7ef390",
     "cn-residential-advisory",
     "test/taste-corpus/r14-living-off-to-one-side.good.arch",
   ],
   // RM9.21 (was 831205c4)
   [
-    "501a1941bcd5302c18b063a6dcb94b192b5cad471785937fe7305923c3e932d0",
+    "196b8943a952da6a86547eb2fd6b3c1fc925b53909335d52642aed9474ca6a5f",
     "cn-residential-advisory",
     "test/taste-corpus/r15-bedroom-off-living.arch",
   ],
   // RM9.21 (was a3c45037)
   [
-    "11624196527b2bb91040bfd8816bff392d15e7cf000986be54ef361c14c4e71c",
+    "84c5d28a89667de2e6812592bdf914e0e4bf837e02fdeb4b925ad876a0e7ed10",
     "cn-residential-advisory",
     "test/taste-corpus/r15-bedroom-off-living.good.arch",
   ],
   // RM9.21 (was 89bd19f7)
   [
-    "831598a8cd0b1069eb9df23c18f0538202cd370b97e21bf09bcf84252a04c56b",
+    "e2ea65a871b6a76ecfcfeda2d8a259896a1a9a1d701faaf82d8ef64fc3f68014",
     "cn-residential-advisory",
     "test/taste-corpus/r16-door-mid-wall.arch",
   ],
   // RM9.21 (was 9c7871ff)
   [
-    "23641bd884500329c9003c923e1d5068b79c98f2d73069a47eddb371e51ea29d",
+    "051eaaf277b969daa7c36f7302743b1ffda51b4b0796712ec6bb7c06f6a68643",
     "cn-residential-advisory",
     "test/taste-corpus/r16-door-mid-wall.good.arch",
   ],
   // RM9.21 (was 7180ed49)
   [
-    "f21bac4c064317120c6bde528085cbb0d22fb6bdd0400185cc736fe7865d1aca",
+    "77d2b2361e657698b3608e2bd84fa2edb8dbc0042f8ab0c9e1e1d735f8a01567",
     "cn-residential-advisory",
     "test/taste-corpus/r17-staggered-partition.arch",
   ],
   // RM9.21 (was 5952ddc3)
   [
-    "37fb2d4ff0796b867e4a64a04301a1ddf4b70cd80b57d03140aad954d38d6c5f",
+    "095b9089ea98a1edd95e9008f6f6868ce12477bff7923c6a0d911a963a2a3053",
     "cn-residential-advisory",
     "test/taste-corpus/r17-staggered-partition.good.arch",
   ],
   // RM9.21 (was fa636d67)
   [
-    "97ca5bd28efdc2207996f25ddc18a985f64fc97e2202dda55dc011133a1d79cb",
+    "da6c9c7d86a9dd344c9f2bc2f006ce4dd56f682fb3ed50b17395eb377cb3c6d7",
     "cn-residential-advisory",
     "test/taste-corpus/r18-l-shaped-bedroom.arch",
   ],
   // RM9.21 (was e348785b)
   [
-    "6afddf58ff574f94f65d5ac501c86c388e5582ade20a75dd3ad2ef123860854a",
+    "37e7b4fe6c81447836048ac3525eafb01a8ce7c99e9b17e1c08ec5e1a4bcc292",
     "cn-residential-advisory",
     "test/taste-corpus/r18-l-shaped-bedroom.good.arch",
   ],
   // RM9.21 (was 24a5ad7b)
   [
-    "79aabcae42eeb2b6851b3a29972a12044882e231b94ccbd905779720b9ddb536",
+    "e1e105798e531a6cac29e3e76a2da1081119f47e8939ee2f80119c17004285ed",
     "cn-residential-advisory",
     "test/taste-corpus/r20-bath-off-the-stack.arch",
   ],
   // RM9.21 (was 3d4f1822)
   [
-    "32e71528320253722a95105f5a628106d945a0529e4c1a44d6f709bd93c4e0a8",
+    "f80071f6bf50f8405b8d15d0968d2779eb40dd50c2b918f2b8b9092976aaac29",
     "cn-residential-advisory",
     "test/taste-corpus/r20-bath-off-the-stack.good.arch",
   ],
   // RM9.21 (was e187d420)
   [
-    "5f9f1cbd366f82cfdb42fc22bcbbc067bcf957b4b9f7cccebe729a1fbe83b11c",
+    "b8a98aa580d307eb214b81838fcb7f8c778bc03086c23745b3a6bfe13d34d775",
     "cn-residential-advisory",
     "test/taste-corpus/r3-living-behind-corridor.arch",
   ],
   // RM9.21 (was 490c7ae6)
   [
-    "43d26a7a65dae4b67a857ac275825441853a001b4177aee345be7c9143120b0e",
+    "77fc6bcc00b0a5c5665849756639ed92142f6210f143dea1cc0b643b65663d7c",
     "cn-residential-advisory",
     "test/taste-corpus/r3-living-behind-corridor.good.arch",
   ],
   // RM9.21 (was 2380d84e)
   [
-    "7ba51c2aec9e6e6db890ac0dd7c416f1ab6a136609717dc953ea513ee724643d",
+    "86f64d8a230223d9380cea0676ca8facc3cd92c5d73c55a41a4634ed838ca19f",
     "cn-residential-advisory",
     "test/taste-corpus/r38-door-into-kitchen.arch",
   ],
   // RM9.21 (was 8ac97e15)
   [
-    "e6f1db22b404e7fb06afe5b55289daffa52b84d8024f09bcbc773f4a20577293",
+    "8b324de186de9dce490d9d96e17faf8cfa725b71bb3a2b0461561388bf0565c5",
     "cn-residential-advisory",
     "test/taste-corpus/r38-door-into-kitchen.good.arch",
   ],
   // RM9.21 (was 31792029)
   [
-    "d7e49094d31739d38134616c784dc36bfbfcdc7d4226517d36957b874d5c153d",
+    "c0408dfbee547757982aaa7160b9c5e6a5fb4efe13896cda8d41caa68a1d88c9",
     "cn-residential-advisory",
     "test/taste-corpus/r38-door-into-living.arch",
   ],
   // RM9.21 (was e6e259ec)
   [
-    "9b5803006b4072f18afeb17343fe686ae62990ceddad622af09a9261762a2bff",
+    "2d24089596b392cf27c8a5b490d9c609318faad98d0f54e9bb102a3d602619f3",
     "cn-residential-advisory",
     "test/taste-corpus/r38-door-into-living.good.arch",
   ],
   // RM9.21 (new row)
   [
-    "e6f1db22b404e7fb06afe5b55289daffa52b84d8024f09bcbc773f4a20577293",
+    "8b324de186de9dce490d9d96e17faf8cfa725b71bb3a2b0461561388bf0565c5",
     "cn-residential-advisory",
     "test/taste-corpus/r39-equal-bedrooms.arch",
   ],
   // RM9.21 (new row)
   [
-    "0adff9d559426a07ab7d2bbe0eff67a8bdc68737e1488da6595c5920c975caa3",
+    "3e65d28d21d5a3e303bdcda89e2b4ab18877280006c7916cf17beba3052c9ef8",
     "cn-residential-advisory",
     "test/taste-corpus/r39-equal-bedrooms.good.arch",
   ],
   // RM9.21 (new row)
   [
-    "14dbebba1882d4ecf0772a963e2422afc64d842509f74bb84d6444e6fde38c6b",
+    "db2aaaef94f20c5b25840076b0e569d1ece1934474ff5b4a0f44e748f83b6e35",
     "cn-residential-advisory",
     "test/taste-corpus/r39-two-largest-bedrooms-equal.arch",
   ],
   // RM9.21 (new row)
   [
-    "7a9a4da653cba2cd8b8cad1ee7da418813555e6c9e5c69b3a2a622c16be1aff5",
+    "b40a92b1c2c7867aa6cc3439a66e7fb38a1bdceadcba585082da60c4a862db9d",
     "cn-residential-advisory",
     "test/taste-corpus/r39-two-largest-bedrooms-equal.good.arch",
   ],
   // RM9.21 (was e14bff27)
   [
-    "bf33b5b698646da5c7aba1ca90abf91583ed4b69b7a1b8f072de58ba6dc63fb8",
+    "0ac3d9017f7c1404bbd5337da03bead2de803b4d140ed3a081296a14cee67950",
     "cn-residential-advisory",
     "test/taste-corpus/r6-bed-in-kitchen.arch",
   ],
   // RM9.21 (was e94e608a)
   [
-    "84678e0445fb860b96768be686a055d2952c9b9a55634bb2a131fb99346826fa",
+    "038ef174a94e4a933e670a146b56e99180ce89230ec002cd8fd53588c66162ee",
     "cn-residential-advisory",
     "test/taste-corpus/r6-bed-in-kitchen.good.arch",
   ],
   // RM9.21 (was 503f5ce1)
   [
-    "d404e1522f2aa84c3ff450d5305d2e524d2ab667f08f01102f440ecc219cb403",
+    "796efa5af85c02d776ae8fc4635098fb0385b6cc7631d325a1c2af219101846c",
     "cn-residential-advisory",
     "test/taste-corpus/r7-small-window.arch",
   ],
   // RM9.21 (was ff3e6ee9)
   [
-    "1b66586ea3af32026353eb385e7238171eaf0c2e18857ef4d432028b1f45e3be",
+    "7a535d6d6a13fa4cccaeab4e971adb7b55681d7ff8afb2887c232de3a4a5ac6e",
     "cn-residential-advisory",
     "test/taste-corpus/r7-small-window.good.arch",
   ],
   // RM9.21 (was ec9108fb)
   [
-    "7d5011fa84e4b9a11138b76f8a9c57bb3882ed5fc408809fbe969337f7cdbeba",
+    "d1a7fb1290b5f01990262a7a79f9cb26c1d8451c5b0c08f5aa2a119bf9525a86",
     "cn-residential-advisory",
     "test/taste-corpus/r9-long-bedroom.arch",
   ],
   // RM9.21 (was 1e122575)
   [
-    "9c7d8581f0273f9f91e952612f089c419c50adc7cb693227c46f597263e65500",
+    "f1c3a7e34ae4b8e10057b744d370bb62b1947c550b2899cadee7784df39ab18c",
     "cn-residential-advisory",
     "test/taste-corpus/r9-long-bedroom.good.arch",
   ],
   // RM9.21 (was d1915d4d)
   [
-    "e7f7562496f4d2a93258dcaebc9055c940539699db7bf173fbd45e4f540ccd39",
+    "9cefd0b575cc903f3969bf0108ec0baef5fd65c13ebdb947ba20d49253779571",
     "us-residential-advisory",
     "examples/accessible.arch",
   ],
   // RM9.21 (was e341b0ea)
   [
-    "7e20c20f9607579af2ba57715c9bd1367c39fcbd771e1bed1543d46681ab4f92",
+    "4691d0328be722739a136003bf5fc9f11d0858adb6d3961af2e7a9eaf6600bbc",
     "us-residential-advisory",
     "examples/aquarium.arch",
   ],
   // RM9.21 (was 56eb76ef)
   [
-    "b3e9cec9042dafcc340b09150c6110bb2b433e6e0fdd483f17287018cc801434",
+    "85fcbde33fe7332b0de69d372dab46fd91df60ae9977229897939b1bba677263",
     "us-residential-advisory",
     "examples/attached.arch",
   ],
   // RM9.21 (was 081f3df5)
   [
-    "bf23198bf5931bae712bf0f1f26d2697300e0f1b2c497941220b3ad3379e0fd2",
+    "481d7513a4b0c412db626b323db614da7b2379aaa91c79557a0b1d7ecf9deb2b",
     "us-residential-advisory",
     "examples/bungalow.arch",
   ],
   // RM9.21 (was c6ecfca6)
   [
-    "9fefc64d4c7153cc9241068088db4805a31c6037bc2d1226c8b079f7512ef884",
+    "6f185cfc8c1bb42597ec2a3339aeed50b9a7c2dce578eddbfcd2b01e85131bb2",
     "us-residential-advisory",
     "examples/classroom-block.arch",
   ],
   // RM9.21 (was c1f68cf8)
   [
-    "279465a194a14e0d2c74ab77de8faadfd8f2be0b8753ac6b8c6e33492ed255f1",
+    "f8af21a9c43af40543f04cd70674e1f5c3d6171f9461f8abbaa3badd3ce40d41",
     "us-residential-advisory",
     "examples/clinic.arch",
   ],
   // RM9.21 (was a828c547)
   [
-    "1ee084c8cb9abf5c8e6ab54b61430b165a7fff2b8d5f739085069c03d7821476",
+    "e4b8b8e0441c7d29f6bb704beaef44fd75a58aae579f86f67d85523e060939bb",
     "us-residential-advisory",
     "examples/corner-cafe.arch",
   ],
   // RM9.21 (was 391d7309)
   [
-    "ab33af7470980cf8809fd88432a76eedc3c3c36e3377cd4833d449df9a157337",
+    "aa4eabe627338f2095604bc33380e1eb23f236d79f64f1012a6572b8a5e65795",
     "us-residential-advisory",
     "examples/courtyard-family.arch",
   ],
   // RM9.21 (was 024055c8)
   [
-    "2162d9f22645bf31919753fe87bf974a6e2c23bea7dbbc6233dc6d059cfa578e",
+    "3bbf07f18809478436ce68dc8bde295614246ad3705b1507a3df6de852c3cbeb",
     "us-residential-advisory",
     "examples/courtyard-house.arch",
   ],
   // RM9.21 (was 700681e7)
   [
-    "818ee39c4a1b4d9ade25492efd5cf91536c84fe19f8fa271f6b4fe938a6ccb5f",
+    "1e5bf56016e389ae60dc4ccb8585ba306c191c91fff015dd7bcbd63f2e233461",
     "us-residential-advisory",
     "examples/furnished-flat.arch",
   ],
   // RM9.21 (was 84e9a2ca)
   [
-    "42d4fc06d916044ce29add6cb4d3d61badcfcdbdc41bc971a23a8f434ba93e54",
+    "6689f711560000ffeb6d3ab2efd42ba16267e3fd3ea23707ef134144ec85cdc6",
     "us-residential-advisory",
     "examples/gallery-l.arch",
   ],
   // RM9.21 (was 9f3c13e8)
   [
-    "9fd70596df97939c65a6df17d0af3c94caa8b5573a90f005cd01027ecbb8780d",
+    "d69d4d9a02e9ab5c3eaf0e876f4fa7efe52a99f9c7f612c8ffe29917ba3a1ad4",
     "us-residential-advisory",
     "examples/garden-house.arch",
   ],
   // RM9.21 (was 5f34f864)
   [
-    "744750c5fcfde374edc4f7978b3f89543996fe6f53fda50a4b78212f05c6cfe2",
+    "f7705c9f5d2601c297f216ce482fe52561f3adb619c728f95ef0c06fa2aa8ff6",
     "us-residential-advisory",
     "examples/garden-loft.arch",
   ],
   // RM9.21 (was 79092026)
   [
-    "b3a6ba7366a40f8aee26e7313180096be8ec5a23e26329f68376ba509e96df4f",
+    "260a992115912544b4017ae3251e574a836119639e292ac33df316cd554124d2",
     "us-residential-advisory",
     "examples/hexagon-pavilion.arch",
   ],
   // RM9.21 (was d4fc52d5)
   [
-    "ec929cb6d25b7dd5a50693a7476e38459235c3b5607bcdb1b234dbc55a927051",
+    "bfda4d0e56fa9dc04cbc42c456729c40fbd56a86e130c44a687039c66b35690f",
     "us-residential-advisory",
     "examples/hillside-villa.arch",
   ],
   // RM9.21 (was 654d7819)
   [
-    "65f70f529c4ebee33c2fe68f92170c195651cc8625c629a4a11628471feb5dc7",
+    "dc711fe7e709b48c69a5d228471339f1510e26cdc0a3b44e28a2becd5379fe45",
     "us-residential-advisory",
     "examples/imports.arch",
   ],
   // RM9.21 (was ae693f2a)
   [
-    "1619bcf2fbc5adb7967469f568ea47a9809c17e9f84cb907af5c6a605eb8b5eb",
+    "0992023873c657d7e2a1aeb95050f9d78f2aea15f8258303f12e13535526ef42",
     "us-residential-advisory",
     "examples/knob-flat.arch",
   ],
   // RM9.21 (was 6136374f)
   [
-    "cdd6b90d3c67d7d9b751bb451733386e572ee692a2fac9aca0c800a5346c50ae",
+    "23a8b247e78958e571049f3fbbd28a0d3cfe12d981fc3eb271e55d72fe58601f",
     "us-residential-advisory",
     "examples/laneway-house.arch",
   ],
   // RM9.21 (was d2d11a3d)
   [
-    "15644deadfd739940de2ab9e3c70830c4aa13aa25ffcc36521c37a0ed6bcecce",
+    "a67cc093c003a4efc2420bc0b2ddc8617fee9502c458198b25d323aa51d27efa",
     "us-residential-advisory",
     "examples/library.arch",
   ],
   // RM9.21 (was 809da29a)
   [
-    "7a4d6f540605ea0b5af35ba0d5795825e179176a31005a3efb54503e9da76c9e",
+    "c23985aae7da81f91993a2f0b369bd3975cc38a51861940ea1d8041972a8df87",
     "us-residential-advisory",
     "examples/materials.arch",
   ],
   // RM9.21 (was 47264806)
   [
-    "450095412a0158470f7b0333f82b3333c6144ed48b755408b160c371157bbbf2",
+    "e5ff906ff6ce424e3a7da731a4612cb8fb96781499444447feba0b3675084a09",
     "us-residential-advisory",
     "examples/museum-wing.arch",
   ],
   // RM9.21 (was 978a87af)
   [
-    "a35efa2b55a3cc52c9a291c01534fa6d2db40a78ad485cd0b9d9c9410bedb643",
+    "27f82c67282800dd1a934edbc22a9418618f594674d2cdaa95566a7a98745360",
     "us-residential-advisory",
     "examples/museum-wings.arch",
   ],
   // RM9.21 (was b6598627)
   [
-    "56e1b0778bd04b8be50d3b644ab4dc925b42902eaf04803e85279e763e25a428",
+    "30aacdfc484c7dd6af4f22ed776cfdcb87699caab79b05b77da04d571fc120a1",
     "us-residential-advisory",
     "examples/museum.arch",
   ],
   // RM9.21 (was 5391b9cf)
   [
-    "cd60537b400617ea79f8cb1ac8793e14e7d70c5a430e8f3b75c3ce6e406eade8",
+    "ac07efd879afad9e3c0e03ea9dcfed5f81645cb873971f56d54c34071858ca5e",
     "us-residential-advisory",
     "examples/one-room.arch",
   ],
   // RM9.21 (was 77b7eb09)
   [
-    "ded01bab4d61fa58b2d2fe969295575a4d00231463fc74abb93958face49eb1e",
+    "b9c3e440c7c6c4eeffdb7c3992986ddadd29182da1dd6f60a9fa7e3f8ef52fce",
     "us-residential-advisory",
     "examples/parametric.arch",
   ],
   // RM9.21 (was 9af9e4ea)
   [
-    "7775b0ee108c41d56f55da83635dcdef4804dcc71f40393f01c1da163f5ee8df",
+    "9129f8fb81079f35aed26e28fded1364a2483399667dc2ed898805c37fcb5b73",
     "us-residential-advisory",
     "examples/practice-office.arch",
   ],
   // RM9.21 (was c5f97696)
   [
-    "b0120d167a8a7c5c03b862f5260c1e92598a3e32e08ea09ed5eafcacc366ec2a",
+    "dc9c82814cf77b41db9a9ccd994a6b31dc2228c7e07e95ffecaae79c286c3908",
     "us-residential-advisory",
     "examples/relational.arch",
   ],
   // RM9.21 (was ebec5ed9)
   [
-    "6608acfafe7b2e3244fef2bac1f62f6e589c130dcd676ceb5defe7ee75d6962c",
+    "d55c018a59852a2bda42cd4e079f9617d63d53fcdfb6af878d129e25d24e3fe6",
     "us-residential-advisory",
     "examples/remodel.arch",
   ],
   // RM9.21 (was 4db392d6)
   [
-    "1719e40256721e4306bbccf89e227167f5a4864ecf6d141acd4ede0c67d15891",
+    "91a4f1f593d3cb4f712fcd65eba63f757dfdd198b4e540145dbd304c1feb730e",
     "us-residential-advisory",
     "examples/sheet-notes.arch",
   ],
   // RM9.21 (was 89968279)
   [
-    "234bed39b52e976540d0aeea484333cd880c01eeb612e7db931aff89831020b8",
+    "d7af38550083cc45556d2fffb849e619c13360a02d60b8c96165e954886cc672",
     "us-residential-advisory",
     "examples/studio.arch",
   ],
   // RM9.21 (was f2c7e6c9)
   [
-    "06531cc7b94a972a24b69b845662d5defbb7f317702bb00c153b59a97a9bacc4",
+    "aafe545193fe4941957387f202cc7d03150aa8208546f1161cb901ae8912b0ff",
     "us-residential-advisory",
     "examples/terrace-row.arch",
   ],
   // RM9.21 (was 8bfa7af5)
   [
-    "f41bb298bcec2152ddb128de06fcc9ae506ea7fdc87618c1a8e24b26f2e4fbc2",
+    "89a28d77866fd7330b2108632ea7ab1737624d2edd6abe6945dbd3b295920a52",
     "us-residential-advisory",
     "examples/themed.arch",
   ],
   // RM9.21 (was 61fe9c09)
   [
-    "0c62c97928dc1e33072e276365187fafce09a3693a5211f1b9ee278d700a6b57",
+    "1267e8d1e4d8845265a61c872f2255d8a080935368d66c4b1320e058c756bc26",
     "us-residential-advisory",
     "examples/tiny-house.arch",
   ],
   // RM9.21 (was 18e09f9c)
   [
-    "343def69004d9e9c2c1ca39aca76c66f4b324df11dd19d56d5d2c7175a86253b",
+    "833b20f51352010be61dc380d7cc021cfc5d49e3a58d2cbea32268e80e3f4d81",
     "us-residential-advisory",
     "examples/townhouse.arch",
   ],
   // RM9.21 (was ffe990c0)
   [
-    "cef3fc393c919ae9f10bc367cdac013699f9ae0b8de6a95929f4e87f04ec25bf",
+    "5ad03b90c848fedd7e243d13a1553bc74f352d1c131de452b87511c48e70c2d1",
     "us-residential-advisory",
     "examples/transit-hall.arch",
   ],
   // RM9.21 (was 2150b261)
   [
-    "83e1e3231f59d28f15fb90808a4bdfe40eeadff2bc89fd781d4ed2e91b45839d",
+    "93ac2e0f3d6d9671cdbb513f2313c739954cf063db9032cbafa064220cbfc2fa",
     "us-residential-advisory",
     "examples/turning-stair.arch",
   ],
   // RM9.21 (was e27e1feb)
   [
-    "bb9bd4e4e48d3276e0dde8f1cb5628ec52a220cef4f24c3eeb4c83f4d595113f",
+    "e64e490c14c87bcd374e199bfbcb5125dedc0e1081f8a36e2df216d0658bf720",
     "us-residential-advisory",
     "examples/two-bed.arch",
   ],
   // RM9.21 (was 3b47ce16)
   [
-    "73a22cd3435cec0498b8289c356e9569ae1974060135385bb75126870d0afa72",
+    "a01fab57b55185525279da440e81db967ce0f03a56b26886d9024345bf0c25bd",
     "us-residential-advisory",
     "examples/two-storey.arch",
   ],
   // RM9.21 (was 363ac596)
   [
-    "fb9fee7da9029dca02ce3bc4b0ed5ab6f960dbc5c28298e01d77c9c486594d22",
+    "73e781381a4d77e288de2ec13b84010eef40e01bb3ac4f784b9b96b802403938",
     "us-residential-advisory",
     "test/defect-corpus/annotation-collisions/auto-dims-in-room.arch",
   ],
   // RM9.21 (was 363ac596)
   [
-    "fb9fee7da9029dca02ce3bc4b0ed5ab6f960dbc5c28298e01d77c9c486594d22",
+    "73e781381a4d77e288de2ec13b84010eef40e01bb3ac4f784b9b96b802403938",
     "us-residential-advisory",
     "test/defect-corpus/annotation-collisions/auto-dims-in-room.clean.arch",
   ],
   // RM9.21 (was ef041738)
   [
-    "446dbd65a88af69cafd7f9cf34f0e4af500db76f5c181270207324e51b0d47a3",
+    "c34a6cd2734c2c9da3766e7437ffe3f5ef87c2cbd0d55122219679c16c0bcc6c",
     "us-residential-advisory",
     "test/defect-corpus/annotation-collisions/dim-text-lies.arch",
   ],
   // RM9.21 (was 797da74a)
   [
-    "02c0031451a31147b0547357f3c5397975af5be32749e3d7ded8a1f354da0d1a",
+    "40ff96c48f7e78b2aee33e04c21803559b04a0336ea4b1bdc9c35397d0688c1f",
     "us-residential-advisory",
     "test/defect-corpus/annotation-collisions/dim-text-lies.clean.arch",
   ],
   // RM9.21 (was 41f00f74)
   [
-    "6f823c008f39552f9289847d333fbfd6972541a9c463406dd8a65bc7cf279a1e",
+    "00a1384ec9a94e311181b87946740ce60d4d9c9f0fe40d363492c21fd1a8655c",
     "us-residential-advisory",
     "test/defect-corpus/annotation-collisions/label-over-bed.arch",
   ],
   // RM9.21 (was 324b990d)
   [
-    "e241a1d5573653027b3423154d37771f752cbd0c246db660454e1ba245987adb",
+    "b642e061a88539de5ecac90d39fa50647949252082763bed0c27c5caf4492736",
     "us-residential-advisory",
     "test/defect-corpus/annotation-collisions/label-over-bed.clean.arch",
   ],
   // RM9.21 (was 29608b2a)
   [
-    "191fbef7df2c61d9b1ad1a4116ae3ef6c4915d63642f4287675344c88f65663e",
+    "d2b87bc4dc5df4ede77399eb78da90c38b8ac3fcdc586cbff88b3332ce8926d0",
     "us-residential-advisory",
     "test/defect-corpus/annotation-collisions/label-over-wc.arch",
   ],
   // RM9.21 (was f14a87b0)
   [
-    "12823589f9de7896bcd9264d9d045052f4da7c976cddc8cf32b527066c6fccfe",
+    "0289dc5395e937fec7114da73d5d14cb975cafc3a649be54d71c6e9e98c15522",
     "us-residential-advisory",
     "test/defect-corpus/annotation-collisions/label-over-wc.clean.arch",
   ],
   // RM9.21 (was 02a64bc8)
   [
-    "629b84c9a5478bcdef83175bf9222ca5592c194a7fc4823d83c90d8062cd7ecb",
+    "a90daf44e2d934696db4b80c5294d0b8a31cc0a86ab0b122ac3c6915b8f2eaa4",
     "us-residential-advisory",
     "test/defect-corpus/annotation-collisions/radius-over-label.arch",
   ],
   // RM9.21 (was 934b57c1)
   [
-    "a99e1eb61b74d84232a6418a0fad57475494b052d31e92cba334ebc399e6e645",
+    "39c2b556f4e8fbb976fe91e5d2482fae7e88751260fcf9dc1341a1a2ef5b3ce6",
     "us-residential-advisory",
     "test/defect-corpus/annotation-collisions/radius-over-label.clean.arch",
   ],
   // RM9.21 (was 303844b1)
   [
-    "69858969ad6054641a5cfdb60ae0f161292ff51bea9322187d782e08ddb06e55",
+    "47e9ee65b43175ff2644424f36596bfe65bd77b8e636e797d3c08da077601f8a",
     "us-residential-advisory",
     "test/defect-corpus/annotation-collisions/radius-over-piece.arch",
   ],
   // RM9.21 (was f783ebfd)
   [
-    "fc7ca961af154f5bbd059a26fd1c7501fb42f5850dce922f6ea2479eb57c7954",
+    "30b77997002e708c152fd5ab66e4e9f6efeaf27d59cb7870bb755a13255820de",
     "us-residential-advisory",
     "test/defect-corpus/annotation-collisions/radius-over-piece.clean.arch",
   ],
   // RM9.21 (was 9674edcd)
   [
-    "73c3be21259a4f2b8dafbf63dc8f577342311e9bec8b87d37ad26494fc9e9a32",
+    "cd52e270964ed0f14c59efe776d57d53616f290452ace4c0dfde3023e5e22a89",
     "us-residential-advisory",
     "test/defect-corpus/annotation-collisions/title-overflow.arch",
   ],
   // RM9.21 (was 049510ef)
   [
-    "1d2fc7b4fe14a7cc588d6f7a09dee31bda0b36d4fbf695e5964c59ef9171afd6",
+    "89cb19afb8b08b09dd7c103e1e21abc282073ede46cabc230f76c0c2f520589b",
     "us-residential-advisory",
     "test/defect-corpus/annotation-collisions/title-overflow.clean.arch",
   ],
   // RM9.21 (was afabc13f)
   [
-    "57aa3f60a4ad1251ace7af10a78f5053f7f35b99ae2e914658df83a393f4c143",
+    "865cd3897cd400ff8f15891fef7cf4e5eb9f810d000a11ca6517e775e0d83c47",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-door-off-kitchen.arch",
   ],
   // RM9.21 (was e9b667fe)
   [
-    "b59b2490ea61f9a83bb139209945fa272895745698de90301ebd9e460be65502",
+    "1052ad9f5c74c6c78d4a85a6dddb3d24d8a711cff70cd92ae87b08d44ee03581",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-door-off-kitchen.clean.arch",
   ],
   // RM9.21 (was b1ce3b09)
   [
-    "05bb2fb93b6bde3d33eaf65832c0bf05c38e4bc0f4259b761486ea09ed3c8113",
+    "15ccf6754ca721ef02631820199b2d984ed68098b5ab0a8fb339525c39dc3a19",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-leafless-to-living.arch",
   ],
   // RM9.21 (was 3a205103)
   [
-    "04ed57bc143700a8a5281929cf78e8ac8d62ca4aacaf516da6b2084bda30a401",
+    "766bdc9ed5d31e1cc140769fc14fda58c11f2ab2d69919a65b0c437b86f2dd14",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-leafless-to-living.clean.arch",
   ],
   // RM9.21 (was 28ea5b68)
   [
-    "b30ba6a39b177ee43f0deabb9c71c4828a79182e108e59fb0db7955b9edcc343",
+    "d6700478cbe1188345f07b34231c01862a2741922b0b25972e8b608da68489c7",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.arch",
   ],
   // RM9.21 (was 1c63e58e)
   [
-    "9f149ac9b36db2e3b669c2cf10165478fef60543315d0f85ce84864fa8effbd6",
+    "538c3d424c23047f779c5643277541e723a2e4510b6c3c06e216ea27e8da7808",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.clean.arch",
   ],
   // RM9.21 (was 8248a06a)
   [
-    "7cca853136fb07af83ded994979c16ab8b3284510c4c20286e41d29295a64bab",
+    "811769602e32d1247a201a825d45bfc295e973a5aa818900163981f8ef9c51ba",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-via-bedroom.arch",
   ],
   // RM9.21 (was dd736e9e)
   [
-    "d4562740025177675ba8030694743fb12c46cf968f4a4d3c49e8a1aa82c57de7",
+    "4170e12e519d8c9c835186e289c5396c8750fe126309aa170f6b9428015c958e",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-via-bedroom.clean.arch",
   ],
   // RM9.21 (was ee2a5c56)
   [
-    "4f126034be5183a99c446ce82872660c638ad83b6785de1cef347da065c3a1e4",
+    "a73109af18e8584bc0b5a2a8313eff32da0553e4722d968971a9680045009402",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/bedroom-via-bedroom.arch",
   ],
   // RM9.21 (was 76ef0497)
   [
-    "dc33f6da2dd0cf9133684ef6ccb6c45e7ec3fce700d9e243552d009f3dc6e20d",
+    "97a15c72b2999d48b206d8df89827a3d27748625b1c0afbd12ec4ed6d157518b",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/bedroom-via-bedroom.clean.arch",
   ],
   // RM9.21 (was 0a5f32f5)
   [
-    "c8443115aa7a442d34b755b3706c84e3a28c1682a2ade33e494fcf5c3045b5c7",
+    "f1e011b643c95a62df7d46a274aef7ad6af90d987c0e3279fdbc035e8a17f904",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/corridor-drawn-inside.arch",
   ],
   // RM9.21 (was 2d79b97d)
   [
-    "df7c314c28a9faa33476fc56a36d545aab14c476c6463346446199f1db9ff356",
+    "af77269e6f1ef72dbbe3d2642e15afe0ecdf59dacc17e6bb1314e8d605a048b1",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/corridor-drawn-inside.clean.arch",
   ],
   // RM9.21 (was 87f482ac)
   [
-    "69e9cf2d1a205a90914cb69c97c8ad02d37ef9f414fab32a60e2fe36b476b805",
+    "f626611ffe6d80c4196fbd32ffd61b5b1cc6c841d5a14342afaa8a3625be5caf",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/door-onto-roof.arch",
   ],
   // RM9.21 (was de8e0010)
   [
-    "153eb3b2ba15c41d10d0444f416e5cb5d8a01599dd3240597d4dab0cf7cb3b98",
+    "6b66fa88e3e8d0e9f6558904aef420fb55c1a1c2ea70b1a3d331bfd95d638751",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/door-onto-roof.clean.arch",
   ],
   // RM9.21 (was c5627569)
   [
-    "40fd013626d8ec0c001897d2f71c4819d4b883b29c1e55ac3d60a12b3ae312bd",
+    "b7bbf642eb4385108202a4bdaddb04e5c39417aec52dd1a609854828b5e574bc",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/entry-into-bedroom.arch",
   ],
   // RM9.21 (was 0dffff89)
   [
-    "e0b8d262c7988e306613eed432a0586f53007f27992e79336a6e6d86271d0019",
+    "da5f00937bc388c0b789ea89b6ef3f257b1c675e86427c2cc097ac3a8e458760",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/entry-into-bedroom.clean.arch",
   ],
   // RM9.21 (was b459354b)
   [
-    "1d5d0cc1f95f2ea3c64c166e0e893d7b7892afecd2db45e4fac3c42cfeac34d5",
+    "b8f1b6207ea3c491edb94cbf66a4dba580f4ff0c7ad6e0047c7dc848e9a42171",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/fire-door-inward.arch",
   ],
   // RM9.21 (was b459354b)
   [
-    "1d5d0cc1f95f2ea3c64c166e0e893d7b7892afecd2db45e4fac3c42cfeac34d5",
+    "b8f1b6207ea3c491edb94cbf66a4dba580f4ff0c7ad6e0047c7dc848e9a42171",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/fire-door-inward.clean.arch",
   ],
   // RM9.21 (was 44efc9f5)
   [
-    "3b41510bec1066f0526afc0df8a75976b96630cff56d1b5c3065ae5dff6d241e",
+    "9bf4887d9ce7de9ef964405be2f86bc0e80397b62cd2ab850574e919a41c0930",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/living-via-bedrooms.arch",
   ],
   // RM9.21 (was 5770282b)
   [
-    "c2ac46bff6d12f23fadbfd5dea23ec83a9324f7c8ab762b5c8fc0d03671ce6be",
+    "f6a0aa68dea4be14479dc6fb2e4a622085fd2194361feceef86c4330999b4226",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/living-via-bedrooms.clean.arch",
   ],
   // RM9.21 (was d64126ca)
   [
-    "7d351019175fa212ac0f9658d79090cfca4358f676f1b4077ef353db713e895f",
+    "4ea2a8e114bc00f84fea1f8a0d80df41f0825f83388f488c6bd8b09700d919aa",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/two-bed-chain.arch",
   ],
   // RM9.21 (was 4e954258)
   [
-    "110736dce5d2227700a8fceda65f3bcda90ea308fe39603a484ca1bf26d4a661",
+    "6f0607a83d88d4cdebb61b82541f71125bdbcabd35ec2ce10d5bc10d82a4cbf7",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/two-bed-chain.clean.arch",
   ],
   // RM9.21 (was 0107496d)
   [
-    "94258d7a84cda757a44bdf1025c06103627a22770267051c5dfd1e53e58d72be",
+    "cbd2e153cc95a6b0c8b5fe8b0280fdeb893e5a6d2a7fd38f0668141812e3b8fb",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/wc-off-dining.arch",
   ],
   // RM9.21 (was 72c269c4)
   [
-    "d1cf2fe66e4e26b47ab61e150053d1b12c018767c16c76387c4d15ca5251ad8d",
+    "1db4c8e06a879e721da9f0aca75e1598da4c135d9bbfdee443b1b218c1485bf5",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/wc-off-dining.clean.arch",
   ],
   // RM9.21 (was 07f951c5)
   [
-    "0073e218da8d6435d2601f431e65cfc33bbbf958435be232f7a6cf6d70140fab",
+    "35c44aec22b5c8634139ca2722040fdc05beed0344afb260e2e5fbbd401a934e",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/wc-off-servery.arch",
   ],
   // RM9.21 (was 455caa18)
   [
-    "56972ca21a0c4b7516690a0372408004aceee763da780b1d6f63b97c4cbc47f9",
+    "ac032c4053416724e854823e752aa00954976b1d0d545e9291df09547e3ef502",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/wc-off-servery.clean.arch",
   ],
   // RM9.21 (was d1ffec7c)
   [
-    "b5bd2fffa3613c68cfd312a7796f2784f69dcdf5f5d3b999be89b3f7c6971a42",
+    "111942cdcfd99a950b04c93262e014efa8451814b9f08525ca113db1a5b6515c",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/wc-utility-passage.arch",
   ],
   // RM9.21 (was 933e9126)
   [
-    "e14118fedb8aefe177920389118ccb2546cf915b6ec74a9c6d1e4e7ce5d23ed7",
+    "8573fe6e4dfdb0e58cf53e933620d463f6ff97d1c8868151fdce4e155b7cb6b6",
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/wc-utility-passage.clean.arch",
   ],
   // RM9.21 (was 6e99a8ef)
   [
-    "9301f5ff48878da709ac1b03d89473362ff0061c5ad5daa02b3a25b15a349137",
+    "1a9a451f5ad40b2a228f6f25f45e532cb8bb3931da278050e221628d66602a7a",
     "us-residential-advisory",
     "test/defect-corpus/clearances/accessible-wc-pan-far.arch",
   ],
   // RM9.21 (was f4164964)
   [
-    "6db753de3f70840cfb3c00ab0a923afd8b786588a7bd2ac68c7a02e7e829cc58",
+    "a21608e3358842b1121100bdaadfca7ecfbbfa16a3494e82e340209b2a37f930",
     "us-residential-advisory",
     "test/defect-corpus/clearances/accessible-wc-pan-far.clean.arch",
   ],
   // RM9.21 (was ad1ee0cd)
   [
-    "dd48fd9a0de19d99968332eecac2132f28ba60d82c33583cf8d386baabaea2a5",
+    "fbb85bd3451d0144227f581dbdb2703127053bb3f1bd7e707c2bce75a3d8329a",
     "us-residential-advisory",
     "test/defect-corpus/clearances/bed-before-door-face.arch",
   ],
   // RM9.21 (was effde93e)
   [
-    "d42896d54dc7d2cdab3579d0267a9944f53aa53d0770bf10f7fbc6c2b2ac71d3",
+    "6a55df7816e4540acede28df31f96c27d2bdca6ce8774572a1fa018bd87faa3f",
     "us-residential-advisory",
     "test/defect-corpus/clearances/bed-before-door-face.clean.arch",
   ],
   // RM9.21 (was 1f349561)
   [
-    "fc18a13d9bb177bba08f5b0110f0af3f36786831675bb9ee80277eabd826f911",
+    "b8eb8ce99ab3dc7b0743f0bc622fcef711183f49bfa633ab5d2490135833ed73",
     "us-residential-advisory",
     "test/defect-corpus/clearances/bed-blocks-alcove.arch",
   ],
   // RM9.21 (was c7bd97e5)
   [
-    "5dda55f20be773f5e11e063d23f56ee82b65c4d4964341c990f17e89e6eb101b",
+    "95f4578aaaecace8b5795cf39d8d2adc4708f1bac0e99596a02e6be2e4ef6320",
     "us-residential-advisory",
     "test/defect-corpus/clearances/bed-blocks-alcove.clean.arch",
   ],
   // RM9.21 (was 8cdce8ef)
   [
-    "2ddfedb2b16ec14f661f6b913a29ecc6a098224ea068abb69a51e208839fa668",
+    "0c9074371dc7f17d9d688091bd71d00aa7f6744f5e489e5d6249a3aeb2774b34",
     "us-residential-advisory",
     "test/defect-corpus/clearances/bed-undersized.arch",
   ],
   // RM9.21 (was 55634915)
   [
-    "029068be2d5f4556db45b72e105f88f12654e1155a2d584a9831ce20fc06f0ba",
+    "5a15844bf5afdfed6e49a74df774b463c628395c388c0e5451dfe60034d5505b",
     "us-residential-advisory",
     "test/defect-corpus/clearances/bed-undersized.clean.arch",
   ],
   // RM9.21 (was 93ac43e2)
   [
-    "a42cf3e496265a7828fb42a44933c9ad825ffabbfa7674ccfffd62f7dca626cc",
+    "6664927465eb44e8621929bdf9a5497bda3670ad0baf4f3b6922ba8b916f0849",
     "us-residential-advisory",
     "test/defect-corpus/clearances/bench-across-opening.arch",
   ],
   // RM9.21 (was af442aea)
   [
-    "6f3a442b6d533ee71f58dde8aca98c7fa5297371c7afcd260a1dcb6b9dda9ea2",
+    "de8fd56a72eabb4380718a7f5cb80ac22f59fa5524e32c1ba6fe295b4e1b96a4",
     "us-residential-advisory",
     "test/defect-corpus/clearances/bench-across-opening.clean.arch",
   ],
   // RM9.21 (was af442aea)
   [
-    "6f3a442b6d533ee71f58dde8aca98c7fa5297371c7afcd260a1dcb6b9dda9ea2",
+    "de8fd56a72eabb4380718a7f5cb80ac22f59fa5524e32c1ba6fe295b4e1b96a4",
     "us-residential-advisory",
     "test/defect-corpus/clearances/bench-diagonal-pinch.arch",
   ],
   // RM9.21 (was af442aea)
   [
-    "6f3a442b6d533ee71f58dde8aca98c7fa5297371c7afcd260a1dcb6b9dda9ea2",
+    "de8fd56a72eabb4380718a7f5cb80ac22f59fa5524e32c1ba6fe295b4e1b96a4",
     "us-residential-advisory",
     "test/defect-corpus/clearances/bench-diagonal-pinch.clean.arch",
   ],
   // RM9.21 (was b2b6a3cb)
   [
-    "dffcecb532401cd05afb4e0b87aef588b5971c906fe561a06fd3a5d8d9abc8eb",
+    "1a046e0f636d6909cf66e6f693d69107a9ba971175dec5d03445e42c9b886bc9",
     "us-residential-advisory",
     "test/defect-corpus/clearances/desk-in-opening.arch",
   ],
   // RM9.21 (was 5efcd7bd)
   [
-    "4e66bcbea425dcb59d098791a7bfc76536d70cd39679c4d131240054c767bdbe",
+    "2ff004ed7739902504ab5b61d1b497940bcbf1285cdc083fb94988a4a7c36121",
     "us-residential-advisory",
     "test/defect-corpus/clearances/desk-in-opening.clean.arch",
   ],
   // RM9.21 (was bab233ba)
   [
-    "262fb6d68a4cb092673b2a538de3bf6e8b83cee0ebf366f99b12426d811f020f",
+    "cb1a6b5744b4b96f9f96bb564c6c269cfdc2aeadbfb4251898f612256b446713",
     "us-residential-advisory",
     "test/defect-corpus/clearances/exit-approach-blocked.arch",
   ],
   // RM9.21 (was 2a7ae8ec)
   [
-    "5be8edf396e9da2f8a77742a23390da3ecae41a544084cfe69e9cde97464427a",
+    "3e9c9b9f771402bb91e4a80a06a6c5f3e2a5b275b9651d8abbeccd35b5fab102",
     "us-residential-advisory",
     "test/defect-corpus/clearances/exit-approach-blocked.clean.arch",
   ],
   // RM9.21 (was 9b4c4718)
   [
-    "2e6741cb2b0d069ec7f52d7684fdfcc1307bd2cd5bfb722a39c8a629f8377090",
+    "d47a4a625b553b9d2b747503ba31a05d8bf7bfb186b51a9921ef2b7e43709f4c",
     "us-residential-advisory",
     "test/defect-corpus/clearances/fridge-in-swing.arch",
   ],
   // RM9.21 (was c0675038)
   [
-    "dfa09f77cbb3b3fa11fec472e469670798de7c61feaea07da43bd18f78d34729",
+    "681f10304e306967612f765ae7723d3ba49da05fd50b64157288dfdb32ab1b95",
     "us-residential-advisory",
     "test/defect-corpus/clearances/fridge-in-swing.clean.arch",
   ],
   // RM9.21 (was ee6cfb55)
   [
-    "b3b6f08377c6296b1535bd0fbea349713ed51a2f340ef8a6571f8d512a48a8cd",
+    "a8e182d16f9a104b54397fb9fe9f58cb73cb9251da8a481fa675bdc7c5f285fa",
     "us-residential-advisory",
     "test/defect-corpus/clearances/fridge-over-window-end.arch",
   ],
   // RM9.21 (was 3aec9214)
   [
-    "d950d758355f0f7356bd059c77698ad996a8b84ddba2d65a7de4e98e5639e7a3",
+    "43375f842a70aba5ee46e63f84676e99f358688bba7f8eaf6f6c894ba7102d86",
     "us-residential-advisory",
     "test/defect-corpus/clearances/fridge-over-window-end.clean.arch",
   ],
   // RM9.21 (was 088fdf79)
   [
-    "176918d980e98910cfad266aecddcb490513aac7f4d50b13863d880f7c6effb1",
+    "a0491753b577da6832a46675e8f1bdcda95d5d274aae94b5e181f3fc5880bcd9",
     "us-residential-advisory",
     "test/defect-corpus/clearances/fridge-over-window.arch",
   ],
   // RM9.21 (was ca4625fe)
   [
-    "9a874978d77778566e2bc3918b1bf676a4702333d0253cebd3b5741ca5f6145f",
+    "d75e305981df86b8333184b1758e9cf89724ad7c8201a215e2096782a56be560",
     "us-residential-advisory",
     "test/defect-corpus/clearances/fridge-over-window.clean.arch",
   ],
   // RM9.21 (was f5cb7524)
   [
-    "ddf3ebbdef5afa8dc7d7266a19cb770a146f82d03449d841e138ca2db93a119b",
+    "322271f6fd6f1a5d2844d90b1b6edbd7181b90a2be451f031ebfed7f38357e05",
     "us-residential-advisory",
     "test/defect-corpus/clearances/garage-door-undersized.arch",
   ],
   // RM9.21 (was 59dc47d4)
   [
-    "39c56de71ed06db48a931cf4f4dc2ac5b7147768d3ff35816b4ddf5f10501942",
+    "e3b8169f08b4b251eb146fbbf02da3e774ebb2a29e1892052f90ad15fa808c59",
     "us-residential-advisory",
     "test/defect-corpus/clearances/garage-door-undersized.clean.arch",
   ],
   // RM9.21 (was c1fec755)
   [
-    "662711d289a9d89f60e4a4a6e18f47a593ca63c8219f99a10f5a194c2aeec4aa",
+    "7a2a359b7fd54c221159a8f4a5fbc709a7c7c4d38365832214162ab0d9804c08",
     "us-residential-advisory",
     "test/defect-corpus/clearances/garage-too-shallow.arch",
   ],
   // RM9.21 (was 59dc47d4)
   [
-    "39c56de71ed06db48a931cf4f4dc2ac5b7147768d3ff35816b4ddf5f10501942",
+    "e3b8169f08b4b251eb146fbbf02da3e774ebb2a29e1892052f90ad15fa808c59",
     "us-residential-advisory",
     "test/defect-corpus/clearances/garage-too-shallow.clean.arch",
   ],
   // RM9.21 (was 5b5d1d04)
   [
-    "97633da92b6d560f02dd8bf4a18d25635fbc7c5871039c756a10225c365101a3",
+    "5c66e959436897ec5af3cc827ef7f292efca5df587d5a0334cd3b60abc024d0b",
     "us-residential-advisory",
     "test/defect-corpus/clearances/hob-against-fridge.arch",
   ],
   // RM9.21 (was 59bb526a)
   [
-    "43e9325e7841c965468ca220b29d93a06e0ae4b213767e578a9f3fa7e68d6655",
+    "ccc9c3f7a14ab599b0f469cc36b71868ea71a6d0964bd83dd4f1490fae45c9ff",
     "us-residential-advisory",
     "test/defect-corpus/clearances/hob-against-fridge.clean.arch",
   ],
   // RM9.21 (was 783b758f)
   [
-    "359f16ecaf4ec673e82fbebf451d4ed6ddc20c949be67e8428e6fef1f8bbc93e",
+    "6f42d387d0a02fd0aec2f610657c59343d7e1da031cdbb3cfeca4bf56b7592c2",
     "us-residential-advisory",
     "test/defect-corpus/clearances/hob-under-window.arch",
   ],
   // RM9.21 (was 9e9a55df)
   [
-    "50ec3145b0c79c6c2b1d1648b2df656add93996692c90cc4f3689971f53c15aa",
+    "1f89048f3ce37b6fae1abc1b5fdf9e5881958233702452c23e783471eb5e41d4",
     "us-residential-advisory",
     "test/defect-corpus/clearances/hob-under-window.clean.arch",
   ],
   // RM9.21 (was 7da5a523)
   [
-    "007a5531ef4962eb564554d66dadce48e7a580c58d3e532fb981d7c98cfacb61",
+    "e8ea1104c4c6b05fa8c46335d4ba5bd6539a40fac4c822a253a61e05f5b47214",
     "us-residential-advisory",
     "test/defect-corpus/clearances/leaf-across-doorway.arch",
   ],
   // RM9.21 (was 3d3617de)
   [
-    "1ad02cfaf2fb912098ac96060f79908e7271c6a26dd9a29ec66e74d24672ad4b",
+    "1cc03b517baa48f837bd74427dfa1ec7ed59c5a191dbe44fa489455973fa6705",
     "us-residential-advisory",
     "test/defect-corpus/clearances/leaf-across-doorway.clean.arch",
   ],
   // RM9.21 (was 44fb6529)
   [
-    "f98c7ee769c024a1b980613b5db2ed602181c9ea35d8c717d6e46cac1238adfa",
+    "6fac424558550883ab0f635db2acd61d127b271f43dfa5b928e1c305ce800208",
     "us-residential-advisory",
     "test/defect-corpus/clearances/masked-route-balcony-door.arch",
   ],
   // RM9.21 (was 4056a0d1)
   [
-    "cf4774f514f8dccb6ba8cfc7b02194033e72dd22a0b728dee73123790790037c",
+    "4016a20c258b6eccec256e52abdce6773619a60a5f8c4ce9f94d1158bcc6ec02",
     "us-residential-advisory",
     "test/defect-corpus/clearances/masked-route-balcony-door.clean.arch",
   ],
   // RM9.21 (was f53bdc44)
   [
-    "fbd61e6b346208835b508387f4bceb3e284edef0c39c4308ef7c2098ddeb0a97",
+    "f35153e75dcab726235ace319f3c2339dd828285e233eec685e4f8c033398971",
     "us-residential-advisory",
     "test/defect-corpus/clearances/masked-route-patio-door.arch",
   ],
   // RM9.21 (was 7df664c1)
   [
-    "8f4aef2f20a366e3532346152cefdb613b5e176436749ddedc147066587d076b",
+    "61d3fe148dbdcf36453789b67b2a3c553ae3f1fbe50d2e1a742da7cf1ef69bf8",
     "us-residential-advisory",
     "test/defect-corpus/clearances/masked-route-patio-door.clean.arch",
   ],
   // RM9.21 (was 2606a1a1)
   [
-    "dbc9be36f6cae0fd4a41629857534b88e8ffde7ab81faf3e4ea048b8c80cf371",
+    "25fae1612fd2763b25e8717038b8c8a5dfb815cf37ca6790eb15bb890f35a22f",
     "us-residential-advisory",
     "test/defect-corpus/clearances/seat-faces-wall.arch",
   ],
   // RM9.21 (was 41aa62ea)
   [
-    "59a7a6393e796cdd1939c8d4a3eefdae222affee03771ae0a14a8ba886fd7cef",
+    "843d0c5de6e4b31e14619f774454e75858994784f1fa28d37cf2524cd4baaeed",
     "us-residential-advisory",
     "test/defect-corpus/clearances/seat-faces-wall.clean.arch",
   ],
   // RM9.21 (was 574b22d1)
   [
-    "08345a4796c7af9794160398c07995929a2b489fd84138768485c16d1eec16bb",
+    "4484e4e810af5fb24eee34b1930632b4830add0edb38accfdf311433dedc2820",
     "us-residential-advisory",
     "test/defect-corpus/clearances/seat-facing-away.arch",
   ],
   // RM9.21 (was 64c08fc5)
   [
-    "972ffa80ff5ff2e6697032a730f43d7f7e5b274c3a6724f8d754a28940fb742f",
+    "c5f0744e48dee3532ebb81010d15537cb4470c253af4d86a5c9f45fa510f9292",
     "us-residential-advisory",
     "test/defect-corpus/clearances/seat-facing-away.clean.arch",
   ],
   // RM9.21 (was b02a2553)
   [
-    "18cde0ef59dc7f32049e2b7d3cbbe1816d4d77bb33958ea487f229fed7c07f20",
+    "dedbebeee81f80b17bdb9191093f23a5fe935eeb0ea106cd38f9f66f54c4a9e3",
     "us-residential-advisory",
     "test/defect-corpus/clearances/single-leaf-2400.arch",
   ],
   // RM9.21 (was 59dc47d4)
   [
-    "39c56de71ed06db48a931cf4f4dc2ac5b7147768d3ff35816b4ddf5f10501942",
+    "e3b8169f08b4b251eb146fbbf02da3e774ebb2a29e1892052f90ad15fa808c59",
     "us-residential-advisory",
     "test/defect-corpus/clearances/single-leaf-2400.clean.arch",
   ],
   // RM9.21 (was d32159b6)
   [
-    "e7813e176d30047ff6bc53d2d1d5985e22a0bf8923834562e0024196358aa07d",
+    "612d18d7d71b0412712fc1527b435658075c3299dabe3bf8693c00b5d0d5c2c4",
     "us-residential-advisory",
     "test/defect-corpus/clearances/sofa-l-transposed.arch",
   ],
   // RM9.21 (was b6cf8b29)
   [
-    "50641e154ea2162b3420b19c0df3e53e01b1952aa9c5c3245044d4241659c663",
+    "259c9f12260e0c8703d427db8cbb8a2e2d5f019cca791ce82d0c1aa08e32cd28",
     "us-residential-advisory",
     "test/defect-corpus/clearances/sofa-l-transposed.clean.arch",
   ],
   // RM9.21 (was 23ed9291)
   [
-    "83502c871f033b357c62f1cf263e8168aa6061b8a8a070a9077fe7a29c6f5cc6",
+    "238eb5c4ffeab315102e566a84d41475ace56a244716b4841ab83766bcd23393",
     "us-residential-advisory",
     "test/defect-corpus/clearances/sofa-transposed.arch",
   ],
   // RM9.21 (was 23ed9291)
   [
-    "83502c871f033b357c62f1cf263e8168aa6061b8a8a070a9077fe7a29c6f5cc6",
+    "238eb5c4ffeab315102e566a84d41475ace56a244716b4841ab83766bcd23393",
     "us-residential-advisory",
     "test/defect-corpus/clearances/sofa-transposed.clean.arch",
   ],
   // RM9.21 (was ac915b0d)
   [
-    "8c309a9867203b8d8cdf5a6c259fe17d26a81ae50fdd7304bec272383a942e74",
+    "8eb34b421a0eb86a6721827bcee35aadecbf14d8c5d093862c3e6e51fafd7cf4",
     "us-residential-advisory",
     "test/defect-corpus/clearances/wardrobe-faces-bed.arch",
   ],
   // RM9.21 (was ac915b0d)
   [
-    "8c309a9867203b8d8cdf5a6c259fe17d26a81ae50fdd7304bec272383a942e74",
+    "8eb34b421a0eb86a6721827bcee35aadecbf14d8c5d093862c3e6e51fafd7cf4",
     "us-residential-advisory",
     "test/defect-corpus/clearances/wardrobe-faces-bed.clean.arch",
   ],
   // RM9.21 (was 9740e741)
   [
-    "acbd89c1b6a82236d315b2be701c7090b79d927884ae842451a5ef942ccfe909",
+    "d4e54601277089f1a0205a5a0022666cc1d2b1e74a6821bc5dc14e1db887b2ff",
     "us-residential-advisory",
     "test/defect-corpus/clearances/wardrobe-front-550.arch",
   ],
   // RM9.21 (was 9740e741)
   [
-    "acbd89c1b6a82236d315b2be701c7090b79d927884ae842451a5ef942ccfe909",
+    "d4e54601277089f1a0205a5a0022666cc1d2b1e74a6821bc5dc14e1db887b2ff",
     "us-residential-advisory",
     "test/defect-corpus/clearances/wardrobe-front-550.clean.arch",
   ],
   // RM9.21 (was 1957a613)
   [
-    "2310814c8185d8f03603e4242d7515e650dba4d42cfd094fa2ddd5564def6ebe",
+    "aced8e86ef83bf36ff95739000c537fa5bd2bec4a1e0830f34efe10bff73faca",
     "us-residential-advisory",
     "test/defect-corpus/clearances/wc-centre-to-basin.arch",
   ],
   // RM9.21 (was 6da54ff5)
   [
-    "16e653103f2b3f6ed2c2320c7b3a922d33a825d8b41d822d8ac4209db6405468",
+    "0052c5d60a591d02c5bba1b5be1fef9a2475723130482f0924619f5dc12b0de6",
     "us-residential-advisory",
     "test/defect-corpus/clearances/wc-centre-to-basin.clean.arch",
   ],
   // RM9.21 (was f298146b)
   [
-    "e7daa0254fe364ced8e5e5441e28fc46e41617bb88889da7e46dee4f92dfe30b",
+    "33e07a43b2a2e0dd2cc4ea6f99e7363de951292fd66ac4f6da1d3353726c1dd9",
     "us-residential-advisory",
     "test/defect-corpus/clearances/wc-side-clearance.arch",
   ],
   // RM9.21 (was 0746524d)
   [
-    "d489637f91a35201299ebbda904ef6af6817399247cde6c7b11eda3b09b399d1",
+    "d09dfa318f81faa1ff3b14f8357e5e5c9b62d3c8f3f9a42c85745050b2c99571",
     "us-residential-advisory",
     "test/defect-corpus/clearances/wc-side-clearance.clean.arch",
   ],
   // RM9.21 (was 5bc56890)
   [
-    "a64fcf8c9f13bb4246400f1b8b814d15435c7af53c9a155c7cb7622220a884dc",
+    "3078b63a728faf7aabf15d840b11e34121e022b786a11f2e52ff4247b1b663fb",
     "us-residential-advisory",
     "test/defect-corpus/daylight/accessible-living-no-window.arch",
   ],
   // RM9.21 (was 80d765ce)
   [
-    "447bb4aa6c202c54086a09284c301d7fd441d9a224f284714b3f15aab7969453",
+    "16140cf9dc455609f0950f28b7ff58bb21fa0b3c232be3f45ab610ef6fe92934",
     "us-residential-advisory",
     "test/defect-corpus/daylight/accessible-living-no-window.clean.arch",
   ],
   // RM9.21 (was 70298496)
   [
-    "566d9731bdd0bf6b00bcba248de4b32b939d932705397322be513d745d735332",
+    "cb6a9ab628182997338c8ac5427488c073e168a4e375f5bdab8d4bdc38ab269c",
     "us-residential-advisory",
     "test/defect-corpus/daylight/bedroom-no-window.arch",
   ],
   // RM9.21 (was 0dc14b90)
   [
-    "442aa6347b0098d8d9151fa5475410a0e109eb99115481b841a527849d75fd9d",
+    "e73d08db3394502a60cba80d390842425b2c5d1a063e40546c75a6b5b9b9ed4b",
     "us-residential-advisory",
     "test/defect-corpus/daylight/bedroom-no-window.clean.arch",
   ],
   // RM9.21 (was 6760fde6)
   [
-    "3276a9712e85b486a5c421e14bddb7b11ec0fac59dce7a14aa3fe109b393a30d",
+    "8213fdde2a77d08a24bb66cae65dfe26d0278abccbec3870a536fe08f0253fbf",
     "us-residential-advisory",
     "test/defect-corpus/daylight/living-bay-no-window.arch",
   ],
   // RM9.21 (was b119a116)
   [
-    "6e48476ba3ba00829ca8e2c985b7f20ee4b33972ca1787d167206c58c3c37014",
+    "4d8108983e3eaa5aa9a3dd5fdf87952d70e947dd0a71b155ab5f2a69fce9b07f",
     "us-residential-advisory",
     "test/defect-corpus/daylight/living-bay-no-window.clean.arch",
   ],
   // RM9.21 (was a9d75c96)
   [
-    "f64e92ac18fd7f690e8d7b5e15c9d807a63bc78d371d932ce2e2d8b4fc7ba034",
+    "a5f930f8e0f5fa09f5cee3b2e9278f8a7007524322a04b310cf6d53a94b2b860",
     "us-residential-advisory",
     "test/defect-corpus/daylight/living-label-no-window.arch",
   ],
   // RM9.21 (was 802b7a3c)
   [
-    "1094f9b1e87144c78781e15508d27f82cb6c7c652ff1b0e5d008090ba2b92e6c",
+    "b53681a1a265981e71d17387bdafb2db5d5c3c81ebda7c130ceca1803bef1b1a",
     "us-residential-advisory",
     "test/defect-corpus/daylight/living-label-no-window.clean.arch",
   ],
   // RM9.21 (was b9f74580)
   [
-    "f75705e5f9a609106c9347300f010c373fc45632ae79d33c438bbc7972b64f26",
+    "dd907eefa7c1685c7bd589967f56fcea24834fadaf058d1e8f8fc7a10df09118",
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/bath-no-shower.arch",
   ],
   // RM9.21 (was 881732bf)
   [
-    "404926e1aa8bb6530795f30fc546d91435197cf94944163920980dd810465937",
+    "ccd53c24e52617b79ffd76371907ca1f6e3dd82fd2a44ae15604fa3e63db8b4b",
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/bath-no-shower.clean.arch",
   ],
   // RM9.21 (was ce132198)
   [
-    "aadfec419ac9f9a215f7eedbfdaf949fef3a9cb216ea23582fdc0303ede06704",
+    "25c4fee0df577965326ca5c57eb24878a7855db772c26137d4e4b8de76c1beff",
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/bath-wc-no-basin.arch",
   ],
   // RM9.21 (was b5cb22dd)
   [
-    "eb077b8792966799dc5395a9b6ee428c6c928580b1060a7b8e650f34d31da647",
+    "481f0e4325a9cca863c519e1d0f6b4dc01713ed826a719c9c71d57496970cfe2",
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/bath-wc-no-basin.clean.arch",
   ],
   // RM9.21 (was a3be1d73)
   [
-    "90adaa348431163001cca2df90dca437baf766cd8ec74ff266555583a9a9b06d",
+    "37f66a13132cd6bb9e3d718ab8eff3311ac564d9540884f7e746dca46a6ebade",
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/bedroom-no-bed.arch",
   ],
   // RM9.21 (was f59f585f)
   [
-    "ba170da74919daa55f98bb63ebb1e6b1c22ffb85dc7ff0d120ccf07a6daf8e87",
+    "8910f5f921db876781294cfe7e518a1c0ff55e475edaa78adcc900b99353d3ad",
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/bedroom-no-bed.clean.arch",
   ],
   // RM9.21 (was 81e8ad54)
   [
-    "3a270d0b4dd28d429a7892bc43f37f91470296121ce718b35fb43dfd3a8ead1d",
+    "f4bf9a84a1538ae0136eb08076458a6599378e3cb2dc298414e285862ff4db5b",
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/desk-nook-no-desk.arch",
   ],
   // RM9.21 (was fdcb9bf7)
   [
-    "8be4ea8c61dd0b481a283fed77e7efc06fd9b69cb17ebbca834d731f6b72a59c",
+    "624d9213ab96c95e73e1ae92084074dcaa1067b3f09c72ec8e3438816f8bd999",
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/desk-nook-no-desk.clean.arch",
   ],
   // RM9.21 (was a71fada0)
   [
-    "9d61ceedbb5cdd34d5b6541a8337b8f46b1c36f8ec84e68c04b187d0111ddf55",
+    "39cb43c4e87fb899f7c38fffded69580b96a242e551addf4fff7d28452c93e42",
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/dining-no-table.arch",
   ],
   // RM9.21 (was 021174d7)
   [
-    "cc55df1140de2b5439e5b3d48bae77b089cb91975b91ae7ec7b9630d8643f6f0",
+    "f563c0bbfb35ebf1237f2b0fad429c17dc2139ef598afeadc63a03de00b9d408",
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/dining-no-table.clean.arch",
   ],
   // RM9.21 (was 2ed86701)
   [
-    "21b711b3363b30d861bad944ef95ad0312d2ae5124b06361668a3440141756b7",
+    "7c16ce470fc79b7fc3c61f677e3361dd1fa43787051b847073f05831cf70c4ca",
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/kitchen-no-worktop.arch",
   ],
   // RM9.21 (was f4d5e8e3)
   [
-    "8836317e14f8e15b160cbe76fa998aed55a0722eb76470ac874e602d14031597",
+    "e9f75ed8ffda20de28c92b74662398e52cc6814f03cbf65ea0924c3b3a490a2b",
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/kitchen-no-worktop.clean.arch",
   ],
   // RM9.21 (was c13c3cc9)
   [
-    "4662d152e0bc9f59eef02e018ff40db6adf7195b59e931b93cee0876e206a520",
+    "de9cba5791f5387ca051b8b3c16bb2e193d6973b1cfbccbed76b7ee2c35f3f06",
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/servery-no-sink.arch",
   ],
   // RM9.21 (was 56b73cf8)
   [
-    "ffe9f3cfdc5e30069a0811f31c6c01cdc94b26272ddeba20cd6e03c830dcc15a",
+    "e712ffef8f3b51eb09fa0ef1adcca01bd640130ef1f202d9c40d71b0c3f1a8c6",
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/servery-no-sink.clean.arch",
   ],
   // RM9.21 (was 0039c2da)
   [
-    "35d418cac4d9f32f2bd95b4814c608a67b612ff85bd27180d98bba6266bfa2a2",
+    "b7b514a4470c1a9baab2388643e839fbad72300d8f9609d283394336649801a2",
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/table-no-chairs.arch",
   ],
   // RM9.21 (was 906e4a85)
   [
-    "5ae8028c2716f0882da254fe159661a56e0e7b5341772b55fbd4e8dd5d3c11a8",
+    "a083e98054191927d12242c841fd6183adb3621b742cf4e8b3b9de02079486fb",
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/table-no-chairs.clean.arch",
   ],
   // RM9.21 (was f285c68d)
   [
-    "e34576012b13b69e0a00162302a832d7082180d213bcf9de9322d5328974253b",
+    "a5ecf6805f6f4bcd83920c80b1a4b0dec3862d01c44fb62f0f81cbc6cab11eb8",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/bifold-overlaps-window.arch",
   ],
   // RM9.21 (was d5e0d623)
   [
-    "f2163110715a54062036ca5452cfdde18199e76e8a725721bed6e4a76ac63477",
+    "08b776487cbcf02872c28cbddff2992441927d26740c8af1275b6f1bee8cff97",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/bifold-overlaps-window.clean.arch",
   ],
   // RM9.21 (was 363ac596)
   [
-    "fb9fee7da9029dca02ce3bc4b0ed5ab6f960dbc5c28298e01d77c9c486594d22",
+    "73e781381a4d77e288de2ec13b84010eef40e01bb3ac4f784b9b96b802403938",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-fills-gap.arch",
   ],
   // RM9.21 (was f64730a0)
   [
-    "07ddcbe3b1d402c6d9f66b4a7ea913d2d198b92676ab9e2b520827e219ce39c8",
+    "61bb0b6bbf4b59f8c6bf9d20613662a2fd6aeee8615b848320d17a0beef5e659",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-fills-gap.clean.arch",
   ],
   // RM9.21 (was 0bc98ede)
   [
-    "80e1841631ed8631430bdcf888f6cd48c7b5abee77a954378d35478732b6565e",
+    "96363c8e95571af3992e0a408b0d731f42b726c3414a1e76e55ef453b0aeb750",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-jamb-50-from-tee.arch",
   ],
   // RM9.21 (was 05dd7403)
   [
-    "fc8acb7d12a7c5ef2b146ff31089cec1f448989fcb662c784b8cd65cd73e8af5",
+    "69d2f2ccdaf0fd6ff581a49571af64c18968e1bcaca5da6ee0ecd89dd3b7ad17",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-jamb-50-from-tee.clean.arch",
   ],
   // RM9.21 (was 0d98b108)
   [
-    "b504814e3c59df37bd3b02df6f39cf505f5ede8e70ce72af751b9766b6e09b83",
+    "85c20dd017ae41b47dd5386ede8b7a35393e1aa94c2c9526b797825fb7dbc16e",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-near-l-corner.arch",
   ],
   // RM9.21 (was a28cb4ee)
   [
-    "ca2962ad2069900c115c56e38d175eccf73b2e659d418d7490eb8784914ac63f",
+    "b15d2b72b03d5afc3214606fb83625258ae0bd095e21b914e431eaec94c837d7",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-near-l-corner.clean.arch",
   ],
   // RM9.21 (was aba0c203)
   [
-    "4097fdb57861249f4ae81737ac4415edc06b4bfec88b13c7e09b59fe92179d42",
+    "d2729ecfd571340e6d3447fc9d1817fce83a08419209df6d2809ad51c5f95249",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-notches-tee-wall.arch",
   ],
   // RM9.21 (was 444131d4)
   [
-    "0e43c951d8325e072dc8b2eea1373d81bf2952186804f7ce932b7efa059baae3",
+    "b0df9bf9f4e4f3bd16c0c291b5d66fa677f3148de26fa0b433af782adca1d713",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-notches-tee-wall.clean.arch",
   ],
   // RM9.21 (was a9a6da85)
   [
-    "95f6bd597f35f90fbc4b4f9cc23b30bcd34052434529d9f49a607241b9efdd5e",
+    "d55e19542c53e25ceb332c53353439ec316c06fc8ab627a863c60a07a1894f16",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-on-exterior-tee.arch",
   ],
   // RM9.21 (was 173fc286)
   [
-    "737caa940804ec027803dda77ea66787705684d98e878a601382639f6509f0dc",
+    "78e72ea7a9765b3af776bb617734f9e6f744c125fe26ee4a497e7c1f1f4294a3",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-on-exterior-tee.clean.arch",
   ],
   // RM9.21 (was b2c0b026)
   [
-    "35641a09bafa8b9c44c9a54105e0507c9896fb7a522399ac7b4baf223c7e1a1f",
+    "d49f5eb3c05fcb2b640fd0f6cffe60cdc799ff537bd88b254a0a9239a8987470",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-window-overlap-chamfer.arch",
   ],
   // RM9.21 (was e43b4379)
   [
-    "f95dfd5266c77cc11c9056dab99c256d6a8acc8ab867ea067f727e9c0d17ed14",
+    "f71323e35221f7f7ace4249d625a1b756bfdca58d6da9b6568608b3ce8116b53",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/door-window-overlap-chamfer.clean.arch",
   ],
   // RM9.21 (was a4b45ca5)
   [
-    "f08ac8c9746ec7aad05592cb6e59cd1eea436407bfc770a8e77e3176a5325464",
+    "2cfa18ef64519dfd56bdb0994fe252e46af54be184a71b74bbf3f19e32b61213",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/double-leaf-pier-chamfer.arch",
   ],
   // RM9.21 (was 619f08d9)
   [
-    "0636f83a097e3995da2089b1e0feecddfc3e2e93c73899bb13e4a740d2f0d84f",
+    "fb5f577a58a42fd37644c2eda2b624e1edac91b4bf355f1a9c228ba4f3e3f706",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/double-leaf-pier-chamfer.clean.arch",
   ],
   // RM9.21 (was 6d4d8dd6)
   [
-    "1dd43f6b9f7873a44f643c8394660f9b9944e7de15e2179c9261e2f7b9a0af53",
+    "a9c5b4360e6f1b916c09ef24b65814f013645fe0baf70db02806ff40b0bc8ccb",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/fa-door-across-tee.arch",
   ],
   // RM9.21 (was aa75da7f)
   [
-    "de901f2f45383c41d563317e45d3400dc30262befbeed054acbb0eaef42b7e49",
+    "b6c26a43053d7d7d4226d125198f009a1ab2f440f27ffae191454f7e06c4a3bf",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/fa-door-across-tee.clean.arch",
   ],
   // RM9.21 (was 494697d1)
   [
-    "e6e8aca5e9cced1435fa4cf2ea2d5dd1f9a2066a8764a2944cb719697eb8eb6c",
+    "5b2866717863449198a40e45e448955a73d9a30fca11acf7c8b885e001a7c7b6",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.arch",
   ],
   // RM9.21 (was 532441e2)
   [
-    "71550b34a288ef379ae37a91bf7995e1b19af2b5d279de7659204849d13b11b6",
+    "6db43d56c4c27e3a8a08031cb1ad142f13f8d05aad1b2135d5d32ee328437c5b",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.clean.arch",
   ],
   // RM9.21 (was 9bdb2831)
   [
-    "c6095fee9bec731e2c55d7986c88e437fe9e1b0e0fa074d3954241d952bdc5ba",
+    "4a4335e7c3eb1b39b9a113ed40927ae80f1b2caecd1a2f102877bd3897daa465",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/opening-between-two-tees.arch",
   ],
   // RM9.21 (was 8ccd42b1)
   [
-    "a637b41d029257e1df56bee8ebd1386532219841cfa9f598fb237f22aaa6b275",
+    "12e95c9b41a6cca787ff5c6c9d5038435de7361e8e355173a2c9999bb8c2a3ed",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/opening-between-two-tees.clean.arch",
   ],
   // RM9.21 (was a031f4ab)
   [
-    "75619a98b32dd034ffaab43a0798b21aeea9c7cc36954a3fefa01d4150f1c272",
+    "26d67cfd7c05a3b97953ec9f2d7094e324cc48c711626e81268f17516cd187d1",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/opening-crossed-by-partition.arch",
   ],
   // RM9.21 (was 59e3a74f)
   [
-    "114ecc124fe3ef62eb7c38f6f819089d1c4847a0305c0811087f0ebdf850bb9b",
+    "dcacc4a3ca31aacda648c8887bc8f7d86cfb3c7ab42976e6eafc60880ba64261",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/opening-crossed-by-partition.clean.arch",
   ],
   // RM9.21 (was 6db50984)
   [
-    "9711b066c064d2b244b7b3720c75352b921c7e62de10ececba03413dc8e3ae89",
+    "a6b3aa4eac2f2a2e6443769e8ddc0454f8822790cc9d1880bea365de6540e561",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/wc-window-crossed-by-partition.arch",
   ],
   // RM9.21 (was c4376de7)
   [
-    "f2a608313ecf2745d561dea05a98e3a2309d7bd9cfcaa082b6f45f2f8094688e",
+    "262090a7f837c47d6fe281793c512c57fec6c4766036d2c51ac897ea72acfea9",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/wc-window-crossed-by-partition.clean.arch",
   ],
   // RM9.21 (was 19f26a5a)
   [
-    "558435b6f8bada45517896a1040ad73fea957ba50dbc271cdba6860dd6aa8dd4",
+    "96c89f1d81e6e8f17c58d030514965cb93ff5809d7ae4c4445b27cdb478af211",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/window-overlaps-door.arch",
   ],
   // RM9.21 (was 1a2b7cb0)
   [
-    "e99196dd8bfc6ab4cfac076de9bac2bb4c34eecace6d5d138c148932f6c00376",
+    "676c8f5337bcc18b7758c0e7191f1a3319342100135ccaf75b966db45ce5168b",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/window-overlaps-door.clean.arch",
   ],
   // RM9.21 (was 0272a4c7)
   [
-    "e92eb217cdc551cb6ee66256c671183db4ab1b3f95f02c9415eef32ec0406d34",
+    "7f6da0cd6f0954f8938ff17c23d6600e83880b0b9a7479233429b858e01f83f6",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/window-past-corner.arch",
   ],
   // RM9.21 (was 0fd5031f)
   [
-    "159744c122d39726ada9e75dfb4db18b091603eefaa92badeb8d9ec3352fd775",
+    "ff52f87ba0ce659c4d4cb1963cf69937e4fea67618f08c0ac4d370fcfb02c700",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/window-past-corner.clean.arch",
   ],
   // RM9.21 (was 8d53abb7)
   [
-    "70aa18520b535d591f762e36192e40061122c44a8f7eaddbed0ba811c5f21f49",
+    "08df53aee1aed7f25e717387ca6a4c771ec83e28b96cc85a774cb27d38c87488",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/window-straddles-tee.arch",
   ],
   // RM9.21 (was b8386d00)
   [
-    "fed24d8e7f5a8a36f271da2954336cf17f7d57292352e519b4e0b8d1461647dd",
+    "8255f2da095dda386774d98b584fada50c6b68a1847ec460c7c00f3f2eba48da",
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/window-straddles-tee.clean.arch",
   ],
   // RM9.21 (was 74b3c2f3)
   [
-    "9e48e6a03ae9785fe9e4e1e803f9bf4c38360a3b2b5b5d45c00e73dfef37e274",
+    "45a96ecb95bf1b98c1a571af925af9b332f2bf0cd9b9d1e1e99abc00d9d04bf1",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/bath-open-side.arch",
   ],
   // RM9.21 (was 740e25d3)
   [
-    "63942d6aae697c3467ebadcf74146e7513d5a90ea4fd235849982c3ff123d2e4",
+    "6bba33d294737fed89f4fdcec3e204120d6d0c6c3eefd3d669aa96ff1f7a9fda",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/bath-open-side.clean.arch",
   ],
   // RM9.21 (was be1496e5)
   [
-    "0cda32c638b213a4bfac1fb3a8d6929cd7426ea4bb21b4dba42313fd49aa2c3a",
+    "e3bf044430c24f722e7a318dfbae07248c2455a5c93aa43866fd3a25f4c93b2b",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/bow-strip-unassigned.arch",
   ],
   // RM9.21 (was d5cde367)
   [
-    "3ac47baf3af55a0b6c55942698e53a2f2e0f0e035367c6fb33ff46a7fd68d980",
+    "7f6faddd1339045e8daa11fee7fc51cf24aebdc225cd108bb388aa8b0a2b6fb3",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/bow-strip-unassigned.clean.arch",
   ],
   // RM9.21 (was 38c8390b)
   [
-    "f9fc9ec4b2f2c715afae32902e41b61f5f3b49b44131f588291e8a7572f568eb",
+    "f4dfdb805253bdfac99673aa0e46340cc88ac6c9bcce5707a56686f220db8829",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/exterior-ring-open.arch",
   ],
   // RM9.21 (was f8907743)
   [
-    "7a60b2beb2d76691193c6156b55315720e449a17c1080ba43aa884c6a72a9b97",
+    "e1baa6f981f38921765a10ae66459a431b64567849d70e1f4e8a14f8a67c2cfa",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/exterior-ring-open.clean.arch",
   ],
   // RM9.21 (was e6b1e074)
   [
-    "7f4b70171f2a33c64ad196960a7e6a99ed1aa40b09a82911be0b9956890cb787",
+    "7f384abeded4fa3329f88de31549e22f76e63c0dc853aad131f7426a9dfc7d15",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/fa-no-wall-living-bedrooms.arch",
   ],
   // RM9.21 (was 95d6b27e)
   [
-    "3502ad3a06917e4b23218347f38404a4becdaa47d300ee5c3db03a25b9e748f7",
+    "c597120d31396d35d5cc3710ef36b671396352bdcf651313f6b1aa9087a0f8d7",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/fa-no-wall-living-bedrooms.clean.arch",
   ],
   // RM9.21 (was 093a4b25)
   [
-    "79d09344e0354b72dd04f35694a58b983d854744c89e44aca9aa85e641cae913",
+    "014392916572efc6f1b88a904984830b766649f723723cf07ecb5a10806aa76f",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/room-past-shell.arch",
   ],
   // RM9.21 (was f8907743)
   [
-    "7a60b2beb2d76691193c6156b55315720e449a17c1080ba43aa884c6a72a9b97",
+    "e1baa6f981f38921765a10ae66459a431b64567849d70e1f4e8a14f8a67c2cfa",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/room-past-shell.clean.arch",
   ],
   // RM9.21 (was 5aa8ab9e)
   [
-    "779d11310abd06f745e671656e36a107dc81c1b2bec7474175d546f93ed18579",
+    "0b91767a8916cc3b0bf8308208cea81660acb0cabdf667a745bf0343b5441ef0",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/round-snug-unassigned.arch",
   ],
   // RM9.21 (was c207a369)
   [
-    "cc1bd39a042ec9e18ce92c8a31f3b932b26360edef4a3d5a15fd730fc81b1286",
+    "4c2776fc1ada14af3d46c5e23198d9dcd599cb2fbad403bac42837fa08e2adef",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/round-snug-unassigned.clean.arch",
   ],
   // RM9.21 (was c9934a89)
   [
-    "03bbc9c64c0fa104f3c3eb14c5b97acf5f9bd5d22126d2ab87f9d9d9aac1782c",
+    "4b96c6d5b002cdf27775e66e87db97f02acfd273c4043f8ab3cd913ce29e8f5d",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/wall-end-short-derived.arch",
   ],
   // RM9.21 (was de5e6dc6)
   [
-    "37e90553d1d7c48989743b13f6cb612fc93326a37253701561b172fea6be9701",
+    "71cfd7d55b8186696f1a0d02256465e169c2d75c9fb0fc85257d5a867274f577",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/wall-end-short-derived.clean.arch",
   ],
   // RM9.21 (was 5b88cd74)
   [
-    "8501d91adbc1a463c1e18ae6f309ab986c0baa50d4866d7cbe29534d2073e97d",
+    "f73016ef43892d71a44d0429de637ea77b4d5369a5b740405623e3d77cc94a0d",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/wall-end-short.arch",
   ],
   // RM9.21 (was f8907743)
   [
-    "7a60b2beb2d76691193c6156b55315720e449a17c1080ba43aa884c6a72a9b97",
+    "e1baa6f981f38921765a10ae66459a431b64567849d70e1f4e8a14f8a67c2cfa",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/wall-end-short.clean.arch",
   ],
   // RM9.21 (was c61a3768)
   [
-    "7cc6cd8897db8e671ac9ef9cb6e981125365353713d3d75ea921139ac756e6d6",
+    "06da73aab2eb08b037e32086cc1dcf8ecea334e0c424d29abb842ce74c0191dd",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.arch",
   ],
   // RM9.21 (was 0210424c)
   [
-    "87757217d2d73ef302de79025e2f66f31a6b93c35d53d0f12576c819b08799bc",
+    "d5ab43d1b1a60247bafecd9a51438c3de67dbe4200e344eff940de02e6e2393d",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.clean.arch",
   ],
   // RM9.21 (was 0b0366c3)
   [
-    "56e99912e7a3dbbb35890259d357b6eedefaea6da5a619dd03ac9fa399006d76",
+    "72a3d6c3a221834a647ece14e42ff0a363c85e82dd533c8be58f6a8d9c55a90a",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/door-onto-flank.arch",
   ],
   // RM9.21 (was 57f97bf7)
   [
-    "a3a1c7d81f048630c743432c87a223c75adb45c7ab137694f6df36446bd2a181",
+    "64d979bf4385b2b033b81828ce842177eddc36ac4866d21845150664896f773d",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/door-onto-flank.clean.arch",
   ],
   // RM9.21 (was 99bab858)
   [
-    "893520a2e2d1fe83df73a75478bbd2a41e679d210e640bae48cce2b1597ee08d",
+    "27e78289b6cdc464292db3a8659a8432a291fe7a150d366a80b7c274a9559bce",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/foot-against-partition.arch",
   ],
   // RM9.21 (was d5350ae3)
   [
-    "f1358e3e06c147824c917696f8f896b494613b9bcc269717298c527e59932ff5",
+    "f2447089ef7eb44655f7061bf018d0e9745fb87fde8ae658791d1851cec7e7a5",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/foot-against-partition.clean.arch",
   ],
   // RM9.21 (was 01e6a1ac)
   [
-    "3d6137245ad2d5f2886fda8611a5f3a4373315410f2bc0fee758918969d44f8a",
+    "f1ca566ad9b16d94d0bdda19348591b7e8faaf1ff80f1b5f35b965f3ad195a6e",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/furniture-on-flight.arch",
   ],
   // RM9.21 (was 02bd3c0b)
   [
-    "08f9ad9f439e56acda9f467d6f4d9fcfaa50ae378a81d214a7f91f120cb2db09",
+    "abdf9390453269dd2a96e420f48b7f58f9ba715eb2b63d0d2658210fed8a491f",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/furniture-on-flight.clean.arch",
   ],
   // RM9.21 (was e7666da1)
   [
-    "9ca0ba349de7bcbf6deead43673482ccc1f05a8a4a2e6803af4d3cf2051fce6e",
+    "1cc365f587cedb3d2e33de8605d88c47909f8a2599f80eb05d320149b9a4b54a",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/furniture-on-landing.arch",
   ],
   // RM9.21 (was 59dc47d4)
   [
-    "39c56de71ed06db48a931cf4f4dc2ac5b7147768d3ff35816b4ddf5f10501942",
+    "e3b8169f08b4b251eb146fbbf02da3e774ebb2a29e1892052f90ad15fa808c59",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/furniture-on-landing.clean.arch",
   ],
   // RM9.21 (was 1b488912)
   [
-    "200afc561951c78c9e4289dfe12888909ef695021d28702841d89a5371652884",
+    "39d28c16edddfe5366f23818a8535a7c2404da6a4ac934d551a747f9d73ccaf1",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/head-against-wall.arch",
   ],
   // RM9.21 (was b3bf9b08)
   [
-    "df1293797b6e17dd7ec2fb9fccf732c2d2e018d01afc69bc19ff6b4c1ffbdc75",
+    "2672cb8b50af8225e1db0092257b9060fbdad93453e0c7bdff7dc7831ad0a8c3",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/head-against-wall.clean.arch",
   ],
   // RM9.21 (was a7570171)
   [
-    "1a2310c177ddb9f736b81fa65f7df15c876efb49c249dda924a3af4685f794fd",
+    "9771d64f1713e4463437d2d2779c9241bc280f49432077e83b472167e75bbfbe",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/no-void-at-head.arch",
   ],
   // RM9.21 (was 816609de)
   [
-    "84ae102498a1513a47690032732993a91ecd7e5b793ce305c18b996cc6a2f5e2",
+    "6f84fc9e36081645f3fee1b8f8c1b67f13bf9d7e87f49e58dac07a34c8bbb66d",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/no-void-at-head.clean.arch",
   ],
   // RM9.21 (was 27345e0e)
   [
-    "e2a956686672ad37e47bf1a007ad5f5091ad885ebca94c913f07f946412be51f",
+    "ccf08d6797cbf1cb5494c31ed9ad8f0e4c569d39a8bd46c5faf5b92007ebc20a",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/riser-too-high.arch",
   ],
   // RM9.21 (was b5636705)
   [
-    "029d23ab5bfd10ce5075620fb80aaff9097f2d448071df458e1079b42aec7b3c",
+    "66fc84645db559ebb54e86cf83701a132e259b8c0dbdbafd4353fd31d040277f",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/riser-too-high.clean.arch",
   ],
   // RM9.21 (was 50ea42fa)
   [
-    "e23ce7012043f6d4dca43940b744601c345d04fe4b9c1e215dd4d5d4cf3ed6b3",
+    "fbcd21933830310f0989d72b7419d63616874c037b46c535f0e33efabfa82cc6",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/shaft-footprint-mismatch.arch",
   ],
   // RM9.21 (was b3bf9b08)
   [
-    "df1293797b6e17dd7ec2fb9fccf732c2d2e018d01afc69bc19ff6b4c1ffbdc75",
+    "2672cb8b50af8225e1db0092257b9060fbdad93453e0c7bdff7dc7831ad0a8c3",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/shaft-footprint-mismatch.clean.arch",
   ],
   // RM9.21 (was c75b5273)
   [
-    "5e6df929ff1cc68ac6ef0caf2f4a19995051442b00ff632a9f5c10c1734f4de9",
+    "f7868b2a12d53f6be86f9c2207ef901e99d01f9ff7547535fe132293cfe8a998",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/stair-too-steep.arch",
   ],
   // RM9.21 (was b9e6d5fb)
   [
-    "068d370ec307dc2e0e2f980fa708ca79b39be5303bac05245b60193c286982ea",
+    "3f2d7749f6b338d8e5d9b2efc88d02c8b914a8106aa958c5718f50939d6ef4e2",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/stair-too-steep.clean.arch",
   ],
   // RM9.21 (was a027688f)
   [
-    "50f247d33224e4ce32f86fc8d33d7ab1038c23224c93bef5268e1797c1baf879",
+    "10c1489e690d5d03bc89c1346424e6416556a3328e02b055429086f7e1d2ce89",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/swing-at-stair-foot.arch",
   ],
   // RM9.21 (was 675efb6c)
   [
-    "8c85c273005c195ddd00dc5c2560716cd72d68c2b47054e4c3e757fefd8d4190",
+    "49361238be933d6d5a9457e63e96d257cffe0b4a8dd1864b2d47841eee3bbbc8",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch",
   ],
   // RM9.21 (was 6400bab0)
   [
-    "f7856ba4a7fff2844fba8c47b864ca4aa9625267da2e4f6d9a1acf474fa9c3f6",
+    "24b139b5df5fce6f8186f113e5987f7f33c4e6eb66e5b3e7234881d82a239b7f",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/swing-over-stair.arch",
   ],
   // RM9.21 (was 8147c38a)
   [
-    "3c45528a23c1255009dfbed26ac4c5b7f7785b3959b3eb322e6256a5b0275c80",
+    "b2d14eb898d57b44c960218ac0cf89f9ad71f194dadd8de4c3e25f1dc996b45b",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/swing-over-stair.clean.arch",
   ],
   // RM9.21 (was 0a12fcd9)
   [
-    "6f1c72108d7e255359dbf5a16579a9db3d4b6462b30889253e7306267f7700ac",
+    "bd5241cd2b757924822a3c6a87ca3befc944324c339a2d9a6635c24596a72e8b",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/void-at-stair-head.arch",
   ],
   // RM9.21 (was 84115946)
   [
-    "4d0a27c021415e75255a05171fd3975aee477de0653dd557b47c2ac8794a590b",
+    "a3de2b70708b88aa69d8f2db450d3d00ca4803eb7d6eff1c0af87c702380c203",
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/void-at-stair-head.clean.arch",
   ],
   // RM9.21 (was e9318466)
   [
-    "c5a032e4f6c29cab86f96e7d12e93737286f495351ae842fa4a95e6ed9d4afc6",
+    "8976578bf11aa6840c7ebab4af8dccffd2fc1864b4cea338058f08fba51819a2",
     "us-residential-advisory",
     "test/taste-corpus/r11-kitchen-off-hall.arch",
   ],
   // RM9.21 (was eaf96e97)
   [
-    "40356fa228cf888092f2a61983bdbe4173141d253a0c99bbc1dd2c760772b833",
+    "cee704e33c522b37e9dc39b5aeb9542b06f77b0c8af33eb2421ad7bbf63becf6",
     "us-residential-advisory",
     "test/taste-corpus/r11-kitchen-off-hall.good.arch",
   ],
   // RM9.21 (was 98cd4935)
   [
-    "c2a05bc41ed0878a1e1b33c278a1c96f06aa83c502fd453386964a2a14782960",
+    "037ca75a917f0ac5175a1fb1fc6e5793e067024f9dfbd5646d0df0f308fd86fd",
     "us-residential-advisory",
     "test/taste-corpus/r12-single-aspect.arch",
   ],
   // RM9.21 (was fc9b0b0e)
   [
-    "54dd889ba196f1c244f407dc54e80c38baf146397f24820a508dbd95c53dbfd3",
+    "ee106fb4d123090b821db3fa2b84b5d5dc7e444b91f4936799874e06e2890c0c",
     "us-residential-advisory",
     "test/taste-corpus/r12-single-aspect.good.arch",
   ],
   // RM9.21 (was a684d90f)
   [
-    "ed9dae113c06b24a564ae0e2af454b5f055085fa8c66f6fc5d4021468753f827",
+    "3ad8732c82470342858350bdc694980e24d39087f1a1106c0cf4d82024783544",
     "us-residential-advisory",
     "test/taste-corpus/r14-living-off-to-one-side.arch",
   ],
   // RM9.21 (was f26e2381)
   [
-    "e269297ae79623ede077ddf41437232d16e7c518ff75a0a0a4314d36b198847b",
+    "1eab21aadc46c61ec253eda780ee0e401d0989beecac25761a371e090a7dc5e0",
     "us-residential-advisory",
     "test/taste-corpus/r14-living-off-to-one-side.good.arch",
   ],
   // RM9.21 (was 79cbc113)
   [
-    "b958e6da73a06a5d6c060d06a939f5cd9f635e0bac009904582bf0fcd3ede728",
+    "09045a4295259ff930371d183cf0b78b3753b9dafdde96c953a12c9aac8b7531",
     "us-residential-advisory",
     "test/taste-corpus/r15-bedroom-off-living.arch",
   ],
   // RM9.21 (was 35722c61)
   [
-    "60a382eda9c582c2152441f970151821d70ceef59d5355d52558486fbb15e324",
+    "213b813e6a13b325ff7960c6bc8be5a04aace69117efb646efb69bdc7d1f1644",
     "us-residential-advisory",
     "test/taste-corpus/r15-bedroom-off-living.good.arch",
   ],
   // RM9.21 (was c05ba9f8)
   [
-    "6d8a542d5c640c59296dffd589661c39901b4086ed7ea3c9e3242e98dae1eaeb",
+    "7f39eb6d89575f1879ba93c76b7d6c37cc9f2194d2ca22f99ffd16634f4833df",
     "us-residential-advisory",
     "test/taste-corpus/r16-door-mid-wall.arch",
   ],
   // RM9.21 (was 8007cfe2)
   [
-    "16057e311fcd585e7c55aeab4decf389e19420b5319df3f4cf7ac73c569ba6f8",
+    "382e0bd0a4dcbaed6a1938cf3a94540272e77743e9f5469e52c77c0ea61811df",
     "us-residential-advisory",
     "test/taste-corpus/r16-door-mid-wall.good.arch",
   ],
   // RM9.21 (was d81c23ac)
   [
-    "aa6b667e5c3b5e15aedb9fbfc3e5a308443ea5619250c04eb88356f15b8afc80",
+    "83cdd56c186f53f3ee7126307d8d72a46956882d3cd39491f87d2976432765dc",
     "us-residential-advisory",
     "test/taste-corpus/r17-staggered-partition.arch",
   ],
   // RM9.21 (was ba6f1d02)
   [
-    "62c141d62e10a9101cfd469b9b6b3ea50a4a1309e28180c6ef08181c83689630",
+    "3934c23153843356ccad9ee851592b5f12073c153752a58d2aa138c00645283d",
     "us-residential-advisory",
     "test/taste-corpus/r17-staggered-partition.good.arch",
   ],
   // RM9.21 (was 1649bb9e)
   [
-    "50456aba8d76c7b6a3e56ff007d66695de3328050e61ea925556dcf47d445d0e",
+    "4026b67a536d393a5d9da9bd6137ca9ad336a723cd9f4e34dd4e16baf5193feb",
     "us-residential-advisory",
     "test/taste-corpus/r18-l-shaped-bedroom.arch",
   ],
   // RM9.21 (was b1e8ff42)
   [
-    "23be29986a3eb35ef6c7270c8cf7ed2c9d4815361afabab003699cea6a6df05b",
+    "79b75adc440d0beb80a281e4e1df46dc79fc734ebe144566347ea60d1d7da15a",
     "us-residential-advisory",
     "test/taste-corpus/r18-l-shaped-bedroom.good.arch",
   ],
   // RM9.21 (was 99219aa6)
   [
-    "b461f8762ba339b3c7629a7d4e63ef4baa1efe9322a82f685a207e3c6c56c6db",
+    "ed14a4ac59c2f4a3c321f6873e7f9379aefb3789bbd09c6b441073489706d7c3",
     "us-residential-advisory",
     "test/taste-corpus/r20-bath-off-the-stack.arch",
   ],
   // RM9.21 (was 142d8db1)
   [
-    "683ae92ecd0519c8c114f171c31fa9f52bdc8dd5889efca3f06aadc6f63bc410",
+    "720f029a1445e7ddb9d9ec688ef16224d10056926adf4105798cad79e33e60b1",
     "us-residential-advisory",
     "test/taste-corpus/r20-bath-off-the-stack.good.arch",
   ],
   // RM9.21 (was b2bbc27f)
   [
-    "75a35cf40aefe82caae35a4e45b5c3398fa0f5849318cae03ab7595fce4abfd6",
+    "9fe96818eddaf3b828eb84ee1d26fd5cf44429f1f99dfb70d15cad12bfcdadb5",
     "us-residential-advisory",
     "test/taste-corpus/r3-living-behind-corridor.arch",
   ],
   // RM9.21 (was 386793c4)
   [
-    "c4852f6695ff280efdb1c8ef06daba49797fe5200bf269cbe11045471756f015",
+    "bb54ebb6e41a3f1c7063e881cb5320e840fb169145b649ca1c9355d12f9c3291",
     "us-residential-advisory",
     "test/taste-corpus/r3-living-behind-corridor.good.arch",
   ],
   // RM9.21 (was 2e477f55)
   [
-    "12653498c8bba4e5ce2227e5944297853022329bd5dc02bda9f9f38520a8e6d7",
+    "e22e2100b26b085b3f665a95e7c090c7091178d8efb14482c1a2cfdf81c97485",
     "us-residential-advisory",
     "test/taste-corpus/r38-door-into-kitchen.arch",
   ],
   // RM9.21 (was 4e141605)
   [
-    "621cbaec67f5f7fe2248b5cf6847a517ceaacd72e1a4da8a52553f4318e24ce0",
+    "26c4fb03554500556835aea6b8f22d2627a82e3319ed631a096f3602950bf10d",
     "us-residential-advisory",
     "test/taste-corpus/r38-door-into-kitchen.good.arch",
   ],
   // RM9.21 (was 95389045)
   [
-    "274c760e07465f89fefbd50dd448d27ae6ddcaa2145b3ea778be6a1955a6d24e",
+    "fb3540296c7bad2a528804c9bc6920ca13c9daad73d448667bc1443c4f56018a",
     "us-residential-advisory",
     "test/taste-corpus/r38-door-into-living.arch",
   ],
   // RM9.21 (was e1846187)
   [
-    "df9a47032290f33af73ce580fb5092324f275429f462bc7f84b5c2ed7fbb261d",
+    "a36f522eab8cac5de7d1024977cfd28d5bede70c6602f9a1b0b801fb503d98f5",
     "us-residential-advisory",
     "test/taste-corpus/r38-door-into-living.good.arch",
   ],
   // RM9.21 (new row)
   [
-    "621cbaec67f5f7fe2248b5cf6847a517ceaacd72e1a4da8a52553f4318e24ce0",
+    "26c4fb03554500556835aea6b8f22d2627a82e3319ed631a096f3602950bf10d",
     "us-residential-advisory",
     "test/taste-corpus/r39-equal-bedrooms.arch",
   ],
   // RM9.21 (new row)
   [
-    "a72380164252c1973f8d359b12f50a542050c1fdf545f890e9d9909c81bd70f2",
+    "c26d0ef27cc8c5b6eb92e97ad98ebc6f46379c06da0d58cf7922394569845052",
     "us-residential-advisory",
     "test/taste-corpus/r39-equal-bedrooms.good.arch",
   ],
   // RM9.21 (new row)
   [
-    "812ddb335c718fbcbdd6306d6e3ab16c1ca97dcb35583fd8c176f90be8f5fa64",
+    "5fe6c037ca3df9c349a75c65f793cc5205b605d293123fce87dc256dd2cfdc2a",
     "us-residential-advisory",
     "test/taste-corpus/r39-two-largest-bedrooms-equal.arch",
   ],
   // RM9.21 (new row)
   [
-    "2e58a150fe69e9702ba475945b3d47bdd970829661341758702cf807a27e506c",
+    "a6201a6df080edfa86d90d4ae8910fccf8b96f184448b1dfc9318af7770ce9b8",
     "us-residential-advisory",
     "test/taste-corpus/r39-two-largest-bedrooms-equal.good.arch",
   ],
   // RM9.21 (was ec1272a1)
   [
-    "f1e7dfb660daeffb7792be8818b2c312f696f5766377c10c6a6ca1cfe6a2640e",
+    "743ddbb9f14d2a18ba19060ca7433e2bfe83ab22f4513fa811235725c75efd72",
     "us-residential-advisory",
     "test/taste-corpus/r6-bed-in-kitchen.arch",
   ],
   // RM9.21 (was 52753db0)
   [
-    "d0b3266d38e5a20c5fad613cd77974ecc502f5c3e6cc05e25f2e5b1cc1e2911f",
+    "7955568c88996ece9553ab98739a095a1794f9baf11e6aae22aeef4274503b83",
     "us-residential-advisory",
     "test/taste-corpus/r6-bed-in-kitchen.good.arch",
   ],
   // RM9.21 (was 87215ea2)
   [
-    "d529ab2c544cb9cddd0fd4073a54837f8b4ee1bf73936e164ee2bec8c546d12c",
+    "2454fb2efdc5e5308b5f0bcafceb8ba03cc41c60b527d7120909d0c2c7f12cb9",
     "us-residential-advisory",
     "test/taste-corpus/r7-small-window.arch",
   ],
   // RM9.21 (was 2c77b8fe)
   [
-    "03316d1117409a42c96ee8f198038ad81a5dfbc951c2b5e0e33c47b37eeb1512",
+    "2ad0287fac391878f53505245469cd73db26da8e92051cc30d37dd19d8b9bc57",
     "us-residential-advisory",
     "test/taste-corpus/r7-small-window.good.arch",
   ],
   // RM9.21 (was 411bb0a0)
   [
-    "23a56629f873958deb22ecfac5aa09bd72825e7cb474f8feb32c4c42d8de0dd4",
+    "df2c64ba88d06a4b9d6abd2af17f654810317c1e5a5ce5e45b84178e0e8fe2e5",
     "us-residential-advisory",
     "test/taste-corpus/r9-long-bedroom.arch",
   ],
   // RM9.21 (was a5e84691)
   [
-    "631b18f75e20824a7addae429bb4777ef38568f9832cacf6860e7f5dada0ee0c",
+    "9c54487e870b6f28f22fcfc7fca74c04a8b04821435bf804949826878530aaa8",
     "us-residential-advisory",
     "test/taste-corpus/r9-long-bedroom.good.arch",
   ],

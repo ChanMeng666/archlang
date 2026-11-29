@@ -155,7 +155,7 @@ export const TASTE_ADVICE: readonly TasteAdviceRow[] = [
     subscore: "geometry",
     code: "A_BEDROOMS_EQUAL_SIZE",
     source:
-      "Alexander, A Pattern Language, 136 (couple's realm: a special part of the house distinct from all the children's rooms) and 76 (a master bedroom with the sleeping part of the house still essentially one thing); Nationally Described Space Standard (2015), 10(e) (one double bedroom wider than every other)",
+      "Alexander, A Pattern Language, 136 (couple's realm: a special part of the house distinct from all the children's rooms) and 76 (a master bedroom with the sleeping part of the house still essentially one thing); Technical housing standards – nationally described space standard (2015), 10(e) (one double bedroom wider than every other)",
     verified: "V",
     asks: "a home's largest bedroom larger than each of its other bedrooms",
   },
