@@ -227,6 +227,8 @@ describe("a plugin wrapping a built-in can replace either evaluator member", () 
     expect(pick(native, b)).toBe(b); // different: the one that is not the compiler's
     expect(pick(a, native)).toBe(a);
     expect(pick(a, b)).toBe(a); // neither is the compiler's: `evaluate`
+    const otherNative = markNativeEvaluator((_e: Expr) => 0);
+    expect(pick(native, otherNative)).toBe(native); // both are, different: `evaluate`
     // Called on the context, as a member call is.
     const host = {
       scale: 3,
@@ -235,6 +237,34 @@ describe("a plugin wrapping a built-in can replace either evaluator member", () 
       },
     };
     expect(evaluateIn(host, { t: "num", value: 0 })).toBe(3);
+  });
+
+  it("the old member set to another resolve's compiler evaluator is NOT honoured: the built-in uses `evaluate`", () => {
+    // Both members are then the compiler's and differ, so `evaluatorOf` takes `evaluate` (rule 4 in
+    // `src/evaluator.ts`): the column draws this plan's 300, where a built-in that read the old
+    // member, as every one did before `evaluate` existed, drew the other plan's 600.
+    const sized = (n: number) =>
+      PLAN.replace("grid 50\n", `grid 50\n  let S = ${n}\n`).replace("size 300x300", "size S x S");
+    const compileSized = (n: number, plugins: ElementDef[] = []) => {
+      const r = compile(sized(n), { plugins, noCache: true });
+      expect(r.errors).toEqual([]);
+      return r.svg;
+    };
+    // The 600 plan's own evaluator, taken from its resolve by a pass-through wrapper.
+    let captured: ResolveCtx["evaluate"] | undefined;
+    compileSized(600, [
+      wrapped((ctx) => {
+        captured = ctx.evaluate;
+        return ctx;
+      }),
+    ]);
+    const other = captured!;
+    const plain300 = compileSized(300);
+    const plain600 = compileSized(600);
+    expect(plain300).not.toBe(plain600);
+    expect(compileSized(300, [wrapped((ctx) => ({ ...ctx, [OLD]: other }))])).toBe(plain300);
+    // It really is the 600 plan's: handed as both members (rule 2) it draws 600.
+    expect(compileSized(300, [wrapped((ctx) => ({ ...ctx, evaluate: other, [OLD]: other }))])).toBe(plain600);
   });
 
   it("a context with only the old member (no `evaluate`) compiles, nothing thrown", () => {
