@@ -16,13 +16,10 @@ import { capFirst } from "../../naming.js";
 import { wallRef } from "../../wall-ref.js";
 import {
   curvedNear,
-  type HobLandingSide,
-  hobLandings,
   hobSideGap,
   hobWindowCover,
   isCookingSurface,
   isFloorLength,
-  isLandingCounter,
   isLowUnit,
   isShort,
   isWc,
@@ -38,6 +35,7 @@ import {
   windowCover,
 } from "../clearance-measure.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
+import { type HobLandingSide, hobLandings, isLandingCounter } from "../hob-landing.js";
 import { pasteLandingCounters, placementClear } from "../fixture-paste.js";
 import { deficitMm, mm } from "../measure.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
@@ -520,7 +518,7 @@ export const hobNoLanding: LintRule = {
     const out: Diagnostic[] = [];
     for (const f of hobs) {
       if (lesser !== null && tall.length > 0 && hobSideGap(ctx, f, tall, lesser) !== null) continue;
-      ctx.work.hobLandingTests += 2 * counters.length;
+      ctx.work.hobLandingTests = (ctx.work.hobLandingTests ?? 0) + 2 * counters.length;
       const [a, b] = hobLandings(ctx, f, counters, Math.max(one, other));
       const room = (s: HobLandingSide, need: number): boolean => s.wall === null || s.wall >= need;
       // The two ways to give the pair: a's side the lesser figure and b's the greater, or the
@@ -561,7 +559,7 @@ export const hobNoLanding: LintRule = {
       let paste: string[] | null = null;
       for (const w of [way, ...ways.filter((q) => q !== way)]) {
         if (home === null || paste !== null) break;
-        ctx.work.hobLandingTests += 2 + 2 * (counters.length + 2);
+        ctx.work.hobLandingTests = (ctx.work.hobLandingTests ?? 0) + 2 + 2 * (counters.length + 2);
         const got = pasteLandingCounters(ctx, home, f, [
           { ...w.lo, need: one },
           { ...w.hi, need: other },

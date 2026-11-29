@@ -159,7 +159,7 @@ export function workCounts(src: string, world: World = NULL_WORLD): WorkMeasure 
       tableSeatTests,
       stairVoidTests,
       seatWallTests,
-      hobLandingTests,
+      hobLandingTests: hobLandingTests ?? 0,
       joinerySplitTests,
       labelRelocations,
       labelLeaders,
