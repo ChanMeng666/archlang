@@ -189,8 +189,10 @@ export function cameraFor(view: ViewName): Camera {
  * positive value is a *clockwise* loop as the reader sees it — which is the convention
  * {@link Camera.frontSign} is stated in.
  *
- * It is {@link polygonSignedArea2}, the one shoelace sum, under this name.
+ * It is {@link polygonSignedArea2}, the one shoelace sum, under this name and signature.
  *
  * @deprecated illustrative only; removed in 2.0 — ArchLang draws plans. See ADR 0021.
  */
-export const projectedArea2: (pts: readonly Projected[]) => number = polygonSignedArea2;
+export function projectedArea2(pts: readonly Projected[]): number {
+  return polygonSignedArea2(pts);
+}

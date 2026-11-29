@@ -621,7 +621,7 @@ Totals: 435 modules in 34 directories.
 
 | Module | Lines | Importers | Summary | Budget |
 | --- | ---: | ---: | --- | --- |
-| `camera.ts` | 196 | 11 | **The axonometric camera** — the two projections the opt-in 3D view is drawn through, and nothing else. | none |
+| `camera.ts` | 198 | 11 | **The axonometric camera** — the two projections the opt-in 3D view is drawn through, and nothing else. | none |
 | `extrude.ts` | 276 | 6 | **Plan → faces.** The geometry half of the axonometric view: it turns a resolved plan (or a stack of them, one per storey) into a flat list of closed 3D {@link Face}s, and knows nothing about cameras, sorting, paint or the Scene. | none |
 | `iso.ts` | 146 | 2 | **`toIso` — the axonometric sibling of `toScene`.** | none |
 | `paint.ts` | 169 | 7 | **Faces → Scene nodes.** The painter: it culls what faces away, orders what is left from far to near, projects it through the camera, and paints it. | none |
