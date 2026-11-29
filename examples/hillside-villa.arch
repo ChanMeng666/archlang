@@ -187,9 +187,8 @@ plan "Hillside Villa" {
 
     furniture sun_lounger at (9000,8700)  size 1900x700 in r_terrace
     furniture sun_lounger at (11200,8700) size 1900x700 in r_terrace
-    # The stove's landings, a worktop abutting each side (last, so no id moves).
-    furniture id=c_land counter against wall shell segment 1 offset 6900 size 400x600 in r_kitchen
-    furniture id=c_land2 counter against wall shell segment 1 offset 7900 size 400x600 in r_kitchen
+    furniture counter against wall shell segment 1 offset 6900 size 400x600 in r_kitchen
+    furniture counter against wall shell segment 1 offset 7900 size 400x600 in r_kitchen
 
     dim (8000,10500)->(13800,10500) offset 600 text "Terrace 5.8 x 2.0 m"
     dim (0,10800)->(3000,10800) offset 300

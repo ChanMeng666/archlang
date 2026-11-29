@@ -97,6 +97,5 @@ plan "Practice Office" {
   furniture table in r_break centered size 1800x900 label "Table"
   furniture wc against wall shell segment 2 offset 8200 in r_wc
   furniture basin against wall w_s3 offset 2200 in r_wc
-  # The break-room stove's south landing, a worktop between it and the end wall (last, so no id moves).
-  furniture id=c_land counter against wall w_s2 offset 4300 in r_break
+  furniture counter against wall w_s2 offset 4300 in r_break
 }

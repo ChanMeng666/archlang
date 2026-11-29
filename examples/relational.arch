@@ -59,9 +59,8 @@ plan "Relational 1BR" {
 
   # The fridge closes the kitchen's work triangle (sink, stove, fridge on the east run).
   furniture id=fridge fridge against wall exterior segment 1 offset 700 size 600x650 in kitchen
-  # A worktop abutting each side of the stove, to land a pan on.
-  furniture id=c_land  counter against wall exterior segment 1 offset 2600 size 400x600 in kitchen
-  furniture id=c_land2 counter against wall exterior segment 1 offset 3600 size 400x600 in kitchen
+  furniture counter against wall exterior segment 1 offset 2600 size 400x600 in kitchen
+  furniture counter against wall exterior segment 1 offset 3600 size 400x600 in kitchen
 
   title {
     project "Relational Layout Demo"

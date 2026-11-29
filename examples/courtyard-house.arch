@@ -216,8 +216,7 @@ plan "Courtyard House" {
   furniture chair at (r_living.cx + 150, r_living.cy + 500) size 500x500 facing t_living in r_living
   furniture chair at (r_dining.cx - 650, r_dining.cy + 500) size 500x500 facing t_dining in r_dining
   furniture chair at (r_dining.cx + 150, r_dining.cy + 500) size 500x500 facing t_dining in r_dining
-  # The stove's west landing, a worktop between it and the kitchen's west wall (last, so no id moves).
-  furniture id=c_land counter against wall shell segment 0 offset 12725 size 350x600 in r_kitchen
+  furniture counter against wall shell segment 0 offset 12725 size 350x600 in r_kitchen
 
   # The courtyard's ground. Walls close it on every side, so without a surface it would be
   # walled floor that belongs to nothing; `outdoor` says it is open air, not a room.

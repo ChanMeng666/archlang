@@ -40,8 +40,7 @@ plan "One-Bed Flat (resizable)" {
   furniture shower       in r_bath anchor top-right flush size 900x900
   furniture wc           against r_bath.bottom offset 1500 size 400x700
   furniture basin        against r_bath.bottom offset 600 size 600x450
-  # The stove's second landing, a worktop between it and the sink (last, so no id moves).
-  furniture id=c_land counter against r_live.left offset 1500 size 400x600
+  furniture counter against r_live.left offset 1500 size 400x600
 
   title { project "One-Bed Flat (resizable)" drawn_by "ArchLang" date "2026-11-06" }
 }

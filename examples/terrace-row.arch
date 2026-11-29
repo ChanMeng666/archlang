@@ -126,8 +126,6 @@ plan "Terrace Row" {
 
     # The galley run rides the party wall: `against` derives position, depth and the
     # quarter-turn from the wall, and each catalogued fixture brings its own footprint.
-    # A worktop abutting each side of the stove lands a pan (`c_land_a`, `c_land_b`); the fridge
-    # stands at the run's hall end, clear of the front window.
     furniture id=f_sink   kitchen_sink against wall shell segment 1 offset 6850 in living
     furniture id=c_land_a counter      against wall shell segment 1 offset 7450 size 400x600 in living
     furniture id=f_stove  stove        against wall shell segment 1 offset 7950 in living

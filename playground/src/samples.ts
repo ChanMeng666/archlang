@@ -53,7 +53,7 @@ plan "Flat with one thing to fix" {
   furniture shower       in r_bath anchor top-right flush size 900x900
   furniture wc           against r_bath.bottom offset 1500 size 400x700
   furniture basin        against r_bath.bottom offset 600 size 600x450
-  furniture id=c_land    counter against r_live.left offset 1500 size 400x600
+  furniture counter against r_live.left offset 1500 size 400x600
 }
 `;
 

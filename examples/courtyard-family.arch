@@ -154,10 +154,7 @@ plan "Courtyard Family House" {
   furniture shrub   at (600,20500)  size 1200x1200
   furniture shrub   at (15500,20800) size 1200x1200
 
-  # The stove's west landing, a worktop abutting it where the oven stood (the oven moved to
-  # the run's east end); written last, so no other piece's id moves.
-  furniture id=c_land counter against kitchen.top offset 1100 size 600x600
-
+  furniture counter against kitchen.top offset 1100 size 600x600
   title {
     project "Courtyard Family House"
     drawn_by "ArchLang"

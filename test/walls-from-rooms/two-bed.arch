@@ -59,9 +59,8 @@ plan "Two-Bedroom Flat" {
   furniture basin  in r_bath anchor right flush size 450x600
   furniture chair  at (1200,5200) size 500x500 facing t_dining in r_living
   furniture chair  at (1200,6700) size 500x500 facing t_dining in r_living
-  # A worktop abutting each side of the stove, to land a pan on (last, so no id moves).
-  furniture id=c_land  counter against wall w_ring segment 3 offset 5500 size 400x600 in r_living
-  furniture id=c_land2 counter against wall w_ring segment 3 offset 4500 size 400x600 in r_living
+  furniture counter against wall w_ring segment 3 offset 5500 size 400x600 in r_living
+  furniture counter against wall w_ring segment 3 offset 4500 size 400x600 in r_living
 
   roof overhang 500
 

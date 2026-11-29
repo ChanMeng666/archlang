@@ -58,8 +58,7 @@ plan "Laneway House" {
   # is the playground's default plan, and its built-in page draws no knobs.)
   furniture chair  in r_live anchor top inset r_live.cy - r_live.top - 450 - 550 size 500x500 facing t_dining
   furniture chair  in r_live anchor top inset r_live.cy - r_live.top + 450 + 50 size 500x500 facing t_dining
-  # The stove's second landing, a worktop between it and the sink (last, so no id moves).
-  furniture id=c_land counter against wall w_west offset 1500 size 400x600 in r_live
+  furniture counter against wall w_west offset 1500 size 400x600 in r_live
 
   title { project "Laneway House" drawn_by "ArchLang" date "2026-08-16" }
 }

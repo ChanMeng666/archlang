@@ -64,8 +64,7 @@ plan "Apartment Remodel" {
   furniture washing_machine against r_util.right offset 1500 size 600x600
   furniture chair at (4100,700)  size 500x500 facing t_dining in r_living
   furniture chair at (4100,2300) size 500x500 facing t_dining in r_living
-  # The stove's second landing, a worktop abutting its south side (last, so no id moves).
-  furniture id=c_land counter against r_living.left offset 3000 size 400x600 in r_living
+  furniture counter against r_living.left offset 3000 size 400x600 in r_living
 
   title {
     project "Apartment Remodel"

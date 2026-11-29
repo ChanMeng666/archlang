@@ -26,7 +26,6 @@ plan "Imports Demo" {
 
   single(2000, 4000, 1000)
   glazing(1800, 0, 1200)
-  # A worktop either side of the stove, to land a pan on.
   counter(100, 300)
   counter(1300, 300)
 
