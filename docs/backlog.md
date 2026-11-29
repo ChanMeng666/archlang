@@ -278,6 +278,14 @@ Non-blockers from the second review of #968:
 - 3.19 · The compiler path has about 0.7 KB of headroom left — done by #1002 → archived (lab)
 - 3.19b · The first use has about 1.3 KB of headroom left after 3.19 — done by #1005 → archived (lab)
 
+### 3.20 · Reclaim the playground size budget after the one-off re-take (RM-D114, #1094) — `todo`
+
+RM-D114 (`docs/plans/product-roadmap/rulings.md` §6.46) re-took the compiler, embed and first-use path budgets UP once
+(measured × 1.025, rounded up to a thousand, on `main` after #1082 and #1085). That is not standing; lowering is
+(RM-D83). The taste budget margin is down to 1,002×, so the next taste criterion must first save cost.
+**Done when:** a measured saving on the compiler path lets the budgets be re-taken DOWN by the file's rule,
+and a leak (glTF-Transform, about 19,900 B) still trips each one.
+
 ## Found by a consumer's bundler (2026-11-28)
 
 ### BND.1 · The bundled font lookup breaks a consumer's Turbopack dev server: done by #1081, waiting to be archived — `note`
@@ -2462,6 +2470,78 @@ space or a non-ASCII character (`%20`) would fail the same way.
 2. `test/tmp-helper.test.ts` case 2 can skip silently when `cmd.exe` fails (status null);
    `docs/testing.md:123` wants a visible skip that fails under CI.
 3. The `~`-segment assertion is redundant and breaks on a real long name that contains `~`.
+
+## Review residue of the 2026-11-29 session (PRs #1065–#1094)
+
+Each entry is residue the coordinator carded from that session's reviews; split one off when it is picked up.
+
+### SR.32 · Skills, `explain` and docs-flags residue (#1065, #1066, #1068) — `todo`
+
+1. The umbrella `skills/archlang/SKILL.md` has the same gaps #1065 fixed in the two skills: the fixed `review.png`, no
+   coverage or null handling, no `explain` or `A_*` note, no path for pre-existing warnings.
+2. `archlang explain` does not know the `A_*` codes (`A_WET_UNSTACKED`, `A_NO_ENTRANCE_ROOM`, `A_BEDROOMS_EQUAL_SIZE`).
+3. The regex at `test/docs-flags.test.ts:96` skips `@chanmeng666/archlang@<version>`.
+4. `docs-site/start.md:27` has no provenance line; the skills' `compatibility` line could carry the pinned version; at
+   ZIP build, check that the pinned archlang-3d version exists on npm.
+5. `W_PATH_TOO_NARROW` and `W_DOOR_CLEARANCE` should cross-reference each other in their messages.
+(`north <deg>` in `spec.llm.md` is already in RM9.33.)
+
+### SR.33 · Stair-landing residue (#1067) — `todo`
+
+m4, a landing that is part ground, part room; m6, the `1e-6` mm seam tolerance. Which ground kinds count is RM9.36.
+
+### SR.34 · Circulation-rule residue (#1069, CV16) — `todo`
+
+A corridor holding its own lift or stair is silent on single-storey plans; no label reads as `circulation`; the dedupe
+sort sets the emission order; an exempt landing does not mark its door; Stair Hall, Sunroom Entry, Mudroom and Hotel
+Corridor still report; an exterior stair onto a balcony still flags a dead-end hall.
+
+### SR.35 · The sync-main CHANGELOG union drops the blank line before a new `###` — `todo`
+
+Source: the 2026-11-29 session's merges. **Done when:** `npm run sync:main` keeps the blank line, with a test.
+
+### SR.36 · TR14 cache growth: per-run apt-debs keys and `node-cache-Linux` — `todo`
+
+TR14 stays `doing` (RM-D113): the cache measures 10.71 GB against the 8 GB target. **Done when:** the per-run
+apt-debs keys and the `node-cache-Linux` key stop growing the cache, and a read shows it under 8 GB.
+
+### SR.37 · CV11 rule PR questions (#1082, #1092) — `todo`
+
+Should non-residential kitchens be judged? The rule PR must decide on core-and-shell, wc-off-servery and n7-back-hall,
+which `finish` leaves empty. 42 to 44 test fixtures and 10 eval goldens fire; they go to the rule PR (RM-D110).
+
+### SR.38 · CV-F1 residue (#1073) — `todo`
+
+Polygon and circular kitchens get no landing run; `digest:preview` does not cover the snapshot laws;
+`W_ANNOTATION_OVERLAP` after the sheet stage (4 of 700 off-corpus plans, 0 in the corpus; accepted in RM-D104).
+
+### SR.39 · RM9.20 residue (#1076) — `todo`
+
+Tie messages name upstairs terrace or roof doors (s7, t3b); t7c reads a garage side door as the main entrance;
+brief-level intent (needs an Intent field, RM-D106); alcove, porch and courtyard limits; the non-residential gate (j1,
+j3); D4 equivariance does not cover multi-storey plans; a cased-opening front door is not judged.
+
+### SR.40 · RM9.21 residue (#1085) — `todo`
+
+"Dual master" labels or briefs are not read; multi-storey bedrooms wait on PS2.14; doorless plans; a shared corridor
+merges flats; the taste budget margin is down to 1,002× (see 3.20).
+
+### SR.41 · RM9.37 residue (#1078) — `todo`
+
+Witness lines and the stretched page on skewed facades; the rotation step at 0°; curved sides read to the centreline
+bulge; probe-path undercounts on orthogonal plans; the SVG/PDF chrome fallback differs from stored chrome on 27 plans;
+the near-axis trimmed mitre up to 1.25 mm; a single leaning wall reads h·tanθ short.
+
+### SR.42 · BND.1 residue (#1081) — `todo`
+
+A plain Vite consumer must mark `clipper2-wasm` and `@resvg/resvg-js` external; `arch-plan@0.1.2` still carries the old
+URL form; the gate-select five-trees set is at its 30-file ceiling.
+
+### SR.43 · New-card candidates from the RM9.28 benchmark (summary §7, #1075) — `todo`
+
+Fireplaces and chimneys; open roofed spaces as rooms; winder stairs; non-rectangular rooms in `walls from rooms` and
+`between`; `W_ROOM_DISCONNECTED` with stair-only attics; the mullion minimum; closet-door clearances; `W_DIM_INSIDE` with
+two buildings; the h23 sharp-angle spike. Each becomes a card only after a minimal reproduction (as RM9.31).
 
 ## Test-programme findings (promo-credit programme, 2026-11-16)
 

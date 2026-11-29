@@ -939,7 +939,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 - RM9.4 · 连锁错误，根因排第一（N8） → done (lab)
 - RM9.5 · 代理引导：局部编辑、`keep`、`impact --lock`、楼梯从哪一端进、先确认单位（N2、N8） → done (lab)
 
-### RM9.6 · 检查覆盖率冲刺（N1、N3） — `doing`（CV13 已做：示例 #996 `e4d36045`，规则 `W_TABLE_NO_SEAT` #993 `f48633ff`，按 RM-D73 拆成两个 PR，见 backlog SR.14；CV08 已做：示例 #1000 `db8e7aa3`，规则 `W_SEAT_FACING_WALL` #1001 `490f2e36`（RM-D80）；CV14 已做：示例 #1003 `56dff28d`，规则 `W_STAIR_NO_VOID` #1004 `7f093fc3`；其余各类按 rm9.0 §4 的队列，下一类 CV11（CV12 等 PS2.30 的验收）） · 10–15 日 · opus · 依赖 RM9.0
+### RM9.6 · 检查覆盖率冲刺（N1、N3） — `doing`（CV13 已做：示例 #996 `e4d36045`，规则 `W_TABLE_NO_SEAT` #993 `f48633ff`，按 RM-D73 拆成两个 PR，见 backlog SR.14；CV08 已做：示例 #1000 `db8e7aa3`，规则 `W_SEAT_FACING_WALL` #1001 `490f2e36`（RM-D80）；CV14 已做：示例 #1003 `56dff28d`，规则 `W_STAIR_NO_VOID` #1004 `7f093fc3`；其余各类按 rm9.0 §4 的队列，CV16 已做：警告，#1069（RM-D102）；CV-F1 已做：#1073（RM-D104），CV11 的前置；CV11 的示例已做：#1082（RM-D110），规则 PR #1092 开着（以 `gh` 为准）；CV10 搁置（RM-D101）；下一类 CV09、CV15（CV12 等 PS2.30 的验收）） · 10–15 日 · opus · 依赖 RM9.0
 
 按 RM9.0 的判定逐类实施：加 lint 的那些类，每条规则一张小卡，带 §0 规则卡的门（公开的一对夹具，留出的一对放私有仓库，跑遍 `examples/**` 的报出数）；声明不查的那些类，写进一份公开的"不检查清单"（`docs/says-no.md` 或参考文档里）。验收：RM1.1b 的报出数。不许：为了拉高报出数去放宽规则的误报标准；把留出集写进公开仓库。
 
@@ -990,19 +990,19 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 对方在 Claude Code 里用 1.62.0 的五个技能端到端跑了一个两室一卫约 80 m² 的 brief：技能被自动选中，验证器抓到门扇碰浴缸（差 25 mm）并被修正，尺寸链闭合；同一 brief 的图像模型方案数字全部不闭合。批评集中在"有效不等于好"：入户直通起居、两卧等大、起居呈带状、没有壁柜与洗衣；另有公制优先、3D 交给了别家、Codex 贵且要开网络、单一维护者宜固定版本。下列卡都是 `todo`，排期由所有者定（审阅稿 §5 有建议的先后）。
 
-### RM9.19 · brief-to-plan 与 edit-plan 技能在循环干净后跑一次 taste 评审（N3、N8） — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.19 · brief-to-plan 与 edit-plan 技能在循环干净后跑一次 taste 评审（N3、N8） — `done`（#1065） · 0.5 日 · sonnet · 依赖无
 
 `skills/archlang/SKILL.md` 已写"循环干净后跑一次 `archlang score plan.arch --taste generic --json` 与 `archlang preview plan.arch --review -o review.png`，报告分数与 `A_*` 建议，不据此迭代"，但 `skills/archlang-brief-to-plan/SKILL.md` 只有 `preview -o plan.png`，`skills/archlang-edit-plan/SKILL.md` 也要核对。对方的带状起居（10 m × 3.6 m ≈ 2.78:1）按 R9 `A_ROOM_ELONGATED` 的 2:1 门槛会报，但流程没跑到。内容：两个技能在 strict 检查干净之后加这一步，最终报告列出 taste 分数、每条 `A_*` 建议与 review 图，并把"建议不是错误、不据此迭代、由用户决定"写清楚；措辞与 `skills/archlang/SKILL.md` 的那一段一致（读它，不重写）。核对技能文件是否被 `gen:agent-manifests` 复制到 `plugins/`，是则跑生成器。证明：技能相关的现有测试（`npm run check:quick` 选到的）全绿；PR 正文贴一份离线夹具（审阅稿 §6 的同类 brief）按新步骤跑出的 `score --taste` JSON 片段。不许：把 taste 变成门禁或迭代目标；在技能里承诺任何规范合规。
 
-### RM9.20 · 新 taste 准则：入户直通公共房间，没有入口过渡（N3；RM1.2b 同一族） — `todo` · 1.5 日 · opus · 依赖 RM1.6a（出处成为数据，已 `done`）
+### RM9.20 · 新 taste 准则：入户直通公共房间，没有入口过渡（N3；RM1.2b 同一族） — `done`（#1076，读法见 RM-D106、RM-D107） · 1.5 日 · opus · 依赖 RM1.6a（出处成为数据，已 `done`）
 
 对方第一条批评：入户门直接开进起居室，没有门厅、挂衣处。现有检查都不覆盖：`A_INTIMACY_INVERSION`（R3）查的是公共房间比卧室更深，`W_ENTRANCE_INTO_PRIVATE` 查的是开进私密房间。内容：在 `src/taste/` 加一条 advisory 准则（新的 `A_*` 码与 R 编号，按现有行的格式写 `source`、`verified`、`asks`），判定"住宅的主入口门直接开进 living/dining/kitchen，且门内侧一定深度内没有可读作 entry/foyer/hall 的房间或区域"。入口读法用 `src/analyze/rooms.ts` 已有的 entry/foyer 分类与入口门的选择（`preview --review` 已显示主入口或并列），不另造。出处只取读过的原文（例如 Alexander, A Pattern Language 112 "entrance transition" 或 130 "entrance room"；读不到原文则 `verified` 照实写），阈值（深度）要有出处或写明是 ArchLang 自定并说明理由。只对 `uses` 为住宅的图生效；brief/intent 明说"开门见厅"时不报（读 intent 的方式按现有准则）。证明：§0 规则卡门禁；正反夹具各至少两个（有门厅、门开进走廊、门直开起居、开放式小公寓）；语料上 SVG、`describe()`、`lint()` 字节不变（taste 是 `score` 的输出，不进 `lint`）。不许：做成 W 或进 `lint()`；写"不符合某规范"；按国家猜门厅的默认尺寸。
 
-### RM9.21 · 新 taste 准则：卧室面积没有层级（N3） — `todo` · 1 日 · opus · 依赖无
+### RM9.21 · 新 taste 准则：卧室面积没有层级（N3） — `done`（#1085） · 1 日 · opus · 依赖无
 
 对方第二条批评：两间卧室同为轴线 17.6 m²，对次卧太大。内容：一条 advisory `A_*`：住宅里有两间以上卧室、且主卧（或面积最大的卧室）与其余卧室的净面积差在某个比例之内时提示"卧室大小没有分出主次"。比例与"次卧常见面积"要有可读的一手出处（对方引用的 100–144 sq ft 来自他们自己的指南，不能直接用；去找原始来源，读不到就只做"等大"判定、不给推荐面积）。intent 或 brief 明说卧室等大（合租、双主卧）时不报。证明：同 RM9.20 的门禁与字节不变；夹具：等大两卧、主次分明、三卧其中两间等大、intent 声明等大。不许：给出"应缩小到多少"的数值建议；改 `repair` 或 `finish` 去动面积。
 
-### RM9.22 · brief-to-plan 的缺项清单：住宅常规项（N3） — `todo` · 1 日 · sonnet · 依赖无
+### RM9.22 · brief-to-plan 的缺项清单：住宅常规项（N3） — `done`（#1071） · 1 日 · sonnet · 依赖无
 
 对方第四条批评：没有壁柜、没有洗衣，brief 没要技能就没画，"设计师会问"。这是代理层的事，不进语言。内容：在 `skills/archlang-brief-to-plan/SKILL.md` 的"列出 brief 的每一条要求"之后加一步：对住宅 brief，核对一份短清单（入口与挂衣、卧室衣柜、洗衣、储藏、卫生间数量）里 brief 没有提到的项，在写 `.arch` 之前列出来，并对每一项写明采用的假设（画或不画、为什么）或向用户提问；交互不可用时按假设画并在最终报告里列出。清单与"不悄悄改数字"那条规矩并排，口径一致。证明：技能测试全绿；PR 正文附一次离线演练（同类夹具）的报告片段。不许：在技能里写死各国尺寸；把清单变成编译器的诊断。
 
@@ -1010,7 +1010,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 对方说图像方案"看起来更专业"（家具符号、填充、指北针），读者不核对数字时更有说服力。内容：在 `design/` 下出一份审计：(1) `brief-to-plan` 技能描述说"finishes it as a sheet"，核对它是否总跑 `archlang finish`、跑了之后图纸多了什么；(2) 逐项列出默认图纸已有与没有的表现元素（指北针、比例尺、墙体填充/剖切填充、家具符号、房间名与面积、图框），对照 `docs/agents/iron-laws.md` 的绘图律（绘图改动不移动 `describe()`/`lint()`，字形不得新增手性）判定哪些可以作为默认、哪些只能作为选项；(3) 给出候选改动的清单与各自的字节影响预估。与 RM9.34（探针带出的图纸排版设计稿：两层一张、自由引线、折断线、百叶墙）互相引用，不重复对方的清单。证明：设计稿本身；不改任何源码字节。不许：本卡里改绘图；为了"好看"画出没有依据的东西（虚构家具、虚构门）。
 
-### RM9.24 · 3D 预览的入口写进技能结尾（N4） — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.24 · 3D 预览的入口写进技能结尾（N4） — `done`（#1068，ZIP 钉住 3D 版本见 RM-D103） · 0.5 日 · sonnet · 依赖无
 
 对方把 ArchLang 的 PNG 交给 MeltFlex 去做 3D，没有发现 ArchLang 自己有 3D 预览（`packages/archlang-3d` 的 GLB、Scene3D JSON、离线 HTML；playground 的 Plan | 3D 切换与 Download GLB）。内容：`archlang-brief-to-plan` 与 `archlang-export` 技能的最终报告加一行 3D 入口：有 MCP 时用 `link` 工具给 playground 链接并说明可切到 3D；只有 CLI 时给出 `archlang-3d` 的命令（先读 `packages/archlang-3d` 的 README，照它写）。措辞用"3D preview"，按 `.claude/rules/archlang-3d.md` 的口径（预览，不是设计或施工文件）。证明：技能测试全绿；在 `.claude/rules/archlang-3d.md` 与 MCP 测试约束下核对文字。不许：改 MCP 工具描述去承诺 3D（测试禁止）；让核心依赖 `archlang-3d`。
 
@@ -1018,7 +1018,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 对方同一 brief 在 Codex 里约 $2.07（Claude Code $0.73），且要先打开网络权限，因为技能经 `npx` 调 CLI。内容：在 `design/` 下出一份调查：(1) Codex 沙箱默认断网时技能的哪一步失败、失败时的报错是否告诉代理怎么办；(2) 断网可用的选项（插件里随带固定版本的 CLI、全局安装的说明、只读 `spec.llm.md` 的降级路径），各自的体积、更新与 provenance 代价（核心零运行时依赖）；(3) 上下文成本：两次运行的差别里哪些可能来自 spec 与技能的长度，与 RM9.17 的逐节判定对齐；只用离线手段（字节数、token 估算），不跑付费评测。证明：设计稿。不许：跑 `eval:live` 等付费评测（所有者专属）；本卡改技能或插件。
 
-### RM9.26 · 信任信号：provenance 与固定版本写明（对方的局限第 6 条） — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.26 · 信任信号：provenance 与固定版本写明（对方的局限第 6 条） — `done`（#1066） · 0.5 日 · sonnet · 依赖无
 
 npm 已发布 SLSA provenance（`npm view @chanmeng666/archlang@<version> dist.attestations` 有 `https://slsa.dev/provenance/v1`，发布是无令牌 OIDC），README 第 104 行只写了单一维护者那一句。内容：README（与 `skills/*/SKILL.md` 的 `compatibility` 行，按需要）加一两句：发布带 provenance、怎样核对（`npm audit signatures` 或上面的命令）、在技能与 CI 里固定版本的写法（`npx -y @chanmeng666/archlang@<version>`）。版本号不写进文档（AGENTS.md：版本来自 npm/tag），用占位。证明：README 的现有测试与漂移检查全绿；命令在本机跑一次贴出输出。不许：写具体版本号；声称"已审计""安全"之类没有出处的话。
 
@@ -1146,7 +1146,7 @@ npm 已发布 SLSA provenance（`npm view @chanmeng666/archlang@<version> dist.a
 
 **不许：** 没有复现就改规则；放宽任何现有检查。
 
-### RM9.37 · dims auto overall 在近轴斜墙上量出幻影外包（出自 RM9.28） — `todo` · 1.5 日 · opus · 依赖无
+### RM9.37 · dims auto overall 在近轴斜墙上量出幻影外包（出自 RM9.28） — `done`（#1078，RM-D108） · 1.5 日 · opus · 依赖无
 
 **现象：** `dims auto overall` 在一道接近某条轴、但不正好平行于它的墙上，印出比建筑大得多的总尺寸，没有任何诊断，页面也跟着撑大。
 
