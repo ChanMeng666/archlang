@@ -2403,7 +2403,9 @@ Not verified in review: the tsup-built `dist/index.d.ts` text, and hot-path cost
 "Failed to load url D:/Temp/arch%20tmp%20%C3%A9-…/module.mjs"); (2) the 8.3 case skips visibly
 locally and fails under `CI` when `cmd.exe` fails or the volume makes no short names; (3) the
 `~`-segment assertions are removed: the canonical-path and long-parent assertions already prove the
-expansion, and a real long name may contain `~`.
+expansion, and a real long name may contain `~`. Residue: a temp path containing `#` (or `?`) still
+fails, before and after, because vite-node cuts a module id there; today's temp dirs and prefixes
+contain neither.
 
 #1061 fixed only the `~` case: `test/helpers/tmp.ts` now resolves the temp dir with
 `realpathSync.native`. `importSource` still passes `pathToFileURL(file).href`, and vite-node 2.1.9

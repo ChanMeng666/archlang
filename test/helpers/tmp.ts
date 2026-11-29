@@ -13,7 +13,7 @@ import { join } from "node:path";
 /**
  * A fresh empty directory under the OS temp dir whose name starts with `prefix`, as its canonical
  * path: `realpathSync.native` expands a Windows 8.3 short segment (a runner's `C:\Users\RUNNER~1`),
- * whose `~` `pathToFileURL` encodes as `%7E`, a URL Vite cannot load (`test/tmp-helper.test.ts`).
+ * so a test that prints or compares the path sees the long form (`test/tmp-helper.test.ts`).
  */
 export function mkTmp(prefix = "arch-test-"): string {
   return realpathSync.native(mkdtempSync(join(tmpdir(), prefix)));
