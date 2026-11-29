@@ -504,3 +504,9 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 | RM-D115 | `.claude/settings.json` 里 `git -C * push origin main*` 与 `git -C * push origin HEAD:main*` 两条拒绝规则连私有的 archlang-lab 也推不了，能不能收窄 | "我同意，帮我把规则收窄" | **批准了，做了，又撤回了。** 收窄后的 16 条按路径写的规则发到了工作副本，archlang-lab 就是用它推的（`6a0cf03`）。评审随后证明路径规则削弱了 archlang 自己的保护：原来的宽规则会拒绝的这些 `-C` 推送，路径规则放过了：仓库外的 worktree、`..` 与其他相对路径、`$PWD` 与 `$REPO`、大小写变体、路径与 `push` 之间多一个选项、对 lab 的 `--force`；其中两条规则还因 `\*` 转义而根本不生效。路径清单列不全所有写法。协调者当天把宽规则恢复了，本 PR 不改这个文件。**以后推 lab：** 用不带 `origin main` 的 `git -C D:/github_repository/archlang-lab push`（推上游的 main），拒绝规则没有点名它。**评审记下的、基线上就有的缺口（不是本次引入）：** PowerShell 的 `-C` 写法；`push -u origin main`、`refs/heads/main`、`HEAD:refs/heads/main`、`+main`、`feat/x:main`；`--git-dir=`；不带参数的 `push`。**GitHub 上 archlang 的 main 没有服务端保护：** 没有必需评审，`enforce_admins` 为 false，没有 ruleset。**给所有者的建议（要所有者决定，没有做）：** 在 archlang 的 main 上开分支保护或 ruleset，这才是真正的后盾；可选地让 PreToolUse 钩子 `.claude/hooks/local-gate.mjs` 解析推送目标的远端与分支。卡：backlog SR.44 |
 
 ---
+
+### 6.48 所有者裁定：给 archlang 的 main 开分支保护（RM-D116，2026-11-29）
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| RM-D116 | RM-D115 之后 archlang 的 `main` 在 GitHub 上没有服务端保护（`enforce_admins` 为 false，不要求 PR），推送 deny 列表是唯一的防线，而写法列不全 | "帮我开分支保护" | 协调者当天开启：`main` 只能经 PR 改动（要求 0 个批准，单人的列车流程不变），规则对管理员同样生效（`enforce_admins: true`），所以任何令牌都不能直推 `main`，也不能绕过 CI 合并。原有的 10 项必需检查（strict）、禁止强推、禁止删除不变。动手前核对过：没有工作流推 `main`（`release.yml` 只推 `v*` 标签），`scripts/merge-train.mjs` 本来就拒绝 `gh --admin` 与 `--auto`。archlang-lab 不受影响，仍可直推。卡：backlog SR.44（已完成） |

@@ -2550,7 +2550,13 @@ two buildings; the h23 sharp-angle spike; `against` on a slanted wall (`E_FURN_A
 non-rectangular-rooms candidate); the spec does not gloss `vanity` (a dressing table in the catalog; a washroom basin
 is `basin`; h11, h17, h22 wrote it wrongly). Each becomes a card only after a minimal reproduction (as RM9.31).
 
-### SR.44 · Nothing server-side protects archlang `main`; the push deny list has gaps (RM-D115) — `decision`
+### SR.44 · Nothing server-side protects archlang `main`; the push deny list has gaps (RM-D115): done by RM-D116, waiting to be archived — `note`
+
+**Result (2026-11-29, RM-D116):** the owner said "帮我开分支保护". Branch protection on archlang `main` now requires a
+pull request (0 approvals, so the one-person train flow is unchanged) and binds admins (`enforce_admins: true`).
+The 10 required checks (strict), the force-push ban and the deletion ban are unchanged. No workflow pushes `main`,
+and `scripts/merge-train.mjs` already refuses `gh --admin` and `--auto`. The deny list's spelling gaps below stay
+open but are no longer the only guard. The hook idea is optional and not done.
 
 The owner's decision to take (`docs/plans/product-roadmap/rulings.md` §6.47). GitHub `main` has no required reviews,
 `enforce_admins` is false and there is no ruleset, so the `.claude/settings.json` deny list is the only guard, and a
