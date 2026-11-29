@@ -14,6 +14,18 @@
  * and jittered rings ask for the law as it stands: new true implies old true, and any old true with
  * new false is that artefact, decided in exact arithmetic (`isCollinearArtefact`). Each block counts
  * what it reached, so a green run cannot be a vacuous one.
+ *
+ * One more difference is a fix (backlog SR.26): the new form also reads a run of edge both rings
+ * share with their interiors on one side of it, where every vertex and midpoint of each ring lies
+ * on the other's boundary (two identical outlines, a rectangle filling one arm of an L), which the
+ * old form read as apart. It reads a ring's winding only when the caller says both rings are
+ * simple (`simple`; the compiler says no for a ring it refused as self-intersecting), and the
+ * lattice blocks pass it as a caller would, from `polygonSelfIntersects`. So on a lattice the
+ * forms answer alike, except that new true with old false is allowed for two simple rings, and
+ * only where their interiors meet by area (`test/helpers/interiors-meet.ts`, which shares none of
+ * either form's cases); a pair with a non-simple ring must answer alike. The fixed pairs in
+ * `CONFIRMED` reach that arm at every `FC_SCALE`, and `REFUSED` pairs (shared edges and vertices)
+ * must not, so a run read on the wrong side fails here.
  */
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -28,6 +40,8 @@ import {
   pointInPolygon,
   polygonBounds,
   polygonEdges,
+  polygonSelfIntersects,
+  polygonSignedArea2,
   polygonsOverlap,
   rectRing,
 } from "../src/geometry/polygon.js";
@@ -37,6 +51,7 @@ import { resolveAll } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import type { World } from "../src/world.js";
+import { interiorsMeet } from "./helpers/interiors-meet.js";
 import { floorAt, runs } from "./setup/fast-check.js";
 
 const ROOT = resolvePath(__dirname, "..");
@@ -76,6 +91,51 @@ function polygonsOverlapOracle(a: readonly Point[], b: readonly Point[], eps = 1
 
 const EPS = [1, 0, 0.5, VERTEX_EPS] as const;
 
+const isSimple = (r: readonly Point[]): boolean => !polygonSelfIntersects(r) && polygonSignedArea2(r) !== 0;
+
+/**
+ * The law on exact lattices: the forms answer alike, or, for two simple rings, the new one reads a
+ * shared run the old one missed (SR.26) and the interiors meet by area. Returns whether it was that
+ * fix, which is then an oracle-confirmed one.
+ */
+function lawOnLattice(a: readonly Point[], b: readonly Point[], eps: number, msg: string): boolean {
+  const simple = isSimple(a) && isSimple(b);
+  const want = polygonsOverlapOracle(a, b, eps);
+  const got = polygonsOverlap(a, b, eps, false, simple);
+  if (got === want) return false;
+  expect(simple, `${msg}: a pair with a non-simple ring answers as the old form`).toBe(true);
+  expect(want, msg).toBe(false);
+  expect(got, msg).toBe(true);
+  expect(interiorsMeet(a, b), msg).toBe(true);
+  return true;
+}
+
+/** Lattice points (k·scale + offset), the generator's form, from small integer pairs. */
+const onLattice = (xy: readonly number[], scale: number, offset: number): Point[] => {
+  const out: Point[] = [];
+  for (let i = 0; i < xy.length; i += 2) out.push({ x: xy[i]! * scale + offset, y: xy[i + 1]! * scale + offset });
+  return out;
+};
+const L_XY = [0, 0, 4, 0, 4, 2, 2, 2, 2, 4, 0, 4];
+/** Pairs the old form read as apart whose interiors meet: the fix's arm, at every run count. */
+const CONFIRMED: ReadonlyArray<readonly [readonly number[], readonly number[]]> = [
+  [L_XY, L_XY],
+  [L_XY, [0, 0, 2, 0, 2, 4, 0, 4]],
+  [L_XY, [0, 0, 4, 0, 4, 2, 0, 2]],
+  [L_XY, [0, 4, 2, 4, 2, 0, 0, 0]],
+  [
+    [0, 0, 3, 0, 3, 2, 0, 2],
+    [0, 0, 3, 0, 3, 2, 0, 2],
+  ],
+];
+/** Pairs that share a run with their interiors on opposite sides, or a vertex: apart in both forms. */
+const REFUSED: ReadonlyArray<readonly [readonly number[], readonly number[]]> = [
+  [L_XY, [2, 2, 4, 2, 4, 4, 2, 4]],
+  [L_XY, [4, 0, 6, 0, 6, 2, 4, 2]],
+  [L_XY, [4, 2, 6, 2, 6, 4, 4, 4]],
+  [L_XY, [0, 4, 0, 6, 2, 6, 2, 4]],
+];
+
 const walk = (dir: string): string[] =>
   readdirSync(dir)
     .sort()
@@ -113,6 +173,7 @@ describe("the windowed exact ring test answers as the whole-ring test did", () =
     let pairs = 0;
     let overlapping = 0;
     let polygonPairs = 0;
+    let shared = 0;
     for (const dir of ["examples", "test/fixtures", "eval/goldens", "test/defect-corpus", "test/taste-corpus"]) {
       for (const file of walk(join(ROOT, dir))) {
         const rings = ringsOf(file);
@@ -121,7 +182,7 @@ describe("the windowed exact ring test answers as the whole-ring test did", () =
             const [a, b] = [rings[i]!, rings[j]!];
             for (const eps of EPS) {
               const want = polygonsOverlapOracle(a, b, eps);
-              expect(polygonsOverlap(a, b, eps), `${file} ${i} ${j} ${eps}`).toBe(want);
+              if (lawOnLattice(a, b, eps, `${file} ${i} ${j} ${eps}`)) shared++;
               pairs++;
               if (want) overlapping++;
               if (a.length > 4 || b.length > 4) polygonPairs++;
@@ -133,6 +194,8 @@ describe("the windowed exact ring test answers as the whole-ring test did", () =
     expect(pairs).toBeGreaterThan(10_000);
     expect(overlapping).toBeGreaterThan(100);
     expect(polygonPairs).toBeGreaterThan(300);
+    // Every simple ring against itself (j = i) is a shared run the old form missed, each confirmed.
+    expect(shared).toBeGreaterThan(1000);
   }, 300_000);
 
   /** Rings on a coarse lattice, so edges share lines, vertices land on edges and rings touch. */
@@ -144,16 +207,42 @@ describe("the windowed exact ring test answers as the whole-ring test did", () =
   it("generated rings on a lattice, simple or not, at drawing scale and at the modelling range", () => {
     let hits = 0;
     let misses = 0;
+    let shared = 0;
     for (const [scale, offset] of [
       [500, 0],
       [0.25, 3],
       [1000, 2 ** 24],
       [1, -(2 ** 24)],
     ] as const) {
+      // At 0.25 mm a lattice unit is under `eps`, so the fixed pairs ride the three larger scales.
+      for (const eps of scale >= 1 ? EPS : []) {
+        for (const [a, b] of CONFIRMED) {
+          const [p, q] = [onLattice(a, scale, offset), onLattice(b, scale, offset)];
+          for (const [x, y] of [
+            [p, q],
+            [q, p],
+            [[...p].reverse(), q],
+          ] as const) {
+            if (lawOnLattice(x, y, eps, `confirmed ${scale} ${eps}`)) shared++;
+            expect(polygonsOverlap(x, y, eps)).toBe(true);
+          }
+        }
+        for (const [a, b] of REFUSED) {
+          const [p, q] = [onLattice(a, scale, offset), onLattice(b, scale, offset)];
+          for (const [x, y] of [
+            [p, q],
+            [q, p],
+            [[...p].reverse(), q],
+          ] as const) {
+            lawOnLattice(x, y, eps, `refused ${scale} ${eps}`);
+            expect(polygonsOverlap(x, y, eps)).toBe(false);
+          }
+        }
+      }
       fc.assert(
         fc.property(lattice(scale, offset), lattice(scale, offset), fc.constantFrom(...EPS), (a, b, eps) => {
           const want = polygonsOverlapOracle(a, b, eps);
-          expect(polygonsOverlap(a, b, eps)).toBe(want);
+          if (lawOnLattice(a, b, eps, JSON.stringify([a, b, eps]))) shared++;
           if (want) hits++;
           else misses++;
         }),
@@ -162,6 +251,10 @@ describe("the windowed exact ring test answers as the whole-ring test did", () =
     }
     expect(hits).toBeGreaterThan(floorAt(500));
     expect(misses).toBeGreaterThan(floorAt(500));
+    // Every confirmed pair, in each order and winding, at each scale and eps, reached the fix's arm
+    // and the area oracle agreed. The fixed pairs alone meet the floor (the seeded generated runs
+    // reach none), so it holds at every FC_SCALE, 0.25 included.
+    expect(shared).toBeGreaterThanOrEqual(CONFIRMED.length * 3 * 3 * EPS.length);
   }, 120_000);
 
   it("points a tolerance from an edge: the on-edge and `eps` arms decide as they did", () => {
@@ -282,7 +375,10 @@ function seeded(seed: number): () => number {
 }
 
 describe("on full-precision coordinates the forms differ only by a rounding artefact", () => {
-  /** New true implies old true; old true and new false must be the named artefact. */
+  /**
+   * New true implies old true; old true and new false must be the named artefact. The SR.26 run
+   * needs two edges on one line to within `VERTEX_EPS`, which these rings never put there.
+   */
   interface Seen {
     hits: number;
     artefacts: number;

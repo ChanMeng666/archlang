@@ -20,7 +20,7 @@ import { doorLeaves, segmentsOfWall, type DoorSwing, type WallSegment } from "./
 import type { RDoor, RFurniture, RWall } from "./ir.js";
 import { solidFurniture } from "./fixtures-catalog.js";
 import type { BBox } from "./geometry/rect.js";
-import { rectRing } from "./geometry/polygon.js";
+import { polygonSignedArea2, rectRing } from "./geometry/polygon.js";
 import type { RectEdge } from "./fixture-orientation.js";
 
 /** The four quarter-turns, the only output `facing` has (D4's rotations). */
@@ -182,16 +182,8 @@ export function clipToRect(poly: Point[], r: BBox): Point[] {
   return out;
 }
 
-/** Twice the signed area of a polygon. */
-export function area2(poly: readonly Point[]): number {
-  let a = 0;
-  for (let i = 0; i < poly.length; i++) {
-    const p = poly[i]!;
-    const q = poly[(i + 1) % poly.length]!;
-    a += p.x * q.y - q.x * p.y;
-  }
-  return a;
-}
+/** Twice the signed area of a polygon: {@link polygonSignedArea2}, the one shoelace sum. */
+export const area2 = polygonSignedArea2;
 
 /** The nearest standoff of a convex polygon inside the strip, or `null` when it does not
  *  overlap the strip with positive area. */
