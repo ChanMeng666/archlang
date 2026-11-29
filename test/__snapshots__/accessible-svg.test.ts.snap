@@ -18,23 +18,23 @@ exports[`accessible (opt-in <title>/<desc>/aria) > renders studio.arch accessibl
 <circle cx="700" cy="589" r="28.47" fill="#ffffff" stroke="#a8a29a" stroke-width="8.32"/>
 <circle cx="700" cy="313" r="21" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
 <line x1="700" y1="334" x2="700" y2="457.6" stroke="#a8a29a" stroke-width="8.32"/>
-<polygon points="1950,250 2550,250 2550,850 1950,850" fill="#f4f2ee" stroke="#6c6864" stroke-width="11.52"/>
-<line x1="1950" y1="277" x2="2550" y2="277" stroke="#a8a29a" stroke-width="8.32"/>
-<line x1="1950" y1="814" x2="2550" y2="814" stroke="#a8a29a" stroke-width="8.32"/>
-<polygon points="1200,250 1800,250 1800,850 1200,850" fill="#f4f2ee" stroke="#6c6864" stroke-width="11.52"/>
-<path d="M 1251,286 L 1749,286 A 15 15 0 0 1 1764,301 L 1764,679 A 15 15 0 0 1 1749,694 L 1251,694 A 15 15 0 0 1 1236,679 L 1236,301 A 15 15 0 0 1 1251,286 Z" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
-<circle cx="1374.12" cy="394.12" r="76.7" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
-<circle cx="1374.12" cy="394.12" r="42.19" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
-<circle cx="1625.88" cy="394.12" r="76.7" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
-<circle cx="1625.88" cy="394.12" r="42.19" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
-<circle cx="1374.12" cy="585.88" r="55.61" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
-<circle cx="1374.12" cy="585.88" r="30.59" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
-<circle cx="1625.88" cy="585.88" r="55.61" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
-<circle cx="1625.88" cy="585.88" r="30.59" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
-<circle cx="1320" cy="787" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="8.32"/>
-<circle cx="1440" cy="787" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="8.32"/>
-<circle cx="1560" cy="787" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="8.32"/>
-<circle cx="1680" cy="787" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="8.32"/>
+<polygon points="2100,250 2700,250 2700,850 2100,850" fill="#f4f2ee" stroke="#6c6864" stroke-width="11.52"/>
+<line x1="2100" y1="277" x2="2700" y2="277" stroke="#a8a29a" stroke-width="8.32"/>
+<line x1="2100" y1="814" x2="2700" y2="814" stroke="#a8a29a" stroke-width="8.32"/>
+<polygon points="1500,250 2100,250 2100,850 1500,850" fill="#f4f2ee" stroke="#6c6864" stroke-width="11.52"/>
+<path d="M 1551,286 L 2049,286 A 15 15 0 0 1 2064,301 L 2064,679 A 15 15 0 0 1 2049,694 L 1551,694 A 15 15 0 0 1 1536,679 L 1536,301 A 15 15 0 0 1 1551,286 Z" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
+<circle cx="1674.12" cy="394.12" r="76.7" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
+<circle cx="1674.12" cy="394.12" r="42.19" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
+<circle cx="1925.88" cy="394.12" r="76.7" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
+<circle cx="1925.88" cy="394.12" r="42.19" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
+<circle cx="1674.12" cy="585.88" r="55.61" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
+<circle cx="1674.12" cy="585.88" r="30.59" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
+<circle cx="1925.88" cy="585.88" r="55.61" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
+<circle cx="1925.88" cy="585.88" r="30.59" fill="none" stroke="#a8a29a" stroke-width="8.32"/>
+<circle cx="1620" cy="787" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="8.32"/>
+<circle cx="1740" cy="787" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="8.32"/>
+<circle cx="1860" cy="787" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="8.32"/>
+<circle cx="1980" cy="787" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="8.32"/>
 <path d="M 2712,250 L 3288,250 A 12 12 0 0 1 3300,262 L 3300,888 A 12 12 0 0 1 3288,900 L 2712,900 A 12 12 0 0 1 2700,888 L 2700,262 A 12 12 0 0 1 2712,250 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="11.52"/>
 <line x1="2700" y1="809" x2="3300" y2="809" stroke="#a8a29a" stroke-width="8.32"/>
 <line x1="2904" y1="854.5" x2="3096" y2="854.5" stroke="#6c6864" stroke-width="11.52"/>
@@ -74,6 +74,9 @@ exports[`accessible (opt-in <title>/<desc>/aria) > renders studio.arch accessibl
 <line x1="4768" y1="5717.18" x2="4768" y2="5687.53" stroke="#a8a29a" stroke-width="8.32"/>
 <line x1="4632" y1="5717.18" x2="4632" y2="5687.53" stroke="#a8a29a" stroke-width="8.32"/>
 <circle cx="4700" cy="5816" r="16" fill="#a8a29a" stroke="#a8a29a" stroke-width="8.32"/>
+<polygon points="1100,250 1500,250 1500,850 1100,850" fill="#f4f2ee" stroke="#6c6864" stroke-width="11.52"/>
+<line x1="1100" y1="277" x2="1500" y2="277" stroke="#a8a29a" stroke-width="8.32"/>
+<line x1="1100" y1="814" x2="1500" y2="814" stroke="#a8a29a" stroke-width="8.32"/>
 </g>
 <g id="A-WALL" inkscape:groupmode="layer" inkscape:label="A-WALL">
 <path d="M -100,-100 L 7100,-100 L 7100,900 L 6900,900 L 6900,100 L 4050,100 L 4050,2950 L 6000,2950 L 6000,3050 L 4050,3050 L 4050,3250 L 3950,3250 L 3950,100 L 100,100 L 100,1250 L -100,1250 Z M -100,2750 L 100,2750 L 100,5900 L 2500,5900 L 2500,6100 L -100,6100 Z M 3500,5900 L 3950,5900 L 3950,4150 L 4050,4150 L 4050,4350 L 4200,4350 L 4200,4450 L 4050,4450 L 4050,5900 L 6900,5900 L 6900,5550 L 7100,5550 L 7100,6100 L 3500,6100 Z M 5000,4350 L 6900,4350 L 6900,3050 L 6800,3050 L 6800,2950 L 6900,2950 L 6900,2100 L 7100,2100 L 7100,4850 L 6900,4850 L 6900,4450 L 5000,4450 Z" fill="url(#poche)" fill-rule="nonzero"/>

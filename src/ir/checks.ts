@@ -348,12 +348,19 @@ export function checkRoomOverlaps(
     if (!rectsOverlap(b1, b2)) return false;
     // A budget crossed here is reported at this pair, never at whichever room came last.
     stepSite(r2.span, r2._file);
-    if (!(r1.edges || r2.edges)) return polygonsOverlap(roomRing(r1), roomRing(r2));
     // An arc-edged room (card ARC2) is a discretised ring within its chords' sagitta of the curve
     // (`roomRingSag`, at most `ROOM_ARC_MAX_SAG_MM`): two rooms sharing a curve, each cutting it at
     // its own vertices, overlap by up to that much along it, and their common vertices agree to
-    // ~1e-12 mm, not always bit for bit. So the pair is held to that sagitta (1 mm at the least).
-    return polygonsOverlap(roomRing(r1), roomRing(r2), Math.max(1, roomRingSag(r1), roomRingSag(r2)), true);
+    // ~1e-12 mm, not always bit for bit. So the pair is held to that sagitta (1 mm at the least;
+    // a room with no `edges` has no sagitta, so a plain pair is held to 1 mm). A ring refused as
+    // self-intersecting has no winding to read a shared run by (SR.26).
+    return polygonsOverlap(
+      roomRing(r1),
+      roomRing(r2),
+      Math.max(1, roomRingSag(r1), roomRingSag(r2)),
+      !!(r1.edges || r2.edges),
+      !r1._ringRefused && !r2._ringRefused,
+    );
   };
   /** The classes overlapping class `c` (itself included when its members overlap one
    *  another), ascending; computed once per class. Both tests are symmetric in their

@@ -434,6 +434,9 @@ suite("pinned", () => {
       "bed room on=[hall] params=[]", // `below hall`
       "bed_1 furniture on=[bed] params=[]", // `in bed anchor bottom-right`
       "coffee_table_3 furniture on=[living] params=[]", // `in living anchor left`
+      // CV11-examples: the two counters beside the stove, written last (`… in kitchen`), as counter_5
+      "counter_12 furniture on=[kitchen] params=[] host=exterior",
+      "counter_13 furniture on=[kitchen] params=[] host=exterior",
       "counter_5 furniture on=[kitchen] params=[] host=exterior", // as basin_8, `in kitchen`
       "dim_1 dim on=[] params=[]", // literal points; `faces` projects by geometry, not by id
       "dining_table_4 furniture on=[kitchen] params=[]", // `in kitchen anchor left`
@@ -473,6 +476,9 @@ suite("pinned", () => {
       // CV13: example source edited (two chairs added at the table, `facing t_dining`): they depend on it
       "chair_14 furniture on=[t_dining] params=[]",
       "chair_15 furniture on=[t_dining] params=[]",
+      // CV11-examples: the two counters beside the stove, written last (`… in r_living`), as counter_8
+      "counter_16 furniture on=[r_living] params=[] host=exterior",
+      "counter_17 furniture on=[r_living] params=[] host=exterior",
       // `against wall exterior segment 3 … in r_living`, no `side`: the face is picked from
       // `r_living`; the derived ring is `host` only, its rooms in its own row below.
       "counter_8 furniture on=[r_living] params=[] host=exterior",
