@@ -278,14 +278,6 @@ Non-blockers from the second review of #968:
 - 3.19 · The compiler path has about 0.7 KB of headroom left — done by #1002 → archived (lab)
 - 3.19b · The first use has about 1.3 KB of headroom left after 3.19 — done by #1005 → archived (lab)
 
-### 3.20 · Reclaim the playground size budget after the one-off re-take (RM-D114, #1094) — `todo`
-
-RM-D114 (`docs/plans/product-roadmap/rulings.md` §6.46) re-took the compiler, embed and first-use path budgets UP once
-(measured × 1.025, rounded up to a thousand, on `main` after #1082 and #1085). That is not standing; lowering is
-(RM-D83). The taste budget margin is down to 1,002×, so the next taste criterion must first save cost.
-**Done when:** a measured saving on the compiler path lets the budgets be re-taken DOWN by the file's rule,
-and a leak (glTF-Transform, about 19,900 B) still trips each one.
-
 ## Found by a consumer's bundler (2026-11-28)
 
 ### BND.1 · The bundled font lookup breaks a consumer's Turbopack dev server: done by #1081, waiting to be archived — `note`
@@ -2524,7 +2516,7 @@ j3); D4 equivariance does not cover multi-storey plans; a cased-opening front do
 ### SR.40 · RM9.21 residue (#1085) — `todo`
 
 "Dual master" labels or briefs are not read; multi-storey bedrooms wait on PS2.14; doorless plans; a shared corridor
-merges flats; the taste budget margin is down to 1,002× (see 3.20).
+merges flats; the taste budget margin is down to 1,002× (see 3.20, added by #1094).
 
 ### SR.41 · RM9.37 residue (#1078) — `todo`
 
