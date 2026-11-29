@@ -65,8 +65,8 @@ export { TASTE_PROFILES, TASTE_PROFILE_NAMES } from "./profiles.js";
  * windows + rooms, R14 about V·(V + 2E) on the access graph, R9/R18 about Σ V log V over the
  * room rings, R15 about V + E + B², R16 about D·V, R17 about L log L, R20 about V + E per storey
  * and the wet-room pairs of neighbouring storeys, R38 about V + E per storey (+ X and the balcony
- * probes where its candidate path is asked);
- * `src/taste/criteria.ts`),
+ * probes where its candidate path is asked), R39 about V + E + B on the storey of bedrooms and the
+ * targets of its keeps; `src/taste/criteria.ts`),
  * and the cost is charged before the judge runs. Set by measurement: the largest charge over the
  * examples, the defect corpus and the taste corpus was 6,163 units with the eleven criteria of
  * PS5.1 (`examples/terrace-row.arch`; it was 1,559 with PS5.1a's three), and the budget,
@@ -74,7 +74,8 @@ export { TASTE_PROFILES, TASTE_PROFILE_NAMES } from "./profiles.js";
  * (`examples/hillside-villa.arch`; re-measured by `test/taste-budget.test.ts`, which also holds
  * every judge's counted work at or under its cost), 1,047 times under the same budget; with R38 it
  * is 6,319 (`hillside-villa` again), 1,028 times under the same budget; with the CV11 examples edit
- * (counters beside the hobs) it is 6,345 (`examples/terrace-row.arch`), 1,024 times under it. A
+ * (counters beside the hobs) it is 6,345 (`examples/terrace-row.arch`), 1,024 times under it; with R39
+ * it is 6,486 (`terrace-row` again), 1,002 times under it. A
  * storey at the 5,000-element cap (`MAX_ELEMENTS`) exceeds it on the all-pairs criteria (R14,
  * R15): they then report `taste-budget` instead of running.
  */

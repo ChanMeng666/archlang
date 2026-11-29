@@ -69,7 +69,9 @@ already separate the corpus's circulation and daylight pairs.
    with the eleven criteria of PS5.1; it was 2,000,000 against 1,559 with PS5.1a's three). With
    R20 (wet-room stacking, product-roadmap RM1.2b) the largest charge is 6,204 (`hillside-villa`),
    1,047 times under the same budget; with R38 (the entrance room, RM9.20) it is 6,319, still
-   `hillside-villa`, 1,028 times under it.
+   `hillside-villa`, 1,028 times under it; with the CV11 examples edit (RM9.6) it is 6,345, now
+   `terrace-row`; with R39 (the bedroom hierarchy, RM9.21) it is 6,486, `terrace-row` again, 1,002
+   times under it.
    Each cost bounds the work its criterion counts, held by test on the corpus and a probe plan.
 8. **Every threshold cites a source**; a value remembered rather than read ([M]) is verified
    before it ships. Profiles are advisory names (ADR 0005). PS5.1a ships `generic` only.
