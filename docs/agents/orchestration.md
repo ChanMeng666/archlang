@@ -11,6 +11,9 @@ merge procedure and the CI job map in `commands.md`.
   "worktree"` checks out the default branch). The card names the integration branch (default `main`);
   the executor's first step is `git fetch` and re-pointing its branch to it, and the coordinator checks
   each worktree's base with `git merge-base --is-ancestor <integration> HEAD` before merging.
+- **A fix round is an executor too**: with two executors running, a red team's findings wait for a slot.
+  Write the coordinator's rulings to a file in the scratchpad (`coord-round<n>-rulings.md`) and resume
+  the executor with a pointer to it, so nothing is lost while it queues.
 - **Name the reading in the brief**: the card lists every doc beyond `AGENTS.md`, `gotchas.md` and the path rule
   that the executor needs (architecture, testing § 2–3, a recipe); the agent definitions only default to the three.
 - **The limits every card repeats**: run `npm run check:quick` once, at the end (plus `npm run docs:build`

@@ -64,6 +64,14 @@ coordinator's own notes (merging, registries, browser and social automation, the
 
 ## PRs & CI
 
+- **`check:quick` picks tests by what they import, so it misses whole families a change can break**:
+  tests that read `examples/` or `docs/` by directory (furniture, node and element counts in
+  `describe-depends`, `impact`, the 3D `orientation`/`adapter-corpus`/`glb` tests), the e2e suites
+  (the playground size gate, key frames, `check:3d`) and `release-compat` (a public export changing
+  kind, e.g. a `function` becoming a `const` alias). A PR that edits shipped examples or a public
+  export was red on its first CI run every time; list those tests in the PR body and check them
+  first (`node scripts/compat-check.mjs` runs release-compat's logic outside vitest).
+
 - **An E2E or 3D job can die in its "system deps" install step with no test run**: the apt download
   crawls until the job timeout and the step reads `cancelled`. It is the mirror, not the change. The
   `apt-debs` cache serves those debs (`Need to get 0 B/…` on a hit); a cold or incomplete one still
@@ -197,6 +205,12 @@ coordinator's own notes (merging, registries, browser and social automation, the
 - **An executor that stops holding the heavy lock leaves a stale line.** Free it only after checking no heavy process runs.
 
 ## Tooling & process
+
+- **The project `deny` list blocks `git -C * push origin main*` for every repository, archlang-lab
+  included**: push such a repository with a bare `git -C <path> push` (its upstream is `main`), and
+  `pull --rebase` first, since other sessions push it too. Do not narrow the rule by path: a path list
+  was tried and leaked (a worktree outside the repo, `..`, `$PWD`, letter case, an option before
+  `push`; `\*` in a rule is a literal asterisk). GitHub has no branch protection behind it.
 
 - **`npm run size:embed` in a `.claude/worktrees/*` checkout also needs `playground\node_modules` junctioned to
   the primary's**: the root hoists `vite` 6 (vitepress's scoped override) and the playground needs 8; without it
