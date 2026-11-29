@@ -298,7 +298,9 @@ and cannot board a train.
       head>` on the train PR. The script says when that is not needed: a train of low-tier members only,
       or a one-member train whose tree is the member's reviewed tree.
    3. The coordinator, never an executor that authored a member (an executor never merges its own PR),
-      runs `npm run train -- --land <train pr> --wait`. It re-derives every member fact from GitHub and
+      runs `npm run train -- --land <train pr> --wait` with the train PR number the build printed (a
+      `gh pr list --search head:train/` in the same breath can still return nothing, and `--land` then
+      reads `--wait` as the number). It re-derives every member fact from GitHub and
       git (branch, draft, base, repository, tier, the pin inside the train head) instead of trusting the
       body's record, and it refuses unless the train head and every member's
       head are still the recorded ones, `main` is still the train's base, the review comments are there,
