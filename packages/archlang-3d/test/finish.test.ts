@@ -71,10 +71,11 @@ describe("T0 parametric furniture (plan §4.4)", () => {
   const laneway = built(example("laneway-house.arch"));
   const pieces = laneway.mesh.nodes.filter((n) => n.kind === "furniture");
 
-  it("builds laneway-house's fourteen pieces from thirteen T0 families, one node each", () => {
+  it("builds laneway-house's fifteen pieces from thirteen T0 families, one node each", () => {
     // RM9.6 CV13 split (PR #996): the example source was edited, its table gains two chairs (12 -> 14
-    // pieces), from V7's `chair` family.
-    expect(pieces.length).toBe(14);
+    // pieces), from V7's `chair` family. CV11-examples (was 14): a counter beside the stove, from the
+    // `counter` family it already used (15 pieces, the same thirteen families).
+    expect(pieces.length).toBe(15);
     const families = new Set(pieces.map((p) => String(p.extras.asset)));
     // The families card A2b built for laneway (V3 refined them), and V7's chair; the other families
     // V5–V7 add are ones laneway does not use.

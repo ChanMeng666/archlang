@@ -71,45 +71,45 @@ const BASELINE: [string, string][] = [
   ["examples/accessible.arch", "5f69fe78d45db6b096e3e7f4c44bfcdb537c4201d06fee8780e813112869f20c"],
   ["examples/aquarium.arch", "0d4ae229f5ad16397ba93dc0aa90d6fb0a7eab0cec0253bd43e619c3292e08b2"],
   ["examples/attached.arch", "07995653257dff5785f4fe210e3c4f6f9d6fc35165be2e5ae34df364079029dc"],
-  ["examples/bungalow.arch", "0dd331e28b8f4e20c3b359c8e819ed738290295cc83934c1a38808d2fd83dc13"],
+  ["examples/bungalow.arch", "852b984b3529a954fac698b22d66e70309182f98bc6ece734dfa91e1d31afd59"], // CV11-examples (was 0dd331e2): example source edited (hob landings added)
   ["examples/classroom-block.arch", "4d558795c0b345b3a9a1e5454bc476125983a63dee7d3227c0d3afe09b7ed3bd"],
   ["examples/clinic.arch", "6a8b78ce84d10bea939f48f431d16e127cb95b982f473d33072889e110ff4788"],
-  ["examples/corner-cafe.arch", "d669e11a11740a841311fe359a3d5bc650343ba1f16e827bc4d869dc65206bd5"],
-  ["examples/courtyard-family.arch", "50c9cc316efda2bf16183e877d4be16443df160c9c13fc2a0210d62945c4bd67"],
-  ["examples/courtyard-house.arch", "3ce3c72f6915ece00f2eca8d9321651aca7c2644b95cc423f10397395fc9ab12"],
-  ["examples/furnished-flat.arch", "cdb42b5c1bee8dd931d9b99b1e338dd895e4cb5d2de1915de8a85f04a3fd444a"],
+  ["examples/corner-cafe.arch", "cc77f2308915b861e69945ba1f2775b40e69bb263065f474a9ff3b64479aaccf"], // CV11-examples (was d669e11a): example source edited (hob landings added)
+  ["examples/courtyard-family.arch", "b55fd23fde68dba5d66702fae6d142d9f8092e3eb279154864cf655eeb3bbc22"], // CV11-examples (was 50c9cc31): example source edited (hob landings added)
+  ["examples/courtyard-house.arch", "127d39a345a7344c901ca9649b9daed29e8290751e0fa923a500d1cb4a467b91"], // CV11-examples (was 3ce3c72f): example source edited (hob landings added)
+  ["examples/furnished-flat.arch", "4a8ce457e99e684bea8e6aa9f8e5aabf58236bfa324d26aaec88bad75eee62bd"], // CV11-examples (was cdb42b5c): example source edited (hob landings added)
   ["examples/gallery-l.arch", "f3d86da1d7aed260f386efa6ca98b440c89ee7b2b84b0d0937401c72d7bb113e"],
-  ["examples/garden-house.arch", "5b0ec567a174809bd4d5a7c62907b611741e3537577e9552026d400c28cedcd6"],
-  ["examples/garden-loft.arch", "2814a29269f878cd596372eafe0fdf8c1d1bc9f0c478b33f1cae2906b6db8d8d"],
+  ["examples/garden-house.arch", "9ce809447f5ce4d321676829bb24f23bb221b25c505b570548ae50d5069b67c2"], // CV11-examples (was 5b0ec567): example source edited (hob landings added)
+  ["examples/garden-loft.arch", "1fb5f10231e52641cec1db55060bd1de78c286dd93625b25cdda82b6697e2ba2"], // CV11-examples (was 2814a292): example source edited (hob landings added)
   ["examples/hexagon-pavilion.arch", "752b391b72fa247a99b979b8e1f4fc6f7a6783316cd29ad0bea4447245b0e311"],
-  ["examples/hillside-villa.arch", "846971b81c64739f79f3d185160d4323d6db273cc77cafb5a933387c0e9b5f3b"],
-  ["examples/imports.arch", "a0341285f4e3699b738aa1916bba278eed61e347df4d3a2de139b9f0185d9678"],
-  ["examples/knob-flat.arch", "578ec7551025df65b704f453b7af3493bf4abcfb19737fdece206e4c85fd2586"],
-  ["examples/laneway-house.arch", "21f4d5bc82e2e8d46536bd2dc5623b05ea76e937db31c7d4ed482a4c5e3118bc"],
+  ["examples/hillside-villa.arch", "9cc9775a95a439a31710a65945c1ff55571f770a30fc730bdb5382d7d9741b70"], // CV11-examples (was 846971b8): example source edited (hob landings added)
+  ["examples/imports.arch", "bd045b4503d79af0349bec0876a4daba760c16995ae7cb24008f4381079c3fa9"], // CV11-examples (was a0341285): example source edited (hob landings added)
+  ["examples/knob-flat.arch", "8d632bdf6842f39ba4b4a83c1f842fae1425b33bee154ca1d80e81da5de70c13"], // CV11-examples (was 578ec755): example source edited (hob landings added)
+  ["examples/laneway-house.arch", "967ae840baad704b82377f7b9df43f6213843946b4e80b024523b594db1c028c"], // CV11-examples (was 21f4d5bc): example source edited (hob landings added)
   ["examples/lib/doors.arch", "f57eaea084d2e6e62b85b8450ef96675e9f1466bea9aff24e2869f2d6f0c9804"],
   ["examples/lib/fixtures.arch", "57d6c78e2eea8451a9b32a5828f3babb24b0251cc5c3b72675b431be22b3f310"],
   ["examples/lib/furniture.arch", "adf16d60e17d76d76f092f95fb24dab4b7ba5ebaa977ed32bcc3a8eaddc7e05b"],
-  ["examples/library.arch", "aa107b1b311d1545f228eaac173cc95a396a6acd86fdeb6db58de4ba3617f7b7"],
+  ["examples/library.arch", "88817f60ca7b1d8e04dc9e4c9e79af9db3cc464df8c64fe645e0a51c1df71757"], // CV11-examples (was aa107b1b): example source edited (hob landings added)
   ["examples/materials.arch", "b3d629675b1a43d4d1113f10b38e732d0b826fdb2b019fcf14ac4b166abd435d"],
   ["examples/museum-wing.arch", "add9b13a425ec75dd2b88c4eba087465228822c37321b3d1952db6f0795ef6c7"],
   ["examples/museum-wings.arch", "c6dbf64c3a35e4021c173e5a10e875cb9abdc6319bb2d1cd297bdde36a6a3794"],
   ["examples/museum.arch", "bf1d425c9bf21d6ddb3e4757f53a1820f186cca67c3300c0a6ce8eb6b4e73713"],
   ["examples/one-room.arch", "8c47e263f778993d69c2f85d07a24b3a62c0b96d9f17ccb5cd9ebf2af6fa0120"],
   ["examples/parametric.arch", "7cceeb1be4622a8b84e1625a124d31f44fdfc15cd5362c4f4f25fa67f5560989"],
-  ["examples/practice-office.arch", "bf127fd8266fe3d85e9f25712ac69c02bd42370c7027cf1a01baeafe1d3aa36c"],
-  ["examples/relational.arch", "d99a898c06b322f203c7f9f3d34740be351b523712bb04fe7b0d846e85811084"],
-  ["examples/remodel.arch", "b7fc3b7f11be692ffdc3125d66d01e9c70cb9ade93ab673f4bb4ddaebd0e085c"],
+  ["examples/practice-office.arch", "effc9993a4d8934d174965553534a4014e46c9bdac9a08a6cf11082d629a48d2"], // CV11-examples (was bf127fd8): example source edited (hob landings added)
+  ["examples/relational.arch", "d5d56386669d0b113e260c6ba4f6e52da71c60aec342b5f32b3589595994f3eb"], // CV11-examples (was d99a898c): example source edited (hob landings added)
+  ["examples/remodel.arch", "b73fe28b897ef4159d7c62caafa0d13af7d7ddaa5435f7fde0d96a364bcced1d"], // CV11-examples (was b7fc3b7f): example source edited (hob landings added)
   ["examples/sheet-notes.arch", "708332c1a3f4cf35989718277b996af6f718d2e5fb8bd3d2912d8f87f7d61a2a"],
   ["examples/showcase/garden-courtyard.arch", "f71aacc239a5bc518ea19e16c2152c3be59239bf96f73ae5248fa80fa23e3c75"],
-  ["examples/studio.arch", "b64f7234dddc6527a0176033e82b38b70ad4fe84ca8df22b7a2e3269a1029553"],
-  ["examples/terrace-row.arch", "3e8d6696f955b554411c7379e3a8bc9ce5cbf83a9521930129f18915bca585d0"],
+  ["examples/studio.arch", "7a79226db298159035ea1ffb8786cc61f76eec040e3ae8683afd85d6b47c9163"], // CV11-examples (was b64f7234): example source edited (hob landings added)
+  ["examples/terrace-row.arch", "fa5792f32b7fce327dca317c0d470b52bc6f084a9e5f68905f73561b7079ce16"], // CV11-examples (was 3e8d6696): example source edited (hob landings added)
   ["examples/themed.arch", "edd65eb6b725687bb30a7c956132e01bc2b9c57d772afaa9c234745af332f8bf"],
-  ["examples/tiny-house.arch", "7dec52e5621d9af9dbdcf7cb73e58791705e6d976bbecf5ae59419c1c9a9ea17"],
-  ["examples/townhouse.arch", "42be4e4d302a36d2a95f93fe215539d45739f5f21c9dbca3a96089b8f6c18afd"],
+  ["examples/tiny-house.arch", "23afd6e93616ad749ebb5684eca931c5e739df5b826865ecc3f6c2e0ec6387a0"], // CV11-examples (was 7dec52e5): example source edited (hob landings added)
+  ["examples/townhouse.arch", "15b7dca5d8f05a3a896e0439401517c514da58f1d9c7dbb5b355903d2b593566"], // CV11-examples (was 42be4e4d): example source edited (hob landings added)
   ["examples/transit-hall.arch", "649e39d370d434467bee6f23ad8c7fc0bef578d44081f18d96ec82ed2532c5be"],
   ["examples/turning-stair.arch", "4278a96ba7b215a43f121d04bd47fd94c94ab0c145cb7f7a2a7aba5201e2c6a2"],
-  ["examples/two-bed.arch", "6393e0321cc48a44fbf17b7aa6008d89dcfbbcceea13418c4045875c5ffdf6c0"],
-  ["examples/two-storey.arch", "92a71843b7de0b87acb1ef3ea1b859d1c0bedbe4ef35025f3524ecea1d674aa8"],
+  ["examples/two-bed.arch", "23d96d5229601fc7407f83fab1e9850bad6d9833b5ed39047adf9dfae1af69a4"], // CV11-examples (was 6393e032): example source edited (hob landings added)
+  ["examples/two-storey.arch", "9eb43412365c3a3871cb9ed9f86f0b790ff8f2f6bd59e9c98963f3df1d486f40"], // CV11-examples (was 92a71843): example source edited (hob landings added)
   ["test/fixtures/axes-grid.arch", "32dad3e21d1e5c40424473fdf05896088a2f848fd7f90d395d6cbd70169a0655"],
   ["test/fixtures/chain30.arch", "ce81264ecdc3a086f99708f90aee5dd929c71b9e8ccaaa54a1da5ce5aa213325"],
   [

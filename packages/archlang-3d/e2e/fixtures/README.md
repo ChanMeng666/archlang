@@ -13,6 +13,20 @@ e2e/keyframes.e2e.ts` in `packages/archlang-3d`, which writes the file with the 
 in. Never rewrite it to turn a red run green: a changed hash needs the reason (a Mesh3D, viewer or
 Chromium change) in the commit that re-pins it.
 
+Re-pinned by RM9.6 CV11-examples (2026-11-29, PR #1082, ruling RM-D73): the sources of
+`examples/laneway-house.arch`, `examples/two-storey.arch` and `examples/courtyard-house.arch` changed
+so each stove has a worktop either side (a counter added beside it, the stove or the sink moved along
+the run). No viewer, Mesh3D code or Chromium changed. Exactly 8 frames moved, the ones in which the
+kitchen's standing furniture shows: laneway-house `tilted` (`f5fd7e1d…` → `b2067d5e…`) and `end`
+(`5bfc4b13…` → `b0b2b579…`); two-storey `tilted` (`4498dcdb…` → `77666ce3…`), `stop:1` (`e6c20d3f…`
+→ `5aaf709c…`), `storey:2` (`dda962aa…` → `7686a864…`) and `stop:2` (`f6a514c2…` → `059b4dba…`);
+courtyard-house `tilted` (`faf20357…` → `3c380598…`) and `end` (`66136771…` → `84ce95d5…`). Every
+other hash is unchanged, every `stage:*` frame of both plans included. The 8 are pinned from the hashes
+CI's `3D package suite pass` printed (run https://github.com/ChanMeng666/archlang/actions/runs/46207452567,
+job 141173334106, Linux x64, Chromium 156.0.8078.4); the run on the previous head (46203463121) printed
+the same 8. They were not rendered on Windows, so `taken` keeps the Linux entry only; a Windows
+`UPDATE_KEYFRAMES` run that reproduces them adds that environment back.
+
 Re-pinned by the RM9.6 CV13 split (2026-11-21, PR #996, ruling RM-D73): the source of
 `examples/laneway-house.arch` and `examples/courtyard-house.arch` changed. Laneway-house gains two
 500 mm chairs at its table (now named `t_dining`), and courtyard-house two on the south side of each

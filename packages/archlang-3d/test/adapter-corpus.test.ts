@@ -50,7 +50,8 @@ describe("every shipped example adapts to a valid Scene3D, or is refused by name
   it("keeps imported content (imports.arch through the World, not the unlinked tree)", () => {
     const src = EXAMPLES_LIST.find(([n]) => n === "imports.arch")?.[1] ?? "";
     const withWorld = adaptPlan(src, { world: WORLD });
-    expect(withWorld.ok && withWorld.scene.levels[0]?.furniture.length).toBe(3);
+    // bed, sofa and stove, and (CV11-examples, was 3) the two imported counters either side of the stove.
+    expect(withWorld.ok && withWorld.scene.levels[0]?.furniture.length).toBe(5);
     // Without the World the imports cannot resolve: a named refusal, never a silent drop.
     const without = adaptPlan(src);
     expect(without.ok ? "adapted" : without.refusal.code).toBe("E3D_PLAN_ERRORS");

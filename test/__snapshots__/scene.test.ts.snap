@@ -1118,19 +1118,19 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
       "prim": {
         "pts": [
           {
-            "x": 1950,
+            "x": 2100,
             "y": 250,
           },
           {
-            "x": 2550,
+            "x": 2700,
             "y": 250,
           },
           {
-            "x": 2550,
+            "x": 2700,
             "y": 850,
           },
           {
-            "x": 1950,
+            "x": 2100,
             "y": 850,
           },
         ],
@@ -1146,11 +1146,11 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
       },
       "prim": {
         "a": {
-          "x": 1950,
+          "x": 2100,
           "y": 277,
         },
         "b": {
-          "x": 2550,
+          "x": 2700,
           "y": 277,
         },
         "t": "line",
@@ -1165,11 +1165,11 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
       },
       "prim": {
         "a": {
-          "x": 1950,
+          "x": 2100,
           "y": 814,
         },
         "b": {
-          "x": 2550,
+          "x": 2700,
           "y": 814,
         },
         "t": "line",
@@ -1186,19 +1186,19 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
       "prim": {
         "pts": [
           {
-            "x": 1200,
+            "x": 1500,
             "y": 250,
           },
           {
-            "x": 1800,
+            "x": 2100,
             "y": 250,
           },
           {
-            "x": 1800,
+            "x": 2100,
             "y": 850,
           },
           {
-            "x": 1200,
+            "x": 1500,
             "y": 850,
           },
         ],
@@ -1220,86 +1220,86 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
               {
                 "t": "line",
                 "to": {
-                  "x": 1749,
+                  "x": 2049,
                   "y": 286,
                 },
               },
               {
                 "center": {
-                  "x": 1749,
+                  "x": 2049,
                   "y": 301,
                 },
                 "r": 15,
                 "sweep": 1,
                 "t": "arc",
                 "to": {
-                  "x": 1764,
+                  "x": 2064,
                   "y": 301,
                 },
               },
               {
                 "t": "line",
                 "to": {
-                  "x": 1764,
+                  "x": 2064,
                   "y": 679,
                 },
               },
               {
                 "center": {
-                  "x": 1749,
+                  "x": 2049,
                   "y": 679,
                 },
                 "r": 15,
                 "sweep": 1,
                 "t": "arc",
                 "to": {
-                  "x": 1749,
+                  "x": 2049,
                   "y": 694,
                 },
               },
               {
                 "t": "line",
                 "to": {
-                  "x": 1251,
+                  "x": 1551,
                   "y": 694,
                 },
               },
               {
                 "center": {
-                  "x": 1251,
+                  "x": 1551,
                   "y": 679,
                 },
                 "r": 15,
                 "sweep": 1,
                 "t": "arc",
                 "to": {
-                  "x": 1236,
+                  "x": 1536,
                   "y": 679,
                 },
               },
               {
                 "t": "line",
                 "to": {
-                  "x": 1236,
+                  "x": 1536,
                   "y": 301,
                 },
               },
               {
                 "center": {
-                  "x": 1251,
+                  "x": 1551,
                   "y": 301,
                 },
                 "r": 15,
                 "sweep": 1,
                 "t": "arc",
                 "to": {
-                  "x": 1251,
+                  "x": 1551,
                   "y": 286,
                 },
               },
             ],
             "start": {
-              "x": 1251,
+              "x": 1551,
               "y": 286,
             },
           },
@@ -1317,7 +1317,7 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
       },
       "prim": {
         "center": {
-          "x": 1374.12,
+          "x": 1674.12,
           "y": 394.12,
         },
         "r": 76.704,
@@ -1334,7 +1334,7 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
       },
       "prim": {
         "center": {
-          "x": 1374.12,
+          "x": 1674.12,
           "y": 394.12,
         },
         "r": 42.1872,
@@ -1351,7 +1351,7 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
       },
       "prim": {
         "center": {
-          "x": 1625.88,
+          "x": 1925.88,
           "y": 394.12,
         },
         "r": 76.704,
@@ -1368,7 +1368,7 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
       },
       "prim": {
         "center": {
-          "x": 1625.88,
+          "x": 1925.88,
           "y": 394.12,
         },
         "r": 42.1872,
@@ -1385,7 +1385,7 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
       },
       "prim": {
         "center": {
-          "x": 1374.12,
+          "x": 1674.12,
           "y": 585.88,
         },
         "r": 55.61039999999999,
@@ -1402,7 +1402,7 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
       },
       "prim": {
         "center": {
-          "x": 1374.12,
+          "x": 1674.12,
           "y": 585.88,
         },
         "r": 30.58572,
@@ -1419,7 +1419,7 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
       },
       "prim": {
         "center": {
-          "x": 1625.88,
+          "x": 1925.88,
           "y": 585.88,
         },
         "r": 55.61039999999999,
@@ -1436,7 +1436,7 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
       },
       "prim": {
         "center": {
-          "x": 1625.88,
+          "x": 1925.88,
           "y": 585.88,
         },
         "r": 30.58572,
@@ -1453,7 +1453,7 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
       },
       "prim": {
         "center": {
-          "x": 1320,
+          "x": 1620,
           "y": 787,
         },
         "r": 18,
@@ -1470,7 +1470,7 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
       },
       "prim": {
         "center": {
-          "x": 1440,
+          "x": 1740,
           "y": 787,
         },
         "r": 18,
@@ -1487,7 +1487,7 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
       },
       "prim": {
         "center": {
-          "x": 1560,
+          "x": 1860,
           "y": 787,
         },
         "r": 18,
@@ -1504,7 +1504,7 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
       },
       "prim": {
         "center": {
-          "x": 1680,
+          "x": 1980,
           "y": 787,
         },
         "r": 18,
@@ -4039,6 +4039,74 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
         },
         "r": 16,
         "t": "circle",
+      },
+    },
+    {
+      "layer": "furniture",
+      "lineWeight": "thin",
+      "paint": {
+        "fill": "#f4f2ee",
+        "stroke": "#6c6864",
+        "width": 11.520000000000001,
+      },
+      "prim": {
+        "pts": [
+          {
+            "x": 1100,
+            "y": 250,
+          },
+          {
+            "x": 1500,
+            "y": 250,
+          },
+          {
+            "x": 1500,
+            "y": 850,
+          },
+          {
+            "x": 1100,
+            "y": 850,
+          },
+        ],
+        "t": "polygon",
+      },
+    },
+    {
+      "layer": "furniture",
+      "lineWeight": "extraThin",
+      "paint": {
+        "stroke": "#a8a29a",
+        "width": 8.32,
+      },
+      "prim": {
+        "a": {
+          "x": 1100,
+          "y": 277,
+        },
+        "b": {
+          "x": 1500,
+          "y": 277,
+        },
+        "t": "line",
+      },
+    },
+    {
+      "layer": "furniture",
+      "lineWeight": "extraThin",
+      "paint": {
+        "stroke": "#a8a29a",
+        "width": 8.32,
+      },
+      "prim": {
+        "a": {
+          "x": 1100,
+          "y": 814,
+        },
+        "b": {
+          "x": 1500,
+          "y": 814,
+        },
+        "t": "line",
       },
     },
     {

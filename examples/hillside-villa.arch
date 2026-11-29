@@ -163,10 +163,10 @@ plan "Hillside Villa" {
 
     furniture dining_table at (5600,6800) size 2000x1000 in r_dining
 
-    furniture counter        against wall shell segment 1 offset 4900 size 1000x600 in r_kitchen
-    furniture kitchen_sink   against wall shell segment 1 offset 5800 in r_kitchen
+    furniture counter        against wall shell segment 1 offset 4800 size 1000x600 in r_kitchen
+    furniture kitchen_sink   against wall shell segment 1 offset 5700 in r_kitchen
     furniture stove          against wall shell segment 1 offset 7400 in r_kitchen
-    furniture dishwasher     against wall shell segment 1 offset 6600 in r_kitchen
+    furniture dishwasher     against wall shell segment 1 offset 6400 in r_kitchen
     furniture fridge         against wall w_l1_band_e offset 4700 size 600x700 in r_kitchen
     furniture upper_cabinet  against wall w_l1_band_e offset 4500 size 600x400 in r_kitchen
     furniture island         at (9200,5400) size 1800x900 in r_kitchen
@@ -187,6 +187,8 @@ plan "Hillside Villa" {
 
     furniture sun_lounger at (9000,8700)  size 1900x700 in r_terrace
     furniture sun_lounger at (11200,8700) size 1900x700 in r_terrace
+    furniture counter against wall shell segment 1 offset 6900 size 400x600 in r_kitchen
+    furniture counter against wall shell segment 1 offset 7900 size 400x600 in r_kitchen
 
     dim (8000,10500)->(13800,10500) offset 600 text "Terrace 5.8 x 2.0 m"
     dim (0,10800)->(3000,10800) offset 300
