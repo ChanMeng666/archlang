@@ -26,11 +26,15 @@
 3. 1.64.0（已发布，RM-D66）；
 4. 阶段 2，即覆盖率冲刺，以 RM1.1b 验收。
 
-**2026-11-28：第三方实测带出的九张卡（RM9.19–RM9.27，`todo`，未排期）。** MeltFlex 在 Claude Code 里实测了 1.62.0 的技能（文章更新于 2026-11-15），证据、对照今天代码的核对与读法在 [`2026-11-meltflex-review.md`](2026-11-meltflex-review.md)，卡在 `cards.md` 第 11 轨末尾。它也是 RM9.8（英尺英寸）的又一个用户侧信号。协调者建议先做只改技能与 README 文字的 RM9.19、RM9.24、RM9.26、RM9.22，再按规则卡门禁做 RM9.20、RM9.21；排期由所有者定。
+**2026-11-28：第三方实测带出的九张卡（RM9.19–RM9.27，未排期；2026-11-29 更新：RM9.19–RM9.22、RM9.24、RM9.26 已做，RM9.23、RM9.25、RM9.27 仍是 `todo`，见下方 2026-11-29 一场）。** MeltFlex 在 Claude Code 里实测了 1.62.0 的技能（文章更新于 2026-11-15），证据、对照今天代码的核对与读法在 [`2026-11-meltflex-review.md`](2026-11-meltflex-review.md)，卡在 `cards.md` 第 11 轨末尾。它也是 RM9.8（英尺英寸）的又一个用户侧信号。协调者建议先做只改技能与 README 文字的 RM9.19、RM9.24、RM9.26、RM9.22，再按规则卡门禁做 RM9.20、RM9.21；排期由所有者定。
 
-**2026-11-28：真实专业平面图探针带出的五张卡（RM9.28–RM9.32，`todo`，未排期；RM-D96）。** 一个代理只用公开 spec，把公有领域的 HABS 测绘图（Breuer Exhibition House）写到 11 个房间面积偏差都在 3.1 % 以内；但 `E_OPENING_NIB` 拒绝了 8 扇真实存在的贴角门，严格校验留下 13 条警告。证据与读法在 [`2026-11-habs-probe.md`](2026-11-habs-probe.md)，卡在 `cards.md` 第 11 轨末尾。RM9.31（#1067）与 RM9.32（#1074）两张小卡已做；RM9.32 的分诊（探针 §9）带出四张新卡，`todo`，未排期：RM9.33（诊断措辞与 spec 小修）、RM9.34（图纸排版设计稿）、RM9.35（浅柜通行警告的最小复现）、RM9.36（楼梯平台的地面种类与楼层）。同日同一份成长仓裁定（`archcanvas-growth/strategy/decisions/2026-11-28-async-evidence-trust-layer-and-coverage-benchmark.md`）的另两问落在 ArchCanvas：访谈不再推迟，改为首张设计后的一个站内问题（“你打算拿这张图做什么？”，卡在 archcanvas `docs/TODO.md` § Demand evidence，未实现）加一封须所有者定稿才发的邮件，2026-12-21 复盘；ArchCanvas 的长期价值押在信任与交付层，两项竞争时交付质量（英尺英寸、施工方能用的 DXF/PDF、对得上的面积合计）排在生成之前。对本仓这只是 RM9.8（英尺英寸）的又一个信号，不改排期，排期仍由所有者定。同日的用户声音调研（`archcanvas-growth/research/2026-11-28-voc-pass/`）显示：交付之痛真实但窄，集中在自建房人群；接收方要的是建筑法规细节而不是更好看的图；导出丢失墙厚/比例、面积口径不明是反复出现的抱怨。随后的委托裁定（`archcanvas-growth/strategy/decisions/2026-11-28-three-handover-follow-ups.md`）决定请一位绘图员付费评审一份 ArchCanvas 导出的 DXF/PDF（DXF 出自本仓，评审指出的图面缺陷将作为导出卡候选记在这里），但所有者同日暂缓了这一步（“先不做”）；同一裁定下 ArchCanvas 的面积合计行现在总写明测量口径（archcanvas #438，已上线）。
+**2026-11-28：真实专业平面图探针带出的五张卡（RM9.28–RM9.32，未排期；RM-D96；2026-11-29 更新：RM9.28、RM9.31、RM9.32 已做，RM9.29、RM9.30 仍是 `todo`，RM9.32 的新卡 RM9.33–RM9.36 `todo`、RM9.37 已做）。** 一个代理只用公开 spec，把公有领域的 HABS 测绘图（Breuer Exhibition House）写到 11 个房间面积偏差都在 3.1 % 以内；但 `E_OPENING_NIB` 拒绝了 8 扇真实存在的贴角门，严格校验留下 13 条警告。证据与读法在 [`2026-11-habs-probe.md`](2026-11-habs-probe.md)，卡在 `cards.md` 第 11 轨末尾。RM9.31（#1067）与 RM9.32（#1074）两张小卡已做；RM9.32 的分诊（探针 §9）带出四张新卡，`todo`，未排期：RM9.33（诊断措辞与 spec 小修）、RM9.34（图纸排版设计稿）、RM9.35（浅柜通行警告的最小复现）、RM9.36（楼梯平台的地面种类与楼层）。同日同一份成长仓裁定（`archcanvas-growth/strategy/decisions/2026-11-28-async-evidence-trust-layer-and-coverage-benchmark.md`）的另两问落在 ArchCanvas：访谈不再推迟，改为首张设计后的一个站内问题（“你打算拿这张图做什么？”，卡在 archcanvas `docs/TODO.md` § Demand evidence，未实现）加一封须所有者定稿才发的邮件，2026-12-21 复盘；ArchCanvas 的长期价值押在信任与交付层，两项竞争时交付质量（英尺英寸、施工方能用的 DXF/PDF、对得上的面积合计）排在生成之前。对本仓这只是 RM9.8（英尺英寸）的又一个信号，不改排期，排期仍由所有者定。同日的用户声音调研（`archcanvas-growth/research/2026-11-28-voc-pass/`）显示：交付之痛真实但窄，集中在自建房人群；接收方要的是建筑法规细节而不是更好看的图；导出丢失墙厚/比例、面积口径不明是反复出现的抱怨。随后的委托裁定（`archcanvas-growth/strategy/decisions/2026-11-28-three-handover-follow-ups.md`）决定请一位绘图员付费评审一份 ArchCanvas 导出的 DXF/PDF（DXF 出自本仓，评审指出的图面缺陷将作为导出卡候选记在这里），但所有者同日暂缓了这一步（“先不做”）；同一裁定下 ArchCanvas 的面积合计行现在总写明测量口径（archcanvas #438，已上线）。
 
 **2026-11-28 一场：** 上下文治理一轮（计划在 `archlang-lab/plans/context-governance/README.md`，§8 是实施记录；archlang #1054–#1058）；#1061/#1062（Windows 临时路径的 8.3 短名让 Vite 读不了模块，main 的 Windows 腿因此红了一段，见 SR.31）；1.69.0 发布（RM-D99，`rulings.md` §6.44）。
+
+**2026-11-29 一场（受托裁定 RM-D100…D113，`rulings.md` §6.45；所有者裁定 RM-D114 §6.46、RM-D115 §6.47；协调者记录，PR 状态按 `gh` 读）：** 已合并：RM9.19（#1065）、RM9.26（#1066）、RM9.31（#1067）、RM9.24（#1068）、CV16 警告（#1069）、RM9.22（#1071）、CV-F1（#1073，CV11 的前置）、RM9.32（#1074）、RM9.28（#1075，h18 换成 h23）、RM9.20（#1076）、SR.26（#1077）、RM9.37（#1078）、BND.1（#1081）、CV11 的示例（#1082）、RM9.21（#1085）、SR.30（#1087）、SR.31（#1088）。开着：CV11 的规则 PR（#1092）与体积上限重取（#1094，RM-D114）；合并前以 `gh pr view` 为准。收窄推送禁令的 `.claude/settings.json` 随本记录 PR（RM-D115）。
+- **下一轮还剩：** CV11 的规则（#1092 没合并的话）、CV10（搁置，RM-D101）、CV09、CV15、CV12（等 PS2.30）；RM9.23、RM9.25、RM9.27；RM9.29、RM9.30；E.19、E.20；SR.25、SR.27(1)；RM9.17、RM9.18；RM1.2b 的第 1、3、4 项；AF10 第二步；DE.2；TR13、TR15；3.17；AL3c/e/f；TR14 仍是 `doing`（缓存 10.71 GB，高于 8 GB 目标，RM-D113）。本场的残留已记入 `docs/backlog.md` 的 SR.32 起与 3.20，路线图类的在 RM9.33–RM9.36。
+- **两个前提：** (1) taste 预算的余量只剩 1,002 倍，下一条 taste 准则要先省出成本再加；(2) 回收卡 3.20（#1094 加的，`docs/backlog.md`）是回收编译器块的（RM-D114 只管那一次重取，下一次抬上限要所有者另说）。
 
 §2 的 2026-11-15 车道表（历史参考，v3 之前）已移到 `archlang-lab/plans/product-roadmap/handoff-history.md`。
 
@@ -81,14 +85,14 @@ AF9 阶段 A 的最终模糊测试（#992）：188 个修复，0 个硬性失败
 
 每个代码 PR 都过了新上下文红队（多数两轮）；同步过 `main` 的 PR 合并前再审了合并后的头（#1011 那次只重叠 backlog，由协调者自己核对）；第二轮之后的修复由协调者亲自探针核对。
 留出夹具（CV08、CV14、AF10、R20）只在私有 `archlang-lab`，已推送。裁定 RM-D78…D82 在 `README.md` §6.35。
-体积上限（`playground/e2e/startup-chunks.baseline.json`）现在是编译器路径 321,000、embed 308,000、首次使用 423,000 B gzip；`lint()` 在 `lint` chunk，不占首次使用；规则与编译共用的代码仍在编译器 chunk。
+体积上限（`playground/e2e/startup-chunks.baseline.json`）在 #1094 之前是编译器路径 321,000、embed 308,000、首次使用 423,000 B gzip；#1094（列车 #1096 已合并）把它们重取到 330,000 / 315,000 / 434,000（RM-D114，所有者裁定，只此一次，`rulings.md` §6.46）；`lint()` 在 `lint` chunk，不占首次使用；规则与编译共用的代码仍在编译器 chunk。
 
 **下一步：**
-- RM9.6 其余各类按 `design/rm9.0-coverage-classes.md` §4 的队列：CV12 排第 1，但先决是 PS2.30 的验收，所以先做 CV11（`W_HOB_NO_LANDING`，出处已是 `V`，补记 381 mm 一行；与 `W_HOB_FRIDGE_GAP` 分工）→ CV16 → CV10 → CV09 → CV15，PS2.30 验收后做 CV12；会落在示例上的照 RM-D73 拆。
+- RM9.6 其余各类按 `design/rm9.0-coverage-classes.md` §4 的队列（2026-11-29 已过时：CV16 与 CV-F1 已做，CV11 的示例已做、规则 PR 是 #1092，CV10 搁置，见下方 2026-11-29 一场）：CV12 排第 1，但先决是 PS2.30 的验收，所以先做 CV11（`W_HOB_NO_LANDING`，出处已是 `V`，补记 381 mm 一行；与 `W_HOB_FRIDGE_GAP` 分工）→ CV16 → CV10 → CV09 → CV15，PS2.30 验收后做 CV12；会落在示例上的照 RM-D73 拆。
 - 这一场新开的余项卡：E.19、E.20、SR.21–SR.29、DE.2（`docs/backlog.md`）。
 - AF10 第二步的其余部分（字面量多写了零、两个不同长度相乘、立方、`at` 位置），见 #1006 的余项。
 - RM1.2b 的第 1、3、4 条；RM1.1b 是 2027-01 在已发布版本上的复测（付费的部分归所有者）。
-- 约 2026-11-26 读 TR14 的一周读数（#982 在 2026-11-19T19:40Z 合并）：缓存总量低于 8 GB，`apt-debs-*` 四组都还在，才改 `done`。
+- （2026-11-29：读过，缓存 10.71 GB，高于 8 GB，TR14 仍是 `doing`，RM-D113）约 2026-11-26 读 TR14 的一周读数（#982 在 2026-11-19T19:40Z 合并）：缓存总量低于 8 GB，`apt-debs-*` 四组都还在，才改 `done`。
 - 仍开着、没开工的卡：TR13、TR15、backlog 3.17、SR.1–SR.13、SR.16、SR.18–SR.20、NR.1–NR.9、NR.11、NR.13–NR.15、AL3c/e/f（AL3d/g/l 先要协调者的裁定）。
 - 标签拥挤的视觉车道接着是 AL2a → AL2c（`../label-crowding/README.md` §4）。
 - 发布：1.69.0 已发布（RM-D99，`rulings.md` §6.44；渠道与 OpenAI 目录为何没更新见那里）；1.69.0 之后的下一次发布要所有者对那一次的决定。

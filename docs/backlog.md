@@ -2471,6 +2471,101 @@ space or a non-ASCII character (`%20`) would fail the same way.
    `docs/testing.md:123` wants a visible skip that fails under CI.
 3. The `~`-segment assertion is redundant and breaks on a real long name that contains `~`.
 
+## Review residue of the 2026-11-29 session (PRs #1065–#1094)
+
+Each entry is residue the coordinator carded from that session's reviews; split one off when it is picked up.
+
+### SR.32 · Skills, `explain` and docs-flags residue (#1065, #1066, #1068) — `todo`
+
+1. The umbrella `skills/archlang/SKILL.md` has the same gaps #1065 fixed in the two skills: the fixed `review.png`, no
+   coverage or null handling, no `explain` or `A_*` note, no path for pre-existing warnings.
+2. `archlang explain` does not know the `A_*` codes (`A_WET_UNSTACKED`, `A_NO_ENTRANCE_ROOM`, `A_BEDROOMS_EQUAL_SIZE`).
+3. The regex at `test/docs-flags.test.ts:96` skips `@chanmeng666/archlang@<version>`.
+4. `docs-site/start.md:27` has no provenance line; the skills' `compatibility` line could carry the pinned version; at
+   ZIP build, check that the pinned archlang-3d version exists on npm.
+5. `W_PATH_TOO_NARROW` and `W_DOOR_CLEARANCE` should cross-reference each other in their messages.
+6. #1068: the 3D command table has no structured `required` field; the OpenAI ZIP check derives required flags from
+   the text `(required` in a description.
+(`north <deg>` in `spec.llm.md` is already in RM9.33.)
+
+### SR.33 · Stair-landing residue (#1067) — `todo`
+
+m4, a landing that is part ground, part room; m6, the `1e-6` mm seam tolerance. Which ground kinds count is RM9.36.
+
+### SR.34 · Circulation-rule residue (#1069, CV16) — `todo`
+
+A corridor holding its own lift or stair is silent on single-storey plans; no label reads as `circulation`; the dedupe
+sort sets the emission order; an exempt landing does not mark its door; Stair Hall, Sunroom Entry, Mudroom and Hotel
+Corridor still report; an exterior stair onto a balcony still flags a dead-end hall.
+
+### SR.35 · The sync-main CHANGELOG union drops the blank line before a new `###` — `todo`
+
+Source: the 2026-11-29 session's merges. **Done when:** `npm run sync:main` keeps the blank line, with a test.
+
+### SR.36 · TR14 cache growth: per-run apt-debs keys and `node-cache-Linux` — `todo`
+
+TR14 stays `doing` (RM-D113): the cache measures 10.71 GB against the 8 GB target. **Done when:** the per-run
+apt-debs keys and the `node-cache-Linux` key stop growing the cache, and a read shows it under 8 GB.
+
+### SR.37 · CV11 rule PR questions (#1082, #1092) — `todo`
+
+Should non-residential kitchens be judged? The rule PR must decide on core-and-shell, wc-off-servery and n7-back-hall,
+which `finish` leaves empty. 42 to 44 test fixtures and 10 eval goldens fire; they go to the rule PR (RM-D110).
+Also from #1082: the Windows `UPDATE_KEYFRAMES` run that re-takes the 3D key frames (CI-pinned, so `taken` keeps only
+the Linux entry), and the readability of the counters that tiny-house, studio and the docs fences gained.
+
+### SR.38 · CV-F1 residue (#1073) — `todo`
+
+Polygon and circular kitchens get no landing run; `digest:preview` does not cover the snapshot laws;
+`W_ANNOTATION_OVERLAP` after the sheet stage (4 of 700 off-corpus plans, 0 in the corpus; accepted in RM-D104).
+
+### SR.39 · RM9.20 residue (#1076) — `todo`
+
+Tie messages name upstairs terrace or roof doors (s7, t3b); t7c reads a garage side door as the main entrance;
+brief-level intent (needs an Intent field, RM-D106); alcove, porch and courtyard limits; the non-residential gate (j1,
+j3); D4 equivariance does not cover multi-storey plans; a cased-opening front door is not judged.
+
+### SR.40 · RM9.21 residue (#1085) — `todo`
+
+"Dual master" labels or briefs are not read; multi-storey bedrooms wait on PS2.14; doorless plans; a shared corridor
+merges flats; the home-unclear message names "no living room" for the two-kitchen case (c3), where the
+fault is the second kitchen; the taste budget margin is down to 1,002× (see 3.20, added by #1094).
+
+### SR.41 · RM9.37 residue (#1078) — `todo`
+
+Witness lines and the stretched page on skewed facades; the rotation step at 0°; curved sides read to the centreline
+bulge; probe-path undercounts on orthogonal plans; the SVG/PDF chrome fallback differs from stored chrome on 27 plans;
+the near-axis trimmed mitre up to 1.25 mm; a single leaning wall reads h·tanθ short.
+
+### SR.42 · BND.1 residue (#1081) — `todo`
+
+A plain Vite consumer must mark `clipper2-wasm` and `@resvg/resvg-js` external; `arch-plan@0.1.2` still carries the old
+URL form; the gate-select five-trees set is at its 30-file ceiling.
+
+### SR.43 · New-card candidates from the RM9.28 benchmark (summary §7, #1075) — `todo`
+
+Fireplaces and chimneys; open roofed spaces as rooms; winder stairs; non-rectangular rooms in `walls from rooms`,
+`between` and `against`; `W_ROOM_DISCONNECTED` with stair-only attics; the mullion minimum; closet-door clearances; `W_DIM_INSIDE` with
+two buildings; the h23 sharp-angle spike; `against` on a slanted wall (`E_FURN_AGAINST`, h23, part of the
+non-rectangular-rooms candidate); the spec does not gloss `vanity` (a dressing table in the catalog; a washroom basin
+is `basin`; h11, h17, h22 wrote it wrongly). Each becomes a card only after a minimal reproduction (as RM9.31).
+
+### SR.44 · Nothing server-side protects archlang `main`; the push deny list has gaps (RM-D115) — `decision`
+
+The owner's decision to take (`docs/plans/product-roadmap/rulings.md` §6.47). GitHub `main` has no required reviews,
+`enforce_admins` is false and there is no ruleset, so the `.claude/settings.json` deny list is the only guard, and a
+list of spellings cannot be complete. Gaps present at base: the PowerShell `-C` route; `push -u origin main`,
+`refs/heads/main`, `HEAD:refs/heads/main`, `+main`, `feat/x:main`; `--git-dir=`; a bare `push`.
+**Recommendation:** enable branch protection or a ruleset on archlang `main` (the real backstop); optionally have the
+PreToolUse hook `.claude/hooks/local-gate.mjs` resolve a push target's remote and branch. **Done when:** the owner
+has decided; then the protection or the hook change lands.
+
+### SR.45 · Over-claims left by the `evaluatorOf` fix (#1087) — `todo`
+
+The comments claim more than the code does at `src/registry.ts:86-88`, `src/ir.ts:1037-1038` and
+`test/plugins.test.ts:173-175`; and the null / non-function wording at `src/evaluator.ts:63-64` is off.
+**Done when:** each comment states only the cases the code covers.
+
 ## Test-programme findings (promo-credit programme, 2026-11-16)
 
 From `docs/plans/product-roadmap/2026-11-test-findings.md` (§ 3, § 4, § 5). RR.8 (2), the
