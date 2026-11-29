@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.20 round 2 sync (origin/main e7fca6fc merged into 147651a8): main's CV-F1 table plus the four RM9.20 taste-corpus files, test/taste-corpus/r38-door-into-kitchen(.good).arch and r38-door-into-living(.good).arch; no other row moves
+ * Taken: RM9.21 (on origin/main 46c30c48 + this branch): four new taste-corpus files, test/taste-corpus/r39-equal-bedrooms(.good).arch and r39-two-largest-bedrooms-equal(.good).arch; no other row moves
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -1410,6 +1410,26 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     "test/taste-corpus/r38-door-into-living.good.arch",
     "47623a12d6a0ee354c64f85d609ee8b6395acf7cd2f842950fa0e698a06f8225",
     423,
+  ],
+  [
+    "test/taste-corpus/r39-equal-bedrooms.arch",
+    "529f2a397c0c7f5d30a173e68107fc41668e52d1322b877f7b85c99b9974d9e0",
+    696,
+  ],
+  [
+    "test/taste-corpus/r39-equal-bedrooms.good.arch",
+    "7e68bd0957bff852039a0f718ae7dea3ff1586d2111d106f8579de9f6556dbc8",
+    696,
+  ],
+  [
+    "test/taste-corpus/r39-two-largest-bedrooms-equal.arch",
+    "f76888f2701680cab31b2868291f9385a8ed66850f52135a11c3c8d65c548cf7",
+    997,
+  ],
+  [
+    "test/taste-corpus/r39-two-largest-bedrooms-equal.good.arch",
+    "cfa787d391751be43e9f7636f3035f16bcebd429bde59b8a61865afdfae06f38",
+    997,
   ],
   [
     "test/taste-corpus/r6-bed-in-kitchen.arch",

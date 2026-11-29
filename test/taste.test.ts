@@ -162,6 +162,7 @@ describe("the report", () => {
       "R18",
       "R20",
       "R38",
+      "R39",
     ]);
   });
 
@@ -171,7 +172,9 @@ describe("the report", () => {
     expect(r.capped).toBe(true);
     expect(r.score).toBe(0.5);
     // RM9.20 (was 0.6875): R38 reads the chain's front door into its hall as 1, in circulation.
-    expect(r.uncapped).toBe(0.7431);
+    // RM9.21 (was 0.7431): R39 reads its "Master Bedroom" as larger than its other bedroom, 1, in
+    // geometry.
+    expect(r.uncapped).toBe(0.7483);
   });
 
   it("a drafting-layer warning is listed and never caps", () => {
@@ -232,9 +235,9 @@ describe("the report", () => {
     const t = tasteWithBudget(read(`${CHAIN}.arch`), {}, 0);
     expect(t.score).toBeNull();
     expect(t.criteria.every((c) => !c.assessable && c.reason === "taste-budget")).toBe(true);
-    // RM9.20 (was 12): one more criterion, R38.
-    expect(t.coverage.skipped.map((s) => s.reason)).toEqual(Array(13).fill("taste-budget"));
-    expect(t.coverage.weight).toEqual({ assessable: 0, total: 13 });
+    // RM9.20 (was 12): one more criterion, R38. RM9.21 (was 13): one more, R39.
+    expect(t.coverage.skipped.map((s) => s.reason)).toEqual(Array(14).fill("taste-budget"));
+    expect(t.coverage.weight).toEqual({ assessable: 0, total: 14 });
   });
 });
 
@@ -966,6 +969,164 @@ describe("each criterion's acceptance line (design §3)", () => {
     });
   });
 
+  describe("R39: a home's largest bedroom against its others", () => {
+    /** A flat: a kitchen-dining room and a corridor with the bedrooms off it, each `w x h`, stacked
+     *  down the corridor; `extra` lines (keeps) before the closing brace. With `doors` false, none is
+     *  drawn. */
+    const flat = (beds: ReadonlyArray<readonly [number, number]>, extra: string[] = [], doors = true): string => {
+      const total = beds.reduce((n, [, h]) => n + h, 0);
+      const lines = [
+        'plan "Flat" {',
+        "  units mm",
+        "  grid 100",
+        '  room id=r_kd at (0,0) size 4000x6000 label "Kitchen / Dining" uses kitchen dining',
+        `  room id=r_corr at (4000,0) size 1200x${total} label "Corridor" uses circulation`,
+      ];
+      let y = 0;
+      beds.forEach(([w, h], i) => {
+        lines.push(`  room id=r_bed${i + 1} at (5200,${y}) size ${w}x${h} label "Bedroom ${i + 1}" uses bedroom`);
+        y += h;
+      });
+      lines.push("  walls from rooms exterior 200 partition 100");
+      if (doors) {
+        lines.push(
+          "  door id=d_front on r_corr.top at center width 900",
+          "  door id=d_kd between r_corr and r_kd at center width 900",
+        );
+        for (let i = 1; i <= beds.length; i++)
+          lines.push(`  door id=d_bed${i} between r_corr and r_bed${i} at 750 from start width 900`);
+      }
+      return [...lines, ...extra.map((l) => `  ${l}`), "}"].join("\n");
+    };
+
+    it("two bedrooms the same size score 0; a larger one 1 (the corpus pair)", () => {
+      const equal = crit(corpus("r39-equal-bedrooms"), "R39");
+      expect(equal.measured).toEqual({ num: 0, den: 1 });
+      expect(equal.score).toBe(0);
+      expect(equal.advice).toBe("A_BEDROOMS_EQUAL_SIZE");
+      expect(equal.subscore).toBe("geometry");
+      expect(equal.message).toBe(
+        '"Bedroom 1" and "Bedroom 2" are the same size (net 9.55 m²): the home has no bedroom larger than the other.',
+      );
+      expect(equal.evidence).toEqual([{ ids: ["r_bed1", "r_bed2"], fact: "same net floor area, 9.55 m²" }]);
+      const ranked = crit(corpus("r39-equal-bedrooms.good"), "R39");
+      expect(ranked.measured).toEqual({ num: 1, den: 1 });
+      expect(ranked.advice).toBeNull();
+      expect(ranked.message).toBe(
+        'The largest bedroom, "Bedroom 1", is larger than the other bedroom of its home (net 11.56 m² against 7.54 m² for the next largest).',
+      );
+    });
+
+    it("three bedrooms: the two largest alike score 0, the two smallest alike 1", () => {
+      // Drawn alike, 3500 x 3300 each; the corner room's second outside wall makes the net areas differ.
+      const top = crit(corpus("r39-two-largest-bedrooms-equal"), "R39");
+      expect(top.score).toBe(0);
+      expect(top.message).toBe(
+        '"Bedroom 2" and "Bedroom 1" are the same size (11.55 m² each to the wall centrelines): the home has no bedroom larger than the others.',
+      );
+      expect(top.evidence).toEqual([
+        {
+          ids: ["r_bed2", "r_bed1"],
+          fact: "same area to the wall centrelines, 11.55 m² (net 10.72 and 10.55 m²)",
+        },
+      ]);
+      const below = crit(corpus("r39-two-largest-bedrooms-equal.good"), "R39");
+      expect(below.score).toBe(1);
+      expect(below.message).toContain("is larger than the 2 other bedrooms of its home");
+    });
+
+    it("bedrooms the plan keeps the same size, in width and in depth, are not judged", () => {
+      const same: Array<[number, number]> = [
+        [3500, 3000],
+        [3500, 3000],
+      ];
+      const keeps = ["keep equal width r_bed1 r_bed2", "keep equal depth r_bed1 r_bed2"];
+      const kept = taste(flat(same, keeps));
+      expect(kept.validity.pass).toBe(true);
+      expect(crit(kept, "R39").reason).toBe("kept-equal");
+      expect(crit(kept, "R39").message).toBe(
+        "Not judged: the plan keeps its largest bedrooms the same size. The criterion asks for a home's largest bedroom larger than each of its other bedrooms.",
+      );
+      expect(kept.coverage.skipped).toContainEqual({ criterion: "R39", reason: "kept-equal", room: "r_bed1" });
+      // One measure alone is an alignment, not a statement of equal size.
+      expect(crit(taste(flat(same, [keeps[0]!])), "R39").score).toBe(0);
+      expect(crit(taste(flat(same, [keeps[1]!])), "R39").score).toBe(0);
+      // A chain of keeps holds the first and the last equal too.
+      const three: Array<[number, number]> = [
+        [3500, 3000],
+        [3500, 3000],
+        [3500, 3000],
+      ];
+      const chain = [
+        "keep equal width r_bed1 r_bed2",
+        "keep equal width r_bed2 r_bed3",
+        "keep equal depth r_bed1 r_bed2",
+        "keep equal depth r_bed3 r_bed2",
+      ];
+      expect(crit(taste(flat(three, chain)), "R39").reason).toBe("kept-equal");
+      // A bedroom the keeps leave out is still read against the largest.
+      expect(crit(taste(flat(three, keeps)), "R39").score).toBe(0);
+    });
+
+    it("homes are read apart: a terrace's houses, two flats whose main bedrooms match", () => {
+      expect(crit(taste(read("examples/terrace-row.arch"), { world: TASTE_WORLD }), "R39").reason).toBe(
+        "too-few-items",
+      );
+      // Two ranked flats side by side, each with its own front door: their largest bedrooms are alike.
+      const two = [
+        'plan "Two flats" {',
+        "  units mm",
+        "  grid 100",
+        '  room id=r_c1 at (0,4000) size 7000x1500 label "Corridor 1" uses circulation',
+        '  room id=r_a1 at (0,0) size 4000x4000 label "Bedroom A1" uses bedroom',
+        '  room id=r_a2 at (4000,0) size 3000x4000 label "Bedroom A2" uses bedroom',
+        '  room id=r_c2 at (7000,4000) size 7000x1500 label "Corridor 2" uses circulation',
+        '  room id=r_b1 at (7000,0) size 4000x4000 label "Bedroom B1" uses bedroom',
+        '  room id=r_b2 at (11000,0) size 3000x4000 label "Bedroom B2" uses bedroom',
+        "  walls from rooms exterior 200 partition 100",
+        "  door id=d_f1 on r_c1.bottom at center width 900",
+        "  door id=d_f2 on r_c2.bottom at center width 900",
+        "  door id=d_a1 between r_c1 and r_a1 at center width 900",
+        "  door id=d_a2 between r_c1 and r_a2 at center width 900",
+        "  door id=d_b1 between r_c2 and r_b1 at center width 900",
+        "  door id=d_b2 between r_c2 and r_b2 at center width 900",
+      ];
+      const r = crit(taste([...two, "}"].join("\n")), "R39");
+      expect(r.measured).toEqual({ num: 2, den: 2 });
+      expect(r.message).toBe("In each of the 2 homes the largest bedroom is larger than every other bedroom.");
+      // With a door between the corridors they are one home, whose two largest bedrooms are alike.
+      const one = [...two, "  door id=d_cc between r_c1 and r_c2 at center width 900", "}"].join("\n");
+      expect(crit(taste(one), "R39").score).toBe(0);
+    });
+
+    it("bedrooms on two storeys, a non-residential plan, a single bedroom, no doors: not judged", () => {
+      expect(crit(taste(read("examples/townhouse.arch"), { world: TASTE_WORLD }), "R39").reason).toBe("no-dwelling");
+      expect(crit(taste(read("examples/clinic.arch"), { world: TASTE_WORLD }), "R39").reason).toBe("non-dwelling");
+      expect(crit(taste(read("examples/studio.arch"), { world: TASTE_WORLD }), "R39").reason).toBe("too-few-items");
+      // Bedrooms with no door are not known to share a home.
+      const same: Array<[number, number]> = [
+        [3500, 3000],
+        [3500, 3000],
+      ];
+      expect(crit(taste(flat(same, [], false)), "R39").reason).toBe("too-few-items");
+      expect(crit(taste(flat(same)), "R39").score).toBe(0);
+    });
+
+    it("the examples: a bungalow's two bedrooms drawn alike, a two-bed flat with a master bedroom", () => {
+      const bungalow = crit(taste(read("examples/bungalow.arch"), { world: TASTE_WORLD }), "R39");
+      expect(bungalow.score).toBe(0);
+      expect(bungalow.evidence[0]!.fact).toBe("same area to the wall centrelines, 14.4 m² (net 13.49 and 13.25 m²)");
+      expect(crit(taste(read("examples/two-bed.arch"), { world: TASTE_WORLD }), "R39").score).toBe(1);
+    });
+
+    it("never names an area to make a bedroom", () => {
+      for (const { name, src } of TASTE_SOURCES) {
+        const c = crit(taste(src, { world: TASTE_WORLD }), "R39");
+        expect(c.message, name).not.toMatch(/\b(reduce|shrink|enlarge|smaller than|at least|should|make)\b/i);
+      }
+    });
+  });
+
   it("an upper storey is skipped for the depth readers, filed with its level", () => {
     const t = taste(read("examples/townhouse.arch"), { world: TASTE_WORLD });
     const upper = t.coverage.skipped.filter((s) => s.reason === "upper-storey");
@@ -1008,8 +1169,10 @@ describe("arch score --taste (the CLI contract)", () => {
     const r = await run(["score", `${CHAIN}.arch`, "--taste", "generic"]);
     expect(r.status).toBe(0);
     // RM9.20 (was "uncapped 0.6875 · judged 10/12"): R38 judges the chain's front door, which opens
-    // into its hall, 1, lifting the circulation subscore, and its weight is added.
-    expect(r.stdout).toBe("taste generic: 0.5 (capped; uncapped 0.7431) · judged 11/13 of the weight\n");
+    // into its hall, 1, lifting the circulation subscore, and its weight is added. RM9.21 (was
+    // "uncapped 0.7431 · judged 11/13"): R39 judges the chain's two bedrooms, the "Master Bedroom"
+    // the larger, 1, lifting the geometry subscore, and its weight is added.
+    expect(r.stdout).toBe("taste generic: 0.5 (capped; uncapped 0.7483) · judged 12/14 of the weight\n");
     expect(r.stderr).toContain("A_INTIMACY_INVERSION");
   }, 30000);
 

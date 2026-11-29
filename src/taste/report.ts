@@ -20,7 +20,9 @@ export type TasteSubscore = (typeof TASTE_SUBSCORES)[number];
  * the side room's floor ring). From lint: `non-dwelling` (R6, R11, R12 and R38, PS2.18's reading),
  * `non-rectangular-room` (R16), and for R38 `no-main-entrance` (no front door can be named, or a
  * tie whose doors read differently) and `no-uses` (the room the main entrance opens into has no
- * classified use).
+ * classified use); for R39 `no-dwelling` (bedrooms on more than one storey, which cannot be told
+ * apart into homes until dwellings are declared, PS2.14). R39's own: `kept-equal` (the plan keeps
+ * the largest bedrooms the same size with `keep equal width` and `keep equal depth`).
  */
 export type TasteSkipReason =
   | "no-entrance"
@@ -33,7 +35,9 @@ export type TasteSkipReason =
   | "curved-room"
   | "door-off-ring"
   | "no-main-entrance"
-  | "no-uses";
+  | "no-uses"
+  | "no-dwelling"
+  | "kept-equal";
 
 /** How a criterion's source was checked: read in the source [V], second-hand [S], remembered [M]. */
 export type TasteVerified = "V" | "S" | "M";

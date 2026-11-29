@@ -1,10 +1,12 @@
 /**
  * The eleven taste criteria of PS5.1 (R3, R6, R7, R9, R11, R12, R14, R15, R16, R17, R18), as
  * defined in `archlang-lab/plans/plan-soundness/research/2026-10-24-ps5-taste-design.md` §3, and
- * R20 (wet-room stacking, product-roadmap RM1.2b item 2) and R38 (the entrance room, RM9.20). Each reads
+ * R20 (wet-room stacking, product-roadmap RM1.2b item 2), R38 (the entrance room, RM9.20) and R39
+ * (the bedroom hierarchy, RM9.21). Each reads
  * `describe()` facts (what an agent sees) and, where `describe()` rounds or omits, the resolved
  * IR: window sizes and heights (R7), room rings at full precision (R6, R9, R16, R17, R18, R20), door
- * positions and hosts (R16), wall centrelines (R17), furniture footprints (R6). None reads an id
+ * positions and hosts (R16), wall centrelines (R17), furniture footprints (R6), and beside the IR the
+ * plan's measured `keep equal` statements (R39, `keepStateOfIr`). None reads an id
  * or a label as meaning (uses come from `describe().rooms[].uses`, which is `roomUses`). Pure,
  * deterministic, integer arithmetic (`./arith.ts`, `../geometry/min-rect.ts`).
  *
@@ -28,6 +30,8 @@ import { fixtureSpec } from "../fixtures-catalog.js";
 import { segmentsOfWall } from "../geometry.js";
 import { type LatticePoint, latticeArea2, minAreaRect, minRectCost } from "../geometry/min-rect.js";
 import type { RDoor, ResolvedPlan, RFurniture, ROpening, ROutdoor, RRoom, RWindow } from "../ir.js";
+import { keepStateOfIr } from "../ir/side-tables.js";
+import type { KeepResult } from "../keep.js";
 import { definingItems } from "../lint/defining.js";
 import { capFirst, makeNaming, type NameableRoom, sizeWords } from "../naming.js";
 import { polygonLabelPoint, rectRing, ringWithArcs } from "../geometry/polygon.js";
@@ -170,6 +174,8 @@ export const TASTE_SKIP_WHY: Readonly<Record<TasteSkipReason, string>> = {
   "door-off-ring": "the door stands on no edge of the room's floor",
   "no-main-entrance": "no main entrance can be named",
   "no-uses": "the room the main entrance opens into has no classified use",
+  "no-dwelling": "bedrooms on more than one storey cannot be told apart into homes until dwellings are declared",
+  "kept-equal": "the plan keeps its largest bedrooms the same size",
 };
 
 /** The message of a criterion that cannot judge. */
@@ -2140,7 +2146,325 @@ const R38: TasteCriterionDef = {
   },
 };
 
-/** The criteria of PS5.1, R20 and R38, in R-number order. */
+// ---------------------------------------------------------------------------
+// R39 · bedroom hierarchy (geometry)
+// ---------------------------------------------------------------------------
+
+/** One bedroom as R39 reads it: its net floor area (the centreline area where `describe()` gives no
+ *  net one) and its area to the wall centrelines, in centi-square-metres: exact at the 2 decimals
+ *  `describe()` prints. */
+interface R39Bed {
+  id: string;
+  net: bigint;
+  drawn: bigint;
+}
+
+/** A `describe()` area in m² as an integer of centi-square-metres. */
+const centiM2 = (m2: number): bigint => BigInt(Math.round(m2 * 100));
+
+/** The storey's measured keeps (ADR 0033), in source order; none on a plan that declares none. */
+const keepsOf = (s: TasteStorey): readonly KeepResult[] => keepStateOfIr.get(s.ir)?.results ?? [];
+
+/** What reading the storey's keeps costs ({@link r39Kept}): per keep one unit, and per target four
+ *  (the index, the walk's start, the statement read and the target read). */
+const keepCost = (s: TasteStorey): number => keepsOf(s).reduce((n, k) => n + 1 + 4 * k.targets.length, 0);
+
+/** For each room the storey's `keep equal` statements tie together, its class: two rooms of one class
+ *  are kept equal in that measure, by one statement or a chain of them. One map per measure. */
+interface R39Kept {
+  width: Map<string, number>;
+  depth: Map<string, number>;
+}
+
+/**
+ * The classes of the storey's `keep equal width` and `keep equal depth` statements: per measure, the
+ * components of the rooms they name, joined by each statement (so `keep equal width a b` and `keep
+ * equal width b c` keep `a` and `c` equal too, as the measures they hold do). Work, at most
+ * {@link keepCost}: one unit per keep and per target to index them, then per measure one per room
+ * named, one per statement a room is named in, and one per target of each statement walked.
+ */
+function r39Kept(s: TasteStorey, work: Work): R39Kept {
+  const keeps = keepsOf(s);
+  const named = { width: new Map<string, number[]>(), depth: new Map<string, number[]>() };
+  keeps.forEach((k, i) => {
+    work.n++;
+    if (k.node.form !== "equal") return;
+    const byRoom = named[k.node.measure];
+    for (const t of k.targets) {
+      work.n++;
+      const list = byRoom.get(t);
+      if (list === undefined) byRoom.set(t, [i]);
+      else list.push(i);
+    }
+  });
+  const out: R39Kept = { width: new Map(), depth: new Map() };
+  for (const m of ["width", "depth"] as const) {
+    const byRoom = named[m];
+    const cls = out[m];
+    const walked = new Set<number>();
+    let next = 0;
+    for (const room of byRoom.keys()) {
+      work.n++;
+      if (cls.has(room)) continue;
+      const c = next++;
+      cls.set(room, c);
+      const queue = [room];
+      for (let q = 0; q < queue.length; q++) {
+        for (const i of byRoom.get(queue[q]!)!) {
+          work.n++;
+          if (walked.has(i)) continue;
+          walked.add(i);
+          for (const t of keeps[i]!.targets) {
+            work.n++;
+            if (cls.has(t)) continue;
+            cls.set(t, c);
+            queue.push(t);
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** Are `a` and `b` of one class of `cls` (kept equal in that measure)? */
+const keptTogether = (cls: ReadonlyMap<string, number>, a: string, b: string): boolean =>
+  cls.has(a) && cls.get(a) === cls.get(b);
+
+/**
+ * The bedrooms of one storey grouped into homes: the components of the storey's access graph with
+ * the outside taken out (two rooms are of one home when one is reached from the other without going
+ * outside, through doors and openings `describe().access.edges` lists, an ambiguous one joining
+ * nothing). A bedroom on no edge is a home of its own. Groups are in the order of their first
+ * bedroom, each in source order. Work: E for the neighbour lists, then at most B + 2E visits (each
+ * bedroom, and each end of an edge, at most once: an end need not be a room, `describe()` gives a
+ * door into no room an empty one) and 2E neighbour reads for the walks, and 2B to make the groups
+ * and file the bedrooms.
+ */
+function r39Homes(s: TasteStorey, beds: readonly R39Bed[], work: Work): R39Bed[][] {
+  const nbrs = new Map<string, string[]>();
+  for (const e of s.summary.access.edges) {
+    work.n++;
+    const [a, b] = e.between;
+    if (e.ambiguous || e.exterior || a === "exterior" || b === "exterior" || a === b) continue;
+    for (const [x, y] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const list = nbrs.get(x);
+      if (list === undefined) nbrs.set(x, [y]);
+      else list.push(y);
+    }
+  }
+  const home = new Map<string, number>();
+  let homes = 0;
+  for (const bed of beds) {
+    if (home.has(bed.id)) continue;
+    const k = homes++;
+    home.set(bed.id, k);
+    const queue = [bed.id];
+    for (let q = 0; q < queue.length; q++) {
+      work.n++;
+      for (const nb of nbrs.get(queue[q]!) ?? []) {
+        work.n++;
+        if (home.has(nb)) continue;
+        home.set(nb, k);
+        queue.push(nb);
+      }
+    }
+  }
+  work.n += homes;
+  const out: R39Bed[][] = Array.from({ length: homes }, () => []);
+  for (const bed of beds) {
+    work.n++;
+    out[home.get(bed.id)!]!.push(bed);
+  }
+  return out;
+}
+
+/**
+ * R39 · bedroom hierarchy (product-roadmap RM9.21). In a home of two bedrooms or more, the largest
+ * bedroom (by net floor area, the first in source order on a tie) is read against the others: it
+ * fails when another bedroom is the same size as it, and passes when it is larger than every other.
+ * The same size is either the same net floor area, or the same area to the wall centrelines (the
+ * rooms are drawn alike, and only the walls round them make their net areas differ), each as
+ * `describe()` reports it, to 0.01 m². A bedroom is a room whose uses are a bedroom's and no living,
+ * dining or kitchen use (a studio's one room is not one).
+ *
+ * Only equality is judged. Neither source gives a ratio between a main bedroom and the others, nor
+ * a size for the others, so none is assumed: a main bedroom 1 m² larger passes, and the advice never
+ * names an area to make any bedroom. `repair` and `finish` never read it.
+ *
+ * A home is read from the storey: its bedrooms are those reached from one another without going
+ * outside ({@link r39Homes}), so the four houses of a terrace are four homes. On a plan of several
+ * storeys whose bedrooms stand on more than one of them, the bedrooms cannot be told apart into homes
+ * (a house's main bedroom below, the children's rooms above) until dwellings are declared (PS2.14),
+ * and the criterion is not judged (`no-dwelling`, as `W_ROOM_TOO_NARROW`'s main-double-bedroom arm
+ * files it); with bedrooms on one storey only, that storey is read. Not judged either: a plan that
+ * reads as non-residential (`non-dwelling`), and a plan where no home has two bedrooms
+ * (`too-few-items`).
+ *
+ * The author's intent is read from the plan, as every taste criterion reads it: taste reads no
+ * brief, and no room use says "these bedrooms are meant to match". A plan says so with a checked
+ * statement: `keep equal width` and `keep equal depth` that hold the largest bedroom equal to each
+ * bedroom the same size as it, by one statement or a chain of them ({@link r39Kept}; a house share,
+ * two main bedrooms). That home is not judged, and is filed as
+ * a `kept-equal` skip with its largest bedroom; when no home is left to judge the criterion is
+ * `kept-equal`. A keep that names the rooms in one measure only is an alignment, not a statement
+ * of equal size, and is not read. v = the share of the homes judged whose largest bedroom is larger
+ * than every other.
+ *
+ * Work: every storey's rooms twice (the dwelling reading, the bedroom scan); on the storey read, the
+ * homes ({@link r39Homes}: E + (B + 2E) + 2E + 2B) and their count (B), the names (V), the keep
+ * classes ({@link keepCost}), each home's bedrooms twice (2B), and one unit per bedroom the same size
+ * as its home's largest (B).
+ *
+ * Sources: Alexander, Ishikawa and Silverstein, *A Pattern Language* (1977), 136 "Couple's realm"
+ * ("Make a special part of the house distinct from the common areas and all the children's rooms,
+ * where the man and woman of the house can be together in private … at all costs, make it a
+ * distinctly separate realm"; "The couple's realm should be more than a room", 76) and 76 "House for
+ * a small family" ("Even though there is a 'master bedroom' the sleeping part of the house is
+ * essentially one thing … This plan does not have the distinctions we are arguing for") [V], read in
+ * the 1977 edition's pages 381–382 and 647–650 (a page scan); and the Nationally Described Space
+ * Standard (DCLG, 27 March 2015), 10(e) ("1 double (or twin bedroom) is at least 2.75m wide and every
+ * other double (or twin) bedroom is at least 2.55m wide") [V], read on gov.uk. The standard's widths
+ * are least widths, not a hierarchy of sizes, so they are not used as one.
+ */
+const R39: TasteCriterionDef = {
+  id: "R39",
+  weight: 1,
+  // Every storey's rooms twice (the dwelling reading, the bedroom scan). When the bedrooms stand on
+  // one storey, two or more of them, that storey's homes (E + (B + 2E) + 2E + 2B), the home count
+  // (B), the names (V), the keeps, the two scans of each home (2B), and per bedroom the same size as
+  // its home's largest one unit (B).
+  cost: (storeys) => {
+    let n = 1;
+    const withBeds: Array<{ s: TasteStorey; b: number }> = [];
+    for (const s of storeys) {
+      n += 2 * s.summary.rooms.length;
+      const b = s.summary.rooms.filter((r) => isBedroomOnly(r.uses)).length;
+      if (b > 0) withBeds.push({ s, b });
+    }
+    const one = withBeds.length === 1 ? withBeds[0]! : null;
+    if (one === null || one.b < 2) return n;
+    const { s, b } = one;
+    return n + s.summary.rooms.length + 5 * s.summary.access.edges.length + 7 * b + keepCost(s);
+  },
+  judge(storeys, _profile, work) {
+    if (nonDwelling(storeys, work)) return skipped("R39", "non-dwelling");
+    const withBeds: Array<{ s: TasteStorey; beds: R39Bed[] }> = [];
+    for (const s of storeys) {
+      const beds: R39Bed[] = [];
+      for (const r of s.summary.rooms) {
+        work.n++;
+        if (!isBedroomOnly(r.uses)) continue;
+        const drawn = centiM2(r.area_m2);
+        beds.push({ id: r.id, net: r.net_area_m2 !== undefined ? centiM2(r.net_area_m2) : drawn, drawn });
+      }
+      if (beds.length > 0) withBeds.push({ s, beds });
+    }
+    if (withBeds.length > 1) return skipped("R39", "no-dwelling");
+    const one = withBeds[0];
+    if (one === undefined || one.beds.length < 2) return skipped("R39", "too-few-items");
+    const { s, beds } = one;
+    const homes: R39Bed[][] = [];
+    for (const h of r39Homes(s, beds, work)) {
+      work.n++;
+      if (h.length > 1) homes.push(h);
+    }
+    if (homes.length === 0) return skipped("R39", "too-few-items");
+    const names = namesOf(s, work, storeys.length > 1);
+    const kept = r39Kept(s, work);
+    const m2 = (c: bigint): string => fmtRatio(c, 100n, 2);
+    const evidence = new EvidenceList();
+    const skips: TasteSkip[] = [];
+    let good = 0;
+    let bad = 0;
+    let firstBad: { main: R39Bed; twins: R39Bed[]; beds: number } | null = null;
+    let firstGood: { main: R39Bed; next: R39Bed; others: number } | null = null;
+    for (const home of homes) {
+      let main = home[0]!;
+      for (const b of home) {
+        work.n++;
+        if (b.net > main.net) main = b;
+      }
+      // The bedrooms the same size as the largest, and the next largest.
+      const twins: R39Bed[] = [];
+      let next: R39Bed | null = null;
+      for (const b of home) {
+        work.n++;
+        if (b === main) continue;
+        if (b.net === main.net || b.drawn === main.drawn) twins.push(b);
+        if (next === null || b.net > next.net) next = b;
+      }
+      if (twins.length === 0) {
+        good++;
+        firstGood ??= { main, next: next!, others: home.length - 1 };
+        evidence.add(
+          s,
+          [main.id, next!.id],
+          `largest bedroom net ${m2(main.net)} m²; next largest net ${m2(next!.net)} m²`,
+        );
+        continue;
+      }
+      // Declared the same size: every twin kept equal to the largest in width and in depth.
+      let declared = true;
+      for (const t of twins) {
+        work.n++;
+        if (!keptTogether(kept.width, main.id, t.id) || !keptTogether(kept.depth, main.id, t.id)) {
+          declared = false;
+          break;
+        }
+      }
+      if (declared) {
+        skips.push({ criterion: "R39", reason: "kept-equal", room: main.id, ...levelOf(s) });
+        continue;
+      }
+      bad++;
+      firstBad ??= { main, twins, beds: home.length };
+      for (const t of twins)
+        evidence.add(
+          s,
+          [main.id, t.id],
+          t.net === main.net
+            ? `same net floor area, ${m2(main.net)} m²`
+            : `same area to the wall centrelines, ${m2(main.drawn)} m² (net ${m2(main.net)} and ${m2(t.net)} m²)`,
+        );
+    }
+    const judged = good + bad;
+    if (judged === 0) return skipped("R39", "kept-equal", skips);
+    let message: string;
+    if (firstBad !== null) {
+      const { main, twins, beds: inHome } = firstBad;
+      const t = twins[0]!;
+      const size = t.net === main.net ? `net ${m2(main.net)} m²` : `${m2(main.drawn)} m² each to the wall centrelines`;
+      const what =
+        `${names.get(main.id)!} and ${nameList(twins.map((b) => names.get(b.id)!))} ` +
+        `${twins.length === 1 ? "are" : "are all"} the same size (${size})`;
+      message =
+        judged === 1
+          ? `${capFirst(what)}: the home has no bedroom larger than the ${inHome === 2 ? "other" : "others"}.`
+          : `${bad} of ${judged} homes have no bedroom larger than the others; in the first, ${what}.`;
+    } else {
+      const { main, next, others } = firstGood!;
+      const rest = others === 1 ? "the other bedroom" : `the ${others} other bedrooms`;
+      message =
+        judged === 1
+          ? `The largest bedroom, ${names.get(main.id)!}, is larger than ${rest} of its home (net ${m2(main.net)} m² against ${m2(next.net)} m² for the next largest).`
+          : `In each of the ${judged} homes the largest bedroom is larger than every other bedroom.`;
+    }
+    return {
+      measured: { num: good, den: judged },
+      p: ramp({ num: BigInt(good), den: BigInt(judged) }, { num: 0n, den: 1n }, { num: 1n, den: 1n }),
+      message,
+      evidence: evidence.items,
+      evidenceMore: evidence.more,
+      skips,
+    };
+  },
+};
+
+/** The criteria of PS5.1, R20, R38 and R39, in R-number order. */
 export const TASTE_CRITERIA: readonly TasteCriterionDef[] = [
   R3,
   R6,
@@ -2155,4 +2479,5 @@ export const TASTE_CRITERIA: readonly TasteCriterionDef[] = [
   R18,
   R20,
   R38,
+  R39,
 ];
