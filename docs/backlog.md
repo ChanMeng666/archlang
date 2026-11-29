@@ -2378,7 +2378,13 @@ Each item is small; split one off when it is picked up.
 6. #1010: the K1 re-pin's moved files are listed in the merge commit `1f2cbbf2`, not in the
    re-pin commit.
 
-### SR.30 · `evaluatorOf` residue (#1045 round-2 red team) — `todo`
+### SR.30 · `evaluatorOf` residue (#1045 round-2 red team): done by #1087, waiting to be archived — `note`
+
+**Result:** (1) the header and the CHANGELOG are narrowed and the both-native case is pinned in
+`test/plugins.test.ts`; (2) `docs/language-reference.md` tells a wrapper to replace both members;
+(3) the fall-through comment is reworded (a thrown error costs 85 B minified, past the headroom).
+Residue: `evaluateIn` is not exported, so a third-party element reading `ctx.evaluate` still cannot
+apply the rule; exporting it changes the public surface and needs an ADR 0018 decision.
 
 #1045 added `ResolveCtx.evaluate`, kept `eval` as a deprecated alias, and routes every built-in
 through `evaluateIn` (`src/evaluator.ts`), which honours a wrapper that replaces either member.
