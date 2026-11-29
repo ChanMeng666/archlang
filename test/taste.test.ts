@@ -1022,12 +1022,12 @@ describe("each criterion's acceptance line (design §3)", () => {
       const top = crit(corpus("r39-two-largest-bedrooms-equal"), "R39");
       expect(top.score).toBe(0);
       expect(top.message).toBe(
-        '"Bedroom 2" and "Bedroom 1" are the same size (drawn alike, 3500 x 3300 mm): the home has no bedroom larger than the others.',
+        '"Bedroom 2" and "Bedroom 1" are the same size (drawn alike, 3300 x 3500 mm): the home has no bedroom larger than the others.',
       );
       expect(top.evidence).toEqual([
         {
           ids: ["r_bed2", "r_bed1"],
-          fact: "drawn alike, 3500 x 3300 mm to the wall centrelines (net 10.72 and 10.55 m²)",
+          fact: "drawn alike, 3300 x 3500 mm to the wall centrelines (net 10.72 and 10.55 m²)",
         },
       ]);
       const below = crit(corpus("r39-two-largest-bedrooms-equal.good"), "R39");
@@ -1040,7 +1040,7 @@ describe("each criterion's acceptance line (design §3)", () => {
         [3500, 3000],
       ];
       expect(crit(taste(flat(three)), "R39").message).toBe(
-        '"Bedroom 2", "Bedroom 1" and "Bedroom 3" are all the same size (drawn alike, 3500 x 3000 mm): the home has no bedroom larger than the others.',
+        '"Bedroom 2", "Bedroom 1" and "Bedroom 3" are all the same size (drawn alike, 3000 x 3500 mm): the home has no bedroom larger than the others.',
       );
     });
 

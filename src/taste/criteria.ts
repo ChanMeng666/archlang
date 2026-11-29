@@ -2175,6 +2175,10 @@ const rectOf = (r: SceneSummary["rooms"][number]): { w: number; h: number } | nu
     ? { w: r.bbox.w, h: r.bbox.h }
     : null;
 
+/** A rectangle's size in words, the shorter side first, so a turned or mirrored plan reads the same. */
+const rectWords = (r: { w: number; h: number }): string =>
+  `${fmtMessage(Math.min(r.w, r.h))} x ${fmtMessage(Math.max(r.w, r.h))}`;
+
 /** Are two bedrooms the same size: the same net floor area to 0.01 m², or drawn alike (two
  *  rectangles of the same width and depth, either way round, whose walls alone make the net areas
  *  differ)? */
@@ -2498,7 +2502,7 @@ const R39: TasteCriterionDef = {
           [main.id, t.id],
           t.net === main.net
             ? `same net floor area, ${m2(main.net)} m²`
-            : `drawn alike, ${fmtMessage(main.rect!.w)} x ${fmtMessage(main.rect!.h)} mm to the wall centrelines (net ${m2(main.net)} and ${m2(t.net)} m²)`,
+            : `drawn alike, ${rectWords(main.rect!)} mm to the wall centrelines (net ${m2(main.net)} and ${m2(t.net)} m²)`,
         );
       }
     }
@@ -2508,10 +2512,7 @@ const R39: TasteCriterionDef = {
     if (firstBad !== null) {
       const { main, twins, beds: inHome } = firstBad;
       const t = twins[0]!;
-      const size =
-        t.net === main.net
-          ? `net ${m2(main.net)} m²`
-          : `drawn alike, ${fmtMessage(main.rect!.w)} x ${fmtMessage(main.rect!.h)} mm`;
+      const size = t.net === main.net ? `net ${m2(main.net)} m²` : `drawn alike, ${rectWords(main.rect!)} mm`;
       const named: string[] = [names.get(main.id)!];
       for (const b of twins) {
         work.n++;

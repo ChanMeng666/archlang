@@ -366,7 +366,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was 4608a8e2)
   ["a422b19e8f1503fb9c9ce28d97212d2696accc1dfb8a47fc41400f0519cce4d7", "generic", "examples/courtyard-family.arch"],
   // RM9.21 (was bf7e7dcc)
-  ["37ff0271387ece4e99743008467391039d2ea9fcb610ea7beb54fb4e713e4188", "generic", "examples/courtyard-house.arch"],
+  ["616455fb96faa912fe29fd4ed9ffc929fbcf1ae75ddde41052dea399fe5977da", "generic", "examples/courtyard-house.arch"],
   // RM9.21 (was 4129a5ea)
   ["606c10b0253ffe6c9d9682dd7f14a8df40d5b711f85729b07305d9b45adc5663", "generic", "examples/furnished-flat.arch"],
   // RM9.21 (was a990cccb)
@@ -1735,7 +1735,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (new row)
   [
-    "13d66fd04211c51272b01f4711e73efd1ab1d15d232a26c6c7986eba94cce0cd",
+    "f624fe3029ebedf24964e727c79065305a3f7a9d550b68a3dc2eab5abc075926",
     "generic",
     "test/taste-corpus/r39-two-largest-bedrooms-equal.arch",
   ],
@@ -1831,7 +1831,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 8617a667)
   [
-    "49dc2a33c6bef3dfe092ac6cd9d3549864e675829fc00e06da58ee5fb61024c9",
+    "4ebb2de00f8be1a5607da5919ecdf4549bf1c92fd204f9464c6fb9c5662e0b62",
     "cn-residential-advisory",
     "examples/courtyard-house.arch",
   ],
@@ -3319,7 +3319,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (new row)
   [
-    "d6c493007818aae3e4d967983b51df03f53be065641beb4547df520cfd854824",
+    "57eed0aef01a19f67055173064dcc894d4ae62fd8851932c29d04cf7c5ea16ff",
     "cn-residential-advisory",
     "test/taste-corpus/r39-two-largest-bedrooms-equal.arch",
   ],
@@ -3415,7 +3415,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 024055c8)
   [
-    "e2a89376c7a3704c7e901319b5401624a9224d9872dac49c24ae1ac5c05a8d5e",
+    "ff49e3878ef157d71ce53bece56bef60cbadc8de63ee6269564bdd3bce9c8d84",
     "us-residential-advisory",
     "examples/courtyard-house.arch",
   ],
@@ -4903,7 +4903,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (new row)
   [
-    "675501ee8076d588b053eadbd7fe6bb19d3e6a0a20536df043f4cbc95a546001",
+    "0a06bbb2cf3b28c24aae5e6fdad0e96e27bb55558cdc8539872199b698a9742b",
     "us-residential-advisory",
     "test/taste-corpus/r39-two-largest-bedrooms-equal.arch",
   ],
