@@ -14,12 +14,17 @@
  * both landings, or clear a zone without dropping a piece, the room is furnished as before (a hob
  * landed one side, or a bathtub in the zone, is then the rule's to report). Measured over seeded
  * one-room, mixed-use and L-shaped fuzz, so every count below is the same on every run.
+ *
+ * CV11 (`W_HOB_NO_LANDING`) registered the landing rule this file was written ahead of; its own law,
+ * that `finish` never empties a kitchen for it and names it instead, is the last block.
  */
 
+import { readFileSync } from "node:fs";
+import { resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
 import { codesOf } from "../src/finish.js";
-import { furnishStage } from "../src/furnish.js";
+import { type FurnishCodes, furnishStage } from "../src/furnish.js";
 import { compile, lint } from "../src/index.js";
 import type { RFurniture, RRoom } from "../src/ir.js";
 import { isCookingSurface, isWc, wcWorld } from "../src/lint/clearance-measure.js";
@@ -382,4 +387,69 @@ describe("a quoted kitchen set stands its hob between two landings, or is the se
     expect(quoted).toBeGreaterThan(40);
     expect(landed).toBeGreaterThan(quoted * 0.8);
   }, 120_000);
+});
+
+/**
+ * CV11's law (coordinator's ruling 2 for the rule PR): with `W_HOB_NO_LANDING` registered, `finish`
+ * furnishes every room it furnished before the rule, with the same pieces, and its finished plan
+ * holds no code more often than before but that one. "Before" is the same stage measured blind to
+ * the code ({@link blind}): its gate, its upgrade and its notes then read exactly what they read
+ * when no rule reported it. Where the finished plan holds the code more often than the plan did,
+ * the room that placed the hob names it in `unresolved`.
+ */
+describe("W_HOB_NO_LANDING: finish never leaves a kitchen empty for it, and names it", () => {
+  const CODE = "W_HOB_NO_LANDING";
+  const drop = (m: ReadonlyMap<string, number>): Map<string, number> => new Map([...m].filter(([c]) => c !== CODE));
+  /** A plan's codes as `finish` measures them, with the rule's code taken out of every count. */
+  const blind = (c: FurnishCodes): FurnishCodes => ({
+    errors: c.errors,
+    codes: drop(c.codes),
+    ...(c.profiles ? { profiles: new Map([...c.profiles].map(([k, m]) => [k, drop(m)])) } : {}),
+    ...(c.storeys ? { storeys: new Map([...c.storeys].map(([k, m]) => [k, drop(m)])) } : {}),
+  });
+  const run = (src: string) => {
+    const memo = new Map();
+    const codes = (s: string) => codesOf(s, {}, memo);
+    return { was: furnishStage(src, {}, (s) => blind(codes(s))), now: furnishStage(src, {}, codes) };
+  };
+  const hobs = (src: string): number => lint(src).filter((d) => d.code === CODE).length;
+
+  it.each([
+    ["one-room", 4242, 70, "one"],
+    ["mixed-use", 7, 50, "mixed"],
+    ["L-shaped", 9, 50, "L"],
+    ["one-room, second seed", 31, 70, "one"],
+  ] as const)(
+    "%s fuzz: every room keeps its pieces, no other code is gained, and the room is named",
+    (_, seed, n, family) => {
+      let named = 0;
+      for (const src of plans(seed, n, family)) {
+        const { was, now } = run(src);
+        // The same pieces in the same places: nothing the gate decided moved.
+        expect(now.source, src).toBe(was.source);
+        const a = byRoom(was);
+        const b = byRoom(now);
+        for (const [room, words] of a) expect(b.get(room), `${room} lost pieces\n${src}`).toEqual(words);
+        const before = lintCodes(was.source);
+        for (const [code, k] of lintCodes(now.source))
+          if (code !== CODE) expect(k, `${code}\n${src}`).toBeLessThanOrEqual(before.get(code) ?? 0);
+        const notes = now.unresolved.filter((u) => u.codes?.includes(CODE));
+        expect(notes.length > 0, src).toBe(now.changed && hobs(now.source) > hobs(src));
+        for (const u of notes) expect(b.has(u.room!), `${u.room} is named but was not furnished\n${src}`).toBe(true);
+        named += notes.length;
+      }
+      // Not vacuous: on these seeds the stage keeps hobs it could not land both sides.
+      expect(named).toBeGreaterThan(0);
+    },
+    120_000,
+  );
+
+  it("the tracked kitchen the rule named (main-entrance n7-back-hall) keeps main's pieces and names the code", () => {
+    const src = readFileSync(resolvePath(__dirname, "main-entrance-fixtures/n7-back-hall.arch"), "utf8");
+    const { was, now } = run(src);
+    expect(now.source).toBe(was.source);
+    expect(byRoom(now).get("r_kit")).toEqual(byRoom(was).get("r_kit"));
+    expect(now.unresolved.filter((u) => u.codes?.includes(CODE)).map((u) => u.room)).toEqual(["r_kit"]);
+    expect(hobs(now.source)).toBe(1);
+  });
 });

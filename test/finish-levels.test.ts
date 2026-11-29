@@ -8,7 +8,14 @@ import { describe as suite, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
 import type { LevelNode } from "../src/ast.js";
 import { codesOf, STRICTER_PROFILES } from "../src/finish.js";
-import { type FurnishCodes, furnishCheckBound, furnishStage, gainedCodes, NOT_GATED_DRAFTING } from "../src/furnish.js";
+import {
+  type FurnishCodes,
+  furnishCheckBound,
+  furnishStage,
+  gainedCodes,
+  NAMED_NOT_GATED,
+  NOT_GATED_DRAFTING,
+} from "../src/furnish.js";
 import { rectsOverlap } from "../src/geometry/rect.js";
 import { compile, finish, lint } from "../src/index.js";
 import type { RFurniture, RRoom } from "../src/ir.js";
@@ -92,7 +99,12 @@ function gainedPerStorey(before: string, after: string, w?: World): string[] {
   const out: string[] = [];
   for (const [key, now] of perStorey(after, w))
     for (const [code, n] of now)
-      if (!NOT_GATED_DRAFTING.has(code) && code !== "W_ROOM_MISSING_DEFINING" && n > (was.get(key)?.get(code) ?? 0))
+      if (
+        !NOT_GATED_DRAFTING.has(code) &&
+        code !== "W_ROOM_MISSING_DEFINING" &&
+        code !== NAMED_NOT_GATED &&
+        n > (was.get(key)?.get(code) ?? 0)
+      )
         out.push(`${key} ${code}`);
   return out;
 }

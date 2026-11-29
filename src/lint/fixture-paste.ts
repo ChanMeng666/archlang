@@ -43,6 +43,8 @@ import { roomRing } from "../geometry/room-ring.js";
 import { type BBox, doorLandingRect, rectsOverlap, wallIntrusionDepth } from "../geometry/rect.js";
 import type { RFurniture, RRoom } from "../ir.js";
 import { fmt2 } from "../num-format.js";
+import { backEdgeOfDeg } from "../algebra/d4.js";
+import type { Strip } from "../furniture-relation.js";
 import { clearancesClear, roomOf, wcWorld } from "./clearance-measure.js";
 import { wcZoneClear } from "./wc-front-zone.js";
 import type { LintContext } from "./context.js";
@@ -359,6 +361,88 @@ export function pasteLandingRun(
     }
   }
   return null;
+}
+
+/** One side of a hob a landing counter is pasted on: its strip (`hobLandings`), the run it lands
+ *  on now, and the figure it needs. */
+export interface LandingNeed {
+  strip: Strip;
+  landing: number;
+  /** Where the next counter past the run begins (`hobLandings`), or `null`. */
+  next: number | null;
+  need: number;
+}
+
+/**
+ * Statements that give hob `hob` the landing each of `needs` asks (`W_HOB_NO_LANDING`'s hint,
+ * product roadmap RM9.6, coverage class CV11): per side short of its figure, one `counter` against
+ * the wall the hob backs onto, abutting the end of the run that side lands on now (the hob's face
+ * when it lands on none), as deep as the hob and as long as the shortfall rounded up to the plan
+ * grid, or, where another counter begins inside the figure, as long as the gap to it. Each is
+ * quoted `against <room>.<edge> offset <mm>` (the edge the hob's back faces), stands where the
+ * resolver puts it (its back on that wall's face), and is checked as {@link pasteLandingRun} checks
+ * a piece (on the room's floor, backed by a wall, {@link placementClear} with the pieces before it
+ * standing). Whether the hob then lands is the caller's to measure. `null` when the room is not a
+ * placed rectangle with an authored id, or a piece has no wall the form reads or does not clear.
+ * Bounded by `needs` (two) placement checks.
+ */
+export function pasteLandingCounters(
+  ctx: LintContext,
+  room: RRoom,
+  hob: RFurniture,
+  needs: readonly LandingNeed[],
+): { stmts: string[]; pieces: RFurniture[] } | null {
+  if (!runRoom(room) || room._idAuthored !== true || room._instance !== undefined) return null;
+  const box = ctx.roomRects.get(room.id);
+  if (box === undefined) return null;
+  const g = ctx.ir.grid;
+  const rect = { x: room.at.x, y: room.at.y, w: room.size.w, h: room.size.h };
+  const edge = backEdgeOfDeg(hob.rotate);
+  const horizontal = edge === "top" || edge === "bottom";
+  const lo = horizontal ? rect.x : rect.y;
+  const depth = horizontal ? hob.size.h : hob.size.w;
+  const rotate = rotateForBackEdge(edge);
+  let here = ctx;
+  const stmts: string[] = [];
+  const pieces: RFurniture[] = [];
+  for (const { strip, landing, next, need } of needs) {
+    const short = need - landing;
+    if (short <= 0) continue;
+    // A counter past a gap the figure reaches: fill the gap, so the run goes on through it; a gap
+    // the grid would snap away from it is not filled.
+    const gap = next !== null && next < need ? next - landing : null;
+    if (gap !== null && g > 0 && Math.abs(gap / g - Math.round(gap / g)) > 1e-9) return null;
+    const len = gap ?? (g > 0 ? Math.ceil(short / g) * g : short);
+    const sign = strip.u.x !== 0 ? strip.u.x : strip.u.y;
+    const start = strip.face + sign * landing;
+    const s0 = Math.min(start, start + sign * len);
+    const s1 = Math.max(start, start + sign * len);
+    const back = againstEdgeBack(ctx, rect, edge, s0, s1);
+    if (back === null) return null;
+    const n0 = edge === "top" || edge === "left" ? back : back - depth;
+    const fr = horizontal ? { x: s0, y: n0, w: len, h: depth } : { x: n0, y: s0, w: depth, h: len };
+    if (
+      !rectInRoomBox(fr, box) ||
+      backingWallForRoomEdge(fr, edge, ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs) === null ||
+      !placementClear(here, fr, "counter", rotate)
+    )
+      return null;
+    stmts.push(
+      `furniture counter against ${room.id}.${edge} offset ${fmt2((s0 + s1) / 2 - lo)} size ${fmt2(len)}x${fmt2(depth)}`,
+    );
+    const piece = {
+      kind: "furniture",
+      id: `hint-landing-${pieces.length + 1}`,
+      category: "counter",
+      at: { x: fr.x, y: fr.y },
+      size: { w: fr.w, h: fr.h },
+      rotate,
+      room: room.id,
+    } as RFurniture;
+    pieces.push(piece);
+    here = { ...here, furniture: [...here.furniture, piece] };
+  }
+  return stmts.length > 0 ? { stmts, pieces } : null;
 }
 
 /**

@@ -190,6 +190,15 @@
       "twin": "../defect-corpus/clearances/hob-against-fridge.clean.arch"
     },
     {
+      "id": "clearances/hob-no-landing",
+      "column": "default",
+      "profile": null,
+      "expect": "W_HOB_NO_LANDING",
+      "rule": null,
+      "plan": "../defect-corpus/clearances/hob-no-landing.arch",
+      "twin": "../defect-corpus/clearances/hob-no-landing.clean.arch"
+    },
+    {
       "id": "clearances/hob-under-window",
       "column": "default",
       "profile": null,

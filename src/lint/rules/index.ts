@@ -14,6 +14,7 @@ import {
   accessibleWcSideWall,
   furnitureOverWindow,
   hobFridgeGap,
+  hobNoLanding,
   hobUnderWindow,
   wcSideClearance,
 } from "./clearances.js";
@@ -228,6 +229,9 @@ export const LINT_RULES: readonly LintRule[] = [
   // (product roadmap RM9.6, coverage class CV16). Appended LAST, so no existing diagnostic moves
   // within the array.
   corridorDrawnInside,
+  // A hob without the worktop NKBA guideline 17 asks either side of it (product roadmap RM9.6,
+  // coverage class CV11). Appended LAST, so no existing diagnostic moves within the array.
+  hobNoLanding,
 ];
 
 export type { LintContext, LintRule } from "../context.js";
