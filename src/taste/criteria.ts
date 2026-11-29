@@ -2266,16 +2266,25 @@ interface R39Home {
   kitchens: number;
 }
 
+/** An edge `r39Homes` walks: between two rooms, not to the outside, not ambiguous. */
+const isInsideEdge = (e: AccessEdge): boolean =>
+  !e.ambiguous &&
+  !e.exterior &&
+  e.between[0] !== "exterior" &&
+  e.between[1] !== "exterior" &&
+  e.between[0] !== e.between[1];
+
 /**
  * The bedrooms of one storey grouped into homes: the components of the storey's access graph with
  * the outside taken out (two rooms are of one home when one is reached from the other without going
  * outside, through doors and openings `describe().access.edges` lists, an ambiguous one joining
  * nothing), each with the living, dining or kitchen rooms and the kitchens it reaches. A bedroom on no
  * edge is a home of its own. Homes are in the order of their first bedroom, each in source order.
- * `uses` is the storey's rooms' uses by id, built by the caller's counted room scan. Work: E for the
- * neighbour lists, then at most B + 2E visits (each bedroom, and each
- * end of an edge, at most once: an end need not be a room, `describe()` gives a door into no room an
- * empty one) and 2E neighbour reads for the walks, and 2B to make the homes and file the bedrooms.
+ * `uses` is the storey's rooms' uses by id, built by the caller's counted room scan; the walk steps
+ * only onto a room of it (an end of an edge need not be a room: `describe()` gives a door into no room
+ * an empty one). Work: E for the neighbour lists, then at most min(V, B + 2I) visits (each room at most
+ * once; each is a bedroom or the end of one of the I inside edges) and 2I neighbour reads for the walks,
+ * and 2B to make the homes and file the bedrooms.
  */
 function r39Homes(
   s: TasteStorey,
@@ -2286,8 +2295,8 @@ function r39Homes(
   const nbrs = new Map<string, string[]>();
   for (const e of s.summary.access.edges) {
     work.n++;
+    if (!isInsideEdge(e)) continue;
     const [a, b] = e.between;
-    if (e.ambiguous || e.exterior || a === "exterior" || b === "exterior" || a === b) continue;
     for (const [x, y] of [
       [a, b],
       [b, a],
@@ -2314,7 +2323,7 @@ function r39Homes(
       if (u.includes("kitchen")) h.kitchens++;
       for (const nb of nbrs.get(queue[q]!) ?? []) {
         work.n++;
-        if (home.has(nb)) continue;
+        if (home.has(nb) || !uses.has(nb)) continue;
         home.set(nb, k);
         queue.push(nb);
       }
@@ -2370,7 +2379,7 @@ function r39Homes(
  * every other.
  *
  * Work: every storey's rooms twice (the dwelling reading, the bedroom scan); on the storey read, the
- * homes ({@link r39Homes}: E + (B + 2E) + 2E + 2B) and their scan (B), the names (V), the keep
+ * homes ({@link r39Homes}: E + min(V, B + 2I) + 2I + 2B, with I the inside edges) and their scan (B), the names (V), the keep
  * classes ({@link keepCost}), each home's bedrooms twice (2B), one unit per bedroom the same size as
  * its home's largest (B), their evidence (B) and their names in the message (B). Every loop of the
  * judge and its helpers is counted; the one exception is `namesOf`'s naming of unlabelled rooms
@@ -2384,9 +2393,9 @@ const R39: TasteCriterionDef = {
   id: "R39",
   weight: 1,
   // Every storey's rooms twice (the dwelling reading, the bedroom scan). When the bedrooms stand on
-  // one storey, two or more of them, that storey's homes (E + (B + 2E) + 2E + 2B), their scan
-  // (B), the names (V), the keeps, the two scans of each home (2B), and per bedroom the same size as
-  // its home's largest one unit, its evidence and its name in the message (3B).
+  // one storey, two or more of them, that storey's homes (E + min(V, B + 2I) + 2I + 2B, with I its
+  // inside edges), their scan (B), the names (V), the keeps, the two scans of each home (2B), and per
+  // bedroom the same size as its home's largest one unit, its evidence and its name in the message (3B).
   cost: (storeys) => {
     let n = 1;
     const withBeds: Array<{ s: TasteStorey; b: number }> = [];
@@ -2398,7 +2407,9 @@ const R39: TasteCriterionDef = {
     const one = withBeds.length === 1 ? withBeds[0]! : null;
     if (one === null || one.b < 2) return n;
     const { s, b } = one;
-    return n + s.summary.rooms.length + 5 * s.summary.access.edges.length + 10 * b + keepCost(s);
+    const v = s.summary.rooms.length;
+    const inside = s.summary.access.edges.filter(isInsideEdge).length;
+    return n + v + s.summary.access.edges.length + Math.min(v, b + 2 * inside) + 2 * inside + 8 * b + keepCost(s);
   },
   judge(storeys, _profile, work) {
     if (nonDwelling(storeys, work)) return skipped("R39", "non-dwelling");

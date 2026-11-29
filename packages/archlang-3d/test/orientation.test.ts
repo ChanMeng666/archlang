@@ -59,7 +59,8 @@ describe("orientation: yaw = −rotate°, front = +Z, faces page-down at rotate 
   }
 
   it("puts each one's back on a wall face and its front clear of every wall", () => {
-    expect(pieces.length).toBe(AGAINST.length);
+    // One piece per category, but two counters: CV11-examples (was 6) added one beside the stove.
+    expect(pieces.length).toBe(AGAINST.length + 1);
     expect(pieces.filter((f) => !fits(f, f.yawDeg)).map((f) => `${f.id} yaw ${f.yawDeg}`)).toEqual([]);
   });
 

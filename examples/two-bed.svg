@@ -52,20 +52,20 @@
 <path d="M 150,788 L 150,212 A 12 12 0 0 1 162,200 L 838,200 A 12 12 0 0 1 850,212 L 850,788 A 12 12 0 0 1 838,800 L 162,800 A 12 12 0 0 1 150,788 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="18.08"/>
 <line x1="752" y1="800" x2="752" y2="200" stroke="#a8a29a" stroke-width="13.06"/>
 <line x1="801" y1="596" x2="801" y2="404" stroke="#6c6864" stroke-width="18.08"/>
-<polygon points="150,3000 150,2400 750,2400 750,3000" fill="#f4f2ee" stroke="#6c6864" stroke-width="18.08"/>
-<path d="M 186,2949 L 186,2451 A 15 15 0 0 1 201,2436 L 579,2436 A 15 15 0 0 1 594,2451 L 594,2949 A 15 15 0 0 1 579,2964 L 201,2964 A 15 15 0 0 1 186,2949 Z" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
-<circle cx="294.12" cy="2825.88" r="76.7" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
-<circle cx="294.12" cy="2825.88" r="42.19" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
-<circle cx="294.12" cy="2574.12" r="76.7" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
-<circle cx="294.12" cy="2574.12" r="42.19" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
-<circle cx="485.88" cy="2825.88" r="55.61" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
-<circle cx="485.88" cy="2825.88" r="30.59" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
-<circle cx="485.88" cy="2574.12" r="55.61" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
-<circle cx="485.88" cy="2574.12" r="30.59" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
-<circle cx="687" cy="2880" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="13.06"/>
-<circle cx="687" cy="2760" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="13.06"/>
-<circle cx="687" cy="2640" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="13.06"/>
-<circle cx="687" cy="2520" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="13.06"/>
+<polygon points="150,3300 150,2700 750,2700 750,3300" fill="#f4f2ee" stroke="#6c6864" stroke-width="18.08"/>
+<path d="M 186,3249 L 186,2751 A 15 15 0 0 1 201,2736 L 579,2736 A 15 15 0 0 1 594,2751 L 594,3249 A 15 15 0 0 1 579,3264 L 201,3264 A 15 15 0 0 1 186,3249 Z" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
+<circle cx="294.12" cy="3125.88" r="76.7" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
+<circle cx="294.12" cy="3125.88" r="42.19" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
+<circle cx="294.12" cy="2874.12" r="76.7" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
+<circle cx="294.12" cy="2874.12" r="42.19" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
+<circle cx="485.88" cy="3125.88" r="55.61" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
+<circle cx="485.88" cy="3125.88" r="30.59" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
+<circle cx="485.88" cy="2874.12" r="55.61" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
+<circle cx="485.88" cy="2874.12" r="30.59" fill="none" stroke="#a8a29a" stroke-width="13.06"/>
+<circle cx="687" cy="3180" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="13.06"/>
+<circle cx="687" cy="3060" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="13.06"/>
+<circle cx="687" cy="2940" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="13.06"/>
+<circle cx="687" cy="2820" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="13.06"/>
 <polygon points="150,2300 150,1500 750,1500 750,2300" fill="#f4f2ee" stroke="#6c6864" stroke-width="18.08"/>
 <path d="M 270,2129.95 L 270,1670.05 A 43.8 43.8 0 0 1 313.8,1626.25 L 664.2,1626.25 A 43.8 43.8 0 0 1 708,1670.05 L 708,2129.95 A 43.8 43.8 0 0 1 664.2,2173.75 L 313.8,2173.75 A 43.8 43.8 0 0 1 270,2129.95 Z" fill="#ffffff" stroke="#6c6864" stroke-width="18.08"/>
 <circle cx="489" cy="1900" r="28.47" fill="#ffffff" stroke="#a8a29a" stroke-width="13.06"/>
@@ -105,6 +105,12 @@
 <path d="M 1230,5200 L 1670,5200 A 30 30 0 0 1 1700,5230 A 30 30 0 0 1 1670,5260 L 1230,5260 A 30 30 0 0 1 1200,5230 A 30 30 0 0 1 1230,5200 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="18.08"/>
 <path d="M 1610,7160 L 1290,7160 A 60 60 0 0 1 1230,7100 L 1230,6760 A 60 60 0 0 1 1290,6700 L 1610,6700 A 60 60 0 0 1 1670,6760 L 1670,7100 A 60 60 0 0 1 1610,7160 Z" fill="#ffffff" stroke="#6c6864" stroke-width="18.08"/>
 <path d="M 1670,7200 L 1230,7200 A 30 30 0 0 1 1200,7170 A 30 30 0 0 1 1230,7140 L 1670,7140 A 30 30 0 0 1 1700,7170 A 30 30 0 0 1 1670,7200 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="18.08"/>
+<polygon points="150,2700 150,2300 750,2300 750,2700" fill="#f4f2ee" stroke="#6c6864" stroke-width="18.08"/>
+<line x1="177" y1="2700" x2="177" y2="2300" stroke="#a8a29a" stroke-width="13.06"/>
+<line x1="714" y1="2700" x2="714" y2="2300" stroke="#a8a29a" stroke-width="13.06"/>
+<polygon points="150,3700 150,3300 750,3300 750,3700" fill="#f4f2ee" stroke="#6c6864" stroke-width="18.08"/>
+<line x1="177" y1="3700" x2="177" y2="3300" stroke="#a8a29a" stroke-width="13.06"/>
+<line x1="714" y1="3700" x2="714" y2="3300" stroke="#a8a29a" stroke-width="13.06"/>
 </g>
 <g id="A-WALL" inkscape:groupmode="layer" inkscape:label="A-WALL">
 <path d="M -150,-150 L 1000,-150 L 1000,150 L 150,150 L 150,4750 L -150,4750 Z M -150,6250 L 150,6250 L 150,7850 L 3950,7850 L 3950,4950 L 4600,4950 L 4600,5050 L 4050,5050 L 4050,7850 L 6350,7850 L 6350,5050 L 5400,5050 L 5400,4950 L 6950,4950 L 6950,5050 L 6450,5050 L 6450,7850 L 7500,7850 L 7500,8150 L -150,8150 Z M 10150,-150 L 10150,3850 L 9850,3850 L 9850,3650 L 5450,3650 L 5450,3550 L 9850,3550 L 9850,150 L 8600,150 L 8600,-150 Z M 10150,4750 L 10150,8150 L 8900,8150 L 8900,7850 L 9850,7850 L 9850,5050 L 7850,5050 L 7850,4950 L 9850,4950 L 9850,4750 Z M 3000,-150 L 6200,-150 L 6200,150 L 4050,150 L 4050,3550 L 4550,3550 L 4550,3650 L 3950,3650 L 3950,150 L 3000,150 Z" fill="url(#poche)" fill-rule="nonzero"/>

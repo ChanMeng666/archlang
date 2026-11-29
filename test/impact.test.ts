@@ -699,7 +699,9 @@ suite("PS4.2 — a wider door does not change its wall (red team B1)", () => {
     // BACK` reads only BEDW (`w - BATHW`) and BACK (4000), neither of which reads d, so the bed
     // room does not depend on DEPTH and must not be held by it.
     const r = setImpact(read("examples/terrace-row.arch"), "DEPTH", "9900");
-    expect(r.held).toHaveLength(30);
+    // CV11-examples (was 30): each unit's two new galley counters (`c_land_a`, `c_land_b`) are held
+    // as its sink and stove are, through the living room and the shell they stand against.
+    expect(r.held).toHaveLength(38);
     expect(r.held.map((h) => h.name)).not.toContain("u1.bed");
     expect(changed(r, "u1.bed")).toBeUndefined();
     expect(r.changed.filter((c) => c.root === "unexplained")).toEqual([]);

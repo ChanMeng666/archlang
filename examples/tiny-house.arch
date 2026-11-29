@@ -86,15 +86,15 @@ plan "Tiny House" {
   window id=s_bench  at (4300,2800) width 1200 wall shell
   window id=e_wet    at (7000,1500) width 600  wall shell
 
-  # ---- galley: four catalogued fixtures, no coordinates ---------------------
+  # ---- galley: catalogued fixtures, no coordinates --------------------------
   # `offset` is the distance of the piece's CENTRE along shell segment 0 — the north
-  # run, walked from (0,0) — and the footprints come from the catalogue, so no width,
+  # run, walked from (0,0) — and most footprints come from the catalogue, so no width,
   # depth or wall face is written down twice. The stove stands past the window's end, off
-  # the flames' curtain, and the fridge is a 500 mm slimline: it keeps a worktop's 305 mm
-  # from the stove and still ends where the bed begins. The worktop turns the corner onto the
-  # west wall (segment 3, walked from (0,2800)), the one run left beside the sink: a
+  # the flames' curtain, and the fridge is a 500 mm slimline: it keeps a worktop's 350 mm
+  # from the stove and still ends where the bed begins. A worktop also turns the corner onto
+  # the west wall (segment 3, walked from (0,2800)): a
   # 400 mm module, so the gable window keeps its schedule tag clear.
-  furniture kitchen_sink against wall shell segment 0 offset 500  in r_main
+  furniture kitchen_sink against wall shell segment 0 offset 400  size 600x600 in r_main
   furniture stove        against wall shell segment 0 offset 1450 in r_main
   furniture fridge       against wall shell segment 0 offset 2350 size 500x650 in r_main
   furniture counter      against wall shell segment 3 offset 1900 size 400x600 in r_main
@@ -125,6 +125,8 @@ plan "Tiny House" {
   # is drawn INSIDE its own footprint: "Ladder" does not fit a 350 mm box, and the
   # renderer has no metrics to shrink it with — it would simply run out over the wall.
   furniture ladder   at (4650,100)  size 600x700   label "Ladder"   in r_main
+  furniture counter against wall shell segment 0 offset 925  size 450x600 in r_main
+  furniture counter against wall shell segment 0 offset 1925 size 350x600 in r_main
 
   # ---- dimensions -----------------------------------------------------------
   # Hand chains rather than `dims auto`: on a plan this small the automatic GB/T set

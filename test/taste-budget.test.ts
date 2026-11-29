@@ -20,12 +20,15 @@
  * `hillside-villa` (R38 costs 115 there: the rooms of both storeys twice, and on each storey with a way
  * in its rooms twice more, its edges three times and its opening probes, and the candidate path where
  * it is asked); `terrace-row` charges 6,289 and `library` 6,275. The budget did not move: 6,500,000 is
- * 1,028 times the new maximum. Re-measured with R39 (the bedroom hierarchy, product-roadmap RM9.21):
- * {@link MEASURED_MAX} is 6,478, now on `examples/terrace-row.arch` (R39 costs 189 there: the rooms
- * twice, and on its one storey of bedrooms the homes, the names and the scans of its bedrooms);
- * `hillside-villa` charges 6,445 and `library` 6,304. The budget did not move: 6,500,000 is 1,003 times
- * the new maximum, so the next criterion's cost leaves little room under the 1,000-times rule. If the
- * corpus grows a plan that charges more,
+ * 1,028 times the new maximum. Re-measured with the CV11 examples edit (product-roadmap RM9.6: counters
+ * added beside the hobs of 21 examples): {@link MEASURED_MAX} is 6,345, now on `terrace-row` (its four
+ * units gain eight counters, +56); `hillside-villa` charges 6,335 and `library` 6,289. The budget did
+ * not move: 6,500,000 is 1,024 times the new maximum. Re-measured with R39 (the bedroom hierarchy,
+ * product-roadmap RM9.21): {@link MEASURED_MAX} is 6,486, still on `terrace-row` (R39 costs 141 there:
+ * the rooms twice, and on its one storey of bedrooms the homes, walked over its inside edges, the names
+ * and the scans of its bedrooms); `hillside-villa` charges 6,448 and `library` 6,318. The budget did
+ * not move: 6,500,000 is 1,002 times the new maximum, so the next criterion's cost has almost no room
+ * under the 1,000-times rule. If the corpus grows a plan that charges more,
  * this test names it: re-measure, and raise the budget only with the new measurement recorded here
  * and in `TASTE_BUDGET`'s doc comment.
  */
@@ -36,7 +39,7 @@ import { tasteCharges, tasteWork } from "../src/taste/index.js";
 import { TASTE_SOURCES, TASTE_WORLD } from "./helpers/taste-sources.js";
 
 /** The largest per-call charge over the corpus when the budget was set. */
-const MEASURED_MAX = { charge: 6478, file: "examples/terrace-row.arch" };
+const MEASURED_MAX = { charge: 6486, file: "examples/terrace-row.arch" };
 
 /** What room `i` of the probe is: a living room, a kitchen or a bedroom, in a fixed rotation. */
 const probeUse = (i: number): string => (i % 4 === 0 ? "living" : i % 4 === 1 ? "kitchen" : "bedroom");

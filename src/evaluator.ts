@@ -11,9 +11,14 @@
  *
  * 1. Only one of the two is a function: that one.
  * 2. Both, the same function: it.
- * 3. Both, different: the one that is not the compiler's own evaluator, since the other was left
- *    as the compiler built it ({@link markNativeEvaluator}). When neither is the compiler's
- *    (a wrapper replaced both, or built the context itself), `evaluate`.
+ * 3. Both, different, and only one is the compiler's own evaluator ({@link markNativeEvaluator}):
+ *    the other, since the compiler's was left as the compiler built it.
+ * 4. Both, different, and neither or both are the compiler's: `evaluate`. Neither: a wrapper
+ *    replaced both, built the context itself, or two wrappers each replaced a different one.
+ *    Both: a wrapper handed the old member another resolve's compiler evaluator, which a
+ *    built-in honoured before `evaluate` existed, when it read the old member, and no longer
+ *    does (`test/plugins.test.ts`). So a wrapper should replace both members
+ *    (`docs/language-reference.md`).
  *
  * The compiler's evaluator is recognised by a symbol on the function itself, so the mark
  * survives however a wrapper copies the context (a spread, `Object.create`, member by member).
@@ -55,7 +60,8 @@ export function evaluatorOf(ctx: EvaluatorHost): Evaluator {
     return legacy as Evaluator;
   if (hasCurrent) return current as Evaluator;
   if (hasLegacy) return legacy as Evaluator;
-  // Neither is a function: calling it fails as calling the missing member always did.
+  // Neither is a function: the caller's `.call` on this fails, a TypeError as before, though it
+  // now reads "Cannot read properties of undefined (reading 'call')", not "… is not a function".
   return current as Evaluator;
 }
 

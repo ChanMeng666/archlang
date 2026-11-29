@@ -433,5 +433,13 @@ describe("Mesh3D determinism and budget", () => {
  * `furniture-material-default`); its table is named `t_dining` (was the auto id `table_6`), so the
  * chairs can face it. With those two nodes and two rows taken out and the table's id put back, the
  * Mesh3D hashes to 0c2d1825… exactly: no other node or row moved. Its GLB and its event table move with the two nodes.
+ *
+ * Moved by RM9.6 CV11-examples (was 781b9bc7…): the example source was edited so the stove has a
+ * worktop abutting each side (NKBA guideline 17): `stove_2` moves 200 mm along the west run,
+ * `kitchen_sink_3` 100 mm, and a 400 mm counter is added between them, written last (`counter_15`).
+ * Three furniture nodes (`L1/furniture:counter_15` new, `L1/furniture:stove_2` and
+ * `L1/furniture:kitchen_sink_3` moved); no ledger row moved (a counter is already ledgered). With
+ * those three nodes put back as they were (the new one dropped), the Mesh3D hashes to 781b9bc7…
+ * exactly. Its GLB and its event table move with the three nodes.
  */
-const LANEWAY_MESH_SHA256 = "781b9bc71cb700de9f3e2d7edcbd8dbb3fd802333eb6e0a4d2e0f39a5c296146";
+const LANEWAY_MESH_SHA256 = "2e34a20c168b945a4f079b61e463bd81551d6794d0a1e95a2d6e094e015f89aa";
