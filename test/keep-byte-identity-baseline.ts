@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.6 CV11-examples round 1 on 3ba7d374 (origin/main c8aefecc merged): 21 examples and the walls-from-rooms twins give each hob a worktop either side (counters added or moved); SVG, describe() furniture and steps move, lint() does not
+ * Taken: RM9.6 CV11-examples round 2 on 9c345c71 (origin/main 46c30c48 merged): 21 examples and the walls-from-rooms twins give each hob a worktop either side (counters added or moved); SVG, describe() furniture and steps move, lint() does not
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -33,7 +33,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/bungalow.arch",
-    "bd384ca7e411731e68682338c267401f2426c974fae04e00672254bc9fa302e8",
+    "c6171f2e6aade79a0af8b7f11ad03962131711f9e44f3e8dd581a62e0e1ea050",
     947,
   ],
   [
@@ -48,22 +48,22 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/corner-cafe.arch",
-    "c5215c5e0813a4a646fa93c372d4373ef75cf5cbae0cdd02860e26379ccd365f",
+    "9c8315661532c056186e796ab922c1c990e7b1f7346df02f51b5984dfccc5b15",
     1408,
   ],
   [
     "examples/courtyard-family.arch",
-    "9e17f7514fac0aeae5269f30a45fd470336a910ad58fc57c9802b1d504c0a0e1",
+    "4e561b2e512ae62f02601b9220e449c7f79f289373205666f8f3e15ea4bca5f2",
     9450,
   ],
   [
     "examples/courtyard-house.arch",
-    "adcecb543b60d31de77b25af2edffbbb7bc93d77715da32423b1c5171ea48f33",
+    "9c142555571711599dcbd123b996effa74c3389f157379216752c55af57f50b5",
     1701,
   ],
   [
     "examples/furnished-flat.arch",
-    "6985eb6a5b82afabc26fc86b9bf35404ca7a77fde37c1ab6ef678e08e70b41ab",
+    "8119db8265c1806cf54aea339a337b31bc2cecac1f5b127c51d38c4424b819cf",
     997,
   ],
   [
@@ -73,12 +73,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "c5cfc67583f672846d083ab4a12cf04bbb02e8d4013b86d6087702a58338f72b",
+    "6cdbb7b107534c8305482e9e3160c39559c1e23e926d8c009ff68cb1c3fbf36c",
     3944,
   ],
   [
     "examples/garden-loft.arch",
-    "09866525c26a15f34ef18f488647bd79879ad9cc6af08c82898a21d4d5412116",
+    "7ac44f058e8259da71d6ded905b0a0fd9f9b9573a6a010537f477b8ede0af315",
     580,
   ],
   [
@@ -88,7 +88,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hillside-villa.arch",
-    "fb612b718a97e52c2243ff4ffd5d5ddfb8c9faad3a6ea27474b6e53f18345334",
+    "45433eba5ff1b7a4f6b1fca9912e3799e76af6e5af9bc943439d0043d1f339e5",
     5400,
   ],
   [
@@ -98,17 +98,17 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/knob-flat.arch",
-    "20657dffca3a546d43cc6e50a855c37414fb1633dce18756a3d31e0eb32954d2",
+    "3e9297e9e6d811d61b6fb488e2c1b2f39c6e1723904f2f5c7ce036cb2a293c15",
     1002,
   ],
   [
     "examples/laneway-house.arch",
-    "0ca0833a4b2620eb3b4f03e5bbb44e87dba188db95b7997ad768d4dcbc2bcaad",
+    "c82c09ffbf3df884c37222a55e7d4ce9a2b45890065a4f3262881da3f99e78fb",
     675,
   ],
   [
     "examples/library.arch",
-    "31854a4e06f2da39c1624bdd8979b8270831e2f95e6b676f836070529ff059db",
+    "b225630d691bb659a932a685c4937c0131038c954c0b75237ad8a477f456b616",
     2719,
   ],
   [
@@ -143,17 +143,17 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/practice-office.arch",
-    "f3d12b95541e200285e2d077fd1dce4d2d925ad57749ae4bf289fe9cf7a2f7cb",
+    "69f8e16eaf49135e264e5171d4178a32f2a199fc7ce8f40fb671a0894a6631fe",
     1013,
   ],
   [
     "examples/relational.arch",
-    "3486ca6ea8e5fbe134466a1f2be29edf4661c94ab26e4c4a7f835b747f3bccdd",
+    "d992acc467d7d64fb7c681cb56481d782b3d75a20d2d2748072e0f5768a1e3d2",
     1056,
   ],
   [
     "examples/remodel.arch",
-    "c5fba5aefd7e7caac6059e69a676bcdeaa838ce21ddde792a4db542535971c87",
+    "75093d10fefa95cb004202d3487ea964c9722862fef98e29615c047ae302515b",
     1456,
   ],
   [
@@ -163,7 +163,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/studio.arch",
-    "755a7386c9fa493f9d22c448dbd7e2ed421356dd3681e55e27b587f6f966037f",
+    "dd76c0c09e228a08ca22772f8abbc5b078746d4f0c3f6cd2d9f5f28aa250e822",
     498,
   ],
   [
@@ -178,12 +178,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/tiny-house.arch",
-    "5ad642dd3586884138e460436efb7c09018195c30b8b05ac756eb49601559bb9",
+    "f09c44b6a3ccb51287ad8b588259dec2a7748a282db578e6d0738e9d2d6d37b5",
     519,
   ],
   [
     "examples/townhouse.arch",
-    "08a9a0ed84c19427cc9242b234d3b52295f381d2134175c555dd51a783652b7b",
+    "5fdb615f4b87fcdc9ed45aee1de8a76a13cdf96adc7c2242237aad232f725fcc",
     4226,
   ],
   [
@@ -198,12 +198,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/two-bed.arch",
-    "8aa63b171b288495bbf49330a4af061d765ff4f9f4f026d7c62d674266949200",
+    "8f691481d79ee127adc99c8dbc66d490d591650a30bd3c6a5930f92c4fa64d48",
     1458,
   ],
   [
     "examples/two-storey.arch",
-    "639faff400ad898003135236b36035af81b41b2e97f11dee73dbb716089e6c2c",
+    "d26d78f571a4fc49a504766c18eb750ed4dcb6d87208dfd57b97d19bab9b3744",
     1858,
   ],
   [

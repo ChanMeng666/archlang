@@ -81,19 +81,19 @@ const BASELINE: [string, string][] = [
   ["examples/accessible.arch", "5f69fe78d45db6b096e3e7f4c44bfcdb537c4201d06fee8780e813112869f20c"],
   ["examples/attached.arch", "07995653257dff5785f4fe210e3c4f6f9d6fc35165be2e5ae34df364079029dc"],
   ["examples/clinic.arch", "6a8b78ce84d10bea939f48f431d16e127cb95b982f473d33072889e110ff4788"],
-  ["examples/corner-cafe.arch", "21e81f0b90b8285b7df189caad7a20d0f63413275a7673252681954d352d4434"], // #367, see test/byte-identity-baseline.ts; CV11-examples (was d669e11a): example source edited (hob landings added)
-  ["examples/courtyard-family.arch", "ecdde2728d1fc85cd963ce651de606d0c19ccdf0066f62135afe65fd0015e8d5"], // new example (RM8.5, the courtyard-family showcase); CV11-examples (was 50c9cc31): example source edited (hob landings added)
+  ["examples/corner-cafe.arch", "cc77f2308915b861e69945ba1f2775b40e69bb263065f474a9ff3b64479aaccf"], // #367, see test/byte-identity-baseline.ts; CV11-examples (was d669e11a): example source edited (hob landings added)
+  ["examples/courtyard-family.arch", "b55fd23fde68dba5d66702fae6d142d9f8092e3eb279154864cf655eeb3bbc22"], // new example (RM8.5, the courtyard-family showcase); CV11-examples (was 50c9cc31): example source edited (hob landings added)
   ["examples/hexagon-pavilion.arch", "752b391b72fa247a99b979b8e1f4fc6f7a6783316cd29ad0bea4447245b0e311"], // CV13 (was 3078765c): example source edited (chairs added)
-  ["examples/imports.arch", "02d2b0b71c8992ea7c0e15fd277d8086d6972c5edb2085f6c3f6ecbca0f4345d"], // CV11-examples (was a0341285): example source edited (hob landings added)
-  ["examples/knob-flat.arch", "acde10d2abc691a45d1520baad6605c682e293bcf71f000aa85d5b3d143a3e76"], // new example (P4, the knobs example), see header; CV11-examples (was 578ec755): example source edited (hob landings added)
+  ["examples/imports.arch", "bd045b4503d79af0349bec0876a4daba760c16995ae7cb24008f4381079c3fa9"], // CV11-examples (was a0341285): example source edited (hob landings added)
+  ["examples/knob-flat.arch", "8d632bdf6842f39ba4b4a83c1f842fae1425b33bee154ca1d80e81da5de70c13"], // new example (P4, the knobs example), see header; CV11-examples (was 578ec755): example source edited (hob landings added)
   ["examples/materials.arch", "b3d629675b1a43d4d1113f10b38e732d0b826fdb2b019fcf14ac4b166abd435d"],
   ["examples/museum-wing.arch", "add9b13a425ec75dd2b88c4eba087465228822c37321b3d1952db6f0795ef6c7"],
   ["examples/one-room.arch", "8c47e263f778993d69c2f85d07a24b3a62c0b96d9f17ccb5cd9ebf2af6fa0120"],
   ["examples/parametric.arch", "7cceeb1be4622a8b84e1625a124d31f44fdfc15cd5362c4f4f25fa67f5560989"],
-  ["examples/remodel.arch", "6e70087687220253f4c097453fa4d120164b7cb02a36ed2a8990e3082288ea7e"], // SR.15 (was 5fd914bb); `centreline_at`, see ./byte-identity-baseline.ts; CV13 (was f0f4a5aa): example source edited (chairs added); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
+  ["examples/remodel.arch", "b73fe28b897ef4159d7c62caafa0d13af7d7ddaa5435f7fde0d96a364bcced1d"], // SR.15 (was 5fd914bb); `centreline_at`, see ./byte-identity-baseline.ts; CV13 (was f0f4a5aa): example source edited (chairs added); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
   ["examples/sheet-notes.arch", "708332c1a3f4cf35989718277b996af6f718d2e5fb8bd3d2912d8f87f7d61a2a"],
   ["examples/turning-stair.arch", "4278a96ba7b215a43f121d04bd47fd94c94ab0c145cb7f7a2a7aba5201e2c6a2"], // new example (S2), see header; `centreline_at`, see ./byte-identity-baseline.ts; RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 4d2fb9dc)
-  ["examples/two-storey.arch", "cc78135a93142ad300ae732267abf94840bb8d00f967a211e12438b28dbfaa1e"], // RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV11-examples (was 92a71843): example source edited (hob landings added)
+  ["examples/two-storey.arch", "9eb43412365c3a3871cb9ed9f86f0b790ff8f2f6bd59e9c98963f3df1d486f40"], // RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV11-examples (was 92a71843): example source edited (hob landings added)
   ["test/fixtures/axes-grid.arch", "32dad3e21d1e5c40424473fdf05896088a2f848fd7f90d395d6cbd70169a0655"],
   ["test/fixtures/chain30.arch", "ce81264ecdc3a086f99708f90aee5dd929c71b9e8ccaaa54a1da5ce5aa213325"], // #367, see test/byte-identity-baseline.ts
   ["test/fixtures/dense-bays.arch", "9f4ad4538851a27b463113cd7e563823d185bc7e18b342fd9eebb45f2887992f"],
@@ -153,7 +153,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
         "  furniture kitchen_sink against wall shell segment 3 offset 2000 in r_kitchen  # under the window\n  furniture stove        against wall shell segment 3 offset 2800 in r_kitchen",
       ],
       [
-        "  furniture chair at (4050,2750) size 500x500 facing t_dining in r_living\n  # The kitchen run's two landings, a worktop abutting each side of the stove (written last,\n  # so no other piece's id moves).\n  furniture id=c_land  counter against wall shell segment 3 offset 2400 size 400x600 in r_kitchen\n  furniture id=c_land2 counter against wall shell segment 3 offset 3400 size 400x600 in r_kitchen",
+        "  furniture chair at (4050,2750) size 500x500 facing t_dining in r_living\n  furniture counter against wall shell segment 3 offset 2400 size 400x600 in r_kitchen\n  furniture counter against wall shell segment 3 offset 3400 size 400x600 in r_kitchen",
         "  furniture chair at (4050,2750) size 500x500 facing t_dining in r_living",
       ],
       [
@@ -177,7 +177,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
         "  furniture kitchen_sink against wall shell segment 0 offset 14400 in r_kitchen\n  furniture stove        against wall shell segment 0 offset 13100 in r_kitchen\n  furniture counter      against wall shell segment 0 offset 13700 in r_kitchen",
       ],
       [
-        "  furniture chair at (r_dining.cx + 150, r_dining.cy + 500) size 500x500 facing t_dining in r_dining\n  # The stove's west landing, a worktop between it and the kitchen's west wall (last, so no id moves).\n  furniture id=c_land counter against wall shell segment 0 offset 12725 size 350x600 in r_kitchen",
+        "  furniture chair at (r_dining.cx + 150, r_dining.cy + 500) size 500x500 facing t_dining in r_dining\n  furniture counter against wall shell segment 0 offset 12725 size 350x600 in r_kitchen",
         "  furniture chair at (r_dining.cx + 150, r_dining.cy + 500) size 500x500 facing t_dining in r_dining",
       ],
       [
@@ -193,11 +193,11 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
     [
       // CV11-examples: undo the hob-landing edits first, so the rows below rebuild the same source.
       [
-        "  # The stove stands between two worktops (the second, `c_land`, is written last), off the\n  # window and clear of the east wall, with its hood over it.\n  furniture counter       against wall w_north offset 5250 size 400x600 in r_kitchen\n  furniture kitchen_sink  against wall w_north offset 6800 in r_kitchen\n  furniture stove         against wall w_north offset 5750 in r_kitchen\n  furniture range_hood    against wall w_north offset 5750 in r_kitchen\n  furniture dishwasher    against wall w_north offset 7500 in r_kitchen",
+        "  furniture counter       against wall w_north offset 5250 size 400x600 in r_kitchen\n  furniture kitchen_sink  against wall w_north offset 6800 in r_kitchen\n  furniture stove         against wall w_north offset 5750 in r_kitchen\n  furniture range_hood    against wall w_north offset 5750 in r_kitchen\n  furniture dishwasher    against wall w_north offset 7500 in r_kitchen",
         "  furniture counter       against wall w_north offset 5650 size 1200x600 in r_kitchen\n  furniture kitchen_sink  against wall w_north offset 6650 in r_kitchen\n  furniture stove         against wall w_north offset 7950 in r_kitchen\n  furniture range_hood    against wall w_north offset 7350 in r_kitchen\n  furniture dishwasher    against wall w_north offset 7350 in r_kitchen",
       ],
       [
-        "  furniture bidet   against wall w_east  offset 8500 in r_bath\n  # The kitchen run's other worktops: the stove's east landing, and the run's end past the\n  # dishwasher (last, so no other piece's id moves).\n  furniture id=c_land  counter against wall w_north offset 6225 size 350x600 in r_kitchen\n  furniture id=c_land2 counter against wall w_north offset 8050 size 500x600 in r_kitchen",
+        "  furniture bidet   against wall w_east  offset 8500 in r_bath\n  furniture counter against wall w_north offset 6225 size 350x600 in r_kitchen\n  furniture counter against wall w_north offset 8050 size 500x600 in r_kitchen",
         "  furniture bidet   against wall w_east  offset 8500 in r_bath",
       ],
       [
@@ -225,7 +225,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
         "    furniture counter      against wall w_e1 offset 2500 in r_kitchen",
       ],
       [
-        "    furniture shrub      at (12600,1300)  size 900x900\n\n    # The stove's west landing, a worktop abutting it between the sink and the hob (written\n    # last, so no other piece's id moves).\n    furniture id=c_land counter against wall w_e1 offset 1200 size 400x600 in r_kitchen",
+        "    furniture shrub      at (12600,1300)  size 900x900\n    furniture counter against wall w_e1 offset 1200 size 400x600 in r_kitchen",
         "    furniture shrub      at (12600,1300)  size 900x900",
       ],
       [
@@ -245,7 +245,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
         "  furniture stove        against wall w_west offset 1900 in r_live\n  furniture kitchen_sink against wall w_west offset 2700 in r_live",
       ],
       [
-        "  furniture chair  in r_live anchor top inset TABLE_Y + TABLE_D + 50 size 500x500 facing t_dining\n  # The stove's second landing, a worktop between it and the sink (written last, so no id moves).\n  furniture id=c_land counter against wall w_west offset 2200 size 400x600 in r_live",
+        "  furniture chair  in r_live anchor top inset TABLE_Y + TABLE_D + 50 size 500x500 facing t_dining\n  furniture counter against wall w_west offset 2200 size 400x600 in r_live",
         "  furniture chair  in r_live anchor top inset TABLE_Y + TABLE_D + 50 size 500x500 facing t_dining",
       ],
       [
@@ -269,7 +269,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
         "    furniture dishwasher     against wall shell segment 1 offset 6600 in r_kitchen",
       ],
       [
-        "    furniture sun_lounger at (11200,8700) size 1900x700 in r_terrace\n    # The stove's landings, a worktop abutting each side (last, so no id moves).\n    furniture id=c_land counter against wall shell segment 1 offset 6900 size 400x600 in r_kitchen\n    furniture id=c_land2 counter against wall shell segment 1 offset 7900 size 400x600 in r_kitchen",
+        "    furniture sun_lounger at (11200,8700) size 1900x700 in r_terrace\n    furniture counter against wall shell segment 1 offset 6900 size 400x600 in r_kitchen\n    furniture counter against wall shell segment 1 offset 7900 size 400x600 in r_kitchen",
         "    furniture sun_lounger at (11200,8700) size 1900x700 in r_terrace",
       ],
       [
@@ -289,7 +289,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
         "  furniture stove        against wall w_west offset 1200 in r_live\n  furniture kitchen_sink against wall w_west offset 2000 in r_live",
       ],
       [
-        "  furniture chair  in r_live anchor top inset r_live.cy - r_live.top + 450 + 50 size 500x500 facing t_dining\n  # The stove's second landing, a worktop between it and the sink (last, so no id moves).\n  furniture id=c_land counter against wall w_west offset 1500 size 400x600 in r_live",
+        "  furniture chair  in r_live anchor top inset r_live.cy - r_live.top + 450 + 50 size 500x500 facing t_dining\n  furniture counter against wall w_west offset 1500 size 400x600 in r_live",
         "  furniture chair  in r_live anchor top inset r_live.cy - r_live.top + 450 + 50 size 500x500 facing t_dining",
       ],
       [
@@ -317,7 +317,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
         "  furniture stove against wall w_s2 offset 4300 in r_break",
       ],
       [
-        "  furniture basin against wall w_s3 offset 2200 in r_wc\n  # The break-room stove's south landing, a worktop between it and the end wall (last, so no id moves).\n  furniture id=c_land counter against wall w_s2 offset 4300 in r_break",
+        "  furniture basin against wall w_s3 offset 2200 in r_wc\n  furniture counter against wall w_s2 offset 4300 in r_break",
         "  furniture basin against wall w_s3 offset 2200 in r_wc",
       ],
       [
@@ -342,7 +342,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
         "  furniture counter against wall exterior segment 1 offset 1500 size 600x600 in kitchen\n  furniture sink    against wall exterior segment 1 offset 2300 size 800x600 in kitchen",
       ],
       [
-        "  furniture id=fridge fridge against wall exterior segment 1 offset 700 size 600x650 in kitchen\n  # A worktop abutting each side of the stove, to land a pan on.\n  furniture id=c_land  counter against wall exterior segment 1 offset 2600 size 400x600 in kitchen\n  furniture id=c_land2 counter against wall exterior segment 1 offset 3600 size 400x600 in kitchen",
+        "  furniture id=fridge fridge against wall exterior segment 1 offset 700 size 600x650 in kitchen\n  furniture counter against wall exterior segment 1 offset 2600 size 400x600 in kitchen\n  furniture counter against wall exterior segment 1 offset 3600 size 400x600 in kitchen",
         "  furniture id=fridge fridge against wall exterior segment 1 offset 700 size 600x650 in kitchen",
       ],
     ],
@@ -356,7 +356,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
     [
       // CV11-examples: undo the hob-landing edits first, so the rows below rebuild the same source.
       [
-        "  # Kitchen run along the north wall: sink · counter · stove · counter · fridge (drawn as\n  # symbols), a worktop abutting each side of the stove to land a pan on (`c_land`,\n  # written after the bathroom so no other piece's id moves).",
+        "  # Kitchen run along the north wall: sink · counter · stove · counter · fridge (drawn as symbols).",
         "  # Kitchen run along the north wall: sink · stove · counter · fridge (drawn as symbols).",
       ],
       [
@@ -364,7 +364,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
         "  furniture counter      at (1950,250) size 600x600\n  furniture stove        at (1200,250) size 600x600",
       ],
       [
-        "  furniture wc     against r_bath.bottom offset 700 size 400x700\n  furniture id=c_land counter at (1100,250) size 400x600   # the stove's west landing",
+        "  furniture wc     against r_bath.bottom offset 700 size 400x700\n  furniture counter at (1100,250) size 400x600",
         "  furniture wc     against r_bath.bottom offset 700 size 400x700",
       ],
       [
@@ -384,7 +384,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
     [
       // CV11-examples: undo the hob-landing edits first, so the rows below rebuild the same source.
       [
-        "    # A worktop abutting each side of the stove lands a pan (`c_land_a`, `c_land_b`); the fridge\n    # stands at the run's hall end, clear of the front window.\n    furniture id=f_sink   kitchen_sink against wall shell segment 1 offset 6850 in living\n    furniture id=c_land_a counter      against wall shell segment 1 offset 7450 size 400x600 in living\n    furniture id=f_stove  stove        against wall shell segment 1 offset 7950 in living\n    furniture id=c_land_b counter      against wall shell segment 1 offset 8450 size 400x600 in living\n    furniture id=f_fridge fridge       against wall shell segment 1 offset 6150 in living",
+        "    furniture id=f_sink   kitchen_sink against wall shell segment 1 offset 6850 in living\n    furniture id=c_land_a counter      against wall shell segment 1 offset 7450 size 400x600 in living\n    furniture id=f_stove  stove        against wall shell segment 1 offset 7950 in living\n    furniture id=c_land_b counter      against wall shell segment 1 offset 8450 size 400x600 in living\n    furniture id=f_fridge fridge       against wall shell segment 1 offset 6150 in living",
         "    furniture id=f_sink   kitchen_sink against wall shell segment 1 offset 6300 in living\n    furniture id=f_stove  stove        against wall shell segment 1 offset 7200 in living\n    furniture id=f_fridge fridge       against wall shell segment 1 offset 8150 in living",
       ],
       [
@@ -415,15 +415,19 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
         "  # ---- galley: four catalogued fixtures, no coordinates ---------------------",
       ],
       [
-        "  # run, walked from (0,0) — and the stove's footprint comes from the catalogue, so no",
+        "  # run, walked from (0,0) — and most footprints come from the catalogue, so no width,",
         "  # run, walked from (0,0) — and the footprints come from the catalogue, so no width,",
       ],
       [
-        "  # the flames' curtain, between two worktops a cook lands a pan on (450 and 350 mm, written\n  # last), so the sink is a 600 mm single bowl and the fridge a 500 mm slimline that still\n  # ends where the bed begins. A worktop also turns the corner onto the west wall (segment 3,\n  # walked from (0,2800)): a 400 mm module, so the gable window keeps its schedule tag clear.\n  furniture kitchen_sink against wall shell segment 0 offset 400  size 600x600 in r_main",
-        "  # the flames' curtain, and the fridge is a 500 mm slimline: it keeps a worktop's 305 mm\n  # from the stove and still ends where the bed begins. The worktop turns the corner onto the\n  # west wall (segment 3, walked from (0,2800)), the one run left beside the sink: a\n  # 400 mm module, so the gable window keeps its schedule tag clear.\n  furniture kitchen_sink against wall shell segment 0 offset 500  in r_main",
+        "  # the flames' curtain, and the fridge is a 500 mm slimline: it keeps a worktop's 350 mm\n  # from the stove and still ends where the bed begins. A worktop also turns the corner onto\n  # the west wall (segment 3, walked from (0,2800)): a",
+        "  # the flames' curtain, and the fridge is a 500 mm slimline: it keeps a worktop's 305 mm\n  # from the stove and still ends where the bed begins. The worktop turns the corner onto the\n  # west wall (segment 3, walked from (0,2800)), the one run left beside the sink: a",
       ],
       [
-        "  furniture ladder   at (4650,100)  size 600x700   label \"Ladder\"   in r_main\n  # The stove's two landings (see the galley above; last, so no other piece's id moves).\n  furniture id=c_land  counter against wall shell segment 0 offset 925  size 450x600 in r_main\n  furniture id=c_land2 counter against wall shell segment 0 offset 1925 size 350x600 in r_main",
+        "  furniture kitchen_sink against wall shell segment 0 offset 400  size 600x600 in r_main",
+        "  furniture kitchen_sink against wall shell segment 0 offset 500  in r_main",
+      ],
+      [
+        '  furniture ladder   at (4650,100)  size 600x700   label "Ladder"   in r_main\n  furniture counter against wall shell segment 0 offset 925  size 450x600 in r_main\n  furniture counter against wall shell segment 0 offset 1925 size 350x600 in r_main',
         '  furniture ladder   at (4650,100)  size 600x700   label "Ladder"   in r_main',
       ],
       [
@@ -447,7 +451,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
         "    furniture stove        against wall shell segment 3 offset 2100 in r_kitchen\n    furniture fridge       against wall shell segment 3 offset 3200 in r_kitchen",
       ],
       [
-        "    furniture chair at (r_kitchen.cx - 250, r_kitchen.cy + 500)  size 500x500 facing t_dining in r_kitchen\n    # A worktop abutting each side of the stove, to land a pan on (last, so no id moves).\n    furniture id=c_land  counter against wall shell segment 3 offset 1800 size 400x600 in r_kitchen\n    furniture id=c_land2 counter against wall shell segment 3 offset 2800 size 400x600 in r_kitchen",
+        "    furniture chair at (r_kitchen.cx - 250, r_kitchen.cy + 500)  size 500x500 facing t_dining in r_kitchen\n    furniture counter against wall shell segment 3 offset 1800 size 400x600 in r_kitchen\n    furniture counter against wall shell segment 3 offset 2800 size 400x600 in r_kitchen",
         "    furniture chair at (r_kitchen.cx - 250, r_kitchen.cy + 500)  size 500x500 facing t_dining in r_kitchen",
       ],
       [
@@ -478,7 +482,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
         "  furniture stove        against wall exterior segment 3 offset 5300 in r_living",
       ],
       [
-        "  furniture chair  at (1200,6700) size 500x500 facing t_dining in r_living\n  # A worktop abutting each side of the stove, to land a pan on (last, so no id moves).\n  furniture id=c_land  counter against wall exterior segment 3 offset 5500 size 400x600 in r_living\n  furniture id=c_land2 counter against wall exterior segment 3 offset 4500 size 400x600 in r_living",
+        "  furniture chair  at (1200,6700) size 500x500 facing t_dining in r_living\n  furniture counter against wall exterior segment 3 offset 5500 size 400x600 in r_living\n  furniture counter against wall exterior segment 3 offset 4500 size 400x600 in r_living",
         "  furniture chair  at (1200,6700) size 500x500 facing t_dining in r_living",
       ],
       [

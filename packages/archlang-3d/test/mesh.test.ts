@@ -436,10 +436,10 @@ describe("Mesh3D determinism and budget", () => {
  *
  * Moved by RM9.6 CV11-examples (was 781b9bc7…): the example source was edited so the stove has a
  * worktop abutting each side (NKBA guideline 17): `stove_2` moves 200 mm along the west run,
- * `kitchen_sink_3` 100 mm, and a 400 mm counter `c_land` is added between them. Three furniture
- * nodes (`L1/furniture:c_land` new, `L1/furniture:stove_2` and `L1/furniture:kitchen_sink_3`
- * moved); no ledger row moved (a counter is already ledgered). With those three nodes put back as
- * they were (the new one dropped), the Mesh3D hashes to 781b9bc7… exactly. Its GLB and its event
- * table move with the three nodes.
+ * `kitchen_sink_3` 100 mm, and a 400 mm counter is added between them, written last (`counter_15`).
+ * Three furniture nodes (`L1/furniture:counter_15` new, `L1/furniture:stove_2` and
+ * `L1/furniture:kitchen_sink_3` moved); no ledger row moved (a counter is already ledgered). With
+ * those three nodes put back as they were (the new one dropped), the Mesh3D hashes to 781b9bc7…
+ * exactly. Its GLB and its event table move with the three nodes.
  */
-const LANEWAY_MESH_SHA256 = "d0436122324a1fb08d5a739c2373b7151cf518ccaa3e478a527a9825a3926841";
+const LANEWAY_MESH_SHA256 = "2e34a20c168b945a4f079b61e463bd81551d6794d0a1e95a2d6e094e015f89aa";

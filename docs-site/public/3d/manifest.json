@@ -5,7 +5,7 @@
       "name": "studio",
       "source": {
         "path": "examples/studio.arch",
-        "sha256": "eb7d990277086231a003335dfd223b91a97177ee8bf338e79bff2ed8f2fa1cbf"
+        "sha256": "ea8d0c55ef9832b31502ad50d128425cb38c28475e8cb30725ee3a0d5d24d8e6"
       },
       "posters": [
         {
@@ -34,8 +34,8 @@
         "supersample": 2
       },
       "glb": {
-        "sha256": "0ed0b7f9d99915324a306e6daf745983c8800687615b98e07927c1a3a3d9f148",
-        "contentSha256": "69c6c2c757079cddfe7c916002b4b79ce3c24890248d1753095d6040a22d8379",
+        "sha256": "c25339f16f1323e495257fc64759ae509a1f411128f621b384b92f12e414d04a",
+        "contentSha256": "ae612548cb8ea405e32acf51b1af1967157dc055a7e09e626caa8f08650e042f",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -70,7 +70,7 @@
         },
         {
           "path": "studio.glb",
-          "bytes": 120624,
+          "bytes": 120640,
           "archlang": "1.69.0",
           "archlang3d": "0.10.0"
         },
@@ -86,7 +86,7 @@
       "name": "furnished-flat",
       "source": {
         "path": "examples/furnished-flat.arch",
-        "sha256": "17d5623a88cfe1936ddd31f3fa0f258a18f054d837e02b03b1e3ae1585f2315d"
+        "sha256": "b1bb7cdff00938bb1ea78d76a2b8bbef4c5dfc870e3ca47e091abfe45a6d4cd1"
       },
       "posters": [
         {
@@ -115,8 +115,8 @@
         "supersample": 2
       },
       "glb": {
-        "sha256": "9a0df7b5738eb7f3fd2391b4fb97dd006905417764b8c909170e8d47cade5bbd",
-        "contentSha256": "1e07049c67823456915a36c0362c950aeb59492746d719e93907c8f83fe7f7e2",
+        "sha256": "9b73adf082cca6e53b4f5a72e369c147f9d0a5b18bd72e208047b8a955de2690",
+        "contentSha256": "f156df46ea90e7d8ee363c6ed8d91abb9587295c6c6e8b57ef501437baa59c06",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -151,7 +151,7 @@
         },
         {
           "path": "furnished-flat.glb",
-          "bytes": 420316,
+          "bytes": 420344,
           "archlang": "1.69.0",
           "archlang3d": "0.10.0"
         },
@@ -167,7 +167,7 @@
       "name": "laneway-house",
       "source": {
         "path": "examples/laneway-house.arch",
-        "sha256": "725a0dd64868f017e04cac16ad7ca6f34ea1b15798450fc93626a7c44bbed158"
+        "sha256": "dfd0b7488ac41b091b9e36d0efb5f4713ba1206eb801b5b7ace62ae123f7ef6a"
       },
       "posters": [
         {
@@ -196,8 +196,8 @@
         "supersample": 2
       },
       "glb": {
-        "sha256": "b8f10b331163aff3831c23fb6a48e5df8d0ee516d25d4a9b4bda9c2742054d75",
-        "contentSha256": "f31c419734a2ce15d4cd3cdd440722a6e41bfe3477566e505fcf41f703259acd",
+        "sha256": "78b4395eaa1695d86f89308693af6dd9ee9edef02ab07a711a9702043c995695",
+        "contentSha256": "8ec7b8b254ade68ac54e5d4cf9cfd9e53da0d872af31ce54d9ee168a2313efd6",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -232,7 +232,7 @@
         },
         {
           "path": "laneway-house.glb",
-          "bytes": 159672,
+          "bytes": 159688,
           "archlang": "1.69.0",
           "archlang3d": "0.10.0"
         },
@@ -248,7 +248,7 @@
       "name": "knob-flat",
       "source": {
         "path": "examples/knob-flat.arch",
-        "sha256": "9a45b21d5da05b29623193b6b3d94137740bbd02af359232314ac2cd736877da"
+        "sha256": "02807b0a89d49fec8d7bf380647f9028dc1432dfef904d682644c2daecd600ee"
       },
       "posters": [
         {
@@ -277,8 +277,8 @@
         "supersample": 2
       },
       "glb": {
-        "sha256": "3dea10f49dfa08715bd167a8ee5ecbd272d416c3c859d41f2a95786ce8e1dde3",
-        "contentSha256": "e9f12ca7f0d6abb9ba1c1c2382b64c7640c5b517123e51550085c85fbf17b5b3",
+        "sha256": "76724709fdbc65e515f4298ee0c49b041677e406396c74cc6d334d1803178b35",
+        "contentSha256": "960d7491b8d68de9a5cb02ddbee37b303dd56a4cfd50ef72c0ca081b6655e30d",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -313,7 +313,7 @@
         },
         {
           "path": "knob-flat.glb",
-          "bytes": 110220,
+          "bytes": 110232,
           "archlang": "1.69.0",
           "archlang3d": "0.10.0"
         },
@@ -329,7 +329,7 @@
       "name": "two-storey",
       "source": {
         "path": "examples/two-storey.arch",
-        "sha256": "6bcc798c203ece35877f1ae476b917f4fdf1a2c557c53c9403b1f98dd2ab63f0"
+        "sha256": "f199a0593d74477fc14a61ca44c04d4a83a3e64b95c45e9a339b02bd3b9591cb"
       },
       "posters": [
         {
@@ -374,8 +374,8 @@
         "supersample": 2
       },
       "glb": {
-        "sha256": "0702849669a5b07bb1f821160a718092ce8f52bcb71a6fdca7378ff73bff1ada",
-        "contentSha256": "5dd9a51fbaed6e0d8e415d8c81bcaed2fe530dc96e95bf1d79903d45d75416a0",
+        "sha256": "6c054951faa601ccce342257d0219358aa2bcc06327ff51b4978b5c9d2bca7a6",
+        "contentSha256": "6619f71c8bc23837c8ffa18ee4dbe922fa17da599be0c05b83705330ad965186",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -423,7 +423,7 @@
         },
         {
           "path": "two-storey.glb",
-          "bytes": 166668,
+          "bytes": 166680,
           "archlang": "1.69.0",
           "archlang3d": "0.10.0"
         },
@@ -549,7 +549,7 @@
       "name": "bungalow",
       "source": {
         "path": "examples/bungalow.arch",
-        "sha256": "f89b73c32509f5dd0aa94f89836466b8e3cf16bb30a93e5b06054f96cb6b6dc1"
+        "sha256": "b9f5b44557aff22debc19f927a6fb31e39e2d8632dd87d4fb1167afd74f214ae"
       },
       "posters": [
         {
@@ -570,8 +570,8 @@
         }
       ],
       "glb": {
-        "sha256": "aeb2f40f1020a0fec7e38c2b8663a58ff78cf88c976b10538a3be61e1f35c8b8",
-        "contentSha256": "8e2831c81cd037361c21f0e2c39c6ef3e9f50d1cdcf2dbc423679abd07cfbe33",
+        "sha256": "44684bc73aa4edc799af92a23819ac973ba645417e1e4c59be50695a28aeec1e",
+        "contentSha256": "ac6a74c91ec2e3e7cfd4ab067e979370df29ac7c3da78c86529c8d82f4e24071",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -600,7 +600,7 @@
         },
         {
           "path": "bungalow.glb",
-          "bytes": 214144,
+          "bytes": 214176,
           "archlang": "1.69.0",
           "archlang3d": "0.10.0"
         },
@@ -616,7 +616,7 @@
       "name": "courtyard-house",
       "source": {
         "path": "examples/courtyard-house.arch",
-        "sha256": "992000c33b21a060551fd7045f9be1d4341a8895a4ea1af4eb15b02eacf90c78"
+        "sha256": "2c0a2de10364876c5b7f258f0aa2e2b087533bb03c84956338f2e94324177761"
       },
       "posters": [
         {
@@ -637,8 +637,8 @@
         }
       ],
       "glb": {
-        "sha256": "e5ac50a628488ae1be5e1b5e9583bec38f28ffc45804f873a15f19dc02e6a445",
-        "contentSha256": "4ab03c566a9092c7e6e4ed8cf9b8f08c24d0bff0efb92e180efcfde179bf3086",
+        "sha256": "71366d3fc0bf9ffb9a0c22eb9499cbd65deb4d4f354a384e22dc1eddd3df357d",
+        "contentSha256": "11f131eb84d0e32611da69d7321686a5312fc95925c2907d722f978261964cf9",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -667,7 +667,7 @@
         },
         {
           "path": "courtyard-house.glb",
-          "bytes": 360352,
+          "bytes": 360368,
           "archlang": "1.69.0",
           "archlang3d": "0.10.0"
         },
@@ -683,7 +683,7 @@
       "name": "hillside-villa",
       "source": {
         "path": "examples/hillside-villa.arch",
-        "sha256": "a5ba0131bd3e12afddb9ee82a2a267edbb2d335e1482dea38bfd0c52c4d04e49"
+        "sha256": "61332dba10d67af6485918083cdd9f8ffc3919a67fdea3213be7a745b4bb5152"
       },
       "posters": [
         {
@@ -720,8 +720,8 @@
         }
       ],
       "glb": {
-        "sha256": "526d023f7b5aa49b6605e5a7e251cd171587d9965c1e034001e406b735ec9909",
-        "contentSha256": "54b4577d1ad92998361e24841ecbea208e17d6c821afa32d3b86e69cc32b7e13",
+        "sha256": "eff824f10036ab62b334c4145b3912f8688de1e8035f7ad7992aacc268e4ce7e",
+        "contentSha256": "95b979a374983d5a32a1dbc9d1d92c6edbe58e330523b65119425e39f5af6f9b",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -763,7 +763,7 @@
         },
         {
           "path": "hillside-villa.glb",
-          "bytes": 702696,
+          "bytes": 702724,
           "archlang": "1.69.0",
           "archlang3d": "0.10.0"
         },
@@ -779,7 +779,7 @@
       "name": "corner-cafe",
       "source": {
         "path": "examples/corner-cafe.arch",
-        "sha256": "0d37de8ad621d28a069d69da39eb749c8edda8f1b46f36ff974505a86cbb8f14"
+        "sha256": "b5eb191dfdfc39faac58e401967fedcb75f651314d1cc2eef189935ab00e6f9a"
       },
       "posters": [
         {
@@ -800,8 +800,8 @@
         }
       ],
       "glb": {
-        "sha256": "8044fa0e5fe748f0e7599b6081481185bd50db28fb7e51a29e6d4a1a7d8218b0",
-        "contentSha256": "134ed833a0979e484dd4c737ea23271c53185df12cef1b691d64fdd568a28f03",
+        "sha256": "b9961e1ba490cb4fdcce3fad6a3609393e7e4d093bbb18240c1080866b19552d",
+        "contentSha256": "572e3b87114bf59a7e28def14f895ae665938491fff6ba5236807a2ce4e4949a",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -830,7 +830,7 @@
         },
         {
           "path": "corner-cafe.glb",
-          "bytes": 388184,
+          "bytes": 388200,
           "archlang": "1.69.0",
           "archlang3d": "0.10.0"
         },
@@ -846,7 +846,7 @@
       "name": "library",
       "source": {
         "path": "examples/library.arch",
-        "sha256": "76c44c6af4000b4df1dc42fecda0a3c96bfa01ac887f32a4eb8ec8ea1bdab39f"
+        "sha256": "416a2cf90857ca8f0bb327e678c3e4bd180d3d7960560e1e855a94a8df3cf158"
       },
       "posters": [
         {
@@ -867,8 +867,8 @@
         }
       ],
       "glb": {
-        "sha256": "b3a481fac74e21164fbed4f11b7871a9ed5ec717005d27f11c281c3d69b4cf88",
-        "contentSha256": "908bf23fb159ce700f78fbb3a41a7f5f0901a5f06c56e68477325cf53ec89a41",
+        "sha256": "340917ccbbde316325ff084ec43d60c231adb08f2da2fbbbe7ebe46ada4a9bda",
+        "contentSha256": "4eeb414d221abb41837c5203783a6bf08b6c52e07df6f72eb1b380b0b5877eaa",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -897,7 +897,7 @@
         },
         {
           "path": "library.glb",
-          "bytes": 640860,
+          "bytes": 640888,
           "archlang": "1.69.0",
           "archlang3d": "0.10.0"
         },
