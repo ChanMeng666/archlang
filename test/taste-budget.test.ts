@@ -20,7 +20,10 @@
  * `hillside-villa` (R38 costs 115 there: the rooms of both storeys twice, and on each storey with a way
  * in its rooms twice more, its edges three times and its opening probes, and the candidate path where
  * it is asked); `terrace-row` charges 6,289 and `library` 6,275. The budget did not move: 6,500,000 is
- * 1,028 times the new maximum. If the corpus grows a plan that charges more,
+ * 1,028 times the new maximum. Re-measured with the CV11 examples edit (product-roadmap RM9.6: counters
+ * added beside the hobs of 21 examples): {@link MEASURED_MAX} is 6,345, now on `terrace-row` (its four
+ * units gain eight counters, +56); `hillside-villa` charges 6,335 and `library` 6,289. The budget did
+ * not move: 6,500,000 is 1,024 times the new maximum. If the corpus grows a plan that charges more,
  * this test names it: re-measure, and raise the budget only with the new measurement recorded here
  * and in `TASTE_BUDGET`'s doc comment.
  */
@@ -31,7 +34,7 @@ import { tasteCharges, tasteWork } from "../src/taste/index.js";
 import { TASTE_SOURCES, TASTE_WORLD } from "./helpers/taste-sources.js";
 
 /** The largest per-call charge over the corpus when the budget was set. */
-const MEASURED_MAX = { charge: 6319, file: "examples/hillside-villa.arch" };
+const MEASURED_MAX = { charge: 6345, file: "examples/terrace-row.arch" };
 
 /** What room `i` of the probe is: a living room, a kitchen or a bedroom, in a fixed rotation. */
 const probeUse = (i: number): string => (i % 4 === 0 ? "living" : i % 4 === 1 ? "kitchen" : "bedroom");

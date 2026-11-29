@@ -160,7 +160,8 @@ describe("archlang3d build / check (§9.2 criteria 2, 4 and 5)", () => {
     expect(rep.outputs).toEqual([{ path: out, format: "glb", bytes: bytes.byteLength, sha256: sha(bytes) }]);
     // Criterion 2: the hand-built model's counts (plan §7.2's example, the spike's laneway).
     // RM9.6 CV13 split (PR #996): the example source was edited, two chairs at its table (furniture 12 -> 14).
-    expect(rep.scene.levels[0].counts).toMatchObject({ wall: 6, floor: 3, door: 4, window: 4, furniture: 14 });
+    // CV11-examples (furniture 14 -> 15): a counter beside the stove, so it has a worktop either side.
+    expect(rep.scene.levels[0].counts).toMatchObject({ wall: 6, floor: 3, door: 4, window: 4, furniture: 15 });
     expect(rep.scene.levels[0]).toMatchObject({ level: 1, elevation_mm: 0, storey_height_mm: 3000 });
     expect(rep.scene.bbox_mm.min).toHaveLength(3);
     expect(rep.assumptions.some((a: { rule: string }) => a.rule === "slab-default-200")).toBe(true);

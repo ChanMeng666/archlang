@@ -38,8 +38,8 @@ plan "Laneway House" {
   window on w_east   at 1500 width 600
 
   furniture fridge       against wall w_west offset 3600 in r_live
-  furniture stove        against wall w_west offset 1200 in r_live
-  furniture kitchen_sink against wall w_west offset 2000 in r_live
+  furniture stove        against wall w_west offset 1000 in r_live
+  furniture kitchen_sink against wall w_west offset 2100 in r_live
   furniture counter      against wall w_west offset 400  in r_live
   # The rug is an UNDERLAY, drawn before the pieces that stand on it so the sofa and
   # table sit visibly on top rather than hiding it — anchored to the room, like
@@ -58,6 +58,7 @@ plan "Laneway House" {
   # is the playground's default plan, and its built-in page draws no knobs.)
   furniture chair  in r_live anchor top inset r_live.cy - r_live.top - 450 - 550 size 500x500 facing t_dining
   furniture chair  in r_live anchor top inset r_live.cy - r_live.top + 450 + 50 size 500x500 facing t_dining
+  furniture counter against wall w_west offset 1500 size 400x600 in r_live
 
   title { project "Laneway House" drawn_by "ArchLang" date "2026-08-16" }
 }

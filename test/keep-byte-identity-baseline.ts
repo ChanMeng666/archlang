@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.20 round 2 sync (origin/main e7fca6fc merged into 147651a8): main's CV-F1 table plus the four RM9.20 taste-corpus files, test/taste-corpus/r38-door-into-kitchen(.good).arch and r38-door-into-living(.good).arch; no other row moves
+ * Taken: RM9.6 CV11-examples round 2 on 9c345c71 (origin/main 46c30c48 merged): 21 examples and the walls-from-rooms twins give each hob a worktop either side (counters added or moved); SVG, describe() furniture and steps move, lint() does not
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -33,8 +33,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/bungalow.arch",
-    "935332fb935d4b119dae90c2d5137c38cdb253dae99ff5d0a03ef78eb5be2cd0",
-    911,
+    "c6171f2e6aade79a0af8b7f11ad03962131711f9e44f3e8dd581a62e0e1ea050",
+    947,
   ],
   [
     "examples/classroom-block.arch",
@@ -48,23 +48,23 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/corner-cafe.arch",
-    "3243a2a64be9a18bf42e97823e7861f1962c922e9c64615aa52cadafcb3ca8dc",
-    1394,
+    "9c8315661532c056186e796ab922c1c990e7b1f7346df02f51b5984dfccc5b15",
+    1408,
   ],
   [
     "examples/courtyard-family.arch",
-    "b4e2a3e9cfc8eaf5f2fbe15ea87d5efda96e8ff5443cb90ca5763fd50f9457d8",
-    9359,
+    "4e561b2e512ae62f02601b9220e449c7f79f289373205666f8f3e15ea4bca5f2",
+    9450,
   ],
   [
     "examples/courtyard-house.arch",
-    "987f44da75e381803464e78c2ed184aa434c3568c4d9fc7007b571c682d3ac82",
-    1681,
+    "9c142555571711599dcbd123b996effa74c3389f157379216752c55af57f50b5",
+    1701,
   ],
   [
     "examples/furnished-flat.arch",
-    "30a0def2a4f7627a47d58663c521eb5adbd5e32022f06531c012cd455a59779d",
-    969,
+    "8119db8265c1806cf54aea339a337b31bc2cecac1f5b127c51d38c4424b819cf",
+    997,
   ],
   [
     "examples/gallery-l.arch",
@@ -73,13 +73,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "1dca916ac008c1f398ed926ccc43a72fb10ec7a1bb5a70eb74c2eb6f1d7bfd57",
-    3914,
+    "6cdbb7b107534c8305482e9e3160c39559c1e23e926d8c009ff68cb1c3fbf36c",
+    3944,
   ],
   [
     "examples/garden-loft.arch",
-    "3063592f5b888f27b7931b5a2a57f9e89b06f4457edff6c072fa9cfb5e6bb54d",
-    562,
+    "7ac44f058e8259da71d6ded905b0a0fd9f9b9573a6a010537f477b8ede0af315",
+    580,
   ],
   [
     "examples/hexagon-pavilion.arch",
@@ -88,28 +88,28 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hillside-villa.arch",
-    "5ee571aea2f1d9075d3800aabfabe74d77fd8452dc566ef289f6c926fc7a80ee",
-    5336,
+    "45433eba5ff1b7a4f6b1fca9912e3799e76af6e5af9bc943439d0043d1f339e5",
+    5400,
   ],
   [
     "examples/imports.arch",
-    "592d7f617ecc608abe72c0133e7c018cb552f0ba34b13ad71741b006f36a5ce7",
-    261,
+    "71c296d13e87100a6e3cdacad8b349c7dbc6caa0807b245d3408eb3f8163de29",
+    335,
   ],
   [
     "examples/knob-flat.arch",
-    "0836e8d0b654fb61b429f5593e41839a7c2f9d14e8e5763fd8d3c6547359a7ad",
-    965,
+    "3e9297e9e6d811d61b6fb488e2c1b2f39c6e1723904f2f5c7ce036cb2a293c15",
+    1002,
   ],
   [
     "examples/laneway-house.arch",
-    "6837496815361092d5eb14e66576aade7badced5637288be663d5c609b343566",
-    659,
+    "c82c09ffbf3df884c37222a55e7d4ce9a2b45890065a4f3262881da3f99e78fb",
+    675,
   ],
   [
     "examples/library.arch",
-    "c694e2e5573880142823d18fff0c36f864e6dcac9123df913ed6f9e4c6d3a216",
-    2687,
+    "b225630d691bb659a932a685c4937c0131038c954c0b75237ad8a477f456b616",
+    2719,
   ],
   [
     "examples/materials.arch",
@@ -143,18 +143,18 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/practice-office.arch",
-    "ed977cb03d0bc92e707cd9588d502c45411fdf2ec9b961339b7a6b74cbb99c58",
-    1001,
+    "69f8e16eaf49135e264e5171d4178a32f2a199fc7ce8f40fb671a0894a6631fe",
+    1013,
   ],
   [
     "examples/relational.arch",
-    "4015af17b33c2edd934cbbab81ed3e811273a41b9f3c1e6170b220ae53758915",
-    1020,
+    "d992acc467d7d64fb7c681cb56481d782b3d75a20d2d2748072e0f5768a1e3d2",
+    1056,
   ],
   [
     "examples/remodel.arch",
-    "2dcf0726d454c5647c8df514f68a1274f7cf4f330b9b3c9c9ae982b632222db1",
-    1413,
+    "75093d10fefa95cb004202d3487ea964c9722862fef98e29615c047ae302515b",
+    1456,
   ],
   [
     "examples/sheet-notes.arch",
@@ -163,13 +163,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/studio.arch",
-    "6238c6c7a3fe5bccae8542824c68255f58afe7298e4bc1a97a89f0bf0f3069bf",
-    484,
+    "dd76c0c09e228a08ca22772f8abbc5b078746d4f0c3f6cd2d9f5f28aa250e822",
+    498,
   ],
   [
     "examples/terrace-row.arch",
-    "0a09882d9dd39017aaa2732fe6f150eee1e8ea2610bde518d443efe75aec9c42",
-    5202,
+    "bfead53d27ae13246fc148915f0ad2a9f9d454910e76b56115e8c9d9df5ebde2",
+    5482,
   ],
   [
     "examples/themed.arch",
@@ -178,13 +178,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/tiny-house.arch",
-    "9b8b6d60771b8a36a046570987fd39eb86fcbbc7d30a15e31642e0a301385391",
-    485,
+    "f09c44b6a3ccb51287ad8b588259dec2a7748a282db578e6d0738e9d2d6d37b5",
+    519,
   ],
   [
     "examples/townhouse.arch",
-    "669fd62de1440d25208d255dc78629c262766fc341f574c61e6434c32750fcbd",
-    4130,
+    "5fdb615f4b87fcdc9ed45aee1de8a76a13cdf96adc7c2242237aad232f725fcc",
+    4226,
   ],
   [
     "examples/transit-hall.arch",
@@ -198,13 +198,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/two-bed.arch",
-    "66f1df3dc5df461789a3ed6ee73f0a35263885e257a23123ce920a56aa7584ac",
-    1418,
+    "8f691481d79ee127adc99c8dbc66d490d591650a30bd3c6a5930f92c4fa64d48",
+    1458,
   ],
   [
     "examples/two-storey.arch",
-    "d6b0adfc521dfd5a3fcda0dcde65db27d9ee4b4df34033df5f9f10ea40bd9d8c",
-    1822,
+    "d26d78f571a4fc49a504766c18eb750ed4dcb6d87208dfd57b97d19bab9b3744",
+    1858,
   ],
   [
     "eval/goldens/accessible-bath.arch",
