@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-585 test files in `test/`, 306 `src` modules, 112 modules no test imports.
+585 test files in `test/`, 307 `src` modules, 113 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -878,6 +878,7 @@ module); adding a test that imports it removes it from this list.
 - `src/lint/corner-nib.ts`
 - `src/lint/doorway-move.ts`
 - `src/lint/element-phrases.ts`
+- `src/lint/hob-landing.ts`
 - `src/lint/overprint-ref.ts`
 - `src/lint/report.ts`
 - `src/lint/rules/alias-match.ts`
