@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.21 (on origin/main 46c30c48 + this branch): four new taste-corpus files, test/taste-corpus/r39-equal-bedrooms(.good).arch and r39-two-largest-bedrooms-equal(.good).arch; no other row moves
+ * Taken: RM9.21 (on origin/main 9de20cd7 + this branch): four new taste-corpus files, test/taste-corpus/r39-equal-bedrooms(.good).arch and r39-two-largest-bedrooms-equal(.good).arch; no other row moves
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */

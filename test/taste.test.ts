@@ -1022,28 +1022,51 @@ describe("each criterion's acceptance line (design §3)", () => {
       const top = crit(corpus("r39-two-largest-bedrooms-equal"), "R39");
       expect(top.score).toBe(0);
       expect(top.message).toBe(
-        '"Bedroom 2" and "Bedroom 1" are the same size (11.55 m² each to the wall centrelines): the home has no bedroom larger than the others.',
+        '"Bedroom 2" and "Bedroom 1" are the same size (drawn alike, 3500 x 3300 mm): the home has no bedroom larger than the others.',
       );
       expect(top.evidence).toEqual([
         {
           ids: ["r_bed2", "r_bed1"],
-          fact: "same area to the wall centrelines, 11.55 m² (net 10.72 and 10.55 m²)",
+          fact: "drawn alike, 3500 x 3300 mm to the wall centrelines (net 10.72 and 10.55 m²)",
         },
       ]);
       const below = crit(corpus("r39-two-largest-bedrooms-equal.good"), "R39");
       expect(below.score).toBe(1);
       expect(below.message).toContain("is larger than the 2 other bedrooms of its home");
+      // Three drawn alike: every one is named.
+      const three: Array<[number, number]> = [
+        [3500, 3000],
+        [3500, 3000],
+        [3500, 3000],
+      ];
+      expect(crit(taste(flat(three)), "R39").message).toBe(
+        '"Bedroom 2", "Bedroom 1" and "Bedroom 3" are all the same size (drawn alike, 3500 x 3000 mm): the home has no bedroom larger than the others.',
+      );
     });
 
-    it("bedrooms the plan keeps the same size, in width and in depth, are not judged", () => {
+    it("drawn alike means the same width and depth; an equal area of another shape is not", () => {
+      // 3000 x 4000 and 2000 x 6000: both 12 m² to the wall centrelines, but not drawn alike, and
+      // their net areas differ, so the larger net area is the main bedroom.
+      const shapes = flat([
+        [3000, 4000],
+        [2000, 6000],
+      ]);
+      expect(crit(taste(shapes), "R39").score).toBe(1);
+      // Turned a quarter: 3500 x 3000 and 3000 x 3500 are drawn alike.
+      const turned = flat([
+        [3500, 3000],
+        [3000, 3500],
+      ]);
+      expect(crit(taste(turned), "R39").score).toBe(0);
+    });
+
+    it("bedrooms the plan keeps the same size, by keeps that hold, are not judged", () => {
       const same: Array<[number, number]> = [
         [3500, 3000],
         [3500, 3000],
       ];
       const keeps = ["keep equal width r_bed1 r_bed2", "keep equal depth r_bed1 r_bed2"];
       const kept = taste(flat(same, keeps));
-      // The keeps hold (a broken one would be W_KEEP_VIOLATED, a validity warning).
-      expect(kept.validity.codes).not.toContain("W_KEEP_VIOLATED");
       expect(crit(kept, "R39").reason).toBe("kept-equal");
       expect(crit(kept, "R39").message).toBe(
         "Not judged: the plan keeps its largest bedrooms the same size. The criterion asks for a home's largest bedroom larger than each of its other bedrooms.",
@@ -1067,56 +1090,143 @@ describe("each criterion's acceptance line (design §3)", () => {
       expect(crit(taste(flat(three, chain)), "R39").reason).toBe("kept-equal");
       // A bedroom the keeps leave out is still read against the largest.
       expect(crit(taste(flat(three, keeps)), "R39").score).toBe(0);
+      // A broken keep, of any grade, is no statement of the plan as drawn: 3000 x 4000 and 4000 x 3000
+      // are drawn alike (turned), but their widths and depths differ, so both keeps break.
+      const turned: Array<[number, number]> = [
+        [3000, 4000],
+        [4000, 3000],
+      ];
+      for (const grade of ["", " advisory"]) {
+        const broken = taste(
+          flat(turned, [`keep equal width r_bed1 r_bed2${grade}`, `keep equal depth r_bed1 r_bed2${grade}`]),
+        );
+        const r39 = crit(broken, "R39");
+        expect(r39.score, grade || "hard").toBe(0);
+        expect(r39.message).toContain("drawn alike, 3000 x 4000 mm");
+      }
     });
 
-    it("homes are read apart: a terrace's houses, two flats whose main bedrooms match", () => {
+    it("homes are read apart; a home whose rooms cannot be told apart from another's is not judged", () => {
       expect(crit(taste(read("examples/terrace-row.arch"), { world: TASTE_WORLD }), "R39").reason).toBe(
         "too-few-items",
       );
       // Two ranked flats side by side, each with its own front door: their largest bedrooms are alike.
-      const two = [
-        'plan "Two flats" {',
+      const flatAt = (p: string, x0: number, x1: number, x2: number, front: string): string[] => [
+        `  room id=${p}_liv at (${x0},0) size 4000x6000 label "Living ${p}" uses living kitchen`,
+        `  room id=${p}_hall at (${x1},0) size 1200x6000 label "Hall ${p}" uses hall`,
+        `  room id=${p}_b1 at (${x2},0) size 3500x3600 label "Bedroom 1 ${p}" uses bedroom`,
+        `  room id=${p}_b2 at (${x2},3600) size 3500x2400 label "Bedroom 2 ${p}" uses bedroom`,
+        `  door id=${p}_front ${front} at center width 900`,
+        `  door id=${p}_dl between ${p}_hall and ${p}_liv at center width 900`,
+        `  door id=${p}_d1 between ${p}_hall and ${p}_b1 at center width 800`,
+        `  door id=${p}_d2 between ${p}_hall and ${p}_b2 at center width 800`,
+      ];
+      const twoFlats = (common: boolean): string =>
+        [
+          'plan "Two flats" {',
+          "  units mm",
+          "  grid 100",
+          ...(common ? ['  room id=common at (0,6000) size 17400x1500 label "Common Corridor" uses circulation'] : []),
+          ...flatAt("A", 0, 4000, 5200, common ? "between common and A_hall" : "on A_hall.top"),
+          ...flatAt("B", 13400, 12200, 8700, common ? "between common and B_hall" : "on B_hall.top"),
+          ...(common ? ["  door id=street on common.left at center width 1000"] : []),
+          "  walls from rooms exterior 200 partition 100",
+          "}",
+        ].join("\n");
+      const apart = crit(taste(twoFlats(false)), "R39");
+      expect(apart.measured).toEqual({ num: 2, den: 2 });
+      expect(apart.message).toBe("In each of the 2 homes the largest bedroom is larger than every other bedroom.");
+      // A common corridor drawn inside the building joins the flats: one "home" with two kitchens.
+      const joined = crit(taste(twoFlats(true)), "R39");
+      expect(joined.reason).toBe("home-unclear");
+      // A bedroom wing entered from the veranda, with no living, dining or kitchen room of its own.
+      const veranda = [
+        'plan "Veranda" {',
         "  units mm",
         "  grid 100",
-        '  room id=r_c1 at (0,4000) size 7000x1500 label "Corridor 1" uses circulation',
-        '  room id=r_a1 at (0,0) size 4000x4000 label "Bedroom A1" uses bedroom',
-        '  room id=r_a2 at (4000,0) size 3000x4000 label "Bedroom A2" uses bedroom',
-        '  room id=r_c2 at (7000,4000) size 7000x1500 label "Corridor 2" uses circulation',
-        '  room id=r_b1 at (7000,0) size 4000x4000 label "Bedroom B1" uses bedroom',
-        '  room id=r_b2 at (11000,0) size 3000x4000 label "Bedroom B2" uses bedroom',
+        '  room id=liv at (0,0) size 5000x5000 label "Living" uses living kitchen',
+        '  room id=main at (5000,0) size 4500x5000 label "Main Bedroom" uses bedroom',
+        '  room id=lobby at (9500,0) size 1500x5000 label "Lobby" uses hall',
+        '  room id=k1 at (11000,0) size 3500x2500 label "Child 1" uses bedroom',
+        '  room id=k2 at (11000,2500) size 3500x2500 label "Child 2" uses bedroom',
         "  walls from rooms exterior 200 partition 100",
-        "  door id=d_f1 on r_c1.bottom at center width 900",
-        "  door id=d_f2 on r_c2.bottom at center width 900",
-        "  door id=d_a1 between r_c1 and r_a1 at center width 900",
-        "  door id=d_a2 between r_c1 and r_a2 at center width 900",
-        "  door id=d_b1 between r_c2 and r_b1 at center width 900",
-        "  door id=d_b2 between r_c2 and r_b2 at center width 900",
-      ];
-      const r = crit(taste([...two, "}"].join("\n")), "R39");
-      expect(r.measured).toEqual({ num: 2, den: 2 });
-      expect(r.message).toBe("In each of the 2 homes the largest bedroom is larger than every other bedroom.");
-      // With a door between the corridors they are one home, whose two largest bedrooms are alike.
-      const one = [...two, "  door id=d_cc between r_c1 and r_c2 at center width 900", "}"].join("\n");
+        "  door id=d_liv on liv.bottom at center width 900",
+        "  door id=d_main on main.bottom at center width 900",
+        "  door id=d_lobby on lobby.bottom at center width 900",
+        "  door id=d_k1 between lobby and k1 at center width 800",
+        "  door id=d_k2 between lobby and k2 at center width 800",
+        "}",
+      ].join("\n");
+      expect(crit(taste(veranda), "R39").reason).toBe("home-unclear");
+    });
+
+    it("a house's sleeping floor is read; two wings of bedrooms off two stairs are not", () => {
+      const house = (first: string[]): string =>
+        [
+          'plan "House" {',
+          "  units mm",
+          "  grid 100",
+          '  level 1 "Ground" {',
+          '    room id=hall at (0,0) size 2400x6000 label "Hall" uses hall',
+          '    room id=liv at (2400,0) size 9600x6000 label "Living" uses living kitchen',
+          "    walls from rooms exterior 200 partition 100",
+          "    door id=front on hall.top at center width 900",
+          "    door id=d_liv between hall and liv at 5000 from start width 900",
+          "    stair id=s1 at (200,1500) size 900x3000 dir up",
+          "    stair id=s2 at (10800,1500) size 900x3000 dir up",
+          "  }",
+          '  level 2 "First" {',
+          ...first.map((l) => `    ${l}`),
+          "    walls from rooms exterior 200 partition 100",
+          "    stair id=s1 at (200,1500) size 900x3000 dir down",
+          "    stair id=s2 at (10800,1500) size 900x3000 dir down",
+          "  }",
+          "}",
+        ].join("\n");
+      // One landing: the bedrooms are one home, the sleeping floor of the house below.
+      const one = house([
+        'room id=land at (0,0) size 2400x6000 label "Landing" uses circulation',
+        'room id=b1 at (2400,0) size 4800x3000 label "Bedroom 1" uses bedroom',
+        'room id=b2 at (2400,3000) size 4800x3000 label "Bedroom 2" uses bedroom',
+        'room id=study at (7200,0) size 4800x6000 label "Study" uses office',
+        "door id=d1 between land and b1 at center width 800",
+        "door id=d2 between land and b2 at center width 800",
+        "door id=d3 between b1 and study at center width 800",
+      ]);
       expect(crit(taste(one), "R39").score).toBe(0);
+      // Two landings, each off its own stair: one house or two, the plan does not say.
+      const wings = house([
+        'room id=landw at (0,0) size 2400x6000 label "West Landing" uses circulation',
+        'room id=main at (2400,0) size 3600x6000 label "Main Bedroom" uses bedroom',
+        'room id=k1 at (6000,0) size 3600x3000 label "Child 1" uses bedroom',
+        'room id=k2 at (6000,3000) size 3600x3000 label "Child 2" uses bedroom',
+        'room id=lande at (9600,0) size 2400x6000 label "East Landing" uses circulation',
+        "door id=dm between landw and main at center width 800",
+        "door id=dk1 between lande and k1 at center width 800",
+        "door id=dk2 between lande and k2 at center width 800",
+      ]);
+      expect(crit(taste(wings), "R39").reason).toBe("home-unclear");
     });
 
     it("bedrooms on two storeys, a non-residential plan, a single bedroom, no doors: not judged", () => {
       expect(crit(taste(read("examples/townhouse.arch"), { world: TASTE_WORLD }), "R39").reason).toBe("no-dwelling");
       expect(crit(taste(read("examples/clinic.arch"), { world: TASTE_WORLD }), "R39").reason).toBe("non-dwelling");
       expect(crit(taste(read("examples/studio.arch"), { world: TASTE_WORLD }), "R39").reason).toBe("too-few-items");
-      // Bedrooms with no door are not known to share a home.
+      // Bedrooms with no door are in no home with a living, dining or kitchen room.
       const same: Array<[number, number]> = [
         [3500, 3000],
         [3500, 3000],
       ];
-      expect(crit(taste(flat(same, [], false)), "R39").reason).toBe("too-few-items");
+      expect(crit(taste(flat(same, [], false)), "R39").reason).toBe("home-unclear");
       expect(crit(taste(flat(same)), "R39").score).toBe(0);
     });
 
     it("the examples: a bungalow's two bedrooms drawn alike, a two-bed flat with a master bedroom", () => {
       const bungalow = crit(taste(read("examples/bungalow.arch"), { world: TASTE_WORLD }), "R39");
       expect(bungalow.score).toBe(0);
-      expect(bungalow.evidence[0]!.fact).toBe("same area to the wall centrelines, 14.4 m² (net 13.49 and 13.25 m²)");
+      expect(bungalow.evidence[0]!.fact).toBe(
+        "drawn alike, 3000 x 4800 mm to the wall centrelines (net 13.49 and 13.25 m²)",
+      );
       expect(crit(taste(read("examples/two-bed.arch"), { world: TASTE_WORLD }), "R39").score).toBe(1);
     });
 

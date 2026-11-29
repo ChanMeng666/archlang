@@ -22,7 +22,8 @@ export type TasteSubscore = (typeof TASTE_SUBSCORES)[number];
  * tie whose doors read differently) and `no-uses` (the room the main entrance opens into has no
  * classified use); for R39 `no-dwelling` (bedrooms on more than one storey, which cannot be told
  * apart into homes until dwellings are declared, PS2.14). R39's own: `kept-equal` (the plan keeps
- * the largest bedrooms the same size with `keep equal width` and `keep equal depth`).
+ * the largest bedrooms the same size with `keep equal width` and `keep equal depth` that hold) and
+ * `home-unclear` (a bedroom's home has no living, dining or kitchen room, or two kitchens).
  */
 export type TasteSkipReason =
   | "no-entrance"
@@ -37,7 +38,8 @@ export type TasteSkipReason =
   | "no-main-entrance"
   | "no-uses"
   | "no-dwelling"
-  | "kept-equal";
+  | "kept-equal"
+  | "home-unclear";
 
 /** How a criterion's source was checked: read in the source [V], second-hand [S], remembered [M]. */
 export type TasteVerified = "V" | "S" | "M";
