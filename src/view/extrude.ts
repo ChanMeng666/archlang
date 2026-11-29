@@ -58,7 +58,7 @@ import type { Point } from "../ast.js";
 import { roomBox, roomRing } from "../analyze.js";
 import { PointInterner, openingCut, tessellateLoop } from "../geometry/band.js";
 import type { EdgeLoop } from "../geometry/band.js";
-import { pointInPolygon, rectRing } from "../geometry/polygon.js";
+import { pointInPolygon, polygonSignedArea2, rectRing } from "../geometry/polygon.js";
 import type { RRoom, RVoid, RWall, ResolvedPlan } from "../ir.js";
 import { fmt2 } from "../num-format.js";
 import { joinWallSet } from "../wall-lowering.js";
@@ -102,17 +102,6 @@ export interface Storey {
 }
 
 const lift = (p: Point, z: number): Point3 => ({ x: p.x, y: p.y, z });
-
-/** Twice the signed area of a plan ring (shoelace); the sign is the winding. */
-function ringArea2(pts: readonly Point[]): number {
-  let s = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[i]!;
-    const b = pts[(i + 1) % pts.length]!;
-    s += a.x * b.y - b.x * a.y;
-  }
-  return s;
-}
 
 /**
  * Side quads + a top cap for one set of plan loops extruded from `z0` to `z1`.
@@ -251,14 +240,14 @@ function extrudeFloors(st: Storey, out: Face[]): void {
   for (const r of rooms) {
     const ring = roomRing(roomBox(r));
     if (ring.length < 3) continue;
-    const sign = Math.sign(ringArea2(ring));
+    const sign = Math.sign(polygonSignedArea2(ring));
     const loops: Point3[][] = [ring.map((p) => lift(p, z))];
     for (const v of voids) {
       const c = { x: v.at.x + v.size.w / 2, y: v.at.y + v.size.h / 2 };
       if (!pointInPolygon(c.x, c.y, ring)) continue;
       const rect: Point[] = rectRing({ x: v.at.x, y: v.at.y, w: v.size.w, h: v.size.h });
       // A hole must wind against its boundary for the `nonzero` rule to cut it.
-      if (Math.sign(ringArea2(rect)) === sign) rect.reverse();
+      if (Math.sign(polygonSignedArea2(rect)) === sign) rect.reverse();
       loops.push(rect.map((p) => lift(p, z)));
     }
     out.push({

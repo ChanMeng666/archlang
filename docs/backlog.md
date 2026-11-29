@@ -2331,7 +2331,17 @@ example `polygon (2000,0) (5000,0) (5000,3000) (2000,3000) (2000,0)`) was skippe
 different total. The records PR of 2026-11-22 adds the CHANGELOG sentence. **Gate:** an R16
 assertion on a closed ring in `test/taste.test.ts`.
 
-### SR.26 · `polygonsOverlap` misses identical or flush-aligned outlines (#1007 red team) — `todo`
+### SR.26 · `polygonsOverlap` misses identical or flush-aligned outlines (#1007 red team) — `note`
+
+Done by #1077, waiting to be archived: runs of edge longer than `eps` (and than `VERTEX_EPS`)
+that both rings share, every one with the interiors on one side (read from the run's direction and
+the two windings), are an overlap, so two identical L rooms and an L with a rectangle filling one
+arm raise `W_ROOM_OVERLAP`; a shared edge or vertex still does not, nor does a ring that doubles
+back along the other's edge (it shares the run both ways), nor a ring refused as self-intersecting
+(its caller passes `simple` false), nor a spike drawn in pieces under `eps` (a run with the
+interiors on opposite sides vetoes past `VERTEX_EPS`). Charges unchanged; no tracked plan's output
+moves. The three duplicate shoelace sums on the compiler path fold into `polygonSignedArea2` to pay
+for it. Residue: SR.26a (including the speed of the run test).
 
 `polygonsOverlap` (core geometry) reads two identical polygon outlines, or a rectangle that fills
 one arm of an L, as not overlapping: every vertex and edge midpoint of each ring lies on the other's
@@ -2339,6 +2349,37 @@ boundary and no edge crosses properly. So two identical polygon rooms on one sto
 `W_ROOM_OVERLAP`, while two identical rectangles do. R20 (#1007) stopped using it and decides on the
 0.001 mm lattice instead. **Gate:** the identical-L and arm-filling cases raise `W_ROOM_OVERLAP`;
 the corpus re-count names every report that moves (it is a shared check).
+
+### SR.26a · `polygonsOverlap` misses rings that pass through each other's vertices (SR.26 residue) — `todo`
+
+Two parallelogram rooms `polygon (3000,3000) (9000,3000) (6000,6000) (0,6000)` and
+`polygon (6000,3000) (6000,9000) (3000,6000) (3000,0)` overlap on the 3 m square (3000..6000)², but
+every crossing is a touch at a vertex inside the other ring's edge, no run is shared and no vertex
+or midpoint is strictly inside, so neither `main` nor SR.26 reports `W_ROOM_OVERLAP`. The fix is an
+edge that leaves such a vertex more than `eps` into the side of the edge the other ring's winding
+fills. A prototype answered as an area oracle (`test/helpers/interiors-meet.ts`) on 590,260
+lattice pairs, but with the edge-box prefilter it needs for speed it took the compiler path to
++176 B gzip over `main`, against 146 B of headroom at the time. Also left
+here: a shared run, like a proper crossing, does not measure depth, so a sliver thinner than `eps`
+along a run both rings share (a room `(0,0) (4000,0) (6000,3000) (4000,0.5) (0,0.5)` over a
+4000×3000 room at the origin) reads as overlapping; a pair whose shared runs fall on both sides
+reads by the three other cases only (the price of reading a doubled-back ring as its effective
+ring for about 3 B), as two L rooms `(0,0) (4,0) (4,1) (2,1) (2,4) (0,4)` and
+`(2,2) (3,2) (3,1) (4,1) (4,0) (2,0)` (× 1000 mm) do: one fills part of the other's arm and they
+share a partition, about 2 % of the lattice pairs SR.26 fixes. A vertex test like
+`effectiveVertices`'s costs about 27 B more. For the same reason two identical doubled-back
+outlines read as apart, as on `main`: two `hall` rooms each written `(0,0) (4040,0) (4040,4000)
+(4000,4000) (4000,2000) (2000,2000) (2000,4000) (0,4000)` on a 100 mm grid (the leg snaps to
+nothing), or two L rooms each with a spike `(4000,2000) (4000,4000) (4000,2000)` up one edge.
+
+Speed, from #1077's round-2 review: the run test measures an edge pair after a `cross3` rejection
+(`b1` more than `VERTEX_EPS` off `a`'s line by `a`'s taxicab length), but where many pairs pass the
+window it still costs more than the 140 ns a step `RING_READS_PER_STEP` assumes: two combs of 200
+teeth slanting along (1,1), interleaved half a pitch apart, about 165 ns a step (about 100 on
+`main`); an identical 720-gon about 95 (about 80); zigzag slabs a few mm apart about 35 (about 25).
+Without the rejection they were about 700, 220 and 120. The step charges are unchanged; a fix
+either reads less per pair or charges the run test its own rate.
+**Gate:** the residue pin in `test/polygon-overlap-flush.test.ts` flips, within the path budget.
 
 ### SR.27 · `W_AREA_AS_LENGTH` residue (#1006) — `todo`
 

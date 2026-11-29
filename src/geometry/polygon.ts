@@ -455,7 +455,11 @@ export function rectInsidePolygon(r: BBox, ring: readonly Point[]): boolean {
  * How many edge reads of an exact ring test one evaluation step pays for, so a read is counted at
  * the budget's own rate: {@link import("../expr.js").MAX_EVAL_STEPS} is set on a loop iteration of
  * 14 steps in 2 µs, about 140 ns a step, and a read is a few comparisons with no allocation, 6 to
- * 20 ns over staircases, combs and round rooms alike. A count, never a time.
+ * 20 ns over staircases, combs and round rooms alike. {@link polygonsOverlap}'s edge pairs also
+ * measure a shared run (SR.26), after a `cross3` rejection that spares most pairs the measure:
+ * two combs of 200 teeth slanting along one direction, interleaved half a pitch apart, read at
+ * about 165 ns a step (about 100 ns before), over the rate (backlog SR.26a); an identical 720-gon
+ * about 95 ns, zigzag slabs a few mm apart about 35 ns. A count, never a time.
  */
 export const RING_READS_PER_STEP = 14;
 
@@ -469,6 +473,8 @@ interface WindowedRing {
   edges: Array<[Point, Point]>;
   /** Its vertices and edge midpoints, each one the only points a containment test asks about. */
   points: Point[];
+  /** Its winding: {@link polygonSignedArea2}, summed in that order in the same pass. */
+  w: number;
 }
 
 /**
@@ -493,9 +499,11 @@ function overlapWindow(a: readonly Point[], b: readonly Point[], eps: number): [
   const windowed = (ring: readonly Point[]): WindowedRing => {
     const edges: Array<[Point, Point]> = [];
     const points: Point[] = [];
+    let area2 = 0;
     for (let i = 0; i < ring.length; i++) {
       const p = ring[i]!;
       const q = ring[(i + 1) % ring.length]!;
+      area2 += p.x * q.y - q.x * p.y;
       if (inWindow(p)) points.push(p);
       const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
       if (inWindow(mid)) points.push(mid);
@@ -508,7 +516,7 @@ function overlapWindow(a: readonly Point[], b: readonly Point[], eps: number): [
         edges.push([p, q]);
       }
     }
-    return { edges, points };
+    return { edges, points, w: area2 };
   };
   return [windowed(a), windowed(b)];
 }
@@ -554,30 +562,66 @@ function containmentReads(a: readonly Point[], b: readonly Point[], wa: Windowed
  * partition — is NOT an overlap, matching {@link import("./rect.js").rectsOverlap},
  * which needs more than 1 mm on both axes before it calls two rectangles overlapping.
  *
- * Exact, three closed-form cases: a properly crossing edge pair (two rings cutting
- * through each other), a vertex of one strictly inside the other (containment), or an
- * edge midpoint strictly inside the other (a shared-edge pair where one ring's vertices
- * all sit on the boundary). Each case reads only what reaches the window the two boxes share
- * ({@link overlapWindow}), so two round rooms that clip at a corner read a few edges of each.
+ * Exact, four closed-form cases: a properly crossing edge pair (two rings cutting through
+ * each other), a vertex of one strictly inside the other (containment), an edge midpoint
+ * strictly inside the other (a shared-edge pair where one ring's vertices all sit on the
+ * boundary), or a run of edge both rings share with the interiors on the same side, longer than
+ * `eps` (and than {@link VERTEX_EPS}, so two edges meeting end to end on one line share none),
+ * when no run longer than {@link VERTEX_EPS} has them on opposite sides (backlog SR.26: two
+ * identical outlines, or a rectangle filling one arm of an L, have every vertex and midpoint on
+ * the other's boundary). The side is read from the run's direction in each ring and the two
+ * windings: two rooms either side of a partition share it running opposite ways when they wind
+ * alike. A ring that doubles back on one line (a spike or a back-track, whose vertices
+ * {@link effectiveVertices} drops) shares such a run both ways, so it reads as the effective ring
+ * the compiler accepts would, or as apart, even when it goes up in pieces of `eps` or less and back
+ * in one longer edge. A winding is read only when the caller passes `simple` (a ring refused as
+ * self-intersecting has none). The
+ * run says nothing of depth: a sliver thinner than `eps` along a shared run reads as overlapping,
+ * as a shallow crossing does (backlog SR.26a). Each case reads only what reaches the window the
+ * two boxes share ({@link overlapWindow}), so two round rooms that clip at a corner read a few
+ * edges of each. The shared runs are read with the crossings, on their charge, and answer only
+ * once containment has not, so every pair pays what it paid before.
  *
  * Past the box test each case is charged before it runs, in {@link RING_READS_PER_STEP}, so a pair
  * that a box rejects costs nothing and the charge falls with the work. Outside a resolution
  * nothing is counted: a caller there bounds itself with {@link polygonsOverlapCost}.
  */
-export function polygonsOverlap(a: readonly Point[], b: readonly Point[], eps = 1, sharedCurves = false): boolean {
+export function polygonsOverlap(
+  a: readonly Point[],
+  b: readonly Point[],
+  eps = 1,
+  sharedCurves = false,
+  simple = true,
+): boolean {
   if (ringBoxesMiss(a, b, eps)) return false;
   chargeRingReads(a.length + b.length);
   const [wa, wb] = overlapWindow(a, b, eps);
   chargeRingReads(wa.edges.length * wb.edges.length);
+  const turns = simple ? wa.w * wb.w : 0;
+  // The shared runs, by side: 1 with the interiors on one side, 2 on opposite sides.
+  let runs = 0;
   for (const [a1, a2] of wa.edges) {
     for (const [b1, b2] of wb.edges) {
       if (segmentsProperlyCross(a1, a2, b1, b2) && !(sharedCurves && crossingAtAnEnd(a1, a2, b1, b2, eps))) return true;
+      // A run of rounding (edges meeting end to end on one line) is no run, whatever `eps` is. One
+      // side: alike windings with the edges running alike, or opposite ones with them opposed.
+      // `cross3` is twice the area b1 makes with a: past `VERTEX_EPS` times a's taxicab length, b1 is
+      // off a's line by more than that, so the run is not measured (two hypots and a call spared).
+      const run =
+        Math.abs(cross3(a1, a2, b1)) > VERTEX_EPS * (Math.abs(a2.x - a1.x) + Math.abs(a2.y - a1.y))
+          ? 0
+          : collinearOverlapLength(a1, a2, b1, b2, VERTEX_EPS);
+      // A run with the interiors on opposite sides vetoes past rounding; one on the same side counts
+      // past `eps` too, so a spike drawn up in pieces of `eps` or less still runs back down.
+      if (run > VERTEX_EPS)
+        runs |= ((a2.x - a1.x) * (b2.x - b1.x) + (a2.y - a1.y) * (b2.y - b1.y)) * turns > 0 ? +(run > eps) : 2;
     }
   }
   chargeRingReads(containmentReads(a, b, wa, wb));
   for (const p of wa.points) if (strictlyInside(p, b, eps)) return true;
   for (const p of wb.points) if (strictlyInside(p, a, eps)) return true;
-  return false;
+  // A doubled-back ring's run is read both ways (2 with 1): only runs all on one side overlap.
+  return runs === 1;
 }
 
 /**
@@ -660,17 +704,6 @@ export function ringsAdjacent(a: readonly Point[], b: readonly Point[], tol: num
   return false;
 }
 
-/** Twice the signed area of a ring (shoelace). */
-function area2(p: readonly Point[]): number {
-  let s = 0;
-  for (let i = 0; i < p.length; i++) {
-    const a = p[i]!;
-    const b = p[(i + 1) % p.length]!;
-    s += a.x * b.y - b.x * a.y;
-  }
-  return s;
-}
-
 /**
  * The area `subject` shares with the CONVEX ring `clip` (a text box): Sutherland–Hodgman against
  * each of the clip's edges, then the shoelace. Exact for any simple subject ring, convex or not —
@@ -682,7 +715,7 @@ export function clippedArea(subject: readonly Point[], clip: readonly Point[]): 
 
 /** {@link clippedArea} keeping the subject's winding, so a hole's loop subtracts from its outer's. */
 export function clippedSigned(subject: readonly Point[], clip: readonly Point[]): number {
-  const turn = area2(clip) > 0 ? 1 : -1;
+  const turn = polygonSignedArea2(clip) > 0 ? 1 : -1;
   let ring: Point[] = [...subject];
   for (let i = 0; i < clip.length && ring.length > 0; i++) {
     const a = clip[i]!;
@@ -701,7 +734,7 @@ export function clippedSigned(subject: readonly Point[], clip: readonly Point[])
       } else if (sp >= 0) ring.push(cut(prev, cur, sp, sc));
     }
   }
-  return ring.length >= 3 ? area2(ring) / 2 : 0;
+  return ring.length >= 3 ? polygonSignedArea2(ring) / 2 : 0;
 }
 
 function cut(p: Point, q: Point, sp: number, sq: number): Point {
