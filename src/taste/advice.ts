@@ -10,8 +10,8 @@ import type { TasteSubscore, TasteVerified } from "./report.js";
 export interface TasteAdviceRow {
   /** The criterion id, `R<n>` as numbered in
    *  `archlang-lab/plans/plan-soundness/research/2026-10-24-ps5-taste-design.md` §3 (R20 from its
-   *  catalogue, `design-taste.md` §5.2, which ends at R37; R38, the entrance room, is numbered past
-   *  it by product-roadmap RM9.20). */
+   *  catalogue, `design-taste.md` §5.2, which ends at R37; R38, the entrance room, and R39, the
+   *  bedroom hierarchy, are numbered past it by product-roadmap RM9.20 and RM9.21). */
   id: string;
   name: string;
   subscore: TasteSubscore;
@@ -148,6 +148,16 @@ export const TASTE_ADVICE: readonly TasteAdviceRow[] = [
       "Alexander, A Pattern Language, 130 (entrance room: the inside like a hall or sitting room, so that from the open door no room is seen but the entrance room)",
     verified: "V",
     asks: "a main entrance that opens into a hall, foyer or entry, not straight into a living, dining or kitchen room",
+  },
+  {
+    id: "R39",
+    name: "bedroom-hierarchy",
+    subscore: "geometry",
+    code: "A_BEDROOMS_EQUAL_SIZE",
+    source:
+      "Technical housing standards – nationally described space standard (2015), 10(e) (one double bedroom at least 2.75 m wide, every other double at least 2.55 m); ArchLang's own reading: the standard recognises a principal bedroom, so the plan should draw one bedroom larger than the rest",
+    verified: "V",
+    asks: "a home's largest bedroom larger than each of its other bedrooms",
   },
 ];
 
