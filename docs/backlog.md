@@ -2396,7 +2396,14 @@ Round 2 left three minor items (verdict "merge"):
    properties of undefined (reading 'call')", not "is not a function"; reword or throw a clear error.
 Not verified in review: the tsup-built `dist/index.d.ts` text, and hot-path cost of `evaluateIn`
 (one call per expression; read the bench before and after).
-### SR.31 · Temp-path URLs on Windows: vite-node never percent-decodes — `todo`
+### SR.31 · Temp-path URLs on Windows: vite-node never percent-decodes: done by #1088, waiting to be archived — `note`
+
+**Result:** (1) `importSource` imports the absolute path, which vite-node normalises itself; a new
+`test/tmp-helper.test.ts` case loads a module from `arch tmp é-…` (with the old file URL it fails
+"Failed to load url D:/Temp/arch%20tmp%20%C3%A9-…/module.mjs"); (2) the 8.3 case skips visibly
+locally and fails under `CI` when `cmd.exe` fails or the volume makes no short names; (3) the
+`~`-segment assertions are removed: the canonical-path and long-parent assertions already prove the
+expansion, and a real long name may contain `~`.
 
 #1061 fixed only the `~` case: `test/helpers/tmp.ts` now resolves the temp dir with
 `realpathSync.native`. `importSource` still passes `pathToFileURL(file).href`, and vite-node 2.1.9
