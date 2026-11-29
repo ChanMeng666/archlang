@@ -222,5 +222,5 @@ suite("the hint's quoted counters, pasted, land the hob and raise nothing", () =
     // Not vacuous: most reports quote a fix that pastes clean.
     expect(reported).toBeGreaterThan(40);
     expect(pasted).toBeGreaterThan(reported / 3);
-  }, 180_000);
+  }, 120_000);
 });
