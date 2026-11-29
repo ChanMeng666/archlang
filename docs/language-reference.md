@@ -4687,9 +4687,12 @@ on the plan's grid. The member `ctx.eval` is the same function under its old
 name, deprecated and kept for plugins written against it: the public surface is
 append-only, so it goes only in a major version. New code calls `evaluate`. A
 plugin that builds a `ResolveCtx` itself must provide `evaluate` too, or spread
-the context it was handed. One that wraps a built-in and hands it a context
-with one of the two replaced is honoured: the built-in evaluates with the
-replaced one.
+the context it was handed. A plugin that wraps a built-in and hands it a
+context of its own should replace both members with the same function. A
+built-in honours one replaced alone only while the other is still the
+compiler's own: it then evaluates with the replaced one. When both differ from
+the compiler's (two wrappers, each replacing a different member), or both are
+the compiler's (one taken from another resolve), it evaluates with `evaluate`.
 
 **`transform` — carrying an element through `place`.** A component instance
 resolves in its own frame, and each element then maps itself into plan
