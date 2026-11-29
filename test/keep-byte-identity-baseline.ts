@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.6 CV11-examples round 2 on 9c345c71 (origin/main 46c30c48 merged): 21 examples and the walls-from-rooms twins give each hob a worktop either side (counters added or moved); SVG, describe() furniture and steps move, lint() does not
+ * Taken: RM9.6 CV11 on origin/main 343124ef: W_HOB_NO_LANDING registered (lint gains it on the plans that report it); the taste-corpus kitchens r6, r11, r20 and r38 given measured landings (set C needs them lint-clean); the hob-no-landing pair added
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -208,12 +208,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/accessible-bath.arch",
-    "be3698b137e7590fe66766d46cfec47259605153d2122df35487e8e10bc1ef49",
+    "c2d49327b7987c2edc3b215fc41d553ddd9e7856e2348194d48534180ec81971",
     286,
   ],
   [
     "eval/goldens/accessible-flat.arch",
-    "b42960b65be98282a69cb9e983e837787b9f48feb58daddae8d6bba108f8c954",
+    "e4f291602ae90a9ae2f2de4c1ddf530edd2600ce9a4c18703e5a8d2e4a67802c",
     338,
   ],
   [
@@ -233,7 +233,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/bungalow.arch",
-    "e9c0963725aacb8066eea7b735b65c55bcb348e8fb06b1c229baa6bbe9db71d0",
+    "71236a1c77c9f022d9396b5479799515913df360097ca77766a4d444d25b9f84",
     593,
   ],
   [
@@ -248,17 +248,17 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/dims-auto-cottage.arch",
-    "c1a57645aa9ee904586ee5c88ffc3409927ae939f80ea653d518dbc00a40b15d",
+    "3dfb84f593bec41a143b8ede11b0c868395b3fa8194cb4331129753b8b409045",
     290,
   ],
   [
     "eval/goldens/galley-kitchen.arch",
-    "4c3d6b1b733b50ff9d2346b620806423a17885862a82e164c4346570d0ed8d26",
+    "a337e45eb5c2107abf665f40cb4d4f442a0136d0d2b582684baf1d4f14a3fb0f",
     346,
   ],
   [
     "eval/goldens/l-shaped-flat.arch",
-    "9085c862f8e325b7e1564edb4f537d364696fea86737ea1e8583f70eb25462d4",
+    "eb3b9e7bbec47a51ed43c1fb057839ae7ee24e3b145f221c7466ef003231857b",
     335,
   ],
   [
@@ -268,7 +268,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/open-plan-loft.arch",
-    "9200d5009acb4fa695fa52e4a98cf76cff330c0c787caa3dc3b59cc8437812ad",
+    "26fa26661dbd5d468113e317109a71ea3c4133d051e4c855496286a802c5e49d",
     345,
   ],
   [
@@ -278,7 +278,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/relational-studio.arch",
-    "a9e1d7cc1c58dbd78234f83676d8d0fd1695fbf17d6685895efd51a9dc1cb1af",
+    "d67ac90fb17468e3deb73563d205e8fc8a771a21bf5c2084de48eaae9156a25b",
     320,
   ],
   [
@@ -323,12 +323,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/two-bath-flat.arch",
-    "fb5eaca300c69bb2ef80a7b9f7b3d6bfb4b9e6fc6b022225fbf5d298213f8044",
+    "525f2a3df17d33835743815c8878cce37ad2d2512416386e89cdf12537510d44",
     525,
   ],
   [
     "eval/goldens/two-bed-hall.arch",
-    "59c38f745b5f186c938912fd8de45d68171143a596fb25f39542b07a740fc838",
+    "5be994f6ce23f9ddd8ef1358122da8a0f4274092df242138c78fa7f1ddd17bf0",
     460,
   ],
   [
@@ -423,12 +423,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.arch",
-    "a61075ff44537d8f4fbddf9a554e3576943fb6e466e35bfac7b5959f747941e0",
+    "9424925c349dbbd06c95ac8d3dacbb4b0a469741bf7dc84d3af0f8d55b8ce44b",
     261,
   ],
   [
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.clean.arch",
-    "3d3425964cec613bddb5f78d50a35b2dc5cf77aa43d43f3b85973eed7a44ed73",
+    "01fd4e88d66f28846e803fd3a72d189a99a6bb166f713b7acb819ddbfbba0af0",
     265,
   ],
   [
@@ -633,12 +633,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/clearances/fridge-over-window-end.arch",
-    "9b9d2d456718bd468661c0bc789fecc4b2bc1be84a0e9baeb5446901f451cf47",
+    "d2d3a6769450a46152c4894076838ce3b2f3078091139ac45a808c6ecbe657cd",
     178,
   ],
   [
     "test/defect-corpus/clearances/fridge-over-window-end.clean.arch",
-    "4cad0132413b3724796ebb8b0bcffce875b1f4f8686c395734268f482bb978ec",
+    "bc848857600a0dc299e17d01599b64d43b0bb866be4e4dd7adaa07d5c75c2f1d",
     178,
   ],
   [
@@ -678,17 +678,27 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/clearances/hob-against-fridge.clean.arch",
-    "ca15d843afa03823b71beb8873e8ff42588c8506ab02df9b641b540d3c0898a0",
+    "a661f5362bb7548c19117093f7a31b824b995dcd0c3831fc52e110e74377985b",
     206,
   ],
   [
+    "test/defect-corpus/clearances/hob-no-landing.arch",
+    "9c16913bd04a5bcf8a84c1c8c2308c0a1eea00189e71189a7b1e65e0cc4102f6",
+    223,
+  ],
+  [
+    "test/defect-corpus/clearances/hob-no-landing.clean.arch",
+    "d7a290246ce83dece2215219fbffbf62647f1e05a96c1bd11548445035aae98f",
+    246,
+  ],
+  [
     "test/defect-corpus/clearances/hob-under-window.arch",
-    "5a905caf4294145a72f17d58670544f52bb7c3d911f11652eb8a34a4c472823e",
+    "42e5067c547623ec965a31512b42d7040b15f09ba761de3a5fa7358933541d6d",
     192,
   ],
   [
     "test/defect-corpus/clearances/hob-under-window.clean.arch",
-    "489a3f585584333c6b53f24f757081faab675041373c9e7f40488b859edd26a8",
+    "0c9cad127344134241acfaa4ffd7959973f26dad1d195eff5e897f4c5ea8a259",
     192,
   ],
   [
@@ -903,12 +913,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/missing-defining-contents/kitchen-no-worktop.arch",
-    "8ded1227544dd0f305866b50b3c483ed2962c995102255a1cf39637d0275fc0f",
+    "46ff054a3475f8b0df7edfa295861983dd4d391c4490045c60fbe6cb06cfbc7e",
     178,
   ],
   [
     "test/defect-corpus/missing-defining-contents/kitchen-no-worktop.clean.arch",
-    "d110499a800ce9500598ceebc11c0599527d5cbe9f8667a4fdb4e8ce8a4c9128",
+    "ceb0333ddb3ec57c3f8305c408f574e3bb005084aeb56da5897fabf1a910883d",
     192,
   ],
   [
@@ -1023,12 +1033,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.arch",
-    "bc99e1b01f1fd8680aec916b1e642932e69f529dce35a4983453097c5882470c",
+    "43588e599dccf7d63c6c2fd1b338aa71cab1c8ce626322522114bd22d6776403",
     96,
   ],
   [
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.clean.arch",
-    "0179d2209222e4cc923a07316dfd1ef81db2875fbae881ba31071af96a44cc43",
+    "3cfe260fefcfd0dc94e003ce92de9b4012d93444fc3ff58fdd5f98daa2aee71b",
     96,
   ],
   [
@@ -1303,13 +1313,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/taste-corpus/r11-kitchen-off-hall.arch",
-    "078d184fcad3727a8748254088ad7145fb97276e21a4763c24aa6c6c051bd34e",
-    489,
+    "5fa5e62afe04c6dda70f1ea6578e029aa56c1a8d1b9ed3f5c79ae08f8d8948f6",
+    520,
   ],
   [
     "test/taste-corpus/r11-kitchen-off-hall.good.arch",
-    "ef4c937376aa71fd161056a0a2e99fc7b24a3ff33d8ef7b99ba4b20f682b684d",
-    525,
+    "8c499ea0d8abe54d3b03e6d84ae00245df9a5fe8b5eae0ebe9b9f0dcaa190bbc",
+    556,
   ],
   [
     "test/taste-corpus/r12-single-aspect.arch",
@@ -1373,13 +1383,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/taste-corpus/r20-bath-off-the-stack.arch",
-    "fd59e19586c0364c3a71866b6144fb186d4f17b7aa360b7a11d5c948c5a1eb8e",
-    1518,
+    "00020c55719d6257fc794df5a53a9380d803f78d39dd853874a12e054efdadcf",
+    1592,
   ],
   [
     "test/taste-corpus/r20-bath-off-the-stack.good.arch",
-    "5b37535607fcae56bc7968b2f7f1f981682202c1deae1bc8c814968bbce2bdc1",
-    1518,
+    "1750a463a528e29c72f9acad93e73556603d3ea2ded6e8a1038dc117aa768185",
+    1592,
   ],
   [
     "test/taste-corpus/r3-living-behind-corridor.arch",
@@ -1393,13 +1403,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/taste-corpus/r38-door-into-kitchen.arch",
-    "38ae858157e146a028b8d17d61a77f208d1d20f6975b6482872299259f0f5519",
-    696,
+    "1290a60f41e001949282cf870e57cb254f80f4ef5e0d21ab305772d3a9f5eda7",
+    730,
   ],
   [
     "test/taste-corpus/r38-door-into-kitchen.good.arch",
-    "09cc486bbae99870f8c8bec3bdae357272795e3daa6c9783d9a2fd27206ec0b7",
-    696,
+    "dcbb4c52273114e0b38618f3457392515c124538e1433d19cb4f7b7553d4aaa6",
+    730,
   ],
   [
     "test/taste-corpus/r38-door-into-living.arch",
@@ -1413,13 +1423,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/taste-corpus/r6-bed-in-kitchen.arch",
-    "6c7e1d060733b17184194ceeb510abd7d1322d37e8f5cf9526413532dc732ffa",
-    503,
+    "3d5f2d925af54a942dfd8cea3bf4d7f034253bca22afb66a6dfd06f5cbf818f6",
+    534,
   ],
   [
     "test/taste-corpus/r6-bed-in-kitchen.good.arch",
-    "2acc4c18811e76bd5246d4503b474210a016aef83d09d9afa583b39e3a2cb125",
-    505,
+    "870bf96c40782473f3a046ad117e181409ec7ec6e8752fa50a48b7b94dd6a9e8",
+    536,
   ],
   [
     "test/taste-corpus/r7-small-window.arch",
@@ -1448,17 +1458,17 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2-house.arch",
-    "b3b7d40e122a8a78d228a352f7215bec78b7c4ddc02a231cbdb3bfe3c03cac39",
+    "72b332ce098e0c0ef634c3c0ada9b9bce3e78d95ab1d66e95ce4ac9abc0f1790",
     1189,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/1-apartment.arch",
-    "f11a52da4830c87f04aca0e8a5b07f72cde85f38a445e301cef6e1595be4cd57",
+    "cd3b633f19cad63e31e12da0f55d0243acc82d401e579b8c8f7380d8b98aae30",
     1518,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/2-house.arch",
-    "6dad6b2d02b8b1e287384aea7e750a8472aa1886fcfbaa307d78b5a86109a651",
+    "2f8c97ef3ce68906689cbae8f41d961618390747be7bf5eb5341f6c129bcb65d",
     4980,
   ],
   [
@@ -1468,7 +1478,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/4-cafe.arch",
-    "9a13f84283c13fa7c41e9a37e30af303cce3605f19040e56639f356e3923e6c1",
+    "bebb3e8d0b30e0ba7f036b0e615bd610143ad02044916b100e81d2beb8432102",
     2531,
   ],
   [
@@ -1483,7 +1493,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/1-apartment.arch",
-    "0b2ce9d593997648edae18e046b494e6e39923cdb29a9c92af5964d1e2783867",
+    "8dc132d8484ec2c1fb168c83592d7c2d9c0b0dba1b521826fb5588763e05c1d0",
     2261,
   ],
   [
@@ -1503,7 +1513,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/5-townhouse.arch",
-    "833ce697636e75c24d27af51dbd88edb836724dd0605ac4cab8213ae3a765b59",
+    "8fff25fdd9d834e99aa2b3ea33826326ed30f9938e1a6a17f7cdfb8ff520cbe0",
     6228,
   ],
   [
@@ -1533,7 +1543,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/5-townhouse.arch",
-    "2858270756986b2ccf01454a41496327610e323b9677c6f70980d48665734100",
+    "d682991a37752db8e0df4d735c79127853d6c6e936c064d9dd74e9290f15862b",
     3706,
   ],
   [
@@ -1558,12 +1568,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/4-cafe.arch",
-    "07fcbae6065087c35d429cfa583f19f5f93e2ca03021915205b9a81579e77c4a",
+    "f1d7ba667711ed667bffb01dcef27febe758049f642b9b2fcd749b3a45e3f65d",
     2260,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/5-townhouse.arch",
-    "10a4e7499be2a11e6b0fb2440a2cefb4114bb74e3ee00cd861b87a909023b1c5",
+    "50d70a8de63d0bcd27fc075c5a392dd45d25fc9d3268048ed94c67829028d241",
     5106,
   ],
   [
@@ -1573,7 +1583,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/1-apartment.arch",
-    "15f8b30eea69546459db93bbb7ec7192f6def91468084daac38ad7cd9902b5a0",
+    "46298bcb19ba28b497ec8ad2f925ee02ed39aaf45eb08aee0d27dd787945a573",
     1717,
   ],
   [
@@ -1588,12 +1598,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/4-cafe.arch",
-    "c67b212b015daff2468a5624354d7f8e5c2798fcfcaf8efefd0a150bd370e72e",
+    "a5bc828e357f127d4ddc5a8c49b70e6b9854010964bb0712fe7ccb5704567e68",
     4558,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/5-townhouse.arch",
-    "2ad549f522f1dba09512d743de454ed93883822e93174affaee31b8b56ab8703",
+    "4a407da027080bb088a9fdc69e08a5bfd73ddefe42bf55aff16f82915534dc18",
     5512,
   ],
   [
@@ -1603,7 +1613,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/1-apartment.arch",
-    "4d35c07088648f80ce6b4d1899338499607a8cec552927910a6e0ac0d7270854",
+    "8da3ad3763b6fdcc239a957d7f4722878cb1118b43084a1c169ac0ea8a95abf8",
     784,
   ],
   [
@@ -1633,17 +1643,17 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/1-apartment.arch",
-    "72aa8045115d4b9e7507f01813b646abf6d6a6cc3d78b237e4762770ba7a36b9",
+    "2dce00056873f0df978bf6a3fdbee2c6cf3b1c8fa8ef4a663fb0e3944a8261d3",
     1890,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/2-house.arch",
-    "96c810fcc1ae8e767446d8906a6aed627fa34d6c1ad38d75be0917f15a11d2b7",
+    "3dff250a2c9f581e25455d2beb65167740c5604810a91eeaae0dd67caff56381",
     4837,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/3-studio.arch",
-    "5e4edc3adab062fd2659430aba774dd6f5bc6da3d0a6cff1fb985162be69da4f",
+    "cc390139f8b637ca563a0f81207fcb7220b12df590b9fb8f1f1ab438ae06de75",
     1122,
   ],
   [
@@ -1683,7 +1693,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/5-townhouse.arch",
-    "3bd83c9e6f28a21aa63b5cb059d554ccb14053c25b8d9520126e709691d29d24",
+    "3583cc4329ca45d6b2abccd1b65997e05152022b7c95b6c6bc62b94bc318ebfe",
     5252,
   ],
   [
@@ -1693,7 +1703,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/3-studio.arch",
-    "cfaab8111fac8a86e2363501e313763f8914da82bb0997ff8301e1de48b3710e",
+    "fc199ef55c8ab0280f89682390c8a60201b110b7c698fb4a221f54a2ae6b1d73",
     500,
   ],
   [
@@ -1703,7 +1713,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/5-townhouse.arch",
-    "0074894be6bac7b6a622bfb57ff79250a2b40d2fa6024ec179b58596d08d92a5",
+    "36e7d0fa3bbfae91a54d0ea1d20d2968f01c81e45a9939b21b5d08af55459435",
     1942,
   ],
   [

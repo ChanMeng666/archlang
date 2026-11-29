@@ -134,7 +134,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/slab-clear/levels.arch", "336af3324635e877288d244c31dfbe9f9e7fcdeb6331288b6b835f5bca4c2c75"],
   ["test/fixtures/slab-clear/single.arch", "00da85f6d80aca8f775632ae1c7cc8bb39fcef4c2f24b98bebf83ce8c3a4580b"],
   ["test/fixtures/star30.arch", "13122e9c16dd36f442eea47840e1b03dde21108f0a31bcb7048cdd3c12134bf7"],
-  ["test/fixtures/storeys-eaves-overflow.arch", "68492d111abcc4a0219738601073936dbd3aed2f645531ad125cb2bf083949e2"],
+  ["test/fixtures/storeys-eaves-overflow.arch", "a1299dce52499d6ce5d42b1f6bd0be4172e931cc9af31e5a34d3afb35339a087"], // CV11 (was 68492d11): W_HOB_NO_LANDING registered
   ["test/fixtures/wall-closure/annex-garage.arch", "0cc9b782b36406444c3f6651ac97bc66d86bb87bbe4fd372c8a1876e062a2820"],
   ["test/fixtures/wall-closure/annex-porch.arch", "4ba3a56b73a0da60bc3e87955cadfe7d0b71e3b993ca6e0b44eb0cb43050f04b"],
   [

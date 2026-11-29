@@ -158,7 +158,7 @@ const BASELINE: [string, string][] = [
   ["6e3014ee1b48c4ca689b53a546c42784415d36f80775bb5cc4ed18dcfa495735", "examples/turning-stair.arch"], // RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 9914c01d)
   ["d01102d26dc6fe46a1ff8cc8014fb01b510e04bbef939f495b636c7ca0563365", "examples/two-bed.arch"], // CV13 (was 1e2e65d0): example source edited (chairs added); CV11-examples (was 5befb53f): example source edited (hob landings added)
   ["913f2cb98409837e681c4f915ec1a9c04b77cfc2485eb7a3d966c2030ad01481", "examples/two-storey.arch"], // RM9.2, see ./byte-identity-baseline.ts; CV11-examples (was c309fa15): example source edited (hob landings added)
-  ["a1ade8ea8d6d67cb0e38ae7a5a508e0b4810c7465f08f50b0cc32f8b429d1c1c", "inline:families-before-rm89-legend"],
+  ["d56fae5a064dc9eec7addb149513a3120854ff8e9d3cff5184298ac31f8f8986", "inline:families-before-rm89-legend"], // CV11 (was a1ade8ea): W_HOB_NO_LANDING registered
   ["8843ef1c96b76a79c848c30735d919f9240e24d06b04ee12547c33c247b7024e", "inline:rm89-near-words"],
 ];
 

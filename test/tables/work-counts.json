@@ -1,5 +1,5 @@
 {
-  "_reason": "RM9.6 CV11-examples round 2 on 9c345c71 (origin/main 46c30c48 merged): counters added beside the hobs of 21 examples add evaluation steps and drawing units",
+  "_reason": "RM9.6 CV11 on origin/main 343124ef: W_HOB_NO_LANDING registered; new column hobLandingTests (its side-counter tests and quoted-fix checks); no other count moved",
   "_tolerance": 0.1,
   "_totalTolerance": 0.03,
   "_floor": 8,
@@ -14,6 +14,7 @@
       "tableSeatTests": 12,
       "stairVoidTests": 0,
       "seatWallTests": 5,
+      "hobLandingTests": 0,
       "joinerySplitTests": 78,
       "labelRelocations": 36,
       "labelLeaders": 0
@@ -28,6 +29,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 346,
       "labelRelocations": 0,
       "labelLeaders": 0
@@ -42,6 +44,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 5,
+      "hobLandingTests": 0,
       "joinerySplitTests": 115,
       "labelRelocations": 36,
       "labelLeaders": 0
@@ -56,6 +59,7 @@
       "tableSeatTests": 128,
       "stairVoidTests": 0,
       "seatWallTests": 11,
+      "hobLandingTests": 8,
       "joinerySplitTests": 369,
       "labelRelocations": 163,
       "labelLeaders": 0
@@ -70,6 +74,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 400,
       "labelRelocations": 114,
       "labelLeaders": 0
@@ -84,6 +89,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 168,
+      "hobLandingTests": 0,
       "joinerySplitTests": 805,
       "labelRelocations": 154,
       "labelLeaders": 0
@@ -98,6 +104,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 295,
       "labelRelocations": 88,
       "labelLeaders": 0
@@ -112,6 +119,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 27,
+      "hobLandingTests": 6,
       "joinerySplitTests": 987,
       "labelRelocations": 244,
       "labelLeaders": 0
@@ -126,6 +134,7 @@
       "tableSeatTests": 275,
       "stairVoidTests": 0,
       "seatWallTests": 17,
+      "hobLandingTests": 6,
       "joinerySplitTests": 712,
       "labelRelocations": 136,
       "labelLeaders": 0
@@ -140,6 +149,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 30,
+      "hobLandingTests": 6,
       "joinerySplitTests": 367,
       "labelRelocations": 158,
       "labelLeaders": 0
@@ -154,6 +164,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 108,
       "labelRelocations": 0,
       "labelLeaders": 0
@@ -168,6 +179,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 1,
       "seatWallTests": 11,
+      "hobLandingTests": 4,
       "joinerySplitTests": 462,
       "labelRelocations": 687,
       "labelLeaders": 0
@@ -182,6 +194,7 @@
       "tableSeatTests": 42,
       "stairVoidTests": 0,
       "seatWallTests": 6,
+      "hobLandingTests": 4,
       "joinerySplitTests": 180,
       "labelRelocations": 115,
       "labelLeaders": 0
@@ -196,6 +209,7 @@
       "tableSeatTests": 70,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 433,
       "labelRelocations": 0,
       "labelLeaders": 0
@@ -210,6 +224,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 2,
       "seatWallTests": 111,
+      "hobLandingTests": 6,
       "joinerySplitTests": 1374,
       "labelRelocations": 473,
       "labelLeaders": 0
@@ -224,6 +239,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 4,
+      "hobLandingTests": 4,
       "joinerySplitTests": 46,
       "labelRelocations": 50,
       "labelLeaders": 0
@@ -238,6 +254,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 8,
+      "hobLandingTests": 4,
       "joinerySplitTests": 267,
       "labelRelocations": 86,
       "labelLeaders": 0
@@ -252,6 +269,7 @@
       "tableSeatTests": 45,
       "stairVoidTests": 0,
       "seatWallTests": 6,
+      "hobLandingTests": 4,
       "joinerySplitTests": 202,
       "labelRelocations": 58,
       "labelLeaders": 0
@@ -266,6 +284,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 75,
+      "hobLandingTests": 0,
       "joinerySplitTests": 995,
       "labelRelocations": 99,
       "labelLeaders": 0
@@ -280,6 +299,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 260,
       "labelRelocations": 100,
       "labelLeaders": 0
@@ -294,6 +314,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 168,
       "labelRelocations": 0,
       "labelLeaders": 0
@@ -308,6 +329,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 473,
       "labelRelocations": 0,
       "labelLeaders": 0
@@ -322,6 +344,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 551,
       "labelRelocations": 55,
       "labelLeaders": 0
@@ -336,6 +359,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 46,
       "labelRelocations": 0,
       "labelLeaders": 0
@@ -350,6 +374,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 278,
       "labelRelocations": 108,
       "labelLeaders": 0
@@ -364,6 +389,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 405,
       "labelRelocations": 116,
       "labelLeaders": 0
@@ -378,6 +404,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 10,
+      "hobLandingTests": 6,
       "joinerySplitTests": 301,
       "labelRelocations": 36,
       "labelLeaders": 0
@@ -392,6 +419,7 @@
       "tableSeatTests": 96,
       "stairVoidTests": 0,
       "seatWallTests": 9,
+      "hobLandingTests": 4,
       "joinerySplitTests": 300,
       "labelRelocations": 16,
       "labelLeaders": 0
@@ -406,6 +434,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 106,
       "labelRelocations": 0,
       "labelLeaders": 0
@@ -420,6 +449,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 7,
+      "hobLandingTests": 4,
       "joinerySplitTests": 179,
       "labelRelocations": 36,
       "labelLeaders": 0
@@ -434,6 +464,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 112,
+      "hobLandingTests": 96,
       "joinerySplitTests": 1068,
       "labelRelocations": 44,
       "labelLeaders": 0
@@ -448,6 +479,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 81,
       "labelRelocations": 36,
       "labelLeaders": 0
@@ -462,6 +494,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 6,
       "joinerySplitTests": 233,
       "labelRelocations": 0,
       "labelLeaders": 0
@@ -476,6 +509,7 @@
       "tableSeatTests": 52,
       "stairVoidTests": 2,
       "seatWallTests": 7,
+      "hobLandingTests": 6,
       "joinerySplitTests": 473,
       "labelRelocations": 144,
       "labelLeaders": 0
@@ -490,6 +524,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 637,
       "labelRelocations": 84,
       "labelLeaders": 0
@@ -504,6 +539,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 3,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 154,
       "labelRelocations": 0,
       "labelLeaders": 0
@@ -518,6 +554,7 @@
       "tableSeatTests": 85,
       "stairVoidTests": 0,
       "seatWallTests": 11,
+      "hobLandingTests": 6,
       "joinerySplitTests": 311,
       "labelRelocations": 57,
       "labelLeaders": 0
@@ -532,6 +569,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 1,
       "seatWallTests": 6,
+      "hobLandingTests": 4,
       "joinerySplitTests": 249,
       "labelRelocations": 179,
       "labelLeaders": 0
@@ -546,6 +584,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 4800,
       "labelRelocations": 0,
       "labelLeaders": 0
@@ -560,6 +599,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 7600,
       "labelRelocations": 0,
       "labelLeaders": 0
@@ -574,6 +614,7 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
+      "hobLandingTests": 0,
       "joinerySplitTests": 18,
       "labelRelocations": 0,
       "labelLeaders": 0
