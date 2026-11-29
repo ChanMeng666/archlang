@@ -2476,6 +2476,8 @@ Each entry is residue the coordinator carded from that session's reviews; split 
 4. `docs-site/start.md:27` has no provenance line; the skills' `compatibility` line could carry the pinned version; at
    ZIP build, check that the pinned archlang-3d version exists on npm.
 5. `W_PATH_TOO_NARROW` and `W_DOOR_CLEARANCE` should cross-reference each other in their messages.
+6. #1068: the 3D command table has no structured `required` field; the OpenAI ZIP check derives required flags from
+   the text `(required` in a description.
 (`north <deg>` in `spec.llm.md` is already in RM9.33.)
 
 ### SR.33 · Stair-landing residue (#1067) — `todo`
@@ -2501,6 +2503,8 @@ apt-debs keys and the `node-cache-Linux` key stop growing the cache, and a read 
 
 Should non-residential kitchens be judged? The rule PR must decide on core-and-shell, wc-off-servery and n7-back-hall,
 which `finish` leaves empty. 42 to 44 test fixtures and 10 eval goldens fire; they go to the rule PR (RM-D110).
+Also from #1082: the Windows `UPDATE_KEYFRAMES` run that re-takes the 3D key frames (CI-pinned, so `taken` keeps only
+the Linux entry), and the readability of the counters that tiny-house, studio and the docs fences gained.
 
 ### SR.38 · CV-F1 residue (#1073) — `todo`
 
@@ -2516,7 +2520,8 @@ j3); D4 equivariance does not cover multi-storey plans; a cased-opening front do
 ### SR.40 · RM9.21 residue (#1085) — `todo`
 
 "Dual master" labels or briefs are not read; multi-storey bedrooms wait on PS2.14; doorless plans; a shared corridor
-merges flats; the taste budget margin is down to 1,002× (see 3.20, added by #1094).
+merges flats; the home-unclear message names "no living room" for the two-kitchen case (c3), where the
+fault is the second kitchen; the taste budget margin is down to 1,002× (see 3.20, added by #1094).
 
 ### SR.41 · RM9.37 residue (#1078) — `todo`
 
@@ -2531,9 +2536,27 @@ URL form; the gate-select five-trees set is at its 30-file ceiling.
 
 ### SR.43 · New-card candidates from the RM9.28 benchmark (summary §7, #1075) — `todo`
 
-Fireplaces and chimneys; open roofed spaces as rooms; winder stairs; non-rectangular rooms in `walls from rooms` and
-`between`; `W_ROOM_DISCONNECTED` with stair-only attics; the mullion minimum; closet-door clearances; `W_DIM_INSIDE` with
-two buildings; the h23 sharp-angle spike. Each becomes a card only after a minimal reproduction (as RM9.31).
+Fireplaces and chimneys; open roofed spaces as rooms; winder stairs; non-rectangular rooms in `walls from rooms`,
+`between` and `against`; `W_ROOM_DISCONNECTED` with stair-only attics; the mullion minimum; closet-door clearances; `W_DIM_INSIDE` with
+two buildings; the h23 sharp-angle spike; `against` on a slanted wall (`E_FURN_AGAINST`, h23, part of the
+non-rectangular-rooms candidate); the spec does not gloss `vanity` (a dressing table in the catalog; a washroom basin
+is `basin`; h11, h17, h22 wrote it wrongly). Each becomes a card only after a minimal reproduction (as RM9.31).
+
+### SR.44 · Nothing server-side protects archlang `main`; the push deny list has gaps (RM-D115) — `decision`
+
+The owner's decision to take (`docs/plans/product-roadmap/rulings.md` §6.47). GitHub `main` has no required reviews,
+`enforce_admins` is false and there is no ruleset, so the `.claude/settings.json` deny list is the only guard, and a
+list of spellings cannot be complete. Gaps present at base: the PowerShell `-C` route; `push -u origin main`,
+`refs/heads/main`, `HEAD:refs/heads/main`, `+main`, `feat/x:main`; `--git-dir=`; a bare `push`.
+**Recommendation:** enable branch protection or a ruleset on archlang `main` (the real backstop); optionally have the
+PreToolUse hook `.claude/hooks/local-gate.mjs` resolve a push target's remote and branch. **Done when:** the owner
+has decided; then the protection or the hook change lands.
+
+### SR.45 · Over-claims left by the `evaluatorOf` fix (#1087) — `todo`
+
+The comments claim more than the code does at `src/registry.ts:86-88`, `src/ir.ts:1037-1038` and
+`test/plugins.test.ts:173-175`; and the null / non-function wording at `src/evaluator.ts:63-64` is off.
+**Done when:** each comment states only the cases the code covers.
 
 ## Test-programme findings (promo-credit programme, 2026-11-16)
 
