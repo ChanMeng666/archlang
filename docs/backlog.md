@@ -278,6 +278,14 @@ Non-blockers from the second review of #968:
 - 3.19 · The compiler path has about 0.7 KB of headroom left — done by #1002 → archived (lab)
 - 3.19b · The first use has about 1.3 KB of headroom left after 3.19 — done by #1005 → archived (lab)
 
+### 3.20 · Reclaim the compiler chunk after the RM-D114 re-take UP — `todo`
+
+Main grew the compiler path from 312,481 B (3.19) to 320,988 B, the embed path from 299,840 B to 306,723 B and the first use from 411,888 B (3.19b) to 422,631 B, which left 12 B, 1,277 B and 369 B under their budgets. The owner authorised one raise by the baseline file's rule (RM-D114, 2026-11-29): `compilerPathBudget` 330,000 B, `embedPathBudget` 315,000 B, `firstUsePathBudget` 434,000 B. The compiler chunk is 298,866 B of the three paths (+6,359 B since 3.19).
+
+**Work:** find code that can leave the compiler chunk, as RM0.7f, EB.2, 3.19 and 3.19b did. Measure first (bundle `dist/index.js` with and without a module, or cut it out of the built chunk), then move what no `compile()`, embed or view-mode render runs behind a chunk of its own. Unmeasured candidates, from the commit log since 3.19b: geometry and room-ring helpers that only lint and finish read (the SR.26 polygon work, the ARC2 room-ring seam), diagnostics hint text a compile never prints, and the dims reading added by RM9.37 if a lazy consumer can take it. The index chunk grew 1,647 B and panels 501 B too (the motion language, the telemetry events), so look there as well.
+
+**Done when:** the three paths are measured on `main`, the budgets are re-taken DOWN by the file's rule (measured × 1.025, rounded up to a thousand), each `…Why` gains its paragraph, and the headroom stays under glTF-Transform's ~19,900 B (and, for the first use, under the lint chunk's ~55,000 B). The raise is the owner's word for RM-D114 only; any later raise needs a new word.
+
 ## Found by a consumer's bundler (2026-11-28)
 
 ### BND.1 · The bundled font lookup breaks a consumer's Turbopack dev server: done by #1081, waiting to be archived — `note`
