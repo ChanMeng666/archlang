@@ -210,7 +210,9 @@ coordinator's own notes (merging, registries, browser and social automation, the
   included**: push such a repository with a bare `git -C <path> push` (its upstream is `main`), and
   `pull --rebase` first, since other sessions push it too. Do not narrow the rule by path: a path list
   was tried and leaked (a worktree outside the repo, `..`, `$PWD`, letter case, an option before
-  `push`; `\*` in a rule is a literal asterisk). GitHub has no branch protection behind it.
+  `push`; `\*` in a rule is a literal asterisk). GitHub branch protection is the backstop: `main` takes changes only
+  through a PR with the required checks green and up to date, and the rule binds admins too (`enforce_admins`),
+  so no token can push `main` directly or merge past CI.
 
 - **`npm run size:embed` in a `.claude/worktrees/*` checkout also needs `playground\node_modules` junctioned to
   the primary's**: the root hoists `vite` 6 (vitepress's scoped override) and the playground needs 8; without it
