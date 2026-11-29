@@ -1096,7 +1096,7 @@ describe("each criterion's acceptance line (design §3)", () => {
         [3000, 4000],
         [4000, 3000],
       ];
-      for (const grade of ["", " advisory"]) {
+      for (const grade of ["", " soft", " advisory"]) {
         const broken = taste(
           flat(turned, [`keep equal width r_bed1 r_bed2${grade}`, `keep equal depth r_bed1 r_bed2${grade}`]),
         );
@@ -1206,6 +1206,112 @@ describe("each criterion's acceptance line (design §3)", () => {
         "door id=dk2 between lande and k2 at center width 800",
       ]);
       expect(crit(taste(wings), "R39").reason).toBe("home-unclear");
+    });
+
+    /** A plan of storeys, each its room lines, `walls from rooms` added to each. */
+    const storeys = (...levels: string[][]): string =>
+      [
+        'plan "Storeys" {',
+        "  units mm",
+        "  grid 100",
+        ...levels.flatMap((lines, i) => [
+          `  level ${i + 1} "Storey ${i + 1}" {`,
+          ...lines.map((l) => `    ${l}`),
+          "    walls from rooms exterior 200 partition 100",
+          "  }",
+        ]),
+        "}",
+      ].join("\n");
+    const ground = (stair: boolean): string[] => [
+      'room id=hall at (0,0) size 2400x6000 label "Hall" uses hall',
+      'room id=liv at (2400,0) size 9600x6000 label "Living / Kitchen" uses living kitchen',
+      "door id=front on hall.top at center width 900",
+      "door id=d_liv between hall and liv at 5000 from start width 900",
+      ...(stair ? ["stair id=s1 at (200,1500) size 900x3000 dir up"] : []),
+    ];
+    const beds = [
+      'room id=land at (0,0) size 2400x6000 label "Landing" uses circulation',
+      'room id=b1 at (2400,0) size 4800x3000 label "Bedroom 1" uses bedroom',
+      'room id=b2 at (2400,3000) size 4800x3000 label "Bedroom 2" uses bedroom',
+      "door id=d1 between land and b1 at center width 800",
+      "door id=d2 between land and b2 at center width 800",
+    ];
+    const down = "stair id=s1 at (200,1500) size 900x3000 dir down";
+    it("a sleeping floor needs a stair or lift stopping inside the bedrooms' home", () => {
+      // b3: the stair from the hall arrives on the landing, a room of the bedrooms' home.
+      expect(crit(taste(storeys(ground(true), [...beds, down])), "R39").score).toBe(0);
+      // b2: no stair at all, the first floor entered by its own door: a duplex flat, or a house?
+      const noStair = storeys(ground(false), [...beds, "door id=up_front on land.left at center width 900"]);
+      expect(crit(taste(noStair), "R39").reason).toBe("home-unclear");
+      // f2: the stair arrives on a landing with a study; the bedrooms are a lodgers' wing off their own
+      // lobby and door, which the stair does not reach.
+      const lodgers = storeys(ground(true), [
+        'room id=land at (0,0) size 2400x6000 label "Landing" uses circulation',
+        'room id=study at (2400,0) size 2400x6000 label "Study" uses office',
+        'room id=b1 at (4800,0) size 4800x3000 label "Room 1" uses bedroom',
+        'room id=b2 at (4800,3000) size 4800x3000 label "Room 2" uses bedroom',
+        'room id=lobby at (9600,0) size 2400x6000 label "Lodgers Lobby" uses circulation',
+        "door id=d_study between land and study at center width 800",
+        "door id=d1 between lobby and b1 at center width 800",
+        "door id=d2 between lobby and b2 at center width 800",
+        "door id=lodgers on lobby.right at center width 900",
+        down,
+      ]);
+      expect(crit(taste(lodgers), "R39").reason).toBe("home-unclear");
+    });
+
+    it("a sleeping floor needs at most one kitchen on the other storeys (the arm otherKitchens <= 1)", () => {
+      // c3: two kitchens on the storeys below (two flats?): the arm `otherKitchens <= 1`.
+      const twoBelow = storeys(
+        ground(true),
+        [
+          'room id=land1 at (0,0) size 2400x6000 label "Landing" uses circulation',
+          'room id=liv1 at (2400,0) size 9600x6000 label "Living / Kitchen" uses living kitchen',
+          "door id=d_liv1 between land1 and liv1 at 5000 from start width 900",
+          down,
+          "stair id=s2 at (1300,1500) size 900x3000 dir up",
+        ],
+        [...beds, "stair id=s2 at (1300,1500) size 900x3000 dir down"],
+      );
+      expect(crit(taste(twoBelow), "R39").reason).toBe("home-unclear");
+    });
+
+    it("a sleeping floor needs a storey with no day room of its own (the arm one.dayRooms === 0)", () => {
+      // m9: the storey has a day room of its own, a family room the bedrooms do not reach: the arm
+      // `one.dayRooms === 0`.
+      const family = storeys(ground(true), [
+        ...beds,
+        'room id=fam at (7200,0) size 4800x6000 label "Family Room" uses living',
+        down,
+      ]);
+      expect(crit(taste(family), "R39").reason).toBe("home-unclear");
+    });
+
+    it("a suite that is a bedroom and a sitting room, as large as the largest bedroom, is not judged", () => {
+      const suite = (w: number): string =>
+        [
+          'plan "Suite" {',
+          "  units mm",
+          "  grid 100",
+          '  room id=k0 at (-3000,0) size 3000x6000 label "Kitchen / Dining" uses kitchen dining',
+          '  room id=hall at (0,0) size 1500x6000 label "Hall" uses hall',
+          '  room id=b1 at (1500,0) size 3500x3000 label "Bedroom 1" uses bedroom',
+          '  room id=b2 at (1500,3000) size 3500x3000 label "Bedroom 2" uses bedroom',
+          `  room id=suite at (5000,0) size ${w}x6000 label "Main Suite" uses bedroom living`,
+          "  walls from rooms exterior 200 partition 100",
+          "  door id=front on hall.top at center width 900",
+          "  door id=dk0 between hall and k0 at center width 900",
+          "  door id=d1 between hall and b1 at center width 800",
+          "  door id=d2 between hall and b2 at center width 800",
+          "  door id=d_suite between b1 and suite at center width 800",
+          "}",
+        ].join("\n");
+      // m7: the suite (5000 x 6000) is larger than either bedroom: it may be the main bedroom.
+      const big = taste(suite(5000));
+      expect(crit(big, "R39").reason).toBe("mixed-bedroom");
+      expect(big.coverage.skipped).toContainEqual({ criterion: "R39", reason: "mixed-bedroom", room: "suite" });
+      // A suite smaller than the bedrooms leaves the two equal bedrooms to be read.
+      expect(crit(taste(suite(1500)), "R39").score).toBe(0);
     });
 
     it("bedrooms on two storeys, a non-residential plan, a single bedroom, no doors: not judged", () => {

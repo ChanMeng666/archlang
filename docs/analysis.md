@@ -1575,7 +1575,7 @@ ramp anchor.
 | R18 shape regularity | geometry | per bedroom, bath or kitchen, floor area ÷ the area of its minimum enclosing rectangle (a circle is skipped) | 0.75 → 0.9 | Alexander 191 [V]; ResPlan rectangularity p10 [prior] |
 | R20 wet stacking | zoning | on two or more storeys with a bath or WC, the share of those rooms whose floor overlaps, in plan, by more than 1 mm across, one on the nearest storey above or below that has one (read from the shapes, exactly, never the boxes; touching is never stacked; an overlap of 1 mm or less at a polygon's inside corner can read either way; a utility room is not read; one storey is not judged) | 0 → 1 | Scottish Government, *Conversion of traditional buildings: guidance*, 3.12.4 [V] |
 | R38 entrance room | circulation | the room the main entrance opens into, one door in: 0 when it is a living, dining or kitchen room with no entry, hall or circulation use, else 1 (which doors are read: see below; a room written `uses living entry` is an entrance room; a plan with no living, dining or kitchen room, and a studio whose one habitable room on any storey is the room entered, are not judged; homes only) | — | Alexander, *A Pattern Language*, 130 [V] |
-| R39 bedroom hierarchy | geometry | per home of two bedrooms or more (the rooms reached from one another without going outside), 1 when its largest bedroom, by net floor area, is larger than each other one, 0 when another has the same net area as printed, to 0.01 m², or is a rectangle drawn alike (the same width and depth, either way round); no ratio and no bedroom size is used; bedrooms kept the same size by `keep equal width` and `keep equal depth` that hold are not judged; a plan whose bedrooms stand on more than one storey, or where a bedroom's home has no living, dining or kitchen room or has two kitchens, is not judged; homes only | 0 → 1 | Technical housing standards – nationally described space standard, 10(e) [V]: one double bedroom at least 2.75 m wide, every other at least 2.55 m; that the plan draws one larger is ArchLang's own reading |
+| R39 bedroom hierarchy | geometry | per home of two bedrooms or more (the rooms reached from one another without going outside), 1 when its largest bedroom, by net floor area, is larger than each other one, 0 when another has the same net area as printed, to 0.01 m², or is a rectangle drawn alike (the same width and depth, either way round); no ratio and no bedroom size is used; bedrooms kept the same size by `keep equal width` and `keep equal depth` that hold are not judged; a plan whose bedrooms stand on more than one storey, or where a bedroom's home has no living, dining or kitchen room or has two kitchens, is not judged, but for a sleeping floor (see below); a home with a room that is a bedroom and a day room at once, as large as its largest bedroom, is not judged; homes only | 0 → 1 | Technical housing standards – nationally described space standard, 10(e) [V]: one double bedroom at least 2.75 m wide, every other double at least 2.55 m; that the plan draws one larger is ArchLang's own reading |
 
 A criterion that cannot judge (no entrance, nothing to compare, an upper storey, a building that
 reads as non-residential for R6, R11, R12, R38 and R39, a plan of one storey for R20, a front door
@@ -1616,8 +1616,8 @@ a courtyard, which is not a room.
 R39 (`A_BEDROOMS_EQUAL_SIZE`) is advice about a home's bedrooms, not a defect: two bedrooms of
 one size are legal, and `lint` never reports them. Its source is the nationally described space
 standard, 10(e): one double bedroom must be at least 2.75 m wide and every other double at least
-2.55 m, so the standard recognises a principal bedroom. Whether the plan draws one bedroom larger
-than the rest is ArchLang's own reading of that: the standard sets least widths only, and a home
+2.55 m. That the standard so recognises a principal bedroom, and that the plan should draw one
+bedroom larger than the rest, is ArchLang's own reading: the standard sets least widths only, and a home
 whose doubles are all 2.75 m wide meets it. So R39 judges only whether the largest bedroom is
 larger than the others. The standard gives no ratio, and its least areas (10(c) and (d): 7.5 m²
 for a single bedroom, 11.5 m² for a double) need the bedspaces, which a plan does not say; so no
@@ -1629,8 +1629,13 @@ wall). A home is read from the storey as the rooms reached from one another with
 so the houses of a terrace are judged apart. The plan is not judged (`home-unclear`) when a
 bedroom's home has no living, dining or kitchen room (a bedroom wing entered from the garden or by
 its own stair, a bedroom with no door) or has two kitchens (two flats off a common corridor drawn
-inside the building); a storey of bedrooms with no day room at all whose bedrooms are one home is
-read as the sleeping floor of the house below. Bedrooms that are meant to match (a house share,
+inside the building). The one exception is a sleeping floor, read as the bedrooms of the house
+below when all of these hold: the storey has no living, dining or kitchen room at all; its bedrooms
+are one home; a stair or lift stops in a room of that home (`describe().verticals[].room` on that
+storey, so the stair arrives inside it); the plan has a living, dining or kitchen room on another
+storey; and those other storeys have at most one kitchen. A home that has a room which is a bedroom
+and a day room at once (`uses bedroom living`, a suite with its sitting room), as large as its largest
+bedroom or larger, is not judged either (`mixed-bedroom`): that room may be the main bedroom. Bedrooms that are meant to match (a house share,
 two main bedrooms) say so with `keep equal width` and `keep equal depth` naming them, by one
 statement or a chain; only keeps that hold are read, so a broken keep of any grade does not
 silence the advice. That home is then not judged (`kept-equal`). A plan whose bedrooms stand on

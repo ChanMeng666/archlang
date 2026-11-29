@@ -26,7 +26,7 @@
  * not move: 6,500,000 is 1,024 times the new maximum. Re-measured with R39 (the bedroom hierarchy,
  * product-roadmap RM9.21): {@link MEASURED_MAX} is 6,486, still on `terrace-row` (R39 costs 141 there:
  * the rooms twice, and on its one storey of bedrooms the homes, walked over its inside edges, the names
- * and the scans of its bedrooms); `hillside-villa` charges 6,448 and `library` 6,318. The budget did
+ * and the scans of its bedrooms); `hillside-villa` charges 6,449 and `library` 6,318. The budget did
  * not move: 6,500,000 is 1,002 times the new maximum, so the next criterion's cost has almost no room
  * under the 1,000-times rule. If the corpus grows a plan that charges more,
  * this test names it: re-measure, and raise the budget only with the new measurement recorded here

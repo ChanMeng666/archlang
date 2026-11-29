@@ -155,7 +155,7 @@ export const TASTE_ADVICE: readonly TasteAdviceRow[] = [
     subscore: "geometry",
     code: "A_BEDROOMS_EQUAL_SIZE",
     source:
-      "Technical housing standards – nationally described space standard (2015), 10(e) (one double bedroom at least 2.75 m wide, every other double at least 2.55 m: the standard recognises a principal bedroom); that the plan should draw one bedroom larger than the rest is ArchLang's own reading",
+      "Technical housing standards – nationally described space standard (2015), 10(e) (one double bedroom at least 2.75 m wide, every other double at least 2.55 m); ArchLang's own reading: the standard recognises a principal bedroom, so the plan should draw one bedroom larger than the rest",
     verified: "V",
     asks: "a home's largest bedroom larger than each of its other bedrooms",
   },
