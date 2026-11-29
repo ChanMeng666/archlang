@@ -1575,10 +1575,11 @@ ramp anchor.
 | R18 shape regularity | geometry | per bedroom, bath or kitchen, floor area ÷ the area of its minimum enclosing rectangle (a circle is skipped) | 0.75 → 0.9 | Alexander 191 [V]; ResPlan rectangularity p10 [prior] |
 | R20 wet stacking | zoning | on two or more storeys with a bath or WC, the share of those rooms whose floor overlaps, in plan, by more than 1 mm across, one on the nearest storey above or below that has one (read from the shapes, exactly, never the boxes; touching is never stacked; an overlap of 1 mm or less at a polygon's inside corner can read either way; a utility room is not read; one storey is not judged) | 0 → 1 | Scottish Government, *Conversion of traditional buildings: guidance*, 3.12.4 [V] |
 | R38 entrance room | circulation | the room the main entrance opens into, one door in: 0 when it is a living, dining or kitchen room with no entry, hall or circulation use, else 1 (which doors are read: see below; a room written `uses living entry` is an entrance room; a plan with no living, dining or kitchen room, and a studio whose one habitable room on any storey is the room entered, are not judged; homes only) | — | Alexander, *A Pattern Language*, 130 [V] |
+| R39 bedroom hierarchy | geometry | per home of two bedrooms or more (the rooms reached from one another without going outside), 1 when its largest bedroom, by net floor area, is larger than each other one, 0 when another has the same net area as printed, to 0.01 m², or is a rectangle drawn alike (the same width and depth, either way round); no ratio and no bedroom size is used; bedrooms kept the same size by `keep equal width` and `keep equal depth` that hold are not judged; a plan whose bedrooms stand on more than one storey, or where a bedroom's home has no living, dining or kitchen room or has two kitchens, is not judged, but for a sleeping floor (see below); a home with a room that is a bedroom and a day room at once, as large as its largest bedroom, is not judged; homes only | 0 → 1 | Technical housing standards – nationally described space standard, 10(e) [V]: one double bedroom at least 2.75 m wide, every other double at least 2.55 m; that the plan draws one larger is ArchLang's own reading |
 
 A criterion that cannot judge (no entrance, nothing to compare, an upper storey, a building that
-reads as non-residential for R6, R11, R12 and R38, a plan of one storey for R20, a front door
-that cannot be named for R38) says so with
+reads as non-residential for R6, R11, R12, R38 and R39, a plan of one storey for R20, a front door
+that cannot be named for R38, bedrooms on more than one storey for R39) says so with
 `assessable: false` and a `reason`, and is left out of the total, never counted as a pass;
 `coverage.weight` says how much of the profile was judged. A criterion below 1 carries an
 `A_*` advice code. Rooms are named by label in `message`; ids appear only in
@@ -1612,6 +1613,34 @@ it "also serves as an entry". The uses decide: a room labelled "Entry / Living" 
 door, which is part of that room; and outdoor ground in front of the door, such as a porch deck or
 a courtyard, which is not a room.
 
+R39 (`A_BEDROOMS_EQUAL_SIZE`) is advice about a home's bedrooms, not a defect: two bedrooms of
+one size are legal, and `lint` never reports them. Its source is the nationally described space
+standard, 10(e): one double bedroom must be at least 2.75 m wide and every other double at least
+2.55 m. That the standard so recognises a principal bedroom, and that the plan should draw one
+bedroom larger than the rest, is ArchLang's own reading: the standard sets least widths only, and a home
+whose doubles are all 2.75 m wide meets it. So R39 judges only whether the largest bedroom is
+larger than the others. The standard gives no ratio, and its least areas (10(c) and (d): 7.5 m²
+for a single bedroom, 11.5 m² for a double) need the bedspaces, which a plan does not say; so no
+size is used, a main bedroom 1 m² larger passes, and the advice never names an area to make any
+bedroom. "The same size" is the same net area as `describe()` prints it, to 0.01 m² (two areas
+that print alike are equal), or two rectangles drawn alike, of the same width and depth either way
+round, whose net areas differ only by the walls round them (a corner room has a second outside
+wall). A home is read from the storey as the rooms reached from one another without going outside,
+so the houses of a terrace are judged apart. The plan is not judged (`home-unclear`) when a
+bedroom's home has no living, dining or kitchen room (a bedroom wing entered from the garden or by
+its own stair, a bedroom with no door) or has two kitchens (two flats off a common corridor drawn
+inside the building). The one exception is a sleeping floor, read as the bedrooms of the house
+below when all of these hold: the storey has no living, dining or kitchen room at all; its bedrooms
+are one home; a stair or lift stops in a room of that home (`describe().verticals[].room` on that
+storey, so the stair arrives inside it); the plan has a living, dining or kitchen room on another
+storey; and those other storeys have at most one kitchen. A home that has a room which is a bedroom
+and a day room at once (`uses bedroom living`, a suite with its sitting room), as large as its largest
+bedroom or larger, is not judged either (`mixed-bedroom`): that room may be the main bedroom. Bedrooms that are meant to match (a house share,
+two main bedrooms) say so with `keep equal width` and `keep equal depth` naming them, by one
+statement or a chain; only keeps that hold are read, so a broken keep of any grade does not
+silence the advice. That home is then not judged (`kept-equal`). A plan whose bedrooms stand on
+more than one storey is not judged (`no-dwelling`) until dwellings are declared.
+
 **The validity cap.** While default-profile `lint` reports a warning from a *validity* rule,
 the total is capped at 0.5 (`capped: true`, the value before the cap in `uncapped`), so a plan
 with a defect never scores above 0.5. Every lint rule declares its layer: the annotation rules
@@ -1626,18 +1655,18 @@ A hall → bath → bedroom → living chain, abridged to its first criterion:
   "profile": "generic",
   "ok": true,
   "score": 0.5,
-  "uncapped": 0.7431,
+  "uncapped": 0.7483,
   "capped": true,
   "validity": { "pass": false, "warnings": 6,
                 "codes": ["W_ROOM_NO_FIXTURE", "W_CIRCUITOUS_PATH", "W_ROOM_VIA_PRIVATE"],
                 "drafting": { "warnings": 0, "codes": [] } },
   "advisory": [],
   "coverage": { "rooms": 5, "classified": 5, "unclassified": [],
-                "weight": { "assessable": 11, "total": 13 },
+                "weight": { "assessable": 12, "total": 14 },
                 "skipped": [{ "criterion": "R6", "reason": "too-few-items" },
                             { "criterion": "R20", "reason": "too-few-items" }] },
   "subscores": { "circulation": 0.5556, "zoning": 0.5, "light": 1,
-                 "geometry": 0.9167, "furnishing": null, "facade": null },
+                 "geometry": 0.9375, "furnishing": null, "facade": null },
   "criteria": [
     { "id": "R3", "name": "intimacy-gradient", "subscore": "zoning", "kind": "taste",
       "weight": 1, "assessable": true, "measured": { "num": 1, "den": 2 }, "score": 0.5,
