@@ -1219,6 +1219,122 @@ npm 已发布 SLSA provenance（`npm view @chanmeng666/archlang@<version> dist.a
 
 **不许：** 把试验构建合进 `main`；在没有通过之前写“托管服务器出 PDF”。
 
+### 竞品试用第 3 轮带出的卡（2026-11-30 加；证据、对照今天代码的核对与读法见 [`2026-11-competitor-trials-cycle3.md`](2026-11-competitor-trials-cycle3.md)）
+
+九张卡都是 `todo`，没排期；排期按 `handoff.md` §2 与 `v3.md` §3，所有者决定。"建议优先级"是协调者的建议，不是裁定；需要所有者先定的点列在那份文档的 §5。复现都在 npm 1.69.0 与 `main@30c6019c` 上做过。
+
+### RM9.41 · 没有 `paper` 时不印假比例（出自竞品试用第 3 轮；建议 P1） — `todo` · 1 日 · opus · 依赖无
+
+**现象：** 写了 `scale 1:50`、没写 `paper` 的平面，PDF 按 1 mm 对 1 pt 出页（标准 12 × 8 m brief 是 16,348 × 12,348 pt，真实比例约 1:2.835），页面上却印着 `SCALE 1:50`；SVG 同样（没有 `width`/`height`，`viewBox` 以毫米计）。没有任何诊断，`summary.scale` 报 `"1:50"`，`describe().sheet` 为 `null`。下游的量测工具与 AI 导入读图上的比例：按 1:50 去量，长度错约 17.6 倍，面积错约 311 倍（证据文档 §1 第 1 条、§2.1）。
+
+**复现：** 标准 brief（证据文档 §2 开头）`archlang compile brief.arch -f pdf -o brief.pdf --json`；读 PDF 的 MediaBox 与文字层。加 `paper A3 landscape` 后页面是 A3、比例为真。
+
+**机理：** `src/chrome-layout.ts` 的 `titleRows()` 只要有 `scale` 就推 SCALE 行，不看 `paper`；`src/export/pdf.ts` 第 16–18 行没有图幅时 1 mm 当 1 pt。
+
+**内容（建议做法，所有者可改）：**
+- 没有 `paper` 时，SCALE 行的值印 "NOT TO SCALE"（走 `src/sheet-text.ts` 的词表），比例尺照旧（它按模型单位画，自洽）。
+- 一条起草层警告（ADR 0032 允许起草层 lint 读图纸），例如 `W_SCALE_WITHOUT_PAPER`：说明写了 `scale` 却没有 `paper`，图纸不是按这个比例画的；`fix` 指向 `paper A3`（或 `archlang finish`，它会补 `paper`）。入错误目录，`explain` 能查。
+- `compile --json` 的 `summary` 增加一个只增不改的字段说明比例是否为真（例如 `scale_true: false`），或在 `summary.scale` 旁说明；以 `compat-check` 为准。
+- 备选（不在本卡）：没有 `paper` 时按比例自动选最小能放下的标准图幅。字节影响更大，要所有者决定。
+
+**证明：**
+- 先红后绿的测试：对每个写了 `scale 1:N` 的示例，PDF 上若印 `1:N`，则页面的 pt/mm 等于 72 ÷ 25.4 ÷ N（误差 0.1 % 以内）；否则印 "NOT TO SCALE"。
+- 字节同一性扫描（`docs/testing.md` §5）：只有写了 `scale`、没写 `paper` 的平面移动（今天的示例是 9 个：garden-loft、hexagon-pavilion、imports、parametric、relational、remodel、studio、themed、two-bed），只动 SVG/PDF 与新警告；`describe()` 不动，`lint()` 只多出这条起草层警告。
+- 技能与 spec 第 65 行的说法同步（"Without it `scale` is just a title-block row" 改成与新行为一致），按 RM-D99 的口径处理 spec 字数上限。
+
+**不许：** 没有 `paper` 时悄悄换比例或缩放图形；删掉比例尺；把新警告设成 `E_*`；改有 `paper` 的平面的任何字节。
+
+### RM9.42 · 墙越出建筑、门洞比宿主墙长：点名的诊断（出自竞品试用第 3 轮；建议 P1） — `todo` · 1.5 日 · opus · 依赖无
+
+**现象（证据文档 §2.2）：**
+- 隔墙与门移到 x = −4000（建筑外 4 m）：`ok: true`，诊断只报后果（`W_ROOM_DISCONNECTED` ×2、`W_BOUNDARY_NO_WALL`），没有一条说这道墙在建筑外，也没有一条说门开在建筑外的墙上。房间越出外墙已经有 `W_ROOM_OUTSIDE_SHELL`（P1 里报了 7.2 m²、最多 900 mm），墙没有对应的规则。
+- 20000 mm 的门开在 8000 mm 的隔墙上：`ok: true`，只有 `W_LEAF_TOO_WIDE` 与 `W_OPENING_AT_JUNCTION`；没有一条说门洞比宿主墙长、最多能开多宽。
+
+**内容：**
+- 先确认今天的规则确实不覆盖（对照 `W_ROOM_OUTSIDE_SHELL`、`W_DOOR_OFF_WALL`、`W_OPENING_OFF_WALL`、`E_OPENING_NIB`），再加两条 `W_*`：一道墙（或它的一段）完全在建筑外壳以外且不属于 `outdoor`/`fence`/`site` 这类本来就在外面的东西；一个门洞的跨度超出宿主墙段的长度。消息带数字：墙离外壳多远；门洞多宽、宿主墙多长、按 `E_OPENING_NIB` 的规则最多能开多宽（"最近的有效值"）。
+- 走规则卡门禁（`README.md` 原则 10 与语料 `lint()` 影响清单）。
+
+**证明：** 先红后绿的测试（两个探针平面）；示例语料与 HABS 基准的 `lint()` 影响逐个列出，零误报才合并；`compile()`/`describe()` 字节不动。
+
+**不许：** 设成 `E_*`（今天能编译的平面会失败，属于 RM-D16 的 2.0 一桶，要所有者定）；夹值或自动改尺寸；为外面本来就该有的东西（围栏、室外地面、场地边界）报警。
+
+### RM9.43 · 改之前先查：编辑技能在检查不过时停下，`compile --strict`（出自竞品试用第 3 轮；建议 P1） — `todo` · 1 日 · sonnet · 依赖 RM9.42 只在措辞上；MCP 一半依赖 AF25
+
+**现象（证据文档 §2.2、§2.3）：** CLI 已能在落盘前比较（`impact --against`、`--lock`、`--expected-hash`），编辑技能第 2、8 步也用它们；但 (1) 技能没说检查显示新增的有效性警告时该怎么办；(2) MCP 没有 `impact`（AF25 `todo`），只用托管服务器的代理没法先查；(3) `compile` 遇到警告照样退出 0 并写出 SVG/DXF/PDF，没有 `--strict`（`compile --strict` 退出 3），只有 `validate` 有。
+
+**内容：**
+- `skills/archlang-edit-plan/SKILL.md`：在第 2 步与第 8 步之间写明，如果 `impact` 的 `broke` 里有因这次编辑新增的有效性警告（房间进不去、越出建筑、门洞超长、无主楼面），就不要把副本写回 `plan.arch`；告诉用户数字（哪一条、差多少）和最近的有效改法，由用户决定。总技能 `skills/archlang/SKILL.md` 的编辑段落指向同一条。
+- `compile` 加 `--strict`（与 `validate --strict` 同义：有警告就退出 2 且不写文件），MCP `compile` 加可选的 `strict`；默认不变。
+- AF25 做 `impact` 时，MCP 工具描述里写明"先查后落盘"的用法；本卡不加 MCP 工具。
+
+**证明：** 技能改动按 RM9.19/RM9.24 的做法跑技能测试（技能文字的钉子）；`compile --strict` 的先红后绿测试（P3 探针退出 2、不写文件；干净的平面退出 0、字节与不加时相同）；`manifest.ts` 与生成的 `docs/cli-reference.md` 同步；`compat-check` 通过（只增不改）。
+
+**不许：** 改 `compile` 的默认退出码；让技能自己挑一个"最近的有效改法"去落盘；放宽任何诊断。
+
+### RM9.44 · 用户跳过矛盾时什么都不改（出自竞品试用第 3 轮；建议 P2） — `todo` · 0.5 日 · sonnet · 依赖无（只改技能文字）
+
+**现象（证据文档 §1 第 3 条、§2.4）：** brief-to-plan 技能第 31 行已有"两个要求不能同时满足时停下来说明是哪两个"；编辑技能没有。竞品的反例是：问了"6 m + 7 m 放不进 12 m，改哪个"，用户点跳过后仍按推荐项把建筑加长到 13 m。
+
+**内容：** 在 `skills/archlang-edit-plan/SKILL.md` 加一条：编辑请求与平面矛盾（数字加不起来、越出外包、门洞放不下）时，停下，说明是哪两个数、差多少，给出选项；用户不选、跳过或没有回答时，不改任何东西，在报告里把这个矛盾列为未决。总技能的相应段落一致。
+
+**证明：** 技能测试钉住这条措辞；技能字数上限按现行规则。
+
+**不许：** 替用户选默认项；把矛盾静默地"修好"。
+
+### RM9.45 · 面积口径写在标签、`takeoff`、DXF 与摘要上（出自竞品试用第 3 轮；建议 P2） — `todo` · 1.5 日 · opus · 依赖无
+
+**现象（证据文档 §2.5）：** 默认的房间标签印 `36.0 m²`（轴线面积），不写口径；`takeoff` 的 rooms 表只有 `area_net_m2` 33.93，没有轴线面积列；DXF 文字 `36.0 m²` 不写口径；`compile --json` 的 `summary.caption` 写 "Bedroom (36 m²)"。只有写了 `schedule rooms net`（标签印 "33.9 m² net"）或房间表（表头写 CENTRELINE / NET）时才有口径。同一张图，图上 36.0、`takeoff` 33.93，读者看不出为什么。
+
+**内容（分开做，前三项只增不改）：**
+1. `takeoff` 的 rooms 表加 `area_centreline_m2` 列（csv 与 md 一起），与图上的默认标签对得上。
+2. `summary.caption` 与 MCP 的结果文字在面积后写口径（"36 m² to wall centrelines"），以 `compat-check` 为准。
+3. DXF 的房间面积文字写口径，或在 DXF 里加一行图纸说明。
+4. 图纸上：默认标签印轴线面积时，在图纸说明或标题栏写一行"Areas to wall centrelines"，或者让默认标签带后缀。这一项会移动大多数示例的 SVG，默认怎么印要所有者定。
+
+**证明：** 每一项先红后绿的测试；1–3 项对示例语料的 SVG 字节不动；第 4 项按字节同一性扫描列出移动的文件。`describe()` 不动（它已经给两种口径）。
+
+**不许：** 改面积的算法或 `area_m2`/`net_area_m2` 的含义；改 ADR 0027 的口径；把默认标签悄悄换成净面积。
+
+### RM9.46 · `impact` 的结构化面积增减，作为可审提案的数据（出自竞品试用第 3 轮；建议 P2） — `todo` · 1 日 · opus · 依赖无；MCP 一半随 AF25
+
+**现象（证据文档 §1 第 5 条、§2.3）：** `impact` 已在文字里说 "room r_bed resized (36 m² → 48 m²; right edge +1500 mm)"，但 `changed[]` 的 JSON 只有 `detail` 字符串，没有结构化的面积前后值与净面积；下游（playground、代理、编辑器里的"接受 / 拒绝"）只能解析文字。
+
+**内容：** `impact --json` 的每个变化的房间加只增不改的字段：`area_m2 { before, after, delta }` 与 `net_area_m2 { before, after, delta }`，以及 `totals` 的前后值；RM2.2（`arch diff`）做时共用同一词表。出处（是人还是代理改的）不进 `.arch`，属于下游应用。
+
+**证明：** 先红后绿的测试（P1 探针：卧室 36 → 48、起居 60 → 56）；`impact` 的文字输出字节不动；`manifest.ts` 的输出说明与 `docs/cli-reference.md` 同步；`compat-check` 通过。
+
+**不许：** 改 `impact` 现有字段；在 `.arch` 里加作者或时间。
+
+### RM9.47 · DXF 每个房间一条闭合多段线（出自竞品试用第 3 轮；建议 P3） — `todo` · 1 日 · opus · 依赖无
+
+**现象（证据文档 §2.6）：** 标准 brief 的 DXF 把两个房间的边界画成 `A-FLOR` 层上 8 条散的 `LINE`，没有闭合多段线；量测工具与估算软件要逐条拼才能得到房间面积。
+
+**内容：** 每个房间加一条闭合 `LWPOLYLINE`（轴线边界，另一层放净边界可选），放在单独的层（按 AIA 层名取一个面积层，例如 `A-AREA`，层名由评审定），图元带房间 id 与名称（XDATA 或同层文字）；现有的 `A-FLOR` 线保留。
+
+**证明：** ezdxf 读回的测试：每个房间恰好一条闭合多段线，面积等于 `describe()` 的 `area_m2`（与 `net_area_m2`，若出净边界）；DXF 的其余图元字节不动；`toDxf` 的金标按新增图元重取并在 PR 里说明。
+
+**不许：** 删除或改动现有的 `A-FLOR` 线与其他层；改 `describe()`。
+
+### RM9.48 · `takeoff` 按拆改状态分行（拆除清单）（出自竞品试用第 3 轮；建议 P3） — `todo` · 0.5 日 · sonnet · 依赖无
+
+**现象（证据文档 §2.7）：** 墙写了 `status demolish` 后，`takeoff` 的 walls 表把它整行丢掉，拆除的长度不出现在任何地方；`status existing|new` 也不分行。
+
+**内容：** walls 表在平面写过 `status` 时加一列 `status`（或按状态分组），拆除的墙单独成行；没有写 `status` 的平面输出字节不变。
+
+**证明：** 先红后绿的测试（标准 brief 的隔墙改成 `status demolish`：多出一行 partition、demolish、8000）；示例语料里没写 `status` 的平面 `takeoff` 字节不动，`remodel.arch` 的变化列出。
+
+**不许：** 改墙长的量法；让拆除的墙重新进入 `describe()` 的墙列表或面积。
+
+### RM9.49 · playground 旋钮可输入精确值，并显示面积增减（出自竞品试用第 3 轮；建议 P3） — `todo` · 1 日 · sonnet · 依赖 RM9.46（面积增减）
+
+**现象（证据文档 §2.8）：** 旋钮只有 `input type="range"` 加读数，不能直接输入一个精确值；读数显示旋钮的值，不显示这次改动让各房间的面积变了多少。
+
+**内容：** 每个旋钮旁加一个数字输入（同样的 `min`/`max`/`step`，越界时显示边界并拒绝，不夹值）；拖动或输入后，在读数里显示受影响房间的面积增减（来自 RM9.46 的字段）。
+
+**证明：** playground e2e：输入 4500 后与拖到 4500 的平面字节相同；越界值被拒并显示边界；面积增减与 `impact --set` 的结果一致；启动 chunk 预算不变（`e2e/startup-chunks.baseline.json`）。
+
+**不许：** 静默夹值；把编辑器或编译器搬进启动 chunk；控件数超过 view mode 的上限（`.claude/rules/sites.md`）。
+
 ---
 
 ## 等待触发（不排期）
