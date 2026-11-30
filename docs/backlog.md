@@ -314,6 +314,50 @@ Node from both `dist/assets` and the repo source. Candidate shapes: the relative
 form is statically visible; prove the folded output with a test on the built `dist/`, not on `src/`.
 **Consumer:** ArchCanvas consumes the fixed version; no workaround there.
 
+## Found in the buildwithclaude review (2026-11-28)
+
+Two follow-up suggestions from davepoon's review of the ArchLang plugin listing, merged as
+[davepoon/buildwithclaude#871](https://github.com/davepoon/buildwithclaude/pull/871) on 2026-11-28
+(comment: [issuecomment-7236555341](https://github.com/davepoon/buildwithclaude/pull/871#issuecomment-7236555341)).
+He checked `plugins/archlang` at `50b5ac2`. Neither suggestion blocked the merge.
+
+### SK.1 · Pin the CLI version in the Claude skills — `todo`
+
+**Observed** ([davepoon's review](https://github.com/davepoon/buildwithclaude/pull/871#issuecomment-7236555341)
+of buildwithclaude#871, 2026-11-28): "Pin the CLI in the skills:
+`npx -y @chanmeng666/archlang@1.68.2` rather than the floating latest."
+
+All five skills (`skills/*/SKILL.md`) tell the agent to run `npx -y @chanmeng666/archlang` with no
+version. A later, incompatible CLI can change what a skill expects. He named 1.68.2 because that
+was the plugin commit's version; do not leave that literal in the files.
+
+**Hypothesis.** Pin at generate-or-release time from the package version (AGENTS.md: versions come
+from npm/tags, never a hand-written doc). The shape is `npx -y @chanmeng666/archlang@<version>`.
+Related residue: SR.32 item 4 (the `compatibility` line and docs-flags) and RM9.26 (README wording,
+already shipped as #1066).
+
+**Gate:** every skill invocation of the CLI is pinned; the pin is derived, not retyped; skill tests
+and `check:quick` stay green. **Size:** S.
+
+### SK.2 · `archlang-export` should ask before adding `--install` — `todo`
+
+**Observed** (same review): "`archlang-export` adds `--install` by default for PDF/PNG. That runs
+`npm install` in the user's current directory, so it would be nicer to ask first."
+
+`skills/archlang-export/SKILL.md` puts `--install` on the happy-path compile commands for PDF and
+PNG (step 4). `--install` is the CLI's opt-in that runs the package manager in `cwd` (npm
+`install` or yarn `add`) for a missing optional render dependency (`@resvg/resvg-js` or `pdfkit`)
+and retries (`src/cli/serialize.ts`, `autoInstall`). SVG and DXF need no optional deps.
+
+**Hypothesis.** The skill should add `--install` only after the user agrees, because it writes
+packages into the current folder. If they decline, keep a path: SVG or DXF, or a later retry.
+The skill already has a "missing optional package: repeat with `--install`" fallback; use that
+after consent, not as the default. The umbrella `skills/archlang/SKILL.md` also mentions
+`--install` on preview; keep the two consistent.
+
+**Gate:** the export skill's happy-path PDF/PNG commands do not include `--install` until the user
+has agreed; a declined install still has a path. Skill tests green. **Size:** S.
+
 ## Found while landing 1.68.0 (arc openings, arc rooms, telemetry; 2026-11-23)
 
 - ARC1b · The model swing of a door on an arc still comes from the tangent — done by #1027 → archived (lab)
@@ -2720,7 +2764,8 @@ Each entry is residue the coordinator carded from that session's reviews; split 
 2. `archlang explain` does not know the `A_*` codes (`A_WET_UNSTACKED`, `A_NO_ENTRANCE_ROOM`, `A_BEDROOMS_EQUAL_SIZE`).
 3. The regex at `test/docs-flags.test.ts:96` skips `@chanmeng666/archlang@<version>`.
 4. `docs-site/start.md:27` has no provenance line; the skills' `compatibility` line could carry the pinned version; at
-   ZIP build, check that the pinned archlang-3d version exists on npm.
+   ZIP build, check that the pinned archlang-3d version exists on npm. The command-level pin (every
+   skill's `npx` invocation, not just the compatibility line) is SK.1.
 5. `W_PATH_TOO_NARROW` and `W_DOOR_CLEARANCE` should cross-reference each other in their messages.
 6. #1068: the 3D command table has no structured `required` field; the OpenAI ZIP check derives required flags from
    the text `(required` in a description.
