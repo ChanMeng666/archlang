@@ -1170,6 +1170,55 @@ npm 已发布 SLSA provenance（`npm view @chanmeng666/archlang@<version> dist.a
 - 靠不画、截断、加 `W_*` 警告或对近轴墙不出尺寸链来让数字消失。
 - 改 `describe().bbox_outer` 去迁就尺寸链。
 
+### 托管导出与公开描述带出的卡（RM-D117、RM-D118，2026-11-30；计划、清点与验收清单见 [`../hosted-export.md`](../hosted-export.md)）
+
+所有者 2026-11-30 说“请你帮我做出最佳决策，然后记录下来，本次对话不做具体的开发，仅做开发规划。”，协调者据此受托裁定两件事，每条可一句话推翻：托管服务器出 DXF 下载地址（HX.1），公开描述先改成真话（HX.4）。三张卡都是 `todo`，没排日期，顺序就是门（RM-D27）；ADR 0036 的第 1 至 3 条仍是所有者没有裁定的提案。
+
+### RM9.38 · 公开描述先改成真话：不钉版本的几处（HX.4 第一步；RM-D118） — `todo` · 0.5 日 · sonnet · 依赖无（只出文档）
+
+**现象：** 几处公开描述读起来像是 MCP 工具能出 DXF 和 PDF，而两个 MCP 服务器的 `compile` 只出 `svg`、`txt`、`json`，本地的还有 `png`（2026-11-30，核心 1.69.0）。逐处清单（行号、原句、判定）在 `docs/plans/hosted-export.md` § 4.1：`packages/mcp/server.json:5`、`docs-site/mcp.md:3-5`、`.claude-plugin/marketplace.json:12`、`llms-install.md:3-4` 读起来像是；`plugins/archlang/README.md:3-4` 与 `docs-site/floor-plan-tools-for-ai-agents.md:19` 准确但含糊。
+
+**内容：**
+- 只改不钉版本的面：`docs-site/mcp.md` 第 3–5 行、`llms-install.md` 第 3–4 行，以及可选的另外两处；用计划 § 4.2 里“今天为真”那一列的措辞。
+- `.claude-plugin/marketplace.json` 第 12 行单独一个小 PR（`scripts/risk-tier.mjs` 判为高层级）。
+- 第二步不在本卡：钉版本的 `packages/mcp/server.json` 与从它复制描述的 `.mcpb` 清单随下一次发布，经 `release:pin`，发布由所有者决定；措辞已备好（计划 § 4.2 第 1 行）：只有一版，今天与 HX.1 之后都为真（97 个字符），因为 `.mcpb` 包跑的是本地 stdio 服务器，没有 DXF 链接；只讲托管服务器的事实写在只描述托管服务器的面上。
+
+**证明：** `npm run check:quick` 加 `npm run docs:build`；PR 里把每一处改前改后的句子并排写出，逐句对照计划的清点表。
+
+**不许：**
+- 在 HX.1 发出之前写“有 DXF 下载地址”。
+- 改 `server.json`、任何版本号或生成文件。
+- 把讲语言与 CLI 的页面里的“SVG、DXF 或 PDF”删掉：那些句子是真的。
+
+### RM9.39 · 托管服务器的 DXF 下载地址 `GET /dxf/<payload>`（HX.1；RM-D117） — `todo` · 3 日（±50%） · opus · 依赖 RM9.38 只在文档上（路由可先做）
+
+**目的：** 只用托管服务器的用户拿到一个 DXF 文件，不经会话、不存平面。
+
+**内容：** 仿 `/svg/<payload>`（`packages/mcp-worker/src/app.ts`，`handleSvg`）：同一 payload、同样的上限（88,406 个字符、解压至多 64 KiB）、固定版本路径与缓存与 ETag、未命中时按地址限流、有错的平面 422，只出 DXF（`toDxf`，已在打包里），响应是文件下载。URL 怎样告诉代理、层选择、内容类型与文件名、限流绑定、很长的 URL 在宿主里的表现，都是计划 § 2 的开放点，由这张卡的评审按所列证据定；`resource_link` 与 `downloadFile` 只在宿主支持查清后另开。
+
+**证明（验收清单，全文在计划 § 3）：**
+- 服务出的字节等于同一核心版本下 CLI 的 `toDxf`（金标测试，覆盖 `examples/` 和多层平面的每一层）。
+- 上限、422、缓存头、ETag、固定版本路径的行为与 `/svg/` 一致：`/svg/` 的 describe 块（`worker.test.ts` 630–771）里的 14 个测试各有一个以它命名的 `/dxf/` 测试。
+- 多层平面按层可达，结果说明共有几层。
+- 在平台上量，不只在 Node：60 KB 合成平面的响应大小与 CPU 时间落在 `cpu_ms: 5000` 之内，记录示例与该平面的 p50、p95；打包大小的变化记下来（预期为零，要核实）。
+- `scripts/compat-check.mjs` 通过（只增不改）；同一 PR 更新计划 § 3 列的十个带措辞的文件（含 `link` 描述所在的 `packages/mcp/src/tools.ts`，它两个服务器共用，托管专属的句子要逐服务器覆盖，仿 `pngUnavailable`）与 `CHANGELOG.md` 的 `[Unreleased]`。
+- 垫片版本只经 `release:pin` 随发布变，发布由所有者决定（`.claude/rules/mcp.md`）；托管 Worker 在推送 `main` 时自动部署。
+
+**不许：**
+- 给 stdio 服务器加 DXF 格式，或把 DXF 文本放进 `compile` 的结果。
+- 存平面或让 `link` 联网；改 `toDxf` 的字节。
+- 没有所有者的话就改 `cpu_ms` 或体积上限。
+
+### RM9.40 · `pdfkit` 的浏览器构建加字体在 Worker 里能不能跑：限时试验（HX.2；RM-D117） — `todo` · 0.5 日（时限 1 日） · opus · 依赖 RM9.39
+
+**问题：** `pdfkit` 的浏览器构建（`js/pdfkit.browser.mjs`，240,873 字节）加 `assets/fonts/Roboto-Regular.ttf`（515,100 字节），在 Worker 里能不能在 CPU 上限内出一份有效的 PDF，对打包大小有多大影响。现状：Worker 构建把 `pdfkit` 换成一个会抛错的模块（`packages/mcp-worker/scripts/build.mjs:71-72`）；其余未知。
+
+**内容：** 一个不进产品的试验构建，在 `wrangler dev --local` 里，字体按字节传入，跑 `one-room`、`studio`、`courtyard-house`、`hillside-villa` 与 60 KB 合成平面。记录：PDF 是否有效（与 CLI 对同一平面出的字节比，CLI 的字节是确定的）；各平面的 CPU p50、p95；Worker 大小与 gzip 大小的变化。
+
+**停止条件（协调者提议，可调）：** 满足任一条就停，并在 backlog HX.2 与 HX.4 的措辞里记下“PDF 只走 CLI 与 playground”：时限内浏览器构建出不了有效的示例 PDF；任一示例的 p95 CPU 超过 1,000 ms，或 60 KB 平面超过 2,500 ms（`cpu_ms: 5000` 的一半）；Worker 的 gzip 大小增加超过 1 MiB（仓库记录的平台上限是压缩后 10 MiB，ADR 0034）。通过了，下一步是另开一张像 HX.1 的 `/pdf/` 路由卡，并重看 playground 的栅格 PDF（backlog U.18）。
+
+**不许：** 把试验构建合进 `main`；在没有通过之前写“托管服务器出 PDF”。
+
 ---
 
 ## 等待触发（不排期）

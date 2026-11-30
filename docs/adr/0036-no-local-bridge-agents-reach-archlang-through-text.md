@@ -1,9 +1,10 @@
 # 36. No local bridge: agents reach ArchLang through text, stateless calls and links
 
-- **Status:** Proposed (draft, 2026-11-30). Not ruled by the owner. The owner asked for the question
-  and its findings to be recorded in full and for a draft ADR to be written; she has not decided
-  anything below. Every "Decision" is a proposal until she rules, and until then nothing in this
-  record changes a surface, a tool or a document that ships.
+- **Status:** Proposed (draft, 2026-11-30). Decisions 1 to 3 are not ruled by the owner. Decision 4 was
+  taken on 2026-11-30 by the coordinating Claude session under the owner's delegation (see "Addendum:
+  decision 4 taken under delegation" at the end); the owner has not ruled on it and can overrule it in one
+  sentence. The owner asked for the question and its findings to be recorded in full and for a draft ADR
+  to be written. Until she rules, this record changes no surface, tool or document that ships.
 - **Date:** 2026-11
 - **Relates to:** [ADR 0007](0007-opt-in-source-annotation.md) (source metadata only on request),
   [ADR 0012](0012-mcp-shim-discoverability.md) (the MCP shim is a channel, the CLI stays primary),
@@ -290,3 +291,31 @@ its path (ADR 0026, `docs-site/privacy.md`); a playground link does not.
   promoted and the PDF half of decision 4 is decided against its numbers.
 - A host is shown to take a file from a tool result or a viewer message: then the option rated
   weakest or a resource hand-off is weighed again.
+
+## Addendum: decision 4 taken under delegation (2026-11-30)
+
+The sections above are the proposal as first written and are not rewritten. This addendum records what
+happened to decision 4 afterwards.
+
+- **Authority.** The owner said in chat on 2026-11-30: 请你帮我做出最佳决策，然后记录下来，本次对话不做具体的开发，仅做开发规划。
+  (A gloss, not a translation she gave: make the best decision for me and record it; this conversation does
+  no concrete development, only development planning.)
+  Under that delegation the coordinating Claude session took the two decisions below, for this one
+  occasion. They are the coordinator's, not the owner's, and she can overrule either in one sentence.
+  They are rulings RM-D117 and RM-D118 (`docs/plans/product-roadmap/rulings.md` § 6.49). The full plan,
+  the acceptance checklist, the sweep and the wording are in `docs/plans/hosted-export.md`.
+- **HX.1, build a hosted DXF download URL.** `GET /dxf/<payload>` on the hosted server, modelled on
+  `/svg/<payload>`, DXF only, answering a file download. Of the options weighed above it takes the
+  download URL; it does not take DXF as text in `compile`, a short-link `.dxf`, a playground deep link, or
+  a DXF format in the stdio server. A `resource_link` or `downloadFile` hand-off waits until host support
+  is known. PDF is not part of it. Open design points (where the URL sits, the storey selector, the content
+  type and filename, the rate-limit binding) stay open for the build's review.
+- **HX.4, correct the wording first.** The public descriptions that read as if the MCP tools produce DXF and
+  PDF are corrected now, independently of HX.1, in two steps: a docs-only change for the surfaces that
+  are not version-pinned, then the pinned manifests at the next release.
+- **Order.** HX.4 step (a), then HX.1, then HX.2 as a time-boxed test, with HX.3 parked.
+- **Still proposals, not ruled by the owner:** decision 1 (no local bridge), decision 2 (the three agent
+  surfaces stay and stay client-neutral) and decision 3 (copying a reference is parked). The "Reverse if"
+  conditions above apply to them unchanged.
+- **Nothing is built by this addendum.** No code, tool, schema, manifest, site copy or behaviour changes
+  with it.

@@ -17,6 +17,7 @@ small enough for one page is a single file here.
 | `label-crowding/` | Dense sheets that stay legible: north arrow, dims, leaders, text overprint | open: its cards are taken in the `product-roadmap/` stages |
 | `ai-first-language/` | What ArchLang can borrow from other languages and the LLM-codegen literature | open as a research record: its cards are `product-roadmap/` track 10 |
 | `modularity-and-flywheel.md` | Package splits, arc-wall defects, jurisdiction data and a content-free diagnostics flywheel | open: MX1 and MX2 not started, MX3 waits on its condition; other residue is in `docs/backlog.md` |
+| `hosted-export.md` | A hosted DXF download URL, the sweep and wording fix for public descriptions of what the MCP tools return, and a time-boxed PDF test | open: not started; cards RM9.38 to RM9.40 in `product-roadmap/` track 11 (RM-D117, RM-D118, delegated) |
 | `arc2-room-arcs.md` | Arc edges in `room polygon`: the room-ring seam and the ARC2 card | closed: ARC2 shipped, residue ARC2b is in `docs/backlog.md` |
 | `geo-seo/` | GEO/SEO wave 3: authority, agent discovery, internal links, the monthly panel | open as an operating cadence, not a development queue |
 | `ci-throughput.md` | Options to shorten the PR cycle | closed: A–D and G live, E and F declined |

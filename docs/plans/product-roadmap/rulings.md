@@ -510,3 +510,12 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
 | RM-D116 | RM-D115 之后 archlang 的 `main` 在 GitHub 上没有服务端保护（`enforce_admins` 为 false，不要求 PR），推送 deny 列表是唯一的防线，而写法列不全 | "帮我开分支保护" | 协调者当天开启：`main` 只能经 PR 改动（要求 0 个批准，单人的列车流程不变），规则对管理员同样生效（`enforce_admins: true`），所以任何令牌都不能直推 `main`，也不能绕过 CI 合并。原有的 10 项必需检查（strict）、禁止强推、禁止删除不变。动手前核对过：没有工作流推 `main`（`release.yml` 只推 `v*` 标签），`scripts/merge-train.mjs` 本来就拒绝 `gh --admin` 与 `--auto`。archlang-lab 不受影响，仍可直推。卡：backlog SR.44（已完成） |
+
+### 6.49 受托裁定：托管服务器的 DXF 下载地址，公开描述先改（RM-D117、RM-D118，2026-11-30）
+
+所有者 2026-11-30 在对话里说：“请你帮我做出最佳决策，然后记录下来，本次对话不做具体的开发，仅做开发规划。”只对这两件；协调者受托，每条可一句话推翻。ADR 0036 的第 1 至 3 条（不做本地桥接、三个代理入口保持不变、复制引用先搁置）仍是提案，所有者没有裁定；backlog HX.3 仍是 `parked`。计划全文（清点表、替换措辞、验收清单、估算、限时试验）在 [`docs/plans/hosted-export.md`](../hosted-export.md)；本节只记裁定。
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| RM-D117 | HX.1：只用托管服务器的用户拿不到 DXF，做不做、怎么做 | “请你帮我做出最佳决策，然后记录下来，本次对话不做具体的开发，仅做开发规划。”（2026-11-30，中文原话） | **做，只做 DXF。** 托管服务器加 `GET /dxf/<payload>`，仿 `GET /svg/<payload>`：同一个 payload、同样的上限、固定版本路径与缓存与 ETag、未命中时按地址限流、有错的平面 422；响应是文件下载（DXF 内容类型加 `Content-Disposition: attachment` 与文件名）。不选：DXF 文本放进 `compile` 的结果（词元成本与已返回的 SVG 同量级，用户仍没有文件）、短链 `.dxf`（要存平面，而 `link` 按设计不联网）、给 stdio 服务器加 DXF（本地代理有 CLI，ADR 0012、0015）。URL 怎样告诉代理是这张卡的一部分，`link` 的承诺（`playground` 与 `embed` 的平面留在 `#` 之后）必须保持为真，下载地址的平面在路径里、打开时到托管服务器，描述、`read_me`、`archlang-export` 技能、`docs/integrations.md`、`docs-site/privacy.md` 与生成的 `capabilities.md` 都要写明。开放点留给实现评审，证据写在计划 § 2：URL 放在 `link`、托管的 `compile` 结果还是两处；层选择（`/svg/` 只出最低一层）；内容类型与文件名；限流绑定；`resource_link` 与 `downloadFile` 只在宿主支持查清之后；很长的 URL 在宿主里的表现。验收清单与估算（约 3 日，±50%，依据是 `/svg/` 路由约 125 行、测试约 140 行（14 个测试））见计划 § 3。HX.2（托管矢量 PDF）排在其后，是 0.5 日的限时试验（时限 1 日），停止条件见计划 § 6。卡：RM9.39、RM9.40；backlog HX.1、HX.2 |
+| RM-D118 | HX.4：几处公开描述写得像 MCP 工具能出 DXF 和 PDF，怎么办 | 同上 | **先改措辞，不等 HX.1。** 理由：公开描述应当在被读到的那天为真，不能取决于还没发的东西；而且 HX.1 之后 PDF 那一半仍不真（PDF 仍走 CLI 和 playground）。清点（2026-11-30，逐处、行号、原句、判定）与替换措辞（今天为真的、HX.1 之后为真的两版）在计划 § 4：四处读起来像是（`packages/mcp/server.json:5`、`docs-site/mcp.md:3-5`、`.claude-plugin/marketplace.json:12`、`llms-install.md:3-4`），两处准确但含糊，其余准确。两步：(a) 不钉版本的先走纯文档 PR（RM9.38），高层级的 `.claude-plugin/marketplace.json` 单独一个小 PR；(b) 钉版本的 `packages/mcp/server.json`（描述至多 100 个字符）与从它复制描述的 `.mcpb` 清单（那个包跑的是本地 stdio 服务器，没有 DXF 链接），随下一次发布经 `release:pin`，发布是所有者的决定。这两处只有一版措辞，今天与 HX.1 之后都为真（97 个字符：描述两个服务器的工具返回 SVG、ASCII、Plan JSON，DXF 与 PDF 交给 CLI），没有“HX.1 之后”的变体；只讲托管服务器的事实（DXF 下载地址）只写在只描述托管服务器的面上。外部目录（MCP 注册表、Docker 目录、OpenAI 目录、awesome 列表、Glama）只在各自下一次发布或重新提交时才变。卡：RM9.38；backlog HX.4 |
