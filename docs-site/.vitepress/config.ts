@@ -455,6 +455,11 @@ const PAGE_META = [
     "ADR 35 — room label leaders",
     "A room label no pass can clear moves to clear floor nearby, inside the building, with a leader to its room; label placement no longer depends on source order.",
   ],
+  [
+    "/adr/0036-no-local-bridge-agents-reach-archlang-through-text",
+    "ADR 36 — no local bridge for agents",
+    "A proposed draft the owner has not ruled on: no local bridge to a browser tab, agents keep text, stateless calls and links, and a hosted DXF download is weighed.",
+  ],
 ] as const;
 
 type PageMeta = { readonly title: string; readonly description: string };
