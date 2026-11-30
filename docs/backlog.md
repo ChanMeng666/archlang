@@ -49,8 +49,6 @@ is to be started until its question is answered; the entry named holds the evide
 | M.9 | Should grid snap and `fmt2` round half away from zero, so a mirror image snaps alike? It moves output. |
 | M.14 | Should a roof's acute corner be bevelled or miter-limited, and at what limit? |
 | D.7 | One hairline for the whole sheet? The title block's rules would move in every example. |
-| HX.1 | Should the hosted server give a hosted-only user a DXF, and by which route? The five options and their facts are in the entry; the proposed first look is a `/dxf/<payload>` download URL. ADR 0036 (a draft) records it. |
-| HX.4 | Two public descriptions read as if the MCP tools produce DXF and PDF, and they do not. Ship the capability (HX.1) or correct the wording? |
 
 ---
 
@@ -1741,12 +1739,20 @@ users on ClawHub, then the entry is filed.
 ## Hosted export and agent access (opened 2026-11-30, ADR 0036)
 
 These four entries come from one question: should ArchLang pair a local process with an open browser
-tab for agents, and what does a user who has only the hosted server lack? They are proposals recorded
-on 2026-11-30 at the owner's request, with `docs/adr/0036-no-local-bridge-agents-reach-archlang-through-text.md`
-(Proposed, a draft). The owner has not ruled on any of them. Nothing here is to be started until she
-does. Numbers are from core 1.69.0, measured 2026-11-30 on Windows with Node, `dist/` built 2026-11-29.
+tab for agents, and what does a user who has only the hosted server lack? They were recorded on
+2026-11-30 at the owner's request, with `docs/adr/0036-no-local-bridge-agents-reach-archlang-through-text.md`
+(Proposed, a draft).
 
-### HX.1 · A user who has only the hosted server cannot get a DXF — `decision`
+**HX.1 and HX.4 were decided the same day by the coordinating Claude session, under the owner's
+delegation** (her words: 请你帮我做出最佳决策，然后记录下来，本次对话不做具体的开发，仅做开发规划), and are
+hers to overrule in one sentence: rulings RM-D117 and RM-D118, `docs/plans/product-roadmap/rulings.md`
+§ 6.49. They are therefore not in "Awaiting an owner decision" above. The full plan, the acceptance
+checklist, the sweep of public descriptions and the replacement wording are in `docs/plans/hosted-export.md`.
+HX.2 is ordered after HX.1, and HX.3 stays parked. The owner has not ruled on ADR 0036's decisions 1 to 3.
+No code or copy changes with this record. Numbers are from core 1.69.0, measured 2026-11-30 on Windows
+with Node, `dist/` built 2026-11-29.
+
+### HX.1 · A user who has only the hosted server cannot get a DXF — `todo`
 
 **Observed.** `compile`'s `format` is `z.enum(["svg", "txt", "json", "png"])`
 (`packages/mcp/src/tools.ts`); `dxf` and `pdf` are in neither MCP server. `packages/mcp/capabilities.md`
@@ -1822,19 +1828,44 @@ A DXF is about 0.8 to 1.4 times the size of the SVG that `compile` already retur
 `downloadFile`; a host's tool-result size limit (none is stated for text); the size and time of a
 `/dxf/` response on the platform (the table is Node); how a storey selector should work.
 
-**Proposed first look (a proposal by the coordinating session at the owner's request, not a ruling).**
-Option 2, for DXF only, first: it reuses what `/svg/` already has (payload, caps, cache, `ETag`, rate
-check, privacy sentence), needs no dependency and no storage, and costs the model a short URL
-instead of 7k to 76k tokens (the three examples above; 120k for the 60 KB plan). Option 5 second, as a
-way to hand that URL to hosts that support it. Option 1 last: cheapest to build, but the same order of
-token cost as the SVG (0.8 to 1.4 times) and no file for the user. Options 3 and 4 do not fit the
-privacy or the effort as well, for the reasons above. PDF waits for HX.2.
+**Decision (the coordinating session, under the owner's delegation, 2026-11-30; hers to overrule in one
+sentence; RM-D117).** Build option 2 for DXF only: `GET /dxf/<payload>` on the hosted server, modelled on
+`/svg/<payload>`. Same payload token, same caps, the same pinned-version path, caching and `ETag`, the same
+rate check on a cache miss, 422 for a plan with errors; the response is a file download (a DXF content
+type and `Content-Disposition: attachment` with a filename). Reason: it reuses what `/svg/` already has,
+needs no dependency and no storage, and costs the model a short URL instead of 7k to 76k tokens (`studio`,
+`courtyard-house` and `hillside-villa`; 120k for the 60 KB synthetic plan).
 
-**Gate (if the owner chooses to build).** One card, under its own review: the route, a test that the
-bytes equal `toDxf(compile(source).scene)` over the examples (the pattern of
-`packages/mcp-worker/test/worker.test.ts`), a measurement of CPU and response size on the platform
-before it is enabled, the privacy page's sentence extended to `/dxf/`, `read_me` and `link` text, and
-the regenerated `capabilities.md`. The deploy and the WAF are owner steps. **Size:** M.
+- **Not chosen.** Option 1: the same order of token cost as the SVG (0.8 to 1.4 times), and the user still has
+  no file. Option 3: it stores a plan, and `link` fetches nothing by design. Option 4: a playground change,
+  and the PDF it reaches is the raster one (U.18). A DXF format in the stdio server: a local agent has the
+  CLI (ADR 0012, ADR 0015).
+- **How the agent learns the URL is part of the build.** The hosted server names it where ADR 0026 deferred
+  "A `link` result that also names the `/svg/` URL". The `link` promise holds for `playground` and `embed`
+  (the plan stays in the fragment); the download URL carries the plan in the path to the hosted server when
+  it is opened, as `/svg/` does. The `link` description, the hosted `read_me`, the `archlang-export` skill
+  ("When the CLI cannot run": DXF by the download URL, PDF and PNG by the playground as now),
+  `docs/integrations.md`, `docs-site/privacy.md` and the generated `capabilities.md` must say so.
+- **Open design points** (decided in the build's review, by the evidence named in the plan, § 2): (A) where
+  the URL sits. In the `link` result it costs tokens only when a plan is shared, but the agent must know to
+  call `link` and the description's "never sent to a server" needs a qualifier; in the hosted `compile`
+  result the agent always sees it, but it adds 590 to 7,403 characters (`one-room` to `hillside-villa`,
+  2026-11-30) to every result. The coordinator's lean is `link`, with `read_me` naming it. (B) the storey
+  selector: `/svg/` serves the lowest storey only, so a multi-storey plan needs one URL per storey (for
+  example a query parameter) and the result must say how many there are. (C) the exact content type and
+  filename (`floorplan.dxf`, `floorplan.L2.dxf`, the playground's and the CLI's one scheme). (D) a separate
+  rate-limit binding or `RATE_SVG`. (E) a `resource_link` or `downloadFile` follow-up, only once host
+  support is known (not determined today). (F) how hosts treat a URL of several thousand characters (not
+  determined).
+- **Plan, checklist, estimate:** `docs/plans/hosted-export.md` §§ 1 to 3; roadmap card RM9.39, about 3 days
+  (AI-collaboration days, plus or minus 50 per cent). Basis: the `/svg/` route is about 125 lines
+  (`packages/mcp-worker/src/app.ts` 473 to 598) and its tests about 125 lines (`worker.test.ts` 636 to 760),
+  most of which a `/dxf/` route reuses; the new work is the storey selector, the URL field and its text,
+  the documents and the platform measurement. **Gate:** the checklist in the plan, § 3 (golden bytes against
+  the CLI's `toDxf`, tests named after the `/svg/` tests, a multi-storey plan storey by storey, CPU p50 and
+  p95 for the 60 KB plan on the platform inside `cpu_ms: 5000`, the bundle-size change recorded, `compat-check`
+  additive, every document updated in the same PR, the shim version through `release:pin` at release).
+  **Depends on** HX.4 step (a) only for the documents. **Size:** M.
 
 ### HX.2 · A vector PDF for a hosted-only user waits on `pdfkit` in a Worker — `deferred`
 
@@ -1847,13 +1878,19 @@ playground's PDF is a raster made with jsPDF (U.18); on 2026-11-30 a hosted-only
 (`skills/archlang-export/SKILL.md` says "a vector PDF needs the CLI"). The CLI's PDFs measure 8,000 to
 74,502 bytes for the examples above (28,993 bytes for the 60 KB synthetic plan).
 
-**Gate to promote.** A scratch test, not shipped: `toPdf` with the browser build and the font as bytes
-inside `wrangler dev --local`, over the examples and the 60 KB plan, with CPU time against
-`limits.cpu_ms: 5000` and the bundle size against the platform's stated limit (ADR 0034 states a "10
-MiB compressed limit"; the hosted Worker was 1,024 KiB gzip on 2026-11-30). If it holds, the decision
-is a `/pdf/` route like HX.1's option 2; if not, PDF stays CLI-only on the hosted side and the wording
-in HX.4 says so. The PDF's determinism (a fixed `CreationDate`, `src/export/pdf.ts`) must survive the
-browser build. **Size:** S for the test, M for a route.
+**Plan: a time-boxed test, after HX.1** (roadmap card RM9.40, about 0.5 day; `docs/plans/hosted-export.md`
+§ 6; ordered by the coordinating session under the owner's delegation, 2026-11-30, RM-D117). Stays
+`deferred` until HX.1 is merged, because it reuses that route's skeleton and measurement harness. The test
+is a scratch build, not shipped, in `wrangler dev --local`: `toPdf` with `pdfkit`'s browser build and the
+font passed as bytes, over `one-room`, `studio`, `courtyard-house`, `hillside-villa` and the 60 KB plan.
+Record whether the PDF is valid (compared with the CLI's bytes, which are deterministic, `src/export/pdf.ts`),
+CPU p50 and p95 against `limits.cpu_ms: 5000`, and the change in the Worker's size and gzip size. **Time
+box:** one AI-collaboration day. **Stop condition** (the coordinator's proposal, adjustable): stop and record
+"PDF stays CLI and playground only" if the browser build gives no valid PDF for the examples within the
+box, or p95 CPU exceeds 1,000 ms for any example or 2,500 ms for the 60 KB plan, or the Worker's gzip size
+grows by more than 1 MiB (the repository states a platform limit of 10 MiB compressed, ADR 0034; the hosted
+Worker was 1,024 KiB gzip on 2026-11-30). If it passes, the next step is a `/pdf/` route like HX.1's, as its
+own card, and a fresh look at the raster PDF (U.18). **Size:** S for the test, M for a route.
 
 ### HX.3 · Copy a reference to an element from a rendered plan — `parked`
 
@@ -1884,7 +1921,7 @@ question of A.2.
 **Gate to promote.** A request, from a user or an agent session, that the text reference would not
 answer. Until then, nothing. ADR 0036 decision 3.
 
-### HX.4 · Public descriptions read as if the MCP tools produce DXF and PDF — `decision`
+### HX.4 · Public descriptions read as if the MCP tools produce DXF and PDF — `todo`
 
 **Observed (2026-11-30).**
 
@@ -1903,9 +1940,26 @@ The descriptions are accurate about the language and the CLI and can be read as 
 tools. `server.json` is version-pinned (`.claude/rules/mcp.md`: a `packages/mcp` change ships with a
 version bump, its `description` is capped at 100 characters), so changing it rides a release.
 
-**The question for the owner.** Either the capability ships (HX.1), or the wording is corrected: for
-example "compile ArchLang floor plans to SVG; export DXF and PDF with the CLI". This entry changes none
-of those files.
+**Decision (the coordinating session, under the owner's delegation, 2026-11-30; hers to overrule in one
+sentence; RM-D118).** Correct the wording first, independently of HX.1: a public description should be true on
+the day it is read, not conditional on work that has not shipped, and after HX.1 the PDF half would still be
+untrue. The sweep of every surface (file and line, the exact sentence, accurate or reads as if, 2026-11-30)
+and the replacement wording for each (true today; true after HX.1) are in `docs/plans/hosted-export.md`
+§ 4. Four surfaces read as if: `packages/mcp/server.json:5`, `docs-site/mcp.md:4-5`,
+`.claude-plugin/marketplace.json:12` and `llms-install.md:3`. Two more are accurate but ambiguous:
+`plugins/archlang/README.md:4` and the ArchLang row of `docs-site/floor-plan-tools-for-ai-agents.md:19`.
+
+- **Step (a), first** (roadmap card RM9.38, about 0.5 day, docs only): the surfaces that are not
+  version-pinned, with the "true today" wording. The high-tier `.claude-plugin/marketplace.json`
+  (`scripts/risk-tier.mjs`) goes in its own small PR.
+- **Step (b), at the next release** through `release:pin` (owner-only): `packages/mcp/server.json` (at most
+  100 characters; a change needs the shim version bump in `package.json` and both `server.json` fields,
+  `.claude/rules/mcp.md`), and the `.mcpb` manifest that copies its description. Use the "true today"
+  wording unless HX.1 is in that release.
+- **Changes only on a publish or resubmission:** the MCP registry entry, the `.mcpb` bundle, the Docker MCP
+  Catalog entry (O.17), the OpenAI directory listing, the awesome-list submissions and Glama's listing.
+
+This entry changes none of those files; step (a) is its own card.
 
 ## Visual-assets residue (from `archlang-lab/plans/visual-assets/handoff.md`, 2026-11-04)
 
