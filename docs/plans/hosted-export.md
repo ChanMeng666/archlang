@@ -13,7 +13,7 @@ no tool, no schema, no manifest, no site copy and no behaviour.** Numbers are fr
 - **The owner's words (2026-11-30, in chat, verbatim):** 请你帮我做出最佳决策，然后记录下来，本次对话不做具体的开发，仅做开发规划。
   (A gloss, not a translation she gave: make the best decision for me and record it; this conversation does
   no concrete development, only development planning.)
-- **Who decided.** Decisions 1 and 2 below (HX.1 and HX.4) were taken on 2026-11-30 by the coordinating
+- **Who decided.** The two decisions below (HX.1 in § 1, HX.4 in § 4) were taken on 2026-11-30 by the coordinating
   Claude session, under that delegation, for this one occasion. They are the coordinator's, not the
   owner's, and the owner can overrule either in one sentence. The owner has not ruled on them.
 - **Not decided.** ADR 0036's decisions 1 to 3 (no local bridge, the three agent surfaces stay, copying a
@@ -36,7 +36,7 @@ modelled on `GET /svg/<payload>` (`packages/mcp-worker/src/app.ts`, `handleSvg`)
   `/dxf/<payload>` that is fresh for five minutes, a strong `ETag` derived from the render version and the
   payload, the pinned path as the edge-cache key, and a pin from an older compiler redirected;
 - DXF only, from the core's `toDxf(scene)` (`src/export/dxf.ts`), which is already in the hosted bundle;
-- a file download: a DXF content type and `Content-Disposition: attachment` with a filename (open point B).
+- a file download: a DXF content type and `Content-Disposition: attachment` with a filename (open point C).
 
 **Not chosen, and why.**
 
@@ -52,16 +52,27 @@ modelled on `GET /svg/<payload>` (`packages/mcp-worker/src/app.ts`, `handleSvg`)
 `playground` and `embed` URLs keep the plan in the fragment, which a browser never sends. A download URL
 carries the plan in the path and so reaches the hosted server when it is opened, exactly as `/svg/` does
 (`docs-site/privacy.md`, "The hosted MCP endpoint"). The descriptions must say so in the same build:
-the `link` tool description, the hosted `read_me`, the `archlang-export` skill ("When the CLI cannot
-run": DXF by the download URL, PDF and PNG by the playground as now), `docs/integrations.md`,
-`docs-site/privacy.md` and the generated `packages/mcp/capabilities.md` (§ 3 lists every file).
+the `link` tool description (`packages/mcp/src/tools.ts:871`; it is shared by both servers and says the
+plan "is never sent to a server"), the hosted `read_me` (`packages/mcp-worker/src/server.ts`), the
+`archlang-export` skill ("When the CLI cannot run": DXF by the download URL, PDF and PNG by the
+playground as now), `docs/integrations.md`, `docs-site/privacy.md` and the generated
+`packages/mcp/capabilities.md` (§ 3 lists every file, ten in all).
+
+**A hosted-only statement needs a per-server override.** The `link` description is registered once, in
+`registerTools`, and the stdio server serves the same text; a sentence about a download URL is untrue
+there (it has no origin and gets no DXF URL, as decided above). The repository already has the
+mechanism: `ToolOptions` (`packages/mcp/src/tools.ts:96-107`) carries per-server fields, and
+`pngUnavailable` is the model. `compile`'s description reads `opts.pngUnavailable ?? compilePngSentence()`
+(`tools.ts:420`) and the hosted server sets it (`packages/mcp-worker/src/server.ts:72`). A new optional
+field of the same kind, set only by the hosted server, carries the DXF sentence of the `link`
+description and the field in its result.
 
 **Where the URL sits: an open design point for the build's review (open point A).**
 
 | | In the `link` tool's result (hosted only) | In the hosted `compile` result | Both |
 |---|---|---|---|
 | For | The agent calls `link` when it hands a plan to a person, so the URL costs tokens only then. `link` already mints plan URLs from a source. | The agent sees it on every compile and cannot miss it. | Discoverable and available when sharing. |
-| Against | The agent must know to call `link` for a download; that is what the skill and `read_me` say. The `link` description's "never sent to a server" sentence needs a qualifier for this URL. The shared tool is also served by the stdio server, which has no origin (ADR 0026), so the field is hosted-only. | The URL carries the plan: 590 to 7,403 characters for the examples (`one-room` 590, `studio` 2,146, `courtyard-house` 6,883, `hillside-villa` 7,403, measured 2026-11-30), added to every compile result, used or not. `compile` is also the viewer's input. | Both costs. |
+| Against | The agent must know to call `link` for a download; that is what the skill and `read_me` say. The `link` description's "never sent to a server" sentence needs a qualifier for this URL. The shared tool is also served by the stdio server, which has no origin (ADR 0026), so the field and the sentence are hosted-only, through a per-server override (above). | The URL carries the plan: 590 to 7,403 characters for the examples (`one-room` 590, `studio` 2,146, `courtyard-house` 6,883, `hillside-villa` 7,403, measured 2026-11-30), added to every compile result, used or not. `compile` is also the viewer's input. | Both costs. |
 | Inferred lean | The coordinator leans to `link`, with `read_me` and the `compile` description naming it. The review decides on the token cost above and on a test of what a host does with a long URL. | | |
 
 ## 2. Open design points for HX.1
@@ -110,21 +121,27 @@ The card is done when all of these hold, each shown by a test or a recorded meas
 - [ ] **Bytes.** For every example in `examples/` (and each storey of a multi-storey plan), the bytes the
   route serves equal `toDxf(compile(source).scene)` from the CLI's `compile -f dxf` at the same core
   version (a golden test; a plan with errors gets 422, not a file).
-- [ ] **Behaves as `/svg/` does.** Tests named after the `/svg/` tests they mirror
-  (`packages/mcp-worker/test/worker.test.ts`):
-  - "`/dxf/` answers `toDxf`'s bytes, fresh for five minutes, with an ETag and the pinned path"
-    (mirrors "/svg/ answers compile()'s SVG, fresh for five minutes, with an ETag and the pinned path");
-  - "the pinned path is the only immutable one, with the same bytes and the same ETag";
-  - "the ETag names the compiler: another render version, another validator";
-  - "If-None-Match with the current ETag is 304 with no body";
-  - "a pin from another compiler redirects to the unpinned URL instead of serving new bytes under it";
-  - "the edge cache is keyed by render version: a new compiler never reads the old one's file";
-  - "a cache miss over the address's rate is 429 E_RATE_LIMITED";
-  - "a payload that inflates past the cap is 413 E_INPUT_TOO_LARGE, inflated no further";
-  - "a payload one byte over the cap is 413 with the E_INPUT_TOO_LARGE envelope; at the cap it opens";
-  - "the refusals that need a decode write their reasons too: rate, inflate cap" (the telemetry reasons);
-  - a plan with errors is 422 with the diagnostics, and the response is a download (`Content-Type`,
-    `Content-Disposition: attachment; filename=…`).
+- [ ] **Behaves as `/svg/` does.** One `/dxf/` test for each of the 14 tests in the `/svg/` describe block
+  of `packages/mcp-worker/test/worker.test.ts` (lines 634 to 771), named after the one it mirrors
+  (re-derived from the file on 2026-11-30; the list is the block's `it` titles in order):
+  1. "/svg/ answers compile()'s SVG, fresh for five minutes, with an ETag and the pinned path" becomes
+     "/dxf/ answers `toDxf`'s bytes, fresh for five minutes, with an ETag and the pinned path" (the
+     response is a download: `Content-Type` and `Content-Disposition: attachment; filename=…`);
+  2. "the pinned path is the only immutable one, with the same bytes and the same ETag";
+  3. "the ETag names the compiler: another render version, another validator";
+  4. "If-None-Match with the current ETag is 304 with no body";
+  5. "a pin from another compiler redirects to the unpinned URL instead of serving new bytes under it";
+  6. "the edge cache is keyed by render version: a new compiler never reads the old one's file";
+  7. "a cache miss over the address's /dxf/ rate is 429 E_RATE_LIMITED";
+  8. "a plan that does not compile is 422 with its diagnostics, not a file";
+  9. "a payload that inflates past the cap is 413 E_INPUT_TOO_LARGE, inflated no further";
+  10. "a payload one byte over the cap is 413 with the E_INPUT_TOO_LARGE envelope; at the cap it opens";
+  11. "If-None-Match uses the weak comparison: W/ tags, lists and * all give 304";
+  12. "a malformed pin is a 404 with a JSON reason, never a 500";
+  13. "the /dxf/ refusals that need a decode write their reasons too: rate, inflate cap";
+  14. "garbage is 400".
+  The refusal-reasons test outside the block (line 441, "each other refusal site writes its own reason:
+  body, /svg/ rate, both /svg/ payload checks") gains the `/dxf/` rate and payload checks.
 - [ ] **Storey by storey.** A multi-storey plan is reachable storey by storey, and the result that names
   the URLs says how many storeys there are (open point B).
 - [ ] **Measured on the platform, not only in Node.** Response size and CPU time for the 60 KB synthetic
@@ -137,16 +154,27 @@ The card is done when all of these hold, each shown by a test or a recorded meas
   present once). Verify, do not assume.
 - [ ] **Additive schema.** `scripts/compat-check.mjs` (run by `test/release-compat.test.ts`) passes: the
   new `link` field or `compile` field is optional.
-- [ ] **Every document in § 1's list updated in the same PR:** the `link` tool description and the hosted
-  `read_me` (`packages/mcp-worker/src/server.ts`), `skills/archlang-export/SKILL.md` and its generated
-  copies (`npm run gen:plugin`), `docs/integrations.md` (lines 66 and 180 to 181), `docs-site/privacy.md`,
-  the generated `packages/mcp/capabilities.md` (the generator `packages/mcp/scripts/gen-capabilities.ts`
-  must say "DXF by a hosted download URL", not only "CLI only"), `docs-site/mcp.md`,
-  `docs-site/text-to-dxf-floor-plan.md` (its sentence "Neither MCP server writes DXF"),
-  `docs-site/floor-plan-with-a-coding-agent.md` (its sentence "DXF and PDF come from the CLI or the
-  playground"), `packages/mcp/README.md` (the `link` row), the public smoke check
-  (`scripts/smoke.mjs --site mcp` compares `/svg/` bytes with `compile()`; add `/dxf/`), and a
-  `CHANGELOG.md` line under `[Unreleased]`.
+- [ ] **Every file that carries the wording updated in the same PR: ten.** Counted from the lists in § 1
+  and § 4.1:
+  1. `packages/mcp/src/tools.ts`: the `link` description (line 871) and the per-server override in
+     `ToolOptions` (lines 96 to 107);
+  2. `packages/mcp-worker/src/server.ts`: the hosted `read_me` (lines 46 to 63) and the override it sets
+     (line 72);
+  3. `skills/archlang-export/SKILL.md`: "When the CLI cannot run" (line 67), with its two generated
+     copies in `plugins/archlang/skills/` and `plugins/archlang-cursor/skills/` (`npm run gen:plugin`);
+  4. `docs/integrations.md` (lines 66 and 180 to 182);
+  5. `docs-site/privacy.md` ("The hosted MCP endpoint");
+  6. `packages/mcp/scripts/gen-capabilities.ts`, whose output `packages/mcp/capabilities.md` is
+     regenerated (it must say "DXF by a hosted download URL", not only "CLI only");
+  7. `docs-site/mcp.md`;
+  8. `docs-site/text-to-dxf-floor-plan.md` (lines 105 to 107, "Neither MCP server writes DXF");
+  9. `docs-site/floor-plan-with-a-coding-agent.md` (line 148, "DXF and PDF come from the CLI or the
+     playground");
+  10. `packages/mcp/README.md` (the `link` row, line 89).
+  Besides these: the route and its tests (`app.ts`, `worker.test.ts`), the public smoke check
+  (`scripts/smoke.mjs --site mcp` compares `/svg/` bytes with `compile()`; add `/dxf/`), `measure-cpu.mjs`,
+  a `CHANGELOG.md` line under `[Unreleased]`, and, if open point D chooses a separate binding,
+  `wrangler.jsonc`, `src/env.d.ts` and `src/limits.ts` of the Worker.
 - [ ] **The shim version.** The change touches `packages/mcp`, so the shim's version moves only through
   `npm run release:pin` at release, as `.claude/rules/mcp.md` requires. The hosted Worker deploys on a
   push to `main` when something it bundles changed (ADR 0026); the release itself stays the owner's
@@ -154,13 +182,13 @@ The card is done when all of these hold, each shown by a test or a recorded meas
 
 **Effort estimate: about 3 days (the roadmap's unit: AI-collaboration days, plus or minus 50 per cent).**
 Basis, read on 2026-11-30: the `/svg/` route is about 125 lines (`app.ts`, lines 473 to 598) and its
-tests about 125 lines (`worker.test.ts`, lines 636 to 760), most of which a `/dxf/` route reuses
-(`parseSvgPath`, the caps, the cache key, the ETag, the rate check). The new work is: the route and the
-storey selector (about 1 day with tests), the `link` or `compile` field with its description and the
-`capabilities.md` generator change (about 0.5), the documents in the previous item (nine files, plus the smoke check and the changelog line; about 0.5), and the
-platform measurement and the hosts check for open points A, C and F (about 1). The estimate is lower than
-the `/svg/` route's own cost because the cache, ETag and cap code exists; it is higher than a copy
-because of the storey selector and the documents.
+tests about 140 lines (`worker.test.ts`, the `describe` block at lines 634 to 771: 14 tests), most of
+which a `/dxf/` route reuses (`parseSvgPath`, the caps, the cache key, the ETag, the rate check). The new
+work is: the route and the storey selector (about 1 day with tests), the `link` or `compile` field with
+its description, the per-server override and the `capabilities.md` generator change (about 0.5), the ten
+files above and the smoke check (about 0.5), and the platform measurement and the hosts check for open
+points A, C and F (about 1). The estimate is lower than the `/svg/` route's own cost because the cache,
+ETag and cap code exists; it is higher than a copy because of the storey selector and the documents.
 
 ## 4. Decision on HX.4: correct the wording first, independently of HX.1
 
@@ -179,18 +207,18 @@ Most pages describe the language and the CLI, and those sentences are accurate; 
 
 | # | Surface | Line | Exact sentence | Verdict |
 |---|---|---|---|---|
-| 1 | `packages/mcp/server.json` | 5 | "Floor plans as code: compile, lint and repair ArchLang (.arch) floor plans to SVG, DXF and PDF." | **Reads as if.** Pinned and capped (4.3). The `.mcpb` manifest copies it (`packages/mcp/scripts/build-mcpb.ts:101`; held by `mcpb-manifest.test.ts`). |
-| 2 | `docs-site/mcp.md` | 4 to 5 | "ArchLang is an open-source language for floor plans, created by [Chan Meng]: you write `.arch` text and compile it to SVG, DXF or PDF." | **Reads as if** (the page is about the MCP server). The same opening sentence is on four other pages, where it is accurate. |
+| 1 | `packages/mcp/server.json` | 5 | "Floor plans as code: compile, lint and repair ArchLang (.arch) floor plans to SVG, DXF and PDF." | **Reads as if.** Pinned and capped (4.3). It describes the package and the hosted remote both; the `.mcpb` manifest copies it (`packages/mcp/scripts/build-mcpb.ts:101`; held by `mcpb-manifest.test.ts`), and that bundle runs the local stdio server (`build-mcpb.ts:109-111`). |
+| 2 | `docs-site/mcp.md` | 3 to 5 | "ArchLang is an open-source language for floor plans, created by [Chan Meng]: you write `.arch` text and compile it to SVG, DXF or PDF." | **Reads as if** (the page is about the MCP server). The same opening sentence is on four other pages, where it is accurate. |
 | 3 | `.claude-plugin/marketplace.json` | 12 | "The archlang skill and MCP server: author .arch floor plans and compile them to SVG/DXF/PDF with linting and geometric validation." | **Reads as if.** Hand-written, not version-pinned, risk tier high. |
-| 4 | `llms-install.md` | 3 | "ArchLang is a text language for floor plans: `.arch` source compiles to SVG, DXF or PDF. Its MCP server gives an agent the tools `compile`, …" | **Reads as if** (an MCP install file; the two sentences sit together). |
-| 5 | `plugins/archlang/README.md` | 4 | "ArchLang is a text language for floor plans (`.arch` files) and a deterministic compiler that turns them into SVG, DXF and PDF drawings and checks them. This plugin gives the agent:" | Accurate for the language; the list that follows includes the hosted server. Low risk; optional tightening. |
+| 4 | `llms-install.md` | 3 to 4 | "ArchLang is a text language for floor plans: `.arch` source compiles to SVG, DXF or PDF. Its MCP server gives an agent the tools `compile`, …" | **Reads as if** (an MCP install file; the two sentences sit together). |
+| 5 | `plugins/archlang/README.md` | 3 to 4 | "ArchLang is a text language for floor plans (`.arch` files) and a deterministic compiler that turns them into SVG, DXF and PDF drawings and checks them. This plugin gives the agent:" | Accurate for the language; the list that follows includes the hosted server. Low risk; optional tightening. |
 | 6 | `docs-site/floor-plan-tools-for-ai-agents.md` | 19 | The ArchLang row: outputs "SVG, DXF, PDF, PNG, an ASCII preview" and interface "CLI …, skills …, MCP (local from npm, or hosted …)" | Accurate for the product; the columns are separate. Reads as if only to a reader who joins them. Optional: say which formats the MCP tools return. |
 | 7 | `docs-site/mcp.md` | 19, 81, 135 | "no PNG output" (hosted row); "Source to SVG (or ASCII, Plan JSON, or PNG on the local server)"; "the `compile` tool draws it as SVG" | Accurate. Silent on DXF and PDF; HX.1 adds a sentence. |
 | 8 | `packages/mcp/README.md` | 78 | The `compile` row: SVG, `txt`, `json`, `png` | Accurate (it lists the enum). |
-| 9 | `packages/mcp/capabilities.md` | 46 to 59 | "`dxf`: no dependency, CLI only"; "`dxf`, `pdf` come only from the CLI, not from `compile`." | Accurate (generated). Changes with HX.1. |
+| 9 | `packages/mcp/capabilities.md` | 46, 49, 58 | "`dxf`: no dependency, CLI only"; "`dxf`, `pdf` come only from the CLI, not from `compile`." | Accurate (generated). Changes with HX.1. |
 | 10 | Hosted `read_me` (`packages/mcp-worker/src/server.ts`, 46 to 63) and the `compile` description (`packages/mcp/src/tools.ts`, 419 to 420) | | Name png as unavailable on the hosted server; name svg and `/svg/` | Accurate. Silent on DXF and PDF. |
-| 11 | `docs/integrations.md` | 66, 180 to 181 | "the hosted server has no PNG or PDF renderer"; "`archlang-export` hands PDF, PNG and DXF to the Playground through the `link` tool" | Accurate; incomplete (DXF needs no renderer and is not returned either). Changes with HX.1. |
-| 12 | `skills/archlang-export/SKILL.md` | "When the CLI cannot run" | "For PDF, PNG or DXF, call the `link` tool and give the user its `playground` URL." | Accurate. Changes with HX.1 (DXF by the download URL). Generated copies in `plugins/archlang/skills/` and `plugins/archlang-cursor/skills/`. |
+| 11 | `docs/integrations.md` | 66, 180 to 182 | "the hosted server has no PNG or PDF renderer"; "`archlang-export` hands PDF, PNG and DXF to the Playground through the `link` tool" | Accurate; incomplete (DXF needs no renderer and is not returned either). Changes with HX.1. |
+| 12 | `skills/archlang-export/SKILL.md` | 67 ("When the CLI cannot run") | "For PDF, PNG or DXF, call the `link` tool and give the user its `playground` URL." | Accurate. Changes with HX.1 (DXF by the download URL). Generated copies in `plugins/archlang/skills/` and `plugins/archlang-cursor/skills/`. |
 | 13 | `docs-site/text-to-dxf-floor-plan.md` | 105 to 107 | "Neither MCP server writes DXF; DXF and PDF come from the CLI or the playground, and the MCP `link` tool opens the plan in the playground, where the DXF can be downloaded." | Accurate. Changes with HX.1. |
 | 14 | `docs-site/floor-plan-with-a-coding-agent.md` | 148 | "DXF and PDF come from the CLI or the playground." | Accurate. Changes with HX.1. |
 | 15 | `docs-site/agents.md` | 40, 49 | "`archlang-export`: deliver SVG, PNG, PDF or DXF files"; the prompt "Export that plan as DXF." | Accurate (a skill; the agent routes to the CLI or the playground). |
@@ -204,24 +232,37 @@ accurate and, where they mention the hosted server, say what is missing (7 to 14
 **false** about the language or the CLI. The hosted `read_me` and the tool descriptions make no DXF or PDF
 claim at all.
 
-**Not found.** No registry or directory listing copy beyond `server.json` is kept in the repository.
-`docs/seo.md` § 8 records submissions made elsewhere (the awesome-list pull requests, the Docker MCP
-Catalog entry in backlog O.17, the OpenAI directory); their text lives in those external places.
+**Not found.** The text of the external listings themselves is not kept in the repository. What is kept
+is the manifests those listings are built from (`packages/mcp/server.json`, `.claude-plugin/marketplace.json`,
+`plugins/archlang/plugin.json`, the Cursor and Gemini manifests, rows 1, 3, 16 and 17 above). `docs/seo.md`
+§ 8 records submissions made elsewhere (the awesome-list pull requests, the Docker MCP Catalog entry in
+backlog O.17, the OpenAI directory); their text lives in those external places.
 
 ### 4.2 Replacement wording
 
-Two wordings where the surface needs a change: the one that is true today, and the one that becomes true
-when HX.1 ships (DXF by a download URL from the hosted server; PDF stays with the CLI and the playground).
-Use the "today" wording until the release or deploy that carries HX.1.
+Where a surface needs a change it gets the wording that is true today. Surfaces that describe only the
+hosted server also get a second sentence that becomes true when HX.1 ships (DXF by a download URL from the
+hosted server; PDF stays with the CLI and the playground). **The pinned manifests get one wording only,
+true today and after HX.1** (the ruling of the coordinating session, 2026-11-30): they describe what the
+package's tools return and send DXF and PDF to the CLI, and carry no hosted-only claim, because the
+`.mcpb` bundle that copies them runs the local stdio server, which gets no DXF link.
 
 | # | True today | True after HX.1 |
 |---|---|---|
-| 1 `server.json` description (max 100 characters; both candidates are within it) | "Floor plans as code: compile, lint and repair ArchLang (.arch) plans; SVG, ASCII and Plan JSON out." (99 characters) | "Floor plans as code: compile, lint, repair ArchLang (.arch) plans; SVG, ASCII, JSON, DXF by link." (97 characters) |
-| 2 `docs-site/mcp.md` 4 to 5 | "ArchLang is an open-source language for floor plans, created by [Chan Meng]: you write `.arch` text and compile it to SVG, DXF or PDF with the CLI or the library. The MCP tools return the drawing as SVG, with ASCII and Plan JSON; PNG only from the local server." | Add after it: "The hosted server also gives a DXF download link for a plan; PDF comes from the CLI or the playground." |
+| 1 `server.json` description (max 100 characters), copied into the `.mcpb` manifest | "Compile, lint, repair .arch floor plans. Tools return SVG, ASCII, JSON; the CLI adds DXF and PDF." (**97 characters**) | **The same wording.** No variant. Both servers return SVG, ASCII and Plan JSON, and the CLI writes DXF and PDF, before and after HX.1. |
+| 2 `docs-site/mcp.md` 3 to 5 | "ArchLang is an open-source language for floor plans, created by [Chan Meng]: you write `.arch` text and compile it to SVG, DXF or PDF with the CLI or the library. The MCP tools return the drawing as SVG, with ASCII and Plan JSON; PNG comes from the local server, not the hosted one." | Add after it: "The hosted server also gives a DXF download link for a plan; PDF comes from the CLI or the playground." |
 | 3 `marketplace.json` 12 | "The archlang skill and MCP server: author .arch floor plans, check them with linting and geometric validation, and draw them as SVG (DXF and PDF through the CLI)." | "…and draw them as SVG (DXF by a download link from the hosted server; DXF and PDF through the CLI)." |
-| 4 `llms-install.md` 3 | "ArchLang is a text language for floor plans: the library and the CLI compile `.arch` source to SVG, DXF or PDF, and the MCP tools return SVG, ASCII and Plan JSON (PNG from the local server). Its MCP server gives an agent the tools …" | Add: "The hosted server also returns a DXF download link." |
-| 5 `plugins/archlang/README.md` 4 | Optional: "…turns them into SVG, DXF and PDF drawings with the CLI and checks them. This plugin gives the agent:" | Unchanged. |
-| 6 comparison row | Optional: put the formats the MCP tools return in the interface cell: "MCP (SVG, ASCII, Plan JSON; …)". | Add "DXF link (hosted)". |
+| 4 `llms-install.md` 3 to 4 | "ArchLang is a text language for floor plans: the library and the CLI compile `.arch` source to SVG, DXF or PDF, and the MCP tools return SVG, ASCII and Plan JSON (PNG from the local server). Its MCP server gives an agent the tools …" | Add: "The hosted server also returns a DXF download link." |
+| 5 `plugins/archlang/README.md` 3 to 4 | Optional: "…turns them into SVG, DXF and PDF drawings with the CLI and checks them. This plugin gives the agent:" | Unchanged. |
+| 6 comparison row (`docs-site/floor-plan-tools-for-ai-agents.md` 19) | Optional: put the formats the MCP tools return in the interface cell: "MCP (SVG, ASCII, Plan JSON; …)". | "MCP (local from npm, or hosted at …; the hosted server also returns a DXF download link)". |
+
+**How each "after HX.1" sentence was checked: which servers does the surface cover, and is the sentence true
+for each?** Row 1 covers the package, the hosted remote and the local bundle, so it takes no claim that
+only one of them satisfies. Row 2 is a page about both servers, and its sentence names the hosted server.
+Row 3 describes the Claude plugin, whose `mcp.json` declares the hosted server
+(`docs/integrations.md`), and its sentence names the hosted server. Row 4 is an install page for both
+servers, and its sentence names the hosted server. Row 6 covers the product, and its sentence names the
+hosted server. Row 5 does not change. None of them says the local server returns a DXF link.
 
 ### 4.3 Constraints per surface
 
@@ -231,7 +272,9 @@ Use the "today" wording until the release or deploy that carries HX.1.
   fields of `server.json` (`.claude/commands/release-check.md`, `.claude/rules/mcp.md`). The bump is made
   by `npm run release:pin` at release, never by hand on a feature PR; a release is the owner's decision.
   The `.mcpb` manifest `description` is copied from it at build time and checked by
-  `mcpb-manifest.test.ts`; the MCP registry receives it only on publish.
+  `mcpb-manifest.test.ts`; the MCP registry receives it only on publish. The same string therefore
+  describes the npm package, the hosted remote that `server.json` also lists (`remotes`) and the `.mcpb`
+  bundle, which runs the local stdio server; that is why it takes one wording that is true for all three.
 - **`.claude-plugin/marketplace.json`.** Not generated and not version-pinned (it carries no `version`,
   `test/claude-plugin.test.ts`), but it is in risk tier **high** (`scripts/risk-tier.mjs`:
   `^\.claude-plugin\/`), so it goes in its own small PR. Whether Anthropic's directory re-reads it before
@@ -249,8 +292,8 @@ Use the "today" wording until the release or deploy that carries HX.1.
   goes in its own small PR the same day. All use the "true today" wording. No code, no manifest that is
   version-pinned, no release.
 - **(b) The pinned manifests at the next release** through `release:pin` (owner-only): `server.json`
-  and, through it, the `.mcpb` manifest. The wording is ready in 4.2: use the "today" row if HX.1 is not
-  in that release, the "after HX.1" row if it is.
+  and, through it, the `.mcpb` manifest. The wording is ready in 4.2, row 1: one wording that is true
+  today and after HX.1, so it does not depend on whether HX.1 is in that release.
 - **What is pushed to an external store and so changes only on a publish or a resubmission:** the MCP
   registry entry (from `server.json`, on the release's publish), the `.mcpb` bundle (built at release),
   the Docker MCP Catalog entry (pins a commit, backlog O.17), the OpenAI directory listing (a ZIP built
@@ -263,7 +306,7 @@ Use the "today" wording until the release or deploy that carries HX.1.
 1. **HX.4 step (a)** (RM9.38, docs only). Unblocks: true public text today; a smaller documentation
    delta for HX.1 (the pages already say what the tools return). It depends on nothing.
 2. **HX.1** (RM9.39, about 3 days). Unblocks: a hosted-only user gets a DXF without a session; the
-   "after HX.1" wording for HX.4 step (b); the `resource_link` and `downloadFile` follow-up (open point E);
+   "after HX.1" sentences on the surfaces that describe the hosted server (4.2, rows 2, 3, 4 and 6); the `resource_link` and `downloadFile` follow-up (open point E);
    the measurement harness and route skeleton HX.2 reuses. Depends on 1 only for the documents.
 3. **HX.2 as a time-boxed test** (RM9.40, § 6). Unblocks: a decision on a `/pdf/` route, or a recorded
    reason that PDF stays CLI and playground only.

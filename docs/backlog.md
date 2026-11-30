@@ -1744,7 +1744,7 @@ tab for agents, and what does a user who has only the hosted server lack? They w
 (Proposed, a draft).
 
 **HX.1 and HX.4 were decided the same day by the coordinating Claude session, under the owner's
-delegation** (her words: 请你帮我做出最佳决策，然后记录下来，本次对话不做具体的开发，仅做开发规划), and are
+delegation** (her words: 请你帮我做出最佳决策，然后记录下来，本次对话不做具体的开发，仅做开发规划。), and are
 hers to overrule in one sentence: rulings RM-D117 and RM-D118, `docs/plans/product-roadmap/rulings.md`
 § 6.49. They are therefore not in "Awaiting an owner decision" above. The full plan, the acceptance
 checklist, the sweep of public descriptions and the replacement wording are in `docs/plans/hosted-export.md`.
@@ -1843,9 +1843,11 @@ needs no dependency and no storage, and costs the model a short URL instead of 7
 - **How the agent learns the URL is part of the build.** The hosted server names it where ADR 0026 deferred
   "A `link` result that also names the `/svg/` URL". The `link` promise holds for `playground` and `embed`
   (the plan stays in the fragment); the download URL carries the plan in the path to the hosted server when
-  it is opened, as `/svg/` does. The `link` description, the hosted `read_me`, the `archlang-export` skill
-  ("When the CLI cannot run": DXF by the download URL, PDF and PNG by the playground as now),
-  `docs/integrations.md`, `docs-site/privacy.md` and the generated `capabilities.md` must say so.
+  it is opened, as `/svg/` does. The `link` description (`packages/mcp/src/tools.ts:871`, shared by both servers, so the hosted-only
+  sentence needs a per-server override of the kind `pngUnavailable` already is), the hosted `read_me`, the
+  `archlang-export` skill ("When the CLI cannot run": DXF by the download URL, PDF and PNG by the playground
+  as now), `docs/integrations.md`, `docs-site/privacy.md` and the generated `capabilities.md` must say so
+  (ten files carry the wording, listed in the plan, § 3).
 - **Open design points** (decided in the build's review, by the evidence named in the plan, § 2): (A) where
   the URL sits. In the `link` result it costs tokens only when a plan is shared, but the agent must know to
   call `link` and the description's "never sent to a server" needs a qualifier; in the hosted `compile`
@@ -1859,7 +1861,7 @@ needs no dependency and no storage, and costs the model a short URL instead of 7
   determined).
 - **Plan, checklist, estimate:** `docs/plans/hosted-export.md` §§ 1 to 3; roadmap card RM9.39, about 3 days
   (AI-collaboration days, plus or minus 50 per cent). Basis: the `/svg/` route is about 125 lines
-  (`packages/mcp-worker/src/app.ts` 473 to 598) and its tests about 125 lines (`worker.test.ts` 636 to 760),
+  (`packages/mcp-worker/src/app.ts` 473 to 598) and its tests about 140 lines (`worker.test.ts`, the 14 tests at 634 to 771),
   most of which a `/dxf/` route reuses; the new work is the storey selector, the URL field and its text,
   the documents and the platform measurement. **Gate:** the checklist in the plan, § 3 (golden bytes against
   the CLI's `toDxf`, tests named after the `/svg/` tests, a multi-storey plan storey by storey, CPU p50 and
@@ -1923,18 +1925,25 @@ answer. Until then, nothing. ADR 0036 decision 3.
 
 ### HX.4 · Public descriptions read as if the MCP tools produce DXF and PDF — `todo`
 
-**Observed (2026-11-30).**
+**Observed (2026-11-30; the sweep in `docs/plans/hosted-export.md` § 4.1 is the full list).**
 
-- `packages/mcp/server.json:5`, the registry description: "Floor plans as code: compile, lint and
-  repair ArchLang (.arch) floor plans to SVG, DXF and PDF."
-- `docs-site/mcp.md:4-5`: "ArchLang is an open-source language for floor plans … you write `.arch` text
-  and compile it to SVG, DXF or PDF."
-- `docs/integrations.md` (lines 66 and 180-181) says "the hosted server has no PNG or PDF renderer" and
-  "the hosted server has no PDF or PNG renderer". It does not say that DXF, which needs no renderer, is
-  also not returned by the hosted `compile`; its sentence that `archlang-export` "hands PDF, PNG and DXF
-  to the Playground through the `link` tool" does say how a user gets one.
+- **Reads as if the MCP tools return DXF and PDF (four):**
+  - `packages/mcp/server.json:5`, the registry description: "Floor plans as code: compile, lint and
+    repair ArchLang (.arch) floor plans to SVG, DXF and PDF." The `.mcpb` manifest copies it.
+  - `docs-site/mcp.md:3-5`: "ArchLang is an open-source language for floor plans … you write `.arch` text
+    and compile it to SVG, DXF or PDF."
+  - `.claude-plugin/marketplace.json:12`: "The archlang skill and MCP server: author .arch floor plans and
+    compile them to SVG/DXF/PDF with linting and geometric validation."
+  - `llms-install.md:3-4`: "`.arch` source compiles to SVG, DXF or PDF. Its MCP server gives an agent the
+    tools …"
+- **Accurate but ambiguous (two):** `plugins/archlang/README.md:3-4` and the ArchLang row of
+  `docs-site/floor-plan-tools-for-ai-agents.md:19`.
+- **Accurate, silent about DXF on the hosted side:** `docs/integrations.md` (lines 66 and 180-182: "the
+  hosted server has no PNG or PDF renderer"; `archlang-export` "hands PDF, PNG and DXF to the Playground
+  through the `link` tool"), `packages/mcp/capabilities.md` ("CLI only"), the `archlang-export` skill, the
+  hosted `read_me` and the tool descriptions.
 - Against the enum: neither MCP server's `compile` returns `dxf` or `pdf` (HX.1). The language and the
-  CLI do produce both.
+  CLI produce both.
 
 The descriptions are accurate about the language and the CLI and can be read as a claim about the MCP
 tools. `server.json` is version-pinned (`.claude/rules/mcp.md`: a `packages/mcp` change ships with a
@@ -1944,18 +1953,21 @@ version bump, its `description` is capped at 100 characters), so changing it rid
 sentence; RM-D118).** Correct the wording first, independently of HX.1: a public description should be true on
 the day it is read, not conditional on work that has not shipped, and after HX.1 the PDF half would still be
 untrue. The sweep of every surface (file and line, the exact sentence, accurate or reads as if, 2026-11-30)
-and the replacement wording for each (true today; true after HX.1) are in `docs/plans/hosted-export.md`
-§ 4. Four surfaces read as if: `packages/mcp/server.json:5`, `docs-site/mcp.md:4-5`,
-`.claude-plugin/marketplace.json:12` and `llms-install.md:3`. Two more are accurate but ambiguous:
-`plugins/archlang/README.md:4` and the ArchLang row of `docs-site/floor-plan-tools-for-ai-agents.md:19`.
+and the replacement wording for each are in `docs/plans/hosted-export.md` § 4 (the hosted-only surfaces
+get a second sentence for after HX.1; the pinned manifests do not). Four surfaces read as if: `packages/mcp/server.json:5`, `docs-site/mcp.md:3-5`,
+`.claude-plugin/marketplace.json:12` and `llms-install.md:3-4`. Two more are accurate but ambiguous:
+`plugins/archlang/README.md:3-4` and the ArchLang row of `docs-site/floor-plan-tools-for-ai-agents.md:19`.
 
 - **Step (a), first** (roadmap card RM9.38, about 0.5 day, docs only): the surfaces that are not
   version-pinned, with the "true today" wording. The high-tier `.claude-plugin/marketplace.json`
   (`scripts/risk-tier.mjs`) goes in its own small PR.
 - **Step (b), at the next release** through `release:pin` (owner-only): `packages/mcp/server.json` (at most
   100 characters; a change needs the shim version bump in `package.json` and both `server.json` fields,
-  `.claude/rules/mcp.md`), and the `.mcpb` manifest that copies its description. Use the "true today"
-  wording unless HX.1 is in that release.
+  `.claude/rules/mcp.md`), and the `.mcpb` manifest that copies its description. **One wording, true today and after HX.1:** "Compile, lint, repair .arch floor plans. Tools return SVG, ASCII, JSON; the CLI adds DXF and PDF." (97 characters). It
+  describes what the package's tools return and sends DXF and PDF to the CLI; it carries no hosted-only
+  claim, because the `.mcpb` bundle that copies it runs the local stdio server. The hosted-only fact (a DXF
+  download URL) goes only on surfaces that describe the hosted server: `docs-site/mcp.md`, the hosted
+  `read_me`, `docs/integrations.md`, the skill's "When the CLI cannot run" section.
 - **Changes only on a publish or resubmission:** the MCP registry entry, the `.mcpb` bundle, the Docker MCP
   Catalog entry (O.17), the OpenAI directory listing, the awesome-list submissions and Glama's listing.
 

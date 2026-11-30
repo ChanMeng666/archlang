@@ -297,7 +297,7 @@ its path (ADR 0026, `docs-site/privacy.md`); a playground link does not.
 The sections above are the proposal as first written and are not rewritten. This addendum records what
 happened to decision 4 afterwards.
 
-- **Authority.** The owner said in chat on 2026-11-30: 请你帮我做出最佳决策，然后记录下来，本次对话不做具体的开发，仅做开发规划.
+- **Authority.** The owner said in chat on 2026-11-30: 请你帮我做出最佳决策，然后记录下来，本次对话不做具体的开发，仅做开发规划。
   (A gloss, not a translation she gave: make the best decision for me and record it; this conversation does
   no concrete development, only development planning.)
   Under that delegation the coordinating Claude session took the two decisions below, for this one
