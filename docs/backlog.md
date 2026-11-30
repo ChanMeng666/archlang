@@ -50,7 +50,7 @@ is to be started until its question is answered; the entry named holds the evide
 | M.14 | Should a roof's acute corner be bevelled or miter-limited, and at what limit? |
 | D.7 | One hairline for the whole sheet? The title block's rules would move in every example. |
 | HX.1 | Should the hosted server give a hosted-only user a DXF, and by which route? The five options and their facts are in the entry; the proposed first look is a `/dxf/<payload>` download URL. ADR 0036 (a draft) records it. |
-| HX.4 | Two public descriptions say the MCP tools produce DXF and PDF, and they do not. Ship the capability (HX.1) or correct the wording? |
+| HX.4 | Two public descriptions read as if the MCP tools produce DXF and PDF, and they do not. Ship the capability (HX.1) or correct the wording? |
 
 ---
 
@@ -1764,7 +1764,7 @@ cannot run"). No link opens on an export: the only hash flags are `edit` and `3d
 
 **Measured** (core 1.69.0, 2026-11-30; "tokens" is bytes divided by 4):
 
-| Plan | Source (bytes) | SVG (bytes, tokens) | DXF (bytes, tokens) | DXF gzipped (bytes) | `toDxf` alone, Node (ms) |
+| Plan | Source (bytes) | SVG (bytes, tokens) | DXF (bytes, tokens) | DXF gzipped (bytes; Node `zlib.gzipSync`, default level) | `toDxf` alone, Node (ms) |
 |---|---:|---:|---:|---:|---:|
 | `one-room` | 742 | 5,461 (1.4k) | 6,282 (1.6k) | 1,450 | 5.2 |
 | `studio` | 3,883 | 20,125 (5.0k) | 28,291 (7.1k) | 4,722 | 4.5 |
@@ -1773,13 +1773,14 @@ cannot run"). No link opens on an export: the only hash flags are `edit` and `3d
 | `hillside-villa` (2 storeys, summed) | 18,422 | 259,620 (64.9k) | 303,195 (75.8k) | 43,142 | 21.9 |
 | synthetic 60 KB grid (`measure-cpu.mjs`'s generator) | 61,293 | 456,725 (114k) | 481,652 (120k) | 33,787 | 11.4 |
 
-A DXF is 0.8 to 1.2 times the size of the SVG that `compile` already returns whole.
+A DXF is about 0.8 to 1.4 times the size of the SVG that `compile` already returns whole (0.79 for
+`classroom-block`, 1.41 for `studio`).
 
 **The options, with the facts for each.**
 
-1. **`format:"dxf"` as text in the `compile` result.** Reuses `toDxf`, already bundled; 1 to 22 ms in
-   Node on top of the compile. Token cost is the DXF column above (7k for `studio`, 35k for
-   `courtyard-house`). The plan stays inside the existing `/mcp` call, which already has a per-address
+1. **`format:"dxf"` as text in the `compile` result.** Reuses `toDxf`, already bundled; about 4 to 22 ms
+   in Node on Windows (core 1.69.0, 2026-11-30) on top of the compile. Token cost is the DXF column
+   above (7k for `studio`, 35k for `courtyard-house`), 0.8 to 1.4 times the SVG's. The plan stays inside the existing `/mcp` call, which already has a per-address
    limit. A new enum value is an additive schema change, but any `packages/mcp` change ships with the
    next release's `release:pin` bump (`.claude/rules/mcp.md`), and `capabilities.md` is regenerated
    (`npm run gen:mcp-capabilities`). The user still has no file: the model must turn the text into one,
@@ -1823,10 +1824,11 @@ A DXF is 0.8 to 1.2 times the size of the SVG that `compile` already returns who
 
 **Proposed first look (a proposal by the coordinating session at the owner's request, not a ruling).**
 Option 2, for DXF only, first: it reuses what `/svg/` already has (payload, caps, cache, `ETag`, rate
-check, privacy sentence), needs no dependency and no storage, and costs the model a short URL instead of
-7k to 76k tokens. Option 5 second, as a way to hand that URL to hosts that support it. Option 1 last:
-cheapest to build, but about the SVG's token cost and no file for the user. Options 3 and 4 do not fit
-the privacy or the effort as well, for the reasons above. PDF waits for HX.2.
+check, privacy sentence), needs no dependency and no storage, and costs the model a short URL
+instead of 7k to 76k tokens (the three examples above; 120k for the 60 KB plan). Option 5 second, as a
+way to hand that URL to hosts that support it. Option 1 last: cheapest to build, but the same order of
+token cost as the SVG (0.8 to 1.4 times) and no file for the user. Options 3 and 4 do not fit the
+privacy or the effort as well, for the reasons above. PDF waits for HX.2.
 
 **Gate (if the owner chooses to build).** One card, under its own review: the route, a test that the
 bytes equal `toDxf(compile(source).scene)` over the examples (the pattern of
@@ -1866,7 +1868,8 @@ the agent learns which one. The groundwork on 2026-11-30:
 - The playground hit-tests a click (`playground/src/interact.ts`) and shows a room's facts card
   (`playground/src/room-card.ts`) with "Jump to source" in edit mode. It has no copy-id or
   copy-reference action.
-- The viewer has no click or selection handlers and uses only `callServerTool` (for `lint`). The
+- The viewer has no handler that selects or identifies an element (its pointer and click handlers only
+  pan and zoom) and uses only `callServerTool` (for `lint`). The
   installed ext-apps 2.1.0 has `sendMessage` and `updateModelContext`; which hosts honour them is not
   determined. The viewer sets `webMcpBridge: false` because it "has no tools of its own" (its comment);
   that is unrelated to sending text back.

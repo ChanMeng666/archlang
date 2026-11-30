@@ -12,8 +12,8 @@
   [ADR 0034](0034-playground-short-links.md) (a plan is stored only when its owner asks)
 - **Scope:** a record and a proposal. It changes no code, no tool, no schema and no deployed
   behaviour: nothing under `src/`, `packages/mcp/`, `packages/mcp-worker/` or `playground/`. The one
-  direction it names for building something (decision 4) is built only under its own backlog card
-  and review (`docs/backlog.md`, entries HX.1 to HX.4).
+  direction it names for building something (decision 4) would be built only under its own backlog
+  card and review (`docs/backlog.md`, entries HX.1 to HX.4).
 
 ## Context
 
@@ -111,8 +111,9 @@ groundwork that exists:
   caret to the statement that drew the room.
 - There is no "copy element id" or "copy reference" in the playground or the viewer, and no backlog
   entry for one before HX.3.
-- The hosted viewer (`packages/mcp-worker/src/viewer/viewer.ts`) has no click or selection handlers.
-  The only call it makes to its host is `callServerTool` for the `lint` tool. It creates the `App`
+- The hosted viewer (`packages/mcp-worker/src/viewer/viewer.ts`) has no handler that selects or
+  identifies an element (its pointer and click handlers only pan and zoom). The only call it makes to
+  its host is `callServerTool` for the `lint` tool. It creates the `App`
   with `webMcpBridge: false`; its comment gives the reason: "ext-apps 2.x turns on a WebMCP tool
   bridge by default, which this viewer, with no tools of its own, does not want." ADR 0026 adds that
   it pins the SDK client exactly "so it holds one SDK core". That setting is about the viewer
@@ -180,7 +181,7 @@ its own design, not part of this record.
 **Measured (Node on Windows, 2026-11-30, core 1.69.0 `dist/cli.js`, `pdfkit` 0.20.2; "tokens" is
 bytes divided by 4, a rough figure).**
 
-| Plan (from `examples/`) | Source (bytes) | SVG (bytes, about tokens) | DXF (bytes, about tokens) | DXF gzipped (bytes) | PDF (bytes) | `toDxf` alone (ms) |
+| Plan (from `examples/`) | Source (bytes) | SVG (bytes, about tokens) | DXF (bytes, about tokens) | DXF gzipped (bytes; Node `zlib.gzipSync`, default level) | PDF (bytes) | `toDxf` alone (ms) |
 |---|---:|---:|---:|---:|---:|---:|
 | `one-room` | 742 | 5,461 (1.4k) | 6,282 (1.6k) | 1,450 | 8,000 | 5.2 |
 | `studio` | 3,883 | 20,125 (5.0k) | 28,291 (7.1k) | 4,722 | 13,940 | 4.5 |
@@ -189,8 +190,8 @@ bytes divided by 4, a rough figure).**
 | `hillside-villa`, two storeys summed | 18,422 | 259,620 (64.9k) | 303,195 (75.8k) | 43,142 | 74,502 | 21.9 |
 | synthetic 60 KB grid of rooms | 61,293 | 456,725 (114k) | 481,652 (120k) | 33,787 | 28,993 | 11.4 |
 
-A DXF is 0.8 to 1.2 times the size of the SVG that `compile` already returns in full, so a DXF in a
-tool result costs about what the SVG costs. A PDF is binary. The CLI writes one file per storey. The
+A DXF is about 0.8 to 1.4 times the size of the SVG that `compile` already returns in full (0.79 for
+`classroom-block`, 1.41 for `studio`), so a DXF in a tool result costs the same order as the SVG. A PDF is binary. The CLI writes one file per storey. The
 synthetic plan is the generator of `packages/mcp-worker/scripts/measure-cpu.mjs` at 60 KB.
 
 **Worker constraints as the repository states them.** A source argument is capped at 64 KiB
@@ -210,8 +211,8 @@ its path (ADR 0026, `docs-site/privacy.md`); a playground link does not.
   same per-address check on a cache miss, `toDxf` already in the bundle, and the privacy sentence
   that already covers `/svg/`. The `link` or `read_me` text would have to name it (ADR 0026 lists
   "A `link` result that also names the `/svg/` URL" as deferred).
-- **Rated weakest: DXF as text in the `compile` result.** It costs about what the SVG costs in the
-  model's context (7k tokens for `studio`, 35k for `courtyard-house`, 76k for the two-storey
+- **Rated weakest: DXF as text in the `compile` result.** It costs the same order as the SVG in the
+  model's context (about 0.8 to 1.4 times its tokens: 7k tokens for `studio`, 35k for `courtyard-house`, 76k for the two-storey
   `hillside-villa`) and still leaves the user without a file.
 - **Held: PDF**, until `pdfkit` (its browser build) and the font are tested inside a Worker within
   the CPU limit (HX.2). Until then the playground's raster PDF stays what a hosted-only user gets.
@@ -257,7 +258,7 @@ its path (ADR 0026, `docs-site/privacy.md`); a playground link does not.
   stream") and would hold plan text on the server for the length of a session, which ADR 0034 limits
   to a plan its owner chose to store.
 - **DXF as text in the `compile` result.** The cheapest to build (`toDxf` is in the bundle and costs
-  1 to 22 ms in Node). Rated weakest: about the SVG's token cost, and a chat host must still turn
+  about 4 to 22 ms in Node on Windows, core 1.69.0, 2026-11-30). Rated weakest: the same order of token cost as the SVG, and a chat host must still turn
   the text into a file the user can open.
 - **Short-link `.dxf` and `.pdf` (`/s/<id>.dxf`).** The playground Worker already holds a stored plan
   and serves `/s/<id>.png`, rate-limited per address. But a plan is stored only when its owner asks:
