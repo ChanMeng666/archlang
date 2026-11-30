@@ -49,6 +49,8 @@ is to be started until its question is answered; the entry named holds the evide
 | M.9 | Should grid snap and `fmt2` round half away from zero, so a mirror image snaps alike? It moves output. |
 | M.14 | Should a roof's acute corner be bevelled or miter-limited, and at what limit? |
 | D.7 | One hairline for the whole sheet? The title block's rules would move in every example. |
+| HX.1 | Should the hosted server give a hosted-only user a DXF, and by which route? The five options and their facts are in the entry; the proposed first look is a `/dxf/<payload>` download URL. ADR 0036 (a draft) records it. |
+| HX.4 | Two public descriptions say the MCP tools produce DXF and PDF, and they do not. Ship the capability (HX.1) or correct the wording? |
 
 ---
 
@@ -1586,6 +1588,7 @@ what remains of this card.
 
 **Hypothesis.** The playground cannot load pdfkit; the core already produces the sheet SVG.
 Whether a vector path is worth the bundle is open.
+The hosted server's side of the same gap (no vector PDF for a user who has only the hosted server) is HX.2.
 
 **Gate:** CI's `npm run e2e:playground` covers the chosen behaviour; the playground bundle size
 before and after is quoted. **Size:** M.
@@ -1734,6 +1737,172 @@ commit. **Gate:** after a release that moves the MCP package, a follow-up PR the
 `VoltAgent/awesome-openclaw-skills` declines brand-new skills, so the entry for the ClawHub skill
 (`docs/seo.md` § 8) is deferred; its draft is in the session archive. **Gate:** the skill shows
 users on ClawHub, then the entry is filed.
+
+## Hosted export and agent access (opened 2026-11-30, ADR 0036)
+
+These four entries come from one question: should ArchLang pair a local process with an open browser
+tab for agents, and what does a user who has only the hosted server lack? They are proposals recorded
+on 2026-11-30 at the owner's request, with `docs/adr/0036-no-local-bridge-agents-reach-archlang-through-text.md`
+(Proposed, a draft). The owner has not ruled on any of them. Nothing here is to be started until she
+does. Numbers are from core 1.69.0, measured 2026-11-30 on Windows with Node, `dist/` built 2026-11-29.
+
+### HX.1 · A user who has only the hosted server cannot get a DXF — `decision`
+
+**Observed.** `compile`'s `format` is `z.enum(["svg", "txt", "json", "png"])`
+(`packages/mcp/src/tools.ts`); `dxf` and `pdf` are in neither MCP server. `packages/mcp/capabilities.md`
+says "`dxf`: no dependency, CLI only", and that line is generated (`packages/mcp/scripts/gen-capabilities.ts`
+marks every export format that `compile` lacks); it first appeared on 2026-11-11 (commit `9d0190d5`,
+PR #703) and states the state, not a reason. **No recorded reason was found** for leaving DXF out (ADRs,
+plans, backlog, rulings, git history, PRs and issues were searched). "Nobody asked for it" is an
+inference. `toDxf(scene)` (`src/export/dxf.ts`) is pure, sync, zero-dependency and public
+(`src/index.ts`); a scratch build of the hosted Worker on 2026-11-30 (3,599,227 bytes, 1,024 KiB gzip)
+contains it. Today a hosted-only user gets a DXF this way: the agent calls `link`, gives the
+`playground` URL, and the user chooses Share, Export, Download, DXF in the playground, which builds the
+DXF in the browser from the plan in the URL fragment (`skills/archlang-export/SKILL.md`, "When the CLI
+cannot run"). No link opens on an export: the only hash flags are `edit` and `3d`
+(`playground/src/share.ts`).
+
+**Measured** (core 1.69.0, 2026-11-30; "tokens" is bytes divided by 4):
+
+| Plan | Source (bytes) | SVG (bytes, tokens) | DXF (bytes, tokens) | DXF gzipped (bytes) | `toDxf` alone, Node (ms) |
+|---|---:|---:|---:|---:|---:|
+| `one-room` | 742 | 5,461 (1.4k) | 6,282 (1.6k) | 1,450 | 5.2 |
+| `studio` | 3,883 | 20,125 (5.0k) | 28,291 (7.1k) | 4,722 | 4.5 |
+| `classroom-block` | 5,763 | 114,510 (28.6k) | 90,720 (22.7k) | 12,013 | 17.4 |
+| `courtyard-house` | 14,427 | 118,668 (29.7k) | 139,576 (34.9k) | 19,505 | 13.7 |
+| `hillside-villa` (2 storeys, summed) | 18,422 | 259,620 (64.9k) | 303,195 (75.8k) | 43,142 | 21.9 |
+| synthetic 60 KB grid (`measure-cpu.mjs`'s generator) | 61,293 | 456,725 (114k) | 481,652 (120k) | 33,787 | 11.4 |
+
+A DXF is 0.8 to 1.2 times the size of the SVG that `compile` already returns whole.
+
+**The options, with the facts for each.**
+
+1. **`format:"dxf"` as text in the `compile` result.** Reuses `toDxf`, already bundled; 1 to 22 ms in
+   Node on top of the compile. Token cost is the DXF column above (7k for `studio`, 35k for
+   `courtyard-house`). The plan stays inside the existing `/mcp` call, which already has a per-address
+   limit. A new enum value is an additive schema change, but any `packages/mcp` change ships with the
+   next release's `release:pin` bump (`.claude/rules/mcp.md`), and `capabilities.md` is regenerated
+   (`npm run gen:mcp-capabilities`). The user still has no file: the model must turn the text into one,
+   and the repository records nothing about whether a chat host lets it.
+2. **A hosted download URL, `/dxf/<payload>` (and `/pdf/`), mirroring `GET /svg/<payload>`.** `/svg/`
+   takes the playground's `#z=` token (`base64url(deflate-raw(source))`), at most 88,406 characters
+   (`MCP_PAYLOAD_CAP_CHARS`) inflating to at most 64 KiB, answers 400 for a malformed payload, 413 over
+   the caps, 422 for a plan with errors and 429 over its per-address rate on a cache miss (3,000 a
+   minute, `RATE_SVG`); it sends a strong `ETag`, `public, max-age=300, stale-while-revalidate=86400`
+   unpinned, and `public, max-age=31536000, immutable` on the pinned `/v/<render version>/svg/<payload>`,
+   which is also the edge-cache key (`packages/mcp-worker/src/app.ts`, `handleSvg`). A DXF twin needs:
+   a route and parser (`parseSvgPath` already strips a `.svg` suffix), a content type
+   (`application/dxf` is what the playground's blob uses), the same cache, `ETag` and rate-limit
+   structure, a rule for storeys (`/svg/` serves the lowest storey only and has no `level` parameter),
+   and a way for the agent to learn the URL (ADR 0026 lists "A `link` result that also names the `/svg/`
+   URL" as deferred). Privacy: the plan is in the URL path and reaches the edge, exactly as for `/svg/`
+   (`docs-site/privacy.md`, "The hosted MCP endpoint"); nothing is stored but the rendered file in the
+   edge cache. Abuse: the rate binding plus the zone rule outside the repository (100 requests per 10 s
+   per IP). A `/pdf/` twin additionally needs `pdfkit` and the font inside the Worker (HX.2).
+3. **A short link, `/s/<id>.dxf` or `.pdf` (ADR 0034).** The playground Worker holds a stored plan in
+   KV and serves `/s/<id>.png` (resvg-wasm, cached, `RATE_PREVIEW`), so a DXF would be a route and a
+   `toDxf` call. But a plan is stored only when its owner asks: "Copy short link is the one action that
+   sends a plan to the server" (ADR 0034), and `docs-site/privacy.md` lists it as the one thing on the
+   sites that stores a plan. The MCP `link` tool "builds its URLs locally and fetches nothing"
+   (`openWorldHint: false`, `tools.ts`) and mints no short link; having it store a plan would reverse
+   that. The playground Worker's `pdfkit` is a stub too.
+4. **`link` returning a playground deep link that opens on an export.** Needs a new hash flag and a
+   playground change (`playground/src/share.ts` holds the flag rules). The plan stays in the fragment
+   (the privacy advantage over 2 and 3). A browser download generally needs a user action (inferred).
+   The PDF it reached would be the raster one (U.18).
+5. **An MCP resource, an embedded resource, or `downloadFile` from the viewer.** The installed
+   `@modelcontextprotocol/ext-apps` 2.1.0 has `App.downloadFile` (`ui/download-file`), taking an
+   embedded resource or a `resource_link` the host fetches, and a host capability of the same name.
+   The viewer (`packages/mcp-worker/src/viewer/viewer.ts`) uses only `callServerTool`. Which hosts
+   honour any of this is not determined; ADR 0026 records one host where the viewer renders and claims
+   no other.
+
+**Not determined.** Host support for file delivery, a download link, a `resource_link` or
+`downloadFile`; a host's tool-result size limit (none is stated for text); the size and time of a
+`/dxf/` response on the platform (the table is Node); how a storey selector should work.
+
+**Proposed first look (a proposal by the coordinating session at the owner's request, not a ruling).**
+Option 2, for DXF only, first: it reuses what `/svg/` already has (payload, caps, cache, `ETag`, rate
+check, privacy sentence), needs no dependency and no storage, and costs the model a short URL instead of
+7k to 76k tokens. Option 5 second, as a way to hand that URL to hosts that support it. Option 1 last:
+cheapest to build, but about the SVG's token cost and no file for the user. Options 3 and 4 do not fit
+the privacy or the effort as well, for the reasons above. PDF waits for HX.2.
+
+**Gate (if the owner chooses to build).** One card, under its own review: the route, a test that the
+bytes equal `toDxf(compile(source).scene)` over the examples (the pattern of
+`packages/mcp-worker/test/worker.test.ts`), a measurement of CPU and response size on the platform
+before it is enabled, the privacy page's sentence extended to `/dxf/`, `read_me` and `link` text, and
+the regenerated `capabilities.md`. The deploy and the WAF are owner steps. **Size:** M.
+
+### HX.2 · A vector PDF for a hosted-only user waits on `pdfkit` in a Worker — `deferred`
+
+**Observed.** `toPdf(scene)` (`src/export/pdf.ts`) needs the optional `pdfkit` (`import("pdfkit")`) and
+reads the bundled font (`assets/fonts/Roboto-Regular.ttf`, 515,100 bytes) through lazy `node:fs`
+(`src/backends/font.ts`). The hosted Worker build and the playground Worker both replace `pdfkit` with a
+module that throws (`packages/mcp-worker/scripts/build.mjs`, `playground/wrangler.jsonc`). `pdfkit`
+0.20.2 ships a browser build, `js/pdfkit.browser.mjs` (241 KB); no repository code uses it. The
+playground's PDF is a raster made with jsPDF (U.18); on 2026-11-30 a hosted-only user gets that one
+(`skills/archlang-export/SKILL.md` says "a vector PDF needs the CLI"). The CLI's PDFs measure 8,000 to
+74,502 bytes for the examples above (28,993 bytes for the 60 KB synthetic plan).
+
+**Gate to promote.** A scratch test, not shipped: `toPdf` with the browser build and the font as bytes
+inside `wrangler dev --local`, over the examples and the 60 KB plan, with CPU time against
+`limits.cpu_ms: 5000` and the bundle size against the platform's stated limit (ADR 0034 states a "10
+MiB compressed limit"; the hosted Worker was 1,024 KiB gzip on 2026-11-30). If it holds, the decision
+is a `/pdf/` route like HX.1's option 2; if not, PDF stays CLI-only on the hosted side and the wording
+in HX.4 says so. The PDF's determinism (a fixed `CreationDate`, `src/export/pdf.ts`) must survive the
+browser build. **Size:** S for the test, M for a route.
+
+### HX.3 · Copy a reference to an element from a rendered plan — `parked`
+
+**Observed.** No request is recorded. The idea: a person points at an element in a rendered plan and
+the agent learns which one. The groundwork on 2026-11-30:
+
+- `compile(source, { annotate: true })` stamps `data-span="start:end"`, `data-arch-id`,
+  `data-arch-kind`, `data-arch-label` and `data-arch-primary` (`src/backends/svg.ts`, the
+  `opts.annotate` block); it is opt-in (ADR 0007) and exports never carry it.
+- The MCP `compile` passes `annotate` only for `format:"txt"` (`packages/mcp/src/tools.ts`), so the SVG
+  in the hosted viewer has no element ids.
+- The playground hit-tests a click (`playground/src/interact.ts`) and shows a room's facts card
+  (`playground/src/room-card.ts`) with "Jump to source" in edit mode. It has no copy-id or
+  copy-reference action.
+- The viewer has no click or selection handlers and uses only `callServerTool` (for `lint`). The
+  installed ext-apps 2.1.0 has `sendMessage` and `updateModelContext`; which hosts honour them is not
+  determined. The viewer sets `webMcpBridge: false` because it "has no tools of its own" (its comment);
+  that is unrelated to sending text back.
+
+**The two smallest forms** (inferred): (a) a playground button that copies the element's id and source
+span as text, to paste to an agent; (b) the viewer sending that text with `sendMessage` where the host
+supports it. For (b) the SVG the viewer draws would have to carry ids, which changes what `compile`
+returns to the viewer and is its own design (the `annotate` option, ADR 0007, and the hosted result's
+size). A wall has no one element to point at (unioned geometry), and a `dim` as a selectable control is the open
+question of A.2.
+
+**Gate to promote.** A request, from a user or an agent session, that the text reference would not
+answer. Until then, nothing. ADR 0036 decision 3.
+
+### HX.4 · Public descriptions read as if the MCP tools produce DXF and PDF — `decision`
+
+**Observed (2026-11-30).**
+
+- `packages/mcp/server.json:5`, the registry description: "Floor plans as code: compile, lint and
+  repair ArchLang (.arch) floor plans to SVG, DXF and PDF."
+- `docs-site/mcp.md:4-5`: "ArchLang is an open-source language for floor plans … you write `.arch` text
+  and compile it to SVG, DXF or PDF."
+- `docs/integrations.md` (lines 66 and 180-181) says "the hosted server has no PNG or PDF renderer" and
+  "the hosted server has no PDF or PNG renderer". It does not say that DXF, which needs no renderer, is
+  also not returned by the hosted `compile`; its sentence that `archlang-export` "hands PDF, PNG and DXF
+  to the Playground through the `link` tool" does say how a user gets one.
+- Against the enum: neither MCP server's `compile` returns `dxf` or `pdf` (HX.1). The language and the
+  CLI do produce both.
+
+The descriptions are accurate about the language and the CLI and can be read as a claim about the MCP
+tools. `server.json` is version-pinned (`.claude/rules/mcp.md`: a `packages/mcp` change ships with a
+version bump, its `description` is capped at 100 characters), so changing it rides a release.
+
+**The question for the owner.** Either the capability ships (HX.1), or the wording is corrected: for
+example "compile ArchLang floor plans to SVG; export DXF and PDF with the CLI". This entry changes none
+of those files.
 
 ## Visual-assets residue (from `archlang-lab/plans/visual-assets/handoff.md`, 2026-11-04)
 
