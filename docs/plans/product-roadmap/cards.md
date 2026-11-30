@@ -1335,6 +1335,124 @@ npm 已发布 SLSA provenance（`npm view @chanmeng666/archlang@<version> dist.a
 
 **不许：** 静默夹值；把编辑器或编译器搬进启动 chunk；控件数超过 view mode 的上限（`.claude/rules/sites.md`）。
 
+### RM9.50 · 托管查看器：拖动不选中文字，连接后按平面 Fit（出自影片制作实测；建议 P1） — `todo` · 0.5 日 · sonnet · 依赖无
+
+**现象（`2026-12-film-production-findings.md` §1 F1）：** claude.ai 里的 "ArchLang · compile" 卡片（`packages/mcp-worker/src/viewer/viewer.html`）拖动平移时会选中图上的文字标注，Fit 之后高亮还在；刷新对话后卡片停在 "Connecting to ArchLang..." 直到滚进视野，加载后显示整张 A3 图幅而不是按平面 Fit。
+
+**内容：** 平移手势期间禁止选中（图形区 `user-select: none`，或在 pointerdown 时阻止默认选择）；首次连接与重新连接后执行一次与 Fit 按钮相同的取景。复制标注文字如果有人要，留一个显式入口，不靠拖选。
+
+**证明：** 查看器的浏览器测试：拖动后 `getSelection()` 为空；首次加载的取景等于按 Fit 后的取景；Worker 包体预算不变。
+
+**不许：** 改编译输出；去掉滚轮缩放或拖动。
+
+### RM9.51 · 文档漂移一扫（出自影片制作实测；建议 P1） — `todo` · 0.5 日 · sonnet · 依赖无（纯文档）
+
+**内容（证据文档 §3）：** `docs/overview.md:33` 与 `docs-site/agents.md:47` 的示例 brief 改为 52 m²（或写明约 54 m² 是外轮廓）；`docs/seo.md` §8 的插件版本按市场现读（今天 0.56.3）；`docs-site/guide.md:69` 的 "20 commands" 改成从 `manifest` 来的数，或去掉数字；`site-shared/doors.json` 的 claude.ai 步骤先对照 Anthropic 帮助中心的当前文字（所有者账户的入口叫 "Plugins"），有出入再改；`playground/README.md:78` 的主题数；`docs/whats-new.md` 补到 1.69；`docs/integrations.md` 的 Codex 一段写明 Codex 已在 ChatGPT 桌面应用里、仍未实测；`docs/seo.md:316` 的插件目录状态现读；`editors/vscode/README.md:5` 的 "25 rooms" 重测并避免与 25 条警告混读。
+
+**证明：** `npm run docs:build`；版本与数字都写读取的来源与日期，不凭记忆。
+
+**不许：** 写 "first"/"only"；在本卡里改代码。
+
+### RM9.52 · `archlang-export` 技能的 Snyk "Critical Risk"（出自影片制作实测；建议 P1） — `todo` · 0.5 日 · sonnet · 依赖无
+
+**现象（证据文档 §3 D12）：** `npx -y skills add ChanMeng666/archlang --yes` 的输出里，`archlang-export` 被第三方扫描标为 "Critical Risk"，`archlang` 为 "Med Risk"。照文档安装的每个新用户都会看到。
+
+**内容：** 查到评分页上的具体理由（`skills/archlang-export/SKILL.md` 里哪条指令或命令触发）；能改的改（例如去掉不必要的 shell 管道、写明不联网、不写用户目录），不能改的在 README 安装段写一句说明。与 2026-11-29 的 buildwithclaude#871 一类反馈（`docs/backlog.md`）对照，别重复开卡。
+
+**证明：** 改后重跑 `skills add`，贴出前后评分；技能测试的钉子不变或按改动更新。
+
+**不许：** 为了评分删掉技能的有效能力；在任何文档里否认评分存在。
+
+### RM9.53 · VS Code 插件：README 与实测对齐，再补两项（出自影片制作实测；建议 P1） — `todo` · 1.5 日 · opus · 依赖无
+
+**现象（证据文档 §2）：** 0.56.3 的语言服务：lint 警告不进 Problems；`door between ` 之后只补关键字，不补房间 id；跳转定义与重命名只对 `let` 名称有效；`E_UNKNOWN_REF` 没有 "did you mean"；诊断上没有悬停。README 第 30–37 行写的是"编译错误与警告""上下文补全""id 的跳转与重命名"。
+
+**内容（分两步）：** (1) 当天：README 改成实测范围（写明 lint 警告在哪里看、重命名作用于什么）；(2) 再补 lint 警告进 Problems（与 CLI `validate` 同一组规则、可按设置关）与 `door between`/`window on` 等位置补全房间 id、墙 id，`E_UNKNOWN_REF` 带与 CLI 相同的建议。房间 id 的跳转与重命名作为第三步，单独评估。
+
+**证明：** 语言服务的 stdio 测试：一个带 lint 警告的平面发布 `W_*` 诊断；`door between ` 补全列表含该文件的房间 id；`E_UNKNOWN_REF` 消息与 CLI 一致。插件包体预算不变。
+
+**不许：** 在 README 里写实测没有的能力；加预览面板（不在本卡）。
+
+### RM9.54 · `repair` 的输出必须能编译，`fix`/`repair` 无事可做时说明原因（出自影片制作实测；建议 P1） — `todo` · 1 日 · opus · 依赖无
+
+**现象（证据文档 §1 F2、F3）：** 咖啡馆平面上 `repair` 不移动 `against` 靠墙的家具，写出的平面再编译不过；`fix` 对 9 条警告一条也没应用，也不说为什么。
+
+**内容：** 先用影片仓库 `data/captures/cafe/` 的原样输入做最小复现；`repair` 在写出前自己编译一次，编译不过就不写，退出非 0 并报告是哪一步造成的；`against` 家具要么按宿主墙一起移动，要么列为"未处理"。`fix` 在没有可应用修复时列出每条警告为什么不能自动修（只有提示、需要人决定）。
+
+**证明：** 先红后绿的测试（咖啡馆复现：`repair` 的输出能编译，或退出非 0 且不写文件）；示例语料上 `repair`/`fix` 的现有输出字节不动，除非本卡说明的那几项。
+
+**不许：** 写出编译不过的文件；为了"修好"而删除家具或房间。
+
+### RM9.55 · `compile -f txt|json` 不带 `-o` 的去向（出自影片制作实测；建议 P2） — `todo` · 0.5 日 · sonnet · 依赖所有者定方向（证据文档 §6 第 1 点）
+
+**现象（证据文档 §1 F4，今天已复现）：** `archlang compile studio.arch -f txt` 不输出到 stdout，而是写 `studio.txt` 到源文件旁边；`describe`/`lint` 等命令却输出到 stdout，用户（和代理）按管道用会扑空。
+
+**内容：** 方案 A（不破坏）：支持 `-o -` 写到 stdout，帮助与消息写明默认写在源文件旁；方案 B（破坏性，进 2.0 桶）：文本类格式默认写 stdout。所有者选。
+
+**证明：** 先红后绿的测试；`manifest.ts` 与 `docs/cli-reference.md` 同步；`compat-check` 通过（方案 A）。
+
+**不许：** 不经所有者改默认行为。
+
+### RM9.56 · 没有 id 的家具编号稳定（出自影片制作实测；建议 P2） — `todo` · 1 日 · opus · 依赖无
+
+**现象（证据文档 §1 F5）：** 删掉一条语句后，后面没有 id 的家具全部重新编号，`impact` 把它们都报成变化（两居室变体 41 处；起了 id 后 12 处）。
+
+**内容：** 先看 `impact` 的配对：按几何与类型配对没有 id 的家具，而不是按序号；或自动 id 按所在房间与类型分段编号，使删除只影响同段。哪种对 `describe()` 字节影响小，先在 PR 里列出再选。
+
+**证明：** 先红后绿的测试（删一条语句，`impact` 只报真正改动的项）；示例语料的 `describe()` 与 SVG 字节按 RM-D56 的方法证明只有本卡说明的项移动。
+
+**不许：** 让 `impact` 漏报真实的家具移动。
+
+### RM9.57 · 接受一条有意保留的警告（出自影片制作实测；建议 P2） — `todo` · 1 日 · opus · 依赖所有者（证据文档 §6 第 3 点）
+
+**现象（证据文档 §1 F11）：** brief 本来就要求三间房朝北，`validate --strict` 因 3 条 `W_ROOM_NOT_EQUATOR_FACING` 永远是红的，代理与 CI 都无法表达"这是故意的"。
+
+**内容：** 先确认今天有没有现成的抑制或豁免写法（lint 配置、profile、注释）；没有的话设计一种带理由的接受（按规则码 + 对象 id，必须写理由，`lint --json` 里仍列出、标为已接受，严格校验不再因它失败）。语法卡走 `[语法]` 门禁与 spec 余量。
+
+**证明：** 先红后绿的测试；被接受的警告仍出现在 JSON 输出里；没有写理由时报错。
+
+**不许：** 静默吞掉警告；全局关规则。
+
+### RM9.58 · Codex 真实跑一遍，补 ChatGPT 桌面应用与 Copilot 的接入说明（出自影片制作实测；建议 P2） — `todo` · 0.5 日 · sonnet · 依赖所有者登录 Codex 与 ChatGPT 桌面应用
+
+**现象（证据文档 §3 D7、D8）：** `docs/integrations.md` 写着 Codex 未测；实测只到 `codex mcp add` 写入配置（Auth 列 "Unsupported"），`codex exec` 未登录 401；Codex 现已在 ChatGPT 桌面应用里，仓库没有对应内容；Copilot 没有一行安装命令。
+
+**内容：** 所有者登录后，用 CLI 跑一次完整的 brief → compile → validate → finish，记录工具调用与耗时；读 ChatGPT 桌面应用里 Codex 的 MCP 设置并写进 `docs/integrations.md`；Copilot 按其当前文档给一行安装。跑通前文档继续写"未测"。
+
+**证明：** 会话原样记录（去掉账户信息）放进 archlang-lab；文档只写看到的步骤。
+
+**不许：** 代理代为登录；把未测写成已测。
+
+### RM9.59 · 常见笔误 `room id <name>` 的解析提示（出自影片制作实测；建议 P3） — `todo` · 0.5 日 · sonnet · 依赖无
+
+**现象（证据文档 §1 F10）：** 代理把房间写成 `room id living …` 时，三次得到的 `E_PARSE` 都没指出"`id` 是多余的"。
+
+**内容：** 在解析器的 `room` 分支识别 `id` 关键字紧跟名字的写法，给出带修复的诊断（删掉 `id`）。
+
+**证明：** 先红后绿的测试；合法语料的 `compile()` 字节不动。
+
+**不许：** 接受这种写法为合法语法。
+
+### RM9.60 · `archlang md --keep-source`；`archlang3d --version`（出自影片制作实测；建议 P3） — `todo` · 0.5 日 · sonnet · 依赖无
+
+**内容（证据文档 §1 F7、F8）：** `archlang md` 加可选的保留源代码块（图片在前、可折叠的源码在后），默认输出不变；`archlang3d` 加 `--version`（与核心 CLI 相同的格式）。按 `new-cli-flag` 技能登记。
+
+**证明：** 先红后绿的测试；`manifest` 与生成的参考文档同步。
+
+**不许：** 改 `archlang md` 的默认输出。
+
+### RM9.61 · 英制输入的图面标注不出半毫米（出自影片制作实测；建议 P3） — `todo` · 归入 RM9.8 · 依赖 RM9.8
+
+**现象（证据文档 §1 F6）：** `12ft6in` 这类输入的平面按毫米标注，出现 1524.5；`grid 50` 吸附掉英制尺寸。RM9.8 做英尺英寸时把这两条作为验收用例，不单独做。
+
+### RM9.62 · 小项：`finish` 的净面积表、playground Paths 无路线的说明、手机编辑器换行（出自影片制作实测；建议 P3） — `todo` · 0.5 日 · sonnet · 依赖 RM9.45（第一项）
+
+**内容（证据文档 §1 F9、F12）：** (1) `finish` 在房间表已有净面积列时补 `schedule rooms` 还是 `schedule rooms net`，随 RM9.45 的口径决定；(2) playground 的 Paths 在没有任何路线能到达房间时显示一句原因，而不是空白；(3) 手机宽度下编辑器换行。
+
+**证明：** (2)(3) 用 playground e2e；(1) 随 RM9.45 的证明。
+
+**不许：** 改有路线的平面的 Paths 画法。
+
 ---
 
 ## 等待触发（不排期）
