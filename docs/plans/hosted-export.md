@@ -122,7 +122,7 @@ The card is done when all of these hold, each shown by a test or a recorded meas
   route serves equal `toDxf(compile(source).scene)` from the CLI's `compile -f dxf` at the same core
   version (a golden test; a plan with errors gets 422, not a file).
 - [ ] **Behaves as `/svg/` does.** One `/dxf/` test for each of the 14 tests in the `/svg/` describe block
-  of `packages/mcp-worker/test/worker.test.ts` (lines 634 to 771), named after the one it mirrors
+  of `packages/mcp-worker/test/worker.test.ts` (lines 630 to 771), named after the one it mirrors
   (re-derived from the file on 2026-11-30; the list is the block's `it` titles in order):
   1. "/svg/ answers compile()'s SVG, fresh for five minutes, with an ETag and the pinned path" becomes
      "/dxf/ answers `toDxf`'s bytes, fresh for five minutes, with an ETag and the pinned path" (the
@@ -182,7 +182,7 @@ The card is done when all of these hold, each shown by a test or a recorded meas
 
 **Effort estimate: about 3 days (the roadmap's unit: AI-collaboration days, plus or minus 50 per cent).**
 Basis, read on 2026-11-30: the `/svg/` route is about 125 lines (`app.ts`, lines 473 to 598) and its
-tests about 140 lines (`worker.test.ts`, the `describe` block at lines 634 to 771: 14 tests), most of
+tests about 140 lines (`worker.test.ts`, the `describe` block at lines 630 to 771: 14 tests), most of
 which a `/dxf/` route reuses (`parseSvgPath`, the caps, the cache key, the ETag, the rate check). The new
 work is: the route and the storey selector (about 1 day with tests), the `link` or `compile` field with
 its description, the per-server override and the `capabilities.md` generator change (about 0.5), the ten
@@ -259,7 +259,7 @@ package's tools return and send DXF and PDF to the CLI, and carry no hosted-only
 **How each "after HX.1" sentence was checked: which servers does the surface cover, and is the sentence true
 for each?** Row 1 covers the package, the hosted remote and the local bundle, so it takes no claim that
 only one of them satisfies. Row 2 is a page about both servers, and its sentence names the hosted server.
-Row 3 describes the Claude plugin, whose `mcp.json` declares the hosted server
+Row 3 describes the Claude plugin, whose manifest (`plugins/archlang/.claude-plugin/plugin.json`, `mcpServers`, lines 20 to 25) declares the hosted server
 (`docs/integrations.md`), and its sentence names the hosted server. Row 4 is an install page for both
 servers, and its sentence names the hosted server. Row 6 covers the product, and its sentence names the
 hosted server. Row 5 does not change. None of them says the local server returns a DXF link.

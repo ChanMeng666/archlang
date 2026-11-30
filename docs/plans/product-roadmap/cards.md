@@ -1198,7 +1198,7 @@ npm 已发布 SLSA provenance（`npm view @chanmeng666/archlang@<version> dist.a
 
 **证明（验收清单，全文在计划 § 3）：**
 - 服务出的字节等于同一核心版本下 CLI 的 `toDxf`（金标测试，覆盖 `examples/` 和多层平面的每一层）。
-- 上限、422、缓存头、ETag、固定版本路径的行为与 `/svg/` 一致：`/svg/` 的 describe 块（`worker.test.ts` 634–771）里的 14 个测试各有一个以它命名的 `/dxf/` 测试。
+- 上限、422、缓存头、ETag、固定版本路径的行为与 `/svg/` 一致：`/svg/` 的 describe 块（`worker.test.ts` 630–771）里的 14 个测试各有一个以它命名的 `/dxf/` 测试。
 - 多层平面按层可达，结果说明共有几层。
 - 在平台上量，不只在 Node：60 KB 合成平面的响应大小与 CPU 时间落在 `cpu_ms: 5000` 之内，记录示例与该平面的 p50、p95；打包大小的变化记下来（预期为零，要核实）。
 - `scripts/compat-check.mjs` 通过（只增不改）；同一 PR 更新计划 § 3 列的十个带措辞的文件（含 `link` 描述所在的 `packages/mcp/src/tools.ts`，它两个服务器共用，托管专属的句子要逐服务器覆盖，仿 `pngUnavailable`）与 `CHANGELOG.md` 的 `[Unreleased]`。

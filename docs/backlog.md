@@ -1861,7 +1861,7 @@ needs no dependency and no storage, and costs the model a short URL instead of 7
   determined).
 - **Plan, checklist, estimate:** `docs/plans/hosted-export.md` §§ 1 to 3; roadmap card RM9.39, about 3 days
   (AI-collaboration days, plus or minus 50 per cent). Basis: the `/svg/` route is about 125 lines
-  (`packages/mcp-worker/src/app.ts` 473 to 598) and its tests about 140 lines (`worker.test.ts`, the 14 tests at 634 to 771),
+  (`packages/mcp-worker/src/app.ts` 473 to 598) and its tests about 140 lines (`worker.test.ts`, the 14 tests in the block at 630 to 771),
   most of which a `/dxf/` route reuses; the new work is the storey selector, the URL field and its text,
   the documents and the platform measurement. **Gate:** the checklist in the plan, § 3 (golden bytes against
   the CLI's `toDxf`, tests named after the `/svg/` tests, a multi-storey plan storey by storey, CPU p50 and
