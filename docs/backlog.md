@@ -65,7 +65,7 @@ at it. Its cards follow the same rules as entries here: stable ids, deleted when
 | Engineering health (`EH*` cards) | `docs/plans/engineering-health/` | Mechanical guards for every breakage class the 2026-11-09 audits found, CI/release/deploy signal, pure-move splits of the churn hotspots, generated maps, the backlog split |
 | Math foundations (`MF*` cards) | `docs/plans/math-foundations/` | Exact clear width, walking distance, a footprint × height-interval model (wall-hung, ceiling-hung, curtains; `mount` as pure data in MF12, while 5.5's "above the cut" spelling stays its own question, MF-D3(a)), and the groundwork for drawing-set sections. Takes in M.12 as MF5 and M.16's clear-width item as MF1 |
 | Checker reach (`CR*` cards, follow-ups `CRF*`) | `docs/plans/checker-reach/` | Interop (OpenPlan3D import, later OAS), short share links and preview cards, free 3D orbit, a write guard (`--expected-hash`), a public check suite and a versioned language spec before and after Show HN |
-| Borrow from archify and archlang-section (`BW*` cards) | `docs/plans/borrow-archify-section/` | A one-command delivery with a hashed receipt, `doctor`, version-identity checks, and the `describe()` facts a downstream section tool reads (walls, datum, ground, stair risers). Rulings RM-D119…RM-D122 |
+| Borrow from archify and archlang-section (`BW*` cards) | `docs/plans/borrow-archify-section/` | A one-command delivery with a hashed receipt, `doctor`, version-identity checks, and the `describe()` facts a downstream section tool reads (datum, ground, stair risers). Rulings RM-D119…RM-D122 |
 
 ---
 
@@ -1605,6 +1605,9 @@ version. The audit's agent met `--install` guidance that a local `npm i` had alr
 
 **Hypothesis.** A read-only CLI verb. The network lookup of the latest version must be
 optional and off by default so the verb works offline.
+RM-D119 makes that the only update check: `doctor --check-updates`, run by the user, never an
+automatic one. It also compares the version a skill or plugin declares with the CLI's own (BW6/BW7,
+`docs/plans/borrow-archify-section/`).
 
 **Gate:** `arch doctor --json` reports each item on a clean install and on one without the
 optional dependencies. **Size:** S.

@@ -34,7 +34,7 @@
 
 **2026-12-01：教程影片制作带出的十三张卡（RM9.50–RM9.62，未排期，等所有者排期）。** 为私有影片仓库 `film-archlang-guide` 真跑了几乎所有入口（CLI、托管与 stdio MCP、Claude Code 插件与技能、claude.ai、ChatGPT、VS Code 语言服务、playground、3D 包），对照 1.69.0。缺陷、VS Code README 与实测的差距、文档漂移、宿主侧行为与实测耗时在 [`2026-12-film-production-findings.md`](2026-12-film-production-findings.md)，卡在 `cards.md` 第 11 轨末尾。协调者建议 P1：RM9.50（claude.ai 查看器拖动选中文字、刷新后不 Fit）、RM9.51（文档漂移：54 m² 示例实为 52 m²、插件版本、"20 commands"、claude.ai 入口名等）、RM9.52（`archlang-export` 技能被标 Snyk "Critical Risk"）、RM9.53（VS Code 插件 README 写的比实测多）、RM9.54（`repair` 写出编译不过的平面）；P2：RM9.55–RM9.58；P3：RM9.59–RM9.62。要所有者先定的四点在那份文档的 §6。ArchCanvas 的发现在 `archcanvas-lab/specs/2026-12-01-film-production-product-findings.md`。
 
-**2026-12-02：借鉴 archify 与 archlang-section 的十八张卡（BW1–BW18，未进 v3 §3）。** 计划在 [`../borrow-archify-section/README.md`](../borrow-archify-section/README.md)。四问受托裁定为 RM-D119…RM-D122（`rulings.md` §6.50）：CLI 不静默联网；单文件 HTML 暂缓；#1106 已回复 gerontec 一条；RM7.2 提前，BW5 并入 RM9.43、BW8 并入 RM9.51，剖面车道不提前。先做 BW1（回复里说了会改 spec）。
+**2026-12-02：借鉴 archify 与 archlang-section 的十八张卡（BW1–BW18，未进 v3 §3）。** 计划在 [`../borrow-archify-section/README.md`](../borrow-archify-section/README.md)。四问受托裁定为 RM-D119…RM-D122（`rulings.md` §6.50）：CLI 不静默联网；单文件 HTML 暂缓；#1106 已回复 gerontec 一条；BW6/BW7 并入 U.15，BW17 撤销（由 RM2.2 做），RM7.2 与剖面车道都不提前。先做 BW1（回复里说了会改 spec）。
 
 **2026-11-28 一场：** 上下文治理一轮（计划在 `archlang-lab/plans/context-governance/README.md`，§8 是实施记录；archlang #1054–#1058）；#1061/#1062（Windows 临时路径的 8.3 短名让 Vite 读不了模块，main 的 Windows 腿因此红了一段，见 SR.31）；1.69.0 发布（RM-D99，`rulings.md` §6.44）。
 
