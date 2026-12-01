@@ -263,7 +263,7 @@ State read 2026-11-28:
 | davila7/claude-code-templates | [#1739](https://github.com/davila7/claude-code-templates/pull/1739) — merged 2026-11-27 (`cli-tool/components/mcps/devtools/archlang.json`, hosted MCP); fork deleted |
 | ChessMax/awesome-programming-languages | [#560](https://github.com/ChessMax/awesome-programming-languages/pull/560) |
 | TensorBlock/awesome-mcp-servers | [#7128](https://github.com/TensorBlock/awesome-mcp-servers/pull/7128) — merged 2026-11-28; fork deleted |
-| toolsdk-ai/toolsdk-mcp-registry | [#1650](https://github.com/toolsdk-ai/toolsdk-mcp-registry/pull/1650) |
+| toolsdk-ai/toolsdk-mcp-registry | [#1650](https://github.com/toolsdk-ai/toolsdk-mcp-registry/pull/1650) — merged 2026-12-01; fork deleted |
 | Piebald-AI/awesome-gemini-cli-extensions | [#173](https://github.com/Piebald-AI/awesome-gemini-cli-extensions/pull/173) — merged 2026-11-30; fork deleted |
 | Piebald-AI/awesome-gemini-cli | [#422](https://github.com/Piebald-AI/awesome-gemini-cli/pull/422) — merged 2026-11-30; fork deleted |
 | karanb192/awesome-claude-skills | [#821](https://github.com/karanb192/awesome-claude-skills/pull/821) |
