@@ -1774,12 +1774,6 @@ Dockerfile installs the `@chanmeng666/archlang-mcp` version in `packages/mcp/pac
 commit. **Gate:** after a release that moves the MCP package, a follow-up PR there moves the commit
 (`.claude/commands/release-check.md`).
 
-### O.18 · The awesome-openclaw-skills entry (#610) waits on its maintainers (BLOCKED on a third party) — `todo`
-
-`VoltAgent/awesome-openclaw-skills` declines brand-new skills, so the entry for the ClawHub skill
-(`docs/seo.md` § 8) is deferred; its draft is in the session archive. **Gate:** the skill shows
-users on ClawHub, then the entry is filed.
-
 ## Hosted export and agent access (opened 2026-11-30, ADR 0036)
 
 These four entries come from one question: should ArchLang pair a local process with an open browser
