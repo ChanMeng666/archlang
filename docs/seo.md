@@ -245,7 +245,8 @@ On 2026-11-06, with the owner's approval in chat, an agent rebased #14383 and #1
 conflicts; the re-added lines no longer claim DXF/PDF from the MCP server), left one short comment
 on #1375, #192 and aec-mcp #1, and opened the two new entries above, every text disclosing the
 maintainer's account and the AI draft. `mlightcad/awesome-cad` was skipped then (no merge since
-2026-06-05); its later entry [#28](https://github.com/mlightcad/awesome-cad/pull/28) merged 2026-11-29 (fork deleted); `punkpeye/awesome-remote-mcp-servers` waited for the registry `remotes`, which
+2026-06-05); its later entry [#28](https://github.com/mlightcad/awesome-cad/pull/28) merged 2026-11-29 (fork deleted);
+`punkpeye/awesome-remote-mcp-servers` waited for the registry `remotes`, which
 published with 0.2.41 on 2026-11-11 (the entry is #4579 above); `VoltAgent/awesome-openclaw-skills` #610 is recorded under ClawHub below.
 
 **Backlink round, 2026-11-28** (after Bing Webmaster Tools said archcanvas.uk "lacks inbound links
@@ -255,7 +256,7 @@ same day the GitHub repository description lost its "Every star you give…" pre
 directories had been copying as the product description. The record of truth (targets, the six
 emails, replies) is the private growth repository's `research/outreach-state.json` and the ledger
 campaign `bing-inbound-links-2026-11-27`. Each fork is deleted once its PR is merged or closed.
-State read 2026-11-28:
+State read 2026-12-01:
 
 | List | Pull request |
 |---|---|
