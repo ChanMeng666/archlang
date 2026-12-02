@@ -313,18 +313,21 @@ agents: deterministic, self-correcting (errors carry a machine code, a prose `fi
 - Plan JSON in (`compile --from-json`) and out (`-f json`).
 - `link` prints a playground URL; `preview` renders a PNG.
 
-## Setup (zero-install)
+## Setup
 
-The CLI runs straight from npm — no clone, no build:
+Install the CLI globally with npm:
 
 ```bash
-npx -y @chanmeng666/archlang --help
+npm i -g @chanmeng666/archlang
 ```
 
-Or `npm i -g @chanmeng666/archlang` for a global `archlang` command. Every call below is written
-`archlang <cmd>`; without the global install, write `npx -y @chanmeng666/archlang <cmd>`. Never run
-a bare `arch`: the package installs it as an alias, but on Linux, macOS and Git Bash coreutils
-owns that name, so the shell runs the wrong program.
+Then verify the installation:
+
+```bash
+archlang --help
+```
+
+Never run a bare `arch`: on Linux, macOS and Git Bash coreutils owns that name, so the shell runs the wrong program.
 
 ## The loop (always follow this)
 
@@ -428,8 +431,7 @@ owns that name, so the shell runs the wrong program.
    `--reissue` lets it replace a `paper`/`scale` the drawing does not fit).
 11. **Show the user:** `archlang preview plan.arch -o plan.png` renders a PNG (`--install` fetches the
    optional renderer if missing). To hand the user the plan itself, rendered and with nothing to
-   install, run `archlang link plan.arch` (or `npx -y @chanmeng666/archlang link plan.arch`): it
-   prints a playground URL that opens the plan; `--json` adds the embed URL.
+   install, run `archlang link plan.arch`: it prints a playground URL that opens the plan; `--json` adds the embed URL.
 
 ## Write it right the first time (placement sugar — the preferred path)
 
@@ -731,8 +733,7 @@ about SVG by hand.
 
 ## Task skills
 
-Four short skills sit beside this one in `skills/`, one job each
-(`npx skills add ChanMeng666/archlang` offers them with this one). Each is a
+Four short skills sit beside this one in `skills/`, one job each. Each is a
 checklist of CLI calls and holds no language reference of its own:
 
 - `archlang-brief-to-plan`: write a new plan from a written brief and check it against the brief.
@@ -874,7 +875,7 @@ from a file or stdin (`-`). This CLI is the primary agent interface; an optional
 
 **`archlang context`** — print the full bundled agent context (spec + workflow + CLI + errors)
   - input: none → output: the full agent context (llms-full.txt), one --section of it, or the one-screen --level starter
-  - flags: `--level <starter|full>` starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 183 KB bundle (default, unchanged) · `--section <spec|workflow|cli|errors>` print only one section of the bundle instead of all 183 KB of it (spec = the language, 30 KB; workflow = the agent loop, 36 KB; cli = every command, 38 KB; errors = the diagnostic catalog, 78 KB) · `--json` structured result on stdout, messages on stderr
+  - flags: `--level <starter|full>` starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 183 KB bundle (default, unchanged) · `--section <spec|workflow|cli|errors>` print only one section of the bundle instead of all 183 KB of it (spec = the language, 30 KB; workflow = the agent loop, 35 KB; cli = every command, 38 KB; errors = the diagnostic catalog, 78 KB) · `--json` structured result on stdout, messages on stderr
   - example: `archlang context` — the cold-start bundle: spec + workflow + CLI reference + every diagnostic
 
 **`archlang new`** (aliases: `init`) — scaffold a starter .arch
