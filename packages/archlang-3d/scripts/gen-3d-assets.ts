@@ -307,7 +307,8 @@ export function preparePlan(abs: string) {
      * is the plan's first drawing (`compile().scene`, the lowest storey: what `arch preview` draws).
      */
     sceneOf: (view: ReplayView, drawingOnly = false): { scene: NonNullable<typeof compiled.scene>; level?: number } => {
-      const from = drawingOnly ? (bare ??= compile(source, { world, drawingOnly: true })) : compiled;
+      if (drawingOnly && !bare) bare = compile(source, { world, drawingOnly: true });
+      const from = drawingOnly && bare ? bare : compiled;
       const page = view === "all" ? from.pages?.[0] : from.pages?.find((pg) => pg.level === storeys[view - 1]);
       const scene = page?.scene ?? from.scene;
       if (!scene) throw new Error(`${abs}: the core drew nothing (${compiled.errors.length} errors)`);
