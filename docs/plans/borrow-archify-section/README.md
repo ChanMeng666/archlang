@@ -24,7 +24,7 @@
 | `# @datum 0` | 哪一层的完成面是 ±0,00 | 没有。`heights.elevation` 从最低层累加（spec 第 95 行），有地下室时 ±0 落在地下室 |
 | `# @ground -300` | 室外地坪 | 没有（#1106 要的是整片地形） |
 | `# @stairwell closed` | 剖到的楼梯上方留板 | 没有（`void` 是另一回事） |
-| `# @stair tr goings 9 1` | 每段梯段的踏步数 | 核心已经按每 280 mm 一个踏步画梯段，lint 按同一组数检查踢面（`W_STAIR_RISER_TOO_HIGH`、`W_STAIR_TOO_STEEP`，`src/error-catalog/vertical.ts`）；只是这些数没进 `describe()` |
+| `# @stair tr goings 9 1` | 每段梯段的踏步数 | 核心已经按每 280 mm 一个踏步画梯段，`W_STAIR_RISER_TOO_HIGH` 按画出的踏步数检查踢面（`drawnRisers`，`src/lint/rules/stairs.ts`）；`W_STAIR_TOO_STEEP` 不数画出的踏步（`src/error-catalog/vertical.ts`）。这些数都没进 `describe()` |
 
 README "Limits" 写明：**authored `wall` 语句读不到**，只能从 `walls from rooms` 的厚度自己重建墙。这是**下游的缺口，不是核心的**：作者墙已在 Plan JSON 的 `walls[]` 里（`src/plan-json/types.ts`；`design/walls-facts.md` 第 48 行），而它本来就读 `compile -f json`。`walls from rooms` 推导出的各段墙才是 RM7.2 要给的。
 
@@ -83,7 +83,7 @@ spec 第 54 行补上方位角写法与 `northQuarterTurns` 的取整规则（�
 门：技能字节上限；`check:quick`。
 
 **BW4 · 文档："写给下游读者"一页，并更新 `docs/analysis.md` 的下游段** — 0.5 日 · sonnet
-把 archlang-section 用到的事实对上今天的原生写法：`section` 标记、`level … slab … clear`、`describe().sections`、`heights`。示例从 `examples/` 里取，不编数字。要不要主动去 gerontec/archlang-section 开 issue 或 PR 帮他迁移，属于对外动作，归所有者（§5 Q3）。
+把 archlang-section 用到的事实对上今天的原生写法：`section` 标记、`level … slab … clear`、`describe().sections`、`heights`，以及作者墙在 `compile -f json` 的 Plan JSON `walls[]` 里。示例从 `examples/` 里取，不编数字。要不要主动去 gerontec/archlang-section 开 issue 或 PR 帮他迁移，属于对外动作，归所有者（§5 Q3）。
 门：`docs:build`。
 
 ### 波次 B · 交付闭环（借 archify）
@@ -110,7 +110,7 @@ spec 第 54 行补上方位角写法与 `northQuarterTurns` 的取整规则（�
 ### 波次 C · 给下游的事实（借 archlang-section 的注释指令）
 
 **BW10 · RM7.2 不提前（RM-D122 更正）** — 0 日
-作者墙已在 Plan JSON `walls[]`；archlang-section 缺的是去读它，这一条写进 BW4 的文档。RM7.2 给的是 `walls from rooms` 推导出的各段墙，archlang-section 今天自己重建它们，所以 RM7.2 对它有用，但不是急需。RM7.2 还依赖 CRF1。它留在 v3 原来的位置。
+作者墙已在 Plan JSON `walls[]`；archlang-section 缺的是去读它，这一条写进 BW4 的文档（见 BW4）。RM7.2 给的是 `walls from rooms` 推导出的各段墙，archlang-section 今天自己重建它们，所以 RM7.2 对它有用，但不是急需。RM7.2 还依赖 CRF1。它留在 v3 原来的位置。
 
 **BW11 · `datum` 与 `ground`：两个只进 `describe()` 的数** — 1.5 日 · opus · 先出设计稿
 `datum level <n>`：哪一层的完成面是 ±0（默认最低层，与今天的累加一致，所以不写就字节不变）。
@@ -122,10 +122,10 @@ spec 第 54 行补上方位角写法与 `northQuarterTurns` 的取整规则（�
 回答 `slab-and-section.md` 留下的问题：一个总数够不够？证据是 archlang-section 的 `@floor` 用到了逐层材料、OK RFB（结构层顶）和按材料的填充。候选有三种：(a) `slab <mm> finish <mm>`；(b) `slab { <material> <mm> … }`，材料词沿用 `wall material` 的封闭集合；(c) 保持一个数，分层留在下游。每种都要说清字节恒等、spec 增量和 3D（RM6.1b）怎么读。推荐和理由写进稿，由所有者定。
 
 **BW13 · 楼梯踢面/踏步事实** — 1 日 · opus
-核心画梯段时已经按每 280 mm 一个踏步排踏步，lint 用同一组数检查踢面高（`W_STAIR_RISER_TOO_HIGH`、`W_STAIR_TOO_STEEP`）。本卡只把这组**已有的**数报进 `describe()`：每段梯段的踏步数、踢面数、踢面高，扇步在行走线上的踏步宽。图、lint、3D 预览、`describe()` 读同一个来源，永远一致。
+核心画梯段时已经按每 280 mm 一个踏步排踏步，`W_STAIR_RISER_TOO_HIGH` 用画出的踏步数（`drawnTreads`/`drawnRisers`）检查踢面高。本卡只把这组**已有的**数报进 `describe()`：每段梯段的踏步数、踢面数、踢面高，扇步在行走线上的踏步宽。图、3D 预览、`W_STAIR_RISER_TOO_HIGH` 与 `describe()` 读同一个来源。`W_STAIR_TOO_STEEP` 按规则算最短梯段长，不数画出的踏步，所以它与这些数可以不一致（`vertical.ts` 的例子：2900 mm 的梯段在 2700 mm 层高下画 10 个踏步、11 个约 245 mm 的踢面）；不要写断言两者一致的测试。
 **不加** `risers <n>` 一类的覆盖子句：只改 `describe()` 的数会和图上的踏步、lint 的结论、3D 预览矛盾。要让作者定踏步数，就得同时改画法与 lint，那是另一张卡，要先出稿。
-内侧最小踏步、2h + a 这类要引规范数字的规则留在下游（`analysis.md:1730`）。
-门：字节恒等。这些字段要么只在 opt-in 的 `--facts stairs` 里出现，要么只在写了 `height` 的平面上出现，设计时二选一。
+内侧最小踏步留在下游（`analysis.md:1729-1731`）；2h + a 同样要引规范数字，本卡也不做。
+门：字节恒等。这些字段只在 opt-in 的 `--facts stairs` 里出现（默认 `describe()` 不变；示例里 `two-storey`、`turning-stair` 都写了 `height` 又有楼梯，按 `height` 开闸会动它们的摘要）。
 
 **BW14 · 剖面车道重新排期的建议** — 0 日（只写建议）
 DS12（Scene3D 补缺）→ RM6.1b（3D 读 slab）→ DS13（Band Envelope `archlang3d section`）→ DS15（楼梯进剖面）。这条车道在等"有没有人要剖面"的证据。archlang-section 加 #1106 就是证据：真实用户，真实房子，跑了一个月。验收夹具用 `haus_winders.arch`，前提是作者同意（§5 Q3）。排期由所有者定。
@@ -133,7 +133,7 @@ DS12（Scene3D 补缺）→ RM6.1b（3D 读 slab）→ DS13（Band Envelope `arc
 ### 波次 D · 大件，先出设计稿
 
 **BW15 · 地形与挡土墙（#1106）设计稿** — 2 日 · opus · 依赖 BW11
-`site ground (x,y,z) …` 点高程，Delaunay 用整数/有理数精确实现，或只收作者给的三角网（量级：#1106 的样例约 270 个 3DFACE）。`describe()` 报每面墙两端的地面高、埋深、哪面墙挡土，挖填方暂不报（要体积就要实体模型）。`wall … retaining` 只能是作者写的显式标记，可以画挡土一侧的土壤填充，因为那是一个作者写下的平面事实。**不从地形推导任何画出的东西**：哪面墙埋了多深，只进 `describe()`，与"高度一笔不画"（`docs/agents/iron-laws.md`）一致。步数预算与 `MODEL_RANGE_MM` 要先算清楚。
+`site ground (x,y,z) …` 点高程，Delaunay 用整数/有理数精确实现，或只收作者给的三角网（量级：#1106 的样例约 270 个 3DFACE）。`describe()` 报每面墙两端的地面高、埋深、哪面墙挡土，挖填方暂不报（要体积就要实体模型）。`wall … retaining <side>` 只能是作者写的显式标记，**连同土在哪一侧**（例如 `retaining left|right`，按墙的画向），可以画那一侧的土壤填充，因为那是作者写下的平面事实；侧向不写就不画填充。**不从地形推导任何画出的东西**：哪面墙埋了多深，只进 `describe()`，与"高度一笔不画"（`docs/agents/iron-laws.md`）一致。步数预算与 `MODEL_RANGE_MM` 要先算清楚。
 
 **BW16 · `archlang import --from dxf`（测量图子集）设计稿** — 2 日 · opus · 依赖 BW15
 只收场地图需要的部分：闭合的宗地多段线 → `site boundary`；建筑外轮廓 → `wall … status existing`；`3DFACE` 与点高程块 → 地形；图层名做参数。其余报 `W_IMPORT_DROPPED`（与 OpenPlan3D 导入同一套）。地理参照写成一行原点（E/N）加旋转，配合 `north <deg>`（BW1）。手写 ASCII DXF 读取器，零依赖。用 #1106 附的匿名 gist 做夹具前，先问作者（§5 Q3）。
