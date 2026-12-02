@@ -13,7 +13,7 @@ A test reaches a module by importing it, or by importing a non-test file under `
 baseline) that does; the walk stops at `src`, so the `src/index.ts` barrel does not count as importing everything.
 Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.test.ts`.
 
-- `src/algebra/d4.ts` (5) — `d4`, `describe-depends`, `equivariance-corpus`, `keep`, `symmetry`
+- `src/algebra/d4.ts` (6) — `d4`, `describe-depends`, `drawing-only`, `equivariance-corpus`, `keep`, `symmetry`
 - `src/algebra/paths.ts` (1) — `path-algebra`
 - `src/algebra/semiring.ts` (2) — `path-algebra`, `semiring`
 - `src/analyze.ts` (108) — `access-policy`, `annotation-collisions`, `annotation-small-rooms`, `between-face-probes`, `block-stair-landing`, `block-stair-lint`, `block-stair-shaft`, `block-stair-winders-walking-arc` (+100)
@@ -41,7 +41,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/backends/png.ts` (2) — `export-font-cjk`, `wrapped-label-text`
 - `src/backends/svg.ts` (6) — `furniture-curves-backends`, `glyph-lib`, `scene-path-prim`, `scene`, `style`, `wrapped-label-text`
 - `src/catalog-fix.ts` (1) — `explain`
-- `src/chrome-layout.ts` (5) — `bbox-derived-position`, `chrome-hidden`, `export-pdf`, `north-arrow`, `sheet`
+- `src/chrome-layout.ts` (6) — `bbox-derived-position`, `chrome-hidden`, `drawing-only`, `export-pdf`, `north-arrow`, `sheet`
 - `src/clause-order.ts` (2) — `clause-order-byte-identity`, `door-enums`
 - `src/cli/commands-analyze.ts` (12) — `cli-narrow`, `describe-clearances`, `keep-impact-depends`, `lint-summary`, `schedule`, `sheet`, `stages`, `cli-validate-next` (+4)
 - `src/cli/commands-author.ts` (2) — `cli-expected-hash`, `keep`
