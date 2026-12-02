@@ -49,7 +49,7 @@ is to be started until its question is answered; the entry named holds the evide
 | M.9 | Should grid snap and `fmt2` round half away from zero, so a mirror image snaps alike? It moves output. |
 | M.14 | Should a roof's acute corner be bevelled or miter-limited, and at what limit? |
 | D.7 | One hairline for the whole sheet? The title block's rules would move in every example. |
-| FS.1 | Should a wall end that meets a thinner wall stop at that wall's far face? ADR 0027 calls the bump intended, so this revises it; it moves drawings and net areas (`townhouse`'s three back rooms 17.14 → 17.15 m²). |
+| FS.4 | At an L corner or wall-end junction of unequal walls, who owns the step: should the thicker wall's cap stop at the thinner wall's face? It moves `materials`; decide after FS.1 lands. |
 
 ---
 
@@ -362,7 +362,7 @@ has agreed; a declined install still has a path. Skill tests green. **Size:** S.
 
 ## Found while fixing the 3D floor seams (2026-12-02)
 
-### FS.1 · A thicker wall ending on a thinner one pokes past its far face — `decision`
+### FS.1 · A thicker wall ending on a thinner one pokes past its far face — `todo`
 
 A wall end is square-capped half its own thickness past its end (`wallBand`,
 `src/geometry/band.ts`), so a 200 mm stem ending on a 100 mm wall stands 50 mm proud of that wall's
@@ -372,8 +372,33 @@ far face, in the plan's poché and in the 3D preview alike: a 200 × 50 mm bump 
 outline runs `3100,3050 → 3100,3100 → 2900,3100 → 2900,3050`). ADR 0027 states the cap rule, names
 this very case as intended ("its cap takes a little more than the thinner wall's inset") and measures
 net area off it, so stopping the cap at the meeting wall's far face revises the ADR and moves drawings
-and `describe()`'s net areas (`townhouse`'s `r_kitchen`, `r_bed2`, `r_master`: 17.14 → 17.15 m²): an
-owner decision.
+and `describe()`'s net areas (`townhouse`'s `r_kitchen`, `r_bed2`, `r_master`: 17.14 → 17.15 m²).
+
+Decided by RM-D143 (`docs/plans/product-roadmap/rulings.md` §6.56): fix it, in scope only. Where a
+wall end lands inside the continuous run of one other wall (not at its endpoint), that end's solid
+is clipped at the other wall's far face (an offset line, or a concentric arc on a curved run), so an
+off-centre, angled or curved T stands proud nowhere; for a square T on the centreline that equals a
+cap of the smaller half-thickness. Only the wall whose run holds the end counts. Free ends, L
+corners, collinear thickness changes and junctions of several wall ends keep ADR 0027's cap (FS.4).
+Over the 38 examples only `townhouse` has such a joint (`spine` 200 mm on `w_back` 100 mm, once a
+storey). Every consumer of `wallBand` (net area, quantities, the wall's `bounds()`, the facade, the
+joinery and the 3D preview reading it) gets the same clipped solid. Every other example stays
+byte-identical in SVG, `describe()` and `lint()` (pinned by test); `townhouse`'s moves (net areas,
+`--facts quantities` and `takeoff` face lengths and net perimeters, each storey's net total) are
+explained in the PR, never re-pinned to green. The same PR amends ADR 0027's Decision §1 and its
+consequence, the two "square cap at a free end" notes in `docs/analysis.md`, and says the area change
+under Changed in `CHANGELOG.md`. A compiler change, not a small card: `v3.md` §3 stage 1b core lane,
+after 1.70.0.
+
+### FS.4 · Thicker walls stand proud at L corners and wall-end junctions — `decision`
+
+RM-D143 left these out of FS.1. At an L corner of unequal walls, at a collinear thickness change and
+where several wall ends meet, a thicker wall's square cap stands past the thinner wall's face:
+`materials`' `p_spine` (150 mm) at (12000,5800) pokes 25 mm into `r_wc` past `p_wc_n` and leaves a
+25 × 75 mm nib past `p_wc_w` into `r_shop`; its 300 mm `w_north` stands 50 mm and 35 mm proud of
+`w_west` (200 mm) and `w_east` (230 mm) on the outside at its two corners. Unlike a T there is no
+single wall to clip against, so first decide who owns the step (often the thicker wall really does
+run on, as at an outside corner). Moves `materials` and possibly more; decide after FS.1 lands.
 
 ### FS.2 · A door casing's inner edge line stipples where it meets the lining — `todo`
 
