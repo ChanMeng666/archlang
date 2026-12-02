@@ -35,9 +35,12 @@ export const SCALE = 100;
 /**
  * The most bytes one thumbnail may take (MP-D5); `gen-static.mjs` stops the build past it, and the
  * vitest and e2e suites read this same constant. 10 KB: the card asked for 8 KB, and keeping stairs
- * and lifts put the largest example (transit-hall) at about 9.2 KB.
+ * and lifts put the largest example (transit-hall) at about 9.2 KB. 16 KB since owner ruling SR-D7
+ * (2026-12-03, showcase-redesign card SR2b): the showcase set's courtyard-home, library-pavilion,
+ * health-centre and row-houses thumbnails measured 11,976 to 14,246 B, and the owner raised the
+ * limit to 16,384 B so they get their rows.
  */
-export const THUMB_MAX_BYTES = 10 * 1024;
+export const THUMB_MAX_BYTES = 16 * 1024;
 
 /**
  * Decimals a coordinate keeps, in `SCALE` units: one (a 10 mm grid), or none (100 mm) once the
