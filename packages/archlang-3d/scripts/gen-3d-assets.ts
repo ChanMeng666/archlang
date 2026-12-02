@@ -114,6 +114,24 @@ export const PLANS: readonly PlanSpec[] = [
   { name: "hillside-villa", path: "examples/hillside-villa.arch", video: false, poster: 1 },
   { name: "corner-cafe", path: "examples/corner-cafe.arch", video: false },
   { name: "library", path: "examples/library.arch", video: false },
+  // The showcase set (showcase-redesign card SR2, `examples/showcase/`): one 3D per building, so no
+  // theme variant of drafting-sheets (a theme restyles the 2D sheet and nothing in 3D). Left out:
+  // library-pavilion, until card SR8.1 (its round reading room and the arc rooms against it overlap
+  // in 3D, `W3D_FLOOR_OVERLAP`). The two hero plans carry a replay; a storeyed plan shows storey 1,
+  // with the assembled house as its poster-full.
+  { name: "riverside-house", path: "examples/showcase/riverside-house.arch", video: true, poster: 1 },
+  { name: "city-apartment", path: "examples/showcase/city-apartment.arch", video: true },
+  { name: "first-room", path: "examples/showcase/first-room.arch", video: false },
+  { name: "courtyard-home", path: "examples/showcase/courtyard-home.arch", video: false },
+  { name: "garden-cottage", path: "examples/showcase/garden-cottage.arch", video: false },
+  { name: "garden-courtyard", path: "examples/showcase/garden-courtyard.arch", video: false },
+  { name: "renovation", path: "examples/showcase/renovation.arch", video: false },
+  { name: "studio-office", path: "examples/showcase/studio-office.arch", video: false },
+  { name: "cafe-bakery", path: "examples/showcase/cafe-bakery.arch", video: false },
+  { name: "health-centre", path: "examples/showcase/health-centre.arch", video: false },
+  { name: "row-houses", path: "examples/showcase/row-houses.arch", video: false, poster: 1 },
+  { name: "kit-of-parts", path: "examples/showcase/kit-of-parts.arch", video: false },
+  { name: "drafting-sheets", path: "examples/showcase/drafting-sheets.arch", video: false },
 ];
 
 /**
