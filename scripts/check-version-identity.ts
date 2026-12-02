@@ -9,7 +9,9 @@
  *   - `packages/web-component` peer range reaches what it uses                           packages/web-component/test/peer-range.test.ts
  *   - font-cjk exact pin in the root == the font package's version                       test/font-cjk-pins.test.ts
  *   - Claude plugin manifest and `gemini-extension.json` version == root version         test/claude-plugin.test.ts, test/agent-manifests.test.ts (gen drift)
- *   - generated text files, marketplaces, `llms*.txt`, skills carry no version           test/agent-manifests.test.ts
+ *   - marketplaces, `llms*.txt`, skills carry no version                                 test/agent-manifests.test.ts
+ *   - `docs-site/public/arch-plan.js` names the core version                              `gen:arch-plan` drift
+ *   - `docs-site/public/3d/manifest.json` records the versions that built the 3D assets   a build record, not a pin
  *   - by design unpinned: `docs-site`, `playground` (private, 0.0.0), `packages/mcp-worker`,
  *     `editors/vscode`'s own version (a decision per release, see its lockstep test)
  *
@@ -45,6 +47,15 @@ export interface VersionInputs {
 export function checkVersionIdentity(input: VersionInputs): VersionMismatch[] {
   const out: VersionMismatch[] = [];
   const entries = (input.lock.packages ?? {}) as Record<string, Json>;
+  const rootVersion = input.manifests[""]?.version;
+  if (input.lock.version !== rootVersion) {
+    out.push({ file: "package-lock.json", field: "version", found: input.lock.version, expected: rootVersion });
+  }
+  for (const key of Object.keys(entries).sort()) {
+    if (key !== "" && !key.startsWith("node_modules/") && !key.includes("/node_modules/") && !(key in input.manifests)) {
+      out.push({ file: "package-lock.json", field: `packages["${key}"]`, found: "an entry", expected: "no entry: no such workspace" });
+    }
+  }
   for (const [dir, manifest] of Object.entries(input.manifests)) {
     const file = `package-lock.json packages["${dir}"]`;
     const entry = entries[dir];

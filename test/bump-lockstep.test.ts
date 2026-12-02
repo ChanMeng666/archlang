@@ -3,7 +3,7 @@
  * run on a tmp copy of the manifests and the lock, undo exactly the expected edits, compare every byte.
  */
 import { mkTmp } from "./helpers/tmp.js";
-import { cpSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { pinLockstep } from "../scripts/bump-lockstep.js";
@@ -61,6 +61,19 @@ describe("release:pin", () => {
     expect(lock["editors/vscode"].devDependencies["@chanmeng666/archlang"]).toBe("^9.8.7");
     expect(read(root, VSCODE)).toContain('"@chanmeng666/archlang": "^9.8.7"');
     expect(JSON.parse(read(root, SERVER)).packages[0].version).toBe(bumped);
+    expect(pinLockstep(root, "9.8.7", { write: true })).toEqual([]);
+  });
+
+  it("moves the lock's own version and root entry to the root package.json's version", () => {
+    const root = copyTo("f");
+    const pkg = JSON.parse(original("package.json")) as { version: string };
+    writeFileSync(join(root, "package.json"), JSON.stringify({ ...pkg, version: "9.8.7" }, null, 2));
+    const edits = pinLockstep(root, "9.8.7", { write: true }).map((e) => `${e.file} ${e.field}`);
+    expect(edits).toContain(`${LOCK} version`);
+    expect(edits).toContain(`${LOCK} "" version`);
+    const lock = JSON.parse(read(root, LOCK));
+    expect(lock.version).toBe("9.8.7");
+    expect(lock.packages[""].version).toBe("9.8.7");
     expect(pinLockstep(root, "9.8.7", { write: true })).toEqual([]);
   });
 

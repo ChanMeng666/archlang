@@ -19,6 +19,7 @@ const fixture = (): VersionInputs => ({
     "packages/mcp": { name: "mcp", version: "0.1.0", dependencies: { "@chanmeng666/core": "^1.2.3", zod: "^3" } },
   },
   lock: {
+    version: "1.2.3",
     packages: {
       "": { version: "1.2.3", optionalDependencies: { "@chanmeng666/font": "1.0.0" } },
       "packages/mcp": { version: "0.1.0", dependencies: { "@chanmeng666/core": "^1.2.3", zod: "^4" } },
@@ -55,6 +56,33 @@ describe("version identity", () => {
         expected: "^1.2.3",
       },
     ]);
+  });
+
+  it("the real tree's workspace list comes from the root manifest's globs", () => {
+    const dirs = Object.keys(loadVersionInputs(ROOT).manifests);
+    expect(dirs).toEqual(expect.arrayContaining(["", "packages/mcp", "packages/archlang-3d", "editors/vscode", "docs-site", "playground"]));
+  });
+
+  it.each(["devDependencies", "peerDependencies", "optionalDependencies"] as const)("a stale %s range in the lock is red", (map) => {
+    const f = fixture();
+    (f.manifests["packages/mcp"] as Record<string, unknown>)[map] = { "@chanmeng666/x": "^2.0.0" };
+    (f.lock.packages as Entries)["packages/mcp"]![map] = { "@chanmeng666/x": "^1.0.0" };
+    expect(checkVersionIdentity(f).map((m) => m.field)).toEqual([`${map}["@chanmeng666/x"]`]);
+  });
+
+  it("the lock's own top-level version follows the root manifest", () => {
+    const f = fixture();
+    f.lock.version = "1.2.2";
+    expect(checkVersionIdentity(f).map(describeMismatch)).toEqual([
+      'package-lock.json: version is "1.2.2", expected "1.2.3"',
+    ]);
+  });
+
+  it("a lock entry for a workspace that no longer exists is red", () => {
+    const f = fixture();
+    (f.lock.packages as Entries)["packages/gone"] = { version: "0.0.1" };
+    (f.lock.packages as Entries)["node_modules/zod"] = { version: "3.0.0" };
+    expect(checkVersionIdentity(f).map((m) => m.field)).toEqual(['packages["packages/gone"]']);
   });
 
   it("a workspace missing from the lock is red", () => {
