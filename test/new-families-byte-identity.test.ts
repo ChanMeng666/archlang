@@ -195,7 +195,9 @@ suite("visual-assets families — byte-identity law", () => {
     expect([...SHOWCASE_PLANS].sort()).toEqual(SHOWCASE_PLANS);
     expect(new Set(SHOWCASE_PLANS).size).toBe(SHOWCASE_PLANS.length);
     for (const p of SHOWCASE_PLANS) {
-      expect(p, "a showcase plan lives under examples/showcase/").toMatch(/^examples\/showcase\/(?:[^/]+\/)*[^/]+\.arch$/);
+      expect(p, "a showcase plan lives under examples/showcase/").toMatch(
+        /^examples\/showcase\/(?:[^/]+\/)*[^/]+\.arch$/,
+      );
       expect(
         ROWS.map((r) => r.name),
         "a showcase plan is never a row of the law",

@@ -75,10 +75,10 @@ function statementsOf(plan: PlanNode): Statement[] {
 type Seen = Map<string, Map<string, Set<string>>>;
 const seen: Seen = new Map();
 function note(category: string, word: string, file: string): void {
-  let cat = seen.get(category);
-  if (!cat) seen.set(category, (cat = new Map()));
-  let where = cat.get(word);
-  if (!where) cat.set(word, (where = new Set()));
+  const cat = seen.get(category) ?? new Map<string, Set<string>>();
+  seen.set(category, cat);
+  const where = cat.get(word) ?? new Set<string>();
+  cat.set(word, where);
   where.add(file);
 }
 
@@ -192,8 +192,7 @@ const KNOWN_GAPS: Record<string, string> = {
   "floor:paving":
     "no showcase room is floored in paving: the set paves the ground outside (`outdoor paving`, " +
     "`patio`), and a room's `floor` takes timber, tile, stone, carpeting and concrete.",
-  "floor:deck":
-    "no showcase room is floored in decking: the set's decks are ground outside (`outdoor deck`).",
+  "floor:deck": "no showcase room is floored in decking: the set's decks are ground outside (`outdoor deck`).",
   "wall-material:none":
     "`material none` draws a wall with no fill at all; no showcase sheet has a wall a drafter would " +
     "leave unfilled, and the drawing-sheets materials variant shows the four hatched materials.",
