@@ -62,6 +62,18 @@ export interface CompileOptions {
    */
   overlays?: readonly "circulation"[];
   /**
+   * Draw the plan without its sheet furniture: no paper sheet (border and page), no title block,
+   * no room or opening schedule, no legend and no notes. What is left is the drawing itself (walls,
+   * rooms, openings, fixtures, labels, dimensions, opening tags, the scale bar and the north arrow)
+   * on the page a plan without `paper` gets: the drawing and its margins. Sizes stay the plan's own,
+   * so a plan on `paper` keeps its sheet's text and pen sizes: the same drawing, without the sheet
+   * round it. For a picture of the plan shown beside something else (the 3D preview's plan image).
+   * **Opt-in**: when absent or `false`, every byte is what it was before the option existed; folded
+   * into the compile cache key, and a Scene drawn with it is never shared with `lint()`.
+   * `describe()` and `lint()` take no such option.
+   */
+  drawingOnly?: boolean;
+  /**
    * What to render when the plan has fatal errors. Default (unset): `svg` is
    * left `""` — the historical, byte-identical behavior. `"svg"` opts in to a
    * self-describing **error card** SVG (the card `renderErrorSvg` draws) listing every

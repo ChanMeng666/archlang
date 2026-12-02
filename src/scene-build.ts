@@ -1656,15 +1656,20 @@ function drawStorey(
   // what grow the bottom margin; a plan that opts into neither passes null and every
   // margin below reduces to the previous arithmetic, so its bytes are unchanged.
   // (`scheduleData` itself is derived above, before the elements are drawn.)
-  const legendData = ir.legend
-    ? legendEntries(
-        hatches,
-        ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
-        demolished.length > 0,
-        ir.elements,
-        wording,
-      )
-    : null;
+  // `drawingOnly` (CompileOptions): the drawing without its sheet furniture. The title block, the
+  // storey stamp, the tables and notes and the paper page are all left out, so the page is the
+  // content box a plan without `paper` gets; absent, every expression below is what it was.
+  const furnished = opts.drawingOnly !== true;
+  const legendData =
+    furnished && ir.legend
+      ? legendEntries(
+          hatches,
+          ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
+          demolished.length > 0,
+          ir.elements,
+          wording,
+        )
+      : null;
 
   // Page chrome (scale bar + title block) sits below the dimension band; the page
   // margins grow per-side so neither the chrome nor any dimension clips (shared with
@@ -1674,17 +1679,17 @@ function drawStorey(
     refDim,
     baseMargin: sizes.margin,
     nodes,
-    title: ir.title,
-    scale: ir.scale,
-    schedule: scheduleData,
+    title: furnished ? ir.title : undefined,
+    scale: furnished ? ir.scale : undefined,
+    schedule: furnished ? scheduleData : null,
     legend: legendData,
-    ...(ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
-    ...(ir.notes ? { notes: ir.notes } : {}),
+    ...(furnished && ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
+    ...(furnished && ir.notes ? { notes: ir.notes } : {}),
     ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),
     ...(ir.hide ? { hide: ir.hide } : {}),
     // Multi-storey: stamp the page with its storey, so a drawing SET is readable (a plan
     // with no `level` block passes nothing and its chrome is byte-identical).
-    ...(ir.level !== undefined
+    ...(furnished && ir.level !== undefined
       ? { level: { level: ir.level, ...(ir.levelName !== undefined ? { name: ir.levelName } : {}) } }
       : {}),
   });
@@ -1697,7 +1702,7 @@ function drawStorey(
   // the page grows to contain it, so a drawing is never clipped to make a sheet fit.
   let content = { x: b.minX - m.left, y: b.minY - m.top, w: drawW + m.left + m.right, h: drawH + m.top + m.bottom };
   let sheet: SceneSheet | undefined;
-  if (ir.sheet) {
+  if (furnished && ir.sheet) {
     const pageW = Math.max(ir.sheet.widthMm * ir.sheet.denom, content.w);
     const pageH = Math.max(ir.sheet.heightMm * ir.sheet.denom, content.h);
     const page = {
