@@ -1,6 +1,6 @@
 /**
- * The 16-gon's exact table, shared by the T0 generators (`t0.ts`: round sections) and the contact
- * shadows' corner fans (`replay/shadows.ts`, card RM8.8). Pure, browser-safe, no import.
+ * The 16-gon's exact table, used by the T0 generators (`t0.ts`: round sections). Pure,
+ * browser-safe, no import.
  */
 
 /** cos/sin at k × 22.5°, written out so no engine's last ulp reaches a coordinate. */

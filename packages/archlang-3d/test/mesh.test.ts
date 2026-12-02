@@ -281,8 +281,6 @@ describe("Mesh3D on the shipped corpus", () => {
       "fence-profile-default",
       "fence-colour-default",
       "ground-plane-viewer-only",
-      // Card RM8.8: the viewer's contact shadows, in no node.
-      "contact-shadows-viewer-only",
     ]) {
       expect(rules.has(r), r).toBe(true);
     }
@@ -441,5 +439,11 @@ describe("Mesh3D determinism and budget", () => {
  * `L1/furniture:kitchen_sink_3` moved); no ledger row moved (a counter is already ledgered). With
  * those three nodes put back as they were (the new one dropped), the Mesh3D hashes to 781b9bc7…
  * exactly. Its GLB and its event table move with the three nodes.
+ *
+ * Moved by the removal of the contact shadows (owner request 2026-12-02, was 2e34a20c…) with the
+ * ledger alone: the viewer no longer draws them, so the `contact-shadows-viewer-only` row (card
+ * RM8.8) goes. No node moved: with that one row taken out of the old Mesh3D, it hashes to 23fc3112…
+ * exactly (as every one of the 49 corpus and stress plans does to its old Mesh3D without the row).
+ * Its GLB (no ledger) and its event table are unchanged.
  */
-const LANEWAY_MESH_SHA256 = "2e34a20c168b945a4f079b61e463bd81551d6794d0a1e95a2d6e094e015f89aa";
+const LANEWAY_MESH_SHA256 = "23fc31128c171d45f1187d6df521d980799e060924a958cf32d6403a507fc802";
