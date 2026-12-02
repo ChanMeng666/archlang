@@ -2,13 +2,13 @@
 name: archlang-review-plan
 description: Use when the user wants an existing ArchLang .arch floor plan checked rather than changed, e.g. "review this plan", "does this layout meet the brief?", "is every room reachable?", "check it for accessibility", "why does lint complain?". Reads the plan's facts, runs the lint profiles and the intent gate through the archlang CLI, and reports findings with suggested fixes. It edits nothing unless asked.
 license: MIT
-compatibility: Needs a shell with Node 18+ and the archlang CLI (npx -y @chanmeng666/archlang, or npm i -g @chanmeng666/archlang for a global archlang).
+compatibility: Needs a shell with Node 18+ and the archlang CLI installed globally (npm i -g @chanmeng666/archlang), or use the ArchLang MCP tools when the CLI is not available.
 ---
 
 # Review a plan
 
 Report what is true of a `.arch` plan and what is wrong with it, from the compiler's own facts.
-If `archlang` is not on the path, write `npx -y @chanmeng666/archlang` in its place.
+If `archlang` is not installed globally, use the ArchLang MCP tools instead.
 Never run a bare `arch`: on Linux, macOS and Git Bash that name is the coreutils command.
 
 This skill is a workflow, not a language reference. Run `archlang spec` for the language,
