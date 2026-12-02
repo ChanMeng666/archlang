@@ -2853,6 +2853,18 @@ The comments claim more than the code does at `src/registry.ts:86-88`, `src/ir.t
 `test/plugins.test.ts:173-175`; and the null / non-function wording at `src/evaluator.ts:63-64` is off.
 **Done when:** each comment states only the cases the code covers.
 
+### SR.46 · Playground E2E "the worker draws what the page draws, byte for byte" is flaky — `todo`
+
+PR #1109 run 46781841282, job "Playground E2E chromium 2/3": `playground/e2e/editing.spec.ts:238`,
+"townhouse: the worker's render is the page's", failed twice (attempt plus retry). Only the `svg`
+field differed (`- Expected - 1 / + Received + 1`). A docs-only diff; the same commit passed on
+rerun, and `main` was green.
+**Hypothesis:** the worker and the page render with a state difference that depends on timing
+(fonts, label-fit measurement, or the order of the debounce). It is a byte-identity guard, so a
+flake may hide real nondeterminism.
+**Gate:** capture the differing lines (an artifact or a log of the first differing offset) before
+any fix. Never retry it to green.
+
 ## Test-programme findings (promo-credit programme, 2026-11-16)
 
 From `docs/plans/product-roadmap/2026-11-test-findings.md` (§ 3, § 4, § 5). RR.8 (2), the
