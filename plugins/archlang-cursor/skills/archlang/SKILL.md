@@ -65,6 +65,8 @@ Then verify the installation:
 archlang --help
 ```
 
+If the CLI is not installed, use the ArchLang MCP tools provided by the plugin instead.
+
 Never run a bare `arch`: on Linux, macOS and Git Bash coreutils owns that name, so the shell runs the wrong program.
 
 ## The loop (always follow this)
