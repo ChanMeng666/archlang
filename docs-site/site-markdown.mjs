@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_3D_PLAN, previewLines, sizeLabel, threeDAssets, VIEW3D_PARAM } from "./three-d.mjs";
+import { standaloneFile } from "../playground/scripts/example-rows.mjs";
 
 /**
  * The core's version, written in a hand-written page as this token (the `/embed` page's pinned
@@ -117,7 +118,8 @@ export function siteMarkdown(src, deps) {
   let text = raw.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/<script setup>[\s\S]*?<\/script>\n?/, "");
   const alias = {}; // `const hero = EXAMPLES["one-room"]` in the page's own script
   for (const m of raw.matchAll(/const (\w+) = EXAMPLES\["([^"]+)"\]/g)) alias[m[1]] = m[2];
-  const example = (name) => read("examples", `${name}.arch`).trimEnd();
+  // A top-level example, or a showcase plan as the widget compiles it (its import-free twin; card SR2).
+  const example = (name) => read(standaloneFile(repo, name)).trimEnd();
   const fence = (body) => `\`\`\`arch\n${body}\n\`\`\``;
   const playgroundLink = (source) => `${playground}/#z=${encodePlanHash(source)}`;
 

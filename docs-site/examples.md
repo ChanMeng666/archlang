@@ -25,6 +25,127 @@ what `compile().svg` returns; the whole set is in `compile().pages`, and
 selector restyles any plan** — blueprint, dark, mono, presentation, rendered — without touching a
 line of its source, because a theme changes inks, fills and hatches, never geometry.
 
+## The showcase set
+
+Fourteen plans drawn for these pages, in
+[`examples/showcase/`](https://github.com/chanmeng666/archlang/tree/main/examples/showcase).
+Between them they use nearly every word the language has (its elements, furniture and fixture
+families, door, window and ground kinds, fence styles, materials and themes), and each one passes
+`archlang validate --strict` with nothing to report.
+
+### First Room
+
+_Your first plan: one furnished bedroom whose walls are derived from the room._
+
+<ArchLive :src="EXAMPLES['first-room']" page="first-room" :rows="18" />
+
+### Riverside House
+
+_A two-storey family house on a riverside lot, every living room and bedroom on the river side._
+
+The widget shows page 1, the ground floor: a double-height living room under the landing, a
+turning stair with winders, and the terraces and pool that step down to the river.
+
+<ArchLive :src="EXAMPLES['riverside-house']" page="riverside-house" :rows="20" />
+
+### City Apartment
+
+_A one-bedroom flat on the fourth floor of a city block, opening onto a long south balcony._
+
+<ArchLive :src="EXAMPLES['city-apartment']" page="city-apartment" :rows="20" />
+
+### Courtyard Home
+
+_A single-storey family house wrapped round a paved courtyard with a rill pool and a bamboo bed._
+
+<ArchLive :src="EXAMPLES['courtyard-home']" :rows="20" />
+
+### Garden Cottage
+
+_A country cottage on a deep lot where the garden is the subject._
+
+A greenhouse, raised beds and a vegetable plot, a gazebo at the end of a gravel walk, an orchard
+and a workshop, drawn as ground and furniture round a short bar of rooms.
+
+<ArchLive :src="EXAMPLES['garden-cottage']" page="garden-cottage" :rows="20" />
+
+### Garden Courtyard House
+
+_A family house wrapped round a garden courtyard that is open ground, not a room._
+
+<ArchLive :src="EXAMPLES['garden-courtyard']" page="garden-courtyard" :rows="20" />
+
+### Flat Renovation
+
+_A 1960s two-bedroom flat drawn for its works on one sheet, the way a building-control drawing is._
+
+Walls drawn dashed (`status demolish`) come out, walls hatched in brick (`status new`) go in,
+and the rooms, doors and furniture are the flat as it will be lived in.
+
+<ArchLive :src="EXAMPLES['renovation']" page="renovation" :rows="20" />
+
+### Studio Office
+
+_A small architecture practice on one floor of a city building, on a column grid._
+
+<ArchLive :src="EXAMPLES['studio-office']" page="studio-office" :rows="20" />
+
+### Corner Café & Bakery
+
+_A street-corner café with an artisan bakery on show behind the service bar._
+
+<ArchLive :src="EXAMPLES['cafe-bakery']" page="cafe-bakery" :rows="20" />
+
+### Health Centre
+
+_A community health centre whose eight consulting rooms are one component placed eight times._
+
+<ArchLive :src="EXAMPLES['health-centre']" :rows="20" />
+
+### Library Pavilion
+
+_A two-storey public library round a double-height reading drum ringed by columns._
+
+<ArchLive :src="EXAMPLES['library-pavilion']" :rows="20" />
+
+### Row Houses
+
+_A terrace of two-storey houses written once and placed along the street, alternate ones mirrored._
+
+Three numbers at the top of the file drive the row: change one and the rooms, walls, stairs,
+openings, furniture, gardens and dimensions follow.
+
+<ArchLive :src="EXAMPLES['row-houses']" :rows="20" />
+
+### Kit of Parts
+
+_A three-bedroom flat assembled from a library of parts._
+
+In the repository the plan imports its bathrooms, kitchen and furniture sets by name from
+[`examples/showcase/lib/`](https://github.com/chanmeng666/archlang/tree/main/examples/showcase/lib).
+A page compiles without a file system, so the widget and the playground open
+`kit-of-parts.inline.arch`, the same plan with those components pasted in, which draws the same
+sheet.
+
+<ArchLive :src="EXAMPLES['kit-of-parts']" page="kit-of-parts" :rows="20" />
+
+### Drafting Sheets
+
+_A three-bedroom bungalow issued as a full A3 sheet, then restyled._
+
+Eight variant files beside it differ from it only in their `theme` line, or in their wall
+materials:
+[blueprint](https://github.com/chanmeng666/archlang/blob/main/examples/showcase/drafting-sheets.blueprint.arch),
+[mono](https://github.com/chanmeng666/archlang/blob/main/examples/showcase/drafting-sheets.mono.arch),
+[dark](https://github.com/chanmeng666/archlang/blob/main/examples/showcase/drafting-sheets.dark.arch),
+[presentation](https://github.com/chanmeng666/archlang/blob/main/examples/showcase/drafting-sheets.presentation.arch),
+[rendered](https://github.com/chanmeng666/archlang/blob/main/examples/showcase/drafting-sheets.rendered.arch),
+[`theme from` a colour](https://github.com/chanmeng666/archlang/blob/main/examples/showcase/drafting-sheets.theme-from.arch),
+[a `theme` with its own overrides](https://github.com/chanmeng666/archlang/blob/main/examples/showcase/drafting-sheets.theme-override.arch) and
+[wall materials](https://github.com/chanmeng666/archlang/blob/main/examples/showcase/drafting-sheets.materials.arch).
+
+<ArchLive :src="EXAMPLES['drafting-sheets']" page="drafting-sheets" :rows="20" />
+
 ## The whole language on one sheet
 
 ### Hillside Villa

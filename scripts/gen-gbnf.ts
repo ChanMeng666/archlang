@@ -521,7 +521,16 @@ function rules(): [string, string][] {
     // THREE vertices minimum, not two — `parseRoom` fails outright below three
     // ("A polygon room needs at least three vertices"), and a two-point ring is
     // exactly the degenerate thing a decoder would otherwise be free to emit.
-    ["room-poly", `"polygon" ws point ws point ws point ( ws point )*`],
+    //
+    // A ring may also curve (card ARC2): `arc (x,y) radius R [cw|ccw] [major]`, the wall's own
+    // vertex clause (`readArcClause`), arriving at a vertex, so it never leads the ring; a ring with
+    // an arc needs only two vertices (`parseRoom`: a segment of a circle). Hence two branches: three
+    // or more plain points, or a point then anything with at least one arc in it. This grammar
+    // rejected every arc-edged room until the showcase set (card SR2) put one in `examples/`.
+    [
+      "room-poly",
+      `"polygon" ws point ( ws point ws point ( ws point )* | ( ws point )* ws wall-arc ( ws wall-vertex )* )`,
+    ],
     ["room-circle", `"circle" rws "at" ws point ws "radius" ws expr`],
     ["room-pos", `"at" ws point | rel-dir rws ref ( rws "align" rws ident )? ( rws "gap" ws expr )?`],
     ["rel-dir", `"right-of" | "left-of" | "below" | "above"`],

@@ -293,8 +293,10 @@ suite("probe agreement (PS3.0 part A, PR #222)", () => {
     // 15 until PS2.12 added four defect-corpus pavilions (radius-over-label, radius-over-piece
     // and their twins): one `circle` room each, which the form refuses as not a rectangle. 20 since
     // RM8.5's `courtyard-family`: its hall is one rectilinear polygon, which the probe refuses as not
-    // a rectangle (the same figure `test/rooms-tiling-probe.test.ts` pins, `total` refused).
-    expect(refused.length).toBe(20);
+    // a rectangle (the same figure `test/rooms-tiling-probe.test.ts` pins, `total` refused). 30
+    // since card SR2's showcase set: ten of its storeys hold a polygon, circle or arc-edged room,
+    // which the form refuses as not a rectangle, as the probe does (its `examples` row, 8 to 18).
+    expect(refused.length).toBe(30);
   });
 
   // The probe's own planted cases (test/rooms-tiling-probe.test.ts), written with the form:

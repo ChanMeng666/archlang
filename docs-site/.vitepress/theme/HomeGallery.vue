@@ -20,7 +20,9 @@ import { EXAMPLE_FACTS } from "./home-data.js";
 import { areaText, count } from "./facts-text.js";
 import { ASSETS_3D, PREVIEW } from "./three-d-data.js";
 
-type ExampleName = keyof typeof EXAMPLE_LINKS;
+// A card reads its plan's facts and link: since card SR2 EXAMPLE_LINKS also holds the showcase set,
+// whose facts the home page does not carry yet (SR4), so a card names a plan both tables hold.
+type ExampleName = keyof typeof EXAMPLE_FACTS & keyof typeof EXAMPLE_LINKS;
 type Poster = (typeof ASSETS_3D)[number]["poster"];
 
 const POSTERS: ReadonlyMap<string, Poster> = new Map(ASSETS_3D.map((a) => [a.name, a.poster]));

@@ -1269,8 +1269,9 @@ function pickExample(label: string) {
   paintRendering();
   void up()
     .then(async () => {
-      const { EXAMPLES, samples, exampleLabelFor } = await loadExamples();
-      const source = EXAMPLES[label] ?? samples.sampleSource(label);
+      const { EXAMPLES, samples, exampleLabelFor, exampleSource } = await loadExamples();
+      // A showcase plan's source loads on its first pick (examples.ts `LAZY_SOURCES`).
+      const source = EXAMPLES[label] ?? (await exampleSource(label)) ?? samples.sampleSource(label);
       if (source === undefined) return;
       const prev = currentSource();
       markPlan(label);

@@ -151,7 +151,12 @@ function parseClaim(text: string): Claim | null {
   return null;
 }
 
-const sourceOf = (example: string) => readFileSync(`examples/${example}.arch`, "utf8");
+// @ts-expect-error — the root typecheck has no allowJs, so it has no declarations for it.
+const where = (await import("../playground/scripts/example-rows.mjs")) as {
+  standaloneFile(repo: string, name: string): string;
+};
+/** The plan a widget names: a top-level example, or a showcase plan as the widget compiles it (card SR2). */
+const sourceOf = (example: string) => readFileSync(where.standaloneFile(".", example), "utf8");
 
 /** `describe()` on an example, by the name the page's widget uses. */
 function facts(example: string) {
@@ -208,8 +213,9 @@ suite("docs-site/examples.md quotes figures the compiler agrees with", () => {
     // was added or removed and the figure sweep below has to have followed it.
     // 28 since the Issued Sheet section (`sheet-notes`) was added; 31 with the office, cafe and classroom;
     // 32 with the Apartment Remodel (B3b); 33 with the Turning Stair (S2); 34 with the Resizable
-    // Flat (P4, the knobs example); 35 with the Courtyard Family House (RM8.5).
-    expect(secs.length).toBe(35);
+    // Flat (P4, the knobs example); 35 with the Courtyard Family House (RM8.5); 49 with the
+    // fourteen plans of the showcase set (card SR2, `examples/showcase/`).
+    expect(secs.length).toBe(49);
     expect(new Set(secs.map((s) => s.example)).size).toBe(secs.length);
   });
 

@@ -1,0 +1,186 @@
+# Drafting Sheets: a single-storey three-bedroom bungalow with an attached garage, drawn as a
+# full sheet (title block, notes, room and opening schedules, hand-placed dimensions, north and
+# scale) so that the same plan can be shown in every drawing style ArchLang has. The theme
+# variants beside this file differ from it only in their `theme` line.
+#
+# The street is to the north and the garden to the south, so the plan is two bands either side
+# of one corridor: the service rooms (bathroom, WC, utility) and the entrance on the street side,
+# all three bedrooms on the garden side. The kitchen and the living-dining room take the east
+# end, open to each other and to the terrace; the garage is entered from the kitchen.
+plan "Drafting Sheets" {
+  units mm
+  grid 50
+  paper A3 portrait
+  scale 1:100
+  north up
+  theme presentation
+  schedule rooms
+  schedule openings
+  legend
+
+  site {
+    street north
+    hemisphere north
+    boundary (-3650,-4150) (21250,-4150) (21250,11450) (-3650,11450)
+  }
+
+  # ---- rooms ----------------------------------------------------------------------------
+  # North band: service rooms and the entrance; the corridor runs the length of the
+  # house between the two bands, open to the entrance and to the living room.
+  room id=r_bath    at (0,0)       size 2900x3000 label "Bathroom" uses bath floor tile
+  room id=r_wc      at (2900,0)    size 1600x3000 label "WC"       uses wc floor tile
+  room id=r_utility at (4500,0)    size 2500x3000 label "Utility"  uses utility floor tile
+  room id=r_entry   at (7000,0)    size 1800x3000 label "Entrance" uses entry hall floor timber
+  room id=r_corr    at (0,3000)    size 8800x1100 label "Corridor" uses hall circulation floor timber
+  room id=r_kitchen at (8800,0)    size 5400x3000 label "Kitchen"  uses kitchen floor tile
+  room id=r_garage  at (14200,0)   size 3400x6000 label "Garage" at (15200,5250)   uses garage floor concrete
+  # South band: the three bedrooms and the living-dining room, all on the garden.
+  room id=r_bed1    at (0,4100)    size 3500x3700 label "Bedroom 1" at (1900,4650)  uses bedroom floor timber
+  room id=r_bed2    at (3500,4100) size 2700x3700 label "Bedroom 2"  uses bedroom floor carpeting
+  room id=r_bed3    at (6200,4100) size 2600x3700 label "Bedroom 3"  uses bedroom office floor carpeting
+  room id=r_living  at (8800,3000) size 5400x4800 label "Living / Dining" uses living dining floor timber
+
+  walls from rooms exterior 300 partition 100 {
+    open between r_kitchen and r_living
+    open between r_entry and r_corr
+    open between r_corr and r_living
+  }
+
+  # ---- doors ----------------------------------------------------------------------------
+  door id=d_front on r_entry.top at 900 from start width 1000 swing inward
+  door id=d_kitchen between r_entry and r_kitchen at 2200 from start width 800 swing into r_kitchen
+  door id=d_bath between r_corr and r_bath at 2300 from start width 800 swing into r_bath
+  door id=d_wc between r_corr and r_wc at 800 from start width 800 swing into r_wc
+  door id=d_utility between r_corr and r_utility at 1250 from start width 800 swing into r_utility
+  door id=d_bed1 between r_corr and r_bed1 at 700 from start width 800 swing into r_bed1
+  door id=d_bed2 between r_corr and r_bed2 at 1100 from start width 800 swing into r_bed2
+  door id=d_bed3 between r_corr and r_bed3 at 700 from start width 800 swing into r_bed3
+  door id=d_garage_in between r_kitchen and r_garage at 1500 from start width 800 swing into r_garage
+  door id=d_garage garage on r_garage.top at 1700 from start width 2400
+  door id=d_garage_side on r_garage.bottom at 2500 from start width 900 swing outward
+  door id=d_terrace glazed_sliding on r_living.bottom at 4000 from start width 2000
+
+  # ---- windows --------------------------------------------------------------------------
+  window tilt on r_bath.top at 2300 from start width 700 sill 1500
+  window tilt on r_wc.top width 500 sill 1500
+  window casement on r_utility.top width 900
+  window casement on r_kitchen.top width 1600
+  window casement on r_bed1.bottom width 1600
+  window fixed on r_bed1.left at 900 from start width 600
+  window casement on r_bed2.bottom width 1200
+  window casement on r_bed3.bottom width 1200
+  window casement on r_living.bottom at 1500 from start width 1600
+  window fixed on r_living.right at 3900 from start width 900
+  window fixed on r_garage.right at 3000 from start width 1200 sill 1200
+
+  # ---- dimensions: hand-placed on the building, outer face to outer face ---------------------
+  dim (17750,-150)->(-150,-150) offset 900
+  dim (-150,-150)->(-150,7950) offset 900
+  # A chain along the garden facade: every jamb of the south openings.
+  let SOUTH = [-150, 950, 2550, 4250, 5450, 6900, 8100, 9500, 11100, 11800, 13800, 14350]
+  for i in 0..11 {
+    dim (SOUTH[i],7950)->(SOUTH[i + 1],7950) offset 500
+  }
+
+  # ---- bathroom -----------------------------------------------------------------------------
+  furniture bathtub against r_bath.top offset 1000 size 1700x700 in r_bath
+  furniture basin against r_bath.right offset 800 size 600x450 in r_bath
+  furniture wc against r_bath.left offset 1600 size 400x700 in r_bath
+  furniture shower in r_bath anchor bottom-left flush size 900x900
+
+  # ---- WC, utility, entrance --------------------------------------------------------------------
+  furniture wc against r_wc.top offset 800 size 400x700 in r_wc
+  furniture basin against r_wc.right offset 1800 size 500x350 in r_wc
+  furniture washer against r_utility.top offset 500 in r_utility
+  furniture dryer against r_utility.top offset 1150 in r_utility
+  furniture laundry_sink against r_utility.right offset 1100 in r_utility
+  furniture tall_cabinet against r_utility.left offset 2300 size 1200x500 in r_utility
+  furniture shoe_cabinet against r_entry.right offset 1100 size 900x350 in r_entry
+  furniture coat_rack at (7150,1700) size 500x500 in r_entry
+
+  # ---- kitchen: one run under the window ------------------------------------------------
+  furniture fridge against r_kitchen.top offset 450 size 700x700 in r_kitchen
+  furniture counter against r_kitchen.top offset 1050 size 500x600 in r_kitchen
+  furniture stove against r_kitchen.top offset 1600 size 600x600 in r_kitchen
+  furniture range_hood against r_kitchen.top offset 1600 in r_kitchen
+  furniture counter against r_kitchen.top offset 2050 size 300x600 in r_kitchen
+  furniture kitchen_sink against r_kitchen.top offset 2700 size 1000x600 in r_kitchen
+  furniture dishwasher against r_kitchen.top offset 3500 in r_kitchen
+  furniture counter against r_kitchen.top offset 4550 size 1400x600 in r_kitchen
+
+  # ---- living / dining: the table by the kitchen, the sofa facing the media wall ----------
+  furniture id=t_dining table at (10400,3700) size 1800x900 in r_living
+  furniture chair at (10550,3100) size 500x500 facing t_dining in r_living
+  furniture chair at (11250,3100) size 500x500 facing t_dining in r_living
+  furniture chair at (10550,4700) size 500x500 facing t_dining in r_living
+  furniture chair at (11250,4700) size 500x500 facing t_dining in r_living
+  furniture id=f_tv tv_unit against r_living.left offset 3500 size 1800x450 in r_living
+  furniture rug at (9500,5500) size 2000x2000 in r_living
+  furniture coffee_table at (10000,5900) size 600x1100 in r_living
+  furniture sofa at (10800,5400) size 900x2200 facing f_tv in r_living
+  furniture sideboard against r_living.right offset 1500 in r_living
+
+  # ---- bedroom 1 ----------------------------------------------------------------------------
+  furniture double_bed against r_bed1.right offset 2000 size 1600x2000 in r_bed1
+  furniture nightstand against r_bed1.right offset 900 in r_bed1
+  furniture nightstand against r_bed1.right offset 3100 in r_bed1
+  furniture wardrobe against r_bed1.left offset 2500 size 1800x600 in r_bed1
+
+  # ---- bedroom 2 ----------------------------------------------------------------------------
+  furniture double_bed against r_bed2.right offset 2400 size 1400x2000 in r_bed2
+  furniture nightstand against r_bed2.right offset 1450 in r_bed2
+  furniture nightstand against r_bed2.right offset 3350 in r_bed2
+  furniture wardrobe against r_bed2.top offset 2150 size 900x600 in r_bed2
+
+  # ---- bedroom 3, a study bedroom -----------------------------------------------------------
+  furniture bed against r_bed3.left offset 2600 size 900x2000 in r_bed3
+  furniture wardrobe against r_bed3.left offset 1400 size 1000x600 in r_bed3
+  furniture id=f_desk desk against r_bed3.right offset 1600 size 1000x500 in r_bed3
+  furniture office_chair at (7650,5450) size 500x500 facing f_desk in r_bed3
+
+  # ---- garage -----------------------------------------------------------------------------
+  furniture car at (15300,250) size 1800x4600 in r_garage
+  furniture tall_cabinet against r_garage.left offset 4000 size 1200x500 in r_garage
+
+  # ---- the ground: a tight frame ----------------------------------------------------------
+  outdoor id=g_lawn_nw lawn at (-3650,-4150) size 11050x4000
+  outdoor id=g_path paving at (7400,-4150) size 1000x4000
+  outdoor id=g_lawn_ne lawn at (8400,-4150) size 5650x4000
+  outdoor id=g_drive driveway at (14050,-4150) size 3700x4000 label "Drive"
+  outdoor id=g_lawn_w lawn at (-3650,-150) size 3500x8100
+  outdoor id=g_lawn_e lawn polygon (17750,-4150) (21250,-4150) (21250,7950) (14350,7950) (14350,6150) (17750,6150)
+  outdoor id=g_terrace deck at (8650,7950) size 5700x3150 label "Terrace"
+  outdoor id=g_garden lawn at (-3650,7950) size 12300x3500 label "Garden"
+  outdoor id=g_garden_s lawn at (8650,11100) size 5700x350
+  outdoor id=g_garden_e lawn at (14350,7950) size 6900x3500
+
+  fence panel { (-3650,-1000) (-3650,11450) (21250,11450) (21250,-1000) }
+
+  furniture tree at (-3300,-3800) size 2500x2500
+  furniture tree at (-3200,8600) size 2500x2500
+  furniture tree at (18300,8700) size 2500x2500
+  furniture mailbox at (6800,-4000) size 400x300
+  furniture shed at (18700,6200) size 2000x1500
+  furniture raised_bed at (18300,1000) size 2400x1000
+  furniture raised_bed at (18300,2800) size 2400x1000
+  furniture id=t_out outdoor_table at (9300,9400) size 1500x900
+  furniture outdoor_chair at (9400,8800) size 500x500 facing t_out
+  furniture outdoor_chair at (10200,8800) size 500x500 facing t_out
+  furniture outdoor_chair at (9400,10400) size 500x500 facing t_out
+  furniture outdoor_chair at (10200,10400) size 500x500 facing t_out
+  furniture sun_lounger at (15300,8800) size 1900x700
+  furniture flower_bed at (500,10300) size 6000x900
+
+  notes "All dimensions in millimetres, outer face to outer face; do not scale from the drawing."
+        "External walls 300 masonry cavity; internal partitions 100 stud."
+        "Door from garage to kitchen self-closing, 30-minute fire rated."
+        "Terrace deck finished level with the living room floor."
+
+  title {
+    project "Drafting Sheets"
+    drawn_by "ArchLang"
+    date "2026-12-03"
+    number "SR-11"
+    revision "A"
+  }
+}

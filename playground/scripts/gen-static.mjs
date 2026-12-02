@@ -67,7 +67,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { encodePlanHash, PLAYGROUND_ORIGIN } from "../../scripts/gen-permalink.mjs";
 import { factsLine } from "../src/facts-line.js";
 import { cardText, splitLabel } from "../src/plan-label.js";
-import { readExampleRows, rowNeighbours } from "./example-rows.mjs";
+import { exampleFile, readExampleRows, rowNeighbours, standaloneFile } from "./example-rows.mjs";
 import { leanThumb, THUMB_MAX_BYTES } from "./lean-thumb.mjs";
 import { planConstructs } from "./plan-constructs.mjs";
 
@@ -178,7 +178,12 @@ function exampleDates(rows) {
   for (const path of PAGE_INPUTS) floor = later(floor, commitDate(path));
   const dates = new Map();
   for (const r of rows) {
-    const own = commitDate(`examples/${r.name}.arch`);
+    let own = null;
+    try {
+      own = commitDate(exampleFile(repo, r.name));
+    } catch {
+      // No such plan: the page loop below reports it with every other failure.
+    }
     if (own) dates.set(r.name, later(own, floor));
   }
   return dates;
@@ -1111,7 +1116,7 @@ function prerenderIndex(rows, thumbs) {
     }
   }
   const row = rows[0];
-  const source = readFileSync(join(repo, "examples", `${row.name}.arch`), "utf8");
+  const source = readFileSync(join(repo, standaloneFile(repo, row.name)), "utf8");
   const result = compile(source, LIVE_RENDER);
   const d = describe(source);
   if (result.errors.length > 0 || !result.svg) fail(`${row.name}: the default example does not compile.`);
@@ -1233,9 +1238,12 @@ let written = 0;
 let thumbBytes = 0;
 
 for (const row of rows) {
-  const file = join(repo, "examples", `${row.name}.arch`);
+  // A showcase plan lives in examples/showcase/ (card SR2), and one with an import-free twin is
+  // compiled from it: this page compiles with no World (example-rows.mjs `standaloneFile`).
+  let file = join(repo, "examples", `${row.name}.arch`);
   let source;
   try {
+    file = join(repo, standaloneFile(repo, row.name));
     source = readFileSync(file, "utf8");
   } catch {
     failures.push(`${row.name}: no such file ${file} (EXAMPLE_ROWS names an example that does not exist)`);
