@@ -23,8 +23,8 @@
 - **SR-D1（协调者定）：去掉接触阴影，不做"优化"。** 平带烘焙的阴影就算改成圆角、二次衰减，在长方形家具下仍然是一个方框。关掉后画面干净，和描边的制图风格一致。地面平面保留（卡 SR0）。
 - **SR-D2（协调者定）：新建一套"展示集"放在 `examples/showcase/`，公开面全部改指向它；顶层 `examples/*.arch` 退回为测试语料，不改。** 理由是 §0 第 2、3、4 行：改顶层示例要动几十个钉子，而且每次重新取钉都容易变成"为了变绿去认可 golden"；`examples/showcase/` 是唯一允许全部 119 个家族出现的目录，而"看全所有物件"正需要这一点。代价是要让 `sync-docs.mjs`、playground、`gen:3d-assets`、`gen:example-svgs` 读这个目录（卡 SR2）。
 - **SR-D3（协调者定）：展示集有一条覆盖测试守着。** 新测试断言，展示集合起来用到了 `defs.ts` 的每个元素、全部 `FIXTURE_FAMILIES`、每种门窗、每种 `outdoor`、每种围栏、每种地面与墙材料、每个主题，以及 `level`/flights/winders/`void rail`/`section`/`component`/`place`/`mirror`/`for`/`while`/`if`/`import`/关系式/`status`。以后加一个词而不加展示，CI 就会红。
-- **SR-D4（要所有者一句话，未答复前按默认走）：展示仓库里那 11 个以知名影视、游戏场景为题的方案**（bag-end、dunder-mifflin、dust2、skeld、west-wing 等）**用最新版重画并补上 3D，保留题材**。如果所有者要换成原创题材，只换 SR4 的清单。
-- **只归所有者：** 带着 SR0 的 `@chanmeng666/archlang-3d` 发版（网站直接用仓库代码，合并到 `main` 就上线；npm 包要等下一次所有者决定的发版）；ArchCanvas 不在本计划内。
+- **SR-D4（所有者 2026-12-03 交给协调者决定，原话"请你帮我做出最佳决策，然后实施"；这一次的委托，不是长期委托）：展示仓库换成原创与公有领域题材。** 退役 8 个影视、游戏场景的复刻方案（bag-end、dunder-mifflin、dust2、evergreen-terrace、friends-apartments、mccallister-house、skeld、west-wing）：复刻受版权保护的布景不是本计划要的专业形象，dust2 与 skeld 又是现成游戏的关卡布局，不再重画。保留 `villa-rotonda`（帕拉第奥，公有领域）、`railroad-apartment`（通用类型）、`tweet-house`（原创），用最新版重画并补 3D；另加原创方案与公有领域的历史建筑。退役的方案从公开画廊撤下，留在 git 历史里。
+- **SR-D5（同一次委托）：发版。** SR0b 合并之后，发核心 1.70.0 与 `@chanmeng666/archlang-3d` 0.11.0（3D 包只随核心的 `v*` tag 发布，`.claude/commands/release-check.md:74`；去掉导出是破坏性改动，0.x 上走 minor）。按 `release-check.md` 全程走，tag 前的证明在版本号 PR 的分支头上跑完。ArchCanvas 升级是另一个决定，不在本计划内。
 
 ## 2. 展示集（`examples/showcase/`）
 
@@ -57,7 +57,7 @@
 - **SR2：管线。** `examples/showcase/` 进入 `sync-docs.mjs` 的 /examples、playground 的 `EXAMPLE_ROWS`（按组）、`gen:3d-assets` 的方案表、`gen:example-svgs`；加 SR-D3 的覆盖测试，先用 `garden-courtyard` 加上试点跑通。顶层语料从公开示例页撤下（留在仓库里），`test/playground-examples-rows.test.ts` 的 `EXCLUDED_EXAMPLES` 记下原因。
 - **SR3：写完展示集。** 每次一到两个方案，由 `arch-author` 子代理走完整的 `compile → describe → validate --strict → lint → finish` 循环，协调者逐张看渲染图和 3D 截图后才收。覆盖测试变绿，SR3 才算完成。
 - **SR4：换公开面。** 首页（`HomeGallery.vue`、`SameSource.vue` 的 `HOME_3D_PLAN`、`SheetGrid`、`WhyCards`、首屏图）、/3d、/examples、playground 的默认方案与缩略图、README 的图表与 `#z=` 链接（`scripts/gen-permalink.mjs`；`test/readme-permalink.test.ts` 与 `test/readme-3d.test.ts` 守着）、`packages/mcp/README.md`、`editors/vscode/README.md`、`/gallery` 的代理画廊（`docs/gallery/*.arch`：按原题目用最新版重新写，这个目录没有逐字节钉子）。
-- **SR5：展示仓库。** 依赖升到最新版，11 个方案按 SR-D4 重画，每个都补上 3D 海报，`render`、`overlay`、`social`、`preview3d`、`gallery` 全部重跑；然后把 `docs-site/public/showcase/*.png` 与 `docs/showcase.md` 的 `#z=` 同步过来（今天是手工复制的，顺手给它加一个同步脚本）。
+- **SR5：展示仓库。** 依赖升到最新版，按 SR-D4 保留的 3 个方案重画，退役 8 个，新增原创与公有领域方案，每个都补上 3D 海报，`render`、`overlay`、`social`、`preview3d`、`gallery` 全部重跑；然后把 `docs-site/public/showcase/*.png` 与 `docs/showcase.md` 的 `#z=` 同步过来（今天是手工复制的，顺手给它加一个同步脚本）。
 - **SR6：逐页查不合理之处。** 在浏览器里打开两个站的每一个公开页面，截图，记下排版、文案、过时的图和死链，一条问题一张卡；只修代码能证明的问题。
 
 ## 4. 每个方案的验收
@@ -68,7 +68,23 @@
 4. 协调者看过平面 SVG（默认主题与 `rendered`）和 3D 海报的截图：标签不重叠，家具不压门的开启扇，也不压墙。
 5. 3D 用 `archlang3d check` 检查通过。
 
+## 4a. 写方案时发现的产品问题（各开一张卡，未排期）
+
+| 卡 | 问题 | 最小复现或出处 |
+|---|---|---|
+| SR0b | 3D 里 `glazed_sliding` 门是不透明门扇 | `packages/archlang-3d/src/mesh/openings.ts:574` 不分辨这个种类 |
+| SR7.1 | `dims auto` 的每种模式都按整张图（含室外地面）的外缘排尺寸线，线穿过花园 | 任何带 `site` 与 `outdoor` 的方案 |
+| SR7.2 | 上层的图纸沿用底层的场地框，页面大半空白 | 两层方案的 L2 页 |
+| SR7.3 | 1:100 下 `daybed` 的符号像浴缸 | `furniture daybed` 在 1:100 |
+| SR7.4 | 挂墙的 `tv` 在 `tv_unit` 上方报 `W_FURNITURE_OVERLAP` | `furniture tv_unit against r.left offset 2200 size 1800x450` 加 `furniture tv against r.left offset 2200 size 1400x100` |
+| SR7.5 | 非矩形房间整间跳过家具检查（coverage 记 `non-rectangular-room`） | L 形开放式客厅 |
+| SR7.6 | `pergola`、`umbrella` 下面放东西报重叠 | `furniture pergola at (0,0) size 3000x3000` 加其下的 `outdoor_table` |
+| SR7.7 | `W_ROOM_NOT_EQUATOR_FACING` 只数窗，不数玻璃门 | 南向只有折叠玻璃门的客厅 |
+| SR7.8 | `dining_table` 自带椅子，再放 `chair` 会画双份，lint 不报 | 餐桌加四把 `chair` |
+| SR7.9 | Windows 上 `-o /dev/null` 遇多层方案写出真文件 `nul.L4` | `compile <多层>.arch -o /dev/null` |
+
 ## 5. 现在的状态
 
-- SR0：执行者在做，PR 待开。
-- SR1–SR6：`todo`。SR1 在 SR0 合并之后开工，这样试点的 3D 海报就不带阴影。
+- SR0：#1118 已合并。SR0b：执行者在做。
+- SR3：`riverside-house`、`city-apartment`、`courtyard-home` 已写完并经协调者看图收下；`garden-cottage`、`studio-office`、`cafe-bakery`、`health-centre` 在写。
+- SR1：试点 `riverside-house` 已收下，作者简报定稿。SR2、SR4–SR6：`todo`（SR2 在 SR0b 合并之后开工）。SR-D5 的发版在 SR0b 合并之后。
