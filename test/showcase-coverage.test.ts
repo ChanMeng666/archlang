@@ -180,22 +180,17 @@ const VOCABULARY: Record<string, readonly string[]> = {
  * ways (see the header): add an entry only with a reason that would survive review.
  */
 const KNOWN_GAPS: Record<string, string> = {
-  "element:escalator":
-    "library-pavilion was briefed an escalator and leaves it out: a 3.5 m storey height is no place " +
-    "for one (docs/plans/showcase-redesign/README.md § 2, the written result). No other showcase " +
-    "building is large enough to carry one honestly.",
-  "family:island":
-    "finding SR7.35 (P1, wave B): an `island` draws its own sink or hob, but lint asks for a separate " +
-    "`kitchen_sink` and `stove`, so a lint-clean island kitchen draws one of them twice; the authors " +
-    "used `bar_counter` instead (riverside-house, courtyard-home). The card that fixes the rule puts " +
-    "an island back into a showcase kitchen.",
-  "floor:paving":
-    "no showcase room is floored in paving: the set paves the ground outside (`outdoor paving`, " +
-    "`patio`), and a room's `floor` takes timber, tile, stone, carpeting and concrete.",
-  "floor:deck": "no showcase room is floored in decking: the set's decks are ground outside (`outdoor deck`).",
-  "wall-material:none":
-    "`material none` draws a wall with no fill at all; no showcase sheet has a wall a drafter would " +
-    "leave unfilled, and the drawing-sheets materials variant shows the four hatched materials.",
+  // Follow-up: SR2c (add to a showcase plan). library-pavilion left its briefed escalator out: a
+  // 3.5 m storey is no place for one (docs/plans/showcase-redesign/README.md, section 2).
+  "element:escalator": "SR2c: add to a showcase plan",
+  // Follow-up: SR7.35. An island draws its own sink or hob, but lint asks for a separate
+  // kitchen_sink and stove, so a lint-clean island kitchen draws one twice; authors used bar_counter.
+  "family:island": "SR7.35: lint reads an island's own sink and hob",
+  // Follow-up: SR2c. The set paves and decks the ground outside (outdoor paving, deck), no room.
+  "floor:paving": "SR2c: add to a showcase plan",
+  "floor:deck": "SR2c: add to a showcase plan",
+  // Follow-up: SR2c. No showcase sheet has a wall a drafter would leave unfilled.
+  "wall-material:none": "SR2c: add to a showcase plan",
 };
 
 const missing = (category: string): string[] => {

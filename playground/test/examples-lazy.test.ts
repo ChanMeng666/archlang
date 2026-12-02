@@ -29,4 +29,12 @@ describe("the showcase presets' lazy sources", () => {
     }
     expect(await exampleSource("No such plan")).toBeUndefined();
   });
+
+  it("kit-of-parts opens its import-free twin, never the file that imports lib/", async () => {
+    const kit = items.find((i) => i.name === "kit-of-parts");
+    expect(kit).toBeDefined();
+    const src = lf((await exampleSource(kit!.label)) ?? "");
+    expect(src).toBe(file("examples/showcase/kit-of-parts.inline.arch"));
+    expect(src).not.toMatch(/^\s*import\s+"/m);
+  });
 });

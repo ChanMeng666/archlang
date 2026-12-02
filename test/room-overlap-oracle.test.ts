@@ -338,14 +338,15 @@ describe("W_ROOM_OVERLAP: the class pass against the grid pass and the double lo
       const res = resolveAll(link(ast, c.world, BUILTIN_REGISTRY).plan, BUILTIN_REGISTRY, c.world);
       const irs = res.levels.length > 0 ? res.levels.map((l) => l.ir) : [res.ir];
       const known = Object.keys(ORACLE_DISAGREES).find((k) => c.name.split("\\").join("/").endsWith(`/${k}`));
-      if (known) {
-        for (const ir of irs) {
-          const now = withoutAf7Notes(run(checkRoomOverlaps, ir.elements));
-          if (JSON.stringify(now) !== JSON.stringify(run(checkRoomOverlapsGrid, ir.elements))) disagreeing.add(known);
-        }
-        continue;
-      }
       for (const ir of irs) {
+        // Only a known file's disagreeing storey is set aside; its other storeys are compared.
+        if (known) {
+          const now = withoutAf7Notes(run(checkRoomOverlaps, ir.elements));
+          if (JSON.stringify(now) !== JSON.stringify(run(checkRoomOverlapsGrid, ir.elements))) {
+            disagreeing.add(known);
+            continue;
+          }
+        }
         const o = compare(ir.elements);
         storeys++;
         const rs = ir.elements.filter((e) => e.kind === "room");

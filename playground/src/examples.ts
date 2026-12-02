@@ -353,19 +353,29 @@ const EXAMPLE_ROWS = [
  * visit that never opens one should not pay for it. `kit-of-parts` is its import-free twin
  * (`kit-of-parts.inline.arch`): the playground compiles with no World, so an `import` cannot
  * resolve here (`test/showcase-coverage.test.ts` holds the twin to the same drawing).
+ *
+ * Every `examples/showcase/*.arch`, read from the directory (Vite's `import.meta.glob`, one lazy
+ * chunk per file), never a hand list. `lib/` is not matched: its modules are no plans.
  */
-const LAZY_SOURCES: Record<string, () => Promise<{ default: string }>> = {
-  "first-room": () => import("../../examples/showcase/first-room.arch?raw"),
-  "riverside-house": () => import("../../examples/showcase/riverside-house.arch?raw"),
-  "city-apartment": () => import("../../examples/showcase/city-apartment.arch?raw"),
-  "garden-cottage": () => import("../../examples/showcase/garden-cottage.arch?raw"),
-  "garden-courtyard": () => import("../../examples/showcase/garden-courtyard.arch?raw"),
-  renovation: () => import("../../examples/showcase/renovation.arch?raw"),
-  "studio-office": () => import("../../examples/showcase/studio-office.arch?raw"),
-  "cafe-bakery": () => import("../../examples/showcase/cafe-bakery.arch?raw"),
-  "kit-of-parts": () => import("../../examples/showcase/kit-of-parts.inline.arch?raw"),
-  "drafting-sheets": () => import("../../examples/showcase/drafting-sheets.arch?raw"),
-};
+const SHOWCASE_FILES = import.meta.glob<string>("../../examples/showcase/*.arch", { query: "?raw", import: "default" });
+
+/**
+ * Basename -> its source loader, the rule `playground/scripts/example-rows.mjs` (`standaloneFile`)
+ * gives the static pages: a plan with an import-free twin (`<name>.inline.arch`) loads the twin.
+ */
+const LAZY_SOURCES: Record<string, () => Promise<string>> = (() => {
+  const byName = new Map(
+    Object.entries(SHOWCASE_FILES).map(([path, load]) => [
+      path.slice(path.lastIndexOf("/") + 1, -".arch".length),
+      load,
+    ]),
+  );
+  const out: Record<string, () => Promise<string>> = {};
+  for (const [name, load] of byName) {
+    if (!name.endsWith(".inline")) out[name] = byName.get(`${name}.inline`) ?? load;
+  }
+  return out;
+})();
 
 /** The showcase sources loaded so far, by basename: an unedited one is then an example word for word. */
 const LOADED: Record<string, string> = {};
@@ -479,7 +489,7 @@ export async function exampleSource(label: string): Promise<string | undefined> 
   if (now !== undefined) return now;
   const load = LAZY_SOURCES[name];
   if (!load) return undefined;
-  LOADED[name] ??= (await load()).default;
+  LOADED[name] ??= await load();
   return LOADED[name];
 }
 
