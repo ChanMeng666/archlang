@@ -245,7 +245,7 @@ describe("a `door glazed_sliding`", () => {
       glassy(glazed.mesh)
         .filter((n) => n.kind === "door")
         .map((n) => n.key),
-    ).toEqual(["L0/door:t:glass"]);
+    ).toEqual([`L${glazed.scene.levels[0]!.level}/door:t:glass`]);
     // Closed, whole-micrometre shells: one pane; two stiles, the meeting stile and two rails.
     const [frame, pane] = own;
     expect(pane!.shells).toHaveLength(1);
