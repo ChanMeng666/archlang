@@ -1,0 +1,51 @@
+# Furniture sets: the loose furniture that always goes together, as components.
+#
+#   import "lib/furniture-sets.arch": bedroom_set, dining_set
+#   place bedroom_set(1600) as main_bed at (x, y)
+#
+# Authored from (0,0), placed by the plan. A set that backs onto a wall has that wall at local
+# x = 0 (its LEFT); for the right-hand wall, place it `mirror x` at the room's right inner face.
+plan "Furniture sets" {
+  units mm
+
+  let NIGHT = 450
+
+  # Double bedroom: the bed's head on the wall, a nightstand either side, so it is reached
+  # from both sides. `bw` is the bed's width (1400 double, 1600 queen, 1800 king).
+  component bedroom_set(bw) {
+    furniture nightstand at (0, 0) size 400 x NIGHT rotate 270
+    furniture double_bed at (0, NIGHT) size 2000 x bw rotate 270
+    furniture nightstand at (0, NIGHT + bw) size 400 x NIGHT rotate 270
+  }
+
+  # Child's bedroom: a single bed head-on to the wall, a nightstand by the pillow end.
+  component single_bed_set() {
+    furniture bed at (0, 0) size 2000x900 rotate 270
+    furniture nightstand at (0, 900) size 400 x NIGHT rotate 270
+  }
+
+  # Study corner: a desk on the wall, its chair pulled up to it.
+  component study_corner(w) {
+    furniture desk id=desk at (0, 0) size 600 x w rotate 270
+    furniture office_chair at (650, w / 2 - 250) size 500x500 facing desk
+  }
+
+  # Living set: the sofa's back on the wall, a rug, a coffee table in front, an armchair at the end.
+  component living_set() {
+    furniture rug at (500, 0) size 2200x2400
+    furniture sofa at (0, 100) size 900x2200 rotate 270
+    furniture coffee_table id=ct at (1300, 700) size 600x1000
+    furniture armchair at (2200, 800) size 800x800 facing ct
+    furniture side_table at (0, 2350) size 450x450
+  }
+
+  # Dining set: a table for `n` a side, a chair each, all facing the table.
+  component dining_set(n) {
+    let L = n * 600 + 200
+    furniture table id=t at (0, 550) size L x 900
+    for i in 0..n {
+      furniture chair at (175 + i * 600, 0) size 450x450 facing t
+      furniture chair at (175 + i * 600, 1550) size 450x450 facing t
+    }
+  }
+}
