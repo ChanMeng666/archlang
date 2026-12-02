@@ -1731,6 +1731,17 @@ dimensions, and smallest inner going. This check stays downstream because it req
 inner going (a building code figure) and validates gradual taper over several steps, while ArchLang's
 core fans winders only inside the corner square.
 
+What a section tool can read from the plan itself, rather than from comments in the source:
+
+| In the source | Where it is reported |
+|---|---|
+| `section A (x,y)->(x,y) look east` | `describe --json` `sections[]`: `id`, `from`, `to`, `look`, and `toward` (the page direction) |
+| `height`, and `level … height … slab … clear` | `describe --json` `heights`: `storey_height`, `elevation` (the sum of the storeys below), `slab`, `clear_height`, and the height of each wall |
+| `sill` and `head` on doors and windows | the openings in `describe --json`, once any height clause is written |
+| `wall` statements | `compile -f json` (Plan JSON) `walls[]`: `id`, `category`, `points`, `thickness`, `height`, `closed` |
+| `walls from rooms` | Plan JSON keeps the statement (`walls_from_rooms`), not the walls it derives; `describe --json` `derived_walls[]` names each derived wall (`exterior`, or `a\|b` between two rooms) |
+| `stair` and `landing … winders <n>` | `describe --json` `verticals[]`, with `winders` on each landing |
+
 **Note on winder stairs:** Carpenters commonly follow a rule of thumb of one winder per three risers
 when designing winding stairs. This is a practical guideline, not a code default in ArchLang.
 

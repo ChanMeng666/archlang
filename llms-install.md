@@ -84,4 +84,24 @@ Before writing any `.arch`, read the `archlang://spec` resource: the whole langu
 With a shell, `npx -y @chanmeng666/archlang spec` prints the same text, and the `archlang` CLI runs
 the same tools without the server.
 
+## Install the skills (for an agent)
+
+The skills teach an agent the ArchLang loop through the `archlang` CLI; they need a shell and
+Node.js 18 or later. If you are an agent asked to install them, do only these steps.
+
+1. Confirm the scope with the user: global (`-g`) or this project only, and which agents (the one you
+   are running in, unless the user names others).
+2. List what the package holds, without installing anything:
+   `npx -y skills add ChanMeng666/archlang --list`. Expect `archlang`, `archlang-brief-to-plan`,
+   `archlang-edit-plan`, `archlang-export` and `archlang-review-plan`. Stop if the list differs or
+   the command fails.
+3. Before installing, look at each target directory. If a folder of the same name holds files the
+   installer did not put there, stop and tell the user; do not delete them.
+4. Install for the confirmed scope only, for example
+   `npx -y skills add ChanMeng666/archlang --skill '*' --agent claude-code -g --yes`.
+   Omit `-g` for a project install. Add no other skills, agents or force flags.
+5. Check it: `npx -y @chanmeng666/archlang --version`, then
+   `npx -y @chanmeng666/archlang new -o plan.arch` and `npx -y @chanmeng666/archlang validate plan.arch`
+   (it prints `ok`). Report each target and whether it passed; a partial install is not a success.
+
 More: <https://archlang.uk/mcp> and <https://archlang.uk/agents>.

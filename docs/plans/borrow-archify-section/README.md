@@ -1,7 +1,9 @@
 # 借鉴计划：从 archify 与 archlang-section 学什么（BW 卡）
 
 **状态：** 只做了规划，代码零改动；§5 的四问已裁定（RM-D119…RM-D122，`../product-roadmap/rulings.md` §6.50）。规划于 2026-12-02，基线 `main@a35c42a5`（core 1.69.0，以 `npm view` 为准）。
-排期不在这里：唯一排期仍是 `docs/plans/product-roadmap/v3.md` §3。本文的卡全部 `todo`、**未排期**，等所有者排。
+排期不在这里：唯一排期仍是 `docs/plans/product-roadmap/v3.md` §3，BW 卡已按 RM-D123 排进去。
+
+**卡的状态：** BW1 `doing`（#1108）；BW2 `done`（`llms-install.md` 的技能安装一节）；BW4 `done`（`docs/analysis.md` 的下游读者表）；其余 `todo`，或照 §5.1 并入、撤销、暂缓。
 
 **一句话：** archlang-section 是一位真实用户在 ArchLang 输出之上补出来的下游工具。它用注释指令补齐了核心缺的数据，所以它的每条 `# @…` 指令都是一张"上游该给的事实"卡。archify 是同类的"代理生成 + 编译器校验"产品，README 徽章自报 skills.sh 安装 130K+。值得借的是它的**交付闭环**：一条命令过完所有门，输出带哈希回执，安装有自检，有升级提醒。它的渲染器、视频与代码分析和平面图无关，不借。
 
