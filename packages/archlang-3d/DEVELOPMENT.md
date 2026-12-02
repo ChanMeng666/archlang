@@ -60,8 +60,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   three.js's `OrbitControls`, → `view`), `wall-lines.ts` (the walls' and columns' outlines, worked
   out across each storey so a seam between two flat pieces draws no line, and their faces without
   the ones two pieces share: inside one node always, between nodes once the nodes meeting there are
-  all up, so every frame of the rise is closed; pure, browser-safe; every other node keeps
-  three.js's `EdgesGeometry`), `shadows.ts` (the soft contact shadows, card RM8.8: bands along
+  all up, so every frame of the rise is closed; pure, browser-safe), `floor-lines.ts` (the floors' and
+  site surfaces' outlines, without the seam where two of one finish meet at one height, drawn until
+  both stand; every other node keeps three.js's `EdgesGeometry`), `shadows.ts` (the soft contact shadows, card RM8.8: bands along
   the outline of each storey's wall and column feet with a 16-gon fan at each outside corner and a
   mitre at each joint flatter than 30° (a curved wall), up each sharper inside corner, round each
   standing piece of furniture (a rug only receives), beside each fence run and round each stair's
