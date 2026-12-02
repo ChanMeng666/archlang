@@ -27,6 +27,7 @@ Floor plans as code. Your AI writes ArchLang; the compiler draws a precise, dime
 ## Key documents
 
 - [README](https://github.com/chanmeng666/archlang/blob/main/README.md): overview, features, installation, usage
+- [llms-install.md](https://github.com/chanmeng666/archlang/blob/main/llms-install.md): installing the MCP server, and the steps an agent follows to install the skills (confirm the scope, list, install, check)
 - [spec.llm.md](https://github.com/chanmeng666/archlang/blob/main/spec.llm.md): the WHOLE language in one page — read this to author `.arch`
 - [llms-full.txt](https://archlang.uk/llms-full.txt): the full agent context in one document — the spec, the workflow skill, the CLI reference, and every diagnostic code (also at `/llms-full.txt`)
 - [SKILL.md](https://github.com/chanmeng666/archlang/blob/main/skills/archlang/SKILL.md): the agent skill — how to drive ArchLang via the CLI

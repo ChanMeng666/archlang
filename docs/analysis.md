@@ -1731,6 +1731,20 @@ dimensions, and smallest inner going. This check stays downstream because it req
 inner going (a building code figure) and validates gradual taper over several steps, while ArchLang's
 core fans winders only inside the corner square.
 
+What a section tool can read from the plan itself, rather than from comments in the source. On a
+plan with `level` blocks, the top-level `describe --json` keys hold the lowest storey only: read each
+storey from `levels[]` (each entry has its own `heights` and `verticals`), and `compile -f json`
+writes one Plan JSON file per storey (`plan.L1.json`, `plan.L2.json`, …).
+
+| In the source | Where it is reported |
+|---|---|
+| `section A (x,y)->(x,y) look east` | `describe --json` `sections[]`: `id`, `from`, `to`, `look`, and `toward` (the page direction) |
+| `height`, and `level … height … slab … clear` | `describe --json` `heights` (per storey in `levels[]`): `storey_height`, `elevation` (the sum of the storeys below), `slab`, `clear_height` (or `clear_height_omitted` with the reason), and the height of each wall |
+| `sill` and `head` on doors and windows | the openings in `describe --json`, once any height clause is written |
+| `wall` statements | `compile -f json` (Plan JSON) `walls[]`: `id`, `category`, `points`, `thickness`, `closed`, and `height` once any height clause is written |
+| `walls from rooms` | Plan JSON keeps the statement (`walls_from_rooms`), not the walls it derives; `describe --json` `derived_walls[]` names each derived wall, for example `exterior`, or `a\|b` between two rooms (a later run adds `#2`, a split run `~2`) |
+| `stair` and `landing … winders <n>` | `describe --json` `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them |
+
 **Note on winder stairs:** Carpenters commonly follow a rule of thumb of one winder per three risers
 when designing winding stairs. This is a practical guideline, not a code default in ArchLang.
 
