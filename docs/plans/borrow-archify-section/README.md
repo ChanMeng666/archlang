@@ -3,7 +3,7 @@
 **状态：** 只做了规划，代码零改动；§5 的四问已裁定（RM-D119…RM-D122，`../product-roadmap/rulings.md` §6.50）。规划于 2026-12-02，基线 `main@a35c42a5`（core 1.69.0，以 `npm view` 为准）。
 排期不在这里：唯一排期仍是 `docs/plans/product-roadmap/v3.md` §3，BW 卡已按 RM-D123 排进去。
 
-**卡的状态：** BW1 `doing`（#1108）；BW2 `done`（`llms-install.md` 的技能安装一节）；BW4 `done`（`docs/analysis.md` 的下游读者表）；其余 `todo`，或照 §5.1 并入、撤销、暂缓。
+**卡的状态：** BW1 `doing`（#1108）；BW1 `done`（#1108）；BW2 `done`（`llms-install.md` 的技能安装一节，`llms.txt` 指向它）；BW3 `done`，不改：`archlang-brief-to-plan` 的 Scope 已规定只写一个平面文件、图纸在旁边、同名先问，另设隐藏目录反而与它冲突；BW4 `done`，缩小为 `docs/analysis.md` 的一张表（读哪个键、多层读 `levels[]`），不另开页面，表里的键用 CLI 在测试平面上逐个核对过，没有取 `examples/` 的数字；其余 `todo`，或照 §5.1 并入、撤销、暂缓。排期以 RM-D123 为准，它取代 RM-D122 里的先后。
 
 **一句话：** archlang-section 是一位真实用户在 ArchLang 输出之上补出来的下游工具。它用注释指令补齐了核心缺的数据，所以它的每条 `# @…` 指令都是一张"上游该给的事实"卡。archify 是同类的"代理生成 + 编译器校验"产品，README 徽章自报 skills.sh 安装 130K+。值得借的是它的**交付闭环**：一条命令过完所有门，输出带哈希回执，安装有自检，有升级提醒。它的渲染器、视频与代码分析和平面图无关，不借。
 
@@ -90,7 +90,7 @@ spec 第 54 行补上方位角写法与 `northQuarterTurns` 的取整规则（�
 
 ### 波次 B · 交付闭环（借 archify）
 
-**BW5 · `archlang deliver`：一条命令，带哈希回执** — 2.5 日 · opus · 依赖 RM9.43（`compile --strict` 先落地，`deliver` 复用它的语义）
+**BW5 · `archlang deliver`：一条命令，带哈希回执** — 2.5 日 · opus · 依赖无（`--strict` 复用已有的 `validate --strict` 语义，不改 `compile` 的默认，所以不等 RM9.43 的所有者问题；RM9.43 落地后两者共用一处实现）
 `deliver plan.arch -o <dir> [--format svg,pdf,dxf] [--strict] --json`：
 解析 → 解析错就停 → `validate --strict`（警告是否算失败，看 RM9.43 的所有者裁定）→ 每一层、每种格式写到同目录临时名 → 全部成功才改名到位 → 打回执。
 回执写在 `<stem>.receipt.json`，包含：CLI 版本，源文件 SHA-256 与字节数，每个产物的路径、SHA-256、字节，过了哪几道门，诊断计数。stdout 只给紧凑摘要。
