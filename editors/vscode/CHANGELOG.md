@@ -14,6 +14,15 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.56.4] - 2026-12-03
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.70.0`** (no new statement or keyword): the core
+  adds the lint warning `W_CORRIDOR_DRAWN_INSIDE` and two taste criteria, which the extension does
+  not run, and fixes `dims auto` on a facade turned slightly off the axis, which a drawn preview
+  shows. The README's 3D preview caption no longer mentions contact shadows.
+
 ## [0.56.3] - 2026-11-28
 
 ### Changed

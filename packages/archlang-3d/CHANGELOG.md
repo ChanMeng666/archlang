@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-03
+
+The core peer range stays `^1.61.0` (`MIN_CORE`): nothing below reads a core export that 1.61.0 lacks.
+
 ### Breaking
 
 - The replay no longer draws contact shadows (owner request): the translucent bands along the foot
