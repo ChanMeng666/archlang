@@ -219,7 +219,9 @@ describe("a `door glazed_sliding`", () => {
     return { scene: r.scene, mesh: buildMesh(r.scene, { doors: "plan" }) };
   };
 
-  const doorNodes = (m: Mesh3D) => m.nodes.filter((n) => n.kind === "door" && n.id === "t");
+  /** Door `t`'s leaf nodes: every node of it but its trim (`lining`, `casing`), in key order. */
+  const doorNodes = (m: Mesh3D) =>
+    m.nodes.filter((n) => n.kind === "door" && n.id === "t" && n.part !== "lining" && n.part !== "casing");
   const glassy = (m: Mesh3D) => m.nodes.filter((n) => bodyMaterialName(n).endsWith(":glass"));
 
   it("passes the scene check, and builds a glass pane in a frame where `sliding` builds a panel", () => {
@@ -228,10 +230,10 @@ describe("a `door glazed_sliding`", () => {
     expect(checkScene(glazed.scene).ok).toBe(true);
     // The pane and the frame, each carrying the kind and the closed pose (no swing to pose).
     const own = doorNodes(glazed.mesh);
-    expect(own.map((n) => n.part)).toEqual(["glass", "frame"]);
+    expect(own.map((n) => n.part)).toEqual(["frame", "glass"]);
     for (const n of own) expect(n.extras).toMatchObject({ door_kind: "glazed_sliding", pose: "closed" });
     // The glass is written in the windows' glass, translucent; the frame in their bronze.
-    expect(own.map(bodyMaterialName)).toEqual(["door:glass", "door:frame"]);
+    expect(own.map(bodyMaterialName)).toEqual(["door:frame", "door:glass"]);
     expect(KIND_PALETTE["door:glass"]).toBe(KIND_PALETTE["window:glass"]);
     expect(KIND_PALETTE["door:glass"].alpha).toBeLessThan(1);
     expect(KIND_PALETTE["door:frame"]).toBe(KIND_PALETTE["window:frame"]);
@@ -245,7 +247,7 @@ describe("a `door glazed_sliding`", () => {
         .map((n) => n.key),
     ).toEqual(["L0/door:t:glass"]);
     // Closed, whole-micrometre shells: one pane; two stiles, the meeting stile and two rails.
-    const [pane, frame] = own;
+    const [frame, pane] = own;
     expect(pane!.shells).toHaveLength(1);
     expect(frame!.shells).toHaveLength(5);
     expect(checkShells({ ...glazed.mesh, nodes: own }).failures).toEqual([]);
@@ -258,8 +260,12 @@ describe("a `door glazed_sliding`", () => {
     const leaf = doorNodes(sliding.mesh)[0]!.shells[0]!;
     expect(across(pane!.shells[0]!)).toBe(16_000);
     expect(frame!.shells.map(across)).toEqual(Array(5).fill(across(leaf)));
-    // Nothing else moves: every other node is `sliding`'s, and the ledger gains the one row.
-    const rest = (m: Mesh3D): string => JSON.stringify(m.nodes.filter((n) => !(n.kind === "door" && n.id === "t")));
+    // Nothing else moves: every other node (the door's trim too) is `sliding`'s, and the ledger
+    // gains the one row.
+    const rest = (m: Mesh3D): string => {
+      const leaves = new Set(doorNodes(m));
+      return JSON.stringify(m.nodes.filter((n) => !leaves.has(n)));
+    };
     expect(rest(glazed.mesh)).toBe(rest(sliding.mesh));
     const extra = glazed.mesh.assumptions.filter(
       (a) => !sliding.mesh.assumptions.some((b) => JSON.stringify(a) === JSON.stringify(b)),
