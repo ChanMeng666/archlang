@@ -27,7 +27,6 @@
   "packages/archlang-3d/test/replay-tempdir.test.ts": 0.2,
   "packages/archlang-3d/test/replay.test.ts": 7.6,
   "packages/archlang-3d/test/scene3d-schema.test.ts": 1.9,
-  "packages/archlang-3d/test/shadows.test.ts": 18.5,
   "packages/archlang-3d/test/stair.test.ts": 2.9,
   "packages/archlang-3d/test/storey-joint.test.ts": 2.4,
   "packages/archlang-3d/test/strip.test.ts": 3,

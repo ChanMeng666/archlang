@@ -8,11 +8,22 @@
  *     nodes still move;
  * each frame read back (`frameHash`) so the GPU has finished.
  *
- * It PRINTS each plan's medians, the record a later visual change compares its own run against, and
- * asserts only that it measured: a timing assertion would flake on a loaded runner. It runs alone, in
- * a vitest pass of its own (the package's `e2e` script, `--pass=frame-budget`; in CI a job of its
- * own), so no other file's browser shares the runner while it times. The numbers are read from
- * `3D package frame-budget pass`'s log, never taken locally.
+ * It PRINTS each plan's medians and asserts only that it measured: a timing assertion would flake on
+ * a loaded runner, so nothing here gates a slowdown. A visual change reads its own run's medians
+ * against the record below (the same ~30% budget card V9 and card RM8.8 held a frame to) and
+ * replaces the record, citing its run. It runs alone, in a vitest pass of its own (the package's
+ * `e2e` script, `--pass=frame-budget`; in CI a job of its own), so no other file's browser shares the
+ * runner while it times. The numbers are read from `3D package frame-budget pass`'s log, never taken
+ * locally.
+ *
+ * The record (PR #1118, the contact shadows removed; run
+ * https://github.com/ChanMeng666/archlang/actions/runs/46868068879, job 143414710239, Linux x64,
+ * SwiftShader, Chromium 156.0.8078.4), medians in ms:
+ *
+ *   plan                  end frame   rise frame   mount
+ *   laneway-house.arch       176.60       135.15   322.40
+ *   courtyard-house.arch     149.95       125.05   358.00
+ *   two-storey.arch          141.50       122.50   319.90
  *
  * It measured the contact shadows against the frame without them (card RM8.8) until they were
  * removed (owner request 2026-12-02): the replay draws no band now, so there is no second payload to
@@ -88,9 +99,13 @@ describe("the replay's frame time", () => {
       for (const name of PLANS) {
         const p = payloadOf(name);
         const mounts = await samples(MOUNTS, () => page.evaluate((x) => window.__mountTimed(x), p));
-        // Drawing the same `t` twice draws the same frame.
+        // The timed frames are the replay's own: the end frame drawn again after another `t` is the
+        // same frame, and that other frame is not it.
         const hash = (t: number) => page.evaluate((x) => window.__frameHashAt(x), t);
-        expect(await hash(1), `${name}: the end frame twice`).toBe(await hash(1));
+        const end1 = await hash(1);
+        const early = await hash(0.3);
+        expect(early, `${name}: t = 0.3 is not the end frame`).not.toBe(end1);
+        expect(await hash(1), `${name}: the end frame, drawn again after t = 0.3`).toBe(end1);
         const frames = async (t: number) => {
           const at = (i: number) => (i % 2 === 0 ? t - MS : t);
           await samples(WARM, (i) => page.evaluate((x) => window.__frameTimed(x), at(i)));
