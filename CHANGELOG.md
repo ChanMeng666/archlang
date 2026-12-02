@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `grammars/archlang.gbnf` (the constrained-decoding grammar) accepts a `room … polygon` ring with `arc` edges: it rejected every arc-edged room since they were added, so a model decoding under it could not write one. The grammar only accepts more; `compile()`, `describe()` and `lint()` are unchanged.
+
 ### Added
 
 - The showcase set in `examples/showcase/` (card SR2): fourteen plans (a two-storey riverside house, a city flat, a courtyard home, a garden cottage, a design studio, a corner café and bakery, a health centre, a terrace of row houses, a library pavilion, a flat renovation, a first room, a flat assembled from a component library in `examples/showcase/lib/`, a drafting sheet with eight theme and material variants, and the earlier garden courtyard house), each clean under `validate --strict`. The docs site's /examples page shows every one, and the playground lists ten (four wait for their gallery thumbnails to fit the 10 KB budget). `test/showcase-coverage.test.ts` holds the set to use every element, fixture family, door, window and ground kind, fence style, material and theme, bar five recorded gaps (`escalator`, `island`, the `paving` and `deck` room floors, and `material none`). The top-level `examples/*.arch` and every output for them are unchanged.
