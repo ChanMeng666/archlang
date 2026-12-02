@@ -22,7 +22,7 @@
 
 - **SR-D1（协调者定）：去掉接触阴影，不做"优化"。** 平带烘焙的阴影就算改成圆角、二次衰减，在长方形家具下仍然是一个方框。关掉后画面干净，和描边的制图风格一致。地面平面保留（卡 SR0）。
 - **SR-D2（协调者定）：新建一套"展示集"放在 `examples/showcase/`，公开面全部改指向它；顶层 `examples/*.arch` 退回为测试语料，不改。** 理由是 §0 第 2、3、4 行：改顶层示例要动几十个钉子，而且每次重新取钉都容易变成"为了变绿去认可 golden"；`examples/showcase/` 是唯一允许全部 119 个家族出现的目录，而"看全所有物件"正需要这一点。代价是要让 `sync-docs.mjs`、playground、`gen:3d-assets`、`gen:example-svgs` 读这个目录（卡 SR2）。
-- **SR-D3（协调者定）：展示集有一条覆盖测试守着。** 新测试断言，展示集合起来用到了 `defs.ts` 的每个元素、全部 `FIXTURE_FAMILIES`、每种门窗、每种 `outdoor`、每种围栏、每种地面与墙材料、每个主题，以及 `level`/flights/winders/`void rail`/`section`/`component`/`place`/`mirror`/`for`/`while`/`if`/`import`/关系式/`status`。以后加一个词而不加展示，CI 就会红。
+- **SR-D3（协调者定）：展示集有一条覆盖测试守着。** 新测试断言，展示集合起来用到了 `defs.ts` 的每个元素、全部 `FIXTURE_FAMILIES`、每种门窗、每种 `outdoor`、每种围栏、每种地面与墙材料、每个主题，以及 `level`/flights/winders/`void rail`/`section`/`component`/`place`/`mirror`/`for`/`if`/`import`/关系式/`keep`/`status`。`while` 不在其中：1.69.0 起它报 `W_WHILE_DEPRECATED`，过不了 `--strict`，展示集不写它。以后加一个词而不加展示，CI 就会红。
 - **SR-D4（所有者 2026-12-03 交给协调者决定，原话"请你帮我做出最佳决策，然后实施"；这一次的委托，不是长期委托）：展示仓库换成原创与公有领域题材。** 退役 8 个影视、游戏场景的复刻方案（bag-end、dunder-mifflin、dust2、evergreen-terrace、friends-apartments、mccallister-house、skeld、west-wing）：复刻受版权保护的布景不是本计划要的专业形象，dust2 与 skeld 又是现成游戏的关卡布局，不再重画。保留 `villa-rotonda`（帕拉第奥，公有领域）、`railroad-apartment`（通用类型）、`tweet-house`（原创），用最新版重画并补 3D；另加原创方案与公有领域的历史建筑。退役的方案从公开画廊撤下，留在 git 历史里。
 - **SR-D5（同一次委托）：发版。** SR0b 合并之后，发核心 1.70.0 与 `@chanmeng666/archlang-3d` 0.11.0（3D 包只随核心的 `v*` tag 发布，`.claude/commands/release-check.md:74`；去掉导出是破坏性改动，0.x 上走 minor）。按 `release-check.md` 全程走，tag 前的证明在版本号 PR 的分支头上跑完。ArchCanvas 升级是另一个决定，不在本计划内。
 
@@ -48,6 +48,20 @@
 
 各方案分到的家族加起来必须覆盖全部 119 个（SR-D3 的测试会核对）。分配表由 SR1 的作者在开工时根据 `FIXTURE_FAMILIES` 生成，不手抄。
 
+**写成的结果（2026-12-03）。** 13 个方案都已写完。图号按写成的先后编：`riverside-house` SR-01、`city-apartment` SR-02、`courtyard-home` SR-03、`garden-cottage` SR-04、`studio-office` SR-05、`cafe-bakery` SR-06、`health-centre` SR-07、`row-houses` SR-08、`library-pavilion` SR-09、`renovation` SR-10、`drafting-sheets` SR-11、`first-room` SR-12、`kit-of-parts` SR-13。和上表不一样的地方有四处：
+
+- `row-houses` 不用 `while`，原因见 SR-D3。
+- `library-pavilion` 不用自动扶梯：3.5 m 的层高配自动扶梯不合理。
+- `drafting-sheets` 是 1 个主文件加 8 个变体：5 个主题各一个，再加 `theme from`、`theme … { }` 覆盖、墙材料 `style` 各一个。图纸是 A3，不是 A1。
+- `kit-of-parts` 另有一个把库内联进来的 `kit-of-parts.inline.arch`，画出的 SVG 与 `describe` 和原文件逐字节相同。
+
+22 个文件（13 个主文件、8 个主题变体、1 个内联版）都用 `@chanmeng666/archlang@1.69.0` 跑过 `validate --strict`，全部没有诊断。按名称匹配，119 个家族全部出现；准确的数由 SR-D3 的测试给出。
+
+**有两个方案暂时不能完整公开展示，由 SR8 解决。**
+
+- `library-pavilion` 的 3D 预览在画面下方报两条 `W3D_FLOOR_OVERLAP`：圆形阅览厅和贴着它的两个弧边房间（`r_carrels`、`r_hall`）各重叠约 4250 mm²。`describe` 与 `lint` 都不报。SR8.1 修好之前，这个方案在公开面只放 2D，不进 `gen:3d-assets` 的方案表。
+- `kit-of-parts` 用了 `import`，playground 打不开：它的编译 worker 调 `compile()` 时不传 `World`，三条 `import` 都报 `E_IMPORT_NOT_FOUND`。同一份源码交给用 `makeVirtualWorld` 的宿主，就是 0 错误，所以缺的是宿主，不是语言。SR8.2 修好之前，公开面放它的源码与渲染图，playground 链接指向 `kit-of-parts.inline.arch`。
+
 ## 3. 卡
 
 一张卡一个 PR，每次只开一个执行者（重任务一次一个）。
@@ -59,6 +73,17 @@
 - **SR4：换公开面。** 首页（`HomeGallery.vue`、`SameSource.vue` 的 `HOME_3D_PLAN`、`SheetGrid`、`WhyCards`、首屏图）、/3d、/examples、playground 的默认方案与缩略图、README 的图表与 `#z=` 链接（`scripts/gen-permalink.mjs`；`test/readme-permalink.test.ts` 与 `test/readme-3d.test.ts` 守着）、`packages/mcp/README.md`、`editors/vscode/README.md`、`/gallery` 的代理画廊（`docs/gallery/*.arch`：按原题目用最新版重新写，这个目录没有逐字节钉子）。
 - **SR5：展示仓库。** 依赖升到最新版，按 SR-D4 保留的 3 个方案重画，退役 8 个，新增原创与公有领域方案，每个都补上 3D 海报，`render`、`overlay`、`social`、`preview3d`、`gallery` 全部重跑；然后把 `docs-site/public/showcase/*.png` 与 `docs/showcase.md` 的 `#z=` 同步过来（今天是手工复制的，顺手给它加一个同步脚本）。
 - **SR6：逐页查不合理之处。** 在浏览器里打开两个站的每一个公开页面，截图，记下排版、文案、过时的图和死链，一条问题一张卡；只修代码能证明的问题。
+- **SR8.1：3D 里圆形房间不再和贴着它的弧边房间重叠。** 就是 §4a 的 SR7.27。
+  - 先查重叠从哪来：是弧边房间的弦与圆形房间的分段不一致，还是两块楼板各自按房间轮廓挤出。
+  - 修法：两边用同一条弧的同一组折点，重叠为 0，不再出现 `W3D_FLOOR_OVERLAP`。
+  - 证明：`library-pavilion` 的 3D 不再报警，`archlang3d check` 通过；加一个最小复现的单测，一个圆形房间加一个弧边房间。
+  - 钉子：laneway 的 Mesh3D 与 GLB 钉子、关键帧按 `.claude/rules/archlang-3d.md` 处理，没有理由不许动。
+  - 顺带查 SR7.28、SR7.29（圆形房间里的挑空），能一起修就一起修，修不了就留卡。
+- **SR8.2：playground 能打开带 `import` 的方案。** 就是 SR7.41。
+  - 修法：给 playground 的编译 worker 一个虚拟 `World`（`makeVirtualWorld`），把示例导入的库文件随示例一起打包。
+  - 链接里的 `import` 找不到文件时，用现有的诊断报，不新增诊断；不新增网络访问，playground 不从网上拉文件。
+  - 证明：`kit-of-parts` 在 playground 里 0 错误；加一条 playground e2e，断言它画出了房间；`arch link` 对这个方案不再警告"不能编译"。
+  - 范围：代码只改 playground，必要时加核心的公开导出；核心的 `compile()` 仍然纯、同步、无 I/O。
 
 ## 4. 每个方案的验收
 
@@ -68,23 +93,135 @@
 4. 协调者看过平面 SVG（默认主题与 `rendered`）和 3D 海报的截图：标签不重叠，家具不压门的开启扇，也不压墙。
 5. 3D 用 `archlang3d check` 检查通过。
 
-## 4a. 写方案时发现的产品问题（各开一张卡，未排期）
+## 4a. 写方案时发现的产品问题
 
-| 卡 | 问题 | 最小复现或出处 |
-|---|---|---|
-| SR0b | 3D 里 `glazed_sliding` 门是不透明门扇 | `packages/archlang-3d/src/mesh/openings.ts:574` 不分辨这个种类 |
-| SR7.1 | `dims auto` 的每种模式都按整张图（含室外地面）的外缘排尺寸线，线穿过花园 | 任何带 `site` 与 `outdoor` 的方案 |
-| SR7.2 | 上层的图纸沿用底层的场地框，页面大半空白 | 两层方案的 L2 页 |
-| SR7.3 | 1:100 下 `daybed` 的符号像浴缸 | `furniture daybed` 在 1:100 |
-| SR7.4 | 挂墙的 `tv` 在 `tv_unit` 上方报 `W_FURNITURE_OVERLAP` | `furniture tv_unit against r.left offset 2200 size 1800x450` 加 `furniture tv against r.left offset 2200 size 1400x100` |
-| SR7.5 | 非矩形房间整间跳过家具检查（coverage 记 `non-rectangular-room`） | L 形开放式客厅 |
-| SR7.6 | `pergola`、`umbrella` 下面放东西报重叠 | `furniture pergola at (0,0) size 3000x3000` 加其下的 `outdoor_table` |
-| SR7.7 | `W_ROOM_NOT_EQUATOR_FACING` 只数窗，不数玻璃门 | 南向只有折叠玻璃门的客厅 |
-| SR7.8 | `dining_table` 自带椅子，再放 `chair` 会画双份，lint 不报 | 餐桌加四把 `chair` |
-| SR7.9 | Windows 上 `-o /dev/null` 遇多层方案写出真文件 `nul.L4` | `compile <多层>.arch -o /dev/null` |
+SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并、去重后列在这里，编号接着已合并的 SR7.1–SR7.9 往下排；跳过的号是合并时并进别的卡的。
+
+**核实**一栏有三种：
+
+- **看图**：协调者在渲染图或 3D 截图里亲眼看到。
+- **复现**：协调者或执行者用最小复现跑过。
+- **作者报**：作者给了复现，还没有人重跑。执行者开工第一步先复现；复现不了就关卡，写明原因。
+
+**层级**有四级：
+
+- **P0**：挡着公开展示。
+- **P1**：在公开示例里看得见。
+- **P2**：写方案时绊脚，但图上看不见。
+- **P3**：文字或小事。
+
+### 绘图（SVG）
+
+| 卡 | 问题 | 复现或证据 | 出自 | 核实 | 层级 |
+|---|---|---|---|---|---|
+| SR7.1 | `dims auto` 的四种模式（`all`、`overall`、`rooms`、`walls`）都按整张图的外缘排尺寸链，室外地面也算进去，引出线穿过草坪、泳池和河。`walls` 模式只剩两条零散的短尺寸 | 任何带 `site` 与 `outdoor` 的方案 | riverside-house | 看图 | P1 |
+| SR7.2 | 多层方案的上层图纸沿用底层的场地框：虚线框里什么也没有，页面六成空白 | 任何两层方案的 L2 页 | riverside-house | 看图 | P1 |
+| SR7.32 | `status new` 的墙在 SVG 里和现有墙画得一样，只有 DXF 把它放进单独的图层，改造图上看不出哪些是新建 | `wall … status new` 与 `walls from rooms` 推出的墙并排 | renovation | 看图 | P1 |
+| SR7.37 | 地面图案压在房间名、面积、门窗编号上，文字没有底衬。`mono` 主题里木地板人字纹与墙同色同粗，盖住 Corridor、Entrance 等处的面积和 D03–D08；`rendered` 主题里 `floor timber` 盖住面积 | `drafting-sheets.mono.arch`；`first-room` 加 `floor timber` 后用 `compile --theme rendered -f png` 出图 | drafting-sheets、first-room | 看图 | P1 |
+| SR7.34 | `legend` 把用到的每一种家具都列进去（约 40 行），占去半张图；改造图真正要讲的状态图例只占其中三行 | `renovation.arch` 的 `legend` | renovation、drafting-sheets | 看图 | P1 |
+| SR7.38 | `dims auto` 把 200 mm 的墙厚尺寸写在房间里面靠角处，不在墙外 | `first-room.arch` | first-room | 看图 | P2 |
+| SR7.20 | 轴线穿过房间名与面积，lint 不报 | `studio-office` 的 IT 间（轴 3） | studio-office | 看图 | P2 |
+| SR7.48 | 门窗编号 D06 画在西外墙线上，离它的门很远，lint 不报 | `drafting-sheets.arch` 里走廊到卧室 1 的门 | drafting-sheets | 看图 | P2 |
+| SR7.45 | 1:100 下 100 mm 墙的材料填充看不出来：砖的砌缝很淡，保温与混凝土完全看不见。150 mm 以上的墙才看得清 | `drafting-sheets.materials.arch` 的瓷砖隔墙 | drafting-sheets、renovation | 看图 | P2 |
+| SR7.36 | 房间表的名称栏放不下长名字："Kitchen / Dining / Living" 顶到面积栏 | `renovation.arch` | renovation | 看图 | P2 |
+| SR7.23 | 室外地面按图层出图，不按源码次序。`lawn`、`planting`、`soil` 同在 `L-PLNT` 层，`gravel`、`paving` 在 `L-SITE` 层，两层谁先画取决于哪一种先在源码里出现。写在碎石之后、叠在碎石上的 `soil` 连同文字被盖住，lint 不报 | 作者给的 8 行复现：先写 `lawn`，再写 `gravel` 和叠在它上面的 `soil` | garden-cottage | 作者报 | P2 |
+| SR7.3 | 1:100 下有些家具符号认不出：`daybed` 与 `treadmill` 像浴缸，`couch` 像沙发，`raised_bed` 与 `flower_bed` 几乎一样 | 每个家族各放一件在 1:100 的图上 | riverside-house、studio-office、health-centre、garden-cottage | 看图（daybed） | P2 |
+| SR7.46 | PNG 输出不认主题的 `font`：SVG 根节点写的是 `Georgia, serif`，PNG 出来是无衬线字 | `drafting-sheets.theme-override.arch` 出 PNG | drafting-sheets | 作者报 | P3 |
+| SR7.49 | 整张图的尺度上，`presentation`、`rendered` 主题和默认主题几乎分不出来，放进展示里像是重复 | `drafting-sheets` 的三张图对比 | drafting-sheets | 看图 | P3 |
+
+### lint 与家具规则
+
+| 卡 | 问题 | 复现或证据 | 出自 | 核实 | 层级 |
+|---|---|---|---|---|---|
+| SR7.35 | `island` 自己画一个水槽（短岛台）或灶台（长度 ≥ 1.8 × 进深），但 lint 只认单独的 `kitchen_sink` 与 `stove`：去掉墙边的那件就报 `W_ROOM_MISSING_DEFINING`，留着就画出两个水槽或两个灶台，所以 lint 干净的岛台厨房一定重复。独立放的 `counter` 又报 `W_FIXTURE_FLOATING`，没有不带设备的岛台可用 | 墙边已有 `stove` 与 `kitchen_sink` 的厨房里加 `furniture island at (…) size 1400x900` | renovation；riverside-house、courtyard-home 已改用 `bar_counter` | 看图；两个作者各自复现 | P1 |
+| SR7.8 | 带座位的家族自己画椅子或凳子：`dining_table`、`workstation`（按占地每边 1–4 个工位）、`meeting_table`、`reception_desk`、`bar_counter`。再放 `chair`、`office_chair` 或 `barstool` 就画成双份，lint 不报，spec 也没写 | 餐桌加四把 `chair`；`bar_counter` 加 `barstool` | courtyard-home、studio-office、cafe-bakery | 看图 | P1 |
+| SR7.4 | 挂墙的 `tv` 装在 `tv_unit` 上方，报 `W_FURNITURE_OVERLAP`，最常见的客厅布置过不了 lint | `furniture tv_unit against r.left offset 2200 size 1800x450` 加 `furniture tv against r.left offset 2200 size 1400x100` | city-apartment | 作者报 | P1 |
+| SR7.6 | `pergola`、`umbrella` 下面放东西就报重叠，`pergola` 还被当成门口障碍；它们应当按顶棚处理 | `furniture pergola at (0,0) size 3000x3000`，下面放一张 `outdoor_table` | courtyard-home、garden-cottage | 作者报 | P2 |
+| SR7.5 | 非矩形房间整间跳过家具检查（覆盖记为 `furniture: partial, non-rectangular-room`），L 形开放式客厅一条家具检查都没有 | 在 L 形 `room polygon` 里放家具 | city-apartment | 作者报 | P2 |
+| SR7.7 | `W_ROOM_NOT_EQUATOR_FACING` 只数窗，不数玻璃门：南面只有一樘 1.8 m 折叠玻璃门的客厅照样报警 | 南墙只开 `bifold` 玻璃门的客厅 | courtyard-home | 作者报 | P2 |
+| SR7.33 | `E_OPENING_NIB` 把 `status demolish` 的墙也算进去，已经拆掉的墙还挡着旁边的新门窗 | 作者给的 5 行复现（一道拆除墙加一樘新门） | renovation | 作者报 | P2 |
+| SR7.17 | lint 把后厨的送货门当成入口，从它量 `W_CIRCUITOUS_PATH` | 店铺后墙开一樘外门 | cafe-bakery | 作者报 | P2 |
+| SR7.18 | `uses` 没有员工休息室、图书馆一类的用途。`finish` 说员工休息室"缺一张桌子"；圆形阅览厅只能写成 `uses hall`，儿童图书馆只能写成 `uses office` | 用 `uses office` 写员工休息室 | cafe-bakery、library-pavilion | 作者报 | P2 |
+| SR7.16 | `bar_counter` 的凳子画在哪一边取决于 `rotate`，spec 没写。照岛台的写法写 `size 1000x2400` 会报 `W_FOOTPRINT_TRANSPOSED` | 不旋转的 `bar_counter` | cafe-bakery、riverside-house | 作者报 | P3 |
+| SR7.53 | 北向卧室永远过不了 `--strict`（`W_ROOM_NOT_EQUATOR_FACING`），联排和平房只能把卧室全放南边。规则是不是太严，要先读这条规则的来由再判 | 只有北窗的卧室 | row-houses、drafting-sheets | 作者报 | P3（先判） |
+
+### 语言、组件与导入
+
+| 卡 | 问题 | 复现或证据 | 出自 | 核实 | 层级 |
+|---|---|---|---|---|---|
+| SR7.41 | playground 打不开带 `import` 的方案：编译 worker 不传 `World`，报 `E_IMPORT_NOT_FOUND`；`arch link` 也警告链接"不能编译" | `kit-of-parts.arch` 在 playground 里打开 | kit-of-parts | 复现：作者用不传 `World` 的 `compile()` 与 `makeVirtualWorld` 对照过 | P0，由 SR8.2 修 |
+| SR7.10 | `walls from rooms` 不管 `place` 进来的房间：两个相邻实例之间没有墙（`W_BOUNDARY_NO_WALL`）。组件里落在推导墙上的门，`describe` 数得到，图上却不画，也不报 | `repro/component-door.arch` | health-centre、kit-of-parts | 作者报 | P2 |
+| SR7.11 | 组件里写 `swing into main`，`main` 不解析成实例的房间，报 `W_SWING_ROOM_NOT_ADJACENT` | 同上 | health-centre | 作者报 | P2 |
+| SR7.12 | 组件里写 `against main.right`，家具落在墙的中线上（那道墙属于相邻实例），压进墙 50–100 mm | 两个相邻实例 | health-centre、kit-of-parts | 作者报 | P2 |
+| SR7.42 | 被导入文件里的 `set`、`theme`、`style` 被丢掉，没有诊断；`W_IMPORT_EMPTY_FILE` 只管整文件导入 | 在模块里写 `theme blueprint` | kit-of-parts | 作者报 | P2 |
+| SR7.21 | 循环里不能拼出名字：`id="ws_{i}"` 与 `place … as h{i}` 都报 `E_PARSE`，所以参数化的联排只能展开写六个 `place`，每个包一层 `if` | `for i in 1..3 { place … as h{i} }` | row-houses、studio-office | 作者报 | P2 |
+| SR7.24 | `paper` 不能写在 `if` 里，参数化方案没法按参数选图纸，只能用一张够大的固定图纸。`row-houses` 因此用 A2，只填满约 55 % | `if HOUSES > 4 { paper A2 landscape }` | row-houses | 作者报 | P2 |
+| SR7.44 | 带材料的 `wall … between A and P` 或 `around [... P ...]`，P 是多边形房间时报 `E_ROOM_NOT_RECTANGLE`，L 形房间的墙上不了材料 | 任一 `room polygon`，加 `wall partition thickness 100 material tile between r_a and r_poly` | drafting-sheets | 作者报 | P2 |
+| SR7.25 | 房间表没有按实例分组的一栏；改用 `zone` 分组，又要多占 2.7 m 图面 | `row-houses` 的房间表 | row-houses | 看图 | P3 |
+| SR7.22 | 没有玻璃隔断墙，只能用 `window fixed … sill 0` 代替 | 会议室与工作区之间的玻璃隔断 | studio-office | 作者报 | P3 |
+| SR7.40 | 只有一个房间时，`walls from rooms` 也必须写 `partition`，初学者会问它是干什么的 | `first-room.arch` 第 11 行 | first-room | 作者报 | P3 |
+| SR7.43 | `label name`（裸参数）是解析错误，在模块里只显示成 `E_IMPORT_PARSE …:5:44`；写成 `label "{name}"` 可以 | 在模块里写 `label name` | kit-of-parts | 作者报 | P3 |
+
+### 3D 预览
+
+| 卡 | 问题 | 复现或证据 | 出自 | 核实 | 层级 |
+|---|---|---|---|---|---|
+| SR7.27 | 圆形房间与贴着它的弧边房间在 3D 里重叠约 4250 mm²，预览画面下方报两条 `W3D_FLOOR_OVERLAP`，lint 不报 | `library-pavilion.arch` | library-pavilion | 看图 | P0，由 SR8.1 修 |
+| SR7.28 | 圆形房间里的多折点挑空（20 或 28 个折点的阶梯形）让楼板 `V-GEO-02` 失败，24 条边里 12 条开放；同样的挑空放在方形房间里就通过 | `repro/circ.arch` 对照 `repro/square.arch` | library-pavilion | 作者报 | P2，随 SR8.1 查 |
+| SR7.29 | 圆形房间里的十字形挑空（12 个折点）`check` 通过，但只挖掉南北两臂，中间和东西两臂还有楼板 | `repro/cross.arch` | library-pavilion | 作者报 | P2，随 SR8.1 查 |
+| SR7.30 | 柱子在回放里不画 | `library-pavilion` 的 8 根柱 | library-pavilion | 作者报 | P2 |
+| SR7.14 | `fence panel` 在 3D 里是一道一人高的实墙，又没有高度子句，挡住了整个露台 | 在 `fence panel { (0,0) (8000,0) }` 旁边放矮的东西 | cafe-bakery | 看图 | P2 |
+| SR7.39 | 默认机位从西南看，只有一个房间时，近处的墙挡住家具；源码不能选机位，只有 Top 视图好看 | `first-room` 的 3D | first-room、city-apartment | 看图 | P2 |
+| SR7.15 | 3D 的 N/E/S/W 按钮按图纸的上边定方向，不按真北；`north down` 时按 "N" 看到的是南面 | `cafe-bakery`（`north down`） | cafe-bakery | 作者报 | P3 |
+
+### 命令行与文字
+
+| 卡 | 问题 | 复现或证据 | 出自 | 核实 | 层级 |
+|---|---|---|---|---|---|
+| SR7.9 | Windows 上 `-o /dev/null` 写出真文件：多层方案写出 `nul.L1`、`nul.L2`，单层写出 `nul` | `compile <多层>.arch -o /dev/null` | city-apartment、row-houses、drafting-sheets | 作者报（三处） | P3 |
+| SR7.19 | spec 没写 `door between A and B at N from start` 的 "start" 指整段宿主墙的起点，不是两个房间共用边的起点 | 12 m 长的走廊墙上开门 | studio-office | 作者报 | P3 |
+| SR7.47 | 源码里写了未知主题，只报 `W_UNKNOWN_THEME`，不列出可用的名字；命令行 `--theme` 的错误会列 | `theme sepia` | drafting-sheets | 作者报 | P3 |
+
+**已知的限制，不开卡：**
+
+- 3D 不画阳台和挑空的栏杆，`PREVIEW_LIMITS` 已写明。
+- `section` 只画两端的剖切符号，不出剖面图：核心与 3D 包都不出剖面，这是铁律。
+- `while` 已弃用。
+- 图纸自动排版在图下留白，归 RM9.34 的图纸排版设计稿，这里不重复。
+
+## 4b. 排期
+
+排期的规则：
+
+- 一次只开一个执行者，重任务一次一个。
+- 绘图改动先过绘图铁律（`docs/agents/iron-laws.md`）：绘图不移动语料的 `describe()` 与 `lint()`，字形不新增手性。动到 SVG 字节的卡，由执行者给出语料改动前后的对比，不为变绿去认可 golden。
+- 动 lint 的卡按 `new-lint-rule` 技能走。
+- 每张卡开工前，先复现"作者报"一栏的问题。
+
+| 波 | 次序 | 卡 | 依赖 | 为什么排在这里 |
+|---|---|---|---|---|
+| 0 | 1 | SR-D5 发版（core 1.70.0、archlang-3d 0.11.0） | SR0b | 正在做 |
+| A | 2 | SR2：管线与覆盖测试 | 发版 | 其余一切的前提 |
+| A | 3 | SR8.1（SR7.27，顺带查 SR7.28、SR7.29） | 无 | P0：放开 `library-pavilion` 的 3D |
+| A | 4 | SR8.2（SR7.41） | 无 | P0：放开 `kit-of-parts` 的 playground |
+| B | 5 | SR7.35 岛台加 SR7.8 自带座位，合成一张卡：lint 认得家族自己画的设备与座位 | 无 | P1：公开示例的厨房、餐桌不再重复 |
+| B | 6 | SR7.37 文字底衬（`mono` 与 `rendered` 的地面图案） | 无 | P1：主题样张能看清 |
+| B | 7 | SR7.32 `status new` 的绘法 | 无 | P1：改造方案读得懂 |
+| B | 8 | SR7.1 `dims auto` 只量建筑，顺带修 SR7.38 | 无 | P1：展示集能改回 `dims auto` |
+| B | 9 | SR7.2 上层图纸的框 | 无 | P1：两层方案的 L2 页 |
+| B | 10 | SR7.34 图例只列必要项 | 无 | P1 |
+| B | 11 | SR7.4 电视与电视柜 | 无 | P1 |
+| C | 12 | SR4：换公开面 | SR2、SR8.1、SR8.2；B 波已做完的卡顺带用上 | 公开面一次换到位 |
+| C | 13 | SR5：展示仓库 | SR4 | 依赖 SR4 |
+| C | 14 | SR6：逐页检查 | SR4、SR5 | 依赖 SR4、SR5 |
+| D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48 | 无 | 按卡的大小与风险排，一张卡一个 PR |
+| D | 之后 | P3：SR7.9、SR7.15、SR7.16、SR7.19、SR7.22、SR7.25、SR7.40、SR7.43、SR7.46、SR7.47、SR7.49、SR7.53 | 无 | 小卡可以几张拼一个 PR |
+
+B 波每做完一张卡，就把展示集里受影响的方案改回正常写法：例如 `dims auto` 修好后，手写的尺寸换回 `dims auto`；岛台修好后，厨房用回 `island`。覆盖测试与 §4 的验收照常跑。
 
 ## 5. 现在的状态
 
-- SR0：#1118 已合并。SR0b：执行者在做。
-- SR3：`riverside-house`、`city-apartment`、`courtyard-home` 已写完并经协调者看图收下；`garden-cottage`、`studio-office`、`cafe-bakery`、`health-centre` 在写。
-- SR1：试点 `riverside-house` 已收下，作者简报定稿。SR2、SR4–SR6：`todo`（SR2 在 SR0b 合并之后开工）。SR-D5 的发版在 SR0b 合并之后。
+- SR0（#1118）、SR0b（#1120）已合并；规划与裁定（#1117、#1119）已合并。
+- SR-D5 的发版在做。版本号 PR 是 #1121：core 1.70.0、archlang-3d 0.11.0、archlang-mcp 0.2.55、VS Code 扩展 0.56.4。
+- SR1、SR3 已完成：13 个方案都写完了，协调者逐张看过图后收下。SR2 开工之前，定稿的源码放在协调者的草稿目录里，不进仓库。
+- 下一步按 §4b：发版 → SR2 → SR8.1 → SR8.2 → B 波 → SR4。
