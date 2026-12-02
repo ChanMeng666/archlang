@@ -13,8 +13,10 @@
  * differ by more than 30°). Two flat nodes are partners when they are of one kind, one finish or
  * colour, one lift and span one height range. Each horizontal edge is cut where a partner's
  * horizontal edge at the same height lies along it on the same plan line (`planLine`); the overlap is
- * the seam. A vertical edge (the prism's thin side, at a corner) is a seam when, with the seams left
- * out, the outline at its plan point runs straight on or stops: no corner is left there.
+ * the seam. A node's own pieces (a room's floor cut round a void) cut each other the same way, and
+ * that seam is never drawn: the node rises as one piece. A vertical edge (the prism's thin side, at a
+ * corner) is a seam when, with the seams left out, the outline at its plan point stops or runs on
+ * within 30°: no corner is left there.
  *
  * A seam is drawn by its node until every partner it meets stands at full height (`FlatLines.shared`;
  * `mount.ts` picks per frame): the replay raises each node on its own, so until then each one's rim is
@@ -125,8 +127,8 @@ function pointAt(r: Run, t: number, ends: ReadonlyMap<number, P3>): P3 {
 }
 
 /**
- * Each flat node's outline (`takesFlatLines`), `undefined` for every other node. A node with no
- * partner keeps exactly `EdgesGeometry`'s edges, as `own`.
+ * Each flat node's outline (`takesFlatLines`), `undefined` for every other node. A node of one
+ * piece with no partner keeps exactly `EdgesGeometry`'s edges, as `own`.
  */
 export function flatLines(nodes: readonly FlatSource[]): Array<FlatLines | undefined> {
   const out: Array<FlatLines | undefined> = nodes.map(() => undefined);
@@ -216,14 +218,27 @@ export function flatLines(nodes: readonly FlatSource[]): Array<FlatLines | undef
 
   // The outline left at a plan point at a height: the directions it leaves the point in. The kept
   // runs are looked up by the grid cells (`CELL`) their boxes cover, so a point meets only its
-  // neighbours, never every run of the storey.
+  // neighbours, never every run of the storey. A slanted run whose box covers more than `WIDE` cells
+  // (it grows with the square of the run's length) goes in one list per height and kind that every
+  // lookup reads instead, so the index stays linear in the runs' lengths.
   const CELL = 1_000_000;
+  const WIDE = 64;
+  const wideIn = new Map<string, Run[]>();
   const cellKey = (y: number, body: string, cx: number, cz: number) => `${y}|${body}|${cx}|${cz}`;
   const keptIn = new Map<string, Run[]>();
   for (const r of kept) {
     const body = bodyKey[r.node] as string;
     const [x0, x1] = [Math.min(r.p0[0], r.p1[0]), Math.max(r.p0[0], r.p1[0])];
     const [z0, z1] = [Math.min(r.p0[2], r.p1[2]), Math.max(r.p0[2], r.p1[2])];
+    const nx = Math.floor(x1 / CELL) - Math.floor(x0 / CELL) + 1;
+    const nz = Math.floor(z1 / CELL) - Math.floor(z0 / CELL) + 1;
+    if (nx > 1 && nz > 1 && nx * nz > WIDE) {
+      const k = `${r.y}|${body}`;
+      const list = wideIn.get(k);
+      if (list) list.push(r);
+      else wideIn.set(k, [r]);
+      continue;
+    }
     for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++)
       for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
         const k = cellKey(r.y, body, cx, cz);
@@ -235,20 +250,20 @@ export function flatLines(nodes: readonly FlatSource[]): Array<FlatLines | undef
   /** Whether the outline left at `p` stops there or runs on, turning by less than 30° (no corner). */
   const noCorner = (p: P3, body: string): boolean => {
     const dirs: Array<[number, number]> = [];
-    const seen = new Set<Run>();
-    for (const cx of [Math.floor(p[0] / CELL), Math.floor((p[0] - 1) / CELL)])
-      for (const cz of [Math.floor(p[2] / CELL), Math.floor((p[2] - 1) / CELL)])
-        for (const r of keptIn.get(cellKey(p[1], body, cx, cz)) ?? []) {
-          if (seen.has(r)) continue;
-          seen.add(r);
-          const dx = r.p1[0] - r.p0[0];
-          const dz = r.p1[2] - r.p0[2];
-          if (det(dx, dz, p[0] - r.p0[0], p[2] - r.p0[2]) !== 0) continue;
-          const tp = r.p0[0] !== r.p1[0] ? p[0] : p[2];
-          if (tp < r.t0 || tp > r.t1) continue;
-          if (tp > r.t0) dirs.push([-dx, -dz]);
-          if (tp < r.t1) dirs.push([dx, dz]);
-        }
+    // Every run through `p` is in `p`'s own cell (its box holds `p`), or among the wide ones.
+    const near = [
+      ...(keptIn.get(cellKey(p[1], body, Math.floor(p[0] / CELL), Math.floor(p[2] / CELL))) ?? []),
+      ...(wideIn.get(`${p[1]}|${body}`) ?? []),
+    ];
+    for (const r of near) {
+      const dx = r.p1[0] - r.p0[0];
+      const dz = r.p1[2] - r.p0[2];
+      if (det(dx, dz, p[0] - r.p0[0], p[2] - r.p0[2]) !== 0) continue;
+      const tp = r.p0[0] !== r.p1[0] ? p[0] : p[2];
+      if (tp < r.t0 || tp > r.t1) continue;
+      if (tp > r.t0) dirs.push([-dx, -dz]);
+      if (tp < r.t1) dirs.push([dx, dz]);
+    }
     if (dirs.length === 0) return true;
     if (dirs.length !== 2) return false;
     const [u, v] = dirs as [[number, number], [number, number]];

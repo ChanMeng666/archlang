@@ -74,6 +74,30 @@ function inTri(t: ReadonlyArray<readonly [number, number]>, x: number, z: number
   return s.every((v) => v >= 0) || s.every((v) => v <= 0);
 }
 
+/** Each flat node's top faces, by kind (kind, finish or colour, lift, height): what covers a plan point. */
+function surfaces(nodes: readonly FlatSource[], lines: ReturnType<typeof flatLines>) {
+  const keyOf = (i: number) => {
+    const n = nodes[i] as FlatSource;
+    let hi = -Infinity;
+    for (let k = 1; k < n.positions.length; k += 3) hi = Math.max(hi, n.positions[k] as number);
+    return { hi, key: `${n.kind}|${n.finish ?? ""}|${n.colour ?? ""}|${n.lift ?? 0}|${hi}` };
+  };
+  const tops = new Map<string, Array<[number, number][]>>();
+  nodes.forEach((n, i) => {
+    if (!lines[i]) return;
+    const { hi, key } = keyOf(i);
+    const list = tops.get(key) ?? [];
+    for (let t = 0; t < n.indices.length; t += 3) {
+      const v = [0, 1, 2].map((k) => (n.indices[t + k] as number) * 3);
+      if (v.every((o) => n.positions[o + 1] === hi))
+        list.push(v.map((o) => [n.positions[o] as number, n.positions[o + 2] as number]));
+    }
+    tops.set(key, list);
+  });
+  const covered = (key: string, x: number, z: number) => (tops.get(key) ?? []).some((tri) => inTri(tri, x, z));
+  return { covered, keyOf };
+}
+
 describe("flatLines", () => {
   it("draws no line across relational's open-plan floor, and keeps it until both floors stand", () => {
     const p = payloadOf(sourceOf("relational.arch"));
@@ -140,6 +164,23 @@ describe("flatLines", () => {
     expect(verticalsAt(b?.own ?? [], 4, 0)).toBe(0);
   });
 
+  it("a bend of 30° or more where a seam ends keeps both corner edges", () => {
+    // B's side runs from (4,0) to (8,4): 45° off A's south side z = 0, a corner of the outline.
+    const nodes = [
+      floor("a", [rect(0, 4, 0, 4)]),
+      floor("b", [
+        [
+          [4, 0],
+          [8, 4],
+          [4, 4],
+        ],
+      ]),
+    ];
+    const [a, b] = flatLines(nodes);
+    expect(verticalsAt(a?.own ?? [], 4, 0)).toBe(1);
+    expect(verticalsAt(b?.own ?? [], 4, 0)).toBe(1);
+  });
+
   it("one room's floor cut into pieces (round a void) draws no line between its own pieces", () => {
     const [a] = flatLines([floor("a", [rect(0, 4, 0, 4), rect(4, 8, 0, 2)])]);
     expect(segs(a?.own ?? []).some((x) => alongX(x, 4 * M, 0, 2 * M))).toBe(false);
@@ -156,31 +197,54 @@ describe("flatLines", () => {
     expect(seamShown([1, 3], (j) => standing.has(j))).toBe(false);
   });
 
+  it("over the corpus: every rim edge with floor of its kind on one side only is still drawn", () => {
+    for (const [name, src] of EXAMPLES_LIST) {
+      const r = adaptPlan(src, { world: WORLD });
+      if (!r.ok) continue;
+      const nodes = replayPayload(buildMesh(r.scene), { title: name, svg: '<svg viewBox="0 0 1 1"/>' }).nodes;
+      const lines = flatLines(nodes);
+      const { covered, keyOf } = surfaces(nodes, lines);
+      nodes.forEach((n, i) => {
+        const fl = lines[i];
+        if (!fl) return;
+        const { hi, key } = keyOf(i);
+        const drawn = [fl.own, ...fl.shared.map((x) => x.positions)].flatMap(segs);
+        for (const e of featureEdges(n)) {
+          if (e.a[1] !== hi || e.b[1] !== hi) continue;
+          const len = Math.hypot(e.b[0] - e.a[0], e.b[2] - e.a[2]);
+          if (len < 2 * MM) continue;
+          const [nx, nz] = [(-(e.b[2] - e.a[2]) / len) * MM, ((e.b[0] - e.a[0]) / len) * MM];
+          const rim = [0.1, 0.3, 0.5, 0.7, 0.9].every((f) => {
+            const [mx, mz] = [e.a[0] + (e.b[0] - e.a[0]) * f, e.a[2] + (e.b[2] - e.a[2]) * f];
+            return covered(key, mx + nx, mz + nz) !== covered(key, mx - nx, mz - nz);
+          });
+          if (!rim) continue;
+          // The length drawn along this edge, inside it.
+          const along = drawn
+            .filter((s) => s[1] === hi && s[4] === hi)
+            .filter((s) =>
+              [0, 3].every((o) => {
+                const c =
+                  (e.b[0] - e.a[0]) * ((s[o + 2] as number) - e.a[2]) - (e.b[2] - e.a[2]) * ((s[o] as number) - e.a[0]);
+                const t =
+                  (e.b[0] - e.a[0]) * ((s[o] as number) - e.a[0]) + (e.b[2] - e.a[2]) * ((s[o + 2] as number) - e.a[2]);
+                return Math.abs(c) <= len && t >= -len && t <= len * len + len;
+              }),
+            )
+            .reduce((acc, s) => acc + Math.hypot(s[3] - s[0], s[5] - s[2]), 0);
+          expect(along, `${name} ${n.key} ${[...e.a, ...e.b].join(",")}`).toBeGreaterThan(len - 1);
+        }
+      });
+    }
+  });
+
   it("over the corpus: every top line left bounds its surface (one side floor of its kind, the other not)", () => {
     for (const [name, src] of EXAMPLES_LIST) {
       const r = adaptPlan(src, { world: WORLD });
       if (!r.ok) continue;
       const nodes = replayPayload(buildMesh(r.scene), { title: name, svg: '<svg viewBox="0 0 1 1"/>' }).nodes;
       const lines = flatLines(nodes);
-      const tops = new Map<string, Array<[number, number][]>>();
-      const keyOf = (i: number) => {
-        const n = nodes[i] as FlatSource;
-        let hi = -Infinity;
-        for (let k = 1; k < n.positions.length; k += 3) hi = Math.max(hi, n.positions[k] as number);
-        return { hi, key: `${n.kind}|${n.finish ?? ""}|${n.colour ?? ""}|${n.lift ?? 0}|${hi}` };
-      };
-      nodes.forEach((n, i) => {
-        if (!lines[i]) return;
-        const { hi, key } = keyOf(i);
-        const list = tops.get(key) ?? [];
-        for (let t = 0; t < n.indices.length; t += 3) {
-          const v = [0, 1, 2].map((k) => (n.indices[t + k] as number) * 3);
-          if (v.every((o) => n.positions[o + 1] === hi))
-            list.push(v.map((o) => [n.positions[o] as number, n.positions[o + 2] as number]));
-        }
-        tops.set(key, list);
-      });
-      const covered = (key: string, x: number, z: number) => (tops.get(key) ?? []).some((tri) => inTri(tri, x, z));
+      const { covered, keyOf } = surfaces(nodes, lines);
       nodes.forEach((_, i) => {
         const fl = lines[i];
         if (!fl) return;
