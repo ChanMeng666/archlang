@@ -23,7 +23,7 @@
  * Coordinates are integer micrometres (Mesh3D's contract): every comparison is exact, and every list
  * is built in node, edge and place order, so the result depends on no `Map` or `Set` iteration order.
  */
-import { det, type LineSource, planLine } from "./wall-lines.js";
+import { det, type LineSource, nearlyFlat, planLine } from "./wall-lines.js";
 
 /** A flat node as the replay carries it (`ReplayNode`). */
 export interface FlatSource extends LineSource {
@@ -175,8 +175,9 @@ export function flatLines(nodes: readonly FlatSource[]): Array<FlatLines | undef
     const fix = out[i];
     if (!fix) continue;
     for (const r of rs) {
+      // A partner's run, or another of this node's own (a room's floor cut into pieces round a void).
       const cover = (onLine.get(r.key) ?? []).filter(
-        (q) => q.node !== i && bodyKey[q.node] === bodyKey[i] && q.t0 < r.t1 && q.t1 > r.t0,
+        (q) => (q.node !== i ? bodyKey[q.node] === bodyKey[i] : q !== r) && q.t0 < r.t1 && q.t1 > r.t0,
       );
       if (cover.length === 0) {
         fix.own.push(...r.p0, ...r.p1);
@@ -204,7 +205,8 @@ export function flatLines(nodes: readonly FlatSource[]): Array<FlatLines | undef
           fix.own.push(...p0, ...p1);
           kept.push({ ...r, t0, t1, p0, p1 });
         } else {
-          pushShared(fix, [by], [...p0, ...p1]);
+          // A seam inside one node is never drawn: the node rises as one piece.
+          if (by !== i) pushShared(fix, [by], [...p0, ...p1]);
           noteSeam(p0, by);
           noteSeam(p1, by);
         }
@@ -212,30 +214,46 @@ export function flatLines(nodes: readonly FlatSource[]): Array<FlatLines | undef
     }
   }
 
-  // The outline left at a plan point at a height: the directions it leaves the point in.
-  const keptOn = new Map<string, Run[]>();
+  // The outline left at a plan point at a height: the directions it leaves the point in. The kept
+  // runs are looked up by the grid cells (`CELL`) their boxes cover, so a point meets only its
+  // neighbours, never every run of the storey.
+  const CELL = 1_000_000;
+  const cellKey = (y: number, body: string, cx: number, cz: number) => `${y}|${body}|${cx}|${cz}`;
+  const keptIn = new Map<string, Run[]>();
   for (const r of kept) {
-    const k = `${r.y}|${bodyKey[r.node]}`;
-    const list = keptOn.get(k);
-    if (list) list.push(r);
-    else keptOn.set(k, [r]);
+    const body = bodyKey[r.node] as string;
+    const [x0, x1] = [Math.min(r.p0[0], r.p1[0]), Math.max(r.p0[0], r.p1[0])];
+    const [z0, z1] = [Math.min(r.p0[2], r.p1[2]), Math.max(r.p0[2], r.p1[2])];
+    for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++)
+      for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
+        const k = cellKey(r.y, body, cx, cz);
+        const list = keptIn.get(k);
+        if (list) list.push(r);
+        else keptIn.set(k, [r]);
+      }
   }
-  const straightOrNone = (p: P3, body: string): boolean => {
+  /** Whether the outline left at `p` stops there or runs on, turning by less than 30° (no corner). */
+  const noCorner = (p: P3, body: string): boolean => {
     const dirs: Array<[number, number]> = [];
-    for (const r of keptOn.get(`${p[1]}|${body}`) ?? []) {
-      const dx = r.p1[0] - r.p0[0];
-      const dz = r.p1[2] - r.p0[2];
-      const on = det(dx, dz, p[0] - r.p0[0], p[2] - r.p0[2]) === 0;
-      if (!on) continue;
-      const tp = r.p0[0] !== r.p1[0] ? p[0] : p[2];
-      if (tp < r.t0 || tp > r.t1) continue;
-      if (tp > r.t0) dirs.push([-dx, -dz]);
-      if (tp < r.t1) dirs.push([dx, dz]);
-    }
+    const seen = new Set<Run>();
+    for (const cx of [Math.floor(p[0] / CELL), Math.floor((p[0] - 1) / CELL)])
+      for (const cz of [Math.floor(p[2] / CELL), Math.floor((p[2] - 1) / CELL)])
+        for (const r of keptIn.get(cellKey(p[1], body, cx, cz)) ?? []) {
+          if (seen.has(r)) continue;
+          seen.add(r);
+          const dx = r.p1[0] - r.p0[0];
+          const dz = r.p1[2] - r.p0[2];
+          if (det(dx, dz, p[0] - r.p0[0], p[2] - r.p0[2]) !== 0) continue;
+          const tp = r.p0[0] !== r.p1[0] ? p[0] : p[2];
+          if (tp < r.t0 || tp > r.t1) continue;
+          if (tp > r.t0) dirs.push([-dx, -dz]);
+          if (tp < r.t1) dirs.push([dx, dz]);
+        }
     if (dirs.length === 0) return true;
     if (dirs.length !== 2) return false;
     const [u, v] = dirs as [[number, number], [number, number]];
-    return det(u[0], u[1], v[0], v[1]) === 0 && u[0] * v[0] + u[1] * v[1] < 0;
+    // Leaving `p` in `u` and `v`: a straight run has `v = −u`; a bend under 30° keeps them near it.
+    return nearlyFlat(u, [-v[0], -v[1]], 1, 1);
   };
 
   // A vertical edge: a seam where no corner is left at its top.
@@ -248,12 +266,9 @@ export function flatLines(nodes: readonly FlatSource[]): Array<FlatLines | undef
       const vertical = s.a[0] === s.b[0] && s.a[2] === s.b[2];
       const top: P3 = s.a[1] > s.b[1] ? s.a : s.b;
       const partners = vertical && top[1] === yTop[i] ? seamAt.get(ptKey(top)) : undefined;
-      if (partners && partners.size > 0 && straightOrNone(top, body)) {
-        pushShared(
-          fix,
-          [...partners].sort((a, b) => a - b),
-          [...s.a, ...s.b],
-        );
+      if (partners && partners.size > 0 && noCorner(top, body)) {
+        const others = [...partners].filter((j) => j !== i).sort((a, b) => a - b);
+        if (others.length > 0) pushShared(fix, others, [...s.a, ...s.b]);
       } else fix.own.push(...s.a, ...s.b);
     }
   }
@@ -265,4 +280,13 @@ function pushShared(fix: FlatLines, partners: number[], seg: number[]): void {
   const at = fix.shared.find((s) => s.partners.join(",") === key);
   if (at) at.positions.push(...seg);
   else fix.shared.push({ partners, positions: seg });
+}
+
+/**
+ * Whether a seam is drawn this frame: until every partner it meets is shown at full height
+ * (`standing(j)`: node `j` shown and risen, `rise >= 1`). The one place this rule lives: `mount.ts`'s
+ * `draw` and the tests call it.
+ */
+export function seamShown(partners: readonly number[], standing: (j: number) => boolean): boolean {
+  return !partners.every(standing);
 }

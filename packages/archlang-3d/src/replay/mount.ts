@@ -66,7 +66,7 @@ import { stripAt } from "./strip.js";
 import { paintStrip } from "./strip-dom.js";
 
 import { stateAt } from "./timeline.js";
-import { flatLines, takesFlatLines } from "./floor-lines.js";
+import { flatLines, seamShown, takesFlatLines } from "./floor-lines.js";
 import { faceParts, joinedGroups, wallFaces, wallOutline } from "./wall-lines.js";
 
 export type { ReplayNode, ReplayPayload } from "./payload.js";
@@ -298,7 +298,7 @@ export function mountReplay(
   // finish meet at one height (an `open between`); each seam is drawn by its node until the
   // partners it meets all stand at full height (`seams`).
   const flats = flatLines(p.nodes);
-  const seams: Array<{ lines: LineSegments; partners: string[] }> = [];
+  const seams: Array<{ lines: LineSegments; partners: number[] }> = [];
   for (const [ni, node] of p.nodes.entries()) {
     const outline = outlines[ni];
     const flat = flats[ni];
@@ -439,7 +439,7 @@ export function mountReplay(
         glass,
         glass ? KIND_PALETTE["window:glass"].alpha : 1,
         true,
-        outline === undefined,
+        outline === undefined && flat === undefined,
       );
     }
     if (fix && fix.group >= 0) {
@@ -489,8 +489,7 @@ export function mountReplay(
         return segs;
       };
       if (flat.own.length > 0) lines(flat.own);
-      for (const s of flat.shared)
-        seams.push({ lines: lines(s.positions), partners: s.partners.map((j) => p.nodes[j]?.key ?? "") });
+      for (const s of flat.shared) seams.push({ lines: lines(s.positions), partners: s.partners });
     }
     g.visible = false;
     scene.add(g);
@@ -781,7 +780,10 @@ export function mountReplay(
       if (joined) joined.visible = t;
     }
     for (const { lines, partners } of seams)
-      lines.visible = !partners.every((k) => nodes.get(k)?.g.visible === true && (s.nodes.get(k)?.rise ?? 0) >= 1);
+      lines.visible = seamShown(partners, (j) => {
+        const key = p.nodes[j]?.key ?? "";
+        return nodes.get(key)?.g.visible === true && (s.nodes.get(key)?.rise ?? 0) >= 1;
+      });
     // The contact shadows: each vertex's alpha is its weight times its class's alpha times its
     // caster's fade; a storey's bands come down with it as the storeys settle.
     if (shadowLayers.length > 0) {

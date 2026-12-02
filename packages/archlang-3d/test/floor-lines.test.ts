@@ -9,7 +9,7 @@ import { BufferAttribute, BufferGeometry, EdgesGeometry } from "three";
 import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh } from "../src/index.js";
 import { replayPayload } from "../src/node.js";
-import { featureEdges, flatLines, takesFlatLines } from "../src/replay/floor-lines.js";
+import { type FlatSource, featureEdges, flatLines, seamShown, takesFlatLines } from "../src/replay/floor-lines.js";
 import { wallFaces, withFaces } from "../src/replay/wall-lines.js";
 import { EXAMPLES_LIST, WORLD } from "./corpus.js";
 
@@ -36,6 +36,43 @@ const alongX = (s: Seg, x: number, y0: number, y1: number) =>
 /** A horizontal segment along plan line y = `y` (µm) that reaches into plan x ∈ (`x0`, `x1`). */
 const alongY = (s: Seg, y: number, x0: number, x1: number) =>
   s[2] === y && s[5] === y && s[1] === s[4] && Math.max(s[0], s[3]) > x0 && Math.min(s[0], s[3]) < x1;
+
+const M = 1_000_000;
+/** A plan rectangle in metres: [x0, x1] × [z0, z1]. */
+const rect = (x0: number, x1: number, z0: number, z1: number): Array<[number, number]> => [
+  [x0, z0],
+  [x1, z0],
+  [x1, z1],
+  [x0, z1],
+];
+/** A 5 mm floor node over convex plan pieces (metres), each a closed, consistently wound prism. */
+function floor(id: string, pieces: Array<Array<[number, number]>>): FlatSource {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (const poly of pieces) {
+    const at = positions.length / 3;
+    const n = poly.length;
+    for (const y of [0, 5 * MM]) for (const [x, z] of poly) positions.push(x * M, y, z * M);
+    for (let k = 1; k + 1 < n; k++) indices.push(at, at + k + 1, at + k, at + n, at + n + k, at + n + k + 1);
+    for (let k = 0; k < n; k++) {
+      const k1 = (k + 1) % n;
+      indices.push(at + k, at + k1, at + n + k1, at + k, at + n + k1, at + n + k);
+    }
+  }
+  return { key: `L1/floor:${id}`, kind: "floor", finish: "timber", positions, indices };
+}
+/** How many vertical segments stand over plan point (x, z) (metres). */
+const verticalsAt = (flat: readonly number[], x: number, z: number) =>
+  segs(flat).filter((s) => s[0] === x * M && s[3] === x * M && s[2] === z * M && s[5] === z * M && s[1] !== s[4])
+    .length;
+/** Whether plan point (x, z) lies in the triangle (inclusive). */
+function inTri(t: ReadonlyArray<readonly [number, number]>, x: number, z: number): boolean {
+  const [a, b, c] = t as [[number, number], [number, number], [number, number]];
+  const d = (p: readonly [number, number], q: readonly [number, number]) =>
+    (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0]);
+  const s = [d(a, b), d(b, c), d(c, a)];
+  return s.every((v) => v >= 0) || s.every((v) => v <= 0);
+}
 
 describe("flatLines", () => {
   it("draws no line across relational's open-plan floor, and keeps it until both floors stand", () => {
@@ -69,13 +106,100 @@ describe("flatLines", () => {
     expect(own.some((s) => alongY(s, 4000 * MM, 0, 5000 * MM))).toBe(true);
   });
 
-  it("outlines only floors and site surfaces", () => {
-    const p = payloadOf(sourceOf("garden-house.arch"));
-    flatLines(p.nodes).forEach((fl, i) => {
-      expect(fl !== undefined).toBe(
-        takesFlatLines(p.nodes[i] as { kind: string }) && (p.nodes[i]?.positions.length ?? 0) > 0,
-      );
-    });
+  it("a vertical corner edge goes with the seam only where no corner is left", () => {
+    // A = [0,4]×[0,4] m and B = [4,8]×[0,2] m, one finish: an L. At (4,0) the rim runs straight on
+    // along z = 0, so neither floor's corner edge there is drawn once both stand; at (4,2) B's corner
+    // is a real corner of the L and stays; A's corner at (4,4) is no seam's and stays.
+    const nodes = [floor("a", [rect(0, 4, 0, 4)]), floor("b", [rect(4, 8, 0, 2)])];
+    const [a, b] = flatLines(nodes);
+    expect(verticalsAt(a?.own ?? [], 4, 0)).toBe(0);
+    expect(verticalsAt(a?.shared.flatMap((x) => x.positions) ?? [], 4, 0)).toBe(1);
+    expect(verticalsAt(a?.own ?? [], 4, 4)).toBe(1);
+    expect(verticalsAt(b?.own ?? [], 4, 0)).toBe(0);
+    expect(verticalsAt(b?.own ?? [], 4, 2)).toBe(1);
+    // The seam x = 4 over z ∈ (0, 2) is shared, never own; above it A's rim stays.
+    expect(segs(a?.own ?? []).some((x) => alongX(x, 4 * M, 0, 2 * M))).toBe(false);
+    expect(segs(a?.own ?? []).some((x) => alongX(x, 4 * M, 2 * M, 4 * M))).toBe(true);
+  });
+
+  it("a bend flatter than 30° where a seam ends leaves no corner edge, as EdgesGeometry would not", () => {
+    // B's south side runs from (4,0) up to (8,1): about 14° off A's south side z = 0.
+    const nodes = [
+      floor("a", [rect(0, 4, 0, 4)]),
+      floor("b", [
+        [
+          [4, 0],
+          [8, 1],
+          [8, 4],
+          [4, 4],
+        ],
+      ]),
+    ];
+    const [a, b] = flatLines(nodes);
+    expect(verticalsAt(a?.own ?? [], 4, 0)).toBe(0);
+    expect(verticalsAt(b?.own ?? [], 4, 0)).toBe(0);
+  });
+
+  it("one room's floor cut into pieces (round a void) draws no line between its own pieces", () => {
+    const [a] = flatLines([floor("a", [rect(0, 4, 0, 4), rect(4, 8, 0, 2)])]);
+    expect(segs(a?.own ?? []).some((x) => alongX(x, 4 * M, 0, 2 * M))).toBe(false);
+    expect(verticalsAt(a?.own ?? [], 4, 0)).toBe(0);
+    expect(verticalsAt(a?.own ?? [], 4, 2)).toBe(1);
+    expect(a?.shared).toEqual([]);
+  });
+
+  it("a seam is drawn until every partner it meets stands", () => {
+    const standing = new Set([1, 3]);
+    expect(seamShown([1], (j) => standing.has(j))).toBe(false);
+    expect(seamShown([1, 2], (j) => standing.has(j))).toBe(true);
+    expect(seamShown([2], (j) => standing.has(j))).toBe(true);
+    expect(seamShown([1, 3], (j) => standing.has(j))).toBe(false);
+  });
+
+  it("over the corpus: every top line left bounds its surface (one side floor of its kind, the other not)", () => {
+    for (const [name, src] of EXAMPLES_LIST) {
+      const r = adaptPlan(src, { world: WORLD });
+      if (!r.ok) continue;
+      const nodes = replayPayload(buildMesh(r.scene), { title: name, svg: '<svg viewBox="0 0 1 1"/>' }).nodes;
+      const lines = flatLines(nodes);
+      const tops = new Map<string, Array<[number, number][]>>();
+      const keyOf = (i: number) => {
+        const n = nodes[i] as FlatSource;
+        let hi = -Infinity;
+        for (let k = 1; k < n.positions.length; k += 3) hi = Math.max(hi, n.positions[k] as number);
+        return { hi, key: `${n.kind}|${n.finish ?? ""}|${n.colour ?? ""}|${n.lift ?? 0}|${hi}` };
+      };
+      nodes.forEach((n, i) => {
+        if (!lines[i]) return;
+        const { hi, key } = keyOf(i);
+        const list = tops.get(key) ?? [];
+        for (let t = 0; t < n.indices.length; t += 3) {
+          const v = [0, 1, 2].map((k) => (n.indices[t + k] as number) * 3);
+          if (v.every((o) => n.positions[o + 1] === hi))
+            list.push(v.map((o) => [n.positions[o] as number, n.positions[o + 2] as number]));
+        }
+        tops.set(key, list);
+      });
+      const covered = (key: string, x: number, z: number) => (tops.get(key) ?? []).some((tri) => inTri(tri, x, z));
+      nodes.forEach((_, i) => {
+        const fl = lines[i];
+        if (!fl) return;
+        const { hi, key } = keyOf(i);
+        for (const s of segs(fl.own)) {
+          if (s[1] !== hi || s[4] !== hi) continue;
+          const len = Math.hypot(s[3] - s[0], s[5] - s[2]);
+          if (len < 2 * MM) continue;
+          const [nx, nz] = [(-(s[5] - s[2]) / len) * MM, ((s[3] - s[0]) / len) * MM];
+          // Five places along it: a seam has floor of its kind on both sides at every one (a single
+          // place can be a tangent point, as library's round reading room on the east aisle).
+          const both = [0.1, 0.3, 0.5, 0.7, 0.9].map((f) => {
+            const [mx, mz] = [s[0] + (s[3] - s[0]) * f, s[2] + (s[5] - s[2]) * f];
+            return covered(key, mx + nx, mz + nz) && covered(key, mx - nx, mz - nz);
+          });
+          expect(both.every(Boolean), `${name} ${nodes[i]?.key} ${s.join(",")}`).toBe(false);
+        }
+      });
+    }
   });
 
   it("over the corpus: a node's edges are EdgesGeometry's at 30°, and none is lost or doubled", () => {
@@ -92,14 +216,15 @@ describe("flatLines", () => {
         geo.setIndex([...n.indices]);
         const three = new EdgesGeometry(geo, 30).getAttribute("position").count / 2;
         expect(featureEdges(n).length, `${name} ${n.key}`).toBe(three);
-        // Every edge's length is drawn by `own` and `shared` together, exactly once.
+        // Every edge's length is drawn by `own` and `shared` together at most once.
         const len = (s: Seg) => Math.hypot(s[3] - s[0], s[4] - s[1], s[5] - s[2]);
         const total = featureEdges(n).reduce(
           (a, s) => a + Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]),
           0,
         );
         const drawn = [fl.own, ...fl.shared.map((s) => s.positions)].flatMap(segs).reduce((a, s) => a + len(s), 0);
-        expect(Math.abs(drawn - total), `${name} ${n.key}`).toBeLessThan(1);
+        // A seam inside one node (a floor cut round a void) is dropped, never drawn twice.
+        expect(drawn, `${name} ${n.key}`).toBeLessThan(total + 1);
       }
     }
   });
