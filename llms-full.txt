@@ -74,7 +74,7 @@ plan "Title" {
   grid 50  # snap grid
   paper A3 landscape  # OPTIONAL sheet: A4|A3|A2|A1|A0, landscape|portrait (landscape default)
   scale 1:50  # drawing scale
-  north up  # up|down|left|right|<degrees> (arrow drawn turned; facings snap to the nearest side); `north|scale … hidden`, `title hidden`: no arrow, bar, box; facts stay, a freed band may fit a finer auto scale
+  north up  # up|down|left|right|<deg ≥0, clockwise> (arrow exact; facings only snap to nearest side); `north|scale … hidden`, `title hidden`: no arrow, bar, box; facts stay, a freed band may fit a finer auto scale
   dims auto all  # OPTIONAL: overall|rooms|walls|all
   accTitle "…"  # OPTIONAL a11y name → SVG <title> under `compile --accessible`
   accDescr "…"  # …and description → <desc>, replacing the derived caption. Both plan-level only (E_ACC_PLACEMENT)
