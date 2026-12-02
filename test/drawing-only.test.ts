@@ -12,13 +12,16 @@
  *   (schedules, legend, notes: the only nodes lowered after the chrome) cut off the end, in order
  *   and equal one by one; a plan with no tables draws the very same nodes. So the option can move
  *   the page and the chrome, never a wall, label or dimension.
- * - **No sheet furniture.** No paper sheet, no title block, no tables.
+ * - **No sheet furniture.** No paper sheet, no title block, no tables; on a plan with `paper`, whose
+ *   sizes stay the sheet's, the page still holds the whole north arrow.
  * - **Blind summaries.** `describe()` and `lint()` take no such option, and a compile with it
  *   leaves them as they were (the Scene memo never keeps a Scene drawn with it).
  */
 import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { describe as suite, expect, it } from "vitest";
+import { northBearingDeg } from "../src/algebra/d4.js";
+import { historicalNorth, northArrowInk } from "../src/chrome-layout.js";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { REPO_ROOT, walkFiles } from "./helpers/corpus.js";
 import { worldFor as worldIn } from "./helpers/world.js";
@@ -70,6 +73,21 @@ suite("drawingOnly: the drawing without its sheet furniture", () => {
         expect(b[i]!.svg.slice(0, b[i]!.svg.indexOf(">"))).not.toMatch(/mm"/);
         // Never a bigger page than the sheet's.
         expect(os.width * os.height).toBeLessThanOrEqual(fs.width * fs.height);
+        // On a plan with `paper` the sizes are the sheet's, so the page grows to hold the north
+        // arrow's ink rather than cut it off (the viewBox prints to 2 decimals, hence the 0.01).
+        if (fs.sheet && !os.northHidden) {
+          const m = os.chrome!.margin;
+          const page = { x: os.bounds.minX - m.left, y: os.bounds.minY - m.top, w: os.width, h: os.height };
+          let ink = os.chrome?.north?.box;
+          if (!ink) {
+            const h = historicalNorth(os.bounds, os.sizes.margin, os.sizes.refDim);
+            ink = northArrowInk(h.cx, h.cy, h.r, h.fs, northBearingDeg(os.north), os.northLabel ?? "N");
+          }
+          expect(ink.x, "north arrow inside the page (left)").toBeGreaterThanOrEqual(page.x - 0.01);
+          expect(ink.y, "north arrow inside the page (top)").toBeGreaterThanOrEqual(page.y - 0.01);
+          expect(ink.x + ink.w, "north arrow inside the page (right)").toBeLessThanOrEqual(page.x + page.w + 0.01);
+          expect(ink.y + ink.h, "north arrow inside the page (bottom)").toBeLessThanOrEqual(page.y + page.h + 0.01);
+        }
       }
     });
   }

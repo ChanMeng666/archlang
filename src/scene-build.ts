@@ -38,7 +38,14 @@ import { floorMaterialsUsed, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
 import type { FacadeOpening, SideGeom } from "./facade.js";
 import { SIDES, cleanTicks, facadeAt, facadeOpenings, measureExtent, openingsBySide, sideGeoms } from "./facade.js";
-import { anchorChromeToSheet, dimReach, historicalNorth, layoutChrome, northArrowBox } from "./chrome-layout.js";
+import {
+  anchorChromeToSheet,
+  dimReach,
+  historicalNorth,
+  layoutChrome,
+  northArrowBox,
+  type PageMargins,
+} from "./chrome-layout.js";
 import { northBearingDeg } from "./algebra/d4.js";
 import { axesNodes } from "./axes.js";
 import { PROPERTY_LAYER, siteBoundaryNodes } from "./site.js";
@@ -1756,6 +1763,24 @@ function drawStorey(
     if (placed.margin !== m) {
       m = placed.margin;
       content = { x: b.minX - m.left, y: b.minY - m.top, w: drawW + m.left + m.right, h: drawH + m.top + m.bottom };
+    }
+    // `drawingOnly` on a plan with `paper`: the sizes are the sheet's, so the arrow (placed for the
+    // sheet's margins) can stand past the content box, which is now the page. Grow the margins to
+    // hold its ink, so the page never cuts the arrow off. A plan without `paper` lays its page out
+    // exactly as the default does.
+    if (!furnished && ir.sheet) {
+      const ink = placed.north.box;
+      const held: PageMargins = {
+        top: Math.max(m.top, b.minY - ink.y),
+        right: Math.max(m.right, ink.x + ink.w - b.maxX),
+        bottom: Math.max(m.bottom, ink.y + ink.h - b.maxY),
+        left: Math.max(m.left, b.minX - ink.x),
+      };
+      if (held.top !== m.top || held.right !== m.right || held.bottom !== m.bottom || held.left !== m.left) {
+        m = held;
+        chrome = { ...chrome, margin: m };
+        content = { x: b.minX - m.left, y: b.minY - m.top, w: drawW + m.left + m.right, h: drawH + m.top + m.bottom };
+      }
     }
   }
 
