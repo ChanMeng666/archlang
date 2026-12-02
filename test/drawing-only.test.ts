@@ -16,36 +16,20 @@
  * - **Blind summaries.** `describe()` and `lint()` take no such option, and a compile with it
  *   leaves them as they were (the Scene memo never keeps a Scene drawn with it).
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve as resolvePath } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint } from "../src/index.js";
-import type { World } from "../src/world.js";
+import { REPO_ROOT, walkFiles } from "./helpers/corpus.js";
+import { worldFor as worldIn } from "./helpers/world.js";
 
-const EXAMPLES = resolvePath("examples");
-
-function walk(dir: string): string[] {
-  return readdirSync(dir)
-    .flatMap((f) => {
-      const p = join(dir, f);
-      return statSync(p).isDirectory() ? walk(p) : p.endsWith(".arch") ? [p] : [];
-    })
-    .sort();
-}
+const EXAMPLES = join(REPO_ROOT, "examples");
 
 /** A World over the plan's own directory, so the plans that `import` are covered too. */
-const worldFor = (file: string): World => ({
-  read: (p) => {
-    try {
-      return readFileSync(resolvePath(dirname(file), p), "utf8");
-    } catch {
-      return null;
-    }
-  },
-});
+const worldOf = (file: string) => worldIn(dirname(file));
 
-// A component library under `lib/` is not a plan of its own.
-const PLANS = walk(EXAMPLES).filter((f) => !relative(EXAMPLES, f).split(/[\\/]/).includes("lib"));
+// Every `.arch` under examples/, subfolders too; a component library under `lib/` is not a plan.
+const PLANS = walkFiles(EXAMPLES).filter((f) => !relative(EXAMPLES, f).split(/[\\/]/).includes("lib"));
 
 /** Every storey's drawing: `pages[]` in order, or the one drawing. */
 const drawings = (r: ReturnType<typeof compile>) =>
@@ -61,7 +45,7 @@ suite("drawingOnly: the drawing without its sheet furniture", () => {
     const name = relative(EXAMPLES, file).split("\\").join("/");
     it(`${name}: opt-in to the byte, the same nodes less the tables, and no sheet`, () => {
       const src = readFileSync(file, "utf8");
-      const world = worldFor(file);
+      const world = worldOf(file);
       const full = compile(src, { world, noCache: true });
       expect(full.errors, name).toEqual([]);
       const off = compile(src, { world, noCache: true, drawingOnly: false });
@@ -93,7 +77,7 @@ suite("drawingOnly: the drawing without its sheet furniture", () => {
   it("drafting-sheets: the full sheet's title, schedules and notes are gone; every room label stays", () => {
     const file = join(EXAMPLES, "showcase", "drafting-sheets.arch");
     const src = readFileSync(file, "utf8");
-    const world = worldFor(file);
+    const world = worldOf(file);
     const full = compile(src, { world, noCache: true });
     const only = compile(src, { world, noCache: true, drawingOnly: true });
     expect(full.scene?.sheet).toBeDefined();
@@ -112,7 +96,7 @@ suite("drawingOnly: the drawing without its sheet furniture", () => {
     for (const rel of ["showcase/drafting-sheets.arch", "showcase/riverside-house.arch", "hillside-villa.arch"]) {
       const file = join(EXAMPLES, rel);
       const src = readFileSync(file, "utf8");
-      const world = worldFor(file);
+      const world = worldOf(file);
       const before = [JSON.stringify(describePlan(src, { world })), JSON.stringify(lint(src, { world }))];
       const full = compile(src, { world }).svg;
       for (const annotate of [false, true]) compile(src, { world, annotate, drawingOnly: true });

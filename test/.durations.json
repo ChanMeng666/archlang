@@ -237,6 +237,7 @@
   "test/doors.test.ts": 3.3,
   "test/double-door-byte-identity.test.ts": 4,
   "test/drawing-budget.test.ts": 21.4,
+  "test/drawing-only.test.ts": 8,
   "test/drawing-overflow.test.ts": 7.3,
   "test/e2e-shards.test.ts": 0.2,
   "test/element-cap.test.ts": 1.7,

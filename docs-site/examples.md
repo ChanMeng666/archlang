@@ -58,7 +58,7 @@ _A one-bedroom flat on the fourth floor of a city block, opening onto a long sou
 
 _A single-storey family house wrapped round a paved courtyard with a rill pool and a bamboo bed._
 
-<ArchLive :src="EXAMPLES['courtyard-home']" :rows="20" />
+<ArchLive :src="EXAMPLES['courtyard-home']" page="courtyard-home" :rows="20" />
 
 ### Garden Cottage
 
@@ -100,13 +100,13 @@ _A street-corner café with an artisan bakery on show behind the service bar._
 
 _A community health centre whose eight consulting rooms are one component placed eight times._
 
-<ArchLive :src="EXAMPLES['health-centre']" :rows="20" />
+<ArchLive :src="EXAMPLES['health-centre']" page="health-centre" :rows="20" />
 
 ### Library Pavilion
 
 _A two-storey public library round a double-height reading drum ringed by columns._
 
-<ArchLive :src="EXAMPLES['library-pavilion']" :rows="20" />
+<ArchLive :src="EXAMPLES['library-pavilion']" page="library-pavilion" :rows="20" />
 
 ### Row Houses
 
@@ -115,7 +115,7 @@ _A terrace of two-storey houses written once and placed along the street, altern
 Three numbers at the top of the file drive the row: change one and the rooms, walls, stairs,
 openings, furniture, gardens and dimensions follow.
 
-<ArchLive :src="EXAMPLES['row-houses']" :rows="20" />
+<ArchLive :src="EXAMPLES['row-houses']" page="row-houses" :rows="20" />
 
 ### Kit of Parts
 
