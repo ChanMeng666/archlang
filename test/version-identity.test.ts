@@ -1,4 +1,5 @@
 /** Version identity (BW8): the lock mirrors every workspace manifest; one off-by-one version turns it red. */
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -28,6 +29,10 @@ const fixture = (): VersionInputs => ({
 });
 
 describe("version identity", () => {
+  it("reads the root lock and manifest (named so a lock-only change picks this test locally)", () => {
+    for (const f of ["package-lock.json", "package.json"]) expect(existsSync(resolve(ROOT, f))).toBe(true);
+  });
+
   it("the committed lock mirrors every workspace manifest", () => {
     expect(checkVersionIdentity(loadVersionInputs(ROOT)).map(describeMismatch)).toEqual([]);
   });

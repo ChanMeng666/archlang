@@ -10,7 +10,9 @@
  *   - `packages/mcp/server.json`: BOTH `version` fields, set to the shim's version;
  *   - `editors/vscode/package.json`: the core dep range;
  *   - `package-lock.json`: the `packages/mcp` entry (version, core range) and the `editors/vscode`
- *     entry (core range), edited in place, no `npm install` (the 1.57.0 release commit made these edits by hand).
+ *     entry (core range), plus the lock's own top-level `version` and its root `""` entry's version
+ *     (both read from the root `package.json`, when the root has one), edited in place, no
+ *     `npm install` (the 1.57.0 release commit made these edits by hand).
  * NOT moved, by design: the root `package.json` version (the release PR's own edit), the
  * `@chanmeng666/archlang-font-cjk` exact pin (it equals `packages/font-cjk`'s version, which moves
  * only on a font release, never with the core; `release.yml` refuses a mismatch), `editors/vscode`'s
@@ -191,7 +193,7 @@ function main(argv: string[]): number {
   if (edits.length === 0) process.stdout.write(`already pinned to ${version}\n`);
   else if (!dry) {
     process.stdout.write(
-      "next: npm run gen:plugin && npm run gen:agent-manifests && npm run gen:arch-plan, then the lockstep tests\n",
+      "next: npm run gen:plugin && npm run gen:agent-manifests && npm run gen:arch-plan, then the lockstep tests and test/version-identity.test.ts\n",
     );
   }
   return 0;
