@@ -86,9 +86,36 @@ function exampleFiles(): string[] {
 
 const rows = readRows();
 
+/**
+ * Where a row's plan lives, from the one module the builds read it through (example-rows.mjs): a
+ * top-level example, or a showcase plan (`examples/showcase/`, card SR2) and its import-free twin.
+ */
+// @ts-expect-error — the root typecheck has no allowJs, so it has no declarations for it.
+const where = (await import("../playground/scripts/example-rows.mjs")) as {
+  SHOWCASE_DIR: string;
+  showcaseNames(repo: string): string[];
+  exampleFile(repo: string, name: string): string;
+  standaloneFile(repo: string, name: string): string;
+  isVariant(name: string): boolean;
+};
+
+/**
+ * Showcase plans held out of the playground because their lean gallery thumbnail is over
+ * `THUMB_MAX_BYTES` (ruling MP-D5, 10 KB; `gen-static.mjs` stops the build on one), measured on
+ * card SR2: courtyard-home 14,246 B, library-pavilion 14,114 B, health-centre 12,211 B, row-houses
+ * 11,976 B. Raising the budget is not a call this card makes; the docs /examples page shows all
+ * four (with no static-page link), and a row comes once the thumbnail fits.
+ */
+const THUMB_OVER_BUDGET: Record<string, string> = {
+  "courtyard-home": "lean thumbnail 14,246 B of 10,240",
+  "health-centre": "lean thumbnail 12,211 B of 10,240",
+  "library-pavilion": "lean thumbnail 14,114 B of 10,240",
+  "row-houses": "lean thumbnail 11,976 B of 10,240",
+};
+
 describe("EXAMPLE_ROWS and examples/ agree in both directions", () => {
-  it("every row names a real examples/<basename>.arch", () => {
-    const files = new Set(exampleFiles());
+  it("every row names a real examples/<basename>.arch or examples/showcase/<basename>.arch", () => {
+    const files = new Set([...exampleFiles(), ...where.showcaseNames(".").map((n) => `${n}.arch`)]);
     const missing = rows.filter((r) => !files.has(`${r.name}.arch`)).map((r) => r.name);
     expect(
       missing,
@@ -114,6 +141,31 @@ describe("EXAMPLE_ROWS and examples/ agree in both directions", () => {
         `cannot compile standalone (it needs the World seam for imports), add it to ${SYNC}'s ` +
         `EXCLUDED_EXAMPLES with its reason — which also removes it from the docs gallery.`,
     ).toEqual([]);
+  });
+
+  it("every showcase plan but a variant or an over-budget thumbnail has a row (card SR2)", () => {
+    // A theme variant (`drafting-sheets.mono`: a dotted basename, example-rows.mjs `isVariant`) is
+    // the same plan restyled, which the playground's View menu already does to any plan; its
+    // drawing is published on the docs site with the rest of the set (sync-docs.mjs).
+    const names = where.showcaseNames(".");
+    expect(names.length).toBeGreaterThan(0);
+    const listed = new Set(rows.map((r) => r.name));
+    const invisible = names.filter((n) => !where.isVariant(n) && !listed.has(n) && !(n in THUMB_OVER_BUDGET));
+    expect(invisible, `${where.SHOWCASE_DIR} plan(s) with no row in ${EXAMPLES_TS}`).toEqual([]);
+    // Closed both ways: each held-back plan is a showcase plan with no row whose lean thumbnail is
+    // still over THUMB_MAX_BYTES, so a plan that fits (a leaner thumbnail, a wider budget) gets its row.
+    const thumbW = Number(/\nconst THUMB_W = (\d+);/.exec(readFileSync(GEN_STATIC, "utf8"))?.[1]);
+    for (const n of Object.keys(THUMB_OVER_BUDGET)) {
+      expect(names, n).toContain(n);
+      expect(listed.has(n), `${n} has a row: remove it from THUMB_OVER_BUDGET`).toBe(false);
+      const full = compile(readFileSync(where.standaloneFile(".", n), "utf8"), { width: thumbW }).svg;
+      expect(Buffer.byteLength(lean.leanThumb(full)), `${n} fits the thumbnail budget now`).toBeGreaterThan(
+        lean.THUMB_MAX_BYTES,
+      );
+    }
+    for (const n of names.filter((x) => where.isVariant(x))) {
+      expect(names, `${n} is a variant of a showcase plan`).toContain(n.slice(0, n.indexOf(".")));
+    }
   });
 
   it("no row is a duplicate, by basename or by menu label", () => {
@@ -383,7 +435,7 @@ describe("the gallery's thumbnails are lean drawings cut from compile() (MP-D5)"
 
   for (const row of rows) {
     it(`${row.name}: at most ${lean.THUMB_MAX_BYTES} bytes, no text, the same box and the same walls`, () => {
-      const full = compile(readFileSync(join("examples", `${row.name}.arch`), "utf8"), { width: thumbW }).svg;
+      const full = compile(readFileSync(where.standaloneFile(".", row.name), "utf8"), { width: thumbW }).svg;
       const thumb = lean.leanThumb(full);
       expect(Buffer.byteLength(thumb)).toBeLessThanOrEqual(lean.THUMB_MAX_BYTES);
       expect(thumb).not.toMatch(/<text\b/);

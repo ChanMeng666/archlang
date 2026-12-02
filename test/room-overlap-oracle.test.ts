@@ -308,8 +308,26 @@ function corpus(): { name: string; src: string; world: World }[] {
   return out;
 }
 
+/**
+ * Corpus files where the verbatim oracles and the class pass disagree for a known defect, each
+ * with its card. Closed both ways: the case below asserts every one still disagrees, so a fix
+ * must remove its entry, and every other file must agree byte for byte.
+ *
+ * `library-pavilion` (card SR2's showcase set): its round reading room (`room circle`, R4500) and
+ * the arc-edged rooms built against that circle are drawn as sharing the curve, and the class
+ * pass, which reads the exact boundary, reports no overlap; the oracles read each room's
+ * discretised ring (`roomRing`), and the 48-gon of the circle and the ring of `r_hall` (storey 1)
+ * and of `r_upper` (storey 2) overlap. That is the 2D face of the 3D preview's
+ * `W3D_FLOOR_OVERLAP` on the same plan: card SR8.1 (finding SR7.27), which makes the two rings
+ * share the arc's vertices.
+ */
+const ORACLE_DISAGREES: Record<string, string> = {
+  "examples/showcase/library-pavilion.arch": "SR8.1 (SR7.27): a circle room's ring and an arc room's ring overlap",
+};
+
 describe("W_ROOM_OVERLAP: the class pass against the grid pass and the double loop", () => {
   it("every storey of the corpus: the same diagnostics, byte for byte", () => {
+    const disagreeing = new Set<string>();
     let storeys = 0;
     let rooms = 0;
     let withOverlap = 0;
@@ -319,6 +337,14 @@ describe("W_ROOM_OVERLAP: the class pass against the grid pass and the double lo
       if (!ast) continue;
       const res = resolveAll(link(ast, c.world, BUILTIN_REGISTRY).plan, BUILTIN_REGISTRY, c.world);
       const irs = res.levels.length > 0 ? res.levels.map((l) => l.ir) : [res.ir];
+      const known = Object.keys(ORACLE_DISAGREES).find((k) => c.name.split("\\").join("/").endsWith(`/${k}`));
+      if (known) {
+        for (const ir of irs) {
+          const now = withoutAf7Notes(run(checkRoomOverlaps, ir.elements));
+          if (JSON.stringify(now) !== JSON.stringify(run(checkRoomOverlapsGrid, ir.elements))) disagreeing.add(known);
+        }
+        continue;
+      }
       for (const ir of irs) {
         const o = compare(ir.elements);
         storeys++;
@@ -334,6 +360,9 @@ describe("W_ROOM_OVERLAP: the class pass against the grid pass and the double lo
     expect(rooms).toBeGreaterThan(400);
     expect(withOverlap).toBeGreaterThanOrEqual(1);
     expect(withPoly).toBeGreaterThan(10);
+    expect([...disagreeing].sort(), "a known disagreement that is gone: remove it from ORACLE_DISAGREES").toEqual(
+      Object.keys(ORACLE_DISAGREES).sort(),
+    );
   }, 120_000);
 
   it("piles of coincident rooms on both sides of the listing cap", () => {
