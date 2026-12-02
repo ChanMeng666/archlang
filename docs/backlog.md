@@ -49,6 +49,7 @@ is to be started until its question is answered; the entry named holds the evide
 | M.9 | Should grid snap and `fmt2` round half away from zero, so a mirror image snaps alike? It moves output. |
 | M.14 | Should a roof's acute corner be bevelled or miter-limited, and at what limit? |
 | D.7 | One hairline for the whole sheet? The title block's rules would move in every example. |
+| FS.1 | Should a wall end that meets a thinner wall stop at that wall's far face? It moves the drawing and `describe()`'s net areas (ADR 0027). |
 
 ---
 
@@ -358,6 +359,35 @@ after consent, not as the default. The umbrella `skills/archlang/SKILL.md` also 
 
 **Gate:** the export skill's happy-path PDF/PNG commands do not include `--install` until the user
 has agreed; a declined install still has a path. Skill tests green. **Size:** S.
+
+## Found while fixing the 3D floor seams (2026-12-02)
+
+### FS.1 · A thicker wall ending on a thinner one pokes past its far face — `decision`
+
+A wall end is square-capped half its own thickness past its end (`wallBand`,
+`src/geometry/band.ts`), so a 200 mm stem ending on a 100 mm wall stands 50 mm proud of that wall's
+far face, in the plan's poché and in the 3D preview alike: a 200 × 50 mm bump into the room beyond.
+`townhouse`'s `spine` on `w_back` shows it on every storey; the smallest repro is
+`wall { (0,3000) (6000,3000) }` at 100 mm with `wall { (3000,0) (3000,3000) }` at 200 mm (the
+outline runs `3100,3050 → 3100,3100 → 2900,3100 → 2900,3050`). ADR 0027 states the cap rule and
+measures net area off it, so stopping the cap at the meeting wall's far face moves drawings and
+`describe()`'s net areas: an owner decision.
+
+### FS.2 · A door casing's inner edge line stipples where it meets the lining — `todo`
+
+In the 3D preview a door's casing leg and its lining meet on the jamb plane, and the line at that
+inside corner draws dashed at the preview's scale (`laneway-house`'s garden door, `townhouse`'s
+upper doors). Dropping the casing's `EdgesGeometry` removes it, so the casing's own outline is
+the source, and with only the lining or only the casing the line is clean. Find the
+competing face and fix it in `src/replay/`, with the key frames re-pinned from CI.
+
+### FS.3 · Two floors overlapping by under 1 cm² can lose a rim line — `todo`
+
+`flatLines` (`packages/archlang-3d/src/replay/floor-lines.ts`) cuts a floor's edge where a partner's
+edge lies along it without asking which side of the line each floor lies on. Floors that overlap
+by more than 1 cm² are lifted apart and are never partners, so only a smaller overlap reaches it:
+there a stretch of the outer rim both floors share is treated as a seam. Check the sides before
+cutting.
 
 ## Found while landing 1.68.0 (arc openings, arc rooms, telemetry; 2026-11-23)
 
