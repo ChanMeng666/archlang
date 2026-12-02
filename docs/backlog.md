@@ -2853,6 +2853,20 @@ The comments claim more than the code does at `src/registry.ts:86-88`, `src/ir.t
 `test/plugins.test.ts:173-175`; and the null / non-function wording at `src/evaluator.ts:63-64` is off.
 **Done when:** each comment states only the cases the code covers.
 
+## Review residue of the 2026-12-02 session (PRs #1107–#1110)
+
+### SR.46 · Playground E2E "the worker draws what the page draws, byte for byte" reads a UI class — `todo`
+
+PR #1109 run 46781841282, job "Playground E2E chromium 2/3": `playground/e2e/editing.spec.ts:238`,
+"townhouse: the worker's render is the page's", failed on the attempt and the retry, then passed on a
+rerun of the same commit (a docs-only diff; `main` green). The log already shows the one differing
+line: the root `<svg>` carried `class="pg-fade-in"` on one side and `class=""` on the other. That
+class is the preview's fade-in (`playground/src/preview.ts`, added on render and removed on
+`animationend`), and the test reads the live DOM (`.pz-stage svg` `outerHTML`), so it can catch the
+class mid-animation. Not a drawing difference.
+**Done when:** the comparison ignores the fade-in class (strip it, or wait for `animationend`) and
+still fails on any difference in the drawing itself (a red case with one changed drawing attribute).
+
 ## Test-programme findings (promo-credit programme, 2026-11-16)
 
 From `docs/plans/product-roadmap/2026-11-test-findings.md` (§ 3, § 4, § 5). RR.8 (2), the

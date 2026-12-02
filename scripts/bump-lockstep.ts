@@ -20,7 +20,7 @@
  * (`packages/mcp/test/lockstep.test.ts`, `editors/vscode/test/lockstep.test.ts`) stay the verifier.
  * Edits are text replacements, so every other byte of each manifest is untouched.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -130,6 +130,27 @@ export function pinLockstep(
   };
   lockEntry("packages/mcp", shim, "dependencies range");
   lockEntry("editors/vscode", undefined, "devDependencies range");
+  // The lock's own version and its root entry mirror the root `package.json` (bumped by hand
+  // before this runs), so `test/version-identity.test.ts` stays green after a release.
+  if (existsSync(resolve(root, "package.json"))) {
+    const rootVersion = (JSON.parse(read("package.json")) as { version?: string }).version;
+    if (rootVersion !== undefined) {
+      const top = /^( {2}"version": ")([^"]*)(")/m.exec(lock);
+      if (top && top[2] !== rootVersion) {
+        lock = lock.replace(/^( {2}"version": ")([^"]*)(")/m, `$1${rootVersion}$3`);
+        edits.push({ file: lockRel, field: "version", from: top[2]!, to: rootVersion });
+      }
+      const start = lock.indexOf(`\n    "": {`);
+      if (start < 0) throw new Error(`${lockRel}: root entry not found`);
+      const end = lock.indexOf("\n    }", start + 1);
+      const block = lock.slice(start, end);
+      const m = /("version": ")([^"]*)(")/.exec(block);
+      if (m && m[2] !== rootVersion) {
+        lock = lock.slice(0, start) + block.replace(/("version": ")([^"]*)(")/, `$1${rootVersion}$3`) + lock.slice(end);
+        edits.push({ file: lockRel, field: `"" version`, from: m[2]!, to: rootVersion });
+      }
+    }
+  }
   save(lockRel, lock);
   return edits;
 }

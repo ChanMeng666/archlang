@@ -31,10 +31,13 @@ you observed. Do NOT push anything — this command only verifies.
      `-- <core version>` to name one, `--dry-run` to preview, `--shim-version x.y.z` to override). It
      sets the shim's core range, the shim's version (patch + 1 when the range moves) and both
      `server.json` versions, the VS Code core range, and the matching `package-lock.json` workspace
-     entries (`packages/mcp` version and range, `editors/vscode` range; edited in place, no
-     `npm install`), printing each edit; it leaves the font pin
+     entries (`packages/mcp` version and range, `editors/vscode` range, and the lock's own `version`
+     and root `""` entry from the root `package.json`; edited in place, no `npm install`), printing
+     each edit; it leaves the font pin
      (`packages/font-cjk`'s own version), the extension's own version and the generated pins
-     (below) alone. Then run the lockstep tests, which stay the verifier. The bullets that follow say what
+     (below) alone; when the extension's own version moves, edit its `editors/vscode` lock entry by
+     hand, and when the 3D peer floor moves, its `packages/archlang-3d` lock entry. Then run the
+     lockstep tests and `test/version-identity.test.ts`, which stay the verifiers. The bullets that follow say what
      each pin is and why; the script replaces the hand edits, not the judgement about whether the
      extension needs a rebundle.
    - Root `package.json` `version` matches the newest `CHANGELOG.md` heading.
@@ -126,7 +129,7 @@ you observed. Do NOT push anything — this command only verifies.
    npm run build && npm run mcp:build:only
    node packages/mcp/scripts/check-dist-resources.mjs
    npm run vscode:build:only && npx vitest run editors/vscode  #allow-local-heavy release gate
-   npx vitest run packages/mcp/test/lockstep.test.ts  #allow-local-heavy release gate
+   npx vitest run packages/mcp/test/lockstep.test.ts test/version-identity.test.ts  #allow-local-heavy release gate
    ```
 
    When `packages/archlang-3d`'s version is new, also (the job runs the same; `--dir` is a new,
