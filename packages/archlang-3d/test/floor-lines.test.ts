@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh } from "../src/index.js";
 import { replayPayload } from "../src/node.js";
 import { featureEdges, flatLines, takesFlatLines } from "../src/replay/floor-lines.js";
+import { wallFaces, withFaces } from "../src/replay/wall-lines.js";
 import { EXAMPLES_LIST, WORLD } from "./corpus.js";
 
 const MM = 1000;
@@ -100,6 +101,40 @@ describe("flatLines", () => {
         const drawn = [fl.own, ...fl.shared.map((s) => s.positions)].flatMap(segs).reduce((a, s) => a + len(s), 0);
         expect(Math.abs(drawn - total), `${name} ${n.key}`).toBeLessThan(1);
       }
+    }
+  });
+
+  it("leaves out the sides two floors share once both stand, and keeps them before", () => {
+    // Drawn, the side faces under a seam leak through the floor seen at a grazing angle: a dotted
+    // line along the very seam the outline no longer draws (museum-wings' galleries and corridor).
+    const p = payloadOf(sourceOf("relational.arch"));
+    const fixes = wallFaces(p.nodes, takesFlatLines);
+    for (const key of ["L1/floor:living", "L1/floor:kitchen"]) {
+      const i = p.nodes.findIndex((n) => n.key === key);
+      const n = p.nodes[i];
+      if (!n) throw new Error(key);
+      expect(fixes[i]?.group, key).toBeGreaterThanOrEqual(0);
+      /** Triangles standing in the plane x = 5000 mm, over plan y in (0, 4000) mm. */
+      const onSeam = (mode: "joined" | "alone") => {
+        const { positions, indices } = withFaces(n, fixes[i], mode);
+        let count = 0;
+        for (let t = 0; t < indices.length; t += 3) {
+          const v = [0, 1, 2].map((k) => (indices[t + k] as number) * 3);
+          const xs = v.map((o) => positions[o] as number);
+          const ys = v.map((o) => positions[o + 1] as number);
+          const zs = v.map((o) => positions[o + 2] as number);
+          if (
+            xs.every((x) => x === 5000 * MM) &&
+            new Set(ys).size > 1 &&
+            Math.max(...zs) > 0 &&
+            Math.min(...zs) < 4000 * MM
+          )
+            count++;
+        }
+        return count;
+      };
+      expect(onSeam("joined"), key).toBe(0);
+      expect(onSeam("alone"), key).toBeGreaterThan(0);
     }
   });
 });

@@ -66,8 +66,8 @@ import { stripAt } from "./strip.js";
 import { paintStrip } from "./strip-dom.js";
 
 import { stateAt } from "./timeline.js";
-import { flatLines } from "./floor-lines.js";
-import { faceParts, joinedGroups, wallOutline } from "./wall-lines.js";
+import { flatLines, takesFlatLines } from "./floor-lines.js";
+import { faceParts, joinedGroups, wallFaces, wallOutline } from "./wall-lines.js";
 
 export type { ReplayNode, ReplayPayload } from "./payload.js";
 
@@ -279,10 +279,14 @@ export function mountReplay(
   // the inner ones where two prisms meet (`wallFaces`), which would leak along those seams. A line
   // where two nodes meet goes to the one raised last (`rank`, the build order).
   const rankOf = new Map(p.events.map((e) => [e.key, e.rank] as const));
-  const { faces, lines: outlines } = wallOutline(
+  const { faces: wallFixes, lines: outlines } = wallOutline(
     p.nodes,
     p.nodes.map((n) => rankOf.get(n.key) ?? 0),
   );
+  // The floors' and the site surfaces' sides where two meet are left out the same way: drawn, they
+  // leak through the floor seen at a grazing angle along the seam `flatLines` no longer outlines.
+  const flatFixes = wallFaces(p.nodes, takesFlatLines);
+  const faces = wallFixes.map((f, i) => f ?? flatFixes[i]);
   /**
    * The nodes whose faces meet another node's (`FaceFix`): until every node of its `group` stands
    * at full height its own faces there are drawn (`alone`, a closed solid by itself, as the replay
@@ -439,9 +443,13 @@ export function mountReplay(
       );
     }
     if (fix && fix.group >= 0) {
-      // A wall's or a column's faces where it meets another node (vertical, so never its cap),
-      // edgeless like its body; `draw` shows one of the two.
-      const colour = theme.colors[key] ?? theme.colors[n.kind] ?? furniture;
+      // A wall's, a column's, a floor's or a site surface's faces where it meets another node
+      // (vertical, so never its cap), edgeless like its body; `draw` shows one of the two.
+      const colour = n.finish
+        ? finishColour(n.finish, p.theme, THEMES.dark.colors.floor as string)
+        : n.colour
+          ? siteColour(n.colour, p.theme, THEMES.dark.colors.floor as string)
+          : (theme.colors[key] ?? theme.colors[n.kind] ?? furniture);
       patched.push({
         key: n.key,
         ...(parts.alone.length > 0 ? { alone: add(attr, parts.alone, colour, false, 1, true, false) } : {}),
