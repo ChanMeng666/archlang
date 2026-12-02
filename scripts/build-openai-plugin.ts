@@ -165,13 +165,13 @@ export function readZip(zip: Buffer): Map<string, Buffer> {
  * The proof: the entry list is exactly the four kinds of file the directory reads, and the two
  * files the ZIP rewrites say what they must. Throws on the first mismatch.
  *
- * Note: cliVersion parameter is kept for backward compatibility but unused since skills no longer
- * contain npx commands (removed for Claude/OpenAI plugin directory policies).
+ * cliVersion parameter pins npm install commands in skills. Even when skills reference the installed
+ * CLI rather than npx, the ZIP must carry pinned versions for directory submission.
  */
 export function checkOpenaiZip(
   entries: Map<string, Buffer>,
   version = coreVersion(),
-  _cliVersion = coreVersion(),
+  cliVersion = coreVersion(),
 ): void {
   const fail = (msg: string): never => {
     throw new Error(`prove-openai-plugin: ${msg}`);
@@ -202,13 +202,11 @@ export function checkOpenaiZip(
   for (const f of skillFiles()) {
     const skill = entries.get(f)!.toString("utf8");
     const source = bytes(`${PLUGIN_ROOT}/${f}`).toString("utf8");
-    // Skills match what the builder produces: pinSkill(plugin copy) pins npm install commands
-    const pinned = pinSkill(source, _cliVersion);
-    // Accept either pinned (what the builder writes) or unpinned (source, for benign tampering tests)
-    if (skill !== pinned && skill !== source)
-      fail(`${f} differs from its source skills/ file by more than the pinned CLI version`);
-    // No unpinned packages in the pinned version the builder should produce
-    if (new RegExp(UNPINNED_CLI.source).test(pinned) || new RegExp(UNPINNED_3D.source).test(pinned))
+    // Skills must match what the builder produces: pinSkill(plugin copy, cliVersion)
+    const pinned = pinSkill(source, cliVersion);
+    if (skill !== pinned) fail(`${f} differs from its source skills/ file by more than the pinned CLI version`);
+    // The ZIP entry itself must contain no unpinned package (test the actual entry, not the builder's template)
+    if (new RegExp(UNPINNED_CLI.source).test(skill) || new RegExp(UNPINNED_3D.source).test(skill))
       fail(`${f} still runs an unpinned package after pinning`);
   }
 }

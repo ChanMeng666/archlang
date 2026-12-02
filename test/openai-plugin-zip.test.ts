@@ -90,6 +90,11 @@ describe("OpenAI plugin ZIP", () => {
     expect(pinSkill("the ArchLang MCP tools when the CLI is not available", "9.9.9")).toBe(
       "the ArchLang MCP tools when the CLI is not available",
     );
+    // pinSkill pins npm install commands when present (proving the pinning is not vacuous)
+    expect(pinSkill("npm i -g @chanmeng666/archlang", "1.2.3")).toBe("npm i -g @chanmeng666/archlang@1.2.3");
+    expect(pinSkill("npx -y @chanmeng666/archlang-3d view", "1.0.0", "0.5.0")).toBe(
+      "npx -y @chanmeng666/archlang-3d@0.5.0 view",
+    );
   });
 
   it("every skill's 3D preview references the playground, with no archlang-3d npx invocations (directory policy)", () => {
@@ -134,11 +139,27 @@ describe("OpenAI plugin ZIP", () => {
         tamper((fs) => fs.map((x) => (x.name === "plugin.json" ? { ...x, data: read(PORTABLE_MANIFEST) } : x))),
       ),
     ).toThrow(/version/);
-    // a skill as the repository holds it (byte-identical since pinning is a no-op)
+    // a skill with unpinned npm install commands (should fail: tamper check requires pinned form)
     const skill = [...entries.keys()].find((n) => n.startsWith("skills/"))!;
-    expect(() =>
-      checkOpenaiZip(tamper((fs) => fs.map((x) => (x.name === skill ? { ...x, data: read(skill) } : x)))),
-    ).not.toThrow();
+    const unpinned = read(skill).toString("utf8"); // repository version without pinning
+    // If the repository skill contains "npm i -g @chanmeng666/archlang", it differs from pinned
+    if (/\bnpm i -g @chanmeng666\/archlang\b/.test(unpinned)) {
+      expect(() =>
+        checkOpenaiZip(tamper((fs) => fs.map((x) => (x.name === skill ? { ...x, data: read(skill) } : x)))),
+      ).toThrow(/differs from its source/);
+    }
+    // a skill tampered to contain unpinned commands (should fail: either as differs from source, or as unpinned package)
+    const tamperedUnpinned = entries
+      .get(skill)!
+      .toString("utf8")
+      .replace(/@chanmeng666\/archlang@[\d.]+/g, "@chanmeng666/archlang");
+    if (tamperedUnpinned !== entries.get(skill)!.toString("utf8")) {
+      expect(() =>
+        checkOpenaiZip(
+          tamper((fs) => fs.map((x) => (x.name === skill ? { ...x, data: Buffer.from(tamperedUnpinned, "utf8") } : x))),
+        ),
+      ).toThrow(/differs from its source|unpinned package/);
+    }
   });
 
   it("a named plugin version moves the listing", () => {

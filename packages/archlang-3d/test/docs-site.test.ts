@@ -113,7 +113,8 @@ describe("the /3d page's commands are the package's", () => {
  * `archlang-export`) mention 3D preview via the playground. The npx invocations for
  * `@chanmeng666/archlang-3d` were removed to satisfy Anthropic's Claude plugin directory policy
  * (which rejects "Runs an npx or uvx package"). The skills now direct users to the playground's
- * 3D view and GLB download instead.
+ * 3D view and GLB download instead, and must still use the iron-rule wording (PS-D11): "3D preview"
+ * not "3D model"/"3D render", with a disclaimer that it is "not a design or construction file".
  */
 describe.each(["archlang-brief-to-plan", "archlang-export"])("skills/%s/SKILL.md's 3D preview line", (name) => {
   const skill = read(`skills/${name}/SKILL.md`).replace(/\n[ \t]+/g, " ");
@@ -125,11 +126,21 @@ describe.each(["archlang-brief-to-plan", "archlang-export"])("skills/%s/SKILL.md
     expect(bullet).toMatch(/playground|archlang link/i);
   });
 
-  it("mentions 3D and GLB, without npx invocations (Claude plugin directory policy)", () => {
+  it("calls it a 3D preview, never a model or a render, and states the limits", () => {
+    expect(bullet).toContain("3D preview");
+    expect(bullet).not.toMatch(/3D (model|render)/i);
+    // The bullet or the skill must carry the iron-rule disclaimer (PS-D11)
+    const hasDisclaimer = /not a design or construction (file|document)/i.test(skill);
+    expect(hasDisclaimer, `${name} must state "not a design or construction file"`).toBe(true);
+  });
+
+  it("mentions 3D and GLB/playground, without npx invocations or forbidden terms (Claude plugin directory policy)", () => {
     expect(bullet).toContain("3D");
     // No npx invocations for archlang-3d (removed for Claude plugin directory policy)
     expect(skill).not.toMatch(/npx -y @chanmeng666\/archlang-3d/);
     expect(skill).not.toMatch(/npx (?!-y )\S*archlang/);
     expect(skill).not.toMatch(/npx -y archlang3d/);
+    // Never the forbidden terms (PS-D11)
+    expect(skill).not.toMatch(/\b(3D CAD|BIM|walkthroughs?|photo-?real\w*)\b/i);
   });
 });

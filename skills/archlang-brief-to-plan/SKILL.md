@@ -88,7 +88,8 @@ This skill is a workflow, not a language reference. The language is whatever `ar
   centreline figure. If a room has no `net_area_m2`, say its net area could not be computed.
 - Every lint warning still present, with the reason it stays.
 - A 3D preview, offered: `archlang link plan.arch` (or the MCP `link` tool) gives a playground URL
-  where the user switches the drawing to **3D** and can press Share → Download GLB.
+  where the user switches the drawing to **3D** and can press Share → Download GLB. The 3D preview
+  is not a design or construction file.
 
 ## When something goes wrong
 

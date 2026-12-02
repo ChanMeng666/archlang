@@ -49,7 +49,8 @@ flag; `archlang spec` describes the `paper` and `scale` statements.
 - The paper size and scale of the sheet, and whether you or `finish` chose them.
 - Any storey or input that failed, with its diagnostic.
 - A 3D preview, offered: the `link` tool's `playground` URL (or `archlang link plan.arch`) opens the
-  plan, where the user switches the drawing to **3D** and Share → Download GLB writes a GLB.
+  plan, where the user switches the drawing to **3D** and Share → Download GLB writes a GLB. The 3D
+  preview is not a design or construction file.
 
 ## When the CLI cannot run
 
