@@ -239,7 +239,11 @@ describe("a `door glazed_sliding`", () => {
     expect(doorNodes(sliding.mesh).map((n) => n.part)).toEqual([undefined]);
     expect(doorNodes(sliding.mesh).map(bodyMaterialName)).toEqual(["door"]);
     expect(glassy(sliding.mesh).filter((n) => n.kind === "door")).toEqual([]);
-    expect(glassy(glazed.mesh).filter((n) => n.kind === "door").map((n) => n.key)).toEqual(["L0/door:t:glass"]);
+    expect(
+      glassy(glazed.mesh)
+        .filter((n) => n.kind === "door")
+        .map((n) => n.key),
+    ).toEqual(["L0/door:t:glass"]);
     // Closed, whole-micrometre shells: one pane; two stiles, the meeting stile and two rails.
     const [pane, frame] = own;
     expect(pane!.shells).toHaveLength(1);
@@ -255,8 +259,7 @@ describe("a `door glazed_sliding`", () => {
     expect(across(pane!.shells[0]!)).toBe(16_000);
     expect(frame!.shells.map(across)).toEqual(Array(5).fill(across(leaf)));
     // Nothing else moves: every other node is `sliding`'s, and the ledger gains the one row.
-    const rest = (m: Mesh3D): string =>
-      JSON.stringify(m.nodes.filter((n) => !(n.kind === "door" && n.id === "t")));
+    const rest = (m: Mesh3D): string => JSON.stringify(m.nodes.filter((n) => !(n.kind === "door" && n.id === "t")));
     expect(rest(glazed.mesh)).toBe(rest(sliding.mesh));
     const extra = glazed.mesh.assumptions.filter(
       (a) => !sliding.mesh.assumptions.some((b) => JSON.stringify(a) === JSON.stringify(b)),
