@@ -61,6 +61,8 @@ export function bodyMaterialName(n: MeshNode): string {
   if (n.kind === "floor") return `floor:${FLOOR_FINISHES.find((f) => f === n.extras.finish) ?? "neutral"}`;
   if (n.kind === "wall" && n.part === "demolish") return "wall:demolish";
   if (n.kind === "window" && n.part && `window:${n.part}` in KIND_PALETTE) return `window:${n.part}`;
+  // A `glazed_sliding` door's frame and glass (card SR0b); a door's lining and casing are its oak.
+  if (n.kind === "door" && n.part && `door:${n.part}` in KIND_PALETTE) return `door:${n.part}`;
   // The trim and the balustrade (card RM8.6): a part with its own colour; any other part (a door's
   // lining and casing, a stair's stringers) is its kind's.
   if ((n.kind === "opening" || n.kind === "stair") && n.part && `${n.kind}:${n.part}` in KIND_PALETTE)

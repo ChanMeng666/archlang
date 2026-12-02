@@ -179,6 +179,8 @@ const THEMES = {
       door: "#7aa6c9",
       "window:frame": "#5d86a8",
       "window:glass": "#86c5ee",
+      "door:frame": "#5d86a8",
+      "door:glass": "#86c5ee",
       // The trim and the balustrade (card RM8.6): a reveal as its frame, a sill and a board as a
       // door, a cased opening's trim as a door, a handrail as a window frame.
       "window:reveal": "#5d86a8",
@@ -425,7 +427,8 @@ export function mountReplay(
     } else {
       // Every other node exactly as before the slots (normals computed, though never read); a
       // column's outline is `outlines`'.
-      const glass = key === "window:glass";
+      // A window's pane and a glazed door's panels (card SR0b).
+      const glass = key === "window:glass" || key === "door:glass";
       add(
         attr,
         n.indices,
