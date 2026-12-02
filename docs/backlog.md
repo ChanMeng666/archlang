@@ -2094,7 +2094,7 @@ Product-roadmap RM8.3 (PR #701) builds the rest of this item: each of the nine `
 ever pick a finish before building anything.
 
 - VA.4 · `--theme` on the CLI — done by #695 → archived (lab)
-- VA.5 · Shadows in the replay — done by #737 (RM8.8, baked contact shadows) → archived (lab)
+- VA.5 · Shadows in the replay — done by #737 (RM8.8, baked contact shadows) → archived (lab); removed on owner request (showcase-redesign SR0, PR #1118)
 
 ## Playground residue (public-surfaces cards P2 and P3, 2026-11-06)
 

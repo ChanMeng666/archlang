@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Breaking
+
+- The replay no longer draws contact shadows (owner request): the translucent bands along the foot
+  of every wall and round every standing piece of furniture read as hard-edged boxes in the 3D
+  preview. The ground plane stays. Removed with them: the exports `contactShadows`, `contactFade`,
+  `CONTACT_SHADOW`, `contactBandMm` and the types `ContactShadows`, `ShadowClass`, `ShadowLayer`;
+  `ReplayNode.band`, `ReplayNode.flat` and `ReplayPayload.shadows`; and the Mesh3D ledger row
+  `contact-shadows-viewer-only`, so every Mesh3D loses that one row and nothing else. The GLB, the
+  Scene3D and the event table are unchanged. The limits line (`PREVIEW_LIMITS`) now says only the
+  ground is the viewer's.
+
 ### Fixed
 
 - The 3D preview no longer draws a line across the floor where two rooms of one floor finish meet

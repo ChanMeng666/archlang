@@ -118,8 +118,7 @@ describe("browser safety", () => {
     });
     expect(out.errors).toEqual([]);
     // The replay's host needs no mesh stage: not the T0 generators (or their earcut), not the
-    // builder, not the site code that reads the core. The contact shadows read the Mesh3D's ledger
-    // instead (`payload.ts`, review S5 of PR #737).
+    // builder, not the site code that reads the core.
     const inputs = Object.keys(out.metafile?.inputs ?? {});
     expect(inputs.length).toBeGreaterThan(10);
     expect(

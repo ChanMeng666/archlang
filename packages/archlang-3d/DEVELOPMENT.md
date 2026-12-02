@@ -62,15 +62,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   the ones two pieces share: inside one node always, between nodes once the nodes meeting there are
   all up, so every frame of the rise is closed; pure, browser-safe), `floor-lines.ts` (the floors' and
   site surfaces' outlines, without the seam where two of one finish meet at one height, drawn until
-  both stand; their shared sides are left out by `wallFaces` too; every other node keeps three.js's `EdgesGeometry`), `shadows.ts` (the soft contact shadows, card RM8.8: bands along
-  the outline of each storey's wall and column feet with a 16-gon fan at each outside corner and a
-  mitre at each joint flatter than 30° (a curved wall), up each sharper inside corner, round each
-  standing piece of furniture (a rug only receives), beside each fence run and round each stair's
-  stringers; each on the highest receiving face under it, looked up through a grid; baked once at
-  mount from the nodes, pure, integer µm, at most three buffers a storey; the viewer's only,
-  ledgered `contact-shadows-viewer-only`; its frame cost is measured, alone, by
-  `e2e/frame-budget.e2e.ts`), `camera.ts` (the end camera and the stops, and the free
-  camera's presets and limits, `presetCamera`, all pure), `view-dom.ts` (the presets', Reset's and
+  both stand; their shared sides are left out by `wallFaces` too; every other node keeps three.js's `EdgesGeometry`), `camera.ts`
+  (the end camera and the stops, and the free camera's presets and limits, `presetCamera`, all pure), `view-dom.ts` (the presets', Reset's and
   the storeys' buttons, `viewToolbar`), `viewer.ts` (the HTML's host:
   `__seek`/`__frameHash`), `viewer-bundle.ts` (`viewer.ts` plus three.js as one script), `html.ts`
   (one offline file), `video.ts` (Playwright's Chromium on SwiftShader + ffmpeg; `supersample`, off

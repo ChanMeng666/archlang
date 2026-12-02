@@ -1,5 +1,5 @@
 /**
- * A bare host page's script for `e2e/frame-budget.e2e.ts` (card RM8.8): `mountReplay` on a canvas,
+ * A bare host page's script for `e2e/frame-budget.e2e.ts`: `mountReplay` on a canvas,
  * and two timers the test reads. A measurement only: nothing a replay draws reads these times.
  * Bundled with three.js by `bundleViewer`, as the replay HTML's own script is.
  */
