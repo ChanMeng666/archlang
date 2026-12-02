@@ -164,11 +164,14 @@ export function readZip(zip: Buffer): Map<string, Buffer> {
 /**
  * The proof: the entry list is exactly the four kinds of file the directory reads, and the two
  * files the ZIP rewrites say what they must. Throws on the first mismatch.
+ *
+ * Note: cliVersion parameter is kept for backward compatibility but unused since skills no longer
+ * contain npx commands (removed for Claude/OpenAI plugin directory policies).
  */
 export function checkOpenaiZip(
   entries: Map<string, Buffer>,
   version = coreVersion(),
-  cliVersion = coreVersion(),
+  _cliVersion = coreVersion(),
 ): void {
   const fail = (msg: string): never => {
     throw new Error(`prove-openai-plugin: ${msg}`);
@@ -198,9 +201,10 @@ export function checkOpenaiZip(
   if (!entries.get("assets/icon.png")!.equals(bytes(ICON_SOURCE))) fail("assets/icon.png is not the plugin icon");
   for (const f of skillFiles()) {
     const skill = entries.get(f)!.toString("utf8");
-    if (skill !== pinSkill(bytes(f).toString("utf8"), cliVersion))
-      fail(`${f} differs from its source skills/ file by more than the pinned CLI version`);
-    if (!skill.includes(`@chanmeng666/archlang@${cliVersion}`)) fail(`${f} names no pinned CLI`);
+    const source = bytes(f).toString("utf8");
+    // Skills are now byte-identical to source (no npx commands to pin per Claude plugin directory policy)
+    if (skill !== source) fail(`${f} differs from its source skills/ file`);
+    // No unpinned packages (removed for Claude/OpenAI plugin directory policies)
     if (new RegExp(UNPINNED_CLI.source).test(skill) || new RegExp(UNPINNED_3D.source).test(skill))
       fail(`${f} still runs an unpinned package`);
   }

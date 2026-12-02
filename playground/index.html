@@ -27,7 +27,7 @@
          hidden until the app's own is compiled. (The a11y switch is not persisted.) Without
          JavaScript neither runs, and the page shows the built-in drawing in view mode. -->
     <script>
-      (function () {
+      (() => {
         var root = document.documentElement;
         var hash = location.hash;
         root.dataset.mode = /(?:^#|&)edit(?:&|$)/.test(hash) ? "edit" : "view";
