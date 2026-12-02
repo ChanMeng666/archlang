@@ -10,12 +10,21 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { srcFromHash } from "../../playground/src/share.js";
-import { examplePageUrl, previewLines, ROOT, readExampleRows, threeDAssets, VIEW3D_PARAM } from "./fixtures.js";
+import {
+  examplePageUrl,
+  previewLines,
+  ROOT,
+  readExampleRows,
+  standaloneFile,
+  threeDAssets,
+  VIEW3D_PARAM,
+} from "./fixtures.js";
 
 const ASSETS = threeDAssets(ROOT);
 /** The plans with a static playground page: EXAMPLE_ROWS, as gen-static.mjs reads it. */
 const PUBLISHED = new Set(readExampleRows(ROOT).map((r: { name: string }) => r.name));
-const source = (name: string) => readFileSync(join(ROOT, "examples", `${name}.arch`), "utf8").replace(/\r\n/g, "\n");
+/** The source a plan's playground link carries: its file, or a showcase plan's import-free twin (card SR2). */
+const source = (name: string) => readFileSync(join(ROOT, standaloneFile(ROOT, name)), "utf8").replace(/\r\n/g, "\n");
 
 test.describe("the /3d page", () => {
   test("carries the package's two lines", async ({ page }) => {

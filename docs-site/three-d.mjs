@@ -108,9 +108,12 @@ export function threeDAssets(repo) {
     const poster = a.posters.find((p) => p.file === "poster");
     if (!poster) throw new Error(`three-d: ${a.name} has no \`poster\` in ${MANIFEST}`);
     if (a.source.external) throw new Error(`three-d: ${a.name}'s source is outside the repository`);
-    const example = /^examples\/([a-z0-9-]+)\.arch$/.exec(a.source.path)?.[1];
+    // A top-level example or a showcase plan (`examples/showcase/`, card SR2), named by its basename.
+    const example = /^examples\/(?:showcase\/)?([a-z0-9-]+)\.arch$/.exec(a.source.path)?.[1];
     if (example !== a.name)
-      throw new Error(`three-d: ${a.name}'s source ${a.source.path} is not examples/${a.name}.arch`);
+      throw new Error(
+        `three-d: ${a.name}'s source ${a.source.path} is not examples/${a.name}.arch or examples/showcase/${a.name}.arch`,
+      );
     // A plan generated with `video: false` (the gallery's) has a poster and a GLB but no replay.
     const mp4s = a.files.filter((f) => f.path.endsWith(".mp4"));
     if (mp4s.length > 1) throw new Error(`three-d: ${a.name} lists ${mp4s.length} .mp4 files in ${MANIFEST}`);

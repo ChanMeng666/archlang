@@ -1,0 +1,41 @@
+# Bathroom kit: the fitted wet rooms, as components.
+#
+#   import "lib/bathrooms.arch": bathroom, ensuite
+#   place bathroom(2600, 1700) as bath_fit at (x, y)
+#
+# A component here is the FIT-OUT of a room, not the room: the plan that places it owns the
+# rooms and derives the walls (`walls from rooms` reads only the rooms its own group declares,
+# never a placed instance's). So each part is authored in its own coordinates from (0,0) = the
+# room's inner top-left corner (the inner wall faces), sized by the room's CLEAR width `w` and
+# depth `d`, and placed by the plan at that corner.
+#
+# Every wet room in the kit keeps its plumbing on ONE wall, the far one (local y = d), and is
+# entered from the near side. Two wet rooms back to back therefore pair by reflection: place one
+# as drawn and the other `mirror y` against it, and both runs land on the shared wet wall.
+plan "Bathroom kit" {
+  units mm
+
+  # Shared catalogue sizes (a module's own `let`s are visible to its components).
+  let TUB_L = 1700
+  let TUB_D = 700
+  let WC_W = 400
+  let WC_D = 700
+  let SHOWER = 900
+
+  # Family bathroom: a bath on the wet wall, the WC beside it, a basin on the right-hand wall.
+  # Entered through the near wall at the left, so the door's swing stays clear of every piece.
+  component bathroom(w, d) {
+    furniture bathtub at (w - TUB_L, d - TUB_D) size TUB_L x TUB_D rotate 180
+    furniture wc at (300, d - WC_D) size WC_W x WC_D rotate 180
+    furniture basin at (w - 450, 150) size 450x600 rotate 90
+    furniture towel_rail at (0, 1000) size 100x500 rotate 270
+  }
+
+  # Ensuite: a walk-in shower in the wet-wall corner, the WC beside it, a basin on the side wall.
+  # Entered through the left-hand wall near the front, the way an ensuite opens off a bedroom.
+  component ensuite(w, d) {
+    furniture shower at (w - SHOWER, d - SHOWER) size SHOWER x SHOWER
+    furniture wc at (w - SHOWER - 250 - WC_W, d - WC_D) size WC_W x WC_D rotate 180
+    furniture basin at (w - 450, 100) size 450x600 rotate 90
+  }
+}

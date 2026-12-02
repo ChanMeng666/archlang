@@ -104,7 +104,8 @@ describe("the plans come from the 3D manifest", () => {
         expect(route, a.name).toMatch(/^\/3d\//);
         expect(existsSync(join("docs-site/public", route)), `${a.name}: ${route}`).toBe(true);
       }
-      expect(a.source).toBe(`examples/${a.name}.arch`);
+      // A top-level example, or a plan of the showcase set (card SR2).
+      expect([`examples/${a.name}.arch`, `examples/showcase/${a.name}.arch`]).toContain(a.source);
       expect(existsSync(a.source)).toBe(true);
       expect(a.glb.doors).toBe("closed");
     }

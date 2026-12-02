@@ -30,11 +30,13 @@ const constructs = (await import("../playground/scripts/plan-constructs.mjs")) a
 // @ts-expect-error — the root typecheck has no allowJs, so it has no declarations for it.
 const rowsModule = (await import("../playground/scripts/example-rows.mjs")) as {
   readExampleRows(repo: string): Array<{ name: string }>;
+  standaloneFile(repo: string, name: string): string;
 };
 
 const REFERENCE = "docs/language-reference.md";
 const rows = rowsModule.readExampleRows(".");
-const astOf = (name: string) => compile(readFileSync(join("examples", `${name}.arch`), "utf8")).ast;
+// A row's plan as gen-static.mjs compiles it: a top-level example or a showcase plan (card SR2).
+const astOf = (name: string) => compile(readFileSync(rowsModule.standaloneFile(".", name), "utf8")).ast;
 
 /**
  * VitePress's own heading slug function, out of its built node bundle: the three character classes

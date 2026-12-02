@@ -18,9 +18,80 @@
  * same function.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { PLAYGROUND_ORIGIN } from "../../scripts/gen-permalink.mjs";
+
+/**
+ * The showcase set (showcase-redesign ruling SR-D2): the plans the public surfaces show, beside the
+ * top-level `examples/*.arch` test corpus. Flat like `examples/` itself, so one non-recursive
+ * listing reads it and its component library stays a subdirectory (`lib/`), as `examples/lib/` does.
+ */
+export const SHOWCASE_DIR = "examples/showcase";
+
+/**
+ * `<name>.inline.arch` beside `<name>.arch` is that plan's import-free twin: the same drawing with
+ * its `import`ed components pasted in, which is what a host without a World (the playground, the
+ * docs widgets, a `#z=` link) compiles. `test/showcase-coverage.test.ts` holds the twin to that.
+ */
+export const TWIN_SUFFIX = ".inline";
+
+/** A dotted basename (`drafting-sheets.mono`) is a variant of the plan named before its first dot. */
+export const isVariant = (name) => name.includes(".");
+
+const archNames = (dir) =>
+  readdirSync(dir)
+    .filter((f) => f.endsWith(".arch") && statSync(join(dir, f)).isFile())
+    .map((f) => f.slice(0, -".arch".length))
+    .sort();
+
+/**
+ * The showcase plans of the checkout at `repo`, by basename, sorted: every `examples/showcase/*.arch`
+ * but the import-free twins, theme variants included. Throws when one shares a basename with a
+ * top-level example, since every host keys a plan by its basename alone.
+ *
+ * @param {string} repo
+ * @returns {string[]}
+ */
+export function showcaseNames(repo) {
+  const top = new Set(archNames(join(repo, "examples")));
+  const names = archNames(join(repo, SHOWCASE_DIR)).filter((n) => !n.endsWith(TWIN_SUFFIX));
+  const clash = names.filter((n) => top.has(n));
+  if (clash.length > 0) {
+    throw new Error(`${SHOWCASE_DIR}: ${clash.join(", ")} shares a basename with a top-level example.`);
+  }
+  return names;
+}
+
+/**
+ * Where the plan `name` lives, repo-relative: `examples/<name>.arch`, else
+ * `examples/showcase/<name>.arch`. Throws when neither exists.
+ *
+ * @param {string} repo
+ * @param {string} name
+ * @returns {string}
+ */
+export function exampleFile(repo, name) {
+  for (const dir of ["examples", SHOWCASE_DIR]) {
+    const rel = `${dir}/${name}.arch`;
+    if (existsSync(join(repo, rel))) return rel;
+  }
+  throw new Error(`no examples/${name}.arch or ${SHOWCASE_DIR}/${name}.arch`);
+}
+
+/**
+ * The file a host without a World compiles for the plan `name`: its import-free twin when it has
+ * one ({@link TWIN_SUFFIX}), else {@link exampleFile}.
+ *
+ * @param {string} repo
+ * @param {string} name
+ * @returns {string}
+ */
+export function standaloneFile(repo, name) {
+  const file = exampleFile(repo, name);
+  const twin = file.replace(/\.arch$/, `${TWIN_SUFFIX}.arch`);
+  return existsSync(join(repo, twin)) ? twin : file;
+}
 
 /** @typedef {{ name: string, label: string, group: string, blurb: string }} ExampleRow */
 

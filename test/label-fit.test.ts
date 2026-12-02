@@ -386,6 +386,28 @@ const MOVED = [
   "examples/corner-cafe.arch",
   // RM8.5's showcase plan (a subdirectory, so the walk reaches it and the example samplers do not).
   "examples/showcase/garden-courtyard.arch",
+  // The showcase set (card SR2): every plan of it the pass shrinks a label in, each label one the
+  // rule reports with the pass off (the loop below holds that); first-room, kit-of-parts (and its
+  // twin) and the lib/ modules move nothing.
+  "examples/showcase/cafe-bakery.arch",
+  "examples/showcase/city-apartment.arch",
+  "examples/showcase/courtyard-home.arch",
+  "examples/showcase/drafting-sheets.arch",
+  "examples/showcase/drafting-sheets.blueprint.arch",
+  "examples/showcase/drafting-sheets.dark.arch",
+  "examples/showcase/drafting-sheets.materials.arch",
+  "examples/showcase/drafting-sheets.mono.arch",
+  "examples/showcase/drafting-sheets.presentation.arch",
+  "examples/showcase/drafting-sheets.rendered.arch",
+  "examples/showcase/drafting-sheets.theme-from.arch",
+  "examples/showcase/drafting-sheets.theme-override.arch",
+  "examples/showcase/garden-cottage.arch",
+  "examples/showcase/health-centre.arch",
+  "examples/showcase/library-pavilion.arch",
+  "examples/showcase/renovation.arch",
+  "examples/showcase/riverside-house.arch",
+  "examples/showcase/row-houses.arch",
+  "examples/showcase/studio-office.arch",
   "test/fixtures/chain30.arch",
   // The label-crowding witness: the pass shrinks the label of every room on its north strip (seven).
   "test/fixtures/dense-office.arch",

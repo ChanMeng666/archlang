@@ -20,10 +20,11 @@
  *   that premise, over every `.arch` and Markdown file the repository ships, so the law cannot pass
  *   because a plan stopped being in its corpus; "ships" means tracked by git, or untracked and not
  *   ignored, `test/helpers/shipped-sources.ts`, so gitignored local output is never read). The one
- *   exception is the closed list `SHOWCASE_PLANS` (`test/helpers/showcase-plans.ts`, card RM8.5):
- *   plans under `examples/showcase/` that show the new families on purpose. They are never rows
- *   (the rows are the top-level examples), so the law's statement, rows and baseline are unchanged;
- *   only the premise's coverage narrows, by exactly that list.
+ *   exception is `SHOWCASE_PLANS` (`test/helpers/showcase-plans.ts`, card RM8.5; since card SR2
+ *   every `.arch` under `examples/showcase/`, derived from the directory): plans that show the new
+ *   families on purpose. They are never rows (the rows are the top-level examples), so the law's
+ *   statement, rows and baseline are unchanged; only the premise's coverage narrows, by exactly
+ *   that directory.
  * - `inline:families-before-legend` — every family that existed before the tranche on one sheet,
  *   with its legend: the legend lists fixture rows in `FIXTURE_FAMILIES` order, so a family slotted
  *   in rather than appended would move this row.
@@ -185,19 +186,27 @@ suite("visual-assets families — byte-identity law", () => {
     const words = new RegExp(`\\bfurniture\\s+(?:id=(?:"[^"]*"|\\S+)\\s+)?(${NEW_WORDS.join("|")})\\b`);
     expect(words.test("furniture id=lamp1 floor_lamp at (0,0)"), "the guard sees the id= form").toBe(true);
     expect(words.test("furniture palm at (0,0)"), "the guard sees the bare form").toBe(true);
-    // The showcase plans (RM8.5) name new words on purpose and are the only files skipped: a closed,
-    // sorted list, each under `examples/showcase/` (so never one of the law's rows, which are the
-    // top-level examples), each present and each naming a new word, or the exemption is not needed.
+    // The showcase plans (RM8.5) name new words on purpose and are the only files skipped: since
+    // card SR2 the whole `examples/showcase/` directory, derived from it (sorted, each under it, so
+    // never one of the law's rows, which are the top-level examples). One plan of it naming no new
+    // word is no longer a reason to drop it (it shows other families); the set as a whole must name
+    // one, or the exemption is not needed.
+    expect(SHOWCASE_PLANS.length).toBeGreaterThan(0);
     expect([...SHOWCASE_PLANS].sort()).toEqual(SHOWCASE_PLANS);
     expect(new Set(SHOWCASE_PLANS).size).toBe(SHOWCASE_PLANS.length);
     for (const p of SHOWCASE_PLANS) {
-      expect(p, "a showcase plan lives under examples/showcase/").toMatch(/^examples\/showcase\/[^/]+\.arch$/);
+      expect(p, "a showcase plan lives under examples/showcase/").toMatch(
+        /^examples\/showcase\/(?:[^/]+\/)*[^/]+\.arch$/,
+      );
       expect(
         ROWS.map((r) => r.name),
         "a showcase plan is never a row of the law",
       ).not.toContain(p);
-      expect(words.test(readFileSync(join(ROOT, p), "utf8")), `${p} names a new word`).toBe(true);
     }
+    expect(
+      SHOWCASE_PLANS.some((p) => words.test(readFileSync(join(ROOT, p), "utf8"))),
+      "the showcase set names a new word",
+    ).toBe(true);
     const users: string[] = [];
     const dirs = [
       "examples",
