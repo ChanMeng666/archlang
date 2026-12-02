@@ -2,7 +2,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, legendEntries, roomSchedule, toDxf } from "../src/index.js";
 import { renderAscii } from "../src/backends/ascii.js";
@@ -90,10 +90,16 @@ describe("sheet tables — a plan that opts out is byte-identical", () => {
     // picture rather than merely permitted. A multi-storey plan pages, so accept either
     // the flat golden or the per-level ones.
     const goldens = new Set(readdirSync(join(__dirname, "__goldens__")));
+    // A plan of the showcase set (`examples/showcase/`, card SR2) without a golden has its sheet
+    // pinned byte for byte instead: its row in the clause-order law digests every page's SVG
+    // (`surfaceDigest`, test/helpers/clause-order-law.ts), tables included.
+    const clauseLaw = readFileSync(join(__dirname, "clause-order-byte-identity.test.ts"), "utf8");
     for (const f of opted) {
       const stem = basename(f);
       const covered = goldens.has(`${stem}.png`) || [...goldens].some((g) => g.startsWith(`${stem}.L`));
-      expect(covered, `${stem} opts into schedule/legend but has no visual golden`).toBe(true);
+      const rel = relative(join(__dirname, ".."), f).split(sep).join("/");
+      const digested = rel.startsWith("examples/showcase/") && clauseLaw.includes(`"${rel}",`);
+      expect(covered || digested, `${stem} opts into schedule/legend but has no visual golden`).toBe(true);
     }
   });
 

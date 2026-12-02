@@ -440,9 +440,13 @@ export const EXAMPLE_GROUPS: readonly ExampleGroup[] = (() => {
   return groups;
 })();
 
-/** Flat label → source map (insertion order = gallery order), for lookup by a card's label. */
+/**
+ * Flat label → source map (insertion order = gallery order), for lookup by a card's label. Only
+ * the presets whose source is in this module: a showcase plan's loads on request
+ * ({@link exampleSource}), and an empty string here would open an empty plan in its place.
+ */
 export const EXAMPLES: Record<string, string> = Object.fromEntries(
-  EXAMPLE_GROUPS.flatMap((g) => g.items.map((i) => [i.label, i.source])),
+  EXAMPLE_GROUPS.flatMap((g) => g.items.filter((i) => SOURCES[i.name] !== undefined).map((i) => [i.label, i.source])),
 );
 
 /** The `examples/` basename whose source is exactly `src`, if `src` is an unedited preset. */
@@ -450,7 +454,11 @@ export function exampleNameFor(src: string): string | undefined {
   // The editor holds `\n` line ends whatever the checkout's were, so compare on those.
   const lf = (s: string) => s.replace(/\r\n?/g, "\n");
   const want = lf(src);
-  for (const [name] of EXAMPLE_ROWS) if (lf(SOURCES[name] ?? LOADED[name] ?? "") === want) return name;
+  for (const [name] of EXAMPLE_ROWS) {
+    // A showcase plan not loaded yet has no text to match, so it matches nothing (not even "").
+    const known = SOURCES[name] ?? LOADED[name];
+    if (known !== undefined && lf(known) === want) return name;
+  }
   return undefined;
 }
 

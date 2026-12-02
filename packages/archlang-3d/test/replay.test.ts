@@ -491,6 +491,12 @@ describe("replay HTML", () => {
     // where every plan is refused fails instead of passing on nothing.
     let checked = 0;
     const refused: string[] = [];
+    // A known defect, each with its card, closed both ways (it must still warn): the showcase set's
+    // library pavilion (card SR2), whose round reading room and the arc-edged rooms against it
+    // overlap in 3D, card SR8.1 (finding SR7.27). The set publishes it in 2D only until then.
+    const KNOWN: Record<string, string> = {
+      "showcase/library-pavilion.arch": "W3D_FLOOR_OVERLAP (SR8.1)",
+    };
     for (const [name, src] of Object.entries(EXAMPLE_FILES)) {
       const r = adaptPlan(src, { world: WORLD });
       if (!r.ok) {
@@ -498,6 +504,13 @@ describe("replay HTML", () => {
         continue;
       }
       checked++;
+      if (name in KNOWN) {
+        expect(
+          r.warnings.map((w) => w.code),
+          `${name}: fixed? remove it from KNOWN`,
+        ).toContain("W3D_FLOOR_OVERLAP");
+        continue;
+      }
       expect(
         r.warnings.map((w) => w.code),
         name,

@@ -133,16 +133,16 @@ sheet.
 
 _A three-bedroom bungalow issued as a full A3 sheet, then restyled._
 
-The variants beside the file differ from it only in their `theme` line, or in their wall
+Eight variant files beside it differ from it only in their `theme` line, or in their wall
 materials:
-[blueprint](/examples/drafting-sheets.blueprint.svg),
-[mono](/examples/drafting-sheets.mono.svg),
-[dark](/examples/drafting-sheets.dark.svg),
-[presentation](/examples/drafting-sheets.presentation.svg),
-[rendered](/examples/drafting-sheets.rendered.svg),
-[`theme from` a colour](/examples/drafting-sheets.theme-from.svg),
-[a `theme` with its own overrides](/examples/drafting-sheets.theme-override.svg) and
-[wall materials](/examples/drafting-sheets.materials.svg).
+[blueprint](https://github.com/chanmeng666/archlang/blob/main/examples/showcase/drafting-sheets.blueprint.arch),
+[mono](https://github.com/chanmeng666/archlang/blob/main/examples/showcase/drafting-sheets.mono.arch),
+[dark](https://github.com/chanmeng666/archlang/blob/main/examples/showcase/drafting-sheets.dark.arch),
+[presentation](https://github.com/chanmeng666/archlang/blob/main/examples/showcase/drafting-sheets.presentation.arch),
+[rendered](https://github.com/chanmeng666/archlang/blob/main/examples/showcase/drafting-sheets.rendered.arch),
+[`theme from` a colour](https://github.com/chanmeng666/archlang/blob/main/examples/showcase/drafting-sheets.theme-from.arch),
+[a `theme` with its own overrides](https://github.com/chanmeng666/archlang/blob/main/examples/showcase/drafting-sheets.theme-override.arch) and
+[wall materials](https://github.com/chanmeng666/archlang/blob/main/examples/showcase/drafting-sheets.materials.arch).
 
 <ArchLive :src="EXAMPLES['drafting-sheets']" page="drafting-sheets" :rows="20" />
 
