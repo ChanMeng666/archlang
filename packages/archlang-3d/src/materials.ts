@@ -91,10 +91,12 @@ export const STAIR_RAIL_MATERIAL = "wood_dark" satisfies Exclude<MaterialSlot, "
 const DOOR_OAK = m("#c2a27e", 0.7);
 /** A window frame's dark bronze: its frame, and the reveal lining that continues it (card RM8.6). */
 const FRAME_BRONZE = m("#55534f", 0.5);
+/** Pale glass: a window's pane and a glazed door's panels (card SR0b). */
+const GLASS = m("#bcd6e0", 0.05, 0, 0.4);
 
 /**
  * The building's own materials (visual-assets V9), by Mesh3D kind, and `<kind>:<part>` where a
- * part differs (a window's frame and glass, a demolished wall's ghost): the light replay's colours
+ * part differs (a window's or a glazed door's frame and glass, a demolished wall's ghost): the light replay's colours
  * and, through `linearRgb`, the GLB's. Soft daylight on a refined model: warm-white walls on a
  * warm-grey concrete slab, oak doors, slim dark-bronze window frames, pale glass. A floor takes its
  * finish's colour (`FINISH_PALETTE`), never a kind colour.
@@ -105,7 +107,10 @@ export const KIND_PALETTE = {
   wall: m("#f2f0eb", 0.9),
   door: DOOR_OAK,
   "window:frame": FRAME_BRONZE,
-  "window:glass": m("#bcd6e0", 0.05, 0, 0.4),
+  "window:glass": GLASS,
+  // A `glazed_sliding` door's frame and glass (card SR0b): the windows' own bronze and glass.
+  "door:frame": FRAME_BRONZE,
+  "door:glass": GLASS,
   // The trim (card RM8.6): a window's reveal in its frame's bronze, its exterior sill in the pale
   // stone and its interior board in the oak of the palette; a cased opening's lining and casing in
   // the doors' oak (a door's own lining and casing are `door`). Drafting defaults, ledgered once per
@@ -126,6 +131,13 @@ export const KIND_PALETTE = {
 } as const satisfies Readonly<Record<string, SlotMaterial>>;
 
 export type KindMaterial = keyof typeof KIND_PALETTE;
+
+/**
+ * The glass among {@link KIND_PALETTE}'s entries: a window's pane and a glazed door's lites (card
+ * SR0b). The replay draws a node keyed by one of these translucent and edgeless (`mount.ts`), the
+ * GLB in its alpha (`BLEND`).
+ */
+export const GLASS_KEYS: ReadonlySet<KindMaterial> = new Set<KindMaterial>(["window:glass", "door:glass"]);
 
 /**
  * What each trim part (card RM8.6) is built in, as the ledger records it (`trim-material-default`,

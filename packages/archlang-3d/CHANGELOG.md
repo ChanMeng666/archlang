@@ -15,6 +15,14 @@
 
 ### Fixed
 
+- A `door glazed_sliding` is now built in glass, as the plan draws it: each leaf is a 40 mm frame
+  the leaf's depth (stiles, rails and a meeting stile where its two panels meet; the windows' frame
+  width) round two 16 mm glass lites (the windows' pane), every piece meeting the next face to face,
+  written as `door:<id>:frame` (in the windows' bronze) and `door:<id>:glass` (translucent, in the
+  windows' glass), and ledgered `door-glazed-frame-default`. It was built
+  as a plain `sliding` door's opaque oak panel, so a glass slider read as a solid door in the 3D
+  preview and the GLB. The GLB gains the materials `door:glass` and `door:frame` where such a door
+  exists. Every other door, and every plan without this kind, builds byte for byte as before.
 - The 3D preview no longer draws a line across the floor where two rooms of one floor finish meet
   with no wall between them (an `open between`, a doorway): each room's floor outlined its whole
   rim, so the seam showed in line with the walls it continues (relational's living room and

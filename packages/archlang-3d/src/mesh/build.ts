@@ -27,7 +27,11 @@
  *   leaf (or a pre-A7 Scene3D leaf without its open tip) keeps its closed panel, ledgered. The 3D
  *   leaf is a fixed 40 mm (at most half the leaf) where the core draws max(40 mm, 2 pens) capped at
  *   6 % of the width, so the two slabs can differ by a few mm in thickness; both share the hinge
- *   edge on the open radius and lie inside the one sector (not a misalignment). Its trim (card
+ *   edge on the open radius and lie inside the one sector (not a misalignment). A `glazed_sliding`
+ *   door's panel, which the core draws in glass, is a 40 mm frame the leaf's depth (stiles, rails
+ *   between them and a meeting stile where its two panels meet, `door:<id>:frame`) round two
+ *   16 mm glass lites (`door:<id>:glass`), every piece meeting the next face to face (card SR0b,
+ *   ledgered `door-glazed-frame-default`). Its trim (card
  *   RM8.6, `openings.ts`): a lining on the jambs and head in two halves either side of the leaf's
  *   slot (`door:<id>:lining`) and a casing on each face (`door:<id>:casing`); a cased `opening` gets
  *   the same, its lining whole;
@@ -93,6 +97,10 @@ export const LEAF_MM = 40;
 export const GLASS_MM = 16;
 export const FRAME_WIDTH_MM = 40;
 export const FRAME_DEPTH_MM = 60;
+/** A `glazed_sliding` door's frame member, face width (mm): the window frame's 40 (card SR0b). Its
+ *  depth is the leaf's (`LEAF_MM`), so the frame sits in the lining's slot; ledgered
+ *  `door-glazed-frame-default` with `GLASS_MM`'s pane. */
+export const GLAZED_FRAME_MM = FRAME_WIDTH_MM;
 export const FURNITURE_DEFAULT_MM = 750;
 
 /**
@@ -804,12 +812,68 @@ function levelNodes(
         });
       }
       const leaves = o.leaves ?? [[j0, j1]];
+      const closed = { ...extras, door_kind: o.doorKind ?? "hinged", pose: "closed" };
+      if (o.doorKind === "glazed_sliding") {
+        // The core draws this kind's two panels in glass (`door-panels.ts`): each leaf is glazed in
+        // a slim frame, never an opaque slab (card SR0b). The frame is the leaf's depth, so it
+        // stays in the lining's slot: a stile at each jamb, full height; a bottom and a top rail
+        // between them; a meeting stile at the leaf's middle (where the two panels meet), between
+        // the rails. Each of the two lites fills its opening in the frame. Every piece meets the
+        // next face to face and none overlaps another, so no joint draws a line through a member.
+        // Ledgered per door.
+        const z1 = e + head;
+        const fw = GLAZED_FRAME_MM * MM;
+        const depth = LEAF_MM * MM;
+        const mid = (h: Pt, f: Pt): Pt => [Math.round((h[0] + f[0]) / 2), Math.round((h[1] + f[1]) / 2)];
+        node(
+          "door",
+          o.id,
+          i,
+          leaves.flatMap(([h, f]) => {
+            const m = mid(h, f);
+            return [
+              prism(slab2d(along(h, f, fw), along(m, h, fw), GLASS_MM * MM), z0 + fw, z1 - fw),
+              prism(slab2d(along(m, f, fw), along(f, h, fw), GLASS_MM * MM), z0 + fw, z1 - fw),
+            ];
+          }),
+          closed,
+          "glass",
+        );
+        node(
+          "door",
+          o.id,
+          i,
+          leaves.flatMap(([h, f]) => {
+            const m = mid(h, f);
+            const a = along(h, f, fw);
+            const b = along(f, h, fw);
+            return [
+              prism(slab2d(h, a, depth), z0, z1),
+              prism(slab2d(b, f, depth), z0, z1),
+              prism(slab2d(a, b, depth), z0, z0 + fw),
+              prism(slab2d(a, b, depth), z1 - fw, z1),
+              prism(slab2d(along(m, h, fw), along(m, f, fw), depth), z0 + fw, z1 - fw),
+            ];
+          }),
+          closed,
+          "frame",
+        );
+        ledger.push({
+          kind: "door",
+          id: o.id,
+          field: "glazed_mm",
+          value: { frame: [GLAZED_FRAME_MM, LEAF_MM], glass: GLASS_MM, panels: 2 },
+          provenance: "default",
+          rule: "door-glazed-frame-default",
+        });
+        return;
+      }
       node(
         "door",
         o.id,
         i,
         leaves.map(([h, f]) => prism(slab2d(h, f, LEAF_MM * MM), z0, e + head)),
-        { ...extras, door_kind: o.doorKind ?? "hinged", pose: "closed" },
+        closed,
       );
     } else if (o.kind === "window") {
       const z0 = e + o.sill;
