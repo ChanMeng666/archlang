@@ -13,6 +13,20 @@ e2e/keyframes.e2e.ts` in `packages/archlang-3d`, which writes the file with the 
 in. Never rewrite it to turn a red run green: a changed hash needs the reason (a Mesh3D, viewer or
 Chromium change) in the commit that re-pins it.
 
+Re-pinned by the floor seams fix (2026-12-02, PR #1114): the viewer no longer outlines the seam where
+two floors of one finish (or one floor's own pieces round a void) meet with no wall over it, and leaves
+out the floors' shared sides once both stand (`src/replay/floor-lines.ts`, `wallFaces` over the flat
+nodes). No source, Mesh3D code or Chromium changed. Exactly 10 frames moved, the ones in which such a
+seam shows: laneway-house `stage:walls` (`fc9b26f9…` → `7af0d997…`) and `end` (`b0b2b579…` →
+`48b08332…`); two-storey `stage:walls` (`6322f00b…` → `54b0ed1a…`), `stop:1` (`5aaf709c…` →
+`b784b9ab…`), `tilted` (`77666ce3…` → `2e29ba54…`), `storey:2` (`7686a864…` → `69b96383…`), `stop:2`
+(`059b4dba…` → `b7bf2bba…`) and `end` (`6b6542bd…` → `8cdcbb0b…`); courtyard-house `tilted`
+(`3c380598…` → `cae78086…`) and `end` (`84ce95d5…` → `10e29cd9…`). Every other hash is unchanged. The
+10 are the hashes CI's `3D package suite pass` printed for the PR's head `6fac9819` (run
+https://github.com/ChanMeng666/archlang/actions/runs/46844560539, job 143333512229, Linux x64,
+Chromium 156.0.8078.4), where the comparison failed on exactly these. They were not rendered on
+Windows, so `taken` keeps the Linux entry only.
+
 Re-pinned by RM9.6 CV11-examples (2026-11-29, PR #1082, ruling RM-D73): the sources of
 `examples/laneway-house.arch`, `examples/two-storey.arch` and `examples/courtyard-house.arch` changed
 so each stove has a worktop either side (a counter added beside it, the stove or the sink moved along

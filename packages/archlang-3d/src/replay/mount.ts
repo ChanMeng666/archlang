@@ -66,7 +66,8 @@ import { stripAt } from "./strip.js";
 import { paintStrip } from "./strip-dom.js";
 
 import { stateAt } from "./timeline.js";
-import { faceParts, joinedGroups, wallOutline } from "./wall-lines.js";
+import { flatLines, seamShown, takesFlatLines } from "./floor-lines.js";
+import { faceParts, joinedGroups, wallFaces, wallOutline } from "./wall-lines.js";
 
 export type { ReplayNode, ReplayPayload } from "./payload.js";
 
@@ -278,10 +279,14 @@ export function mountReplay(
   // the inner ones where two prisms meet (`wallFaces`), which would leak along those seams. A line
   // where two nodes meet goes to the one raised last (`rank`, the build order).
   const rankOf = new Map(p.events.map((e) => [e.key, e.rank] as const));
-  const { faces, lines: outlines } = wallOutline(
+  const { faces: wallFixes, lines: outlines } = wallOutline(
     p.nodes,
     p.nodes.map((n) => rankOf.get(n.key) ?? 0),
   );
+  // The floors' and the site surfaces' sides where two meet are left out the same way: drawn, they
+  // leak through the floor seen at a grazing angle along the seam `flatLines` no longer outlines.
+  const flatFixes = wallFaces(p.nodes, takesFlatLines);
+  const faces = wallFixes.map((f, i) => f ?? flatFixes[i]);
   /**
    * The nodes whose faces meet another node's (`FaceFix`): until every node of its `group` stands
    * at full height its own faces there are drawn (`alone`, a closed solid by itself, as the replay
@@ -289,8 +294,14 @@ export function mountReplay(
    * out). `draw` shows one of the two, for a whole group at once.
    */
   const patched: Array<{ key: string; group: number; alone?: Mesh; joined?: Mesh }> = [];
+  // The floors' and the site surfaces' outlines (`flatLines`): no line on the seam where two of one
+  // finish meet at one height (an `open between`); each seam is drawn by its node until the
+  // partners it meets all stand at full height (`seams`).
+  const flats = flatLines(p.nodes);
+  const seams: Array<{ lines: LineSegments; partners: number[] }> = [];
   for (const [ni, node] of p.nodes.entries()) {
     const outline = outlines[ni];
+    const flat = flats[ni];
     const fix = faces[ni];
     const parts = faceParts(node, fix);
     const n = { ...node, positions: parts.positions as number[], indices: parts.base };
@@ -390,11 +401,19 @@ export function mountReplay(
         false,
         1,
         true,
-        n.kind !== "fence",
+        n.kind !== "fence" && flat === undefined,
       );
     } else if (n.finish) {
       // A floor in its finish (visual-assets V9): timber, tile or the neutral one.
-      add(attr, n.indices, finishColour(n.finish, p.theme, THEMES.dark.colors.floor as string), false, 1, true);
+      add(
+        attr,
+        n.indices,
+        finishColour(n.finish, p.theme, THEMES.dark.colors.floor as string),
+        false,
+        1,
+        true,
+        flat === undefined,
+      );
     } else if (key === "wall") {
       // A standing wall: its faces at full height (its cut top, the triangles whose three corners
       // all lie there) drawn apart in the cap colour. Both are edgeless: the wall's outline is
@@ -420,13 +439,17 @@ export function mountReplay(
         glass,
         glass ? KIND_PALETTE["window:glass"].alpha : 1,
         true,
-        outline === undefined,
+        outline === undefined && flat === undefined,
       );
     }
     if (fix && fix.group >= 0) {
-      // A wall's or a column's faces where it meets another node (vertical, so never its cap),
-      // edgeless like its body; `draw` shows one of the two.
-      const colour = theme.colors[key] ?? theme.colors[n.kind] ?? furniture;
+      // A wall's, a column's, a floor's or a site surface's faces where it meets another node
+      // (vertical, so never its cap), edgeless like its body; `draw` shows one of the two.
+      const colour = n.finish
+        ? finishColour(n.finish, p.theme, THEMES.dark.colors.floor as string)
+        : n.colour
+          ? siteColour(n.colour, p.theme, THEMES.dark.colors.floor as string)
+          : (theme.colors[key] ?? theme.colors[n.kind] ?? furniture);
       patched.push({
         key: n.key,
         ...(parts.alone.length > 0 ? { alone: add(attr, parts.alone, colour, false, 1, true, false) } : {}),
@@ -447,6 +470,26 @@ export function mountReplay(
       const line = new LineBasicMaterial({ color: new Color(theme.edge) });
       owned.push(geo, line);
       g.add(new LineSegments(geo, line));
+    }
+    if (flat) {
+      // In the node's own frame, as its faces are (`pos`).
+      const lines = (positions: readonly number[]) => {
+        const at = new Float32Array(positions.length);
+        for (let i = 0; i < positions.length; i += 3) {
+          at[i] = (positions[i] as number) / 1000;
+          at[i + 1] = (positions[i + 1] as number) / 1000 - base;
+          at[i + 2] = (positions[i + 2] as number) / 1000;
+        }
+        const geo = new BufferGeometry();
+        geo.setAttribute("position", new BufferAttribute(at, 3));
+        const line = new LineBasicMaterial({ color: new Color(theme.edge) });
+        owned.push(geo, line);
+        const segs = new LineSegments(geo, line);
+        g.add(segs);
+        return segs;
+      };
+      if (flat.own.length > 0) lines(flat.own);
+      for (const s of flat.shared) seams.push({ lines: lines(s.positions), partners: s.partners });
     }
     g.visible = false;
     scene.add(g);
@@ -736,6 +779,11 @@ export function mountReplay(
       if (alone) alone.visible = !t;
       if (joined) joined.visible = t;
     }
+    for (const { lines, partners } of seams)
+      lines.visible = seamShown(partners, (j) => {
+        const key = p.nodes[j]?.key ?? "";
+        return nodes.get(key)?.g.visible === true && (s.nodes.get(key)?.rise ?? 0) >= 1;
+      });
     // The contact shadows: each vertex's alpha is its weight times its class's alpha times its
     // caster's fade; a storey's bands come down with it as the storeys settle.
     if (shadowLayers.length > 0) {

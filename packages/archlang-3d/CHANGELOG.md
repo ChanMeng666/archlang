@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The 3D preview no longer draws a line across the floor where two rooms of one floor finish meet
+  with no wall between them (an `open between`, a doorway): each room's floor outlined its whole
+  rim, so the seam showed in line with the walls it continues (relational's living room and
+  kitchen), nor between the pieces one room's floor is cut into round a void (two-storey's
+  landing). Where the finish changes the line stays. Site surfaces of one colour likewise. The
+  floors' sides where two meet are left out once both stand, as the walls' are: drawn, they showed
+  as a dotted line along the seam at a grazing angle. Viewer only: Mesh3D, the GLB, Scene3D and the
+  event table are untouched.
+
 ## [0.10.0] - 2026-11-28
 
 The core peer range stays `^1.61.0` (`MIN_CORE`): nothing below reads a core export that 1.61.0 lacks.

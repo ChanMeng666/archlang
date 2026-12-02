@@ -11,27 +11,27 @@
     "laneway-house.arch": {
       "stage:brief": "53319b3d5d0d7fa01eb5fbcb8837b1d6efdffa3c16d079a7f0d29f37fdb84538",
       "stage:rooms": "884694b7e28f28ee7048fe302b42ba7ff402230ca5339a4a30fe45b4bb467658",
-      "stage:walls": "fc9b26f9e629dc92cf56c062803b54415902f71f9ec431141abc4bbb7ea49688",
+      "stage:walls": "7af0d997b02eb3eb0d958e2314232b99d599dc3e901cb3b0d847d81d738caac2",
       "stage:openings": "a7ecb1876fbfd4250812195e9fadfc531742d881270bc9b9bb1a4faf9172edd2",
       "stage:fixtures": "067872cb1324e7d9b57cb5752f0a8f85a34adaad3dd1258c4d7a46ce74643748",
       "tilted": "b2067d5e9a0a45ac66c66191aa35c6f28a4d093a4ab5e3234e028ab259e6ed3e",
-      "end": "b0b2b57972b5e594d0843fa00e45162376b2a020894ad9155db821e631e909b9"
+      "end": "48b083327bb22510ac5cda9e09e837c50f2f05c7f889b045a53b26e9f0254f65"
     },
     "two-storey.arch": {
       "stage:brief": "81f9acfd0706792f84121b5261bece104e63aa7d319a70295bbb12a2f74043eb",
       "stage:rooms": "6f88461365f13026acbddb5a4630e3c1aa06f61a4d720e26e839fff0f6cf6d17",
-      "stage:walls": "6322f00b3696d983543a37e523908347ed3c3012c1d6385e077a8035f64efb48",
+      "stage:walls": "54b0ed1a38210d9688aff621906c9edb4142b5a28476e62f21609784efb9ab21",
       "stage:openings": "e1ec6fd7caaa8a8bfae1adcf533b61f78d35c3dfa98df231c7e4938eaf8c0a04",
       "stage:fixtures": "be6085e58cf4f7a6f5d6377c8f7ef86b5a90dcb976467146331142ebe7b0c8ea",
-      "stop:1": "5aaf709c65165af6b2cf28dc3cb04bc8c194554456d420331c4a363963c51ff2",
-      "tilted": "77666ce3ab41d42f78aa5582173c0c1e03ccd03ae6af221a0a111ee528f861b3",
-      "storey:2": "7686a864171d9fea52a0402974eba670a353e7d31a6e7e7b9ea0f7d284bb284f",
-      "stop:2": "059b4dbaeadebd1b0a846844e1c9f53cbbe148656849df243027a4b52c4be8ef",
-      "end": "6b6542bdf5e2b9b8b0d20ba06a2040e630a16ecfa63e259d70d604193bb4d469"
+      "stop:1": "b784b9abe44adb1464ada1194dfb1600526b7c66d50d30af90180aa5905122ee",
+      "tilted": "2e29ba54128b0b58ba487d1abe40bc346e9ad65e0285c5208ae7b9044ee41268",
+      "storey:2": "69b963839897ce3d12477fc40f4071a175f6b34bfa517f85e3bb5fa76a16bb58",
+      "stop:2": "b7bf2bbaa375ccd7994a462abfdc68d5b074528ce15bc12d54566b4a5fac27d4",
+      "end": "8cdcbb0b471b9ce3546098c8ca29a73bcca1b616389a15842ded764f2c18e89c"
     },
     "courtyard-house.arch": {
-      "tilted": "3c38059861210a3774ce98a8741450a9967c0e4d3b0f28b1c4fc85eeb13f452e",
-      "end": "84ce95d5e65f785eba21d86114faeb0d8a166300b9d486bdd37d0ca14f744a64"
+      "tilted": "cae78086e9dfbe5f407de1fb06916d632a084adc34c81e1a1e0477ea3b42d7db",
+      "end": "10e29cd9e8d4c4fe67c837a7fc4c937a815b21127031bb00366588ab853d95e9"
     }
   }
 }
