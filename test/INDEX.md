@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-586 test files in `test/`, 306 `src` modules, 112 modules no test imports.
+587 test files in `test/`, 306 `src` modules, 112 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -130,7 +130,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/impact.ts` (2) — `rectilinear-doors`, `rectilinear-rooms`
 - `src/import.ts` (39) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `block-stair-byte-identity`, `corner-window-byte-identity`, `dim-swap-reprint`, `dim-thickness-callout`, `drawing-budget` (+31)
 - `src/import/limits.ts` (1) — `openplan3d-malformed`
-- `src/index.ts` (439) — `acc-metadata`, `access-graph`, `access-policy`, `accessible-svg`, `af9-byte-identity`, `af9-fixes`, `agent-gallery`, `alias-match` (+431)
+- `src/index.ts` (440) — `acc-metadata`, `access-graph`, `access-policy`, `accessible-svg`, `af9-byte-identity`, `af9-fixes`, `agent-gallery`, `alias-match` (+432)
 - `src/input-limit.ts` (2) — `import-rooted`, `workspace-seams`
 - `src/intent-concepts.ts` (3) — `vocabulary-es-pt`, `vocabulary-living-dining`, `vocabulary-matcher-oracle`
 - `src/intent-feasibility.ts` (1) — `intent-infeasible`
@@ -206,7 +206,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/wall-lowering.ts` (2) — `joinery-split`, `open-crossing`
 - `src/wall-ref.ts` (2) — `rectilinear-rooms`, `walls-from-rooms`
 - `src/while-fix.ts` (2) — `fixable-codes`, `while-fix`
-- `src/world.ts` (134) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `block-stair-byte-identity`, `circulation-unmeasured`, `clause-order-byte-identity`, `corner-window-byte-identity`, `corner-window` (+126)
+- `src/world.ts` (135) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `block-stair-byte-identity`, `circulation-unmeasured`, `clause-order-byte-identity`, `corner-window-byte-identity`, `corner-window` (+127)
 
 ## Test files
 
@@ -367,6 +367,7 @@ The first sentence of each file's header comment.
 - `test/doors.test.ts` — The door vocabulary — four kinds beside `hinged`, `slide`, `open`, and the `W_POCKET_RUN` soundness rule.
 - `test/double-door-byte-identity.test.ts` — The `double` door kind (plan-soundness PS2.11e): its byte-identity law, its printer and Plan JSON round trips, and what it draws and refuses.
 - `test/drawing-budget.test.ts` — The drawing budget (`MAX_DRAW_UNITS`, `src/draw-budget.ts`): before anything is drawn, `compile()` estimates the primitives every storey will draw, kind by kind, and a plan past the budget is ONE `E_DRAWING_LIMIT` at...
+- `test/drawing-only.test.ts` — `compile(src, { drawingOnly: true })` (showcase-redesign card SR2b, owner ruling SR-D6): the plan without its sheet furniture, for a picture shown beside something else (the 3D preview's plan image, `packages/archlang...
 - `test/drawing-overflow.test.ts` — `sheet.drawing_fits` and `W_DRAWING_OVERFLOW`.
 - `test/e2e-shards.test.ts` — ci.yml's Playwright shard jobs name every spec of their site exactly once, by explicit lists.
 - `test/element-cap.test.ts` — element budget (E_ELEMENT_LIMIT); 1000 identical rooms; huge finite coordinates.

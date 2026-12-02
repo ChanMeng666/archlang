@@ -13,7 +13,16 @@ import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type AssetManifest, checkAssets, DEFAULT_OUT, readManifest } from "../scripts/gen-3d-assets.js";
+import {
+  type AssetManifest,
+  checkAssets,
+  DEFAULT_OUT,
+  PLANS,
+  planPng,
+  preparePlan,
+  REPO,
+  readManifest,
+} from "../scripts/gen-3d-assets.js";
 
 const NAME = "bungalow";
 const OTHER = "corner-cafe";
@@ -85,5 +94,22 @@ describe("checkAssets decodes the committed plan PNG (card 3D.1)", () => {
     expect(planProblems(report!.problems)).toContainEqual(
       expect.stringMatching(/^bungalow\.plan\.png does not decode as a PNG/),
     );
+  }, 120_000);
+});
+
+describe("a plan PNG of the drawing alone (`drawingOnly`, card SR2b)", () => {
+  it("is drawn without the sheet and recorded as such; a row that does not opt in keeps its committed PNG", async () => {
+    // `library` is on an A2 sheet with a room schedule and a legend, and its row does not opt in.
+    expect(PLANS.find((s) => s.name === "library")?.drawingOnly).toBeUndefined();
+    const p = preparePlan(join(REPO, "examples", "library.arch"));
+    const full = await planPng(p, "all");
+    const only = await planPng(p, "all", true);
+    expect(full.plan.sheet).toBe(true);
+    expect(full.plan.drawingOnly).toBeUndefined();
+    expect(full.plan.pixelsSha256).toBe(committedEntry("library").entry.plan?.pixelsSha256);
+    expect(only.plan.sheet).toBe(false);
+    expect(only.plan.drawingOnly).toBe(true);
+    expect(only.plan.width).toBe(full.plan.width);
+    expect(only.plan.pixelsSha256).not.toBe(full.plan.pixelsSha256);
   }, 120_000);
 });
