@@ -50,8 +50,10 @@ import {
 } from "./camera.js";
 import {
   finishColour,
+  GLASS_KEYS,
   GROUND_PLANE,
   KIND_PALETTE,
+  type KindMaterial,
   PALETTE,
   siteColour,
   slotColour,
@@ -427,8 +429,8 @@ export function mountReplay(
     } else {
       // Every other node exactly as before the slots (normals computed, though never read); a
       // column's outline is `outlines`'.
-      // A window's pane and a glazed door's panels (card SR0b).
-      const glass = key === "window:glass" || key === "door:glass";
+      // A window's pane and a glazed door's lites (card SR0b).
+      const glass = GLASS_KEYS.has(key as KindMaterial);
       add(
         attr,
         n.indices,

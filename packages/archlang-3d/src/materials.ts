@@ -133,6 +133,13 @@ export const KIND_PALETTE = {
 export type KindMaterial = keyof typeof KIND_PALETTE;
 
 /**
+ * The glass among {@link KIND_PALETTE}'s entries: a window's pane and a glazed door's lites (card
+ * SR0b). The replay draws a node keyed by one of these translucent and edgeless (`mount.ts`), the
+ * GLB in its alpha (`BLEND`).
+ */
+export const GLASS_KEYS: ReadonlySet<KindMaterial> = new Set<KindMaterial>(["window:glass", "door:glass"]);
+
+/**
  * What each trim part (card RM8.6) is built in, as the ledger records it (`trim-material-default`,
  * review m1 on PR #729): the material its node is written in (`KIND_PALETTE` entry) and that
  * entry's colour. A door's lining and casing are its leaf's oak.

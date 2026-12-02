@@ -7,10 +7,16 @@
  * the closed one, byte for byte (the laneway pins in `mesh.test.ts`, `glb.test.ts` and
  * `replay.test.ts` hold it to the bytes). glTF-Validator on the swung GLBs is in `e2e/glb.e2e.ts`.
  */
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { GLASS_KEYS } from "../src/materials.js";
 import { adaptPlan, buildMesh, KIND_PALETTE, type Mesh3D, type Pt, type Scene3D, timeline } from "../src/index.js";
 import { bodyMaterialName, checkScene, checkShells } from "../src/node.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
 
 const plans: Array<readonly [string, string]> = [...EXAMPLES_LIST, ...Object.entries(STRESS_PLANS)];
 
@@ -246,20 +252,48 @@ describe("a `door glazed_sliding`", () => {
         .filter((n) => n.kind === "door")
         .map((n) => n.key),
     ).toEqual([`L${glazed.scene.levels[0]!.level}/door:t:glass`]);
-    // Closed, whole-micrometre shells: one pane; two stiles, the meeting stile and two rails.
+    // Closed, whole-micrometre shells: two lites; two stiles, two rails and the meeting stile.
     const [frame, pane] = own;
-    expect(pane!.shells).toHaveLength(1);
+    expect(pane!.shells).toHaveLength(2);
     expect(frame!.shells).toHaveLength(5);
     expect(checkShells({ ...glazed.mesh, nodes: own }).failures).toEqual([]);
     for (const n of own) for (const s of n.shells) expect(s.positions.every(Number.isInteger), n.key).toBe(true);
-    // The frame's depth is the leaf's (40 mm), the pane's 16 mm, both centred on the leaf's line.
-    const across = (s: { positions: number[] }) => {
-      const ys = s.positions.filter((_, k) => k % 3 === 2);
-      return Math.max(...ys) - Math.min(...ys);
+    // Each shell's extent on one Mesh3D axis (0: plan x, along this wall; 1: up; 2: plan y, across).
+    const range = (s: { positions: number[] }, axis: number): [number, number] => {
+      const vs = s.positions.filter((_, k) => k % 3 === axis);
+      return [Math.min(...vs), Math.max(...vs)];
     };
+    const across = (s: { positions: number[] }) => range(s, 2)[1] - range(s, 2)[0];
+    // The frame's depth is the leaf's (40 mm), the lites' 16 mm.
     const leaf = doorNodes(sliding.mesh)[0]!.shells[0]!;
-    expect(across(pane!.shells[0]!)).toBe(16_000);
+    expect(pane!.shells.map(across)).toEqual([16_000, 16_000]);
     expect(frame!.shells.map(across)).toEqual(Array(5).fill(across(leaf)));
+    // Where each piece lies along the leaf and up it (card SR0b, review m2/m3): the stiles at the
+    // jambs, full height; the rails between the stiles; the meeting stile at the leaf's middle and
+    // the lites jamb to jamb inside the frame, both between the rails.
+    const [lo, hi] = range(leaf, 0);
+    const [z0, z1] = range(leaf, 1);
+    const mid = (lo + hi) / 2;
+    const fw = 40_000;
+    const box = (s: { positions: number[] }) => [...range(s, 0), ...range(s, 1)];
+    expect(frame!.shells.map(box).sort((a, b) => a[0]! - b[0]! || a[2]! - b[2]!)).toEqual(
+      [
+        [lo, lo + fw, z0, z1],
+        [lo + fw, hi - fw, z0, z0 + fw],
+        [lo + fw, hi - fw, z1 - fw, z1],
+        [mid - fw, mid + fw, z0 + fw, z1 - fw],
+        [hi - fw, hi, z0, z1],
+      ].sort((a, b) => a[0]! - b[0]! || a[2]! - b[2]!),
+    );
+    expect(pane!.shells.map(box).sort((a, b) => a[0]! - b[0]!)).toEqual([
+      [lo + fw, mid - fw, z0 + fw, z1 - fw],
+      [mid + fw, hi - fw, z0 + fw, z1 - fw],
+    ]);
+    // So no two pieces overlap: they meet face to face, and no joint draws a line through a member.
+    const pieces = [...frame!.shells, ...pane!.shells].map(box);
+    for (const [i, a] of pieces.entries())
+      for (const b of pieces.slice(i + 1))
+        expect(a[0]! < b[1]! && b[0]! < a[1]! && a[2]! < b[3]! && b[2]! < a[3]!, `${a} / ${b}`).toBe(false);
     // Nothing else moves: every other node (the door's trim too) is `sliding`'s, and the ledger
     // gains the one row.
     const rest = (m: Mesh3D): string => {
@@ -280,5 +314,16 @@ describe("a `door glazed_sliding`", () => {
         rule: "door-glazed-frame-default",
       },
     ]);
+  });
+
+  it("is drawn translucent in the replay, as a window's glass is (review m1)", () => {
+    // The glass the replay draws translucent and edgeless, and the GLB in its alpha.
+    expect([...GLASS_KEYS].sort()).toEqual(["door:glass", "window:glass"]);
+    for (const k of GLASS_KEYS) expect(KIND_PALETTE[k].alpha, k).toBeLessThan(1);
+    // `mount.ts` decides a node's glass by that set alone: a hard-coded key there would leave a
+    // glazed door's lites opaque.
+    const code = readFileSync(join(HERE, "../src/replay/mount.ts"), "utf8");
+    expect(code).toMatch(/const glass = GLASS_KEYS\.has\(key\b/);
+    expect(code).not.toMatch(/key === "window:glass"/);
   });
 });

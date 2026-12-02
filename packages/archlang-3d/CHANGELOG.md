@@ -15,10 +15,11 @@
 
 ### Fixed
 
-- A `door glazed_sliding` is now built in glass, as the plan draws it: each leaf is a 16 mm glass
-  pane in a 40 mm frame the leaf's depth (the windows' frame width and pane), with a meeting stile
-  where its two panels meet, written as `door:<id>:glass` (translucent, in the windows' glass) and
-  `door:<id>:frame` (in the windows' bronze), and ledgered `door-glazed-frame-default`. It was built
+- A `door glazed_sliding` is now built in glass, as the plan draws it: each leaf is a 40 mm frame
+  the leaf's depth (stiles, rails and a meeting stile where its two panels meet; the windows' frame
+  width) round two 16 mm glass lites (the windows' pane), every piece meeting the next face to face,
+  written as `door:<id>:frame` (in the windows' bronze) and `door:<id>:glass` (translucent, in the
+  windows' glass), and ledgered `door-glazed-frame-default`. It was built
   as a plain `sliding` door's opaque oak panel, so a glass slider read as a solid door in the 3D
   preview and the GLB. The GLB gains the materials `door:glass` and `door:frame` where such a door
   exists. Every other door, and every plan without this kind, builds byte for byte as before.
