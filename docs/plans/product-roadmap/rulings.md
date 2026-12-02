@@ -581,3 +581,11 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 | RM-D140 | 阶段 1b 的 P1 四张（RM9.41、RM9.54、RM9.42、RM9.43）合并后发 1.70.0 | "我同意" | **发布 1.70.0，只此一次。** 切点：这四张都合并、`main` 的 push CI 全绿之后；HX.4 第二步的 `packages/mcp/server.json` 与 `.mcpb` 描述随本次经 `release:pin`。tag 与发布链由代理按 `.claude/commands/release-check.md` 跑；之后的下一次发布仍要所有者另说 |
 | RM-D141 | RM9.27 的那一句措辞 | "我确认" | 用这一句："An independent test by MeltFlex (November 2026) ran the same brief through ArchLang; its author sells a 3D design tool and is not affiliated with this project."，后附原文链接。RM9.27 不再等所有者 |
 | RM-D142 | 独立 OpenAI 项目、合并的付费评测、RM9.58 的登录、人工目测 | "这些都先搁置不做" | 全部搁置，不排期；RM-D132 的 RM9.58 照旧不排 |
+
+### 6.56 受托裁定：厚墙端头凸出薄墙外侧（RM-D143，2026-12-02）
+
+所有者 2026-12-02 在对话里就 backlog FS.1 说："请你帮我做出最佳决策，然后记入相关的开发规划文档中。"（中文原话）。只对这一件；协调者受托，可一句话推翻。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| RM-D143 | 墙的端头落在另一道更薄的墙中段（T 形）时，按 ADR 0027 的方头规则伸出自身半厚，凸出那道墙的外侧面（200 mm 的墙碰 100 mm 的墙凸出 50 mm，平面的填充与 3D 预览都一样）。维持还是改 | **改。** T 形端头的方头最多到被碰那道墙的外侧面：取自身半厚与对方半厚中较小者；自由端与 L 形转角仍按 ADR 0027 的方头。理由：(1) 凸出的那块在真实建造里不存在，平面与 3D 都画成墙伸进隔壁房间，是看得见的错；(2) 影响极小且可证：38 个示例里只有 `townhouse` 有这种接头（`spine` 200 mm 碰 `w_back` 100 mm，每层一处），其余示例的 SVG、`describe()`、`lint()` 必须字节不变并由测试钉住；(3) 改后的净面积更真（`townhouse` 的 `r_kitchen`、`r_bed2`、`r_master` 由 17.14 变 17.15 m²，那 0.01 m² 本是房间里的地面）。代价：修订 ADR 0027 的一条推论（它把这种情况写成预期），同一 PR 里改 ADR 并在 `CHANGELOG.md` 的 Changed 里写明面积变化；`townhouse` 的变化在 PR 里逐处解释，不是重钉了事。这不改铁律：`describe()` 按 ADR 0027 本就从画出的墙体量面积，这里改的是墙体本身。下游（ArchCanvas）照常随编译器升级读到，不另打补丁。排在 `v3.md` §3 阶段 1b 的空档，1.70.0 之后；卡是 backlog FS.1 |

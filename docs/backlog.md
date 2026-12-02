@@ -49,7 +49,6 @@ is to be started until its question is answered; the entry named holds the evide
 | M.9 | Should grid snap and `fmt2` round half away from zero, so a mirror image snaps alike? It moves output. |
 | M.14 | Should a roof's acute corner be bevelled or miter-limited, and at what limit? |
 | D.7 | One hairline for the whole sheet? The title block's rules would move in every example. |
-| FS.1 | Should a wall end that meets a thinner wall stop at that wall's far face? ADR 0027 calls the bump intended, so this revises it; it moves drawings and net areas (`townhouse`'s three back rooms 17.14 → 17.15 m²). |
 
 ---
 
@@ -362,7 +361,7 @@ has agreed; a declined install still has a path. Skill tests green. **Size:** S.
 
 ## Found while fixing the 3D floor seams (2026-12-02)
 
-### FS.1 · A thicker wall ending on a thinner one pokes past its far face — `decision`
+### FS.1 · A thicker wall ending on a thinner one pokes past its far face — `todo`
 
 A wall end is square-capped half its own thickness past its end (`wallBand`,
 `src/geometry/band.ts`), so a 200 mm stem ending on a 100 mm wall stands 50 mm proud of that wall's
@@ -372,8 +371,16 @@ far face, in the plan's poché and in the 3D preview alike: a 200 × 50 mm bump 
 outline runs `3100,3050 → 3100,3100 → 2900,3100 → 2900,3050`). ADR 0027 states the cap rule, names
 this very case as intended ("its cap takes a little more than the thinner wall's inset") and measures
 net area off it, so stopping the cap at the meeting wall's far face revises the ADR and moves drawings
-and `describe()`'s net areas (`townhouse`'s `r_kitchen`, `r_bed2`, `r_master`: 17.14 → 17.15 m²): an
-owner decision.
+and `describe()`'s net areas (`townhouse`'s `r_kitchen`, `r_bed2`, `r_master`: 17.14 → 17.15 m²).
+
+Decided by RM-D143 (`docs/plans/product-roadmap/rulings.md` §6.56): fix it. A wall end that lands
+inside another wall's run (a T) is capped no further than that wall's far face, so its cap is the
+smaller of its own half-thickness and the other wall's; a free end and an L corner keep ADR 0027's
+square cap. Over the 38 examples only `townhouse` has such a joint (`spine` 200 mm on `w_back`
+100 mm, once a storey), so every other example stays byte-identical in SVG, `describe()` and
+`lint()` (pinned by test), and `townhouse` moves only in those three joints, each explained in the
+PR, never re-pinned to green. The same PR amends ADR 0027's consequence and says the area change
+under Changed in `CHANGELOG.md`. Scheduled in `v3.md` §3 stage 1b's gaps, after 1.70.0.
 
 ### FS.2 · A door casing's inner edge line stipples where it meets the lining — `todo`
 
