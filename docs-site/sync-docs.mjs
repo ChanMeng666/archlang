@@ -279,13 +279,13 @@ const examples = readdirSync(join(repo, "examples"))
 // compiles without a World (`standaloneFile`); the twin draws the same SVG.
 const { showcaseNames, standaloneFile } = await import("../playground/scripts/example-rows.mjs");
 const showcase = showcaseNames(repo);
-const files = {};
-for (const name of examples) files[name] = `examples/${name}.arch`;
-for (const name of showcase) files[name] = standaloneFile(repo, name);
-const gallery = [...examples, ...showcase];
+const exampleFiles = {};
+for (const name of examples) exampleFiles[name] = `examples/${name}.arch`;
+for (const name of showcase) exampleFiles[name] = standaloneFile(repo, name);
+const published = [...examples, ...showcase];
 const sources = {};
-for (const name of gallery) {
-  sources[name] = readFileSync(join(repo, files[name]), "utf8");
+for (const name of published) {
+  sources[name] = readFileSync(join(repo, exampleFiles[name]), "utf8");
 }
 // Every example's playground permalink, minted at BUILD time. The home page's drawings
 // are fixed source (unlike ArchLive's, which the reader edits), so their links can be
@@ -293,7 +293,7 @@ for (const name of gallery) {
 // encode in the browser. Keyed by the same names as EXAMPLES, so a card can never link
 // to a plan whose drawing it is not showing.
 const links = {};
-for (const name of gallery) links[name] = `${PLAYGROUND}/#z=${encodePlanHash(sources[name])}`;
+for (const name of published) links[name] = `${PLAYGROUND}/#z=${encodePlanHash(sources[name])}`;
 
 // Always write the source data (needed for the live widgets even if the core
 // isn't built yet — the widget compiles at runtime in that case).
@@ -389,14 +389,14 @@ try {
   failures.push(`cannot load the built core from dist/ — run \`npm run build\` at the repo root first (${e.message})`);
 }
 if (compile) {
-  for (const name of gallery) {
+  for (const name of published) {
     try {
       const { svg, diagnostics, pages } = compile(sources[name], { noCache: true });
       const errs = diagnostics.filter((d) => d.severity === "error");
       if (errs.length) {
         // A recovered parse error carries no `code` — don't print "[undefined]".
         const code = errs[0].code ? `[${errs[0].code}] ` : "";
-        failures.push(`${files[name]} does not compile: ${code}${errs[0].message}`);
+        failures.push(`${exampleFiles[name]} does not compile: ${code}${errs[0].message}`);
         continue;
       }
       writeFileSync(join(exDest, `${name}.svg`), svg);
@@ -412,7 +412,7 @@ if (compile) {
         levelSvgCount++;
       }
     } catch (e) {
-      failures.push(`${files[name]} threw while compiling: ${e.message}`);
+      failures.push(`${exampleFiles[name]} threw while compiling: ${e.message}`);
     }
   }
 }
@@ -427,7 +427,7 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `  ${gallery.length} example SVGs + sources (${showcase.length} showcase; + ${levelSvgCount} per-storey pages) → public/examples/`,
+  `  ${published.length} example SVGs + sources (${showcase.length} showcase; + ${levelSvgCount} per-storey pages) → public/examples/`,
 );
 
 // ───────────────────────────────────────────────────────────────────────────────
