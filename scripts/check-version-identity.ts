@@ -52,8 +52,18 @@ export function checkVersionIdentity(input: VersionInputs): VersionMismatch[] {
     out.push({ file: "package-lock.json", field: "version", found: input.lock.version, expected: rootVersion });
   }
   for (const key of Object.keys(entries).sort()) {
-    if (key !== "" && !key.startsWith("node_modules/") && !key.includes("/node_modules/") && !(key in input.manifests)) {
-      out.push({ file: "package-lock.json", field: `packages["${key}"]`, found: "an entry", expected: "no entry: no such workspace" });
+    if (
+      key !== "" &&
+      !key.startsWith("node_modules/") &&
+      !key.includes("/node_modules/") &&
+      !(key in input.manifests)
+    ) {
+      out.push({
+        file: "package-lock.json",
+        field: `packages["${key}"]`,
+        found: "an entry",
+        expected: "no entry: no such workspace",
+      });
     }
   }
   for (const [dir, manifest] of Object.entries(input.manifests)) {

@@ -135,9 +135,9 @@ export function pinLockstep(
   if (existsSync(resolve(root, "package.json"))) {
     const rootVersion = (JSON.parse(read("package.json")) as { version?: string }).version;
     if (rootVersion !== undefined) {
-      const top = /^(  "version": ")([^"]*)(")/m.exec(lock);
+      const top = /^( {2}"version": ")([^"]*)(")/m.exec(lock);
       if (top && top[2] !== rootVersion) {
-        lock = lock.replace(/^(  "version": ")([^"]*)(")/m, `$1${rootVersion}$3`);
+        lock = lock.replace(/^( {2}"version": ")([^"]*)(")/m, `$1${rootVersion}$3`);
         edits.push({ file: lockRel, field: "version", from: top[2]!, to: rootVersion });
       }
       const start = lock.indexOf(`\n    "": {`);

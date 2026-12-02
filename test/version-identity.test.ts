@@ -60,15 +60,20 @@ describe("version identity", () => {
 
   it("the real tree's workspace list comes from the root manifest's globs", () => {
     const dirs = Object.keys(loadVersionInputs(ROOT).manifests);
-    expect(dirs).toEqual(expect.arrayContaining(["", "packages/mcp", "packages/archlang-3d", "editors/vscode", "docs-site", "playground"]));
+    expect(dirs).toEqual(
+      expect.arrayContaining(["", "packages/mcp", "packages/archlang-3d", "editors/vscode", "docs-site", "playground"]),
+    );
   });
 
-  it.each(["devDependencies", "peerDependencies", "optionalDependencies"] as const)("a stale %s range in the lock is red", (map) => {
-    const f = fixture();
-    (f.manifests["packages/mcp"] as Record<string, unknown>)[map] = { "@chanmeng666/x": "^2.0.0" };
-    (f.lock.packages as Entries)["packages/mcp"]![map] = { "@chanmeng666/x": "^1.0.0" };
-    expect(checkVersionIdentity(f).map((m) => m.field)).toEqual([`${map}["@chanmeng666/x"]`]);
-  });
+  it.each(["devDependencies", "peerDependencies", "optionalDependencies"] as const)(
+    "a stale %s range in the lock is red",
+    (map) => {
+      const f = fixture();
+      (f.manifests["packages/mcp"] as Record<string, unknown>)[map] = { "@chanmeng666/x": "^2.0.0" };
+      (f.lock.packages as Entries)["packages/mcp"]![map] = { "@chanmeng666/x": "^1.0.0" };
+      expect(checkVersionIdentity(f).map((m) => m.field)).toEqual([`${map}["@chanmeng666/x"]`]);
+    },
+  );
 
   it("the lock's own top-level version follows the root manifest", () => {
     const f = fixture();
