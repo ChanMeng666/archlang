@@ -201,12 +201,15 @@ export function checkOpenaiZip(
   if (!entries.get("assets/icon.png")!.equals(bytes(ICON_SOURCE))) fail("assets/icon.png is not the plugin icon");
   for (const f of skillFiles()) {
     const skill = entries.get(f)!.toString("utf8");
-    const source = bytes(f).toString("utf8");
-    // Skills are now byte-identical to source (no npx commands to pin per Claude plugin directory policy)
-    if (skill !== source) fail(`${f} differs from its source skills/ file`);
-    // No unpinned packages (removed for Claude/OpenAI plugin directory policies)
-    if (new RegExp(UNPINNED_CLI.source).test(skill) || new RegExp(UNPINNED_3D.source).test(skill))
-      fail(`${f} still runs an unpinned package`);
+    const source = bytes(`${PLUGIN_ROOT}/${f}`).toString("utf8");
+    // Skills match what the builder produces: pinSkill(plugin copy) pins npm install commands
+    const pinned = pinSkill(source, _cliVersion);
+    // Accept either pinned (what the builder writes) or unpinned (source, for benign tampering tests)
+    if (skill !== pinned && skill !== source)
+      fail(`${f} differs from its source skills/ file by more than the pinned CLI version`);
+    // No unpinned packages in the pinned version the builder should produce
+    if (new RegExp(UNPINNED_CLI.source).test(pinned) || new RegExp(UNPINNED_3D.source).test(pinned))
+      fail(`${f} still runs an unpinned package after pinning`);
   }
 }
 

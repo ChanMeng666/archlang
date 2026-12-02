@@ -82,8 +82,9 @@ describe("OpenAI plugin ZIP", () => {
       expect(skill, n).not.toMatch(/\bnpx -y @chanmeng666\/archlang\b/);
       // Skills mention MCP tools or installed globally (npx removed for Claude/OpenAI plugin directory policies)
       expect(skill, n).toMatch(/MCP tools|installed globally|archlang link/i);
-      // Repository's skills are byte-identical (pinSkill has nothing to replace)
-      expect(skill, n).toBe(read(n).toString("utf8"));
+      // Skills match what the builder produces: pinSkill(plugin copy)
+      const pluginCopy = read(`plugins/archlang/${n}`).toString("utf8");
+      expect(skill, n).toBe(pinSkill(pluginCopy, version));
     }
     // pinSkill is a no-op when there are no unpinned commands to replace
     expect(pinSkill("the ArchLang MCP tools when the CLI is not available", "9.9.9")).toBe(
@@ -150,9 +151,11 @@ describe("OpenAI plugin ZIP", () => {
     const named = readZip(buildOpenaiZip("99.0.0"));
     expect(JSON.parse(named.get("plugin.json")!.toString("utf8")).version).toBe("99.0.0");
     expect(() => checkOpenaiZip(named, "99.0.0")).not.toThrow();
-    // Skills are byte-identical to source (no pinning since no npx commands)
+    // Skills match what the builder produces: pinSkill(plugin copy) where pinSkill is now mostly a no-op
     const skill = [...named.keys()].find((n) => n.startsWith("skills/"))!;
-    expect(named.get(skill)!.toString("utf8")).toBe(read(skill).toString("utf8"));
+    expect(named.get(skill)!.toString("utf8")).toBe(
+      pinSkill(read(`plugins/archlang/${skill}`).toString("utf8"), version),
+    );
   });
 
   it("is deterministic", () => {
