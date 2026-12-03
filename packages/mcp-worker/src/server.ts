@@ -103,7 +103,7 @@ export function createHostedServer(origin: string, assets: HostedAssets): McpSer
     "read_me",
     {
       title: "How to use this server",
-      annotations: TOOL_ANNOTATIONS,
+      annotations: { ...TOOL_ANNOTATIONS, title: "How to use this server" },
       description:
         "Explain this hosted ArchLang server in one short page: the authoring loop, the size cap, what is unavailable here, how to get an image URL for a plan, and what the server keeps (nothing). Call it first when unsure.",
       inputSchema: {},

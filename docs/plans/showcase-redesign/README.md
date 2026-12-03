@@ -25,8 +25,9 @@
 - **SR-D3（协调者定）：展示集有一条覆盖测试守着。** 新测试断言，展示集合起来用到了 `defs.ts` 的每个元素、全部 `FIXTURE_FAMILIES`、每种门窗、每种 `outdoor`、每种围栏、每种地面与墙材料、每个主题，以及 `level`/flights/winders/`void rail`/`section`/`component`/`place`/`mirror`/`for`/`if`/`import`/关系式/`keep`/`status`。`while` 不在其中：1.69.0 起它报 `W_WHILE_DEPRECATED`，过不了 `--strict`，展示集不写它。以后加一个词而不加展示，CI 就会红。
 - **SR-D4（所有者 2026-12-03 交给协调者决定，原话"请你帮我做出最佳决策，然后实施"；这一次的委托，不是长期委托）：展示仓库换成原创与公有领域题材。** 退役 8 个影视、游戏场景的复刻方案（bag-end、dunder-mifflin、dust2、evergreen-terrace、friends-apartments、mccallister-house、skeld、west-wing）：复刻受版权保护的布景不是本计划要的专业形象，dust2 与 skeld 又是现成游戏的关卡布局，不再重画。保留 `villa-rotonda`（帕拉第奥，公有领域）、`railroad-apartment`（通用类型）、`tweet-house`（原创），用最新版重画并补 3D；另加原创方案与公有领域的历史建筑。退役的方案从公开画廊撤下，留在 git 历史里。
 - **SR-D5（同一次委托）：发版。** SR0b 合并之后，发核心 1.70.0 与 `@chanmeng666/archlang-3d` 0.11.0（3D 包只随核心的 `v*` tag 发布，`.claude/commands/release-check.md:74`；去掉导出是破坏性改动，0.x 上走 minor）。按 `release-check.md` 全程走，tag 前的证明在版本号 PR 的分支头上跑完。ArchCanvas 升级是另一个决定，不在本计划内。
-- **SR-D6（所有者 2026-12-03 原话裁定，只管这一次）：3D 预览旁边那张 2D 平面 PNG 只画图本身。** 不带房间表、图例、注释和标题栏；改 3D 资源生成器，宽度不变，`BUDGET.planPng` 仍是 300,000 B，不许调高。做法是核心的 `compile(…, { drawingOnly: true })`（可选项，默认输出逐字节不变），由 `gen:3d-assets` 的 `PLANS` 按行选用，已有方案的 `plan.png` 不动（卡 SR2b）。
+- **SR-D6（所有者 2026-12-03 原话裁定，只管这一次）：3D 预览旁边那张 2D 平面 PNG 只画图本身。** 不带房间表、图例、注释和标题栏；改 3D 资源生成器，宽度不变。（原话里"`BUDGET.planPng` 仍是 300,000 B，不许调高"这一句已被 SR-D8 取代；只画图本身这一条仍然有效。）做法是核心的 `compile(…, { drawingOnly: true })`（可选项，默认输出逐字节不变），由 `gen:3d-assets` 的 `PLANS` 按行选用，已有方案的 `plan.png` 不动（卡 SR2b）。
 - **SR-D7（同一次裁定）：playground 缩略图上限 `THUMB_MAX_BYTES` 从 10,240 B 提到 16,384 B。** 卡 SR2 因缩略图超限留下的四个方案（courtyard-home、library-pavilion、health-centre、row-houses）进 `EXAMPLE_ROWS`，`THUMB_OVER_BUDGET` 清空（卡 SR2b）。
+- **SR-D8（所有者 2026-12-03 自己的选择，只管这一次调高）：`BUDGET.planPng` 从 300,000 B 提到 1,250,000 B，GLB 上限从 1,000,000 B 提到 2,000,000 B。** 这样展示集的 12 个方案都有 3D 资源，`library-pavilion` 不在这 12 个里，等 SR8.1 修好再加；3D 旁边的平面 PNG 仍只画图本身（SR-D6），每一行都选用 `drawingOnly`（卡 SR2b）。
 
 ## 2. 展示集（`examples/showcase/`）
 
@@ -74,7 +75,7 @@
 - **SR3：写完展示集。** 每次一到两个方案，由 `arch-author` 子代理走完整的 `compile → describe → validate --strict → lint → finish` 循环，协调者逐张看渲染图和 3D 截图后才收。覆盖测试变绿，SR3 才算完成。
 - **SR2b：展示集进 3D 资源与 playground。** 按 SR-D6、SR-D7：`gen:3d-assets` 的 `PLANS` 加上展示集（13 个主文件里除 `library-pavilion` 外的 12 个，主题变体不加），平面 PNG 只画图本身；四个缩略图超限的方案进 `EXAMPLE_ROWS`。
   - 已做：核心的 `drawingOnly`、生成器按行选用的开关、四行 `EXAMPLE_ROWS` 与 16,384 B 的缩略图上限。
-  - 卡住，等裁定：在 1600 px 宽下，12 个方案只画图本身的平面 PNG 是 118,856–1,214,172 B，11 个超过 300,000 B（带图纸的整张也是 132,774–932,251 B，同样 11 个超）；体积来自房间地面材料的填充纹理，不是图纸上的表格。GLB 也有 3 个超过 1,000,000 B（courtyard-home、health-centre、row-houses）。所以 `PLANS` 这一次没有加行。
+  - 原先卡在预算上（1600 px 宽下 12 个只画图的平面 PNG 有 11 个超过 300,000 B，3 个 GLB 超过 1,000,000 B），按 SR-D8 调高预算后，`feat/showcase-3d-assets` 把 12 行加进 `PLANS` 并生成资源；同一个 PR 先修了 city-apartment 屏风的占地方向（SR7.54）。
 - **SR2c：给展示集补上还没用到的三样。** 在某个展示方案里加上自动扶梯（`escalator`）、房间地面 `paving` 与 `deck`、墙材料 `none`，然后从 `test/showcase-coverage.test.ts` 的 `KNOWN_GAPS` 删掉对应的四条。自动扶梯要放在层高合理的方案里（`library-pavilion` 的 3.5 m 层高放不下，见 §2）。
 - **SR4：换公开面。** 首页（`HomeGallery.vue`、`SameSource.vue` 的 `HOME_3D_PLAN`、`SheetGrid`、`WhyCards`、首屏图）、/3d、/examples、playground 的默认方案与缩略图、README 的图表与 `#z=` 链接（`scripts/gen-permalink.mjs`；`test/readme-permalink.test.ts` 与 `test/readme-3d.test.ts` 守着）、`packages/mcp/README.md`、`editors/vscode/README.md`、`/gallery` 的代理画廊（`docs/gallery/*.arch`：按原题目用最新版重新写，这个目录没有逐字节钉子）。
 - **SR5：展示仓库。** 依赖升到最新版，按 SR-D4 保留的 3 个方案重画，退役 8 个，新增原创与公有领域方案，每个都补上 3D 海报，`render`、`overlay`、`social`、`preview3d`、`gallery` 全部重跑；然后把 `docs-site/public/showcase/*.png` 与 `docs/showcase.md` 的 `#z=` 同步过来（今天是手工复制的，顺手给它加一个同步脚本）。
@@ -150,6 +151,7 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | SR7.18 | `uses` 没有员工休息室、图书馆一类的用途。`finish` 说员工休息室"缺一张桌子"；圆形阅览厅只能写成 `uses hall`，儿童图书馆只能写成 `uses office` | 用 `uses office` 写员工休息室 | cafe-bakery、library-pavilion | 作者报 | P2 |
 | SR7.16 | `bar_counter` 的凳子画在哪一边取决于 `rotate`，spec 没写。照岛台的写法写 `size 1000x2400` 会报 `W_FOOTPRINT_TRANSPOSED` | 不旋转的 `bar_counter` | cafe-bakery、riverside-house | 作者报 | P3 |
 | SR7.53 | 北向卧室永远过不了 `--strict`（`W_ROOM_NOT_EQUATOR_FACING`），联排和平房只能把卧室全放南边。规则是不是太严，要先读这条规则的来由再判 | 只有北窗的卧室 | row-houses、drafting-sheets | 作者报 | P3（先判） |
+| SR7.54 | `folding_screen` 的进深大于长度时（`size 300x1500`，不写 `rotate`），画成一道只有 300 mm 长、两扇斜跨 1500 mm 的屏风，3D 里是一块斜立的灰板；lint 不报。占地框是平面上的框，`rotate 90` 才让屏风沿长边立起来 | `furniture folding_screen at (7950,3900) size 300x1500 in r_live` | city-apartment（卡 SR2b 已改成 `rotate 90`） | 看图 | P2 |
 
 ### 语言、组件与导入
 
@@ -221,7 +223,7 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | C | 13 | SR5：展示仓库 | SR4 | 依赖 SR4 |
 | C | 14 | SR6：逐页检查 | SR4、SR5 | 依赖 SR4、SR5 |
 | D | 之后 | SR2c：自动扶梯、地面 `paving`/`deck`、墙材料 `none` 进展示集 | 无 | 覆盖测试的 `KNOWN_GAPS` 只剩 SR7.35 一条 |
-| D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48 | 无 | 按卡的大小与风险排，一张卡一个 PR |
+| D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48、SR7.54 | 无 | 按卡的大小与风险排，一张卡一个 PR |
 | D | 之后 | P3：SR7.9、SR7.15、SR7.16、SR7.19、SR7.22、SR7.25、SR7.40、SR7.43、SR7.46、SR7.47、SR7.49、SR7.53 | 无 | 小卡可以几张拼一个 PR |
 
 B 波每做完一张卡，就把展示集里受影响的方案改回正常写法：例如 `dims auto` 修好后，手写的尺寸换回 `dims auto`；岛台修好后，厨房用回 `island`。覆盖测试与 §4 的验收照常跑。

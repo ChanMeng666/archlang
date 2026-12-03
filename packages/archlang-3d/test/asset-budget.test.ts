@@ -25,12 +25,13 @@ afterEach(() => {
 });
 
 describe("the PNG budgets (card 3D.2)", () => {
-  it("every file kind in the committed manifest has a finite cap; the plan PNG's is 300 KB", () => {
+  // The plan PNG cap: 300 KB from card 3D.2, 1.25 MB since owner ruling SR-D8 (2026-12-03, card SR2b).
+  it("every file kind in the committed manifest has a finite cap; the plan PNG's is 1.25 MB", () => {
     const m = readManifest(DEFAULT_OUT);
     const files = (m?.assets ?? []).flatMap((a) => a.files.map((f) => f.path));
     expect(files.length).toBeGreaterThan(0);
     for (const f of files) expect(Number.isFinite(budgetOf(f)), f).toBe(true);
-    expect(budgetOf("studio.plan.png")).toBe(300_000);
+    expect(budgetOf("studio.plan.png")).toBe(1_250_000);
     expect(budgetOf("studio.poster.png")).toBe(BUDGET.posterPng);
   });
 
@@ -42,7 +43,7 @@ describe("the PNG budgets (card 3D.2)", () => {
 
   it("the generator refuses a PNG over its cap", () => {
     expect(() => assertWithinBudget("a.plan.png", BUDGET.planPng)).not.toThrow();
-    expect(() => assertWithinBudget("a.plan.png", BUDGET.planPng + 1)).toThrow(/over its 300000-byte budget/);
+    expect(() => assertWithinBudget("a.plan.png", BUDGET.planPng + 1)).toThrow(/over its 1250000-byte budget/);
     expect(() => assertWithinBudget("a.poster.png", BUDGET.posterPng + 1)).toThrow(/budget/);
   });
 
