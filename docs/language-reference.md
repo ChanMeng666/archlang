@@ -959,8 +959,9 @@ the walls that stay, so its dashes stop at the face of a standing wall it ran in
 standing walls are drawn as the plan after the demolition has them. A `new` wall is filled solid
 in the wall pen, whatever its material, so it reads at a glance against the existing walls' lighter
 hatched poché, in every theme and in `mono` print. Where a new and an existing wall of the same
-thickness meet, the junction goes by their geometry: at a T the wall that runs through draws whole
-and the other stops at its face, and two walls meeting end to end in line each draw their own length.
+thickness meet, the junction goes by their geometry: at a square T the wall that runs through draws
+whole and the other stops at its face, and two walls meeting end to end in line each draw their own
+length. A T at another angle, or an L, is shared as any two walls' junction is.
 An `open between` of a `walls from rooms … status demolish` statement goes with its
 wall: the dashed outline keeps the gap it cut (the wall as it stands before the works), and no
 opening is drawn there. The sheet measures the plan after the demolition: the `schedule rooms` NET AREA and

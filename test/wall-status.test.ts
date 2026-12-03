@@ -88,39 +88,56 @@ function offTheWallFills(src: string): unknown[][] {
 /**
  * `marked` draws what `src` draws off the walls' fills and the legend ({@link offTheWallFills}).
  * Where the legend keeps its rows, node for node. Where it does not (every wall new, so several
- * materials' rows become the one `new` row), a `paper` sheet re-fits its table band, so a node of
- * the sheet furniture may stand elsewhere: it must still be the same node moved whole (one offset
- * for every point), and every node of the drawing itself (off the `annotations` pass) is unmoved.
+ * materials' rows become the one `new` row), a `paper` sheet re-fits its row of tables, so the one
+ * exception is a node inside one of the sheet tables' boxes (the schedule, the door and window
+ * schedule, the notes): it may stand elsewhere only as the same node carried by its own table's move.
+ * Every other node, the drawing's and the rest of the sheet's, is unmoved.
  */
 function expectSameOffTheWallFills(marked: string, src: string): void {
-  const rows = (s: string) => {
+  const scenesOf = (s: string) => {
     const r = compile(s);
-    return (r.pages ? r.pages.map((p) => p.scene) : r.scene ? [r.scene] : []).map(
-      (sc) => sc.chrome?.tables?.legend?.entries.length ?? 0,
-    );
+    return r.pages ? r.pages.map((p) => p.scene) : r.scene ? [r.scene] : [];
   };
+  const ms = scenesOf(marked);
+  const ss = scenesOf(src);
+  const rows = (scs: Scene[]) => scs.map((sc) => sc.chrome?.tables?.legend?.entries.length ?? 0);
   const a = offTheWallFills(marked) as Scene["nodes"][];
   const b = offTheWallFills(src) as Scene["nodes"][];
-  if (JSON.stringify(rows(marked)) === JSON.stringify(rows(src))) {
+  if (JSON.stringify(rows(ms)) === JSON.stringify(rows(ss))) {
     expect(a).toEqual(b);
     return;
   }
+  type Box = { x0: number; y0: number; w: number; h: number };
+  const boxes = (sc: Scene): [string, Box][] => {
+    const t = sc.chrome?.tables;
+    if (!t) return [];
+    return (["schedule", "openings", "notes"] as const).flatMap((k): [string, Box][] => (t[k] ? [[k, t[k]!]] : []));
+  };
+  const within = (pts: { x: number; y: number }[], box: Box) => {
+    const eps = 1e-6 * Math.max(box.w, box.h);
+    return pts.every(
+      (p) => p.x >= box.x0 - eps && p.x <= box.x0 + box.w + eps && p.y >= box.y0 - eps && p.y <= box.y0 + box.h + eps,
+    );
+  };
   expect(a.map((ns) => ns.length)).toEqual(b.map((ns) => ns.length));
   a.forEach((ns, i) => {
+    const mBoxes = new Map(boxes(ms[i]!));
+    const sBoxes = boxes(ss[i]!);
     ns.forEach((n, j) => {
       const m = b[i]![j]!;
-      if (n.layer !== "annotations") {
-        expect(n).toEqual(m);
-        return;
-      }
-      const p = primPoints(n.prim);
+      if (JSON.stringify(n) === JSON.stringify(m)) return;
+      // A moved node: inside one sheet table's box, carried exactly as that table moved.
       const q = primPoints(m.prim);
+      const p = primPoints(n.prim);
+      const hit = sBoxes.find(([k, box]) => within(q, box) && mBoxes.has(k));
+      expect(hit, `node ${j} moved outside the sheet tables`).toBeDefined();
+      const [key, from] = hit!;
+      const to = mBoxes.get(key)!;
+      expect(within(p, to)).toBe(true);
       expect(p.length).toBe(q.length);
-      const dx = (p[0]?.x ?? 0) - (q[0]?.x ?? 0);
-      const dy = (p[0]?.y ?? 0) - (q[0]?.y ?? 0);
       p.forEach((pt, k) => {
-        expect(pt.x - q[k]!.x).toBeCloseTo(dx, 6);
-        expect(pt.y - q[k]!.y).toBeCloseTo(dy, 6);
+        expect(pt.x - q[k]!.x).toBeCloseTo(to.x0 - from.x0, 6);
+        expect(pt.y - q[k]!.y).toBeCloseTo(to.y0 - from.y0, 6);
       });
       expect({ ...n, prim: undefined }).toEqual({ ...m, prim: undefined });
     });

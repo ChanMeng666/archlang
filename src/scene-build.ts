@@ -1525,8 +1525,8 @@ function drawStorey(
   // but its fill is the solid wall pen rather than its material's hatch (card SR7.32,
   // `lowerWallSet`): so only the OTHER standing walls' materials enter either hatch list, and the
   // legend adds a `new` row. Who owns a junction of a new and an existing wall is read off their
-  // geometry (`remodelJoints`): the wall that runs through a T, and each wall its own length at an
-  // in-line joint. A plan with no new wall has the same lists it always had.
+  // geometry (`remodelJoints`): the wall that runs through a square T, and each wall its own length
+  // at an in-line joint. A plan with no new wall has the same lists it always had.
   const standing = ir.drawn ? plan.walls : ir.walls;
   const demolished = ir.drawn ? ir.walls.filter((w) => w.status === "demolish") : [];
   const hatched = hatchedWalls(standing);

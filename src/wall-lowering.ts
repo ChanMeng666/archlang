@@ -275,8 +275,9 @@ const drawnGroupOf = (w: JoinableWall & { status?: string }): string =>
  * (card SR7.32, review M1): the two take different fills, so where their bands overlap one of them
  * must own the overlap, and the joinery's tie-break (the lower index) knows nothing of the plan.
  *
- * - **A T: the wall that runs THROUGH the junction owns it, whatever its status.** A wall of the
- *   other status and the same thickness that ENDS on the through wall's centreline has that end cut
+ * - **A square T: the wall that runs THROUGH the junction owns it, whatever its status.** A wall of
+ *   the other status and the same thickness that ENDS on the through wall's centreline, at right
+ *   angles to it, has that end cut
  *   back to the through wall's near face (its square cap and the overlap removed, both inside the
  *   through wall's band), so the through wall draws whole across the junction. "Through" is read
  *   off the walls that run on along one line past the end, by at least the ending wall's half
@@ -286,8 +287,9 @@ const drawnGroupOf = (w: JoinableWall & { status?: string }): string =>
  *   meet on that point.
  *
  * Every cut lies inside another wall's band, so the union (the outline) is the same solid; only
- * which fill owns it changes. A joint that is neither (an L, a curved end, an end too short to
- * cut, an end with an opening within the cut) keeps the joinery's tie-break. Walls of one status
+ * which fill owns it changes. A joint that is neither (an L, a T at any angle but a right angle, a
+ * curved end, an end too short to cut, an end with an opening within the cut) keeps the joinery's
+ * tie-break. Walls of one status
  * are never cut against each other, and a set with no new wall is returned as it is, so every other
  * plan joins exactly as it always did. Returns copies of the cut walls only; the list's order (the
  * joinery's tie-break) is the caller's.
@@ -353,7 +355,11 @@ export function remodelJoints<W extends JoinableWall & { status?: string }>(wall
   return out;
 }
 
-/** Does a run of `others` pass through `e` across the direction `d`, by at least `h` each way? */
+/** |cos| of the angle between two walls under which {@link throughAt} reads them as perpendicular:
+ *  the cut then strays from the through wall's band by at most 2h·1e-9, far below `SNAP_MM`. */
+const PERPENDICULAR_COS = 1e-9;
+
+/** Does a run of `others` pass through `e` square to the direction `d`, by at least `h` each way? */
 function throughAt(e: Point, d: Point, h: number, others: readonly { a: Point; b: Point }[]): boolean {
   // Per line through `e` (keyed by its direction, sign-normalised), the stretches the runs cover, in
   // millimetres from `e` along that direction.
@@ -361,7 +367,10 @@ function throughAt(e: Point, d: Point, h: number, others: readonly { a: Point; b
   for (const s of others) {
     const len = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
     let u = { x: (s.b.x - s.a.x) / len, y: (s.b.y - s.a.y) / len };
-    if (Math.abs(u.x * d.y - u.y * d.x) < 1e-9) continue; // parallel: an in-line joint, not a T
+    // A SQUARE T only: the cut (2h back from the centreline) lies inside the through wall's band
+    // only when the two are perpendicular. At any other angle the cut would leave the band and
+    // notch the outline, so such a joint keeps the joinery's tie-break (review round 2, M1).
+    if (Math.abs(u.x * d.x + u.y * d.y) > PERPENDICULAR_COS) continue;
     if (Math.abs((e.x - s.a.x) * u.y - (e.y - s.a.y) * u.x) > SNAP_MM) continue; // `e` is off its centreline
     if (u.x < 0 || (u.x === 0 && u.y < 0)) u = { x: -u.x, y: -u.y };
     const ta = (s.a.x - e.x) * u.x + (s.a.y - e.y) * u.y;

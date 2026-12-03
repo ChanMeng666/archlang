@@ -11,8 +11,8 @@
  * - **A new wall is drawn solid in the wall pen (card SR7.32)**, whatever its material, beside the
  *   existing walls' lighter hatched poché: one fill of its own in the standing walls' joinery call.
  *   Where it meets an existing wall of its thickness the joint goes by geometry (`remodelJoints`):
- *   at a T the wall that runs through owns the junction, in line each wall draws its own length; the
- *   two fills tile the solid under one outline, with no seam.
+ *   at a square T the wall that runs through owns the junction, in line each wall draws its own
+ *   length; the two fills tile the solid under one outline, with no seam.
  * - **The legend adds a `demolished` row only when a wall is demolished, and a `new` row only when
  *   one is new**; a new wall's material is in no hatch list, since it is not drawn.
  * - **The DXF files a demolished wall on `A-WALL-DEMO` and a new one on `A-WALL-NEWW`** (hatched with
@@ -249,6 +249,40 @@ suite("a new wall is drawn solid in the wall pen (SR7.32)", () => {
     expect(fillAt(sc, { x: 4990, y: 2500 })).toBe("new");
     expect(fillAt(sc, { x: 5010, y: 2500 })).toBe("poche");
     expect(outlineOf(sc)).toEqual(outlineOf(compile(run("")).scene!));
+  });
+
+  it("a T at any angle but a right angle is not cut: the outline and the fill area are the plain plan's", () => {
+    // Review round 2 (M1): cutting the ending wall back by its thickness stays inside the through
+    // wall only at 90°; at 45° the round-1 cut left a 20.71 mm triangle white (690342.712 mm² of fill
+    // against 691200.577). Such a joint keeps the joinery's tie-break, which draws the same solid.
+    const area = (sc: Scene) =>
+      sc.nodes
+        .filter((n) => n.layer === "wallFill" && n.prim.t === "hatch")
+        .reduce((a, n) => a + Math.abs(regionArea(fillRegion(n))), 0);
+    const angled = (end: string, status: string) =>
+      plan(
+        "",
+        `  wall id=old partition thickness 100 { (0,0) (4000,0) }
+  wall id=fresh partition thickness 100${status} { (2000,0) ${end} }`,
+      );
+    const ends = {
+      "45 (the review's probe)": "(4000,2000)",
+      "30": "(3732.051,1000)",
+      "60": "(3000,1732.051)",
+      "89": "(2034.905,1999.695)",
+    };
+    for (const [deg, end] of Object.entries(ends)) {
+      const fresh = compile(angled(end, " status new")).scene!;
+      const plain = compile(angled(end, "")).scene!;
+      expect(outlineOf(fresh), deg).toEqual(outlineOf(plain));
+      expect(area(fresh), deg).toBeCloseTo(area(plain), 6);
+      expect(area(fresh), deg).toBeGreaterThan(0);
+    }
+    // ...and at 90° the T is cut, with the same outline and area all the same.
+    const square = compile(angled("(2000,2000)", " status new")).scene!;
+    expect(outlineOf(square)).toEqual(outlineOf(compile(angled("(2000,2000)", "")).scene!));
+    expect(area(square)).toBeCloseTo(area(compile(angled("(2000,2000)", "")).scene!), 6);
+    expect(fillAt(square, { x: 2000, y: 0 })).toBe("poche");
   });
 
   it("renovation's blocked-up door is drawn its own 800 mm, from jamb to jamb", () => {
