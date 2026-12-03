@@ -1,6 +1,6 @@
 # Installing the ArchLang MCP server
 
-ArchLang is a text language for floor plans: `.arch` source compiles to SVG, DXF or PDF. Its MCP
+ArchLang is a text language for floor plans: the library and the CLI compile `.arch` source to SVG, DXF or PDF, and the MCP tools return SVG, ASCII and Plan JSON (PNG from the local server). Its MCP
 server gives an agent the tools `compile`, `describe`, `lint`, `validate`, `score`, `repair`, `fix`,
 `finish`, `suggest`, `complete`, `explain` and `link`. There are two servers with the same tools; pick one.
 
