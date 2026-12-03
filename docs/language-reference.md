@@ -2269,6 +2269,14 @@ Each clause shows in `describe()` only when written (`relation`, `facing`, `clea
 lint still reports a chair at a table or desk in the same room drawn with its back to it
 ([`W_SEAT_FACING_AWAY`](error-codes.md)).
 
+Five symbols draw their own seats inside their footprint, which is the whole zone, seats included:
+`dining_table` and `meeting_table` (chairs along the sides and one at each end), `workstation`
+(desk chairs along its two long sides), `reception_desk` (the staff chair inside its L) and
+`bar_counter` (stools along its front). Do not add a `chair`, `office_chair`, `outdoor_chair` or
+`stool` there: one that stands on a drawn seat, or within `seatTableReachMm` behind it, is drawn
+twice ([`W_SEAT_DRAWN_TWICE`](error-codes.md)). To place the seats yourself, write the plain piece
+(`table`, `desk`, `counter`) instead.
+
 **Room-relative placement (v1.13).** `in <room> centered` centres the fixture in
 that room's box; `in <room> anchor <a> [inset <mm>]` snaps it to a corner or edge.
 The anchor `<a>` is one of `top-left`, `top`, `top-right`, `left`, `center`,

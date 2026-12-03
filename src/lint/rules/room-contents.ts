@@ -21,7 +21,7 @@ import type { UseKind } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
 import type { FurnishItem } from "../../furnish-table.js";
-import { FURNISH_TABLE, familyOf, servedBy } from "../../furnish-table.js";
+import { FURNISH_TABLE, familyOf, servedBy, servedByPiece } from "../../furnish-table.js";
 import { distPointToWallSegment } from "../../geometry.js";
 import type { RFurniture, RRoom } from "../../ir.js";
 import { fmt2 } from "../../num-format.js";
@@ -189,9 +189,10 @@ function heldIn(ctx: LintContext, r: RRoom): RFurniture[] {
   });
 }
 
-/** Does one of `held` do an item's job (its own family, or the one the catalogue says it serves)? */
+/** Does one of `held` do an item's job (its own family, the one the catalogue says it serves, or a
+ *  fitting its symbol draws into itself: `servedByPiece`)? */
 function holdsOf(held: readonly RFurniture[]): (i: FurnishItem) => boolean {
-  const families = new Set(held.flatMap((f) => servedBy(f.category)));
+  const families = new Set(held.flatMap(servedByPiece));
   return (i) => itemWords(i).some((w) => families.has(familyOf(w)));
 }
 

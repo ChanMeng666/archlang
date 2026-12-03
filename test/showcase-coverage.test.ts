@@ -183,9 +183,9 @@ const KNOWN_GAPS: Record<string, string> = {
   // Follow-up: SR2c (add to a showcase plan). library-pavilion left its briefed escalator out: a
   // 3.5 m storey is no place for one (docs/plans/showcase-redesign/README.md, section 2).
   "element:escalator": "SR2c: add to a showcase plan",
-  // Follow-up: SR7.35. An island draws its own sink or hob, but lint asks for a separate
-  // kitchen_sink and stove, so a lint-clean island kitchen draws one twice; authors used bar_counter.
-  "family:island": "SR7.35: lint reads an island's own sink and hob",
+  // Follow-up: SR7.35 made `W_ROOM_MISSING_DEFINING` credit the sink or hob an island draws, so an
+  // island kitchen can be lint-clean without drawing one twice; no showcase plan uses one yet.
+  "family:island": "SR7.35: lint reads an island's own sink and hob; add one to a showcase plan",
   // Follow-up: SR2c. The set paves and decks the ground outside (outdoor paving, deck), no room.
   "floor:paving": "SR2c: add to a showcase plan",
   "floor:deck": "SR2c: add to a showcase plan",

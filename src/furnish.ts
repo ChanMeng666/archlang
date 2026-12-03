@@ -57,7 +57,7 @@ import {
   rotateForBackEdge,
 } from "./fixture-orientation.js";
 import { defaultFootprint, frontClearanceMm } from "./fixtures-catalog.js";
-import { FURNISH_TABLE, type FurnishItem, familyOf, servedBy } from "./furnish-table.js";
+import { FURNISH_TABLE, type FurnishItem, familyOf, servedBy, servedByPiece } from "./furnish-table.js";
 import { doorLeaves, normal, sectorIntersectsRect, segmentsOfWall, sub, unit, type WallSegment } from "./geometry.js";
 import { distToPolygonEdge, pointInPolygon, polygonsOverlap, rectRing } from "./geometry/polygon.js";
 import { roomRing } from "./geometry/room-ring.js";
@@ -1134,7 +1134,7 @@ function roomsByFill(ir: ResolvedPlan): { empty: RRoom[]; reported: Reported[]; 
       continue;
     }
     if (uses.length === 0) continue;
-    const families = new Set(held.flatMap((f) => servedBy(f.category)));
+    const families = new Set(held.flatMap(servedByPiece));
     const holds = (i: FurnishItem): boolean => [i.category, ...(i.or ?? [])].some((w) => families.has(familyOf(w)));
     const missing: Array<{ use: UseKind; categories: string[] }> = [];
     for (const use of uses) {

@@ -26,7 +26,7 @@ import type { SceneNode } from "../scene.js";
 import type { RenderSizes } from "../scene.js";
 import type { Theme } from "../theme.js";
 import { DEFAULT_THEME } from "../theme.js";
-import type { GlyphCtx, Rect } from "./glyph-lib.js";
+import type { GlyphCtx, Rect, SeatMark } from "./glyph-lib.js";
 import { glyphCtx } from "./glyph-lib.js";
 import {
   drawBasin,
@@ -59,6 +59,7 @@ import {
   drawWasher,
   drawWaterHeater,
   drawWineFridge,
+  islandFitting,
 } from "./glyphs-kitchen.js";
 import {
   drawBed,
@@ -751,4 +752,42 @@ const PROBE_SIZES: RenderSizes = {
  */
 export function hasFixtureGlyph(category: string): boolean {
   return (fixtureGlyph(category, PROBE_RECT, DEFAULT_THEME, PROBE_SIZES)?.length ?? 0) > 0;
+}
+
+/**
+ * The frame a piece's symbol is drawn in (`furniture.render`): `size`, its sides swapped under a
+ * quarter-turn, before the turn is applied. A `place` turn or mirror carries it unchanged.
+ */
+export function symbolFrame(f: { size: { w: number; h: number }; rotate?: number }): { w: number; h: number } {
+  const deg = f.rotate ?? 0;
+  return deg === 90 || deg === 270 ? { w: f.size.h, h: f.size.w } : { w: f.size.w, h: f.size.h };
+}
+
+/**
+ * The catalogue families whose fitting a family's symbol draws into itself, at a footprint of
+ * `frame` ({@link symbolFrame}). An `island` draws a sink or a hob by its aspect, on the predicate
+ * the drawing reads ({@link islandFitting}), so `W_ROOM_MISSING_DEFINING` credits that one.
+ */
+const DRAWN_FITTINGS: Partial<Record<CanonicalFamily, (frame: { w: number; h: number }) => readonly string[]>> = {
+  island: (frame) => [islandFitting(frame)],
+};
+
+/** The fittings {@link DRAWN_FITTINGS} says `category`'s symbol draws at `frame`; none for any other. */
+export function drawnFittings(category: string, frame: { w: number; h: number }): readonly string[] {
+  const family = FAMILY_OF.get(category);
+  return family === undefined ? [] : (DRAWN_FITTINGS[family]?.(frame) ?? []);
+}
+
+/**
+ * The seats `category`'s symbol draws as part of itself inside footprint `r` (its drawn frame):
+ * the {@link SeatMark}s its drawer records, read by drawing it once into a throwaway surface, so
+ * the lint reads the very chairs and stools the drawing shows. Empty for a symbol that draws none
+ * and for an uncatalogued word. A glyph's geometry never depends on the pens, so canonical ones do.
+ */
+export function drawnSeats(category: string, r: Rect): readonly SeatMark[] {
+  const family = FAMILY_OF.get(category);
+  if (family === undefined) return [];
+  const seats: SeatMark[] = [];
+  DRAW_BY_FAMILY[family](r, glyphCtx(DEFAULT_THEME, PROBE_SIZES, FIXTURE_FAMILY_MATERIALS[family], seats));
+  return seats;
 }

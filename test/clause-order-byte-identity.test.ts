@@ -413,7 +413,8 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/riverside-house.arch",
   ],
   [
-    "24041f74cd745d4a246d368e0a07c259d62c08bb18612d4dffc6d4f80519327d", // SR2: new showcase file, measured on this tree
+    // SR7.8 (was 24041f74): lint() alone moved, the new W_SEAT_DRAWN_TWICE on the 20 chairs pulled up to the five ground-floor dining_tables, which draw their own; with the rule taken out of LINT_RULES the branch gives 24041f74 again
+    "105cf44f707438fbe23774c61c61e82867f3e6e9e7a79c3c2f7cf99b949e887e", // SR2: new showcase file, measured on this tree
     "500d2c61d331eb6cd3f0621c71c7de134eb3a0840fc52c6bf5ce638e16404c40",
     "examples/showcase/row-houses.arch",
   ],

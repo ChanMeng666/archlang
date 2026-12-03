@@ -22,8 +22,12 @@ const DIGESTS: [string, string][] = [
   // from the wall's centreline, on the old datum's edge); SVG, `describe()` and diagnostics unchanged.
   // PS2.69: `lint()` gains one `W_EXIT_APPROACH_BLOCKED`, its sofa 400 mm inside the living room's
   // 900 mm exterior door over 250 mm of it (under the 914 mm clear floor); nothing else moved.
-  ["relations", "dceaf3d1ab9d5673336daf87ef82a26251488d581f7a2ec07c3edc1e4c30f58b"], // `centreline_at`, see ./byte-identity-baseline.ts; `W_SWING_OBSTRUCTED`'s hints name no `<wall>` on a derived wall (#401 residue): lint text only
-  ["frames", "f38055441cc4a51350efc6a36c271dd3491562ecf699a4903cc7d8cba8fad46b"], // PS2.29: message text only, same code, same span
+  // SR7.8: `lint()` alone gains `W_SEAT_DRAWN_TWICE` on the chairs pulled up to a 900 x 900
+  // `dining_table`, whose symbol draws its own four (relations: one chair; frames: two in each of the
+  // eight instances, sixteen). SVG, `describe()` and diagnostics unchanged; with the rule taken out of
+  // `LINT_RULES` the branch gives the old rows again (relations dceaf3d1, frames f3805544).
+  ["relations", "996428ef31ddaf4e050251f2c44d98e2d2fa3638d83f63023d951d9e9507f6bf"], // `centreline_at`, see ./byte-identity-baseline.ts; `W_SWING_OBSTRUCTED`'s hints name no `<wall>` on a derived wall (#401 residue): lint text only
+  ["frames", "43c846c826359da73cd32554a861bd108cb71a6db63e484bb569e70db832c047"], // PS2.29: message text only, same code, same span; SR7.8 (was f3805544), above
   ["seats", "bf2afb0a1c3785c20dc7c239291f038b69ead0812807c58edd7c6c07fe7a9d3e"], // seat hint reworded (red team round 1),; `centreline_at`, see ./byte-identity-baseline.ts
   ["refused", "77a135b355d61ee48ed2f265c7dbb99da75edcb9ab381ead6c615e4cf8facd39"],
 ];

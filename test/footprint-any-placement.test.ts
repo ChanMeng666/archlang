@@ -162,7 +162,7 @@ const BASELINE: [string, string][] = [
   ["757767d0a355bad7772aa51ddcbc9b2b7b5a9cc9fd4971a9adab244446709e4a", "examples/showcase/library-pavilion.arch"], // SR2: new showcase file, measured on this tree
   ["536fdcf6fd8e0e3ea38760f0f87ef0fa0b6fd1722ab635b34fdb692a6f0d9273", "examples/showcase/renovation.arch"], // SR2: new showcase file, measured on this tree
   ["739d0f7069c2196f9794157c2f06b6096cbc49f316c1de0d465aeb86aeb9467b", "examples/showcase/riverside-house.arch"], // SR2: new showcase file, measured on this tree
-  ["24041f74cd745d4a246d368e0a07c259d62c08bb18612d4dffc6d4f80519327d", "examples/showcase/row-houses.arch"], // SR2: new showcase file, measured on this tree
+  ["105cf44f707438fbe23774c61c61e82867f3e6e9e7a79c3c2f7cf99b949e887e", "examples/showcase/row-houses.arch"], // SR2: new showcase file, measured on this tree; SR7.8 (was 24041f74): lint() alone moved, the new W_SEAT_DRAWN_TWICE on the 20 chairs pulled up to the five ground-floor dining_tables, which draw their own; with the rule taken out of LINT_RULES the branch gives 24041f74 again
   ["fc41587cdf616279741ea4908a2581fba05ec0336480921c2293ba4be79e7568", "examples/showcase/studio-office.arch"], // SR2: new showcase file, measured on this tree
   ["7a79226db298159035ea1ffb8786cc61f76eec040e3ae8683afd85d6b47c9163", "examples/studio.arch"], // CV11-examples (was b64f7234): example source edited (hob landings added)
   ["fa5792f32b7fce327dca317c0d470b52bc6f084a9e5f68905f73561b7079ce16", "examples/terrace-row.arch"], // CV08 (was 6667da00): example source edited (sofa turned to face the room); CV11-examples (was 3e8d6696): example source edited (hob landings added)
