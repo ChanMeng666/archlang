@@ -28,6 +28,7 @@
 - **SR-D6（所有者 2026-12-03 原话裁定，只管这一次）：3D 预览旁边那张 2D 平面 PNG 只画图本身。** 不带房间表、图例、注释和标题栏；改 3D 资源生成器，宽度不变。（原话里"`BUDGET.planPng` 仍是 300,000 B，不许调高"这一句已被 SR-D8 取代；只画图本身这一条仍然有效。）做法是核心的 `compile(…, { drawingOnly: true })`（可选项，默认输出逐字节不变），由 `gen:3d-assets` 的 `PLANS` 按行选用，已有方案的 `plan.png` 不动（卡 SR2b）。
 - **SR-D7（同一次裁定）：playground 缩略图上限 `THUMB_MAX_BYTES` 从 10,240 B 提到 16,384 B。** 卡 SR2 因缩略图超限留下的四个方案（courtyard-home、library-pavilion、health-centre、row-houses）进 `EXAMPLE_ROWS`，`THUMB_OVER_BUDGET` 清空（卡 SR2b）。
 - **SR-D8（所有者 2026-12-03 自己的选择，只管这一次调高）：`BUDGET.planPng` 从 300,000 B 提到 1,250,000 B，GLB 上限从 1,000,000 B 提到 2,000,000 B。** 这样展示集的 12 个方案都有 3D 资源，`library-pavilion` 不在这 12 个里，等 SR8.1 修好再加；3D 旁边的平面 PNG 仍只画图本身（SR-D6），每一行都选用 `drawingOnly`（卡 SR2b）。
+- **SR-D9（所有者 2026-12-03 自己的选择，只管这一次调高）：`BUDGET.planPng` 从 1,250,000 B 提到 1,300,000 B。** 理由：SR7.37 的文字底衬改成给地面图案加遮罩（每个房间的图案在标签周围挖空）后，`kit-of-parts` 的平面 PNG 变成 1,280,143 B（原来 1,214,172 B），超出 SR-D8 的上限（卡 SR7.37，#1135）。
 
 ## 2. 展示集（`examples/showcase/`）
 
@@ -203,6 +204,8 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | SR7.61 | 分享链接里 `import "lib/…"` 读部署时打包的库：改名或删掉 `examples/showcase/lib/*.arch` 里的组件，旧链接会静默变成 `E_UNKNOWN_COMPONENT`；测试只钉三个文件名，不钉导出的组件名 | `playground/test/playground-imports.test.ts` | #1131 评审 | 评审者读码 | P2 |
 | SR7.62 | 库加载期间用户又改了源码的竞态（`compile-worker.ts` 的 `req.seq < latest` 丢弃）没有单测 | `playground/src/compile-worker.ts` | #1131 评审 | 评审者读码 | P3 |
 | SR7.63 | 库的懒加载块加载失败（例如部署错位 404）时，用户看到的是"找不到导入的模块"，指向源码而不是网络 | `compile-worker.ts`、`embed.ts` | #1131 评审 | 评审者读码 | P3 |
+| SR7.64 | 文字底衬按标签的锚点选地面图案：锚点落在哪个房间（或室外地面）的环内，就只挖那一块的图案。所以被 `label-fit` 引线引到别的房间的标签，挖的是邻居的图案；反过来，名字比房间宽、伸进邻居的标签，伸出去的那段不挖邻居的图案 | `src/backends/svg.ts` 的 `knockoutMasks`；700×700 的房间写 "Store cupboard"（约 800 mm 宽，伸出房间），挨着 `floor timber` 的 Hall：遮罩只挂在 Hall 的图案上，只有 Hall 自己两行字的两个洞 | SR7.37 执行者 | 执行者跑过 | P3 |
+| SR7.65 | 文字底衬只挖地面图案，轴线画在图案之上，所以轴线仍从房间名与面积中间穿过（lint 不报是 SR7.20） | `studio-office` 的 IT 间（轴 3） | SR7.37 执行者 | 执行者读码 | P3 |
 
 **已知的限制，不开卡：**
 
@@ -238,7 +241,7 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | C | 14 | SR6：逐页检查 | SR4、SR5 | 依赖 SR4、SR5 |
 | D | 之后 | SR2c：自动扶梯、地面 `paving`/`deck`、墙材料 `none` 进展示集 | 无 | 覆盖测试的 `KNOWN_GAPS` 只剩 SR7.35 一条 |
 | D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48、SR7.54、SR7.58、SR7.59、SR7.60、SR7.61 | 无 | 按卡的大小与风险排，一张卡一个 PR |
-| D | 之后 | P3：SR7.9、SR7.15、SR7.16、SR7.19、SR7.22、SR7.25、SR7.40、SR7.43、SR7.46、SR7.47、SR7.49、SR7.53、SR7.55、SR7.56、SR7.57、SR7.62、SR7.63 | 无 | 小卡可以几张拼一个 PR |
+| D | 之后 | P3：SR7.9、SR7.15、SR7.16、SR7.19、SR7.22、SR7.25、SR7.40、SR7.43、SR7.46、SR7.47、SR7.49、SR7.53、SR7.55、SR7.56、SR7.57、SR7.62、SR7.63、SR7.64、SR7.65 | 无 | 小卡可以几张拼一个 PR |
 
 B 波每做完一张卡，就把展示集里受影响的方案改回正常写法：例如 `dims auto` 修好后，手写的尺寸换回 `dims auto`；岛台修好后，厨房用回 `island`。覆盖测试与 §4 的验收照常跑。
 

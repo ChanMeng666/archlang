@@ -1732,8 +1732,8 @@
         "level": 3,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "9a4999b0fcd44bed31dbbbeea6d4500be95791e1707a11d66a1b9d95a4705410",
-        "pixelsSha256": "bcfd6a53d2c2587c618d8e254d7dd5b4f90e69e4b8e70e340cbbd1a7e5c06c4e"
+        "sha256": "d3328b249c0b77a8fbe7383794222212bbf9ff496ec056152eaca62edc0d82e7",
+        "pixelsSha256": "da78eb9b750ee79e6744e6ed2e4545c59857210a75515659b15309c13e87dc56"
       },
       "files": [
         {
@@ -1756,7 +1756,7 @@
         },
         {
           "path": "kit-of-parts.plan.png",
-          "bytes": 1214172,
+          "bytes": 1280143,
           "archlang": "1.70.0",
           "archlang3d": "0.11.0"
         }
