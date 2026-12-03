@@ -2,8 +2,9 @@
  * `room … floor <pattern>` (issue #405): a hatch over a room's floor, and a drawing fact alone.
  *
  * The twin law is the heart of it: a plan with a `floor` on every room reads exactly as the same plan
- * without, through `describe()` and `lint()`, on every room form. The drawing gains one `hatch` node and
- * one `<pattern>` and nothing else moves, so a label stays where it was and the page keeps its size.
+ * without, through `describe()` and `lint()`, on every room form. The drawing gains one `hatch` node, one
+ * `<pattern>` and, where a label stands on the floor, the `<mask>` that hatch is drawn through (card
+ * SR7.37), and nothing else moves, so a label stays where it was and the page keeps its size.
  */
 
 import { describe as suite, expect, it } from "vitest";
@@ -62,10 +63,21 @@ const patternOf = (svg: string, id: string): string => {
   return at < 0 ? "" : svg.slice(at, svg.indexOf("</pattern>", at));
 };
 
-/** A `deck` floor's pattern and hatch taken out of an SVG, leaving what the plain plan drew. Each hatch is a line. */
+/** Every knock-out `<mask>` of a drawing (card SR7.37: a label's hole in its floor's hatch). */
+const masksOf = (svg: string): string[] => {
+  const out: string[] = [];
+  for (let at = svg.indexOf("<mask "); at >= 0; at = svg.indexOf("<mask ", at + 1)) {
+    out.push(svg.slice(at, svg.indexOf("</mask>", at) + "</mask>".length));
+  }
+  return out;
+};
+
+/** A `deck` floor's pattern, hatch and label knock-out taken out of an SVG, leaving what the plain plan
+ *  drew. Each hatch is a line. */
 const withoutFloors = (svg: string): string => {
   const pattern = patternOf(svg, "hatch-deck");
-  const defs = pattern ? svg.replace(`${pattern}</pattern>`, "") : svg;
+  const withPattern = pattern ? svg.replace(`${pattern}</pattern>`, "") : svg;
+  const defs = masksOf(withPattern).reduce((s, m) => s.replace(m, ""), withPattern);
   return defs
     .split("\n")
     .filter((l) => !l.includes('"url(#hatch-deck)"'))

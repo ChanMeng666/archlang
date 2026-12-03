@@ -396,7 +396,11 @@ export function leanThumb(svg) {
           for (const [k2, v2] of c.attrs) if (k2 !== "fill") prev.attrs.set(k2, v2);
           continue;
         }
-        items.push({ tag: c.tag, attrs: new Map(c.attrs) });
+        // A floor hatch's knock-out `mask` (card SR7.37) clears the hatch under a label, and a
+        // thumbnail draws no label: the hatch goes in whole and the mask is not carried over.
+        const attrs = new Map(c.attrs);
+        attrs.delete("mask");
+        items.push({ tag: c.tag, attrs });
       }
       const els = mergeRuns(items, places);
       // Kept even when empty, so every kept layer the compiler drew is named in the thumbnail.

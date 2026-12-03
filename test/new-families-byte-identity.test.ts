@@ -125,17 +125,17 @@ const BASELINE: [string, string][] = [
   ["716e2346ce1b0e0c5ad12dd655af1d4dc245e04a3af7fd85f072f7a6753894d4", "examples/aquarium.arch"],
   ["b65120c0078ef74191d75591963b87f64f2f0c6494282cb2eaecb845c75a9f25", "examples/attached.arch"],
   ["66953696a4068f38098818a9ff40218e0fafebba3707d17defa1e4d762ab1ec4", "examples/bungalow.arch"], // CV13 (was 49d92a00): example source edited (chairs added); CV11-examples (was 385eb047): example source edited (hob landings added)
-  ["7bdbe984d504513537c0bf753f401f4b6addacd38068e9a65452e2bbdeff71d6", "examples/classroom-block.arch"],
+  ["56c76d32583dc13878f50f16c9882ea1f1dcd3643b72e9afb0b3bfb38957b33c", "examples/classroom-block.arch"], // SR7.37 (was 7bdbe984; tag fill)
   ["4cc89eced25fa8e7b789ba3bc39130f48af7bd483942a11ad23d9d99a94c968d", "examples/clinic.arch"],
   ["ed3c8eaef8469c663df9a8799d6586aa5061d35d0b318c9a2339d4b74214661a", "examples/corner-cafe.arch"], // CV11-examples (was 85fb5d78): example source edited (hob landings added)
-  ["a526e515464a6c249b0067fd8d24f55d72a787fac62572f5c49688e329cc1d86", "examples/courtyard-family.arch"], // new example (RM8.5, the courtyard-family showcase); CV11-examples (was fbd2bd10): example source edited (hob landings added)
+  ["6fdc202a502bf3388c397757916802bd724a303160df8a824b5a42e3296d112f", "examples/courtyard-family.arch"], // SR7.37 (was a526e515; label mask); new example (RM8.5, the courtyard-family showcase); CV11-examples (was fbd2bd10): example source edited (hob landings added)
   ["adaaed7c33c4a9b94526554d78245134c857f588436218d8cc2db74e166cc1ea", "examples/courtyard-house.arch"], // CV13 (was 54e3c3c5): example source edited (chairs added); CV11-examples (was 042a55e6): example source edited (hob landings added)
   ["64306dad9a39bce2fd931ee0c735eb658b4ca9d670eda13697a0438585a9caef", "examples/furnished-flat.arch"], // CV11-examples (was 4cc9df18): example source edited (hob landings added)
   ["258681d9f66e5578ff99e17f77d3b301da6d2dbd3fca5ac4a80a0e1e33615ae1", "examples/gallery-l.arch"],
-  ["016d13816e12d75911ff304b961d4f849294cd53e39de6d0b74a1ddad6822f01", "examples/garden-house.arch"], // RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was f751c9de); CV11-examples (was 5d5e7b26): example source edited (hob landings added)
+  ["8f9ac0310972e7ddac28cb80aa745b1f6205f8f84d64b87e133786d5f89b38f9", "examples/garden-house.arch"], // SR7.37 (was 016d1381; label mask); RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was f751c9de); CV11-examples (was 5d5e7b26): example source edited (hob landings added)
   ["35690644d6aa6904a0658b1c234b99954a52d330a013e4289e4d2d028d36baee", "examples/garden-loft.arch"], // CV13 (was 4b4d7b00): example source edited (chairs added); CV11-examples (was 55957d57): example source edited (hob landings added)
   ["1fba23d430a77dc9fec8e9f6311d12fda479a00b66a9bb90470a7ef3f2c1b372", "examples/hexagon-pavilion.arch"], // CV13 (was 8bd6a37e): example source edited (chairs added)
-  ["4494e993a05380c77c2623671d455bfe86448ea6addaa2f4c1f62c92dd5eccd1", "examples/hillside-villa.arch"], // RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was a7f940b3); CV11-examples (was 24c97182): example source edited (hob landings added)
+  ["41e2159a7765039e470e39e4dd7075c1c43291a50839180c003077e59776e0c4", "examples/hillside-villa.arch"], // SR7.37 (was 4494e993; label mask); RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was a7f940b3); CV11-examples (was 24c97182): example source edited (hob landings added)
   ["ce9b9e11648695612c26accbcb69426c0da421d3d0a6fd2e679a57bcf1d5d454", "examples/imports.arch"], // CV11-examples (was b3ed32c9): example source edited (hob landings added)
   ["843afb4ea037cd75677b0673aab23b19706ac5752bcde41d036102e30981e747", "examples/knob-flat.arch"], // new example (P4, the knobs example); CV11-examples (was d9a87f34): example source edited (hob landings added)
   ["57dfcbbdf70dda18ef9d8e4d31ac82efce15383d2c7b2c1ee67ea20a9cff39cd", "examples/laneway-house.arch"], // CV13 (was b9093b92): example source edited (chairs added); CV11-examples (was 1381be2e): example source edited (hob landings added)
@@ -146,10 +146,10 @@ const BASELINE: [string, string][] = [
   ["ed71bbdda5b24b9a8f7871521dc0145742ef06ed8604e232064b02183e129ec7", "examples/museum.arch"],
   ["45f4b26abfa7c62fa3b0c6c94fcbe2af3e4b11db62bba0b16f0e0567969a3bb4", "examples/one-room.arch"],
   ["4064206eb1e0357dd6f2bf27ee3ab812f1be6dc9d6e7228c2b0f4170566e90ff", "examples/parametric.arch"],
-  ["3e8f017a6c11cbdd1e84257a94ac2f22cf75fc62a3853bf8a03b2765e21342b1", "examples/practice-office.arch"], // CV11-examples (was de77b7b0): example source edited (hob landings added)
+  ["e26378b3e2fb37e7031084c411335eb9a50b8adbeb74e333fbad7840c02cf760", "examples/practice-office.arch"], // SR7.37 (was 3e8f017a; tag fill); CV11-examples (was de77b7b0): example source edited (hob landings added)
   ["951e34f89dc87e2d5392057c226606941437fe736604af7571c2e41141519738", "examples/relational.arch"], // CV11-examples (was 438ead3b): example source edited (hob landings added)
   ["982eeb5c5345a5a0b750c8dd8ebfdf3efeeb235e9e2816dc2a000236416147ad", "examples/remodel.arch"], // SR.15 (was 131d7956); CV13 (was e034f7f8): example source edited (chairs added); CV11-examples (was bbbdef1a): example source edited (hob landings added)
-  ["157e38a1404dbc2adddd0832783a7424abaea04e111f44c467ec1fa9b7b70f12", "examples/sheet-notes.arch"],
+  ["e63aa1e271b2204e256ce5662fab92cb43242faef85ffe21fa8c4490e5238c06", "examples/sheet-notes.arch"], // SR7.37 (was 157e38a1; tag fill)
   ["d82daabc5733a61047d2a17a6a747a94835ab031073cc19a4c98cd962207d4fb", "examples/studio.arch"], // CV11-examples (was 1d9c8a9a): example source edited (hob landings added)
   ["8401b7ca2446be39a2a8ca157c82b4362dd22d8911e0bbe5795a4251002914d8", "examples/terrace-row.arch"], // CV08 (was 7784e0a7): example source edited (sofa turned to face the room); CV11-examples (was c43011c1): example source edited (hob landings added)
   ["78d8e4b1ef3ca7afd21a9ec05a638b1d426299d7fb57e7bf09f1b4bcd17e58d8", "examples/themed.arch"],
