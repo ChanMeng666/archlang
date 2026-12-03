@@ -141,7 +141,7 @@ const BASELINE: [string, string, string][] = [
     "examples/corner-cafe.arch",
   ],
   [
-    "09f3d3524217d77d3875fe646597daf9746c628a7c6a9dfa3244f5d14ea8814d", // SR7.37 (was b55fd23f; label mask); CV11-examples (was 50c9cc31): example source edited (hob landings added)
+    "a9d47a7c0d72bf9badb12ae3785c79f4575b017b3d7f4d0f3bf2c2466600617c", // SR7.1 (was 09f3d352; chains stand off the building, not the ground); SR7.37 (was b55fd23f; label mask); CV11-examples (was 50c9cc31): example source edited (hob landings added)
     // CO.1: the parse holds the `size` clause the example now writes; without them, offsets mapped back, it is the parse pinned here (was d98a3db2)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was e466b6cb)
     "08675f4d96508ad7269e8e80ff00365dbe4b00d6256b71233dca3010f2c2a48d", // CV11-examples (was 5dc7f53b): example source edited (hob landings added)
@@ -166,7 +166,7 @@ const BASELINE: [string, string, string][] = [
     "examples/gallery-l.arch",
   ],
   [
-    "938af5fdae5432391244bd4d2e51bfc46be849bf55a118c99b1e12779c2c3bcb", // SR7.37 (was 9ce80944; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added)
+    "7681bbd231578c8e7971a592856b0dc9ed3cc566d96be5a0dec62e63860e2b27", // SR7.1 (was 938af5fd; chains stand off the building, not the ground); SR7.37 (was 9ce80944; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added)
     // CO.1: the parse holds the 2 `size` clauses the example now writes; without them, offsets mapped back, it is the parse pinned here (was c7dbe7c1)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 93f0b4a6)
     "86204dd1d1d3ba4c328848d020a15ebccca029f3b25fa1605eec86d2543a253b", // CV14: example source edited (stairwell void added) (was 26740b1a); CV11-examples (was 619ba022): example source edited (hob landings added)
@@ -185,7 +185,7 @@ const BASELINE: [string, string, string][] = [
     "examples/hexagon-pavilion.arch",
   ],
   [
-    "afc3780b17204121d4bdaebd000ff9e829adef7bf9677b7328ee58106ce51454", // SR7.37 (was 9cc9775a; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added)
+    "6f3c8e3876ce8fb8aa41bb114a20f4e662cffdac1c34c7a1f70e43591c6d0c0a", // SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added)
     // CO.1: the parse holds the 3 `size` clauses the example now writes; without them, offsets mapped back, it is the parse pinned here (was db3a5d1e)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 664292dc)
     "95c0d952005712d083c9fc67be31b4b8779b203df4c9a368f6a7791a6a64c24b", // CV14: example source edited (stairwell void added) (was b122bb73); CV11-examples (was 4b224a4d): example source edited (hob landings added)
@@ -351,7 +351,7 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/drafting-sheets.theme-override.arch",
   ],
   [
-    "c73f0e2b0ee795f8d8d2c373cef9bcffbafe1a28aab91a5f783365c36698a3a5", // SR2: new showcase file, measured on this tree
+    "848f4163ab9c5f0cf3cd8b66f0a038004ce8fbb1c5e3c0d1d8df89a25e1661c1", // SR7.38 (was c73f0e2b; thickness figure outside its unchained wall); SR2: new showcase file, measured on this tree
     "ddbf456e41bb037b97b633c268b325feec8aaa7d80c1b69fcb9cdf6b79ef13c0",
     "examples/showcase/first-room.arch",
   ],
@@ -361,7 +361,7 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/garden-cottage.arch",
   ],
   [
-    "2d2ec221571d978860fca26fe3d53bc3ed4b4e4384e45d6a36f923865f1f6ea9", // SR7.37 (was f71aacc2; label mask); CV13 (was 54adc1b8): example source edited (chairs added)
+    "9a0362f33bf5a23775cb3d7ae32a7bad259920475c7c9580aa5b4001c292366c", // SR7.1 (was 2d2ec221; chains stand off the building, not the ground); SR7.37 (was f71aacc2; label mask); CV13 (was 54adc1b8): example source edited (chairs added)
     // CO.1: the parse holds the `size` clause the example now writes; without them, offsets mapped back, it is the parse pinned here (was 03e2e2c2)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was d73f013d)
     "1346c2334dd24fb9b877654d4ae907f0abf9cb8a3d0c52d2dd4d74d5c83d3801", // CV13 (was ad0129d5): example source edited (chairs added)
@@ -447,7 +447,7 @@ const BASELINE: [string, string, string][] = [
     "examples/tiny-house.arch",
   ],
   [
-    "15b7dca5d8f05a3a896e0439401517c514da58f1d9c7dbb5b355903d2b593566", // RM9.2, see ./byte-identity-baseline.ts; CV13 (was 3657648f): example source edited (chairs added); CV08 (was 3395a3eb): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was e51de067); CV11-examples (was 42be4e4d): example source edited (hob landings added)
+    "1de04443ea0bf0a5d0c931f9266cd7eda397b69a2d51b6ada26a5a5416769c82", // SR7.38 (was 15b7dca5; thickness figure outside its unchained wall); RM9.2, see ./byte-identity-baseline.ts; CV13 (was 3657648f): example source edited (chairs added); CV08 (was 3395a3eb): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was e51de067); CV11-examples (was 42be4e4d): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 355d36bd)
     "9e5d64a8cd5ccc2a718a36deac5de8c926a0ca8ee8713cd470aa48f40ba22c58", // CV13 (was 15248124): example source edited (chairs added); CV08 (was fe053841): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was b1a3d925); CV11-examples (was 2a4a5862): example source edited (hob landings added)
     "examples/townhouse.arch",
@@ -459,7 +459,7 @@ const BASELINE: [string, string, string][] = [
     "examples/transit-hall.arch",
   ],
   [
-    "4278a96ba7b215a43f121d04bd47fd94c94ab0c145cb7f7a2a7aba5201e2c6a2", // RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 4d2fb9dc)
+    "547f1250d36f3a1cc96a0a50d6ae54f42cd5de602c3f99c71492ebd7c849ec6c", // SR7.38 (was 4278a96b; thickness figure outside its unchained wall); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 4d2fb9dc)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 9846048e)
     "031d280d381c88f85f342f381f5cd82c20ba76c500b6f50b31070bf8f3371d6d", // CV14: example source edited (stairwell void added) (was c73923d7)
     "examples/turning-stair.arch",

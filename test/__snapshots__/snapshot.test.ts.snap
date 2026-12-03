@@ -5147,9 +5147,9 @@ exports[`golden SVG snapshots > renders hexagon-pavilion.arch deterministically 
 `;
 
 exports[`golden SVG snapshots > renders hillside-villa.arch as one page per level > hillside-villa.arch L1 1`] = `
-"<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="841mm" height="594mm" viewBox="-17075 -7745 42050 29700" font-family="Helvetica, Arial, sans-serif">
+"<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="841mm" height="594mm" viewBox="-17075 -7538.75 42050 29700" font-family="Helvetica, Arial, sans-serif">
 <defs><pattern id="poche" patternUnits="userSpaceOnUse" width="60" height="60" patternTransform="rotate(45)"><rect width="60" height="60" fill="#e9e4db"/><line x1="0" y1="0" x2="0" y2="60" stroke="#b9b1a4" stroke-width="6.3"/></pattern><pattern id="hatch-tarmac" patternUnits="userSpaceOnUse" width="156" height="156"><circle cx="28.08" cy="96.72" r="3.9" fill="#b9b1a4"/><circle cx="71.76" cy="31.2" r="3.9" fill="#b9b1a4"/><circle cx="124.8" cy="68.64" r="3.9" fill="#b9b1a4"/><circle cx="96.72" cy="134.16" r="3.9" fill="#b9b1a4"/><circle cx="46.8" cy="49.92" r="3.9" fill="#b9b1a4"/></pattern><mask id="arch-knockout-1l5m5c7-5e-0" maskUnits="userSpaceOnUse" x="-5500" y="-3000" width="5500" height="3000"><rect x="-5500" y="-3000" width="5500" height="3000" fill="#ffffff"/><path d="M -2895.05,-1590 L -2604.95,-1590 L -2604.95,-1450 L -2895.05,-1450 Z M -2915.59,-1469.5 L -2584.41,-1469.5 L -2584.41,-1350.5 L -2915.59,-1350.5 Z" fill="#000000"/></mask></defs>
-<rect x="-17075" y="-7745" width="42050" height="29700" fill="#ffffff"/>
+<rect x="-17075" y="-7538.75" width="42050" height="29700" fill="#ffffff"/>
 <g id="A-FLOR" inkscape:groupmode="layer" inkscape:label="A-FLOR">
 <polygon points="-5500,0 0,0 0,6200 -5500,6200" fill="#fbfaf7"/>
 <polygon points="-5500,6200 0,6200 0,10200 -5500,10200" fill="#fbfaf7"/>
@@ -5725,114 +5725,114 @@ exports[`golden SVG snapshots > renders hillside-villa.arch as one page per leve
 <line x1="-6392.43" y1="-107.57" x2="-6307.57" y2="-192.43" stroke="#0E5484" stroke-width="9"/>
 <line x1="-6392.43" y1="10392.43" x2="-6307.57" y2="10307.57" stroke="#0E5484" stroke-width="9"/>
 <text x="-6437.5" y="5100" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(90 -6437.5 5100)">10500</text>
-<line x1="-5100" y1="-150" x2="-5100" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="-5650" y1="-150" x2="-5650" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="-5100" y1="-3150" x2="-5650" y2="-3150" stroke="#0E5484" stroke-width="9"/>
-<line x1="-5142.43" y1="-3192.43" x2="-5057.57" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="-5692.43" y1="-3192.43" x2="-5607.57" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<text x="-5375" y="-3237.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 -5375 -3237.5)">550</text>
-<line x1="-300" y1="-150" x2="-300" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="-5100" y1="-150" x2="-5100" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="-300" y1="-3150" x2="-5100" y2="-3150" stroke="#0E5484" stroke-width="9"/>
-<line x1="-342.43" y1="-3192.43" x2="-257.57" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="-5142.43" y1="-3192.43" x2="-5057.57" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<text x="-2700" y="-3237.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 -2700 -3237.5)">4800</text>
-<line x1="350" y1="-150" x2="350" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="-300" y1="-150" x2="-300" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="350" y1="-3150" x2="-300" y2="-3150" stroke="#0E5484" stroke-width="9"/>
-<line x1="307.57" y1="-3192.43" x2="392.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="-342.43" y1="-3192.43" x2="-257.57" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<text x="25" y="-3237.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 25 -3237.5)">650</text>
-<line x1="1050" y1="-150" x2="1050" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="350" y1="-150" x2="350" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="1050" y1="-3150" x2="350" y2="-3150" stroke="#0E5484" stroke-width="9"/>
-<line x1="1007.57" y1="-3192.43" x2="1092.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="307.57" y1="-3192.43" x2="392.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<text x="700" y="-3237.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 700 -3237.5)">700</text>
-<line x1="1450" y1="-150" x2="1450" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="1050" y1="-150" x2="1050" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="1450" y1="-3150" x2="1050" y2="-3150" stroke="#0E5484" stroke-width="9"/>
-<line x1="1407.57" y1="-3192.43" x2="1492.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="1007.57" y1="-3192.43" x2="1092.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<text x="1250" y="-3237.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 1250 -3237.5)">400</text>
-<line x1="2150" y1="-150" x2="2150" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="1450" y1="-150" x2="1450" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="2150" y1="-3150" x2="1450" y2="-3150" stroke="#0E5484" stroke-width="9"/>
-<line x1="2107.57" y1="-3192.43" x2="2192.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="1407.57" y1="-3192.43" x2="1492.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<text x="1800" y="-3237.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 1800 -3237.5)">700</text>
-<line x1="2550" y1="-150" x2="2550" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="2150" y1="-150" x2="2150" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="2550" y1="-3150" x2="2150" y2="-3150" stroke="#0E5484" stroke-width="9"/>
-<line x1="2507.57" y1="-3192.43" x2="2592.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="2107.57" y1="-3192.43" x2="2192.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<text x="2350" y="-3237.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 2350 -3237.5)">400</text>
-<line x1="3250" y1="-150" x2="3250" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="2550" y1="-150" x2="2550" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="3250" y1="-3150" x2="2550" y2="-3150" stroke="#0E5484" stroke-width="9"/>
-<line x1="3207.57" y1="-3192.43" x2="3292.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="2507.57" y1="-3192.43" x2="2592.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<text x="2900" y="-3237.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 2900 -3237.5)">700</text>
-<line x1="5400" y1="-150" x2="5400" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="3250" y1="-150" x2="3250" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="5400" y1="-3150" x2="3250" y2="-3150" stroke="#0E5484" stroke-width="9"/>
-<line x1="5357.57" y1="-3192.43" x2="5442.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="3207.57" y1="-3192.43" x2="3292.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<text x="4325" y="-3237.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 4325 -3237.5)">2150</text>
-<line x1="6600" y1="-150" x2="6600" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="5400" y1="-150" x2="5400" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="6600" y1="-3150" x2="5400" y2="-3150" stroke="#0E5484" stroke-width="9"/>
-<line x1="6557.57" y1="-3192.43" x2="6642.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="5357.57" y1="-3192.43" x2="5442.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<text x="6000" y="-3237.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 6000 -3237.5)">1200</text>
-<line x1="11350" y1="-150" x2="11350" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="6600" y1="-150" x2="6600" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="11350" y1="-3150" x2="6600" y2="-3150" stroke="#0E5484" stroke-width="9"/>
-<line x1="11307.57" y1="-3192.43" x2="11392.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="6557.57" y1="-3192.43" x2="6642.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<text x="8975" y="-3237.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 8975 -3237.5)">4750</text>
-<line x1="12250" y1="-150" x2="12250" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="11350" y1="-150" x2="11350" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="12250" y1="-3150" x2="11350" y2="-3150" stroke="#0E5484" stroke-width="9"/>
-<line x1="12207.57" y1="-3192.43" x2="12292.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="11307.57" y1="-3192.43" x2="11392.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<text x="11800" y="-3237.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 11800 -3237.5)">900</text>
-<line x1="13950" y1="-150" x2="13950" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="12250" y1="-150" x2="12250" y2="-3150" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="13950" y1="-3150" x2="12250" y2="-3150" stroke="#0E5484" stroke-width="9"/>
-<line x1="13907.57" y1="-3192.43" x2="13992.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="12207.57" y1="-3192.43" x2="12292.43" y2="-3107.57" stroke="#0E5484" stroke-width="9"/>
-<text x="13100" y="-3237.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 13100 -3237.5)">1700</text>
-<line x1="4000" y1="-150" x2="4000" y2="-3425" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="0" y1="-150" x2="0" y2="-3425" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="4000" y1="-3425" x2="0" y2="-3425" stroke="#0E5484" stroke-width="9"/>
-<line x1="3957.57" y1="-3467.43" x2="4042.43" y2="-3382.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="-42.43" y1="-3467.43" x2="42.43" y2="-3382.57" stroke="#0E5484" stroke-width="9"/>
-<text x="2000" y="-3512.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 2000 -3512.5)">4000</text>
-<line x1="8000" y1="-150" x2="8000" y2="-3425" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="4000" y1="-150" x2="4000" y2="-3425" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="8000" y1="-3425" x2="4000" y2="-3425" stroke="#0E5484" stroke-width="9"/>
-<line x1="7957.57" y1="-3467.43" x2="8042.43" y2="-3382.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="3957.57" y1="-3467.43" x2="4042.43" y2="-3382.57" stroke="#0E5484" stroke-width="9"/>
-<text x="6000" y="-3512.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 6000 -3512.5)">4000</text>
-<line x1="10000" y1="-150" x2="10000" y2="-3425" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="8000" y1="-150" x2="8000" y2="-3425" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="10000" y1="-3425" x2="8000" y2="-3425" stroke="#0E5484" stroke-width="9"/>
-<line x1="9957.57" y1="-3467.43" x2="10042.43" y2="-3382.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="7957.57" y1="-3467.43" x2="8042.43" y2="-3382.57" stroke="#0E5484" stroke-width="9"/>
-<text x="9000" y="-3512.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 9000 -3512.5)">2000</text>
-<line x1="13800" y1="-150" x2="13800" y2="-3425" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="10000" y1="-150" x2="10000" y2="-3425" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="13800" y1="-3425" x2="10000" y2="-3425" stroke="#0E5484" stroke-width="9"/>
-<line x1="13757.57" y1="-3467.43" x2="13842.43" y2="-3382.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="9957.57" y1="-3467.43" x2="10042.43" y2="-3382.57" stroke="#0E5484" stroke-width="9"/>
-<text x="11900" y="-3512.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 11900 -3512.5)">3800</text>
-<line x1="13950" y1="-150" x2="13950" y2="-3700" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="-5650" y1="-150" x2="-5650" y2="-3700" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="13950" y1="-3700" x2="-5650" y2="-3700" stroke="#0E5484" stroke-width="9"/>
-<line x1="13907.57" y1="-3742.43" x2="13992.43" y2="-3657.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="-5692.43" y1="-3742.43" x2="-5607.57" y2="-3657.57" stroke="#0E5484" stroke-width="9"/>
-<text x="4150" y="-3787.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 4150 -3787.5)">19600</text>
+<line x1="-5100" y1="-150" x2="-5100" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="-5650" y1="-150" x2="-5650" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="-5100" y1="-300" x2="-5650" y2="-300" stroke="#0E5484" stroke-width="9"/>
+<line x1="-5142.43" y1="-342.43" x2="-5057.57" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="-5692.43" y1="-342.43" x2="-5607.57" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<text x="-5375" y="-387.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 -5375 -387.5)">550</text>
+<line x1="-300" y1="-150" x2="-300" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="-5100" y1="-150" x2="-5100" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="-300" y1="-300" x2="-5100" y2="-300" stroke="#0E5484" stroke-width="9"/>
+<line x1="-342.43" y1="-342.43" x2="-257.57" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="-5142.43" y1="-342.43" x2="-5057.57" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<text x="-2700" y="-387.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 -2700 -387.5)">4800</text>
+<line x1="350" y1="-150" x2="350" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="-300" y1="-150" x2="-300" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="350" y1="-300" x2="-300" y2="-300" stroke="#0E5484" stroke-width="9"/>
+<line x1="307.57" y1="-342.43" x2="392.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="-342.43" y1="-342.43" x2="-257.57" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<text x="25" y="-387.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 25 -387.5)">650</text>
+<line x1="1050" y1="-150" x2="1050" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="350" y1="-150" x2="350" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="1050" y1="-300" x2="350" y2="-300" stroke="#0E5484" stroke-width="9"/>
+<line x1="1007.57" y1="-342.43" x2="1092.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="307.57" y1="-342.43" x2="392.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<text x="700" y="-387.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 700 -387.5)">700</text>
+<line x1="1450" y1="-150" x2="1450" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="1050" y1="-150" x2="1050" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="1450" y1="-300" x2="1050" y2="-300" stroke="#0E5484" stroke-width="9"/>
+<line x1="1407.57" y1="-342.43" x2="1492.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="1007.57" y1="-342.43" x2="1092.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<text x="1250" y="-387.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 1250 -387.5)">400</text>
+<line x1="2150" y1="-150" x2="2150" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="1450" y1="-150" x2="1450" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="2150" y1="-300" x2="1450" y2="-300" stroke="#0E5484" stroke-width="9"/>
+<line x1="2107.57" y1="-342.43" x2="2192.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="1407.57" y1="-342.43" x2="1492.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<text x="1800" y="-387.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 1800 -387.5)">700</text>
+<line x1="2550" y1="-150" x2="2550" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="2150" y1="-150" x2="2150" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="2550" y1="-300" x2="2150" y2="-300" stroke="#0E5484" stroke-width="9"/>
+<line x1="2507.57" y1="-342.43" x2="2592.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="2107.57" y1="-342.43" x2="2192.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<text x="2350" y="-387.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 2350 -387.5)">400</text>
+<line x1="3250" y1="-150" x2="3250" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="2550" y1="-150" x2="2550" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="3250" y1="-300" x2="2550" y2="-300" stroke="#0E5484" stroke-width="9"/>
+<line x1="3207.57" y1="-342.43" x2="3292.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="2507.57" y1="-342.43" x2="2592.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<text x="2900" y="-387.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 2900 -387.5)">700</text>
+<line x1="5400" y1="-150" x2="5400" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="3250" y1="-150" x2="3250" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="5400" y1="-300" x2="3250" y2="-300" stroke="#0E5484" stroke-width="9"/>
+<line x1="5357.57" y1="-342.43" x2="5442.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="3207.57" y1="-342.43" x2="3292.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<text x="4325" y="-387.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 4325 -387.5)">2150</text>
+<line x1="6600" y1="-150" x2="6600" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="5400" y1="-150" x2="5400" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="6600" y1="-300" x2="5400" y2="-300" stroke="#0E5484" stroke-width="9"/>
+<line x1="6557.57" y1="-342.43" x2="6642.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="5357.57" y1="-342.43" x2="5442.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<text x="6000" y="-387.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 6000 -387.5)">1200</text>
+<line x1="11350" y1="-150" x2="11350" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="6600" y1="-150" x2="6600" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="11350" y1="-300" x2="6600" y2="-300" stroke="#0E5484" stroke-width="9"/>
+<line x1="11307.57" y1="-342.43" x2="11392.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="6557.57" y1="-342.43" x2="6642.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<text x="8975" y="-387.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 8975 -387.5)">4750</text>
+<line x1="12250" y1="-150" x2="12250" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="11350" y1="-150" x2="11350" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="12250" y1="-300" x2="11350" y2="-300" stroke="#0E5484" stroke-width="9"/>
+<line x1="12207.57" y1="-342.43" x2="12292.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="11307.57" y1="-342.43" x2="11392.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<text x="11800" y="-387.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 11800 -387.5)">900</text>
+<line x1="13950" y1="-150" x2="13950" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="12250" y1="-150" x2="12250" y2="-300" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="13950" y1="-300" x2="12250" y2="-300" stroke="#0E5484" stroke-width="9"/>
+<line x1="13907.57" y1="-342.43" x2="13992.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="12207.57" y1="-342.43" x2="12292.43" y2="-257.57" stroke="#0E5484" stroke-width="9"/>
+<text x="13100" y="-387.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 13100 -387.5)">1700</text>
+<line x1="4000" y1="-150" x2="4000" y2="-575" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="0" y1="-150" x2="0" y2="-575" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="4000" y1="-575" x2="0" y2="-575" stroke="#0E5484" stroke-width="9"/>
+<line x1="3957.57" y1="-617.43" x2="4042.43" y2="-532.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="-42.43" y1="-617.43" x2="42.43" y2="-532.57" stroke="#0E5484" stroke-width="9"/>
+<text x="2000" y="-662.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 2000 -662.5)">4000</text>
+<line x1="8000" y1="-150" x2="8000" y2="-575" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="4000" y1="-150" x2="4000" y2="-575" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="8000" y1="-575" x2="4000" y2="-575" stroke="#0E5484" stroke-width="9"/>
+<line x1="7957.57" y1="-617.43" x2="8042.43" y2="-532.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="3957.57" y1="-617.43" x2="4042.43" y2="-532.57" stroke="#0E5484" stroke-width="9"/>
+<text x="6000" y="-662.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 6000 -662.5)">4000</text>
+<line x1="10000" y1="-150" x2="10000" y2="-575" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="8000" y1="-150" x2="8000" y2="-575" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="10000" y1="-575" x2="8000" y2="-575" stroke="#0E5484" stroke-width="9"/>
+<line x1="9957.57" y1="-617.43" x2="10042.43" y2="-532.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="7957.57" y1="-617.43" x2="8042.43" y2="-532.57" stroke="#0E5484" stroke-width="9"/>
+<text x="9000" y="-662.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 9000 -662.5)">2000</text>
+<line x1="13800" y1="-150" x2="13800" y2="-575" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="10000" y1="-150" x2="10000" y2="-575" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="13800" y1="-575" x2="10000" y2="-575" stroke="#0E5484" stroke-width="9"/>
+<line x1="13757.57" y1="-617.43" x2="13842.43" y2="-532.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="9957.57" y1="-617.43" x2="10042.43" y2="-532.57" stroke="#0E5484" stroke-width="9"/>
+<text x="11900" y="-662.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 11900 -662.5)">3800</text>
+<line x1="13950" y1="-150" x2="13950" y2="-850" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="-5650" y1="-150" x2="-5650" y2="-850" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="13950" y1="-850" x2="-5650" y2="-850" stroke="#0E5484" stroke-width="9"/>
+<line x1="13907.57" y1="-892.43" x2="13992.43" y2="-807.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="-5692.43" y1="-892.43" x2="-5607.57" y2="-807.57" stroke="#0E5484" stroke-width="9"/>
+<text x="4150" y="-937.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 4150 -937.5)">19600</text>
 <line x1="13950" y1="2750" x2="14100" y2="2750" stroke="#0E5484" stroke-width="6.3"/>
 <line x1="13950" y1="-150" x2="14100" y2="-150" stroke="#0E5484" stroke-width="6.3"/>
 <line x1="14100" y1="2750" x2="14100" y2="-150" stroke="#0E5484" stroke-width="9"/>
@@ -6301,7 +6301,7 @@ exports[`golden SVG snapshots > renders hillside-villa.arch as one page per leve
 <path d="M -2354.8,17992.62 L -2245.2,17992.62 A 2.04 2.04 0 0 1 -2243.16,17994.66 L -2243.16,17995.68 A 2.04 2.04 0 0 1 -2245.2,17997.72 L -2354.8,17997.72 A 2.04 2.04 0 0 1 -2356.84,17995.68 L -2356.84,17994.66 A 2.04 2.04 0 0 1 -2354.8,17992.62 Z" fill="#f4f2ee" stroke="#a8a29a" stroke-width="6.5"/>
 <text x="-2148" y="18037.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">sun_lounger</text>
 </g>
-<g><polygon points="15225,-4522.5 15112.5,-4162.5 15225,-4241.25 15337.5,-4162.5" fill="#333333" transform="rotate(0 15225 -4297.5)"/><text x="15225" y="-4626.5" font-size="130" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
+<g><polygon points="13725,-3637.5 13612.5,-3277.5 13725,-3356.25 13837.5,-3277.5" fill="#333333" transform="rotate(0 13725 -3412.5)"/><text x="13725" y="-3741.5" font-size="130" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
 <g><rect x="-5650" y="11962.5" width="500" height="70" fill="#333333"/><rect x="-5150" y="11962.5" width="500" height="70" fill="none" stroke="#333333" stroke-width="9"/><text x="-5650" y="12132.5" font-size="100" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="-4650" y="12132.5" font-size="100" fill="#333333" text-anchor="middle" dominant-baseline="central">1 m</text></g>
 <g><rect x="12250" y="11962.5" width="1700" height="1150" fill="none" stroke="#333333" stroke-width="9"/><text x="12335" y="12077.5" font-size="76" fill="#888888" dominant-baseline="central">PROJECT</text><text x="13865" y="12077.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">Hillside Villa</text><text x="12335" y="12307.5" font-size="76" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="13865" y="12307.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="12250" y1="12192.5" x2="13950" y2="12192.5" stroke="#333333" stroke-width="4.5"/><text x="12335" y="12537.5" font-size="76" fill="#888888" dominant-baseline="central">DATE</text><text x="13865" y="12537.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-27</text><line x1="12250" y1="12422.5" x2="13950" y2="12422.5" stroke="#333333" stroke-width="4.5"/><text x="12335" y="12767.5" font-size="76" fill="#888888" dominant-baseline="central">SCALE</text><text x="13865" y="12767.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1:50</text><line x1="12250" y1="12652.5" x2="13950" y2="12652.5" stroke="#333333" stroke-width="4.5"/><text x="12335" y="12997.5" font-size="76" fill="#888888" dominant-baseline="central">LEVEL</text><text x="13865" y="12997.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1 — Ground floor</text><line x1="12250" y1="12882.5" x2="13950" y2="12882.5" stroke="#333333" stroke-width="4.5"/></g>
 </svg>"
@@ -13931,12 +13931,12 @@ exports[`golden SVG snapshots > renders townhouse.arch as one page per level > t
 <line x1="3142.43" y1="3692.43" x2="3057.57" y2="3607.57" stroke="#0E5484" stroke-width="9"/>
 <line x1="3342.43" y1="3692.43" x2="3257.57" y2="3607.57" stroke="#0E5484" stroke-width="9"/>
 <text x="3478.75" y="3650" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 3478.75 3650)">200</text>
-<line x1="5050" y1="8800" x2="5350" y2="8800" stroke="#0E5484" stroke-width="9"/>
-<line x1="5092.43" y1="8842.43" x2="5007.57" y2="8757.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="5392.43" y1="8842.43" x2="5307.57" y2="8757.57" stroke="#0E5484" stroke-width="9"/>
-<text x="4871.25" y="8800" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 4871.25 8800)">300</text>
+<line x1="5050" y1="3550" x2="5350" y2="3550" stroke="#0E5484" stroke-width="9"/>
+<line x1="5092.43" y1="3592.43" x2="5007.57" y2="3507.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="5392.43" y1="3592.43" x2="5307.57" y2="3507.57" stroke="#0E5484" stroke-width="9"/>
+<text x="5528.75" y="3550" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 5528.75 3550)">300</text>
 </g>
-<g><polygon points="5754.93,-1672.5 5642.43,-1312.5 5754.93,-1391.25 5867.43,-1312.5" fill="#333333" transform="rotate(0 5754.93 -1447.5)"/><text x="5754.93" y="-1776.5" font-size="130" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
+<g><polygon points="6016.25,-1672.5 5903.75,-1312.5 6016.25,-1391.25 6128.75,-1312.5" fill="#333333" transform="rotate(0 6016.25 -1447.5)"/><text x="6016.25" y="-1776.5" font-size="130" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
 <g><rect x="-4281.25" y="14650" width="500" height="70" fill="#333333"/><rect x="-3781.25" y="14650" width="500" height="70" fill="none" stroke="#333333" stroke-width="9"/><text x="-4281.25" y="14820" font-size="100" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="-3281.25" y="14820" font-size="100" fill="#333333" text-anchor="middle" dominant-baseline="central">1 m</text></g>
 <g><rect x="7368.75" y="14650" width="1700" height="1150" fill="none" stroke="#333333" stroke-width="9"/><text x="7453.75" y="14765" font-size="76" fill="#888888" dominant-baseline="central">PROJECT</text><text x="8983.75" y="14765" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">Three-storey Terrace</text><text x="7453.75" y="14995" font-size="76" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="8983.75" y="14995" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="7368.75" y1="14880" x2="9068.75" y2="14880" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15225" font-size="76" fill="#888888" dominant-baseline="central">DATE</text><text x="8983.75" y="15225" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-16</text><line x1="7368.75" y1="15110" x2="9068.75" y2="15110" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15455" font-size="76" fill="#888888" dominant-baseline="central">SCALE</text><text x="8983.75" y="15455" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1:50</text><line x1="7368.75" y1="15340" x2="9068.75" y2="15340" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15685" font-size="76" fill="#888888" dominant-baseline="central">LEVEL</text><text x="8983.75" y="15685" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1 — Ground floor</text><line x1="7368.75" y1="15570" x2="9068.75" y2="15570" stroke="#333333" stroke-width="4.5"/></g>
 </svg>"
@@ -14201,12 +14201,12 @@ exports[`golden SVG snapshots > renders townhouse.arch as one page per level > t
 <line x1="3142.43" y1="2392.43" x2="3057.57" y2="2307.57" stroke="#0E5484" stroke-width="9"/>
 <line x1="3342.43" y1="2392.43" x2="3257.57" y2="2307.57" stroke="#0E5484" stroke-width="9"/>
 <text x="3478.75" y="2350" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 3478.75 2350)">200</text>
-<line x1="5050" y1="1375" x2="5350" y2="1375" stroke="#0E5484" stroke-width="9"/>
-<line x1="5092.43" y1="1417.43" x2="5007.57" y2="1332.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="5392.43" y1="1417.43" x2="5307.57" y2="1332.57" stroke="#0E5484" stroke-width="9"/>
-<text x="4871.25" y="1375" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 4871.25 1375)">300</text>
+<line x1="5050" y1="3550" x2="5350" y2="3550" stroke="#0E5484" stroke-width="9"/>
+<line x1="5092.43" y1="3592.43" x2="5007.57" y2="3507.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="5392.43" y1="3592.43" x2="5307.57" y2="3507.57" stroke="#0E5484" stroke-width="9"/>
+<text x="5528.75" y="3550" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 5528.75 3550)">300</text>
 </g>
-<g><polygon points="5754.93,-1672.5 5642.43,-1312.5 5754.93,-1391.25 5867.43,-1312.5" fill="#333333" transform="rotate(0 5754.93 -1447.5)"/><text x="5754.93" y="-1776.5" font-size="130" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
+<g><polygon points="6016.25,-1672.5 5903.75,-1312.5 6016.25,-1391.25 6128.75,-1312.5" fill="#333333" transform="rotate(0 6016.25 -1447.5)"/><text x="6016.25" y="-1776.5" font-size="130" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
 <g><rect x="-4281.25" y="14650" width="500" height="70" fill="#333333"/><rect x="-3781.25" y="14650" width="500" height="70" fill="none" stroke="#333333" stroke-width="9"/><text x="-4281.25" y="14820" font-size="100" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="-3281.25" y="14820" font-size="100" fill="#333333" text-anchor="middle" dominant-baseline="central">1 m</text></g>
 <g><rect x="7368.75" y="14650" width="1700" height="1150" fill="none" stroke="#333333" stroke-width="9"/><text x="7453.75" y="14765" font-size="76" fill="#888888" dominant-baseline="central">PROJECT</text><text x="8983.75" y="14765" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">Three-storey Terrace</text><text x="7453.75" y="14995" font-size="76" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="8983.75" y="14995" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="7368.75" y1="14880" x2="9068.75" y2="14880" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15225" font-size="76" fill="#888888" dominant-baseline="central">DATE</text><text x="8983.75" y="15225" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-16</text><line x1="7368.75" y1="15110" x2="9068.75" y2="15110" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15455" font-size="76" fill="#888888" dominant-baseline="central">SCALE</text><text x="8983.75" y="15455" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1:50</text><line x1="7368.75" y1="15340" x2="9068.75" y2="15340" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15685" font-size="76" fill="#888888" dominant-baseline="central">LEVEL</text><text x="8983.75" y="15685" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">2 — First floor</text><line x1="7368.75" y1="15570" x2="9068.75" y2="15570" stroke="#333333" stroke-width="4.5"/></g>
 </svg>"
@@ -14480,10 +14480,10 @@ exports[`golden SVG snapshots > renders townhouse.arch as one page per level > t
 <line x1="3142.43" y1="2392.43" x2="3057.57" y2="2307.57" stroke="#0E5484" stroke-width="9"/>
 <line x1="3342.43" y1="2392.43" x2="3257.57" y2="2307.57" stroke="#0E5484" stroke-width="9"/>
 <text x="3478.75" y="2350" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 3478.75 2350)">200</text>
-<line x1="5050" y1="1375" x2="5350" y2="1375" stroke="#0E5484" stroke-width="9"/>
-<line x1="5092.43" y1="1417.43" x2="5007.57" y2="1332.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="5392.43" y1="1417.43" x2="5307.57" y2="1332.57" stroke="#0E5484" stroke-width="9"/>
-<text x="4871.25" y="1375" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 4871.25 1375)">300</text>
+<line x1="5050" y1="3550" x2="5350" y2="3550" stroke="#0E5484" stroke-width="9"/>
+<line x1="5092.43" y1="3592.43" x2="5007.57" y2="3507.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="5392.43" y1="3592.43" x2="5307.57" y2="3507.57" stroke="#0E5484" stroke-width="9"/>
+<text x="5528.75" y="3550" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 5528.75 3550)">300</text>
 </g>
 <g id="A-ROOF" inkscape:groupmode="layer" inkscape:label="A-ROOF">
 <polygon points="-550,-550 5750,-550 5750,11250 -550,11250" fill="none" stroke="#888888" stroke-width="9" stroke-dasharray="54 36"/>
@@ -15886,7 +15886,7 @@ exports[`golden SVG snapshots > renders turning-stair.arch deterministically 1`]
 <line x1="5825" y1="100" x2="5825" y2="-100" stroke="#0E5484" stroke-width="9"/>
 <line x1="5867.43" y1="57.57" x2="5782.57" y2="142.43" stroke="#0E5484" stroke-width="9"/>
 <line x1="5867.43" y1="-142.43" x2="5782.57" y2="-57.57" stroke="#0E5484" stroke-width="9"/>
-<text x="5825" y="278.75" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 5825 278.75)">200</text>
+<text x="5825" y="-278.75" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 5825 -278.75)">200</text>
 </g>
 <g><polygon points="7875,-737.5 7762.5,-377.5 7875,-456.25 7987.5,-377.5" fill="#333333" transform="rotate(0 7875 -512.5)"/><text x="7875" y="-841.5" font-size="130" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
 <g><rect x="-5750" y="8676.25" width="500" height="70" fill="#333333"/><rect x="-5250" y="8676.25" width="500" height="70" fill="none" stroke="#333333" stroke-width="9"/><text x="-5750" y="8846.25" font-size="100" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="-4750" y="8846.25" font-size="100" fill="#333333" text-anchor="middle" dominant-baseline="central">1 m</text></g>

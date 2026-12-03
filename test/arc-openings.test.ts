@@ -498,7 +498,7 @@ suite("Ruling B: the thickness figures read the tangent leaves too (review round
 `;
   it("its SVG is main's, byte for byte", () => {
     expect(sha256(compile(CE1, { noCache: true }).svg)).toBe(
-      "94d5368dd0a6c1f917b2a9fea11cbfa1036b1d28782aedc2d56dcf46c8ddf647",
+      "25be8d28def149fd62f79fa44de12c957dde76648cce9e29ee4c4230a04cda2a", // SR7.38 (was 94d5368d; thickness figure outside its unchained wall)
     );
   });
 });

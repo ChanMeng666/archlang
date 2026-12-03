@@ -79,14 +79,14 @@ const BASELINE: [string, string][] = [
   ["examples/classroom-block.arch", "aea6fc4e8e7c69c56c38c7994422a859d3acb3ad66eba885a0a3684698aace96"], // SR7.37 (was 4d558795; tag fill)
   ["examples/clinic.arch", "6a8b78ce84d10bea939f48f431d16e127cb95b982f473d33072889e110ff4788"],
   ["examples/corner-cafe.arch", "cc77f2308915b861e69945ba1f2775b40e69bb263065f474a9ff3b64479aaccf"], // CV11-examples (was d669e11a): example source edited (hob landings added)
-  ["examples/courtyard-family.arch", "09f3d3524217d77d3875fe646597daf9746c628a7c6a9dfa3244f5d14ea8814d"], // SR7.37 (was b55fd23f; label mask); CV11-examples (was 50c9cc31): example source edited (hob landings added)
+  ["examples/courtyard-family.arch", "a9d47a7c0d72bf9badb12ae3785c79f4575b017b3d7f4d0f3bf2c2466600617c"], // SR7.1 (was 09f3d352; chains stand off the building, not the ground); SR7.37 (was b55fd23f; label mask); CV11-examples (was 50c9cc31): example source edited (hob landings added)
   ["examples/courtyard-house.arch", "127d39a345a7344c901ca9649b9daed29e8290751e0fa923a500d1cb4a467b91"], // CV11-examples (was 3ce3c72f): example source edited (hob landings added)
   ["examples/furnished-flat.arch", "4a8ce457e99e684bea8e6aa9f8e5aabf58236bfa324d26aaec88bad75eee62bd"], // CV11-examples (was cdb42b5c): example source edited (hob landings added)
   ["examples/gallery-l.arch", "f3d86da1d7aed260f386efa6ca98b440c89ee7b2b84b0d0937401c72d7bb113e"],
-  ["examples/garden-house.arch", "938af5fdae5432391244bd4d2e51bfc46be849bf55a118c99b1e12779c2c3bcb"], // SR7.37 (was 9ce80944; label mask); CV11-examples (was 5b0ec567): example source edited (hob landings added)
+  ["examples/garden-house.arch", "7681bbd231578c8e7971a592856b0dc9ed3cc566d96be5a0dec62e63860e2b27"], // SR7.1 (was 938af5fd; chains stand off the building, not the ground); SR7.37 (was 9ce80944; label mask); CV11-examples (was 5b0ec567): example source edited (hob landings added)
   ["examples/garden-loft.arch", "1fb5f10231e52641cec1db55060bd1de78c286dd93625b25cdda82b6697e2ba2"], // CV11-examples (was 2814a292): example source edited (hob landings added)
   ["examples/hexagon-pavilion.arch", "752b391b72fa247a99b979b8e1f4fc6f7a6783316cd29ad0bea4447245b0e311"],
-  ["examples/hillside-villa.arch", "afc3780b17204121d4bdaebd000ff9e829adef7bf9677b7328ee58106ce51454"], // SR7.37 (was 9cc9775a; label mask); CV11-examples (was 846971b8): example source edited (hob landings added)
+  ["examples/hillside-villa.arch", "6f3c8e3876ce8fb8aa41bb114a20f4e662cffdac1c34c7a1f70e43591c6d0c0a"], // SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); CV11-examples (was 846971b8): example source edited (hob landings added)
   ["examples/imports.arch", "bd045b4503d79af0349bec0876a4daba760c16995ae7cb24008f4381079c3fa9"], // CV11-examples (was a0341285): example source edited (hob landings added)
   ["examples/knob-flat.arch", "8d632bdf6842f39ba4b4a83c1f842fae1425b33bee154ca1d80e81da5de70c13"], // CV11-examples (was 578ec755): example source edited (hob landings added)
   ["examples/laneway-house.arch", "967ae840baad704b82377f7b9df43f6213843946b4e80b024523b594db1c028c"], // CV11-examples (was 21f4d5bc): example source edited (hob landings added)
@@ -104,14 +104,14 @@ const BASELINE: [string, string][] = [
   ["examples/relational.arch", "d5d56386669d0b113e260c6ba4f6e52da71c60aec342b5f32b3589595994f3eb"], // CV11-examples (was d99a898c): example source edited (hob landings added)
   ["examples/remodel.arch", "b73fe28b897ef4159d7c62caafa0d13af7d7ddaa5435f7fde0d96a364bcced1d"], // CV11-examples (was b7fc3b7f): example source edited (hob landings added)
   ["examples/sheet-notes.arch", "a269821bf0a7a5da04e17b1294235417eaac4c9f5102beb2aee8e5e816bf6acb"], // SR7.37 (was 708332c1; tag fill)
-  ["examples/showcase/garden-courtyard.arch", "2d2ec221571d978860fca26fe3d53bc3ed4b4e4384e45d6a36f923865f1f6ea9"], // SR7.37 (was f71aacc2; label mask)
+  ["examples/showcase/garden-courtyard.arch", "9a0362f33bf5a23775cb3d7ae32a7bad259920475c7c9580aa5b4001c292366c"], // SR7.1 (was 2d2ec221; chains stand off the building, not the ground); SR7.37 (was f71aacc2; label mask)
   ["examples/studio.arch", "7a79226db298159035ea1ffb8786cc61f76eec040e3ae8683afd85d6b47c9163"], // CV11-examples (was b64f7234): example source edited (hob landings added)
   ["examples/terrace-row.arch", "fa5792f32b7fce327dca317c0d470b52bc6f084a9e5f68905f73561b7079ce16"], // CV11-examples (was 3e8d6696): example source edited (hob landings added)
   ["examples/themed.arch", "edd65eb6b725687bb30a7c956132e01bc2b9c57d772afaa9c234745af332f8bf"],
   ["examples/tiny-house.arch", "23afd6e93616ad749ebb5684eca931c5e739df5b826865ecc3f6c2e0ec6387a0"], // CV11-examples (was 7dec52e5): example source edited (hob landings added)
-  ["examples/townhouse.arch", "15b7dca5d8f05a3a896e0439401517c514da58f1d9c7dbb5b355903d2b593566"], // CV11-examples (was 42be4e4d): example source edited (hob landings added)
+  ["examples/townhouse.arch", "1de04443ea0bf0a5d0c931f9266cd7eda397b69a2d51b6ada26a5a5416769c82"], // SR7.38 (was 15b7dca5; thickness figure outside its unchained wall); CV11-examples (was 42be4e4d): example source edited (hob landings added)
   ["examples/transit-hall.arch", "649e39d370d434467bee6f23ad8c7fc0bef578d44081f18d96ec82ed2532c5be"],
-  ["examples/turning-stair.arch", "4278a96ba7b215a43f121d04bd47fd94c94ab0c145cb7f7a2a7aba5201e2c6a2"],
+  ["examples/turning-stair.arch", "547f1250d36f3a1cc96a0a50d6ae54f42cd5de602c3f99c71492ebd7c849ec6c"], // SR7.38 (was 4278a96b; thickness figure outside its unchained wall)
   ["examples/two-bed.arch", "23d96d5229601fc7407f83fab1e9850bad6d9833b5ed39047adf9dfae1af69a4"], // CV11-examples (was 6393e032): example source edited (hob landings added)
   ["examples/two-storey.arch", "9eb43412365c3a3871cb9ed9f86f0b790ff8f2f6bd59e9c98963f3df1d486f40"], // CV11-examples (was 92a71843): example source edited (hob landings added)
   ["test/fixtures/axes-grid.arch", "32dad3e21d1e5c40424473fdf05896088a2f848fd7f90d395d6cbd70169a0655"],
@@ -134,7 +134,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/schedule-sheet.arch", "7894657cc6c6afff831d31be9a8658f9761f90c4ddfc4015c9b28571863fc780"],
   ["test/fixtures/section/marks.arch", "0a55c6743939e979763cac4a9c7c86e28632bc4c61fa276a5d556db5ab18e2d6"], // CV-F1 (was f3f86bd0): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["test/fixtures/shared-grid/shared-grid.arch", "13b94a1b78249062d101d078da9121be525e166f8a060fc375cd1a4f16b2b84f"],
-  ["test/fixtures/sheet-text/sheet-text.arch", "2c4d21faac8c7f10088594329bc81dd8dd9d7f5820ae7beadfce4412ec3e1b01"], // SR7.37 (was 897cb42b; tag fill and label mask)
+  ["test/fixtures/sheet-text/sheet-text.arch", "08e703cdee61e25e4dfdfdb16451cf7c65694360c036161080754015e68afc01"], // SR7.1+SR7.38 (was 2c4d21fa; chains off the ground; thickness figure outside); SR7.37 (was 897cb42b; tag fill and label mask)
   ["test/fixtures/slab-clear/levels.arch", "336af3324635e877288d244c31dfbe9f9e7fcdeb6331288b6b835f5bca4c2c75"],
   ["test/fixtures/slab-clear/single.arch", "00da85f6d80aca8f775632ae1c7cc8bb39fcef4c2f24b98bebf83ce8c3a4580b"],
   ["test/fixtures/star30.arch", "13122e9c16dd36f442eea47840e1b03dde21108f0a31bcb7048cdd3c12134bf7"],

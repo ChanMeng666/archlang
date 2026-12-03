@@ -2136,6 +2136,22 @@
  * `<prefix>-knockout-<hash>-<n>` in place of `knockout-<n>`): `digest:preview` moved 153 rows, exactly the 46
  * digests marked `label mask` or `tag fill and label mask` and none marked `tag fill`; the sweep again moved no
  * `describe()`, `lint()` or diagnostics payload.
+ *
+ * ## SR7.1 + SR7.38: `dims auto` dimensions the building, not the site — drawing only
+ *
+ * Three changes to what `dims auto` draws (`src/scene-build.ts`, `src/facade.ts`). (1) SR7.1: every chain stands
+ * one slot off the building's outer face; a facade with `outdoor` ground beyond it no longer pushes its stack past
+ * the furthest ground (the old `groundStandoff`). (2) SR7.1: `dims auto walls` adds a walls chain on each facade
+ * (no corpus plan uses `walls`). (3) SR7.38: a thickness figure on an exterior wall whose facade carries no chain
+ * is written outside the wall instead of on the room's floor. `npm run digest:preview` on the branch (main
+ * `660e48c4`) moved 183 rows in 31 files (45 distinct digests), and `keep`'s weak-law table 19 rows. Each row's
+ * comment says which change moved it, measured: a second run with (3) switched off moved exactly the rows marked
+ * `SR7.1` (to the same digests) and the `SR7.1+SR7.38` rows (to other digests), and none marked `SR7.38`. A
+ * per-payload sweep of the 1,026 corpus plans moved the SVG of 23 plans, all of them `dims auto` plans (15 by (1),
+ * 14 by (3), some by both), no plan without `dims auto`, `describe()` and `compile().diagnostics` on none but the
+ * two `docs/error-codes.md` fences whose source this change edits (the `W_DIM_THICKNESS_UNPLACED` example gained
+ * two windows), and `lint()` on one: `examples/garden-house.arch` gains a `W_ANNOTATION_OVERLAP` (a drafting rule
+ * that reads the sheet, ADR 0032): its overall chain's `17300` now stands over a sun lounger on the deck.
  */
 
 /** SHA-256 over every storey's SVG + `describe()` + `lint()`, measured on `f4548db`. */
@@ -2147,14 +2163,14 @@ export const BASELINE: [string, string][] = [
   ["classroom-block", "e2d2d19e7b4d5fe1a52782a59ea7481d6a9d4c8dc5d547777d46aae77ec3629f"], // SR7.37 (was 825ebce1; tag fill); SR.15 (was aabc5d76); added with the example, re-measured for net area, see header; PS2.11e, see header
   ["clinic", "7be33f5b382e3a66a633b99ab9da9c1c3ddc9852f03a528504d9efba3d2a0404"], // SR.15 (was 4da5fef9)
   ["corner-cafe", "cbe4ffdc02d8d3a98504018710df9b8116d973b9cb40f40c05cdf723f250fa5c"], // added with the example, re-measured for net area, see header; #367, see test/byte-identity-baseline.ts; CV11-examples (was b95b03d2): example source edited (hob landings added)
-  ["courtyard-family", "125b20a2f0f2ec8682e1e27e54c1c796b697178164a6be6c4e8d4b4e896e6d7a"], // SR7.37 (was 1b3c5eba; label mask); added with the example (RM8.5), see header; CV11-examples (was d51fc40b): example source edited (hob landings added)
+  ["courtyard-family", "68a3d13ace1d75f4ee1d5a9d9dfed00e0db0131e500df236ab7b60de9d165d5a"], // SR7.1 (was 125b20a2; chains stand off the building, not the ground); SR7.37 (was 1b3c5eba; label mask); added with the example (RM8.5), see header; CV11-examples (was d51fc40b): example source edited (hob landings added)
   ["courtyard-house", "15e2bfb087aea84b92a41a280c1b4788de56570647f07068f6a2b0e5611da691"], // re-measured for PS2.4, see header; PS2.11e, see header; CV13 (was b9cd8746): example source edited (chairs added); CV11-examples (was 5bdb37b5): example source edited (hob landings added)
   ["furnished-flat", "5417f38afd929ffa2a8105bc6734f10d18025def82944a4c8616b2e728513c04"], // PS2.11e, see header; CV11-examples (was 52b8bee1): example source edited (hob landings added)
   ["gallery-l", "7ac8620f4d47923ca075d1e1affb925326e50f520a71bb7b2cb2107375b4816d"], // PS2.10 dim fixed, see header; PS2.11e, see header
-  ["garden-house", "115bb1a219c76eab7606a4867c4a132c01c529320471e5c513df414283d2c8d8"], // SR7.37 (was 750dce03; label mask); re-measured, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was b364b3a1); CV11-examples (was dc284c37): example source edited (hob landings added)
+  ["garden-house", "cf804d5af4ecde9c5ad5b578d50e35c2b811a790a7804fe084329911cd25f22c"], // SR7.1 (was 115bb1a2; chains stand off the building, not the ground); SR7.37 (was 750dce03; label mask); re-measured, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was b364b3a1); CV11-examples (was dc284c37): example source edited (hob landings added)
   ["garden-loft", "9c1fbeab5c85d45ab2c84fc81826cee281a6c51103d2934ba8e9eb425ef64800"], // PS2.11e, see header; CV13 (was 18475d2c): example source edited (chairs added); CV11-examples (was 823ca475): example source edited (hob landings added)
   ["hexagon-pavilion", "29348219f7714f3551c3bf2ef6ea312983f67a491be0094f96eeb4f4e86303f8"], // CV13 (was c9feff36): example source edited (chairs added); ARC-W1, see header
-  ["hillside-villa", "de7fa2879b3ee57626c50bd234a1d848bb96f4709722638c0f62c4858ca2314e"], // SR7.37 (was b8c911bb; label mask); re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 38fbb6c9); ARC-W1, see header; CV11-examples (was 6fddbc9d): example source edited (hob landings added)
+  ["hillside-villa", "870533b6c40019cc3f3cc823971ce85c0c877234529c504d8d90c5fbb8bcc9b6"], // SR7.1 (was de7fa287; chains stand off the building, not the ground); SR7.37 (was b8c911bb; label mask); re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 38fbb6c9); ARC-W1, see header; CV11-examples (was 6fddbc9d): example source edited (hob landings added)
   ["imports", "1dd3e2a269e9d8327022a519ae134984a2a15b3f09cf2ca12494a2cdba1c874d"], // CV11-examples (was 1de644a1): example source edited (hob landings added)
   ["knob-flat", "d180d4c657a402dd09e5f9233967212219b4676e6f22ed03cd117e17ff1e7226"], // added with the example, see header; CV11-examples (was a99858f7): example source edited (hob landings added)
   ["laneway-house", "50a5c5f01c9a51932d89e66b56ca4d66e59ede9367bff3c3aaeda274f6934f1a"], // PS2.11e, see header; CV13 (was 8ede769d): example source edited (chairs added); CV11-examples (was eb03b3f2): example source edited (hob landings added)
@@ -2173,9 +2189,9 @@ export const BASELINE: [string, string][] = [
   ["terrace-row", "91d19e70016635420e64d28446585c1155fea16774c850f973c924fdf2f61dff"], // re-measured, see header; CV08 (was ec839a41): example source edited (sofa turned to face the room); CV11-examples (was 1a7bbcde): example source edited (hob landings added)
   ["themed", "24c18315c2fcc753391aa01a506f69f611f6d9ac8512053981dc8ce75f36f746"], // PS2.11e, see header
   ["tiny-house", "7b990338d411a84b35bb598b85fc88dd9aac0d6ff3185740fe2e9acb4621dce1"], // PS2.11e, see header; CV11-examples (was 8236b2c8): example source edited (hob landings added)
-  ["townhouse", "7222530ba95c9201c8ea53d02397257e7e55829d6e92d4d4d9e303ee73006f4e"], // re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV13 (was 65bb836a): example source edited (chairs added); CV08 (was 374746a1): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was 63c9943b); CV11-examples (was f3904d3f): example source edited (hob landings added)
+  ["townhouse", "819bd81840a4762e4fff6959dbf3673ebe3e1ecbcdc814c8de58475b01816d33"], // SR7.38 (was 7222530b; thickness figure outside its unchained wall); re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV13 (was 65bb836a): example source edited (chairs added); CV08 (was 374746a1): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was 63c9943b); CV11-examples (was f3904d3f): example source edited (hob landings added)
   ["transit-hall", "84d3e195a6c9ffb9687fbe345b1a902672a024a67a6b8f57b35c1151aba7424e"], // PS2.11e, see header
-  ["turning-stair", "dd208e665d3cab5ce3f72cc35adcbe569dbc47bde9ec7bba4dbbecb49358c579"], // added with the example, see header; `centreline_at`, see header; RM1.3a, see header; RM1.2a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was f14a63c2)
+  ["turning-stair", "f7ccfef9cff69e9a095cdb59ed167f778c1e7caaaa64584394bfe55b704aa049"], // SR7.38 (was dd208e66; thickness figure outside its unchained wall); added with the example, see header; `centreline_at`, see header; RM1.3a, see header; RM1.2a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was f14a63c2)
   ["two-bed", "a441aa25d72ea54bdf0266c0338961c73c36d1d48140554173f834c837460918"], // PS3.6 source rewrite, see header; PS2.11e, see header; `centreline_at`, see header; CV13 (was 21101fea): example source edited (chairs added); CV11-examples (was 4235a55f): example source edited (hob landings added)
   ["two-storey", "ca71f67cef11e9bf20cdc40f27d9332a89c2575a5806b671e3ecc8327d9c523a"], // re-measured, see header; RM1.3a, see header; RM1.2a, see header; RM9.2, see header; CV11-examples (was f71d76a6): example source edited (hob landings added)
 ];
@@ -2203,7 +2219,7 @@ export const SEMANTIC_BASELINE: [string, string][] = [
   ["courtyard-house", "5f6ce69e037ea0a581777070b22f634a5512742749c77096df3a3c9506763ba5"], // re-measured for PS2.4, see header; CV13 (was cbbeb130): example source edited (chairs added); CV11-examples (was 7bd900ef): example source edited (hob landings added)
   ["furnished-flat", "86466c8f99ed79d6c9a91caa4fb262ef7da9da538783030ba710505f50b839e7"], // CV11-examples (was d4f5194c): example source edited (hob landings added)
   ["gallery-l", "5dec4904ac00c1d5a20747336ec0acaa4b6682f40b02008aad554ccfa87f0025"], // PS2.11e, see header
-  ["garden-house", "aef35ca435aa3bdb70c32a3f732e9abeea9a8a0915ce2fc219f9320d2d9683b7"], // re-measured, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 17d99286); CV11-examples (was 8a7d9bce): example source edited (hob landings added)
+  ["garden-house", "60159b14fd5e7aab10b2842455eacbe56439717ae12c67a601239bf59a097c05"], // SR7.1 (was aef35ca4; chains stand off the building, not the ground); re-measured, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 17d99286); CV11-examples (was 8a7d9bce): example source edited (hob landings added)
   ["garden-loft", "5a31af33f99ed077793aa9565aa63b5816b72ecfbd8cd96015a9a952e1b0a470"], // CV13 (was d37d7f67): example source edited (chairs added); CV11-examples (was 47894469): example source edited (hob landings added)
   ["hexagon-pavilion", "4380bb63e797b577f2678fff1d699a24b20e7eeca9297beb3d3960e1189e51a9"], // CV13 (was 435b9fb0): example source edited (chairs added)
   ["hillside-villa", "ef680fdde40ba104db8a5b50d6411d30e474681b1f54e5370499ada651b51cb3"], // re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 3e74b76a); CV11-examples (was 3400f557): example source edited (hob landings added)
