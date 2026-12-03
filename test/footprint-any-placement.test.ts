@@ -121,7 +121,7 @@ const BASELINE: [string, string][] = [
   ["b73fe28b897ef4159d7c62caafa0d13af7d7ddaa5435f7fde0d96a364bcced1d", "examples/remodel.arch"], // SR.15 (was 5fd914bb); CV13 (was f0f4a5aa): example source edited (chairs added); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
   ["708332c1a3f4cf35989718277b996af6f718d2e5fb8bd3d2912d8f87f7d61a2a", "examples/sheet-notes.arch"],
   ["615cc4221a463268c071f78caa67e477eac9fbe1a3217e017a33b4a1da6c999b", "examples/showcase/cafe-bakery.arch"], // SR2: new showcase file, measured on this tree
-  ["6875ae3c882d44a2f5354586f2cfba5668ffad6e5aef374d94bc72c9811daecf", "examples/showcase/city-apartment.arch"], // SR2: new showcase file, measured on this tree
+  ["c2d865d0c015f0554605987cb111e9e217210a21b2ca35cd44e96106e20c84cd", "examples/showcase/city-apartment.arch"], // SR2: new showcase file, measured on this tree; folding_screen footprint was transposed (SR2b review) (was 6875ae3c)
   ["62335792459799332f03a4a642db2196b6c309f843eea8aed671c33900123d49", "examples/showcase/courtyard-home.arch"], // SR2: new showcase file, measured on this tree
   ["0dbfd66472cd836a1fdda41f7b241ad92db3fb6867463fa70e6f4fd8051cbdd0", "examples/showcase/drafting-sheets.arch"], // SR2: new showcase file, measured on this tree
   [

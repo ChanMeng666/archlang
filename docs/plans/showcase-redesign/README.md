@@ -150,6 +150,7 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | SR7.18 | `uses` 没有员工休息室、图书馆一类的用途。`finish` 说员工休息室"缺一张桌子"；圆形阅览厅只能写成 `uses hall`，儿童图书馆只能写成 `uses office` | 用 `uses office` 写员工休息室 | cafe-bakery、library-pavilion | 作者报 | P2 |
 | SR7.16 | `bar_counter` 的凳子画在哪一边取决于 `rotate`，spec 没写。照岛台的写法写 `size 1000x2400` 会报 `W_FOOTPRINT_TRANSPOSED` | 不旋转的 `bar_counter` | cafe-bakery、riverside-house | 作者报 | P3 |
 | SR7.53 | 北向卧室永远过不了 `--strict`（`W_ROOM_NOT_EQUATOR_FACING`），联排和平房只能把卧室全放南边。规则是不是太严，要先读这条规则的来由再判 | 只有北窗的卧室 | row-houses、drafting-sheets | 作者报 | P3（先判） |
+| SR7.54 | `folding_screen` 的进深大于长度时（`size 300x1500`，不写 `rotate`），画成一道只有 300 mm 长、两扇斜跨 1500 mm 的屏风，3D 里是一块斜立的灰板；lint 不报。占地框是平面上的框，`rotate 90` 才让屏风沿长边立起来 | `furniture folding_screen at (7950,3900) size 300x1500 in r_live` | city-apartment（卡 SR2b 已改成 `rotate 90`） | 看图 | P2 |
 
 ### 语言、组件与导入
 
@@ -221,7 +222,7 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | C | 13 | SR5：展示仓库 | SR4 | 依赖 SR4 |
 | C | 14 | SR6：逐页检查 | SR4、SR5 | 依赖 SR4、SR5 |
 | D | 之后 | SR2c：自动扶梯、地面 `paving`/`deck`、墙材料 `none` 进展示集 | 无 | 覆盖测试的 `KNOWN_GAPS` 只剩 SR7.35 一条 |
-| D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48 | 无 | 按卡的大小与风险排，一张卡一个 PR |
+| D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48、SR7.54 | 无 | 按卡的大小与风险排，一张卡一个 PR |
 | D | 之后 | P3：SR7.9、SR7.15、SR7.16、SR7.19、SR7.22、SR7.25、SR7.40、SR7.43、SR7.46、SR7.47、SR7.49、SR7.53 | 无 | 小卡可以几张拼一个 PR |
 
 B 波每做完一张卡，就把展示集里受影响的方案改回正常写法：例如 `dims auto` 修好后，手写的尺寸换回 `dims auto`；岛台修好后，厨房用回 `island`。覆盖测试与 §4 的验收照常跑。
