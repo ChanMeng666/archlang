@@ -2,13 +2,13 @@
 name: archlang-edit-plan
 description: Use when the user wants to change an existing ArchLang .arch floor plan, e.g. "make the bedroom 1 m wider", "add a bathroom next to the hall", "move the front door to the south wall", "merge the kitchen into the living room". Reads the plan's facts with the archlang CLI, makes the smallest edit that does the job, and re-verifies. Not for writing a plan from a brief (archlang-brief-to-plan).
 license: MIT
-compatibility: Needs a shell with Node 18+ and the archlang CLI (npx -y @chanmeng666/archlang, or npm i -g @chanmeng666/archlang for a global archlang).
+compatibility: Needs a shell with Node 18+ and the archlang CLI installed globally (npm i -g @chanmeng666/archlang), or use the ArchLang MCP tools when the CLI is not available.
 ---
 
 # Edit an existing plan
 
 Change a `.arch` file without breaking what already works.
-If `archlang` is not on the path, write `npx -y @chanmeng666/archlang` in its place.
+If `archlang` is not installed globally, use the ArchLang MCP tools instead.
 Never run a bare `arch`: on Linux, macOS and Git Bash that name is the coreutils command.
 
 This skill is a workflow, not a language reference. Run `archlang spec` for the language and

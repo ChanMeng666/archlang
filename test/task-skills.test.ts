@@ -237,14 +237,15 @@ describe.each(names)("skills/%s/SKILL.md", (name) => {
     expect(found.flatMap((inv) => faults(inv).map((f) => `${inv} — ${f}`))).toEqual([]);
   });
 
-  it("writes the command as `archlang` or `npx -y @chanmeng666/archlang`, never a bare `arch`", () => {
+  it("writes the command as `archlang`, never a bare `arch`, and states the MCP fallback", () => {
     const found = invocations(body);
     expect(found.filter((inv) => /^arch\s/.test(inv))).toEqual([]);
     expect(found.filter((inv) => /^npx @chanmeng666/.test(inv))).toEqual([]);
     // The fallback guard is about `archlang`: coreutils puts an `arch` on the path, so a guard
-    // that asks whether `arch` is there never fires. The umbrella skill states it in its setup.
-    if (name === UMBRELLA) expect(body).toContain("write `npx -y @chanmeng666/archlang <cmd>`");
-    else expect(body).toContain("If `archlang` is not on the path, write `npx -y @chanmeng666/archlang`");
+    // that asks whether `arch` is there never fires. Each skill mentions the MCP fallback.
+    expect(body).toMatch(/MCP tools|installed globally/);
     expect(body).not.toContain("If `arch` is not on the path");
+    // No npx invocations (Claude plugin directory policy)
+    expect(body).not.toContain("npx -y @chanmeng666/archlang");
   });
 });

@@ -4,8 +4,7 @@ ArchLang is a text language for floor plans (`.arch` files) and a deterministic 
 them into SVG, DXF and PDF drawings and checks them. This plugin gives the agent:
 
 - five skills (`skills/`): the `archlang` workflow and four task skills (brief to plan, edit,
-  export, review). They drive the `archlang` command line tool through `npx -y @chanmeng666/archlang`,
-  which runs on your machine and sends nothing.
+  export, review). They require the `archlang` CLI installed globally (see below), or fall back to the hosted MCP tools.
 - the ArchLang MCP server, the hosted one at `https://mcp.archlang.uk/mcp` (Streamable HTTP, no
   sign-in, rate-limited).
 
@@ -29,15 +28,23 @@ drawing carries the plan's labels), and aggregate request counts (method, tool n
 no plan text, no address) for three months. The sender's IP address is used only as a rate-limit key. The full policy:
 <https://archlang.uk/privacy>.
 
-## Using the local server instead
+## Installing the CLI
 
-The local server, `@chanmeng666/archlang-mcp`, sends nothing and also renders PNG. In Claude Code:
+The CLI runs locally and sends nothing. Install it globally with npm:
 
 ```bash
-claude mcp add archlang -- npx -y @chanmeng666/archlang-mcp
+npm i -g @chanmeng666/archlang
 ```
 
-then disable the plugin's `archlang` server in `/mcp`.
+## Using the local MCP server
+
+The local MCP server, `@chanmeng666/archlang-mcp`, sends nothing and also renders PNG. Install it globally:
+
+```bash
+npm i -g @chanmeng666/archlang-mcp
+```
+
+Then add it to Claude Code's MCP configuration, and disable the plugin's hosted `archlang` server in `/mcp`.
 
 Source, issues and the security policy: <https://github.com/ChanMeng666/archlang>. MIT licence
 (`LICENSE.txt`).
