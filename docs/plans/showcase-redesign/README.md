@@ -25,9 +25,9 @@
 - **SR-D3（协调者定）：展示集有一条覆盖测试守着。** 新测试断言，展示集合起来用到了 `defs.ts` 的每个元素、全部 `FIXTURE_FAMILIES`、每种门窗、每种 `outdoor`、每种围栏、每种地面与墙材料、每个主题，以及 `level`/flights/winders/`void rail`/`section`/`component`/`place`/`mirror`/`for`/`if`/`import`/关系式/`keep`/`status`。`while` 不在其中：1.69.0 起它报 `W_WHILE_DEPRECATED`，过不了 `--strict`，展示集不写它。以后加一个词而不加展示，CI 就会红。
 - **SR-D4（所有者 2026-12-03 交给协调者决定，原话"请你帮我做出最佳决策，然后实施"；这一次的委托，不是长期委托）：展示仓库换成原创与公有领域题材。** 退役 8 个影视、游戏场景的复刻方案（bag-end、dunder-mifflin、dust2、evergreen-terrace、friends-apartments、mccallister-house、skeld、west-wing）：复刻受版权保护的布景不是本计划要的专业形象，dust2 与 skeld 又是现成游戏的关卡布局，不再重画。保留 `villa-rotonda`（帕拉第奥，公有领域）、`railroad-apartment`（通用类型）、`tweet-house`（原创），用最新版重画并补 3D；另加原创方案与公有领域的历史建筑。退役的方案从公开画廊撤下，留在 git 历史里。
 - **SR-D5（同一次委托）：发版。** SR0b 合并之后，发核心 1.70.0 与 `@chanmeng666/archlang-3d` 0.11.0（3D 包只随核心的 `v*` tag 发布，`.claude/commands/release-check.md:74`；去掉导出是破坏性改动，0.x 上走 minor）。按 `release-check.md` 全程走，tag 前的证明在版本号 PR 的分支头上跑完。ArchCanvas 升级是另一个决定，不在本计划内。
-- **SR-D6（所有者 2026-12-03 原话裁定，只管这一次）：3D 预览旁边那张 2D 平面 PNG 只画图本身。** 不带房间表、图例、注释和标题栏；改 3D 资源生成器，宽度不变，`BUDGET.planPng` 仍是 300,000 B，不许调高。做法是核心的 `compile(…, { drawingOnly: true })`（可选项，默认输出逐字节不变），由 `gen:3d-assets` 的 `PLANS` 按行选用，已有方案的 `plan.png` 不动（卡 SR2b）。
+- **SR-D6（所有者 2026-12-03 原话裁定，只管这一次）：3D 预览旁边那张 2D 平面 PNG 只画图本身。** 不带房间表、图例、注释和标题栏；改 3D 资源生成器，宽度不变。（原话里"`BUDGET.planPng` 仍是 300,000 B，不许调高"这一句已被 SR-D8 取代；只画图本身这一条仍然有效。）做法是核心的 `compile(…, { drawingOnly: true })`（可选项，默认输出逐字节不变），由 `gen:3d-assets` 的 `PLANS` 按行选用，已有方案的 `plan.png` 不动（卡 SR2b）。
 - **SR-D7（同一次裁定）：playground 缩略图上限 `THUMB_MAX_BYTES` 从 10,240 B 提到 16,384 B。** 卡 SR2 因缩略图超限留下的四个方案（courtyard-home、library-pavilion、health-centre、row-houses）进 `EXAMPLE_ROWS`，`THUMB_OVER_BUDGET` 清空（卡 SR2b）。
-- **SR-D8（所有者 2026-12-03 自己的选择，只管这一次调高）：`BUDGET.planPng` 从 300,000 B 提到 1,250,000 B，GLB 上限从 1,000,000 B 提到 2,000,000 B。** 这样展示集的 12 个方案（`library-pavilion` 等 SR8.1）都有 3D 资源；3D 旁边的平面 PNG 仍只画图本身（SR-D6），每一行都选用 `drawingOnly`（卡 SR2b）。
+- **SR-D8（所有者 2026-12-03 自己的选择，只管这一次调高）：`BUDGET.planPng` 从 300,000 B 提到 1,250,000 B，GLB 上限从 1,000,000 B 提到 2,000,000 B。** 这样展示集的 12 个方案都有 3D 资源，`library-pavilion` 不在这 12 个里，等 SR8.1 修好再加；3D 旁边的平面 PNG 仍只画图本身（SR-D6），每一行都选用 `drawingOnly`（卡 SR2b）。
 
 ## 2. 展示集（`examples/showcase/`）
 
