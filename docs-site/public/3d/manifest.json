@@ -1581,8 +1581,8 @@
         "level": 4,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "7b9b12d1925c2948f360c64f8f684637fdc03e3728b69f3a68ef6531192da344",
-        "pixelsSha256": "d70fb3be95e384a55716ba00a3d9f668322af52cdc2a8946921538c58bcfabc4"
+        "sha256": "1393f251e104177a112a00768d076ce0181bbeb4c590eaa7b9d36cef0819860a",
+        "pixelsSha256": "8a1ca04b7361fab84881644410b8312718516593a33a45aba11531aa7136fce1"
       },
       "files": [
         {
@@ -1605,7 +1605,7 @@
         },
         {
           "path": "renovation.plan.png",
-          "bytes": 956805,
+          "bytes": 956771,
           "archlang": "1.70.0",
           "archlang3d": "0.11.0"
         }

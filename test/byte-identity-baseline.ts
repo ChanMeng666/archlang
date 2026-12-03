@@ -2154,6 +2154,15 @@
  * circulation overlay moved on those two plans and the wall-status fence of `docs/whats-new.md`, the
  * only other drawn plan that writes `status new`. Each row was re-pinned to the branch's digest, and
  * the K1 table re-taken by its generator.
+ *
+ * Review round 1 of #1136: a junction of a new and an existing wall goes by geometry
+ * (`remodelJoints`: the wall that runs through a T owns it, in-line walls each draw their own
+ * length) instead of drawing every new wall after the existing ones. Over the corpus it moved
+ * `renovation` alone (its blocked-up door now drawn 7350 to 8150, jamb to jamb; SVG, DXF and overlay
+ * only); `remodel`'s new wall ends in a wall that runs through, as before, so its drawing held.
+ * `remodel`'s header comment was reworded at the same byte length, which moved the two rows that
+ * hash its text (the clause-order AST digest and `finish`'s echoed source) and nothing else: with
+ * the old line put back, both reproduce. 4 rows in 3 files re-pinned.
  */
 
 /** SHA-256 over every storey's SVG + `describe()` + `lint()`, measured on `f4548db`. */
