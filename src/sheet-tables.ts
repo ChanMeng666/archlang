@@ -36,7 +36,7 @@ import type { Point } from "./ast.js";
 import type { Bounds } from "./geometry.js";
 import type { BandWall } from "./geometry/band.js";
 import type { HatchSpec } from "./hatches.js";
-import { floorMaterialsUsed, groundSwatchFrame, hatchesUsed, hatchId } from "./hatches.js";
+import { floorMaterialsUsed, groundSwatchFrame, hatchedWalls, hatchesUsed, hatchId, NEW_WORK_FILL } from "./hatches.js";
 import type { ROutdoor, RFurniture, RRoom } from "./ir.js";
 import { WINDOW_KINDS, type WindowKind } from "./grammar/tokens.js";
 import { groundMaterialsUsed, groundTintUnder } from "./elements/outdoor.js";
@@ -267,9 +267,10 @@ function groupRoomsByZone(
 export interface LegendEntry {
   /** `material` draws the wall hatch pattern; `fixture` draws the fixture plan symbol;
    *  `demolished` draws a dashed wall outline (a `status demolish` wall, as the plan draws it);
+   *  `new` a solid swatch in the wall pen (a `status new` wall, as the plan draws it);
    *  `opening` draws a window kind's or a `glazed_sliding` door's own symbol. */
-  kind: "material" | "fixture" | "demolished" | "opening";
-  /** Stable identity (the hatch pattern id, the fixture category, `demolish`, or the kind word). */
+  kind: "material" | "fixture" | "demolished" | "new" | "opening";
+  /** Stable identity (the hatch pattern id, the fixture category, `demolish`, `new`, or the kind word). */
   key: string;
   /** The printed name. */
   name: string;
@@ -279,6 +280,12 @@ export interface LegendEntry {
   category?: string;
   /** The window kind whose symbol fills the swatch; absent on the door's row (`opening` entries). */
   windowKind?: WindowKind;
+  /**
+   * The pen a `demolished` or `new` swatch is drawn in, when the walls are drawn in a pen other than
+   * the drawing's (`style wall { stroke }`), so the swatch is the wall as drawn. Absent, the
+   * theme's `wallStroke`.
+   */
+  pen?: string;
 }
 
 /** A hatch spec's printed name: the material, qualified only when it is not the default
@@ -311,11 +318,11 @@ function hatchName(h: HatchSpec, text: SheetText): string {
  * membership would print a row with an empty swatch beside a piece the drawing renders as a
  * labelled box, which is exactly the "needs no legend row" case this rule already excluded.
  *
- * 3. **Demolition** — one `demolished` row after the materials when the storey draws a
- *    `status demolish` wall (`demolished`), and none otherwise, so a plan that writes no status
- *    keeps its legend. `hatches` are then the STANDING walls' (a demolished wall draws no
- *    poché). A `status new` wall draws as any wall, so it adds no row: a row whose swatch
- *    the drawing cannot tell from an existing wall's would claim a distinction it does not make.
+ * 3. **Demolition and new work** — one `demolished` row after the materials when the storey
+ *    draws a `status demolish` wall (`demolished`), then one `new` row when it draws a
+ *    `status new` wall (`newWalls`, card SR7.32), and neither otherwise, so a plan that writes no
+ *    status keeps its legend. `hatches` are then the hatched walls' alone: a demolished wall draws
+ *    no poché, and a new wall draws the solid wall pen in place of its material's.
  * 4. **Opening kinds** — one row per window kind present, in {@link WINDOW_KINDS} order, then one
  *    for a `glazed_sliding` door, each with its own symbol: those marks say nothing to a reader
  *    who has no row for them. A plan that writes none has no such row, and the older door kinds
@@ -330,12 +337,14 @@ export function legendEntries(
   demolished = false,
   openings: readonly { kind: string; windowKind?: string; doorKind?: string }[] = [],
   text: SheetText = PLAIN_SHEET_TEXT,
+  newWalls = false,
 ): LegendEntry[] {
   const out: LegendEntry[] = [];
   for (const h of hatches) {
     out.push({ kind: "material", key: hatchId(h), name: hatchName(h, text), hatch: h });
   }
   if (demolished) out.push({ kind: "demolished", key: "demolish", name: text.word("demolished") });
+  if (newWalls) out.push({ kind: "new", key: "new", name: text.word("new") });
   const present = new Set(furniture.map((f) => f.category));
   for (const cat of FIXTURE_CATEGORIES) {
     if (present.has(cat) && hasFixtureGlyph(cat)) {
@@ -726,17 +735,21 @@ export function planTableRows(input: {
   notes?: readonly string[] | undefined;
 }): number {
   // The storey as drawn (B3b): a `status demolish` wall draws no poché, and adds the legend's
-  // `demolished` row — exactly the inputs `toScene` builds the legend from.
+  // `demolished` row; a `status new` one draws the solid wall pen and adds the `new` row
+  // (SR7.32) — exactly the inputs `toScene` builds the legend from.
   const standing = input.walls.filter((w) => w.status !== "demolish");
+  const hatched = hatchedWalls(standing);
   // The schedule's rows, counted without measuring a net area (no walls): the row count never
   // depended on one, and the sheet fit runs in `resolve()`, under no net-area total (U.22).
   const schedule = input.schedule === "rooms" ? roomSchedule(input.rooms, input.zones) : null;
   const legend = input.legend
     ? legendEntries(
-        hatchesUsed(standing, groundMaterialsUsed(input.outdoor ?? []), floorMaterialsUsed(input.rooms)),
+        hatchesUsed(hatched, groundMaterialsUsed(input.outdoor ?? []), floorMaterialsUsed(input.rooms)),
         input.furniture,
         standing.length < input.walls.length,
         input.elements,
+        PLAIN_SHEET_TEXT,
+        hatched.length < standing.length,
       )
     : null;
   const openings = input.openingSchedule ? openingRowCount(openingCount(input.elements ?? [])) : 0;
@@ -1269,9 +1282,18 @@ function legendNodes(
       out.push({
         layer: "annotations",
         prim: { t: "polygon", pts: loop },
-        paint: { fill: "none", stroke: theme.wallStroke, width: sizes.wallStroke },
+        paint: { fill: "none", stroke: e.pen ?? theme.wallStroke, width: sizes.wallStroke },
         lineType: "dashed",
       });
+    } else if (e.kind === "new") {
+      // A wall drawn as the plan draws a new one: filled solid in the wall pen, outlined in it
+      // (`lowerWallSet`'s new-work fill); in a DXF, a SOLID HATCH on the annotation layer.
+      out.push({
+        layer: "annotations",
+        prim: { t: "hatch", region: [loop], material: NEW_WORK_FILL.material, scale: 1, angle: 0 },
+        paint: { fill: e.pen ?? theme.wallStroke, fillRule: "nonzero" },
+      });
+      d.frame(box.x, box.y, box.w, box.h);
     }
     d.text({ x: x0 + swatchW + pad, y: top + rowH * 0.5 }, e.name, fs, "start");
   });

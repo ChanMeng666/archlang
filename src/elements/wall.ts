@@ -13,7 +13,7 @@ import { segmentFaceExtremes, segmentsOfWall } from "../geometry.js";
 import type { Arc } from "../geometry/arc.js";
 import { arcExtremes, arcFromChord, minArcRadius, smallestSpanningRadius } from "../geometry/arc.js";
 import { PointInterner, wallBand } from "../geometry/band.js";
-import { DEFAULT_MATERIAL, hatchesUsed, isKnownMaterial, KNOWN_MATERIALS } from "../hatches.js";
+import { DEFAULT_MATERIAL, hatchedWalls, hatchesUsed, isKnownMaterial, KNOWN_MATERIALS } from "../hatches.js";
 import { lowerWallSet } from "../wall-lowering.js";
 import { fmt3, MAX_ANGLE_DEG, outOfRangeDiagnostic } from "../num-format.js";
 import { noteSquare, noteThickness } from "../ir/silent-accepts.js";
@@ -331,7 +331,7 @@ export const wall: ElementDef = {
 
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const w = resolved as RWall;
-    return lowerWallSet([w], hatchesUsed([w]), ctx);
+    return lowerWallSet([w], hatchesUsed(hatchedWalls([w])), ctx);
   },
   /** The frame's action on a wall (`frame.ts`'s `transformElement` calls this). */
   transform(resolved, t: TransformCtx): RWall {

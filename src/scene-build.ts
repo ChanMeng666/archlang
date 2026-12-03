@@ -34,7 +34,7 @@ import { add, mul, normal, segmentsOfWall, sub, tangentDoorLeaves, unit } from "
 import { arcPointAt, diameterText, radiusText } from "./geometry/arc.js";
 import type { Point } from "./ast.js";
 import { facetsOf } from "./elements/facets.js";
-import { floorMaterialsUsed, hatchesUsed } from "./hatches.js";
+import { floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
 import type { FacadeOpening, SideGeom } from "./facade.js";
 import { SIDES, cleanTicks, facadeAt, facadeOpenings, measureExtent, openingsBySide, sideGeoms } from "./facade.js";
@@ -1520,9 +1520,18 @@ function drawStorey(
   // demolished partition ran into a standing wall, its outline lies inside that wall's band, and
   // the poché painted over it is what stops the dashes at the standing wall's face. No pass is
   // added or reordered (D4); the node is simply drawn beneath the fabric that stays.
+  //
+  // A `status new` wall is lowered with the standing walls, in the same call and in source order,
+  // but its fill is the solid wall pen rather than its material's hatch (card SR7.32,
+  // `lowerWallSet`): so only the OTHER standing walls' materials enter either hatch list, and the
+  // legend adds a `new` row. Who owns a junction of a new and an existing wall is read off their
+  // geometry (`remodelJoints`): the wall that runs through a square T, and each wall its own length
+  // at an in-line joint. A plan with no new wall has the same lists it always had.
   const standing = ir.drawn ? plan.walls : ir.walls;
   const demolished = ir.drawn ? ir.walls.filter((w) => w.status === "demolish") : [];
-  const wallHatches = hatchesUsed(standing);
+  const hatched = hatchedWalls(standing);
+  const fresh = hatched.length < standing.length;
+  const wallHatches = hatchesUsed(hatched);
   // `style wall { fill | hatch }` draws the walls' patterns in the walls' styled poché ink. A wall
   // pattern's id is never a ground's or a floor's (a floor of a wall material is `bare`, its own
   // id), so only the walls and their legend swatches move. A `style wall` that sets neither keeps
@@ -1533,7 +1542,7 @@ function drawStorey(
       ? { base: wallTheme.pocheBase, line: wallTheme.pocheHatch }
       : undefined;
   const hatches = hatchesUsed(
-    standing,
+    hatched,
     groundMaterialsUsed(outdoorEls),
     floorMaterialsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room")),
     wallInk,
@@ -1667,6 +1676,9 @@ function drawStorey(
   // storey stamp, the tables and notes and the paper page are all left out, so the page is the
   // content box a plan without `paper` gets; absent, every expression below is what it was.
   const furnished = opts.drawingOnly !== true;
+  // The `demolished` and `new` swatches are walls as drawn: in a `style wall { stroke }` pen, in
+  // that pen (`ctxFor("wall")`). With no such style no entry carries a pen, so its bytes are unchanged.
+  const wallPen = styledByKind.get("wall")?.wallStroke;
   const legendData =
     furnished && ir.legend
       ? legendEntries(
@@ -1675,6 +1687,11 @@ function drawStorey(
           demolished.length > 0,
           ir.elements,
           wording,
+          fresh,
+        ).map((e) =>
+          (e.kind === "demolished" || e.kind === "new") && wallPen !== undefined && wallPen !== theme.wallStroke
+            ? { ...e, pen: wallPen }
+            : e,
         )
       : null;
 

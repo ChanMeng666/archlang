@@ -102,7 +102,7 @@ const BASELINE: [string, string][] = [
   ["examples/parametric.arch", "7cceeb1be4622a8b84e1625a124d31f44fdfc15cd5362c4f4f25fa67f5560989"],
   ["examples/practice-office.arch", "c6d08be2802b2b9b4b43b78c44c0b4770f7a2904b2fb6839f241292f4ea5b072"], // SR7.37 (was effc9993; tag fill); CV11-examples (was bf127fd8): example source edited (hob landings added)
   ["examples/relational.arch", "d5d56386669d0b113e260c6ba4f6e52da71c60aec342b5f32b3589595994f3eb"], // CV11-examples (was d99a898c): example source edited (hob landings added)
-  ["examples/remodel.arch", "b73fe28b897ef4159d7c62caafa0d13af7d7ddaa5435f7fde0d96a364bcced1d"], // CV11-examples (was b7fc3b7f): example source edited (hob landings added)
+  ["examples/remodel.arch", "1f173b8277fed8f11e5390ffa1cddb826d4bf453387c5fa4353be29dcc4f83f4"], // SR7.32 (was b73fe28b); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
   ["examples/sheet-notes.arch", "a269821bf0a7a5da04e17b1294235417eaac4c9f5102beb2aee8e5e816bf6acb"], // SR7.37 (was 708332c1; tag fill)
   ["examples/showcase/garden-courtyard.arch", "2d2ec221571d978860fca26fe3d53bc3ed4b4e4384e45d6a36f923865f1f6ea9"], // SR7.37 (was f71aacc2; label mask)
   ["examples/studio.arch", "7a79226db298159035ea1ffb8786cc61f76eec040e3ae8683afd85d6b47c9163"], // CV11-examples (was b64f7234): example source edited (hob landings added)
