@@ -2,7 +2,7 @@
 name: archlang
 description: Use when the user wants to create, edit, or inspect an architectural floor plan / building layout as code — e.g. "draw a 2-bedroom apartment", "add a bathroom to this plan", "make the bedroom 1 m wider", "lay out an office floor". ArchLang is a tiny text language that compiles a .arch file to a professional floor-plan drawing (SVG/PNG/PDF/DXF). Drive it entirely through the `archlang` CLI; do not hand-render.
 license: MIT
-compatibility: Needs a shell with Node 18+ and the archlang CLI (npx -y @chanmeng666/archlang, or npm i -g @chanmeng666/archlang for a global archlang).
+compatibility: Needs a shell with Node 18+ and the archlang CLI installed globally (npm i -g @chanmeng666/archlang), or use the ArchLang MCP tools when the CLI is not available.
 ---
 
 # ArchLang — author floor plans as code
@@ -51,18 +51,23 @@ agents: deterministic, self-correcting (errors carry a machine code, a prose `fi
 - Plan JSON in (`compile --from-json`) and out (`-f json`).
 - `link` prints a playground URL; `preview` renders a PNG.
 
-## Setup (zero-install)
+## Setup
 
-The CLI runs straight from npm — no clone, no build:
+Install the CLI globally with npm:
 
 ```bash
-npx -y @chanmeng666/archlang --help
+npm i -g @chanmeng666/archlang
 ```
 
-Or `npm i -g @chanmeng666/archlang` for a global `archlang` command. Every call below is written
-`archlang <cmd>`; without the global install, write `npx -y @chanmeng666/archlang <cmd>`. Never run
-a bare `arch`: the package installs it as an alias, but on Linux, macOS and Git Bash coreutils
-owns that name, so the shell runs the wrong program.
+Then verify the installation:
+
+```bash
+archlang --help
+```
+
+If the CLI is not installed, use the ArchLang MCP tools provided by the plugin instead.
+
+Never run a bare `arch`: on Linux, macOS and Git Bash coreutils owns that name, so the shell runs the wrong program.
 
 ## The loop (always follow this)
 
@@ -166,8 +171,7 @@ owns that name, so the shell runs the wrong program.
    `--reissue` lets it replace a `paper`/`scale` the drawing does not fit).
 11. **Show the user:** `archlang preview plan.arch -o plan.png` renders a PNG (`--install` fetches the
    optional renderer if missing). To hand the user the plan itself, rendered and with nothing to
-   install, run `archlang link plan.arch` (or `npx -y @chanmeng666/archlang link plan.arch`): it
-   prints a playground URL that opens the plan; `--json` adds the embed URL.
+   install, run `archlang link plan.arch`: it prints a playground URL that opens the plan; `--json` adds the embed URL.
 
 ## Write it right the first time (placement sugar — the preferred path)
 
@@ -469,8 +473,7 @@ about SVG by hand.
 
 ## Task skills
 
-Four short skills sit beside this one in `skills/`, one job each
-(`npx skills add ChanMeng666/archlang` offers them with this one). Each is a
+Four short skills sit beside this one in `skills/`, one job each. Each is a
 checklist of CLI calls and holds no language reference of its own:
 
 - `archlang-brief-to-plan`: write a new plan from a written brief and check it against the brief.
