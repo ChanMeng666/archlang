@@ -15,8 +15,15 @@
 
 import { describe as suite, expect, it } from "vitest";
 import { compile } from "../src/index.js";
-import { KNOCKOUT_MARGIN_EM, knockoutBox } from "../src/backends/svg.js";
-import type { ScenePrim } from "../src/scene.js";
+import {
+  KNOCKOUT_MARGIN_EM,
+  KNOCKOUT_MAX_HOLES,
+  KNOCKOUT_MAX_HOLES_PER_MASK,
+  knockoutBox,
+  knockoutMasks,
+} from "../src/backends/svg.js";
+import { pointInPolygon } from "../src/geometry/polygon.js";
+import type { ScenePrim, SceneNode } from "../src/scene.js";
 import { textLines } from "../src/text-layout.js";
 import { inkWidth } from "../src/text-metrics.js";
 import { DEFAULT_THEME, THEMES } from "../src/theme.js";
@@ -249,5 +256,107 @@ suite("opening tags", () => {
     });
     expect(rings.map((r) => r.prim.t).sort()).toEqual(["circle", "polygon"]);
     for (const r of rings) expect(r.paint.fill).toBe(bg);
+  });
+});
+
+suite("the knock-out is bounded (review of #1135, round 2)", () => {
+  /** `n` rooms on one footprint: every hatch holds every room's two labels. */
+  const stacked = (n: number): string => {
+    let body = "";
+    for (let i = 0; i < n; i++) body += `  room id=r${i} at (0,0) size 6000x6000 label "R${i}" floor timber\n`;
+    return `plan "S" {\n  units mm\n${body}}\n`;
+  };
+  const holesOf = (svg: string): number[] => masksOf(svg).map((m) => (m.match(/M /g) ?? []).length);
+  const maskBytes = (svg: string): number => masksOf(svg).reduce((s, m) => s + m.length, 0);
+
+  it("rooms stacked far past the per-mask cap compile, without throwing, and draw their hatches whole", () => {
+    // 1,500 rooms: 3,000 lines stand in every hatch, so each one is past the per-mask cap. This
+    // shape threw `RangeError: Invalid string length` at about 2,200 rooms before the caps.
+    const out = compile(stacked(1500), { noCache: true });
+    expect(out.errors).toEqual([]);
+    expect(masksOf(out.svg)).toEqual([]);
+    expect(maskBytes(out.svg)).toBe(0);
+  });
+
+  it("rooms stacked under the per-mask cap fill the drawing's cap and stop there", () => {
+    // 100 rooms: 200 lines in every hatch, under the per-mask cap; the drawing's cap takes
+    // floor(4096 / 200) = 20 masks and draws the other 80 hatches whole.
+    const out = compile(stacked(100), { noCache: true });
+    expect(out.errors).toEqual([]);
+    expect(200).toBeLessThanOrEqual(KNOCKOUT_MAX_HOLES_PER_MASK);
+    expect(holesOf(out.svg)).toEqual(Array.from({ length: Math.floor(KNOCKOUT_MAX_HOLES / 200) }, () => 200));
+    // Under the ceiling the cap's comment derives (1.8 MB, with the `arch` prefix).
+    expect(maskBytes(out.svg)).toBeLessThan(1_800_000);
+  });
+});
+
+suite("the anchor grid finds what testing every anchor against every hatch finds", () => {
+  type Text = Extract<ScenePrim, { t: "text" }>;
+  const text = (x: number, y: number): SceneNode => ({
+    layer: "labels",
+    prim: { t: "text", at: { x, y }, value: "A", size: 100, anchor: "middle", baseline: "central" },
+    paint: { fill: "#000000" },
+  });
+  const hatch = (x0: number, y0: number, x1: number, y1: number): SceneNode => ({
+    layer: "floor",
+    prim: {
+      t: "hatch",
+      region: [
+        [
+          { x: x0, y: y0 },
+          { x: x1, y: y0 },
+          { x: x1, y: y1 },
+          { x: x0, y: y1 },
+        ],
+      ],
+      material: "timber",
+      scale: 1,
+      angle: 0,
+    },
+    paint: { fill: "url(#hatch-timber)", fillRule: "nonzero" },
+  });
+  /** The reference: every hatch against every text, as `pointInPolygon` reads a point. */
+  const naive = (nodes: SceneNode[]): number[] => {
+    const texts = nodes.flatMap((n) => (n.layer === "labels" && n.prim.t === "text" ? [n.prim as Text] : []));
+    return nodes.flatMap((n) => {
+      if (n.layer !== "floor" || n.prim.t !== "hatch") return [];
+      const region = n.prim.region;
+      const lines = texts
+        .filter((t) => region.filter((loop) => pointInPolygon(t.at.x, t.at.y, loop)).length % 2 === 1)
+        .reduce((s, t) => s + textLines(t).length, 0);
+      return lines > 0 ? [lines] : [];
+    });
+  };
+  const grid = (nodes: SceneNode[]): number[] =>
+    masksOf(knockoutMasks(nodes, "t").defs).map((m) => (m.match(/M /g) ?? []).length);
+
+  it.each([
+    [
+      // Three anchors over 0..3000 make a 2 × 2 grid of 1500 mm cells: the one at x 1500 stands on a
+      // cell border, and on the shared edge of two hatches, which both count it.
+      "a label on a cell border",
+      [hatch(0, 0, 1500, 1500), hatch(1500, 0, 3000, 1500), text(0, 750), text(1500, 750), text(3000, 750)],
+    ],
+    [
+      // Half a micron outside the ring's box, inside `pointInPolygon`'s edge tolerance (VERTEX_EPS).
+      "a label within the edge tolerance of a ring",
+      [hatch(3000, 0, 6000, 3000), text(2999.9999995, 1500), text(1500, 1500), text(4500, 1500)],
+    ],
+    [
+      // A ground surface far larger than the anchors' grid: its box is clamped to the grid, every
+      // anchor is read, and the room inside keeps its own holes too.
+      "a ring larger than the grid's span",
+      [
+        hatch(-50_000, -50_000, 50_000, 50_000),
+        hatch(0, 0, 3000, 3000),
+        text(1000, 1000),
+        text(2000, 2500),
+        text(9000, 9000),
+      ],
+    ],
+  ])("%s", (_, nodes) => {
+    const want = naive(nodes as SceneNode[]);
+    expect(want.length).toBeGreaterThan(0);
+    expect(grid(nodes as SceneNode[])).toEqual(want);
   });
 });

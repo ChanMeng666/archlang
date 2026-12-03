@@ -33,8 +33,8 @@ const pt = (p: Point): string => `${fmt(p.x)},${fmt(p.y)}`;
 export { xmlText as xml } from "../text-safe.js";
 import { xmlText as xml } from "../text-safe.js";
 import { emptyBox, grow, lineGaps, textLines } from "../text-layout.js";
-import { pointInPolygon } from "../geometry/polygon.js";
-import { fnv1a } from "../hash.js";
+import { pointInPolygon, VERTEX_EPS } from "../geometry/polygon.js";
+import { fnv1aStream } from "../hash.js";
 import { inkWidth } from "../text-metrics.js";
 import { northBearingDeg } from "../algebra/d4.js";
 
@@ -251,6 +251,32 @@ export function knockoutBox(
 }
 
 /**
+ * The most holes one knock-out mask holds. The corpus's largest is 14 (a ground surface under a
+ * whole building holds every room's name and area); past this many lines of text standing in one
+ * hatch the hatch is drawn whole, unmasked, as it was before the knock-out existed.
+ */
+export const KNOCKOUT_MAX_HOLES_PER_MASK = 256;
+
+/**
+ * The most holes one drawing's masks hold together (the corpus's largest is 44). A hole is one
+ * `M … Z` of four points, under 130 bytes with every coordinate inside `MODEL_RANGE_MM` (at most
+ * twelve characters each, sign and two decimals included), and a mask holds at least one hole and
+ * adds under 300 bytes of its own besides the caller's id prefix (its frame, twice, and the rest of
+ * its id), so this caps all the masks of a drawing under 1.8 MB plus 4096 prefixes whatever the
+ * plan: a drawing whose texts stand in many hatches at once (rooms stacked on one another, each
+ * hatch holding every label) cannot square its output. A hatch whose holes would pass the cap is
+ * drawn whole; the masks already made stay.
+ */
+export const KNOCKOUT_MAX_HOLES = 4096;
+
+/**
+ * The most grid reads the knock-out may spend on one drawing (a count, never a time): one per cell a
+ * hatch's box meets and one per anchor read from it. Once spent, the hatches not yet read are drawn
+ * whole, so a hostile plan's mask build stays bounded whatever its shape.
+ */
+export const KNOCKOUT_MAX_WORK = 4_000_000;
+
+/**
  * The knock-out of the floor and ground hatches (card SR7.37): for each floor-pass `hatch` node (a
  * room's `floor` pattern, a ground surface's hatch) that a text on the `labels` pass stands in (its
  * anchor inside the hatch's ring: a room's name and area figure, a ground surface's label and area),
@@ -269,15 +295,18 @@ export function knockoutBox(
  * a `url(#…)` resolves to the first element of that id in the page, so two drawings that both said
  * `knockout-0` drew the second's hatch through the first's mask. Each id is `<prefix>-knockout-
  * <hash>-<n>`: the prefix is the one the `<title>`/`<desc>` ids take (`accIdPrefix`, `arch` unless
- * the caller names one), and the hash is FNV-1a over every mask's content, so two drawings share an
- * id only when they share every mask too. Pure and deterministic.
+ * the caller names one), and the hash is FNV-1a over every mask's content in order, fed mask by mask
+ * ({@link fnv1aStream}, so no string of all of them is ever built); two drawings share an id only
+ * when they share every mask too. Pure and deterministic.
  *
- * **Near-linear.** The text anchors are bucketed in a uniform grid over their own extent (about one
- * anchor a cell), and each hatch reads only the cells its ring's box meets, then tests those anchors
- * against the ring, in node order. Work is bounded by the drawing budget (nodes), like the rest of
- * this serializer.
+ * **Bounded.** The text anchors are bucketed in a uniform grid over their own extent (about one
+ * anchor a cell), and each hatch reads only the cells its ring's box meets (grown by `VERTEX_EPS`,
+ * the tolerance `pointInPolygon` counts a point on the edge inside with), then tests those anchors
+ * against the ring, in node order. Three counts bound the work and the output, each degrading to a
+ * hatch drawn whole, never to an error: {@link KNOCKOUT_MAX_HOLES_PER_MASK},
+ * {@link KNOCKOUT_MAX_HOLES} and {@link KNOCKOUT_MAX_WORK}.
  */
-function knockoutMasks(nodes: readonly SceneNode[], prefix: string): { defs: string; maskOf: Map<SceneNode, string> } {
+export function knockoutMasks(nodes: readonly SceneNode[], prefix: string): { defs: string; maskOf: Map<SceneNode, string> } {
   const texts = nodes.flatMap((n) => (n.layer === "labels" && n.prim.t === "text" ? [n.prim] : []));
   const maskOf = new Map<SceneNode, string>();
   if (texts.length === 0) return { defs: "", maskOf };
@@ -296,40 +325,82 @@ function knockoutMasks(nodes: readonly SceneNode[], prefix: string): { defs: str
     else grid.set(k, [i]);
   });
   const found: { node: SceneNode; frame: string; holes: string }[] = [];
+  let holesUsed = 0;
+  let work = 0;
   for (const n of nodes) {
     const hatch = n.prim;
     if (n.layer !== "floor" || hatch.t !== "hatch" || hatch.origin !== undefined || hatch.zoom !== undefined) continue;
+    if (holesUsed >= KNOCKOUT_MAX_HOLES || work >= KNOCKOUT_MAX_WORK) break;
     const ring = emptyBox();
     for (const loop of hatch.region) for (const p of loop) grow(ring, p);
-    if (ring.maxX < span.minX || ring.minX > span.maxX || ring.maxY < span.minY || ring.minY > span.maxY) continue;
+    // The ring's box grown by the edge tolerance: an anchor `pointInPolygon` counts as on the edge
+    // may stand that far outside the box.
+    const box = {
+      minX: ring.minX - VERTEX_EPS,
+      minY: ring.minY - VERTEX_EPS,
+      maxX: ring.maxX + VERTEX_EPS,
+      maxY: ring.maxY + VERTEX_EPS,
+    };
+    if (box.maxX < span.minX || box.minX > span.maxX || box.maxY < span.minY || box.minY > span.maxY) continue;
     // Inside the region as it is filled: every floor and ground hatch is one ring; an odd count
     // of containing loops reads a region with a hole the same way.
     const inside = (p: Point): boolean =>
       hatch.region.reduce((k, loop) => (pointInPolygon(p.x, p.y, loop) ? k + 1 : k), 0) % 2 === 1;
-    const near: number[] = [];
     const [i0, i1] = [
-      cellOf(Math.max(ring.minX, span.minX), span.minX),
-      cellOf(Math.min(ring.maxX, span.maxX), span.minX),
+      cellOf(Math.max(box.minX, span.minX), span.minX),
+      cellOf(Math.min(box.maxX, span.maxX), span.minX),
     ];
     const [j0, j1] = [
-      cellOf(Math.max(ring.minY, span.minY), span.minY),
-      cellOf(Math.min(ring.maxY, span.maxY), span.minY),
+      cellOf(Math.max(box.minY, span.minY), span.minY),
+      cellOf(Math.min(box.maxY, span.maxY), span.minY),
     ];
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) near.push(...(grid.get(key(i, j)) ?? []));
-    near.sort((a, b) => a - b);
+    // The anchors standing in this hatch, in node order; past the per-mask or the drawing's cap
+    // (counted in drawn lines), or past the work budget, the hatch is drawn whole.
+    const room = Math.min(KNOCKOUT_MAX_HOLES_PER_MASK, KNOCKOUT_MAX_HOLES - holesUsed);
+    const hits: number[] = [];
+    let lines = 0;
+    let whole = false;
+    scan: for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        work += 1;
+        for (const ti of grid.get(key(i, j)) ?? []) {
+          work += 1;
+          if (work > KNOCKOUT_MAX_WORK) {
+            whole = true;
+            break scan;
+          }
+          const at = texts[ti]!.at;
+          if (at.x < box.minX || at.x > box.maxX || at.y < box.minY || at.y > box.maxY || !inside(at)) continue;
+          hits.push(ti);
+          lines += texts[ti]!.block?.lines.length ?? 1;
+          if (lines > room) {
+            whole = true;
+            break scan;
+          }
+        }
+      }
+    }
+    if (whole || hits.length === 0) continue;
+    hits.sort((a, b) => a - b);
     const holes: string[] = [];
-    for (const ti of near) {
+    for (const ti of hits) {
       const prim = texts[ti]!;
-      const at = prim.at;
-      if (at.x < ring.minX || at.x > ring.maxX || at.y < ring.minY || at.y > ring.maxY || !inside(at)) continue;
       for (const line of textLines(prim)) holes.push(`M ${knockoutBox(prim, line).map(pt).join(" L ")} Z`);
     }
-    if (holes.length === 0) continue;
+    holesUsed += holes.length;
     const frame = `x="${fmt(ring.minX)}" y="${fmt(ring.minY)}" width="${fmt(ring.maxX - ring.minX)}" height="${fmt(ring.maxY - ring.minY)}"`;
     found.push({ node: n, frame, holes: holes.join(" ") });
   }
   if (found.length === 0) return { defs: "", maskOf };
-  const hash = fnv1a(found.map((f) => `${f.frame}|${f.holes}`).join("\n")).replace(":", "-");
+  // The id's hash: FNV-1a over `frame|holes` of every mask, a newline between two, fed piece by piece.
+  const h = fnv1aStream();
+  found.forEach((f, i) => {
+    if (i > 0) h.feed("\n");
+    h.feed(f.frame);
+    h.feed("|");
+    h.feed(f.holes);
+  });
+  const hash = h.digest().replace(":", "-");
   const defs = found.map((f, i) => {
     const id = `${prefix}-${KNOCKOUT_ID}-${hash}-${i}`;
     maskOf.set(f.node, id);
