@@ -38,7 +38,14 @@ import { floorMaterialsUsed, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
 import type { FacadeOpening, SideGeom } from "./facade.js";
 import { SIDES, cleanTicks, facadeAt, facadeOpenings, measureExtent, openingsBySide, sideGeoms } from "./facade.js";
-import { anchorChromeToSheet, dimReach, historicalNorth, layoutChrome, northArrowBox } from "./chrome-layout.js";
+import {
+  anchorChromeToSheet,
+  dimReach,
+  historicalNorth,
+  layoutChrome,
+  northArrowBox,
+  type PageMargins,
+} from "./chrome-layout.js";
 import { northBearingDeg } from "./algebra/d4.js";
 import { axesNodes } from "./axes.js";
 import { PROPERTY_LAYER, siteBoundaryNodes } from "./site.js";
@@ -1656,15 +1663,20 @@ function drawStorey(
   // what grow the bottom margin; a plan that opts into neither passes null and every
   // margin below reduces to the previous arithmetic, so its bytes are unchanged.
   // (`scheduleData` itself is derived above, before the elements are drawn.)
-  const legendData = ir.legend
-    ? legendEntries(
-        hatches,
-        ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
-        demolished.length > 0,
-        ir.elements,
-        wording,
-      )
-    : null;
+  // `drawingOnly` (CompileOptions): the drawing without its sheet furniture. The title block, the
+  // storey stamp, the tables and notes and the paper page are all left out, so the page is the
+  // content box a plan without `paper` gets; absent, every expression below is what it was.
+  const furnished = opts.drawingOnly !== true;
+  const legendData =
+    furnished && ir.legend
+      ? legendEntries(
+          hatches,
+          ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
+          demolished.length > 0,
+          ir.elements,
+          wording,
+        )
+      : null;
 
   // Page chrome (scale bar + title block) sits below the dimension band; the page
   // margins grow per-side so neither the chrome nor any dimension clips (shared with
@@ -1674,17 +1686,17 @@ function drawStorey(
     refDim,
     baseMargin: sizes.margin,
     nodes,
-    title: ir.title,
-    scale: ir.scale,
-    schedule: scheduleData,
+    title: furnished ? ir.title : undefined,
+    scale: furnished ? ir.scale : undefined,
+    schedule: furnished ? scheduleData : null,
     legend: legendData,
-    ...(ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
-    ...(ir.notes ? { notes: ir.notes } : {}),
+    ...(furnished && ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
+    ...(furnished && ir.notes ? { notes: ir.notes } : {}),
     ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),
     ...(ir.hide ? { hide: ir.hide } : {}),
     // Multi-storey: stamp the page with its storey, so a drawing SET is readable (a plan
     // with no `level` block passes nothing and its chrome is byte-identical).
-    ...(ir.level !== undefined
+    ...(furnished && ir.level !== undefined
       ? { level: { level: ir.level, ...(ir.levelName !== undefined ? { name: ir.levelName } : {}) } }
       : {}),
   });
@@ -1697,7 +1709,7 @@ function drawStorey(
   // the page grows to contain it, so a drawing is never clipped to make a sheet fit.
   let content = { x: b.minX - m.left, y: b.minY - m.top, w: drawW + m.left + m.right, h: drawH + m.top + m.bottom };
   let sheet: SceneSheet | undefined;
-  if (ir.sheet) {
+  if (furnished && ir.sheet) {
     const pageW = Math.max(ir.sheet.widthMm * ir.sheet.denom, content.w);
     const pageH = Math.max(ir.sheet.heightMm * ir.sheet.denom, content.h);
     const page = {
@@ -1752,6 +1764,24 @@ function drawStorey(
       m = placed.margin;
       content = { x: b.minX - m.left, y: b.minY - m.top, w: drawW + m.left + m.right, h: drawH + m.top + m.bottom };
     }
+    // `drawingOnly` on a plan with `paper`: the sizes are the sheet's, so the arrow (placed for the
+    // sheet's margins) can stand past the content box, which is now the page. Grow the margins to
+    // hold its ink, so the page never cuts the arrow off. A plan without `paper` lays its page out
+    // exactly as the default does.
+    if (!furnished && ir.sheet) {
+      const ink = placed.north.box;
+      const held: PageMargins = {
+        top: Math.max(m.top, b.minY - ink.y),
+        right: Math.max(m.right, ink.x + ink.w - b.maxX),
+        bottom: Math.max(m.bottom, ink.y + ink.h - b.maxY),
+        left: Math.max(m.left, b.minX - ink.x),
+      };
+      if (held.top !== m.top || held.right !== m.right || held.bottom !== m.bottom || held.left !== m.left) {
+        m = held;
+        chrome = { ...chrome, margin: m };
+        content = { x: b.minX - m.left, y: b.minY - m.top, w: drawW + m.left + m.right, h: drawH + m.top + m.bottom };
+      }
+    }
   }
 
   // The annotation passes are done: the drawing goes back where its footprint stood (card ARC-W1).
@@ -1775,6 +1805,8 @@ function drawStorey(
     north: ir.north,
     ...(wording.has("north") ? { northLabel: wording.word("north") } : {}),
     ...(ir.hide?.north ? { northHidden: true as const } : {}),
+    // Kept under `drawingOnly` too: they are the plan's facts, and the backends lay a title block
+    // out from them only when a Scene has no `chrome`, which `toScene` always sets.
     scale: ir.scale,
     title: ir.title,
     name: ir.name,

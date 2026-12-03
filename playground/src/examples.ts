@@ -140,6 +140,12 @@ const EXAMPLE_ROWS = [
     "A family house wrapped round a garden courtyard that is open ground rather than a room, with a home office and a care room.",
   ],
   [
+    "courtyard-home",
+    "Courtyard Home",
+    "Homes",
+    "A single-storey family house wrapped round a paved courtyard with a rill pool, its rooms arranged by aspect from the street to the garden.",
+  ],
+  [
     "renovation",
     "Flat Renovation (status)",
     "Homes",
@@ -230,6 +236,18 @@ const EXAMPLE_ROWS = [
     "A street-corner café with an artisan bakery on show behind the service bar, a pavement terrace and a delivery yard.",
   ],
   [
+    "health-centre",
+    "Health Centre",
+    "Public buildings",
+    "A community health centre on one wide corridor: reception and waiting at the public end and eight identical consulting rooms.",
+  ],
+  [
+    "library-pavilion",
+    "Library Pavilion (2 levels)",
+    "Public buildings",
+    "A two-storey corner library round a double-height circular reading room ringed by eight columns that carry the gallery above.",
+  ],
+  [
     "museum",
     "Museum (A1 sheet)",
     "Public buildings",
@@ -300,6 +318,12 @@ const EXAMPLE_ROWS = [
     "Kit of Parts (components)",
     "Scripting & composition",
     "A three-bedroom flat assembled from a library of parts: bathrooms, a kitchen and furniture sets written once as components.",
+  ],
+  [
+    "row-houses",
+    "Row Houses (knobs)",
+    "Scripting & composition",
+    "A terrace of two-storey houses written once and placed along the street: change one of three numbers and every house follows.",
   ],
   [
     "relational",

@@ -102,7 +102,7 @@ consumes the built core (`../dist/index.js`). Deployed at
     off-screen, not in a hidden tab. Its drawing buffer is capped at 1.5× on touch screens, and a
     lost WebGL context says so and redraws when it is restored.
   - Gallery thumbnails are lean cuts of the `compile()` SVG (`scripts/lean-thumb.mjs`, at most
-    10 KB each), cached for a day by `public/_headers`.
+    16 KB each since ruling SR-D7), cached for a day by `public/_headers`.
 
 The app is written in **TypeScript** (`src/*.ts`). Note that `npm run build` does **not**
 typecheck it — Vite strips types with esbuild without checking them. Run `npm run typecheck`

@@ -4485,6 +4485,12 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   empty result falls back to `arch`; it never fails a compile. Also via
   `archlang compile --accessible --acc-id-prefix plan-7`. **Together with `annotate` it also
   makes each element a control** — see [Keyboard and screen-reader operability](#keyboard-and-screen-reader-operability-annotate--accessible).
+- `drawingOnly` — draw the plan without its sheet furniture: no `paper` sheet, title block,
+  room or opening schedule, legend or notes. What is left is the drawing (walls, rooms,
+  openings, fixtures, labels, dimensions, opening tags, the scale bar and the north arrow) on
+  the page a plan without `paper` gets; a plan on `paper` keeps its sheet's text and pen sizes.
+  For a picture of the plan shown beside something else, such as the 3D preview's plan image.
+  **Default output is byte-identical** without it; `describe()` and `lint()` never take it.
 - `onError` — set to `"svg"` to render a **broken** plan as a deterministic, self-describing
   error-card SVG (severity, code, `line:col`, message, catalogued fix) instead of returning
   an empty `svg`. Errors, diagnostics, and exit codes are unchanged; **without this opt-in a
@@ -4492,8 +4498,8 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   `archlang preview`, and `archlang md`. The card renderer is exported as `renderErrorSvg`
   (see [ADR 0009](adr/0009-ai-first-context-and-distribution.md)).
 
-`annotate`, `overlays`, `accessible`, and `onError: "svg"` are the only options that change
-SVG output, and all are opt-in — the default `compile(source)` is byte-stable and
+`annotate`, `overlays`, `accessible`, `drawingOnly` and `onError: "svg"` are the only options
+that change SVG output, and all are opt-in — the default `compile(source)` is byte-stable and
 snapshot-tested.
 
 ### Source anchors (annotate mode)

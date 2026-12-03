@@ -58,6 +58,15 @@ describe("server.json ↔ package.json", () => {
     // The registry caps a server `description` at 100 characters.
     expect(serverJson.description.length).toBeLessThanOrEqual(100);
   });
+
+  it("server.json description does not claim DXF or PDF for the MCP tools (they come only from the CLI)", () => {
+    // The MCP tools return SVG, ASCII (txt), Plan JSON (json), and PNG (where @resvg/resvg-js is installed).
+    // DXF and PDF come only from the CLI (`archlang compile --format dxf/pdf`), not from the MCP `compile` tool.
+    // A description of the CLI or ArchLang as a whole may mention DXF/PDF, but the MCP server description must not.
+    const desc = serverJson.description.toLowerCase();
+    expect(desc).not.toMatch(/\bdxf\b/);
+    expect(desc).not.toMatch(/\bpdf\b/);
+  });
 });
 
 describe("core dep range ↔ the core's version", () => {

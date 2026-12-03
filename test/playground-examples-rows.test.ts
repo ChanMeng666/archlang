@@ -101,17 +101,12 @@ const where = (await import("../playground/scripts/example-rows.mjs")) as {
 
 /**
  * Showcase plans held out of the playground because their lean gallery thumbnail is over
- * `THUMB_MAX_BYTES` (ruling MP-D5, 10 KB; `gen-static.mjs` stops the build on one), measured on
- * card SR2: courtyard-home 14,246 B, library-pavilion 14,114 B, health-centre 12,211 B, row-houses
- * 11,976 B. Raising the budget is not a call this card makes; the docs /examples page shows all
- * four (with no static-page link), and a row comes once the thumbnail fits.
+ * `THUMB_MAX_BYTES` (`gen-static.mjs` stops the build on one). Closed both ways (below). Empty
+ * since card SR2b: card SR2 held back courtyard-home (14,246 B), library-pavilion (14,114 B),
+ * health-centre (12,211 B) and row-houses (11,976 B) against the 10,240 B of ruling MP-D5; owner
+ * ruling SR-D7 (2026-12-03) raised the limit to 16,384 B and the four got their rows.
  */
-const THUMB_OVER_BUDGET: Record<string, string> = {
-  "courtyard-home": "lean thumbnail 14,246 B of 10,240",
-  "health-centre": "lean thumbnail 12,211 B of 10,240",
-  "library-pavilion": "lean thumbnail 14,114 B of 10,240",
-  "row-houses": "lean thumbnail 11,976 B of 10,240",
-};
+const THUMB_OVER_BUDGET: Record<string, string> = {};
 
 describe("EXAMPLE_ROWS and examples/ agree in both directions", () => {
   it("every row names a real examples/<basename>.arch or examples/showcase/<basename>.arch", () => {

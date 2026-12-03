@@ -494,9 +494,18 @@ describe("replay HTML", () => {
     // A known defect, each with its card, closed both ways (it must still warn): the showcase set's
     // library pavilion (card SR2), whose round reading room and the arc-edged rooms against it
     // overlap in 3D, card SR8.1 (finding SR7.27). The set publishes it in 2D only until then.
-    const KNOWN: Record<string, string> = {
-      "showcase/library-pavilion.arch": "W3D_FLOOR_OVERLAP (SR8.1)",
+    // Each entry is the exact list of codes the plan raises today (card SR2b: four floor overlaps of
+    // 4250 mm², the round reading room r_read against r_carrels and r_hall below, the round gallery
+    // r_gallery against r_quiet and r_upper above), so
+    // a new W3D code, a lost one or a plan the adapter now refuses fails here, and `seen` keeps every
+    // entry a plan that was checked.
+    const KNOWN: Record<string, { codes: string[]; card: string }> = {
+      "showcase/library-pavilion.arch": {
+        codes: ["W3D_FLOOR_OVERLAP", "W3D_FLOOR_OVERLAP", "W3D_FLOOR_OVERLAP", "W3D_FLOOR_OVERLAP"],
+        card: "SR8.1",
+      },
     };
+    const seen = new Set<string>();
     for (const [name, src] of Object.entries(EXAMPLE_FILES)) {
       const r = adaptPlan(src, { world: WORLD });
       if (!r.ok) {
@@ -504,11 +513,13 @@ describe("replay HTML", () => {
         continue;
       }
       checked++;
-      if (name in KNOWN) {
+      const known = KNOWN[name];
+      if (known) {
+        seen.add(name);
         expect(
           r.warnings.map((w) => w.code),
-          `${name}: fixed? remove it from KNOWN`,
-        ).toContain("W3D_FLOOR_OVERLAP");
+          `${name}: changed? fixed by ${known.card}: remove it from KNOWN; otherwise explain the new list`,
+        ).toEqual(known.codes);
         continue;
       }
       expect(
@@ -516,6 +527,8 @@ describe("replay HTML", () => {
         name,
       ).toEqual([]);
     }
+    // Closed the other way: every KNOWN plan was adapted and checked (none refused, none gone).
+    expect([...seen].sort(), "KNOWN plans that were not checked (refused or gone)").toEqual(Object.keys(KNOWN).sort());
     expect(
       refused.filter((n) => !n.includes("/")),
       "top-level examples refused",
