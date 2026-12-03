@@ -4,7 +4,8 @@
  *
  * - **A demolished wall moves no standing wall.** Over every example, every authored wall that
  *   hosts nothing is marked `status demolish` and every `walls from rooms` statement `status new`:
- *   each storey draws exactly the standing walls the plan draws with those statements deleted,
+ *   each storey draws exactly the standing walls the plan draws with those statements deleted (its
+ *   `walls from rooms` still `new`),
  *   plus one dashed outline, and places every piece of furniture where that plan places it. With `status new` on every wall instead,
  *   only the walls' fills and the legend are drawn differently (card SR7.32: a new wall is solid in
  *   the wall pen), `describe()` differs only by its `wall_status` block and `lint()` not at all.
@@ -204,7 +205,8 @@ suite("status demolish draws the standing walls unchanged, and itself dashed", (
       const marked = insertAll(src, edits);
       expect(compile(marked).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
       if (hostless.length === 0) {
-        expect(svgs(marked)).toEqual(plain);
+        // Only derived walls marked `new`: drawn solid (SR7.32), and nothing off their fills moves.
+        expect(offTheWallFills(marked)).toEqual(offTheWallFills(src));
         return;
       }
       const markedScenes = scenes(marked);
@@ -215,9 +217,13 @@ suite("status demolish draws the standing walls unchanged, and itself dashed", (
         for (const d of dashed) expect(d.layer).toBe("wallFill");
       }
       expect(markedScenes.some((sc) => wallPrims(sc).some((n) => n.lineType === "dashed"))).toBe(true);
-      // The same walls deleted instead (blanked in `src`, so no other statement moves): the
+      // The same walls deleted instead (blanked in `src`, so no other statement moves, and the
+      // derived walls marked `new` there too, since a new wall is drawn solid, SR7.32): the
       // standing walls are drawn exactly as that plan draws them, with the same patterns.
-      const deleted = blankStatements(src, hostless);
+      const deleted = insertAll(
+        blankStatements(src, hostless),
+        derivers.map((s): [number, string] => [s, "new"]),
+      );
       if (compile(deleted).diagnostics.every((d) => d.severity !== "error")) {
         const deletedScenes = scenes(deleted);
         expect(markedScenes).toHaveLength(deletedScenes.length);
