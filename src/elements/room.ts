@@ -36,14 +36,19 @@ import {
   type Arc,
   arcExtremes,
   arcFromChord,
-  arcTessellate,
-  fullCircleArc,
   minArcRadius,
   smallestSpanningRadius,
 } from "../geometry/arc.js";
 import { type EdgeLoop, loopBBox } from "../geometry/band.js";
 import { toPathLoop } from "../geometry/joinery.js";
-import { ringArcMaxChordAngle, ringArcVertexCount, ringOfEdges, roomAreaMm2, roomRing } from "../geometry/room-ring.js";
+import {
+  ringArcMaxChordAngle,
+  ringArcVertexCount,
+  ringOfCircle,
+  ringOfEdges,
+  roomAreaMm2,
+  roomRing,
+} from "../geometry/room-ring.js";
 import { ROOM_CONTAINMENT_SLACK_MM } from "../analyze/rooms.js";
 import { readArcClause } from "./wall.js";
 import {
@@ -834,7 +839,8 @@ function resolveCircle(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
     at: { x: c.x - rr, y: c.y - rr },
     size: { w: 2 * rr, h: 2 * rr },
     circle: { c, r: rr },
-    poly: arcTessellate(fullCircleArc(c, rr)).slice(0, -1),
+    // Its 48-gon from the ring seam, the points an arc-edged room along the same circle stands on.
+    poly: ringOfCircle(c, rr),
     ...(labelAt ? { labelAt } : {}),
     label,
     ...(n.uses ? { uses: n.uses } : {}),

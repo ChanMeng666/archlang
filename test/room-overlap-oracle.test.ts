@@ -313,17 +313,13 @@ function corpus(): { name: string; src: string; world: World }[] {
  * with its card. Closed both ways: the case below asserts every one still disagrees, so a fix
  * must remove its entry, and every other file must agree byte for byte.
  *
- * `library-pavilion` (card SR2's showcase set): its round reading room (`room circle`, R4500) and
- * the arc-edged rooms built against that circle are drawn as sharing the curve, and the class
- * pass, which reads the exact boundary, reports no overlap; the oracles read each room's
- * discretised ring (`roomRing`), and the 48-gon of the circle and the ring of `r_hall` (storey 1)
- * and of `r_upper` (storey 2) overlap. That is the 2D face of the 3D preview's
- * `W3D_FLOOR_OVERLAP` on the same plan: card SR8.1 (finding SR7.27), which makes the two rings
- * share the arc's vertices.
+ * Empty since card SR8.1 (finding SR7.27): `library-pavilion`'s round rooms (R4500) and the
+ * arc-edged rooms against them disagreed because the circle's 48-gon stood its 180° vertex one ulp
+ * off the arc rooms' authored end (`Math.sin(Math.PI)` is not 0), so the oracles' rings crossed
+ * there. The circle's quarter points are now exact (`ringOfCircle`, `src/geometry/room-ring.ts`),
+ * so the two rings share every vertex of the arc.
  */
-const ORACLE_DISAGREES: Record<string, string> = {
-  "examples/showcase/library-pavilion.arch": "SR8.1 (SR7.27): a circle room's ring and an arc room's ring overlap",
-};
+const ORACLE_DISAGREES: Record<string, string> = {};
 
 describe("W_ROOM_OVERLAP: the class pass against the grid pass and the double loop", () => {
   it("every storey of the corpus: the same diagnostics, byte for byte", () => {

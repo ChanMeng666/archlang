@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { resolvePlan } from "../src/analyze.js";
 import { edgeEnd, edgeStart, loopArea } from "../src/geometry/band.js";
-import { rectRing } from "../src/geometry/polygon.js";
+import { polygonsOverlap, rectRing } from "../src/geometry/polygon.js";
 import {
   roomAreaMm2,
   roomCorners,
@@ -106,5 +106,45 @@ describe("the room-ring seam", () => {
         for (const c of corners) expect(ring).toContain(`${c.x},${c.y}`);
       } else expect(roomCorners(r)).toEqual(roomRing(r));
     }
+  });
+});
+
+describe("a circle room and an arc-edged room along the same circle (card SR8.1, finding SR7.27)", () => {
+  // The library pavilion's reading room and the hall wrapped round its south half, alone: centre
+  // (9500, 6500), R4500. `Math.sin(Math.PI) · 4500` is about 5.5e-13, which put the circle's 180°
+  // vertex at y = 6500.000000000001, one ulp off the hall's authored end (5000, 6500): the two rings
+  // crossed there, and the grid oracle (`polygonsOverlap` with no shared-curve allowance) read an
+  // overlap the exact pass did not.
+  const SRC = `plan "p" {
+  units mm
+  grid 50
+  room id=read circle at (9500,6500) radius 4500
+  room id=hall polygon (5000,6500) arc (9500,11000) radius 4500 arc (14000,6500) radius 4500 (14000,15000) (5000,15000)
+}`;
+  const rooms = (resolvePlan(SRC).ir?.elements ?? []).filter((e): e is RRoom => e.kind === "room");
+  const read = rooms.find((r) => r.id === "read")!;
+  const hall = rooms.find((r) => r.id === "hall")!;
+
+  it("stands the circle's quarter points exactly on its centre ± radius", () => {
+    const ring = roomRing(read);
+    expect(ring).toHaveLength(48);
+    expect([ring[0], ring[12], ring[24], ring[36]]).toEqual([
+      { x: 14000, y: 6500 },
+      { x: 9500, y: 11000 },
+      { x: 5000, y: 6500 },
+      { x: 9500, y: 2000 },
+    ]);
+  });
+
+  it("gives the arc room every vertex of its arcs from the circle's ring, bit for bit", () => {
+    const circle = new Set(roomRing(read).map((p) => `${p.x},${p.y}`));
+    // Two quarter arcs: 11 interior points each and their three ends; the two corners at y 15000 are not on it.
+    const onArc = roomRing(hall).filter((p) => p.y !== 15000);
+    expect(onArc).toHaveLength(25);
+    for (const p of onArc) expect(circle.has(`${p.x},${p.y}`), `${p.x},${p.y}`).toBe(true);
+  });
+
+  it("leaves the two rings no overlap, even with no allowance for a shared curve", () => {
+    expect(polygonsOverlap(roomRing(read), roomRing(hall))).toBe(false);
   });
 });

@@ -121,7 +121,9 @@ export function roomCorners(r: RoomShape): readonly Point[] {
  * room's curve shares its vertices too), strictly inside the sweep, between the arc's two exact
  * endpoints; the centre is read on a 2^-20 mm lattice, so the same circle solved from two different
  * chords (whose centres differ in the last bits) gives the same points. Quarter turns and mirrors
- * map the angle set to itself. No chord spans more than 7.5°.
+ * map the angle set to itself. No chord spans more than 7.5°. A `room circle`'s ring is built here
+ * too ({@link ringOfCircle}), and both stand the quarter points exactly, where a snapped end can
+ * meet the circle (card SR8.1).
  */
 
 /** The canonical angle step: a `room circle`'s 48-gon step (`ARC_STEP_DEG`, `./arc.ts`). */
@@ -153,21 +155,59 @@ export function ringArcVertexCount(arc: Arc): number {
   return 1 + ringArcIndices(arc)[1];
 }
 
+/**
+ * The canonical point `k` of a circle about the lattice-read centre (`cx`, `cy`): angle
+ * `k · 7.5°`, the expression `arcPointAt` of `fullCircleArc` uses (start 0, sweep 2π, t = k/48),
+ * except at the four quarter points (0°, 90°, 180°, 270°), whose cosine and sine are written
+ * exactly (`0`, `±1`). `Math.sin(Math.PI)` is about 1.2e-16, not 0, and `6500 + 4500 · 1.2e-16` is
+ * one ulp above 6500: a circle room's 180° vertex stood one ulp off the exact `(5000, 6500)` an
+ * arc-edged neighbour's ring carries as its authored end, and the two rings crossed there
+ * (finding SR7.27, card SR8.1). A quarter point is the one canonical point an authored, snapped
+ * end can stand on exactly, so it is the one that must be exact.
+ */
+function ringCirclePoint(cx: number, cy: number, r: number, k: number): Point {
+  const n = RING_ARC_DIVISIONS;
+  const m = ((k % n) + n) % n;
+  const quarter = n / 4;
+  if (m % quarter === 0) {
+    const [c, s] = QUARTER_COS_SIN[m / quarter]!;
+    return { x: cx + r * c, y: cy + r * s };
+  }
+  const th = 2 * Math.PI * (m / n);
+  return { x: cx + r * Math.cos(th), y: cy + r * Math.sin(th) };
+}
+
+/** Cosine and sine at 0°, 90°, 180° and 270°, exactly. */
+const QUARTER_COS_SIN: readonly (readonly [number, number])[] = [
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+  [0, -1],
+];
+
+/** A centre read on the ring lattice ({@link RING_ARC_CENTRE_QUANTUM}). */
+function ringCentre(c: Point): Point {
+  const q = RING_ARC_CENTRE_QUANTUM;
+  return { x: Math.round(c.x / q) * q, y: Math.round(c.y / q) * q };
+}
+
 /** An arc's points for a room ring: its exact start, then its canonical interior points, in its direction. */
 export function ringArcPoints(arc: Arc): Point[] {
   const [first, count, dir] = ringArcIndices(arc);
-  const q = RING_ARC_CENTRE_QUANTUM;
-  const cx = Math.round(arc.center.x / q) * q;
-  const cy = Math.round(arc.center.y / q) * q;
-  const n = RING_ARC_DIVISIONS;
+  const c = ringCentre(arc.center);
   const out: Point[] = [arc.a];
-  for (let i = 0; i < count; i++) {
-    const k = first + dir * i;
-    // The circle's own expression (`arcPointAt` of `fullCircleArc`: start 0, sweep 2π, t = k/48).
-    const th = 2 * Math.PI * ((((k % n) + n) % n) / n);
-    out.push({ x: cx + arc.r * Math.cos(th), y: cy + arc.r * Math.sin(th) });
-  }
+  for (let i = 0; i < count; i++) out.push(ringCirclePoint(c.x, c.y, arc.r, first + dir * i));
   return out;
+}
+
+/**
+ * The discretised ring of a `room circle`: its 48 canonical points from east, clockwise as drawn,
+ * about its centre read on the ring lattice, so an arc-edged room along the same circle shares
+ * every vertex it can bit for bit ({@link ringArcPoints}: the same points, the same expression).
+ */
+export function ringOfCircle(c: Point, r: number): Point[] {
+  const q = ringCentre(c);
+  return Array.from({ length: RING_ARC_DIVISIONS }, (_, k) => ringCirclePoint(q.x, q.y, r, k));
 }
 
 /** The discretised ring of an arc-edged boundary: each edge's start, each arc's canonical interior points. */
