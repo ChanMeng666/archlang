@@ -175,7 +175,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/plan-json.ts` (11) — `element-facets`, `format`, `garage`, `plan-json-dropped`, `plan-json-instances`, `polygon-rooms`, `section`, `sheet-annotations` (+3)
 - `src/plan-json/room-types.ts` (1) — `vocabulary-es-pt`
 - `src/plan-json/to-json.ts` (1) — `rect-ring`
-- `src/registry.ts` (56) — `af9-byte-identity`, `af9-fixes`, `annotation-collisions`, `arc-openings`, `block-stair-byte-identity`, `block-stair-winders-walking-arc`, `block-stair`, `corner-window-byte-identity` (+48)
+- `src/registry.ts` (57) — `af9-byte-identity`, `af9-fixes`, `annotation-collisions`, `arc-openings`, `block-stair-byte-identity`, `block-stair-winders-walking-arc`, `block-stair`, `corner-window-byte-identity` (+49)
 - `src/repair.ts` (2) — `finish-furnish-laws`, `finish-never-worse`
 - `src/reroll.ts` (3) — `keep`, `reroll-findrun-oracle`, `reroll`
 - `src/room-datums.ts` (5) — `openings-between`, `room-datums`, `segment-select`, `shared-grid-byte-identity`, `keep`
@@ -344,7 +344,7 @@ The first sentence of each file's header comment.
 - `test/dim-swap-reprint.test.ts` — RR.24: a dim carries its endpoint-swapped statement for `W_DIM_INSIDE`'s fix, printed whether or not the warning fires and as long as the statement's source.
 - `test/dim-text-mismatch.test.ts` — readDimText — what reads as a length; W_DIM_TEXT_MISMATCH — the rounding rule; W_DIM_TEXT_MISMATCH — the fix and the hint; W_DIM_TEXT_MISMATCH — red-team round…
 - `test/dim-thickness-callout.test.ts` — wall-thickness call-outs are never drawn in the poché; wall-thickness call-outs stay off doorways and fixtures.
-- `test/dims-ground.test.ts` — `dims auto` chains clear the ground attached to the facade they measure.
+- `test/dims-ground.test.ts` — `dims auto` chains measure and stand off the building: `outdoor` ground moves neither what they say nor where they sit.
 - `test/dims-overall-skew.test.ts` — `dims auto overall` on a facade with no axis-parallel wall (RM9.37): the overall chain measures the DRAWN outer outline, at every rotation.
 - `test/docs-3d.test.ts` — The docs site's 3D preview (public-surfaces card X6): the home band, the gallery cards' 2D/3D swap and the `/3d` page.
 - `test/docs-examples-figures.test.ts` — The Examples-page gate — every claim on `/examples` that a machine can answer is re-derived from the plan the section is about.

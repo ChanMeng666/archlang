@@ -444,6 +444,49 @@ function outlineLineAt(profile: FacadeProfile, out: 1 | -1, v: number): number |
 }
 
 /**
+ * The ticks of one facade's WALLS chain (`dims auto walls`): the two outer corners, and both
+ * faces of every straight wall that meets this facade from inside, so the chain reads each
+ * wall's thickness and the clear run between two walls (`300 · 3200 · 100 · 4700 · 300`).
+ *
+ * A wall meets the facade when it stands perpendicular to it and its end nearer the facade lies
+ * within the facade wall's own band at that point: the outermost wall line standing there
+ * ({@link outlineLineAt}), give or take the distance from that line to its outer face
+ * ({@link facadeAt}). Both are read off the facade OUTLINE at the wall's own along coordinate,
+ * never off a bounding box, so on an L-shaped or stepped building a partition meeting the
+ * recessed leg is on that side's chain and one meeting a courtyard wall is on none. The end
+ * walls meet it too, which is what puts the two corner thicknesses on the chain. A curve
+ * declines (no line, no face there), as everywhere in this model.
+ *
+ * Null when no wall meets the facade (a plan of rooms with no walls), which leaves the side
+ * undimensioned.
+ */
+export function wallChainTicks(walls: readonly RWall[], g: SideGeom): number[] | null {
+  const horiz = g.axis === "h";
+  const ticks = [g.lo, g.hi];
+  let met = false;
+  for (const w of walls) {
+    for (const s of segmentsOfWall(w)) {
+      if (s.arc) continue;
+      const v = horiz ? s.a.x : s.a.y;
+      if ((horiz ? s.b.x : s.b.y) !== v) continue; // not perpendicular to this facade
+      const c0 = horiz ? s.a.y : s.a.x;
+      const c1 = horiz ? s.b.y : s.b.x;
+      if (c0 === c1) continue; // degenerate
+      const line = outlineLineAt(g.profile, g.out, v);
+      const face = facadeAt(g.profile, g.out, v);
+      if (line === null || face === null) continue;
+      // The wall's end on the facade's side: the outermost of its two.
+      const end = g.out * c0 > g.out * c1 ? c0 : c1;
+      if (Math.abs(end - line) > Math.abs(face - line) + TICK_TOL) continue;
+      const h = s.thickness / 2;
+      ticks.push(v - h, v + h);
+      met = true;
+    }
+  }
+  return met ? cleanTicks(ticks, g.lo, g.hi) : null;
+}
+
+/**
  * Which openings each side's openings chain dimensions.
  *
  * An opening belongs to a side when it sits on that side's probed wall line (the

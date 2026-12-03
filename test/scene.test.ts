@@ -6,7 +6,8 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
 import { resolve } from "../src/ir.js";
-import { toScene } from "../src/scene-build.js";
+import { autoDimensions, toScene } from "../src/scene-build.js";
+import { BUILTIN_RUNTIME } from "../src/registry.js";
 import { renderSvg } from "../src/backends/svg.js";
 import { compile } from "../src/index.js";
 
@@ -203,10 +204,14 @@ describe("Scene IR", () => {
       `room id=r at (0,0) size 6000x5000 label "R" ` +
       `door id=d_s at (3000,5000) width 1000 wall shell hinge left swing in }`;
     const scene = sceneOf(blind);
+    // Only the wall-thickness figure stands north of the building: with no chain there, the 200
+    // shell's thickness is read across its north wall from outside (card SR7.38).
     expect(
-      dimTexts(scene).filter((p: any) => p.at.y < -100),
+      dimTexts(scene)
+        .filter((p: any) => p.at.y < -100)
+        .map((p: any) => p.value),
       "no north chain",
-    ).toEqual([]);
+    ).toEqual(["200"]);
     expect(
       dimTexts(scene).filter((p: any) => p.at.x > 6100),
       "no east chain",
@@ -254,9 +259,12 @@ describe("Scene IR", () => {
       `wall partition thickness 100 { (0,2000) (3000,2000) } ` +
       `room id=r at (0,0) size 3000x4000 label "R" }`;
     const scene = sceneOf(src);
-    const texts = scene.nodes
-      .filter((n: any) => n.layer === "dims" && n.prim.t === "text")
-      .map((n: any) => n.prim.value)
+    // The thickness figures are the zero-offset dimensions; the rest are the walls chains along each
+    // facade (card SR7.1), which `test/dims-auto-walls.test.ts` pins.
+    const ir = resolve(parse(src).plan!).ir;
+    const texts = autoDimensions(ir, scene.sizes, BUILTIN_RUNTIME.registry)
+      .filter((dm) => dm.offset === 0)
+      .map((dm) => dm.text)
       .sort();
     expect(texts).toEqual(["100", "200"]);
   });
