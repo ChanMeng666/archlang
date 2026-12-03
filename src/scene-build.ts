@@ -1805,6 +1805,8 @@ function drawStorey(
     north: ir.north,
     ...(wording.has("north") ? { northLabel: wording.word("north") } : {}),
     ...(ir.hide?.north ? { northHidden: true as const } : {}),
+    // Kept under `drawingOnly` too: they are the plan's facts, and the backends lay a title block
+    // out from them only when a Scene has no `chrome`, which `toScene` always sets.
     scale: ir.scale,
     title: ir.title,
     name: ir.name,

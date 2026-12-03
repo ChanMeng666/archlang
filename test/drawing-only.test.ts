@@ -22,7 +22,9 @@ import { dirname, join, relative } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { northBearingDeg } from "../src/algebra/d4.js";
 import { historicalNorth, northArrowInk } from "../src/chrome-layout.js";
-import { compile, describe as describePlan, lint } from "../src/index.js";
+import { resolvePlan } from "../src/analyze.js";
+import { clearCache, compile, describe as describePlan, lint } from "../src/index.js";
+import { memoScene, sceneMemoStats } from "../src/scene-memo.js";
 import { REPO_ROOT, walkFiles } from "./helpers/corpus.js";
 import { worldFor as worldIn } from "./helpers/world.js";
 
@@ -108,6 +110,30 @@ suite("drawingOnly: the drawing without its sheet furniture", () => {
     expect(drawn.length, "room labels the full sheet draws").toBeGreaterThan(3);
     // A long name wraps in the plan ("Living /" over "Dining"), so it is found word by word.
     for (const label of drawn) for (const word of label.split(/\s+/)) expect(only.svg, label).toContain(word);
+  });
+
+  it("the Scene memo never keeps a drawingOnly Scene, so lint() is never handed one", () => {
+    // `lint()` reads each storey's annotated Scene through the memo (`memoScene(ir, { annotate:
+    // true })`), and a compile offers what it drew once some lint has asked for that key. A paper
+    // plan with a title block and tables, so a drawingOnly Scene served in its place would show.
+    const file = join(EXAMPLES, "showcase", "drafting-sheets.arch");
+    const src = readFileSync(file, "utf8");
+    const other = readFileSync(join(EXAMPLES, "studio.arch"), "utf8");
+    clearCache();
+    lint(other); // asks for the annotated Scene's key (`asked`), for any plan
+    const kept = sceneMemoStats().size;
+    compile(src, { noCache: true, annotate: true, drawingOnly: true });
+    expect(sceneMemoStats().size, "the drawingOnly compile offered nothing").toBe(kept);
+    // The very IR objects that compile drew (the resolve memo), as `lint()` reads them.
+    const { ir } = resolvePlan(src);
+    const served = memoScene(ir!, { annotate: true });
+    expect(served.sheet, "lint's Scene carries the sheet").toBeDefined();
+    expect(served.chrome?.titleBlock ?? null, "and the title block").not.toBeNull();
+    expect(served.chrome?.tables, "and the tables").toBeDefined();
+    const linted = JSON.stringify(lint(src));
+    clearCache();
+    expect(JSON.stringify(lint(src)), "lint after the drawingOnly compile is lint from cold").toBe(linted);
+    clearCache();
   });
 
   it("describe() and lint() are blind to it, and the compile cache keeps the two drawings apart", () => {
