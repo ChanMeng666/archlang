@@ -482,6 +482,10 @@ export function openingTagNodes(
   const fs = tagFont(sizes);
   const gap = fs * 0.4;
   const ink = theme.annotation;
+  // A tag's circle or box is FILLED with the page colour (card SR7.37): the drafting tag is an
+  // opaque bubble, so a floor or ground hatch, a door swing or a poché it has to stand over
+  // stops at its ring instead of running through the letters. A paint attribute, not a node.
+  const knockout = theme.bg;
   const out: SceneNode[] = [];
 
   // The storey's obstacles, in one grid whose cell is a few tags wide.
@@ -581,7 +585,7 @@ export function openingTagNodes(
     out.push({
       layer: "annotations",
       prim: { t: "circle", center: c, r },
-      paint: { fill: "none", stroke: ink, width: sizes.thin },
+      paint: { fill: knockout, stroke: ink, width: sizes.thin },
       lineWeight: "thin",
     });
     out.push(text(c, tag));
@@ -601,7 +605,7 @@ export function openingTagNodes(
           { x: c.x - hw, y: c.y + hh },
         ],
       },
-      paint: { fill: "none", stroke: ink, width: sizes.thin },
+      paint: { fill: knockout, stroke: ink, width: sizes.thin },
       lineWeight: "thin",
     });
     out.push(text(c, tag));

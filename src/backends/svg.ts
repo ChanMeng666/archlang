@@ -32,7 +32,9 @@ const pt = (p: Point): string => `${fmt(p.x)},${fmt(p.y)}`;
  *  error-card backend and `sanitizeTheme` so every escaping site behaves alike. */
 export { xmlText as xml } from "../text-safe.js";
 import { xmlText as xml } from "../text-safe.js";
-import { lineGaps, textLines } from "../text-layout.js";
+import { emptyBox, grow, lineGaps, textLines } from "../text-layout.js";
+import { pointInPolygon } from "../geometry/polygon.js";
+import { inkWidth } from "../text-metrics.js";
 import { northBearingDeg } from "../algebra/d4.js";
 
 /**
@@ -205,6 +207,72 @@ function serialize(node: SceneNode, sizes: RenderSizes): string {
   }
 }
 
+/** The id prefix of the knock-out `<mask>`s ({@link knockoutMasks}): `knockout-0`, `knockout-1`, … */
+export const KNOCKOUT_ID = "knockout";
+
+/** The clear margin a knock-out keeps round each line of text, as a fraction of its font size. */
+export const KNOCKOUT_MARGIN_EM = 0.2;
+
+/**
+ * The knock-out of the floor and ground hatches (card SR7.37): for each floor-pass `hatch` node (a
+ * room's `floor` pattern, a ground surface's hatch) that a text on the `labels` pass stands in (its
+ * anchor inside the hatch's ring: a room's name and area figure, a ground surface's label and area),
+ * a `<mask>` that is white over the hatch and black over a margin round every line of those texts.
+ * The serializer draws that hatch through its mask, so the pattern stops short of the text and the
+ * tint under it shows through.
+ *
+ * A mask acts on its own hatch alone, and a hatch is its ring filled with the pattern, so a
+ * knock-out can only take pattern away, inside that ring: walls, fixtures, door swings and axes are
+ * drawn on later passes, never through a mask, and a label set against a wall leaves the wall
+ * whole. Each line's box is its drawn width (`inkWidth`, the wider of the two faces the drawing is
+ * set in, glyph by glyph) by one em, grown by {@link KNOCKOUT_MARGIN_EM} on every side and turned
+ * with the text. A drawing with no text in a hatch has no mask and is byte-identical to one without
+ * the feature. The masks are `defs`, not Scene nodes (a `rect` and a `path` each), so the drawing
+ * budget, which counts nodes, is unchanged.
+ */
+function knockoutMasks(nodes: readonly SceneNode[]): { defs: string; maskOf: Map<SceneNode, string> } {
+  const texts = nodes.flatMap((n) => (n.layer === "labels" && n.prim.t === "text" ? [n.prim] : []));
+  const maskOf = new Map<SceneNode, string>();
+  const defs: string[] = [];
+  if (texts.length === 0) return { defs: "", maskOf };
+  for (const n of nodes) {
+    const hatch = n.prim;
+    if (n.layer !== "floor" || hatch.t !== "hatch" || hatch.origin !== undefined || hatch.zoom !== undefined) continue;
+    const ring = emptyBox();
+    for (const loop of hatch.region) for (const p of loop) grow(ring, p);
+    // Inside the region as it is filled: every floor and ground hatch is one ring; an odd count
+    // of containing loops reads a region with a hole the same way.
+    const inside = (p: Point): boolean =>
+      hatch.region.reduce((k, loop) => (pointInPolygon(p.x, p.y, loop) ? k + 1 : k), 0) % 2 === 1;
+    const holes: string[] = [];
+    for (const prim of texts) {
+      if (!inside(prim.at)) continue;
+      const m = prim.size * KNOCKOUT_MARGIN_EM;
+      const th = ((prim.rotate ?? 0) * Math.PI) / 180;
+      const u = { x: Math.cos(th), y: Math.sin(th) };
+      const v = { x: -u.y, y: u.x };
+      for (const line of textLines(prim)) {
+        const w = inkWidth(line.value, prim.size);
+        // The anchor's offset along the text, as `textBox` takes it.
+        const shift = prim.anchor === "start" ? w / 2 : prim.anchor === "end" ? -w / 2 : 0;
+        const c = { x: line.at.x + u.x * shift, y: line.at.y + u.y * shift };
+        const hw = w / 2 + m;
+        const hh = prim.size / 2 + m;
+        const at = (a: number, b: number): Point => ({ x: c.x + u.x * a + v.x * b, y: c.y + u.y * a + v.y * b });
+        holes.push(`M ${[at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)].map(pt).join(" L ")} Z`);
+      }
+    }
+    if (holes.length === 0) continue;
+    const id = `${KNOCKOUT_ID}-${maskOf.size}`;
+    maskOf.set(n, id);
+    const frame = `x="${fmt(ring.minX)}" y="${fmt(ring.minY)}" width="${fmt(ring.maxX - ring.minX)}" height="${fmt(ring.maxY - ring.minY)}"`;
+    defs.push(
+      `<mask id="${id}" maskUnits="userSpaceOnUse" ${frame}><rect ${frame} fill="#ffffff"/><path d="${holes.join(" ")}" fill="#000000"/></mask>`,
+    );
+  }
+  return { defs: defs.join(""), maskOf };
+}
+
 /** Plan mm → sheet mm at a scale denominator (the page's physical size). */
 const sheetMm = (planMm: number, denom: number): number => planMm / denom;
 
@@ -275,7 +343,11 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
   // + angle). The default spec (poché, scale 1, angle 0) keeps the bare "poche" id.
   const hatchCtx = { fmt, gap: hatchGap, thin, base: THEME.pocheBase, line: THEME.pocheHatch };
   const patterns = scene.hatches.map((h) => hatchPattern(h, hatchCtx)).join("");
-  out.push(`<defs>${patterns}</defs>`);
+  // The knock-out (card SR7.37): a `<mask>` the floor and ground hatches under a label are drawn
+  // through, so their pattern stops short of the text while every wall, fixture and swing drawn
+  // above them stays whole. An axonometric draws no plan label, so it takes none.
+  const knockout = scene.view ? null : knockoutMasks(scene.nodes);
+  out.push(`<defs>${patterns}${knockout?.defs ?? ""}</defs>`);
 
   // Background
   out.push(`<rect x="${fmt(vbX)}" y="${fmt(vbY)}" width="${fmt(vbW)}" height="${fmt(vbH)}" fill="${THEME.bg}"/>`);
@@ -302,6 +374,8 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
         }
       }
       let el = serialize(node, sizes);
+      const mask = knockout?.maskOf.get(node);
+      if (mask !== undefined) el = el.replace(/\/>$/, ` mask="url(#${mask})"/>`);
       // Opt-in editor affordance: stamp the source byte-span onto the element so a
       // tool can map a clicked primitive back to its source (ADR 0007). Off by
       // default → shipped SVGs are byte-identical to the un-annotated output.
