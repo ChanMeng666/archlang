@@ -944,7 +944,7 @@ wall exterior thickness 250 material brick scale 1.5 angle 30 { … }
 **Status** (for a remodel): `status existing|demolish|new`, after `height` and before the
 points or the pairwise form, says what becomes of the wall; `walls from rooms … partition <mm>
 status <s>` gives every wall the statement derives the same status. Absent, a wall is
-`existing`, and a `new` wall is a wall like any other. No fact reads a `demolish` wall: it
+`existing`, and a `new` wall is a wall like any other in every fact (it is drawn solid, below). No fact reads a `demolish` wall: it
 encloses nothing, hosts nothing (a door, window or opening in it is
 `E_OPENING_ON_DEMOLISHED_WALL`), backs no furniture (a piece `against wall <id>` naming it, or
 `against <room>.<edge>` where it is the only wall on the edge, is
@@ -956,14 +956,21 @@ storey that writes one; Plan JSON carries `status` on a wall and on `walls_from_
 
 **Drawing a remodel.** A `demolish` wall is drawn as a dashed outline with no poché, beneath
 the walls that stay, so its dashes stop at the face of a standing wall it ran into; the
-standing walls are drawn as the plan after the demolition has them. A `new` wall is drawn as
-any wall. An `open between` of a `walls from rooms … status demolish` statement goes with its
+standing walls are drawn as the plan after the demolition has them. A `new` wall is filled solid
+in the wall pen, whatever its material, so it reads at a glance against the existing walls' lighter
+hatched poché, in every theme and in `mono` print. Where a new and an existing wall of the same
+thickness meet, the junction goes by their geometry: at a square T the wall that runs through draws
+whole and the other stops at its face, and two walls meeting end to end in line each draw their own
+length. A T at another angle, or an L, is shared as any two walls' junction is.
+An `open between` of a `walls from rooms … status demolish` statement goes with its
 wall: the dashed outline keeps the gap it cut (the wall as it stands before the works), and no
 opening is drawn there. The sheet measures the plan after the demolition: the `schedule rooms` NET AREA and
 TOTAL count no demolished wall, and `--overlay circulation` walks across where one stood. The
-`legend` adds a `demolished` row (a dashed swatch) when a wall is demolished, and nothing for
-`new`, which looks like any wall. In the DXF a `demolish` wall is on `A-WALL-DEMO` and a `new`
-one on `A-WALL-NEWW`; an `existing` wall, or one with no status, stays on `A-WALL-EXTR` or
+`legend` adds a `demolished` row (a dashed swatch) when a wall is demolished, and a `new` row (a
+solid swatch) when a wall is new, each in the walls' pen; a new wall's material gets no row of its
+own, since it is not drawn. In the DXF a `demolish` wall is on `A-WALL-DEMO` and a `new`
+one on `A-WALL-NEWW`, hatched with its own material (`brick` is `ANSI32`), or `SOLID` when it writes
+no material or `material none`; an `existing` wall, or one with no status, stays on `A-WALL-EXTR` or
 `A-WALL-INTR`. `examples/remodel.arch` is a whole flat drawn this way.
 
 ```arch static
@@ -3273,7 +3280,8 @@ every wrapped line. Past 200 wrapped lines the plan is refused with `E_DRAWING_L
 - one row per **fixture category** actually placed that has a plan symbol (`wc`,
   `basin`, `shower`, …), its swatch drawn with the real glyph, in catalog order;
 - a `demolished` row after the materials, its swatch a dashed outline, only when the storey
-  draws a `status demolish` wall (see [Wall](#wall), its status);
+  draws a `status demolish` wall, then a `new` row, its swatch solid in the wall pen, only when
+  it draws a `status new` wall (see [Wall](#wall), its status);
 - one row per **window kind** in use and one for a `glazed_sliding` door, after the fixtures,
   each swatch the real symbol. The other door kinds have no row.
 
@@ -3381,7 +3389,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 | `subtotal` `total` `no_zone` | `SUBTOTAL` `TOTAL` `(no zone)` | Its closing rows, and the heading over rooms in no `zone` |
 | `opening_schedule` `tag` `rooms` `width` `type` `hand` | `DOOR & WINDOW SCHEDULE` `TAG` `ROOM(S)` `WIDTH` `TYPE` `HAND` | The door and window schedule's caption and headings |
 | `left` `right` `exterior` `window` | `left` `right` `exterior` `window` | Its cells: a hand, the outside, a window with no kind |
-| `legend` `demolished` `floor` `notes` | `LEGEND` `demolished` `floor` `NOTES` | The legend's and the notes' captions, the row of a demolished wall, and the word after a `tile` or `concrete` floor's row |
+| `legend` `demolished` `new` `floor` `notes` | `LEGEND` `demolished` `new` `floor` `NOTES` | The legend's and the notes' captions, the rows of a demolished and a new wall, and the word after a `tile` or `concrete` floor's row |
 | `net` `up` `down` `north` | `net` `UP` `DN` `N` | In the drawing: the net stamp's word, a stair's or escalator's word, the north arrow's letter |
 
 The door and window tags (`D01`, `W01`), the axis bubbles and `m²` are handles and units, and have

@@ -147,7 +147,7 @@ const BASELINE: [string, string][] = [
   ["4064206eb1e0357dd6f2bf27ee3ab812f1be6dc9d6e7228c2b0f4170566e90ff", "examples/parametric.arch"],
   ["e26378b3e2fb37e7031084c411335eb9a50b8adbeb74e333fbad7840c02cf760", "examples/practice-office.arch"], // SR7.37 (was 3e8f017a; tag fill); CV11-examples (was de77b7b0): example source edited (hob landings added)
   ["951e34f89dc87e2d5392057c226606941437fe736604af7571c2e41141519738", "examples/relational.arch"], // CV11-examples (was 438ead3b): example source edited (hob landings added)
-  ["982eeb5c5345a5a0b750c8dd8ebfdf3efeeb235e9e2816dc2a000236416147ad", "examples/remodel.arch"], // SR.15 (was 131d7956); CV13 (was e034f7f8): example source edited (chairs added); CV11-examples (was bbbdef1a): example source edited (hob landings added)
+  ["31f6991e18c8f787d6cfcc21a66df3737f4cb745404fd6c8188a2ac13c19f853", "examples/remodel.arch"], // SR7.32 (was 982eeb5c); SR.15 (was 131d7956); CV13 (was e034f7f8): example source edited (chairs added); CV11-examples (was bbbdef1a): example source edited (hob landings added)
   ["e63aa1e271b2204e256ce5662fab92cb43242faef85ffe21fa8c4490e5238c06", "examples/sheet-notes.arch"], // SR7.37 (was 157e38a1; tag fill)
   ["d82daabc5733a61047d2a17a6a747a94835ab031073cc19a4c98cd962207d4fb", "examples/studio.arch"], // CV11-examples (was 1d9c8a9a): example source edited (hob landings added)
   ["8401b7ca2446be39a2a8ca157c82b4362dd22d8911e0bbe5795a4251002914d8", "examples/terrace-row.arch"], // CV08 (was 7784e0a7): example source edited (sofa turned to face the room); CV11-examples (was c43011c1): example source edited (hob landings added)

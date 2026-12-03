@@ -121,9 +121,9 @@ export interface WallNode extends NodeBase {
   heightSpan?: Span;
   /**
    * `status existing|demolish|new` — what becomes of the wall in a remodel (preview-and-remodel
-   * B3a). Absent unless written, and absent means `existing`. It draws nothing yet (B3b): a
-   * `demolish` wall is drawn as any wall is, but encloses nothing, hosts nothing and counts in no
-   * area (`ResolvedPlan.drawn`).
+   * B3a). Absent unless written, and absent means `existing`. A `demolish` wall is drawn dashed
+   * (B3b) but encloses nothing, hosts nothing and counts in no area (`ResolvedPlan.drawn`); a `new`
+   * wall is drawn solid in the wall pen (SR7.32).
    */
   status?: WallStatus;
   /** Whether the polyline closes back to its first vertex. */

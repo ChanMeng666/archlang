@@ -276,10 +276,10 @@ const BASELINE: [string, string, string][] = [
     "examples/relational.arch",
   ],
   [
-    "b73fe28b897ef4159d7c62caafa0d13af7d7ddaa5435f7fde0d96a364bcced1d", // SR.15 (was 5fd914bb); CV13 (was f0f4a5aa): example source edited (chairs added); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
+    "1f173b8277fed8f11e5390ffa1cddb826d4bf453387c5fa4353be29dcc4f83f4", // SR7.32 (was b73fe28b); SR.15 (was 5fd914bb); CV13 (was f0f4a5aa): example source edited (chairs added); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
     // CO.1: the parse holds the `size` clause the example now writes; without them, offsets mapped back, it is the parse pinned here (was 32255022)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was efcd3520)
-    "da465ad0c4771d4b7f79e6aacbc04f1a475bb67d1bddc8484ebfa9f1603c429c", // CV13 (was a6ed253f): example source edited (chairs added); CV11-examples (was 4a222c2f): example source edited (hob landings added)
+    "bf8c7fdee62029cb6ff7d6d04f89ce56b2baea64bd74359ae2f83f8a0b34f235", // SR7.32 (was da465ad0): example header comment reworded at the same byte length, the AST digest only; CV13 (was a6ed253f): example source edited (chairs added); CV11-examples (was 4a222c2f): example source edited (hob landings added)
     "examples/remodel.arch",
   ],
   [
@@ -403,8 +403,8 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/library-pavilion.arch",
   ],
   [
-    "ef2b5e8a29c867ddb5de30681736bc4be5c48bbc9a8c8e3cdbd763336de082b6", // SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree
-    "c974441ec2fc4e20e294b89dbcc076dab7571b0fd2d2cbd9325fb87bf4a95b66",
+    "2021a6aa33f37be18c3b2e8ed6934d971b041a026d436ae7334de44b4e775898", // SR7.32 (was ef2b5e8a; re-taken in review: the in-line infill drawn its own length); SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree
+    "222ed7841bdfb2c8b38e7b8b84441bcca7c4fa95a222731c62860e60ae8a25d9", // SR7.32 (was c974441e)
     "examples/showcase/renovation.arch",
   ],
   [

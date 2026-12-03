@@ -111,7 +111,8 @@ A wall can say what the works do to it: `status existing`, `status demolish` or 
 `height` on a `wall` and after the thicknesses on `walls from rooms`. A wall that writes no status is
 `existing`. A demolished wall is drawn as a dashed outline with no poché, beneath the walls that stay;
 it encloses nothing, hosts no door, window or opening (`E_OPENING_ON_DEMOLISHED_WALL`), and counts in no
-area or quantity. A new wall draws as any wall, and the legend adds a `demolished` row when a wall is demolished.
+area or quantity. A new wall is drawn solid in the wall pen, against the existing walls' lighter hatched
+poché, and the legend adds a `demolished` row when a wall is demolished and a `new` row when one is new.
 The DXF files the two on their own layers, `A-WALL-DEMO` and `A-WALL-NEWW`. Rooms are drawn as the
 plan will be after the works, so the schedule and `describe()` agree.
 

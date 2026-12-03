@@ -59,6 +59,7 @@ export const SHEET_WORDS = {
   window: "window",
   legend: "LEGEND",
   demolished: "demolished",
+  new: "new",
   floor: "floor",
   notes: "NOTES",
   net: "net",

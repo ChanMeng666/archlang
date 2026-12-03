@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: SR7.1 + SR7.38: dims auto chains stand off the building (outdoor ground no longer pushes them), walls mode draws per-facade wall chains, and a thickness figure on an exterior wall whose facade carries no chain is written outside it; drawing only
+ * Taken: SR7.1 + SR7.38 merged with main d8931dec (SR7.32): dims auto chains stand off the building (outdoor ground no longer pushes them), walls mode draws per-facade wall chains, and a thickness figure on an exterior wall whose facade carries no chain is written outside it; drawing only
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -153,7 +153,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/remodel.arch",
-    "75093d10fefa95cb004202d3487ea964c9722862fef98e29615c047ae302515b",
+    "6bba7b67b92c9da59d0a8a7e1ff5585c09ba242e957ff4de15574c2e344af2d9",
     1456,
   ],
   [

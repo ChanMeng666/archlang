@@ -1546,7 +1546,7 @@
       "name": "renovation",
       "source": {
         "path": "examples/showcase/renovation.arch",
-        "sha256": "63cb185e77995a845de5f53ce4e818855fd5ca3f6fbabd13cbe0fa5399d0d806"
+        "sha256": "fc38fa85dc96a2d63f28fcebc81d3de226b22591149b57684c6f42388ab58951"
       },
       "posters": [
         {
@@ -1581,8 +1581,8 @@
         "level": 4,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "1056b0faa785c92da0bb9955216e70888ab337cc16631e9e7fecc8e9a69c1a34",
-        "pixelsSha256": "fe8abf24ae029e1d65ec5eb31c9ce9be08c0662e7045e6168ebae47a98584703"
+        "sha256": "1393f251e104177a112a00768d076ce0181bbeb4c590eaa7b9d36cef0819860a",
+        "pixelsSha256": "8a1ca04b7361fab84881644410b8312718516593a33a45aba11531aa7136fce1"
       },
       "files": [
         {
@@ -1605,7 +1605,7 @@
         },
         {
           "path": "renovation.plan.png",
-          "bytes": 956895,
+          "bytes": 956771,
           "archlang": "1.70.0",
           "archlang3d": "0.11.0"
         }

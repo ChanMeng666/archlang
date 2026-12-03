@@ -385,8 +385,9 @@ A flat drawn for its works — **6 rooms, 83.6 m², 5 doors, 6 windows**, 11.3 �
 outer faces. Two partitions are `status demolish`: each is drawn as a dashed outline with no
 poché, beneath the walls that stay, and no fact reads it, so the old kitchen, dining room and
 living room are measured as the one space they become. The study's wall is `status new`,
-drawn as any wall. The room schedule's net areas are the flat after the works, the legend
-explains the dashed swatch, and in the DXF the two kinds of wall land on `A-WALL-DEMO` and
+drawn solid in the wall pen against the existing walls' lighter hatched poché. The room
+schedule's net areas are the flat after the works, the legend explains the dashed and the
+solid swatch, and in the DXF the two kinds of wall land on `A-WALL-DEMO` and
 `A-WALL-NEWW`. See [wall status](/reference#wall).
 
 <ArchLive :src="EXAMPLES['remodel']" page="remodel" :rows="30" />

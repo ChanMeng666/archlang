@@ -2137,6 +2137,33 @@
  * digests marked `label mask` or `tag fill and label mask` and none marked `tag fill`; the sweep again moved no
  * `describe()`, `lint()` or diagnostics payload.
  *
+ * ## SR7.32: a `status new` wall is drawn solid in the wall pen — the walls' fill and the legend only
+ *
+ * A `status new` wall's fill is one solid region in the wall pen (its own joinery group in the standing
+ * walls' call, lowered after them), its material gets no hatch or legend row, and the legend adds a
+ * `new` row; the sheet fit reserves that row. `npm run digest:preview` on the branch merged with main
+ * `660e48c4` moved 37 rows in 27 files (11 distinct digests) and one row of `keep`'s weak-law table,
+ * over exactly the two pinned plans that write `status new`: `examples/remodel.arch` (its legend gains
+ * the row, so its page is one row taller) and `examples/showcase/renovation.arch`, whose notes and
+ * header comment were also reworded for the new drawing (existing walls hatched, new walls solid;
+ * this moved its SVG and, by spans alone, +23 bytes uniformly, its `accessibility-advisory` lint).
+ * The knock-out: the branch with `isNewWork` returning false (no wall takes the solid fill, no list
+ * drops a material, no wall is re-ordered) and main's `renovation.arch` reproduces every old row over
+ * those 27 files and K1's. A per-payload sweep of 1,026 corpus plans against a `git archive` of main
+ * moved `describe()`, `lint()` (default) and `compile().diagnostics` on no plan; SVG, DXF and the
+ * circulation overlay moved on those two plans and the wall-status fence of `docs/whats-new.md`, the
+ * only other drawn plan that writes `status new`. Each row was re-pinned to the branch's digest, and
+ * the K1 table re-taken by its generator.
+ *
+ * Review round 1 of #1136: a junction of a new and an existing wall goes by geometry
+ * (`remodelJoints`: the wall that runs through a T owns it, in-line walls each draw their own
+ * length) instead of drawing every new wall after the existing ones. Over the corpus it moved
+ * `renovation` alone (its blocked-up door now drawn 7350 to 8150, jamb to jamb; SVG, DXF and overlay
+ * only); `remodel`'s new wall ends in a wall that runs through, as before, so its drawing held.
+ * `remodel`'s header comment was reworded at the same byte length, which moved the two rows that
+ * hash its text (the clause-order AST digest and `finish`'s echoed source) and nothing else: with
+ * the old line put back, both reproduce. 4 rows in 3 files re-pinned.
+ *
  * ## SR7.1 + SR7.38: `dims auto` dimensions the building, not the site — drawing only
  *
  * Three changes to what `dims auto` draws (`src/scene-build.ts`, `src/facade.ts`). (1) SR7.1: every chain stands
@@ -2183,7 +2210,7 @@ export const BASELINE: [string, string][] = [
   ["parametric", "71a3a25418add312c9e75fbc196fed30666f88f4c3a6be27d2020949baa76105"],
   ["practice-office", "c062153172e8bb358ff32ec5d50014985ee5aab365d96aa5db001bd8fc733087"], // SR7.37 (was 385f1b8e; tag fill); SR.15 (was c146a7f2); added with the example, re-measured for net area, see header; PS2.11e, see header; PS2.74 source edit, see header; CV11-examples (was 2932ece4): example source edited (hob landings added)
   ["relational", "d498da518d8fd701f3b0d679297f0871dd4b94dfe60853495e6fca3366d10f5b"], // re-measured for PS2.4, see header; PS3.6 source rewrite, see header; PS2.11e, see header; `centreline_at`, see header; CV11-examples (was e159c877): example source edited (hob landings added)
-  ["remodel", "febbfe40a9391f472a8695429fb36db06cf2ef8e0a87c289a133c96fcfc0d432"], // SR.15 (was f76c772b); added with the example, see header; `centreline_at`, see header; CV13 (was ac397a1a): example source edited (chairs added); CV11-examples (was 0347857e): example source edited (hob landings added)
+  ["remodel", "15010f392ebe391ccef7da552f632a74d8cb31ac3031a3e39fbf39923c2b2671"], // SR7.32 (was febbfe40); SR.15 (was f76c772b); added with the example, see header; `centreline_at`, see header; CV13 (was ac397a1a): example source edited (chairs added); CV11-examples (was 0347857e): example source edited (hob landings added)
   ["sheet-notes", "be47513b51ef26b318b1778a5077676974228f68cbb36709d01b3574441bc954"], // SR7.37 (was 3178042f; tag fill); re-measured, see header
   ["studio", "2b2bd28cebf7ba08012041cb3dabd1976cf9c01355f43dc46ff94aa8cb4a0b05"], // PS2.11e, see header; CV11-examples (was c1b79a49): example source edited (hob landings added)
   ["terrace-row", "91d19e70016635420e64d28446585c1155fea16774c850f973c924fdf2f61dff"], // re-measured, see header; CV08 (was ec839a41): example source edited (sofa turned to face the room); CV11-examples (was 1a7bbcde): example source edited (hob landings added)
