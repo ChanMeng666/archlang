@@ -1,8 +1,8 @@
 /** Arc discretisation to a chord tolerance (archlang-3d plan §4.1). */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { chordCount, circleRing, tessellateLoops } from "../src/curves.js";
-import { adaptPlan } from "../src/index.js";
+import { chordCount, floorCircleRing, floorDivisions, floorRingOfEdges, tessellateLoops } from "../src/curves.js";
+import { adaptPlan, overlapArea } from "../src/index.js";
 
 describe("curves: arcs to a chord tolerance", () => {
   const arc = {
@@ -42,9 +42,74 @@ describe("curves: arcs to a chord tolerance", () => {
   });
 
   it("discretises a round room finer than the drawing's 48-gon at the default 2 mm", () => {
-    const ring = circleRing({ x: 0, y: 0 }, 8000);
+    const ring = floorCircleRing({ x: 0, y: 0 }, 8000);
     expect(ring.length).toBeGreaterThan(48);
     expect(ring.every((p) => Math.abs(Math.hypot(p.x, p.y) - 8000) < 1e-6)).toBe(true);
+  });
+});
+
+describe("curves: a floor's curves at absolute angles (card SR8.1, finding SR7.27)", () => {
+  it("cuts a turn into a multiple of the core's 48 that meets the tolerance, never past 720", () => {
+    for (const [r, tol] of [
+      [100, 2],
+      [4500, 2],
+      [8000, 2],
+      [8000, 0.5],
+      [1e7, 0.001],
+    ] as const) {
+      const n = floorDivisions(r, tol);
+      expect(n % 48, `${r}/${tol}`).toBe(0);
+      expect(n).toBeLessThanOrEqual(720);
+      expect(n).toBeGreaterThanOrEqual(chordCount(r, 2 * Math.PI, tol));
+    }
+    expect(floorDivisions(4500, 2)).toBe(144);
+  });
+
+  it("stands a round floor's quarter points exactly, and an arc's interior points on the round floor's", () => {
+    const c = { x: 9500, y: 6500 };
+    const ring = floorCircleRing(c, 4500);
+    const n = ring.length;
+    expect([ring[0], ring[n / 4], ring[n / 2], ring[(3 * n) / 4]]).toEqual([
+      { x: 14000, y: 6500 },
+      { x: 9500, y: 11000 },
+      { x: 5000, y: 6500 },
+      { x: 9500, y: 2000 },
+    ]);
+    // A quarter arc from west to south (clockwise as drawn: angle falling from π to π/2).
+    const arc = {
+      center: c,
+      r: 4500,
+      a: { x: 5000, y: 6500 },
+      b: { x: 9500, y: 11000 },
+      start: Math.PI,
+      sweep: -Math.PI / 2,
+    };
+    const pts = floorRingOfEdges([{ t: "arc", arc }]);
+    expect(pts).toHaveLength(n / 4);
+    const onCircle = new Set(ring.map((p) => `${p.x},${p.y}`));
+    for (const p of pts) expect(onCircle.has(`${p.x},${p.y}`), `${p.x},${p.y}`).toBe(true);
+  });
+
+  it("lays a round room's floor and the arc room's along it with no overlap and no W3D_FLOOR_OVERLAP", () => {
+    // The library pavilion's reading room and the hall round its south half, alone. The round floor
+    // was 106 chords from angle 0 and the hall's two quarter arcs 27 chords each (108 a turn): the
+    // floors overlapped by 4,250 mm² and the adapter warned.
+    const src = `plan "p" {
+  units mm
+  grid 50
+  wall exterior thickness 200 { (0,0) (19000,0) (19000,15000) (0,15000) close }
+  room id=read circle at (9500,6500) radius 4500
+  room id=hall polygon (5000,6500) arc (9500,11000) radius 4500 arc (14000,6500) radius 4500 (14000,15000) (5000,15000)
+}`;
+    const r = adaptPlan(src);
+    if (!r.ok) throw new Error(r.refusal.message);
+    expect(r.warnings.map((w) => w.code)).not.toContain("W3D_FLOOR_OVERLAP");
+    const [read, hall] = ["read", "hall"].map((id) => r.scene.levels[0]!.floors.find((f) => f.id === id)!);
+    expect(overlapArea(read!.polygon, hall!.polygon)).toBe(0);
+    const round = new Set(read!.polygon.outer.map((p) => p.join(",")));
+    const shared = hall!.polygon.outer.filter((p) => round.has(p.join(",")));
+    // Every vertex of the hall's two quarter arcs (half the round floor's, and the end past it).
+    expect(shared).toHaveLength(read!.polygon.outer.length / 2 + 1);
   });
 });
 

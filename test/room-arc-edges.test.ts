@@ -59,8 +59,12 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
  * The DXF was re-taken once, when the overall chain stopped ending at the living room's arc apex:
  * its vertical overall DIMENSION reads 12250 (outer face -125 to 12125) where it read 12858.81,
  * and nothing else in the file moved.
+ * The Plan JSON was re-taken once, when the ring's quarter points became exact (card SR8.1): the
+ * living room's bay apex, its arc's 270° point, reads `floor_polygon` x 3900 (the arc's centre x)
+ * where it read 3899.9999999999995 (`Math.cos(3π/2)` is not 0). Putting the old x back into the
+ * new payload reproduces the old pin `7a05624e…5b33`; nothing else moved, and the DXF did not.
  */
-const PLAN_JSON_PIN = "7a05624e92320b464b920a978238a134fb25098a6b86029e2e62a672664e5b33";
+const PLAN_JSON_PIN = "9d3161b4b9811e0c95e4a7a969c6c9599740456df001424b4e436095a5dbc024";
 const DXF_PIN = "074645f2324bb6f44bfbee26fda7ac6bacff86f80d7363a6c1a4d51f5af0d00c";
 
 /** An `arc` clause inside a `room … polygon` statement (one line, as every corpus room is written). */

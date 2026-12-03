@@ -491,20 +491,13 @@ describe("replay HTML", () => {
     // where every plan is refused fails instead of passing on nothing.
     let checked = 0;
     const refused: string[] = [];
-    // A known defect, each with its card, closed both ways (it must still warn): the showcase set's
-    // library pavilion (card SR2), whose round reading room and the arc-edged rooms against it
-    // overlap in 3D, card SR8.1 (finding SR7.27). The set publishes it in 2D only until then.
-    // Each entry is the exact list of codes the plan raises today (card SR2b: four floor overlaps of
-    // 4250 mm², the round reading room r_read against r_carrels and r_hall below, the round gallery
-    // r_gallery against r_quiet and r_upper above), so
-    // a new W3D code, a lost one or a plan the adapter now refuses fails here, and `seen` keeps every
-    // entry a plan that was checked.
-    const KNOWN: Record<string, { codes: string[]; card: string }> = {
-      "showcase/library-pavilion.arch": {
-        codes: ["W3D_FLOOR_OVERLAP", "W3D_FLOOR_OVERLAP", "W3D_FLOOR_OVERLAP", "W3D_FLOOR_OVERLAP"],
-        card: "SR8.1",
-      },
-    };
+    // A known defect, each with its card, closed both ways (it must still warn). Each entry is the
+    // exact list of codes the plan raises today, so a new W3D code, a lost one or a plan the adapter
+    // now refuses fails here, and `seen` keeps every entry a plan that was checked. Empty since card
+    // SR8.1: the library pavilion's four `W3D_FLOOR_OVERLAP`s (finding SR7.27, 4250 mm² each, its
+    // round rooms against the arc-edged rooms round them) are gone, its floors' curves now cut at
+    // the same absolute angles (`floorCircleRing`, `floorRingOfEdges`).
+    const KNOWN: Record<string, { codes: string[]; card: string }> = {};
     const seen = new Set<string>();
     for (const [name, src] of Object.entries(EXAMPLE_FILES)) {
       const r = adaptPlan(src, { world: WORLD });

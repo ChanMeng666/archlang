@@ -122,12 +122,12 @@ export const PLANS: readonly PlanSpec[] = [
   { name: "hillside-villa", path: "examples/hillside-villa.arch", video: false, poster: 1 },
   { name: "corner-cafe", path: "examples/corner-cafe.arch", video: false },
   { name: "library", path: "examples/library.arch", video: false },
-  // The showcase set (`examples/showcase/`, showcase-redesign card SR2b): every plan but
-  // library-pavilion (its round reading room overlaps the arc-edged rooms against it in 3D, card
-  // SR8.1) and the drafting-sheets theme variants (the same plan restyled; the 3D preview has one
-  // look). Each plan PNG is the drawing alone (`drawingOnly`, ruling SR-D6). kit-of-parts is the
+  // The showcase set (`examples/showcase/`, showcase-redesign card SR2b): every plan but the
+  // drafting-sheets theme variants (the same plan restyled; the 3D preview has one look);
+  // library-pavilion since card SR8.1 (its round rooms and the arc-edged rooms against them no longer
+  // overlap in 3D). Each plan PNG is the drawing alone (`drawingOnly`, ruling SR-D6). kit-of-parts is the
   // file itself: the generator's World reads its `import`s from lib/ (they are recorded and hashed).
-  // The two storeyed plans show their ground floor (the furnished rooms, the stair) beside its plan.
+  // The storeyed plans show their ground floor (the furnished rooms, the stair) beside its plan.
   {
     name: "riverside-house",
     path: "examples/showcase/riverside-house.arch",
@@ -146,6 +146,13 @@ export const PLANS: readonly PlanSpec[] = [
   { name: "drafting-sheets", path: "examples/showcase/drafting-sheets.arch", video: false, drawingOnly: true },
   { name: "kit-of-parts", path: "examples/showcase/kit-of-parts.arch", video: false, drawingOnly: true },
   { name: "first-room", path: "examples/showcase/first-room.arch", video: false, drawingOnly: true },
+  {
+    name: "library-pavilion",
+    path: "examples/showcase/library-pavilion.arch",
+    video: false,
+    poster: 1,
+    drawingOnly: true,
+  },
 ];
 
 /**
