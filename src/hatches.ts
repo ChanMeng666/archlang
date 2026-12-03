@@ -143,6 +143,27 @@ export function hatchOf(w: { material: string; hatchScale: number; hatchAngle: n
   return { material: w.material, scale: w.hatchScale, angle: w.hatchAngle };
 }
 
+/**
+ * The fill a `status new` wall draws with (card SR7.32): one solid region in the wall pen,
+ * whatever the wall's material, beside the existing walls' lighter poché and the demolished walls'
+ * dashed outline (`lowerWallSet`), so a remodel reads the way a renovation set does: new work
+ * solid, existing fabric toned, demolition dashed. `none` is the solid pattern, so a DXF writes it
+ * as a `SOLID` HATCH (on `A-WALL-NEWW`).
+ */
+export const NEW_WORK_FILL: Readonly<HatchSpec> = { material: "none", scale: 1, angle: 0 };
+
+/** Is the wall `status new` (drawn solid, {@link NEW_WORK_FILL})? */
+export const isNewWork = (w: { status?: string }): boolean => w.status === "new";
+
+/**
+ * The walls of a set whose material the drawing hatches: all but the `status new` ones, which
+ * draw {@link NEW_WORK_FILL}. Their hatches are the set's `hatchesUsed` (the fill groups, the
+ * `<pattern>`s and the legend's material rows). The same array when no wall is new.
+ */
+export function hatchedWalls<W extends { status?: string }>(walls: readonly W[]): readonly W[] {
+  return walls.some(isNewWork) ? walls.filter((w) => !isNewWork(w)) : walls;
+}
+
 /** Stable grouping key for a hatch spec (walls sharing it union together). */
 export function hatchKey(h: HatchSpec): string {
   return `${h.material}|${h.scale}|${h.angle}${h.bare ? "|floor" : ""}`;

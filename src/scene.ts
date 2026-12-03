@@ -432,7 +432,8 @@ export interface Scene {
    * A storey with a `status demolish` wall is lowered in two calls, the standing walls (as the
    * plan after the demolition has them) and the demolished ones (drawn dashed); the list is the
    * standing walls then the demolished ones, each in source order, so each call's walls are its
-   * sublist by `status`.
+   * sublist by `status`; a storey with a `status new` wall lists it after the other standing
+   * walls (each in source order), the order its call joined them in (card SR7.32).
    * `toScene` sets it on a plan with walls, as a lazy getter (`attachSceneWalls`,
    * `src/wall-lowering.ts`): a compile that never exports DXF never projects it.
    * **Export metadata, never drawn**: no backend draws from it — the drawing is the nodes. It exists for an export that must know WHICH wall drew a

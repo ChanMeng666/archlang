@@ -44,7 +44,8 @@ import {
 import { openingCount, TAG_PRIMITIVES } from "./opening-schedule.js";
 import { siteBoundaryNodes } from "./site.js";
 import { netAreaWorkUnits } from "./analyze/net-area.js";
-import { floorMaterialsUsed, hatchesUsed } from "./hatches.js";
+import { floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
+import { PLAIN_SHEET_TEXT } from "./sheet-text.js";
 import { groundMaterialsUsed } from "./elements/outdoor.js";
 import { DEFAULT_THEME } from "./theme.js";
 import { renderSizes } from "./sheet.js";
@@ -128,17 +129,21 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
   if (ir.legend) {
     const outdoors = ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor");
     const furniture = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
-    // `toScene`'s inputs (B3b): the standing walls' materials, and the `demolished` row.
+    // `toScene`'s inputs (B3b): the hatched standing walls' materials, the `demolished` row and
+    // the `new` row (SR7.32).
     const standing = ir.walls.filter((w) => w.status !== "demolish");
+    const hatched = hatchedWalls(standing);
     const entries = legendEntries(
       hatchesUsed(
-        standing,
+        hatched,
         groundMaterialsUsed(outdoors),
         floorMaterialsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room")),
       ),
       furniture,
       standing.length < ir.walls.length,
       ir.elements,
+      PLAIN_SHEET_TEXT,
+      hatched.length < standing.length,
     );
     n += 4;
     for (const e of entries) n += e.kind === "fixture" || e.kind === "opening" ? 4 + DEFAULT_DRAW_COST : 5;

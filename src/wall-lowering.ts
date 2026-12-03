@@ -33,7 +33,7 @@ import type { RenderCtx } from "./registry.js";
 import type { LineType, PathLoop, Scene, SceneNode, ScenePrim, SceneWall } from "./scene.js";
 import { MITER_LIMIT } from "./scene.js";
 import type { HatchSpec } from "./hatches.js";
-import { hatchesUsed, hatchKey, hatchOf, patternId } from "./hatches.js";
+import { hatchedWalls, hatchesUsed, hatchKey, hatchOf, isNewWork, NEW_WORK_FILL, patternId } from "./hatches.js";
 import { PointInterner, SNAP_MM, loopBBox, loopWinding, openingCut, wallBand } from "./geometry/band.js";
 import type { EdgeLoop } from "./geometry/band.js";
 import type { GridBox } from "./geometry/grid-index.js";
@@ -252,8 +252,22 @@ export function joinWallSet<W extends JoinableWall>(
   groupKeys: readonly string[],
   split?: { faceOf: (w: W) => string; faces: readonly string[] },
 ): JoinedWallSet | null {
-  return joinCounted(walls, groupKeys, split, undefined);
+  return joinCounted(walls, groupKeys, split, undefined, materialGroupOf);
 }
+
+/** The joinery group a wall's fill joins by its hatch alone: {@link joinWallSet}'s, the public one. */
+const materialGroupOf = (w: JoinableWall): string => hatchKey(hatchOf(w));
+
+/**
+ * The joinery group of every `status new` wall's fill. Not a {@link hatchKey} (those are
+ * `material|scale|angle`), so no hatched wall can join it.
+ */
+export const NEW_WORK_GROUP = "status:new";
+
+/** The joinery group of a wall's fill as the drawing draws it: {@link NEW_WORK_GROUP} for a
+ *  `status new` wall, its hatch's key for every other one. */
+const drawnGroupOf = (w: JoinableWall & { status?: string }): string =>
+  isNewWork(w) ? NEW_WORK_GROUP : hatchKey(hatchOf(w));
 
 /** {@link joinWallSet}, counting the joinery's work into `work` when given (`src/compile-work.ts`). */
 function joinCounted<W extends JoinableWall>(
@@ -261,6 +275,7 @@ function joinCounted<W extends JoinableWall>(
   groupKeys: readonly string[],
   split: { faceOf: (w: W) => string; faces: readonly string[] } | undefined,
   work: CompileWork | undefined,
+  groupOf: (w: W) => string,
 ): JoinedWallSet | null {
   if (walls.length === 0) return null;
   const intern = new PointInterner();
@@ -275,7 +290,7 @@ function joinCounted<W extends JoinableWall>(
         index: i,
         id: w.id ?? "",
         thickness: w.thickness,
-        group: hatchKey(hatchOf(w)),
+        group: groupOf(w),
         ...(split ? { face: split.faceOf(w) } : {}),
         loops,
         bbox: bandBBox(loops),
@@ -337,15 +352,24 @@ export function classifyWallSet(
     if (!classes.includes(cls))
       throw new RangeError(`classifyWallSet: class "${cls}" is not in [${classes.join(", ")}]`);
   }
-  const hatches = hatchesUsed(walls);
-  const joined = joinWallSet(walls, hatches.map(hatchKey), { faceOf: classOf, faces: classes });
+  // Grouped as {@link lowerWallSet} draws them: a `status new` wall's fill is the solid
+  // NEW_WORK_FILL, after the hatched walls' (card SR7.32). With no new wall, exactly the hatches.
+  const hatches = hatchesUsed(hatchedWalls(walls));
+  const groups: Array<{ hatch: HatchSpec; key: string }> = hatches.map((hatch) => ({ hatch, key: hatchKey(hatch) }));
+  if (walls.some(isNewWork)) groups.push({ hatch: NEW_WORK_FILL, key: NEW_WORK_GROUP });
+  const joined = joinCounted(
+    walls,
+    groups.map((g) => g.key),
+    { faceOf: classOf, faces: classes },
+    undefined,
+    drawnGroupOf,
+  );
   const split = joined?.result.split;
   if (!joined || !split) return null;
   const result = joined.result;
   return {
     outline: result.outline.length > 0 ? emitLoops(result.outline) : null,
-    fills: hatches.map((hatch) => {
-      const k = hatchKey(hatch);
+    fills: groups.map(({ hatch, key: k }) => {
       const fill = result.fills.find((f) => f.group === k);
       return {
         hatch,
@@ -364,8 +388,9 @@ export function classifyWallSet(
  * Wall fill + outline for a whole set of walls, joined.
  *
  * `walls` is the plan's wall list in source order — that index is `joinWalls`'s canonical
- * tie-break, so it must be the caller's own and stable. `hatches` is `hatchesUsed(walls)`:
- * it fixes both which fills are produced and the order they are emitted in.
+ * tie-break, so it must be the caller's own and stable. `hatches` is
+ * `hatchesUsed(hatchedWalls(walls))`: it fixes both which fills are produced and the order they
+ * are emitted in. The `status new` walls' solid fill ({@link NEW_WORK_FILL}) follows them.
  *
  * Every opening on every wall is cut, on a straight, angled or curved host alike — which
  * is why `RenderCtx.openingsVoided` is now unconditionally true and no element paints an
@@ -387,7 +412,13 @@ export function lowerWallSet(
   lineType?: LineType,
   work?: CompileWork,
 ): SceneNode[] {
-  const joined = joinCounted(walls, hatches.map(hatchKey), undefined, work);
+  // A `status new` wall's fill is its own group, drawn solid in the wall pen after the hatched
+  // walls' fills (card SR7.32): a group of the joinery, so where a new wall meets an existing one
+  // the two fills tile the junction (thickest wall wins, ties to the earlier wall) under ONE
+  // outline, with no seam and nothing painted twice. A set with no new wall adds no group.
+  const fresh = walls.some(isNewWork);
+  const keys = hatches.map(hatchKey);
+  const joined = joinCounted(walls, fresh ? [...keys, NEW_WORK_GROUP] : keys, undefined, work, drawnGroupOf);
   if (!joined) return [];
   const result = joined.result;
   const nodes: SceneNode[] = [];
@@ -405,6 +436,23 @@ export function lowerWallSet(
         angle: h.angle,
       },
       paint: { fill: `url(#${patternId(h.material, h.scale, h.angle)})`, fillRule: "nonzero" },
+    });
+  }
+  const freshFill = fresh ? result.fills.find((f) => f.group === NEW_WORK_GROUP) : undefined;
+  if (freshFill && freshFill.loops.length > 0) {
+    nodes.push({
+      layer: "wallFill",
+      // A `hatch` of the solid material, so a DXF writes it as a SOLID HATCH as it does any
+      // wall fill; painted in the wall pen itself, never through a `<pattern>`, so every backend
+      // (the PDF too, which has no patterns) draws the one solid ink.
+      prim: {
+        t: "hatch",
+        region: loopsToPolygons(freshFill.loops),
+        material: NEW_WORK_FILL.material,
+        scale: NEW_WORK_FILL.scale,
+        angle: NEW_WORK_FILL.angle,
+      },
+      paint: { fill: ctx.theme.wallStroke, fillRule: "nonzero" },
     });
   }
   if (result.outline.length > 0) {

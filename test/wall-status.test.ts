@@ -5,8 +5,9 @@
  * - **A demolished wall moves no standing wall.** Over every example, every authored wall that
  *   hosts nothing is marked `status demolish` and every `walls from rooms` statement `status new`:
  *   each storey draws exactly the standing walls the plan draws with those statements deleted,
- *   plus one dashed outline, and places every piece of furniture where that plan places it. With `status new` on every wall instead, the SVG is unchanged,
- *   `describe()` differs only by its `wall_status` block and `lint()` not at all.
+ *   plus one dashed outline, and places every piece of furniture where that plan places it. With `status new` on every wall instead,
+ *   only the walls' fills and the legend are drawn differently (card SR7.32: a new wall is solid in
+ *   the wall pen), `describe()` differs only by its `wall_status` block and `lint()` not at all.
  * - **A demolished wall encloses nothing, hosts nothing and counts in no area.** The card's
  *   acceptance fixture: one demolished partition between two rooms. The two rooms lie in one
  *   walled face, the access graph joins them across the run (so the study is reachable and its
@@ -50,6 +51,14 @@ const EXAMPLES = exampleNames()
 function svgs(src: string): string[] {
   const r = compile(src);
   return r.pages ? r.pages.map((p) => p.svg) : [r.svg];
+}
+
+/** Every storey's drawing off the walls' fills and the sheet's tables (the `annotations` pass):
+ *  what a `status new` wall must not move (card SR7.32). */
+function offTheWallFills(src: string): unknown[][] {
+  const r = compile(src);
+  const scenes = r.pages ? r.pages.map((p) => p.scene) : r.scene ? [r.scene] : [];
+  return scenes.map((sc) => sc.nodes.filter((n) => n.layer !== "wallFill" && n.layer !== "annotations"));
 }
 
 /** The storeys of a resolved plan: its levels, else the one IR. */
@@ -251,7 +260,7 @@ suite("status demolish draws the standing walls unchanged, and itself dashed", (
     expect(swept.furniture, JSON.stringify(swept)).toBeGreaterThanOrEqual(400);
   });
 
-  it.each(EXAMPLES)("%s: `status new` on every wall moves only describe().wall_status", (file) => {
+  it.each(EXAMPLES)("%s: `status new` on every wall moves only describe().wall_status and the wall fills", (file) => {
     const src = readFileSync(join(ROOT, "examples", file), "utf8");
     if (svgs(src).some((s) => s === "")) return;
     const { hostless, hosting, derivers } = wallStatements(src);
@@ -261,7 +270,10 @@ suite("status demolish draws the standing walls unchanged, and itself dashed", (
       src,
       all.map((s): [number, string] => [s, "new"]),
     );
-    expect(svgs(marked)).toEqual(svgs(src));
+    // Drawn solid in the wall pen, each new wall changes the walls' fills and the legend's rows, and
+    // nothing else on the sheet: the outline, the openings, the furniture and every label stand.
+    expect(offTheWallFills(marked)).toEqual(offTheWallFills(src));
+    expect(svgs(marked)).not.toEqual(svgs(src));
     // `lint()` diagnostics carry byte spans: the inserted words shift every span after them, so
     // compare the codes and messages, which is everything a status could move.
     const view = (ds: ReturnType<typeof lint>) => ds.map((d) => [d.code, d.severity, d.message]);
@@ -365,12 +377,13 @@ suite("the acceptance fixture: one demolished partition", () => {
     expect(describePlan(STANDING).wall_status).toBeUndefined();
   });
 
-  it("a `new` wall is a wall", () => {
+  it("a `new` wall is a wall: only its fill is drawn differently (SR7.32)", () => {
     const fresh = DEMOLISHED.replace("status demolish", "status new");
     const strip = ({ wall_status: _w, ...rest }: ReturnType<typeof describePlan>) => rest;
     expect(strip(describePlan(fresh))).toEqual(strip(describePlan(STANDING)));
     expect(lint(fresh).map((d) => d.code)).toEqual(lint(STANDING).map((d) => d.code));
-    expect(compile(fresh).svg).toBe(compile(STANDING).svg);
+    expect(offTheWallFills(fresh)).toEqual(offTheWallFills(STANDING));
+    expect(compile(fresh).svg).not.toBe(compile(STANDING).svg);
   });
 });
 
@@ -410,11 +423,14 @@ suite("`walls from rooms … status`", () => {
   walls from rooms exterior 200 partition 100 status new { open between a and b }
   door on a.bottom at center width 900`);
 
-  it("gives every derived wall the statement's status, and draws nothing differently", () => {
+  it("gives every derived wall the statement's status, and draws only their fills differently", () => {
     const d = describePlan(src);
     expect(d.wall_status?.counts).toEqual({ existing: 0, demolish: 0, new: 2 });
     expect(d.wall_status?.walls.every((w) => w.status === "new")).toBe(true);
-    expect(compile(src).svg).toBe(compile(src.replace(" status new", "")).svg);
+    expect(offTheWallFills(src)).toEqual(offTheWallFills(src.replace(" status new", "")));
+    // Every derived wall is new: one solid fill in the wall pen, no hatch.
+    const fills = compile(src).scene!.nodes.filter((n) => n.layer === "wallFill");
+    expect(fills.map((n) => n.paint.fill)).toEqual([compile(src).scene!.theme.wallStroke]);
   });
 
   it("round-trips through the printer and Plan JSON", () => {

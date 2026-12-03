@@ -8,10 +8,14 @@
  *   wall's face); the standing walls are lowered as the plan after the demolition has them.
  * - **The sheet measures the plan after the demolition.** The drawn `schedule rooms` NET AREA and
  *   TOTAL are `describe().schedule`'s, and `--overlay circulation` walks across a demolished run.
- * - **The legend adds a `demolished` row only when a wall is demolished**; a `status new` wall
- *   draws as any wall and adds no row.
- * - **The DXF files a demolished wall on `A-WALL-DEMO` and a new one on `A-WALL-NEWW`**, through
- *   `classifyWallSet`, declaring each only when an entity lands on it.
+ * - **A new wall is drawn solid in the wall pen (card SR7.32)**, whatever its material, beside the
+ *   existing walls' lighter hatched poché: one fill of its own in the standing walls' joinery call,
+ *   lowered after them, so where it ends in an existing wall of its thickness the existing wall runs
+ *   on through the junction; the two fills tile the solid under one outline, with no seam.
+ * - **The legend adds a `demolished` row only when a wall is demolished, and a `new` row only when
+ *   one is new**; a new wall's material is in no hatch list, since it is not drawn.
+ * - **The DXF files a demolished wall on `A-WALL-DEMO` and a new one on `A-WALL-NEWW`** (its fill a
+ *   `SOLID` hatch), through `classifyWallSet`, declaring each only when an entity lands on it.
  * - **`examples/remodel.arch` is pinned**: its SVG, DXF, `describe()` and `lint()` by SHA-256.
  *
  * Re-measured for SR.15 (a wrapped room name keeps the spaces its break removed, each run in a
@@ -109,9 +113,93 @@ suite("a demolished wall is drawn dashed, beneath the standing walls", () => {
     expect(compile(STANDING()).svg).not.toContain("stroke-dasharray");
   });
 
-  it("a `status new` wall draws exactly as a wall with no status", () => {
-    expect(compile(FRESH()).svg).toBe(compile(STANDING()).svg);
-    expect(compile(FRESH("  legend\n")).svg).toBe(compile(STANDING("  legend\n")).svg);
+});
+
+/** The signed area of a fill region's loops (holes run the other way, so they subtract). */
+const regionArea = (region: { x: number; y: number }[][]): number =>
+  region.reduce((sum, loop) => {
+    let a = 0;
+    for (let i = 0; i < loop.length; i++) {
+      const p = loop[i]!;
+      const q = loop[(i + 1) % loop.length]!;
+      a += p.x * q.y - q.x * p.y;
+    }
+    return sum + a / 2;
+  }, 0);
+
+/** A wall fill node's region (a `hatch` primitive). */
+const fillRegion = (n: { prim: Scene["nodes"][number]["prim"] }) => {
+  if (n.prim.t !== "hatch") throw new Error(`a wall fill is a hatch, not a ${n.prim.t}`);
+  return n.prim.region;
+};
+
+suite("a new wall is drawn solid in the wall pen (SR7.32)", () => {
+  it("its fill is one solid region in the wall pen, after the existing walls' poché, under one outline", () => {
+    const sc = compile(FRESH()).scene!;
+    const walls = wallNodes(sc);
+    expect(walls.map((n) => n.layer)).toEqual(["wallFill", "wallFill", "wallFace"]);
+    const [poche, fresh] = sc.nodes.filter((n) => n.layer === "wallFill");
+    expect(poche!.paint.fill).toBe("url(#poche)");
+    expect(fresh!.paint).toEqual({ fill: sc.theme.wallStroke, fillRule: "nonzero" });
+    expect(fresh!.prim).toMatchObject({ t: "hatch", material: "none", scale: 1, angle: 0 });
+    // The partition's own band, stopped at the shell's inner faces (the 200 mm shell is thicker).
+    const xs = fillRegion(fresh!).flat().map((p) => p.x);
+    const ys = fillRegion(fresh!).flat().map((p) => p.y);
+    expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]).toEqual([3950, 4050, 100, 4900]);
+    // The outline is the one a wall with no status draws, and the two fills tile its solid: no
+    // seam, nothing painted twice.
+    const standing = compile(STANDING()).scene!;
+    expect(walls.filter((n) => n.layer === "wallFace")).toEqual(
+      wallNodes(standing).filter((n) => n.layer === "wallFace"),
+    );
+    const area = (s: Scene) =>
+      s.nodes.filter((n) => n.layer === "wallFill").reduce((a, n) => a + Math.abs(regionArea(fillRegion(n))), 0);
+    expect(area(sc)).toBeCloseTo(area(standing), 6);
+  });
+
+  it("the pen follows the theme: black in `mono`, where the existing walls are white with black hatching", () => {
+    const sc = compile(FRESH("  theme mono\n")).scene!;
+    const fills = sc.nodes.filter((n) => n.layer === "wallFill");
+    expect(fills.map((n) => n.paint.fill)).toEqual(["url(#poche)", "#000000"]);
+    expect(compile(FRESH("  theme mono\n")).svg).toMatch(/<pattern id="poche"[^>]*><rect [^>]*fill="#ffffff"\/>/);
+  });
+
+  it("where a new wall ends in an existing one of its thickness, the existing wall runs on through the junction", () => {
+    // Written FIRST, so the old tie-break (the lower index) would have given it the junctions.
+    const src = plan(
+      "",
+      `  wall id=fresh partition thickness 100 status new { (0,2500) (4000,2500) }
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+  wall id=part partition thickness 100 { (4000,0) (4000,5000) }`,
+    );
+    const sc = compile(src).scene!;
+    const fresh = sc.nodes.filter((n) => n.layer === "wallFill" && n.paint.fill === sc.theme.wallStroke);
+    expect(fresh).toHaveLength(1);
+    const xs = fillRegion(fresh[0]!).flat().map((p) => p.x);
+    // From the shell's inner face (x 100) to the partition's near face (x 3950): the existing
+    // partition is whole through the T, and no existing poché is painted over.
+    expect([Math.min(...xs), Math.max(...xs)]).toEqual([100, 3950]);
+    const part = sc.nodes.filter((n) => n.layer === "wallFill" && n.paint.fill === "url(#poche)");
+    const crossesT = fillRegion(part[0]!).some((loop) =>
+      loop.some((p) => p.x === 4050 && p.y < 2450) && loop.some((p) => p.x === 4050 && p.y > 2550),
+    );
+    expect(crossesT).toBe(true);
+  });
+
+  it("a new wall's material draws nothing: it is in no hatch list and has no legend row", () => {
+    const src = FRESH("  legend\n").replace(
+      "partition thickness 100 status new",
+      "partition thickness 100 material brick status new",
+    );
+    expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(compile(src).scene!.hatches.map((h) => h.material)).toEqual(["poche"]);
+    expect(compile(src).svg).not.toContain("hatch-brick");
+  });
+
+  it("a plan that writes no `status new` keeps its walls' nodes, in the order it always drew them", () => {
+    const sc = compile(STANDING()).scene!;
+    expect(wallNodes(sc).map((n) => n.layer)).toEqual(["wallFill", "wallFace"]);
+    expect(sc.nodes.some((n) => n.layer === "wallFill" && n.paint.fill === sc.theme.wallStroke)).toBe(false);
   });
 });
 
@@ -150,10 +238,24 @@ suite("the legend's `demolished` row", () => {
   const entries = (src: string) =>
     compile(src).scene!.chrome!.tables!.legend!.entries.map((e) => `${e.kind}:${e.name}`);
 
-  it("appears only when a wall is demolished, after the materials", () => {
+  it("appears only when a wall is demolished, after the materials; a `new` row only when a wall is new", () => {
     expect(entries(DEMOLISHED("  legend\n"))).toEqual(["material:poche", "demolished:demolished"]);
     expect(entries(STANDING("  legend\n"))).toEqual(["material:poche"]);
-    expect(entries(FRESH("  legend\n"))).toEqual(["material:poche"]);
+    expect(entries(FRESH("  legend\n"))).toEqual(["material:poche", "new:new"]);
+    const both = plan(
+      "  legend\n",
+      `${SHELL}\n${PART}\n  wall id=fresh partition thickness 100 status new { (0,2500) (4000,2500) }\n${ROOMS}`,
+    );
+    expect(entries(both)).toEqual(["material:poche", "demolished:demolished", "new:new"]);
+  });
+
+  it("the `new` row's swatch is solid in the wall pen, as the wall is drawn", () => {
+    const sc = compile(FRESH("  legend\n")).scene!;
+    const swatch = sc.nodes.filter(
+      (n) => n.layer === "annotations" && n.prim.t === "hatch" && n.paint.fill === sc.theme.wallStroke,
+    );
+    expect(swatch).toHaveLength(1);
+    expect(swatch[0]!.prim).toMatchObject({ t: "hatch", material: "none" });
   });
 
   it("draws a dashed swatch in the wall pen", () => {
@@ -174,7 +276,7 @@ suite("the legend's `demolished` row", () => {
   });
 
   it("the sheet fit reserves the rows the sheet draws", () => {
-    for (const src of [DEMOLISHED("  legend\n  schedule rooms\n"), REMODEL]) {
+    for (const src of [DEMOLISHED("  legend\n  schedule rooms\n"), FRESH("  legend\n"), REMODEL]) {
       const ir = drawnView(resolvePlan(src).ir!);
       const tables = compile(src).scene!.chrome!.tables!;
       const drawn = Math.max(
@@ -208,6 +310,19 @@ suite("DXF: the remodel wall layers", () => {
     expect(demo.length).toBeGreaterThan(0);
     expect(demo.every((e) => e.ltype === "DASHED" && e.type !== "HATCH")).toBe(true);
     expect(es.filter((e) => e.layer === "A-WALL-NEWW").map((e) => e.type)).toContain("HATCH");
+    // The new wall's fill is a SOLID hatch (SR7.32): its pattern name on the layer is SOLID, not ANSI31.
+    const hatches: Array<{ layer: string; pattern: string }> = [];
+    let inHatch = false;
+    for (const [c, v] of pairs(dxf)) {
+      if (c === 0) {
+        inHatch = v === "HATCH";
+        if (inHatch) hatches.push({ layer: "", pattern: "" });
+      } else if (inHatch && c === 8) hatches[hatches.length - 1]!.layer = v;
+      else if (inHatch && c === 2) hatches[hatches.length - 1]!.pattern = v;
+    }
+    const fresh = hatches.filter((h) => h.layer === "A-WALL-NEWW");
+    expect(fresh.length).toBeGreaterThan(0);
+    expect(fresh.every((h) => h.pattern === "SOLID")).toBe(true);
     expect(es.some((e) => e.layer === "A-WALL")).toBe(false);
     const declared = declaredLayers(dxf);
     expect(declared).toContain("A-WALL-DEMO");
@@ -270,9 +385,9 @@ suite("examples/remodel.arch", () => {
 });
 
 const PINS = {
-  svg: "5d3346421870adb9a8c0ddd2f94cd4c3158eb2522e2776a7a6944d6fa4cd3e69", // SR.15 (was 65b37f01); CV13 (was 70df86ff): example source edited (chairs added); CV11-examples (was 44f515fc): example source edited (hob landings added)
-  dxf: "6451c7e8cb97512d6763314c7a4714de8d50dbd8a4d8757a3fa59d8c3c8badf6", // CV13 (was e2aeaa84): example source edited (chairs added); CV11-examples (was 8971ef03): example source edited (hob landings added)
-  dxfFlat: "2de548e26618806a9b3ab8f0a388c217e75678f1a7bfe9a878230c6c9138d54d", // CV13 (was 837b1718): example source edited (chairs added); CV11-examples (was be2f52f6): example source edited (hob landings added)
+  svg: "ccb1cc31cbecdaf5851933d9581f7df4d744ff5eb8ede00e17241d359d5e339d", // SR7.32 (was 5d334642); SR.15 (was 65b37f01); CV13 (was 70df86ff): example source edited (chairs added); CV11-examples (was 44f515fc): example source edited (hob landings added)
+  dxf: "13bfda106aa8eba8ca8afaf4d2c3ec8371e07fb3fea07ea0c7e239ba074d217f", // SR7.32 (was 6451c7e8); CV13 (was e2aeaa84): example source edited (chairs added); CV11-examples (was 8971ef03): example source edited (hob landings added)
+  dxfFlat: "78bcc65be4a8108113f6f6bd0dc29fef85de37021a2e1dc952a3ea8c071d3614", // SR7.32 (was 2de548e2); CV13 (was 837b1718): example source edited (chairs added); CV11-examples (was be2f52f6): example source edited (hob landings added)
   describe: "3d3ce0a85adcc8e1aa29a120403a40639f7c82e18ad89c0b3b2a624fe61eba86", // CV13 (was d266e4f6): example source edited (chairs added); CV11-examples (was 08560cbb): example source edited (hob landings added)
   lint: "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
 };

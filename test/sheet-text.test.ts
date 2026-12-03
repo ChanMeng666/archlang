@@ -61,8 +61,12 @@ const inPlan = (body: string): string => `plan "T" {\n  units mm\n${body}\n}\n`;
 
 suite("sheet text: the keys", () => {
   it("every fixed word draws: a key that drew nothing would be a promise the sheet breaks", () => {
-    // `floor` is the one word no row of `everyWord` reaches: that plan is pinned by two byte laws.
-    const every = (head: string): string => everyWord(head).replace('label "Living"', 'label "Living" floor tile');
+    // `floor` and `new` are the words no row of `everyWord` reaches: that plan is pinned by two byte
+    // laws. A tile floor draws `floor`; a `status new` wall draws the legend's `new` row (SR7.32).
+    const every = (head: string): string =>
+      everyWord(head)
+        .replace('label "Living"', 'label "Living" floor tile')
+        .replace("wall id=pa partition thickness 100 {", "wall id=pa partition thickness 100 status new {");
     const english = drawn(every(""));
     for (const [key, word] of Object.entries(SHEET_WORDS)) {
       const sentinel = "Q@Q";
