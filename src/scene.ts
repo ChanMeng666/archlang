@@ -261,15 +261,6 @@ export type ScenePrim =
        * without it draws exactly as before.
        */
       block?: { lines: readonly string[]; pitch: number };
-      /**
-       * A KNOCK-OUT colour (card SR7.37): the text sits on a hatched floor or ground, so the
-       * SVG backend paints a halo of this colour under its glyphs (a stroke drawn first,
-       * `paint-order="stroke"`), and the pattern's lines stop short of the letters instead of
-       * running through them. The colour is that of the surface the text was placed on, so the
-       * halo removes the hatch and nothing else. An attribute, never a node: the drawing budget
-       * is unchanged. Absent on every text that sits on no pattern, which draws as before.
-       */
-      halo?: string;
     };
 
 /**

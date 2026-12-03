@@ -62,14 +62,14 @@
 <line x1="5881.82" y1="274" x2="5881.82" y2="526" stroke="#9a9488" stroke-width="13"/>
 <line x1="6490.91" y1="274" x2="6490.91" y2="526" stroke="#9a9488" stroke-width="13"/>
 <line x1="7100" y1="274" x2="7100" y2="526" stroke="#9a9488" stroke-width="13"/>
-<text x="17000" y="2210" font-size="200" fill="#9a9488" text-anchor="middle" dominant-baseline="central" font-weight="600" stroke="#f1efeb" stroke-width="100" stroke-linejoin="round" paint-order="stroke">Driveway</text>
-<text x="17000" y="2430" font-size="170" fill="#9a9488" text-anchor="middle" dominant-baseline="central" stroke="#f1efeb" stroke-width="85" stroke-linejoin="round" paint-order="stroke">22.5 m²</text>
-<text x="4750" y="15805" font-size="200" fill="#9a9488" text-anchor="middle" dominant-baseline="central" font-weight="600" stroke="#f1efeb" stroke-width="100" stroke-linejoin="round" paint-order="stroke">Patio</text>
-<text x="4750" y="16025" font-size="170" fill="#9a9488" text-anchor="middle" dominant-baseline="central" stroke="#f1efeb" stroke-width="85" stroke-linejoin="round" paint-order="stroke">14.2 m²</text>
-<text x="12320" y="15110" font-size="200" fill="#9a9488" text-anchor="middle" dominant-baseline="central" font-weight="600" stroke="#f1efeb" stroke-width="100" stroke-linejoin="round" paint-order="stroke">Deck</text>
-<text x="12320" y="15330" font-size="170" fill="#9a9488" text-anchor="middle" dominant-baseline="central" stroke="#f1efeb" stroke-width="85" stroke-linejoin="round" paint-order="stroke">13.9 m²</text>
-<text x="17200" y="15360" font-size="200" fill="#9a9488" text-anchor="middle" dominant-baseline="central" font-weight="600" stroke="#e6eff5" stroke-width="100" stroke-linejoin="round" paint-order="stroke">Pool</text>
-<text x="17200" y="15580" font-size="170" fill="#9a9488" text-anchor="middle" dominant-baseline="central" stroke="#e6eff5" stroke-width="85" stroke-linejoin="round" paint-order="stroke">12.0 m²</text>
+<text x="17000" y="2210" font-size="200" fill="#9a9488" text-anchor="middle" dominant-baseline="central" font-weight="600">Driveway</text>
+<text x="17000" y="2430" font-size="170" fill="#9a9488" text-anchor="middle" dominant-baseline="central">22.5 m²</text>
+<text x="4750" y="15805" font-size="200" fill="#9a9488" text-anchor="middle" dominant-baseline="central" font-weight="600">Patio</text>
+<text x="4750" y="16025" font-size="170" fill="#9a9488" text-anchor="middle" dominant-baseline="central">14.2 m²</text>
+<text x="12320" y="15110" font-size="200" fill="#9a9488" text-anchor="middle" dominant-baseline="central" font-weight="600">Deck</text>
+<text x="12320" y="15330" font-size="170" fill="#9a9488" text-anchor="middle" dominant-baseline="central">13.9 m²</text>
+<text x="17200" y="15360" font-size="200" fill="#9a9488" text-anchor="middle" dominant-baseline="central" font-weight="600">Pool</text>
+<text x="17200" y="15580" font-size="170" fill="#9a9488" text-anchor="middle" dominant-baseline="central">12.0 m²</text>
 </g>
 <g id="L-PLNT" inkscape:groupmode="layer" inkscape:label="L-PLNT">
 <polygon points="600,600 6900,600 6900,4000 600,4000" fill="#eef3e7"/>
@@ -93,10 +93,10 @@
 <polygon points="19800,13700 21700,13700 21700,21700 19800,21700" fill="#eef3e7"/>
 <path d="M 19800,13700 L 21700,13700 L 21700,21700 L 19800,21700 Z" fill="url(#hatch-planting)" fill-rule="nonzero"/>
 <polygon points="19800,13700 21700,13700 21700,21700 19800,21700" fill="none" stroke="#9a9488" stroke-width="13"/>
-<text x="3750" y="2260" font-size="200" fill="#9a9488" text-anchor="middle" dominant-baseline="central" font-weight="600" stroke="#eef3e7" stroke-width="100" stroke-linejoin="round" paint-order="stroke">Front lawn</text>
-<text x="3750" y="2480" font-size="170" fill="#9a9488" text-anchor="middle" dominant-baseline="central" stroke="#eef3e7" stroke-width="85" stroke-linejoin="round" paint-order="stroke">21.4 m²</text>
-<text x="12600" y="19160" font-size="200" fill="#9a9488" text-anchor="middle" dominant-baseline="central" font-weight="600" stroke="#eef3e7" stroke-width="100" stroke-linejoin="round" paint-order="stroke">Lawn</text>
-<text x="12600" y="19380" font-size="170" fill="#9a9488" text-anchor="middle" dominant-baseline="central" stroke="#eef3e7" stroke-width="85" stroke-linejoin="round" paint-order="stroke">49.0 m²</text>
+<text x="3750" y="2260" font-size="200" fill="#9a9488" text-anchor="middle" dominant-baseline="central" font-weight="600">Front lawn</text>
+<text x="3750" y="2480" font-size="170" fill="#9a9488" text-anchor="middle" dominant-baseline="central">21.4 m²</text>
+<text x="12600" y="19160" font-size="200" fill="#9a9488" text-anchor="middle" dominant-baseline="central" font-weight="600">Lawn</text>
+<text x="12600" y="19380" font-size="170" fill="#9a9488" text-anchor="middle" dominant-baseline="central">49.0 m²</text>
 </g>
 <g id="A-FLOR-STRS" inkscape:groupmode="layer" inkscape:label="A-FLOR-STRS">
 <polygon points="7600,5600 8400,5600 8400,8800 7600,8800" fill="#f4f2ee" stroke="#6c6864" stroke-width="18"/>

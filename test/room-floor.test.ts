@@ -2,9 +2,8 @@
  * `room … floor <pattern>` (issue #405): a hatch over a room's floor, and a drawing fact alone.
  *
  * The twin law is the heart of it: a plan with a `floor` on every room reads exactly as the same plan
- * without, through `describe()` and `lint()`, on every room form. The drawing gains one `hatch` node,
- * one `<pattern>` and, on the room's name and area, the knock-out halo that keeps the hatch off the
- * letters (card SR7.37), and nothing else moves, so a label stays where it was and the page keeps its size.
+ * without, through `describe()` and `lint()`, on every room form. The drawing gains one `hatch` node and
+ * one `<pattern>` and nothing else moves, so a label stays where it was and the page keeps its size.
  */
 
 import { describe as suite, expect, it } from "vitest";
@@ -63,18 +62,13 @@ const patternOf = (svg: string, id: string): string => {
   return at < 0 ? "" : svg.slice(at, svg.indexOf("</pattern>", at));
 };
 
-/** The knock-out a text on a floor pattern carries (card SR7.37): a stroke painted under its glyphs. */
-const HALO = / stroke="[^"]*" stroke-width="[^"]*" stroke-linejoin="round" paint-order="stroke"/;
-
-/** A `deck` floor's pattern, hatch and text knock-outs taken out of an SVG, leaving what the plain plan
- *  drew. Each hatch is a line. */
+/** A `deck` floor's pattern and hatch taken out of an SVG, leaving what the plain plan drew. Each hatch is a line. */
 const withoutFloors = (svg: string): string => {
   const pattern = patternOf(svg, "hatch-deck");
   const defs = pattern ? svg.replace(`${pattern}</pattern>`, "") : svg;
   return defs
     .split("\n")
     .filter((l) => !l.includes('"url(#hatch-deck)"'))
-    .map((l) => (l.startsWith("<text") ? l.replace(HALO, "") : l))
     .join("\n");
 };
 
@@ -100,14 +94,11 @@ suite("a floor is a drawing fact", () => {
 
   it("does not move a label, a dimension or the page", () => {
     const body = `room id=a at (0,0) size 4000x3000 label "A"{f}\n  furniture table at (1500,1100) size 1000x800\n  walls from rooms exterior 200 partition 100\n  dims auto all`;
-    const text = (src: string) => compile(src).scene!.nodes.flatMap((n) => (n.prim.t === "text" ? [n.prim] : []));
-    const floored = text(withFloor(body, " floor tile"));
-    // The knock-out is the one addition, and only on the room's own two texts, in its floor colour.
-    expect(floored.filter((p) => p.halo !== undefined).map((p) => [p.value, p.halo])).toEqual([
-      ["A", DEFAULT_THEME.roomFill],
-      ["12.0 m²", DEFAULT_THEME.roomFill],
-    ]);
-    expect(floored.map(({ halo: _h, ...p }) => p)).toEqual(text(withFloor(body, "")));
+    const text = (src: string) =>
+      compile(src)
+        .scene!.nodes.filter((n) => n.prim.t === "text")
+        .map((n) => n.prim);
+    expect(text(withFloor(body, " floor tile"))).toEqual(text(withFloor(body, "")));
   });
 });
 

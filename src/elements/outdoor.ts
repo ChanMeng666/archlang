@@ -599,9 +599,6 @@ export const outdoor: ElementDef = {
     const areaM2 = o.poly
       ? (polygonArea(o.poly) / 1_000_000).toFixed(1)
       : ((o.size.w / 1000) * (o.size.h / 1000)).toFixed(1);
-    // Over a hatch both texts knock it out in the ground's own tint (card SR7.37), as a
-    // room's do on its `floor` pattern; a surface with no pattern (a balcony) sets nothing.
-    const halo = spec.material !== null ? { halo: theme[spec.tint] } : {};
     if (o.label !== undefined) {
       nodes.push({
         layer: "labels",
@@ -614,7 +611,6 @@ export const outdoor: ElementDef = {
           anchor: "middle",
           baseline: "central",
           weight: 600,
-          ...halo,
         },
         paint: { fill: theme.outdoorStroke },
       });
@@ -632,7 +628,6 @@ export const outdoor: ElementDef = {
           size: sizes.furnFont * 0.85,
           anchor: "middle",
           baseline: "central",
-          ...halo,
         },
         paint: { fill: theme.outdoorStroke },
       });
