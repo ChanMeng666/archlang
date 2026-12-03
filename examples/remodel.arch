@@ -2,7 +2,7 @@
 # that goes in, and the flat as it will be lived in.
 #   - `status demolish` takes a wall out of the plan: it is drawn dashed, with no poché, and
 #     no fact reads it (it encloses nothing, hosts nothing, counts in no area).
-#   - `status new` is a wall like any other; the DXF files it on its own layer.
+#   - `status new` is drawn solid in the wall pen; DXF files it on A-WALL-NEWW.
 #   - a wall that writes no status is `existing`.
 # The rooms are the flat after the works: the old kitchen, dining room and living room become
 # one space, and the old main bedroom is split into a bedroom and a study.
