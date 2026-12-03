@@ -1,8 +1,8 @@
 # Flat 14, Elm Court: the renovation of a 1960s deck-access two-bedroom flat into an open-plan
 # home. One sheet carries both states, the way a building-control drawing does:
-#   - walls drawn solid are EXISTING and stay;
+#   - walls drawn in the light hatched poché are EXISTING and stay;
 #   - walls drawn dashed (`status demolish`) are the 1960s walls that come out;
-#   - walls hatched in brick (`status new material brick`) are the NEW work.
+#   - walls drawn solid (`status new`, built in brick) are the NEW work.
 # Everything else (rooms, doors, windows, furniture) is the flat as it will be lived in.
 #
 # The works: the kitchen/dining and dining/living walls come down to make one kitchen, dining
@@ -17,9 +17,9 @@ plan "Flat 14, Elm Court: renovation" {
   north up
   schedule rooms
   legend
-  notes "Existing walls to be retained are drawn solid."
+  notes "Existing walls to be retained are drawn hatched."
   notes "Walls to be demolished are drawn dashed: the kitchen/dining and dining/living walls."
-  notes "New walls are hatched: the wardrobe/ensuite wall and the blocking-up of the old bedroom 2 door."
+  notes "New walls are drawn solid: the wardrobe/ensuite wall and the blocking-up of the old bedroom 2 door."
   notes "New doors: main bedroom to walk-in wardrobe, wardrobe to ensuite. New opening: hall to living room."
   notes "Former store converted to utility room; washer and dryer vented to the access gallery."
 
