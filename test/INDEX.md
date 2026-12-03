@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-589 test files in `test/`, 306 `src` modules, 112 modules no test imports.
+590 test files in `test/`, 306 `src` modules, 112 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -130,7 +130,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/impact.ts` (2) — `rectilinear-doors`, `rectilinear-rooms`
 - `src/import.ts` (39) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `block-stair-byte-identity`, `corner-window-byte-identity`, `dim-swap-reprint`, `dim-thickness-callout`, `drawing-budget` (+31)
 - `src/import/limits.ts` (1) — `openplan3d-malformed`
-- `src/index.ts` (442) — `acc-metadata`, `access-graph`, `access-policy`, `accessible-svg`, `af9-byte-identity`, `af9-fixes`, `agent-gallery`, `alias-match` (+434)
+- `src/index.ts` (443) — `acc-metadata`, `access-graph`, `access-policy`, `accessible-svg`, `af9-byte-identity`, `af9-fixes`, `agent-gallery`, `alias-match` (+435)
 - `src/input-limit.ts` (2) — `import-rooted`, `workspace-seams`
 - `src/intent-concepts.ts` (3) — `vocabulary-es-pt`, `vocabulary-living-dining`, `vocabulary-matcher-oracle`
 - `src/intent-feasibility.ts` (1) — `intent-infeasible`
@@ -196,7 +196,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/taste/index.ts` (2) — `taste-budget`, `taste`
 - `src/text-layout.ts` (11) — `escape-fuzz`, `furniture-label-fit`, `label-fit`, `label-leaders`, `label-placement-oracle`, `label-symbol-ink`, `label-wrap`, `lint-thickness-unplaced` (+3)
 - `src/text-metrics.ts` (7) — `dim-stagger`, `dim-thickness-callout`, `label-placement`, `north-arrow`, `sheet-text`, `text-layout`, `text-metrics`
-- `src/theme.ts` (25) — `element-facets`, `equivariance-scene`, `export-pdf`, `format`, `furniture-mirror`, `glyph-chirality`, `glyph-dispatch-table`, `glyph-lib` (+17)
+- `src/theme.ts` (26) — `element-facets`, `equivariance-scene`, `export-pdf`, `format`, `furniture-mirror`, `glyph-chirality`, `glyph-dispatch-table`, `glyph-lib` (+18)
 - `src/types.ts` (9) — `datum`, `doors`, `element-cap`, `fixture-orientation`, `furniture-flush`, `furniture-lint`, `garage`, `keep` (+1)
 - `src/vertical.ts` (57) — `block-stair-frames`, `block-stair-shaft`, `block-stair-winders-walking-arc`, `block-stair-winders`, `block-stair`, `circulation-concave`, `circulation-translation`, `element-facets` (+49)
 - `src/view/camera.ts` (5) — `iso-camera`, `iso-mixed-heights`, `iso-painter-order`, `iso-projection`, `iso-sort`
@@ -515,6 +515,7 @@ The first sentence of each file's header comment.
 - `test/l2-run.test.ts` — The L2 live harness (`eval/l2-run.ts`), offline: the T3 bounds preflight, the provider adapters, retries, partial briefs, the JSON record and the scorecard (fetch mocked, no network, no key).
 - `test/l2.test.ts` — runLoopArm — the diagnostic feedback loop; runControlArm — equal-budget i.i.d.
 - `test/label-fit.test.ts` — A room's label that does not fit shrinks (`fitLabels`, `src/label-fit.ts`).
+- `test/label-knockout.test.ts` — The knock-out of a floor or ground hatch under a label (card SR7.37) masks that hatch alone, inside its own ring, and never strokes over a wall.
 - `test/label-leaders.test.ts` — Card AL3b (label-crowding; ADR 0035): a room's label that the fit (`fitLabels`, `src/label-fit.ts`) leaves over a symbol, a wall, a door's swing or a piece's label, or off its floor, is placed once more on a lattice a...
 - `test/label-placement-oracle.test.ts` — The label-relocation pass (`relocateLabels`, `src/label-placement.ts`) against the form it replaced, kept here VERBATIM as the oracle and compared BIT FOR BIT (`docs/backlog.md` M.19, M.15).
 - `test/label-placement.test.ts` — label placement — a clear label never moves; label placement — a buried label moves; label placement — what it is not allowed to touch; label placement — an `ou…

@@ -70,9 +70,10 @@ suite("a hatched room's label knocks its floor pattern out", () => {
     const xs = hatch.prim.region.flat().map((p) => p.x);
     const ys = hatch.prim.region.flat().map((p) => p.y);
     const [mask] = masksOf(svg);
-    const frame = /<mask id="knockout-0" maskUnits="userSpaceOnUse" x="([^"]*)" y="([^"]*)" width="([^"]*)" height="([^"]*)">/.exec(
-      mask!,
-    );
+    const frame =
+      /<mask id="knockout-0" maskUnits="userSpaceOnUse" x="([^"]*)" y="([^"]*)" width="([^"]*)" height="([^"]*)">/.exec(
+        mask!,
+      );
     expect(frame).not.toBeNull();
     expect(frame!.slice(1).map(Number)).toEqual([
       Math.min(...xs),
