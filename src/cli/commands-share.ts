@@ -4,29 +4,55 @@
  * minting and the `--json` shape are `linkResult` (`link.ts`), shared with the MCP `link` tool.
  */
 
-import { compile, diagnosticToJson } from "../index.js";
-import { type Args, type CliIo, EXIT, emitJson, withSource } from "./io.js";
-import { linkResult } from "./link.js";
+import { compile, diagnosticToJson, makeVirtualWorld, type World } from "../index.js";
+import { type Args, baseDirOf, type CliIo, EXIT, emitJson, makeNodeWorld, withSource } from "./io.js";
+import { linkResult, playgroundLibs } from "./link.js";
+
+/** `\r\n` and `\r` as `\n`: a module checked out with other line ends is the same module. */
+const lf = (s: string): string => s.replace(/\r\n?/g, "\n");
 
 /**
  * A plan that does not compile still gets its link (the playground shows the diagnostics, which
  * is useful to whoever opens it), but the caller hears about it: `ok:false` with an `errors`
  * count in `--json`, one warning line on stderr, and exit 0 because the link was minted. Compiled
- * with no `World`, as the playground does, so a plan that leans on `import` warns here exactly
- * when it would fail there.
+ * as the playground compiles it: with a World over the library modules it bundles and nothing
+ * else (`playgroundLibs`, card SR8.2), so a plan that imports one of them (`kit-of-parts`) links
+ * clean, and one that leans on any other `import` warns here exactly when it would fail there.
+ * A link carries the plan's own text alone, so an imported module the playground serves from its
+ * bundle but that differs from the file beside the plan is named on stderr too: the link draws
+ * the bundled one.
  */
 export function cmdLink(args: Args, io: CliIo): number {
   return withSource(io, args, (source, input) => {
-    const { diagnostics } = compile(source, { noCache: true });
+    const bundled = makeVirtualWorld(playgroundLibs());
+    const served = new Set<string>();
+    const world: World = {
+      read: (path) => {
+        const text = bundled.read(path);
+        if (text !== null) served.add(path);
+        return text;
+      },
+    };
+    const { diagnostics } = compile(source, { noCache: true, world });
     const result = linkResult(source, diagnostics);
+    const name = input === "-" ? "stdin" : input;
     if (!result.ok && !args.quiet) {
       const first = diagnosticToJson(source, diagnostics.find((d) => d.severity === "error")!);
-      const name = input === "-" ? "stdin" : input;
       const where = first.line === undefined ? "" : ` at ${first.line}:${first.col}`;
       const count = `${result.errors} error${result.errors === 1 ? "" : "s"}`;
       io.stderr.write(
         `warning: ${name} does not compile (${count}, first ${first.code ?? "uncoded"}${where}); the link opens it with the diagnostics\n`,
       );
+    }
+    if (served.size > 0 && !args.quiet) {
+      const local = makeNodeWorld(baseDirOf(io, input));
+      for (const path of [...served].sort()) {
+        const own = local.read(path);
+        if (own !== null && lf(own) !== lf(bundled.read(path)!))
+          io.stderr.write(
+            `warning: ${name} imports "${path}", which the link opens with the playground's own copy, not this one\n`,
+          );
+      }
     }
     if (args.json) emitJson(io, result);
     else io.stdout.write(`${result.playground}\n`);

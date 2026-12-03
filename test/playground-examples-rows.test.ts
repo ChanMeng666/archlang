@@ -27,7 +27,7 @@ import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compile, lint } from "../src/index.js";
+import { compile, lint, makeVirtualWorld } from "../src/index.js";
 
 const EXAMPLES_TS = "playground/src/examples.ts";
 const GEN_STATIC = "playground/scripts/gen-static.mjs";
@@ -88,16 +88,19 @@ const rows = readRows();
 
 /**
  * Where a row's plan lives, from the one module the builds read it through (example-rows.mjs): a
- * top-level example, or a showcase plan (`examples/showcase/`, card SR2) and its import-free twin.
+ * top-level example, or a showcase plan (`examples/showcase/`, card SR2), and the library its plans import.
  */
 // @ts-expect-error — the root typecheck has no allowJs, so it has no declarations for it.
 const where = (await import("../playground/scripts/example-rows.mjs")) as {
   SHOWCASE_DIR: string;
   showcaseNames(repo: string): string[];
   exampleFile(repo: string, name: string): string;
-  standaloneFile(repo: string, name: string): string;
+  playgroundLibs(repo: string): Record<string, string>;
   isVariant(name: string): boolean;
 };
+
+/** The playground's World: the library modules it bundles (card SR8.2), as gen-static.mjs compiles with. */
+const libs = makeVirtualWorld(where.playgroundLibs("."));
 
 /**
  * Showcase plans held out of the playground because their lean gallery thumbnail is over
@@ -153,7 +156,7 @@ describe("EXAMPLE_ROWS and examples/ agree in both directions", () => {
     for (const n of Object.keys(THUMB_OVER_BUDGET)) {
       expect(names, n).toContain(n);
       expect(listed.has(n), `${n} has a row: remove it from THUMB_OVER_BUDGET`).toBe(false);
-      const full = compile(readFileSync(where.standaloneFile(".", n), "utf8"), { width: thumbW }).svg;
+      const full = compile(readFileSync(where.exampleFile(".", n), "utf8"), { width: thumbW, world: libs }).svg;
       expect(Buffer.byteLength(lean.leanThumb(full)), `${n} fits the thumbnail budget now`).toBeGreaterThan(
         lean.THUMB_MAX_BYTES,
       );
@@ -430,7 +433,8 @@ describe("the gallery's thumbnails are lean drawings cut from compile() (MP-D5)"
 
   for (const row of rows) {
     it(`${row.name}: at most ${lean.THUMB_MAX_BYTES} bytes, no text, the same box and the same walls`, () => {
-      const full = compile(readFileSync(where.standaloneFile(".", row.name), "utf8"), { width: thumbW }).svg;
+      // The row's own file, as gen-static.mjs compiles it: against the playground's library (card SR8.2).
+      const full = compile(readFileSync(where.exampleFile(".", row.name), "utf8"), { width: thumbW, world: libs }).svg;
       const thumb = lean.leanThumb(full);
       expect(Buffer.byteLength(thumb)).toBeLessThanOrEqual(lean.THUMB_MAX_BYTES);
       expect(thumb).not.toMatch(/<text\b/);

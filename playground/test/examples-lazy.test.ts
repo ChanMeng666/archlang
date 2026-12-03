@@ -20,21 +20,20 @@ describe("the showcase presets' lazy sources", () => {
     expect(exampleNameFor("")).toBeUndefined();
   });
 
-  it("each loads its own file (kit-of-parts its import-free twin), and is then an example word for word", async () => {
+  it("each loads its own file, and is then an example word for word", async () => {
     for (const { label, name } of lazy) {
       const src = await exampleSource(label);
-      const twin = name === "kit-of-parts" ? "kit-of-parts.inline" : name;
-      expect(lf(src ?? ""), label).toBe(file(`examples/showcase/${twin}.arch`));
+      expect(lf(src ?? ""), label).toBe(file(`examples/showcase/${name}.arch`));
       expect(exampleNameFor(src ?? ""), label).toBe(name);
     }
     expect(await exampleSource("No such plan")).toBeUndefined();
   });
 
-  it("kit-of-parts opens its import-free twin, never the file that imports lib/", async () => {
+  it("kit-of-parts opens its own file, imports and all, never the import-free twin (card SR8.2)", async () => {
     const kit = items.find((i) => i.name === "kit-of-parts");
     expect(kit).toBeDefined();
     const src = lf((await exampleSource(kit!.label)) ?? "");
-    expect(src).toBe(file("examples/showcase/kit-of-parts.inline.arch"));
-    expect(src).not.toMatch(/^\s*import\s+"/m);
+    expect(src).toBe(file("examples/showcase/kit-of-parts.arch"));
+    expect(src).toMatch(/^\s*import\s+"lib\//m);
   });
 });

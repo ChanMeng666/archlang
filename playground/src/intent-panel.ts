@@ -19,6 +19,7 @@ import {
   type IntentCheckResult,
   type SceneSummary,
 } from "archlang";
+import { worldFor } from "./lib-world.js";
 
 /**
  * A starter brief for the default Laneway House example — valid, and mostly
@@ -101,7 +102,10 @@ export function renderIntent(el: HTMLElement, source: string, intentText: string
     return;
   }
 
-  const result = validateIntent(source, intent, { noCache: true } as DescribeOptions & { noCache?: boolean });
+  // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
+  const result = validateIntent(source, intent, { noCache: true, ...worldFor(source) } as DescribeOptions & {
+    noCache?: boolean;
+  });
   const feedback = feedbackForResult(result);
   const verdict = result.ok ? "ok" : "miss";
   const label = result.ok ? "Plan satisfies the brief" : "Plan misses the brief";

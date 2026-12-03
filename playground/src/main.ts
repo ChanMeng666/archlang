@@ -1482,8 +1482,9 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
 
   core = await corePending;
   jobs = await jobsPending;
-  // Renders compile in the worker from here on; on a browser where it cannot run, on the page.
-  compiler ??= jobs.createCompileClient();
+  // Renders compile in the worker from here on; on a browser where it cannot run, on the page. A
+  // source that may `import` waits for the bundled library modules first (libs.ts, card SR8.2).
+  compiler ??= jobs.createCompileClient(undefined, { filesFor: examples.libFilesFor });
   // A task of its own for what follows: the compiler's module has just run in this one, so the
   // first render does not add to that long task (a tap in between is handled between the two).
   await new Promise<void>((resolve) => setTimeout(resolve, 0));

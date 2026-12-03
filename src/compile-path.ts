@@ -22,7 +22,12 @@
  * `dist/compile-path.js` holds no code and is left out of the npm tarball (`files` in
  * package.json). Nothing changes for a consumer of `dist/index.js`, which exports the same values
  * from the same code.
+ *
+ * `makeVirtualWorld` (card SR8.2) is the public World seam's in-memory World, already exported by
+ * `index.ts`: the playground builds one over the library modules it bundles, so a plan that
+ * `import`s one of them compiles there (`playground/src/libs.ts`). It adds no code to `compile()`.
  */
 export { compileWithoutErrorCard } from "./compile-memo.js";
 export { describe, describeLevel } from "./describe.js";
 export { THEMES } from "./theme.js";
+export { makeVirtualWorld } from "./world.js";

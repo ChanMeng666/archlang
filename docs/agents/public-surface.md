@@ -1188,6 +1188,6 @@ Totals: 660 exports (230 values, 430 types), 419 flagged (75 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `NULL_WORLD` | value | `test` |
-| `World` | type | `dataset`, `packages/archlang-3d`, `src/cli`, `test` |
+| `World` | type | `dataset`, `packages/archlang-3d`, `playground`, `src/cli`, `test` |
 | `WorldRefusal` | type | none |
-| `makeVirtualWorld` | value | `packages/archlang-3d`, `test` |
+| `makeVirtualWorld` | value | `packages/archlang-3d`, `src/cli`, `test` |

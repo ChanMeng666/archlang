@@ -67,7 +67,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { encodePlanHash, PLAYGROUND_ORIGIN } from "../../scripts/gen-permalink.mjs";
 import { factsLine } from "../src/facts-line.js";
 import { cardText, splitLabel } from "../src/plan-label.js";
-import { exampleFile, readExampleRows, rowNeighbours, standaloneFile } from "./example-rows.mjs";
+import { exampleFile, playgroundLibs, readExampleRows, rowNeighbours, SHOWCASE_LIB_DIR } from "./example-rows.mjs";
 import { leanThumb, THUMB_MAX_BYTES } from "./lean-thumb.mjs";
 import { planConstructs } from "./plan-constructs.mjs";
 
@@ -180,7 +180,10 @@ function exampleDates(rows) {
   for (const r of rows) {
     let own = null;
     try {
-      own = commitDate(exampleFile(repo, r.name));
+      const file = exampleFile(repo, r.name);
+      own = commitDate(file);
+      // A plan that imports draws the library's modules too (card SR8.2).
+      if (/\bimport\b/.test(readFileSync(join(repo, file), "utf8"))) own = later(own, commitDate(SHOWCASE_LIB_DIR));
     } catch {
       // No such plan: the page loop below reports it with every other failure.
     }
@@ -1116,7 +1119,7 @@ function prerenderIndex(rows, thumbs) {
     }
   }
   const row = rows[0];
-  const source = readFileSync(join(repo, standaloneFile(repo, row.name)), "utf8");
+  const source = readFileSync(join(repo, exampleFile(repo, row.name)), "utf8");
   const result = compile(source, LIVE_RENDER);
   const d = describe(source);
   if (result.errors.length > 0 || !result.svg) fail(`${row.name}: the default example does not compile.`);
@@ -1225,7 +1228,13 @@ function prerenderIndex(rows, thumbs) {
 
 const rows = readRows();
 const dates = exampleDates(rows);
-const { compile, describe } = await loadCore();
+const core = await loadCore();
+// Every compile here is the playground's (card SR8.2): with a World over the library modules it
+// bundles (playground/src/libs.ts), so a showcase plan's `import`s resolve as they do there, and a
+// plan that imports nothing compiles as it does with no World.
+const world = core.makeVirtualWorld(playgroundLibs(repo));
+const compile = (source, opts = {}) => core.compile(source, { ...opts, world });
+const describe = (source, opts = {}) => core.describe(source, { ...opts, world });
 const fonts = collectFontFaces(TOKEN_BLOCK);
 
 mkdirSync(join(outDir, "examples", "thumbs"), { recursive: true });
@@ -1238,12 +1247,13 @@ let written = 0;
 let thumbBytes = 0;
 
 for (const row of rows) {
-  // A showcase plan lives in examples/showcase/ (card SR2), and one with an import-free twin is
-  // compiled from it: this page compiles with no World (example-rows.mjs `standaloneFile`).
+  // A showcase plan lives in examples/showcase/ (card SR2). Its own file, `import`s and all, as the
+  // playground opens it (card SR8.2): the page shows that source and links it, and `compile` above
+  // serves its imports from the bundled library.
   let file = join(repo, "examples", `${row.name}.arch`);
   let source;
   try {
-    file = join(repo, standaloneFile(repo, row.name));
+    file = join(repo, exampleFile(repo, row.name));
     source = readFileSync(file, "utf8");
   } catch {
     failures.push(`${row.name}: no such file ${file} (EXAMPLE_ROWS names an example that does not exist)`);

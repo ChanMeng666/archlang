@@ -72,6 +72,7 @@ import {
   viewToolbar,
 } from "@chanmeng666/archlang-3d/browser";
 import { adapt3d, mesh3d } from "./plan3d.js";
+import { worldFor } from "./lib-world.js";
 
 /** The drawing size before the stage has a size of its own (a hidden tab): the replay HTML's 16:9. */
 const WIDTH = 960;
@@ -565,12 +566,14 @@ export function mountPreview3d(host: HTMLElement): Preview3d {
     let gl: HTMLCanvasElement | undefined;
     let view: string;
     try {
-      const r = adapt3d(source);
+      // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
+      const world = worldFor(source);
+      const r = adapt3d(source, world.world);
       if (!r.ok) {
         refuse(r.refusal.message);
         return false;
       }
-      const drawn: Drawn = given ?? compile(source);
+      const drawn: Drawn = given ?? compile(source, world);
       if (drawn.errors.length > 0 || !drawn.svg) {
         refuse(drawn.errors[0]?.message ?? "the core did not draw the plan.");
         return false;
