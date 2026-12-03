@@ -64,6 +64,65 @@ export function rectsOf(r: readonly Pt[]): Rect[] {
   return out;
 }
 
+/**
+ * The outline of a union of rectangles, as one ring, or null when the union is not one simple ring
+ * (apart pieces, a hole, or two corners meeting at a point). Exact: the rectangles are laid on the
+ * grid of their own coordinates, each filled cell's sides that face no filled cell are the boundary,
+ * chained in turn and with the vertices along a straight run dropped. Card SR8.1 (finding SR7.29):
+ * a `void … polygon` reaches the Scene3D as its grid cells (`<id>#<k>`), and a cell touching the
+ * one before it is no hole of its own, so a cross cut into a round room lost its middle and arms.
+ */
+export function unionRing(rects: readonly Rect[]): Pt[] | null {
+  const xs = [...new Set(rects.flatMap((r) => [r[0], r[2]]))].sort((a, b) => a - b);
+  const ys = [...new Set(rects.flatMap((r) => [r[1], r[3]]))].sort((a, b) => a - b);
+  const nx = xs.length - 1;
+  const ny = ys.length - 1;
+  if (nx < 1 || ny < 1) return null;
+  const xi = new Map(xs.map((x, i) => [x, i] as const));
+  const yi = new Map(ys.map((y, j) => [y, j] as const));
+  const filled = new Uint8Array(nx * ny);
+  for (const r of rects) {
+    for (let j = yi.get(r[1]) as number; j < (yi.get(r[3]) as number); j++)
+      for (let i = xi.get(r[0]) as number; i < (xi.get(r[2]) as number); i++) filled[j * nx + i] = 1;
+  }
+  const at = (i: number, j: number): boolean => i >= 0 && j >= 0 && i < nx && j < ny && filled[j * nx + i] === 1;
+  // Grid node (i, j) is id j·(nx+1)+i; each boundary side runs with its cell on the same hand.
+  const node = (i: number, j: number): number => j * (nx + 1) + i;
+  const next = new Map<number, number>();
+  let clash = false;
+  const side = (a: number, b: number): void => {
+    if (next.has(a)) clash = true;
+    next.set(a, b);
+  };
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      if (!at(i, j)) continue;
+      if (!at(i, j - 1)) side(node(i, j), node(i + 1, j));
+      if (!at(i + 1, j)) side(node(i + 1, j), node(i + 1, j + 1));
+      if (!at(i, j + 1)) side(node(i + 1, j + 1), node(i, j + 1));
+      if (!at(i - 1, j)) side(node(i, j + 1), node(i, j));
+    }
+  }
+  if (clash || next.size === 0) return null;
+  const start = next.keys().next().value as number;
+  const chain: number[] = [];
+  for (let n = start; ; ) {
+    chain.push(n);
+    const m = next.get(n);
+    if (m === undefined || chain.length > next.size) return null;
+    if (m === start) break;
+    n = m;
+  }
+  if (chain.length !== next.size) return null;
+  const pt = (n: number): Pt => [xs[n % (nx + 1)] as number, ys[Math.floor(n / (nx + 1))] as number];
+  const ring = chain.map(pt);
+  return ring.filter((p, k) => {
+    const a = ring[(k + ring.length - 1) % ring.length] as Pt;
+    const b = ring[(k + 1) % ring.length] as Pt;
+    return !((a[0] === p[0] && p[0] === b[0]) || (a[1] === p[1] && p[1] === b[1]));
+  });
+}
+
 /** Whether `room` lies in (or on) one of `rings`: its vertices and edge midpoints, and no ring vertex strictly inside it. */
 function covered(room: readonly Pt[], rings: readonly Ring3[]): boolean {
   const probes = room.flatMap((p, i) => {

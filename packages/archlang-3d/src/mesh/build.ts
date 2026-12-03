@@ -70,8 +70,17 @@ import {
 } from "../materials.js";
 import { FLOOR_LIFT_UM, FLOOR_OVERLAP_MIN_UM2, overlapArea } from "../scene3d/overlap.js";
 import type { Assumption, Level, Polygon, Pt, Scene3D, Stair } from "../scene3d/types.js";
-import { cutSector, degenerateHoles, insideCut, prism as extrude, rect, sectorBand, slab2d } from "./extrude.js";
-import { coveredBy, type Rect, rectMinus, slabRegion } from "./slab.js";
+import {
+  cutSector,
+  degenerateHoles,
+  insideCut,
+  prism as extrude,
+  rect,
+  sectorBand,
+  slab2d,
+  where as ringWhere,
+} from "./extrude.js";
+import { coveredBy, type Rect, rectMinus, slabRegion, unionRing } from "./slab.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
 import { stairDetail } from "./stair.js";
 import {
@@ -214,13 +223,14 @@ function lessVoids(outer: readonly Pt[], voids: Level["voids"], where: string, l
   }
   const holes: Pt[][] = [];
   const taken: Rect[] = [];
-  for (const v of rects) {
-    if (!rectTouches(v.r, outer)) continue;
+  const apart = (r: Rect): boolean => taken.every((t) => t[2] < r[0] || r[2] < t[0] || t[3] < r[1] || r[3] < t[1]);
+  const cutCell = (v: { id: string; r: Rect }): void => {
+    if (!rectTouches(v.r, outer)) return;
     const corners = rect(v.r[0], v.r[1], v.r[2], v.r[3]).outer;
     const strict =
       corners.every((c) => inRing(c, outer)) &&
       !outer.some((p) => p[0] >= v.r[0] && p[0] <= v.r[2] && p[1] >= v.r[1] && p[1] <= v.r[3]) &&
-      taken.every((t) => t[2] < v.r[0] || v.r[2] < t[0] || t[3] < v.r[1] || v.r[3] < t[1]);
+      apart(v.r);
     if (strict) {
       holes.push(corners);
       taken.push(v.r);
@@ -234,8 +244,64 @@ function lessVoids(outer: readonly Pt[], voids: Level["voids"], where: string, l
         rule: "void-not-cut-non-rect",
       });
     }
+  };
+  // A `void … polygon` arrives as its grid cells, consecutive and naming it as their `source` (card
+  // SR8.1, findings SR7.28/SR7.29). Cells touching one another are no holes apart, so a cross cut
+  // cell by cell lost its middle and its arms, and a stepped well cut in alternate cells left the
+  // floor open. A void of several cells is cut as ONE hole, its outline (`unionRing`), when that
+  // lies strictly inside, crosses no edge and stands apart from every other hole; otherwise each
+  // cell is taken alone, as before. A void of one cell is taken alone.
+  for (let k = 0; k < rects.length; ) {
+    let end = k + 1;
+    while (end < rects.length && voids[end]!.source.id === voids[k]!.source.id) end++;
+    const group = rects.slice(k, end);
+    k = end;
+    const ring = group.length > 1 ? unionRing(group.map((v) => v.r)) : null;
+    if (ring) {
+      const box: Rect = [
+        Math.min(...ring.map((p) => p[0])),
+        Math.min(...ring.map((p) => p[1])),
+        Math.max(...ring.map((p) => p[0])),
+        Math.max(...ring.map((p) => p[1])),
+      ];
+      if (holeInside(ring, outer) && apart(box)) {
+        holes.push(ring);
+        taken.push(box);
+        continue;
+      }
+    }
+    for (const v of group) cutCell(v);
   }
   return [{ outer: [...outer], ...(holes.length ? { holes } : {}) }];
+}
+
+/** Whether ring `hole` lies strictly inside ring `outer`: every vertex strictly in, no vertex of `outer` in or on it, no edges meeting. */
+function holeInside(hole: readonly Pt[], outer: readonly Pt[]): boolean {
+  if (!hole.every((p) => ringWhere(p, outer) === true)) return false;
+  if (!outer.every((p) => ringWhere(p, hole) === false)) return false;
+  for (let i = 0; i < hole.length; i++) {
+    const a = hole[i] as Pt;
+    const b = hole[(i + 1) % hole.length] as Pt;
+    for (let j = 0; j < outer.length; j++) {
+      if (segmentsMeet(a, b, outer[j] as Pt, outer[(j + 1) % outer.length] as Pt)) return false;
+    }
+  }
+  return true;
+}
+
+/** Whether closed segments `ab` and `cd` share a point. */
+function segmentsMeet(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
+  const o = (p: Pt, q: Pt, r: Pt): number => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  const on = (p: Pt, q: Pt, r: Pt): boolean =>
+    Math.min(p[0], q[0]) <= r[0] &&
+    r[0] <= Math.max(p[0], q[0]) &&
+    Math.min(p[1], q[1]) <= r[1] &&
+    r[1] <= Math.max(p[1], q[1]);
+  const [o1, o2, o3, o4] = [o(a, b, c), o(a, b, d), o(c, d, a), o(c, d, b)];
+  if (o1 !== o2 && o3 !== o4) return true;
+  return (
+    (o1 === 0 && on(a, b, c)) || (o2 === 0 && on(a, b, d)) || (o3 === 0 && on(c, d, a)) || (o4 === 0 && on(c, d, b))
+  );
 }
 
 /** How the doors stand: `closed` (the default, Q11) or swung as the plan draws them (`plan`). */
