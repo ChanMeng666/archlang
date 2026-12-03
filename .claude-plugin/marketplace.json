@@ -9,7 +9,7 @@
     {
       "name": "archlang",
       "source": "./plugins/archlang",
-      "description": "The archlang skill and MCP server: author .arch floor plans and compile them to SVG/DXF/PDF with linting and geometric validation.",
+      "description": "The archlang skill and MCP server: author .arch floor plans, check them with linting and geometric validation, and draw them as SVG (DXF and PDF through the CLI).",
       "homepage": "https://archlang.uk",
       "license": "MIT"
     }
