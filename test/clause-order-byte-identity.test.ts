@@ -294,8 +294,10 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/cafe-bakery.arch",
   ],
   [
-    "6875ae3c882d44a2f5354586f2cfba5668ffad6e5aef374d94bc72c9811daecf", // SR2: new showcase file, measured on this tree
-    "a0939d8c53ecc82e4f36aa89e2694082104b9aab72a5dc07e080f67cf9982bd2",
+    // folding_screen footprint was transposed (SR2b review): `rotate 90` added (was 6875ae3c)
+    "c2d865d0c015f0554605987cb111e9e217210a21b2ca35cd44e96106e20c84cd", // SR2: new showcase file, measured on this tree
+    // folding_screen footprint was transposed (SR2b review): `rotate 90` added (was a0939d8c)
+    "0b6972b7470239b029856224d514d4d2003db1f5e39cdb7850102b9e6e6953db",
     "examples/showcase/city-apartment.arch",
   ],
   [

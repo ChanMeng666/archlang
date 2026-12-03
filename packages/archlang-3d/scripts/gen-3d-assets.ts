@@ -10,14 +10,14 @@
  *                        check compares a re-render with, ≤ 500 KB
  *   <name>.poster-full.* the assembled end frame too, when the poster shows one storey (`PLANS`)
  *   <name>.replay.mp4    1280×720, 10 s, H.264 yuv420p +faststart, ≤ 1.5 MB (only when `PLANS[].video`)
- *   <name>.glb           closed doors, every check passed (glTF-Validator 0 errors, 0 warnings), ≤ 1 MB
+ *   <name>.glb           closed doors, every check passed (glTF-Validator 0 errors, 0 warnings), ≤ 2 MB
  *   <name>.plan.png      the plan beside it: the core's own drawing of the poster's storey, rasterised
  *                        by the core's PNG path (`renderPng`, resvg with the bundled font: what
  *                        `arch preview` writes) at `PNG_PREVIEW_WIDTH` px wide, on the drawing's own
  *                        white ground; a plan that declares `paper` comes with its sheet
  *                        (`plan.sheet`), unless its `PLANS` row asks for the drawing alone
  *                        (`drawingOnly`: the core's `compile(…, { drawingOnly: true })`, no sheet,
- *                        title block, schedules, legend or notes; `plan.drawingOnly`); ≤ 300 KB
+ *                        title block, schedules, legend or notes; `plan.drawingOnly`); ≤ 1.25 MB
  *
  * and `manifest.json`: per plan the source path and SHA-256 (and of every file it imports), each
  * poster's frame hash (`window.__frameHash`, the key-frame baseline's hashing) and the environment
@@ -100,9 +100,7 @@ export const DEFAULT_OUT = join(REPO, "docs-site", "public", "3d");
  * `drawingOnly` (showcase-redesign card SR2b, owner ruling SR-D6): the plan PNG is the drawing
  * alone, without the sheet round it (the core's `drawingOnly` compile option), so a sheet's room
  * schedule, legend, notes and title block do not shrink the plan beside the 3D preview. Opt-in
- * per row, so every other row's plan PNG stays the file it was. No row opts in yet: at
- * `PNG_PREVIEW_WIDTH` the showcase plans' drawings alone measured 118,856 to 1,214,172 B, eleven of
- * twelve over `BUDGET.planPng` (card SR2b), and that budget is the owner's.
+ * per row, so every other row's plan PNG stays the file it was. Every showcase row opts in.
  */
 export interface PlanSpec {
   name: string;
@@ -124,6 +122,30 @@ export const PLANS: readonly PlanSpec[] = [
   { name: "hillside-villa", path: "examples/hillside-villa.arch", video: false, poster: 1 },
   { name: "corner-cafe", path: "examples/corner-cafe.arch", video: false },
   { name: "library", path: "examples/library.arch", video: false },
+  // The showcase set (`examples/showcase/`, showcase-redesign card SR2b): every plan but
+  // library-pavilion (its round reading room overlaps the arc-edged rooms against it in 3D, card
+  // SR8.1) and the drafting-sheets theme variants (the same plan restyled; the 3D preview has one
+  // look). Each plan PNG is the drawing alone (`drawingOnly`, ruling SR-D6). kit-of-parts is the
+  // file itself: the generator's World reads its `import`s from lib/ (they are recorded and hashed).
+  // The two storeyed plans show their ground floor (the furnished rooms, the stair) beside its plan.
+  {
+    name: "riverside-house",
+    path: "examples/showcase/riverside-house.arch",
+    video: true,
+    poster: 1,
+    drawingOnly: true,
+  },
+  { name: "city-apartment", path: "examples/showcase/city-apartment.arch", video: true, drawingOnly: true },
+  { name: "courtyard-home", path: "examples/showcase/courtyard-home.arch", video: false, drawingOnly: true },
+  { name: "garden-cottage", path: "examples/showcase/garden-cottage.arch", video: false, drawingOnly: true },
+  { name: "studio-office", path: "examples/showcase/studio-office.arch", video: false, drawingOnly: true },
+  { name: "cafe-bakery", path: "examples/showcase/cafe-bakery.arch", video: false, drawingOnly: true },
+  { name: "health-centre", path: "examples/showcase/health-centre.arch", video: false, drawingOnly: true },
+  { name: "row-houses", path: "examples/showcase/row-houses.arch", video: false, poster: 1, drawingOnly: true },
+  { name: "renovation", path: "examples/showcase/renovation.arch", video: false, drawingOnly: true },
+  { name: "drafting-sheets", path: "examples/showcase/drafting-sheets.arch", video: false, drawingOnly: true },
+  { name: "kit-of-parts", path: "examples/showcase/kit-of-parts.arch", video: false, drawingOnly: true },
+  { name: "first-room", path: "examples/showcase/first-room.arch", video: false, drawingOnly: true },
 ];
 
 /**
@@ -141,7 +163,18 @@ const POSTER_SECONDS = VIDEO.seconds;
  * cap and `--check` fails a committed one. The plan PNGs were 92–245 KB and the poster PNGs 150–362
  * KB when the PNG caps were set, so a larger sheet may grow them, never unchecked.
  */
-export const BUDGET = { webp: 200_000, mp4: 1_500_000, glb: 1_000_000, planPng: 300_000, posterPng: 500_000 };
+export const BUDGET = {
+  webp: 200_000,
+  mp4: 1_500_000,
+  // Owner ruling SR-D8 (2026-12-03, this raise only): 1,000,000 → 2,000,000 B, so the showcase
+  // set's largest plans (row-houses 1,850,340 B, health-centre, courtyard-home) get a GLB.
+  glb: 2_000_000,
+  // Owner ruling SR-D8 (2026-12-03, this raise only): 300,000 → 1,250,000 B, so every showcase
+  // plan's drawing-only plan PNG (SR-D6) fits at PNG_PREVIEW_WIDTH; the largest, kit-of-parts,
+  // measured 1,214,172 B. The floor-material fills, not the sheet, are what weigh.
+  planPng: 1_250_000,
+  posterPng: 500_000,
+};
 
 /** The cap for an asset file by its name (`<name>.plan.png` before any other `.png`); `Infinity` for none. */
 export function budgetOf(path: string): number {

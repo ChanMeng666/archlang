@@ -121,7 +121,7 @@ plan "City Apartment" {
 
     # ---- the daybed nook by the east window, screened from the lounge ----
     furniture daybed at (9750,3800) size 900x2000 rotate 90 in r_live
-    furniture folding_screen at (7950,3900) size 300x1500 in r_live
+    furniture folding_screen at (7950,3900) size 300x1500 rotate 90 in r_live
     furniture bean_bag at (8450,4200) size 800x800 in r_live
 
     # ---- balcony ----
