@@ -96,8 +96,7 @@ Cursor users keep PNG output and offline use, and the Cursor plugin sends nothin
 ## Hosted MCP server
 
 `https://mcp.archlang.uk/mcp` is the same tool set over Streamable HTTP, with no sign-in
-([ADR 0026](adr/0026-hosted-mcp-worker.md)). claude.ai takes it as a custom connector per user
-(there is no separate Claude connectors directory); its `compile` result renders as an MCP App card.
+([ADR 0026](adr/0026-hosted-mcp-worker.md)). claude.ai takes it as a custom connector per user. A listing was submitted to the Claude Connectors Directory (claude.ai/directory, separate from the Claude plugin directory) on 3 December 2026 and is in review, not yet publicly listed. Its `compile` result renders as an MCP App card.
 
 ## Submission
 
