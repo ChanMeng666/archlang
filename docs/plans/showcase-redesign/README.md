@@ -27,6 +27,7 @@
 - **SR-D5（同一次委托）：发版。** SR0b 合并之后，发核心 1.70.0 与 `@chanmeng666/archlang-3d` 0.11.0（3D 包只随核心的 `v*` tag 发布，`.claude/commands/release-check.md:74`；去掉导出是破坏性改动，0.x 上走 minor）。按 `release-check.md` 全程走，tag 前的证明在版本号 PR 的分支头上跑完。ArchCanvas 升级是另一个决定，不在本计划内。
 - **SR-D6（所有者 2026-12-03 原话裁定，只管这一次）：3D 预览旁边那张 2D 平面 PNG 只画图本身。** 不带房间表、图例、注释和标题栏；改 3D 资源生成器，宽度不变，`BUDGET.planPng` 仍是 300,000 B，不许调高。做法是核心的 `compile(…, { drawingOnly: true })`（可选项，默认输出逐字节不变），由 `gen:3d-assets` 的 `PLANS` 按行选用，已有方案的 `plan.png` 不动（卡 SR2b）。
 - **SR-D7（同一次裁定）：playground 缩略图上限 `THUMB_MAX_BYTES` 从 10,240 B 提到 16,384 B。** 卡 SR2 因缩略图超限留下的四个方案（courtyard-home、library-pavilion、health-centre、row-houses）进 `EXAMPLE_ROWS`，`THUMB_OVER_BUDGET` 清空（卡 SR2b）。
+- **SR-D8（所有者 2026-12-03 自己的选择，只管这一次调高）：`BUDGET.planPng` 从 300,000 B 提到 1,250,000 B，GLB 上限从 1,000,000 B 提到 2,000,000 B。** 这样展示集的 12 个方案（`library-pavilion` 等 SR8.1）都有 3D 资源；3D 旁边的平面 PNG 仍只画图本身（SR-D6），每一行都选用 `drawingOnly`（卡 SR2b）。
 
 ## 2. 展示集（`examples/showcase/`）
 
@@ -74,7 +75,7 @@
 - **SR3：写完展示集。** 每次一到两个方案，由 `arch-author` 子代理走完整的 `compile → describe → validate --strict → lint → finish` 循环，协调者逐张看渲染图和 3D 截图后才收。覆盖测试变绿，SR3 才算完成。
 - **SR2b：展示集进 3D 资源与 playground。** 按 SR-D6、SR-D7：`gen:3d-assets` 的 `PLANS` 加上展示集（13 个主文件里除 `library-pavilion` 外的 12 个，主题变体不加），平面 PNG 只画图本身；四个缩略图超限的方案进 `EXAMPLE_ROWS`。
   - 已做：核心的 `drawingOnly`、生成器按行选用的开关、四行 `EXAMPLE_ROWS` 与 16,384 B 的缩略图上限。
-  - 卡住，等裁定：在 1600 px 宽下，12 个方案只画图本身的平面 PNG 是 118,856–1,214,172 B，11 个超过 300,000 B（带图纸的整张也是 132,774–932,251 B，同样 11 个超）；体积来自房间地面材料的填充纹理，不是图纸上的表格。GLB 也有 3 个超过 1,000,000 B（courtyard-home、health-centre、row-houses）。所以 `PLANS` 这一次没有加行。
+  - 原先卡在预算上（1600 px 宽下 12 个只画图的平面 PNG 有 11 个超过 300,000 B，3 个 GLB 超过 1,000,000 B），按 SR-D8 调高预算后，`feat/showcase-3d-assets` 把 12 行加进 `PLANS` 并生成资源；同一个 PR 先修了 city-apartment 屏风的占地方向（SR7.54）。
 - **SR2c：给展示集补上还没用到的三样。** 在某个展示方案里加上自动扶梯（`escalator`）、房间地面 `paving` 与 `deck`、墙材料 `none`，然后从 `test/showcase-coverage.test.ts` 的 `KNOWN_GAPS` 删掉对应的四条。自动扶梯要放在层高合理的方案里（`library-pavilion` 的 3.5 m 层高放不下，见 §2）。
 - **SR4：换公开面。** 首页（`HomeGallery.vue`、`SameSource.vue` 的 `HOME_3D_PLAN`、`SheetGrid`、`WhyCards`、首屏图）、/3d、/examples、playground 的默认方案与缩略图、README 的图表与 `#z=` 链接（`scripts/gen-permalink.mjs`；`test/readme-permalink.test.ts` 与 `test/readme-3d.test.ts` 守着）、`packages/mcp/README.md`、`editors/vscode/README.md`、`/gallery` 的代理画廊（`docs/gallery/*.arch`：按原题目用最新版重新写，这个目录没有逐字节钉子）。
 - **SR5：展示仓库。** 依赖升到最新版，按 SR-D4 保留的 3 个方案重画，退役 8 个，新增原创与公有领域方案，每个都补上 3D 海报，`render`、`overlay`、`social`、`preview3d`、`gallery` 全部重跑；然后把 `docs-site/public/showcase/*.png` 与 `docs/showcase.md` 的 `#z=` 同步过来（今天是手工复制的，顺手给它加一个同步脚本）。
