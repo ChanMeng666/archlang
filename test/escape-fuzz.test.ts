@@ -129,6 +129,9 @@ const ALLOWED_TAGS = new Set([
   "tspan",
   "title",
   "desc",
+  // A floor or ground hatch's label knock-out (card SR7.37, `knockoutMasks` in `src/backends/svg.ts`):
+  // a white rect and a black path of boxes round the labels; no text of the payload enters it.
+  "mask",
 ]);
 
 const NAME_START = /[A-Za-z_:]/;
@@ -281,6 +284,9 @@ const WALL = `wall w thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
 const INJECTION_SITES: Record<string, (p: string) => string> = {
   planName: (p) => `plan "${lit(p)}" { ${WALL} }`,
   roomLabel: (p) => `plan "P" { ${WALL} room id=r at (0,0) size 6000x4000 label "${lit(p)}" }`,
+  // The same name on a `floor` pattern: its hatch is drawn through a knock-out `<mask>` sized from
+  // the payload's own width (card SR7.37), so the mask's numbers and id see the payload too.
+  hatchedRoomLabel: (p) => `plan "P" { ${WALL} room id=r at (0,0) size 6000x4000 label "${lit(p)}" floor timber }`,
   // `widget`, not `desk`: a category with a drawn SYMBOL ignores its label, so the payload
   // would never reach the SVG and this site would silently stop testing anything. (It read
   // `desk` until the domain glyph modules landed and desk started drawing — the property

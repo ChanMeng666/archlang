@@ -34,6 +34,7 @@ export { xmlText as xml } from "../text-safe.js";
 import { xmlText as xml } from "../text-safe.js";
 import { emptyBox, grow, lineGaps, textLines } from "../text-layout.js";
 import { pointInPolygon } from "../geometry/polygon.js";
+import { fnv1a } from "../hash.js";
 import { inkWidth } from "../text-metrics.js";
 import { northBearingDeg } from "../algebra/d4.js";
 
@@ -207,69 +208,133 @@ function serialize(node: SceneNode, sizes: RenderSizes): string {
   }
 }
 
-/** The id prefix of the knock-out `<mask>`s ({@link knockoutMasks}): `knockout-0`, `knockout-1`, … */
+/** The word in a knock-out `<mask>`'s id ({@link knockoutMasks}): `arch-knockout-<hash>-0`, … */
 export const KNOCKOUT_ID = "knockout";
 
 /** The clear margin a knock-out keeps round each line of text, as a fraction of its font size. */
 export const KNOCKOUT_MARGIN_EM = 0.2;
 
 /**
+ * The box one drawn line of a text takes on the sheet, grown by {@link KNOCKOUT_MARGIN_EM}: its drawn
+ * width (`inkWidth`, the wider of the two faces the drawing is set in, glyph by glyph) by one em,
+ * turned with the text about `prim.at`. A wrapped name's lines stand `pitch` apart ACROSS the text
+ * (`textLines` lays them out unturned), so each line's offset from `at` is turned with it too; an
+ * unturned text takes the line's own point exactly. Exported for the tests, which hold each hole to
+ * the ink it clears.
+ */
+export function knockoutBox(
+  prim: Extract<SceneNode["prim"], { t: "text" }>,
+  line: { value: string; at: Point },
+): Point[] {
+  const m = prim.size * KNOCKOUT_MARGIN_EM;
+  const w = inkWidth(line.value, prim.size);
+  // The anchor's offset along the text, as `textBox` takes it.
+  const shift = prim.anchor === "start" ? w / 2 : prim.anchor === "end" ? -w / 2 : 0;
+  const hw = w / 2 + m;
+  const hh = prim.size / 2 + m;
+  if (prim.rotate === undefined || prim.rotate === 0) {
+    const c = { x: line.at.x + shift, y: line.at.y };
+    return [
+      { x: c.x - hw, y: c.y - hh },
+      { x: c.x + hw, y: c.y - hh },
+      { x: c.x + hw, y: c.y + hh },
+      { x: c.x - hw, y: c.y + hh },
+    ];
+  }
+  const th = (prim.rotate * Math.PI) / 180;
+  const u = { x: Math.cos(th), y: Math.sin(th) };
+  const v = { x: -u.y, y: u.x };
+  const across = line.at.y - prim.at.y;
+  const c = { x: prim.at.x + u.x * shift + v.x * across, y: prim.at.y + u.y * shift + v.y * across };
+  const at = (a: number, b: number): Point => ({ x: c.x + u.x * a + v.x * b, y: c.y + u.y * a + v.y * b });
+  return [at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)];
+}
+
+/**
  * The knock-out of the floor and ground hatches (card SR7.37): for each floor-pass `hatch` node (a
  * room's `floor` pattern, a ground surface's hatch) that a text on the `labels` pass stands in (its
  * anchor inside the hatch's ring: a room's name and area figure, a ground surface's label and area),
- * a `<mask>` that is white over the hatch and black over a margin round every line of those texts.
- * The serializer draws that hatch through its mask, so the pattern stops short of the text and the
- * tint under it shows through.
+ * a `<mask>` that is white over the hatch and black over {@link knockoutBox} round every line of
+ * those texts. The serializer draws that hatch through its mask, so the pattern stops short of the
+ * text and the tint under it shows through.
  *
  * A mask acts on its own hatch alone, and a hatch is its ring filled with the pattern, so a
  * knock-out can only take pattern away, inside that ring: walls, fixtures, door swings and axes are
  * drawn on later passes, never through a mask, and a label set against a wall leaves the wall
- * whole. Each line's box is its drawn width (`inkWidth`, the wider of the two faces the drawing is
- * set in, glyph by glyph) by one em, grown by {@link KNOCKOUT_MARGIN_EM} on every side and turned
- * with the text. A drawing with no text in a hatch has no mask and is byte-identical to one without
- * the feature. The masks are `defs`, not Scene nodes (a `rect` and a `path` each), so the drawing
+ * whole. A drawing with no text in a hatch has no mask and is byte-identical to one without the
+ * feature. The masks are `defs`, not Scene nodes (a `rect` and a `path` each), so the drawing
  * budget, which counts nodes, is unchanged.
+ *
+ * **Ids are the drawing's own.** Several drawings inlined in one HTML page share one id space, and
+ * a `url(#…)` resolves to the first element of that id in the page, so two drawings that both said
+ * `knockout-0` drew the second's hatch through the first's mask. Each id is `<prefix>-knockout-
+ * <hash>-<n>`: the prefix is the one the `<title>`/`<desc>` ids take (`accIdPrefix`, `arch` unless
+ * the caller names one), and the hash is FNV-1a over every mask's content, so two drawings share an
+ * id only when they share every mask too. Pure and deterministic.
+ *
+ * **Near-linear.** The text anchors are bucketed in a uniform grid over their own extent (about one
+ * anchor a cell), and each hatch reads only the cells its ring's box meets, then tests those anchors
+ * against the ring, in node order. Work is bounded by the drawing budget (nodes), like the rest of
+ * this serializer.
  */
-function knockoutMasks(nodes: readonly SceneNode[]): { defs: string; maskOf: Map<SceneNode, string> } {
+function knockoutMasks(nodes: readonly SceneNode[], prefix: string): { defs: string; maskOf: Map<SceneNode, string> } {
   const texts = nodes.flatMap((n) => (n.layer === "labels" && n.prim.t === "text" ? [n.prim] : []));
   const maskOf = new Map<SceneNode, string>();
-  const defs: string[] = [];
   if (texts.length === 0) return { defs: "", maskOf };
+  // The anchors' grid: about one anchor per cell over the anchors' own extent.
+  const span = emptyBox();
+  for (const t of texts) grow(span, t.at);
+  const cols = Math.max(1, Math.ceil(Math.sqrt(texts.length)));
+  const cell = Math.max((span.maxX - span.minX) / cols, (span.maxY - span.minY) / cols, 1);
+  const key = (i: number, j: number): string => `${i},${j}`;
+  const cellOf = (v: number, lo: number): number => Math.floor((v - lo) / cell);
+  const grid = new Map<string, number[]>();
+  texts.forEach((t, i) => {
+    const k = key(cellOf(t.at.x, span.minX), cellOf(t.at.y, span.minY));
+    const bucket = grid.get(k);
+    if (bucket) bucket.push(i);
+    else grid.set(k, [i]);
+  });
+  const found: { node: SceneNode; frame: string; holes: string }[] = [];
   for (const n of nodes) {
     const hatch = n.prim;
     if (n.layer !== "floor" || hatch.t !== "hatch" || hatch.origin !== undefined || hatch.zoom !== undefined) continue;
     const ring = emptyBox();
     for (const loop of hatch.region) for (const p of loop) grow(ring, p);
+    if (ring.maxX < span.minX || ring.minX > span.maxX || ring.maxY < span.minY || ring.minY > span.maxY) continue;
     // Inside the region as it is filled: every floor and ground hatch is one ring; an odd count
     // of containing loops reads a region with a hole the same way.
     const inside = (p: Point): boolean =>
       hatch.region.reduce((k, loop) => (pointInPolygon(p.x, p.y, loop) ? k + 1 : k), 0) % 2 === 1;
+    const near: number[] = [];
+    const [i0, i1] = [
+      cellOf(Math.max(ring.minX, span.minX), span.minX),
+      cellOf(Math.min(ring.maxX, span.maxX), span.minX),
+    ];
+    const [j0, j1] = [
+      cellOf(Math.max(ring.minY, span.minY), span.minY),
+      cellOf(Math.min(ring.maxY, span.maxY), span.minY),
+    ];
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) near.push(...(grid.get(key(i, j)) ?? []));
+    near.sort((a, b) => a - b);
     const holes: string[] = [];
-    for (const prim of texts) {
-      if (!inside(prim.at)) continue;
-      const m = prim.size * KNOCKOUT_MARGIN_EM;
-      const th = ((prim.rotate ?? 0) * Math.PI) / 180;
-      const u = { x: Math.cos(th), y: Math.sin(th) };
-      const v = { x: -u.y, y: u.x };
-      for (const line of textLines(prim)) {
-        const w = inkWidth(line.value, prim.size);
-        // The anchor's offset along the text, as `textBox` takes it.
-        const shift = prim.anchor === "start" ? w / 2 : prim.anchor === "end" ? -w / 2 : 0;
-        const c = { x: line.at.x + u.x * shift, y: line.at.y + u.y * shift };
-        const hw = w / 2 + m;
-        const hh = prim.size / 2 + m;
-        const at = (a: number, b: number): Point => ({ x: c.x + u.x * a + v.x * b, y: c.y + u.y * a + v.y * b });
-        holes.push(`M ${[at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)].map(pt).join(" L ")} Z`);
-      }
+    for (const ti of near) {
+      const prim = texts[ti]!;
+      const at = prim.at;
+      if (at.x < ring.minX || at.x > ring.maxX || at.y < ring.minY || at.y > ring.maxY || !inside(at)) continue;
+      for (const line of textLines(prim)) holes.push(`M ${knockoutBox(prim, line).map(pt).join(" L ")} Z`);
     }
     if (holes.length === 0) continue;
-    const id = `${KNOCKOUT_ID}-${maskOf.size}`;
-    maskOf.set(n, id);
     const frame = `x="${fmt(ring.minX)}" y="${fmt(ring.minY)}" width="${fmt(ring.maxX - ring.minX)}" height="${fmt(ring.maxY - ring.minY)}"`;
-    defs.push(
-      `<mask id="${id}" maskUnits="userSpaceOnUse" ${frame}><rect ${frame} fill="#ffffff"/><path d="${holes.join(" ")}" fill="#000000"/></mask>`,
-    );
+    found.push({ node: n, frame, holes: holes.join(" ") });
   }
+  if (found.length === 0) return { defs: "", maskOf };
+  const hash = fnv1a(found.map((f) => `${f.frame}|${f.holes}`).join("\n")).replace(":", "-");
+  const defs = found.map((f, i) => {
+    const id = `${prefix}-${KNOCKOUT_ID}-${hash}-${i}`;
+    maskOf.set(f.node, id);
+    return `<mask id="${id}" maskUnits="userSpaceOnUse" ${f.frame}><rect ${f.frame} fill="#ffffff"/><path d="${f.holes}" fill="#000000"/></mask>`;
+  });
   return { defs: defs.join(""), maskOf };
 }
 
@@ -346,7 +411,7 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
   // The knock-out (card SR7.37): a `<mask>` the floor and ground hatches under a label are drawn
   // through, so their pattern stops short of the text while every wall, fixture and swing drawn
   // above them stays whole. An axonometric draws no plan label, so it takes none.
-  const knockout = scene.view ? null : knockoutMasks(scene.nodes);
+  const knockout = scene.view ? null : knockoutMasks(scene.nodes, accIdPrefix(opts.accessible));
   out.push(`<defs>${patterns}${knockout?.defs ?? ""}</defs>`);
 
   // Background
