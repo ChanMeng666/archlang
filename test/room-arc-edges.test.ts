@@ -76,17 +76,17 @@ const BASELINE: [string, string][] = [
   ["examples/aquarium.arch", "0d4ae229f5ad16397ba93dc0aa90d6fb0a7eab0cec0253bd43e619c3292e08b2"],
   ["examples/attached.arch", "07995653257dff5785f4fe210e3c4f6f9d6fc35165be2e5ae34df364079029dc"],
   ["examples/bungalow.arch", "852b984b3529a954fac698b22d66e70309182f98bc6ece734dfa91e1d31afd59"], // CV11-examples (was 0dd331e2): example source edited (hob landings added)
-  ["examples/classroom-block.arch", "4d558795c0b345b3a9a1e5454bc476125983a63dee7d3227c0d3afe09b7ed3bd"],
+  ["examples/classroom-block.arch", "aea6fc4e8e7c69c56c38c7994422a859d3acb3ad66eba885a0a3684698aace96"], // SR7.37 (was 4d558795)
   ["examples/clinic.arch", "6a8b78ce84d10bea939f48f431d16e127cb95b982f473d33072889e110ff4788"],
   ["examples/corner-cafe.arch", "cc77f2308915b861e69945ba1f2775b40e69bb263065f474a9ff3b64479aaccf"], // CV11-examples (was d669e11a): example source edited (hob landings added)
-  ["examples/courtyard-family.arch", "b55fd23fde68dba5d66702fae6d142d9f8092e3eb279154864cf655eeb3bbc22"], // CV11-examples (was 50c9cc31): example source edited (hob landings added)
+  ["examples/courtyard-family.arch", "b871999d726bbe0286f04308db36acca79acb809242889486f97f192ef4a5afb"], // SR7.37 (was b55fd23f); CV11-examples (was 50c9cc31): example source edited (hob landings added)
   ["examples/courtyard-house.arch", "127d39a345a7344c901ca9649b9daed29e8290751e0fa923a500d1cb4a467b91"], // CV11-examples (was 3ce3c72f): example source edited (hob landings added)
   ["examples/furnished-flat.arch", "4a8ce457e99e684bea8e6aa9f8e5aabf58236bfa324d26aaec88bad75eee62bd"], // CV11-examples (was cdb42b5c): example source edited (hob landings added)
   ["examples/gallery-l.arch", "f3d86da1d7aed260f386efa6ca98b440c89ee7b2b84b0d0937401c72d7bb113e"],
-  ["examples/garden-house.arch", "9ce809447f5ce4d321676829bb24f23bb221b25c505b570548ae50d5069b67c2"], // CV11-examples (was 5b0ec567): example source edited (hob landings added)
+  ["examples/garden-house.arch", "c560a5604c1c90e684f00f6b03391732fdc02dffdb393c1498c982115d36217d"], // SR7.37 (was 9ce80944); CV11-examples (was 5b0ec567): example source edited (hob landings added)
   ["examples/garden-loft.arch", "1fb5f10231e52641cec1db55060bd1de78c286dd93625b25cdda82b6697e2ba2"], // CV11-examples (was 2814a292): example source edited (hob landings added)
   ["examples/hexagon-pavilion.arch", "752b391b72fa247a99b979b8e1f4fc6f7a6783316cd29ad0bea4447245b0e311"],
-  ["examples/hillside-villa.arch", "9cc9775a95a439a31710a65945c1ff55571f770a30fc730bdb5382d7d9741b70"], // CV11-examples (was 846971b8): example source edited (hob landings added)
+  ["examples/hillside-villa.arch", "f1fb6151294e926a3f21abff9843439d438a80a8db0958c3101dcbdeccbd2ab9"], // SR7.37 (was 9cc9775a); CV11-examples (was 846971b8): example source edited (hob landings added)
   ["examples/imports.arch", "bd045b4503d79af0349bec0876a4daba760c16995ae7cb24008f4381079c3fa9"], // CV11-examples (was a0341285): example source edited (hob landings added)
   ["examples/knob-flat.arch", "8d632bdf6842f39ba4b4a83c1f842fae1425b33bee154ca1d80e81da5de70c13"], // CV11-examples (was 578ec755): example source edited (hob landings added)
   ["examples/laneway-house.arch", "967ae840baad704b82377f7b9df43f6213843946b4e80b024523b594db1c028c"], // CV11-examples (was 21f4d5bc): example source edited (hob landings added)
@@ -100,11 +100,11 @@ const BASELINE: [string, string][] = [
   ["examples/museum.arch", "bf1d425c9bf21d6ddb3e4757f53a1820f186cca67c3300c0a6ce8eb6b4e73713"],
   ["examples/one-room.arch", "8c47e263f778993d69c2f85d07a24b3a62c0b96d9f17ccb5cd9ebf2af6fa0120"],
   ["examples/parametric.arch", "7cceeb1be4622a8b84e1625a124d31f44fdfc15cd5362c4f4f25fa67f5560989"],
-  ["examples/practice-office.arch", "effc9993a4d8934d174965553534a4014e46c9bdac9a08a6cf11082d629a48d2"], // CV11-examples (was bf127fd8): example source edited (hob landings added)
+  ["examples/practice-office.arch", "c6d08be2802b2b9b4b43b78c44c0b4770f7a2904b2fb6839f241292f4ea5b072"], // SR7.37 (was effc9993); CV11-examples (was bf127fd8): example source edited (hob landings added)
   ["examples/relational.arch", "d5d56386669d0b113e260c6ba4f6e52da71c60aec342b5f32b3589595994f3eb"], // CV11-examples (was d99a898c): example source edited (hob landings added)
   ["examples/remodel.arch", "b73fe28b897ef4159d7c62caafa0d13af7d7ddaa5435f7fde0d96a364bcced1d"], // CV11-examples (was b7fc3b7f): example source edited (hob landings added)
-  ["examples/sheet-notes.arch", "708332c1a3f4cf35989718277b996af6f718d2e5fb8bd3d2912d8f87f7d61a2a"],
-  ["examples/showcase/garden-courtyard.arch", "f71aacc239a5bc518ea19e16c2152c3be59239bf96f73ae5248fa80fa23e3c75"],
+  ["examples/sheet-notes.arch", "a269821bf0a7a5da04e17b1294235417eaac4c9f5102beb2aee8e5e816bf6acb"], // SR7.37 (was 708332c1)
+  ["examples/showcase/garden-courtyard.arch", "976e324054cdbe08990bd3d88084fed1e51776f543732b6aaaff8b9295fec1cb"], // SR7.37 (was f71aacc2)
   ["examples/studio.arch", "7a79226db298159035ea1ffb8786cc61f76eec040e3ae8683afd85d6b47c9163"], // CV11-examples (was b64f7234): example source edited (hob landings added)
   ["examples/terrace-row.arch", "fa5792f32b7fce327dca317c0d470b52bc6f084a9e5f68905f73561b7079ce16"], // CV11-examples (was 3e8d6696): example source edited (hob landings added)
   ["examples/themed.arch", "edd65eb6b725687bb30a7c956132e01bc2b9c57d772afaa9c234745af332f8bf"],
@@ -118,7 +118,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/chain30.arch", "ce81264ecdc3a086f99708f90aee5dd929c71b9e8ccaaa54a1da5ce5aa213325"],
   [
     "test/fixtures/corner-window/corner-window.arch",
-    "8318594db2db21fc19481f4fde4f25de5b2f964320667d34b22a24b5bbacec24",
+    "b6b2c4f452e879184f93a7ffd56967b1a369877eaf28426a00c31e8e3f8cc66f", // SR7.37 (was 8318594d)
   ],
   ["test/fixtures/dense-bays.arch", "9f4ad4538851a27b463113cd7e563823d185bc7e18b342fd9eebb45f2887992f"],
   ["test/fixtures/dense-office.arch", "1601b5f0adb1966b9168bde4aa447f138c431d423cbc6c562a5d002fff62e612"],
@@ -126,7 +126,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/diff-b.arch", "1d4aaebab314c77742fc16d68c8925aa629ae42e1253a2167e240a2f25849ab1"],
   ["test/fixtures/diff-circ-a.arch", "e5bebcb2ebee7d35409f726a36c6da902eb7f414cadc9b93adb6e5d8a014235d"],
   ["test/fixtures/diff-circ-b.arch", "e52a2d0d2299ddaa916dc6e204c21d5296ccc52f4eb7376591c78eef685191de"],
-  ["test/fixtures/gaps/gaps.arch", "179bce3580bfde387cd62658e57c00cd1e822b2bf063c9c50d2bc67f15b864dd"],
+  ["test/fixtures/gaps/gaps.arch", "71e5667cea879d8a267ed5914ad51fa370dfb0e89ca9b9736869177697d29c0e"], // SR7.37 (was 179bce35)
   ["test/fixtures/lock-before.arch", "23d883d88f5b94b73686c13e795ed57352dd778e3b807c1d73fdea1e3870943c"],
   ["test/fixtures/lock-partition-moved.arch", "8a18c466ef0388eaba790eea5e5dc217fcdfe8d8624ec8e0ed529ec98a4e4d56"],
   ["test/fixtures/lock-window-moved.arch", "5178ac32070a056b37462b4169b3fbdbbb0ee9a94ca05221cc0c64cedf89dd99"],
@@ -134,7 +134,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/schedule-sheet.arch", "7894657cc6c6afff831d31be9a8658f9761f90c4ddfc4015c9b28571863fc780"],
   ["test/fixtures/section/marks.arch", "0a55c6743939e979763cac4a9c7c86e28632bc4c61fa276a5d556db5ab18e2d6"], // CV-F1 (was f3f86bd0): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["test/fixtures/shared-grid/shared-grid.arch", "13b94a1b78249062d101d078da9121be525e166f8a060fc375cd1a4f16b2b84f"],
-  ["test/fixtures/sheet-text/sheet-text.arch", "897cb42b47b9effa6c433b3f0a7871b1ff4ea3db1d4345f75a6d1cdd715002aa"],
+  ["test/fixtures/sheet-text/sheet-text.arch", "6e90bbeef29bb27b82ca1676df22387fe64df4e4c2354ca812f55ca39901fb2e"], // SR7.37 (was 897cb42b)
   ["test/fixtures/slab-clear/levels.arch", "336af3324635e877288d244c31dfbe9f9e7fcdeb6331288b6b835f5bca4c2c75"],
   ["test/fixtures/slab-clear/single.arch", "00da85f6d80aca8f775632ae1c7cc8bb39fcef4c2f24b98bebf83ce8c3a4580b"],
   ["test/fixtures/star30.arch", "13122e9c16dd36f442eea47840e1b03dde21108f0a31bcb7048cdd3c12134bf7"],
@@ -160,7 +160,7 @@ const BASELINE: [string, string][] = [
     "2c2f8ffee5c7cdd449877bb0b87dc69c6528411e02881c3763035a02302f9a5b",
   ],
   ["test/fixtures/wall-closure/open-ring.arch", "ebbd2dcc48dd56a52a05905298af969993da1a272d7ea8ee81322e234f8687c6"],
-  ["test/fixtures/window-kinds/window-kinds.arch", "b9512ce7a45888f93485eba1593409e4e9542fc62fae0bf7d4454839fd0f11d6"],
+  ["test/fixtures/window-kinds/window-kinds.arch", "966eed648670513cecbad5379ebbbca3f24ff17c17480ff6047d99a32b15b20d"], // SR7.37 (was b9512ce7)
   ["test/fixtures/zones-levels.arch", "21c4b504af358718519aea5578a13c3a441ea218c01732f688c8cafff5059d1c"],
   ["test/fixtures/zones-wings.arch", "392675a2abd9bc82b094fc768190979fabf814b22dbb8d4fbaf7de410570c35a"],
 ];

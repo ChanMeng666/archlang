@@ -92,17 +92,17 @@ const BASELINE: [string, string][] = [
   ["0d4ae229f5ad16397ba93dc0aa90d6fb0a7eab0cec0253bd43e619c3292e08b2", "examples/aquarium.arch"],
   ["07995653257dff5785f4fe210e3c4f6f9d6fc35165be2e5ae34df364079029dc", "examples/attached.arch"],
   ["852b984b3529a954fac698b22d66e70309182f98bc6ece734dfa91e1d31afd59", "examples/bungalow.arch"], // CV13 (was 074d5531): example source edited (chairs added); CV11-examples (was 0dd331e2): example source edited (hob landings added)
-  ["4d558795c0b345b3a9a1e5454bc476125983a63dee7d3227c0d3afe09b7ed3bd", "examples/classroom-block.arch"],
+  ["aea6fc4e8e7c69c56c38c7994422a859d3acb3ad66eba885a0a3684698aace96", "examples/classroom-block.arch"], // SR7.37 (was 4d558795)
   ["6a8b78ce84d10bea939f48f431d16e127cb95b982f473d33072889e110ff4788", "examples/clinic.arch"],
   ["cc77f2308915b861e69945ba1f2775b40e69bb263065f474a9ff3b64479aaccf", "examples/corner-cafe.arch"], // CV11-examples (was d669e11a): example source edited (hob landings added)
-  ["b55fd23fde68dba5d66702fae6d142d9f8092e3eb279154864cf655eeb3bbc22", "examples/courtyard-family.arch"], // CV11-examples (was 50c9cc31): example source edited (hob landings added)
+  ["b871999d726bbe0286f04308db36acca79acb809242889486f97f192ef4a5afb", "examples/courtyard-family.arch"], // SR7.37 (was b55fd23f); CV11-examples (was 50c9cc31): example source edited (hob landings added)
   ["127d39a345a7344c901ca9649b9daed29e8290751e0fa923a500d1cb4a467b91", "examples/courtyard-house.arch"], // CV13 (was 0f6dddac): example source edited (chairs added); CV11-examples (was 3ce3c72f): example source edited (hob landings added)
   ["4a8ce457e99e684bea8e6aa9f8e5aabf58236bfa324d26aaec88bad75eee62bd", "examples/furnished-flat.arch"], // CV11-examples (was cdb42b5c): example source edited (hob landings added)
   ["f3d86da1d7aed260f386efa6ca98b440c89ee7b2b84b0d0937401c72d7bb113e", "examples/gallery-l.arch"],
-  ["9ce809447f5ce4d321676829bb24f23bb221b25c505b570548ae50d5069b67c2", "examples/garden-house.arch"], // RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added)
+  ["c560a5604c1c90e684f00f6b03391732fdc02dffdb393c1498c982115d36217d", "examples/garden-house.arch"], // SR7.37 (was 9ce80944); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added)
   ["1fb5f10231e52641cec1db55060bd1de78c286dd93625b25cdda82b6697e2ba2", "examples/garden-loft.arch"], // CV13 (was e0ce8a5f): example source edited (chairs added); CV11-examples (was 2814a292): example source edited (hob landings added)
   ["752b391b72fa247a99b979b8e1f4fc6f7a6783316cd29ad0bea4447245b0e311", "examples/hexagon-pavilion.arch"], // CV13 (was 3078765c): example source edited (chairs added)
-  ["9cc9775a95a439a31710a65945c1ff55571f770a30fc730bdb5382d7d9741b70", "examples/hillside-villa.arch"], // RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added)
+  ["f1fb6151294e926a3f21abff9843439d438a80a8db0958c3101dcbdeccbd2ab9", "examples/hillside-villa.arch"], // SR7.37 (was 9cc9775a); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added)
   ["c6d20a240cb743fce6469aa6f2ac474345aaa8d07ab64b5e07b65e7f528eb838", "examples/imports.arch"], // CV11-examples (was 3aa7b2d5): example source edited (hob landings added)
   ["8d632bdf6842f39ba4b4a83c1f842fae1425b33bee154ca1d80e81da5de70c13", "examples/knob-flat.arch"], // CV11-examples (was 578ec755): example source edited (hob landings added)
   ["967ae840baad704b82377f7b9df43f6213843946b4e80b024523b594db1c028c", "examples/laneway-house.arch"], // CV13 (was 958934b4): example source edited (chairs added); CV11-examples (was 21f4d5bc): example source edited (hob landings added)
@@ -116,54 +116,54 @@ const BASELINE: [string, string][] = [
   ["bf1d425c9bf21d6ddb3e4757f53a1820f186cca67c3300c0a6ce8eb6b4e73713", "examples/museum.arch"],
   ["8c47e263f778993d69c2f85d07a24b3a62c0b96d9f17ccb5cd9ebf2af6fa0120", "examples/one-room.arch"],
   ["7cceeb1be4622a8b84e1625a124d31f44fdfc15cd5362c4f4f25fa67f5560989", "examples/parametric.arch"],
-  ["effc9993a4d8934d174965553534a4014e46c9bdac9a08a6cf11082d629a48d2", "examples/practice-office.arch"], // CV11-examples (was bf127fd8): example source edited (hob landings added)
+  ["c6d08be2802b2b9b4b43b78c44c0b4770f7a2904b2fb6839f241292f4ea5b072", "examples/practice-office.arch"], // SR7.37 (was effc9993); CV11-examples (was bf127fd8): example source edited (hob landings added)
   ["d5d56386669d0b113e260c6ba4f6e52da71c60aec342b5f32b3589595994f3eb", "examples/relational.arch"], // CV11-examples (was d99a898c): example source edited (hob landings added)
   ["b73fe28b897ef4159d7c62caafa0d13af7d7ddaa5435f7fde0d96a364bcced1d", "examples/remodel.arch"], // SR.15 (was 5fd914bb); CV13 (was f0f4a5aa): example source edited (chairs added); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
-  ["708332c1a3f4cf35989718277b996af6f718d2e5fb8bd3d2912d8f87f7d61a2a", "examples/sheet-notes.arch"],
-  ["615cc4221a463268c071f78caa67e477eac9fbe1a3217e017a33b4a1da6c999b", "examples/showcase/cafe-bakery.arch"], // SR2: new showcase file, measured on this tree
-  ["c2d865d0c015f0554605987cb111e9e217210a21b2ca35cd44e96106e20c84cd", "examples/showcase/city-apartment.arch"], // SR2: new showcase file, measured on this tree; folding_screen footprint was transposed (SR2b review) (was 6875ae3c)
-  ["62335792459799332f03a4a642db2196b6c309f843eea8aed671c33900123d49", "examples/showcase/courtyard-home.arch"], // SR2: new showcase file, measured on this tree
-  ["0dbfd66472cd836a1fdda41f7b241ad92db3fb6867463fa70e6f4fd8051cbdd0", "examples/showcase/drafting-sheets.arch"], // SR2: new showcase file, measured on this tree
+  ["a269821bf0a7a5da04e17b1294235417eaac4c9f5102beb2aee8e5e816bf6acb", "examples/sheet-notes.arch"], // SR7.37 (was 708332c1)
+  ["91b44de670c5d2e44ddc78ff1cfb67b159d4b420f15d596e073ffbc646e395d5", "examples/showcase/cafe-bakery.arch"], // SR7.37 (was 615cc422); SR2: new showcase file, measured on this tree
+  ["b95ca2ad499447f8cd4229c5035da610ea410d31a97138d67286e15101a7d72d", "examples/showcase/city-apartment.arch"], // SR7.37 (was c2d865d0); SR2: new showcase file, measured on this tree; folding_screen footprint was transposed (SR2b review) (was 6875ae3c)
+  ["ab2266207b62e28d3c68763215e19d8f7be32a338326c21052edf8515e9a15fd", "examples/showcase/courtyard-home.arch"], // SR7.37 (was 62335792); SR2: new showcase file, measured on this tree
+  ["cda2c1db5a3b08a56667dc17fe97f4b030b2e709f26c3909ffa3c5729fd85117", "examples/showcase/drafting-sheets.arch"], // SR7.37 (was 0dbfd664); SR2: new showcase file, measured on this tree
   [
-    "972da9f188e93a3873dbb336fb28f66e7c3e7a94691725f93b124d3cf7dfb18f",
+    "f543c26c65afd370c8d874452e0bdbf5fd31f42c4e7686b40d183d967d04db43", // SR7.37 (was 972da9f1)
     "examples/showcase/drafting-sheets.blueprint.arch",
   ], // SR2: new showcase file, measured on this tree
-  ["14904264e10ff3d891704368e00d36139a9f2ad8bd578aff553f90ccd77b999a", "examples/showcase/drafting-sheets.dark.arch"], // SR2: new showcase file, measured on this tree
+  ["9daccb9b773305e9a4542ad1c374c151dec64ca24ec4491b8d9f4bc5369195ee", "examples/showcase/drafting-sheets.dark.arch"], // SR7.37 (was 14904264); SR2: new showcase file, measured on this tree
   [
-    "a615094033b97f91e8926a178d81a7bd22145d8416125cd74c2898df9aaa2a61",
+    "fadda8d8089e43f72c79fd12fc473d5b5dcbe4c26647db595ee9159932d64f32", // SR7.37 (was a6150940)
     "examples/showcase/drafting-sheets.materials.arch",
   ], // SR2: new showcase file, measured on this tree
-  ["6b5cc3a2e382375da608df8297f1c032b5974485e9fcf5ea7254d49b761d36da", "examples/showcase/drafting-sheets.mono.arch"], // SR2: new showcase file, measured on this tree
+  ["19373861dcb8aff324b519bdb1d06af9ac29cc5664f6752d6247f47fdfc5d16e", "examples/showcase/drafting-sheets.mono.arch"], // SR7.37 (was 6b5cc3a2); SR2: new showcase file, measured on this tree
   [
-    "77b7a1fb513177d94a4254a8bd47d587ab04108d1abafa850367434fec12e391",
+    "e31449270d304a5d565787e22375475fc0aef588de5813d2643235ebbf91c7c6", // SR7.37 (was 77b7a1fb)
     "examples/showcase/drafting-sheets.presentation.arch",
   ], // SR2: new showcase file, measured on this tree
   [
-    "07fde79831a421402ae9d4b113f89348f3f2887ec541992f97844672f913749c",
+    "71f05b8c6d5e2754b4cb2446511e11e60a3a57617057e82d304d337daf64be2d", // SR7.37 (was 07fde798)
     "examples/showcase/drafting-sheets.rendered.arch",
   ], // SR2: new showcase file, measured on this tree
   [
-    "59bf4eba4aac48110bab20d002049618b3d18ba6858434f5e8d5ccb9e95d368b",
+    "221c37631073d97a6056661fdffba60ec83dd9b7f9fc4b28be44aaf59ac51892", // SR7.37 (was 59bf4eba)
     "examples/showcase/drafting-sheets.theme-from.arch",
   ], // SR2: new showcase file, measured on this tree
   [
-    "54a2233618927df5f59cb0dd409b1e650ec9044890141653ca5d69c5797e42b5",
+    "7291716bab92adde7eca253f672413cc270b728baf95985696b45a11b88c6d09", // SR7.37 (was 54a22336)
     "examples/showcase/drafting-sheets.theme-override.arch",
   ], // SR2: new showcase file, measured on this tree
   ["c73f0e2b0ee795f8d8d2c373cef9bcffbafe1a28aab91a5f783365c36698a3a5", "examples/showcase/first-room.arch"], // SR2: new showcase file, measured on this tree
-  ["1b20508695e6478a3d793c3cbbdc8022d1a27cacdbb1e8733b9db41c050b66ce", "examples/showcase/garden-cottage.arch"], // SR2: new showcase file, measured on this tree
-  ["f71aacc239a5bc518ea19e16c2152c3be59239bf96f73ae5248fa80fa23e3c75", "examples/showcase/garden-courtyard.arch"], // CV13 (was 54adc1b8): example source edited (chairs added)
-  ["66eda22a75cb375ac0fad76b76235e3ebc87b9cfaf0a53be18f498e73314fb5c", "examples/showcase/health-centre.arch"], // SR2: new showcase file, measured on this tree
-  ["cfb882a2b91650b6b702167034cc940e24ea464d0f97005cd78d580771bfd71f", "examples/showcase/kit-of-parts.arch"], // SR2: new showcase file, measured on this tree
-  ["cfb882a2b91650b6b702167034cc940e24ea464d0f97005cd78d580771bfd71f", "examples/showcase/kit-of-parts.inline.arch"], // SR2: new showcase file, measured on this tree
+  ["a36a967037c69f8f3422816296cd15723aefd4e0f658fa9b5f74145ec829e732", "examples/showcase/garden-cottage.arch"], // SR7.37 (was 1b205086); SR2: new showcase file, measured on this tree
+  ["976e324054cdbe08990bd3d88084fed1e51776f543732b6aaaff8b9295fec1cb", "examples/showcase/garden-courtyard.arch"], // SR7.37 (was f71aacc2); CV13 (was 54adc1b8): example source edited (chairs added)
+  ["bb2a882c460e9daf437e33f61671ce0c777413dd2df723816f032696dd9bf18f", "examples/showcase/health-centre.arch"], // SR7.37 (was 66eda22a); SR2: new showcase file, measured on this tree
+  ["7c8554731163137fc5441416bae2ab9df0e46967b54b74d18a601d91d8e1b531", "examples/showcase/kit-of-parts.arch"], // SR7.37 (was cfb882a2); SR2: new showcase file, measured on this tree
+  ["7c8554731163137fc5441416bae2ab9df0e46967b54b74d18a601d91d8e1b531", "examples/showcase/kit-of-parts.inline.arch"], // SR7.37 (was cfb882a2); SR2: new showcase file, measured on this tree
   ["3a82849517b2be87feaacf26f839adb6cc2a4ce37dc5ce0f48b50fc5be1b2dab", "examples/showcase/lib/bathrooms.arch"], // SR2: new showcase file, measured on this tree
   ["55be5f354a09b0b6515210be793da674401a7937cf007072e502e61516a5e0f6", "examples/showcase/lib/furniture-sets.arch"], // SR2: new showcase file, measured on this tree
   ["5e2a982bff2bf07b886814c479afddd7eca4ad23d2b138b0381a55bf12ca9165", "examples/showcase/lib/kitchens.arch"], // SR2: new showcase file, measured on this tree
-  ["757767d0a355bad7772aa51ddcbc9b2b7b5a9cc9fd4971a9adab244446709e4a", "examples/showcase/library-pavilion.arch"], // SR2: new showcase file, measured on this tree
-  ["536fdcf6fd8e0e3ea38760f0f87ef0fa0b6fd1722ab635b34fdb692a6f0d9273", "examples/showcase/renovation.arch"], // SR2: new showcase file, measured on this tree
-  ["739d0f7069c2196f9794157c2f06b6096cbc49f316c1de0d465aeb86aeb9467b", "examples/showcase/riverside-house.arch"], // SR2: new showcase file, measured on this tree
-  ["c02d25fed00368dbcc7b7eeec0a6eedc2db159b9fccabcf7d89921faf1917b48", "examples/showcase/row-houses.arch"], // SR2: new showcase file, measured on this tree; SR7.8 (was 24041f74 on main): example source edited, separate chairs drawn twice round dining_table (W_SEAT_DRAWN_TWICE, SR7.8): the four chairs round each ground-floor dining_table removed; the old source gives 24041f74 with the rule out of LINT_RULES and 105cf44f with it
-  ["fc41587cdf616279741ea4908a2581fba05ec0336480921c2293ba4be79e7568", "examples/showcase/studio-office.arch"], // SR2: new showcase file, measured on this tree
+  ["1f65f1e2dda6643309301c7fb3625689584f31fce09475161a9bb7c662f58812", "examples/showcase/library-pavilion.arch"], // SR7.37 (was 757767d0); SR2: new showcase file, measured on this tree
+  ["51c8eab3bb0bdd25db65cad5c7bcd8726f4e50a9714bfcfe255774e530ca4ef8", "examples/showcase/renovation.arch"], // SR7.37 (was 536fdcf6); SR2: new showcase file, measured on this tree
+  ["5e04ba55ce4b30530727a7b254fa7387fbabef3ff1534408705982f14a16714e", "examples/showcase/riverside-house.arch"], // SR7.37 (was 739d0f70); SR2: new showcase file, measured on this tree
+  ["53547bfce6988257131d17d2085cbdfba8f612aa71d9c7af0b2ac1c4463e0a78", "examples/showcase/row-houses.arch"], // SR7.37 (was c02d25fe); SR2: new showcase file, measured on this tree; SR7.8 (was 24041f74 on main): example source edited, separate chairs drawn twice round dining_table (W_SEAT_DRAWN_TWICE, SR7.8): the four chairs round each ground-floor dining_table removed; the old source gives 24041f74 with the rule out of LINT_RULES and 105cf44f with it
+  ["c5113b510e2da53b2a9f8b2aea8de9dd480fa7bc8da9361982435ee1d1c682ee", "examples/showcase/studio-office.arch"], // SR7.37 (was fc41587c); SR2: new showcase file, measured on this tree
   ["7a79226db298159035ea1ffb8786cc61f76eec040e3ae8683afd85d6b47c9163", "examples/studio.arch"], // CV11-examples (was b64f7234): example source edited (hob landings added)
   ["fa5792f32b7fce327dca317c0d470b52bc6f084a9e5f68905f73561b7079ce16", "examples/terrace-row.arch"], // CV08 (was 6667da00): example source edited (sofa turned to face the room); CV11-examples (was 3e8d6696): example source edited (hob landings added)
   ["edd65eb6b725687bb30a7c956132e01bc2b9c57d772afaa9c234745af332f8bf", "examples/themed.arch"],
