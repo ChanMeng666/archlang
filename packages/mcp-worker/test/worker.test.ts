@@ -114,10 +114,15 @@ describe("hosted MCP over Streamable HTTP", () => {
     expect([...KNOWN_TOOLS].sort()).toEqual([...hosted].sort());
   });
 
-  it("every hosted tool, read_me included, carries the stdio server's annotations", async () => {
+  it("every hosted tool, read_me included, carries the stdio server's annotations plus title", async () => {
     const stdio = new Map((await (await connect()).listTools()).tools.map((t) => [t.name, t.annotations]));
-    for (const t of (await rpc("tools/list")).tools as Array<{ name: string; annotations?: unknown }>) {
-      expect(t.annotations, t.name).toEqual(TOOL_ANNOTATIONS);
+    for (const t of (await rpc("tools/list")).tools as Array<{
+      name: string;
+      title?: string;
+      annotations?: Record<string, unknown>;
+    }>) {
+      expect(t.annotations, t.name).toMatchObject(TOOL_ANNOTATIONS);
+      expect(t.annotations?.title, t.name).toBe(t.title);
       if (t.name !== "read_me") expect(t.annotations, t.name).toEqual(stdio.get(t.name));
     }
   });
