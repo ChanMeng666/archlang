@@ -20,7 +20,7 @@ var isSafeLink = (value) => {
   const v = Array.from(value).filter((c) => c.charCodeAt(0) > 32).join("").toLowerCase();
   return v === "" || v.startsWith("#") || /^(https?|mailto):/.test(v) || !/^[a-z][a-z0-9+.-]*:/.test(v);
 };
-var COMPILER_TAGS = "svg|g|defs|desc|title|text|tspan|path|rect|line|circle|pattern|polygon";
+var COMPILER_TAGS = "svg|g|defs|desc|title|text|tspan|path|rect|line|circle|pattern|polygon|mask";
 var FOREIGN_TAG = new RegExp(`<(?!/?(?:${COMPILER_TAGS})[\\s/>])`);
 var SVG_XMLNS = /\sxmlns="http:\/\/www\.w3\.org\/2000\/svg"|\sxmlns:inkscape="http:\/\/www\.inkscape\.org\/namespaces\/inkscape"/g;
 var SVG_OPEN = `<svg xmlns="http://www.w3.org/2000/svg"`;

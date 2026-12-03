@@ -54,7 +54,7 @@ const isSafeLink = (value: string): boolean => {
 };
 
 /** The tags the compiler writes. */
-const COMPILER_TAGS = "svg|g|defs|desc|title|text|tspan|path|rect|line|circle|pattern|polygon";
+const COMPILER_TAGS = "svg|g|defs|desc|title|text|tspan|path|rect|line|circle|pattern|polygon|mask";
 const FOREIGN_TAG = new RegExp(`<(?!/?(?:${COMPILER_TAGS})[\\s/>])`);
 /** The two namespace declarations the compiler writes (the SVG one, and Inkscape's for layer names). */
 const SVG_XMLNS =
