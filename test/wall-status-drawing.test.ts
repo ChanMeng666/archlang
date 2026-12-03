@@ -112,7 +112,6 @@ suite("a demolished wall is drawn dashed, beneath the standing walls", () => {
     expect(path).toBeDefined();
     expect(compile(STANDING()).svg).not.toContain("stroke-dasharray");
   });
-
 });
 
 /** The signed area of a fill region's loops (holes run the other way, so they subtract). */
@@ -143,8 +142,12 @@ suite("a new wall is drawn solid in the wall pen (SR7.32)", () => {
     expect(fresh!.paint).toEqual({ fill: sc.theme.wallStroke, fillRule: "nonzero" });
     expect(fresh!.prim).toMatchObject({ t: "hatch", material: "none", scale: 1, angle: 0 });
     // The partition's own band, stopped at the shell's inner faces (the 200 mm shell is thicker).
-    const xs = fillRegion(fresh!).flat().map((p) => p.x);
-    const ys = fillRegion(fresh!).flat().map((p) => p.y);
+    const xs = fillRegion(fresh!)
+      .flat()
+      .map((p) => p.x);
+    const ys = fillRegion(fresh!)
+      .flat()
+      .map((p) => p.y);
     expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]).toEqual([3950, 4050, 100, 4900]);
     // The outline is the one a wall with no status draws, and the two fills tile its solid: no
     // seam, nothing painted twice.
@@ -175,13 +178,15 @@ suite("a new wall is drawn solid in the wall pen (SR7.32)", () => {
     const sc = compile(src).scene!;
     const fresh = sc.nodes.filter((n) => n.layer === "wallFill" && n.paint.fill === sc.theme.wallStroke);
     expect(fresh).toHaveLength(1);
-    const xs = fillRegion(fresh[0]!).flat().map((p) => p.x);
+    const xs = fillRegion(fresh[0]!)
+      .flat()
+      .map((p) => p.x);
     // From the shell's inner face (x 100) to the partition's near face (x 3950): the existing
     // partition is whole through the T, and no existing poché is painted over.
     expect([Math.min(...xs), Math.max(...xs)]).toEqual([100, 3950]);
     const part = sc.nodes.filter((n) => n.layer === "wallFill" && n.paint.fill === "url(#poche)");
-    const crossesT = fillRegion(part[0]!).some((loop) =>
-      loop.some((p) => p.x === 4050 && p.y < 2450) && loop.some((p) => p.x === 4050 && p.y > 2550),
+    const crossesT = fillRegion(part[0]!).some(
+      (loop) => loop.some((p) => p.x === 4050 && p.y < 2450) && loop.some((p) => p.x === 4050 && p.y > 2550),
     );
     expect(crossesT).toBe(true);
   });
