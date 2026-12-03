@@ -14,6 +14,8 @@
 import { compile } from "./compiler.js";
 import { embedCompileOptions, embedRenders, hashParam, isEditable, renderDecision } from "./embed-params.js";
 import { createPanZoom } from "./pan-zoom.js";
+import { worldFor } from "./lib-world.js";
+import { libFilesFor, libFilesNow } from "./libs.js";
 import { LINK_TOO_LARGE_NOTICE, readShared, shareIdFromHash } from "./share.js";
 import { createSharedNotice, SHARED_PLAN_NOTICE_SHORT, shouldShowSharedNotice } from "./shared-notice.js";
 // The fallback plan for a hash-less embed: the canonical smallest complete plan,
@@ -56,7 +58,8 @@ const renders = embedRenders(() => import("./error-card.js"));
 
 function render(source: string, refit: boolean): void {
   const at = renders.begin();
-  const { svg, errors, diagnostics } = compile(source, opts);
+  // A plan that imports reads the playground's bundled library modules (libs.ts, card SR8.2).
+  const { svg, errors, diagnostics } = compile(source, { ...opts, ...worldFor(source) });
   const decision = renderDecision(hasGoodRender, errors);
   hasGoodRender = decision.hasGoodRender;
   if (decision.error !== null) {
@@ -78,6 +81,28 @@ function render(source: string, refit: boolean): void {
     },
     () => {},
   );
+}
+
+/** The newest render asked for: a wait for the library modules never draws over a newer one. */
+let asked = 0;
+
+/**
+ * `render`, once the bundled library modules a source that may `import` reads have loaded (libs.ts,
+ * card SR8.2); at once for any other source, or once they are in. A load that fails renders
+ * without them (each import is then the core's `E_IMPORT_NOT_FOUND`).
+ */
+function renderWhenReady(source: string, refit: boolean): void {
+  const mine = ++asked;
+  const pending = libFilesNow(source) ? undefined : libFilesFor(source);
+  if (!pending) {
+    render(source, refit);
+    return;
+  }
+  void pending
+    .catch(() => undefined)
+    .then(() => {
+      if (mine === asked) render(source, refit);
+    });
 }
 
 toolbar?.addEventListener("click", (e) => {
@@ -121,10 +146,10 @@ async function init() {
     let debounce: ReturnType<typeof setTimeout>;
     textarea.addEventListener("input", () => {
       clearTimeout(debounce);
-      debounce = setTimeout(() => render(textarea.value, false), 200);
+      debounce = setTimeout(() => renderWhenReady(textarea.value, false), 200);
     });
   }
-  render(source, true);
+  renderWhenReady(source, true);
   requestAnimationFrame(() => pz.fit());
 }
 

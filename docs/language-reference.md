@@ -687,6 +687,12 @@ still imports. Only a `.arch` file of at most
 [`E_IMPORT_PARSE`](error-codes.md#e_import_parse), which gives the module's own error code and
 `<path>:<line>:<col>` but none of its text; `archlang lint` on the module shows the error in full.
 The playground, the MCP servers and `compile()` with a virtual World read no files at all.
+The playground carries one fixed library, the modules of `examples/showcase/lib/` as
+`lib/<file>.arch`, so a plan opened there,
+from its gallery, the editor or a shared link, that imports `"lib/bathrooms.arch"` reads that copy,
+whatever file of that name sat beside it when the link was made. Any other path is
+[`E_IMPORT_NOT_FOUND`](error-codes.md#e_import_not_found). `archlang link` compiles a link against
+the same library, and names an imported module that differs from the playground's copy.
 
 #### A module keeps its own `let`s
 

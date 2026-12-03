@@ -7,6 +7,7 @@
  */
 import { describe, diagnosticToJson, type FinishResult, type Scene } from "archlang";
 import { compile } from "./compiler.js";
+import { worldFor } from "./lib-world.js";
 import { escapeHtml } from "./escape.js";
 import { embedSnippets, exampleImageUrl } from "./embed-snippets.js";
 import { exampleNameFor } from "./examples.js";
@@ -187,7 +188,8 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
 
   /** {@link runFinish}'s apply, synchronous: `src` is the source as it is now. */
   function finishNow(core: ActionsCore, src: string, reissue: boolean) {
-    const result = core.finish(src, reissue ? { reissue: true } : {});
+    // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
+    const result = core.finish(src, reissue ? { reissue: true, ...worldFor(src) } : worldFor(src));
     const n = result.changes.length;
     const m = declined(result).length;
     if (result.changed) loadSource(result.source, false);
@@ -314,8 +316,10 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   /** The full paste-ready prompt (source + facts + diagnostics) for the current plan. */
   function llmPrompt(): string {
     const source = getSource();
-    const facts = describe(source);
-    const { diagnostics } = compile(source);
+    // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
+    const world = worldFor(source);
+    const facts = describe(source, world);
+    const { diagnostics } = compile(source, world);
     return buildLlmPrompt({
       source,
       facts,
@@ -476,7 +480,8 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
       .join("");
     // The notes may say "rerun with --reissue", a CLI flag. Offer it here when — and only
     // when — reissuing would actually change the sheet (`paper`/`scale`, nothing else).
-    const canReissue = asked.length > 0 && core.finish(getSource(), { reissue: true }).changed;
+    const now = getSource();
+    const canReissue = asked.length > 0 && core.finish(now, { reissue: true, ...worldFor(now) }).changed;
     const n = result.changes.length;
     panel.innerHTML =
       `<div class="repair-head"><strong>Finish — ${n} change${n === 1 ? "" : "s"}` +
@@ -633,7 +638,8 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
       throw err;
     }
     const [plan3d, writer] = mods;
-    const adapted = plan3d.adapt3d(getSource());
+    const source = getSource();
+    const adapted = plan3d.adapt3d(source, worldFor(source).world);
     if (!adapted.ok) throw new Error(`no 3D preview: ${adapted.refusal.message}`);
     await writer.downloadGlb(plan3d.mesh3d(adapted.scene));
   }

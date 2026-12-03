@@ -166,6 +166,37 @@ test.describe("plan gallery", () => {
     await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#z=[A-Za-z0-9_-]+$/);
   });
 
+  // Card SR8.2 (SR7.41): a plan that `import`s its parts from examples/showcase/lib/ compiles here,
+  // against the library the playground bundles (src/libs.ts), from a pick and from a shared link.
+  test("kit-of-parts, which imports its parts, opens and draws its rooms, from a pick and from its link", async ({
+    page,
+  }) => {
+    const label = ROWS.find((r) => r.name === "kit-of-parts")!.label;
+    const libRequests: string[] = [];
+    page.on("request", (r) => {
+      if (/\/assets\/bundled-libs-[\w-]+\.js$/.test(r.url())) libRequests.push(r.url());
+    });
+    await page.goto("/");
+    await waitForPlan(page);
+    // A visit that opens no such plan never loads the library.
+    expect(libRequests).toEqual([]);
+    await pickPlan(page, label);
+    await expectPlanNamed(page, label);
+    const drawn = page.locator(".pz-stage svg");
+    await expect(drawn.locator('[data-arch-kind="room"]').first()).toBeAttached();
+    expect(await drawn.locator('[data-arch-kind="room"]').count()).toBeGreaterThan(5);
+    // The parts placed from the library are drawn too.
+    expect(await drawn.locator('[data-arch-kind="furniture"]').count()).toBeGreaterThan(0);
+    await expect(page.locator("#status")).not.toHaveClass(/\berr\b/);
+    expect(libRequests.length).toBeGreaterThan(0);
+    // The same source in a `#z=` link: the bundled library again, no error.
+    const source = readFileSync(new URL("../../examples/showcase/kit-of-parts.arch", import.meta.url), "utf8");
+    await page.goto(`/${await shareHash(source.replace(/\r\n?/g, "\n"))}`);
+    await waitForPlan(page);
+    expect(await page.locator('.pz-stage svg [data-arch-kind="room"]').count()).toBeGreaterThan(5);
+    await expect(page.locator("#status")).not.toHaveClass(/\berr\b/);
+  });
+
   test("a modified click keeps the link's own meaning: a new tab, nothing changed here", async ({ page, context }) => {
     await page.goto("/");
     await waitForPlan(page);

@@ -19,5 +19,6 @@ export {
   compileWithoutErrorCard as compile,
   describe,
   describeLevel,
+  makeVirtualWorld,
   THEMES,
 } from "archlang/compile-path";

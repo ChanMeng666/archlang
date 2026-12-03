@@ -21,6 +21,8 @@ import {
 // `lint` through its door (card 3.19b), whose chunk the compile worker imports by `LINT_URL` for
 // the editor's requests: the page fetches it with edit mode, before the editor's first request.
 import { lint, LINT_URL } from "./lint-core.js";
+// A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
+import { worldFor } from "./lib-world.js";
 import { isolateHistory } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { createEditor } from "./editor-setup.js";
@@ -209,7 +211,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   // insert one (ADR 0005 — facts and options, not an invisible architect).
   suggestBtn?.addEventListener("click", () => {
     if (!suggestPanel) return;
-    renderSuggest(suggestPanel, suggestTopology(currentSource()));
+    renderSuggest(suggestPanel, suggestTopology(currentSource(), worldFor(currentSource())));
   });
   suggestPanel?.addEventListener("click", (e) => {
     const btn = (e.target as Element | null)?.closest<HTMLElement>(".sug-insert");
@@ -222,18 +224,20 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     // the insert is refused.
     const src = currentSource();
     const level = btn?.dataset.level === undefined ? undefined : Number(btn.dataset.level);
-    const now = suggestTopology(src).find((s) => s.level === level && s.candidates.some((c) => c.insertText === stmt));
+    const now = suggestTopology(src, worldFor(src)).find(
+      (s) => s.level === level && s.candidates.some((c) => c.insertText === stmt),
+    );
     const close = now?.insertAt ?? (level === undefined && now ? src.lastIndexOf("}") : -1);
     if (!now || close < 0 || src[close] !== "}") {
       // The suggestions on screen are of an older plan: draw this plan's, then say so.
-      if (suggestPanel) renderSuggest(suggestPanel, suggestTopology(src));
+      if (suggestPanel) renderSuggest(suggestPanel, suggestTopology(src, worldFor(src)));
       flash("The plan changed — suggestions updated");
       return;
     }
     const next = `${src.slice(0, close)}  ${stmt}\n${src.slice(close)}`;
     loadSource(next, false);
     // The suggestions are the plan's, so they are drawn again for the plan the insert made.
-    if (suggestPanel) renderSuggest(suggestPanel, suggestTopology(next));
+    if (suggestPanel) renderSuggest(suggestPanel, suggestTopology(next, worldFor(next)));
     flash(undoable("Statement inserted"));
   });
 
@@ -243,7 +247,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   let intentTouched = false;
   const briefFor = (src: string): string => {
     try {
-      return briefFromPlan(describe(src));
+      return briefFromPlan(describe(src, worldFor(src)));
     } catch {
       return STARTER_INTENT;
     }
@@ -337,7 +341,9 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       const lintDiags = !ok
         ? []
         : (given ??
-          lint(source, { profile: lintProfileSelect.value, noCache: true } as LintOptions & { noCache?: boolean }));
+          lint(source, { profile: lintProfileSelect.value, noCache: true, ...worldFor(source) } as LintOptions & {
+            noCache?: boolean;
+          }));
       // `repair` only corrects furniture-placement faults — offer it exactly when one
       // is present (ADR 0006: an explicit, reviewable transform, never auto-applied).
       const repairable = lintDiags.some((d) => /FURNITURE|FIXTURE|DOORWAY|SWING/.test(d.code ?? ""));

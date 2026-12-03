@@ -123,9 +123,11 @@ _A three-bedroom flat assembled from a library of parts._
 
 In the repository the plan imports its bathrooms, kitchen and furniture sets by name from
 [`examples/showcase/lib/`](https://github.com/chanmeng666/archlang/tree/main/examples/showcase/lib).
-A page compiles without a file system, so the widget and the playground open
-`kit-of-parts.inline.arch`, the same plan with those components pasted in, which draws the same
-sheet.
+This page compiles without a file system, so its widget opens `kit-of-parts.inline.arch`, the
+same plan with those components pasted in, which draws the same sheet. The playground opens
+`kit-of-parts.arch` itself: it carries its own copy of `lib/`, and any plan opened there,
+a shared link included, that imports `lib/bathrooms.arch`, `lib/kitchens.arch` or
+`lib/furniture-sets.arch` reads that copy.
 
 <ArchLive :src="EXAMPLES['kit-of-parts']" page="kit-of-parts" :rows="20" />
 

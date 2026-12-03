@@ -36,7 +36,9 @@ export const CONSTRUCTS = [
     (f) => f.plan.accTitle !== undefined || f.plan.accDescr !== undefined,
   ],
   ["let", "Bindings (let)", "bindings-—-let", (f) => f.kinds.has("let")],
-  ["component", "Components", "components", (f) => f.components > 0],
+  // A component this file declares, or one it imports (`import "lib/x.arch": name`, card SR8.2):
+  // the reference's Components section covers both.
+  ["component", "Components", "components", (f) => f.components > 0 || (f.plan.imports?.length ?? 0) > 0],
   ["place", "Placing instances (place)", "placing-instances-—-place-v1-22", (f) => f.kinds.has("place")],
   [
     "control",

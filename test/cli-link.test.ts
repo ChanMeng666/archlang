@@ -19,13 +19,15 @@
  */
 
 import { exampleNames } from "./helpers/corpus.js";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { b64urlToBytes, hasEditFlag, srcFromHash } from "../playground/src/share.js";
-import { planLinks } from "../src/cli/link.js";
+import { PLAYGROUND_LIB_DIR, planLinks, playgroundLibs } from "../src/cli/link.js";
 import { decodePlanHash, encodePlanHash, PLAYGROUND_EDIT_FLAG, PLAYGROUND_ORIGIN } from "../src/cli/share-codec.mjs";
 import { runArch } from "./helpers/cli.js";
+import { withTmpDir } from "./helpers/tmp.js";
 
 interface Run {
   status: number | null;
@@ -172,6 +174,83 @@ describe("archlang link", () => {
     expect(r.status).toBe(0);
     expect(r.stdout).toBe(`${planLinks(BROKEN).playground}\n`);
     expect(r.stderr).toBe("");
+  });
+
+  // Card SR8.2: the playground serves `import "lib/<file>.arch"` from the library it bundles
+  // (examples/showcase/lib), so the link compiles against the same files and nothing else.
+  it("a plan that imports the playground's bundled library links clean", async () => {
+    const r = await run(["link", "examples/showcase/kit-of-parts.arch", "--json"]);
+    expect(r.status).toBe(0);
+    expect(r.stderr).toBe("");
+    const source = readFileSync("examples/showcase/kit-of-parts.arch", "utf8");
+    expect(JSON.parse(r.stdout)).toEqual({ ok: true, ...planLinks(source) });
+  });
+
+  it("an import the playground does not bundle still warns E_IMPORT_NOT_FOUND", async () => {
+    // examples/imports.arch imports examples/lib/, which sits beside it but is no playground module.
+    const r = await run(["link", "examples/imports.arch"]);
+    expect(r.status).toBe(0);
+    expect(r.stderr).toMatch(
+      /^warning: examples\/imports\.arch does not compile \(\d+ errors?, first E_IMPORT_NOT_FOUND at 9:3\);/,
+    );
+    const typed = 'plan "T" {\n  units mm\n  import "lib/nope.arch": x\n}\n';
+    const t = await run(["link", "-"], typed);
+    expect(t.stderr).toMatch(/^warning: stdin does not compile \(1 error, first E_IMPORT_NOT_FOUND at 3:3\);/);
+  });
+
+  it("a bundled module that differs from the one beside the plan is named: the link draws the bundled one", async () => {
+    const kit = readFileSync("examples/showcase/kit-of-parts.arch", "utf8");
+    await withTmpDir(async (dir) => {
+      mkdirSync(join(dir, "lib"));
+      for (const f of readdirSync("examples/showcase/lib"))
+        copyFileSync(join("examples/showcase/lib", f), join(dir, "lib", f));
+      writeFileSync(join(dir, "kit.arch"), kit);
+      // The same modules beside it: nothing to say.
+      const same = await run(["link", join(dir, "kit.arch")]);
+      expect(same.stderr).toBe("");
+      // An edited bathroom: the link still compiles (against the bundle), and says whose it draws.
+      const bath = join(dir, "lib", "bathrooms.arch");
+      writeFileSync(bath, `${readFileSync(bath, "utf8")}\n# edited\n`);
+      const r = await run(["link", join(dir, "kit.arch"), "--json"]);
+      expect(r.status).toBe(0);
+      expect(JSON.parse(r.stdout).ok).toBe(true);
+      expect(r.stderr).toBe(
+        `warning: ${join(dir, "kit.arch")} imports "lib/bathrooms.arch", which the link opens with the playground's own copy, not this one\n`,
+      );
+      expect((await run(["link", join(dir, "kit.arch"), "--quiet"])).stderr).toBe("");
+    });
+  });
+
+  // Review of #1131: the bundler decides where `playgroundLibs` lands (a shared dist/chunk-*.js in
+  // the build), so it finds the package root by name, from wherever its module sits.
+  it("playgroundLibs finds the package root by its name from any depth, and says null without it", async () => {
+    const here = playgroundLibs();
+    expect(here).not.toBeNull();
+    expect(Object.keys(here!)).toEqual(
+      readdirSync(PLAYGROUND_LIB_DIR)
+        .filter((f) => f.endsWith(".arch"))
+        .sort()
+        .map((f) => `lib/${f}`),
+    );
+    for (const at of ["dist/chunk-ABC.js", "dist/cli/link.js", "src/cli/link.ts"])
+      expect(playgroundLibs(pathToFileURL(resolve(at)).href), at).toEqual(here);
+    await withTmpDir(async (dir) => {
+      // An install: node_modules/@chanmeng666/archlang under a project whose own package.json is another's.
+      writeFileSync(join(dir, "package.json"), '{"name":"someone-elses-app"}');
+      const pkg = join(dir, "node_modules", "@chanmeng666", "archlang");
+      mkdirSync(join(pkg, PLAYGROUND_LIB_DIR), { recursive: true });
+      writeFileSync(join(pkg, "package.json"), '{"name":"@chanmeng666/archlang"}');
+      writeFileSync(join(pkg, PLAYGROUND_LIB_DIR, "a.arch"), "A");
+      writeFileSync(join(pkg, PLAYGROUND_LIB_DIR, "notes.txt"), "not a module");
+      for (const at of ["dist/chunk-XYZ.js", "dist/cli/link.js", "dist/cli.js"])
+        expect(playgroundLibs(pathToFileURL(join(pkg, at)).href), at).toEqual({ "lib/a.arch": "A" });
+      // Outside the package, or a package without the library: null, never another package's files.
+      expect(playgroundLibs(pathToFileURL(join(dir, "dist", "chunk-XYZ.js")).href)).toBeNull();
+      const bare = join(dir, "node_modules", "@chanmeng666", "bare");
+      mkdirSync(join(bare, "dist"), { recursive: true });
+      writeFileSync(join(bare, "package.json"), '{"name":"@chanmeng666/archlang"}');
+      expect(playgroundLibs(pathToFileURL(join(bare, "dist", "chunk-XYZ.js")).href)).toBeNull();
+    });
   });
 
   it("a missing file is an IO error, and no input or an undeclared flag is bad usage", async () => {

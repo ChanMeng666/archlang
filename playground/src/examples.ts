@@ -374,32 +374,30 @@ const EXAMPLE_ROWS = [
  * first pick of its plan loads ({@link exampleSource}), never this module: the example sources
  * ride the first use's path (actions.ts imports this module), whose budget
  * (`e2e/startup-chunks.baseline.json`, firstUsePathBudget) has room for none of them, and a
- * visit that never opens one should not pay for it. `kit-of-parts` is its import-free twin
- * (`kit-of-parts.inline.arch`): the playground compiles with no World, so an `import` cannot
- * resolve here (`test/showcase-coverage.test.ts` holds the twin to the same drawing).
+ * visit that never opens one should not pay for it.
  *
  * Every `examples/showcase/*.arch`, read from the directory (Vite's `import.meta.glob`, one lazy
- * chunk per file), never a hand list. `lib/` is not matched: its modules are no plans.
+ * chunk per file), never a hand list. `lib/` is not matched: its modules are no plans, and the
+ * library modules a plan imports load with it (libs.ts, card SR8.2). Nor is an import-free twin
+ * (`<name>.inline.arch`, example-rows.mjs `TWIN_SUFFIX`): the playground compiles a plan's own file,
+ * `import`s and all, against the bundled library (`kit-of-parts.arch`, card SR8.2); the twin is
+ * for the hosts that have no World (the docs site, example-rows.mjs `standaloneFile`).
  */
-const SHOWCASE_FILES = import.meta.glob<string>("../../examples/showcase/*.arch", { query: "?raw", import: "default" });
+const SHOWCASE_FILES = import.meta.glob<string>(
+  ["../../examples/showcase/*.arch", "!../../examples/showcase/*.inline.arch"],
+  { query: "?raw", import: "default" },
+);
+
+/** Basename -> its source loader: the plan's own file, as the static pages publish it (gen-static.mjs). */
+const LAZY_SOURCES: Record<string, () => Promise<string>> = Object.fromEntries(
+  Object.entries(SHOWCASE_FILES).map(([path, load]) => [path.slice(path.lastIndexOf("/") + 1, -".arch".length), load]),
+);
 
 /**
- * Basename -> its source loader, the rule `playground/scripts/example-rows.mjs` (`standaloneFile`)
- * gives the static pages: a plan with an import-free twin (`<name>.inline.arch`) loads the twin.
+ * The bundled library modules for compiling a source that may `import` (libs.ts, card SR8.2):
+ * main.ts hands it to the compile client, which loads them before such a render.
  */
-const LAZY_SOURCES: Record<string, () => Promise<string>> = (() => {
-  const byName = new Map(
-    Object.entries(SHOWCASE_FILES).map(([path, load]) => [
-      path.slice(path.lastIndexOf("/") + 1, -".arch".length),
-      load,
-    ]),
-  );
-  const out: Record<string, () => Promise<string>> = {};
-  for (const [name, load] of byName) {
-    if (!name.endsWith(".inline")) out[name] = byName.get(`${name}.inline`) ?? load;
-  }
-  return out;
-})();
+export { libFilesFor } from "./libs.js";
 
 /** The showcase sources loaded so far, by basename: an unedited one is then an example word for word. */
 const LOADED: Record<string, string> = {};

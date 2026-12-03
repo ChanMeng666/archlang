@@ -31,10 +31,37 @@ export const SHOWCASE_DIR = "examples/showcase";
 
 /**
  * `<name>.inline.arch` beside `<name>.arch` is that plan's import-free twin: the same drawing with
- * its `import`ed components pasted in, which is what a host without a World (the playground, the
- * docs widgets, a `#z=` link) compiles. `test/showcase-coverage.test.ts` holds the twin to that.
+ * its `import`ed components pasted in, which is what a host without a World (the docs site's
+ * /examples page, its widgets and its `#z=` links) compiles. `test/showcase-coverage.test.ts` holds
+ * the twin to that. The playground has a World (card SR8.2), so it compiles the plan's own file.
  */
 export const TWIN_SUFFIX = ".inline";
+
+/**
+ * The showcase's component library: the modules its plans `import` as `lib/<file>.arch`, which
+ * the playground bundles and serves to every `import` it compiles (playground/src/libs.ts, card
+ * SR8.2) and `archlang link` compiles links against (src/cli/link.ts `playgroundLibs`).
+ */
+export const SHOWCASE_LIB_DIR = `${SHOWCASE_DIR}/lib`;
+
+/**
+ * The playground's World's files for the checkout at `repo`: every `.arch` file of
+ * {@link SHOWCASE_LIB_DIR} keyed `lib/<file>.arch`, in name order (playground/src/bundled-libs.ts).
+ *
+ * @param {string} repo
+ * @returns {Record<string, string>}
+ */
+export function playgroundLibs(repo) {
+  const dir = join(repo, SHOWCASE_LIB_DIR);
+  /** @type {Record<string, string>} */
+  const files = {};
+  for (const f of readdirSync(dir)
+    .filter((n) => n.endsWith(".arch"))
+    .sort()) {
+    files[`lib/${f}`] = readFileSync(join(dir, f), "utf8");
+  }
+  return files;
+}
 
 /** A dotted basename (`drafting-sheets.mono`) is a variant of the plan named before its first dot. */
 export const isVariant = (name) => name.includes(".");
@@ -81,7 +108,8 @@ export function exampleFile(repo, name) {
 
 /**
  * The file a host without a World compiles for the plan `name`: its import-free twin when it has
- * one ({@link TWIN_SUFFIX}), else {@link exampleFile}.
+ * one ({@link TWIN_SUFFIX}), else {@link exampleFile}. The playground's own surfaces (its gallery,
+ * its static pages and their `#z=` links) compile {@link exampleFile} against {@link playgroundLibs}.
  *
  * @param {string} repo
  * @param {string} name
