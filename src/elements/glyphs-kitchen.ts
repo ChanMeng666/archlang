@@ -424,13 +424,16 @@ export function drawDishwasher(r: Rect, g: GlyphCtx): SceneNode[] {
  * neither wall-requiring nor directional, so it still derives no rotation and still never
  * trips `W_FIXTURE_BACK_TO_ROOM` — pinned by `test/fixture-orientation.test.ts`.
  *
+ * The fitting it draws is a kitchen's sink or hob, so the lint credits it as one
+ * ({@link islandFitting}, read by `W_ROOM_MISSING_DEFINING` through `drawnFittings`).
+ *
  * Prim count: 11 (long), 6 (compact).
  */
 export function drawIsland(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
   g.path(roundedRectPath(r, s * 0.015), g.body);
   across(g, r, r.y + r.h * 0.76);
-  if (r.w * 10 >= r.h * 18) {
+  if (islandFitting(r) === "stove") {
     const ah = r.h * 0.6;
     const plate: Rect = { x: r.x + r.w * 0.06, y: r.y + r.h * 0.08, w: Math.min(r.w * 0.34, ah * 1.15), h: ah };
     g.path(roundedRectPath(plate, s * 0.02), "none", "extraThin");
@@ -441,6 +444,16 @@ export function drawIsland(r: Rect, g: GlyphCtx): SceneNode[] {
     tap(g, { x: bowl.x + bowl.w / 2, y: r.y + r.h * 0.1 }, s * 0.03, bowl.y + bowl.h * 0.15);
   }
   return g.nodes;
+}
+
+/**
+ * The kitchen family whose fitting {@link drawIsland} draws into an island of footprint `r` (the
+ * frame the symbol is drawn in, before its turn): a hob (`stove`) on a long island, aspect 1.8 or
+ * over (`r.w * 10 >= r.h * 18`), else a sink (`kitchen_sink`). The one predicate the drawing and
+ * the lint's reading of it share, so the two cannot disagree.
+ */
+export function islandFitting(r: { w: number; h: number }): "stove" | "kitchen_sink" {
+  return r.w * 10 >= r.h * 18 ? "stove" : "kitchen_sink";
 }
 
 /**
@@ -740,18 +753,27 @@ export function drawMicrowave(r: Rect, g: GlyphCtx): SceneNode[] {
  * Mirror-symmetric about the centre line. Prim count: `2 + stools`, at most 10.
  */
 export function drawBarCounter(r: Rect, g: GlyphCtx): SceneNode[] {
-  const s = shortSide(r);
   const top: Rect = { x: r.x, y: r.y, w: r.w, h: r.h * 0.62 };
   g.poly(rectPoly(top), g.body);
   across(g, r, r.y + r.h * 0.42);
+  for (const st of barStools(r)) g.dot(st.c, st.r, g.basin, "thin");
+  return g.nodes;
+}
 
+/**
+ * The stools {@link drawBarCounter} draws at footprint `r`, in draw order, each its seat disc's
+ * centre and radius, from the footprint alone: the drawer draws them and `W_SEAT_DRAWN_TWICE`
+ * reads them (`familySeats`, a stool sat at facing the top, its sitter's back to the front), one
+ * layout.
+ */
+export function barStools(r: Rect): { c: Point; r: number }[] {
+  const s = shortSide(r);
   const stools = Math.round(clamp((r.w / r.h) * 1.2, 1, 8));
   const seat = Math.min(s * 0.14, (r.w * 0.4) / stools);
   const cy = r.y + r.h - s * 0.2;
-  for (let k = 0; k < stools; k++) {
-    g.dot({ x: r.x + (r.w * (k + 0.5)) / stools, y: cy }, seat, g.basin, "thin");
-  }
-  return g.nodes;
+  const out: { c: Point; r: number }[] = [];
+  for (let k = 0; k < stools; k++) out.push({ c: { x: r.x + (r.w * (k + 0.5)) / stools, y: cy }, r: seat });
+  return out;
 }
 
 // ---------------------------------------------------------------------------

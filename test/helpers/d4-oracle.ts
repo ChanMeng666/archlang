@@ -491,6 +491,9 @@ export const RULE_CLASS: Readonly<Record<string, RuleClass>> = {
   // RM9.6 (CV16): which doors lead outside, onto which balcony, and which room each connector joins,
   // read off the door graph and the shapes turned or mirrored together; no compass, no sheet.
   "corridor-drawn-inside": "invariant",
+  // SR7.8: a separate seat's footprint against the seats another piece's symbol draws, each built in
+  // the symbol's frame and carried by the piece's own turn and mirror; no compass, no sheet.
+  "seat-drawn-twice": "invariant",
 };
 
 /**

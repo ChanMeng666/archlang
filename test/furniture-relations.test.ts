@@ -66,10 +66,12 @@ function withoutKey(s: Summary, key: string): Summary {
 }
 
 suite("facing — the derived turn", () => {
-  // A table, and a chair on each of its four sides: each must turn to face it.
+  // A table, and a chair on each of its four sides: each must turn to face it. A plain `table`: a
+  // `dining_table` draws its own chairs, so four pulled up to it are `W_SEAT_DRAWN_TWICE` (SR7.8),
+  // whose span is the chair's statement, which the twins write at different lengths.
   const around = (clause: (i: number) => string) =>
     plan(`${ROOMS}
-  furniture id=t dining_table at (2000,1500) size 900x900
+  furniture id=t table at (2000,1500) size 900x900
   furniture id=n chair at (2225,950) size 450x450${clause(0)}
   furniture id=s chair at (2225,2500) size 450x450${clause(1)}
   furniture id=wst chair at (1450,1725) size 450x450${clause(2)}

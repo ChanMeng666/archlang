@@ -6,4 +6,4 @@
  * never states a size the file does not have; `check:drift` and `test/context-size.test.ts` fail
  * when it goes stale.
  */
-export const CONTEXT_BUNDLE_KB = { total: 183, spec: 30, workflow: 35, cli: 38, errors: 78 } as const;
+export const CONTEXT_BUNDLE_KB = { total: 184, spec: 30, workflow: 35, cli: 38, errors: 79 } as const;

@@ -228,6 +228,12 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     codes: { W_FOOTPRINT_TRANSPOSED: "footprint-transposed" },
   },
   {
+    producer: "src/lint/rules/furniture-relations.ts",
+    stage: "lint",
+    applicability: [MI],
+    codes: { W_SEAT_DRAWN_TWICE: "seat-drawn-twice" },
+  },
+  {
     producer: "src/while-fix.ts#proveWhileFixes",
     stage: "fix",
     applicability: [MA, MI],

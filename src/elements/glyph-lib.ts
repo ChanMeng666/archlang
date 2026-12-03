@@ -871,6 +871,45 @@ export function chairAt(
   for (let i = from; i < g.nodes.length; i++) g.nodes[i] = mapSceneNode(g.nodes[i]!, place, false);
 }
 
+/** The side of a seat its sitter's back is to: the side a second seat would be pulled up on. */
+export type SeatBack = "top" | "right" | "bottom" | "left";
+
+/**
+ * One chair a symbol places, as {@link chairAt}'s arguments. A seated family's layout function
+ * (`diningChairs`, `meetingChairs`, `workstationChairs`, `receptionChair`) returns these from the
+ * footprint alone: its drawer draws them ({@link drawChairs}) and the lint reads them
+ * ({@link chairSeat}), so the two read one layout and the lint never runs a drawer.
+ */
+export interface ChairSpot {
+  readonly c: Point;
+  readonly off: Point;
+  readonly back: SeatBack;
+  readonly w: number;
+  readonly vis: number;
+  readonly tuck: number;
+}
+
+/** Draw each chair of a layout, in its order, with {@link chairAt}. */
+export function drawChairs(g: GlyphCtx, spots: readonly ChairSpot[]): void {
+  for (const s of spots) chairAt(g, s.c, s.off, s.back, s.w, s.vis, s.tuck);
+}
+
+/** A seat a symbol draws as part of itself: the box of its drawn mark in the frame the symbol is
+ *  drawn in, and the side its sitter's back is to. */
+export interface SeatMark {
+  readonly rect: Rect;
+  readonly back: SeatBack;
+}
+
+/** The box a chair of {@link chairAt} occupies: `w` across and `vis` deep about `c + off`, its depth
+ *  along the side its back is to. */
+export function chairSeat(s: ChairSpot): SeatMark {
+  const across = s.back === "top" || s.back === "bottom";
+  const bw = across ? s.w : s.vis;
+  const bh = across ? s.vis : s.w;
+  return { rect: { x: s.c.x + s.off.x - bw / 2, y: s.c.y + s.off.y - bh / 2, w: bw, h: bh }, back: s.back };
+}
+
 /**
  * A closed polygon drawn with a DASHED outline.
  *

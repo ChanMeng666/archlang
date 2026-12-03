@@ -71,12 +71,8 @@ plan "Row Houses" {
     furniture counter against r_living.right offset 2250 size 400x600 in r_living
     furniture kitchen_sink against r_living.right offset 2950 size 1000x600 in r_living
 
-    # ---- dining in the street arm, the sofa facing the garden ----
+    # ---- dining in the street arm (the dining_table draws its own chairs), the sofa facing the garden ----
     furniture id=t_dine dining_table at (3100,1650) size 1400x900 in r_living
-    furniture chair at (3250,1100) size 500x500 facing t_dine in r_living
-    furniture chair at (3950,1100) size 500x500 facing t_dine in r_living
-    furniture chair at (3250,2600) size 500x500 facing t_dine in r_living
-    furniture chair at (3950,2600) size 500x500 facing t_dine in r_living
     furniture id=f_sofa sofa against r_living.left offset 1800 size 2000x850 in r_living
     furniture coffee_table at (1400,FB + 1500) size 600x1000 in r_living
     furniture armchair at (2600,FB + 1800) size 800x800 facing f_sofa in r_living

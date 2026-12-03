@@ -159,7 +159,7 @@ const BASELINE: [string, string][] = [
   ["6e3014ee1b48c4ca689b53a546c42784415d36f80775bb5cc4ed18dcfa495735", "examples/turning-stair.arch"], // RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 9914c01d)
   ["d01102d26dc6fe46a1ff8cc8014fb01b510e04bbef939f495b636c7ca0563365", "examples/two-bed.arch"], // CV13 (was 1e2e65d0): example source edited (chairs added); CV11-examples (was 5befb53f): example source edited (hob landings added)
   ["913f2cb98409837e681c4f915ec1a9c04b77cfc2485eb7a3d966c2030ad01481", "examples/two-storey.arch"], // RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV11-examples (was c309fa15): example source edited (hob landings added)
-  ["20f6d2fdea1167d15fb58cdf5100eba2b5ef8f608c4d4af0ff2a5ddf6211620c", "inline:families-before-legend"],
+  ["3dff5e86a8fe550bfb6bc1beec3e1f37bf45c727a5cc2bbad825053cf5845fc5", "inline:families-before-legend"], // SR7.8 (was 20f6d2fd): lint() alone gains one W_SEAT_DRAWN_TWICE, the grid's chair 400 mm right of its dining_table, behind the end chair that table draws; with the rule out of LINT_RULES this row is 20f6d2fd again
   ["6f9b9f86a99482c0ca862988a96dea45a10711ee0043353ae8ceffc3c7542892", "inline:near-words"], // AL4: the row edited, see the header
 ];
 

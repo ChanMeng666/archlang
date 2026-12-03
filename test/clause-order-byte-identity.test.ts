@@ -413,8 +413,10 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/riverside-house.arch",
   ],
   [
-    "24041f74cd745d4a246d368e0a07c259d62c08bb18612d4dffc6d4f80519327d", // SR2: new showcase file, measured on this tree
-    "500d2c61d331eb6cd3f0621c71c7de134eb3a0840fc52c6bf5ce638e16404c40",
+    // SR7.8 (was 24041f74 on main): example source edited, separate chairs drawn twice round dining_table (W_SEAT_DRAWN_TWICE, SR7.8): the four chairs round each ground-floor dining_table removed; the old source gives 24041f74 with the rule out of LINT_RULES and 105cf44f with it
+    "c02d25fed00368dbcc7b7eeec0a6eedc2db159b9fccabcf7d89921faf1917b48", // SR2: new showcase file, measured on this tree
+    // SR7.8 (was 500d2c61): the same source edit, four `furniture chair` statements removed from `ground`
+    "85b4cac579d4cb91a4a76e77b442a7769c3eae19c4a6a81c804dfacdb52530a5",
     "examples/showcase/row-houses.arch",
   ],
   [

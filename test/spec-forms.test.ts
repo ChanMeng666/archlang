@@ -962,6 +962,14 @@ const NEGATIVE: Negative[] = [
     src: plan(`${BOX}\n  furniture table at (500,500) size 800x800\n  furniture chair at (675,1350) size 450x450`),
   },
   {
+    code: "W_SEAT_DRAWN_TWICE",
+    channel: "lint",
+    note: "a chair pulled up to a dining table, whose symbol draws its own chairs",
+    src: plan(
+      `${BOX}\n  furniture dining_table at (500,1000) size 1800x1000\n  furniture chair at (800,550) size 450x450`,
+    ),
+  },
+  {
     code: "E_LEVEL_MIX",
     channel: "compile",
     note: "a drawable statement beside a `level` block",
