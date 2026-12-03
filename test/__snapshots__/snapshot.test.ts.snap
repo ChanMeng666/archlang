@@ -5148,7 +5148,7 @@ exports[`golden SVG snapshots > renders hexagon-pavilion.arch deterministically 
 
 exports[`golden SVG snapshots > renders hillside-villa.arch as one page per level > hillside-villa.arch L1 1`] = `
 "<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="841mm" height="594mm" viewBox="-17075 -7745 42050 29700" font-family="Helvetica, Arial, sans-serif">
-<defs><pattern id="poche" patternUnits="userSpaceOnUse" width="60" height="60" patternTransform="rotate(45)"><rect width="60" height="60" fill="#e9e4db"/><line x1="0" y1="0" x2="0" y2="60" stroke="#b9b1a4" stroke-width="6.3"/></pattern><pattern id="hatch-tarmac" patternUnits="userSpaceOnUse" width="156" height="156"><circle cx="28.08" cy="96.72" r="3.9" fill="#b9b1a4"/><circle cx="71.76" cy="31.2" r="3.9" fill="#b9b1a4"/><circle cx="124.8" cy="68.64" r="3.9" fill="#b9b1a4"/><circle cx="96.72" cy="134.16" r="3.9" fill="#b9b1a4"/><circle cx="46.8" cy="49.92" r="3.9" fill="#b9b1a4"/></pattern><mask id="knockout-0" maskUnits="userSpaceOnUse" x="-5500" y="-3000" width="5500" height="3000"><rect x="-5500" y="-3000" width="5500" height="3000" fill="#ffffff"/><path d="M -2895.05,-1590 L -2604.95,-1590 L -2604.95,-1450 L -2895.05,-1450 Z M -2915.59,-1469.5 L -2584.41,-1469.5 L -2584.41,-1350.5 L -2915.59,-1350.5 Z" fill="#000000"/></mask></defs>
+<defs><pattern id="poche" patternUnits="userSpaceOnUse" width="60" height="60" patternTransform="rotate(45)"><rect width="60" height="60" fill="#e9e4db"/><line x1="0" y1="0" x2="0" y2="60" stroke="#b9b1a4" stroke-width="6.3"/></pattern><pattern id="hatch-tarmac" patternUnits="userSpaceOnUse" width="156" height="156"><circle cx="28.08" cy="96.72" r="3.9" fill="#b9b1a4"/><circle cx="71.76" cy="31.2" r="3.9" fill="#b9b1a4"/><circle cx="124.8" cy="68.64" r="3.9" fill="#b9b1a4"/><circle cx="96.72" cy="134.16" r="3.9" fill="#b9b1a4"/><circle cx="46.8" cy="49.92" r="3.9" fill="#b9b1a4"/></pattern><mask id="arch-knockout-1l5m5c7-5e-0" maskUnits="userSpaceOnUse" x="-5500" y="-3000" width="5500" height="3000"><rect x="-5500" y="-3000" width="5500" height="3000" fill="#ffffff"/><path d="M -2895.05,-1590 L -2604.95,-1590 L -2604.95,-1450 L -2895.05,-1450 Z M -2915.59,-1469.5 L -2584.41,-1469.5 L -2584.41,-1350.5 L -2915.59,-1350.5 Z" fill="#000000"/></mask></defs>
 <rect x="-17075" y="-7745" width="42050" height="29700" fill="#ffffff"/>
 <g id="A-FLOR" inkscape:groupmode="layer" inkscape:label="A-FLOR">
 <polygon points="-5500,0 0,0 0,6200 -5500,6200" fill="#fbfaf7"/>
@@ -5165,7 +5165,7 @@ exports[`golden SVG snapshots > renders hillside-villa.arch as one page per leve
 </g>
 <g id="L-SITE" inkscape:groupmode="layer" inkscape:label="L-SITE">
 <polygon points="-5500,-3000 0,-3000 0,0 -5500,0" fill="#f1efeb"/>
-<path d="M -5500,-3000 L 0,-3000 L 0,0 L -5500,0 Z" fill="url(#hatch-tarmac)" fill-rule="nonzero" mask="url(#knockout-0)"/>
+<path d="M -5500,-3000 L 0,-3000 L 0,0 L -5500,0 Z" fill="url(#hatch-tarmac)" fill-rule="nonzero" mask="url(#arch-knockout-1l5m5c7-5e-0)"/>
 <polygon points="-5500,-3000 0,-3000 0,0 -5500,0" fill="none" stroke="#9a9488" stroke-width="6.5"/>
 <text x="-2750" y="-1520" font-size="100" fill="#9a9488" text-anchor="middle" dominant-baseline="central" font-weight="600">Drive</text>
 <text x="-2750" y="-1410" font-size="85" fill="#9a9488" text-anchor="middle" dominant-baseline="central">16.5 m²</text>

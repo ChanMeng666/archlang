@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: SR7.37 (fix/label-halo, on 2e769883): a floor or ground hatch under a label is drawn through a knock-out mask and an opening tag's circle or box is filled with the page colour; the SVG of plans with those moves (and the Scene of tagged plans, by the tag's fill), describe/lint/diagnostics/steps do not
+ * Taken: SR7.37 review round 1 (fix/label-halo, on d030b3ab): the knock-out mask ids became per-drawing (accessible prefix + hash of the masks); the SVG of plans with a label on a floor or ground hatch moves, describe/lint/diagnostics/steps do not
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -53,7 +53,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/courtyard-family.arch",
-    "93199215a7f59a80d31b6dafffeaf3a9cbafa38c047049a3db8edeec2fe9b1ac",
+    "4ecc9de98c854c1a5ca00b8a1ebed3fbf75324bbfbcf5b99f64858ea85d284e4",
     9450,
   ],
   [
@@ -73,7 +73,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "8107407894fbf8a858c0296172151bb8e28e01c003eeb3828c3544ecbdb727fd",
+    "9a6796f9ebbfb3d216449ea388dc56370757cebcc8309e726b70029bc2b9f304",
     3944,
   ],
   [
@@ -88,7 +88,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hillside-villa.arch",
-    "8dacfd9a3c98208d45c66b60b18ced12d5162c92e0c54366ea40b83ee9c1f20a",
+    "1598ca8227613b9e3570c2963535a1a09b8ad115b0e0331e1d275da7e4a9f6fb",
     5400,
   ],
   [
@@ -458,7 +458,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/circulation-privacy/corridor-drawn-inside.clean.arch",
-    "f58e515351b291a0c1a7caf4da36df2c7ed619e9bb040a0b90708ca87ba930a5",
+    "16a4a040b0a6c50148e7339b219ab9b48c92cbbffe985aae44390836565062e7",
     497,
   ],
   [
@@ -468,7 +468,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/circulation-privacy/door-onto-roof.clean.arch",
-    "6e190f78cbe11d4a61ce9b0da11916e3ceaf3ecb1efc3add91724efb34b59693",
+    "84bbb872ef6d4334b45ac536c583d1b0fe37b6c678fe003c546c5827525ae1de",
     182,
   ],
   [
@@ -1463,7 +1463,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/1-apartment.arch",
-    "18de18b3b81ecf68f66271d59edc81384fcc79c7f15c6284073a13dfa3608962",
+    "01ea8e9534d4d70bb06e16b5c534678cde711382fd09423978facc589b4c496c",
     849,
   ],
   [
