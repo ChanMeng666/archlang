@@ -306,7 +306,10 @@ export const KNOCKOUT_MAX_WORK = 4_000_000;
  * hatch drawn whole, never to an error: {@link KNOCKOUT_MAX_HOLES_PER_MASK},
  * {@link KNOCKOUT_MAX_HOLES} and {@link KNOCKOUT_MAX_WORK}.
  */
-export function knockoutMasks(nodes: readonly SceneNode[], prefix: string): { defs: string; maskOf: Map<SceneNode, string> } {
+export function knockoutMasks(
+  nodes: readonly SceneNode[],
+  prefix: string,
+): { defs: string; maskOf: Map<SceneNode, string> } {
   const texts = nodes.flatMap((n) => (n.layer === "labels" && n.prim.t === "text" ? [n.prim] : []));
   const maskOf = new Map<SceneNode, string>();
   if (texts.length === 0) return { defs: "", maskOf };

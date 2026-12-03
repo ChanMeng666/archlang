@@ -389,7 +389,7 @@ Totals: 438 modules in 34 directories.
 | `font.ts` | 396 | 4 | The fonts every Node-only backend embeds, resolved once. | none |
 | `png-defaults.ts` | 8 | 2 | The page width, in pixels, of a PNG meant to be LOOKED AT (on a screen, or by a model's vision) when the caller names none. The native render is thousands of pixels wide; this keeps the image legible and small. `archlang preview` and the… | none |
 | `png.ts` | 113 | 3 | PNG backend — a **deterministic raster** serializer of the {@link Scene}. | none |
-| `svg.ts` | 663 | 11 | SVG backend — a pure serializer of the {@link Scene}. | none |
+| `svg.ts` | 666 | 11 | SVG backend — a pure serializer of the {@link Scene}. | none |
 
 ## `src/cli/`
 
