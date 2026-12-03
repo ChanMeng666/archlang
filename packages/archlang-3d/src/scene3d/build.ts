@@ -29,7 +29,7 @@ import {
   type RVoid,
   type RWindow,
 } from "@chanmeng666/archlang";
-import { circleRing, DEFAULT_CURVE_TOL_MM, tessellateLoops } from "../curves.js";
+import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLoops } from "../curves.js";
 import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
 import { type Point, wallOwnership } from "../walls/ownership.js";
@@ -104,14 +104,16 @@ function floorOf(r: RRoom, tol: number): Floor {
   // A circle first: the core also carries it as a fixed 48-gon `poly` for the drawing, and the
   // exact circle is what the chord tolerance discretises.
   // An arc-edged ring (core card ARC2) the same way: its exact `edges` (a public `RRoom` field),
-  // each arc to the chord tolerance, never the core's fixed-step `poly`. A core without the field
+  // each arc to the chord tolerance, never the core's fixed-step `poly`. Both at ABSOLUTE angles (card
+  // SR8.1, `floorCircleRing`/`floorRingOfEdges`), so a round room and the arc room along it share
+  // every vertex and their floors meet without overlap. A core without the field
   // carries no arc ring, so the fallback below is that core's whole answer; the field is read
   // through a widened type so the package still type-checks against a core older than it (`MIN_CORE`).
   const edges = (r as RRoom & { edges?: EdgeLoop }).edges;
   const outer = r.circle
-    ? circleRing(r.circle.c, r.circle.r, tol)
+    ? floorCircleRing(r.circle.c, r.circle.r, tol)
     : edges
-      ? tessellateLoops([edges], tol)[0]!
+      ? floorRingOfEdges(edges, tol)
       : (r.poly ?? rectRing(r.at, r.size));
   return {
     id: r.id,
