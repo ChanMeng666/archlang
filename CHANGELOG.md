@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `grammars/archlang.gbnf` (the constrained-decoding grammar) accepts a `room … polygon` ring with `arc` edges: it rejected every arc-edged room since they were added, so a model decoding under it could not write one. The grammar only accepts more; `compile()`, `describe()` and `lint()` are unchanged.
+- MCP server descriptions (`packages/mcp/server.json`, `docs-site/mcp.md`, `.claude-plugin/marketplace.json`, `llms-install.md`) now accurately state that the MCP tools return SVG, ASCII and Plan JSON (plus PNG via the local server), not DXF and PDF, which come only from the CLI or playground. A new test (`packages/mcp/test/lockstep.test.ts`) prevents future descriptions from claiming DXF or PDF for the MCP tools.
 
 ### Added
 
