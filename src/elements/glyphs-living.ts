@@ -73,7 +73,7 @@
 
 import type { Point } from "../ast.js";
 import type { PathEdge, PathLoop, SceneNode } from "../scene.js";
-import type { GlyphCtx, Rect } from "./glyph-lib.js";
+import type { ChairSpot, GlyphCtx, Rect, SeatBack } from "./glyph-lib.js";
 import {
   bulgeArc,
   centerOf,
@@ -81,6 +81,7 @@ import {
   clamp,
   clampCount,
   dashedPoly,
+  drawChairs,
   insetRect,
   insetRectXY,
   ovalPath,
@@ -257,7 +258,18 @@ export function drawDiningTable(r: Rect, g: GlyphCtx): SceneNode[] {
   const st = short(top);
   g.path(roundedRectPath(top, st * 0.012), g.body);
   g.path(roundedRectPath(insetRect(top, 0.03), st * 0.008), "none", "extraThin");
+  drawChairs(g, diningChairs(r));
+  return g.nodes;
+}
 
+/**
+ * The chairs {@link drawDiningTable} draws at footprint `r`, in draw order, from the footprint
+ * alone: the drawer draws them and `W_SEAT_DRAWN_TWICE` reads them (`familySeats`), one layout.
+ * Seats per long side: one per {@link CHAIR_PITCH} bands of top length, `[1, 4]`; one at each end.
+ */
+export function diningChairs(r: Rect): ChairSpot[] {
+  const band = short(r) * DINING_BAND;
+  const top: Rect = { x: r.x + band, y: r.y + band, w: r.w - 2 * band, h: r.h - 2 * band };
   const horizontal = r.w >= r.h;
   const runLen = horizontal ? top.w : top.h;
   const perSide = clampCount(runLen / (CHAIR_PITCH * band), 1, 4);
@@ -271,24 +283,26 @@ export function drawDiningTable(r: Rect, g: GlyphCtx): SceneNode[] {
   const C = centerOf(r);
   const out = (half: number): number => half + vis / 2;
   const along = (i: number): number => (runLen * (2 * i + 1 - perSide)) / (2 * perSide);
+  const spots: ChairSpot[] = [];
+  const at = (off: Point, back: SeatBack): void => void spots.push({ c: C, off, back, w: cw, vis, tuck: CHAIR_TUCK });
   for (let i = 0; i < perSide; i++) {
     const u = along(i);
     if (horizontal) {
-      chairAt(g, C, { x: u, y: -out(top.h / 2) }, "top", cw, vis, CHAIR_TUCK);
-      chairAt(g, C, { x: u, y: out(top.h / 2) }, "bottom", cw, vis, CHAIR_TUCK);
+      at({ x: u, y: -out(top.h / 2) }, "top");
+      at({ x: u, y: out(top.h / 2) }, "bottom");
     } else {
-      chairAt(g, C, { x: -out(top.w / 2), y: u }, "left", cw, vis, CHAIR_TUCK);
-      chairAt(g, C, { x: out(top.w / 2), y: u }, "right", cw, vis, CHAIR_TUCK);
+      at({ x: -out(top.w / 2), y: u }, "left");
+      at({ x: out(top.w / 2), y: u }, "right");
     }
   }
   if (horizontal) {
-    chairAt(g, C, { x: -out(top.w / 2), y: 0 }, "left", cw, vis, CHAIR_TUCK);
-    chairAt(g, C, { x: out(top.w / 2), y: 0 }, "right", cw, vis, CHAIR_TUCK);
+    at({ x: -out(top.w / 2), y: 0 }, "left");
+    at({ x: out(top.w / 2), y: 0 }, "right");
   } else {
-    chairAt(g, C, { x: 0, y: -out(top.h / 2) }, "top", cw, vis, CHAIR_TUCK);
-    chairAt(g, C, { x: 0, y: out(top.h / 2) }, "bottom", cw, vis, CHAIR_TUCK);
+    at({ x: 0, y: -out(top.h / 2) }, "top");
+    at({ x: 0, y: out(top.h / 2) }, "bottom");
   }
-  return g.nodes;
+  return spots;
 }
 
 /**

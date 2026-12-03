@@ -753,21 +753,27 @@ export function drawMicrowave(r: Rect, g: GlyphCtx): SceneNode[] {
  * Mirror-symmetric about the centre line. Prim count: `2 + stools`, at most 10.
  */
 export function drawBarCounter(r: Rect, g: GlyphCtx): SceneNode[] {
-  const s = shortSide(r);
   const top: Rect = { x: r.x, y: r.y, w: r.w, h: r.h * 0.62 };
   g.poly(rectPoly(top), g.body);
   across(g, r, r.y + r.h * 0.42);
+  for (const st of barStools(r)) g.dot(st.c, st.r, g.basin, "thin");
+  return g.nodes;
+}
 
+/**
+ * The stools {@link drawBarCounter} draws at footprint `r`, in draw order, each its seat disc's
+ * centre and radius, from the footprint alone: the drawer draws them and `W_SEAT_DRAWN_TWICE`
+ * reads them (`familySeats`, a stool sat at facing the top, its sitter's back to the front), one
+ * layout.
+ */
+export function barStools(r: Rect): { c: Point; r: number }[] {
+  const s = shortSide(r);
   const stools = Math.round(clamp((r.w / r.h) * 1.2, 1, 8));
   const seat = Math.min(s * 0.14, (r.w * 0.4) / stools);
   const cy = r.y + r.h - s * 0.2;
-  for (let k = 0; k < stools; k++) {
-    const x = r.x + (r.w * (k + 0.5)) / stools;
-    g.dot({ x, y: cy }, seat, g.basin, "thin");
-    // A stool is sat at facing the top, its sitter's back to the front (`SeatMark`).
-    g.seats?.push({ rect: { x: x - seat, y: cy - seat, w: 2 * seat, h: 2 * seat }, back: "bottom" });
-  }
-  return g.nodes;
+  const out: { c: Point; r: number }[] = [];
+  for (let k = 0; k < stools; k++) out.push({ c: { x: r.x + (r.w * (k + 0.5)) / stools, y: cy }, r: seat });
+  return out;
 }
 
 // ---------------------------------------------------------------------------

@@ -257,7 +257,9 @@ export interface LintRuleset {
   /**
    * How near (mm, on both axes) a table or desk must be for a chair to count as sitting at it,
    * and how far the chair's front ray may run before it enters one (`W_SEAT_FACING_AWAY`,
-   * plan-soundness PS2.11, ADR 0029 §6). Default 600. `null` turns the rule off.
+   * plan-soundness PS2.11, ADR 0029 §6); and how far behind a seat another piece's symbol draws
+   * a separate seat still counts as pulled up to it (`W_SEAT_DRAWN_TWICE`, SR7.8). Default 600.
+   * `null` turns both rules off.
    */
   seatTableReachMm: number | null;
   /**

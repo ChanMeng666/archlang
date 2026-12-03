@@ -1449,7 +1449,7 @@
       "name": "row-houses",
       "source": {
         "path": "examples/showcase/row-houses.arch",
-        "sha256": "8823896e53fa821fddf88413bcd03463045f904d9e31bcc924c52f593300a023"
+        "sha256": "c6cb69e6acebded0dd89a62c7e7ead9cce241e69ebaafdc3eeafd7dea22720c2"
       },
       "posters": [
         {
@@ -1460,7 +1460,7 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "9c268d5b841ec4115f3db92469f12d252531959fbee20d8a9579808a63f07af1",
+          "frameSha256": "0a4ad79ddc7c6b5a46c7aee7f02ebab89327687b344c7f1990e18f240222ad0b",
           "webpQuality": 0.9,
           "environment": {
             "platform": "win32",
@@ -1486,8 +1486,8 @@
         }
       ],
       "glb": {
-        "sha256": "5b68229764bdcabf021bef6a19f84727932e95cfe181e6bf6a4182e1920d7480",
-        "contentSha256": "6f851cf0a3cef3ec3044c4e6978ed0387e87f37d1fd19d8d3f7001c9129fc67f",
+        "sha256": "b56b695ccd98e1b2f7e3f055bd1fd512bf56e9560e2cf959739770629609d3ed",
+        "contentSha256": "083770283403006115ba9d949ad3f24ad599111ae4e1d078b68da91eb8033b0c",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -1500,19 +1500,19 @@
         "level": 1,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "3569b30dd75d7b6a9511c6c4cfa459127de4e2e1c96e9b854e8d93ea4c217e65",
-        "pixelsSha256": "3c1de0d76a1ba4aff8e6e46f9be66814c963399d698848e9adf3a64d745a5621"
+        "sha256": "bc23ab7cd0b4c0103f31aab510a09c440d76ea82ed6b0a8e1f5890410ea0c75b",
+        "pixelsSha256": "00084a09c1057fa3ad01712537a870e76956d797cafd56deb97024566b92fae1"
       },
       "files": [
         {
           "path": "row-houses.poster.webp",
-          "bytes": 79600,
+          "bytes": 77006,
           "archlang": "1.70.0",
           "archlang3d": "0.11.0"
         },
         {
           "path": "row-houses.poster.png",
-          "bytes": 337987,
+          "bytes": 325023,
           "archlang": "1.70.0",
           "archlang3d": "0.11.0"
         },
@@ -1530,13 +1530,13 @@
         },
         {
           "path": "row-houses.glb",
-          "bytes": 1850340,
+          "bytes": 1665500,
           "archlang": "1.70.0",
           "archlang3d": "0.11.0"
         },
         {
           "path": "row-houses.plan.png",
-          "bytes": 874508,
+          "bytes": 881503,
           "archlang": "1.70.0",
           "archlang3d": "0.11.0"
         }

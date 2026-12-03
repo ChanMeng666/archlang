@@ -25,7 +25,7 @@ import type { FurnitureAuthored, ResolvedElement, RFurniture, RRoom, RWall } fro
 import { rectCorners, segmentsOfWall, unit, normal, add, mul, sub, length, type WallSegment } from "../geometry.js";
 import type { BBox } from "../geometry/rect.js";
 import { pointInPolygon } from "../geometry/polygon.js";
-import { drawnSeats, FIXTURE_CATEGORIES, fixtureGlyph } from "./fixtures-glyphs.js";
+import { familySeats, FIXTURE_CATEGORIES, fixtureGlyph } from "./fixtures-glyphs.js";
 import { noteSnap } from "../ir/silent-accepts.js";
 import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
 import { wordSpanOf, recordWordSpan } from "../id-spans.js";
@@ -1498,7 +1498,7 @@ export function rotateNode(n: SceneNode, c: Point, deg: number): SceneNode {
 }
 
 /**
- * The seats piece `f`'s symbol draws as part of itself (`drawnSeats`: a dining table's chairs, a
+ * The seats piece `f`'s symbol draws as part of itself (`familySeats`: a dining table's chairs, a
  * bar's stools), each as the plan box of its drawn mark stretched `reach` mm further out on the
  * side its sitter's back is to: where a second seat pulled up to the same place would stand. Built
  * as `render` draws: in the symbol's frame about the footprint centre, reflected about its vertical
@@ -1511,7 +1511,7 @@ export function drawnSeatLanes(f: RFurniture, reach: number): BBox[] {
   const swap = deg === 90 || deg === 270;
   const pw = swap ? f.size.h : f.size.w;
   const ph = swap ? f.size.w : f.size.h;
-  const marks = drawnSeats(f.category, { x: c.x - pw / 2, y: c.y - ph / 2, w: pw, h: ph });
+  const marks = familySeats(f.category, { x: c.x - pw / 2, y: c.y - ph / 2, w: pw, h: ph });
   return marks.map(({ rect: r, back }) => {
     const lane = {
       x: back === "left" ? r.x - reach : r.x,

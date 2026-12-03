@@ -7,7 +7,7 @@
  * pass because the rule never ran.
  */
 import { describe as suite, expect, it } from "vitest";
-import { type Diagnostic, lint, resolvePlan } from "../src/index.js";
+import { type Diagnostic, finish, lint, resolvePlan } from "../src/index.js";
 import { drawnFittings, symbolFrame } from "../src/elements/fixtures-glyphs.js";
 import { glyphCtx } from "../src/elements/glyph-lib.js";
 import { drawIsland, islandFitting } from "../src/elements/glyphs-kitchen.js";
@@ -81,7 +81,14 @@ suite("W_ROOM_MISSING_DEFINING credits the fitting an island draws", () => {
     expect(drawnFittings("counter", { w: 2400, h: 600 })).toEqual([]);
   });
 
-  it("finish reads the same pieces: `servedByPiece` is the reading both share", () => {
+  it("finish reads the same pieces: a long island's hob leaves the kitchen unreported", () => {
+    // `finish` tops up only empty rooms and names a partly furnished one with what it lacks; it reads
+    // a held piece through `servedByPiece`, as the lint does.
+    const notes = (src: string) => finish(src, { only: "furnish" }).unresolved.map((n) => n.reason);
+    expect(notes(kitchen(SINK, LONG))).toEqual([]);
+    expect(notes(kitchen(SINK, COMPACT))).toEqual([
+      '"k" holds furniture but not every piece its use requires — kitchen: `stove` missing; finish fills only empty rooms',
+    ]);
     const ir = resolvePlan(kitchen(SINK, LONG)).ir!;
     const island = ir.elements.find((e): e is RFurniture => e.kind === "furniture" && e.category === "island")!;
     expect(symbolFrame(island)).toEqual({ w: 1800, h: 900 });

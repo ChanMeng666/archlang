@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-589 test files in `test/`, 306 `src` modules, 111 modules no test imports.
+589 test files in `test/`, 306 `src` modules, 112 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -77,9 +77,9 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/elements/glyph-lib.ts` (20) — `doors`, `equivariance-scene`, `furniture-mirror`, `glyph-chirality`, `glyph-lib`, `glyphs-batch2`, `glyphs-bath`, `glyphs-bedroom` (+12)
 - `src/elements/glyphs-bath.ts` (1) — `glyphs-bath`
 - `src/elements/glyphs-bedroom.ts` (1) — `glyphs-bedroom`
-- `src/elements/glyphs-kitchen.ts` (2) — `glyphs-kitchen`, `lint-island-fitting`
+- `src/elements/glyphs-kitchen.ts` (3) — `glyphs-kitchen`, `lint-island-fitting`, `lint-seat-drawn-twice`
 - `src/elements/glyphs-living.ts` (5) — `glyphs-living`, `glyphs-misc`, `glyphs-outdoor`, `lint-seat-drawn-twice`, `lint-seat-facing-wall`
-- `src/elements/glyphs-misc.ts` (1) — `glyphs-misc`
+- `src/elements/glyphs-misc.ts` (2) — `glyphs-misc`, `lint-seat-drawn-twice`
 - `src/elements/glyphs-outdoor.ts` (1) — `glyphs-outdoor`
 - `src/elements/index.ts` (1) — `elements`
 - `src/elements/outdoor.ts` (5) — `export-pdf`, `ground-walkability`, `label-placement-oracle`, `label-placement`, `outdoor`
@@ -154,7 +154,6 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/lint/rules/dims.ts` (1) — `dim-text-mismatch`
 - `src/lint/rules/doors.ts` (2) — `lint-index-superset`, `swing-exact`
 - `src/lint/rules/enclosure.ts` (3) — `lint-exterior-ring`, `lint-index-superset`, `wall-closure-measure`
-- `src/lint/rules/furniture-relations.ts` (1) — `lint-seat-drawn-twice`
 - `src/lint/rules/index.ts` (13) — `block-stair-landing`, `block-stair-lint`, `error-catalog-families`, `finish-landing-wc-zone`, `lint-back-to-room-side-on`, `lint-clearances-kitchen-doors`, `lint-clearances-wc-window`, `lint-exterior-ring` (+5)
 - `src/lint/rules/per-room.ts` (2) — `fixture-classifier-drift`, `lint-fix-texts`
 - `src/lint/rules/room-contents.ts` (2) — `lint-label-piece-missing`, `lint-table-no-seat`
@@ -891,6 +890,7 @@ module); adding a test that imports it removes it from this list.
 - `src/lint/rules/entrance.ts`
 - `src/lint/rules/floor-gaps.ts`
 - `src/lint/rules/footprint.ts`
+- `src/lint/rules/furniture-relations.ts`
 - `src/lint/rules/furniture.ts`
 - `src/lint/rules/openings.ts`
 - `src/lint/rules/outdoor.ts`

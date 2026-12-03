@@ -27,7 +27,7 @@ import type { RenderSizes } from "../scene.js";
 import type { Theme } from "../theme.js";
 import { DEFAULT_THEME } from "../theme.js";
 import type { GlyphCtx, Rect, SeatMark } from "./glyph-lib.js";
-import { glyphCtx } from "./glyph-lib.js";
+import { chairSeat, glyphCtx } from "./glyph-lib.js";
 import {
   drawBasin,
   drawBathtub,
@@ -60,6 +60,7 @@ import {
   drawWaterHeater,
   drawWineFridge,
   islandFitting,
+  barStools,
 } from "./glyphs-kitchen.js";
 import {
   drawBed,
@@ -83,6 +84,7 @@ import {
   drawConsoleTable,
   drawDaybed,
   drawDiningTable,
+  diningChairs,
   drawDisplayCabinet,
   drawFireplace,
   drawFloorLamp,
@@ -110,17 +112,20 @@ import {
   drawFilingCabinet,
   drawLocker,
   drawMeetingTable,
+  meetingChairs,
   drawOfficeChair,
   drawPlant,
   drawPoolTable,
   drawPottedTree,
   drawPrinter,
   drawReceptionDesk,
+  receptionChair,
   drawServerRack,
   drawSunLounger,
   drawTreadmill,
   drawWhiteboard,
   drawWorkstation,
+  workstationChairs,
 } from "./glyphs-misc.js";
 import {
   drawBamboo,
@@ -779,15 +784,33 @@ export function drawnFittings(category: string, frame: { w: number; h: number })
 }
 
 /**
- * The seats `category`'s symbol draws as part of itself inside footprint `r` (its drawn frame):
- * the {@link SeatMark}s its drawer records, read by drawing it once into a throwaway surface, so
- * the lint reads the very chairs and stools the drawing shows. Empty for a symbol that draws none
- * and for an uncatalogued word. A glyph's geometry never depends on the pens, so canonical ones do.
+ * The seat layout of each family whose symbol draws its own seats: the pure geometry function its
+ * drawer places its chairs or stools by (`diningChairs`, `meetingChairs`, `workstationChairs`,
+ * `receptionChair`, `barStools`), read here as {@link SeatMark}s. The drawer and the lint read the
+ * one layout, and the lint never runs a drawer (the `islandFitting` pattern).
  */
-export function drawnSeats(category: string, r: Rect): readonly SeatMark[] {
+const SEAT_LAYOUTS: Partial<Record<CanonicalFamily, (r: Rect) => readonly SeatMark[]>> = {
+  dining_table: (r) => diningChairs(r).map(chairSeat),
+  meeting_table: (r) => meetingChairs(r).map(chairSeat),
+  workstation: (r) => workstationChairs(r).map(chairSeat),
+  reception_desk: (r) => [chairSeat(receptionChair(r))],
+  // A stool is sat at facing the top, its sitter's back to the front.
+  bar_counter: (r) =>
+    barStools(r).map((st) => ({
+      rect: { x: st.c.x - st.r, y: st.c.y - st.r, w: 2 * st.r, h: 2 * st.r },
+      back: "bottom",
+    })),
+};
+
+/** The families whose symbol draws its own seats ({@link SEAT_LAYOUTS}), in the legend's order. */
+export const seatDrawingFamilies = (): string[] => CANONICAL_FIXTURES.filter((f) => f in SEAT_LAYOUTS);
+
+/**
+ * The seats `category`'s symbol draws as part of itself inside footprint `r` (its drawn frame), from
+ * its family's layout ({@link SEAT_LAYOUTS}); none for a symbol that draws none and for an
+ * uncatalogued word.
+ */
+export function familySeats(category: string, r: Rect): readonly SeatMark[] {
   const family = FAMILY_OF.get(category);
-  if (family === undefined) return [];
-  const seats: SeatMark[] = [];
-  DRAW_BY_FAMILY[family](r, glyphCtx(DEFAULT_THEME, PROBE_SIZES, FIXTURE_FAMILY_MATERIALS[family], seats));
-  return seats;
+  return family === undefined ? [] : (SEAT_LAYOUTS[family]?.(r) ?? []);
 }

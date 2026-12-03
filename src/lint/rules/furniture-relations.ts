@@ -10,7 +10,7 @@
 import { actOnQuarterTurn, inverse } from "../../algebra/d4.js";
 import { pointInRoomBox, rectInRoomBox, rectOf } from "../../analyze.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { canonicalFixture, drawnFamilies, drawnSeats } from "../../elements/fixtures-glyphs.js";
+import { canonicalFixture } from "../../elements/fixtures-glyphs.js";
 import { drawnSeatLanes } from "../../elements/furniture.js";
 import { sofaLRunDepth } from "../../elements/glyphs-living.js";
 import type { WallSegment } from "../../geometry.js";
@@ -203,14 +203,6 @@ export const seatFacingAway: LintRule = {
  *  `stool`): the chairs {@link SEATS} and a stool. */
 const SEPARATE_SEATS: ReadonlySet<string> = new Set([...SEATS, "stool"]);
 
-/**
- * The families `W_SEAT_DRAWN_TWICE` reads seats off: every drawn family but a separate seat whose
- * drawer records a seat ({@link drawnSeats}) at a 2400 x 1600 footprint, in the legend's order.
- * Derived from the drawers, so the spec's list (`scripts/gen-llm-spec.ts`) cannot go stale.
- */
-export const seatDrawingFamilies = (): string[] =>
-  drawnFamilies().filter((f) => !SEPARATE_SEATS.has(f) && drawnSeats(f, { x: 0, y: 0, w: 2400, h: 1600 }).length > 0);
-
 /** A piece that draws the same place without its own seats, named in `W_SEAT_DRAWN_TWICE`'s hint. */
 const SEATLESS: Readonly<Record<string, string>> = {
   dining_table: "table",
@@ -226,15 +218,21 @@ const boxesOverlap = (a: BBox, b: BBox): boolean =>
 /**
  * `W_SEAT_DRAWN_TWICE` (showcase card SR7.8): a chair, office chair, outdoor chair or stool stands
  * on a seat that another piece's symbol already draws as part of itself, or within
- * `seatTableReachMm` behind it, where a second seat pulled up to the same place stands. Which
- * pieces draw seats, and where, is read off their drawers (`drawnSeatLanes`): a `dining_table`'s
- * and a `meeting_table`'s chairs, a `workstation`'s desk chairs, a `reception_desk`'s staff chair
- * and a `bar_counter`'s stools. Seat and piece must lie in the same room (or both in none). A
- * seat at a side the symbol draws none on (a desk pod's end, a bar's back) is never reported.
+ * `seatTableReachMm` behind it, where a second seat pulled up to the same place stands
+ * (`seatTableReachMm: null` turns the rule off, as it does `W_SEAT_FACING_AWAY`). Which pieces
+ * draw seats, and where, is read off the seat layout each family's drawer places its seats by
+ * (`familySeats`, through `drawnSeatLanes`; the lint never runs a drawer): a `dining_table`'s and
+ * a `meeting_table`'s chairs, a `workstation`'s desk chairs, a `reception_desk`'s staff chair and a
+ * `bar_counter`'s stools. Seat and piece must lie in the same room (or both in none). A seat at a
+ * side the symbol draws none on (a desk pod's end, a bar's back) is never reported. Flagged
+ * `readsFurniture`: a quoted `W_ROOM_MISSING_DEFINING` hint that pastes a `dining_table` beside
+ * chairs already standing would raise it (`test/fixtures/hint-paste-gained-codes.json`).
  *
  * The fix deletes the seat's statement, offered only when that statement places this one piece
- * (not a loop, not a `place`d component) and `maybe-incorrect`: drawing the place with a piece
- * that draws no seat (a `table`) and keeping the chairs is as good an answer.
+ * (not a loop, not a `place`d component) and nothing can name the seat: its id is not authored
+ * (an authored id is a name `facing`, a `keep` or a hint may use) and no piece faces it. It is
+ * `maybe-incorrect`: drawing the place with a piece that draws no seat (a `table`) and keeping
+ * the chairs is as good an answer.
  */
 export const seatDrawnTwice: LintRule = {
   name: "seat-drawn-twice",
@@ -242,11 +240,13 @@ export const seatDrawnTwice: LintRule = {
   layer: "validity",
   stage: "fixtures",
   codes: ["W_SEAT_DRAWN_TWICE"],
+  readsFurniture: true,
   check(ctx: LintContext): Diagnostic[] {
     const { furniture, rules, rooms, roomRects, at } = ctx;
+    const reach = rules.seatTableReachMm;
+    if (reach === null) return [];
     const seats = furniture.filter((f) => SEPARATE_SEATS.has(canonicalFixture(f.category) ?? ""));
     if (seats.length === 0) return [];
-    const reach = rules.seatTableReachMm ?? 0;
     const roomOf = (f: RFurniture): string | null => roomHolding(rooms, roomRects, f);
     // Only a piece within reach of some seat is drawn to read its seats; its room is read once.
     const hosts: { piece: RFurniture; lanes: BBox[]; room: string | null }[] = [];
@@ -261,6 +261,8 @@ export const seatDrawnTwice: LintRule = {
     const spanKey = (f: RFurniture): string => `${f._file ?? ""}:${f.span?.start}:${f.span?.end}`;
     const placed = new Map<string, number>();
     for (const f of furniture) placed.set(spanKey(f), (placed.get(spanKey(f)) ?? 0) + 1);
+    // The ids some piece faces: a seat named by one is not deleted by a fix.
+    const faced = new Set(furniture.flatMap((f) => (f._facing === undefined ? [] : [f._facing])));
     const out: Diagnostic[] = [];
     for (const s of seats) {
       const rect = rectOf(s);
@@ -269,7 +271,12 @@ export const seatDrawnTwice: LintRule = {
       if (host === undefined) continue;
       const family = canonicalFixture(host.category) ?? host.category;
       const where = at(s);
-      const sole = where.span !== undefined && s._instance === undefined && placed.get(spanKey(s)) === 1;
+      const sole =
+        where.span !== undefined &&
+        s._instance === undefined &&
+        placed.get(spanKey(s)) === 1 &&
+        s._idAuthored !== true &&
+        !faced.has(s.id);
       const plain = SEATLESS[family];
       out.push({
         severity: "warning",

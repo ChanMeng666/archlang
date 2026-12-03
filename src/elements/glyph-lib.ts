@@ -83,17 +83,6 @@ export interface Rect {
 export type GlyphWeight = Extract<LineWeight, "thin" | "extraThin">;
 
 /**
- * A seat a symbol draws as part of itself (a dining table's chairs, a bar's stools): the box of
- * its drawn mark in the frame the symbol is drawn in, and the side the sitter's back is to, the
- * side a second seat would be pulled up on. Recorded only when the surface was built with a list
- * to record into ({@link glyphCtx}'s `seats`), so it never changes a node.
- */
-export interface SeatMark {
-  readonly rect: Rect;
-  readonly back: "top" | "right" | "bottom" | "left";
-}
-
-/**
  * A glyph's drawing surface: the palette it paints from, the pen sizes, and the node list
  * it accumulates into. One is built per {@link import("./fixtures-glyphs.js").fixtureGlyph}
  * call, so `nodes` is never shared between two fixtures.
@@ -135,9 +124,6 @@ export interface GlyphCtx {
   /** The family's materials ({@link import("./fixtures-glyphs.js").familyMaterials}), if the
    *  symbol was drawn for a catalogued word. */
   readonly material: FamilyMaterials | undefined;
-  /** Where the seats the symbol draws are recorded ({@link SeatMark}), when the caller asked for
-   *  them (`drawnSeats`, `src/elements/fixtures-glyphs.ts`); absent when drawing. */
-  readonly seats?: SeatMark[];
 
   /**
    * The fill for a part made of `material`: its tint when the theme has `materialTints` and names
@@ -301,10 +287,9 @@ export function symbolInk(furnitureStroke: string, wallStroke: string): string {
 /**
  * Build the drawing surface for one fixture symbol. `material` is the family's
  * ({@link import("./fixtures-glyphs.js").familyMaterials}); it changes a fill only on a theme with
- * `materialTints`, so on every other theme the surface is the one it always was. `seats`, when
- * given, collects the {@link SeatMark}s the symbol draws; it changes no node.
+ * `materialTints`, so on every other theme the surface is the one it always was.
  */
-export function glyphCtx(theme: Theme, sizes: RenderSizes, material?: FamilyMaterials, seats?: SeatMark[]): GlyphCtx {
+export function glyphCtx(theme: Theme, sizes: RenderSizes, material?: FamilyMaterials): GlyphCtx {
   const nodes: SceneNode[] = [];
   const stroke = theme.furnitureStroke;
   const ink = symbolInk(theme.furnitureStroke, theme.wallStroke);
@@ -332,7 +317,6 @@ export function glyphCtx(theme: Theme, sizes: RenderSizes, material?: FamilyMate
     basin: tint(material?.secondary, theme.opening),
     blank: theme.opening,
     material,
-    ...(seats ? { seats } : {}),
     fillFor: (m, untinted = body) => tint(m, untinted),
     tone,
 
@@ -885,14 +869,45 @@ export function chairAt(
     return { x: c.x + (off.x + q.x), y: c.y + (off.y + q.y) };
   };
   for (let i = from; i < g.nodes.length; i++) g.nodes[i] = mapSceneNode(g.nodes[i]!, place, false);
-  // The chair's box, `w` wide and `vis` deep about `c + off`, its depth across the turn: recorded
-  // for the lint's reading of a seat the symbol draws (`SeatMark`), never drawn.
-  if (g.seats) {
-    const across = back === "top" || back === "bottom";
-    const bw = across ? w : vis;
-    const bh = across ? vis : w;
-    g.seats.push({ rect: { x: c.x + off.x - bw / 2, y: c.y + off.y - bh / 2, w: bw, h: bh }, back });
-  }
+}
+
+/** The side of a seat its sitter's back is to: the side a second seat would be pulled up on. */
+export type SeatBack = "top" | "right" | "bottom" | "left";
+
+/**
+ * One chair a symbol places, as {@link chairAt}'s arguments. A seated family's layout function
+ * (`diningChairs`, `meetingChairs`, `workstationChairs`, `receptionChair`) returns these from the
+ * footprint alone: its drawer draws them ({@link drawChairs}) and the lint reads them
+ * ({@link chairSeat}), so the two read one layout and the lint never runs a drawer.
+ */
+export interface ChairSpot {
+  readonly c: Point;
+  readonly off: Point;
+  readonly back: SeatBack;
+  readonly w: number;
+  readonly vis: number;
+  readonly tuck: number;
+}
+
+/** Draw each chair of a layout, in its order, with {@link chairAt}. */
+export function drawChairs(g: GlyphCtx, spots: readonly ChairSpot[]): void {
+  for (const s of spots) chairAt(g, s.c, s.off, s.back, s.w, s.vis, s.tuck);
+}
+
+/** A seat a symbol draws as part of itself: the box of its drawn mark in the frame the symbol is
+ *  drawn in, and the side its sitter's back is to. */
+export interface SeatMark {
+  readonly rect: Rect;
+  readonly back: SeatBack;
+}
+
+/** The box a chair of {@link chairAt} occupies: `w` across and `vis` deep about `c + off`, its depth
+ *  along the side its back is to. */
+export function chairSeat(s: ChairSpot): SeatMark {
+  const across = s.back === "top" || s.back === "bottom";
+  const bw = across ? s.w : s.vis;
+  const bh = across ? s.vis : s.w;
+  return { rect: { x: s.c.x + s.off.x - bw / 2, y: s.c.y + s.off.y - bh / 2, w: bw, h: bh }, back: s.back };
 }
 
 /**
