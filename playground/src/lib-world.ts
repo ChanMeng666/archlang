@@ -10,9 +10,22 @@ import type { World } from "archlang";
 import { makeVirtualWorld } from "./compiler.js";
 import { type LibFiles, libFilesNow } from "./libs.js";
 
+/**
+ * One World per library map (libs.ts loads one, once): the core's compile and resolve memos key on
+ * the World's identity, so the page's compiles of an importing plan share their entries.
+ */
+const WORLDS = new WeakMap<LibFiles, World>();
+
 /** `{ world }` over `files` when there are any, else `{}`: spread into a compile's options. */
-export const worldOf = (files: LibFiles | undefined): { world?: World } =>
-  files ? { world: makeVirtualWorld({ ...files }) } : {};
+export function worldOf(files: LibFiles | undefined): { world?: World } {
+  if (!files) return {};
+  let world = WORLDS.get(files);
+  if (!world) {
+    world = makeVirtualWorld({ ...files });
+    WORLDS.set(files, world);
+  }
+  return { world };
+}
 
 /** `{ world }` for compiling `source` on the page now (libs.ts `libFilesNow`), else `{}`. */
 export const worldFor = (source: string): { world?: World } => worldOf(libFilesNow(source));

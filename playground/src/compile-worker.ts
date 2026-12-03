@@ -156,8 +156,26 @@ export interface CompileResult {
  * or none (`{}`) when it carries none. Built here, not in lib-world.ts, which the worker must not
  * import (it reaches libs.ts's dynamic import, which Vite wraps in its preload helper).
  */
-export const worldOptionsFor = (req: Pick<CompileRequest, "files">): Pick<CompileOptions, "world"> =>
-  req.files ? { world: makeVirtualWorld({ ...req.files }) } : {};
+export function worldOptionsFor(req: Pick<CompileRequest, "files">): Pick<CompileOptions, "world"> {
+  const { files } = req;
+  if (!files) return {};
+  // One World per library: the core's compile and resolve memos key on the World's identity, so
+  // every request of a page (and the compile, describe and lint of one request) shares it. In the
+  // worker each request's `files` is a fresh structured clone of the same map, hence the content
+  // check; on the page it is the very object.
+  if (!lastWorld || (files !== lastWorld.files && !sameFiles(files, lastWorld.files)))
+    lastWorld = { files, world: makeVirtualWorld({ ...files }) };
+  return { world: lastWorld.world };
+}
+
+/** The World {@link worldOptionsFor} last built, and the library it was built over. */
+let lastWorld: { files: Readonly<Record<string, string>>; world: NonNullable<CompileOptions["world"]> } | undefined;
+
+/** Whether two libraries hold the same paths with the same sources. */
+function sameFiles(a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && a[k] === b[k]);
+}
 
 /** The options the page's render compiles with: annotated (click-to-source), never cached. */
 export function compileOptionsFor(req: Pick<CompileRequest, "theme" | "accessible" | "files">): CompileOptions {

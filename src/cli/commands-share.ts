@@ -6,7 +6,7 @@
 
 import { compile, diagnosticToJson, makeVirtualWorld, type World } from "../index.js";
 import { type Args, baseDirOf, type CliIo, EXIT, emitJson, makeNodeWorld, withSource } from "./io.js";
-import { linkResult, playgroundLibs } from "./link.js";
+import { linkResult, PLAYGROUND_LIB_DIR, playgroundLibs } from "./link.js";
 
 /** `\r\n` and `\r` as `\n`: a module checked out with other line ends is the same module. */
 const lf = (s: string): string => s.replace(/\r\n?/g, "\n");
@@ -24,7 +24,13 @@ const lf = (s: string): string => s.replace(/\r\n?/g, "\n");
  */
 export function cmdLink(args: Args, io: CliIo): number {
   return withSource(io, args, (source, input) => {
-    const bundled = makeVirtualWorld(playgroundLibs());
+    const libs = playgroundLibs();
+    // An install without the library (a trimmed package) cannot say what the playground resolves.
+    if (libs === null && !args.quiet)
+      io.stderr.write(
+        `warning: this install has no ${PLAYGROUND_LIB_DIR}/, so the link's imports are checked against nothing\n`,
+      );
+    const bundled = makeVirtualWorld(libs ?? {});
     const served = new Set<string>();
     const world: World = {
       read: (path) => {

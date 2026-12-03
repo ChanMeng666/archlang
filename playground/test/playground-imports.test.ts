@@ -18,7 +18,9 @@ import {
   loadLint,
   runCompileJob,
   sceneFor,
+  worldOptionsFor,
 } from "../src/compile-worker.js";
+import { worldOf } from "../src/lib-world.js";
 import { libFilesFor, libFilesNow, mayImport } from "../src/libs.js";
 import { playgroundLibs as rowLibs } from "../scripts/example-rows.mjs";
 
@@ -70,7 +72,30 @@ suite("the bundled library (libs.ts)", () => {
     for (const spec of KIT.matchAll(/^\s*import\s+"([^"]+)"/gm)) expect(keys).toContain(spec[1]);
     const norm = (m: Record<string, string>) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, lf(v)]));
     expect(norm(rowLibs("."))).toEqual(norm({ ...BUNDLED_LIBS }));
-    expect(norm(linkLibs())).toEqual(norm({ ...BUNDLED_LIBS }));
+    const fromLink = linkLibs();
+    expect(fromLink).not.toBeNull();
+    expect(norm(fromLink!)).toEqual(norm({ ...BUNDLED_LIBS }));
+  });
+});
+
+suite("one World per library (the core's memos key on its identity)", () => {
+  it("the job reuses its World for the same library, even as a fresh clone, and builds one for another", () => {
+    const a = worldOptionsFor(req(KIT, { files: BUNDLED_LIBS })).world;
+    expect(a).toBeDefined();
+    expect(worldOptionsFor(req(KIT, { files: BUNDLED_LIBS })).world).toBe(a);
+    // The worker receives a structured clone of the map with every request.
+    expect(worldOptionsFor(req(KIT, { files: structuredClone({ ...BUNDLED_LIBS }) })).world).toBe(a);
+    const other = { ...BUNDLED_LIBS, "lib/extra.arch": 'plan "x" {\n  units mm\n}\n' };
+    const b = worldOptionsFor(req(KIT, { files: other })).world;
+    expect(b).not.toBe(a);
+    expect(b?.read("lib/extra.arch")).toBe(other["lib/extra.arch"]);
+    expect(worldOptionsFor(req(KIT))).toEqual({});
+  });
+
+  it("the page's compiles share one World per loaded map", () => {
+    expect(worldOf(BUNDLED_LIBS).world).toBeDefined();
+    expect(worldOf(BUNDLED_LIBS).world).toBe(worldOf(BUNDLED_LIBS).world);
+    expect(worldOf(undefined)).toEqual({});
   });
 });
 

@@ -20,10 +20,11 @@
 
 import { exampleNames } from "./helpers/corpus.js";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { b64urlToBytes, hasEditFlag, srcFromHash } from "../playground/src/share.js";
-import { planLinks } from "../src/cli/link.js";
+import { PLAYGROUND_LIB_DIR, planLinks, playgroundLibs } from "../src/cli/link.js";
 import { decodePlanHash, encodePlanHash, PLAYGROUND_EDIT_FLAG, PLAYGROUND_ORIGIN } from "../src/cli/share-codec.mjs";
 import { runArch } from "./helpers/cli.js";
 import { withTmpDir } from "./helpers/tmp.js";
@@ -217,6 +218,38 @@ describe("archlang link", () => {
         `warning: ${join(dir, "kit.arch")} imports "lib/bathrooms.arch", which the link opens with the playground's own copy, not this one\n`,
       );
       expect((await run(["link", join(dir, "kit.arch"), "--quiet"])).stderr).toBe("");
+    });
+  });
+
+  // Review of #1131: the bundler decides where `playgroundLibs` lands (a shared dist/chunk-*.js in
+  // the build), so it finds the package root by name, from wherever its module sits.
+  it("playgroundLibs finds the package root by its name from any depth, and says null without it", async () => {
+    const here = playgroundLibs();
+    expect(here).not.toBeNull();
+    expect(Object.keys(here!)).toEqual(
+      readdirSync(PLAYGROUND_LIB_DIR)
+        .filter((f) => f.endsWith(".arch"))
+        .sort()
+        .map((f) => `lib/${f}`),
+    );
+    for (const at of ["dist/chunk-ABC.js", "dist/cli/link.js", "src/cli/link.ts"])
+      expect(playgroundLibs(pathToFileURL(resolve(at)).href), at).toEqual(here);
+    await withTmpDir(async (dir) => {
+      // An install: node_modules/@chanmeng666/archlang under a project whose own package.json is another's.
+      writeFileSync(join(dir, "package.json"), '{"name":"someone-elses-app"}');
+      const pkg = join(dir, "node_modules", "@chanmeng666", "archlang");
+      mkdirSync(join(pkg, PLAYGROUND_LIB_DIR), { recursive: true });
+      writeFileSync(join(pkg, "package.json"), '{"name":"@chanmeng666/archlang"}');
+      writeFileSync(join(pkg, PLAYGROUND_LIB_DIR, "a.arch"), "A");
+      writeFileSync(join(pkg, PLAYGROUND_LIB_DIR, "notes.txt"), "not a module");
+      for (const at of ["dist/chunk-XYZ.js", "dist/cli/link.js", "dist/cli.js"])
+        expect(playgroundLibs(pathToFileURL(join(pkg, at)).href), at).toEqual({ "lib/a.arch": "A" });
+      // Outside the package, or a package without the library: null, never another package's files.
+      expect(playgroundLibs(pathToFileURL(join(dir, "dist", "chunk-XYZ.js")).href)).toBeNull();
+      const bare = join(dir, "node_modules", "@chanmeng666", "bare");
+      mkdirSync(join(bare, "dist"), { recursive: true });
+      writeFileSync(join(bare, "package.json"), '{"name":"@chanmeng666/archlang"}');
+      expect(playgroundLibs(pathToFileURL(join(bare, "dist", "chunk-XYZ.js")).href)).toBeNull();
     });
   });
 
