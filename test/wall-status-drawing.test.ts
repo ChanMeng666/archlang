@@ -9,13 +9,15 @@
  * - **The sheet measures the plan after the demolition.** The drawn `schedule rooms` NET AREA and
  *   TOTAL are `describe().schedule`'s, and `--overlay circulation` walks across a demolished run.
  * - **A new wall is drawn solid in the wall pen (card SR7.32)**, whatever its material, beside the
- *   existing walls' lighter hatched poché: one fill of its own in the standing walls' joinery call,
- *   lowered after them, so where it ends in an existing wall of its thickness the existing wall runs
- *   on through the junction; the two fills tile the solid under one outline, with no seam.
+ *   existing walls' lighter hatched poché: one fill of its own in the standing walls' joinery call.
+ *   Where it meets an existing wall of its thickness the joint goes by geometry (`remodelJoints`):
+ *   at a T the wall that runs through owns the junction, in line each wall draws its own length; the
+ *   two fills tile the solid under one outline, with no seam.
  * - **The legend adds a `demolished` row only when a wall is demolished, and a `new` row only when
  *   one is new**; a new wall's material is in no hatch list, since it is not drawn.
- * - **The DXF files a demolished wall on `A-WALL-DEMO` and a new one on `A-WALL-NEWW`** (its fill a
- *   `SOLID` hatch), through `classifyWallSet`, declaring each only when an entity lands on it.
+ * - **The DXF files a demolished wall on `A-WALL-DEMO` and a new one on `A-WALL-NEWW`** (hatched with
+ *   its own material, `SOLID` for none or poché), through `classifyWallSet`, declaring each only when
+ *   an entity lands on it.
  * - **`examples/remodel.arch` is pinned**: its SVG, DXF, `describe()` and `lint()` by SHA-256.
  *
  * Re-measured for SR.15 (a wrapped room name keeps the spaces its break removed, each run in a
@@ -32,6 +34,7 @@ import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
 import { compile, describe as describePlan, lint, toDxf } from "../src/index.js";
+import { dxfPatternName } from "../src/hatches.js";
 import { drawnView, type RFurniture, type ROutdoor, type RRoom } from "../src/ir.js";
 import type { Scene } from "../src/scene.js";
 import { legendRowCount, planTableRows, scheduleRowCount } from "../src/sheet-tables.js";
@@ -167,28 +170,97 @@ suite("a new wall is drawn solid in the wall pen (SR7.32)", () => {
     expect(compile(FRESH("  theme mono\n")).svg).toMatch(/<pattern id="poche"[^>]*><rect [^>]*fill="#ffffff"\/>/);
   });
 
-  it("where a new wall ends in an existing one of its thickness, the existing wall runs on through the junction", () => {
-    // Written FIRST, so the old tie-break (the lower index) would have given it the junctions.
-    const src = plan(
-      "",
-      `  wall id=fresh partition thickness 100 status new { (0,2500) (4000,2500) }
-  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
-  wall id=part partition thickness 100 { (4000,0) (4000,5000) }`,
+  /** Which fill paints `p`: `new` (the wall pen), a hatch's material, or `none` (even-odd over each fill's loops). */
+  const fillAt = (sc: Scene, p: { x: number; y: number }): string => {
+    const inside = (loop: { x: number; y: number }[]) => {
+      let c = false;
+      for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
+        const a = loop[i]!;
+        const b = loop[j]!;
+        if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+      }
+      return c;
+    };
+    const hit = sc.nodes.filter(
+      (n) => n.layer === "wallFill" && n.prim.t === "hatch" && fillRegion(n).filter(inside).length % 2 === 1,
     );
-    const sc = compile(src).scene!;
-    const fresh = sc.nodes.filter((n) => n.layer === "wallFill" && n.paint.fill === sc.theme.wallStroke);
-    expect(fresh).toHaveLength(1);
-    const xs = fillRegion(fresh[0]!)
-      .flat()
+    expect(hit.length).toBeLessThanOrEqual(1);
+    const n = hit[0];
+    if (n?.prim.t !== "hatch") return "none";
+    return n.paint.fill === sc.theme.wallStroke ? "new" : n.prim.material;
+  };
+  const newFillXs = (sc: Scene) =>
+    sc.nodes
+      .filter((n) => n.layer === "wallFill" && n.paint.fill === sc.theme.wallStroke)
+      .flatMap((n) => fillRegion(n).flat())
       .map((p) => p.x);
-    // From the shell's inner face (x 100) to the partition's near face (x 3950): the existing
-    // partition is whole through the T, and no existing poché is painted over.
-    expect([Math.min(...xs), Math.max(...xs)]).toEqual([100, 3950]);
-    const part = sc.nodes.filter((n) => n.layer === "wallFill" && n.paint.fill === "url(#poche)");
-    const crossesT = fillRegion(part[0]!).some(
-      (loop) => loop.some((p) => p.x === 4050 && p.y < 2450) && loop.some((p) => p.x === 4050 && p.y > 2550),
-    );
-    expect(crossesT).toBe(true);
+  const SHELL_RING = "  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }";
+  const outlineOf = (sc: Scene) => wallNodes(sc).filter((n) => n.layer === "wallFace");
+  /** Both statement orders of `a` and `b` inside the shell: the joint must not depend on which is written first. */
+  const bothOrders = (a: string, b: string) => [
+    plan("", `${a}\n${SHELL_RING}\n${b}`),
+    plan("", `${b}\n${SHELL_RING}\n${a}`),
+  ];
+
+  it("at a T, the wall that runs through owns the junction: a new wall ending in an existing one stops at its face", () => {
+    for (const src of bothOrders(
+      "  wall id=fresh partition thickness 100 status new { (0,2500) (4000,2500) }",
+      "  wall id=part partition thickness 100 { (4000,0) (4000,5000) }",
+    )) {
+      const sc = compile(src).scene!;
+      // From the shell's inner face (x 100) to the partition's near face (x 3950).
+      expect([Math.min(...newFillXs(sc)), Math.max(...newFillXs(sc))]).toEqual([100, 3950]);
+      expect(fillAt(sc, { x: 4000, y: 2500 })).toBe("poche");
+      expect(fillAt(sc, { x: 3940, y: 2500 })).toBe("new");
+      expect(outlineOf(sc)).toEqual(outlineOf(compile(src.replace(" status new", "")).scene!));
+    }
+  });
+
+  it("at a T, the wall that runs through owns the junction: an existing wall ending in a new one stops at its face", () => {
+    // The review's repro: the existing stub's hatch must not cut across the solid new wall.
+    for (const src of bothOrders(
+      "  wall id=fresh partition thickness 100 status new { (4000,0) (4000,5000) }",
+      "  wall id=stub partition thickness 100 { (0,2500) (4000,2500) }",
+    )) {
+      const sc = compile(src).scene!;
+      const fresh = sc.nodes.filter((n) => n.layer === "wallFill" && n.paint.fill === sc.theme.wallStroke);
+      expect(fresh).toHaveLength(1);
+      expect(fillRegion(fresh[0]!)).toHaveLength(1); // one loop: whole across the T
+      expect(fillAt(sc, { x: 4000, y: 2500 })).toBe("new");
+      expect(fillAt(sc, { x: 3960, y: 2500 })).toBe("new");
+      expect(fillAt(sc, { x: 3940, y: 2500 })).toBe("poche");
+      expect(outlineOf(sc)).toEqual(outlineOf(compile(src.replace(" status new", "")).scene!));
+    }
+  });
+
+  it("at an in-line joint, each wall draws exactly its own length (an infill in an existing run)", () => {
+    const run = (status: string) =>
+      plan(
+        "",
+        `${SHELL_RING}
+  wall id=a partition thickness 100 { (0,2500) (3000,2500) }
+  wall id=infill partition thickness 100${status} { (3000,2500) (5000,2500) }
+  wall id=b partition thickness 100 { (5000,2500) (8000,2500) }`,
+      );
+    const sc = compile(run(" status new")).scene!;
+    expect([Math.min(...newFillXs(sc)), Math.max(...newFillXs(sc))]).toEqual([3000, 5000]);
+    expect(fillAt(sc, { x: 2990, y: 2500 })).toBe("poche");
+    expect(fillAt(sc, { x: 3010, y: 2500 })).toBe("new");
+    expect(fillAt(sc, { x: 4990, y: 2500 })).toBe("new");
+    expect(fillAt(sc, { x: 5010, y: 2500 })).toBe("poche");
+    expect(outlineOf(sc)).toEqual(outlineOf(compile(run("")).scene!));
+  });
+
+  it("renovation's blocked-up door is drawn its own 800 mm, from jamb to jamb", () => {
+    const reno = readFileSync(join(ROOT, "examples", "showcase", "renovation.arch"), "utf8");
+    const sc = compile(reno).pages![0]!.scene;
+    const loops = sc.nodes
+      .filter((n) => n.layer === "wallFill" && n.paint.fill === sc.theme.wallStroke)
+      .flatMap((n) => fillRegion(n));
+    const infill = loops.filter((l) => l.every((p) => p.y >= 3850 && p.y <= 3950));
+    expect(infill).toHaveLength(1);
+    const xs = infill[0]!.map((p) => p.x);
+    expect([Math.min(...xs), Math.max(...xs)]).toEqual([7350, 8150]);
   });
 
   it("a new wall's material draws nothing: it is in no hatch list and has no legend row", () => {
@@ -199,6 +271,54 @@ suite("a new wall is drawn solid in the wall pen (SR7.32)", () => {
     expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     expect(compile(src).scene!.hatches.map((h) => h.material)).toEqual(["poche"]);
     expect(compile(src).svg).not.toContain("hatch-brick");
+  });
+
+  it("the DXF keeps a new wall's material on A-WALL-NEWW: its hatch for a written material, SOLID for none or poché", () => {
+    const hatchesOn = (src: string) => {
+      const out: string[] = [];
+      let layer = "";
+      let pattern = "";
+      let inHatch = false;
+      for (const [c, v] of pairs(toDxf(compile(src).scene!))) {
+        if (c === 0) {
+          if (inHatch && layer === "A-WALL-NEWW") out.push(pattern);
+          inHatch = v === "HATCH";
+          layer = "";
+          pattern = "";
+        } else if (inHatch && c === 8) layer = v;
+        else if (inHatch && c === 2) pattern = v;
+      }
+      return out;
+    };
+    expect(hatchesOn(FRESH())).toEqual(["SOLID"]);
+    expect(hatchesOn(FRESH().replace("status new", "material none status new"))).toEqual(["SOLID"]);
+    expect(hatchesOn(FRESH().replace("status new", "material brick status new"))).toEqual(["ANSI32"]);
+    // Two new walls of two materials: one hatch each, the drawing still one solid fill.
+    const two = plan(
+      "",
+      `${SHELL}\n  wall id=n1 partition thickness 100 material brick status new { (4000,0) (4000,5000) }\n  wall id=n2 partition thickness 100 material concrete status new { (0,2500) (3950,2500) }`,
+    );
+    expect(hatchesOn(two).sort()).toEqual(["ANSI32", dxfPatternName("concrete")].sort());
+    expect(compile(two).scene!.nodes.filter((n) => n.layer === "wallFill").length).toBe(2);
+  });
+
+  it("the `new` and `demolished` swatches are drawn in the styled wall pen", () => {
+    const src = plan(
+      '  legend\n  style wall { stroke: "#cc0000" }\n',
+      `${SHELL}\n${PART}\n  wall id=fresh partition thickness 100 status new { (0,2500) (4000,2500) }\n${ROOMS}`,
+    );
+    const sc = compile(src).scene!;
+    expect(sc.nodes.filter((n) => n.layer === "wallFill" && n.prim.t === "hatch").map((n) => n.paint.fill)).toContain(
+      "#cc0000",
+    );
+    const swatches = sc.nodes.filter((n) => n.layer === "annotations");
+    expect(swatches.some((n) => n.lineType === "dashed" && n.paint.stroke === "#cc0000")).toBe(true);
+    expect(swatches.some((n) => n.prim.t === "hatch" && n.prim.material === "none" && n.paint.fill === "#cc0000")).toBe(
+      true,
+    );
+    // Without the style no entry carries a pen: the swatches are the theme's wall pen.
+    const plain = compile(src.replace('  style wall { stroke: "#cc0000" }\n', "")).scene!;
+    expect(plain.chrome!.tables!.legend!.entries.some((e) => e.pen !== undefined)).toBe(false);
   });
 
   it("a plan that writes no `status new` keeps its walls' nodes, in the order it always drew them", () => {

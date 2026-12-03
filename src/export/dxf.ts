@@ -37,7 +37,7 @@ import type { LineType, PathLoop, CadTurn, Scene, SceneNode, ScenePart, SceneWal
 import { DIM_TICK, layerOf } from "../scene.js";
 import { VIEW_LAYER_NAMES } from "../view/paint.js";
 import { minorArcDegrees } from "../geometry.js";
-import { dxfPatternName, isSolidFill } from "../hatches.js";
+import { DEFAULT_MATERIAL, dxfPatternName, isSolidFill } from "../hatches.js";
 // Deterministic number formatting (round to 4dp, no -0).
 import { fmt4 as num } from "../num-format.js";
 import { plainText } from "../text-safe.js";
@@ -724,7 +724,22 @@ function refileSplit(
       if (!fill) continue;
       const pattern = dxfPatternName(prim.material);
       const solid = isSolidFill(prim.material);
+      const materials = fill.materials;
       out.set(node, (b) => {
+        // The `status new` walls' one solid region, written per wall material (card SR7.32, ruling
+        // m3): the drawing paints them solid, a CAD file keeps each one's hatch on `A-WALL-NEWW`. A
+        // wall of no written material (the default poché) or of `none` is a SOLID hatch.
+        if (materials) {
+          for (const m of materials) {
+            const plain = m.hatch.material === DEFAULT_MATERIAL || isSolidFill(m.hatch.material);
+            for (const c of m.byClass) {
+              if (c.region.length === 0) continue;
+              if (plain) b.hatch(c.cls, c.region, dxfPatternName("none"), true, 1, 0);
+              else b.hatch(c.cls, c.region, dxfPatternName(m.hatch.material), false, m.hatch.scale, m.hatch.angle);
+            }
+          }
+          return;
+        }
         for (const c of fill.byClass) {
           if (c.region.length > 0) b.hatch(c.cls, c.region, pattern, solid, prim.scale, prim.angle);
         }

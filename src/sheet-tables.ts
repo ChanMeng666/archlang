@@ -280,6 +280,12 @@ export interface LegendEntry {
   category?: string;
   /** The window kind whose symbol fills the swatch; absent on the door's row (`opening` entries). */
   windowKind?: WindowKind;
+  /**
+   * The pen a `demolished` or `new` swatch is drawn in, when the walls are drawn in a pen other than
+   * the drawing's (`style wall { stroke }`), so the swatch is the wall as drawn. Absent, the
+   * theme's `wallStroke`.
+   */
+  pen?: string;
 }
 
 /** A hatch spec's printed name: the material, qualified only when it is not the default
@@ -1276,16 +1282,16 @@ function legendNodes(
       out.push({
         layer: "annotations",
         prim: { t: "polygon", pts: loop },
-        paint: { fill: "none", stroke: theme.wallStroke, width: sizes.wallStroke },
+        paint: { fill: "none", stroke: e.pen ?? theme.wallStroke, width: sizes.wallStroke },
         lineType: "dashed",
       });
     } else if (e.kind === "new") {
       // A wall drawn as the plan draws a new one: filled solid in the wall pen, outlined in it
-      // (`lowerWallSet`'s new-work fill), a SOLID HATCH in a DXF as the wall's is.
+      // (`lowerWallSet`'s new-work fill); in a DXF, a SOLID HATCH on the annotation layer.
       out.push({
         layer: "annotations",
         prim: { t: "hatch", region: [loop], material: NEW_WORK_FILL.material, scale: 1, angle: 0 },
-        paint: { fill: theme.wallStroke, fillRule: "nonzero" },
+        paint: { fill: e.pen ?? theme.wallStroke, fillRule: "nonzero" },
       });
       d.frame(box.x, box.y, box.w, box.h);
     }

@@ -958,15 +958,18 @@ storey that writes one; Plan JSON carries `status` on a wall and on `walls_from_
 the walls that stay, so its dashes stop at the face of a standing wall it ran into; the
 standing walls are drawn as the plan after the demolition has them. A `new` wall is filled solid
 in the wall pen, whatever its material, so it reads at a glance against the existing walls' lighter
-hatched poché, in every theme and in `mono` print; where it ends in an existing wall of the same
-thickness, the existing wall runs on through the junction and the new one stops at its face. An `open between` of a `walls from rooms … status demolish` statement goes with its
+hatched poché, in every theme and in `mono` print. Where a new and an existing wall of the same
+thickness meet, the junction goes by their geometry: at a T the wall that runs through draws whole
+and the other stops at its face, and two walls meeting end to end in line each draw their own length.
+An `open between` of a `walls from rooms … status demolish` statement goes with its
 wall: the dashed outline keeps the gap it cut (the wall as it stands before the works), and no
 opening is drawn there. The sheet measures the plan after the demolition: the `schedule rooms` NET AREA and
 TOTAL count no demolished wall, and `--overlay circulation` walks across where one stood. The
 `legend` adds a `demolished` row (a dashed swatch) when a wall is demolished, and a `new` row (a
-solid swatch) when a wall is new; a new wall's material gets no row of its own, since it is not
-drawn. In the DXF a `demolish` wall is on `A-WALL-DEMO` and a `new`
-one on `A-WALL-NEWW`, filled as a `SOLID` hatch; an `existing` wall, or one with no status, stays on `A-WALL-EXTR` or
+solid swatch) when a wall is new, each in the walls' pen; a new wall's material gets no row of its
+own, since it is not drawn. In the DXF a `demolish` wall is on `A-WALL-DEMO` and a `new`
+one on `A-WALL-NEWW`, hatched with its own material (`brick` is `ANSI32`), or `SOLID` when it writes
+no material or `material none`; an `existing` wall, or one with no status, stays on `A-WALL-EXTR` or
 `A-WALL-INTR`. `examples/remodel.arch` is a whole flat drawn this way.
 
 ```arch static

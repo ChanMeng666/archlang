@@ -1521,18 +1521,16 @@ function drawStorey(
   // the poché painted over it is what stops the dashes at the standing wall's face. No pass is
   // added or reordered (D4); the node is simply drawn beneath the fabric that stays.
   //
-  // A `status new` wall is lowered with the standing walls, in the same call, but its fill is the
-  // solid wall pen rather than its material's hatch (card SR7.32, `lowerWallSet`): so only the
-  // OTHER standing walls' materials enter either hatch list, and the legend adds a `new` row. And
-  // it is lowered AFTER them, so a tie of equal thicknesses (the joinery's lower index) goes to
-  // the fabric it is built against: where a new partition ends in an existing wall, the existing
-  // wall runs on through the junction and the new one stops at its face, as a renovation set
-  // draws it. A plan with no new wall has the same lists and the same order it always had.
-  const standingWalls = ir.drawn ? plan.walls : ir.walls;
+  // A `status new` wall is lowered with the standing walls, in the same call and in source order,
+  // but its fill is the solid wall pen rather than its material's hatch (card SR7.32,
+  // `lowerWallSet`): so only the OTHER standing walls' materials enter either hatch list, and the
+  // legend adds a `new` row. Who owns a junction of a new and an existing wall is read off their
+  // geometry (`remodelJoints`): the wall that runs through a T, and each wall its own length at an
+  // in-line joint. A plan with no new wall has the same lists it always had.
+  const standing = ir.drawn ? plan.walls : ir.walls;
   const demolished = ir.drawn ? ir.walls.filter((w) => w.status === "demolish") : [];
-  const hatched = hatchedWalls(standingWalls);
-  const fresh = hatched.length < standingWalls.length;
-  const standing = fresh ? [...hatched, ...standingWalls.filter((w) => w.status === "new")] : standingWalls;
+  const hatched = hatchedWalls(standing);
+  const fresh = hatched.length < standing.length;
   const wallHatches = hatchesUsed(hatched);
   // `style wall { fill | hatch }` draws the walls' patterns in the walls' styled poché ink. A wall
   // pattern's id is never a ground's or a floor's (a floor of a wall material is `bare`, its own
@@ -1678,6 +1676,9 @@ function drawStorey(
   // storey stamp, the tables and notes and the paper page are all left out, so the page is the
   // content box a plan without `paper` gets; absent, every expression below is what it was.
   const furnished = opts.drawingOnly !== true;
+  // The `demolished` and `new` swatches are walls as drawn: in a `style wall { stroke }` pen, in
+  // that pen (`ctxFor("wall")`). With no such style no entry carries a pen, so its bytes are unchanged.
+  const wallPen = styledByKind.get("wall")?.wallStroke;
   const legendData =
     furnished && ir.legend
       ? legendEntries(
@@ -1687,6 +1688,10 @@ function drawStorey(
           ir.elements,
           wording,
           fresh,
+        ).map((e) =>
+          (e.kind === "demolished" || e.kind === "new") && wallPen !== undefined && wallPen !== theme.wallStroke
+            ? { ...e, pen: wallPen }
+            : e,
         )
       : null;
 
@@ -1833,9 +1838,9 @@ function drawStorey(
     ...(opts.accessible ? { name: ir.accTitle ?? ir.name, caption: ir.accDescr ?? caption ?? captionForPlan(ir) } : {}),
   };
   // Export metadata for the DXF wall-layer split (`Scene.walls`): the walls each lowering call
-  // above was handed, in its order (the standing walls, the new ones last among them, then the
-  // demolished ones), projected lazily. No backend draws it.
-  attachSceneWalls(scene, demolished.length > 0 || fresh ? [...standing, ...demolished] : ir.walls);
+  // above was handed, in its order (the standing walls, then the demolished ones), projected
+  // lazily. No backend draws it.
+  attachSceneWalls(scene, demolished.length > 0 ? [...standing, ...demolished] : ir.walls);
   attachSceneParts(scene, drawnElements, autoDims, registry);
   DRAWN_AUTO_DIMS.set(scene, { dims: autoDims.map((e) => e.el as RDim), unplaced: unplacedThickness });
   DRAWN_LEADERS.set(scene, leaders);

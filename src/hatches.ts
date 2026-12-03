@@ -147,8 +147,8 @@ export function hatchOf(w: { material: string; hatchScale: number; hatchAngle: n
  * The fill a `status new` wall draws with (card SR7.32): one solid region in the wall pen,
  * whatever the wall's material, beside the existing walls' lighter poché and the demolished walls'
  * dashed outline (`lowerWallSet`), so a remodel reads the way a renovation set does: new work
- * solid, existing fabric toned, demolition dashed. `none` is the solid pattern, so a DXF writes it
- * as a `SOLID` HATCH (on `A-WALL-NEWW`).
+ * solid, existing fabric toned, demolition dashed. `none` is the solid pattern. The DXF keeps each
+ * new wall's own material on `A-WALL-NEWW` (`classifyWallSet`'s `materials`, `src/export/dxf.ts`).
  */
 export const NEW_WORK_FILL: Readonly<HatchSpec> = { material: "none", scale: 1, angle: 0 };
 

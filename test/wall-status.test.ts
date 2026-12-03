@@ -54,12 +54,77 @@ function svgs(src: string): string[] {
   return r.pages ? r.pages.map((p) => p.svg) : [r.svg];
 }
 
-/** Every storey's drawing off the walls' fills and the sheet's tables (the `annotations` pass):
- *  what a `status new` wall must not move (card SR7.32). */
+/** Every {x, y} a primitive draws through (its points, loops, edges, centre or anchor); a
+ *  swatch's pattern `origin` is a frame, not ink, so it is left out. */
+function primPoints(v: unknown, out: { x: number; y: number }[] = []): { x: number; y: number }[] {
+  if (Array.isArray(v)) for (const e of v) primPoints(e, out);
+  else if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    if (typeof o.x === "number" && typeof o.y === "number") out.push({ x: o.x, y: o.y });
+    else for (const [k, e] of Object.entries(o)) if (k !== "origin") primPoints(e, out);
+  }
+  return out;
+}
+
+/** Every storey's drawing off the walls' fills and the legend (its frame, rows, swatches and words,
+ *  read off its table box): what a `status new` wall must not move (card SR7.32). The schedule, the
+ *  notes, the title block and the north arrow stay in. */
 function offTheWallFills(src: string): unknown[][] {
   const r = compile(src);
   const scenes = r.pages ? r.pages.map((p) => p.scene) : r.scene ? [r.scene] : [];
-  return scenes.map((sc) => sc.nodes.filter((n) => n.layer !== "wallFill" && n.layer !== "annotations"));
+  return scenes.map((sc) => {
+    const box = sc.chrome?.tables?.legend;
+    const inLegend = (n: Scene["nodes"][number]): boolean => {
+      if (!box || n.layer !== "annotations") return false;
+      const eps = 1e-6 * Math.max(box.w, box.h);
+      return primPoints(n.prim).every(
+        (p) => p.x >= box.x0 - eps && p.x <= box.x0 + box.w + eps && p.y >= box.y0 - eps && p.y <= box.y0 + box.h + eps,
+      );
+    };
+    return sc.nodes.filter((n) => n.layer !== "wallFill" && !inLegend(n));
+  });
+}
+
+/**
+ * `marked` draws what `src` draws off the walls' fills and the legend ({@link offTheWallFills}).
+ * Where the legend keeps its rows, node for node. Where it does not (every wall new, so several
+ * materials' rows become the one `new` row), a `paper` sheet re-fits its table band, so a node of
+ * the sheet furniture may stand elsewhere: it must still be the same node moved whole (one offset
+ * for every point), and every node of the drawing itself (off the `annotations` pass) is unmoved.
+ */
+function expectSameOffTheWallFills(marked: string, src: string): void {
+  const rows = (s: string) => {
+    const r = compile(s);
+    return (r.pages ? r.pages.map((p) => p.scene) : r.scene ? [r.scene] : []).map(
+      (sc) => sc.chrome?.tables?.legend?.entries.length ?? 0,
+    );
+  };
+  const a = offTheWallFills(marked) as Scene["nodes"][];
+  const b = offTheWallFills(src) as Scene["nodes"][];
+  if (JSON.stringify(rows(marked)) === JSON.stringify(rows(src))) {
+    expect(a).toEqual(b);
+    return;
+  }
+  expect(a.map((ns) => ns.length)).toEqual(b.map((ns) => ns.length));
+  a.forEach((ns, i) => {
+    ns.forEach((n, j) => {
+      const m = b[i]![j]!;
+      if (n.layer !== "annotations") {
+        expect(n).toEqual(m);
+        return;
+      }
+      const p = primPoints(n.prim);
+      const q = primPoints(m.prim);
+      expect(p.length).toBe(q.length);
+      const dx = (p[0]?.x ?? 0) - (q[0]?.x ?? 0);
+      const dy = (p[0]?.y ?? 0) - (q[0]?.y ?? 0);
+      p.forEach((pt, k) => {
+        expect(pt.x - q[k]!.x).toBeCloseTo(dx, 6);
+        expect(pt.y - q[k]!.y).toBeCloseTo(dy, 6);
+      });
+      expect({ ...n, prim: undefined }).toEqual({ ...m, prim: undefined });
+    });
+  });
 }
 
 /** The storeys of a resolved plan: its levels, else the one IR. */
@@ -278,7 +343,7 @@ suite("status demolish draws the standing walls unchanged, and itself dashed", (
     );
     // Drawn solid in the wall pen, each new wall changes the walls' fills and the legend's rows, and
     // nothing else on the sheet: the outline, the openings, the furniture and every label stand.
-    expect(offTheWallFills(marked)).toEqual(offTheWallFills(src));
+    expectSameOffTheWallFills(marked, src);
     expect(svgs(marked)).not.toEqual(svgs(src));
     // `lint()` diagnostics carry byte spans: the inserted words shift every span after them, so
     // compare the codes and messages, which is everything a status could move.
