@@ -203,9 +203,11 @@ suite("4.9 — it does not claim the page grew, and the corpus proves it", () =>
    *
    * `courtyard-house` raised the warning — its `roof overhang 600` put the eaves at
    * 17500 × 13000 against 35350 × 12910 mm of drawing area, 90 mm over — and its page comes
-   * out **exactly A3**, because the 15 mm reserved sheet margin absorbs it. Only
-   * `garden-house`, whose 22 × 22 m lot line overruns by 4050 mm, is issued larger (3710 mm until PS2.17 gave its kitchen a worktop: the
-   * legend gains a `counter` row, 340 mm taller, so the drawing area shrinks 18290 → 17950 mm).
+   * out **exactly A3**, because the 15 mm reserved sheet margin absorbs it. `garden-house`, whose
+   * 22 × 22 m lot line overruns by 4050 mm, was issued 1.0% taller than its A2 while its `dims auto`
+   * chain stood past the garden's far edge and the page grew to hold it; since card SR7.1 the chain
+   * stands one slot off the house, inside the lot, and the page comes out exactly A2 too. Neither
+   * warning plan is issued larger, so the warning still says nothing about the page.
    */
   it("courtyard-house warns AND is issued exactly paper-sized", () => {
     const [, src, world] = exampleAsWas("courtyard-house");
@@ -216,12 +218,15 @@ suite("4.9 — it does not claim the page grew, and the corpus proves it", () =>
     expect(sheet.grown).toBe(false);
   });
 
-  it("garden-house warns AND is issued about 1.0% taller than its A2", () => {
+  it("garden-house warns AND is issued exactly paper-sized (SR7.1: its chain no longer stands past the garden)", () => {
     const [, src, world] = exampleAsWas("garden-house");
     expect(codesOf(src, world)).toContain("W_DRAWING_OVERFLOW");
     const sheet = compile(src, { world, noCache: true }).scene!.sheet!;
-    expect(sheet.grown).toBe(true);
-    expect(sheet.page.h / (sheet.heightMm * sheet.denom) - 1).toBeCloseTo(0.0101, 4);
+    // Until SR7.1 the overall chain stood past the south planting bed, and the page grew 1.0% to
+    // hold it (`page.h / (heightMm × denom) − 1` ≈ 0.0101).
+    expect(sheet.page.w).toBe(sheet.widthMm * sheet.denom);
+    expect(sheet.page.h).toBe(sheet.heightMm * sheet.denom);
+    expect(sheet.grown).toBe(false);
   });
 
   it("exactly these shipped examples report the residual", () => {
