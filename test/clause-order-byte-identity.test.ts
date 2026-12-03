@@ -123,7 +123,7 @@ const BASELINE: [string, string, string][] = [
     "examples/bungalow.arch",
   ],
   [
-    "4d558795c0b345b3a9a1e5454bc476125983a63dee7d3227c0d3afe09b7ed3bd",
+    "aea6fc4e8e7c69c56c38c7994422a859d3acb3ad66eba885a0a3684698aace96", // SR7.37 (was 4d558795; tag fill)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 3418a51e)
     "bb6dfd67e62f7145186102f4051cd70c98fa1b59d231371aedde152a32ce4967",
     "examples/classroom-block.arch",
@@ -141,7 +141,7 @@ const BASELINE: [string, string, string][] = [
     "examples/corner-cafe.arch",
   ],
   [
-    "b55fd23fde68dba5d66702fae6d142d9f8092e3eb279154864cf655eeb3bbc22", // CV11-examples (was 50c9cc31): example source edited (hob landings added)
+    "54dbbdeba813d7ce6b8358c500ba618531305149d3a3509b42c25b6d09b0d212", // SR7.37 (was b55fd23f; label mask); CV11-examples (was 50c9cc31): example source edited (hob landings added)
     // CO.1: the parse holds the `size` clause the example now writes; without them, offsets mapped back, it is the parse pinned here (was d98a3db2)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was e466b6cb)
     "08675f4d96508ad7269e8e80ff00365dbe4b00d6256b71233dca3010f2c2a48d", // CV11-examples (was 5dc7f53b): example source edited (hob landings added)
@@ -166,7 +166,7 @@ const BASELINE: [string, string, string][] = [
     "examples/gallery-l.arch",
   ],
   [
-    "9ce809447f5ce4d321676829bb24f23bb221b25c505b570548ae50d5069b67c2", // RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added)
+    "fdda554aa85f1faeb33eb95b29afca64945ec0a17fe433fa00c74195bbccdbf8", // SR7.37 (was 9ce80944; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added)
     // CO.1: the parse holds the 2 `size` clauses the example now writes; without them, offsets mapped back, it is the parse pinned here (was c7dbe7c1)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 93f0b4a6)
     "86204dd1d1d3ba4c328848d020a15ebccca029f3b25fa1605eec86d2543a253b", // CV14: example source edited (stairwell void added) (was 26740b1a); CV11-examples (was 619ba022): example source edited (hob landings added)
@@ -185,7 +185,7 @@ const BASELINE: [string, string, string][] = [
     "examples/hexagon-pavilion.arch",
   ],
   [
-    "9cc9775a95a439a31710a65945c1ff55571f770a30fc730bdb5382d7d9741b70", // RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added)
+    "40bd4f6dfaf3b029b61011ba67ea393e730a731a57a9c6a2178f1eb1c311d0cc", // SR7.37 (was 9cc9775a; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added)
     // CO.1: the parse holds the 3 `size` clauses the example now writes; without them, offsets mapped back, it is the parse pinned here (was db3a5d1e)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 664292dc)
     "95c0d952005712d083c9fc67be31b4b8779b203df4c9a368f6a7791a6a64c24b", // CV14: example source edited (stairwell void added) (was b122bb73); CV11-examples (was 4b224a4d): example source edited (hob landings added)
@@ -264,7 +264,7 @@ const BASELINE: [string, string, string][] = [
     "examples/parametric.arch",
   ],
   [
-    "effc9993a4d8934d174965553534a4014e46c9bdac9a08a6cf11082d629a48d2", // CV11-examples (was bf127fd8): example source edited (hob landings added)
+    "c6d08be2802b2b9b4b43b78c44c0b4770f7a2904b2fb6839f241292f4ea5b072", // SR7.37 (was effc9993; tag fill); CV11-examples (was bf127fd8): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 7166b9fa)
     "2134258e7cc4b3822ee52f78ac7d22712881037479af0c0cbd22f40fcfd6a600", // CV11-examples (was 8ab3a59a): example source edited (hob landings added)
     "examples/practice-office.arch",
@@ -283,70 +283,70 @@ const BASELINE: [string, string, string][] = [
     "examples/remodel.arch",
   ],
   [
-    "708332c1a3f4cf35989718277b996af6f718d2e5fb8bd3d2912d8f87f7d61a2a",
+    "a269821bf0a7a5da04e17b1294235417eaac4c9f5102beb2aee8e5e816bf6acb", // SR7.37 (was 708332c1; tag fill)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was bc6256ca)
     "afd2570d57eb2e1444a7da7b2b173c59bd59a63adc952b827a2783ab80c5ebf4",
     "examples/sheet-notes.arch",
   ],
   [
-    "615cc4221a463268c071f78caa67e477eac9fbe1a3217e017a33b4a1da6c999b", // SR2: new showcase file, measured on this tree
+    "429c9729f7a204e466ea5da742360d3a12ac10b065f9f328b2c4c62d08bec41c", // SR7.37 (was 615cc422; tag fill and label mask); SR2: new showcase file, measured on this tree
     "1cbc4c4411ff38c4b25fcff67d7c5e68d3d96d7e8d29ad902c624789f3352261",
     "examples/showcase/cafe-bakery.arch",
   ],
   [
     // folding_screen footprint was transposed (SR2b review): `rotate 90` added (was 6875ae3c)
-    "c2d865d0c015f0554605987cb111e9e217210a21b2ca35cd44e96106e20c84cd", // SR2: new showcase file, measured on this tree
+    "e0d976c16c88e4d05959c711af224bd0da8469f52157c23f04abb95e6174c246", // SR7.37 (was c2d865d0; label mask); SR2: new showcase file, measured on this tree
     // folding_screen footprint was transposed (SR2b review): `rotate 90` added (was a0939d8c)
     "0b6972b7470239b029856224d514d4d2003db1f5e39cdb7850102b9e6e6953db",
     "examples/showcase/city-apartment.arch",
   ],
   [
-    "62335792459799332f03a4a642db2196b6c309f843eea8aed671c33900123d49", // SR2: new showcase file, measured on this tree
+    "dd1e63560c067d8c4e765d65d5ba1a5c05dd7b26b5fb8f4914448ef2ab8565f8", // SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
     "7f35ef8669659f90776d5b6ca9ae1625cefd6f06defaa464440b9a07edb4a4c5",
     "examples/showcase/courtyard-home.arch",
   ],
   [
-    "0dbfd66472cd836a1fdda41f7b241ad92db3fb6867463fa70e6f4fd8051cbdd0", // SR2: new showcase file, measured on this tree
+    "7989ffc91faa759f4d2e8f2478fb3f0a4e21ad342fa88c13c48e4351fa57f4be", // SR7.37 (was 0dbfd664; tag fill and label mask); SR2: new showcase file, measured on this tree
     "4c7b19f6abc96831f944904ccfd2aaf6ed24bc2f8e2de359f01958f5d3027bdd",
     "examples/showcase/drafting-sheets.arch",
   ],
   [
-    "972da9f188e93a3873dbb336fb28f66e7c3e7a94691725f93b124d3cf7dfb18f", // SR2: new showcase file, measured on this tree
+    "f18c2202f942d40fd28a5cf64cb708ed64c71239d142fb112fcd5cb577da2d9f", // SR7.37 (was 972da9f1; tag fill and label mask); SR2: new showcase file, measured on this tree
     "7139da35a5a2980e4f232132aaec797ec6d9054c81f6f3d107f9295be674977f",
     "examples/showcase/drafting-sheets.blueprint.arch",
   ],
   [
-    "14904264e10ff3d891704368e00d36139a9f2ad8bd578aff553f90ccd77b999a", // SR2: new showcase file, measured on this tree
+    "d1ebac8e1e5deecd20aa15eeec8f6d3f29dee74ae5c8e0eb2fc4855b03cbd5bd", // SR7.37 (was 14904264; tag fill and label mask); SR2: new showcase file, measured on this tree
     "1ced7feef940c36a6ce927ead39c9cefc9d1271601a7484e0e0bd2e9ad536ff4",
     "examples/showcase/drafting-sheets.dark.arch",
   ],
   [
-    "a615094033b97f91e8926a178d81a7bd22145d8416125cd74c2898df9aaa2a61", // SR2: new showcase file, measured on this tree
+    "49a4d8c547e388537d665ab15944f090054a25b7d4c7741692a704e4730783ac", // SR7.37 (was a6150940; tag fill and label mask); SR2: new showcase file, measured on this tree
     "f7ae3734a6d7cc0fc86f26fd047ee3e6c50903c859f09863821b34cc11a0eef5",
     "examples/showcase/drafting-sheets.materials.arch",
   ],
   [
-    "6b5cc3a2e382375da608df8297f1c032b5974485e9fcf5ea7254d49b761d36da", // SR2: new showcase file, measured on this tree
+    "a8932314283b0f00674120141def71b24079a2cf2bb577399bcfcb73c9c79bee", // SR7.37 (was 6b5cc3a2; tag fill and label mask); SR2: new showcase file, measured on this tree
     "7add3a407d766f6c294c0377ce1feae2c16bbef0be7afabae473b9da702e95e1",
     "examples/showcase/drafting-sheets.mono.arch",
   ],
   [
-    "77b7a1fb513177d94a4254a8bd47d587ab04108d1abafa850367434fec12e391", // SR2: new showcase file, measured on this tree
+    "95710c13ee5ce4b718abcd0c21b8849ec11f3bed2446803aa2ee66816135212c", // SR7.37 (was 77b7a1fb; tag fill and label mask); SR2: new showcase file, measured on this tree
     "df823c014dc88a67d491673eccde9d041db90da7970cdfd20367e233baf85b87",
     "examples/showcase/drafting-sheets.presentation.arch",
   ],
   [
-    "07fde79831a421402ae9d4b113f89348f3f2887ec541992f97844672f913749c", // SR2: new showcase file, measured on this tree
+    "cd0feed5f29c23a5f0df86289a64baf2163456ecabb63822d54fdd93dac4c89f", // SR7.37 (was 07fde798; tag fill and label mask); SR2: new showcase file, measured on this tree
     "9e2cf1d284f40e5420f52008006824b21e6d666224094c08249c7eeff5ad229e",
     "examples/showcase/drafting-sheets.rendered.arch",
   ],
   [
-    "59bf4eba4aac48110bab20d002049618b3d18ba6858434f5e8d5ccb9e95d368b", // SR2: new showcase file, measured on this tree
+    "8deaf020e5f984d308382d0c12d09421d1b5492606426ee8c00902d09d5f9539", // SR7.37 (was 59bf4eba; tag fill and label mask); SR2: new showcase file, measured on this tree
     "d2059018af43a92d451b6ee3a7c608c4b1297ee6f8141c9b13cc450f1ee314a2",
     "examples/showcase/drafting-sheets.theme-from.arch",
   ],
   [
-    "54a2233618927df5f59cb0dd409b1e650ec9044890141653ca5d69c5797e42b5", // SR2: new showcase file, measured on this tree
+    "cc3474bf8e73d93537e5efd832f44ac8462888b56258b7e3e04c54db10a07889", // SR7.37 (was 54a22336; tag fill and label mask); SR2: new showcase file, measured on this tree
     "d5b2ae9290174f450c29ed66b92ef4bcc5296dc6f18dae443f34dca2faad99ef",
     "examples/showcase/drafting-sheets.theme-override.arch",
   ],
@@ -356,29 +356,29 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/first-room.arch",
   ],
   [
-    "1b20508695e6478a3d793c3cbbdc8022d1a27cacdbb1e8733b9db41c050b66ce", // SR2: new showcase file, measured on this tree
+    "233de13cde47a6ecf5e21296e9f64483bd09a437d65981ec22e947b904d1d4ae", // SR7.37 (was 1b205086; label mask); SR2: new showcase file, measured on this tree
     "7eff29407d9c9b1258aac2c739643f2fc461ad6c32dd74380cd8284320c29d0d",
     "examples/showcase/garden-cottage.arch",
   ],
   [
-    "f71aacc239a5bc518ea19e16c2152c3be59239bf96f73ae5248fa80fa23e3c75", // CV13 (was 54adc1b8): example source edited (chairs added)
+    "f5ae7560a9ab3c7b398bd548e9cc26e49f69a63d0ef5b86e0112741c678d22bd", // SR7.37 (was f71aacc2; label mask); CV13 (was 54adc1b8): example source edited (chairs added)
     // CO.1: the parse holds the `size` clause the example now writes; without them, offsets mapped back, it is the parse pinned here (was 03e2e2c2)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was d73f013d)
     "1346c2334dd24fb9b877654d4ae907f0abf9cb8a3d0c52d2dd4d74d5c83d3801", // CV13 (was ad0129d5): example source edited (chairs added)
     "examples/showcase/garden-courtyard.arch",
   ],
   [
-    "66eda22a75cb375ac0fad76b76235e3ebc87b9cfaf0a53be18f498e73314fb5c", // SR2: new showcase file, measured on this tree
+    "3c58e8599743333579bc2d81aa41db126558d57759fc5e09bf736a38a42f2d9c", // SR7.37 (was 66eda22a; label mask); SR2: new showcase file, measured on this tree
     "fc2a34c69e3de60a3877480ba5cea471f3586da4de99439c3c82c02be4ea5cc3",
     "examples/showcase/health-centre.arch",
   ],
   [
-    "cfb882a2b91650b6b702167034cc940e24ea464d0f97005cd78d580771bfd71f", // SR2: new showcase file, measured on this tree
+    "1fe0163e5239c979ae27a2c983cb2afa2a8e3be003fd6c37325efb353d2a57bd", // SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree
     "6a0bd01744858b32795a7ec2d09448aef38c30225d394cddf3f2064c862068c1",
     "examples/showcase/kit-of-parts.arch",
   ],
   [
-    "cfb882a2b91650b6b702167034cc940e24ea464d0f97005cd78d580771bfd71f", // SR2: new showcase file, measured on this tree
+    "1fe0163e5239c979ae27a2c983cb2afa2a8e3be003fd6c37325efb353d2a57bd", // SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree
     "b1d1c2a2a744c4d834ae2184773bd99164cffa87c66ccf5dd1cddf432c67a557",
     "examples/showcase/kit-of-parts.inline.arch",
   ],
@@ -398,29 +398,29 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/lib/kitchens.arch",
   ],
   [
-    "757767d0a355bad7772aa51ddcbc9b2b7b5a9cc9fd4971a9adab244446709e4a", // SR2: new showcase file, measured on this tree
+    "7b0d22f6c4ba7e40997e2193b9c72a9185b0514b8262552350805d65444ce068", // SR7.37 (was 757767d0; label mask); SR2: new showcase file, measured on this tree
     "9e88899f9d25ee9a010842fe3b4912e0724660f9becab1e25f92eae75573d026",
     "examples/showcase/library-pavilion.arch",
   ],
   [
-    "536fdcf6fd8e0e3ea38760f0f87ef0fa0b6fd1722ab635b34fdb692a6f0d9273", // SR2: new showcase file, measured on this tree
+    "a75faafcb02d622bdda592da4c160cc1cfb3775bf53095bd2262d7f4d43369c7", // SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree
     "c974441ec2fc4e20e294b89dbcc076dab7571b0fd2d2cbd9325fb87bf4a95b66",
     "examples/showcase/renovation.arch",
   ],
   [
-    "739d0f7069c2196f9794157c2f06b6096cbc49f316c1de0d465aeb86aeb9467b", // SR2: new showcase file, measured on this tree
+    "5debf6d0eed81fe0875cf0271236a6485edd58212a429eb9a28f44effc4c7971", // SR7.37 (was 739d0f70; label mask); SR2: new showcase file, measured on this tree
     "d0bc742d07183dc7b939d66a23953c5613f4de917499f6e8755a3d2ae53d6423",
     "examples/showcase/riverside-house.arch",
   ],
   [
     // SR7.8 (was 24041f74 on main): example source edited, separate chairs drawn twice round dining_table (W_SEAT_DRAWN_TWICE, SR7.8): the four chairs round each ground-floor dining_table removed; the old source gives 24041f74 with the rule out of LINT_RULES and 105cf44f with it
-    "c02d25fed00368dbcc7b7eeec0a6eedc2db159b9fccabcf7d89921faf1917b48", // SR2: new showcase file, measured on this tree
+    "0f830240071e61b972554640df84406d49707cc72dc90a44c9133c4f27accf20", // SR7.37 (was c02d25fe; label mask); SR2: new showcase file, measured on this tree
     // SR7.8 (was 500d2c61): the same source edit, four `furniture chair` statements removed from `ground`
     "85b4cac579d4cb91a4a76e77b442a7769c3eae19c4a6a81c804dfacdb52530a5",
     "examples/showcase/row-houses.arch",
   ],
   [
-    "fc41587cdf616279741ea4908a2581fba05ec0336480921c2293ba4be79e7568", // SR2: new showcase file, measured on this tree
+    "43ec261e08cb955ab2ce6052be441f6b628e43c0d42bbb06b89c969cbc92e270", // SR7.37 (was fc41587c; label mask); SR2: new showcase file, measured on this tree
     "3942510f69d6f977b4c83ad31c9efb64d3d2ebd1d5c276e504a4ca48f2920df1",
     "examples/showcase/studio-office.arch",
   ],

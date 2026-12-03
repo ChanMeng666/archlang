@@ -39,7 +39,7 @@ const DIGESTS: [string, string][] = [
   // Re-pinned in red team round 1 (S1): the first pin carried a false W_OPENING_AT_JUNCTION (a
   // 25 mm "nib" beside the thinner wall at the a|c (150) / b|c (100) end); with the HEAD rule
   // restored the old digest reproduces exactly, so the rule fix is the only change.
-  ["open-plan", "6f208a402a6d29514292ce5610e116cac6e446a89390549699617bd75cb2126f"], // PS2.29: message text only, same code, same span; PS2.11e, see header; CV-F1 (was b867a283): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["open-plan", "e3f97cbc31cdebdc3daf75507b5c72d48d34b65fc71b164583f0135ebcf5b5e9"], // SR7.37 (was 6f208a40; tag fill); PS2.29: message text only, same code, same span; PS2.11e, see header; CV-F1 (was b867a283): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["open-width", "4e933ef45e29486bc52a784a01c12897cd06d79713000290063131391042937c"], // PS2.29: message text only, same code, same span (round 2: no capital mid-sentence); PS2.11e, see header; CV-F1 (was 344521e8): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["open-instances", "ec35a2261fb92d49d6a85ecb6ae0177f6344ff6da17b10a5562d28b2200c3cde"], // PS2.29: message text only, same code, same span; PS2.11e, see header; CV-F1 (was 9cc496c9): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["clauses-refused", "2ee033192ebca84b6e8d593937ed348915530b2805b38f8d339ad7a5a6d6fe02"],

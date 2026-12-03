@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.21 (on origin/main 7688bfc7 + this branch): four new taste-corpus files, test/taste-corpus/r39-equal-bedrooms(.good).arch and r39-two-largest-bedrooms-equal(.good).arch; no other row moves
+ * Taken: SR7.37 (fix/label-halo, on 2e769883): a floor or ground hatch under a label is drawn through a knock-out mask and an opening tag's circle or box is filled with the page colour; the SVG of plans with those moves (and the Scene of tagged plans, by the tag's fill), describe/lint/diagnostics/steps do not
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -38,7 +38,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/classroom-block.arch",
-    "6f8676398bccda5c90d17df293b721c7a967de30d3f78fd0a871caadcdbe8c2c",
+    "bbc3dfabddc491901089fd63e3d3d6825552c7070a92f207e9db91bbb62dc590",
     2413,
   ],
   [
@@ -53,7 +53,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/courtyard-family.arch",
-    "4e561b2e512ae62f02601b9220e449c7f79f289373205666f8f3e15ea4bca5f2",
+    "93199215a7f59a80d31b6dafffeaf3a9cbafa38c047049a3db8edeec2fe9b1ac",
     9450,
   ],
   [
@@ -73,7 +73,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "6cdbb7b107534c8305482e9e3160c39559c1e23e926d8c009ff68cb1c3fbf36c",
+    "8107407894fbf8a858c0296172151bb8e28e01c003eeb3828c3544ecbdb727fd",
     3944,
   ],
   [
@@ -88,7 +88,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hillside-villa.arch",
-    "45433eba5ff1b7a4f6b1fca9912e3799e76af6e5af9bc943439d0043d1f339e5",
+    "8dacfd9a3c98208d45c66b60b18ced12d5162c92e0c54366ea40b83ee9c1f20a",
     5400,
   ],
   [
@@ -143,7 +143,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/practice-office.arch",
-    "69f8e16eaf49135e264e5171d4178a32f2a199fc7ce8f40fb671a0894a6631fe",
+    "d520096b00c3aa493f12d0786ed9d54db288adaa90900923fe6a948e86c8e5c2",
     1013,
   ],
   [
@@ -158,7 +158,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/sheet-notes.arch",
-    "13b1291e4d1b4afd6cb9201f260f26eb66847e34a8a549799b5ed9bec129cf53",
+    "c3f1be586e7a195eb8c160573cc620b76e0b25d952829d2c3d735a3bd87b6759",
     192,
   ],
   [
@@ -458,7 +458,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/circulation-privacy/corridor-drawn-inside.clean.arch",
-    "8c803d4eb5f698a0d28a7f1fcb8ed913ed27e91fd916b5f436dcd5e8f40de4dc",
+    "f58e515351b291a0c1a7caf4da36df2c7ed619e9bb040a0b90708ca87ba930a5",
     497,
   ],
   [
@@ -468,7 +468,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/circulation-privacy/door-onto-roof.clean.arch",
-    "de7b78c697198b907b30920a92f1c42ead080c31c4969407d7495fa273fd73a8",
+    "6e190f78cbe11d4a61ce9b0da11916e3ceaf3ecb1efc3add91724efb34b59693",
     182,
   ],
   [
@@ -1463,7 +1463,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/1-apartment.arch",
-    "6e53739493afe42f71907a12d707c85510b8722779fe41d59d3a508d1bd6ad4b",
+    "18de18b3b81ecf68f66271d59edc81384fcc79c7f15c6284073a13dfa3608962",
     849,
   ],
   [
