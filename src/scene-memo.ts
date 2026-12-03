@@ -13,7 +13,8 @@
  * node), `accessible` (the Scene's `name`/`caption`) and the `circulation` overlay. `width`
  * and `onError` are the SVG's alone; `view` is drawn by `toIso`, never here. A Scene drawn under
  * an API `theme` is never kept: its key would be the theme's content, and no reader asks for
- * one. A fresh resolve is a fresh object, so it can never hit a Scene drawn for another plan.
+ * one; nor is one drawn with `drawingOnly` (no sheet furniture), since lint reads the sheet. A
+ * fresh resolve is a fresh object, so it can never hit a Scene drawn for another plan.
  *
  * The memo never hands out a Scene that anybody else holds. `compile().scene` is public and a
  * caller may mutate it, so the pipeline's offer is stored as a deep copy of its data, taken
@@ -78,7 +79,8 @@ const asked: DrawKey[] = [];
 
 /** The draw key, or `undefined` for options the memo does not keep (an API `theme`). */
 function drawKey(opts: CompileOptions, runtime: Runtime): DrawKey | undefined {
-  if (opts.theme !== undefined) return undefined;
+  // A Scene without its sheet furniture (`drawingOnly`) is never kept: lint reads the sheet.
+  if (opts.theme !== undefined || opts.drawingOnly) return undefined;
   const flags = `${opts.annotate ? 1 : 0}${opts.accessible ? 1 : 0}${opts.overlays?.includes("circulation") ? 1 : 0}`;
   return { registry: runtime.registry, themes: runtime.themes, flags };
 }

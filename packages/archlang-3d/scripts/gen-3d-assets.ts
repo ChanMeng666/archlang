@@ -14,8 +14,10 @@
  *   <name>.plan.png      the plan beside it: the core's own drawing of the poster's storey, rasterised
  *                        by the core's PNG path (`renderPng`, resvg with the bundled font: what
  *                        `arch preview` writes) at `PNG_PREVIEW_WIDTH` px wide, on the drawing's own
- *                        white ground; a plan that declares `paper` comes with its sheet, since the
- *                        core has no plan-only output (`plan.sheet`); ≤ 300 KB
+ *                        white ground; a plan that declares `paper` comes with its sheet
+ *                        (`plan.sheet`), unless its `PLANS` row asks for the drawing alone
+ *                        (`drawingOnly`: the core's `compile(…, { drawingOnly: true })`, no sheet,
+ *                        title block, schedules, legend or notes; `plan.drawingOnly`); ≤ 300 KB
  *
  * and `manifest.json`: per plan the source path and SHA-256 (and of every file it imports), each
  * poster's frame hash (`window.__frameHash`, the key-frame baseline's hashing) and the environment
@@ -94,12 +96,20 @@ export const DEFAULT_OUT = join(REPO, "docs-site", "public", "3d");
  * storeyed plan whose stair is the point shows storey 1 on its own (`viewMesh(mesh, 1)`, the CLI's
  * `--storey 1`: the upper storeys absent, so the stair is in sight) and also gets the assembled end
  * frame as `<name>.poster-full.*`. The MP4 always replays the storeys combined.
+ *
+ * `drawingOnly` (showcase-redesign card SR2b, owner ruling SR-D6): the plan PNG is the drawing
+ * alone, without the sheet round it (the core's `drawingOnly` compile option), so a sheet's room
+ * schedule, legend, notes and title block do not shrink the plan beside the 3D preview. Opt-in
+ * per row, so every other row's plan PNG stays the file it was. No row opts in yet: at
+ * `PNG_PREVIEW_WIDTH` the showcase plans' drawings alone measured 118,856 to 1,214,172 B, eleven of
+ * twelve over `BUDGET.planPng` (card SR2b), and that budget is the owner's.
  */
 export interface PlanSpec {
   name: string;
   path: string;
   video: boolean;
   poster?: ReplayView;
+  drawingOnly?: true;
 }
 export const PLANS: readonly PlanSpec[] = [
   { name: "studio", path: "examples/studio.arch", video: true },
@@ -206,14 +216,16 @@ export interface AssetEntry {
 /**
  * The plan PNG: `sha256` the file's, `pixelsSha256` its decoded pixels' ({@link pixelsHash}), the
  * content an encoder cannot move. `level`: the storey drawn (the poster's), absent for a plan without
- * storeys. `sheet`: the plan declares `paper`, so the drawing carries its sheet (border, title
- * block); the core has no plan-only output to leave it off.
+ * storeys. `sheet`: the drawing carries the plan's `paper` sheet (border, title block); false
+ * when the plan declares none, or with `drawingOnly`: the drawing alone, drawn with the core's
+ * `drawingOnly` option (its `PLANS` row asks for it), present only then.
  */
 export interface PlanPng {
   width: number;
   height: number;
   level?: number;
   sheet: boolean;
+  drawingOnly?: true;
   sha256: string;
   pixelsSha256: string;
 }
@@ -277,6 +289,8 @@ export function preparePlan(abs: string) {
   const mesh = buildMesh(r.scene, { doors: "closed" });
   const compiled = compile(source, { world });
   const storeys = storeysOf(mesh);
+  // The drawing alone (`drawingOnly`), compiled only when a plan PNG asks for it.
+  let bare: ReturnType<typeof compile> | undefined;
   return {
     source,
     title: r.scene.meta.name,
@@ -292,9 +306,11 @@ export function preparePlan(abs: string) {
      * The core's Scene of the storey `view` names (`svgOf`'s page), and that storey's level; `"all"`
      * is the plan's first drawing (`compile().scene`, the lowest storey: what `arch preview` draws).
      */
-    sceneOf: (view: ReplayView): { scene: NonNullable<typeof compiled.scene>; level?: number } => {
-      const page = view === "all" ? compiled.pages?.[0] : compiled.pages?.find((pg) => pg.level === storeys[view - 1]);
-      const scene = page?.scene ?? compiled.scene;
+    sceneOf: (view: ReplayView, drawingOnly = false): { scene: NonNullable<typeof compiled.scene>; level?: number } => {
+      if (drawingOnly && !bare) bare = compile(source, { world, drawingOnly: true });
+      const from = drawingOnly && bare ? bare : compiled;
+      const page = view === "all" ? from.pages?.[0] : from.pages?.find((pg) => pg.level === storeys[view - 1]);
+      const scene = page?.scene ?? from.scene;
       if (!scene) throw new Error(`${abs}: the core drew nothing (${compiled.errors.length} errors)`);
       return { scene, ...(page ? { level: page.level } : {}) };
     },
@@ -332,14 +348,16 @@ export function pixelsHash(png: Uint8Array): string {
 
 /**
  * The plan PNG for `view`: the core's PNG path at `PNG_PREVIEW_WIDTH` px wide, scale 1 (`arch
- * preview`'s defaults). A render-time warning (a glyph no bundled face draws, a CJK face absent)
- * would make the picture depend on what is installed, so it fails the run.
+ * preview`'s defaults); with `drawingOnly`, of the drawing alone (no sheet furniture). A
+ * render-time warning (a glyph no bundled face draws, a CJK face absent) would make the picture
+ * depend on what is installed, so it fails the run.
  */
 export async function planPng(
   p: ReturnType<typeof preparePlan>,
   view: ReplayView,
+  drawingOnly = false,
 ): Promise<{ png: Uint8Array; plan: PlanPng }> {
-  const { scene, level } = p.sceneOf(view);
+  const { scene, level } = p.sceneOf(view, drawingOnly);
   const warned: string[] = [];
   const png = await renderPng(scene, {
     width: PNG_PREVIEW_WIDTH,
@@ -356,7 +374,8 @@ export async function planPng(
       width: img.width,
       height: img.height,
       ...(level !== undefined ? { level } : {}),
-      sheet: p.sheet,
+      sheet: p.sheet && !drawingOnly,
+      ...(drawingOnly ? { drawingOnly: true as const } : {}),
       sha256: sha256(png),
       pixelsSha256: pixelsHash(png),
     },
@@ -439,7 +458,7 @@ export async function generateOne(
   name: string,
   abs: string,
   out: string,
-  opts: { video: boolean; poster?: ReplayView; videos?: boolean },
+  opts: { video: boolean; poster?: ReplayView; videos?: boolean; drawingOnly?: boolean },
   prev?: PreviousEntry,
 ): Promise<{ entry: AssetEntry; written: string[] }> {
   const p = preparePlan(abs);
@@ -573,7 +592,7 @@ export async function generateOne(
   }
 
   // The plan beside the poster: the poster's storey, drawn by the core.
-  const drawn = await planPng(p, main);
+  const drawn = await planPng(p, main, opts.drawingOnly === true);
   const planFile = `${name}.plan.png`;
   assertWithinBudget(planFile, drawn.png.byteLength);
   const keptPlan = kept(planFile);
@@ -584,6 +603,7 @@ export async function generateOne(
     keptPlan &&
     wasPlan.pixelsSha256 === drawn.plan.pixelsSha256 &&
     wasPlan.level === drawn.plan.level &&
+    wasPlan.drawingOnly === drawn.plan.drawingOnly &&
     sha256(readFileSync(join(out, planFile))) === wasPlan.sha256
   ) {
     files.push(keptPlan);
@@ -737,7 +757,13 @@ export async function checkAssets(dir: string, opts: { render: boolean }): Promi
           );
       }
       const main = spec?.poster ?? (a.posters[0] ? viewOf(a.posters[0].view) : "all");
-      const drawn = await planPng(p, main);
+      // The plan list decides for a default plan; any other entry is re-drawn as it was recorded.
+      const drawingOnly = spec ? spec.drawingOnly === true : a.plan.drawingOnly === true;
+      if (spec && (a.plan.drawingOnly === true) !== drawingOnly)
+        problems.push(
+          `${a.name}.plan.png is ${a.plan.drawingOnly ? "the drawing alone" : "the full sheet"}; the plan list asks for ${drawingOnly ? "the drawing alone (drawingOnly)" : "the full sheet"}`,
+        );
+      const drawn = await planPng(p, main, drawingOnly);
       if (drawn.plan.level !== a.plan.level)
         problems.push(
           `${a.name}.plan.png draws level ${a.plan.level ?? "-"}; the poster's storey is ${drawn.plan.level ?? "-"}`,
@@ -822,7 +848,7 @@ async function main(): Promise<number> {
     }
     return reports.every((r) => r.ok) ? 0 : 1;
   }
-  const list: Array<{ name: string; abs: string; video: boolean; poster?: ReplayView }> =
+  const list: Array<{ name: string; abs: string; video: boolean; poster?: ReplayView; drawingOnly?: true }> =
     o.plans.length > 0
       ? o.plans.map((p) => ({ name: p.name, abs: resolve(CALLER, p.path), video: o.video }))
       : PLANS.filter((p) => !o.only || o.only.includes(p.name)).map((p) => ({
@@ -830,6 +856,7 @@ async function main(): Promise<number> {
           abs: join(REPO, p.path),
           video: p.video && o.video,
           ...(p.poster !== undefined ? { poster: p.poster } : {}),
+          ...(p.drawingOnly ? { drawingOnly: p.drawingOnly } : {}),
         }));
   if (o.only && list.length !== o.only.length)
     throw new Error(`--only names a plan not in the list: ${o.only.join(",")}`);
@@ -843,7 +870,12 @@ async function main(): Promise<number> {
       p.name,
       p.abs,
       o.out,
-      { video: p.video, videos: o.videos, ...(p.poster !== undefined ? { poster: p.poster } : {}) },
+      {
+        video: p.video,
+        videos: o.videos,
+        ...(p.poster !== undefined ? { poster: p.poster } : {}),
+        ...(p.drawingOnly ? { drawingOnly: true } : {}),
+      },
       prev,
     );
     fresh.set(p.name, e);
