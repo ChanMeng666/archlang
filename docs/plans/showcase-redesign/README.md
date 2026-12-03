@@ -62,8 +62,8 @@
 
 **有两个方案暂时不能完整公开展示，由 SR8 解决。**
 
-- `library-pavilion` 的 3D 预览在画面下方报两条 `W3D_FLOOR_OVERLAP`：圆形阅览厅和贴着它的两个弧边房间（`r_carrels`、`r_hall`）各重叠约 4250 mm²。`describe` 与 `lint` 都不报。SR8.1 修好之前，这个方案在公开面只放 2D，不进 `gen:3d-assets` 的方案表。
-- `kit-of-parts` 用了 `import`，playground 打不开：它的编译 worker 调 `compile()` 时不传 `World`，三条 `import` 都报 `E_IMPORT_NOT_FOUND`。同一份源码交给用 `makeVirtualWorld` 的宿主，就是 0 错误，所以缺的是宿主，不是语言。SR8.2 修好之前，公开面放它的源码与渲染图，playground 链接指向 `kit-of-parts.inline.arch`。
+- `library-pavilion` 的 3D 预览原先在画面下方报 `W3D_FLOOR_OVERLAP`：圆形阅览厅和贴着它的弧边房间各重叠约 4250 mm²。**SR8.1（#1130）已修好**：圆和同一个圆上的弧现在共用全部折点，重叠为 0；这个方案已进 `gen:3d-assets`，有完整的 3D 资源。它源码第 258–260 行说圆形房间里的阶梯形、十字形挑空在 3D 里切错，这句已经过时，SR4 里改掉（会动它在逐文件摘要里的行，理由照记）。
+- `kit-of-parts` 用了 `import`，playground 原先打不开：编译 worker 调 `compile()` 时不传 `World`。**SR8.2（#1131）已修好**：playground 随示例懒加载 `examples/showcase/lib/` 的库，用虚拟 `World` 编译；playground 的行改用真文件，`arch link` 对它不再警告。`kit-of-parts.inline.arch` 还留着，因为文档站编译时不给 `World`（/examples 的源码块、`ArchLive` 小部件、`.md` 副本都读它）。
 
 ## 3. 卡
 
@@ -190,6 +190,20 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | SR7.19 | spec 没写 `door between A and B at N from start` 的 "start" 指整段宿主墙的起点，不是两个房间共用边的起点 | 12 m 长的走廊墙上开门 | studio-office | 作者报 | P3 |
 | SR7.47 | 源码里写了未知主题，只报 `W_UNKNOWN_THEME`，不列出可用的名字；命令行 `--theme` 的错误会列 | `theme sepia` | drafting-sheets | 作者报 | P3 |
 
+### 评审带出的后续（SR8.1、SR8.2 的独立评审）
+
+| 卡 | 问题 | 证据 | 出自 | 核实 | 层级 |
+|---|---|---|---|---|---|
+| SR7.55 | 不在 2^-20 mm 格点上的圆心（没有 `grid` 时），圆形房间的 48 个环点在 Plan JSON 里都会移动不到 0.5 µm；CHANGELOG 说"只动一个坐标"，只对语料成立 | `room circle at (1000.3,2000) radius 500` | #1130 评审 | 评审者算过 | P3（改 CHANGELOG 措辞或钉一个格点外的例子） |
+| SR7.56 | 3D 楼板每整圈最多切 720 段，半径约 210 m 以上（容差 2 mm）的弧超出文件头写的弦高上限；每段弧至少 4 段的下限也去掉了 | `packages/archlang-3d/src/curves.ts` 的 `floorDivisions` | #1130 评审 | 评审者读码 | P3 |
+| SR7.57 | 一个凹形挑空按外包框登记，排在它后面、落在它凹口里的矩形挑空会被判为不分开，退回逐格切或记 `void-not-cut-non-rect`；结果依赖次序，但会记日志 | `mesh/build.ts` 的分组循环 | #1130 评审 | 评审者读码 | P3 |
+| SR7.58 | MCP 的 `link` 工具仍不带 `World` 编译，对 `kit-of-parts` 报 `ok:false`，与命令行、playground 不一致；要等发版带上 `playgroundLibs()` 后再改，改 MCP 要锁步升版本 | `packages/mcp/src/tools.ts:877` | #1131 评审 | 评审者读码 | P2 |
+| SR7.59 | `repair()` 不接受 `World`，带 `import` 的方案里，lint 报出与导入件相撞的家具、给出"修复"按钮，修复却看不到导入件，可能说"无需修复" | `src/repair.ts` 的 `resolvePlan(source)` | #1131 评审 | 评审者读码 | P2 |
+| SR7.60 | 点导入件跳到源码时，位置是模块文件里的偏移，playground 却在方案自己的文本里跳，落到别的行 | `kit-of-parts` 里点一个从 `lib/` 放进来的衣柜 | SR8.2 执行者 | 执行者看到 | P2 |
+| SR7.61 | 分享链接里 `import "lib/…"` 读部署时打包的库：改名或删掉 `examples/showcase/lib/*.arch` 里的组件，旧链接会静默变成 `E_UNKNOWN_COMPONENT`；测试只钉三个文件名，不钉导出的组件名 | `playground/test/playground-imports.test.ts` | #1131 评审 | 评审者读码 | P2 |
+| SR7.62 | 库加载期间用户又改了源码的竞态（`compile-worker.ts` 的 `req.seq < latest` 丢弃）没有单测 | `playground/src/compile-worker.ts` | #1131 评审 | 评审者读码 | P3 |
+| SR7.63 | 库的懒加载块加载失败（例如部署错位 404）时，用户看到的是"找不到导入的模块"，指向源码而不是网络 | `compile-worker.ts`、`embed.ts` | #1131 评审 | 评审者读码 | P3 |
+
 **已知的限制，不开卡：**
 
 - 3D 不画阳台和挑空的栏杆，`PREVIEW_LIMITS` 已写明。
@@ -223,14 +237,14 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | C | 13 | SR5：展示仓库 | SR4 | 依赖 SR4 |
 | C | 14 | SR6：逐页检查 | SR4、SR5 | 依赖 SR4、SR5 |
 | D | 之后 | SR2c：自动扶梯、地面 `paving`/`deck`、墙材料 `none` 进展示集 | 无 | 覆盖测试的 `KNOWN_GAPS` 只剩 SR7.35 一条 |
-| D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48、SR7.54 | 无 | 按卡的大小与风险排，一张卡一个 PR |
-| D | 之后 | P3：SR7.9、SR7.15、SR7.16、SR7.19、SR7.22、SR7.25、SR7.40、SR7.43、SR7.46、SR7.47、SR7.49、SR7.53 | 无 | 小卡可以几张拼一个 PR |
+| D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48、SR7.54、SR7.58、SR7.59、SR7.60、SR7.61 | 无 | 按卡的大小与风险排，一张卡一个 PR |
+| D | 之后 | P3：SR7.9、SR7.15、SR7.16、SR7.19、SR7.22、SR7.25、SR7.40、SR7.43、SR7.46、SR7.47、SR7.49、SR7.53、SR7.55、SR7.56、SR7.57、SR7.62、SR7.63 | 无 | 小卡可以几张拼一个 PR |
 
 B 波每做完一张卡，就把展示集里受影响的方案改回正常写法：例如 `dims auto` 修好后，手写的尺寸换回 `dims auto`；岛台修好后，厨房用回 `island`。覆盖测试与 §4 的验收照常跑。
 
 ## 5. 现在的状态
 
-- SR0（#1118）、SR0b（#1120）已合并；规划与裁定（#1117、#1119）已合并。
-- SR-D5 的发版在做。版本号 PR 是 #1121：core 1.70.0、archlang-3d 0.11.0、archlang-mcp 0.2.55、VS Code 扩展 0.56.4。
-- SR1、SR3 已完成：13 个方案都写完了，协调者逐张看过图后收下。SR2 开工之前，定稿的源码放在协调者的草稿目录里，不进仓库。
-- 下一步按 §4b：发版 → SR2 → SR8.1 → SR8.2 → B 波 → SR4。
+- 已合并：SR0（#1118）、SR0b（#1120）；规划与裁定（#1117、#1119、#1122）；SR-D5 的发版（#1121，core 1.70.0、archlang-3d 0.11.0、archlang-mcp 0.2.55、VS Code 扩展 0.56.4，各渠道都已上线）；SR2（#1123，展示集进仓库与覆盖测试）；SR2b（#1125 的 `drawingOnly` 与缩略图上限，#1128 的 12 个方案的 3D 资源）；SR8.1（#1130）；SR8.2（#1131）。
+- 两个方案的公开展示限制都已解除：`library-pavilion` 有 3D，`kit-of-parts` 能在 playground 里用真文件打开。
+- 在做：B 波的第一张卡，SR7.35 与 SR7.8（岛台与自带座位）。
+- 下一步按 §4b：B 波其余的卡 → SR4 → SR5 → SR6 → D 波。
