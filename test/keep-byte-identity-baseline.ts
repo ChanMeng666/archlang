@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: SR7.37 review round 1 (fix/label-halo, on d030b3ab): the knock-out mask ids became per-drawing (accessible prefix + hash of the masks); the SVG of plans with a label on a floor or ground hatch moves, describe/lint/diagnostics/steps do not
+ * Taken: SR7.32 (branch feat/status-new-drawing merged with main 660e48c4): a status new wall is drawn solid in the wall pen and the legend adds a new row; SVG only; one row moves, examples/remodel.arch; the knock-out (isNewWork false) reproduces the old table
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -153,7 +153,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/remodel.arch",
-    "75093d10fefa95cb004202d3487ea964c9722862fef98e29615c047ae302515b",
+    "6bba7b67b92c9da59d0a8a7e1ff5585c09ba242e957ff4de15574c2e344af2d9",
     1456,
   ],
   [

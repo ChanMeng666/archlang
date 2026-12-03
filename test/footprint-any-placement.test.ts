@@ -118,7 +118,7 @@ const BASELINE: [string, string][] = [
   ["7cceeb1be4622a8b84e1625a124d31f44fdfc15cd5362c4f4f25fa67f5560989", "examples/parametric.arch"],
   ["c6d08be2802b2b9b4b43b78c44c0b4770f7a2904b2fb6839f241292f4ea5b072", "examples/practice-office.arch"], // SR7.37 (was effc9993; tag fill); CV11-examples (was bf127fd8): example source edited (hob landings added)
   ["d5d56386669d0b113e260c6ba4f6e52da71c60aec342b5f32b3589595994f3eb", "examples/relational.arch"], // CV11-examples (was d99a898c): example source edited (hob landings added)
-  ["b73fe28b897ef4159d7c62caafa0d13af7d7ddaa5435f7fde0d96a364bcced1d", "examples/remodel.arch"], // SR.15 (was 5fd914bb); CV13 (was f0f4a5aa): example source edited (chairs added); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
+  ["1f173b8277fed8f11e5390ffa1cddb826d4bf453387c5fa4353be29dcc4f83f4", "examples/remodel.arch"], // SR7.32 (was b73fe28b); SR.15 (was 5fd914bb); CV13 (was f0f4a5aa): example source edited (chairs added); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
   ["a269821bf0a7a5da04e17b1294235417eaac4c9f5102beb2aee8e5e816bf6acb", "examples/sheet-notes.arch"], // SR7.37 (was 708332c1; tag fill)
   ["21b0447ecb22f684f1ec240b26e56ff3f1e8bcbeccb09a55d44b75b00f545d1b", "examples/showcase/cafe-bakery.arch"], // SR7.37 (was 615cc422; tag fill and label mask); SR2: new showcase file, measured on this tree
   ["1c8ee8e3cf4ed0924e13f46b437771d458963d7e4c23be1a651ce7af33e7e26a", "examples/showcase/city-apartment.arch"], // SR7.37 (was c2d865d0; label mask); SR2: new showcase file, measured on this tree; folding_screen footprint was transposed (SR2b review) (was 6875ae3c)
@@ -160,7 +160,7 @@ const BASELINE: [string, string][] = [
   ["55be5f354a09b0b6515210be793da674401a7937cf007072e502e61516a5e0f6", "examples/showcase/lib/furniture-sets.arch"], // SR2: new showcase file, measured on this tree
   ["5e2a982bff2bf07b886814c479afddd7eca4ad23d2b138b0381a55bf12ca9165", "examples/showcase/lib/kitchens.arch"], // SR2: new showcase file, measured on this tree
   ["02a33d4ced9c87775d85597b99d2b6bd4bd0c53e359b8b57ad652fbac9920377", "examples/showcase/library-pavilion.arch"], // SR7.37 (was 757767d0; label mask); SR2: new showcase file, measured on this tree
-  ["ef2b5e8a29c867ddb5de30681736bc4be5c48bbc9a8c8e3cdbd763336de082b6", "examples/showcase/renovation.arch"], // SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree
+  ["9d19280da684a0b5fa96cddd5cd11eda3e6cbf4eed26fac7d0e46e5c2fe49216", "examples/showcase/renovation.arch"], // SR7.32 (was ef2b5e8a); SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree
   ["d06a82fddc1b38f85ee24d69a0264a621e8a28a1b378a7b45e363f9203d69241", "examples/showcase/riverside-house.arch"], // SR7.37 (was 739d0f70; label mask); SR2: new showcase file, measured on this tree
   ["f605e64f7751955a91e106eace70eeee85a19b45948e87435449798cd5fa1816", "examples/showcase/row-houses.arch"], // SR7.37 (was c02d25fe; label mask); SR2: new showcase file, measured on this tree; SR7.8 (was 24041f74 on main): example source edited, separate chairs drawn twice round dining_table (W_SEAT_DRAWN_TWICE, SR7.8): the four chairs round each ground-floor dining_table removed; the old source gives 24041f74 with the rule out of LINT_RULES and 105cf44f with it
   ["ed9d92cb8b51722f8dfb001f36bcb3ed5eb5ec82a022cc1e4d454875aae7f0c1", "examples/showcase/studio-office.arch"], // SR7.37 (was fc41587c; label mask); SR2: new showcase file, measured on this tree
