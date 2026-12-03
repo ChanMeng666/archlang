@@ -739,6 +739,9 @@ export const room: ElementDef = {
     const text = ctx.text ?? PLAIN_SHEET_TEXT;
     const stamp =
       net !== undefined ? `${text.num(fmtTenthsOf2dp(net))} m² ${text.word("net")}` : `${text.num(areaM2)} m²`;
+    // On a `floor` pattern both texts knock the hatch out in the floor's own colour (card
+    // SR7.37), so the herringbone stops short of the letters; a plain floor sets nothing.
+    const halo = r.floor ? { halo: fill } : {};
     // The name, then the area figure: `wrapLabels` (`src/label-placement.ts`) reads a
     // room's two text nodes in this order when the name is too wide for one line.
     if (r.label) {
@@ -752,6 +755,7 @@ export const room: ElementDef = {
           anchor: "middle",
           baseline: "central",
           weight: 600,
+          ...halo,
         },
         paint: { fill: theme.roomLabel },
       });
@@ -765,6 +769,7 @@ export const room: ElementDef = {
         size: sizes.areaFont,
         anchor: "middle",
         baseline: "central",
+        ...halo,
       },
       paint: { fill: theme.areaLabel },
     });

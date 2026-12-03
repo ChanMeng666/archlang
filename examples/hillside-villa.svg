@@ -18,8 +18,8 @@
 <polygon points="-5500,-3000 0,-3000 0,0 -5500,0" fill="#f1efeb"/>
 <path d="M -5500,-3000 L 0,-3000 L 0,0 L -5500,0 Z" fill="url(#hatch-tarmac)" fill-rule="nonzero"/>
 <polygon points="-5500,-3000 0,-3000 0,0 -5500,0" fill="none" stroke="#9a9488" stroke-width="6.5"/>
-<text x="-2750" y="-1520" font-size="100" fill="#9a9488" text-anchor="middle" dominant-baseline="central" font-weight="600">Drive</text>
-<text x="-2750" y="-1410" font-size="85" fill="#9a9488" text-anchor="middle" dominant-baseline="central">16.5 m²</text>
+<text x="-2750" y="-1520" font-size="100" fill="#9a9488" text-anchor="middle" dominant-baseline="central" font-weight="600" stroke="#f1efeb" stroke-width="50" stroke-linejoin="round" paint-order="stroke">Drive</text>
+<text x="-2750" y="-1410" font-size="85" fill="#9a9488" text-anchor="middle" dominant-baseline="central" stroke="#f1efeb" stroke-width="42.5" stroke-linejoin="round" paint-order="stroke">16.5 m²</text>
 </g>
 <g id="A-GRID" inkscape:groupmode="layer" inkscape:label="A-GRID">
 <line x1="0" y1="-3150" x2="0" y2="11487.5" stroke="#0E5484" stroke-width="9" stroke-dasharray="108 27 27 27"/>

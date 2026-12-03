@@ -147,6 +147,14 @@ function loopsPath(loops: PathLoop[]): string {
     .join(" ");
 }
 
+/**
+ * A text halo's stroke width as a fraction of the font size. The stroke straddles each glyph
+ * outline, so the knock-out reaches a quarter of an em past the letter: the halos of
+ * neighbouring glyphs meet, and a dense hatch (a 1:100 herringbone under a 2.5 mm area figure)
+ * leaves no line between two digits. At 0.25 and 0.3 the hatch still crossed the gaps.
+ */
+const TEXT_HALO_EM = 0.5;
+
 /** Serialize one scene node to a single SVG element string. */
 function serialize(node: SceneNode, sizes: RenderSizes): string {
   const { prim, paint } = node;
@@ -200,7 +208,14 @@ function serialize(node: SceneNode, sizes: RenderSizes): string {
           .join("");
         body += gap(prim.block.lines.length);
       }
-      return `<text x="${fmt(prim.at.x)}" y="${fmt(prim.at.y)}" font-size="${fmt(prim.size)}" fill="${paint.fill ?? "none"}" text-anchor="${prim.anchor}" dominant-baseline="${prim.baseline}"${weight}${transform}>${body}</text>`;
+      // A knock-out (card SR7.37): a round-joined stroke in the surface's colour, painted
+      // BEFORE the fill, so the hatch under the text stops short of every glyph. resvg (the
+      // PNG export) honours `paint-order`, as browsers do.
+      const halo =
+        prim.halo !== undefined
+          ? ` stroke="${prim.halo}" stroke-width="${fmt(prim.size * TEXT_HALO_EM)}" stroke-linejoin="round" paint-order="stroke"`
+          : "";
+      return `<text x="${fmt(prim.at.x)}" y="${fmt(prim.at.y)}" font-size="${fmt(prim.size)}" fill="${paint.fill ?? "none"}" text-anchor="${prim.anchor}" dominant-baseline="${prim.baseline}"${weight}${transform}${halo}>${body}</text>`;
     }
   }
 }
