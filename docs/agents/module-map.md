@@ -130,7 +130,7 @@ Totals: 438 modules in 34 directories.
 | Module | Lines | Importers | Summary | Budget |
 | --- | ---: | ---: | --- | --- |
 | `svg-element.ts` | 21 | 2 | Builds the hosted MCP viewer's SVG element from the compiler's output: sanitised, then sized by its `viewBox`. | none |
-| `svg-sanitize.ts` | 142 | 1 | The one way a compiled SVG string becomes a DOM node in a browser surface. The compiler emits only `circle defs desc g line path pattern polygon rect svg text title tspan`, all in the SVG namespace, so none of what is removed here is ever… | none |
+| `svg-sanitize.ts` | 142 | 1 | The one way a compiled SVG string becomes a DOM node in a browser surface. The compiler emits only `circle defs desc g line mask path pattern polygon rect svg text title tspan`, all in the SVG namespace, so none of what is removed here is… | none |
 | `viewer.ts` | 209 | 0 | The MCP App viewer for `compile` results (spec: MCP Apps 2026-01-26, `@modelcontextprotocol/ext-apps`). | none |
 
 ## `packages/mcp/src/`
@@ -146,7 +146,7 @@ Totals: 438 modules in 34 directories.
 | Module | Lines | Importers | Summary | Budget |
 | --- | ---: | ---: | --- | --- |
 | `arch-plan.ts` | 245 | 2 | `<arch-plan>`: compile an ArchLang plan in the browser and show the drawing. | none |
-| `svg-sanitize.ts` | 142 | 1 | The one way a compiled SVG string becomes a DOM node in a browser surface. The compiler emits only `circle defs desc g line path pattern polygon rect svg text title tspan`, all in the SVG namespace, so none of what is removed here is ever… | none |
+| `svg-sanitize.ts` | 142 | 1 | The one way a compiled SVG string becomes a DOM node in a browser surface. The compiler emits only `circle defs desc g line mask path pattern polygon rect svg text title tspan`, all in the SVG namespace, so none of what is removed here is… | none |
 
 ## `playground/src/`
 
@@ -209,7 +209,7 @@ Totals: 438 modules in 34 directories.
 | `snapshots.ts` | 174 | 2 | Saved snapshots — a lightweight, vanilla "history" for the playground. | none |
 | `storage.ts` | 51 | 8 | Thin, defensive localStorage helpers. Every access is wrapped: private-mode, disabled storage, or quota errors degrade to a no-op / fallback rather than breaking the editor. Keys are namespaced under `archlang.pg.*`. | none |
 | `suggest-panel.ts` | 42 | 1 | The Suggest panel (ADR 0005 — "facts, not an invisible architect"). | none |
-| `svg-sanitize.ts` | 142 | 2 | The one way a compiled SVG string becomes a DOM node in a browser surface. The compiler emits only `circle defs desc g line path pattern polygon rect svg text title tspan`, all in the SVG namespace, so none of what is removed here is ever… | none |
+| `svg-sanitize.ts` | 142 | 2 | The one way a compiled SVG string becomes a DOM node in a browser surface. The compiler emits only `circle defs desc g line mask path pattern polygon rect svg text title tspan`, all in the SVG namespace, so none of what is removed here is… | none |
 | `takeoff-panel.ts` | 204 | 2 | Takeoff, the Facts tab's second section: `describe --facts quantities` in the browser. It runs the SAME core calls as `arch takeoff` (`describe` with the `quantities` fact, `describeLevel` for the storey on screen, `takeoffCsv` for the… | none |
 | `telemetry.ts` | 106 | 4 | The page's events (ruling RM-D86, card FW4): what the playground counts, sent to its own Worker (`POST /api/event`, worker/event-core.ts) with `navigator.sendBeacon`, and nothing else. An event is a name, one listed word and the… | none |
 | `viewer.ts` | 40 | 4 | Shared SVG-into-stage helper for the pan/zoom preview. Injects an SVG string into `stage`, gives it a definite pixel size from its `viewBox` (so the stage has real dimensions to fit), and hands the size to the pan/zoom controller. Used by… | none |
@@ -277,13 +277,13 @@ Totals: 438 modules in 34 directories.
 | `furnish.ts` | 1823 | 14 | The `furnish` stage of `finish()` — furniture by room use, in rooms that hold none (`docs/adr/0025-furnish-as-explicit-transform.md`). | none |
 | `furniture-relation.ts` | 364 | 10 | Furniture relations (ADR 0029): the closed-form geometry behind `facing <id>`, `against <room>.<edge>` and `clear front\|sides <mm>`. | none |
 | `geometry.ts` | 1025 | 112 | Pure geometry helpers. All coordinates in millimetres. Deterministic. | none |
-| `hash.ts` | 14 | 3 | FNV-1a — a tiny, fast, deterministic non-cryptographic string hash, used to key the per-stage memo caches (lex → tokens, parse → ast). The length is appended to make accidental collisions vanishingly unlikely; callers that need certainty… | none |
+| `hash.ts` | 34 | 4 | FNV-1a — a tiny, fast, deterministic non-cryptographic string hash, used to key the per-stage memo caches (lex → tokens, parse → ast). The length is appended to make accidental collisions vanishingly unlikely; callers that need certainty… | none |
 | `hatches.ts` | 884 | 33 | Material hatch patterns — a small named hatch *library*. Each material maps to an SVG `<pattern>` builder (for the SVG backend), a natural rotation, and a predefined DXF HATCH pattern name (so the hatch survives to CAD as a real `HATCH`… | none |
 | `id-spans.ts` | 41 | 5 | The byte span of an element statement's `id=<name>` name, and of the one word a did-you-mean fix rewrites (AF2), kept beside the AST. A leaf: the parser records spans here and the resolver reads them, so reading one never loads the parser. | none |
 | `identity.ts` | 33 | 3 | Process-local stable identity tokens for cache keying. | none |
 | `impact.ts` | 1405 | 3 | `impact(before, after)` (plan-soundness card PS4.2): change one number, see what follows, what stays put, and what breaks. The executable answer to "what changes, what must not". | none |
 | `import.ts` | 349 | 40 | Module linking — the `import` system. | none |
-| `index.ts` | 762 | 485 | ArchLang — compile declarative floor-plan source to a professional SVG. | none |
+| `index.ts` | 762 | 486 | ArchLang — compile declarative floor-plan source to a professional SVG. | none |
 | `input-limit.ts` | 77 | 5 | A host's refusals, as catalogued diagnostics. | none |
 | `intent-concepts.ts` | 238 | 7 | The intent channel's concept vocabulary — production name resolution for the NL→ArchLang intent contract. | none |
 | `intent-feasibility.ts` | 388 | 3 | Infeasibility of a brief's stated numbers: the arithmetic that makes "this brief is impossible" checkable, before any plan exists. | none |
@@ -306,7 +306,7 @@ Totals: 438 modules in 34 directories.
 | `num-format.ts` | 279 | 93 | The one deterministic number → string formatter (round to N decimals, strip the `-0`). Previously copy-pasted in scene-build, the SVG/DXF backends, the expression evaluator and the source formatter — same shape, three precisions. Output… | none |
 | `opening-junctions.ts` | 204 | 7 | Where other walls meet a host wall's run: the measure `W_OPENING_AT_JUNCTION` reports with (`src/lint/rules/openings.ts`) and a relational opening is refused by (`E_OPENING_NIB`, ADR 0028 §5), so the warning and the refusal can never… | none |
 | `opening-relation.ts` | 1906 | 12 | Openings by relation (ADR 0028 §5): where a `door\|window\|opening` stands when its position is written against the rooms rather than against a wall. | charges the step meter |
-| `opening-schedule.ts` | 610 | 6 | **`schedule openings`** — the door and window TAGS drawn beside each opening, and the rows of the DOOR & WINDOW SCHEDULE table the sheet carries (`sheet-tables.ts` lays the table out and lowers it; this module derives what it says and… | none |
+| `opening-schedule.ts` | 614 | 6 | **`schedule openings`** — the door and window TAGS drawn beside each opening, and the rows of the DOOR & WINDOW SCHEDULE table the sheet carries (`sheet-tables.ts` lays the table out and lowers it; this module derives what it says and… | none |
 | `parser.ts` | 2571 | 148 | Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. | none |
 | `pipeline.ts` | 219 | 6 | The one `compile()` pipeline: parse → link → resolve → render. | none |
 | `plan-json.ts` | 75 | 16 | Structured JSON I/O for ArchLang plans — the machine-native channel an LLM uses to author and read a floor plan without touching `.arch` syntax. | none |
@@ -319,7 +319,7 @@ Totals: 438 modules in 34 directories.
 | `sanitize.ts` | 61 | 2 | Config sanitization — a denylist for **untrusted** `.arch`-sourced config. | none |
 | `scene-build.ts` | 1898 | 34 | Lowers a resolved plan (IR) to the backend-neutral {@link Scene}. | none |
 | `scene-memo.ts` | 182 | 5 | One Scene per resolved plan and drawing options, shared by `compile()` and `lint()`. | none |
-| `scene.ts` | 513 | 127 | Backend-neutral **Scene IR** — the keystone drawing intermediate. | none |
+| `scene.ts` | 513 | 128 | Backend-neutral **Scene IR** — the keystone drawing intermediate. | none |
 | `segment-select.ts` | 221 | 7 | Segment selectors (plan card PS3.5): `segment north\|south\|east\|west` and `segment containing <room>.<edge>`, written wherever `segment <n>` is. A selector is an ALIAS: it resolves to the one segment index the number would name, and from… | charges the step meter |
 | `share.ts` | 76 | 1 | `@chanmeng666/archlang/share`: the browser-safe half of the playground's `#z=` share link, `#z=<base64url(deflate-raw(utf8))>`, for every consumer with no `zlib` (the playground page and its short-link Worker, the hosted MCP Worker, the… | none |
 | `sheet-tables.ts` | 1346 | 15 | **Sheet tables** — the ROOM SCHEDULE and the derived LEGEND, and beside them the DOOR & WINDOW SCHEDULE (`schedule openings`, rows from `opening-schedule.ts`) and the authored NOTES (`notes "…"`), each drawn only when the plan writes it. | none |
@@ -329,10 +329,10 @@ Totals: 438 modules in 34 directories.
 | `stages.ts` | 373 | 6 | The authoring stages (plan-soundness PS7.1): the order in which a plan's decisions are taken, lowest frequency first, and which findings mean anything at each. | none |
 | `statement-print.ts` | 414 | 12 | Text printers for the LEAF (non-block) statement kinds — the element statements and the `set …` settings line. This is the one place `format.ts`'s pretty-printer, an element's own `resolve()` (a lint fix's replacement text) and Plan… | none |
 | `suggest.ts` | 723 | 2 | `suggestTopology(source)` — topology repair suggestions as DATA, never applied. | none |
-| `text-layout.ts` | 258 | 20 | Line breaking for a drawn name, and where each line of a multi-line text is drawn. | none |
-| `text-metrics.ts` | 151 | 20 | The closed-form text widths in the tree: {@link textWidth}, the one shared estimate, and {@link inkWidth}, from the advances of the two faces a label is drawn in, for a test a label stands right up against. | none |
+| `text-layout.ts` | 258 | 21 | Line breaking for a drawn name, and where each line of a multi-line text is drawn. | none |
+| `text-metrics.ts` | 151 | 22 | The closed-form text widths in the tree: {@link textWidth}, the one shared estimate, and {@link inkWidth}, from the advances of the two faces a label is drawn in, for a test a label stands right up against. | none |
 | `text-safe.ts` | 63 | 7 | Output-text safety — the single place a string that came from user source is made safe to embed in a **container format**. | none |
-| `theme.ts` | 489 | 62 | Theme: colours, line-weight, and font for the rendered drawing. | none |
+| `theme.ts` | 489 | 63 | Theme: colours, line-weight, and font for the rendered drawing. | none |
 | `types.ts` | 215 | 16 | Public types for the ArchLang compiler. | none |
 | `unified-diff.ts` | 120 | 1 | A tiny, zero-dependency line-based unified diff (LCS backtrack + hunk grouping). | none |
 | `vertical.ts` | 960 | 45 | **Vertical circulation** as facts: the one place the shared semantics of `stair`, `elevator` and `escalator` live, so the three element modules, the nav grid, `lint` and `describe()` can never disagree about them. | none |
@@ -389,7 +389,7 @@ Totals: 438 modules in 34 directories.
 | `font.ts` | 396 | 4 | The fonts every Node-only backend embeds, resolved once. | none |
 | `png-defaults.ts` | 8 | 2 | The page width, in pixels, of a PNG meant to be LOOKED AT (on a screen, or by a model's vision) when the caller names none. The native render is thousands of pixels wide; this keeps the image legible and small. `archlang preview` and the… | none |
 | `png.ts` | 113 | 3 | PNG backend — a **deterministic raster** serializer of the {@link Scene}. | none |
-| `svg.ts` | 453 | 10 | SVG backend — a pure serializer of the {@link Scene}. | none |
+| `svg.ts` | 666 | 11 | SVG backend — a pure serializer of the {@link Scene}. | none |
 
 ## `src/cli/`
 
@@ -504,7 +504,7 @@ Totals: 438 modules in 34 directories.
 | `intersect.ts` | 341 | 9 | Closed-form intersection and ray-crossing primitives for **wall joinery**. | none |
 | `joinery.ts` | 1251 | 8 | **Wall joinery** — one boundary for a whole set of walls, with no line drawn inside another wall's solid. | none |
 | `min-rect.ts` | 169 | 2 | The exact minimum-area enclosing rectangle of a point set on the 0.001 mm lattice (plan-soundness PS5.1b; design `archlang-lab/plans/plan-soundness/research/2026-10-24-ps5-taste-design.md` §3 R9, R18). | none |
-| `polygon.ts` | 748 | 80 | Simple-polygon math for **polygonal rooms**. | charges the step meter |
+| `polygon.ts` | 748 | 82 | Simple-polygon math for **polygonal rooms**. | charges the step meter |
 | `rect.ts` | 502 | 43 | Shared axis-aligned rectangle math for the analysis/repair layer. | none |
 | `room-ring.ts` | 239 | 16 | The room-ring seam: what a room's FLOOR is, read through one place (card ARC2-seam, `docs/plans/arc2-room-arcs.md`). | none |
 | `union.ts` | 193 | 3 | Boolean of axis-aligned rectangles (union, and difference of "holes") → boundary loops. | none |

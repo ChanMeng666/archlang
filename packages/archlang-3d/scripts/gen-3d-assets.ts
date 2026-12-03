@@ -17,7 +17,7 @@
  *                        white ground; a plan that declares `paper` comes with its sheet
  *                        (`plan.sheet`), unless its `PLANS` row asks for the drawing alone
  *                        (`drawingOnly`: the core's `compile(…, { drawingOnly: true })`, no sheet,
- *                        title block, schedules, legend or notes; `plan.drawingOnly`); ≤ 1.25 MB
+ *                        title block, schedules, legend or notes; `plan.drawingOnly`); ≤ 1.3 MB
  *
  * and `manifest.json`: per plan the source path and SHA-256 (and of every file it imports), each
  * poster's frame hash (`window.__frameHash`, the key-frame baseline's hashing) and the environment
@@ -179,7 +179,10 @@ export const BUDGET = {
   // Owner ruling SR-D8 (2026-12-03, this raise only): 300,000 → 1,250,000 B, so every showcase
   // plan's drawing-only plan PNG (SR-D6) fits at PNG_PREVIEW_WIDTH; the largest, kit-of-parts,
   // measured 1,214,172 B. The floor-material fills, not the sheet, are what weigh.
-  planPng: 1_250_000,
+  // Owner ruling SR-D9 (2026-12-03, this raise only): 1,250,000 → 1,300,000 B, because the label
+  // knock-out (card SR7.37: each floor hatch drawn through a mask round its labels) made
+  // kit-of-parts' plan PNG 1,280,143 B.
+  planPng: 1_300_000,
   posterPng: 500_000,
 };
 

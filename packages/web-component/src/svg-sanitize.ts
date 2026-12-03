@@ -1,6 +1,6 @@
 /**
  * The one way a compiled SVG string becomes a DOM node in a browser surface. The compiler emits
- * only `circle defs desc g line path pattern polygon rect svg text title tspan`, all in the SVG
+ * only `circle defs desc g line mask path pattern polygon rect svg text title tspan`, all in the SVG
  * namespace, so none of what is removed here is ever in a real drawing (the examples round-trip in
  * `playground/test/svg-sanitize.test.ts` pins that); this is the second layer behind the
  * compiler's escaping, not a general-purpose sanitiser for hostile SVG.
@@ -54,7 +54,7 @@ const isSafeLink = (value: string): boolean => {
 };
 
 /** The tags the compiler writes. */
-const COMPILER_TAGS = "svg|g|defs|desc|title|text|tspan|path|rect|line|circle|pattern|polygon";
+const COMPILER_TAGS = "svg|g|defs|desc|title|text|tspan|path|rect|line|circle|pattern|polygon|mask";
 const FOREIGN_TAG = new RegExp(`<(?!/?(?:${COMPILER_TAGS})[\\s/>])`);
 /** The two namespace declarations the compiler writes (the SVG one, and Inkscape's for layer names). */
 const SVG_XMLNS =
