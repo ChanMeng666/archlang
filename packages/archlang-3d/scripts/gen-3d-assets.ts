@@ -17,7 +17,7 @@
  *                        white ground; a plan that declares `paper` comes with its sheet
  *                        (`plan.sheet`), unless its `PLANS` row asks for the drawing alone
  *                        (`drawingOnly`: the core's `compile(…, { drawingOnly: true })`, no sheet,
- *                        title block, schedules, legend or notes; `plan.drawingOnly`); ≤ 1.25 MB
+ *                        title block, schedules, legend or notes; `plan.drawingOnly`); ≤ 1.3 MB
  *
  * and `manifest.json`: per plan the source path and SHA-256 (and of every file it imports), each
  * poster's frame hash (`window.__frameHash`, the key-frame baseline's hashing) and the environment
