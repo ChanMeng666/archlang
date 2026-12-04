@@ -45,36 +45,36 @@ const TWINS: [string, string][] = [
   ["2439eb68368ef550af739f37e592718143a116b7223ea950b0625d8519e1f041", "examples/corner-cafe.arch"],
   ["fdfe165da35f2abf262c00744bab43d67935fef5ba954157a3dfc44847e40be1", "examples/courtyard-family.arch"],
   ["71e7ee05f7497daea7db879aa13f2f96c064cf709a24cb891784e987e517c643", "examples/courtyard-house.arch"],
-  ["1829e76974e50bd21d711038bf411d5393c14611f94e3bf6f20c0912a840b88a", "examples/garden-house.arch"],
-  ["e4f1336705a32cbdbdaea45fc486d860fb3054ca3492ca3ec36add41ff44d879", "examples/hillside-villa.arch"],
+  ["56d6019688988264774d1a7020fc92d4f82369798df34fe99b6d104aff529fc8", "examples/garden-house.arch"], // SR7.73: lounger drawn along its length (was 1829e769)
+  ["e6a2d15cf2ebce214e5b4d360977fdab0fee2c55dea0fa020b904a85676a53a1", "examples/hillside-villa.arch"], // SR7.73: lounger drawn along its length (was e4f13367)
   ["14f1b29341ec82c8a0c4919f6d635f0456c8471e863902eff8a86fd104285409", "examples/library.arch"],
   ["fb50fcb4dad6a797c8a6c15af8799e952bae23e1ece7a9e4d463a0225a166c66", "examples/materials.arch"],
   ["c6676d5c892577411e6721013c9a6c5134b6b720c3d6ccde18f758882b32eab7", "examples/remodel.arch"],
-  ["2474dadeb9b5c933b1a33f2f95c4a6ef681cdcc965f1e26fc3e3ba1f3cc22bf8", "examples/showcase/drafting-sheets.arch"],
+  ["1967098156ee4c9fc3916c2e0ac1e8dd6c3cb7e03e7bc89b1fbe693dcd141181", "examples/showcase/drafting-sheets.arch"], // SR7.73: lounger drawn along its length (was 2474dade)
   [
-    "cdb64ab1e28ed1558ff305662f44c58e9675b78caffa5bfc4dbdc938665e1978",
+    "59d6ad3a97b87f9c7c3abf9aedcec4c5a681970d0da1a7d2d16b6d21d73a3569", // SR7.73: lounger drawn along its length (was cdb64ab1)
     "examples/showcase/drafting-sheets.blueprint.arch",
   ],
-  ["2f1164ecf1b12ab0bff3ea0eab248f27b96cacb20a17c405024d8bbbbd402e05", "examples/showcase/drafting-sheets.dark.arch"],
+  ["af417379560e10c320cb074fe287bbe84344f1991109414877f52e68e3260713", "examples/showcase/drafting-sheets.dark.arch"], // SR7.73: lounger drawn along its length (was 2f1164ec)
   [
-    "b041c7575dbea7c379a5378a35f864e26d26078a172b949286d21093b0bf680c",
+    "6c9303c5448254cbfe0d1611e782bc402c0b33b3c707302d7eb9beacacf61064", // SR7.73: lounger drawn along its length (was b041c757)
     "examples/showcase/drafting-sheets.materials.arch",
   ],
-  ["3a0d2759e08302c64ce0ed051303a641cdfad2ba981fbb70595d7fa427c5af98", "examples/showcase/drafting-sheets.mono.arch"],
+  ["6074bc77a0c19d95f979e1f42b672b37bdf05a07132aa0de356a1a6a167ab720", "examples/showcase/drafting-sheets.mono.arch"], // SR7.73: lounger drawn along its length (was 3a0d2759)
   [
-    "2df2fba3e704525a0ee1d027568926f939dd659e89d7339f4024866976bbb14d",
+    "2dc66bcb5bd84035c6724f1eba090fe8d8d3fd7208a3dfbfc3e6ab67a7ccf6b5", // SR7.73: lounger drawn along its length (was 2df2fba3)
     "examples/showcase/drafting-sheets.presentation.arch",
   ],
   [
-    "48da6f82c516dfc7071bb945be4327d44bccc0be9631ae479e8431a26ce96a0e",
+    "cadfd9ea7ccf5c1f23a3d13dc6b3ae02aa29e04feacc3126402333f20ce6e894", // SR7.73: lounger drawn along its length (was 48da6f82)
     "examples/showcase/drafting-sheets.rendered.arch",
   ],
   [
-    "3e2caf925a4e1a8cf9fe31fc2b5f60704ccffbb9459a6af91a6b4027e256c6da",
+    "24bb2126a19fdf46877996bf0eb7921085e7bd00bfa55efe8faa08d11da046b7", // SR7.73: lounger drawn along its length (was 3e2caf92)
     "examples/showcase/drafting-sheets.theme-from.arch",
   ],
   [
-    "2cfbe1a9c04875a86f6ace2d6508d010d2ab7cbc97cce6683be5152d23e877f6",
+    "75416cfc23c449ac6e8ca46b3dc247f86ec291bfa0c4870087a7cf1c2076c75a", // SR7.73: lounger drawn along its length (was 2cfbe1a9)
     "examples/showcase/drafting-sheets.theme-override.arch",
   ],
   ["dab3bd115d890700733c25b4a29855e80afde567232250f54f22a6eeef3c1269", "examples/showcase/garden-courtyard.arch"],
@@ -82,7 +82,7 @@ const TWINS: [string, string][] = [
 ];
 
 /** Measured at `9db74100`: the shipped plans that write no `legend` (47), one `name digest` line each. */
-const REST = "66c0ecdd83c26e6488c84410ae43aee0cf0b7bfdad36286bc0d4191e7ff7e66f";
+const REST = "5e7ba90b72b35f1e6f205b52457ebeac9fb432c103613770b2b6d4869f823365"; // review of #1152: riverside-house, one of the plans that write no `legend`: two stools on the hob-free half of the island (was e4c0712f); riverside-house (SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in) and garden-cottage (SR7.73), two of the plans that write no `legend` (was 66c0ecdd)
 
 suite("`legend all` byte-identity (SR7.34)", () => {
   it("the twins are exactly the shipped plans that write one plain `legend`", () => {

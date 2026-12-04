@@ -256,8 +256,9 @@ plan "Library Pavilion" {
 
     # The void over the reading room: a square well, 4.3 m a side, so the gallery round it is
     # 2.2 m wide at the middle of each side and 1.3 m at the corners. (The language takes only
-    # rectilinear voids; a stepped or cross-shaped one inside a circular room is mis-cut by the
-    # 3D extruder, see the report, so the well is a plain square.)
+    # rectilinear voids. In a room that is no rectangle, 3D cuts a void as one hole only when it
+    # lies strictly inside the room, meets none of its edges and stands apart from every other
+    # void; otherwise it cuts each grid cell alone, as before. This square well meets all three.)
     void id=v_read at (7350,4350) size 4300x4300 rail all
 
     stair id=st dir down width 1400 {

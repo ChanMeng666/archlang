@@ -57,8 +57,9 @@ plan "Riverside House" {
     door id=d_living_terrace glazed_sliding on r_living.bottom at 2400 from start width 3600
     door id=d_dining_terrace glazed_sliding on r_kitchen.bottom at 3100 from start width 3000
 
-    # ---- dimensions, hand-placed on the building: every `dims auto` mode sets its chains
-    # outside the whole site, so their extension lines would cross the garden and the river.
+    # ---- dimensions, hand-placed on the building. `dims auto overall` and `walls` would draw
+    # clean here, but `rooms` prints one figure over one terrace chair and `all` prints that one
+    # and one over the car, so the plan keeps hand-written dims until the chains keep clear of them.
     # Overall length (north, in the front garden) and depth (west), outer face to outer face.
     dim (14550,-150)->(-150,-150) offset 900
     dim (-150,-150)->(-150,8150) offset 900
@@ -109,16 +110,16 @@ plan "Riverside House" {
     furniture armchair at (1850,3650) size 800x800 facing f_ct in r_living
     furniture floor_lamp at (4300,4300) size 400x400 in r_living
 
-    # ---- kitchen run on the east wall (the one hob and the one sink), a breakfast bar, dining ----
+    # ---- kitchen: the sink run on the east wall, the hob at the north end of a long island,
+    # two stools at its south half, dining ----
     furniture fridge against r_kitchen.right offset 500 size 700x700 in r_kitchen
-    furniture counter against r_kitchen.right offset 1150 size 600x600 in r_kitchen
-    furniture stove against r_kitchen.right offset 1750 in r_kitchen
-    furniture range_hood against r_kitchen.right offset 1750 in r_kitchen
-    furniture counter against r_kitchen.right offset 2250 size 400x600 in r_kitchen
+    furniture counter against r_kitchen.right offset 1650 size 1600x600 in r_kitchen
     furniture kitchen_sink against r_kitchen.right offset 2950 size 1000x600 in r_kitchen
     furniture dishwasher against r_kitchen.right offset 3750 in r_kitchen
     furniture counter against r_kitchen.right offset 4350 size 600x600 in r_kitchen
-    furniture bar_counter at (11550,4600) size 1000x2400 rotate 90 in r_kitchen
+    furniture id=f_island island at (11550,4600) size 1000x2400 rotate 90 in r_kitchen
+    furniture stool at (11050,5700) size 400x400 in r_kitchen
+    furniture stool at (11050,6350) size 400x400 in r_kitchen
     furniture id=t_dining table at (8000,5100) size 2200x1000 in r_kitchen
     furniture chair at (8150,4500) size 500x500 facing t_dining in r_kitchen
     furniture chair at (8850,4500) size 500x500 facing t_dining in r_kitchen
@@ -165,9 +166,9 @@ plan "Riverside House" {
     furniture outdoor_chair at (12550,10650) size 500x500 facing t_out
     furniture bbq at (13450,9400) size 1000x600
     furniture pool at (4500,11550) size 9500x2500
-    furniture sun_lounger at (5500,14250) size 1900x700
-    furniture sun_lounger at (8000,14250) size 1900x700
-    furniture sun_lounger at (10500,14250) size 1900x700
+    furniture sun_lounger at (5500,14250) size 1900x700 rotate 90
+    furniture sun_lounger at (8000,14250) size 1900x700 rotate 90
+    furniture sun_lounger at (10500,14250) size 1900x700 rotate 90
     furniture stepping_stones at (800,11300) size 900x3800
     furniture fire_pit at (16700,12500) size 1200x1200
     furniture boulder at (2000,14200) size 800x600

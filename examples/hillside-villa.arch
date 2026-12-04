@@ -185,8 +185,8 @@ plan "Hillside Villa" {
     furniture car at (-4800,700) size 1800x4600 in r_garage
     furniture car at (-2300,700) size 1800x4600 in r_garage
 
-    furniture sun_lounger at (9000,8700)  size 1900x700 in r_terrace
-    furniture sun_lounger at (11200,8700) size 1900x700 in r_terrace
+    furniture sun_lounger at (9000,8700)  size 1900x700 rotate 90 in r_terrace
+    furniture sun_lounger at (11200,8700) size 1900x700 rotate 90 in r_terrace
     furniture counter against wall shell segment 1 offset 6900 size 400x600 in r_kitchen
     furniture counter against wall shell segment 1 offset 7900 size 400x600 in r_kitchen
 
