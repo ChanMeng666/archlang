@@ -8,7 +8,7 @@
  *
  * The digests are {@link legendLawDigest} (every page's SVG, `compile().diagnostics`, `describe()`,
  * and `lint()` in the default and the accessibility-advisory profile), **measured against `src/` at
- * `8199587d`** (`main` before the form), that tree extracted by `git archive` and handed to this
+ * `9db74100`** (`main` before the form), that tree extracted by `git archive` and handed to this
  * very body and these rows, imported from this branch.
  *
  * - {@link TWINS}: each shipped plan that writes `legend`, measured as `main` compiled it. The test
@@ -39,13 +39,13 @@ import { ROOT } from "./helpers/rectilinear-rooms-law.js";
 const API: LegendLawApi = { compile, describe, lint } as unknown as LegendLawApi;
 const ROWS = legendLawRows(ROOT);
 
-/** Measured at `8199587d` (see the header): `[digest, plan]`, each plan as `main` compiled its `legend`. */
+/** Measured at `9db74100` (see the header): `[digest, plan]`, each plan as `main` compiled its `legend`. */
 const TWINS: [string, string][] = [
   ["bb4c5242ffe70859586e7809fb2b1046164d9df84829395a8b936b14d3e41184", "examples/clinic.arch"],
   ["2439eb68368ef550af739f37e592718143a116b7223ea950b0625d8519e1f041", "examples/corner-cafe.arch"],
   ["fdfe165da35f2abf262c00744bab43d67935fef5ba954157a3dfc44847e40be1", "examples/courtyard-family.arch"],
   ["71e7ee05f7497daea7db879aa13f2f96c064cf709a24cb891784e987e517c643", "examples/courtyard-house.arch"],
-  ["46b4ac9045aeaf8a0c07c73a2dbaeaf326e6afd486cc4ed173ae56bc6fbab699", "examples/garden-house.arch"],
+  ["1829e76974e50bd21d711038bf411d5393c14611f94e3bf6f20c0912a840b88a", "examples/garden-house.arch"],
   ["e4f1336705a32cbdbdaea45fc486d860fb3054ca3492ca3ec36add41ff44d879", "examples/hillside-villa.arch"],
   ["14f1b29341ec82c8a0c4919f6d635f0456c8471e863902eff8a86fd104285409", "examples/library.arch"],
   ["fb50fcb4dad6a797c8a6c15af8799e952bae23e1ece7a9e4d463a0225a166c66", "examples/materials.arch"],
@@ -74,8 +74,8 @@ const TWINS: [string, string][] = [
   ["63a68f558b7ae5cc1e762027bb959d4a0bfd0cad2df6bfc8327d526cf064b53e", "docs/gallery/two-storey.arch"],
 ];
 
-/** Measured at `8199587d`: the shipped plans that write no `legend` (47), one `name digest` line each. */
-const REST = "2fd7e4f54aee8c577cbac83c1034a91d31be0e2faa6f0f92a77684b8e06b23e2";
+/** Measured at `9db74100`: the shipped plans that write no `legend` (47), one `name digest` line each. */
+const REST = "66c0ecdd83c26e6488c84410ae43aee0cf0b7bfdad36286bc0d4191e7ff7e66f";
 
 suite("`legend all` byte-identity (SR7.34)", () => {
   it("the twins are exactly the shipped plans that write one plain `legend`", () => {

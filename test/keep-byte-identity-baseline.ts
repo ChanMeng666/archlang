@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: SR7.2: an upper storey whose page draws no ground (examples/garden-house.arch level 2 draws only a balcony) no longer draws the site lot line or takes its frame from it (renderer fix; only garden-house's row moves)
+ * Taken: SR7.34 on 9db74100 + the card: a plain `legend` lists no fixture symbol (`legend all` does); the plans that write `legend` and place a piece with a symbol moved, SVG only
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -43,22 +43,22 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/clinic.arch",
-    "2ec9bd8a2eb63486d2879510c7923c757de9b55857f9ca984f6a5c6087057637",
+    "3a39cb19cdb7ec5a67de8034b53c238e7eafefdff7f4b571f5c4fb9e260f33cd",
     2066,
   ],
   [
     "examples/corner-cafe.arch",
-    "9c8315661532c056186e796ab922c1c990e7b1f7346df02f51b5984dfccc5b15",
+    "a2e56ff363c9bdffb1d4a56367f630693f8a13387a12ad332197c9678a99aed1",
     1408,
   ],
   [
     "examples/courtyard-family.arch",
-    "1568dde035d8d93d08083eb4f787f52505b5ff7ed8d6469a40ec14d4077a45a4",
+    "e92f8a196364586277eec9ddc5ecc7d96bc95e4a30cd6d72308336dc99161832",
     9450,
   ],
   [
     "examples/courtyard-house.arch",
-    "9c142555571711599dcbd123b996effa74c3389f157379216752c55af57f50b5",
+    "59d7e1621a3f19218dc5ca855e59c0d1da61c0461e2c5badc4e8e5f88fc2d193",
     1701,
   ],
   [
@@ -73,7 +73,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "db37955ed5f4cf38cfdcfcb5e2515bb6eca8515aeeeb89e8f2867917996f9816",
+    "8977f09e1f057272174bb21ac6efca3554a2133a79483509077fcde84256a28f",
     3944,
   ],
   [
@@ -88,7 +88,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hillside-villa.arch",
-    "dfd86e2116fb6bb39c7afc8f628125949faec41868d26c40eeb0cf5f08d8719e",
+    "1fd712052f3598dcbc1b7c052aa0c67a29c2771db1bb01f5757ec6d681724e70",
     5400,
   ],
   [
@@ -108,12 +108,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/library.arch",
-    "b225630d691bb659a932a685c4937c0131038c954c0b75237ad8a477f456b616",
+    "da47dd4dc58550de4fec292aa2aeb3194ea50979bf64891ff5fcb14640c60856",
     2719,
   ],
   [
     "examples/materials.arch",
-    "752d83185312b8a0a90e5aabc86c978e98ffb8365ca17f574394982263daaa38",
+    "162c29059341fd4884660bdc4a3312b903562aa55291761d10528b731084788f",
     687,
   ],
   [
@@ -153,7 +153,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/remodel.arch",
-    "6bba7b67b92c9da59d0a8a7e1ff5585c09ba242e957ff4de15574c2e344af2d9",
+    "5fc6f5487461133a1d9e0a47c762a4dfaf855e1eb1e3195c3d43b39983838ad4",
     1456,
   ],
   [
@@ -1638,7 +1638,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/4-cafe.arch",
-    "b896f7e3375dc271d774f15e6619aa05dff09805f54c226d8dcf64b1d5846d99",
+    "b9eb749cc958d66f923525f7207d598886c6acebfcde06cc842d9e154a29d127",
     1408,
   ],
   [

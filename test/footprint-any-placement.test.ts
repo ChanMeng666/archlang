@@ -93,24 +93,24 @@ const BASELINE: [string, string][] = [
   ["07995653257dff5785f4fe210e3c4f6f9d6fc35165be2e5ae34df364079029dc", "examples/attached.arch"],
   ["852b984b3529a954fac698b22d66e70309182f98bc6ece734dfa91e1d31afd59", "examples/bungalow.arch"], // CV13 (was 074d5531): example source edited (chairs added); CV11-examples (was 0dd331e2): example source edited (hob landings added)
   ["aea6fc4e8e7c69c56c38c7994422a859d3acb3ad66eba885a0a3684698aace96", "examples/classroom-block.arch"], // SR7.37 (was 4d558795; tag fill)
-  ["6a8b78ce84d10bea939f48f431d16e127cb95b982f473d33072889e110ff4788", "examples/clinic.arch"],
-  ["cc77f2308915b861e69945ba1f2775b40e69bb263065f474a9ff3b64479aaccf", "examples/corner-cafe.arch"], // CV11-examples (was d669e11a): example source edited (hob landings added)
-  ["a9d47a7c0d72bf9badb12ae3785c79f4575b017b3d7f4d0f3bf2c2466600617c", "examples/courtyard-family.arch"], // SR7.1 (was 09f3d352; chains stand off the building, not the ground); SR7.37 (was b55fd23f; label mask); CV11-examples (was 50c9cc31): example source edited (hob landings added)
-  ["127d39a345a7344c901ca9649b9daed29e8290751e0fa923a500d1cb4a467b91", "examples/courtyard-house.arch"], // CV13 (was 0f6dddac): example source edited (chairs added); CV11-examples (was 3ce3c72f): example source edited (hob landings added)
+  ["2a9eaea40616d99a71edc74ac5e3c5c4fce7409215299aa28ef2b06bf88cd5b7", "examples/clinic.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6a8b78ce)
+  ["e9cd949298b818eb91313d283d80691e1f6d9fda4fd8250af0737e126794bb1a", "examples/corner-cafe.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was cc77f230); CV11-examples (was d669e11a): example source edited (hob landings added)
+  ["c109a8813e7e7f772baa12a0873ca9e3cd961439e1c78a62fa5fffb1ec2c9d22", "examples/courtyard-family.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was a9d47a7c); SR7.1 (was 09f3d352; chains stand off the building, not the ground); SR7.37 (was b55fd23f; label mask); CV11-examples (was 50c9cc31): example source edited (hob landings added)
+  ["764dd817c315d3a0907d6b7c66d64dafcca0cc24e1cdadac424b772a359ce197", "examples/courtyard-house.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 127d39a3); CV13 (was 0f6dddac): example source edited (chairs added); CV11-examples (was 3ce3c72f): example source edited (hob landings added)
   ["4a8ce457e99e684bea8e6aa9f8e5aabf58236bfa324d26aaec88bad75eee62bd", "examples/furnished-flat.arch"], // CV11-examples (was cdb42b5c): example source edited (hob landings added)
   ["f3d86da1d7aed260f386efa6ca98b440c89ee7b2b84b0d0937401c72d7bb113e", "examples/gallery-l.arch"],
-  ["1af2b2ca2e4e3faef03df9d8fd4c3882cc82f1b46fefad0a878233bcc81d9430", "examples/garden-house.arch"], // SR7.2: level 2 draws only a balcony, no ground, so it drops the lot line and its frame (was 25228625); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 7681bbd2); SR7.1 (was 938af5fd; chains stand off the building, not the ground); SR7.37 (was 9ce80944; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added)
+  ["562281bd88fe4d450d1af6b72e1d707c0c01a4c1a7cc3ab255b53e571d7db4ae", "examples/garden-house.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 1af2b2ca); SR7.2: level 2 draws only a balcony, no ground, so it drops the lot line and its frame (was 25228625); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 7681bbd2); SR7.1 (was 938af5fd; chains stand off the building, not the ground); SR7.37 (was 9ce80944; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added)
   ["1fb5f10231e52641cec1db55060bd1de78c286dd93625b25cdda82b6697e2ba2", "examples/garden-loft.arch"], // CV13 (was e0ce8a5f): example source edited (chairs added); CV11-examples (was 2814a292): example source edited (hob landings added)
   ["752b391b72fa247a99b979b8e1f4fc6f7a6783316cd29ad0bea4447245b0e311", "examples/hexagon-pavilion.arch"], // CV13 (was 3078765c): example source edited (chairs added)
-  ["6f3c8e3876ce8fb8aa41bb114a20f4e662cffdac1c34c7a1f70e43591c6d0c0a", "examples/hillside-villa.arch"], // SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added)
+  ["55ff1b97543bd6e24eeea8968c49ffac8958bdcf9631f879d310cb993c23ffcf", "examples/hillside-villa.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f3c8e38); SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added)
   ["c6d20a240cb743fce6469aa6f2ac474345aaa8d07ab64b5e07b65e7f528eb838", "examples/imports.arch"], // CV11-examples (was 3aa7b2d5): example source edited (hob landings added)
   ["8d632bdf6842f39ba4b4a83c1f842fae1425b33bee154ca1d80e81da5de70c13", "examples/knob-flat.arch"], // CV11-examples (was 578ec755): example source edited (hob landings added)
   ["967ae840baad704b82377f7b9df43f6213843946b4e80b024523b594db1c028c", "examples/laneway-house.arch"], // CV13 (was 958934b4): example source edited (chairs added); CV11-examples (was 21f4d5bc): example source edited (hob landings added)
   ["f57eaea084d2e6e62b85b8450ef96675e9f1466bea9aff24e2869f2d6f0c9804", "examples/lib/doors.arch"],
   ["57d6c78e2eea8451a9b32a5828f3babb24b0251cc5c3b72675b431be22b3f310", "examples/lib/fixtures.arch"],
   ["adf16d60e17d76d76f092f95fb24dab4b7ba5ebaa977ed32bcc3a8eaddc7e05b", "examples/lib/furniture.arch"],
-  ["88817f60ca7b1d8e04dc9e4c9e79af9db3cc464df8c64fe645e0a51c1df71757", "examples/library.arch"], // CV11-examples (was aa107b1b): example source edited (hob landings added)
-  ["b3d629675b1a43d4d1113f10b38e732d0b826fdb2b019fcf14ac4b166abd435d", "examples/materials.arch"],
+  ["1715ba3d752193969f90fa80889c1096dfdd2867041ce8938cfdcfb77e85f601", "examples/library.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 88817f60); CV11-examples (was aa107b1b): example source edited (hob landings added)
+  ["1c5101454d0b44dd5f7e6ca1ce948dafb90d31924dfd0cb4ba90ca69f5872f50", "examples/materials.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was b3d62967)
   ["add9b13a425ec75dd2b88c4eba087465228822c37321b3d1952db6f0795ef6c7", "examples/museum-wing.arch"],
   ["4acccb8ead0234e18186574c23a4c795d32c6a8f819fc67a983cebea337b8b29", "examples/museum-wings.arch"],
   ["bf1d425c9bf21d6ddb3e4757f53a1820f186cca67c3300c0a6ce8eb6b4e73713", "examples/museum.arch"],
@@ -118,41 +118,41 @@ const BASELINE: [string, string][] = [
   ["7cceeb1be4622a8b84e1625a124d31f44fdfc15cd5362c4f4f25fa67f5560989", "examples/parametric.arch"],
   ["c6d08be2802b2b9b4b43b78c44c0b4770f7a2904b2fb6839f241292f4ea5b072", "examples/practice-office.arch"], // SR7.37 (was effc9993; tag fill); CV11-examples (was bf127fd8): example source edited (hob landings added)
   ["d5d56386669d0b113e260c6ba4f6e52da71c60aec342b5f32b3589595994f3eb", "examples/relational.arch"], // CV11-examples (was d99a898c): example source edited (hob landings added)
-  ["1f173b8277fed8f11e5390ffa1cddb826d4bf453387c5fa4353be29dcc4f83f4", "examples/remodel.arch"], // SR7.32 (was b73fe28b); SR.15 (was 5fd914bb); CV13 (was f0f4a5aa): example source edited (chairs added); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
+  ["b0917a9c19d4c5348e8e6cd3186dd8a5313a6ad2106de487e2b0141dda88da0f", "examples/remodel.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 1f173b82); SR7.32 (was b73fe28b); SR.15 (was 5fd914bb); CV13 (was f0f4a5aa): example source edited (chairs added); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
   ["a269821bf0a7a5da04e17b1294235417eaac4c9f5102beb2aee8e5e816bf6acb", "examples/sheet-notes.arch"], // SR7.37 (was 708332c1; tag fill)
   ["21b0447ecb22f684f1ec240b26e56ff3f1e8bcbeccb09a55d44b75b00f545d1b", "examples/showcase/cafe-bakery.arch"], // SR7.37 (was 615cc422; tag fill and label mask); SR2: new showcase file, measured on this tree
   ["1c8ee8e3cf4ed0924e13f46b437771d458963d7e4c23be1a651ce7af33e7e26a", "examples/showcase/city-apartment.arch"], // SR7.37 (was c2d865d0; label mask); SR2: new showcase file, measured on this tree; folding_screen footprint was transposed (SR2b review) (was 6875ae3c)
   ["2dc4b6acc251a4012c8f340d72a39235d104fbe7704bbc9a36f709b77f3b1cd6", "examples/showcase/courtyard-home.arch"], // SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
-  ["0912d24a320958981841bab5fc1668259979df1ebc2f634bedd39aa17f8e4ed4", "examples/showcase/drafting-sheets.arch"], // SR7.37 (was 0dbfd664; tag fill and label mask); SR2: new showcase file, measured on this tree
+  ["df64c6e5900405d303cd30cd9c6f78f745dcbb950b94ce579398a79a140f6e9a", "examples/showcase/drafting-sheets.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 0912d24a); SR7.37 (was 0dbfd664; tag fill and label mask); SR2: new showcase file, measured on this tree
   [
-    "a8561e094897c9777dd07e6c7f153883e1dd2916f7cc2b701363df2c4b747e4e", // SR7.37 (was 972da9f1; tag fill and label mask)
+    "9b01af9b34e16fe3cff9245bad80fdac7603461b6606cf42a9b7b23c429d4a70", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was a8561e09); SR7.37 (was 972da9f1; tag fill and label mask)
     "examples/showcase/drafting-sheets.blueprint.arch",
   ], // SR2: new showcase file, measured on this tree
-  ["a4beca2a8ee2a9c2c2cd91864ba44289af226c708cddae9df1970b3787a85f84", "examples/showcase/drafting-sheets.dark.arch"], // SR7.37 (was 14904264; tag fill and label mask); SR2: new showcase file, measured on this tree
+  ["5437aee8f3f42a299db390efa5a1442f1edb2ebe49c42c07bf0edee5c2bff621", "examples/showcase/drafting-sheets.dark.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was a4beca2a); SR7.37 (was 14904264; tag fill and label mask); SR2: new showcase file, measured on this tree
   [
-    "196e86dfb478d9327efd4a8c61d26973b88d1df5dfc8b55539dfdfafab516068", // SR7.37 (was a6150940; tag fill and label mask)
+    "a5f4d0e3cdf33282d391ad8180f475232ecac904a1156bd52979d3865b386588", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 196e86df); SR7.37 (was a6150940; tag fill and label mask)
     "examples/showcase/drafting-sheets.materials.arch",
   ], // SR2: new showcase file, measured on this tree
-  ["35af4f7fd1217a03800f9bded2a3c4559d368fe50d2c2ac1be2ff293dffc2a67", "examples/showcase/drafting-sheets.mono.arch"], // SR7.37 (was 6b5cc3a2; tag fill and label mask); SR2: new showcase file, measured on this tree
+  ["ff15286a1ead0bff94b87f116e99d967ab7aec0f418f416bac5d11f6554f380e", "examples/showcase/drafting-sheets.mono.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 35af4f7f); SR7.37 (was 6b5cc3a2; tag fill and label mask); SR2: new showcase file, measured on this tree
   [
-    "9ade50cb3a519ef5439bc9d8c044a99fda33620db1b140fe33550b32ba12b6bc", // SR7.37 (was 77b7a1fb; tag fill and label mask)
+    "4b7fa2abec4b4ce0532da70e378c7e3e7ab5daf13e9d815d20bfca4c7cb674cf", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 9ade50cb); SR7.37 (was 77b7a1fb; tag fill and label mask)
     "examples/showcase/drafting-sheets.presentation.arch",
   ], // SR2: new showcase file, measured on this tree
   [
-    "1f4fbb096d25b5a89dcb3d8df0bc41c10a0965378cc104735aba8457e0d612b3", // SR7.37 (was 07fde798; tag fill and label mask)
+    "54c46efe393a3b306627411c11e9c87c6b1a61ae963f4653f8e93240f4e03630", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 1f4fbb09); SR7.37 (was 07fde798; tag fill and label mask)
     "examples/showcase/drafting-sheets.rendered.arch",
   ], // SR2: new showcase file, measured on this tree
   [
-    "72136a1e8d8fd67685a2d3c4fb64e4922915ab3168f0c63cbd08fc7e70604a73", // SR7.37 (was 59bf4eba; tag fill and label mask)
+    "ec3a44180861d5b02721b75487d63a2507e7b2b1e0079ea2039f631fb1bd0d51", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 72136a1e); SR7.37 (was 59bf4eba; tag fill and label mask)
     "examples/showcase/drafting-sheets.theme-from.arch",
   ], // SR2: new showcase file, measured on this tree
   [
-    "dba31cd37dce0a295e6f26ad8b4cd12e44dc080103a2cec1b3709f6b4e03b1a7", // SR7.37 (was 54a22336; tag fill and label mask)
+    "94a608bcac3ff57245bc4d84aa16470f352eab1a772617e888e595bf5e596be6", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was dba31cd3); SR7.37 (was 54a22336; tag fill and label mask)
     "examples/showcase/drafting-sheets.theme-override.arch",
   ], // SR2: new showcase file, measured on this tree
   ["848f4163ab9c5f0cf3cd8b66f0a038004ce8fbb1c5e3c0d1d8df89a25e1661c1", "examples/showcase/first-room.arch"], // SR7.38 (was c73f0e2b; thickness figure outside its unchained wall); SR2: new showcase file, measured on this tree
   ["328563129f2dd27aafecae3e527b613a010937103dff7488bc08768edcb6320d", "examples/showcase/garden-cottage.arch"], // SR7.37 (was 1b205086; label mask); SR2: new showcase file, measured on this tree
-  ["9a0362f33bf5a23775cb3d7ae32a7bad259920475c7c9580aa5b4001c292366c", "examples/showcase/garden-courtyard.arch"], // SR7.1 (was 2d2ec221; chains stand off the building, not the ground); SR7.37 (was f71aacc2; label mask); CV13 (was 54adc1b8): example source edited (chairs added)
+  ["8598636c5a7b9ddccfe950cdd9592ec9f39b62453b444c48cc5720c456a17d84", "examples/showcase/garden-courtyard.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 9a0362f3); SR7.1 (was 2d2ec221; chains stand off the building, not the ground); SR7.37 (was f71aacc2; label mask); CV13 (was 54adc1b8): example source edited (chairs added)
   ["16174e47df1a7b87e4e15ba148e3627a48a9314d38cd229a880a1a1c6a627b52", "examples/showcase/health-centre.arch"], // SR7.37 (was 66eda22a; label mask); SR2: new showcase file, measured on this tree
   ["20efc1a2c23c0f61838709080a0431f1d622ab0cf564b0443dcc7af949be31e8", "examples/showcase/kit-of-parts.arch"], // SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree
   ["20efc1a2c23c0f61838709080a0431f1d622ab0cf564b0443dcc7af949be31e8", "examples/showcase/kit-of-parts.inline.arch"], // SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree
@@ -160,7 +160,7 @@ const BASELINE: [string, string][] = [
   ["55be5f354a09b0b6515210be793da674401a7937cf007072e502e61516a5e0f6", "examples/showcase/lib/furniture-sets.arch"], // SR2: new showcase file, measured on this tree
   ["5e2a982bff2bf07b886814c479afddd7eca4ad23d2b138b0381a55bf12ca9165", "examples/showcase/lib/kitchens.arch"], // SR2: new showcase file, measured on this tree
   ["33ab4ccb2e9c6754f51c69ec28c71acc1c47cec15726e242864f83bf24ec52c8", "examples/showcase/library-pavilion.arch"], // SR7.2: upper storey drops the lot line and its frame (was 02a33d4c); SR7.37 (was 757767d0; label mask); SR2: new showcase file, measured on this tree
-  ["2021a6aa33f37be18c3b2e8ed6934d971b041a026d436ae7334de44b4e775898", "examples/showcase/renovation.arch"], // SR7.32 (was ef2b5e8a; re-taken in review: the in-line infill drawn its own length); SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree
+  ["77bcc19216450917ff571323146f81e0ba2f48bd104340d74e1f7f270c875bb0", "examples/showcase/renovation.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 2021a6aa); SR7.32 (was ef2b5e8a; re-taken in review: the in-line infill drawn its own length); SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree
   ["de50df0b12a1bafb6f4d7d5c3f75a788e6251af778effb2f55c40955b59241a6", "examples/showcase/riverside-house.arch"], // SR7.2: upper storey drops the lot line and its frame (was d06a82fd); SR7.37 (was 739d0f70; label mask); SR2: new showcase file, measured on this tree
   ["002760ccfb3b6cbd4b4686dad673e8af26c0db69556451b9d1dc83467360db00", "examples/showcase/row-houses.arch"], // SR7.2: upper storey drops the lot line and its frame (was f605e64f); SR7.37 (was c02d25fe; label mask); SR2: new showcase file, measured on this tree; SR7.8 (was 24041f74 on main): example source edited, separate chairs drawn twice round dining_table (W_SEAT_DRAWN_TWICE, SR7.8): the four chairs round each ground-floor dining_table removed; the old source gives 24041f74 with the rule out of LINT_RULES and 105cf44f with it
   ["ed9d92cb8b51722f8dfb001f36bcb3ed5eb5ec82a022cc1e4d454875aae7f0c1", "examples/showcase/studio-office.arch"], // SR7.37 (was fc41587c; label mask); SR2: new showcase file, measured on this tree

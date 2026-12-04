@@ -649,8 +649,8 @@
         "width": 1600,
         "height": 1131,
         "sheet": true,
-        "sha256": "dc499510d40624f7e47a09658291d7aae4130efba0dfe73c82c2197c1202f6fc",
-        "pixelsSha256": "898b2f64b80f7b6bb2220fa19e61b9e0a1d20c6db1e527d92877e17c5877da14"
+        "sha256": "acf8e401ea67812cb43e3e94b03d039fbbc8e66a9c1a94668f14771cc7ec4b8b",
+        "pixelsSha256": "593b6872739334a837bd09f11397d4fad46e9450d4b60c6b75cda1d850a788b4"
       },
       "files": [
         {
@@ -673,9 +673,9 @@
         },
         {
           "path": "courtyard-house.plan.png",
-          "bytes": 210660,
-          "archlang": "1.69.0",
-          "archlang3d": "0.10.0"
+          "bytes": 199989,
+          "archlang": "1.70.0",
+          "archlang3d": "0.11.0"
         }
       ]
     },
@@ -733,8 +733,8 @@
         "height": 1130,
         "level": 1,
         "sheet": true,
-        "sha256": "1e50cc69878f5a05256ac8032e320cfc1dd3e30e85c4a4c628dad613822af16b",
-        "pixelsSha256": "8ffc2f257b769490ea07de0d78095754a70a2fa78df813b99ab6eaa2a6628a40"
+        "sha256": "6f67eef7c2af18828c83aa10380912f71cacd04729cca7cd4fbe2bc07851cd38",
+        "pixelsSha256": "1ce6b3427cfe69588fef97d0f469430c5fc7c250cc083f8a2a1c55bb3163cae8"
       },
       "files": [
         {
@@ -769,7 +769,7 @@
         },
         {
           "path": "hillside-villa.plan.png",
-          "bytes": 122950,
+          "bytes": 116680,
           "archlang": "1.70.0",
           "archlang3d": "0.11.0"
         }
@@ -812,8 +812,8 @@
         "width": 1600,
         "height": 1131,
         "sheet": true,
-        "sha256": "0b087ce093a8134f8a32e31e638608303d71f73cdd935472aad75f3583dd82ec",
-        "pixelsSha256": "0a591d97f471bf053ed6ab16dc277cfdc50e428321bae5fee6b0f6ba90bf1216"
+        "sha256": "b189292b4b9cc9b0e9722fea30bea56f9f02ddb9dbc0d2fc7f5d3931310ed663",
+        "pixelsSha256": "90671a89132c6bd32b0c1de9e7f907e769210bb835dcb336d93027aa20c42921"
       },
       "files": [
         {
@@ -836,9 +836,9 @@
         },
         {
           "path": "corner-cafe.plan.png",
-          "bytes": 126485,
-          "archlang": "1.69.0",
-          "archlang3d": "0.10.0"
+          "bytes": 117807,
+          "archlang": "1.70.0",
+          "archlang3d": "0.11.0"
         }
       ]
     },
@@ -879,8 +879,8 @@
         "width": 1600,
         "height": 1131,
         "sheet": true,
-        "sha256": "da93994c38d04f7dc7d42c26dba98e8df24913799e34251fcaf8f809a4b36d0b",
-        "pixelsSha256": "f7b5f8c0068472890084d05594a9b4b8e5c49ded9e03a1c3c95008dd15e7672a"
+        "sha256": "7c78c4f6dc2561a387421aeeb41f9301e0e64dd53ff320783edd89a3be5f3432",
+        "pixelsSha256": "5ae928ae083bf3290c7f04bee196caa9c5fe29c5ad2c2ba98549b7e8067ebafa"
       },
       "files": [
         {
@@ -903,9 +903,9 @@
         },
         {
           "path": "library.plan.png",
-          "bytes": 163252,
-          "archlang": "1.69.0",
-          "archlang3d": "0.10.0"
+          "bytes": 159093,
+          "archlang": "1.70.0",
+          "archlang3d": "0.11.0"
         }
       ]
     },

@@ -344,12 +344,18 @@ const AS_WAS: Record<string, [string, string]> = {
   materials: ["  paper A2 landscape", "  paper A3 landscape"],
 };
 
-/** A shipped example with its pre-fix sheet or eaves line put back (each found exactly once). */
+/**
+ * A shipped example with its pre-fix sheet or eaves line put back (each found exactly once), and its
+ * legend as it then drew: `legend all`, since a plain `legend` lists no fixture symbol (SR7.34) and
+ * its shorter table let `garden-house` and `materials` fit the old sheets.
+ */
 function exampleAsWas(name: string): Example {
   const [n, src, world] = exampleNamed(name);
   const [now, before] = AS_WAS[name]!;
   if (src.split(now).length !== 2) throw new Error(`${name}: "${now}" is not found exactly once`);
-  return [n, src.replace(now, before), world];
+  const legend = "\n  legend\n";
+  if (src.split(legend).length !== 2) throw new Error(`${name}: its \`legend\` is not found exactly once`);
+  return [n, src.replace(now, before).replace(legend, "\n  legend all\n"), world];
 }
 
 function exampleNamed(name: string): Example {
