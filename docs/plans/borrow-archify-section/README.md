@@ -118,7 +118,7 @@ spec 第 54 行补上方位角写法与 `northQuarterTurns` 的取整规则（�
 `datum level <n>`：哪一层的完成面是 ±0（默认最低层，与今天的累加一致，所以不写就字节不变）。
 `site … ground <mm>`：一个常数的室外地坪，相对 datum。
 两者都只进 `describe().heights`，核心不画。这一张是 #1106 地形的第一步，也就是"常数地坪"；点高程与 TIN 是 BW15。
-门：字节恒等律；先在 #1106 或 #544 征求 gerontec 对拼写的意见（对外，§5 Q3）。
+门：字节恒等律。拼写已问过：gerontec 在 #1106 答“没有偏好，由你们定”，按设计稿的默认拼写做（见 §5 Q3 之后的答复）。
 
 **BW12 · 楼板分层的设计稿（不写代码）** — 0.5 日 · opus
 回答 `slab-and-section.md` 留下的问题：一个总数够不够？证据是 archlang-section 的 `@floor` 用到了逐层材料、OK RFB（结构层顶）和按材料的填充。候选有三种：(a) `slab <mm> finish <mm>`；(b) `slab { <material> <mm> … }`，材料词沿用 `wall material` 的封闭集合；(c) 保持一个数，分层留在下游。每种都要说清字节恒等、spec 增量和 3D（RM6.1b）怎么读。推荐和理由写进稿，由所有者定。
@@ -130,7 +130,7 @@ spec 第 54 行补上方位角写法与 `northQuarterTurns` 的取整规则（�
 门：字节恒等。这些字段只在 opt-in 的 `--facts stairs` 里出现（默认 `describe()` 不变；示例里 `two-storey`、`turning-stair` 都写了 `height` 又有楼梯，按 `height` 开闸会动它们的摘要）。
 
 **BW14 · 剖面车道重新排期的建议** — 0 日（只写建议）
-DS12（Scene3D 补缺）→ RM6.1b（3D 读 slab）→ DS13（Band Envelope `archlang3d section`）→ DS15（楼梯进剖面）。这条车道在等"有没有人要剖面"的证据。archlang-section 加 #1106 就是证据：真实用户，真实房子，跑了一个月。验收夹具用 `haus_winders.arch`，前提是作者同意（§5 Q3）。排期由所有者定。
+DS12（Scene3D 补缺）→ RM6.1b（3D 读 slab）→ DS13（Band Envelope `archlang3d section`）→ DS15（楼梯进剖面）。这条车道在等"有没有人要剖面"的证据。archlang-section 加 #1106 就是证据：真实用户，真实房子，跑了一个月。验收夹具用 `haus_winders.arch`（作者已同意，见 §5 Q3 之后的答复）。排期由所有者定。
 
 ### 波次 D · 大件，先出设计稿
 
@@ -138,7 +138,7 @@ DS12（Scene3D 补缺）→ RM6.1b（3D 读 slab）→ DS13（Band Envelope `arc
 `site ground (x,y,z) …` 点高程，Delaunay 用整数/有理数精确实现，或只收作者给的三角网（量级：#1106 的样例约 270 个 3DFACE）。`describe()` 报每面墙两端的地面高、埋深、哪面墙挡土，挖填方暂不报（要体积就要实体模型）。`wall … retaining <side>` 只能是作者写的显式标记，**连同土在哪一侧**（例如 `retaining left|right`，按墙的画向），可以画那一侧的土壤填充，因为那是作者写下的平面事实；侧向不写就不画填充。**不从地形推导任何画出的东西**：哪面墙埋了多深，只进 `describe()`，与"高度一笔不画"（`docs/agents/iron-laws.md`）一致。步数预算与 `MODEL_RANGE_MM` 要先算清楚。
 
 **BW16 · `archlang import --from dxf`（测量图子集）设计稿** — 2 日 · opus · 依赖 BW15
-只收场地图需要的部分：闭合的宗地多段线 → `site boundary`；建筑外轮廓 → `wall … status existing`；`3DFACE` 与点高程块 → 地形；图层名做参数。其余报 `W_IMPORT_DROPPED`（与 OpenPlan3D 导入同一套）。地理参照写成一行原点（E/N）加旋转，配合 `north <deg>`（BW1）。手写 ASCII DXF 读取器，零依赖。用 #1106 附的匿名 gist 做夹具前，先问作者（§5 Q3）。
+只收场地图需要的部分：闭合的宗地多段线 → `site boundary`；建筑外轮廓 → `wall … status existing`；`3DFACE` 与点高程块 → 地形；图层名做参数。其余报 `W_IMPORT_DROPPED`（与 OpenPlan3D 导入同一套）。地理参照写成一行原点（E/N）加旋转，配合 `north <deg>`（BW1）。手写 ASCII DXF 读取器，零依赖。#1106 附的匿名 gist 可作夹具（作者已同意，见 §5 Q3 之后的答复）。
 
 **BW17 · （撤销）** — `arch diff` 是已有的卡 RM2.2（U.14，建在导出的 `diffPlans` 上）。RM2.2 明令不给 diff 配色主题，所以 archify-pr 那种带颜色的变更图不借。RM2.2 照原样做。
 
@@ -166,6 +166,7 @@ DS12（Scene3D 补缺）→ RM6.1b（3D 读 slab）→ DS13（Band Envelope `arc
 - **Q1 → 否。** CLI 不主动联网。BW7 并入 U.15，做成显式的 `doctor --check-updates`，只在用户自己调用时联网；再加上技能版本对 `archlang --version` 的本地比对。理由：CLI 跑在 CI、沙箱和代理里，静默联网有超时、隐私和确定性上的代价；`npx -y` 本来就取最新版。
 - **Q2 → 暂缓。** BW18 不进核心 CLI，也不出稿。2026-12-21 读需求证据时，如果用户要"能发给别人看的一个文件"，再出稿。BW5 的回执先做。
 - **Q3 → 是，只发一条（已发）。** 在 #1106 回复一次：致谢，更正 `north <deg>`，指出原生 `section`/`slab`/`clear` 已有，请他看 BW11 与 BW13 的形状，问两个文件能否作测试样例。不承诺日期，不主动给他的仓库发 PR。
+- **作者的答复（#1106，2026-12-02）：** 先只给 `describe()` 加事实（`datum` 层、`site` 的常数地坪，再是逐梯段的踏步与踢面）合他的工具；点高程、挡土墙与 DXF 场地导入等设计定了再做。拼写没有偏好，由本仓定。他的所有文件都可以作测试夹具，包括 `haus_winders.arch` 与 gist 里的匿名 DXF（署名，按各自许可）。所以 BW11、BW13 不必再等拼写，按设计稿默认开工；BW16（DXF 场地导入）与 DS13 的夹具前提已满足。不需要再回复：下一条对外消息是 BW11 或 BW13 合并后的交付说明。
 - **Q4 → 排期（RM-D122，第 1 轮红队后更正）：**
   1. 随时可以穿插做：BW1 排第一（回复里说了会改 spec），再 BW3、BW4、BW2。
   2. BW5 排在 RM9.43 之后，复用 `compile --strict`；BW8 是独立的卡，不并入纯文档的 RM9.51。BW6、BW7 并入 U.15（RM5.2），BW17 撤销，RM2.2 照原样做。
