@@ -1,26 +1,24 @@
 <script setup lang="ts">
-// The feature gallery as drafting-sheet cards, at the foot of /examples (it opened the home
-// page until the public-surfaces rebuild moved its long captions here). Each card is a sheet: a numbered
-// title block (A-101 … A-108), a header that shows a real compiled artifact (an
-// example plan's SVG), then the specification copy. Rows are separated by a
-// dimension line — the drawing detail that says "this is a measured document".
-// (The card__art--poche 45° hatch fallback stays for any future art-less sheet;
-// today every card carries a compiled drawing.)
+// The drawing styles as drafting-sheet cards, at the foot of /examples. Each card is a sheet: a
+// numbered title block (A-101 … A-106), a header that shows a real compiled artifact, then the
+// specification copy. Rows are separated by a dimension line — the drawing detail that says
+// "this is a measured document". (The card__art--poche 45° hatch fallback stays for any future
+// art-less sheet; today every card carries a compiled drawing.)
 //
-// ONE CARD, ONE CAPABILITY. The old six carried three "principle" cards
-// (deterministic / zero-dependency / reads its own plans) whose subject was the
-// project rather than the language — and the last of them re-stated the FactsSection
-// band immediately below it, while a second re-showed the hero's own plan. The
-// principles now live inside the bodies of the cards that demonstrate them, and each
-// sheet names exactly one thing the language does.
+// ONE PLAN, SIX STYLES (showcase-redesign card SR4). Every card draws the same showcase plan,
+// examples/showcase/drafting-sheets.arch, and its theme variants beside it, which differ from it
+// in their `theme` line alone: the default, then the five built-in themes. The feature tour these
+// cards used to carry (storeys, sheets, geometry, site, fixtures, composition, materials, each on
+// a top-level example) is the showcase set's own section of the page above them.
 //
-// Each drawing is also a DOOR into the playground. `example` names the examples/*.arch
-// the art was compiled from, and EXAMPLE_LINKS (minted at build time by sync-docs.mjs)
-// turns it into a `#z=` permalink opening that exact source with its plan already drawn.
-// One name drives both, so a card cannot show one plan and open another.
+// Each drawing is also a DOOR into the playground. `example` names the plan the art was compiled
+// from, and EXAMPLE_LINKS (minted at build time by sync-docs.mjs) turns it into a `#z=` permalink
+// opening that exact source with its plan already drawn. One name drives both, so a card cannot
+// show one plan and open another.
 import { EXAMPLE_LINKS } from "./examples-data.js";
 
-/** An example the gallery ships — the keys sync-docs.mjs derives from examples/*.arch.
+/** A plan the gallery ships — the keys sync-docs.mjs derives from examples/*.arch and
+ *  examples/showcase/*.arch (theme variants included).
  *  Typed as the literal union rather than `string` so a card naming a plan that is not
  *  in the gallery is a BUILD error, not a card whose link silently reads `undefined`.
  *  (It is also what makes `EXAMPLE_LINKS[s.example]` legal under the generated module's
@@ -61,90 +59,55 @@ function artSrcs(s: Sheet): Array<{ src: string; alt: string }> {
   }));
 }
 
-/** Every figure below is `arch describe --json` on the file the card draws — never a
- *  number retyped from a doc. `docs-site/examples.md` is the long-form tour of the same
- *  plans; these are its headlines, one capability each. */
-const showpiece: Sheet[] = [
+/** Every card draws the same plan; no figure is typed here (the plan's facts are on the page
+ *  above). Each body is one literal string: site-markdown.mjs reads the cards out of this file. */
+/** The default and the first two themes. */
+const row1: Sheet[] = [
   {
     no: "A-101",
-    tag: "Showpiece",
-    title: "The whole language on one sheet",
-    body:
-      "Two storeys, an attached garage, one A2 sheet at 1:50 — 11 rooms and 196.54 m² on the ground floor, nine rooms and 140.76 m² above. Nearly every sheet below appears here at once: site orientation, a polygon reading nook, an L-shaped master suite, an arc-bowed bay off the living room, all six door kinds — the five that have to be named, plus the hinged default on the rest — one stair shaft declared by a shared id on both level blocks, a void over the double-height living room, roof eaves, and a mirrored pair of ensuites placed from a single component. arch lint still raises three warnings, left in and named in the source — the honest cost of a real site, not a plan tuned to hide them.",
-    example: "hillside-villa",
+    tag: "Default",
+    title: "No theme line",
+    body: "A three-bedroom bungalow issued as a full A3 sheet with its title block, notes and schedules, as every plan compiles when it names no theme: dark ink on white paper and hatched poché in the cut walls.",
+    example: "drafting-sheets",
   },
-];
-
-/** A-102 takes a full-width band of its own. Three A3-PORTRAIT sheets across a 3-column
- *  card cap at ~100px each — narrower than the 150px box this redesign replaced, and the
- *  card's whole claim is that a reader can see one storey differing from another, which
- *  at 100px they cannot. The trio is WIDTH-bound, not height-bound, so a taller box buys
- *  nothing; only more horizontal room does. Full width takes each storey to ~263×372. */
-const levels: Sheet[] = [
   {
     no: "A-102",
-    tag: "Levels",
-    title: "One storey is one drawing",
-    body:
-      "A plan written as level blocks compiles to a complete sheet per storey — three here, 4 rooms and 55.64 m² each, on a 5.5 × 11 m terrace footprint. That is the outer face, which is what a footprint means; the plan's own let W and let D are the 5.2 × 10.7 m wall centrelines, and every plan here has both numbers. arch compile writes townhouse.L1.svg, .L2.svg and .L3.svg; the three drawings above are those files. The stair is one object written three times: ids are unique within a level, so the same id=st on all three storeys is not a clash but the declaration that these are one shaft — and it is why the upper floors lint clean with no front door of their own.",
-    example: "townhouse",
-    art: { levels: [1, 2, 3] },
+    tag: "theme blueprint",
+    title: "White linework on blueprint blue",
+    body: "A classic cyanotype: the walls, symbols and dimensions in white on a deep blue ground, the ground surfaces in shades of the same blue. The same sheet as A-101; the file differs from it in its theme line.",
+    example: "drafting-sheets.blueprint",
+  },
+  {
+    no: "A-103",
+    tag: "theme mono",
+    title: "Pure black and white",
+    body: "Black linework on white, for crisp prints and line drawings. The same sheet as A-101; the file differs from it in its theme line.",
+    example: "drafting-sheets.mono",
   },
 ];
 
-/** The 3-column band. */
-const row3: Sheet[] = [
-  {
-    no: "A-103",
-    tag: "The sheet",
-    title: "It issues a sheet, not a picture",
-    body:
-      "paper, scale, positioning axes, a room schedule, a legend and a title block — a 50 × 32 m public library on A2 landscape at 1:200, 14 rooms and 1545.06 m². Nothing in the margin is configured: the schedule's rows and total are the same numbers arch describe --json reports, and the legend lists one row per wall material actually used and one per placed fixture category that has a plan symbol. Add a seventh material and the table grows a row on its own.",
-    example: "library",
-  },
+/** The last three themes. */
+const row2: Sheet[] = [
   {
     no: "A-104",
-    tag: "Geometry",
-    title: "Not only rectangles",
-    body:
-      "Polygon rooms measured by exact shoelace area, circular rooms measured as πR², and true arc wall edges — SVG A commands and native DXF arcs, never faceted at any zoom. Six trapezoid galleries ring a drum here: 7 rooms, 122.79 m², and a rotunda of exactly 28.27 m² inside a wall of arc edges on a radius of 3000. Nothing in this plan is rectangular, and the hexagon is irregular on purpose — a 3-4-5 shell lands every vertex on the 50 mm grid, where a regular one would measure 7504 and have to be called 7500.",
-    example: "hexagon-pavilion",
+    tag: "theme dark",
+    title: "Light lines on a dark ground",
+    body: "Pale linework on a charcoal sheet, for a screen with a dark interface. The same sheet as A-101; the file differs from it in its theme line.",
+    example: "drafting-sheets.dark",
   },
   {
     no: "A-105",
-    tag: "Site",
-    title: "Everything outside the wall line",
-    body:
-      "A lot line, ground materials, fences and a roof: 15 outdoor surfaces across all nine kinds — 14 on the ground and the balcony a storey up — two fence runs and a 484 m² lot around a house of 11 rooms and 240 m² over two storeys, 6 rooms and 136.5 m² of that on the ground floor the drawing shows. Read those totals off describe --json's levels[], not off its top level: the top-level facts are the LOWEST STOREY, so a page-1 read of this plan loses the balcony and with it the ninth ground kind. Floor, ground and lot are three different numbers and the language keeps them apart — a terrace is not floor area, so a ground surface appears in no rooms[] entry, no schedule row and no access graph. Every hatch is scale-aware: the same pattern size on the sheet at 1:100 as it would be at 1:50.",
-    example: "garden-house",
+    tag: "theme presentation",
+    title: "Warm paper for slides",
+    body: "Soft warm paper, a serif face and quieter inks: a finished look for slides and client decks. The same sheet as A-101; the file differs from it in its theme line.",
+    example: "drafting-sheets.presentation",
   },
-];
-
-/** The last band: three cards on the 3-column grid. */
-const row4: Sheet[] = [
   {
     no: "A-106",
-    tag: "Fixtures",
-    title: "Symbols, not labelled boxes",
-    body:
-      "A WC with a cistern and a seat, a bed with a headboard and pillows, a washer told from a dryer by the chords across its drum — 39 pieces across 38 of the 103 catalogued families, in 7 rooms and 90.72 m². A drawn symbol ignores its label, so every word on this plan comes from a room; most pieces carry no size either, because against wall takes the catalogued footprint and derives the rotation from the wall. A fixture category is a catalogue row, never a keyword.",
-    example: "furnished-flat",
-  },
-  {
-    no: "A-107",
-    tag: "Composition",
-    title: "Write the unit, place the row",
-    body:
-      "Four terrace dwellings from one component — 16 rooms, 199.8 m², 16 doors and 18 windows across 22.45 × 9.85 m over the outer faces, written as component unit(w, d, gable) in its own coordinates and then four place statements with mirror x on alternate units. The offsets are a running sum over an array rather than typed coordinates, and an if inside the component puts a side window on the two free gables only. A pinned label is a point like any other, so the mirrored units get their mirrored label positions for free.",
-    example: "terrace-row",
-  },
-  {
-    no: "A-108",
-    tag: "Materials",
-    title: "Poché is the specification",
-    body:
-      "On a real drawing the hatch inside a cut wall is the specification, and ArchLang spells it as one clause on wall: material poche, concrete, brick, insulation, tile or none. All six are here, each on the element a builder would actually detail that way — 300 mm concrete facades, a 230 mm brick gable with its courses turned along the wall, a 200 mm insulation leaf drawn as its own wall, tile on the WC partitions, none on the glazed screen — over 4 rooms and 128 m². style wall and style room restyle the inks without touching a coordinate, and the legend beside them is derived: one swatch per material actually used.",
-    example: "materials",
+    tag: "theme rendered",
+    title: "Fixtures tinted by material",
+    body: "The presentation paper in the default's sans, with every fixture symbol filled in a pale tint of what it is made of, while the line work still leads. The same sheet as A-101; the file differs from it in its theme line.",
+    example: "drafting-sheets.rendered",
   },
 ];
 
@@ -153,10 +116,8 @@ const row4: Sheet[] = [
  *  anatomy is written ONCE — when the rows were copy-pasted markup, a change to one
  *  row's card silently left the other row's behind. */
 const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
-  { rows: showpiece, row: "sheets__row--1", art: "card__art--full" },
-  { rows: levels, row: "sheets__row--1", art: "card__art--full" },
-  { rows: row3, row: "sheets__row--3", art: "card__art--trio" },
-  { rows: row4, row: "sheets__row--3", art: "card__art--trio" },
+  { rows: row1, row: "sheets__row--3", art: "card__art--trio" },
+  { rows: row2, row: "sheets__row--3", art: "card__art--trio" },
 ];
 </script>
 
@@ -167,7 +128,7 @@ const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
     <div class="dimdiv" role="presentation">
       <span class="dimdiv__tick" />
       <span class="dimdiv__line" />
-      <h2 class="dimdiv__label">Features · Sheets A-101 — A-108</h2>
+      <h2 class="dimdiv__label">Styles · Sheets A-101 — A-106</h2>
       <span class="dimdiv__line" />
       <span class="dimdiv__tick" />
     </div>
@@ -453,15 +414,16 @@ const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
     background-color var(--dur-press) var(--ease-out);
 }
 /* The source file, spelled as a file: mono, mixed case, no tracking — the one
-   place on the card that names the thing the drawing was compiled from. */
+   place on the card that names the thing the drawing was compiled from. It wraps rather than
+   being cut: the theme variants share their first sixteen characters
+   (`drafting-sheets.…`), so an ellipsis would print the same name on every card. */
 .card__open-file {
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0;
   text-transform: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .card__open-cta {
   flex: none;

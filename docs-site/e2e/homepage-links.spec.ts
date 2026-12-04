@@ -28,6 +28,7 @@ import {
   previewLines,
   ROOT,
   readExampleRows,
+  standaloneFile,
   threeDAssets,
   VIEW3D_PARAM,
 } from "./fixtures.js";
@@ -56,7 +57,10 @@ const BAND = ASSETS_3D.find((a) => a.name === HOME_3D_PLAN)!;
 /** The home gallery's cards that carry the 2D/3D swap: those whose plan has a 3D preview. */
 const SWAP_PLANS = GALLERY_PLANS.filter((p) => ASSETS_3D.some((a) => a.name === p));
 
-const exampleSource = (name: string) => read("examples", `${name}.arch`);
+/** The source a plan's links carry: a top-level example's file, or a showcase plan's as the site
+ *  publishes it (its import-free twin when it has one; card SR2). The home page shows the
+ *  showcase set since card SR4. */
+const exampleSource = (name: string) => read(standaloneFile(ROOT, name));
 const heroSource = () => HERO().source.replace(/\r\n/g, "\n");
 
 async function decode(href: string | null): Promise<string | null> {

@@ -28,7 +28,7 @@
  * pipeline or to one of the listed examples; CI asserts no drift.
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compile } from "../src/index.js";
@@ -64,6 +64,13 @@ export const README_SVGS = [
   "museum",
   "materials",
   "furnished-flat",
+  // The showcase set (examples/showcase/, ruling SR-D2), which the README shows since card SR4;
+  // each one's SVG is committed beside its source, in examples/showcase/.
+  "riverside-house",
+  "city-apartment",
+  "courtyard-home",
+  "garden-cottage",
+  "row-houses",
 ] as const;
 
 export type ReadmeSvgName = (typeof README_SVGS)[number];
@@ -85,14 +92,23 @@ export const VIEW_SVGS: ReadonlyArray<{ name: string; view: ViewName; dest: stri
   { name: "two-storey", view: "axon", dest: "docs-site/public/view/two-storey-axon.svg" },
 ];
 
-/** Repo-relative path of the generated SVG for an example name. */
+/**
+ * The directory an example name lives in: `examples/showcase` for a plan of the showcase set,
+ * else `examples`. A basename is never in both (playground/scripts/example-rows.mjs
+ * `showcaseNames` refuses a clash), so the name alone decides.
+ */
+function exampleDir(name: string): string {
+  return existsSync(resolve(ROOT, "examples", "showcase", `${name}.arch`)) ? "examples/showcase" : "examples";
+}
+
+/** Repo-relative path of the generated SVG for an example name, beside its source. */
 export function svgPath(name: string): string {
-  return `examples/${name}.svg`;
+  return `${exampleDir(name)}/${name}.svg`;
 }
 
 /** Repo-relative path of the `.arch` source for an example name. */
 export function archPath(name: string): string {
-  return `examples/${name}.arch`;
+  return `${exampleDir(name)}/${name}.arch`;
 }
 
 /**
@@ -116,7 +132,7 @@ export function renderExampleSvg(name: string, source: string, view?: ViewName):
       .map((d) => `${d.code}: ${d.message}`)
       .join("; ");
     throw new Error(
-      `examples/${name}.arch does not compile cleanly: ${detail || result.errors.map((e) => e.message).join("; ")}`,
+      `${archPath(name)} does not compile cleanly: ${detail || result.errors.map((e) => e.message).join("; ")}`,
     );
   }
   return result.svg;
