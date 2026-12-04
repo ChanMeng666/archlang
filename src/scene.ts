@@ -98,6 +98,18 @@ export function weightWidth(w: LineWeight, sizes: RenderSizes): number {
 /** `extraThin` / `thin` as an exact fraction: the ISO 128 pens 0.13 mm / 0.18 mm. */
 export const EXTRA_THIN_RATIO: readonly [number, number] = [13, 18];
 
+/**
+ * ISO 128-2:2022 pen width in hundredths of a millimetre (Autodesk DXF group 370)
+ * for each named {@link LineWeight} step: `heavy` 0.50 mm, `medium` 0.25 mm,
+ * `thin` 0.18 mm, `extraThin` 0.13 mm (the 13/18 ratio of {@link EXTRA_THIN_RATIO}).
+ */
+export const ISO_LINE_WEIGHT_MM100: Record<LineWeight, number> = {
+  heavy: 50,
+  medium: 25,
+  thin: 18,
+  extraThin: 13,
+};
+
 /** Named line types (dash conventions). `continuous` is the default solid line. */
 export const LINE_TYPES = ["continuous", "dashed", "center", "hidden"] as const;
 export type LineType = (typeof LINE_TYPES)[number];

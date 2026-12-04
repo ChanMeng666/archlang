@@ -773,3 +773,93 @@ describe("DXF text placement and encoding", () => {
     expect(angles.some((a) => a === "90" || a === "270")).toBe(true);
   });
 });
+
+describe("DXF layer lineweights (group 370)", () => {
+  const VALID_ISO_128_MM100 = new Set([13, 18, 25, 35, 50, 70, 100, 140, 200]);
+
+  /** Parse every `0 LAYER` record in the TABLES→LAYER table into `{ name, color, weight }`. */
+  function layerTableRecords(dxf: string): Record<string, { color: number; weight: number }> {
+    const p = dxfPairs(dxf);
+    const out: Record<string, { color: number; weight: number }> = {};
+    for (let i = 0; i < p.length; i++) {
+      if (p[i]![0] === 0 && p[i]![1] === "LAYER") {
+        let name = "";
+        let color = Number.NaN;
+        let weight = Number.NaN;
+        for (let j = i + 1; j < p.length && p[j]![0] !== 0; j++) {
+          const [c, v] = p[j]!;
+          if (c === 2) name = v;
+          else if (c === 62) color = Number(v);
+          else if (c === 370) weight = Number(v);
+        }
+        if (name) out[name] = { color, weight };
+      }
+    }
+    return out;
+  }
+
+  it("writes a valid ISO 128 group 370 lineweight on every static AIA layer", () => {
+    const scene = compile(allPasses, { noCache: true }).scene!;
+    const records = layerTableRecords(toDxf(scene));
+    const weights = Object.fromEntries(Object.entries(records).map(([k, v]) => [k, v.weight]));
+
+    for (const [name, { weight }] of Object.entries(records)) {
+      expect(VALID_ISO_128_MM100.has(weight), `${name} has non-ISO 128 weight ${weight}`).toBe(true);
+    }
+
+    expect(weights).toEqual({
+      "A-WALL-EXTR": 50,
+      "A-WALL-INTR": 50,
+      "A-FLOR": 18,
+      "A-FLOR-STRS": 18,
+      "A-FLOR-EVTR": 18,
+      "A-FLOR-OVHD": 18,
+      "A-FLOR-BALC": 18,
+      "A-GRID": 13,
+      "A-FURN": 18,
+      "A-COLS": 50,
+      "A-DOOR": 25,
+      "A-GLAZ": 25,
+      "A-ROOF": 18,
+      "A-ANNO-TEXT": 18,
+      "A-ANNO-DIMS": 18,
+      "A-ANNO": 18,
+      "L-PLNT": 13,
+      "L-SITE": 18,
+      "C-PROP": 18,
+    });
+
+    // Weight hierarchy: walls > openings > furniture/annotations > grid.
+    expect(weights["A-WALL-EXTR"]!).toBeGreaterThan(weights["A-DOOR"]!);
+    expect(weights["A-DOOR"]!).toBeGreaterThan(weights["A-FURN"]!);
+    expect(weights["A-FURN"]!).toBeGreaterThan(weights["A-GRID"]!);
+  });
+
+  it("writes group 370 on conditional wall layers (A-WALL, A-WALL-NEWW, A-WALL-DEMO)", () => {
+    const plainScene = { ...compile(allPasses, { noCache: true }).scene!, walls: undefined };
+    const plainRecs = layerTableRecords(toDxf(plainScene));
+    expect(plainRecs["A-WALL"]).toEqual({ color: 7, weight: 50 });
+
+    const remodelSrc = `plan "Remodel" {
+      wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+      wall part thickness 100 status demolish { (3000,0) (3000,4000) }
+      wall part thickness 100 status new { (2000,0) (2000,4000) }
+    }`;
+    const remodelRecs = layerTableRecords(toDxf(compile(remodelSrc, { noCache: true }).scene!));
+    expect(remodelRecs["A-WALL-NEWW"]).toEqual({ color: 7, weight: 50 });
+    expect(remodelRecs["A-WALL-DEMO"]).toEqual({ color: 8, weight: 50 });
+  });
+
+  it("writes group 370 on conditional axonometric view layers (V-3D-*)", () => {
+    const viewSrc = `plan "Axon" {
+      wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+      room id=r1 at (0,0) size 4000x3000 label "Room"
+      window at (2000,0) width 1200 wall exterior
+    }`;
+    const viewScene = compile(viewSrc, { noCache: true, view: "iso" }).scene!;
+    const recs = layerTableRecords(toDxf(viewScene));
+    expect(recs["V-3D-WALL"]).toEqual({ color: 7, weight: 25 });
+    expect(recs["V-3D-FLOR"]).toEqual({ color: 8, weight: 18 });
+    expect(recs["V-3D-GLAZ"]).toEqual({ color: 5, weight: 18 });
+  });
+});

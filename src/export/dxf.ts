@@ -33,8 +33,8 @@
  */
 
 import type { Point } from "../ast.js";
-import type { LineType, PathLoop, CadTurn, Scene, SceneNode, ScenePart, SceneWall } from "../scene.js";
-import { DIM_TICK, layerOf } from "../scene.js";
+import type { LineType, LineWeight, PathLoop, CadTurn, Scene, SceneNode, ScenePart, SceneWall } from "../scene.js";
+import { DIM_TICK, ISO_LINE_WEIGHT_MM100, layerOf } from "../scene.js";
 import { VIEW_LAYER_NAMES } from "../view/paint.js";
 import { minorArcDegrees } from "../geometry.js";
 import { DEFAULT_MATERIAL, dxfPatternName, isSolidFill } from "../hatches.js";
@@ -313,29 +313,35 @@ class DxfBuilder {
  * keep `A-WALL`'s colour 7: a plot style maps colour to pen weight, so the plotted drawing
  * is unchanged and the split is purely a switch. `A-WALL` itself is declared only on a
  * drawing that still uses it (a hand-built Scene that carries no `walls`). */
-const AIA_LAYERS: { name: string; color: number }[] = [
-  { name: "A-WALL-EXTR", color: 7 },
-  { name: "A-WALL-INTR", color: 7 },
-  { name: "A-FLOR", color: 8 },
-  { name: "A-FLOR-STRS", color: 3 },
-  { name: "A-FLOR-EVTR", color: 3 },
+interface DxfLayer {
+  name: string;
+  color: number;
+  weight: LineWeight;
+}
+
+const AIA_LAYERS: DxfLayer[] = [
+  { name: "A-WALL-EXTR", color: 7, weight: "heavy" },
+  { name: "A-WALL-INTR", color: 7, weight: "heavy" },
+  { name: "A-FLOR", color: 8, weight: "thin" },
+  { name: "A-FLOR-STRS", color: 3, weight: "thin" },
+  { name: "A-FLOR-EVTR", color: 3, weight: "thin" },
   // A floor VOID and a BALCONY slab — both floor-plate sublayers.
-  { name: "A-FLOR-OVHD", color: 8 },
-  { name: "A-FLOR-BALC", color: 8 },
-  { name: "A-GRID", color: 4 },
-  { name: "A-FURN", color: 3 },
-  { name: "A-COLS", color: 1 },
-  { name: "A-DOOR", color: 4 },
-  { name: "A-GLAZ", color: 5 },
-  { name: "A-ROOF", color: 8 },
-  { name: "A-ANNO-TEXT", color: 6 },
-  { name: "A-ANNO-DIMS", color: 2 },
-  { name: "A-ANNO", color: 8 },
+  { name: "A-FLOR-OVHD", color: 8, weight: "thin" },
+  { name: "A-FLOR-BALC", color: 8, weight: "thin" },
+  { name: "A-GRID", color: 4, weight: "extraThin" },
+  { name: "A-FURN", color: 3, weight: "thin" },
+  { name: "A-COLS", color: 1, weight: "heavy" },
+  { name: "A-DOOR", color: 4, weight: "medium" },
+  { name: "A-GLAZ", color: 5, weight: "medium" },
+  { name: "A-ROOF", color: 8, weight: "thin" },
+  { name: "A-ANNO-TEXT", color: 6, weight: "thin" },
+  { name: "A-ANNO-DIMS", color: 2, weight: "thin" },
+  { name: "A-ANNO", color: 8, weight: "thin" },
   // Landscape: planting green, hard landscape grey.
-  { name: "L-PLNT", color: 3 },
-  { name: "L-SITE", color: 8 },
+  { name: "L-PLNT", color: 3, weight: "extraThin" },
+  { name: "L-SITE", color: 8, weight: "thin" },
   // Civil: the property line, in the magenta a lot line conventionally takes.
-  { name: "C-PROP", color: 6 },
+  { name: "C-PROP", color: 6, weight: "thin" },
 ];
 
 /**
@@ -352,7 +358,11 @@ const AIA_LAYERS: { name: string; color: number }[] = [
  * table only grows when a `V-` node is present. The names come from `src/view/paint.ts`
  * rather than being retyped here.
  */
-const VIEW_LAYER_COLORS: Record<string, number> = { "V-3D-WALL": 7, "V-3D-FLOR": 8, "V-3D-GLAZ": 5 };
+const VIEW_LAYER_STYLES: Record<string, { color: number; weight: LineWeight }> = {
+  "V-3D-WALL": { color: 7, weight: "medium" },
+  "V-3D-FLOR": { color: 8, weight: "thin" },
+  "V-3D-GLAZ": { color: 5, weight: "thin" },
+};
 
 /** Dash definitions (drawing units = mm): name, descriptive text, and pattern.
  *  Positive = dash, negative = gap. Solid CONTINUOUS has an empty pattern. */
@@ -364,7 +374,7 @@ const LTYPES: { name: string; desc: string; pattern: number[] }[] = [
 ];
 
 /** The pass-default wall layer, declared only when an entity still lands on it. */
-const PLAIN_WALL_LAYER = { name: "A-WALL", color: 7 };
+const PLAIN_WALL_LAYER: DxfLayer = { name: "A-WALL", color: 7, weight: "heavy" };
 
 /** The two wall layers, in the order their entities are written — and in PRIORITY order:
  *  exterior first, so an equal-thickness junction of the same hatch (material, scale and
@@ -391,8 +401,8 @@ const wallLayerOf = (w: SceneWall): string => (w.category === "exterior" ? WALL_
  * `status new` wall and `A-WALL-DEMO` for a `status demolish` one. Declared only when an entity
  * lands on one, so a plan that writes no status declares exactly the layers it always did.
  */
-const NEW_WALL_LAYER = { name: "A-WALL-NEWW", color: 7 };
-const DEMO_WALL_LAYER = { name: "A-WALL-DEMO", color: 8 };
+const NEW_WALL_LAYER: DxfLayer = { name: "A-WALL-NEWW", color: 7, weight: "heavy" };
+const DEMO_WALL_LAYER: DxfLayer = { name: "A-WALL-DEMO", color: 8, weight: "heavy" };
 
 /** A standing wall's layer: a `status new` wall on `A-WALL-NEWW`, every other one by
  *  {@link wallLayerOf} (an `existing` wall, or one with no status, where it always was). */
@@ -400,12 +410,12 @@ const standingLayerOf = (w: SceneWall): string => (w.status === "new" ? NEW_WALL
 
 /** The LAYER rows this drawing declares: the static AIA set, plus `A-WALL`, the remodel wall
  *  layers and any `V-` view layer only when an entity actually references it (see
- *  {@link VIEW_LAYER_COLORS}). */
-function layerRows(used: ReadonlySet<string>): { name: string; color: number }[] {
-  const extra = VIEW_LAYER_NAMES.filter((n) => used.has(n)).map((name) => ({
-    name,
-    color: VIEW_LAYER_COLORS[name] ?? 7,
-  }));
+ *  {@link VIEW_LAYER_STYLES}). */
+function layerRows(used: ReadonlySet<string>): DxfLayer[] {
+  const extra: DxfLayer[] = VIEW_LAYER_NAMES.filter((n) => used.has(n)).map((name) => {
+    const style = VIEW_LAYER_STYLES[name];
+    return { name, color: style?.color ?? 7, weight: style?.weight ?? "thin" };
+  });
   const [extr, intr, ...rest] = AIA_LAYERS;
   const remodel = [NEW_WALL_LAYER, DEMO_WALL_LAYER].filter((l) => used.has(l.name));
   return [...(used.has(PLAIN_WALL_LAYER.name) ? [PLAIN_WALL_LAYER] : []), extr!, intr!, ...remodel, ...rest, ...extra];
@@ -422,7 +432,7 @@ interface BlockTables {
   dimStyle?: { text: number; tick: number };
 }
 
-function header(layers: readonly { name: string; color: number }[], blocks?: BlockTables): string {
+function header(layers: readonly DxfLayer[], blocks?: BlockTables): string {
   const h: string[] = [];
   const p = (c: number, v: string | number) => h.push(String(c), String(v));
   // Minimal HEADER declaring AutoCAD 2000 (AC1015) — the HATCH entity needs > R12.
@@ -471,16 +481,17 @@ function header(layers: readonly { name: string; color: number }[], blocks?: Blo
     for (const d of lt.pattern) p(49, num(d));
   }
   p(0, "ENDTAB");
-  // LAYER table (AIA names + colours) so entities reference real layers.
+  // LAYER table (AIA names, colours and ISO 128 lineweights) so entities reference real layers.
   p(0, "TABLE");
   p(2, "LAYER");
   p(70, layers.length);
-  for (const { name, color } of layers) {
+  for (const { name, color, weight } of layers) {
     p(0, "LAYER");
     p(2, name);
     p(70, 0);
     p(62, color);
     p(6, "CONTINUOUS");
+    p(370, ISO_LINE_WEIGHT_MM100[weight]);
   }
   p(0, "ENDTAB");
   // STYLE table: `Standard` (the style every TEXT uses by default) on Arial. With no STYLE

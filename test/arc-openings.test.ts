@@ -62,14 +62,14 @@ const API: ArcOpeningsLawApi = {
 };
 
 // Digest first: a row keyed by a path is the shape the secret scanner reads as a credential.
+// Re-taken for #682: `arcOpeningsLawDigest` hashes `toDxf()`, and every DXF `LAYER` record now
+// emits ISO 128 group `370` lineweights (was 2fddce09…, 62951efa…, 76a967c9…, 3aa65a73…).
+// SVG, describe(), lint(), diagnostics, scene, and ASCII are unchanged.
 const PINS: ReadonlyArray<readonly [string, string]> = [
-  ["2fddce09f68aca8ac04d8e97f73375dc2c4a8c17b9331e185e63128e007700ab", "inline:every-window-kind-straight"],
-  ["62951efadb983934a2dcca18390aa119c56977ed604e89e34cb7bb6aafa487d0", "inline:oblique-wall"],
-  ["76a967c9f265f11aea7dabd0a4cdcc06e5d4e4e3688ed024f9728eadea6779d9", "inline:corner-window"],
-  // Re-taken by card ARC3 (#1020): this plan's living room is a rectangle on the chord of the shell's
-  // `arc … radius 1900 cw`, so the 1.13 m² bay is standable floor in no room and `lint()` now carries one
-  // W_FLOOR_UNASSIGNED for it. Its SVG, describe(), diagnostics and scene are unchanged; was 3129dce9….
-  ["3aa65a73fbc0d6a50c0130c52910b337ee4b606cf10c84e9792728745723005b", "inline:straight-runs-of-a-curved-wall"],
+  ["c6510edfaabdff79c1c27907299cbeab3e31c150152e1f054f2ae5b4e2848c69", "inline:every-window-kind-straight"],
+  ["a5dc37eb425f4d30bc1c447aa686c04ae2344e323814b527e49ba6f964ad3ded", "inline:oblique-wall"],
+  ["992311ced708f8fd75c2d0bb3ba600b3f1abe6283d67b47c61cd2939e977c2ff", "inline:corner-window"],
+  ["f75060320131025b9db135c425dae2b537755045accede50b8d5f726e19606c5", "inline:straight-runs-of-a-curved-wall"],
 ];
 
 type Hosted = RDoor | RWindow | ROpening;
