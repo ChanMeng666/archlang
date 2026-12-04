@@ -974,8 +974,10 @@ export interface ResolvedPlan {
   /** `schedule openings` — draw the door/window tags and the DOOR & WINDOW SCHEDULE.
    *  Presentation only, copied from the AST, absent unless the plan opts in. */
   openingSchedule?: boolean;
-  /** `legend` — draw the derived materials/fixtures legend. Presentation only. */
+  /** `legend` — draw the derived legend (hatches, wall status, opening kinds). Presentation only. */
   legend?: boolean;
+  /** `legend all` — the legend also lists the fixture symbols. Presentation only, copied from the AST. */
+  legendAll?: boolean;
   /** `notes "…"` — the sheet's general notes, in source order. Presentation only. */
   notes?: string[];
   /** `sheet text { … }` — the sheet's wording, read by the drawing alone. Copied from the AST. */

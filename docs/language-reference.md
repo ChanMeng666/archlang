@@ -59,7 +59,7 @@ plan "My Home" {
 | `axes { x at … y at … }` | The plan's **positioning axes** (定位轴线) — declared structural datum lines, drawn dash-dot with a labelled bubble and used as the ticks of the middle dimension chain. See [Positioning axes](#positioning-axes-定位轴线). | none |
 | `schedule rooms` | Draw the **ROOM SCHEDULE** table in the sheet's bottom band — number, name and area per room, closed by a total. Rows are derived from the rooms, never authored. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `schedule openings` | Tag every door (`D01`…) and window (`W01`…) beside it and draw the **DOOR & WINDOW SCHEDULE** — tag, room(s), width, kind and a hinged door's hand. Derived; composes with `schedule rooms`. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
-| `legend` | Draw the **LEGEND** table beside the schedule — one row per hatch (wall, ground or room `floor`) and per fixture symbol the drawing actually uses, each with a real swatch. Fully derived; nothing to configure. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
+| `legend [all]` | Draw the **LEGEND** table beside the schedule — one row per hatch (wall, ground or room `floor`), wall `status` and window kind the drawing actually uses, each with a real swatch. Furniture symbols explain themselves and get no row; `legend all` lists them too. Fully derived. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `notes "…" ["…" …]` | The sheet's general **NOTES**, drawn as a numbered table in the same band. Repeated statements append. See [Sheet tables](#sheet-tables--room-schedule--legend). | none |
 | `sheet text { … }` | The sheet's fixed **words** and the **decimal mark** of its drawn numbers, as the plan writes them. See [Sheet text](#sheet-text). | none |
 | `height <mm>` | The building's default **floor-to-floor** storey height. The vertical datum: it draws nothing at all, because a floor plan is a horizontal cut. A `level` may override it and a `wall` may override that. See [Heights (the datum layer)](#heights-the-datum-layer). | `3000` |
@@ -3204,7 +3204,7 @@ plan "Clinic" {
   dims auto all
   schedule rooms      # the ROOM SCHEDULE table
   schedule openings   # door/window tags + the DOOR & WINDOW SCHEDULE
-  legend              # the LEGEND table, derived from the plan
+  legend              # the LEGEND table, derived from the plan (`legend all`: + fixtures)
   notes "Do not scale from this drawing."   # the NOTES table
   # … walls, rooms, fixtures …
 }
@@ -3277,22 +3277,28 @@ column is a fixed width: a note wraps onto further unnumbered lines at its space
 always breaks), so long text makes the table taller, never wider, and the sheet fit counts
 every wrapped line. Past 200 wrapped lines the plan is refused with `E_DRAWING_LIMIT`.
 
-**`legend`** draws a legend derived closed-form from the drawing:
+**`legend`** draws a legend derived closed-form from the drawing. It lists the conventions
+a reader cannot read off the plan unaided:
 
-- one row per distinct **wall hatch** in use, its swatch filled with the very pattern
-  the walls are filled with (`brick`, `poche`, …), in the Scene's stable order;
-- one row per **fixture category** actually placed that has a plan symbol (`wc`,
-  `basin`, `shower`, …), its swatch drawn with the real glyph, in catalog order;
+- one row per distinct **hatch** in use (wall, ground or room `floor`), its swatch filled with
+  the very pattern the drawing is filled with (`brick`, `poche`, …), in the Scene's stable order;
 - a `demolished` row after the materials, its swatch a dashed outline, only when the storey
   draws a `status demolish` wall, then a `new` row, its swatch solid in the wall pen, only when
   it draws a `status new` wall (see [Wall](#wall), its status);
-- one row per **window kind** in use and one for a `glazed_sliding` door, after the fixtures,
-  each swatch the real symbol. The other door kinds have no row.
+- one row per **window kind** in use and one for a `glazed_sliding` door, each swatch the real
+  symbol. The other door kinds have no row.
 
-Nothing is listed that is not drawn, and a category that renders as a plain labelled
-rectangle gets no row (there is no symbol to explain). There is nothing to configure beyond
-its words ([`sheet text`](#sheet-text)) — which is the point:
-the legend cannot drift from the drawing.
+Furniture and fixtures get no row: a bed or a basin reads on a plan without a key, and listing
+each one filled half the sheet of a furnished plan. **`legend all`** lists them too: one row per
+**fixture category** actually placed that has a plan symbol (`wc`, `basin`, `shower`, …), its
+swatch drawn with the real glyph, in catalog order, after the wall rows and before the window
+kinds. A category that renders as a plain labelled rectangle gets no row even then (there is no
+symbol to explain).
+
+Nothing is listed that is not drawn. A `legend` with nothing to list (a plan with no wall,
+ground or floor pattern, status or window kind) draws no table; a `legend all` with nothing to
+list draws its caption alone. There is nothing to configure beyond its words
+([`sheet text`](#sheet-text)) — which is the point: the legend cannot drift from the drawing.
 
 The tables sit side by side in one row — room schedule, door & window schedule, legend,
 notes — and the sheet fit reserves the tallest. All of them, and the tags, are ordinary
@@ -4205,7 +4211,7 @@ adds what the plan lacks, as a second **explicit, opt-in** source-to-source tran
    blocks, each storey's statements inside its own block. The pieces per use, the placement
    forms and the limits are in [Furniture & Fixtures](furniture.md).
 2. **`sheet`** adds the sheet statements ([ADR 0024](adr/0024-finish-as-explicit-transform.md)).
-   It runs second because the legend lists the furniture.
+   It runs second, so the sheet is fitted to the furnished plan.
 
 The sheet stage fills only what is missing and deletes nothing:
 
@@ -4216,7 +4222,7 @@ The sheet stage fills only what is missing and deletes nothing:
 | `scale` | the plan has only a `paper` | the finest standard scale at which the drawing fits that paper |
 | `dims auto` | the plan has no `dims auto` and no `dim` line | `all`, or `overall` when the short facade is under 60 mm on paper |
 | `schedule rooms` | the plan has no `schedule` and has rooms | `schedule rooms` |
-| `legend` | the plan has no `legend` and has a material or a fixture to list | `legend` |
+| `legend` | the plan has no `legend` and has a material, a wall status or a window kind to list | `legend` |
 | `title` | the plan has no `title` and has a name | `title { project "<the plan's name>" }`, with no date and no author |
 
 An authored `dim`, `axes`, `north` or title block is never rewritten. The fit is the compiler's

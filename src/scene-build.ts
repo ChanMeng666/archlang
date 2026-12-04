@@ -82,7 +82,7 @@ import {
 import { COLLIDE_MIN, meanExtent, relocateLabels, underLabels, wallBands, wrapLabels } from "./label-placement.js";
 import { GridIndex } from "./geometry/grid-index.js";
 import type { BBox } from "./geometry/rect.js";
-import { legendEntries, roomSchedule, sheetTableNodes } from "./sheet-tables.js";
+import { drawnLegend, legendEntries, roomSchedule, sheetTableNodes } from "./sheet-tables.js";
 import { openingRows, openingTagNodes } from "./opening-schedule.js";
 import { circulationOverlayNodes } from "./overlays/circulation.js";
 import { captionForPlan } from "./describe.js";
@@ -1678,19 +1678,26 @@ function drawStorey(
   // The `demolished` and `new` swatches are walls as drawn: in a `style wall { stroke }` pen, in
   // that pen (`ctxFor("wall")`). With no such style no entry carries a pen, so its bytes are unchanged.
   const wallPen = styledByKind.get("wall")?.wallStroke;
+  // A plain `legend` lists what the drawing needs explained and no fixture symbol; `legend all`
+  // lists the fixtures too (SR7.34). `drawnLegend` drops a plain legend with nothing to list.
+  const legendAll = ir.legendAll === true;
   const legendData =
     furnished && ir.legend
-      ? legendEntries(
-          hatches,
-          ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
-          demolished.length > 0,
-          ir.elements,
-          wording,
-          fresh,
-        ).map((e) =>
-          (e.kind === "demolished" || e.kind === "new") && wallPen !== undefined && wallPen !== theme.wallStroke
-            ? { ...e, pen: wallPen }
-            : e,
+      ? drawnLegend(
+          legendEntries(
+            hatches,
+            ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
+            demolished.length > 0,
+            ir.elements,
+            wording,
+            fresh,
+            legendAll,
+          ).map((e) =>
+            (e.kind === "demolished" || e.kind === "new") && wallPen !== undefined && wallPen !== theme.wallStroke
+              ? { ...e, pen: wallPen }
+              : e,
+          ),
+          legendAll,
         )
       : null;
 

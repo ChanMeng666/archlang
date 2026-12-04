@@ -623,16 +623,16 @@ suite("the legend", () => {
   };
 
   it("a row per kind in use, in the table's order, after the fixtures, and none otherwise", () => {
-    const src = plan(
-      `${ROOM}  furniture sofa at (2000,2000) size 2000x900
+    const body = `${ROOM}  furniture sofa at (2000,2000) size 2000x900
   window tilt on r.top at 1000 from start width 800
   window casement on r.top at 3000 from start width 800
   window casement on r.top at 5000 from start width 800
   door glazed_sliding on r.bottom at center width 2400
-`,
-      "  legend\n",
-    );
+`;
+    // `legend all` lists the sofa before the kinds; a plain `legend` lists no furniture (SR7.34).
+    const src = plan(body, "  legend all\n");
     expect(rowsOf(src)).toEqual(["poche", "sofa", "casement window", "tilt window", "glazed_sliding door"]);
+    expect(rowsOf(plan(body, "  legend\n"))).toEqual(["poche", "casement window", "tilt window", "glazed_sliding door"]);
     expect(rowsOf(plan(`${ROOM}  window on r.top width 800\n`, "  legend\n"))).toEqual(["poche"]);
     expect(rowsOf(plan(`${ROOM}  door sliding on r.bottom at center width 2400\n`, "  legend\n"))).toEqual(["poche"]);
   });

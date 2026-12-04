@@ -271,7 +271,23 @@ suite("finish — an authored sheet is kept unless reissue is asked for", () => 
   });
 
   it("gives up the margin tables before the authored sheet, and names what it left out", () => {
-    const r = finish(srcOf("furnished-flat"), { world });
+    // `furnished-flat` with a legend taller than its schedule, at a scale its sheet holds only
+    // without one. A plain `legend` lists no furniture (SR7.34), so the flat as shipped now takes
+    // its short legend; ten wall hatches, seven floors and five window kinds make it tall again.
+    const floors = ["tile", "paving", "deck", "concrete", "timber", "carpeting", "stone"];
+    const kinds = ["fixed", "casement", "tilt", "tilt_turn", "sliding", "casement"];
+    let [f, k, w] = [0, 0, 0];
+    const tall = srcOf("furnished-flat")
+      .replace("  scale 1:50", "  scale 1:42")
+      .replace(/^( {2}room id=\S+ .*)$/gm, (line) => `${line} floor ${floors[f++ % floors.length]}`)
+      .replace(/^ {2}window on /gm, () => `  window ${kinds[k++]} on `)
+      .replace(
+        /^( {2}wall id=\S+ +(?:exterior|partition) +thickness \d+) \{/gm,
+        (_m, head: string) => `${head} material brick scale ${1 + 0.25 * w++} {`,
+      );
+    expect([f, k, w]).toEqual([7, 6, 10]);
+    expect(overflows(tall)).toEqual([]);
+    const r = finish(tall, { world });
     expect(r.changes.map((c) => c.statement)).not.toContain("legend");
     expect(r.unresolved.some((u) => u.statement === "legend" && u.reason.includes("--reissue"))).toBe(true);
     expect(overflows(r.source)).toEqual([]);

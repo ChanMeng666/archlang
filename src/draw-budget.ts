@@ -34,6 +34,7 @@ import {
 import type { Registry } from "./registry.js";
 import { autoDimCount } from "./scene-build.js";
 import {
+  drawnLegend,
   legendEntries,
   MAX_NOTE_LINES,
   NOTE_LINE_CHARS,
@@ -133,20 +134,26 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
     // the `new` row (SR7.32).
     const standing = ir.walls.filter((w) => w.status !== "demolish");
     const hatched = hatchedWalls(standing);
-    const entries = legendEntries(
-      hatchesUsed(
-        hatched,
-        groundMaterialsUsed(outdoors),
-        floorMaterialsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room")),
+    // A plain `legend` lists no fixture and, with nothing to list, draws no table (SR7.34).
+    const all = ir.legendAll === true;
+    const entries = drawnLegend(
+      legendEntries(
+        hatchesUsed(
+          hatched,
+          groundMaterialsUsed(outdoors),
+          floorMaterialsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room")),
+        ),
+        furniture,
+        standing.length < ir.walls.length,
+        ir.elements,
+        PLAIN_SHEET_TEXT,
+        hatched.length < standing.length,
+        all,
       ),
-      furniture,
-      standing.length < ir.walls.length,
-      ir.elements,
-      PLAIN_SHEET_TEXT,
-      hatched.length < standing.length,
+      all,
     );
-    n += 4;
-    for (const e of entries) n += e.kind === "fixture" || e.kind === "opening" ? 4 + DEFAULT_DRAW_COST : 5;
+    if (entries) n += 4;
+    for (const e of entries ?? []) n += e.kind === "fixture" || e.kind === "opening" ? 4 + DEFAULT_DRAW_COST : 5;
   }
   if (ir.openingSchedule) {
     // A tag per door/window (`TAG_PRIMITIVES`), and the table: 13 + 6 per row.

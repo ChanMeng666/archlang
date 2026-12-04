@@ -330,6 +330,11 @@ function hatchName(h: HatchSpec, text: SheetText): string {
  *
  * `text` words each row. An opening row with an authored kind is that word alone: German compounds,
  * so a word + ` window` would be wrong, and the row's swatch already shows which it is.
+ *
+ * `fixtures` is `legend all` (card SR7.34). A plain `legend` lists what the drawing needs
+ * explained (1, 3 and 4) and leaves the furniture to its symbols, which read on a plan without a
+ * key: its rows are `legend all`'s, in the same order, less the fixture rows. The default, true,
+ * keeps a caller that passes nothing on the full list.
  */
 export function legendEntries(
   hatches: readonly HatchSpec[],
@@ -338,6 +343,7 @@ export function legendEntries(
   openings: readonly { kind: string; windowKind?: string; doorKind?: string }[] = [],
   text: SheetText = PLAIN_SHEET_TEXT,
   newWalls = false,
+  fixtures = true,
 ): LegendEntry[] {
   const out: LegendEntry[] = [];
   for (const h of hatches) {
@@ -345,7 +351,7 @@ export function legendEntries(
   }
   if (demolished) out.push({ kind: "demolished", key: "demolish", name: text.word("demolished") });
   if (newWalls) out.push({ kind: "new", key: "new", name: text.word("new") });
-  const present = new Set(furniture.map((f) => f.category));
+  const present = new Set(fixtures ? furniture.map((f) => f.category) : []);
   for (const cat of FIXTURE_CATEGORIES) {
     if (present.has(cat) && hasFixtureGlyph(cat)) {
       out.push({ kind: "fixture", key: cat, name: text.word(cat), category: cat });
@@ -362,6 +368,16 @@ export function legendEntries(
     out.push({ kind: "opening", key: "glazed_sliding", name });
   }
   return out;
+}
+
+/**
+ * The rows a `legend` draws, or null for no table. `legend all` draws its table whatever it lists
+ * (with no row, its caption alone, as it always has). A plain `legend` with nothing to explain
+ * draws no table: a caption over no row explains nothing. `toScene`, the sheet fit
+ * ({@link planTableRows}) and the drawing budget all decide it here, so they cannot disagree.
+ */
+export function drawnLegend<E>(entries: E[], all: boolean): E[] | null {
+  return all || entries.length > 0 ? entries : null;
 }
 
 // ---- layout ------------------------------------------------------------------
@@ -710,6 +726,8 @@ export const tableRowsHeight = (refDim: number, rows: number): number => refDim 
 export function planTableRows(input: {
   schedule?: "rooms" | undefined;
   legend?: boolean | undefined;
+  /** `legend all`: the legend's fixture rows are reserved too, and an empty legend keeps its caption row. */
+  legendAll?: boolean | undefined;
   rooms: readonly RRoom[];
   zones?: readonly ZoneRef[] | undefined;
   walls: readonly (BandWall & { material: string; hatchScale: number; hatchAngle: number; status?: string })[];
@@ -742,14 +760,19 @@ export function planTableRows(input: {
   // The schedule's rows, counted without measuring a net area (no walls): the row count never
   // depended on one, and the sheet fit runs in `resolve()`, under no net-area total (U.22).
   const schedule = input.schedule === "rooms" ? roomSchedule(input.rooms, input.zones) : null;
+  const all = input.legendAll === true;
   const legend = input.legend
-    ? legendEntries(
-        hatchesUsed(hatched, groundMaterialsUsed(input.outdoor ?? []), floorMaterialsUsed(input.rooms)),
-        input.furniture,
-        standing.length < input.walls.length,
-        input.elements,
-        PLAIN_SHEET_TEXT,
-        hatched.length < standing.length,
+    ? drawnLegend(
+        legendEntries(
+          hatchesUsed(hatched, groundMaterialsUsed(input.outdoor ?? []), floorMaterialsUsed(input.rooms)),
+          input.furniture,
+          standing.length < input.walls.length,
+          input.elements,
+          PLAIN_SHEET_TEXT,
+          hatched.length < standing.length,
+          all,
+        ),
+        all,
       )
     : null;
   const openings = input.openingSchedule ? openingRowCount(openingCount(input.elements ?? [])) : 0;

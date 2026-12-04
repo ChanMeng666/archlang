@@ -121,6 +121,7 @@ export function resolveSheet(
     tableRows: planTableRows({
       schedule: ast.schedule,
       legend: ast.legend,
+      legendAll: ast.legendAll,
       rooms,
       zones,
       walls,

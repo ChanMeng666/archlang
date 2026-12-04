@@ -2,8 +2,8 @@
  * `finish()` — make a plan a complete DRAWING: the furniture its empty rooms imply (the
  * `furnish` stage, `src/furnish.ts`, `docs/adr/0025-furnish-as-explicit-transform.md`), then
  * the sheet statements its author left out (the `sheet` stage, below,
- * `docs/adr/0024-finish-as-explicit-transform.md`). Furniture goes first because the
- * legend lists it.
+ * `docs/adr/0024-finish-as-explicit-transform.md`). Furniture goes first because a
+ * `legend all` lists it, and the sheet is fitted to the plan as it will be drawn.
  *
  * An explicit source-to-source transform, like `repair` and `arch fix`, and for the same
  * reason (ADR 0005/0006): `compile()` renders what is written. Nothing here runs inside
@@ -70,7 +70,7 @@ export const FINISH_STAGES = ["sheet", "furnish"] as const;
 export type FinishStage = (typeof FINISH_STAGES)[number];
 /** The stages this version can run. */
 export const FINISH_STAGES_AVAILABLE: readonly FinishStage[] = ["sheet", "furnish"];
-/** The order a full run takes them in: the legend's rows depend on the furniture. */
+/** The order a full run takes them in: a `legend all`'s rows depend on the furniture. */
 export const FINISH_STAGE_ORDER: readonly FinishStage[] = ["furnish", "sheet"];
 
 /** The statements `finish` may write: the six sheet statements, and `furniture`. */
@@ -352,6 +352,8 @@ function tableRows(m: Measured, schedule: boolean, legend: boolean): number {
       planTableRows({
         schedule: schedule ? "rooms" : undefined,
         legend,
+        // A `legend all` the plan writes; the `legend` this stage adds is the plain one.
+        legendAll: ir.legendAll,
         rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
         zones: ir.zones,
         walls: ir.walls,
@@ -430,7 +432,7 @@ export function sheetStage(
     dims: plan.autoDims === undefined && !handDims,
     title: plan.title === undefined && !plan.hide?.title && name !== "" && project !== null,
     schedule: plan.schedule === undefined && hasRooms,
-    // A legend's caption is one row; a table of nothing but its caption is not added.
+    // A legend's caption is one row, and a plain `legend` with nothing to list draws no table.
     legend: plan.legend !== true && tableRows(m, false, true) > 1,
   };
   if (plan.autoDims === undefined && handDims)

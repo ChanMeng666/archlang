@@ -255,6 +255,7 @@ export const KEYWORDS = {
     "overall",
     "rooms",
     "openings",
+    // `dims auto all`, and `legend all`: the legend lists the fixture symbols too.
     "all",
     // `schedule rooms net`: the stamp reads the schedule's net area.
     "net",
