@@ -245,3 +245,6 @@ d6c2ff5ad9267d12b7ec4e207c7467ed4cb41ff4:test/wall-status-byte-identity.test.ts:
 63b337085946f8396e8ae3fdd8badcb3d03bfe70:test/silent-accepts.test.ts:generic-api-key:232
 # A byte-identity row keyed by `examples/accessible.arch` in ARC2's arc-ring law (test/room-arc-edges.test.ts BASELINE), added by #1023 (landed by merge commit 50f32ecc); recomputable, grants access to nothing; flagged by the nightly gitleaks run 45054190600 on 2026-11-22.
 cb89e1d902c5547b8f32fa1a4d149d95cc620a3e:test/room-arc-edges.test.ts:generic-api-key:53
+# Two byte-identity rows keyed by `eval/goldens/accessible-bath.arch` and `eval/goldens/accessible-flat.arch` in the module-`let`s law (test/import-module-lets.test.ts), re-pinned for RM9.6 CV11 by 6095eab40193373feb55972292644f32ebcf2b48; recomputable, grant access to nothing; flagged by the nightly gitleaks run 47262014192 on 2026-12-04 (issue #1099), exactly these two.
+6095eab40193373feb55972292644f32ebcf2b48:test/import-module-lets.test.ts:generic-api-key:623
+6095eab40193373feb55972292644f32ebcf2b48:test/import-module-lets.test.ts:generic-api-key:624
