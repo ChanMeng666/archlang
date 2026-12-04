@@ -3053,6 +3053,16 @@ class mid-animation. Not a drawing difference.
 **Done when:** the comparison ignores the fade-in class (strip it, or wait for `animationend`) and
 still fails on any difference in the drawing itself (a red case with one changed drawing attribute).
 
+### SR.47 · `check:quick` fails a branch whose only lintable change is a file biome ignores — `todo`
+
+`scripts/check-quick.mjs` picks biome's files by extension (`LINTABLE`, `.json` included) and never
+asks `biome.jsonc`'s `files.includes`, which leaves `package-lock.json` out. A lockfile-only branch
+(#1148) therefore runs `biome check package-lock.json`, which exits non-zero with "No files were
+processed in the specified paths", and the gate stops there, so drift and the nearest tests never run.
+**Done when:** a branch whose only change is `package-lock.json` passes the biome step (skip it, or pass
+`--files-ignore-unknown=true --no-errors-on-unmatched`) and goes on to drift and vitest, and a branch
+with a real biome error still fails it.
+
 ## Test-programme findings (promo-credit programme, 2026-11-16)
 
 From `docs/plans/product-roadmap/2026-11-test-findings.md` (§ 3, § 4, § 5). RR.8 (2), the
