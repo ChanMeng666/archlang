@@ -1,0 +1,109 @@
+# 恢复点：公开示例与 3D 预览重做
+
+新会话从这里开始读：先读本文，再读 [`README.md`](README.md)（§1 裁定、§4a 全部问题卡、§4b 排期）。动手前用 `gh pr list`、`git log origin/main` 核对状态，本文写完后状态可能已经变了。全部开发排期的总恢复点仍是 [`../product-roadmap/handoff.md`](../product-roadmap/handoff.md)，那里有一行指向本文。
+
+## 1. 现在在哪
+
+| 部分 | 状态 |
+|---|---|
+| 去掉 3D 的接触阴影（所有者的第一个要求） | 已做（SR0，#1118），已随 core 1.70.0、archlang-3d 0.11.0 发布 |
+| 展示集 `examples/showcase/` 的 13 个方案 | 已写完并进仓库：/examples、playground、覆盖测试（SR2，#1123） |
+| 展示集的 3D 资源 | 13 个方案都有海报、平面 PNG、GLB（#1125、#1128、#1130） |
+| 两个方案的展示限制 | 都已解除：`library-pavilion` 有 3D（SR8.1，#1130），`kit-of-parts` 能在 playground 打开（SR8.2，#1131） |
+| §4a 的产品问题卡 | 已修：SR7.1、SR7.8、SR7.27–SR7.29、SR7.32、SR7.35、SR7.37、SR7.38、SR7.41、SR7.54（见 §2） |
+| 公开页面换成新方案（SR4） | 没开始 |
+| 展示仓库 `archlang-showcase`（SR5） | 没开始 |
+| 两个站逐页检查（SR6） | 没开始 |
+
+公开页面（首页、/3d、playground 默认方案、README 图、npm 与 VS Code 的 README、/gallery）**还在用旧图**。这是所有者最关心、访客最先看到的部分，B 波做完就做 SR4。
+
+## 2. 已合并的 PR
+
+| PR | 卡 | 内容 |
+|---|---|---|
+| #1117、#1119、#1122、#1132 | 规划 | 计划、裁定 SR-D4/D5、问题卡与排期、状态更新 |
+| #1118 | SR0 | 删掉接触阴影 |
+| #1120 | SR0b | `glazed_sliding` 在 3D 里画成框里的玻璃 |
+| #1121 | SR-D5 | 发版 core 1.70.0、archlang-3d 0.11.0、archlang-mcp 0.2.55、VS Code 0.56.4 |
+| #1123 | SR2 | 展示集进仓库、/examples、playground，覆盖测试 `test/showcase-coverage.test.ts` |
+| #1125 | SR2b | `compile(…, { drawingOnly: true })`；缩略图上限 16,384 B（SR-D7） |
+| #1128 | SR2b、SR7.54 | 12 个方案的 3D 资源（SR-D8 调高预算）；city-apartment 屏风方向 |
+| #1130 | SR8.1、SR7.27–29 | 圆形房间与弧边房间在 3D 里共用折点；圆形房间里的挑空 |
+| #1131 | SR8.2、SR7.41 | playground 用虚拟 World 打开带 `import` 的方案 |
+| #1134 | SR7.35、SR7.8 | lint 认得岛台自带的水槽或灶台；新警告 `W_SEAT_DRAWN_TWICE` |
+| #1135 | SR7.37 | 地面图案在文字下留白（逐图案的 `<mask>`，id 按图区分，有数量上限）；门窗编号气泡填底色；SR-D9 |
+| #1136 | SR7.32 | `status new` 的墙画成实心；方形 T 接头由贯通的墙拥有；DXF 保留材料填充 |
+| #1138 | SR7.1、SR7.38 | `dims auto` 的尺寸链贴着建筑，不再按室外地面外移；`walls` 模式每个立面一条链；没有链的立面上墙厚写在墙外 |
+
+1.70.0 之后合并的改动（#1123 起）都还没发版。下一次发版要所有者对那一次的决定（`docs/agents/iron-laws.md` § Owner policies）。
+
+## 3. 剩下的任务（按这个顺序）
+
+### 3.1 B 波剩下的三张 P1 卡（一张卡一个 PR）
+
+1. **SR7.2 上层图纸的框。** 多层方案的上层（L2）图纸沿用底层的场地框，虚线框里什么都没有，页面六成空白。证据：`riverside-house` 的 L2 页。目标：上层图纸按本层的内容取框与版面（场地只在底层画，或上层只画建筑），不空出大片白。它是绘图改动：`describe()`/`lint()` 不能动（绘图层 lint 规则除外，要逐条说明错在方案还是渲染器），单层方案 SVG 逐字节不变。
+2. **SR7.34 图例只列必要项。** `legend` 把用到的每一种家具都列进去（约 40 行），占去半张图；改造图真正要讲的状态图例只占三行。证据：`renovation.arch`、`drafting-sheets`。先看 `legend` 现在列什么、语言有没有按类挑选的写法，再定：默认只列墙材料、状态、地面图案这类图面上要解释的符号，家具不进（或有显式选项才进）。改默认会动所有带 `legend` 的方案，逐条记理由。
+3. **SR7.4 电视与电视柜。** 挂墙的 `tv` 装在 `tv_unit` 上方，报 `W_FURNITURE_OVERLAP`，最常见的客厅布置过不了 lint。复现：`furniture tv_unit against r.left offset 2200 size 1800x450` 加 `furniture tv against r.left offset 2200 size 1400x100`。修法方向：挂墙件（`tv`、`wall_art`、`wall_ac` 等有"装在墙上、离地"的家族）与落地柜可以在平面上叠放；按 `new-lint-rule` 技能改规则，lint 的变化要有测试。
+
+### 3.2 B 波之后，把展示集改回正常写法
+
+- **岛台：** SR7.35 已修，但还没有展示方案用 `island`（覆盖测试 `KNOWN_GAPS` 里的 `family:island`）。在一个厨房合适的方案里（`city-apartment` 或 `riverside-house`）用上 `island`，从 `KNOWN_GAPS` 删掉这一条。
+- **`dims auto`：** SR7.1 修好了尺寸链的位置，但展示方案仍是手写尺寸。#1138 的执行者试过：9 个方案改成 `dims auto all` 后报 `W_ANNOTATION_OVERLAP`（链上的数字压在车、露台椅、树上），courtyard-home 还多 9 条 `W_OPENING_NOT_DIMENSIONED`。要先做 SR7.71 与 SR7.74（链的数字与线压到剖切符号、室外标签、室外家具，lint 不报或只报一半），再逐个方案判断。`riverside-house` 源码第 60–61 行说"每种 `dims auto` 模式都把链放到整个场地之外"，#1138 之后已经不对，改它会动它的钉子，随 SR4 一起改。
+- **躺椅：** `sun_lounger` 在 `riverside-house`、`garden-cottage`、`drafting-sheets` 各变体里写成长×窄却没写 `rotate 90`，靠垫画反了（SR7.73，顶层语料的 `garden-house`、`hillside-villa` 也一样）。展示集里的这几处随本节一起改，顶层语料的两处按理由重取钉子。
+- **`library-pavilion`：** 源码第 258–260 行说圆形房间里的挑空在 3D 里切错，SR8.1 后已不成立，随 SR4 改掉（会动它在逐文件摘要里的行，理由照记）。
+
+### 3.3 SR4：换公开面（一张卡，可拆成几个 PR）
+
+全部改指向 `examples/showcase/`：
+- 首页：`HomeGallery.vue`、`SameSource.vue` 的 `HOME_3D_PLAN`（换成 `riverside-house`）、`SheetGrid`（用 `drafting-sheets` 的主题变体）、`WhyCards`、首屏图；
+- /3d 页的首图；/examples 已在 SR2 换好，核对一遍；
+- playground 的默认方案（`riverside-house`）与"从这里开始"（`first-room`）；
+- README 的图表与 `#z=` 链接（`scripts/gen-permalink.mjs`；`test/readme-permalink.test.ts`、`test/readme-3d.test.ts` 守着）；
+- `packages/mcp/README.md`、`editors/vscode/README.md` 的图（这两个随包发布，改了要在下次发版时带上）；
+- `/gallery` 的代理画廊：`docs/gallery/*.arch` 按原题目用最新版重写（这个目录没有逐字节钉子）。
+
+验收：两个站构建后，所有公开图片都出自展示集或新写的画廊方案；`docs:build`、e2e（CI）绿。
+
+### 3.4 SR5：展示仓库 `ChanMeng666/archlang-showcase`（公开仓库）
+
+按 SR-D4：
+- 依赖 `@chanmeng666/archlang` 升到最新发布版（现在 `^1.55.0`）；
+- 保留并用最新版重画 `villa-rotonda`、`railroad-apartment`、`tweet-house`，每个补 3D 海报；
+- 退役 8 个影视、游戏复刻（bag-end、dunder-mifflin、dust2、evergreen-terrace、friends-apartments、mccallister-house、skeld、west-wing）：从公开画廊撤下，留在 git 历史里；
+- 新增原创方案与公有领域的历史建筑（先列候选、逐个用 `arch-author` 写、协调者逐张看图）；
+- 重跑仓库的 `render`、`overlay`、`social`、`preview3d`、`gallery` 脚本；
+- 把 `docs-site/public/showcase/*.png` 与 `docs/showcase.md` 的 `#z=` 同步回本仓（今天是手工逐字节复制的，顺手加一个同步脚本）。
+
+### 3.5 SR6：两个站逐页检查
+
+在浏览器里打开 archlang.uk 与 playground.archlang.uk 的每一个公开页面，截图，记下排版、文案、过时的图、死链；一条问题一张卡，只修代码能证明的问题。SR4、SR5 之后做。
+
+### 3.6 SR2c：展示集补上还没用到的三样
+
+自动扶梯（`escalator`，要放在层高合理的方案里，`library-pavilion` 的 3.5 m 层高不行）、房间地面 `paving` 与 `deck`、墙材料 `none`；做完从 `KNOWN_GAPS` 删掉对应条目。可以和 §3.2 的岛台合成一个 PR。
+
+### 3.7 D 波：P2、P3 卡
+
+清单与证据在 `README.md` §4a，次序在 §4b。P2 一张卡一个 PR；P3 小卡可以几张拼一个 PR。动 MCP 的卡（SR7.58）要锁步升 MCP 的版本，等发版。§4a 的卡号有空缺（没有 SR7.13、SR7.26、SR7.31、SR7.50–SR7.52），不是漏卡。
+
+### 3.8 发版
+
+B 波、SR4 之后适合发一次版（core minor：有新的 lint 警告与绘图变化；archlang-3d、MCP 跟着）。发不发、什么时候发，由所有者决定；决定之后按 `.claude/commands/release-check.md` 全程走。ArchCanvas 升级到新版本是另一个决定。
+
+## 4. 做法（这个计划里验证过的）
+
+- **一张卡一个执行者、一个 PR。** 执行者（`executor-senior` 子代理）在独立工作树里做；协调者不写代码，只看图、派评审、合并。重任务一次一个。
+- **绘图改动的证据：**
+  - 全语料对比：在 `main` 的归档与分支上对全部约 1,026 个方案（`examples/`、`docs/` 里的方案块、测试夹具）各算 SVG、`describe()`、`lint()`（默认与 accessibility-advisory 两个档）、`compile().diagnostics` 的哈希，列出动了的；先植入一个已知改动证明对比会失败。
+  - 换回证明（swap-back）：把改动的源文件换回 `main` 的版本，被重新取的钉子必须全部回到旧值。
+  - 每一行重新取的钉子（digest、golden、快照、示例 SVG、3D 平面 PNG）都在行旁写理由；不为变绿去认可 golden。
+- **本地只跑 `npm run check:quick`（加文档时 `npm run docs:build`）。** 钩子挡住 vitest；逐字节律的钉子用 `npm run digest:preview` 看。其余交给 CI。
+- **`gen:3d-assets` 要用工作树自己的编译器：** 工作树的 `node_modules` 通常是指向主检出的链接，主检出的构建可能是旧的。生成前把 `@chanmeng666/archlang` 指向工作树（临时链接，用完删掉），否则会生成错的平面 PNG。
+- **评审：** 每个代码 PR 一次全新上下文的红队评审，最多两轮；第二轮之后的修改由协调者用评审者的探针亲自核对，余项开卡。
+- **合并：** `gh pr merge N --merge --match-head-commit <完整 SHA>`；PR 落后时 `npm run sync:main -- --push`（只 merge，不 rebase，不用 `git stash`）。合并后删工作树前先拆掉 `node_modules` 的链接。
+- **子代理会无声地停下：** 用量上限、网络错误、后台监视进程死掉都会让执行者停在"等待"。超过半小时没有消息就用 `ListAgents` 看它还在不在，用 `gh pr view` 看 PR 的真实状态；停了就用 SendMessage 唤回，唤不回就接手它的分支。
+- **预算只能由所有者调高**（SR-D6…SR-D9 都是所有者对那一次的选择）。`BUDGET.planPng` 现在是 1,300,000 B，GLB 2,000,000 B，缩略图 16,384 B。
+
+## 5. 裁定
+
+SR-D1…SR-D9 在 `README.md` §1。其中 SR-D4（展示仓库换成原创与公有领域题材）、SR-D5（发 1.70.0）是所有者那一次交给协调者决定的；SR-D6…SR-D9 是所有者自己的选择；每一条都只管那一次，不是长期委托。

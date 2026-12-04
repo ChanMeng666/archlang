@@ -213,6 +213,9 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | SR7.70 | `walls` 模式里，立在外墙之外的独立墙（如花园围墙）会让那一面的墙体尺寸链整条消失，引出线也改从花园围墙的墙面起：`wallChainTicks` 用 `outlineLineAt` 取那一点最外的墙线，独立墙比外墙更靠外，外墙上的墙就都不算"碰到这一面" | `src/facade.ts` 的 `wallChainTicks`；一个方盒子外 2 m 处加一道平行的独立墙 | #1138 第 1 轮评审 | 评审者读码 | P3 |
 | SR7.71 | 尺寸链贴着房子画以后，会压到剖切符号和室外地面的标签，`W_ANNOTATION_OVERLAP` 两样都不查：`riverside-house` 改用 `dims auto all` 时，B 剖切线的粗线穿过左侧链的 1400。这也是展示集没有一个方案能改回 `dims auto` 的原因之一（另一个是链上数字压到室外家具，lint 会报） | `examples/showcase/riverside-house.arch` 换成 `dims auto all` | #1138 执行者与评审 | 看图 | P2 |
 | SR7.72 | 墙体很密的 `walls` 模式方案里，新增的墙体尺寸链会用光 `W_ANNOTATION_OVERLAP` 自己的计数：600 道墙×4 层的方案，报出的数从 1,420 降到 0（整层跳过，覆盖率里写 `annotation-budget`）。#1138 改了那个测试方案绕开；该钉一个真实规模的例子，看计数是否该按尺寸链另算 | `test/lint-thickness-unplaced.test.ts` 的 "past the label passes' count" | #1138 执行者 | 执行者测过 | P3 |
+| SR7.73 | `sun_lounger` 写成长×窄（如 `size 1900x700`）而不写 `rotate` 时，符号把高度分成靠背、座、搁脚三段，于是 1.9 m 长的三条横带叠在 700 mm 的宽度里，靠垫画反了；符号的注释与 `docs/furniture.md` 都说要用 `rotate 90` | `src/elements/glyphs-misc.ts` 的 `panel(0.035, 0.31)` 一段；`examples/garden-house.arch:175–176`、`examples/hillside-villa.arch:188–189`、`examples/showcase/riverside-house.arch:168–170`、`examples/showcase/garden-cottage.arch:180`、`drafting-sheets` 各变体。评审试过 `size 1900x700 rotate 90`：同一占地，靠垫顺长，编译与 lint 都干净 | #1138 第 2 轮评审 | 评审者渲染过 | P3（改各方案并按理由重取钉子；可以再考虑 lint 提示） |
+| SR7.74 | `W_ANNOTATION_OVERLAP` 只查尺寸数字压到什么，不查尺寸线：`garden-house` 的总尺寸链（y 15050）从露台的 `outdoor_table` 与 `umbrella` 中间穿过，lint 不报。语料外的 `docs/plans/product-roadmap/habs-benchmark/h12-durst-house.arch` 在 #1138 后报数字 6680 压在楼梯上，是 SR7.71 的又一例 | `examples/garden-house.arch:171–172`；#1138 第 2 轮评审的渲染 | #1138 第 2 轮评审 | 评审者渲染过 | P3（与 SR7.71 一起做） |
+| SR7.75 | SR7.70 的范围比那一行写的大：花园围墙不只影响 `walls` 模式和它所在的那一面。`dims auto all` 下（`main` 上本来就这样）以及对面的立面，转角的引出线也从花园围墙的墙面起，穿过整座房子；原因在 `facadeAt`（`src/facade.ts` 约 178–181 行：那一点只有围墙这一段跨过），与 `wallChainTicks` 无关。`docs/language-reference.md` 约 2421–2425 行的说法偏窄 | 第 1 轮评审的 `gardenwall.arch`：北立面两条引出线 `-150,8900 → -150,-538.8` | #1138 第 2 轮评审 | 评审者渲染过 | P3（与 SR7.70 一起做） |
 
 **已知的限制，不开卡：**
 
@@ -232,14 +235,14 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 
 | 波 | 次序 | 卡 | 依赖 | 为什么排在这里 |
 |---|---|---|---|---|
-| 0 | 1 | SR-D5 发版（core 1.70.0、archlang-3d 0.11.0） | SR0b | 正在做 |
-| A | 2 | SR2：管线与覆盖测试 | 发版 | 其余一切的前提 |
-| A | 3 | SR8.1（SR7.27，顺带查 SR7.28、SR7.29） | 无 | P0：放开 `library-pavilion` 的 3D |
-| A | 4 | SR8.2（SR7.41） | 无 | P0：放开 `kit-of-parts` 的 playground |
-| B | 5 | SR7.35 岛台加 SR7.8 自带座位，合成一张卡：lint 认得家族自己画的设备与座位 | 无 | P1：公开示例的厨房、餐桌不再重复 |
-| B | 6 | SR7.37 文字底衬（`mono` 与 `rendered` 的地面图案） | 无 | P1：主题样张能看清 |
-| B | 7 | SR7.32 `status new` 的绘法 | 无 | P1：改造方案读得懂 |
-| B | 8 | SR7.1 `dims auto` 只量建筑，顺带修 SR7.38 | 无 | P1：展示集能改回 `dims auto` |
+| 0 | 1 | SR-D5 发版（core 1.70.0、archlang-3d 0.11.0） | SR0b | 已做（#1121） |
+| A | 2 | SR2：管线与覆盖测试 | 发版 | 其余一切的前提。已做（#1123） |
+| A | 3 | SR8.1（SR7.27，顺带查 SR7.28、SR7.29） | 无 | P0：放开 `library-pavilion` 的 3D。已做（#1130） |
+| A | 4 | SR8.2（SR7.41） | 无 | P0：放开 `kit-of-parts` 的 playground。已做（#1131） |
+| B | 5 | SR7.35 岛台加 SR7.8 自带座位，合成一张卡：lint 认得家族自己画的设备与座位 | 无 | P1：公开示例的厨房、餐桌不再重复。已做（#1134） |
+| B | 6 | SR7.37 文字底衬（`mono` 与 `rendered` 的地面图案） | 无 | P1：主题样张能看清。已做（#1135） |
+| B | 7 | SR7.32 `status new` 的绘法 | 无 | P1：改造方案读得懂。已做（#1136） |
+| B | 8 | SR7.1 `dims auto` 只量建筑，顺带修 SR7.38 | 无 | P1：展示集能改回 `dims auto`。已做（#1138）；展示集还没改回，先要 SR7.71 |
 | B | 9 | SR7.2 上层图纸的框 | 无 | P1：两层方案的 L2 页 |
 | B | 10 | SR7.34 图例只列必要项 | 无 | P1 |
 | B | 11 | SR7.4 电视与电视柜 | 无 | P1 |
@@ -248,13 +251,20 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | C | 14 | SR6：逐页检查 | SR4、SR5 | 依赖 SR4、SR5 |
 | D | 之后 | SR2c：自动扶梯、地面 `paving`/`deck`、墙材料 `none` 进展示集 | 无 | 覆盖测试的 `KNOWN_GAPS` 只剩 SR7.35 一条 |
 | D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48、SR7.54、SR7.58、SR7.59、SR7.60、SR7.61、SR7.66、SR7.67、SR7.71 | 无 | 按卡的大小与风险排，一张卡一个 PR |
-| D | 之后 | P3：SR7.9、SR7.15、SR7.16、SR7.19、SR7.22、SR7.25、SR7.40、SR7.43、SR7.46、SR7.47、SR7.49、SR7.53、SR7.55、SR7.56、SR7.57、SR7.62、SR7.63、SR7.64、SR7.65、SR7.68、SR7.69、SR7.70、SR7.72 | 无 | 小卡可以几张拼一个 PR |
+| D | 之后 | P3：SR7.9、SR7.15、SR7.16、SR7.19、SR7.22、SR7.25、SR7.40、SR7.43、SR7.46、SR7.47、SR7.49、SR7.53、SR7.55、SR7.56、SR7.57、SR7.62、SR7.63、SR7.64、SR7.65、SR7.68、SR7.69、SR7.70、SR7.72、SR7.73、SR7.74、SR7.75 | 无 | 小卡可以几张拼一个 PR |
 
 B 波每做完一张卡，就把展示集里受影响的方案改回正常写法：例如 `dims auto` 修好后，手写的尺寸换回 `dims auto`；岛台修好后，厨房用回 `island`。覆盖测试与 §4 的验收照常跑。
 
 ## 5. 现在的状态
 
-- 已合并：SR0（#1118）、SR0b（#1120）；规划与裁定（#1117、#1119、#1122）；SR-D5 的发版（#1121，core 1.70.0、archlang-3d 0.11.0、archlang-mcp 0.2.55、VS Code 扩展 0.56.4，各渠道都已上线）；SR2（#1123，展示集进仓库与覆盖测试）；SR2b（#1125 的 `drawingOnly` 与缩略图上限，#1128 的 12 个方案的 3D 资源）；SR8.1（#1130）；SR8.2（#1131）。
-- 两个方案的公开展示限制都已解除：`library-pavilion` 有 3D，`kit-of-parts` 能在 playground 里用真文件打开。
-- 在做：B 波的第一张卡，SR7.35 与 SR7.8（岛台与自带座位）。
-- 下一步按 §4b：B 波其余的卡 → SR4 → SR5 → SR6 → D 波。
+新会话从 [`handoff.md`](handoff.md) 读起：那里有已合并的 PR、剩下的任务与次序、这个计划里验证过的做法。
+
+- 已合并：
+  - 阴影与玻璃门：SR0（#1118）、SR0b（#1120）。
+  - 规划与裁定：#1117、#1119、#1122、#1132。
+  - 发版 1.70.0（#1121）。
+  - 展示集：SR2（#1123）、SR2b（#1125、#1128）、SR8.1（#1130）、SR8.2（#1131）。
+  - B 波：SR7.35 与 SR7.8（#1134）、SR7.37（#1135）、SR7.32（#1136）、SR7.1 与 SR7.38（#1138）。
+- 两个方案的公开展示限制都已解除。
+- 公开页面（SR4）、展示仓库（SR5）、逐页检查（SR6）都还没开始；公开页面仍是旧图。
+- 下一步按 §4b：B 波剩下的 SR7.2 → SR7.34 → SR7.4 → 展示集改回正常写法（岛台；`dims auto` 等 SR7.71）→ SR4 → SR5 → SR6 → SR2c 与 D 波。
