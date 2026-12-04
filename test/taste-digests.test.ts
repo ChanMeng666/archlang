@@ -372,7 +372,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was a990cccb)
   ["abb298925dcad33e747b632cc8b73db1bc1918a3e8885c9634fe6011a91d940f", "generic", "examples/gallery-l.arch"],
   // RM9.21 (was a68e8620)
-  ["4fe76eedb1f742ac9aeef282cd08f924ce82b3de6961b8f84a1fca6e23631c32", "generic", "examples/garden-house.arch"],
+  ["4fe76eedb1f742ac9aeef282cd08f924ce82b3de6961b8f84a1fca6e23631c32", "generic", "examples/garden-house.arch"], // plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 4f5322cb); SR7.1 (was 4fe76eed; chains stand off the building, not the ground)
   // RM9.21 (was d4a2e590)
   ["11e119d3fb8bfe823483730a0a4369a4df7296ad4cb6c6f9d70427dbf395c712", "generic", "examples/garden-loft.arch"],
   // RM9.21 (was c5be8c8f)
@@ -1849,7 +1849,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 1590afa3)
   [
-    "e062d4a1670bf3f1d947b22740d112f6d69b7af511c1f1c9a705b59b84bb07de",
+    "e062d4a1670bf3f1d947b22740d112f6d69b7af511c1f1c9a705b59b84bb07de", // plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 5f0bee61); SR7.1 (was e062d4a1; chains stand off the building, not the ground)
     "cn-residential-advisory",
     "examples/garden-house.arch",
   ],
@@ -3433,7 +3433,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 9f3c13e8)
   [
-    "f76a4e8c081c1d0f0f283e04544a1ea1a8c42624246232d1f0abbe4a8d9b4b7f",
+    "f76a4e8c081c1d0f0f283e04544a1ea1a8c42624246232d1f0abbe4a8d9b4b7f", // plan fix: lounger moved out of the dims band (SR7.1 review M2) (was a28da558); SR7.1 (was f76a4e8c; chains stand off the building, not the ground)
     "us-residential-advisory",
     "examples/garden-house.arch",
   ],

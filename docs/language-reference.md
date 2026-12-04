@@ -55,7 +55,7 @@ plan "My Home" {
 | `scale 1:50 [hidden]` | Drawing scale. On its own, annotation only (a title-block row). **With `paper`, it is the operative scale** every size derives from; omit it and the sheet auto-fits one. `hidden` draws no scale bar: see [Hiding the sheet marks](#hiding-the-sheet-marks). | none |
 | `north up\|down\|left\|right\|<deg> [hidden]` | North direction — where compass north points on the page. Draws the north arrow, and orients the **compass facing** [`describe()` reports for every window](analysis.md#describe--the-semantic-summary) (and therefore what an intent `windows.facing` assertion means): with `north right`, a window on the page's right edge faces `N`. A `<deg>` bearing (clockwise from the top of the page) snaps to the nearest cardinal for that facing — an exact 45° tie rounds clockwise — while the arrow is drawn at the exact bearing. `hidden` draws no arrow and keeps the bearing: see [Hiding the sheet marks](#hiding-the-sheet-marks). | `up` |
 | `site { street north\|south\|east\|west [hemisphere north\|south] }` | Where the building sits relative to its **street**, so a brief can name a direction instead of a letter. Draws nothing and moves nothing: it gives five directions a name (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) that `describe()`, `lint` and an intent's `windows.facing` can all use. See [Site and orientation](#site-and-orientation). | none |
-| `dims auto [overall\|rooms\|walls\|all]` | Auto-draw dimension **chains** without hand-placing each `dim`, in the GB/T 50104 exterior convention — every chain outside the building, measured from the outer wall faces (see [Automatic dimension chains](#automatic-dimension-chains)): `overall` (one outer-face-to-outer-face span per dimensioned facade), `rooms` (the room/partition axis chain), `walls` (one deduped thickness call-out per distinct wall thickness), or `all` (the openings chain + the axis chain + the overall span, and the default when no scope is given). | off |
+| `dims auto [overall\|rooms\|walls\|all]` | Auto-draw dimension **chains** without hand-placing each `dim`, in the GB/T 50104 exterior convention — every chain outside the building, measured from the outer wall faces (see [Automatic dimension chains](#automatic-dimension-chains)): `overall` (one outer-face-to-outer-face span per dimensioned facade), `rooms` (the room/partition axis chain), `walls` (a walls chain on each facade, ticking both faces of every wall that meets it, plus one deduped thickness call-out per distinct wall thickness), or `all` (the openings chain + the axis chain + the overall span, and the default when no scope is given). | off |
 | `axes { x at … y at … }` | The plan's **positioning axes** (定位轴线) — declared structural datum lines, drawn dash-dot with a labelled bubble and used as the ticks of the middle dimension chain. See [Positioning axes](#positioning-axes-定位轴线). | none |
 | `schedule rooms` | Draw the **ROOM SCHEDULE** table in the sheet's bottom band — number, name and area per room, closed by a total. Rows are derived from the rooms, never authored. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `schedule openings` | Tag every door (`D01`…) and window (`W01`…) beside it and draw the **DOOR & WINDOW SCHEDULE** — tag, room(s), width, kind and a hinged door's hand. Derived; composes with `schedule rooms`. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
@@ -2410,9 +2410,33 @@ stepping outward from the wall.
 span, and `dims auto all` all three (plus the `walls` thickness call-outs). The
 bottom and left facades are always dimensioned; the top and right are added when
 `all` finds openings of their own to chain there. A chain with fewer than two
-distinct ticks is skipped, and nothing is ever drawn inside the building.
+distinct ticks is skipped, and no chain is ever drawn inside the building.
 Dimensioning is presentation only: it never changes `describe()` or the resolved
 plan.
+
+A chain's extent is the rooms' (the walls' when the plan has no rooms), and its
+band starts at the building's outer wall face. `outdoor` ground, a `site`
+boundary and fences change neither what a chain says nor where it sits, so on a
+site plan the chains run across the garden right beside the house, not out at the
+lot line. A freestanding `wall` is still a wall, though, and the facade outline
+reads every wall: where a garden wall stands beyond a facade, that facade's
+witness lines start at the garden wall's face, and with `dims auto walls` its walls
+chain ticks only the walls that meet the garden wall, so one that nothing meets
+leaves that facade with no walls chain.
+
+`dims auto walls` draws one **walls chain** on each of the four facades, in the
+innermost slot: the two outer corners and both faces of every straight wall that
+meets that facade from inside, read off the facade's own outline (so on an L-shaped
+building a partition meeting the recessed leg is on that side's chain), which
+gives each wall's thickness and the clear run between two walls
+(`300 · 3200 · 100 · 4700 · 300`).
+
+A **thickness call-out** (`walls` and `all`) is a short dimension across the
+longest straight wall of each distinct thickness, its number written past the
+wall's face. For an exterior wall whose facade carries no chain, the number stands
+outside the building, read across the wall from outside; where that facade carries
+a chain, the band outside is the chain's, and the number goes on the side with
+floor.
 
 A facade is read from its **outline**, not from one wall line. On a stepped facade,
 openings on every leg that is outermost at the opening's position join the same

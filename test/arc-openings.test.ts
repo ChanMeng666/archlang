@@ -483,8 +483,11 @@ suite("ARC1b moves a symmetry fact's numbers, never its group, axis or elements 
 suite("Ruling B: the thickness figures read the tangent leaves too (review round 1 of #1027)", () => {
   // A room overrunning a shell with a bay, `dims auto all`, a door on the bay. The thickness figure
   // "250" is re-stationed off every door's swing; read off the cut's leaves it moved from x 1283.85
-  // to 1291.25 (13 of 4,032 such variants moved, by up to 40 mm). The digest is this plan's SVG on
-  // `main` (96623350).
+  // to 1291.25 (13 of 4,032 such variants moved, by up to 40 mm). The north window gives the north
+  // facade an openings chain, so the figure stays on the floor side of the north wall, where the
+  // swing can move it (card SR7.38 writes a figure outside a wall whose facade carries no chain; the
+  // plan without the window would pin that instead). The digest is this plan's SVG on `main`
+  // (`d8931dec`), the same bytes this branch draws.
   const CE1 = `plan "ce" {
   units mm
   grid 50
@@ -494,11 +497,27 @@ suite("Ruling B: the thickness figures read the tangent leaves too (review round
   wall id=c exterior thickness 250 { (0,0) (6000,0) arc (6000,6000) radius 3000 ccw (0,6000) (0,0) close }
   room id=r at (0,0) size 6000x6000 label "Hall" at (3000,300) uses living
   door id=d1 on c at 9200 width 1200 swing in
+  window id=wt at (4500,0) width 600 wall c
 }
 `;
   it("its SVG is main's, byte for byte", () => {
     expect(sha256(compile(CE1, { noCache: true }).svg)).toBe(
-      "94d5368dd0a6c1f917b2a9fea11cbfa1036b1d28782aedc2d56dcf46c8ddf647",
+      "601e400caa5e41c3ead375aeab30274fab7e0d6459fdde8b49fa7a5198544a7c", // SR7.38 review M1 (was 94d5368d, the plan without its north window): main's SVG of this plan
     );
+  });
+
+  it("the door's swing moves the figure along the north wall's floor side", () => {
+    const figure = (src: string) => {
+      const n = compile(src, { noCache: true }).scene!.nodes.find(
+        (x) => x.layer === "dims" && x.prim.t === "text" && x.prim.value === "250",
+      );
+      return n?.prim.t === "text" ? n.prim.at : undefined;
+    };
+    const withDoor = figure(CE1)!;
+    const without = figure(CE1.replace("  door id=d1 on c at 9200 width 1200 swing in\n", ""))!;
+    expect(withDoor.x).toBeCloseTo(1283.85, 2);
+    expect(without.x).toBe(1291.25);
+    // Both inside the room, below the north wall's inner face (y 125).
+    for (const p of [withDoor, without]) expect(p.y).toBeGreaterThan(125);
   });
 });

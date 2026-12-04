@@ -497,8 +497,8 @@
         "height": 1131,
         "level": 1,
         "sheet": true,
-        "sha256": "633eedf68187b0421beb9cddbdf275dcdddc616a9852ea8d2f2f17cb5ee4ef80",
-        "pixelsSha256": "a21de78a1ce6e250104a594cccdd91fd70b2f2c0d7212352f9ba6f1a45178620"
+        "sha256": "27a51cc65a786bca2870a4cafaee48d9114c0bbd754a10de51c1c09c6c3e36d9",
+        "pixelsSha256": "c653918382a6c4f8872a46bb60c357bf620c75c4e66df291528fd0db2193f01d"
       },
       "files": [
         {
@@ -539,9 +539,9 @@
         },
         {
           "path": "turning-stair.plan.png",
-          "bytes": 92586,
-          "archlang": "1.60.0",
-          "archlang3d": "0.7.0"
+          "bytes": 92561,
+          "archlang": "1.70.0",
+          "archlang3d": "0.11.0"
         }
       ]
     },
@@ -733,8 +733,8 @@
         "height": 1130,
         "level": 1,
         "sheet": true,
-        "sha256": "70d00d75a47fea89b74a407f9cc84cabf534ba989fbdad7f0432ccd0fc90d2d0",
-        "pixelsSha256": "a638a4f62d378481b7fe6be0182a8845ef308641c1218ea3079d29f6a14de6a3"
+        "sha256": "1e50cc69878f5a05256ac8032e320cfc1dd3e30e85c4a4c628dad613822af16b",
+        "pixelsSha256": "8ffc2f257b769490ea07de0d78095754a70a2fa78df813b99ab6eaa2a6628a40"
       },
       "files": [
         {
@@ -769,7 +769,7 @@
         },
         {
           "path": "hillside-villa.plan.png",
-          "bytes": 128331,
+          "bytes": 122950,
           "archlang": "1.70.0",
           "archlang3d": "0.11.0"
         }
@@ -1800,8 +1800,8 @@
         "height": 1524,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "f61c6b9f534a1eeb866c1e84baa15afdcd8e4392a67bf232f6eefb54da1c9447",
-        "pixelsSha256": "d4aab777779e367be8a22e8bfc0e307fecc9dd4cff20806718ce096a97732282"
+        "sha256": "fc1a0271d74162dbb009615adee41cbe687c8fffc2972252156134569b0a3a1c",
+        "pixelsSha256": "a260232bfc05b52cb7cfeff1e4683e7a4122e45da0b45d2c7ded22b9a3c9b0a4"
       },
       "files": [
         {
@@ -1824,7 +1824,7 @@
         },
         {
           "path": "first-room.plan.png",
-          "bytes": 118856,
+          "bytes": 118700,
           "archlang": "1.70.0",
           "archlang3d": "0.11.0"
         }

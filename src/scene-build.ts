@@ -36,8 +36,17 @@ import type { Point } from "./ast.js";
 import { facetsOf } from "./elements/facets.js";
 import { floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
-import type { FacadeOpening, SideGeom } from "./facade.js";
-import { SIDES, cleanTicks, facadeAt, facadeOpenings, measureExtent, openingsBySide, sideGeoms } from "./facade.js";
+import type { FacadeOpening, Side, SideGeom } from "./facade.js";
+import {
+  SIDES,
+  cleanTicks,
+  facadeAt,
+  facadeOpenings,
+  measureExtent,
+  openingsBySide,
+  sideGeoms,
+  wallChainTicks,
+} from "./facade.js";
 import {
   anchorChromeToSheet,
   dimReach,
@@ -46,7 +55,7 @@ import {
   northArrowBox,
   type PageMargins,
 } from "./chrome-layout.js";
-import { northBearingDeg } from "./algebra/d4.js";
+import { northBearingDeg, sideOfNormal } from "./algebra/d4.js";
 import { axesNodes } from "./axes.js";
 import { PROPERTY_LAYER, siteBoundaryNodes } from "./site.js";
 import { groundMaterialsUsed, outdoorLabelAnchor, outdoorRing } from "./elements/outdoor.js";
@@ -128,18 +137,26 @@ export function themeBaseLookup(name: string | undefined, runtime: Runtime): Par
 /**
  * Synthesize the dimension lines for `dims auto …` — the GB/T 50104 exterior
  * dimensioning convention: parallel CHAINS on the facades, all outside the
- * building, stepping outward from the wall faces (see {@link synthGbChains}).
- * Each is a plain {@link RDim} with no `text`, so the dim element formats the
- * measured length itself — the same value a hand-written `dim` would show.
+ * building, stepping outward from the wall faces (see {@link synthGbChains}; for
+ * `walls`, {@link synthWallChains}). Each is a plain {@link RDim} with no `text`, so
+ * the dim element formats the measured length itself — the same value a hand-written
+ * `dim` would show.
+ *
+ * Every chain measures and stands off the BUILDING: its extent is the rooms' (or the
+ * walls'), its band starts at the building's outer face, and `outdoor` ground, a `site`
+ * and a fence take no part in either (card SR7.1). A site plan's chain crosses the
+ * garden it stands in; it no longer runs past the far edge of the garden.
  */
 function synthDims(ir: ResolvedPlan, sizes: RenderSizes, registry: Registry = BUILTIN_RUNTIME.registry): LaidDims {
   const dims: RDim[] = [];
-  if (ir.autoDims !== "walls") {
-    synthGbChains(ir, sizes, dims);
+  let chained: ReadonlySet<Side>;
+  if (ir.autoDims === "walls") chained = synthWallChains(ir, sizes, dims);
+  else {
+    chained = synthGbChains(ir, sizes, dims);
     synthCurveDims(ir, dims);
   }
   const thickness: ThicknessFigure[] = [];
-  if (ir.autoDims === "walls" || ir.autoDims === "all") synthWallDims(ir, sizes, dims, registry, thickness);
+  if (ir.autoDims === "walls" || ir.autoDims === "all") synthWallDims(ir, sizes, dims, registry, thickness, chained);
   return { dims, thickness };
 }
 
@@ -171,6 +188,8 @@ interface ThicknessFigure {
   reach: number;
   /** The number, as the sheet writes it. */
   text: string;
+  /** The facades that carry a chain: a figure is never written outside one of them. */
+  chained: ReadonlySet<Side>;
 }
 
 /**
@@ -334,86 +353,6 @@ const witnessPt = (s: SideGeom, v: number): Point => {
 const chainOffset = (sizes: RenderSizes, slot: number): number => sizes.dimFont * (CHAIN_BASE + slot * CHAIN_STEP);
 
 /**
- * How far outboard of its wall face a facade's dimension BAND has to start so its
- * chains land in clear paper rather than on the ground the plan draws.
- *
- * {@link chainOffset} alone is not the whole answer once `outdoor` draws ground outside
- * the wall line: on `garden-house` the ground-floor chain runs across the patio, the paving link and the
- * deck, and the first-floor chain across the balcony slab. Nothing is illegible — a
- * dimension line is a thin dark stroke and ground is a tint under a hatch — but it is
- * not what a drafter would issue.
- *
- * **The rule.** The band is offset from the outermost thing this facade shows: its own
- * outer wall face, or the furthest any `outdoor` surface reaches beyond it. That
- * maximum is the FIXED POINT of "push the chain past whatever it would cross", so the
- * chain ends up crossing no ground at all. Pushing only past the surfaces that ABUT the
- * facade is not a fixed point and does not close the defect — measured on
- * `garden-house`, it moves the ground-floor chain off the patio and onto the lawn.
- *
- * **Per facade, and zero without ground.** Every side of every plan that declares no
- * `outdoor` gets 0 here, which is what keeps the chain offsets — and therefore the
- * bytes — of the other shipped examples exactly as they were.
- *
- * **The whole stack moves together.** The caller adds this to `chainOffset(sizes, slot)`
- * for every slot, so the openings / axis / overall chains keep their exact `CHAIN_STEP`
- * spacing and simply translate outward. Reflowing them independently would leave the
- * inner chains on the ground and would break the fixed slot geometry that
- * `DIM_BAND_FONTS` and `W_DIM_OVERLAP`'s tier arithmetic both read.
- *
- * **A surface covering part of the run pushes the whole chain.** A chain is one line at
- * one offset: it cannot step around an obstruction halfway along, and splitting it into
- * two collinear pieces at different offsets would stop reading as one chain. So any
- * surface overlapping the measured along-span counts, as far as it reaches.
- *
- * **Units.** `chainOffset` is `sizes.dimFont` times a dimensionless multiple, and
- * `dimFont` is already in PLAN millimetres in both `RenderSizes` constructors —
- * `refDim * 0.02` in `toScene`, and `SHEET_MM.dimText * denom` in `sizesFromPaper`,
- * where the sheet millimetres are multiplied by the scale denominator. A ground extent
- * is plan millimetres too, so the two are directly commensurable and there is no
- * conversion here.
- *
- * **From the shape, never the bounding box.** A surface's reach is read off its own
- * ring, CLIPPED to the along-span the chain measures: each ring edge is cut at `lo`/`hi`
- * and its cross coordinate evaluated at the cut, which is exact because an edge's cross
- * coordinate is linear in its along coordinate. A polygon whose far corner sits outside
- * the measured span therefore contributes the reach it actually has under the chain,
- * not the reach its bounding box would claim.
- */
-function groundStandoff(outdoors: readonly ROutdoor[], g: SideGeom): number {
-  const along = (p: Point): number => (g.axis === "h" ? p.x : p.y);
-  const cross = (p: Point): number => (g.axis === "h" ? p.y : p.x);
-  /** Outward depth of a cross coordinate past this facade's outer face (negative = inboard). */
-  const reach = (c: number): number => g.out * (c - g.outer);
-  let depth = 0;
-  for (const o of outdoors) {
-    const ring = outdoorRing(o);
-    for (let i = 0; i < ring.length; i++) {
-      const a = ring[i]!;
-      const b = ring[(i + 1) % ring.length]!;
-      const a0 = along(a);
-      const a1 = along(b);
-      if (a0 === a1) {
-        // Perpendicular to the chain: the edge states one along coordinate and two
-        // cross ones, so there is nothing to clip — it is either in the span or out.
-        if (a0 >= g.lo && a0 <= g.hi) depth = Math.max(depth, reach(cross(a)), reach(cross(b)));
-        continue;
-      }
-      // Clip the edge's parameter range (t runs a -> b) to [lo, hi]. The extremes of a
-      // linear function on an interval are at its ends, so the two clipped endpoints
-      // are the only cross coordinates worth evaluating.
-      const tLo = (g.lo - a0) / (a1 - a0);
-      const tHi = (g.hi - a0) / (a1 - a0);
-      const t0 = Math.max(0, Math.min(tLo, tHi));
-      const t1 = Math.min(1, Math.max(tLo, tHi));
-      if (t0 > t1) continue; // the edge never enters the measured span
-      const dc = cross(b) - cross(a);
-      depth = Math.max(depth, reach(cross(a) + t0 * dc), reach(cross(a) + t1 * dc));
-    }
-  }
-  return Math.max(0, depth);
-}
-
-/**
  * Does this chain's NUMBERS crowd, and should they therefore stagger?
  *
  * Chain TIERING (which slot a chain sits in) and number CROWDING are different problems:
@@ -515,10 +454,19 @@ function emitChain(side: SideGeom, ticks: readonly number[], offset: number, dim
  * dimensioned plan reads all four facades. Presentation only: never
  * touches the IR, describe() or lint(), and the page margins grow from the emitted
  * geometry via `dimReach`, so nothing clips.
+ *
+ * **The building, never the ground (card SR7.1).** `measureExtent` is the rooms' (or the
+ * walls') extent and every slot is offset from the building's outer face, so `outdoor`
+ * ground decides neither what a chain says nor where it stands. (Until SR7.1 the band was
+ * pushed past the furthest ground beyond each facade, so on a site plan every witness
+ * line ran across the lawn, the pool or the river to a chain at the lot's edge.)
+ *
+ * Returns the facades a chain was drawn on.
  */
-function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): void {
+function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<Side> {
+  const sides = new Set<Side>();
   const ext = measureExtent(ir);
-  if (!ext) return;
+  if (!ext) return sides;
   const mode = ir.autoDims;
   const wantOpenings = mode === "all";
   const wantAxis = mode === "rooms" || mode === "all";
@@ -527,11 +475,6 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): void
   const geoms = sideGeoms(ir, ext);
   const onSide = openingsBySide(facadeOpenings(ir), geoms);
   const rooms = ir.elements.filter((el): el is RRoom => el.kind === "room");
-  // Ground is not measured — `measureExtent` above is deliberately building-only, because
-  // it decides what the overall chain SAYS and a lawn is not part of the building's width.
-  // It is read here, and only here, to decide where the chain SITS. The two notions of
-  // "the drawing" stay distinct on purpose: one is a measurement, the other a placement.
-  const outdoors = ir.elements.filter((el): el is ROutdoor => el.kind === "outdoor");
 
   for (const side of SIDES) {
     const g = geoms[side];
@@ -539,12 +482,8 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): void
     const mine = onSide[side];
     // Top/right are only dimensioned when an openings chain will be drawn there.
     if ((side === "top" || side === "right") && !(wantOpenings && mine.length > 0)) continue;
-
-    // One standoff for the whole facade, added to every slot, so the chains translate
-    // outward as a set and keep their `CHAIN_STEP` spacing. 0 on a facade with no ground
-    // beyond it, which is every facade of every plan that declares no `outdoor`.
-    const stand = groundStandoff(outdoors, g);
-    const slotAt = (slot: number): number => chainOffset(sizes, slot) + stand;
+    const before = dims.length;
+    const slotAt = (slot: number): number => chainOffset(sizes, slot);
 
     if (wantOpenings && mine.length > 0) {
       const edges = mine.flatMap((op) => [op.along - op.width / 2, op.along + op.width / 2]);
@@ -575,30 +514,87 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): void
       emitChain(g, cleanTicks(ticks, g.lo, g.hi), slotAt(1), sizes.dimFont, dims);
     }
     if (wantOverall) emitChain(g, [g.lo, g.hi], slotAt(2), sizes.dimFont, dims);
+    if (dims.length > before) sides.add(side);
   }
+  return sides;
 }
 
 /**
- * Which side of a wall segment a thickness call-out's NUMBER should be written on: the
- * side that has floor under it.
+ * `dims auto walls` — one WALLS chain on each of the four facades, in the innermost slot: the
+ * two outer corners and both faces of every wall that meets that facade
+ * ({@link wallChainTicks}), so it reads each wall's thickness and the clear run between two
+ * walls along that face of the building. Like every chain it measures and stands off the
+ * building alone (card SR7.1). A facade no wall meets carries none. The thickness figures
+ * {@link synthWallDims} letters follow, as before, one per distinct thickness; a facade that
+ * carries a chain keeps them off its band, so they stand on the floor side there.
+ *
+ * Returns the facades a chain was drawn on.
+ */
+function synthWallChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<Side> {
+  const sides = new Set<Side>();
+  const ext = measureExtent(ir);
+  if (!ext) return sides;
+  const geoms = sideGeoms(ir, ext);
+  for (const side of SIDES) {
+    const g = geoms[side];
+    const ticks = wallChainTicks(ir.walls, g);
+    if (!ticks) continue;
+    const before = dims.length;
+    emitChain(g, ticks, chainOffset(sizes, 0), sizes.dimFont, dims);
+    if (dims.length > before) sides.add(side);
+  }
+  return sides;
+}
+
+/**
+ * Which side of a wall segment a thickness call-out's NUMBER should be written on.
  *
  * The number cannot fit between the two faces of a 100 mm partition, so `dim.render`
  * writes it past the far station instead — which makes the endpoint ORDER decide which
- * side of the wall it lands on. On an exterior wall one of those sides is the annotation
- * band where the `dims auto` chains live, and dropping a call-out into it would overprint
- * a chain's numbers; the other is the room the wall encloses, which is clear paper.
+ * side of the wall it lands on.
  *
- * So the side is derived from the SHAPE, not from a bounding box or a winding order (a
- * plan is free to wind its shell either way, and a partition's `n` is whatever its two
- * written points imply). Probe one wall thickness clear of each face at three fixed
- * stations along the segment and count the rooms found: more floor wins, a tie keeps the
- * historical order. Closed form — three samples, no search — and it reads the room's own
- * ring through {@link pointInRoomBox}, never the wall boolean union.
+ * **An exterior wall is lettered outside (card SR7.38).** When one side has floor under it
+ * and the other has none at all, the wall is the building's skin, and its thickness is read
+ * across it from outside, as a drafter writes it, unless the facade it faces carries a
+ * `dims auto` chain (`chained`): that band holds the chains' lines and numbers, and a
+ * figure there would overprint them, so it is written on the floor side instead. Which
+ * facade a side faces is read off the wall's own normal (an axis direction: the call-out
+ * runs are axis-aligned), never off a bounding box.
  *
- * Returns `true` when `+n` is the floor side — the side the number belongs on.
+ * **Otherwise the side that has floor under it**: a partition between two rooms, or a skin
+ * whose outside a chain holds. The side is derived from the SHAPE, not from a bounding box
+ * or a winding order (a plan is free to wind its shell either way, and a partition's `n` is
+ * whatever its two written points imply). Probe one wall thickness clear of each face at
+ * three fixed stations along the segment and count the rooms found: more floor wins, a tie
+ * keeps the historical order. Closed form — three samples, no search — and it reads the
+ * room's own ring through {@link pointInRoomBox}, never the wall boolean union.
+ *
+ * Returns `true` when the number belongs on the `+n` side.
  */
-function thicknessSideFlipped(a: Point, b: Point, n: Vec, t: number, rooms: readonly RoomBox[]): boolean {
+function thicknessSide(
+  a: Point,
+  b: Point,
+  n: Vec,
+  t: number,
+  rooms: readonly RoomBox[],
+  chained: ReadonlySet<Side>,
+): boolean {
   if (rooms.length === 0) return false;
+  const { plus, minus } = floorBeside(a, b, n, t, rooms);
+  const out = plus === 0 && minus > 0 ? n : minus === 0 && plus > 0 ? mul(n, -1) : null;
+  const facing = out && sideOfNormal(out);
+  if (facing && !chained.has(facing)) return out === n;
+  return plus > minus;
+}
+
+/** {@link thicknessSide}'s probe: at how many of three stations each side of the run has floor. */
+function floorBeside(
+  a: Point,
+  b: Point,
+  n: Vec,
+  t: number,
+  rooms: readonly RoomBox[],
+): { plus: number; minus: number } {
   const reach = mul(n, t * 1.5); // half the wall, then one whole thickness clear of the face
   let plus = 0;
   let minus = 0;
@@ -607,7 +603,7 @@ function thicknessSideFlipped(a: Point, b: Point, n: Vec, t: number, rooms: read
     if (rooms.some((r) => pointInRoomBox(add(p, reach), r))) plus++;
     if (rooms.some((r) => pointInRoomBox(sub(p, reach), r))) minus++;
   }
-  return plus > minus;
+  return { plus, minus };
 }
 
 /** An axis-aligned wall segment reduced to its drawn BAND: the rectangle the poché fills. */
@@ -642,7 +638,7 @@ function segmentBand(s: WallSegment): Bounds {
  *  - every piece of FURNITURE, and every stair, lift or escalator, whose footprint reaches
  *    into the band the number occupies —
  *    from the wall face out to `reach`, on the side the number is written (`side`, the unit
- *    normal {@link thicknessSideFlipped} chose). The footprint is the polygon the element's
+ *    normal {@link thicknessSide} chose). The footprint is the polygon the element's
  *    own `bounds()` reports; its vertices are projected onto the wall axis for the run it
  *    blocks and onto the normal for the reach test, so a piece on the far side of the wall
  *    cannot collide with the number and blocks nothing.
@@ -857,8 +853,9 @@ function widestFreeRun(lo: number, hi: number, blocked: readonly { lo: number; h
  *  That makes two derived positions, and both come from the shape rather than a box:
  *  {@link thicknessStation} picks WHERE along the wall (a run no other wall crosses and,
  *  where one exists, no opening or furniture footprint either) and
- *  {@link thicknessSideFlipped} picks WHICH SIDE (the one with floor under it, not the
- *  annotation band outside the building). Presentation only — never expands bounds
+ *  {@link thicknessSide} picks WHICH SIDE (outside a skin whose facade carries no chain,
+ *  else the one with floor under it, never the band a chain holds). Presentation
+ *  only — never expands bounds
  *  meaningfully (faces sit ½-thickness off a centerline already inside the plan).
  *
  *  How each figure was placed is recorded in `thickness`, for card AL5's re-station
@@ -869,6 +866,7 @@ function synthWallDims(
   dims: RDim[],
   registry: Registry,
   thickness: ThicknessFigure[],
+  chained: ReadonlySet<Side>,
 ): void {
   const repByThickness = new Map<number, ThicknessRun>();
   for (const w of ir.walls) {
@@ -905,14 +903,14 @@ function synthWallDims(
     // direction); the SIDE the number is written on is `calloutFrom`, so a flip moves the
     // text and nothing else. It is decided first because the station avoids what stands on
     // that side.
-    const onPlusSide = thicknessSideFlipped(rep.a, rep.b, rep.n, rep.t, rooms);
+    const onPlusSide = thicknessSide(rep.a, rep.b, rep.n, rep.t, rooms, chained);
     const at = thicknessStation(rep, ir, reach, sizes.dimFont, onPlusSide ? rep.n : mul(rep.n, -1), openings, registry);
     const half = mul(rep.n, rep.t / 2);
     dims.push({
       ...mkDim(add(at, half), add(at, mul(half, -1)), 0, text),
       ...(onPlusSide ? { calloutFrom: true } : {}),
     });
-    thickness.push({ rep, plus: onPlusSide, reach, text });
+    thickness.push({ rep, plus: onPlusSide, reach, text, chained });
   }
 }
 
@@ -941,9 +939,10 @@ interface Ink {
  *
  *  1. the same wall and side, the station tiers re-run with everything below as blockers
  *     ({@link clearStation});
- *  2. the next-longest straight run of that thickness ({@link nextLongestRun}), on its floor side;
+ *  2. the next-longest straight run of that thickness ({@link nextLongestRun}), on the side
+ *     {@link thicknessSide} picks for it;
  *  3. the other side of each, only where floor stands under the station (probed as
- *     {@link thicknessSideFlipped} probes), so never the band outside an exterior wall.
+ *     {@link thicknessSide} probes), so never the band a chain holds outside an exterior wall.
  *
  * A candidate is taken only when the figure there is clear of everything already drawn, by ONE
  * test: no text's turned box (a room's name or area figure, an opening tag, an axis bubble's
@@ -1089,14 +1088,14 @@ function restationThickness(
     if (!spend(stationCost)) break;
     const second = nextLongestRun(ir, rep.seg);
     const runs = second ? [rep, second] : [rep];
-    const sides = runs.map((r) => thicknessSideFlipped(r.a, r.b, r.n, r.t, rooms));
+    const sides = runs.map((r) => thicknessSide(r.a, r.b, r.n, r.t, rooms, f.fig.chained));
     const tries = [
-      ...runs.map((r, i) => ({ r, plus: sides[i]!, floorSide: true })),
-      ...runs.map((r, i) => ({ r, plus: !sides[i]!, floorSide: false })),
+      ...runs.map((r, i) => ({ r, plus: sides[i]!, picked: true })),
+      ...runs.map((r, i) => ({ r, plus: !sides[i]!, picked: false })),
     ];
     let moved: RDim | undefined;
     let stopped = false;
-    for (const { r, plus, floorSide } of tries) {
+    for (const { r, plus, picked } of tries) {
       const side = plus ? r.n : mul(r.n, -1);
       // What stands beside the run, within the number's reach either side of it.
       const region: Box = {
@@ -1114,8 +1113,8 @@ function restationThickness(
       for (let j = 0; j < figBoxes.length; j++) if (j !== k && figBoxes[j]) boxes.push(figBoxes[j]!.box);
       const station = clearStation(r, ir, f.fig.reach, sizes.dimFont, side, openings, registry, boxes);
       if (station === null) continue;
-      // The other side only where it has floor, probed as `thicknessSideFlipped` probes it.
-      if (!floorSide && !rooms.some((room) => pointInRoomBox(add(station, mul(side, r.t * 1.5)), room))) continue;
+      // The other side only where it has floor, probed as `thicknessSide` probes it.
+      if (!picked && !rooms.some((room) => pointInRoomBox(add(station, mul(side, r.t * 1.5)), room))) continue;
       const h = mul(r.n, r.t / 2);
       const cand: RDim = {
         ...mkDim(add(station, h), add(station, mul(h, -1)), 0, f.fig.text),
@@ -1357,7 +1356,7 @@ function drawStorey(
   // so the floor runs continuously through each passage and only the capped jambs are
   // drawn. `RenderCtx.openingsVoided` stays, and stays true, because the interface is
   // append-only and a hand-built `RenderCtx` must keep its safe opaque default.
-  // `floorAt` reads each room's own ring (`pointInRoomBox`), as `thicknessSideFlipped` does.
+  // `floorAt` reads each room's own ring (`pointInRoomBox`), as `thicknessSide` does.
   // A `void` (a stair well, a double-height space) counts too: it has no floor on THIS
   // storey, but it is inside the building, so a window onto one does not look outside.
   const floorBoxes = ir.elements
