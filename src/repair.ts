@@ -2138,9 +2138,14 @@ function repairStorey(
   // each candidate check is a single compute (the accepted `after` becomes the next `before`).
   let beforeCirc = guardActive ? circWith(-1, { x: 0, y: 0 }) : null;
 
-  /** Everything placed before `ord`, at its live position — what a piece yields to. */
-  const earlierThan = (ord: number): Array<{ id: string; rect: BBox }> =>
-    occupants.filter((o) => o.ord < ord).map((o) => ({ id: o.ref, rect: rectOfOccupant(o) }));
+  /** Everything placed before `ord` that a piece of `category` can collide with
+   *  ({@link collidesInPlan}, the predicate `W_FURNITURE_OVERLAP` reads), at its live position —
+   *  what the piece yields to. A sofa does not yield to the rug under it, nor a wall-hung TV to
+   *  the sideboard under it: lint reads neither pair as an overlap, so the mover must not either. */
+  const earlierThan = (ord: number, category: string): Array<{ id: string; rect: BBox }> =>
+    occupants
+      .filter((o) => o.ord < ord && collidesInPlan(category, o.category))
+      .map((o) => ({ id: o.ref, rect: rectOfOccupant(o) }));
 
   /** The room a piece belongs to: the one it declares, else the one whose floor holds its centre
    *  where the input has it (first in element order). Read to break a snap tie toward a free side. */
@@ -2179,7 +2184,7 @@ function repairStorey(
       const fix = nextFix(fr, {
         category: p.f.category,
         ...(p.room ? { room: p.room } : {}),
-        earlier: earlierThan(p.ord),
+        earlier: earlierThan(p.ord, p.f.category),
         walls,
         landings: landingsFor(p.f.category),
         swings,
@@ -2414,7 +2419,7 @@ function repairStorey(
     const fix = nextFix(fr, {
       category: o.category,
       ...(o.room ? { room: o.room } : {}),
-      earlier: earlierThan(o.ord),
+      earlier: earlierThan(o.ord, o.category),
       walls,
       landings: landingsFor(o.category),
       swings,

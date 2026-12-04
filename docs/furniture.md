@@ -308,7 +308,7 @@ pen.
 | `sideboard` · `buffet` | <img src="../docs-site/public/catalogue/sideboard.png" width="240" height="90" loading="lazy" alt="sideboard: its plan symbol, and the 3D preview of the same source"> | carcass, the door splits along the run, and one pull per door on the room edge | 1600 × 450 | derived | |
 | `loveseat` · `sofa_2` | <img src="../docs-site/public/catalogue/loveseat.png" width="240" height="90" loading="lazy" alt="loveseat: its plan symbol, and the 3D preview of the same source"> | the `sofa` construction with its cushion count **pinned at two seats**, whatever the footprint | 1500 × 850 | free | |
 | `chaise` | <img src="../docs-site/public/catalogue/chaise.png" width="240" height="90" loading="lazy" alt="chaise: its plan symbol, and the 3D preview of the same source"> | the `sofa` construction with **one** arm (the left) and the other end **open**: a row of back cushions and one long seat cushion you lie along | 1600 × 800 | free | |
-| `tv` | <img src="../docs-site/public/catalogue/tv.png" width="240" height="90" loading="lazy" alt="tv: its plan symbol, and the 3D preview of the same source"> | a slim panel on the room face and the wall bracket behind it — **not** the `tv_unit`, which is a carcass; hangs clear of the floor, so a low unit may stand under it | 1200 × 80 | derived | |
+| `tv` | <img src="../docs-site/public/catalogue/tv.png" width="240" height="90" loading="lazy" alt="tv: its plan symbol, and the 3D preview of the same source"> | a slim panel on the room face and the wall bracket behind it — **not** the `tv_unit`, which is a carcass; hangs clear of the floor, so a low unit (a `sideboard`, a `dresser`) may stand under it | 1200 × 80 | derived | |
 | `coat_rack` | <img src="../docs-site/public/catalogue/coat_rack.png" width="240" height="90" loading="lazy" alt="coat_rack: its plan symbol, and the 3D preview of the same source"> | a round base, the pole, and four hook arms on the diagonals, each ending in a knob | 400 × 400 | symmetric | |
 | `shoe_cabinet` | <img src="../docs-site/public/catalogue/shoe_cabinet.png" width="240" height="90" loading="lazy" alt="shoe_cabinet: its plan symbol, and the 3D preview of the same source"> | slim carcass, the door splits, and a long **finger-pull** along the front of each door | 800 × 300 | derived | |
 | `sofa_l` · `corner_sofa` | <img src="../docs-site/public/catalogue/sofa_l.png" width="240" height="90" loading="lazy" alt="sofa_l: its plan symbol, and the 3D preview of the same source"> | the `sofa` construction round an L: the back run along the rear edge, the return down the **left**, a **square corner seat**, an arm at each free end, and the fourth quadrant left as open floor | 2600 × 1600 | free | |
@@ -342,11 +342,12 @@ carcass, door splits and pulls on the room side, and a television standing on it
 mounted panel is a slim slab on the room face and the bracket behind it, and nothing else.
 
 **A wall-mounted `tv` over a low unit is not an overlap.** The panel hangs clear of the floor, so
-a `sideboard`, a `dresser`, a desk, a `fireplace` or a `radiator` under it is the arrangement and
-`W_FURNITURE_OVERLAP` stays quiet. Two TVs overlapping still warn, and so does a TV over a tall
-unit (a `wardrobe`, a `bookshelf`, a `fridge`: they stand through the screen). A TV over a
-`tv_unit` warns too, because the console already draws its own television and the plan would show
-two: for a wall-mounted TV above a media console, draw the console as a `sideboard`
+a unit low enough to stand under it is the arrangement and `W_FURNITURE_OVERLAP` stays quiet: a
+`sideboard` (`buffet`), a `dresser` (`chest_of_drawers`), a `console_table`, a `radiator` or a
+`bench`. That list is positive and short on purpose: anything else under a TV still warns, a
+`fireplace`'s mantel, a tall unit (a `wardrobe`, a `fridge`), a `desk` and a second TV included. A
+TV over a `tv_unit` warns too, because the console already draws its own television and the plan
+would show two: for a wall-mounted TV above a media console, draw the console as a `sideboard`
 (`furniture sideboard against r.left offset 2200 size 1800x450` under
 `furniture tv against r.left offset 2200 size 1400x100`).
 
@@ -765,7 +766,7 @@ furniture and fixture rules (each documented in the [error catalog](error-codes.
 | `W_FIXTURE_FLOATING` | a **services** fixture — plumbed, vented, or hung off the wall (WC, basin, shower, bath, sink, counter, stove, fridge, dishwasher, washer, dryer, upper cabinet) — placed away from any wall |
 | `W_FIXTURE_BACK_TO_ROOM` | a piece that *is* against a wall but faces the wrong way — its back (cistern, tap, nosing, headboard, wardrobe door line, bookshelf's open face) turned to the room. Carries a `rotate` fix when one edge is unambiguously the back. Arranged seating never trips it, nor does a piece standing side-on or end-on: one that touches the wall only with a side or an end its footprint rules out as a back, its front off the wall too (a bed lengthwise along it, a wardrobe end-on), unless it is a services or wall-mounted piece (radiator, fireplace, TV, EV charger). Write that layout `at` or `in <room> anchor <edge> flush` with a `rotate`, since `against` always backs a piece onto the wall |
 | `W_FIXTURE_WRONG_ROOM` | a piece declared `in <room>` whose **footprint** does not sit on that room's floor (100 mm of overhang is allowed — a room edge is a wall centreline) |
-| `W_FURNITURE_OVERLAP` | two pieces overlapping by more than 1 mm on both axes — **except** pieces at different heights, which is the arrangement: an underlay and a piece standing on it (a sofa on a rug), an overhead piece and what stands under it (a hood over a hob), and a wall-hung `tv` over a low unit (a sideboard). A `tv` over a `tv_unit` still warns: the console draws its own TV |
+| `W_FURNITURE_OVERLAP` | two pieces overlapping by more than 1 mm on both axes — **except** pieces at different heights, which is the arrangement: an underlay and a piece standing on it (a sofa on a rug), an overhead piece and what stands under it (a hood over a hob), and a wall-hung `tv` over a low unit (a sideboard, a chest of drawers). A `tv` over anything else still warns, a fireplace or a `tv_unit` (which draws its own TV) included |
 | `W_FURN_CLEARANCE` | a fixture's frontal use-space blocked by free-standing furniture (an underlay never counts as the blocker) |
 | `W_ROOM_NO_FIXTURE` | a bath / WC / kitchen room with none of the relevant fixtures |
 | `W_SWING_OBSTRUCTED` | a door leaf or swing arc sweeping onto a fixture |

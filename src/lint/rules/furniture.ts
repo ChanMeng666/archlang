@@ -48,14 +48,16 @@ import { frontGapMm, mm, shortfall } from "../measure.js";
  *  this rule asks of the catalogue ({@link collidesInPlan}). First, the side of the plane the
  *  drawing is cut at: an underlay (a rug) is below it and a piece standing on the rug is at it; an
  *  extract hood and a wall cabinet are above it and the hob and worktop under them are at it.
- *  Then, at the cut plane, a piece hung clear of the floor (a wall-mounted TV) over a low unit (a
- *  sideboard, a dresser). Each of those overlaps is the arrangement rather than a collision.
+ *  Then, at the cut plane, a piece hung clear of the floor (a wall-mounted TV) over a unit low
+ *  enough to stand under it (a sideboard, a chest of drawers: the catalogue's `low` list). Each of
+ *  those overlaps is the arrangement rather than a collision.
  *
  *  The test is on the PAIR, not on either piece, so two rugs overlapping each other still warn,
  *  and so do two wall cabinets and two TVs: those pairs are not the exempt case, and one piece
  *  half through another at the same height is a drawing mistake whatever height that is. So does a
- *  TV over a tall unit, and over a `tv_unit`, whose symbol already draws a television: the plan
- *  would show two, and the hint says which word draws the console without one. */
+ *  TV over anything not `low` (a fireplace's mantel, a wardrobe), and over a `tv_unit`, whose symbol
+ *  already draws a television: the plan would show two, and the hint says which word draws the
+ *  console without one. */
 export const furnitureOverlap: LintRule = {
   name: "furniture-overlap",
   family: "furniture",

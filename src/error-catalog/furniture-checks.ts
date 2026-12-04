@@ -16,7 +16,7 @@ import { fixtureSpec } from "../fixtures-catalog.js";
  * when a family gains or loses the flag.
  */
 const familiesWith = /* @__NO_SIDE_EFFECTS__ */ (
-  flag: "tall" | "fixedAspect" | "wallMounted" | "clearOfFloor",
+  flag: "tall" | "fixedAspect" | "wallMounted" | "clearOfFloor" | "low",
 ): string => {
   const words = CANONICAL_FIXTURES.filter((c) => fixtureSpec(c)?.[flag] === true).map((c) => `\`${c}\``);
   return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
@@ -27,11 +27,11 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
     "Two pieces of furniture overlap.",
     /* @__PURE__ */ pure(
       () =>
-        "Two furniture/fixture rectangles occupy the same floor area, so they would physically collide — usually a coordinate or size mistake. Only pieces at the same height collide: a piece on a rug (below the plane the plan is cut at) or under a wall cabinet, a hood, a mirror or a picture (above it, drawn dashed) is the arrangement, and so is a low unit (a sideboard, a dresser, a desk) under a piece hung clear of the floor (" +
+        "Two furniture/fixture rectangles occupy the same floor area, so they would physically collide — usually a coordinate or size mistake. Only pieces at the same height collide: a piece on a rug (below the plane the plan is cut at) or under a wall cabinet, a hood, a mirror or a picture (above it, drawn dashed) is the arrangement, and so is a unit low enough to stand under a piece hung clear of the floor (" +
         familiesWith("clearOfFloor") +
-        "). Two rugs, two overhead pieces or two hung pieces overlapping each other still collide, and so does a hung piece over a tall unit (" +
-        familiesWith("tall") +
-        ") or over a unit whose symbol already draws it: a `tv_unit` draws its own television, so a `tv` over it draws two (a console under a wall `tv` is a `sideboard`).",
+        "): " +
+        familiesWith("low") +
+        ". Two rugs, two overhead pieces or two hung pieces overlapping each other still collide, and so does a hung piece over anything else (a fireplace's mantel, a wardrobe) or over a unit whose symbol already draws it: a `tv_unit` draws its own television, so a `tv` over it draws two (a console under a wall `tv` is a `sideboard`).",
     ),
     "Move or resize one so they no longer intersect; leave a walkway between them.",
     "furniture sofa at (300,300) size 2000x900\nfurniture bed  at (1000,500) size 1500x2000   # lint: overlaps the sofa",
