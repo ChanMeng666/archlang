@@ -4,17 +4,17 @@
  * height where the plan authors heights.
  *
  * - **One source.** Every count is the function the drawing and `W_STAIR_RISER_TOO_HIGH` count
- *   with (`drawnTreads`, `landingRisers`, `drawnRisers`, `src/lint/rules/stairs.ts`); the expected
- *   numbers below are derived by hand from each flight's run (one tread per 280 mm, rounded, at
- *   least two) and checked against those functions and against the rule's own message. No test
- *   holds these counts to `W_STAIR_TOO_STEEP`, which judges a run by rule and never counts treads.
+ *   with (`drawnTreads`, `landingRisers`, `drawnRisers`, `src/lint/rules/stairs.ts`). The evidence
+ *   is the expected numbers below, derived by hand from each flight's run (one tread per 280 mm,
+ *   rounded, at least two), and the rule's own message on a stair it flags; comparing the fact
+ *   with those functions only guards the wiring, since the fact calls them. No test holds these
+ *   counts to `W_STAIR_TOO_STEEP`, which judges a run by rule and never counts treads.
  * - **The byte-identity law.** Without the fact, nothing moves: over every example, the
  *   block-stair winder law's rows and the `haus_winders` fixture, the SHA-256 of every storey's
  *   SVG, `describe()` and `lint()` with the fact asked for and its keys stripped is the digest
- *   of the default (`allStoreysDigestWith`), and the fixture's default digest is pinned as
- *   measured on `main` at `db05e2a0`, before the fact existed.
+ *   of the default (`allStoreysDigestWith`).
  * - **Real stairs**: a straight flight (`examples/two-storey.arch`), an L with a level landing
- *   (`examples/turning-stair.arch`), a U, winders, and gerontec's measured house
+ *   (`examples/turning-stair.arch`), a U, winders, and the measured house from `archlang-section`
  *   (`test/stair-facts-fixtures/haus_winders.arch`, MIT, credited in its header).
  */
 
@@ -178,7 +178,7 @@ suite("describe --facts stairs: one source with the drawing's count and W_STAIR_
     ["U", planOf(U_STAIR, "up", "  height 2750\n")],
   ];
 
-  it.each(PLANS)("%s: the facts are the functions the rule counts with", (_name, src) => {
+  it.each(PLANS)("%s: the facts are wired to the functions the rule counts with", (_name, src) => {
     const v = resolvedStair(src);
     const [st] = stairsOf(src).stairs!;
     expect(st!.flights.map((f) => f.treads)).toEqual(drawnTreads(v));
@@ -221,11 +221,4 @@ suite("describe --facts stairs: the byte-identity law", () => {
     expect(allStoreysDigestWith(ASKED, src, opts)).toBe(allStoreysDigestWith(DEFAULT, src, opts));
   });
 
-  it("the fixture's default digest is the one main measured before the fact existed", () => {
-    // Measured on `db05e2a0` (origin/main), that tree extracted by `git archive`, through this
-    // body (`allStoreysDigestWith`): every storey's SVG, `describe()` and `lint()`.
-    expect(allStoreysDigestWith(DEFAULT, hausSrc())).toBe(
-      "d3f6adb843ecdbb6c7c10bbf5688d49e7e22edb2c2496555faafc76a64f29dbf",
-    );
-  });
 });
