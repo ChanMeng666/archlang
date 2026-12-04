@@ -143,8 +143,10 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   **The sheet-fit verdicts are excepted the same way** (owner ruling SR-D10, 2026-12-05): they
   measure what the sheet draws (`planTableRows`, `src/sheet-tables.ts`, reserves the margin tables'
   rows). So a drawing change that changes what the sheet draws (a table's or the legend's rows)
-  may move `describe().sheet`'s `fits`, `drawing_fits` and auto-chosen `scale_denominator`
-  (`scale_auto`, so the top-level `scale` with it), and `W_SCALE_OVERFLOW` / `W_DRAWING_OVERFLOW`. Like the drafting-layer clause, the PR
+  may move `describe().sheet`'s `fits`, `drawing_fits` and `scale_denominator` when
+  `scale_auto` is true (and so the top-level `scale`), and `W_SCALE_OVERFLOW` / `W_DRAWING_OVERFLOW`.
+  `scale_auto` itself, `paper`, `orientation` and every other `sheet` field may not move, nor any other
+  `compile().diagnostics` code: if an auto scale flips and another diagnostic moves, that needs its own ruling. Like the drafting-layer clause, the PR
   lists each corpus plan whose verdict moved and why. It covers those verdicts only: a PR that moves
   any other `describe()` field (rooms, areas, doors, every model fact) or a non-drafting lint rule
   under this clause is wrong.
