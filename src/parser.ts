@@ -893,8 +893,7 @@ class Parser {
             this.parseScheduleSetting(plan);
             break;
           case "legend":
-            this.next();
-            plan.legend = true;
+            this.parseLegendSetting(plan);
             break;
           case "notes":
             this.parseNotesSetting(plan);
@@ -1308,6 +1307,21 @@ class Parser {
         this.next();
         plan.scheduleNet = true;
       }
+    }
+  }
+
+  /**
+   * `legend [all]` — opt into the sheet's LEGEND table; `all` adds a row per fixture symbol. A
+   * word on the next line can also start a statement with `all`: a call of a component named
+   * `all` (`all()`) or a reassignment of a binding named `all` (`all = …`), as `schedule rooms net`
+   * guards `net`. So `all` is taken only when neither `(` nor `=` follows it.
+   */
+  private parseLegendSetting(plan: PlanNode): void {
+    this.next();
+    plan.legend = true;
+    if (this.isKeyword("all") && this.peek(1).type !== "lparen" && this.peek(1).type !== "equals") {
+      this.next();
+      plan.legendAll = true;
     }
   }
 

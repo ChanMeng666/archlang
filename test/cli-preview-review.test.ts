@@ -30,7 +30,11 @@ function run(args: string[], input?: string): Promise<{ status: number | null; s
  */
 const AS_WAS: Record<string, [string, string][]> = {
   "courtyard-house.arch": [["  roof overhang 500", "  roof overhang 600"]],
-  "materials.arch": [["  paper A2 landscape", "  paper A3 landscape"]],
+  // Its old A3 overflowed with the legend it then drew: `legend all` since SR7.34 (a plain one lists no fixture).
+  "materials.arch": [
+    ["  paper A2 landscape", "  paper A3 landscape"],
+    ["  legend\n", "  legend all\n"],
+  ],
   "themed.arch": [["  door   at (1500,H)    width 900  wall exterior swing in\n", ""]],
   "hillside-villa.arch": [
     ["d_linen  on w_linen_s at 1100 width 800", "d_linen  on w_linen_s at 1100 width 700"],

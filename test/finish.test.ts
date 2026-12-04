@@ -167,6 +167,27 @@ ${SHELL}
     expect(withPaper.source).toContain("  paper A3   # the office plotter\n  scale 1:50\n");
     expect(withPaper.changes.map((c) => c.statement)).not.toContain("paper");
   });
+
+  it("adds no `legend` that would draw nothing, however deep the notes make the table band (SR7.34)", () => {
+    // No wall, ground or floor pattern, status or window kind: the plain legend lists nothing (the
+    // WC is a fixture). Three notes fill the band, which the gate must not read as legend rows.
+    const src = `plan "N" {
+  units mm
+  room id=a at (0,0) size 4000x3000 label "WC" uses wc
+  furniture wc at (500,500) size 400x700
+  notes "One." "Two." "Three."
+}
+`;
+    const r = finish(src, { only: "sheet" });
+    expect(r.changes.map((c) => c.statement)).not.toContain("legend");
+    expect(r.source).not.toMatch(/^ {2}legend\b/m);
+    // With a wall it has a hatch to list, and the legend is added.
+    const walled = src.replace(
+      "  notes",
+      "  wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }\n  notes",
+    );
+    expect(finish(walled, { only: "sheet" }).changes.map((c) => c.statement)).toContain("legend");
+  });
 });
 
 suite("finish — choosing the sheet", () => {
@@ -271,7 +292,23 @@ suite("finish — an authored sheet is kept unless reissue is asked for", () => 
   });
 
   it("gives up the margin tables before the authored sheet, and names what it left out", () => {
-    const r = finish(srcOf("furnished-flat"), { world });
+    // `furnished-flat` with a legend taller than its schedule, at a scale its sheet holds only
+    // without one. A plain `legend` lists no furniture (SR7.34), so the flat as shipped now takes
+    // its short legend; ten wall hatches, seven floors and five window kinds make it tall again.
+    const floors = ["tile", "paving", "deck", "concrete", "timber", "carpeting", "stone"];
+    const kinds = ["fixed", "casement", "tilt", "tilt_turn", "sliding", "casement"];
+    let [f, k, w] = [0, 0, 0];
+    const tall = srcOf("furnished-flat")
+      .replace("  scale 1:50", "  scale 1:42")
+      .replace(/^( {2}room id=\S+ .*)$/gm, (line) => `${line} floor ${floors[f++ % floors.length]}`)
+      .replace(/^ {2}window on /gm, () => `  window ${kinds[k++]} on `)
+      .replace(
+        /^( {2}wall id=\S+ +(?:exterior|partition) +thickness \d+) \{/gm,
+        (_m, head: string) => `${head} material brick scale ${1 + 0.25 * w++} {`,
+      );
+    expect([f, k, w]).toEqual([7, 6, 10]);
+    expect(overflows(tall)).toEqual([]);
+    const r = finish(tall, { world });
     expect(r.changes.map((c) => c.statement)).not.toContain("legend");
     expect(r.unresolved.some((u) => u.statement === "legend" && u.reason.includes("--reissue"))).toBe(true);
     expect(overflows(r.source)).toEqual([]);

@@ -29,6 +29,12 @@ import { everyWord } from "./tables/sheet-text-plans.js";
 
 const FIXTURE = readFileSync("test/fixtures/sheet-text/sheet-text.arch", "utf8");
 const block = (...lines: string[]): string => `  sheet text {\n${lines.map((l) => `    ${l}\n`).join("")}  }`;
+/** A plan's `legend` as `legend all`, so its legend lists the furniture too (SR7.34). */
+const legendAll = (src: string): string => {
+  const out = src.replace(/^( *)legend$/m, "$1legend all");
+  if (out === src) throw new Error("the plan writes no `legend` line");
+  return out;
+};
 
 /** Every string a compile draws, page by page, unescaped. */
 function drawn(src: string): string[] {
@@ -154,7 +160,8 @@ suite("sheet text: the keys", () => {
   });
 
   it("the fixture's legend and schedule read the vocabulary words", () => {
-    const texts = drawn(FIXTURE);
+    // `legend all`: the fixture's sofa is a fixture row, which a plain `legend` does not list.
+    const texts = drawn(legendAll(FIXTURE));
     for (const w of ["Mauerwerk x1,5", "Rasen", "Wand", "Sofa", "Drehflügel", "Drehtür", "außen / Bad", "links"])
       expect(texts, w).toContain(w);
     // An authored kind is its word alone in the legend: German compounds, so no ` window` follows it.
@@ -525,8 +532,9 @@ suite("sheet text: the layout holds the words", () => {
   });
 
   it("a word in a TYPE or HAND cell and a legend row fits its column", () => {
-    const src = everyWord(
-      block('hinged "Drehflügeltür"', 'right "rechtsseitig"', 'sofa "Sitzgruppe mit Hocker und Tisch"'),
+    // `legend all`, so the sofa has its legend row (a plain `legend` lists no furniture).
+    const src = legendAll(
+      everyWord(block('hinged "Drehflügeltür"', 'right "rechtsseitig"', 'sofa "Sitzgruppe mit Hocker und Tisch"')),
     );
     const t = tables(src);
     const fs = t.openings!.fs;

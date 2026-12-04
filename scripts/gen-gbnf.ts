@@ -389,11 +389,11 @@ function rules(): [string, string][] {
     ["dims-stmt", `"dims" rws "auto" ( rws dims-mode )?`],
     ["dims-mode", `"overall" | "rooms" | "walls" | "all"`],
     // Sheet tables: `schedule <subject>` (subjects injected from SCHEDULE_SUBJECTS, the
-    // parser's own closed list) and the bare `legend` flag.
+    // parser's own closed list) and the `legend` flag, whose `all` adds the fixture symbols.
     // `net` rides on `rooms` only; the grammar over-accepts it after `openings` (the parser refuses).
     ["schedule-stmt", `"schedule" rws schedule-subject ( rws "net" )?`],
     ["schedule-subject", litAlt(SCHEDULE_SUBJECTS)],
-    ["legend-stmt", `"legend"`],
+    ["legend-stmt", `"legend" ( rws "all" )?`],
     // `notes "…" ["…" …]` — one or more note strings for the sheet's NOTES table.
     ["notes-stmt", `"notes" ( rws string )+`],
     // `sheet text { <key> "…" … }`: the keys are a closed table of the parser's (`sheetTextKeys`), too

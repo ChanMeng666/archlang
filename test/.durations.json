@@ -385,6 +385,7 @@
   "test/label-symbol-ink.test.ts": 5,
   "test/label-wrap.test.ts": 6.1,
   "test/lang.test.ts": 0.8,
+  "test/legend-all-byte-identity.test.ts": 17.4,
   "test/level-filename-lockstep.test.ts": 0.6,
   "test/levels.test.ts": 2.6,
   "test/lint-accessible-wc-side-wall.test.ts": 7.5,

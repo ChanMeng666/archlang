@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, legendEntries, roomSchedule, toDxf } from "../src/index.js";
+import { compile, describe as describePlan, legendEntries, lint, roomSchedule, toDxf } from "../src/index.js";
 import { renderAscii } from "../src/backends/ascii.js";
 import { format } from "../src/format.js";
 import { parse } from "../src/parser.js";
@@ -13,6 +13,7 @@ import type { RRoom } from "../src/ir.js";
 import type { Scene, SceneNode } from "../src/scene.js";
 import { weightWidth } from "../src/scene.js";
 import { DESCRIBE_KEYS } from "../src/cli/commands-analyze.js";
+import { planTableRows } from "../src/sheet-tables.js";
 
 /**
  * Sheet tables — the opt-in `schedule rooms` ROOM SCHEDULE and the derived
@@ -257,10 +258,10 @@ describe("legend — derived closed-form from what the drawing paints", () => {
     for (const e of entries) expect(e.kind).toBe("material");
   });
 
-  it("lists fixture categories present in CATALOG order, not source order", () => {
+  it("`legend all` lists fixture categories present in CATALOG order, not source order", () => {
     // Authored basin-then-wc; the legend must still read wc, basin (catalog order).
     const src = shell(
-      `  schedule rooms\n  legend\n` +
+      `  schedule rooms\n  legend all\n` +
         `  furniture basin at (3000,2000) size 600x450\n` +
         `  furniture wc at (1000,2000) size 400x700\n`,
     );
@@ -282,10 +283,10 @@ describe("legend — derived closed-form from what the drawing paints", () => {
     expect(tableText(src)).not.toContain("widget");
   });
 
-  it("a category that DOES draw earns its legend row", () => {
+  it("a category that DOES draw earns its `legend all` row", () => {
     // The other half of the same rule, which nothing pinned while every room-furniture
     // category fell through to the fallback.
-    const src = shell(`  legend\n  furniture bed at (2000,1500) size 1400x2000 label "Bed"\n`);
+    const src = shell(`  legend all\n  furniture bed at (2000,1500) size 1400x2000 label "Bed"\n`);
     const entries = legendEntries(
       [],
       resolve(parse(src).plan!).ir.elements.flatMap((e) => (e.kind === "furniture" ? [e] : [])),
@@ -328,8 +329,8 @@ describe("legend — derived closed-form from what the drawing paints", () => {
     }
   });
 
-  it("draws the real fixture glyph in the swatch, never a stand-in box", () => {
-    const src = shell(`  legend\n  furniture wc at (1000,2000) size 400x700\n`);
+  it("`legend all` draws the real fixture glyph in the swatch, never a stand-in box", () => {
+    const src = shell(`  legend all\n  furniture wc at (1000,2000) size 400x700\n`);
     const s = sceneOf(src);
     const legendGlyph = s.nodes.filter(
       (n) => n.layer === "annotations" && (n.prim.t === "polygon" || n.prim.t === "path"),
@@ -340,6 +341,97 @@ describe("legend — derived closed-form from what the drawing paints", () => {
     expect(legendGlyph.length).toBeGreaterThan(2);
     expect(legendGlyph.some((n) => n.prim.t === "path")).toBe(true);
     expect(tableText(src)).toContain("wc");
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe("legend — a plain `legend` lists what needs explaining; `legend all` adds the fixtures (SR7.34)", () => {
+  const FIXTURES = `  furniture basin at (3000,2000) size 600x450\n  furniture wc at (1000,2000) size 400x700\n`;
+  const WINDOW = `  window casement at (2000,0) width 1200\n`;
+
+  it("a plain `legend` lists the hatches and window kinds and no fixture symbol", () => {
+    const text = tableText(shell(`  legend\n${FIXTURES}${WINDOW}`));
+    expect(text).toEqual(["LEGEND", "poche", "casement window"]);
+  });
+
+  it("its rows are `legend all`'s, in the same order, less the fixture rows", () => {
+    const all = tableText(shell(`  legend all\n${FIXTURES}${WINDOW}`));
+    expect(all).toEqual(["LEGEND", "poche", "wc", "basin", "casement window"]);
+    const plain = tableText(shell(`  legend\n${FIXTURES}${WINDOW}`));
+    expect(plain).toEqual(all.filter((t) => t !== "wc" && t !== "basin"));
+  });
+
+  it("`legendEntries` with `fixtures` false is the full list less its fixture rows", () => {
+    const src = shell(`  legend\n${FIXTURES}`);
+    const furniture = resolve(parse(src).plan!).ir.elements.flatMap((e) => (e.kind === "furniture" ? [e] : []));
+    const hatches = sceneOf(src).hatches;
+    const full = legendEntries(hatches, furniture);
+    const plain = legendEntries(hatches, furniture, false, [], undefined, false, false);
+    expect(full.some((e) => e.kind === "fixture")).toBe(true);
+    expect(plain).toEqual(full.filter((e) => e.kind !== "fixture"));
+  });
+
+  it("a plain `legend` with nothing to list draws no table: the sheet is the plan without it", () => {
+    // No wall, ground or floor pattern, status or window kind: only furniture, which it does not list.
+    const bare = (legend: string) =>
+      `plan "P" {\n  units mm\n${legend}  room id=a at (0,0) size 4000x3000\n  furniture wc at (1000,1000) size 400x700\n}\n`;
+    const plain = compile(bare("  legend\n"), { noCache: true });
+    expect(plain.errors).toEqual([]);
+    expect(plain.scene!.chrome?.tables ?? null).toBeNull();
+    expect(plain.svg).toBe(compile(bare(""), { noCache: true }).svg);
+    // `legend all` lists the WC, as `legend` always did.
+    expect(tableText(bare("  legend all\n"))).toEqual(["LEGEND", "wc"]);
+  });
+
+  it("a `legend all` with nothing to list keeps its caption, as `legend` always drew it", () => {
+    const bare = `plan "P" {\n  units mm\n  legend all\n  room id=a at (0,0) size 4000x3000\n}\n`;
+    expect(tableText(bare)).toEqual(["LEGEND"]);
+  });
+
+  it("the shorter plain legend can let `paper` with no `scale` choose a finer scale (owner ruling SR-D10)", () => {
+    // A 9.2 m shell with twelve pieces that have a symbol, on A4 landscape: `legend all`'s twelve
+    // fixture rows deepen the table band past what 1:50 leaves, so the auto-fit takes 1:100 (as
+    // every `legend` did before SR7.34); the plain legend's two rows fit 1:50. The sheet-fit verdicts
+    // measure what is drawn, so this move is deliberate; no other describe() field moves with it.
+    const pieces = ["bed", "wardrobe", "desk", "sofa", "armchair", "coffee_table"]
+      .concat(["dining_table", "wc", "basin", "bathtub", "fridge", "sink"])
+      .map((f, i) => `  furniture ${f} at (${300 + (i % 6) * 1300},${400 + Math.floor(i / 6) * 2600}) size 900x900\n`)
+      .join("");
+    const plan = (legend: string) =>
+      `plan "Auto" {\n  units mm\n  paper A4 landscape\n${legend}` +
+      `  wall id=shell exterior thickness 200 { (0,0) (9200,0) (9200,6000) (0,6000) close }\n` +
+      `  room id=a at (0,0) size 9200x6000 label "Hall"\n${pieces}}\n`;
+    // Padded to the same length, so every span in the two payloads lines up.
+    const plain = describePlan(plan("  legend    \n"));
+    const all = describePlan(plan("  legend all\n"));
+    expect([plain.sheet?.scale_denominator, plain.sheet?.scale_auto]).toEqual([50, true]);
+    expect([all.sheet?.scale_denominator, all.sheet?.scale_auto]).toEqual([100, true]);
+    // The operative scale is also `describe().scale`; every other field is the same.
+    expect([plain.scale, all.scale]).toEqual(["1:50", "1:100"]);
+    const withoutSheet = (d: object) => JSON.stringify({ ...d, sheet: null, scale: null });
+    expect(withoutSheet(plain)).toBe(withoutSheet(all));
+    expect(JSON.stringify(lint(plan("  legend    \n")))).toBe(JSON.stringify(lint(plan("  legend all\n"))));
+  });
+
+  it("the sheet fit reserves exactly the rows each form draws", () => {
+    for (const [legend, drawn] of [
+      ["  legend\n", 1 + 2], // caption, poche, casement
+      ["  legend all\n", 1 + 4], // caption, poche, wc, basin, casement
+    ] as const) {
+      const src = shell(`${legend}${FIXTURES}${WINDOW}`);
+      expect(sceneOf(src).chrome!.tables!.legend!.entries.length + 1).toBe(drawn);
+      const ir = resolve(parse(src).plan!).ir;
+      const rows = planTableRows({
+        legend: ir.legend,
+        legendAll: ir.legendAll,
+        rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
+        walls: ir.walls,
+        furniture: ir.elements.flatMap((e) => (e.kind === "furniture" ? [e] : [])),
+        elements: ir.elements,
+      });
+      expect(rows).toBe(drawn);
+    }
   });
 });
 
@@ -508,6 +600,48 @@ describe("sheet tables — parsing", () => {
     const { plan, diagnostics } = parse(shell("  schedule rooms\n  schedule rooms\n  legend\n  legend\n"));
     expect(diagnostics).toEqual([]);
     expect(plan!.schedule).toBe("rooms");
+  });
+
+  it("reads `legend all`; a plain `legend` sets no `legendAll`", () => {
+    const all = parse(shell("  legend all\n"));
+    expect(all.diagnostics).toEqual([]);
+    expect(all.plan!.legend).toBe(true);
+    expect(all.plan!.legendAll).toBe(true);
+    const plain = parse(shell("  legend\n")).plan!;
+    expect(plain.legend).toBe(true);
+    expect("legendAll" in plain).toBe(false);
+    expect("legendAll" in resolve(plain).ir).toBe(false);
+    // Repeated, in either order, the plan keeps `all`.
+    expect(parse(shell("  legend all\n  legend\n")).plan!.legendAll).toBe(true);
+    expect(parse(shell("  legend\n  legend all\n")).plan!.legendAll).toBe(true);
+    // An `all` that starts the next line is read as the setting's, as `net` is after `schedule rooms`.
+    const nextLine = parse(shell("  legend\n  all\n"));
+    expect(nextLine.diagnostics).toEqual([]);
+    expect(nextLine.plan!.legendAll).toBe(true);
+  });
+
+  it("leaves a statement that starts with `all` on the next line to that statement", () => {
+    // A call of a component named `all`, and a reassignment of a binding named `all`.
+    const call = parse(
+      shell("  legend\n  all()\n", "").replace(
+        'plan "P" {\n',
+        'plan "P" {\n  component all() { room id=r at (0,0) size 3000x3000 }\n',
+      ),
+    );
+    expect(call.diagnostics).toEqual([]);
+    expect(call.plan!.legendAll).toBeUndefined();
+    expect(call.plan!.body.some((s) => s.kind === "instance")).toBe(true);
+    const assign = parse(shell("  let all = 1\n  legend\n  all = 2\n"));
+    expect(assign.diagnostics.map((d) => d.code)).toEqual(["W_REASSIGN_DEPRECATED"]);
+    expect(assign.plan!.legendAll).toBeUndefined();
+    expect(assign.plan!.body.some((s) => s.kind === "assign")).toBe(true);
+  });
+
+  it("round-trips `legend all` through the formatter, idempotently", () => {
+    const once = format(shell("  legend all\n"));
+    expect(once).toContain("\n  legend all\n");
+    expect(format(once)).toBe(once);
+    expect(parse(once).plan!.legendAll).toBe(true);
   });
 
   it("round-trips through the formatter, idempotently", () => {

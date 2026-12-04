@@ -1709,10 +1709,17 @@ export interface PlanNode {
    */
   openingSchedule?: boolean;
   /**
-   * `legend` — draw the LEGEND table (wall materials + fixture symbols actually used),
-   * derived closed-form from the plan. Absent unless the plan opts in.
+   * `legend` — draw the LEGEND table, derived closed-form from the plan: the conventions the
+   * drawing needs explained (its hatches, the `status` walls, the window kinds and a
+   * `glazed_sliding` door), never the furniture, whose symbols explain themselves. Absent unless
+   * the plan opts in.
    */
   legend?: boolean;
+  /**
+   * `legend all` — the LEGEND also lists every fixture symbol the drawing uses. Only ever set
+   * together with {@link PlanNode.legend}; absent unless written.
+   */
+  legendAll?: boolean;
   /**
    * `notes "…" ["…" …]` — the sheet's general NOTES, one entry per string in source
    * order (repeated statements append). Drawn as a numbered NOTES table in the sheet's

@@ -129,26 +129,26 @@ const BASELINE: [string, string, string][] = [
     "examples/classroom-block.arch",
   ],
   [
-    "6a8b78ce84d10bea939f48f431d16e127cb95b982f473d33072889e110ff4788",
+    "2a9eaea40616d99a71edc74ac5e3c5c4fce7409215299aa28ef2b06bf88cd5b7", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6a8b78ce)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was c23e64a1)
     "7b3e95106ff67570b2ab399073f9b4857a497b397b93b0dbab769f560b753571",
     "examples/clinic.arch",
   ],
   [
-    "cc77f2308915b861e69945ba1f2775b40e69bb263065f474a9ff3b64479aaccf", // CV11-examples (was d669e11a): example source edited (hob landings added)
+    "e9cd949298b818eb91313d283d80691e1f6d9fda4fd8250af0737e126794bb1a", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was cc77f230); CV11-examples (was d669e11a): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 492b9b4b)
-    "dda14082af2048a5dac96b251dfb23e50c82677fb52b42531daa377a2ddd17ac", // CV11-examples (was e8a6df55): example source edited (hob landings added)
+    "e11061ea81b16b37b1b85eeae29b9f36ec2f678b7b58f93de10aae54a381c669", // SR7.34 review m1: the example's stale legend comment reworded at the same length (only rows hashing its source move) (was dda14082); CV11-examples (was e8a6df55): example source edited (hob landings added)
     "examples/corner-cafe.arch",
   ],
   [
-    "a9d47a7c0d72bf9badb12ae3785c79f4575b017b3d7f4d0f3bf2c2466600617c", // SR7.1 (was 09f3d352; chains stand off the building, not the ground); SR7.37 (was b55fd23f; label mask); CV11-examples (was 50c9cc31): example source edited (hob landings added)
+    "c109a8813e7e7f772baa12a0873ca9e3cd961439e1c78a62fa5fffb1ec2c9d22", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was a9d47a7c); SR7.1 (was 09f3d352; chains stand off the building, not the ground); SR7.37 (was b55fd23f; label mask); CV11-examples (was 50c9cc31): example source edited (hob landings added)
     // CO.1: the parse holds the `size` clause the example now writes; without them, offsets mapped back, it is the parse pinned here (was d98a3db2)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was e466b6cb)
     "08675f4d96508ad7269e8e80ff00365dbe4b00d6256b71233dca3010f2c2a48d", // CV11-examples (was 5dc7f53b): example source edited (hob landings added)
     "examples/courtyard-family.arch",
   ],
   [
-    "127d39a345a7344c901ca9649b9daed29e8290751e0fa923a500d1cb4a467b91", // CV13 (was 0f6dddac): example source edited (chairs added); CV11-examples (was 3ce3c72f): example source edited (hob landings added)
+    "764dd817c315d3a0907d6b7c66d64dafcca0cc24e1cdadac424b772a359ce197", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 127d39a3); CV13 (was 0f6dddac): example source edited (chairs added); CV11-examples (was 3ce3c72f): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 25a92395)
     "9fc57f410cca8885082d4d70fe41521eda88e6b3d36b3c76fe7cb016c5da69aa", // CV13 (was c6d8fe29): example source edited (chairs added); CV11-examples (was 689a6f05): example source edited (hob landings added)
     "examples/courtyard-house.arch",
@@ -166,7 +166,7 @@ const BASELINE: [string, string, string][] = [
     "examples/gallery-l.arch",
   ],
   [
-    "1af2b2ca2e4e3faef03df9d8fd4c3882cc82f1b46fefad0a878233bcc81d9430", // SR7.2: level 2 draws only a balcony, no ground, so it drops the lot line and its frame (was 25228625); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 7681bbd2); SR7.1 (was 938af5fd; chains stand off the building, not the ground); SR7.37 (was 9ce80944; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added)
+    "562281bd88fe4d450d1af6b72e1d707c0c01a4c1a7cc3ab255b53e571d7db4ae", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 1af2b2ca); SR7.2: level 2 draws only a balcony, no ground, so it drops the lot line and its frame (was 25228625); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 7681bbd2); SR7.1 (was 938af5fd; chains stand off the building, not the ground); SR7.37 (was 9ce80944; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added)
     // CO.1: the parse holds the 2 `size` clauses the example now writes; without them, offsets mapped back, it is the parse pinned here (was c7dbe7c1)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 93f0b4a6)
     "3ee63feb9c3e71ac82e968aba09f612b055c38441cfeda5635e60908d0578117", // plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 86204dd1); CV14: example source edited (stairwell void added) (was 26740b1a); CV11-examples (was 619ba022): example source edited (hob landings added)
@@ -185,7 +185,7 @@ const BASELINE: [string, string, string][] = [
     "examples/hexagon-pavilion.arch",
   ],
   [
-    "6f3c8e3876ce8fb8aa41bb114a20f4e662cffdac1c34c7a1f70e43591c6d0c0a", // SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added)
+    "55ff1b97543bd6e24eeea8968c49ffac8958bdcf9631f879d310cb993c23ffcf", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f3c8e38); SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added)
     // CO.1: the parse holds the 3 `size` clauses the example now writes; without them, offsets mapped back, it is the parse pinned here (was db3a5d1e)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 664292dc)
     "95c0d952005712d083c9fc67be31b4b8779b203df4c9a368f6a7791a6a64c24b", // CV14: example source edited (stairwell void added) (was b122bb73); CV11-examples (was 4b224a4d): example source edited (hob landings added)
@@ -224,15 +224,15 @@ const BASELINE: [string, string, string][] = [
     "examples/lib/furniture.arch",
   ],
   [
-    "88817f60ca7b1d8e04dc9e4c9e79af9db3cc464df8c64fe645e0a51c1df71757", // CV11-examples (was aa107b1b): example source edited (hob landings added)
+    "1715ba3d752193969f90fa80889c1096dfdd2867041ce8938cfdcfb77e85f601", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 88817f60); CV11-examples (was aa107b1b): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 2656d94d)
-    "f36e34c0a6b36d0452bf5b768b695dd0a641adc9e96b4056999005353f750e32", // CV11-examples (was 6e737b91): example source edited (hob landings added)
+    "e0476630a7680b60699ca3b0e737522a902b0796ab00a82ab371af36d947c67e", // SR7.34 review m1: the example's stale legend comment reworded at the same length (only rows hashing its source move) (was f36e34c0); CV11-examples (was 6e737b91): example source edited (hob landings added)
     "examples/library.arch",
   ],
   [
-    "b3d629675b1a43d4d1113f10b38e732d0b826fdb2b019fcf14ac4b166abd435d",
+    "1c5101454d0b44dd5f7e6ca1ce948dafb90d31924dfd0cb4ba90ca69f5872f50", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was b3d62967)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was b5bbeb04)
-    "ebd76a681ea6814fa5434be13bc86c2ed2baba383326c4907a404790534b4b3a",
+    "917d7aeeecb35659180ba31171f2b964923399249474abfcd2c28d63428ef96a", // SR7.34 review m1: the example's stale legend comment reworded at the same length (only rows hashing its source move) (was ebd76a68)
     "examples/materials.arch",
   ],
   [
@@ -276,7 +276,7 @@ const BASELINE: [string, string, string][] = [
     "examples/relational.arch",
   ],
   [
-    "1f173b8277fed8f11e5390ffa1cddb826d4bf453387c5fa4353be29dcc4f83f4", // SR7.32 (was b73fe28b); SR.15 (was 5fd914bb); CV13 (was f0f4a5aa): example source edited (chairs added); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
+    "b0917a9c19d4c5348e8e6cd3186dd8a5313a6ad2106de487e2b0141dda88da0f", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 1f173b82); SR7.32 (was b73fe28b); SR.15 (was 5fd914bb); CV13 (was f0f4a5aa): example source edited (chairs added); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
     // CO.1: the parse holds the `size` clause the example now writes; without them, offsets mapped back, it is the parse pinned here (was 32255022)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was efcd3520)
     "bf8c7fdee62029cb6ff7d6d04f89ce56b2baea64bd74359ae2f83f8a0b34f235", // SR7.32 (was da465ad0): example header comment reworded at the same byte length, the AST digest only; CV13 (was a6ed253f): example source edited (chairs added); CV11-examples (was 4a222c2f): example source edited (hob landings added)
@@ -306,47 +306,47 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/courtyard-home.arch",
   ],
   [
-    "0912d24a320958981841bab5fc1668259979df1ebc2f634bedd39aa17f8e4ed4", // SR7.37 (was 0dbfd664; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "df64c6e5900405d303cd30cd9c6f78f745dcbb950b94ce579398a79a140f6e9a", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 0912d24a); SR7.37 (was 0dbfd664; tag fill and label mask); SR2: new showcase file, measured on this tree
     "4c7b19f6abc96831f944904ccfd2aaf6ed24bc2f8e2de359f01958f5d3027bdd",
     "examples/showcase/drafting-sheets.arch",
   ],
   [
-    "a8561e094897c9777dd07e6c7f153883e1dd2916f7cc2b701363df2c4b747e4e", // SR7.37 (was 972da9f1; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "9b01af9b34e16fe3cff9245bad80fdac7603461b6606cf42a9b7b23c429d4a70", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was a8561e09); SR7.37 (was 972da9f1; tag fill and label mask); SR2: new showcase file, measured on this tree
     "7139da35a5a2980e4f232132aaec797ec6d9054c81f6f3d107f9295be674977f",
     "examples/showcase/drafting-sheets.blueprint.arch",
   ],
   [
-    "a4beca2a8ee2a9c2c2cd91864ba44289af226c708cddae9df1970b3787a85f84", // SR7.37 (was 14904264; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "5437aee8f3f42a299db390efa5a1442f1edb2ebe49c42c07bf0edee5c2bff621", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was a4beca2a); SR7.37 (was 14904264; tag fill and label mask); SR2: new showcase file, measured on this tree
     "1ced7feef940c36a6ce927ead39c9cefc9d1271601a7484e0e0bd2e9ad536ff4",
     "examples/showcase/drafting-sheets.dark.arch",
   ],
   [
-    "196e86dfb478d9327efd4a8c61d26973b88d1df5dfc8b55539dfdfafab516068", // SR7.37 (was a6150940; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "a5f4d0e3cdf33282d391ad8180f475232ecac904a1156bd52979d3865b386588", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 196e86df); SR7.37 (was a6150940; tag fill and label mask); SR2: new showcase file, measured on this tree
     "f7ae3734a6d7cc0fc86f26fd047ee3e6c50903c859f09863821b34cc11a0eef5",
     "examples/showcase/drafting-sheets.materials.arch",
   ],
   [
-    "35af4f7fd1217a03800f9bded2a3c4559d368fe50d2c2ac1be2ff293dffc2a67", // SR7.37 (was 6b5cc3a2; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "ff15286a1ead0bff94b87f116e99d967ab7aec0f418f416bac5d11f6554f380e", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 35af4f7f); SR7.37 (was 6b5cc3a2; tag fill and label mask); SR2: new showcase file, measured on this tree
     "7add3a407d766f6c294c0377ce1feae2c16bbef0be7afabae473b9da702e95e1",
     "examples/showcase/drafting-sheets.mono.arch",
   ],
   [
-    "9ade50cb3a519ef5439bc9d8c044a99fda33620db1b140fe33550b32ba12b6bc", // SR7.37 (was 77b7a1fb; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "4b7fa2abec4b4ce0532da70e378c7e3e7ab5daf13e9d815d20bfca4c7cb674cf", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 9ade50cb); SR7.37 (was 77b7a1fb; tag fill and label mask); SR2: new showcase file, measured on this tree
     "df823c014dc88a67d491673eccde9d041db90da7970cdfd20367e233baf85b87",
     "examples/showcase/drafting-sheets.presentation.arch",
   ],
   [
-    "1f4fbb096d25b5a89dcb3d8df0bc41c10a0965378cc104735aba8457e0d612b3", // SR7.37 (was 07fde798; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "54c46efe393a3b306627411c11e9c87c6b1a61ae963f4653f8e93240f4e03630", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 1f4fbb09); SR7.37 (was 07fde798; tag fill and label mask); SR2: new showcase file, measured on this tree
     "9e2cf1d284f40e5420f52008006824b21e6d666224094c08249c7eeff5ad229e",
     "examples/showcase/drafting-sheets.rendered.arch",
   ],
   [
-    "72136a1e8d8fd67685a2d3c4fb64e4922915ab3168f0c63cbd08fc7e70604a73", // SR7.37 (was 59bf4eba; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "ec3a44180861d5b02721b75487d63a2507e7b2b1e0079ea2039f631fb1bd0d51", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 72136a1e); SR7.37 (was 59bf4eba; tag fill and label mask); SR2: new showcase file, measured on this tree
     "d2059018af43a92d451b6ee3a7c608c4b1297ee6f8141c9b13cc450f1ee314a2",
     "examples/showcase/drafting-sheets.theme-from.arch",
   ],
   [
-    "dba31cd37dce0a295e6f26ad8b4cd12e44dc080103a2cec1b3709f6b4e03b1a7", // SR7.37 (was 54a22336; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "94a608bcac3ff57245bc4d84aa16470f352eab1a772617e888e595bf5e596be6", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was dba31cd3); SR7.37 (was 54a22336; tag fill and label mask); SR2: new showcase file, measured on this tree
     "d5b2ae9290174f450c29ed66b92ef4bcc5296dc6f18dae443f34dca2faad99ef",
     "examples/showcase/drafting-sheets.theme-override.arch",
   ],
@@ -361,7 +361,7 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/garden-cottage.arch",
   ],
   [
-    "9a0362f33bf5a23775cb3d7ae32a7bad259920475c7c9580aa5b4001c292366c", // SR7.1 (was 2d2ec221; chains stand off the building, not the ground); SR7.37 (was f71aacc2; label mask); CV13 (was 54adc1b8): example source edited (chairs added)
+    "8598636c5a7b9ddccfe950cdd9592ec9f39b62453b444c48cc5720c456a17d84", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 9a0362f3); SR7.1 (was 2d2ec221; chains stand off the building, not the ground); SR7.37 (was f71aacc2; label mask); CV13 (was 54adc1b8): example source edited (chairs added)
     // CO.1: the parse holds the `size` clause the example now writes; without them, offsets mapped back, it is the parse pinned here (was 03e2e2c2)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was d73f013d)
     "1346c2334dd24fb9b877654d4ae907f0abf9cb8a3d0c52d2dd4d74d5c83d3801", // CV13 (was ad0129d5): example source edited (chairs added)
@@ -403,7 +403,7 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/library-pavilion.arch",
   ],
   [
-    "2021a6aa33f37be18c3b2e8ed6934d971b041a026d436ae7334de44b4e775898", // SR7.32 (was ef2b5e8a; re-taken in review: the in-line infill drawn its own length); SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree
+    "77bcc19216450917ff571323146f81e0ba2f48bd104340d74e1f7f270c875bb0", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 2021a6aa); SR7.32 (was ef2b5e8a; re-taken in review: the in-line infill drawn its own length); SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree
     "222ed7841bdfb2c8b38e7b8b84441bcca7c4fa95a222731c62860e60ae8a25d9", // SR7.32 (was c974441e)
     "examples/showcase/renovation.arch",
   ],

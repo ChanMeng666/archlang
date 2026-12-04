@@ -77,10 +77,15 @@ suite("finish law 5 — a sheet finish wrote holds the drawing", () => {
     }, 120000);
 
   // Since fix/examples-sound (2026-10-27) no shipped example overflows as authored, so the
-  // overflowing half is exercised on `materials` as it was: its old A3 sheet put back.
+  // overflowing half is exercised on `materials` as it was: its old A3 sheet put back, with the
+  // legend it then drew. Since SR7.34 a plain `legend` lists no fixture, and with that shorter
+  // legend the A3 holds the drawing; `legend all` is the old one.
   it("the overflowing half: materials on its old A3 is reported, then reissued to fit", () => {
     expect(NAMES.filter((n) => overflows(srcOf(n)).length > 0)).toEqual([]);
-    const asWas = srcOf("materials").replace("  paper A2 landscape", "  paper A3 landscape");
+    const asWas = srcOf("materials")
+      .replace("  paper A2 landscape", "  paper A3 landscape")
+      .replace(/^ {2}legend$/m, "  legend all");
+    expect(asWas).toContain("\n  legend all\n");
     expect(asWas).not.toBe(srcOf("materials"));
     expect(overflows(asWas).length).toBeGreaterThan(0);
     const kept = finish(asWas, { world });

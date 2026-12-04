@@ -2113,6 +2113,26 @@
  * example fence of `docs/error-codes.md` (its hint reworded), which no digest pins. Each row was then
  * re-pinned to the branch's digest, and the K1 table re-taken by its generator.
  *
+ * ## SR7.34: a plain `legend` lists no fixture symbol — drawing, and the sheet-fit verdicts (SR-D10)
+ *
+ * A plain `legend` lists the hatches, the wall status rows and the window kinds; `legend all` keeps the
+ * fixture rows, byte-identical to the old `legend` (`test/legend-all-byte-identity.test.ts`). The shorter
+ * table moves the SVG (and DXF) of every plan that writes `legend` and places a piece with a symbol.
+ * `npm run digest:preview` on the branch merged with main `9db74100` moved 346 rows in 25 files (84
+ * distinct digests), `keep`'s weak-law table 10 rows and the work-count table's `drawUnits` on nine
+ * examples, every row a plan that writes `legend`. With the card's twelve `src/` files put back to main,
+ * all 346 rows return to their old digests and both tables to main's. A per-payload sweep of 1,185 corpus
+ * plans (every `.arch` file and `arch` fence of the repository) moved the SVG of 38, `lint()` (both
+ * profiles) of none, and `describe()` and `compile().diagnostics` of one:
+ * `test/recovery-corpus/materials.arch`, the frozen copy of an older `materials` on `paper A3 landscape`
+ * at `1:50`. Its fixture rows had made the table band deep enough that the building overflowed the
+ * drawing area; with the plain legend it fits, so its `sheet.fits` turns true, `sheet.drawing_fits` drops
+ * and its `W_SCALE_OVERFLOW` (the "one deliberate warning" its header comment still describes) is gone.
+ * The sheet-fit verdicts measure what the sheet draws, and owner ruling SR-D10 (2026-12-05;
+ * `docs/agents/iron-laws.md`) lets a drawing change move them, as the drafting-layer lint rules may. The
+ * recovery corpus is never edited (`test/parser-recovery-metric.test.ts`), so its header stays as frozen;
+ * no digest pins that file.
+ *
  * ## SR7.37: a label knocks its floor or ground hatch out; an opening tag is filled — drawing only
  *
  * Two changes, both in what is drawn. (1) A floor-pass hatch (a room's `floor` pattern, an `outdoor`
@@ -2194,21 +2214,21 @@ export const BASELINE: [string, string][] = [
   ["attached", "ab37b9000bd5ca7cf5f6940241f6b6945e338b207756773a2a9712a525100d72"],
   ["bungalow", "92c55f5e21bef163554462a7590908ef3d26f34a85ad53c26d778de30f3c60b2"], // PS2.11e, see header; CV13 (was ee5c6944): example source edited (chairs added); CV11-examples (was 4fd27a7c): example source edited (hob landings added)
   ["classroom-block", "e2d2d19e7b4d5fe1a52782a59ea7481d6a9d4c8dc5d547777d46aae77ec3629f"], // SR7.37 (was 825ebce1; tag fill); SR.15 (was aabc5d76); added with the example, re-measured for net area, see header; PS2.11e, see header
-  ["clinic", "7be33f5b382e3a66a633b99ab9da9c1c3ddc9852f03a528504d9efba3d2a0404"], // SR.15 (was 4da5fef9)
-  ["corner-cafe", "cbe4ffdc02d8d3a98504018710df9b8116d973b9cb40f40c05cdf723f250fa5c"], // added with the example, re-measured for net area, see header; #367, see test/byte-identity-baseline.ts; CV11-examples (was b95b03d2): example source edited (hob landings added)
-  ["courtyard-family", "68a3d13ace1d75f4ee1d5a9d9dfed00e0db0131e500df236ab7b60de9d165d5a"], // SR7.1 (was 125b20a2; chains stand off the building, not the ground); SR7.37 (was 1b3c5eba; label mask); added with the example (RM8.5), see header; CV11-examples (was d51fc40b): example source edited (hob landings added)
-  ["courtyard-house", "15e2bfb087aea84b92a41a280c1b4788de56570647f07068f6a2b0e5611da691"], // re-measured for PS2.4, see header; PS2.11e, see header; CV13 (was b9cd8746): example source edited (chairs added); CV11-examples (was 5bdb37b5): example source edited (hob landings added)
+  ["clinic", "8eabaea85c05a948f9ca88c8b7282a9934fb0fec26d0ad97827c24ec4b0bc241"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 7be33f5b); SR.15 (was 4da5fef9)
+  ["corner-cafe", "774f40945565be5d3e635418dfb9a3d355d92a31d9b3c3a77f83321aad0a4c3b"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was cbe4ffdc); added with the example, re-measured for net area, see header; #367, see test/byte-identity-baseline.ts; CV11-examples (was b95b03d2): example source edited (hob landings added)
+  ["courtyard-family", "b72ef0835940358a45f5fe606c036dc402110bd5cdbf74c5cd7dac050355d738"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 68a3d13a); SR7.1 (was 125b20a2; chains stand off the building, not the ground); SR7.37 (was 1b3c5eba; label mask); added with the example (RM8.5), see header; CV11-examples (was d51fc40b): example source edited (hob landings added)
+  ["courtyard-house", "232671e55ace1238609b512912e2e3553225570d1ebe3f15471fd5e4fcc32487"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 15e2bfb0); re-measured for PS2.4, see header; PS2.11e, see header; CV13 (was b9cd8746): example source edited (chairs added); CV11-examples (was 5bdb37b5): example source edited (hob landings added)
   ["furnished-flat", "5417f38afd929ffa2a8105bc6734f10d18025def82944a4c8616b2e728513c04"], // PS2.11e, see header; CV11-examples (was 52b8bee1): example source edited (hob landings added)
   ["gallery-l", "7ac8620f4d47923ca075d1e1affb925326e50f520a71bb7b2cb2107375b4816d"], // PS2.10 dim fixed, see header; PS2.11e, see header
-  ["garden-house", "f92cea9fb6ff4d5bd8af31ed7238a29613bee6c40207dfa4f26e5939ae20dde9"], // SR7.2: level 2 draws only a balcony, no ground, so it drops the lot line and its frame (was 4da33d7d); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was cf804d5a); SR7.1 (was 115bb1a2; chains stand off the building, not the ground); SR7.37 (was 750dce03; label mask); re-measured, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was b364b3a1); CV11-examples (was dc284c37): example source edited (hob landings added)
+  ["garden-house", "bb2b6f6654e104273cf4eafd24eef3ffe8c7cb298e68ec6c738875145ba0b298"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was f92cea9f); SR7.2: level 2 draws only a balcony, no ground, so it drops the lot line and its frame (was 4da33d7d); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was cf804d5a); SR7.1 (was 115bb1a2; chains stand off the building, not the ground); SR7.37 (was 750dce03; label mask); re-measured, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was b364b3a1); CV11-examples (was dc284c37): example source edited (hob landings added)
   ["garden-loft", "9c1fbeab5c85d45ab2c84fc81826cee281a6c51103d2934ba8e9eb425ef64800"], // PS2.11e, see header; CV13 (was 18475d2c): example source edited (chairs added); CV11-examples (was 823ca475): example source edited (hob landings added)
   ["hexagon-pavilion", "29348219f7714f3551c3bf2ef6ea312983f67a491be0094f96eeb4f4e86303f8"], // CV13 (was c9feff36): example source edited (chairs added); ARC-W1, see header
-  ["hillside-villa", "870533b6c40019cc3f3cc823971ce85c0c877234529c504d8d90c5fbb8bcc9b6"], // SR7.1 (was de7fa287; chains stand off the building, not the ground); SR7.37 (was b8c911bb; label mask); re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 38fbb6c9); ARC-W1, see header; CV11-examples (was 6fddbc9d): example source edited (hob landings added)
+  ["hillside-villa", "8a4f4f27b71e59ace77fac561f7aae19008157f354ad15dea215405c5eb940e2"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 870533b6); SR7.1 (was de7fa287; chains stand off the building, not the ground); SR7.37 (was b8c911bb; label mask); re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 38fbb6c9); ARC-W1, see header; CV11-examples (was 6fddbc9d): example source edited (hob landings added)
   ["imports", "1dd3e2a269e9d8327022a519ae134984a2a15b3f09cf2ca12494a2cdba1c874d"], // CV11-examples (was 1de644a1): example source edited (hob landings added)
   ["knob-flat", "d180d4c657a402dd09e5f9233967212219b4676e6f22ed03cd117e17ff1e7226"], // added with the example, see header; CV11-examples (was a99858f7): example source edited (hob landings added)
   ["laneway-house", "50a5c5f01c9a51932d89e66b56ca4d66e59ede9367bff3c3aaeda274f6934f1a"], // PS2.11e, see header; CV13 (was 8ede769d): example source edited (chairs added); CV11-examples (was eb03b3f2): example source edited (hob landings added)
-  ["library", "bae79f2f2b8e06f5b21c84053b55555a76da00a23108ca1ff35d25b98e0b2e86"], // SR.15 (was 0da11bfe); PS2.11e, see header; ARC-W1, see header; CV11-examples (was 7e12451d): example source edited (hob landings added)
-  ["materials", "26e7ea4574248ccd8f73e34cf1bfb68501eee154cbacafbfff4b861a68eed0af"],
+  ["library", "da04838e8c322b10da1abfe849fe1fe47f11baadae2f6fa689724fe9ee2d52e8"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was bae79f2f); SR.15 (was 0da11bfe); PS2.11e, see header; ARC-W1, see header; CV11-examples (was 7e12451d): example source edited (hob landings added)
+  ["materials", "d04cdf2a6a7557f2df4c15b0567ed684ffcccf44a11b748a36f28f7ecc6a581a"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 26e7ea45)
   ["museum-wing", "9cd492d6f597fc12e2c403466488e66a36b09f035bef9a9eb4bcea1fc164d9ff"],
   ["museum-wings", "951c488f6407e4508660a0d256034f27a0705ae2737f2b61695f4a7668dc4e7b"], // re-measured, see header; PS2.11e, see header
   ["museum", "e62aeec536defd232b4850e2f12b8acc6a37aa4b81830459aa75651560e8e5f2"], // PS2.11e, see header; PS2.74 source edit, see header
@@ -2216,7 +2236,7 @@ export const BASELINE: [string, string][] = [
   ["parametric", "71a3a25418add312c9e75fbc196fed30666f88f4c3a6be27d2020949baa76105"],
   ["practice-office", "c062153172e8bb358ff32ec5d50014985ee5aab365d96aa5db001bd8fc733087"], // SR7.37 (was 385f1b8e; tag fill); SR.15 (was c146a7f2); added with the example, re-measured for net area, see header; PS2.11e, see header; PS2.74 source edit, see header; CV11-examples (was 2932ece4): example source edited (hob landings added)
   ["relational", "d498da518d8fd701f3b0d679297f0871dd4b94dfe60853495e6fca3366d10f5b"], // re-measured for PS2.4, see header; PS3.6 source rewrite, see header; PS2.11e, see header; `centreline_at`, see header; CV11-examples (was e159c877): example source edited (hob landings added)
-  ["remodel", "15010f392ebe391ccef7da552f632a74d8cb31ac3031a3e39fbf39923c2b2671"], // SR7.32 (was febbfe40); SR.15 (was f76c772b); added with the example, see header; `centreline_at`, see header; CV13 (was ac397a1a): example source edited (chairs added); CV11-examples (was 0347857e): example source edited (hob landings added)
+  ["remodel", "a47119ef04256267b545889904825be346b09f07158d2de7090f4b4d94150e30"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 15010f39); SR7.32 (was febbfe40); SR.15 (was f76c772b); added with the example, see header; `centreline_at`, see header; CV13 (was ac397a1a): example source edited (chairs added); CV11-examples (was 0347857e): example source edited (hob landings added)
   ["sheet-notes", "be47513b51ef26b318b1778a5077676974228f68cbb36709d01b3574441bc954"], // SR7.37 (was 3178042f; tag fill); re-measured, see header
   ["studio", "2b2bd28cebf7ba08012041cb3dabd1976cf9c01355f43dc46ff94aa8cb4a0b05"], // PS2.11e, see header; CV11-examples (was c1b79a49): example source edited (hob landings added)
   ["terrace-row", "91d19e70016635420e64d28446585c1155fea16774c850f973c924fdf2f61dff"], // re-measured, see header; CV08 (was ec839a41): example source edited (sofa turned to face the room); CV11-examples (was 1a7bbcde): example source edited (hob landings added)

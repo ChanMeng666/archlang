@@ -591,8 +591,8 @@ any zoom.
 
 The sheet is the other half. `schedule rooms` and `legend` fill the margin and are **fully
 derived**, nothing to configure: the legend lists one row per wall hatch material actually
-used and one per placed fixture category that has a plan symbol, and the schedule's rows and
-total are the same numbers `archlang describe --json` reports. At the foot of the file,
+used (the fixtures' symbols read unaided; `legend all` lists them too), and the schedule's rows
+and total are the same numbers `archlang describe --json` reports. At the foot of the file,
 `dim radius <wallId> segment <n>` and `dim diameter <roomId>` take both geometry and text
 from the element they name, so R8000 and the centre are never retyped.
 
@@ -683,8 +683,8 @@ room by a 1200 mm leaf, staff reach the kitchen only through the servery, a case
 customer WC opens off its own lobby rather than the dining room, and a goods door on
 the east wall opens onto the kitchen alone. The nine two-tops are a pair of nested `for`
 loops over the catalogue `table` and `chair`, and the kitchen line (sink, stove, fridge) is
-`against wall` so each piece derives its own footprint. `legend` lists the fixture categories
-actually placed. Clean under both lint profiles.
+`against wall` so each piece derives its own footprint. `legend` lists the wall hatch it draws
+(`legend all` would add the fixture categories placed). Clean under both lint profiles.
 
 <ArchLive :src="EXAMPLES['corner-cafe']" page="corner-cafe" :rows="30" />
 
@@ -861,8 +861,8 @@ partition draws 2 mm wide and a 300 mm facade 6 mm; halve that to 1:100 and they
 and 3 mm — the walls still look right and the hatch inside them is gone. A material sampler
 has to be issued at a scale where the poché survives, so the scale is written down rather
 than left to the auto-fit. The `legend` beside it is derived: one swatch per material
-actually used and one per fixture category actually placed, growing a row on its own if you
-add a seventh.
+actually used, growing a row on its own if you add a seventh (`legend all` would also list the
+fixture categories placed).
 
 <ArchLive :src="EXAMPLES['materials']" page="materials" :rows="30" />
 
