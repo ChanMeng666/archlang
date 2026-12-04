@@ -10,7 +10,7 @@
 | 展示集 `examples/showcase/` 的 13 个方案 | 已写完并进仓库：/examples、playground、覆盖测试（SR2，#1123） |
 | 展示集的 3D 资源 | 13 个方案都有海报、平面 PNG、GLB（#1125、#1128、#1130） |
 | 两个方案的展示限制 | 都已解除：`library-pavilion` 有 3D（SR8.1，#1130），`kit-of-parts` 能在 playground 打开（SR8.2，#1131） |
-| §4a 的产品问题卡 | 已修：SR7.1、SR7.2、SR7.8、SR7.27–SR7.29、SR7.32、SR7.34、SR7.35、SR7.37、SR7.38、SR7.41、SR7.54（见 §2） |
+| §4a 的产品问题卡 | 已修：SR7.1、SR7.2、SR7.8、SR7.27–SR7.29、SR7.4、SR7.32、SR7.34、SR7.35、SR7.37、SR7.38、SR7.41、SR7.54（见 §2） |
 | 公开页面换成新方案（SR4） | 没开始 |
 | 展示仓库 `archlang-showcase`（SR5） | 没开始 |
 | 两个站逐页检查（SR6） | 没开始 |
@@ -34,6 +34,7 @@
 | #1135 | SR7.37 | 地面图案在文字下留白（逐图案的 `<mask>`，id 按图区分，有数量上限）；门窗编号气泡填底色；SR-D9 |
 | #1136 | SR7.32 | `status new` 的墙画成实心；方形 T 接头由贯通的墙拥有；DXF 保留材料填充 |
 | #1138 | SR7.1、SR7.38 | `dims auto` 的尺寸链贴着建筑，不再按室外地面外移；`walls` 模式每个立面一条链；没有链的立面上墙厚写在墙外 |
+| #1149 | SR7.4 | 新的目录标记 `low`（bench、radiator、sideboard、console_table、dresser，3D 高度都低于挂墙电视下沿 940 mm，由 3D 包的守卫测试核对）：挂墙 `tv` 在这些矮件上方不再报 `W_FURNITURE_OVERLAP`；`tv` 在 `tv_unit` 上方仍报，提示柜子已画了电视；`repair` 的挪动与 lint 用同一个判断（`collidesInPlan`），不再把沙发推离地毯 |
 | #1145 | SR7.34、SR-D10 | 普通 `legend` 只列地面与墙的填充、拆除与新建墙、窗的种类与推拉玻璃门，家具不进；`legend all` 保留原来的全部行（逐字节律 `test/legend-all-byte-identity.test.ts`）；`finish` 只在图例有行可画时才加 `legend`；铁律加 SR-D10 的图纸适配例外 |
 | #1141 | SR7.2 | 场地红线只画在画地面的楼层（有 `fence` 或除 `balcony` 外的 `outdoor`）；没有这样的楼层时画在最低层。上层图纸不再有空的场地框；尺寸检查按本层画出的内容量 |
 
@@ -41,13 +42,15 @@
 
 ## 3. 剩下的任务（按这个顺序）
 
-### 3.1 B 波剩下的一张 P1 卡
+### 3.1 B 波（已做完）
+
+SR7.2（#1141）、SR7.34（#1145）、SR7.4（#1149）都已合并。下面三条留作记录。
 
 SR7.2 已做（#1141）。纸张与比例仍是整套共用的，所以上层图纸的建筑四周仍有留白（框没了，页面没填满）；按本层另取图纸或比例归 RM9.34 的图纸排版。
 
 1. ~~**SR7.2 上层图纸的框。**~~ 已做（#1141）。 多层方案的上层（L2）图纸沿用底层的场地框，虚线框里什么都没有，页面六成空白。证据：`riverside-house` 的 L2 页。目标：上层图纸按本层的内容取框与版面（场地只在底层画，或上层只画建筑），不空出大片白。它是绘图改动：`describe()`/`lint()` 不能动（绘图层 lint 规则除外，要逐条说明错在方案还是渲染器），单层方案 SVG 逐字节不变。
 2. ~~**SR7.34 图例只列必要项。**~~ 已做（#1145）。 `legend` 把用到的每一种家具都列进去（约 40 行），占去半张图；改造图真正要讲的状态图例只占三行。证据：`renovation.arch`、`drafting-sheets`。先看 `legend` 现在列什么、语言有没有按类挑选的写法，再定：默认只列墙材料、状态、地面图案这类图面上要解释的符号，家具不进（或有显式选项才进）。改默认会动所有带 `legend` 的方案，逐条记理由。
-3. **SR7.4 电视与电视柜。** 挂墙的 `tv` 装在 `tv_unit` 上方，报 `W_FURNITURE_OVERLAP`，最常见的客厅布置过不了 lint。复现：`furniture tv_unit against r.left offset 2200 size 1800x450` 加 `furniture tv against r.left offset 2200 size 1400x100`。修法方向：挂墙件（`tv`、`wall_art`、`wall_ac` 等有"装在墙上、离地"的家族）与落地柜可以在平面上叠放；按 `new-lint-rule` 技能改规则，lint 的变化要有测试。
+3. ~~**SR7.4 电视与电视柜。**~~ 已做（#1149）。卡的原话不准：`tv_unit` 的符号自己就画了一台电视，复现里的 `tv` 叠在上面是真的画了两台，所以这一对仍然报警；修的是挂墙 `tv` 在矮柜上方。 挂墙的 `tv` 装在 `tv_unit` 上方，报 `W_FURNITURE_OVERLAP`，最常见的客厅布置过不了 lint。复现：`furniture tv_unit against r.left offset 2200 size 1800x450` 加 `furniture tv against r.left offset 2200 size 1400x100`。修法方向：挂墙件（`tv`、`wall_art`、`wall_ac` 等有"装在墙上、离地"的家族）与落地柜可以在平面上叠放；按 `new-lint-rule` 技能改规则，lint 的变化要有测试。
 
 ### 3.2 B 波之后，把展示集改回正常写法
 
