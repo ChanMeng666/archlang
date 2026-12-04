@@ -632,7 +632,12 @@ suite("the legend", () => {
     // `legend all` lists the sofa before the kinds; a plain `legend` lists no furniture (SR7.34).
     const src = plan(body, "  legend all\n");
     expect(rowsOf(src)).toEqual(["poche", "sofa", "casement window", "tilt window", "glazed_sliding door"]);
-    expect(rowsOf(plan(body, "  legend\n"))).toEqual(["poche", "casement window", "tilt window", "glazed_sliding door"]);
+    expect(rowsOf(plan(body, "  legend\n"))).toEqual([
+      "poche",
+      "casement window",
+      "tilt window",
+      "glazed_sliding door",
+    ]);
     expect(rowsOf(plan(`${ROOM}  window on r.top width 800\n`, "  legend\n"))).toEqual(["poche"]);
     expect(rowsOf(plan(`${ROOM}  door sliding on r.bottom at center width 2400\n`, "  legend\n"))).toEqual(["poche"]);
   });

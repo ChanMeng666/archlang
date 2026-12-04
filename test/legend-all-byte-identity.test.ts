@@ -18,7 +18,7 @@
  *   digest a line, measured on `main`. They compile here as they are and must reproduce it.
  *
  * The law was proved able to fail before it was trusted: the plain `legend` plans, compiled as they
- * are on this branch, move every one of the 31 rows.
+ * are on this branch, move every one of the 20 rows.
  *
  * A digest moving is a finding to explain before it is a diff to re-measure.
  */
@@ -51,27 +51,34 @@ const TWINS: [string, string][] = [
   ["fb50fcb4dad6a797c8a6c15af8799e952bae23e1ece7a9e4d463a0225a166c66", "examples/materials.arch"],
   ["c6676d5c892577411e6721013c9a6c5134b6b720c3d6ccde18f758882b32eab7", "examples/remodel.arch"],
   ["2474dadeb9b5c933b1a33f2f95c4a6ef681cdcc965f1e26fc3e3ba1f3cc22bf8", "examples/showcase/drafting-sheets.arch"],
-  ["cdb64ab1e28ed1558ff305662f44c58e9675b78caffa5bfc4dbdc938665e1978", "examples/showcase/drafting-sheets.blueprint.arch"],
+  [
+    "cdb64ab1e28ed1558ff305662f44c58e9675b78caffa5bfc4dbdc938665e1978",
+    "examples/showcase/drafting-sheets.blueprint.arch",
+  ],
   ["2f1164ecf1b12ab0bff3ea0eab248f27b96cacb20a17c405024d8bbbbd402e05", "examples/showcase/drafting-sheets.dark.arch"],
-  ["b041c7575dbea7c379a5378a35f864e26d26078a172b949286d21093b0bf680c", "examples/showcase/drafting-sheets.materials.arch"],
+  [
+    "b041c7575dbea7c379a5378a35f864e26d26078a172b949286d21093b0bf680c",
+    "examples/showcase/drafting-sheets.materials.arch",
+  ],
   ["3a0d2759e08302c64ce0ed051303a641cdfad2ba981fbb70595d7fa427c5af98", "examples/showcase/drafting-sheets.mono.arch"],
-  ["2df2fba3e704525a0ee1d027568926f939dd659e89d7339f4024866976bbb14d", "examples/showcase/drafting-sheets.presentation.arch"],
-  ["48da6f82c516dfc7071bb945be4327d44bccc0be9631ae479e8431a26ce96a0e", "examples/showcase/drafting-sheets.rendered.arch"],
-  ["3e2caf925a4e1a8cf9fe31fc2b5f60704ccffbb9459a6af91a6b4027e256c6da", "examples/showcase/drafting-sheets.theme-from.arch"],
-  ["2cfbe1a9c04875a86f6ace2d6508d010d2ab7cbc97cce6683be5152d23e877f6", "examples/showcase/drafting-sheets.theme-override.arch"],
+  [
+    "2df2fba3e704525a0ee1d027568926f939dd659e89d7339f4024866976bbb14d",
+    "examples/showcase/drafting-sheets.presentation.arch",
+  ],
+  [
+    "48da6f82c516dfc7071bb945be4327d44bccc0be9631ae479e8431a26ce96a0e",
+    "examples/showcase/drafting-sheets.rendered.arch",
+  ],
+  [
+    "3e2caf925a4e1a8cf9fe31fc2b5f60704ccffbb9459a6af91a6b4027e256c6da",
+    "examples/showcase/drafting-sheets.theme-from.arch",
+  ],
+  [
+    "2cfbe1a9c04875a86f6ace2d6508d010d2ab7cbc97cce6683be5152d23e877f6",
+    "examples/showcase/drafting-sheets.theme-override.arch",
+  ],
   ["dab3bd115d890700733c25b4a29855e80afde567232250f54f22a6eeef3c1269", "examples/showcase/garden-courtyard.arch"],
   ["3ba5f864c79faacd5b879183a25f6c341fd8f9b42f3716f31454897f0c3bb944", "examples/showcase/renovation.arch"],
-  ["0a13d273f55587d496139b48105be0b5763bc716fcdeb704a3cf0815e07382aa", "docs/gallery/bungalow.arch"],
-  ["3a8011588c32663c7f10d3c891eb24ebb909983f42094fb282453dab66d62d0c", "docs/gallery/courtyard.arch"],
-  ["7a530ca93a97bddc5784a343d189fde82a3124322419cb86c3708a005f4f36f0", "docs/gallery/family-house.arch"],
-  ["771fe69e3fe1416d79d00dc8f652b7436c1b29bb398f3a11f8c556dfa3eed345", "docs/gallery/family-of-four.arch"],
-  ["a89664b86dc73b6633035cb99c3d66c2e9dd60a73ac61004e5fec62c6f1ddaeb", "docs/gallery/l-shape.arch"],
-  ["3cb060c6985c26781c3e37581e738470a906c0597300246de1a2c0bdd8797432", "docs/gallery/narrow-plot.arch"],
-  ["b43050f87f6895a6e490da1c5949b54cb23013cc607b3a76e27e394fb1e46b1e", "docs/gallery/one-bed.arch"],
-  ["a659914c68691885eea67ca0b43ff173c1724ffd1de07def86d6aaa06c273b3e", "docs/gallery/revision.arch"],
-  ["556e3abf1a0fd00cc2399b5e7740453c347a65c2ce826c46b98c5245a5645cd0", "docs/gallery/studio.arch"],
-  ["753fe25d0348cd18922d7a6f5309781550f6ff039d6e9416f5a38b1d7e9fe169", "docs/gallery/two-bed.arch"],
-  ["63a68f558b7ae5cc1e762027bb959d4a0bfd0cad2df6bfc8327d526cf064b53e", "docs/gallery/two-storey.arch"],
 ];
 
 /** Measured at `9db74100`: the shipped plans that write no `legend` (47), one `name digest` line each. */

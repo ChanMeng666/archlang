@@ -594,7 +594,10 @@ describe("sheet tables — parsing", () => {
   it("leaves a statement that starts with `all` on the next line to that statement", () => {
     // A call of a component named `all`, and a reassignment of a binding named `all`.
     const call = parse(
-      shell("  legend\n  all()\n", "").replace('plan "P" {\n', 'plan "P" {\n  component all() { room id=r at (0,0) size 3000x3000 }\n'),
+      shell("  legend\n  all()\n", "").replace(
+        'plan "P" {\n',
+        'plan "P" {\n  component all() { room id=r at (0,0) size 3000x3000 }\n',
+      ),
     );
     expect(call.diagnostics).toEqual([]);
     expect(call.plan!.legendAll).toBeUndefined();

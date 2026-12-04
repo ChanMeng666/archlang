@@ -17,7 +17,10 @@ import type { World } from "../../src/world.js";
 
 /** What the law reads, handed in so an older tree can be measured. */
 export interface LegendLawApi {
-  compile(src: string, opts: Record<string, unknown>): { svg?: string; pages?: { svg: string }[]; diagnostics: unknown };
+  compile(
+    src: string,
+    opts: Record<string, unknown>,
+  ): { svg?: string; pages?: { svg: string }[]; diagnostics: unknown };
   describe(src: string, opts: Record<string, unknown>): unknown;
   lint(src: string, opts: Record<string, unknown>): unknown;
 }
@@ -88,15 +91,14 @@ function walk(dir: string, keep: (name: string) => boolean): string[] {
 }
 
 /**
- * The shipped plans: every `.arch` file of `examples/` (the showcase set included) and
- * `docs/gallery/`, in path order, named by their path from `root`.
+ * The shipped plans: every `.arch` file of `examples/` (the showcase set included), in path order,
+ * named by their path from `root`. The agent gallery's plans are no part of the pinned corpus
+ * (`test/agent-gallery.test.ts`), so no row reads them.
  */
 export function legendLawRows(root: string): LegendLawRow[] {
-  return ["examples", "docs/gallery"]
-    .flatMap((d) => walk(join(root, d), (n) => n.endsWith(".arch")))
-    .map((f) => ({
-      name: f.slice(root.length + 1).replace(/\\/g, "/"),
-      src: readFileSync(f, "utf8"),
-      dir: dirname(f),
-    }));
+  return walk(join(root, "examples"), (n) => n.endsWith(".arch")).map((f) => ({
+    name: f.slice(root.length + 1).replace(/\\/g, "/"),
+    src: readFileSync(f, "utf8"),
+    dir: dirname(f),
+  }));
 }
