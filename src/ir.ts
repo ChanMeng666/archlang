@@ -100,6 +100,7 @@ import { MAX_ELEMENTS, rootZoneFrame, Scope, expandScope, keepValueOf, stampProv
 import type { InstanceBody, KeepState } from "./ir/side-tables.js";
 import {
   ceilingOfIr,
+  datumElevationOfIr,
   datumTablesOfIr,
   droppedForErrorValueOfIr,
   instanceBodiesOfIr,
@@ -188,6 +189,7 @@ export { MAX_ELEMENTS, whileSpanKey } from "./ir/expand.js";
 export type { InstanceBody } from "./ir/side-tables.js";
 export {
   ceilingOf,
+  datumElevationOf,
   datumTablesOf,
   droppedForErrorValue,
   instanceBodiesOf,
@@ -580,6 +582,22 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       ceilingOfIr.set(l.ir, facts[i]!);
       for (const d of diags[i]!) l.diagnostics.push({ ...d, level: l.level });
     });
+  }
+
+  // The storeys' elevations from the plan's `datum level <n>` (BW11), now that every storey's height
+  // has resolved: the sum of the heights between the datum storey and this one, negative below it,
+  // added in the order `elevationOf` adds the lowest storeys' (so a datum on the lowest storey gives
+  // each storey's own `elevation` exactly). Recorded beside each IR for `describe()` alone; the
+  // storeys' own `elevation` (the 3D preview's) is not touched. Arithmetic only, so nothing is charged.
+  const datum = ast.datum;
+  if (!stopped && datum) {
+    const d = levels.findIndex((l) => l.level === datum.level);
+    if (d >= 0) {
+      const heights = levels.map((l) => l.ir.storeyHeight);
+      levels.forEach((l, k) => {
+        datumElevationOfIr.set(l.ir, k >= d ? elevationOf(heights.slice(d, k)) : -elevationOf(heights.slice(k, d)));
+      });
+    }
   }
 
   // The plan's `stacked` keeps, after the last storey (R12), on the same step counter: a crossing

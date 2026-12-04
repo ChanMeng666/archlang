@@ -1605,6 +1605,15 @@ export interface SiteNode {
   boundary?: ExprPoint[];
   /** Byte span of the `boundary` clause, for its two refusals. */
   boundarySpan?: Span;
+  /**
+   * `ground <mm>` (BW11) — one constant outdoor ground level, in mm relative to the datum
+   * storey's finished floor (up is positive, so a ground below ±0 is negative). A signed
+   * literal within ±{@link import("./datum.js").MAX_HEIGHT} (`E_GROUND_RANGE`). Reported on
+   * every storey's `describe().heights.ground`; it draws nothing.
+   */
+  ground?: number;
+  /** Byte span of the `ground` clause. */
+  groundSpan?: Span;
   line: number;
   /** Byte span of the whole `site { … }` block, for the site diagnostics. */
   span?: Span;
@@ -1685,6 +1694,15 @@ export interface PlanNode {
    * it, so an existing plan is byte-identical (nothing here draws or moves anything).
    */
   site?: SiteNode;
+  /**
+   * `datum level <n>` (BW11) — the storey whose finished floor is ±0: `describe().heights[].elevation`
+   * is measured from it, so the storeys below it report negative elevations. Absent unless written,
+   * and then the datum is the lowest storey, as it always was. The last one written wins, as for
+   * `height`; kept only when it names a declared `level` (`E_DATUM_LEVEL`). Like every height, it draws
+   * nothing, and the resolved storeys' own `elevation` (the 3D preview's) stays measured from the
+   * lowest floor.
+   */
+  datum?: { level: number; span: Span };
   /** `dims auto [overall|rooms|walls|all]` — synthesize dimension strings at render. */
   autoDims?: AutoDimsMode;
   /** `axes { x at … y at … }` — author-declared positioning axes (定位轴线). */

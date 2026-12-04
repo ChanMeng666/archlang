@@ -194,6 +194,8 @@
   "test/d4.test.ts": 0.8,
   "test/dataset-model-authoring.test.ts": 10.3,
   "test/dataset.test.ts": 20.2,
+  "test/datum-ground-byte-identity.test.ts": 11.2,
+  "test/datum-ground.test.ts": 6.2,
   "test/datum.test.ts": 1.1,
   "test/defect-corpus.test.ts": 5.3,
   "test/describe-centreline-at.test.ts": 1.3,

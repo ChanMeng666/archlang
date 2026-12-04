@@ -433,6 +433,17 @@ const POSITIVE: Snippet[] = [
     src: plan(`  let h = 3200\n  height h\n  room id=r1 at (0,0) size 4000x3000`),
   },
   {
+    keyword: "level",
+    // BW11: `datum level <n>`, taught on the `level` line; the upper storey is ±0, so the lower one
+    // reports a negative elevation.
+    note: "`datum level <n>` names a declared storey, beside the `level` blocks",
+    src: plan(
+      `  datum level 1
+  level 0 "Basement" { room id=r0 at (0,0) size 4000x3000 }
+  level 1 "Ground" { room id=r1 at (0,0) size 4000x3000 }`,
+    ),
+  },
+  {
     keyword: "accTitle",
     note: "plan-level accessible name",
     src: plan(`  accTitle "Studio"\n  room id=r1 at (0,0) size 4000x3000`),
@@ -573,6 +584,13 @@ const POSITIVE: Snippet[] = [
     src: plan(`  site { street north hemisphere south }\n  room id=r1 at (0,0) size 4000x3000`),
   },
   { keyword: "site", note: "street alone (hemisphere defaults)", src: plan(`  site { street west }`) },
+  {
+    keyword: "site",
+    // BW11: one constant outdoor ground level, relative to the datum, signed.
+    note: "`ground <mm>` below ±0",
+    src: plan(`  site { street south ground -450 }
+  room id=r1 at (0,0) size 4000x3000`),
+  },
   {
     keyword: "place",
     note: "as + at required; rotate and mirror",
@@ -762,6 +780,19 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "a `clear` on a multi-storey plan's `height` line (RM-D17): each storey writes its own",
     src: plan(`  height 3000 clear 2400\n  level 1 { room id=r1 at (0,0) size 4000x3000 }`),
+  },
+  {
+    code: "E_DATUM_LEVEL",
+    channel: "compile",
+    note: "a `datum level` that names no declared storey (BW11)",
+    src: plan(`  datum level 3
+  level 1 { room id=r1 at (0,0) size 4000x3000 }`),
+  },
+  {
+    code: "E_GROUND_RANGE",
+    channel: "compile",
+    note: "a site `ground` more than 100 m from the datum (BW11)",
+    src: plan(`  site { street south ground -450000 }`),
   },
   {
     code: "W_CLEAR_HEIGHT_MISMATCH",

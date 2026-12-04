@@ -120,6 +120,16 @@ spec 第 54 行补上方位角写法与 `northQuarterTurns` 的取整规则（�
 两者都只进 `describe().heights`，核心不画。这一张是 #1106 地形的第一步，也就是"常数地坪"；点高程与 TIN 是 BW15。
 门：字节恒等律。拼写已问过：gerontec 在 #1106 答“没有偏好，由你们定”，按设计稿的默认拼写做（见 §5 Q3 之后的答复）。
 
+*BW11 设计稿（随实现落库，协调者与代码一并审）：*
+1. **拼写与位置。** `datum level <n>`：计划级设置，与 `height` 同列，写在 `level` 块旁边；`<n>` 是整数，可为负，读法同 `level <n>` 的表头。`datum` 是上下文词（同 `sheet text`）：只有后面紧跟 `level` 和数字时才是语句，所以 `let datum = 1`、`room id=datum`、宏调用 `datum()` 照旧。写在 `level`、组件或控制块里时报 `E_PARSE`（"plan-level statement"）。`ground <mm>`：`site { … }` 块的第四个字段（与 `street`、`hemisphere`、`boundary` 同级，顺序不限），带符号的字面数，不收表达式（全计划只有一个，`let` 换不来什么；以后放宽为表达式是向上兼容的）。`site` 仍然必须写 `street`（`E_SITE_NO_STREET` 不变）。
+2. **datum 怎么移高程。** 内部的累加不变：每层的 `ResolvedPlan.elevation` 仍从最低层量起（3D 预览与 `--view` 读它，所以二者一字不动）。`describe().heights.elevation` 改为从 datum 层量起：datum 层为 `0`，往上为它与本层之间各层 `storey_height` 之和，往下为负的同一个和（`datum level 1` 时 `level 0` 报 `-storey_height(0)`）。求和顺序与 `elevationOf` 相同，所以 datum 写在最低层时每层的数与不写时逐字节相同。不新增 `datum` 键：报 `0` 的那一层就是 datum（层高恒正，唯一）。
+3. **符号约定。** 向上为正。`ground` 相对 datum 层的完成面，通常为负（`ground -450` 即室外地坪在 ±0 以下 450 mm）。
+4. **`ground` 每层报什么。** 每一层的 `heights` 块都报同一个 `ground`，紧跟 `elevation`。不报"本层高出地面多少"：那是 `elevation - ground`，消费者自己减。
+5. **与 `level 0`、地下室的关系。** 层号只是名字，datum 不看层号是否为 0：不写 `datum` 时 datum 仍是最低层（地下室也算），这就是今天的行为；要让首层为 ±0，写 `datum level 0`，地下室便报负高程。单层计划没有 `level` 块，它的唯一一层就是 datum，所以写 `datum` 报错（见 7）；`ground` 在单层计划里照常报。
+6. **不写时 `describe()` 的键。** 两者都不写：一个字节都不动（字节恒等律，`test/datum-ground-byte-identity.test.ts`）。写了其一：像 `slab`/`clear` 一样打开 `heights` 块（即使全计划没写任何 `height`），但不碰 `_heightsAuthored`，所以门窗的 `head`/`sill`、lint、Plan JSON 的 `storey_height` 与工程量都不变。`ground` 键只在写了时出现。图纸、`lint()`、3D 都不读这两个数。
+7. **错误。** `E_DATUM_LEVEL`：`datum level <n>` 指向计划没有声明的层（消息列出已有层号），或计划根本没有 `level` 块；span 落在整行 `datum level <n>` 上。`E_GROUND_RANGE`：`|ground|` 超过 100 m（`MAX_HEIGHT`，即 100 000 mm），span 落在 `ground <mm>` 子句上。两者都在解析阶段返回诊断，不抛出；和其他错误一样，编译停在修好之前。重复的 `datum level` 不报错，后写的生效，与 `height` 一致（`site` 是块，重复报 `E_SITE_DUP`；`datum` 是单行设置）。小数层号沿用 `level` 的解析错误。
+8. **其他表面。** `fmt` 把 `datum level <n>` 印在 `height` 之后、`north` 之前，把 `ground` 印在 `site` 块最后一行，二次格式化不变。Plan JSON 没有这两个字段：`dropped` 新增 `datum`（全计划一行，`text: "datum level <n>"`）与 `site ground`（`text: "ground <mm>"`）两类。语法 GBNF、`spec.llm.md`、编辑器高亮由生成器从源头生成。
+
 **BW12 · 楼板分层的设计稿（不写代码）** — 0.5 日 · opus
 回答 `slab-and-section.md` 留下的问题：一个总数够不够？证据是 archlang-section 的 `@floor` 用到了逐层材料、OK RFB（结构层顶）和按材料的填充。候选有三种：(a) `slab <mm> finish <mm>`；(b) `slab { <material> <mm> … }`，材料词沿用 `wall material` 的封闭集合；(c) 保持一个数，分层留在下游。每种都要说清字节恒等、spec 增量和 3D（RM6.1b）怎么读。推荐和理由写进稿，由所有者定。
 

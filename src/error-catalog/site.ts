@@ -17,10 +17,17 @@ export const SITE_ENTRIES = defineEntries({
   ),
   E_SITE_NO_STREET: e(
     "A `site` block declares no `street`.",
-    "`street` is the only required field of `site`: every derived name (`back`, and the three `_side` names) is a function of it, so a site without one derives nothing at all. Refusing beats defaulting — there is no direction a building's frontage faces by default.",
+    "`street` is the only required field of `site`: every derived name (`back`, and the three `_side` names) is a function of it, so a site without one derives none of them (its `boundary` and `ground` do not need it, but the block requires it all the same). Refusing beats defaulting — there is no direction a building's frontage faces by default.",
     "Add `street north`, `south`, `east` or `west` inside the block. `hemisphere` is the optional field (it defaults to `north`).",
     'plan "H" {\n  units mm\n  site { hemisphere south }   # error: no street\n}',
     'plan "H" {\n  units mm\n  site { street north\n    hemisphere south }   # fixed: the street named\n}',
+  ),
+  E_GROUND_RANGE: e(
+    "A site's `ground` level is more than 100 m from the datum.",
+    "`site { … ground <mm> }` is one constant outdoor ground level, in millimetres relative to the datum storey's finished floor (up is positive). A value beyond ±100 m is no ground a floor plan's building stands on, and is almost always a level written in the wrong unit. Like any error, it stops the compile until the clause is fixed.",
+    "Write the ground level in millimetres relative to the datum storey's floor (`ground -450` is 450 mm below ±0).",
+    "site { street south ground -450000 }   # error: 450 m below the datum",
+    "site { street south ground -450 }   # fixed: 450 mm below the datum",
   ),
   E_OUTDOOR_SIZE: e(
     "An outdoor surface must have a positive size.",

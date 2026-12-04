@@ -202,6 +202,8 @@ Rules, all of them refusals rather than defaults:
 - **Plan level only**, and like `north`, an **imported** module's `site` is ignored — one
   drawing is issued at one orientation, so an imported wing cannot re-orient the building.
 - `archlang fmt` prints it immediately after `north`, with both fields.
+- `ground <mm>` is a fourth field: one constant outdoor ground level, reported in
+  `describe --json`'s `heights` and drawn nowhere ([§ The datum storey and the ground level](#the-datum-storey-and-the-ground-level)).
 
 #### The lot line — `boundary` (v1.31)
 
@@ -3767,12 +3769,49 @@ two lint rules read this one:
 
 ### Elevation, and why it accumulates
 
-`describe --json` reports a storey's `elevation`: its floor above the building's **lowest**
-floor. It is the sum of the heights of the storeys below, **not** `level × storey_height`.
+`describe --json` reports a storey's `elevation`: its floor above the datum storey's floor,
+which is the building's **lowest** floor unless a `datum level <n>` names another (next
+section). It is the sum of the heights of the storeys in between, **not** `level × storey_height`.
 The two agree on a building whose storeys share one height, and disagree on exactly the plans
 that bothered to write `level … height`: a 3600 mm ground floor puts the first floor at 3600
-however tall the floors above it are. A single-storey plan, and the ground storey of any plan,
-is `0`.
+however tall the floors above it are. A single-storey plan, and the lowest storey of a plan
+with no `datum`, is `0`.
+
+### The datum storey and the ground level
+
+By default the lowest storey's finished floor is ±0, so a basement `level -1` puts the ground
+floor at the basement's height. `datum level <n>`, a plan setting written beside the `level`
+blocks, names the storey that is ±0 instead; the storeys below it report a negative `elevation`.
+A constant outdoor ground level goes in the `site` block as `ground <mm>`: a signed number in
+millimetres relative to that floor, up positive, so `ground -450` is 450 mm below ±0.
+
+```arch
+plan "Datum" {
+  units mm
+  datum level 0
+  site { street south ground -450 }
+  level -1 "Basement" height 2510 { room id=k at (0,0) size 6000x4000 label "Store" uses storage }
+  level 0 "Ground" height 2660 { room id=g at (0,0) size 6000x4000 label "Living" uses living }
+  level 1 "Upper" height 2660 { room id=u at (0,0) size 6000x4000 label "Bed" uses bedroom }
+}
+```
+
+`describe --json` reports `elevation` `-2510`, `0` and `2660` on the three storeys, and
+`ground` `-450` on each. Each form opens the `heights` block on its own, and only the forms you
+write appear: a plan with neither describes exactly as it did. Neither draws anything or moves
+`--view`, and only `describe()` reads them. The 3D preview, `archlang3d`'s per-storey
+`elevation_mm` included, stays measured from the lowest floor. `lint()` never reads `datum` or
+`ground`, but `ground` needs a `site`, and a `site` needs a `street`, which brings that block's
+own derived facts and lint rule ([`W_ROOM_NOT_EQUATOR_FACING`](error-codes.md#w_room_not_equator_facing)).
+
+- `datum level <n>` must name a declared storey
+  ([`E_DATUM_LEVEL`](error-codes.md#e_datum_level)); a single-storey plan has no `level` blocks,
+  and its one storey is already the datum. The last `datum` written wins, as for `height`.
+  It is plan-level only: inside a `level` it is a parse error.
+- `ground` is within ±100 m of the datum ([`E_GROUND_RANGE`](error-codes.md#e_ground_range)).
+  The `site` block still needs its `street`.
+- `archlang fmt` prints `datum level <n>` after the plan's `height`, and `ground` last in the
+  `site` block. Plan JSON has no field for either: `compile -f json` lists them under `dropped`.
 
 ### The gate: heights are reported only when you write one
 
