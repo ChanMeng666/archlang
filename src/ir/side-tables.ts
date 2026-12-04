@@ -79,6 +79,14 @@ interface StepsSpent {
 export const stepsSpent = new WeakMap<ResolvedPlan, StepsSpent>();
 
 /**
+ * The storeys of a multi-storey plan whose page draws no lot line (card SR7.2): written by
+ * `resolveLevelsImpl` from `lotLinePages` (`src/lot-line.ts`) once the whole building has resolved, and
+ * read through `drawnLotLine`. A storey's IR is memoised per plan, so it always receives the same
+ * answer; a single-storey plan is never in it.
+ */
+export const lotLineOffIr = new WeakSet<object>();
+
+/**
  * What one storey's resolution knows of its keeps (ADR 0033), beside the IR as `stepsSpent` is,
  * never on it: the keeps the plan has counted so far (this storey's included), whether
  * `E_KEEP_LIMIT` was raised, this storey's measured results, the plan's root `stacked` keeps

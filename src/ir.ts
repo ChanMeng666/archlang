@@ -103,12 +103,14 @@ import {
   datumTablesOfIr,
   droppedForErrorValueOfIr,
   instanceBodiesOfIr,
+  lotLineOffIr,
   stepsSpent,
   keepStateOfIr,
   stackedResultsOfIr,
   stackedStepsOfIr,
   stepsOf,
 } from "./ir/side-tables.js";
+import { drawnLotLine, lotLinePages } from "./lot-line.js";
 import {
   sheetExtents,
   drawnView,
@@ -548,6 +550,20 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
     };
   });
 
+  // The lot line (card SR7.2): which storeys' pages draw it reads every storey (`lotLinePages`,
+  // `src/lot-line.ts`), so it is decided here, once the building has resolved, and recorded beside each
+  // storey's IR for every drawing of it to read (`drawnLotLine`). A plan the step budget stopped
+  // draws nothing, and records nothing. Then each storey's hatch tiles are measured on the drawing
+  // its page makes (step 7 of `resolveImpl` leaves them here for that reason).
+  if (!stopped) {
+    const on = lotLinePages(levels.map((l) => l.ir));
+    levels.forEach((l, i) => {
+      if (on[i]) lotLineOffIr.delete(l.ir);
+      else lotLineOffIr.add(l.ir);
+    });
+  }
+  for (const l of levels) checkStoreyDrawnSizes(ast, l, registry, inRootKeep);
+
   // The storeys' clear heights (MF-D1, RM-D17), completed now that every storey has resolved its
   // own clauses in its own scope: a storey's derived value reads the `slab` NUMBER the storey above
   // resolved, never its expression. Arithmetic only, so nothing is charged; a plan that writes no
@@ -623,6 +639,36 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
     ],
     levels,
   };
+}
+
+/**
+ * A storey's hatch tiles held to the modelling range on the drawing its page makes (`checkDrawnSizes`,
+ * `src/ir/checks.ts`): the storey's walls as drawn, the lot line only where its page draws it
+ * (`drawnLotLine`), and its sheet. The step `resolveImpl` leaves to `resolveLevelsImpl` for a storey,
+ * because the lot line reads the other storeys. A storey whose resolution crossed the step budget is
+ * not measured here. Known gap (card opened by the SR7.2 review): a storey whose KEEPS (step 8)
+ * crossed the budget had reached step 7 and used to report an out-of-range hatch tile; it now loses
+ * that report and keeps only its `E_STEP_LIMIT`.
+ *
+ * Its reports are inserted before the storey's trailing run of `W_KEEP_VIOLATED` rows, tagged with the
+ * level as every storey diagnostic is. That keeps step 7's old position only relative to those rows.
+ * Known gap (same review): any other diagnostic step 8 raises (an `E_KEEP_*`, an `E_DATUM_COMPASS`)
+ * used to come after the hatch report and now comes before it.
+ */
+function checkStoreyDrawnSizes(
+  ast: PlanNode,
+  l: ResolvedLevel,
+  registry: Registry,
+  inRootKeep: (d: Diagnostic) => boolean,
+): void {
+  if (stepsOf(l.ir).exhausted) return;
+  const drawn = drawnView(l.ir);
+  const found: Diagnostic[] = [];
+  checkDrawnSizes(ast, drawn.elements, drawn.walls, drawnLotLine(l.ir), l.ir.sheet, registry, found, false);
+  if (found.length === 0) return;
+  let at = l.diagnostics.length;
+  while (at > 0 && l.diagnostics[at - 1]!.code === "W_KEEP_VIOLATED") at--;
+  l.diagnostics.splice(at, 0, ...found.map((d) => (inRootKeep(d) ? { ...d } : { ...d, level: l.level })));
 }
 
 /**
@@ -1967,8 +2013,12 @@ function resolveBody(
   // 7. The drawn sizes the plan's own settings scale: a wall's hatch tile and the heaviest
   //    pen, measured on THIS drawing (it needs the sheet, so it runs last).
   //    A storey of a multi-storey plan leaves the pen to `resolveLevelsImpl`, which reports a
-  //    plan-level `lineWeight` once for the building rather than once per page.
-  checkDrawnSizes(ast, elements, walls, siteBoundary, sheet, registry, diagnostics, extras.level === undefined);
+  //    plan-level `lineWeight` once for the building rather than once per page, and its hatch
+  //    tiles too: whether its page draws the lot line depends on the other storeys
+  //    (`lotLinePages`, `src/lot-line.ts`), so they are measured there, once that is known
+  //    (`checkStoreyDrawnSizes`). A geometry probe keeps measuring here, with the lot.
+  if (extras.level === undefined || extras.probe)
+    checkDrawnSizes(ast, elements, walls, siteBoundary, sheet, registry, diagnostics, extras.level === undefined);
 
   const ir: ResolvedPlan = {
     name: ast.name,
