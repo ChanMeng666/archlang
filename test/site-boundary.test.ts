@@ -100,7 +100,7 @@ describe("site boundary — the drawing", () => {
 
 describe("site boundary — a multi-storey plan draws the lot on the storeys with ground", () => {
   // The lot is plan-level, but every drawn statement of a multi-storey plan sits in a `level`:
-  // the lot line goes with the ground (`outdoor`, `fence`), and to the lowest storey when no
+  // the lot line goes with the ground (`fence`, `outdoor` but a balcony), and to the lowest storey when no
   // storey has any.
   const storeys = (site: string, sheet = ""): string =>
     `plan "Lot" {\n  units mm\n  north up\n${sheet}${site}` +
@@ -203,6 +203,40 @@ describe("site boundary — a multi-storey plan draws the lot on the storeys wit
         ]),
       ),
     ).toEqual(["L1", "L2"]);
+  });
+
+  // An `outdoor balcony` is part of the storey that carries it, not the site: it is no ground.
+  const BALCONY = `  outdoor id=b balcony at (0,5100) size 3000x900`;
+
+  it("a storey whose only outdoor surface is a balcony does not draw the lot", () => {
+    expect(
+      lotPages(
+        building([
+          [1, LAWN],
+          [2, BALCONY],
+        ]),
+      ),
+    ).toEqual(["L1"]);
+    // No ground anywhere, the balcony included: the lowest storey, as with no outdoor at all.
+    expect(
+      lotPages(
+        building([
+          [1, ""],
+          [2, BALCONY],
+        ]),
+      ),
+    ).toEqual(["L1"]);
+  });
+
+  it("a balcony and a lawn on the same storey: the lawn is ground, so that storey draws the lot", () => {
+    expect(
+      lotPages(
+        building([
+          [1, ""],
+          [2, `${BALCONY}\n  ${LAWN}`],
+        ]),
+      ),
+    ).toEqual(["L2"]);
   });
 
   describe("a drawn size is held to the range on the drawing that draws it", () => {

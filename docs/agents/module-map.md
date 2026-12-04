@@ -298,7 +298,7 @@ Totals: 439 modules in 34 directories.
 | `lint-path.ts` | 19 | 0 | A build entry, not a package export (card 3.19b), the fourth of the playground's four (after `src/compile-path.ts`, `src/first-use-path.ts` and `src/actions-path.ts`): `lint`, which no view-mode render runs (`playground/src/lint-core.ts`… | none |
 | `lint.ts` | 380 | 36 | `lint(source)` — architectural soundness rules, as diagnostics. | none |
 | `lock.ts` | 197 | 2 | The lock check (preview-and-remodel card B1, decision D6): `impact(before, after, { lock })` and `arch impact --against old.arch --lock <id,…>`. A lock names elements that must not change between two versions of a plan; it is checked… | none |
-| `lot-line.ts` | 63 | 3 | Which pages of a multi-storey plan draw the `site { boundary … }` lot line (card SR7.2): the storeys that draw ground, else the lowest storey. Drawing only: `describe()` reports the lot on every storey whatever this decides. | none |
+| `lot-line.ts` | 65 | 3 | Which pages of a multi-storey plan draw the `site { boundary … }` lot line (card SR7.2): the storeys that draw ground, else the lowest storey. Drawing only: `describe()` reports the lot on every storey whatever this decides. | none |
 | `lsp.ts` | 688 | 3 | Pure language-services core for the ArchLang LSP (T5.3). | none |
 | `manifest.ts` | 1254 | 19 | CLI capability manifest — the whole `archlang` API surface as one structured document, so an AI agent can discover commands, flags, formats, elements, lint profiles, error codes, and fixture categories in a single `archlang manifest… | none |
 | `markdown.ts` | 106 | 8 | Markdown embedding helpers — extract ` ```arch ` fenced blocks from a Markdown document and rewrite each to an image reference, mirroring mermaid-cli's markdown mode. | none |

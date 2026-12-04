@@ -11,21 +11,23 @@
 import type { Point } from "./ast.js";
 import { lotLineOffIr } from "./ir/side-tables.js";
 
-/** What the lot-line rule reads of a storey: its drawn elements and its lot. */
+/** What the lot-line rule reads of a storey: its drawn elements (an `outdoor` one's `surface`) and its lot. */
 export interface LotStorey {
-  readonly elements: readonly { readonly kind: string }[];
+  readonly elements: readonly { readonly kind: string; readonly surface?: string }[];
   readonly siteBoundary?: readonly Point[];
 }
 
 /**
- * Does this storey's page draw GROUND: an `outdoor` surface or a `fence`?
+ * Does this storey's page draw GROUND: an `outdoor` surface other than a `balcony`, or a `fence`?
  *
- * Those are the two element kinds that only ever stand on the site. Site furniture (a tree, a car,
- * a pool) is not counted: the IR marks no furniture family as site-only, and reading "outside every
- * room" off its position would make the lot line depend on where a chair stands.
+ * Those stand on the site. An `outdoor balcony` is part of the storey that carries it, not the site,
+ * so it is not ground; every other surface is (a `deck` can be at grade, and there is no roof-terrace
+ * kind to tell apart). Site furniture (a tree, a car, a pool) is not counted: the IR marks no
+ * furniture family as site-only, and reading "outside every room" off its position would make the lot
+ * line depend on where a chair stands.
  */
 export function drawsGround(storey: LotStorey): boolean {
-  return storey.elements.some((e) => e.kind === "outdoor" || e.kind === "fence");
+  return storey.elements.some((e) => (e.kind === "outdoor" && e.surface !== "balcony") || e.kind === "fence");
 }
 
 /**

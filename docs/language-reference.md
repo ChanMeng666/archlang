@@ -218,8 +218,9 @@ An implicitly-closed ring naming the piece of ground the building sits on. It is
 a dash-dot **property line** on the `C-PROP` CAD layer — the drafting convention for a
 legal datum, the same line type the [positioning axes](#positioning-axes-定位轴线) use —
 and it **joins the page bounds**, so the sheet contains the lot. On a multi-storey plan it is
-drawn on the pages of the storeys that draw ground (an `outdoor` surface or a `fence`), or on
-the lowest storey's page when none does. Any other storey's page is laid out on its own
+drawn on the pages of the storeys that draw ground (a `fence`, or an `outdoor` surface other
+than a `balcony`, which is part of its storey rather than the site), or on the lowest storey's
+page when none does. Any other storey's page is laid out on its own
 building, with no lot line round it. `describe` still reports the lot on every storey.
 
 Everything else about `site` is unchanged, and that is a pinned law: a `site` block with
