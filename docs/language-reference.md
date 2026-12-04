@@ -2414,11 +2414,15 @@ distinct ticks is skipped, and no chain is ever drawn inside the building.
 Dimensioning is presentation only: it never changes `describe()` or the resolved
 plan.
 
-Every chain measures and stands off the **building** alone: its extent is the
-rooms' (the walls' when the plan has no rooms), and its band starts at the
-building's outer face. `outdoor` ground, a `site` boundary and fences change
-neither what a chain says nor where it sits, so on a site plan the chains run
-across the garden right beside the house, not out at the lot line.
+A chain's extent is the rooms' (the walls' when the plan has no rooms), and its
+band starts at the building's outer wall face. `outdoor` ground, a `site`
+boundary and fences change neither what a chain says nor where it sits, so on a
+site plan the chains run across the garden right beside the house, not out at the
+lot line. A freestanding `wall` is still a wall, though, and the facade outline
+reads every wall: where a garden wall stands beyond a facade, that facade's
+witness lines start at the garden wall's face, and with `dims auto walls` its walls
+chain ticks only the walls that meet the garden wall, so one that nothing meets
+leaves that facade with no walls chain.
 
 `dims auto walls` draws one **walls chain** on each of the four facades, in the
 innermost slot: the two outer corners and both faces of every straight wall that

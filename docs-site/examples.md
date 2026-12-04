@@ -211,10 +211,8 @@ Which side that is is derived rather than written: the resolver asks which face 
 twenty-one outdoor fixture families furnish the garden, all at their catalogued
 footprints and none of them labelled.
 
-`archlang lint` raises one warning, a drafting advisory: the overall dimension chain stands
-just off the house, across the deck, and its figure falls on a sun lounger
-(`W_ANNOTATION_OVERLAP`). The street-side room upstairs is a study, so both bedrooms take the
-garden aspect.
+`archlang lint` raises no warnings: the street-side room upstairs is a study, so both
+bedrooms take the garden aspect.
 
 <ArchLive :src="EXAMPLES['garden-house']" page="garden-house" :rows="20" />
 
