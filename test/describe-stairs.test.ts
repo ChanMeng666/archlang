@@ -220,5 +220,4 @@ suite("describe --facts stairs: the byte-identity law", () => {
     const opts = inExamples ? { world: EXAMPLES_WORLD } : {};
     expect(allStoreysDigestWith(ASKED, src, opts)).toBe(allStoreysDigestWith(DEFAULT, src, opts));
   });
-
 });
