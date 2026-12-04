@@ -58,6 +58,7 @@ import {
 import { northBearingDeg, sideOfNormal } from "./algebra/d4.js";
 import { axesNodes } from "./axes.js";
 import { PROPERTY_LAYER, siteBoundaryNodes } from "./site.js";
+import { drawnLotLine } from "./lot-line.js";
 import { groundMaterialsUsed, outdoorLabelAnchor, outdoorRing } from "./elements/outdoor.js";
 import { roomLabelAnchor } from "./elements/room.js";
 import { isUnderlay } from "./fixtures-catalog.js";
@@ -96,9 +97,10 @@ import type { Theme } from "./theme.js";
 import { fmt2 as fmtMm } from "./num-format.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
 
-/** Drawing bounds: each element contributes points via its registry `bounds`. */
-function planBounds(ir: ResolvedPlan, registry: Registry): Bounds {
-  return drawingBounds(ir.elements, ir.siteBoundary, registry);
+/** Drawing bounds: each element contributes points via its registry `bounds`, and `lotLine`
+ *  is the lot line this page draws ({@link drawnLotLine}). */
+function planBounds(ir: ResolvedPlan, lotLine: readonly Point[] | undefined, registry: Registry): Bounds {
+  return drawingBounds(ir.elements, lotLine, registry);
 }
 
 const isUnderlayPiece = (el: ResolvedPlan["elements"][number]): boolean =>
@@ -1328,7 +1330,10 @@ function drawStorey(
 
   const lw = theme.lineWeight;
 
-  const b = planBounds(ir, registry);
+  // The lot line this page draws (`drawnLotLine`, card SR7.2): read off `plan`, the resolved
+  // storey itself, which is what the decision is recorded against (`ir` may be its drawn view).
+  const lotLine = drawnLotLine(plan);
+  const b = planBounds(ir, lotLine, registry);
   const drawW = b.maxX - b.minX;
   const drawH = b.maxY - b.minY;
 
@@ -1580,11 +1585,13 @@ function drawStorey(
     nodes.push(...axesNodes(ir.axes, b, sizes, theme, dimReach(b, nodes, ["dims"])));
   }
 
-  // The lot line, after the axes so the two datum conventions read in a stable
-  // order and before the label pass so a boundary can never move a room name (the pass
-  // skips `C-PROP` outright — see `label-placement.ts`). Nothing is emitted for a plan
-  // with no `boundary`, so every existing drawing is byte-identical.
-  if (ir.siteBoundary) nodes.push(...siteBoundaryNodes(ir.siteBoundary, theme, sizes));
+  // The lot line, after the axes so the two datum conventions read in a stable order, and
+  // before the label pass. The label passes do NOT skip `C-PROP`: `underLabels`
+  // (`label-placement.ts`) leaves it in, so `relocateLabels` and `fitLabels` read the lot
+  // line's box as an obstacle over every label on the page. Nothing is emitted for a plan with
+  // no `boundary`, so every existing drawing is byte-identical; on a multi-storey plan only the
+  // pages `drawnLotLine` names draw it (the storeys with ground, else the lowest).
+  if (lotLine) nodes.push(...siteBoundaryNodes(lotLine, theme, sizes));
 
   // `schedule openings` — a tag beside every door and window (`opening-schedule.ts`), placed
   // from each opening's own wall. Before the label pass, so a room name moves off a tag
