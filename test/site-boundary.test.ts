@@ -95,12 +95,13 @@ describe("site boundary — the drawing", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 2b — on a multi-storey plan, the lowest storey's page alone draws it (SR7.2)
+// 2b — on a multi-storey plan, the pages with ground draw it (SR7.2)
 // ---------------------------------------------------------------------------
 
-describe("site boundary — a multi-storey plan draws the lot on the lowest storey only", () => {
-  // Two storeys of the same box. The lot is plan-level, but every drawn statement of a
-  // multi-storey plan sits in a `level`, so the ground it bounds is the lowest storey's.
+describe("site boundary — a multi-storey plan draws the lot on the storeys with ground", () => {
+  // The lot is plan-level, but every drawn statement of a multi-storey plan sits in a `level`:
+  // the lot line goes with the ground (`outdoor`, `fence`), and to the lowest storey when no
+  // storey has any.
   const storeys = (site: string, sheet = ""): string =>
     `plan "Lot" {\n  units mm\n  north up\n${sheet}${site}` +
     `  level 1 "Ground" {\n  ${BOX}\n  ${ROOM}\n  }\n` +
@@ -110,6 +111,125 @@ describe("site boundary — a multi-storey plan draws the lot on the lowest stor
     expect(out.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     return out.pages!.map((p) => p.svg);
   };
+  /** Which levels' pages draw the lot line, as `L<n>`. */
+  const lotPages = (src: string): string[] => {
+    const out = compile(src, { noCache: true });
+    expect(out.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    return out.pages!.filter((p) => p.svg.includes('<g id="C-PROP"')).map((p) => `L${p.level}`);
+  };
+  const LAWN = `  outdoor id=g lawn at (0,6000) size 8000x3000`;
+  const FENCE = `  fence post { (0,6000) (8000,6000) }`;
+  /** A plan of the given storeys, in the order written: `[level, extra statement]`. */
+  const building = (levels: [number, string][]): string =>
+    `plan "Lot" {\n  units mm\n  north up\n${LOT}` +
+    levels.map(([n, extra]) => `  level ${n} "L${n}" {\n  ${BOX}\n  ${ROOM}\n  ${extra}\n  }\n`).join("") +
+    "}\n";
+
+  it("a basement below the garden storey: the lot is drawn with the garden, not on the basement", () => {
+    expect(
+      lotPages(
+        building([
+          [-1, ""],
+          [1, LAWN],
+        ]),
+      ),
+    ).toEqual(["L1"]);
+  });
+
+  it("level 0 below a level 1 with the garden: the lot is on level 1", () => {
+    expect(
+      lotPages(
+        building([
+          [0, ""],
+          [1, LAWN],
+        ]),
+      ),
+    ).toEqual(["L1"]);
+  });
+
+  it("levels declared out of order: the rule reads the storeys, not the source order", () => {
+    expect(
+      lotPages(
+        building([
+          [2, ""],
+          [1, LAWN],
+        ]),
+      ),
+    ).toEqual(["L1"]);
+    expect(
+      lotPages(
+        building([
+          [2, LAWN],
+          [1, ""],
+        ]),
+      ),
+    ).toEqual(["L2"]);
+  });
+
+  it("no ground anywhere: the lowest storey alone, whatever order the levels are written in", () => {
+    expect(
+      lotPages(
+        building([
+          [1, ""],
+          [2, ""],
+        ]),
+      ),
+    ).toEqual(["L1"]);
+    expect(
+      lotPages(
+        building([
+          [3, ""],
+          [1, ""],
+          [2, ""],
+        ]),
+      ),
+    ).toEqual(["L1"]);
+    expect(
+      lotPages(
+        building([
+          [1, ""],
+          [-2, ""],
+        ]),
+      ),
+    ).toEqual(["L-2"]);
+  });
+
+  it("ground on two storeys (a garden and a fenced terrace): both draw the lot", () => {
+    expect(
+      lotPages(
+        building([
+          [1, LAWN],
+          [2, FENCE],
+        ]),
+      ),
+    ).toEqual(["L1", "L2"]);
+  });
+
+  describe("a drawn size is held to the range on the drawing that draws it", () => {
+    // A 30 km lot and no paper, so every size scales with each page's own extent: a hatch
+    // `scale` of 30000 leaves the range on a page framed by the lot, not on one framed by a house.
+    const BIG =
+      `  site {\n    street south\n` +
+      `    boundary (-15000000,-15000000) (15000000,-15000000) (15000000,15000000) (-15000000,15000000)\n  }\n`;
+    const BRICK =
+      "wall id=w2 exterior thickness 200 material brick scale 30000 { (0,0) (8000,0) (8000,5000) (0,5000) close }";
+    const twoStoreys = (upper: string): string =>
+      `plan "Lot" {\n  units mm\n  north up\n${BIG}` +
+      `  level 1 "Ground" {\n  ${BOX}\n  ${ROOM}\n  ${LAWN}\n  }\n` +
+      `  level 2 "First" {\n    ${BRICK}\n  ${upper}\n  }\n}\n`;
+    const refusedOn = (src: string): (number | undefined)[] =>
+      compile(src, { noCache: true })
+        .diagnostics.filter((d) => d.code === "E_OUT_OF_RANGE")
+        .map((d) => d.level);
+
+    it("a storey whose page draws no lot line is not refused for the lot's size", () => {
+      expect(refusedOn(twoStoreys(""))).toEqual([]);
+    });
+
+    it("the same storey with ground on it draws the lot, and is refused", () => {
+      expect(refusedOn(twoStoreys(LAWN))).toEqual([2]);
+    });
+  });
 
   for (const [name, sheet] of [
     ["without a paper", ""],
@@ -123,7 +243,7 @@ describe("site boundary — a multi-storey plan draws the lot on the lowest stor
       if (sheet === "") expect(vb(withLot!)).not.toBe(vb(without!));
     });
 
-    it(`${name}: an upper page is byte-identical to the same page with no lot at all`, () => {
+    it(`${name}: a page without the lot is byte-identical to the same page with no lot at all`, () => {
       // No lot line, and no frame taken from it: the page is laid out on its own storey.
       const withLot = pagesOf(storeys(LOT, sheet))[1]!;
       expect(withLot).not.toContain("C-PROP");

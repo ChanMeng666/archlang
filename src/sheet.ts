@@ -345,9 +345,11 @@ export function sizesFromPaper(sheet: ResolvedSheet, lineWeight: number): Render
 }
 
 /**
- * The extent a drawing is sized from: every element's `bounds()` and the lot line, or a
- * default 1000 mm frame when nothing draws. Moved verbatim from `scene-build.ts`'s
- * `planBounds` so the resolver measures the drawing exactly as `toScene()` will size it.
+ * The extent a drawing is sized from: every element's `bounds()` and the lot line the caller
+ * passes, or a default 1000 mm frame when nothing draws. Moved verbatim from `scene-build.ts`'s
+ * `planBounds` so the resolver measures the drawing exactly as `toScene()` will size it: a caller
+ * measuring one page passes the lot line that page draws (`drawnLotLine`, `src/lot-line.ts`, as
+ * `toScene()` and the drawn-size checks do), which on a storey with no lot line is none.
  */
 export function drawingBounds(
   elements: readonly ResolvedElement[],
