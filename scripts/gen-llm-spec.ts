@@ -194,7 +194,7 @@ export const STATEMENT_GRAMMAR: Record<string, string> = {
   legend: "legend [all]   # LEGEND: hatches, status, window kinds (`all`: + fixtures)",
   notes:
     'notes "…" ["…" …]   # a numbered NOTES table; repeats append. Drawing-only, like `legend` and title `number`/`revision`',
-  site: `site { street ${COMPASS_DIRECTIONS.join("|")} [hemisphere ${HEMISPHERES.join("|")}] [boundary (x,y) (x,y) (x,y) …] }   # \`street\`/\`hemisphere\` draw NOTHING; \`boundary\` is the LOT LINE, which grows the page, adding \`site.lot_area_m2\` (exact shoelace) + \`site.lot_bbox\` (E_SITE_BOUNDARY_DEGENERATE, E_SITE_BOUNDARY_SELF_INTERSECT). \`street\` is a TRUE compass direction (read WITH \`north\`, not instead of it) and names five on \`describe --json\`'s \`site\`: \`street\`, \`back\` (opposite), \`equator_side\` (S north of the equator, N south of it), \`sunrise_side\` (E), \`sunset_side\` (W). An intent's \`windows.facing\` may assert those NAMES instead of a letter (no \`site\` = E_INTENT_NO_SITE). They are a DRAFTING HEURISTIC for an aspect: there is no sun model. \`street\` required (E_SITE_NO_STREET), one block (E_SITE_DUP), plan-level only`,
+  site: `site { street ${COMPASS_DIRECTIONS.join("|")} [hemisphere ${HEMISPHERES.join("|")}] [boundary (x,y) (x,y) (x,y) …] [ground <±mm>] }   # \`street\`/\`hemisphere\`/\`ground\` draw NOTHING; \`ground\`: one constant outdoor ground level relative to the datum (up +, ±100 m: E_GROUND_RANGE) → every \`heights.ground\`; \`boundary\` is the LOT LINE, which grows the page, adding \`site.lot_area_m2\` (exact shoelace) + \`site.lot_bbox\` (E_SITE_BOUNDARY_DEGENERATE, E_SITE_BOUNDARY_SELF_INTERSECT). \`street\` is a TRUE compass direction (read WITH \`north\`, not instead of it) and names five on \`describe --json\`'s \`site\`: \`street\`, \`back\` (opposite), \`equator_side\` (S north of the equator, N south of it), \`sunrise_side\` (E), \`sunset_side\` (W). An intent's \`windows.facing\` may assert those NAMES instead of a letter (no \`site\` = E_INTENT_NO_SITE). They are a DRAFTING HEURISTIC for an aspect: there is no sun model. \`street\` required (E_SITE_NO_STREET), one block (E_SITE_DUP), plan-level only`,
   // ADR 0033: every form, measure, level and grade word interpolated from `KEEP_WORDS`/`KEEP_GRADES`
   // (guarded in `renderLlmSpec`). The spec says what each grade does; the measures are the reference's.
   keep: `keep (${KEEP_WORDS.forms.align[0]} <d>… | ${KEEP_WORDS.forms.equal[0]} ${KEEP_WORDS.measures.join("|")} <id>… | ${KEEP_WORDS.forms.offset[0]} <d|id> from <d> <mm> | ${KEEP_WORDS.forms["min-clear"].join(" ")} <room> <mm> | ${KEEP_WORDS.forms["on-axis"].join(" ")} <label> <wall|column> | ${KEEP_WORDS.forms.stacked[0]} <room|stair|elevator|void> ${KEEP_WORDS.levels.join(" ")} <n>… | ${KEEP_WORDS.forms.fixed[0]} <d> at <mm>) [${KEEP_GRADES.join("|")}]   # CHECKED, never solved: draws/moves nothing. <d>: r.left…, axis <label>, straight wall; authored ids; stacked: plan root; others in their level. Broken: hard (default) W_KEEP_VIOLATED ±mm, fails --strict; soft in next; advisory in describe/validate/impact`,
@@ -244,6 +244,7 @@ export const SETTING_GRAMMAR: Record<string, string> = {
   // grammar lines of the elements that take it, which is the same argument that keeps
   // `overhang` and `rail` on the other side of the line.
   height: `height ${STOREY_HEIGHT}   # OPTIONAL storey floor-to-floor — the VERTICAL DATUM, and it DRAWS NOTHING. Overridden per storey then per wall; never grid-snapped, E_HEIGHT_RANGE outside 0–${MAX_HEIGHT}, and an opening's \`head\` above its wall is E_OPENING_ABOVE_WALL. Defaults: ${STOREY_HEIGHT} storey, ${DOOR_HEAD} door head, ${WINDOW_SILL}/${WINDOW_HEAD} window sill/head. \`height <mm> clear <mm>\`: a single-storey clear height (levels: E_CLEAR_SCOPE). \`describe --json\` reports \`heights\` (storey_height/elevation/per-wall) + \`head\`/\`sill\` on the openings, but ONLY if the source wrote one of these clauses somewhere`,
+  datum: `datum level 0   # OPTIONAL: which storey's finished floor is ±0 (default the lowest). DRAWS NOTHING; \`heights.elevation\` is then measured from it, negative below. Names a declared \`level\` (E_DATUM_LEVEL; none on a single-storey plan); last one wins; plan-level only`,
   north: `north up   # ${NORTH_DIRS.join("|")}|<deg ≥0, clockwise> (arrow exact; facings only snap to nearest side); \`north|scale … hidden\`, \`title hidden\`: no arrow, bar, box; facts stay, a freed band may fit a finer auto scale`,
   dims: `dims auto all   # OPTIONAL: ${AUTO_DIMS_MODES.join("|")}`,
   accTitle: `accTitle "…"   # OPTIONAL a11y name → SVG <title> under \`compile --accessible\``,
@@ -372,6 +373,8 @@ export const CLAUSE_ATTRIBUTES: readonly string[] = [
   "status",
   // `level … slab <mm>` (MF-D1), taught by `STATEMENT_GRAMMAR.level`.
   "slab",
+  // `site { … ground <mm> }` (BW11), taught by `STATEMENT_GRAMMAR.site`.
+  "ground",
   // `section … look <compass>` (RM6.1), taught by `ELEMENT_GRAMMAR.section`.
   "look",
 ];

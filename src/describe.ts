@@ -83,7 +83,7 @@ import {
 } from "./vertical.js";
 import { fmt2 } from "./num-format.js";
 import { keepSummary } from "./keep.js";
-import { ceilingOf, drawnView, keepResultsOf } from "./ir.js";
+import { ceilingOf, datumElevationOf, drawnView, keepResultsOf } from "./ir.js";
 import { type D4, fromSpelling, northQuarterTurns } from "./algebra/d4.js";
 import { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
@@ -601,7 +601,12 @@ function summarizeStorey(
   // else: the openings' `head`/`sill`, lint, Plan JSON and the quantities keep reading
   // `_heightsAuthored` alone (RM6.1 review rulings).
   const ceiling = ceilingOf(ir);
-  const heightsBlock = heights || ceiling !== undefined;
+  // The plan's `datum level <n>` and its site's `ground <mm>` (BW11) open it too, and reach nothing
+  // else: the storey's elevation from the datum (absent = from the lowest storey, as always), and
+  // the one constant ground level.
+  const datumElevation = datumElevationOf(ir);
+  const ground = ir.site?.ground;
+  const heightsBlock = heights || ceiling !== undefined || datumElevation !== undefined || ground !== undefined;
   // The walls' remodel status (B3a): a per-storey block, absent unless a wall here writes one.
   const wallStatus = wallStatusFacts(ir);
 
@@ -910,7 +915,9 @@ function summarizeStorey(
       ? {
           heights: {
             storey_height: ir.storeyHeight,
-            elevation: ir.elevation,
+            elevation: datumElevation ?? ir.elevation,
+            // Only when the site writes a `ground` (BW11).
+            ...(ground !== undefined ? { ground } : {}),
             // Only when the plan writes a `slab` or a `clear` (MF-D1, RM-D17).
             ...(ceiling ? ceilingRows(ceiling) : {}),
             // Every wall as drawn: a demolished wall (B3a) still has a height.

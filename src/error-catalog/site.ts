@@ -22,6 +22,13 @@ export const SITE_ENTRIES = defineEntries({
     'plan "H" {\n  units mm\n  site { hemisphere south }   # error: no street\n}',
     'plan "H" {\n  units mm\n  site { street north\n    hemisphere south }   # fixed: the street named\n}',
   ),
+  E_GROUND_RANGE: e(
+    "A site's `ground` level is more than 100 m from the datum.",
+    "`site { … ground <mm> }` is one constant outdoor ground level, in millimetres relative to the datum storey's finished floor (up is positive). A value beyond ±100 m is no ground a floor plan's building stands on, and is almost always a level written in the wrong unit. The clause is dropped, so no ground is reported.",
+    "Write the ground level in millimetres relative to the datum storey's floor (`ground -450` is 450 mm below ±0).",
+    "site { street south ground -450000 }   # error: 450 m below the datum",
+    "site { street south ground -450 }   # fixed: 450 mm below the datum",
+  ),
   E_OUTDOOR_SIZE: e(
     "An outdoor surface must have a positive size.",
     "An `outdoor … at (x,y) size WxH` statement's width or height evaluated to zero or a negative number, so there is no ground to draw, hatch or measure.",

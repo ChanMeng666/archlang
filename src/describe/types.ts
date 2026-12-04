@@ -228,8 +228,9 @@ export interface OpeningSummary {
  * a 2200 mm parapet and has no other way to confirm it landed.
  *
  * The block is present **only when the source authored at least one `height`, `sill` or
- * `head` clause**, anywhere in the plan: a wall, a storey, an opening, an imported module.
- * That is the `doors[].kind` rule (present only when it is not the default) applied to a
+ * `head` clause**, anywhere in the plan: a wall, a storey, an opening, an imported module —
+ * or a `slab`, a `clear`, a `datum level` or a site's `ground`, which open this block and
+ * nothing else. That is the `doors[].kind` rule (present only when it is not the default) applied to a
  * whole block, and it is what makes the byte-identity law total — every plan written
  * before this layer existed describes exactly as it did.
  *
@@ -254,15 +255,21 @@ export interface HeightFacts {
    *  plan's, else 3000. What a wall inherits when it declares none. */
   storey_height: number;
   /**
-   * This storey's floor above the building's LOWEST floor, in mm — `0` for a
-   * single-storey plan and for the ground storey of any plan.
+   * This storey's floor above the datum storey's floor, in mm. The datum is the storey the
+   * plan's `datum level <n>` names (BW11), else the LOWEST storey — so without a `datum` this is
+   * `0` for a single-storey plan and for the lowest storey of any plan, and the storey `datum`
+   * names reports `0`, those below it a negative elevation.
    *
-   * The sum of the heights of the storeys below, so a 3600 ground floor puts the first
+   * The sum of the heights of the storeys between, so a 3600 ground floor puts the first
    * floor at 3600 whatever the storeys above it declare. It is NOT `level ×
    * storey_height`, and a consumer that computes it that way will be wrong on exactly the
    * plans that bothered to declare per-storey heights.
    */
   elevation: number;
+  /** The site's one constant outdoor ground level, `site { … ground <mm> }` (BW11), in mm relative
+   *  to the datum storey's floor (up is positive), the same on every storey. Present only when
+   *  written; the storey's floor stands `elevation - ground` above the ground. */
+  ground?: number;
   /** The storey's own `level … slab <mm>`: the floor construction under its floor, finish
    *  included. The slab and clear-height keys appear only when the plan writes a `slab` or a
    *  `clear` somewhere (MF-D1, RM-D17). */

@@ -155,6 +155,13 @@ export const ATTRIBUTE_KEYWORDS = [
   // `section … look <compass>` (RM6.1): read only after a section mark's second point, so
   // contextual like `slab`: `let look = 1` keeps parsing.
   "look",
+  // `datum level <n>` (BW11): a plan setting read only when `level` and a number follow it, so
+  // contextual like `sheet`, never a `STATEMENT_STARTS` word: `room id=datum` and `let datum = 1`
+  // keep parsing.
+  "datum",
+  // `site { … ground <mm> }` (BW11): leads a field of the `site` block, beside `boundary`; read only
+  // there, so `let ground = 0` keeps parsing.
+  "ground",
 ] as const;
 
 /** Keyword categories, by highlighting role. Order within each is stable. */

@@ -113,6 +113,20 @@ export const stackedStepsOfIr = new WeakMap<ResolvedPlan, number>();
  */
 export const ceilingOfIr = new WeakMap<ResolvedPlan, CeilingFacts>();
 
+/**
+ * A multi-storey plan's storey elevations measured from its `datum level <n>` (BW11): written by
+ * `resolveLevelsImpl` once every storey has resolved, read by `describe()` alone. The storey's own
+ * `elevation` (the lowest floor's frame, which the 3D preview reads) is left as it is. Set only on a
+ * plan that writes a `datum`.
+ */
+export const datumElevationOfIr = new WeakMap<ResolvedPlan, number>();
+
+/** One storey's elevation above its plan's `datum` storey, in mm; `undefined` on a plan that writes
+ *  no `datum` (its elevations are then measured from the lowest storey, `ResolvedPlan.elevation`). */
+export function datumElevationOf(ir: ResolvedPlan): number | undefined {
+  return datumElevationOfIr.get(ir);
+}
+
 /** One storey's clear-height facts as `describe()` reports them: completed when the plan has
  *  storeys, else the storey's own; `undefined` on a plan that writes no `slab` or `clear`. */
 export function ceilingOf(ir: ResolvedPlan): CeilingFacts | undefined {
