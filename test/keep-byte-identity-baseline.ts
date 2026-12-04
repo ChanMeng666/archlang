@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: SR7.1 review M2: examples/garden-house.arch's two sun loungers moved out of the dims band (plan fix; renderer unchanged)
+ * Taken: SR7.2: an upper storey no longer draws the site lot line or takes its frame from it (renderer fix; examples/garden-house.arch's level-2 page moves, nothing else)
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -73,7 +73,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "87b550a316652c95e0f957e113b7baa3253ef2eece5c8fbdc8ac3e61866690a1",
+    "db37955ed5f4cf38cfdcfcb5e2515bb6eca8515aeeeb89e8f2867917996f9816",
     3944,
   ],
   [

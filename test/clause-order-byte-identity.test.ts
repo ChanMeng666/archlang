@@ -166,7 +166,7 @@ const BASELINE: [string, string, string][] = [
     "examples/gallery-l.arch",
   ],
   [
-    "252286252db9c105c2d71ab93c616d198439f84645824893b9d148704ce4e5ac", // plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 7681bbd2); SR7.1 (was 938af5fd; chains stand off the building, not the ground); SR7.37 (was 9ce80944; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added)
+    "1af2b2ca2e4e3faef03df9d8fd4c3882cc82f1b46fefad0a878233bcc81d9430", // SR7.2: upper storey drops the lot line and its frame (was 25228625); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 7681bbd2); SR7.1 (was 938af5fd; chains stand off the building, not the ground); SR7.37 (was 9ce80944; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added)
     // CO.1: the parse holds the 2 `size` clauses the example now writes; without them, offsets mapped back, it is the parse pinned here (was c7dbe7c1)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 93f0b4a6)
     "3ee63feb9c3e71ac82e968aba09f612b055c38441cfeda5635e60908d0578117", // plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 86204dd1); CV14: example source edited (stairwell void added) (was 26740b1a); CV11-examples (was 619ba022): example source edited (hob landings added)
@@ -398,7 +398,7 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/lib/kitchens.arch",
   ],
   [
-    "02a33d4ced9c87775d85597b99d2b6bd4bd0c53e359b8b57ad652fbac9920377", // SR7.37 (was 757767d0; label mask); SR2: new showcase file, measured on this tree
+    "33ab4ccb2e9c6754f51c69ec28c71acc1c47cec15726e242864f83bf24ec52c8", // SR7.2: upper storey drops the lot line and its frame (was 02a33d4c); SR7.37 (was 757767d0; label mask); SR2: new showcase file, measured on this tree
     "9e88899f9d25ee9a010842fe3b4912e0724660f9becab1e25f92eae75573d026",
     "examples/showcase/library-pavilion.arch",
   ],
@@ -408,13 +408,13 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/renovation.arch",
   ],
   [
-    "d06a82fddc1b38f85ee24d69a0264a621e8a28a1b378a7b45e363f9203d69241", // SR7.37 (was 739d0f70; label mask); SR2: new showcase file, measured on this tree
+    "de50df0b12a1bafb6f4d7d5c3f75a788e6251af778effb2f55c40955b59241a6", // SR7.2: upper storey drops the lot line and its frame (was d06a82fd); SR7.37 (was 739d0f70; label mask); SR2: new showcase file, measured on this tree
     "d0bc742d07183dc7b939d66a23953c5613f4de917499f6e8755a3d2ae53d6423",
     "examples/showcase/riverside-house.arch",
   ],
   [
     // SR7.8 (was 24041f74 on main): example source edited, separate chairs drawn twice round dining_table (W_SEAT_DRAWN_TWICE, SR7.8): the four chairs round each ground-floor dining_table removed; the old source gives 24041f74 with the rule out of LINT_RULES and 105cf44f with it
-    "f605e64f7751955a91e106eace70eeee85a19b45948e87435449798cd5fa1816", // SR7.37 (was c02d25fe; label mask); SR2: new showcase file, measured on this tree
+    "002760ccfb3b6cbd4b4686dad673e8af26c0db69556451b9d1dc83467360db00", // SR7.2: upper storey drops the lot line and its frame (was f605e64f); SR7.37 (was c02d25fe; label mask); SR2: new showcase file, measured on this tree
     // SR7.8 (was 500d2c61): the same source edit, four `furniture chair` statements removed from `ground`
     "85b4cac579d4cb91a4a76e77b442a7769c3eae19c4a6a81c804dfacdb52530a5",
     "examples/showcase/row-houses.arch",
