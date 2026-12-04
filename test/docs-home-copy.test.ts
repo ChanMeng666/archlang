@@ -12,7 +12,7 @@
  * law in test/agent-gallery.test.ts): nothing here reads it, only the hero's wiring.
  */
 import { exampleNames } from "./helpers/corpus.js";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const read = (p: string): string => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
@@ -107,16 +107,19 @@ describe("the Why cards say exactly what PS-D1 decided", () => {
     ]);
   });
 
-  it("every visual is the compiler's: drawn from HOME, which sync-docs computes on examples/", () => {
+  it("every visual is the compiler's: drawn from HOME, which sync-docs computes on a plan in examples/showcase/", () => {
     const why = read(`${THEME}/WhyCards.vue`);
     expect(why).toMatch(/import \{ HOME \} from "\.\/home-data\.js"/);
     expect(copyOf(why)).not.toMatch(/\d+(\.\d+)?\s*m²/); // no typed area
     const sync = read("docs-site/sync-docs.mjs");
     const table = /const HOME_PROOFS = \{([\s\S]*?)\n\};/.exec(sync)?.[1] ?? "";
+    // The Why cards show the showcase set since card SR4 (ruling SR-D2): each proof names one of
+    // its plans, which sync-docs.mjs then compiles and checks on every build.
+    const showcase = new Set(readdirSync("examples/showcase").filter((f) => f.endsWith(".arch")));
     for (const k of ["exact", "change", "check"]) {
-      expect(table, `HOME_PROOFS.${k} must read examples/, the pinned corpus`).toMatch(
-        new RegExp(`\\n  ${k}: \\{ example: "[a-z0-9-]+"`),
-      );
+      const name = new RegExp(`\\n  ${k}: \\{ example: "([a-z0-9-]+)"`).exec(table)?.[1];
+      expect(name, `HOME_PROOFS.${k} must name its plan`).toBeTruthy();
+      expect(showcase.has(`${name}.arch`), `HOME_PROOFS.${k} must read a plan in examples/showcase/`).toBe(true);
     }
   });
 });
@@ -128,10 +131,11 @@ describe("the home gallery", () => {
     caption: m[2]!,
   }));
 
-  it("shows six to eight plans from examples/, each caption at most 20 words", () => {
+  it("shows six to eight plans from the showcase set, each caption at most 20 words", () => {
     expect(plans.length).toBeGreaterThanOrEqual(6);
     expect(plans.length).toBeLessThanOrEqual(8);
-    const files = new Set(exampleNames());
+    // The public surfaces show examples/showcase/ (showcase-redesign SR-D2, card SR4).
+    const files = new Set(readdirSync("examples/showcase").filter((f) => f.endsWith(".arch")));
     for (const p of plans) {
       expect(files.has(`${p.example}.arch`), p.example).toBe(true);
       expect(p.caption.split(/\s+/).length, `${p.example}: "${p.caption}"`).toBeLessThanOrEqual(20);

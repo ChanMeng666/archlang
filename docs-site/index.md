@@ -33,8 +33,8 @@ layout: home
       loop an agent follows.
     </p>
     <div class="agents__term" aria-hidden="true">
-      <span class="agents__prompt">$</span> npx -y @chanmeng666/archlang describe laneway-house.arch <span class="agents__flag">--json</span>
-      <br />{ <span class="agents__key">"rooms"</span>: 3, <span class="agents__key">"doors"</span>: 4, <span class="agents__key">"windows"</span>: 4, <span class="agents__key">"floor_area_m2"</span>: 48.75 }
+      <span class="agents__prompt">$</span> npx -y @chanmeng666/archlang describe city-apartment.arch <span class="agents__flag">--json</span>
+      <br />{ <span class="agents__key">"rooms"</span>: 7, <span class="agents__key">"doors"</span>: 8, <span class="agents__key">"windows"</span>: 7, <span class="agents__key">"floor_area_m2"</span>: 71.28 }
     </div>
     <div class="agents__actions">
       <a class="agents__btn agents__btn--solid" href="/agents">Use it from an agent →</a>

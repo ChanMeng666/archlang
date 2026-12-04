@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // Why: the three PS-D1 cards, word for word (test/docs-home-copy.test.ts pins them), each with a
 // small real visual from the compiler. The drawings and figures are HOME, which sync-docs.mjs
-// makes from HOME_PROOFS on every build, all on examples/: a describe() of one example, an
-// impact() of one changed number, and a lint() of a flat with its bedroom window taken out (the
-// highlight on the flagged room is added by the site). No figure is typed here.
+// makes from HOME_PROOFS on every build, all on the showcase set (examples/showcase/, card SR4): a
+// describe() of one plan, an impact() of one changed number, and a lint() of a bedroom with its
+// window taken out (the highlight on the flagged room is added by the site). No figure is typed here.
 import { HOME } from "./home-data.js";
 
 /** The cards. `body` marks code with backticks; site-markdown.mjs reads this table. */
