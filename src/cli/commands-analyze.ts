@@ -192,6 +192,7 @@ export const DESCRIBE_KEYS: readonly string[] = [
   "depends",
   "clearances",
   "quantities",
+  "stairs",
 ];
 
 /** Why a `--waste` value is refused, or `null` when it is a percentage `describe()` takes. */
@@ -492,6 +493,12 @@ function factLines(s: SceneSummary): string[] {
     const centre = q.walls.reduce((n, w) => n + w.length_centreline_mm, 0);
     out.push(
       `quantities: ${q.walls.length} wall categor${q.walls.length === 1 ? "y" : "ies"}, ${fmt2(centre)} mm of wall centreline, ${q.rooms.length} room(s), ${q.doors.reduce((n, d) => n + d.count, 0)} door(s), ${q.windows.reduce((n, w) => n + w.count, 0)} window(s) (--json or \`${CLI_NAME} takeoff\` for the figures)`,
+    );
+  }
+  if (s.stairs) {
+    const winders = s.stairs.reduce((n, st) => n + st.landings.filter((l) => l.winders !== undefined).length, 0);
+    out.push(
+      `stairs: ${s.stairs.length} stair(s), ${s.stairs.reduce((n, st) => n + st.risers, 0)} riser(s) drawn${winders > 0 ? `, ${winders} winder landing(s)` : ""} (--json for the figures)`,
     );
   }
   return out;

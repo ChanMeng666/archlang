@@ -1,0 +1,186 @@
+# Test fixture for `describe --facts stairs` (borrow plan BW13, issue #1106): a measured
+# three-storey house whose block stair ends in a `winders 4` landing.
+#
+# Source: gerontec/archlang-section, example/haus_winders.arch at commit 2c5a72a1
+# https://github.com/gerontec/archlang-section/blob/2c5a72a10ed63969aca844baf2dea1accf372c59/example/haus_winders.arch
+# Used with the author's permission (issues #532 and #1106). Everything below the licence is
+# the file as published, unchanged.
+#
+# MIT License
+#
+# Copyright (c) 2026 Gerontec
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+# Haus: Keller, Erdgeschoss, Obergeschoss with the identical floor plan of eg.arch.
+# Rooms are wall-CENTERLINE boxes (ArchLang convention), mm, origin top-left, y down.
+# Storey heights = floor-to-floor (top finished floor to top finished floor).
+# Measured 2026-11-06: clear heights KG 2,19 m, EG/OG 2,34 m; every ceiling is
+# concrete, total build-up incl. screed + floor finish 0,32 m.
+#   H_xx = clear height + slab build-up of the ceiling above.
+plan "Haus" {
+  units mm
+  grid 5
+  paper A3 portrait
+  scale 1:50
+  north up
+  dims auto all
+  sheet text { decimal "," total "SUMME" }
+  schedule rooms net
+
+  # centerline grid (x right, y down)
+  let XW = 0
+  let XH = 3610      # west rooms | hall
+  let XM = 5020      # hall | east rooms
+  let XB = 6240      # WC/lobby | bath
+  let XE = 8910
+  let YN = 0
+  let YWC = 1770     # WC | lobby
+  let YST = 2435     # stairwell | kitchen/hall: 2.22 m clear (1.01 stair eye + 1.21 hall), measured
+  let YBA = 3870     # bath/lobby | room NE
+  let YKI = 5960     # kitchen | room W
+  let YNE = 7650     # room NE | room SE
+  let YLR = 8910     # room W/hall | living room
+  # installation shaft in the lobby against the bath wall, 410 x 410 mm, from the basement floor
+  # up through every storey: the only place on that wall clear of the bath door (y 2235-2985),
+  # flush with the bath wall's face (x 6145) and the face of the wall to room NE (y 3795)
+  let SX = 5735
+  let SY = 3385
+  let YS = 13000     # east side 13,28 m outside with 28 cm walls, measured 2026-11-06
+
+
+  # --- vertical datum (measured 2026-11-06) ---
+  let KG_CLEAR = 2190   # clear height basement
+  let KG_SLAB  = 320    # ceiling KG|EG, concrete + screed + finish
+  let EG_CLEAR = 2340   # clear height ground floor
+  let EG_SLAB  = 320    # ceiling EG|OG
+  let OG_CLEAR = 2340   # clear height upper floor
+  let OG_SLAB  = 320    # ceiling OG|attic
+
+  # --- section data for arch_section.py (comments, ignored by ArchLang) ---
+  # @section A x=700 look east       # in front of the first step: the flight full width, the turn behind
+  # @section B y=640 look south      # along the stair flight, WC, bath (cf. photo IMG_20261106_083237)
+  # @datum 0
+  # floor build-up top -> bottom in mm; level -1 = basement ground slab, level 2 = ceiling above OG.
+  # Total 320 incl. floor finish confirmed 2026-11-06; only the split 80 / 240 is assumed.
+  # @floor 0 Belag+Estrich:80 Stahlbeton:240
+  # @floor 1 Belag+Estrich:80 Stahlbeton:240
+  # @floor 2 Belag+Estrich:80 Stahlbeton:240
+  # terrain roughly 0,2 m below FFB EG, estimated from the photo, not measured
+  # @ground -200
+  # @stair tr goings 9 1        # the real stair: 9 rectangular steps, then the turn
+
+  component grundriss() {
+    room id=treppe at (XW, YN) size (XM - XW) x (YST - YN) label "Treppenhaus" uses circulation
+    room id=wc at (XM, YN) size (XB - XM) x (YWC - YN) label "WC" uses wc
+    room id=vorraum at (XM, YWC) size (XB - XM) x (YBA - YWC) label "Vorraum" uses hall
+    room id=bad at (XB, YN) size (XE - XB) x (YBA - YN) label "Bad" uses bath
+    room id=kueche at (XW, YST) size (XH - XW) x (YKI - YST) label "Küche" uses kitchen
+    room id=flur at (XH, YST) size (XM - XH) x (YLR - YST) label "Flur" uses hall
+    room id=zw at (XW, YKI) size (XH - XW) x (YLR - YKI) label "Zimmer" uses bedroom
+    room id=zno at (XM, YBA) size (XE - XM) x (YNE - YBA) label "Zimmer" uses bedroom
+    room id=zso at (XM, YNE) size (XE - XM) x (YS - YNE) label "Zimmer" uses bedroom
+    room id=wz at (XW, YLR) size (XM - XW) x (YS - YLR) label "Wohnzimmer" uses living
+
+    walls from rooms exterior 280 partition 150 {   # exterior walls 28 cm, measured
+      between zw and flur thickness 130
+      between kueche and flur thickness 130
+      between kueche and treppe thickness 180
+      between wc and bad thickness 190
+      between vorraum and bad thickness 190
+    }
+
+    # windows (exterior, centre on the wall centerline); only the living room one is measured
+    window at (3615, YS) width 1060 wall exterior
+    window at (XW, 4585) width 1000 wall exterior
+    window at (XW, 6810) width 1150 wall exterior
+    window at (5720, YS) width 1050 wall exterior
+    window at (XE, 10635) width 1000 wall exterior
+    window at (XE, 5560) width 1050 wall exterior
+    window at (XE, 2035) width 1000 wall exterior
+
+    # doors
+    door at (XW, 10985) width 1000 wall exterior swing into wz
+    door at (XW, 1735) width 900 wall exterior swing outward
+    door at (4295, YLR) width 800 wall partition swing into wz
+    door at (XH, 6855) width 800 wall partition swing into zw   # open leaf rests flush on the chimney face (y 6455)
+    door at (XH, 4255) width 800 wall partition swing into kueche
+    door at (XM, 8235) width 800 wall partition swing into zso
+    door at (XM, 5235) width 800 wall partition swing into zno
+    door at (4295, YST) width 800 wall partition swing into treppe
+    door at (5595, YWC) width 800 wall partition swing into wc
+    door at (XB, 2610) width 750 wall partition swing into bad
+    # hall -> lobby: open passage, no door leaf
+    opening at (XM, 3168) width 1035 wall partition
+
+    # stair along the north wall, climbs west -> east, winders at the top turn south
+    # winders need ArchLang 1.60 or later (landing ... winders <n>)
+    stair id=tr dir up width 1000 {
+      flight at (1195, 140) size 2700x1000
+      landing at (3895, 140) size 1000x1000 winders 4
+      flight at (3895, 1140) size 1000x560
+    }
+    # chimney on the wall kitchen | room W: 1200 x 420 mm into room W (measured), flush with the
+    # hall wall (the room door rests on its face). ArchLang has no chimney symbol: three brick
+    # cells of 400 (1200 / 3), each with a stainless flue pipe of 100 mm in its centre (measured),
+    # drawn as a shaft symbol in a 160 x 160 square.
+    wall id=kamin1 chimney thickness 100 material brick { (2395, 6085) (2695, 6085) (2695, 6405) (2395, 6405) close }
+    wall id=kamin2 chimney thickness 100 material brick { (2795, 6085) (3095, 6085) (3095, 6405) (2795, 6405) close }
+    wall id=kamin3 chimney thickness 100 material brick { (3195, 6085) (3495, 6085) (3495, 6405) (3195, 6405) close }
+    void id=rohr1 at (2465, 6165) size 160x160
+    void id=rohr2 at (2865, 6165) size 160x160
+    void id=rohr3 at (3265, 6165) size 160x160
+  }
+
+  level -1 "Keller" height KG_CLEAR + KG_SLAB {
+    grundriss()
+    # the shaft stands on the basement floor: no hole in it, so drawn as its footprint
+    furniture shaft at (SX, SY) size 410x410 label "Schacht"
+  }
+  level 0 "Erdgeschoss" height EG_CLEAR + EG_SLAB {
+    grundriss()
+    # the shaft passes through this storey's floor slab
+    void id=schacht at (SX, SY) size 410x410
+    # bath fittings: ground floor only
+    # bath fittings (measured): a level-access shower 90 x 90 in the north-east corner,
+    # a corner bath with 130 cm legs in the north-west corner (ArchLang has no corner bath:
+    # drawn as its 130 x 130 footprint)
+    furniture shower in bad anchor top-right flush size 900x900 label "Dusche bodengleich 90/90"
+    furniture bathtub in bad anchor top-left flush size 1300x1300 label "Eckwanne 130/130"
+    # pre-wall on the bath's south wall (measured): 130 deep, 1300 high, the drains of WC and
+    # basin run in it (drawn open); the Geberit frame in it sits 300 from the west wall and is
+    # 500 wide, x 6635-7135 (drawn hatched)
+    wall id=vormauer1 prewall thickness 130 material none height 1300 { (6335, 3730) (6635, 3730) }
+    wall id=geberit prewall thickness 130 material poche height 1300 { (6635, 3730) (7135, 3730) }
+    wall id=vormauer2 prewall thickness 130 material none height 1300 { (7135, 3730) (8770, 3730) }
+    # shower WC hung on the pre-wall, centred on the frame
+    furniture wc at (6685, 3065) size 400x600 label "Dusch-WC" rotate 180
+    # basin on the pre-wall (position chosen: centre x 7700, 315 clear of the WC, 770 from the east wall)
+    furniture basin at (7400, 3215) size 600x450 label "Waschbecken" rotate 180
+  }
+  level 1 "Obergeschoss" height OG_CLEAR + OG_SLAB {
+    grundriss()
+    # the shaft passes through this storey's floor slab
+    void id=schacht at (SX, SY) size 410x410
+  }
+
+  notes "Grundriss aller Geschosse identisch mit eg.arch (Stand 2026-11-05)"
+        "Raumhöhen und Deckenaufbau gemessen 2026-11-06, Aufteilung Estrich/Beton angenommen"
+  title { project "Haus KG/EG/OG" drawn_by "GH" date "2026-11-06" }
+}
