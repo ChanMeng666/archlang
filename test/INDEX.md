@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-592 test files in `test/`, 307 `src` modules, 113 modules no test imports.
+593 test files in `test/`, 307 `src` modules, 113 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -105,7 +105,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/fix-producers.ts` (2) — `emit-opening-oracle`, `fix-printer`
 - `src/fixable-codes.ts` (1) — `fixable-codes`
 - `src/fixture-orientation.ts` (2) — `fixture-orientation`, `rectilinear-sides`
-- `src/fixtures-catalog.ts` (37) — `catalogue-images`, `equivariance-corpus`, `export-dxf-blocks`, `finish-furnish-bounds`, `finish-furnish`, `fixture-classifier-drift`, `fixture-orientation`, `footprint-any-placement` (+29)
+- `src/fixtures-catalog.ts` (38) — `catalogue-images`, `clear-of-floor-furniture`, `equivariance-corpus`, `export-dxf-blocks`, `finish-furnish-bounds`, `finish-furnish`, `fixture-classifier-drift`, `fixture-orientation` (+30)
 - `src/format.ts` (63) — `axes`, `dim-faces`, `fence`, `furniture-against`, `furniture-lint`, `furniture-rotate`, `opening`, `openings-between` (+55)
 - `src/frame.ts` (49) — `compose-assoc`, `d4`, `equivariance-corpus`, `equivariance-fuzz`, `equivariance-scene`, `frame`, `furniture-mirror`, `symmetry` (+41)
 - `src/furnish-table.ts` (2) — `lint-island-fitting`, `lint-label-piece-missing`
@@ -130,7 +130,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/impact.ts` (2) — `rectilinear-doors`, `rectilinear-rooms`
 - `src/import.ts` (39) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `block-stair-byte-identity`, `corner-window-byte-identity`, `dim-swap-reprint`, `dim-thickness-callout`, `drawing-budget` (+31)
 - `src/import/limits.ts` (1) — `openplan3d-malformed`
-- `src/index.ts` (445) — `acc-metadata`, `access-graph`, `access-policy`, `accessible-svg`, `af9-byte-identity`, `af9-fixes`, `agent-gallery`, `alias-match` (+437)
+- `src/index.ts` (446) — `acc-metadata`, `access-graph`, `access-policy`, `accessible-svg`, `af9-byte-identity`, `af9-fixes`, `agent-gallery`, `alias-match` (+438)
 - `src/input-limit.ts` (2) — `import-rooted`, `workspace-seams`
 - `src/intent-concepts.ts` (3) — `vocabulary-es-pt`, `vocabulary-living-dining`, `vocabulary-matcher-oracle`
 - `src/intent-feasibility.ts` (1) — `intent-infeasible`
@@ -176,7 +176,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/plan-json/room-types.ts` (1) — `vocabulary-es-pt`
 - `src/plan-json/to-json.ts` (1) — `rect-ring`
 - `src/registry.ts` (58) — `af9-byte-identity`, `af9-fixes`, `annotation-collisions`, `arc-openings`, `block-stair-byte-identity`, `block-stair-winders-walking-arc`, `block-stair`, `corner-window-byte-identity` (+50)
-- `src/repair.ts` (2) — `finish-furnish-laws`, `finish-never-worse`
+- `src/repair.ts` (3) — `clear-of-floor-furniture`, `finish-furnish-laws`, `finish-never-worse`
 - `src/reroll.ts` (3) — `keep`, `reroll-findrun-oracle`, `reroll`
 - `src/room-datums.ts` (5) — `openings-between`, `room-datums`, `segment-select`, `shared-grid-byte-identity`, `keep`
 - `src/room-tiling.ts` (7) — `rectilinear-doors`, `rectilinear-rooms-byte-identity`, `rectilinear-rooms`, `rectilinear-sides`, `wall-between-around`, `walls-from-rooms-clauses`, `walls-from-rooms`
@@ -275,6 +275,7 @@ The first sentence of each file's header comment.
 - `test/circulation.test.ts` — circulation — facts on the nav grid.
 - `test/claude-plugin.test.ts` — The Claude Code plugin is a slim, self-contained folder, `plugins/archlang/`: the plugin directory rejects any plugin folder holding a file over 5 MiB, and the repo root carries an 11 MB font.
 - `test/clause-order-byte-identity.test.ts` — Order-free trailing clauses (`src/clause-order.ts`): the byte-identity law, the reordered forms, the duplicate diagnostic `E_DUP_CLAUSE`, and a permutation property over the examples.
+- `test/clear-of-floor-furniture.test.ts` — `FixtureSpec.clearOfFloor`, `FixtureSpec.low` and `FixtureSpec.carries` — a wall-hung TV over a low unit (showcase-redesign SR7.4).
 - `test/cli-batch.test.ts` — CLI — batch; runPool — bounded concurrency; aggregateExit — one code for many files; perFileJson — the agent-facing per-file shape.
 - `test/cli-commands.test.ts` — CLI — fmt; CLI — watch; CLI — manifest / capabilities.
 - `test/cli-context.test.ts` — `arch context --section` — bounded agent context.

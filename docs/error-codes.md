@@ -4168,7 +4168,7 @@ furniture sofa at (3500,3500) size 2000x900   # fixed: on floor
 
 *warning* — Two pieces of furniture overlap.
 
-**Cause.** Two furniture/fixture rectangles occupy the same floor area, so they would physically collide — usually a coordinate or size mistake.
+**Cause.** Two furniture/fixture rectangles occupy the same floor area, so they would physically collide — usually a coordinate or size mistake. Only pieces at the same height collide: a piece on a rug (below the plane the plan is cut at) or under a wall cabinet, a hood, a mirror or a picture (above it, drawn dashed) is the arrangement, and so is a unit low enough to stand under a piece hung clear of the floor (`tv`): `bench`, `dresser`, `radiator`, `sideboard` and `console_table`. Two rugs, two overhead pieces or two hung pieces overlapping each other still collide, and so does a hung piece over anything else (a fireplace's mantel, a wardrobe) or over a unit whose symbol already draws it: a `tv_unit` draws its own television, so a `tv` over it draws two (a console under a wall `tv` is a `sideboard`).
 
 **Fix.** Move or resize one so they no longer intersect; leave a walkway between them.
 

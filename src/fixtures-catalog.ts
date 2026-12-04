@@ -198,6 +198,43 @@ export interface FixtureSpec {
    */
   wallMounted?: boolean;
   /**
+   * The piece **hangs clear of the floor, at the height the plan is cut at**: a television on its
+   * wall bracket. A {@link low} unit fits under it, so a sideboard or a chest of drawers under a
+   * wall-hung screen is the arrangement, not a collision.
+   *
+   * Not {@link overhead}: the cut plane passes THROUGH a wall-hung screen, so it is drawn solid,
+   * stays on the `body` layer of {@link cutPlaneLayer}, and every rule that reads that layer (the
+   * clearance measures, the WC front zone, the stair floor, the walkability grids) keeps it as the
+   * obstacle it is at a body's height. Read by exactly one predicate, {@link collidesInPlan}, so by
+   * `W_FURNITURE_OVERLAP` and by `repair` (its conflict census and its mover): a piece with this
+   * flag and a `body` piece collide unless the other is {@link low}. Two such pieces overlapping each
+   * other still collide. Set on `tv` alone.
+   */
+  clearOfFloor?: boolean;
+  /**
+   * The piece is **low enough to stand under a wall-hung TV** ({@link clearOfFloor}): its top is
+   * below the lowest underside a TV's panel can have. A positive list, family by family, because
+   * the catalogue holds no heights: the sideboard (`buffet`), the chest of drawers (`dresser`), the
+   * console table, the radiator and the bench. Every other `body` piece under a TV is read as a
+   * collision: a tall unit, and also everything of middling height that a TV's underside would
+   * meet or that nobody hangs a TV over (a fireplace's mantel, a shoe cabinet, a desk with its
+   * screen, a boiler, a coat rack, a floor lamp, a `tv_unit` with the television it draws).
+   *
+   * The heights live in the 3D package, which the core never imports. Its own test holds this
+   * list to them: every `low` family's 3D height is below the lowest TV underside its mesh builds
+   * (`packages/archlang-3d/test/low-under-tv.test.ts`).
+   */
+  low?: boolean;
+  /**
+   * The symbol already **draws a piece of another family standing on it**: a `tv_unit` draws the
+   * television on its back edge. `family` names that piece's word and `without` the word for the
+   * same piece of furniture drawn without it (a `sideboard` is a console with no television). Read
+   * by `W_FURNITURE_OVERLAP`'s hint ({@link drawsAlready}): a `tv` over a `tv_unit` collides (the
+   * unit is not {@link low}) and the plan draws two televisions, so the hint says that and names
+   * `without`.
+   */
+  carries?: { family: string; without: string };
+  /**
    * The family is a **place or a part of the landscape**, not a piece a room holds: a pool, a
    * tree, a rock, a gazebo, a shed. Read only by `W_LABEL_PIECE_MISSING` (product roadmap RM1.2c,
    * ruling RM-D35a, `src/lint/rules/room-contents.ts`): a label word naming one names where the
@@ -362,7 +399,14 @@ const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   // by the rule above, and a media wall floated as a room divider raises nothing. No
   // frontal clearance either: nobody stands in front of a TV unit to use it, and a coffee
   // table half a metre away is the arrangement, not a defect.
-  tv_unit: { requiresWall: false, directional: true, footprint: { along: 1500, depth: 450 } },
+  // `carries`: the symbol draws the television standing on its back edge (`drawTvUnit`), so a
+  // wall-hung `tv` over it draws a second one; a console under a wall `tv` is a `sideboard`.
+  tv_unit: {
+    requiresWall: false,
+    directional: true,
+    carries: { family: "tv", without: "sideboard" },
+    footprint: { along: 1500, depth: 450 },
+  },
 
   // Dining & seating.
   table: { requiresWall: false, symmetric: true, serves: "dining_table" },
@@ -370,7 +414,7 @@ const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   chair: { requiresWall: false },
   stool: { requiresWall: false, symmetric: true },
   barstool: { requiresWall: false, symmetric: true },
-  bench: { requiresWall: false },
+  bench: { requiresWall: false, low: true },
 
   // Office.
   desk: { requiresWall: false },
@@ -684,10 +728,17 @@ const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
     footprint: { along: 700, depth: 1300 },
     serves: "bed",
   },
-  dresser: { requiresWall: false, directional: true, clearanceMm: 600, footprint: { along: 1200, depth: 500 } },
+  dresser: {
+    requiresWall: false,
+    directional: true,
+    low: true,
+    clearanceMm: 600,
+    footprint: { along: 1200, depth: 500 },
+  },
   chest_of_drawers: {
     requiresWall: false,
     directional: true,
+    low: true,
     clearanceMm: 600,
     footprint: { along: 1200, depth: 500 },
   },
@@ -701,19 +752,27 @@ const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
 
   // Living.
   fireplace: { requiresWall: false, directional: true, wallMounted: true, footprint: { along: 1200, depth: 400 } },
-  radiator: { requiresWall: false, directional: true, wallMounted: true, footprint: { along: 1000, depth: 100 } },
-  sideboard: { requiresWall: false, directional: true, footprint: { along: 1600, depth: 450 } },
-  buffet: { requiresWall: false, directional: true, footprint: { along: 1600, depth: 450 } },
+  radiator: {
+    requiresWall: false,
+    directional: true,
+    wallMounted: true,
+    low: true,
+    footprint: { along: 1000, depth: 100 },
+  },
+  sideboard: { requiresWall: false, directional: true, low: true, footprint: { along: 1600, depth: 450 } },
+  buffet: { requiresWall: false, directional: true, low: true, footprint: { along: 1600, depth: 450 } },
   // fixedAspect: a two-seat sofa: seats along its back, always wider than deep.
   loveseat: { requiresWall: false, fixedAspect: true, footprint: { along: 1500, depth: 850 }, serves: "sofa" },
   sofa_2: { requiresWall: false, fixedAspect: true, footprint: { along: 1500, depth: 850 }, serves: "sofa" },
   chaise: { requiresWall: false, footprint: { along: 1600, depth: 800 } },
   // fixedAspect: a screen is a thin band, always far wider than deep.
+  // clearOfFloor: a wall-hung screen; a `low` unit stands under it (`collidesInPlan`).
   tv: {
     requiresWall: false,
     fixedAspect: true,
     directional: true,
     wallMounted: true,
+    clearOfFloor: true,
     footprint: { along: 1200, depth: 80 },
   },
   coat_rack: { requiresWall: false, symmetric: true, footprint: { along: 400, depth: 400 } },
@@ -775,7 +834,13 @@ const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   side_table: { requiresWall: false, symmetric: true, footprint: { along: 500, depth: 500 } },
   end_table: { requiresWall: false, symmetric: true, footprint: { along: 500, depth: 500 } },
   // fixedAspect: a console is a long, shallow table against a wall, always far wider than deep.
-  console_table: { requiresWall: false, fixedAspect: true, directional: true, footprint: { along: 1200, depth: 350 } },
+  console_table: {
+    requiresWall: false,
+    fixedAspect: true,
+    directional: true,
+    low: true,
+    footprint: { along: 1200, depth: 350 },
+  },
   ottoman: { requiresWall: false, symmetric: true, footprint: { along: 600, depth: 600 } },
   pouf: { requiresWall: false, symmetric: true, footprint: { along: 600, depth: 600 } },
   footstool: { requiresWall: false, symmetric: true, footprint: { along: 600, depth: 600 } },
@@ -1065,8 +1130,9 @@ export type CutPlaneLayer = "underlay" | "body" | "overhead";
  * on the floor and stood on), `overhead` above it (a wall cabinet, a hood, a mirror), and
  * `body` — everything else — at it, where a person and the furniture they move round both are.
  *
- * **Two pieces can only collide when they share a layer.** That is the whole of
- * `W_FURNITURE_OVERLAP`'s exemption, and stating it as one three-valued function rather than as
+ * **Two pieces can only collide when they share a layer.** That is the first half of
+ * `W_FURNITURE_OVERLAP`'s exemption ({@link collidesInPlan}; the second is a piece hung clear of
+ * the floor over a low unit, within the `body` layer), and stating it as one three-valued function rather than as
  * two flag comparisons is deliberate: the pairwise test then reads as the physical claim it is,
  * and adding a fourth layer later cannot leave one rule comparing two flags and another three.
  * It also keeps the two exemptions honest in the case neither flag's own doc covers — a rug and
@@ -1102,6 +1168,44 @@ export function solidFurniture<T extends { category: string }>(furniture: readon
 /** Is this category a tall unit ({@link FixtureSpec.tall}): full-height storage or a fridge? */
 export function isTallUnit(category: string): boolean {
   return CATALOG[category]?.tall === true;
+}
+
+/** Does this category hang clear of the floor at the cut plane ({@link FixtureSpec.clearOfFloor})? */
+export function isClearOfFloor(category: string): boolean {
+  return CATALOG[category]?.clearOfFloor === true;
+}
+
+/** Is this category low enough to stand under a wall-hung TV ({@link FixtureSpec.low})? */
+export function isLowUnit(category: string): boolean {
+  return CATALOG[category]?.low === true;
+}
+
+/**
+ * Does a piece of category `under` already draw a piece of category `hung` standing on it
+ * ({@link FixtureSpec.carries}), so a `hung` piece over it draws a second? Returns the word for the
+ * same `under` piece drawn without it (a `tv_unit` draws a `tv`; a `sideboard` does not), else null.
+ */
+export function drawsAlready(under: string, hung: string): string | null {
+  const c = CATALOG[under]?.carries;
+  return c !== undefined && c.family === hung ? c.without : null;
+}
+
+/**
+ * Can two pieces whose footprints overlap in plan collide? The one predicate behind
+ * `W_FURNITURE_OVERLAP` and every overlap `repair` reads (its conflict census, its mover and its
+ * tie-break), so the two never disagree.
+ *
+ * Not when they are on different sides of the cut plane ({@link cutPlaneLayer}: a sofa on a rug,
+ * a hood over a hob). Not when exactly one of them hangs clear of the floor
+ * ({@link FixtureSpec.clearOfFloor}: a wall-hung TV) and the other is a {@link FixtureSpec.low}
+ * unit under it (a sideboard). Every other overlapping pair collides: two rugs, two wall cabinets
+ * and two TVs, and a TV over anything not `low` (a fireplace, a wardrobe, a `tv_unit`).
+ */
+export function collidesInPlan(a: string, b: string): boolean {
+  if (cutPlaneLayer(a) !== cutPlaneLayer(b)) return false;
+  const hungA = isClearOfFloor(a);
+  if (hungA === isClearOfFloor(b)) return true;
+  return !isLowUnit(hungA ? b : a);
 }
 
 /** A fixture category's conventional wall-relative footprint (along × depth), or null. */

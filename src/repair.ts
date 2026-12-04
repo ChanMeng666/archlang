@@ -117,7 +117,7 @@ import { onStairZones, type StairZone, zoneReads } from "./lint/rules/stairs.js"
 import { lintStoreys } from "./lint/storeys.js";
 import {
   backsOntoWall,
-  cutPlaneLayer,
+  collidesInPlan,
   defaultFootprint,
   orientationMatters,
   requiresWall,
@@ -1251,7 +1251,7 @@ const isGarageDoor = (d: RDoor | ROpening): boolean => d.kind === "door" && d.do
  * the faults `repair` exists to clear, each decided by the predicate its lint rule calls,
  * so a key the input lacks is a lint warning the input lacks:
  *
- *   * `overlap|a|b` — two pieces on one cut-plane layer overlapping (`W_FURNITURE_OVERLAP`);
+ *   * `overlap|a|b` — two pieces that can collide ({@link collidesInPlan}) overlapping (`W_FURNITURE_OVERLAP`);
  *   * `wall|a` — a piece into a wall solid past the slack (`W_FURNITURE_WALL_COLLISION`);
  *   * `doorway|d|a` — a piece in door or cased opening `d`'s clear landing (`W_DOORWAY_BLOCKED`;
  *     an opening wider than a doorway only while it is blocked, `openingBlock`);
@@ -1276,7 +1276,7 @@ function hardConflictsOf(
     for (let j = i + 1; j < furniture.length; j++) {
       const a = furniture[i]!;
       const b = furniture[j]!;
-      if (cutPlaneLayer(a.category) !== cutPlaneLayer(b.category) || !rectsOverlap(rect(a), rect(b))) continue;
+      if (!collidesInPlan(a.category, b.category) || !rectsOverlap(rect(a), rect(b))) continue;
       const [p, q] = a.id < b.id ? [a.id, b.id] : [b.id, a.id];
       out.set(`overlap|${p}|${q}`, { refs: [p, q], would: (me) => `overlap "${me === p ? q : p}"` });
     }
@@ -2138,9 +2138,14 @@ function repairStorey(
   // each candidate check is a single compute (the accepted `after` becomes the next `before`).
   let beforeCirc = guardActive ? circWith(-1, { x: 0, y: 0 }) : null;
 
-  /** Everything placed before `ord`, at its live position — what a piece yields to. */
-  const earlierThan = (ord: number): Array<{ id: string; rect: BBox }> =>
-    occupants.filter((o) => o.ord < ord).map((o) => ({ id: o.ref, rect: rectOfOccupant(o) }));
+  /** Everything placed before `ord` that a piece of `category` can collide with
+   *  ({@link collidesInPlan}, the predicate `W_FURNITURE_OVERLAP` reads), at its live position —
+   *  what the piece yields to. A sofa does not yield to the rug under it, nor a wall-hung TV to
+   *  the sideboard under it: lint reads neither pair as an overlap, so the mover must not either. */
+  const earlierThan = (ord: number, category: string): Array<{ id: string; rect: BBox }> =>
+    occupants
+      .filter((o) => o.ord < ord && collidesInPlan(category, o.category))
+      .map((o) => ({ id: o.ref, rect: rectOfOccupant(o) }));
 
   /** The room a piece belongs to: the one it declares, else the one whose floor holds its centre
    *  where the input has it (first in element order). Read to break a snap tie toward a free side. */
@@ -2152,16 +2157,15 @@ function repairStorey(
       declared !== undefined ? rooms.find((r) => r.id === declared) : rooms.find((r) => pointInRoomBox(c, roomBox(r)));
     return at ? roomBox(at) : undefined;
   };
-  /** Would `p` at footprint `r` stand clear of every other piece on its cut-plane layer, and
-   *  inside its room? */
+  /** Would `p` at footprint `r` stand clear of every other piece it can collide with
+   *  ({@link collidesInPlan}), and inside its room? */
   const freeFor =
     (p: Piece) =>
     (r: BBox): boolean => {
-      const layer = cutPlaneLayer(p.f.category);
       const home = homeOf(p);
       return (
         occupants.every(
-          (o) => o.ord === p.ord || cutPlaneLayer(o.category) !== layer || !rectsOverlap(r, rectOfOccupant(o)),
+          (o) => o.ord === p.ord || !collidesInPlan(p.f.category, o.category) || !rectsOverlap(r, rectOfOccupant(o)),
         ) &&
         (home === undefined || rectInRoomBox(r, home))
       );
@@ -2180,7 +2184,7 @@ function repairStorey(
       const fix = nextFix(fr, {
         category: p.f.category,
         ...(p.room ? { room: p.room } : {}),
-        earlier: earlierThan(p.ord),
+        earlier: earlierThan(p.ord, p.f.category),
         walls,
         landings: landingsFor(p.f.category),
         swings,
@@ -2415,7 +2419,7 @@ function repairStorey(
     const fix = nextFix(fr, {
       category: o.category,
       ...(o.room ? { room: o.room } : {}),
-      earlier: earlierThan(o.ord),
+      earlier: earlierThan(o.ord, o.category),
       walls,
       landings: landingsFor(o.category),
       swings,

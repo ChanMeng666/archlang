@@ -14,8 +14,8 @@
  *   | `swing|L|door|piece`        | `W_SWING_OBSTRUCTED`          | `computeSwingPush`        |
  *   | `stair|L|stair|piece`       | `W_FURNITURE_ON_STAIR`        | `computeZonesPush`        |
  *
- * Each row is decided by the predicate the lint rule itself calls (`rectsOverlap` within
- * one cut-plane layer, `wallIntrusionDepth` past the 30 mm slack with the wall openings
+ * Each row is decided by the predicate the lint rule itself calls (`rectsOverlap` on a pair
+ * `collidesInPlan` says can collide, `wallIntrusionDepth` past the 30 mm slack with the wall openings
  * subtracted, `doorLandingRect` ∩ the piece, `sectorIntersectsRect` with the ruleset's
  * swing clearance, the stair rule's own floor `onStairZones` ∩ the piece where `zoneReads` reads
  * it, on the storey's lint context). The lint diagnostic for a code is a function of these pairs
@@ -29,7 +29,7 @@
  */
 import { isServiceCounter } from "../../src/lint/clearance-measure.js";
 import { resolvePlan } from "../../src/analyze.js";
-import { cutPlaneLayer } from "../../src/fixtures-catalog.js";
+import { collidesInPlan } from "../../src/fixtures-catalog.js";
 import { doorLeaves, sectorIntersectsRect, segmentsOfWall } from "../../src/geometry.js";
 import { doorLandingRect, openingBlock, rectsOverlap, wallIntrusionDepth } from "../../src/geometry/rect.js";
 import type { RDoor, RFurniture, ROpening, ResolvedPlan } from "../../src/ir.js";
@@ -55,7 +55,7 @@ function storeyConflicts(
     for (let j = i + 1; j < furniture.length; j++) {
       const a = furniture[i]!,
         b = furniture[j]!;
-      if (cutPlaneLayer(a.category) !== cutPlaneLayer(b.category)) continue;
+      if (!collidesInPlan(a.category, b.category)) continue;
       if (!rectsOverlap(rectOf(a), rectOf(b))) continue;
       const [p, q] = [a.id, b.id].sort();
       out.add(`overlap|${L}|${p}|${q}`);
