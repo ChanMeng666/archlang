@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-593 test files in `test/`, 307 `src` modules, 113 modules no test imports.
+594 test files in `test/`, 307 `src` modules, 113 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -243,6 +243,7 @@ The first sentence of each file's header comment.
 - `test/bbox-derived-position.test.ts` — door `swing into <room>` asks the room's floor, not its bounding box; `furniture … against wall <w> in <room>` probes the floor, not the bounding box; dimReach'…
 - `test/bench-compare.test.ts` — bench/compare.mjs.
 - `test/between-face-probes.test.ts` — between is read off the host wall's faces.
+- `test/biome-steps.test.ts` — `check:quick`'s biome steps go on when biome is handed only paths it skips (backlog SR.8, RM0.11 (2)).
 - `test/block-stair-byte-identity.test.ts` — Block stairs (issue #362, card S1): the byte-identity law.
 - `test/block-stair-frames.test.ts` — A block stair under the whole group D4 (issue #362, card S1).
 - `test/block-stair-landing.test.ts` — A block stair's landings between its flights, and a rising block read to the height asked (issue #362, card S4, `archlang-lab/plans/preview-and-remodel/research/2026-11-02-j11-stairs-s4.md`).

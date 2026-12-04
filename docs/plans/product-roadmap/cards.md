@@ -408,7 +408,7 @@ RM1.1a 只跑了第 1 臂（冻结提示，六份 brief）。内容：第二臂�
 ### RM0.11 · 发布链的三处小毛病（2026-11-15 加，出自 1.62.0 的发布与 #766、#776、#777、#778） — `todo` · 未估 · sonnet · 依赖无（线下）
 
 1. 夜间的 `npm audit signatures` 在版本号提交上报 ETARGET（根包的版本还没上 npm），每次发布都开一张 ci-red（#766、#776）：根版本不在 npm 时把这一项记为"预期"，不算红。
-2. `check:quick` 在只改 `package-lock.json` 时 biome 报错（它只收到一个被忽略的文件）：没有可检查的文件时跳过 biome。
+2. ~~`check:quick` 在只改 `package-lock.json` 时 biome 报错（它只收到一个被忽略的文件）：没有可检查的文件时跳过 biome。~~ 由 backlog SR.8 做完（#1154，`--no-errors-on-unmatched`）。
 3. 兼容检查只对比已发布版本，所以新导出的问题发布后才暴露（#778）：`release-check.md` 第 6 项加一步，在版本号 PR 上用本提交打的 tarball 当"旧"侧再跑一次 `compat-check`（应零发现）。
 证明：每条一条测试或一次演示运行。不许：放宽兼容检查的规则或加豁免。
 
