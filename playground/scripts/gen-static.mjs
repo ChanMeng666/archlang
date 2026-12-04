@@ -1137,7 +1137,9 @@ function prerenderIndex(rows, thumbs) {
   // the compiler is in; a storey picked is a use, which compiles. The facts line and the room facts
   // are that storey's (`describeLevel`), as the live render's are (main.ts `updateAnalysis`).
   const lowest = result.pages?.[0];
-  const pages = result.pages?.map((p) => (p.name === undefined ? { level: p.level } : { level: p.level, name: p.name }));
+  const pages = result.pages?.map((p) =>
+    p.name === undefined ? { level: p.level } : { level: p.level, name: p.name },
+  );
   const level = lowest ? lowest.level : null;
   const d = lowest ? describeLevel(whole, lowest.level) : whole;
   const drawn = lowest ? lowest.svg : result.svg;
