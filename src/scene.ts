@@ -452,7 +452,12 @@ export interface Scene {
   parts?: readonly ScenePart[];
 }
 
-/** A dimension's tick, as a fraction of {@link RenderSizes.refDim}: half its length along the slant. */
+/**
+ * A dimension's tick, as a fraction of {@link RenderSizes.refDim}: half its length along the slant,
+ * so a drawing's tick is `scene.sizes.refDim * DIM_TICK`. Public from the package root (ADR 0031,
+ * amendment 2026-12-04), so an embedding editor draws its own dimensions with the drawing's ticks;
+ * a change to the value is a change to every dimension drawn.
+ */
 export const DIM_TICK = 0.012;
 
 /** A turn by a whole number of quarters, counter-clockwise as the sheet reads. */
