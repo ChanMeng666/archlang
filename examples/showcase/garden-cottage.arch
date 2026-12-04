@@ -177,7 +177,7 @@ plan "Garden Cottage" {
     furniture outdoor_chair at (2350,10400) size 500x500 facing t_out
     furniture outdoor_chair at (3350,10400) size 500x500 facing t_out
     furniture bbq at (6200,9300) size 1000x600
-    furniture sun_lounger at (8000,8650) size 1900x700
+    furniture sun_lounger at (8000,8650) size 1900x700 rotate 90
 
     # ---- the play corner ----
     furniture slide at (-7600,8400) size 800x3000
