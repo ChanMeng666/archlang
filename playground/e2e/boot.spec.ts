@@ -112,6 +112,9 @@ test.describe("boot", { tag: "@prod" }, () => {
   // Card PG.3: the facts line is in the served page (scripts/gen-static.mjs) and the stage's foot
   // keeps its row (ruling PG-D6), so the first compile moves nothing: the stage box a plain visit
   // opens on is the one the first compiled plan is drawn in, at a desktop and at a phone width.
+  // The first compile is the built-in plan's own (a use: Share opened), so its facts line is the
+  // served one; another plan's line can be longer or shorter, and at a phone width a longer line
+  // wraps onto a second row of the foot (card SR4c: the default's line names its storey).
   for (const size of [
     { width: 1280, height: 720 },
     { width: 390, height: 844 },
@@ -123,15 +126,28 @@ test.describe("boot", { tag: "@prod" }, () => {
       const served = await page.locator("#facts").textContent();
       const stage = page.locator(".pz-viewport");
       const before = await stage.boundingBox();
-      await pickPlan(page, "Two-bed flat");
+      await page.locator(".pz-stage svg").evaluate((el) => {
+        (el as Element & { __built?: boolean }).__built = true;
+      });
+      await page.locator("#share > summary").click();
+      await expect(page.locator("#copyLink")).toBeEnabled({ timeout: 15_000 });
+      await page.keyboard.press("Escape");
       await waitForPlan(page);
-      // The facts line was written again, for the plan the compile drew…
-      await expect(page.locator("#facts")).not.toHaveText(served ?? "");
-      await expect(page.locator("#facts")).toHaveText(
-        /^\d+ lines of ArchLang → [1-9]\d* rooms? · \d+(\.\d+)? m² \((net|centreline)\)$/,
-      );
+      // The compile drew the plan anew (a new element), and wrote the facts line again (a line of
+      // its own, not the served one) with the served words…
+      expect(
+        await page.locator(".pz-stage svg").evaluate((el) => (el as Element & { __built?: boolean }).__built === true),
+        "the live render replaced the built-in drawing",
+      ).toBe(false);
+      await expect(page.locator("#facts .facts-line[data-prerendered]")).toHaveCount(0);
+      await expect(page.locator("#facts")).toHaveText(served ?? "");
       // …and the stage did not move or change size.
       expect(await stage.boundingBox(), "the stage box after the first compile").toEqual(before);
+      // Another plan is drawn in the stage the compile left, its facts line written for it.
+      await pickPlan(page, "Two-bed flat");
+      await waitForPlan(page);
+      await expect(page.locator("#facts")).not.toHaveText(served ?? "");
+      await expect(page.locator("#facts")).toHaveText(FACTS_LINE);
     });
   }
 
