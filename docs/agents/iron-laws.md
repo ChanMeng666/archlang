@@ -140,6 +140,16 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   `test/byte-identity-baseline.ts`'s header). Every other rule still reads only the plan's facts.
   Drafting-layer codes are also excepted from `finish`'s never-worse law (`NOT_GATED_DRAFTING`,
   read from `LINT_CODE_LAYERS`; ADR 0024 §6, ADR 0025 §7).
+  **The sheet-fit verdicts are excepted the same way** (owner ruling SR-D10, 2026-12-05): they
+  measure what the sheet draws (`planTableRows`, `src/sheet-tables.ts`, reserves the margin tables'
+  rows). So a drawing change that changes what the sheet draws (a table's or the legend's rows)
+  may move `describe().sheet`'s `fits`, `drawing_fits` and `scale_denominator` when
+  `scale_auto` is true (and so the top-level `scale`), and `W_SCALE_OVERFLOW` / `W_DRAWING_OVERFLOW`.
+  `scale_auto` itself, `paper`, `orientation` and every other `sheet` field may not move, nor any other
+  `compile().diagnostics` code: if an auto scale flips and another diagnostic moves, that needs its own ruling. Like the drafting-layer clause, the PR
+  lists each corpus plan whose verdict moved and why. It covers those verdicts only: a PR that moves
+  any other `describe()` field (rooms, areas, doors, every model fact) or a non-drafting lint rule
+  under this clause is wrong.
 - **A derived position comes from the shape** (hard rule: AGENTS.md § Hard rules). This is a defect
   class that `arch lint` cannot see. The grep that finds a new instance: `room\.size`/`r\.size\.w`
   without a nearby `r.poly` branch. Fix locally: probe one wall thickness off each face and ask

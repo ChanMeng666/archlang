@@ -263,7 +263,7 @@ const EXAMPLE_ROWS = [
     "library",
     "Library (legend)",
     "Public buildings",
-    "A public library around a circular reading room, issued on a sheet with a room schedule and a fixture legend.",
+    "A public library around a circular reading room, issued on a sheet with a room schedule and a legend.",
   ],
   [
     "transit-hall",

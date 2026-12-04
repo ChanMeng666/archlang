@@ -408,6 +408,7 @@ function tableRowsOf(plan: ResolvedPlan): number {
   return planTableRows({
     schedule: ir.schedule,
     legend: ir.legend,
+    legendAll: ir.legendAll,
     rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
     zones: ir.zones,
     walls: ir.walls,
@@ -2041,6 +2042,7 @@ function resolveBody(
     ...(ast.scheduleNet ? { scheduleNet: true } : {}),
     ...(ast.openingSchedule ? { openingSchedule: true } : {}),
     ...(ast.legend ? { legend: true } : {}),
+    ...(ast.legend && ast.legendAll ? { legendAll: true } : {}),
     ...(ast.notes && ast.notes.length > 0 ? { notes: ast.notes } : {}),
     ...(ast.sheetText ? { sheetText: ast.sheetText } : {}),
     // Declared wing/department grouping — metadata only, absent when the plan

@@ -2,8 +2,8 @@
  * `finish()` — make a plan a complete DRAWING: the furniture its empty rooms imply (the
  * `furnish` stage, `src/furnish.ts`, `docs/adr/0025-furnish-as-explicit-transform.md`), then
  * the sheet statements its author left out (the `sheet` stage, below,
- * `docs/adr/0024-finish-as-explicit-transform.md`). Furniture goes first because the
- * legend lists it.
+ * `docs/adr/0024-finish-as-explicit-transform.md`). Furniture goes first because a
+ * `legend all` lists it, and the sheet is fitted to the plan as it will be drawn.
  *
  * An explicit source-to-source transform, like `repair` and `arch fix`, and for the same
  * reason (ADR 0005/0006): `compile()` renders what is written. Nothing here runs inside
@@ -63,14 +63,14 @@ import {
   paperMm,
   scaleDenominator,
 } from "./sheet.js";
-import { planTableRows } from "./sheet-tables.js";
+import { planLegend, planTableRows } from "./sheet-tables.js";
 
 /** The stages `finish` is made of, as `--only` names them. */
 export const FINISH_STAGES = ["sheet", "furnish"] as const;
 export type FinishStage = (typeof FINISH_STAGES)[number];
 /** The stages this version can run. */
 export const FINISH_STAGES_AVAILABLE: readonly FinishStage[] = ["sheet", "furnish"];
-/** The order a full run takes them in: the legend's rows depend on the furniture. */
+/** The order a full run takes them in: a `legend all`'s rows depend on the furniture. */
 export const FINISH_STAGE_ORDER: readonly FinishStage[] = ["furnish", "sheet"];
 
 /** The statements `finish` may write: the six sheet statements, and `furniture`. */
@@ -352,6 +352,8 @@ function tableRows(m: Measured, schedule: boolean, legend: boolean): number {
       planTableRows({
         schedule: schedule ? "rooms" : undefined,
         legend,
+        // A `legend all` the plan writes; the `legend` this stage adds is the plain one.
+        legendAll: ir.legendAll,
         rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
         zones: ir.zones,
         walls: ir.walls,
@@ -364,6 +366,24 @@ function tableRows(m: Measured, schedule: boolean, legend: boolean): number {
       }),
     );
   return rows;
+}
+
+/**
+ * Would the plain `legend` this stage adds draw a table on any storey? Read off the legend's own
+ * rows ({@link planLegend}), never the band's depth, which a `notes` or `schedule openings` table
+ * fills whether or not the legend lists anything (SR7.34 review M2).
+ */
+function legendDraws(m: Measured): boolean {
+  return m.storeys.some(
+    (ir) =>
+      planLegend({
+        rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
+        walls: ir.walls,
+        furniture: ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
+        outdoor: ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
+        elements: ir.elements,
+      }) !== null,
+  );
 }
 
 /** Which of the four non-sheet statements a candidate carries (authored or to be added). */
@@ -430,8 +450,8 @@ export function sheetStage(
     dims: plan.autoDims === undefined && !handDims,
     title: plan.title === undefined && !plan.hide?.title && name !== "" && project !== null,
     schedule: plan.schedule === undefined && hasRooms,
-    // A legend's caption is one row; a table of nothing but its caption is not added.
-    legend: plan.legend !== true && tableRows(m, false, true) > 1,
+    // Only a `legend` that draws a row: a plain one with nothing to list draws no table.
+    legend: plan.legend !== true && legendDraws(m),
   };
   if (plan.autoDims === undefined && handDims)
     unresolved.push({
@@ -634,7 +654,11 @@ export function sheetStage(
     if (pick.dims) edits.addSetting("dims", `dims auto ${pick.dims.mode}`, pick.dims.reason);
     if (pick.schedule) edits.addSetting("schedule", "schedule rooms", "the sheet has no room schedule");
     if (pick.legend)
-      edits.addSetting("legend", "legend", "the sheet has no legend for the materials and symbols it draws");
+      edits.addSetting(
+        "legend",
+        "legend",
+        "the sheet has no legend for the hatches, wall status or window kinds it draws",
+      );
     if (pick.title)
       edits.addTitle(
         `title { project ${project} }`,

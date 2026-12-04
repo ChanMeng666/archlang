@@ -561,6 +561,13 @@ const POSITIVE: Snippet[] = [
     src: plan(`  paper A3\n  wall id=w1 exterior thickness 200 material brick { (0,0) (4000,0) close }\n  legend`),
   },
   {
+    keyword: "legend",
+    note: "`all` adds a row per fixture symbol",
+    src: plan(
+      `  paper A3\n  wall id=w1 exterior thickness 200 material brick { (0,0) (4000,0) close }\n  furniture wc at (1000,500) size 400x700\n  legend all`,
+    ),
+  },
+  {
     keyword: "site",
     note: "street required, hemisphere optional",
     src: plan(`  site { street north hemisphere south }\n  room id=r1 at (0,0) size 4000x3000`),
