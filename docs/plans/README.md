@@ -25,6 +25,7 @@ small enough for one page is a single file here.
 | `public-surfaces/` | The playground, docs home and README rework so a visitor tries it in a minute | closed: done |
 | `engineering-health/` | Guards for every "change one, break another" class and pure-move splits | closed: only the open list in `closing-audit.md` remains |
 | `archlang-3d/` | A pointer to the archived 3D programme | archived: the 3D plan and ADR drafts live in the lab |
+| `showcase-redesign/` | Redraw every public example and 3D preview from one showcase set (`examples/showcase/`), and fix the product problems found while drawing it (cards SR7.x) | open: its own wave order in § 4b, resume at its `handoff.md`; the public pages (SR4), the showcase repository (SR5) and the page audit (SR6) are not started |
 
 The backlog (`docs/backlog.md`) points here for programme work; `docs/adr/` holds the decisions that
 outlive a programme.
