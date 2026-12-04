@@ -176,7 +176,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/plan-json/room-types.ts` (1) — `vocabulary-es-pt`
 - `src/plan-json/to-json.ts` (1) — `rect-ring`
 - `src/registry.ts` (58) — `af9-byte-identity`, `af9-fixes`, `annotation-collisions`, `arc-openings`, `block-stair-byte-identity`, `block-stair-winders-walking-arc`, `block-stair`, `corner-window-byte-identity` (+50)
-- `src/repair.ts` (2) — `finish-furnish-laws`, `finish-never-worse`
+- `src/repair.ts` (3) — `clear-of-floor-furniture`, `finish-furnish-laws`, `finish-never-worse`
 - `src/reroll.ts` (3) — `keep`, `reroll-findrun-oracle`, `reroll`
 - `src/room-datums.ts` (5) — `openings-between`, `room-datums`, `segment-select`, `shared-grid-byte-identity`, `keep`
 - `src/room-tiling.ts` (7) — `rectilinear-doors`, `rectilinear-rooms-byte-identity`, `rectilinear-rooms`, `rectilinear-sides`, `wall-between-around`, `walls-from-rooms-clauses`, `walls-from-rooms`
@@ -275,7 +275,7 @@ The first sentence of each file's header comment.
 - `test/circulation.test.ts` — circulation — facts on the nav grid.
 - `test/claude-plugin.test.ts` — The Claude Code plugin is a slim, self-contained folder, `plugins/archlang/`: the plugin directory rejects any plugin folder holding a file over 5 MiB, and the repo root carries an 11 MB font.
 - `test/clause-order-byte-identity.test.ts` — Order-free trailing clauses (`src/clause-order.ts`): the byte-identity law, the reordered forms, the duplicate diagnostic `E_DUP_CLAUSE`, and a permutation property over the examples.
-- `test/clear-of-floor-furniture.test.ts` — `FixtureSpec.clearOfFloor` and `FixtureSpec.carries` — a wall-hung TV over a low unit (showcase-redesign SR7.4).
+- `test/clear-of-floor-furniture.test.ts` — `FixtureSpec.clearOfFloor`, `FixtureSpec.low` and `FixtureSpec.carries` — a wall-hung TV over a low unit (showcase-redesign SR7.4).
 - `test/cli-batch.test.ts` — CLI — batch; runPool — bounded concurrency; aggregateExit — one code for many files; perFileJson — the agent-facing per-file shape.
 - `test/cli-commands.test.ts` — CLI — fmt; CLI — watch; CLI — manifest / capabilities.
 - `test/cli-context.test.ts` — `arch context --section` — bounded agent context.
@@ -653,7 +653,7 @@ The first sentence of each file's header comment.
 - `test/polygon-overlap-oracle.test.ts` — `polygonsOverlap` (`src/geometry/polygon.ts`) against the form it replaced, kept here VERBATIM as the oracle (`docs/backlog.md` M.19): every edge pair, then every vertex and midpoint against the whole other ring.
 - `test/polygon-rooms.test.ts` — polygon rooms — parsing and shape; polygon rooms — exact area (shoelace); polygon rooms — rejected rings; polygon rooms — label placement; polygon rooms — the l…
 - `test/print-roundtrip.test.ts` — The central law motivating this task: **a printer is a section of the parser**.
-- `test/public-surface.test.ts` — the public type surface is closed; resolvePlan from the package root keeps linked content.
+- `test/public-surface.test.ts` — the public type surface is closed; resolvePlan from the package root keeps linked content; DIM_TICK is the drawn tick.
 - `test/pure-guard.test.ts` — `pure()` (src/pure.ts): every call is marked, takes an arrow, and the arrow has no outside effect (card RM0.7e).
 - `test/rank-fixes.test.ts` — rankFixes; cmdFix pick-one reduction (rankFixes + applyFixes); L1's pick (l1Fixes).
 - `test/reachability-blind-spots.test.ts` — RM1.3a — where a person ARRIVES on a storey: a stair-reached upper storey's rooms are reachable (PS0.3), an upper storey's balcony door is no way in (PS0.3), and a balcony door is no arrival for a room a door from the...
