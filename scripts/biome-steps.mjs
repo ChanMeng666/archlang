@@ -8,8 +8,9 @@
 // there and still fails on a real finding in any file it does check.
 //
 // On Windows the steps run through cmd.exe (`shell: true`), which splits arguments on spaces and reads
-// `^ % & | < > ( )`: a path with any of them is quoted. (The flag also lets a path that does not exist pass
-// silently, so a path cmd.exe rewrote must not reach biome unquoted.)
+// `^ % & | < > ( )`: a path with any of them is quoted, which keeps spaces, `^`, `&`, `|`, `<`, `>` and
+// parentheses intact. cmd.exe still expands a defined `%NAME%` inside quotes, and the flag lets a path that
+// does not exist pass silently, so a file named with one would go unchecked; no tracked path has a `%`.
 
 /** One command line per chunk of files whose names total under this: cmd.exe refuses a line past 8191 characters. */
 export const BIOME_CHUNK_CHARS = 6000;
