@@ -417,6 +417,134 @@ surfaces of one colour, that overlap by more than 1 cm² are lifted apart and ar
 only an overlap of 1 cm² or less reaches it: there a stretch of the outer rim both share is treated
 as a seam. Check the sides before cutting.
 
+## Found in user feedback (2026-12-04): Show HN and Discussions
+
+Readers' comments on the Show HN thread ([item 50706368](https://news.ycombinator.com/item?id=50706368),
+57 comments, captured 2026-12-04) and [Discussion #1137](https://github.com/ChanMeng666/archlang/discussions/1137),
+merged into themes. Each entry says what was checked. Imperial units are not repeated here: the new
+evidence is a dated line under P2-10 (Wave 4), and the concentric-seating question is a line under
+P3-7. Things that are already in the language (stairs, levels, imperial input) are UF.12.
+
+### UF.1 · Storeys of a multi-level plan do not line up when switching levels — `todo`
+
+**Observed** (speps): in Riverside House, switching L1 and L2 shifts the plan, so the two floors cannot
+be compared by flicking between them. **Checked** on `main` with `arch compile
+examples/showcase/riverside-house.arch`: both pages are A3 at the same scale, but L1's viewBox starts
+at y = -10390 and L2's at y = -11300, a 910 mm shift (9.1 mm on paper at 1:100). Each storey's drawing
+is centred on its own page (`src/backends/svg.ts`, the page rectangle from `src/sheet.ts`), and L1 also
+draws the site (garden, terraces, river) that L2 does not. **First idea:** one page origin for every
+storey of a plan (the union of the storeys' extents), so the building sits at the same sheet position on
+each page. **Open:** is that the default (it moves every multi-level example's SVG) or opt-in; does the
+playground's level switcher keep the view across the switch.
+Sources: https://news.ycombinator.com/item?id=50748973
+
+### UF.2 · A caret in the source should highlight what that statement drew — `todo`
+
+**Observed** (three readers): placing the cursor on a statement, for example a `furniture sofa …` line,
+should highlight that piece in the preview. **Checked:** the reverse exists: a click on the drawing
+moves the caret to the source (`playground/src/interact.ts`, from `annotate`'s `data-span`); nothing
+maps a caret to the drawing in the playground or the VS Code extension. **First idea:** on a selection
+change, find the `[data-span]` nodes whose span holds the caret and outline them; walls carry no
+anchors (reference § Source anchors), so a wall statement needs its own answer. **Open:** the VS Code
+preview too, or the playground first.
+Sources: https://news.ycombinator.com/item?id=50746829, https://news.ycombinator.com/item?id=50751634,
+https://news.ycombinator.com/item?id=50747091
+
+### UF.3 · 3D preview: doors and windows reported as flat voids — `todo`
+
+**Observed** (Hasz): "windows/doors show as flat void floating in space". **Not reproduced from
+source:** `archlang3d build` of Riverside House on `main` writes door leaves, linings and casings, and
+window frames, glass (translucent, alpha 0.4), reveals, sills and boards (`packages/archlang-3d/src/mesh/`,
+`build.ts`, `openings.ts`); the playground builds the same mesh (`playground/src/plan3d.ts`). **First
+step:** get the plan, the view and a screenshot from the reporter; then check whether the pale
+translucent glass reads as a hole at the preview's default camera. **Open:** whether it is a defect at
+all.
+Sources: https://news.ycombinator.com/item?id=50747091
+
+### UF.4 · The preview pans without bounds; a reader asks for pages — `todo`
+
+**Observed** (exabrial): the drawing area scrolls without limit in every direction; "Normal books have
+pages." **Checked:** `playground/src/pan-zoom.ts` clamps the zoom (0.01 to 40) but not the translation;
+there is a Fit button. The compiled SVG already is a page when the plan declares `paper`. **First
+idea:** keep at least part of the page in view (clamp the pan to the page plus a margin), or a page
+view that shows the sheet and steps between storeys. **Open:** what to do for a plan with no `paper`.
+Sources: https://news.ycombinator.com/item?id=50749674
+
+### UF.5 · Write an as-built room by its tape-measured clear size — `todo`
+
+**Observed** (CyLith): recording an existing house is hard because rooms are measured on wall
+centrelines while a tape or laser measures face to face; sondr3 found the same alignment work painful in
+another tool. **Checked:** rooms are centreline shapes (ADR 0027); `flush` measures furniture from the
+inner face, but no room form takes a clear size. Related: U.9 (draw the clear size) and RM9.30 (an
+as-built reading of the rules). **First idea:** an input form that states a room's clear width and depth
+and derives the centreline box from the wall thicknesses. **Open:** how it composes with `walls from
+rooms` and with walls of two thicknesses; reconciling inconsistent measurements is out of scope.
+Sources: https://news.ycombinator.com/item?id=50747519, https://news.ycombinator.com/item?id=50747352
+
+### UF.6 · A layout solver from a room programme — `decision`
+
+Two readers expected to list rooms, sizes and needs (a window or not, daily routes) and get a plan.
+ADR 0004 and ADR 0006 keep `compile()` free of search; a solver could only be an explicit source
+transform. Whether one is in scope at all is the owner's call.
+Sources: https://news.ycombinator.com/item?id=50748415, https://news.ycombinator.com/item?id=50747721
+
+### UF.7 · Structural and MEP layers (framing, electrical, plumbing, HVAC) — `decision`
+
+Asked for by two readers, including stud framing at US spacings and penetrations planning. The language
+draws a plan only, with no structural or MEP model; adding one is a scope question for the owner.
+Sources: https://news.ycombinator.com/item?id=50747091, https://news.ycombinator.com/item?id=50754154
+
+### UF.8 · Region- or parcel-specific rule checking — `decision`
+
+Readers asked for checks against a code or a parcel's rules. Today's regional lint profiles
+(`us-`, `uk-`, `cn-residential-advisory`) are advisory reference profiles, not a compliance review
+(ADR 0005); a parcel-level reading would extend that only as advice. The owner decides whether to go
+further than the advisory site envelope already carded.
+Sources: https://news.ycombinator.com/item?id=50749302, https://news.ycombinator.com/item?id=50747091,
+https://news.ycombinator.com/item?id=50754154
+
+### UF.9 · Game-map outputs (a Doom map, tabletop battlemaps) — `decision`
+
+One reader asked for a Doom map as a compile output; another for battlemaps with world state (chests).
+A new output format for games is outside today's plan, DXF and PDF outputs; whether to take it on, in
+core or downstream like archlang-3d, is the owner's call.
+Sources: https://news.ycombinator.com/item?id=50751294, https://news.ycombinator.com/item?id=50751336
+
+### UF.10 · Drag-and-drop furniture editing on the 2D plan — `decision`
+
+One reader would add drag-and-drop pieces to the plan. The source is the plan, so a drag would have to
+write the source back; whether the playground edits by direct manipulation at all is the owner's call.
+Sources: https://news.ycombinator.com/item?id=50749323
+
+### UF.11 · Use cases named by readers — `note`
+
+Evidence only, no work. Renovation and kitchen planning to the millimetre; recording an as-built
+house or a digital twin; a floor plan behind a home-automation dashboard (the `annotate` anchors
+`data-arch-id` and `data-arch-kind` already let a page bind clicks to rooms); game terrain maps and
+battlemaps; furnishing suggestions for an empty house; drawing a plan from an image through an
+assistant (docs: `from-an-image.md`); taking the 3D preview into Blender (the GLB download); comparing
+with a SketchUp MCP connector; an auditorium with concentric seating (P3-7).
+Sources: https://news.ycombinator.com/item?id=50752540, https://news.ycombinator.com/item?id=50747559,
+https://news.ycombinator.com/item?id=50747352, https://news.ycombinator.com/item?id=50747519,
+https://news.ycombinator.com/item?id=50751522, https://news.ycombinator.com/item?id=50747721,
+https://news.ycombinator.com/item?id=50751369, https://news.ycombinator.com/item?id=50746641,
+https://news.ycombinator.com/item?id=50751336, https://news.ycombinator.com/item?id=50747152,
+https://news.ycombinator.com/item?id=50748467, https://news.ycombinator.com/item?id=50748916,
+https://news.ycombinator.com/item?id=50748647, https://news.ycombinator.com/item?id=50747095,
+https://news.ycombinator.com/item?id=50749323, https://news.ycombinator.com/item?id=50754154
+
+### UF.12 · Readers asked for stairs, several floors and imperial input, which exist — `todo`
+
+**Observed:** three readers asked for things the language has: stairs (reference § Vertical
+circulation, v1.21), several floors (§ Levels, v1.21) and feet-and-inch input (§ Imperial input).
+Another reader answered the stairs question with the reference link. **Checked:** the landing page
+(`docs-site/index.md`) and `README.md` mention stairs only in the 3D line, and neither mentions levels
+or imperial input. **First idea:** one line each on the landing page and in the README, linking the
+reference sections. **Open:** wording, and whether the playground's sample list should open on a
+multi-level plan.
+Sources: https://news.ycombinator.com/item?id=50746548, https://news.ycombinator.com/item?id=50746870,
+https://news.ycombinator.com/item?id=50747091
+
 ## Found while landing 1.68.0 (arc openings, arc rooms, telemetry; 2026-11-23)
 
 - ARC1b · The model swing of a door on an arc still comes from the tangent — done by #1027 → archived (lab)
@@ -3095,6 +3223,8 @@ proven by a SHA-256 sweep over the shipped examples), and a corpus entry in the 
 | P2-8 | Targeted dimension selection (dimensions on named walls/fixtures) | `todo` | Composes with the sheet layer |
 | P2-2 | Room-relative door hand | `todo` | **Behaviour change for every plan with a reversed wall — must be staged.** (a) an advisory `W_*` naming the doors whose hand would move, zero geometry change; (b) the flip behind a release boundary, goldens re-blessed after review. Check the `place … mirror` goldens specifically: `frame.ts`'s `det < 0` handedness flip must compose with the new rule, not fight it |
 
+**P2-10 evidence (2026-12-04):** readers ask for feet and inches on the drawing, not only as input: [Discussion #1137](https://github.com/ChanMeng666/archlang/discussions/1137) ("It looks like you can specify units in imperial in the code, but the rendered output is all in metric"; US lumber and drywall come in imperial sizes), and on the Show HN thread [bklyn11201](https://news.ycombinator.com/item?id=50749302) ("USA friendly (e.g., measurements …)") and [Hasz](https://news.ycombinator.com/item?id=50747091) ("units :)"). Still to learn from them: which outputs need imperial first (dimension strings, the schedule, areas in sq ft, DXF units).
+
 ### 4.5 · Deferred by name in v1.31.0 — `todo`
 
 Four things the ground track decided NOT to do, recorded so the next person finds a decision
@@ -3330,6 +3460,7 @@ flag, not a step.
   Any future design must first answer what the handed rules (`hinge left`,
   `against wall … side left`, `anchor top-left`, `right-of`) mean at non-axis angles, plus grid snap
   and `fmt()` stability.
+  **Evidence (2026-12-04):** a reader asked whether an auditorium with concentric seat rows can be drawn ([Show HN](https://news.ycombinator.com/item?id=50747095)). Curved walls and arc rooms exist, but a piece turns only by quarter turns and the expression language has no `sin`/`cos`, so seats cannot face the centre of an arc.
 
 ### SET · Settled — never re-propose — `note`
 
