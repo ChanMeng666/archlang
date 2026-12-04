@@ -779,7 +779,7 @@
       "name": "corner-cafe",
       "source": {
         "path": "examples/corner-cafe.arch",
-        "sha256": "b5eb191dfdfc39faac58e401967fedcb75f651314d1cc2eef189935ab00e6f9a"
+        "sha256": "3f16228491176c22675d8c5ab4c103279df94847c4a73e14cf9a659f4634ed1c"
       },
       "posters": [
         {
@@ -846,7 +846,7 @@
       "name": "library",
       "source": {
         "path": "examples/library.arch",
-        "sha256": "416a2cf90857ca8f0bb327e678c3e4bd180d3d7960560e1e855a94a8df3cf158"
+        "sha256": "eadc8bfe259d796bec84facb54284229f536d6f9002c8357263d526bf341baec"
       },
       "posters": [
         {
