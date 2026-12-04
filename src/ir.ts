@@ -644,12 +644,15 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
  * A storey's hatch tiles held to the modelling range on the drawing its page makes (`checkDrawnSizes`,
  * `src/ir/checks.ts`): the storey's walls as drawn, the lot line only where its page draws it
  * (`drawnLotLine`), and its sheet. The step `resolveImpl` leaves to `resolveLevelsImpl` for a storey,
- * because the lot line reads the other storeys. A storey whose resolution crossed the step budget
- * never reached the step, so it is not measured here either.
+ * because the lot line reads the other storeys. A storey whose resolution crossed the step budget is
+ * not measured here. Known gap (card opened by the SR7.2 review): a storey whose KEEPS (step 8)
+ * crossed the budget had reached step 7 and used to report an out-of-range hatch tile; it now loses
+ * that report and keeps only its `E_STEP_LIMIT`.
  *
- * Its reports go where that step put them: after the storey's other diagnostics and before its
- * `W_KEEP_VIOLATED` rows (the storey's keeps are measured after it, step 8), tagged with the level as
- * every storey diagnostic is.
+ * Its reports are inserted before the storey's trailing run of `W_KEEP_VIOLATED` rows, tagged with the
+ * level as every storey diagnostic is. That keeps step 7's old position only relative to those rows.
+ * Known gap (same review): any other diagnostic step 8 raises (an `E_KEEP_*`, an `E_DATUM_COMPASS`)
+ * used to come after the hatch report and now comes before it.
  */
 function checkStoreyDrawnSizes(
   ast: PlanNode,
