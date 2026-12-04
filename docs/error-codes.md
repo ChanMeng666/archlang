@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**170 errors** · **111 warnings**
+**172 errors** · **111 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -21,6 +21,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_COLUMN_SIZE`](#e_column_size) | error | Column must have a positive size. |
 | [`E_DATUM_BEFORE_ROOMS`](#e_datum_before_rooms) | error | A room-edge datum is read before any room is placed. |
 | [`E_DATUM_COMPASS`](#e_datum_compass) | error | A compass word is used as a room-edge datum where it would mean two things. |
+| [`E_DATUM_LEVEL`](#e_datum_level) | error | A `datum level` names no storey of the plan. |
 | [`E_DATUM_NAME`](#e_datum_name) | error | A dotted name reads both as a room-edge datum and as an element inside an instance. |
 | [`E_DATUM_UNPLACED`](#e_datum_unplaced) | error | A room-edge datum names a room that has no position or no size. |
 | [`E_DIAGNOSTIC_LIMIT`](#e_diagnostic_limit) | error | More than 500 diagnostics; further diagnostics were not collected. |
@@ -51,6 +52,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_FURN_ROOM`](#e_furn_room) | error | Furniture placed `in` an unknown room. |
 | [`E_FURN_ROTATE`](#e_furn_rotate) | error | Furniture rotation must be a quarter-turn. |
 | [`E_FURN_SIZE`](#e_furn_size) | error | Furniture needs a positive size: written, or its kind's catalogued footprint. |
+| [`E_GROUND_RANGE`](#e_ground_range) | error | A site's `ground` level is more than 100 m from the datum. |
 | [`E_HEIGHT_RANGE`](#e_height_range) | error | A height is outside the range a storey can be built at. |
 | [`E_IMPERIAL_FORM`](#e_imperial_form) | error | An imperial length is written in a form the language does not read. |
 | [`E_IMPORT_BAD_SPEC`](#e_import_bad_spec) | error | Malformed import spec. |
@@ -504,6 +506,28 @@ wall interior thickness 100 { (0, hall.north) (4000, hall.north) }   # error: wr
 north right
 room id=hall at (0,0) size 4000x3000
 wall interior thickness 100 { (0, hall.top) (4000, hall.top) }   # fixed: the frame word
+```
+
+## E_DATUM_LEVEL
+
+*error* — A `datum level` names no storey of the plan.
+
+**Cause.** `datum level <n>` says which storey's finished floor is ±0, and `describe().heights[].elevation` is then measured from it. It must name a `level` the plan declares; a single-storey plan has no `level` blocks, and its one storey is already its datum. The line is dropped, so the datum stays the lowest storey.
+
+**Fix.** Name a declared storey (its number, as its `level` header writes it), or delete the line.
+
+```arch static
+datum level 3   # error: the plan has no level 3
+  level 0 "Ground" { }
+  level 1 "Upper" { }
+```
+
+**Fixed.**
+
+```arch static
+datum level 1   # fixed: the upper storey is ±0
+  level 0 "Ground" { }
+  level 1 "Upper" { }
 ```
 
 ## E_DATUM_NAME
@@ -1056,6 +1080,24 @@ furniture bed at (0,0) size 0x2000   # error
 
 ```arch static
 furniture bed at (0,0) size 900x2000   # fixed: a positive size
+```
+
+## E_GROUND_RANGE
+
+*error* — A site's `ground` level is more than 100 m from the datum.
+
+**Cause.** `site { … ground <mm> }` is one constant outdoor ground level, in millimetres relative to the datum storey's finished floor (up is positive). A value beyond ±100 m is no ground a floor plan's building stands on, and is almost always a level written in the wrong unit. The clause is dropped, so no ground is reported.
+
+**Fix.** Write the ground level in millimetres relative to the datum storey's floor (`ground -450` is 450 mm below ±0).
+
+```arch static
+site { street south ground -450000 }   # error: 450 m below the datum
+```
+
+**Fixed.**
+
+```arch static
+site { street south ground -450 }   # fixed: 450 mm below the datum
 ```
 
 ## E_HEIGHT_RANGE

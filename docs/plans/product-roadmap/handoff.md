@@ -44,7 +44,7 @@
 
 **2026-12-05 外部 PR 与 issue 分诊一场（协调者记录；PR 状态以 `gh pr view` 为准）：**
 - **#1146（外部贡献者 LB-Mike）：** 从包根导出 `DIM_TICK`（ADR 0031 修订，照 `treadCount` 的先例），给在编译图上叠画尺寸线的编辑器用；同步了 `main`，新上下文红队一轮，没有阻断项，已合并（`474737d9`），随下一次发版。贡献者在做基于 ArchLang 的平面编辑器，之后要加伦敦建筑法规与规划指引的自动检查，工具本身不生成方案；`keep` 线的位置他等 PS4.10。这是 v3 §1.5 外部嵌入者的又一个信号，不改排期。
-- **#1099（nightly 红）：** #1148。`secrets` 红的是两行 `accessible-*` 摘要的 gitleaks 误报（按指纹加白）；同时 `npm audit --omit=dev` 报出运行时依赖 `cross-spawn`（MCP SDK）与 `dompurify`（playground 的 jspdf），只改 lockfile 升级。`check:quick` 对只改 lockfile 的分支误报，是已有的 backlog SR.8（= RM0.11 第 2 条），量到的原因与可行的参数补记在 SR.8。
+- **#1099（nightly 红）：** #1148。`secrets` 红的是两行 `accessible-*` 摘要的 gitleaks 误报（按指纹加白）；同时 `npm audit --omit=dev` 报出运行时依赖 `cross-spawn`（MCP SDK）与 `dompurify`（playground 的 jspdf），只改 lockfile 升级。`check:quick` 对只改 lockfile 的分支误报，是已有的 backlog SR.8（= RM0.11 第 2 条），由 #1154 修好（`scripts/biome-steps.mjs`，`--no-errors-on-unmatched`），SR.8 已归档。
 - **issue 分诊：** #680 的两半都已发布（`lint --json` 的 `rule`、`lint --rules --json`），关闭；#681 → RM7.2、#682 → RM4.3（阶段 4，不变）；#684 → RM1.8，排进阶段 1b 空档；#405 → RM4.4（按触发，不变）；#344 → 阶段 5 的 RM3.3（等样本，不变）；#1106 → BW11、BW13，作者已答复拼写没有偏好、文件可作夹具（`../borrow-archify-section/README.md` §5），不必再等。
 
 **2026-11-28 一场：** 上下文治理一轮（计划在 `archlang-lab/plans/context-governance/README.md`，§8 是实施记录；archlang #1054–#1058）；#1061/#1062（Windows 临时路径的 8.3 短名让 Vite 读不了模块，main 的 Windows 腿因此红了一段，见 SR.31）；1.69.0 发布（RM-D99，`rulings.md` §6.44）。

@@ -203,6 +203,7 @@
   "test/describe-level.test.ts": 0.7,
   "test/describe-overlay-blind.test.ts": 2.4,
   "test/describe-quantities.test.ts": 7.5,
+  "test/describe-stairs.test.ts": 15.2,
   "test/describe.test.ts": 0.8,
   "test/diagnostic-json-related.test.ts": 0.8,
   "test/diagnostic-json.test.ts": 0.7,
