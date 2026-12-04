@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `DIM_TICK` is exported from the package root: a dimension tick's half-length as a fraction of `scene.sizes.refDim`, so an editor drawing its own dimensions over the plan gives them the drawing's ticks without a second copy of the value. A re-export only; no output changes (ADR 0031, amendment 2026-12-04).
+
 ### Fixed
 
 - On a multi-storey plan the `site { boundary … }` lot line is drawn only on the pages of the storeys that draw ground, a `fence` or an `outdoor` surface other than a `balcony` (a balcony is part of its storey, not the site), or on the lowest storey's page when no storey does (card SR7.2). Every storey drew it, and on a storey without ground it framed the page: a dashed lot line round an empty garden, since a multi-storey plan's ground and fences are written in the storey that has them, with most of the sheet blank. Such a page is now laid out on its own building (its walls, roof line, dimensions and anything its own `level` draws), and the scale bar, title block and tables are set out round that drawing as on any page; a basement or a `level 0` below the garden storey leaves the lot with the garden. A single-storey plan draws exactly as before. The drawn-size checks (a wall's hatch `scale`, a theme `lineWeight`) measure each storey's page with the lot line only where that page draws it, so a storey is no longer refused with `E_OUT_OF_RANGE` for a lot it does not draw. A drawing change: `describe()` still reports the lot on every storey and the plan-level lint rules are unchanged. The drafting-layer rules, which read the sheet (ADR 0032), can change on a page that no longer draws the lot line; over the 1,026-plan corpus no lint result moves, and the drawing moves on the upper page of the four multi-storey plans with a lot line (`garden-house`, whose upper storey draws only a balcony, and the showcase `riverside-house`, `library-pavilion` and `row-houses`) and on nothing else.

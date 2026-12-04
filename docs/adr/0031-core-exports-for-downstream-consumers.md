@@ -173,3 +173,20 @@ storey's SVG, `describe()`, `lint()` and `compile().diagnostics`) over `examples
 `test/fixtures/`, the 3D stress plans and winder plans at every count, two heights and four
 placements is byte-identical before and after; of the `explain()` texts only
 `W_STAIR_RISER_TOO_HIGH`'s moves, which no longer says the 3D preview builds a winder landing level.
+
+## Amendment 2026-12-04: the dimension tick
+
+The consumer this time is outside the repository: an editor that shows `compile()`'s drawing and
+draws dimensions of its own over it (a dimension being dragged, a temporary one while a wall is
+drawn), which should look like the drawing's. `scene.sizes` gives their text size (`dimFont`) and
+`refDim`, but a tick's half-length is `refDim * DIM_TICK` (`src/scene.ts`), and `DIM_TICK` was not
+exported, so the editor retyped 0.012: a second copy of a drawing fact that `check:drift` cannot
+see. No in-repo package reads it yet. **Export `DIM_TICK`** as a plain re-export, `number`, beside
+`toScene` (it is a fact of the Scene, not of the resolved plan). It is not in `SEAM_VALUES`: that
+list's test requires a function. Instead a behavioural case (`test/public-surface.test.ts`) pins it
+to the drawing: a `dim` draws exactly two ticks of `2 * refDim * DIM_TICK`, centred on the ends of
+its dimension line, and a planted tick of `refDim * 0.013` in `src/elements/dim.ts` turns the case
+red. No value or body changes, and the import graph of `compile()` does not change (`src/scene.ts`
+is already loaded by every backend). Proof of no output change: over all 38 files of `examples/`,
+the CLI's `compile` (every storey's SVG), `describe --json` and `lint --json` are byte-identical
+before and after.
