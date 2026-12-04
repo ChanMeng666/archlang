@@ -19,7 +19,16 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { encodePlanHash, PLAYGROUND_ORIGIN } from "../scripts/gen-permalink.mjs";
 import { rewriteLinks } from "./link-rewrite.mjs";
 import { siteMarkdown } from "./site-markdown.mjs";
-import { HOME_3D_PLAN, MANIFEST, PAYLOAD, previewLines, sizeLabel, threeDAssets, VIEW3D_PARAM } from "./three-d.mjs";
+import {
+  HOME_3D_PLAN,
+  MANIFEST,
+  PAYLOAD,
+  pageOrder,
+  previewLines,
+  sizeLabel,
+  threeDAssets,
+  VIEW3D_PARAM,
+} from "./three-d.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..");
@@ -273,8 +282,8 @@ const examples = readdirSync(join(repo, "examples"))
 // one listing the playground's builds share (`showcaseNames`, example-rows.mjs), theme variants
 // included. Its plans join the gallery's sources, permalinks and drawings, keyed by basename like
 // the top-level examples (the listing refuses a basename both sets hold); they stay out of
-// `examples`, which is the home page's count and facts (EXAMPLE_COUNT, EXAMPLE_FACTS) until card
-// SR4 moves the public surfaces onto the set. A plan with an import-free twin
+// `examples`, which is the home page's proof-line count (EXAMPLE_COUNT); the home gallery's facts
+// (EXAMPLE_FACTS) cover both sets since card SR4 moved the home page onto the showcase. A plan with an import-free twin
 // (`<name>.inline.arch`) publishes the twin's source, since every host of these sources
 // compiles without a World (`standaloneFile`); the twin draws the same SVG.
 const { showcaseNames, standaloneFile } = await import("../playground/scripts/example-rows.mjs");
@@ -313,7 +322,8 @@ console.log(
 // gen:3d-assets wrote into public/3d/, each with its playground link opening on the 3D preview.
 // The links are minted here like the examples' above, from the same source the drawing is.
 const preview3d = previewLines(repo);
-const assets3d = threeDAssets(repo).map((a) => {
+// In the /3d page's order (`pageOrder`): the home band's plan, the showcase, then the examples.
+const assets3d = pageOrder(threeDAssets(repo)).map((a) => {
   if (!links[a.name]) throw new Error(`sync-docs: the 3D asset ${a.name} is not a gallery example`);
   return { ...a, link3d: `${links[a.name]}&${VIEW3D_PARAM}`, glbSize: sizeLabel(a.glb.bytes) };
 });
@@ -517,9 +527,10 @@ console.log(`  ${gallery.length} agent gallery plans → public/gallery/  (+ .vi
 // `impact()` run here on a file in the repo; the cards hold no figure of their own.
 //
 // HOME_PROOFS is the one hand-written part: WHICH file each card reads, and the one edit it
-// makes to show a change. The three Why proofs read examples/ (pinned corpus), and each edit is
-// checked, so a card cannot claim what the compiler no longer says: the build fails if the edit
-// stops doing what the card shows.
+// makes to show a change. The three Why proofs read the showcase set (examples/showcase/, card
+// SR4: the public surfaces show it, ruling SR-D2), and each edit is checked, so a card cannot
+// claim what the compiler no longer says: the build fails if the edit stops doing what the card
+// shows.
 //
 // The hero is different. It DISPLAYS an agent-gallery pair, and the gallery is not corpus: "a
 // compiler change may redraw them freely; it may not break them" (test/agent-gallery.test.ts),
@@ -530,13 +541,13 @@ const HOME_PROOFS = {
   // The hero: one agent-gallery pair, its brief in a chat bubble, its source streamed. `fallback`
   // is the example shown, with no brief, if the gallery has no compiled entry at all.
   hero: { gallery: "studio", fallback: "laneway-house" },
-  // "Exact": areas and reachability, computed, on one example.
-  exact: { example: "laneway-house" },
-  // "Change one line, see what moved": one top-level `let`, and the ids that must hold.
-  change: { example: "knob-flat", let: "BEDROOM", to: "3900", lock: ["r_live", "r_hall", "d_front"] },
-  // "It checks itself": the same flat with its bedroom window taken out (the playground's
-  // "Flat with one thing to fix" tells the same story).
-  check: { example: "knob-flat", drop: "window on r_bed.top", code: "W_BEDROOM_NO_WINDOW" },
+  // "Exact": areas and reachability, computed, on one plan.
+  exact: { example: "garden-cottage" },
+  // "Change one line, see what moved": one `let`, and the ids that must hold. One house fewer in
+  // the terrace: the houses that stay keep their front doors.
+  change: { example: "row-houses", let: "HOUSES", to: "4", lock: ["h1.d_front", "h2.d_front", "h3.d_front"] },
+  // "It checks itself": the starter room with its window taken out.
+  check: { example: "first-room", drop: "window on bedroom.right", code: "W_BEDROOM_NO_WINDOW" },
 };
 
 const homeDest = join(publicDir, "home");
@@ -561,7 +572,7 @@ const home = {};
     entrance: d.access.hasEntrance,
   };
   if (!home.exact.entrance || home.exact.rooms.some((r) => !r.reachable)) {
-    homeFailures.push(`HOME_PROOFS.exact: examples/${name}.arch is no longer reachable room by room`);
+    homeFailures.push(`HOME_PROOFS.exact: ${exampleFiles[name]} is no longer reachable room by room`);
   }
 }
 {
@@ -569,7 +580,7 @@ const home = {};
   const { example, let: name, to, lock } = HOME_PROOFS.change;
   const set = applyLetOverride(sources[example], name, to);
   if (!set.ok) {
-    homeFailures.push(`HOME_PROOFS.change: \`--set ${name}=${to}\` is refused on examples/${example}.arch`);
+    homeFailures.push(`HOME_PROOFS.change: \`--set ${name}=${to}\` is refused on ${exampleFiles[example]}`);
   } else {
     const after = compile(set.source, { noCache: true });
     const report = impact(sources[example], set.source, { lock });
@@ -603,7 +614,7 @@ const home = {};
   const cleared = !lint(source).some((x) => x.code === code);
   if (lines.length - variant.split("\n").length !== 1 || !raised || !cleared) {
     homeFailures.push(
-      `HOME_PROOFS.check: dropping \`${drop}\` from examples/${id}.arch no longer raises ${code} alone`,
+      `HOME_PROOFS.check: dropping \`${drop}\` from ${exampleFiles[id]} no longer raises ${code} alone`,
     );
   } else {
     // The flagged element is found by the diagnostic's own span, through the compiler's opt-in
@@ -673,16 +684,17 @@ if (homeFailures.length > 0) {
   for (const f of homeFailures) console.error(`  ✗ ${f}`);
   process.exit(1);
 }
-// Rooms and floor area of every gallery example, for the home gallery's facts lines.
+// Rooms and floor area of every gallery plan, the showcase set's included (the home gallery shows
+// it since card SR4), for the home gallery's facts lines.
 const exampleFacts = {};
-for (const name of examples) {
+for (const name of published) {
   const t = describe(sources[name]).totals;
   // Net when describe() has it (the playground's rule, playground/src/facts-line.js `areaText`).
   exampleFacts[name] = { rooms: t.rooms, floor_area_m2: t.floor_area_m2, net_floor_area_m2: t.net_floor_area_m2 };
 }
 writeFileSync(
   join(here, ".vitepress", "theme", "home-data.js"),
-  "// GENERATED by sync-docs.mjs (HOME_PROOFS) from examples/ and docs/gallery/ — do not edit.\n" +
+  "// GENERATED by sync-docs.mjs (HOME_PROOFS) from examples/, examples/showcase/ and docs/gallery/ — do not edit.\n" +
     `export const HOME = ${JSON.stringify(home, null, 2)};\n\n` +
     "// How many example plans this build compiled into the site: the proof line's N.\n" +
     `export const EXAMPLE_COUNT = ${examples.length};\n\n` +

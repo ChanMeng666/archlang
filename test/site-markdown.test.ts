@@ -22,12 +22,12 @@ const { encodePlanHash } = (await import(/* @vite-ignore */ PERMALINK)) as {
   encodePlanHash: (source: string) => string;
 };
 const THREE_D = "../docs-site/three-d.mjs";
-const { HOME_3D_PLAN, previewLines, threeDAssets } = (await import(/* @vite-ignore */ THREE_D)) as {
+type Asset3D = { name: string; source: string; poster: { png: string }; video: { mp4: string }; glb: { href: string } };
+const { HOME_3D_PLAN, pageOrder, previewLines, threeDAssets } = (await import(/* @vite-ignore */ THREE_D)) as {
   HOME_3D_PLAN: string;
   previewLines: (repo: string) => { lead: string; title: string; rest: string; limits: string; download: string };
-  threeDAssets: (
-    repo: string,
-  ) => Array<{ name: string; poster: { png: string }; video: { mp4: string }; glb: { href: string } }>;
+  threeDAssets: (repo: string) => Asset3D[];
+  pageOrder: (assets: Asset3D[]) => Asset3D[];
 };
 
 const syncSrc = readFileSync("docs-site/sync-docs.mjs", "utf8");
@@ -159,7 +159,8 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     );
     expect(link, "the band's playground link, with &3d").toBeTruthy();
     expect(link![2]).toBe(
-      encodePlanHash(readFileSync(`examples/${a.name}.arch`, "utf8").replace(/\r\n/g, "\n").trimEnd()),
+      // The file the manifest names: a showcase plan since card SR4.
+      encodePlanHash(readFileSync(a.source, "utf8").replace(/\r\n/g, "\n").trimEnd()),
     );
     expect(band).toContain("[What the 3D preview shows →](/3d)");
   });
@@ -169,7 +170,8 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     const lines = previewLines(process.cwd());
     expect(md).toContain(`**${lines.lead}** ${lines.rest} ${lines.download}`);
     expect(md).toContain(lines.limits);
-    const assets = threeDAssets(process.cwd());
+    // In the page's order (three-d.mjs `pageOrder`: the home band's plan first; card SR4).
+    const assets = pageOrder(threeDAssets(process.cwd()));
     // Every sized GLB link, read with a fixed pattern (no pattern built from a path).
     const glbLinks = [...md.matchAll(/\[Download GLB \(\d+ kB\)\]\(([^)\s]+)\)/g)].map((m) => m[1]);
     const at = assets.map((a) => md.indexOf(`### ${a.name}.arch\n`));

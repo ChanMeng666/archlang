@@ -71,7 +71,11 @@ describe("the root README's plan and 3D pairs", () => {
       const source = inflateRawSync(Buffer.from(b64urlToBytes(hash!)))
         .toString("utf8")
         .replace(/\r\n/g, "\n");
-      expect(source, `${name}'s 3D link opens another plan`).toBe(read(`examples/${name}.arch`));
+      // A top-level example, or a plan of the showcase set (the README shows it since card SR4).
+      const file = existsSync(`examples/showcase/${name}.arch`)
+        ? `examples/showcase/${name}.arch`
+        : `examples/${name}.arch`;
+      expect(source, `${name}'s 3D link opens another plan`).toBe(read(file));
     }
   });
   it("states the limits: no pitched roofs or balcony railings yet, no BIM", () => {

@@ -29,7 +29,8 @@ function readmeSvgReferences(): string[] {
   const readme = `${readFileSync("README.md", "utf8")}
 ${readFileSync("docs/overview.md", "utf8")}`;
   const names = new Set<string>();
-  for (const m of readme.matchAll(/\.\/examples\/([A-Za-z0-9_-]+)\.svg/g)) names.add(m[1]!);
+  // A showcase plan's SVG sits beside its source, in examples/showcase/ (card SR4).
+  for (const m of readme.matchAll(/\.\/examples\/(?:showcase\/)?([A-Za-z0-9_-]+)\.svg/g)) names.add(m[1]!);
   return [...names].sort();
 }
 
@@ -55,6 +56,13 @@ describe("the curated list and the README agree in both directions", () => {
   it("every generated SVG is embedded by the README (so the list stays curated)", () => {
     const referenced = new Set(readmeSvgReferences());
     expect(README_SVGS.filter((n) => !referenced.has(n))).toEqual([]);
+  });
+
+  it("every reference names the file the generator writes (a showcase plan's is in examples/showcase/)", () => {
+    const text = `${readFileSync("README.md", "utf8")}\n${readFileSync("docs/overview.md", "utf8")}`;
+    for (const m of text.matchAll(/\.\/(examples\/(?:showcase\/)?([A-Za-z0-9_-]+)\.svg)/g)) {
+      expect(m[1], `${m[0]} is not where gen:example-svgs writes ${m[2]}`).toBe(svgPath(m[2]!));
+    }
   });
 
   it("every listed name is a real example source", () => {

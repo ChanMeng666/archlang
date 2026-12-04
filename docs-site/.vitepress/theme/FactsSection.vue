@@ -8,12 +8,12 @@
 import { compile, describe } from "archlang";
 import { EXAMPLES, EXAMPLE_LINKS } from "./examples-data.js";
 
-// The plan this band reads its own facts from — the canonical examples/garden-loft.arch,
-// synced into examples-data.js by sync-docs.mjs, so the drawing and the schedule beside
-// it can never drift from the file the CLI and the docs gallery ship. It exists to be
-// exactly this: the smallest plan still worth DESCRIBING (three rooms, so the derived
-// table fits in a band beside the drawing) with a real fit-out behind every room.
-const PLAN = "garden-loft";
+// The plan this band reads its own facts from — examples/showcase/city-apartment.arch (the
+// showcase set, card SR4), synced into examples-data.js by sync-docs.mjs, so the drawing and
+// the schedule beside it can never drift from the file the docs gallery ships. A one-bedroom
+// flat: few enough rooms that the derived table fits in a band beside the drawing, with a real
+// fit-out behind every room.
+const PLAN = "city-apartment";
 const SRC: string = EXAMPLES[PLAN];
 // The same plan, as a playground permalink minted at build time by sync-docs.mjs —
 // so a reader who has just seen what describe() says about this drawing can open the

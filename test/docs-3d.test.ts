@@ -55,6 +55,7 @@ const T = (await import(/* @vite-ignore */ THREE_D)) as {
     download: string;
   };
   threeDAssets: (repo: string) => Asset[];
+  pageOrder: (assets: Asset[]) => Asset[];
 };
 
 const read = (p: string): string => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
@@ -115,6 +116,21 @@ describe("the plans come from the 3D manifest", () => {
     expect(assets.map((a) => a.name)).toContain(T.HOME_3D_PLAN);
   });
 
+  it("the /3d page lists every plan once: the home band's, the showcase set, then the examples (card SR4)", () => {
+    const ordered = T.pageOrder(assets);
+    expect([...ordered.map((a) => a.name)].sort()).toEqual([...assets.map((a) => a.name)].sort());
+    expect(ordered[0]!.name).toBe(T.HOME_3D_PLAN);
+    const showcase = (a: Asset) => a.source.startsWith("examples/showcase/");
+    const firstExample = ordered.findIndex((a) => !showcase(a));
+    expect(firstExample, "a plan of the showcase set and a top-level example are both listed").toBeGreaterThan(0);
+    expect(ordered.slice(firstExample).every((a) => !showcase(a))).toBe(true);
+    // Within each part, the manifest's own order.
+    const at = (a: Asset) => assets.indexOf(a);
+    for (const part of [ordered.slice(1, firstExample), ordered.slice(firstExample)]) {
+      expect(part.map(at)).toEqual([...part.map(at)].sort((x, y) => x - y));
+    }
+  });
+
   it("a GLB the manifest does not record as validator-clean is a build error (so the page's claim holds)", () => {
     expect(page).toContain("Khronos glTF Validator with 0 errors and 0 warnings");
     const dir = mkdtempSync(join(tmpdir(), "docs-3d-"));
@@ -142,7 +158,8 @@ describe("the plans come from the 3D manifest", () => {
     expect(T.VIEW3D_PARAM).toBe(VIEW3D_FLAG);
     // The links the band and /3d carry: the plan's `#z=` token, then the flag. The playground's
     // own readers see the 3D flag and the same plan, and not edit mode.
-    const source = read(`examples/${T.HOME_3D_PLAN}.arch`);
+    // The band's plan is a showcase plan since card SR4: read the file its manifest entry names.
+    const source = read(assets.find((a) => a.name === T.HOME_3D_PLAN)!.source);
     const hash = `#z=${encodePlanHash(source)}&${T.VIEW3D_PARAM}`;
     expect(has3dFlag(hash)).toBe(true);
     expect(hasEditFlag(hash)).toBe(false);

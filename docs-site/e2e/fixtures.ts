@@ -81,7 +81,7 @@ export function homeHero(): HomeHero {
  * The 3D preview's lines and plans, read the way sync-docs.mjs reads them (the package's constants
  * and `docs-site/public/3d/manifest.json`), so a spec checks the page against the same source.
  */
-export { HOME_3D_PLAN, previewLines, threeDAssets, VIEW3D_PARAM } from "../three-d.mjs";
+export { HOME_3D_PLAN, pageOrder, previewLines, threeDAssets, VIEW3D_PARAM } from "../three-d.mjs";
 
 /**
  * The playground's static example pages, read the way sync-docs.mjs reads them: `EXAMPLE_ROWS`

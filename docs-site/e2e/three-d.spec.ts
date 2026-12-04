@@ -12,6 +12,8 @@ import { expect, test } from "@playwright/test";
 import { srcFromHash } from "../../playground/src/share.js";
 import {
   examplePageUrl,
+  HOME_3D_PLAN,
+  pageOrder,
   previewLines,
   ROOT,
   readExampleRows,
@@ -20,7 +22,8 @@ import {
   VIEW3D_PARAM,
 } from "./fixtures.js";
 
-const ASSETS = threeDAssets(ROOT);
+/** The manifest's plans in the page's order (three-d.mjs `pageOrder`, card SR4): the home band's first. */
+const ASSETS = pageOrder(threeDAssets(ROOT));
 /** The plans with a static playground page: EXAMPLE_ROWS, as gen-static.mjs reads it. */
 const PUBLISHED = new Set(readExampleRows(ROOT).map((r: { name: string }) => r.name));
 /** The source a plan's playground link carries: its file, or a showcase plan's import-free twin (card SR2). */
@@ -38,6 +41,8 @@ test.describe("the /3d page", () => {
     await page.goto("/3d");
     const items = page.locator(".plans3d__item");
     await expect(items).toHaveCount(ASSETS.length);
+    // The page opens on the showcase's main plan, the home band's (card SR4).
+    expect(ASSETS[0]!.name).toBe(HOME_3D_PLAN);
     for (let i = 0; i < ASSETS.length; i++) {
       const a = ASSETS[i]!;
       const item = items.nth(i);

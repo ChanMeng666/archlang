@@ -25,7 +25,7 @@
  */
 
 import { exampleNames } from "./helpers/corpus.js";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
@@ -81,16 +81,21 @@ const decode = (hash: string): string => inflateRawSync(Buffer.from(b64urlToByte
 describe("playground permalinks stay in sync with examples/", () => {
   const links = DOCS.flatMap((f) => permalinks(f, readFileSync(f, "utf8")));
 
-  const examples = Object.fromEntries(
-    exampleNames().map((f) => [f, readFileSync(resolve("examples", f), "utf8").replace(/\r\n/g, "\n")]),
-  );
+  // The top-level examples and, since card SR4 (the README shows the showcase set, ruling SR-D2),
+  // the plans of examples/showcase/.
+  const examples = Object.fromEntries([
+    ...exampleNames().map((f) => [f, readFileSync(resolve("examples", f), "utf8").replace(/\r\n/g, "\n")]),
+    ...readdirSync("examples/showcase")
+      .filter((f) => f.endsWith(".arch"))
+      .map((f) => [`showcase/${f}`, readFileSync(resolve("examples/showcase", f), "utf8").replace(/\r\n/g, "\n")]),
+  ]);
 
   it("has at least one permalink (the README hero — its stand-in for an embed)", () => {
     expect(links.length).toBeGreaterThan(0);
     expect(links.some((l) => l.file === "README.md")).toBe(true);
   });
 
-  it("every permalink decodes to an example that still exists, byte-for-byte", () => {
+  it("every permalink decodes to an example (top-level or showcase) that still exists, byte-for-byte", () => {
     for (const { file, line, hash } of links) {
       const source = decode(hash).replace(/\r\n/g, "\n");
       const match = Object.entries(examples).find(([, content]) => content === source);
