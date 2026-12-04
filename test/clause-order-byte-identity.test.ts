@@ -399,7 +399,7 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "33ab4ccb2e9c6754f51c69ec28c71acc1c47cec15726e242864f83bf24ec52c8", // SR7.2: upper storey drops the lot line and its frame (was 02a33d4c); SR7.37 (was 757767d0; label mask); SR2: new showcase file, measured on this tree
-    "01bf7950fcbfcaa02742ec3d902685fc512769f38cc4b420c83550f152e9a868", // comment corrected: a polygon void in a round room cuts true in 3D since SR8.1 (was 9e88899f)
+    "4d22d065500da914b107be7dcf063f4b1e6de5a8c3793dd4abc068864b224fc6", // review of #1152: the void comment states when 3D cuts a void as one hole (was 01bf7950); comment corrected: a polygon void in a round room cuts true in 3D since SR8.1 (was 9e88899f)
     "examples/showcase/library-pavilion.arch",
   ],
   [
@@ -408,8 +408,8 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/renovation.arch",
   ],
   [
-    "0e97ba0739a8e3af6dc5760c4e9021f69a57e216c51cc16612c316ad9580ec45", // SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in, its wall hob and hood gone; dims comment corrected (was de50df0b); SR7.2: upper storey drops the lot line and its frame (was d06a82fd); SR7.37 (was 739d0f70; label mask); SR2: new showcase file, measured on this tree
-    "a183eaa15573c64fad10f3f8401dc46e6dfbf51a1cefc5bcca94e4d07825d6c5", // SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in, its wall hob and hood gone; dims comment corrected (was d0bc742d)
+    "2b4d62bf3847f162d7a4d24a8a2692cd08aec4efbca59355d99ffe6c287602fc", // review of #1152: two stools on the hob-free half of the island (were three, one across from the hob); dims comment made exact (was 0e97ba07); SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in, its wall hob and hood gone; dims comment corrected (was de50df0b); SR7.2: upper storey drops the lot line and its frame (was d06a82fd); SR7.37 (was 739d0f70; label mask); SR2: new showcase file, measured on this tree
+    "83ab4e10ebae2ad5ad291092cf20aa610ab3d4a2703145fa055597648b7d992e", // review of #1152: two stools on the hob-free half of the island (were three, one across from the hob); dims comment made exact (was a183eaa1); SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in, its wall hob and hood gone; dims comment corrected (was d0bc742d)
     "examples/showcase/riverside-house.arch",
   ],
   [

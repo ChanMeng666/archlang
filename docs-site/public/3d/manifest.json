@@ -913,7 +913,7 @@
       "name": "riverside-house",
       "source": {
         "path": "examples/showcase/riverside-house.arch",
-        "sha256": "60bb3b595f55a90b8c68e8e99ed8c59ff037b76da1b8393a77b17eb0e6b6745a"
+        "sha256": "65b076740e6b06535b8d6f6e386c37092d71bff83d17ff9746460816770580d3"
       },
       "posters": [
         {
@@ -924,7 +924,7 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "bb7f56a9e7026f4f3cfd600d6889cbf8205cb7ac29ce7d23b20e24a2631131ee",
+          "frameSha256": "f27cd6d05503484faf891586a3754325dbcf09dffac5f19e245537dcfe3d732f",
           "webpQuality": 0.9,
           "environment": {
             "platform": "win32",
@@ -940,7 +940,7 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "a842f10f16d564a29876a730ededce1f827991c01eaff7984c5b478ec7e4e152",
+          "frameSha256": "0500d0ff7ec6b9d7517a671b5b1e760cc358f738d67641be33ac919cf24ca323",
           "webpQuality": 0.9,
           "environment": {
             "platform": "win32",
@@ -958,8 +958,8 @@
         "supersample": 2
       },
       "glb": {
-        "sha256": "207f86fba486a269c4377601541234a2d8b0148d8dbf1e117d581945627fd943",
-        "contentSha256": "2accbd5b5d57c3c2c75955511772dc0e7995977dd4c47c66484cc4690e178b0c",
+        "sha256": "80ea874b16e8b671146d75ae7643ca3a57741c3623540fee24e7a633b6f4ee6f",
+        "contentSha256": "fddccdb07b844aff1729d8cd34c8263c8290f016fe4961d1034e400eade1e6cc",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -972,49 +972,49 @@
         "level": 1,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "ced6263ebef208ab9afed48ab5da17c19e232bc5b5b608968b59298f481afd68",
-        "pixelsSha256": "4405a9149594008dfa8c0a97e53ce006f2f6821b35e569777d1cb2885d636ec1"
+        "sha256": "bb77b13ddb2db9313e34911a69e4cc8c50f2c35c122c2eeac6e8dfcc33c50980",
+        "pixelsSha256": "6a3c437c01651e9f0f7305654a63566e974cd4540c618c307904de9130e0d72d"
       },
       "files": [
         {
           "path": "riverside-house.poster.webp",
-          "bytes": 62622,
+          "bytes": 62532,
           "archlang": "1.70.0",
           "archlang3d": "0.11.0"
         },
         {
           "path": "riverside-house.poster.png",
-          "bytes": 228191,
+          "bytes": 227570,
           "archlang": "1.70.0",
           "archlang3d": "0.11.0"
         },
         {
           "path": "riverside-house.poster-full.webp",
-          "bytes": 62502,
+          "bytes": 62464,
           "archlang": "1.70.0",
           "archlang3d": "0.11.0"
         },
         {
           "path": "riverside-house.poster-full.png",
-          "bytes": 224506,
+          "bytes": 224440,
           "archlang": "1.70.0",
           "archlang3d": "0.11.0"
         },
         {
           "path": "riverside-house.replay.mp4",
-          "bytes": 589024,
+          "bytes": 587380,
           "archlang": "1.70.0",
           "archlang3d": "0.11.0"
         },
         {
           "path": "riverside-house.glb",
-          "bytes": 907816,
+          "bytes": 900208,
           "archlang": "1.70.0",
           "archlang3d": "0.11.0"
         },
         {
           "path": "riverside-house.plan.png",
-          "bytes": 584567,
+          "bytes": 583228,
           "archlang": "1.70.0",
           "archlang3d": "0.11.0"
         }
@@ -1834,7 +1834,7 @@
       "name": "library-pavilion",
       "source": {
         "path": "examples/showcase/library-pavilion.arch",
-        "sha256": "a7e85b9a1b1bb0cf1e19dc40e9f30c532ab6774335e2b43a642c2ec4e58671a9"
+        "sha256": "7adab533b11c503c15033e2fc8b76bd38346dccb012bc0ee1ef987e6fb89b9c8"
       },
       "posters": [
         {
