@@ -57,7 +57,7 @@ import {
 } from "./chrome-layout.js";
 import { northBearingDeg, sideOfNormal } from "./algebra/d4.js";
 import { axesNodes } from "./axes.js";
-import { PROPERTY_LAYER, siteBoundaryNodes } from "./site.js";
+import { PROPERTY_LAYER, drawnLotLine, siteBoundaryNodes } from "./site.js";
 import { groundMaterialsUsed, outdoorLabelAnchor, outdoorRing } from "./elements/outdoor.js";
 import { roomLabelAnchor } from "./elements/room.js";
 import { isUnderlay } from "./fixtures-catalog.js";
@@ -96,9 +96,10 @@ import type { Theme } from "./theme.js";
 import { fmt2 as fmtMm } from "./num-format.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
 
-/** Drawing bounds: each element contributes points via its registry `bounds`. */
+/** Drawing bounds: each element contributes points via its registry `bounds`, and the lot
+ *  line where this page draws it ({@link drawnLotLine}: not on a storey above the lowest). */
 function planBounds(ir: ResolvedPlan, registry: Registry): Bounds {
-  return drawingBounds(ir.elements, ir.siteBoundary, registry);
+  return drawingBounds(ir.elements, drawnLotLine(ir), registry);
 }
 
 const isUnderlayPiece = (el: ResolvedPlan["elements"][number]): boolean =>
@@ -1583,8 +1584,10 @@ function drawStorey(
   // The lot line, after the axes so the two datum conventions read in a stable
   // order and before the label pass so a boundary can never move a room name (the pass
   // skips `C-PROP` outright — see `label-placement.ts`). Nothing is emitted for a plan
-  // with no `boundary`, so every existing drawing is byte-identical.
-  if (ir.siteBoundary) nodes.push(...siteBoundaryNodes(ir.siteBoundary, theme, sizes));
+  // with no `boundary`, so every existing drawing is byte-identical. Only on the lowest
+  // storey's page (`drawnLotLine`): an upper storey draws its own building, framed by it.
+  const lotLine = drawnLotLine(ir);
+  if (lotLine) nodes.push(...siteBoundaryNodes(lotLine, theme, sizes));
 
   // `schedule openings` — a tag beside every door and window (`opening-schedule.ts`), placed
   // from each opening's own wall. Before the label pass, so a room name moves off a tag

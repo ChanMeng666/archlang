@@ -281,3 +281,29 @@ export function siteBoundaryNodes(ring: readonly Point[], theme: Theme, sizes: R
     },
   ];
 }
+
+/**
+ * The lot line a storey's PAGE draws: the plan's resolved `site { boundary … }` on the
+ * lowest storey (and on a single-storey plan, whose elevation is always `0`), and nothing
+ * on a storey above it.
+ *
+ * The lot is a plan-level datum, so every storey's IR carries it (`describe()` reports the
+ * lot on each one). The ground it bounds is not: on a multi-storey plan every drawn statement
+ * sits inside a `level` (one at plan level is `E_LEVEL_MIX`), so the garden, the fences and
+ * the site furniture are drawn on the storey that writes them, and an upper page drew the lot
+ * line round nothing — the line set that page's frame, most of the sheet blank. The same rule
+ * as the `section` mark (`ElementDef.planLevelOnly`, `levelPlanFor` in `src/ir.ts`): the
+ * lowest storey's page alone. Storey heights are strictly positive (`isDrawableHeight`), so
+ * `elevation > 0` is exactly "not the lowest storey".
+ *
+ * Drawing only: read by `toScene()` for the page's bounds and its `C-PROP` polygon. The
+ * resolver's measures of the drawing (the shared sheet's drawn extent, the drawn-size checks,
+ * the drawing budget) still count the line on every storey; each is an upper bound, which the
+ * smaller drawing keeps.
+ */
+export function drawnLotLine(ir: {
+  readonly siteBoundary?: readonly Point[];
+  readonly elevation: number;
+}): readonly Point[] | undefined {
+  return ir.elevation > 0 ? undefined : ir.siteBoundary;
+}

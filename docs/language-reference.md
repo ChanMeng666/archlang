@@ -217,7 +217,10 @@ site {
 An implicitly-closed ring naming the piece of ground the building sits on. It is drawn as
 a dash-dot **property line** on the `C-PROP` CAD layer — the drafting convention for a
 legal datum, the same line type the [positioning axes](#positioning-axes-定位轴线) use —
-and it **joins the page bounds**, so the sheet contains the lot.
+and it **joins the page bounds**, so the sheet contains the lot. On a multi-storey plan it is
+drawn on the lowest storey's page only, as a `section` mark is: an upper storey's page is laid
+out on its own building, with no lot line round it (`describe` still reports the lot on
+every storey).
 
 Everything else about `site` is unchanged, and that is a pinned law: a `site` block with
 only `street`/`hemisphere` still renders byte-for-byte like a plan with no `site` at all.

@@ -95,6 +95,49 @@ describe("site boundary — the drawing", () => {
 });
 
 // ---------------------------------------------------------------------------
+// 2b — on a multi-storey plan, the lowest storey's page alone draws it (SR7.2)
+// ---------------------------------------------------------------------------
+
+describe("site boundary — a multi-storey plan draws the lot on the lowest storey only", () => {
+  // Two storeys of the same box. The lot is plan-level, but every drawn statement of a
+  // multi-storey plan sits in a `level`, so the ground it bounds is the lowest storey's.
+  const storeys = (site: string, sheet = ""): string =>
+    `plan "Lot" {\n  units mm\n  north up\n${sheet}${site}` +
+    `  level 1 "Ground" {\n  ${BOX}\n  ${ROOM}\n  }\n` +
+    `  level 2 "First" {\n  ${BOX}\n  ${ROOM}\n  }\n}\n`;
+  const pagesOf = (src: string): string[] => {
+    const out = compile(src, { noCache: true });
+    expect(out.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    return out.pages!.map((p) => p.svg);
+  };
+
+  for (const [name, sheet] of [
+    ["without a paper", ""],
+    ["on a paper", `  paper A2 landscape\n  scale 1:100\n`],
+  ] as const) {
+    it(`${name}: the lowest page draws the lot line and is framed by it`, () => {
+      const [withLot] = pagesOf(storeys(LOT, sheet));
+      const [without] = pagesOf(storeys(NO_LOT, sheet));
+      expect(withLot).toContain('<g id="C-PROP"');
+      const vb = (svg: string): string => /viewBox="([^"]+)"/.exec(svg)![1]!;
+      if (sheet === "") expect(vb(withLot!)).not.toBe(vb(without!));
+    });
+
+    it(`${name}: an upper page is byte-identical to the same page with no lot at all`, () => {
+      // No lot line, and no frame taken from it: the page is laid out on its own storey.
+      const withLot = pagesOf(storeys(LOT, sheet))[1]!;
+      expect(withLot).not.toContain("C-PROP");
+      expect(withLot).toBe(pagesOf(storeys(NO_LOT, sheet))[1]!);
+    });
+  }
+
+  it("describe() still reports the lot on every storey: the datum is the plan's, only the drawing moved", () => {
+    const s = describePlan(storeys(LOT)) as unknown as { levels: { site?: { lot_area_m2?: number } }[] };
+    expect(s.levels.map((l) => l.site?.lot_area_m2)).toEqual([270, 270]);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 3 — it measures
 // ---------------------------------------------------------------------------
 
