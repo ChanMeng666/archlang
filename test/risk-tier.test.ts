@@ -50,6 +50,7 @@ describe("scripts/risk-tier.mjs", () => {
     expect(tier("scripts/gate-select.mjs")).toBe("high");
     expect(tier("scripts/nearest-tests.mjs")).toBe("high");
     expect(tier("scripts/workspaces.mjs")).toBe("high");
+    expect(tier("scripts/biome-steps.mjs")).toBe("high");
     expect(tier("test/sequencer.ts")).toBe("high");
     // Anchored: a neighbour of a machinery script is not machinery.
     expect(tier("scripts/gate-select-x.mjs")).toBe("medium");

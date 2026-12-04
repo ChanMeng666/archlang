@@ -3050,15 +3050,17 @@ still fails on any difference in the drawing itself (a red case with one changed
 
 ### SR.48 · Playground E2E "in view mode the one storey switcher … drives both views" is flaky — `todo`
 
-`playground/e2e/preview3d.spec.ts:286` failed on the attempt and the retry in three runs on 2026-12-04
-and passed on the next head of the same change, which could not reach it (a lockfile and allowlist change):
-- run 47340936624 (fix/nightly-1099): `:305`, `toHaveAttribute("data-view", "L2")` after the level-2
-  click in the 3D view;
-- run 47344622382 (same branch): `:288`, the first `waitForPlan`: `html[data-booting]` still there
-  after 15 s (`playground/e2e/fixtures.ts:87`);
-- run 47316807218 (feat/sr7.34-legend-essentials).
+`playground/e2e/preview3d.spec.ts:286` failed on the try and the retry in three runs on 2026-12-04; six
+failed tries, five of them at `:305`:
+- run 47340936624 (fix/nightly-1099): `:305` on both tries, `toHaveAttribute("data-view", "L2")` after
+  the level-2 click in the 3D view;
+- run 47344622382, attempt 1 (same branch): the first try at `:288`, the first `waitForPlan`
+  (`html[data-booting]` still there after 15 s, `playground/e2e/fixtures.ts:87`), the retry at `:305`
+  (`gh run view --log-failed --attempt 1`; attempt 2 was cancelled);
+- run 47316807218 (feat/sr7.34-legend-essentials, red for another reason too): `:305` on both tries.
 
-Two symptoms, so read the traces before choosing a fix (`playwright-report-chromium-1` artifacts of
+On fix/nightly-1099 it passed on the next head, a lockfile and allowlist change that cannot reach it.
+Mostly one symptom, sometimes two, so read the traces before choosing a fix (`playwright-report-chromium-1` artifacts of
 those runs, while they last). Leads, unverified: on a plain visit the first compile waits for the
 browser's idle time (card MP5), which a loaded runner can starve past the 15 s; and unlike its
 neighbours (the PG5b cases use `reducedMotion: "reduce"`) this case opens the 3D view with the
