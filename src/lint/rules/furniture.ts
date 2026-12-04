@@ -28,8 +28,9 @@ import { pointInPolygon } from "../../geometry/polygon.js";
 import { fmt2 } from "../../num-format.js";
 import { fixesFrom, fixtureRotateFix } from "../../fix-producers.js";
 import {
-  cutPlaneLayer,
+  collidesInPlan,
   defaultFootprint,
+  drawsAlready,
   backsOntoWall,
   frontClearanceMm,
   isUnderlay,
@@ -43,16 +44,18 @@ import { frontGapMm, mm, shortfall } from "../measure.js";
 /** Furniture that overlaps another piece — a physical collision (each unordered
  *  pair reported once, in source order, against the second piece's span).
  *
- *  **Two pieces can only collide when they sit on the same side of the plane the drawing is
- *  cut at**, which is the one question this rule asks of the catalogue ({@link cutPlaneLayer}).
- *  An underlay (a rug) is below it and a piece standing on the rug is at it; an extract hood
- *  and a wall cabinet are above it and the hob and worktop under them are at it. Both of those
- *  overlaps are the arrangement rather than a collision, and neither is a special case of the
- *  other — a rug is walked on, a hood is walked under.
+ *  **Two pieces can only collide when they are at the same height**, which is the one question
+ *  this rule asks of the catalogue ({@link collidesInPlan}). First, the side of the plane the
+ *  drawing is cut at: an underlay (a rug) is below it and a piece standing on the rug is at it; an
+ *  extract hood and a wall cabinet are above it and the hob and worktop under them are at it.
+ *  Then, at the cut plane, a piece hung clear of the floor (a wall-mounted TV) over a low unit (a
+ *  sideboard, a dresser). Each of those overlaps is the arrangement rather than a collision.
  *
  *  The test is on the PAIR, not on either piece, so two rugs overlapping each other still warn,
- *  and so do two wall cabinets: those pairs are not the exempt case, and one piece half through
- *  another at the same height is a drawing mistake whatever height that is. */
+ *  and so do two wall cabinets and two TVs: those pairs are not the exempt case, and one piece
+ *  half through another at the same height is a drawing mistake whatever height that is. So does a
+ *  TV over a tall unit, and over a `tv_unit`, whose symbol already draws a television: the plan
+ *  would show two, and the hint says which word draws the console without one. */
 export const furnitureOverlap: LintRule = {
   name: "furniture-overlap",
   family: "furniture",
@@ -63,16 +66,26 @@ export const furnitureOverlap: LintRule = {
     const out: Diagnostic[] = [];
     for (let i = 0; i < furniture.length; i++) {
       for (let j = i + 1; j < furniture.length; j++) {
-        if (cutPlaneLayer(furniture[i]!.category) !== cutPlaneLayer(furniture[j]!.category)) continue;
-        if (rectsOverlap(rectOf(furniture[i]!), rectOf(furniture[j]!))) {
-          const nameI = furniture[i]!.label ?? furniture[i]!.category;
-          const nameJ = furniture[j]!.label ?? furniture[j]!.category;
+        const a = furniture[i]!;
+        const b = furniture[j]!;
+        if (!collidesInPlan(a.category, b.category)) continue;
+        if (rectsOverlap(rectOf(a), rectOf(b))) {
+          const nameI = a.label ?? a.category;
+          const nameJ = b.label ?? b.category;
+          // A hung piece over a unit whose symbol already draws it: the plan shows two.
+          const [under, hung] = drawsAlready(a.category, b.category) !== null ? [a, b] : [b, a];
+          const without = drawsAlready(under.category, hung.category);
           out.push({
             severity: "warning",
             code: "W_FURNITURE_OVERLAP",
-            ...at(furniture[j]!),
+            ...at(b),
             message: `Furniture "${nameJ}" overlaps "${nameI}".`,
-            hints: ["Move or resize one piece so they don't intersect; leave a walkway between them."],
+            hints:
+              without === null
+                ? ["Move or resize one piece so they don't intersect; leave a walkway between them."]
+                : [
+                    `A \`${under.category}\` already draws a \`${hung.category}\` on it, so the plan shows two: delete the \`${hung.category}\`, or draw the unit under a wall-hung \`${hung.category}\` as a \`${without}\`, which draws none.`,
+                  ],
           });
         }
       }

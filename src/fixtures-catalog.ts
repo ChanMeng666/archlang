@@ -198,6 +198,34 @@ export interface FixtureSpec {
    */
   wallMounted?: boolean;
   /**
+   * The piece **hangs clear of the floor, at the height the plan is cut at**: a television on its
+   * wall bracket. Its underside is above a low unit's top, so a sideboard, a dresser, a desk, a
+   * fireplace or a radiator under it is the arrangement, not a collision.
+   *
+   * Not {@link overhead}: the cut plane passes THROUGH a wall-hung screen, so it is drawn solid,
+   * stays on the `body` layer of {@link cutPlaneLayer}, and every rule that reads that layer (the
+   * clearance measures, the WC front zone, the stair floor, the walkability grids) keeps it as the
+   * obstacle it is at a body's height. Read by exactly one predicate, {@link collidesInPlan}, so by
+   * `W_FURNITURE_OVERLAP` and the conflict census `repair` keeps beside it: a piece with this flag
+   * and a `body` piece without it do not collide unless the other is {@link tall} (a wardrobe or a
+   * fridge stands to about a door head, through the screen) or already draws this piece on itself
+   * ({@link carries}). Two such pieces overlapping each other still collide.
+   *
+   * The catalogue holds no heights, so "low" is "not `tall`": a wall-mounted piece that hangs in the
+   * same band under a TV (a whiteboard, a towel rail, an EV charger) is not told apart from a low
+   * unit. Set on `tv` alone: a `whiteboard` can stand on a mobile frame, and a towel rail and an EV
+   * charger hang where a person's hand is, so none of them clears what stands under it.
+   */
+  clearOfFloor?: boolean;
+  /**
+   * The symbol already **draws a piece of another family standing on it**: a `tv_unit` draws the
+   * television on its back edge. `family` names that piece's word and `without` the word for the
+   * same piece of furniture drawn without it (a `sideboard` is a console with no television). Read
+   * by {@link collidesInPlan}: a {@link clearOfFloor} `family` piece over this one still collides,
+   * because the plan then draws two of it, and `W_FURNITURE_OVERLAP` says so and names `without`.
+   */
+  carries?: { family: string; without: string };
+  /**
    * The family is a **place or a part of the landscape**, not a piece a room holds: a pool, a
    * tree, a rock, a gazebo, a shed. Read only by `W_LABEL_PIECE_MISSING` (product roadmap RM1.2c,
    * ruling RM-D35a, `src/lint/rules/room-contents.ts`): a label word naming one names where the
@@ -362,7 +390,14 @@ const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   // by the rule above, and a media wall floated as a room divider raises nothing. No
   // frontal clearance either: nobody stands in front of a TV unit to use it, and a coffee
   // table half a metre away is the arrangement, not a defect.
-  tv_unit: { requiresWall: false, directional: true, footprint: { along: 1500, depth: 450 } },
+  // `carries`: the symbol draws the television standing on its back edge (`drawTvUnit`), so a
+  // wall-hung `tv` over it draws a second one; a console under a wall `tv` is a `sideboard`.
+  tv_unit: {
+    requiresWall: false,
+    directional: true,
+    carries: { family: "tv", without: "sideboard" },
+    footprint: { along: 1500, depth: 450 },
+  },
 
   // Dining & seating.
   table: { requiresWall: false, symmetric: true, serves: "dining_table" },
@@ -709,11 +744,13 @@ const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   sofa_2: { requiresWall: false, fixedAspect: true, footprint: { along: 1500, depth: 850 }, serves: "sofa" },
   chaise: { requiresWall: false, footprint: { along: 1600, depth: 800 } },
   // fixedAspect: a screen is a thin band, always far wider than deep.
+  // clearOfFloor: a wall-hung screen; a low unit stands under it (`collidesInPlan`).
   tv: {
     requiresWall: false,
     fixedAspect: true,
     directional: true,
     wallMounted: true,
+    clearOfFloor: true,
     footprint: { along: 1200, depth: 80 },
   },
   coat_rack: { requiresWall: false, symmetric: true, footprint: { along: 400, depth: 400 } },
@@ -1065,8 +1102,9 @@ export type CutPlaneLayer = "underlay" | "body" | "overhead";
  * on the floor and stood on), `overhead` above it (a wall cabinet, a hood, a mirror), and
  * `body` — everything else — at it, where a person and the furniture they move round both are.
  *
- * **Two pieces can only collide when they share a layer.** That is the whole of
- * `W_FURNITURE_OVERLAP`'s exemption, and stating it as one three-valued function rather than as
+ * **Two pieces can only collide when they share a layer.** That is the first half of
+ * `W_FURNITURE_OVERLAP`'s exemption ({@link collidesInPlan}; the second is a piece hung clear of
+ * the floor over a low unit, within the `body` layer), and stating it as one three-valued function rather than as
  * two flag comparisons is deliberate: the pairwise test then reads as the physical claim it is,
  * and adding a fourth layer later cannot leave one rule comparing two flags and another three.
  * It also keeps the two exemptions honest in the case neither flag's own doc covers — a rug and
@@ -1102,6 +1140,40 @@ export function solidFurniture<T extends { category: string }>(furniture: readon
 /** Is this category a tall unit ({@link FixtureSpec.tall}): full-height storage or a fridge? */
 export function isTallUnit(category: string): boolean {
   return CATALOG[category]?.tall === true;
+}
+
+/** Does this category hang clear of the floor at the cut plane ({@link FixtureSpec.clearOfFloor})? */
+export function isClearOfFloor(category: string): boolean {
+  return CATALOG[category]?.clearOfFloor === true;
+}
+
+/**
+ * Does a piece of category `under` already draw a piece of category `hung` standing on it
+ * ({@link FixtureSpec.carries}), so a `hung` piece over it draws a second? Returns the word for the
+ * same `under` piece drawn without it (a `tv_unit` draws a `tv`; a `sideboard` does not), else null.
+ */
+export function drawsAlready(under: string, hung: string): string | null {
+  const c = CATALOG[under]?.carries;
+  return c !== undefined && c.family === hung ? c.without : null;
+}
+
+/**
+ * Can two pieces whose footprints overlap in plan collide? The one predicate behind
+ * `W_FURNITURE_OVERLAP` and `repair`'s conflict census, so the two never disagree.
+ *
+ * Not when they are on different sides of the cut plane ({@link cutPlaneLayer}: a sofa on a rug,
+ * a hood over a hob). Not when exactly one of them hangs clear of the floor
+ * ({@link FixtureSpec.clearOfFloor}: a wall-hung TV) and the other is a low unit under it, i.e. not
+ * {@link FixtureSpec.tall} and not one whose symbol already draws the hung piece
+ * ({@link drawsAlready}: a `tv_unit` draws its own television). Every other overlapping pair
+ * collides, two rugs, two wall cabinets and two TVs included.
+ */
+export function collidesInPlan(a: string, b: string): boolean {
+  if (cutPlaneLayer(a) !== cutPlaneLayer(b)) return false;
+  const hungA = isClearOfFloor(a);
+  if (hungA === isClearOfFloor(b)) return true;
+  const [hung, under] = hungA ? [a, b] : [b, a];
+  return isTallUnit(under) || drawsAlready(under, hung) !== null;
 }
 
 /** A fixture category's conventional wall-relative footprint (along × depth), or null. */

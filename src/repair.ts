@@ -117,7 +117,7 @@ import { onStairZones, type StairZone, zoneReads } from "./lint/rules/stairs.js"
 import { lintStoreys } from "./lint/storeys.js";
 import {
   backsOntoWall,
-  cutPlaneLayer,
+  collidesInPlan,
   defaultFootprint,
   orientationMatters,
   requiresWall,
@@ -1251,7 +1251,7 @@ const isGarageDoor = (d: RDoor | ROpening): boolean => d.kind === "door" && d.do
  * the faults `repair` exists to clear, each decided by the predicate its lint rule calls,
  * so a key the input lacks is a lint warning the input lacks:
  *
- *   * `overlap|a|b` — two pieces on one cut-plane layer overlapping (`W_FURNITURE_OVERLAP`);
+ *   * `overlap|a|b` — two pieces that can collide ({@link collidesInPlan}) overlapping (`W_FURNITURE_OVERLAP`);
  *   * `wall|a` — a piece into a wall solid past the slack (`W_FURNITURE_WALL_COLLISION`);
  *   * `doorway|d|a` — a piece in door or cased opening `d`'s clear landing (`W_DOORWAY_BLOCKED`;
  *     an opening wider than a doorway only while it is blocked, `openingBlock`);
@@ -1276,7 +1276,7 @@ function hardConflictsOf(
     for (let j = i + 1; j < furniture.length; j++) {
       const a = furniture[i]!;
       const b = furniture[j]!;
-      if (cutPlaneLayer(a.category) !== cutPlaneLayer(b.category) || !rectsOverlap(rect(a), rect(b))) continue;
+      if (!collidesInPlan(a.category, b.category) || !rectsOverlap(rect(a), rect(b))) continue;
       const [p, q] = a.id < b.id ? [a.id, b.id] : [b.id, a.id];
       out.set(`overlap|${p}|${q}`, { refs: [p, q], would: (me) => `overlap "${me === p ? q : p}"` });
     }
@@ -2152,16 +2152,15 @@ function repairStorey(
       declared !== undefined ? rooms.find((r) => r.id === declared) : rooms.find((r) => pointInRoomBox(c, roomBox(r)));
     return at ? roomBox(at) : undefined;
   };
-  /** Would `p` at footprint `r` stand clear of every other piece on its cut-plane layer, and
-   *  inside its room? */
+  /** Would `p` at footprint `r` stand clear of every other piece it can collide with
+   *  ({@link collidesInPlan}), and inside its room? */
   const freeFor =
     (p: Piece) =>
     (r: BBox): boolean => {
-      const layer = cutPlaneLayer(p.f.category);
       const home = homeOf(p);
       return (
         occupants.every(
-          (o) => o.ord === p.ord || cutPlaneLayer(o.category) !== layer || !rectsOverlap(r, rectOfOccupant(o)),
+          (o) => o.ord === p.ord || !collidesInPlan(p.f.category, o.category) || !rectsOverlap(r, rectOfOccupant(o)),
         ) &&
         (home === undefined || rectInRoomBox(r, home))
       );
