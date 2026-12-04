@@ -3,7 +3,7 @@
 **状态：** 只做了规划，代码零改动；§5 的四问已裁定（RM-D119…RM-D122，`../product-roadmap/rulings.md` §6.50）。规划于 2026-12-02，基线 `main@a35c42a5`（core 1.69.0，以 `npm view` 为准）。
 排期不在这里：唯一排期仍是 `docs/plans/product-roadmap/v3.md` §3，BW 卡已按 RM-D123 排进去。
 
-**卡的状态：** BW1 `doing`（#1108）；BW1 `done`（#1108）；BW2 `done`（`llms-install.md` 的技能安装一节，`llms.txt` 指向它）；BW3 `done`，不改：`archlang-brief-to-plan` 的 Scope 已规定只写一个平面文件、图纸在旁边、同名先问，另设隐藏目录反而与它冲突；BW4 `done`，缩小为 `docs/analysis.md` 的一张表（读哪个键、多层读 `levels[]`），不另开页面，表里的键用 CLI 在测试平面上逐个核对过，没有取 `examples/` 的数字；BW8 `done`（#1110）（只新增 `package-lock.json` 工作区条目对各 `package.json` 的核对：`scripts/check-version-identity.ts` + `test/version-identity.test.ts`，其余各对已有测试覆盖，表在脚本头注释）；其余 `todo`，或照 §5.1 并入、撤销、暂缓。排期以 RM-D123 为准，它取代 RM-D122 里的先后。
+**卡的状态：** BW1 `doing`（#1108）；BW1 `done`（#1108）；BW2 `done`（`llms-install.md` 的技能安装一节，`llms.txt` 指向它）；BW3 `done`，不改：`archlang-brief-to-plan` 的 Scope 已规定只写一个平面文件、图纸在旁边、同名先问，另设隐藏目录反而与它冲突；BW4 `done`，缩小为 `docs/analysis.md` 的一张表（读哪个键、多层读 `levels[]`），不另开页面，表里的键用 CLI 在测试平面上逐个核对过，没有取 `examples/` 的数字；BW8 `done`（#1110）（只新增 `package-lock.json` 工作区条目对各 `package.json` 的核对：`scripts/check-version-identity.ts` + `test/version-identity.test.ts`，其余各对已有测试覆盖，表在脚本头注释）；BW13 `done`（#1156，`describe --facts stairs`）；BW11 `done`（#1158，`datum level <n>` 与 `site { … ground <mm> }`，设计记在 BW11 卡末）；BW19、BW20 是 BW11 评审留下的 `decision`；其余 `todo`，或照 §5.1 并入、撤销、暂缓。排期以 RM-D123 为准，它取代 RM-D122 里的先后。
 
 **一句话：** archlang-section 是一位真实用户在 ArchLang 输出之上补出来的下游工具。它用注释指令补齐了核心缺的数据，所以它的每条 `# @…` 指令都是一张"上游该给的事实"卡。archify 是同类的"代理生成 + 编译器校验"产品，README 徽章自报 skills.sh 安装 130K+。值得借的是它的**交付闭环**：一条命令过完所有门，输出带哈希回执，安装有自检，有升级提醒。它的渲染器、视频与代码分析和平面图无关，不借。
 
@@ -128,6 +128,12 @@ spec 第 54 行补上方位角写法与 `northQuarterTurns` 的取整规则（�
 **不加** `risers <n>` 一类的覆盖子句：只改 `describe()` 的数会和图上的踏步、lint 的结论、3D 预览矛盾。要让作者定踏步数，就得同时改画法与 lint，那是另一张卡，要先出稿。
 内侧最小踏步留在下游（`analysis.md:1729-1731`）；2h + a 同样要引规范数字，本卡也不做。
 门：字节恒等。这些字段只在 opt-in 的 `--facts stairs` 里出现（默认 `describe()` 不变；示例里 `two-storey`、`turning-stair` 都写了 `height` 又有楼梯，按 `height` 开闸会动它们的摘要）。
+
+**BW19 · 有 `ground` 或 `boundary` 时 `street` 可不写？** — `decision` · 0.5 日 · opus
+今天 `site` 必须写 `street`（E_SITE_NO_STREET）。BW11 之后只想写室外地坪的作者也得写一个朝向，而 `street` 会带来它自己的派生事实（`describe().site`）和 `W_ROOM_NOT_EQUATOR_FACING`（haus_winders 上 lint 由 20 条变 26 条）。候选：(a) 不变；(b) 写了 `ground` 或 `boundary` 时 `street` 可省，省了就没有朝向事实和那条规则。动的是语言规则与诊断目录，由所有者定。#1106 的作者有测量图，街道方向一般是知道的，所以这不挡他。
+
+**BW20 · 重复的整图设置给一条 `W_` 警告** — `decision` · 1 日 · opus
+第二个 `datum` 静默取代第一个，`height`、`north`、`grid`、`paper` 以及 `site` 块里重复的 `street`、`hemisphere`、`boundary`、`ground` 也一样（BW11 评审用 CLI 逐个核过）；`datum level 9` 后面再写 `datum level 0` 什么都不报。`E_SITE_DUP` 的理由（静默保留最后一个会藏住作者的错）对这些设置同样成立。建议一条覆盖全部重复设置的 `W_`（不用 `E_`：报错会让今天重复写设置的图编译失败）。诊断目录的路径要所有者裁定：`test/error-catalog-examples.test.ts` 的 `DELETION_IS_THE_FIX` 已满 4/4 且只减不增，`NO_FIXED` 已满 1/1。
 
 **BW14 · 剖面车道重新排期的建议** — 0 日（只写建议）
 DS12（Scene3D 补缺）→ RM6.1b（3D 读 slab）→ DS13（Band Envelope `archlang3d section`）→ DS15（楼梯进剖面）。这条车道在等"有没有人要剖面"的证据。archlang-section 加 #1106 就是证据：真实用户，真实房子，跑了一个月。验收夹具用 `haus_winders.arch`（作者已同意，见 §5 Q3 之后的答复）。排期由所有者定。
