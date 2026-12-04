@@ -187,6 +187,6 @@ list's test requires a function. Instead a behavioural case (`test/public-surfac
 to the drawing: a `dim` draws exactly two ticks of `2 * refDim * DIM_TICK`, centred on the ends of
 its dimension line, and a planted tick of `refDim * 0.013` in `src/elements/dim.ts` turns the case
 red. No value or body changes, and the import graph of `compile()` does not change (`src/scene.ts`
-is already loaded by every backend). Proof of no output change: over all 38 files of `examples/`,
+is already loaded by every backend). Proof of no output change: over the 38 top-level files of `examples/`,
 the CLI's `compile` (every storey's SVG), `describe --json` and `lint --json` are byte-identical
 before and after.
