@@ -72,7 +72,9 @@ describe("the root README's plan and 3D pairs", () => {
         .toString("utf8")
         .replace(/\r\n/g, "\n");
       // A top-level example, or a plan of the showcase set (the README shows it since card SR4).
-      const file = existsSync(`examples/showcase/${name}.arch`) ? `examples/showcase/${name}.arch` : `examples/${name}.arch`;
+      const file = existsSync(`examples/showcase/${name}.arch`)
+        ? `examples/showcase/${name}.arch`
+        : `examples/${name}.arch`;
       expect(source, `${name}'s 3D link opens another plan`).toBe(read(file));
     }
   });
