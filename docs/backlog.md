@@ -2616,17 +2616,7 @@ been there since 2026-08-26 (CV13), so RM1.1b's auditors must not record it so. 
 (4) fixed with a test (a drawing change for (4): byte identity per RM-D56); (2), (3), (5) a fix or
 a stated limit; (6) the RM1.1b audit brief says it.
 
-### SR.8 · `check:quick` stops on an excluded generated file (#981) — `todo`
-
-When the changed files are only biome-excluded ones (`src/context-size.ts`), `check:quick` runs
-`biome (1 files)`, biome says "No files were processed in the specified paths", and the gate stops
-before tsc, drift and vitest. Same class as RM0.11 (2) (a lockfile-only change). The fix: hand
-biome only paths its config does not exclude, skip it when none are left, and quote the path
-arguments. **Gate:** a test of the selection; a change touching only that file runs the later
-steps. Seen again on a lockfile-only branch (#1148). Measured there with biome 2.6.4: biome skips
-`package-lock.json` on its own (neither `biome.jsonc` nor `.gitignore` names it), so a selection
-built from the config's excludes still hands it over; `--no-errors-on-unmatched` alone makes biome
-exit 0 on it, `--files-ignore-unknown=true` alone does not.
+- SR.8 · `check:quick` stops on an excluded generated file (#981) — done by #1154 → archived (lab)
 
 ### SR.9 · TR12 leftovers (#985) — `todo`
 
