@@ -1449,16 +1449,20 @@ const rectOfPiece = (p: { at: Point; size: { w: number; h: number } }): BBox => 
   h: p.size.h,
 });
 
-/** The tapered steps a block stair's winder landings draw beyond the one step a level landing is:
- *  one per line {@link winderTreads} draws across a landing, as the plan's glyph draws them (a
- *  landing of `winders n` beside both its flights draws n − 1, splitting it into n steps). */
-export function winderRisers(v: RStair): number {
-  if (!isBlockStair(v)) return 0;
+/** Per landing of `v` in climbing order, the risers drawn across it beyond the one step a level
+ *  landing is: one per line {@link winderTreads} draws across it, as the plan's glyph draws them (a
+ *  landing of `winders n` beside both its flights draws n − 1, splitting it into n steps; a level
+ *  landing, 0). None on a straight stair. `describe --facts stairs` reports these counts. */
+export function landingRisers(v: RStair): number[] {
+  if (!isBlockStair(v)) return [];
   const flights = flightsOf(v);
-  return v.landings.reduce(
-    (n, l, i) => n + winderTreads(l, rectOfPiece(flights[i]!), rectOfPiece(flights[i + 1]!)).length,
-    0,
-  );
+  return v.landings.map((l, i) => winderTreads(l, rectOfPiece(flights[i]!), rectOfPiece(flights[i + 1]!)).length);
+}
+
+/** The tapered steps a block stair's winder landings draw beyond the one step a level landing is:
+ *  the sum of {@link landingRisers}. */
+export function winderRisers(v: RStair): number {
+  return landingRisers(v).reduce((n, r) => n + r, 0);
 }
 
 /** The risers `v`'s drawing climbs on: one per tread, one at each flight's head, where the last
@@ -1714,8 +1718,15 @@ export const landingCount = (v: RStair): number => (isBlockStair(v) ? v.landings
  */
 export function winderGoings(winders: number, width: number, going: number): number {
   if (!(going > 0)) return winders;
-  const arc = (Math.PI / 2) * (width / 2);
+  const arc = walkingLineArc(width);
   return Math.min(winders, Math.floor((arc + VERTEX_EPS) / going));
+}
+
+/** The walking line across a winder landing of a stair `width` wide: the quarter arc of radius
+ *  `width / 2` round its inner corner (mm). The landing's tread lines fan from that corner at
+ *  equal angles ({@link winderTreads}), so each of its `n` winders takes `arc / n` of it. */
+export function walkingLineArc(width: number): number {
+  return (Math.PI / 2) * (width / 2);
 }
 
 /** The goings a block stair's landings take off its flights: one per level landing, which is one

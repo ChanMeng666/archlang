@@ -25,6 +25,7 @@ import type { RectEdge } from "../fixture-orientation.js";
 import type { KeepSummary } from "../keep.js";
 import type { ClearanceFacts } from "../lint/clearance-facts.js";
 import type { QuantityFacts } from "../analyze/quantities.js";
+import type { StairStepFact } from "../lint/stair-step-facts.js";
 
 export interface RoomSummary {
   id: string;
@@ -949,6 +950,13 @@ export interface SceneSummary {
    * {@link QuantityFacts}.
    */
   quantities?: QuantityFacts;
+  /**
+   * This storey's stairs, each with the treads and risers its drawing climbs on: per flight, per
+   * landing (a winder's going on the walking line), and the riser on the storey height where the
+   * plan authors heights. The counts the drawing, the 3D preview and `W_STAIR_RISER_TOO_HIGH` read.
+   * Present **only when requested** (`facts: ["stairs"]`). See {@link StairStepFact}.
+   */
+  stairs?: StairStepFact[];
   /** All problems from parse/link/resolve, with byte spans and codes. */
   diagnostics: Diagnostic[];
   /**
