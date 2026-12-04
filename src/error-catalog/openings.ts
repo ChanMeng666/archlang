@@ -52,7 +52,7 @@ export const OPENINGS_ENTRIES = defineEntries({
   ),
   E_DATUM_LEVEL: e(
     "A `datum level` names no storey of the plan.",
-    "`datum level <n>` says which storey's finished floor is ±0, and `describe().heights[].elevation` is then measured from it. It must name a `level` the plan declares; a single-storey plan has no `level` blocks, and its one storey is already its datum. The line is dropped, so the datum stays the lowest storey.",
+    "`datum level <n>` says which storey's finished floor is ±0, and `describe().heights[].elevation` is then measured from it. It must name a `level` the plan declares; a single-storey plan has no `level` blocks, and its one storey is already its datum. Like any error, it stops the compile until the line is fixed.",
     "Name a declared storey (its number, as its `level` header writes it), or delete the line.",
     'datum level 3   # error: the plan has no level 3\n  level 0 "Ground" { }\n  level 1 "Upper" { }',
     'datum level 1   # fixed: the upper storey is ±0\n  level 0 "Ground" { }\n  level 1 "Upper" { }',

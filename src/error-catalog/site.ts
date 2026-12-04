@@ -24,7 +24,7 @@ export const SITE_ENTRIES = defineEntries({
   ),
   E_GROUND_RANGE: e(
     "A site's `ground` level is more than 100 m from the datum.",
-    "`site { … ground <mm> }` is one constant outdoor ground level, in millimetres relative to the datum storey's finished floor (up is positive). A value beyond ±100 m is no ground a floor plan's building stands on, and is almost always a level written in the wrong unit. The clause is dropped, so no ground is reported.",
+    "`site { … ground <mm> }` is one constant outdoor ground level, in millimetres relative to the datum storey's finished floor (up is positive). A value beyond ±100 m is no ground a floor plan's building stands on, and is almost always a level written in the wrong unit. Like any error, it stops the compile until the clause is fixed.",
     "Write the ground level in millimetres relative to the datum storey's floor (`ground -450` is 450 mm below ±0).",
     "site { street south ground -450000 }   # error: 450 m below the datum",
     "site { street south ground -450 }   # fixed: 450 mm below the datum",

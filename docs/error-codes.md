@@ -512,7 +512,7 @@ wall interior thickness 100 { (0, hall.top) (4000, hall.top) }   # fixed: the fr
 
 *error* — A `datum level` names no storey of the plan.
 
-**Cause.** `datum level <n>` says which storey's finished floor is ±0, and `describe().heights[].elevation` is then measured from it. It must name a `level` the plan declares; a single-storey plan has no `level` blocks, and its one storey is already its datum. The line is dropped, so the datum stays the lowest storey.
+**Cause.** `datum level <n>` says which storey's finished floor is ±0, and `describe().heights[].elevation` is then measured from it. It must name a `level` the plan declares; a single-storey plan has no `level` blocks, and its one storey is already its datum. Like any error, it stops the compile until the line is fixed.
 
 **Fix.** Name a declared storey (its number, as its `level` header writes it), or delete the line.
 
@@ -1086,7 +1086,7 @@ furniture bed at (0,0) size 900x2000   # fixed: a positive size
 
 *error* — A site's `ground` level is more than 100 m from the datum.
 
-**Cause.** `site { … ground <mm> }` is one constant outdoor ground level, in millimetres relative to the datum storey's finished floor (up is positive). A value beyond ±100 m is no ground a floor plan's building stands on, and is almost always a level written in the wrong unit. The clause is dropped, so no ground is reported.
+**Cause.** `site { … ground <mm> }` is one constant outdoor ground level, in millimetres relative to the datum storey's finished floor (up is positive). A value beyond ±100 m is no ground a floor plan's building stands on, and is almost always a level written in the wrong unit. Like any error, it stops the compile until the clause is fixed.
 
 **Fix.** Write the ground level in millimetres relative to the datum storey's floor (`ground -450` is 450 mm below ±0).
 

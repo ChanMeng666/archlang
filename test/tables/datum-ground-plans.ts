@@ -3,8 +3,8 @@
  * vitest, so the baseline was measured against an older `src/` by this very list.
  *
  * {@link DATUM_GROUND_INLINE_ROWS} write neither form, on the edges the forms fork from: the words
- * `datum` and `ground` as the names they have always been (bindings, a reassignment, a macro call
- * and a component, room ids, a `level` header whose `height` reads a binding named `datum`), a
+ * `datum` and `ground` as the names they have always been (bindings, reassignments, a macro call
+ * and a component, room ids, a `level` header whose `height` reads a binding named `ground`), a
  * `site` with every other field, and storeys that author heights without either form, so the
  * `heights` block they already report is the one the law holds.
  */

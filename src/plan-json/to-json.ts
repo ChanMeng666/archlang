@@ -610,7 +610,8 @@ function droppedFromPlan(ir: ResolvedPlan): PlanJsonDropped[] {
   if (ir.siteBoundary) rows.push({ clause: "site boundary", count: 1 });
   // The site's constant ground level (BW11): the document's `site` carries its street and
   // hemisphere only.
-  if (ir.site?.ground !== undefined) rows.push({ clause: "site ground", count: 1, text: `ground ${num(ir.site.ground)}` });
+  if (ir.site?.ground !== undefined)
+    rows.push({ clause: "site ground", count: 1, text: `ground ${num(ir.site.ground)}` });
   if (ir.schedule)
     rows.push({
       clause: "schedule rooms",
