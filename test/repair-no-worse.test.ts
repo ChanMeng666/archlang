@@ -27,6 +27,7 @@ import { runs } from "./setup/fast-check.js";
  * `hillside-villa` (`armchair#7` pushed into the `against wall` `tv_unit`) and
  * `furnished-flat` (three pieces), on 156 of 2000 generated plans (seed 42), and on the
  * SANDWICH case in `repair.test.ts`. A law that was green before the fix would prove nothing.
+ * (Both shipped witnesses were pushes off a rug, which the mover no longer makes: SR7.4.)
  */
 
 const ROOT = resolvePath(__dirname, "..");
@@ -62,41 +63,28 @@ const VILLA = readFileSync(join(ROOT, "examples/hillside-villa.arch"), "utf8");
 const FLAT = readFileSync(join(ROOT, "examples/furnished-flat.arch"), "utf8");
 
 describe("repair — the villa witness", () => {
-  it("introduces no hard conflict: armchair#7 is left in place, with a note that says why", () => {
+  // Re-taken in SR7.4 (#1149), with the reason: every overlap in these two plans is a piece on its
+  // rug or a hood, mirror or wall cabinet over a fixture, which `W_FURNITURE_OVERLAP` never reports
+  // (`collidesInPlan`). Until then the mover yielded to every earlier piece whatever its layer, so it
+  // pushed the villa's `sofa_l#5`, `coffee_table#6` and (in cascade) `piano#9` off their rug and then
+  // declined `armchair#7`'s push into the `tv_unit`, and it declined furnished-flat's three pushes off
+  // its rug. The mover now reads the predicate lint reads, so neither plan has anything to separate.
+  // The declined-move notes these witnesses used to carry are held by "order dependence" below (an
+  // overlap with a piece repair may not move), `repair.test.ts` (a push into a wall) and
+  // `shaft-circulation.test.ts` (a push that would pinch a walk).
+  it("introduces no hard conflict, and moves nothing: the villa's only overlaps are pieces on their rug", () => {
     const r = repair(VILLA);
-    // Before the fix: `Furniture "tv_unit" overlaps "armchair".` on level 1.
     expect(lint(r.source).filter((d) => d.code === "W_FURNITURE_OVERLAP")).toEqual([]);
     expect(newConflicts(VILLA, r.source)).toEqual([]);
-    expect(r.changes.map((c) => c.id)).toEqual(["sofa_l#5", "coffee_table#6", "piano#9"]);
-    // (3500,5800): the push that clears the living/dining opening stops the chair's east side
-    // short of the approach measured from the partition's FACE (4725 − 300), on the plan's 50 mm
-    // grid; it was (3600,5800), from the centreline, before PS2.54.
-    expect(r.unresolved.find((u) => u.id === "armchair#7")).toEqual({
-      id: "armchair#7",
-      level: 1,
-      span: expect.any(Object),
-      reason:
-        'moving it to (3500,5800) would overlap "tv_unit_10", which the plan does not have now — left in place; adjust manually',
-    });
+    expect(r.changes).toEqual([]);
+    expect(r.unresolved).toEqual([]);
     expect(repair(r.source).source).toBe(r.source);
   });
 
-  it("declines all three of furnished-flat's conflicting moves, and names each one", () => {
+  it("leaves furnished-flat alone: its pieces stand on a rug and under a hood and a mirror", () => {
     const r = repair(FLAT);
     expect(r.changed).toBe(false);
-    // Since fix/examples-sound (2026-10-27) cleared the walk to the kitchen, the sofa's move is
-    // declined for pinching that walk rather than for meeting the piano.
-    expect(r.unresolved.slice(0, 3).map((u) => [u.id, u.reason])).toEqual([
-      [
-        "coffee_table#4",
-        'moving it to (900,100) would overlap "tv_unit_2", which the plan does not have now — left in place; adjust manually',
-      ],
-      [
-        "sun_lounger#6",
-        "moving it to (1950,-100) would push it into a wall, which the plan does not have now — left in place; adjust manually",
-      ],
-      ["sofa_l#3", 'would pinch the walk to "Kitchen" below 700 mm — left in place; adjust manually'],
-    ]);
+    expect(r.unresolved).toEqual([]);
   });
 });
 
