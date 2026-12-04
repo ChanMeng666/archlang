@@ -3769,12 +3769,13 @@ two lint rules read this one:
 
 ### Elevation, and why it accumulates
 
-`describe --json` reports a storey's `elevation`: its floor above the building's **lowest**
-floor. It is the sum of the heights of the storeys below, **not** `level × storey_height`.
+`describe --json` reports a storey's `elevation`: its floor above the datum storey's floor,
+which is the building's **lowest** floor unless a `datum level <n>` names another (next
+section). It is the sum of the heights of the storeys in between, **not** `level × storey_height`.
 The two agree on a building whose storeys share one height, and disagree on exactly the plans
 that bothered to write `level … height`: a 3600 mm ground floor puts the first floor at 3600
-however tall the floors above it are. A single-storey plan, and the ground storey of any plan,
-is `0`.
+however tall the floors above it are. A single-storey plan, and the lowest storey of a plan
+with no `datum`, is `0`.
 
 ### The datum storey and the ground level
 
@@ -3796,9 +3797,12 @@ plan "Datum" {
 ```
 
 `describe --json` reports `elevation` `-2510`, `0` and `2660` on the three storeys, and
-`ground` `-450` on each. Neither form draws anything, moves `--view` or the 3D preview, or
-changes `lint()`; each opens the `heights` block on its own, and only the forms you write appear:
-a plan with neither describes exactly as it did.
+`ground` `-450` on each. Each form opens the `heights` block on its own, and only the forms you
+write appear: a plan with neither describes exactly as it did. Neither draws anything or moves
+`--view`, and only `describe()` reads them. The 3D preview, `archlang3d`'s per-storey
+`elevation_mm` included, stays measured from the lowest floor. `lint()` never reads `datum` or
+`ground`, but `ground` needs a `site`, and a `site` needs a `street`, which brings that block's
+own derived facts and lint rule ([`W_ROOM_NOT_EQUATOR_FACING`](error-codes.md#w_room_not_equator_facing)).
 
 - `datum level <n>` must name a declared storey
   ([`E_DATUM_LEVEL`](error-codes.md#e_datum_level)); a single-storey plan has no `level` blocks,

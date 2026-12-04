@@ -11,7 +11,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, format, lint } from "../src/index.js";
+import { parse } from "../src/parser.js";
 import { planToJson } from "../src/plan-json.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { ROOT } from "./helpers/rectilinear-rooms-law.js";
 
 const HAUS = readFileSync(join(ROOT, "test/stair-facts-fixtures/haus_winders.arch"), "utf8");
@@ -125,6 +127,22 @@ suite("datum: the refusals", () => {
     const d = diagnosticsOf(src).find((x) => x.message.includes("plan-level statement"));
     expect(d?.code).toBe("E_PARSE");
     expect(src.slice(d!.span!.start, d!.span!.end)).toBe("datum level 0");
+  });
+
+  it("is read on one line: a stray `datum` never swallows the `level` block on the next line", () => {
+    const src = `plan "P" {\n  units mm\n  datum\n  level 0 "G" { room id=a at (0,0) size 4000x3000 }\n  level 1 { room id=b at (0,0) size 4000x3000 }\n}\n`;
+    const { plan } = parse(src, BUILTIN_REGISTRY);
+    expect(plan?.datum).toBe(undefined);
+    expect(plan?.body.filter((s) => s.kind === "level").length).toBe(2);
+    expect(codesOf(src)).not.toContain("E_DATUM_LEVEL");
+    // …and `datum level` with its number on the next line is no `datum` either.
+    const split = `plan "P" {\n  units mm\n  datum level\n  0\n  level 0 { room id=a at (0,0) size 4000x3000 }\n}\n`;
+    expect(parse(split, BUILTIN_REGISTRY).plan?.datum).toBe(undefined);
+  });
+
+  it("prints a huge storey number in plain digits, through `num-format`", () => {
+    const d = diagnosticsOf(haus("  datum level 1000000000000000000000\n")).find((x) => x.code === "E_DATUM_LEVEL");
+    expect(d?.message).toContain("`datum level 1000000000000000000000`");
   });
 
   it("a fractional storey number is a parse error, as in a `level` header", () => {

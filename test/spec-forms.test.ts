@@ -433,8 +433,9 @@ const POSITIVE: Snippet[] = [
     src: plan(`  let h = 3200\n  height h\n  room id=r1 at (0,0) size 4000x3000`),
   },
   {
-    keyword: "datum",
-    // BW11: the upper storey is ±0, so the lower one reports a negative elevation.
+    keyword: "level",
+    // BW11: `datum level <n>`, taught on the `level` line; the upper storey is ±0, so the lower one
+    // reports a negative elevation.
     note: "`datum level <n>` names a declared storey, beside the `level` blocks",
     src: plan(
       `  datum level 1

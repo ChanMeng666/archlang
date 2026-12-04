@@ -2831,7 +2831,7 @@ plan "H" {
 
 *error* — A `site` block declares no `street`.
 
-**Cause.** `street` is the only required field of `site`: every derived name (`back`, and the three `_side` names) is a function of it, so a site without one derives nothing at all. Refusing beats defaulting — there is no direction a building's frontage faces by default.
+**Cause.** `street` is the only required field of `site`: every derived name (`back`, and the three `_side` names) is a function of it, so a site without one derives none of them (its `boundary` and `ground` do not need it, but the block requires it all the same). Refusing beats defaulting — there is no direction a building's frontage faces by default.
 
 **Fix.** Add `street north`, `south`, `east` or `west` inside the block. `hemisphere` is the optional field (it defaults to `north`).
 

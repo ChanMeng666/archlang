@@ -17,7 +17,7 @@ export const SITE_ENTRIES = defineEntries({
   ),
   E_SITE_NO_STREET: e(
     "A `site` block declares no `street`.",
-    "`street` is the only required field of `site`: every derived name (`back`, and the three `_side` names) is a function of it, so a site without one derives nothing at all. Refusing beats defaulting — there is no direction a building's frontage faces by default.",
+    "`street` is the only required field of `site`: every derived name (`back`, and the three `_side` names) is a function of it, so a site without one derives none of them (its `boundary` and `ground` do not need it, but the block requires it all the same). Refusing beats defaulting — there is no direction a building's frontage faces by default.",
     "Add `street north`, `south`, `east` or `west` inside the block. `hemisphere` is the optional field (it defaults to `north`).",
     'plan "H" {\n  units mm\n  site { hemisphere south }   # error: no street\n}',
     'plan "H" {\n  units mm\n  site { street north\n    hemisphere south }   # fixed: the street named\n}',

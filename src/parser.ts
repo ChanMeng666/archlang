@@ -1000,8 +1000,9 @@ class Parser {
 
   /**
    * Does `datum level <n>` start here (BW11)? `datum` is contextual, never a `STATEMENT_STARTS`
-   * word: it is a statement only when `level` and a number (or a `-`) follow it, so `room id=datum`,
-   * `let datum = 1` and a macro call `datum()` keep parsing.
+   * word: it is a statement only when `level` and a number (or a `-`) follow it ON ITS LINE, so
+   * `room id=datum`, `let datum = 1` and a macro call `datum()` keep parsing, and a stray `datum`
+   * never swallows the `level <n> { … }` block on the next line.
    */
   private atDatum(): boolean {
     const [kw, level, n] = [this.peek(), this.peek(1), this.peek(2)];
@@ -1010,7 +1011,9 @@ class Parser {
       kw.value === "datum" &&
       level.type === "ident" &&
       level.value === "level" &&
-      (n.type === "number" || n.type === "minus")
+      level.line === kw.line &&
+      (n.type === "number" || n.type === "minus") &&
+      n.line === kw.line
     );
   }
 
@@ -1057,12 +1060,12 @@ class Parser {
       message:
         levels.length === 0
           ? "`datum level` needs `level` blocks: a single-storey plan's one storey is already its datum"
-          : `\`datum level ${datum.level}\` names no storey of this plan (its levels: ${levels.join(", ")})`,
+          : `\`datum level ${plainDigits(datum.level)}\` names no storey of this plan (its levels: ${levels.map(plainDigits).join(", ")})`,
       span: datum.span,
       hints:
         levels.length === 0
           ? ["delete the `datum` line"]
-          : [`name a declared storey, e.g. \`datum level ${levels[0]}\`, or delete the line`],
+          : [`name a declared storey, e.g. \`datum level ${plainDigits(levels[0]!)}\`, or delete the line`],
     });
   }
 
@@ -1555,7 +1558,7 @@ class Parser {
           this.report({
             severity: "error",
             code: "E_GROUND_RANGE",
-            message: `The site's \`ground ${fmt3(g)}\` is outside ±${fmt3(MAX_HEIGHT)} mm (100 m) of the datum`,
+            message: `The site's \`ground ${plainDigits(g)}\` is outside ±${plainDigits(MAX_HEIGHT)} mm (100 m) of the datum`,
             span,
             hints: ["write the ground level in millimetres relative to the datum storey's floor, e.g. `ground -450`"],
           });
