@@ -2173,12 +2173,18 @@
  * is written outside the wall instead of on the room's floor. `npm run digest:preview` on the branch (main
  * `660e48c4`) moved 183 rows in 31 files (45 distinct digests), and `keep`'s weak-law table 19 rows. Each row's
  * comment says which change moved it, measured: a second run with (3) switched off moved exactly the rows marked
- * `SR7.1` (to the same digests) and the `SR7.1+SR7.38` rows (to other digests), and none marked `SR7.38`. A
- * per-payload sweep of the 1,026 corpus plans moved the SVG of 23 plans, all of them `dims auto` plans (15 by (1),
- * 14 by (3), some by both), no plan without `dims auto`, `describe()` and `compile().diagnostics` on none but the
- * two `docs/error-codes.md` fences whose source this change edits (the `W_DIM_THICKNESS_UNPLACED` example gained
- * two windows), and `lint()` on one: `examples/garden-house.arch` gains a `W_ANNOTATION_OVERLAP` (a drafting rule
- * that reads the sheet, ADR 0032): its overall chain's `17300` now stands over a sun lounger on the deck.
+ * `SR7.1` (to the same digests) and the `SR7.1+SR7.38` rows (to other digests), and none marked `SR7.38`.
+ *
+ * Review round 1 of #1138, M2: with its chain beside the house, `examples/garden-house.arch`'s overall figure
+ * `17300` stood over a sun lounger on the deck (`W_ANNOTATION_OVERLAP`). The renderer is right (a chain belongs at
+ * the building) and the plan was wrong (its loungers stood in the dimension band), so the two loungers now lie along
+ * the deck's south edge (`size 1900x700` at y 15750) and the plan lints clean, as on main. That moved garden-house's
+ * rows once more: 42 rows in 29 files (14 distinct digests), each marked `plan fix: lounger moved out of the dims
+ * band (SR7.1 review M2)`, and its K1 row. A per-payload sweep of the 1,026 corpus plans against `main` `d8931dec`
+ * then moved the drawing of 22 plan files (27 sheets; 14 files and 15 sheets by (1) alone, 10 files and 14 sheets
+ * by (3), two files by both), every one a `dims auto` plan, and no plan without `dims auto`; `describe()` and
+ * `compile().diagnostics` on none but the two `docs/error-codes.md` fences whose source this change edits (the
+ * `W_DIM_THICKNESS_UNPLACED` example gained two windows); and `lint()` on none.
  */
 
 /** SHA-256 over every storey's SVG + `describe()` + `lint()`, measured on `f4548db`. */
@@ -2194,7 +2200,7 @@ export const BASELINE: [string, string][] = [
   ["courtyard-house", "15e2bfb087aea84b92a41a280c1b4788de56570647f07068f6a2b0e5611da691"], // re-measured for PS2.4, see header; PS2.11e, see header; CV13 (was b9cd8746): example source edited (chairs added); CV11-examples (was 5bdb37b5): example source edited (hob landings added)
   ["furnished-flat", "5417f38afd929ffa2a8105bc6734f10d18025def82944a4c8616b2e728513c04"], // PS2.11e, see header; CV11-examples (was 52b8bee1): example source edited (hob landings added)
   ["gallery-l", "7ac8620f4d47923ca075d1e1affb925326e50f520a71bb7b2cb2107375b4816d"], // PS2.10 dim fixed, see header; PS2.11e, see header
-  ["garden-house", "cf804d5af4ecde9c5ad5b578d50e35c2b811a790a7804fe084329911cd25f22c"], // SR7.1 (was 115bb1a2; chains stand off the building, not the ground); SR7.37 (was 750dce03; label mask); re-measured, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was b364b3a1); CV11-examples (was dc284c37): example source edited (hob landings added)
+  ["garden-house", "4da33d7dc8ea370d463073ba9bb8c7be86ca31bcb53aa54830effd9211c71300"], // plan fix: lounger moved out of the dims band (SR7.1 review M2) (was cf804d5a); SR7.1 (was 115bb1a2; chains stand off the building, not the ground); SR7.37 (was 750dce03; label mask); re-measured, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was b364b3a1); CV11-examples (was dc284c37): example source edited (hob landings added)
   ["garden-loft", "9c1fbeab5c85d45ab2c84fc81826cee281a6c51103d2934ba8e9eb425ef64800"], // PS2.11e, see header; CV13 (was 18475d2c): example source edited (chairs added); CV11-examples (was 823ca475): example source edited (hob landings added)
   ["hexagon-pavilion", "29348219f7714f3551c3bf2ef6ea312983f67a491be0094f96eeb4f4e86303f8"], // CV13 (was c9feff36): example source edited (chairs added); ARC-W1, see header
   ["hillside-villa", "870533b6c40019cc3f3cc823971ce85c0c877234529c504d8d90c5fbb8bcc9b6"], // SR7.1 (was de7fa287; chains stand off the building, not the ground); SR7.37 (was b8c911bb; label mask); re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 38fbb6c9); ARC-W1, see header; CV11-examples (was 6fddbc9d): example source edited (hob landings added)
@@ -2246,7 +2252,7 @@ export const SEMANTIC_BASELINE: [string, string][] = [
   ["courtyard-house", "5f6ce69e037ea0a581777070b22f634a5512742749c77096df3a3c9506763ba5"], // re-measured for PS2.4, see header; CV13 (was cbbeb130): example source edited (chairs added); CV11-examples (was 7bd900ef): example source edited (hob landings added)
   ["furnished-flat", "86466c8f99ed79d6c9a91caa4fb262ef7da9da538783030ba710505f50b839e7"], // CV11-examples (was d4f5194c): example source edited (hob landings added)
   ["gallery-l", "5dec4904ac00c1d5a20747336ec0acaa4b6682f40b02008aad554ccfa87f0025"], // PS2.11e, see header
-  ["garden-house", "60159b14fd5e7aab10b2842455eacbe56439717ae12c67a601239bf59a097c05"], // SR7.1 (was aef35ca4; chains stand off the building, not the ground); re-measured, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 17d99286); CV11-examples (was 8a7d9bce): example source edited (hob landings added)
+  ["garden-house", "aef35ca435aa3bdb70c32a3f732e9abeea9a8a0915ce2fc219f9320d2d9683b7"], // plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 60159b14); SR7.1 (was aef35ca4; chains stand off the building, not the ground); re-measured, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 17d99286); CV11-examples (was 8a7d9bce): example source edited (hob landings added)
   ["garden-loft", "5a31af33f99ed077793aa9565aa63b5816b72ecfbd8cd96015a9a952e1b0a470"], // CV13 (was d37d7f67): example source edited (chairs added); CV11-examples (was 47894469): example source edited (hob landings added)
   ["hexagon-pavilion", "4380bb63e797b577f2678fff1d699a24b20e7eeca9297beb3d3960e1189e51a9"], // CV13 (was 435b9fb0): example source edited (chairs added)
   ["hillside-villa", "ef680fdde40ba104db8a5b50d6411d30e474681b1f54e5370499ada651b51cb3"], // re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 3e74b76a); CV11-examples (was 3400f557): example source edited (hob landings added)
