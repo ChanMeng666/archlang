@@ -137,7 +137,7 @@ const BASELINE: [string, string, string][] = [
   [
     "e9cd949298b818eb91313d283d80691e1f6d9fda4fd8250af0737e126794bb1a", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was cc77f230); CV11-examples (was d669e11a): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 492b9b4b)
-    "dda14082af2048a5dac96b251dfb23e50c82677fb52b42531daa377a2ddd17ac", // CV11-examples (was e8a6df55): example source edited (hob landings added)
+    "e11061ea81b16b37b1b85eeae29b9f36ec2f678b7b58f93de10aae54a381c669", // SR7.34 review m1: the example's stale legend comment reworded at the same length (only rows hashing its source move) (was dda14082); CV11-examples (was e8a6df55): example source edited (hob landings added)
     "examples/corner-cafe.arch",
   ],
   [
@@ -226,13 +226,13 @@ const BASELINE: [string, string, string][] = [
   [
     "1715ba3d752193969f90fa80889c1096dfdd2867041ce8938cfdcfb77e85f601", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 88817f60); CV11-examples (was aa107b1b): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 2656d94d)
-    "f36e34c0a6b36d0452bf5b768b695dd0a641adc9e96b4056999005353f750e32", // CV11-examples (was 6e737b91): example source edited (hob landings added)
+    "e0476630a7680b60699ca3b0e737522a902b0796ab00a82ab371af36d947c67e", // SR7.34 review m1: the example's stale legend comment reworded at the same length (only rows hashing its source move) (was f36e34c0); CV11-examples (was 6e737b91): example source edited (hob landings added)
     "examples/library.arch",
   ],
   [
     "1c5101454d0b44dd5f7e6ca1ce948dafb90d31924dfd0cb4ba90ca69f5872f50", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was b3d62967)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was b5bbeb04)
-    "ebd76a681ea6814fa5434be13bc86c2ed2baba383326c4907a404790534b4b3a",
+    "917d7aeeecb35659180ba31171f2b964923399249474abfcd2c28d63428ef96a", // SR7.34 review m1: the example's stale legend comment reworded at the same length (only rows hashing its source move) (was ebd76a68)
     "examples/materials.arch",
   ],
   [

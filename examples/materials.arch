@@ -32,7 +32,7 @@
 # survives, so the scale is written down rather than left to the auto-fit.
 #
 # `legend` is what makes the sampler legible from the sheet alone: one swatch per material
-# actually used and one per fixture category actually placed, all derived — there is
+# actually used (the fixtures read alone; `legend all` adds them), derived: there is
 # nothing to configure and nothing to keep in step by hand. Add a wall in a seventh
 # material and the table grows a row on its own. `schedule rooms` beside it is derived the
 # same way: its NO./NAME/AREA rows and its total are the rooms below, and they are the

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, legendEntries, roomSchedule, toDxf } from "../src/index.js";
+import { compile, describe as describePlan, legendEntries, lint, roomSchedule, toDxf } from "../src/index.js";
 import { renderAscii } from "../src/backends/ascii.js";
 import { format } from "../src/format.js";
 import { parse } from "../src/parser.js";
@@ -389,6 +389,31 @@ describe("legend — a plain `legend` lists what needs explaining; `legend all` 
     expect(tableText(bare)).toEqual(["LEGEND"]);
   });
 
+  it("the shorter plain legend can let `paper` with no `scale` choose a finer scale (owner ruling SR-D10)", () => {
+    // A 9.2 m shell with twelve pieces that have a symbol, on A4 landscape: `legend all`'s twelve
+    // fixture rows deepen the table band past what 1:50 leaves, so the auto-fit takes 1:100 (as
+    // every `legend` did before SR7.34); the plain legend's two rows fit 1:50. The sheet-fit verdicts
+    // measure what is drawn, so this move is deliberate; no other describe() field moves with it.
+    const pieces = ["bed", "wardrobe", "desk", "sofa", "armchair", "coffee_table"]
+      .concat(["dining_table", "wc", "basin", "bathtub", "fridge", "sink"])
+      .map((f, i) => `  furniture ${f} at (${300 + (i % 6) * 1300},${400 + Math.floor(i / 6) * 2600}) size 900x900\n`)
+      .join("");
+    const plan = (legend: string) =>
+      `plan "Auto" {\n  units mm\n  paper A4 landscape\n${legend}` +
+      `  wall id=shell exterior thickness 200 { (0,0) (9200,0) (9200,6000) (0,6000) close }\n` +
+      `  room id=a at (0,0) size 9200x6000 label "Hall"\n${pieces}}\n`;
+    // Padded to the same length, so every span in the two payloads lines up.
+    const plain = describePlan(plan("  legend    \n"));
+    const all = describePlan(plan("  legend all\n"));
+    expect([plain.sheet?.scale_denominator, plain.sheet?.scale_auto]).toEqual([50, true]);
+    expect([all.sheet?.scale_denominator, all.sheet?.scale_auto]).toEqual([100, true]);
+    // The operative scale is also `describe().scale`; every other field is the same.
+    expect([plain.scale, all.scale]).toEqual(["1:50", "1:100"]);
+    const withoutSheet = (d: object) => JSON.stringify({ ...d, sheet: null, scale: null });
+    expect(withoutSheet(plain)).toBe(withoutSheet(all));
+    expect(JSON.stringify(lint(plan("  legend    \n")))).toBe(JSON.stringify(lint(plan("  legend all\n"))));
+  });
+
   it("the sheet fit reserves exactly the rows each form draws", () => {
     for (const [legend, drawn] of [
       ["  legend\n", 1 + 2], // caption, poche, casement
@@ -589,6 +614,10 @@ describe("sheet tables — parsing", () => {
     // Repeated, in either order, the plan keeps `all`.
     expect(parse(shell("  legend all\n  legend\n")).plan!.legendAll).toBe(true);
     expect(parse(shell("  legend\n  legend all\n")).plan!.legendAll).toBe(true);
+    // An `all` that starts the next line is read as the setting's, as `net` is after `schedule rooms`.
+    const nextLine = parse(shell("  legend\n  all\n"));
+    expect(nextLine.diagnostics).toEqual([]);
+    expect(nextLine.plan!.legendAll).toBe(true);
   });
 
   it("leaves a statement that starts with `all` on the next line to that statement", () => {

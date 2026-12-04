@@ -2113,6 +2113,26 @@
  * example fence of `docs/error-codes.md` (its hint reworded), which no digest pins. Each row was then
  * re-pinned to the branch's digest, and the K1 table re-taken by its generator.
  *
+ * ## SR7.34: a plain `legend` lists no fixture symbol — drawing, and the sheet-fit verdicts (SR-D10)
+ *
+ * A plain `legend` lists the hatches, the wall status rows and the window kinds; `legend all` keeps the
+ * fixture rows, byte-identical to the old `legend` (`test/legend-all-byte-identity.test.ts`). The shorter
+ * table moves the SVG (and DXF) of every plan that writes `legend` and places a piece with a symbol.
+ * `npm run digest:preview` on the branch merged with main `9db74100` moved 346 rows in 25 files (84
+ * distinct digests), `keep`'s weak-law table 10 rows and the work-count table's `drawUnits` on nine
+ * examples, every row a plan that writes `legend`. With the card's twelve `src/` files put back to main,
+ * all 346 rows return to their old digests and both tables to main's. A per-payload sweep of 1,185 corpus
+ * plans (every `.arch` file and `arch` fence of the repository) moved the SVG of 38, `lint()` (both
+ * profiles) of none, and `describe()` and `compile().diagnostics` of one:
+ * `test/recovery-corpus/materials.arch`, the frozen copy of an older `materials` on `paper A3 landscape`
+ * at `1:50`. Its fixture rows had made the table band deep enough that the building overflowed the
+ * drawing area; with the plain legend it fits, so its `sheet.fits` turns true, `sheet.drawing_fits` drops
+ * and its `W_SCALE_OVERFLOW` (the "one deliberate warning" its header comment still describes) is gone.
+ * The sheet-fit verdicts measure what the sheet draws, and owner ruling SR-D10 (2026-12-05;
+ * `docs/agents/iron-laws.md`) lets a drawing change move them, as the drafting-layer lint rules may. The
+ * recovery corpus is never edited (`test/parser-recovery-metric.test.ts`), so its header stays as frozen;
+ * no digest pins that file.
+ *
  * ## SR7.37: a label knocks its floor or ground hatch out; an opening tag is filled — drawing only
  *
  * Two changes, both in what is drawn. (1) A floor-pass hatch (a room's `floor` pattern, an `outdoor`

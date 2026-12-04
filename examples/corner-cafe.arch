@@ -13,7 +13,7 @@
 #              counter is backed onto the wall it serves, and the kitchen line (sink,
 #              stove, fridge) is `against wall` so each piece derives its own footprint
 #
-# `legend` lists the hatch and the fixture categories actually placed; `schedule rooms`
+# `legend` lists the wall hatch it draws (`legend all`: the fixtures); `schedule rooms`
 # totals the floor. Clean under both lint profiles.
 plan "Corner Cafe" {
   units mm

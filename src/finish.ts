@@ -63,7 +63,7 @@ import {
   paperMm,
   scaleDenominator,
 } from "./sheet.js";
-import { planTableRows } from "./sheet-tables.js";
+import { planLegend, planTableRows } from "./sheet-tables.js";
 
 /** The stages `finish` is made of, as `--only` names them. */
 export const FINISH_STAGES = ["sheet", "furnish"] as const;
@@ -368,6 +368,24 @@ function tableRows(m: Measured, schedule: boolean, legend: boolean): number {
   return rows;
 }
 
+/**
+ * Would the plain `legend` this stage adds draw a table on any storey? Read off the legend's own
+ * rows ({@link planLegend}), never the band's depth, which a `notes` or `schedule openings` table
+ * fills whether or not the legend lists anything (SR7.34 review M2).
+ */
+function legendDraws(m: Measured): boolean {
+  return m.storeys.some(
+    (ir) =>
+      planLegend({
+        rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
+        walls: ir.walls,
+        furniture: ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
+        outdoor: ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
+        elements: ir.elements,
+      }) !== null,
+  );
+}
+
 /** Which of the four non-sheet statements a candidate carries (authored or to be added). */
 interface Extras {
   dims: boolean;
@@ -432,8 +450,8 @@ export function sheetStage(
     dims: plan.autoDims === undefined && !handDims,
     title: plan.title === undefined && !plan.hide?.title && name !== "" && project !== null,
     schedule: plan.schedule === undefined && hasRooms,
-    // A legend's caption is one row, and a plain `legend` with nothing to list draws no table.
-    legend: plan.legend !== true && tableRows(m, false, true) > 1,
+    // Only a `legend` that draws a row: a plain one with nothing to list draws no table.
+    legend: plan.legend !== true && legendDraws(m),
   };
   if (plan.autoDims === undefined && handDims)
     unresolved.push({
@@ -636,7 +654,11 @@ export function sheetStage(
     if (pick.dims) edits.addSetting("dims", `dims auto ${pick.dims.mode}`, pick.dims.reason);
     if (pick.schedule) edits.addSetting("schedule", "schedule rooms", "the sheet has no room schedule");
     if (pick.legend)
-      edits.addSetting("legend", "legend", "the sheet has no legend for the materials and symbols it draws");
+      edits.addSetting(
+        "legend",
+        "legend",
+        "the sheet has no legend for the hatches, wall status or window kinds it draws",
+      );
     if (pick.title)
       edits.addTitle(
         `title { project ${project} }`,

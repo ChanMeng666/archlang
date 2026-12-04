@@ -752,32 +752,46 @@ export function planTableRows(input: {
   /** The plan's `notes`, which draw a table in the same band. */
   notes?: readonly string[] | undefined;
 }): number {
+  // The schedule's rows, counted without measuring a net area (no walls): the row count never
+  // depended on one, and the sheet fit runs in `resolve()`, under no net-area total (U.22).
+  const schedule = input.schedule === "rooms" ? roomSchedule(input.rooms, input.zones) : null;
+  const legend = input.legend ? planLegend(input) : null;
+  const openings = input.openingSchedule ? openingRowCount(openingCount(input.elements ?? [])) : 0;
+  const notes = input.notes && input.notes.length > 0 ? notesRowCount(input.notes) : 0;
+  return tableBandRows(schedule, legend, Math.max(openings, notes));
+}
+
+/**
+ * The LEGEND rows a resolved storey draws under `legend` (`legendAll`: `legend all`), from the IR
+ * alone, or null when it draws no legend table ({@link drawnLegend}). {@link planTableRows} counts
+ * them for the sheet fit, and `finish` asks it whether a `legend` it would add draws anything.
+ */
+export function planLegend(input: {
+  legendAll?: boolean | undefined;
+  rooms: readonly RRoom[];
+  walls: readonly { material: string; hatchScale: number; hatchAngle: number; status?: string }[];
+  furniture: readonly RFurniture[];
+  outdoor?: readonly ROutdoor[];
+  elements?: readonly { kind: string; windowKind?: string; doorKind?: string }[];
+}): LegendEntry[] | null {
   // The storey as drawn (B3b): a `status demolish` wall draws no poché, and adds the legend's
   // `demolished` row; a `status new` one draws the solid wall pen and adds the `new` row
   // (SR7.32) — exactly the inputs `toScene` builds the legend from.
   const standing = input.walls.filter((w) => w.status !== "demolish");
   const hatched = hatchedWalls(standing);
-  // The schedule's rows, counted without measuring a net area (no walls): the row count never
-  // depended on one, and the sheet fit runs in `resolve()`, under no net-area total (U.22).
-  const schedule = input.schedule === "rooms" ? roomSchedule(input.rooms, input.zones) : null;
   const all = input.legendAll === true;
-  const legend = input.legend
-    ? drawnLegend(
-        legendEntries(
-          hatchesUsed(hatched, groundMaterialsUsed(input.outdoor ?? []), floorMaterialsUsed(input.rooms)),
-          input.furniture,
-          standing.length < input.walls.length,
-          input.elements,
-          PLAIN_SHEET_TEXT,
-          hatched.length < standing.length,
-          all,
-        ),
-        all,
-      )
-    : null;
-  const openings = input.openingSchedule ? openingRowCount(openingCount(input.elements ?? [])) : 0;
-  const notes = input.notes && input.notes.length > 0 ? notesRowCount(input.notes) : 0;
-  return tableBandRows(schedule, legend, Math.max(openings, notes));
+  return drawnLegend(
+    legendEntries(
+      hatchesUsed(hatched, groundMaterialsUsed(input.outdoor ?? []), floorMaterialsUsed(input.rooms)),
+      input.furniture,
+      standing.length < input.walls.length,
+      input.elements,
+      PLAIN_SHEET_TEXT,
+      hatched.length < standing.length,
+      all,
+    ),
+    all,
+  );
 }
 
 /**

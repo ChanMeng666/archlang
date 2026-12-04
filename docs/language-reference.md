@@ -3297,7 +3297,9 @@ each one filled half the sheet of a furnished plan. **`legend all`** lists them 
 **fixture category** actually placed that has a plan symbol (`wc`, `basin`, `shower`, …), its
 swatch drawn with the real glyph, in catalog order, after the wall rows and before the window
 kinds. A category that renders as a plain labelled rectangle gets no row even then (there is no
-symbol to explain).
+symbol to explain). As with `net` after `schedule rooms`, an `all` that starts the next line is
+read as part of the setting (`legend` then `all` on its own line is `legend all`), unless a `(`
+or a `=` follows it: `all()` is a component call and `all = …` a reassignment.
 
 Nothing is listed that is not drawn. A `legend` with nothing to list (a plan with no wall,
 ground or floor pattern, status or window kind) draws no table; a `legend all` with nothing to
