@@ -11,11 +11,11 @@
 | 展示集的 3D 资源 | 13 个方案都有海报、平面 PNG、GLB（#1125、#1128、#1130） |
 | 两个方案的展示限制 | 都已解除：`library-pavilion` 有 3D（SR8.1，#1130），`kit-of-parts` 能在 playground 打开（SR8.2，#1131） |
 | §4a 的产品问题卡 | 已修：SR7.1、SR7.2、SR7.8、SR7.27–SR7.29、SR7.4、SR7.32、SR7.34、SR7.35、SR7.37、SR7.38、SR7.41、SR7.54（见 §2） |
-| 公开页面换成新方案（SR4） | 没开始 |
+| 公开页面换成新方案（SR4） | SR4a 已做（#1155）：首页、/3d 次序、/examples 样式卡、README 与 npm、VS Code 的 README；SR4c（playground 默认方案、只画图的卡片图、守卫）进行中；SR4b（/gallery）没开始 |
 | 展示仓库 `archlang-showcase`（SR5） | 没开始 |
 | 两个站逐页检查（SR6） | 没开始 |
 
-公开页面（首页、/3d、playground 默认方案、README 图、npm 与 VS Code 的 README、/gallery）**还在用旧图**。这是所有者最关心、访客最先看到的部分，B 波做完就做 SR4。
+首页、/3d、README 与两个包的 README 已换成展示集（#1155）。**还在用旧图的：** playground 默认方案（laneway-house，SR4c）、首页首屏右侧的 studio 示例（出自 /gallery，SR4b）、/gallery、/showcase（SR5）、/examples 与 /3d 里展示集之后的旧方案。
 
 ## 2. 已合并的 PR
 
@@ -34,6 +34,7 @@
 | #1135 | SR7.37 | 地面图案在文字下留白（逐图案的 `<mask>`，id 按图区分，有数量上限）；门窗编号气泡填底色；SR-D9 |
 | #1136 | SR7.32 | `status new` 的墙画成实心；方形 T 接头由贯通的墙拥有；DXF 保留材料填充 |
 | #1138 | SR7.1、SR7.38 | `dims auto` 的尺寸链贴着建筑，不再按室外地面外移；`walls` 模式每个立面一条链；没有链的立面上墙厚写在墙外 |
+| #1155 | SR4a | 首页 3D 栏换成 riverside-house，三张"为什么用它"卡换成 garden-cottage、row-houses（`HOUSES=4` 的影响）、去掉窗的 first-room，画廊换成 6 个展示方案，"读得懂自己的方案"一栏换成 city-apartment；/3d 展示方案在前；/examples 底部换成 drafting-sheets 的 6 个主题；README 与 MCP、VS Code 的 README 换成展示方案（随下次发版发出） |
 | #1152 | §3.2、SR7.73 | 展示集改回正常写法：`riverside-house` 的厨房用 `island`（灶台在岛台北端，两张凳子在南半段，墙边留水槽），`KNOWN_GAPS` 删掉 `family:island`；17 张躺椅加 `rotate 90`（展示集与顶层 garden-house、hillside-villa）；riverside 的尺寸注释与 library-pavilion 的挑空注释按现状改正 |
 | #1149 | SR7.4 | 新的目录标记 `low`（bench、radiator、sideboard、console_table、dresser，3D 高度都低于挂墙电视下沿 940 mm，由 3D 包的守卫测试核对）：挂墙 `tv` 在这些矮件上方不再报 `W_FURNITURE_OVERLAP`；`tv` 在 `tv_unit` 上方仍报，提示柜子已画了电视；`repair` 的挪动与 lint 用同一个判断（`collidesInPlan`），不再把沙发推离地毯 |
 | #1145 | SR7.34、SR-D10 | 普通 `legend` 只列地面与墙的填充、拆除与新建墙、窗的种类与推拉玻璃门，家具不进；`legend all` 保留原来的全部行（逐字节律 `test/legend-all-byte-identity.test.ts`）；`finish` 只在图例有行可画时才加 `legend`；铁律加 SR-D10 的图纸适配例外 |
@@ -60,7 +61,13 @@ SR7.2 已做（#1141）。纸张与比例仍是整套共用的，所以上层图
 - **躺椅：** `sun_lounger` 在 `riverside-house`、`garden-cottage`、`drafting-sheets` 各变体里写成长×窄却没写 `rotate 90`，靠垫画反了（SR7.73，顶层语料的 `garden-house`、`hillside-villa` 也一样）。展示集里的这几处随本节一起改，顶层语料的两处按理由重取钉子。
 - **`library-pavilion`：** 源码第 258–260 行说圆形房间里的挑空在 3D 里切错，SR8.1 后已不成立，随 SR4 改掉（会动它在逐文件摘要里的行，理由照记）。
 
-### 3.3 SR4：换公开面（一张卡，可拆成几个 PR）
+### 3.3 SR4：换公开面（拆成 SR4a、SR4c、SR4b）
+
+- **SR4a 已做（#1155）。** 评审余项转入 SR4c。执行者为绕开 README 的生成文件钩子用了脚本；正当的做法是 `ARCHLANG_ALLOW_GENERATED_EDIT=1`（`.claude/rules/generated-artifacts.md`），以后的简报写明。
+- **SR4c（进行中）：** playground 的静态首屏接受多层方案与带 `paper` 的方案（`playground/scripts/gen-static.mjs` 原先都拒绝），默认方案 riverside-house、"从这里开始" first-room；首页与 README 的卡片图改用 `drawingOnly`（整张 A3 里图太小、半张是表格，SR4a 后首页画廊的图从约 595 KB 涨到 896 KB）；`docs-site/index.md` 里手写的 city-apartment 数字由构建或测试核对；README 平面格的链接与图对上；首屏"N 个示例方案"的数与页面一致；3D 包、网页组件、嵌入页、代理页、`llms.txt` 里仍指向 laneway-house、studio 的代码示例。
+- **SR4b：** /gallery 按原题目用最新版重写（见下），首页首屏的示例随之换。
+
+原清单：
 
 全部改指向 `examples/showcase/`：
 - 首页：`HomeGallery.vue`、`SameSource.vue` 的 `HOME_3D_PLAN`（换成 `riverside-house`）、`SheetGrid`（用 `drafting-sheets` 的主题变体）、`WhyCards`、首屏图；
