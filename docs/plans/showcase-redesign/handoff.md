@@ -34,6 +34,7 @@
 | #1135 | SR7.37 | 地面图案在文字下留白（逐图案的 `<mask>`，id 按图区分，有数量上限）；门窗编号气泡填底色；SR-D9 |
 | #1136 | SR7.32 | `status new` 的墙画成实心；方形 T 接头由贯通的墙拥有；DXF 保留材料填充 |
 | #1138 | SR7.1、SR7.38 | `dims auto` 的尺寸链贴着建筑，不再按室外地面外移；`walls` 模式每个立面一条链；没有链的立面上墙厚写在墙外 |
+| #1152 | §3.2、SR7.73 | 展示集改回正常写法：`riverside-house` 的厨房用 `island`（灶台在岛台北端，两张凳子在南半段，墙边留水槽），`KNOWN_GAPS` 删掉 `family:island`；17 张躺椅加 `rotate 90`（展示集与顶层 garden-house、hillside-villa）；riverside 的尺寸注释与 library-pavilion 的挑空注释按现状改正 |
 | #1149 | SR7.4 | 新的目录标记 `low`（bench、radiator、sideboard、console_table、dresser，3D 高度都低于挂墙电视下沿 940 mm，由 3D 包的守卫测试核对）：挂墙 `tv` 在这些矮件上方不再报 `W_FURNITURE_OVERLAP`；`tv` 在 `tv_unit` 上方仍报，提示柜子已画了电视；`repair` 的挪动与 lint 用同一个判断（`collidesInPlan`），不再把沙发推离地毯 |
 | #1145 | SR7.34、SR-D10 | 普通 `legend` 只列地面与墙的填充、拆除与新建墙、窗的种类与推拉玻璃门，家具不进；`legend all` 保留原来的全部行（逐字节律 `test/legend-all-byte-identity.test.ts`）；`finish` 只在图例有行可画时才加 `legend`；铁律加 SR-D10 的图纸适配例外 |
 | #1141 | SR7.2 | 场地红线只画在画地面的楼层（有 `fence` 或除 `balcony` 外的 `outdoor`）；没有这样的楼层时画在最低层。上层图纸不再有空的场地框；尺寸检查按本层画出的内容量 |
@@ -52,7 +53,7 @@ SR7.2 已做（#1141）。纸张与比例仍是整套共用的，所以上层图
 2. ~~**SR7.34 图例只列必要项。**~~ 已做（#1145）。 `legend` 把用到的每一种家具都列进去（约 40 行），占去半张图；改造图真正要讲的状态图例只占三行。证据：`renovation.arch`、`drafting-sheets`。先看 `legend` 现在列什么、语言有没有按类挑选的写法，再定：默认只列墙材料、状态、地面图案这类图面上要解释的符号，家具不进（或有显式选项才进）。改默认会动所有带 `legend` 的方案，逐条记理由。
 3. ~~**SR7.4 电视与电视柜。**~~ 已做（#1149）。卡的原话不准：`tv_unit` 的符号自己就画了一台电视，复现里的 `tv` 叠在上面是真的画了两台，所以这一对仍然报警；修的是挂墙 `tv` 在矮柜上方。 挂墙的 `tv` 装在 `tv_unit` 上方，报 `W_FURNITURE_OVERLAP`，最常见的客厅布置过不了 lint。复现：`furniture tv_unit against r.left offset 2200 size 1800x450` 加 `furniture tv against r.left offset 2200 size 1400x100`。修法方向：挂墙件（`tv`、`wall_art`、`wall_ac` 等有"装在墙上、离地"的家族）与落地柜可以在平面上叠放；按 `new-lint-rule` 技能改规则，lint 的变化要有测试。
 
-### 3.2 B 波之后，把展示集改回正常写法
+### 3.2 B 波之后，把展示集改回正常写法（已做，#1152；`dims auto` 一条仍等 SR7.71、SR7.74）
 
 - **岛台：** SR7.35 已修，但还没有展示方案用 `island`（覆盖测试 `KNOWN_GAPS` 里的 `family:island`）。在一个厨房合适的方案里（`city-apartment` 或 `riverside-house`）用上 `island`，从 `KNOWN_GAPS` 删掉这一条。
 - **`dims auto`：** SR7.1 修好了尺寸链的位置，但展示方案仍是手写尺寸。#1138 的执行者试过：9 个方案改成 `dims auto all` 后报 `W_ANNOTATION_OVERLAP`（链上的数字压在车、露台椅、树上），courtyard-home 还多 9 条 `W_OPENING_NOT_DIMENSIONED`。要先做 SR7.71 与 SR7.74（链的数字与线压到剖切符号、室外标签、室外家具，lint 不报或只报一半），再逐个方案判断。`riverside-house` 源码第 60–61 行说"每种 `dims auto` 模式都把链放到整个场地之外"，#1138 之后已经不对，改它会动它的钉子，随 SR4 一起改。
