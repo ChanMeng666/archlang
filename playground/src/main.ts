@@ -661,6 +661,11 @@ interface BuiltInPlan {
   summary: SceneSummary;
   /** The warnings its compile reports: the status the live render would rest on. */
   warnings: number;
+  /**
+   * A plan with storeys: each storey's number and name (card SR4c). The drawing and `summary` are
+   * the lowest storey's, the one the live render shows first; absent for a single-storey plan.
+   */
+  pages?: LevelPage[];
 }
 /**
  * The plan built into the page: its source, describe() and warning count. Null on the dev server,
@@ -1356,6 +1361,14 @@ async function choose(): Promise<Choice> {
     doc = built.source;
     lastSummary = built.summary;
     lastRooms = built.summary.rooms ?? [];
+    // A plan with storeys shows its switcher with the drawing (card SR4c): the lowest storey is on
+    // screen, as the live render's first drawing would be; picking another is a use, which brings
+    // the app up, and its first render draws the storey picked (`redraw`).
+    if (built.pages && built.pages.length > 0) {
+      activeLevel = built.pages[0]!.level;
+      lastPages = built.pages;
+      levelSwitch.set(built.pages, shownLevel(), in3d());
+    }
     setStatus("ok", okStatus(built.warnings));
     docChosen();
   }
@@ -1453,8 +1466,13 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
     // The page's own plan, which the gallery already names; unless a plan was picked meanwhile
     // (`pickExample` names it again once this is up).
     markPlan(DEFAULT_EXAMPLE);
+    // A showcase default's source is a chunk of its own (examples.ts): loaded now, so an edit back
+    // to it word for word names it again (`exampleNameFor`). The drawing does not wait for it.
+    void examples.exampleSource(DEFAULT_EXAMPLE).catch(() => undefined);
   } else {
-    const initialDoc = sharedSrc ?? savedSrc ?? EXAMPLES[DEFAULT_EXAMPLE];
+    // The default may be a showcase plan, whose source is a chunk of its own (examples.ts).
+    const initialDoc =
+      sharedSrc ?? savedSrc ?? EXAMPLES[DEFAULT_EXAMPLE] ?? (await examples.exampleSource(DEFAULT_EXAMPLE)) ?? "";
     // The gallery names the plan this visit opens: the default, or the example a link
     // or a draft is word for word, or neither (a plan of someone's own is no example).
     if (!sharedSrc && !savedSrc) markPlan(DEFAULT_EXAMPLE);

@@ -470,15 +470,22 @@ describe("the plan a first visit opens", () => {
   // `EXAMPLE_ROWS[0]` is `DEFAULT_EXAMPLE`: the first thing a visitor and an agent see. It
   // must open clean, or the front door greets them with warnings. The playground cannot be
   // imported here (`?raw` imports), so the row is parsed exactly as the other tests do.
+  // Its own file (a showcase plan lives in examples/showcase/), compiled as gen-static.mjs and the
+  // playground compile it: against the playground's library (card SR8.2).
   const first = readRows()[0]!;
-  const source = readFileSync(join("examples", `${first.name}.arch`), "utf8");
+  const source = readFileSync(where.exampleFile(".", first.name), "utf8");
 
   it("compiles with no diagnostics", () => {
-    expect(compile(source, { noCache: true }).diagnostics, `${first.name} (row 0)`).toEqual([]);
+    expect(compile(source, { noCache: true, world: libs }).diagnostics, `${first.name} (row 0)`).toEqual([]);
   });
 
   it("lints clean under the default profile", () => {
-    expect(lint(source), `${first.name} (row 0)`).toEqual([]);
+    expect(lint(source, { world: libs }), `${first.name} (row 0)`).toEqual([]);
+  });
+
+  it("is a showcase plan, and `Start here` opens on First Room (card SR4c)", () => {
+    expect(where.exampleFile(".", first.name), "row 0").toMatch(/^examples[\\/]showcase[\\/]/);
+    expect(readRows().find((r) => r.group === "Start here")?.name).toBe("first-room");
   });
 });
 

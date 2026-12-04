@@ -1097,8 +1097,10 @@ const LIVE_RENDER = { annotate: true, accessible: false };
  * index.html's head script hides this one (and its facts line) for, and the app compiles at once.
  *
  * The drawing gets what `showSvgInStage` (src/viewer.ts) would give it — a pixel size from its
- * viewBox — plus `--ar` for the CSS fit (styles/chrome.css), a role and the core's caption as its
- * name, and `data-prerendered`, the attribute main.ts's `adopt()` and that CSS look for.
+ * viewBox, in place of a sheet's own paper size — plus `--ar` for the CSS fit (styles/chrome.css),
+ * a role and the core's caption as its name, and `data-prerendered`, the attribute main.ts's
+ * `adopt()` and that CSS look for. A plan with storeys is drawn at its lowest storey, and its
+ * storeys go into `#planData` for the switcher main.ts mounts with the drawing (card SR4c).
  *
  * The gallery (src/gallery.ts, ruling PG-D2) is one card per example, grouped and ordered as
  * `EXAMPLE_ROWS` is, each a link to the plan's static page holding its thumbnail at its intrinsic
@@ -1121,32 +1123,38 @@ function prerenderIndex(rows, thumbs) {
   const row = rows[0];
   const source = readFileSync(join(repo, exampleFile(repo, row.name)), "utf8");
   const result = compile(source, LIVE_RENDER);
-  const d = describe(source);
+  const whole = describe(source);
   if (result.errors.length > 0 || !result.svg) fail(`${row.name}: the default example does not compile.`);
-  // The page holds no storey switcher and no knobs (card MP5): main.ts draws those only from a
-  // compile, which a visit on the built-in plan no longer makes at boot. A default with storeys or
-  // a top-level `let` (a knob, src/knobs.ts) would show them only once the compiler is in.
-  if (result.pages) fail(`${row.name}: the default example has storeys; the built-in page has no storey switcher.`);
+  // The page holds no knobs (card MP5): main.ts draws those only from a compile, which a visit on
+  // the built-in plan no longer makes at boot. A default with a top-level `let` (a knob,
+  // src/knobs.ts) would show them only once the compiler is in.
   if ((result.ast?.body ?? []).some((s) => s.kind === "let")) {
     fail(`${row.name}: the default example has a top-level \`let\` (a knob); the built-in page draws no knobs.`);
   }
-  // The size attributes below are the stage's (a pixel size from the viewBox). A root that already
-  // carried its own (a plan with `paper` writes `width="…mm"`) would end up with two of each, and
-  // HTML keeps the first: refuse rather than guess which size the drawing meant.
-  const root = /^<svg\b[^>]*>/.exec(result.svg)?.[0] ?? "";
-  if (/\s(?:width|height)=/.test(root)) {
-    fail(`${row.name}: the default example's <svg> root has its own width/height; the built-in drawing sets them.`);
-  }
-  const box = /^<svg[^>]*\sviewBox="([\d.\-eE]+) ([\d.\-eE]+) ([\d.\-eE]+) ([\d.\-eE]+)"/.exec(result.svg);
+  // A plan with storeys (card SR4c): the built-in drawing is the LOWEST storey's page, the one the
+  // live render shows first (main.ts `show`, `selectPage(pages, null)`), and the storeys' numbers
+  // and names go into `#planData`, so main.ts mounts the storey switcher with the drawing, before
+  // the compiler is in; a storey picked is a use, which compiles. The facts line and the room facts
+  // are that storey's (`describeLevel`), as the live render's are (main.ts `updateAnalysis`).
+  const lowest = result.pages?.[0];
+  const pages = result.pages?.map((p) => (p.name === undefined ? { level: p.level } : { level: p.level, name: p.name }));
+  const level = lowest ? lowest.level : null;
+  const d = lowest ? describeLevel(whole, lowest.level) : whole;
+  const drawn = lowest ? lowest.svg : result.svg;
+  const box = /^<svg[^>]*\sviewBox="([\d.\-eE]+) ([\d.\-eE]+) ([\d.\-eE]+) ([\d.\-eE]+)"/.exec(drawn);
   const w = Number(box?.[3]);
   const h = Number(box?.[4]);
   if (!(w > 0 && h > 0)) fail(`${row.name}: the default example's SVG has no usable viewBox.`);
-  const caption = d.caption ?? row.label;
-  const svg = result.svg.replace(
-    /^<svg/,
-    () =>
+  const caption = whole.caption ?? row.label;
+  // The size attributes are the stage's: a pixel size from the viewBox, what `adopt()` and
+  // `showSvgInStage` (src/viewer.ts) set on the live drawing. A sheet's root carries its own paper
+  // size (`width="420mm"`); HTML would keep the first of two, so the root's own go first (card SR4c).
+  const svg = drawn.replace(
+    /^<svg\b[^>]*>/,
+    (root) =>
       `<svg data-prerendered role="img" aria-label="${escapeHtml(caption)}" width="${w}" height="${h}" ` +
-      `style="--ar: ${Number((w / h).toFixed(6))}"`,
+      `style="--ar: ${Number((w / h).toFixed(6))}"` +
+      root.slice("<svg".length).replace(/\s(?:width|height)="[^"]*"/g, ""),
   );
 
   // The groups, in first-appearance order: the order main.ts's `EXAMPLE_GROUPS` derives too.
@@ -1201,11 +1209,12 @@ function prerenderIndex(rows, thumbs) {
   // `data-prerendered` lets index.html's head-script class `pg-other` hide the line for a visit
   // that opens another plan, as it hides the drawing. In the JSON every `<` is escaped, so no
   // text in it can close the <script> element.
-  const facts = `<span class="facts-line" data-prerendered>${escapeHtml(factsLine(source, d, null))}</span>`;
+  const facts = `<span class="facts-line" data-prerendered>${escapeHtml(factsLine(source, d, level))}</span>`;
   // (The JSON's element is index.html's own: this script writes no element of that kind.)
   // `warnings`: the count main.ts's status rests on ("ready", or "N warnings"), from this compile.
+  // `pages`: the storeys (number and name) of a plan with `level` blocks, the switcher's buttons.
   const warnings = (result.diagnostics ?? []).filter((x) => x.severity === "warning").length;
-  const data = escapeJsonLd({ source, summary: d, warnings });
+  const data = escapeJsonLd(pages ? { source, summary: d, warnings, pages } : { source, summary: d, warnings });
 
   // Function replacements: neither the SVG nor a label may splice `$&` back in (v1.36).
   writeFileSync(
@@ -1235,6 +1244,8 @@ const core = await loadCore();
 const world = core.makeVirtualWorld(playgroundLibs(repo));
 const compile = (source, opts = {}) => core.compile(source, { ...opts, world });
 const describe = (source, opts = {}) => core.describe(source, { ...opts, world });
+/** One storey's facts out of a whole plan's (`arch describe --level N`; main.ts narrows the same way). */
+const describeLevel = (summary, level) => core.describeLevel(summary, level);
 const fonts = collectFontFaces(TOKEN_BLOCK);
 
 mkdirSync(join(outDir, "examples", "thumbs"), { recursive: true });

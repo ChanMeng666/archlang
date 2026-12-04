@@ -22,9 +22,9 @@ import {
 import { worldFor } from "./lib-world.js";
 
 /**
- * A starter brief for the default Laneway House example — valid, and mostly
- * satisfied, so the first thing a visitor sees is a working contract rather than a
- * wall of red. Cut from that plan's own `describe()`: 3 rooms, 48.75 m² of floor
+ * A fallback starter brief (when the plan on screen cannot be described), cut from the Laneway
+ * House example — valid, and mostly satisfied there, so it reads as a working contract rather
+ * than a wall of red. Cut from that plan's own `describe()`: 3 rooms, 48.75 m² of floor
  * (the band is roughly ±10 %), a bath and a windowed bedroom among them. Edit the
  * numbers, or load another example, to watch the verdict move.
  */

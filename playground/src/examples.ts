@@ -74,16 +74,22 @@ import materials from "../../examples/materials.arch?raw";
 // ───────────────────────────────────────────────────────────────────────────────
 const EXAMPLE_ROWS = [
   [
-    "laneway-house",
-    "Laneway House",
-    "Start here",
-    "A 49 m² one-bedroom cottage where nothing is positioned by hand: every opening and fixture resolves against a wall or a room.",
+    "riverside-house",
+    "Riverside House (2 levels)",
+    "Showcase",
+    "A two-storey family house on a riverside lot with a double-height living room, a turning stair with winders and a pool terrace.",
   ],
   [
     "first-room",
     "First Room",
     "Start here",
     "Your first plan: one furnished bedroom whose walls are derived from the room, short enough to read top to bottom.",
+  ],
+  [
+    "laneway-house",
+    "Laneway House",
+    "Start here",
+    "A 49 m² one-bedroom cottage where nothing is positioned by hand: every opening and fixture resolves against a wall or a room.",
   ],
   [
     "one-room",
@@ -108,12 +114,6 @@ const EXAMPLE_ROWS = [
     "Studio (1BR)",
     "Start here",
     "The canonical example: a compact studio flat. No warning under the default lint rules; the bath opens off the hall, not through the bedroom.",
-  ],
-  [
-    "riverside-house",
-    "Riverside House (2 levels)",
-    "Showcase",
-    "A two-storey family house on a riverside lot with a double-height living room, a turning stair with winders and a pool terrace.",
   ],
   [
     "hillside-villa",

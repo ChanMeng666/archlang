@@ -4,6 +4,7 @@ import { srcFromHash } from "../src/share.js";
 import {
   AUTOSAVE_KEY,
   chooseLink,
+  DEFAULT_PLAN,
   downloadFromShare,
   gotoEdit,
   openMakeOwn,
@@ -339,14 +340,11 @@ test.describe("header actions", () => {
     await context.route(/^https:\/\/(claude\.ai|chatgpt\.com)\//, (route) =>
       route.fulfill({ contentType: "text/plain", body: "stub" }),
     );
-    // Laneway House is the default; no hash in the URL yet.
+    // The default plan (`DEFAULT_PLAN`); no hash in the URL yet.
     await page.goto("/");
     await waitForPlan(page);
     expect(await page.evaluate(() => location.hash)).toBe("");
-    const defaultPlan = readFileSync(new URL("../../examples/laneway-house.arch", import.meta.url), "utf8").replace(
-      /\r\n?/g,
-      "\n",
-    );
+    const defaultPlan = DEFAULT_PLAN.source.replace(/\r\n?/g, "\n");
     await openMakeOwn(page);
     await chatLinkReady(page, "Open in Claude ↗");
     const [popup] = await Promise.all([

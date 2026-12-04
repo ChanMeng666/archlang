@@ -1,8 +1,10 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { describe } from "../../src/index.js";
+import { splitLabel } from "../src/plan-label.js";
 import {
   BROKEN_PLAN,
+  DEFAULT_PLAN,
   gotoEdit,
   openMore,
   openShare,
@@ -12,7 +14,10 @@ import {
   waitForPlan,
 } from "./fixtures.js";
 
-/** The plan a first visit opens (`DEFAULT_EXAMPLE`), as the app bundles it. */
+/**
+ * Laneway House, the plan these room cases measure (a one-storey plan with a rectangular Bedroom),
+ * opened by its link: the plan a first visit opens is `DEFAULT_PLAN` (fixtures.ts).
+ */
 const LANEWAY = readFileSync(new URL("../../examples/laneway-house.arch", import.meta.url), "utf8");
 
 /** The screen point of plan point (x, y) mm in the drawing on screen (its own CTM). */
@@ -589,7 +594,7 @@ test.describe("preview interactions", () => {
   });
 
   test("clicking a room opens its facts card, which Escape closes", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(`/${await shareHash(LANEWAY)}`);
     await waitForPlan(page);
     const d = describe(LANEWAY);
     const bed = d.rooms.find((r) => r.label === "Bedroom")!;
@@ -624,7 +629,7 @@ test.describe("preview interactions", () => {
   });
 
   test("the keyboard alone opens a room's card from the Rooms list (card PG.1)", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(`/${await shareHash(LANEWAY)}`);
     await waitForPlan(page);
     const d = describe(LANEWAY);
     const bed = d.rooms.find((r) => r.label === "Bedroom")!;
@@ -680,7 +685,7 @@ test.describe("preview interactions", () => {
   test("in edit mode a room picked from the Rooms list takes the focus off the editor (card PG.1)", async ({
     page,
   }) => {
-    await gotoEdit(page);
+    await gotoEdit(page, await shareHash(LANEWAY));
     const editor = page.locator(".cm-content");
     await editor.click();
     await expect(editor).toBeFocused();
@@ -705,7 +710,7 @@ test.describe("preview interactions", () => {
   });
 
   test("in edit mode a room's card jumps to the statement that drew it", async ({ page }) => {
-    await gotoEdit(page);
+    await gotoEdit(page, await shareHash(LANEWAY));
     const bed = describe(LANEWAY).rooms.find((r) => r.label === "Bedroom")!;
     await page.locator(".cm-content").click();
     await page.keyboard.press("ControlOrMeta+Home");
@@ -721,7 +726,7 @@ test.describe("preview interactions", () => {
   });
 
   test("the facts line is describe()'s totals for Laneway House, with its source's line count", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(`/${await shareHash(LANEWAY)}`);
     await waitForPlan(page);
     const t = describe(LANEWAY).totals;
     const lines = LANEWAY.split(/\r\n|\r|\n/).length - (/[\r\n]$/.test(LANEWAY) ? 1 : 0);
@@ -822,7 +827,8 @@ test.describe("saved snapshots", () => {
     await expect(del).toHaveText("Delete");
     await del.click();
     await expect(pop.locator(".snap-row")).toHaveCount(0);
-    await expect(page.locator("#statusText")).toHaveText(/^Deleted “Laneway House · \d\d:\d\d”$/);
+    const name = splitLabel(DEFAULT_PLAN.label).name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    await expect(page.locator("#statusText")).toHaveText(new RegExp(`^Deleted “${name} · \\d\\d:\\d\\d”$`));
     await page.keyboard.press("Escape"); // the menu shuts, the notice stays
     await page.locator("#statusAction").click();
     await openMore(page);

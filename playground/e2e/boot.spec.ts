@@ -1,11 +1,26 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { BROKEN_PLAN, enterEdit, pickPlan, shareHash, waitForPlan, watchForProblems } from "./fixtures.js";
+import { splitLabel } from "../src/plan-label.js";
+import {
+  BROKEN_PLAN,
+  DEFAULT_PLAN,
+  enterEdit,
+  pickPlan,
+  shareHash,
+  waitForPlan,
+  watchForProblems,
+} from "./fixtures.js";
 
 /** The canonical line (PS-D1), the page's lede (ruling PG-D6), read from doors.json, never retyped. */
 const CANONICAL_LINE: string = JSON.parse(
   readFileSync(new URL("../../site-shared/doors.json", import.meta.url), "utf8"),
 ).canonicalLine;
+
+/**
+ * The facts line's words (facts-line.js `factsLine`); a plan with storeys names the storey on screen
+ * (the default, `DEFAULT_PLAN`, may be one: card SR4c).
+ */
+const FACTS_LINE = /^\d+ lines of ArchLang → [1-9]\d* rooms? · \d+(\.\d+)? m² \((net|centreline)\)(?: · level -?\d+)?$/;
 
 /**
  * Ruling PG-D6: exactly one H1, the header's brand, "ArchLang Playground" as real, visible text; no
@@ -91,9 +106,7 @@ test.describe("boot", { tag: "@prod" }, () => {
     await expect(page.locator("#sourceToggle")).not.toHaveAttribute("data-status");
     // The facts line is describe()'s totals, so a non-zero room count and an area with its
     // convention prove the analysis layer ran in the browser too, not just the renderer.
-    await expect(page.locator("#facts")).toHaveText(
-      /^\d+ lines of ArchLang → [1-9]\d* rooms? · \d+(\.\d+)? m² \((net|centreline)\)$/,
-    );
+    await expect(page.locator("#facts")).toHaveText(FACTS_LINE);
   });
 
   // Card PG.3: the facts line is in the served page (scripts/gen-static.mjs) and the stage's foot
@@ -220,12 +233,11 @@ test.describe("boot without JavaScript", { tag: "@prod" }, () => {
     await expect(svg).toHaveAttribute("role", "img");
     expect(await svg.locator("path, rect, line, polyline, polygon").count()).toBeGreaterThan(0);
     // The default example's own drawing: its title block names it.
-    await expect(svg).toContainText("Laneway House");
+    await expect(svg).toContainText(DEFAULT_PLAN.title);
     // Fitted to the stage by CSS alone, the way pan-zoom.ts's fit() fits it once the app runs:
-    // centred, and filling the stage's LIMITING side to FIT_PAD (94 %). A width floor was the
-    // wrong measure: this plan is about as tall as it is wide, so in a 1280 px-wide stage its
-    // height decides, and its width follows the stage's height (469 px at 1280x720 with the
-    // noscript note showing; the JS fit gives 513 px on the taller JS stage — the same rule).
+    // centred, and filling the stage's LIMITING side to FIT_PAD (94 %). A width floor would be the
+    // wrong measure: in a 1280 px-wide stage a plan about as tall as it is wide (or taller, a
+    // portrait sheet) fits by its height, and its width follows the stage's height.
     const [box, stage] = await Promise.all([svg.boundingBox(), page.locator(".pz-viewport").boundingBox()]);
     expect(box && stage).toBeTruthy();
     const fill = Math.max(box!.width / stage!.width, box!.height / stage!.height);
@@ -240,10 +252,10 @@ test.describe("boot without JavaScript", { tag: "@prod" }, () => {
     );
     await expectHeadingAndLede(page);
     // The gallery's trigger names the plan on screen, also with no script.
-    await expect(page.locator("#planName")).toHaveText("Laneway House");
+    await expect(page.locator("#planName")).toHaveText(splitLabel(DEFAULT_PLAN.label).name);
     await expect(page.locator('#gallery .gal-card[aria-current="true"]')).toHaveAttribute(
       "data-label",
-      "Laneway House",
+      DEFAULT_PLAN.label,
     );
   });
 });
@@ -269,9 +281,6 @@ async function emulateConnection(page: Page, connection: { saveData: boolean; ef
   }, connection);
 }
 const SAVE_DATA = { saveData: true, effectiveType: "4g" };
-
-/** The facts line's words (facts-line.js `factsLine`) for a one-storey plan. */
-const FACTS_LINE = /^\d+ lines of ArchLang → [1-9]\d* rooms? · \d+(\.\d+)? m² \((net|centreline)\)$/;
 
 /**
  * Card MP5 (ruling MP-D4): a visit on the built-in plan pays only for what it uses. The page holds
@@ -383,7 +392,7 @@ test.describe("boot without compiling (card MP5)", { tag: "@prod" }, () => {
       (page) => page.locator("#sourceToggle").click(),
       async (page) => {
         await expect(page.locator(".cm-content")).toBeVisible();
-        await expect(page.locator(".cm-content")).toContainText('plan "Laneway House"');
+        await expect(page.locator(".cm-content")).toContainText(`plan "${DEFAULT_PLAN.title}"`);
       },
     ],
   ];
@@ -416,7 +425,7 @@ test.describe("boot without compiling (card MP5)", { tag: "@prod" }, () => {
       summary: { rooms: unknown[] };
       warnings: number;
     };
-    expect(source).toContain('plan "Laneway House"');
+    expect(source).toContain(`plan "${DEFAULT_PLAN.title}"`);
     expect(summary.rooms.length).toBeGreaterThan(0);
     expect(Number.isInteger(warnings)).toBe(true);
     // The app says the same once it has compiled the plan itself (on a use: Share opened).
@@ -463,5 +472,33 @@ test.describe("boot without compiling (card MP5)", { tag: "@prod" }, () => {
     expect(live.inner === built.inner, "the same children, byte for byte").toBe(true);
     expect(live.attrs, "the same root attributes").toEqual(built.attrs);
     expect(live.box, "in the same place, at the same size").toEqual(built.box);
+  });
+
+  // Card SR4c: a default with storeys is drawn at its lowest storey and shows its storey switcher
+  // with the drawing, before any compile; a storey picked is a use, which compiles and draws it.
+  test("a default with storeys shows its switcher before any compile, and a storey picked is drawn", async ({
+    page,
+  }) => {
+    const html = await (await page.request.get("/")).text();
+    const data = /<script type="application\/json" id="planData">([^<]*)<\/script>/.exec(html);
+    const { pages } = JSON.parse(data?.[1] ?? "{}") as { pages?: { level: number; name?: string }[] };
+    test.skip(!pages || pages.length < 2, "the default plan has one storey");
+    const levels = pages!.map((p) => p.level);
+    await emulateConnection(page, SAVE_DATA);
+    const seen = watchCompiler(page);
+    await page.goto("/");
+    const buttons = page.locator("#storeys button");
+    await expect(page.locator("#storeys")).toBeVisible();
+    await expect(buttons).toHaveText(levels.map((n) => `L${n}`));
+    await expect(buttons.first()).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#facts")).toHaveText(new RegExp(` · level ${levels[0]}$`));
+    expect(seen, "the switcher needs no compile").toEqual([]);
+    const before = await page.locator(".pz-stage svg").innerHTML();
+    await buttons.nth(1).click();
+    await expect(page.locator("html[data-booting]")).toHaveCount(0, { timeout: 15_000 });
+    await waitForPlan(page);
+    await expect(buttons.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => page.locator(".pz-stage svg").innerHTML()).not.toBe(before);
+    await expect(page.locator("#facts")).toHaveText(new RegExp(` · level ${levels[1]}$`));
   });
 });
