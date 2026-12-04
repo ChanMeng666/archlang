@@ -1,0 +1,223 @@
+/**
+ * `describe --facts stairs` (borrow plan BW13, issue #1106): each stair's drawn treads and risers,
+ * per flight and per landing, a winder's going on the walking line, and the riser on the storey
+ * height where the plan authors heights.
+ *
+ * - **One source.** Every count is the function the drawing and `W_STAIR_RISER_TOO_HIGH` count
+ *   with (`drawnTreads`, `landingRisers`, `drawnRisers`, `src/lint/rules/stairs.ts`). The evidence
+ *   is the expected numbers below, derived by hand from each flight's run (one tread per 280 mm,
+ *   rounded, at least two), and the rule's own message on a stair it flags; comparing the fact
+ *   with those functions only guards the wiring, since the fact calls them. No test holds these
+ *   counts to `W_STAIR_TOO_STEEP`, which judges a run by rule and never counts treads.
+ * - **The byte-identity law.** Without the fact, nothing moves: over every example, the
+ *   block-stair winder law's rows and the `haus_winders` fixture, the SHA-256 of every storey's
+ *   SVG, `describe()` and `lint()` with the fact asked for and its keys stripped is the digest
+ *   of the default (`allStoreysDigestWith`).
+ * - **Real stairs**: a straight flight (`examples/two-storey.arch`), an L with a level landing
+ *   (`examples/turning-stair.arch`), a U, winders, and the measured house from `archlang-section`
+ *   (`test/stair-facts-fixtures/haus_winders.arch`, MIT, credited in its header).
+ */
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe as suite, expect, it } from "vitest";
+import { compile, describe, lint, type SceneSummary } from "../src/index.js";
+import { resolvePlan } from "../src/analyze.js";
+import type { RStair } from "../src/ir.js";
+import { drawnRisers, drawnTreads, landingRisers } from "../src/lint/rules/stairs.js";
+import { allStoreysDigestWith, type CompilerApi } from "./helpers/byte-identity-digest.js";
+import { winderLawRows } from "./helpers/block-stair-winders-law.js";
+import { EXAMPLE_FILES, EXAMPLES_WORLD } from "./helpers/d4-oracle.js";
+import { ROOT } from "./helpers/rectilinear-rooms-law.js";
+import { planOf, U_STAIR } from "./tables/block-stair-plans.js";
+
+const HAUS = "test/stair-facts-fixtures/haus_winders.arch";
+const hausSrc = (): string => readFileSync(join(ROOT, HAUS), "utf8");
+
+const stairsOf = (src: string, opts: Parameters<typeof describe>[1] = {}): SceneSummary =>
+  describe(src, { ...opts, facts: ["stairs"] });
+
+/** The resolved stair `id` of a single-storey plan. */
+const resolvedStair = (src: string, id = "s"): RStair =>
+  resolvePlan(src).ir!.elements.find((e): e is RStair => e.kind === "stair" && e.id === id)!;
+
+/** `examples`' L (as `test/lint-stair-riser-too-high.test.ts` writes it): flights `f1` and `f2`
+ *  long round a 1000 × 1000 landing, on a `height` storey; `landing` adds a clause to it. */
+const lStair = (f1: number, f2: number, height: number | null, landing = ""): string => `plan "L" {
+  units mm
+${height === null ? "" : `  height ${height}\n`}  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+  room id=hall at (0,0) size 6000x6000 label "Hall" uses hall
+  door at (3000,6000) width 900 wall shell
+  stair id=s dir up width 1000 {
+    flight at (1500,1100) size 1000x${f1}
+    landing at (1500,100) size 1000x1000${landing}
+    flight at (${1500 - f2},100) size ${f2}x1000
+  }
+}`;
+
+suite("describe --facts stairs: real stairs", () => {
+  it("a straight flight: examples/two-storey, the riser on the storey it climbs from only", () => {
+    const s = stairsOf(EXAMPLE_FILES["two-storey.arch"]!, { world: EXAMPLES_WORLD });
+    // A 3250 mm flight: 3250 / 280 = 11.6, so 12 treads, 13 risers up the 2700 mm storey.
+    const up = { id: "stair", dir: "up", treads: 12, risers: 13, riser_mm: 207.692 };
+    expect(s.levels!.map((l) => l.stairs)).toEqual([
+      [{ ...up, flights: [{ treads: 12, risers: 13 }], landings: [] }],
+      // The stop coming down is the same flight from above: its counts, no riser of its own.
+      [{ id: "stair", dir: "down", treads: 12, risers: 13, flights: [{ treads: 12, risers: 13 }], landings: [] }],
+    ]);
+    // The top-level facts are the lowest storey's, as every top-level fact is.
+    expect(s.stairs).toEqual(s.levels![0]!.stairs);
+    expect(s.heights?.storey_height).toBe(2700);
+  });
+
+  it("an L with a level landing: examples/turning-stair", () => {
+    const s = stairsOf(EXAMPLE_FILES["turning-stair.arch"]!, { world: EXAMPLES_WORLD });
+    // Flights of 1540 and 1530 mm along their runs: 5.5 rounds to 6 treads, 5.46 to 5. 7 + 6
+    // risers, none across the level landing: 13 up the 2750 mm storey.
+    expect(s.stairs).toEqual([
+      {
+        id: "s",
+        dir: "up",
+        treads: 11,
+        risers: 13,
+        riser_mm: 211.538,
+        flights: [
+          { treads: 6, risers: 7 },
+          { treads: 5, risers: 6 },
+        ],
+        landings: [{ risers: 0 }],
+      },
+    ]);
+  });
+
+  it("a U: two 2000 mm flights round a half-turn landing", () => {
+    // 2000 / 280 = 7.1: 7 treads and 8 risers a flight, 16 up the 2750 mm storey.
+    const src = planOf(U_STAIR, "up", "  height 2750\n");
+    expect(stairsOf(src).stairs).toEqual([
+      {
+        id: "s",
+        dir: "up",
+        treads: 14,
+        risers: 16,
+        riser_mm: 171.875,
+        flights: [
+          { treads: 7, risers: 8 },
+          { treads: 7, risers: 8 },
+        ],
+        landings: [{ risers: 0 }],
+      },
+    ]);
+  });
+
+  it("winders: the lines across the landing are risers, each winder an equal share of the walking line", () => {
+    // 1100 and 880 mm flights draw 4 + 3 treads; `winders 4` draws 3 lines: 5 + 4 + 3 = 12 risers up
+    // 2750 mm. The walking line is the quarter arc of radius 500 round the inner corner, 785.398 mm,
+    // so each of the 4 winders takes 196.35 mm of it.
+    const src = lStair(1100, 880, 2750, " winders 4");
+    expect(stairsOf(src).stairs).toEqual([
+      {
+        id: "s",
+        dir: "up",
+        treads: 7,
+        risers: 12,
+        riser_mm: 229.167,
+        flights: [
+          { treads: 4, risers: 5 },
+          { treads: 3, risers: 4 },
+        ],
+        landings: [{ winders: 4, risers: 3, walking_line_going_mm: 196.35 }],
+      },
+    ]);
+    expect(stairsOf(lStair(1100, 880, 2750, " winders 5")).stairs![0]!.landings).toEqual([
+      { winders: 5, risers: 4, walking_line_going_mm: 157.08 },
+    ]);
+  });
+
+  it("gerontec's house: every storey's winder stair, each riser on that storey's own height", () => {
+    const s = stairsOf(hausSrc());
+    expect(s.ok).toBe(true);
+    // A 2700 mm and a 560 mm flight: 9.6 → 10 and 2.0 → 2 treads; `winders 4` on a 1000 mm stair.
+    // 11 + 3 + 3 = 17 risers; the storeys are 2190 + 320 and 2340 + 320 mm floor to floor.
+    const tr = (riser_mm: number) => [
+      {
+        id: "tr",
+        dir: "up",
+        treads: 12,
+        risers: 17,
+        riser_mm,
+        flights: [
+          { treads: 10, risers: 11 },
+          { treads: 2, risers: 3 },
+        ],
+        landings: [{ winders: 4, risers: 3, walking_line_going_mm: 196.35 }],
+      },
+    ];
+    expect(s.levels!.map((l) => [l.level, l.heights?.storey_height, l.stairs])).toEqual([
+      [-1, 2510, tr(147.647)],
+      [0, 2660, tr(156.471)],
+      [1, 2660, tr(156.471)],
+    ]);
+  });
+
+  it("no authored height, no riser: the counts stand alone", () => {
+    const [st] = stairsOf(lStair(1100, 880, null, " winders 4")).stairs!;
+    expect(st).not.toHaveProperty("riser_mm");
+    expect([st!.treads, st!.risers]).toEqual([7, 12]);
+  });
+
+  it("a storey with no stair reports an empty list", () => {
+    expect(stairsOf(EXAMPLE_FILES["studio.arch"]!).stairs).toEqual([]);
+  });
+});
+
+suite("describe --facts stairs: one source with the drawing's count and W_STAIR_RISER_TOO_HIGH", () => {
+  const PLANS: [string, string][] = [
+    ["L, level landing", lStair(1100, 880, 2750)],
+    ["L, winders 4", lStair(1100, 880, 2750, " winders 4")],
+    ["L, winders 5", lStair(1100, 880, 2750, " winders 5")],
+    ["U", planOf(U_STAIR, "up", "  height 2750\n")],
+  ];
+
+  it.each(PLANS)("%s: the facts are wired to the functions the rule counts with", (_name, src) => {
+    const v = resolvedStair(src);
+    const [st] = stairsOf(src).stairs!;
+    expect(st!.flights.map((f) => f.treads)).toEqual(drawnTreads(v));
+    expect(st!.landings.map((l) => l.risers)).toEqual(landingRisers(v));
+    expect(st!.risers).toBe(drawnRisers(v));
+  });
+
+  it("where the rule fires, its message quotes the same treads, risers and riser", () => {
+    // From test/lint-stair-riser-too-high.test.ts (PR #736, M1): 12 risers of about 229 mm.
+    const src = lStair(1100, 880, 2750, " winders 4");
+    const d = lint(src).find((x) => x.code === "W_STAIR_RISER_TOO_HIGH")!;
+    const [st] = stairsOf(src).stairs!;
+    expect(d.message).toContain(`draws ${st!.flights.map((f) => f.treads).join(" + ")} treads`);
+    expect(d.message).toContain(`on ${st!.risers} risers`);
+    expect(d.message).toContain(`of about ${Math.round(st!.riser_mm!)} mm`);
+  });
+});
+
+suite("describe --facts stairs: the byte-identity law", () => {
+  /** `describe()` asked for the fact, with its keys stripped again, at the top and per storey. */
+  const strippedDescribe: typeof describe = (src, opts = {}) => {
+    const s = describe(src, { ...opts, facts: ["stairs"] });
+    const { stairs: _top, ...rest } = s;
+    return {
+      ...rest,
+      ...(rest.levels ? { levels: rest.levels.map(({ stairs: _l, ...l }) => l) } : {}),
+    } as SceneSummary;
+  };
+  const DEFAULT: CompilerApi = { compile, describe, lint };
+  const ASKED: CompilerApi = { compile, describe: strippedDescribe, lint };
+
+  const rows: [string, string, boolean][] = [
+    ...Object.keys(EXAMPLE_FILES).map((rel): [string, string, boolean] => [rel, EXAMPLE_FILES[rel]!, true]),
+    ...winderLawRows(ROOT).map(([name, src]): [string, string, boolean] => [name, src, false]),
+    [HAUS, hausSrc(), false],
+  ];
+
+  it.each(rows)("%s: asking for the fact only adds its keys", (_name, src, inExamples) => {
+    const opts = inExamples ? { world: EXAMPLES_WORLD } : {};
+    expect(allStoreysDigestWith(ASKED, src, opts)).toBe(allStoreysDigestWith(DEFAULT, src, opts));
+  });
+});

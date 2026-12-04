@@ -1192,6 +1192,44 @@ archlang describe plan.arch --facts quantities --waste 10 --json --select quanti
 archlang takeoff plan.arch --format csv > takeoff.csv
 ```
 
+## Stairs — the treads and risers each stair draws
+
+`describe(src, { facts: ["stairs"] })` — `archlang describe plan.arch --facts stairs --json` —
+adds `stairs`: per storey (the top-level list is the lowest storey's, and each `levels[]` entry
+carries its own), every stair in source order with the treads and risers its drawing climbs on.
+These are the counts the plan already draws: one tread per 280 mm of a flight's run, rounded, at
+least two, whatever the storey height. The 3D preview builds its steps on the same counts, and
+`W_STAIR_RISER_TOO_HIGH` judges the same riser, so a figure here is never a second count. Opt-in
+like `quantities`; without `--facts` the key is absent and every other byte of the summary is
+unchanged. A storey with no stair reports `[]`.
+
+| Key | Holds |
+|-----|-------|
+| `id`, `dir` | the stair's id and its `dir` on this storey |
+| `treads` | every flight's treads, summed |
+| `risers` | every riser the stair draws: each flight's, plus those drawn across its winder landings |
+| `riser_mm` | the storey height over `risers`, to 0.001 mm, equal on every flight; only on a `dir up` stair of a plan that authors heights (a `dir down` stop is the flight from the storey below, reported on the storey it climbs from) |
+| `flights[]` | per flight, in climbing order: `treads`, and `risers`, one per tread plus one at its head onto the landing or the floor above |
+| `landings[]` | per landing between flights, in climbing order (none on a straight stair): `risers` drawn across it (n − 1 for `winders n`, 0 on a level landing; the riser up onto it is the head riser of the flight before), `winders`, and `walking_line_going_mm` |
+
+`walking_line_going_mm` is a winder's going on the walking line: the quarter arc of radius
+`width / 2` round the landing's inner corner, divided by its winders, to 0.001 mm. The winder lines fan
+from that corner at equal angles, so every winder takes an equal share of the arc. It is the same
+arc `W_STAIR_TOO_STEEP` credits a winder landing with. On `examples/turning-stair.arch` the stair
+draws 6 + 5 treads, 7 + 6 risers and 13 risers of 211.538 mm up its 2750 mm storey. A 1000 mm
+wide stair with a `winders 4` landing gives `walking_line_going_mm: 196.35`.
+
+`W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey and never counts
+the treads drawn, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm
+storey passes it and draws 10 treads and 11 risers of about 245 mm. The tread counts cannot be
+set by the author; they follow from the drawing. The smallest going at a winder's inner stringer,
+and the 2h + a rule, which needs a code's figures, stay with downstream checks such as
+`stair_check.py` (§ Tools built on `describe`).
+
+```bash
+archlang describe house.arch --facts stairs --json --select stairs
+```
+
 ## Impact — change one number, see what follows
 
 `impact(before, after)` — `archlang impact plan.arch --set W=4500` or
@@ -1743,7 +1781,7 @@ writes one Plan JSON file per storey (`plan.L1.json`, `plan.L2.json`, …).
 | `sill` and `head` on doors and windows | the openings in `describe --json`, once any height clause is written |
 | `wall` statements | `compile -f json` (Plan JSON) `walls[]`: `id`, `category`, `points`, `thickness`, `closed`, and `height` once any height clause is written |
 | `walls from rooms` | Plan JSON keeps the statement (`walls_from_rooms`), not the walls it derives; `describe --json` `derived_walls[]` names each derived wall, for example `exterior`, or `a\|b` between two rooms (a later run adds `#2`, a split run `~2`) |
-| `stair` and `landing … winders <n>` | `describe --json` `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them |
+| `stair` and `landing … winders <n>` | `describe --json` `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them; with `--facts stairs`, `stairs[]` adds the treads and risers each flight draws, a winder's going on the walking line, and the riser (§ Stairs) |
 
 **Note on winder stairs:** Carpenters commonly follow a rule of thumb of one winder per three risers
 when designing winding stairs. This is a practical guideline, not a code default in ArchLang.

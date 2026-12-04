@@ -88,6 +88,7 @@ import { type D4, fromSpelling, northQuarterTurns } from "./algebra/d4.js";
 import { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
 import { quantityFacts } from "./analyze/quantities.js";
+import { stairStepFacts } from "./lint/stair-step-facts.js";
 import type {
   RoomSummary,
   DoorSummary,
@@ -166,6 +167,7 @@ export type {
   WallQuantity,
   WindowQuantity,
 } from "./analyze/quantities.js";
+export type { StairStepFact, StairStepFlight, StairStepLanding } from "./lint/stair-step-facts.js";
 export type { ContactFact, RoomEdge } from "./analyze/contacts.js";
 export type { KeepFact, KeepRedundancy } from "./analyze/keep-facts.js";
 
@@ -225,7 +227,7 @@ export interface DescribeOptions extends AnalyzeOptions {
    * Opt-in derived facts, each computed only when named here: `"symmetry"` adds
    * {@link SceneSummary.symmetry}, `"syntax"` adds {@link SceneSummary.syntax}, `"depends"`
    * adds {@link SceneSummary.depends}, `"clearances"` adds {@link SceneSummary.clearances},
-   * `"quantities"` adds {@link SceneSummary.quantities}.
+   * `"quantities"` adds {@link SceneSummary.quantities}, `"stairs"` adds {@link SceneSummary.stairs}.
    * Absent or empty (the default), the summary is
    * byte-identical to one written before any of them existed.
    */
@@ -243,7 +245,7 @@ export interface DescribeOptions extends AnalyzeOptions {
 export const MAX_WASTE_PCT = 100;
 
 /** Every opt-in fact {@link DescribeOptions.facts} can name — `arch describe --facts` reads this list. */
-export const DESCRIBE_FACTS = ["symmetry", "syntax", "depends", "clearances", "quantities"] as const;
+export const DESCRIBE_FACTS = ["symmetry", "syntax", "depends", "clearances", "quantities", "stairs"] as const;
 
 /** One opt-in fact of {@link DESCRIBE_FACTS}. */
 export type DescribeFact = (typeof DESCRIBE_FACTS)[number];
@@ -1103,6 +1105,12 @@ function summarizeResolved(
     top.quantities = quantityFacts(ir, opts.wastePct);
     for (const l of perLevel ?? [])
       l.quantities = quantityFacts(levels.find((x) => x.level === l.level)!.ir, opts.wastePct);
+  }
+  // BW13: each stair's treads and risers, after the quantities, on each storey and the top (the
+  // lowest storey's, as every top-level fact is).
+  if (opts.facts?.includes("stairs")) {
+    top.stairs = stairStepFacts(ir);
+    for (const l of perLevel ?? []) l.stairs = stairStepFacts(levels.find((x) => x.level === l.level)!.ir);
   }
   return {
     ok: true,
