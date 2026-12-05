@@ -95,6 +95,8 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   // budget errors are (`E_STEP_LIMIT` falls to `brief`), so it is shown at every stage and a
   // `--stage` view can never hide that the list was cut short.
   W_DIAGNOSTIC_LIMIT: "brief",
+  // A setting written twice (RM-D145): the frame the brief fixes, like `site` and `units`.
+  W_SETTING_REPEATED: "brief",
   // Rooms laid on top of each other.
   W_ROOM_OVERLAP: "rooms",
   // An opening that did not land on its wall, or a swing naming a room it does not border.

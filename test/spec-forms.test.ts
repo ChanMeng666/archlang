@@ -580,8 +580,16 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "site",
-    note: "street required, hemisphere optional",
+    note: "every field optional, at least one written (RM-D144): a street and its hemisphere",
     src: plan(`  site { street north hemisphere south }\n  room id=r1 at (0,0) size 4000x3000`),
+  },
+  {
+    keyword: "site",
+    // RM-D144: a site with no street, only its lot and ground.
+    note: "no street: a `boundary` and a `ground` alone",
+    src: plan(
+      `  site { boundary (-1000,-1000) (5000,-1000) (5000,4000) (-1000,4000) ground -300 }\n  room id=r1 at (0,0) size 4000x3000`,
+    ),
   },
   { keyword: "site", note: "street alone (hemisphere defaults)", src: plan(`  site { street west }`) },
   {
