@@ -1250,8 +1250,9 @@ is:
 - rooms inside a component instance (a plan body can name them, `in u1.bed`, but the stage writes
   nothing for one; a single-storey plan's bytes and a storey's must agree if that changes);
 - rooms over `MAX_ROOM_AREA_M2`;
-- a room that already holds any furniture (fill-only: it is never topped up);
-- relational rooms with no fixed `at`.
+- a room that already holds any furniture (fill-only: it is never topped up).
+
+A relational room (`right-of a …`) is furnished like an absolute one since SR4b.1.
 
 A kitchen run additionally needs a wall with an `id=` of its own for `against wall` to name;
 without one the required piece has no position and the use is left out.
