@@ -3046,7 +3046,7 @@ class mid-animation. Not a drawing difference.
 **Done when:** the comparison ignores the fade-in class (strip it, or wait for `animationend`) and
 still fails on any difference in the drawing itself (a red case with one changed drawing attribute).
 
-## Found while landing the PRs of 2026-12-04/05 UTC (#1146–#1160)
+## Found while landing the PRs of 2026-12-04/05 UTC (#1146–#1164)
 
 ### SR.48 · Playground E2E "in view mode the one storey switcher … drives both views" is flaky — `todo`
 
@@ -3086,24 +3086,30 @@ WebKit in CI.
 
 ### SR.50 · A plan statement read before `parsePlan`'s switch escapes the setting lists — `todo`
 
-`datum level` (BW11, #1158) is read before the statement switch, as `sheet text` is, and neither list that is
-meant to name every plan setting caught it: `PLAN_SETTING_KEYWORDS` (`src/ast.ts`) still lacks `datum`, so
-`E_LEVEL_MIX`'s message and catalogue fix, which list what stays beside the `level` blocks, omit it; and the
-guards that should have failed hand-add the contextual starts instead of deriving them
-(`test/levels.test.ts` `[...settings, "sheet text"]`; BW20's `test/setting-repeated.test.ts`
-`[...words, "sheet", "datum"]`). No behaviour is wrong today (`datum level` inside a `level` is its own
-`E_PARSE`). **Done when:** `datum` is in `PLAN_SETTING_KEYWORDS` (the `E_LEVEL_MIX` text moves; say so),
-and both guards take the contextual starts from one parser-owned table, so a new statement read before the
-switch fails them until it is classified.
+`datum level` (BW11, #1158) is read before `switch (t.value)` (`src/parser.ts`, after `atSheetText()`), and
+`PLAN_SETTING_KEYWORDS` (`src/ast.ts`) still lacks `datum`: `E_LEVEL_MIX`'s message and catalogue fix, which list
+what stays beside the `level` blocks, omit it. The guard that should have caught it, `test/levels.test.ts`
+(`[...settings, "sheet text"]`), hand-adds the contextual starts instead of deriving them; BW20's new guard
+(`test/setting-repeated.test.ts`, `[...words, "sheet", "datum"]`, on #1164, not yet on `main`) has `datum` but
+repeats the hand-added pattern. No behaviour is wrong today (`datum level` inside a `level` is its own `E_PARSE`).
+After #1164 merges. **Done when:** `datum` is in `PLAN_SETTING_KEYWORDS` (what moves: generated
+`src/error-catalog-fixes.ts`, `docs/error-codes.md` and `llms-full.txt`, and the hand-written list in
+`docs/language-reference.md` that `test/levels.test.ts` checks); and the parser's pre-switch reads are driven
+by one table (start word plus display name) that both guards read, or a planted pre-switch read is shown to
+turn both guards red.
 
-### SR.51 · `compat-check` may flag an input type that gains `| undefined` as narrowed — `todo`
+### SR.51 · `compat-check` flags an all-literal union gaining or losing `| undefined` as a break — `todo`
 
-Reported by the BW19 executor (#1163), not yet reproduced by a reviewer: `subsumes` in
-`scripts/compat-check.mjs` does not treat `never` as contained in every type, so an input-position union that
-gains `| undefined` was reported as narrowed; a one-line `if (sub === "never") return true;` cleared it in a
-probe and was reverted as out of scope. **Done when:** a test in `test/release-compat.test.ts` (or the
-check's own unit tests) reproduces the false positive and the fix turns it green, with a case proving a real
-narrowing is still flagged.
+Reproduced in review of #1165 with the unmodified `scripts/compat-check.mjs` (`typeSurface` +
+`compareTypeSurfaces`) on two small `.d.ts` files: an input `mode: "a" | "b"` becoming `"a" | "b" | undefined`
+(and a member `street: "N" | "S"` likewise) is reported as a "narrowed input type"; `number` or
+`string | number` gaining `| undefined` is not. Cause: `enumDiff`'s `rest(...) || "never"` feeds
+`compatible("never", "undefined", "input")`, and `subsumes` does not treat `never` as contained in every
+type, so only all-literal (enum-like) unions take the path. The mirror case, an output literal union losing
+`| undefined` reported as a "widened output type", has the same cause. First reported by the BW19 executor,
+whose one-line probe (`if (sub === "never") return true;` in `subsumes`) cleared it. **Done when:** a test in
+`test/release-compat.test.ts` reproduces both false positives and the fix turns them green, with cases proving
+the two real breaks (an input losing `undefined`, an output gaining it) are still flagged.
 
 ## Test-programme findings (promo-credit programme, 2026-11-16)
 
