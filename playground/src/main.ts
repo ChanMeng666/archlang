@@ -32,7 +32,7 @@
  */
 import type { Diagnostic, PlanNode, RoomSummary, SceneSummary } from "archlang";
 import type { ActionsHandle } from "./actions.js";
-import type { CompileClient, CompileRequest, CompileResult } from "./compile-worker.js";
+import type { CompileClient, CompileRequest, CompileResult, DrawingFrame } from "./compile-worker.js";
 import type { ChecksPanel } from "./checks-panel.js";
 import type { EditMode } from "./edit-mode.js";
 import { createPreview } from "./preview.js";
@@ -57,6 +57,7 @@ import { failedToLoad, type FlashOpts, type NoticeAction, noticeMs } from "./not
 import { mountShell } from "./shell.js";
 import { fillGlbNote } from "./glb-note.js";
 import { sparesData } from "./save-data.js";
+import { builtInNameFor, sourceDigest } from "./source-digest.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
 // Self-hosted brand fonts (no CDN) — shared with the docs site.
 import "@fontsource-variable/archivo/wdth.css";
@@ -661,6 +662,13 @@ interface BuiltInPlan {
   summary: SceneSummary;
   /** The warnings its compile reports: the status the live render would rest on. */
   warnings: number;
+  /**
+   * A plan with storeys: each storey's number and name (card SR4c). The drawing and `summary` are
+   * the lowest storey's, the one the live render shows first; absent for a single-storey plan.
+   */
+  pages?: LevelPage[];
+  /** Every showcase plan's fingerprint (`#planData`, card SR4c): basename → `sourceDigest`. */
+  builtIns?: Record<string, string>;
 }
 /**
  * The plan built into the page: its source, describe() and warning count. Null on the dev server,
@@ -856,6 +864,22 @@ function gutterReady(source: string, diags: readonly Diagnostic[]) {
   }
 }
 
+/** The plan on `paper` last opened, whose drawing's box the worker is measuring (card SR4c). */
+let framing: { seq: number; source: string } | undefined;
+
+/**
+ * The worker measured the drawing's box of a plan on `paper` that was opened (card SR4c, the
+ * coordinator's ruling on M2): frame the storey on screen's, unless another plan was opened or the
+ * plan was edited since (`framing`, `shownOnStage`). The preview glides there only while the
+ * visitor has not moved the view (pan-zoom `setFrame`).
+ */
+function framePlan(seq: number, frames: DrawingFrame[]): void {
+  if (!framing || framing.seq !== seq || shownOnStage?.source !== framing.source) return;
+  framing = undefined;
+  const frame = frames.find((f) => f.level === activeLevel) ?? frames[0];
+  if (frame) previewCtl.setFrame(frame.viewBox);
+}
+
 /** A render request for `source` with the settings on screen now. */
 function renderRequest(source: string): CompileRequest {
   // Lint is edit mode's: a visit that never opens the editor never runs `lint()`, nor loads its code
@@ -913,6 +937,9 @@ function request(source: string, refit: boolean, knobMoving: boolean): Promise<L
     return done.then((landed) => ({ ...landed, own }));
   }
   const req = renderRequest(source);
+  // A new plan (a re-fit): on `paper`, the worker also measures its drawing's box, framed once it
+  // arrives (card SR4c). An edit never asks, so it never re-frames.
+  if (refit) req.frame = true;
   const done = new Promise<Landed>((resolve) => {
     renderWaiters.push({ seq: req.seq, resolve });
   });
@@ -1067,6 +1094,8 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
     shownOnStage !== undefined && (refit ? source !== shownOnStage.source : activeLevel !== shownOnStage.level);
   previewCtl.show(displaySvg, refit, fade);
   shownOnStage = { source, level: activeLevel };
+  // A plan on `paper` just opened: its drawing's box follows from the worker (`framePlan`).
+  framing = refit && result.onPaper ? { seq: req.seq, source } : undefined;
   if (checksOn) checks?.shown();
   lastSvg = pageSvg;
   lastGood = { req, level: activeLevel };
@@ -1356,6 +1385,16 @@ async function choose(): Promise<Choice> {
     doc = built.source;
     lastSummary = built.summary;
     lastRooms = built.summary.rooms ?? [];
+    // A plan with storeys shows its switcher with the drawing (card SR4c): the lowest storey is on
+    // screen, as the live render's first drawing would be; picking another is a use, which brings
+    // the app up, and its first render draws the storey picked (`redraw`).
+    if (built.pages && built.pages.length > 0) {
+      activeLevel = built.pages[0]!.level;
+      lastPages = built.pages;
+      // No "All" yet, even on `&3d`: the facts line is this storey's until the compile lands, and
+      // the switcher says so (that compile's `show` offers "All" with the combined facts).
+      levelSwitch.set(built.pages, activeLevel, false);
+    }
     setStatus("ok", okStatus(built.warnings));
     docChosen();
   }
@@ -1439,6 +1478,27 @@ function up(): Promise<void> {
   return readyP;
 }
 
+/**
+ * The gallery label of the built-in plan `src` is word for word, if any (card SR4c, finding M1): a
+ * top-level example by its source (`exampleLabelFor`, in the examples chunk), a showcase one by its
+ * fingerprint against the page's (`#planData` `builtIns`, src/source-digest.js), with no chunk
+ * loaded first. A showcase plan so known has its source loaded behind it, so an edit back to it
+ * word for word names it again. Undefined for any other text, and where Web Crypto is missing.
+ */
+async function builtInLabelFor(src: string, examples: Examples): Promise<string | undefined> {
+  const known = examples.exampleLabelFor(src);
+  if (known !== undefined || !planData?.builtIns) return known;
+  let name: string | undefined;
+  try {
+    name = builtInNameFor(await sourceDigest(src), planData.builtIns);
+  } catch {
+    return undefined;
+  }
+  const label = name === undefined ? undefined : examples.exampleLabelForName(name);
+  if (label !== undefined) void examples.exampleSource(label).catch(() => undefined);
+  return label;
+}
+
 async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<void> {
   const corePending = loadCore();
   const jobsPending = loadJobs();
@@ -1453,14 +1513,21 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
     // The page's own plan, which the gallery already names; unless a plan was picked meanwhile
     // (`pickExample` names it again once this is up).
     markPlan(DEFAULT_EXAMPLE);
+    // A showcase default's source is a chunk of its own (examples.ts): loaded now, so an edit back
+    // to it word for word names it again (`exampleNameFor`). The drawing does not wait for it.
+    void examples.exampleSource(DEFAULT_EXAMPLE).catch(() => undefined);
   } else {
-    const initialDoc = sharedSrc ?? savedSrc ?? EXAMPLES[DEFAULT_EXAMPLE];
+    // The default may be a showcase plan, whose source is a chunk of its own (examples.ts).
+    const initialDoc =
+      sharedSrc ?? savedSrc ?? EXAMPLES[DEFAULT_EXAMPLE] ?? (await examples.exampleSource(DEFAULT_EXAMPLE)) ?? "";
     // The gallery names the plan this visit opens: the default, or the example a link
     // or a draft is word for word, or neither (a plan of someone's own is no example).
+    // A showcase plan is known by its fingerprint (`builtInLabelFor`), its source not yet loaded.
+    const builtIn = sharedSrc !== null || savedSrc !== null ? await builtInLabelFor(initialDoc, examples) : undefined;
     if (!sharedSrc && !savedSrc) markPlan(DEFAULT_EXAMPLE);
     else
       markPlan(
-        examples.exampleLabelFor(initialDoc) ?? examples.samples.sampleLabelFor(initialDoc) ?? null,
+        builtIn ?? examples.samples.sampleLabelFor(initialDoc) ?? null,
         sharedSrc ? "Shared plan" : "Saved draft",
       );
 
@@ -1472,6 +1539,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
     // that is a retry (the first one failed after this point) finds it there already.
     if (
       !document.querySelector(".shared-notice") &&
+      builtIn === undefined &&
       shouldShowSharedNotice(sharedSrc, [...Object.values(EXAMPLES), ...examples.samples.SAMPLES.map((s) => s.source)])
     ) {
       stageSwitchRow.before(createSharedNotice(undefined, document, leaveStrip));
@@ -1484,7 +1552,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
   jobs = await jobsPending;
   // Renders compile in the worker from here on; on a browser where it cannot run, on the page. A
   // source that may `import` waits for the bundled library modules first (libs.ts, card SR8.2).
-  compiler ??= jobs.createCompileClient(undefined, { filesFor: examples.libFilesFor });
+  compiler ??= jobs.createCompileClient(undefined, { filesFor: examples.libFilesFor, onFrames: framePlan });
   // A task of its own for what follows: the compiler's module has just run in this one, so the
   // first render does not add to that long task (a tap in between is handled between the two).
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -1539,7 +1607,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
   } else {
     // Initial render — fit the plan to the viewport, then re-fit once layout settles.
     await render(currentSource(), true);
-    requestAnimationFrame(() => previewCtl.fit());
+    requestAnimationFrame(() => previewCtl.refit());
   }
   // The exports and links read the drawing this render made (it lands from the worker), so they
   // come on with it.

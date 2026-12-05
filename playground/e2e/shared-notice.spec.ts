@@ -1,6 +1,14 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { SIMPLE_PLAN, embedHash, shareHash, waitForPlan, watchForProblems } from "./fixtures.js";
+import {
+  DEFAULT_PLAN,
+  embedHash,
+  expectPlanNamed,
+  SIMPLE_PLAN,
+  shareHash,
+  waitForPlan,
+  watchForProblems,
+} from "./fixtures.js";
 
 /**
  * The shared-plan notice, in the assembled page.
@@ -68,6 +76,33 @@ test.describe("shared-plan notice", () => {
     await expect(page.locator(".cm-content")).toContainText("One Room");
     await expect(page.locator(NOTICE)).toHaveCount(0);
   });
+
+  // Card SR4c (finding M1): a showcase plan's source is a chunk of its own, so the page knows it by
+  // its fingerprint (`#planData` `builtIns`), not by its text. The default's own permalink (Share →
+  // Copy link, the static page's "Open in the editor") and Start here's First Room, in their files'
+  // CRLF and LF forms alike: named, and not attributed to a stranger. An edit of one is a stranger's.
+  for (const [name, label] of [
+    [DEFAULT_PLAN.name, DEFAULT_PLAN.label],
+    ["first-room", "First Room"],
+  ] as const) {
+    test(`a permalink to the showcase plan ${name} is named and not attributed`, async ({ context }) => {
+      const src = readFileSync(new URL(`../../examples/showcase/${name}.arch`, import.meta.url), "utf8");
+      // A page per link: a second `#z=` on an open page is a same-document navigation, no boot.
+      for (const text of [src.replace(/\r\n?/g, "\n"), src.replace(/\r?\n/g, "\r\n")]) {
+        const page = await context.newPage();
+        await page.goto(`/${await shareHash(text)}`);
+        await waitForPlan(page);
+        await expectPlanNamed(page, label);
+        await expect(page.locator(NOTICE)).toHaveCount(0);
+        await page.close();
+      }
+      const page = await context.newPage();
+      await page.goto(`/${await shareHash(`${src}\n# edited\n`)}`);
+      await waitForPlan(page);
+      await expect(page.locator(NOTICE)).toBeVisible();
+      await expectPlanNamed(page, { neutral: "Shared plan" });
+    });
+  }
 
   test("a plain visit carries no notice", async ({ page }) => {
     await page.goto("/");

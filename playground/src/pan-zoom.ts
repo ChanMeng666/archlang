@@ -50,6 +50,26 @@ export function fitTransform(vw: number, vh: number, contentW: number, contentH:
   return { scale, tx: (vw - contentW * scale) / 2, ty: (vh - contentH * scale) / 2 };
 }
 
+/** A box in the content's own px (the laid-out <svg>, before the transform). */
+export interface ContentRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * The transform that centres the content rect `r` inside a `vw × vh` viewport at the largest scale
+ * that fits it (times {@link FIT_PAD}): {@link fitTransform} for a part of the content, the drawing
+ * of a plan on a sheet (card SR4c). The whole content is the rect at the origin, so for it this is
+ * `fitTransform`. `null` for a degenerate input, as there.
+ */
+export function fitRectTransform(vw: number, vh: number, r: ContentRect): ViewTransform | null {
+  if (!r.w || !r.h || !vw || !vh) return null;
+  const scale = clampScale(Math.min(vw / r.w, vh / r.h) * FIT_PAD);
+  return { scale, tx: (vw - r.w * scale) / 2 - r.x * scale, ty: (vh - r.h * scale) / 2 - r.y * scale };
+}
+
 /**
  * Zoom `view` to `nextScale` while keeping the viewport point `(px,py)` over the
  * same content point — the invariant every wheel/pinch zoom is judged by.
@@ -78,9 +98,24 @@ export function transformForRect(
 
 /** The pan/zoom controller returned by {@link createPanZoom}. */
 export interface PanZoom {
+  /** Fit the whole content (the FIT button): from here the automatic fits fit it whole too. */
   fit(): void;
   reset(): void;
-  setContent(w: number, h: number, refit: boolean): void;
+  /**
+   * Set the content's natural size (px); `refit` fits the new content to its first view, else the
+   * view is kept. `frame` (with `refit`): the part to frame first, the drawing of a plan on a sheet
+   * (card SR4c); none, the whole content.
+   */
+  setContent(w: number, h: number, refit: boolean, frame?: ContentRect | null): void;
+  /**
+   * The part to frame first arrived after the content did (the worker's drawing box, card SR4c):
+   * glide to it, unless the visitor has panned or zoomed, or pressed FIT, since the content landed.
+   */
+  setFrame(frame: ContentRect | null): void;
+  /** Fit the content to its first view again (the frame, unless FIT was pressed), as a resize does. */
+  refit(): void;
+  /** The part the content's first view frames, if any. */
+  currentFrame(): ContentRect | null;
   zoomIn(): void;
   zoomOut(): void;
   /** The buttons' zoom and fit: the same moves, glided (`.pz-glide-*`, panels.css). */
@@ -105,6 +140,11 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
   let contentW = 1;
   let contentH = 1;
   let userAdjusted = false; // once the user pans/zooms, don't auto-refit on resize
+  // The part of the content its first view frames (card SR4c): the drawing of a plan on a sheet,
+  // or null for the whole content. `framed` until FIT is pressed, which fits the whole content
+  // and makes every later automatic fit (a resize, a stage that changed size) fit it whole too.
+  let frame: ContentRect | null = null;
+  let framed = true;
 
   const apply = () => {
     stage.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
@@ -139,20 +179,46 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
     stage.classList.remove(...GLIDES);
     apply();
   };
+  // The stage is a `will-change: transform` layer, which an engine rasters once at the scale it
+  // had and then only scales: a glide from the whole sheet to its drawing (`setFrame`, about 1.6
+  // times closer for an A3 sheet) would leave the drawing a blurred enlargement. Dropping the hint
+  // for a frame makes the engine paint it again at the scale it now has (card SR4c).
+  let rerasterAfterGlide = false;
+  const reraster = () => {
+    stage.style.willChange = "auto";
+    void stage.offsetWidth;
+    requestAnimationFrame(() => {
+      stage.style.willChange = "";
+    });
+  };
   stage.addEventListener?.("transitionend", (e) => {
     if (e.target !== stage || e.propertyName !== "transform") return;
     gliding = false;
     stage.classList.remove(...GLIDES);
+    if (rerasterAfterGlide) {
+      rerasterAfterGlide = false;
+      reraster();
+    }
   });
 
-  const fit = () => {
-    const next = fitTransform(viewport.clientWidth, viewport.clientHeight, contentW, contentH);
+  /** Fit the whole content, or its frame (the first view), and mark the view as the page's own. */
+  const fitTo = (whole: boolean) => {
+    const vw = viewport.clientWidth;
+    const vh = viewport.clientHeight;
+    const next = !whole && frame ? fitRectTransform(vw, vh, frame) : fitTransform(vw, vh, contentW, contentH);
     if (!next) return;
     scale = next.scale;
     tx = next.tx;
     ty = next.ty;
     userAdjusted = false;
     apply();
+  };
+  /** The automatic fit: the first view (the frame) until FIT is pressed, the whole content after. */
+  const viewFit = () => fitTo(!framed);
+  /** The FIT button's fit: the whole content, from now on. */
+  const fit = () => {
+    framed = false;
+    fitTo(true);
   };
 
   // Zoom keeping the point (px,py) — in viewport pixels — fixed on screen.
@@ -238,19 +304,31 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
   // Re-fit on container resize unless the user has taken manual control.
   if (typeof ResizeObserver !== "undefined") {
     new ResizeObserver(() => {
-      if (!userAdjusted) fit();
+      if (!userAdjusted) viewFit();
     }).observe(viewport);
   }
 
-  /** Set the content's natural size (px); `refit` re-centres, else preserves view. */
-  const setContent = (w: number, h: number, refit: boolean) => {
+  /** Set the content's natural size (px); `refit` fits it to its first view, else preserves view. */
+  const setContent = (w: number, h: number, refit: boolean, nextFrame: ContentRect | null = null) => {
     contentW = w || 1;
     contentH = h || 1;
     if (refit) {
       // A new plan lands in its place at once: settle any glide first (no move from the old one).
       settle();
-      fit();
+      frame = nextFrame;
+      framed = true;
+      viewFit();
     } else apply();
+  };
+
+  const setFrame = (nextFrame: ContentRect | null) => {
+    frame = nextFrame;
+    if (!framed || userAdjusted || !nextFrame) return;
+    glide("pz-glide-base");
+    viewFit();
+    // Painted again at the frame's scale once there: after the glide, or at once with no glide.
+    if (gliding) rerasterAfterGlide = true;
+    else reraster();
   };
 
   const svgRect = (): DOMRect | null => {
@@ -262,6 +340,9 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
     fit,
     reset: fit,
     setContent,
+    setFrame,
+    refit: viewFit,
+    currentFrame: () => frame,
     zoomIn: () => zoomCenter(1.25),
     zoomOut: () => zoomCenter(0.8),
     glideIn: () => {
@@ -291,7 +372,7 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
       if (keep) return; // a panned or zoomed view stays where the visitor put it on screen
       void stage.offsetWidth; // the start is drawn before the glide begins
       glide("pz-glide-base");
-      fit();
+      viewFit();
     },
   };
 }
