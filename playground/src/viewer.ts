@@ -32,13 +32,20 @@ export function sizeFromViewBox(viewBox: string | null | undefined): { w: number
   return { w: DEFAULT_STAGE_SIZE.w, h: DEFAULT_STAGE_SIZE.h };
 }
 
+/**
+ * Put `svg` on the stage. `refit` fits it to its first view: the whole drawing, or, when the new
+ * drawing has the very viewBox of the one it replaces (the same sheet re-fitted, as when the editor
+ * opens beside it), the part the old one framed (card SR4c), until the worker says otherwise.
+ */
 export function showSvgInStage(stage: HTMLElement, pz: PanZoom, svg: string, refit: boolean): void {
+  const before = stage.querySelector("svg")?.getAttribute("viewBox");
   const el = sanitizeSvg(svg);
   stage.replaceChildren(...(el ? [el] : []));
-  const { w, h } = sizeFromViewBox(el?.getAttribute("viewBox"));
+  const viewBox = el?.getAttribute("viewBox");
+  const { w, h } = sizeFromViewBox(viewBox);
   if (el) {
     el.setAttribute("width", String(w));
     el.setAttribute("height", String(h));
   }
-  pz.setContent(w, h, refit);
+  pz.setContent(w, h, refit, refit && viewBox && viewBox === before ? pz.currentFrame() : null);
 }

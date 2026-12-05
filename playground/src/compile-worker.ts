@@ -116,6 +116,20 @@ export interface CompileRequest {
    * World, exactly as before card SR8.2.
    */
   files?: Readonly<Record<string, string>>;
+  /**
+   * A new plan is being opened (a re-fit): when it is on `paper`, also measure its drawing's box
+   * (`drawingFrames`), after the render's reply, in a reply of its own (card SR4c).
+   */
+  frame?: boolean;
+}
+
+/**
+ * Where a plan on `paper` frames its drawing first, per storey (`level` null for a plan with no
+ * `level` blocks): the viewBox of `compile(…, { drawingOnly: true })`, in the sheet's own units.
+ */
+export interface DrawingFrame {
+  level: number | null;
+  viewBox: string;
 }
 
 /** A storey's drawing, as the page reads it (the core's `CompilePage` without its Scene). */
@@ -149,6 +163,8 @@ export interface CompileResult {
    * an editor (`lintProfile` not null).
    */
   gutter?: Diagnostic[];
+  /** The plan is drawn on `paper` (its Scene has a sheet): a re-fit frames its drawing (card SR4c). */
+  onPaper?: true;
 }
 
 /**
@@ -203,7 +219,7 @@ const drawnPages = (pages: { level: number; name?: string; svg: string }[] | und
 export function runCompileJob(req: CompileRequest): CompileResult {
   if (!jobReady(req)) throw new Error("runCompileJob: lint has not loaded; await loadLint() first");
   const opts = compileOptionsFor(req);
-  const { svg, errors, diagnostics, pages, ast } = compile(req.source, opts);
+  const { svg, errors, diagnostics, pages, ast, scene } = compile(req.source, opts);
   const ok = errors.length === 0;
   const world = worldOptionsFor(req);
   const whole = describe(req.source, { noCache: true, ...world } as DescribeOptions & { noCache?: boolean });
@@ -219,6 +235,7 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   const result: CompileResult = { svg, errors, diagnostics: diagnostics ?? [], whole, lint: lintDiags };
   const drawn = drawnPages(pages);
   if (drawn) result.pages = drawn;
+  if (scene?.sheet) result.onPaper = true;
   // The export SVG is always overlay-free; the Paths layer is a second compile for the drawing on
   // screen only, so downloads and copies never carry it.
   if (ok && req.paths) {
@@ -252,11 +269,36 @@ export function sceneFor(
   return (page ? page.scene : scene) ?? null;
 }
 
+/**
+ * The drawing's box on each storey of a plan on `paper` (card SR4c, the coordinator's ruling on
+ * M2): the viewBox `compile(…, { drawingOnly: true })` gives it (owner ruling SR-D6's drawing,
+ * dimensions and north arrow included), in the same units as the sheet. One more compile, made
+ * only when a plan is opened (`CompileRequest.frame`) and after its drawing has been sent. Null
+ * when that compile has errors (a budget among them): the page then keeps the whole sheet's fit.
+ */
+export function drawingFrames(
+  req: Pick<CompileRequest, "source" | "theme" | "accessible" | "files">,
+): DrawingFrame[] | null {
+  const { annotate: _annotate, ...opts } = compileOptionsFor(req);
+  const { svg, errors, pages } = compile(req.source, { ...opts, drawingOnly: true });
+  if (errors.length > 0 || !svg) return null;
+  const viewBoxOf = (s: string) => /^<svg\b[^>]*\sviewBox="([^"]+)"/.exec(s)?.[1];
+  const frames: DrawingFrame[] = [];
+  for (const p of pages ?? [{ level: null, svg }]) {
+    const viewBox = viewBoxOf(p.svg);
+    if (viewBox) frames.push({ level: p.level, viewBox });
+  }
+  return frames.length > 0 ? frames : null;
+}
+
 /** This module's own URL: the worker is started from it. */
 export const WORKER_URL = import.meta.url;
 
 /** What the worker answers: the result, or why there is none (the page then compiles it). */
-type Reply = { seq: number; ok: true; result: CompileResult } | { seq: number; ok: false; error: string };
+type Reply =
+  | { seq: number; ok: true; result: CompileResult }
+  | { seq: number; ok: false; error: string }
+  | { seq: number; frames: DrawingFrame[] };
 
 // ---- inside the worker ----
 interface WorkerScope {
@@ -283,6 +325,17 @@ if (typeof scope.WorkerGlobalScope === "function" && globalThis instanceof scope
         self.postMessage({ seq, ok: true, result });
       } catch (err) {
         fail(err); // a result that would not clone: the page compiles this one itself
+        return;
+      }
+      // A plan on `paper` being opened: its drawing's box, after its drawing (card SR4c). A failure
+      // here sends nothing, and the page keeps the whole sheet's fit.
+      if (req.frame && result.onPaper && result.errors.length === 0) {
+        try {
+          const frames = drawingFrames(req);
+          if (frames) self.postMessage({ seq, frames });
+        } catch {
+          /* no frame: the whole sheet stays fitted */
+        }
       }
     };
     // The editor's first request loads `lint` first (card 3.19b). A load that fails is a worker
@@ -335,7 +388,16 @@ export type FilesFor = (source: string) => Promise<Readonly<Record<string, strin
  */
 export function createCompileClient(
   onFallback: (why: unknown) => void = () => {},
-  { timeoutMs = WORKER_TIMEOUT_MS, filesFor }: { timeoutMs?: number; filesFor?: FilesFor } = {},
+  {
+    timeoutMs = WORKER_TIMEOUT_MS,
+    filesFor,
+    onFrames,
+  }: {
+    timeoutMs?: number;
+    filesFor?: FilesFor;
+    /** A plan on `paper` opened with `CompileRequest.frame`: its drawing's box, by request (card SR4c). */
+    onFrames?: (seq: number, frames: DrawingFrame[]) => void;
+  } = {},
 ): CompileClient {
   let worker: Worker | undefined;
   let broken = typeof Worker === "undefined";
@@ -368,6 +430,18 @@ export function createCompileClient(
       return;
     }
     p.resolve(result);
+    // As the worker does: the drawing's box after the drawing, in a task of its own (card SR4c).
+    const { req } = p;
+    if (onFrames && req.frame && result.onPaper && result.errors.length === 0)
+      setTimeout(() => {
+        let frames: DrawingFrame[] | null = null;
+        try {
+          frames = drawingFrames(req);
+        } catch {
+          /* no frame: the whole sheet stays fitted */
+        }
+        if (frames) onFrames(req.seq, frames);
+      }, 0);
   };
 
   function fallBack(why: unknown) {
@@ -409,6 +483,11 @@ export function createCompileClient(
     }
     worker.addEventListener("message", (e: MessageEvent<Reply>) => {
       const reply = e.data;
+      // A drawing's box, sent after its render's reply (card SR4c): the page decides what to do with it.
+      if ("frames" in reply) {
+        onFrames?.(reply.seq, reply.frames);
+        return;
+      }
       const done = inFlight;
       if (!done || done.req.seq !== reply.seq) return;
       clearTimeout(timer);

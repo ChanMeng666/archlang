@@ -819,9 +819,11 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
 }
 
 /* The drawing built into the page: no JavaScript has sized it yet, so CSS fits it to the
-   viewport exactly as pan-zoom.ts's fit() will (centred, FIT_PAD = 94 % of the limiting
-   side), and main.ts's adopt() hands it over without a jump. `--ar` is its width ÷ height,
-   written by scripts/gen-static.mjs. A visit that opens another plan (`pg-other`, set by the
+   viewport exactly as pan-zoom.ts's first fit will (centred, FIT_PAD = 94 % of the limiting
+   side), and main.ts's adopt() hands it over without a jump. What it fits is the frame: the
+   drawing of a plan on `paper` (card SR4c), else the whole viewBox. scripts/gen-static.mjs writes
+   the viewBox's size (`--vw`, `--vh`) and the frame (`--fx`, `--fy` from the viewBox's corner,
+   `--fw`, `--fh`), all in viewBox units; `--s` is the px per unit that fits the frame. A visit that opens another plan (`pg-other`, set by the
    head script) hides it, and the facts line built in with it, until that plan is compiled. The
    drawing takes no part in the layout (the stage fills the viewport either way), so it is not
    laid out at all (`display: none`): a sheet with masks and patterns is costly to lay out and
@@ -831,13 +833,14 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
 }
 .pz-stage:has(> svg[data-prerendered]) {
   inset: 0;
-  display: grid;
-  place-items: center;
 }
 .pz-stage > svg[data-prerendered] {
-  width: min(94cqw, calc(94cqh * var(--ar, 1.4142)));
-  height: auto;
-  aspect-ratio: var(--ar, 1.4142);
+  --s: min(calc(94cqw / var(--fw)), calc(94cqh / var(--fh)));
+  position: absolute;
+  left: calc(50cqw - (var(--fx) + var(--fw) / 2) * var(--s));
+  top: calc(50cqh - (var(--fy) + var(--fh) / 2) * var(--s));
+  width: calc(var(--vw) * var(--s));
+  height: calc(var(--vh) * var(--s));
 }
 .pg-other .pz-stage > svg[data-prerendered] {
   display: none;

@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { STAGE_MAX_SIDE, stageBox } from "../src/stage-size.js";
+import { compile } from "archlang";
+import { FIT_PAD, fitTransform, MIN_SCALE } from "../src/pan-zoom.js";
+import { parseViewBox, STAGE_MAX_SIDE, stageBox, stageFrame } from "../src/stage-size.js";
 import { DEFAULT_STAGE_SIZE, sizeFromViewBox } from "../src/viewer.js";
 
 describe("sizeFromViewBox", () => {
@@ -74,5 +77,65 @@ describe("sizeFromViewBox", () => {
   it("is stageBox, the rule gen-static.mjs sizes the built-in drawing by", () => {
     expect(sizeFromViewBox("0 0 29700 42000")).toEqual(stageBox(29700, 42000));
     expect(stageBox(800, 600)).toEqual({ w: 800, h: 600 });
+  });
+});
+
+// Card SR4c (review m2): a plan above the cap is laid out at the cap, so the most it can be zoomed in,
+// per viewBox unit, drops by the cap's factor; and the biggest sheet, which the stage could not fit
+// at one unit per px (its fit fell below MIN_SCALE and was clamped, so it overflowed the stage),
+// now fits.
+describe("the stage cap and the biggest sheet", () => {
+  const museum = compile(readFileSync("examples/museum.arch", "utf8")).svg;
+  const vb = parseViewBox(/viewBox="([^"]+)"/.exec(museum)?.[1])!;
+
+  it("museum's A1 sheet is above the cap, and is laid out at it", () => {
+    expect(Math.max(vb.w, vb.h)).toBeGreaterThan(STAGE_MAX_SIDE);
+    const box = sizeFromViewBox(`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+    expect(Math.max(box.w, box.h)).toBe(STAGE_MAX_SIDE);
+  });
+
+  it("at 1280 × 720 it overflowed one unit per px, and fits laid out at the cap", () => {
+    const fits = (w: number, h: number) => {
+      const t = fitTransform(1280, 720, w, h)!;
+      return w * t.scale <= 1280 && h * t.scale <= 720;
+    };
+    expect(fitTransform(1280, 720, vb.w, vb.h)!.scale).toBe(MIN_SCALE);
+    expect(fits(vb.w, vb.h)).toBe(false);
+    const box = sizeFromViewBox(`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+    expect(fitTransform(1280, 720, box.w, box.h)!.scale).toBeGreaterThan(MIN_SCALE);
+    expect(fits(box.w, box.h)).toBe(true);
+    const s = fitTransform(1280, 720, box.w, box.h)!.scale;
+    expect(Math.max((box.w * s) / 1280, (box.h * s) / 720)).toBeCloseTo(FIT_PAD, 6);
+  });
+});
+
+// Card SR4c (ruling on M2): the part of the stage a plan on `paper` frames first.
+describe("stageFrame", () => {
+  const vb = { x: -7650, y: -10390, w: 29700, h: 42000 };
+  const stage = stageBox(vb.w, vb.h);
+
+  it("maps a box in viewBox units to the stage's px", () => {
+    const f = stageFrame(vb, { x: -5150, y: -5263, w: 24700, h: 25013 }, stage)!;
+    const k = stage.w / vb.w;
+    expect(f.x).toBeCloseTo(2500 * k, 9);
+    expect(f.y).toBeCloseTo(5127 * k, 9);
+    expect(f.w).toBeCloseTo(24700 * k, 9);
+    expect(f.h).toBeCloseTo(25013 * k, 9);
+  });
+
+  it("clips to the sheet, and is null for no overlap or a degenerate box", () => {
+    expect(stageFrame(vb, { x: vb.x - 1000, y: vb.y, w: 2000, h: 1000 }, stage)!.w).toBeCloseTo(
+      1000 * (stage.w / vb.w),
+      9,
+    );
+    expect(stageFrame(vb, { x: 50000, y: 0, w: 10, h: 10 }, stage)).toBeNull();
+    expect(stageFrame(vb, { x: 0, y: 0, w: 0, h: 10 }, stage)).toBeNull();
+  });
+
+  it("parseViewBox reads four finite numbers with a positive size, else null", () => {
+    expect(parseViewBox("-7650 -10390 29700 42000")).toEqual(vb);
+    expect(parseViewBox("0,0,10,10")).toEqual({ x: 0, y: 0, w: 10, h: 10 });
+    for (const bad of [null, "", "0 0 10", "0 0 0 10", "0 0 Infinity 5", "a b c d"])
+      expect(parseViewBox(bad)).toBeNull();
   });
 });

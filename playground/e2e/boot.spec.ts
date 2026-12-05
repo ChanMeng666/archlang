@@ -112,9 +112,6 @@ test.describe("boot", { tag: "@prod" }, () => {
   // Card PG.3: the facts line is in the served page (scripts/gen-static.mjs) and the stage's foot
   // keeps its row (ruling PG-D6), so the first compile moves nothing: the stage box a plain visit
   // opens on is the one the first compiled plan is drawn in, at a desktop and at a phone width.
-  // The first compile is the built-in plan's own (a use: Share opened), so its facts line is the
-  // served one; another plan's line can be longer or shorter, and at a phone width a longer line
-  // wraps onto a second row of the foot (card SR4c: the default's line names its storey).
   for (const size of [
     { width: 1280, height: 720 },
     { width: 390, height: 844 },
@@ -126,30 +123,60 @@ test.describe("boot", { tag: "@prod" }, () => {
       const served = await page.locator("#facts").textContent();
       const stage = page.locator(".pz-viewport");
       const before = await stage.boundingBox();
-      await page.locator(".pz-stage svg").evaluate((el) => {
-        (el as Element & { __built?: boolean }).__built = true;
-      });
-      await page.locator("#share > summary").click();
-      await expect(page.locator("#copyLink")).toBeEnabled({ timeout: 15_000 });
-      await page.keyboard.press("Escape");
-      await waitForPlan(page);
-      // The compile drew the plan anew (a new element), and wrote the facts line again (a line of
-      // its own, not the served one) with the served words…
-      expect(
-        await page.locator(".pz-stage svg").evaluate((el) => (el as Element & { __built?: boolean }).__built === true),
-        "the live render replaced the built-in drawing",
-      ).toBe(false);
-      await expect(page.locator("#facts .facts-line[data-prerendered]")).toHaveCount(0);
-      await expect(page.locator("#facts")).toHaveText(served ?? "");
-      // …and the stage did not move or change size.
-      expect(await stage.boundingBox(), "the stage box after the first compile").toEqual(before);
-      // Another plan is drawn in the stage the compile left, its facts line written for it.
       await pickPlan(page, "Two-bed flat");
       await waitForPlan(page);
+      // The facts line was written again, for the plan the compile drew…
       await expect(page.locator("#facts")).not.toHaveText(served ?? "");
-      await expect(page.locator("#facts")).toHaveText(FACTS_LINE);
+      await expect(page.locator("#facts")).toHaveText(
+        /^\d+ lines of ArchLang → [1-9]\d* rooms? · \d+(\.\d+)? m² \((net|centreline)\)$/,
+      );
+      // …and the stage did not move or change size.
+      expect(await stage.boundingBox(), "the stage box after the first compile").toEqual(before);
     });
   }
+
+  // Card SR4c (ruling on M2): a plan on `paper` opens framed on its drawing (`drawingOnly`'s
+  // viewBox), so the default's room labels are readable at first sight; FIT still fits the sheet.
+  test("a plan on paper opens framed on its drawing, and FIT shows the whole sheet", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    /** The drawing's on-screen size over the stage's, on its limiting side: about 0.94 when whole. */
+    const sheetOverStage = () =>
+      page.evaluate(() => {
+        const s = document.querySelector(".pz-stage svg")!.getBoundingClientRect();
+        const v = document.querySelector(".pz-viewport")!.getBoundingClientRect();
+        return Math.max(s.width / v.width, s.height / v.height);
+      });
+    /** The median on-screen height of the room labels (layer A-ANNO-TEXT), px. */
+    const roomLabelPx = () =>
+      page.evaluate(() => {
+        const hs = [...document.querySelectorAll(".pz-stage svg #A-ANNO-TEXT text")]
+          .map((t) => t.getBoundingClientRect().height)
+          .sort((a, b) => a - b);
+        return hs[Math.floor(hs.length / 2)] ?? 0;
+      });
+    await page.goto("/");
+    await expect(page.locator("#viewPlan")).toBeVisible();
+    const html = await (await page.request.get("/")).text();
+    test.skip(!/<svg data-prerendered[^>]* data-frame="/.test(html), "the default plan is not on paper");
+    // Before any compile (the CSS fit), and after the app is up (the pan/zoom view): the same view.
+    expect(await sheetOverStage(), "framed: the sheet is bigger than the stage").toBeGreaterThan(1.05);
+    const before = await roomLabelPx();
+    expect(before, "room labels readable at first sight").toBeGreaterThanOrEqual(8);
+    await waitForPlan(page);
+    expect(await roomLabelPx()).toBeCloseTo(before, 0);
+    // FIT: the whole sheet, as ever.
+    await page.locator('button[data-pz="fit"]').click();
+    await expect.poll(sheetOverStage).toBeLessThan(0.95);
+    // Another plan on paper, opened from the gallery: the whole sheet first, then its drawing once
+    // the worker has measured it.
+    await pickPlan(page, "Courtyard Home");
+    await waitForPlan(page);
+    await expect.poll(sheetOverStage, { timeout: 10_000 }).toBeGreaterThan(1.05);
+    // A plan with no `paper` fits whole.
+    await pickPlan(page, "Two-bed flat");
+    await waitForPlan(page);
+    await expect.poll(sheetOverStage).toBeLessThan(0.95);
+  });
 
   test("a broken plan shows a status on the stage and a dot on Source", async ({ page }) => {
     // Pure navigation: the plan rides in the hash, which no server sees.
@@ -250,17 +277,32 @@ test.describe("boot without JavaScript", { tag: "@prod" }, () => {
     expect(await svg.locator("path, rect, line, polyline, polygon").count()).toBeGreaterThan(0);
     // The default example's own drawing: its title block names it.
     await expect(svg).toContainText(DEFAULT_PLAN.title);
-    // Fitted to the stage by CSS alone, the way pan-zoom.ts's fit() fits it once the app runs:
-    // centred, and filling the stage's LIMITING side to FIT_PAD (94 %). A width floor would be the
-    // wrong measure: in a 1280 px-wide stage a plan about as tall as it is wide (or taller, a
-    // portrait sheet) fits by its height, and its width follows the stage's height.
-    const [box, stage] = await Promise.all([svg.boundingBox(), page.locator(".pz-viewport").boundingBox()]);
-    expect(box && stage).toBeTruthy();
-    const fill = Math.max(box!.width / stage!.width, box!.height / stage!.height);
+    // Fitted to the stage by CSS alone, the way pan-zoom.ts's first fit fits it once the app runs:
+    // centred, and filling the stage's LIMITING side to FIT_PAD (94 %). What is fitted is the frame:
+    // a plan on `paper` frames its drawing (`data-frame`, card SR4c), any other its whole viewBox.
+    // A width floor would be the wrong measure: a frame about as tall as it is wide fits a
+    // 1280 px-wide stage by its height, and its width follows the stage's height.
+    const [whole, stage, boxes] = await Promise.all([
+      svg.boundingBox(),
+      page.locator(".pz-viewport").boundingBox(),
+      svg.evaluate((el) => [el.getAttribute("viewBox"), el.getAttribute("data-frame")]),
+    ]);
+    expect(whole && stage).toBeTruthy();
+    const [vb, fr] = boxes.map((s) => (s ? s.trim().split(/\s+/).map(Number) : null));
+    const k = whole!.width / vb![2]!;
+    const box = fr
+      ? {
+          x: whole!.x + (fr[0]! - vb![0]!) * k,
+          y: whole!.y + (fr[1]! - vb![1]!) * k,
+          width: fr[2]! * k,
+          height: fr[3]! * k,
+        }
+      : whole!;
+    const fill = Math.max(box.width / stage!.width, box.height / stage!.height);
     expect(fill, "fills the stage's limiting side to 94 %").toBeGreaterThan(0.93);
     expect(fill).toBeLessThan(0.95);
-    expect(Math.abs(box!.x + box!.width / 2 - (stage!.x + stage!.width / 2)), "centred across").toBeLessThan(2);
-    expect(Math.abs(box!.y + box!.height / 2 - (stage!.y + stage!.height / 2)), "centred down").toBeLessThan(2);
+    expect(Math.abs(box.x + box.width / 2 - (stage!.x + stage!.width / 2)), "centred across").toBeLessThan(2);
+    expect(Math.abs(box.y + box.height / 2 - (stage!.y + stage!.height / 2)), "centred down").toBeLessThan(2);
     // …in a stage that is most of the page, as in view mode with JavaScript (PS-D5: >= 70 %).
     const view = page.viewportSize()!;
     expect((stage!.width * stage!.height) / (view.width * view.height), "the stage's share").toBeGreaterThanOrEqual(

@@ -192,9 +192,11 @@ test.describe("header actions", () => {
   });
 
   test("Finish is its own undo step even straight after typing", async ({ page }) => {
-    // CodeMirror merges adjacent changes made within 500 ms into one undo step. Typing
-    // and then pressing Finish at once must still undo Finish ALONE, keeping the typing
-    // — which only `isolateHistory` on the replacement guarantees.
+    // CodeMirror's history merges a change into the step before it when it comes less than
+    // `newGroupDelay` (500 ms) after the previous change. Typing and then pressing Finish at once
+    // must still undo Finish ALONE, keeping the typing — which only `isolateHistory` on the
+    // replacement guarantees. The gap that counts is from the LAST key to Finish, measured below.
+    const NEW_GROUP_DELAY_MS = 500;
     await gotoEdit(page);
     await setEditorSource(page, SIMPLE_PLAN);
     const editor = page.locator(".cm-content");
@@ -202,12 +204,24 @@ test.describe("header actions", () => {
     await page.keyboard.press("ControlOrMeta+End");
     // A key every 30 ms, more than a frame apart: CodeMirror reads some keystrokes into its state
     // on the next animation frame, and keys sent with no gap at all were applied out of order now
-    // and then ("# typde", "# tpedy"; main and this branch alike), before Finish was pressed. The
-    // whole word still takes well under the 500 ms in which CodeMirror would merge it with Finish.
+    // and then ("# typde", "# tpedy"), before Finish was pressed.
+    await page.evaluate(() => {
+      const w = window as unknown as { __lastKeyAt?: number };
+      document.addEventListener("keydown", () => (w.__lastKeyAt = performance.now()), true);
+    });
     await page.keyboard.type("\n# typed", { delay: 30 });
-    // Pressed from the page in the same breath as the typing: a Playwright click waits
-    // for actionability and could land past the 500 ms window, making the test vacuous.
-    await page.evaluate(() => document.getElementById("finishSrc")?.click());
+    // Pressed from the page in the same breath as the typing: a Playwright click waits for
+    // actionability and could land past the window, making the test vacuous. The gap from the
+    // last key to the press is measured in the page, and a slow runner that let it reach the
+    // window fails here, loudly, rather than passing without testing the isolation.
+    const gap = await page.evaluate(() => {
+      const at = (window as unknown as { __lastKeyAt?: number }).__lastKeyAt ?? Number.NaN;
+      document.getElementById("finishSrc")?.click();
+      return performance.now() - at;
+    });
+    expect(gap, `last key to Finish, ms (CodeMirror's newGroupDelay is ${NEW_GROUP_DELAY_MS})`).toBeLessThan(
+      NEW_GROUP_DELAY_MS,
+    );
     await expect(editor).toContainText("dims auto all");
     await editor.click();
     await page.keyboard.press("ControlOrMeta+z");
