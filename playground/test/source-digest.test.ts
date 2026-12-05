@@ -2,10 +2,14 @@
 // has loaded. The fingerprints gen-static writes (example-rows.mjs `showcaseDigests`, Node's crypto)
 // must be what the page computes for the same text (source-digest.js, Web Crypto), whatever its line
 // ends, and must name every showcase row, First Room and the default among them, and nothing else.
+import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { exampleFile, readExampleRows, SHOWCASE_DIR, showcaseDigests } from "../scripts/example-rows.mjs";
 import { builtInNameFor, sourceDigest } from "../src/source-digest.js";
+
+// Node 18 has no global Web Crypto (`globalThis.crypto`); the page always does. As in share-worker.test.ts.
+(globalThis as { crypto?: unknown }).crypto ??= webcrypto;
 
 const rows = readExampleRows(".") as { name: string }[];
 const digests = showcaseDigests(".", rows) as Record<string, string>;
