@@ -814,7 +814,7 @@ function checkRoomWindows(
     return {
       predicate: p,
       pass: false,
-      detail: `windows: facing "${p.facing}" needs a \`site\` block with a \`street\` — the plan declares none, so the direction has no value`,
+      detail: `windows: facing "${p.facing}" needs a \`site\` block — the plan declares none, so the direction has no value`,
     };
   }
   const count = storeysOf(summary).reduce((n, storey) => {
@@ -1364,7 +1364,7 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
       const facing = p.kind === "room-windows" && p.facing !== undefined ? p.facing : "";
       return (
         `Declare the plan's site so "${facing}" has a direction — add \`site { street north|south|east|west }\` ` +
-        `(or the \`street\` to a site that has none; and \`hemisphere south\` below the equator), or assert a plain compass letter instead (${fact}).`
+        `(and \`hemisphere south\` below the equator), or assert a plain compass letter instead (${fact}).`
       );
     }
     case "E_INTENT_GROSS_AREA":
