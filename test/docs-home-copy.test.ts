@@ -14,6 +14,13 @@
 import { exampleNames } from "./helpers/corpus.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { describe as describePlan } from "../src/index.js";
+
+// A plain `.mjs` module (no declaration file): loaded by a computed specifier.
+const EXAMPLE_ROWS = "../playground/scripts/example-rows.mjs";
+const rowsModule = (await import(/* @vite-ignore */ EXAMPLE_ROWS)) as {
+  readExampleRows: (repo: string) => { name: string }[];
+};
 
 const read = (p: string): string => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 const THEME = "docs-site/.vitepress/theme";
@@ -78,6 +85,24 @@ describe("the hero", () => {
     expect(read(`${THEME}/HowSteps.vue`)).toContain("or PNG with one optional download");
   });
 
+  // Card SR4c: N counts plans, not files, from the table the playground's menu ("N example plans")
+  // counts too. Read from what sync-docs.mjs writes: the expression it puts in home-data.js's
+  // EXAMPLE_COUNT and passes to siteMarkdown (the raw /index.md) must be the EXAMPLE_ROWS count.
+  // docs-site/e2e/homepage-links.spec.ts reads the number off the built page.
+  it("writes the proof line's N from EXAMPLE_ROWS, the plans the playground counts, on both copies", () => {
+    const sync = read("docs-site/sync-docs.mjs");
+    const written = /export const EXAMPLE_COUNT = \$\{([^}]+)\};/.exec(sync)?.[1];
+    const raw = /\n {4}exampleCount: ([^,\n]+),/.exec(sync)?.[1];
+    expect(written, "home-data.js's EXAMPLE_COUNT").toBe("planCount");
+    expect(raw, "siteMarkdown's exampleCount (the raw /index.md)").toBe("planCount");
+    expect(sync).toMatch(
+      /\nconst planRows = readExampleRows\(repo\)\.map\(\(r\) => r\.name\);\nconst planCount = planRows\.length;\n/,
+    );
+    // The rows and the published plans are the same set (sync-docs fails the build otherwise); the
+    // number the table gives is the one the home page states.
+    expect(rowsModule.readExampleRows(process.cwd()).length).toBeGreaterThan(0);
+  });
+
   it("shows the pair sync-docs chose, and survives one with no brief", () => {
     expect(seam).toContain("const PAIR = HOME.hero;");
     expect(seam).toContain('<figure v-if="PAIR.brief" class="chat">');
@@ -120,6 +145,31 @@ describe("the Why cards say exactly what PS-D1 decided", () => {
       const name = new RegExp(`\\n  ${k}: \\{ example: "([a-z0-9-]+)"`).exec(table)?.[1];
       expect(name, `HOME_PROOFS.${k} must name its plan`).toBeTruthy();
       expect(showcase.has(`${name}.arch`), `HOME_PROOFS.${k} must read a plan in examples/showcase/`).toBe(true);
+    }
+  });
+});
+
+// Card SR4c: the "built for agents" band shows a `describe --json` run in a terminal, typed into
+// docs-site/index.md. The figures are the plan's, so they are recomputed here from the file the
+// command names: a change to the plan that moves one fails until the band says what the compiler says.
+describe("the agents band's describe output is the compiler's", () => {
+  const page = read("docs-site/index.md");
+  const term = page.slice(page.indexOf('<div class="agents__term"'));
+  const block = term.slice(0, term.indexOf("</div>"));
+
+  it("names a showcase plan and prints its describe() totals, key by key", () => {
+    expect(page).toContain('<div class="agents__term"');
+    const file = /describe ([a-z0-9-]+)\.arch/.exec(block)?.[1];
+    expect(file, "the command names a plan").toBeTruthy();
+    const totals = describePlan(read(`examples/showcase/${file}.arch`)).totals as unknown as Record<string, number>;
+    // Each key is printed in its own span: `<span class="agents__key">"rooms"</span>: 7`.
+    const shown = [...block.matchAll(/"([a-z_0-9]+)"<\/span>: ([^\s,}<]+)/g)].map((m) => [m[1]!, m[2]!] as const);
+    expect(shown.map(([k]) => k)).toEqual(["rooms", "doors", "windows", "floor_area_m2"]);
+    // The value as `describe --json` prints it, character for character: the same number written
+    // another way (`71.280`, `7.0`) is not what the command prints.
+    for (const [key, printed] of shown) {
+      expect(typeof totals[key], `${file}: totals.${key} is a number`).toBe("number");
+      expect(printed, `${file}: totals.${key}`).toBe(JSON.stringify(totals[key]));
     }
   });
 });

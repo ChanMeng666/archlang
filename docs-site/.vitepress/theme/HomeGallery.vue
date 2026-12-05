@@ -14,10 +14,15 @@
 // A card whose plan has a static page on the playground (EXAMPLE_PAGES, from EXAMPLE_ROWS through
 // sync-docs.mjs) also links that page as a plain href: the drawing, its source and its facts in
 // served bytes, which a crawler can follow and a `#z=` link is not.
+//
+// A card's picture is the plan's drawing alone (HOME_DRAWINGS: `compile(…, { drawingOnly: true })`,
+// card SR4c), so the plan fills the card instead of a corner of an A3 sheet. sync-docs.mjs writes
+// one for each plan this PLANS table names. The full sheet stays one click away, on the plan's
+// "Plan and source" page.
 import { reactive } from "vue";
 import { EXAMPLE_PAGES } from "./example-pages-data.js";
 import { EXAMPLE_LINKS } from "./examples-data.js";
-import { EXAMPLE_FACTS } from "./home-data.js";
+import { EXAMPLE_FACTS, HOME_DRAWINGS } from "./home-data.js";
 import { areaText, count } from "./facts-text.js";
 import { ASSETS_3D, PREVIEW } from "./three-d-data.js";
 
@@ -54,7 +59,7 @@ const PLANS: ReadonlyArray<{ example: ExampleName; caption: string }> = [
           <div class="home-gallery__card" :data-show="shown[p.example] ? '3d' : 'plan'">
             <a class="home-gallery__open plan-open" :href="EXAMPLE_LINKS[p.example]" target="_blank" rel="noopener">
               <span class="home-gallery__art">
-                <img data-role="plan" :src="`/examples/${p.example}.svg`" :alt="`${p.caption} Compiled from ${p.example}.arch.`" loading="lazy" />
+                <img data-role="plan" :src="HOME_DRAWINGS[p.example]" :alt="`${p.caption} Compiled from ${p.example}.arch.`" loading="lazy" />
                 <picture
                   v-if="POSTERS.get(p.example)"
                   class="home-gallery__3d"

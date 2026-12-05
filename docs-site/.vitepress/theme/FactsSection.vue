@@ -20,7 +20,9 @@ const SRC: string = EXAMPLES[PLAN];
 // source that produced BOTH. One name (PLAN) drives the drawing, the facts and the link.
 const PLAN_LINK: string = EXAMPLE_LINKS[PLAN];
 
-const svg = compile(SRC, { noCache: true }).svg;
+// The drawing alone (`drawingOnly`, card SR4c): the room schedule beside it is the
+// band's table, so the sheet's own title block and tables are left off the inlined drawing.
+const svg = compile(SRC, { noCache: true, drawingOnly: true }).svg;
 // NB no `noCache` here: `describe()` takes `DescribeOptions` (plugins/world/tolerance)
 // and has no result cache to bypass — it re-derives from `parse()`, whose memo is keyed
 // on the source text, so the same source always yields the same facts. The option was an

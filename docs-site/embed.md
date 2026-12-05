@@ -40,7 +40,7 @@ One script tag, then one element per drawing:
 ```html
 <script type="module" src="https://archlang.uk/arch-plan.js"></script>
 
-<arch-plan src="https://archlang.uk/examples/studio.arch"></arch-plan>
+<arch-plan src="https://archlang.uk/examples/first-room.arch"></arch-plan>
 ```
 
 Each element compiles its plan and draws the SVG into its own shadow root. Every plan on the

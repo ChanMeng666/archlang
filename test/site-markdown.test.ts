@@ -6,7 +6,6 @@
  * real compiler and holds the contract: no throw, a real body, no markup left at a line start,
  * and the two pages whose copies once came out hollow keep their content.
  */
-import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe } from "../src/index.js";
@@ -34,14 +33,13 @@ const syncSrc = readFileSync("docs-site/sync-docs.mjs", "utf8");
 const table = /const SITE_PAGES = \[([\s\S]*?)\n\];/.exec(syncSrc);
 const pages = [...(table?.[1] ?? "").matchAll(/\["([^"]+)",\s*"([^"]*)"\]/g)].map((m) => m[1]!);
 
-/** The examples sync-docs compiles into the site: every top-level `examples/*.arch` minus its
- *  EXCLUDED_EXAMPLES table, derived the way test/docs-sync-list.test.ts derives it. */
-const excluded = new Set(
-  [...(/const EXCLUDED_EXAMPLES = \[([\s\S]*?)\n\];/.exec(syncSrc)?.[1] ?? "").matchAll(/\["([^"]+)",/g)].map(
-    (m) => m[1]!,
-  ),
-);
-const EXAMPLE_COUNT = exampleNames().filter((f) => !excluded.has(f)).length;
+/** The plan count sync-docs passes as `exampleCount`: the rows of EXAMPLE_ROWS (card SR4c). Here it
+ *  is only carried through the transform; test/docs-home-copy.test.ts holds sync-docs to that source. */
+const EXAMPLE_ROWS = "../playground/scripts/example-rows.mjs";
+const { readExampleRows } = (await import(/* @vite-ignore */ EXAMPLE_ROWS)) as {
+  readExampleRows: (repo: string) => { name: string }[];
+};
+const EXAMPLE_COUNT = readExampleRows(process.cwd()).length;
 
 /**
  * The home hero sync-docs would inject. The real one is an agent-gallery pair, which no test may

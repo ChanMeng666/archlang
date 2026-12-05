@@ -86,7 +86,10 @@ test.describe("every home-page drawing opens its own plan in the playground", ()
     expect(await decode(await page.locator(".seam-hero .sheet__ctl--open").getAttribute("href"))).toBe(heroSource());
     // The 3D band pictures BAND's drawing and opens that plan, on the 3D preview (`&3d`).
     const band = page.locator(".same-source");
-    expect(await band.locator(".same-source__fig--plan img").getAttribute("src")).toBe(`/examples/${BAND.name}.svg`);
+    // The plan's drawing alone (sync-docs' HOME_DRAWINGS, card SR4c), not its A3 sheet.
+    expect(await band.locator(".same-source__fig--plan img").getAttribute("src")).toBe(
+      `/home/${BAND.name}.drawing.svg`,
+    );
     const bandHref = await band.locator(".same-source__open").getAttribute("href");
     expect(bandHref?.endsWith(`&${VIEW3D_PARAM}`), `${bandHref} must open the 3D preview`).toBe(true);
     expect(await decode(bandHref)).toBe(exampleSource(BAND.name));
@@ -98,8 +101,15 @@ test.describe("every home-page drawing opens its own plan in the playground", ()
       const item = items.nth(i);
       // The plan drawing only: a card with a 3D preview also holds its poster (`.home-gallery__3d img`).
       const src = (await item.locator('img[data-role="plan"]').getAttribute("src")) ?? "";
-      const pictured = /^\/examples\/([a-z0-9-]+)\.svg$/.exec(src)?.[1];
+      // A card shows the plan's drawing alone (card SR4c), at `/home/<name>.drawing.svg`.
+      const pictured = /^\/home\/([a-z0-9-]+)\.drawing\.svg$/.exec(src)?.[1];
       expect(pictured, `gallery item ${i} draws ${src}, not an example`).toBe(GALLERY_PLANS[i]);
+      // It is served, and it is not the sheet: every gallery plan is on `paper`.
+      const drawn = await page.request.get(src);
+      expect(drawn.ok(), src).toBe(true);
+      expect(await drawn.text(), `${src} is the drawing alone`).not.toBe(
+        await (await page.request.get(`/examples/${pictured}.svg`)).text(),
+      );
       // Its poster, if it has one, is the same plan's.
       const asset = ASSETS_3D.find((a) => a.name === pictured);
       await expect(item.locator(".home-gallery__3d img")).toHaveCount(asset ? 1 : 0);
@@ -127,6 +137,15 @@ test.describe("every home-page drawing opens its own plan in the playground", ()
         /^\/(examples|gallery|home)\//,
       );
     }
+  });
+
+  // Card SR4c: the hero's proof line counts plans, the rows the playground's menu counts too, so the
+  // site and the playground state one number.
+  test("the proof line's N is the number of example plans the playground lists", async ({ page }) => {
+    await page.goto("/");
+    const proof = (await page.locator(".proof").textContent()) ?? "";
+    const n = /(\d+) example plans/.exec(proof)?.[1];
+    expect(Number(n), proof).toBe(readExampleRows(ROOT).length);
   });
 
   test("a card links its plan's static playground page, only when the playground publishes one", async ({ page }) => {

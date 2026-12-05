@@ -4,6 +4,8 @@
 // makes from HOME_PROOFS on every build, all on the showcase set (examples/showcase/, card SR4): a
 // describe() of one plan, an impact() of one changed number, and a lint() of a bedroom with its
 // window taken out (the highlight on the flagged room is added by the site). No figure is typed here.
+// Every picture is the plan's drawing alone (`drawingOnly`, card SR4c); each pair is
+// framed on one window, so its two drawings are at one scale.
 import { HOME } from "./home-data.js";
 
 /** The cards. `body` marks code with backticks; site-markdown.mjs reads this table. */
@@ -66,7 +68,7 @@ const { exact, change, check } = HOME;
           </p>
 
           <figure v-if="c.key === 'exact'" class="why-card__fig">
-            <img :src="`/examples/${exact.example}.svg`" :alt="`${exact.plan}, compiled with its dimensions`" loading="lazy" />
+            <img :src="exact.drawing" :alt="`${exact.plan}, compiled with its dimensions`" loading="lazy" />
             <table class="why-card__table">
               <caption>describe() on {{ exact.example }}.arch</caption>
               <thead>
@@ -91,7 +93,7 @@ const { exact, change, check } = HOME;
           <figure v-else-if="c.key === 'change'" class="why-card__fig">
             <div class="why-card__pair">
               <div>
-                <img :src="`/examples/${change.example}.svg`" :alt="`${change.example}.arch with ${change.let} = ${change.from}`" loading="lazy" />
+                <img :src="change.before" :alt="`${change.example}.arch with ${change.let} = ${change.from}`" loading="lazy" />
                 <span class="why-card__tag"><code>{{ change.let }} = {{ change.from }}</code></span>
               </div>
               <div>

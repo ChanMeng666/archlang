@@ -31,6 +31,7 @@ import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { b64urlToBytes, srcFromHash } from "../playground/src/share.js";
+import { planCellProblems, planPictures } from "./helpers/readme-plan-cells.js";
 
 /**
  * Hand-written docs that may carry a permalink. Generated pages are excluded: the docs-site
@@ -120,6 +121,40 @@ describe("playground permalinks stay in sync with examples/", () => {
           `\`node scripts/gen-permalink.mjs examples/<name>.arch\`.`,
       ).toEqual([]);
     }
+  });
+
+  // Card SR4c: decoding to SOME example is not enough for a README plan cell. A cell whose link was
+  // pasted from its neighbour would show one plan and open another, and the case above would pass.
+  // So each plan picture, written as HTML (attributes in any order) or as Markdown, must sit in a
+  // link that opens the very plan it shows (test/helpers/readme-plan-cells.ts). (The 3D cells,
+  // which link `&3d` round a poster, are held the same way in test/readme-3d.test.ts.)
+  const sourceOf = (path: string) => readFileSync(`${path}.arch`, "utf8");
+
+  it("each README plan picture opens the plan it shows", () => {
+    const readme = readFileSync("README.md", "utf8");
+    expect(planPictures(readme).length, "the README has plan cells").toBeGreaterThan(0);
+    expect(planCellProblems(readme, sourceOf, decode)).toEqual([]);
+  });
+
+  it("the cell guard sees a swapped link, attributes in another order and Markdown images", () => {
+    const pictures = planPictures(readFileSync("README.md", "utf8"));
+    const [a, b] = pictures;
+    expect(a !== undefined && b !== undefined && a.name !== b.name, "two cells of different plans").toBe(true);
+    const planted = [
+      // b's link round a's picture, `width` before `src`.
+      `<a href="${b!.href}"><img width="100%" src="${a!.src}" alt="x" /></a>`,
+      // A link that is not a playground permalink, single quotes.
+      `<a href="https://example.com/"><img src='${a!.src}'></a>`,
+      // A Markdown image in b's link, and one in no link.
+      `[![x](${a!.src})](${b!.href})`,
+      `![x](${a!.src})`,
+    ].join("\n\n");
+    expect(planCellProblems(planted, sourceOf, decode)).toEqual([
+      `html image ${a!.src} opens another plan than ${a!.name}`,
+      `html image ${a!.src} links https://example.com/, not a playground #z= permalink`,
+      `markdown image ${a!.src} opens another plan than ${a!.name}`,
+      `markdown image ${a!.src} has no link round it`,
+    ]);
   });
 
   // `skipIf`, not an early `return`: the early return made this case report as a PASS on
