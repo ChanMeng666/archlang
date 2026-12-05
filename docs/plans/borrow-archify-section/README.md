@@ -145,6 +145,9 @@ spec 第 54 行补上方位角写法与 `northQuarterTurns` 的取整规则（�
 **BW20 · 重复的整图设置给一条 `W_` 警告** — `doing`（RM-D145：`W_SETTING_REPEATED`，后写的照旧生效，`DELETION_IS_THE_FIX` 上限 4 → 5 只为它）· 1 日 · opus · 在 BW19 之后
 第二个 `datum` 静默取代第一个，`height`、`north`、`grid`、`paper` 以及 `site` 块里重复的字段也一样（BW11 评审用 CLI 逐个核过）；`datum level 9` 后面再写 `datum level 0` 什么都不报。`E_SITE_DUP` 的理由（静默保留最后一个会藏住作者的错）对这些设置同样成立。范围、诊断目录与门禁按 RM-D145。
 
+**BW21 · 同一个 `theme { }` 或 `style` 块里重复的键** — `todo` · 0.5 日 · opus · 在 BW20 之后
+BW20 的评审发现：`theme { wall: "#111111" wall: "#222222" }` 与 `style wall { stroke: … stroke: … }` 一字不报，而 `title { project "A" project "B" }` 报 `W_SETTING_REPEATED`。同一块里重复的键与 `site`、`title` 块里重复的字段是同一种情形，但不在 RM-D145 的范围里（它管的是整图设置与 `site` 字段）。做法：同一块里重复的键也报 `W_SETTING_REPEATED`（不新开代码，后写的照旧生效）；两个块之间的合并照旧不报。门禁同 BW20：没有这种重复的图字节不变，语料里有的逐个列出。
+
 **BW14 · 剖面车道重新排期的建议** — 0 日（只写建议）
 DS12（Scene3D 补缺）→ RM6.1b（3D 读 slab）→ DS13（Band Envelope `archlang3d section`）→ DS15（楼梯进剖面）。这条车道在等"有没有人要剖面"的证据。archlang-section 加 #1106 就是证据：真实用户，真实房子，跑了一个月。验收夹具用 `haus_winders.arch`（作者已同意，见 §5 Q3 之后的答复）。排期由所有者定。
 

@@ -3084,6 +3084,27 @@ had their engines job cancelled 1–2 minutes in, with these cases in flight. On
 and the case either gets faster or gets a budget the trace justifies; then it passes `--repeat-each=10` on
 WebKit in CI.
 
+### SR.50 · A plan statement read before `parsePlan`'s switch escapes the setting lists — `todo`
+
+`datum level` (BW11, #1158) is read before the statement switch, as `sheet text` is, and neither list that is
+meant to name every plan setting caught it: `PLAN_SETTING_KEYWORDS` (`src/ast.ts`) still lacks `datum`, so
+`E_LEVEL_MIX`'s message and catalogue fix, which list what stays beside the `level` blocks, omit it; and the
+guards that should have failed hand-add the contextual starts instead of deriving them
+(`test/levels.test.ts` `[...settings, "sheet text"]`; BW20's `test/setting-repeated.test.ts`
+`[...words, "sheet", "datum"]`). No behaviour is wrong today (`datum level` inside a `level` is its own
+`E_PARSE`). **Done when:** `datum` is in `PLAN_SETTING_KEYWORDS` (the `E_LEVEL_MIX` text moves; say so),
+and both guards take the contextual starts from one parser-owned table, so a new statement read before the
+switch fails them until it is classified.
+
+### SR.51 · `compat-check` may flag an input type that gains `| undefined` as narrowed — `todo`
+
+Reported by the BW19 executor (#1163), not yet reproduced by a reviewer: `subsumes` in
+`scripts/compat-check.mjs` does not treat `never` as contained in every type, so an input-position union that
+gains `| undefined` was reported as narrowed; a one-line `if (sub === "never") return true;` cleared it in a
+probe and was reverted as out of scope. **Done when:** a test in `test/release-compat.test.ts` (or the
+check's own unit tests) reproduces the false positive and the fix turns it green, with a case proving a real
+narrowing is still flagged.
+
 ## Test-programme findings (promo-credit programme, 2026-11-16)
 
 From `docs/plans/product-roadmap/2026-11-test-findings.md` (§ 3, § 4, § 5). RR.8 (2), the
