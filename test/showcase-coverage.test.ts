@@ -178,17 +178,12 @@ const VOCABULARY: Record<string, readonly string[]> = {
 /**
  * What the showcase set does not use yet, by `category:word`, each with its reason. Closed both
  * ways (see the header): add an entry only with a reason that would survive review.
+ *
+ * Empty since card SR2c: `ferry-terminal` rides an escalator pair up its 5 m ground storey, paves
+ * its quayside loggia (`floor paving`), decks the viewing deck above it (`floor deck`) and edges
+ * that deck with a glass balustrade drawn unfilled (`material none`).
  */
-const KNOWN_GAPS: Record<string, string> = {
-  // Follow-up: SR2c (add to a showcase plan). library-pavilion left its briefed escalator out: a
-  // 3.5 m storey is no place for one (docs/plans/showcase-redesign/README.md, section 2).
-  "element:escalator": "SR2c: add to a showcase plan",
-  // Follow-up: SR2c. The set paves and decks the ground outside (outdoor paving, deck), no room.
-  "floor:paving": "SR2c: add to a showcase plan",
-  "floor:deck": "SR2c: add to a showcase plan",
-  // Follow-up: SR2c. No showcase sheet has a wall a drafter would leave unfilled.
-  "wall-material:none": "SR2c: add to a showcase plan",
-};
+const KNOWN_GAPS: Record<string, string> = {};
 
 const missing = (category: string): string[] => {
   const used = seen.get(category) ?? new Map();

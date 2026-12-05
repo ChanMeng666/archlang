@@ -351,6 +351,11 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/drafting-sheets.theme-override.arch",
   ],
   [
+    "d986f1193c8bd69c4aab88e6076772465495396940833e05834cecdd0c8ddcad", // SR2c: new showcase file, measured on this tree
+    "35a84cc4376799b49234806a55309b3c3b6f9621deb3a254c0b8c4dd91e7a434",
+    "examples/showcase/ferry-terminal.arch",
+  ],
+  [
     "848f4163ab9c5f0cf3cd8b66f0a038004ce8fbb1c5e3c0d1d8df89a25e1661c1", // SR7.38 (was c73f0e2b; thickness figure outside its unchained wall); SR2: new showcase file, measured on this tree
     "ddbf456e41bb037b97b633c268b325feec8aaa7d80c1b69fcb9cdf6b79ef13c0",
     "examples/showcase/first-room.arch",

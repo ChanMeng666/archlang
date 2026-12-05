@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A fifteenth showcase plan, `examples/showcase/ferry-terminal.arch`: a two-storey ferry terminal whose concourse rises 5 m to the departures hall on a pair of escalators, each 13.6 m long, with a stair and a lift in the core (card SR2c). Along the quay a loggia written `floor paving` runs under a viewing deck written `floor deck`, and the deck is edged by a glass balustrade drawn as a wall with `material none`. It is lint-clean under `validate --strict`, appears in the playground's plan gallery and on the docs site's `/examples` page, and with it the showcase set uses every element, floor and wall material, so `test/showcase-coverage.test.ts` records no gap. No other plan changed: every other example renders, describes and lints byte for byte as before. It has no 3D preview, because the 3D package does not model escalators yet.
+
 ### Changed
 
 - The docs site's `/showcase` page shows the archlang-showcase repository's ten current plans (five historic buildings, each drawn after a named published plan, and five original plans), and none of the film, TV and game recreations that repository retired (card SR5d). The page, its pictures and its playground links are no longer copied by hand: `npm run sync:showcase` reads a showcase checkout into `docs/showcase.json` and `docs-site/public/showcase/`, `npm run gen:showcase` (drift-gated) renders `docs/showcase.md` from that manifest, and `test/showcase-sync.test.ts` holds every picture and link to the digests it records.
