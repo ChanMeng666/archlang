@@ -220,6 +220,12 @@
   opacity: 1;
 }
 
+/* An untagged fence (and an indented block, which renders as one) has no language, yet VitePress
+   still emits an empty `span.lang`, which the tab above would draw as a blank box. */
+.vp-doc div[class*="language-"] > span.lang:empty {
+  display: none;
+}
+
 .vp-doc div[class*="language-"] > button.copy {
   border-radius: 3px;
 }
