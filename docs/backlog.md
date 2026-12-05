@@ -3046,7 +3046,7 @@ class mid-animation. Not a drawing difference.
 **Done when:** the comparison ignores the fade-in class (strip it, or wait for `animationend`) and
 still fails on any difference in the drawing itself (a red case with one changed drawing attribute).
 
-## Found while landing #1146, #1148 and #1150
+## Found while landing the 2026-12-05 PRs (#1146–#1160)
 
 ### SR.48 · Playground E2E "in view mode the one storey switcher … drives both views" is flaky — `todo`
 
@@ -3067,6 +3067,16 @@ neighbours (the PG5b cases use `reducedMotion: "reduce"`) this case opens the 3D
 first-open animation playing when it clicks the storey.
 **Done when:** the cause is named from a trace, the fix is not a raised timeout, and the case passes
 `--repeat-each=20` on CI.
+
+### SR.49 · Playground E2E engines: two WebKit boot cases of `panels.spec.ts` timed out once — `todo`
+
+`main`'s push run 47450951669 (`582821a7`, 2026-12-04) went red on the "Playground E2E engines" job, WebKit only:
+`playground/e2e/panels.spec.ts:239` ("a failed compiler load is asked for again …") failed and passed on its retry;
+`:290` ("a second failed boot reloads the page once …") failed on both tries, each a 90 s test timeout waiting
+for `#share > summary` (`panels.spec.ts:303`). The next push run (`dc5ef61a`) was green, and no other of the last
+60 red CI runs shows either case. The commit under test (#1158) touched no playground code.
+**Done when:** it recurs and a trace names the cause (then fix it, not the timeout), or 30 days pass with no
+recurrence and the entry is closed as a one-off.
 
 ## Test-programme findings (promo-credit programme, 2026-11-16)
 
