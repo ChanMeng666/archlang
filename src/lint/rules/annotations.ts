@@ -130,7 +130,7 @@ import { BUILTIN_RUNTIME } from "../../registry.js";
 import { autoDimensions, type DrawnAutoDims, drawnAutoDims, drawnLeaders } from "../../scene-build.js";
 import { memoScene } from "../../scene-memo.js";
 import { dimTextPrim } from "../../elements/dim.js";
-import { titleBlockMetrics, titleRows } from "../../chrome-layout.js";
+import { titleBlockMetrics, titleRowFits, titleRows, titleValueFits } from "../../chrome-layout.js";
 import { drawBudgetDiagnostic } from "../../draw-budget.js";
 import { type DrawnLeader, isSymbolElement, sectorOf, segmentEntersRing, shapesOf } from "../../label-fit.js";
 import { COLLIDE_MIN, meanExtent, wallBands } from "../../label-placement.js";
@@ -144,7 +144,7 @@ import {
   type TextBox,
   textBox,
 } from "../../text-layout.js";
-import { EM_PER_CHAR, inkWidth, textWidth } from "../../text-metrics.js";
+import { EM_PER_CHAR, textWidth } from "../../text-metrics.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "../../sheet-text.js";
 import { pointInRoomBox, roomBox } from "../../analyze.js";
 import { GridIndex } from "../../geometry/grid-index.js";
@@ -710,9 +710,8 @@ export const titleOverflow: LintRule = {
     const overflowing = new Set<string>();
     if (title)
       for (const row of titleRows({ ...title }, undefined)) {
-        const width = textWidth(row.v, fs);
-        if (!(width > room)) continue;
-        const outside = width > w - pad;
+        if (titleValueFits(row.v)) continue;
+        const outside = textWidth(row.v, fs) > w - pad;
         overflowing.add(row.k);
         out.push({
           severity: "warning",
@@ -731,7 +730,7 @@ export const titleOverflow: LintRule = {
     titleRows(title, scale, stamp, sheetText(block.entries)).forEach((row, i) => {
       const caption = english[i]!.k;
       if (row.k === caption || overflowing.has(caption)) return;
-      if (!(inkWidth(row.k, fs * 0.8) + inkWidth(row.v, fs) > room)) return;
+      if (titleRowFits(row.k, row.v)) return;
       out.push({
         severity: "warning",
         code: "W_TITLE_OVERFLOW",

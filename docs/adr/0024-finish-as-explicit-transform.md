@@ -39,6 +39,14 @@ rewritten. A plan with hand-written `dim` lines gets no `dims auto`; that is rep
 `unresolved`. The title block carries only `project`, taken from the plan's own name: `finish`
 does not invent a date or an author.
 
+> *Amended 2026-12-06 (card SR4b.2).* A name wider than the title block's project row is
+> shortened, since the block neither wraps nor shrinks a value: to its longest run of whole words
+> the row holds, with `…` after it (a first word wider than the row is cut inside it). The row is
+> judged as `W_TITLE_OVERFLOW` judges it, by the same functions (`titleValueFits`, and
+> `titleRowFits` with a caption `sheet text` writes, `src/chrome-layout.ts`), so a lint-clean plan
+> gains no `W_TITLE_OVERFLOW` from the title `finish` writes. When not even one character fits
+> beside such a caption, no title is written and `unresolved` says so.
+
 **3. `--reissue` may replace `paper` and `scale`, and nothing else.** Without it an authored
 sheet is kept. If the drawing does not fit that sheet, `finish` gives up statements in a fixed
 order (the two tables, then `dims auto`, then the title) until what is left fits, and reports

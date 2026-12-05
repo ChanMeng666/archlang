@@ -1,6 +1,10 @@
 /** finish law 4 — no core path moved; finish law 6 — a source that does not compile is returned untouched; finish — fill only what is missing; choosing the sheet; an authored sheet is kept; stages; edge layouts; the title; the notes rows. The rest of the former single file (FT3c). */
 
+import fc from "fast-check";
 import { describe as suite, expect, it } from "vitest";
+import { titleValueFits } from "../src/chrome-layout.js";
+import { escapeStr } from "../src/expr-source.js";
+import { fittedProject } from "../src/finish.js";
 import {
   compile,
   describe as describePlan,
@@ -26,6 +30,7 @@ import {
   world,
   wroteSheet,
 } from "./helpers/finish-shared.js";
+import { runs } from "./setup/fast-check.js";
 
 /**
  * `finish()` — the sheet stage (`docs/adr/0024-finish-as-explicit-transform.md`). The
@@ -417,6 +422,85 @@ suite("finish — the title's project is the plan's name, exactly", () => {
       expect(errorsOf(r.source)).toEqual([]);
       expect(finish(r.source).source).toBe(r.source);
     });
+});
+
+suite("finish — the title it writes fits its row: no W_TITLE_OVERFLOW from finish (SR4b.2)", () => {
+  const named = (name: string): string => BARE.replace(`plan "Bare"`, `plan "${escapeStr(name)}"`);
+  const withCaption = (src: string, caption: string): string =>
+    src.replace("  north up\n", `  north up\n  sheet text {\n    project "${caption}"\n  }\n`);
+  const overflow = (src: string): string[] =>
+    lint(src)
+      .filter((d) => d.code === "W_TITLE_OVERFLOW")
+      .map((d) => d.message);
+  const projectOf = (src: string): string | undefined => parse(src).plan?.title?.project;
+  /** A value `finish` wrote for `name`: the name, or a prefix of it with the cut mark after it. */
+  const isShortened = (value: string, name: string): boolean =>
+    value.endsWith("…") && value.length > 1 && name.startsWith(value.slice(0, -1));
+  // The most characters the row holds, found with the rule's own measure, never a retyped count.
+  let most = 1;
+  while (titleValueFits("x".repeat(most + 1))) most++;
+
+  it("the card's repro: a 26-character name is cut at a word, and the lint-clean plan stays clean", () => {
+    const src = named("Twenty-six chars plan name");
+    expect(overflow(src)).toEqual([]);
+    const r = finish(src);
+    const title = r.changes.find((c) => c.statement === "title")!;
+    expect(title.text).toBe(`title { project "Twenty-six chars plan…" }`);
+    expect(title.reason).toContain("shortened to what its row holds");
+    expect(overflow(r.source)).toEqual([]);
+    expect(finish(r.source).source).toBe(r.source);
+  });
+
+  it("a name as wide as the row is written whole; one character more is shortened", () => {
+    const whole = "x".repeat(most);
+    expect(projectOf(finish(named(whole)).source)).toBe(whole);
+    const over = `${"word ".repeat(most)}`.slice(0, most + 1);
+    const r = finish(named(over));
+    const value = projectOf(r.source)!;
+    expect(isShortened(value, over)).toBe(true);
+    // At a word: what follows the kept words in the name is a space.
+    expect(over[value.length - 1]).toBe(" ");
+    expect(overflow(r.source)).toEqual([]);
+  });
+
+  it("a first word wider than the row is cut inside it", () => {
+    const name = "y".repeat(most + 4);
+    const value = projectOf(finish(named(name)).source)!;
+    expect(value).toBe(`${"y".repeat(most - 1)}…`);
+  });
+
+  it("a caption `sheet text` writes is judged with the value, as the rule judges that row", () => {
+    const src = withCaption(named("Haus am See"), "Bezeichnung des Vorhabens");
+    expect(errorsOf(src)).toEqual([]);
+    expect(overflow(src)).toEqual([]);
+    const r = finish(src);
+    expect(projectOf(r.source)).toBe("Haus am…");
+    expect(overflow(r.source)).toEqual([]);
+  });
+
+  it("a caption no value fits beside adds no title block, and says so", () => {
+    const src = withCaption(named("Haus"), "W".repeat(40));
+    expect(errorsOf(src)).toEqual([]);
+    const r = finish(src);
+    expect(r.changes.map((c) => c.statement)).not.toContain("title");
+    expect(r.unresolved.find((u) => u.statement === "title")!.reason).toContain("shorten that caption");
+    expect(overflow(r.source)).toEqual([]);
+  });
+
+  it("for any name, the title finish writes raises no W_TITLE_OVERFLOW and is the name or its cut", () => {
+    const ch = fc.constantFrom(..."abcXYZ 0-–(),.é中W".split(""));
+    fc.assert(
+      fc.property(fc.string({ unit: ch, minLength: 1, maxLength: 60 }), (name) => {
+        fc.pre(name.trim() !== "");
+        const r = finish(named(name), { only: "sheet" });
+        expect(overflow(r.source), r.source).toEqual([]);
+        const value = projectOf(r.source);
+        if (value !== undefined) expect(value === name || isShortened(value, name), value).toBe(true);
+        expect(fittedProject(name, null)).toBe(value ?? null);
+      }),
+      { numRuns: runs(25), seed: 4242 },
+    );
+  });
 });
 
 suite("finish — the sheet is fitted on the NOTES and DOOR & WINDOW SCHEDULE rows it will draw", () => {
