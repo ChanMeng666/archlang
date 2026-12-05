@@ -241,7 +241,8 @@ onBeforeUnmount(() => {
 
           <div class="code-stage" :data-phase="phase">
             <div class="code-chrome">
-              <span class="code-chrome__file">{{ PAIR.id }}.arch<template v-if="PAIR.model"> · written by {{ PAIR.model }}</template></span>
+              <!-- The credit wraps rather than ellipsises, so `arch finish` is never cut off. -->
+              <span class="code-chrome__file">{{ PAIR.id }}.arch<template v-if="PAIR.model"> · by {{ PAIR.model }}, then arch finish</template></span>
               <span class="code-chrome__status">{{
                 phase === "typing" ? "compiling" : phase === "brief" ? "reading the brief" : "compiled"
               }}</span>
@@ -514,9 +515,7 @@ onBeforeUnmount(() => {
 }
 .code-chrome__file {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--src-muted);
 }
 .code-chrome__status {

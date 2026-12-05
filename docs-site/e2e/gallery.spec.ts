@@ -75,7 +75,7 @@ test.describe("the agent gallery", () => {
         /^https:\/\/playground\.archlang\.uk\/#z=/,
       );
     }
-    await expect(page.getByText("These are selected examples, not a benchmark.")).toBeVisible();
+    await expect(page.getByText("These are examples, not a benchmark.")).toBeVisible();
   });
 
   test("does not scroll sideways at phone width", async ({ page }) => {

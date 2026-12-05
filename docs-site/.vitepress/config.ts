@@ -157,8 +157,8 @@ const PAGE_META = [
   ],
   [
     "/gallery",
-    "Floor plans written by AI agents",
-    "Eleven floor plans, each written by an AI agent from a one-paragraph brief: the brief as given, the ArchLang source the agent delivered, and the compiled drawing.",
+    "Floor plans written by an AI agent",
+    "Eleven floor plans an AI agent wrote from one-paragraph briefs: each brief, the ArchLang source the agent delivered, completed with arch finish, and the drawing.",
   ],
   [
     "/privacy",
@@ -923,7 +923,7 @@ export default defineConfig({
           { text: "MCP server", link: "/mcp" },
           { text: "Floor plans with a coding agent", link: "/floor-plan-with-a-coding-agent" },
           { text: "Floor-plan tools for AI agents", link: "/floor-plan-tools-for-ai-agents" },
-          { text: "Plans written by agents", link: "/gallery" },
+          { text: "Plans written by an agent", link: "/gallery" },
           { text: "Embed in a web page", link: "/embed" },
           { text: "JavaScript library", link: "/javascript" },
           { text: "Draw a plan from an image or PDF", link: "/from-an-image" },

@@ -397,7 +397,7 @@ export function siteMarkdown(src, deps) {
     if (!hero) throw new Error("site-markdown: the home page needs the hero sync-docs chose (deps.hero)");
     const heroLines = hero.brief
       ? [
-          `The brief below was given to ${hero.model}, and the plan under it is the ArchLang it wrote:`,
+          `The brief below was given to ${hero.model}; the plan under it was written by ${hero.model}, then completed with \`archlang finish\`:`,
           hero.brief.trim().replace(/^/gm, "> "),
         ]
       : [`The plan below is \`${hero.id}.arch\`:`];

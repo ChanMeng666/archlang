@@ -1,72 +1,75 @@
+# Single-storey U-shaped courtyard house, about 130 m2. Three wings wrap a paved
+# courtyard that is open on its fourth (bottom) side.
+# Left wing: three bedrooms (at least 10 m2 each) and the bathroom along a corridor.
+# Middle wing: the entrance hall and the living room (at least 28 m2), with
+# windows to the street side and glazed doors onto the courtyard.
+# Right wing: the kitchen/dining room (at least 20 m2) and the utility room.
 plan "U-shaped courtyard house" {
   units mm
-  grid 100
+  grid 50
   north up
+  # Overall sizes only: chains of every room would run across the open courtyard.
+  dims auto overall
   paper A2 landscape
   scale 1:50
-  dims auto all
   schedule rooms
   legend
 
-  # Outer envelope: west arm x 0..4000, base y 0..6000, east arm x 10000..14000,
-  # courtyard notch x 4000..10000 for y 6000..12000 open on the south side.
+  # Left wing.
+  room id=bed1 at (0,0) size 3400x3300 label "Bedroom 1" uses bedroom
+  room id=bed2 at (0,3300) size 3400x3300 label "Bedroom 2" uses bedroom
+  room id=bed3 at (0,6600) size 3400x3300 label "Bedroom 3" uses bedroom
+  room id=bath at (0,9900) size 4600x2000 label "Bathroom" uses bath
+  # The entrance hall, and the corridor it runs into down the left wing.
+  room id=hall polygon (3400,0) (7000,0) (7000,5000) (4600,5000) (4600,9900) (3400,9900) label "Hall" uses hall
+  # Middle wing.
+  room id=living at (7000,0) size 6400x5000 label "Living room" uses living
+  # Right wing.
+  room id=kitchen at (13400,0) size 4600x5400 label "Kitchen / dining" uses kitchen dining
+  room id=utility at (13400,5400) size 4600x2000 label "Utility" uses utility
+  walls from rooms exterior 200 partition 100
 
-  # Exterior walls
-  wall id=w_west exterior thickness 200 { (0,0) (0,12000) }
-  wall id=w_north exterior thickness 200 { (0,0) (14000,0) }
-  wall id=w_east exterior thickness 200 { (14000,0) (14000,12000) }
-  wall id=w_se exterior thickness 200 { (14000,12000) (10000,12000) }
-  wall id=w_sw exterior thickness 200 { (4000,12000) (0,12000) }
-  wall id=w_court_e exterior thickness 200 { (10000,12000) (10000,6000) }
-  wall id=w_court_base exterior thickness 200 { (10000,6000) (4000,6000) }
-  wall id=w_court_w exterior thickness 200 { (4000,6000) (4000,12000) }
+  outdoor paving id=court at (4600,5000) size 8800x4900 label "Courtyard"
 
-  # Interior partitions
-  wall id=w_p_bed partition thickness 100 { (2900,0) (2900,12000) }
-  wall id=w_b12 partition thickness 100 { (0,3500) (2900,3500) }
-  wall id=w_b23 partition thickness 100 { (0,7000) (2900,7000) }
-  wall id=w_bath partition thickness 100 { (0,10500) (2900,10500) }
-  wall id=w_p_hc partition thickness 100 { (4000,0) (4000,6000) }
-  wall id=w_p_hl partition thickness 100 { (5200,0) (5200,6000) }
-  wall id=w_kit partition thickness 100 { (10000,0) (10000,6000) }
-  wall id=w_ku partition thickness 100 { (10000,6000) (14000,6000) }
+  door on hall.top at 2400 from start width 1000 swing into hall
+  door between hall and living at 2500 from start width 900 swing into living
+  door between hall and bed1 at 2000 from start width 800 swing into bed1
+  door between hall and bed2 at 1000 from start width 800 swing into bed2
+  door between hall and bed3 at 1000 from start width 800 swing into bed3
+  door between hall and bath at center width 800 swing into bath
+  door between living and kitchen at 3800 from start width 900 swing into kitchen
+  door between kitchen and utility at 1500 from start width 800 swing into utility
+  door glazed_sliding on living.bottom at 3800 from start width 2400
 
-  # Rooms
-  room id=r_b1 at (0,0) size 2900x3500 label "Bedroom 1" uses bedroom
-  room id=r_b2 at (0,3500) size 2900x3500 label "Bedroom 2" uses bedroom
-  room id=r_b3 at (0,7000) size 2900x3500 label "Bedroom 3" uses bedroom
-  room id=r_bath at (0,10500) size 2900x1500 label "Bathroom" uses bath
-  room id=r_corr at (2900,0) size 1100x12000 label "Corridor" uses circulation
-  room id=r_hall at (4000,0) size 1200x6000 label "Entrance Hall" uses entry
-  room id=r_living at (5200,0) size 4800x6000 label "Living Room" uses living
-  room id=r_kit at (10000,0) size 4000x6000 label "Kitchen / Dining" uses kitchen
-  room id=r_util at (10000,6000) size 4000x6000 label "Utility" uses utility
+  window on living.top width 2400
+  window on bed1.left width 1500
+  window on bed2.left width 1500
+  window on bed3.left width 1500
+  window on bath.bottom width 600
+  window on kitchen.top width 1500
+  window on kitchen.right width 1500
+  window on utility.right width 600
 
-  # Openings
-  door id=d_entry on w_north at 4600 width 1000
-  opening id=o_hall_corr on w_p_hc at 1500 width 1000
-  door id=d_living on w_p_hl at 3000 width 900 swing into r_living
-  door id=d_b1 on w_p_bed at 1750 width 900 swing into r_corr
-  door id=d_b2 on w_p_bed at 5250 width 900 swing into r_corr
-  door id=d_b3 on w_p_bed at 8750 width 900 swing into r_corr
-  door id=d_bath on w_p_bed at 11250 width 800 swing into r_corr
-  opening id=o_liv_kit on w_kit at 3000 width 1200
-  door id=d_util on w_ku at 2000 width 900 swing into r_util
-  door id=d_back on w_se at 2000 width 900
+  # Kitchen: a run along the top wall, the table by the right-hand window.
+  furniture fridge against kitchen.top offset 400
+  furniture counter against kitchen.top offset 1050 size 700x600
+  furniture kitchen_sink against kitchen.top offset 2300
+  furniture counter against kitchen.top offset 3100 size 800x600
+  furniture stove against kitchen.left offset 1400
+  furniture dining_table in kitchen anchor bottom-right inset 1100 size 1600x900
 
-  window id=win_b1 on w_west at 1750 width 1200
-  window id=win_b2 on w_west at 5250 width 1200
-  window id=win_b3 on w_west at 8750 width 1200
-  window id=win_living on w_north at 7600 width 1800
-  window id=win_kit on w_north at 12000 width 1200
-
-  # Furniture
-  furniture bed in r_b1 anchor bottom inset 300 size 1500x2000 label "Bed"
-  furniture bed in r_b2 anchor bottom inset 300 size 1500x2000 label "Bed"
-  furniture bed in r_b3 anchor bottom inset 300 size 1500x2000 label "Bed"
-  furniture sofa in r_living anchor bottom inset 300 size 2400x900 label "Sofa"
-  furniture counter in r_kit anchor right flush size 600x3000 label "Counter"
-  furniture wc in r_bath anchor bottom-left inset 200 size 400x700 label "WC" rotate 180
-  furniture basin in r_bath anchor top-left inset 200 size 500x400 label "Basin"
+  # Wet rooms.
+  furniture washer against utility.right offset 600
+  furniture laundry_sink against utility.top offset 3000
+  furniture bathtub against bath.bottom offset 1000
+  furniture wc against bath.right offset 1000
+  furniture basin against bath.top offset 2600
+  furniture bed in bed1 anchor top-left flush size 1500x2000 rotate 0
+  furniture wardrobe in bed1 anchor top-right flush size 1200x600 rotate 0
+  furniture bed in bed2 anchor bottom flush size 1500x2000 rotate 180
+  furniture wardrobe in bed2 anchor top-left flush size 1800x600 rotate 0
+  furniture bed in bed3 anchor bottom flush size 1500x2000 rotate 180
+  furniture wardrobe in bed3 anchor top-left flush size 1800x600 rotate 0
+  furniture sofa in living anchor bottom-left flush size 2000x900 rotate 180
   title { project "U-shaped courtyard house" }
 }

@@ -40,7 +40,7 @@ instead, add it with `claude mcp add` as above and disable the plugin's.
 - `archlang-export`: deliver SVG, PNG, PDF or DXF files, with paper size, scale and storeys.
 - `archlang-review-plan`: check a plan (lint profiles, the intent gate, suggestions) without editing it.
 
-To see what agents produce from a one-paragraph brief, open the [agent gallery](/gallery).
+To see what an agent produced from one-paragraph briefs, open the [agent gallery](/gallery).
 
 Then ask in plain language; the agent writes the `.arch`, compiles it, and checks it with `lint` and `describe`:
 
