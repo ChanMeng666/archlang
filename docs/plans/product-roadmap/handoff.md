@@ -42,10 +42,21 @@
 
 **2026-12-02 3D 接缝一场：** 3D 预览里同饰面地板之间的接缝线、接缝处漏出的侧面、地板被洞口切开后的内部线已修（#1114，关键帧按 CI 重钉）；余项记为 backlog FS.1–FS.3（#1115）。FS.1（厚墙端头凸出薄墙外侧，平面与 3D 都有）由受托裁定 RM-D143 定为要改（`rulings.md` §6.56），范围限定为 T 形（端头落在另一道墙连续段内部），排在 `v3.md` §3 阶段 1b 的核心车道、1.70.0 之后；L 角与多墙汇交处的同类凸出另记 FS.4（`decision`，FS.1 落地后再定）；FS.2、FS.3 是 `todo`，未排期。
 
+**开着的 issue 与它们的卡（2026-12-05 读，以 `gh issue list` 为准）：** 关 issue 的做法：issue 要的东西全部合并进 `main`（或明确不做并说明理由）时，在 issue 上留一条交付说明再关；只做了一部分就留言说明、保持开着；PR 写 `Closes #n` 的，合并时自动关。
+
+| issue | 卡 | 状态与关闭条件 |
+|---|---|---|
+| #1106 坡地车库（gerontec） | BW11、BW13（已做）、BW19、BW20（已做）；BW15 地形与挡土墙、BW16 DXF 场地导入（设计稿，阶段 4 之后） | 第一步已交付并在 issue 上说明；BW15/BW16 落地或明确不做时关 |
+| #684 GB 55038-2025 | RM1.8（阶段 1b 空档，RM9.17 之后） | 读官方原文、在 issue 上回答后关；不改代码 |
+| #682 DXF 线宽 | RM4.3（阶段 4）；外部 PR #1172 | #1172 已请修改（值须从 SVG/PDF 的线宽表派生，图层线宽与图上不符，缺证据）；它或 RM4.3 合并时关 |
+| #681 `walls from rooms` 的墙段 | CRF1 → RM7.2（阶段 4） | RM7.2 合并时关 |
+| #405 德国图纸的缺口 | RM4.4（按触发） | 清单其余项做完或逐项说明不做时关；按 Daniel 规则不再追问 |
+| #344 从图片/PDF/分割图导入 | 阶段 5 的 RM3.3（按触发：第二个独立来源带样本来问） | 实验性导入的文档与工具已有；触发前保持开着 |
+
 **2026-12-05 外部 PR 与 issue 分诊一场（协调者记录；PR 状态以 `gh pr view` 为准）：**
 - **#1146（外部贡献者 LB-Mike）：** 从包根导出 `DIM_TICK`（ADR 0031 修订，照 `treadCount` 的先例），给在编译图上叠画尺寸线的编辑器用；同步了 `main`，新上下文红队一轮，没有阻断项，已合并（`474737d9`），随下一次发版。贡献者在做基于 ArchLang 的平面编辑器，之后要加伦敦建筑法规与规划指引的自动检查，工具本身不生成方案；`keep` 线的位置他等 PS4.10。这是 v3 §1.5 外部嵌入者的又一个信号，不改排期。
 - **#1099（nightly 红）：** #1148。`secrets` 红的是两行 `accessible-*` 摘要的 gitleaks 误报（按指纹加白）；同时 `npm audit --omit=dev` 报出运行时依赖 `cross-spawn`（MCP SDK）与 `dompurify`（playground 的 jspdf），只改 lockfile 升级。`check:quick` 对只改 lockfile 的分支误报，是已有的 backlog SR.8（= RM0.11 第 2 条），由 #1154 修好（`scripts/biome-steps.mjs`，`--no-errors-on-unmatched`），SR.8 已归档。
-- **同一场的后半（所有者 2026-12-05：“请你帮我做出最佳决策，然后妥善处理”）：** #1154 修好 `check:quick` 在只改 biome 不查的文件时停下的毛病（backlog SR.8 = RM0.11 第 2 条，已归档），并把 `scripts/biome-steps.mjs` 列为 high；时有时无的 `playground/e2e/preview3d.spec.ts:286` 记为 backlog SR.48；在 #1092 上留言：它带着两条加白指纹的提交，须用合并提交落地。#1106 的第一步做完：BW13（#1156）与 BW11（#1158），都未发版；BW11 评审留下 BW19（`street` 可否不写）与 BW20（重复设置的警告）两问，所有者同日委托裁定为 RM-D144、RM-D145（`rulings.md` §6.57），随即实施，BW19（#1163）、BW20（#1164）都已合并、未发版；它们的评审留下 BW21（同一块里重复的 `theme`/`style` 键）、backlog SR.50（设置名单漏了 `datum`，守卫是手抄的）与 SR.51（`compat-check` 对全字面量或带标签联合类型的误报，评审已复现）；BW21 由 RM-D146 定为也报。`main` 在 BW11 合并后的那次 push 上 WebKit 的两个 playground 启动用例超时一次，下一次全绿，记为 backlog SR.49。#1106 的其余部分（点高程与地形 BW15、DXF 场地导入 BW16）是设计稿卡，排在阶段 4 之后，没有动。
+- **同一场的后半（所有者 2026-12-05：“请你帮我做出最佳决策，然后妥善处理”）：** #1154 修好 `check:quick` 在只改 biome 不查的文件时停下的毛病（backlog SR.8 = RM0.11 第 2 条，已归档），并把 `scripts/biome-steps.mjs` 列为 high；时有时无的 `playground/e2e/preview3d.spec.ts:286` 记为 backlog SR.48；在 #1092 上留言：它带着两条加白指纹的提交，须用合并提交落地。#1106 的第一步做完：BW13（#1156）与 BW11（#1158），都未发版；BW11 评审留下 BW19（`street` 可否不写）与 BW20（重复设置的警告）两问，所有者同日委托裁定为 RM-D144、RM-D145（`rulings.md` §6.57），随即实施，BW19（#1163）、BW20（#1164）都已合并、未发版；裁定记录（#1162）、BW21/SR.50/SR.51 的卡（#1165）、状态更新（#1167）也已合并。审查代理改用 Opus（所有者 2026-12-05，#1166 由另一会话合并）。`main` 在 #1159（另一会话）合并后 Node 18 腿红（`source-digest.test.ts` 在 Node 18 上没有 `globalThis.crypto`），由 #1170 修好。外部 PR #1172（#682，DXF 线宽）已请修改，见上表；它们的评审留下 BW21（同一块里重复的 `theme`/`style` 键）、backlog SR.50（设置名单漏了 `datum`，守卫是手抄的）与 SR.51（`compat-check` 对全字面量或带标签联合类型的误报，评审已复现）；BW21 由 RM-D146 定为也报。`main` 在 BW11 合并后的那次 push 上 WebKit 的两个 playground 启动用例超时一次，下一次全绿，记为 backlog SR.49。#1106 的其余部分（点高程与地形 BW15、DXF 场地导入 BW16）是设计稿卡，排在阶段 4 之后，没有动。
 - **issue 分诊：** #680 的两半都已发布（`lint --json` 的 `rule`、`lint --rules --json`），关闭；#681 → RM7.2、#682 → RM4.3（阶段 4，不变）；#684 → RM1.8，排进阶段 1b 空档；#405 → RM4.4（按触发，不变）；#344 → 阶段 5 的 RM3.3（等样本，不变）；#1106 → BW11、BW13，作者已答复拼写没有偏好、文件可作夹具（`../borrow-archify-section/README.md` §5），不必再等。
 
 **2026-11-28 一场：** 上下文治理一轮（计划在 `archlang-lab/plans/context-governance/README.md`，§8 是实施记录；archlang #1054–#1058）；#1061/#1062（Windows 临时路径的 8.3 短名让 Vite 读不了模块，main 的 Windows 腿因此红了一段，见 SR.31）；1.69.0 发布（RM-D99，`rulings.md` §6.44）。
