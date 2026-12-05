@@ -141,7 +141,7 @@ test.describe("one view switch (PG-D3)", () => {
       expect.stringMatching(/^\d+ example plans$/),
       "npm ↗",
       "GitHub ↗",
-      "ArchCanvas ↗",
+      "ArchCanvas, the AI architectural designer ↗",
     ]);
     // One behaviour per mark (audit U14): every link off the playground opens a new tab and says
     // so with ↗; the playground's own /examples/ stays in this tab, unmarked.

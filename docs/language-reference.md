@@ -105,7 +105,7 @@ scale denominator to land in plan millimetres:
 So a 3.5 mm room label is 3.5 mm of ink whether the building is 7 m or 100 m across;
 only how much building fits on the sheet changes.
 
-```arch
+```arch static
 plan "City Museum" {
   paper A1 landscape   # 841 x 594 mm
   scale 1:200          # operative: 3.5 mm labels land at 700 plan mm
@@ -124,7 +124,7 @@ Declare `paper` and **omit `scale`**, and the sheet picks the *finest* scale tha
 fits, from a fixed list — 1:50, 1:100, 1:200, 1:500. The chosen scale is stamped into the
 title block, the scale bar, and `describe()`:
 
-```arch
+```arch static
 plan "House" {
   paper A3        # no `scale` — auto-fit chooses one
 }

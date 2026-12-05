@@ -45,7 +45,7 @@ An L is one `room polygon` with only horizontal and vertical edges, and `walls f
 
 ## Structure
 
-```arch
+```arch static
 plan "Title" {
   units mm  # required-ish settings come first
   grid 50  # snap grid
@@ -66,7 +66,7 @@ plan "Title" {
 drawn size grows with the building. With `paper`, every annotation is a fixed number of
 millimetres ON THE SHEET × the scale denominator. Write `paper` and omit `scale` to auto-fit the
 finest of 1:50 / 1:100 / 1:200 / 1:500 that fits; declare both and a plan too big for the sheet
-warns `W_SCALE_OVERFLOW` (your scale is never silently overridden). `arch describe --json`
+warns `W_SCALE_OVERFLOW` (your scale is never silently overridden). `describe --json`
 reports the result as `sheet`. Big plan? `paper A1` + `dims auto all` is the professional default.
 
 ## Elements

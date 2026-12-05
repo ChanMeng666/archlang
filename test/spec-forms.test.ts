@@ -1664,12 +1664,24 @@ describe("spec.llm.md — the lead example and every fence", () => {
   });
 
   it("every ```arch fence on the page compiles with no error", () => {
-    const fences = archFences(specText());
-    expect(fences.length).toBe(2 + SPEC_EXAMPLES.length);
-    // The Structure fence is a skeleton with `…` placeholders, not a plan; every other fence compiles.
-    const plans = fences.filter((f) => !f.includes("# … elements and scripting …"));
-    expect(plans.length).toBe(fences.length - 1);
-    expect(plans.map((f) => errorsOf(f).map((d) => d.message))).toEqual(plans.map(() => []));
+    const doc = specText();
+    const fences = archFences(doc);
+    expect(fences.length).toBe(1 + SPEC_EXAMPLES.length);
+    // The Structure fence is a skeleton with `…` placeholders, not a plan, so it is `arch static`:
+    // the docs site publishes this page as /spec, where a plain `arch` fence becomes a live widget,
+    // and the skeleton rendered an empty plan there (W_EMPTY_PLAN). Every plain fence compiles.
+    expect(fences.some((f) => f.includes("# … elements and scripting …"))).toBe(false);
+    const lf = doc.replace(/\r\n/g, "\n");
+    const skeleton = lf.indexOf('\n```arch static\nplan "Title" {\n');
+    expect(skeleton, "the Structure skeleton is an `arch static` fence").toBeGreaterThan(0);
+    const placeholder = lf.indexOf("# … elements and scripting …", skeleton);
+    expect(placeholder).toBeGreaterThan(skeleton);
+    const close = lf.indexOf("\n```\n", skeleton + 1);
+    expect(placeholder, "the placeholder sits inside that fence").toBeLessThan(close);
+    // Static on the site, still concrete: its setting forms compile, with no error.
+    const body = lf.slice(lf.indexOf("\n", skeleton + 1) + 1, close);
+    expect(errorsOf(body).map((d) => d.message)).toEqual([]);
+    expect(fences.map((f) => errorsOf(f).map((d) => d.message))).toEqual(fences.map(() => []));
   });
 
   it("skills/archlang/SKILL.md leads with the same example, verbatim", () => {

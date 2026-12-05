@@ -119,7 +119,7 @@ const EXAMPLE_ROWS = [
     "hillside-villa",
     "Hillside Villa",
     "Showpiece",
-    "A two-storey villa with an attached garage on one A2 sheet — the whole language in a single plan.",
+    "A two-storey villa with an attached garage on one A1 sheet — the whole language in a single plan.",
   ],
   [
     "city-apartment",

@@ -228,9 +228,10 @@ export const STATEMENT_GRAMMAR: Record<string, string> = {
  *
  * Each entry is `<concrete form>   # <note>`, the same `\s{3,}#` convention the other two
  * tables use (so `clauseAtoms` reads them identically). The form is CONCRETE and
- * compilable rather than a placeholder grammar, because this block is rendered into an
- * ```arch fence that the docs site compiles live in the reader's browser; alternations
- * therefore live in the note, exactly as `north up   # up|down|…` already did.
+ * compilable rather than a placeholder grammar (`test/spec-forms.test.ts` compiles the block);
+ * alternations therefore live in the note, exactly as `north up   # up|down|…` already did.
+ * The block is an ```arch static fence: a skeleton with no element draws an empty plan, so
+ * the docs site's /spec page shows it highlighted rather than as a live widget.
  */
 export const SETTING_GRAMMAR: Record<string, string> = {
   units: "units mm   # required-ish settings come first",
@@ -780,7 +781,7 @@ An L is one \`room polygon\` with only horizontal and vertical edges, and \`wall
 
 ## Structure
 
-\`\`\`arch
+\`\`\`arch static
 plan "Title" {
 ${settingLines}
   # … elements and scripting …
@@ -792,7 +793,7 @@ ${settingLines}
 drawn size grows with the building. With \`paper\`, every annotation is a fixed number of
 millimetres ON THE SHEET × the scale denominator. Write \`paper\` and omit \`scale\` to auto-fit the
 finest of ${SCALE_LADDER.join(" / ")} that fits; declare both and a plan too big for the sheet
-warns \`W_SCALE_OVERFLOW\` (your scale is never silently overridden). \`arch describe --json\`
+warns \`W_SCALE_OVERFLOW\` (your scale is never silently overridden). \`describe --json\`
 reports the result as \`sheet\`. Big plan? \`paper A1\` + \`dims auto all\` is the professional default.
 
 ## Elements
