@@ -201,11 +201,15 @@
 }
 
 /* Lang label as a sheet TAB: a small raised tab, caps micro-label
-   ("ARCH" / "TS"). VitePress fades it out on hover to reveal the copy button. */
+   ("ARCH" / "TS"). VitePress fades it out on hover to reveal the copy button.
+   The tab lives in the fence's top padding, never over the code: the `pre` above the first
+   line is 20px tall, so the tab is 2 + 14 + 3 + 1 (border) = 20px, a fixed line-height rather
+   than the inherited 24px that made it 32px tall and laid it over the end of a long first line. */
 .vp-doc div[class*="language-"] > span.lang {
   top: 0;
   right: 0;
-  padding: 3px 10px 4px;
+  padding: 2px 10px 3px;
+  line-height: 14px;
   font-family: var(--font-display);
   font-variation-settings: "wdth" 85;
   font-weight: 600;
