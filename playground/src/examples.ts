@@ -251,7 +251,7 @@ const EXAMPLE_ROWS = [
     "ferry-terminal",
     "Ferry Terminal (2 levels)",
     "Public buildings",
-    "A two-storey ferry terminal: a pair of escalators rises through the concourse to the departures hall, which opens onto a timber viewing deck over a paved quayside loggia.",
+    "A two-storey ferry terminal: escalators rise through the concourse to a departures hall that opens onto a timber deck over a paved quayside loggia.",
   ],
   [
     "museum",
