@@ -4,7 +4,7 @@
 // from the one `example` name, so a card cannot show one plan and open another
 // (homepage-links.spec.ts decodes every link). Captions are plain words, at most 20
 // (test/docs-home-copy.test.ts). These are the repository's own plans: the archlang-showcase
-// repository's fan studies never appear here.
+// repository's plans appear on /showcase, not here.
 //
 // A card whose plan has a 3D preview in public/3d/manifest.json (ASSETS_3D, card X6) swaps its
 // drawing for the preview's poster on hover or focus of its link, and its "3D" badge toggles the

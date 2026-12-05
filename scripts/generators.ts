@@ -79,6 +79,10 @@ export const GENERATORS: readonly {
   { script: "gen:surface", artifacts: ["docs/agents/public-surface.md"] },
   // The module map: every source module's header summary, budget and importer count, from the tracked tree.
   { script: "gen:module-map", artifacts: ["docs/agents/module-map.md"] },
+  // The /showcase page, from the manifest `npm run sync:showcase` writes out of an archlang-showcase
+  // checkout (CI has none, so the sync is not a row; `test/showcase-sync.test.ts` holds the pictures
+  // and links to the manifest).
+  { script: "gen:showcase", artifacts: ["docs/showcase.md"] },
   // This table itself, as JSON for the local-gate hook's generated-file rule (it lists its own path).
   { script: "gen:generated-artifacts", artifacts: [GENERATED_ARTIFACTS_JSON] },
 ];

@@ -183,7 +183,7 @@ const PAGE_META = [
   [
     "/showcase",
     "Showcase: compiled floor plans",
-    "Floor plans compiled, not drawn: real buildings, original plans and fan studies, each a text file you can open in the playground and recompile in your browser.",
+    "Floor plans compiled, not drawn: historic buildings drawn after published plans, and original plans, each a text file you can open in the playground and recompile.",
   ],
   [
     "/cli",
