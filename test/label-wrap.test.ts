@@ -350,6 +350,9 @@ describe("room-name wrapping against the previous implementation", () => {
       // The showcase set (card SR2): four names wider on one line than their rooms, wrapped.
       'examples/showcase/courtyard-home.arch: "Boot room" → "Boot" / "room"',
       'examples/showcase/courtyard-home.arch: "Entry / gallery" → "Entry /" / "gallery"',
+      // Card SR2c: the ferry terminal's accessible WC, 3 m wide on each storey, wraps its name.
+      'examples/showcase/ferry-terminal.arch: "Accessible WC" → "Accessible" / "WC"',
+      'examples/showcase/ferry-terminal.arch: "Accessible WC" → "Accessible" / "WC"',
       'examples/showcase/health-centre.arch: "Accessible WC / shower" → "Accessible" / "WC / shower"',
       'examples/showcase/health-centre.arch: "Accessible WC" → "Accessible" / "WC"',
       // The label-crowding witness, crowded on purpose; each name is wider on one line than its room

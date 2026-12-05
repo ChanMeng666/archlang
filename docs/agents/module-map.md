@@ -169,7 +169,7 @@ Totals: 441 modules in 34 directories.
 | `embed.ts` | 156 | 0 | Chrome-less embed page. Renders an ArchLang plan from the URL hash — the same `#z=` share codec the main playground writes — so a floor plan can be dropped into any blog / Confluence / GitHub-Pages via a single <iframe>. Client-side only… | none |
 | `error-card.ts` | 9 | 1 | The error card the embed shows for a plan that is broken on first load (embed.ts), behind one dynamic import, so the embed path does not carry the card's renderer and the catalogue's fix column it prints (card 3.19, `embedPathBudget` in… | none |
 | `escape.ts` | 7 | 11 | Minimal HTML-escaping for the innerHTML the playground panels build by hand. | none |
-| `examples.ts` | 538 | 5 | Playground example plans. | none |
+| `examples.ts` | 544 | 5 | Playground example plans. | none |
 | `facts-strip.ts` | 27 | 1 | The facts line under the drawing: one plain sentence of how much source drew how much plan, "57 lines of ArchLang → 3 rooms · 45.05 m² (net)", computed from the source and describe()'s totals of the storey on screen (room-facts.ts… | none |
 | `gallery.ts` | 299 | 1 | The plan gallery (ruling PG-D2): the header's one way to choose a plan. A disclosure (`<details id="gallery">`) whose summary names the plan on screen (`▦ Furnished Flat ▾`) and whose panel is a grid of thumbnail cards, grouped as… | none |
 | `glb-export.ts` | 35 | 3 | Share → Export → GLB (public-surfaces card X5; in the Share menu since card PG4): its own chunk, loaded on the first click (actions.ts imports it dynamically, beside plan3d.ts), so glTF-Transform never reaches the startup chunks or the 3D… | none |

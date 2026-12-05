@@ -248,6 +248,12 @@ const EXAMPLE_ROWS = [
     "A two-storey corner library round a double-height circular reading room ringed by eight columns that carry the gallery above.",
   ],
   [
+    "ferry-terminal",
+    "Ferry Terminal (2 levels)",
+    "Public buildings",
+    "A two-storey ferry terminal: escalators rise through the concourse to a departures hall that opens onto a timber deck over a paved quayside loggia.",
+  ],
+  [
     "museum",
     "Museum (A1 sheet)",
     "Public buildings",

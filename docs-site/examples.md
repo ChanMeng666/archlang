@@ -27,7 +27,7 @@ line of its source, because a theme changes inks, fills and hatches, never geome
 
 ## The showcase set
 
-Fourteen plans drawn for these pages, in
+Fifteen plans drawn for these pages, in
 [`examples/showcase/`](https://github.com/chanmeng666/archlang/tree/main/examples/showcase).
 Between them they use nearly every word the language has (its elements, furniture and fixture
 families, door, window and ground kinds, fence styles, materials and themes), and each one passes
@@ -107,6 +107,17 @@ _A community health centre whose eight consulting rooms are one component placed
 _A two-storey public library round a double-height reading drum ringed by columns._
 
 <ArchLive :src="EXAMPLES['library-pavilion']" page="library-pavilion" :rows="20" />
+
+### Ferry Terminal
+
+_A two-storey ferry terminal whose concourse rises to the departures hall on a pair of escalators._
+
+The ground storey is 5 m floor to floor, so each escalator is 13.6 m long. Along the quay a
+paved loggia runs under a timber viewing deck, and the edge of the deck is a glass
+balustrade, a wall drawn plain, with no hatch. An open stair at the deck's west end leads
+down to the quay. The widget shows page 1, the ground floor.
+
+<ArchLive :src="EXAMPLES['ferry-terminal']" page="ferry-terminal" :rows="20" />
 
 ### Row Houses
 

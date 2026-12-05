@@ -77,6 +77,7 @@ const TWINS: [string, string][] = [
     "75416cfc23c449ac6e8ca46b3dc247f86ec291bfa0c4870087a7cf1c2076c75a", // SR7.73: lounger drawn along its length (was 2cfbe1a9)
     "examples/showcase/drafting-sheets.theme-override.arch",
   ],
+  ["340bf631ba729170269cd091773c23f06b764921558dcdc0df5a6d7d085bdc5d", "examples/showcase/ferry-terminal.arch"], // SR2c: new showcase file, measured on this tree; re-measured after review round 1 (quay stair, core doors, balustrade a partition, legend word)
   ["dab3bd115d890700733c25b4a29855e80afde567232250f54f22a6eeef3c1269", "examples/showcase/garden-courtyard.arch"],
   ["3ba5f864c79faacd5b879183a25f6c341fd8f9b42f3716f31454897f0c3bb944", "examples/showcase/renovation.arch"],
 ];
