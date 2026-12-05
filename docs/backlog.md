@@ -3098,17 +3098,20 @@ After #1164 merges. **Done when:** `datum` is in `PLAN_SETTING_KEYWORDS` (what m
 by one table (start word plus display name) that both guards read, or a planted pre-switch read is shown to
 turn both guards red.
 
-### SR.51 · `compat-check` flags an all-literal union gaining or losing `| undefined` as a break — `todo`
+### SR.51 · `compat-check` flags a literal or tagged union gaining or losing `| undefined` as a break — `todo`
 
 Reproduced in review of #1165 with the unmodified `scripts/compat-check.mjs` (`typeSurface` +
 `compareTypeSurfaces`) on two small `.d.ts` files: an input `mode: "a" | "b"` becoming `"a" | "b" | undefined`
 (and a member `street: "N" | "S"` likewise) is reported as a "narrowed input type"; `number` or
-`string | number` gaining `| undefined` is not. Cause: `enumDiff`'s `rest(...) || "never"` feeds
-`compatible("never", "undefined", "input")`, and `subsumes` does not treat `never` as contained in every
-type, so only all-literal (enum-like) unions take the path. The mirror case, an output literal union losing
+`string | number` gaining `| undefined` is not. A tagged union of objects does the same (`{ type: "sq"; n: number }
+| { type: "circ" }` as an input gaining `| undefined`). Cause: `enumDiff` and `variantDiff` both build
+`rest … || "never"` and feed `compatible("never", "undefined", "input")`, and `subsumes` does not treat `never` as
+contained in every type, so all-literal (enum-like) unions and tagged unions of objects take the path; a plain
+union such as `string | number` does not. The mirror case, an output literal union losing
 `| undefined` reported as a "widened output type", has the same cause. First reported by the BW19 executor,
 whose one-line probe (`if (sub === "never") return true;` in `subsumes`) cleared it. **Done when:** a test in
-`test/release-compat.test.ts` reproduces both false positives and the fix turns them green, with cases proving
+`test/release-compat.test.ts` reproduces the false positives (a literal union and a tagged union gaining
+`| undefined` as input, and the output mirror) and the fix turns them green, with cases proving
 the two real breaks (an input losing `undefined`, an output gaining it) are still flagged.
 
 ## Test-programme findings (promo-credit programme, 2026-11-16)

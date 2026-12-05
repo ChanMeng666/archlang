@@ -146,7 +146,7 @@ spec 第 54 行补上方位角写法与 `northQuarterTurns` 的取整规则（�
 第二个 `datum` 静默取代第一个，`height`、`north`、`grid`、`paper` 以及 `site` 块里重复的字段也一样（BW11 评审用 CLI 逐个核过）；`datum level 9` 后面再写 `datum level 0` 什么都不报。`E_SITE_DUP` 的理由（静默保留最后一个会藏住作者的错）对这些设置同样成立。范围、诊断目录与门禁按 RM-D145。
 
 **BW21 · 同一个 `theme { }` 或 `style` 块里重复的键** — `todo`（RM-D146）· 0.5 日 · opus · 在 BW20（#1164）合并之后
-BW20 的评审发现：同一块里重复的键一字不报（`theme { wall: "#111111" wall: "#222222" }`、`style wall { stroke: … stroke: … }`，后写的生效），而 BW20 之后 `title { project "A" project "B" }` 会报 `W_SETTING_REPEATED`。RM-D146（`../product-roadmap/rulings.md` §6.57，同一委托）定为也报：同一块里重复的键报 `W_SETTING_REPEATED`（不新开代码，后写的照旧生效）；两个块之间的合并照旧不报。要改的地方：`src/ast.ts` 里 `REPEATED_SETTING_SLOTS` 的说明（今天写着"会合并的键表"不在名单里）；`test/tables/setting-repeats.ts` 里 `theme`/`style` 的 `notRepeat` 行；`style <kind> { <prop> }` 的槽位在这个导出、被测试钉住的封闭名单里怎么命名。门禁同 BW20：没有这种重复的图字节不变，语料里有的逐个列出。
+BW20 的评审发现：同一块里重复的键一字不报（`theme { wall: "#111111" wall: "#222222" }`、`style wall { stroke: … stroke: … }`，后写的生效），而 BW20 之后 `title { project "A" project "B" }` 会报 `W_SETTING_REPEATED`。RM-D146（`../product-roadmap/rulings.md` §6.57，同一委托）定为也报：同一块里重复的键报 `W_SETTING_REPEATED`（不新开代码，后写的照旧生效）；两个块之间的合并照旧不报。要改的地方：`src/ast.ts` 里 `REPEATED_SETTING_SLOTS` 的说明（今天写着"会合并的键表"不在名单里）；`test/tables/setting-repeats.ts` 里加同一块重复键的行（`theme`/`style` 已有的 `notRepeat` 行测的是两个块之间的合并，照旧保留）；`style <kind> { <prop> }` 的槽位在这个导出、被测试钉住的封闭名单里怎么命名。门禁同 BW20：没有这种重复的图字节不变，语料里有的逐个列出。
 
 **BW14 · 剖面车道重新排期的建议** — 0 日（只写建议）
 DS12（Scene3D 补缺）→ RM6.1b（3D 读 slab）→ DS13（Band Envelope `archlang3d section`）→ DS15（楼梯进剖面）。这条车道在等"有没有人要剖面"的证据。archlang-section 加 #1106 就是证据：真实用户，真实房子，跑了一个月。验收夹具用 `haus_winders.arch`（作者已同意，见 §5 Q3 之后的答复）。排期由所有者定。
