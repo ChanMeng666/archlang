@@ -31,6 +31,7 @@ import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { b64urlToBytes, srcFromHash } from "../playground/src/share.js";
+import { planCellProblems, planPictures } from "./helpers/readme-plan-cells.js";
 
 /**
  * Hand-written docs that may carry a permalink. Generated pages are excluded: the docs-site
@@ -124,26 +125,36 @@ describe("playground permalinks stay in sync with examples/", () => {
 
   // Card SR4c: decoding to SOME example is not enough for a README plan cell. A cell whose link was
   // pasted from its neighbour would show one plan and open another, and the case above would pass.
-  // So each cell's link must decode to the very plan its image is compiled from. (The 3D cells,
+  // So each plan picture, written as HTML (attributes in any order) or as Markdown, must sit in a
+  // link that opens the very plan it shows (test/helpers/readme-plan-cells.ts). (The 3D cells,
   // which link `&3d` round a poster, are held the same way in test/readme-3d.test.ts.)
-  it("each README plan cell's permalink opens the plan its image shows", () => {
-    const readme = readFileSync("README.md", "utf8").replace(/\r\n/g, "\n");
-    const images = [...readme.matchAll(/<img src="\.\/examples\/(?:showcase\/)?[a-z0-9-]+\.svg"/g)];
-    const cells = [
-      ...readme.matchAll(
-        /<a href="https:\/\/playground\.archlang\.uk\/#z=([A-Za-z0-9_-]+)"><img src="\.\/(examples\/(?:showcase\/)?([a-z0-9-]+))\.svg"/g,
-      ),
-    ];
-    expect(cells.length, "the README has plan cells").toBeGreaterThan(0);
-    // Every plan image is the image of such a cell: none sits outside a link, or under a 3D link.
-    expect(cells.length, "every README plan image is wrapped in its own playground link").toBe(images.length);
-    for (const [, hash, path, name] of cells) {
-      const source = readFileSync(`${path}.arch`, "utf8").replace(/\r\n/g, "\n");
-      expect(
-        decode(hash!).replace(/\r\n/g, "\n") === source,
-        `README: the cell showing ${name} opens another plan`,
-      ).toBe(true);
-    }
+  const sourceOf = (path: string) => readFileSync(`${path}.arch`, "utf8");
+
+  it("each README plan picture opens the plan it shows", () => {
+    const readme = readFileSync("README.md", "utf8");
+    expect(planPictures(readme).length, "the README has plan cells").toBeGreaterThan(0);
+    expect(planCellProblems(readme, sourceOf, decode)).toEqual([]);
+  });
+
+  it("the cell guard sees a swapped link, attributes in another order and Markdown images", () => {
+    const pictures = planPictures(readFileSync("README.md", "utf8"));
+    const [a, b] = pictures;
+    expect(a !== undefined && b !== undefined && a.name !== b.name, "two cells of different plans").toBe(true);
+    const planted = [
+      // b's link round a's picture, `width` before `src`.
+      `<a href="${b!.href}"><img width="100%" src="${a!.src}" alt="x" /></a>`,
+      // A link that is not a playground permalink, single quotes.
+      `<a href="https://example.com/"><img src='${a!.src}'></a>`,
+      // A Markdown image in b's link, and one in no link.
+      `[![x](${a!.src})](${b!.href})`,
+      `![x](${a!.src})`,
+    ].join("\n\n");
+    expect(planCellProblems(planted, sourceOf, decode)).toEqual([
+      `html image ${a!.src} opens another plan than ${a!.name}`,
+      `html image ${a!.src} links https://example.com/, not a playground #z= permalink`,
+      `markdown image ${a!.src} opens another plan than ${a!.name}`,
+      `markdown image ${a!.src} has no link round it`,
+    ]);
   });
 
   // `skipIf`, not an early `return`: the early return made this case report as a PASS on

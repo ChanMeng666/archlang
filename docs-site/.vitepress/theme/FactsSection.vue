@@ -20,7 +20,7 @@ const SRC: string = EXAMPLES[PLAN];
 // source that produced BOTH. One name (PLAN) drives the drawing, the facts and the link.
 const PLAN_LINK: string = EXAMPLE_LINKS[PLAN];
 
-// The drawing alone (`drawingOnly`, ruling SR-D6, card SR4c): the room schedule beside it is the
+// The drawing alone (`drawingOnly`, card SR4c): the room schedule beside it is the
 // band's table, so the sheet's own title block and tables are left off the inlined drawing.
 const svg = compile(SRC, { noCache: true, drawingOnly: true }).svg;
 // NB no `noCache` here: `describe()` takes `DescribeOptions` (plugins/world/tolerance)

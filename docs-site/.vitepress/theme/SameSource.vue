@@ -13,13 +13,13 @@
 // The video carries no `poster` attribute, because a browser fetches that eagerly. A video that
 // cannot play (no decoder, a failed load) leaves the poster in place with a link to the MP4.
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { EXAMPLE_DRAWINGS } from "./examples-data.js";
+import { HOME_DRAWINGS } from "./home-data.js";
 import { ASSETS_3D, HOME_3D_PLAN, PREVIEW } from "./three-d-data.js";
 
 const PLAN = ASSETS_3D.find((a) => a.name === HOME_3D_PLAN)!;
-// The plan's drawing alone (`compile(…, { drawingOnly: true })`, ruling SR-D6, card SR4c), beside
-// its 3D preview, as the 3D preview's own plan image is: no title block or tables round it.
-const DRAWING = EXAMPLE_DRAWINGS[PLAN.name];
+// The plan's drawing alone (`compile(…, { drawingOnly: true })`, card SR4c) beside its 3D preview:
+// no title block or tables round it. sync-docs.mjs writes it for HOME_3D_PLAN.
+const DRAWING = HOME_DRAWINGS[PLAN.name];
 // sync-docs refuses a home plan without a replay, so the band always has one.
 const VIDEO = PLAN.video!;
 

@@ -4,7 +4,7 @@
 // makes from HOME_PROOFS on every build, all on the showcase set (examples/showcase/, card SR4): a
 // describe() of one plan, an impact() of one changed number, and a lint() of a bedroom with its
 // window taken out (the highlight on the flagged room is added by the site). No figure is typed here.
-// Every picture is the plan's drawing alone (`drawingOnly`, ruling SR-D6, card SR4c); each pair is
+// Every picture is the plan's drawing alone (`drawingOnly`, card SR4c); each pair is
 // framed on one window, so its two drawings are at one scale.
 import { HOME } from "./home-data.js";
 

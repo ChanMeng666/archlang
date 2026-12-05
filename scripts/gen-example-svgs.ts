@@ -65,8 +65,7 @@ export const README_SVGS = [
   "materials",
   "furnished-flat",
   // The showcase set (examples/showcase/, ruling SR-D2), which the README shows since card SR4;
-  // each one's SVG is committed beside its source, in examples/showcase/, and is the plan's
-  // drawing alone ({@link isDrawingAlone}).
+  // each one's SVG is committed beside its source, in examples/showcase/.
   "riverside-house",
   "city-apartment",
   "courtyard-home",
@@ -107,27 +106,13 @@ export function svgPath(name: string): string {
   return `${exampleDir(name)}/${name}.svg`;
 }
 
-/**
- * Whether the committed SVG of `name` is the plan's DRAWING ALONE, `compile(…, { drawingOnly: true })`:
- * true for every plan of the showcase set. The README shows them in cells half a column wide, and
- * on the full A3 sheet the plan was a small part of the picture, the rest title block and tables.
- * The drawing alone keeps the walls, rooms, fixtures, labels, dimensions, scale bar and north
- * arrow, and leaves off the sheet round them (ruling SR-D6, card SR4c). A top-level example's SVG
- * stays the whole of what `arch compile` writes; the docs site serves every plan's full sheet at
- * `/examples/<name>.svg`.
- */
-export function isDrawingAlone(name: string): boolean {
-  return exampleDir(name) === "examples/showcase";
-}
-
 /** Repo-relative path of the `.arch` source for an example name. */
 export function archPath(name: string): string {
   return `${exampleDir(name)}/${name}.arch`;
 }
 
 /**
- * Render one example's source to the SVG bytes committed at {@link svgPath}: the whole
- * compile, or for a showcase plan its drawing alone ({@link isDrawingAlone}).
+ * Render one example's source to the SVG bytes committed at {@link svgPath}.
  *
  * No World is passed — every listed example is import-free by construction, so this
  * cannot reach the filesystem. For a multi-storey plan `compile()` already returns the
@@ -138,9 +123,7 @@ export function archPath(name: string): string {
  * silently committed as a red error card.
  */
 export function renderExampleSvg(name: string, source: string, view?: ViewName): string {
-  // A showcase plan's plan view is its drawing alone (isDrawingAlone); a view keeps its own render.
-  const drawingOnly = !view && isDrawingAlone(name);
-  const result = compile(source, { noCache: true, ...(view ? { view } : {}), ...(drawingOnly ? { drawingOnly } : {}) });
+  const result = compile(source, { noCache: true, ...(view ? { view } : {}) });
   if (result.errors.length > 0) {
     // `errors` is the message/line/col projection; the catalogued `E_*` code lives on the
     // parallel `diagnostics` entries, so report from those and fall back to `errors`.
