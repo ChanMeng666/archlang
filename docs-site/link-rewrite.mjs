@@ -210,8 +210,13 @@ export function headingIds(markdown, slug = slugify) {
  * A `#fragment` written for GitHub, re-spelled as the VitePress heading id of the same heading in
  * `heads` (the target page's `headingIds`). A fragment that is already a VitePress id stays; one that
  * matches no heading falls back to VitePress's slug of the fragment text.
+ *
+ * `githubFirst` reads the fragment as a GitHub anchor before a VitePress id. A same-page link is
+ * one: the canonical file is read on GitHub, and its guard holds every same-page fragment to a
+ * GitHub anchor, so where one heading's VitePress id is another's GitHub anchor (`## V12`, whose id
+ * is `v12`, and `## v1.2`, whose GitHub anchor is `v12`), the site lands where GitHub does.
  */
-function siteFrag(frag, heads) {
+function siteFrag(frag, heads, githubFirst = false) {
   if (frag.length < 2) return frag;
   let raw = frag.slice(1);
   try {
@@ -220,8 +225,9 @@ function siteFrag(frag, heads) {
     // keep the raw text
   }
   if (heads) {
-    if (heads.some((h) => h.vp === raw)) return `#${raw}`;
     const hit = heads.find((h) => h.gh === raw.toLowerCase());
+    if (githubFirst && hit) return `#${hit.vp}`;
+    if (heads.some((h) => h.vp === raw)) return `#${raw}`;
     if (hit) return `#${hit.vp}`;
     // A hand-typed anchor that only differs in punctuation (`v1-29` for GitHub's `v129`, one dash where
     // the heading has an em dash): accept it when exactly one heading is that text.
@@ -274,7 +280,7 @@ export function rewriteLinks(markdown, srcPath, ctx) {
     // GitHub renders it (`#e_acc_placement` on error-codes.md); the site copy carries the page's own
     // VitePress id (`#e-acc-placement`), exactly as a link to another page does.
     if (url.startsWith("#")) {
-      const out = siteFrag(url, headsOf(srcPath));
+      const out = siteFrag(url, headsOf(srcPath), true);
       return (angled ? `<${out}>` : out) + (m[2] ?? "");
     }
     // `path?query#fragment`: the query is carried through, between the new path and the fragment.
