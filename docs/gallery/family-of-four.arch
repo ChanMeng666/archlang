@@ -51,7 +51,7 @@ plan "A home for a family of four" {
   # The cook's kitchen: a long run on the top wall, the sink under the window,
   # an island facing the living room and a table for six.
   furniture fridge against kitchen.top offset 400
-  furniture pantry against kitchen.top offset 1000
+  furniture counter against kitchen.top offset 1000 size 600x600
   furniture counter against kitchen.top offset 1600 size 600x600
   furniture kitchen_sink against kitchen.top offset 2600
   furniture counter against kitchen.top offset 3300 size 600x600
