@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-603 test files in `test/`, 309 `src` modules, 115 modules no test imports.
+604 test files in `test/`, 309 `src` modules, 115 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -216,6 +216,7 @@ The first sentence of each file's header comment.
 - `test/access-graph.test.ts` — door access graph.
 - `test/access-policy.test.ts` — one access policy: every surface agrees on reachability; one access policy across storeys: a shaft relays only from a reachable room.
 - `test/accessible-svg.test.ts` — Cases: default output carries no accessibility metadata (byte-identical); accessible:true emits <title>, <desc>, role and aria-labelledby; the <desc> text is ex…
+- `test/adr-public-copy.test.ts` — The published ADRs carry no private-repo path, no PR or issue number and no internal card id.
 - `test/af9-byte-identity.test.ts` — Card AF9 (moves and skeletons for refused openings and blocked doorways): the byte-identity law.
 - `test/af9-fixes.test.ts` — Card AF9 (phase A, ruling RM-D70): moves and skeletons for refused relational openings and blocked doorways (`docs/plans/ai-first-language/af9-design.md`).
 - `test/agent-docs-gate.test.ts` — agent docs name no blocked command.
