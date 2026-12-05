@@ -14,6 +14,21 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-05
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.71.0`**: `datum level <n>` and
+  `site { … ground <mm> }` are new statements (the grammar highlights `datum` and `ground`), a
+  `site` block may leave out its `street`, and `legend all` keeps the full legend now that a plain
+  `legend` lists only what the drawing needs explained. The Problems panel can show the new codes
+  `E_DATUM_LEVEL`, `E_GROUND_RANGE` and `W_SETTING_REPEATED` (a setting written twice); the new
+  lint warning `W_SEAT_DRAWN_TWICE` is `archlang lint`'s, which the extension does not run. In the
+  plans an ` ```arch ` fence draws in the Markdown preview, a `status new` wall is drawn solid, a
+  floor or ground pattern stops short of the text on it, `dims auto` dimensions the building rather
+  than the site, and a multi-storey plan draws its lot line only on the storeys with ground. The
+  README shows the showcase's `city-apartment` and `riverside-house`.
+
 ## [0.56.4] - 2026-12-03
 
 ### Changed
