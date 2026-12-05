@@ -107,6 +107,8 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     );
     // The hero sync-docs chose: its brief quoted line by line, its model named, its source and link.
     expect(md).toContain(`The brief below was given to ${HERO.model}`);
+    // The plan is credited to the model and to `archlang finish`, which completed it (SR4b).
+    expect(md).toContain(`written by ${HERO.model}, then completed with \`archlang finish\``);
     expect(md).toContain(HERO.brief.replace(/^/gm, "> "));
     expect(md).toContain(HERO.source.trimEnd());
     expect(md).toContain(`[Open this plan in the Playground](${HERO.link})`);

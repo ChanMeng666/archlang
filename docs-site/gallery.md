@@ -1,15 +1,21 @@
-# Floor plans written by AI agents
+# Floor plans written by an AI agent
 
-Eleven floor plans. Each was written by an AI agent from the one-paragraph brief shown above it.
+Eleven floor plans, each written by one AI agent from the one-paragraph brief shown above it,
+then completed with `archlang finish`, which furnished the rooms the agent left empty and added
+the sheet (paper, scale, dimensions, title block, room schedule, legend).
 
 Read this before you read the drawings:
 
-- **These are examples, not a benchmark.** All eleven plans were written by one model, Claude
-  Opus 5.5, one plan per brief. Each is the one plan the agent wrote for its brief, not the best
-  of several tries, and the page compares nothing.
+- **These are examples, not a benchmark.** All eleven plans were written by one model,
+  Claude Opus 5.5, one plan per brief. Each is the one plan the agent wrote for its brief, not
+  the best of several tries, and the page compares nothing.
 - **How each plan was made.** The agent was asked to design each plan from its brief alone,
   without opening the earlier plans for these briefs or copying from the repository's
-  `examples/` folder. One agent session wrote all eleven, one after another. It was told to
+  `examples/` folder. Before it started, the same session copied the earlier plans and rendered
+  them for a before-and-after comparison (and rendered the two-storey plan's upper floor
+  mid-session); the instruction was not to open them while writing, and
+  the line check below is what can be verified. One agent session wrote all eleven, one after
+  another. It was told to
   follow the repository's authoring guide (`skills/archlang/SKILL.md` and `spec.llm.md`), to
   repeat compile, `archlang describe`, `archlang validate --strict` and `archlang lint` until the
   plan was clean, and then to run `archlang finish` once. No room, door, window, opening or furniture

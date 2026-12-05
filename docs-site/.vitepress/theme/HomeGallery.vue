@@ -52,7 +52,7 @@ const PLANS: ReadonlyArray<{ example: ExampleName; caption: string }> = [
       <h2 id="home-gallery-title" class="home-gallery__title">Plans written in ArchLang</h2>
       <p class="home-gallery__note">
         Selected examples, not a benchmark. Every one is a text file in the repository;
-        <a href="/examples">all the examples</a> · <a href="/gallery">plans written by AI agents</a>.
+        <a href="/examples">all the examples</a> · <a href="/gallery">plans written by an AI agent</a>.
       </p>
       <ul class="home-gallery__grid">
         <li v-for="p in PLANS" :key="p.example" class="home-gallery__item">

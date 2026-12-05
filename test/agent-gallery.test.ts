@@ -47,8 +47,9 @@ describe("the stored gallery", () => {
   it("names a title, a model and a non-empty brief for every entry", () => {
     for (const e of entries) {
       expect(e.title.trim(), `${e.id}: title`).not.toBe("");
-      // The family, with the model's version when it is known (`Claude Opus 5.5`).
-      expect(e.model, `${e.id}: model`).toMatch(/^Claude (Haiku|Sonnet|Opus|Fable)( \d+(\.\d+)*)?$/);
+      // The family and the model's version (`Claude Opus 5.5`): a label without a version cannot
+      // say which model wrote the plan.
+      expect(e.model, `${e.id}: model`).toMatch(/^Claude (Haiku|Sonnet|Opus|Fable) \d+(\.\d+)*$/);
       expect(readFileSync(join(DIR, `${e.id}.brief.txt`), "utf8").trim(), `${e.id}: brief`).not.toBe("");
     }
   });
@@ -80,6 +81,16 @@ describe("the gallery page shows exactly the stored plans", () => {
     // No entry written outside that shape (a second widget, a hand-pasted fence).
     expect(page.match(/<AgentPlan\b/g)).toHaveLength(entries.length);
     expect(page).not.toMatch(/^```arch/m);
+  });
+
+  it("says one model wrote every plan only while gallery.json names one model", () => {
+    // The page's "All eleven plans were written by one model, <model>" is read off gallery.json:
+    // a second model, or a renamed one, fails here until the sentence is rewritten.
+    const models = [...new Set(entries.map((e) => e.model))];
+    expect(models, "gallery.json names more than one model; the page says one").toHaveLength(1);
+    const prose = page.replace(/\s+/g, " ");
+    expect(prose).toContain(`All eleven plans were written by one model, ${models[0]}, one plan per brief.`);
+    expect(entries, "the page says eleven").toHaveLength(11);
   });
 
   it("is built from docs/gallery by sync-docs, whose outputs git ignores", () => {
