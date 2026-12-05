@@ -1,7 +1,7 @@
 # 29. Furniture relations: `facing`, `against <room>.<edge>`, `clear front|sides`
 
-- **Status:** Accepted (plan-soundness card PS3.7, `docs/plans/plan-soundness/README.md`). Proposed
-  until the PR that builds it merged; accepted 2026-10-24, recorded after PR #228 shipped it
+- **Status:** Accepted (plan-soundness programme, `docs/plans/plan-soundness/README.md`). Proposed
+  until the PR that builds it merged; accepted 2026-10-24, recorded after that PR shipped it
   (merged 2026-10-23)
 - **Date:** 2026-10
 - **Relates to:** [ADR 0017](0017-fixture-semantics-three-flags.md) (amended: a stated `facing`
@@ -18,7 +18,7 @@
 
 ## Context
 
-The first-contact audit (`archlang-lab/plans/plan-soundness/audits/2026-10-18-first-contact.md`) gave six
+The first-contact audit (internal planning notes) gave six
 cold AI-written plans to the compiler. None held a single `rotate` clause; 27 of the 51 chairs at
 a table faced away from it, all 3 sofas with a TV faced elsewhere, and a reception desk faced away
 from the entrance. Lint said nothing, because nothing in the source said what the piece was for.
@@ -27,7 +27,7 @@ depth axis, which draws a one-seat sofa two metres deep.
 
 ADR 0017 decided that seating is arranged, not installed, so the compiler must not derive a turn
 for a sofa or a chair: it "would assert a fact the plan never stated". The research behind this
-card (`archlang-lab/plans/plan-soundness/research/2026-10-18-furniture-and-multistorey.md` §A) found that
+card (internal planning notes) found that
 every comparable system gives a piece a canonical front and derives its turn from a relation to a
 target, and that the LLM-era systems (Holodeck, LayoutVLM, I-Design, Infinigen) all make facing a
 soft cost or a search. ArchLang's turn set has four members, so the relation can be closed form.
@@ -164,7 +164,7 @@ The re-measure the card asked for: over the 11 wardrobes in `examples/`, the cle
 `tiny-house` (to a wall), 450 mm on `furnished-flat` (to a vanity), and 800 mm or more on the other
 eight. A default of 600 mm would warn on three shipped plans, two of which cannot be rearranged in
 their rooms, which is the measurement that kept `clearanceMm` off `wardrobe` in the first place.
-PS2.11's "front of a wardrobe at least 600 mm" is therefore met by the declaration, not a default.
+The plan's "front of a wardrobe at least 600 mm" is therefore met by the declaration, not a default.
 
 A value must be positive and within `MODEL_RANGE_MM` (`E_FURN_CLEAR`). It changes no geometry: a
 plan with `clear` draws exactly what the plan without it draws.
@@ -191,7 +191,7 @@ swing that touches the strip at a point or along a line (a leaf end on the strip
 corner on the face) leaves it clear. For a swing that is decided on the same candidate points:
 the intersection is convex, so it has area exactly when three of them are not collinear.
 
-*Amended 2026-10-23 (PR #228, red team round 1):* the catalogue's `clearanceMm` is a **floor**. A
+*Amended 2026-10-23 (red team round 1):* the catalogue's `clearanceMm` is a **floor**. A
 piece whose declared `clear front` is at least its catalogue clearance is judged by
 `W_FURN_CLEAR_FRONT` alone (the author's number replaces the catalogue's). A shallower
 declaration cannot silence `W_FURN_CLEARANCE`: both are measured, and both can warn. Every
@@ -219,7 +219,7 @@ resolved `rotate`.
 |---|---|---|
 | `W_FURN_CLEAR_FRONT` | a declared `clear front` measures short | on (declared only) |
 | `W_FURN_CLEAR_SIDES` | a declared `clear sides` measures short on either side | on (declared only) |
-| `W_SEAT_FACING_AWAY` | undeclared (PS2.11): a seat with a table or desk within 600 mm whose front ray enters no table or desk within 600 mm | on |
+| `W_SEAT_FACING_AWAY` | undeclared: a seat with a table or desk within 600 mm whose front ray enters no table or desk within 600 mm | on |
 
 Messages name things as a person would ("The wardrobe in Bedroom 2 needs 600 mm clear in front;
 the bed leaves 100 mm") and never an id; ids are in the hints.

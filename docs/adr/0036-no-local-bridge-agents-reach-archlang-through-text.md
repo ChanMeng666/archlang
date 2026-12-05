@@ -154,10 +154,9 @@ its own design, not part of this record.
 - `packages/mcp/capabilities.md` says "`dxf`: no dependency, CLI only", "`pdf`: needs the optional
   `pdfkit`, CLI only" and "`dxf`, `pdf` come only from the CLI, not from `compile`". That text is
   generated (`packages/mcp/scripts/gen-capabilities.ts` adds ", CLI only" to every export format that
-  is not in `compile`'s enum). It first appeared on 2026-11-11, in commit `9d0190d5`, pull request
-  #703 (card RM5.1). It describes the state; it gives no reason.
+  is not in `compile`'s enum). It first appeared on 2026-11-11, in commit `9d0190d5`. It describes the state; it gives no reason.
 - `compile` began with `["svg", "txt"]` (commit `a4003e88`, 2026-07-11) and gained `json` and `png`
-  on 2026-10-13 (commit `6f69b35d`, pull request #170, card B2). `dxf` and `pdf` were never added.
+  on 2026-10-13 (commit `6f69b35d`). `dxf` and `pdf` were never added.
 - **No recorded reason was found for leaving DXF out.** The search covered ADRs 0009, 0012, 0015,
   0019, 0026 and 0034, `docs/plans/`, `docs/backlog.md`, the history of `packages/mcp` and
   `packages/mcp-worker`, and pull requests and issues. Only `png` has a recorded reason (ADR 0026,
@@ -297,12 +296,12 @@ its path (ADR 0026, `docs-site/privacy.md`); a playground link does not.
 The sections above are the proposal as first written and are not rewritten. This addendum records what
 happened to decision 4 afterwards.
 
-- **Authority.** The owner said in chat on 2026-11-30: 请你帮我做出最佳决策，然后记录下来，本次对话不做具体的开发，仅做开发规划。
-  (A gloss, not a translation she gave: make the best decision for me and record it; this conversation does
-  no concrete development, only development planning.)
+- **Authority.** On 2026-11-30 the owner ruled that the coordinating session should make the best
+  decision for her and record it, and that the conversation would do no concrete development, only
+  development planning.
   Under that delegation the coordinating Claude session took the two decisions below, for this one
   occasion. They are the coordinator's, not the owner's, and she can overrule either in one sentence.
-  They are rulings RM-D117 and RM-D118 (`docs/plans/product-roadmap/rulings.md` § 6.49). The full plan,
+  They are recorded in `docs/plans/product-roadmap/rulings.md` § 6.49. The full plan,
   the acceptance checklist, the sweep and the wording are in `docs/plans/hosted-export.md`.
 - **HX.1, build a hosted DXF download URL.** `GET /dxf/<payload>` on the hosted server, modelled on
   `/svg/<payload>`, DXF only, answering a file download. Of the options weighed above it takes the
