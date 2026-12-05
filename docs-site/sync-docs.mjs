@@ -588,11 +588,21 @@ const home = {};
 const homeDrawings = {};
 /** @type {Map<string, string>} */
 const drawn = new Map();
-/** The route of `name`'s drawing alone, written under public/home/ on first use. */
+/**
+ * The route of `name`'s drawing alone, written under public/home/ on first use. A compile with an
+ * error fails the build (`homeFailures`, below) as the full sheet's does above, so no picture is an
+ * empty file.
+ */
 const drawingOf = (name) => {
   if (!drawn.has(name)) {
     const file = `${name}.drawing.svg`;
-    writeFileSync(join(homeDest, file), compile(sources[name], { noCache: true, drawingOnly: true }).svg);
+    const { svg, diagnostics } = compile(sources[name], { noCache: true, drawingOnly: true });
+    const err = diagnostics.find((d) => d.severity === "error");
+    if (err || !svg) {
+      homeFailures.push(
+        `${exampleFiles[name]}: its drawing alone does not compile: ${err ? `${err.code ? `[${err.code}] ` : ""}${err.message}` : "no SVG"}`,
+      );
+    } else writeFileSync(join(homeDest, file), svg);
     drawn.set(name, `/home/${file}`);
   }
   return /** @type {string} */ (drawn.get(name));

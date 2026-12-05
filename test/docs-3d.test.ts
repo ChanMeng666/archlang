@@ -166,9 +166,10 @@ describe("the plans come from the 3D manifest", () => {
     expect(sync).toMatch(/const plans = assets3d\.map\(\(a\) => \(\{ \.\.\.a, drawing: drawingOf\(a\.name\) \}\)\);/);
     expect(sync).toMatch(/export const ASSETS_3D = \$\{JSON\.stringify\(plans, null, 2\)\}/);
     const writer = sync.slice(sync.indexOf("const drawingOf = (name) => {"));
-    expect(writer.slice(0, writer.indexOf("\n};\n"))).toContain(
-      "compile(sources[name], { noCache: true, drawingOnly: true }).svg",
-    );
+    const body = writer.slice(0, writer.indexOf("\n};\n"));
+    expect(body).toContain("compile(sources[name], { noCache: true, drawingOnly: true })");
+    // A drawing that does not compile fails the build rather than writing an empty picture.
+    expect(body).toMatch(/homeFailures\.push\(/);
   });
 
   it("the 3D flag is the playground's own (card X5), and a link built with it opens the 3D preview", async () => {

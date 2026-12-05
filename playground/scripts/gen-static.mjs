@@ -621,9 +621,10 @@ ${TOKEN_BLOCK}
   }
   .card__link { display: block; text-decoration: none; color: inherit; }
   .card__link:focus-visible { outline: 2px solid var(--src-fg); outline-offset: -2px; }
-  /* No padding: a plan with a \`paper\` compiles to a whole SHEET, so letting it run to
-     the tile's edges makes the card read as a miniature of that sheet. \`contain\` still
-     letterboxes the odd aspect ratio, and the bars land on --paper. */
+  /* No padding: the thumbnail is the plan's drawing alone (\`planThumb\`, lean-thumb.mjs:
+     \`drawingOnly\`, card SR6.3), never a \`paper\` plan's whole sheet, so it runs to the
+     tile's edges at the size it can be read. \`contain\` letterboxes the odd aspect ratio,
+     and the bars land on --paper. */
   .card__art {
     display: block; aspect-ratio: 4 / 3;
     background: var(--paper); border-bottom: var(--rule);
