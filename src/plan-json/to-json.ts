@@ -484,6 +484,8 @@ export type PlanJsonDroppedClause =
   | "level"
   | "axes"
   | "site boundary"
+  | "site ground"
+  | "datum"
   | "schedule rooms"
   | "schedule openings"
   | "legend"
@@ -606,6 +608,10 @@ function droppedFromPlan(ir: ResolvedPlan): PlanJsonDropped[] {
   const rows: PlanJsonDropped[] = [];
   if (ir.axes && ir.axes.length > 0) rows.push({ clause: "axes", count: ir.axes.length });
   if (ir.siteBoundary) rows.push({ clause: "site boundary", count: 1 });
+  // The site's constant ground level (BW11): the document's `site` carries its street and
+  // hemisphere only.
+  if (ir.site?.ground !== undefined)
+    rows.push({ clause: "site ground", count: 1, text: `ground ${num(ir.site.ground)}` });
   if (ir.schedule)
     rows.push({
       clause: "schedule rooms",
@@ -672,7 +678,7 @@ export function planToJson(
   droppedKeeps?: number;
   dropped?: PlanJsonDropped[];
 } {
-  const { ir, diagnostics, levels } = resolvePlan(source, opts);
+  const { ir, diagnostics, levels, plan } = resolvePlan(source, opts);
   if (!ir) return { diagnostics };
   // A storey whose `place`d component derives its walls carries its components and instances
   // (PS3.9): the statement sits in the component's body, never the walls it derives (ADR 0028
@@ -702,6 +708,8 @@ export function planToJson(
     ...(levels.length === 0 && ir._ceiling?.source === "authored"
       ? [{ clause: "clear height" as const, count: 1, text: `clear ${num(ir._ceiling.clearHeight!)}` }]
       : []),
+    // The plan's `datum level <n>` (BW11): a storey's document is one storey, with no datum to name.
+    ...(plan?.datum ? [{ clause: "datum" as const, count: 1, text: `datum level ${num(plan.datum.level)}` }] : []),
     ...droppedFromPlan(ir),
   ];
   const dropped = { ...(keeps ? { droppedKeeps: keeps.length } : {}), ...(rows.length > 0 ? { dropped: rows } : {}) };

@@ -356,7 +356,7 @@ function rules(): [string, string][] {
     // ---- plan settings ---------------------------------------------------
     [
       "setting",
-      `units-stmt | grid-stmt | paper-stmt | scale-stmt | height-stmt | north-stmt | site-stmt | dims-stmt | schedule-stmt | legend-stmt | notes-stmt | sheet-text-stmt`,
+      `units-stmt | grid-stmt | paper-stmt | scale-stmt | height-stmt | datum-stmt | north-stmt | site-stmt | dims-stmt | schedule-stmt | legend-stmt | notes-stmt | sheet-text-stmt`,
     ],
     ["units-stmt", `"units" rws "mm"`],
     ["grid-stmt", `"grid" rws number`],
@@ -370,6 +370,8 @@ function rules(): [string, string][] {
     // language accepts.
     // `height <expr> clear <expr>`: a single-storey plan's clear height (RM-D17).
     ["height-stmt", `"height" rws expr ( rws "clear" rws expr )?`],
+    // `datum level <n>` (BW11): the storey whose floor is ±0, a whole storey number as `level` reads one.
+    ["datum-stmt", `"datum" rws "level" rws ( "-" ws )? number`],
     ["north-stmt", `"north" rws ( north-dir ( rws "hidden" )? | "hidden" )`],
     ["north-dir", `"up" | "down" | "left" | "right" | number`],
     // `site { street … [hemisphere …] }` — both value sets INJECTED from the closed
@@ -379,10 +381,11 @@ function rules(): [string, string][] {
     // repeat, which is what the parser accepts.
     ["site-stmt", `"site" ws "{" ws ( site-field ws )* "}"`],
     // `boundary` (v1.31) is a third field of the same block, in the same either-order
-    // shape. Three vertices minimum, the parser's own floor.
+    // shape. Three vertices minimum, the parser's own floor. `ground` (BW11) is a fourth: a
+    // signed literal, as the parser reads it.
     [
       "site-field",
-      `"street" rws compass-dir | "hemisphere" rws hemisphere | "boundary" ws point ws point ws point ( ws point )*`,
+      `"street" rws compass-dir | "hemisphere" rws hemisphere | "boundary" ws point ws point ws point ( ws point )* | "ground" rws ( "-" ws )? number`,
     ],
     ["compass-dir", litAlt(COMPASS_DIRECTIONS)],
     ["hemisphere", litAlt(HEMISPHERES)],
