@@ -53,7 +53,7 @@ suite("W_SETTING_REPEATED — the table is the parser's", () => {
   });
 
   it("the slots the rows name are exactly REPEATED_SETTING_SLOTS", () => {
-    const slots = SETTING_REPEATS.flatMap((r) => (r.slot ? [r.slot] : []));
+    const slots = new Set(SETTING_REPEATS.flatMap((r) => (r.slot ? [r.slot] : [])));
     expect([...slots].sort()).toEqual([...REPEATED_SETTING_SLOTS].sort());
     // Each row is one or the other.
     for (const r of SETTING_REPEATS)
@@ -63,21 +63,27 @@ suite("W_SETTING_REPEATED — the table is the parser's", () => {
 
 suite("W_SETTING_REPEATED — a slot written twice", () => {
   const slots = SETTING_REPEATS.filter((r) => r.slot !== undefined);
-  it.each(slots.map((r) => [r.slot!, r] as const))(
-    "%s: warns on the later, names the earlier, and the later wins",
-    (slot, row) => {
+  it.each(slots.map((r) => [`${r.slot!}${r.survives ? " (a clause survives)" : ""}`, r] as const))(
+    "%s: warns on the later, names the earlier, and the later value wins",
+    (_name, row) => {
+      const slot = row.slot!;
       const src = planOf(row, row.twice);
       const ds = repeatsOf(src);
       expect(ds).toHaveLength(1);
       const d = ds[0]!;
       expect(d.severity).toBe("warning");
-      expect(d.message).toBe(`\`${slot}\` is written again: this one wins and the earlier one is ignored`);
+      expect(d.message).toBe(
+        `\`${slot}\` is written again: the earlier one's value is overridden by this one${row.survives ?? ""}`,
+      );
+      // The advice never deletes a line that carries a clause still in force.
+      expect(d.hints![0]!.includes("delete")).toBe(row.survives === undefined);
       expect(src.slice(d.span!.start, d.span!.end)).toBe(row.later);
       expect(d.relatedSpans).toHaveLength(1);
       const rel = d.relatedSpans![0]!;
       expect(src.slice(rel.span.start, rel.span.end)).toBe(row.earlier);
       expect(rel.span.start).toBeLessThan(d.span!.start);
-      // Last wins, as before: the same drawing, description and lint as the plan without the earlier one.
+      // Last wins, as before: the same drawing, description and lint as the plan said once (any
+      // surviving clause moved onto the later statement, as the warning advises).
       const once = planOf(row, row.once!);
       expect(repeatsOf(once)).toEqual([]);
       const a = compile(src, { noCache: true });
@@ -88,6 +94,22 @@ suite("W_SETTING_REPEATED — a slot written twice", () => {
       expect(lint(src).map((x) => x.code)).toEqual(lint(once).map((x) => x.code));
     },
   );
+
+  it("a surviving clause is named only when the later statement leaves it alone", () => {
+    const src =
+      'plan "P" {\n  units mm\n  height 2700 clear 2400\n  height 3000 clear 2500\n  room id=a at (0,0) size 4000x3000\n}\n';
+    expect(repeatsOf(src).map((d) => d.message)).toEqual([
+      "`height` is written again: the earlier one's value is overridden by this one",
+    ]);
+  });
+
+  it("a refused value overrides nothing, so it is not reported as a repeat", () => {
+    const src =
+      'plan "P" {\n  units mm\n  site { street north ground -300 ground 99999999 }\n  room id=a at (0,0) size 4000x3000\n}\n';
+    const r = parse(src, BUILTIN_REGISTRY);
+    expect(r.diagnostics.map((d) => d.code)).toEqual(["E_GROUND_RANGE"]);
+    expect(r.plan?.site?.ground).toBe(-300);
+  });
 
   it("a third statement warns again, against the one it overrides", () => {
     const src = 'plan "P" {\n  units mm\n  grid 100\n  grid 50\n  grid 25\n  room id=a at (0,0) size 4000x3000\n}\n';

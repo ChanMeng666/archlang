@@ -198,6 +198,24 @@ const STRAY_CLAUSE_HINTS: ReadonlyMap<string, string> = new Map([
 /** The plan body's own scope (AF4). */
 const PLAN_SCOPE: BodyScope = { block: false, component: false };
 
+/** A clause of a setting statement that a later statement of the same setting may leave in force
+ *  (`W_SETTING_REPEATED`): `key` tells two statements' clauses apart, `text` is how the source
+ *  wrote it, `merges` marks keys that layer whatever the later statement writes. */
+interface SettingClause {
+  key: string;
+  text: string;
+  merges?: boolean;
+  /** A word after the quoted text, read as a plural (`{ … }` keys). */
+  noun?: string;
+}
+/** One write of a {@link REPEATED_SETTING_SLOTS} slot: where, and the clauses it set. */
+interface SettingWrite {
+  span: Span;
+  clauses: readonly SettingClause[];
+}
+/** A trailing `hidden`, which no later statement of the setting turns off. */
+const HIDDEN_CLAUSE: readonly SettingClause[] = Object.freeze([{ key: "hidden", text: "hidden" }]);
+
 /** A diagnostic's `expected`, `expectedAt` and `expectedMore` (AF4), in that order. */
 function expectedFields(e: Expected | undefined): Pick<Diagnostic, "expected" | "expectedAt" | "expectedMore"> {
   if (!e || e.list.length === 0) return {};
@@ -877,8 +895,8 @@ class Parser {
             this.next();
             if (!this.eatHidden(plan, "north")) {
               plan.north = this.parseNorth();
-              this.eatHidden(plan, "north");
-              this.settingWritten("north", this.spanFrom(start));
+              const hidden = this.eatHidden(plan, "north");
+              this.settingWritten("north", this.spanFrom(start), undefined, hidden ? HIDDEN_CLAUSE : []);
             }
             plan.northSpan = this.spanFrom(start);
             break;
@@ -929,7 +947,13 @@ class Parser {
             break;
           case "theme": {
             const r = this.parseTheme();
-            if (r.base !== undefined) this.settingWritten("theme", this.spanFrom(start));
+            if (r.base !== undefined)
+              this.settingWritten(
+                "theme",
+                this.spanFrom(start),
+                undefined,
+                Object.keys(r.theme).length > 0 ? [{ key: "keys", text: "{ … }", noun: "keys", merges: true }] : [],
+              );
             if (r.from !== undefined) this.settingWritten("theme from", this.spanFrom(start));
             if (r.base !== undefined) {
               plan.themeBase = r.base;
@@ -1241,28 +1265,43 @@ class Parser {
   // ---- plan-level settings (one method per `parsePlan` switch case) ----------
 
   /** Where each plan-level setting of {@link REPEATED_SETTING_SLOTS} was last written. */
-  private readonly settingsWritten = new Map<RepeatedSettingSlot, Span>();
+  private readonly settingsWritten = new Map<RepeatedSettingSlot, SettingWrite>();
 
   /**
-   * `W_SETTING_REPEATED` (RM-D145): a setting written a second time silently overrides the first,
-   * which still holds (last wins), so the later statement is flagged and the earlier one is named in
-   * `relatedSpans`. `seen` is the map the slot lives in: the plan's, or one `site`/`title` block's.
+   * `W_SETTING_REPEATED` (RM-D145): a setting written a second time overrides the first's value (the
+   * later one wins, as it always did), so the later statement is flagged and the earlier one is named
+   * in `relatedSpans`. A clause of the earlier statement the later one does not reset still applies
+   * (`clauses`: a `height`'s `clear`, a `scale`/`north` `hidden`, a `theme`'s `{ … }` keys, which
+   * merge), and the warning names it, so deleting the earlier line is never the advice when it would
+   * change the plan. `seen` is the map the slot lives in: the plan's, or one `site`/`title` block's.
    */
   private settingWritten(
     slot: RepeatedSettingSlot,
     span: Span,
-    seen: Map<RepeatedSettingSlot, Span> = this.settingsWritten,
+    seen: Map<RepeatedSettingSlot, SettingWrite> = this.settingsWritten,
+    clauses: readonly SettingClause[] = [],
   ): void {
     const earlier = seen.get(slot);
-    seen.set(slot, span);
+    seen.set(slot, { span, clauses });
     if (earlier === undefined) return;
+    // What the earlier statement set that this one leaves alone: a clause this one does not write,
+    // or keys that merge whatever this one writes.
+    const survive = earlier.clauses.filter((c) => c.merges || !clauses.some((x) => x.key === c.key));
+    const kept = survive.map((c) => `\`${c.text}\`${c.noun ? ` ${c.noun}` : ""}`).join(" and ");
+    const one = survive.length === 1 && survive[0]!.noun === undefined;
     this.report({
       severity: "warning",
       code: "W_SETTING_REPEATED",
-      message: `\`${slot}\` is written again: this one wins and the earlier one is ignored`,
+      message:
+        `\`${slot}\` is written again: the earlier one's value is overridden by this one` +
+        (kept ? `, and the earlier ${kept} still ${one ? "applies" : "apply"}` : ""),
       span,
-      relatedSpans: [{ span: earlier, message: `the earlier \`${slot}\`, overridden` }],
-      hints: [`delete the earlier or the later \`${slot}\`, so the plan says it once`],
+      relatedSpans: [{ span: earlier.span, message: `the earlier \`${slot}\`, its value overridden` }],
+      hints: [
+        kept
+          ? `keep one \`${slot}\` statement, moving ${kept} onto it: deleting the earlier line would drop ${one ? "it" : "them"}`
+          : `keep one \`${slot}\` statement: delete the earlier or the later one`,
+      ],
     });
   }
 
@@ -1307,7 +1346,8 @@ class Parser {
       plan.clear = clear.expr;
       plan.clearSpan = clear.span;
     }
-    this.settingWritten("height", this.spanFrom(t.start));
+    const clauses = clear ? [{ key: "clear", text: this.src.slice(clear.span.start, clear.span.end) }] : [];
+    this.settingWritten("height", this.spanFrom(t.start), undefined, clauses);
   }
 
   /** `<word> <expr>` when the next token is `word`: the expression and the clause's span. */
@@ -1356,8 +1396,8 @@ class Parser {
     // re-parse, and `plainDigits` writes the digits out instead.
     plan.scale = `${plainDigits(a)}:${plainDigits(b)}`;
     plan.scaleSpan = this.spanFrom(t.start);
-    this.eatHidden(plan, "scale");
-    this.settingWritten("scale", this.spanFrom(t.start));
+    const hidden = this.eatHidden(plan, "scale");
+    this.settingWritten("scale", this.spanFrom(t.start), undefined, hidden ? HIDDEN_CLAUSE : []);
   }
 
   /**
@@ -1575,7 +1615,7 @@ class Parser {
     let groundWritten = false;
     const FIELDS: string[] = [...SITE_FIELDS];
     // A field written twice in one block: the later one wins (RM-D145).
-    const fields = new Map<RepeatedSettingSlot, Span>();
+    const fields = new Map<RepeatedSettingSlot, SettingWrite>();
     const written = (field: SiteField, from: Token): void =>
       this.settingWritten(`site … ${field}`, { start: from.start, end: this.peek(-1).end }, fields);
     while (!this.isType("rcurly") && !this.isType("eof")) {
@@ -1614,7 +1654,8 @@ class Parser {
         const g = sign * this.eatNumber();
         const span = { start: kw.start, end: this.peek(-1).end };
         groundWritten = true;
-        written("ground", f);
+        // A refused value (`E_GROUND_RANGE`, below) sets nothing, so it overrides nothing.
+        if (Math.abs(g) <= MAX_HEIGHT) written("ground", f);
         if (Math.abs(g) <= MAX_HEIGHT) {
           ground = g;
           groundSpan = span;
@@ -1775,7 +1816,7 @@ class Parser {
     this.eat("lcurly");
     const node: TitleNode = { line: kw.line };
     // A field written twice in one block: the later one wins (RM-D145).
-    const fields = new Map<RepeatedSettingSlot, Span>();
+    const fields = new Map<RepeatedSettingSlot, SettingWrite>();
     while (!this.isType("rcurly") && !this.isType("eof")) {
       const t = this.peek();
       if (t.type !== "ident")

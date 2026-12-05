@@ -8,8 +8,10 @@
  *
  * `twice` is the settings written twice (inside `plan "P" { units mm … }`, before {@link ROOM} or
  * {@link LEVELS}); for a slot, `earlier` and `later` are the text the warning's `relatedSpans` and
- * `span` must cover, and `once` is the plan with the earlier one deleted, which must draw the same:
- * the later one still wins.
+ * `span` must cover, and `once` is the plan said once, which must draw the same: the later value
+ * still wins. Where the earlier statement carries a clause the later one leaves in force
+ * (`survives`, the message's tail), `once` is the later statement with that clause moved onto it,
+ * the warning's own advice, since deleting the earlier line would drop it.
  */
 
 import { TITLE_FIELDS } from "../../src/grammar/tokens.js";
@@ -34,6 +36,8 @@ export interface RepeatRow {
   later?: string;
   /** `twice` with the earlier statement deleted. */
   once?: string;
+  /** The message's tail naming what the earlier statement still applies, when it does. */
+  survives?: string;
   /** Not a repeat: why. */
   notRepeat?: string;
   /** The codes a not-a-repeat row's `twice` raises instead (none by default). */
@@ -134,6 +138,47 @@ export const SETTING_REPEATS: readonly RepeatRow[] = [
     earlier: 'theme from "#111111"',
     later: 'theme from "#222222"',
     once: 'theme from "#222222"',
+  },
+  // ---- a clause of the earlier statement survives the later one ---------------------------------
+  {
+    word: "height",
+    where: "plan",
+    twice: "height 2700 clear 2400\n  height 3000",
+    slot: "height",
+    earlier: "height 2700 clear 2400",
+    later: "height 3000",
+    once: "height 3000 clear 2400",
+    survives: ", and the earlier `clear 2400` still applies",
+  },
+  {
+    word: "scale",
+    where: "plan",
+    twice: "scale 1:50 hidden\n  scale 1:100",
+    slot: "scale",
+    earlier: "scale 1:50 hidden",
+    later: "scale 1:100",
+    once: "scale 1:100 hidden",
+    survives: ", and the earlier `hidden` still applies",
+  },
+  {
+    word: "north",
+    where: "plan",
+    twice: "north right hidden\n  north 30",
+    slot: "north",
+    earlier: "north right hidden",
+    later: "north 30",
+    once: "north 30 hidden",
+    survives: ", and the earlier `hidden` still applies",
+  },
+  {
+    word: "theme",
+    where: "plan",
+    twice: 'theme blueprint { wall: "#123456" }\n  theme mono',
+    slot: "theme",
+    earlier: 'theme blueprint { wall: "#123456" }',
+    later: "theme mono",
+    once: 'theme mono { wall: "#123456" }',
+    survives: ", and the earlier `{ … }` keys still apply",
   },
   // ---- the fields of one `site` block ---------------------------------------------------------
   {

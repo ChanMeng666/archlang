@@ -66,9 +66,12 @@ plan "My Home" {
 
 Each setting above that takes one value is written once. A second `units`, `grid`, `paper`,
 `scale`, `height`, `datum level`, `north`, `dims auto`, `title`, `theme <name>` or `theme from`
-still overrides the first (the last one wins), and is
+still overrides the first one's value (the last one wins), and is
 [`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated), on the later line with the earlier one
-named; so is a field written twice in one `site { … }` or `title { … }` block. Lists that append
+named; so is a field written twice in one `site { … }` or `title { … }` block. A clause of the
+earlier statement the later one does not write still applies, and the warning says so: a `height`'s
+`clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys; keep one statement and
+move such a clause onto it. Lists that append
 (`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and the keyed
 `theme { … }` and `style` blocks are not repeats.
 
