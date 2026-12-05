@@ -8,7 +8,7 @@ Two kinds of answer come back. An error (`E_*`) makes the command fail with exit
 `compile` and `validate` the plan cannot be drawn as written, and in `impact --lock` an edit broke
 something you locked, on a plan that still draws. A warning (`W_*`) is advice about a plan that
 does draw: `archlang lint` exits `0` with warnings unless you ask otherwise
-([`--strict`](#make-warnings-fail-validate-strict) below). The checks measure the geometry you
+([`--strict`](#make-warnings-fail-validate---strict) below). The checks measure the geometry you
 stated. They do not decide whether a building is good, and no profile makes that decision.
 
 How to read the output: each JSON block is the command's `--json` output reduced to the fields
