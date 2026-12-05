@@ -117,7 +117,8 @@ function problems(md: string, siteOnly = false, self?: ReadonlySet<string>): str
   const bad: string[] = [];
   for (const link of linksOf(md)) {
     if (link.startsWith("#")) {
-      if (self && !self.has(decodeURIComponent(link.slice(1)))) bad.push(`${link} (no heading on this page with that VitePress id)`);
+      if (self && !self.has(decodeURIComponent(link.slice(1))))
+        bad.push(`${link} (no heading on this page with that VitePress id)`);
       continue;
     }
     if (/^[a-z][a-z0-9+.-]*:/i.test(link)) continue;
