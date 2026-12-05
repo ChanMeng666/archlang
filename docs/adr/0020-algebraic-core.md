@@ -25,7 +25,7 @@ copies had drifted:
 | wall-face queries ("which side of this wall has floor") | five copies (three took the tangent, two took the chord) across `site.ts`, `analyze.ts` and the facade dimension chain | — | a door's `swing into` an arc-hosted room disagreed with the leaf it actually drew, because `swing into`'s chord probe and the leaf's tangent probe chose opposite faces near a major arc's ends |
 | plan diff | one `diffPlans` pass with an id-then-position match | — | rescued a moved room by label even when the label was **not** unique, silently pairing the wrong rooms |
 
-The traversal row's drift is closed (W3b): every consumer now builds its edges through one
+The traversal row's drift is closed: every consumer now builds its edges through one
 `connectorConnection`, whose `probe` policy joins a three-room connector to the room on
 each face of its host wall and leaves it `ambiguous` only when a probe lands on a room
 boundary, so `describe().access`, circulation, lint reachability, `suggestTopology` and
@@ -98,7 +98,7 @@ can check — identical SVG on every page, equal `describe()`, equal diagnostics
 warning removed — with the loop body kept byte-for-byte. `compile()` itself does none of
 that proof work; the fix lives one layer up specifically so `compile()` stays a pure function
 of its source text (see `src/while-fix.ts`'s header for the red-team rounds that moved
-it there). `reroll()` (W6b, `src/reroll.ts`) shares this same shape and, once a red-team
+it there). `reroll()` (`src/reroll.ts`) shares this same shape and, once a red-team
 round found it re-deriving parse→link→resolve→render a second time, shares the literal
 PIPELINE too: `src/pipeline.ts`'s `compileUncached` is the one function `compile()`'s
 memo-cache wrapper and `reroll()`'s twin-compile proof both call, so the two can never drift
@@ -152,7 +152,7 @@ one layer up.
 - **Cost.** Behaviour changes ship with this work, each called out in `CHANGELOG.md`:
   - `diffPlans` rescues a moved room by label only when the label is unique on both sides;
   - `validate --strict` now exits 2 for `while`/reassignment;
-  - W8's composition search order: a component that places a child can resolve
+  - the composition search order: a component that places a child can resolve
     differently, or newly raise `E_FURN_AGAINST`;
   - `terrace-row.arch` is redrawn (its mirrored units' rear doors were on the wrong track);
   - negative `dim` offsets: the number is drawn on the side the offset points to, and
@@ -169,13 +169,13 @@ one layer up.
   bug: a contributor now needs `src/algebra/d4.ts`'s normal form, not just the call site
   they're fixing. `docs/agents/architecture.md` and `docs/agents/gotchas.md` carry the two
   sentences that make that fast.
-- **Landed.** W6b — `arch reroll`, the LSP `refactor.rewrite` action (`refactorActions`), and
+- **Landed.** `arch reroll`, the LSP `refactor.rewrite` action (`refactorActions`), and
   the `reroll()` API (`src/reroll.ts`), sharing `src/pipeline.ts`'s one `compileUncached` with
-  `compile()` — is
+  `compile()`, are
   built against this same algebra: detect a candidate rewrite (span-blind AST structural
   match, exact arithmetic progression), then PROVE it through the one pipeline (byte-identical
   SVG per page, `describe()` facts, `lint()`/diagnostic multisets) before it is ever offered.
-- **Landed.** W3b: the access `probe` policy (the traversal row above), nearest-entrance
+- **Landed.** The access `probe` policy (the traversal row above), nearest-entrance
   circulation (backlog G.5, a `MIN_PLUS` sum over the entrances), circulation sampled in
   its own snapped frame (E.11's circulation half) and a concave room measured over its
   label-point orbit, picked D4-symmetrically (E.9).
@@ -199,7 +199,7 @@ one layer up.
 
 ## Rejected (recorded, not built)
 
-- **E-graphs** for the rewrite/proof work (W7's `while`→`for` fix; W6b's `reroll()`). An
+- **E-graphs** for the rewrite/proof work (the `while`→`for` fix; `reroll()`). An
   e-graph earns its cost on a search space with many equivalent forms to rank; both are each
   a single proposed rewrite proven by compile-and-compare, not a search — the machinery would
   cost more than the one rewrite it verifies.
@@ -259,7 +259,7 @@ one layer up.
 - **Szalinski** (PLDI 2020, uwplse) — rewrites flat, unrolled CAD programs into loops via
   equality saturation plus "inverse transformations" that recognise an arithmetic
   progression in a sequence of translated/rotated copies. This informed the DESIGN of
-  `reroll()` (W6b, `src/reroll.ts`) — propose a rewrite, prove it, without adopting an
+  `reroll()` (`src/reroll.ts`) — propose a rewrite, prove it, without adopting an
   e-graph (see "Rejected" above) — not the statement printer.
 - **Hillier & Hanson (1984)**, *The Social Logic of Space* — the permeability-graph reading
   behind `src/analyze/syntax.ts`'s depth/RA/RRA/integration facts.

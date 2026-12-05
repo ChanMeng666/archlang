@@ -1,13 +1,13 @@
 # 30. 3D is a downstream package: `archlang-3d` reads resolved data, the core never draws the building
 
 - **Status:** Accepted 2026-10-28 with the PR that creates `packages/archlang-3d` (preview-and-remodel
-  card A1). Drafted as `archlang-lab/plans/archlang-3d/adr-draft-0030-3d-as-downstream-package.md` (v0.6,
-  2026-10-24) and amended by `archlang-lab/plans/archlang-3d/amendment-v0.7.md` (2026-10-28: the M1 recut and
+  programme). Drafted in internal planning notes (v0.6,
+  2026-10-24) and amended there (2026-10-28: the M1 recut and
   the exposure tiers, which rewrite Decision 1 and reopen Q1's "private until the release milestone").
 - **Date:** 2026-10
 - **Owner decisions recorded:** Q1–Q22 of the archlang-3d plan (2026-10-23 and 2026-10-24) and the
   preview-and-remodel decisions D1, D2, D5 (2026-10-28). The full table, each with its reason and
-  reversal condition, is in the draft and in `archlang-lab/plans/archlang-3d/development-plan.md` §10.
+  reversal condition, is in the draft and in internal planning notes.
 - **Extends:** [ADR 0021](0021-plan-first-view-deprecated.md) (plan-first; the third dimension goes
   through data, not a drawing backend). It refines that ADR's decision 5 and reverses none.
 - **Relates to:** [ADR 0018](0018-zero-dep-wall-joinery.md) (one wall joinery),
@@ -48,9 +48,9 @@ door-leaf pose) are defaults, not facts.
    nothing public until the replay viewer is accepted; then, on the owner's word, a playground toggle
    labelled "Preview — from the separate archlang-3d package. ArchLang itself draws plans." and the
    owner's own posts; the docs site and landing pages only at the release milestone. ArchLang remains a
-   plan language. *Exposure superseded for ArchLang surfaces by PS-D11 (owner, 2026-11-06,
+   plan language. *Exposure superseded for ArchLang surfaces by an owner ruling (2026-11-06,
    `docs/plans/public-surfaces/3d.md`): the 3D preview may appear on every ArchLang public surface,
-   beside its plan, with the PS-D12 line in place of this label. The package stays separate.*
+   beside its plan, with the line that plan's § 2 sets in place of this label. The package stays separate.*
 2. **It reads already-resolved data through public surfaces.** Primary input: `resolvePlan(source,
    { world })` from the core's root (ADR 0031), which links imports; the `compile().ast` → `resolveAll`
    route silently drops imported content. Plan JSON is a secondary input accepted only for the subset it

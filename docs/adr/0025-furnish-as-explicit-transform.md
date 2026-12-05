@@ -42,7 +42,7 @@ use by use: the uses with a wall run first, so the run gets a whole wall before 
 piece claims it, then the use with the larger required footprint. A room whose use is unknown,
 or is circulation, storage, a garage or `utility`, is left alone and is not reported.
 
-> *Amended 2026-10-31 (issue #370).* "Is not reported" no longer holds: such a room is still left
+> *Amended 2026-10-31.* "Is not reported" no longer holds: such a room is still left
 > alone, and when nothing stands on its floor it is named in `unresolved`, the last of the furnish
 > stage's notes, with the use that has no row, or, when neither `uses` nor the label or id names a
 > use, with the words of `FURNISH_TABLE`. The skill and `llms-full.txt` promised every room left
@@ -90,7 +90,7 @@ loop but the wet-room set search of the 2026-10-26 amendment below, whose depth-
 up when a piece has no position and runs no compile check. One run makes at most `1 + 17 × rooms`
 compile checks (13 before that amendment).
 
-> *Amended 2026-10-26 (PS2.45).* A wet room (every use `bath` or `wc`) that the piece-by-piece
+> *Amended 2026-10-26.* A wet room (every use `bath` or `wc`) that the piece-by-piece
 > run would leave empty is tried as whole sets before it is reported: one layout per position the
 > candidates above give the pan, completed by a depth-first search in the same order (basin, then
 > bath or shower) that backs up when a piece has no position and compiles nothing, each piece also offered where it abuts a placed piece, its front strip or a door's
@@ -109,7 +109,7 @@ candidate. If a required piece cannot be placed, its use is left out; when no us
 room is left empty. Both are reported in `unresolved` with the blocking code. An optional
 piece that cannot be placed is left out.
 
-> *Amended 2026-10-24 (PR #245).* Drafting-layer codes (ADR 0032's `layer: "drafting"`: today
+> *Amended 2026-10-24.* Drafting-layer codes (ADR 0032's `layer: "drafting"`: today
 > `W_ANNOTATION_OVERLAP`, `W_TITLE_OVERFLOW`, `W_DIM_INSIDE`, `W_DIM_OVERLAP`,
 > `W_OPENING_NOT_DIMENSIONED` and `W_DIM_TEXT_MISMATCH`, read from `LINT_CODE_LAYERS`) are excluded from this comparison
 > (`NOT_GATED_DRAFTING`, `src/furnish.ts`). A drafting-layer code reports the annotation, not the
@@ -118,10 +118,10 @@ piece that cannot be placed is left out.
 > and the overprints it always drew are now named. Measured on the eval goldens, the
 > drafting-layer codes of `finish`'s output: `W_ANNOTATION_OVERLAP` `bungalow` 0 → 2,
 > `two-bath-flat` 0 → 2, `sized-bedrooms`, `three-bed-2bath`, `two-bed-hall` and `l-shaped-flat`
-> +1 each; no other drafting-layer code gained. Card PS2.40 makes the stage prefer a candidate
-> that raises no overlap.
+> +1 each; no other drafting-layer code gained. A planned change (not built yet) would make the stage
+> prefer a candidate that raises no overlap.
 
-> *Amended 2026-10-25 (PR #248).* "Under every named profile in `LINT_PROFILES`" now reads:
+> *Amended 2026-10-25.* "Under every named profile in `LINT_PROFILES`" now reads:
 > under the default ruleset and the UNIVERSAL advisory profiles (`accessibility-advisory`:
 > physical access, the same in any culture). The residential-advisory profiles (`cn-`, `uk-`,
 > `us-residential-advisory`; `ADVISORY_CODE_PROFILES`, `src/lint/ruleset.ts`) are outside this
@@ -132,8 +132,8 @@ piece that cannot be placed is left out.
 > with areas read as drawn (the PR's first head, as its review measured it) 14 in 9 plans, `uk`
 > 12, `cn` 2, `us` 0; with net areas (as merged) 28 in 14 plans, `uk` 22, `cn` 6, `us` 0. Every
 > one is a `W_ROOM_TOO_SMALL` or `W_ROOM_TOO_NARROW` on a bedroom the furnished 1500 mm `bed`
-> makes a double; the shipped examples gain one (`sheet-notes`, `uk`, net areas). Card PS5.6:
-> `furnish --profile <name>` holds the law under that profile.
+> makes a double; the shipped examples gain one (`sheet-notes`, `uk`, net areas). A planned change (not built yet):
+> `furnish --profile <name>` would hold the law under that profile.
 
 **8. This version furnishes rectangular rooms of single-storey plans.** A polygon or circular
 room, and every empty room of a plan with `level` blocks, is reported in `unresolved` and left
@@ -141,7 +141,7 @@ as it is. A polygon room is not approximated by its bounding box or by a rectang
 it: a derived position comes from the shape. A room with no `id=` of its own, or one inside a
 placed component instance, is reported too, because no statement in the plan body can name it.
 
-> *Amended 2026-11-02 (`archlang-lab/plans/preview-and-remodel/research/2026-11-02-l-rooms-extreme-runs-and-finish.md`):*
+> *Amended 2026-11-02:*
 > a polygon whose every edge is horizontal or vertical is furnished, through the same two forms, so
 > only on what they can say: its outermost runs and the corners that are vertices of the ring. No
 > rectangle is inscribed in it and no `at (x,y)` is written. A circle or a slanted polygon stays as
@@ -154,7 +154,7 @@ WC), with the wall fixtures only. A relational room that needs an anchored piece
 sofa, a table, a desk) is reported with that reason and left empty. This is decided before any
 compile check.
 
-> *Amended 2026-11-02 (issue #364, part 2).* A plan with `level` blocks is furnished storey by
+> *Amended 2026-11-02.* A plan with `level` blocks is furnished storey by
 > storey, each storey as a single-storey plan would be; the "every empty room of a plan with `level`
 > blocks" limit above is gone. What a storey adds:
 >

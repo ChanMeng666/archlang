@@ -1,11 +1,9 @@
 # 33. `keep`: declared invariants, checked by the compiler, never solved
 
 - **Status:** Accepted 2026-10-26 with the PR that builds the statement and its law (plan-soundness
-  card PS4.3a, PR #272; `docs/plans/plan-soundness/README.md` §6 and §7 row 6). Design record:
-  `archlang-lab/plans/plan-soundness/research/2026-10-26-ps43-keep-design.md`; as built:
-  `archlang-lab/plans/plan-soundness/research/2026-10-26-ps43a-as-built.md`. Decision 6 (the `--facts depends`
-  rows and `arch impact`'s keeps) and PS4.11's Plan JSON note are built by PS4.3b.
-- **Built:** PS4.3a PR #272, PS4.3b PR #275 (`archlang-lab/plans/plan-soundness/research/2026-10-26-ps43b-as-built.md`).
+  programme; `docs/plans/plan-soundness/README.md` §6 and §7 row 6). The design record and the
+  as-built notes are internal planning notes. Decision 6 (the `--facts depends`
+  rows and `arch impact`'s keeps) and the Plan JSON note are built by a second change.
 - **Date:** 2026-10
 - **Relates to:** [ADR 0004](0004-relational-placement-not-optimizer.md) and
   [ADR 0006](0006-solver-as-explicit-transform.md) (no solver inside `compile()`; a solver is an
@@ -81,7 +79,7 @@ number.
    difference of the values the keep compares (and its own `<mm>`), is then put on the 0.001 mm
    lattice once, by sign-symmetric rounding (`sign(v)·round(|v|·1000)/1000`), and compared in
    lattice integers without tolerance; a difference with a centre on either side is compared at
-   twice its value. (Amended 2026-10-26 by PS4.3b: as accepted, each value was rounded and then
+   twice its value. (Amended 2026-10-26 by the second change: as accepted, each value was rounded and then
    subtracted, which could report 0.001 mm between two values 0.0005 mm apart, or hide it.) A
    keep's own `<mm>` is **never grid-snapped**. A target is an authored id. The residual
    is signed (`+` is right or below, `+y` down; for `min clear`, `+` is margin), in mm. `stacked`
@@ -130,7 +128,7 @@ number.
    `min clear` ≤ 0), `E_KEEP_LIMIT` (more than 1,000 keeps, or more than 64 targets in one; raised
    once, every later keep dropped while still charged). Each is a compile error, as every refused
    statement's code is. Every `E_KEEP_*` and `W_KEEP_VIOLATED` message is id-free: rooms and walls
-   are named by the shared phrase builder (`src/naming.ts`, plan-soundness card PS2.29), and the ids and datums as written go in
+   are named by the shared phrase builder (`src/naming.ts`), and the ids and datums as written go in
    the first hint. The grammar is unambiguous by rule: a trailing grade word is always the grade, a
    value is the longest complete expression, and only `keep` is reserved (`min` stays the built-in).
    A keep defines no value, so keeps cannot form a cycle. Two keeps that contradict each other are
@@ -143,11 +141,11 @@ number.
    implication is entered only when it survives grid snapping: the datum is an edge, never a centre,
    and every literal of the implying statement is a multiple of the grid. `arch impact` matches keeps
    by storey, text and occurrence, and lists keeps that broke, held while a target moved, healed,
-   were added or were removed, each with its residual before and after (as built by PS4.3b, a keep's
+   were added or were removed, each with its residual before and after (as built by the second change, a keep's
    targets are compared on its own storey, so an upper-storey keep is read like a ground-floor one;
-   `impact`'s element sections still compare the lowest storey, plan-soundness card PS4.6); it reports
+   `impact`'s element sections still compare the lowest storey); it reports
    `W_KEEP_VIOLATED` there rather than twice. The solver that would
-   act on these facts stays an explicit transform (ADR 0006, plan-soundness card PS6.1).
+   act on these facts stays an explicit transform (ADR 0006).
 
 7. **The byte-identity law is pinned in two strengths.** Weak: a plan with no keep is unchanged in
    every storey's SVG, `describe()` (with and without `--facts depends`), `lint()`,
@@ -160,7 +158,7 @@ number.
    removed; with every keep holding, the diagnostics are the same with nothing removed. The D4
    equivariance law is checked through a source-level transformer of keeps (datum words, measure
    words and axes mapped by the turn or mirror), comparing residual sets unordered; the component
-   route of the D4 oracle does not apply, since keeps are refused inside components. As built (PS4.3a), the law is stated over single-storey plans whose keeps name no axis and whose datums include no half-grid centre: a placed frame carries no positioning axis and no storey, so axis keeps and `stacked` keeps have no image under the instance route (a whole-plan transform would carry them; plan-soundness card PS0.26), and the language's `snap` rounds a half toward +∞ (`Math.round`), so a mirrored half-grid centre snaps one grid away from its image: the fault is in snapping, not in the transformer (PS0.26).
+   route of the D4 oracle does not apply, since keeps are refused inside components. As built, the law is stated over single-storey plans whose keeps name no axis and whose datums include no half-grid centre: a placed frame carries no positioning axis and no storey, so axis keeps and `stacked` keeps have no image under the instance route (a whole-plan transform would carry them), and the language's `snap` rounds a half toward +∞ (`Math.round`), so a mirrored half-grid centre snaps one grid away from its image: the fault is in snapping, not in the transformer.
 
    *Amended 2026-10-27 (plan-soundness D24, ratified by delegation at the owner's request, D18):* the
    weak law's baseline (K1, `test/keep-byte-identity-baseline.ts`) is no longer only the one taken
@@ -169,8 +167,8 @@ number.
    table header and lists the moved files in its commit. A PR that touches keep code (`src/keep.ts`,
    the keep branch of `src/analyze/depends.ts`, `src/impact.ts`'s keep handling) may not re-take K1, so
    a keep change is still measured against a baseline taken without it. The three re-takes before this
-   amendment comply: `4f5f456e` (PR #280, 17 files moved), `ade61803` (PR #283, 72 moved, 4 added) and
-   `8a9533de` (PR #283, 5 moved); neither PR touched keep code. Reversed if a re-take lands in a PR that
+   amendment comply: `4f5f456e` (17 files moved), `ade61803` (72 moved, 4 added) and
+   `8a9533de` (5 moved); none of these commits touched keep code. Reversed if a re-take lands in a PR that
    touches keep code.
 
 ## Consequences
@@ -187,8 +185,7 @@ number.
   keep to gate leaves the grade off.
 - `keep` becomes a reserved word; the form words and grades after it are contextual, so no plan that
   uses `soft`, `fixed` or `stacked` as a name changes meaning. Plan JSON drops keeps, as it already
-  drops axes, until a consumer needs them, and the export says how many it dropped (card PS4.11,
-  built in PS4.3b).
+  drops axes, until a consumer needs them, and the export says how many it dropped.
 - The spec gains one grammar line (483 UTF-16 units as built, with its newline; the design counted 432,
   and `spec.llm.md` is 29,815 units, 185 under its cap), paid for by cutting drawing-only prose from the
   `door`, `outdoor` and `height` lines; the language reference keeps that prose.
