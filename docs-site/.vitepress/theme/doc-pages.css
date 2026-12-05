@@ -96,9 +96,9 @@
 }
 
 /* Showcase plates (/showcase). Those pages carry rendered PNGs of whole plans
-   rather than live <ArchLive> widgets — the sources are 12-17 KB and live in a
-   separate repository, so the drawing is a picture and the permalink beside it is
-   the live experience. Present each one as an issued SHEET: paper ground, hairline
+   rather than live <ArchLive> widgets — the sources live in a separate repository
+   (synced by `npm run sync:showcase`), so the drawing is a picture and the permalink
+   beside it is the live experience. Present each one as an issued SHEET: paper ground, hairline
    border, the same squared 3px drafting corner the code fences use.
 
    Keyed on the src prefix rather than a wrapper class so the page stays plain
