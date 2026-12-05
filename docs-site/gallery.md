@@ -4,29 +4,38 @@ Eleven floor plans. Each was written by an AI agent from the one-paragraph brief
 
 Read this before you read the drawings:
 
-- **These are selected examples, not a benchmark.** Each brief was given to four Claude models
-  (Haiku, Sonnet, Opus and Fable, as available on 2026-10-09), and one resulting plan per brief
-  was picked for this page. The model is named under each brief so you know where the plan came
-  from. The page does not rank the models or compare them.
-- **How each plan was made.** The agent received the brief and nothing else about the task. It
-  had the `archlang` command line (`archlang spec` prints the whole language, and each command has
-  `--help`), the repository's `examples/` folder, and a budget of 25 command-line calls. It
-  delivered one `.arch` file.
+- **These are examples, not a benchmark.** All eleven plans were written by one model, Claude
+  Opus, one plan per brief. Each is the one plan the agent wrote for its brief, not the best of
+  several tries, and the page compares nothing.
+- **How each plan was made.** The agent took what to design from the brief alone; it did not see
+  an earlier plan for the same brief, and it copied nothing from the repository's `examples/`
+  folder. Besides the brief, it was told how to work: follow ArchLang's own authoring guide
+  (`archlang spec` and the ArchLang skill), keep the plan to what the brief asks, and repeat
+  compile, `archlang describe`, `archlang validate --strict` and `archlang lint` until the plan
+  is clean. It checked the brief's areas, rooms, doors and windows against `describe`, and it
+  also looked at rendered previews of its drafts. It had no limit on command-line calls. It
+  delivered one `.arch` file per brief.
+- **The flat with a change request.** For that brief the agent first wrote the two-bedroom flat
+  and checked it clean. It then applied the change request to its own file, editing in place,
+  and checked the edit with `archlang impact` against the first plan, locking every room, door,
+  window and fixture the request does not name: none of them moved. As the brief asks, only the
+  revised plan is shown.
 - **What happened after that.** Each delivered file was run once through
   [`archlang finish`](/cli), which furnishes rooms the author left empty and adds the sheet
   statements a plan lacks (paper size, scale, dimensions, title block, room schedule, legend).
-  So some of the furniture and all of the sheet furniture you see may come from `finish`, not
+  So some of the furniture and most of the sheet statements you see come from `finish`, not
   from the agent. `finish` deletes nothing and fills only rooms that hold no furniture, so every
   piece an author placed is where the author put it.
 - **Nothing was edited by hand.** No room, wall, door, window or piece of furniture was moved,
   added or removed by a person. The source under each drawing is the file that produced it.
-- **The briefs were written for the run that produced these plans.** They are not an evaluation
-  set. One brief from that run is not shown: it asks for more floor area than its own limit
-  allows.
-- **A drawing here is not a checked design.** Every plan on this page compiles without errors.
-  That says the source is valid ArchLang. It does not say the plan meets every line of its
-  brief, and it says nothing about building regulations. Compare each brief with its drawing
-  and judge for yourself.
+- **The briefs are older than these plans.** They were written for an earlier run of this page,
+  and they are byte for byte the same. They are not an evaluation set. One brief from that run is
+  not shown: it asks for more floor area than its own limit allows.
+- **A drawing here is not a checked design.** On the day it was written, every plan on this page
+  compiled without errors and passed `archlang validate --strict` with no warnings. That says the
+  source is valid ArchLang and that the compiler's own checks found nothing. It does not prove
+  the plan meets every line of its brief, and it says nothing about building regulations.
+  Compare each brief with its drawing and judge for yourself.
 
 To try this with your own agent, see [Use ArchLang from an AI agent](/agents).
 
