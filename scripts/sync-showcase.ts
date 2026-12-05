@@ -13,9 +13,11 @@
  * `docs-site/public/showcase/` (removing any the gallery no longer lists), then renders
  * `docs/showcase.md` through `scripts/gen-showcase.ts`.
  *
- * A lead sentence the public copy rules refuse (`BANNED_COPY`) is dropped and reported, never
- * reworded; the one rewording is a pointer at the README's own layout (`LEAD_POINTERS`). The checkout must be clean under `plans/` and `README.md`, so the recorded commit is
- * what was read. This needs the checkout, so it is not a `gen:*` row of `check:drift`; the page is
+ * Nothing is reworded or dropped: a title or lead the public copy rules refuse (`BANNED_COPY`), or a
+ * lead that points at its README's own layout ("the table below"), fails the sync, naming the plan
+ * and the rule, and the fix is made in the showcase repository. The checkout must be clean under
+ * `plans/` and `README.md`, and its HEAD an ancestor of its `origin/main`, so the recorded commit is
+ * a published one and is what was read. This needs the checkout, so it is not a `gen:*` row of `check:drift`; the page is
  * (`gen:showcase`), and `test/showcase-sync.test.ts` holds the pictures and links to the manifest.
  */
 
@@ -42,15 +44,6 @@ const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const sha256 = (b: Buffer | string): string => createHash("sha256").update(b).digest("hex");
 const lf = (s: string): string => s.replace(/\r\n/g, "\n");
 
-/**
- * A lead's pointer at its own README ("the table below"), which the page does not carry, and what
- * it becomes on the page: the same thing, named where it is. A pointer not in this table fails the
- * sync rather than reach the page.
- */
-export const LEAD_POINTERS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/\bthe table below\b/g, "the table in its story"],
-];
-
 /** The README's gallery sections, in order, each with its plan slugs in order. */
 export function gallerySections(readme: string): { title: string; slugs: string[] }[] {
   const text = lf(readme);
@@ -73,8 +66,14 @@ export function gallerySections(readme: string): { title: string; slugs: string[
   return sections;
 }
 
-/** The title (first `# ` heading) and bold opening paragraph of a plan README. */
-export function titleAndLead(readme: string, slug: string): { title: string; lead: string; dropped: string[] } {
+/** A phrase that points at a README's own layout, which the page does not carry. */
+const POINTER = /\b(?:below|above|this table)\b/i;
+
+/**
+ * The title (first `# ` heading) and bold opening paragraph of a plan README, as written. Throws,
+ * naming the plan and the rule, on copy the public pages refuse or on a pointer at the README.
+ */
+export function titleAndLead(readme: string, slug: string): { title: string; lead: string } {
   const paras = lf(readme).split(/\n{2,}/);
   const h = paras.findIndex((p) => /^# /.test(p));
   if (h < 0) throw new Error(`sync-showcase: plans/${slug}/README.md has no # heading`);
@@ -82,22 +81,21 @@ export function titleAndLead(readme: string, slug: string): { title: string; lea
   const bold = paras[h + 1]?.replace(/\s+/g, " ").trim() ?? "";
   if (!/^\*\*[^*].*[^*]\*\*$/.test(bold))
     throw new Error(`sync-showcase: plans/${slug}/README.md has no bold opening paragraph after its heading`);
-  let text = bold.slice(2, -2);
-  for (const [from, to] of LEAD_POINTERS) text = text.replace(from, to);
-  const pointer = /\b(?:below|above)\b/.exec(text);
+  const lead = bold.slice(2, -2);
+  const refused = copyProblems(`${title}\n${lead}`);
+  if (refused.length)
+    throw new Error(
+      `sync-showcase: plans/${slug}/README.md has copy the public pages refuse; fix it in the showcase repository:\n  ` +
+        refused.join("\n  "),
+    );
+  const pointer = POINTER.exec(lead);
   if (pointer)
     throw new Error(
-      `sync-showcase: plans/${slug}'s lead points "${pointer[0]}" at its README, which the page does not carry; ` +
-        "add the phrase to LEAD_POINTERS",
+      `sync-showcase: plans/${slug}/README.md's lead points at its README ("${pointer[0]}"), which the page does ` +
+        "not carry; make the lead self-contained in the showcase repository",
     );
-  const sentences = text.split(/(?<=[.!?])\s+/);
-  const kept: string[] = [];
-  const dropped: string[] = [];
-  for (const s of sentences) (copyProblems(s).length ? dropped : kept).push(s);
-  const lead = kept.join(" ");
-  if (!lead) throw new Error(`sync-showcase: every sentence of plans/${slug}'s lead is refused copy`);
   if (/\]\((?!https?:)/.test(lead)) throw new Error(`sync-showcase: plans/${slug}'s lead has a relative link`);
-  return { title, lead, dropped };
+  return { title, lead };
 }
 
 function git(dir: string, args: string[]): string {
@@ -110,6 +108,14 @@ export function syncShowcase(dir: string, root = ROOT): { manifest: ShowcaseMani
   const dirty = git(dir, ["status", "--porcelain", "--", "plans", "README.md"]);
   if (dirty) throw new Error(`sync-showcase: the checkout has uncommitted changes, so no commit names them:\n${dirty}`);
   const commit = git(dir, ["rev-parse", "HEAD"]);
+  try {
+    git(dir, ["merge-base", "--is-ancestor", "HEAD", "origin/main"]);
+  } catch {
+    throw new Error(
+      `sync-showcase: the checkout's HEAD ${commit} is not on its origin/main, so the pinned pictures and ` +
+        "links would match no published commit; fetch, and check out a commit of origin/main",
+    );
+  }
 
   const onDisk = readdirSync(join(dir, "plans"), { withFileTypes: true })
     .filter((d) => d.isDirectory())
@@ -124,8 +130,7 @@ export function syncShowcase(dir: string, root = ROOT): { manifest: ShowcaseMani
   const notes: string[] = [];
   const plan = (slug: string): ShowcasePlan => {
     const p = join(dir, "plans", slug);
-    const { title, lead, dropped } = titleAndLead(readFileSync(join(p, "README.md"), "utf8"), slug);
-    for (const d of dropped) notes.push(`${slug}: dropped a lead sentence the copy rules refuse: "${d}"`);
+    const { title, lead } = titleAndLead(readFileSync(join(p, "README.md"), "utf8"), slug);
     const png = readFileSync(join(p, "plan.png"));
     const source = lf(readFileSync(join(p, "plan.arch"), "utf8"));
     const hash = encodePlanHash(source);

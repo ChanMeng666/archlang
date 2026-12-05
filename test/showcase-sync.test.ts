@@ -126,6 +126,18 @@ describe("public copy", () => {
   });
 });
 
+describe("other docs name only plans the showcase still lists", () => {
+  it("every archlang-showcase plan docs/overview.md shows or links is in the manifest", () => {
+    const overview = readFileSync("docs/overview.md", "utf8");
+    const named = [...overview.matchAll(/archlang-showcase\/(?:blob\/|tree\/)?main\/plans\/([a-z0-9-]+)/g)].map(
+      (m) => m[1]!,
+    );
+    expect(named.length, "docs/overview.md names no showcase plan; did the pattern stop matching?").toBeGreaterThan(0);
+    const slugs = plans.map((p) => p.slug);
+    for (const s of named) expect(slugs, `docs/overview.md names plans/${s}`).toContain(s);
+  });
+});
+
 describe("the sync's readers (scripts/sync-showcase.ts)", () => {
   it("reads gallery sections and their plans in order, and nothing outside the region", () => {
     const readme = [
@@ -145,15 +157,23 @@ describe("the sync's readers (scripts/sync-showcase.ts)", () => {
     ]);
   });
 
-  it("takes the title and the bold lead, drops a refused sentence and renames a README pointer", () => {
-    const readme =
-      "# The Hall\n\n**A hall, drawn after\na plate. Only one door\nis drawn. See the table below.**\n\nBody.";
+  it("takes the title and the bold lead as written, its line breaks joined", () => {
+    const readme = "# The Hall\n\n**A hall, drawn after J. H.\nMiddleton's plate. Two doors\nare drawn.**\n\nBody.";
     expect(titleAndLead(readme, "hall")).toEqual({
       title: "The Hall",
-      lead: "A hall, drawn after a plate. See the table in its story.",
-      dropped: ["Only one door is drawn."],
+      lead: "A hall, drawn after J. H. Middleton's plate. Two doors are drawn.",
     });
-    expect(() => titleAndLead("# T\n\n**As shown above.**", "t")).toThrow(/LEAD_POINTERS/);
+  });
+
+  it("rewords and drops nothing: refused copy or a README pointer fails, naming the plan and the rule", () => {
+    expect(() => titleAndLead("# The Hall\n\n**A hall. Only one door is drawn.**", "hall")).toThrow(
+      /plans\/hall\/README\.md has copy the public pages refuse[\s\S]*"Only": no novelty claim/,
+    );
+    expect(() => titleAndLead("# The Exact Hall\n\n**A hall.**", "hall")).toThrow(/"Exact": no claim of exactness/);
+    expect(() => titleAndLead("# T\n\n**A hall; see the table below.**", "t")).toThrow(
+      /plans\/t\/README\.md's lead points at its README \("below"\)/,
+    );
+    expect(() => titleAndLead("# T\n\n**As shown above.**", "t")).toThrow(/\("above"\)/);
     expect(() => titleAndLead("# T\n\nNot bold.", "t")).toThrow(/bold opening paragraph/);
   });
 });

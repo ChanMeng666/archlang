@@ -31,7 +31,7 @@ export interface ShowcasePlan {
   slug: string;
   /** The plan README's first `# ` heading. */
   title: string;
-  /** The plan README's bold opening paragraph, its `**` removed, sentences the copy rules refuse dropped. */
+  /** The plan README's bold opening paragraph as written, its `**` removed and its line breaks joined. */
   lead: string;
   /** `plans/<slug>/plan.png`, copied byte for byte to `docs-site/public/showcase/<slug>.png`. */
   image: { from: string; sha256: string; bytes: number };
