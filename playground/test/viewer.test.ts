@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { STAGE_MAX_SIDE, stageBox } from "../src/stage-size.js";
 import { DEFAULT_STAGE_SIZE, sizeFromViewBox } from "../src/viewer.js";
 
 describe("sizeFromViewBox", () => {
   it("reads width/height from a space-separated viewBox", () => {
-    expect(sizeFromViewBox("0 0 5400 4200")).toEqual({ w: 5400, h: 4200 });
+    expect(sizeFromViewBox("0 0 3400 2600")).toEqual({ w: 3400, h: 2600 });
   });
 
   it("ignores the min-x/min-y origin — only the extents size the stage", () => {
-    expect(sizeFromViewBox("-200 -150 5400 4200")).toEqual({ w: 5400, h: 4200 });
+    expect(sizeFromViewBox("-200 -150 3400 2600")).toEqual({ w: 3400, h: 2600 });
   });
 
   it("accepts comma and mixed separators", () => {
@@ -48,12 +49,30 @@ describe("sizeFromViewBox", () => {
     }
   });
 
-  it("DOCUMENTED GAP: a literal `Infinity` extent passes the `> 0` guard", () => {
-    // The guard is `p[2] > 0`, which Infinity satisfies. This is not reachable from
-    // a compiled plan (the SVG backend routes every number through `fmt()`), so it
-    // is pinned as documentation rather than fixed — the guard exists to reject the
-    // realistic failures above (missing, malformed, zero, negative), not adversarial
-    // input from a source the page already trusts.
-    expect(sizeFromViewBox("0 0 Infinity 5")).toEqual({ w: Number.POSITIVE_INFINITY, h: 5 });
+  it("falls back on an `Infinity` extent, which the cap would scale into NaN", () => {
+    // Not reachable from a compiled plan (the SVG backend routes every number through `fmt()`),
+    // but the cap below divides by the longer side: an infinite side would be scaled by zero
+    // (card SR4c), so a non-finite extent falls back like the other bad inputs.
+    expect(sizeFromViewBox("0 0 Infinity 5")).toEqual({ w: 800, h: 600 });
+    expect(sizeFromViewBox("0 0 5 Infinity")).toEqual({ w: 800, h: 600 });
+  });
+
+  // Card SR4c: a sheet's viewBox is in millimetres (an A3 sheet is 29,700 × 42,000). Laid out one
+  // unit per px, it asked the engine for buffers of that size; the box keeps the shape, capped.
+  it("caps the longer side at STAGE_MAX_SIDE and keeps the shape", () => {
+    const a3 = sizeFromViewBox("-7650 -10390 29700 42000");
+    expect(a3.h).toBe(STAGE_MAX_SIDE);
+    expect(a3.w / a3.h).toBeCloseTo(29700 / 42000, 12);
+    const a0 = sizeFromViewBox("0 0 168200 118800");
+    expect(a0.w).toBe(STAGE_MAX_SIDE);
+    expect(a0.w / a0.h).toBeCloseTo(168200 / 118800, 12);
+    // At the cap exactly, and under it, one unit per px as before.
+    expect(sizeFromViewBox(`0 0 ${STAGE_MAX_SIDE} 100`)).toEqual({ w: STAGE_MAX_SIDE, h: 100 });
+    expect(sizeFromViewBox("0 0 4000 4095")).toEqual({ w: 4000, h: 4095 });
+  });
+
+  it("is stageBox, the rule gen-static.mjs sizes the built-in drawing by", () => {
+    expect(sizeFromViewBox("0 0 29700 42000")).toEqual(stageBox(29700, 42000));
+    expect(stageBox(800, 600)).toEqual({ w: 800, h: 600 });
   });
 });

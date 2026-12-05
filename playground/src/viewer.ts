@@ -5,6 +5,7 @@
  * Used by both the main playground and the chrome-less embed page.
  */
 import type { PanZoom } from "./pan-zoom.js";
+import { stageBox } from "./stage-size.js";
 import { sanitizeSvg } from "./svg-sanitize.js";
 
 /** Fallback stage size for an SVG with no usable `viewBox`. */
@@ -15,15 +16,18 @@ export const DEFAULT_STAGE_SIZE = { w: 800, h: 600 } as const;
  *
  * A compiled plan carries a `viewBox` but no `width`/`height`, so without this it
  * would size itself to whatever the (transformed, zero-height) stage happens to
- * be. Anything that isn't four numbers with a positive width AND height —
- * missing, malformed, negative, `NaN` — falls back to
- * {@link DEFAULT_STAGE_SIZE} rather than propagating a bad number into the
- * pan/zoom transform.
+ * be. The size is the viewBox's shape with its longer side at most
+ * `STAGE_MAX_SIDE` px (`stageBox`, stage-size.js): a sheet's viewBox is in
+ * millimetres, tens of thousands of units a side. Anything that isn't four
+ * numbers with a positive, finite width AND height — missing, malformed,
+ * negative, `NaN`, `Infinity` — falls back to {@link DEFAULT_STAGE_SIZE} rather than propagating a
+ * bad number into the pan/zoom transform.
  */
 export function sizeFromViewBox(viewBox: string | null | undefined): { w: number; h: number } {
   if (viewBox) {
     const p = viewBox.split(/[\s,]+/).map(Number);
-    if (p.length === 4 && p[2] > 0 && p[3] > 0) return { w: p[2], h: p[3] };
+    if (p.length === 4 && p[2] > 0 && p[3] > 0 && Number.isFinite(p[2]) && Number.isFinite(p[3]))
+      return stageBox(p[2], p[3]);
   }
   return { w: DEFAULT_STAGE_SIZE.w, h: DEFAULT_STAGE_SIZE.h };
 }

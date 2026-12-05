@@ -67,6 +67,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { encodePlanHash, PLAYGROUND_ORIGIN } from "../../scripts/gen-permalink.mjs";
 import { factsLine } from "../src/facts-line.js";
 import { cardText, splitLabel } from "../src/plan-label.js";
+import { stageBox } from "../src/stage-size.js";
 import { exampleFile, playgroundLibs, readExampleRows, rowNeighbours, SHOWCASE_LIB_DIR } from "./example-rows.mjs";
 import { leanThumb, THUMB_MAX_BYTES } from "./lean-thumb.mjs";
 import { planConstructs } from "./plan-constructs.mjs";
@@ -1149,12 +1150,15 @@ function prerenderIndex(rows, thumbs) {
   if (!(w > 0 && h > 0)) fail(`${row.name}: the default example's SVG has no usable viewBox.`);
   const caption = whole.caption ?? row.label;
   // The size attributes are the stage's: a pixel size from the viewBox, what `adopt()` and
-  // `showSvgInStage` (src/viewer.ts) set on the live drawing. A sheet's root carries its own paper
-  // size (`width="420mm"`); HTML would keep the first of two, so the root's own go first (card SR4c).
+  // `showSvgInStage` (src/viewer.ts) set on the live drawing, by one rule (`stageBox`,
+  // src/stage-size.js: the viewBox's shape, its longer side capped). A sheet's root carries its own
+  // paper size (`width="420mm"`); HTML would keep the first of two, so the root's own go first
+  // (card SR4c).
+  const px = stageBox(w, h);
   const svg = drawn.replace(
     /^<svg\b[^>]*>/,
     (root) =>
-      `<svg data-prerendered role="img" aria-label="${escapeHtml(caption)}" width="${w}" height="${h}" ` +
+      `<svg data-prerendered role="img" aria-label="${escapeHtml(caption)}" width="${px.w}" height="${px.h}" ` +
       `style="--ar: ${Number((w / h).toFixed(6))}"` +
       root.slice("<svg".length).replace(/\s(?:width|height)="[^"]*"/g, ""),
   );
