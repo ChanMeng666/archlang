@@ -3060,6 +3060,8 @@ failed tries, five of them at `:305`:
 - run 47316807218 (feat/sr7.34-legend-essentials, red for another reason too): `:305` on both tries.
 
 On fix/nightly-1099 it passed on the next head, a lockfile and allowlist change that cannot reach it.
+It recurred on `main`'s push run 47472189240 (`6a16ecf7`, the #1164 merge), `:305` on both tries
+(`data-view` still `"all"`), while #1164's own PR run had passed the same job.
 Mostly one symptom, sometimes two, so read the traces before choosing a fix (`playwright-report-chromium-1` artifacts of
 those runs, while they last). Leads, unverified: on a plain visit the first compile waits for the
 browser's idle time (card MP5), which a loaded runner can starve past the 15 s; and unlike its
