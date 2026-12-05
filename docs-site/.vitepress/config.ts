@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 // The `%ARCHLANG_VERSION%` substitution, shared with the raw `.md` copies (sync-docs.mjs).
 import { withVersion } from "../site-markdown.mjs";
+// An indented code block renders as an untagged fenced block (card SR6.2; the module says why).
+import { indentedCodeAsFence } from "../indented-code.mjs";
 
 // The ArchLang TextMate grammar — generated from the single source of truth
 // (scripts/gen-grammars.ts → editors/archlang.tmLanguage.json, the same grammar
@@ -799,6 +801,9 @@ export default defineConfig({
       // jsDelivr URL), never as a typed number: substituted before parsing, so fences get it too.
       const parse = md.parse.bind(md);
       md.parse = (src, env) => parse(withVersion(src, CORE_VERSION), env);
+      // A four-space-indented block would otherwise be a bare `<pre>` that no VitePress style
+      // contains: it gets the fenced block's wrapper and horizontal scroll instead.
+      md.use(indentedCodeAsFence);
       const defaultFence = md.renderer.rules.fence!;
       md.renderer.rules.fence = (tokens, idx, options, env, self) => {
         // markdown-it only ever calls a fence rule with an in-range `idx`; the `!`

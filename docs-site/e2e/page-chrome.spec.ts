@@ -27,7 +27,7 @@
  * against a lagging production deploy a red here would mean nothing.
  */
 import { expect, test } from "@playwright/test";
-import { type HomeHero, homeHero } from "./fixtures.js";
+import { DOC_PAGE_ROUTES, type HomeHero, homeHero } from "./fixtures.js";
 
 /** Desktop widths where the aside is displayed at all (VitePress shows it from 1280). */
 const WIDE = [
@@ -343,6 +343,60 @@ test.describe("the nav bar fits the viewport", () => {
         await expect(menu.getByText(item, { exact: true }).first(), `"${item}" left the desktop bar`).toBeVisible();
       }
       expect(await lastItemOverhang(page), `the desktop row is clipped at ${width}px`).toBeLessThanOrEqual(0);
+    });
+  }
+});
+
+/**
+ * 4. NO PUBLISHED PAGE SCROLLS SIDEWAYS, AND A LONG CODE LINE SCROLLS INSIDE ITS COLUMN.
+ *
+ *    A four-space-indented code block reached the page as a bare `<pre><code>`, which no
+ *    VitePress style contains: on ADRs 0027–0029 a 390px phone scrolled the whole page sideways
+ *    (497, 1042 and 754px wide), and at 1440 a line ran under the "On this page" aside (ADR
+ *    0028's to x=1402, its column ending at 1072). `docs-site/indented-code.mjs` now renders such
+ *    a block as a fenced one, whose `<pre>` is a horizontal scroll container.
+ *
+ *    Two metrics, because each is blind where the other sees: at 390 the page's own
+ *    `scrollWidth`, and at 1440, where the text column is narrower than the viewport and the
+ *    overrun paints under the aside without widening the document, every `.vp-doc pre` whose
+ *    content is wider than its box must scroll (`overflow-x` not `visible`). Every page the site
+ *    publishes is swept, derived from sync-docs.mjs, so a future page is covered the day it lands.
+ *    Verified non-vacuous on the build without the rule: the three ADRs fail both metrics.
+ *
+ *    UNTAGGED: it measures the LOCAL build's layout.
+ */
+test.describe("no published page scrolls sideways", () => {
+  /** Page overflow, and every code block whose content overruns its box without scrolling. */
+  const sideways = () => {
+    const de = document.documentElement;
+    const escaped = [...document.querySelectorAll<HTMLElement>(".vp-doc pre")]
+      .filter((pre) => pre.scrollWidth > pre.clientWidth + 1 && getComputedStyle(pre).overflowX === "visible")
+      .map(
+        (pre) =>
+          `${pre.scrollWidth}px of code in a ${pre.clientWidth}px <pre> that does not scroll: ` +
+          `"${(pre.textContent ?? "").trim().slice(0, 48)}…"`,
+      );
+    return { over: de.scrollWidth - de.clientWidth, escaped };
+  };
+
+  test("the sweep covers every page the site publishes", () => {
+    expect(DOC_PAGE_ROUTES.length).toBeGreaterThan(60);
+    expect(new Set(DOC_PAGE_ROUTES).size, "a route is listed twice").toBe(DOC_PAGE_ROUTES.length);
+  });
+
+  for (const route of DOC_PAGE_ROUTES) {
+    test(`${route}: no sideways scroll at 390px, code scrolls in its column at 1440px`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(route);
+      const phone = await page.evaluate(sideways);
+      expect(phone.over, `${route} is ${phone.over}px wider than a 390px phone`).toBeLessThanOrEqual(0);
+      expect(phone.escaped, `${route} at 390px`).toEqual([]);
+
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(route);
+      const desk = await page.evaluate(sideways);
+      expect(desk.over, `${route} overflows a 1440px window by ${desk.over}px`).toBeLessThanOrEqual(0);
+      expect(desk.escaped, `${route} at 1440px: code runs out of the text column`).toEqual([]);
     });
   }
 });

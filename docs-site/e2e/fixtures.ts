@@ -50,6 +50,19 @@ export const SITE_PAGE_ROUTES: ReadonlyArray<{ route: string; source: string }> 
   ([src, dest]) => ({ route: `/${dest}`, source: src }),
 );
 
+/**
+ * Every HTML page route sync-docs publishes: each PAGES and SITE_PAGES page, the ADR index and
+ * each ADR (read from `docs/adr/` with sync-docs' own filter) — the routes the sitemap lists.
+ */
+export const DOC_PAGE_ROUTES: readonly string[] = [
+  ...[...PAGE_ROUTES, ...SITE_PAGE_ROUTES].map(({ route }) => route.replace(/(index)?\.md$/, "")),
+  "/adr",
+  ...readdirSync(join(ROOT, "docs", "adr"))
+    .filter((f) => f.endsWith(".md") && f !== "index.md")
+    .sort()
+    .map((f) => `/adr/${f.replace(/\.md$/, "")}`),
+];
+
 /** How many rows `table` declares in sync-docs.mjs, counted line by line (a second reading of the table). */
 export function tableRowCount(table: string): number {
   const block = new RegExp(`const ${table} = \\[([\\s\\S]*?)\\n\\];`).exec(syncSrc);
