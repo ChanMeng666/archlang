@@ -1,11 +1,26 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { BROKEN_PLAN, enterEdit, pickPlan, shareHash, waitForPlan, watchForProblems } from "./fixtures.js";
+import { splitLabel } from "../src/plan-label.js";
+import {
+  BROKEN_PLAN,
+  DEFAULT_PLAN,
+  enterEdit,
+  pickPlan,
+  shareHash,
+  waitForPlan,
+  watchForProblems,
+} from "./fixtures.js";
 
 /** The canonical line (PS-D1), the page's lede (ruling PG-D6), read from doors.json, never retyped. */
 const CANONICAL_LINE: string = JSON.parse(
   readFileSync(new URL("../../site-shared/doors.json", import.meta.url), "utf8"),
 ).canonicalLine;
+
+/**
+ * The facts line's words (facts-line.js `factsLine`); a plan with storeys names the storey on screen
+ * (the default, `DEFAULT_PLAN`, may be one: card SR4c).
+ */
+const FACTS_LINE = /^\d+ lines of ArchLang → [1-9]\d* rooms? · \d+(\.\d+)? m² \((net|centreline)\)(?: · level -?\d+)?$/;
 
 /**
  * Ruling PG-D6: exactly one H1, the header's brand, "ArchLang Playground" as real, visible text; no
@@ -91,9 +106,7 @@ test.describe("boot", { tag: "@prod" }, () => {
     await expect(page.locator("#sourceToggle")).not.toHaveAttribute("data-status");
     // The facts line is describe()'s totals, so a non-zero room count and an area with its
     // convention prove the analysis layer ran in the browser too, not just the renderer.
-    await expect(page.locator("#facts")).toHaveText(
-      /^\d+ lines of ArchLang → [1-9]\d* rooms? · \d+(\.\d+)? m² \((net|centreline)\)$/,
-    );
+    await expect(page.locator("#facts")).toHaveText(FACTS_LINE);
   });
 
   // Card PG.3: the facts line is in the served page (scripts/gen-static.mjs) and the stage's foot
@@ -121,6 +134,49 @@ test.describe("boot", { tag: "@prod" }, () => {
       expect(await stage.boundingBox(), "the stage box after the first compile").toEqual(before);
     });
   }
+
+  // Card SR4c (ruling on M2): a plan on `paper` opens framed on its drawing (`drawingOnly`'s
+  // viewBox), so the default's room labels are readable at first sight; FIT still fits the sheet.
+  test("a plan on paper opens framed on its drawing, and FIT shows the whole sheet", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    /** The drawing's on-screen size over the stage's, on its limiting side: about 0.94 when whole. */
+    const sheetOverStage = () =>
+      page.evaluate(() => {
+        const s = document.querySelector(".pz-stage svg")!.getBoundingClientRect();
+        const v = document.querySelector(".pz-viewport")!.getBoundingClientRect();
+        return Math.max(s.width / v.width, s.height / v.height);
+      });
+    /** The median on-screen height of the room labels (layer A-ANNO-TEXT), px. */
+    const roomLabelPx = () =>
+      page.evaluate(() => {
+        const hs = [...document.querySelectorAll(".pz-stage svg #A-ANNO-TEXT text")]
+          .map((t) => t.getBoundingClientRect().height)
+          .sort((a, b) => a - b);
+        return hs[Math.floor(hs.length / 2)] ?? 0;
+      });
+    await page.goto("/");
+    await expect(page.locator("#viewPlan")).toBeVisible();
+    const html = await (await page.request.get("/")).text();
+    test.skip(!/<svg data-prerendered[^>]* data-frame="/.test(html), "the default plan is not on paper");
+    // Before any compile (the CSS fit), and after the app is up (the pan/zoom view): the same view.
+    expect(await sheetOverStage(), "framed: the sheet is bigger than the stage").toBeGreaterThan(1.05);
+    const before = await roomLabelPx();
+    expect(before, "room labels readable at first sight").toBeGreaterThanOrEqual(8);
+    await waitForPlan(page);
+    expect(await roomLabelPx()).toBeCloseTo(before, 0);
+    // FIT: the whole sheet, as ever.
+    await page.locator('button[data-pz="fit"]').click();
+    await expect.poll(sheetOverStage).toBeLessThan(0.95);
+    // Another plan on paper, opened from the gallery: the whole sheet first, then its drawing once
+    // the worker has measured it.
+    await pickPlan(page, "Courtyard Home");
+    await waitForPlan(page);
+    await expect.poll(sheetOverStage, { timeout: 10_000 }).toBeGreaterThan(1.05);
+    // A plan with no `paper` fits whole.
+    await pickPlan(page, "Two-bed flat");
+    await waitForPlan(page);
+    await expect.poll(sheetOverStage).toBeLessThan(0.95);
+  });
 
   test("a broken plan shows a status on the stage and a dot on Source", async ({ page }) => {
     // Pure navigation: the plan rides in the hash, which no server sees.
@@ -220,19 +276,33 @@ test.describe("boot without JavaScript", { tag: "@prod" }, () => {
     await expect(svg).toHaveAttribute("role", "img");
     expect(await svg.locator("path, rect, line, polyline, polygon").count()).toBeGreaterThan(0);
     // The default example's own drawing: its title block names it.
-    await expect(svg).toContainText("Laneway House");
-    // Fitted to the stage by CSS alone, the way pan-zoom.ts's fit() fits it once the app runs:
-    // centred, and filling the stage's LIMITING side to FIT_PAD (94 %). A width floor was the
-    // wrong measure: this plan is about as tall as it is wide, so in a 1280 px-wide stage its
-    // height decides, and its width follows the stage's height (469 px at 1280x720 with the
-    // noscript note showing; the JS fit gives 513 px on the taller JS stage — the same rule).
-    const [box, stage] = await Promise.all([svg.boundingBox(), page.locator(".pz-viewport").boundingBox()]);
-    expect(box && stage).toBeTruthy();
-    const fill = Math.max(box!.width / stage!.width, box!.height / stage!.height);
+    await expect(svg).toContainText(DEFAULT_PLAN.title);
+    // Fitted to the stage by CSS alone, the way pan-zoom.ts's first fit fits it once the app runs:
+    // centred, and filling the stage's LIMITING side to FIT_PAD (94 %). What is fitted is the frame:
+    // a plan on `paper` frames its drawing (`data-frame`, card SR4c), any other its whole viewBox.
+    // A width floor would be the wrong measure: a frame about as tall as it is wide fits a
+    // 1280 px-wide stage by its height, and its width follows the stage's height.
+    const [whole, stage, boxes] = await Promise.all([
+      svg.boundingBox(),
+      page.locator(".pz-viewport").boundingBox(),
+      svg.evaluate((el) => [el.getAttribute("viewBox"), el.getAttribute("data-frame")]),
+    ]);
+    expect(whole && stage).toBeTruthy();
+    const [vb, fr] = boxes.map((s) => (s ? s.trim().split(/\s+/).map(Number) : null));
+    const k = whole!.width / vb![2]!;
+    const box = fr
+      ? {
+          x: whole!.x + (fr[0]! - vb![0]!) * k,
+          y: whole!.y + (fr[1]! - vb![1]!) * k,
+          width: fr[2]! * k,
+          height: fr[3]! * k,
+        }
+      : whole!;
+    const fill = Math.max(box.width / stage!.width, box.height / stage!.height);
     expect(fill, "fills the stage's limiting side to 94 %").toBeGreaterThan(0.93);
     expect(fill).toBeLessThan(0.95);
-    expect(Math.abs(box!.x + box!.width / 2 - (stage!.x + stage!.width / 2)), "centred across").toBeLessThan(2);
-    expect(Math.abs(box!.y + box!.height / 2 - (stage!.y + stage!.height / 2)), "centred down").toBeLessThan(2);
+    expect(Math.abs(box.x + box.width / 2 - (stage!.x + stage!.width / 2)), "centred across").toBeLessThan(2);
+    expect(Math.abs(box.y + box.height / 2 - (stage!.y + stage!.height / 2)), "centred down").toBeLessThan(2);
     // …in a stage that is most of the page, as in view mode with JavaScript (PS-D5: >= 70 %).
     const view = page.viewportSize()!;
     expect((stage!.width * stage!.height) / (view.width * view.height), "the stage's share").toBeGreaterThanOrEqual(
@@ -240,10 +310,10 @@ test.describe("boot without JavaScript", { tag: "@prod" }, () => {
     );
     await expectHeadingAndLede(page);
     // The gallery's trigger names the plan on screen, also with no script.
-    await expect(page.locator("#planName")).toHaveText("Laneway House");
+    await expect(page.locator("#planName")).toHaveText(splitLabel(DEFAULT_PLAN.label).name);
     await expect(page.locator('#gallery .gal-card[aria-current="true"]')).toHaveAttribute(
       "data-label",
-      "Laneway House",
+      DEFAULT_PLAN.label,
     );
   });
 });
@@ -269,9 +339,6 @@ async function emulateConnection(page: Page, connection: { saveData: boolean; ef
   }, connection);
 }
 const SAVE_DATA = { saveData: true, effectiveType: "4g" };
-
-/** The facts line's words (facts-line.js `factsLine`) for a one-storey plan. */
-const FACTS_LINE = /^\d+ lines of ArchLang → [1-9]\d* rooms? · \d+(\.\d+)? m² \((net|centreline)\)$/;
 
 /**
  * Card MP5 (ruling MP-D4): a visit on the built-in plan pays only for what it uses. The page holds
@@ -383,7 +450,7 @@ test.describe("boot without compiling (card MP5)", { tag: "@prod" }, () => {
       (page) => page.locator("#sourceToggle").click(),
       async (page) => {
         await expect(page.locator(".cm-content")).toBeVisible();
-        await expect(page.locator(".cm-content")).toContainText('plan "Laneway House"');
+        await expect(page.locator(".cm-content")).toContainText(`plan "${DEFAULT_PLAN.title}"`);
       },
     ],
   ];
@@ -416,7 +483,7 @@ test.describe("boot without compiling (card MP5)", { tag: "@prod" }, () => {
       summary: { rooms: unknown[] };
       warnings: number;
     };
-    expect(source).toContain('plan "Laneway House"');
+    expect(source).toContain(`plan "${DEFAULT_PLAN.title}"`);
     expect(summary.rooms.length).toBeGreaterThan(0);
     expect(Number.isInteger(warnings)).toBe(true);
     // The app says the same once it has compiled the plan itself (on a use: Share opened).
@@ -463,5 +530,33 @@ test.describe("boot without compiling (card MP5)", { tag: "@prod" }, () => {
     expect(live.inner === built.inner, "the same children, byte for byte").toBe(true);
     expect(live.attrs, "the same root attributes").toEqual(built.attrs);
     expect(live.box, "in the same place, at the same size").toEqual(built.box);
+  });
+
+  // Card SR4c: a default with storeys is drawn at its lowest storey and shows its storey switcher
+  // with the drawing, before any compile; a storey picked is a use, which compiles and draws it.
+  test("a default with storeys shows its switcher before any compile, and a storey picked is drawn", async ({
+    page,
+  }) => {
+    const html = await (await page.request.get("/")).text();
+    const data = /<script type="application\/json" id="planData">([^<]*)<\/script>/.exec(html);
+    const { pages } = JSON.parse(data?.[1] ?? "{}") as { pages?: { level: number; name?: string }[] };
+    test.skip(!pages || pages.length < 2, "the default plan has one storey");
+    const levels = pages!.map((p) => p.level);
+    await emulateConnection(page, SAVE_DATA);
+    const seen = watchCompiler(page);
+    await page.goto("/");
+    const buttons = page.locator("#storeys button");
+    await expect(page.locator("#storeys")).toBeVisible();
+    await expect(buttons).toHaveText(levels.map((n) => `L${n}`));
+    await expect(buttons.first()).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#facts")).toHaveText(new RegExp(` · level ${levels[0]}$`));
+    expect(seen, "the switcher needs no compile").toEqual([]);
+    const before = await page.locator(".pz-stage svg").innerHTML();
+    await buttons.nth(1).click();
+    await expect(page.locator("html[data-booting]")).toHaveCount(0, { timeout: 15_000 });
+    await waitForPlan(page);
+    await expect(buttons.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => page.locator(".pz-stage svg").innerHTML()).not.toBe(before);
+    await expect(page.locator("#facts")).toHaveText(new RegExp(` · level ${levels[1]}$`));
   });
 });

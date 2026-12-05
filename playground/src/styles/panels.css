@@ -300,13 +300,26 @@
   display: none;
 }
 /* The facts line (card P3): one plain sentence, figures in the mono face's tabular digits. */
+/* One row, whatever the plan (ruling PG-D6): a long line (a storey's "· level 1" at a phone's
+   width, card SR4c) is cut at its end with an ellipsis instead of wrapping, so the stage's foot,
+   and the stage above it, keep their height from plan to plan. The end is the storey, which the
+   storey switcher also shows; the whole line is still the element's text. */
+.facts {
+  min-width: 0;
+  max-width: 100%;
+}
 .facts .facts-line {
+  min-width: 0;
+  max-width: 100%;
   padding: 8px 10px;
   font-family: var(--font-mono);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
   color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* A room's facts card (room-card.ts): a sheet-world card in the drawing's top-left corner,

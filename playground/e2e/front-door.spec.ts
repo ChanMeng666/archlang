@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { enterEdit, expectPlanNamed, waitForPlan, watchStatus } from "./fixtures.js";
+import { DEFAULT_PLAN, enterEdit, expectPlanNamed, waitForPlan, watchStatus } from "./fixtures.js";
 
 /**
  * The playground's front door: what a first visit on a phone, a small laptop or an agent
@@ -74,7 +74,7 @@ test.describe("front door", () => {
   test("the first visit opens a plan with no diagnostics", async ({ page }) => {
     await page.goto("/");
     await waitForPlan(page);
-    await expectPlanNamed(page, "Laneway House");
+    await expectPlanNamed(page, DEFAULT_PLAN.label);
     // The diagnostics and the Checks tab (Lint) are edit mode's.
     await enterEdit(page);
     // #errors is the COMPILE sink; lint renders into #lintOutput (a clean plan shows the ".ok" verdict).
@@ -214,7 +214,7 @@ test.describe("front door", () => {
     await status.expectFlash("LLM prompt copied");
     const prompt = await page.evaluate(() => navigator.clipboard.readText());
     expect(prompt).toContain("This is an ArchLang floor plan");
-    expect(prompt).toContain('plan "Laneway House"');
+    expect(prompt).toContain(`plan "${DEFAULT_PLAN.title}"`);
     // Escape closes it; "Edit this plan here" opens the editor.
     await button.click();
     await expect(dialog).toBeVisible();

@@ -9,6 +9,7 @@ import { createPanZoom } from "./pan-zoom.js";
 import { mountInteract } from "./interact.js";
 import { mountRoomCard } from "./room-card.js";
 import { mountRoomIndex } from "./room-index.js";
+import { parseViewBox, stageFrame } from "./stage-size.js";
 import { showSvgInStage, sizeFromViewBox } from "./viewer.js";
 import type { RoomSummary, SceneSummary } from "archlang";
 
@@ -23,8 +24,16 @@ export interface Preview {
    * False when the stage holds no such drawing.
    */
   adopt(): boolean;
-  /** Re-centre/scale the current plan to the viewport. */
+  /** Fit the whole sheet (the FIT button's fit). */
   fit(): void;
+  /** Fit the drawing on screen to its first view again: its frame, unless FIT was pressed. */
+  refit(): void;
+  /**
+   * The drawing on screen's first view, in its viewBox units: a plan on `paper` frames its drawing
+   * (`compile(…, { drawingOnly: true })`'s viewBox, card SR4c), which the worker computes after
+   * the drawing has landed. Glides there unless the visitor has moved the view since.
+   */
+  setFrame(frame: string | null): void;
   /** Before the stage changes size: where the drawing is on screen (null under reduced motion). */
   rectBefore(): DOMRect | null;
   /** After it did: glide the drawing from there to its new fit (pan-zoom `refitFrom`). */
@@ -114,6 +123,14 @@ export function createPreview(opts: PreviewOpts): Preview {
       else card.refresh();
     },
     fit: () => pz.fit(),
+    refit: () => pz.refit(),
+    setFrame(frame) {
+      const el = stage.querySelector("svg");
+      const box = parseViewBox(el?.getAttribute("viewBox"));
+      const want = parseViewBox(frame);
+      if (!el || !box || !want) return;
+      pz.setFrame(stageFrame(box, want, sizeFromViewBox(el.getAttribute("viewBox"))));
+    },
     rectBefore: () => pz.rectBefore(),
     refitFrom: (was) => pz.refitFrom(was),
     pathsEnabled: () => pathsOn,
@@ -128,10 +145,16 @@ export function createPreview(opts: PreviewOpts): Preview {
       // carries neither (a11y off), so the adopted root is the one that render would draw (card MP5).
       el.removeAttribute("role");
       el.removeAttribute("aria-label");
+      // A plan on `paper` frames its drawing first (card SR4c): the box gen-static measured, which
+      // its CSS framed, so the pan/zoom view takes over the same view. The live render has no such
+      // attribute, so it goes once read.
+      const frame = parseViewBox(el.getAttribute("data-frame"));
+      el.removeAttribute("data-frame");
+      const box = parseViewBox(el.getAttribute("viewBox"));
       const { w, h } = sizeFromViewBox(el.getAttribute("viewBox"));
       el.setAttribute("width", String(w));
       el.setAttribute("height", String(h));
-      pz.setContent(w, h, true);
+      pz.setContent(w, h, true, frame && box ? stageFrame(box, frame, { w, h }) : null);
       return true;
     },
   };
