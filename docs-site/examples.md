@@ -114,7 +114,8 @@ _A two-storey ferry terminal whose concourse rises to the departures hall on a p
 
 The ground storey is 5 m floor to floor, so each escalator is 13.6 m long. Along the quay a
 paved loggia runs under a timber viewing deck, and the edge of the deck is a glass
-balustrade, drawn as a wall with no fill. The widget shows page 1, the ground floor.
+balustrade, a wall drawn plain, with no hatch. An open stair at the deck's west end leads
+down to the quay. The widget shows page 1, the ground floor.
 
 <ArchLive :src="EXAMPLES['ferry-terminal']" page="ferry-terminal" :rows="20" />
 

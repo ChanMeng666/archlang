@@ -150,7 +150,7 @@ const BASELINE: [string, string][] = [
     "932519285f122bfad81b2d5a5b392e6bad29f8f6fa68766890ce7e2982d34cb0", // SR7.73: lounger drawn along its length (was 94a608bc); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was dba31cd3); SR7.37 (was 54a22336; tag fill and label mask)
     "examples/showcase/drafting-sheets.theme-override.arch",
   ], // SR2: new showcase file, measured on this tree
-  ["d986f1193c8bd69c4aab88e6076772465495396940833e05834cecdd0c8ddcad", "examples/showcase/ferry-terminal.arch"], // SR2c: new showcase file, measured on this tree
+  ["8444f5c788a8e71c094e2deed826dba66245a0cc2eebc6e4980b7bb5487480eb", "examples/showcase/ferry-terminal.arch"], // SR2c: new showcase file, measured on this tree; re-measured after review round 1 (quay stair, core doors, balustrade a partition)
   ["848f4163ab9c5f0cf3cd8b66f0a038004ce8fbb1c5e3c0d1d8df89a25e1661c1", "examples/showcase/first-room.arch"], // SR7.38 (was c73f0e2b; thickness figure outside its unchained wall); SR2: new showcase file, measured on this tree
   ["66e25b3e3bb69209585eaecf5bee67d3445572d4db1f31d7fc144fb27c1ed8ca", "examples/showcase/garden-cottage.arch"], // SR7.73: lounger drawn along its length (was 32856312); SR7.37 (was 1b205086; label mask); SR2: new showcase file, measured on this tree
   ["8598636c5a7b9ddccfe950cdd9592ec9f39b62453b444c48cc5720c456a17d84", "examples/showcase/garden-courtyard.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 9a0362f3); SR7.1 (was 2d2ec221; chains stand off the building, not the ground); SR7.37 (was f71aacc2; label mask); CV13 (was 54adc1b8): example source edited (chairs added)

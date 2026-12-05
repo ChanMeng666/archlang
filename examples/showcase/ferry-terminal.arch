@@ -5,9 +5,11 @@
 # at 30 degrees: 8.7 m of incline between landings of about 2.45 m, 13.6 m overall. The upper
 # floor is cut away over their incline, railed on three sides and open at the top landings.
 # The west wing holds the ticket office, staff room, left luggage and the WCs, stacked on both
-# storeys; the east wing holds the stair and the lift, and a cafe on the quay. Along the quay
-# a paved loggia runs under the deck on five columns, and the deck is edged by a glass
-# balustrade (a wall with no fill, 1.1 m high), so both read as floors open to the harbour.
+# storeys; the east wing holds the stair and the lift, behind doors, and a cafe on the quay.
+# Along the quay a paved loggia runs under the deck on five columns, and the deck is edged by a
+# glass balustrade (a wall drawn plain, with no hatch, 1.1 m high), so both read as floors open
+# to the harbour. An open stair at the deck's west end is the upper floor's second way out:
+# down through the loggia to the quay, independent of the stair in the core.
 plan "Ferry Terminal" {
   units mm
   grid 50
@@ -22,6 +24,7 @@ plan "Ferry Terminal" {
     boundary (-4000,-2500) (40000,-2500) (40000,25000) (-4000,25000)
   }
   legend
+  sheet text { none "glass balustrade" }
 
   axes {
     x at 0, 8000, 29000, 36000
@@ -57,7 +60,7 @@ plan "Ferry Terminal" {
     }
     zone staff "Staff" {
       room id=r_tickets at (0,0) size 8000x5000 label "Ticket office" uses office floor carpeting
-      room id=r_staff at (0,5000) size 5000x4500 label "Staff room" uses office floor carpeting
+      room id=r_staff at (0,5000) size 5000x4500 label "Staff room" floor carpeting
       room id=r_luggage at (5000,7200) size 3000x2300 label "Left luggage" uses storage floor concrete
     }
 
@@ -72,6 +75,12 @@ plan "Ferry Terminal" {
       flight at (32800,3900) size 1400x4000
     }
     elevator id=lift at (29300,400) size 2200x2300
+    # The deck's escape stair, open, at the loggia's west end: up from the quay to the deck.
+    stair id=st_quay dir up width 1100 {
+      flight at (9700,16250) size 3600x1100
+      landing at (8450,16250) size 1250x2200
+      flight at (9700,17350) size 3600x1100
+    }
 
     # ---- the loggia's columns, carrying the deck above ----
     for i in 0..5 {
@@ -80,17 +89,18 @@ plan "Ferry Terminal" {
 
     # ---- doors and openings ----
     door id=d_main double at (18500,0) wall shell width 2400 swing outward
-    door id=d_quay_w sliding at (12000,16000) wall shell width 2400
+    door id=d_quay_w sliding at (14800,16000) wall shell width 2400
     door id=d_quay_e sliding at (25000,16000) wall shell width 2400
     door id=d_cafe_quay at (35000,16000) wall shell width 1000 swing into r_cafe
     door id=d_tickets on w_west at 4100 width 900 swing into r_tickets
     door id=d_staff on w_tk at 3800 width 900 swing into r_staff
-    door id=d_awc on w_west at 6400 width 1000 swing into r_awc
+    door id=d_awc on w_west at 6400 width 1000 swing into r_conc
     door id=d_luggage on w_west at 8700 width 1000 swing into r_luggage
     opening id=o_wc on w_west at 12750 width 1800
     door id=d_wcw on w_lob at 1500 width 900 swing into r_wcw
     door id=d_wcm on w_lob at 4750 width 900 swing into r_wcm
-    opening id=o_core on w_east at 5000 width 3000
+    door id=d_core double on w_east at 5000 width 1800 swing into r_core
+    door id=d_core_out at (36000,1200) wall shell width 1000 swing outward
     opening id=o_cafe on w_east at 13000 width 3000
 
     # ---- windows: the ticket windows on the concourse, then the facades ----
@@ -103,7 +113,7 @@ plan "Ferry Terminal" {
     window casement at (0,7000) wall shell width 2000
     window tilt at (0,11000) wall shell width 900 sill 1500
     window tilt at (0,14250) wall shell width 900 sill 1500
-    window fixed at (18500,16000) wall shell width 6000
+    window fixed at (19000,16000) wall shell width 5000
     window fixed at (31500,16000) wall shell width 3000
     window fixed at (36000,3000) wall shell width 1500
     window fixed at (36000,13000) wall shell width 2400
@@ -169,7 +179,7 @@ plan "Ferry Terminal" {
     }
 
     # ---- quay loggia ----
-    for i in 0..4 {
+    for i in 1..4 {
       furniture bench at (9800 + i * 5150, 17900) size 1800x500
     }
 
@@ -180,11 +190,11 @@ plan "Ferry Terminal" {
     outdoor id=g_quay paving polygon (-4000,16000) (8000,16000) (8000,19000) (29000,19000) (29000,16000) (40000,16000) (40000,23000) (-4000,23000) label "Quay"
     outdoor id=g_harbour water at (-4000,23000) size 44000x2000 label "Harbour"
     for i in 0..8 {
-      furniture bollard at (-2000 + i * 6000, 22400) size 400x400
+      furniture bollard at (-2200 + i * 5700, 22400) size 400x400
     }
-    furniture bike_rack at (1000,-1800) size 3000x800
+    furniture bike_rack at (1000,-2350) size 3000x800
     furniture tree at (-3300,1000) size 2500x2500
-    furniture tree at (36800,1000) size 2500x2500
+    furniture tree at (36800,5000) size 2500x2500
   }
 
   # =====================================================================================
@@ -201,8 +211,8 @@ plan "Ferry Terminal" {
     wall id=w_lob partition thickness 100 material tile { (5000,9500) (5000,16000) }
     wall id=w_wcs partition thickness 100 material tile { (0,12500) (5000,12500) }
     wall id=w_core partition thickness 200 material concrete { (29000,9500) (36000,9500) }
-    # The deck's edge: a glass balustrade, drawn as a wall with no fill.
-    wall id=w_rail exterior thickness 100 material none height 1100 { (8000,16000) (8000,19000) (29000,19000) (29000,16000) }
+    # The deck's edge: a glass balustrade, a wall drawn plain, with no hatch.
+    wall id=w_rail partition thickness 100 material none height 1100 { (8000,16000) (8000,19000) (29000,19000) (29000,16000) }
 
     zone public "Public" {
       room id=r_dep at (8000,0) size 21000x16000 label "Departures hall" uses hall circulation floor stone
@@ -218,7 +228,7 @@ plan "Ferry Terminal" {
     }
     zone staff "Staff" {
       room id=r_office at (0,0) size 8000x5000 label "Port office" uses office floor carpeting
-      room id=r_crew at (0,5000) size 5000x4500 label "Crew room" uses office floor carpeting
+      room id=r_crew at (0,5000) size 5000x4500 label "Crew room" floor carpeting
       room id=r_store at (5000,7200) size 3000x2300 label "Store" uses storage floor concrete
     }
 
@@ -234,17 +244,24 @@ plan "Ferry Terminal" {
     }
     void id=v_stair polygon (32800,3900) (34200,3900) (35700,3900) (35700,9300) (32800,9300) rail 1 2 3 4
     elevator id=lift at (29300,400) size 2200x2300
+    stair id=st_quay dir down width 1100 {
+      flight at (9700,16250) size 3600x1100
+      landing at (8450,16250) size 1250x2200
+      flight at (9700,17350) size 3600x1100
+    }
+    # The deck stops over the quay stair; its top flight arrives on the deck to the east.
+    void id=v_quay polygon (8450,16250) (13300,16250) (13300,17350) (13300,18450) (8450,18450) rail 0 1 3 4
 
-    door id=d_deck_w glazed_sliding at (13000,16000) wall shell width 3000
+    door id=d_deck_w double at (14800,16000) wall shell width 1800 swing into r_deck
     door id=d_deck_e glazed_sliding at (24000,16000) wall shell width 3000
     door id=d_office on w_west at 2500 width 1000 swing into r_office
     door id=d_crew on w_tk at 3800 width 900 swing into r_crew
-    door id=d_awc on w_west at 6400 width 1000 swing into r_awc
+    door id=d_awc on w_west at 6400 width 1000 swing into r_dep
     door id=d_store on w_west at 8700 width 1000 swing into r_store
     opening id=o_wc on w_west at 12750 width 1800
     door id=d_wcw on w_lob at 1500 width 900 swing into r_wcw
     door id=d_wcm on w_lob at 4750 width 900 swing into r_wcm
-    opening id=o_core on w_east at 5000 width 3000
+    door id=d_core double on w_east at 5000 width 1800 swing into r_core
     door id=d_plant on w_east at 13000 width 1200 swing into r_plant
 
     window fixed at (2500,0) wall shell width 2400
@@ -256,7 +273,7 @@ plan "Ferry Terminal" {
     window casement at (0,7000) wall shell width 2000
     window tilt at (0,11000) wall shell width 900 sill 1500
     window tilt at (0,14250) wall shell width 900 sill 1500
-    window fixed at (18500,16000) wall shell width 6000
+    window fixed at (19000,16000) wall shell width 5000
     window fixed at (36000,3000) wall shell width 1500
     window fixed at (36000,13000) wall shell width 1200
 
@@ -275,10 +292,9 @@ plan "Ferry Terminal" {
     furniture plant at (28000,600) size 600x600
 
     # ---- the deck ----
-    for i in 0..4 {
+    for i in 1..4 {
       furniture bench at (9800 + i * 5150, 18200) size 1800x500
     }
-    furniture plant at (8300,16400) size 600x600
     furniture plant at (28100,16400) size 600x600
 
     # ---- plant room: the calorifiers on the core wall ----

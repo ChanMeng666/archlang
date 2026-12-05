@@ -181,7 +181,7 @@ const VOCABULARY: Record<string, readonly string[]> = {
  *
  * Empty since card SR2c: `ferry-terminal` rides an escalator pair up its 5 m ground storey, paves
  * its quayside loggia (`floor paving`), decks the viewing deck above it (`floor deck`) and edges
- * that deck with a glass balustrade drawn unfilled (`material none`).
+ * that deck with a glass balustrade drawn plain, with no hatch (`material none`).
  */
 const KNOWN_GAPS: Record<string, string> = {};
 

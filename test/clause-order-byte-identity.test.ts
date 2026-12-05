@@ -351,8 +351,8 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/drafting-sheets.theme-override.arch",
   ],
   [
-    "d986f1193c8bd69c4aab88e6076772465495396940833e05834cecdd0c8ddcad", // SR2c: new showcase file, measured on this tree
-    "35a84cc4376799b49234806a55309b3c3b6f9621deb3a254c0b8c4dd91e7a434",
+    "8444f5c788a8e71c094e2deed826dba66245a0cc2eebc6e4980b7bb5487480eb", // SR2c: new showcase file, measured on this tree; re-measured after review round 1 (quay stair, core doors, balustrade a partition)
+    "02eaddb07fff5bd243cdd7aa8fa6f9257b3a0d78fe222b7fc60c6a3c0a56c7b3",
     "examples/showcase/ferry-terminal.arch",
   ],
   [

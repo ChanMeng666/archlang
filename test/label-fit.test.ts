@@ -401,7 +401,7 @@ const MOVED = [
   "examples/showcase/drafting-sheets.rendered.arch",
   "examples/showcase/drafting-sheets.theme-from.arch",
   "examples/showcase/drafting-sheets.theme-override.arch",
-  // Card SR2c: the pass shrinks "Accessible WC" and "Left luggage" in their 3 m rooms.
+  // Card SR2c: the pass shrinks "Left luggage" in its 3 m room.
   "examples/showcase/ferry-terminal.arch",
   "examples/showcase/garden-cottage.arch",
   "examples/showcase/health-centre.arch",
