@@ -12,7 +12,7 @@
 | SR4 公开页面换成展示集 | 全部已做：SR4a（#1155）、SR4c（#1159、#1171）、SR4b（#1175） |
 | 发版 1.71.0 | 已做（#1177，tag `v1.71.0`）：core 1.71.0、archlang-3d 0.11.1、archlang-mcp 0.2.56、arch-plan 0.1.3、VS Code 0.57.0（Marketplace 与 Open VSX）、ClawHub 技能 1.71.0、MCP 注册表 0.2.56、OpenAI 插件目录 1.71.0（所有者手动发布）、Docker MCP Catalog 的 PR docker/mcp-registry#6704 的 `source.commit` 已改到 `9dbde69d` |
 | SR5 展示仓库 `ChanMeng666/archlang-showcase` | SR5a 已做（archlang-showcase#7，合并 `8dbe0e8e`：依赖升到 `^1.71.0`、退役 8 个影视与游戏复刻、重画 villa-rotonda、railroad-apartment、tweet-house 并补 3D；overlay 的裁切不再切开图纸的页面组；social 认得关键词组里的展开）；SR5b 已做（archlang-showcase#8，合并 `d2996b9e`：罗马万神殿 drawn after Middleton 1892 Fig. 67，蒙蒂塞洛主层 drawn after HABS VA-241 第 3 张，坦比哀多 drawn after 帕拉第奥 1570 第四书 p. 65，牧神之家 drawn after Mau 1902 修订版 Fig. 137；都有 3D 预览）；SR5c 已做（archlang-showcase#9，合并 `cfc1c56`：mountain-hut、fire-station、tea-pavilion 三个原创方案，都有 3D 预览）；SR5d 已做（#1183：`npm run sync:showcase` 同步 /showcase，退役方案撤下）。SR5 完成 |
-| SR6 两个站逐页检查 | 没开始 |
+| SR6 两个站逐页检查 | 在做：巡检出 SR6.1–SR6.16；已合并 SR6.1（#1186）、SR6.2（#1187）、SR6.3（#1188）、文案包 SR6.7/6.10/6.11/6.13/6.16（#1190）、计划外的 SR6.17（#1191）；CSS 包（#1192）与 SR6.4 在做；余项 SR6.1a–SR6.23 见 README §4a |
 | ArchCanvas 升到 1.71.0 | **所有者 2026-12-05 决定暂缓**，ArchCanvas 仍是 `archlang ^1.69.0`、`archlang-3d ^0.10.0`。它的规则要求编译器升级跑一次付费评测、所有者先看费用；所有者再提出前不要开始 |
 
 公开面：首页、/3d、/examples 的展示部分、playground（默认 riverside-house）、/gallery、README 与 npm、VS Code 的 README、主站 /showcase（从展示仓库同步）都已是新方案。**还在用旧图的：** /examples 与 /3d 里展示集之后的旧方案、README 的 5 张展示图仍是整张 A3 图纸（SR4c.6）。
@@ -76,7 +76,7 @@ README 的 5 张展示图换成只画图本身的版本，`llms.txt` 第 45 行�
 
 ## 4. 做法（这个计划里验证过的）
 
-- **一张卡一个执行者、一个 PR。** 执行者（`executor-senior` 子代理，模型 Opus）在独立工作树里做；协调者不写代码，只看图、派评审、合并；重任务一次一个。协调者自己只改规划文档和第二轮评审之后的一两行文字修正。
+- **一张卡一个执行者、一个 PR。** 执行者（`executor-senior` 子代理，模型 Opus）在独立工作树里做；协调者不写代码，只看图、派评审、合并。执行者可以并行，前提是内存安全：派新执行者前空闲内存至少 4 GB，低于 2.5 GB 不再派；改同一批文件或要重钉同一批 golden 的卡（绘图改动）仍然串行；重任务（`check:quick`、`docs:build`、构建、渲染）跨执行者一次一个，走重任务锁（`docs/agents/orchestration.md` § Heavy lock）。（所有者 2026-12-06 撤下了"一次只开一个执行者"。）每个通知一到就推进下一步，不空等。协调者自己只改规划文档和第二轮评审之后的一两行文字修正。
 - **评审用 Opus，不用 Fable**（所有者 2026-12-05：Fable 太贵；`.claude/agents/redteam.md` 已改成 `model: opus`，派的时候仍可显式传 `model: "opus"`）。每个代码 PR 一次全新上下文的红队评审，最多两轮；第二轮之后的修改由协调者用评审者的探针亲自核对，余项开卡。
 - **绘图改动的证据：** 全语料对比（先植入一个已知改动证明对比会失败）、换回证明（swap-back）、每一行重新取的钉子都在旁边写理由；不为变绿去认可 golden。图纸适配的结论（`sheet.fits`、自动比例、`W_SCALE_OVERFLOW`、`W_DRAWING_OVERFLOW`）可以随绘图改动而动，PR 逐条列出（SR-D10）。
 - **本地只跑 `npm run check:quick`（加文档时 `npm run docs:build`）。** 钩子挡住 vitest；逐字节律的钉子用 `npm run digest:preview` 看。工作树里 `test/npm-tarball.test.ts` 会因链接式 `node_modules` 报 `edgesOut`，CI 里是绿的。
