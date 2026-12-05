@@ -5,8 +5,12 @@
  * it over every source and asserts each link left is a known route, a public file or absolute, and
  * that a `#fragment` on a site route is the id VitePress gives one of the target page's headings
  * (it turns `_` into `-`: GitHub's `#w_scale_overflow` is `/errors#w-scale-overflow` here).
- * The hand-written site-only pages (SITE_PAGES) are checked as written, and every absolute
- * `https://archlang.uk/<route>#fragment` in a README must name a heading id on that page.
+ * Same-page links count too (`/errors` links each of its 284 entries from its index): in the
+ * canonical file a same-page `#fragment` must be one of the page's GitHub anchors (github.com renders
+ * it), in the site copy one of its VitePress ids, and both must name the same heading.
+ * The hand-written site-only pages (SITE_PAGES) are checked as written, same-page fragments
+ * included, and every absolute `https://archlang.uk/<route>#fragment` in a README must name a
+ * heading id on that page.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -108,11 +112,20 @@ const idsOf = (route: string): Set<string> | null => {
   return IDS.get(route) ?? null;
 };
 
-/** Problems with a site copy's links; empty when every one resolves. */
-function problems(md: string, siteOnly = false): string[] {
+/**
+ * Problems with a site copy's links; empty when every one resolves. `self` holds the ids of the
+ * page itself, against which a same-page `#fragment` is checked (`/errors` links each of its own
+ * entries); without it a same-page link is not checked.
+ */
+function problems(md: string, siteOnly = false, self?: ReadonlySet<string>): string[] {
   const bad: string[] = [];
   for (const link of linksOf(md)) {
-    if (link.startsWith("#") || /^[a-z][a-z0-9+.-]*:/i.test(link)) continue;
+    if (link.startsWith("#")) {
+      if (self && !self.has(decodeURIComponent(link.slice(1))))
+        bad.push(`${link} (no heading on this page with that VitePress id)`);
+      continue;
+    }
+    if (/^[a-z][a-z0-9+.-]*:/i.test(link)) continue;
     const [pathAndQuery = "", frag] = link.split("#");
     const path = pathAndQuery.split("?")[0]!;
     // A hand-written page may point at a page's raw markdown copy on purpose (`/cli.md`); a
@@ -130,6 +143,37 @@ function problems(md: string, siteOnly = false): string[] {
   return bad;
 }
 
+/**
+ * Same-page `#fragment`s of a canonical markdown file that are no GitHub anchor of its headings
+ * (`headingIds`' `gh`: what github.com links when it renders the file).
+ */
+function githubSelfProblems(md: string): string[] {
+  const gh = new Set((headingIds(md) as Array<{ gh: string }>).map((h) => h.gh));
+  return linksOf(md)
+    .filter((l) => l.startsWith("#") && !gh.has(decodeURIComponent(l.slice(1))))
+    .map((l) => `${l} (no heading on this page with that GitHub anchor)`);
+}
+
+/**
+ * Same-page links whose site copy lands on another heading than GitHub does: each same-page
+ * `#fragment` of the canonical `md` is paired, in order, with the site copy's (`site`; the rewrite
+ * is one link for one), and the heading GitHub's anchor names must be the one the VitePress id names.
+ */
+function sameHeadingProblems(md: string, site: string): string[] {
+  const heads = headingIds(md) as Array<{ vp: string; gh: string }>;
+  const self = (s: string) => linksOf(s).filter((l) => l.startsWith("#"));
+  const gh = self(md);
+  const vp = self(site);
+  if (gh.length !== vp.length) return [`${gh.length} same-page links in the file, ${vp.length} in the site copy`];
+  const bad: string[] = [];
+  gh.forEach((g, i) => {
+    const want = heads.findIndex((h) => h.gh === decodeURIComponent(g.slice(1)));
+    const got = heads.findIndex((h) => h.vp === decodeURIComponent(vp[i]!.slice(1)));
+    if (want !== got) bad.push(`${g} -> ${vp[i]} (GitHub lands on heading ${want}, the site on ${got})`);
+  });
+  return bad;
+}
+
 const sources = [...PAGES.map(([s]) => s), ...adrs.map((f) => `docs/adr/${f}`)];
 
 describe("site copies of the canonical docs", () => {
@@ -138,20 +182,76 @@ describe("site copies of the canonical docs", () => {
     expect(raw.length).toBeGreaterThan(10);
   });
 
+  // Same-page `#fragment`s included: the site copy's must be this page's own VitePress ids.
   for (const src of sources) {
     it(`${src}: every link resolves on the site and none ends in .md`, () => {
-      expect(problems(rewriteLinks(readFileSync(src, "utf8"), src, ctx))).toEqual([]);
+      expect(problems(rewriteLinks(readFileSync(src, "utf8"), src, ctx), false, headingIdsOf(src))).toEqual([]);
     });
   }
+
+  // The canonical file is read on GitHub too, whose anchors keep `_` and drop an em dash: there
+  // each same-page `#fragment` must be the page's GitHub anchor (`#e_acc_placement` on
+  // error-codes.md), and the rewriter re-spells it for the site copy (the test above), which must
+  // then name the same heading.
+  for (const src of sources) {
+    it(`${src}: every same-page #fragment is a GitHub anchor of the page, and the site lands on its heading`, () => {
+      const md = readFileSync(src, "utf8");
+      expect(githubSelfProblems(md)).toEqual([]);
+      expect(sameHeadingProblems(md, rewriteLinks(md, src, ctx))).toEqual([]);
+    });
+  }
+
+  it("a same-page link lands where GitHub does when one heading's id is another's GitHub anchor", () => {
+    // `## v1.2` is `v1-2` on the site and `v12` on GitHub; `## V12` is `v12` on the site and
+    // `v12-1` on GitHub (the second `v12`). GitHub's `#v12` names `v1.2`, so must the site copy.
+    const md = "## v1.2\n## V12\n[a](#v12)";
+    expect((headingIds(md) as Array<{ vp: string; gh: string }>).map((h) => [h.vp, h.gh])).toEqual([
+      ["v1-2", "v12"],
+      ["v12", "v12-1"],
+    ]);
+    const own = { ...ctx, sourceOf: (p: string) => (p === "docs/x.md" ? md : ctx.sourceOf(p)) };
+    const site = rewriteLinks(md, "docs/x.md", own);
+    expect(site).toBe("## v1.2\n## V12\n[a](#v1-2)");
+    expect(sameHeadingProblems(md, site)).toEqual([]);
+    // The copy that reading the VitePress id first made (`#v12` kept) is caught: it lands on `V12`.
+    expect(sameHeadingProblems(md, md)).toEqual(["#v12 -> #v12 (GitHub lands on heading 0, the site on 1)"]);
+  });
 
   // The hand-written site pages (SITE_PAGES) are served as written, never rewritten, so their
   // links are checked raw: a `#fragment` must be the id VitePress gives the target heading (it
   // keeps an em dash: `/reference#levels-—-a-multi-storey-building-v1-21`, not GitHub's `--`).
-  for (const [src] of SITE_PAGES) {
+  for (const [src, dest] of SITE_PAGES) {
     it(`${src} (site-only): every link resolves on the site, fragments included`, () => {
-      expect(problems(readFileSync(src, "utf8"), true)).toEqual([]);
+      const self = new Set([...headingIdsOf(src), ...componentIdsOf(routeOfDest(dest))]);
+      expect(problems(readFileSync(src, "utf8"), true, self)).toEqual([]);
     });
   }
+
+  it("a dead same-page fragment is caught, on the site and on GitHub", () => {
+    const errors = readFileSync("docs/error-codes.md", "utf8");
+    const self = headingIdsOf("docs/error-codes.md");
+    // The site copy of /errors once kept GitHub's `#e_acc_placement` for all 284 index chips; the
+    // page's heading id is `e-acc-placement`, so every chip went nowhere.
+    expect(problems("[a](#e_acc_placement)", false, self)).toEqual([
+      "#e_acc_placement (no heading on this page with that VitePress id)",
+    ]);
+    expect(rewriteLinks("[a](#e_acc_placement)", "docs/error-codes.md", ctx)).toBe("[a](#e-acc-placement)");
+    expect(problems("[a](#e-acc-placement)", false, self)).toEqual([]);
+    expect(linksOf(errors).filter((l) => l.startsWith("#")).length).toBeGreaterThan(200);
+    // A fragment that is no heading in either spelling stays dead after the rewrite.
+    expect(rewriteLinks("[a](#roof)", "docs/language-reference.md", ctx)).toBe("[a](#roof)");
+    expect(problems("[a](#roof)", false, headingIdsOf("docs/language-reference.md"))).toEqual([
+      "#roof (no heading on this page with that VitePress id)",
+    ]);
+    // GitHub: the VitePress spelling is dead there, GitHub's own is live.
+    expect(githubSelfProblems(`${errors}\n[a](#e-acc-placement)`)).toEqual([
+      "#e-acc-placement (no heading on this page with that GitHub anchor)",
+    ]);
+    expect(githubSelfProblems(`${errors}\n[a](#e_acc_placement)`)).toEqual([]);
+    expect(githubSelfProblems("## Roof — the eaves (v1.29)\n[a](#roof--the-eaves-v129) [b](#roof)")).toEqual([
+      "#roof (no heading on this page with that GitHub anchor)",
+    ]);
+  });
 
   it("a dead fragment in a site-only page is caught", () => {
     const fromExamples = linksOf(readFileSync("docs-site/examples.md", "utf8")).filter((l) => l.includes("#"));

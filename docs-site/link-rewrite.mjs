@@ -208,10 +208,15 @@ export function headingIds(markdown, slug = slugify) {
 
 /**
  * A `#fragment` written for GitHub, re-spelled as the VitePress heading id of the same heading in
- * `source` (the target page's markdown). A fragment that is already a VitePress id stays; one that
+ * `heads` (the target page's `headingIds`). A fragment that is already a VitePress id stays; one that
  * matches no heading falls back to VitePress's slug of the fragment text.
+ *
+ * `githubFirst` reads the fragment as a GitHub anchor before a VitePress id. A same-page link is
+ * one: the canonical file is read on GitHub, and its guard holds every same-page fragment to a
+ * GitHub anchor, so where one heading's VitePress id is another's GitHub anchor (`## V12`, whose id
+ * is `v12`, and `## v1.2`, whose GitHub anchor is `v12`), the site lands where GitHub does.
  */
-function siteFrag(frag, source) {
+function siteFrag(frag, heads, githubFirst = false) {
   if (frag.length < 2) return frag;
   let raw = frag.slice(1);
   try {
@@ -219,10 +224,10 @@ function siteFrag(frag, source) {
   } catch {
     // keep the raw text
   }
-  if (source) {
-    const heads = headingIds(source);
-    if (heads.some((h) => h.vp === raw)) return `#${raw}`;
+  if (heads) {
     const hit = heads.find((h) => h.gh === raw.toLowerCase());
+    if (githubFirst && hit) return `#${hit.vp}`;
+    if (heads.some((h) => h.vp === raw)) return `#${raw}`;
     if (hit) return `#${hit.vp}`;
     // A hand-typed anchor that only differs in punctuation (`v1-29` for GitHub's `v129`, one dash where
     // the heading has an em dash): accept it when exactly one heading is that text.
@@ -254,6 +259,15 @@ export function rewriteLinks(markdown, srcPath, ctx) {
   const pageRoute = new Map(ctx.pages.map(([src, dest]) => [src, routeOfDest(dest)]));
   const rootPath = new Map(ctx.rootCopies.map(([src, dest]) => [src, `/${dest}`]));
   const dir = posix.dirname(srcPath);
+  // One heading parse per target page, however many links name it (`/errors` links itself 284 times).
+  const headsCache = new Map();
+  const headsOf = (repoPath) => {
+    if (!headsCache.has(repoPath)) {
+      const source = ctx.sourceOf?.(repoPath);
+      headsCache.set(repoPath, source ? headingIds(source) : null);
+    }
+    return headsCache.get(repoPath);
+  };
 
   const map = (target) => {
     const m = /^(\S+?)(\s+(?:"[^"]*"|'[^']*'))?$/.exec(target.trim());
@@ -261,7 +275,14 @@ export function rewriteLinks(markdown, srcPath, ctx) {
     let url = m[1];
     const angled = url.startsWith("<") && url.endsWith(">");
     if (angled) url = url.slice(1, -1);
-    if (url === "" || url.startsWith("#") || url.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(url)) return target;
+    if (url === "" || url.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(url)) return target;
+    // A same-page `#fragment` is written in GitHub's spelling, so the canonical file works where
+    // GitHub renders it (`#e_acc_placement` on error-codes.md); the site copy carries the page's own
+    // VitePress id (`#e-acc-placement`), exactly as a link to another page does.
+    if (url.startsWith("#")) {
+      const out = siteFrag(url, headsOf(srcPath), true);
+      return (angled ? `<${out}>` : out) + (m[2] ?? "");
+    }
     // `path?query#fragment`: the query is carried through, between the new path and the fragment.
     const hash = url.indexOf("#");
     const frag = hash < 0 ? "" : url.slice(hash);
@@ -275,10 +296,10 @@ export function rewriteLinks(markdown, srcPath, ctx) {
     // A file VitePress publishes verbatim (`docs-site/public/x` is served at `/x`): a picture a
     // canonical doc shows by its repo path, so the same file renders on GitHub and on the site.
     if (bare.startsWith(PUBLIC)) out = `/${bare.slice(PUBLIC.length)}${query}${frag}`;
-    else if (pageRoute.has(bare)) out = pageRoute.get(bare) + query + siteFrag(frag, ctx.sourceOf?.(bare));
+    else if (pageRoute.has(bare)) out = pageRoute.get(bare) + query + siteFrag(frag, headsOf(bare));
     else if (/^docs\/adr\/index\.md$/.test(bare) || bare === "docs/adr") out = `/adr${query}${siteFrag(frag, null)}`;
     else if (/^docs\/adr\/[^/]+\.md$/.test(bare))
-      out = `/adr/${posix.basename(bare, ".md")}${query}${siteFrag(frag, ctx.sourceOf?.(bare))}`;
+      out = `/adr/${posix.basename(bare, ".md")}${query}${siteFrag(frag, headsOf(bare))}`;
     else if (rootPath.has(bare)) out = rootPath.get(bare) + query + siteFrag(frag, null);
     else if (bare === "playground/index.html") out = ctx.playground + query + frag;
     else {

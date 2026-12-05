@@ -1371,8 +1371,8 @@ room [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>" [at (x,y)]] [uses <
 room [id=<id>] circle at (cx,cy) radius <mm> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
 ```
 
-A rectangle — or [any simple polygon](#polygonal-rooms-v1-23), or a
-[circle](#circular-rooms-v1-24). The compiler prints the `label` and the **computed area**
+A rectangle — or [any simple polygon](#polygonal-rooms-v123), or a
+[circle](#circular-rooms-v124). The compiler prints the `label` and the **computed area**
 (m²). Rooms describe space; walls are drawn separately.
 
 **`floor` draws a finish.** `floor tile`, `floor paving`, `floor deck`, `floor concrete`, `floor timber`,
@@ -1421,7 +1421,7 @@ JSON carries it as `rooms[].floor`. A word that is not one of the seven draws no
 `W_UNKNOWN_MATERIAL`, a compile warning that `describe --json` and `validate` report and `lint()` does not.
 
 **Where the name goes.** By default at the room's own centre — the rectangle's, the
-circle's, or [a polygon's area centroid](#polygonal-rooms-v1-23) — and a name that would
+circle's, or [a polygon's area centroid](#polygonal-rooms-v123) — and a name that would
 land on furniture, a door swing or a dimension number is nudged clear of it. Pin it
 yourself with `label "…" at (x,y)` and **that point always wins**, on every room form,
 nudge included; it is a plan coordinate, so it means the same thing under a relational
@@ -1659,7 +1659,7 @@ does not have.
 room [id=<id>] polygon (x,y) … arc (x,y) radius <mm> [cw|ccw] [major] … [label "<text>"] …
 ```
 
-A ring's edge may be a circular arc: the [wall's `arc` clause](#curved-walls-arc-edges-v1-24),
+A ring's edge may be a circular arc: the [wall's `arc` clause](#curved-walls--arc-edges-v124),
 written on the vertex the curved edge **arrives at**, with the same `cw`/`ccw`/`major` words.
 So a room can follow a bay, an apse or a bowed facade exactly instead of stopping at its chord.
 A ring is implicitly closed and repeats no vertex, so to curve the **closing** edge, end the
@@ -1793,7 +1793,7 @@ raises [`E_FURN_AGAINST`](error-codes.md): a curve has no single back direction,
 the piece with `at (x,y)` and an explicit `rotate`. An arc edge inside a `room polygon`
 ring is not supported and says so at parse time — no release is promised for it; it is
 tracked in the backlog (`docs/backlog.md` in the
-repository). Use a [circular room](#circular-rooms-v1-24), or a curved wall with a
+repository). Use a [circular room](#circular-rooms-v124), or a curved wall with a
 straight-edged room behind it.
 
 ### Circular rooms (v1.24)
@@ -2030,7 +2030,7 @@ design.
 The overhead projection is a rectangle the width of the opening and half that deep, capped at
 1200 mm so a wide double door does not throw a two-metre dashed band across the cars. It is
 **dashed**, which is the drawing's standing convention for anything above the cut plane —
-the same statement an `upper_cabinet`, a [`roof`](#roof) eaves line and a [`void`](#void)
+the same statement an `upper_cabinet`, a [`roof`](#roof--the-eaves-projection-line-v129) eaves line and a [`void`](#void--a-hole-in-the-floor-v129)
 make.
 
 A `glazed_sliding` door is a terrace or patio door. It takes the `slide` and `open` clauses of
@@ -2764,7 +2764,7 @@ slanted edge, a crossing ring or fewer than four corners is
 `keep stacked` refuses a polygon void, as it refuses a polygon room.
 
 **A railing** is `rail`, and only where it is written: a void with no `rail` has none. A
-rectangle names its sides, as an [`outdoor balcony`](#outdoor--ground-outside-the-building-v1-31)
+rectangle names its sides, as an [`outdoor balcony`](#outdoor--ground-outside-the-building-v131)
 does. A polygon numbers its edges: edge `n` runs from point `n` to point `n+1`, counted from 0
 like a wall's `segment <n>` (the last edge closes the ring). Numbers, not side words, because an
 L has two edges facing the same way. Leave out the edge a stair arrives across and the edges
@@ -2853,7 +2853,7 @@ Both halves matter, and both are invisible from the syntax:
   (and a `fence` in `fences`). A terrace is not floor area, and quietly adding the garden to a dwelling's floor figure
   would be wrong in the one number every consumer trusts. Its own area is reported
   separately (below), and a reader who wants plot coverage adds the two having decided
-  that is what it means. It is also what makes a [`door garage`](#door-kinds-v1-25) come
+  that is what it means. It is also what makes a [`door garage`](#door-kinds-v125) come
   out right: that kind derives which side its panel parks on by probing which face has
   *floor*, and the face outside a garage door is usually an `outdoor driveway` — which is
   ground, so the answer is still the garage.
