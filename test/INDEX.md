@@ -41,7 +41,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/backends/png.ts` (2) — `export-font-cjk`, `wrapped-label-text`
 - `src/backends/svg.ts` (7) — `furniture-curves-backends`, `glyph-lib`, `label-knockout`, `scene-path-prim`, `scene`, `style`, `wrapped-label-text`
 - `src/catalog-fix.ts` (1) — `explain`
-- `src/chrome-layout.ts` (6) — `bbox-derived-position`, `chrome-hidden`, `drawing-only`, `export-pdf`, `north-arrow`, `sheet`
+- `src/chrome-layout.ts` (7) — `bbox-derived-position`, `chrome-hidden`, `drawing-only`, `export-pdf`, `finish`, `north-arrow`, `sheet`
 - `src/clause-order.ts` (2) — `clause-order-byte-identity`, `door-enums`
 - `src/cli/commands-analyze.ts` (12) — `cli-narrow`, `describe-clearances`, `keep-impact-depends`, `lint-summary`, `schedule`, `sheet`, `stages`, `cli-validate-next` (+4)
 - `src/cli/commands-author.ts` (2) — `cli-expected-hash`, `keep`
@@ -97,10 +97,10 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/evaluator.ts` (1) — `plugins`
 - `src/export/dxf.ts` (11) — `curves`, `export-dxf`, `furniture-curves-backends`, `furniture-label-fit`, `label-fit`, `label-wrap`, `opening`, `room-floor` (+3)
 - `src/export/pdf.ts` (8) — `export-font-cjk`, `export-pdf`, `furniture-curves-backends`, `label-wrap`, `roof`, `scene-path-prim`, `sheet`, `v129-cross`
-- `src/expr-source.ts` (1) — `emit-opening-oracle`
+- `src/expr-source.ts` (2) — `emit-opening-oracle`, `finish`
 - `src/expr.ts` (18) — `block-stair`, `cursor-exhaustive`, `did-you-mean`, `error-value`, `expr`, `furniture-relations`, `import-module-lets`, `keep` (+10)
 - `src/facade.ts` (2) — `dims-overall-skew`, `equivariance-corpus`
-- `src/finish.ts` (6) — `finish-landing-wc-zone`, `finish-levels`, `finish-sheet-degrade`, `keep`, `lint-dwelling-reading`, `lint-furniture-on-stair`
+- `src/finish.ts` (7) — `finish-landing-wc-zone`, `finish-levels`, `finish-sheet-degrade`, `finish`, `keep`, `lint-dwelling-reading`, `lint-furniture-on-stair`
 - `src/fix-apply.ts` (1) — `fix-apply`
 - `src/fix-producers.ts` (2) — `emit-opening-oracle`, `fix-printer`
 - `src/fixable-codes.ts` (1) — `fixable-codes`
