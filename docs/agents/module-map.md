@@ -212,7 +212,7 @@ Totals: 440 modules in 34 directories.
 | `svg-sanitize.ts` | 142 | 2 | The one way a compiled SVG string becomes a DOM node in a browser surface. The compiler emits only `circle defs desc g line mask path pattern polygon rect svg text title tspan`, all in the SVG namespace, so none of what is removed here is… | none |
 | `takeoff-panel.ts` | 204 | 2 | Takeoff, the Facts tab's second section: `describe --facts quantities` in the browser. It runs the SAME core calls as `arch takeoff` (`describe` with the `quantities` fact, `describeLevel` for the storey on screen, `takeoffCsv` for the… | none |
 | `telemetry.ts` | 106 | 4 | The page's events (ruling RM-D86, card FW4): what the playground counts, sent to its own Worker (`POST /api/event`, worker/event-core.ts) with `navigator.sendBeacon`, and nothing else. An event is a name, one listed word and the… | none |
-| `viewer.ts` | 40 | 4 | Shared SVG-into-stage helper for the pan/zoom preview. Injects an SVG string into `stage`, gives it a definite pixel size from its `viewBox` (so the stage has real dimensions to fit), and hands the size to the pan/zoom controller. Used by… | none |
+| `viewer.ts` | 44 | 4 | Shared SVG-into-stage helper for the pan/zoom preview. Injects an SVG string into `stage`, gives it a definite pixel size from its `viewBox` (so the stage has real dimensions to fit), and hands the size to the pan/zoom controller. Used by… | none |
 
 ## `playground/worker/`
 
