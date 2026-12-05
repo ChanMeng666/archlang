@@ -3,7 +3,7 @@
 **状态：** 只做了规划，代码零改动；§5 的四问已裁定（RM-D119…RM-D122，`../product-roadmap/rulings.md` §6.50）。规划于 2026-12-02，基线 `main@a35c42a5`（core 1.69.0，以 `npm view` 为准）。
 排期不在这里：唯一排期仍是 `docs/plans/product-roadmap/v3.md` §3，BW 卡已按 RM-D123 排进去。
 
-**卡的状态：** BW1 `doing`（#1108）；BW1 `done`（#1108）；BW2 `done`（`llms-install.md` 的技能安装一节，`llms.txt` 指向它）；BW3 `done`，不改：`archlang-brief-to-plan` 的 Scope 已规定只写一个平面文件、图纸在旁边、同名先问，另设隐藏目录反而与它冲突；BW4 `done`，缩小为 `docs/analysis.md` 的一张表（读哪个键、多层读 `levels[]`），不另开页面，表里的键用 CLI 在测试平面上逐个核对过，没有取 `examples/` 的数字；BW8 `done`（#1110）（只新增 `package-lock.json` 工作区条目对各 `package.json` 的核对：`scripts/check-version-identity.ts` + `test/version-identity.test.ts`，其余各对已有测试覆盖，表在脚本头注释）；BW13 `done`（#1156，`describe --facts stairs`）；BW11 `done`（#1158，`datum level <n>` 与 `site { … ground <mm> }`，设计记在 BW11 卡末）；BW19、BW20 由 RM-D144、RM-D145 裁定（`../product-roadmap/rulings.md` §6.57），`doing`；其余 `todo`，或照 §5.1 并入、撤销、暂缓。排期以 RM-D123 为准，它取代 RM-D122 里的先后。
+**卡的状态：** BW1 `doing`（#1108）；BW1 `done`（#1108）；BW2 `done`（`llms-install.md` 的技能安装一节，`llms.txt` 指向它）；BW3 `done`，不改：`archlang-brief-to-plan` 的 Scope 已规定只写一个平面文件、图纸在旁边、同名先问，另设隐藏目录反而与它冲突；BW4 `done`，缩小为 `docs/analysis.md` 的一张表（读哪个键、多层读 `levels[]`），不另开页面，表里的键用 CLI 在测试平面上逐个核对过，没有取 `examples/` 的数字；BW8 `done`（#1110）（只新增 `package-lock.json` 工作区条目对各 `package.json` 的核对：`scripts/check-version-identity.ts` + `test/version-identity.test.ts`，其余各对已有测试覆盖，表在脚本头注释）；BW13 `done`（#1156，`describe --facts stairs`）；BW11 `done`（#1158，`datum level <n>` 与 `site { … ground <mm> }`，设计记在 BW11 卡末）；BW19 `done`（#1163）、BW20 `done`（#1164），由 RM-D144、RM-D145 裁定（`../product-roadmap/rulings.md` §6.57）；BW21 `todo`（RM-D146）；其余 `todo`，或照 §5.1 并入、撤销、暂缓。排期以 RM-D123 为准，它取代 RM-D122 里的先后。
 
 **一句话：** archlang-section 是一位真实用户在 ArchLang 输出之上补出来的下游工具。它用注释指令补齐了核心缺的数据，所以它的每条 `# @…` 指令都是一张"上游该给的事实"卡。archify 是同类的"代理生成 + 编译器校验"产品，README 徽章自报 skills.sh 安装 130K+。值得借的是它的**交付闭环**：一条命令过完所有门，输出带哈希回执，安装有自检，有升级提醒。它的渲染器、视频与代码分析和平面图无关，不借。
 
@@ -139,13 +139,13 @@ spec 第 54 行补上方位角写法与 `northQuarterTurns` 的取整规则（�
 内侧最小踏步留在下游（`analysis.md:1729-1731`）；2h + a 同样要引规范数字，本卡也不做。
 门：字节恒等。这些字段只在 opt-in 的 `--facts stairs` 里出现（默认 `describe()` 不变；示例里 `two-storey`、`turning-stair` 都写了 `height` 又有楼梯，按 `height` 开闸会动它们的摘要）。
 
-**BW19 · `site` 的字段都可选** — `doing`（RM-D144：至少写一个；朝向由 `street` 或 `hemisphere` 写出）· 0.5 日 · opus
+**BW19 · `site` 的字段都可选** — `done`（#1163；RM-D144：至少写一个；朝向由 `street` 或 `hemisphere` 写出）· 0.5 日 · opus
 原来 `site` 必须写 `street`，只想写室外地坪或宗地线的作者也得编一个朝向。规则、`describe().site` 的形状、Plan JSON 的处理与门禁都按 `../product-roadmap/rulings.md` §6.57 的 RM-D144。#1106 的作者有测量图，所以这不挡他，但没有朝向的场地是真实情形。
 
-**BW20 · 重复的整图设置给一条 `W_` 警告** — `doing`（RM-D145：`W_SETTING_REPEATED`，后写的照旧生效，`DELETION_IS_THE_FIX` 上限 4 → 5 只为它）· 1 日 · opus · 在 BW19 之后
+**BW20 · 重复的整图设置给一条 `W_` 警告** — `done`（#1164；RM-D145：`W_SETTING_REPEATED`，后写的照旧生效，`DELETION_IS_THE_FIX` 上限 4 → 5 只为它）· 1 日 · opus · 在 BW19 之后
 第二个 `datum` 静默取代第一个，`height`、`north`、`grid`、`paper` 以及 `site` 块里重复的字段也一样（BW11 评审用 CLI 逐个核过）；`datum level 9` 后面再写 `datum level 0` 什么都不报。`E_SITE_DUP` 的理由（静默保留最后一个会藏住作者的错）对这些设置同样成立。范围、诊断目录与门禁按 RM-D145。
 
-**BW21 · 同一个 `theme { }` 或 `style` 块里重复的键** — `todo`（RM-D146）· 0.5 日 · opus · 在 BW20（#1164）合并之后
+**BW21 · 同一个 `theme { }` 或 `style` 块里重复的键** — `todo`（RM-D146）· 0.5 日 · opus · BW20 已合并（#1164），可以开工
 BW20 的评审发现：同一块里重复的键一字不报（`theme { wall: "#111111" wall: "#222222" }`、`style wall { stroke: … stroke: … }`，后写的生效），而 BW20 之后 `title { project "A" project "B" }` 会报 `W_SETTING_REPEATED`。RM-D146（`../product-roadmap/rulings.md` §6.57，同一委托）定为也报：同一块里重复的键报 `W_SETTING_REPEATED`（不新开代码，后写的照旧生效）；两个块之间的合并照旧不报。要改的地方：`src/ast.ts` 里 `REPEATED_SETTING_SLOTS` 的说明（今天写着"会合并的键表"不在名单里）；`test/tables/setting-repeats.ts` 里加同一块重复键的行（`theme`/`style` 已有的 `notRepeat` 行测的是两个块之间的合并，照旧保留）；`style <kind> { <prop> }` 的槽位在这个导出、被测试钉住的封闭名单里怎么命名。门禁同 BW20：没有这种重复的图字节不变，语料里有的逐个列出。
 
 **BW14 · 剖面车道重新排期的建议** — 0 日（只写建议）
