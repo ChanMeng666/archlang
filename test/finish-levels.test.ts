@@ -541,15 +541,19 @@ suite("finish on `level` blocks — what each storey holds", () => {
     expect(furnish(done).changed).toBe(false);
   });
 
-  it("a relational room on a level is reported as on a single-storey plan", () => {
+  it("a relational room on a level is furnished in its own `level` block, as on a single-storey plan (SR4b.1)", () => {
     const src = two(
       shell(0, "a", "storage", '    room id=b right-of a size 3000x5000 label "Bedroom" uses bedroom\n', true),
       shell(1, "c", "storage", ""),
     );
     expect(errorsOf(src)).toEqual([]);
-    const note = furnish(src).unresolved.find((u) => u.room === "b")!;
-    expect(note.level).toBe(0);
-    expect(note.reason).toContain('"b" (level 0) was not furnished — a relational room has no fixed `at`');
+    const r = furnish(src);
+    expect(r.unresolved.find((u) => u.room === "b")).toBeUndefined();
+    const mine = r.changes.filter((c) => c.room === "b");
+    expect(mine.some((c) => c.text.startsWith("furniture bed in b anchor "))).toBe(true);
+    expect(mine.map((c) => c.level)).toEqual(mine.map(() => 0));
+    expect(linesIn(r.source, 0).filter((l) => l.includes(" in b "))).toHaveLength(mine.length);
+    expect(errorsOf(r.source)).toEqual([]);
   });
 
   it("a plan that does not compile comes back untouched", () => {
