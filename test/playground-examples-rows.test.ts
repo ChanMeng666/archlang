@@ -222,7 +222,10 @@ describe("the blurbs are publishable prose", () => {
     for (const r of named) {
       const sizes = [...`${r.label} ${r.blurb}`.matchAll(/\bA[0-4]\b/g)].map((m) => m[0]);
       const sheet = describePlan(readFileSync(where.exampleFile(".", r.name), "utf8"), { world: libs }).sheet;
-      expect(sheet?.paper, `${r.name}: the row names ${sizes.join(", ")} but the plan declares no \`paper\``).toBeDefined();
+      expect(
+        sheet?.paper,
+        `${r.name}: the row names ${sizes.join(", ")} but the plan declares no \`paper\``,
+      ).toBeDefined();
       for (const s of sizes) {
         expect(s, `${r.name}: the row names ${s}, the plan is issued on ${sheet?.paper}`).toBe(sheet?.paper);
       }
