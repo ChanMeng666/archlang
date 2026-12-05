@@ -2,8 +2,8 @@
  * Nothing on the stage is blurred (card SR6.17). The drawing is laid out at up to 8,192 px a side
  * (`STAGE_MAX_SIDE`, stage-size.js) inside `.pz-stage`, a `will-change: transform` layer that
  * pan/zoom scales down to fit, so a browser paints whatever the CSS puts there at that laid-out
- * size. WebKit painted the sheet's old `box-shadow: 0 3px 12px` there in about 5.5 s a paint on CI
- * (three paints when a shared plan opens and the editor enters; without the shadow about 0.6 s),
+ * size. WebKit painted the sheet's old `box-shadow: 0 3px 12px` there in frames of 2.1 to 6.2 s on CI
+ * (three paints when a shared plan opens and the editor enters; without the shadow none over 1.3 s),
  * which ran `editing.spec.ts`'s worker-lint e2e past its 30 s timeout. A `box-shadow`, `filter` or
  * `backdrop-filter` on the stage, its svg, or anything in it, puts that cost back.
  *
