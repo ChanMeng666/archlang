@@ -154,6 +154,12 @@ WC), with the wall fixtures only. A relational room that needs an anchored piece
 sofa, a table, a desk) is reported with that reason and left empty. This is decided before any
 compile check.
 
+> *Amended 2026-12-06 (card SR4b.1).* The premise above stopped being true when PS0.5 placed every
+> room before any furniture resolves (ADR 0028 §1): `in <room> anchor` on a relational room that is
+> placed is not `E_PLACE_REF`, and it is how `skills/archlang/SKILL.md` writes a plan. A relational
+> room is now furnished as an absolute room is, with every piece of its uses and both forms; only a
+> room that could not be placed is refused, and the compile check refuses it.
+
 > *Amended 2026-11-02 (issue #364, part 2).* A plan with `level` blocks is furnished storey by
 > storey, each storey as a single-storey plan would be; the "every empty room of a plan with `level`
 > blocks" limit above is gone. What a storey adds:
@@ -229,7 +235,8 @@ leaves the room empty and says why.
   the statements or furnishes the room first; a furnished room is never revisited.
 - A circle or a slanted polygon gets no furniture from this stage, and neither does a room of a placed
   component. Both are reported. (Until 2026-11-02 a multi-storey plan got none either.)
-- A relational room gets wall fixtures only, and none when its use needs an anchored piece.
+- A relational room is furnished as an absolute room is. (Until 2026-12-06 it got wall fixtures
+  only, and none when its use needed an anchored piece.)
 - The table is public data. Adding a use or a piece is an edit to `FURNISH_TABLE` and to the
   table in `docs/furniture.md`, which a test compares.
 

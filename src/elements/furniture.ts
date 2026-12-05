@@ -861,8 +861,8 @@ function flushWithoutEdge(
  * fixture's top-left corner inside the resolved room box, plus — when `derive` is
  * set — the quarter-turn that puts the fixture's back against the wall the anchor
  * names. Pure; pushes a catalogued `E_PLACE_REF` and returns `null` when the room
- * is unknown or is positioned relationally (its box is not yet fixed when the
- * fixture resolves).
+ * is unknown or could not be placed. A relationally placed room (`right-of …`) that
+ * IS placed works: rooms are placed before any furniture resolves (ADR 0028 §1).
  *
  * The derivation is deliberately narrow (ADR 0005 — no invisible architect): the
  * anchor must name a **unique** backed edge. `anchor bottom` on a room whose south
