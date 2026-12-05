@@ -244,6 +244,20 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | SR5b.14 | 展示仓库：tempietto 的叠加标签 2、3 压在台阶环与一根柱子上，文字底衬抹掉下面的线 | tempietto `plan-annotated.png` | SR5b 第 2 轮评审 | 评审报 | P3（展示仓库） |
 | SR5b.15 | 展示仓库：faun 的 n、w、v 三间房面积字压墙 | faun `plan.png` | SR5b 第 2 轮评审 | 评审报 | P3（展示仓库） |
 | SR5b.16 | 展示仓库：monticello 封面的裁切在顶边留下孤零零的"108 ft 7 in"尺寸字 | monticello `cover.png` | SR5b 第 2 轮评审 | 评审报 | P3（展示仓库） |
+| SR5c.1 | 没有大型车辆家族：消防站、公交场站、装卸区没有可放的车；`furniture car … size 2500x9000` 画成拉长的轿车 | archlang-showcase#9 正文 | SR5c（fire-station） | 执行者复现 | P3 |
+| SR5c.2 | 楼上只由共用楼梯到达的楼层，lint 的覆盖行说"the storey has no way in"，像是缺陷 | 两个 `level`、同一 `stair id`、只有一层有外门 | SR5c（mountain-hut） | 执行者复现 | P2 |
+| SR5c.3 | 没有 `site` 时，多一个后门就认不出主入口（`mainEntrance` 平局，`door: null`），环路与私密检查只以覆盖行跳过、不报警告 | archlang-showcase#9 正文 | SR5c（fire-station） | 执行者复现 | P2 |
+| SR5c.4 | `treadmill` 的字形看起来像浴缸 | fire-station 第 1 轮评审的放大图 | SR5c 第 1 轮评审 | 评审复现 | P2 |
+| SR5c.5 | 室外地面的标签在图纸比例下太淡（Apron、Return lane、Drill yard 几乎看不见） | 三个方案的 `plan.png` | SR5c 第 1 轮评审 | 评审报 | P3 |
+| SR5c.6 | 展示仓库：hut 的储藏间在楼上、餐桌间距偏紧 | mountain-hut | SR5c 第 1 轮评审 | 评审报 | P3（展示仓库） |
+| SR5c.7 | 展示仓库：消防站公众一侧没有厕所、办公与培训合一、没有器材与呼吸器库（与 SR5c.14 合并） | fire-station | SR5c 两轮评审 | 评审报 | P3（展示仓库） |
+| SR5c.8 | 室外地面只能写折线多边形，池塘是多棱的（与 SR5b.1 同类） | tea-pavilion | SR5c | 执行者报 | P3 |
+| SR5c.9 | 3D 预览里竹子画成一排杆子 | tea-pavilion 的 3D 海报 | SR5c 第 1 轮评审 | 评审报 | P3（archlang-3d） |
+| SR5c.10 | 展示仓库：多层方案的封面只画最低一层 | mountain-hut `cover.png` | SR5c 第 1 轮评审 | 评审报 | P3（展示仓库） |
+| SR5c.11 | 展示仓库：`preview3d:check` 只比字节数，不比哈希 | `scripts/preview3d.mjs` | SR5c 两轮评审 | 评审报 | P3（展示仓库） |
+| SR5c.12 | `walls from rooms { except … }` 加 `wall … around [room]` 单独砌一间房后，`describe` 不给 `gross_internal_area_m2`（`exterior-ring-subdivided`）；至少在 spec 里写明 | fire-station 的车库 | SR5c | 执行者报 | P3 |
+| SR5c.13 | 展示仓库：hut 西侧尺寸的引出线压在疏散梯的落脚铺地与平台边上 | mountain-hut `plan.L1.png`、`plan.L2.png` | SR5c 第 2 轮评审 | 评审报 | P3（展示仓库） |
+| SR5c.15 | 展示仓库：tea 叠加标记 3、4 碰到南窗与准备间的角 | tea-pavilion `plan-annotated.png` | SR5c 第 2 轮评审 | 评审报 | P3（展示仓库） |
 | SR4b.1 | `finish` 不给相对定位的房间（`room id=b right-of a …`）摆家具，理由说"关系房间没有固定的 `at`"，还建议改用坐标；手写 `furniture … in b anchor …` 在这种房间里 `--strict` 干净。`src/furnish.ts:507-518` 的判断与 `src/elements/furniture.ts:863-864` 的注释都过时；`skills/archlang/SKILL.md:188-198` 推荐的正是这种写法 | 评审复现 | #1175 执行者与第 1 轮评审 | 复现 | P2 |
 | SR4b.2 | `finish` 加的 `title { project "<方案名>" }` 在方案名超过约 25 个字符时报 `W_TITLE_OVERFLOW`，lint 干净的方案经 `finish` 后过不了 `--strict` | `plan "Twenty-six chars plan name"` 跑 `finish` 再 `validate --strict` | #1175 执行者与第 1 轮评审 | 复现 | P2 |
 | SR4b.3 | L 形外轮廓上 `dims auto rooms`/`all` 量到空着的角，`overall` 的引出线也穿过缺口，lint 不报 | `l-shape` 方案 | #1175 执行者与第 1 轮评审 | 复现 | P3 |
@@ -293,11 +307,11 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | B | 10 | SR7.34 图例只列必要项 | 无 | P1。已做（#1145）；所有者裁定 SR-D10 |
 | B | 11 | SR7.4 电视与电视柜 | 无 | P1。已做（#1149）；评审余项开卡 SR7.4a–SR7.4c |
 | C | 12 | SR4：换公开面 | SR2、SR8.1、SR8.2；B 波已做完的卡顺带用上 | 公开面一次换到位。SR4a 已做（#1155）；SR4c 已做（#1159、#1171）；SR4b 已做（#1175）。SR4 完成 |
-| C | 13 | SR5：展示仓库 | SR4 | 依赖 SR4。拆成 SR5a（已做，archlang-showcase#7）、SR5b 公有领域历史建筑（已做，archlang-showcase#8）、SR5c 原创、SR5d 同步回主仓库 |
+| C | 13 | SR5：展示仓库 | SR4 | 依赖 SR4。拆成 SR5a（已做，archlang-showcase#7）、SR5b 公有领域历史建筑（已做，archlang-showcase#8）、SR5c 原创（已做，archlang-showcase#9）、SR5d 同步回主仓库 |
 | C | 14 | SR6：逐页检查 | SR4、SR5 | 依赖 SR4、SR5 |
 | D | 之后 | SR2c：自动扶梯、地面 `paving`/`deck`、墙材料 `none` 进展示集 | 无 | 覆盖测试的 `KNOWN_GAPS` 只剩 SR7.35 一条 |
-| D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48、SR7.54、SR7.58、SR7.59、SR7.60、SR7.61、SR7.66、SR7.67、SR7.71、SR7.2d、SR7.76、SR4c.6、SR4b.1、SR4b.2、SR5a.1–SR5a.5、SR5b.1–SR5b.4、SR5b.6、SR5b.8、SR5b.9、SR5b.13 | 无 | 按卡的大小与风险排，一张卡一个 PR |
-| D | 之后 | P3：SR7.9、SR7.15、SR7.16、SR7.19、SR7.22、SR7.25、SR7.40、SR7.43、SR7.46、SR7.47、SR7.49、SR7.53、SR7.55、SR7.56、SR7.57、SR7.62、SR7.63、SR7.64、SR7.65、SR7.68、SR7.69、SR7.70、SR7.72、SR7.73、SR7.74、SR7.75、SR7.2a–SR7.2c、SR7.4a–SR7.4c、SR7.77、SR4c.1–SR4c.5、SR4c.7–SR4c.9、SR4b.3、SR5a.6–SR5a.8、SR5b.5、SR5b.7、SR5b.10–SR5b.12、SR5b.14–SR5b.16 | 无 | 小卡可以几张拼一个 PR |
+| D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48、SR7.54、SR7.58、SR7.59、SR7.60、SR7.61、SR7.66、SR7.67、SR7.71、SR7.2d、SR7.76、SR4c.6、SR4b.1、SR4b.2、SR5a.1–SR5a.5、SR5b.1–SR5b.4、SR5b.6、SR5b.8、SR5b.9、SR5b.13、SR5c.2–SR5c.4 | 无 | 按卡的大小与风险排，一张卡一个 PR |
+| D | 之后 | P3：SR7.9、SR7.15、SR7.16、SR7.19、SR7.22、SR7.25、SR7.40、SR7.43、SR7.46、SR7.47、SR7.49、SR7.53、SR7.55、SR7.56、SR7.57、SR7.62、SR7.63、SR7.64、SR7.65、SR7.68、SR7.69、SR7.70、SR7.72、SR7.73、SR7.74、SR7.75、SR7.2a–SR7.2c、SR7.4a–SR7.4c、SR7.77、SR4c.1–SR4c.5、SR4c.7–SR4c.9、SR4b.3、SR5a.6–SR5a.8、SR5b.5、SR5b.7、SR5b.10–SR5b.12、SR5b.14–SR5b.16、SR5c.1、SR5c.5–SR5c.13、SR5c.15 | 无 | 小卡可以几张拼一个 PR |
 
 B 波每做完一张卡，就把展示集里受影响的方案改回正常写法：例如 `dims auto` 修好后，手写的尺寸换回 `dims auto`；岛台修好后，厨房用回 `island`。覆盖测试与 §4 的验收照常跑。
 
@@ -307,6 +321,6 @@ B 波每做完一张卡，就把展示集里受影响的方案改回正常写法
 
 - 已做完：SR0、SR0b、SR2、SR2b、SR8.1、SR8.2、B 波（SR7.1、SR7.2、SR7.4、SR7.8、SR7.32、SR7.34、SR7.35、SR7.37、SR7.38）、展示集改回正常写法（#1152）、SR4（SR4a #1155、SR4c #1159 与 #1171、SR4b #1175）。
 - 已发版：1.70.0（#1121）、1.71.0（#1177，tag `v1.71.0`）。ArchCanvas 升到 1.71.0 由所有者决定暂缓。
-- SR5a 已做（archlang-showcase#7）。SR5b 已做（archlang-showcase#8，合并 `d2996b9e`）：pantheon、monticello、tempietto、house-of-the-faun 四个公有领域历史建筑，各自 drawn after 一份署名的公有领域图版或文献，都有 3D 预览；两轮评审；余项开卡 SR5b.1–SR5b.16。
-- 还没开始：SR5c、SR5d、SR6、SR2c、D 波的 P2 与 P3 卡；SR4c.6 只能在用 `ARCHLANG_ALLOW_GENERATED_EDIT=1` 启动的会话里做；nightly 密钥扫描的误报记在 `docs/backlog.md` 3.1。
+- SR5a 已做（archlang-showcase#7）。SR5b 已做（archlang-showcase#8，合并 `d2996b9e`）：pantheon、monticello、tempietto、house-of-the-faun 四个公有领域历史建筑，各自 drawn after 一份署名的公有领域图版或文献，都有 3D 预览；两轮评审；余项开卡 SR5b.1–SR5b.16。SR5c 已做（archlang-showcase#9，合并 `cfc1c56`）：三个原创方案 mountain-hut（两层、两部楼梯）、fire-station（4.3 m 车库门、回车道、洗消间）、tea-pavilion（园中茶亭）；两轮评审；余项开卡 SR5c.1–SR5c.15（SR5c.14 并入 SR5c.7）。
+- 还没开始：SR5d、SR6、SR2c、D 波的 P2 与 P3 卡；SR4c.6 只能在用 `ARCHLANG_ALLOW_GENERATED_EDIT=1` 启动的会话里做；nightly 密钥扫描的误报记在 `docs/backlog.md` 3.1。
 - 下一步按 §4b：SR5（a→b→c→d）→ SR6 → SR2c 与 D 波。
