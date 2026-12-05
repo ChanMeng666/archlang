@@ -568,6 +568,8 @@
   "test/site-doors.test.ts": 0.6,
   "test/site-lockstep.test.ts": 0.2,
   "test/site-markdown.test.ts": 1.5,
+  "test/site-street-optional-byte-identity.test.ts": 11.1,
+  "test/site-street-optional.test.ts": 1.3,
   "test/site.test.ts": 1.1,
   "test/slab-clear-byte-identity.test.ts": 55.2,
   "test/slab-clear.test.ts": 1,
