@@ -130,13 +130,15 @@
   transform-origin: 0 0;
   will-change: transform;
 }
-/* the compiled plan floats as a sheet: white ground, hairline edge, small shadow */
+/* the compiled plan lies on the grid as a sheet: white ground, hairline edge. No shadow and no
+   filter: the svg is laid out at up to 8,192 px a side (stage-size.js) inside a scaled
+   `will-change` layer, and WebKit blurred a shadow there at that size for about 5.5 s a paint on
+   CI (card SR6.17; playground/test/stage-paint.test.ts). */
 .pz-stage svg {
   display: block;
   max-width: none;
   max-height: none;
   border: 1px solid var(--hairline);
-  box-shadow: 0 3px 12px rgb(28 36 48 / 0.14);
   background: #fff;
 }
 .pz-viewport:fullscreen {
