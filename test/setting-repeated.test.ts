@@ -12,15 +12,18 @@
  */
 
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { REPEATED_SETTING_SLOTS, SITE_FIELDS } from "../src/ast.js";
 import { TITLE_FIELDS } from "../src/grammar/tokens.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
-import { ROOT } from "./helpers/rectilinear-rooms-law.js";
 import { ROOM, type RepeatRow, SETTING_REPEATS } from "./tables/setting-repeats.js";
+
+// Its own root, not the corpus helpers' (they read `examples/`, which this suite does not).
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const planOf = (row: RepeatRow, settings: string): string =>
   `plan "P" {\n  units mm\n${settings ? `  ${settings}\n` : ""}${row.body ?? ROOM}}\n`;
