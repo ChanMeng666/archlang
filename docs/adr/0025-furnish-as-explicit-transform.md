@@ -236,7 +236,9 @@ leaves the room empty and says why.
 - A circle or a slanted polygon gets no furniture from this stage, and neither does a room of a placed
   component. Both are reported. (Until 2026-11-02 a multi-storey plan got none either.)
 - A relational room is furnished as an absolute room is. (Until 2026-12-06 it got wall fixtures
-  only, and none when its use needed an anchored piece.)
+  only, and none when its use needed an anchored piece; and a wall fixture went only `against
+  wall`, so a relational room whose walls have no `id=` to name, as under `walls from rooms`, was
+  left empty. It now gets such a piece in the anchored form, `furniture wc in w anchor …`.)
 - The table is public data. Adding a use or a piece is an edit to `FURNISH_TABLE` and to the
   table in `docs/furniture.md`, which a test compares.
 

@@ -242,6 +242,7 @@ suite("furnish law — a relational room is furnished as an absolute one is (SR4
 `;
   // The same room written with the coordinates `right-of hall align top gap 0` resolves to.
   const ABS = REL.replace("right-of hall align top gap 0 size", "at (5000,0) size");
+  expect(ABS).not.toBe(REL);
   // The way `skills/archlang/SKILL.md` teaches a plan: rooms first, placed relationally, walls
   // derived from them, openings hosted by the rooms they join.
   const GRAPH = `plan "Room graph" {
@@ -279,6 +280,30 @@ suite("furnish law — a relational room is furnished as an absolute one is (SR4
       expect.arrayContaining(["living", "bedroom"]),
     );
     expect(errorsOf(r.source)).toEqual([]);
+    expect(lint(r.source, { world })).toEqual([]);
+  });
+
+  it("a relational WC under `walls from rooms` (no wall with an `id=` to name) gets its pieces in the anchored form", () => {
+    // Every piece of `wc` goes against a wall; a derived wall has no id for `against wall` to
+    // name, so the one form left is `in <room> anchor`. Until SR4b.1 a relational room was
+    // never offered that form and this room was left empty.
+    const WC = `plan "Derived" {
+  units mm
+  room id=hall at (0,0) size 4000x3000 uses hall
+  room id=w right-of hall size 2000x3000 label "WC" uses wc
+  walls from rooms exterior 200 partition 100
+  door on hall.bottom at center width 900 swing into hall
+  door between hall and w at 1500 from start width 800 swing into w
+}
+`;
+    expect(WC).not.toContain("wall id=");
+    expect(errorsOf(WC)).toEqual([]);
+    const r = finish(WC, { only: "furnish" });
+    expect(refused(r)).toEqual([]);
+    const mine = r.changes.filter((c) => c.room === "w").map((c) => c.text);
+    expect(mine.map((t) => t.split(" ")[1])).toEqual(["wc", "basin"]);
+    for (const t of mine) expect(t).toMatch(/^furniture \w+ in w anchor /);
+    expect(lint(WC, { world }).map((d) => d.code)).toContain("W_ROOM_NO_FIXTURE");
     expect(lint(r.source, { world })).toEqual([]);
   });
 
