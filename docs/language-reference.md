@@ -64,6 +64,14 @@ plan "My Home" {
 | `sheet text { … }` | The sheet's fixed **words** and the **decimal mark** of its drawn numbers, as the plan writes them. See [Sheet text](#sheet-text). | none |
 | `height <mm>` | The building's default **floor-to-floor** storey height. The vertical datum: it draws nothing at all, because a floor plan is a horizontal cut. A `level` may override it and a `wall` may override that. See [Heights (the datum layer)](#heights-the-datum-layer). | `3000` |
 
+Each setting above that takes one value is written once. A second `units`, `grid`, `paper`,
+`scale`, `height`, `datum level`, `north`, `dims auto`, `title`, `theme <name>` or `theme from`
+still overrides the first (the last one wins), and is
+[`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated), on the later line with the earlier one
+named; so is a field written twice in one `site { … }` or `title { … }` block. Lists that append
+(`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and the keyed
+`theme { … }` and `style` blocks are not repeats.
+
 ### Paper and scale (the sheet)
 
 `scale` has two quite different jobs, and which one it does depends entirely on whether
@@ -205,7 +213,8 @@ Rules, all of them refusals rather than defaults:
   `W_ROOM_NOT_EQUATOR_FACING` (and the taste score's aspect criterion), though `describe()` names
   no direction for it; with neither a `street` nor a `hemisphere` no orientation rule runs.
 - **One block per plan** ([`E_SITE_DUP`](error-codes.md)). Repeated `axes` blocks merge
-  because two axis lists append; two `street` values contradict.
+  because two axis lists append; two `street` values contradict. A field written twice inside
+  one block is the later one, and [`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated).
 - **Plan level only**, and like `north`, an **imported** module's `site` is ignored — one
   drawing is issued at one orientation, so an imported wing cannot re-orient the building.
 - `archlang fmt` prints it immediately after `north`, with both fields.
@@ -3814,7 +3823,8 @@ and a `street` its derived facts.
 
 - `datum level <n>` must name a declared storey
   ([`E_DATUM_LEVEL`](error-codes.md#e_datum_level)); a single-storey plan has no `level` blocks,
-  and its one storey is already the datum. The last `datum` written wins, as for `height`.
+  and its one storey is already the datum. The last `datum` written wins, as for `height`, and
+  a second one is [`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated).
   It is plan-level only: inside a `level` it is a parse error.
 - `ground` is within ±100 m of the datum ([`E_GROUND_RANGE`](error-codes.md#e_ground_range)).
   A `site` with only a `ground` has no orientation and no `site` key in `describe --json`.

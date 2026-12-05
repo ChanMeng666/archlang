@@ -165,6 +165,13 @@ export const LANGUAGE_ENTRIES = defineEntries({
     'accTitle "A"\naccTitle "B"   # warning: "A" is discarded',
     'accTitle "A"   # fixed: one title',
   ),
+  W_SETTING_REPEATED: w(
+    "A setting written twice: the later one silently wins.",
+    "A plan-level setting that takes one value (`units`, `grid`, `paper`, `scale`, `height`, `datum level`, `north`, `dims auto`, `title`, `theme`, `theme from`), or a field of one `site { … }` or `title { … }` block, is written a second time. Only one value applies, so the later statement overrides the earlier one, which is ignored with no other report: a slip a second line can hide (RM-D145). The later one still wins; the warning sits on it, and names the earlier one. Lists that append (`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and keyed maps that merge (`theme { … }` keys, `style`) are not repeats; `accTitle`/`accDescr` are `W_DUP_ACC_METADATA`, and a second `site` block is `E_SITE_DUP`.",
+    "Delete the earlier or the later statement, so the plan says the setting once.",
+    "grid 100\ngrid 50   # warning: `grid 100` is ignored",
+    "grid 50   # fixed: one grid",
+  ),
   W_EMPTY_PLAN: w(
     "Empty plan.",
     "The plan resolved to no drawable elements.",

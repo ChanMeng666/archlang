@@ -32,7 +32,16 @@ import type {
   WhileNode,
   ZoneNode,
 } from "./ast.js";
-import type { AutoDimsMode, CompassWord, Hemisphere, NorthCardinal, ScheduleSubject, StripDir } from "./ast.js";
+import type {
+  AutoDimsMode,
+  CompassWord,
+  Hemisphere,
+  NorthCardinal,
+  RepeatedSettingSlot,
+  ScheduleSubject,
+  SiteField,
+  StripDir,
+} from "./ast.js";
 import {
   AUTO_DIMS_MODES,
   COMPASS_DIRECTIONS,
@@ -40,6 +49,7 @@ import {
   LEVEL_SHARED_KINDS,
   NORTH_DIRS,
   SCHEDULE_SUBJECTS,
+  SITE_FIELDS,
   STRIP_DIRS,
   REL_DIRS,
   TITLE_FIELD_KEY,
@@ -850,6 +860,7 @@ class Parser {
               );
               plan.grid = 0;
             } else plan.grid = grid;
+            this.settingWritten("grid", this.spanFrom(start));
             break;
           }
           case "paper":
@@ -866,6 +877,7 @@ class Parser {
             if (!this.eatHidden(plan, "north")) {
               plan.north = this.parseNorth();
               this.eatHidden(plan, "north");
+              this.settingWritten("north", this.spanFrom(start));
             }
             plan.northSpan = this.spanFrom(start);
             break;
@@ -884,6 +896,7 @@ class Parser {
             const n = this.parseTitle(kw);
             n.span = this.spanFrom(start);
             plan.title = n;
+            this.settingWritten("title", n.span);
             break;
           }
           case "axes": {
@@ -915,6 +928,8 @@ class Parser {
             break;
           case "theme": {
             const r = this.parseTheme();
+            if (r.base !== undefined) this.settingWritten("theme", this.spanFrom(start));
+            if (r.from !== undefined) this.settingWritten("theme from", this.spanFrom(start));
             if (r.base !== undefined) {
               plan.themeBase = r.base;
               // Where a name that is no built-in theme was written, for `W_UNKNOWN_THEME` (RM1.4b),
@@ -1041,6 +1056,7 @@ class Parser {
   private parseDatumSetting(plan: PlanNode, start: number): void {
     const level = this.datumLevelNumber();
     plan.datum = { level, span: this.spanFrom(start) };
+    this.settingWritten("datum level", plan.datum.span);
   }
 
   /**
@@ -1223,6 +1239,32 @@ class Parser {
 
   // ---- plan-level settings (one method per `parsePlan` switch case) ----------
 
+  /** Where each plan-level setting of {@link REPEATED_SETTING_SLOTS} was last written. */
+  private readonly settingsWritten = new Map<RepeatedSettingSlot, Span>();
+
+  /**
+   * `W_SETTING_REPEATED` (RM-D145): a setting written a second time silently overrides the first,
+   * which still holds (last wins), so the later statement is flagged and the earlier one is named in
+   * `relatedSpans`. `seen` is the map the slot lives in: the plan's, or one `site`/`title` block's.
+   */
+  private settingWritten(
+    slot: RepeatedSettingSlot,
+    span: Span,
+    seen: Map<RepeatedSettingSlot, Span> = this.settingsWritten,
+  ): void {
+    const earlier = seen.get(slot);
+    seen.set(slot, span);
+    if (earlier === undefined) return;
+    this.report({
+      severity: "warning",
+      code: "W_SETTING_REPEATED",
+      message: `\`${slot}\` is written again: this one wins and the earlier one is ignored`,
+      span,
+      relatedSpans: [{ span: earlier, message: `the earlier \`${slot}\`, overridden` }],
+      hints: [`delete the earlier or the later \`${slot}\`, so the plan says it once`],
+    });
+  }
+
   /** A repeated `accTitle`/`accDescr` at plan level: last value wins, but flag it
    *  (catalogued warning) since a duplicate metadata line is almost always a mistake. */
   private warnDupAcc(kw: string, t: Token): void {
@@ -1235,12 +1277,13 @@ class Parser {
   }
 
   private parseUnitsSetting(plan: PlanNode): void {
-    this.next();
+    const kw = this.next();
     // Spanned on the unit word, the token the error's `expected` describes (AF4).
     const ut = this.eatIdent();
     const u = ut.value;
     if (u !== "mm") this.fail(`Unsupported units "${u}" (only "mm" is supported)`, ut, { expected: ["mm"] });
     plan.units = "mm";
+    this.settingWritten("units", { start: kw.start, end: ut.end });
   }
 
   /**
@@ -1263,6 +1306,7 @@ class Parser {
       plan.clear = clear.expr;
       plan.clearSpan = clear.span;
     }
+    this.settingWritten("height", this.spanFrom(t.start));
   }
 
   /** `<word> <expr>` when the next token is `word`: the expression and the clause's span. */
@@ -1312,6 +1356,7 @@ class Parser {
     plan.scale = `${plainDigits(a)}:${plainDigits(b)}`;
     plan.scaleSpan = this.spanFrom(t.start);
     this.eatHidden(plan, "scale");
+    this.settingWritten("scale", this.spanFrom(t.start));
   }
 
   /**
@@ -1334,10 +1379,11 @@ class Parser {
     }
     plan.paper = { size: size as PaperSize, orientation };
     plan.paperSpan = this.spanFrom(t.start);
+    this.settingWritten("paper", plan.paperSpan);
   }
 
   private parseDimsSetting(plan: PlanNode): void {
-    this.next();
+    const kw = this.next();
     // Spanned on the word after `dims`, the token the error's `expected` describes (AF4).
     const at = this.eatIdent();
     const a = at.value;
@@ -1351,6 +1397,7 @@ class Parser {
       mode = this.eatIdent().value as AutoDimsMode;
     }
     plan.autoDims = mode;
+    this.settingWritten("dims auto", this.spanFrom(kw.start));
   }
 
   /**
@@ -1525,7 +1572,11 @@ class Parser {
     let groundSpan: Span | undefined;
     // A `ground` the range check refused was still written: the block is not empty for it.
     let groundWritten = false;
-    const FIELDS = ["street", "hemisphere", "boundary", "ground"];
+    const FIELDS: string[] = [...SITE_FIELDS];
+    // A field written twice in one block: the later one wins (RM-D145).
+    const fields = new Map<RepeatedSettingSlot, Span>();
+    const written = (field: SiteField, from: Token): void =>
+      this.settingWritten(`site … ${field}`, { start: from.start, end: this.peek(-1).end }, fields);
     while (!this.isType("rcurly") && !this.isType("eof")) {
       const f = this.peek();
       if (f.type !== "ident") {
@@ -1536,10 +1587,12 @@ class Parser {
       if (f.value === "street") {
         this.next();
         street = this.eatVocab(COMPASS_DIRECTIONS, "street direction");
+        written("street", f);
       } else if (f.value === "hemisphere") {
         this.next();
         hemisphere = this.eatVocab(HEMISPHERES, "hemisphere");
         hemisphereWritten = true;
+        written("hemisphere", f);
       } else if (f.value === "boundary") {
         const kw = this.next();
         const ring: ExprPoint[] = [];
@@ -1549,6 +1602,7 @@ class Parser {
         }
         boundary = ring;
         boundarySpan = { start: kw.start, end: this.peek(-1).end };
+        written("boundary", f);
       } else if (f.value === "ground") {
         const kw = this.next();
         let sign = 1;
@@ -1559,6 +1613,7 @@ class Parser {
         const g = sign * this.eatNumber();
         const span = { start: kw.start, end: this.peek(-1).end };
         groundWritten = true;
+        written("ground", f);
         if (Math.abs(g) <= MAX_HEIGHT) {
           ground = g;
           groundSpan = span;
@@ -1718,6 +1773,8 @@ class Parser {
   private parseTitle(kw: Token): TitleNode {
     this.eat("lcurly");
     const node: TitleNode = { line: kw.line };
+    // A field written twice in one block: the later one wins (RM-D145).
+    const fields = new Map<RepeatedSettingSlot, Span>();
     while (!this.isType("rcurly") && !this.isType("eof")) {
       const t = this.peek();
       if (t.type !== "ident")
@@ -1729,6 +1786,7 @@ class Parser {
         this.fail(`Unknown title field "${t.value}"`, t, { near: TITLE_FIELDS });
       this.next();
       node[TITLE_FIELD_KEY[t.value as TitleField]] = this.eatString();
+      this.settingWritten(`title … ${t.value as TitleField}`, { start: t.start, end: this.peek(-1).end }, fields);
     }
     this.eat("rcurly");
     return node;

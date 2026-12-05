@@ -126,6 +126,8 @@ describe("the stage ladder and the per-rule table", () => {
       W_GRID_SNAPPED: "rooms",
       // EH-D8's cap: about the whole report, a budget like `E_STEP_LIMIT` (brief), so every stage shows it.
       W_DIAGNOSTIC_LIMIT: "brief",
+      // RM-D145: a setting written twice is the brief's frame, like `site` and `units`.
+      W_SETTING_REPEATED: "brief",
       W_KEEP_VIOLATED: "brief",
       W_ROOM_OVERLAP: "rooms",
       W_DOOR_OFF_WALL: "openings",

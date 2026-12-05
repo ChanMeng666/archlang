@@ -259,6 +259,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   W_SEAT_DRAWN_TWICE: "Delete the separate seat (the fix does, when its statement places that one piece and nothing names it: no authored id, no piece `facing` it), or keep the seats and draw the place with a piece that draws none of its own: a `table` for a dining or meeting table, a `desk` for a workstation, a `counter` for a bar counter. The fix is `maybe-incorrect`: which of the two is meant is the author's call.",
   W_SEAT_FACING_AWAY: "Add `facing <table id>` to the chair (the hint names the nearest table and the turn it derives), or give it the `rotate` that turns its front to the table.",
   W_SEAT_FACING_WALL: "Turn the seat so its back is on that wall (the hint gives the `rotate`), or move it into the room. There is no machine fix.",
+  W_SETTING_REPEATED: "Delete the earlier or the later statement, so the plan says the setting once.",
   W_SET_VALUE_WORD: "Write the value on the element, or a word the key reads.",
   W_SHAFT_FOOTPRINT_MISMATCH: "Draw the run with the same `at` and `size` on both storeys (the hint quotes both), or give two unrelated runs different ids. There is no machine-applicable fix: which storey is right is the author's call.",
   W_STAIR_HEAD_VOID: "Draw the void over the flight itself, ending at its head (the stairwell, which `W_STAIR_NO_VOID` asks for), or move it past the foot end or shrink it, so the landing beyond the head is floor. There is no machine-applicable fix.",

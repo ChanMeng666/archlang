@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**172 errors** · **111 warnings**
+**172 errors** · **112 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -268,6 +268,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_SEAT_DRAWN_TWICE`](#w_seat_drawn_twice) | warning | A chair or stool stands on a seat another piece already draws. |
 | [`W_SEAT_FACING_AWAY`](#w_seat_facing_away) | warning | A chair at a table faces away from it. |
 | [`W_SEAT_FACING_WALL`](#w_seat_facing_wall) | warning | A sofa or armchair has its front against a wall. |
+| [`W_SETTING_REPEATED`](#w_setting_repeated) | warning | A setting written twice: the later one silently wins. |
 | [`W_SET_VALUE_WORD`](#w_set_value_word) | warning | A bare word in `set <kind>(…)` was taken as text and does nothing. |
 | [`W_SHAFT_FOOTPRINT_MISMATCH`](#w_shaft_footprint_mismatch) | warning | A shaft's runs on two neighbouring storeys do not stand over each other. |
 | [`W_STAIR_HEAD_VOID`](#w_stair_head_void) | warning | A void opens on the landing at the head of a flight. |
@@ -5109,6 +5110,25 @@ furniture loveseat at (750,-900) size 1500x850   # lint: its front on the wall
 ```arch static
 wall id=w partition thickness 100 { (0,0) (3000,0) }
 furniture loveseat at (750,-900) size 1500x850 rotate 180   # fixed: its back on the wall
+```
+
+## W_SETTING_REPEATED
+
+*warning* — A setting written twice: the later one silently wins.
+
+**Cause.** A plan-level setting that takes one value (`units`, `grid`, `paper`, `scale`, `height`, `datum level`, `north`, `dims auto`, `title`, `theme`, `theme from`), or a field of one `site { … }` or `title { … }` block, is written a second time. Only one value applies, so the later statement overrides the earlier one, which is ignored with no other report: a slip a second line can hide (RM-D145). The later one still wins; the warning sits on it, and names the earlier one. Lists that append (`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and keyed maps that merge (`theme { … }` keys, `style`) are not repeats; `accTitle`/`accDescr` are `W_DUP_ACC_METADATA`, and a second `site` block is `E_SITE_DUP`.
+
+**Fix.** Delete the earlier or the later statement, so the plan says the setting once.
+
+```arch static
+grid 100
+grid 50   # warning: `grid 100` is ignored
+```
+
+**Fixed.**
+
+```arch static
+grid 50   # fixed: one grid
 ```
 
 ## W_SET_VALUE_WORD
