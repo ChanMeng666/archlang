@@ -209,6 +209,8 @@ function siteDoc(site: SiteNode): Doc {
   // The lot line, when one was written, on its own row after the two orientation fields —
   // the order the parser reads them in, so `fmt` is a fixed point.
   if (site.boundary) rows.push(`boundary ${site.boundary.map(ptStr).join(" ")}`);
+  // The constant ground level (BW11), last, as the parser reads it.
+  if (site.ground !== undefined) rows.push(`ground ${numStr(site.ground)}`);
   return concat(["site {", indent(concat([hardline, join(hardline, rows)])), hardline, "}"]);
 }
 
@@ -332,6 +334,8 @@ export function formatPlan(plan: PlanNode, source: string): string {
   // source order, before and after formatting alike.
   if (plan.height !== undefined)
     settings.push(`height ${exprStr(plan.height)}${plan.clear !== undefined ? ` clear ${exprStr(plan.clear)}` : ""}`);
+  // `datum level <n>` (BW11) rides on the storey height: both are the building's vertical frame.
+  if (plan.datum) settings.push(`datum level ${numStr(plan.datum.level)}`);
   settings.push(`north ${northStr(plan.north)}${hidden("north")}`);
   // `site` reads as a rider on the north declaration — it is the other half of "which way
   // does this building point" — so it sits immediately after it. `hemisphere` is always

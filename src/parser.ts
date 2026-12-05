@@ -78,6 +78,7 @@ import { PAPER_ORIENTATIONS, PAPER_SIZES } from "./grammar/tokens.js";
 import type { ChromeHide, SheetTextNode } from "./ast.js";
 import { isSheetTextKey, MAX_SHEET_WORD, type SheetTextEntry, sheetTextKeys, sheetTextRefusal } from "./sheet-text.js";
 import { checkWhileDeprecation } from "./while-deprecation.js";
+import { MAX_HEIGHT } from "./datum.js";
 
 export interface ParseOutcome {
   plan?: PlanNode;
@@ -825,6 +826,10 @@ class Parser {
           plan.sheetText = this.parseSheetText(plan, start);
           continue;
         }
+        if (this.atDatum()) {
+          this.parseDatumSetting(plan, start);
+          continue;
+        }
         switch (t.value) {
           case "units":
             this.parseUnitsSetting(plan);
@@ -989,7 +994,79 @@ class Parser {
       else this.report(this.parseErrorDiag(e));
     }
     this.checkLevels(plan);
+    this.checkDatum(plan);
     return plan;
+  }
+
+  /**
+   * Does `datum level <n>` start here (BW11)? `datum` is contextual, never a `STATEMENT_STARTS`
+   * word: it is a statement only when `level` and a number (or a `-`) follow it ON ITS LINE, so
+   * `room id=datum`, `let datum = 1` and a macro call `datum()` keep parsing, and a stray `datum`
+   * never swallows the `level <n> { … }` block on the next line.
+   */
+  private atDatum(): boolean {
+    const [kw, level, n] = [this.peek(), this.peek(1), this.peek(2)];
+    return (
+      kw.type === "ident" &&
+      kw.value === "datum" &&
+      level.type === "ident" &&
+      level.value === "level" &&
+      level.line === kw.line &&
+      (n.type === "number" || n.type === "minus") &&
+      n.line === kw.line
+    );
+  }
+
+  /** The storey number after `datum level`: a whole number, negative allowed, as `level <n>` reads it. */
+  private datumLevelNumber(): number {
+    this.next();
+    this.next();
+    let sign = 1;
+    if (this.isType("minus")) {
+      this.next();
+      sign = -1;
+    }
+    const numTok = this.peek();
+    const n = sign * this.eatNumber();
+    if (!Number.isInteger(n)) this.fail(`Level number must be a whole number (got ${n})`, numTok);
+    return n;
+  }
+
+  /**
+   * `datum level <n>` (BW11) — which storey's finished floor is ±0. A plan setting like `height`,
+   * and like it the last one written wins: it draws nothing, and only `describe().heights` reads
+   * it. Whether `<n>` names a declared storey is checked once the body is parsed
+   * ({@link checkDatum}), whatever the source order.
+   */
+  private parseDatumSetting(plan: PlanNode, start: number): void {
+    const level = this.datumLevelNumber();
+    plan.datum = { level, span: this.spanFrom(start) };
+  }
+
+  /**
+   * `E_DATUM_LEVEL` (BW11): a `datum level <n>` that names no declared storey is refused and
+   * dropped, so the datum stays the lowest storey. A plan with no `level` block has one storey,
+   * which is already its own datum, so any `datum` there is refused too.
+   */
+  private checkDatum(plan: PlanNode): void {
+    const datum = plan.datum;
+    if (!datum) return;
+    const levels = plan.body.filter((s): s is LevelNode => s.kind === "level").map((l) => l.level);
+    if (levels.includes(datum.level)) return;
+    delete plan.datum;
+    this.report({
+      severity: "error",
+      code: "E_DATUM_LEVEL",
+      message:
+        levels.length === 0
+          ? "`datum level` needs `level` blocks: a single-storey plan's one storey is already its datum"
+          : `\`datum level ${plainDigits(datum.level)}\` names no storey of this plan (its levels: ${levels.map(plainDigits).join(", ")})`,
+      span: datum.span,
+      hints:
+        levels.length === 0
+          ? ["delete the `datum` line"]
+          : [`name a declared storey, e.g. \`datum level ${plainDigits(levels[0]!)}\`, or delete the line`],
+    });
   }
 
   /** `E_PARSE` on the first token after the plan's closing `}`, if any. The tail is
@@ -1438,7 +1515,11 @@ class Parser {
     // what preserves the law that a `site` block moves nothing.
     let boundary: ExprPoint[] | undefined;
     let boundarySpan: Span | undefined;
-    const FIELDS = ["street", "hemisphere", "boundary"];
+    // `ground <mm>` (BW11): one constant outdoor ground level, relative to the datum. A signed
+    // literal, checked here (`E_GROUND_RANGE`) and dropped when refused; it draws nothing.
+    let ground: number | undefined;
+    let groundSpan: Span | undefined;
+    const FIELDS = ["street", "hemisphere", "boundary", "ground"];
     while (!this.isType("rcurly") && !this.isType("eof")) {
       const f = this.peek();
       if (f.type !== "ident") {
@@ -1461,6 +1542,27 @@ class Parser {
         }
         boundary = ring;
         boundarySpan = { start: kw.start, end: this.peek(-1).end };
+      } else if (f.value === "ground") {
+        const kw = this.next();
+        let sign = 1;
+        if (this.isType("minus")) {
+          this.next();
+          sign = -1;
+        }
+        const g = sign * this.eatNumber();
+        const span = { start: kw.start, end: this.peek(-1).end };
+        if (Math.abs(g) <= MAX_HEIGHT) {
+          ground = g;
+          groundSpan = span;
+        } else {
+          this.report({
+            severity: "error",
+            code: "E_GROUND_RANGE",
+            message: `The site's \`ground ${plainDigits(g)}\` is outside ±${plainDigits(MAX_HEIGHT)} mm (100 m) of the datum`,
+            span,
+            hints: ["write the ground level in millimetres relative to the datum storey's floor, e.g. `ground -450`"],
+          });
+        }
       } else {
         const hint = closest(f.value, FIELDS);
         this.fail(
@@ -1499,6 +1601,7 @@ class Parser {
       hemisphere,
       ...(boundary ? { boundary } : {}),
       ...(boundarySpan ? { boundarySpan } : {}),
+      ...(ground !== undefined ? { ground, groundSpan } : {}),
       line: t.line,
       span,
     };
@@ -2134,6 +2237,14 @@ class Parser {
       while (!this.isType("rcurly") && !this.isType("eof")) this.next();
       if (this.isType("rcurly")) this.next();
       const msg = "`sheet text` is a plan-level statement: write it once, outside any `level`, `component` or block";
+      this.report({ severity: "error", message: msg, code: "E_PARSE", span: this.spanFrom(start) });
+      return { kind: "error", id: "", line: t.line, message: msg };
+    }
+    // `datum level <n>` names a storey of the whole building (BW11), so it is plan-level only, as
+    // `sheet text` is: inside a `level`, a component or a block it is read and refused.
+    if (this.atDatum()) {
+      this.datumLevelNumber();
+      const msg = "`datum level` is a plan-level statement: write it once, beside the `level` blocks, not inside one";
       this.report({ severity: "error", message: msg, code: "E_PARSE", span: this.spanFrom(start) });
       return { kind: "error", id: "", line: t.line, message: msg };
     }
