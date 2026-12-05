@@ -35,13 +35,20 @@ const table = /const SITE_PAGES = \[([\s\S]*?)\n\];/.exec(syncSrc);
 const pages = [...(table?.[1] ?? "").matchAll(/\["([^"]+)",\s*"([^"]*)"\]/g)].map((m) => m[1]!);
 
 /** The examples sync-docs compiles into the site: every top-level `examples/*.arch` minus its
- *  EXCLUDED_EXAMPLES table, derived the way test/docs-sync-list.test.ts derives it. */
+ *  EXCLUDED_EXAMPLES table, derived the way test/docs-sync-list.test.ts derives it, and the
+ *  showcase set, read through the listing sync-docs reads (`showcaseNames`). The home page shows
+ *  the showcase set, so its proof line counts both (card SR4c). */
 const excluded = new Set(
   [...(/const EXCLUDED_EXAMPLES = \[([\s\S]*?)\n\];/.exec(syncSrc)?.[1] ?? "").matchAll(/\["([^"]+)",/g)].map(
     (m) => m[1]!,
   ),
 );
-const EXAMPLE_COUNT = exampleNames().filter((f) => !excluded.has(f)).length;
+const EXAMPLE_ROWS = "../playground/scripts/example-rows.mjs";
+const { showcaseNames } = (await import(/* @vite-ignore */ EXAMPLE_ROWS)) as {
+  showcaseNames: (repo: string) => string[];
+};
+const SHOWCASE_COUNT = showcaseNames(process.cwd()).length;
+const EXAMPLE_COUNT = exampleNames().filter((f) => !excluded.has(f)).length + SHOWCASE_COUNT;
 
 /**
  * The home hero sync-docs would inject. The real one is an agent-gallery pair, which no test may
@@ -103,7 +110,8 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect(md).toContain(file.doors.chatgpt.url);
     expect(md).toContain("**Copy the prompt for your agent:**");
     expect(md).toContain(file.agentPrompt.join("\n"));
-    // D4: the proof line, N derived the way sync-docs derives it.
+    // D4: the proof line, N derived the way sync-docs derives it (the showcase set included).
+    expect(SHOWCASE_COUNT).toBeGreaterThan(0);
     expect(md).toContain(
       `${EXAMPLE_COUNT} example plans, every one compiled and checked in CI · SVG · PDF · DXF · PNG · MIT`,
     );

@@ -18,7 +18,15 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { archPath, README_SVGS, readExampleSource, renderExampleSvg, svgPath } from "../scripts/gen-example-svgs.js";
+import {
+  archPath,
+  isDrawingAlone,
+  README_SVGS,
+  readExampleSource,
+  renderExampleSvg,
+  svgPath,
+} from "../scripts/gen-example-svgs.js";
+import { compile } from "../src/index.js";
 
 /**
  * Every `examples/<name>.svg` the README or the overview references as an image or a link.
@@ -41,6 +49,27 @@ describe("the committed example SVGs are in sync with the compiler", () => {
       expect(renderExampleSvg(name, readExampleSource(name))).toBe(committed);
     });
   }
+
+  // Card SR4c (ruling SR-D6): a showcase plan's README picture is its drawing alone, and a top-level
+  // example's is the whole of what `arch compile` writes. Both halves are held, so neither can
+  // become the other unnoticed.
+  it("a showcase plan's SVG is its drawing alone; a top-level example's is the whole compile", () => {
+    const showcase = README_SVGS.filter((n) => isDrawingAlone(n));
+    expect(showcase.length).toBeGreaterThan(0);
+    for (const name of README_SVGS) {
+      const source = readExampleSource(name);
+      const committed = readFileSync(svgPath(name), "utf8").replace(/\r\n/g, "\n");
+      const whole = compile(source, { noCache: true }).svg;
+      const alone = compile(source, { noCache: true, drawingOnly: true }).svg;
+      // Every README showcase plan is on `paper`, so its sheet differs from its drawing alone.
+      if (isDrawingAlone(name)) {
+        expect(svgPath(name), name).toMatch(/^examples\/showcase\//);
+        expect(committed === alone && committed !== whole, `${name} is its drawing alone`).toBe(true);
+      } else {
+        expect(committed === whole, `${name} is the whole compile`).toBe(true);
+      }
+    }
+  });
 });
 
 describe("the curated list and the README agree in both directions", () => {

@@ -218,7 +218,8 @@ onBeforeUnmount(() => {
             <a href="#ways-in">claude.ai, VS Code and the rest&nbsp;↓</a>
           </p>
 
-          <!-- D4: N is the number of example plans this build compiled into the site. -->
+          <!-- D4: N is the number of example plans this build compiled into the site: the top-level
+               examples and the showcase set, whose plans the page shows (card SR4c). -->
           <p class="proof">
             {{ EXAMPLE_COUNT }} example plans, every one compiled and checked in CI · SVG · PDF · DXF · PNG ·
             MIT

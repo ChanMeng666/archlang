@@ -14,6 +14,7 @@
 import { exampleNames } from "./helpers/corpus.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { describe as describePlan } from "../src/index.js";
 
 const read = (p: string): string => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 const THEME = "docs-site/.vitepress/theme";
@@ -121,6 +122,26 @@ describe("the Why cards say exactly what PS-D1 decided", () => {
       expect(name, `HOME_PROOFS.${k} must name its plan`).toBeTruthy();
       expect(showcase.has(`${name}.arch`), `HOME_PROOFS.${k} must read a plan in examples/showcase/`).toBe(true);
     }
+  });
+});
+
+// Card SR4c: the "built for agents" band shows a `describe --json` run in a terminal, typed into
+// docs-site/index.md. The figures are the plan's, so they are recomputed here from the file the
+// command names: a change to the plan that moves one fails until the band says what the compiler says.
+describe("the agents band's describe output is the compiler's", () => {
+  const page = read("docs-site/index.md");
+  const term = page.slice(page.indexOf('<div class="agents__term"'));
+  const block = term.slice(0, term.indexOf("</div>"));
+  const plain = block.replace(/<[^>]+>/g, "");
+
+  it("names a showcase plan and prints its describe() totals, key by key", () => {
+    expect(page).toContain('<div class="agents__term"');
+    const file = /describe ([a-z0-9-]+)\.arch/.exec(plain)?.[1];
+    expect(file, "the command names a plan").toBeTruthy();
+    const totals = describePlan(read(`examples/showcase/${file}.arch`)).totals as unknown as Record<string, number>;
+    const shown = [...plain.matchAll(/"([a-z_0-9]+)": ([\d.]+)/g)].map((m) => [m[1]!, Number(m[2])] as const);
+    expect(shown.map(([k]) => k)).toEqual(["rooms", "doors", "windows", "floor_area_m2"]);
+    for (const [key, value] of shown) expect(value, `${file}: totals.${key}`).toBe(totals[key]);
   });
 });
 

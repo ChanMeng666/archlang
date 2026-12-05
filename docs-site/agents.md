@@ -188,7 +188,7 @@ Every top-level docs page also serves its raw markdown at `/<route>.md` (e.g. [`
 A page can compile a plan in the reader's browser, with no server. Import `compile` from the
 core's pinned jsDelivr `+esm` URL and set the SVG yourself; that form works in a Claude Code
 artifact. Or load `https://archlang.uk/arch-plan.js` and write
-`<arch-plan src="https://archlang.uk/examples/studio.arch"></arch-plan>`. Both are on
+`<arch-plan src="https://archlang.uk/examples/city-apartment.arch"></arch-plan>`. Both are on
 [Embed a floor plan in a web page](/embed).
 
 ## Also

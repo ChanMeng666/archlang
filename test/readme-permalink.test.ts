@@ -122,6 +122,30 @@ describe("playground permalinks stay in sync with examples/", () => {
     }
   });
 
+  // Card SR4c: decoding to SOME example is not enough for a README plan cell. A cell whose link was
+  // pasted from its neighbour would show one plan and open another, and the case above would pass.
+  // So each cell's link must decode to the very plan its image is compiled from. (The 3D cells,
+  // which link `&3d` round a poster, are held the same way in test/readme-3d.test.ts.)
+  it("each README plan cell's permalink opens the plan its image shows", () => {
+    const readme = readFileSync("README.md", "utf8").replace(/\r\n/g, "\n");
+    const images = [...readme.matchAll(/<img src="\.\/examples\/(?:showcase\/)?[a-z0-9-]+\.svg"/g)];
+    const cells = [
+      ...readme.matchAll(
+        /<a href="https:\/\/playground\.archlang\.uk\/#z=([A-Za-z0-9_-]+)"><img src="\.\/(examples\/(?:showcase\/)?([a-z0-9-]+))\.svg"/g,
+      ),
+    ];
+    expect(cells.length, "the README has plan cells").toBeGreaterThan(0);
+    // Every plan image is the image of such a cell: none sits outside a link, or under a 3D link.
+    expect(cells.length, "every README plan image is wrapped in its own playground link").toBe(images.length);
+    for (const [, hash, path, name] of cells) {
+      const source = readFileSync(`${path}.arch`, "utf8").replace(/\r\n/g, "\n");
+      expect(
+        decode(hash!).replace(/\r\n/g, "\n") === source,
+        `README: the cell showing ${name} opens another plan`,
+      ).toBe(true);
+    }
+  });
+
   // `skipIf`, not an early `return`: the early return made this case report as a PASS on
   // Node 18/20 having asserted nothing at all. This is a CAPABILITY gate, not an optional
   // dependency, so — unlike the pdfkit/resvg gates — it deliberately carries NO CI throw:
