@@ -552,6 +552,8 @@
   "test/segment-select.test.ts": 2.1,
   "test/semiring.test.ts": 0.7,
   "test/sequencer.test.ts": 0.7,
+  "test/setting-repeated-byte-identity.test.ts": 0.8,
+  "test/setting-repeated.test.ts": 1,
   "test/shaft-circulation.test.ts": 11.2,
   "test/shaft-equivariance.test.ts": 21.3,
   "test/share-browser-safe.test.ts": 1,

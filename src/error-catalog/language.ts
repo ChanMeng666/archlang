@@ -165,6 +165,13 @@ export const LANGUAGE_ENTRIES = defineEntries({
     'accTitle "A"\naccTitle "B"   # warning: "A" is discarded',
     'accTitle "A"   # fixed: one title',
   ),
+  W_SETTING_REPEATED: w(
+    "A setting written twice: the later one silently overrides its value.",
+    "A plan-level setting that takes one value (`units`, `grid`, `paper`, `scale`, `height`, `datum level`, `north`, `dims auto`, `title`, `theme`, `theme from`), or a field of one `site { … }` or `title { … }` block, is written a second time. Only one value applies, so the later statement overrides the earlier one's value with no other report: a slip a second line can hide (RM-D145). The later value still wins; the warning sits on it, and names the earlier one. A clause of the earlier statement the later one does not write still applies, and the warning names it: a `height`'s `clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys the later block does not set (they merge key by key). A refused value (`E_GROUND_RANGE`, a `grid` out of range) overrides nothing and is not reported here. Lists that append (`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and keyed maps that merge (`theme { … }` keys, `style`) are not repeats; `accTitle`/`accDescr` are `W_DUP_ACC_METADATA`, and a second `site` block is `E_SITE_DUP`.",
+    "Keep one statement of the setting. When the earlier one carries a clause the warning names as still applying, move that clause onto the one you keep rather than deleting its line, which would change the plan; otherwise delete the earlier or the later line.",
+    "grid 100\ngrid 50   # warning: `grid 100` is ignored",
+    "grid 50   # fixed: one grid",
+  ),
   W_EMPTY_PLAN: w(
     "Empty plan.",
     "The plan resolved to no drawable elements.",

@@ -35,6 +35,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import type { Intent } from "../src/intent.js";
+import { parse } from "../src/parser.js";
 import { extractArch, firstArchFence } from "../dataset/model-authoring/reply.js";
 import {
   type AssertionResult,
@@ -149,7 +150,10 @@ export function scoreSource(entry: CorpusEntry, source: string): Score {
   // Intent: compile the brief's Expect to predicates, check them against the facts.
   const summary = describePlan(source);
   const preds = compileExpect(entry.expect);
-  const assertions = checkPredicates(preds, summary);
+  // A `site` with no `street` (RM-D144) gets its own E_INTENT_NO_SITE wording, as `validateIntent`
+  // gives it; read off the memoised parse `describePlan` just used.
+  const siteWithoutStreet = parse(source).plan?.siteWithoutStreet !== undefined;
+  const assertions = checkPredicates(preds, summary, siteWithoutStreet ? { siteWithoutStreet } : {});
   // Only gating predicates (room-count/exists/area) fail a plan; adjacent/reachable
   // are subscore-only in Tier 1. Conjunctive meaning unchanged from judge v1.
   for (const a of assertions) {
