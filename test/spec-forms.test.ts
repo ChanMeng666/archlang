@@ -1016,7 +1016,7 @@ const NEGATIVE: Negative[] = [
   {
     code: "E_SITE_NO_STREET",
     channel: "compile",
-    note: "`street` is required — never a silent default",
+    note: "an empty `site` says nothing — never a silent default (RM-D144)",
     src: plan(`  site { }`),
   },
   {

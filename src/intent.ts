@@ -63,8 +63,9 @@ function isSymbolicFacing(f: IntentFacing): f is SymbolicFacing {
 }
 
 /** The letter a facing means for a given plan: itself when it is already a letter, else
- *  the site's value for that name — or `null` when the plan declares no `site`, which is
- *  the `E_INTENT_NO_SITE` condition. */
+ *  the site's value for that name — or `null` when the plan declares no `site`, or a `site`
+ *  with no `street` (RM-D144: `describe().site` is absent there), the `E_INTENT_NO_SITE`
+ *  condition, never a silent miss. */
 function facingLetter(f: IntentFacing, site: SiteFacts | undefined): CompassLetter | null {
   if (!isSymbolicFacing(f)) return f;
   return site ? site[f] : null;
@@ -813,7 +814,7 @@ function checkRoomWindows(
     return {
       predicate: p,
       pass: false,
-      detail: `windows: facing "${p.facing}" needs a \`site\` block — the plan declares none, so the direction has no value`,
+      detail: `windows: facing "${p.facing}" needs a \`site\` block with a \`street\` — the plan declares none, so the direction has no value`,
     };
   }
   const count = storeysOf(summary).reduce((n, storey) => {
@@ -1363,7 +1364,7 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
       const facing = p.kind === "room-windows" && p.facing !== undefined ? p.facing : "";
       return (
         `Declare the plan's site so "${facing}" has a direction — add \`site { street north|south|east|west }\` ` +
-        `(and \`hemisphere south\` below the equator), or assert a plain compass letter instead (${fact}).`
+        `(or the \`street\` to a site that has none; and \`hemisphere south\` below the equator), or assert a plain compass letter instead (${fact}).`
       );
     }
     case "E_INTENT_GROSS_AREA":

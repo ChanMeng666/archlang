@@ -27,7 +27,7 @@
  * `windowFacingPage` probes the window's own wall.
  */
 
-import type { CompassWord, Hemisphere, SiteNode } from "./ast.js";
+import type { CompassWord, Hemisphere, SiteNode, SiteNodeWithoutStreet } from "./ast.js";
 import type { Point } from "./ast.js";
 import type { BBox, RoomBox } from "./analyze.js";
 import { pointInRoomBox } from "./analyze.js";
@@ -118,6 +118,41 @@ export function deriveSite(site: Pick<SiteNode, "street" | "hemisphere">): SiteF
     sunset_side: "W",
     hemisphere: site.hemisphere,
   };
+}
+
+/**
+ * `describe().lot`: the lot facts of a `site` that writes a `boundary` and no `street` (RM-D144).
+ * `describe().site` is a {@link SiteFacts}, whose names a site with no `street` cannot give, so it
+ * is absent there and the two lot keys it would carry stand on their own, with the same meaning.
+ */
+export interface SiteLotFacts {
+  /** As {@link SiteFacts.lot_area_m2}. */
+  lot_area_m2: number;
+  /** As {@link SiteFacts.lot_bbox}. */
+  lot_bbox: { x: number; y: number; w: number; h: number };
+}
+
+/**
+ * The equator side a `site` block gives the orientation rules, read inside the compiler only:
+ * from its `street` block's `hemisphere` (defaulted to `north`), or from a `hemisphere` written
+ * without a `street` (RM-D144). `undefined` for a block with neither, which has no orientation,
+ * so {@link equatorSide} never meets an unset hemisphere (it reads anything but `north` as the
+ * southern hemisphere).
+ */
+export function siteOrientation(
+  site: SiteNode | SiteNodeWithoutStreet | undefined,
+): { equator_side: CompassLetter; hemisphere: Hemisphere } | undefined {
+  const hemisphere = site?.hemisphere;
+  if (hemisphere === undefined) return undefined;
+  return { equator_side: equatorSide(hemisphere), hemisphere };
+}
+
+/** The one `site` block a plan or a resolved storey holds, with a `street` or without (RM-D144). */
+export function siteBlock(p: {
+  site?: SiteNode;
+  siteWithoutStreet?: SiteNodeWithoutStreet;
+}): SiteNode | SiteNodeWithoutStreet | undefined {
+  return p.site ?? p.siteWithoutStreet;
 }
 
 /** The derived names an intent may assert INSTEAD of a bare letter, in schema order.

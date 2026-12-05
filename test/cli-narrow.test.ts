@@ -155,7 +155,15 @@ suite("DESCRIBE_KEYS — no drift vs the real describe() result", () => {
     for (const k of ["levels", "vertical"]) {
       expect(Object.keys(multi), `the multi-storey fixture stopped emitting "${k}"`).toContain(k);
     }
-    const emitted = new Set([...Object.keys(single), ...Object.keys(multi)]);
+    // `lot` is the lot of a `site` with no `street` (RM-D144), which has no `site` key: a plan of
+    // its own, since one plan writes one `site`.
+    const lot = describe(`plan "L" {
+      units mm
+      site { boundary (-1000,-1000) (9000,-1000) (9000,7000) (-1000,7000) }
+      room id=r at (0,0) size 4000x3000 label "R"
+    }`);
+    expect(Object.keys(lot), "the street-less site fixture stopped emitting \"lot\"").toContain("lot");
+    const emitted = new Set([...Object.keys(single), ...Object.keys(multi), ...Object.keys(lot)]);
     expect(
       [...emitted].sort(),
       "DESCRIBE_KEYS and the keys describe() can actually emit have diverged. A key on the " +

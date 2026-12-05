@@ -413,8 +413,9 @@ export function eachExpr(plan: PlanNode, visit: (e: Expr) => void): void {
     for (const e of plan.axes.x) goExpr(e);
     for (const e of plan.axes.y) goExpr(e);
   }
-  if (plan.site?.boundary) {
-    for (const p of plan.site.boundary) {
+  const site = plan.site ?? plan.siteWithoutStreet;
+  if (site?.boundary) {
+    for (const p of site.boundary) {
       goExpr(p.x);
       goExpr(p.y);
     }

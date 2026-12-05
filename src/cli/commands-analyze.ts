@@ -156,6 +156,8 @@ export const DESCRIBE_KEYS: readonly string[] = [
   "bbox_outer",
   "axes",
   "site",
+  // The lot of a `site` with no `street` (RM-D144), which has no `site` key.
+  "lot",
   "instances",
   "rooms",
   "doors",

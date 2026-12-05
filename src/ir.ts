@@ -817,7 +817,8 @@ function stoppedLevels(
 function planSettingSpans(ast: PlanNode): Span[] {
   const spans: Span[] = [];
   if (ast.axes?.span) spans.push(ast.axes.span);
-  if (ast.site?.span) spans.push(ast.site.span);
+  const siteSpan = (ast.site ?? ast.siteWithoutStreet)?.span;
+  if (siteSpan) spans.push(siteSpan);
   if (ast.heightSpan) spans.push(ast.heightSpan);
   return spans;
 }
@@ -1977,13 +1978,15 @@ function resolveBody(
   //     area, so there is no lot to report an area for and no outline to draw — which is
   //     the `room polygon` precedent applied one layer up.
   let siteBoundary: Point[] | undefined;
-  if (ast.site?.boundary) {
-    stepSite(ast.site.boundarySpan ?? ast.site.span);
+  // A `site` with no `street` (RM-D144) draws its lot line the same way.
+  const siteNode = ast.site ?? ast.siteWithoutStreet;
+  if (siteNode?.boundary) {
+    stepSite(siteNode.boundarySpan ?? siteNode.span);
     activeEnv = globalScope.flatten();
     const hits = poisonHits;
-    const ring = ast.site.boundary.map((p) => snapPt({ x: evalNum(p.x), y: evalNum(p.y) }));
+    const ring = siteNode.boundary.map((p) => snapPt({ x: evalNum(p.x), y: evalNum(p.y) }));
     const effective = effectiveVertices(ring);
-    const span = ast.site.boundarySpan ?? ast.site.span;
+    const span = siteNode.boundarySpan ?? siteNode.span;
     const far = farthest(ring.flatMap((p) => [p.x, p.y]));
     if (poisonHits !== hits) {
       // A vertex read the error value (AF3): no lot line, and no report beyond its own.
@@ -2051,6 +2054,7 @@ function resolveBody(
     ...(ast.hide ? { hide: ast.hide } : {}),
     // Absent unless declared, so the IR of a plan with no `site` is byte-identical.
     ...(ast.site ? { site: ast.site } : {}),
+    ...(ast.siteWithoutStreet ? { siteWithoutStreet: ast.siteWithoutStreet } : {}),
     ...(siteBoundary ? { siteBoundary } : {}),
     autoDims: ast.autoDims,
     ...(axes ? { axes } : {}),
