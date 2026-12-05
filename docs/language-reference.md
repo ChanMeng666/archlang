@@ -54,7 +54,7 @@ plan "My Home" {
 | `paper A4\|A3\|A2\|A1\|A0 [landscape\|portrait]` | The sheet the drawing is issued on. Declaring it makes `scale` **operative** — every annotation size becomes a fixed number of millimetres on that sheet (see [Paper and scale](#paper-and-scale-the-sheet)). Orientation defaults to `landscape`. | none |
 | `scale 1:50 [hidden]` | Drawing scale. On its own, annotation only (a title-block row). **With `paper`, it is the operative scale** every size derives from; omit it and the sheet auto-fits one. `hidden` draws no scale bar: see [Hiding the sheet marks](#hiding-the-sheet-marks). | none |
 | `north up\|down\|left\|right\|<deg> [hidden]` | North direction — where compass north points on the page. Draws the north arrow, and orients the **compass facing** [`describe()` reports for every window](analysis.md#describe--the-semantic-summary) (and therefore what an intent `windows.facing` assertion means): with `north right`, a window on the page's right edge faces `N`. A `<deg>` bearing (clockwise from the top of the page) snaps to the nearest cardinal for that facing — an exact 45° tie rounds clockwise — while the arrow is drawn at the exact bearing. `hidden` draws no arrow and keeps the bearing: see [Hiding the sheet marks](#hiding-the-sheet-marks). | `up` |
-| `site { street north\|south\|east\|west [hemisphere north\|south] }` | Where the building sits relative to its **street**, so a brief can name a direction instead of a letter. Draws nothing and moves nothing: it gives five directions a name (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) that `describe()`, `lint` and an intent's `windows.facing` can all use. See [Site and orientation](#site-and-orientation). | none |
+| `site { [street north\|south\|east\|west] [hemisphere north\|south] [boundary …] [ground <mm>] }` | Where the building sits relative to its **street**, so a brief can name a direction instead of a letter. Draws nothing and moves nothing: it gives five directions a name (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) that `describe()`, `lint` and an intent's `windows.facing` can all use. Any one field makes a site. Without a `street` it names no direction (no `describe().site`, no intent name); a `hemisphere` alone still orients `W_ROOM_NOT_EQUATOR_FACING` and the taste aspect criterion. See [Site and orientation](#site-and-orientation). | none |
 | `dims auto [overall\|rooms\|walls\|all]` | Auto-draw dimension **chains** without hand-placing each `dim`, in the GB/T 50104 exterior convention — every chain outside the building, measured from the outer wall faces (see [Automatic dimension chains](#automatic-dimension-chains)): `overall` (one outer-face-to-outer-face span per dimensioned facade), `rooms` (the room/partition axis chain), `walls` (a walls chain on each facade, ticking both faces of every wall that meets it, plus one deduped thickness call-out per distinct wall thickness), or `all` (the openings chain + the axis chain + the overall span, and the default when no scope is given). | off |
 | `axes { x at … y at … }` | The plan's **positioning axes** (定位轴线) — declared structural datum lines, drawn dash-dot with a labelled bubble and used as the ticks of the middle dimension chain. See [Positioning axes](#positioning-axes-定位轴线). | none |
 | `schedule rooms` | Draw the **ROOM SCHEDULE** table in the sheet's bottom band — number, name and area per room, closed by a total. Rows are derived from the rooms, never authored. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
@@ -154,7 +154,7 @@ existed, `scale` included.
 
 ```arch static
 site {
-  street south          # the frontage faces compass south — required
+  street south          # the frontage faces compass south
   hemisphere north      # optional; `north` unless you say otherwise
 }
 ```
@@ -195,13 +195,21 @@ habitable room whose windows all miss the equator-facing aspect.
 
 Rules, all of them refusals rather than defaults:
 
-- `street` is **required** — a site with no street derives nothing
-  ([`E_SITE_NO_STREET`](error-codes.md)). `hemisphere` is the optional half.
+- A site writes at least one of `street`, `hemisphere`, `boundary` and `ground`: an empty block
+  declares nothing ([`E_SITE_NO_STREET`](error-codes.md#e_site_no_street)).
+- The five names come only with a `street`. A site without one (only a `hemisphere`, a
+  `boundary` or a `ground`) has no `site` key in `describe --json`; its lot, if it writes a
+  `boundary`, is the top-level `lot` (`lot_area_m2`, `lot_bbox`, as below), its `ground` is
+  `heights.ground`, and an intent's `windows.facing` name is `E_INTENT_NO_SITE`, as with no
+  `site`. A `hemisphere` written without a `street` still orients the plan for
+  `W_ROOM_NOT_EQUATOR_FACING` (and the taste score's aspect criterion), though `describe()` names
+  no direction for it; with neither a `street` nor a `hemisphere` no orientation rule runs.
 - **One block per plan** ([`E_SITE_DUP`](error-codes.md)). Repeated `axes` blocks merge
   because two axis lists append; two `street` values contradict.
 - **Plan level only**, and like `north`, an **imported** module's `site` is ignored — one
   drawing is issued at one orientation, so an imported wing cannot re-orient the building.
-- `archlang fmt` prints it immediately after `north`, with both fields.
+- `archlang fmt` prints it immediately after `north`: `street` and `hemisphere` (defaulted or not)
+  when the block writes a `street`, otherwise only the fields written.
 - `ground <mm>` is a fourth field: one constant outdoor ground level, reported in
   `describe --json`'s `heights` and drawn nowhere ([§ The datum storey and the ground level](#the-datum-storey-and-the-ground-level)).
 
@@ -3801,15 +3809,16 @@ plan "Datum" {
 write appear: a plan with neither describes exactly as it did. Neither draws anything or moves
 `--view`, and only `describe()` reads them. The 3D preview, `archlang3d`'s per-storey
 `elevation_mm` included, stays measured from the lowest floor. `lint()` never reads `datum` or
-`ground`, but `ground` needs a `site`, and a `site` needs a `street`, which brings that block's
-own derived facts and lint rule ([`W_ROOM_NOT_EQUATOR_FACING`](error-codes.md#w_room_not_equator_facing)).
+`ground`. `site { ground -450 }` needs no `street`; a `street` or a `hemisphere` brings that
+block's own lint rule ([`W_ROOM_NOT_EQUATOR_FACING`](error-codes.md#w_room_not_equator_facing)),
+and a `street` its derived facts.
 
 - `datum level <n>` must name a declared storey
   ([`E_DATUM_LEVEL`](error-codes.md#e_datum_level)); a single-storey plan has no `level` blocks,
   and its one storey is already the datum. The last `datum` written wins, as for `height`.
   It is plan-level only: inside a `level` it is a parse error.
 - `ground` is within ±100 m of the datum ([`E_GROUND_RANGE`](error-codes.md#e_ground_range)).
-  The `site` block still needs its `street`.
+  A `site` with only a `ground` has no orientation and no `site` key in `describe --json`.
 - `archlang fmt` prints `datum level <n>` after the plan's `height`, and `ground` last in the
   `site` block. Plan JSON has no field for either: `compile -f json` lists them under `dropped`.
 

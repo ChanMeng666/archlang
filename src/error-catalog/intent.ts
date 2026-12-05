@@ -34,8 +34,8 @@ export const INTENT_ENTRIES = defineEntries({
   ),
   E_INTENT_NO_SITE: e(
     "An intent asserts a SYMBOLIC window facing against a plan with no `site`.",
-    "An intent `roomsInclude[].windows.facing` names one of the derived directions (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) but the plan declares no `site` block, so there is nothing to resolve the name against. The question is unanswerable, not answered no.",
-    "Declare `site { street … }` in the plan (that is what gives the derived names their letters), or assert a plain compass letter instead. Gating tier: this failure fails `validateIntent`'s `ok` — it is a refusal, never a silent pass and never a silent miss.",
+    "An intent `roomsInclude[].windows.facing` names one of the derived directions (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) but the plan declares no `site` block, or one with no `street` (RM-D144), so there is nothing to resolve the name against. The question is unanswerable, not answered no.",
+    "Declare `site { street … }` in the plan, or add the `street` to a site that has none (that is what gives the derived names their letters), or assert a plain compass letter instead. Gating tier: this failure fails `validateIntent`'s `ok` — it is a refusal, never a silent pass and never a silent miss.",
     'plan "H" {\n  units mm\n  site { street south }   # now `facing: "equator_side"` resolves to "S"\n}',
   ),
   E_INTENT_NO_WINDOW: e(

@@ -20,7 +20,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 664 exports (231 values, 433 types), 422 flagged (75 values).
+Totals: 666 exports (231 values, 435 types), 424 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -210,6 +210,7 @@ Totals: 664 exports (231 values, 433 types), 422 flagged (75 values).
 | `SetOverride` | type | none |
 | `SheetTextNode` | type | none |
 | `SiteNode` | type | none |
+| `SiteNodeWithoutStreet` | type | none |
 | `StairNode` | type | none |
 | `StairPiece` | type | none |
 | `Statement` | type | none |
@@ -1029,6 +1030,7 @@ Totals: 664 exports (231 values, 433 types), 422 flagged (75 values).
 | `FACINGS` | value | none |
 | `SYMBOLIC_FACINGS` | value | none |
 | `SiteFacts` | type | none |
+| `SiteLotFacts` | type | none |
 | `SymbolicFacing` | type | none |
 | `compassLetter` | value | none |
 | `deriveSite` | value | none |

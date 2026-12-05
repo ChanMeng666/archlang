@@ -1620,6 +1620,24 @@ export interface SiteNode {
 }
 
 /**
+ * A `site` block that writes no `street` (RM-D144): at least one of `hemisphere`, `boundary` and
+ * `ground`. It is `PlanNode.siteWithoutStreet`, never `PlanNode.site`, so {@link SiteNode} keeps its
+ * required `street` and every reader of `site` keeps its promise. It names no direction in
+ * `describe()`; its `hemisphere`, when written, orients the plan for the orientation rules only
+ * (`siteOrientation`, `src/site.ts`). The fields mean what they mean on {@link SiteNode}.
+ */
+export interface SiteNodeWithoutStreet {
+  /** The hemisphere, present only when written (no default: with no street it is the orientation). */
+  hemisphere?: Hemisphere;
+  boundary?: ExprPoint[];
+  boundarySpan?: Span;
+  ground?: number;
+  groundSpan?: Span;
+  line: number;
+  span?: Span;
+}
+
+/**
  * Which marks of a sheet a plan does not draw. The fact stays: a hidden north keeps its bearing and a
  * hidden scale stays operative. Each key is present only when written.
  */
@@ -1691,9 +1709,12 @@ export interface PlanNode {
   /**
    * `site { street … [hemisphere …] }` — the building's relation to its street, and the
    * hemisphere the derived direction names are read in. Absent unless the plan declares
-   * it, so an existing plan is byte-identical (nothing here draws or moves anything).
+   * it, so an existing plan is byte-identical (nothing here draws or moves anything). A block
+   * with no `street` (RM-D144) is {@link siteWithoutStreet} instead; at most one of the two is set.
    */
   site?: SiteNode;
+  /** A `site` block that writes no `street` (RM-D144); absent unless written, and never beside {@link site}. */
+  siteWithoutStreet?: SiteNodeWithoutStreet;
   /**
    * `datum level <n>` (BW11) — the storey whose finished floor is ±0: `describe().heights[].elevation`
    * is measured from it, so the storeys below it report negative elevations. Absent unless written,

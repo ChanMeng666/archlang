@@ -177,9 +177,10 @@ suite("site — the grammar and its vocabulary weld", () => {
     expect(parse(planWith("  site { street east }\n")).plan?.site).toMatchObject({ hemisphere: "north" });
   });
 
-  it("refuses a `site` with no `street` (E_SITE_NO_STREET)", () => {
-    const d = parse(planWith("  site { hemisphere south }\n")).diagnostics;
+  it("refuses a `site` that declares nothing (E_SITE_NO_STREET); a `hemisphere` alone is a site (RM-D144)", () => {
+    const d = parse(planWith("  site { }\n")).diagnostics;
     expect(d.map((x) => x.code)).toContain("E_SITE_NO_STREET");
+    expect(parse(planWith("  site { hemisphere south }\n")).diagnostics).toEqual([]);
   });
 
   it("refuses a second `site` block (E_SITE_DUP) and keeps the first", () => {

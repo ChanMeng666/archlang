@@ -19,7 +19,7 @@ import type { SymmetryFacts } from "../analyze/symmetry.js";
 import type { SyntaxFacts } from "../analyze/syntax.js";
 import type { DependsFacts } from "../analyze/depends.js";
 import type { ScheduleRow } from "../sheet-tables.js";
-import type { SiteFacts } from "../site.js";
+import type { SiteFacts, SiteLotFacts } from "../site.js";
 import type { StairTurn, VerticalConnection, VerticalKind } from "../vertical.js";
 import type { RectEdge } from "../fixture-orientation.js";
 import type { KeepSummary } from "../keep.js";
@@ -700,8 +700,17 @@ export interface SceneSummary {
    * measured daylight outcome.** They name an aspect, in closed form, from `street` and
    * `hemisphere` alone; no sun model, latitude or date is involved anywhere. See
    * [the site layer](../src/site.ts).
+   *
+   * Present only when the `site` block writes a `street`: a block without one (RM-D144) names
+   * no direction here, even with a `hemisphere` (the orientation rules still read that inside
+   * the compiler), and its lot, if it writes a `boundary`, is {@link lot}.
    */
   site?: SiteFacts;
+  /**
+   * The lot facts of a `site` that writes a `boundary` and no `street` (RM-D144), which has no
+   * {@link site} to carry them. A site with a `street` reports them on `site`, as it always did.
+   */
+  lot?: SiteLotFacts;
   /**
    * The `place`d component instances this drawing is made of, in source order:
    * where each one's local origin landed and the rigid transform it carries. Present only

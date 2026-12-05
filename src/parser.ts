@@ -79,6 +79,7 @@ import type { ChromeHide, SheetTextNode } from "./ast.js";
 import { isSheetTextKey, MAX_SHEET_WORD, type SheetTextEntry, sheetTextKeys, sheetTextRefusal } from "./sheet-text.js";
 import { checkWhileDeprecation } from "./while-deprecation.js";
 import { MAX_HEIGHT } from "./datum.js";
+import { siteBlock } from "./site-block.js";
 
 export interface ParseOutcome {
   plan?: PlanNode;
@@ -1497,9 +1498,12 @@ class Parser {
    * it draws nothing and moves nothing.
    *
    * Two refusals rather than two defaults:
-   *  - **`E_SITE_NO_STREET`** — a `site` with no `street` derives nothing at all, so it is
-   *    an error, not an empty block. (`hemisphere` DOES default, to `north`: it has a
-   *    right answer for most of the world and both values derive the same shape of fact.)
+   *  - **`E_SITE_NO_STREET`** — a `site` that writes no field at all declares nothing, so it
+   *    is an error, not an empty block. Any one field is enough (RM-D144): without a `street`
+   *    the block names no `street` or `back`, and without a `hemisphere` too it has no
+   *    orientation at all (`src/site.ts`). (`hemisphere` DOES default, to `north`, beside a
+   *    `street`: it has a right answer for most of the world and both values derive the same
+   *    shape of fact. Without a `street` it is the orientation, so it has no default.)
    *  - **`E_SITE_DUP`** — `axes` merges because two axis lists append; two `street` values
    *    CONTRADICT. Silently overwriting (what `paper` does) would hide an authoring
    *    mistake in the one statement whose whole job is to be the single source of
@@ -1510,6 +1514,7 @@ class Parser {
     this.eat("lcurly");
     let street: CompassWord | undefined;
     let hemisphere: Hemisphere = "north";
+    let hemisphereWritten = false;
     // `boundary (x,y) (x,y) …` — the LOT LINE. The one field of `site` that draws
     // anything and the one that joins the page bounds; absent unless written, which is
     // what preserves the law that a `site` block moves nothing.
@@ -1519,6 +1524,8 @@ class Parser {
     // literal, checked here (`E_GROUND_RANGE`) and dropped when refused; it draws nothing.
     let ground: number | undefined;
     let groundSpan: Span | undefined;
+    // A `ground` the range check refused was still written: the block is not empty for it.
+    let groundWritten = false;
     const FIELDS = ["street", "hemisphere", "boundary", "ground"];
     while (!this.isType("rcurly") && !this.isType("eof")) {
       const f = this.peek();
@@ -1533,6 +1540,7 @@ class Parser {
       } else if (f.value === "hemisphere") {
         this.next();
         hemisphere = this.eatVocab(HEMISPHERES, "hemisphere");
+        hemisphereWritten = true;
       } else if (f.value === "boundary") {
         const kw = this.next();
         const ring: ExprPoint[] = [];
@@ -1551,6 +1559,7 @@ class Parser {
         }
         const g = sign * this.eatNumber();
         const span = { start: kw.start, end: this.peek(-1).end };
+        groundWritten = true;
         if (Math.abs(g) <= MAX_HEIGHT) {
           ground = g;
           groundSpan = span;
@@ -1575,25 +1584,40 @@ class Parser {
     }
     this.eat("rcurly");
     const span = this.spanFrom(t.start);
-    if (street === undefined) {
+    // RM-D144: any one field makes a site; only an empty block declares nothing.
+    if (street === undefined && !hemisphereWritten && boundary === undefined && !groundWritten) {
       this.report({
         severity: "error",
         code: "E_SITE_NO_STREET",
-        message: "`site` needs a `street` direction — a site with no street derives nothing",
+        message: "`site` declares nothing — write a `street`, a `hemisphere`, a `boundary` or a `ground`",
         span,
         hints: ["add `street north|south|east|west` inside the block, e.g. `site { street south }`"],
       });
       return;
     }
-    if (plan.site !== undefined) {
+    const first = siteBlock(plan);
+    if (first !== undefined) {
       this.report({
         severity: "error",
         code: "E_SITE_DUP",
         message: "`site` is already declared — one building sits on one site",
         span,
-        ...(plan.site.span ? { relatedSpans: [{ span: plan.site.span, message: "site first declared here" }] } : {}),
+        ...(first.span ? { relatedSpans: [{ span: first.span, message: "site first declared here" }] } : {}),
         hints: ["delete one of the two blocks, or merge their fields into a single `site { … }`"],
       });
+      return;
+    }
+    const rest = {
+      ...(boundary ? { boundary } : {}),
+      ...(boundarySpan ? { boundarySpan } : {}),
+      ...(ground !== undefined ? { ground, groundSpan } : {}),
+      line: t.line,
+      span,
+    };
+    // With no `street` the block is `siteWithoutStreet`, whose `hemisphere` is the written one or
+    // none: without a street it is the orientation, so it is never defaulted.
+    if (street === undefined) {
+      plan.siteWithoutStreet = { ...(hemisphereWritten ? { hemisphere } : {}), ...rest };
       return;
     }
     plan.site = {

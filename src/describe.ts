@@ -72,7 +72,7 @@ import { roomSchedule } from "./sheet-tables.js";
 // The page→compass conversion and the `site` derivation live in ONE module: the site
 // layer's lint rule asks the same question of the same windows, and a second place to
 // apply the north rotation is a second place to get it wrong.
-import { deriveSite, planCenterOfRooms, type SiteFacts } from "./site.js";
+import { deriveSite, planCenterOfRooms, type SiteFacts, type SiteLotFacts } from "./site.js";
 import {
   type ArrivingRun,
   isBlockStair,
@@ -117,6 +117,7 @@ import { r2 } from "./describe/shared.js";
 import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./describe/verticals.js";
 import type { DiffFabric } from "./describe/fabric.js";
 import { diffFabricOf } from "./describe/fabric.js";
+import { siteBlock } from "./site-block.js";
 
 export type { ScheduleRow } from "./sheet-tables.js";
 
@@ -303,6 +304,12 @@ function lotFacts(ring: readonly Point[] | undefined): Pick<SiteFacts, "lot_area
     lot_area_m2: r2(polygonArea(ring) / 1_000_000),
     lot_bbox: { x: b.x, y: b.y, w: b.w, h: b.h },
   };
+}
+
+/** `describe().lot` for a `site` with no `street` (RM-D144): the same two facts, or nothing. */
+function streetlessLot(ring: readonly Point[] | undefined): { lot?: SiteLotFacts } {
+  const { lot_area_m2, lot_bbox } = lotFacts(ring);
+  return lot_area_m2 !== undefined && lot_bbox !== undefined ? { lot: { lot_area_m2, lot_bbox } } : {};
 }
 
 /** Compass north as page quarter-turns — D4 arithmetic, so it lives in `src/algebra/d4.ts`;
@@ -605,7 +612,7 @@ function summarizeStorey(
   // else: the storey's elevation from the datum (absent = from the lowest storey, as always), and
   // the one constant ground level.
   const datumElevation = datumElevationOf(ir);
-  const ground = ir.site?.ground;
+  const ground = siteBlock(ir)?.ground;
   const heightsBlock = heights || ceiling !== undefined || datumElevation !== undefined || ground !== undefined;
   // The walls' remodel status (B3a): a per-storey block, absent unless a wall here writes one.
   const wallStatus = wallStatusFacts(ir);
@@ -888,7 +895,10 @@ function summarizeStorey(
     // directions are a closed-form table lookup on two words, the lot is measured
     // geometry. Both absent unless the plan declares a `boundary`, so the `site` law — a
     // `site` with only `street`/`hemisphere` describes exactly as before — still holds.
+    // A `site` with no `street` (RM-D144) has no `site` here, whose names it cannot give: only
+    // its lot, under `lot`, when it writes a `boundary`.
     ...(ir.site ? { site: { ...deriveSite(ir.site), ...lotFacts(ir.siteBoundary) } } : {}),
+    ...(ir.siteWithoutStreet ? streetlessLot(ir.siteBoundary) : {}),
     // Append-only: present only for a plan that `place`s a component, so every existing
     // summary is unchanged. Copied straight off the IR — the frames the resolver actually
     // applied, never re-derived from the elements.
