@@ -43,11 +43,24 @@ test.describe("the /3d page", () => {
     await expect(items).toHaveCount(ASSETS.length);
     // The page opens on the showcase's main plan, the home band's (card SR4).
     expect(ASSETS[0]!.name).toBe(HOME_3D_PLAN);
+    let onPaper = 0;
     for (let i = 0; i < ASSETS.length; i++) {
       const a = ASSETS[i]!;
       const item = items.nth(i);
       await expect(item.locator("h3")).toHaveText(`${a.name}.arch`);
-      await expect(item.locator(".plans3d__frame > img")).toHaveAttribute("src", `/examples/${a.name}.svg`);
+      // The plan's drawing alone (sync-docs' `drawingOf`, card SR6.3), the file the home band uses
+      // for its plan; a plan on `paper` is never pictured as its whole sheet.
+      const drawing = `/home/${a.name}.drawing.svg`;
+      await expect(item.locator(".plans3d__frame > img")).toHaveAttribute("src", drawing);
+      const drawn = await page.request.get(drawing);
+      expect(drawn.ok(), drawing).toBe(true);
+      const sheet = await (await page.request.get(`/examples/${a.name}.svg`)).text();
+      if (/^<svg\b[^>]*\swidth="[\d.]+mm"/.test(sheet)) {
+        const body = await drawn.text();
+        expect(body, `${drawing} is the drawing alone, not ${a.name}'s sheet`).not.toBe(sheet);
+        expect(body, `${drawing} carries no sheet size`).not.toMatch(/^<svg\b[^>]*\swidth="[\d.]+mm"/);
+        onPaper++;
+      }
       await expect(item.locator("picture source")).toHaveAttribute("srcset", a.poster.webp);
       await expect(item.locator("picture img")).toHaveAttribute("src", a.poster.png);
       await expect(item.locator("picture img")).toHaveAttribute("loading", "lazy");
@@ -80,6 +93,7 @@ test.describe("the /3d page", () => {
       ASSETS.some((a) => PUBLISHED.has(a.name)),
       "no plan with a static page to check",
     ).toBe(true);
+    expect(onPaper, "no plan on `paper` to check the drawing-alone picture against").toBeGreaterThan(0);
   });
 
   test("pressing play puts the replay in place of its poster", async ({ page }) => {

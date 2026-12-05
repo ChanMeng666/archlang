@@ -154,6 +154,23 @@ describe("the plans come from the 3D manifest", () => {
     expect(read("docs-site/sync-docs.mjs")).toMatch(/threeDAssets\(repo\)/);
   });
 
+  it("/3d pictures each plan as its drawing alone, never its sheet (card SR6.3)", () => {
+    // The component reads the route sync-docs wrote (ASSETS_3D's `drawing`), never the sheet's.
+    const plans = read(`${THEME}/ThreeDPlans.vue`);
+    const img = /<div class="plans3d__frame">\s*<img ([^>]*)\/>/.exec(plans)?.[1] ?? "";
+    expect(img, "ThreeDPlans.vue's plan <img>").toContain('alt="`The plan:');
+    expect(img).toMatch(/:src="a\.drawing"/);
+    expect(plans, "the plan's sheet is not its picture").not.toMatch(/src="`\/examples\/\$\{a\.name\}\.svg`"/);
+    // sync-docs sets `drawing` from `drawingOf`, which compiles the drawing alone.
+    const sync = read("docs-site/sync-docs.mjs");
+    expect(sync).toMatch(/const plans = assets3d\.map\(\(a\) => \(\{ \.\.\.a, drawing: drawingOf\(a\.name\) \}\)\);/);
+    expect(sync).toMatch(/export const ASSETS_3D = \$\{JSON\.stringify\(plans, null, 2\)\}/);
+    const writer = sync.slice(sync.indexOf("const drawingOf = (name) => {"));
+    expect(writer.slice(0, writer.indexOf("\n};\n"))).toContain(
+      "compile(sources[name], { noCache: true, drawingOnly: true }).svg",
+    );
+  });
+
   it("the 3D flag is the playground's own (card X5), and a link built with it opens the 3D preview", async () => {
     expect(T.VIEW3D_PARAM).toBe(VIEW3D_FLAG);
     // The links the band and /3d carry: the plan's `#z=` token, then the flag. The playground's
