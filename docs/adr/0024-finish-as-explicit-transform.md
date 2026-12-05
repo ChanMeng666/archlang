@@ -95,8 +95,8 @@ the reason goes in `unresolved`. A plan that needs nothing comes back byte-ident
 > placement is unchanged, and the overprints it always drew are now named. Measured on the eval
 > goldens, the drafting-layer codes of `finish`'s output: `W_ANNOTATION_OVERLAP` `bungalow` 0 → 2,
 > `two-bath-flat` 0 → 2, `sized-bedrooms`, `three-bed-2bath`, `two-bed-hall` and `l-shaped-flat`
-> +1 each; no other drafting-layer code gained. A later change makes `furnish` prefer a candidate
-> that raises no overlap.
+> +1 each; no other drafting-layer code gained. A planned change (not built yet) would make `furnish`
+> prefer a candidate that raises no overlap.
 
 > *Amended 2026-10-25.* "Checked under every lint profile" now reads: under the
 > default ruleset and the UNIVERSAL advisory profiles (`accessibility-advisory`: physical access,
@@ -110,8 +110,8 @@ the reason goes in `unresolved`. A plan that needs nothing comes back byte-ident
 > `cn` 6, `us` 0.
 > Every one is a `W_ROOM_TOO_SMALL` or `W_ROOM_TOO_NARROW` on a bedroom that the furnished
 > 1500 mm `bed` makes a double. The shipped examples gain one (`sheet-notes`, `uk`, with net
-> areas; none as drawn). A later change lets `finish`/`furnish --profile <name>` hold the law under
-> that one profile.
+> areas; none as drawn). A planned change (not built yet) would let `finish`/`furnish --profile <name>`
+> hold the law under that one profile.
 
 > *Amended 2026-11-02.* On a plan with `level` blocks the law is also read storey by
 > storey (`gainedCodes`, `src/furnish.ts`): a code a storey gained is a gain whatever another storey

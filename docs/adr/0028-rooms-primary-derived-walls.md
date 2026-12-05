@@ -210,7 +210,7 @@ never could (§4 still holds, for rectangles):
   the first run of a ring can be picked silently.
 
 Not in this amendment: `door|opening between`, a polygon's datums (§2), relational placement against
-it and anchored furniture in it all still refuse a polygon. Those are later changes, and §5
+it and anchored furniture in it all still refuse a polygon. Those are separate pieces of work, and §5
 gains its several-run rule with `door|opening between`. *Amended 2026-11-01:* `door|opening between` has
 landed, and §5 says how. The clause's refusal now quotes, for each run, the `opening` that
 opens it alone, so what §5 gained is also the way out of the rule above.

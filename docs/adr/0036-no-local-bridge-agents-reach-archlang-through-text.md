@@ -296,9 +296,9 @@ its path (ADR 0026, `docs-site/privacy.md`); a playground link does not.
 The sections above are the proposal as first written and are not rewritten. This addendum records what
 happened to decision 4 afterwards.
 
-- **Authority.** On 2026-11-30 the owner ruled that the coordinating session should make the best
-  decision for her and record it, and that the conversation would do no concrete development, only
-  development planning.
+- **Authority.** On 2026-11-30 the owner asked the coordinating session to make the best decision
+  for her and record it, and said the conversation would do no concrete development, only development
+  planning (a paraphrase of her words in Chinese, not a translation she gave).
   Under that delegation the coordinating Claude session took the two decisions below, for this one
   occasion. They are the coordinator's, not the owner's, and she can overrule either in one sentence.
   They are recorded in `docs/plans/product-roadmap/rulings.md` § 6.49. The full plan,

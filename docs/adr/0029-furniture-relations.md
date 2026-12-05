@@ -27,13 +27,13 @@ depth axis, which draws a one-seat sofa two metres deep.
 
 ADR 0017 decided that seating is arranged, not installed, so the compiler must not derive a turn
 for a sofa or a chair: it "would assert a fact the plan never stated". The research behind this
-card (internal planning notes) found that
+work (internal planning notes) found that
 every comparable system gives a piece a canonical front and derives its turn from a relation to a
 target, and that the LLM-era systems (Holodeck, LayoutVLM, I-Design, Infinigen) all make facing a
 soft cost or a search. ArchLang's turn set has four members, so the relation can be closed form.
 
 ADR 0028 §5a specified `against <room>.<edge>` so furniture can back onto a derived wall, which has
-no id; it was pulled forward from this card and not built.
+no id; it was pulled forward from this work and not built.
 
 ## Decision
 
@@ -158,13 +158,13 @@ plan written mirrored at the root.
 
 ### 4. `clear front <mm>` and `clear sides <mm>`
 
-**Declarations only.** No category carries a default, and no lint profile adds one in this card.
-The re-measure the card asked for: over the 11 wardrobes in `examples/`, the clear depth in front
+**Declarations only.** No category carries a default, and no lint profile adds one in this work.
+The re-measure the plan-soundness programme asked for: over the 11 wardrobes in `examples/`, the clear depth in front
 (to the nearest solid piece or wall face) is 100 mm on `garden-loft` (to the bed), 300 mm on
 `tiny-house` (to a wall), 450 mm on `furnished-flat` (to a vanity), and 800 mm or more on the other
 eight. A default of 600 mm would warn on three shipped plans, two of which cannot be rearranged in
 their rooms, which is the measurement that kept `clearanceMm` off `wardrobe` in the first place.
-The plan's "front of a wardrobe at least 600 mm" is therefore met by the declaration, not a default.
+The plan-soundness programme's "front of a wardrobe at least 600 mm" is therefore met by the declaration, not a default.
 
 A value must be positive and within `MODEL_RANGE_MM` (`E_FURN_CLEAR`). It changes no geometry: a
 plan with `clear` draws exactly what the plan without it draws.
@@ -179,7 +179,7 @@ nearest obstacle inside the strip, capped at the declared depth and floored at 0
 
 - every **solid** piece (`solidFurniture()`, ADR 0017 decision 3) other than the piece itself;
 - every **wall body**: a straight segment's body quadrilateral (centreline +/- half thickness),
-  clipped to the strip; an arc segment is not measured in this card (as `backingScan` skips arcs),
+  clipped to the strip; an arc segment is not measured in this work (as `backingScan` skips arcs),
   a stated limit;
 - every hinged door's **swing** (`doorSwing`, shared with `W_SWING_OBSTRUCTED`): the quarter-disc
   clipped to the strip, its nearest point found in closed form (the disc's vertices, the strip
@@ -236,7 +236,7 @@ resolved turn) within the reach. A seat with `facing` is never judged (its turn 
 hint names the turn whose ray meets the nearest table, when one turn does uniquely, and the
 `facing <id>` clause naming that table; a table with no authored id is to be named first (`id=`),
 since a `facing` on an auto id breaks when an earlier piece is named. No machine-applicable fix in
-this card.
+this work.
 
 Measured on the six first-contact plans: 51 seats are at a table and 26 warn (the audit counted 27
 by eye; the difference is café `chair_29`, south of its table and facing south, whose front ray
@@ -292,7 +292,7 @@ offending clause and a test.
   and adds none.
 - `facing` reads the front ray at one point, the front edge's midpoint. A desk whose front is not
   in line with the door it should face is refused, not turned toward it; the author moves the
-  desk or names a nearer target. That is the strict reading the card asked for, and the one an
+  desk or names a nearer target. That is the strict reading the plan-soundness programme asked for, and the one an
   author can predict.
 
 ## Alternatives considered

@@ -168,7 +168,7 @@ number.
    the keep branch of `src/analyze/depends.ts`, `src/impact.ts`'s keep handling) may not re-take K1, so
    a keep change is still measured against a baseline taken without it. The three re-takes before this
    amendment comply: `4f5f456e` (17 files moved), `ade61803` (72 moved, 4 added) and
-   `8a9533de` (5 moved); neither PR touched keep code. Reversed if a re-take lands in a PR that
+   `8a9533de` (5 moved); none of these commits touched keep code. Reversed if a re-take lands in a PR that
    touches keep code.
 
 ## Consequences

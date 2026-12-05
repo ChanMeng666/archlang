@@ -118,8 +118,8 @@ piece that cannot be placed is left out.
 > and the overprints it always drew are now named. Measured on the eval goldens, the
 > drafting-layer codes of `finish`'s output: `W_ANNOTATION_OVERLAP` `bungalow` 0 → 2,
 > `two-bath-flat` 0 → 2, `sized-bedrooms`, `three-bed-2bath`, `two-bed-hall` and `l-shaped-flat`
-> +1 each; no other drafting-layer code gained. A later change makes the stage prefer a candidate
-> that raises no overlap.
+> +1 each; no other drafting-layer code gained. A planned change (not built yet) would make the stage
+> prefer a candidate that raises no overlap.
 
 > *Amended 2026-10-25.* "Under every named profile in `LINT_PROFILES`" now reads:
 > under the default ruleset and the UNIVERSAL advisory profiles (`accessibility-advisory`:
@@ -132,8 +132,8 @@ piece that cannot be placed is left out.
 > with areas read as drawn (the PR's first head, as its review measured it) 14 in 9 plans, `uk`
 > 12, `cn` 2, `us` 0; with net areas (as merged) 28 in 14 plans, `uk` 22, `cn` 6, `us` 0. Every
 > one is a `W_ROOM_TOO_SMALL` or `W_ROOM_TOO_NARROW` on a bedroom the furnished 1500 mm `bed`
-> makes a double; the shipped examples gain one (`sheet-notes`, `uk`, net areas). A later change:
-> `furnish --profile <name>` holds the law under that profile.
+> makes a double; the shipped examples gain one (`sheet-notes`, `uk`, net areas). A planned change (not built yet):
+> `furnish --profile <name>` would hold the law under that profile.
 
 **8. This version furnishes rectangular rooms of single-storey plans.** A polygon or circular
 room, and every empty room of a plan with `level` blocks, is reported in `unresolved` and left

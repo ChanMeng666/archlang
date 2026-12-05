@@ -98,7 +98,7 @@ A second clause was considered and **not taken**: "a room's label that stands of
 - It never places a label outside the building or off a room floor of the same storey.
 - It never puts the leader's dot on a symbol while the room's floor has a clear place for it.
 - It never draws a leader through a third room, out of the building, through a wall but one between its two floors, over a text, or across another leader.
-- It never shrinks a label below the furniture-label size (the earlier ruling stands).
+- It never shrinks a label below the furniture-label size (an earlier ruling stands: no text shrinks below `furnFont`, the furniture-label size).
 - It never changes `describe()`, Plan JSON or a validity-layer lint rule. It never runs in `describe()` or `lint()`: the rule reads the Scene `toScene` drew.
 - It adds no syntax. A future opt-out (for example a `labels inside` setting) waits for later work and would need its own byte-identity law.
 
