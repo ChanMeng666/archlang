@@ -316,3 +316,51 @@ describe("the static example pages INLINE the token block — they no longer ret
     ).toBe(tokenValue(block, "src-bg"));
   });
 });
+
+describe("the <arch-plan> sample page copies its colours and fonts from the token block", () => {
+  /**
+   * `docs-site/public/arch-plan-demo.html` is a hand-written plain HTML page (the /embed page's
+   * working sample), served verbatim: it loads none of the site's CSS, as an embedder's page would
+   * not. So its look is a small `:root` of token COPIES, and this describe is what diffs them: each
+   * one must carry the same-named token's value from the shared block, and no rule outside that
+   * `:root` may hold a colour or a font stack of its own.
+   */
+  const DEMO = "docs-site/public/arch-plan-demo.html";
+  const page = read(DEMO);
+  const block = sharedTokenBlock(STYLE_CSS, read(STYLE_CSS));
+  // Sliced with indexOf, not a lazy regex (CodeQL's polynomial-redos check reads test/ too).
+  const slice = (text: string, open: string, close: string): [number, number] => {
+    const a = text.indexOf(open);
+    const b = a < 0 ? -1 : text.indexOf(close, a + open.length);
+    return a < 0 || b < 0 ? [-1, -1] : [a, b + close.length];
+  };
+  const [s0, s1] = slice(page, "<style>", "</style>");
+  const css = s0 < 0 ? "" : page.slice(s0 + "<style>".length, s1 - "</style>".length);
+  const [r0, r1] = slice(css, ":root {", "}");
+  const root = r0 < 0 ? "" : css.slice(r0, r1);
+  const rest = r0 < 0 ? css : css.slice(0, r0) + css.slice(r1);
+
+  it("every token it declares is the shared block's same-named token, value for value", () => {
+    expect(css, `${DEMO} no longer has an inline <style>.`).not.toBe("");
+    const decls = [...root.matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/g)];
+    expect(decls.length, `${DEMO}'s <style> declares no :root tokens.`).toBeGreaterThan(5);
+    for (const [, name, value] of decls) {
+      expect(value!.trim(), `${DEMO}: --${name} drifted from ${STYLE_CSS}'s shared token block.`).toBe(
+        tokenValue(block, name!),
+      );
+    }
+    expect(root, "light only (ADR 0014)").toContain("color-scheme: only light;");
+  });
+
+  it("its rules use the tokens: no colour literal and no font stack outside :root", () => {
+    expect(rest.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).toEqual([]);
+    expect(rest.match(/\b(?:rgba?|hsla?|oklch|oklab)\s*\(/g) ?? []).toEqual([]);
+    expect(rest.match(/Archivo|Public Sans|IBM Plex|Segoe UI|ui-monospace|sans-serif|monospace/g) ?? []).toEqual([]);
+    const declared = new Set([...root.matchAll(/--([a-z0-9-]+)\s*:/g)].map((m) => m[1]!));
+    const used = [...new Set([...rest.matchAll(/var\(--([a-z0-9-]+)/g)].map((m) => m[1]!))];
+    expect(
+      used.filter((n) => !declared.has(n)),
+      `${DEMO} uses a var() its :root does not declare`,
+    ).toEqual([]);
+  });
+});
