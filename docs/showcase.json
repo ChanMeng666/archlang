@@ -1,7 +1,7 @@
 {
   "comment": "Written by `npm run sync:showcase` (scripts/sync-showcase.ts) from the archlang-showcase repository at `commit`. Do not edit by hand; `npm run gen:showcase` renders docs/showcase.md from it.",
   "repository": "https://github.com/ChanMeng666/archlang-showcase",
-  "commit": "cfc1c56bbbba78ba1d74475ec68f24b4d6547c64",
+  "commit": "f1e5633882ea941cb46a5aadef14b1d9df9f69dd",
   "sections": [
     {
       "title": "Historic buildings",
@@ -69,7 +69,7 @@
         {
           "slug": "monticello",
           "title": "Monticello: the Principal Floor",
-          "lead": "Thomas Jefferson's house, drawn after sheet 3 of the HABS drawings of Monticello. The sheet prints the size of each room it sizes, and the table in its story sets each beside the drawn room; the front of each wing is written once and mirrored.",
+          "lead": "Thomas Jefferson's house, drawn after sheet 3 of the HABS drawings of Monticello. The front of each wing is written once and mirrored.",
           "image": {
             "from": "plans/monticello/plan.png",
             "sha256": "d7ee6307a6b064e96997ab1924d37b89229283a7567ae661cbae1621ef539ae8",
@@ -134,7 +134,7 @@
         {
           "slug": "railroad-apartment",
           "title": "Railroad Flat, Unit 3R",
-          "lead": "A walk-up apartment 3.7 m wide and 18.3 m deep, between two party walls.",
+          "lead": "A walk-up apartment 3.7 m wide and 18.3 m deep, between two party walls. The street and the rear are the two faces that can hold glass, so an airshaft lights the middle rooms.",
           "image": {
             "from": "plans/railroad-apartment/plan.png",
             "sha256": "8c582a8dac86d20b9988ca0fe6df5b8692046bf38173090432ea000d5a61a3d8",
@@ -149,7 +149,7 @@
         {
           "slug": "tweet-house",
           "title": "One tweet = one house",
-          "lead": "A complete dwelling whose entire source is 280 bytes, and it passes the strict check. The tweet *is* the program. Paste it into the playground and you get this drawing, byte for byte.",
+          "lead": "A complete dwelling whose entire source is 280 bytes, and it passes the strict check. The tweet *is* the program. Paste it into the playground and you get the same drawing `archlang compile` makes.",
           "image": {
             "from": "plans/tweet-house/plan.png",
             "sha256": "c7fef7131758237f37bfee665435463f0762b64ebece2af1d9cd52ba1e434920",
