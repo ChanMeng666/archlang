@@ -1065,6 +1065,7 @@ jobs:
         run: >-
           npx playwright test -c playground --project firefox --project webkit
           --output ${{ github.workspace }}/playground/test-results-engines
+          --repeat-each=4 --retries=0 -g "first use in view mode|SR6.17 probe"
 
       # A retry keeps the step above green; this one reads its JSON report and annotates every case
       # that passed only on the retry. Warning only here; nightly's e2e-prod fails on one.

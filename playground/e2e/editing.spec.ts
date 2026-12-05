@@ -297,3 +297,93 @@ test.describe("compiling in a worker", () => {
     });
   }
 });
+
+// SR6.17 PROBE (temporary, removed before merge): where WebKit's time goes on CI.
+test.describe("SR6.17 probe", () => {
+  const BEDROOM = `plan "E2E" {\n  units mm\n  wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) (0,4000) close }\n  room id=a at (0,0) size 6000x4000 label "Bedroom"\n}`;
+  /** Up to `n` rAF intervals, or until `capMs` passes, in ms; plus the running animations. */
+  const frames = (page: Page, n = 3, capMs = 35_000) =>
+    page.evaluate(
+      ([n, capMs]) =>
+        new Promise<{ gaps: number[]; anims: string[] }>((resolve) => {
+          const t: number[] = [];
+          const start = performance.now();
+          const anims = document.getAnimations().map((a) => {
+            const el = (a.effect as KeyframeEffect | null)?.target as Element | null;
+            const name =
+              (a as unknown as { transitionProperty?: string }).transitionProperty ??
+              (a as unknown as { animationName?: string }).animationName ??
+              a.constructor.name;
+            return `${el?.tagName}#${el?.id}.${typeof el?.className === "string" ? el.className : ""}:${name}:${a.playState}`;
+          });
+          const tick = () => {
+            t.push(performance.now());
+            if (t.length > n || performance.now() - start > capMs)
+              resolve({ gaps: [t[0]! - start, ...t.slice(1).map((v, i) => v - t[i]!)].map(Math.round), anims });
+            else requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }),
+      [n, capMs] as const,
+    );
+  const stageInfo = (page: Page) =>
+    page.evaluate(() => {
+      const st = document.querySelector<HTMLElement>(".pz-stage")!;
+      const svg = st.querySelector("svg");
+      return {
+        svg: `${svg?.getAttribute("width")}x${svg?.getAttribute("height")}`,
+        transform: getComputedStyle(st).transform,
+        willChange: getComputedStyle(st).willChange,
+        stageChildren: st.children.length,
+        dpr: devicePixelRatio,
+        ua: navigator.userAgent,
+      };
+    });
+  const log = (label: string, v: unknown) =>
+    console.log(`[SR6.17 ${test.info().project.name}] ${label} ${JSON.stringify(v)}`);
+  /** The sum of the frames over 100 ms: the time WebKit spent rastering. */
+  const slow = (g: { gaps: number[] }) => g.gaps.filter((v) => v > 100).reduce((a, b) => a + b, 0);
+  const variants: [string, string | null, number | undefined][] = [
+    ["as-is", null, undefined],
+    ["old-shadow-back", ".pz-stage svg{box-shadow:0 3px 12px rgb(28 36 48 / 0.14)!important}", undefined],
+  ];
+  for (const [name, css, dpr] of variants)
+    test.describe(name, () => {
+      if (dpr) test.use({ deviceScaleFactor: dpr });
+      test(`raster frames: ${name}`, { tag: "@engines" }, async ({ page, browserName }) => {
+        test.skip(browserName !== "webkit", "WebKit only");
+        test.setTimeout(240_000);
+        if (css)
+          await page.addInitScript((css) => {
+            addEventListener("DOMContentLoaded", () => {
+              const s = document.createElement("style");
+              s.textContent = css;
+              document.head.append(s);
+            });
+          }, css);
+        const t0 = Date.now();
+        await page.goto(`/${await shareHash(BEDROOM)}`);
+        await waitForPlan(page);
+        const loaded = Date.now() - t0;
+        const view = await frames(page);
+        const c0 = Date.now();
+        await page.locator("#sourceToggle").click();
+        const sourceClick = Date.now() - c0;
+        const edit = await frames(page, 4);
+        const edit2 = await frames(page, 4);
+        const c1 = Date.now();
+        await page.locator("#tab-checks").click();
+        const checksClick = Date.now() - c1;
+        log(`${name} summary`, {
+          loaded,
+          viewRaster: slow(view),
+          sourceClick,
+          editRaster: slow(edit) + slow(edit2),
+          checksClick,
+          view: view.gaps,
+          edit: [...edit.gaps, ...edit2.gaps],
+          info: await stageInfo(page),
+        });
+      });
+    });
+});
