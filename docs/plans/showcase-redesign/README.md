@@ -277,7 +277,7 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | B | 10 | SR7.34 图例只列必要项 | 无 | P1。已做（#1145）；所有者裁定 SR-D10 |
 | B | 11 | SR7.4 电视与电视柜 | 无 | P1。已做（#1149）；评审余项开卡 SR7.4a–SR7.4c |
 | C | 12 | SR4：换公开面 | SR2、SR8.1、SR8.2；B 波已做完的卡顺带用上 | 公开面一次换到位。SR4a 已做（#1155）；SR4c 已做（#1159、#1171）；SR4b 已做（#1175）。SR4 完成 |
-| C | 13 | SR5：展示仓库 | SR4 | 依赖 SR4。拆成 SR5a（archlang-showcase#7）、SR5b 公有领域历史建筑、SR5c 原创、SR5d 同步回主仓库 |
+| C | 13 | SR5：展示仓库 | SR4 | 依赖 SR4。拆成 SR5a（已做，archlang-showcase#7）、SR5b 公有领域历史建筑、SR5c 原创、SR5d 同步回主仓库 |
 | C | 14 | SR6：逐页检查 | SR4、SR5 | 依赖 SR4、SR5 |
 | D | 之后 | SR2c：自动扶梯、地面 `paving`/`deck`、墙材料 `none` 进展示集 | 无 | 覆盖测试的 `KNOWN_GAPS` 只剩 SR7.35 一条 |
 | D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48、SR7.54、SR7.58、SR7.59、SR7.60、SR7.61、SR7.66、SR7.67、SR7.71、SR7.2d、SR7.76、SR4c.6、SR4b.1、SR4b.2、SR5a.1–SR5a.5 | 无 | 按卡的大小与风险排，一张卡一个 PR |
@@ -291,6 +291,6 @@ B 波每做完一张卡，就把展示集里受影响的方案改回正常写法
 
 - 已做完：SR0、SR0b、SR2、SR2b、SR8.1、SR8.2、B 波（SR7.1、SR7.2、SR7.4、SR7.8、SR7.32、SR7.34、SR7.35、SR7.37、SR7.38）、展示集改回正常写法（#1152）、SR4（SR4a #1155、SR4c #1159 与 #1171、SR4b #1175）。
 - 已发版：1.70.0（#1121）、1.71.0（#1177，tag `v1.71.0`）。ArchCanvas 升到 1.71.0 由所有者决定暂缓。
-- 进行中：SR5a（archlang-showcase#7）。
+- SR5a 已做（archlang-showcase#7）。
 - 还没开始：SR5b、SR5c、SR5d、SR6、SR2c、D 波的 P2 与 P3 卡；SR4c.6 只能在用 `ARCHLANG_ALLOW_GENERATED_EDIT=1` 启动的会话里做；nightly 密钥扫描的误报记在 `docs/backlog.md` 3.1。
 - 下一步按 §4b：SR5（a→b→c→d）→ SR6 → SR2c 与 D 波。
