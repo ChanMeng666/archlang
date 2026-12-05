@@ -309,6 +309,54 @@ test.describe("the feature sheets on /examples", () => {
       )
       .toEqual({ total: CARDS + LEVEL_ART, blank: 0 });
   });
+
+  /** Per band: how many distinct card rows it laid out, cards in it, and every file-name piece
+   *  that broke across lines (a piece is `nowrap`; a line may end only between pieces). */
+  const bandGeometry = (rows: Element[]) =>
+    rows.map((row) => {
+      const cards = [...row.querySelectorAll(".card")];
+      const tops = new Set(cards.map((c) => Math.round(c.getBoundingClientRect().top)));
+      const pieces = [...row.querySelectorAll(".card__open-part")];
+      const broken = pieces.filter((p) => p.getClientRects().length !== 1).map((p) => p.textContent);
+      const overflow = pieces
+        .filter((p) => p.getBoundingClientRect().right > p.closest(".card")!.getBoundingClientRect().right)
+        .map((p) => p.textContent);
+      // at least one piece a card, or `broken` would pass on nothing
+      const named = pieces.length >= cards.length;
+      return { cards: cards.length, rows: tops.size, named, broken, overflow };
+    });
+
+  // SR6.5: a doc-page override laid each band of three in two columns, so the third sheet sat
+  // alone on a row (2 + 1), and the file name wrapped anywhere (`…presentation.a` / `rch`).
+  // At 1440 the content column holds three across; at 390 one sheet a row; never two.
+  test("each band of three lays out 3 across on desktop, 1 a row on a phone, and names wrap only at a dot", async ({
+    page,
+  }) => {
+    test.setTimeout(SHEET_TEST_TIMEOUT_MS);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/examples");
+    const rows = page.locator(".sheets__row");
+    expect(await rows.count(), "the sheet bands").toBeGreaterThan(0);
+    for (const band of await rows.evaluateAll(bandGeometry)) {
+      expect(band, "1440: one row of three, no name broken mid-word").toEqual({
+        cards: 3,
+        rows: 1,
+        named: true,
+        broken: [],
+        overflow: [],
+      });
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const band of await rows.evaluateAll(bandGeometry)) {
+      expect(band, "390: one sheet a row, no name broken mid-word").toEqual({
+        cards: 3,
+        rows: 3,
+        named: true,
+        broken: [],
+        overflow: [],
+      });
+    }
+  });
 });
 
 /**
