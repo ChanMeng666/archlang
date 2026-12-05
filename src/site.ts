@@ -147,14 +147,6 @@ export function siteOrientation(
   return { equator_side: equatorSide(hemisphere), hemisphere };
 }
 
-/** The one `site` block a plan or a resolved storey holds, with a `street` or without (RM-D144). */
-export function siteBlock(p: {
-  site?: SiteNode;
-  siteWithoutStreet?: SiteNodeWithoutStreet;
-}): SiteNode | SiteNodeWithoutStreet | undefined {
-  return p.site ?? p.siteWithoutStreet;
-}
-
 /** The derived names an intent may assert INSTEAD of a bare letter, in schema order.
  *  Every one of them resolves through {@link SiteFacts}, so this list is exactly the
  *  {@link SiteFacts} keys that hold a letter. */

@@ -38,6 +38,7 @@ import { escapeStr, exprToSource as exprStr, numLiteral as numStr, withLosslessL
 // The leaf (non-block) statement kinds print through the one shared printer an
 // element's own fix producers also lower onto — see `statement-print.ts`'s header.
 import { ptStr, stairHeadStr, stairPieceStr, statementText } from "./statement-print.js";
+import { siteBlock } from "./site-block.js";
 
 const PRINT_WIDTH = 80;
 
@@ -348,7 +349,7 @@ export function formatPlan(plan: PlanNode, source: string): string {
   // does this building point" — so it sits immediately after it. `hemisphere` is always
   // emitted, like `paper`'s orientation: the default is a real choice a reader should not
   // have to remember.
-  const site = plan.site ?? plan.siteWithoutStreet;
+  const site = siteBlock(plan);
   if (site) settings.push(siteDoc(site));
   if (plan.autoDims) settings.push(`dims auto ${plan.autoDims}`);
   if (plan.schedule) settings.push(`schedule ${plan.schedule}${plan.scheduleNet ? " net" : ""}`);

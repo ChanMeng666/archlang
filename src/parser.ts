@@ -79,6 +79,7 @@ import type { ChromeHide, SheetTextNode } from "./ast.js";
 import { isSheetTextKey, MAX_SHEET_WORD, type SheetTextEntry, sheetTextKeys, sheetTextRefusal } from "./sheet-text.js";
 import { checkWhileDeprecation } from "./while-deprecation.js";
 import { MAX_HEIGHT } from "./datum.js";
+import { siteBlock } from "./site-block.js";
 
 export interface ParseOutcome {
   plan?: PlanNode;
@@ -1594,7 +1595,7 @@ class Parser {
       });
       return;
     }
-    const first = plan.site ?? plan.siteWithoutStreet;
+    const first = siteBlock(plan);
     if (first !== undefined) {
       this.report({
         severity: "error",

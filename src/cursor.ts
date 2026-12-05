@@ -14,6 +14,7 @@ import { nonElementKind } from "./elements/facets.js";
 import type { Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import { exprSpan } from "./expr.js";
+import { siteBlock } from "./site-block.js";
 
 /** Inclusive containment: `offset` lies within `[span.start, span.end]`. */
 function inSpan(span: Span | undefined, offset: number): boolean {
@@ -413,7 +414,7 @@ export function eachExpr(plan: PlanNode, visit: (e: Expr) => void): void {
     for (const e of plan.axes.x) goExpr(e);
     for (const e of plan.axes.y) goExpr(e);
   }
-  const site = plan.site ?? plan.siteWithoutStreet;
+  const site = siteBlock(plan);
   if (site?.boundary) {
     for (const p of site.boundary) {
       goExpr(p.x);

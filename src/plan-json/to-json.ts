@@ -71,6 +71,7 @@ import type {
   PlanJson,
 } from "./types.js";
 import { num, q } from "./source-tokens.js";
+import { siteBlock } from "../site-block.js";
 
 /** The pair clauses of a `walls from rooms` statement, as Plan JSON (absent when none). */
 function pairsJson(stmt: RWallsFromRooms): Pick<WallsFromRoomsJson, "open" | "between"> {
@@ -614,7 +615,7 @@ function droppedFromPlan(ir: ResolvedPlan): PlanJsonDropped[] {
   if (ir.siteBoundary) rows.push({ clause: "site boundary", count: 1 });
   // The site's constant ground level (BW11): the document's `site` carries its street and
   // hemisphere only.
-  const ground = (ir.site ?? ir.siteWithoutStreet)?.ground;
+  const ground = siteBlock(ir)?.ground;
   if (ground !== undefined) rows.push({ clause: "site ground", count: 1, text: `ground ${num(ground)}` });
   // A `site` with no `street` (RM-D144) is left out of the document (version 1's `site` requires
   // one), so a `hemisphere` it writes goes with it.

@@ -33,7 +33,8 @@
 import { pointOnRoomEdge, roomUses, windowServesRoom } from "../../analyze.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { RRoom } from "../../ir.js";
-import { planCenterOfRooms, siteBlock, siteOrientation, toCompass, windowFacingPage } from "../../site.js";
+import { planCenterOfRooms, siteOrientation, toCompass, windowFacingPage } from "../../site.js";
+import { siteBlock } from "../../site-block.js";
 import { northQuarterTurns } from "../../describe.js";
 import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
@@ -68,7 +69,8 @@ export const roomNotEquatorFacing: LintRule = {
         const rect = ctx.roomRects.get(r.id);
         return isHabitable(r) && rect && ctx.windows.some((w) => pointOnRoomEdge(w.at, rect, ctx.rules.tolMm));
       });
-      if (judgeable) ctx.skip("no-site");
+      // A declared `site` with neither a `street` nor a `hemisphere` is not "no site" (RM-D144).
+      if (judgeable) ctx.skip(siteBlock(ctx.ir) ? "no-orientation" : "no-site");
       return [];
     }
 
