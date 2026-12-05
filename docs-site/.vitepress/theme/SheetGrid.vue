@@ -59,6 +59,16 @@ function artSrcs(s: Sheet): Array<{ src: string; alt: string }> {
   }));
 }
 
+/** A file name cut into the pieces it may wrap between: each piece ends at a dot of the plan's
+ *  name and the last keeps its `.arch`, so `drafting-sheets.presentation.arch` breaks only as
+ *  `drafting-sheets.` / `presentation.arch`, never inside a word (a narrow card used to print
+ *  `…presentation.a` / `rch`). Each piece is set `nowrap` and a `<wbr>` sits between them; the
+ *  text read out is unchanged. */
+function fileParts(example: string): string[] {
+  const parts = example.split(".");
+  return parts.map((p, i) => (i < parts.length - 1 ? `${p}.` : `${p}.arch`));
+}
+
 /** Every card draws the same plan; no figure is typed here (the plan's facts are on the page
  *  above). Each body is one literal string: site-markdown.mjs reads the cards out of this file. */
 /** The default and the first two themes. */
@@ -159,7 +169,7 @@ const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
           </div>
           <div class="card__meta">
             <span class="card__no">{{ s.no }}</span>
-            <span class="card__tag">{{ s.tag }}</span>
+            <span class="card__tag" :title="s.tag">{{ s.tag }}</span>
           </div>
           <h3 class="card__title">{{ s.title }}</h3>
           <p class="card__body">{{ s.body }}</p>
@@ -173,7 +183,11 @@ const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
             target="_blank"
             rel="noopener"
           >
-            <span class="card__open-file">{{ s.example }}.arch</span>
+            <span class="card__open-file"
+              ><template v-for="(part, j) in fileParts(s.example)" :key="j"
+                ><wbr v-if="j > 0" /><span class="card__open-part">{{ part }}</span></template
+              ></span
+            >
             <span class="card__open-cta">Open in Playground&nbsp;↗</span>
           </a>
         </article>
@@ -191,6 +205,10 @@ const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
   max-width: 1152px;
   margin: 0 auto;
   padding-inline: 24px;
+  /* The rows below ask how wide THIS column is, not the viewport: on /examples the column is
+     whatever the sidebar and the outline leave (560 to 688 px across desktop widths), so a
+     viewport breakpoint cannot tell a column that holds three sheets from one that does not. */
+  container: sheets / inline-size;
 }
 
 /* ── Dimension-line divider ──────────────────────────────────────────────── */
@@ -239,20 +257,18 @@ const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
 .sheets__row--1 {
   grid-template-columns: minmax(0, 1fr);
 }
+/* A band holds three sheets, so it lays them three across or one above another, never two:
+   two columns print the third sheet alone on a second row (2 + 1). Three across needs a 600 px
+   column (sheets about 190 px wide, still wider than the A3 drawing the 230 px art box holds). */
 .sheets__row--3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .sheets__row--2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-@media (max-width: 860px) {
-  .sheets__row--3 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 560px) {
+@container sheets (max-width: 599.98px) {
   .sheets__row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -265,6 +281,7 @@ const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
   border-radius: 2px;
   overflow: hidden;
   transition: border-color var(--dur-press) var(--ease-out);
+  container: sheet / inline-size; /* the header's tracking asks how wide its sheet is */
 }
 .card:hover {
   border-color: color-mix(in srgb, var(--redline) 45%, var(--hairline));
@@ -317,9 +334,9 @@ const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
     color-mix(in srgb, var(--hairline) 70%, transparent) 7px 8px
   );
 }
-@media (max-width: 560px) {
-  /* One column: a card is now as wide as the page, so the 3-col height starves the
-     drawing it finally has room for. */
+@container sheets (max-width: 599.98px) {
+  /* One column (the rows rule above): a card is now as wide as the column, so the 3-col
+     height starves the drawing it finally has room for. */
   .card__art--trio,
   .card__art--duo {
     height: 300px;
@@ -350,10 +367,16 @@ const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
     margin-inline: auto;
   }
 }
+/* The header is ONE line, so every title in a row starts at the same height: a wrapped tag
+   ("THEME PRESENTATION" under "A-105") set one sheet's title 26 px below its neighbours'. On a
+   sheet under 200 px (the 624 px column, 1000 to 1439 px wide) the tracking tightens until the
+   longest tag fits; if a font still runs wider, the tag ends in an ellipsis and its `title`
+   carries the whole of it. */
 .card__meta {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  gap: 10px;
   padding: 12px 16px 0;
   font-family: var(--font-display);
   font-variation-settings: "wdth" 86;
@@ -361,12 +384,22 @@ const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
   font-size: 10.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+  white-space: nowrap;
+}
+@container sheet (max-width: 199.98px) {
+  .card__meta {
+    letter-spacing: 0.04em;
+  }
 }
 .card__no {
+  flex: none;
   color: var(--redline-ink);
   font-variant-numeric: tabular-nums;
 }
 .card__tag {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--ink-muted);
 }
 .card__title {
@@ -396,9 +429,10 @@ const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
 .card__open {
   margin-top: auto;
   display: flex;
+  flex-wrap: wrap; /* a sheet too narrow for the name and the link puts the link on its own line */
   align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
+  gap: 4px 10px;
   padding: 9px 16px;
   border-top: 1px solid var(--hairline);
   font-family: var(--font-display);
@@ -416,14 +450,18 @@ const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
 /* The source file, spelled as a file: mono, mixed case, no tracking — the one
    place on the card that names the thing the drawing was compiled from. It wraps rather than
    being cut: the theme variants share their first sixteen characters
-   (`drafting-sheets.…`), so an ellipsis would print the same name on every card. */
+   (`drafting-sheets.…`), so an ellipsis would print the same name on every card. It wraps
+   only after a dot (`fileParts`): each piece is `nowrap`, the `<wbr>` between them the one
+   place a line may end. */
 .card__open-file {
   min-width: 0;
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0;
   text-transform: none;
-  overflow-wrap: anywhere;
+}
+.card__open-part {
+  white-space: nowrap;
 }
 .card__open-cta {
   flex: none;
