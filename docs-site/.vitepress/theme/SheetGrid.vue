@@ -169,7 +169,7 @@ const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
           </div>
           <div class="card__meta">
             <span class="card__no">{{ s.no }}</span>
-            <span class="card__tag">{{ s.tag }}</span>
+            <span class="card__tag" :title="s.tag">{{ s.tag }}</span>
           </div>
           <h3 class="card__title">{{ s.title }}</h3>
           <p class="card__body">{{ s.body }}</p>
@@ -281,6 +281,7 @@ const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
   border-radius: 2px;
   overflow: hidden;
   transition: border-color var(--dur-press) var(--ease-out);
+  container: sheet / inline-size; /* the header's tracking asks how wide its sheet is */
 }
 .card:hover {
   border-color: color-mix(in srgb, var(--redline) 45%, var(--hairline));
@@ -366,12 +367,16 @@ const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
     margin-inline: auto;
   }
 }
+/* The header is ONE line, so every title in a row starts at the same height: a wrapped tag
+   ("THEME PRESENTATION" under "A-105") set one sheet's title 26 px below its neighbours'. On a
+   sheet under 200 px (the 624 px column, 1000 to 1439 px wide) the tracking tightens until the
+   longest tag fits; if a font still runs wider, the tag ends in an ellipsis and its `title`
+   carries the whole of it. */
 .card__meta {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 2px 10px;
+  gap: 10px;
   padding: 12px 16px 0;
   font-family: var(--font-display);
   font-variation-settings: "wdth" 86;
@@ -379,13 +384,22 @@ const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
   font-size: 10.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+  white-space: nowrap;
+}
+@container sheet (max-width: 199.98px) {
+  .card__meta {
+    letter-spacing: 0.04em;
+  }
 }
 .card__no {
+  flex: none;
   color: var(--redline-ink);
   font-variant-numeric: tabular-nums;
 }
 .card__tag {
-  margin-left: auto; /* stays on the right when a narrow sheet wraps it under the number */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--ink-muted);
 }
 .card__title {

@@ -356,11 +356,15 @@ describe("the <arch-plan> sample page copies its colours and fonts from the toke
     expect(rest.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).toEqual([]);
     expect(rest.match(/\b(?:rgba?|hsla?|oklch|oklab)\s*\(/g) ?? []).toEqual([]);
     expect(rest.match(/Archivo|Public Sans|IBM Plex|Segoe UI|ui-monospace|sans-serif|monospace/g) ?? []).toEqual([]);
-    const declared = new Set([...root.matchAll(/--([a-z0-9-]+)\s*:/g)].map((m) => m[1]!));
-    const used = [...new Set([...rest.matchAll(/var\(--([a-z0-9-]+)/g)].map((m) => m[1]!))];
+    const declared = [...root.matchAll(/--([a-z0-9-]+)\s*:/g)].map((m) => m[1]!);
+    const used = new Set([...rest.matchAll(/var\(--([a-z0-9-]+)/g)].map((m) => m[1]!));
     expect(
-      used.filter((n) => !declared.has(n)),
+      [...used].filter((n) => !declared.includes(n)),
       `${DEMO} uses a var() its :root does not declare`,
+    ).toEqual([]);
+    expect(
+      declared.filter((n) => !used.has(n)),
+      `${DEMO} declares a token no rule uses: an unused copy is one more value to drift`,
     ).toEqual([]);
   });
 });

@@ -310,12 +310,25 @@ test.describe("the feature sheets on /examples", () => {
       .toEqual({ total: CARDS + LEVEL_ART, blank: 0 });
   });
 
-  /** Per band: how many distinct card rows it laid out, cards in it, and every file-name piece
-   *  that broke across lines (a piece is `nowrap`; a line may end only between pieces). */
+  /** Per band: how many distinct card rows it laid out, cards in it, whether every title in a
+   *  card row starts at one height, every header tag cut short, and every file-name piece that
+   *  broke across lines (a piece is `nowrap`; a line may end only between pieces). */
   const bandGeometry = (rows: Element[]) =>
     rows.map((row) => {
       const cards = [...row.querySelectorAll(".card")];
-      const tops = new Set(cards.map((c) => Math.round(c.getBoundingClientRect().top)));
+      const top = (e: Element | null) => Math.round(e!.getBoundingClientRect().top);
+      const tops = new Set(cards.map((c) => top(c)));
+      // one title height per card row: a header that wraps pushes its own title down
+      const titleTops = new Map<number, Set<number>>();
+      for (const c of cards) {
+        const set = titleTops.get(top(c)) ?? new Set<number>();
+        set.add(top(c.querySelector(".card__title")));
+        titleTops.set(top(c), set);
+      }
+      const titlesAligned = [...titleTops.values()].every((s) => s.size === 1);
+      const clipped = [...row.querySelectorAll(".card__tag")]
+        .filter((t) => t.scrollWidth > t.clientWidth + 0.5)
+        .map((t) => t.textContent);
       const pieces = [...row.querySelectorAll(".card__open-part")];
       const broken = pieces.filter((p) => p.getClientRects().length !== 1).map((p) => p.textContent);
       const overflow = pieces
@@ -323,12 +336,14 @@ test.describe("the feature sheets on /examples", () => {
         .map((p) => p.textContent);
       // at least one piece a card, or `broken` would pass on nothing
       const named = pieces.length >= cards.length;
-      return { cards: cards.length, rows: tops.size, named, broken, overflow };
+      return { cards: cards.length, rows: tops.size, titlesAligned, clipped, named, broken, overflow };
     });
 
   // SR6.5: a doc-page override laid each band of three in two columns, so the third sheet sat
   // alone on a row (2 + 1), and the file name wrapped anywhere (`…presentation.a` / `rch`).
-  // At 1440 the content column holds three across; at 390 one sheet a row; never two.
+  // Three across wherever the content column is 600 px or more (688 px at 1440, 624 px at 1280
+  // and 1024, where a sheet is under 200 px and A-105's header once wrapped); one a row at 390;
+  // never two. The header stays one line, whole, so a row's titles line up.
   test("each band of three lays out 3 across on desktop, 1 a row on a phone, and names wrap only at a dot", async ({
     page,
   }) => {
@@ -337,20 +352,27 @@ test.describe("the feature sheets on /examples", () => {
     await page.goto("/examples");
     const rows = page.locator(".sheets__row");
     expect(await rows.count(), "the sheet bands").toBeGreaterThan(0);
-    for (const band of await rows.evaluateAll(bandGeometry)) {
-      expect(band, "1440: one row of three, no name broken mid-word").toEqual({
-        cards: 3,
-        rows: 1,
-        named: true,
-        broken: [],
-        overflow: [],
-      });
+    for (const width of [1440, 1280, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const band of await rows.evaluateAll(bandGeometry)) {
+        expect(band, `${width}: one row of three, titles level, no tag cut, no name broken mid-word`).toEqual({
+          cards: 3,
+          rows: 1,
+          titlesAligned: true,
+          clipped: [],
+          named: true,
+          broken: [],
+          overflow: [],
+        });
+      }
     }
     await page.setViewportSize({ width: 390, height: 844 });
     for (const band of await rows.evaluateAll(bandGeometry)) {
       expect(band, "390: one sheet a row, no name broken mid-word").toEqual({
         cards: 3,
         rows: 3,
+        titlesAligned: true,
+        clipped: [],
         named: true,
         broken: [],
         overflow: [],
