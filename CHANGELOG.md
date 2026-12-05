@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The docs site's `/showcase` page shows the archlang-showcase repository's ten current plans (five historic buildings, each drawn after a named published plan, and five original plans), and none of the film, TV and game recreations that repository retired (card SR5d). The page, its pictures and its playground links are no longer copied by hand: `npm run sync:showcase` reads a showcase checkout into `docs/showcase.json` and `docs-site/public/showcase/`, `npm run gen:showcase` (drift-gated) renders `docs/showcase.md` from that manifest, and `test/showcase-sync.test.ts` holds every picture and link to the digests it records.
+- The docs site's `/3d` page and the playground's plan gallery and `/examples/` index picture each plan as its drawing alone (`compile(…, { drawingOnly: true })`), as the docs home page and the 3D plan PNG already did (card SR6.3). A plan on `paper` was pictured as its whole sheet, so the drawing was a small patch among the title block and tables. `/3d` shows `/home/<name>.drawing.svg`, the file the home page's band uses; the full sheet stays at `/examples/<name>.svg`. The playground's thumbnails keep their walls, doors, windows and floors and lose only the sheet's margin (45 of the 49 change; the largest is 14,250 B, within the 16,384 B budget). Sites only: no shipped file, and no `compile()`, `describe()` or `lint()` output, moves.
 
 ### Fixed
 

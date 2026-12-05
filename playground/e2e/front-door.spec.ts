@@ -325,6 +325,11 @@ test.describe("the header's menus (card PG5b)", () => {
     for (const id of MENUS) {
       await page.locator(`${id} > summary`).click();
       expect(await isOpen(page, id)).toBe(true);
+      // On a plain visit Share's and ⋯'s buttons stay `disabled` until the first use's render
+      // lands (main.ts `start`; opening a menu is that use), so count the stops once they are on.
+      // Counted earlier, the count was 1 (the summary) and two Tabs left the focus inside. That
+      // render is given as long as `waitForPlan` gives one (fixtures.ts, `data-rendering`).
+      await expect(page.locator(`${id} button[disabled]`)).toHaveCount(0, { timeout: 30_000 });
       // Tab past the last focusable control inside: out of the menu.
       const stops = await page
         .locator(`${id} :is(a[href], button:not([disabled]), input, select, summary)`)

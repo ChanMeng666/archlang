@@ -151,11 +151,10 @@ describe("EXAMPLE_ROWS and examples/ agree in both directions", () => {
     expect(invisible, `${where.SHOWCASE_DIR} plan(s) with no row in ${EXAMPLES_TS}`).toEqual([]);
     // Closed both ways: each held-back plan is a showcase plan with no row whose lean thumbnail is
     // still over THUMB_MAX_BYTES, so a plan that fits (a leaner thumbnail, a wider budget) gets its row.
-    const thumbW = Number(/\nconst THUMB_W = (\d+);/.exec(readFileSync(GEN_STATIC, "utf8"))?.[1]);
     for (const n of Object.keys(THUMB_OVER_BUDGET)) {
       expect(names, n).toContain(n);
       expect(listed.has(n), `${n} has a row: remove it from THUMB_OVER_BUDGET`).toBe(false);
-      const full = compile(readFileSync(where.exampleFile(".", n), "utf8"), { width: thumbW, world: libs }).svg;
+      const full = compile(readFileSync(where.exampleFile(".", n), "utf8"), { ...lean.THUMB_OPTIONS, world: libs }).svg;
       expect(Buffer.byteLength(lean.leanThumb(full)), `${n} fits the thumbnail budget now`).toBeGreaterThan(
         lean.THUMB_MAX_BYTES,
       );
@@ -305,9 +304,9 @@ describe("the static page generator reads this table, and nothing else hand-list
   });
 
   it("a gallery thumbnail is compiled, never hand-sized", () => {
-    expect(gen, "the thumbnail's pixel box must come from compile(), not from arithmetic here").toMatch(
-      /compile\(source, \{ width:/,
-    );
+    // The pixel box comes from compile() inside lean-thumb.mjs's planThumb (checked below), never
+    // from arithmetic here.
+    expect(gen, "the thumbnail must be lean-thumb.mjs's planThumb").toMatch(/thumb = planThumb\(compile, source\);/);
     expect(gen, "a lazily loaded thumbnail with no intrinsic size reflows the whole grid").toMatch(/loading="lazy"/);
     expect(gen).toMatch(/width="\$\{t\.w\}" height="\$\{t\.h\}"/);
   });
@@ -328,7 +327,7 @@ describe("the static page generator reads this table, and nothing else hand-list
     // The playground's plan gallery (card PG3, ruling PG-D2): one link per plan, named by its
     // visible text (the clean name and the tag, split by `splitLabel` from the table's label,
     // never retyped), so its thumbnail is decorative; and its thumbnail is the index's
-    // (`thumbs`, from `thumbSvg`), never re-measured here, lazy so a closed gallery fetches none.
+    // (`thumbs`, from `planThumb`), never re-measured here, lazy so a closed gallery fetches none.
     const index = /\nfunction prerenderIndex\([\s\S]*?\n}\n/.exec(gen)?.[0] ?? "";
     expect(index, "gen-static.mjs declares `function prerenderIndex(…) { … }`").not.toBe("");
     expect(index.match(/href="\/examples\/\$\{r\.name\}\.html"/g) ?? []).toHaveLength(1);
@@ -388,11 +387,25 @@ const lean = (await import("../playground/scripts/lean-thumb.mjs")) as {
   decimalsFor(widthMm: number): number;
   SCALE: number;
   THUMB_MAX_BYTES: number;
+  THUMB_W: number;
+  THUMB_OPTIONS: { width: number; drawingOnly: boolean };
+  planThumb(
+    compile: (source: string, opts: object) => { errors: unknown[]; svg: string },
+    source: string,
+  ): { svg: string; w: number; h: number };
 };
 
 describe("the gallery's thumbnails are lean drawings cut from compile() (MP-D5)", () => {
   const gen = readFileSync(GEN_STATIC, "utf8");
-  const thumbW = Number(/\nconst THUMB_W = (\d+);/.exec(gen)?.[1]);
+  const thumbW = lean.THUMB_W;
+  /** The core's compile with the playground's World bound in, as gen-static.mjs passes it to planThumb. */
+  const playgroundCompile = (source: string, opts: object) => compile(source, { ...opts, world: libs });
+  /** A root viewBox's four numbers. */
+  const viewBox = (svg: string) =>
+    (/^<svg\b[^>]*\sviewBox="([^"]+)"/.exec(svg)?.[1] ?? "")
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number);
 
   /** Every vertex an absolute M/L/H/V/A/Z path visits, as [x, y] in the path's own units. */
   function vertices(d: string): [number, number][] {
@@ -423,18 +436,30 @@ describe("the gallery's thumbnails are lean drawings cut from compile() (MP-D5)"
     return [...body.matchAll(/<path\b[^>]*\sd="([^"]*)"/g)].map((m) => m[1]!);
   }
 
-  it("gen-static builds each thumbnail with leanThumb from a compile() at a fixed width", () => {
+  it("gen-static builds each thumbnail with planThumb: leanThumb of the drawing alone at a fixed width", () => {
     expect(thumbW).toBeGreaterThan(0);
-    expect(gen).toMatch(/const result = compile\(source, \{ width: THUMB_W \}\);/);
-    expect(gen).toMatch(/const svg = leanThumb\(result\.svg\);/);
-    expect(gen, "the build stops on an oversized thumbnail").toMatch(/> THUMB_MAX_BYTES/);
+    expect(gen).toMatch(/import \{[^}]*\bplanThumb\b[^}]*\} from "\.\/lean-thumb\.mjs";/);
+    expect(gen, "gen-static writes planThumb's thumbnail").toMatch(/thumb = planThumb\(compile, source\);/);
+    // Card SR6.3: the drawing alone, as the docs home's cards (SR4c) and the 3D plan PNG (SR2b).
+    expect(lean.THUMB_OPTIONS).toEqual({ width: thumbW, drawingOnly: true });
+    const leanSrc = readFileSync("playground/scripts/lean-thumb.mjs", "utf8");
+    expect(leanSrc).toMatch(/const result = compile\(source, \{ \.\.\.THUMB_OPTIONS \}\);/);
+    expect(leanSrc).toMatch(/const svg = leanThumb\(result\.svg\);/);
+    expect(leanSrc, "the build stops on an oversized thumbnail").toMatch(/> THUMB_MAX_BYTES/);
   });
 
+  let onPaper = 0;
   for (const row of rows) {
-    it(`${row.name}: at most ${lean.THUMB_MAX_BYTES} bytes, no text, the same box and the same walls`, () => {
+    it(`${row.name}: at most ${lean.THUMB_MAX_BYTES} bytes, no text, the drawing's box and the same walls`, () => {
       // The row's own file, as gen-static.mjs compiles it: against the playground's library (card SR8.2).
-      const full = compile(readFileSync(where.exampleFile(".", row.name), "utf8"), { width: thumbW, world: libs }).svg;
-      const thumb = lean.leanThumb(full);
+      const source = readFileSync(where.exampleFile(".", row.name), "utf8");
+      const made = lean.planThumb(playgroundCompile, source);
+      const thumb = made.svg;
+      // The drawing alone, compiled here with its options spelled out (not read from THUMB_OPTIONS),
+      // and the whole sheet, for the guard below.
+      const full = compile(source, { width: thumbW, drawingOnly: true, world: libs }).svg;
+      const sheet = compile(source, { width: thumbW, world: libs });
+      expect(thumb, "planThumb is leanThumb of the drawing alone").toBe(lean.leanThumb(full));
       expect(Buffer.byteLength(thumb)).toBeLessThanOrEqual(lean.THUMB_MAX_BYTES);
       expect(thumb).not.toMatch(/<text\b/);
       expect(thumb, "no furniture, dimensions, labels or grid").not.toMatch(/id="A-(?:FURN|ANNO|GRID|COLS)/);
@@ -461,8 +486,24 @@ describe("the gallery's thumbnails are lean drawings cut from compile() (MP-D5)"
         const got = new Set(layerPaths(thumb, id).flatMap((d) => vertices(d).map(([x, y]) => `${x},${y}`)));
         expect([...got].sort(), `${id} vertices`).toEqual([...want].sort());
       }
+
+      // The drawing alone, never the sheet (card SR6.3): the thumbnail's viewBox is the drawing's
+      // own box, on the thumbnail's grid, and the card's intrinsic size is the drawing's. A plan on
+      // `paper` shown as its whole sheet was the drawing as a small patch in a sheet-sized blank.
+      expect(viewBox(thumb), "the thumbnail frames the drawing alone").toEqual(viewBox(full).map(snap));
+      expect([made.w, made.h]).toEqual((root(full) ?? []).map((v) => Math.round(Number(v))));
+      if (sheet.scene?.sheet) {
+        onPaper++;
+        expect(viewBox(thumb), `${row.name} is on paper: its thumbnail must not frame the whole sheet`).not.toEqual(
+          viewBox(sheet.svg).map(snap),
+        );
+      }
     });
   }
+
+  it("the drawing-alone guard above met plans on paper (it is not vacuous)", () => {
+    expect(onPaper, "no EXAMPLE_ROWS plan on `paper` reached the guard").toBeGreaterThan(10);
+  });
 });
 
 describe("the plan a first visit opens", () => {

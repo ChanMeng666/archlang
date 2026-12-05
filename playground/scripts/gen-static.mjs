@@ -76,7 +76,7 @@ import {
   SHOWCASE_LIB_DIR,
   showcaseDigests,
 } from "./example-rows.mjs";
-import { leanThumb, THUMB_MAX_BYTES } from "./lean-thumb.mjs";
+import { planThumb } from "./lean-thumb.mjs";
 import { planConstructs } from "./plan-constructs.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -89,9 +89,6 @@ const DOCS = "https://archlang.uk";
 const OG_IMAGE = `${ORIGIN}/brand/archlang-og.png`;
 /** The ids the docs JSON-LD defines (site-shared/identity.json); these pages reference them. */
 const IDENTITY = JSON.parse(readFileSync(join(repo, "site-shared", "identity.json"), "utf8"));
-
-/** The pixel width every thumbnail is compiled at. See `thumbSvg`. */
-const THUMB_W = 480;
 
 // ───────────────────────────────────────────────────────────────────────────────
 // Inputs: the row table, and the built core.
@@ -446,34 +443,6 @@ function framedSvg(svg, frame) {
   );
 }
 
-/**
- * A card-sized thumbnail of a plan, for the index's gallery.
- *
- * TWO things make this a derivation rather than a resize. First, `compile(src, {width})`
- * makes the COMPILER write the root `width`/`height` from its own viewBox, and that also
- * overrides the millimetre paper size a `paper` plan would otherwise emit — so a sheet
- * plan and a bare plan come back in the same units. Second, `leanThumb` (lean-thumb.mjs)
- * parses that drawing and keeps whole CAD layers by the ids the renderer wrote: walls,
- * doors, windows, room fills, stairs and lifts (ruling MP-D5). Dimensions, labels, furniture and the
- * sheet chrome are sub-pixel fuzz at card size and were 90% of the bytes.
- */
-function thumbSvg(compile, source) {
-  const result = compile(source, { width: THUMB_W });
-  if (result.errors.length > 0 || !result.svg) throw new Error("no drawing at thumbnail width");
-
-  const svg = leanThumb(result.svg);
-  if (Buffer.byteLength(svg) > THUMB_MAX_BYTES) {
-    throw new Error(`the thumbnail is ${Buffer.byteLength(svg)} bytes, over the ${THUMB_MAX_BYTES}-byte budget`);
-  }
-
-  // The card's intrinsic size comes off the root tag the compiler JUST wrote, so the
-  // aspect ratio can never disagree with the file. HTML's width/height content
-  // attributes parse as integers anyway, hence the rounding.
-  const box = /^<svg[^>]*\swidth="([\d.]+)"\s+height="([\d.]+)"/.exec(svg);
-  if (!box) throw new Error(`no px width/height on the thumbnail root — did compile() stop honouring opts.width?`);
-  return { svg, w: Math.round(Number(box[1])), h: Math.round(Number(box[2])) };
-}
-
 /** The shared brand tokens, read once and inlined at the top of every page's <style>. */
 const TOKEN_BLOCK = readTokenBlock();
 
@@ -652,9 +621,10 @@ ${TOKEN_BLOCK}
   }
   .card__link { display: block; text-decoration: none; color: inherit; }
   .card__link:focus-visible { outline: 2px solid var(--src-fg); outline-offset: -2px; }
-  /* No padding: a plan with a \`paper\` compiles to a whole SHEET, so letting it run to
-     the tile's edges makes the card read as a miniature of that sheet. \`contain\` still
-     letterboxes the odd aspect ratio, and the bars land on --paper. */
+  /* No padding: the thumbnail is the plan's drawing alone (\`planThumb\`, lean-thumb.mjs:
+     \`drawingOnly\`, card SR6.3), never a \`paper\` plan's whole sheet, so it runs to the
+     tile's edges at the size it can be read. \`contain\` letterboxes the odd aspect ratio,
+     and the bars land on --paper. */
   .card__art {
     display: block; aspect-ratio: 4 / 3;
     background: var(--paper); border-bottom: var(--rule);
@@ -1129,7 +1099,7 @@ const LIVE_RENDER = { annotate: true, accessible: false };
  *
  * The gallery (src/gallery.ts, ruling PG-D2) is one card per example, grouped and ordered as
  * `EXAMPLE_ROWS` is, each a link to the plan's static page holding its thumbnail at its intrinsic
- * size (`thumbs`, from `thumbSvg`) and its name, a trailing parenthetical split off as a tag
+ * size (`thumbs`, from `planThumb`) and its name, a trailing parenthetical split off as a tag
  * (src/plan-label.js), so a reader with no script and a crawler can follow every one. The default
  * is marked current and named on the trigger. The thumbnails are lazy inside a closed <details>,
  * so none is fetched before the gallery first opens. No `tabindex` here: without script every
@@ -1348,7 +1318,7 @@ for (const row of rows) {
   // blank tile among them is worse than a build that stops and says which one.
   let thumb;
   try {
-    thumb = thumbSvg(compile, source);
+    thumb = planThumb(compile, source);
   } catch (err) {
     failures.push(`${row.name}: no thumbnail — ${err instanceof Error ? err.message : String(err)}`);
     continue;
