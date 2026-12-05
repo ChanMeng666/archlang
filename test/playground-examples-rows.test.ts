@@ -26,7 +26,7 @@
 import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { compile, lint, makeVirtualWorld } from "../src/index.js";
+import { compile, describe as describePlan, lint, makeVirtualWorld } from "../src/index.js";
 
 const EXAMPLES_TS = "playground/src/examples.ts";
 const GEN_STATIC = "playground/scripts/gen-static.mjs";
@@ -210,6 +210,22 @@ describe("the blurbs are publishable prose", () => {
       // measured to HURT answer-engine visibility.
       const commas = (r.blurb.match(/,/g) ?? []).length;
       expect(commas, `${r.name}: ${commas} commas reads as a list, not a sentence`).toBeLessThanOrEqual(4);
+    }
+  });
+
+  it("a row that names an ISO paper size names the sheet its plan is issued on", () => {
+    // The blurb is hand-written prose, so a paper size in it is a retyped fact: the Hillside Villa
+    // row said "one A2 sheet" after the plan moved to `paper A1`. The truth is the plan's own
+    // sheet, read through describe() (the playground's World, as gen-static.mjs compiles with).
+    const named = rows.filter((r) => /\bA[0-4]\b/.test(`${r.label} ${r.blurb}`));
+    expect(named.length, "no row names a paper size: the check below would be vacuous").toBeGreaterThan(0);
+    for (const r of named) {
+      const sizes = [...`${r.label} ${r.blurb}`.matchAll(/\bA[0-4]\b/g)].map((m) => m[0]);
+      const sheet = describePlan(readFileSync(where.exampleFile(".", r.name), "utf8"), { world: libs }).sheet;
+      expect(sheet?.paper, `${r.name}: the row names ${sizes.join(", ")} but the plan declares no \`paper\``).toBeDefined();
+      for (const s of sizes) {
+        expect(s, `${r.name}: the row names ${s}, the plan is issued on ${sheet?.paper}`).toBe(sheet?.paper);
+      }
     }
   });
 
