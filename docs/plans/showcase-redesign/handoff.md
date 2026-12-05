@@ -11,7 +11,7 @@
 | 展示集的 3D 资源 | 13 个方案都有海报、平面 PNG、GLB（#1125、#1128、#1130） |
 | 两个方案的展示限制 | 都已解除：`library-pavilion` 有 3D（SR8.1，#1130），`kit-of-parts` 能在 playground 打开（SR8.2，#1131） |
 | §4a 的产品问题卡 | 已修：SR7.1、SR7.2、SR7.8、SR7.27–SR7.29、SR7.4、SR7.32、SR7.34、SR7.35、SR7.37、SR7.38、SR7.41、SR7.54（见 §2） |
-| 公开页面换成新方案（SR4） | SR4a 已做（#1155）：首页、/3d 次序、/examples 样式卡、README 与 npm、VS Code 的 README；SR4c 第 1 部分已做（#1159：playground 默认 riverside-house、"从这里开始" first-room、首屏框住图本身、图面上限 8,192 px）；SR4c 第 2 部分（只画图的卡片图、守卫、旧代码示例）进行中；SR4b（/gallery）没开始 |
+| 公开页面换成新方案（SR4） | SR4a 已做（#1155）：首页、/3d 次序、/examples 样式卡、README 与 npm、VS Code 的 README；SR4c 第 1 部分已做（#1159：playground 默认 riverside-house、"从这里开始" first-room、首屏框住图本身、图面上限 8,192 px）；SR4c 第 2 部分已做（#1171：首页卡片只画图本身、三条守卫、嵌入示例改用 first-room）；SR4b（/gallery）进行中 |
 | 展示仓库 `archlang-showcase`（SR5） | 没开始 |
 | 两个站逐页检查（SR6） | 没开始 |
 
@@ -34,6 +34,7 @@
 | #1135 | SR7.37 | 地面图案在文字下留白（逐图案的 `<mask>`，id 按图区分，有数量上限）；门窗编号气泡填底色；SR-D9 |
 | #1136 | SR7.32 | `status new` 的墙画成实心；方形 T 接头由贯通的墙拥有；DXF 保留材料填充 |
 | #1138 | SR7.1、SR7.38 | `dims auto` 的尺寸链贴着建筑，不再按室外地面外移；`walls` 模式每个立面一条链；没有链的立面上墙厚写在墙外 |
+| #1171 | SR4c 第 2 部分 | 首页画廊、3D 栏、"Exact."卡、"改一个数"对图与 city-apartment 栏只画图本身（`/home/<name>.drawing.svg`，按首页实际引用生成 8 个）；首屏方案数 49，与 playground 同源，两边不一致时构建失败；首页命令示例的数字由测试对 `describe --json` 核对；README 每格链接须打开图上的方案；网页组件 README、嵌入页、代理页的示例改用 first-room（不带 `paper`） |
 | #1159 | SR4c 第 1 部分 | playground 打开 riverside-house，"从这里开始"打开 first-room；静态首屏接受多层方案与带 `paper` 的方案；带 `paper` 的方案首屏框住 `drawingOnly` 的范围（FIT 仍是整张图纸）；分享链接按源码指纹认出展示方案；事实行一行；图面最长边上限 8,192 px（WebKit 在 CI 上因 29,700 × 42,000 px 的图层内存耗尽） |
 | #1155 | SR4a | 首页 3D 栏换成 riverside-house，三张"为什么用它"卡换成 garden-cottage、row-houses（`HOUSES=4` 的影响）、去掉窗的 first-room，画廊换成 6 个展示方案，"读得懂自己的方案"一栏换成 city-apartment；/3d 展示方案在前；/examples 底部换成 drafting-sheets 的 6 个主题；README 与 MCP、VS Code 的 README 换成展示方案（随下次发版发出） |
 | #1152 | §3.2、SR7.73 | 展示集改回正常写法：`riverside-house` 的厨房用 `island`（灶台在岛台北端，两张凳子在南半段，墙边留水槽），`KNOWN_GAPS` 删掉 `family:island`；17 张躺椅加 `rotate 90`（展示集与顶层 garden-house、hillside-villa）；riverside 的尺寸注释与 library-pavilion 的挑空注释按现状改正 |
@@ -66,7 +67,7 @@ SR7.2 已做（#1141）。纸张与比例仍是整套共用的，所以上层图
 
 - **SR4a 已做（#1155）。** 评审余项转入 SR4c。执行者为绕开 README 的生成文件钩子用了脚本；正当的做法是 `ARCHLANG_ALLOW_GENERATED_EDIT=1`（`.claude/rules/generated-artifacts.md`），以后的简报写明。
 - **SR4c 第 1 部分已做（#1159）：** playground 的静态首屏接受多层方案与带 `paper` 的方案，默认方案 riverside-house、"从这里开始" first-room，首屏框住图本身。
-- **SR4c 第 2 部分（进行中）：** 首页与 README 的卡片图改用 `drawingOnly`（整张 A3 里图太小、半张是表格，SR4a 后首页画廊的图从约 595 KB 涨到 896 KB）；`docs-site/index.md` 里手写的 city-apartment 数字由构建或测试核对；README 平面格的链接与图对上；首屏"N 个示例方案"的数与页面一致；3D 包、网页组件、嵌入页、代理页、`llms.txt` 里仍指向 laneway-house、studio 的代码示例。
+- **SR4c 第 2 部分已做（#1171）。** README 的展示图仍是整张图纸（`examples/showcase/<plan>.svg` 必须等于 `arch compile` 的输出）；README 换成只画图的图（改名 `<plan>.drawing.svg`）与 `llms.txt` 第 45 行的旧示例，要在用 `ARCHLANG_ALLOW_GENERATED_EDIT=1` 启动的会话里改（卡 SR4c.6）。3D 包 README 的 laneway-house 路径等发版后（已发布的核心没有 showcase 目录）。原清单：首页与 README 的卡片图改用 `drawingOnly`（整张 A3 里图太小、半张是表格，SR4a 后首页画廊的图从约 595 KB 涨到 896 KB）；`docs-site/index.md` 里手写的 city-apartment 数字由构建或测试核对；README 平面格的链接与图对上；首屏"N 个示例方案"的数与页面一致；3D 包、网页组件、嵌入页、代理页、`llms.txt` 里仍指向 laneway-house、studio 的代码示例。
 - **SR4b：** /gallery 按原题目用最新版重写（见下），首页首屏的示例随之换。
 
 原清单：
