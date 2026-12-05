@@ -55,8 +55,10 @@ const test = base.extend<{ page: Page }, { warmContext: BrowserContext }>({
 /**
  * Live widgets a page holds, read from its source: each `arch` fence that is not `static`, and
  * each explicit `<ArchLive>`. A page with many is heavy to load: /examples (~50) took 22–23 s for
- * its navigation alone in CI against Playwright's 30 s default (#1187's first run). Such a page
- * gets the same fixed budget as homepage-links.spec.ts's `SHEET_TEST_TIMEOUT_MS` for /examples.
+ * its navigation alone in CI against Playwright's 30 s default (#1187's first run), and 48.9 s for
+ * this whole test (two settles, each mounting the widgets the viewport reaches) on the second. A
+ * fixed budget, as homepage-links.spec.ts's `SHEET_TEST_TIMEOUT_MS` for the same page, set near
+ * twice the measured time rather than 60 s, which left 11 s of margin.
  */
 const liveWidgets = (source: string | null): number => {
   if (!source) return 0;
@@ -65,7 +67,7 @@ const liveWidgets = (source: string | null): number => {
   return fences + (text.match(/<ArchLive\b/g) ?? []).length;
 };
 const HEAVY_WIDGETS = 10;
-const HEAVY_TIMEOUT_MS = 60_000;
+const HEAVY_TIMEOUT_MS = 90_000;
 
 /**
  * How far outside the viewport a live widget hydrates (`hydrateOnVisible({ rootMargin })` in the
