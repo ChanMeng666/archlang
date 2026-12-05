@@ -43,7 +43,7 @@
 | #1145 | SR7.34、SR-D10 | 普通 `legend` 只列地面与墙的填充、拆除与新建墙、窗的种类与推拉玻璃门，家具不进；`legend all` 保留原来的全部行（逐字节律 `test/legend-all-byte-identity.test.ts`）；`finish` 只在图例有行可画时才加 `legend`；铁律加 SR-D10 的图纸适配例外 |
 | #1141 | SR7.2 | 场地红线只画在画地面的楼层（有 `fence` 或除 `balcony` 外的 `outdoor`）；没有这样的楼层时画在最低层。上层图纸不再有空的场地框；尺寸检查按本层画出的内容量 |
 
-1.70.0 之后合并的改动（#1123 起）都还没发版。所有者 2026-12-04 已同意下一次发版，时机定在 B 波与 SR4 合并之后（见 §3.8；发版的总规则见`docs/agents/iron-laws.md` § Owner policies）。
+**1.71.0 已发版**（#1177，tag `v1.71.0`）：core 1.71.0、archlang-3d 0.11.1、archlang-mcp 0.2.56、arch-plan 0.1.3、VS Code 0.57.0（Marketplace 与 Open VSX）、ClawHub 技能 1.71.0；见 §3.8。发版的总规则见`docs/agents/iron-laws.md` § Owner policies）。
 
 ## 3. 剩下的任务（按这个顺序）
 
@@ -105,7 +105,13 @@ SR7.2 已做（#1141）。纸张与比例仍是整套共用的，所以上层图
 
 清单与证据在 `README.md` §4a，次序在 §4b。P2 一张卡一个 PR；P3 小卡可以几张拼一个 PR。动 MCP 的卡（SR7.58）要锁步升 MCP 的版本，等发版。§4a 的卡号有空缺（没有 SR7.13、SR7.26、SR7.31、SR7.50–SR7.52），不是漏卡。
 
-### 3.8 发版（下一步）
+### 3.8 发版（1.71.0 已做）
+
+- 版本号 PR #1177（archlang-3d 按它自己的惯例只升补丁：0.11.1；arch-plan 因清洗表加了 `<mask>` 升 0.1.3）。tag 前在主检出跑完 release-check 第 6 项：核心与 MCP 构建、VS Code 构建与 62 个测试、lockstep 与 version-identity、3D 的 notices、`check:3d`、两次 `prove:pack`（npm 最新核心与下限 1.61.0）。
+- `v1.71.0` 的 release.yml 全绿；npm 四个包、jsDelivr、GitHub Release（带 MCPB）、MCP 注册表 0.2.56、线上 `arch-plan.js` 的 `@prod` 用例都核对过。
+- 还没做完：OpenAI 插件目录的 1.71.0 草稿已上传，等技能扫描后"Submit for review"与"Publish"（浏览器在该页三次卡死，停下）；Docker MCP Catalog 的 `source.commit` 跟进 PR 等所有者决定；ArchCanvas 升到 1.71.0 是另一个决定。
+
+原来的安排：
 
 **所有者 2026-12-04 已同意发这一版，时机选的是"B 波与 SR4 之后"**（不是"B 波做完就发"，也不是"现在就发"）：SR7.4、展示集改回正常写法、SR4 都合并后，发 core minor（有新的 lint 警告与绘图变化；SR7.34 新增 `legend all`），archlang-3d、MCP、VS Code 跟着，npm 与 VS Code 的 README 带上 SR4 的新图。按 `.claude/commands/release-check.md` 全程走，tag 前的证明在版本号 PR 的分支头上跑完。这个同意只管这一版。ArchCanvas 升级到新版本是另一个决定。
 
