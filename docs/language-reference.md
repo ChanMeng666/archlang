@@ -4290,7 +4290,7 @@ The sheet stage fills only what is missing and deletes nothing:
 | `dims auto` | the plan has no `dims auto` and no `dim` line | `all`, or `overall` when the short facade is under 60 mm on paper |
 | `schedule rooms` | the plan has no `schedule` and has rooms | `schedule rooms` |
 | `legend` | the plan has no `legend` and has a material, a wall status or a window kind to list | `legend` |
-| `title` | the plan has no `title` and has a name | `title { project "<the plan's name>" }`, with no date and no author |
+| `title` | the plan has no `title` and has a name | `title { project "<the plan's name>" }`, with no date and no author; a name wider than the title block's row (`W_TITLE_OVERFLOW`) is cut at a word, with `…` after it |
 
 An authored `dim`, `axes`, `north` or title block is never rewritten. The fit is the compiler's
 own rule (the one behind `describe().sheet.fits`), measured on the largest storey of a
