@@ -200,7 +200,11 @@ test.describe("header actions", () => {
     const editor = page.locator(".cm-content");
     await editor.click();
     await page.keyboard.press("ControlOrMeta+End");
-    await page.keyboard.type("\n# typed");
+    // A key every 30 ms, more than a frame apart: CodeMirror reads some keystrokes into its state
+    // on the next animation frame, and keys sent with no gap at all were applied out of order now
+    // and then ("# typde", "# tpedy"; main and this branch alike), before Finish was pressed. The
+    // whole word still takes well under the 500 ms in which CodeMirror would merge it with Finish.
+    await page.keyboard.type("\n# typed", { delay: 30 });
     // Pressed from the page in the same breath as the typing: a Playwright click waits
     // for actionability and could land past the 500 ms window, making the test vacuous.
     await page.evaluate(() => document.getElementById("finishSrc")?.click());
