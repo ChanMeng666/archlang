@@ -139,11 +139,11 @@ spec 第 54 行补上方位角写法与 `northQuarterTurns` 的取整规则（�
 内侧最小踏步留在下游（`analysis.md:1729-1731`）；2h + a 同样要引规范数字，本卡也不做。
 门：字节恒等。这些字段只在 opt-in 的 `--facts stairs` 里出现（默认 `describe()` 不变；示例里 `two-storey`、`turning-stair` 都写了 `height` 又有楼梯，按 `height` 开闸会动它们的摘要）。
 
-**BW19 · 有 `ground` 或 `boundary` 时 `street` 可不写** — `doing`（RM-D144：可省；写了 `hemisphere` 仍须写 `street`）· 0.5 日 · opus
-今天 `site` 必须写 `street`（E_SITE_NO_STREET）。BW11 之后只想写室外地坪的作者也得写一个朝向，而 `street` 会带来它自己的派生事实（`describe().site`）和 `W_ROOM_NOT_EQUATOR_FACING`（haus_winders 上 lint 由 20 条变 26 条）。候选：(a) 不变；(b) 写了 `ground` 或 `boundary` 时 `street` 可省，省了就没有朝向事实和那条规则。动的是语言规则与诊断目录，由所有者定。#1106 的作者有测量图，街道方向一般是知道的，所以这不挡他。
+**BW19 · `site` 的字段都可选** — `doing`（RM-D144：至少写一个；朝向由 `street` 或 `hemisphere` 写出）· 0.5 日 · opus
+原来 `site` 必须写 `street`，只想写室外地坪或宗地线的作者也得编一个朝向。规则、`describe().site` 的形状、Plan JSON 的处理与门禁都按 `../product-roadmap/rulings.md` §6.57 的 RM-D144。#1106 的作者有测量图，所以这不挡他，但没有朝向的场地是真实情形。
 
 **BW20 · 重复的整图设置给一条 `W_` 警告** — `doing`（RM-D145：`W_SETTING_REPEATED`，后写的照旧生效，`DELETION_IS_THE_FIX` 上限 4 → 5 只为它）· 1 日 · opus · 在 BW19 之后
-第二个 `datum` 静默取代第一个，`height`、`north`、`grid`、`paper` 以及 `site` 块里重复的 `street`、`hemisphere`、`boundary`、`ground` 也一样（BW11 评审用 CLI 逐个核过）；`datum level 9` 后面再写 `datum level 0` 什么都不报。`E_SITE_DUP` 的理由（静默保留最后一个会藏住作者的错）对这些设置同样成立。建议一条覆盖全部重复设置的 `W_`（不用 `E_`：报错会让今天重复写设置的图编译失败）。诊断目录的路径要所有者裁定：`test/error-catalog-examples.test.ts` 的 `DELETION_IS_THE_FIX` 已满 4/4 且只减不增，`NO_FIXED` 已满 1/1。
+第二个 `datum` 静默取代第一个，`height`、`north`、`grid`、`paper` 以及 `site` 块里重复的字段也一样（BW11 评审用 CLI 逐个核过）；`datum level 9` 后面再写 `datum level 0` 什么都不报。`E_SITE_DUP` 的理由（静默保留最后一个会藏住作者的错）对这些设置同样成立。范围、诊断目录与门禁按 RM-D145。
 
 **BW14 · 剖面车道重新排期的建议** — 0 日（只写建议）
 DS12（Scene3D 补缺）→ RM6.1b（3D 读 slab）→ DS13（Band Envelope `archlang3d section`）→ DS15（楼梯进剖面）。这条车道在等"有没有人要剖面"的证据。archlang-section 加 #1106 就是证据：真实用户，真实房子，跑了一个月。验收夹具用 `haus_winders.arch`（作者已同意，见 §5 Q3 之后的答复）。排期由所有者定。
