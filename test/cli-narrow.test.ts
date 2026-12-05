@@ -162,7 +162,7 @@ suite("DESCRIBE_KEYS — no drift vs the real describe() result", () => {
       site { boundary (-1000,-1000) (9000,-1000) (9000,7000) (-1000,7000) }
       room id=r at (0,0) size 4000x3000 label "R"
     }`);
-    expect(Object.keys(lot), "the street-less site fixture stopped emitting \"lot\"").toContain("lot");
+    expect(Object.keys(lot), 'the street-less site fixture stopped emitting "lot"').toContain("lot");
     const emitted = new Set([...Object.keys(single), ...Object.keys(multi), ...Object.keys(lot)]);
     expect(
       [...emitted].sort(),
