@@ -7,7 +7,7 @@ The `/loop` driver takes the topmost `todo` row and opens that one entry through
 
 | Id | Title | Status | Section | Entry |
 |---|---|---|---|---|
-| 3.1 | Nightly is red — and NOT for the reason this entry said (issue #66) | `todo` | Wave 3 — hygiene, freshness, and the missing example | [↗](backlog.md#31--nightly-is-red--and-not-for-the-reason-this-entry-said-issue-66--todo) |
+| 3.1 | Nightly is red — secret-scan false positives (issue #66; again since 2026-11-30) | `todo` | Wave 3 — hygiene, freshness, and the missing example | [↗](backlog.md#31--nightly-is-red--secret-scan-false-positives-issue-66-again-since-2026-11-30--todo) |
 | 3.3 | Adopt the two biome 2.6 rules switched off by the upgrade | `todo` | Wave 3 — hygiene, freshness, and the missing example | [↗](backlog.md#33--adopt-the-two-biome-26-rules-switched-off-by-the-upgrade--todo) |
 | 3.4 | Replay scratch-directory removal: residue of the leak fix | `todo` | Wave 3 — hygiene, freshness, and the missing example | [↗](backlog.md#34--replay-scratch-directory-removal-residue-of-the-leak-fix--todo) |
 | 3.5 | File-URL path guard: residue of the #915 fix | `todo` | Wave 3 — hygiene, freshness, and the missing example | [↗](backlog.md#35--file-url-path-guard-residue-of-the-915-fix--todo) |

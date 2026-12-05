@@ -72,7 +72,9 @@ at it. Its cards follow the same rules as entries here: stable ids, deleted when
 
 ## Wave 3 — hygiene, freshness, and the missing example
 
-### 3.1 · Nightly is red — and NOT for the reason this entry said (issue #66) — `todo`
+### 3.1 · Nightly is red — secret-scan false positives (issue #66; again since 2026-11-30) — `todo`
+
+**Red again since 2026-11-30, the same class of false positive (recorded 2026-12-05).** Every nightly from 2026-11-30 (runs 46422340140 … 47262014192) fails only on `Secret scan (gitleaks)`; every `Test …` job is green, so `.claude/commands/release-check.md` does not count it, and 1.71.0 shipped over it. The findings are the `generic-api-key` rule matching digest pins (hex SHA-256 values) in test files, e.g. `test/import-module-lets.test.ts` (`["eval/goldens/accessible-bath.arch", "…"]`, commit 6095eab4), with more fingerprints already skipped from `test/byte-identity-baseline.ts`, `test/while-byte-identity-baseline.ts`, `test/room-arc-edges.test.ts` and others. No credential leaked. Every new digest pin can trip it again, so allowlisting by fingerprint one at a time does not keep up: fix it with a gitleaks allowlist that matches only the digest-pin shape in `test/**` (a 64-hex value in a pin table), verified by a planted real-looking key in a test file still being caught. Never switch the `generic-api-key` rule off. Card SR-side pointer: `docs/plans/showcase-redesign/handoff.md` §3.6.
 
 **Corrected 2026-09-04 by reading the job list, and the entry was wrong twice over.**
 

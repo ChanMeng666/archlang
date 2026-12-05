@@ -220,6 +220,14 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | SR7.2a | 楼层的 `keep` 越过步数预算时，这一层的墙填充超范围报错（`E_OUT_OF_RANGE`）被丢掉，只剩 `E_STEP_LIMIT`；SR7.2 把这项检查移到 `resolveLevelsImpl`，在步数用尽的楼层上提前返回 | `src/ir.ts` 的 `checkStoreyDrawnSizes`；30 km 场地、L2 有草坪、`material brick scale 30000` 的墙和吃满预算的循环加 `keep`：`main` 报两条，分支只报 `E_STEP_LIMIT` | #1141 第 2 轮评审 | 评审者跑过 | P3 |
 | SR7.2b | 同一处：填充报错插在本层末尾的 `W_KEEP_VIOLATED` 之前，所以 `keep` 一步报的 `E_KEEP_*`、`E_DATUM_COMPASS` 现在排在它前面，原来排在后面。修法：记下第 7 步在 `resolveBody` 里结束的位置，在那里插入（SR7.2a 一起修） | 评审探针：`main` 是 `E_OUT_OF_RANGE@L2, E_KEEP_TARGET@L2`，分支相反 | #1141 第 2 轮评审 | 评审者跑过 | P3 |
 | SR7.2c | 线宽检查（`heaviestPen`）改按本层画出的场地红线量，报错从地下室移到画地面的楼层，没有测试钉住 | `src/ir/checks.ts` 约 209 行；`level -1` 加 `level 1` 有草坪 | #1141 第 2 轮评审 | 评审者跑过 | P3 |
+| SR5a.1 | 放进来的组件里写 `against <房间>.<边>`，不认组件外声明的墙：家具落在房间中线上，报 `W_FURNITURE_WALL_COLLISION`（"压进 400 mm 厚外墙 200 mm"）；同一句写在方案顶层就干净 | 展示仓库 SR5a 的 `exp/rep1.arch` 对照 `rep1b.arch` | SR5a（villa-rotonda） | 执行者复现 | P2 |
+| SR5a.2 | 厚墙止于薄墙中线时穿出薄墙的另一面：800 mm 墙止于 500 mm 墙的中线，伸进房间 150 mm，房间净面积从 30.25 降到 30.13 m²（与 backlog FS.1 同类，那条是 3D） | `exp/rep8.arch` | SR5a | 执行者复现 | P2 |
+| SR5a.3 | 多边形里一段 `arc (0,3000) radius R (0,0)` 报 "Unknown function "R""，提示却是"did you mean "R"?"；写成 `R * 1` 才行 | `exp/rep3.arch` | SR5a | 执行者复现 | P2 |
+| SR5a.4 | 采光井立面上的窗：`dims auto all` 报 `W_OPENING_NOT_DIMENSIONED`，照提示手写的尺寸又报 `W_DIM_INSIDE` 与 `W_DIM_OVERLAP`（175 mm 的一段），两边都干净不了 | `exp/rep4.arch`、`rep4b.arch` | SR5a（railroad-apartment） | 执行者复现 | P2 |
+| SR5a.5 | `dims auto overall` 仍给每段弧画半径引线：villa 的 24 根柱子各一条 R178.5 | `exp/rep7.arch` | SR5a | 执行者复现 | P2 |
+| SR5a.6 | `dim clear` 量不了穿过圆形房间的对角线，报 `W_DIM_NO_WALL` | villa 的鼓形墙之间 | SR5a | 执行者报 | P3 |
+| SR5a.7 | `set wall(height: NAME)` 把名字当文字，报 `W_SET_VALUE_WORD` 且不生效，只能写数字 | `set wall(height: H)`，`let H = 3000` | SR5a | 执行者报 | P3 |
+| SR5a.8 | 没有螺旋楼梯：villa 角上的服务梯一旦写了 3000 mm 层高就报 `W_STAIR_TOO_STEEP`（差 457 mm），所以方案不写层高，lint 跳过楼梯检查 | villa-rotonda 的 `Scala` | SR5a | 执行者报 | P3（先判是否加 `spiral`） |
 | SR4b.1 | `finish` 不给相对定位的房间（`room id=b right-of a …`）摆家具，理由说"关系房间没有固定的 `at`"，还建议改用坐标；手写 `furniture … in b anchor …` 在这种房间里 `--strict` 干净。`src/furnish.ts:507-518` 的判断与 `src/elements/furniture.ts:863-864` 的注释都过时；`skills/archlang/SKILL.md:188-198` 推荐的正是这种写法 | 评审复现 | #1175 执行者与第 1 轮评审 | 复现 | P2 |
 | SR4b.2 | `finish` 加的 `title { project "<方案名>" }` 在方案名超过约 25 个字符时报 `W_TITLE_OVERFLOW`，lint 干净的方案经 `finish` 后过不了 `--strict` | `plan "Twenty-six chars plan name"` 跑 `finish` 再 `validate --strict` | #1175 执行者与第 1 轮评审 | 复现 | P2 |
 | SR4b.3 | L 形外轮廓上 `dims auto rooms`/`all` 量到空着的角，`overall` 的引出线也穿过缺口，lint 不报 | `l-shape` 方案 | #1175 执行者与第 1 轮评审 | 复现 | P3 |
@@ -269,11 +277,11 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | B | 10 | SR7.34 图例只列必要项 | 无 | P1。已做（#1145）；所有者裁定 SR-D10 |
 | B | 11 | SR7.4 电视与电视柜 | 无 | P1。已做（#1149）；评审余项开卡 SR7.4a–SR7.4c |
 | C | 12 | SR4：换公开面 | SR2、SR8.1、SR8.2；B 波已做完的卡顺带用上 | 公开面一次换到位。SR4a 已做（#1155）；SR4c 已做（#1159、#1171）；SR4b 已做（#1175）。SR4 完成 |
-| C | 13 | SR5：展示仓库 | SR4 | 依赖 SR4 |
+| C | 13 | SR5：展示仓库 | SR4 | 依赖 SR4。拆成 SR5a（archlang-showcase#7）、SR5b 公有领域历史建筑、SR5c 原创、SR5d 同步回主仓库 |
 | C | 14 | SR6：逐页检查 | SR4、SR5 | 依赖 SR4、SR5 |
 | D | 之后 | SR2c：自动扶梯、地面 `paving`/`deck`、墙材料 `none` 进展示集 | 无 | 覆盖测试的 `KNOWN_GAPS` 只剩 SR7.35 一条 |
-| D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48、SR7.54、SR7.58、SR7.59、SR7.60、SR7.61、SR7.66、SR7.67、SR7.71、SR7.2d、SR7.76、SR4c.6、SR4b.1、SR4b.2 | 无 | 按卡的大小与风险排，一张卡一个 PR |
-| D | 之后 | P3：SR7.9、SR7.15、SR7.16、SR7.19、SR7.22、SR7.25、SR7.40、SR7.43、SR7.46、SR7.47、SR7.49、SR7.53、SR7.55、SR7.56、SR7.57、SR7.62、SR7.63、SR7.64、SR7.65、SR7.68、SR7.69、SR7.70、SR7.72、SR7.73、SR7.74、SR7.75、SR7.2a–SR7.2c、SR7.4a–SR7.4c、SR7.77、SR4c.1–SR4c.5、SR4c.7–SR4c.9、SR4b.3 | 无 | 小卡可以几张拼一个 PR |
+| D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48、SR7.54、SR7.58、SR7.59、SR7.60、SR7.61、SR7.66、SR7.67、SR7.71、SR7.2d、SR7.76、SR4c.6、SR4b.1、SR4b.2、SR5a.1–SR5a.5 | 无 | 按卡的大小与风险排，一张卡一个 PR |
+| D | 之后 | P3：SR7.9、SR7.15、SR7.16、SR7.19、SR7.22、SR7.25、SR7.40、SR7.43、SR7.46、SR7.47、SR7.49、SR7.53、SR7.55、SR7.56、SR7.57、SR7.62、SR7.63、SR7.64、SR7.65、SR7.68、SR7.69、SR7.70、SR7.72、SR7.73、SR7.74、SR7.75、SR7.2a–SR7.2c、SR7.4a–SR7.4c、SR7.77、SR4c.1–SR4c.5、SR4c.7–SR4c.9、SR4b.3、SR5a.6–SR5a.8 | 无 | 小卡可以几张拼一个 PR |
 
 B 波每做完一张卡，就把展示集里受影响的方案改回正常写法：例如 `dims auto` 修好后，手写的尺寸换回 `dims auto`；岛台修好后，厨房用回 `island`。覆盖测试与 §4 的验收照常跑。
 
@@ -281,17 +289,8 @@ B 波每做完一张卡，就把展示集里受影响的方案改回正常写法
 
 新会话从 [`handoff.md`](handoff.md) 读起：那里有已合并的 PR、剩下的任务与次序、这个计划里验证过的做法。
 
-- 已合并：
-  - 阴影与玻璃门：SR0（#1118）、SR0b（#1120）。
-  - 规划与裁定：#1117、#1119、#1122、#1132。
-  - 发版 1.70.0（#1121）。
-  - 展示集：SR2（#1123）、SR2b（#1125、#1128）、SR8.1（#1130）、SR8.2（#1131）。
-  - B 波：SR7.35 与 SR7.8（#1134）、SR7.37（#1135）、SR7.32（#1136）、SR7.1 与 SR7.38（#1138）、SR7.2（#1141）、SR7.34（#1145）、SR7.4（#1149）。B 波做完。
-  - 展示集改回正常写法：岛台、躺椅、两处注释（#1152）。`dims auto` 仍等 SR7.71、SR7.74。
-- 两个方案的公开展示限制都已解除。
-- 公开页面（SR4）、展示仓库（SR5）、逐页检查（SR6）都还没开始；公开页面仍是旧图。
-- 所有者 2026-12-04 同意在 B 波与 SR4 之后发版（handoff §3.8）。
-- SR4a 已做（#1155）；SR4c 已做（#1159、#1171）。
-- SR4b 已做（#1175），SR4 完成。
-- 1.71.0 已发版（#1177，tag `v1.71.0`）。
-- 下一步按 §4b：SR5 → SR6 → SR2c 与 D 波。
+- 已做完：SR0、SR0b、SR2、SR2b、SR8.1、SR8.2、B 波（SR7.1、SR7.2、SR7.4、SR7.8、SR7.32、SR7.34、SR7.35、SR7.37、SR7.38）、展示集改回正常写法（#1152）、SR4（SR4a #1155、SR4c #1159 与 #1171、SR4b #1175）。
+- 已发版：1.70.0（#1121）、1.71.0（#1177，tag `v1.71.0`）。ArchCanvas 升到 1.71.0 由所有者决定暂缓。
+- 进行中：SR5a（archlang-showcase#7）。
+- 还没开始：SR5b、SR5c、SR5d、SR6、SR2c、D 波的 P2 与 P3 卡；SR4c.6 只能在用 `ARCHLANG_ALLOW_GENERATED_EDIT=1` 启动的会话里做；nightly 密钥扫描的误报记在 `docs/backlog.md` 3.1。
+- 下一步按 §4b：SR5（a→b→c→d）→ SR6 → SR2c 与 D 波。
