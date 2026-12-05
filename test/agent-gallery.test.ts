@@ -47,7 +47,8 @@ describe("the stored gallery", () => {
   it("names a title, a model and a non-empty brief for every entry", () => {
     for (const e of entries) {
       expect(e.title.trim(), `${e.id}: title`).not.toBe("");
-      expect(e.model, `${e.id}: model`).toMatch(/^Claude (Haiku|Sonnet|Opus|Fable)$/);
+      // The family, with the model's version when it is known (`Claude Opus 5.5`).
+      expect(e.model, `${e.id}: model`).toMatch(/^Claude (Haiku|Sonnet|Opus|Fable)( \d+(\.\d+)*)?$/);
       expect(readFileSync(join(DIR, `${e.id}.brief.txt`), "utf8").trim(), `${e.id}: brief`).not.toBe("");
     }
   });
@@ -99,6 +100,32 @@ describe("the gallery stays out of the language's corpus", () => {
   it("no gallery plan is an example", () => {
     const examples = new Set(tracked("examples").map((p) => readFileSync(p, "utf8")));
     for (const e of entries) expect(examples.has(sourceOf(e.id)), `${e.id} is also in examples/`).toBe(false);
+  });
+
+  it("no room, door, window, opening or furniture line of a gallery plan is a line of an example, but the two the page names", () => {
+    // The page says the agent copied nothing from `examples/`, and names the two one-line
+    // statements that happen to match a line there. Pinned both ways: a new match fails, and so
+    // does one of the two going away (the page would then name a match that is not there).
+    const statements = (text: string): string[] =>
+      text
+        .split(/\r?\n/)
+        .map((l) => l.trim().replace(/\s+/g, " "))
+        .filter((l) => /^(room|door|window|opening|furniture)\b/.test(l));
+    const exampleFiles = tracked("examples").filter((p) => p.endsWith(".arch"));
+    expect(exampleFiles.length).toBeGreaterThan(20);
+    const exampleLines = new Set(exampleFiles.flatMap((p) => statements(readFileSync(p, "utf8"))));
+    const shared = entries.flatMap((e) =>
+      statements(sourceOf(e.id))
+        .filter((l) => exampleLines.has(l))
+        .map((l) => `${e.id}: ${l}`),
+    );
+    expect(shared.sort()).toEqual([
+      "courtyard: furniture basin against bath.top offset 2600",
+      "one-bed: window on living.top width 1800",
+    ]);
+    const page = readFileSync(PAGE, "utf8");
+    expect(page).toContain("`window on living.top width 1800`");
+    expect(page).toContain("`furniture basin against bath.top offset 2600`");
   });
 
   it("nothing in dataset/, eval/, bench/ or the generators reads docs/gallery", () => {

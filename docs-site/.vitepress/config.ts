@@ -158,7 +158,7 @@ const PAGE_META = [
   [
     "/gallery",
     "Floor plans written by AI agents",
-    "Eleven floor plans, each written by an AI agent from a one-paragraph brief: the brief as given, the ArchLang source the agent delivered, and the compiled drawing.",
+    "Eleven floor plans an AI agent wrote from one-paragraph briefs: each brief, the ArchLang source the agent delivered, completed with arch finish, and the drawing.",
   ],
   [
     "/privacy",

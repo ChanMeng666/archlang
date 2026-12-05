@@ -5,27 +5,30 @@ Eleven floor plans. Each was written by an AI agent from the one-paragraph brief
 Read this before you read the drawings:
 
 - **These are examples, not a benchmark.** All eleven plans were written by one model, Claude
-  Opus, one plan per brief. Each is the one plan the agent wrote for its brief, not the best of
-  several tries, and the page compares nothing.
-- **How each plan was made.** The agent took what to design from the brief alone; it did not see
-  an earlier plan for the same brief, and it copied nothing from the repository's `examples/`
-  folder. Besides the brief, it was told how to work: follow ArchLang's own authoring guide
-  (`archlang spec` and the ArchLang skill), keep the plan to what the brief asks, and repeat
-  compile, `archlang describe`, `archlang validate --strict` and `archlang lint` until the plan
-  is clean. It checked the brief's areas, rooms, doors and windows against `describe`, and it
-  also looked at rendered previews of its drafts. It had no limit on command-line calls. It
-  delivered one `.arch` file per brief.
+  Opus 5.5, one plan per brief. Each is the one plan the agent wrote for its brief, not the best
+  of several tries, and the page compares nothing.
+- **How each plan was made.** The agent was asked to design each plan from its brief alone,
+  without opening the earlier plans for these briefs or copying from the repository's
+  `examples/` folder. One agent session wrote all eleven, one after another. It was told to
+  follow the repository's authoring guide (`skills/archlang/SKILL.md` and `spec.llm.md`), to
+  repeat compile, `archlang describe`, `archlang validate --strict` and `archlang lint` until the
+  plan was clean, and then to run `arch finish` once. No room, door, window, opening or furniture
+  line of these plans appears in the plans this page showed before for the same briefs. Two such
+  lines happen to match a line in `examples/` (`window on living.top width 1800` and
+  `furniture basin against bath.top offset 2600`); no other one appears in an example.
 - **The flat with a change request.** For that brief the agent first wrote the two-bedroom flat
-  and checked it clean. It then applied the change request to its own file, editing in place,
-  and checked the edit with `archlang impact` against the first plan, locking every room, door,
-  window and fixture the request does not name: none of them moved. As the brief asks, only the
-  revised plan is shown.
+  and checked it clean (the first plan is not published). It then applied the change request to
+  its own file, editing in place, and checked the edit with `archlang impact` against the first
+  plan, locking every room, door, window and fixture the request does not name: none of them
+  moved. As the brief asks, only the revised plan is shown.
 - **What happened after that.** Each delivered file was run once through
   [`archlang finish`](/cli), which furnishes rooms the author left empty and adds the sheet
   statements a plan lacks (paper size, scale, dimensions, title block, room schedule, legend).
   So some of the furniture and most of the sheet statements you see come from `finish`, not
   from the agent. `finish` deletes nothing and fills only rooms that hold no furniture, so every
-  piece an author placed is where the author put it.
+  piece an author placed is where the author put it. One plan (the family of four) was changed
+  once more after the repository's own tests turned down a fixture name: the agent replaced a
+  `pantry` with a `counter` and ran `finish` again.
 - **Nothing was edited by hand.** No room, wall, door, window or piece of furniture was moved,
   added or removed by a person. The source under each drawing is the file that produced it.
 - **The briefs are older than these plans.** They were written for an earlier run of this page,
