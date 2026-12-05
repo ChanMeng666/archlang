@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-601 test files in `test/`, 308 `src` modules, 114 modules no test imports.
+601 test files in `test/`, 309 `src` modules, 115 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -142,7 +142,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/lint.ts` (61) — `annotation-collisions`, `annotation-small-rooms`, `block-stair-shaft`, `block-stair`, `equivariance-corpus`, `finish-furnish-bounds`, `lint-coverage`, `lint-fix-texts` (+53)
 - `src/lint/clearance-measure.ts` (3) — `finish-landing-wc-zone`, `lint-clearances-kitchen-doors`, `repair-no-worse`
 - `src/lint/context.ts` (57) — `block-stair-landing`, `block-stair-lint`, `block-stair-shaft`, `block-stair`, `finish-landing-wc-zone`, `lint-clearances-kitchen-doors`, `lint-clearances-wc-window`, `lint-exterior-ring` (+49)
-- `src/lint/coverage.ts` (5) — `annotation-collisions`, `error-catalog-families`, `lint-coverage`, `lint-dwelling-reading`, `lint-rule-order`
+- `src/lint/coverage.ts` (6) — `annotation-collisions`, `error-catalog-families`, `lint-coverage`, `lint-dwelling-reading`, `lint-rule-order`, `site-street-optional`
 - `src/lint/defining.ts` (3) — `finish-landing-wc-zone`, `lint-hint-paste`, `lint-room-contents`
 - `src/lint/fixture-paste.ts` (1) — `lint-clearances-wc-window`
 - `src/lint/measure.ts` (1) — `lint-measure`
@@ -924,6 +924,7 @@ module); adding a test that imports it removes it from this list.
 - `src/plan-json/types.ts`
 - `src/pure.ts`
 - `src/sanitize.ts`
+- `src/site-block.ts`
 - `src/stages.ts`
 - `src/taste/advice.ts`
 - `src/taste/profiles.ts`

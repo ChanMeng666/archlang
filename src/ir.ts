@@ -145,6 +145,7 @@ import {
   hostWallOf,
   registerOpenings,
 } from "./ir/groups.js";
+import { siteBlock } from "./site-block.js";
 
 export type {
   RBase,
@@ -817,7 +818,7 @@ function stoppedLevels(
 function planSettingSpans(ast: PlanNode): Span[] {
   const spans: Span[] = [];
   if (ast.axes?.span) spans.push(ast.axes.span);
-  const siteSpan = (ast.site ?? ast.siteWithoutStreet)?.span;
+  const siteSpan = siteBlock(ast)?.span;
   if (siteSpan) spans.push(siteSpan);
   if (ast.heightSpan) spans.push(ast.heightSpan);
   return spans;
@@ -1979,7 +1980,7 @@ function resolveBody(
   //     the `room polygon` precedent applied one layer up.
   let siteBoundary: Point[] | undefined;
   // A `site` with no `street` (RM-D144) draws its lot line the same way.
-  const siteNode = ast.site ?? ast.siteWithoutStreet;
+  const siteNode = siteBlock(ast);
   if (siteNode?.boundary) {
     stepSite(siteNode.boundarySpan ?? siteNode.span);
     activeEnv = globalScope.flatten();

@@ -14,7 +14,18 @@
  */
 
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, format, lint, planToJson, validateIntent } from "../src/index.js";
+import {
+  compile,
+  describe,
+  feedbackForResult,
+  format,
+  lint,
+  lintCoverage,
+  planFromJson,
+  planToJson,
+  validateIntent,
+} from "../src/index.js";
+import { SKIP_WHY } from "../src/lint/coverage.js";
 import type { Intent } from "../src/intent.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
@@ -129,6 +140,15 @@ suite("the orientation rules: a hemisphere orients the plan, a lot or a ground d
     expect(JSON.stringify(lint(GROUND))).toBe(JSON.stringify(lint(NO_SITE)));
   });
 
+  it("lint coverage files the street-less, hemisphere-less site as `no-orientation`, never `no-site`", () => {
+    const skipped = (src: string) => lintCoverage(src)?.families.find((f) => f.family === "orientation")?.skipped;
+    expect(skipped(NO_SITE)).toEqual([{ reason: "no-site", why: SKIP_WHY["no-site"] }]);
+    for (const src of [GROUND, BOUNDARY])
+      expect(skipped(src)).toEqual([{ reason: "no-orientation", why: "the site names no street or hemisphere" }]);
+    // A street or a hemisphere orients the plan: the rule runs, nothing is skipped for it.
+    for (const src of [STREET, HEMI]) expect(JSON.stringify(skipped(src) ?? [])).not.toContain("no-");
+  });
+
   it("a site with no street and no hemisphere never reaches `equatorSide`", () => {
     // `equatorSide` reads anything but "north" as the southern hemisphere, so an unset one must stop here.
     expect(siteOrientation(undefined)).toBeUndefined();
@@ -196,6 +216,26 @@ suite("an intent's symbolic facing against a site with no street", () => {
     // With a street the name resolves (`street` = N, `bed`'s window).
     expect(validateIntent(STREET_GROUND, intentFacing("street")).ok).toBe(true);
   });
+
+  it("says the site names no street, and asks for one inside it, only when a street-less site exists", () => {
+    for (const src of [GROUND, BOUNDARY, HEMI]) {
+      const r = validateIntent(src, intentFacing("equator_side"));
+      const a = r.assertions.find((x) => x.predicate.kind === "room-windows")!;
+      expect(a.siteWithoutStreet).toBe(true);
+      expect(a.detail).toContain("needs a `street` in the plan's `site` block — the site names none");
+      expect(feedbackForResult(r)[0]).toContain("add `street north|south|east|west` inside the block it already has");
+      // Never the advice to declare a second block, which would be E_SITE_DUP.
+      expect(feedbackForResult(r)[0]).not.toContain("site { street");
+    }
+    // With no site at all, the wording is the one it always was, and the result carries no new key.
+    const none = validateIntent(NO_SITE, intentFacing("equator_side"));
+    const a = none.assertions.find((x) => x.predicate.kind === "room-windows")!;
+    expect("siteWithoutStreet" in a).toBe(false);
+    expect(a.detail).toBe(
+      'windows: facing "equator_side" needs a `site` block — the plan declares none, so the direction has no value',
+    );
+    expect(feedbackForResult(none)[0]).toContain("add `site { street north|south|east|west }`");
+  });
 });
 
 suite("the printer and Plan JSON", () => {
@@ -212,9 +252,26 @@ suite("the printer and Plan JSON", () => {
     }
   });
 
-  it("Plan JSON leaves the site out, lists what it holds under `dropped`, and re-parses", () => {
+  it("Plan JSON leaves the site out of every document, and each document re-parses with no diagnostic", () => {
+    const STOREYS = `plan "S" {\n  units mm\n  site { hemisphere south ${LOT} ground -300 }\n  level 0 {${BODY}  }\n  level 1 {${BODY}  }\n}\n`;
+    expect(codesOf(STOREYS)).toEqual([]);
+    for (const src of [GROUND, BOUNDARY, HEMI, HEMI_SOUTH, STOREYS]) {
+      const out = planToJson(src);
+      expect(out.diagnostics, src).toEqual([]);
+      const docs = [out.json!, ...(out.pages ?? []).map((p) => p.json)];
+      expect(docs.length, src).toBe(src === STOREYS ? 3 : 1);
+      for (const doc of docs) {
+        expect(doc, src).toBeDefined();
+        expect(Object.keys(doc), src).not.toContain("site");
+        expect(planFromJson(doc).diagnostics, src).toEqual([]);
+      }
+    }
+    // With a street the document carries the site, as it always did.
+    expect(planToJson(STREET_GROUND).json?.site).toEqual({ street: "north", hemisphere: "north" });
+  });
+
+  it("Plan JSON lists what a street-less site holds under `dropped`", () => {
     const site = (src: string) => (planToJson(src).dropped ?? []).filter((r) => r.clause.startsWith("site"));
-    expect("site" in planToJson(GROUND)).toBe(false);
     expect(site(GROUND)).toEqual([{ clause: "site ground", count: 1, text: "ground -450" }]);
     expect(site(BOUNDARY)).toEqual([{ clause: "site boundary", count: 1 }]);
     expect(site(HEMI_SOUTH)).toEqual([

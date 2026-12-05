@@ -30,6 +30,7 @@ import { type InfeasibilityProof, intentRequirements, proveInfeasible } from "./
 import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
 import { fmt2, plainDigits } from "./num-format.js";
 import { pure } from "./pure.js";
+import { parse } from "./parser.js";
 import { type CompassLetter, type SiteFacts, SYMBOLIC_FACINGS, type SymbolicFacing } from "./site.js";
 
 /** Bump when predicate kinds or their *corpus judgments* change (pinned by a test).
@@ -215,6 +216,9 @@ export interface AssertionResult {
   /** What a brief-bound measure (`gross-area`, `room-dimension`, `room-size`) read; absent
    *  on every other kind, so their results are what they always were. */
   measure?: IntentMeasureReading;
+  /** A symbolic `windows.facing` the plan's `site` cannot name because the block writes no
+   *  `street` (RM-D144). Present only then, so every other result is what it always was. */
+  siteWithoutStreet?: true;
 }
 
 /** The four scored dimensions. `rooms`/`labels` are always present (every brief pins a
@@ -807,9 +811,19 @@ function checkRoomWindows(
   p: Extract<Predicate, { kind: "room-windows" }>,
   summary: SceneSummary,
   claims: Map<string, RoomSummary[]>,
+  siteWithoutStreet: boolean,
 ): AssertionResult {
   const assigned = new Set(claims.get(p.concept) ?? roomsMatchingConcept(p.concept, allRooms(summary)));
   const letter = p.facing === undefined ? undefined : facingLetter(p.facing, summary.site);
+  // A `site` with no `street` (RM-D144) is declared but names no direction: said so, not "none".
+  if (letter === null && siteWithoutStreet) {
+    return {
+      predicate: p,
+      pass: false,
+      detail: `windows: facing "${p.facing}" needs a \`street\` in the plan's \`site\` block — the site names none, so the direction has no value`,
+      siteWithoutStreet: true,
+    };
+  }
   if (letter === null) {
     return {
       predicate: p,
@@ -1081,7 +1095,11 @@ function checkRoomSize(
  * these read every storey ({@link storeysOf}), so a summary's `levels[]` outranks its
  * top-level `rooms`, `windows`, `totals` and `input_graph`.
  */
-export function checkPredicates(preds: Predicate[], summary: SceneSummary): AssertionResult[] {
+export function checkPredicates(
+  preds: Predicate[],
+  summary: SceneSummary,
+  plan: { siteWithoutStreet?: boolean } = {},
+): AssertionResult[] {
   const assignment = assignRooms(preds, summary);
   const claims = new Map<string, RoomSummary[]>();
   // Built only when a room-bound measure asks for one.
@@ -1094,7 +1112,7 @@ export function checkPredicates(preds: Predicate[], summary: SceneSummary): Asse
   return preds.map((p, i) => {
     if (p.kind === "room-exists") return checkRoomExists(p, assignment.get(i) ?? [], claims);
     if (p.kind === "room-area") return checkRoomArea(p, summary, claims);
-    if (p.kind === "room-windows") return checkRoomWindows(p, summary, claims);
+    if (p.kind === "room-windows") return checkRoomWindows(p, summary, claims, plan.siteWithoutStreet === true);
     if (p.kind === "gross-area") return checkGrossArea(p, summary);
     if (p.kind === "room-dimension") return checkRoomDimension(p, summary, index);
     if (p.kind === "room-size") return checkRoomSize(p, summary, index);
@@ -1291,7 +1309,10 @@ export function validateIntent(source: string, intent: Intent, opts: DescribeOpt
   // cause of every band they make fail, so that violation leads the list.
   const infeasible = infeasibleViolation(proveInfeasible(intentRequirements(intent))[0], predicates, paths);
   const summary = describe(source, opts);
-  const assertions = checkPredicates(predicates, summary);
+  // A `site` with no `street` (RM-D144) names no direction, which its own wording says; read off the
+  // memoised parse `describe()` just used.
+  const siteWithoutStreet = parse(source).plan?.siteWithoutStreet !== undefined;
+  const assertions = checkPredicates(predicates, summary, siteWithoutStreet ? { siteWithoutStreet } : {});
   const subscores = projectSubscores(assertions);
 
   const violations: IntentViolation[] = infeasible ? [infeasible] : [];
@@ -1362,6 +1383,11 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
     }
     case "E_INTENT_NO_SITE": {
       const facing = p.kind === "room-windows" && p.facing !== undefined ? p.facing : "";
+      if (a?.siteWithoutStreet)
+        return (
+          `Name the street in the plan's \`site\` block so "${facing}" has a direction — add \`street north|south|east|west\` ` +
+          `inside the block it already has, or assert a plain compass letter instead (${fact}).`
+        );
       return (
         `Declare the plan's site so "${facing}" has a direction — add \`site { street north|south|east|west }\` ` +
         `(and \`hemisphere south\` below the equator), or assert a plain compass letter instead (${fact}).`

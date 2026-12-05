@@ -52,6 +52,9 @@ export type LintSkipReason =
   | "no-uses"
   /** The plan declares no `site`, so no window has a compass facing. */
   | "no-site"
+  /** The plan's `site` writes neither a `street` nor a `hemisphere` (only a `boundary` or a
+   *  `ground`, RM-D144), so it names no equator side. */
+  | "no-orientation"
   /** A vertical run on a plan with one storey: there is no other storey to match it on. */
   | "single-storey"
   /** A window on a curved wall edge of the room is attributed to no room (PS0.12). */
@@ -166,6 +169,7 @@ export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
 export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "no-uses": "no classified use",
   "no-site": "the plan declares no site",
+  "no-orientation": "the site names no street or hemisphere",
   "single-storey": "the plan has one storey",
   "arc-window-unattributed": "a window on a curved wall is attributed to no room",
   "non-rectangular-room": "the rule measures rectangles only",

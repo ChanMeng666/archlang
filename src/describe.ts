@@ -117,6 +117,7 @@ import { r2 } from "./describe/shared.js";
 import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./describe/verticals.js";
 import type { DiffFabric } from "./describe/fabric.js";
 import { diffFabricOf } from "./describe/fabric.js";
+import { siteBlock } from "./site-block.js";
 
 export type { ScheduleRow } from "./sheet-tables.js";
 
@@ -611,7 +612,7 @@ function summarizeStorey(
   // else: the storey's elevation from the datum (absent = from the lowest storey, as always), and
   // the one constant ground level.
   const datumElevation = datumElevationOf(ir);
-  const ground = (ir.site ?? ir.siteWithoutStreet)?.ground;
+  const ground = siteBlock(ir)?.ground;
   const heightsBlock = heights || ceiling !== undefined || datumElevation !== undefined || ground !== undefined;
   // The walls' remodel status (B3a): a per-storey block, absent unless a wall here writes one.
   const wallStatus = wallStatusFacts(ir);
