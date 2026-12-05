@@ -204,9 +204,8 @@ const PLAN_SCOPE: BodyScope = { block: false, component: false };
 interface SettingClause {
   key: string;
   text: string;
-  merges?: boolean;
-  /** A word after the quoted text, read as a plural (`{ … }` keys). */
-  noun?: string;
+  /** A `theme { … }` key, named with the other surviving keys as "`wall`, `text` keys". */
+  themeKey?: true;
 }
 /** One write of a {@link REPEATED_SETTING_SLOTS} slot: where, and the clauses it set. */
 interface SettingWrite {
@@ -878,8 +877,11 @@ class Parser {
                 ),
               );
               plan.grid = 0;
-            } else plan.grid = grid;
-            this.settingWritten("grid", this.spanFrom(start));
+            } else {
+              plan.grid = grid;
+              // A refused grid (above) is no write the warning could call the winner.
+              this.settingWritten("grid", this.spanFrom(start));
+            }
             break;
           }
           case "paper":
@@ -952,7 +954,8 @@ class Parser {
                 "theme",
                 this.spanFrom(start),
                 undefined,
-                Object.keys(r.theme).length > 0 ? [{ key: "keys", text: "{ … }", noun: "keys", merges: true }] : [],
+                // Each key merges on its own: a later block's key overrides only that key.
+                r.keyWords.map(([key, word]) => ({ key: `theme ${key}`, text: word, themeKey: true as const })),
               );
             if (r.from !== undefined) this.settingWritten("theme from", this.spanFrom(start));
             if (r.base !== undefined) {
@@ -1284,11 +1287,14 @@ class Parser {
     const earlier = seen.get(slot);
     seen.set(slot, { span, clauses });
     if (earlier === undefined) return;
-    // What the earlier statement set that this one leaves alone: a clause this one does not write,
-    // or keys that merge whatever this one writes.
-    const survive = earlier.clauses.filter((c) => c.merges || !clauses.some((x) => x.key === c.key));
-    const kept = survive.map((c) => `\`${c.text}\`${c.noun ? ` ${c.noun}` : ""}`).join(" and ");
-    const one = survive.length === 1 && survive[0]!.noun === undefined;
+    // What the earlier statement set that this one leaves alone: a clause, or a `theme` key, this
+    // one does not write. A key both write is overridden like the value, so it is not named.
+    const survive = earlier.clauses.filter((c) => !clauses.some((x) => x.key === c.key));
+    const plain = survive.filter((c) => !c.themeKey).map((c) => `\`${c.text}\``);
+    const keys = survive.filter((c) => c.themeKey).map((c) => `\`${c.text}\``);
+    const parts = [...plain, ...(keys.length > 0 ? [`${keys.join(", ")} ${keys.length === 1 ? "key" : "keys"}`] : [])];
+    const kept = parts.join(" and ");
+    const one = plain.length + keys.length === 1;
     this.report({
       severity: "warning",
       code: "W_SETTING_REPEATED",
@@ -1870,23 +1876,32 @@ class Parser {
    *   - `theme <name> [ { … } ]`                — named base + optional overrides
    *   - `theme from "#color"`                   — derive poché from one wall colour
    */
-  private parseTheme(): { base?: string; baseSpan?: Span; from?: string; theme: Partial<Theme> } {
+  private parseTheme(): {
+    base?: string;
+    baseSpan?: Span;
+    from?: string;
+    theme: Partial<Theme>;
+    /** Each key the block set, `[resolved key, word as written]` (`W_SETTING_REPEATED`). */
+    keyWords: [string, string][];
+  } {
     this.eatKeyword("theme");
     if (this.isKeyword("from")) {
       this.next();
-      return { from: this.eatString(), theme: {} };
+      return { from: this.eatString(), theme: {}, keyWords: [] };
     }
     // A leading ident is a named base (`theme blueprint { … }` or just `theme blueprint`).
     const baseTok = this.isType("ident") ? this.eatIdent() : undefined;
     const base = baseTok?.value;
     const baseSpan = baseTok ? { start: baseTok.start, end: baseTok.end } : undefined;
     const theme: Partial<Theme> = {};
+    const keyWords = new Map<string, string>();
     if (this.isType("lcurly")) {
       this.eat("lcurly");
       while (!this.isType("rcurly") && !this.isType("eof")) {
         const keyTok = this.eatIdent();
         if (this.isType("colon")) this.next();
         const resolved = resolveThemeKey(keyTok.value);
+        if (resolved) keyWords.set(resolved, keyTok.value);
         if (!resolved) {
           this.report({
             severity: "warning",
@@ -1910,7 +1925,7 @@ class Parser {
       }
       this.eat("rcurly");
     }
-    return { base, ...(baseSpan ? { baseSpan } : {}), theme };
+    return { base, ...(baseSpan ? { baseSpan } : {}), theme, keyWords: [...keyWords] };
   }
 
   /** Eat a string value, blanking it (with a diagnostic) if it carries a

@@ -11,13 +11,17 @@
  * `span` must cover, and `once` is the plan said once, which must draw the same: the later value
  * still wins. Where the earlier statement carries a clause the later one leaves in force
  * (`survives`, the message's tail), `once` is the later statement with that clause moved onto it,
- * the warning's own advice, since deleting the earlier line would drop it.
+ * the warning's own advice, since deleting the earlier line would drop it; the test also proves the
+ * clause survives, by the twice-written plan differing from `later` alone.
  */
 
 import { TITLE_FIELDS } from "../../src/grammar/tokens.js";
 
 /** One room, the body most rows need. */
 export const ROOM = "  room id=a at (0,0) size 4000x3000\n";
+/** A drawn wall and its room, for a row whose surviving clause colours the wall. */
+export const WALLED =
+  "  wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }\n  room id=a at (0,0) size 4000x3000\n";
 /** Two storeys, for `datum level`. */
 export const LEVELS =
   "  level 0 { room id=a at (0,0) size 4000x3000 }\n  level 1 { room id=b at (0,0) size 4000x3000 }\n";
@@ -174,11 +178,24 @@ export const SETTING_REPEATS: readonly RepeatRow[] = [
     word: "theme",
     where: "plan",
     twice: 'theme blueprint { wall: "#123456" }\n  theme mono',
+    body: WALLED,
     slot: "theme",
     earlier: 'theme blueprint { wall: "#123456" }',
     later: "theme mono",
     once: 'theme mono { wall: "#123456" }',
-    survives: ", and the earlier `{ … }` keys still apply",
+    survives: ", and the earlier `wall` key still applies",
+  },
+  {
+    // The later block writes the same key: the earlier key is overridden like the value, so nothing
+    // is named, and deleting the earlier line changes nothing.
+    word: "theme",
+    where: "plan",
+    twice: 'theme blueprint { wall: "#ff0000" }\n  theme mono { wall: "#00ff00" }',
+    body: WALLED,
+    slot: "theme",
+    earlier: 'theme blueprint { wall: "#ff0000" }',
+    later: 'theme mono { wall: "#00ff00" }',
+    once: 'theme mono { wall: "#00ff00" }',
   },
   // ---- the fields of one `site` block ---------------------------------------------------------
   {

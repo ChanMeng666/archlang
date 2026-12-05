@@ -92,6 +92,12 @@ suite("W_SETTING_REPEATED — a slot written twice", () => {
       const strip = (x: unknown) => JSON.stringify(x, (k, v) => (k === "span" || k === "diagnostics" ? undefined : v));
       expect(strip(describePlan(src))).toBe(strip(describePlan(once)));
       expect(lint(src).map((x) => x.code)).toEqual(lint(once).map((x) => x.code));
+      // A surviving clause is real: deleting the earlier line (the later one alone) changes the plan.
+      if (row.survives) {
+        const deleted = planOf(row, row.later!);
+        const c = compile(deleted, { noCache: true });
+        expect(a.svg !== c.svg || strip(describePlan(src)) !== strip(describePlan(deleted))).toBe(true);
+      }
     },
   );
 
@@ -103,12 +109,21 @@ suite("W_SETTING_REPEATED — a slot written twice", () => {
     ]);
   });
 
-  it("a refused value overrides nothing, so it is not reported as a repeat", () => {
+  it("a refused value is not reported as a repeat: only its refusal is", () => {
     const src =
       'plan "P" {\n  units mm\n  site { street north ground -300 ground 99999999 }\n  room id=a at (0,0) size 4000x3000\n}\n';
     const r = parse(src, BUILTIN_REGISTRY);
     expect(r.diagnostics.map((d) => d.code)).toEqual(["E_GROUND_RANGE"]);
     expect(r.plan?.site?.ground).toBe(-300);
+    // A `grid` past the modelling range is refused (E_OUT_OF_RANGE) too: no claim that it wins.
+    const grid = 'plan "P" {\n  units mm\n  grid 50\n  grid 99999999999\n  room id=a at (0,0) size 4000x3000\n}\n';
+    expect(parse(grid, BUILTIN_REGISTRY).diagnostics.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
+    // …and a later in-range grid is still a repeat, of the last grid the plan took.
+    const third = grid.replace("  room", "  grid 25\n  room");
+    const ds = repeatsOf(third);
+    expect(ds.map((d) => third.slice(d.relatedSpans![0]!.span.start, d.relatedSpans![0]!.span.end))).toEqual([
+      "grid 50",
+    ]);
   });
 
   it("a third statement warns again, against the one it overrides", () => {
@@ -121,10 +136,14 @@ suite("W_SETTING_REPEATED — a slot written twice", () => {
     ]);
   });
 
-  it("a field is a repeat within one block only: two blocks of `site` are E_SITE_DUP, not a field repeat", () => {
-    const src =
-      'plan "P" {\n  units mm\n  title { project "A" }\n  site { street north }\n  room id=a at (0,0) size 4000x3000\n}\n';
-    expect(repeatsOf(src)).toEqual([]);
+  it("a field is a repeat within one block only: across two blocks it is the block's repeat or E_SITE_DUP", () => {
+    const ROOM_LINE = "  room id=a at (0,0) size 4000x3000\n";
+    // Two `title` blocks, the same field in each: one `title` repeat, never `title … project`.
+    const titles = `plan "P" {\n  units mm\n  title { project "A" }\n  title { project "B" }\n${ROOM_LINE}}\n`;
+    expect(repeatsOf(titles).map((d) => d.message.split(" is written")[0])).toEqual(["`title`"]);
+    // Two `site` blocks, the same field in each: E_SITE_DUP, and no repeat at all.
+    const sites = `plan "P" {\n  units mm\n  site { street north }\n  site { street south }\n${ROOM_LINE}}\n`;
+    expect(parse(sites, BUILTIN_REGISTRY).diagnostics.map((d) => d.code)).toEqual(["E_SITE_DUP"]);
   });
 
   it("is a parse warning: compile() reports it, lint() does not", () => {
