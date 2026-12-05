@@ -11,11 +11,11 @@
 | B 波（SR7.2、SR7.34、SR7.4）与展示集改回正常写法 | 全部已做（#1141、#1145、#1149、#1152） |
 | SR4 公开页面换成展示集 | 全部已做：SR4a（#1155）、SR4c（#1159、#1171）、SR4b（#1175） |
 | 发版 1.71.0 | 已做（#1177，tag `v1.71.0`）：core 1.71.0、archlang-3d 0.11.1、archlang-mcp 0.2.56、arch-plan 0.1.3、VS Code 0.57.0（Marketplace 与 Open VSX）、ClawHub 技能 1.71.0、MCP 注册表 0.2.56、OpenAI 插件目录 1.71.0（所有者手动发布）、Docker MCP Catalog 的 PR docker/mcp-registry#6704 的 `source.commit` 已改到 `9dbde69d` |
-| SR5 展示仓库 `ChanMeng666/archlang-showcase` | SR5a 已做（archlang-showcase#7，合并 `8dbe0e8e`：依赖升到 `^1.71.0`、退役 8 个影视与游戏复刻、重画 villa-rotonda、railroad-apartment、tweet-house 并补 3D；overlay 的裁切不再切开图纸的页面组；social 认得关键词组里的展开）；SR5b 已做（archlang-showcase#8，合并 `d2996b9e`：罗马万神殿 drawn after Middleton 1892 Fig. 67，蒙蒂塞洛主层 drawn after HABS VA-241 第 3 张，坦比哀多 drawn after 帕拉第奥 1570 第四书 p. 65，牧神之家 drawn after Mau 1902 修订版 Fig. 137；都有 3D 预览）；SR5c 已做（archlang-showcase#9，合并 `cfc1c56`：mountain-hut、fire-station、tea-pavilion 三个原创方案，都有 3D 预览）；SR5d 进行中 |
+| SR5 展示仓库 `ChanMeng666/archlang-showcase` | SR5a 已做（archlang-showcase#7，合并 `8dbe0e8e`：依赖升到 `^1.71.0`、退役 8 个影视与游戏复刻、重画 villa-rotonda、railroad-apartment、tweet-house 并补 3D；overlay 的裁切不再切开图纸的页面组；social 认得关键词组里的展开）；SR5b 已做（archlang-showcase#8，合并 `d2996b9e`：罗马万神殿 drawn after Middleton 1892 Fig. 67，蒙蒂塞洛主层 drawn after HABS VA-241 第 3 张，坦比哀多 drawn after 帕拉第奥 1570 第四书 p. 65，牧神之家 drawn after Mau 1902 修订版 Fig. 137；都有 3D 预览）；SR5c 已做（archlang-showcase#9，合并 `cfc1c56`：mountain-hut、fire-station、tea-pavilion 三个原创方案，都有 3D 预览）；SR5d 已做（#1183：`npm run sync:showcase` 同步 /showcase，退役方案撤下）。SR5 完成 |
 | SR6 两个站逐页检查 | 没开始 |
 | ArchCanvas 升到 1.71.0 | **所有者 2026-12-05 决定暂缓**，ArchCanvas 仍是 `archlang ^1.69.0`、`archlang-3d ^0.10.0`。它的规则要求编译器升级跑一次付费评测、所有者先看费用；所有者再提出前不要开始 |
 
-公开面：首页、/3d、/examples 的展示部分、playground（默认 riverside-house）、/gallery、README 与 npm、VS Code 的 README 都已是新方案。**还在用旧图的：** 主站 /showcase（等 SR5d 从展示仓库同步）、/examples 与 /3d 里展示集之后的旧方案、README 的 5 张展示图仍是整张 A3 图纸（SR4c.6）。
+公开面：首页、/3d、/examples 的展示部分、playground（默认 riverside-house）、/gallery、README 与 npm、VS Code 的 README、主站 /showcase（从展示仓库同步）都已是新方案。**还在用旧图的：** /examples 与 /3d 里展示集之后的旧方案、README 的 5 张展示图仍是整张 A3 图纸（SR4c.6）。
 
 ## 2. 已合并的 PR（本计划）
 
@@ -47,7 +47,7 @@
 - **SR5a 已做**（archlang-showcase#7，一轮评审后修了 villa 文案写过头、overlay 裁切切到比例尺与标题栏、源码注释）。该仓库没有 CI，只有 GitGuardian：合并前要协调者看图并派一次评审。写方案时撞上的 8 个语言问题记为 §4a 的 SR5a.1–SR5a.8；评审余项（overlay 裁切不量室外地面、villa 的叠加标签压在鼓形墙上、说明框换行偏窄）记在 PR #7 的正文。
 - **SR5b 已做**（archlang-showcase#8，两轮评审：第 1 轮抓到 Mau 版本引错（Gutenberg 是 1902 修订版）、tempietto 画了默认指北针却说没画、列柱数与图版不符、尺寸字带小数毫米、叠加标签压字；第 2 轮后协调者亲自核对了三处小修）。写方案时撞上的语言问题与评审余项记为 §4a 的 SR5b.1–SR5b.16（SR5b.14–SR5b.16 在展示仓库里修）。原定做法：罗马万神殿（Pantheon）、蒙蒂塞洛主层（Monticello）、庞贝的牧神之家（House of the Faun）、布拉曼特的坦比哀多（Tempietto）。每个方案的说明写"drawn after <来源>"，不写"实测"或"精确"；尺寸来自公有领域的图版或注明出处的文献。每个都补 3D 预览。
 - **SR5c 已做**（archlang-showcase#9，两轮评审：第 1 轮抓到消防站车库门只有 2.1 m 高、没有回车道、公众门厅与洗消不分区、跑步机字形像浴缸、32 人的楼上只有一部敞开楼梯；第 2 轮后协调者核对了茶亭尺寸线与卧室窗两处小修）。余项 SR5c.1–SR5c.15 在 §4a；执行者为洗消间的淋浴去掉了消防站的工作间，协调者认可。
-- **SR5d 同步回主仓库：** 加一个同步脚本，把 `docs-site/public/showcase/*.png` 与 `docs/showcase.md` 的 `#z=` 链接从展示仓库同步过来（今天是手工逐字节复制）；退役的 8 个方案同时从主站 /showcase 撤下。
+- **SR5d 已做**（#1183，一轮评审：同步原先悄悄删掉含禁用词的句子、改写指向 README 的说法，改成同步失败、在展示仓库改文案（archlang-showcase#10）；同步只认展示仓库 `origin/main` 上的提交）。展示仓库以后改了方案，要在主仓库重跑 `npm run sync:showcase` 再开 PR。原定： 加一个同步脚本，把 `docs-site/public/showcase/*.png` 与 `docs/showcase.md` 的 `#z=` 链接从展示仓库同步过来（今天是手工逐字节复制）；退役的 8 个方案同时从主站 /showcase 撤下。
 - 做法：展示仓库用自己的工作树（`git -C D:\github_repository\archlang-showcase worktree add …`），真装 `npm install`；生成脚本 `render`、`overlay`、`social`、`preview3d`、`gallery`、`links`、`doors` 全部重跑；`links:check`、`doors:check`、`preview3d:check` 要过。`preview3d.mjs` 用主仓库检出的生成器（`ARCHLANG_DIR`），主检出要先 `npm run build`。
 
 ### 3.2 SR6：两个站逐页检查
