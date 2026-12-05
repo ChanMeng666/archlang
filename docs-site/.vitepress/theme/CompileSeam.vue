@@ -241,7 +241,12 @@ onBeforeUnmount(() => {
 
           <div class="code-stage" :data-phase="phase">
             <div class="code-chrome">
-              <span class="code-chrome__file">{{ PAIR.id }}.arch<template v-if="PAIR.model"> · written by {{ PAIR.model }}, completed with arch finish</template></span>
+              <!-- Short enough to show whole at desktop width (the row ellipsises); the title has the full credit. -->
+              <span
+                class="code-chrome__file"
+                :title="PAIR.model ? `${PAIR.id}.arch, written by ${PAIR.model}, completed with arch finish` : undefined"
+                >{{ PAIR.id }}.arch<template v-if="PAIR.model"> · by {{ PAIR.model }}, then arch finish</template></span
+              >
               <span class="code-chrome__status">{{
                 phase === "typing" ? "compiling" : phase === "brief" ? "reading the brief" : "compiled"
               }}</span>

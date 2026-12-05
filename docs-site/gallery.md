@@ -12,7 +12,7 @@ Read this before you read the drawings:
   `examples/` folder. One agent session wrote all eleven, one after another. It was told to
   follow the repository's authoring guide (`skills/archlang/SKILL.md` and `spec.llm.md`), to
   repeat compile, `archlang describe`, `archlang validate --strict` and `archlang lint` until the
-  plan was clean, and then to run `arch finish` once. No room, door, window, opening or furniture
+  plan was clean, and then to run `archlang finish` once. No room, door, window, opening or furniture
   line of these plans appears in the plans this page showed before for the same briefs. Two such
   lines happen to match a line in `examples/` (`window on living.top width 1800` and
   `furniture basin against bath.top offset 2600`); no other one appears in an example.
