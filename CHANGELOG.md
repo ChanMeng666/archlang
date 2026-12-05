@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- On the docs site, a code block written as four-space-indented markdown renders as a fenced block, so a long line scrolls inside the text column: on ADRs 0027, 0028 and 0029 a 390 px phone no longer scrolls the whole page sideways (page widths were 497, 1042 and 754 px) and a desktop line no longer runs under the "On this page" outline (card SR6.2). `docs-site/indented-code.mjs` does it for every page, so no ADR text changed; `test/docs-indented-code.test.ts` and a docs E2E sweep of every published page at 390 and 1440 px guard it.
+- On the docs site, a code block written as four-space-indented markdown renders as a fenced block, so a long line scrolls inside the text column: on ADRs 0027, 0028 and 0029 a 390 px phone no longer scrolls the whole page sideways (page widths were 497, 1042 and 754 px) and a desktop line no longer runs under the "On this page" outline (card SR6.2). `docs-site/indented-code.mjs` does it for every page, so no ADR text changed; `test/docs-indented-code.test.ts` and `docs-site/e2e/no-sideways.spec.ts`, a sweep of every published page at 390 and 1440 px, guard it. A code block with no language no longer draws an empty language tab at its top right.
 
 ## [1.71.0] - 2026-12-05
 

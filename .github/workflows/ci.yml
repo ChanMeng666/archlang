@@ -1253,12 +1253,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Balanced by summed test seconds (the list reporter's per-test times, main run
+          # 47536098620; no-sideways from #1187): page-chrome 278, homepage-links 218,
+          # no-sideways ~140, routes 139, archlive 79, gallery 54, three-d 53, arch-plan 14.
           - shard: 1
-            specs: e2e/page-chrome.spec.ts
+            specs: e2e/page-chrome.spec.ts e2e/three-d.spec.ts
           - shard: 2
-            specs: e2e/gallery.spec.ts e2e/homepage-links.spec.ts
+            specs: e2e/arch-plan.spec.ts e2e/archlive.spec.ts e2e/homepage-links.spec.ts
           - shard: 3
-            specs: e2e/arch-plan.spec.ts e2e/archlive.spec.ts e2e/routes.spec.ts e2e/three-d.spec.ts
+            specs: e2e/gallery.spec.ts e2e/no-sideways.spec.ts e2e/routes.spec.ts
     env:
       # FULL_CI here means "run the steps": a code change that no train PR run proved.
       FULL_CI: ${{ needs.changes.outputs.code != 'false' && (needs.changes.result != 'success' || needs.changes.outputs.proven != 'true') }}
