@@ -1,7 +1,7 @@
 # 34. Short links: the playground Worker gets a script, for listed paths only
 
-- **Status:** Accepted. The design and the storage decision are the owner's (checker-reach plan,
-  decisions CR-D3 and CR-D4; CR-D4 approved in words on 2026-11-05). Amends
+- **Status:** Accepted. The design and the storage decision are the owner's (checker-reach plan;
+  the storage decision approved in words on 2026-11-05). Amends
   [ADR 0019](0019-cloudflare-workers-hosting.md).
 - **Date:** 2026-11
 - **Relates to:** [ADR 0019](0019-cloudflare-workers-hosting.md) (both sites static, "a future
@@ -116,7 +116,7 @@ to ask for help.
   `resolve-json`, `refused`, the last with a reason in place of the id). It answers "are short
   links opened at all", the plan's first click data. A `HEAD` is not counted (a crawler's probe
   before its GET), and `/s/<id>?<anything>` answers 301 to `/s/<id>`, so a tracker's query is
-  neither a second page nor a second count. Amended by rulings RM-D86 and RM-D87 (cards FW4, FW5):
+  neither a second page nor a second count. Amended by two later rulings:
   the script also answers `POST /api/event`, the page's events from a closed list
   (`playground/worker/event-core.ts`) into a second dataset, `archlang_playground`, rate-limited by
   `RATE_EVENT` (2606); and the editor's "Send this plan to improve ArchLang" stores a plan through

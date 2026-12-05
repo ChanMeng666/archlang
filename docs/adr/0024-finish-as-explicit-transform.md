@@ -85,7 +85,7 @@ the reason goes in `unresolved`. A plan that needs nothing comes back byte-ident
 > checked after the input (`SHEET_MAX_CHECKS`, `src/finish.ts`). The stage is rolled back whole
 > only when no statement passes on its own. The law is checked under every lint profile.
 
-> *Amended 2026-10-24 (PR #245).* Drafting-layer codes (ADR 0032's `layer: "drafting"`: today
+> *Amended 2026-10-24.* Drafting-layer codes (ADR 0032's `layer: "drafting"`: today
 > `W_ANNOTATION_OVERLAP`, `W_TITLE_OVERFLOW`, `W_DIM_INSIDE`, `W_DIM_OVERLAP`,
 > `W_OPENING_NOT_DIMENSIONED` and `W_DIM_TEXT_MISMATCH`, read from `LINT_CODE_LAYERS`) are excluded from the never-worse
 > comparison (`NOT_GATED_DRAFTING`, `src/furnish.ts`). A drafting-layer code reports the
@@ -95,10 +95,10 @@ the reason goes in `unresolved`. A plan that needs nothing comes back byte-ident
 > placement is unchanged, and the overprints it always drew are now named. Measured on the eval
 > goldens, the drafting-layer codes of `finish`'s output: `W_ANNOTATION_OVERLAP` `bungalow` 0 → 2,
 > `two-bath-flat` 0 → 2, `sized-bedrooms`, `three-bed-2bath`, `two-bed-hall` and `l-shaped-flat`
-> +1 each; no other drafting-layer code gained. Card PS2.40 makes `furnish` prefer a candidate
-> that raises no overlap.
+> +1 each; no other drafting-layer code gained. A planned change (not built yet) would make `furnish`
+> prefer a candidate that raises no overlap.
 
-> *Amended 2026-10-25 (PR #248).* "Checked under every lint profile" now reads: under the
+> *Amended 2026-10-25.* "Checked under every lint profile" now reads: under the
 > default ruleset and the UNIVERSAL advisory profiles (`accessibility-advisory`: physical access,
 > the same in any culture). The three residential-advisory profiles (`cn-`, `uk-`,
 > `us-residential-advisory`, `ADVISORY_CODE_PROFILES` in `src/lint/ruleset.ts`) are outside the
@@ -110,10 +110,10 @@ the reason goes in `unresolved`. A plan that needs nothing comes back byte-ident
 > `cn` 6, `us` 0.
 > Every one is a `W_ROOM_TOO_SMALL` or `W_ROOM_TOO_NARROW` on a bedroom that the furnished
 > 1500 mm `bed` makes a double. The shipped examples gain one (`sheet-notes`, `uk`, with net
-> areas; none as drawn). Card PS5.6 lets `finish`/`furnish --profile <name>` hold the law under
-> that one profile.
+> areas; none as drawn). A planned change (not built yet) would let `finish`/`furnish --profile <name>`
+> hold the law under that one profile.
 
-> *Amended 2026-11-02 (issue #364).* On a plan with `level` blocks the law is also read storey by
+> *Amended 2026-11-02.* On a plan with `level` blocks the law is also read storey by
 > storey (`gainedCodes`, `src/furnish.ts`): a code a storey gained is a gain whatever another storey
 > lost. A single-storey plan has no storey to read, and nothing it gets moved.
 
