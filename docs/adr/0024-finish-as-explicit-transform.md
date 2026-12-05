@@ -39,7 +39,7 @@ rewritten. A plan with hand-written `dim` lines gets no `dims auto`; that is rep
 `unresolved`. The title block carries only `project`, taken from the plan's own name: `finish`
 does not invent a date or an author.
 
-> *Amended 2026-12-06 (card SR4b.2).* A name wider than the title block's project row is
+> *Amended 2026-12-06.* A name wider than the title block's project row is
 > shortened, since the block neither wraps nor shrinks a value: to its longest run of whole words
 > the row holds, with `…` after it (a first word wider than the row is cut inside it). The row is
 > judged as `W_TITLE_OVERFLOW` judges it, by the same functions (`titleValueFits`, and
