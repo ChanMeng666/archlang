@@ -155,7 +155,7 @@ The circulation facts are **measured on a grid**, exactly as they are for rectan
 are therefore resolution-bounded rather than exact: each room is rasterised over its
 bounding box and every cell whose **centre** falls outside the ring is dropped before the
 flood-fill, so an L's notch is never counted as floor and the reachable-area number lands
-within a cell of the true area (see [Grid resolution](#grid-resolution-why-cellsizemm-is-worth-reading)).
+within a cell of the true area (see [Grid resolution](#grid-resolution--why-cellsizemm-is-worth-reading)).
 The doorway seed is the free cell nearest the connector, since "step inward perpendicular
 to the edge" has no direction on a ring.
 
