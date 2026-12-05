@@ -51,6 +51,28 @@ export function titleBlockMetrics(refDim: number): { w: number; rowH: number; fs
   return { w, rowH: refDim * TITLE_ROW_F, fs: refDim * TITLE_FS_F, pad: w * 0.05 };
 }
 
+/**
+ * Does a title-block VALUE fit its row, as `W_TITLE_OVERFLOW` judges it: the shared width
+ * estimate ({@link textWidth}) at the value's size, against the row between the two side pads.
+ * Both scale with the drawing, so it is read at a reference dimension of 1 and holds on every
+ * sheet. The rule asks this, and so does `finish` before it writes a title (`src/finish.ts`), so
+ * the two can never disagree about how long a value may be.
+ */
+export function titleValueFits(value: string): boolean {
+  const { w, fs, pad } = titleBlockMetrics(1);
+  return !(textWidth(value, fs) > w - 2 * pad);
+}
+
+/**
+ * Do a row's CAPTION and value fit the row together, as `W_TITLE_OVERFLOW` judges a row whose
+ * caption `sheet text` writes: both on the faces' advances ({@link inkWidth}), the caption at
+ * `0.8 * fs`, against the row between the two side pads.
+ */
+export function titleRowFits(caption: string, value: string): boolean {
+  const { w, fs, pad } = titleBlockMetrics(1);
+  return !(inkWidth(caption, fs * 0.8) + inkWidth(value, fs) > w - 2 * pad);
+}
+
 /** Standard scale-bar lengths (mm); the bar shows the largest that fits the target. */
 const NICE_LENGTHS = [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
 export function niceBarLength(target: number): number {

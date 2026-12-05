@@ -41,7 +41,7 @@
 
 import type { PlanNode, TitleNode } from "./ast.js";
 import { type AnalyzeOptions, resolvePlan } from "./analyze.js";
-import { titleRows } from "./chrome-layout.js";
+import { titleRowFits, titleRows, titleValueFits } from "./chrome-layout.js";
 import type { Span } from "./diagnostics.js";
 import { escapeStr } from "./expr-source.js";
 import { Data } from "./fix-apply.js";
@@ -64,6 +64,7 @@ import {
   scaleDenominator,
 } from "./sheet.js";
 import { planLegend, planTableRows } from "./sheet-tables.js";
+import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
 
 /** The stages `finish` is made of, as `--only` names them. */
 export const FINISH_STAGES = ["sheet", "furnish"] as const;
@@ -407,6 +408,57 @@ function stringLiteral(s: string): string | null {
   return errors.length === 0 && tok?.type === "string" && tok.value === s && end?.type === "eof" ? text : null;
 }
 
+/** The mark a project value shortened to fit its row ends with. */
+const CUT_MARK = "…";
+/** What a shortened value never ends on before {@link CUT_MARK}: a space, or a joining mark. */
+const TRAILING = new Set([" ", "\t", ",", ";", ":", "(", "-", "–", "—", "/", "&"]);
+
+/**
+ * The plan's name as the project value of the title block `finish` writes: the name itself when
+ * its row holds it, as `W_TITLE_OVERFLOW` judges a row (`titleValueFits`, and `titleRowFits` with
+ * the caption a `sheet text` writes, `src/chrome-layout.ts`); else its longest run of whole words
+ * the row holds with {@link CUT_MARK} after it (a first word longer than the row is cut inside);
+ * null when not even one character with the mark fits. The title block neither wraps nor shrinks
+ * a value, so shortening is the one way a name over its row can be written and keep the finished
+ * plan clean under `--strict` (card SR4b.2). Bounded: the widths grow with the prefix, so the
+ * longest one is found by halving, O(n log n) characters measured.
+ */
+export function fittedProject(name: string, caption: string | null): string | null {
+  const fits = (v: string): boolean => titleValueFits(v) && (caption === null || titleRowFits(caption, v));
+  if (fits(name)) return name;
+  const chars = Array.from(name);
+  const trimmed = (k: number): number => {
+    let n = k;
+    while (n > 0 && TRAILING.has(chars[n - 1]!)) n--;
+    return n;
+  };
+  const cut = (k: number): string | null => {
+    const n = trimmed(k);
+    return n === 0 ? null : `${chars.slice(0, n).join("")}${CUT_MARK}`;
+  };
+  const ok = (k: number): boolean => {
+    const v = cut(k);
+    return v !== null && fits(v);
+  };
+  // The shortest prefix with a character to keep; past it the cut only grows, so `ok` holds up to
+  // some length and fails for good after it: the longest prefix whose cut fits, by halving.
+  let lo = chars.findIndex((c) => !TRAILING.has(c)) + 1;
+  if (lo === 0 || lo >= chars.length || !ok(lo)) return null;
+  let hi = chars.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (ok(mid)) lo = mid;
+    else hi = mid - 1;
+  }
+  // Back to the end of the last whole word, when the cut fell inside one.
+  if (chars[lo] !== " " && chars[lo] !== "\t") {
+    let j = lo;
+    while (j > 0 && chars[j - 1] !== " " && chars[j - 1] !== "\t") j--;
+    if (j > 0 && trimmed(j) > 0) lo = j;
+  }
+  return cut(lo);
+}
+
 // ---------------------------------------------------------------------------
 // the sheet stage
 // ---------------------------------------------------------------------------
@@ -444,8 +496,14 @@ export function sheetStage(
   const handDims = m.storeys.some((ir) => ir.elements.some((e) => e.kind === "dim"));
   const hasRooms = m.storeys.some((ir) => ir.elements.some((e) => e.kind === "room"));
   const name = plan.name.trim();
-  // The name as a string literal that lexes back to exactly the name, or null.
-  const project = stringLiteral(plan.name);
+  // The caption a `sheet text` writes for the project row, when it is not the English one: the
+  // row is then judged with it (`W_TITLE_OVERFLOW`).
+  const written = plan.sheetText ? sheetText(plan.sheetText.entries).word("project") : null;
+  const caption = written !== null && written !== PLAIN_SHEET_TEXT.word("project") ? written : null;
+  // The name as the row holds it (shortened when it does not), or null when nothing of it fits.
+  const shown = name === "" ? null : fittedProject(plan.name, caption);
+  // That value as a string literal that lexes back to exactly it, or null.
+  const project = shown === null ? null : stringLiteral(shown);
   const want: Extras = {
     dims: plan.autoDims === undefined && !handDims,
     title: plan.title === undefined && !plan.hide?.title && name !== "" && project !== null,
@@ -466,7 +524,16 @@ export function sheetStage(
       reason: "the plan has no name to put in a title block — name the plan, or write the `title` yourself",
     });
 
-  if (plan.title === undefined && !plan.hide?.title && name !== "" && project === null)
+  if (plan.title === undefined && !plan.hide?.title && name !== "" && shown === null)
+    unresolved.push({
+      stage: "sheet",
+      statement: "title",
+      reason:
+        caption === null
+          ? "the plan's name is wider than the title block's project row and has nothing to keep when shortened — write the `title` yourself"
+          : `no part of the plan's name fits the title block's project row beside the caption \`sheet text\` writes for it ("${caption}"), so no title block was added — shorten that caption, or write the \`title\` yourself`,
+    });
+  else if (plan.title === undefined && !plan.hide?.title && name !== "" && project === null)
     unresolved.push({
       stage: "sheet",
       statement: "title",
@@ -480,7 +547,7 @@ export function sheetStage(
     schedule: plan.schedule !== undefined,
     legend: plan.legend === true,
   };
-  const newTitle: TitleNode = { project: plan.name, line: 0 };
+  const newTitle: TitleNode = { project: shown ?? plan.name, line: 0 };
   const fits = (paper: PaperSpec, denom: number, add: Extras): boolean => {
     const { w, h } = paperMm(paper.size, paper.orientation);
     const title = plan.title ?? (add.title ? newTitle : undefined);
@@ -662,7 +729,9 @@ export function sheetStage(
     if (pick.title)
       edits.addTitle(
         `title { project ${project} }`,
-        "the sheet has no title block; the project is the plan's own name",
+        shown === plan.name
+          ? "the sheet has no title block; the project is the plan's own name"
+          : "the sheet has no title block; the project is the plan's own name, shortened to what its row holds (the title block neither wraps nor shrinks a value)",
       );
     return edits;
   };
