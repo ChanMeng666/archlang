@@ -3076,10 +3076,11 @@ passed on its retry; `:290` ("a second failed boot reloads the page once …") f
 test timeout waiting for `#share > summary` (`panels.spec.ts:303`). The commit was #1158's merge, which changed the
 compiler these cases load (`src/parser.ts`, `src/ir.ts`, `src/describe.ts`) and one generated line of
 `playground/src/arch-language.js`. The next push run (47452589254, `dc5ef61a`) was green. Red runs undercount
-this: `:239`'s fail-then-pass never turns a run red, and three other red runs that night were cancelled with
-these cases in flight. On green `main` pushes they run close to the budget: `:239` 1.2–1.3 min and `:290`
+this: `:239`'s fail-then-pass never turns a run red, and three red runs that night on `feat/sr4c-playground-cards`
+had their engines job cancelled 1–2 minutes in, with these cases in flight. On green `main` pushes they run close to the budget: `:239` 1.2–1.3 min and `:290`
 50.6 s–1.5 min (runs 47452589254, 47446415589, 47445571919, 47444276227).
-**Done when:** a trace names why WebKit spends most of the 90 s here (two compiler loads and a reload per case),
+**Done when:** a trace names why WebKit spends most of the 90 s here (`:290` uses the page four times,
+`panels.spec.ts:306,314,321,328`, plus the reloaded page's boot, under `WEBKIT_SLOW` at `:217`),
 and the case either gets faster or gets a budget the trace justifies; then it passes `--repeat-each=10` on
 WebKit in CI.
 
