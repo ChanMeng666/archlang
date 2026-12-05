@@ -132,14 +132,14 @@ describe("the agents band's describe output is the compiler's", () => {
   const page = read("docs-site/index.md");
   const term = page.slice(page.indexOf('<div class="agents__term"'));
   const block = term.slice(0, term.indexOf("</div>"));
-  const plain = block.replace(/<[^>]+>/g, "");
 
   it("names a showcase plan and prints its describe() totals, key by key", () => {
     expect(page).toContain('<div class="agents__term"');
-    const file = /describe ([a-z0-9-]+)\.arch/.exec(plain)?.[1];
+    const file = /describe ([a-z0-9-]+)\.arch/.exec(block)?.[1];
     expect(file, "the command names a plan").toBeTruthy();
     const totals = describePlan(read(`examples/showcase/${file}.arch`)).totals as unknown as Record<string, number>;
-    const shown = [...plain.matchAll(/"([a-z_0-9]+)": ([\d.]+)/g)].map((m) => [m[1]!, Number(m[2])] as const);
+    // Each key is printed in its own span: `<span class="agents__key">"rooms"</span>: 7`.
+    const shown = [...block.matchAll(/"([a-z_0-9]+)"<\/span>: ([\d.]+)/g)].map((m) => [m[1]!, Number(m[2])] as const);
     expect(shown.map(([k]) => k)).toEqual(["rooms", "doors", "windows", "floor_area_m2"]);
     for (const [key, value] of shown) expect(value, `${file}: totals.${key}`).toBe(totals[key]);
   });
