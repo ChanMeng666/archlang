@@ -5419,7 +5419,7 @@ furniture chair at (1775,800) size 450x450 in r_din   # fixed: a chair north of 
 
 ```arch static
 title {
-  project "742 Evergreen Terrace, Springfield - Ground Floor General Arrangement"   # lint: 69 characters, the row holds about 25
+  project "27 Larch Hill Road, Ashworth Green - Ground Floor General Arrangement"   # lint: 69 characters, the row holds about 25
 }
 ```
 
@@ -5427,7 +5427,7 @@ title {
 
 ```arch static
 title {
-  project "742 Evergreen Terrace"   # fixed: fits the row
+  project "27 Larch Hill Road"   # fixed: fits the row
 }
 ```
 
