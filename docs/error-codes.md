@@ -152,7 +152,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_SITE_BOUNDARY_DEGENERATE`](#e_site_boundary_degenerate) | error | The site `boundary` encloses no lot. |
 | [`E_SITE_BOUNDARY_SELF_INTERSECT`](#e_site_boundary_self_intersect) | error | The site `boundary` crosses itself. |
 | [`E_SITE_DUP`](#e_site_dup) | error | Two `site` blocks in one plan. |
-| [`E_SITE_NO_STREET`](#e_site_no_street) | error | A `site` block declares no `street`. |
+| [`E_SITE_NO_STREET`](#e_site_no_street) | error | A `site` block declares nothing. |
 | [`E_STAIR_PIECES`](#e_stair_pieces) | error | A stair's flights and landings do not make one stair. |
 | [`E_STAIR_WIDTH`](#e_stair_width) | error | Stair flight `width` is outside the footprint. |
 | [`E_STALE_SOURCE`](#e_stale_source) | error | The file is not the revision `--expected-hash` names. |
@@ -1366,9 +1366,9 @@ door on exterior at 50% width 900   # a front door
 
 *error* — An intent asserts a SYMBOLIC window facing against a plan with no `site`.
 
-**Cause.** An intent `roomsInclude[].windows.facing` names one of the derived directions (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) but the plan declares no `site` block, so there is nothing to resolve the name against. The question is unanswerable, not answered no.
+**Cause.** An intent `roomsInclude[].windows.facing` names one of the derived directions (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) but the plan declares no `site` block, or one with no `street` (RM-D144), so there is nothing to resolve the name against. The question is unanswerable, not answered no.
 
-**Fix.** Declare `site { street … }` in the plan (that is what gives the derived names their letters), or assert a plain compass letter instead. Gating tier: this failure fails `validateIntent`'s `ok` — it is a refusal, never a silent pass and never a silent miss.
+**Fix.** Declare `site { street … }` in the plan, or add the `street` to a site that has none (that is what gives the derived names their letters), or assert a plain compass letter instead. Gating tier: this failure fails `validateIntent`'s `ok` — it is a refusal, never a silent pass and never a silent miss.
 
 ```arch static
 plan "H" {
@@ -2829,16 +2829,16 @@ plan "H" {
 
 ## E_SITE_NO_STREET
 
-*error* — A `site` block declares no `street`.
+*error* — A `site` block declares nothing.
 
-**Cause.** `street` is the only required field of `site`: every derived name (`back`, and the three `_side` names) is a function of it, so a site without one derives none of them (its `boundary` and `ground` do not need it, but the block requires it all the same). Refusing beats defaulting — there is no direction a building's frontage faces by default.
+**Cause.** A `site` writes at least one of `street`, `hemisphere`, `boundary` and `ground` (RM-D144): an empty block says nothing, and refusing beats defaulting — there is no direction a building's frontage faces by default. Any one field is enough. Without a `street`, `describe --json` has no `site` (no direction name; a `boundary`'s lot facts are `lot`); a `hemisphere` still orients the plan for `W_ROOM_NOT_EQUATOR_FACING`, and with neither a `street` nor a `hemisphere` no orientation rule runs.
 
-**Fix.** Add `street north`, `south`, `east` or `west` inside the block. `hemisphere` is the optional field (it defaults to `north`).
+**Fix.** Write the field the site is for inside the block: `street north`, `south`, `east` or `west` (the direction names), a `hemisphere`, a `boundary` or a `ground`; or delete the empty block.
 
 ```arch static
 plan "H" {
   units mm
-  site { hemisphere south }   # error: no street
+  site { }   # error: the block declares nothing
 }
 ```
 
@@ -2847,8 +2847,7 @@ plan "H" {
 ```arch static
 plan "H" {
   units mm
-  site { street north
-    hemisphere south }   # fixed: the street named
+  site { street south }   # fixed: the street named
 }
 ```
 

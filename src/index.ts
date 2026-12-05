@@ -636,7 +636,7 @@ export {
   toCompass,
   windowFacingPage,
 } from "./site.js";
-export type { CompassLetter, SiteFacts, SymbolicFacing } from "./site.js";
+export type { CompassLetter, SiteFacts, SiteLotFacts, SymbolicFacing } from "./site.js";
 export type {
   CadPart,
   CadTurn,

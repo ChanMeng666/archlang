@@ -51,6 +51,8 @@ const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level" | "datum"
   ["axes", "axes { x at 0, 4000 y at 0 }"],
   ["site boundary", "site { street south boundary (0,0) (5000,0) (5000,4000) }"],
   ["site ground", "site { street south ground -450 }"],
+  // RM-D144: a site with no `street` is left out of the document, its `hemisphere` with it.
+  ["site hemisphere", "site { hemisphere south }"],
   ["schedule rooms", "schedule rooms"],
   ["schedule openings", "schedule openings"],
   ["legend", "legend"],

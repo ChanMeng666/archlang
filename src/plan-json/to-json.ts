@@ -71,6 +71,7 @@ import type {
   PlanJson,
 } from "./types.js";
 import { num, q } from "./source-tokens.js";
+import { siteBlock } from "../site-block.js";
 
 /** The pair clauses of a `walls from rooms` statement, as Plan JSON (absent when none). */
 function pairsJson(stmt: RWallsFromRooms): Pick<WallsFromRoomsJson, "open" | "between"> {
@@ -408,6 +409,9 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
     ...(ir.sheet ? { paper: paperJson(ir.sheet) } : {}),
     ...(northIsDefault(ir.north) ? {} : { north: ir.north }),
     // Emitted only when declared, so every payload a pre-site plan produced is unchanged.
+    // A `site` with no `street` (RM-D144) is `siteWithoutStreet`, left out: version 1's `site`
+    // requires `street` (the schema is kept), and what the block holds is reported in `dropped`
+    // (`site boundary`, `site ground`, `site hemisphere`), never lost silently.
     ...(ir.site ? { site: { street: ir.site.street, hemisphere: ir.site.hemisphere } } : {}),
     // Same rule as `site`: emitted only when declared, so a plan that never asked for
     // automatic dimensioning produces exactly the payload it always did.
@@ -485,6 +489,7 @@ export type PlanJsonDroppedClause =
   | "axes"
   | "site boundary"
   | "site ground"
+  | "site hemisphere"
   | "datum"
   | "schedule rooms"
   | "schedule openings"
@@ -610,8 +615,12 @@ function droppedFromPlan(ir: ResolvedPlan): PlanJsonDropped[] {
   if (ir.siteBoundary) rows.push({ clause: "site boundary", count: 1 });
   // The site's constant ground level (BW11): the document's `site` carries its street and
   // hemisphere only.
-  if (ir.site?.ground !== undefined)
-    rows.push({ clause: "site ground", count: 1, text: `ground ${num(ir.site.ground)}` });
+  const ground = siteBlock(ir)?.ground;
+  if (ground !== undefined) rows.push({ clause: "site ground", count: 1, text: `ground ${num(ground)}` });
+  // A `site` with no `street` (RM-D144) is left out of the document (version 1's `site` requires
+  // one), so a `hemisphere` it writes goes with it.
+  if (ir.siteWithoutStreet?.hemisphere !== undefined)
+    rows.push({ clause: "site hemisphere", count: 1, text: `hemisphere ${ir.siteWithoutStreet.hemisphere}` });
   if (ir.schedule)
     rows.push({
       clause: "schedule rooms",
