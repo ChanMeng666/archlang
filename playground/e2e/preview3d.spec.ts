@@ -1416,7 +1416,7 @@ test.describe("the 3D stage (card PG1)", () => {
     await lose();
     await expect(lost).toBeVisible();
     // A mouse here (the touch words are the touch-screen spec's): it says what to do, and is a button.
-    await expect(lost).toHaveText("3D view paused. Click to draw it again.");
+    await expect(lost).toHaveText("3D preview paused. Click to draw it again.");
     await expect(lost).toHaveRole("button");
     await paintOver();
     const flat = await current(page);
