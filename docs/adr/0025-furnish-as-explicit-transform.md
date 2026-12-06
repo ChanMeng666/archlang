@@ -158,7 +158,8 @@ compile check.
 > furniture resolves (ADR 0028 §1): `in <room> anchor` on a relational room that is placed is not
 > `E_PLACE_REF`, and it is how `skills/archlang/SKILL.md` writes a plan. A relational room is now
 > furnished as an absolute room is, with every piece of its uses and both forms. A room that cannot
-> be placed is an `E_LAYOUT_*` error, so the plan does not compile and `finish` changes nothing in it.
+> be placed is a compile error (an `E_LAYOUT_*` or `E_PLACE_POLY` error), so `finish` changes nothing
+> in the plan.
 
 > *Amended 2026-11-02.* A plan with `level` blocks is furnished storey by
 > storey, each storey as a single-storey plan would be; the "every empty room of a plan with `level`
