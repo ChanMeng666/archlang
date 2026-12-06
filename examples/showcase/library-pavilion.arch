@@ -10,6 +10,7 @@ plan "Library Pavilion" {
   grid 50
   paper A3 portrait
   scale 1:100
+  dims auto all
   north up
   schedule rooms
 
@@ -25,7 +26,7 @@ plan "Library Pavilion" {
   }
 
   # An east-west cut through the reading room, its gallery and both wings, looking north.
-  section A (-1500,4300)->(21500,4300) look north
+  section A (-2500,4300)->(22500,4300) look north
 
   # =====================================================================================
   # GROUND FLOOR
@@ -54,7 +55,7 @@ plan "Library Pavilion" {
     }
 
     zone public "Public" {
-      room id=r_read circle at (9500,6500) radius 4500 label "Reading room" at (9500,6550) uses hall floor timber
+      room id=r_read circle at (9500,6500) radius 4500 label "Reading room" uses hall floor timber
       room id=r_carrels polygon (5000,0) (14000,0) (14000,6500) arc (9500,2000) radius 4500 arc (5000,6500) radius 4500
         label "Study carrels" at (9500,1000) uses office floor carpeting
       room id=r_hall polygon (5000,6500) arc (9500,11000) radius 4500 arc (14000,6500) radius 4500 (14000,15000) (5000,15000)
@@ -119,25 +120,21 @@ plan "Library Pavilion" {
     window tilt at (20000,10250) wall shell width 600 sill 1500
     window fixed at (20000,13400) wall shell width 1200
 
-    # ---- dimensions: overall length and depth, and a chain on the south (entrance) front ----
-    dim (20150,-150)->(-150,-150) offset 900
-    dim (-150,-150)->(-150,15150) offset 900
-    let SOUTH = [-150, 1000, 3400, 3700, 4700, 5900, 7700, 8500, 10500, 11300, 13100, 20150]
-    for i in 0..11 {
-      dim (SOUTH[i],15150)->(SOUTH[i + 1],15150) offset 600
-    }
-
     # ---- reading room: four reading tables either side of the central aisle ----
+    # Two seats on each table's outer side and one on the cross-aisle side at its inner end, so
+    # the radius call-out of the drum, drawn out to the north-east, crosses no chair.
     let TX = [6900, 10100]
     let TY = [4500, 7700]
     for i in 0..2 {
       for j in 0..2 {
         furniture table at (TX[i], TY[j]) size 2000x900 label "Reading table" in r_read
-        furniture chair at (TX[i] + 250, TY[j] - 550) size 500x500 in r_read
-        furniture chair at (TX[i] + 1250, TY[j] - 550) size 500x500 in r_read
-        furniture chair at (TX[i] + 250, TY[j] + 950) size 500x500 rotate 180 in r_read
-        furniture chair at (TX[i] + 1250, TY[j] + 950) size 500x500 rotate 180 in r_read
       }
+      furniture chair at (TX[i] + 250, TY[0] - 550) size 500x500 in r_read
+      furniture chair at (TX[i] + 1250, TY[0] - 550) size 500x500 in r_read
+      furniture chair at (TX[i] + 1250 - 1000 * i, TY[0] + 950) size 500x500 rotate 180 in r_read
+      furniture chair at (TX[i] + 1250 - 1000 * i, TY[1] - 550) size 500x500 in r_read
+      furniture chair at (TX[i] + 250, TY[1] + 950) size 500x500 rotate 180 in r_read
+      furniture chair at (TX[i] + 1250, TY[1] + 950) size 500x500 rotate 180 in r_read
     }
     furniture bookshelf at (13350,5600) size 400x1800 in r_read
     furniture bookshelf at (5250,5600) size 400x1800 in r_read
@@ -292,9 +289,6 @@ plan "Library Pavilion" {
     window tilt at (20000,7750) wall shell width 600 sill 1500
     window tilt at (20000,10250) wall shell width 600 sill 1500
     window fixed at (20000,13400) wall shell width 1200
-
-    dim (20150,-150)->(-150,-150) offset 900
-    dim (-150,-150)->(-150,15150) offset 900
 
     # ---- quiet study: carrels on the north light ----
     let KX = [5200, 6300, 7400, 10600, 11700, 12800]

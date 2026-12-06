@@ -13,6 +13,7 @@ plan "Courtyard Home" {
   grid 50
   paper A3 portrait
   scale 1:100
+  dims auto rooms
   north up
   schedule rooms
 
@@ -96,11 +97,12 @@ plan "Courtyard Home" {
     door id=d_court_l bifold at (7500,4000) width 1800 wall exterior swing into r_living
 
     # =====================================================================================
-    # DIMENSIONS: hand-placed on the building only (overall length, overall depth, and a chain
-    # of jambs along the street facade).
+    # DIMENSIONS: `dims auto rooms` chains the rooms on the west and south; by hand, the overall
+    # length and a chain of jambs along the street facade, and the overall depth outside the
+    # west room chain.
     # =====================================================================================
     dim (15650,-150)->(-150,-150) offset 1700
-    dim (-150,-150)->(-150,12650) offset 700
+    dim (-150,-150)->(-150,12650) offset 1400
     let NORTH = [-150, 600, 1200, 2650, 3650, 6050, 7450, 10400, 11600, 13000]
     for i in 0..9 {
       dim (NORTH[i + 1],-150)->(NORTH[i],-150) offset 700
@@ -231,9 +233,9 @@ plan "Courtyard Home" {
     furniture conifer at (16500,-3300) size 1500x1500
     furniture bin at (-3200,-100) size 600x700 rotate 90
     furniture bin at (-3200,600) size 600x700 rotate 90
-    furniture bicycle at (-3300,3700) size 1800x600
-    furniture bicycle at (-3300,4300) size 1800x600 mirror
-    furniture clothesline at (-3300,7200) size 2200x2200
+    furniture bicycle at (-3400,3700) size 1800x600
+    furniture bicycle at (-3400,4300) size 1800x600 mirror
+    furniture clothesline at (-3400,7300) size 1800x1800
 
     # ---- the east side ----
     furniture hot_tub at (16400,8300) size 2000x2000
@@ -241,16 +243,16 @@ plan "Courtyard Home" {
 
     # ---- the terrace ----
     furniture pergola at (15800,12900) size 2900x2900
-    furniture id=t_out outdoor_table at (9200,13700) size 1600x900
-    furniture outdoor_chair at (9400,13100) size 500x500 facing t_out
-    furniture outdoor_chair at (10100,13100) size 500x500 facing t_out
-    furniture outdoor_chair at (9400,14700) size 500x500 facing t_out
-    furniture outdoor_chair at (10100,14700) size 500x500 facing t_out
-    furniture umbrella at (6000,13000) size 2000x2000
+    furniture id=t_out outdoor_table at (9200,14450) size 1600x900
+    furniture outdoor_chair at (9400,13900) size 500x500 facing t_out
+    furniture outdoor_chair at (10100,13900) size 500x500 facing t_out
+    furniture outdoor_chair at (9400,15400) size 500x500 facing t_out
+    furniture outdoor_chair at (10100,15400) size 500x500 facing t_out
+    furniture umbrella at (6000,13800) size 2000x2000
 
     # ---- the play garden ----
     furniture trampoline at (-2800,13300) size 3000x3000
-    furniture sandpit at (1300,13400) size 2000x2000
+    furniture sandpit at (1300,13900) size 2000x2000
     furniture swing at (1000,16500) size 3500x1600
     for i in 0..4 {
       furniture flower_bed at (8700 + i * 2100,16200) size 2000x800

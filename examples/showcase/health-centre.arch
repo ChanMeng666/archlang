@@ -10,6 +10,7 @@ plan "Health Centre" {
   grid 50
   paper A2 landscape
   scale 1:100
+  dims auto all
   north up
   schedule rooms
   accTitle "Community health centre: ground floor plan"
@@ -176,15 +177,6 @@ plan "Health Centre" {
   furniture filing_cabinet against r_store.bottom offset 1800 size 3000x500 in r_store
   furniture water_heater against r_plant.left offset 700 in r_plant
 
-  # ---- dimensions on the building ----
-  dim (30750,-150)->(-150,-150) offset 900
-  dim (-150,-150)->(-150,12550) offset 900
-  # A chain along the street facade: every jamb of the south openings, read on the forecourt.
-  let SOUTH = [-150, 700, 1700, 2100, 3900, 4300, 5300, 7050, 7950, 10050, 11550, 13650, 15150, 17250, 18750, 20850, 22350, 24200, 26200, 30750]
-  for i in 0..19 {
-    dim (SOUTH[i],12550)->(SOUTH[i + 1],12550) offset 600
-  }
-
   # ---- the ground ----
   # A garden strip behind the consulting rooms, a lawn to the west, a side path from the east
   # exit, and on the street side a paved forecourt and the car park, with the two accessible
@@ -206,8 +198,8 @@ plan "Health Centre" {
   }
   furniture bike_rack at (8600,14200) size 2000x600
   furniture bench at (-2200,13300) size 1600x450
-  furniture tree at (-3200,500) size 2500x2500
-  furniture tree at (-3200,8000) size 2500x2500
+  furniture tree at (-3400,950) size 1600x1600
+  furniture tree at (-3400,8450) size 1600x1600
   furniture tree at (31200,13000) size 2500x2500
   furniture tree at (31300,-3200) size 2500x2500
 

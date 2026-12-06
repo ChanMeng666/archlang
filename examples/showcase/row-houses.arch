@@ -11,6 +11,7 @@ plan "Row Houses" {
   grid 25
   paper A2 landscape
   scale 1:100
+  dims auto all
   north up
   schedule rooms
 
@@ -82,7 +83,7 @@ plan "Row Houses" {
     outdoor lawn at (3000,-FRONT) size w - 3000 x FRONT
     furniture bin at (150,-FRONT + 150) size 600x700
     furniture bin at (850,-FRONT + 150) size 600x700
-    furniture bicycle at (2300,-FRONT + 200) size 600x1800
+    furniture bicycle at (2300,-FRONT + 100) size 600x1800
     furniture hedge at (3100,-FRONT + 100) size w - 3200 x 500
     furniture shrub at (w - 1300,-FRONT + 900) size 900x900
 
@@ -185,16 +186,6 @@ plan "Row Houses" {
       fence panel { (i * WIDTH,DEPTH + T / 2) (i * WIDTH,DEPTH + BACK) }
     }
     fence panel { (-SIDE,-FRONT) (-SIDE,DEPTH + BACK) (ROW + SIDE,DEPTH + BACK) (ROW + SIDE,-FRONT) }
-
-    # Dimensions on the building: one link per house along the street front, the overall
-    # length on the garden front, the depth on the west gable.
-    for i in 0..HOUSES {
-      let lo = i * WIDTH - T / 2 + T / 2 * min(i, 1)
-      let hi = (i + 1) * WIDTH + T / 2 - T / 2 * min(HOUSES - 1 - i, 1)
-      dim (hi,-T / 2)->(lo,-T / 2) offset 600
-    }
-    dim (-T / 2,DEPTH + T / 2)->(ROW + T / 2,DEPTH + T / 2) offset 900
-    dim (-T / 2,-T / 2)->(-T / 2,DEPTH + T / 2) offset 900
   }
 
   level 2 "First floor" height 2700 {
@@ -216,9 +207,6 @@ plan "Row Houses" {
     keep equal width h1.r_bed1 h2.r_bed1
     keep equal depth h1.r_bed1 h1.r_bed2 h2.r_bed1 h2.r_bed2
     keep min clear h1.r_bed2 2400
-
-    dim (ROW + T / 2,-T / 2)->(-T / 2,-T / 2) offset 900
-    dim (-T / 2,-T / 2)->(-T / 2,DEPTH + T / 2) offset 900
   }
 
   # The stair is one shaft through both storeys in every house.

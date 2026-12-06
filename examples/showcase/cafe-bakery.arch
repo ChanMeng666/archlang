@@ -11,6 +11,7 @@ plan "Corner Café & Bakery" {
   grid 50
   paper A3 landscape
   scale 1:100
+  dims auto rooms
   north down
   schedule rooms
   schedule openings
@@ -62,9 +63,12 @@ plan "Corner Café & Bakery" {
   window tilt on r_wc_acc.bottom width 600 sill 1500
   window tilt on r_wc.bottom width 600 sill 1500
 
-  # ---- dimensions, hand-placed on the building ------------------------------------------
+  # ---- dimensions: `dims auto rooms` chains the rooms on the west and south; by hand, the
+  # overall length and every shopfront jamb on the high street, read beyond the terrace (an
+  # automatic chain there would run through the terrace tables), and the overall depth outside
+  # the west room chain.
   dim (15150,-1800)->(-150,-1800) offset 2450
-  dim (-150,-150)->(-150,11150) offset 900
+  dim (-150,-150)->(-150,11150) offset 1400
   let NORTH = [15150, 13900, 12100, 11700, 10100, 9700, 6100, 5000, 2000, 1600, 400, -150]
   for i in 0..11 {
     dim (NORTH[i],-1800)->(NORTH[i + 1],-1800) offset 1850

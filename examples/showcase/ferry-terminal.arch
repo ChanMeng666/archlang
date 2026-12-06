@@ -15,6 +15,7 @@ plan "Ferry Terminal" {
   grid 50
   paper A2 landscape
   scale 1:100
+  dims auto all
   north up
   schedule rooms
 
@@ -118,11 +119,6 @@ plan "Ferry Terminal" {
     window fixed at (36000,3000) wall shell width 1500
     window fixed at (36000,13000) wall shell width 2400
 
-    # ---- dimensions: overall length and depth, and the loggia ----
-    dim (36150,-150)->(-150,-150) offset 1200
-    dim (-150,-150)->(-150,16150) offset 1200
-    dim (8000,19000)->(29000,19000) offset 900
-
     # ---- concourse ----
     furniture reception_desk at (21500,2300) size 2400x800 label "Information"
     furniture counter at (8600,300) size 3600x700 label "Ticket machines"
@@ -193,8 +189,8 @@ plan "Ferry Terminal" {
       furniture bollard at (-2200 + i * 5700, 22400) size 400x400
     }
     furniture bike_rack at (1000,-2350) size 3000x800
-    furniture tree at (-3300,1000) size 2500x2500
-    furniture tree at (36800,5000) size 2500x2500
+    furniture tree at (-3900,1000) size 2000x2000
+    furniture tree at (37900,5000) size 2000x2000
   }
 
   # =====================================================================================
@@ -276,9 +272,6 @@ plan "Ferry Terminal" {
     window fixed at (19000,16000) wall shell width 5000
     window fixed at (36000,3000) wall shell width 1500
     window fixed at (36000,13000) wall shell width 1200
-
-    dim (36150,-150)->(-150,-150) offset 1200
-    dim (-150,-150)->(-150,16150) offset 1200
 
     # ---- departures hall: rows of seats facing the harbour, the gate desk by the deck ----
     for i in 0..3 {

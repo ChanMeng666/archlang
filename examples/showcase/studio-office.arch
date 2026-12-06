@@ -6,8 +6,9 @@
 plan "Studio Office" {
   units mm
   grid 50
-  paper A3 landscape
+  paper A2 landscape
   scale 1:100
+  dims auto all
   north up
   schedule rooms
 
@@ -63,14 +64,6 @@ plan "Studio Office" {
     for j in 0..3 {
       column at (CX[i] - 200, CY[j] - 200) size 400x400
     }
-  }
-
-  # ---- dimensions on the building ----
-  dim (24150,-150)->(-150,-150) offset 900
-  dim (24150,13350)->(24150,-150) offset 900
-  let SOUTH = [-150, 2100, 3900, 7200, 10800, 13200, 16800, 19800, 22200, 24150]
-  for i in 0..9 {
-    dim (SOUTH[i],13350)->(SOUTH[i + 1],13350) offset 500
   }
 
   # ---- doors ----
