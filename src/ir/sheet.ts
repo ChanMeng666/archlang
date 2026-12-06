@@ -222,9 +222,12 @@ export function scaleInRange(ast: PlanNode, diagnostics: Diagnostic[]): string |
  * FURNITURE is what consumed the room (a schedule and a legend take a real band, and
  * adding one can raise this with no change to the plan's geometry at all).
  *
- * It deliberately does not promise that the page grows. That is the usual consequence, but
- * a marginal overflow eats the sheet margin instead and comes out exactly paper-sized — so
- * what is stated is the invariant that actually holds: nothing is clipped.
+ * It says nothing is clipped and the page grows past the paper where the drawing needs it, and
+ * no more. The page keeps its margins: it is the paper or the laid-out content box, whichever
+ * is larger (`scene-build.ts`), so it grows by the overrun where the fit reserves exactly what
+ * the layout places, and by less, or not at all, where the fit reserves a band no chain is
+ * drawn in (the known limits on {@link drawingOverflowDiagnostic}). How much it grows is
+ * `SceneSheet.grown`'s question, which needs a laid-out Scene.
  */
 export function scaleOverflowDiagnostic(ast: PlanNode, sheet: ResolvedSheet, fit: SheetFitInput): Diagnostic {
   const { extent } = fit;
@@ -237,8 +240,8 @@ export function scaleOverflowDiagnostic(ast: PlanNode, sheet: ResolvedSheet, fit
       `the building measures ${Math.round(extent.w)}×${Math.round(extent.h)} mm on its outer faces, ` +
       `against ${Math.round(usable.w)}×${Math.round(usable.h)} mm of drawing area once the margins, ` +
       `dimension bands, title block and margin tables are taken out. ` +
-      `Nothing is clipped — the sheet margin gives way first, and the page grows past the paper if ` +
-      `that is not enough; use a larger sheet, a coarser scale, or one fewer margin table.`,
+      `Nothing is clipped: where the drawing needs the room, the page grows past the paper. ` +
+      `Use a larger sheet, a coarser scale, or one fewer margin table.`,
     span: ast.scaleSpan ?? ast.paperSpan,
   };
 }
@@ -249,9 +252,13 @@ export function scaleOverflowDiagnostic(ast: PlanNode, sheet: ResolvedSheet, fit
  * Same ruler, different subject. `W_SCALE_OVERFLOW` measures the BUILDING against the
  * sheet's drawing area; this measures **everything the plan draws** against that same
  * area, except that the `dims auto` band is not reserved where the drawing already holds it
- * (`drawingOverrun`, `src/sheet.ts`), because a plan draws ground, fences, a lot line, eaves
- * and hand-written dimensions the building's outer-face extent does not contain, and none of
- * it can make the fit test say no. It quotes, on each axis, the drawn extent and drawing area
+ * (`drawingOverrun`, `src/sheet.ts`), because a plan draws more than the building's outer-face
+ * extent contains (ground, fences, a lot line, eaves, hand-written dimensions), and none of it
+ * can make the fit test say no. Only what is drawn beyond the outer faces can overrun: where it
+ * reaches past a face it gives the `dims auto` band back and pushes the margin, the axis
+ * bubbles and the title block out by its own reach (`examples/showcase/studio-office.arch`:
+ * its hand dimensions push its axis bubbles 110 mm down). So the message names that, not a list
+ * of element kinds that goes stale. It quotes, on each axis, the drawn extent and drawing area
  * of the storey that overruns that axis the most (with one storey, its own), and the
  * OVERFLOW ITSELF, so a reader can tell a millimetre of eaves from a 40 m yard — the two want
  * different answers.
@@ -259,7 +266,9 @@ export function scaleOverflowDiagnostic(ast: PlanNode, sheet: ResolvedSheet, fit
  * **It does not promise the page grows by the overflow it quotes**: the fit reserves what the
  * page layout places around the drawing, but it reserves a `dims auto` band along a facade no
  * chain runs along, and every storey of a multi-storey plan reserves the deepest storey's
- * margin tables, so the page can grow by less, or not at all.
+ * margin tables, so the page can grow by less, or not at all; it never grows by giving up a
+ * margin (the page is the paper or the laid-out content box, margins included, whichever is
+ * larger), which is why the message says only that the page grows where the drawing needs it.
  * `test/fixtures/storeys-eaves-overflow.arch`'s eaves overrun by 1050 mm down and its upper
  * page grows exactly that. The measured page fact is `SceneSheet.grown`, which needs a
  * laid-out Scene.
@@ -293,11 +302,10 @@ export function drawingOverflowDiagnostic(
       `DRAWING does not — everything drawn measures ${Math.round(drawn.w)}×${Math.round(drawn.h)} mm ` +
       `against ${Math.round(usable.w)}×${Math.round(usable.h)} mm of drawing area, over by ` +
       `${over(drawn.w, usable.w)} across and ${over(drawn.h, usable.h)} down. ` +
-      `The excess is the part of the drawing that is not the building — \`outdoor\` ground, a \`fence\`, ` +
-      `a \`site … boundary\`, a \`roof\` eaves line — none of which the fit test measures, which is ` +
-      `why \`sheet.fits\` is still true. Nothing is clipped: the reserved sheet margin gives way first, and ` +
-      `only if that is not enough does the page grow past the paper. Use a larger sheet, a coarser scale, ` +
-      `or draw less ground.`,
+      `The overrun comes from what is drawn beyond the building's outer faces, which the fit test does ` +
+      `not measure, so \`sheet.fits\` is still true. ` +
+      `Nothing is clipped: where the drawing needs the room, the page grows past the paper. ` +
+      `Use a larger sheet, a coarser scale, or draw less beyond the building.`,
     span: ast.paperSpan ?? ast.scaleSpan,
   };
 }
