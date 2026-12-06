@@ -20,7 +20,7 @@
 
 ## 2. 下一步（按车道）
 
-**DXF 交付（2026-12-06 加）：** RM4.3（图层线宽）已合并（#1172、#1214）。下一步是 RM4.3b（墙填充图案的比例与定义线，CAD 里打出的墙不对）与 RM4.3c（CAD 读回检查：ezdxf、ODA，人工一轮 DWG TrueView 与 Autodesk Viewer），所有者要求在新的一场里先实测再做；APS 云端 AutoCAD 只记录。DWG TrueView 还没装（winget 的包是失效的法语链接，要从 Autodesk 官方页下载、所有者点一次管理员确认）。
+**DXF 交付（2026-12-06 加，12-07 更新）：** RM4.3（图层线宽）、RM4.3d、RM4.3b、RM4.3c 都已合并。实测发现 main 的 DXF 头写 AC1015 但正文是 R12 写法，AutoCAD（TrueView 自带的内核 `accoreconsole`）、ODA 与 Autodesk Viewer 整份拒读；RM4.3d（#1223）写成完整的 R2000 文件，RM4.3b（#1227）给图案填充写定义线（AutoCAD 与 ODA 此前默默丢掉它们），RM4.3c（#1222）把 ezdxf 读回放进 CI（`check:dxf`），ODA 往返与 AutoCAD 内核打开/打印只在本地跑（许可未确认；PyMuPDF 渲染也只在本地，AGPL）。现在全部示例 AutoCAD 内核能打开、ODA 往返完整。下一步：RM4.3e（Autodesk Viewer 对很密的图案填充放弃整张图，做法要所有者选）、RM4.3f（复核留下的小尾巴，含所有者在 TrueView 屏幕上看一眼线宽）。DWG TrueView 2027 已装在本机。
 
 **v3（2026-11-18）：排期以 [`v3.md`](v3.md) §3 为准。** **ArchLang 已开工（RM-D65，所有者 2026-11-18，`README.md` §6.28）。** 按以下顺序做（阶段 0 的文档卡可以并行）：
 1. v2 的尾巴，按 RM-D58 的顺序：RR.24 → EB.1 → RR.9 → EV.7 → CO.1；

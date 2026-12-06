@@ -247,32 +247,32 @@ CR11 的其余一半：语言规范独立版本 `lang-1.0`。RM3.2：SBOM（Cycl
 
 - RM4.3 · DXF 图层线宽（#682） → done (lab)
 
-### RM4.3b · DXF 填充图案的比例与定义线（出自 RM4.3 的复核与渲染） — `todo` · 1 日 · opus · 依赖无
+- RM4.3d · DXF 写成完整的 AutoCAD 2000 文件（出自 RM4.3b/c 前的实测） → done (lab)
+- RM4.3b · DXF 填充图案的比例与定义线 → done (lab)
+- RM4.3c · CAD 读回检查：ezdxf、ODA、AutoCAD 内核 → done (lab)
 
-现象：墙的 `HATCH` 以预定义图案（如 `ANSI31`）、比例 1、不带定义线（组码 78 = 0）写出。AutoCAD、BricsCAD、LibreCAD 按名字从自带的 `acad.pat` 取图案：ANSI31 线距 3.175 个图形单位，图形单位是 mm，1:50 时纸上只有约 0.06 mm，打出来近乎实心（LibreCAD 的渲染即如此）。不带图案库的读取器（ezdxf、多数网页查看器）什么都不画，墙内空白。SVG 的线距是 `hatchGap`（1.2 图纸 mm × 比例）。另外 HATCH 继承图层线宽（墙 0.50 mm），而 SVG 的图案线是 0.5–0.7 × thin。
+### RM4.3e · DXF 图案填充的密度上限（网页查看器） — `todo` · 1 日 · opus · 依赖无（要所有者先选做法）
 
-做法：图案比例由 SVG 用的同一个 `hatchGap` 派生（比例 = 模型线距 ÷ 图案的基准线距，基准线距从图案定义读，不另抄）；写出图案定义线（组码 78 及其后的 53/43/44/45/46/79/49），让没有图案库的读取器也能画；非实心 HATCH 自己写 370，取 SVG 图案线的笔（经 `dxfLineweight`）。实心填充不变。
+现象：RM4.3b 之后 AutoCAD（TrueView 的内核）、ODA、ezdxf、LibreCAD 都能读全部示例，但 Autodesk Viewer 的转换服务对很密的图案填充放弃整张图（"Processing failed — Design is empty"）。实测一次：riverside-house 一层，一块 `AR-RSHKE` 木地板约 2.4–2.7 万段；去掉它或把它的比例放大 2 倍就能显示。`npm run check:dxf` 的报告列出约 17 页单块填充超过 2 万段（ferry-terminal 的木地板约 20 万段）。2 万只是粗略的标记，不是量出的上限。
 
-证明：DXF 字节的变化逐示例列出，SVG/PDF/`describe()`/`lint()` 零差；一条测试断言每个非实心 HATCH 的线距等于 SVG 的线距、且带定义线；ezdxf 以绝对线宽渲染一张与 SVG 并排（记录在 PR），LibreCAD 打开；AutoCAD 的检查交给所有者。
+做法（所有者选一种）：① 不改，文档写明网页查看器对密图案的限制；② 单块填充按估算段数设上限，超过时把比例放大到整数倍（与 SVG 不再同距，要写明）；③ 超过时只按名字写（78 = 0），与超出 `MODEL_RANGE_MM` 的规则同一条路，但 ezdxf 与 ODA 不画它。先用 Autodesk Viewer 二分出真实阈值（同一块填充逐步加密），记录在卡里。
 
-不许：改 SVG/PDF；在 DXF 里另立线距表；改图案名或图层。
+证明：选定做法后，全部示例在 Autodesk Viewer 里能显示（人工一轮，结果记在 PR）；SVG/PDF/`describe()`/`lint()` 零差；`check:dxf` 不变绿以外的东西。
 
-### RM4.3c · CAD 读回检查：ezdxf 渲染与 ODA 审计（出自 RM4.3） — `todo` · 1 日 · opus · 依赖无（与 RM4.3b 互相印证，先做哪张都行）
+不许：改 SVG 的图案；按示例名开例外。
 
-起因：RM4.3 的证据靠一次性脚本；LibreCAD 的无界面渲染不认线宽，只能证明能读；填充图案的问题（RM4.3b）是用 ezdxf 按绝对线宽渲染时才看出来的。把"别的 CAD 程序怎么读我们的 DXF"变成可重复的检查。
+### RM4.3f · CAD 交付的小尾巴（出自 RM4.3b/c/d 的复核） — `todo` · 0.5 日 · sonnet · 依赖无
 
-做法：
-1. 一个脚本（`scripts/` 下，不进 `src/`，核心零依赖不变）对每个示例的每一页 DXF：ezdxf 严格读与 `recover` 审计，0 个错误；每个 LAYER 有合法的 370、`$LWDISPLAY` 为 1、没有未声明的图层；以绝对线宽渲染 PNG/PDF，与 SVG 并排放进报告目录供人看。
-2. ODA File Converter（命令行）把 DXF 转成 DWG 并审计，再转回 DXF 由 ezdxf 读回，图层、线宽、实体数一致。它代表 AutoCAD 一系的读法。
-3. 人工一轮（所有者或代理，不进 CI）：Autodesk DWG TrueView（免费，Windows）打开几个示例、看屏幕线宽、打印成 PDF；Autodesk Viewer（浏览器）打开同一批，记下是否显示线宽与填充。结果记在 PR。
+- 结构律只查指针能解析，不查目标类型（`test/helpers/dxf.ts`）：330→TABLE/BLOCK_RECORD、BLOCK_RECORD 340→LAYOUT、LAYER 390→ACDBPLACEHOLDER。
+- `*Model_Space`/`*Paper_Space` 的 BLOCK/ENDBLK 在 `A-WALL-EXTR` 层，惯例与 ezdxf 是 `0`（改了会动已有字节，单独证明）。
+- 摘要钉移动的"去掉新增字段"投影只在 PR 里描述过：做成测试助手连同植入错误入库。
+- 只按名字写的填充：`CHANGELOG`/注释写明 ezdxf 与 ODA 不画它（ODA 审计会删掉它）；`dxf.ts` 里 `Math.min(scale, MODEL_RANGE_MM)` 永不触发，去掉；`test/export-dxf-hatch-patterns.test.ts` 开头的话改准。
+- 木地板与铺装的线比 SVG 偏半个重复（deck、paving）；`concrete` 的图案笔是 `thin`（地面 ANSI37 写 370 = 18，比墙的 13 粗）：后者所有者定。
+- `check:dxf`：只按名字规则的"超出范围"那一半加一个植入错误；`docs/testing.md` 在 CI 下引用的跳过行写错（CI 打印 "never under CI"）；两个 bare-hatch 植入错误的拒绝信息相同；渲染子类依赖 ezdxf 未公开的 `draw_solid_lines`/`content_shape`/`finish_line`。
+- DWG TrueView 屏幕上看线宽：所有者看一张，结果补进 #1222。
+- PyMuPDF（AGPL/商业双许可）只在本地渲染；要不要放进 CI 由所有者定。
 
-进 CI 的条件：ezdxf 是 MIT，可以进 CI（改工作流属 high，按规则走）；ODA 的免费版对非会员限非商业用途，进 CI 前由所有者确认许可，未确认前只在本地跑。
-
-记录、不实施：Autodesk Platform Services 的 Design Automation for AutoCAD 在云端跑真正的 AutoCAD 内核，可以脚本化出图与 AUDIT，是唯一能自动跑 AutoCAD 本身的路；按处理时长计费（Flex token），免费额度未查实。是否花钱由所有者定，目前不做。
-
-证明：脚本在全部示例上跑通，报告随 PR；故意弄坏一处（例如删掉一个图层的 370）时检查变红。
-
-不许：给核心加运行时依赖；让 CI 依赖许可未确认的二进制；用检查结果改 SVG/PDF。
+证明：`check:quick` 绿；结构律的类型检查与新的植入错误能变红。
 
 - RM5.4 · `@modelcontextprotocol/ext-apps` 2.x 迁移（#603） → done (lab)
 
