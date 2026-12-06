@@ -22,7 +22,7 @@ import { resolve } from "../src/ir.js";
 import { format } from "../src/format.js";
 import { toPdf } from "../src/export/pdf.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";
-import { chromeBandDepth, tableBandDepth } from "../src/chrome-layout.js";
+import { chromeBandDepth, GAP_F, tableBandDepth } from "../src/chrome-layout.js";
 import {
   legendRowCount,
   planTableRows,
@@ -191,18 +191,24 @@ suite("sheet — sizesFromPaper is <sheet mm> × <denominator>", () => {
 suite("sheet — the fit rule", () => {
   const input = { extent: { w: 0, h: 0 }, autoDims: false, titleRows: 0, tableRows: 0 };
 
-  it("is the paper minus margins (and the dim band, when `dims auto` is on)", () => {
+  it("is the paper minus margins (grown to the dim band and its gap, when `dims auto` is on)", () => {
     const bare = usablePlanMm(841, 594, 100, { autoDims: false, titleRows: 0, tableRows: 0 });
     expect(bare.w).toBe((841 - 2 * SHEET_MM.margin) * 100);
     const dimmed = usablePlanMm(841, 594, 100, { autoDims: true, titleRows: 0, tableRows: 0 });
-    expect(dimmed.w).toBe((841 - 2 * (SHEET_MM.margin + DIM_BAND_MM)) * 100);
+    // The layout grows each margin to the chains plus a gap, max(15, 18.25 + 5) = 23.25 mm; until
+    // card SR7.1e the fit reserved 15 + 18.25, the band on top of a margin the chains stand in.
+    const side = Math.max(SHEET_MM.margin, DIM_BAND_MM + SHEET_MM.ref * GAP_F) * 100;
+    expect(dimmed.w).toBe(84_100 - (side + side));
+    expect(side).toBe(2325);
     expect(dimmed.w).toBeLessThan(bare.w);
   });
 
   it("reserves the bottom chrome band from the height only", () => {
     const u = usablePlanMm(841, 594, 1, { autoDims: false, titleRows: 4, tableRows: 0 });
     expect(u.w).toBe(841 - 2 * SHEET_MM.margin);
-    expect(u.h).toBe(594 - 2 * SHEET_MM.margin - chromeBandDepth(SHEET_MM.ref, 4));
+    // The title block stands in the bottom margin, which the layout grows to hold it (SR7.1e).
+    expect(chromeBandDepth(SHEET_MM.ref, 4)).toBeGreaterThan(SHEET_MM.margin);
+    expect(u.h).toBe(594 - (SHEET_MM.margin + chromeBandDepth(SHEET_MM.ref, 4)));
   });
 
   it("more title rows shrink the usable height", () => {

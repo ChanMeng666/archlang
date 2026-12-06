@@ -20,7 +20,7 @@ import { drawingOverrun, paperMm, resolveSheetDrawn, scaleDenominator, sizesAtSc
 import { sheetText } from "../sheet-text.js";
 import { dimStrokes, dimTextPrim } from "../elements/dim.js";
 import { planTableRows } from "../sheet-tables.js";
-import type { RDim, RZone, RWall, RRoom, RFurniture, ROutdoor, ResolvedElement, ResolvedPlan } from "./types.js";
+import type { RAxis, RDim, RZone, RWall, RRoom, RFurniture, ROutdoor, ResolvedElement, ResolvedPlan } from "./types.js";
 
 /**
  * The two extents a sheet is decided from.
@@ -110,6 +110,11 @@ export function fmtDenom(d: number): string {
   return Number.isInteger(d) ? String(d) : String(Number(d.toFixed(4)));
 }
 
+/** Which of the plan's positioning axes are drawn (`SheetFitInput.axes`); nothing when none is. */
+export function axesDrawn(axes: readonly RAxis[] | undefined): Pick<SheetFitInput, "axes"> {
+  return axes?.length ? { axes: { x: axes.some((a) => a.axis === "x"), y: axes.some((a) => a.axis === "y") } } : {};
+}
+
 /**
  * Resolve the plan's `paper` declaration into a {@link ResolvedSheet}, and raise the
  * advisory `W_SCALE_OVERFLOW` when the building does not fit the sheet at the scale in
@@ -118,8 +123,8 @@ export function fmtDenom(d: number): string {
  *
  * The fit is measured on the building's OUTER wall faces (what a builder and a GB/T
  * overall dimension see), against the sheet minus its margins, the `dims auto` chain
- * bands, the bottom chrome band and the margin-table row `schedule rooms` / `legend`
- * occupy below it — the one rule in `src/sheet.ts`.
+ * bands and positioning-axis bubbles, the bottom chrome band and the margin-table row
+ * `schedule rooms` / `legend` occupy below it — the one rule in `src/sheet.ts`.
  *
  * An authored `scale` is never overridden: an overflow is reported and the drawing is
  * never clipped (the page grows to contain it — scene-build), because silently re-scaling
@@ -133,6 +138,7 @@ export function resolveSheet(
   zones: readonly RZone[] | undefined,
   siteBoundary: readonly Point[] | undefined,
   registry: Registry,
+  axes: readonly RAxis[] | undefined,
 ): ResolvedSheet | undefined {
   if (!ast.paper) return undefined;
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
@@ -143,12 +149,13 @@ export function resolveSheet(
   // title block does not depend on which denominator we are testing.
   const fit: SheetFitInput = {
     extent,
-    autoDims: ast.autoDims !== undefined,
+    autoDims: ast.autoDims ?? false,
     titleRows: ast.hide?.title ? 0 : titleRows(ast.title, "1:1").length,
     ...(ast.hide?.scale ? { scaleBarHidden: true } : {}),
     // The margin tables occupy a second band below the chrome, and it has to be reserved
     // here or the page can be issued taller than the paper it declares. Counted from the
     // same derivation `toScene()` draws them with (`planTableRows`), never re-derived.
+    ...axesDrawn(axes),
     tableRows: planTableRows({
       schedule: ast.schedule,
       legend: ast.legend,

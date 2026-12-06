@@ -113,6 +113,7 @@ import {
 } from "./ir/side-tables.js";
 import { drawnLotLine, lotLinePages } from "./lot-line.js";
 import {
+  axesDrawn,
   sheetExtents,
   drawnView,
   fmtDenom,
@@ -197,7 +198,7 @@ export {
   keepResultsOf,
   evaluationSteps,
 } from "./ir/side-tables.js";
-export { sheetExtents, drawnView } from "./ir/sheet.js";
+export { axesDrawn, sheetExtents, drawnView } from "./ir/sheet.js";
 export { lineWeightOutOfRange, MAX_OVERLAP_PAIRS_LISTED, checkRoomOverlaps } from "./ir/checks.js";
 export { DERIVED_ELEMENTS_PER_ROOM } from "./ir/groups.js";
 
@@ -489,11 +490,13 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
     }
     const fit: SheetFitInput = {
       extent: { w, h },
-      autoDims: ast.autoDims !== undefined,
+      autoDims: ast.autoDims ?? false,
       // Every page carries the same rows (the LEVEL row included), so the band the fit
       // reserves is level-independent; a placeholder scale keeps it denominator-independent.
       titleRows: ast.hide?.title ? 0 : titleRows(ast.title, "1:1", stampOf(blocks[0]!)).length,
       ...(ast.hide?.scale ? { scaleBarHidden: true } : {}),
+      // Every page draws the bubbles its own storey resolved; reserve them where any does.
+      ...axesDrawn(probes.flatMap((p) => p.ir.axes ?? [])),
       tableRows,
     };
     const at: DrawnAt = (denom) => drawn.map((d) => d(denom));
@@ -2030,6 +2033,7 @@ function resolveBody(
       zoneFrame.declared.size > 0 ? [...zoneFrame.declared.values()] : undefined,
       siteBoundary,
       registry,
+      axes,
     );
 
   // 7. The drawn sizes the plan's own settings scale: a wall's hatch tile and the heaviest

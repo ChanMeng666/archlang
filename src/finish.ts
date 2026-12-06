@@ -46,7 +46,15 @@ import type { Span } from "./diagnostics.js";
 import { escapeStr } from "./expr-source.js";
 import { Data } from "./fix-apply.js";
 import { type FurnishCodes, furnishStage, gainedCodes } from "./furnish.js";
-import { drawnView, type ResolvedPlan, type RFurniture, type ROutdoor, type RRoom, sheetExtents } from "./ir.js";
+import {
+  axesDrawn,
+  drawnView,
+  type ResolvedPlan,
+  type RFurniture,
+  type ROutdoor,
+  type RRoom,
+  sheetExtents,
+} from "./ir.js";
 import { lex, type Token } from "./lexer.js";
 import { ADVISORY_CODE_PROFILES, LINT_PROFILES, lint } from "./lint.js";
 import { fmt3 } from "./num-format.js";
@@ -556,10 +564,11 @@ export function sheetStage(
     const { w, h } = paperMm(paper.size, paper.orientation);
     const title = plan.title ?? (add.title ? newTitle : undefined);
     const input = {
-      autoDims: has.dims || add.dims,
+      autoDims: plan.autoDims ?? add.dims,
       // The same placeholder scale `resolve()` passes: a sheet always carries a SCALE row.
       titleRows: plan.hide?.title ? 0 : titleRows(title, "1:1", m.multiStorey ? { level: 0 } : undefined).length,
       ...(plan.hide?.scale ? { scaleBarHidden: true } : {}),
+      ...axesDrawn(m.storeys.flatMap((ir) => ir.axes ?? [])),
       tableRows: tableRows(m, has.schedule || add.schedule, has.legend || add.legend),
     };
     // `drawn` contains `building`; both are asked so the two warnings are both ruled out, each

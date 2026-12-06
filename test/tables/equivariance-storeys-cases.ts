@@ -57,9 +57,9 @@ export const SHIPPED_BUILDINGS: readonly StoreyCase[] = MULTI_STOREY_EXAMPLES.ma
  * The fixture buildings, each named for the coverage it restores (`fixture:<file>`).
  * `storeys-eaves-overflow.arch` (PS2.77): a building that fits its fixed sheet while its
  * upper-storey eaves alone do not, so the building-level `W_DRAWING_OVERFLOW` (no `level`) is
- * compared under the group. Its eaves stand 2000 mm out, past the 1368.75 mm `dims auto` band
- * the drawing fit gives back where the eaves hold it, so they still overrun (by 175 mm down);
- * at 1000 they lay inside the band and fitted. `hillside-villa`'s eaves did that until fix/examples-sound
+ * compared under the group. Its eaves stand 3000 mm out, past the `dims auto` chains and the
+ * margin the layout keeps around them, so they overrun (1050 mm down, the page growing as much);
+ * eaves out to 2000 mm stand inside them and fit. `hillside-villa`'s eaves did that until fix/examples-sound
  * refitted every example to its sheet; examples stay warning-free, so it is a fixture.
  */
 export const FIXTURE_BUILDINGS: readonly StoreyCase[] = ["storeys-eaves-overflow.arch"].map((file) => ({
