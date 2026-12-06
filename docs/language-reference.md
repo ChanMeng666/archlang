@@ -2483,7 +2483,7 @@ chain, so every thickness keeps its call-out there.
 A boundary that `open between` opens over its whole clear span is a wall only in
 the data: the drawing shows none there, so it gets no tick on a walls chain and
 never carries a thickness call-out. The `rooms` and `all` chains measure the rooms,
-so they still tick the line between the two. One opened by a `width` keeps wall on
+so they still tick the line between the two, unless axes are declared in that direction (the chain then ticks the axes). One opened by a `width` keeps wall on
 the run, and is dimensioned like any other.
 
 A facade is read from its **outline**, not from one wall line. On a stepped facade,
