@@ -88,6 +88,14 @@ coordinator's own notes (merging, registries, browser and social automation, the
   `test/room-arc-edges.test.ts` and `test/wall-status-drawing.test.ts` hash `toDxf()`. Run
   `npm run check:quick -- --digests` for any `src/export/dxf.ts` change, and prove each moved pin by stripping the
   added pairs from the new DXF and getting the old digest back.
+- **A reader that opens our DXF is not evidence that AutoCAD does.** ezdxf and LibreCAD read an R12-style body
+  under an `AC1015` header that the ODA converter, AutoCAD and Autodesk Viewer refused outright, and AutoCAD and
+  ODA silently drop a pattern HATCH with no definition lines. Back a claim about CAD with `npm run check:dxf` and
+  its local AutoCAD-family readers set (`ARCHLANG_ODA`, `ARCHLANG_ACCORECONSOLE`, `docs/testing.md`); an ezdxf
+  `recover` and re-save of a broken file is no stand-in for the writer (AutoCAD still refused it).
+- **Export-only data in a module the compiler loads at startup grows the playground's startup chunk**: a DXF
+  pattern table first put in `src/hatches.ts` pushed the compiler path over its gzip budget. The playground loads
+  DXF export lazily, so DXF-only tables and helpers live under `src/export/`.
 - **A fork PR's workflows wait at `action_required`** until a maintainer approves each run (read the diff first:
   `gh api -X POST repos/<owner>/<repo>/actions/runs/<id>/approve`), again after every push. `npm run train` refuses
   a fork, so it merges directly once up to date and green (§ Merging a PR). An owner's `CHANGES_REQUESTED` review
@@ -237,12 +245,15 @@ coordinator's own notes (merging, registries, browser and social automation, the
 - **`npm run size:embed` in a `.claude/worktrees/*` checkout also needs `playground\node_modules` junctioned to
   the primary's**: the root hoists `vite` 6 (vitepress's scoped override) and the playground needs 8; without it
   the playground build failed in a worktree (rollup tried to parse resvg's native binary). Unlink that junction too before removing the worktree.
-- **An agent stopped by a usage limit, or one resumed after its context compacted, may not remember its
-  card**: resume it with `SendMessage` and restate the card, the branch, the PR and what is left; read its
+- **An agent stopped by a usage limit, one resumed after its context compacted, or one whose completion
+  notice was lost when the session logged in again, may not remember its card or report at all**: resume it with `SendMessage` and restate the card, the branch, the PR and what is left; read its
   branch with raw `git` before trusting its report, and free a heavy-lock line it left behind once no
   heavy process runs.
 - **A root `.ignore` hides `CHANGELOG`, generated files and goldens from ripgrep** (and the Grep tool);
   name the path to search them.
+- **Never delete local branches by pattern** (`git branch --list "worktree-agent-*" | xargs git branch -D`):
+  other sessions' agents keep their branches in the same repository. Delete only the branches this session
+  created, by name; a session that did so had to check every deleted tip against `origin` afterwards.
 - **A new `.gitleaksignore` fingerprint on a live file needs a rule in `test/opaque-literal-guard.test.ts`.**
 - **gitleaks `generic-api-key` flags SHA-256 digest tables keyed by a name containing a key-ish word**
   (e.g. `accessible`). Allowlist the exact fingerprint per `.gitleaksignore`'s header and hold the
