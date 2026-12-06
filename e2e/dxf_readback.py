@@ -28,6 +28,7 @@ Exit 1 names what failed. The readers are test tools, never dependencies.
 
 import html
 import json
+import math
 import os
 import re
 import shutil
@@ -40,6 +41,13 @@ from concurrent.futures import ProcessPoolExecutor
 import ezdxf
 from ezdxf import recover
 from ezdxf.lldxf.const import VALID_DXF_LINEWEIGHTS
+from ezdxf.tools import pattern as pattern_tool
+
+# The metric pattern table ($MEASUREMENT 1), ezdxf's own.
+ISO_PATTERNS = pattern_tool.load(measurement=1)
+# A pattern HATCH whose estimated drawn segments pass this is listed in the report (not a failure):
+# Autodesk Viewer's translator gave up ("Design is empty") on riverside-house L1, about 24,000 by this count.
+HEAVY_HATCH_SEGMENTS = 20000
 
 # A layer may say "default" (-3) only where AutoCAD itself does: the two layers it makes.
 DEFAULT_LAYERS = ("0", "Defpoints")
@@ -49,6 +57,7 @@ PATTERN_LINE_CODES = {"53", "43", "44", "45", "46", "79", "49"}
 PNG_DPI = 150
 PNG_MAX_PX = 5000
 RENDER_WORKERS = 4
+LINES_PER_STROKE = 500
 
 
 def raw_pairs(path):
@@ -143,9 +152,66 @@ def check_layers(name, path, fails):
     return layers
 
 
-def check_hatches(name, doc, fails):
+def boundary_points(h):
+    """The vertices of a HATCH's boundary paths (the writer writes polyline paths only)."""
+    return [(float(v[0]), float(v[1])) for path in h.paths for v in getattr(path, "vertices", [])]
+
+
+def out_of_range_only(h, model_range):
+    """
+    True when a pattern HATCH may be written by name alone: its definition, from ezdxf's own ISO table
+    (not the writer's), at the hatch's scale (41) and angle (52), holds a length past the modelling range,
+    the one case in which the writer leaves its lines out. A bare file records no pattern origin, so a
+    base point is allowed the boundary's distance from 0 (the origin is the plan's 0, or a legend
+    swatch's tile inside the drawing).
+    """
+    lines = ISO_PATTERNS.get(h.dxf.pattern_name)
+    if not lines:
+        return False
+    scale = float(h.dxf.get("pattern_scale", 1))
+    if scale >= model_range:
+        return True
+    reach = max((max(abs(x), abs(y)) for x, y in boundary_points(h)), default=0.0)
+    for _, base, offset, dashes in pattern_tool.scale_pattern(lines, scale, float(h.dxf.get("pattern_angle", 0))):
+        if any(abs(v) > model_range for v in (*offset, *dashes)) or any(abs(v) + reach > model_range for v in base):
+            return True
+    return False
+
+
+def drawn_segments(h):
+    """
+    About how many segments a reader makes of a pattern HATCH: for each definition line, the lines of
+    its family across the boundary's extent times the dash elements (dashes and gaps, as a translator
+    walks them) along it. Information only: Autodesk Viewer's translator gave up on riverside-house L1,
+    whose largest hatch is about 24,000 by this count.
+    """
+    pts = boundary_points(h)
+    if not pts or h.pattern is None:
+        return 0
+    total = 0.0
+    for line in h.pattern.lines:
+        a = math.radians(line.angle)
+        u, n = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
+        spacing = abs(line.offset[0] * n[0] + line.offset[1] * n[1])
+        if spacing <= 0:
+            continue
+        along = [x * u[0] + y * u[1] for x, y in pts]
+        across = [x * n[0] + y * n[1] for x, y in pts]
+        family = (max(across) - min(across)) / spacing
+        dashes = list(line.dash_length_items)
+        period = sum(abs(d) for d in dashes)
+        per_line = max(1.0, (max(along) - min(along)) / period * len(dashes)) if period > 0 else 1.0
+        total += family * per_line
+    return round(total)
+
+
+def check_hatches(name, doc, fails, model_range):
     pattern = [e for e in doc.entitydb.values() if e.is_alive and e.dxftype() == "HATCH" and not e.dxf.solid_fill]
-    bare = [h for h in pattern if h.pattern is None or len(h.pattern.lines) == 0]
+    nameonly = [h for h in pattern if h.pattern is None or len(h.pattern.lines) == 0]
+    bare = [h for h in nameonly if not out_of_range_only(h, model_range)]
+    if len(bare) < len(nameonly):
+        allowed = [h.dxf.pattern_name for h in nameonly if h not in bare]
+        print(f"{name}: {len(allowed)} pattern HATCH by name alone, its lines past the modelling range (allowed): {first(allowed)}")
     if bare:
         names = first([h.dxf.pattern_name for h in bare])
         fails.append(
@@ -158,7 +224,8 @@ def check_hatches(name, doc, fails):
             f"{name}: {len(unweighted)} of {len(pattern)} pattern HATCH have no lineweight (370) of their own,"
             f" so their lines take the layer's pen, e.g. {first([h.dxf.pattern_name for h in unweighted])}"
         )
-    return len(pattern)
+    heaviest = max(((drawn_segments(h), h.dxf.pattern_name, h.dxf.layer) for h in pattern), default=None)
+    return len(pattern), heaviest
 
 
 def check_one(row, fails):
@@ -167,8 +234,8 @@ def check_one(row, fails):
         doc = ezdxf.readfile(path)
     except Exception as e:  # noqa: BLE001 - any refusal is the finding
         fails.append(f"{name}: ezdxf refuses the file: {type(e).__name__}: {e}")
-        return 0
-    patterns = check_hatches(name, doc, fails)
+        return 0, None
+    patterns = check_hatches(name, doc, fails, row["model_range"])
     audit = doc.audit()
     if audit.errors:
         fails.append(f"{name}: audit: {len(audit.errors)} errors, e.g. {first([str(x.message) for x in audit.errors])}")
@@ -184,10 +251,40 @@ def check_one(row, fails):
     return patterns
 
 
+def chunked_backend():
+    """
+    ezdxf's PyMuPDF backend, with a hatch's lines stroked a few hundred at a time. The stock backend
+    strokes a whole batch as one PyMuPDF shape, whose content grows by concatenation, so a hatch of
+    100,000 lines took about 170 s to write and takes about 12 s in chunks; what is drawn is the same.
+    `make_backend` is the backend's documented override point.
+    """
+    from ezdxf.addons.drawing import pymupdf as backend_mod
+
+    class ChunkedRender(backend_mod.PyMuPdfRenderBackend):
+        def draw_solid_lines(self, lines, properties):
+            shape = self.content_shape
+            pending = drawn = 0
+            for start, end in lines:
+                shape.draw_line(start, end)
+                pending += 1
+                drawn += 1
+                if pending == LINES_PER_STROKE:
+                    self.finish_line(shape, properties, close=False)
+                    pending = 0
+            if pending or not drawn:
+                self.finish_line(shape, properties, close=False)
+
+    class ChunkedBackend(backend_mod.PyMuPdfBackend):
+        @staticmethod
+        def make_backend(page, settings):
+            return ChunkedRender(page, settings)
+
+    return ChunkedBackend()
+
+
 def render(row, out_dir, pymupdf):
     """The page drawn by ezdxf: lineweights absolute, one drawing millimetre = 1/denom page millimetres."""
     from ezdxf.addons.drawing import Frontend, RenderContext, config, layout
-    from ezdxf.addons.drawing import pymupdf as backend_mod
 
     doc = ezdxf.readfile(row["dxf"])
     cfg = config.Configuration(
@@ -195,7 +292,7 @@ def render(row, out_dir, pymupdf):
         lineweight_scaling=1.0,
         background_policy=config.BackgroundPolicy.WHITE,
     )
-    backend = backend_mod.PyMuPdfBackend()
+    backend = chunked_backend()
     Frontend(RenderContext(doc), backend, config=cfg).draw_layout(doc.modelspace())
     page = layout.Page(0, 0, layout.Units.mm, margins=layout.Margins.all(10))
     settings = layout.Settings(fit_page=False, scale=1 / row["denom"])
@@ -224,7 +321,7 @@ def render_job(row, out_dir):
         return row["name"], None, f"{type(e).__name__}: {e}", time.monotonic() - began
 
 
-def write_report(out_dir, rows, pages, fails):
+def write_report(out_dir, rows, pages, fails, heaviest):
     by_row = {r["name"]: [f for f in fails if f.startswith(r["name"] + ":")] for r in rows}
     parts = [
         "<!doctype html><meta charset=utf-8><title>ArchLang DXF read back by ezdxf</title>",
@@ -234,16 +331,33 @@ def write_report(out_dir, rows, pages, fails):
         "<p>Left: the DXF drawn by ezdxf's drawing add-on, lineweights absolute (the layer's and entity's 370 in"
         " paper millimetres), at the scale the plan is drawn at, rasterised from the PDF at"
         f" {PNG_DPI} dpi (coarser where a side would pass {PNG_MAX_PX} px). Right: the SVG the compiler draws. A report for a person, not a verdict.</p>",
-        "<table><tr><th>page</th><th>ezdxf (PDF, PNG)</th><th>compiler SVG</th></tr>",
     ]
+    over = sorted(((h, n) for n, h in heaviest.items() if h[0] > HEAVY_HATCH_SEGMENTS), reverse=True)
+    parts.append(
+        f"<h2>Pattern HATCH over {HEAVY_HATCH_SEGMENTS:,} estimated segments ({len(over)} pages)</h2>"
+        "<p>Information, not a verdict: the lines of each definition family across the boundary times the dash"
+        " elements (dashes and gaps) along each. Autodesk Viewer's translator has given up (&ldquo;Design is"
+        " empty&rdquo;) on riverside-house L1, whose largest hatch is about 24,000 by this count.</p><ul>"
+        + "".join(
+            f"<li>{html.escape(page)}: {html.escape(name)} on {html.escape(layer)}, about {segments:,}</li>"
+            for (segments, name, layer), page in over
+        )
+        + "</ul>"
+    )
+    parts.append("<table><tr><th>page</th><th>ezdxf (PDF, PNG)</th><th>compiler SVG</th></tr>")
     for r in rows:
         slug = html.escape(r["slug"])
         size = pages.get(r["name"])
         size_text = f"{size[0]:.0f} × {size[1]:.0f} mm" if size else "not drawn"
         verdict = "".join(f"<div class=fail>{html.escape(f)}</div>" for f in by_row[r["name"]]) or "<div>read back clean</div>"
+        heavy = heaviest.get(r["name"])
+        heavy_text = ""
+        if heavy:
+            mark = " class=fail" if heavy[0] > HEAVY_HATCH_SEGMENTS else ""
+            heavy_text = f"<div{mark}>largest pattern HATCH: {html.escape(heavy[1])}, about {heavy[0]:,} segments</div>"
         parts.append(
             f"<tr><td><b>{html.escape(r['name'])}</b><br>1:{r['denom']:g} ({html.escape(r['scale_from'])})<br>"
-            f"page {size_text}<br><a href='{slug}.pdf'>PDF</a>{verdict}</td>"
+            f"page {size_text}<br><a href='{slug}.pdf'>PDF</a>{heavy_text}{verdict}</td>"
             f"<td><img src='{slug}.png' alt=''></td><td><img src='{slug}.svg' alt=''></td></tr>"
         )
     parts.append("</table>")
@@ -255,11 +369,21 @@ def mode_check(manifest, out_dir):
     rows = json.load(open(manifest, encoding="utf-8"))
     fails = []
     start = time.monotonic()
-    patterns = sum(check_one(row, fails) for row in rows)
+    patterns = 0
+    heaviest = {}
+    for row in rows:
+        count, heavy = check_one(row, fails)
+        patterns += count
+        if heavy:
+            heaviest[row["name"]] = heavy
     print(
         f"ezdxf {ezdxf.__version__}: {len(rows)} drawings read strictly, audited and recovered;"
         f" {patterns} pattern HATCH ({time.monotonic() - start:.0f} s)"
     )
+    over = sorted(((h, n) for n, h in heaviest.items() if h[0] > HEAVY_HATCH_SEGMENTS), reverse=True)
+    print(f"pattern HATCH over {HEAVY_HATCH_SEGMENTS} estimated segments (information, not a failure): {len(over)} pages")
+    for (segments, name, layer), page in over:
+        print(f"  {page}: {name} on {layer}, about {segments} segments")
     rendered = {}
     if out_dir:
         try:
@@ -276,15 +400,17 @@ def mode_check(manifest, out_dir):
             os.makedirs(out_dir, exist_ok=True)
             start = time.monotonic()
             slowest = []
-            # The pages are drawn in parallel: the drawing add-on is pure Python, one core a page.
+            # The pages are drawn in parallel, the heaviest hatches first: the drawing add-on is pure
+            # Python, one core a page.
+            order = sorted(rows, key=lambda r: -(heaviest.get(r["name"]) or (0,))[0])
             with ProcessPoolExecutor(max_workers=min(RENDER_WORKERS, os.cpu_count() or 1)) as pool:
-                for name, size, error, seconds in pool.map(render_job, rows, [out_dir] * len(rows)):
+                for name, size, error, seconds in pool.map(render_job, order, [out_dir] * len(order)):
                     if error:
                         fails.append(f"{name}: ezdxf's drawing add-on throws: {error}")
                     else:
                         rendered[name] = size
                     slowest.append((seconds, name))
-            write_report(out_dir, rows, rendered, fails)
+            write_report(out_dir, rows, rendered, fails, heaviest)
             took = time.monotonic() - start
             slow = ", ".join(f"{name} {t:.1f} s" for t, name in sorted(slowest, reverse=True)[:3])
             print(f"render: {len(rendered)} pages drawn to {os.path.join(out_dir, 'index.html')} ({took:.0f} s; slowest {slow})")
@@ -373,6 +499,17 @@ def mode_oda(manifest, exe, work):
         if added:
             fails.append(f"{name}: ODA round trip added layers {added}")
         a, b = model_counts(before), model_counts(after)
+        # A pattern HATCH the read-back allows by name alone (its lines past the modelling range) may be
+        # dropped by ODA's audit: said out loud, not a failure.
+        nameonly = [
+            h.dxf.pattern_name
+            for h in before.modelspace().query("HATCH")
+            if not h.dxf.solid_fill and not (h.pattern and h.pattern.lines) and out_of_range_only(h, row["model_range"])
+        ]
+        dropped = a["HATCH"] - b["HATCH"]
+        if nameonly and 0 < dropped <= len(nameonly):
+            print(f"{name}: ODA dropped {dropped} pattern HATCH written by name alone, past the modelling range: {first(nameonly)}")
+            b["HATCH"] = a["HATCH"]
         if a != b:
             diff = {k: (a[k], b[k]) for k in sorted(set(a) | set(b)) if a[k] != b[k]}
             fails.append(f"{name}: ODA round trip changed the entity counts (before, after): {diff}")

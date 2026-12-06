@@ -93,6 +93,9 @@ def check(row, fails):
     audit = doc.audit()
     if audit.errors:
         fails.append(f"{name}: audit errors: {[str(x.message) for x in audit.errors[:3]]}")
+    if audit.fixes:
+        # A fix is a repair a strict reader has to make: the file as written was not well formed.
+        fails.append(f"{name}: audit fixes: {[str(x.message) for x in audit.fixes[:3]]}")
     msp = doc.modelspace()
     kinds = Counter(e.dxftype() for e in msp)
     if kinds["INSERT"] != row["inserts"]:

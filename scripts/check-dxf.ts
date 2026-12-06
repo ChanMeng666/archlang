@@ -31,6 +31,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compile, describe, SHEET_MM, type Scene, toDxf } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
+import { MODEL_RANGE_MM } from "../src/num-format.js";
 import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
 import { DOOR_KINDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
 import { everyWord } from "../test/tables/sheet-text-plans.js";
@@ -79,6 +80,8 @@ interface Page {
   svg: string;
   denom: number;
   scale_from: string;
+  /** The modelling range (`MODEL_RANGE_MM`): the one reason a pattern HATCH may go without its lines. */
+  model_range: number;
 }
 
 /**
@@ -205,7 +208,7 @@ function main(): number {
       if (!dxf) writeFileSync(file, toDxf(scene));
       const svgFile = join(report, `${slug}.svg`);
       writeFileSync(svgFile, svg);
-      pages.push({ name, slug, dxf: file, svg: svgFile, ...drawnAt(facts, scene) });
+      pages.push({ name, slug, dxf: file, svg: svgFile, ...drawnAt(facts, scene), model_range: MODEL_RANGE_MM });
     };
     const add = (name: string, scene: Scene, facts: Pick<Facts, "doors" | "windows" | "furniture">): void => {
       const dxf = join(dir, `${rows.length}.dxf`);
@@ -245,11 +248,17 @@ function main(): number {
     }
     // The showcase is read back too; the block check above has every case its plans could add.
     const showcaseWorld = makeNodeWorld("examples/showcase");
-    for (const f of readdirSync("examples/showcase")
-      .filter((f) => f.endsWith(".arch"))
-      .sort()) {
-      const name = `showcase/${f}`;
-      const src = readFileSync(join("examples/showcase", f), "utf8");
+    // And a drawing kilometres across, the one case where a pattern HATCH goes by name alone: gravel's
+    // definition at its scale would leave the modelling range, sand's still fits.
+    const quarry = `plan "Quarry" {\n  outdoor gravel at (0,0) size 20000000x20000000\n  outdoor sand at (0,20000000) size 20000000x1000000\n}\n`;
+    const readbackOnly = [
+      ...readdirSync("examples/showcase")
+        .filter((f) => f.endsWith(".arch"))
+        .sort()
+        .map((f) => ({ name: `showcase/${f}`, src: readFileSync(join("examples/showcase", f), "utf8") })),
+      { name: "quarry", src: quarry },
+    ];
+    for (const { name, src } of readbackOnly) {
       const c = compile(src, { noCache: true, world: showcaseWorld });
       const errors = c.diagnostics.filter((d) => d.severity === "error");
       if (errors.length > 0) throw new Error(`${name}: ${errors[0]?.code} ${errors[0]?.message}`);
