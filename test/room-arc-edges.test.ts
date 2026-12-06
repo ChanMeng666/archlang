@@ -64,10 +64,11 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
  * where it read 3899.9999999999995 (`Math.cos(3π/2)` is not 0). Putting the old x back into the
  * new payload reproduces the old pin `7a05624e…5b33`; nothing else moved, and the DXF did not.
  * The DXF was re-taken by card RM4.3: every `LAYER` record carries its lineweight (group 370);
- * without that pair it reproduces the old pin `074645f2…d00c`.
+ * without that pair it reproduces the old pin `074645f2…d00c`. Re-taken again for the HEADER's
+ * `$LWDISPLAY` 1; without that pair it is the previous pin `93fcad61…`.
  */
 const PLAN_JSON_PIN = "9d3161b4b9811e0c95e4a7a969c6c9599740456df001424b4e436095a5dbc024";
-const DXF_PIN = "93fcad6124e4c02419c8f53961d88dc57c2950d4a8f7d08af649f2800c0a212a";
+const DXF_PIN = "73f3984a4989224ab3ce885a329cc4a4a49a2ecfe69403173ccce8ea317e4988";
 
 /** An `arc` clause inside a `room … polygon` statement (one line, as every corpus room is written). */
 const ARC_IN_RING = /\broom\b[^\n]*\bpolygon\b[^\n]*\barc\s*\(/;
