@@ -216,6 +216,25 @@ describe("playground permalinks stay in sync with examples/", () => {
     ]);
   });
 
+  // Card SR4c.6: a plan's drawing-only picture (`<name>.drawing.svg`) and its sheet (`<name>.svg`)
+  // both picture plan `<name>`, so either must open that plan, and neither may open another.
+  it("the cell guard holds a .drawing.svg picture to the plan it is named for, as it holds the sheet", () => {
+    const [a, b] = planPictures(readFileSync("README.md", "utf8"));
+    const sheet = a!.src.replace(/\.drawing\.svg$/, ".svg");
+    const drawing = sheet.replace(/\.svg$/, ".drawing.svg");
+    const cells = (href: string) =>
+      [sheet, drawing].map((src) => `<a href="${href}"><img src="${src}" /></a>`).join("\n");
+    expect(planPictures(cells(a!.href!)).map((p) => [p.name, p.path])).toEqual([
+      [a!.name, a!.path],
+      [a!.name, a!.path],
+    ]);
+    expect(planCellProblems(cells(a!.href!), sourceOf, decode)).toEqual([]);
+    expect(planCellProblems(cells(b!.href!), sourceOf, decode)).toEqual([
+      `html image ${sheet} opens another plan than ${a!.name}`,
+      `html image ${drawing} opens another plan than ${a!.name}`,
+    ]);
+  });
+
   // `skipIf`, not an early `return`: the early return made this case report as a PASS on
   // Node 18/20 having asserted nothing at all. This is a CAPABILITY gate, not an optional
   // dependency, so — unlike the pdfkit/resvg gates — it deliberately carries NO CI throw:
