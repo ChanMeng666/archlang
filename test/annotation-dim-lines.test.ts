@@ -177,7 +177,8 @@ function textsOf(src: string, id: string): TextPrim[] {
 function crossings(src: string, texts: readonly TextPrim[]): number[] {
   const chains = strokesOf(src).filter((s) => s.witnesses.length > 0);
   return texts.map(
-    (t) => chains.filter((c) => [c.line, ...c.ticks].some((st) => enters(st, [textBox(t, inkExtent(t).w).rect]))).length,
+    (t) =>
+      chains.filter((c) => [c.line, ...c.ticks].some((st) => enters(st, [textBox(t, inkExtent(t).w).rect]))).length,
   );
 }
 

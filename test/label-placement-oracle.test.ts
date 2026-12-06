@@ -476,17 +476,33 @@ function relocateLabelsBefore(
       ];
       const places: Point[] = [];
       const lineBoxes = spans.map((s) => s.line);
-      const rows = gapCentres(lineBoxes, (b) => (b.w >= b.h ? [b.y, b.y + b.h] : null), bb.y, bb.y + bb.h, rect0.y, rect0.y + rect0.h);
+      const rows = gapCentres(
+        lineBoxes,
+        (b) => (b.w >= b.h ? [b.y, b.y + b.h] : null),
+        bb.y,
+        bb.y + bb.h,
+        rect0.y,
+        rect0.y + rect0.h,
+      );
       for (const dy of rows) {
         const band: BBox = { x: bb.x, y: rect0.y + dy, w: bb.w, h: rect0.h };
-        const along = (b: BBox): [number, number] | null => (b.y < band.y + band.h && b.y + b.h > band.y ? [b.x, b.x + b.w] : null);
+        const along = (b: BBox): [number, number] | null =>
+          b.y < band.y + band.h && b.y + b.h > band.y ? [b.x, b.x + b.w] : null;
         for (const dx of gapCentres(inBand(band), along, bb.x, bb.x + bb.w, rect0.x, rect0.x + rect0.w))
           places.push({ x: anchor.x + dx, y: anchor.y + dy });
       }
-      const columns = gapCentres(lineBoxes, (b) => (b.h > b.w ? [b.x, b.x + b.w] : null), bb.x, bb.x + bb.w, rect0.x, rect0.x + rect0.w);
+      const columns = gapCentres(
+        lineBoxes,
+        (b) => (b.h > b.w ? [b.x, b.x + b.w] : null),
+        bb.x,
+        bb.x + bb.w,
+        rect0.x,
+        rect0.x + rect0.w,
+      );
       for (const dx of columns) {
         const band: BBox = { x: rect0.x + dx, y: bb.y, w: rect0.w, h: bb.h };
-        const down = (b: BBox): [number, number] | null => (b.x < band.x + band.w && b.x + b.w > band.x ? [b.y, b.y + b.h] : null);
+        const down = (b: BBox): [number, number] | null =>
+          b.x < band.x + band.w && b.x + b.w > band.x ? [b.y, b.y + b.h] : null;
         for (const dy of gapCentres(inBand(band), down, bb.y, bb.y + bb.h, rect0.y, rect0.y + rect0.h))
           places.push({ x: anchor.x + dx, y: anchor.y + dy });
       }

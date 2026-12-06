@@ -464,9 +464,7 @@ export class BoxSums {
     this.grid.forEach({ minX: rect.x, minY: rect.y, maxX: rect.x + rect.w, maxY: rect.y + rect.h }, (i) => {
       found.add(i);
     });
-    return [...found]
-      .sort((p, q) => p - q)
-      .flatMap((i) => (overlapArea(rect, boxes[i]!) > 0 ? [boxes[i]!] : []));
+    return [...found].sort((p, q) => p - q).flatMap((i) => (overlapArea(rect, boxes[i]!) > 0 ? [boxes[i]!] : []));
   }
 }
 
