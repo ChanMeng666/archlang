@@ -76,6 +76,22 @@ export const README_SVGS = [
 export type ReadmeSvgName = (typeof README_SVGS)[number];
 
 /**
+ * The showcase plans whose README picture is the DRAWING ONLY (card SR4c.6): the same compile with
+ * `drawingOnly: true` (SR-D6), so the README cell shows the plan without the A3 sheet's title block,
+ * room table and legend, which at README width left the plan too small to read. Each is written to
+ * {@link drawingSvgPath}, beside its plan's `<name>.svg`; that sheet SVG stays exactly what
+ * `arch compile` writes and stays in {@link README_SVGS}. The README embeds the `.drawing.svg`, and
+ * `test/example-svgs-drift.test.ts` holds this list to those references in both directions.
+ */
+export const DRAWING_SVGS = [
+  "riverside-house",
+  "city-apartment",
+  "courtyard-home",
+  "garden-cottage",
+  "row-houses",
+] as const satisfies readonly ReadmeSvgName[];
+
+/**
  * The committed AXONOMETRIC renders `docs/axonometric.md` embeds (v1.35).
  *
  * They exist for the same reason {@link README_SVGS} does, and they are the same hazard:
@@ -87,9 +103,17 @@ export type ReadmeSvgName = (typeof README_SVGS)[number];
  * page assets and not the drawing of an example — `examples/<name>.svg` means "the plan",
  * unqualified, in twenty places.
  */
-export const VIEW_SVGS: ReadonlyArray<{ name: string; view: ViewName; dest: string }> = [
+export const VIEW_SVGS: ReadonlyArray<{
+  name: string;
+  view: ViewName;
+  dest: string;
+}> = [
   { name: "studio", view: "iso", dest: "docs-site/public/view/studio-iso.svg" },
-  { name: "two-storey", view: "axon", dest: "docs-site/public/view/two-storey-axon.svg" },
+  {
+    name: "two-storey",
+    view: "axon",
+    dest: "docs-site/public/view/two-storey-axon.svg",
+  },
 ];
 
 /**
@@ -98,12 +122,19 @@ export const VIEW_SVGS: ReadonlyArray<{ name: string; view: ViewName; dest: stri
  * `showcaseNames` refuses a clash), so the name alone decides.
  */
 function exampleDir(name: string): string {
-  return existsSync(resolve(ROOT, "examples", "showcase", `${name}.arch`)) ? "examples/showcase" : "examples";
+  return existsSync(resolve(ROOT, "examples", "showcase", `${name}.arch`))
+    ? "examples/showcase"
+    : "examples";
 }
 
 /** Repo-relative path of the generated SVG for an example name, beside its source. */
 export function svgPath(name: string): string {
   return `${exampleDir(name)}/${name}.svg`;
+}
+
+/** Repo-relative path of the generated drawing-only SVG ({@link DRAWING_SVGS}) for an example name, beside its source. */
+export function drawingSvgPath(name: string): string {
+  return `${exampleDir(name)}/${name}.drawing.svg`;
 }
 
 /** Repo-relative path of the `.arch` source for an example name. */
@@ -117,13 +148,23 @@ export function archPath(name: string): string {
  * No World is passed — every listed example is import-free by construction, so this
  * cannot reach the filesystem. For a multi-storey plan `compile()` already returns the
  * GROUND floor in `.svg` (the storeys are in `pages[]`), which is the page the README
- * shows; a caller wanting another storey should read `pages[]` itself.
+ * shows; a caller wanting another storey should read `pages[]` itself. `drawingOnly` renders the
+ * drawing without its sheet ({@link DRAWING_SVGS}); unset, the bytes are `arch compile`'s.
  *
  * @throws if the plan raises any error diagnostic — a broken example must never be
  * silently committed as a red error card.
  */
-export function renderExampleSvg(name: string, source: string, view?: ViewName): string {
-  const result = compile(source, { noCache: true, ...(view ? { view } : {}) });
+export function renderExampleSvg(
+  name: string,
+  source: string,
+  view?: ViewName,
+  drawingOnly = false,
+): string {
+  const result = compile(source, {
+    noCache: true,
+    ...(view ? { view } : {}),
+    ...(drawingOnly ? { drawingOnly } : {}),
+  });
   if (result.errors.length > 0) {
     // `errors` is the message/line/col projection; the catalogued `E_*` code lives on the
     // parallel `diagnostics` entries, so report from those and fall back to `errors`.
@@ -140,21 +181,40 @@ export function renderExampleSvg(name: string, source: string, view?: ViewName):
 
 /** Read an example's source from disk, normalised to LF so Windows checkouts agree. */
 export function readExampleSource(name: string): string {
-  return readFileSync(resolve(ROOT, archPath(name)), "utf8").replace(/\r\n/g, "\n");
+  return readFileSync(resolve(ROOT, archPath(name)), "utf8").replace(
+    /\r\n/g,
+    "\n",
+  );
 }
 
-/** Write every curated SVG — the README plans, then the docs page's two views (CLI entry). */
+/** Write every curated SVG — the README plans, their drawing-only pictures, then the docs page's two views (CLI entry). */
 function main(): void {
   for (const name of README_SVGS) {
-    writeFileSync(resolve(ROOT, svgPath(name)), renderExampleSvg(name, readExampleSource(name)));
+    writeFileSync(
+      resolve(ROOT, svgPath(name)),
+      renderExampleSvg(name, readExampleSource(name)),
+    );
+  }
+  for (const name of DRAWING_SVGS) {
+    writeFileSync(
+      resolve(ROOT, drawingSvgPath(name)),
+      renderExampleSvg(name, readExampleSource(name), undefined, true),
+    );
   }
   for (const v of VIEW_SVGS) {
-    writeFileSync(resolve(ROOT, v.dest), renderExampleSvg(v.name, readExampleSource(v.name), v.view));
+    writeFileSync(
+      resolve(ROOT, v.dest),
+      renderExampleSvg(v.name, readExampleSource(v.name), v.view),
+    );
   }
   process.stdout.write(
-    `✓ generated ${README_SVGS.length} example SVGs in examples/ + ${VIEW_SVGS.length} axonometric renders\n`,
+    `✓ generated ${README_SVGS.length} example SVGs in examples/ + ${DRAWING_SVGS.length} drawing-only + ${VIEW_SVGS.length} axonometric renders\n`,
   );
 }
 
 // Run only when invoked directly (not when imported by the drift test / check-drift).
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (
+  process.argv[1] &&
+  fileURLToPath(import.meta.url) === resolve(process.argv[1])
+)
+  main();
