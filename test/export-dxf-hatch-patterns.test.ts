@@ -213,8 +213,17 @@ const times = (f: Fill, k: number): Fill => ({ ...f, scale: f.scale * k, spacing
  * The short lines `f`'s hatch draws over `h`'s boundary with its repeat `k` times the SVG's, counted
  * on the definition (not on what was written), in the frame the boundary is written in.
  */
-const segmentsAt = (h: WrittenHatch, f: Fill, k: number, frame?: { at: Point; turn: CadTurn }): number =>
-  hatchSegments(expectedLines(times(f, k), frame), h.loops);
+const segmentsAt = (h: WrittenHatch, f: Fill, k: number, frame?: { at: Point; turn: CadTurn }): number => {
+  // As the file prints them: four decimals on the angle, the offset and every dash.
+  const printed = (v: number): number => Number(fmt4(v));
+  const lines = expectedLines(times(f, k), frame).map((l) => ({
+    angle: printed(l.angle),
+    base: l.base,
+    offset: [printed(l.offset[0]), printed(l.offset[1])] as const,
+    dashes: l.dashes.map(printed),
+  }));
+  return hatchSegments(lines, h.loops);
+};
 
 /**
  * Why a written hatch is not `f`'s, or null when it is (lines, 78, 41, 52 and 370). Its repeat is the
@@ -549,6 +558,9 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
     const dots = [{ angle: 0, base: [0, 0] as const, offset: [0, 10] as const, dashes: [0, -5000] }];
     expect(hatchSegments(dots, square)).toBeCloseTo(100, 9);
     expect(hatchSegments(poche, [])).toBe(0);
+    // Lines no distance apart (a pattern too fine to print) are without number, never none.
+    const flat = [{ angle: 0, base: [0, 0] as const, offset: [5, 0] as const, dashes: [] }];
+    expect(hatchSegments(flat, square)).toBe(Number.POSITIVE_INFINITY);
   });
 
   it("a hatch past the bound is scaled by the smallest whole number; the checker fails on k = 1 and on k + 1", () => {
@@ -598,7 +610,13 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
       { noCache: true },
     ).scene!;
     const brick = hatchesOf(toDxf(scene)).find((h) => h.name === "ANSI32")!;
-    expect(brick.count).toBeGreaterThanOrEqual(0);
+    const f = fillsOf(scene).find((x) => x.material === "brick")!;
+    // Its k (read back through four printed decimals, so to about 0.1 %) is past 2^53, within the bound,
+    // and half of it is not.
+    const k = brick.scale! / f.scale;
+    expect(k).toBeGreaterThan(2 ** 53);
+    expect(segmentsAt(brick, f, k)).toBeLessThanOrEqual(MAX_HATCH_SEGMENTS * 1.01);
+    expect(segmentsAt(brick, f, k / 2)).toBeGreaterThan(MAX_HATCH_SEGMENTS);
   });
 
   it("a k that carries a definition's long gap past the range makes the hatch go by name alone", () => {

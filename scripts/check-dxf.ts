@@ -483,8 +483,8 @@ function main(): number {
       // A scale past the range written into the file is no licence to go by name alone.
       ["bare-hatch-huge-scale", setGroup(bare.text, hatchAt, "41", String(MODEL_RANGE_MM)), "have no definition lines"],
       ["unweighted-hatch", dropGroup(targetLines, hatchAt, "370"), "have no lineweight (370) of their own"],
-      // Its pattern made finer until it draws 5 % more short lines than the bound (the read-back
-      // allows 1 % for the file's rounding), so a check that compared against another number fails.
+      // Its pattern made finer until it draws 5 % more short lines than the bound, so a check that
+      // compared against another number fails.
       ["dense-hatch", denserTo(targetLines, hatchAt, MAX_HATCH_SEGMENTS * 1.05), "draw more than"],
       [
         "undeclared-layer",
@@ -511,11 +511,14 @@ function main(): number {
     };
     const withinList = join(dir, "plant-read-back-dense-within.json");
     writeFileSync(withinList, JSON.stringify([within]));
-    const tooStrict = runReadback(withinList)
-      .split("\n")
-      .find((l) => l.startsWith("FAIL") && l.includes("draw more than"));
-    if (tooStrict) {
-      console.error(`FAIL check:dxf: a hatch 5 % within the bound was refused: ${tooStrict}`);
+    // It must be read and pass outright: exit 0 and the densest-hatch line for this page, not merely
+    // no refusal (a crash prints none).
+    const withinRun = readback("check", withinList);
+    const read = withinRun.stdout.split("\n").some((l) => l.startsWith(`densest pattern HATCH: ${target.name},`));
+    if (withinRun.status !== 0 || !read) {
+      console.error(
+        `FAIL check:dxf: a hatch 5 % within the bound did not pass the read-back:\n${withinRun.stdout}${withinRun.stderr}`,
+      );
       return 1;
     }
     refusals.push("plant read-back-dense-within passed: a hatch at 95 % of the bound is not refused");
