@@ -257,6 +257,23 @@ CR11 的其余一半：语言规范独立版本 `lang-1.0`。RM3.2：SBOM（Cycl
 
 不许：改 SVG/PDF；在 DXF 里另立线距表；改图案名或图层。
 
+### RM4.3c · CAD 读回检查：ezdxf 渲染与 ODA 审计（出自 RM4.3） — `todo` · 1 日 · opus · 依赖无（与 RM4.3b 互相印证，先做哪张都行）
+
+起因：RM4.3 的证据靠一次性脚本；LibreCAD 的无界面渲染不认线宽，只能证明能读；填充图案的问题（RM4.3b）是用 ezdxf 按绝对线宽渲染时才看出来的。把"别的 CAD 程序怎么读我们的 DXF"变成可重复的检查。
+
+做法：
+1. 一个脚本（`scripts/` 下，不进 `src/`，核心零依赖不变）对每个示例的每一页 DXF：ezdxf 严格读与 `recover` 审计，0 个错误；每个 LAYER 有合法的 370、`$LWDISPLAY` 为 1、没有未声明的图层；以绝对线宽渲染 PNG/PDF，与 SVG 并排放进报告目录供人看。
+2. ODA File Converter（命令行）把 DXF 转成 DWG 并审计，再转回 DXF 由 ezdxf 读回，图层、线宽、实体数一致。它代表 AutoCAD 一系的读法。
+3. 人工一轮（所有者或代理，不进 CI）：Autodesk DWG TrueView（免费，Windows）打开几个示例、看屏幕线宽、打印成 PDF；Autodesk Viewer（浏览器）打开同一批，记下是否显示线宽与填充。结果记在 PR。
+
+进 CI 的条件：ezdxf 是 MIT，可以进 CI（改工作流属 high，按规则走）；ODA 的免费版对非会员限非商业用途，进 CI 前由所有者确认许可，未确认前只在本地跑。
+
+记录、不实施：Autodesk Platform Services 的 Design Automation for AutoCAD 在云端跑真正的 AutoCAD 内核，可以脚本化出图与 AUDIT，是唯一能自动跑 AutoCAD 本身的路；按处理时长计费（Flex token），免费额度未查实。是否花钱由所有者定，目前不做。
+
+证明：脚本在全部示例上跑通，报告随 PR；故意弄坏一处（例如删掉一个图层的 370）时检查变红。
+
+不许：给核心加运行时依赖；让 CI 依赖许可未确认的二进制；用检查结果改 SVG/PDF。
+
 - RM5.4 · `@modelcontextprotocol/ext-apps` 2.x 迁移（#603） → done (lab)
 
 ### 第 8 轨（视觉）· 阶段 D
