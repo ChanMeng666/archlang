@@ -7,11 +7,16 @@
  *
  * `site-shared/doors.json` holds every way in (ChatGPT app, claude.ai connector, agent prompt and
  * commands, VS Code, playground) with a per-surface order; both sites import it.
+ *
+ * It also owns the surfaces' playground permalinks (card SR7.1d): after the block, every stale `#z=`
+ * hash (the README's plan and 3D cells) is re-minted from the example it opens
+ * (`scripts/readme-permalinks.ts`), so editing a linked example needs only `npm run gen:doors`.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { linkableExamples, refreshPermalinks } from "./readme-permalinks.js";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 
@@ -149,10 +154,12 @@ export function applyDoors(text: string, block: string, anchor: string): string 
 
 function main(): void {
   const d = loadDoors();
+  const examples = linkableExamples(ROOT);
   for (const s of SURFACES) {
     const path = resolve(ROOT, s.file);
-    writeFileSync(path, applyDoors(readFileSync(path, "utf8"), renderDoorsBlock(d, s.order), s.anchor));
-    process.stdout.write(`✓ doors block in ${s.file}\n`);
+    const doors = applyDoors(readFileSync(path, "utf8"), renderDoorsBlock(d, s.order), s.anchor);
+    writeFileSync(path, refreshPermalinks(doors, examples));
+    process.stdout.write(`✓ doors block and permalinks in ${s.file}\n`);
   }
 }
 
