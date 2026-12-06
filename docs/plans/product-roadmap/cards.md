@@ -251,13 +251,13 @@ CR11 的其余一半：语言规范独立版本 `lang-1.0`。RM3.2：SBOM（Cycl
 - RM4.3b · DXF 填充图案的比例与定义线 → done (lab)
 - RM4.3c · CAD 读回检查：ezdxf、ODA、AutoCAD 内核 → done (lab)
 
-### RM4.3e · DXF 图案填充的密度上限（网页查看器） — `todo` · 1 日 · opus · 依赖无（要所有者先选做法）
+### RM4.3e · DXF 图案填充的密度上限（网页查看器） — `todo` · 1 日 · opus · 依赖无（做法已定：②，所有者 2026-12-07 请协调者代为决定）
 
 现象：RM4.3b 之后 AutoCAD（TrueView 的内核）、ODA、ezdxf、LibreCAD 都能读全部示例，但 Autodesk Viewer 的转换服务对很密的图案填充放弃整张图（"Processing failed — Design is empty"）。实测一次：riverside-house 一层，一块 `AR-RSHKE` 木地板约 2.4–2.7 万段；去掉它或把它的比例放大 2 倍就能显示。`npm run check:dxf` 的报告列出约 17 页单块填充超过 2 万段（ferry-terminal 的木地板约 20 万段）。2 万只是粗略的标记，不是量出的上限。
 
-做法（所有者选一种）：① 不改，文档写明网页查看器对密图案的限制；② 单块填充按估算段数设上限，超过时把比例放大到整数倍（与 SVG 不再同距，要写明）；③ 超过时只按名字写（78 = 0），与超出 `MODEL_RANGE_MM` 的规则同一条路，但 ezdxf 与 ODA 不画它。先用 Autodesk Viewer 二分出真实阈值（同一块填充逐步加密），记录在卡里。
+做法（已定 ②，所有者 2026-12-07 请协调者代为决定）：单块图案填充按估算的绘制段数设上限，超过时把比例放大到最小的整数倍 k，使段数不超过上限；k 为整数，所以每第 k 条线仍落在 SVG 的线上，不会画出图上没有的线。上限先实测：在 Autodesk Viewer 里把同一块 `AR-RSHKE` 填充逐步加密，二分出失败的段数，上限取它的一半，测得的数与方法记在卡里，常量旁写明出处。段数的算法与 `check:dxf` 报告用的同一个（只算画出的短线，不算间隙），放在导出模块里，不进启动包。没选 ③（只按名字写，ezdxf 与 ODA 不画，回到 RM4.3b 之前的毛病）与 ①（只写文档，网页查看器是甲方与施工方转发图纸的常用路径，大图打不开是交付缺陷）。代价写明：超大房间里 CAD 的图案比 SVG 稀疏 k 倍。
 
-证明：选定做法后，全部示例在 Autodesk Viewer 里能显示（人工一轮，结果记在 PR）；SVG/PDF/`describe()`/`lint()` 零差；`check:dxf` 不变绿以外的东西。
+证明：全部示例在 Autodesk Viewer 里能显示（人工一轮，至少 ferry-terminal 两层、health-centre、riverside-house 两层，结果记在 PR）；`test/export-dxf-hatch-patterns.test.ts` 的间距律改为"等于 SVG 间距 × k，k 是满足上限的最小整数"，加一个越过上限的植入错误；`check:dxf` 的重填充报告改为按同一上限判失败；SVG/PDF/`describe()`/`lint()` 零差；被放大的填充逐页列出。
 
 不许：改 SVG 的图案；按示例名开例外。
 
