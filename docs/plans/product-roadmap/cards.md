@@ -269,7 +269,6 @@ CR11 的其余一半：语言规范独立版本 `lang-1.0`。RM3.2：SBOM（Cycl
 - 只按名字写的填充：`CHANGELOG`/注释写明 ezdxf 与 ODA 不画它（ODA 审计会删掉它）；`dxf.ts` 里 `Math.min(scale, MODEL_RANGE_MM)` 永不触发，去掉；`test/export-dxf-hatch-patterns.test.ts` 开头的话改准。
 - 木地板与铺装的线比 SVG 偏半个重复（deck、paving）；`concrete` 的图案笔是 `thin`（地面 ANSI37 写 370 = 18，比墙的 13 粗）：后者所有者定。
 - `check:dxf`：只按名字规则的"超出范围"那一半加一个植入错误；`docs/testing.md` 在 CI 下引用的跳过行写错（CI 打印 "never under CI"）；两个 bare-hatch 植入错误的拒绝信息相同；渲染子类依赖 ezdxf 未公开的 `draw_solid_lines`/`content_shape`/`finish_line`。
-- DWG TrueView 屏幕上看线宽：所有者看一张，结果补进 #1222。
 - PyMuPDF（AGPL/商业双许可）只在本地渲染；要不要放进 CI 由所有者定。
 
 证明：`check:quick` 绿；结构律的类型检查与新的植入错误能变红。
