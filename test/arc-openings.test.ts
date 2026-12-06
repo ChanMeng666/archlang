@@ -66,13 +66,13 @@ const API: ArcOpeningsLawApi = {
 // carries its lineweight (group 370). With that one pair removed the four old pins reproduce
 // (2fddce09…, 62951efa…, 76a967c9…, 3aa65a73…); SVG, describe(), lint(), diagnostics and scene are unchanged.
 const PINS: ReadonlyArray<readonly [string, string]> = [
-  ["99db691618f81ef62e044edda208d3c092e58c0e7188b5a4495bdfe3bf00bf50", "inline:every-window-kind-straight"],
-  ["7825b9a7cd2d0f5ce3a2be1bb6f76430df53824bcd3c56f090862efaa93fcc92", "inline:oblique-wall"],
-  ["dbfcdc8538a56b9d74810ecb2551c1293a7b722fdb55c68af6360ea04baf5492", "inline:corner-window"],
+  ["ee1cd82baaa2158df5e845ffe012e7c70f5ae2ad5e3e5812f1efcabcd6df2ac0", "inline:every-window-kind-straight"],
+  ["b82abf6b9b64cfb922afc5ffd9a420704c6d4e1191d7f9a4631773f033bb1b5e", "inline:oblique-wall"],
+  ["57bcd7103c4f094b843697051c93fad68d0c0c92e94e1ebd0582098430708ce6", "inline:corner-window"],
   // Re-taken by card ARC3 (#1020): this plan's living room is a rectangle on the chord of the shell's
   // `arc … radius 1900 cw`, so the 1.13 m² bay is standable floor in no room and `lint()` now carries one
   // W_FLOOR_UNASSIGNED for it. Its SVG, describe(), diagnostics and scene are unchanged; was 3129dce9….
-  ["6a9aac405b43844629d6c77025c5672269c26165d18a2a6fe463648e6f15560d", "inline:straight-runs-of-a-curved-wall"],
+  ["9f0b51f173a8e6f2fa864c884c96fa6d81c4cf8a206c33c16584490af0ad434c", "inline:straight-runs-of-a-curved-wall"],
 ];
 
 type Hosted = RDoor | RWindow | ROpening;

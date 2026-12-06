@@ -67,7 +67,7 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
  * without that pair it reproduces the old pin `074645f2…d00c`.
  */
 const PLAN_JSON_PIN = "9d3161b4b9811e0c95e4a7a969c6c9599740456df001424b4e436095a5dbc024";
-const DXF_PIN = "e75446ce993fa0a8713159a28a8584b210492efdbf6d427ee2df8e3f5a35a80c";
+const DXF_PIN = "93fcad6124e4c02419c8f53961d88dc57c2950d4a8f7d08af649f2800c0a212a";
 
 /** An `arc` clause inside a `room … polygon` statement (one line, as every corpus room is written). */
 const ARC_IN_RING = /\broom\b[^\n]*\bpolygon\b[^\n]*\barc\s*\(/;

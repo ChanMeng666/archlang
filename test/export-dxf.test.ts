@@ -1,7 +1,7 @@
 /** DXF export; AIA CAD layers; DXF units and wall layers; DXF text placement and encoding. */
 
 import { exampleNames } from "./helpers/corpus.js";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -807,7 +807,8 @@ describe("DXF layer lineweights (group 370)", () => {
     expect(LINE_WEIGHTS.map((w) => dxfLineweight(layerPenMm(w)))).toEqual([50, 30, 18, 13]);
     expect(dxfLineweight(layerPenMm("doorLeaf"))).toBe(25); // 0.234 mm
     for (const v of DXF_LINEWEIGHTS) expect(dxfLineweight(v / 100)).toBe(v);
-    expect(dxfLineweight(0.275)).toBe(30); // a tie goes to the heavier
+    expect(dxfLineweight(0.225)).toBe(25); // 22.5 exactly: a tie goes to the heavier
+    expect(dxfLineweight(0.565)).toBe(60); // 0.565 × 100 is 56.49999… in floats, still a tie
     expect(dxfLineweight(0.21)).toBe(20);
     expect(dxfLineweight(-1)).toBe(0);
     expect(dxfLineweight(9)).toBe(211);
@@ -844,34 +845,60 @@ describe("DXF layer lineweights (group 370)", () => {
     ]);
   });
 
-  // The table against the drawing: over every shipped example, a layer's 370 is the lineweight of
-  // a pen the Scene strokes on that layer. A wall's nodes sit on `A-WALL`; the DXF files them on
-  // the four wall layers. A width that is no named pen (a dimension's 0.7 × thin tick) is not a pen
-  // a layer can take, and is left out.
-  it("gives each layer the lineweight of a pen the drawing strokes on it, over examples/", () => {
+  // The table against the drawing: over every shipped example (`examples/` and `examples/showcase/`,
+  // as a plan and as the `iso` view), a layer's 370 is the lineweight of a pen the Scene strokes on
+  // that layer. A wall's nodes sit on `A-WALL`; the DXF files them on the four wall layers. A width
+  // that is no named pen (a dimension's 0.7 × thin tick) is not a pen a layer can take, and is left out.
+  it("gives each layer the lineweight of a pen the drawing strokes on it, over the examples", () => {
     const PENS: readonly LayerPen[] = [...LINE_WEIGHTS, "doorLeaf"];
     const penAt = (p: LayerPen, sizes: AnyScene["sizes"]): number =>
       p === "doorLeaf" ? doorLeafPen(sizes) : weightWidth(p, sizes);
+    const worldIn = (dir: string): World => ({
+      read: (p) => {
+        try {
+          return readFileSync(join(dir, p), "utf8");
+        } catch {
+          return null;
+        }
+      },
+      now: () => new Date(0),
+    });
+    const showcaseDir = join(__dirname, "..", "examples", "showcase");
+    const plans: Array<[string, string, World]> = [
+      ...EXAMPLES.map((f): [string, string, World] => [f, exampleSrc(f), examplesWorld]),
+      ...readdirSync(showcaseDir)
+        .filter((f) => f.endsWith(".arch"))
+        .sort()
+        .map((f): [string, string, World] => [
+          `showcase/${f}`,
+          readFileSync(join(showcaseDir, f), "utf8"),
+          worldIn(showcaseDir),
+        ]),
+    ];
     const drawn = new Map<string, Set<number>>();
     const declared = new Map<string, number>();
-    for (const f of EXAMPLES) {
-      for (const scene of scenesOf(exampleSrc(f))) {
-        const dxf = toDxf(scene);
-        expectValidWeights(dxf);
-        for (const [name, { weight }] of Object.entries(layerTableRecords(dxf))) {
-          expect(declared.get(name) ?? weight, `${name} in ${f}`).toBe(weight);
-          declared.set(name, weight);
-        }
-        for (const n of scene.nodes) {
-          if (n.prim.t === "text" || !n.paint.stroke || n.paint.stroke === "none") continue;
-          const w = n.lineWeight ? weightWidth(n.lineWeight, scene.sizes) : n.paint.width;
-          if (!w) continue;
-          const pen = PENS.find((p) => Math.abs(penAt(p, scene.sizes) - w) <= 1e-9 * w);
-          if (!pen) continue;
-          const layer = layerOf(n);
-          const set = drawn.get(layer) ?? new Set<number>();
-          set.add(dxfLineweight(layerPenMm(pen)));
-          drawn.set(layer, set);
+    for (const [f, src, world] of plans) {
+      for (const view of [undefined, "iso"] as const) {
+        const r = compile(src, { noCache: true, world, ...(view ? { view } : {}) });
+        expect(r.errors, f).toEqual([]);
+        for (const scene of r.pages ? r.pages.map((p) => p.scene) : [r.scene!]) {
+          const dxf = toDxf(scene);
+          expectValidWeights(dxf);
+          for (const [name, { weight }] of Object.entries(layerTableRecords(dxf))) {
+            expect(declared.get(name) ?? weight, `${name} in ${f}`).toBe(weight);
+            declared.set(name, weight);
+          }
+          for (const n of scene.nodes) {
+            if (n.prim.t === "text" || !n.paint.stroke || n.paint.stroke === "none") continue;
+            const w = n.lineWeight ? weightWidth(n.lineWeight, scene.sizes) : n.paint.width;
+            if (!w) continue;
+            const pen = PENS.find((p) => Math.abs(penAt(p, scene.sizes) - w) <= 1e-9 * w);
+            if (!pen) continue;
+            const layer = layerOf(n);
+            const set = drawn.get(layer) ?? new Set<number>();
+            set.add(dxfLineweight(layerPenMm(pen)));
+            drawn.set(layer, set);
+          }
         }
       }
     }
@@ -883,20 +910,39 @@ describe("DXF layer lineweights (group 370)", () => {
       expect([...pens], `${name}: 370 is ${weight}`).toContain(weight);
       checked.push(name);
     }
-    // Every layer the examples stroke on is declared with one of its pens.
+    // Every layer the examples stroke on is declared.
     for (const layer of drawn.keys()) if (layer !== "A-WALL") expect(declared.has(layer), layer).toBe(true);
-    // The examples stroke on these; the rest (A-FLOR, A-ANNO-TEXT, A-FLOR-OVHD) draw no stroke there.
-    expect(checked.length).toBeGreaterThanOrEqual(15);
-    expect(Object.fromEntries(declared)).toMatchObject({
+    // Exactly these are checked. No example strokes A-ANNO-TEXT (text alone) or A-FLOR (the floor
+    // is filled, not outlined); a layer dropping out of this list has lost the examples that hold
+    // it to the drawing.
+    const UNSTROKED = ["A-ANNO-TEXT", "A-FLOR"];
+    expect([...declared.keys()].filter((n) => !checked.includes(n)).sort()).toEqual(UNSTROKED);
+    expect(Object.fromEntries(declared)).toEqual({
       "A-WALL-EXTR": 50,
       "A-WALL-INTR": 50,
-      "A-DOOR": 25,
-      "A-GLAZ": 18,
+      "A-WALL-NEWW": 50,
+      "A-WALL-DEMO": 50,
+      "A-FLOR": 18,
+      "A-FLOR-STRS": 18,
+      "A-FLOR-EVTR": 18,
+      "A-FLOR-OVHD": 18,
+      "A-FLOR-BALC": 13,
+      "A-FLOR-HRAL": 13,
+      "A-GRID": 18,
       "A-FURN": 18,
       "A-COLS": 18,
-      "A-GRID": 18,
+      "A-DOOR": 25,
+      "A-GLAZ": 18,
+      "A-ROOF": 18,
+      "A-ANNO-TEXT": 18,
       "A-ANNO-DIMS": 18,
+      "A-ANNO": 18,
       "L-PLNT": 13,
+      "L-SITE": 13,
+      "C-PROP": 18,
+      "V-3D-WALL": 30,
+      "V-3D-FLOR": 18,
+      "V-3D-GLAZ": 18,
     });
   });
 });

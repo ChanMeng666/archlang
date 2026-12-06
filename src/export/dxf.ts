@@ -35,8 +35,9 @@
 import type { Point } from "../ast.js";
 import type { LineType, LineWeight, PathLoop, CadTurn, Scene, SceneNode, ScenePart, SceneWall } from "../scene.js";
 import { DIM_TICK, doorLeafPen, layerOf, weightWidth } from "../scene.js";
-import { sizesFromPaper } from "../sheet.js";
+import { sizesAtScale } from "../sheet.js";
 import { VIEW_LAYER_NAMES } from "../view/paint.js";
+import { VOID_RAIL_LAYER } from "../elements/void.js";
 import { minorArcDegrees } from "../geometry.js";
 import { DEFAULT_MATERIAL, dxfPatternName, isSolidFill } from "../hatches.js";
 // Deterministic number formatting (round to 4dp, no -0).
@@ -338,7 +339,7 @@ export type LayerPen = LineWeight | "doorLeaf";
  * multiplier at 1, so `heavy` 0.5, `medium` 0.3, `thin` 0.18, `extraThin` 0.13 and the door
  * pen 0.234. A plotted lineweight is ink on paper, whatever scale the drawing is printed at.
  */
-const PAPER_PENS = sizesFromPaper({ denom: 1 }, 1);
+const PAPER_PENS = sizesAtScale(1, 1);
 
 /** A {@link LayerPen}'s width on paper, in mm. */
 export function layerPenMm(pen: LayerPen): number {
@@ -359,7 +360,8 @@ export const DXF_LINEWEIGHTS: readonly number[] = [
  * (a tie goes to the heavier), so 0.234 mm, the door pen, is 25. Clamped to the range.
  */
 export function dxfLineweight(mm: number): number {
-  const h = mm * 100;
+  // Hundredths, rounded to 1e-9 so a float product (0.565 × 100 = 56.49999…) still meets its tie.
+  const h = Math.round(mm * 1e11) / 1e9;
   let best = DXF_LINEWEIGHTS[0]!;
   for (const v of DXF_LINEWEIGHTS) if (Math.abs(v - h) <= Math.abs(best - h)) best = v;
   return best;
@@ -386,7 +388,7 @@ const AIA_LAYERS: DxfLayer[] = [
   { name: "A-ANNO", color: 8, pen: "thin" },
   // Landscape: planting green, hard landscape grey.
   { name: "L-PLNT", color: 3, pen: "extraThin" },
-  { name: "L-SITE", color: 8, pen: "thin" },
+  { name: "L-SITE", color: 8, pen: "extraThin" },
   // Civil: the property line, in the magenta a lot line conventionally takes.
   { name: "C-PROP", color: 6, pen: "thin" },
 ];
@@ -451,12 +453,16 @@ const wallLayerOf = (w: SceneWall): string => (w.category === "exterior" ? WALL_
 const NEW_WALL_LAYER: DxfLayer = { name: "A-WALL-NEWW", color: 7, pen: "heavy" };
 const DEMO_WALL_LAYER: DxfLayer = { name: "A-WALL-DEMO", color: 8, pen: "heavy" };
 
+/** A void's railing layer (`elements/void.ts`), declared only when a railing is drawn: the
+ *  railing is stroked `extraThin`. */
+const RAIL_LAYER: DxfLayer = { name: VOID_RAIL_LAYER, color: 8, pen: "extraThin" };
+
 /** A standing wall's layer: a `status new` wall on `A-WALL-NEWW`, every other one by
  *  {@link wallLayerOf} (an `existing` wall, or one with no status, where it always was). */
 const standingLayerOf = (w: SceneWall): string => (w.status === "new" ? NEW_WALL_LAYER.name : wallLayerOf(w));
 
 /** The LAYER rows this drawing declares: the static AIA set, plus `A-WALL`, the remodel wall
- *  layers and any `V-` view layer only when an entity actually references it (see
+ *  layers, the railing layer and any `V-` view layer only when an entity actually references it (see
  *  {@link VIEW_LAYER_STYLES}). */
 function layerRows(used: ReadonlySet<string>): DxfLayer[] {
   const extra: DxfLayer[] = VIEW_LAYER_NAMES.filter((n) => used.has(n)).map((name) => {
@@ -465,7 +471,16 @@ function layerRows(used: ReadonlySet<string>): DxfLayer[] {
   });
   const [extr, intr, ...rest] = AIA_LAYERS;
   const remodel = [NEW_WALL_LAYER, DEMO_WALL_LAYER].filter((l) => used.has(l.name));
-  return [...(used.has(PLAIN_WALL_LAYER.name) ? [PLAIN_WALL_LAYER] : []), extr!, intr!, ...remodel, ...rest, ...extra];
+  const rail = used.has(RAIL_LAYER.name) ? [RAIL_LAYER] : [];
+  return [
+    ...(used.has(PLAIN_WALL_LAYER.name) ? [PLAIN_WALL_LAYER] : []),
+    extr!,
+    intr!,
+    ...remodel,
+    ...rest,
+    ...rail,
+    ...extra,
+  ];
 }
 
 /** The dimension style every `DIMENSION` names, written only on a file that holds one. */
