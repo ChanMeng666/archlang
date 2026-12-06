@@ -18,7 +18,7 @@ or changed example is never "just an example"; core-compiler.md also loads for t
   test is the tightest constraint on that example: deflate output differs by zlib implementation (pako
   and zlib-ng measure 26–35 characters longer than Node/Chromium; the test is skipped on Node 18), so
   trim comments, never plan content.
-- **A same-length edit to an example still moves its permalink** (`test/readme-permalink.test.ts`): hashes read the text, not the geometry. Regenerate with `scripts/gen-permalink.mjs`.
+- **A same-length edit to an example still moves its permalink** (`test/readme-permalink.test.ts`): hashes read the text, not the geometry. The README's links: `npm run gen:doors`; a hand-written doc's: `scripts/gen-permalink.mjs`.
 - **A new example moves more than the example tables**: the corpus counts in `packages/archlang-3d`
   (`e2e/glb.e2e.ts`, `e2e/replay.e2e.ts`, `test/adapter-corpus.test.ts`, `test/mesh.test.ts`) and the digest
   rows naming it. CI's `check` parts (ci.yml) do not run the e2e half; CI runs `check:3d`'s two passes as the `check-3d-pass` jobs.

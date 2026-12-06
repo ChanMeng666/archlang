@@ -10,8 +10,9 @@
  * it), in the site copy one of its VitePress ids, and both must name the same heading.
  * The hand-written site-only pages (SITE_PAGES) are checked as written, same-page fragments
  * included, and every absolute `https://archlang.uk/<route>#fragment` in a README must name a
- * heading id on that page. The hrefs hard-coded in the site's `.vue` and `.html` sources and in
- * inline HTML on a published page, and the playground's `PRIVACY_URL`, must name a route or a public
+ * heading id on that page. The hrefs hard-coded in the site's `.vue` and `.html` sources, its
+ * `.vitepress` `.ts` modules (`config.ts`'s head, nav and sidebar) and inline HTML on a published
+ * page, and the playground's `PRIVACY_URL`, must name a route or a public
  * file, and a `#fragment` an id on the page it lands on.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -261,6 +262,67 @@ describe("site copies of the canonical docs", () => {
     ]);
   });
 
+  it("the anchor follows GitHub's emphasis rule: a symbol is no punctuation there, an escaped backslash escapes nothing", () => {
+    const ids = (md: string) => (headingIds(md) as Array<{ vp: string; gh: string }>).map((h) => [h.vp, h.gh]);
+    // `gh api markdown` (2026-12-06) renders `## a ×_b_ c` as `a ×_b_ c`, and likewise `€_x_`, `©_b_`
+    // and `_b_×`: cmark-gfm's punctuation is ASCII or Unicode P, so beside `×` (Sm), `€` (Sc) or `©`
+    // (So) the `_` is intraword. markdown-it 14 counts Unicode S as punctuation and renders `×<em>b</em>`,
+    // so the VitePress id drops the pair and GitHub's anchor keeps it.
+    expect(ids("## a ×_b_ c\n## price €_x_ y\n## a ©_b_ c\n## _b_× c")).toEqual([
+      ["a-×b-c", "a-_b_-c"],
+      ["price-€x-y", "price-_x_-y"],
+      // `©` drops out of GitHub's anchor too, which then repeats the first heading's: suffixed `-1`.
+      ["a-©b-c", "a-_b_-c-1"],
+      ["b×-c", "_b_-c"],
+    ]);
+    // ASCII symbols and Unicode P are punctuation on both: `$_b_` and `¡_b_` are emphasis on GitHub
+    // too (both anchors are then `a-b-c`, so the second is suffixed `-1`).
+    expect(ids("## a $_b_ c\n## a ¡_b_ c")).toEqual([
+      ["a-b-c", "a-b-c"],
+      ["a-¡b-c", "a-b-c-1"],
+    ]);
+    // `\\_x_` is an escaped backslash, then emphasis (GitHub renders `\<em>x</em> y`); `\_x_` and
+    // `\\\_x_` end in an escaped `_`, which is text (`_x_ y`, `\_x_ y`).
+    expect(ids("## \\\\_x_ y\n## \\_x_ y\n## \\\\\\_x_ y")).toEqual([
+      ["x-y", "x-y"],
+      ["x-y-1", "_x_-y"],
+      ["x-y-2", "_x_-y-1"],
+    ]);
+    // Removed markup flanks as the source does: the `)` of a link and the `>` of a tag are ASCII
+    // punctuation, so `_b_` after one is emphasis on GitHub (`gh api markdown`, 2026-12-06:
+    // `<a href="u">×</a><em>b</em> c`, `<span>×</span><em>b</em> c`, `<a href="u">a</a><em>b</em> c`)
+    // and in markdown-it alike. A `>` outside a tag is text, and punctuation too.
+    expect(ids("## [×](u)_b_ c\n## <span>×</span>_b_ x\n## [a](u)_b_ y\n## _b_[×](u) z\n## a>_b_ w")).toEqual([
+      ["×b-c", "b-c"],
+      ["×b-x", "b-x"],
+      ["ab-y", "ab-y"],
+      ["b×-z", "b-z"],
+      ["a-b-w", "ab-w"],
+    ]);
+  });
+
+  it("a same-page fragment stops the build unless an ATX heading has it, whatever GitHub links", () => {
+    // What the error message says, case by case: each of these targets is live on GitHub (or the
+    // link is not rendered at all), and each throws, because only ATX headings are read.
+    const noSource = { ...ctx, sourceOf: () => null };
+    const throws = {
+      "an <a id>": '<a id="spot"></a>\n[a](#spot)',
+      "a setext heading": "Roof\n====\n[a](#roof)",
+      "a heading in a blockquote": "> ## Roof\n\n[a](#roof)",
+      "a heading in a list item": "- ## Roof\n\n[a](#roof)",
+      "#top": "## Roof\n[a](#top)",
+      "a link inside an HTML comment": "## Roof\n<!--\n[a](#eaves)\n-->",
+      "a link inside indented code": "## Roof\n\n    [a](#eaves)",
+    };
+    for (const [what, md] of Object.entries(throws))
+      expect(() => rewriteLinks(md, "docs/x.md", noSource), what).toThrow(/no ATX heading there/);
+    // An ATX heading indented up to three spaces, and a link in fenced code, do not.
+    expect(rewriteLinks("   ## Roof\n[a](#roof)", "docs/x.md", noSource)).toBe("   ## Roof\n[a](#roof)");
+    expect(rewriteLinks("## Roof\n```\n[a](#eaves)\n```", "docs/x.md", noSource)).toBe(
+      "## Roof\n```\n[a](#eaves)\n```",
+    );
+  });
+
   // The hand-written site pages (SITE_PAGES) are served as written, never rewritten, so their
   // links are checked raw: a `#fragment` must be the id VitePress gives the target heading (it
   // keeps an em dash: `/reference#levels-—-a-multi-storey-building-v1-21`, not GitHub's `--`).
@@ -285,7 +347,11 @@ describe("site copies of the canonical docs", () => {
     // A fragment that is no heading in either spelling stops the rewrite (and so `docs:build`),
     // naming the page and the fragment; it once passed through as a dead link.
     expect(() => rewriteLinks("[a](#roof)", "docs/language-reference.md", ctx)).toThrow(
-      "link-rewrite: docs/language-reference.md links #roof on the same page, but no heading there has that GitHub anchor or VitePress id",
+      "link-rewrite: docs/language-reference.md links #roof on the same page, but no ATX heading there has that GitHub anchor or VitePress id. " +
+        "Only an ATX heading (`#` to `######`, indented at most three spaces) outside fenced code and HTML " +
+        "comment blocks counts (not an <a id>, " +
+        "a setext heading, a heading in a blockquote or list item, or #top), and a link inside an HTML " +
+        "comment or indented code is checked too.",
     );
     // With no source to read, the page's headings are those of the text being rewritten.
     const noSource = { ...ctx, sourceOf: () => null };
@@ -435,8 +501,13 @@ describe("site copies of the canonical docs", () => {
       const pages = [...new Set([...ctx.pages.map(([s]) => s), ...adrs.map((f) => `docs/adr/${f}`)])];
       expect(pages.length).toBeGreaterThan(40);
       const diffs: string[] = [];
-      for (const p of pages) {
-        const src = readFileSync(p, "utf8");
+      // The headings where GitHub and markdown-it read emphasis differently, or a backslash escapes
+      // a backslash: no published page has one, so they are checked here as a page of their own.
+      const edge =
+        "## a ×_b_ c\n## price €_x_ y\n## a ©_b_ c\n## _b_× c\n## a $_b_ c\n## \\\\_x_ y\n## \\_x_ y\n## \\\\\\_x_ y\n" +
+        "## [×](u)_b_ c\n## <span>×</span>_b_ x\n## [a](u)_b_ y\n## _b_[×](u) z\n## a>_b_ w";
+      for (const p of [...pages, edge]) {
+        const src = p === edge ? edge : readFileSync(p, "utf8");
         const want = md
           .parse(src, {})
           .filter((t) => t.type === "heading_open")
@@ -613,7 +684,9 @@ describe("absolute archlang.uk fragments in READMEs", () => {
 
 /**
  * Every `.vue` and `.html` source of the site under `docs-site/`, outside `node_modules` and
- * VitePress's build output and cache (the theme's components, `public/arch-plan-demo.html`).
+ * VitePress's build output and cache (the theme's components, `public/arch-plan-demo.html`), and
+ * every `.ts` module under `docs-site/.vitepress/` (`config.ts`'s head links, nav and sidebar; the
+ * theme's data modules such as `topics.ts`).
  */
 function siteSources(dir = "docs-site"): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -622,18 +695,22 @@ function siteSources(dir = "docs-site"): string[] {
       return e.name === "node_modules" || p === "docs-site/.vitepress/dist" || p === "docs-site/.vitepress/cache"
         ? []
         : siteSources(p);
-    return /\.(vue|html)$/.test(e.name) ? [p] : [];
+    if (/\.(vue|html)$/.test(e.name)) return [p];
+    return p.startsWith("docs-site/.vitepress/") && /\.ts$/.test(e.name) && !e.name.endsWith(".d.ts") ? [p] : [];
   });
 }
 
 /**
- * The hrefs a source hard-codes: each static `href="..."` attribute (not a bound `:href`) and each
- * `href: "..."` literal in a script, leaving out any that holds an interpolation.
+ * The hrefs a source hard-codes: each static `href="..."` attribute (not a bound `:href`), and each
+ * `href: "..."` or `link: "..."` literal in a script, leaving out any that holds an interpolation.
+ * A bound `:href` itself is not read, but a constant it binds is, where the script writes it
+ * (`:href="LIMITS.link"` with `link: "/from-an-image"`); `link:` is also the key of a VitePress nav
+ * or sidebar item in `config.ts`. A constant built at run time (`EXAMPLE_LINKS[...]`) is not read.
  */
 function hardHrefs(src: string): string[] {
   const out: string[] = [];
   for (const m of src.matchAll(/(?<![\w:.-])href="([^"]*)"/g)) out.push(m[1]!);
-  for (const m of src.matchAll(/\bhref:\s*"([^"]*)"/g)) out.push(m[1]!);
+  for (const m of src.matchAll(/\b(?:href|link):\s*"([^"]*)"/g)) out.push(m[1]!);
   return out.filter((h) => !h.includes("{{") && !h.includes("${"));
 }
 
@@ -689,8 +766,14 @@ function hrefProblems(href: string, here: readonly Here[]): string[] {
   return hereOf(path).ids.has(decodeURIComponent(frag)) ? [] : [`${href} (no heading with that VitePress id)`];
 }
 
-/** The pages a site source renders on: a component's (`componentsOn`), a public `.html` file's own route. */
+/**
+ * The pages a site source renders on: a component's (`componentsOn`), a public `.html` file's own
+ * route, every page for `config.ts` (its head links and nav). Any other `.ts` module is placed on no
+ * page, so a same-page `#fragment` in one is reported rather than guessed at (none has one today).
+ */
 function pagesOf(file: string): Here[] {
+  if (file === "docs-site/.vitepress/config.ts") return [...SOURCE_OF.keys()].map(hereOf);
+  if (file.endsWith(".ts")) return [];
   if (file.endsWith(".html")) {
     const ids = new Set([...readFileSync(file, "utf8").matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]!));
     return [{ page: `/${file.slice("docs-site/public/".length, -".html".length)}`, ids }];
@@ -708,12 +791,45 @@ describe("hrefs hard-coded in the site's HTML and Vue sources", () => {
         `${THEME}/TitleBlockFooter.vue`,
         `${THEME}/components/DoorsCard.vue`,
         "docs-site/public/arch-plan-demo.html",
+        `${THEME}/IsIsntTable.vue`,
+        "docs-site/.vitepress/config.ts",
+        `${THEME}/topics.ts`,
       ]),
     );
     expect(files.some((f) => f.includes("node_modules") || f.includes(".vitepress/dist"))).toBe(false);
+    expect(files.some((f) => f.endsWith(".d.ts") || f.startsWith("docs-site/e2e/"))).toBe(false);
     expect(files.flatMap((f) => hardHrefs(readFileSync(f, "utf8"))).length).toBeGreaterThan(20);
-    // A bound `:href="..."` is not read; a `href: "/x"` literal in a script is.
-    expect(hardHrefs('<a :href="x" href="/a">{{ y }}</a> { href: "/b" } <a href="/c/{{ z }}">')).toEqual(["/a", "/b"]);
+    // A bound `:href="..."` is not read; a `href: "/x"` or `link: "/x"` literal in a script is.
+    expect(hardHrefs('<a :href="x" href="/a">{{ y }}</a> { href: "/b" } <a href="/c/{{ z }}"> { link: "/d" }')).toEqual(
+      ["/a", "/b", "/d"],
+    );
+    // The constants SR6.1c's scan missed: the limits line's link, bound as `:href="LIMITS.link"`,
+    // and the favicon links in config.ts's `head`; config.ts's nav and sidebar `link:`s come too.
+    expect(hardHrefs(readFileSync(`${THEME}/IsIsntTable.vue`, "utf8"))).toContain("/from-an-image");
+    const config = hardHrefs(readFileSync("docs-site/.vitepress/config.ts", "utf8"));
+    expect(config).toEqual(expect.arrayContaining(["/brand/archlang-icon-plum.svg", "/start", "/reference"]));
+  });
+
+  it("a broken constant-bound href is caught: the limits link and the favicon", () => {
+    // Break each target in the source text and run the same check the per-file tests run.
+    const broken = (file: string, from: string, to: string) => {
+      const src = readFileSync(file, "utf8");
+      expect(src, `${file} no longer holds ${from}`).toContain(from);
+      return hardHrefs(src.replace(from, to)).flatMap((h) => hrefProblems(h, pagesOf(file)));
+    };
+    expect(broken(`${THEME}/IsIsntTable.vue`, 'link: "/from-an-image"', 'link: "/from-an-imag"')).toEqual([
+      "/from-an-imag (no such route or public file)",
+    ]);
+    expect(
+      broken(
+        "docs-site/.vitepress/config.ts",
+        'href: "/brand/archlang-icon-plum.svg"',
+        'href: "/brand/archlang-icon-plum.svgz"',
+      ),
+    ).toEqual(["/brand/archlang-icon-plum.svgz (no such route or public file)"]);
+    expect(broken("docs-site/.vitepress/config.ts", 'link: "/says-no"', 'link: "/says-yes"')).toEqual([
+      "/says-yes (no such route or public file)",
+    ]);
   });
 
   for (const f of files) {

@@ -66,9 +66,15 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
  * The DXF was re-taken by card RM4.3: every `LAYER` record carries its lineweight (group 370);
  * without that pair it reproduces the old pin `074645f2…d00c`. Re-taken again for the HEADER's
  * `$LWDISPLAY` 1; without that pair it is the previous pin `93fcad61…`.
+ * The DXF was re-taken by card RM4.3d, when it became a complete AutoCAD 2000 file: with its handles,
+ * owners, subclass markers and the added tables, rows, sections and `$HANDSEED` removed (table counts
+ * recounted), it reproduces the previous pin `73f3984a…4988`.
+ * Re-taken by card RM4.3b: each pattern HATCH carries its definition lines, its own lineweight (370) and
+ * the SVG's scale (41). With each HATCH's 370 removed, 41 set back to 1, 52 to 0 and 78 to 0 without its
+ * lines (every hatch here is scale 1, angle 0), it reproduces the previous pin `326eeb6b…`.
  */
 const PLAN_JSON_PIN = "9d3161b4b9811e0c95e4a7a969c6c9599740456df001424b4e436095a5dbc024";
-const DXF_PIN = "73f3984a4989224ab3ce885a329cc4a4a49a2ecfe69403173ccce8ea317e4988";
+const DXF_PIN = "90e952c996abe4bb8e735d9be3f4b86023906a2795096492e9aa5325081e151d";
 
 /** An `arc` clause inside a `room … polygon` statement (one line, as every corpus room is written). */
 const ARC_IN_RING = /\broom\b[^\n]*\bpolygon\b[^\n]*\barc\s*\(/;

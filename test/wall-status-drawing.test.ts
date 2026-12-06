@@ -28,6 +28,7 @@
  */
 
 import { sha256 as sha } from "./helpers/digest.js";
+import { dxfDeclaredLayers } from "./helpers/dxf.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -66,13 +67,8 @@ function pairs(dxf: string): Array<[number, string]> {
   return out;
 }
 
-/** The names the LAYER table declares. */
-function declaredLayers(dxf: string): string[] {
-  const p = pairs(dxf);
-  const out: string[] = [];
-  for (let i = 0; i + 1 < p.length; i++) if (p[i]![0] === 0 && p[i]![1] === "LAYER") out.push(p[i + 1]![1]);
-  return out;
-}
+/** The names the LAYER table declares (less the format's own `0`). */
+const declaredLayers = (dxf: string): string[] => dxfDeclaredLayers(dxf);
 
 /** Each entity of the ENTITIES section: its type, layer and linetype. */
 function entities(dxf: string): Array<{ type: string; layer: string; ltype?: string }> {
@@ -545,8 +541,8 @@ suite("examples/remodel.arch", () => {
 
 const PINS = {
   svg: "6fb4031388b540f60b6b02562285a7ece2a39380bf67066d5ebd89b56e3b2b6f", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was ccb1cc31); SR7.32 (was 5d334642); SR.15 (was 65b37f01); CV13 (was 70df86ff): example source edited (chairs added); CV11-examples (was 44f515fc): example source edited (hob landings added)
-  dxf: "89d4596e0bfa81bcc02e4b48a5fe083de48b6d0c7bce0ba72f62a6a639c56357", // RM4.3 follow-up: the HEADER gains `$LWDISPLAY` 1; without that pair it is the previous digest (was f433b52e); RM4.3: each of the 21 `LAYER` records gains its lineweight (group 370); with those pairs stripped it is the old digest (was c9e8668b); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 13bfda10); SR7.32 (was 6451c7e8); CV13 (was e2aeaa84): example source edited (chairs added); CV11-examples (was 8971ef03): example source edited (hob landings added)
-  dxfFlat: "b40df4f2d2f21f5c3f1c7fdf414bfed27efb91fb89a4f41f5bc82d64851f52c3", // RM4.3 follow-up: the HEADER gains `$LWDISPLAY` 1; without that pair it is the previous digest (was 62bf0050); RM4.3: each of the 21 `LAYER` records gains its lineweight (group 370); with those pairs stripped it is the old digest (was c0c7a033); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 78bcc65b); SR7.32 (was 2de548e2); CV13 (was 837b1718): example source edited (chairs added); CV11-examples (was be2f52f6): example source edited (hob landings added)
+  dxf: "6270602d42cff763c9e7841dda947ef21f280c90540f17a5d14bc3772e851a45", // RM4.3b: each pattern HATCH carries its definition lines, its own lineweight (370) and the SVG's scale (41); with each HATCH's 370 removed, 41 set back to 1, 52 to 0 and 78 to 0 without its lines (every hatch here is scale 1, angle 0) it is the previous digest (was 58f597dc); RM4.3d: a complete AutoCAD 2000 file; with its handles, owners, subclass markers and the added tables, rows, sections and `$HANDSEED` removed (table counts recounted) it is the previous digest (was 89d4596e); RM4.3 follow-up: the HEADER gains `$LWDISPLAY` 1; without that pair it is the previous digest (was f433b52e); RM4.3: each of the 21 `LAYER` records gains its lineweight (group 370); with those pairs stripped it is the old digest (was c9e8668b); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 13bfda10); SR7.32 (was 6451c7e8); CV13 (was e2aeaa84): example source edited (chairs added); CV11-examples (was 8971ef03): example source edited (hob landings added)
+  dxfFlat: "4cc31ae725963f072824dee93c2bac50ac4256ffceedf3ee068d215cdc52d1f0", // RM4.3b: as `dxf` (was 0f8b26fa); RM4.3d: as `dxf` (was b40df4f2); RM4.3 follow-up: the HEADER gains `$LWDISPLAY` 1; without that pair it is the previous digest (was 62bf0050); RM4.3: each of the 21 `LAYER` records gains its lineweight (group 370); with those pairs stripped it is the old digest (was c0c7a033); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 78bcc65b); SR7.32 (was 2de548e2); CV13 (was 837b1718): example source edited (chairs added); CV11-examples (was be2f52f6): example source edited (hob landings added)
   describe: "3d3ce0a85adcc8e1aa29a120403a40639f7c82e18ad89c0b3b2a624fe61eba86", // CV13 (was d266e4f6): example source edited (chairs added); CV11-examples (was 08560cbb): example source edited (hob landings added)
   lint: "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
 };

@@ -67,14 +67,24 @@ const API: ArcOpeningsLawApi = {
 // (2fddce09…, 62951efa…, 76a967c9…, 3aa65a73…); SVG, describe(), lint(), diagnostics and scene are unchanged.
 // Re-taken again when the HEADER gained `$LWDISPLAY` 1 (the RM4.3 follow-up): without that one pair they
 // are the previous pins (ee1cd82b…, b82abf6b…, 57bcd710…, 9f0b51f1…).
+// Re-taken by card RM4.3d: the DXF became a complete AutoCAD 2000 file (handles, owners, subclass markers,
+// the VPORT/VIEW/UCS/APPID tables, layer `0`, the ByBlock/ByLayer linetypes, the `Standard` dimension
+// style, the reserved blocks, CLASSES and OBJECTS, `$HANDSEED`). With exactly those removed from the new
+// file (and the table counts recounted), all four previous pins reproduce (9a37bf40…, 04964b3c…,
+// e50d10a3…, fb443df3…); SVG, describe(), lint(), diagnostics, scene and ASCII are unchanged.
+// Re-taken by card RM4.3b: each pattern HATCH carries its definition lines (78 and 53/43/44/45/46/79/49), its
+// own lineweight (370) and the SVG's scale (41; 52 turns the SVG's way). With each HATCH's 370 removed, 41 set
+// back to 1, 52 to 0 and 78 to 0 without its lines (every hatch here is scale 1, angle 0), all four previous
+// pins reproduce (d8c41e14…, 6d159eb2…, 178cc595…, 45c1e588…); SVG, describe(), lint(), diagnostics, scene
+// and ASCII are unchanged.
 const PINS: ReadonlyArray<readonly [string, string]> = [
-  ["9a37bf40a347530c9b0f629e3ddc84e5d256ab85fd8664133f176dd99851619b", "inline:every-window-kind-straight"],
-  ["04964b3c4a39e97d19cf88fd39b5890bd4445588df5682540201371492d3eb60", "inline:oblique-wall"],
-  ["e50d10a309f0810aa306aca7d2a7ae9f83d63d4d6f91aa4ef36a8bc275e08df1", "inline:corner-window"],
+  ["416e2ecf921e1416b024260882b9160fffa2bc0a058e563de65d153b0db3f2b9", "inline:every-window-kind-straight"],
+  ["464d18af59a01dbfce9c4cbce55fb5406d1f2ba3f3e41056664192eacac44ce0", "inline:oblique-wall"],
+  ["d28a2228527b3de71a4e444f6ed1284a8ad7b7f1520caa86aca550f3056764a4", "inline:corner-window"],
   // Re-taken by card ARC3 (#1020): this plan's living room is a rectangle on the chord of the shell's
   // `arc … radius 1900 cw`, so the 1.13 m² bay is standable floor in no room and `lint()` now carries one
   // W_FLOOR_UNASSIGNED for it. Its SVG, describe(), diagnostics and scene are unchanged; was 3129dce9….
-  ["fb443df3c711864c53096c597d4475148543194254876a3ecb38b093f5eaa613", "inline:straight-runs-of-a-curved-wall"],
+  ["bf0c0532b3ca6519cadb74ca3451f40853d13c894a0adde99d52ca491097f569", "inline:straight-runs-of-a-curved-wall"],
 ];
 
 type Hosted = RDoor | RWindow | ROpening;

@@ -86,6 +86,18 @@ const HYDRATE_MARGIN_PX = (() => {
   return Number(m[1]);
 })();
 
+type Unsettled = { hydrated: boolean; pending: string[] };
+
+/** In the page: has Vue hydrated, and which rendered live-widget fallbacks within `margin` px of the viewport remain. */
+const unsettled = (margin: number): Unsettled => {
+  const app = document.getElementById("app") as (HTMLElement & { __vue_app__?: unknown }) | null;
+  const reach = window.innerHeight + margin;
+  const pending = [...document.querySelectorAll<HTMLElement>(".archlive-fallback")]
+    .filter((el) => el.checkVisibility() && el.getBoundingClientRect().top <= reach)
+    .map((el) => `y=${Math.round(el.getBoundingClientRect().top)} "${(el.textContent ?? "").trim().slice(0, 40)}…"`);
+  return { hydrated: !!app?.__vue_app__, pending };
+};
+
 /**
  * Wait until nothing near the viewport can still move the layout: the Vue app has hydrated, every
  * live widget within its hydration margin has swapped its fallback for the editor, and the web
@@ -104,26 +116,33 @@ const HYDRATE_MARGIN_PX = (() => {
  * mounted), rather than as a bare test timeout.
  *
  * A probe whose `page.evaluate` throws (a navigation in flight destroys the execution context) is
- * polled again, not fatal: `expect.poll` (Playwright 1.64.1, `invokePollMatcher`) awaits the
- * polled function OUTSIDE the try/catch that turns a failed match into another round, so a
- * rejection would end the poll at once and fail the test on a transient. The probe catches it and
- * reports "not settled" with the error's first line, so a page whose evaluate keeps throwing still
- * fails at the bound, its message carrying that line. Every error caught is listed in the
- * settle's timing record.
+ * polled again rather than ending the poll: `expect.poll` (Playwright 1.64.1, `invokePollMatcher`)
+ * awaits the polled function OUTSIDE the try/catch that turns a failed match into another round,
+ * so a rejection would end the poll at once with only that error. The probe catches it and reports
+ * "not settled" with the error's first line, so a page whose evaluate keeps throwing fails at the
+ * bound, its message carrying that line. A page that throws and then settles fails too, once
+ * settled: by then `page.goto` has resolved, so a destroyed context means the page navigated,
+ * reloaded or closed itself, and what the sweep measures would be another load than the one it
+ * checked for a 200 and the 404 page. Polling on first is what lets that failure say whether the
+ * page came back. Before this assertion, four CI runs on main (2026-12-06, three docs E2E shards
+ * each, 218 `[timing]` lines a run) polled past no error, so it fails on no transient seen so far.
+ *
+ * The timing record times the poll, the part the bound governs, apart from the `fonts.ready` wait
+ * after it, which has no bound of its own and runs under the test's timeout, and lists every
+ * error polled past.
+ *
+ * `read` is how one poll reads the page; only the case "a page that reloads itself while settling"
+ * below passes another, to make the reload happen during a read.
  */
-async function settle(page: Page, route: string): Promise<void> {
-  const unsettled = (margin: number) => {
-    const app = document.getElementById("app") as (HTMLElement & { __vue_app__?: unknown }) | null;
-    const reach = window.innerHeight + margin;
-    const pending = [...document.querySelectorAll<HTMLElement>(".archlive-fallback")]
-      .filter((el) => el.checkVisibility() && el.getBoundingClientRect().top <= reach)
-      .map((el) => `y=${Math.round(el.getBoundingClientRect().top)} "${(el.textContent ?? "").trim().slice(0, 40)}…"`);
-    return { hydrated: !!app?.__vue_app__, pending };
-  };
+async function settle(
+  page: Page,
+  route: string,
+  read: (margin: number) => Promise<Unsettled> = (margin) => page.evaluate(unsettled, margin),
+): Promise<void> {
   const caught: string[] = [];
-  const probe = async (): Promise<{ hydrated: boolean; pending: string[]; error: string | null }> => {
+  const probe = async (): Promise<Unsettled & { error: string | null }> => {
     try {
-      return { ...(await page.evaluate(unsettled, HYDRATE_MARGIN_PX)), error: null };
+      return { ...(await read(HYDRATE_MARGIN_PX)), error: null };
     } catch (e) {
       const error = firstLine(e);
       caught.push(error);
@@ -133,15 +152,25 @@ async function settle(page: Page, route: string): Promise<void> {
   const timeout = Math.floor(test.info().timeout / 3);
   const width = page.viewportSize()?.width;
   const start = performance.now();
+  let pollMs: number | null = null;
+  let fontsStart: number | null = null;
   try {
     await expect
       .poll(probe, { message: `${page.url()} settles within ${timeout} ms`, timeout, intervals: [100] })
       .toEqual({ hydrated: true, pending: [], error: null });
+    pollMs = elapsed(start);
+    fontsStart = performance.now();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
   } finally {
+    const poll = `poll ${pollMs ?? elapsed(start)} ms of a ${timeout} ms bound${pollMs === null ? " (not settled)" : ""}`;
+    const fonts = fontsStart === null ? "fonts not reached" : `fonts ${elapsed(fontsStart)} ms (no bound of its own)`;
     const errors = caught.length === 0 ? "" : `; ${caught.length} evaluate error(s) polled past, first: ${caught[0]}`;
-    record(route, `settle at ${width}px: ${elapsed(start)} ms of a ${timeout} ms bound${errors}`);
+    record(route, `settle at ${width}px: ${poll}, ${fonts}${errors}`);
   }
+  expect(
+    caught,
+    `${route} at ${width}px: page.evaluate threw while settling, after page.goto had resolved, so the page navigated, reloaded or closed itself`,
+  ).toEqual([]);
 }
 
 /** A thrown value's first line, for a one-line record or message. */
@@ -214,6 +243,29 @@ test("a route the site does not publish trips both of the sweep's page checks", 
     await openUnpublished(page, "/no-sideways-not-a-page"),
     `a check in openUnpublished no longer fires on a missing page (or ${NOT_FOUND} no longer marks the 404 page)`,
   ).toEqual(["answered 404, not 200", "rendered the site's 404 page"]);
+});
+
+test("a page that reloads itself while settling fails the settle, though it then settles", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  // The first read hangs until the reload it schedules destroys the page's execution context, so
+  // that read throws mid-poll for certain; every later read is the sweep's own, on the reloaded page.
+  let first = true;
+  const reloadOnce = async (margin: number): Promise<Unsettled> => {
+    if (first) {
+      first = false;
+      await page.evaluate(() => new Promise<never>(() => setTimeout(() => location.reload(), 50)));
+    }
+    return page.evaluate(unsettled, margin);
+  };
+  await expect(settle(page, "/", reloadOnce), "the settle no longer fails on an error it polled past").rejects.toThrow(
+    "page.evaluate threw while settling",
+  );
+  // It failed after settling (its record has the fonts wait), not at the poll's bound.
+  const notes = test.info().annotations;
+  expect(notes[notes.length - 1]?.description).toMatch(
+    /^\/ settle at 390px: poll \d+ ms of a \d+ ms bound, fonts \d+ ms \(no bound of its own\); [1-9]\d* evaluate error\(s\) polled past, first: /,
+  );
 });
 
 for (const { route, source } of DOC_PAGES) {
