@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: SR7.71a on fix/sr7.71a-overlap-fix-text (base 18ea03ef): the catalogue Fix text for W_ANNOTATION_OVERLAP is reworded; only the fix field of validate --json moves, on the plans carrying that warning; lint verdicts unchanged
+ * Taken: SR7.74a: garden-house and courtyard-family move their garden pieces off the overall chain; examples source edited, on origin/main e4f3416c
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -53,7 +53,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/courtyard-family.arch",
-    "c65d1cfc3f9ec95e2063efec712a7bf3ec5feacdb2e8ba5400211017a64614e6",
+    "adaf9516dfe29f34a2a770e8cf8773d094750deb51f8f1fb8cd6a55b3e24b3c6",
     9450,
   ],
   [
@@ -73,7 +73,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "909c5122ef53e23166886be688db8c211b626dcc14b86962d0596e08f9cfa97e",
+    "daa37930f2ac6172f18200683a702478d7865469bef1a55b5ee090f7febe9727",
     3948,
   ],
   [

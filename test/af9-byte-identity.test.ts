@@ -69,7 +69,8 @@ function raised(src: string, world: World | undefined): string[] {
 /** The law rows that raise one of the five, and which: the rows AF9 may move. */
 const RAISING: [string, string[]][] = [
   // `W_DOORWAY_BLOCKED` under `accessibility-advisory` only (its 450 mm landing), but for off-path-bypass.
-  ["examples/courtyard-family.arch", ["W_DOORWAY_BLOCKED"]],
+  // `examples/courtyard-family.arch` left this list in SR7.74a: its pergola, which stood 100 mm too
+  // close to the bedroom's garden door, moved off the overall chain and so off that landing.
   ["examples/hillside-villa.arch", ["W_DOORWAY_BLOCKED"]],
   ["examples/laneway-house.arch", ["W_DOORWAY_BLOCKED"]],
   ["examples/relational.arch", ["W_DOORWAY_BLOCKED"]],
