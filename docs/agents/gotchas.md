@@ -276,6 +276,9 @@ coordinator's own notes (merging, registries, browser and social automation, the
   `editors/vscode/test/wrong-core.test.ts` fails by design**, so the owner's release-gate `npm run check` is fully green only
   in the primary checkout and a `&&` gate chain stops there. Run gates one by one in a worktree;
   build/package the extension and the MCP shim only in the primary.
+- **Keep a gate worktree under `.claude/worktrees/`.** A worktree elsewhere (a scratch folder) with a junctioned `node_modules`
+  fails `packages/archlang-3d/test/browser-safety.test.ts` (the bundle's inputs resolve to `../../…/node_modules/…`, which the
+  test reads as foreign modules); CI passes the same commit.
 - **Card tests under `test/` and the playground specs are typed and run by CI's `typecheck:all` and
   the playground e2e.** In a worktree whose `node_modules` is a junction both would resolve an
   older core and be invalid, so read them from the PR's CI.
