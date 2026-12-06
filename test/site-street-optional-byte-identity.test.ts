@@ -92,7 +92,7 @@ const BASELINE: [string, string][] = [
   ["examples/two-storey.arch", "9eb43412365c3a3871cb9ed9f86f0b790ff8f2f6bd59e9c98963f3df1d486f40"],
   ["examples/showcase/cafe-bakery.arch", "21b0447ecb22f684f1ec240b26e56ff3f1e8bcbeccb09a55d44b75b00f545d1b"],
   ["examples/showcase/city-apartment.arch", "1c8ee8e3cf4ed0924e13f46b437771d458963d7e4c23be1a651ce7af33e7e26a"],
-  ["examples/showcase/courtyard-home.arch", "2dc4b6acc251a4012c8f340d72a39235d104fbe7704bbc9a36f709b77f3b1cd6"],
+  ["examples/showcase/courtyard-home.arch", "d2b6667dc47ec7589a31de5504c75ea835338131b6e6b58adaadfd56c29a8e61"], // SR7.1a: `dims auto walls` replaces the hand dims; the terrace table set and umbrella move 300 mm south (was 2dc4b6ac)
   ["examples/showcase/drafting-sheets.arch", "628a5ef4479b963d2711bc2512d36cd20ee2d7cbd95e70651afecfa0338223ef"],
   [
     "examples/showcase/drafting-sheets.blueprint.arch",
@@ -128,8 +128,8 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/kit-of-parts.inline.arch", "20efc1a2c23c0f61838709080a0431f1d622ab0cf564b0443dcc7af949be31e8"],
   ["examples/showcase/library-pavilion.arch", "33ab4ccb2e9c6754f51c69ec28c71acc1c47cec15726e242864f83bf24ec52c8"],
   ["examples/showcase/renovation.arch", "77bcc19216450917ff571323146f81e0ba2f48bd104340d74e1f7f270c875bb0"],
-  ["examples/showcase/riverside-house.arch", "5d158a8da51261ed9cc5e5f6dd701b9ca9207f62eda226e1c2ce0394174b5c30"], // SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 2b4d62bf)
-  ["examples/showcase/row-houses.arch", "002760ccfb3b6cbd4b4686dad673e8af26c0db69556451b9d1dc83467360db00"],
+  ["examples/showcase/riverside-house.arch", "408c1894ad80d930299e7ed4673d07897cb7fb626a08689177fb33711cb35aa0"], // SR7.1a: `dims auto walls` replaces the hand dims; section B lengthened to x -2500..16500 (was 5d158a8d); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 2b4d62bf)
+  ["examples/showcase/row-houses.arch", "be73bb4f03c380d97226f3b92248dbeb4cd48ff3053e93263176afb4652db659"], // SR7.1a: `dims auto all` replaces the hand dims; the front-garden bicycle moves 100 mm nearer the street (was 002760cc)
   ["examples/showcase/studio-office.arch", "ed9d92cb8b51722f8dfb001f36bcb3ed5eb5ec82a022cc1e4d454875aae7f0c1"],
   ["test/fixtures/axes-grid.arch", "32dad3e21d1e5c40424473fdf05896088a2f848fd7f90d395d6cbd70169a0655"],
   ["test/fixtures/chain30.arch", "ce81264ecdc3a086f99708f90aee5dd929c71b9e8ccaaa54a1da5ce5aa213325"],
