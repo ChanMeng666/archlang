@@ -9,7 +9,7 @@
  * Step meter: nothing here calls `chargeSteps`.
  */
 
-import type { PlanNode, Point, SheetTextNode } from "../ast.js";
+import type { AutoDimsMode, PlanNode, Point, SheetTextNode } from "../ast.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { fmt3, MODEL_RANGE_MM, maxScaleDenominator, outOfRangeDiagnostic } from "../num-format.js";
 import type { Registry } from "../registry.js";
@@ -18,7 +18,7 @@ import { reachPoints, titleRows } from "../chrome-layout.js";
 import type { DrawnAt, DrawnExtent, ResolvedSheet, SheetFitInput } from "../sheet.js";
 import { drawingOverrun, paperMm, resolveSheetDrawn, scaleDenominator, sizesAtScale, usablePlanMm } from "../sheet.js";
 import { sheetText } from "../sheet-text.js";
-import { dimStrokes, dimTextPrim } from "../elements/dim.js";
+import { dimStrokes, dimTextPrim, synthCurveDims } from "../elements/dim.js";
 import { planTableRows } from "../sheet-tables.js";
 import type { RAxis, RDim, RZone, RWall, RRoom, RFurniture, ROutdoor, ResolvedElement, ResolvedPlan } from "./types.js";
 
@@ -46,6 +46,7 @@ export function sheetExtents(
   siteBoundary: readonly Point[] | undefined,
   registry: Registry,
   text: SheetTextNode | undefined,
+  autoDims: AutoDimsMode | undefined,
 ): { building: { w: number; h: number }; drawn: (denom: number) => DrawnExtent } {
   const rects = elements
     .filter((e): e is RRoom => e.kind === "room")
@@ -68,8 +69,10 @@ export function sheetExtents(
   // `src/chrome-layout.ts`). Their size is the dimension font's, so they are measured at the
   // denominator being tested, with the strokes and number `render` draws and the points
   // `dimReach` reads them by, as `ink`: how far they reach past the rest of the drawing.
-  // (`dims auto` chains are not elements; their band is reserved.)
+  // (`dims auto` chains are not elements; their band is reserved.) Its `R`/`φ` call-out on a
+  // curve is drawn the same way, from the arc's centre, which can stand well past the building.
   const dims = elements.filter((e): e is RDim => e.kind === "dim");
+  if (autoDims && autoDims !== "walls") synthCurveDims({ walls, elements, sheetText: text }, dims);
   const fmt = sheetText(text?.entries).mm;
   const drawn = (denom: number): DrawnExtent => {
     const b = { ...db };
@@ -142,7 +145,14 @@ export function resolveSheet(
 ): ResolvedSheet | undefined {
   if (!ast.paper) return undefined;
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
-  const { building: extent, drawn } = sheetExtents(elements, walls, siteBoundary, registry, ast.sheetText);
+  const { building: extent, drawn } = sheetExtents(
+    elements,
+    walls,
+    siteBoundary,
+    registry,
+    ast.sheetText,
+    ast.autoDims,
+  );
   const at: DrawnAt = (denom) => [drawn(denom)];
   // A sheet always carries a SCALE row (the effective scale is stamped in below), so the
   // row count is scale-independent — pass a placeholder so the band reserved for the

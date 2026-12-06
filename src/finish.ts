@@ -348,7 +348,8 @@ function measure(plans: ResolvedPlan[], multiStorey: boolean, registry: Registry
   const building = { w: 0, h: 0 };
   const drawn: ((denom: number) => DrawnExtent)[] = [];
   for (const ir of storeys) {
-    const e = sheetExtents(ir.elements, ir.walls, ir.siteBoundary, registry, ir.sheetText);
+    // A `dims auto` this stage may add draws the curves' call-outs too: measured as if it did.
+    const e = sheetExtents(ir.elements, ir.walls, ir.siteBoundary, registry, ir.sheetText, ir.autoDims ?? "all");
     building.w = Math.max(building.w, e.building.w);
     building.h = Math.max(building.h, e.building.h);
     drawn.push(e.drawn);

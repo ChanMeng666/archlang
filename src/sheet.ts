@@ -212,9 +212,10 @@ export interface ResolvedSheet extends PaperSpec {
    * {@link drawingOverrun}), so where that model is exact the two agree —
    * `test/fixtures/storeys-eaves-overflow.arch`'s eaves overrun by 1050 plan mm at 1:75 and its
    * upper page comes out 1050 mm taller — but it is not exact everywhere: the sheet reserves the
-   * `dims auto all` band on a top or right facade that has no opening and so no chain, the
-   * deepest storey's margin-table row on every storey, and no width for a margin table wider
-   * than the drawing. The measured page fact is `SceneSheet.grown` (`src/scene.ts`), which
+   * `dims auto` band along a facade no chain runs along (a curved one, or a top or right one
+   * with no opening under `dims auto all`) and the deepest storey's margin-table row on every
+   * storey, so it can quote more than the page grows, or warn on a page that came out
+   * paper-sized. The measured page fact is `SceneSheet.grown` (`src/scene.ts`), which
    * needs a laid-out Scene and therefore cannot exist here; `describe()` never builds one.
    *
    * Reporting the residual rather than widening `fits` is deliberate. Feeding ground into

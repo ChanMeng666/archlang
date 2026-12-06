@@ -226,7 +226,7 @@ on a real sheet at a real scale, and `describe()` reports which:
 | `paper` / `orientation` | the declared sheet (`A4`…`A0`, `landscape` or `portrait`) |
 | `scale_denominator` | the **operative** denominator — the `200` of `1:200`. Every annotation size is a fixed sheet-millimetre value times this |
 | `scale_auto` | `true` when the plan declared no `scale` and the sheet auto-fitted one (the finest of 1:50 / 1:100 / 1:200 / 1:500 that fits) |
-| `fits` | does the building's `bbox_outer` fit the sheet at this scale, after the margins, the `dims auto` bands, the bottom chrome band **and the margin-table row `schedule rooms` / `legend` add below it**? `false` is the [`W_SCALE_OVERFLOW`](error-codes.md#w_scale_overflow) condition — the drawing is still produced, and the page grows past the sheet rather than clip it |
+| `fits` | does the building's `bbox_outer` fit the sheet at this scale, after the margins the page keeps around it — each grown where the `dims auto` chains or the axis bubbles stand further out, the bottom one to hold the chrome band **and the margin-table row `schedule rooms` / `legend` add below it**? `false` is the [`W_SCALE_OVERFLOW`](error-codes.md#w_scale_overflow) condition — the drawing is still produced, and the page grows past the sheet rather than clip it |
 | `drawing_fits` | the same question about **everything the plan draws** — the building plus the `outdoor` ground, `fence`, `site … boundary` and `roof` eaves that `bbox_outer` does not contain. **Present only when it is `false`**, so an existing summary is unchanged; absent means the whole drawing fits. `false` with `fits: true` is the [`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow) condition |
 
 `fits` is a question about the **sheet**, not only about the building: a plan whose walls
@@ -244,8 +244,12 @@ its A4. `drawing_fits` is that residual: the same rule on the extent of everythi
 hand-written `dim` lines and numbers included, except that the `dims auto` band is reserved
 only where the drawing does not already hold it (the chains stand off the building, so on
 ground drawn past a facade the band lies inside the drawing).
-Neither is a claim that the page **grew**: both are measured against the area the sheet
-reserves, and a marginal overrun eats the reserved margin and comes out exactly paper-sized.
+Neither is a claim that the page **grew**: both are decided without laying the page out,
+against the margins the layout will keep, so where that model is exact a `false` comes with a
+page grown by the overrun, and where it is not (the `dims auto` band reserved along a curved
+facade, or on a top or right one with no opening, that no chain runs along; the deepest
+storey's margin tables reserved on every storey) the overrun it reports is larger than the
+growth, or is reported on a page that came out paper-sized.
 The page that was actually emitted is `scene.sheet.page`.
 
 The whole `sheet` key is **absent** for a plan with no `paper`, so an existing summary is
