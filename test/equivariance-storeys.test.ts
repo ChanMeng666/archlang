@@ -172,9 +172,10 @@ describe("the per-storey oracle's own construction", () => {
     // fixture's own 1000 mm eaves lie inside its 1368.75 mm `dims auto` band (18.25 mm at 1:75)
     // and fit, so they are taken past the band here, to 2000.
     const authored = named("fixture:storeys-eaves-overflow.arch");
-    const ROOF = "roof overhang 1000";
-    expect(authored.src.split(ROOF)).toHaveLength(2);
-    const c = { ...authored, src: authored.src.replace(ROOF, "roof overhang 2000") };
+    // The statement, not the header comment that quotes it.
+    const ROOF = /^([ \t]*)roof overhang 1000\b/m;
+    expect(authored.src.match(new RegExp(ROOF.source, "gm"))).toHaveLength(1);
+    const c = { ...authored, src: authored.src.replace(ROOF, "$1roof overhang 2000") };
     const roofs = parse(c.src)
       .plan!.body.flatMap((l) => (l.kind === "level" ? l.body.filter((x) => x.kind === "roof") : []))
       .map((r) => r.span!);
