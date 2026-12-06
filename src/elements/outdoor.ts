@@ -195,10 +195,13 @@ export function groundTintUnder(theme: Theme, material: string): string | undefi
 }
 
 /**
- * Is `node` an `outdoor` surface's own pattern on the plan? `render` always draws that hatch over
- * the surface's tint (see "Tint UNDER hatch" above), on the `floor` pass and the kind's CAD layer,
- * so a backend with no pattern fills (the PDF) leaves its fill out and the tint shows, rather than
- * covering it with a flat poché base. A legend swatch is not one: it sits on the `annotations` pass.
+ * Is `node` an `outdoor` surface's own pattern on the plan? The built-in `render` always draws that
+ * hatch over the surface's tint (see "Tint UNDER hatch" above), on the `floor` pass and the kind's
+ * CAD layer, so a backend with no pattern fills (the PDF) leaves its fill out and the tint shows,
+ * rather than covering it with a flat poché base. Read off the node's shape, not its author: an
+ * extension element that draws a ground material on a ground layer on the `floor` pass is taken for
+ * one too, so it must paint its own tint under it. A legend swatch is not one (the `annotations`
+ * pass), nor a room's `floor paving` (no ground CAD layer).
  */
 export function isGroundSurfacePattern(node: SceneNode): boolean {
   const { prim } = node;

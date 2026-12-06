@@ -758,6 +758,10 @@ describe("PDF export", () => {
       const room = `  room id=a at (0,0) size 8000x5000 label "A"`;
       const cases: [string, string | undefined][] = [
         [`${room} floor tile`, undefined],
+        // A room's `floor paving` / `floor deck` share a ground's pattern but are no ground surface
+        // (`isGroundSurfacePattern`): they keep the poché fill an `outdoor paving` / `deck` dropped.
+        [`${room} floor paving`, undefined],
+        [`${room} floor deck`, undefined],
         // No wash outside `rendered`: a `timber` room stays a poché-filled pattern, as on `main`,
         // never a room with nothing on it.
         ...FLOOR_PATTERNS.map((w): [string, string] => [`${room} floor ${w}`, ""]),
