@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: SR7.76: the island's hob plate stands HOB_LANDING_MM from the island's end (examples/hillside-villa.arch's L1 SVG moved; describe/lint/steps unchanged), measured on fix/sr7.76-island-hob 834b12c1
+ * Taken: SR7.74 on fix/sr7.74-dim-line-overlap (base f41f4be1): W_ANNOTATION_OVERLAP also reads a dims auto chain's dimension line; only lint() moves, on the plans that gain a report
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -53,7 +53,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/courtyard-family.arch",
-    "e92f8a196364586277eec9ddc5ecc7d96bc95e4a30cd6d72308336dc99161832",
+    "199f290a0f222aeaa71bd1b61b4b7bbced970c3c4eb4d54ae21ac92ee24d5fa6",
     9450,
   ],
   [
@@ -73,7 +73,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "64ba8e8a490d89481017876ed849f2098c346532729cdfe4ce4bd20187dba950",
+    "1268c17fb339b917bd405e812d4dbeb88242161cf87b1fa3449615861a69ff03",
     3948,
   ],
   [
@@ -1463,7 +1463,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/1-apartment.arch",
-    "3587c28acc6377807e17d156265d661b013e6756ba7f7a4594e2e622e2ac9029",
+    "4f914b65e08ea6c6a49d423a15b3e7e3af84d5dfd17320c81459672b4cbab152",
     849,
   ],
   [
@@ -1473,7 +1473,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/1-apartment.arch",
-    "2894f7694e5151334ff160dd2518f544768127be4506b86fe96b64e3ca4ff74f",
+    "9cc191a39dc545109ba78055fad9c74f97b14dbf798c04b31a85c319ed5a81bc",
     1518,
   ],
   [
@@ -1503,7 +1503,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/1-apartment.arch",
-    "108ff3b2445fb2af9192fee4a9370b51c20096ef7849e7478d9436e31625e1b9",
+    "4f05280e48ef302c794f29349563ac728003aad5f27992adedfa358cf9181577",
     2261,
   ],
   [
@@ -1563,7 +1563,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/1-apartment.arch",
-    "577133df31f8b823c2fec2599ec5c2ed01ae55ed00d47b7dc3245876a4801f91",
+    "55ee08b697635257bc06bec0b32dda33060017706f7c4f6511ca585615951889",
     1901,
   ],
   [
@@ -1593,7 +1593,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/1-apartment.arch",
-    "1e7eb12e1e626e17f8c3d844a5a29bbb11e9387910c2ed89c18df6eea47e8770",
+    "a75eab17e7aa275c1f072c8d92b1e5e4d5e6f3d56f6b935a6f2b9b27d7d82189",
     1717,
   ],
   [
@@ -1653,7 +1653,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/1-apartment.arch",
-    "b06657b8d517efb1687320681af4d3f160a734fe60742731cae2d4b86099620d",
+    "ad7b0a231ba908632ad1bff138d7e7405a3b2f68534b614a1e50924ba0c799a9",
     1890,
   ],
   [
