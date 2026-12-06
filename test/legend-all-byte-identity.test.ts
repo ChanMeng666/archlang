@@ -83,7 +83,7 @@ const TWINS: [string, string][] = [
 ];
 
 /** Measured at `9db74100`: the shipped plans that write no `legend` (47), one `name digest` line each. */
-const REST = "01f51cc80405c99175d6048a63ade848a6c365787b2ca0e490eb42a7df4e7a67"; // SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 5e7ba90b); review of #1152: riverside-house, one of the plans that write no `legend`: two stools on the hob-free half of the island (was e4c0712f); riverside-house (SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in) and garden-cottage (SR7.73), two of the plans that write no `legend` (was 66c0ecdd)
+const REST = "3fc2e601c44d51eb74a1aeae2b66fa5bf1cbab262d26d78dbecba693927ed550"; // SR7.1a: riverside-house, courtyard-home and row-houses (no `legend`) go to `dims auto` (was 01f51cc8); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 5e7ba90b); review of #1152: riverside-house, one of the plans that write no `legend`: two stools on the hob-free half of the island (was e4c0712f); riverside-house (SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in) and garden-cottage (SR7.73), two of the plans that write no `legend` (was 66c0ecdd)
 
 suite("`legend all` byte-identity (SR7.34)", () => {
   it("the twins are exactly the shipped plans that write one plain `legend`", () => {

@@ -8,6 +8,7 @@ plan "Riverside House" {
   grid 50
   paper A3 portrait
   scale 1:100
+  dims auto walls
   north up
   schedule rooms
 
@@ -19,7 +20,7 @@ plan "Riverside House" {
 
   # Two cuts: north-south through the double-height living room, east-west through the stair.
   section A (2400,-1500)->(2400,10600) look east
-  section B (-1500,2400)->(15500,2400) look north
+  section B (-2500,2400)->(16500,2400) look north
 
   # =====================================================================================
   # GROUND FLOOR: hall and stair, study, shower room, cloaks, utility on the street
@@ -56,18 +57,6 @@ plan "Riverside House" {
     door id=d_side on r_utility.top at 1400 from start width 900 swing outward
     door id=d_living_terrace glazed_sliding on r_living.bottom at 2400 from start width 3600
     door id=d_dining_terrace glazed_sliding on r_kitchen.bottom at 3100 from start width 3000
-
-    # ---- dimensions, hand-placed on the building. `dims auto overall` and `walls` would draw
-    # clean here, but `rooms` prints one figure over one terrace chair and `all` prints that one
-    # and one over the car, so the plan keeps hand-written dims until the chains keep clear of them.
-    # Overall length (north, in the front garden) and depth (west), outer face to outer face.
-    dim (14550,-150)->(-150,-150) offset 900
-    dim (-150,-150)->(-150,8150) offset 900
-    # A chain along the river facade: every jamb of the south openings, read on the terrace.
-    let SOUTH = [-150, 600, 4200, 4600, 5600, 7600, 10600, 12300, 13500, 14550]
-    for i in 0..9 {
-      dim (SOUTH[i],8150)->(SOUTH[i + 1],8150) offset 500
-    }
 
     # ---- windows ----
     window tilt_turn on r_study.top width 1600
@@ -202,10 +191,6 @@ plan "Riverside House" {
     void id=v_living at (150,3900) size 4200x3950 rail top
 
     roof overhang 600
-
-    # Overall length and depth of this storey, outer face to outer face.
-    dim (14550,-150)->(-150,-150) offset 900
-    dim (-150,-150)->(-150,8150) offset 900
 
     # ---- doors ----
     door id=d_read between r_landing and r_read at 2800 from r_read.left width 800 swing into r_read

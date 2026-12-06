@@ -13,6 +13,7 @@ plan "Courtyard Home" {
   grid 50
   paper A3 portrait
   scale 1:100
+  dims auto walls
   north up
   schedule rooms
 
@@ -94,17 +95,6 @@ plan "Courtyard Home" {
     door id=d_court_g glazed_sliding at (4500,5900) width 1600 wall exterior
     door id=d_court_k glazed_sliding at (11000,6700) width 1400 wall exterior
     door id=d_court_l bifold at (7500,4000) width 1800 wall exterior swing into r_living
-
-    # =====================================================================================
-    # DIMENSIONS: hand-placed on the building only (overall length, overall depth, and a chain
-    # of jambs along the street facade).
-    # =====================================================================================
-    dim (15650,-150)->(-150,-150) offset 1700
-    dim (-150,-150)->(-150,12650) offset 700
-    let NORTH = [-150, 600, 1200, 2650, 3650, 6050, 7450, 10400, 11600, 13000]
-    for i in 0..9 {
-      dim (NORTH[i + 1],-150)->(NORTH[i],-150) offset 700
-    }
 
     # =====================================================================================
     # WINDOWS: casement, fixed, tilt, tilt-turn and sliding
@@ -241,12 +231,12 @@ plan "Courtyard Home" {
 
     # ---- the terrace ----
     furniture pergola at (15800,12900) size 2900x2900
-    furniture id=t_out outdoor_table at (9200,13700) size 1600x900
-    furniture outdoor_chair at (9400,13100) size 500x500 facing t_out
-    furniture outdoor_chair at (10100,13100) size 500x500 facing t_out
-    furniture outdoor_chair at (9400,14700) size 500x500 facing t_out
-    furniture outdoor_chair at (10100,14700) size 500x500 facing t_out
-    furniture umbrella at (6000,13000) size 2000x2000
+    furniture id=t_out outdoor_table at (9200,14000) size 1600x900
+    furniture outdoor_chair at (9400,13400) size 500x500 facing t_out
+    furniture outdoor_chair at (10100,13400) size 500x500 facing t_out
+    furniture outdoor_chair at (9400,15000) size 500x500 facing t_out
+    furniture outdoor_chair at (10100,15000) size 500x500 facing t_out
+    furniture umbrella at (6000,13300) size 2000x2000
 
     # ---- the play garden ----
     furniture trampoline at (-2800,13300) size 3000x3000

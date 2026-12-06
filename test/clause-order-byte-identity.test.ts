@@ -301,8 +301,8 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/city-apartment.arch",
   ],
   [
-    "2dc4b6acc251a4012c8f340d72a39235d104fbe7704bbc9a36f709b77f3b1cd6", // SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
-    "7f35ef8669659f90776d5b6ca9ae1625cefd6f06defaa464440b9a07edb4a4c5",
+    "d2b6667dc47ec7589a31de5504c75ea835338131b6e6b58adaadfd56c29a8e61", // SR7.1a: `dims auto walls` replaces the hand dims; the terrace table set and umbrella move 300 mm south (was 2dc4b6ac); SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
+    "5f593d5752f26ada137940d29afb2bbf390c3b9b4abab302895856b9ac99fbee", // SR7.1a: `dims auto walls` replaces the hand dims; the terrace table set and umbrella move 300 mm south (was 7f35ef86)
     "examples/showcase/courtyard-home.arch",
   ],
   [
@@ -413,15 +413,15 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/renovation.arch",
   ],
   [
-    "5d158a8da51261ed9cc5e5f6dd701b9ca9207f62eda226e1c2ce0394174b5c30", // SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 2b4d62bf); review of #1152: two stools on the hob-free half of the island (were three, one across from the hob); dims comment made exact (was 0e97ba07); SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in, its wall hob and hood gone; dims comment corrected (was de50df0b); SR7.2: upper storey drops the lot line and its frame (was d06a82fd); SR7.37 (was 739d0f70; label mask); SR2: new showcase file, measured on this tree
-    "83ab4e10ebae2ad5ad291092cf20aa610ab3d4a2703145fa055597648b7d992e", // review of #1152: two stools on the hob-free half of the island (were three, one across from the hob); dims comment made exact (was a183eaa1); SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in, its wall hob and hood gone; dims comment corrected (was d0bc742d)
+    "408c1894ad80d930299e7ed4673d07897cb7fb626a08689177fb33711cb35aa0", // SR7.1a: `dims auto walls` replaces the hand dims; section B lengthened to x -2500..16500 (was 5d158a8d); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 2b4d62bf); review of #1152: two stools on the hob-free half of the island (were three, one across from the hob); dims comment made exact (was 0e97ba07); SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in, its wall hob and hood gone; dims comment corrected (was de50df0b); SR7.2: upper storey drops the lot line and its frame (was d06a82fd); SR7.37 (was 739d0f70; label mask); SR2: new showcase file, measured on this tree
+    "6bfdf77a08ed5347b7a00ccb158c1bd1ff6de0e3abe21a07a5a070cc8597c9ae", // SR7.1a: `dims auto walls` replaces the hand dims; section B lengthened to x -2500..16500 (was 83ab4e10); review of #1152: two stools on the hob-free half of the island (were three, one across from the hob); dims comment made exact (was a183eaa1); SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in, its wall hob and hood gone; dims comment corrected (was d0bc742d)
     "examples/showcase/riverside-house.arch",
   ],
   [
     // SR7.8 (was 24041f74 on main): example source edited, separate chairs drawn twice round dining_table (W_SEAT_DRAWN_TWICE, SR7.8): the four chairs round each ground-floor dining_table removed; the old source gives 24041f74 with the rule out of LINT_RULES and 105cf44f with it
-    "002760ccfb3b6cbd4b4686dad673e8af26c0db69556451b9d1dc83467360db00", // SR7.2: upper storey drops the lot line and its frame (was f605e64f); SR7.37 (was c02d25fe; label mask); SR2: new showcase file, measured on this tree
+    "be73bb4f03c380d97226f3b92248dbeb4cd48ff3053e93263176afb4652db659", // SR7.1a: `dims auto all` replaces the hand dims; the front-garden bicycle moves 100 mm nearer the street (was 002760cc); SR7.2: upper storey drops the lot line and its frame (was f605e64f); SR7.37 (was c02d25fe; label mask); SR2: new showcase file, measured on this tree
     // SR7.8 (was 500d2c61): the same source edit, four `furniture chair` statements removed from `ground`
-    "85b4cac579d4cb91a4a76e77b442a7769c3eae19c4a6a81c804dfacdb52530a5",
+    "7794e0ccbe89a01845978b03b911fb2af66f5422b3ae1229ba26e03f6049af25", // SR7.1a: `dims auto all` replaces the hand dims; the front-garden bicycle moves 100 mm nearer the street (was 85b4cac5)
     "examples/showcase/row-houses.arch",
   ],
   [
