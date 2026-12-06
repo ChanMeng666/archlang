@@ -12,7 +12,7 @@
  * Then the read-back (`e2e/dxf_readback.py`): every page of every example, showcase plan and case, and
  * a kilometre-scale plan, as a strict CAD reader takes it (an audit with nothing to fix, valid layer
  * lineweights, `$LWDISPLAY`, layer 0 and every layer declared, pattern HATCH with their definition
- * lines and their own 370). It proves it can fail too: each of those faults, planted on one page, has
+ * lines and their own 370, none drawing more short lines than `MAX_HATCH_SEGMENTS`). It proves it can fail too: each of those faults, planted on one page, has
  * to be refused with its own message. Locally, with PyMuPDF installed (`e2e/requirements-render.txt`;
  * never in CI, its AGPL licence is not cleared), each page is also drawn by ezdxf at absolute
  * lineweights at the plan's scale into an HTML report beside the compiler's SVG (`--report <dir>`,
@@ -34,6 +34,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compile, describe, SHEET_MM, type Scene, toDxf } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
+import { type DxfPatternLine, hatchSegments, MAX_HATCH_SEGMENTS } from "../src/export/dxf-patterns.js";
+import type { Point } from "../src/ast.js";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
 import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
 import { DOOR_KINDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
@@ -85,6 +87,8 @@ interface Page {
   scale_from: string;
   /** The modelling range (`MODEL_RANGE_MM`): the one reason a pattern HATCH may go without its lines. */
   model_range: number;
+  /** The most short lines one pattern HATCH may draw (`MAX_HATCH_SEGMENTS`, the writer's own bound). */
+  max_hatch_segments: number;
   /** The patterns this page is expected to write by name alone (the kilometre-scale plan's only). */
   name_only?: string[];
 }
@@ -203,6 +207,55 @@ function dropGroup(lines: readonly string[], at: number, code: string): string[]
   return [...lines.slice(0, g.line), ...lines.slice(g.line + 2)];
 }
 
+/**
+ * The file with the pattern HATCH at `at` made `by` times denser: its scale (41) and every length of
+ * its definition lines (43/44/45/46/49) divided by `by`, as a writer that skipped the density bound
+ * would write a big room's hatch.
+ */
+function denser(lines: readonly string[], at: number, by: number): string[] {
+  const out = [...lines];
+  for (let i = at + 2; i < nextEntity(lines, at); i += 2)
+    if (["41", "43", "44", "45", "46", "49"].includes(lines[i]!)) out[i + 1] = String(Number(lines[i + 1]) / by);
+  return out;
+}
+
+/**
+ * The short lines the pattern HATCH at `at` draws, read from the file: its definition lines (53, 45/46,
+ * 49) and its boundary's vertices (10/20 after the path count 91, up to 75), counted the writer's way
+ * (`hatchSegments`). Used only to plant a hatch just past the bound and just within it.
+ */
+function hatchCountAt(lines: readonly string[], at: number): number {
+  const defs: DxfPatternLine[] = [];
+  const loop: Point[] = [];
+  let paths = false;
+  for (let i = at + 2; i < nextEntity(lines, at); i += 2) {
+    const [c, v] = [lines[i]!, Number(lines[i + 1])];
+    if (c === "91") paths = true;
+    else if (c === "75") paths = false;
+    else if (paths && c === "10") loop.push({ x: v, y: Number.NaN });
+    else if (paths && c === "20") loop.at(-1)!.y = v;
+    else if (c === "53") defs.push({ angle: v, base: [0, 0], offset: [0, 0], dashes: [] });
+    else if (c === "45" && defs.length) defs.at(-1)!.offset = [v, 0];
+    else if (c === "46" && defs.length) defs.at(-1)!.offset = [defs.at(-1)!.offset[0], v];
+    else if (c === "49" && defs.length) defs.at(-1)!.dashes = [...defs.at(-1)!.dashes, v];
+  }
+  return hatchSegments(defs, [loop]);
+}
+
+/** The HATCH at `at` made denser until it draws `want` short lines, to within 0.5 %. */
+function denserTo(lines: readonly string[], at: number, want: number): string[] {
+  let [lo, hi] = [1, 2];
+  while (hatchCountAt(denser(lines, at, hi), at) < want) [lo, hi] = [hi, hi * 2];
+  for (let i = 0; i < 60; i++) {
+    const mid = Math.sqrt(lo * hi);
+    const n = hatchCountAt(denser(lines, at, mid), at);
+    if (Math.abs(n / want - 1) < 0.005) return denser(lines, at, mid);
+    if (n < want) lo = mid;
+    else hi = mid;
+  }
+  throw new Error(`no density of the hatch at ${at} draws ${want} short lines`);
+}
+
 /** The file with header variable `name` set to `value`. */
 function setHeader(lines: readonly string[], name: string, value: string): string[] {
   for (let i = 0; i + 3 < lines.length; i += 2) {
@@ -278,7 +331,15 @@ function main(): number {
       if (!dxf) writeFileSync(file, toDxf(scene));
       const svgFile = join(report, `${slug}.svg`);
       writeFileSync(svgFile, svg);
-      const page = { name, slug, dxf: file, svg: svgFile, ...drawnAt(facts, scene), model_range: MODEL_RANGE_MM };
+      const page = {
+        name,
+        slug,
+        dxf: file,
+        svg: svgFile,
+        ...drawnAt(facts, scene),
+        model_range: MODEL_RANGE_MM,
+        max_hatch_segments: MAX_HATCH_SEGMENTS,
+      };
       pages.push(nameOnly ? { ...page, name_only: nameOnly } : page);
     };
     const add = (name: string, scene: Scene, facts: Pick<Facts, "doors" | "windows" | "furniture">): void => {
@@ -422,6 +483,9 @@ function main(): number {
       // A scale past the range written into the file is no licence to go by name alone.
       ["bare-hatch-huge-scale", setGroup(bare.text, hatchAt, "41", String(MODEL_RANGE_MM)), "have no definition lines"],
       ["unweighted-hatch", dropGroup(targetLines, hatchAt, "370"), "have no lineweight (370) of their own"],
+      // Its pattern made finer until it draws 5 % more short lines than the bound, so a check that
+      // compared against another number fails.
+      ["dense-hatch", denserTo(targetLines, hatchAt, MAX_HATCH_SEGMENTS * 1.05), "draw more than"],
       [
         "undeclared-layer",
         setGroup(targetLines, lineAt, "8", "NO-SUCH-LAYER"),
@@ -440,6 +504,24 @@ function main(): number {
         !plant(`read-back-${label}`, runReadback, { ...target, dxf: plantFile(`read-back-${label}`, text) }, expected)
       )
         return 1;
+    // And 5 % within the bound the same hatch passes: the bound is the writer's, not a looser one.
+    const within = {
+      ...target,
+      dxf: plantFile("read-back-dense-within", denserTo(targetLines, hatchAt, MAX_HATCH_SEGMENTS * 0.95)),
+    };
+    const withinList = join(dir, "plant-read-back-dense-within.json");
+    writeFileSync(withinList, JSON.stringify([within]));
+    // It must be read and pass outright: exit 0 and the densest-hatch line for this page, not merely
+    // no refusal (a crash prints none).
+    const withinRun = readback("check", withinList);
+    const read = withinRun.stdout.split("\n").some((l) => l.startsWith(`densest pattern HATCH: ${target.name},`));
+    if (withinRun.status !== 0 || !read) {
+      console.error(
+        `FAIL check:dxf: a hatch 5 % within the bound did not pass the read-back:\n${withinRun.stdout}${withinRun.stderr}`,
+      );
+      return 1;
+    }
+    refusals.push("plant read-back-dense-within passed: a hatch at 95 % of the bound is not refused");
     const pageList = join(dir, "pages.json");
     writeFileSync(pageList, JSON.stringify(pages));
     const back = readback("check", pageList, report);

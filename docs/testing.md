@@ -34,14 +34,15 @@ hatch's scale and angle, would write a length past `MODEL_RANGE_MM`; anywhere el
 its scale says. It reads the tables from the file's own groups, because ezdxf adds a missing layer `0`
 on load. Before trusting a green it plants each failure it looks for (an audit fix, in the file and in
 the flat file; a layer with no 370; a pattern HATCH with no definition lines, also with a scale past the
-range; a pattern HATCH with no 370 of its own; an entity on an undeclared layer; no layer `0`;
-`$LWDISPLAY` 0; a lost and a moved INSERT), and each must be refused with its own message.
+range; a pattern HATCH with no 370 of its own; a pattern HATCH a thousand times too fine; an entity on
+an undeclared layer; no layer `0`; `$LWDISPLAY` 0; a lost and a moved INSERT), and each must be refused
+with its own message.
 
-It also lists, as information and never as a failure, each page's largest pattern HATCH by estimated
-segments (the lines of each family across the boundary times the dash elements, dashes and gaps, along
-each), and every page past 20,000. That figure is a rough flag, not a measured limit. It rests on one
-observation: riverside-house L1, with an AR-RSHKE floor hatch of about 24,000 by this count, showed
-"Design is empty" in Autodesk Viewer, and displayed when that hatch was scaled ×2.
+No pattern HATCH may draw more than `MAX_HATCH_SEGMENTS` short lines (`src/export/dxf-patterns.ts`),
+counted the writer's way from the file: the lines of each family across the boundary times the dashes
+and dots along each (gaps draw nothing). The bound is half the density at which Autodesk Viewer was
+seen to leave a hatch out; the writer scales a denser hatch by the smallest whole number that brings it
+within. The read-back names each page's densest pattern HATCH.
 
 **The render is local only.** With PyMuPDF and Pillow installed (`e2e/requirements-render.txt`), each
 page is drawn by ezdxf's drawing add-on, lineweights absolute, at the plan's scale (`describe()`'s
