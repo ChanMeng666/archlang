@@ -415,6 +415,42 @@ suite("furnish — smaller placement rules", () => {
     expect(r.unresolved[0]!.reason).toContain("no wall");
     expect(r.unresolved[0]!.reason).not.toContain("clears its walls");
   });
+
+  it("an unnamed wall is given as a reason only for a kitchen's run (card SR4b.4)", () => {
+    // The room's own wall has no `id=`; the hall's wall carries the doors.
+    const plan = (use: string, w: number, h: number): string => `plan "Unnamed" {
+  units mm
+  wall exterior thickness 200 { (0,0) (${w},0) (${w},${h}) (0,${h}) close }
+  room id=r at (0,0) size ${w}x${h} label "R" uses ${use}
+  wall id=hw exterior thickness 200 { (0,0) (-1200,0) (-1200,-2400) (${w + 1200},-2400) (${w + 1200},0) (${w},0) }
+  door id=d on hw at ${1200 + w / 2} width 800 swing in
+  room id=h at (-1200,-2400) size ${w + 2400}x2400 label "Hall"
+  door id=e on hw at ${3600 + (w + 2400) / 2} width 900 swing out
+}
+`;
+    const reasonOf = (src: string): string => {
+      expect(errorsOf(src)).toEqual([]);
+      const r = finish(src, { only: "furnish" });
+      expect(r.source).toBe(src);
+      return r.unresolved.find((u) => u.room === "r")!.reason;
+    };
+    // A wet room takes its pieces in the anchored form on an unnamed wall (a 1.2 x 2.4 m WC is
+    // furnished so), so naming the wall would not help a WC too small for its pan.
+    expect(finish(plan("wc", 1200, 2400), { only: "furnish" }).changes.filter((c) => c.room === "r")).toHaveLength(2);
+    expect(reasonOf(plan("wc", 900, 1000))).toBe(
+      'no position for the required `wc` in "r" clears its walls, its doors and the pieces before it — the room was left empty',
+    );
+    // A kitchen's run is written `against wall … offset` alone: unnamed, a 3.0 x 2.6 m kitchen
+    // stays empty, and the note says why.
+    expect(reasonOf(plan("kitchen", 3000, 2600))).toBe(
+      'no position for the required `kitchen_sink` in "r" clears its walls, its doors and the pieces before it, and no wall behind it has an `id=` of its own for `against wall` to name: the kitchen run stands its pieces side by side, which only `against wall … offset` can write — the room was left empty',
+    );
+    // ...and the reason is the true one: the same kitchen with its wall named takes its run.
+    const named = finish(plan("kitchen", 3000, 2600).replace("wall exterior", "wall id=w exterior"), {
+      only: "furnish",
+    });
+    expect(named.changes.filter((c) => c.room === "r").map((c) => c.text.split(" ")[1])).toContain("stove");
+  });
 });
 
 /**

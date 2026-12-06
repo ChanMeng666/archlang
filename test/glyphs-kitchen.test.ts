@@ -576,6 +576,19 @@ describe("glyphs-kitchen — the aspect branches", () => {
     expect(plateOf({ x: 0, y: 0, w: 6000, h: 1200 }).from).toBeCloseTo(6000 * 0.06, 9);
     // 900 x 450: a plate 306 long leaves 594, too little for two landings.
     expect(plateOf({ x: 0, y: 0, w: 900, h: 450 }).from).toBeCloseTo(900 * 0.06, 9);
+    // Card SR7.76b: the landing is taken only when STRICTLY more than it stays beyond the plate.
+    // At these footprints the far side would keep exactly HOB_LANDING_MM (`w - pw - end` is 305 to
+    // the last bit, in the drawer's own operation order), so `>=` would take the landing and centre
+    // the plate exactly, dropping the end the symbol says the hob is at. They keep the 6% gap.
+    for (const [w, h] of [
+      [748, 200],
+      [817, 300],
+      [886, 400],
+    ] as const) {
+      const { from, to } = plateOf({ x: 0, y: 0, w, h });
+      expect(from, `${w}x${h} end`).toBeCloseTo(w * 0.06, 9);
+      expect(to - from, `${w}x${h} off-centre`).toBeGreaterThan(HOB_LANDING_MM);
+    }
     expect(HOB_LANDING_MM).toBe(DEFAULT_RULESET.hobLandingMm);
   });
 

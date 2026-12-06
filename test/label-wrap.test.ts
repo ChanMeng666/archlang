@@ -40,6 +40,7 @@ import { extractArchBlocks } from "../src/markdown.js";
 import type { RenderSizes, Scene, SceneNode, ScenePrim } from "../src/scene.js";
 import { textExtent, textLines } from "../src/text-layout.js";
 import { toDxf } from "../src/export/dxf.js";
+import { dxfEntities } from "./helpers/dxf.js";
 import { NULL_WORLD, type World } from "../src/world.js";
 import { floorAt, runs } from "./setup/fast-check.js";
 
@@ -617,11 +618,12 @@ describe("the backends agree on a wrapped name", () => {
     const { scene, tspans } = drawn();
     expect(tspans).toHaveLength(2);
     const dxf = toDxf(scene!);
-    const texts = [
-      ...dxf.matchAll(
-        /\n0\nTEXT\n8\n[^\n]*\n(?:6\n[^\n]*\n)?10\n([^\n]+)\n20\n([^\n]+)\n40\n[^\n]+\n1\n([^\n]*)(?=\n)/g,
-      ),
-    ].map((m) => ({ value: m[3]!, x: Number(m[1]), y: -Number(m[2]) }));
+    const texts = [...dxfEntities(dxf, "BLOCKS"), ...dxfEntities(dxf)]
+      .filter((e) => e.type === "TEXT")
+      .map((e) => {
+        const g = (c: number): string => e.body.find(([k]) => k === c)![1];
+        return { value: g(1), x: Number(g(10)), y: -Number(g(20)) };
+      });
     for (const l of tspans) expect(texts).toContainEqual(l);
     expect(texts.some((t) => t.value === "Bedroom 3")).toBe(false);
   });

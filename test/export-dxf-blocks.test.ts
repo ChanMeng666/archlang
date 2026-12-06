@@ -11,6 +11,7 @@ import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
 import { DOOR_KINDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
 import { everyWord } from "./tables/sheet-text-plans.js";
 import { MAX_RUN_TREADS, TREAD_GOING_MM } from "../src/elements/vertical-glyphs.js";
+import { type DxfPair, dxfEntities, dxfPairs, dxfSection, dxfTableRows, groupOf } from "./helpers/dxf.js";
 
 /**
  * Backlog U.13: doors, windows and catalogued furniture are a `BLOCK` with one `INSERT` each, and
@@ -20,11 +21,12 @@ import { MAX_RUN_TREADS, TREAD_GOING_MM } from "../src/elements/vertical-glyphs.
  * everywhere, and holds what the file must look like.
  */
 
-type Pair = [number, string];
+/** An entity of a section: its handle and owner left out (`test/helpers/dxf.ts`), so a block's
+ *  entities and the flat file's compare by what they draw. */
 interface Ent {
   type: string;
   layer: string;
-  pairs: Pair[];
+  pairs: DxfPair[];
 }
 interface Block {
   name: string;
@@ -33,40 +35,33 @@ interface Block {
   ents: Ent[];
 }
 
-function pairs(dxf: string): Pair[] {
-  const l = dxf.split("\n");
-  const out: Pair[] = [];
-  for (let i = 0; i + 1 < l.length; i += 2) out.push([Number(l[i]), l[i + 1]!]);
-  return out;
-}
+const entities = (dxf: string, section: string): Ent[] =>
+  dxfEntities(dxf, section).map(({ type, layer, body }) => ({ type, layer, pairs: body }));
 
-/** The pairs of one section. */
-function section(p: readonly Pair[], name: string): Pair[] {
-  const at = p.findIndex(([c, v], i) => c === 2 && v === name && p[i - 1]?.[1] === "SECTION");
-  if (at < 0) return [];
-  const end = p.findIndex(([c, v], i) => i > at && c === 0 && v === "ENDSEC");
-  return p.slice(at + 1, end);
-}
+/** The rows of a table, by their names (group 2). */
+const rowNames = (dxf: string, table: string): string[] => dxfTableRows(dxf, table).map((r) => groupOf(r, 2)!);
 
-function entities(p: readonly Pair[]): Ent[] {
-  const out: Ent[] = [];
-  let cur: Ent | undefined;
-  for (const [c, v] of p) {
-    if (c === 0) {
-      cur = { type: v, layer: "", pairs: [] };
-      out.push(cur);
-    } else if (cur) {
-      if (c === 8 && cur.layer === "") cur.layer = v;
-      else cur.pairs.push([c, v]);
-    }
-  }
-  return out;
+/** The two blocks every AutoCAD 2000 file defines, which hold nothing. */
+const RESERVED_BLOCKS = ["*Model_Space", "*Paper_Space"];
+
+/**
+ * A file that groups nothing: its BLOCKS section and BLOCK_RECORD table hold only the two reserved
+ * blocks (empty), its DIMSTYLE table only the format's `Standard`, and no entity is an INSERT or a
+ * DIMENSION.
+ */
+function expectNothingGrouped(dxf: string): void {
+  expect([...blocks(dxf).keys()]).toEqual(RESERVED_BLOCKS);
+  for (const b of blocks(dxf).values()) expect(b.ents).toEqual([]);
+  expect(rowNames(dxf, "BLOCK_RECORD")).toEqual(RESERVED_BLOCKS);
+  expect(rowNames(dxf, "DIMSTYLE")).toEqual(["Standard"]);
+  expect(ents(dxf).filter((e) => e.type === "INSERT" || e.type === "DIMENSION")).toEqual([]);
+  for (const word of ["$DIMSTYLE", "$DIMTXT"]) expect(dxf).not.toContain(word);
 }
 
 function blocks(dxf: string): Map<string, Block> {
   const out = new Map<string, Block>();
   let cur: Block | undefined;
-  for (const e of entities(section(pairs(dxf), "BLOCKS"))) {
+  for (const e of entities(dxf, "BLOCKS")) {
     if (e.type === "BLOCK") {
       const name = e.pairs.find(([c]) => c === 2)![1];
       const flags = Number(e.pairs.find(([c]) => c === 70)![1]);
@@ -78,7 +73,7 @@ function blocks(dxf: string): Map<string, Block> {
   return out;
 }
 
-const ents = (dxf: string): Ent[] => entities(section(pairs(dxf), "ENTITIES"));
+const ents = (dxf: string): Ent[] => entities(dxf, "ENTITIES");
 const num = (e: Ent, code: number): number => Number(e.pairs.find(([c]) => c === code)?.[1] ?? 0);
 const str = (e: Ent, code: number): string | undefined => e.pairs.find(([c]) => c === code)?.[1];
 const round = (n: number): number => Math.round(n * 100) / 100 + 0;
@@ -179,23 +174,22 @@ suite("the Scene is the Scene it was", () => {
 });
 
 suite("a Scene with no parts is the flat file", () => {
-  it("no BLOCKS, no BLOCK_RECORD, no DIMSTYLE, no INSERT", () => {
+  it("no block of ours, no INSERT, no DIMENSION, no ARCHLANG style", () => {
     const dxf = toDxf(flat(sceneOf(readFileSync("examples/studio.arch", "utf8"))));
-    for (const word of ["BLOCKS", "BLOCK_RECORD", "DIMSTYLE", "INSERT", "DIMENSION", "$DIMTXT"]) {
-      expect(dxf).not.toContain(word);
-    }
+    expectNothingGrouped(dxf);
+    for (const word of ["INSERT", "DIMENSION"]) expect(dxf).not.toContain(word);
   });
 
   it("nor has a plan with nothing to group any of it", () => {
     const dxf = dxfOf(plan(BOX));
     expect(dxf).toBe(toDxf(flat(sceneOf(plan(BOX)))));
-    expect(dxf).not.toContain("BLOCKS");
+    expectNothingGrouped(dxf);
   });
 
   it("the axonometric view has no parts and stays flat", () => {
     const c = compile(readFileSync("examples/studio.arch", "utf8"), { noCache: true, view: "iso" });
     expect(c.scene?.parts).toBeUndefined();
-    expect(toDxf(c.scene!)).not.toContain("BLOCKS");
+    expectNothingGrouped(toDxf(c.scene!));
   });
 });
 
@@ -254,10 +248,7 @@ suite("over the corpus", () => {
       expect(c.errors, path).toEqual([]);
       for (const scene of c.pages ? c.pages.map((p) => p.scene) : [c.scene!]) {
         const dxf = toDxf(scene);
-        const p = pairs(dxf);
-        const table = entities(section(p, "TABLES"))
-          .filter((e) => e.type === "LAYER")
-          .map((e) => str(e, 2)!);
+        const table = rowNames(dxf, "LAYER");
         const named = [...blocks(dxf).values()].flatMap((b) => [b.layer, ...b.ents.map((e) => e.layer)]);
         for (const l of [...named, ...ents(dxf).map((e) => e.layer)]) expect(table).toContain(l);
       }
@@ -299,7 +290,7 @@ suite("a block", () => {
   it("a cased opening stays flat: the card names doors, windows and furniture", () => {
     const dxf = dxfOf(plan(`${BOX}\n  opening id=o on e at 2000 width 900`));
     expect(inserts(dxf)).toEqual([]);
-    expect(dxf).not.toContain("BLOCKS");
+    expectNothingGrouped(dxf);
   });
 
   it("the same door on all four sides of a room is one block, turned", () => {
@@ -389,10 +380,7 @@ suite("a block", () => {
     for (const b of defs.values()) expect(b.ents.map((e) => e.type)).not.toContain("INSERT");
     const used = new Set(ents(dxf).flatMap((e) => (e.type === "INSERT" || e.type === "DIMENSION" ? [str(e, 2)!] : [])));
     expect(new Set([...defs.keys()].filter((n) => !n.endsWith("_Space")))).toEqual(used);
-    const records = entities(section(pairs(dxf), "TABLES"))
-      .filter((e) => e.type === "BLOCK_RECORD")
-      .map((e) => str(e, 2));
-    expect(records).toEqual([...defs.keys()]);
+    expect(rowNames(dxf, "BLOCK_RECORD")).toEqual([...defs.keys()]);
   });
 });
 
@@ -461,10 +449,14 @@ suite("a dimension", () => {
     for (const { scene } of pages) {
       const dxf = toDxf(scene);
       for (const d of dims(dxf)) if (str(d, 1)?.includes(",")) written++;
-      for (const [code, value] of pairs(dxf)) {
-        // Group 1 is text, 2, 3, 6, 7, 8 and 9 are names, 100 a subclass and 0 an entity type.
-        if ([0, 1, 2, 3, 4, 6, 7, 8, 9, 100].includes(code)) continue;
-        expect(value, `group ${code}`).toMatch(/^-?\d+(\.\d+)?$/);
+      // Every section the drawing writes numbers into; OBJECTS holds only the format's constants.
+      for (const name of ["HEADER", "CLASSES", "TABLES", "BLOCKS", "ENTITIES"]) {
+        for (const [code, value] of dxfSection(dxf, name)) {
+          // Group 1 is text, 2, 3, 6, 7, 8 and 9 are names, 100 a subclass and 0 an entity type;
+          // 5 and 105 are handles, 330, 340 and 390 handles of other objects, all hexadecimal.
+          if ([0, 1, 2, 3, 4, 6, 7, 8, 9, 100, 5, 105, 330, 340, 390].includes(code)) continue;
+          expect(value, `group ${code}`).toMatch(/^-?\d+(\.\d+)?$/);
+        }
       }
     }
     expect(written).toBeGreaterThan(0);
@@ -507,10 +499,11 @@ suite("a dimension", () => {
     const src = plan(`${W}\n  dim (0,0)->(4000,0)`);
     const scene = sceneOf(src);
     const dxf = toDxf(scene);
-    const row = entities(section(pairs(dxf), "TABLES")).find((e) => e.type === "DIMSTYLE")!;
-    expect(str(row, 2)).toBe("ARCHLANG");
+    // The format's `Standard` first, then ours.
+    expect(rowNames(dxf, "DIMSTYLE")).toEqual(["Standard", "ARCHLANG"]);
+    const row = { ...dxfTableRows(dxf, "DIMSTYLE")[1]!, layer: "" };
     expect(num(row, 142)).toBeCloseTo(scene.sizes.refDim * 0.012, 3);
-    const p = pairs(dxf);
+    const p = dxfPairs(dxf);
     const header = (name: string): string => p[p.findIndex(([c, v]) => c === 9 && v === name) + 1]![1];
     expect(header("$DIMSTYLE")).toBe("ARCHLANG");
     expect(Number(header("$DIMTXT"))).toBe(num(row, 140));
@@ -520,8 +513,10 @@ suite("a dimension", () => {
 
   it("a plan with no dimension declares no style", () => {
     const dxf = dxfOf(plan(`${BOX}\n  door id=d on e at 2000 width 900`));
-    expect(dxf).toContain("BLOCKS");
-    expect(dxf).not.toContain("DIMSTYLE");
+    expect([...blocks(dxf).keys()]).toContain("DOOR-HINGED-900");
+    // Only the format's own `Standard`, which every file declares.
+    expect(rowNames(dxf, "DIMSTYLE")).toEqual(["Standard"]);
+    expect(dxf).not.toContain("$DIMSTYLE");
     expect(dxf).not.toContain("$DIMTXT");
   });
 });
