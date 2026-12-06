@@ -501,8 +501,7 @@ export function clearancesClear(
       if (tall.length > 0 && hobSideGap(ctx, probe, tall, landing) !== null) return false;
     }
     if (isTallUnit(category)) {
-      for (const other of others)
-        if (cooksOn(other) && hobSideGap(ctx, other, [probe], landing) !== null) return false;
+      for (const other of others) if (cooksOn(other) && hobSideGap(ctx, other, [probe], landing) !== null) return false;
     }
   }
   return true;

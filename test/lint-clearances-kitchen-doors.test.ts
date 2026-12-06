@@ -742,7 +742,9 @@ suite("an island's drawn hob plate is read as its cooking surface", () => {
   const hobsOf = (src: string) =>
     (describePlan(src, { facts: ["clearances"] }) as { clearances?: { hobs: unknown[] } }).clearances!.hobs;
   const shortIsland = (island: string, fridgeX: number): string =>
-    kitchen(`furniture id=isl island ${island} in r_k\n  furniture id=fr fridge at (${fridgeX},1500) size 600x650 in r_k`);
+    kitchen(
+      `furniture id=isl island ${island} in r_k\n  furniture id=fr fridge at (${fridgeX},1500) size 600x650 in r_k`,
+    );
 
   it("W_HOB_UNDER_WINDOW: the plate under the window, the island against its wall, warns as the island's hob", () => {
     const ds = of(kitchen(`${ISLAND_AT_WINDOW} in r_k`), HU);
@@ -808,7 +810,13 @@ suite("an island's drawn hob plate is read as its cooking surface", () => {
       },
     ]);
     expect(hobsOf(shortIsland("at (1000,1500) size 900x450", 300))).toEqual([
-      { id: "isl", category: "island", room: "r_k", windows: [], tall_unit_gap: { id: "fr", gap_mm: 154, need_mm: 305 } },
+      {
+        id: "isl",
+        category: "island",
+        room: "r_k",
+        windows: [],
+        tall_unit_gap: { id: "fr", gap_mm: 154, need_mm: 305 },
+      },
     ]);
     expect(hobsOf(kitchen("furniture island at (1400,100) size 1400x900 in r_k"))).toEqual([]);
   });
