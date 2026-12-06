@@ -205,7 +205,7 @@ def drawn_segments(h):
         u, n = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
         spacing = abs(line.offset[0] * n[0] + line.offset[1] * n[1])
         if spacing <= 0:
-            continue
+            return math.inf  # lines no distance apart: without number, as the writer counts them
         along = [x * u[0] + y * u[1] for x, y in pts]
         across = [x * n[0] + y * n[1] for x, y in pts]
         family = (max(across) - min(across)) / spacing
@@ -244,17 +244,16 @@ def check_hatches(name, doc, fails, row):
         )
     limit = row["max_hatch_segments"]
     counted = [(drawn_segments(h), h.dxf.pattern_name, h.dxf.layer) for h in pattern]
-    # The writer counts unrounded lengths; the file holds them to four decimals, which moves a length
-    # of 0.05 mm or more by at most 0.1 %, and the count (a product of two such ratios) by about 0.2 %.
-    # One per cent covers it; the bound itself is half the measured limit.
-    dense = [c for c in counted if c[0] > limit * 1.01]
+    # The writer counts the numbers as this file prints them (four decimals), so the two counts differ
+    # only by float arithmetic.
+    dense = [c for c in counted if c[0] > limit * (1 + 1e-9)]
     if dense:
         worst = max(dense)
         fails.append(
             f"{name}: {len(dense)} pattern HATCH draw more than {limit:,} short lines (MAX_HATCH_SEGMENTS, half the density at which Autodesk Viewer leaves a hatch out),"
-            f" e.g. {worst[1]} on {worst[2]}, about {round(worst[0]):,}"
+            f" e.g. {worst[1]} on {worst[2]}, about {worst[0]:,.0f}"
         )
-    heaviest = max(((round(c), n, layer) for c, n, layer in counted), default=None)
+    heaviest = max(((c if math.isinf(c) else round(c), n, layer) for c, n, layer in counted), default=None)
     return len(pattern), heaviest
 
 

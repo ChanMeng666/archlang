@@ -1112,8 +1112,8 @@ the key is absent. Lengths are whole millimetres, rounded as the messages round 
 |-----|------|---------------------|
 | `wcs[]` | `W_WC_SIDE_CLEARANCE` | `need_mm`; per side, `centreline_mm` to what stands there and `by` (a piece, wall or swing; `null`: clear to the figure); `sides: null` with `unmeasured` (`wide`, `curved-wall`) when the rule does not measure the pan |
 | `tall_units[]` | `W_FURNITURE_OVER_WINDOW` | per window the unit stands in front of: `covered_mm` along the span, `across_mm` into the band |
-| `low_units[]` | `W_FURNITURE_OVER_WINDOW` | the pieces standing against a `sill 0` window, with the same rows as `tall_units[]`; the key is absent when there are none |
-| `hobs[]` | `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP` | per window band it reaches: `covered_mm`, `across_mm`, `off_face_mm` (its side nearest the host, past the wall's face) and `under` (the rule's reading); `tall_unit_gap`, the nearest tall unit inside a side's landing |
+| `low_units[]` | `W_FURNITURE_OVER_WINDOW` | the pieces standing against a `sill 0` window, with the same rows as `tall_units[]` (a cooking surface is not one; a long `island` is, measured on its whole outline, while `hobs[]` lists it with that window marked `under` when its hob plate stands in front of it); the key is absent when there are none |
+| `hobs[]` | `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP` | each cooking surface, and each long `island` (its drawn hob plate): per window band the hob reaches, `covered_mm`, `across_mm`, `off_face_mm` (the piece's side nearest the host, past the wall's face) and `under` (the rule's reading); `tall_unit_gap`, the nearest tall unit inside a side's landing |
 | `doorways[]` | `W_DOORWAY_BLOCKED`, `W_PATH_TOO_NARROW` | `width_mm`, `clear_width_mm` (the access graph's), `approach` (`need_mm`, `blocked_by` with the depth left from the wall's face); a cased opening wider than a doorway adds `stretch` (the longest clear stretch, against 1200 mm); `approach: null` with `unmeasured` (`garage`, `host`) when it is not read |
 | `stairs[]` | `W_STAIR_NO_LANDING`, `W_STAIR_TOO_STEEP` | `run_mm`, `min_run_mm` (on a `dir up` flight of a plan that authors heights; on a block stair whose flights cannot hold the goings whole, their run once lengthened to hold them), and per landing this storey owes, `end` (`foot`, `head`, or `turn` for a landing between a block stair's flights, its shorter leg, on the stop the climb starts from), `need_mm`, `clear_mm` and `by` (a wall, a void, `no-floor`, `own-piece`, or `landing-end` where a landing between the flights simply stops); `null` past the stair rules' work budget |
 
@@ -1402,10 +1402,11 @@ be fixed within reach (Approved Document M4(2) Diagram 2.5 and M4(3) Diagrams 3.
 mm; the ADA 2010 Standards 604.2's 16–18 in lies inside it). Only a straight wall counts; a basin
 beside the pan holds no rail. Measured as the side-clearance rule measures, hint only.
 
-Two more read a cooking surface (`stove`, `hob`, `cooktop`). `W_HOB_UNDER_WINDOW` fires when one
+Two more read a cooking surface (`stove`, `hob`, `cooktop`, and the hob plate a long `island`
+draws, measured where it is drawn). `W_HOB_UNDER_WINDOW` fires when one
 stands against a window's wall across part of its span (the band the tall-unit rule reads): a
 curtain over the flames, and the reach across the burners to open it. `W_HOB_FRIDGE_GAP` fires when
-a fridge or other tall unit stands inside `hobLandingMm` (300 mm) of the hob's side, the worktop a
+a fridge or other tall unit stands inside `hobLandingMm` (305 mm) of the hob's side, the worktop a
 cook lands a pan on. Both read every plan, a café's kitchen as a dwelling's.
 
 `W_DOORWAY_BLOCKED` keeps a doorway's approach clear: the span, jamb to jamb, `doorwayLandingMm`

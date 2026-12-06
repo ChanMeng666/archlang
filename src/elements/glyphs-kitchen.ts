@@ -429,7 +429,9 @@ export function drawDishwasher(r: Rect, g: GlyphCtx): SceneNode[] {
  * trips `W_FIXTURE_BACK_TO_ROOM` — pinned by `test/fixture-orientation.test.ts`.
  *
  * The fitting it draws is a kitchen's sink or hob, so the lint credits it as one
- * ({@link islandFitting}, read by `W_ROOM_MISSING_DEFINING` through `drawnFittings`).
+ * ({@link islandFitting}, read by `W_ROOM_MISSING_DEFINING` through `drawnFittings`), and its hob
+ * is cooked on where it is drawn: the kitchen rules measure the plate ({@link islandHobPlate}), not
+ * the island.
  *
  * Prim count: 11 (long), 6 (compact).
  */
@@ -437,10 +439,8 @@ export function drawIsland(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
   g.path(roundedRectPath(r, s * 0.015), g.body);
   across(g, r, r.y + r.h * 0.76);
-  if (islandFitting(r) === "stove") {
-    const ah = r.h * 0.6;
-    const pw = Math.min(r.w * 0.34, ah * 1.15);
-    const plate: Rect = { x: r.x + hobEndGap(r.w, pw), y: r.y + r.h * 0.08, w: pw, h: ah };
+  const plate = islandHobPlate(r);
+  if (plate !== null) {
     g.path(roundedRectPath(plate, s * 0.02), "none", "extraThin");
     drawBurners(g, insetRect(plate, 0.06), true);
   } else {
@@ -449,6 +449,21 @@ export function drawIsland(r: Rect, g: GlyphCtx): SceneNode[] {
     tap(g, { x: bowl.x + bowl.w / 2, y: r.y + r.h * 0.1 }, s * 0.03, bowl.y + bowl.h * 0.15);
   }
   return g.nodes;
+}
+
+/**
+ * The hob plate {@link drawIsland} draws into an island of footprint `r` (the frame the symbol is
+ * drawn in, before its turn or mirror), or `null` when the island draws a sink
+ * ({@link islandFitting}). The one rectangle the drawing and the kitchen rules share: the plate is
+ * the island's cooking surface, so `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, the hob facts and the
+ * placement check measure it (`drawnHobPlate`, `elements/furniture.ts`, carries it to the plan as
+ * the symbol is carried), never the island's whole footprint.
+ */
+export function islandHobPlate(r: Rect): Rect | null {
+  if (islandFitting(r) !== "stove") return null;
+  const ah = r.h * 0.6;
+  const pw = Math.min(r.w * 0.34, ah * 1.15);
+  return { x: r.x + hobEndGap(r.w, pw), y: r.y + r.h * 0.08, w: pw, h: ah };
 }
 
 /**

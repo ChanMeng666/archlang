@@ -345,7 +345,12 @@ class DxfBuilder {
       const turn = this.deg(((-fill.angle % 360) + 360) % 360);
       // The SVG's repeat, made sparser by a whole number when the hatch would draw more short lines
       // than a web viewer takes ({@link hatchDensityStep}: every kth line still lies on the SVG's).
-      const fileLoops = loops.map((loop) => loop.map((p) => this.xy(p)));
+      const fileLoops = loops.map((loop) =>
+        loop.map((p) => {
+          const q = this.xy(p);
+          return { x: Number(num(q.x)), y: Number(num(q.y)) };
+        }),
+      );
       const base = dxfPatternScale(fill, this.hatchGap, fill.zoom);
       const scale = base * hatchDensityStep(fill.material, base, turn, fileLoops);
       // The pattern origin: the plan's, or a legend swatch's re-framed tile origin, moved to where the
