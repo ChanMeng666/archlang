@@ -295,7 +295,7 @@ const NOTHING_DRAWN: Omit<DrawnExtent, "w" | "h"> = { beyond: NOTHING_BEYOND, in
  * `dims auto` chains, and below the building the bottom chrome (scale bar / title block)
  * and the margin-table row too (see {@link drawingOverrun}, which this is with nothing
  * drawn past the building). Never negative. The plan’s `axes` bubbles are reserved too when
- * `input` carries them (a {@link SheetFitInput} does); the declared type stays the published one.
+ * `input` carries them (the first member of the union is the published parameter type).
  *
  * This is the ONE fit rule. It is a closed-form function of the IR (no rendered
  * geometry), so `resolve()` can decide the scale, raise `W_SCALE_OVERFLOW` and stamp
@@ -312,7 +312,9 @@ export function usablePlanMm(
   widthMm: number,
   heightMm: number,
   denom: number,
-  input: Pick<SheetFitInput, "autoDims" | "titleRows" | "tableRows" | "scaleBarHidden">,
+  input:
+    | Pick<SheetFitInput, "autoDims" | "titleRows" | "tableRows" | "scaleBarHidden">
+    | Pick<SheetFitInput, "autoDims" | "titleRows" | "tableRows" | "scaleBarHidden" | "axes">,
 ): { w: number; h: number } {
   const a = drawingArea(widthMm, heightMm, denom, input, NOTHING_DRAWN);
   return { w: Math.max(0, a.w), h: Math.max(0, a.h) };

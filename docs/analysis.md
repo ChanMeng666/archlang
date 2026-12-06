@@ -249,7 +249,9 @@ against the margins the layout will keep, so where that model is exact a `false`
 page grown by the overrun, and where it is not (the `dims auto` band reserved along a curved
 facade, or on a top or right one with no opening, that no chain runs along; the deepest
 storey's margin tables reserved on every storey) the overrun it reports is larger than the
-growth, or is reported on a page that came out paper-sized.
+growth, or is reported on a page that came out paper-sized. It can also miss growth: a
+positioning axis set out beyond the drawing can still grow the page with no warning, as it
+could before.
 The page that was actually emitted is `scene.sheet.page`.
 
 The whole `sheet` key is **absent** for a plan with no `paper`, so an existing summary is

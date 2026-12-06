@@ -256,10 +256,12 @@ export function scaleOverflowDiagnostic(ast: PlanNode, sheet: ResolvedSheet, fit
  * OVERFLOW ITSELF, so a reader can tell a millimetre of eaves from a 40 m yard — the two want
  * different answers.
  *
- * **It does not promise the page grows**, and that is measurement rather than caution:
- * `test/fixtures/storeys-eaves-overflow.arch`'s eaves overrun by 175 plan mm at 1:75 and
- * both its pages come out exactly paper-sized, because the reserved margin gives way first. `W_SCALE_OVERFLOW` words its own consequence the same
- * way for the same reason. The measured page fact is `SceneSheet.grown`, which needs a
+ * **It does not promise the page grows by the overflow it quotes**: the fit reserves what the
+ * page layout places around the drawing, but it reserves a `dims auto` band along a facade no
+ * chain runs along, and every storey of a multi-storey plan reserves the deepest storey's
+ * margin tables, so the page can grow by less, or not at all.
+ * `test/fixtures/storeys-eaves-overflow.arch`'s eaves overrun by 1050 mm down and its upper
+ * page grows exactly that. The measured page fact is `SceneSheet.grown`, which needs a
  * laid-out Scene.
  *
  * It carries no machine-applicable fix, for the reason `W_SCALE_OVERFLOW` carries none:

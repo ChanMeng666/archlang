@@ -31,7 +31,8 @@ Fifteen plans drawn for these pages, in
 [`examples/showcase/`](https://github.com/chanmeng666/archlang/tree/main/examples/showcase).
 Between them they use nearly every word the language has (its elements, furniture and fixture
 families, door, window and ground kinds, fence styles, materials and themes), and each one passes
-`archlang validate --strict` with nothing to report.
+`archlang validate --strict` with nothing to report, except Studio Office, which currently warns
+that its drawing runs past its sheet.
 
 ### First Room
 
