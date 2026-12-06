@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: SR7.73 on 3de906e0 + the card: garden-house and hillside-villa write their two sun loungers rotate 90 (lounger drawn along its length), so their payload and their steps (the two written rotate clauses) moved
+ * Taken: SR7.76: the island's hob plate stands HOB_LANDING_MM from the island's end (examples/hillside-villa.arch's L1 SVG moved; describe/lint/steps unchanged), measured on fix/sr7.76-island-hob 834b12c1
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -88,7 +88,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hillside-villa.arch",
-    "1e1dba2b11b60d716485327870c159249e78543be73389dc3729f8317c431c7e",
+    "3b69b638a49cb007b5311811c29959fbc0c5aca4bd36d3429beb338ad72a775f",
     5404,
   ],
   [

@@ -5051,15 +5051,15 @@ exports[`golden SVG snapshots > renders hillside-villa.arch as one page per leve
 <line x1="12200" y1="4636" x2="12800" y2="4636" stroke="#a8a29a" stroke-width="6.5" stroke-dasharray="54 36"/>
 <path d="M 9213.5,5400 L 10986.5,5400 A 13.5 13.5 0 0 1 11000,5413.5 L 11000,6286.5 A 13.5 13.5 0 0 1 10986.5,6300 L 9213.5,6300 A 13.5 13.5 0 0 1 9200,6286.5 L 9200,5413.5 A 13.5 13.5 0 0 1 9213.5,5400 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
 <line x1="9200" y1="6084" x2="11000" y2="6084" stroke="#a8a29a" stroke-width="6.5"/>
-<path d="M 9326,5472 L 9902,5472 A 18 18 0 0 1 9920,5490 L 9920,5994 A 18 18 0 0 1 9902,6012 L 9326,6012 A 18 18 0 0 1 9308,5994 L 9308,5490 A 18 18 0 0 1 9326,5472 Z" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="9477.2" cy="5623.2" r="95.04" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="9477.2" cy="5623.2" r="52.27" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="9750.8" cy="5623.2" r="95.04" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="9750.8" cy="5623.2" r="52.27" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="9477.2" cy="5860.8" r="68.9" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="9477.2" cy="5860.8" r="37.9" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="9750.8" cy="5860.8" r="68.9" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="9750.8" cy="5860.8" r="37.9" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<path d="M 9523,5472 L 10099,5472 A 18 18 0 0 1 10117,5490 L 10117,5994 A 18 18 0 0 1 10099,6012 L 9523,6012 A 18 18 0 0 1 9505,5994 L 9505,5490 A 18 18 0 0 1 9523,5472 Z" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="9674.2" cy="5623.2" r="95.04" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="9674.2" cy="5623.2" r="52.27" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="9947.8" cy="5623.2" r="95.04" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="9947.8" cy="5623.2" r="52.27" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="9674.2" cy="5860.8" r="68.9" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="9674.2" cy="5860.8" r="37.9" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="9947.8" cy="5860.8" r="68.9" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="9947.8" cy="5860.8" r="37.9" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
 <circle cx="9100" cy="6700" r="152" fill="#ffffff" stroke="#6c6864" stroke-width="9"/>
 <circle cx="9100" cy="6700" r="200" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
 <circle cx="9700" cy="6700" r="152" fill="#ffffff" stroke="#6c6864" stroke-width="9"/>
