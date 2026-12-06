@@ -14,8 +14,8 @@
 | SR5 展示仓库 `ChanMeng666/archlang-showcase` | SR5a 已做（archlang-showcase#7，合并 `8dbe0e8e`：依赖升到 `^1.71.0`、退役 8 个影视与游戏复刻、重画 villa-rotonda、railroad-apartment、tweet-house 并补 3D；overlay 的裁切不再切开图纸的页面组；social 认得关键词组里的展开）；SR5b 已做（archlang-showcase#8，合并 `d2996b9e`：罗马万神殿 drawn after Middleton 1892 Fig. 67，蒙蒂塞洛主层 drawn after HABS VA-241 第 3 张，坦比哀多 drawn after 帕拉第奥 1570 第四书 p. 65，牧神之家 drawn after Mau 1902 修订版 Fig. 137；都有 3D 预览）；SR5c 已做（archlang-showcase#9，合并 `cfc1c56`：mountain-hut、fire-station、tea-pavilion 三个原创方案，都有 3D 预览）；SR5d 已做（#1183：`npm run sync:showcase` 同步 /showcase，退役方案撤下）。SR5 完成 |
 | SR6 两个站逐页检查 | 全部已做：SR6.1（#1186）、SR6.2（#1187）、SR6.3（#1188）、文案包 SR6.7/6.10/6.11/6.13/6.16（#1190）、计划外的 SR6.17（#1191）、CSS 包 SR6.5/6.6/6.14/6.15（#1192）、SR6.4（#1194）；SR6.8、SR6.9、SR6.12 与余项 SR6.1a–SR6.23、SR6.4a、SR6.4b 见 README §4a |
 | SR2c 展示集补齐 | 已做（#1195）：新方案 `ferry-terminal`，展示集 15 个，`KNOWN_GAPS` 已空 |
-| D 波已做 | SR4b.1（#1196）、SR4b.2（#1197） |
-| 下一次发版 | **所有者 2026-12-06 同意**（只管这一次）：1.71.0 之后已合并 SR5d、SR6 全部、SR2c、SR4b.1、SR4b.2（见 §2）。ArchCanvas 升级继续暂缓，不在这次发版里 |
+| D 波已做 | SR4b.1（#1196）、SR4b.2（#1197）、SR6.1a–SR6.1e（#1202）、SR7.76（#1203）；在做：SR7.71、SR6.2a–SR6.2d |
+| 发版 1.71.1 | 已做（所有者 2026-12-06 同意，只管这一次）：1.71.1（#1201，tag `v1.71.1`）：core 1.71.1、archlang-mcp 0.2.57、VS Code 0.57.1（Marketplace 与 Open VSX）、ClawHub 技能 1.71.1（审核 CLEAN）、MCP 注册表 0.2.57、Docker MCP Catalog 的 PR docker/mcp-registry#6704 的 `source.commit` 改到 `96883ee0`；archlang-3d 0.11.1、arch-plan 0.1.3 没变不发。OpenAI 插件目录：草稿 1.71.1 已上传、五个技能扫描通过、元数据无问题，提交时的六项声明被权限分类器拦下，交给所有者提交与发布。再下一次发版仍要所有者点头 |
 | ArchCanvas 升到 1.71.0 | **所有者 2026-12-05 决定暂缓**，ArchCanvas 仍是 `archlang ^1.69.0`、`archlang-3d ^0.10.0`。它的规则要求编译器升级跑一次付费评测、所有者先看费用；所有者再提出前不要开始 |
 
 公开面：首页、/3d、/examples 的展示部分、playground（默认 riverside-house）、/gallery、README 与 npm、VS Code 的 README、主站 /showcase（从展示仓库同步）都已是新方案。**还在用旧图的：** /examples 与 /3d 里展示集之后的旧方案、README 的 5 张展示图仍是整张 A3 图纸（SR4c.6）。
@@ -53,6 +53,9 @@
 | #1195 | SR2c | 新展示方案 ferry-terminal（自动扶梯、`paving`/`deck`、`none` 墙材料） |
 | #1196 | SR4b.1 | `finish` 给相对定位的房间摆家具 |
 | #1197 | SR4b.2 | `finish` 写的标题按行宽缩短 |
+| #1201 | 发版 | 1.71.1 版本号 PR |
+| #1202 | SR6.1a–SR6.1e | 链接改写：GitHub 锚点优先；同页死链让构建失败；守卫扫 `.vue`/`.html` 与 `PRIVACY_URL` |
+| #1203 | SR7.76 | 岛台的灶板离端头留 305 mm 落锅位（`HOB_LANDING_MM`） |
 | #1144、#1147、#1151、#1153、#1157、#1169、#1174、#1176、#1178 | 规划 | 每张卡之后的状态同步 |
 
 ## 3. 剩下的任务（按这个顺序）
@@ -69,15 +72,15 @@ README 的 5 张展示图换成只画图本身的版本，`llms.txt` 第 45 行�
 
 ### 3.5 D 波：P2、P3 卡
 
-清单与证据在 `README.md` §4a，次序在 §4b。P2 一张卡一个 PR；P3 小卡可以几张拼一个 PR。动 MCP 的卡（SR7.58）要锁步升 MCP 的版本，等下次发版。SR4b.1、SR4b.2 已做（#1196、#1197）。接下来先做：SR7.76（岛台灶台离端头太近，lint 不查），再 SR7.71 与 SR7.74（做完展示集才能改回 `dims auto`）；这三张都动绘图或语料 lint，彼此串行。同时可以并行做不碰同一批文件的 P3 小卡包，例如 SR6.18–SR6.21（"3D view" 与 ArchCanvas 文案及守卫；README 是生成文件，要特殊会话）、SR4b.4–SR4b.6（理由与注释）、SR6.1a–SR6.1e（链接改写）、SR6.2a–SR6.2d（侧滑巡检）。§4a 的卡号有空缺（没有 SR7.13、SR7.26、SR7.31、SR7.50–SR7.52），不是漏卡。
+清单与证据在 `README.md` §4a，次序在 §4b。P2 一张卡一个 PR；P3 小卡可以几张拼一个 PR。动 MCP 的卡（SR7.58）要锁步升 MCP 的版本，等下次发版。SR4b.1、SR4b.2、SR6.1a–SR6.1e、SR7.76 已做（#1196、#1197、#1202、#1203）。接下来：SR7.71（在做），再 SR7.74（做完展示集才能改回 `dims auto`）；这两张都动绘图或语料 lint，彼此串行，之后可做 SR7.76a（岛台灶板进 lint）。同时可以并行做不碰同一批文件的 P3 小卡包，例如 SR6.2a–SR6.2d（侧滑巡检，在做）、SR4b.4–SR4b.6（理由与注释）、SR6.1f–SR6.1h、SR7.76b、SR6.18–SR6.21（"3D view" 与 ArchCanvas 文案及守卫；README 是生成文件，要特殊会话；SR6.19 动 archlang-3d，等下次发版）。§4a 的卡号有空缺（没有 SR7.13、SR7.26、SR7.31、SR7.50–SR7.52），不是漏卡。
 
 ### 3.6 计划外的一项：nightly 的密钥扫描
 
 `nightly.yml` 的 "Secret scan (gitleaks)" 从 2026-11-30 起每晚红：`generic-api-key` 规则把测试文件里的摘要钉子（十六进制哈希，如 `test/import-module-lets.test.ts`、`test/byte-identity-baseline.ts`）当成 API 密钥。是误报，没有泄露；release-check 不把这个任务算作发版门槛。记在 `docs/backlog.md` 3.1；修法是按 `.gitleaksignore` 的规矩逐条核实后按指纹放行，或给 gitleaks 加只针对摘要钉子格式的 allowlist 规则（不要整体关掉这条规则）。
 
-### 3.7 下一次发版
+### 3.7 发版
 
-**所有者 2026-12-06 同意发下一个版本（只管这一次，再下一次仍要所有者点头）；ArchCanvas 升级继续暂缓，不要碰。** 1.71.0 之后已合并的用户可见改动：SR6.3 的缩略图、SR6.10 的 `spec.llm.md`/`llms-full.txt`、SR6.11 的错误目录文字（`arch explain` 输出）、SR4b.1 与 SR4b.2 的 `finish` 行为、新展示方案 ferry-terminal、ADR 文字。1.71.0 之后合并的改动要等所有者对下一次发版的决定（`docs/agents/iron-laws.md` § Owner policies）。按 `.claude/commands/release-check.md` 全程走；第 6 项的构建必须在主检出里跑。OpenAI 插件目录的页面在 1.71.0 时三次把浏览器标签卡死，草稿上传后若再卡，交给所有者手动提交与发布。
+**1.71.1 已发（见 §1）。再下一次发版仍要所有者点头；ArchCanvas 升级继续暂缓，不要碰。** 以下是 1.71.1 发版前的记录。所有者 2026-12-06 同意发下一个版本（只管这一次）。 1.71.0 之后已合并的用户可见改动：SR6.3 的缩略图、SR6.10 的 `spec.llm.md`/`llms-full.txt`、SR6.11 的错误目录文字（`arch explain` 输出）、SR4b.1 与 SR4b.2 的 `finish` 行为、新展示方案 ferry-terminal、ADR 文字。1.71.0 之后合并的改动要等所有者对下一次发版的决定（`docs/agents/iron-laws.md` § Owner policies）。按 `.claude/commands/release-check.md` 全程走；第 6 项的构建必须在主检出里跑。OpenAI 插件目录的页面在 1.71.0 时三次把浏览器标签卡死，草稿上传后若再卡，交给所有者手动提交与发布。
 
 ## 4. 做法（这个计划里验证过的）
 
