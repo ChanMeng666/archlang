@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The `island` symbol's hob now leaves a pan landing at the island's end (card SR7.76). A long island (aspect 1.8 or over) drew its hob plate 6% of its length from its end, so every such island shorter than about 5.1 m left less than the 305 mm of landing that `W_HOB_FRIDGE_GAP` asks for beside a cooking surface: 144 mm on `riverside-house`'s 2.4 m island, 108 mm on an 1800 x 900 island. The plate now stands 305 mm from the end (6% of the length on an island over about 5.1 m, as before) whenever its far side still keeps more than 305 mm; an island too short for that, which is never one over about 0.92 m long, keeps the 6% gap. The plate keeps its size, and the symbol is still handed at every footprint. The 305 mm is one constant that the default lint ruleset's `hobLandingMm` also reads, so the two cannot drift apart. Over the corpus only the drawing of the three plans with a long island moves (`examples/hillside-villa.arch`, `examples/showcase/riverside-house.arch` and `docs/gallery/family-of-four.arch`: their first storey's SVG and circulation overlay); every `describe()`, `describe --facts symmetry`, `lint()` (default and `accessibility-advisory`) and `compile().diagnostics` is byte-identical. Lint still does not read the hob an island draws as a cooking surface.
+
 ## [1.71.1] - 2026-12-06
 
 Nothing is breaking in the library API or the command line, and no plan that compiled before stops compiling. No new statement, keyword, code or public field: the catalogue stays at 284 codes and `src/index.ts` is unchanged. Two `finish` fixes, a new showcase plan and fixes to the docs site and the playground; every example that was already there renders, describes and lints byte for byte as before. Two other outputs move: `arch explain W_TITLE_OVERFLOW` (and the MCP `explain` tool) prints a new example, and the shipped `spec.llm.md` and `llms-full.txt` change in two lines (the Structure skeleton's fence and one `describe --json` mention).

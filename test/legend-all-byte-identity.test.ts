@@ -46,7 +46,7 @@ const TWINS: [string, string][] = [
   ["fdfe165da35f2abf262c00744bab43d67935fef5ba954157a3dfc44847e40be1", "examples/courtyard-family.arch"],
   ["71e7ee05f7497daea7db879aa13f2f96c064cf709a24cb891784e987e517c643", "examples/courtyard-house.arch"],
   ["56d6019688988264774d1a7020fc92d4f82369798df34fe99b6d104aff529fc8", "examples/garden-house.arch"], // SR7.73: lounger drawn along its length (was 1829e769)
-  ["e6a2d15cf2ebce214e5b4d360977fdab0fee2c55dea0fa020b904a85676a53a1", "examples/hillside-villa.arch"], // SR7.73: lounger drawn along its length (was e4f13367)
+  ["e17a2aeb7f0ed74114ff707e93570647fe755b98abbcd0eee01b5937e285e3f3", "examples/hillside-villa.arch"], // SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was e6a2d15c); SR7.73: lounger drawn along its length (was e4f13367)
   ["14f1b29341ec82c8a0c4919f6d635f0456c8471e863902eff8a86fd104285409", "examples/library.arch"],
   ["fb50fcb4dad6a797c8a6c15af8799e952bae23e1ece7a9e4d463a0225a166c66", "examples/materials.arch"],
   ["c6676d5c892577411e6721013c9a6c5134b6b720c3d6ccde18f758882b32eab7", "examples/remodel.arch"],
@@ -83,7 +83,7 @@ const TWINS: [string, string][] = [
 ];
 
 /** Measured at `9db74100`: the shipped plans that write no `legend` (47), one `name digest` line each. */
-const REST = "5e7ba90b72b35f1e6f205b52457ebeac9fb432c103613770b2b6d4869f823365"; // review of #1152: riverside-house, one of the plans that write no `legend`: two stools on the hob-free half of the island (was e4c0712f); riverside-house (SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in) and garden-cottage (SR7.73), two of the plans that write no `legend` (was 66c0ecdd)
+const REST = "01f51cc80405c99175d6048a63ade848a6c365787b2ca0e490eb42a7df4e7a67"; // SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 5e7ba90b); review of #1152: riverside-house, one of the plans that write no `legend`: two stools on the hob-free half of the island (was e4c0712f); riverside-house (SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in) and garden-cottage (SR7.73), two of the plans that write no `legend` (was 66c0ecdd)
 
 suite("`legend all` byte-identity (SR7.34)", () => {
   it("the twins are exactly the shipped plans that write one plain `legend`", () => {

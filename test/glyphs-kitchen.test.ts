@@ -16,7 +16,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { compile } from "../src/index.js";
+import { compile, DEFAULT_RULESET } from "../src/index.js";
+import { HOB_LANDING_MM } from "../src/fixtures-catalog.js";
 import { resolve } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { rotateNode } from "../src/elements/furniture.js";
@@ -550,6 +551,32 @@ describe("glyphs-kitchen — the aspect branches", () => {
     // above it, a hob plate and eight burner rings (9).
     expect(drawIsland({ x: 0, y: 0, w: 1799, h: 1000 }, ctx())).toHaveLength(6);
     expect(drawIsland({ x: 0, y: 0, w: 1800, h: 1000 }, ctx())).toHaveLength(11);
+  });
+
+  it("a long island's hob leaves the pan landing at its end, and more beyond it (card SR7.76)", () => {
+    // The plate is the third node (worktop, overhang line, plate). Its near end stands
+    // HOB_LANDING_MM (the lint's `hobLandingMm`) from the island's end, or 6% of the length past
+    // about 5.1 m; an island too short to keep a landing both sides keeps the 6% gap.
+    const plateOf = (r: Rect): { from: number; to: number } => {
+      const xs = pathExtentPoints(drawIsland(r, ctx())[2]!.prim as Extract<SceneNode["prim"], { t: "path" }>).map(
+        (p) => p.x,
+      );
+      return { from: Math.min(...xs) - r.x, to: r.x + r.w - Math.max(...xs) };
+    };
+    for (const [w, h] of [
+      [1800, 900],
+      [2400, 1000],
+      [3600, 1000],
+      [5000, 1200],
+    ] as const) {
+      const { from, to } = plateOf({ x: 100, y: 100, w, h });
+      expect(from, `${w}x${h} end`).toBeCloseTo(HOB_LANDING_MM, 9);
+      expect(to, `${w}x${h} far side`).toBeGreaterThan(HOB_LANDING_MM);
+    }
+    expect(plateOf({ x: 0, y: 0, w: 6000, h: 1200 }).from).toBeCloseTo(6000 * 0.06, 9);
+    // 900 x 450: a plate 306 long leaves 594, too little for two landings.
+    expect(plateOf({ x: 0, y: 0, w: 900, h: 450 }).from).toBeCloseTo(900 * 0.06, 9);
+    expect(HOB_LANDING_MM).toBe(DEFAULT_RULESET.hobLandingMm);
   });
 
   it("a bar's stools come from its run and are capped at eight", () => {

@@ -325,15 +325,15 @@
 <line x1="13686" y1="7250" x2="13686" y2="7850" stroke="#a8a29a" stroke-width="13"/>
 <path d="M 12550,4615 L 12550,6985 A 15 15 0 0 1 12535,7000 L 11565,7000 A 15 15 0 0 1 11550,6985 L 11550,4615 A 15 15 0 0 1 11565,4600 L 12535,4600 A 15 15 0 0 1 12550,4615 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="18"/>
 <line x1="11790" y1="4600" x2="11790" y2="7000" stroke="#a8a29a" stroke-width="13"/>
-<path d="M 12470,4764 L 12470,5414 A 20 20 0 0 1 12450,5434 L 11890,5434 A 20 20 0 0 1 11870,5414 L 11870,4764 A 20 20 0 0 1 11890,4744 L 12450,4744 A 20 20 0 0 1 12470,4764 Z" fill="none" stroke="#a8a29a" stroke-width="13"/>
-<circle cx="12302" cy="4934.5" r="105.6" fill="none" stroke="#a8a29a" stroke-width="13"/>
-<circle cx="12302" cy="4934.5" r="58.08" fill="none" stroke="#a8a29a" stroke-width="13"/>
-<circle cx="12302" cy="5243.5" r="105.6" fill="none" stroke="#a8a29a" stroke-width="13"/>
-<circle cx="12302" cy="5243.5" r="58.08" fill="none" stroke="#a8a29a" stroke-width="13"/>
-<circle cx="12038" cy="4934.5" r="76.56" fill="none" stroke="#a8a29a" stroke-width="13"/>
-<circle cx="12038" cy="4934.5" r="42.11" fill="none" stroke="#a8a29a" stroke-width="13"/>
-<circle cx="12038" cy="5243.5" r="76.56" fill="none" stroke="#a8a29a" stroke-width="13"/>
-<circle cx="12038" cy="5243.5" r="42.11" fill="none" stroke="#a8a29a" stroke-width="13"/>
+<path d="M 12470,4925 L 12470,5575 A 20 20 0 0 1 12450,5595 L 11890,5595 A 20 20 0 0 1 11870,5575 L 11870,4925 A 20 20 0 0 1 11890,4905 L 12450,4905 A 20 20 0 0 1 12470,4925 Z" fill="none" stroke="#a8a29a" stroke-width="13"/>
+<circle cx="12302" cy="5095.5" r="105.6" fill="none" stroke="#a8a29a" stroke-width="13"/>
+<circle cx="12302" cy="5095.5" r="58.08" fill="none" stroke="#a8a29a" stroke-width="13"/>
+<circle cx="12302" cy="5404.5" r="105.6" fill="none" stroke="#a8a29a" stroke-width="13"/>
+<circle cx="12302" cy="5404.5" r="58.08" fill="none" stroke="#a8a29a" stroke-width="13"/>
+<circle cx="12038" cy="5095.5" r="76.56" fill="none" stroke="#a8a29a" stroke-width="13"/>
+<circle cx="12038" cy="5095.5" r="42.11" fill="none" stroke="#a8a29a" stroke-width="13"/>
+<circle cx="12038" cy="5404.5" r="76.56" fill="none" stroke="#a8a29a" stroke-width="13"/>
+<circle cx="12038" cy="5404.5" r="42.11" fill="none" stroke="#a8a29a" stroke-width="13"/>
 <circle cx="11250" cy="5900" r="152" fill="#ffffff" stroke="#6c6864" stroke-width="18"/>
 <circle cx="11250" cy="5900" r="200" fill="none" stroke="#a8a29a" stroke-width="13"/>
 <circle cx="11250" cy="6550" r="152" fill="#ffffff" stroke="#6c6864" stroke-width="18"/>

@@ -66,7 +66,7 @@ const BASELINE: [string, string][] = [
   ["examples/garden-house.arch", "e1465884e5de3dd4ce0caa46d28862fc184f1ff45dcf530ab24a4c70add265b7"],
   ["examples/garden-loft.arch", "1fb5f10231e52641cec1db55060bd1de78c286dd93625b25cdda82b6697e2ba2"],
   ["examples/hexagon-pavilion.arch", "752b391b72fa247a99b979b8e1f4fc6f7a6783316cd29ad0bea4447245b0e311"],
-  ["examples/hillside-villa.arch", "84ce07e07380fd8ba32fe6970d7231653230c51402d7ea272fb21ec21a506a43"],
+  ["examples/hillside-villa.arch", "90afea4acc2adb67cee66ef8399f994e6bf58cd933a7132b4e8bbf5a0f8875f3"], // SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 84ce07e0)
   ["examples/imports.arch", "bd045b4503d79af0349bec0876a4daba760c16995ae7cb24008f4381079c3fa9"],
   ["examples/knob-flat.arch", "8d632bdf6842f39ba4b4a83c1f842fae1425b33bee154ca1d80e81da5de70c13"],
   ["examples/laneway-house.arch", "967ae840baad704b82377f7b9df43f6213843946b4e80b024523b594db1c028c"],
@@ -128,7 +128,7 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/kit-of-parts.inline.arch", "20efc1a2c23c0f61838709080a0431f1d622ab0cf564b0443dcc7af949be31e8"],
   ["examples/showcase/library-pavilion.arch", "33ab4ccb2e9c6754f51c69ec28c71acc1c47cec15726e242864f83bf24ec52c8"],
   ["examples/showcase/renovation.arch", "77bcc19216450917ff571323146f81e0ba2f48bd104340d74e1f7f270c875bb0"],
-  ["examples/showcase/riverside-house.arch", "2b4d62bf3847f162d7a4d24a8a2692cd08aec4efbca59355d99ffe6c287602fc"],
+  ["examples/showcase/riverside-house.arch", "5d158a8da51261ed9cc5e5f6dd701b9ca9207f62eda226e1c2ce0394174b5c30"], // SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 2b4d62bf)
   ["examples/showcase/row-houses.arch", "002760ccfb3b6cbd4b4686dad673e8af26c0db69556451b9d1dc83467360db00"],
   ["examples/showcase/studio-office.arch", "ed9d92cb8b51722f8dfb001f36bcb3ed5eb5ec82a022cc1e4d454875aae7f0c1"],
   ["test/fixtures/axes-grid.arch", "32dad3e21d1e5c40424473fdf05896088a2f848fd7f90d395d6cbd70169a0655"],

@@ -733,8 +733,8 @@
         "height": 1130,
         "level": 1,
         "sheet": true,
-        "sha256": "78d44a00ab7da674ce530c7ac599410e44010ffd71bea2cacf7db49a04299393",
-        "pixelsSha256": "cb604cad366766ee8ca61be99bf6cec9d88ba2dcb54ce64c2a32d32e7606584e"
+        "sha256": "edc6844a4ed71aa46053cf5db6e30afdeb09239077f3f2b85c76248cc1497559",
+        "pixelsSha256": "9abbc100016abe5e895c61c8268afa29f8afe68ea42dabc5c8c3fdb1a9fab48b"
       },
       "files": [
         {
@@ -769,9 +769,9 @@
         },
         {
           "path": "hillside-villa.plan.png",
-          "bytes": 116773,
-          "archlang": "1.70.0",
-          "archlang3d": "0.11.0"
+          "bytes": 116774,
+          "archlang": "1.71.1",
+          "archlang3d": "0.11.1"
         }
       ]
     },
@@ -972,8 +972,8 @@
         "level": 1,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "bb77b13ddb2db9313e34911a69e4cc8c50f2c35c122c2eeac6e8dfcc33c50980",
-        "pixelsSha256": "6a3c437c01651e9f0f7305654a63566e974cd4540c618c307904de9130e0d72d"
+        "sha256": "c425f4ae3cdaa004a8b46ca68b236db97fe2568dbf9495f9f698c34117bb1cb0",
+        "pixelsSha256": "682208016e7ae5cb3e16c895406acb27ccfa04776236b54e151ea525e1ffc007"
       },
       "files": [
         {
@@ -1014,9 +1014,9 @@
         },
         {
           "path": "riverside-house.plan.png",
-          "bytes": 583228,
-          "archlang": "1.70.0",
-          "archlang3d": "0.11.0"
+          "bytes": 583317,
+          "archlang": "1.71.1",
+          "archlang3d": "0.11.1"
         }
       ]
     },
