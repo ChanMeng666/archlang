@@ -144,7 +144,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/slab-clear/levels.arch", "336af3324635e877288d244c31dfbe9f9e7fcdeb6331288b6b835f5bca4c2c75"],
   ["test/fixtures/slab-clear/single.arch", "00da85f6d80aca8f775632ae1c7cc8bb39fcef4c2f24b98bebf83ce8c3a4580b"],
   ["test/fixtures/star30.arch", "13122e9c16dd36f442eea47840e1b03dde21108f0a31bcb7048cdd3c12134bf7"],
-  ["test/fixtures/storeys-eaves-overflow.arch", "6de92a3394972ae6ba872e35d462e11a9c98949567962f2e9c467dc3375eb744"], // SR7.1b/SR7.1e (was 68492d11): the fixture now carries 3000 mm eaves, since eaves out to 2000 mm fit once the sheet fit reserves only what the layout places around the drawing; its source and upper storey moved with them, and its `W_DRAWING_OVERFLOW` now quotes 14200×13200 mm against 20025×12150 mm, 1050 mm down, as much as its upper page grows; with the eaves put back to 1000 mm this branch gives 99862f75, a plan neither storey of which warns
+  ["test/fixtures/storeys-eaves-overflow.arch", "6de92a3394972ae6ba872e35d462e11a9c98949567962f2e9c467dc3375eb744"], // SR7.1b/SR7.1e (was 68492d11): the fixture now carries 3000 mm eaves, since eaves out to 2000 mm fit once the sheet fit reserves only what the layout places around the drawing; its source and upper storey moved with them, and its `W_DRAWING_OVERFLOW` now quotes 14200×13200 mm against 20025×12150 mm, 1050 mm down, as much as its upper page grows; with main's fixture (1000 mm eaves) put back, this branch gives 99862f75, in which neither storey warns
   ["test/fixtures/wall-closure/annex-garage.arch", "0cc9b782b36406444c3f6651ac97bc66d86bb87bbe4fd372c8a1876e062a2820"],
   ["test/fixtures/wall-closure/annex-porch.arch", "4ba3a56b73a0da60bc3e87955cadfe7d0b71e3b993ca6e0b44eb0cb43050f04b"],
   [
