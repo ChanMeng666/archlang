@@ -64,11 +64,11 @@ const BASELINE: [string, string][] = [
   ["examples/classroom-block.arch", "aea6fc4e8e7c69c56c38c7994422a859d3acb3ad66eba885a0a3684698aace96"],
   ["examples/clinic.arch", "2a9eaea40616d99a71edc74ac5e3c5c4fce7409215299aa28ef2b06bf88cd5b7"],
   ["examples/corner-cafe.arch", "e9cd949298b818eb91313d283d80691e1f6d9fda4fd8250af0737e126794bb1a"],
-  ["examples/courtyard-family.arch", "c109a8813e7e7f772baa12a0873ca9e3cd961439e1c78a62fa5fffb1ec2c9d22"],
+  ["examples/courtyard-family.arch", "78ab9f5f159216791fc8cf57cad7b3514efcd6e2607db4b7770a7fede011fa6f"], // SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was c109a881)
   ["examples/courtyard-house.arch", "764dd817c315d3a0907d6b7c66d64dafcca0cc24e1cdadac424b772a359ce197"],
   ["examples/furnished-flat.arch", "4a8ce457e99e684bea8e6aa9f8e5aabf58236bfa324d26aaec88bad75eee62bd"],
   ["examples/gallery-l.arch", "f3d86da1d7aed260f386efa6ca98b440c89ee7b2b84b0d0937401c72d7bb113e"],
-  ["examples/garden-house.arch", "e1465884e5de3dd4ce0caa46d28862fc184f1ff45dcf530ab24a4c70add265b7"],
+  ["examples/garden-house.arch", "fcb90ae353abb0ce9b551d8f13213ab40bb2d8eba07a1897468d0b4a306e8e36"], // SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was e1465884)
   ["examples/garden-loft.arch", "1fb5f10231e52641cec1db55060bd1de78c286dd93625b25cdda82b6697e2ba2"],
   ["examples/hexagon-pavilion.arch", "752b391b72fa247a99b979b8e1f4fc6f7a6783316cd29ad0bea4447245b0e311"],
   ["examples/hillside-villa.arch", "90afea4acc2adb67cee66ef8399f994e6bf58cd933a7132b4e8bbf5a0f8875f3"], // SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 84ce07e0)

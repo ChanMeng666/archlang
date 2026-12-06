@@ -29,8 +29,10 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+// @ts-expect-error plain .mjs module without declarations
+import { adrFiles } from "../docs-site/adr-pages.mjs";
 
 const CONFIG = "docs-site/.vitepress/config.ts";
 const SYNC = "docs-site/sync-docs.mjs";
@@ -159,9 +161,7 @@ function builtRoutes(): string[] {
   ).toContain("/");
 
   const synced = tupleTable("PAGES").map(([, dest]) => `/${dest.replace(/\.md$/, "")}`);
-  const adrs = readdirSync("docs/adr")
-    .filter((f) => f.endsWith(".md") && f !== "index.md")
-    .map((f) => `/adr/${f.replace(/\.md$/, "")}`);
+  const adrs = (adrFiles("docs/adr") as string[]).map((f) => `/adr/${f.replace(/\.md$/, "")}`);
   return [...new Set([...staticPages, ...synced, ...adrs, "/adr"])].sort();
 }
 

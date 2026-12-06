@@ -165,6 +165,52 @@ export function dimTextPrim(
   };
 }
 
+/** One straight stroke of a dimension, from `a` to `b`. */
+export interface DimStroke {
+  a: Point;
+  b: Point;
+}
+
+/**
+ * The STROKES a dimension draws, in the order {@link dim}'s `render` emits them: its two witness
+ * (extension) lines, none for a zero offset; the dimension line; and the tick at each end of it.
+ * Factored out, as {@link dimTextPrim} is for the number, so the annotation-collision lint
+ * (`src/lint/rules/annotations.ts`, card SR7.74) reads a `dims auto` chain's line where the
+ * drawing puts it, with this very arithmetic rather than a copy of it.
+ */
+export function dimStrokes(
+  dm: RDim,
+  sizes: RenderCtx["sizes"],
+): { witnesses: DimStroke[]; line: DimStroke; ticks: DimStroke[] } {
+  const dir = unit(sub(dm.to, dm.from));
+  const n = normal(dir);
+  const off = mul(n, dm.offset);
+  const p1 = add(dm.from, off);
+  const p2 = add(dm.to, off);
+  const tick = sizes.refDim * DIM_TICK;
+  // A zero offset puts the dimension line ON the measured segment, so both witness lines would be
+  // zero-length degenerate strokes — skipped (a wall-thickness call-out is the canonical
+  // zero-offset dim and legitimately has no witness lines).
+  //
+  // A witness line must END on the dimension line and START on the wall. For a written `dim` those
+  // are the same point, but a `dims auto` CHAIN measures along one straight baseline, so on a
+  // stepped or angled facade its endpoint is a projection and the wall is elsewhere; the
+  // synthesizer then supplies the true facade point in `witness` (`RDim.witness`) and only this
+  // start moves.
+  const witnesses: DimStroke[] =
+    dm.offset !== 0
+      ? [
+          { a: dm.witness?.from ?? dm.from, b: p1 },
+          { a: dm.witness?.to ?? dm.to, b: p2 },
+        ]
+      : [];
+  const ticks = [p1, p2].map((p) => ({
+    a: add(p, mul(unit({ x: dir.x + n.x, y: dir.y + n.y }), tick)),
+    b: add(p, mul(unit({ x: dir.x + n.x, y: dir.y + n.y }), -tick)),
+  }));
+  return { witnesses, line: { a: p1, b: p2 }, ticks };
+}
+
 export const dim: ElementDef = {
   kind: "dim",
   keyword: "dim",
@@ -360,42 +406,14 @@ export const dim: ElementDef = {
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const dm = resolved as RDim;
     const { theme, sizes, fmt } = ctx;
-    const dir = unit(sub(dm.to, dm.from));
-    const n = normal(dir);
-    const off = mul(n, dm.offset);
-    const p1 = add(dm.from, off);
-    const p2 = add(dm.to, off);
-    const tick = sizes.refDim * DIM_TICK;
+    const strokes = dimStrokes(dm, sizes);
     const thinPaint = { stroke: theme.dim, width: sizes.thin };
     const nodes: SceneNode[] = [];
-    // Extension (witness) lines (lighter), then the dimension line. A zero offset
-    // puts the dimension line ON the measured segment, so both witness lines would be
-    // zero-length degenerate strokes — skipped (a wall-thickness call-out is the
-    // canonical zero-offset dim and legitimately has no witness lines).
-    //
-    // A witness line must END on the dimension line and START on the wall. For a
-    // written `dim` those are the same point, but a `dims auto` CHAIN measures along
-    // one straight baseline, so on a stepped or angled facade its endpoint is a
-    // projection and the wall is elsewhere; the synthesizer then supplies the true
-    // facade point in `witness` (`RDim.witness`) and only this start moves.
-    if (dm.offset !== 0) {
-      nodes.push({
-        layer: "dims",
-        prim: { t: "line", a: dm.witness?.from ?? dm.from, b: p1 },
-        paint: { stroke: theme.dim, width: sizes.thin * 0.7 },
-      });
-      nodes.push({
-        layer: "dims",
-        prim: { t: "line", a: dm.witness?.to ?? dm.to, b: p2 },
-        paint: { stroke: theme.dim, width: sizes.thin * 0.7 },
-      });
-    }
-    nodes.push({ layer: "dims", prim: { t: "line", a: p1, b: p2 }, paint: thinPaint });
-    for (const p of [p1, p2]) {
-      const t1 = add(p, mul(unit({ x: dir.x + n.x, y: dir.y + n.y }), tick));
-      const t2 = add(p, mul(unit({ x: dir.x + n.x, y: dir.y + n.y }), -tick));
-      nodes.push({ layer: "dims", prim: { t: "line", a: t1, b: t2 }, paint: thinPaint });
-    }
+    // Extension (witness) lines (lighter), then the dimension line and its two ticks.
+    for (const w of strokes.witnesses)
+      nodes.push({ layer: "dims", prim: { t: "line", ...w }, paint: { stroke: theme.dim, width: sizes.thin * 0.7 } });
+    nodes.push({ layer: "dims", prim: { t: "line", ...strokes.line }, paint: thinPaint });
+    for (const t of strokes.ticks) nodes.push({ layer: "dims", prim: { t: "line", ...t }, paint: thinPaint });
     nodes.push({ layer: "dims", prim: dimTextPrim(dm, sizes, fmt), paint: { fill: theme.dim } });
     return nodes;
   },

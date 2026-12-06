@@ -31,7 +31,9 @@
  * this pass cannot clear goes to `fitLabels` (`src/label-fit.ts`), which runs next and may shrink
  * it, and whose leader step may then lead a label it still cannot clear off its floor (card AL3b,
  * ADR 0035); what is left over something after that is `W_ANNOTATION_OVERLAP`'s to report. That rule
- * reads rooms only, so an `outdoor` surface's label is not reported.
+ * never reports an `outdoor` surface's label as the text printed over something (it neither shrinks
+ * nor wraps); it names one only as what a `dims auto` number is printed over (card SR7.71), where
+ * this pass found no clear ground for it.
  *
  * ### Determinism, and the order of the source
  *

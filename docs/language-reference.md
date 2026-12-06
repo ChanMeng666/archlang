@@ -2454,7 +2454,11 @@ Because the chains sit right beside the house, a chain number can land on a
 section mark whose ends stop near the building, or on a ground surface's name or
 area figure where the label placer found no clear ground for it. `lint()` reports such a
 number as [`W_ANNOTATION_OVERLAP`](error-codes.md#w_annotation_overlap); lengthen
-the section line so its ends stand beyond the chains.
+the section line so its ends stand beyond the chains. It reports a chain's line the
+same way: where the dimension line, or the tick at either end of it, runs through a
+piece of furniture, a fixture, a stair, a lift or an escalator, a section mark, or a ground
+surface's name or area figure. A witness line is not reported: it starts on the
+facade point it measures.
 
 `dims auto walls` draws one **walls chain** on each of the four facades, in the
 innermost slot: the two outer corners and both faces of every straight wall that
