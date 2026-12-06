@@ -5,6 +5,10 @@
 // gen:3d-assets reaches this page with no edit here. site-markdown.mjs renders the same list for
 // the raw /3d.md.
 //
+// The plan's picture is its drawing alone (`a.drawing`: `compile(…, { drawingOnly: true })`,
+// written by sync-docs.mjs; card SR6.3), as on the home page's band and cards (card SR4c) and in the
+// 3D assets' own plan PNG (card SR2b). The whole sheet stays at `/examples/<name>.svg`.
+//
 // A plan with a static page on the playground (EXAMPLE_PAGES, from EXAMPLE_ROWS through
 // sync-docs.mjs) links it beside the plan's other links, as a plain href a crawler follows.
 //
@@ -36,7 +40,7 @@ function press(e: MouseEvent, name: string): void {
       <div class="plans3d__pair">
         <figure class="plans3d__fig">
           <div class="plans3d__frame">
-            <img :src="`/examples/${a.name}.svg`" :alt="`The plan: ${a.name}.arch, compiled to SVG.`" loading="lazy" decoding="async" />
+            <img :src="a.drawing" :alt="`The plan: ${a.name}.arch, compiled to SVG.`" loading="lazy" decoding="async" />
           </div>
           <figcaption class="plans3d__cap">The plan{{ a.poster.storey ? `, storey ${a.poster.storey}` : "" }}</figcaption>
         </figure>

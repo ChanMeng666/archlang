@@ -167,7 +167,7 @@ plan "Drafting Sheets" {
   furniture outdoor_chair at (10200,8800) size 500x500 facing t_out
   furniture outdoor_chair at (9400,10400) size 500x500 facing t_out
   furniture outdoor_chair at (10200,10400) size 500x500 facing t_out
-  furniture sun_lounger at (15300,8800) size 1900x700
+  furniture sun_lounger at (15300,8800) size 1900x700 rotate 90
   furniture flower_bed at (500,10300) size 6000x900
 
   notes "All dimensions in millimetres, outer face to outer face; do not scale from the drawing."

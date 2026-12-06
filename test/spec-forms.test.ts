@@ -433,6 +433,17 @@ const POSITIVE: Snippet[] = [
     src: plan(`  let h = 3200\n  height h\n  room id=r1 at (0,0) size 4000x3000`),
   },
   {
+    keyword: "level",
+    // BW11: `datum level <n>`, taught on the `level` line; the upper storey is ±0, so the lower one
+    // reports a negative elevation.
+    note: "`datum level <n>` names a declared storey, beside the `level` blocks",
+    src: plan(
+      `  datum level 1
+  level 0 "Basement" { room id=r0 at (0,0) size 4000x3000 }
+  level 1 "Ground" { room id=r1 at (0,0) size 4000x3000 }`,
+    ),
+  },
+  {
     keyword: "accTitle",
     note: "plan-level accessible name",
     src: plan(`  accTitle "Studio"\n  room id=r1 at (0,0) size 4000x3000`),
@@ -569,10 +580,25 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "site",
-    note: "street required, hemisphere optional",
+    note: "every field optional, at least one written (RM-D144): a street and its hemisphere",
     src: plan(`  site { street north hemisphere south }\n  room id=r1 at (0,0) size 4000x3000`),
   },
+  {
+    keyword: "site",
+    // RM-D144: a site with no street, only its lot and ground.
+    note: "no street: a `boundary` and a `ground` alone",
+    src: plan(
+      `  site { boundary (-1000,-1000) (5000,-1000) (5000,4000) (-1000,4000) ground -300 }\n  room id=r1 at (0,0) size 4000x3000`,
+    ),
+  },
   { keyword: "site", note: "street alone (hemisphere defaults)", src: plan(`  site { street west }`) },
+  {
+    keyword: "site",
+    // BW11: one constant outdoor ground level, relative to the datum, signed.
+    note: "`ground <mm>` below ±0",
+    src: plan(`  site { street south ground -450 }
+  room id=r1 at (0,0) size 4000x3000`),
+  },
   {
     keyword: "place",
     note: "as + at required; rotate and mirror",
@@ -762,6 +788,19 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "a `clear` on a multi-storey plan's `height` line (RM-D17): each storey writes its own",
     src: plan(`  height 3000 clear 2400\n  level 1 { room id=r1 at (0,0) size 4000x3000 }`),
+  },
+  {
+    code: "E_DATUM_LEVEL",
+    channel: "compile",
+    note: "a `datum level` that names no declared storey (BW11)",
+    src: plan(`  datum level 3
+  level 1 { room id=r1 at (0,0) size 4000x3000 }`),
+  },
+  {
+    code: "E_GROUND_RANGE",
+    channel: "compile",
+    note: "a site `ground` more than 100 m from the datum (BW11)",
+    src: plan(`  site { street south ground -450000 }`),
   },
   {
     code: "W_CLEAR_HEIGHT_MISMATCH",
@@ -985,7 +1024,7 @@ const NEGATIVE: Negative[] = [
   {
     code: "E_SITE_NO_STREET",
     channel: "compile",
-    note: "`street` is required — never a silent default",
+    note: "an empty `site` says nothing — never a silent default (RM-D144)",
     src: plan(`  site { }`),
   },
   {
@@ -1625,12 +1664,24 @@ describe("spec.llm.md — the lead example and every fence", () => {
   });
 
   it("every ```arch fence on the page compiles with no error", () => {
-    const fences = archFences(specText());
-    expect(fences.length).toBe(2 + SPEC_EXAMPLES.length);
-    // The Structure fence is a skeleton with `…` placeholders, not a plan; every other fence compiles.
-    const plans = fences.filter((f) => !f.includes("# … elements and scripting …"));
-    expect(plans.length).toBe(fences.length - 1);
-    expect(plans.map((f) => errorsOf(f).map((d) => d.message))).toEqual(plans.map(() => []));
+    const doc = specText();
+    const fences = archFences(doc);
+    expect(fences.length).toBe(1 + SPEC_EXAMPLES.length);
+    // The Structure fence is a skeleton with `…` placeholders, not a plan, so it is `arch static`:
+    // the docs site publishes this page as /spec, where a plain `arch` fence becomes a live widget,
+    // and the skeleton rendered an empty plan there (W_EMPTY_PLAN). Every plain fence compiles.
+    expect(fences.some((f) => f.includes("# … elements and scripting …"))).toBe(false);
+    const lf = doc.replace(/\r\n/g, "\n");
+    const skeleton = lf.indexOf('\n```arch static\nplan "Title" {\n');
+    expect(skeleton, "the Structure skeleton is an `arch static` fence").toBeGreaterThan(0);
+    const placeholder = lf.indexOf("# … elements and scripting …", skeleton);
+    expect(placeholder).toBeGreaterThan(skeleton);
+    const close = lf.indexOf("\n```\n", skeleton + 1);
+    expect(placeholder, "the placeholder sits inside that fence").toBeLessThan(close);
+    // Static on the site, still concrete: its setting forms compile, with no error.
+    const body = lf.slice(lf.indexOf("\n", skeleton + 1) + 1, close);
+    expect(errorsOf(body).map((d) => d.message)).toEqual([]);
+    expect(fences.map((f) => errorsOf(f).map((d) => d.message))).toEqual(fences.map(() => []));
   });
 
   it("skills/archlang/SKILL.md leads with the same example, verbatim", () => {

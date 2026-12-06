@@ -54,7 +54,7 @@ plan "My Home" {
 | `paper A4\|A3\|A2\|A1\|A0 [landscape\|portrait]` | The sheet the drawing is issued on. Declaring it makes `scale` **operative** — every annotation size becomes a fixed number of millimetres on that sheet (see [Paper and scale](#paper-and-scale-the-sheet)). Orientation defaults to `landscape`. | none |
 | `scale 1:50 [hidden]` | Drawing scale. On its own, annotation only (a title-block row). **With `paper`, it is the operative scale** every size derives from; omit it and the sheet auto-fits one. `hidden` draws no scale bar: see [Hiding the sheet marks](#hiding-the-sheet-marks). | none |
 | `north up\|down\|left\|right\|<deg> [hidden]` | North direction — where compass north points on the page. Draws the north arrow, and orients the **compass facing** [`describe()` reports for every window](analysis.md#describe--the-semantic-summary) (and therefore what an intent `windows.facing` assertion means): with `north right`, a window on the page's right edge faces `N`. A `<deg>` bearing (clockwise from the top of the page) snaps to the nearest cardinal for that facing — an exact 45° tie rounds clockwise — while the arrow is drawn at the exact bearing. `hidden` draws no arrow and keeps the bearing: see [Hiding the sheet marks](#hiding-the-sheet-marks). | `up` |
-| `site { street north\|south\|east\|west [hemisphere north\|south] }` | Where the building sits relative to its **street**, so a brief can name a direction instead of a letter. Draws nothing and moves nothing: it gives five directions a name (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) that `describe()`, `lint` and an intent's `windows.facing` can all use. See [Site and orientation](#site-and-orientation). | none |
+| `site { [street north\|south\|east\|west] [hemisphere north\|south] [boundary …] [ground <mm>] }` | Where the building sits relative to its **street**, so a brief can name a direction instead of a letter. Draws nothing and moves nothing: it gives five directions a name (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) that `describe()`, `lint` and an intent's `windows.facing` can all use. Any one field makes a site. Without a `street` it names no direction (no `describe().site`, no intent name); a `hemisphere` alone still orients `W_ROOM_NOT_EQUATOR_FACING` and the taste aspect criterion. See [Site and orientation](#site-and-orientation). | none |
 | `dims auto [overall\|rooms\|walls\|all]` | Auto-draw dimension **chains** without hand-placing each `dim`, in the GB/T 50104 exterior convention — every chain outside the building, measured from the outer wall faces (see [Automatic dimension chains](#automatic-dimension-chains)): `overall` (one outer-face-to-outer-face span per dimensioned facade), `rooms` (the room/partition axis chain), `walls` (a walls chain on each facade, ticking both faces of every wall that meets it, plus one deduped thickness call-out per distinct wall thickness), or `all` (the openings chain + the axis chain + the overall span, and the default when no scope is given). | off |
 | `axes { x at … y at … }` | The plan's **positioning axes** (定位轴线) — declared structural datum lines, drawn dash-dot with a labelled bubble and used as the ticks of the middle dimension chain. See [Positioning axes](#positioning-axes-定位轴线). | none |
 | `schedule rooms` | Draw the **ROOM SCHEDULE** table in the sheet's bottom band — number, name and area per room, closed by a total. Rows are derived from the rooms, never authored. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
@@ -63,6 +63,17 @@ plan "My Home" {
 | `notes "…" ["…" …]` | The sheet's general **NOTES**, drawn as a numbered table in the same band. Repeated statements append. See [Sheet tables](#sheet-tables--room-schedule--legend). | none |
 | `sheet text { … }` | The sheet's fixed **words** and the **decimal mark** of its drawn numbers, as the plan writes them. See [Sheet text](#sheet-text). | none |
 | `height <mm>` | The building's default **floor-to-floor** storey height. The vertical datum: it draws nothing at all, because a floor plan is a horizontal cut. A `level` may override it and a `wall` may override that. See [Heights (the datum layer)](#heights-the-datum-layer). | `3000` |
+
+Each setting above that takes one value is written once. A second `units`, `grid`, `paper`,
+`scale`, `height`, `datum level`, `north`, `dims auto`, `title`, `theme <name>` or `theme from`
+still overrides the first one's value (the last one wins), and is
+[`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated), on the later line with the earlier one
+named; so is a field written twice in one `site { … }` or `title { … }` block. A clause of the
+earlier statement the later one does not write still applies, and the warning says so: a `height`'s
+`clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys; keep one statement and
+move such a clause onto it. Lists that append
+(`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and the keyed
+`theme { … }` and `style` blocks are not repeats.
 
 ### Paper and scale (the sheet)
 
@@ -94,7 +105,7 @@ scale denominator to land in plan millimetres:
 So a 3.5 mm room label is 3.5 mm of ink whether the building is 7 m or 100 m across;
 only how much building fits on the sheet changes.
 
-```arch
+```arch static
 plan "City Museum" {
   paper A1 landscape   # 841 x 594 mm
   scale 1:200          # operative: 3.5 mm labels land at 700 plan mm
@@ -113,7 +124,7 @@ Declare `paper` and **omit `scale`**, and the sheet picks the *finest* scale tha
 fits, from a fixed list — 1:50, 1:100, 1:200, 1:500. The chosen scale is stamped into the
 title block, the scale bar, and `describe()`:
 
-```arch
+```arch static
 plan "House" {
   paper A3        # no `scale` — auto-fit chooses one
 }
@@ -154,7 +165,7 @@ existed, `scale` included.
 
 ```arch static
 site {
-  street south          # the frontage faces compass south — required
+  street south          # the frontage faces compass south
   hemisphere north      # optional; `north` unless you say otherwise
 }
 ```
@@ -195,13 +206,24 @@ habitable room whose windows all miss the equator-facing aspect.
 
 Rules, all of them refusals rather than defaults:
 
-- `street` is **required** — a site with no street derives nothing
-  ([`E_SITE_NO_STREET`](error-codes.md)). `hemisphere` is the optional half.
+- A site writes at least one of `street`, `hemisphere`, `boundary` and `ground`: an empty block
+  declares nothing ([`E_SITE_NO_STREET`](error-codes.md#e_site_no_street)).
+- The five names come only with a `street`. A site without one (only a `hemisphere`, a
+  `boundary` or a `ground`) has no `site` key in `describe --json`; its lot, if it writes a
+  `boundary`, is the top-level `lot` (`lot_area_m2`, `lot_bbox`, as below), its `ground` is
+  `heights.ground`, and an intent's `windows.facing` name is `E_INTENT_NO_SITE`, as with no
+  `site`. A `hemisphere` written without a `street` still orients the plan for
+  `W_ROOM_NOT_EQUATOR_FACING` (and the taste score's aspect criterion), though `describe()` names
+  no direction for it; with neither a `street` nor a `hemisphere` no orientation rule runs.
 - **One block per plan** ([`E_SITE_DUP`](error-codes.md)). Repeated `axes` blocks merge
-  because two axis lists append; two `street` values contradict.
+  because two axis lists append; two `street` values contradict. A field written twice inside
+  one block is the later one, and [`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated).
 - **Plan level only**, and like `north`, an **imported** module's `site` is ignored — one
   drawing is issued at one orientation, so an imported wing cannot re-orient the building.
-- `archlang fmt` prints it immediately after `north`, with both fields.
+- `archlang fmt` prints it immediately after `north`: `street` and `hemisphere` (defaulted or not)
+  when the block writes a `street`, otherwise only the fields written.
+- `ground <mm>` is a fourth field: one constant outdoor ground level, reported in
+  `describe --json`'s `heights` and drawn nowhere ([§ The datum storey and the ground level](#the-datum-storey-and-the-ground-level)).
 
 #### The lot line — `boundary` (v1.31)
 
@@ -1349,8 +1371,8 @@ room [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>" [at (x,y)]] [uses <
 room [id=<id>] circle at (cx,cy) radius <mm> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
 ```
 
-A rectangle — or [any simple polygon](#polygonal-rooms-v1-23), or a
-[circle](#circular-rooms-v1-24). The compiler prints the `label` and the **computed area**
+A rectangle — or [any simple polygon](#polygonal-rooms-v123), or a
+[circle](#circular-rooms-v124). The compiler prints the `label` and the **computed area**
 (m²). Rooms describe space; walls are drawn separately.
 
 **`floor` draws a finish.** `floor tile`, `floor paving`, `floor deck`, `floor concrete`, `floor timber`,
@@ -1399,7 +1421,7 @@ JSON carries it as `rooms[].floor`. A word that is not one of the seven draws no
 `W_UNKNOWN_MATERIAL`, a compile warning that `describe --json` and `validate` report and `lint()` does not.
 
 **Where the name goes.** By default at the room's own centre — the rectangle's, the
-circle's, or [a polygon's area centroid](#polygonal-rooms-v1-23) — and a name that would
+circle's, or [a polygon's area centroid](#polygonal-rooms-v123) — and a name that would
 land on furniture, a door swing or a dimension number is nudged clear of it. Pin it
 yourself with `label "…" at (x,y)` and **that point always wins**, on every room form,
 nudge included; it is a plan coordinate, so it means the same thing under a relational
@@ -1637,7 +1659,7 @@ does not have.
 room [id=<id>] polygon (x,y) … arc (x,y) radius <mm> [cw|ccw] [major] … [label "<text>"] …
 ```
 
-A ring's edge may be a circular arc: the [wall's `arc` clause](#curved-walls-arc-edges-v1-24),
+A ring's edge may be a circular arc: the [wall's `arc` clause](#curved-walls--arc-edges-v124),
 written on the vertex the curved edge **arrives at**, with the same `cw`/`ccw`/`major` words.
 So a room can follow a bay, an apse or a bowed facade exactly instead of stopping at its chord.
 A ring is implicitly closed and repeats no vertex, so to curve the **closing** edge, end the
@@ -1771,7 +1793,7 @@ raises [`E_FURN_AGAINST`](error-codes.md): a curve has no single back direction,
 the piece with `at (x,y)` and an explicit `rotate`. An arc edge inside a `room polygon`
 ring is not supported and says so at parse time — no release is promised for it; it is
 tracked in the backlog (`docs/backlog.md` in the
-repository). Use a [circular room](#circular-rooms-v1-24), or a curved wall with a
+repository). Use a [circular room](#circular-rooms-v124), or a curved wall with a
 straight-edged room behind it.
 
 ### Circular rooms (v1.24)
@@ -2008,7 +2030,7 @@ design.
 The overhead projection is a rectangle the width of the opening and half that deep, capped at
 1200 mm so a wide double door does not throw a two-metre dashed band across the cars. It is
 **dashed**, which is the drawing's standing convention for anything above the cut plane —
-the same statement an `upper_cabinet`, a [`roof`](#roof) eaves line and a [`void`](#void)
+the same statement an `upper_cabinet`, a [`roof`](#roof--the-eaves-projection-line-v129) eaves line and a [`void`](#void--a-hole-in-the-floor-v129)
 make.
 
 A `glazed_sliding` door is a terrace or patio door. It takes the `slide` and `open` clauses of
@@ -2428,6 +2450,12 @@ witness lines start at the garden wall's face, and with `dims auto walls` its wa
 chain ticks only the walls that meet the garden wall, so one that nothing meets
 leaves that facade with no walls chain.
 
+Because the chains sit right beside the house, a chain number can land on a
+section mark whose ends stop near the building, or on a ground surface's name or
+area figure where the label placer found no clear ground for it. `lint()` reports such a
+number as [`W_ANNOTATION_OVERLAP`](error-codes.md#w_annotation_overlap); lengthen
+the section line so its ends stand beyond the chains.
+
 `dims auto walls` draws one **walls chain** on each of the four facades, in the
 innermost slot: the two outer corners and both faces of every straight wall that
 meets that facade from inside, read off the facade's own outline (so on an L-shaped
@@ -2742,7 +2770,7 @@ slanted edge, a crossing ring or fewer than four corners is
 `keep stacked` refuses a polygon void, as it refuses a polygon room.
 
 **A railing** is `rail`, and only where it is written: a void with no `rail` has none. A
-rectangle names its sides, as an [`outdoor balcony`](#outdoor--ground-outside-the-building-v1-31)
+rectangle names its sides, as an [`outdoor balcony`](#outdoor--ground-outside-the-building-v131)
 does. A polygon numbers its edges: edge `n` runs from point `n` to point `n+1`, counted from 0
 like a wall's `segment <n>` (the last edge closes the ring). Numbers, not side words, because an
 L has two edges facing the same way. Leave out the edge a stair arrives across and the edges
@@ -2831,7 +2859,7 @@ Both halves matter, and both are invisible from the syntax:
   (and a `fence` in `fences`). A terrace is not floor area, and quietly adding the garden to a dwelling's floor figure
   would be wrong in the one number every consumer trusts. Its own area is reported
   separately (below), and a reader who wants plot coverage adds the two having decided
-  that is what it means. It is also what makes a [`door garage`](#door-kinds-v1-25) come
+  that is what it means. It is also what makes a [`door garage`](#door-kinds-v125) come
   out right: that kind derives which side its panel parks on by probing which face has
   *floor*, and the face outside a garage door is usually an `outdoor driveway` — which is
   ground, so the answer is still the garage.
@@ -3767,12 +3795,51 @@ two lint rules read this one:
 
 ### Elevation, and why it accumulates
 
-`describe --json` reports a storey's `elevation`: its floor above the building's **lowest**
-floor. It is the sum of the heights of the storeys below, **not** `level × storey_height`.
+`describe --json` reports a storey's `elevation`: its floor above the datum storey's floor,
+which is the building's **lowest** floor unless a `datum level <n>` names another (next
+section). It is the sum of the heights of the storeys in between, **not** `level × storey_height`.
 The two agree on a building whose storeys share one height, and disagree on exactly the plans
 that bothered to write `level … height`: a 3600 mm ground floor puts the first floor at 3600
-however tall the floors above it are. A single-storey plan, and the ground storey of any plan,
-is `0`.
+however tall the floors above it are. A single-storey plan, and the lowest storey of a plan
+with no `datum`, is `0`.
+
+### The datum storey and the ground level
+
+By default the lowest storey's finished floor is ±0, so a basement `level -1` puts the ground
+floor at the basement's height. `datum level <n>`, a plan setting written beside the `level`
+blocks, names the storey that is ±0 instead; the storeys below it report a negative `elevation`.
+A constant outdoor ground level goes in the `site` block as `ground <mm>`: a signed number in
+millimetres relative to that floor, up positive, so `ground -450` is 450 mm below ±0.
+
+```arch
+plan "Datum" {
+  units mm
+  datum level 0
+  site { street south ground -450 }
+  level -1 "Basement" height 2510 { room id=k at (0,0) size 6000x4000 label "Store" uses storage }
+  level 0 "Ground" height 2660 { room id=g at (0,0) size 6000x4000 label "Living" uses living }
+  level 1 "Upper" height 2660 { room id=u at (0,0) size 6000x4000 label "Bed" uses bedroom }
+}
+```
+
+`describe --json` reports `elevation` `-2510`, `0` and `2660` on the three storeys, and
+`ground` `-450` on each. Each form opens the `heights` block on its own, and only the forms you
+write appear: a plan with neither describes exactly as it did. Neither draws anything or moves
+`--view`, and only `describe()` reads them. The 3D preview, `archlang3d`'s per-storey
+`elevation_mm` included, stays measured from the lowest floor. `lint()` never reads `datum` or
+`ground`. `site { ground -450 }` needs no `street`; a `street` or a `hemisphere` brings that
+block's own lint rule ([`W_ROOM_NOT_EQUATOR_FACING`](error-codes.md#w_room_not_equator_facing)),
+and a `street` its derived facts.
+
+- `datum level <n>` must name a declared storey
+  ([`E_DATUM_LEVEL`](error-codes.md#e_datum_level)); a single-storey plan has no `level` blocks,
+  and its one storey is already the datum. The last `datum` written wins, as for `height`, and
+  a second one is [`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated).
+  It is plan-level only: inside a `level` it is a parse error.
+- `ground` is within ±100 m of the datum ([`E_GROUND_RANGE`](error-codes.md#e_ground_range)).
+  A `site` with only a `ground` has no orientation and no `site` key in `describe --json`.
+- `archlang fmt` prints `datum level <n>` after the plan's `height`, and `ground` last in the
+  `site` block. Plan JSON has no field for either: `compile -f json` lists them under `dropped`.
 
 ### The gate: heights are reported only when you write one
 
@@ -4229,7 +4296,7 @@ The sheet stage fills only what is missing and deletes nothing:
 | `dims auto` | the plan has no `dims auto` and no `dim` line | `all`, or `overall` when the short facade is under 60 mm on paper |
 | `schedule rooms` | the plan has no `schedule` and has rooms | `schedule rooms` |
 | `legend` | the plan has no `legend` and has a material, a wall status or a window kind to list | `legend` |
-| `title` | the plan has no `title` and has a name | `title { project "<the plan's name>" }`, with no date and no author |
+| `title` | the plan has no `title` and has a name | `title { project "<the plan's name>" }`, with no date and no author; a name wider than the title block's row (`W_TITLE_OVERFLOW`) is cut at a word, with `…` after it |
 
 An authored `dim`, `axes`, `north` or title block is never rewritten. The fit is the compiler's
 own rule (the one behind `describe().sheet.fits`), measured on the largest storey of a

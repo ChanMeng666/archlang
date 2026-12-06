@@ -35,7 +35,8 @@ import type { KeepResult } from "../keep.js";
 import { definingItems } from "../lint/defining.js";
 import { capFirst, makeNaming, type NameableRoom, sizeWords } from "../naming.js";
 import { polygonLabelPoint, rectRing, ringWithArcs } from "../geometry/polygon.js";
-import { type CompassLetter, FACINGS, oppositeLetter, type SiteFacts } from "../site.js";
+import { type CompassLetter, FACINGS, oppositeLetter, siteOrientation } from "../site.js";
+import { siteBlock } from "../site-block.js";
 import { fmtRatio, lattice, meanPermyriad, ONE, type Ratio, ramp } from "./arith.js";
 import { adviceOf } from "./advice.js";
 import { MAX_EVIDENCE, type TasteEvidence, type TasteSkip, type TasteSkipReason } from "./report.js";
@@ -1038,9 +1039,11 @@ const R12: TasteCriterionDef = {
     const facings: CompassLetter[] = [];
     const ids: string[] = [];
     let habitable = 0;
-    let site: SiteFacts | undefined;
+    // Read off the IR, not `describe().site`: a `hemisphere` written without a `street` (RM-D144)
+    // orients the plan for this criterion too, though `describe()` names no direction for it.
+    let site: { equator_side: CompassLetter } | undefined;
     for (const s of storeys) {
-      site ??= s.summary.site;
+      site ??= siteOrientation(siteBlock(s.ir));
       const uses = usesOf(s, work);
       for (const r of s.summary.rooms) {
         work.n++;
@@ -1056,6 +1059,8 @@ const R12: TasteCriterionDef = {
     if (habitable === 0) return skipped("R12", "too-few-items");
     // In compass order (N, E, S, W), never in the order windows were met.
     const sorted = FACINGS.filter((f) => facings.includes(f));
+    // A site with neither a `street` nor a `hemisphere` (RM-D144) has no equator side, as a plan
+    // with no site.
     const pole = site ? oppositeLetter(site.equator_side) : null;
     const p = sorted.length === 0 ? 0 : sorted.length >= 2 ? ONE : sorted[0] === pole ? 0 : ONE / 2;
     const evidence = new EvidenceList();

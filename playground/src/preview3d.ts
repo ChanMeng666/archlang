@@ -107,8 +107,8 @@ export const COACH_TEXT_TOUCH = "Drag to turn · pinch to zoom · two-finger dra
 const touchScreen = (): boolean =>
   window.matchMedia?.("(pointer: coarse)").matches === true || window.matchMedia?.("(hover: none)").matches === true;
 /** What the stage says while the browser has taken its WebGL context away (ruling MP-D3). */
-export const LOST_TEXT = "3D view paused. Tap to draw it again.";
-export const LOST_TEXT_MOUSE = "3D view paused. Click to draw it again.";
+export const LOST_TEXT = "3D preview paused. Tap to draw it again.";
+export const LOST_TEXT_MOUSE = "3D preview paused. Click to draw it again.";
 
 /**
  * The editor's compile of the same source, when it has one whose drawing is the light one this tab

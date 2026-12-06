@@ -2,10 +2,10 @@
 
 - **Status:** Accepted 2026-10-25 on §7 row 5's taste acceptance (the separation law holds with
   0 reversed and an empty ledger), with the caveats of plan-soundness D14 and D15
-  (`docs/plans/plan-soundness/README.md` §3), built by PRs #244 (PS5.1a), #247 (PS5.1b), #248
-  (PS5.2, the residential-advisory taste profiles) and #246 (PS5.3, taste as the last tier of
-  `validate --json` `next`); D11 records the layer ruling. Amended 2026-11-11 by the ruling on PR
-  #704 (RM1.4): an eighth tier, `info` (`W_GRID_SNAPPED`), now follows taste, so taste is the
+  (`docs/plans/plan-soundness/README.md` §3), built in four changes: the score in two steps, the
+  residential-advisory taste profiles, and taste as the last tier of
+  `validate --json` `next`; D11 records the layer ruling. Amended 2026-11-11 by a later ruling: an
+  eighth tier, `info` (`W_GRID_SNAPPED`), now follows taste, so taste is the
   last tier but one (`src/next.ts`)
 - **Date:** 2026-10 (proposed 2026-10-24, accepted 2026-10-25)
 - **Relates to:** [ADR 0005](0005-no-invisible-architect.md) (facts and advisory lint, honestly
@@ -29,7 +29,7 @@ checks" without saying anything of a score, a cap or a second channel. Putting t
 would move the lint output of the whole corpus every time a threshold is tuned, and turn a
 cultural preference into a warning an agent is told to clear.
 
-The design record is `archlang-lab/plans/plan-soundness/research/2026-10-24-ps5-taste-design.md`. It
+The design record is in internal planning notes. It
 measured that the defect corpus's clean twins are not lint-clean (28 of 70 still warn), so the
 cap alone cannot separate good from bad plans, and that three starting criteria (R3, R7, R14)
 already separate the corpus's circulation and daylight pairs.
@@ -66,15 +66,15 @@ already separate the corpus's circulation and daylight pairs.
 7. **Bounded by counts.** One `TASTE_BUDGET` per call, charged before each criterion's work at
    its declared cost; a criterion that would exceed it reports `taste-budget`. The budget was set
    by measurement: 6,500,000 units, 1,054 times the largest corpus charge (6,163, `terrace-row`,
-   with the eleven criteria of PS5.1; it was 2,000,000 against 1,559 with PS5.1a's three). With
-   R20 (wet-room stacking, product-roadmap RM1.2b) the largest charge is 6,204 (`hillside-villa`),
-   1,047 times under the same budget; with R38 (the entrance room, RM9.20) it is 6,319, still
-   `hillside-villa`, 1,028 times under it; with the CV11 examples edit (RM9.6) it is 6,345, now
-   `terrace-row`; with R39 (the bedroom hierarchy, RM9.21) it is 6,486, `terrace-row` again, 1,002
+   with the first eleven criteria; it was 2,000,000 against 1,559 with the first three). With
+   R20 (wet-room stacking) the largest charge is 6,204 (`hillside-villa`),
+   1,047 times under the same budget; with R38 (the entrance room) it is 6,319, still
+   `hillside-villa`, 1,028 times under it; with a later examples edit it is 6,345, now
+   `terrace-row`; with R39 (the bedroom hierarchy) it is 6,486, `terrace-row` again, 1,002
    times under it.
    Each cost bounds the work its criterion counts, held by test on the corpus and a probe plan.
 8. **Every threshold cites a source**; a value remembered rather than read ([M]) is verified
-   before it ships. Profiles are advisory names (ADR 0005). PS5.1a ships `generic` only.
+   before it ships. Profiles are advisory names (ADR 0005). The first step ships `generic` only.
 9. **Calibration is deterministic over the repository's corpora**: the separation law
    (`test/taste-separation.test.ts`) reads the defect corpus and `test/taste-corpus/`; no paid
    eval, no live model run, no claim of a model-loop gain.
@@ -85,12 +85,12 @@ already separate the corpus's circulation and daylight pairs.
   corpus `lint()` digests do not move when a taste threshold is tuned.
 - A taste criterion can be wrong without being harmful: it never blocks a build. Its errors show
   up as separation-law rows and pinned digest rows, each explained when it moves.
-- Multi-dwelling plans (`terrace-row`) are read as one dwelling until declared dwellings exist
-  (PS2.14); upper storeys are skipped by the depth-reading criteria until their entrance depths
-  are reliable (PS0.3). Both are visible in `coverage.skipped`.
+- Multi-dwelling plans (`terrace-row`) are read as one dwelling until declared dwellings exist;
+  upper storeys are skipped by the depth-reading criteria until their entrance depths
+  are reliable. Both are visible in `coverage.skipped`.
 - A valid plan with poor taste can score below a capped invalid one: the cap bounds the invalid
-  plan from above; it does not lift the valid one. PS5.1a's one ledger pair showed it (the fix that
-  clears a lint warning narrowed a window). The ledger has been empty since PR #247, by dilution,
+  plan from above; it does not lift the valid one. The first step's one ledger pair showed it (the fix that
+  clears a lint warning narrowed a window). The ledger has been empty since the second step, by dilution,
   not by a fix: R9 lifts that twin's total above 0.5 while R7 still prefers the bad case
   (0.7677 against 0.4606).
 - `LintRule` gains two required fields, so a rule cannot be added without a layer.
@@ -102,27 +102,25 @@ already separate the corpus's circulation and daylight pairs.
   with a did-you-mean.
 - **Messages fall back to the room id today, against decision 6.** A room with no label is named
   by its id in `message` (`namesOf`, `src/taste/criteria.ts` line 98, the same `label ?? id`
-  fallback as lint's `labelOf`). It is fixed with lint's under plan-soundness card PS2.29
+  fallback as lint's `labelOf`). It is fixed with lint's under a later plan-soundness change
   (id-free messages).
-- **Measured at acceptance (2026-10-25,
-  `archlang-lab/plans/plan-soundness/audits/2026-10-25-first-contact-rerun-row5.md`).** On the corpus the
+- **Measured at acceptance (2026-10-25).** On the corpus the
   score separates as the separation law requires: 41 pairs, 37 ordered, 0 tied, 0 reversed (the
   ledger is empty), 4 unjudged. Its reach on first-contact defects is small and orthogonal to the
   audits: `score --taste generic` names 0 of the 57 defects of the 2026-10-18 plans, 3 of the 48
   of the 2026-10-24 plans plus one partial, and 2 of the 49 of the 2026-10-25 plans, all of them
   kitchens hidden by a `uses living` type (R6) or the night zone (R15); its most active criteria,
   R16 and R17, judge things no audit counted. Uptake was nil: 0 of 6 cold authors ran `score
-  --taste` or `validate`, because the spec and the author role did not teach the step. PR #250
-  (PS7.4) put the loop into both. The 0 of 6 hits this ADR's reverse-if, but it is not yet
-  assessed: the measuring dispatch prompt names only `compile|lint`, and the author role changed in
-  PR #250. Plan-soundness D15 decides it with two arms on the same briefs, (A) the spec with the
-  pre-#250 role text and (B) the current role, counting `score --taste` and `validate` calls;
+  --taste` or `validate`, because the spec and the author role did not teach the step. A later change
+  put the loop into both. The 0 of 6 hits this ADR's reverse-if, but it is not yet
+  assessed: the measuring dispatch prompt names only `compile|lint`, and the author role changed with
+  it. Plan-soundness D15 decides it with two arms on the same briefs, (A) the spec with the
+  earlier role text and (B) the current role, counting `score --taste` and `validate` calls;
   taste stays an author tool only if arm A shows calls, and otherwise is re-scoped as a reviewer's
   tool.
-- **Measured 2026-10-26** (D15's two arms,
-  `archlang-lab/plans/plan-soundness/audits/2026-10-26-first-contact-rerun-d15.md`). Twelve cold authors
+- **Measured 2026-10-26** (D15's two arms). Twelve cold authors
   wrote the six briefs, six under each role text, from a spec that names `validate --json` and
-  `score --taste generic` in its self-correction loop. Arm A (the pre-#250 role) made 0 `score
+  `score --taste generic` in its self-correction loop. Arm A (the earlier role) made 0 `score
   --taste` and 0 `validate` calls in 65 CLI calls (27 `compile`, 37 `lint`, 1 `describe`). Arm B
   (the current role, whose loop names `validate` as step 3 and `score --taste` as step 5) made 0
   `score` and 1 `validate` in 77 (32 `compile`, 42 `lint`, 2 `describe`); two of its authors wrote,

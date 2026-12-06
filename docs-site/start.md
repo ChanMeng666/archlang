@@ -17,7 +17,7 @@ the ArchLang, and the compiler draws a dimensioned plan and tells your AI what i
 
 ## What next
 
-- [Floor plans written by AI agents](/gallery): one-paragraph briefs and the plans agents wrote from them.
+- [Floor plans written by an AI agent](/gallery): one-paragraph briefs and the plans an agent wrote from them.
 - [Starting from a photo or a PDF](/from-an-image): your AI reads the image; ArchLang does not.
 - [Change one room without moving the others](/edit-one-room): `impact --lock` checks an edit.
 - [The guide](/guide): what the language looks like, one statement at a time.

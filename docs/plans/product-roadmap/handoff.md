@@ -38,13 +38,25 @@
 
 **2026-12-02 规划一场（受托裁定 RM-D125…RM-D139，`rulings.md` §6.53、§6.54；不做开发，只裁定与排期）：** 等所有者的各问一并裁定：竞品第 3 轮 §5 与影片发现 §6 的八问、ADR 0036 第 1 至 3 条（采纳）、RM9.27 的措辞、backlog 的 3.1(b)/M.9/M.14/D.7/FW5b/VA.3、M.20 与 M.20a 的一次 bump、§4 里更早的 RM1.3c/MF-D7/MF-D3(b)/AF9 阶段 B/TP4/TR5，以及开着的 Dependabot PR。此前没有 v3 位置的卡（RM9.23–RM9.62 中未做的、backlog 3.20 与正确性余项）全部排进 `v3.md` §3 的阶段 1b。**下一轮从阶段 1b 的两条车道开始**：文档车道先 RM9.17，核心车道先把 #1092 做完、再 3.20、再 RM9.41。实施时顺手同步：backlog 的"Awaiting an owner decision"表与 M.9、M.14、D.7、M.20、M.20a、FW5b、VA.3 的状态（改完跑 `gen:backlog-index`），ADR 0036 的 Status，cards.md 里 RM9.55、RM9.57 的依赖行。1.70.0 已由所有者同意（RM-D140，§6.55）。
 
-**2026-12-02 → 12-04 公开示例与 3D 预览重做一场（所有者 2026-12-02 的要求；计划与恢复点在 [`../showcase-redesign/README.md`](../showcase-redesign/README.md) 与 [`../showcase-redesign/handoff.md`](../showcase-redesign/handoff.md)，裁定 SR-D1…SR-D9 在那份计划的 §1）：** 去掉 3D 接触阴影（#1118）、玻璃推拉门（#1120），随 1.70.0 发布（#1121，RM-D140）；`examples/showcase/` 的 13 个展示方案、它们的 3D 资源与覆盖测试（#1123、#1125、#1128、#1130、#1131）；写方案时发现的产品问题记为 SR7.1–SR7.75，已修 SR7.1、SR7.8、SR7.27–29、SR7.32、SR7.35、SR7.37、SR7.38、SR7.41、SR7.54（#1134、#1135、#1136、#1138）。这个计划按自己的 §4b 波次排：先做完 B 波（SR7.2、SR7.34、SR7.4），再换公开页面（SR4）、展示仓库（SR5）、逐页检查（SR6），再做 D 波。1.70.0 之后合并的改动都还没发版，下一次发版要所有者对那一次的决定。
+**2026-12-02 → 12-04 公开示例与 3D 预览重做一场（所有者 2026-12-02 的要求；计划与恢复点在 [`../showcase-redesign/README.md`](../showcase-redesign/README.md) 与 [`../showcase-redesign/handoff.md`](../showcase-redesign/handoff.md)，裁定 SR-D1…SR-D9 在那份计划的 §1）：** 去掉 3D 接触阴影（#1118）、玻璃推拉门（#1120），随 1.70.0 发布（#1121，RM-D140）；`examples/showcase/` 的 13 个展示方案、它们的 3D 资源与覆盖测试（#1123、#1125、#1128、#1130、#1131）；写方案时发现的产品问题记为 SR7.1–SR7.75，已修 SR7.1、SR7.8、SR7.27–29、SR7.32、SR7.35、SR7.37、SR7.38、SR7.41、SR7.54（#1134、#1135、#1136、#1138）。这个计划按自己的 §4b 波次排：先做完 B 波（SR7.2、SR7.34、SR7.4），再换公开页面（SR4）、展示仓库（SR5）、逐页检查（SR6），再做 D 波。**到 2026-12-05：** B 波、展示集改回正常写法、SR4（公开页面、playground 默认 riverside-house、/gallery 重写）都已合并（#1141–#1175），**1.71.0 已发布**（#1177，tag `v1.71.0`，所有者 2026-12-04 同意），裁定到 SR-D10（所有者改的铁律：图纸适配结论可随绘图改动）；SR5 展示仓库进行中（archlang-showcase#7）；ArchCanvas 升到 1.71.0 由所有者暂缓。**到 2026-12-06：** SR5（展示仓库 SR5a–SR5d）、SR6（两个站逐页检查，#1186–#1194）、SR2c（新展示方案 ferry-terminal，#1195）、D 波的 SR4b.1 与 SR4b.2（#1196、#1197）都已合并；下一次发版所有者 2026-12-06 已同意（只管这一次），ArchCanvas 升级继续暂缓。恢复点见那份 handoff。
 
 **2026-12-02 3D 接缝一场：** 3D 预览里同饰面地板之间的接缝线、接缝处漏出的侧面、地板被洞口切开后的内部线已修（#1114，关键帧按 CI 重钉）；余项记为 backlog FS.1–FS.3（#1115）。FS.1（厚墙端头凸出薄墙外侧，平面与 3D 都有）由受托裁定 RM-D143 定为要改（`rulings.md` §6.56），范围限定为 T 形（端头落在另一道墙连续段内部），排在 `v3.md` §3 阶段 1b 的核心车道、1.70.0 之后；L 角与多墙汇交处的同类凸出另记 FS.4（`decision`，FS.1 落地后再定）；FS.2、FS.3 是 `todo`，未排期。
 
+**开着的 issue 与它们的卡（2026-12-05 读，以 `gh issue list` 为准）：** 关 issue 的做法：issue 要的东西全部合并进 `main`（或明确不做并说明理由）时，在 issue 上留一条交付说明再关；只做了一部分就留言说明、保持开着；PR 写 `Closes #n` 的，合并时自动关。
+
+| issue | 卡 | 状态与关闭条件 |
+|---|---|---|
+| #1106 坡地车库（gerontec） | BW11、BW13（已做）、BW19、BW20（已做）；BW15 地形与挡土墙、BW16 DXF 场地导入（设计稿，阶段 4 之后） | 第一步已交付并在 issue 上说明；BW15/BW16 落地或明确不做时关 |
+| #684 GB 55038-2025 | RM1.8（阶段 1b 空档，RM9.17 之后） | 读官方原文、在 issue 上回答后关；不改代码 |
+| #682 DXF 线宽 | RM4.3（阶段 4）；外部 PR #1172 | #1172 已请修改（值须从 SVG/PDF 的线宽表派生，图层线宽与图上不符，缺证据）；它或 RM4.3 合并时关 |
+| #681 `walls from rooms` 的墙段 | CRF1 → RM7.2（阶段 4） | RM7.2 合并时关 |
+| #405 德国图纸的缺口 | RM4.4（按触发） | 清单其余项做完或逐项说明不做时关；按 Daniel 规则不再追问 |
+| #344 从图片/PDF/分割图导入 | 阶段 5 的 RM3.3（按触发：第二个独立来源带样本来问） | 实验性导入的文档与工具已有；触发前保持开着 |
+
 **2026-12-05 外部 PR 与 issue 分诊一场（协调者记录；PR 状态以 `gh pr view` 为准）：**
 - **#1146（外部贡献者 LB-Mike）：** 从包根导出 `DIM_TICK`（ADR 0031 修订，照 `treadCount` 的先例），给在编译图上叠画尺寸线的编辑器用；同步了 `main`，新上下文红队一轮，没有阻断项，已合并（`474737d9`），随下一次发版。贡献者在做基于 ArchLang 的平面编辑器，之后要加伦敦建筑法规与规划指引的自动检查，工具本身不生成方案；`keep` 线的位置他等 PS4.10。这是 v3 §1.5 外部嵌入者的又一个信号，不改排期。
-- **#1099（nightly 红）：** #1148。`secrets` 红的是两行 `accessible-*` 摘要的 gitleaks 误报（按指纹加白）；同时 `npm audit --omit=dev` 报出运行时依赖 `cross-spawn`（MCP SDK）与 `dompurify`（playground 的 jspdf），只改 lockfile 升级。`check:quick` 对只改 lockfile 的分支误报，是已有的 backlog SR.8（= RM0.11 第 2 条），量到的原因与可行的参数补记在 SR.8。
+- **#1099（nightly 红）：** #1148。`secrets` 红的是两行 `accessible-*` 摘要的 gitleaks 误报（按指纹加白）；同时 `npm audit --omit=dev` 报出运行时依赖 `cross-spawn`（MCP SDK）与 `dompurify`（playground 的 jspdf），只改 lockfile 升级。`check:quick` 对只改 lockfile 的分支误报，是已有的 backlog SR.8（= RM0.11 第 2 条），由 #1154 修好（`scripts/biome-steps.mjs`，`--no-errors-on-unmatched`），SR.8 已归档。
+- **同一场的后半（所有者 2026-12-05：“请你帮我做出最佳决策，然后妥善处理”）：** #1154 修好 `check:quick` 在只改 biome 不查的文件时停下的毛病（backlog SR.8 = RM0.11 第 2 条，已归档），并把 `scripts/biome-steps.mjs` 列为 high；时有时无的 `playground/e2e/preview3d.spec.ts:286` 记为 backlog SR.48；在 #1092 上留言：它带着两条加白指纹的提交，须用合并提交落地。#1106 的第一步做完：BW13（#1156）与 BW11（#1158），都未发版；BW11 评审留下 BW19（`street` 可否不写）与 BW20（重复设置的警告）两问，所有者同日委托裁定为 RM-D144、RM-D145（`rulings.md` §6.57），随即实施，BW19（#1163）、BW20（#1164）都已合并、未发版；裁定记录（#1162）、BW21/SR.50/SR.51 的卡（#1165）、状态更新（#1167）也已合并。审查代理改用 Opus（所有者 2026-12-05，#1166 由另一会话合并）。`main` 在 #1159（另一会话）合并后 Node 18 腿红（`source-digest.test.ts` 在 Node 18 上没有 `globalThis.crypto`），由 #1170 修好。外部 PR #1172（#682，DXF 线宽）已请修改，见上表；它们的评审留下 BW21（同一块里重复的 `theme`/`style` 键）、backlog SR.50（设置名单漏了 `datum`，守卫是手抄的）与 SR.51（`compat-check` 对全字面量或带标签联合类型的误报，评审已复现）；BW21 由 RM-D146 定为也报。`main` 在 BW11 合并后的那次 push 上 WebKit 的两个 playground 启动用例超时一次，下一次全绿，记为 backlog SR.49。#1106 的其余部分（点高程与地形 BW15、DXF 场地导入 BW16）是设计稿卡，排在阶段 4 之后，没有动。
 - **issue 分诊：** #680 的两半都已发布（`lint --json` 的 `rule`、`lint --rules --json`），关闭；#681 → RM7.2、#682 → RM4.3（阶段 4，不变）；#684 → RM1.8，排进阶段 1b 空档；#405 → RM4.4（按触发，不变）；#344 → 阶段 5 的 RM3.3（等样本，不变）；#1106 → BW11、BW13，作者已答复拼写没有偏好、文件可作夹具（`../borrow-archify-section/README.md` §5），不必再等。
 
 **2026-11-28 一场：** 上下文治理一轮（计划在 `archlang-lab/plans/context-governance/README.md`，§8 是实施记录；archlang #1054–#1058）；#1061/#1062（Windows 临时路径的 8.3 短名让 Vite 读不了模块，main 的 Windows 腿因此红了一段，见 SR.31）；1.69.0 发布（RM-D99，`rulings.md` §6.44）。
@@ -181,7 +193,9 @@ RM5.4（#603）已由 #781 做完（RM-D43）。
 | 2026-11-23 | **1.68.0 已发布**（版本号 PR #1024，合并 `3162c010`，tag `v1.68.0`） | RM-D88（受托，`README.md` §6.37）；内容 #1019 ARC1、#1020 ARC3、#1021 FW1/FW4/FW5、#1022 接缝、#1023 ARC2；npm 核心 1.68.0、`archlang-mcp` 0.2.51（MCP 注册表同版本）、`archlang-3d` 0.9.1、VS Code 0.56.0（Marketplace 与 Open VSX）；ClawHub 1.68.0 已提交（等扫描）；Docker #6704 的 `source.commit` → `3162c010`；OpenAI 目录 1.68.0 草稿已建、扫描无发现，**勾选六项政策声明被权限分类器拦下，“Submit for review”与发布留给所有者** |
 | 2026-11-23 | **1.68.1 已发布**（版本号 PR #1028，合并 `5359a332`，tag `v1.68.1`） | 所有者原话“现在就发布，请你自动实施发布操作”；内容 #1027 ARC1b（RM-D89）；npm 核心 1.68.1、`archlang-mcp` 0.2.52（MCP 注册表同版本）、`archlang-3d` 0.9.2、VS Code 0.56.1（Marketplace 与 Open VSX）；ClawHub 1.68.1 已提交（等扫描）；Docker #6704 的 `source.commit` → `5359a332`；OpenAI 目录 1.68.0、1.68.1 由所有者手动提交发布（代理勾选政策声明被权限分类器拦下）。tag 推早了一次：`release.yml` 的守卫拒绝（合并提交的 CI 未绿），等 CI 绿后 `gh run rerun --failed` 发出——`release-check.md` 本就写明“bump 提交的 CI 绿了再打 tag” |
 | 2026-11-24 | **1.68.2 已发布**（版本号 PR #1031，合并 `1ccf128e`，tag `v1.68.2`，main 的 push CI 绿后才推 tag） | 所有者原话“release”；内容 #1029（ARC2c）；npm 核心 1.68.2、`archlang-mcp` 0.2.53（MCP 注册表同版本）、`archlang-3d` 0.9.2 不变、VS Code 0.56.2（Marketplace 与 Open VSX）；ClawHub 1.68.2 已提交（等扫描）；Docker #6704 → `1ccf128e`；OpenAI 目录 1.68.2 由所有者发布。ArchCanvas 随即升到 ^1.68.2（archcanvas #411，`08d948ce`，无新付费跑：spec 字节相同），首页总尺寸读 12250 |
-| 参考：之后 | 1.68.2 之后的下一个版本 | 要所有者对那一次的决定 |
+| 2026-12-03 | **1.70.0 已发布**（#1121，tag `v1.70.0`） | SR-D5（showcase-redesign §1） |
+| 2026-12-05 | **1.71.0 已发布**（版本号 PR #1177，合并 `9dbde69d`，tag `v1.71.0`；archlang-3d 0.11.1、MCP 0.2.56、arch-plan 0.1.3、VS Code 0.57.0） | 所有者 2026-12-04 同意（showcase-redesign handoff §1、§3.7） |
+| 参考：之后 | 1.71.0 之后的下一个版本 | 要所有者对那一次的决定 |
 | 约 2026-11-26 | TR14 的一周读数（#982 在 2026-11-19T19:40Z 合并） | 仓库缓存总量低于 8 GB、`apt-debs-*` 四组都还在，才把 TR14 改 `done`；不到就写读数、留 `doing` |
 | 2027-01-06 → 01-08 | RM1.1b 首次接触复测（第二次） | 版本照 `cards.md` RM1.1b（在别的版本上量要写明）；离线的部分（brief、计数、审计）代理可做；**付费的运行归所有者**（`eval:live` 等，iron-laws）；数字附在 01-09 的 agent-reach 读数里，结果记在 §6 |
 | 2027-01-09 | agent-reach 读数（窗口到 01-05） | 附 RM7.3 的三项自检 |

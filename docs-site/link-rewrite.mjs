@@ -3,7 +3,8 @@
 // (`../CHANGELOG.md`, `language-reference.md#x`, `README.md`), which resolves on GitHub but 404s
 // (or only works through a 301) once the file is copied into the site. Pure: no I/O; the repo
 // is reached through the injected `kindOf`, and the mapping is DERIVED from the tables passed
-// in (never retyped here), so a new page or root copy needs no edit in this file.
+// in (never retyped here), so a new page or root copy needs no edit in this file. A same-page
+// `#fragment` that names no heading of its page throws, so `docs:build` fails on it.
 import { posix } from "node:path";
 
 const GITHUB = "https://github.com/ChanMeng666/archlang";
@@ -47,18 +48,101 @@ function stripTags(s) {
   return out;
 }
 
-/** Prose outside code spans: links reduced to their text, inline tags and emphasis dropped. */
-const proseText = (s) => stripTags(s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")).replace(/[`*]/g, "");
+/** Prose outside code spans: links reduced to their text, inline tags dropped. */
+const proseOf = (s) => stripTags(s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1"));
+
+/** CommonMark's Unicode whitespace and punctuation (P or S); the line's ends count as whitespace. */
+const isSpace = (c) => c === undefined || /\s/u.test(c);
+const isPunct = (c) => c !== undefined && /[\p{P}\p{S}]/u.test(c);
+
+/**
+ * A heading's pieces (`{ code, text }`, code spans verbatim) as one string, with the emphasis
+ * delimiters CommonMark's inline parser consumes dropped from the prose, and every other `*` and
+ * stray backtick dropped as before. An `_` is emphasis only by CommonMark's flanking rules, so an
+ * intraword `_` (`E_ACC_PLACEMENT`, `snake_case`) is text and stays, and `_(alias: …)_` is emphasis
+ * and goes: GitHub's anchor is read off the rendered text (`archlang-md-alias-markdown` for
+ * `` `archlang md` _(alias: `markdown`)_ ``), and so is VitePress's id. Delimiter runs are matched by
+ * the spec's "process emphasis" procedure (nearest opener, two at a time when both runs have two,
+ * the rule of three); a code span counts as its backtick for flanking, and an escaped `\_` is text.
+ * @param {Array<{ code: boolean, text: string }>} pieces
+ */
+function dropEmphasis(pieces) {
+  /** @type {Array<{ c: string, code: boolean, keep: boolean, text?: string }>} */
+  const cells = [];
+  for (const p of pieces) {
+    if (p.code) cells.push({ c: "`", code: true, keep: true, text: p.text });
+    else for (const c of p.text) cells.push({ c, code: false, keep: true });
+  }
+  const delims = [];
+  for (let i = 0; i < cells.length; ) {
+    const { c, code } = cells[i];
+    if (code || (c !== "_" && c !== "*") || (i > 0 && !cells[i - 1].code && cells[i - 1].c === "\\")) {
+      i++;
+      continue;
+    }
+    let end = i;
+    while (end < cells.length && !cells[end].code && cells[end].c === c) end++;
+    const before = cells[i - 1]?.c;
+    const after = cells[end]?.c;
+    const left = !isSpace(after) && (!isPunct(after) || isSpace(before) || isPunct(before));
+    const right = !isSpace(before) && (!isPunct(before) || isSpace(after) || isPunct(after));
+    const open = c === "*" ? left : left && (!right || isPunct(before));
+    const close = c === "*" ? right : right && (!left || isPunct(after));
+    delims.push({ c, at: i, len: end - i, left: end - i, open, close });
+    i = end;
+  }
+  const stack = [...delims];
+  for (let k = 0; k < stack.length; ) {
+    const closer = stack[k];
+    if (!closer.close) {
+      k++;
+      continue;
+    }
+    let o = k - 1;
+    for (; o >= 0; o--) {
+      const op = stack[o];
+      if (op.c !== closer.c || !op.open) continue;
+      const odd = (op.close || closer.open) && (op.len + closer.len) % 3 === 0 && (op.len % 3 || closer.len % 3);
+      if (!odd) break;
+    }
+    if (o < 0) {
+      if (!closer.open) stack.splice(k, 1);
+      else k++;
+      continue;
+    }
+    const opener = stack[o];
+    const n = opener.left >= 2 && closer.left >= 2 ? 2 : 1;
+    for (let j = 0; j < n; j++) {
+      cells[opener.at + opener.left - 1 - j].keep = false;
+      cells[closer.at + closer.len - closer.left + j].keep = false;
+    }
+    opener.left -= n;
+    closer.left -= n;
+    stack.splice(o + 1, k - o - 1);
+    k = o + 1;
+    if (opener.left === 0) {
+      stack.splice(o, 1);
+      k = o;
+    }
+    if (closer.left === 0) stack.splice(k, 1);
+  }
+  let out = "";
+  for (const cell of cells) {
+    if (cell.code) out += cell.text;
+    else if (cell.keep && cell.c !== "*" && cell.c !== "`") out += cell.c;
+  }
+  return out;
+}
 
 /**
  * The visible text of a markdown heading, as markdown-it-anchor reads it in VitePress 1.6.4 (the
  * `text` and `code_inline` tokens): a code span keeps its content verbatim (`<arch-plan>` stays,
  * so it slugs to `arch-plan`), with one surrounding space stripped as CommonMark does; outside code
- * spans links keep their text and inline tags and emphasis are dropped. A backtick run with no
- * closing run of the same length is literal text.
+ * spans links keep their text and inline tags and emphasis delimiters are dropped (`dropEmphasis`).
+ * A backtick run with no closing run of the same length is literal text.
  */
 function headingText(h) {
-  let out = "";
+  const pieces = [];
   let i = 0;
   let prose = "";
   while (i < h.length) {
@@ -90,11 +174,12 @@ function headingText(h) {
     }
     let code = h.slice(n, close);
     if (code.length > 1 && code.startsWith(" ") && code.endsWith(" ") && code.trim()) code = code.slice(1, -1);
-    out += proseText(prose) + code;
+    pieces.push({ code: false, text: proseOf(prose) }, { code: true, text: code });
     prose = "";
     i = close + run.length;
   }
-  return out + proseText(prose);
+  pieces.push({ code: false, text: proseOf(prose) });
+  return dropEmphasis(pieces);
 }
 
 /** GitHub's anchor for a heading text (what the canonical docs' fragments are written in). */
@@ -208,10 +293,19 @@ export function headingIds(markdown, slug = slugify) {
 
 /**
  * A `#fragment` written for GitHub, re-spelled as the VitePress heading id of the same heading in
- * `source` (the target page's markdown). A fragment that is already a VitePress id stays; one that
- * matches no heading falls back to VitePress's slug of the fragment text.
+ * `heads` (the target page's `headingIds`). A fragment that is already a VitePress id stays; one that
+ * matches no heading falls back to VitePress's slug of the fragment text, or, with `missing` given,
+ * calls it (a same-page link must name a heading of its own page, so the build stops there).
+ *
+ * The fragment is read as a GitHub anchor before a VitePress id, on a link to this page and to
+ * another alike: the canonical files are written to be read on GitHub, where a fragment is a GitHub
+ * anchor, so where one heading's VitePress id is another's GitHub anchor (`## V12`, whose id is
+ * `v12`, and `## v1.2`, whose GitHub anchor is `v12`), the site lands where GitHub does.
+ * @param {string} frag
+ * @param {Array<{ vp: string, gh: string }> | null} heads
+ * @param {((raw: string) => never) | undefined} [missing]
  */
-function siteFrag(frag, source) {
+function siteFrag(frag, heads, missing) {
   if (frag.length < 2) return frag;
   let raw = frag.slice(1);
   try {
@@ -219,17 +313,17 @@ function siteFrag(frag, source) {
   } catch {
     // keep the raw text
   }
-  if (source) {
-    const heads = headingIds(source);
-    if (heads.some((h) => h.vp === raw)) return `#${raw}`;
+  if (heads) {
     const hit = heads.find((h) => h.gh === raw.toLowerCase());
     if (hit) return `#${hit.vp}`;
+    if (heads.some((h) => h.vp === raw)) return `#${raw}`;
     // A hand-typed anchor that only differs in punctuation (`v1-29` for GitHub's `v129`, one dash where
     // the heading has an em dash): accept it when exactly one heading is that text.
     const key = (x) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
     const near = [...new Set(heads.filter((h) => key(h.vp) === key(raw)).map((h) => h.vp))];
     if (near.length === 1) return `#${near[0]}`;
   }
+  if (missing) missing(raw);
   return `#${slugify(raw)}`;
 }
 
@@ -254,6 +348,15 @@ export function rewriteLinks(markdown, srcPath, ctx) {
   const pageRoute = new Map(ctx.pages.map(([src, dest]) => [src, routeOfDest(dest)]));
   const rootPath = new Map(ctx.rootCopies.map(([src, dest]) => [src, `/${dest}`]));
   const dir = posix.dirname(srcPath);
+  // One heading parse per target page, however many links name it (`/errors` links itself 284 times).
+  const headsCache = new Map();
+  const headsOf = (repoPath) => {
+    if (!headsCache.has(repoPath)) {
+      const source = ctx.sourceOf?.(repoPath);
+      headsCache.set(repoPath, source ? headingIds(source) : null);
+    }
+    return headsCache.get(repoPath);
+  };
 
   const map = (target) => {
     const m = /^(\S+?)(\s+(?:"[^"]*"|'[^']*'))?$/.exec(target.trim());
@@ -261,7 +364,21 @@ export function rewriteLinks(markdown, srcPath, ctx) {
     let url = m[1];
     const angled = url.startsWith("<") && url.endsWith(">");
     if (angled) url = url.slice(1, -1);
-    if (url === "" || url.startsWith("#") || url.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(url)) return target;
+    if (url === "" || url.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(url)) return target;
+    // A same-page `#fragment` is written in GitHub's spelling, so the canonical file works where
+    // GitHub renders it (`#e_acc_placement` on error-codes.md); the site copy carries the page's own
+    // VitePress id (`#e-acc-placement`), exactly as a link to another page does. One that names no
+    // heading of the page is dead on GitHub and on the site alike, so the build stops on it. The
+    // page's headings come from `sourceOf`, else from the text being rewritten.
+    if (url.startsWith("#")) {
+      const heads = headsOf(srcPath) ?? headingIds(markdown);
+      const out = siteFrag(url, heads, (raw) => {
+        throw new Error(
+          `link-rewrite: ${srcPath} links #${raw} on the same page, but no heading there has that GitHub anchor or VitePress id`,
+        );
+      });
+      return (angled ? `<${out}>` : out) + (m[2] ?? "");
+    }
     // `path?query#fragment`: the query is carried through, between the new path and the fragment.
     const hash = url.indexOf("#");
     const frag = hash < 0 ? "" : url.slice(hash);
@@ -275,10 +392,10 @@ export function rewriteLinks(markdown, srcPath, ctx) {
     // A file VitePress publishes verbatim (`docs-site/public/x` is served at `/x`): a picture a
     // canonical doc shows by its repo path, so the same file renders on GitHub and on the site.
     if (bare.startsWith(PUBLIC)) out = `/${bare.slice(PUBLIC.length)}${query}${frag}`;
-    else if (pageRoute.has(bare)) out = pageRoute.get(bare) + query + siteFrag(frag, ctx.sourceOf?.(bare));
+    else if (pageRoute.has(bare)) out = pageRoute.get(bare) + query + siteFrag(frag, headsOf(bare));
     else if (/^docs\/adr\/index\.md$/.test(bare) || bare === "docs/adr") out = `/adr${query}${siteFrag(frag, null)}`;
     else if (/^docs\/adr\/[^/]+\.md$/.test(bare))
-      out = `/adr/${posix.basename(bare, ".md")}${query}${siteFrag(frag, ctx.sourceOf?.(bare))}`;
+      out = `/adr/${posix.basename(bare, ".md")}${query}${siteFrag(frag, headsOf(bare))}`;
     else if (rootPath.has(bare)) out = rootPath.get(bare) + query + siteFrag(frag, null);
     else if (bare === "playground/index.html") out = ctx.playground + query + frag;
     else {

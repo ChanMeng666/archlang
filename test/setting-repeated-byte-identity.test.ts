@@ -1,0 +1,49 @@
+/**
+ * `W_SETTING_REPEATED` (card BW20, ruling RM-D145): the byte-identity law.
+ *
+ * No plan of `examples/`, `examples/showcase/`, `test/fixtures/` or `test/stair-facts-fixtures/`
+ * writes a setting twice (swept with the parser over every tracked `.arch`, every docs `arch` fence
+ * and every multi-line string literal under `test/`, `src/`, `scripts/`, `eval/`, `packages/`: the
+ * only plans that do are this card's own tests and the catalogue example, and
+ * `test/datum-ground.test.ts`'s "the last `datum` written wins", which reads the heights only), so
+ * the warning moves nothing they report. Those plans are pinned, `compile().diagnostics` included, by
+ * `test/site-street-optional-byte-identity.test.ts` (89 rows), which this change leaves green.
+ *
+ * This file pins the edges the warning forks from: {@link SETTING_REPEATED_INLINE_ROWS}, a plan that
+ * writes every single-value setting once and every repeatable one (lists, flags, keyed maps) twice,
+ * and a storey plan with `datum level`, `theme from` and `title hidden`. The digest is the whole
+ * agent-facing payload ({@link allStoreysDigestWithDiagnostics}), **measured against `src/` at
+ * `ade29bac`** (the BW19 head this branch is stacked on), extracted by `git archive` and handed this
+ * suite's own digest body and rows. Both compile with no diagnostic there and here.
+ *
+ * Proved able to fail: with the warning planted to fire on every first write too, both rows here and
+ * all 89 rows of the BW19 law went red (every plan writes `units mm`).
+ *
+ * A digest here moving is a finding to explain before it is a diff to re-measure.
+ */
+
+import { describe as suite, expect, it } from "vitest";
+import { compile, describe as describePlan, lint } from "../src/index.js";
+import { type CompilerApi, allStoreysDigestWithDiagnostics } from "./helpers/byte-identity-digest.js";
+import { SETTING_REPEATED_INLINE_ROWS } from "./tables/setting-repeated-plans.js";
+
+const API: CompilerApi = { compile, describe: describePlan, lint };
+
+/** Measured at `ade29bac` (see the header). */
+const BASELINE: [string, string][] = [
+  ["inline:every-setting-once", "31bccbaaefa81c368e9643c58a986ba657b5dbd2705e352f385e766dcd52ecd2"],
+  ["inline:datum-and-theme-from-once", "0869f297f459c916615faaf8f538a2fb9e71362ed3fc79239a711c3648a28964"],
+];
+
+suite("`W_SETTING_REPEATED` — the byte-identity law", () => {
+  it.each(BASELINE)("%s: the payload is the one measured before the warning", (row, digest) => {
+    const src = SETTING_REPEATED_INLINE_ROWS.find((r) => r.name === row)!.src;
+    expect(compile(src, { noCache: true }).diagnostics).toEqual([]);
+    expect(allStoreysDigestWithDiagnostics(API, src)).toBe(digest);
+  });
+
+  it("every inline row has a digest", () => {
+    const rows = new Set(BASELINE.map(([row]) => row));
+    expect(SETTING_REPEATED_INLINE_ROWS.map((r) => r.name).filter((row) => !rows.has(row))).toEqual([]);
+  });
+});

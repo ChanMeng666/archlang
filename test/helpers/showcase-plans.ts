@@ -11,7 +11,7 @@
  * is the directory, derived, never typed: every `.arch` under `examples/showcase/`, its component
  * library (`lib/`) included, sorted. It was a closed, hand-argued list of one file
  * (`garden-courtyard.arch`) while that plan was the only showcase; the set now shows the new
- * families across fourteen plans, their theme variants and the library a plan imports, so the
+ * families across fifteen plans, their theme variants and the library a plan imports, so the
  * exemption is the directory's, and the premise case still checks each entry lives there and
  * that the set as a whole names a new word.
  */

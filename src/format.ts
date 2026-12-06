@@ -18,6 +18,7 @@ import type {
   PlanNode,
   SheetTextNode,
   SiteNode,
+  SiteNodeWithoutStreet,
   StairNode,
   Statement,
   TitleNode,
@@ -37,6 +38,7 @@ import { escapeStr, exprToSource as exprStr, numLiteral as numStr, withLosslessL
 // The leaf (non-block) statement kinds print through the one shared printer an
 // element's own fix producers also lower onto — see `statement-print.ts`'s header.
 import { ptStr, stairHeadStr, stairPieceStr, statementText } from "./statement-print.js";
+import { siteBlock } from "./site-block.js";
 
 const PRINT_WIDTH = 80;
 
@@ -203,12 +205,20 @@ function axesDoc(axes: AxesNode): Doc {
   return concat(["axes {", indent(concat([hardline, join(hardline, rows)])), hardline, "}"]);
 }
 
-/** `site { street … hemisphere … }` — both fields always, on their own lines. */
-function siteDoc(site: SiteNode): Doc {
-  const rows: Doc[] = [`street ${site.street}`, `hemisphere ${site.hemisphere}`];
+/** `site { street … hemisphere … }` — both fields always, on their own lines. A site with no
+ *  `street` (RM-D144) prints its `hemisphere` only when it wrote one, which then has no default. */
+function siteDoc(site: SiteNode | SiteNodeWithoutStreet): Doc {
+  const rows: Doc[] =
+    "street" in site
+      ? [`street ${site.street}`, `hemisphere ${site.hemisphere}`]
+      : site.hemisphere !== undefined
+        ? [`hemisphere ${site.hemisphere}`]
+        : [];
   // The lot line, when one was written, on its own row after the two orientation fields —
   // the order the parser reads them in, so `fmt` is a fixed point.
   if (site.boundary) rows.push(`boundary ${site.boundary.map(ptStr).join(" ")}`);
+  // The constant ground level (BW11), last, as the parser reads it.
+  if (site.ground !== undefined) rows.push(`ground ${numStr(site.ground)}`);
   return concat(["site {", indent(concat([hardline, join(hardline, rows)])), hardline, "}"]);
 }
 
@@ -332,12 +342,15 @@ export function formatPlan(plan: PlanNode, source: string): string {
   // source order, before and after formatting alike.
   if (plan.height !== undefined)
     settings.push(`height ${exprStr(plan.height)}${plan.clear !== undefined ? ` clear ${exprStr(plan.clear)}` : ""}`);
+  // `datum level <n>` (BW11) rides on the storey height: both are the building's vertical frame.
+  if (plan.datum) settings.push(`datum level ${numStr(plan.datum.level)}`);
   settings.push(`north ${northStr(plan.north)}${hidden("north")}`);
   // `site` reads as a rider on the north declaration — it is the other half of "which way
   // does this building point" — so it sits immediately after it. `hemisphere` is always
   // emitted, like `paper`'s orientation: the default is a real choice a reader should not
   // have to remember.
-  if (plan.site) settings.push(siteDoc(plan.site));
+  const site = siteBlock(plan);
+  if (site) settings.push(siteDoc(site));
   if (plan.autoDims) settings.push(`dims auto ${plan.autoDims}`);
   if (plan.schedule) settings.push(`schedule ${plan.schedule}${plan.scheduleNet ? " net" : ""}`);
   if (plan.openingSchedule) settings.push("schedule openings");

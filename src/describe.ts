@@ -72,7 +72,7 @@ import { roomSchedule } from "./sheet-tables.js";
 // The page→compass conversion and the `site` derivation live in ONE module: the site
 // layer's lint rule asks the same question of the same windows, and a second place to
 // apply the north rotation is a second place to get it wrong.
-import { deriveSite, planCenterOfRooms, type SiteFacts } from "./site.js";
+import { deriveSite, planCenterOfRooms, type SiteFacts, type SiteLotFacts } from "./site.js";
 import {
   type ArrivingRun,
   isBlockStair,
@@ -83,11 +83,12 @@ import {
 } from "./vertical.js";
 import { fmt2 } from "./num-format.js";
 import { keepSummary } from "./keep.js";
-import { ceilingOf, drawnView, keepResultsOf } from "./ir.js";
+import { ceilingOf, datumElevationOf, drawnView, keepResultsOf } from "./ir.js";
 import { type D4, fromSpelling, northQuarterTurns } from "./algebra/d4.js";
 import { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
 import { quantityFacts } from "./analyze/quantities.js";
+import { stairStepFacts } from "./lint/stair-step-facts.js";
 import type {
   RoomSummary,
   DoorSummary,
@@ -116,6 +117,7 @@ import { r2 } from "./describe/shared.js";
 import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./describe/verticals.js";
 import type { DiffFabric } from "./describe/fabric.js";
 import { diffFabricOf } from "./describe/fabric.js";
+import { siteBlock } from "./site-block.js";
 
 export type { ScheduleRow } from "./sheet-tables.js";
 
@@ -166,6 +168,7 @@ export type {
   WallQuantity,
   WindowQuantity,
 } from "./analyze/quantities.js";
+export type { StairStepFact, StairStepFlight, StairStepLanding } from "./lint/stair-step-facts.js";
 export type { ContactFact, RoomEdge } from "./analyze/contacts.js";
 export type { KeepFact, KeepRedundancy } from "./analyze/keep-facts.js";
 
@@ -225,7 +228,7 @@ export interface DescribeOptions extends AnalyzeOptions {
    * Opt-in derived facts, each computed only when named here: `"symmetry"` adds
    * {@link SceneSummary.symmetry}, `"syntax"` adds {@link SceneSummary.syntax}, `"depends"`
    * adds {@link SceneSummary.depends}, `"clearances"` adds {@link SceneSummary.clearances},
-   * `"quantities"` adds {@link SceneSummary.quantities}.
+   * `"quantities"` adds {@link SceneSummary.quantities}, `"stairs"` adds {@link SceneSummary.stairs}.
    * Absent or empty (the default), the summary is
    * byte-identical to one written before any of them existed.
    */
@@ -243,7 +246,7 @@ export interface DescribeOptions extends AnalyzeOptions {
 export const MAX_WASTE_PCT = 100;
 
 /** Every opt-in fact {@link DescribeOptions.facts} can name — `arch describe --facts` reads this list. */
-export const DESCRIBE_FACTS = ["symmetry", "syntax", "depends", "clearances", "quantities"] as const;
+export const DESCRIBE_FACTS = ["symmetry", "syntax", "depends", "clearances", "quantities", "stairs"] as const;
 
 /** One opt-in fact of {@link DESCRIBE_FACTS}. */
 export type DescribeFact = (typeof DESCRIBE_FACTS)[number];
@@ -301,6 +304,12 @@ function lotFacts(ring: readonly Point[] | undefined): Pick<SiteFacts, "lot_area
     lot_area_m2: r2(polygonArea(ring) / 1_000_000),
     lot_bbox: { x: b.x, y: b.y, w: b.w, h: b.h },
   };
+}
+
+/** `describe().lot` for a `site` with no `street` (RM-D144): the same two facts, or nothing. */
+function streetlessLot(ring: readonly Point[] | undefined): { lot?: SiteLotFacts } {
+  const { lot_area_m2, lot_bbox } = lotFacts(ring);
+  return lot_area_m2 !== undefined && lot_bbox !== undefined ? { lot: { lot_area_m2, lot_bbox } } : {};
 }
 
 /** Compass north as page quarter-turns — D4 arithmetic, so it lives in `src/algebra/d4.ts`;
@@ -599,7 +608,12 @@ function summarizeStorey(
   // else: the openings' `head`/`sill`, lint, Plan JSON and the quantities keep reading
   // `_heightsAuthored` alone (RM6.1 review rulings).
   const ceiling = ceilingOf(ir);
-  const heightsBlock = heights || ceiling !== undefined;
+  // The plan's `datum level <n>` and its site's `ground <mm>` (BW11) open it too, and reach nothing
+  // else: the storey's elevation from the datum (absent = from the lowest storey, as always), and
+  // the one constant ground level.
+  const datumElevation = datumElevationOf(ir);
+  const ground = siteBlock(ir)?.ground;
+  const heightsBlock = heights || ceiling !== undefined || datumElevation !== undefined || ground !== undefined;
   // The walls' remodel status (B3a): a per-storey block, absent unless a wall here writes one.
   const wallStatus = wallStatusFacts(ir);
 
@@ -881,7 +895,10 @@ function summarizeStorey(
     // directions are a closed-form table lookup on two words, the lot is measured
     // geometry. Both absent unless the plan declares a `boundary`, so the `site` law — a
     // `site` with only `street`/`hemisphere` describes exactly as before — still holds.
+    // A `site` with no `street` (RM-D144) has no `site` here, whose names it cannot give: only
+    // its lot, under `lot`, when it writes a `boundary`.
     ...(ir.site ? { site: { ...deriveSite(ir.site), ...lotFacts(ir.siteBoundary) } } : {}),
+    ...(ir.siteWithoutStreet ? streetlessLot(ir.siteBoundary) : {}),
     // Append-only: present only for a plan that `place`s a component, so every existing
     // summary is unchanged. Copied straight off the IR — the frames the resolver actually
     // applied, never re-derived from the elements.
@@ -908,7 +925,9 @@ function summarizeStorey(
       ? {
           heights: {
             storey_height: ir.storeyHeight,
-            elevation: ir.elevation,
+            elevation: datumElevation ?? ir.elevation,
+            // Only when the site writes a `ground` (BW11).
+            ...(ground !== undefined ? { ground } : {}),
             // Only when the plan writes a `slab` or a `clear` (MF-D1, RM-D17).
             ...(ceiling ? ceilingRows(ceiling) : {}),
             // Every wall as drawn: a demolished wall (B3a) still has a height.
@@ -1103,6 +1122,12 @@ function summarizeResolved(
     top.quantities = quantityFacts(ir, opts.wastePct);
     for (const l of perLevel ?? [])
       l.quantities = quantityFacts(levels.find((x) => x.level === l.level)!.ir, opts.wastePct);
+  }
+  // BW13: each stair's treads and risers, after the quantities, on each storey and the top (the
+  // lowest storey's, as every top-level fact is).
+  if (opts.facts?.includes("stairs")) {
+    top.stairs = stairStepFacts(ir);
+    for (const l of perLevel ?? []) l.stairs = stairStepFacts(levels.find((x) => x.level === l.level)!.ir);
   }
   return {
     ok: true,

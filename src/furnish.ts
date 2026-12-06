@@ -503,24 +503,9 @@ export function furnishStage(
         );
         continue;
       }
-      let groups = groupsFor(uses);
-      const relational = room._placement === "relational";
-      if (relational) {
-        // `in <room> anchor` needs a room with authored `at` coordinates (E_PLACE_REF);
-        // `against wall` does not. Decided here, before any compile check.
-        const anchored = groups.flatMap((g) => g.items).find((i) => i.required && i.place !== "wall");
-        if (anchored) {
-          note(
-            room,
-            `${said(room)} was not furnished — a relational room has no fixed \`at\` to anchor in, and its \`${anchored.category}\` is placed \`in <room> anchor\`; give the room \`at (x,y)\` coordinates`,
-          );
-          continue;
-        }
-        groups = groups.map((g) => ({
-          use: g.use,
-          items: g.items.filter((i) => i.place === "wall"),
-        }));
-      }
+      // A relational room (`right-of a …`) is furnished as an absolute one is: rooms are placed
+      // before any furniture resolves (ADR 0028 §1), so `in <room> anchor` reads its final box.
+      const groups = groupsFor(uses);
       /** The room read once; `zone` also keeps every WC's access zone clear ({@link upgradeOf}). */
       const siteOf = (zone: ClearWorld | null): Site =>
         new Site(
@@ -533,7 +518,6 @@ export function furnishStage(
           stairs,
           gaps,
           windows,
-          !relational,
           zone,
         );
       const site = siteOf(null);
@@ -582,7 +566,7 @@ export function furnishStage(
       /**
        * One defining piece placed by the lint's own search (`pasteSet`, the statement the
        * `W_ROOM_MISSING_DEFINING` hint quotes), measured on the plan with `placed` written, and
-       * kept only when the gate accepts it. A statement in the `at (x,y)` form (a relational room)
+       * kept only when the gate accepts it. A statement in the `at (x,y)` form (a polygon room's)
        * is not taken: the stage never writes one. One resolve and one compile check, charged to
        * the room's budget.
        */
@@ -1248,8 +1232,6 @@ class Site {
     /** The rest of this storey's floor no piece stands on ({@link floorGaps}). */
     private readonly gaps: readonly BBox[],
     windows: readonly RWindow[],
-    /** Can a piece be written `in <room> anchor`? Not in a relational room. */
-    private readonly anchors: boolean,
     /** When set, a piece also keeps every WC's access zone clear (`wcZoneClear`), these the walls
      *  that end a zone; `null` reads the room as the stage always has (CV-F1). */
     private readonly zone: ClearWorld | null = null,
@@ -1420,7 +1402,7 @@ class Site {
             const at = (e: Edge, slot: 0 | 1 | 2): void => {
               // A wall no statement can name: the fixture is written in the anchored form.
               if (item.place !== "wall" || !e.ref) {
-                if (this.anchors) offer(this.anchored(item, category, e, slot, along, depth, 0), true);
+                offer(this.anchored(item, category, e, slot, along, depth, 0), true);
                 return;
               }
               // A WC's corner stands its centreline the strictest ruleset's side clearance off the

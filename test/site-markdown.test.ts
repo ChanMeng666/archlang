@@ -6,7 +6,6 @@
  * real compiler and holds the contract: no throw, a real body, no markup left at a line start,
  * and the two pages whose copies once came out hollow keep their content.
  */
-import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe } from "../src/index.js";
@@ -22,26 +21,25 @@ const { encodePlanHash } = (await import(/* @vite-ignore */ PERMALINK)) as {
   encodePlanHash: (source: string) => string;
 };
 const THREE_D = "../docs-site/three-d.mjs";
-const { HOME_3D_PLAN, previewLines, threeDAssets } = (await import(/* @vite-ignore */ THREE_D)) as {
+type Asset3D = { name: string; source: string; poster: { png: string }; video: { mp4: string }; glb: { href: string } };
+const { HOME_3D_PLAN, pageOrder, previewLines, threeDAssets } = (await import(/* @vite-ignore */ THREE_D)) as {
   HOME_3D_PLAN: string;
   previewLines: (repo: string) => { lead: string; title: string; rest: string; limits: string; download: string };
-  threeDAssets: (
-    repo: string,
-  ) => Array<{ name: string; poster: { png: string }; video: { mp4: string }; glb: { href: string } }>;
+  threeDAssets: (repo: string) => Asset3D[];
+  pageOrder: (assets: Asset3D[]) => Asset3D[];
 };
 
 const syncSrc = readFileSync("docs-site/sync-docs.mjs", "utf8");
 const table = /const SITE_PAGES = \[([\s\S]*?)\n\];/.exec(syncSrc);
 const pages = [...(table?.[1] ?? "").matchAll(/\["([^"]+)",\s*"([^"]*)"\]/g)].map((m) => m[1]!);
 
-/** The examples sync-docs compiles into the site: every top-level `examples/*.arch` minus its
- *  EXCLUDED_EXAMPLES table, derived the way test/docs-sync-list.test.ts derives it. */
-const excluded = new Set(
-  [...(/const EXCLUDED_EXAMPLES = \[([\s\S]*?)\n\];/.exec(syncSrc)?.[1] ?? "").matchAll(/\["([^"]+)",/g)].map(
-    (m) => m[1]!,
-  ),
-);
-const EXAMPLE_COUNT = exampleNames().filter((f) => !excluded.has(f)).length;
+/** The plan count sync-docs passes as `exampleCount`: the rows of EXAMPLE_ROWS (card SR4c). Here it
+ *  is only carried through the transform; test/docs-home-copy.test.ts holds sync-docs to that source. */
+const EXAMPLE_ROWS = "../playground/scripts/example-rows.mjs";
+const { readExampleRows } = (await import(/* @vite-ignore */ EXAMPLE_ROWS)) as {
+  readExampleRows: (repo: string) => { name: string }[];
+};
+const EXAMPLE_COUNT = readExampleRows(process.cwd()).length;
 
 /**
  * The home hero sync-docs would inject. The real one is an agent-gallery pair, which no test may
@@ -109,6 +107,8 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     );
     // The hero sync-docs chose: its brief quoted line by line, its model named, its source and link.
     expect(md).toContain(`The brief below was given to ${HERO.model}`);
+    // The plan is credited to the model and to `archlang finish`, which completed it (SR4b).
+    expect(md).toContain(`written by ${HERO.model}, then completed with \`archlang finish\``);
     expect(md).toContain(HERO.brief.replace(/^/gm, "> "));
     expect(md).toContain(HERO.source.trimEnd());
     expect(md).toContain(`[Open this plan in the Playground](${HERO.link})`);
@@ -159,7 +159,8 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     );
     expect(link, "the band's playground link, with &3d").toBeTruthy();
     expect(link![2]).toBe(
-      encodePlanHash(readFileSync(`examples/${a.name}.arch`, "utf8").replace(/\r\n/g, "\n").trimEnd()),
+      // The file the manifest names: a showcase plan since card SR4.
+      encodePlanHash(readFileSync(a.source, "utf8").replace(/\r\n/g, "\n").trimEnd()),
     );
     expect(band).toContain("[What the 3D preview shows →](/3d)");
   });
@@ -169,7 +170,8 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     const lines = previewLines(process.cwd());
     expect(md).toContain(`**${lines.lead}** ${lines.rest} ${lines.download}`);
     expect(md).toContain(lines.limits);
-    const assets = threeDAssets(process.cwd());
+    // In the page's order (three-d.mjs `pageOrder`: the home band's plan first; card SR4).
+    const assets = pageOrder(threeDAssets(process.cwd()));
     // Every sized GLB link, read with a fixed pattern (no pattern built from a path).
     const glbLinks = [...md.matchAll(/\[Download GLB \(\d+ kB\)\]\(([^)\s]+)\)/g)].map((m) => m[1]);
     const at = assets.map((a) => md.indexOf(`### ${a.name}.arch\n`));

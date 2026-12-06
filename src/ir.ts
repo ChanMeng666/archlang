@@ -100,6 +100,7 @@ import { MAX_ELEMENTS, rootZoneFrame, Scope, expandScope, keepValueOf, stampProv
 import type { InstanceBody, KeepState } from "./ir/side-tables.js";
 import {
   ceilingOfIr,
+  datumElevationOfIr,
   datumTablesOfIr,
   droppedForErrorValueOfIr,
   instanceBodiesOfIr,
@@ -144,6 +145,7 @@ import {
   hostWallOf,
   registerOpenings,
 } from "./ir/groups.js";
+import { siteBlock } from "./site-block.js";
 
 export type {
   RBase,
@@ -188,6 +190,7 @@ export { MAX_ELEMENTS, whileSpanKey } from "./ir/expand.js";
 export type { InstanceBody } from "./ir/side-tables.js";
 export {
   ceilingOf,
+  datumElevationOf,
   datumTablesOf,
   droppedForErrorValue,
   instanceBodiesOf,
@@ -582,6 +585,22 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
     });
   }
 
+  // The storeys' elevations from the plan's `datum level <n>` (BW11), now that every storey's height
+  // has resolved: the sum of the heights between the datum storey and this one, negative below it,
+  // added in the order `elevationOf` adds the lowest storeys' (so a datum on the lowest storey gives
+  // each storey's own `elevation` exactly). Recorded beside each IR for `describe()` alone; the
+  // storeys' own `elevation` (the 3D preview's) is not touched. Arithmetic only, so nothing is charged.
+  const datum = ast.datum;
+  if (!stopped && datum) {
+    const d = levels.findIndex((l) => l.level === datum.level);
+    if (d >= 0) {
+      const heights = levels.map((l) => l.ir.storeyHeight);
+      levels.forEach((l, k) => {
+        datumElevationOfIr.set(l.ir, k >= d ? elevationOf(heights.slice(d, k)) : -elevationOf(heights.slice(k, d)));
+      });
+    }
+  }
+
   // The plan's `stacked` keeps, after the last storey (R12), on the same step counter: a crossing
   // here is `E_STEP_LIMIT` and leaves the plan unresolved, as any crossing does (R13).
   const planKeeps: Diagnostic[] = [];
@@ -799,7 +818,8 @@ function stoppedLevels(
 function planSettingSpans(ast: PlanNode): Span[] {
   const spans: Span[] = [];
   if (ast.axes?.span) spans.push(ast.axes.span);
-  if (ast.site?.span) spans.push(ast.site.span);
+  const siteSpan = siteBlock(ast)?.span;
+  if (siteSpan) spans.push(siteSpan);
   if (ast.heightSpan) spans.push(ast.heightSpan);
   return spans;
 }
@@ -1959,13 +1979,15 @@ function resolveBody(
   //     area, so there is no lot to report an area for and no outline to draw — which is
   //     the `room polygon` precedent applied one layer up.
   let siteBoundary: Point[] | undefined;
-  if (ast.site?.boundary) {
-    stepSite(ast.site.boundarySpan ?? ast.site.span);
+  // A `site` with no `street` (RM-D144) draws its lot line the same way.
+  const siteNode = siteBlock(ast);
+  if (siteNode?.boundary) {
+    stepSite(siteNode.boundarySpan ?? siteNode.span);
     activeEnv = globalScope.flatten();
     const hits = poisonHits;
-    const ring = ast.site.boundary.map((p) => snapPt({ x: evalNum(p.x), y: evalNum(p.y) }));
+    const ring = siteNode.boundary.map((p) => snapPt({ x: evalNum(p.x), y: evalNum(p.y) }));
     const effective = effectiveVertices(ring);
-    const span = ast.site.boundarySpan ?? ast.site.span;
+    const span = siteNode.boundarySpan ?? siteNode.span;
     const far = farthest(ring.flatMap((p) => [p.x, p.y]));
     if (poisonHits !== hits) {
       // A vertex read the error value (AF3): no lot line, and no report beyond its own.
@@ -2033,6 +2055,7 @@ function resolveBody(
     ...(ast.hide ? { hide: ast.hide } : {}),
     // Absent unless declared, so the IR of a plan with no `site` is byte-identical.
     ...(ast.site ? { site: ast.site } : {}),
+    ...(ast.siteWithoutStreet ? { siteWithoutStreet: ast.siteWithoutStreet } : {}),
     ...(siteBoundary ? { siteBoundary } : {}),
     autoDims: ast.autoDims,
     ...(axes ? { axes } : {}),

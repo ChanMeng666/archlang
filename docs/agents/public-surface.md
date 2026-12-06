@@ -20,7 +20,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 661 exports (231 values, 430 types), 419 flagged (75 values).
+Totals: 670 exports (233 values, 437 types), 428 flagged (77 values).
 
 ## `src/algebra/d4.ts`
 
@@ -194,14 +194,17 @@ Totals: 661 exports (231 values, 430 types), 419 flagged (75 values).
 | `REL_ALIGN_CENTERS` | value | none |
 | `REL_DIRS` | value | none |
 | `REL_DIR_AXIS` | value | none |
+| `REPEATED_SETTING_SLOTS` | value | none |
 | `RailEdge` | type | none |
 | `RailSide` | type | none |
 | `RelAlign` | type | none |
 | `RelDir` | type | none |
+| `RepeatedSettingSlot` | type | none |
 | `RoofNode` | type | none |
 | `RoomNode` | type | none |
 | `RoomRel` | type | none |
 | `SCHEDULE_SUBJECTS` | value | none |
+| `SITE_FIELDS` | value | none |
 | `STRIP_DIRS` | value | none |
 | `ScheduleSubject` | type | none |
 | `SectionNode` | type | none |
@@ -209,7 +212,9 @@ Totals: 661 exports (231 values, 430 types), 419 flagged (75 values).
 | `SetNode` | type | none |
 | `SetOverride` | type | none |
 | `SheetTextNode` | type | none |
+| `SiteField` | type | none |
 | `SiteNode` | type | none |
+| `SiteNodeWithoutStreet` | type | none |
 | `StairNode` | type | none |
 | `StairPiece` | type | none |
 | `Statement` | type | none |
@@ -771,6 +776,14 @@ Totals: 661 exports (231 values, 430 types), 419 flagged (75 values).
 | `LintOptions` | type | `playground` |
 | `LintRuleset` | type | `test` |
 
+## `src/lint/stair-step-facts.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `StairStepFact` | type | none |
+| `StairStepFlight` | type | none |
+| `StairStepLanding` | type | none |
+
 ## `src/lock.ts`
 
 | Export | Kind | In-repo consumers |
@@ -1021,6 +1034,7 @@ Totals: 661 exports (231 values, 430 types), 419 flagged (75 values).
 | `FACINGS` | value | none |
 | `SYMBOLIC_FACINGS` | value | none |
 | `SiteFacts` | type | none |
+| `SiteLotFacts` | type | none |
 | `SymbolicFacing` | type | none |
 | `compassLetter` | value | none |
 | `deriveSite` | value | none |

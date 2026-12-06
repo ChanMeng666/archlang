@@ -229,7 +229,7 @@ suite("furnish law — never worse under the default and universal profiles", ()
     }, 120000);
 });
 
-suite("furnish law — a relational room has no fixed `at` to anchor in", () => {
+suite("furnish law — a relational room is furnished as an absolute one is (SR4b.1)", () => {
   const REL = `plan "Rel" {
   units mm
   wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }
@@ -240,20 +240,71 @@ suite("furnish law — a relational room has no fixed `at` to anchor in", () => 
   opening id=o on p at 2000 width 1000
 }
 `;
+  // The same room written with the coordinates `right-of hall align top gap 0` resolves to.
+  const ABS = REL.replace("right-of hall align top gap 0 size", "at (5000,0) size");
+  expect(ABS).not.toBe(REL);
+  // The way `skills/archlang/SKILL.md` teaches a plan: rooms first, placed relationally, walls
+  // derived from them, openings hosted by the rooms they join.
+  const GRAPH = `plan "Room graph" {
+  units mm
+  grid 100
+  room id=living at (0,0) size 4000x4000 uses living
+  room id=hall right-of living size 1500x4000 uses hall
+  room id=bedroom right-of hall size 3000x4000 uses bedroom
+  walls from rooms exterior 200 partition 100 { open between living and hall }
+  door on hall.bottom at center width 900 swing into hall
+  door between hall and bedroom at 800 from start width 800 swing into bedroom
+  window on living.left width 1500
+  window on bedroom.right width 1200
+}
+`;
 
-  it("a room that needs an anchored piece is reported before any compile check", () => {
+  it("a relational room that needs an anchored piece gets the pieces its absolute twin gets", () => {
     expect(errorsOf(REL)).toEqual([]);
-    let calls = 0;
-    const r = furnishStage(REL, {}, (s) => {
-      calls++;
-      return { errors: false, codes: codes(s, undefined) };
-    });
-    expect(r.source).toBe(REL);
-    expect(r.checks).toBe(0);
-    expect(calls).toBe(1); // the measure of the source itself
-    expect(refused(r)).toEqual([expect.objectContaining({ stage: "furnish", room: "side" })]);
-    expect(refused(r)[0]!.reason).toContain("a relational room has no fixed `at` to anchor in");
-    expect(refused(r)[0]!.codes).toBeUndefined();
+    expect(errorsOf(ABS)).toEqual([]);
+    const rel = finish(REL, { only: "furnish" });
+    const abs = finish(ABS, { only: "furnish" });
+    expect(refused(rel)).toEqual([]);
+    const texts = rel.changes.map((c) => c.text);
+    expect(texts.some((t) => t.startsWith("furniture bed in side anchor "))).toBe(true);
+    expect(texts).toEqual(abs.changes.map((c) => c.text));
+    expect(gainedBy(REL, rel.source, undefined)).toEqual([]);
+  });
+
+  it("the skill's room-graph plan: every room in the table is furnished, and `--strict` stays clean", () => {
+    expect(errorsOf(GRAPH)).toEqual([]);
+    expect(lint(GRAPH, { world })).toEqual([]);
+    const r = finish(GRAPH, { world });
+    expect(refused(r)).toEqual([]);
+    expect(r.changes.filter((c) => c.statement === "furniture").map((c) => c.room)).toEqual(
+      expect.arrayContaining(["living", "bedroom"]),
+    );
+    expect(errorsOf(r.source)).toEqual([]);
+    expect(lint(r.source, { world })).toEqual([]);
+  });
+
+  it("a relational WC under `walls from rooms` (no wall with an `id=` to name) gets its pieces in the anchored form", () => {
+    // Every piece of `wc` goes against a wall; a derived wall has no id for `against wall` to
+    // name, so the one form left is `in <room> anchor`. Until SR4b.1 a relational room was
+    // never offered that form and this room was left empty.
+    const WC = `plan "Derived" {
+  units mm
+  room id=hall at (0,0) size 4000x3000 uses hall
+  room id=w right-of hall size 2000x3000 label "WC" uses wc
+  walls from rooms exterior 200 partition 100
+  door on hall.bottom at center width 900 swing into hall
+  door between hall and w at 1500 from start width 800 swing into w
+}
+`;
+    expect(WC).not.toContain("wall id=");
+    expect(errorsOf(WC)).toEqual([]);
+    const r = finish(WC, { only: "furnish" });
+    expect(refused(r)).toEqual([]);
+    const mine = r.changes.filter((c) => c.room === "w").map((c) => c.text);
+    expect(mine.map((t) => t.split(" ")[1])).toEqual(["wc", "basin"]);
+    for (const t of mine) expect(t).toMatch(/^furniture \w+ in w anchor /);
+    expect(lint(WC, { world }).map((d) => d.code)).toContain("W_ROOM_NO_FIXTURE");
+    expect(lint(r.source, { world })).toEqual([]);
   });
 
   it("a relational room whose pieces all go `against wall` is furnished", () => {
@@ -265,12 +316,12 @@ suite("furnish law — a relational room has no fixed `at` to anchor in", () => 
     expect(gainedBy(src, r.source, undefined)).toEqual([]);
   });
 
-  it("the shipped relational golden: `bed` is named with the true reason", () => {
+  it("the shipped relational golden: `bed`, placed `below living`, is furnished in the anchored form", () => {
     const src = readFileSync("eval/goldens/relational-studio.arch", "utf8");
     const r = finish(src, { only: "furnish" });
-    const note = r.unresolved.find((u) => u.room === "bed")!;
-    expect(note.reason).toContain("relational");
-    expect(note.reason).not.toContain("E_PLACE_REF");
+    expect(r.unresolved.find((u) => u.room === "bed")).toBeUndefined();
+    expect(r.changes.some((c) => c.room === "bed" && c.text.startsWith("furniture bed in bed anchor "))).toBe(true);
+    expect(gainedBy(src, r.source, undefined)).toEqual([]);
   });
 });
 

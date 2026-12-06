@@ -16,15 +16,17 @@
  * - **Dashes only for what is above the cut plane.** The overhead cabinet and the extract hood
  *   are dashed all the way round; nothing else here dashes anything.
  *
- * ## The one absolute in this file
+ * ## The two absolutes in this file
  *
  * Every measure below is a FRACTION of the footprint, so a symbol survives any size the
- * catalogue or an author gives it. {@link CABINET_PITCH_MM} is the single exception, and it
+ * catalogue or an author gives it. {@link CABINET_PITCH_MM} is the first exception, and it
  * has to be: base cabinets come in 600 mm units, and the division ticks that make a counter
  * read as cabinetry rather than a plank are spaced by that real-world module, not by a
  * fraction of however long the run happens to be. It is guarded — see {@link drawCounter} —
  * so a legend swatch or any run under two modules simply has no ticks, rather than a dense
- * hatch of them.
+ * hatch of them. The island's hob keeps the second, borrowed: the pan landing
+ * (`HOB_LANDING_MM`, the lint's own figure) at the island's end, guarded the same way
+ * ({@link hobEndGap}).
  *
  * ## Handedness
  *
@@ -46,6 +48,7 @@
  */
 
 import type { Point } from "../ast.js";
+import { HOB_LANDING_MM } from "../fixtures-catalog.js";
 import { weightWidth } from "../scene.js";
 import type { SceneNode } from "../scene.js";
 import type { GlyphCtx, GlyphWeight, Rect } from "./glyph-lib.js";
@@ -63,7 +66,7 @@ import {
 } from "./glyph-lib.js";
 
 /**
- * The base-cabinet module, in millimetres — the one sanctioned absolute in this file.
+ * The base-cabinet module, in millimetres — one of the two sanctioned absolutes in this file.
  *
  * 600 mm is the near-universal carcass width (GB/T, DIN and the trade all land on it), and
  * a worktop's division ticks are only truthful at that pitch: they say "this run is five
@@ -414,7 +417,8 @@ export function drawDishwasher(r: Rect, g: GlyphCtx): SceneNode[] {
  * - **Worktop** (body fill, outline pen): corners eased 1.5% of the short side — the first node.
  * - **Overhang line** (detail pen): across the whole width at 76% of the depth, the front of
  *   the cabinets under the top.
- * - **Hob** (detail pen), long: a plate and {@link drawBurners} (two rings each), left-hand end.
+ * - **Hob** (detail pen), long: a plate and {@link drawBurners} (two rings each), at the left-hand
+ *   end, a pan landing ({@link hobEndGap}) clear of it.
  * - **Bowl** (outline pen), compact: {@link sinkBowl} left of centre with its {@link tap}.
  *
  * **This symbol is not rotation-symmetric, and the catalog says so.** `island` used to carry
@@ -435,7 +439,8 @@ export function drawIsland(r: Rect, g: GlyphCtx): SceneNode[] {
   across(g, r, r.y + r.h * 0.76);
   if (islandFitting(r) === "stove") {
     const ah = r.h * 0.6;
-    const plate: Rect = { x: r.x + r.w * 0.06, y: r.y + r.h * 0.08, w: Math.min(r.w * 0.34, ah * 1.15), h: ah };
+    const pw = Math.min(r.w * 0.34, ah * 1.15);
+    const plate: Rect = { x: r.x + hobEndGap(r.w, pw), y: r.y + r.h * 0.08, w: pw, h: ah };
     g.path(roundedRectPath(plate, s * 0.02), "none", "extraThin");
     drawBurners(g, insetRect(plate, 0.06), true);
   } else {
@@ -444,6 +449,22 @@ export function drawIsland(r: Rect, g: GlyphCtx): SceneNode[] {
     tap(g, { x: bowl.x + bowl.w / 2, y: r.y + r.h * 0.1 }, s * 0.03, bowl.y + bowl.h * 0.15);
   }
   return g.nodes;
+}
+
+/**
+ * How far (mm) {@link drawIsland}'s hob plate, `pw` long, stands from the island's end along its
+ * length `w`: 6% of the length, or the pan landing {@link HOB_LANDING_MM} where that is more (every
+ * island shorter than about 5.1 m), so a cook has worktop at the end to land a pan on. Only when the
+ * far side of the plate then still keeps MORE than that landing too: an island too short to hold a
+ * landing both sides of its hob (never one over about 0.92 m long: a legend swatch or a specimen
+ * rather than a kitchen's island) keeps the 6% gap, the guard {@link CABINET_PITCH_MM}'s
+ * ticks have, so the symbol degrades to its proportional drawing rather than centring the plate,
+ * which would also drop the end it says the hob is at. Strictly more, so the plate is never exactly
+ * centred and the symbol stays handed at every footprint.
+ */
+function hobEndGap(w: number, pw: number): number {
+  const end = Math.max(w * 0.06, HOB_LANDING_MM);
+  return w - pw - end > HOB_LANDING_MM ? end : w * 0.06;
 }
 
 /**

@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-05
+
+The core peer range stays `^1.61.0` (`MIN_CORE`): nothing below reads a core export that 1.61.0 lacks.
+
+### Fixed
+
+- A round room's floor and the floor of an arc-edged room built along the same circle no longer
+  overlap (card SR8.1, finding SR7.27). The round floor was cut into chords from angle 0 at the
+  2 mm tolerance (106 at R4500) and each arc into its own (27 a quarter), so the two vertex sets
+  differed and the floors overlapped: `library-pavilion` raised four `W3D_FLOOR_OVERLAP` of
+  4,250 mm². A floor's curves are now cut at absolute angles about the centre, in the smallest
+  multiple of the core's 48 a turn that meets the tolerance (144 at R4500), with the quarter points
+  exact, so a round floor and an arc floor along it share every vertex. Walls are cut as before.
+- A `void … polygon` in a floor that is no rectangle is cut as one hole, the outline of its grid
+  cells, where that outline lies strictly inside the floor, meets no edge and stands apart from
+  other holes (findings SR7.28, SR7.29). A cell was cut only while it stood apart from every earlier
+  hole, so a cross in a round room kept its middle and two arms, a stepped well left open edges,
+  and `riverside-house`'s L stair well left part of the landing's floor over it (ledgered
+  `void-not-cut-non-rect`). Any other void is cut cell by cell as before.
+- Over the shipped plans the Scene3D, Mesh3D and GLB move on `aquarium`, `hexagon-pavilion`,
+  `library`, `courtyard-home`, `library-pavilion` and `riverside-house`; `laneway-house`,
+  `two-storey` and `courtyard-house` do not, so the GLB pins and the key frames hold.
+
 ## [0.11.0] - 2026-12-03
 
 The core peer range stays `^1.61.0` (`MIN_CORE`): nothing below reads a core export that 1.61.0 lacks.

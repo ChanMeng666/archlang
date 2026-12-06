@@ -40,7 +40,7 @@ instead, add it with `claude mcp add` as above and disable the plugin's.
 - `archlang-export`: deliver SVG, PNG, PDF or DXF files, with paper size, scale and storeys.
 - `archlang-review-plan`: check a plan (lint profiles, the intent gate, suggestions) without editing it.
 
-To see what agents produce from a one-paragraph brief, open the [agent gallery](/gallery).
+To see what an agent produced from one-paragraph briefs, open the [agent gallery](/gallery).
 
 Then ask in plain language; the agent writes the `.arch`, compiles it, and checks it with `lint` and `describe`:
 
@@ -188,7 +188,7 @@ Every top-level docs page also serves its raw markdown at `/<route>.md` (e.g. [`
 A page can compile a plan in the reader's browser, with no server. Import `compile` from the
 core's pinned jsDelivr `+esm` URL and set the SVG yourself; that form works in a Claude Code
 artifact. Or load `https://archlang.uk/arch-plan.js` and write
-`<arch-plan src="https://archlang.uk/examples/studio.arch"></arch-plan>`. Both are on
+`<arch-plan src="https://archlang.uk/examples/first-room.arch"></arch-plan>`. Both are on
 [Embed a floor plan in a web page](/embed).
 
 ## Also

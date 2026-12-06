@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: SR7.34 on 9db74100 + the card: a plain `legend` lists no fixture symbol (`legend all` does); the plans that write `legend` and place a piece with a symbol moved, SVG only
+ * Taken: SR7.76: the island's hob plate stands HOB_LANDING_MM from the island's end (examples/hillside-villa.arch's L1 SVG moved; describe/lint/steps unchanged), measured on fix/sr7.76-island-hob 834b12c1
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -73,8 +73,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "8977f09e1f057272174bb21ac6efca3554a2133a79483509077fcde84256a28f",
-    3944,
+    "64ba8e8a490d89481017876ed849f2098c346532729cdfe4ce4bd20187dba950",
+    3948,
   ],
   [
     "examples/garden-loft.arch",
@@ -88,8 +88,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hillside-villa.arch",
-    "1fd712052f3598dcbc1b7c052aa0c67a29c2771db1bb01f5757ec6d681724e70",
-    5400,
+    "3b69b638a49cb007b5311811c29959fbc0c5aca4bd36d3429beb338ad72a775f",
+    5404,
   ],
   [
     "examples/imports.arch",

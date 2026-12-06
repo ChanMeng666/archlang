@@ -252,6 +252,16 @@ export interface FixtureSpec {
 /** A room zone a fixture can satisfy (see {@link FixtureSpec.zones}). */
 export type FixtureZone = "wet" | "kitchen";
 
+/**
+ * The worktop (mm) a cook lands a pan on beside a cooking surface: 12 in (305 mm), the lesser of
+ * the two landing figures of the NKBA Kitchen Planning Guidelines, guideline 17 (12 in one side, 15 in
+ * the other). Single source of truth: the lint ruleset's `hobLandingMm` default *is* this constant
+ * (`W_HOB_FRIDGE_GAP`), and the island symbol keeps its hob plate at least this far from the
+ * island's end (`drawIsland`, `elements/glyphs-kitchen.ts`), so what the drawing leaves and what lint
+ * asks for cannot drift apart.
+ */
+export const HOB_LANDING_MM = 305;
+
 /** Catalog entries, keyed by category (and its aliases). */
 const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   // Wet-room plumbing fixtures — need a wall behind them.

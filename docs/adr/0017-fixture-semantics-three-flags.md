@@ -86,7 +86,7 @@ where the handed rules flip (see
   the legend filters on `hasFixtureGlyph`, and the spec generator interpolates the list it
   documents instead of retyping it.
 
-## Amendment 2026-10-23: a stated `facing` licenses a turn (card PS3.7)
+## Amendment 2026-10-23: a stated `facing` licenses a turn
 
 Decision 2 refuses to derive a turn for `sofa`/`chair`/`bench`/`desk` because the plan "never
 stated" which way they face. [ADR 0029](0029-furniture-relations.md) adds the statement:

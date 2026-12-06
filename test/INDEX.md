@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-593 test files in `test/`, 307 `src` modules, 113 modules no test imports.
+605 test files in `test/`, 309 `src` modules, 115 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -16,9 +16,9 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/algebra/d4.ts` (6) — `d4`, `describe-depends`, `drawing-only`, `equivariance-corpus`, `keep`, `symmetry`
 - `src/algebra/paths.ts` (1) — `path-algebra`
 - `src/algebra/semiring.ts` (2) — `path-algebra`, `semiring`
-- `src/analyze.ts` (109) — `access-policy`, `annotation-collisions`, `annotation-small-rooms`, `between-face-probes`, `block-stair-landing`, `block-stair-lint`, `block-stair-shaft`, `block-stair-winders-walking-arc` (+101)
-- `src/analyze/circulation-overlay.ts` (48) — `circulation-concave`, `nav-grid-residual`, `block-stair-frames`, `block-stair-landing`, `block-stair-lint`, `circulation-entrances`, `corner-window`, `describe-centreline-at` (+40)
-- `src/analyze/circulation.ts` (59) — `carve-inward-walk`, `circulation-room-bottlenecks`, `circulation-translation`, `equivariance-corpus`, `far-seed-pinch`, `lint-attribution-budget`, `lint-fix-texts`, `lint-space-enclosure` (+51)
+- `src/analyze.ts` (110) — `access-policy`, `annotation-collisions`, `annotation-small-rooms`, `between-face-probes`, `block-stair-landing`, `block-stair-lint`, `block-stair-shaft`, `block-stair-winders-walking-arc` (+102)
+- `src/analyze/circulation-overlay.ts` (49) — `circulation-concave`, `nav-grid-residual`, `block-stair-frames`, `block-stair-landing`, `block-stair-lint`, `circulation-entrances`, `corner-window`, `describe-centreline-at` (+41)
+- `src/analyze/circulation.ts` (60) — `carve-inward-walk`, `circulation-room-bottlenecks`, `circulation-translation`, `equivariance-corpus`, `far-seed-pinch`, `lint-attribution-budget`, `lint-fix-texts`, `lint-space-enclosure` (+52)
 - `src/analyze/contacts.ts` (1) — `impact-contacts`
 - `src/analyze/dwelling.ts` (3) — `lint-dwelling-reading`, `vocabulary-es-pt`, `vocabulary-fallback`
 - `src/analyze/entrance.ts` (2) — `main-entrance`, `reachability-blind-spots`
@@ -32,7 +32,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/analyze/symmetry.ts` (1) — `rect-ring`
 - `src/analyze/wall-faces.ts` (2) — `lint-space-enclosure`, `wall-status`
 - `src/any-catalog-fix.ts` (1) — `explain`
-- `src/ast.ts` (129) — `arc-openings`, `arc-radius-exact`, `ast-values-frozen`, `band`, `circulation-concave`, `circulation-translation`, `closed-vocabularies`, `corner-window` (+121)
+- `src/ast.ts` (131) — `arc-openings`, `arc-radius-exact`, `ast-values-frozen`, `band`, `circulation-concave`, `circulation-translation`, `closed-vocabularies`, `corner-window` (+123)
 - `src/attach.ts` (1) — `attach`
 - `src/axes.ts` (1) — `axes`
 - `src/backends/ascii.ts` (10) — `axes`, `fence`, `furniture-curves-backends`, `opening`, `outdoor`, `room-floor`, `scene-path-prim`, `schedule` (+2)
@@ -41,7 +41,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/backends/png.ts` (2) — `export-font-cjk`, `wrapped-label-text`
 - `src/backends/svg.ts` (7) — `furniture-curves-backends`, `glyph-lib`, `label-knockout`, `scene-path-prim`, `scene`, `style`, `wrapped-label-text`
 - `src/catalog-fix.ts` (1) — `explain`
-- `src/chrome-layout.ts` (6) — `bbox-derived-position`, `chrome-hidden`, `drawing-only`, `export-pdf`, `north-arrow`, `sheet`
+- `src/chrome-layout.ts` (7) — `bbox-derived-position`, `chrome-hidden`, `drawing-only`, `export-pdf`, `finish`, `north-arrow`, `sheet`
 - `src/clause-order.ts` (2) — `clause-order-byte-identity`, `door-enums`
 - `src/cli/commands-analyze.ts` (12) — `cli-narrow`, `describe-clearances`, `keep-impact-depends`, `lint-summary`, `schedule`, `sheet`, `stages`, `cli-validate-next` (+4)
 - `src/cli/commands-author.ts` (2) — `cli-expected-hash`, `keep`
@@ -61,9 +61,9 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/context-size.ts` (1) — `context-size`
 - `src/cursor.ts` (3) — `block-stair`, `cursor-exhaustive`, `reroll-findrun-oracle`
 - `src/datum.ts` (11) — `access-policy`, `cursor-exhaustive`, `describe-depends`, `diff-laws`, `emit-opening-oracle`, `equivariance-fuzz`, `fix-printer`, `fuzz` (+3)
-- `src/describe.ts` (55) — `acc-metadata`, `accessible-svg`, `d4`, `describe`, `diff-laws`, `diff`, `room-adjacency-oracle`, `vocabulary-es-pt` (+47)
+- `src/describe.ts` (56) — `acc-metadata`, `accessible-svg`, `d4`, `describe`, `diff-laws`, `diff`, `room-adjacency-oracle`, `vocabulary-es-pt` (+48)
 - `src/diagnostic-json.ts` (1) — `explain`
-- `src/diagnostics.ts` (63) — `conflict-related-spans`, `diagnostic-json-related`, `diagnostics-volume`, `diagnostics`, `did-you-mean`, `error-catalog-families`, `export-font-cjk`, `expr` (+55)
+- `src/diagnostics.ts` (64) — `conflict-related-spans`, `diagnostic-json-related`, `diagnostics-volume`, `diagnostics`, `did-you-mean`, `error-catalog-families`, `export-font-cjk`, `expr` (+56)
 - `src/diff.ts` (3) — `diff-fabric`, `diff-laws`, `diff`
 - `src/doc.ts` (2) — `fix-printer`, `format`
 - `src/draw-budget.ts` (5) — `drawing-budget`, `sheet-annotations`, `walls-from-rooms-clauses`, `window-kinds`, `work-counts`
@@ -97,17 +97,17 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/evaluator.ts` (1) — `plugins`
 - `src/export/dxf.ts` (11) — `curves`, `export-dxf`, `furniture-curves-backends`, `furniture-label-fit`, `label-fit`, `label-wrap`, `opening`, `room-floor` (+3)
 - `src/export/pdf.ts` (8) — `export-font-cjk`, `export-pdf`, `furniture-curves-backends`, `label-wrap`, `roof`, `scene-path-prim`, `sheet`, `v129-cross`
-- `src/expr-source.ts` (1) — `emit-opening-oracle`
+- `src/expr-source.ts` (2) — `emit-opening-oracle`, `finish`
 - `src/expr.ts` (18) — `block-stair`, `cursor-exhaustive`, `did-you-mean`, `error-value`, `expr`, `furniture-relations`, `import-module-lets`, `keep` (+10)
 - `src/facade.ts` (2) — `dims-overall-skew`, `equivariance-corpus`
-- `src/finish.ts` (6) — `finish-landing-wc-zone`, `finish-levels`, `finish-sheet-degrade`, `keep`, `lint-dwelling-reading`, `lint-furniture-on-stair`
+- `src/finish.ts` (7) — `finish-landing-wc-zone`, `finish-levels`, `finish-sheet-degrade`, `finish`, `keep`, `lint-dwelling-reading`, `lint-furniture-on-stair`
 - `src/fix-apply.ts` (1) — `fix-apply`
 - `src/fix-producers.ts` (2) — `emit-opening-oracle`, `fix-printer`
 - `src/fixable-codes.ts` (1) — `fixable-codes`
 - `src/fixture-orientation.ts` (2) — `fixture-orientation`, `rectilinear-sides`
-- `src/fixtures-catalog.ts` (38) — `catalogue-images`, `clear-of-floor-furniture`, `equivariance-corpus`, `export-dxf-blocks`, `finish-furnish-bounds`, `finish-furnish`, `fixture-classifier-drift`, `fixture-orientation` (+30)
-- `src/format.ts` (63) — `axes`, `dim-faces`, `fence`, `furniture-against`, `furniture-lint`, `furniture-rotate`, `opening`, `openings-between` (+55)
-- `src/frame.ts` (49) — `compose-assoc`, `d4`, `equivariance-corpus`, `equivariance-fuzz`, `equivariance-scene`, `frame`, `furniture-mirror`, `symmetry` (+41)
+- `src/fixtures-catalog.ts` (39) — `catalogue-images`, `clear-of-floor-furniture`, `equivariance-corpus`, `export-dxf-blocks`, `finish-furnish-bounds`, `finish-furnish`, `fixture-classifier-drift`, `fixture-orientation` (+31)
+- `src/format.ts` (64) — `axes`, `dim-faces`, `fence`, `furniture-against`, `furniture-lint`, `furniture-rotate`, `opening`, `openings-between` (+56)
+- `src/frame.ts` (50) — `compose-assoc`, `d4`, `equivariance-corpus`, `equivariance-fuzz`, `equivariance-scene`, `frame`, `furniture-mirror`, `symmetry` (+42)
 - `src/furnish-table.ts` (2) — `lint-island-fitting`, `lint-label-piece-missing`
 - `src/furnish.ts` (14) — `finish-furnish-bounds`, `finish-furnish-laws`, `finish-landing-wc-zone`, `finish-levels`, `finish-sheet-degrade`, `fuzz`, `keep`, `lint-furniture-on-stair` (+6)
 - `src/furniture-relation.ts` (2) — `furniture-relations`, `rect-ring`
@@ -125,24 +125,24 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/geometry/rect.ts` (10) — `between-face-probes`, `block-stair-winders`, `finish-furnish-laws`, `finish-levels`, `label-placement-oracle`, `label-wrap`, `lint-clearances-kitchen-doors`, `lint-measure` (+2)
 - `src/geometry/room-ring.ts` (2) — `room-arc-edges`, `room-ring`
 - `src/geometry/union.ts` (3) — `band`, `joinery-oracle`, `union`
-- `src/grammar/tokens.ts` (39) — `arc-openings`, `arch-highlight`, `block-stair-lint`, `clause-order-byte-identity`, `closed-vocabularies`, `corner-window`, `did-you-mean`, `door-enums` (+31)
+- `src/grammar/tokens.ts` (40) — `arc-openings`, `arch-highlight`, `block-stair-lint`, `clause-order-byte-identity`, `closed-vocabularies`, `corner-window`, `did-you-mean`, `door-enums` (+32)
 - `src/hatches.ts` (10) — `export-pdf`, `floor-materials-byte-identity`, `joinery-split-oracle`, `joinery-split`, `model-range`, `outdoor`, `room-floor`, `sheet-text` (+2)
 - `src/impact.ts` (2) — `rectilinear-doors`, `rectilinear-rooms`
 - `src/import.ts` (39) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `block-stair-byte-identity`, `corner-window-byte-identity`, `dim-swap-reprint`, `dim-thickness-callout`, `drawing-budget` (+31)
 - `src/import/limits.ts` (1) — `openplan3d-malformed`
-- `src/index.ts` (446) — `acc-metadata`, `access-graph`, `access-policy`, `accessible-svg`, `af9-byte-identity`, `af9-fixes`, `agent-gallery`, `alias-match` (+438)
+- `src/index.ts` (456) — `acc-metadata`, `access-graph`, `access-policy`, `accessible-svg`, `af9-byte-identity`, `af9-fixes`, `agent-gallery`, `alias-match` (+448)
 - `src/input-limit.ts` (2) — `import-rooted`, `workspace-seams`
 - `src/intent-concepts.ts` (3) — `vocabulary-es-pt`, `vocabulary-living-dining`, `vocabulary-matcher-oracle`
 - `src/intent-feasibility.ts` (1) — `intent-infeasible`
-- `src/intent.ts` (1) — `site`
-- `src/ir.ts` (192) — `access-policy`, `af9-byte-identity`, `af9-fixes`, `arc-openings`, `arc-radius-exact`, `attach`, `axes`, `between-face-probes` (+184)
+- `src/intent.ts` (2) — `site-street-optional`, `site`
+- `src/ir.ts` (193) — `access-policy`, `af9-byte-identity`, `af9-fixes`, `arc-openings`, `arc-radius-exact`, `attach`, `axes`, `between-face-probes` (+185)
 - `src/label-fit.ts` (4) — `label-fit`, `label-leaders`, `label-symbol-ink`, `lint-thickness-unplaced`
 - `src/label-placement.ts` (7) — `label-fit`, `label-leaders`, `label-placement-oracle`, `label-placement`, `label-symbol-ink`, `label-wrap`, `north-arrow`
 - `src/lexer.ts` (14) — `clause-order-byte-identity`, `diagnostics-volume`, `diagnostics`, `error-value-law`, `expr`, `fmt-lossless`, `imperial-input`, `model-range` (+6)
-- `src/lint.ts` (60) — `annotation-collisions`, `annotation-small-rooms`, `block-stair-shaft`, `block-stair`, `equivariance-corpus`, `finish-furnish-bounds`, `lint-coverage`, `lint-fix-texts` (+52)
+- `src/lint.ts` (61) — `annotation-collisions`, `annotation-small-rooms`, `block-stair-shaft`, `block-stair`, `equivariance-corpus`, `finish-furnish-bounds`, `lint-coverage`, `lint-fix-texts` (+53)
 - `src/lint/clearance-measure.ts` (3) — `finish-landing-wc-zone`, `lint-clearances-kitchen-doors`, `repair-no-worse`
-- `src/lint/context.ts` (56) — `block-stair-landing`, `block-stair-lint`, `block-stair-shaft`, `block-stair`, `finish-landing-wc-zone`, `lint-clearances-kitchen-doors`, `lint-clearances-wc-window`, `lint-exterior-ring` (+48)
-- `src/lint/coverage.ts` (5) — `annotation-collisions`, `error-catalog-families`, `lint-coverage`, `lint-dwelling-reading`, `lint-rule-order`
+- `src/lint/context.ts` (57) — `block-stair-landing`, `block-stair-lint`, `block-stair-shaft`, `block-stair`, `finish-landing-wc-zone`, `lint-clearances-kitchen-doors`, `lint-clearances-wc-window`, `lint-exterior-ring` (+49)
+- `src/lint/coverage.ts` (6) — `annotation-collisions`, `error-catalog-families`, `lint-coverage`, `lint-dwelling-reading`, `lint-rule-order`, `site-street-optional`
 - `src/lint/defining.ts` (3) — `finish-landing-wc-zone`, `lint-hint-paste`, `lint-room-contents`
 - `src/lint/fixture-paste.ts` (1) — `lint-clearances-wc-window`
 - `src/lint/measure.ts` (1) — `lint-measure`
@@ -157,9 +157,9 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/lint/rules/index.ts` (13) — `block-stair-landing`, `block-stair-lint`, `error-catalog-families`, `finish-landing-wc-zone`, `lint-back-to-room-side-on`, `lint-clearances-kitchen-doors`, `lint-clearances-wc-window`, `lint-exterior-ring` (+5)
 - `src/lint/rules/per-room.ts` (2) — `fixture-classifier-drift`, `lint-fix-texts`
 - `src/lint/rules/room-contents.ts` (2) — `lint-label-piece-missing`, `lint-table-no-seat`
-- `src/lint/rules/stairs.ts` (7) — `block-stair-landing`, `block-stair-lint`, `block-stair-winders-walking-arc`, `lint-stair-no-void`, `lint-stair-riser-too-high`, `lint-stairs`, `repair-no-worse`
+- `src/lint/rules/stairs.ts` (8) — `block-stair-landing`, `block-stair-lint`, `block-stair-winders-walking-arc`, `describe-stairs`, `lint-stair-no-void`, `lint-stair-riser-too-high`, `lint-stairs`, `repair-no-worse`
 - `src/lint/ruleset.ts` (20) — `block-stair-landing`, `block-stair-lint`, `block-stair-shaft`, `block-stair`, `circle-enclosure`, `finish-landing-wc-zone`, `lint-clearances-kitchen-doors`, `lint-clearances-wc-window` (+12)
-- `src/lint/storeys.ts` (50) — `block-stair-landing`, `block-stair-lint`, `block-stair-shaft`, `block-stair`, `lint-index-superset`, `lint-stair-no-void`, `lint-table-no-seat`, `block-stair-frames` (+42)
+- `src/lint/storeys.ts` (51) — `block-stair-landing`, `block-stair-lint`, `block-stair-shaft`, `block-stair`, `lint-index-superset`, `lint-stair-no-void`, `lint-table-no-seat`, `block-stair-frames` (+43)
 - `src/lint/wc-front-zone.ts` (1) — `finish-landing-wc-zone`
 - `src/lsp.ts` (2) — `block-stair-lint`, `lsp-codeactions`
 - `src/manifest.ts` (9) — `cli-context`, `cli-manifest`, `cli-storey-names`, `context-starter`, `describe-depends`, `docs-flags`, `llms-full-drift`, `site-doors` (+1)
@@ -170,12 +170,12 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/opening-junctions.ts` (3) — `af9-byte-identity`, `af9-fixes`, `fixable-codes`
 - `src/opening-relation.ts` (3) — `openings-between`, `rectilinear-doors`, `rectilinear-sides`
 - `src/opening-schedule.ts` (2) — `sheet-annotations`, `window-kinds`
-- `src/parser.ts` (168) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `arc-radius-exact`, `attach`, `axes`, `block-stair-byte-identity`, `block-stair` (+160)
+- `src/parser.ts` (174) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `arc-radius-exact`, `attach`, `axes`, `block-stair-byte-identity`, `block-stair` (+166)
 - `src/pipeline.ts` (2) — `label-leaders`, `work-counts`
-- `src/plan-json.ts` (11) — `element-facets`, `format`, `garage`, `plan-json-dropped`, `plan-json-instances`, `polygon-rooms`, `section`, `sheet-annotations` (+3)
+- `src/plan-json.ts` (12) — `datum-ground`, `element-facets`, `format`, `garage`, `plan-json-dropped`, `plan-json-instances`, `polygon-rooms`, `section` (+4)
 - `src/plan-json/room-types.ts` (1) — `vocabulary-es-pt`
 - `src/plan-json/to-json.ts` (1) — `rect-ring`
-- `src/registry.ts` (58) — `af9-byte-identity`, `af9-fixes`, `annotation-collisions`, `arc-openings`, `block-stair-byte-identity`, `block-stair-winders-walking-arc`, `block-stair`, `corner-window-byte-identity` (+50)
+- `src/registry.ts` (63) — `af9-byte-identity`, `af9-fixes`, `annotation-collisions`, `arc-openings`, `block-stair-byte-identity`, `block-stair-winders-walking-arc`, `block-stair`, `corner-window-byte-identity` (+55)
 - `src/repair.ts` (3) — `clear-of-floor-furniture`, `finish-furnish-laws`, `finish-never-worse`
 - `src/reroll.ts` (3) — `keep`, `reroll-findrun-oracle`, `reroll`
 - `src/room-datums.ts` (5) — `openings-between`, `room-datums`, `segment-select`, `shared-grid-byte-identity`, `keep`
@@ -188,17 +188,17 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/sheet-tables.ts` (6) — `drawing-budget`, `export-pdf`, `schedule`, `sheet-annotations`, `sheet`, `wall-status-drawing`
 - `src/sheet-text.ts` (2) — `parse-expected`, `sheet-text`
 - `src/sheet.ts` (10) — `chrome-hidden`, `closed-vocabularies`, `dim-stagger`, `dim-thickness-callout`, `dims-ground`, `finish`, `label-fit`, `model-range` (+2)
-- `src/site.ts` (2) — `site`, `wall-face-probe`
+- `src/site.ts` (3) — `site-street-optional`, `site`, `wall-face-probe`
 - `src/statement-print.ts` (3) — `dim-swap-reprint`, `fix-printer`, `keep`
 - `src/suggest.ts` (1) — `suggest`
 - `src/taste/arith.ts` (1) — `taste`
 - `src/taste/criteria.ts` (2) — `taste-separation`, `taste`
-- `src/taste/index.ts` (2) — `taste-budget`, `taste`
+- `src/taste/index.ts` (3) — `site-street-optional`, `taste-budget`, `taste`
 - `src/text-layout.ts` (12) — `escape-fuzz`, `furniture-label-fit`, `label-fit`, `label-knockout`, `label-leaders`, `label-placement-oracle`, `label-symbol-ink`, `label-wrap` (+4)
 - `src/text-metrics.ts` (8) — `dim-stagger`, `dim-thickness-callout`, `label-knockout`, `label-placement`, `north-arrow`, `sheet-text`, `text-layout`, `text-metrics`
 - `src/theme.ts` (26) — `element-facets`, `equivariance-scene`, `export-pdf`, `format`, `furniture-mirror`, `glyph-chirality`, `glyph-dispatch-table`, `glyph-lib` (+18)
 - `src/types.ts` (9) — `datum`, `doors`, `element-cap`, `fixture-orientation`, `furniture-flush`, `furniture-lint`, `garage`, `keep` (+1)
-- `src/vertical.ts` (57) — `block-stair-frames`, `block-stair-shaft`, `block-stair-winders-walking-arc`, `block-stair-winders`, `block-stair`, `circulation-concave`, `circulation-translation`, `element-facets` (+49)
+- `src/vertical.ts` (58) — `block-stair-frames`, `block-stair-shaft`, `block-stair-winders-walking-arc`, `block-stair-winders`, `block-stair`, `circulation-concave`, `circulation-translation`, `element-facets` (+50)
 - `src/view/camera.ts` (5) — `iso-camera`, `iso-mixed-heights`, `iso-painter-order`, `iso-projection`, `iso-sort`
 - `src/view/extrude.ts` (4) — `iso-mixed-heights`, `iso-painter-order`, `iso-projection`, `iso-sort`
 - `src/view/paint.ts` (4) — `iso-cli`, `iso-mixed-heights`, `iso-painter-order`, `iso-sort`
@@ -206,7 +206,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/wall-lowering.ts` (2) — `joinery-split`, `open-crossing`
 - `src/wall-ref.ts` (2) — `rectilinear-rooms`, `walls-from-rooms`
 - `src/while-fix.ts` (2) — `fixable-codes`, `while-fix`
-- `src/world.ts` (136) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `block-stair-byte-identity`, `circulation-unmeasured`, `clause-order-byte-identity`, `corner-window-byte-identity`, `corner-window` (+128)
+- `src/world.ts` (142) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `block-stair-byte-identity`, `circulation-unmeasured`, `clause-order-byte-identity`, `corner-window-byte-identity`, `corner-window` (+134)
 
 ## Test files
 
@@ -216,6 +216,7 @@ The first sentence of each file's header comment.
 - `test/access-graph.test.ts` — door access graph.
 - `test/access-policy.test.ts` — one access policy: every surface agrees on reachability; one access policy across storeys: a shaft relays only from a reachable room.
 - `test/accessible-svg.test.ts` — Cases: default output carries no accessibility metadata (byte-identical); accessible:true emits <title>, <desc>, role and aria-labelledby; the <desc> text is ex…
+- `test/adr-public-copy.test.ts` — The published ADRs carry no private-repo path, no PR or issue number and no internal card id.
 - `test/af9-byte-identity.test.ts` — Card AF9 (moves and skeletons for refused openings and blocked doorways): the byte-identity law.
 - `test/af9-fixes.test.ts` — Card AF9 (phase A, ruling RM-D70): moves and skeletons for refused relational openings and blocked doorways (`docs/plans/ai-first-language/af9-design.md`).
 - `test/agent-docs-gate.test.ts` — agent docs name no blocked command.
@@ -226,6 +227,7 @@ The first sentence of each file's header comment.
 - `test/anchors.test.ts` — source anchors — scene metadata; source anchors — SVG attributes; public API surface.
 - `test/annotate.test.ts` — annotate (opt-in data-span).
 - `test/annotation-collisions.test.ts` — Plan-soundness PS2.12: `W_ANNOTATION_OVERLAP` and `W_TITLE_OVERFLOW` (`src/lint/rules/annotations.ts`).
+- `test/annotation-marks-ground.test.ts` — Card SR7.71: `W_ANNOTATION_OVERLAP` reports a `dims auto` number printed over a section mark (a stroke crosses its box, or it is over the mark's name) or over an `outdoor` surface's label.
 - `test/annotation-overprint.test.ts` — Card AL6: `W_ANNOTATION_OVERLAP` says, as data beside the warning, which text is printed over what (`diagnosticOverprint`, `src/lint/overprint-ref.ts`).
 - `test/annotation-small-rooms.test.ts` — #367: a room label in a small room.
 - `test/apt-debs-cache.test.ts` — Every apt install in ci.yml and nightly.yml runs inside an `apt-debs` restore/save pair, and the warm-up workflow installs each set the way its jobs do.
@@ -243,6 +245,7 @@ The first sentence of each file's header comment.
 - `test/bbox-derived-position.test.ts` — door `swing into <room>` asks the room's floor, not its bounding box; `furniture … against wall <w> in <room>` probes the floor, not the bounding box; dimReach'…
 - `test/bench-compare.test.ts` — bench/compare.mjs.
 - `test/between-face-probes.test.ts` — between is read off the host wall's faces.
+- `test/biome-steps.test.ts` — `check:quick`'s biome steps go on when biome is handed only paths it skips (backlog SR.8, RM0.11 (2)).
 - `test/block-stair-byte-identity.test.ts` — Block stairs (issue #362, card S1): the byte-identity law.
 - `test/block-stair-frames.test.ts` — A block stair under the whole group D4 (issue #362, card S1).
 - `test/block-stair-landing.test.ts` — A block stair's landings between its flights, and a rising block read to the height asked (issue #362, card S4, `archlang-lab/plans/preview-and-remodel/research/2026-11-02-j11-stairs-s4.md`).
@@ -321,6 +324,8 @@ The first sentence of each file's header comment.
 - `test/d4.test.ts` — D4 — the group; D4 — faithful actions agree with the matrix; D4 — the normal form is frame.ts's; D4 — the degree helpers keep their exact arithmetic; D4 — insta…
 - `test/dataset-model-authoring.test.ts` — The model-authoring dataset config, offline: the Message Batches client against a mocked fetch (request shape, cache_control, refusals, resume) and `build` on fixture results (deterministic, replayed from its JSONL, c...
 - `test/dataset.test.ts` — Cases: emits the requested rows; no row's brief or source contains any holdout prompt's normalized 8-gram; no row source contains a holdout golden source (white…
+- `test/datum-ground-byte-identity.test.ts` — `datum level <n>` and `site { … ground <mm> }` (borrow plan BW11, issue #1106): the byte-identity law.
+- `test/datum-ground.test.ts` — `datum level <n>` and `site { … ground <mm> }` (borrow plan BW11, issue #1106): what each storey's `describe().heights` reports, that nothing else moves (the drawing, the 3D-feeding `--view`, `lint()`), the refusals,...
 - `test/datum.test.ts` — The **vertical datum layer** — heights, sills and heads.
 - `test/defect-corpus.test.ts` — defect corpus: shape.
 - `test/describe-centreline-at.test.ts` — `describe()`'s `centreline_at` (issue #401): where a `between` door or cased opening landed.
@@ -330,6 +335,7 @@ The first sentence of each file's header comment.
 - `test/describe-level.test.ts` — `describeLevel(summary, n)` — the core narrowing that reads ONE storey of a multi-storey summary.
 - `test/describe-overlay-blind.test.ts` — **`describe()` never reads the circulation overlay.** The overlay is the opt-in render of the walking model (`--overlay circulation`): polylines for a picture, never a measured fact.
 - `test/describe-quantities.test.ts` — `describe --facts quantities` and `arch takeoff` (preview-and-remodel B4, D9): geometric quantities, held to figures computed BY HAND from the source coordinates, not copied from a run.
+- `test/describe-stairs.test.ts` — `describe --facts stairs` (borrow plan BW13, issue #1106): each stair's drawn treads and risers, per flight and per landing, a winder's going on the walking line, and the riser on the storey height where the plan auth...
 - `test/describe.test.ts` — describe — semantic facts; describe — window facing is read against the plan's `north`; describe — freedom (degrees-of-freedom placement report); describe — err…
 - `test/diagnostic-json-related.test.ts` — Card AF1: a diagnostic's related spans, `instance` and `component` reach the JSON projection (`diagnosticToJson`, which the CLI's `--json`, both MCP hosts and the playground share).
 - `test/diagnostic-json.test.ts` — diagnosticToJson.
@@ -356,6 +362,7 @@ The first sentence of each file's header comment.
 - `test/docs-headers-drift.test.ts` — The `.md` Content-Type rules in `docs-site/public/_headers` are GENERATED from the PAGES + SITE_PAGES tables (`npm run gen:docs-headers`).
 - `test/docs-hero-source.test.ts` — The landing hero streams a plan WITHOUT its leading comment header, and nothing else about the file changes.
 - `test/docs-home-copy.test.ts` — The docs home page's copy contract (public-surfaces PS-D1, card D2).
+- `test/docs-indented-code.test.ts` — An indented code block on a published page renders as the site's fenced block (card SR6.2).
 - `test/docs-level-svgs.test.ts` — The docs gallery's PER-STOREY file names must be the CLI's file names.
 - `test/docs-page-meta.test.ts` — The docs site's PER-PAGE METADATA gate.
 - `test/docs-says-no.test.ts` — `docs/says-no.md` shows the compiler's real answers to small wrong plans.
@@ -705,6 +712,8 @@ The first sentence of each file's header comment.
 - `test/segment-select.test.ts` — Segment selectors (plan card PS3.5): `segment north|south|east|west` and `segment containing <room>.<edge>` alias `segment <n>`.
 - `test/semiring.test.ts` — shortest-widest is NOT isotone, so bestPaths must not be used for it; lexicographic: a pair whose first component is zero is no path.
 - `test/sequencer.test.ts` — test/sequencer.ts: LPT shard balancing with a per-file overhead, and its stability property.
+- `test/setting-repeated-byte-identity.test.ts` — `W_SETTING_REPEATED` (card BW20, ruling RM-D145): the byte-identity law.
+- `test/setting-repeated.test.ts` — `W_SETTING_REPEATED` (card BW20, ruling RM-D145): a single-value setting written twice is flagged on the later statement, which still wins, with the earlier one in `relatedSpans`.
 - `test/shaft-circulation.test.ts` — Circulation on a storey reached only by a shaft (ADR 0008, `computeCirculation`'s `arrivals`).
 - `test/shaft-equivariance.test.ts` — The multi-storey equivariance law for circulation on storeys reached only by a shaft.
 - `test/share-browser-safe.test.ts` — The `./share` import graph holds no Node built-in and no CLI I/O module (browser-safe).
@@ -717,11 +726,14 @@ The first sentence of each file's header comment.
 - `test/sheet-text.test.ts` — `sheet text { … }` (issue #403): what the block changes, and what it never reaches.
 - `test/sheet.test.ts` — The sheet layer — `paper <size> [orientation]` + the OPERATIVE drawing scale.
 - `test/showcase-coverage.test.ts` — The showcase set covers the language (showcase-redesign ruling SR-D3, card SR2).
+- `test/showcase-sync.test.ts` — The `/showcase` page, its pictures and its playground links agree with `docs/showcase.json`, the manifest `npm run sync:showcase` writes from a checkout of the archlang-showcase repository (card SR5d).
 - `test/silent-accepts.test.ts` — Silent accepts made audible (product-roadmap RM1.4 and RM1.4b, then AF10 step 2): six warnings, never errors, for what the compiler used to take without a word.
 - `test/site-boundary.test.ts` — The `site { … boundary … }` lot line.
 - `test/site-doors.test.ts` — `site-shared/doors.json` is the single source of every door (ChatGPT, claude.ai connector, coding agent, VS Code, playground).
 - `test/site-lockstep.test.ts` — Site lockstep gate — the "change one, change the other" laws for the two sites.
 - `test/site-markdown.test.ts` — The raw-markdown copies of the hand-written docs pages (`/<route>.md`) are produced by `docs-site/site-markdown.mjs`.
+- `test/site-street-optional-byte-identity.test.ts` — `site` without `street` (card BW19, ruling RM-D144 as amended): the byte-identity law.
+- `test/site-street-optional.test.ts` — `site` may leave out `street` (card BW19, ruling RM-D144 as amended): any one of `street`, `hemisphere`, `boundary` and `ground` makes a site; only an empty `site { }` is `E_SITE_NO_STREET`.
 - `test/site.test.ts` — The site & orientation layer — `site { street … [hemisphere …] }`, its five derived direction NAMES, the one lint rule that reads them, and the intent channel's symbolic `windows.facing`.
 - `test/slab-clear-byte-identity.test.ts` — `level … slab <mm>`, `level … clear <mm>`, `height <mm> clear <mm>` (RM6.1: MF-D1, RM-D17) and the `section <name> (x,y)->(x,y) look <compass>` mark (RM6.1, design `slab-and-section.md` §2): the byte-identity law, one...
 - `test/slab-clear.test.ts` — `level … slab <mm>`, `level … clear <mm>` and `height <mm> clear <mm>` (RM6.1: MF-D1, RM-D17): what each storey's `describe().heights` reports, the refusals and the warning, the words as names, the printer, and Plan J...
@@ -902,6 +914,7 @@ module); adding a test that imports it removes it from this list.
 - `src/lint/rules/reachability.ts`
 - `src/lint/rules/site.ts`
 - `src/lint/rules/vertical.ts`
+- `src/lint/stair-step-facts.ts`
 - `src/lint/work.ts`
 - `src/lock.ts`
 - `src/lot-line.ts`
@@ -915,6 +928,7 @@ module); adding a test that imports it removes it from this list.
 - `src/plan-json/types.ts`
 - `src/pure.ts`
 - `src/sanitize.ts`
+- `src/site-block.ts`
 - `src/stages.ts`
 - `src/taste/advice.ts`
 - `src/taste/profiles.ts`

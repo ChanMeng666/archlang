@@ -3,7 +3,7 @@
 **状态：** 只做了规划，代码零改动；§5 的四问已裁定（RM-D119…RM-D122，`../product-roadmap/rulings.md` §6.50）。规划于 2026-12-02，基线 `main@a35c42a5`（core 1.69.0，以 `npm view` 为准）。
 排期不在这里：唯一排期仍是 `docs/plans/product-roadmap/v3.md` §3，BW 卡已按 RM-D123 排进去。
 
-**卡的状态：** BW1 `doing`（#1108）；BW1 `done`（#1108）；BW2 `done`（`llms-install.md` 的技能安装一节，`llms.txt` 指向它）；BW3 `done`，不改：`archlang-brief-to-plan` 的 Scope 已规定只写一个平面文件、图纸在旁边、同名先问，另设隐藏目录反而与它冲突；BW4 `done`，缩小为 `docs/analysis.md` 的一张表（读哪个键、多层读 `levels[]`），不另开页面，表里的键用 CLI 在测试平面上逐个核对过，没有取 `examples/` 的数字；BW8 `done`（#1110）（只新增 `package-lock.json` 工作区条目对各 `package.json` 的核对：`scripts/check-version-identity.ts` + `test/version-identity.test.ts`，其余各对已有测试覆盖，表在脚本头注释）；其余 `todo`，或照 §5.1 并入、撤销、暂缓。排期以 RM-D123 为准，它取代 RM-D122 里的先后。
+**卡的状态：** BW1 `doing`（#1108）；BW1 `done`（#1108）；BW2 `done`（`llms-install.md` 的技能安装一节，`llms.txt` 指向它）；BW3 `done`，不改：`archlang-brief-to-plan` 的 Scope 已规定只写一个平面文件、图纸在旁边、同名先问，另设隐藏目录反而与它冲突；BW4 `done`，缩小为 `docs/analysis.md` 的一张表（读哪个键、多层读 `levels[]`），不另开页面，表里的键用 CLI 在测试平面上逐个核对过，没有取 `examples/` 的数字；BW8 `done`（#1110）（只新增 `package-lock.json` 工作区条目对各 `package.json` 的核对：`scripts/check-version-identity.ts` + `test/version-identity.test.ts`，其余各对已有测试覆盖，表在脚本头注释）；BW13 `done`（#1156，`describe --facts stairs`）；BW11 `done`（#1158，`datum level <n>` 与 `site { … ground <mm> }`，设计记在 BW11 卡末）；BW19 `done`（#1163）、BW20 `done`（#1164），由 RM-D144、RM-D145 裁定（`../product-roadmap/rulings.md` §6.57）；BW21 `todo`（RM-D146）；其余 `todo`，或照 §5.1 并入、撤销、暂缓。排期以 RM-D123 为准，它取代 RM-D122 里的先后。
 
 **一句话：** archlang-section 是一位真实用户在 ArchLang 输出之上补出来的下游工具。它用注释指令补齐了核心缺的数据，所以它的每条 `# @…` 指令都是一张"上游该给的事实"卡。archify 是同类的"代理生成 + 编译器校验"产品，README 徽章自报 skills.sh 安装 130K+。值得借的是它的**交付闭环**：一条命令过完所有门，输出带哈希回执，安装有自检，有升级提醒。它的渲染器、视频与代码分析和平面图无关，不借。
 
@@ -120,6 +120,16 @@ spec 第 54 行补上方位角写法与 `northQuarterTurns` 的取整规则（�
 两者都只进 `describe().heights`，核心不画。这一张是 #1106 地形的第一步，也就是"常数地坪"；点高程与 TIN 是 BW15。
 门：字节恒等律。拼写已问过：gerontec 在 #1106 答“没有偏好，由你们定”，按设计稿的默认拼写做（见 §5 Q3 之后的答复）。
 
+*BW11 设计稿（随实现落库，协调者与代码一并审）：*
+1. **拼写与位置。** `datum level <n>`：计划级设置，与 `height` 同列，写在 `level` 块旁边；`<n>` 是整数，可为负，读法同 `level <n>` 的表头。`datum` 是上下文词（同 `sheet text`）：只有后面紧跟 `level` 和数字时才是语句，所以 `let datum = 1`、`room id=datum`、宏调用 `datum()` 照旧。写在 `level`、组件或控制块里时报 `E_PARSE`（"plan-level statement"）。`ground <mm>`：`site { … }` 块的第四个字段（与 `street`、`hemisphere`、`boundary` 同级，顺序不限），带符号的字面数，不收表达式（全计划只有一个，`let` 换不来什么；以后放宽为表达式是向上兼容的）。`site` 仍然必须写 `street`（`E_SITE_NO_STREET` 不变）。
+2. **datum 怎么移高程。** 内部的累加不变：每层的 `ResolvedPlan.elevation` 仍从最低层量起（3D 预览与 `--view` 读它，所以二者一字不动）。`describe().heights.elevation` 改为从 datum 层量起：datum 层为 `0`，往上为它与本层之间各层 `storey_height` 之和，往下为负的同一个和（`datum level 1` 时 `level 0` 报 `-storey_height(0)`）。求和顺序与 `elevationOf` 相同，所以 datum 写在最低层时每层的数与不写时逐字节相同。不新增 `datum` 键：报 `0` 的那一层就是 datum（层高恒正，唯一）。
+3. **符号约定。** 向上为正。`ground` 相对 datum 层的完成面，通常为负（`ground -450` 即室外地坪在 ±0 以下 450 mm）。
+4. **`ground` 每层报什么。** 每一层的 `heights` 块都报同一个 `ground`，紧跟 `elevation`。不报"本层高出地面多少"：那是 `elevation - ground`，消费者自己减。
+5. **与 `level 0`、地下室的关系。** 层号只是名字，datum 不看层号是否为 0：不写 `datum` 时 datum 仍是最低层（地下室也算），这就是今天的行为；要让首层为 ±0，写 `datum level 0`，地下室便报负高程。单层计划没有 `level` 块，它的唯一一层就是 datum，所以写 `datum` 报错（见 7）；`ground` 在单层计划里照常报。
+6. **不写时 `describe()` 的键。** 两者都不写：一个字节都不动（字节恒等律，`test/datum-ground-byte-identity.test.ts`）。写了其一：像 `slab`/`clear` 一样打开 `heights` 块（即使全计划没写任何 `height`），但不碰 `_heightsAuthored`，所以门窗的 `head`/`sill`、lint、Plan JSON 的 `storey_height` 与工程量都不变。`ground` 键只在写了时出现。图纸、`lint()`、3D 都不读这两个数。
+7. **错误。** `E_DATUM_LEVEL`：`datum level <n>` 指向计划没有声明的层（消息列出已有层号），或计划根本没有 `level` 块；span 落在整行 `datum level <n>` 上。`E_GROUND_RANGE`：`|ground|` 超过 100 m（`MAX_HEIGHT`，即 100 000 mm），span 落在 `ground <mm>` 子句上。两者都在解析阶段返回诊断，不抛出；和其他错误一样，编译停在修好之前。重复的 `datum level` 不报错，后写的生效，与 `height` 一致（`site` 是块，重复报 `E_SITE_DUP`；`datum` 是单行设置）。小数层号沿用 `level` 的解析错误。
+8. **其他表面。** `fmt` 把 `datum level <n>` 印在 `height` 之后、`north` 之前，把 `ground` 印在 `site` 块最后一行，二次格式化不变。Plan JSON 没有这两个字段：`dropped` 新增 `datum`（全计划一行，`text: "datum level <n>"`）与 `site ground`（`text: "ground <mm>"`）两类。语法 GBNF、`spec.llm.md`、编辑器高亮由生成器从源头生成。
+
 **BW12 · 楼板分层的设计稿（不写代码）** — 0.5 日 · opus
 回答 `slab-and-section.md` 留下的问题：一个总数够不够？证据是 archlang-section 的 `@floor` 用到了逐层材料、OK RFB（结构层顶）和按材料的填充。候选有三种：(a) `slab <mm> finish <mm>`；(b) `slab { <material> <mm> … }`，材料词沿用 `wall material` 的封闭集合；(c) 保持一个数，分层留在下游。每种都要说清字节恒等、spec 增量和 3D（RM6.1b）怎么读。推荐和理由写进稿，由所有者定。
 
@@ -128,6 +138,15 @@ spec 第 54 行补上方位角写法与 `northQuarterTurns` 的取整规则（�
 **不加** `risers <n>` 一类的覆盖子句：只改 `describe()` 的数会和图上的踏步、lint 的结论、3D 预览矛盾。要让作者定踏步数，就得同时改画法与 lint，那是另一张卡，要先出稿。
 内侧最小踏步留在下游（`analysis.md:1729-1731`）；2h + a 同样要引规范数字，本卡也不做。
 门：字节恒等。这些字段只在 opt-in 的 `--facts stairs` 里出现（默认 `describe()` 不变；示例里 `two-storey`、`turning-stair` 都写了 `height` 又有楼梯，按 `height` 开闸会动它们的摘要）。
+
+**BW19 · `site` 的字段都可选** — `done`（#1163；RM-D144：至少写一个；朝向由 `street` 或 `hemisphere` 写出）· 0.5 日 · opus
+原来 `site` 必须写 `street`，只想写室外地坪或宗地线的作者也得编一个朝向。规则、`describe().site` 的形状、Plan JSON 的处理与门禁都按 `../product-roadmap/rulings.md` §6.57 的 RM-D144。#1106 的作者有测量图，所以这不挡他，但没有朝向的场地是真实情形。
+
+**BW20 · 重复的整图设置给一条 `W_` 警告** — `done`（#1164；RM-D145：`W_SETTING_REPEATED`，后写的照旧生效，`DELETION_IS_THE_FIX` 上限 4 → 5 只为它）· 1 日 · opus · 在 BW19 之后
+第二个 `datum` 静默取代第一个，`height`、`north`、`grid`、`paper` 以及 `site` 块里重复的字段也一样（BW11 评审用 CLI 逐个核过）；`datum level 9` 后面再写 `datum level 0` 什么都不报。`E_SITE_DUP` 的理由（静默保留最后一个会藏住作者的错）对这些设置同样成立。范围、诊断目录与门禁按 RM-D145。
+
+**BW21 · 同一个 `theme { }` 或 `style` 块里重复的键** — `todo`（RM-D146）· 0.5 日 · opus · BW20 已合并（#1164），可以开工
+BW20 的评审发现：同一块里重复的键一字不报（`theme { wall: "#111111" wall: "#222222" }`、`style wall { stroke: … stroke: … }`，后写的生效），而 BW20 之后 `title { project "A" project "B" }` 会报 `W_SETTING_REPEATED`。RM-D146（`../product-roadmap/rulings.md` §6.57，同一委托）定为也报：同一块里重复的键报 `W_SETTING_REPEATED`（不新开代码，后写的照旧生效）；两个块之间的合并照旧不报。要改的地方：`src/ast.ts` 里 `REPEATED_SETTING_SLOTS` 的说明（今天写着"会合并的键表"不在名单里）；`test/tables/setting-repeats.ts` 里加同一块重复键的行（`theme`/`style` 已有的 `notRepeat` 行测的是两个块之间的合并，照旧保留）；`style <kind> { <prop> }` 的槽位在这个导出、被测试钉住的封闭名单里怎么命名。门禁同 BW20：没有这种重复的图字节不变，语料里有的逐个列出。
 
 **BW14 · 剖面车道重新排期的建议** — 0 日（只写建议）
 DS12（Scene3D 补缺）→ RM6.1b（3D 读 slab）→ DS13（Band Envelope `archlang3d section`）→ DS15（楼梯进剖面）。这条车道在等"有没有人要剖面"的证据。archlang-section 加 #1106 就是证据：真实用户，真实房子，跑了一个月。验收夹具用 `haus_winders.arch`（作者已同意，见 §5 Q3 之后的答复）。排期由所有者定。

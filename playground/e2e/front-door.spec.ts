@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { enterEdit, expectPlanNamed, waitForPlan, watchStatus } from "./fixtures.js";
+import { DEFAULT_PLAN, enterEdit, expectPlanNamed, waitForPlan, watchStatus } from "./fixtures.js";
 
 /**
  * The playground's front door: what a first visit on a phone, a small laptop or an agent
@@ -74,7 +74,7 @@ test.describe("front door", () => {
   test("the first visit opens a plan with no diagnostics", async ({ page }) => {
     await page.goto("/");
     await waitForPlan(page);
-    await expectPlanNamed(page, "Laneway House");
+    await expectPlanNamed(page, DEFAULT_PLAN.label);
     // The diagnostics and the Checks tab (Lint) are edit mode's.
     await enterEdit(page);
     // #errors is the COMPILE sink; lint renders into #lintOutput (a clean plan shows the ".ok" verdict).
@@ -214,7 +214,7 @@ test.describe("front door", () => {
     await status.expectFlash("LLM prompt copied");
     const prompt = await page.evaluate(() => navigator.clipboard.readText());
     expect(prompt).toContain("This is an ArchLang floor plan");
-    expect(prompt).toContain('plan "Laneway House"');
+    expect(prompt).toContain(`plan "${DEFAULT_PLAN.title}"`);
     // Escape closes it; "Edit this plan here" opens the editor.
     await button.click();
     await expect(dialog).toBeVisible();
@@ -325,6 +325,11 @@ test.describe("the header's menus (card PG5b)", () => {
     for (const id of MENUS) {
       await page.locator(`${id} > summary`).click();
       expect(await isOpen(page, id)).toBe(true);
+      // On a plain visit Share's and ⋯'s buttons stay `disabled` until the first use's render
+      // lands (main.ts `start`; opening a menu is that use), so count the stops once they are on.
+      // Counted earlier, the count was 1 (the summary) and two Tabs left the focus inside. That
+      // render is given as long as `waitForPlan` gives one (fixtures.ts, `data-rendering`).
+      await expect(page.locator(`${id} button[disabled]`)).toHaveCount(0, { timeout: 30_000 });
       // Tab past the last focusable control inside: out of the menu.
       const stops = await page
         .locator(`${id} :is(a[href], button:not([disabled]), input, select, summary)`)

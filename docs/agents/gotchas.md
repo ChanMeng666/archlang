@@ -203,6 +203,14 @@ coordinator's own notes (merging, registries, browser and social automation, the
 - **A train head equal to a member's head** lets the member's ordinary PR run paint `Node 18` / `Node 20` / `Windows`
   green-by-skip on the train PR. The train head is always a fresh merge commit; landing judges the train's own run.
 - **An executor that stops holding the heavy lock leaves a stale line.** Free it only after checking no heavy process runs.
+- **A new test file with no `test/.durations.json` row can turn `test/gate-select.test.ts` red** ("x1.3: the named
+  tests and the corpus pins"): a file that reads the corpus (`EXAMPLE_FILES`, the corpus helpers) is a corpus pin,
+  priced at `UNKNOWN_SECS` (3 s) with no row, so it displaces a real pin that the test expects. After the PR's first CI
+  run, seed only your new files' rows from that run's `test-durations-*` artifacts: a map of just those files into
+  `node scripts/gen-test-durations.mjs -o test/.durations.json <map>` (it keeps every other row). Never type a number.
+- **A PR's own CI cannot show the main-only legs.** Node 18, Node 20 and Windows run on the `push` to `main`; a test
+  that needs a Node 20+ global (`globalThis.crypto`) passes the PR and goes red after the merge. Read `main`'s
+  push run after merging, and before the next merge, as a separate step from the merge itself.
 
 ## Tooling & process
 

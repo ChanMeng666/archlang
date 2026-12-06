@@ -172,6 +172,21 @@ describe("every live ```arch fence on the public docs site compiles", () => {
     ).toEqual([]);
   });
 
+  it("no live fence renders an empty plan (W_EMPTY_PLAN) to the reader", () => {
+    // A header-only snippet (`plan "House" { paper A3 }`) compiles with no error, so the case
+    // above passes it, but the live widget shows a blank sheet, a W_EMPTY_PLAN warning and an
+    // "Open in Playground" link to an empty plan: two on /reference and the /spec skeleton did.
+    const empty = archFences
+      .filter((f) => isLive(f.info))
+      .filter((f) => compile(f.body, { noCache: true }).diagnostics.some((d) => d.code === "W_EMPTY_PLAN"))
+      .map((f) => `${f.file}:${f.line}`);
+    expect(
+      empty,
+      `These \`\`\`arch fences are LIVE <ArchLive> widgets that draw nothing (W_EMPTY_PLAN). Give each ` +
+        `a room or a wall, or mark it \`\`\`arch static if it only illustrates a header or a clause.`,
+    ).toEqual([]);
+  });
+
   it("the live/static convention is still what config.ts implements", () => {
     // This gate re-implements the fence rule in `isLive()`. If the rule's convention ever
     // changes, that copy silently starts checking the wrong fences — so pin the rule's own

@@ -105,8 +105,9 @@ matter — run it yourself for the full object):
 | `totals.outdoor_area_m2` | total ground area in m² — **present only when the storey declares an `outdoor` surface**. Deliberately a **sibling** of `floor_area_m2` rather than part of it: floor area is floor area, and a terrace is not it. A consumer that wants plot coverage adds the two, having decided that is what it means |
 | `accTitle` / `accDescr` | the plan's declared [accessible metadata](language-reference.md#accessible-metadata-acctitle-accdescr) — **present only when the source declares them** |
 | `axes` | the plan's declared [positioning axes](language-reference.md#positioning-axes-定位轴线) — **present only when the source declares an `axes` block** |
-| `site` | the direction **names** the plan's [`site` block](language-reference.md#site-and-orientation) licenses — `street`, `back`, `equator_side`, `sunrise_side`, `sunset_side` and the `hemisphere` they were read in, every one of them a compass letter on the same `north` as `windows[].facing`. **Present only when the source declares `site`.** The three `_side` names are a *drafting heuristic for an aspect, not a measured daylight outcome* — there is no sun model, latitude or date in ArchLang; see the note in the [language reference](language-reference.md#site-and-orientation) |
+| `site` | the direction **names** the plan's [`site` block](language-reference.md#site-and-orientation) licenses — `street`, `back`, `equator_side`, `sunrise_side`, `sunset_side` and the `hemisphere` they were read in, every one of them a compass letter on the same `north` as `windows[].facing`. **Present only when the source declares `site` with a `street`**; a `site` without one names no direction here. The three `_side` names are a *drafting heuristic for an aspect, not a measured daylight outcome* — there is no sun model, latitude or date in ArchLang; see the note in the [language reference](language-reference.md#site-and-orientation) |
 | `site.lot_area_m2` / `site.lot_bbox` | the LOT, when the block declares a [`boundary`](language-reference.md#the-lot-line--boundary-v1-31) — **absent otherwise, and absent from every `site` written before v1.31**. The area is the exact **shoelace** of the ring; `lot_bbox` is reported beside it for framing, and nothing is derived from it (a splayed lot's box is not its lot) |
+| `lot` | the same two keys, `lot_area_m2` and `lot_bbox`, for a `site` that writes a `boundary` and no `street`, which has no `site` key to carry them. **Present only then**; with a `street` they stay on `site` |
 | `scale` | the **effective** drawing scale. Annotation only on its own; with a `sheet` it is operative, and it is the scale auto-fit chose when the plan declared none |
 | `sheet` | the sheet the drawing is issued on — **present only when the plan declares [`paper`](language-reference.md#paper-and-scale-the-sheet)**. See [The sheet](#the-sheet) |
 
@@ -154,7 +155,7 @@ The circulation facts are **measured on a grid**, exactly as they are for rectan
 are therefore resolution-bounded rather than exact: each room is rasterised over its
 bounding box and every cell whose **centre** falls outside the ring is dropped before the
 flood-fill, so an L's notch is never counted as floor and the reachable-area number lands
-within a cell of the true area (see [Grid resolution](#grid-resolution-why-cellsizemm-is-worth-reading)).
+within a cell of the true area (see [Grid resolution](#grid-resolution--why-cellsizemm-is-worth-reading)).
 The doorway seed is the free cell nearest the connector, since "step inward perpendicular
 to the edge" has no direction on a ring.
 
@@ -1192,6 +1193,44 @@ archlang describe plan.arch --facts quantities --waste 10 --json --select quanti
 archlang takeoff plan.arch --format csv > takeoff.csv
 ```
 
+## Stairs — the treads and risers each stair draws
+
+`describe(src, { facts: ["stairs"] })` — `archlang describe plan.arch --facts stairs --json` —
+adds `stairs`: per storey (the top-level list is the lowest storey's, and each `levels[]` entry
+carries its own), every stair in source order with the treads and risers its drawing climbs on.
+These are the counts the plan already draws: one tread per 280 mm of a flight's run, rounded, at
+least two, whatever the storey height. The 3D preview builds its steps on the same counts, and
+`W_STAIR_RISER_TOO_HIGH` judges the same riser, so a figure here is never a second count. Opt-in
+like `quantities`; without `--facts` the key is absent and every other byte of the summary is
+unchanged. A storey with no stair reports `[]`.
+
+| Key | Holds |
+|-----|-------|
+| `id`, `dir` | the stair's id and its `dir` on this storey |
+| `treads` | every flight's treads, summed |
+| `risers` | every riser the stair draws: each flight's, plus those drawn across its winder landings |
+| `riser_mm` | the storey height over `risers`, to 0.001 mm, equal on every flight; only on a `dir up` stair of a plan that authors heights (a `dir down` stop is the flight from the storey below, reported on the storey it climbs from) |
+| `flights[]` | per flight, in climbing order: `treads`, and `risers`, one per tread plus one at its head onto the landing or the floor above |
+| `landings[]` | per landing between flights, in climbing order (none on a straight stair): `risers` drawn across it (n − 1 for `winders n`, 0 on a level landing; the riser up onto it is the head riser of the flight before), `winders`, and `walking_line_going_mm` |
+
+`walking_line_going_mm` is a winder's going on the walking line: the quarter arc of radius
+`width / 2` round the landing's inner corner, divided by its winders, to 0.001 mm. The winder lines fan
+from that corner at equal angles, so every winder takes an equal share of the arc. It is the same
+arc `W_STAIR_TOO_STEEP` credits a winder landing with. On `examples/turning-stair.arch` the stair
+draws 6 + 5 treads, 7 + 6 risers and 13 risers of 211.538 mm up its 2750 mm storey. A 1000 mm
+wide stair with a `winders 4` landing gives `walking_line_going_mm: 196.35`.
+
+`W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey and never counts
+the treads drawn, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm
+storey passes it and draws 10 treads and 11 risers of about 245 mm. The tread counts cannot be
+set by the author; they follow from the drawing. The smallest going at a winder's inner stringer,
+and the 2h + a rule, which needs a code's figures, stay with downstream checks such as
+`stair_check.py` (§ Tools built on `describe`).
+
+```bash
+archlang describe house.arch --facts stairs --json --select stairs
+```
+
 ## Impact — change one number, see what follows
 
 `impact(before, after)` — `archlang impact plan.arch --set W=4500` or
@@ -1428,6 +1467,7 @@ label, as in every lint message. The reasons:
 |---|---|---|
 | `no-uses` | room, reachability, privacy, daylight, contents and orientation checks | a room with no `uses` whose label classifies to no use |
 | `no-site` | orientation | the plan declares no `site` and has a bedroom, living or dining room with a window, so no window has a compass facing |
+| `no-orientation` | orientation | the plan's `site` writes neither a `street` nor a `hemisphere` (only a `boundary` or a `ground`), so it names no equator side, and the plan has a bedroom, living or dining room with a window |
 | `single-storey` | storey matching | a `stair`, `elevator` or `escalator` on a plan with one storey |
 | `arc-window-unattributed` | daylight | a room bounded by a curved wall edge whose window the shape attributes to no room (neither face probe finds a floor, and no bay opens into a room through the chord) |
 | `non-rectangular-room` | room and furniture checks | a polygon room: the garage-width and garage-depth checks decline a `uses garage` one (the depth check a circle one too), the fixture-orientation check (`W_FIXTURE_BACK_TO_ROOM`) any one, and under a residential-advisory profile `W_ROOM_TOO_NARROW` a polygon or circle room it would ask a width |
@@ -1739,11 +1779,12 @@ writes one Plan JSON file per storey (`plan.L1.json`, `plan.L2.json`, …).
 | In the source | Where it is reported |
 |---|---|
 | `section A (x,y)->(x,y) look east` | `describe --json` `sections[]`: `id`, `from`, `to`, `look`, and `toward` (the page direction) |
-| `height`, and `level … height … slab … clear` | `describe --json` `heights` (per storey in `levels[]`): `storey_height`, `elevation` (the sum of the storeys below), `slab`, `clear_height` (or `clear_height_omitted` with the reason), and the height of each wall |
+| `height`, and `level … height … slab … clear` | `describe --json` `heights` (per storey in `levels[]`): `storey_height`, `elevation` (the sum of the storeys between it and the datum storey, negative below it), `slab`, `clear_height` (or `clear_height_omitted` with the reason), and the height of each wall |
+| `datum level <n>` and `site { … ground <mm> }` | `describe --json` `heights`: the storey `datum` names reports `elevation` `0` (without a `datum`, the lowest storey does), and every storey reports the same `ground`, the outdoor ground level relative to that floor (up is positive). Both open the `heights` block and draw nothing |
 | `sill` and `head` on doors and windows | the openings in `describe --json`, once any height clause is written |
 | `wall` statements | `compile -f json` (Plan JSON) `walls[]`: `id`, `category`, `points`, `thickness`, `closed`, and `height` once any height clause is written |
 | `walls from rooms` | Plan JSON keeps the statement (`walls_from_rooms`), not the walls it derives; `describe --json` `derived_walls[]` names each derived wall, for example `exterior`, or `a\|b` between two rooms (a later run adds `#2`, a split run `~2`) |
-| `stair` and `landing … winders <n>` | `describe --json` `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them |
+| `stair` and `landing … winders <n>` | `describe --json` `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them; with `--facts stairs`, `stairs[]` adds the treads and risers each flight draws, a winder's going on the walking line, and the riser (§ Stairs) |
 
 **Note on winder stairs:** Carpenters commonly follow a rule of thumb of one winder per three risers
 when designing winding stairs. This is a practical guideline, not a code default in ArchLang.

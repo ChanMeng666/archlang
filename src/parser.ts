@@ -32,7 +32,16 @@ import type {
   WhileNode,
   ZoneNode,
 } from "./ast.js";
-import type { AutoDimsMode, CompassWord, Hemisphere, NorthCardinal, ScheduleSubject, StripDir } from "./ast.js";
+import type {
+  AutoDimsMode,
+  CompassWord,
+  Hemisphere,
+  NorthCardinal,
+  RepeatedSettingSlot,
+  ScheduleSubject,
+  SiteField,
+  StripDir,
+} from "./ast.js";
 import {
   AUTO_DIMS_MODES,
   COMPASS_DIRECTIONS,
@@ -40,6 +49,7 @@ import {
   LEVEL_SHARED_KINDS,
   NORTH_DIRS,
   SCHEDULE_SUBJECTS,
+  SITE_FIELDS,
   STRIP_DIRS,
   REL_DIRS,
   TITLE_FIELD_KEY,
@@ -78,6 +88,8 @@ import { PAPER_ORIENTATIONS, PAPER_SIZES } from "./grammar/tokens.js";
 import type { ChromeHide, SheetTextNode } from "./ast.js";
 import { isSheetTextKey, MAX_SHEET_WORD, type SheetTextEntry, sheetTextKeys, sheetTextRefusal } from "./sheet-text.js";
 import { checkWhileDeprecation } from "./while-deprecation.js";
+import { MAX_HEIGHT } from "./datum.js";
+import { siteBlock } from "./site-block.js";
 
 export interface ParseOutcome {
   plan?: PlanNode;
@@ -185,6 +197,23 @@ const STRAY_CLAUSE_HINTS: ReadonlyMap<string, string> = new Map([
 
 /** The plan body's own scope (AF4). */
 const PLAN_SCOPE: BodyScope = { block: false, component: false };
+
+/** A clause of a setting statement that a later statement of the same setting may leave in force
+ *  (`W_SETTING_REPEATED`): `key` tells two statements' clauses apart, `text` is how the source
+ *  wrote it, `merges` marks keys that layer whatever the later statement writes. */
+interface SettingClause {
+  key: string;
+  text: string;
+  /** A `theme { … }` key, named with the other surviving keys as "`wall`, `text` keys". */
+  themeKey?: true;
+}
+/** One write of a {@link REPEATED_SETTING_SLOTS} slot: where, and the clauses it set. */
+interface SettingWrite {
+  span: Span;
+  clauses: readonly SettingClause[];
+}
+/** A trailing `hidden`, which no later statement of the setting turns off. */
+const HIDDEN_CLAUSE: readonly SettingClause[] = Object.freeze([{ key: "hidden", text: "hidden" }]);
 
 /** A diagnostic's `expected`, `expectedAt` and `expectedMore` (AF4), in that order. */
 function expectedFields(e: Expected | undefined): Pick<Diagnostic, "expected" | "expectedAt" | "expectedMore"> {
@@ -825,6 +854,10 @@ class Parser {
           plan.sheetText = this.parseSheetText(plan, start);
           continue;
         }
+        if (this.atDatum()) {
+          this.parseDatumSetting(plan, start);
+          continue;
+        }
         switch (t.value) {
           case "units":
             this.parseUnitsSetting(plan);
@@ -844,7 +877,11 @@ class Parser {
                 ),
               );
               plan.grid = 0;
-            } else plan.grid = grid;
+            } else {
+              plan.grid = grid;
+              // A refused grid (above) is no write the warning could call the winner.
+              this.settingWritten("grid", this.spanFrom(start));
+            }
             break;
           }
           case "paper":
@@ -860,7 +897,8 @@ class Parser {
             this.next();
             if (!this.eatHidden(plan, "north")) {
               plan.north = this.parseNorth();
-              this.eatHidden(plan, "north");
+              const hidden = this.eatHidden(plan, "north");
+              this.settingWritten("north", this.spanFrom(start), undefined, hidden ? HIDDEN_CLAUSE : []);
             }
             plan.northSpan = this.spanFrom(start);
             break;
@@ -879,6 +917,7 @@ class Parser {
             const n = this.parseTitle(kw);
             n.span = this.spanFrom(start);
             plan.title = n;
+            this.settingWritten("title", n.span);
             break;
           }
           case "axes": {
@@ -910,6 +949,15 @@ class Parser {
             break;
           case "theme": {
             const r = this.parseTheme();
+            if (r.base !== undefined)
+              this.settingWritten(
+                "theme",
+                this.spanFrom(start),
+                undefined,
+                // Each key merges on its own: a later block's key overrides only that key.
+                r.keyWords.map(([key, word]) => ({ key: `theme ${key}`, text: word, themeKey: true as const })),
+              );
+            if (r.from !== undefined) this.settingWritten("theme from", this.spanFrom(start));
             if (r.base !== undefined) {
               plan.themeBase = r.base;
               // Where a name that is no built-in theme was written, for `W_UNKNOWN_THEME` (RM1.4b),
@@ -989,7 +1037,80 @@ class Parser {
       else this.report(this.parseErrorDiag(e));
     }
     this.checkLevels(plan);
+    this.checkDatum(plan);
     return plan;
+  }
+
+  /**
+   * Does `datum level <n>` start here (BW11)? `datum` is contextual, never a `STATEMENT_STARTS`
+   * word: it is a statement only when `level` and a number (or a `-`) follow it ON ITS LINE, so
+   * `room id=datum`, `let datum = 1` and a macro call `datum()` keep parsing, and a stray `datum`
+   * never swallows the `level <n> { … }` block on the next line.
+   */
+  private atDatum(): boolean {
+    const [kw, level, n] = [this.peek(), this.peek(1), this.peek(2)];
+    return (
+      kw.type === "ident" &&
+      kw.value === "datum" &&
+      level.type === "ident" &&
+      level.value === "level" &&
+      level.line === kw.line &&
+      (n.type === "number" || n.type === "minus") &&
+      n.line === kw.line
+    );
+  }
+
+  /** The storey number after `datum level`: a whole number, negative allowed, as `level <n>` reads it. */
+  private datumLevelNumber(): number {
+    this.next();
+    this.next();
+    let sign = 1;
+    if (this.isType("minus")) {
+      this.next();
+      sign = -1;
+    }
+    const numTok = this.peek();
+    const n = sign * this.eatNumber();
+    if (!Number.isInteger(n)) this.fail(`Level number must be a whole number (got ${n})`, numTok);
+    return n;
+  }
+
+  /**
+   * `datum level <n>` (BW11) — which storey's finished floor is ±0. A plan setting like `height`,
+   * and like it the last one written wins: it draws nothing, and only `describe().heights` reads
+   * it. Whether `<n>` names a declared storey is checked once the body is parsed
+   * ({@link checkDatum}), whatever the source order.
+   */
+  private parseDatumSetting(plan: PlanNode, start: number): void {
+    const level = this.datumLevelNumber();
+    plan.datum = { level, span: this.spanFrom(start) };
+    this.settingWritten("datum level", plan.datum.span);
+  }
+
+  /**
+   * `E_DATUM_LEVEL` (BW11): a `datum level <n>` that names no declared storey is refused and
+   * dropped, so the datum stays the lowest storey. A plan with no `level` block has one storey,
+   * which is already its own datum, so any `datum` there is refused too.
+   */
+  private checkDatum(plan: PlanNode): void {
+    const datum = plan.datum;
+    if (!datum) return;
+    const levels = plan.body.filter((s): s is LevelNode => s.kind === "level").map((l) => l.level);
+    if (levels.includes(datum.level)) return;
+    delete plan.datum;
+    this.report({
+      severity: "error",
+      code: "E_DATUM_LEVEL",
+      message:
+        levels.length === 0
+          ? "`datum level` needs `level` blocks: a single-storey plan's one storey is already its datum"
+          : `\`datum level ${plainDigits(datum.level)}\` names no storey of this plan (its levels: ${levels.map(plainDigits).join(", ")})`,
+      span: datum.span,
+      hints:
+        levels.length === 0
+          ? ["delete the `datum` line"]
+          : [`name a declared storey, e.g. \`datum level ${plainDigits(levels[0]!)}\`, or delete the line`],
+    });
   }
 
   /** `E_PARSE` on the first token after the plan's closing `}`, if any. The tail is
@@ -1146,6 +1267,50 @@ class Parser {
 
   // ---- plan-level settings (one method per `parsePlan` switch case) ----------
 
+  /** Where each plan-level setting of {@link REPEATED_SETTING_SLOTS} was last written. */
+  private readonly settingsWritten = new Map<RepeatedSettingSlot, SettingWrite>();
+
+  /**
+   * `W_SETTING_REPEATED` (RM-D145): a setting written a second time overrides the first's value (the
+   * later one wins, as it always did), so the later statement is flagged and the earlier one is named
+   * in `relatedSpans`. A clause of the earlier statement the later one does not reset still applies
+   * (`clauses`: a `height`'s `clear`, a `scale`/`north` `hidden`, a `theme`'s `{ … }` keys, which
+   * merge), and the warning names it, so deleting the earlier line is never the advice when it would
+   * change the plan. `seen` is the map the slot lives in: the plan's, or one `site`/`title` block's.
+   */
+  private settingWritten(
+    slot: RepeatedSettingSlot,
+    span: Span,
+    seen: Map<RepeatedSettingSlot, SettingWrite> = this.settingsWritten,
+    clauses: readonly SettingClause[] = [],
+  ): void {
+    const earlier = seen.get(slot);
+    seen.set(slot, { span, clauses });
+    if (earlier === undefined) return;
+    // What the earlier statement set that this one leaves alone: a clause, or a `theme` key, this
+    // one does not write. A key both write is overridden like the value, so it is not named.
+    const survive = earlier.clauses.filter((c) => !clauses.some((x) => x.key === c.key));
+    const plain = survive.filter((c) => !c.themeKey).map((c) => `\`${c.text}\``);
+    const keys = survive.filter((c) => c.themeKey).map((c) => `\`${c.text}\``);
+    const parts = [...plain, ...(keys.length > 0 ? [`${keys.join(", ")} ${keys.length === 1 ? "key" : "keys"}`] : [])];
+    const kept = parts.join(" and ");
+    const one = plain.length + keys.length === 1;
+    this.report({
+      severity: "warning",
+      code: "W_SETTING_REPEATED",
+      message:
+        `\`${slot}\` is written again: the earlier one's value is overridden by this one` +
+        (kept ? `, and the earlier ${kept} still ${one ? "applies" : "apply"}` : ""),
+      span,
+      relatedSpans: [{ span: earlier.span, message: `the earlier \`${slot}\`, its value overridden` }],
+      hints: [
+        kept
+          ? `keep one \`${slot}\` statement, moving ${kept} onto it: deleting the earlier line would drop ${one ? "it" : "them"}`
+          : `keep one \`${slot}\` statement: delete the earlier or the later one`,
+      ],
+    });
+  }
+
   /** A repeated `accTitle`/`accDescr` at plan level: last value wins, but flag it
    *  (catalogued warning) since a duplicate metadata line is almost always a mistake. */
   private warnDupAcc(kw: string, t: Token): void {
@@ -1158,12 +1323,13 @@ class Parser {
   }
 
   private parseUnitsSetting(plan: PlanNode): void {
-    this.next();
+    const kw = this.next();
     // Spanned on the unit word, the token the error's `expected` describes (AF4).
     const ut = this.eatIdent();
     const u = ut.value;
     if (u !== "mm") this.fail(`Unsupported units "${u}" (only "mm" is supported)`, ut, { expected: ["mm"] });
     plan.units = "mm";
+    this.settingWritten("units", { start: kw.start, end: ut.end });
   }
 
   /**
@@ -1186,6 +1352,8 @@ class Parser {
       plan.clear = clear.expr;
       plan.clearSpan = clear.span;
     }
+    const clauses = clear ? [{ key: "clear", text: this.src.slice(clear.span.start, clear.span.end) }] : [];
+    this.settingWritten("height", this.spanFrom(t.start), undefined, clauses);
   }
 
   /** `<word> <expr>` when the next token is `word`: the expression and the clause's span. */
@@ -1234,7 +1402,8 @@ class Parser {
     // re-parse, and `plainDigits` writes the digits out instead.
     plan.scale = `${plainDigits(a)}:${plainDigits(b)}`;
     plan.scaleSpan = this.spanFrom(t.start);
-    this.eatHidden(plan, "scale");
+    const hidden = this.eatHidden(plan, "scale");
+    this.settingWritten("scale", this.spanFrom(t.start), undefined, hidden ? HIDDEN_CLAUSE : []);
   }
 
   /**
@@ -1257,10 +1426,11 @@ class Parser {
     }
     plan.paper = { size: size as PaperSize, orientation };
     plan.paperSpan = this.spanFrom(t.start);
+    this.settingWritten("paper", plan.paperSpan);
   }
 
   private parseDimsSetting(plan: PlanNode): void {
-    this.next();
+    const kw = this.next();
     // Spanned on the word after `dims`, the token the error's `expected` describes (AF4).
     const at = this.eatIdent();
     const a = at.value;
@@ -1274,6 +1444,7 @@ class Parser {
       mode = this.eatIdent().value as AutoDimsMode;
     }
     plan.autoDims = mode;
+    this.settingWritten("dims auto", this.spanFrom(kw.start));
   }
 
   /**
@@ -1420,9 +1591,12 @@ class Parser {
    * it draws nothing and moves nothing.
    *
    * Two refusals rather than two defaults:
-   *  - **`E_SITE_NO_STREET`** — a `site` with no `street` derives nothing at all, so it is
-   *    an error, not an empty block. (`hemisphere` DOES default, to `north`: it has a
-   *    right answer for most of the world and both values derive the same shape of fact.)
+   *  - **`E_SITE_NO_STREET`** — a `site` that writes no field at all declares nothing, so it
+   *    is an error, not an empty block. Any one field is enough (RM-D144): without a `street`
+   *    the block names no `street` or `back`, and without a `hemisphere` too it has no
+   *    orientation at all (`src/site.ts`). (`hemisphere` DOES default, to `north`, beside a
+   *    `street`: it has a right answer for most of the world and both values derive the same
+   *    shape of fact. Without a `street` it is the orientation, so it has no default.)
    *  - **`E_SITE_DUP`** — `axes` merges because two axis lists append; two `street` values
    *    CONTRADICT. Silently overwriting (what `paper` does) would hide an authoring
    *    mistake in the one statement whose whole job is to be the single source of
@@ -1433,12 +1607,23 @@ class Parser {
     this.eat("lcurly");
     let street: CompassWord | undefined;
     let hemisphere: Hemisphere = "north";
+    let hemisphereWritten = false;
     // `boundary (x,y) (x,y) …` — the LOT LINE. The one field of `site` that draws
     // anything and the one that joins the page bounds; absent unless written, which is
     // what preserves the law that a `site` block moves nothing.
     let boundary: ExprPoint[] | undefined;
     let boundarySpan: Span | undefined;
-    const FIELDS = ["street", "hemisphere", "boundary"];
+    // `ground <mm>` (BW11): one constant outdoor ground level, relative to the datum. A signed
+    // literal, checked here (`E_GROUND_RANGE`) and dropped when refused; it draws nothing.
+    let ground: number | undefined;
+    let groundSpan: Span | undefined;
+    // A `ground` the range check refused was still written: the block is not empty for it.
+    let groundWritten = false;
+    const FIELDS: string[] = [...SITE_FIELDS];
+    // A field written twice in one block: the later one wins (RM-D145).
+    const fields = new Map<RepeatedSettingSlot, SettingWrite>();
+    const written = (field: SiteField, from: Token): void =>
+      this.settingWritten(`site … ${field}`, { start: from.start, end: this.peek(-1).end }, fields);
     while (!this.isType("rcurly") && !this.isType("eof")) {
       const f = this.peek();
       if (f.type !== "ident") {
@@ -1449,9 +1634,12 @@ class Parser {
       if (f.value === "street") {
         this.next();
         street = this.eatVocab(COMPASS_DIRECTIONS, "street direction");
+        written("street", f);
       } else if (f.value === "hemisphere") {
         this.next();
         hemisphere = this.eatVocab(HEMISPHERES, "hemisphere");
+        hemisphereWritten = true;
+        written("hemisphere", f);
       } else if (f.value === "boundary") {
         const kw = this.next();
         const ring: ExprPoint[] = [];
@@ -1461,6 +1649,31 @@ class Parser {
         }
         boundary = ring;
         boundarySpan = { start: kw.start, end: this.peek(-1).end };
+        written("boundary", f);
+      } else if (f.value === "ground") {
+        const kw = this.next();
+        let sign = 1;
+        if (this.isType("minus")) {
+          this.next();
+          sign = -1;
+        }
+        const g = sign * this.eatNumber();
+        const span = { start: kw.start, end: this.peek(-1).end };
+        groundWritten = true;
+        // A refused value (`E_GROUND_RANGE`, below) sets nothing, so it overrides nothing.
+        if (Math.abs(g) <= MAX_HEIGHT) written("ground", f);
+        if (Math.abs(g) <= MAX_HEIGHT) {
+          ground = g;
+          groundSpan = span;
+        } else {
+          this.report({
+            severity: "error",
+            code: "E_GROUND_RANGE",
+            message: `The site's \`ground ${plainDigits(g)}\` is outside ±${plainDigits(MAX_HEIGHT)} mm (100 m) of the datum`,
+            span,
+            hints: ["write the ground level in millimetres relative to the datum storey's floor, e.g. `ground -450`"],
+          });
+        }
       } else {
         const hint = closest(f.value, FIELDS);
         this.fail(
@@ -1473,25 +1686,40 @@ class Parser {
     }
     this.eat("rcurly");
     const span = this.spanFrom(t.start);
-    if (street === undefined) {
+    // RM-D144: any one field makes a site; only an empty block declares nothing.
+    if (street === undefined && !hemisphereWritten && boundary === undefined && !groundWritten) {
       this.report({
         severity: "error",
         code: "E_SITE_NO_STREET",
-        message: "`site` needs a `street` direction — a site with no street derives nothing",
+        message: "`site` declares nothing — write a `street`, a `hemisphere`, a `boundary` or a `ground`",
         span,
         hints: ["add `street north|south|east|west` inside the block, e.g. `site { street south }`"],
       });
       return;
     }
-    if (plan.site !== undefined) {
+    const first = siteBlock(plan);
+    if (first !== undefined) {
       this.report({
         severity: "error",
         code: "E_SITE_DUP",
         message: "`site` is already declared — one building sits on one site",
         span,
-        ...(plan.site.span ? { relatedSpans: [{ span: plan.site.span, message: "site first declared here" }] } : {}),
+        ...(first.span ? { relatedSpans: [{ span: first.span, message: "site first declared here" }] } : {}),
         hints: ["delete one of the two blocks, or merge their fields into a single `site { … }`"],
       });
+      return;
+    }
+    const rest = {
+      ...(boundary ? { boundary } : {}),
+      ...(boundarySpan ? { boundarySpan } : {}),
+      ...(ground !== undefined ? { ground, groundSpan } : {}),
+      line: t.line,
+      span,
+    };
+    // With no `street` the block is `siteWithoutStreet`, whose `hemisphere` is the written one or
+    // none: without a street it is the orientation, so it is never defaulted.
+    if (street === undefined) {
+      plan.siteWithoutStreet = { ...(hemisphereWritten ? { hemisphere } : {}), ...rest };
       return;
     }
     plan.site = {
@@ -1499,6 +1727,7 @@ class Parser {
       hemisphere,
       ...(boundary ? { boundary } : {}),
       ...(boundarySpan ? { boundarySpan } : {}),
+      ...(ground !== undefined ? { ground, groundSpan } : {}),
       line: t.line,
       span,
     };
@@ -1592,6 +1821,8 @@ class Parser {
   private parseTitle(kw: Token): TitleNode {
     this.eat("lcurly");
     const node: TitleNode = { line: kw.line };
+    // A field written twice in one block: the later one wins (RM-D145).
+    const fields = new Map<RepeatedSettingSlot, SettingWrite>();
     while (!this.isType("rcurly") && !this.isType("eof")) {
       const t = this.peek();
       if (t.type !== "ident")
@@ -1603,6 +1834,7 @@ class Parser {
         this.fail(`Unknown title field "${t.value}"`, t, { near: TITLE_FIELDS });
       this.next();
       node[TITLE_FIELD_KEY[t.value as TitleField]] = this.eatString();
+      this.settingWritten(`title … ${t.value as TitleField}`, { start: t.start, end: this.peek(-1).end }, fields);
     }
     this.eat("rcurly");
     return node;
@@ -1644,23 +1876,32 @@ class Parser {
    *   - `theme <name> [ { … } ]`                — named base + optional overrides
    *   - `theme from "#color"`                   — derive poché from one wall colour
    */
-  private parseTheme(): { base?: string; baseSpan?: Span; from?: string; theme: Partial<Theme> } {
+  private parseTheme(): {
+    base?: string;
+    baseSpan?: Span;
+    from?: string;
+    theme: Partial<Theme>;
+    /** Each key the block set, `[resolved key, word as written]` (`W_SETTING_REPEATED`). */
+    keyWords: [string, string][];
+  } {
     this.eatKeyword("theme");
     if (this.isKeyword("from")) {
       this.next();
-      return { from: this.eatString(), theme: {} };
+      return { from: this.eatString(), theme: {}, keyWords: [] };
     }
     // A leading ident is a named base (`theme blueprint { … }` or just `theme blueprint`).
     const baseTok = this.isType("ident") ? this.eatIdent() : undefined;
     const base = baseTok?.value;
     const baseSpan = baseTok ? { start: baseTok.start, end: baseTok.end } : undefined;
     const theme: Partial<Theme> = {};
+    const keyWords = new Map<string, string>();
     if (this.isType("lcurly")) {
       this.eat("lcurly");
       while (!this.isType("rcurly") && !this.isType("eof")) {
         const keyTok = this.eatIdent();
         if (this.isType("colon")) this.next();
         const resolved = resolveThemeKey(keyTok.value);
+        if (resolved) keyWords.set(resolved, keyTok.value);
         if (!resolved) {
           this.report({
             severity: "warning",
@@ -1684,7 +1925,7 @@ class Parser {
       }
       this.eat("rcurly");
     }
-    return { base, ...(baseSpan ? { baseSpan } : {}), theme };
+    return { base, ...(baseSpan ? { baseSpan } : {}), theme, keyWords: [...keyWords] };
   }
 
   /** Eat a string value, blanking it (with a diagnostic) if it carries a
@@ -2134,6 +2375,14 @@ class Parser {
       while (!this.isType("rcurly") && !this.isType("eof")) this.next();
       if (this.isType("rcurly")) this.next();
       const msg = "`sheet text` is a plan-level statement: write it once, outside any `level`, `component` or block";
+      this.report({ severity: "error", message: msg, code: "E_PARSE", span: this.spanFrom(start) });
+      return { kind: "error", id: "", line: t.line, message: msg };
+    }
+    // `datum level <n>` names a storey of the whole building (BW11), so it is plan-level only, as
+    // `sheet text` is: inside a `level`, a component or a block it is read and refused.
+    if (this.atDatum()) {
+      this.datumLevelNumber();
+      const msg = "`datum level` is a plan-level statement: write it once, beside the `level` blocks, not inside one";
       this.report({ severity: "error", message: msg, code: "E_PARSE", span: this.spanFrom(start) });
       return { kind: "error", id: "", line: t.line, message: msg };
     }

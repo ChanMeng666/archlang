@@ -50,6 +50,7 @@
 | `drafting-sheets` | 同一方案的五种主题 | `blueprint`、`mono`、`dark`、`presentation`、`rendered`，A1 图纸、`notes`、`tags` | /examples、首页样式卡片 |
 | `kit-of-parts` | `import` 与 `examples/showcase/lib/` | `import` 一个自家的门窗、家具库 | /examples |
 | `first-room` | 入门：十行以内的一个房间 | 最小方案 | playground "从这里开始" |
+| `ferry-terminal` | 两层渡轮站（SR2c 补，#1195） | `escalator`（一对，首层 5 m）、房间地面 `paving` 与 `deck`、墙材料 `none`（玻璃栏板）；两部独立疏散梯 | /examples、playground；没有 /3d 资源（SR2c.3） |
 
 各方案分到的家族加起来必须覆盖全部 119 个（SR-D3 的测试会核对）。分配表由 SR1 的作者在开工时根据 `FIXTURE_FAMILIES` 生成，不手抄。
 
@@ -69,7 +70,7 @@
 
 ## 3. 卡
 
-一张卡一个 PR，每次只开一个执行者（重任务一次一个）。
+一张卡一个 PR。执行者可以并行，前提是内存安全：派新执行者前空闲内存至少 4 GB，低于 2.5 GB 不再派；改同一批文件或要重钉同一批 golden 的卡（绘图改动）仍然串行；重任务（`check:quick`、`docs:build`、构建、渲染）跨执行者一次一个，走重任务锁（`docs/agents/orchestration.md` § Heavy lock）。
 
 - **SR0：去掉接触阴影。** 已在 `fix/3d-remove-contact-shadows` 上做：删 `shadows.ts` 和它的导出、测试、ledger 条目，改 `PREVIEW_LIMITS`、README 与替代文字；laneway 的 Mesh3D 钉子按理由重新取（GLB 钉子不应该动），关键帧按 CI 打印的哈希钉。
 - **SR1：美术方向与作者简报。** 先做一个试点方案（`riverside-house`），用它定下风格：图纸尺寸、主题、标注密度、3D 机位，以及家具的密度和间距。协调者看过它的 SVG、PNG 和 3D 海报以后，把这些写成其余方案的作者简报。
@@ -212,7 +213,9 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | SR7.68 | 新墙接到弧形墙上时，填充总面积比不写 `status` 的同一方案小（672484.090 对 675178.874 mm²），外轮廓不变；原因未查 | #1136 评审的弧墙探针 | #1136 评审 | 评审者测过 | P3（先查原因） |
 | SR7.69 | Playground E2E 的 "the worker draws what the page draws" 与 180 ms 的 `pg-fade-in` 类竞态，偶发失败 | #1135 的 CI | #1135 | 看到 | P3 |
 | SR7.70 | `walls` 模式里，立在外墙之外的独立墙（如花园围墙）会让那一面的墙体尺寸链整条消失，引出线也改从花园围墙的墙面起：`wallChainTicks` 用 `outlineLineAt` 取那一点最外的墙线，独立墙比外墙更靠外，外墙上的墙就都不算"碰到这一面" | `src/facade.ts` 的 `wallChainTicks`；一个方盒子外 2 m 处加一道平行的独立墙 | #1138 第 1 轮评审 | 评审者读码 | P3 |
-| SR7.71 | 尺寸链贴着房子画以后，会压到剖切符号和室外地面的标签，`W_ANNOTATION_OVERLAP` 两样都不查：`riverside-house` 改用 `dims auto all` 时，B 剖切线的粗线穿过左侧链的 1400。这也是展示集没有一个方案能改回 `dims auto` 的原因之一（另一个是链上数字压到室外家具，lint 会报） | `examples/showcase/riverside-house.arch` 换成 `dims auto all` | #1138 执行者与评审 | 看图 | P2 |
+| SR7.71 | 尺寸链贴着房子画以后，会压到剖切符号和室外地面的标签，`W_ANNOTATION_OVERLAP` 两样都不查：`riverside-house` 改用 `dims auto all` 时，B 剖切线的粗线穿过左侧链的 1400。这也是展示集没有一个方案能改回 `dims auto` 的原因之一（另一个是链上数字压到室外家具，lint 会报） | `examples/showcase/riverside-house.arch` 换成 `dims auto all` | #1138 执行者与评审 | 看图 | P2（已做 #1206） |
+| SR7.71a | `W_ANNOTATION_OVERLAP` 目录里的 Fix 文字没写剖切符号与室外标签两种情况该怎么改（只有逐条提示写了）；改这段文字会动 K1、K3 两张 keep 摘要表，要逐行写理由重取 | `src/error-catalog/drafting.ts` 的 Fix | SR7.71 评审 | 评审读源码 | P3 |
+| SR7.71b | SR7.71 的小余项：提示里"把剖切线两端移开这个数字"只移过一个数字会压到总尺寸链，应写成两端越过尺寸链；`OverprintKind` 的 TSDoc 与 `src/label-placement.ts:33-34` 的注释过时；没有测室外标签面积数字（`parts: ["area"]`）的用例 | `src/lint/rules/annotations.ts`、`src/diagnostic-json.ts`、`src/label-placement.ts`、`test/annotation-marks-ground.test.ts` | SR7.71 评审 | 评审探过 | P3（并进 SR7.74） |
 | SR7.72 | 墙体很密的 `walls` 模式方案里，新增的墙体尺寸链会用光 `W_ANNOTATION_OVERLAP` 自己的计数：600 道墙×4 层的方案，报出的数从 1,420 降到 0（整层跳过，覆盖率里写 `annotation-budget`）。#1138 改了那个测试方案绕开；该钉一个真实规模的例子，看计数是否该按尺寸链另算 | `test/lint-thickness-unplaced.test.ts` 的 "past the label passes' count" | #1138 执行者 | 执行者测过 | P3 |
 | SR7.73 | `sun_lounger` 写成长×窄（如 `size 1900x700`）而不写 `rotate` 时，符号把高度分成靠背、座、搁脚三段，于是 1.9 m 长的三条横带叠在 700 mm 的宽度里，靠垫画反了；符号的注释与 `docs/furniture.md` 都说要用 `rotate 90` | `src/elements/glyphs-misc.ts` 的 `panel(0.035, 0.31)` 一段；`examples/garden-house.arch:175–176`、`examples/hillside-villa.arch:188–189`、`examples/showcase/riverside-house.arch:168–170`、`examples/showcase/garden-cottage.arch:180`、`drafting-sheets` 各变体。评审试过 `size 1900x700 rotate 90`：同一占地，靠垫顺长，编译与 lint 都干净 | #1138 第 2 轮评审 | 评审者渲染过 | P3（改各方案并按理由重取钉子；可以再考虑 lint 提示） |
 | SR7.74 | `W_ANNOTATION_OVERLAP` 只查尺寸数字压到什么，不查尺寸线：`garden-house` 的总尺寸链（y 15050）从露台的 `outdoor_table` 与 `umbrella` 中间穿过，lint 不报。语料外的 `docs/plans/product-roadmap/habs-benchmark/h12-durst-house.arch` 在 #1138 后报数字 6680 压在楼梯上，是 SR7.71 的又一例 | `examples/garden-house.arch:171–172`；#1138 第 2 轮评审的渲染 | #1138 第 2 轮评审 | 评审者渲染过 | P3（与 SR7.71 一起做） |
@@ -220,6 +223,108 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | SR7.2a | 楼层的 `keep` 越过步数预算时，这一层的墙填充超范围报错（`E_OUT_OF_RANGE`）被丢掉，只剩 `E_STEP_LIMIT`；SR7.2 把这项检查移到 `resolveLevelsImpl`，在步数用尽的楼层上提前返回 | `src/ir.ts` 的 `checkStoreyDrawnSizes`；30 km 场地、L2 有草坪、`material brick scale 30000` 的墙和吃满预算的循环加 `keep`：`main` 报两条，分支只报 `E_STEP_LIMIT` | #1141 第 2 轮评审 | 评审者跑过 | P3 |
 | SR7.2b | 同一处：填充报错插在本层末尾的 `W_KEEP_VIOLATED` 之前，所以 `keep` 一步报的 `E_KEEP_*`、`E_DATUM_COMPASS` 现在排在它前面，原来排在后面。修法：记下第 7 步在 `resolveBody` 里结束的位置，在那里插入（SR7.2a 一起修） | 评审探针：`main` 是 `E_OUT_OF_RANGE@L2, E_KEEP_TARGET@L2`，分支相反 | #1141 第 2 轮评审 | 评审者跑过 | P3 |
 | SR7.2c | 线宽检查（`heaviestPen`）改按本层画出的场地红线量，报错从地下室移到画地面的楼层，没有测试钉住 | `src/ir/checks.ts` 约 209 行；`level -1` 加 `level 1` 有草坪 | #1141 第 2 轮评审 | 评审者跑过 | P3 |
+| SR5a.1 | 放进来的组件里写 `against <房间>.<边>`，不认组件外声明的墙：家具落在房间中线上，报 `W_FURNITURE_WALL_COLLISION`（"压进 400 mm 厚外墙 200 mm"）；同一句写在方案顶层就干净 | 展示仓库 SR5a 的 `exp/rep1.arch` 对照 `rep1b.arch` | SR5a（villa-rotonda） | 执行者复现 | P2 |
+| SR5a.2 | 厚墙止于薄墙中线时穿出薄墙的另一面：800 mm 墙止于 500 mm 墙的中线，伸进房间 150 mm，房间净面积从 30.25 降到 30.13 m²（与 backlog FS.1 同类，那条是 3D） | `exp/rep8.arch` | SR5a | 执行者复现 | P2 |
+| SR5a.3 | 多边形里一段 `arc (0,3000) radius R (0,0)` 报 "Unknown function "R""，提示却是"did you mean "R"?"；写成 `R * 1` 才行 | `exp/rep3.arch` | SR5a | 执行者复现 | P2 |
+| SR5a.4 | 采光井立面上的窗：`dims auto all` 报 `W_OPENING_NOT_DIMENSIONED`，照提示手写的尺寸又报 `W_DIM_INSIDE` 与 `W_DIM_OVERLAP`（175 mm 的一段），两边都干净不了 | `exp/rep4.arch`、`rep4b.arch` | SR5a（railroad-apartment） | 执行者复现 | P2 |
+| SR5a.5 | `dims auto overall` 仍给每段弧画半径引线：villa 的 24 根柱子各一条 R178.5 | `exp/rep7.arch` | SR5a | 执行者复现 | P2 |
+| SR5a.6 | `dim clear` 量不了穿过圆形房间的对角线，报 `W_DIM_NO_WALL` | villa 的鼓形墙之间 | SR5a | 执行者报 | P3 |
+| SR5a.7 | `set wall(height: NAME)` 把名字当文字，报 `W_SET_VALUE_WORD` 且不生效，只能写数字 | `set wall(height: H)`，`let H = 3000` | SR5a | 执行者报 | P3 |
+| SR5a.8 | 没有螺旋楼梯：villa 角上的服务梯一旦写了 3000 mm 层高就报 `W_STAIR_TOO_STEEP`（差 457 mm），所以方案不写层高，lint 跳过楼梯检查 | villa-rotonda 的 `Scala` | SR5a | 执行者报 | P3（先判是否加 `spiral`） |
+| SR5b.1 | `outdoor … polygon` 不收弧边（`room polygon` 收），报的 `E_PARSE` 却说"An outdoor … polygon needs at least 3 points"，误导；弧形的台阶环、铺地带只能写成折线 | archlang-showcase#8 正文 | SR5b（tempietto、pantheon） | 执行者复现 | P2 |
+| SR5b.2 | 墙的自由端沿弧的切线方向切成方头：厚弧墙的 t/2 端头出了圆，接壁龛或凹室时多出或留缝；`describe` 的 `bbox_outer` 不算端头：`wall exterior thickness 1000 { (0,0) arc (3000,0) radius 3000 }` 的墨迹 x −683..3683，`bbox_outer.w` 3500 | archlang-showcase#8 正文 | SR5b | 执行者复现 | P2 |
+| SR5b.3 | 两端相距 2–5 mm 的开口弧环，墙体填充画成弦多边形而不是环；写成闭合环才对 | archlang-showcase#8 正文 | SR5b | 执行者报 | P2 |
+| SR5b.4 | 一段弧墙的面与另一段相切处，墙体填充的并集留白缝（pantheon 凹室墙 9 ft 时；tempietto 墩与壁龛交接处的楔形白缝仍在图上）；还没有最小复现 | pantheon、tempietto 的 `plan.png` | SR5b 与两轮评审 | 执行者与评审报 | P2 |
+| SR5b.5 | `place` 只能转四分之一圈，也没有 `sin`/`cos`：圆形建筑的斜向构件要手算三角（tempietto 的正弦表 `Q`） | archlang-showcase#8 正文 | SR5b | 执行者报 | P3 |
+| SR5b.6 | `north down` 把 N 字画在箭头下方，压到顶边的尺寸线上 | archlang-showcase#8 正文的复现 | SR5b（pantheon） | 执行者复现 | P2 |
+| SR5b.7 | `finish` 给历史建筑的房间摆现代家具（床、衣柜、餐桌）；只能 `finish --only sheet` | archlang-showcase#8 正文 | SR5b（monticello、faun） | 执行者报 | P3 |
+| SR5b.8 | `dims auto all` 给闭合环的每根柱子都画半径（faun 列柱 R125 ×44），并引出 `W_SCALE_OVERFLOW`；与 SR5a.5 同源，一起修 | archlang-showcase#8 正文 | SR5b | 执行者复现 | P2 |
+| SR5b.9 | 把组件命名为 `column`：`column(1, 2)` 只报 `E_PARSE Expected "at" but found "("`，不提示 `column` 是保留的元素词 | archlang-showcase#8 正文 | SR5b | 执行者复现 | P2 |
+| SR5b.10 | 现代的采光与洁具 lint 套在历史房间上（经门厅采光的卧室、没有坐便器的 privy、浴室），只能改 `uses` 绕开；faun 有 39 间房不分类、跳过房间检查。要判是否加"历史/示意"模式或"由庭院采光"的事实 | archlang-showcase#8 正文 | SR5b | 执行者报 | P3 |
+| SR5b.11 | 厚弧墙不能开壁龛或凹室，只能拆成几段加壁龛弧，再手算端头补偿（SR5b.2）；要判是否加 `niche`/`recess` | archlang-showcase#8 正文 | SR5b | 执行者报 | P3 |
+| SR5b.12 | pantheon 内墙面在放置的墙段方头与凹室墙相接处有小折角；多半与 SR5b.2 同源，没有确认 | pantheon `plan.png` 左上的凹室 | SR5b 第 1 轮评审 | 评审报 | P3 |
+| SR5b.13 | 房间地面一直画到墙面就过不了门的判断（`W_ROOM_DISCONNECTED`、`W_NO_ENTRANCE`），地面要离墙面约 150 mm，门槛处留下白带；现用一小块 `outdoor paving` 门槛补上 | archlang-showcase#8 正文 | SR5b（tempietto） | 执行者复现 | P2 |
+| SR5b.14 | 展示仓库：tempietto 的叠加标签 2、3 压在台阶环与一根柱子上，文字底衬抹掉下面的线 | tempietto `plan-annotated.png` | SR5b 第 2 轮评审 | 评审报 | P3（展示仓库） |
+| SR5b.15 | 展示仓库：faun 的 n、w、v 三间房面积字压墙 | faun `plan.png` | SR5b 第 2 轮评审 | 评审报 | P3（展示仓库） |
+| SR5b.16 | 展示仓库：monticello 封面的裁切在顶边留下孤零零的"108 ft 7 in"尺寸字 | monticello `cover.png` | SR5b 第 2 轮评审 | 评审报 | P3（展示仓库） |
+| SR5c.1 | 没有大型车辆家族：消防站、公交场站、装卸区没有可放的车；`furniture car … size 2500x9000` 画成拉长的轿车 | archlang-showcase#9 正文 | SR5c（fire-station） | 执行者复现 | P3 |
+| SR5c.2 | 楼上只由共用楼梯到达的楼层，lint 的覆盖行说"the storey has no way in"，像是缺陷 | 两个 `level`、同一 `stair id`、只有一层有外门 | SR5c（mountain-hut） | 执行者复现 | P2 |
+| SR5c.3 | 没有 `site` 时，多一个后门就认不出主入口（`mainEntrance` 平局，`door: null`），环路与私密检查只以覆盖行跳过、不报警告 | archlang-showcase#9 正文 | SR5c（fire-station） | 执行者复现 | P2 |
+| SR5c.4 | `treadmill` 的字形看起来像浴缸 | fire-station 第 1 轮评审的放大图 | SR5c 第 1 轮评审 | 评审复现 | P2 |
+| SR5c.5 | 室外地面的标签在图纸比例下太淡（Apron、Return lane、Drill yard 几乎看不见） | 三个方案的 `plan.png` | SR5c 第 1 轮评审 | 评审报 | P3 |
+| SR5c.6 | 展示仓库：hut 的储藏间在楼上、餐桌间距偏紧 | mountain-hut | SR5c 第 1 轮评审 | 评审报 | P3（展示仓库） |
+| SR5c.7 | 展示仓库：消防站公众一侧没有厕所、办公与培训合一、没有器材与呼吸器库（与 SR5c.14 合并） | fire-station | SR5c 两轮评审 | 评审报 | P3（展示仓库） |
+| SR5c.8 | 室外地面只能写折线多边形，池塘是多棱的（与 SR5b.1 同类） | tea-pavilion | SR5c | 执行者报 | P3 |
+| SR5c.9 | 3D 预览里竹子画成一排杆子 | tea-pavilion 的 3D 海报 | SR5c 第 1 轮评审 | 评审报 | P3（archlang-3d） |
+| SR5c.10 | 展示仓库：多层方案的封面只画最低一层 | mountain-hut `cover.png` | SR5c 第 1 轮评审 | 评审报 | P3（展示仓库） |
+| SR5c.11 | 展示仓库：`preview3d:check` 只比字节数，不比哈希 | `scripts/preview3d.mjs` | SR5c 两轮评审 | 评审报 | P3（展示仓库） |
+| SR5c.12 | `walls from rooms { except … }` 加 `wall … around [room]` 单独砌一间房后，`describe` 不给 `gross_internal_area_m2`（`exterior-ring-subdivided`）；至少在 spec 里写明 | fire-station 的车库 | SR5c | 执行者报 | P3 |
+| SR5c.13 | 展示仓库：hut 西侧尺寸的引出线压在疏散梯的落脚铺地与平台边上 | mountain-hut `plan.L1.png`、`plan.L2.png` | SR5c 第 2 轮评审 | 评审报 | P3（展示仓库） |
+| SR5c.15 | 展示仓库：tea 叠加标记 3、4 碰到南窗与准备间的角 | tea-pavilion `plan-annotated.png` | SR5c 第 2 轮评审 | 评审报 | P3（展示仓库） |
+| SR5d.1 | /showcase 的清单只自证：`docs/showcase.json` 与图片可以一起手改而测试全绿（评审把 pantheon 与 tempietto 的链接、图片对调后 31 项全过）。要一个 CI 任务按 `manifest.commit` 克隆展示仓库、重跑 `sync:showcase` 并逐字节比对，并让钩子也守住 `showcase.json` 与图片 | #1183 评审的植入 D、G | SR5d 评审 | 评审复现 | P2 |
+| SR5d.2 | 展示仓库：railroad-apartment 的 `overlay.json` 与标注图仍写 "Only the street and rear walls can hold glass"（/showcase 用 `plan.png`，不受影响） | 展示仓库 | SR5d | 执行者报 | P3（展示仓库） |
+| SR5d.3 | mountain-hut 在 /showcase 的图只画一层，说明却讲两层（与 SR5c.10 同源） | /showcase | SR5d | 执行者报 | P3 |
+| SR4b.1 | `finish` 不给相对定位的房间（`room id=b right-of a …`）摆家具，理由说"关系房间没有固定的 `at`"，还建议改用坐标；手写 `furniture … in b anchor …` 在这种房间里 `--strict` 干净。`src/furnish.ts:507-518` 的判断与 `src/elements/furniture.ts:863-864` 的注释都过时；`skills/archlang/SKILL.md:188-198` 推荐的正是这种写法 | 评审复现 | #1175 执行者与第 1 轮评审 | 复现 | P2 |
+| SR4b.2 | `finish` 加的 `title { project "<方案名>" }` 在方案名超过约 25 个字符时报 `W_TITLE_OVERFLOW`，lint 干净的方案经 `finish` 后过不了 `--strict` | `plan "Twenty-six chars plan name"` 跑 `finish` 再 `validate --strict` | #1175 执行者与第 1 轮评审 | 复现 | P2 |
+| SR6.8 | playground 的 `/examples/*.html` 把中线面积标成楼面面积，别处都是净面积 | `playground/scripts/gen-static.mjs` 的面积行 | SR6 巡检 | 逐页看 | P3 |
+| SR6.9 | playground 选图器的 "Showcase" 组只有 riverside，"Showpiece" 是旧的 hillside villa，展示集散在别的组 | `playground/src/examples.ts` 的分组 | SR6 巡检 | 逐页看 | P3（动 e2e 的组名） |
+| SR6.12 | `examples/showcase/garden-courtyard.arch` 开头的注释是内部话（"visual-assets tranche"、测试路径），源码在 /examples 公开 | 该文件 1–6 行 | SR6 巡检 | 逐页看 | P3（动摘要钉子） |
+| SR6.1a | `githubSlug` 不处理 `_` 强调，标题里有 `_x_` 时锚点算错 | `docs-site/link-rewrite.mjs` | SR6.1 评审 | 评审报 | P3 |
+| SR6.1b | 同页链接改写找不到目标时静默放过，不让构建失败 | `docs-site/link-rewrite.mjs` | SR6.1 评审 | 评审报 | P3 |
+| SR6.1c | 链接守卫只扫 Markdown，不扫 HTML 与 Vue 里写死的 `href` | `test/docs-site-links.test.ts` | SR6.1 评审 | 评审报 | P3 |
+| SR6.1d | 隐私页链接 `PRIVACY_URL` 没有守卫 | 同上 | SR6.1 评审 | 评审报 | P3 |
+| SR6.1e | 跨页链接仍先按 VitePress 再按 GitHub 的次序查锚点，与同页链接相反 | `docs-site/link-rewrite.mjs` | SR6.1 评审 | 评审报 | P3 |
+| SR6.1f | `dropEmphasis` 有两种情形与 GitHub 不同：`_` 紧挨符号（`×`、`€`）时 GitHub 不当强调、markdown-it 当；转义的反斜杠后的 `_`（`\_x_`）被当成已转义。仓库里现在没有这样的标题 | `docs-site/link-rewrite.mjs` | SR6.1a–e 评审（#1202） | 评审跑过 `gh api markdown` | P3 |
+| SR6.1g | 同页死链的报错注释说"死链"，其实 `<a id>`、setext 标题、引用块与列表里的标题、`#top`、注释与缩进代码里的链接也会报；注释应写"没有对应的 ATX 标题" | `docs-site/link-rewrite.mjs` | SR6.1a–e 评审（#1202） | 评审跑过 | P3 |
+| SR6.1h | SR6.1c 的 href 扫描漏掉绑定到常量的链接：`IsIsntTable.vue` 的 `LIMITS.link`（"/from-an-image"）、`.vitepress/config.ts` 的 `href: "/brand/…"` | `test/docs-site-links.test.ts` | SR6.1a–e 评审（#1202） | 评审读代码 | P3 |
+| SR6.2a | 侧滑巡检 spec 里关于 trace 的注释与配置不符 | `docs-site/e2e/no-sideways.spec.ts` | SR6.2 评审 | 评审报 | P3 |
+| SR6.2b | 侧滑巡检不检查页面返回 200 | 同上 | SR6.2 评审 | 评审报 | P3 |
+| SR6.2c | `settle()` 等隐藏的小部件时可能一直等到超时 | 同上 | SR6.2 评审 | 评审报 | P3 |
+| SR6.2d | `fixtures.ts` 里 ADR 的路由过滤是手抄的，不从源头派生 | `docs-site/e2e/fixtures.ts` | SR6.2 评审 | 评审报 | P3 |
+| SR6.2f | 侧滑巡检给 `/examples` 每次 `settle` 限 30 s（测试预算的三分之一），没有 CI 上导航与两次 settle 各用多少时间的分项数据：CI 上整条测试 48.3 s，若一次 settle 占去大半，余量只剩约 4 s；`retries: 1` 会把偶发失败藏住 | `docs-site/e2e/no-sideways.spec.ts` 的 `settle` | SR6.2a–d 评审 | 评审读 CI 日志 | P3 |
+| SR6.2g | `settle` 改用 `expect.poll` 后，回调里 `page.evaluate` 抛错（例如执行上下文被销毁）会立刻让测试失败，不再重试（Playwright 1.64.1 的 `invokePollMatcher` 只重试失败的匹配） | 同上 | SR6.2a–d 评审 | 评审读源码 | P3 |
+| SR6.2h | 四个测试仍手抄 ADR 文件过滤，应从 `docs-site/adr-pages.mjs` 引 `adrFiles` | `test/docs-indented-code.test.ts:29`、`test/docs-page-meta.test.ts:162`、`test/docs-site-links.test.ts:36`、`test/docs-sync-list.test.ts:159` | SR6.2a–d 执行者 | 执行者报 | P3 |
+| SR6.3a | 纯文本的 `/3d.md` 仍放整张图纸，页面已换成只画图本身 | `docs-site/site-markdown.mjs` | SR6.3 评审 | 评审报 | P3 |
+| SR6.3b | /3d 海报"只画第 1 层"的检查靠两种排序一致，可改用清单里的 `plan.level` 直接比 | `docs-site/sync-docs.mjs` | SR6.3 评审 | 评审报 | P3 |
+| SR6.3c | 缩略图测试里"超过 10 个有图纸的方案"的下限依赖测试次序，单跑会假红 | `test/playground-examples-rows.test.ts` | SR6.3 评审 | 评审报 | P3 |
+| SR6.3d | 首次访问时 Share 菜单的按钮在第一次渲染前都是 disabled，键盘用户按一次 Tab 就离开菜单 | `playground/src/main.ts`、`index.html` | SR6.3 评审 | 评审读代码 | P3（无障碍） |
+| SR6.3e | 场地大的方案（riverside-house、garden-cottage 等）缩略图里房子很小，框的是整个图而不是建筑 | playground 缩略图 | SR6.3 执行者 | 执行者报 | P3 |
+| SR6.5a | /examples 的样张网格只用容器查询，不支持容器查询的旧浏览器在手机上排成 3 列 | `SheetGrid.vue` | SR6 CSS 包评审 | 评审读 CSS | P3 |
+| SR6.17a | 舞台阴影的守卫只读 CSS 文本，换个选择器（`.pz-viewport svg`）或 `-webkit-` 前缀就绕过；应在 e2e 里查计算样式 | `playground/test/stage-paint.test.ts` | SR6.17 评审 | 评审复现 | P3 |
+| SR6.18 | README 有三处仍说 "3D view"（第 45、50、54 行），公开名是 "3D preview"；README 是生成文件 | `README.md`（`gen:doors`） | SR6 文案包评审 | 评审 grep | P3 |
+| SR6.19 | archlang-3d 的无障碍名仍是 "3D view"，读屏会念 | `packages/archlang-3d/src/replay/view-dom.ts:30,59` | SR6 文案包评审 | 评审 grep | P3（archlang-3d） |
+| SR6.20 | README 第 104 行把 ArchCanvas 说成 "a hosted app built on ArchLang"，没用 "AI architectural designer" | `README.md` | SR6 文案包评审 | 评审 grep | P3 |
+| SR6.21 | SR6.11、SR6.13、SR6.16 没有回退守卫：`BANS_3D` 不禁 "3D view"，页脚的 ArchCanvas 文字没人钉 | `test/docs-home-copy.test.ts` | SR6 文案包评审 | 评审读测试 | P3 |
+| SR6.22 | 退役的影视地址仍在测试与缺陷语料里（不进 npm 包、不上站） | `test/annotation-collisions.test.ts`、`test/defect-corpus/annotation-collisions/title-overflow*.arch` | SR6 文案包评审 | 评审 grep | P3 |
+| SR6.23 | `spec.llm.md` 离 30,000 字符上限只剩 5 个字符，下一次加内容必须先删 | `test/llm-spec-drift.test.ts` | SR6 文案包 | 执行者报 | P3（调高上限归所有者） |
+| SR6.4a | ADR 守卫的卡号前缀 `CARD_PREFIXES` 是手抄的，应从 `docs/plans/**/cards.md` 派生；去掉了"波号"模式（会误报窗号 W1、W2），波号不再受守 | `test/adr-public-copy.test.ts` | SR6.4 评审 | 评审读测试 | P3 |
+| SR6.4b | `docs/plans/product-roadmap/rulings.md` 约第 520 行仍逐字引用所有者的聊天原话（ADR 0036 已改为转述） | 该文件 | SR6.4 评审 | 评审 grep | P3（要不要改由所有者定） |
+| SR4b.4 | `furnish` 的 `nowhere()` 理由仍说"墙没有自己的 `id=` 给 `against wall` 指名"，SR4b.1 之后没名字的墙也能用锚定写法，这句理由不再成立 | `src/furnish.ts` | SR4b.1 评审 | 评审复现 | P3 |
+| SR4b.5 | ADR 0025 第 157–161 行"放不下的房间由编译检查拒绝"不准：房间放不下是 `E_LAYOUT_*` 错误，`finish` 整个方案都不改 | `docs/adr/0025-furnish-as-explicit-transform.md` | SR4b.1 评审 | 评审读文档 | P3 |
+| SR4b.6 | `src/lint/fixture-paste.ts` 文件头与第 205 行的注释过时（说 `at (x,y)` 路径覆盖关系房间） | 该文件 | SR4b.1 评审 | 评审读代码 | P3 |
+| SR4b.7 | `finish` 缩短标题时按码点切，会切开组合字符（`Cafe\u0301` 丢重音）与 ZWJ 表情；改用字素切分前要先确认 `Intl.Segmenter` 在 Node 18/20/22 上结果一致（`compile()` 必须确定） | `src/finish.ts` `fittedProject` | SR4b.2 评审 | 评审复现 | P3 |
+| SR4b.8 | 退回到最后一个整词会几乎什么都不剩（`"A Supercalifragilistic… house"` → `"A…"`），并让两个 fidelity 方案得到同一个标题；退回丢掉超过约一半时应在词中切 | 同上 | SR4b.2 评审 | 评审复现 | P3 |
+| SR4b.9 | 没有测试能抓到 `fittedProject` 里手抄的上限（测试用 `titleValueFits` 自己找边界） | `test/finish.test.ts` | SR4b.2 评审 | 评审读测试 | P3 |
+| SR2c.1 | 材料 `none` 在图例里的字就是 "none"，旁边的色块却是实心（`none` 是实心填充）；ferry-terminal 用 `sheet text { none "glass balustrade" }` 绕过，核心应给它一个有意义的默认字（会动 `materials.arch` 的图，要钉子与理由） | `src/sheet-tables.ts:349-350`、`src/hatches.ts:471-481` | SR2c 评审 | 评审复现 | P3 |
+| SR2c.2 | 自动扶梯在下层平面里整段画人字纹，上端落地（高于剖切面）应画虚线；下层的 "DN" 写在上端，那一层上不去 | `src/elements/vertical-glyphs.ts:173-188` | SR2c 评审 | 评审看图 | P3 |
+| SR2c.3 | archlang-3d 不画自动扶梯与电梯（`v0-omits-vertical-transport`），ferry-terminal 没有 /3d 资源；CHANGELOG 的"3D 预览画了除扶梯以外的部分"漏了电梯 | `packages/archlang-3d/src/scene3d/build.ts:517-528` | SR2c 评审 | 评审读代码 | P2（archlang-3d） |
+| SR2c.4 | `describe()` 不知道 ferry-terminal 的柱廊对码头敞开（开口必须落在墙上），第二条疏散路线在 `circulation` 里绕回大厅 | `examples/showcase/ferry-terminal.arch` 的 `r_loggia` | SR2c 第 2 轮评审 | 评审读 describe | P3（语言） |
+| SR2c.5 | ferry-terminal 楼梯间的外门宽 1000（净宽 940），比 1400 的楼梯窄，且开向种植池 | 同上第 103 行 | SR2c 第 2 轮评审 | 评审量过 | P3 |
+| SR4b.3 | L 形外轮廓上 `dims auto rooms`/`all` 量到空着的角，`overall` 的引出线也穿过缺口，lint 不报 | `l-shape` 方案 | #1175 执行者与第 1 轮评审 | 复现 | P3 |
+| SR4c.6 | README 的 5 张展示图仍是整张 A3 图纸，图太小；`llms.txt` 第 45 行仍是 `studio.arch` 的 `<arch-plan>` 示例。两处都是生成文件钩子守着的文件，要在用 `ARCHLANG_ALLOW_GENERATED_EDIT=1` 启动的会话里改：`gen:example-svgs` 另写 `examples/showcase/<plan>.drawing.svg`（`<plan>.svg` 仍等于 `arch compile`），README 指向它 | #1171 第 1 轮评审 | 评审者读码 | P2 |
+| SR4c.7 | "It checks itself"两张图共用一个 viewBox，白底却大小不同（6010.4 对 6124.8 宽），外圈露出 `--paper` 米色条；#1171 起底边也多一条。照"改一个数"那对的 `framed()` 做法统一 | 构建后的 `public/home/first-room.W_BEDROOM_NO_WINDOW.*.svg` | #1171 第 2 轮评审 | 评审者渲染过 | P3 |
+| SR4c.8 | README 格子守卫（`test/helpers/readme-plan-cells.ts` 的 `PLAN_SRC`）只认引号里的 `./examples/…svg`：不带引号、根路径、带查询串、尖括号或引用式 Markdown、raw.githubusercontent 的地址都静默跳过。应宽松匹配后要求严格写法 | 评审用 tsx 重放 | #1171 第 2 轮评审 | 评审者跑过 | P3 |
+| SR4c.9 | 首页画廊表（`HomeGallery.vue` 的 PLANS）靠一条正则读：多一个空格那行就被漏掉，构建只在总数掉出 6–8 时才失败，否则要到 e2e 才发现 | 评审植入探针 | #1171 第 2 轮评审 | 评审者跑过 | P3 |
+| SR4c.1 | CI 的 3D 端到端测试在软件模拟显卡（SwiftShader）下，带 `paper` 的方案首屏框住图后要重画的阴影线多得多，每个测试多花约 10 个显卡进程 CPU 秒，3D 用例时长翻倍（22 s 对 10.3 s），等待只好放到 15 s。真实显卡上只慢约 0.25 s。修法：3D 视图打开时跳过滑入，或让 3D 用例打开不带 `paper` 的方案 | `pan-zoom.ts` 的 `setFrame`，`main.ts` 的 `framePlan` | #1159 第 2 轮评审 | 评审者量过 | P3 |
+| SR4c.2 | 事实行改成一行后，窄手机上看不到面积口径：默认方案在 360 px 只显示到 "(n"，320 px 只显示到 "105.61"；Two-bed 在 320 px 只显示到 "72.48 m"。`panels.css` 注释说"末尾是楼层"，在这些宽度不对 | 360、320 px 的探针 | #1159 第 2 轮评审 | 评审者量过 | P3 |
+| SR4c.3 | 手机首屏框住图以后，riverside 的房间名仍只有 5.78 px（390 × 844）；"看得清"的断言（≥ 8 px）只在 1280 × 720 跑 | 390 × 844 的探针 | #1159 第 2 轮评审 | 评审者量过 | P3 |
+| SR4c.4 | `rerasterAfterGlide` 不会被 `settle()` 或被取消的过渡清掉（例如滑入途中打开 3D），之后无关的滑入会重绘一次；在 frames 回复到达前切楼层也会丢掉这次框选（`main.ts:1098` 的 `show()` 重置 `framing`）。无害，没有测试 | `playground/src/main.ts` | #1159 第 2 轮评审 | 评审者读码 | P3 |
+| SR4c.5 | 编辑模式开机（`/#edit`）因默认方案变大而变慢：0.97–1.09 s 对 0.61–0.63 s，riverside 编译 372–399 ms 对 179–186 ms | 评审探针 | #1159 第 2 轮评审 | 评审者量过 | P3（先判是否接受） |
+| SR7.76 | 岛台的灶台符号画在离岛台端头约 6 % 长度处（`src/elements/glyphs-kitchen.ts:438`）：2.4 m 的岛台上灶板离北端只有 144 mm，短于 `furnish` 自己用的 305 mm 灶台落锅位（`src/furnish.ts:662`）；短于约 5.1 m 的岛台都这样。lint 只把 `stove` 当灶台（`isCookingSurface`，`src/lint/clearance-measure.ts:46`），岛台上的灶台没有任何检查 | `riverside-house` 的岛台（#1152） | #1152 第 1 轮评审 | 评审者量过 | P2 |
+| SR7.77 | 没法画岛台上方的吸油烟机：`range_hood` 在目录里只能靠墙（`src/fixtures-catalog.ts:655`），放在岛台上方报 `W_FIXTURE_FLOATING`，所以灶台在岛台上的厨房图上没有排烟 | 三个探针都报 | #1152 第 1 轮评审 | 评审者跑过 | P3 |
+| SR7.76a | SR7.76 只做了绘图一半：岛台画的灶台仍不算灶台（`W_HOB_UNDER_WINDOW`、`W_HOB_FRIDGE_GAP` 与灶台事实、`clearancesClear`、`isLowUnit`、`furnish` 次序都只认 `stove` 一词，且量整个台面）。要一个绘图与 lint 共用的"灶板矩形"，让这些读者量灶板，逐条列出语料变化；不碰 `W_HOB_NO_LANDING`（#1092） | `src/elements/glyphs-kitchen.ts`、`src/lint/clearance-measure.ts` | SR7.76 执行者（#1203） | 执行者读代码 | P2 |
+| SR7.76b | 刚过 305 mm 门槛时灶板几乎居中（866×371：端头 305、另一侧 305.01），手性只靠四位小数保住；没有测试钉住严格的 `>`（886×400 等处改成 `>=` 就正好居中）。补一条断言，考虑留出余量 | `src/elements/glyphs-kitchen.ts` `hobEndGap`、`test/glyphs-kitchen.test.ts` | SR7.76 评审（#1203） | 评审量过 | P3 |
+| SR7.76c | hillside-villa 的灶板（x 9505–10117）现在正对两张吧凳（9500–9900、10100–10500），原来只对一张；像 riverside 那样把吧凳挪到没灶台的一半 | `examples/hillside-villa.arch:173-175` | SR7.76 评审（#1203） | 评审量过 | P3（语料示例，钉子会动） |
 | SR7.4a | `repair` 的挪动只绕开会相撞的件（SR7.4 起与 lint 一致）以后，偶尔留下 `main` 原来顺带清掉的重叠：`main` 把电视挪离斗柜时顺带分开了两台电视，现在电视留在斗柜上方（对），第二台电视却放不下，报"在两个位置之间循环"。输出不比输入差，也都报了出来；语料里没有这种方案 | 评审的随机方案里 1,600 个有 11 个；复现：起居室里 `armchair`、`dresser at (1000,3300) 1900x800`、`tv at (1900,3000) 1400x1000`、`tv at (1300,3300) 1700x900 rotate 270` | #1149 第 2 轮评审 | 评审者跑过 | P3（先判是否接受为限制） |
 | SR7.4b | 3D 包的守卫测试 `low-under-tv.test.ts` 逐行读核心目录的源码找 `low`：写成共享常量（`buffet: SIDEBOARD_SPEC,`）的词会被静默跳过；带引号的键会记到前一个词名下。改成经公开的 `lint()` 枚举，或核对读到的键数与目录一致 | `packages/archlang-3d/test/low-under-tv.test.ts:28-42` | #1149 第 2 轮评审 | 评审者改源码试过 | P3 |
 | SR7.4c | lint 层的测试只覆盖 7 个 `low` 词里的 2 个（sideboard、dresser），语句先后只测了 `tv_unit`；`test/repair-no-worse.test.ts:72` 的注释里写了 PR 编号 | `test/clear-of-floor-furniture.test.ts:120-126` | #1149 第 2 轮评审 | 评审者读码 | P3 |
@@ -236,7 +341,7 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 
 排期的规则：
 
-- 一次只开一个执行者，重任务一次一个。
+- 执行者可以并行，前提是内存安全：派新执行者前空闲内存至少 4 GB，低于 2.5 GB 不再派；改同一批文件或要重钉同一批 golden 的卡（绘图改动）仍然串行；重任务（`check:quick`、`docs:build`、构建、渲染）跨执行者一次一个，走重任务锁（`docs/agents/orchestration.md` § Heavy lock）。
 - 绘图改动先过绘图铁律（`docs/agents/iron-laws.md`）：绘图不移动语料的 `describe()` 与 `lint()`，字形不新增手性。动到 SVG 字节的卡，由执行者给出语料改动前后的对比，不为变绿去认可 golden。
 - 动 lint 的卡按 `new-lint-rule` 技能走。
 - 每张卡开工前，先复现"作者报"一栏的问题。
@@ -250,16 +355,16 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | B | 5 | SR7.35 岛台加 SR7.8 自带座位，合成一张卡：lint 认得家族自己画的设备与座位 | 无 | P1：公开示例的厨房、餐桌不再重复。已做（#1134） |
 | B | 6 | SR7.37 文字底衬（`mono` 与 `rendered` 的地面图案） | 无 | P1：主题样张能看清。已做（#1135） |
 | B | 7 | SR7.32 `status new` 的绘法 | 无 | P1：改造方案读得懂。已做（#1136） |
-| B | 8 | SR7.1 `dims auto` 只量建筑，顺带修 SR7.38 | 无 | P1：展示集能改回 `dims auto`。已做（#1138）；展示集还没改回，先要 SR7.71 |
+| B | 8 | SR7.1 `dims auto` 只量建筑，顺带修 SR7.38 | 无 | P1：展示集能改回 `dims auto`。已做（#1138）；展示集还没改回，先要 SR7.71（已做 #1206）与 SR7.74 |
 | B | 9 | SR7.2 上层图纸的框 | 无 | P1：两层方案的 L2 页。已做（#1141）；评审余项开卡 SR7.2a–SR7.2d |
 | B | 10 | SR7.34 图例只列必要项 | 无 | P1。已做（#1145）；所有者裁定 SR-D10 |
 | B | 11 | SR7.4 电视与电视柜 | 无 | P1。已做（#1149）；评审余项开卡 SR7.4a–SR7.4c |
-| C | 12 | SR4：换公开面 | SR2、SR8.1、SR8.2；B 波已做完的卡顺带用上 | 公开面一次换到位 |
-| C | 13 | SR5：展示仓库 | SR4 | 依赖 SR4 |
-| C | 14 | SR6：逐页检查 | SR4、SR5 | 依赖 SR4、SR5 |
-| D | 之后 | SR2c：自动扶梯、地面 `paving`/`deck`、墙材料 `none` 进展示集 | 无 | 覆盖测试的 `KNOWN_GAPS` 只剩 SR7.35 一条 |
-| D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48、SR7.54、SR7.58、SR7.59、SR7.60、SR7.61、SR7.66、SR7.67、SR7.71、SR7.2d | 无 | 按卡的大小与风险排，一张卡一个 PR |
-| D | 之后 | P3：SR7.9、SR7.15、SR7.16、SR7.19、SR7.22、SR7.25、SR7.40、SR7.43、SR7.46、SR7.47、SR7.49、SR7.53、SR7.55、SR7.56、SR7.57、SR7.62、SR7.63、SR7.64、SR7.65、SR7.68、SR7.69、SR7.70、SR7.72、SR7.73、SR7.74、SR7.75、SR7.2a–SR7.2c、SR7.4a–SR7.4c | 无 | 小卡可以几张拼一个 PR |
+| C | 12 | SR4：换公开面 | SR2、SR8.1、SR8.2；B 波已做完的卡顺带用上 | 公开面一次换到位。SR4a 已做（#1155）；SR4c 已做（#1159、#1171）；SR4b 已做（#1175）。SR4 完成 |
+| C | 13 | SR5：展示仓库 | SR4 | 依赖 SR4。拆成 SR5a（已做，archlang-showcase#7）、SR5b 公有领域历史建筑（已做，archlang-showcase#8）、SR5c 原创（已做，archlang-showcase#9）、SR5d 同步回主仓库（已做，#1183） |
+| C | 14 | SR6：逐页检查 | SR4、SR5 | 依赖 SR4、SR5。巡检出 SR6.1–SR6.16；已做 SR6.1（#1186）、SR6.2（#1187）、SR6.3（#1188）、文案包 SR6.7、SR6.10、SR6.11、SR6.13、SR6.16（#1190）、SR6.17（#1191，计划外：WebKit e2e 超时）；CSS 包 SR6.5、SR6.6、SR6.14、SR6.15（#1192）、SR6.4（#1194，ADR 去掉私有路径、PR 号、卡号与聊天原话）。SR6 完成；SR6.8、SR6.9、SR6.12 与评审余项进 D 波 |
+| D | 之后 | SR2c：自动扶梯、地面 `paving`/`deck`、墙材料 `none` 进展示集 | 无 | 已做（#1195：新方案 `ferry-terminal`，两层、第二部疏散梯；`KNOWN_GAPS` 已空） |
+| D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48、SR7.54、SR7.58、SR7.59、SR7.60、SR7.61、SR7.66、SR7.67、SR7.71、SR7.2d、SR7.76（已做 #1203）、SR7.76a、SR4c.6、SR4b.1（已做 #1196）、SR4b.2（已做 #1197）、SR2c.3、SR5a.1–SR5a.5、SR5b.1–SR5b.4、SR5b.6、SR5b.8、SR5b.9、SR5b.13、SR5c.2–SR5c.4、SR5d.1 | 无 | 按卡的大小与风险排，一张卡一个 PR |
+| D | 之后 | P3：SR7.9、SR7.15、SR7.16、SR7.19、SR7.22、SR7.25、SR7.40、SR7.43、SR7.46、SR7.47、SR7.49、SR7.53、SR7.55、SR7.56、SR7.57、SR7.62、SR7.63、SR7.64、SR7.65、SR7.68、SR7.69、SR7.70、SR7.72、SR7.73、SR7.74、SR7.75、SR7.2a–SR7.2c、SR7.4a–SR7.4c、SR7.77、SR4c.1–SR4c.5、SR4c.7–SR4c.9、SR4b.3、SR5a.6–SR5a.8、SR5b.5、SR5b.7、SR5b.10–SR5b.12、SR5b.14–SR5b.16、SR5c.1、SR5c.5–SR5c.13、SR5c.15、SR5d.2、SR5d.3、SR6.8、SR6.9、SR6.12、SR6.1a–SR6.1e（已做 #1202）、SR6.1f–SR6.1h、SR7.76b、SR7.76c、SR6.2a–SR6.2d（已做 #1205）、SR6.2f–SR6.2h、SR7.71a、SR7.71b、SR6.3a–SR6.3e、SR6.5a、SR6.17a、SR6.18–SR6.23、SR6.4a、SR6.4b、SR4b.4–SR4b.9、SR2c.1、SR2c.2、SR2c.4、SR2c.5 | 无 | 小卡可以几张拼一个 PR |
 
 B 波每做完一张卡，就把展示集里受影响的方案改回正常写法：例如 `dims auto` 修好后，手写的尺寸换回 `dims auto`；岛台修好后，厨房用回 `island`。覆盖测试与 §4 的验收照常跑。
 
@@ -267,13 +372,13 @@ B 波每做完一张卡，就把展示集里受影响的方案改回正常写法
 
 新会话从 [`handoff.md`](handoff.md) 读起：那里有已合并的 PR、剩下的任务与次序、这个计划里验证过的做法。
 
-- 已合并：
-  - 阴影与玻璃门：SR0（#1118）、SR0b（#1120）。
-  - 规划与裁定：#1117、#1119、#1122、#1132。
-  - 发版 1.70.0（#1121）。
-  - 展示集：SR2（#1123）、SR2b（#1125、#1128）、SR8.1（#1130）、SR8.2（#1131）。
-  - B 波：SR7.35 与 SR7.8（#1134）、SR7.37（#1135）、SR7.32（#1136）、SR7.1 与 SR7.38（#1138）、SR7.2（#1141）、SR7.34（#1145）、SR7.4（#1149）。B 波做完。
-- 两个方案的公开展示限制都已解除。
-- 公开页面（SR4）、展示仓库（SR5）、逐页检查（SR6）都还没开始；公开页面仍是旧图。
-- 所有者 2026-12-04 同意在 B 波与 SR4 之后发版（handoff §3.8）。
-- 下一步按 §4b：展示集改回正常写法（岛台；`dims auto` 等 SR7.71）→ SR4 → SR5 → SR6 → SR2c 与 D 波。
+- 已做完：SR0、SR0b、SR2、SR2b、SR8.1、SR8.2、B 波（SR7.1、SR7.2、SR7.4、SR7.8、SR7.32、SR7.34、SR7.35、SR7.37、SR7.38）、展示集改回正常写法（#1152）、SR4（SR4a #1155、SR4c #1159 与 #1171、SR4b #1175）。
+- 已发版：1.70.0（#1121）、1.71.0（#1177，tag `v1.71.0`）、1.71.1（#1201，tag `v1.71.1`）：core 1.71.1、archlang-mcp 0.2.57、VS Code 0.57.1（Marketplace 与 Open VSX）、ClawHub 技能 1.71.1（审核 CLEAN）、MCP 注册表 0.2.57、Docker MCP Catalog 的 PR docker/mcp-registry#6704 的 `source.commit` 改到 `96883ee0`；archlang-3d 0.11.1、arch-plan 0.1.3 没变不发。OpenAI 插件目录：草稿 1.71.1 已上传、五个技能扫描通过、元数据无问题，提交时的六项声明被权限分类器拦下，所有者 2026-12-06 手动提交并发布了 1.71.1。ArchCanvas 升级由所有者决定暂缓。再下一次发版仍要所有者点头。
+- SR5a 已做（archlang-showcase#7）。SR5b 已做（archlang-showcase#8，合并 `d2996b9e`）：pantheon、monticello、tempietto、house-of-the-faun 四个公有领域历史建筑，各自 drawn after 一份署名的公有领域图版或文献，都有 3D 预览；两轮评审；余项开卡 SR5b.1–SR5b.16。SR5c 已做（archlang-showcase#9，合并 `cfc1c56`）：三个原创方案 mountain-hut（两层、两部楼梯）、fire-station（4.3 m 车库门、回车道、洗消间）、tea-pavilion（园中茶亭）；两轮评审；余项开卡 SR5c.1–SR5c.15（SR5c.14 并入 SR5c.7）。SR5d 已做（#1183，合并 `609f057f`）：`npm run sync:showcase` 从展示仓库的已发布提交同步 /showcase 的图片、说明与 `#z=` 链接，写 `docs/showcase.json` 清单；`gen:showcase` 由清单生成页面并进 `check:drift`；退役的 8 个方案撤下；拒用的文案让同步失败，在展示仓库里改（archlang-showcase#10）。SR5 完成。
+- SR6 在做：巡检两个站的全部公开页面，记成 SR6.1–SR6.16；已合并 SR6.1（#1186，/errors 等页约 300 个同页死链）、SR6.2（#1187，ADR 页缩进代码块在手机上侧滑，加全站侧滑巡检）、SR6.3（#1188，/3d 与 playground 缩略图只画图本身）、文案包（#1190：SR6.7、SR6.10、SR6.11、SR6.13、SR6.16）、SR6.17（#1191，计划外：playground 舞台上 8,192 px 图的模糊阴影让 WebKit 每次重绘 2–6 s，e2e 反复超时，去掉阴影）。CSS 包（#1192：SR6.5、SR6.6、SR6.14、SR6.15）、SR6.4（#1194：ADR 去掉私有仓库路径、PR 号、卡号，所有者的三处聊天原话改为转述；决策文字与日期不动；还没做的工作写成"计划中，未做"；协调者按所有者 2026-12-06 的授权裁定，只管这一张卡）。SR6 完成。余项开卡 SR6.1a–SR6.23、SR6.4a、SR6.4b。
+- SR2c 已做（#1195）：新展示方案 `examples/showcase/ferry-terminal.arch`（渡轮站，两层，首层 5 m；一对 13.6 m 自动扶梯；铺地的码头柱廊、木平台的观景台、`none` 材料的玻璃栏板；两轮评审后加了第二部疏散梯，从观景台下到码头）；展示集 15 个方案，`KNOWN_GAPS` 已空；没有 /3d 资源（SR2c.3）。余项 SR2c.1–SR2c.5。
+- SR4b.1 已做（#1196：`finish` 给相对定位的房间摆家具，写成 `in <房间> anchor …`）；SR4b.2 已做（#1197：`finish` 写的标题按标题栏的行宽缩短，加 `…`，与 `W_TITLE_OVERFLOW` 用同一个量法）。余项 SR4b.4–SR4b.9。
+- 还没开始：D 波的其余 P2 与 P3 卡；SR4c.6 只能在用 `ARCHLANG_ALLOW_GENERATED_EDIT=1` 启动的会话里做；nightly 密钥扫描的误报记在 `docs/backlog.md` 3.1。
+- D 波：SR7.76 已做（#1203：岛台的灶板离端头至少留 305 mm 落锅位，`HOB_LANDING_MM` 绘图与 lint 同源；三个方案的 SVG 动，`describe()`/`lint()` 不动；lint 一半开卡 SR7.76a，评审余项 SR7.76b、SR7.76c）；SR6.1a–SR6.1e 已做（#1202：GitHub 锚点优先、同页死链让构建失败、守卫扫 `.vue`/`.html` 与 `PRIVACY_URL`；站点页面逐字节不变；余项 SR6.1f–SR6.1h）。
+- D 波又做完：SR6.2a–SR6.2d（#1205：侧滑巡检要求页面答 200 且不是 404 页，404 用例跑同一个函数；隐藏的小部件不等；每次 settle 有上限；ADR 路由从 `sync-docs` 用的同一函数派生；余项 SR6.2f–SR6.2h）；SR7.71（#1206：`W_ANNOTATION_OVERLAP` 也报 `dims auto` 数字被剖切符号的线或名字压住、压在室外标签上；只动 lint，SVG 与 `describe()` 全语料不动，语料里只有 `h03-manges-cabin` 多报一条，看图属实；余项 SR7.71a、SR7.71b）。
+- 下一步：SR7.74 在做（并进 SR7.71b）；做完后展示集改回 `dims auto`。可并行的 P3 小卡包：SR4b.4–SR4b.6、SR6.1f–SR6.1h、SR6.2f–SR6.2h、SR7.76b。ArchCanvas 升级继续暂缓。

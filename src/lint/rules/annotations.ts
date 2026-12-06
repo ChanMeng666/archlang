@@ -6,7 +6,8 @@
  *
  * `W_ANNOTATION_OVERLAP` — a number `dims auto` writes, or a room's name or area figure, printed
  * over a furniture, fixture or stair symbol or a piece's own label; a `dims auto` number printed over a room's name or
- * area figure; or a room's name or area figure printed over a wall or a door's swing, or running
+ * area figure, over a section mark (one of its strokes or its name, card SR7.71) or over an
+ * `outdoor` surface's name or area figure; or a room's name or area figure printed over a wall or a door's swing, or running
  * off its own floor (#367). Each report also says, as data kept beside it, which text is printed
  * over what ({@link citeOverprint}, card AL6): the subject by kind (a room's `room-label`, a
  * `dim-*` figure) and every thing under it, with which of a label's texts (`parts`: its name, its
@@ -37,7 +38,13 @@
  *    demolished wall has none), and each leaf's quarter-disc from {@link doorLeaves}, the helper
  *    the door draws with;
  *  - the title block's row geometry from {@link titleBlockMetrics}, the one formula the chrome
- *    is laid out and drawn with.
+ *    is laid out and drawn with;
+ *  - each section mark as `section.render` drew it (card SR7.71): its cut and look strokes, read
+ *    as lines, and its name, read as text; and each `outdoor` surface's name and area figure where
+ *    the label placer left them. `dims auto` hugs the building (card SR7.1), so a chain can land
+ *    where an author put a section mark's end, and only this rule reads both. The label placer
+ *    already steers an `outdoor` label off the numbers (they are obstacles to it), so one is
+ *    reported only where that surface has no clear ground for it.
  *
  * Widths start from the one shared estimate, {@link textWidth} (`characters × size × 0.62`), through
  * {@link textExtent}: the same model the label placer, the `dims auto` stagger and
@@ -73,6 +80,11 @@
  * read only for a text already over the piece, whose message names the piece, and its overprint
  * lists a `furniture-label` after the `symbol`.
  *
+ * A section mark's stroke is a line: a `dims auto` number is over it when the line enters the
+ * number's box (the test a leader is read by), whatever the stroke's weight. Its name, and an
+ * `outdoor` surface's name or area figure, is text: the number is over it when the two boxes share
+ * more than the same 2 % of the number's area (the test a room's label is read by).
+ *
  * A door's swing is the area its leaf sweeps, not the leaf and the arc alone: they enclose nothing
  * this measure can see, and it is the area the label placer steers off. "Off its floor" is the
  * same 2 % of the text's box outside the room's ring, a wall's centreline where a wall bounds it.
@@ -97,7 +109,8 @@
  * check `compile()` refuses a plan by); otherwise the rule files an `annotation-budget` skip. The
  * collision work is a count, {@link MAX_ANNOTATION_WORK}: one unit per (text, symbol) and
  * (number, label) pair whose boxes are compared, plus one per shape vertex clipped. Worst case
- * `numbers × symbols + labels × symbols + numbers × labels` pairs, each clip linear in the
+ * `numbers × symbols + labels × symbols + numbers × labels` pairs, plus `numbers × marks` for the
+ * section marks' strokes and names and the `outdoor` labels' texts, each clip linear in the
  * shape's vertices; past the count the storey is skipped, never half-measured. A piece's own label
  * adds no pair: it is read only for a text already over its piece (four vertices, clipped and
  * counted), so a plan of labelled pieces is measured exactly as far as one without labels.
@@ -123,14 +136,16 @@ import {
   type ResolvedElement,
   type ResolvedPlan,
   type RFurniture,
+  type ROutdoor,
   type RRoom,
+  type RSection,
 } from "../../ir.js";
 import type { ScenePrim } from "../../scene.js";
 import { BUILTIN_RUNTIME } from "../../registry.js";
 import { autoDimensions, type DrawnAutoDims, drawnAutoDims, drawnLeaders } from "../../scene-build.js";
 import { memoScene } from "../../scene-memo.js";
 import { dimTextPrim } from "../../elements/dim.js";
-import { titleBlockMetrics, titleRows } from "../../chrome-layout.js";
+import { titleBlockMetrics, titleRowFits, titleRows, titleValueFits } from "../../chrome-layout.js";
 import { drawBudgetDiagnostic } from "../../draw-budget.js";
 import { type DrawnLeader, isSymbolElement, sectorOf, segmentEntersRing, shapesOf } from "../../label-fit.js";
 import { COLLIDE_MIN, meanExtent, wallBands } from "../../label-placement.js";
@@ -144,7 +159,7 @@ import {
   type TextBox,
   textBox,
 } from "../../text-layout.js";
-import { EM_PER_CHAR, inkWidth, textWidth } from "../../text-metrics.js";
+import { EM_PER_CHAR, textWidth } from "../../text-metrics.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "../../sheet-text.js";
 import { pointInRoomBox, roomBox } from "../../analyze.js";
 import { GridIndex } from "../../geometry/grid-index.js";
@@ -180,6 +195,21 @@ interface FurnitureLabel {
   el: ResolvedElement;
   prim: TextPrim;
   text: Text;
+}
+
+/** A section mark as drawn (card SR7.71): its cut and look strokes, and its name at each end. */
+interface SectionMark {
+  el: RSection;
+  strokes: { a: Point; b: Point }[];
+  names: Text[];
+}
+
+/** One text of an `outdoor` surface's label as drawn (card SR7.71): its name, or its area figure. */
+interface GroundText {
+  el: ROutdoor;
+  prim: TextPrim;
+  text: Text;
+  isName: boolean;
 }
 
 /** What both rules here read off one storey's drawing: its annotated Scene and the `dims auto` layout it was drawn with. */
@@ -229,9 +259,13 @@ export const annotationOverlap: LintRule = {
   check(ctx: LintContext): Diagnostic[] {
     const { ir } = ctx;
     const hasSymbols = ir.elements.some(isSymbolElement);
+    const hasMarks = ir.elements.some(
+      (el) => el.kind === "section" || (el.kind === "outdoor" && (el as ROutdoor).label !== undefined),
+    );
     const rooms = ctx.rooms;
-    // Nothing can collide: no room to letter, and no `dims auto` number to sit on a symbol.
-    if (rooms.length === 0 && !(ir.autoDims && hasSymbols)) return [];
+    // Nothing can collide: no room to letter, and no `dims auto` number to sit on a symbol, a
+    // section mark or a ground surface's label.
+    if (rooms.length === 0 && !(ir.autoDims && (hasSymbols || hasMarks))) return [];
     const drawn = drawnStorey(ctx);
     if (drawn === null) {
       ctx.skip("annotation-budget");
@@ -254,11 +288,43 @@ export const annotationOverlap: LintRule = {
     const labels: { room: RRoom; prim: TextPrim; text: Text; ink: Text; symbol: Text; isName: boolean }[] = [];
     const roomById = new Map(rooms.map((r) => [r.id, r] as const));
     const named = new Set<RRoom>();
+    // The section marks and the ground surfaces' labels, as drawn (card SR7.71): read only against
+    // a `dims auto` number, in drawing order.
+    const markById = new Map<string, RSection>();
+    const groundById = new Map<string, ROutdoor>();
+    for (const el of ir.elements) {
+      if (el.kind === "section") markById.set(el.id, el as RSection);
+      else if (el.kind === "outdoor") groundById.set(el.id, el as ROutdoor);
+    }
+    const marks = new Map<string, SectionMark>();
+    const groundTexts: GroundText[] = [];
+    const groundNamed = new Set<ROutdoor>();
     // The walls' poche as drawn (openings cut, joints mitred); a demolished wall draws none.
     const walls: Point[][][] = [];
     for (const n of scene.nodes) {
       if (n.layer === "wallFill" && n.prim.t === "hatch") walls.push(n.prim.region);
       if (n.elementId === undefined) continue;
+      if (n.elementKind === "section") {
+        const el = markById.get(n.elementId);
+        if (!el || (n.prim.t !== "line" && n.prim.t !== "text")) continue;
+        let m = marks.get(el.id);
+        if (!m) {
+          m = { el, strokes: [], names: [] };
+          marks.set(el.id, m);
+        }
+        if (n.prim.t === "line") m.strokes.push({ a: n.prim.a, b: n.prim.b });
+        else m.names.push(textBox(n.prim));
+        continue;
+      }
+      if (n.elementKind === "outdoor" && n.prim.t === "text") {
+        const el = groundById.get(n.elementId);
+        if (!el) continue;
+        // `outdoor.render` draws the name first, then the area figure, and only for a labelled surface.
+        const isName = !groundNamed.has(el);
+        groundNamed.add(el);
+        groundTexts.push({ el, prim: n.prim, text: textBox(n.prim), isName });
+        continue;
+      }
       if (n.elementKind === "room" && n.prim.t === "text") {
         const room = roomById.get(n.elementId);
         if (!room) continue;
@@ -327,7 +393,13 @@ export const annotationOverlap: LintRule = {
       return room && host ? [{ ...l, ledRoom: room, host }] : [];
     });
     const floorOf = (room: RRoom): RRoom => leaders.find((l) => l.ledRoom === room)?.host ?? room;
-    const pairs = (numbers.length + labels.length) * (syms.length + leaders.length) + numbers.length * labels.length;
+    const markList = [...marks.values()];
+    let markParts = groundTexts.length;
+    for (const m of markList) markParts += m.strokes.length + m.names.length;
+    const pairs =
+      (numbers.length + labels.length) * (syms.length + leaders.length) +
+      numbers.length * labels.length +
+      numbers.length * markParts;
     if (pairs > MAX_ANNOTATION_WORK) {
       ctx.skip("annotation-budget");
       return [];
@@ -475,7 +547,8 @@ export const annotationOverlap: LintRule = {
         if (f.outside) mark(e, "floor-edge", f.l);
       }
 
-    // A `dims auto` number over a symbol or a room's label: one warning per number.
+    // A `dims auto` number over a symbol, a room's label, a section mark or a ground surface's
+    // label: one warning per number.
     const perNumber: {
       dm: RDim;
       value: string;
@@ -486,6 +559,10 @@ export const annotationOverlap: LintRule = {
       over: typeof labels;
       /** The rooms whose leader it crosses (card AL3b). */
       leaders: RRoom[];
+      /** The section marks it is printed over: a stroke crosses it, or it is over the name (SR7.71). */
+      marks: RSection[];
+      /** The ground surfaces' texts it is printed over (SR7.71). */
+      ground: GroundText[];
     }[] = [];
     for (const nb of numbers) {
       const hits: ResolvedElement[] = [];
@@ -499,7 +576,15 @@ export const annotationOverlap: LintRule = {
       }
       for (const l of labels) if (over(nb.text, [l.text.rect], l.text.box)) onLabels.push(l);
       const onLeaders = leaders.filter((ld) => segmentEntersRing(ld.a, ld.b, nb.text.rect)).map((ld) => ld.ledRoom);
-      if (hits.length + onLabels.length + onLeaders.length > 0)
+      const onMarks = markList
+        .filter(
+          (m) =>
+            m.strokes.some((st) => segmentEntersRing(st.a, st.b, nb.text.rect)) ||
+            m.names.some((t) => over(nb.text, [t.rect], t.box)),
+        )
+        .map((m) => m.el);
+      const onGround = groundTexts.filter((g) => over(nb.text, [g.text.rect], g.text.box));
+      if (hits.length + onLabels.length + onLeaders.length + onMarks.length + onGround.length > 0)
         perNumber.push({
           dm: nb.dm,
           value: wording.plain(nb.prim.value),
@@ -509,6 +594,8 @@ export const annotationOverlap: LintRule = {
           furnitureLabels: onTexts,
           over: onLabels,
           leaders: onLeaders,
+          marks: onMarks,
+          ground: onGround,
         });
     }
     if (spent) {
@@ -603,11 +690,19 @@ export const annotationOverlap: LintRule = {
           ? `the name "${l.prim.value}"`
           : `the area figure (${plainArea(l.prim.value)}) of ${ctx.nameOf(l.room)}`,
       );
-      const mixed = where !== "" && nb.over.some((l) => l.room !== floor);
+      // A section mark or a ground surface's text is in no room: "in" goes right after the pieces.
+      const mixed = where !== "" && (nb.over.some((l) => l.room !== floor) || nb.marks.length + nb.ground.length > 0);
       const leaderWords = nb.leaders.map((r) => `the leader of ${ctx.nameOf(r)}`);
+      // SR7.71: a section mark by the name it prints; a ground surface's text by its kind.
+      const markWords = nb.marks.map((m) => `the mark of section ${m.name}`);
+      const groundWords = nb.ground.map((g) =>
+        g.isName
+          ? `the name "${g.prim.value}" of the ${g.el.surface}`
+          : `the area figure (${plainArea(g.prim.value)}) of ${groundWord(g.el)}`,
+      );
       const things = mixed
-        ? listOf([`${listOf(pieces)}${where}`, ...labelWords, ...leaderWords])
-        : listOf([...pieces, ...labelWords, ...leaderWords]);
+        ? listOf([`${listOf(pieces)}${where}`, ...labelWords, ...leaderWords, ...markWords, ...groundWords])
+        : listOf([...pieces, ...labelWords, ...leaderWords, ...markWords, ...groundWords]);
       const tail = mixed ? "" : where;
       const pinnedLabel = nb.over.find((l) => l.room.labelAt !== undefined);
       const subject = {
@@ -616,11 +711,25 @@ export const annotationOverlap: LintRule = {
         diameter: `The diameter call-out ${nb.value} that ${setting} draws across the circle`,
         chain: `The figure ${nb.value} of a ${setting} chain`,
       }[kind];
-      const move = pinnedLabel
+      const labelled = nb.over[0]?.room ?? nb.leaders[0];
+      const firstMove = pinnedLabel
         ? `Move the \`label "${pinnedLabel.room.label}" at (x,y)\` point of ${roomRef(ctx, pinnedLabel.room)} clear of it`
         : nb.hits.length > 0
           ? `Move ${listOf(nb.hits.map(symbolWithId))} clear of it`
-          : `Give the label of ${roomRef(ctx, nb.over[0]?.room ?? nb.leaders[0]!)} a clear point with \`label "…" at (x,y)\``;
+          : labelled !== undefined
+            ? `Give the label of ${roomRef(ctx, labelled)} a clear point with \`label "…" at (x,y)\``
+            : undefined;
+      // SR7.71: a section mark's ends are the author's to place, a ground label's place the placer's.
+      const markMoves = nb.marks.map(
+        (m) => `lengthen section ${m.name} so that its ends, where its strokes and name are drawn, stand clear of it`,
+      );
+      const grounds = [...new Set(nb.ground.map((g) => g.el))];
+      const groundMoves = grounds.map(
+        (g) =>
+          `give ${groundWord(g)} clear ground beside the chain for its label (the label placer moves it there when it can) or shorten that label`,
+      );
+      const moves = [...(firstMove !== undefined ? [firstMove] : []), ...markMoves, ...groundMoves];
+      const move = moves.length > 0 ? `${moves[0]![0]!.toUpperCase()}${listOf(moves).slice(1)}` : "";
       const why = {
         thickness:
           "`dims auto all` letters each wall thickness once, on the longest straight wall of that thickness, at a run no crossing wall, opening, piece of furniture or stair stands on; this wall has no such run.",
@@ -628,7 +737,8 @@ export const annotationOverlap: LintRule = {
         diameter: "The `φ` call-out is lettered at the circle's centre.",
         chain: "A chain number sits outside the building's outer faces.",
       }[kind];
-      const anchor = pinnedLabel?.room ?? nb.hits[0] ?? nb.over[0]?.room ?? nb.leaders[0]!;
+      const anchor =
+        pinnedLabel?.room ?? nb.hits[0] ?? nb.over[0]?.room ?? nb.leaders[0] ?? nb.marks[0] ?? nb.ground[0]!.el;
       const figure: OverprintItemJson & { text: string } = {
         kind: FIGURE_KIND[kind],
         ...(floor ? { room: floor.id } : {}),
@@ -653,6 +763,17 @@ export const annotationOverlap: LintRule = {
           }),
         ),
         ...nb.leaders.map((r): OverprintItemJson => ({ kind: "leader", room: r.id })),
+        // A mark by its name, the id `describe()` lists it by (its element id is an auto-id).
+        ...nb.marks.map((m): OverprintItemJson => ({ kind: "section-mark", id: m.name })),
+        // One entry per ground surface whose label it covers, with the texts of that label it covers.
+        ...grounds.map(
+          (g): OverprintItemJson => ({
+            kind: "outdoor-label",
+            id: g.id,
+            text: g.label!,
+            parts: LABEL_PARTS.filter((p) => nb.ground.some((t) => t.el === g && t.isName === (p === "name"))),
+          }),
+        ),
       ];
       const warning: Diagnostic = {
         severity: "warning",
@@ -710,9 +831,8 @@ export const titleOverflow: LintRule = {
     const overflowing = new Set<string>();
     if (title)
       for (const row of titleRows({ ...title }, undefined)) {
-        const width = textWidth(row.v, fs);
-        if (!(width > room)) continue;
-        const outside = width > w - pad;
+        if (titleValueFits(row.v)) continue;
+        const outside = textWidth(row.v, fs) > w - pad;
         overflowing.add(row.k);
         out.push({
           severity: "warning",
@@ -731,7 +851,7 @@ export const titleOverflow: LintRule = {
     titleRows(title, scale, stamp, sheetText(block.entries)).forEach((row, i) => {
       const caption = english[i]!.k;
       if (row.k === caption || overflowing.has(caption)) return;
-      if (!(inkWidth(row.k, fs * 0.8) + inkWidth(row.v, fs) > room)) return;
+      if (titleRowFits(row.k, row.v)) return;
       out.push({
         severity: "warning",
         code: "W_TITLE_OVERFLOW",
@@ -866,6 +986,13 @@ function symbolWord(el: ResolvedElement): string {
 /** A symbol with the id an agent edits it by, for a hint: the bed, then its id in backticks. */
 const symbolWithId = (el: ResolvedElement): string =>
   idAuthored(el) ? `${symbolWord(el)} (\`${el.id}\`)` : symbolWord(el);
+
+/**
+ * A ground surface for a hint (SR7.71): the deck "Terrace", by its kind and the label it prints.
+ * No id: resolve marks an authored id only on rooms, pieces, doors and windows ({@link idAuthored}),
+ * and an assigned one is no handle to edit by.
+ */
+const groundWord = (g: ROutdoor): string => `the ${g.surface} "${g.label}"`;
 
 /**
  * Did the author write this element's `id=`? Only then is the id quoted in a hint: an assigned

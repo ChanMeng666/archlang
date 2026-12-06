@@ -26,7 +26,8 @@
  * wrong units: a new renderer attribute must be classified here first.
  *
  * Plain JavaScript, so `gen-static.mjs` (Node, no build step) and the vitest suite
- * (`test/playground-examples-rows.test.ts`) import the same function.
+ * (`test/playground-examples-rows.test.ts`) import the same functions: `leanThumb`, and
+ * `planThumb`, which compiles the plan with `THUMB_OPTIONS` and cuts it down.
  */
 
 /** Millimetres per thumbnail unit. */
@@ -463,6 +464,56 @@ export function leanThumb(svg) {
   }
   out.push("</svg>");
   return out.join("\n");
+}
+
+/** The pixel width every thumbnail is compiled at. See `planThumb`. */
+export const THUMB_W = 480;
+
+/**
+ * The compile options of every thumbnail: a fixed pixel width, and the plan's drawing alone.
+ *
+ * `drawingOnly` (showcase-redesign card SR6.3, as the home page's cards since card SR4c and the 3D
+ * assets' plan PNG since card SR2b): a plan on `paper` would otherwise come back as its whole
+ * sheet, and `leanThumb` drops the sheet's furniture but keeps its viewBox, so the card showed the
+ * plan as a small patch in a sheet-sized blank. With `drawingOnly` the viewBox is the drawing's
+ * own box (dimensions and north arrow included), so the plan fills the card. A plan with no
+ * `paper` only loses the margin its title and legends took. `drawingOnly` is a drawing option:
+ * `describe()` and `lint()` never see it.
+ */
+export const THUMB_OPTIONS = Object.freeze({ width: THUMB_W, drawingOnly: true });
+
+/**
+ * A card-sized thumbnail of a plan, for the playground's plan gallery and its `/examples/` index
+ * (`gen-static.mjs` writes it to `/examples/thumbs/<name>.svg`).
+ *
+ * TWO things make this a derivation rather than a resize. First, `compile(src, {width})`
+ * makes the COMPILER write the root `width`/`height` from its own viewBox, and that also
+ * overrides the millimetre paper size a `paper` plan would otherwise emit — so a sheet
+ * plan and a bare plan come back in the same units. Second, `leanThumb` (above)
+ * parses that drawing and keeps whole CAD layers by the ids the renderer wrote: walls,
+ * doors, windows, room fills, stairs and lifts (ruling MP-D5). Dimensions, labels, furniture and the
+ * sheet chrome are sub-pixel fuzz at card size and were 90% of the bytes.
+ *
+ * @param {(source: string, opts: object) => { errors: unknown[], svg: string }} compile  the core's
+ *   `compile`, with the caller's World bound in
+ * @param {string} source
+ * @returns {{ svg: string, w: number, h: number }}
+ */
+export function planThumb(compile, source) {
+  const result = compile(source, { ...THUMB_OPTIONS });
+  if (result.errors.length > 0 || !result.svg) throw new Error("no drawing at thumbnail width");
+
+  const svg = leanThumb(result.svg);
+  if (Buffer.byteLength(svg) > THUMB_MAX_BYTES) {
+    throw new Error(`the thumbnail is ${Buffer.byteLength(svg)} bytes, over the ${THUMB_MAX_BYTES}-byte budget`);
+  }
+
+  // The card's intrinsic size comes off the root tag the compiler JUST wrote, so the
+  // aspect ratio can never disagree with the file. HTML's width/height content
+  // attributes parse as integers anyway, hence the rounding.
+  const box = /^<svg[^>]*\swidth="([\d.]+)"\s+height="([\d.]+)"/.exec(svg);
+  if (!box) throw new Error(`no px width/height on the thumbnail root — did compile() stop honouring opts.width?`);
+  return { svg, w: Math.round(Number(box[1])), h: Math.round(Number(box[2])) };
 }
 
 function classId(i) {

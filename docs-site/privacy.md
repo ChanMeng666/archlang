@@ -26,7 +26,7 @@ The playground also counts a few things it is used for, to learn which errors pe
 hit. Each count goes to `playground.archlang.uk` and holds only an event from a fixed list: a
 compile (whether it had an error, and the catalogued diagnostic codes it raised, such as
 `E_PARSE` or `W_DOOR_CLEARANCE`), an export (its format: SVG, PNG, PDF, DXF, TXT, GLB, or a copied
-SVG or PNG), opening the 3D view, making a link (short, full or embed), applying a fix (its code),
+SVG or PNG), opening the 3D preview, making a link (short, full or embed), applying a fix (its code),
 with the day. A compile is counted only once you stop typing, and the same result at most once in
 ten seconds. A count carries no plan text, label, room or element id, cookie or account. The
 sender's IP address is used transiently as a rate-limit key and not stored by us. Cloudflare

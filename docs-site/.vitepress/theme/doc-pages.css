@@ -96,9 +96,9 @@
 }
 
 /* Showcase plates (/showcase). Those pages carry rendered PNGs of whole plans
-   rather than live <ArchLive> widgets — the sources are 12-17 KB and live in a
-   separate repository, so the drawing is a picture and the permalink beside it is
-   the live experience. Present each one as an issued SHEET: paper ground, hairline
+   rather than live <ArchLive> widgets — the sources live in a separate repository
+   (synced by `npm run sync:showcase`), so the drawing is a picture and the permalink
+   beside it is the live experience. Present each one as an issued SHEET: paper ground, hairline
    border, the same squared 3px drafting corner the code fences use.
 
    Keyed on the src prefix rather than a wrapper class so the page stays plain
@@ -201,11 +201,15 @@
 }
 
 /* Lang label as a sheet TAB: a small raised tab, caps micro-label
-   ("ARCH" / "TS"). VitePress fades it out on hover to reveal the copy button. */
+   ("ARCH" / "TS"). VitePress fades it out on hover to reveal the copy button.
+   The tab lives in the fence's top padding, never over the code: the `pre` above the first
+   line is 20px tall, so the tab is 2 + 14 + 3 + 1 (border) = 20px, a fixed line-height rather
+   than the inherited 24px that made it 32px tall and laid it over the end of a long first line. */
 .vp-doc div[class*="language-"] > span.lang {
   top: 0;
   right: 0;
-  padding: 3px 10px 4px;
+  padding: 2px 10px 3px;
+  line-height: 14px;
   font-family: var(--font-display);
   font-variation-settings: "wdth" 85;
   font-weight: 600;
@@ -218,6 +222,12 @@
   border-bottom: 1px solid var(--src-border);
   border-radius: 0 3px 0 3px;
   opacity: 1;
+}
+
+/* An untagged fence (and an indented block, which renders as one) has no language, yet VitePress
+   still emits an empty `span.lang`, which the tab above would draw as a blank box. */
+.vp-doc div[class*="language-"] > span.lang:empty {
+  display: none;
 }
 
 .vp-doc div[class*="language-"] > button.copy {
@@ -679,16 +689,10 @@
 
 /* ── The feature sheets on /examples (SheetGrid.vue) ─────────────────────────
    The component was drawn for the full-bleed home page; on a doc page it sits in the
-   content column, so it drops its own gutter and takes two sheets a row, not three.
-   0,3,0 beats the component's scoped 0,2,0 on specificity, not on load order. */
+   content column, so it drops its own gutter. How many sheets a row is the component's own
+   call, from the width of that column (a container query); a two-column override here split
+   each band of three into 2 + 1. 0,3,0 beats the component's scoped 0,2,0 on specificity,
+   not on load order. */
 .VPDoc .vp-doc .sheets__inner {
   padding-inline: 0;
-}
-.VPDoc .vp-doc .sheets__row--3 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-@media (max-width: 560px) {
-  .VPDoc .vp-doc .sheets__row--3 {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }

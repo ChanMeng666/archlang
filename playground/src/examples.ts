@@ -74,16 +74,22 @@ import materials from "../../examples/materials.arch?raw";
 // ───────────────────────────────────────────────────────────────────────────────
 const EXAMPLE_ROWS = [
   [
-    "laneway-house",
-    "Laneway House",
-    "Start here",
-    "A 49 m² one-bedroom cottage where nothing is positioned by hand: every opening and fixture resolves against a wall or a room.",
+    "riverside-house",
+    "Riverside House (2 levels)",
+    "Showcase",
+    "A two-storey family house on a riverside lot with a double-height living room, a turning stair with winders and a pool terrace.",
   ],
   [
     "first-room",
     "First Room",
     "Start here",
     "Your first plan: one furnished bedroom whose walls are derived from the room, short enough to read top to bottom.",
+  ],
+  [
+    "laneway-house",
+    "Laneway House",
+    "Start here",
+    "A 49 m² one-bedroom cottage where nothing is positioned by hand: every opening and fixture resolves against a wall or a room.",
   ],
   [
     "one-room",
@@ -110,16 +116,10 @@ const EXAMPLE_ROWS = [
     "The canonical example: a compact studio flat. No warning under the default lint rules; the bath opens off the hall, not through the bedroom.",
   ],
   [
-    "riverside-house",
-    "Riverside House (2 levels)",
-    "Showcase",
-    "A two-storey family house on a riverside lot with a double-height living room, a turning stair with winders and a pool terrace.",
-  ],
-  [
     "hillside-villa",
     "Hillside Villa",
     "Showpiece",
-    "A two-storey villa with an attached garage on one A2 sheet — the whole language in a single plan.",
+    "A two-storey villa with an attached garage on one A1 sheet — the whole language in a single plan.",
   ],
   [
     "city-apartment",
@@ -246,6 +246,12 @@ const EXAMPLE_ROWS = [
     "Library Pavilion (2 levels)",
     "Public buildings",
     "A two-storey corner library round a double-height circular reading room ringed by eight columns that carry the gallery above.",
+  ],
+  [
+    "ferry-terminal",
+    "Ferry Terminal (2 levels)",
+    "Public buildings",
+    "A two-storey ferry terminal: escalators rise through the concourse to a departures hall that opens onto a timber deck over a paved quayside loggia.",
   ],
   [
     "museum",
@@ -492,6 +498,11 @@ export function exampleNameFor(src: string): string | undefined {
     if (known !== undefined && lf(known) === want) return name;
   }
   return undefined;
+}
+
+/** The picker label of the preset named `name` (its `examples/` basename), if there is one. */
+export function exampleLabelForName(name: string): string | undefined {
+  return EXAMPLE_ROWS.find(([n]) => n === name)?.[1];
 }
 
 /** The picker label of the preset whose source is exactly `src`, if `src` is an unedited preset. */

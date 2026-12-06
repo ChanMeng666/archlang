@@ -5,8 +5,28 @@
  * vitest `include` is `playground/test/ ** /*.test.ts`, which matches neither this
  * file nor the `*.spec.ts` siblings — the two suites never collide.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { type Download, expect, type Locator, type Page } from "@playwright/test";
+import { exampleFile, readExampleRows } from "../scripts/example-rows.mjs";
 import { encodeSrc } from "../src/share.js";
+
+const REPO = fileURLToPath(new URL("../../", import.meta.url));
+const FIRST_ROW = readExampleRows(REPO)[0]!;
+const FIRST_SOURCE = readFileSync(join(REPO, exampleFile(REPO, FIRST_ROW.name)), "utf8");
+
+/**
+ * The plan a first visit opens (`DEFAULT_EXAMPLE`, `EXAMPLE_ROWS`' first row), read from the table
+ * and its file, never retyped: `label` is its gallery label, `title` the `plan "…"` name its title
+ * block draws and its source starts with, `source` its file as the build reads it.
+ */
+export const DEFAULT_PLAN = {
+  name: FIRST_ROW.name,
+  label: FIRST_ROW.label,
+  title: /plan "([^"]+)"/.exec(FIRST_SOURCE)?.[1] ?? FIRST_ROW.label,
+  source: FIRST_SOURCE,
+} as const;
 
 /** A minimal, lint-clean plan: one room, one door, one window. */
 export const SIMPLE_PLAN = `plan "E2E" {

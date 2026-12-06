@@ -55,6 +55,7 @@ const T = (await import(/* @vite-ignore */ THREE_D)) as {
     download: string;
   };
   threeDAssets: (repo: string) => Asset[];
+  pageOrder: (assets: Asset[]) => Asset[];
 };
 
 const read = (p: string): string => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
@@ -115,6 +116,21 @@ describe("the plans come from the 3D manifest", () => {
     expect(assets.map((a) => a.name)).toContain(T.HOME_3D_PLAN);
   });
 
+  it("the /3d page lists every plan once: the home band's, the showcase set, then the examples (card SR4)", () => {
+    const ordered = T.pageOrder(assets);
+    expect([...ordered.map((a) => a.name)].sort()).toEqual([...assets.map((a) => a.name)].sort());
+    expect(ordered[0]!.name).toBe(T.HOME_3D_PLAN);
+    const showcase = (a: Asset) => a.source.startsWith("examples/showcase/");
+    const firstExample = ordered.findIndex((a) => !showcase(a));
+    expect(firstExample, "a plan of the showcase set and a top-level example are both listed").toBeGreaterThan(0);
+    expect(ordered.slice(firstExample).every((a) => !showcase(a))).toBe(true);
+    // Within each part, the manifest's own order.
+    const at = (a: Asset) => assets.indexOf(a);
+    for (const part of [ordered.slice(1, firstExample), ordered.slice(firstExample)]) {
+      expect(part.map(at)).toEqual([...part.map(at)].sort((x, y) => x - y));
+    }
+  });
+
   it("a GLB the manifest does not record as validator-clean is a build error (so the page's claim holds)", () => {
     expect(page).toContain("Khronos glTF Validator with 0 errors and 0 warnings");
     const dir = mkdtempSync(join(tmpdir(), "docs-3d-"));
@@ -138,11 +154,30 @@ describe("the plans come from the 3D manifest", () => {
     expect(read("docs-site/sync-docs.mjs")).toMatch(/threeDAssets\(repo\)/);
   });
 
+  it("/3d pictures each plan as its drawing alone, never its sheet (card SR6.3)", () => {
+    // The component reads the route sync-docs wrote (ASSETS_3D's `drawing`), never the sheet's.
+    const plans = read(`${THEME}/ThreeDPlans.vue`);
+    const img = /<div class="plans3d__frame">\s*<img ([^>]*)\/>/.exec(plans)?.[1] ?? "";
+    expect(img, "ThreeDPlans.vue's plan <img>").toContain('alt="`The plan:');
+    expect(img).toMatch(/:src="a\.drawing"/);
+    expect(plans, "the plan's sheet is not its picture").not.toMatch(/src="`\/examples\/\$\{a\.name\}\.svg`"/);
+    // sync-docs sets `drawing` from `drawingOf`, which compiles the drawing alone.
+    const sync = read("docs-site/sync-docs.mjs");
+    expect(sync).toMatch(/const plans = assets3d\.map\(\(a\) => \(\{ \.\.\.a, drawing: drawingOf\(a\.name\) \}\)\);/);
+    expect(sync).toMatch(/export const ASSETS_3D = \$\{JSON\.stringify\(plans, null, 2\)\}/);
+    const writer = sync.slice(sync.indexOf("const drawingOf = (name) => {"));
+    const body = writer.slice(0, writer.indexOf("\n};\n"));
+    expect(body).toContain("compile(sources[name], { noCache: true, drawingOnly: true })");
+    // A drawing that does not compile fails the build rather than writing an empty picture.
+    expect(body).toMatch(/homeFailures\.push\(/);
+  });
+
   it("the 3D flag is the playground's own (card X5), and a link built with it opens the 3D preview", async () => {
     expect(T.VIEW3D_PARAM).toBe(VIEW3D_FLAG);
     // The links the band and /3d carry: the plan's `#z=` token, then the flag. The playground's
     // own readers see the 3D flag and the same plan, and not edit mode.
-    const source = read(`examples/${T.HOME_3D_PLAN}.arch`);
+    // The band's plan is a showcase plan since card SR4: read the file its manifest entry names.
+    const source = read(assets.find((a) => a.name === T.HOME_3D_PLAN)!.source);
     const hash = `#z=${encodePlanHash(source)}&${T.VIEW3D_PARAM}`;
     expect(has3dFlag(hash)).toBe(true);
     expect(hasEditFlag(hash)).toBe(false);

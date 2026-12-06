@@ -72,7 +72,9 @@ at it. Its cards follow the same rules as entries here: stable ids, deleted when
 
 ## Wave 3 — hygiene, freshness, and the missing example
 
-### 3.1 · Nightly is red — and NOT for the reason this entry said (issue #66) — `todo`
+### 3.1 · Nightly is red — secret-scan false positives (issue #66; again since 2026-11-30) — `todo`
+
+**Red again since 2026-11-30, the same class of false positive (recorded 2026-12-05).** Every nightly from 2026-11-30 (runs 46422340140 … 47262014192) fails only on `Secret scan (gitleaks)`; every `Test …` job is green, so `.claude/commands/release-check.md` does not count it, and 1.71.0 shipped over it. The findings are the `generic-api-key` rule matching digest pins (hex SHA-256 values) in test files, e.g. `test/import-module-lets.test.ts` (`["eval/goldens/accessible-bath.arch", "…"]`, commit 6095eab4), with more fingerprints already skipped from `test/byte-identity-baseline.ts`, `test/while-byte-identity-baseline.ts`, `test/room-arc-edges.test.ts` and others. No credential leaked. Every new digest pin can trip it again, so allowlisting by fingerprint one at a time does not keep up: fix it with a gitleaks allowlist that matches only the digest-pin shape in `test/**` (a 64-hex value in a pin table), verified by a planted real-looking key in a test file still being caught. Never switch the `generic-api-key` rule off. Card SR-side pointer: `docs/plans/showcase-redesign/handoff.md` §3.6.
 
 **Corrected 2026-09-04 by reading the job list, and the entry was wrong twice over.**
 
@@ -1248,8 +1250,9 @@ is:
 - rooms inside a component instance (a plan body can name them, `in u1.bed`, but the stage writes
   nothing for one; a single-storey plan's bytes and a storey's must agree if that changes);
 - rooms over `MAX_ROOM_AREA_M2`;
-- a room that already holds any furniture (fill-only: it is never topped up);
-- relational rooms with no fixed `at`.
+- a room that already holds any furniture (fill-only: it is never topped up).
+
+A relational room (`right-of a …`) is furnished like an absolute one since SR4b.1.
 
 A kitchen run additionally needs a wall with an `id=` of its own for `against wall` to name;
 without one the required piece has no position and the use is left out.
@@ -2616,17 +2619,7 @@ been there since 2026-08-26 (CV13), so RM1.1b's auditors must not record it so. 
 (4) fixed with a test (a drawing change for (4): byte identity per RM-D56); (2), (3), (5) a fix or
 a stated limit; (6) the RM1.1b audit brief says it.
 
-### SR.8 · `check:quick` stops on an excluded generated file (#981) — `todo`
-
-When the changed files are only biome-excluded ones (`src/context-size.ts`), `check:quick` runs
-`biome (1 files)`, biome says "No files were processed in the specified paths", and the gate stops
-before tsc, drift and vitest. Same class as RM0.11 (2) (a lockfile-only change). The fix: hand
-biome only paths its config does not exclude, skip it when none are left, and quote the path
-arguments. **Gate:** a test of the selection; a change touching only that file runs the later
-steps. Seen again on a lockfile-only branch (#1148). Measured there with biome 2.6.4: biome skips
-`package-lock.json` on its own (neither `biome.jsonc` nor `.gitignore` names it), so a selection
-built from the config's excludes still hands it over; `--no-errors-on-unmatched` alone makes biome
-exit 0 on it, `--files-ignore-unknown=true` alone does not.
+- SR.8 · `check:quick` stops on an excluded generated file (#981) — done by #1154 → archived (lab)
 
 ### SR.9 · TR12 leftovers (#985) — `todo`
 
@@ -3055,6 +3048,76 @@ class is the preview's fade-in (`playground/src/preview.ts`, added on render and
 class mid-animation. Not a drawing difference.
 **Done when:** the comparison ignores the fade-in class (strip it, or wait for `animationend`) and
 still fails on any difference in the drawing itself (a red case with one changed drawing attribute).
+
+## Found while landing the PRs of 2026-12-04/05 UTC (#1146–#1164)
+
+### SR.48 · Playground E2E "in view mode the one storey switcher … drives both views" is flaky — `todo`
+
+`playground/e2e/preview3d.spec.ts:286` failed on the try and the retry in three runs on 2026-12-04; six
+failed tries, five of them at `:305`:
+- run 47340936624 (fix/nightly-1099): `:305` on both tries, `toHaveAttribute("data-view", "L2")` after
+  the level-2 click in the 3D view;
+- run 47344622382, attempt 1 (same branch): the first try at `:288`, the first `waitForPlan`
+  (`html[data-booting]` still there after 15 s, `playground/e2e/fixtures.ts:87`), the retry at `:305`
+  (`gh run view --log-failed --attempt 1`; attempt 2 was cancelled);
+- run 47316807218 (feat/sr7.34-legend-essentials, red for another reason too): `:305` on both tries.
+
+On fix/nightly-1099 it passed on the next head, a lockfile and allowlist change that cannot reach it.
+It recurred on `main`'s push run 47472189240 (`6a16ecf7`, the #1164 merge), `:305` on both tries
+(`data-view` still `"all"`), while #1164's own PR run had passed the same job.
+Mostly one symptom, sometimes two, so read the traces before choosing a fix (`playwright-report-chromium-1` artifacts of
+those runs, while they last). Leads, unverified: on a plain visit the first compile waits for the
+browser's idle time (card MP5), which a loaded runner can starve past the 15 s; and unlike its
+neighbours (the PG5b cases use `reducedMotion: "reduce"`) this case opens the 3D view with the
+first-open animation playing when it clicks the storey.
+**Done when:** the cause is named from a trace, the fix is not a raised timeout, and the case passes
+`--repeat-each=20` on CI.
+
+### SR.49 · Playground E2E engines: two WebKit boot cases of `panels.spec.ts` run at their 90 s budget — `todo`
+
+`main`'s push run 47450951669 (`582821a7`, 2026-12-04 UTC) went red on the "Playground E2E engines" job, WebKit
+only: `playground/e2e/panels.spec.ts:239` ("a failed compiler load is asked for again …") failed at `:263` and
+passed on its retry; `:290` ("a second failed boot reloads the page once …") failed on both tries, each the 90 s
+test timeout waiting for `#share > summary` (`panels.spec.ts:303`). The commit was #1158's merge, which changed the
+compiler these cases load (`src/parser.ts`, `src/ir.ts`, `src/describe.ts`) and one generated line of
+`playground/src/arch-language.js`. The next push run (47452589254, `dc5ef61a`) was green. Red runs undercount
+this: `:239`'s fail-then-pass never turns a run red, and three red runs that night on `feat/sr4c-playground-cards`
+had their engines job cancelled 1–2 minutes in, with these cases in flight. On green `main` pushes they run close to the budget: `:239` 1.2–1.3 min and `:290`
+50.6 s–1.5 min (runs 47452589254, 47446415589, 47445571919, 47444276227).
+**Done when:** a trace names why WebKit spends most of the 90 s here (`:290` uses the page four times,
+`panels.spec.ts:306,314,321,328`, plus the reloaded page's boot, under `WEBKIT_SLOW` at `:217`),
+and the case either gets faster or gets a budget the trace justifies; then it passes `--repeat-each=10` on
+WebKit in CI.
+
+### SR.50 · A plan statement read before `parsePlan`'s switch escapes the setting lists — `todo`
+
+`datum level` (BW11, #1158) is read before `switch (t.value)` (`src/parser.ts`, after `atSheetText()`), and
+`PLAN_SETTING_KEYWORDS` (`src/ast.ts`) still lacks `datum`: `E_LEVEL_MIX`'s message and catalogue fix, which list
+what stays beside the `level` blocks, omit it. The guard that should have caught it, `test/levels.test.ts`
+(`[...settings, "sheet text"]`), hand-adds the contextual starts instead of deriving them; BW20's new guard
+(`test/setting-repeated.test.ts`, `[...words, "sheet", "datum"]`, on #1164, not yet on `main`) has `datum` but
+repeats the hand-added pattern. No behaviour is wrong today (`datum level` inside a `level` is its own `E_PARSE`).
+After #1164 merges. **Done when:** `datum` is in `PLAN_SETTING_KEYWORDS` (what moves: generated
+`src/error-catalog-fixes.ts`, `docs/error-codes.md` and `llms-full.txt`, and the hand-written list in
+`docs/language-reference.md` that `test/levels.test.ts` checks); and the parser's pre-switch reads are driven
+by one table (start word plus display name) that both guards read, or a planted pre-switch read is shown to
+turn both guards red.
+
+### SR.51 · `compat-check` flags a literal or tagged union gaining or losing `| undefined` as a break — `todo`
+
+Reproduced in review of #1165 with the unmodified `scripts/compat-check.mjs` (`typeSurface` +
+`compareTypeSurfaces`) on two small `.d.ts` files: an input `mode: "a" | "b"` becoming `"a" | "b" | undefined`
+(and a member `street: "N" | "S"` likewise) is reported as a "narrowed input type"; `number` or
+`string | number` gaining `| undefined` is not. A tagged union of objects does the same (`{ type: "sq"; n: number }
+| { type: "circ" }` as an input gaining `| undefined`). Cause: `enumDiff` and `variantDiff` both build
+`rest … || "never"` and feed `compatible("never", "undefined", "input")`, and `subsumes` does not treat `never` as
+contained in every type, so all-literal (enum-like) unions and tagged unions of objects take the path; a plain
+union such as `string | number` does not. The mirror case, an output literal union losing
+`| undefined` reported as a "widened output type", has the same cause. First reported by the BW19 executor,
+whose one-line probe (`if (sub === "never") return true;` in `subsumes`) cleared it. **Done when:** a test in
+`test/release-compat.test.ts` reproduces the false positives (a literal union and a tagged union gaining
+`| undefined` as input, and the output mirror) and the fix turns them green, with cases proving
+the two real breaks (an input losing `undefined`, an output gaining it) are still flagged.
 
 ## Test-programme findings (promo-credit programme, 2026-11-16)
 

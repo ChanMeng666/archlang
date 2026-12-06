@@ -300,9 +300,12 @@ test.describe("3D preview tab follows the editor", () => {
     expect(on3d.y).toBe(onPlan.y);
     const sw = (await page.locator(".stage-switch").boundingBox())!;
     expect(on3d.y, "just under the switch").toBeGreaterThanOrEqual(sw.y + sw.height);
-    // L2 from the 3D view: storey 2 alone there…
+    // L2 from the 3D view: storey 2 alone there… The 3D view is rebuilt for the storey after a
+    // compile, which on CI's software GL took just over the default 5 s once the default plan became
+    // an A3 sheet (card SR4c: the facts already read "level 2" as the wait ran out), so this waits
+    // as long as the other 3D waits here (`waitFor3d`, 15 s).
     await storeys.getByRole("button", { name: /^level 2/ }).click();
-    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L2");
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L2", { timeout: 15_000 });
     // …and the drawing followed it: back on Plan, storey 2 is pressed and drawn.
     await page.locator("#viewPlan").click();
     await expect(storeys.locator('button[aria-pressed="true"]')).toHaveText("L2");
@@ -311,7 +314,7 @@ test.describe("3D preview tab follows the editor", () => {
     // L3 from the drawing: the 3D view follows when it comes back.
     await storeys.getByRole("button", { name: /^level 3/ }).click();
     await open3d(page);
-    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L3");
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L3", { timeout: 15_000 });
   });
 
   // Card PG5b: with the package's cut-away gone, the page's switcher brings the whole building back.
@@ -1413,7 +1416,7 @@ test.describe("the 3D stage (card PG1)", () => {
     await lose();
     await expect(lost).toBeVisible();
     // A mouse here (the touch words are the touch-screen spec's): it says what to do, and is a button.
-    await expect(lost).toHaveText("3D view paused. Click to draw it again.");
+    await expect(lost).toHaveText("3D preview paused. Click to draw it again.");
     await expect(lost).toHaveRole("button");
     await paintOver();
     const flat = await current(page);

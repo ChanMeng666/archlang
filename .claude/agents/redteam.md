@@ -1,7 +1,7 @@
 ---
 name: redteam
 description: Read-only adversarial reviewer for ArchLang branches and PRs. Checks the diff against its task card, REVIEW.md, the iron laws and the byte-identity evidence; reports findings, never edits.
-model: fable
+model: opus
 effort: high
 tools: Read, Grep, Glob, Bash
 disallowedTools: Write, Edit, NotebookEdit

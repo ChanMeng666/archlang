@@ -113,6 +113,11 @@
 - `gen:doors` writes the "Try it" blocks from `site-shared/doors.json` into `README.md`,
   `packages/mcp/README.md`, `editors/vscode/README.md` and `llms.txt` (in `gen:all` and the drift
   gate). Edit the JSON, never a block.
+- `sync:showcase` reads a checkout of the archlang-showcase repository (`ARCHLANG_SHOWCASE_DIR`,
+  default the sibling `../archlang-showcase`) into `docs/showcase.json` and the pictures in
+  `docs-site/public/showcase/`, then renders `docs/showcase.md`. CI has no checkout, so only the
+  render (`gen:showcase`) is in `gen:all` and the drift gate; `test/showcase-sync.test.ts` holds the
+  pictures and links to the manifest's digests. Re-run it after a showcase plan changes.
 - `gen:font-cjk` needs Python + fonttools + network and sits outside the drift gate.
 - `gen:3d-assets` (`packages/archlang-3d/scripts/gen-3d-assets.ts`) writes the 3D preview's posters,
   replay MP4s, GLBs and `manifest.json` into `docs-site/public/3d/`. It needs Chromium and ffmpeg
@@ -270,7 +275,7 @@ and cannot board a train.
    `REVIEW.md`, not the author's conclusion; two rounds at most. **High** (the review policy itself,
    workflows, root `package.json`, `vitest.config.ts`, `scripts/check-*`, the merge and CI-proof
    scripts (`scripts/ci-proven.mjs`, `merge-train.mjs`, `sync-main.mjs`, `gate-select.mjs`,
-   `nearest-tests.mjs`, `workspaces.mjs`) and `test/sequencer.ts`, baselines,
+   `nearest-tests.mjs`, `workspaces.mjs`, `biome-steps.mjs`) and `test/sequencer.ts`, baselines,
    `.gitleaksignore`, `.claude/settings.json` and hooks, owner rules, frozen artifacts, manifests,
    deploy config): also one fresh-context review, and the coordinator's own judgement that the diff is
    safe (the owner's standing approval: "判断是否能够合并，如果能，那就自动合并"). An executor

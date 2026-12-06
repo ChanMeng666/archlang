@@ -71,6 +71,7 @@ import type {
   PlanJson,
 } from "./types.js";
 import { num, q } from "./source-tokens.js";
+import { siteBlock } from "../site-block.js";
 
 /** The pair clauses of a `walls from rooms` statement, as Plan JSON (absent when none). */
 function pairsJson(stmt: RWallsFromRooms): Pick<WallsFromRoomsJson, "open" | "between"> {
@@ -408,6 +409,9 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
     ...(ir.sheet ? { paper: paperJson(ir.sheet) } : {}),
     ...(northIsDefault(ir.north) ? {} : { north: ir.north }),
     // Emitted only when declared, so every payload a pre-site plan produced is unchanged.
+    // A `site` with no `street` (RM-D144) is `siteWithoutStreet`, left out: version 1's `site`
+    // requires `street` (the schema is kept), and what the block holds is reported in `dropped`
+    // (`site boundary`, `site ground`, `site hemisphere`), never lost silently.
     ...(ir.site ? { site: { street: ir.site.street, hemisphere: ir.site.hemisphere } } : {}),
     // Same rule as `site`: emitted only when declared, so a plan that never asked for
     // automatic dimensioning produces exactly the payload it always did.
@@ -484,6 +488,9 @@ export type PlanJsonDroppedClause =
   | "level"
   | "axes"
   | "site boundary"
+  | "site ground"
+  | "site hemisphere"
+  | "datum"
   | "schedule rooms"
   | "schedule openings"
   | "legend"
@@ -606,6 +613,14 @@ function droppedFromPlan(ir: ResolvedPlan): PlanJsonDropped[] {
   const rows: PlanJsonDropped[] = [];
   if (ir.axes && ir.axes.length > 0) rows.push({ clause: "axes", count: ir.axes.length });
   if (ir.siteBoundary) rows.push({ clause: "site boundary", count: 1 });
+  // The site's constant ground level (BW11): the document's `site` carries its street and
+  // hemisphere only.
+  const ground = siteBlock(ir)?.ground;
+  if (ground !== undefined) rows.push({ clause: "site ground", count: 1, text: `ground ${num(ground)}` });
+  // A `site` with no `street` (RM-D144) is left out of the document (version 1's `site` requires
+  // one), so a `hemisphere` it writes goes with it.
+  if (ir.siteWithoutStreet?.hemisphere !== undefined)
+    rows.push({ clause: "site hemisphere", count: 1, text: `hemisphere ${ir.siteWithoutStreet.hemisphere}` });
   if (ir.schedule)
     rows.push({
       clause: "schedule rooms",
@@ -672,7 +687,7 @@ export function planToJson(
   droppedKeeps?: number;
   dropped?: PlanJsonDropped[];
 } {
-  const { ir, diagnostics, levels } = resolvePlan(source, opts);
+  const { ir, diagnostics, levels, plan } = resolvePlan(source, opts);
   if (!ir) return { diagnostics };
   // A storey whose `place`d component derives its walls carries its components and instances
   // (PS3.9): the statement sits in the component's body, never the walls it derives (ADR 0028
@@ -702,6 +717,8 @@ export function planToJson(
     ...(levels.length === 0 && ir._ceiling?.source === "authored"
       ? [{ clause: "clear height" as const, count: 1, text: `clear ${num(ir._ceiling.clearHeight!)}` }]
       : []),
+    // The plan's `datum level <n>` (BW11): a storey's document is one storey, with no datum to name.
+    ...(plan?.datum ? [{ clause: "datum" as const, count: 1, text: `datum level ${num(plan.datum.level)}` }] : []),
     ...droppedFromPlan(ir),
   ];
   const dropped = { ...(keeps ? { droppedKeeps: keeps.length } : {}), ...(rows.length > 0 ? { dropped: rows } : {}) };

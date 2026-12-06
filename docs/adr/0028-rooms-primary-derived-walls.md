@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (plan-soundness decisions D1 and D5, `docs/plans/plan-soundness/README.md`
   §3). Proposed until the first derived form, `walls from rooms`, landed with its byte-identity
-  law (PR #223); accepted 2026-10-22, when the form's last clauses landed (card PS3.0 part C).
+  law; accepted 2026-10-22, when the form's last clauses landed.
 - **Date:** 2026-10
 - **Relates to:** [ADR 0004](0004-relational-placement-not-optimizer.md) (relational placement is
   deterministic arithmetic, not an optimizer), [ADR 0005](0005-no-invisible-architect.md) (refuse,
@@ -20,7 +20,7 @@
 
 No wall in the corpus is derived from anything: every wall is a list of typed points, because no
 other form exists (`describe().freedom` has no wall family to count; the figure "walls 100 %
-absolute" in `archlang-lab/plans/plan-soundness/evidence.md` §4 is that observation, not a measured field).
+absolute" in internal planning notes is that observation, not a measured field).
 The audits behind the plan-soundness programme found that the three most frequent defect classes in
 AI-written plans are all *writable by omission* in that style:
 
@@ -35,14 +35,14 @@ The change drills show the second half of the problem: widening one room by 500 
 where it was. Lint now reports all of this afterwards (`W_BOUNDARY_NO_WALL`, `W_ROOM_OUTSIDE_SHELL`,
 `W_OPENING_AT_JUNCTION`, landed 2026-10). Reporting is not the same as making the state unwritable.
 
-Two measured premises decide the shape of the answer (`research/2026-10-18-room-tiling.md`): in
+Two measured premises decide the shape of the answer (internal planning notes): in
 26 of 34 top-level examples the rooms' area sum equals the plan's centreline bounding-box area
 exactly, so authors already write rooms that tile the building and leave corridors as rooms; and
 236 of 246 rooms are rectangles. That measurement is an area sum, which overlaps can cancel, and it
 counts a four-vertex `room polygon` as a rectangle; the exact preconditions of §3 are re-measured
 per storey before the form ships (Acceptance).
 
-Prior art (`research/associativity.md` §4 P1, `research/prior-art.md` §1.1): Revit, ArchiCAD,
+Prior art (internal planning notes): Revit, ArchiCAD,
 Sweet Home 3D and FreeCAD treat walls as primary and derive rooms; Topologic treats cells as primary
 and walls as their shared faces; the generative work that avoids the "missing wall" class (BSP and
 hypergraph formulations) does so by construction, because a wall is the boundary between two cells.
@@ -66,8 +66,8 @@ promise covers a resolution that completes: one stopped by `E_STEP_LIMIT` report
 the diagnostics raised before the crossing in the new order (rooms before walls), and that set may
 differ from what the old walls-first pass had raised by then. Plans that
 use no new form must resolve to the same `ResolvedPlan`; the byte-identity sweep over SVG,
-`describe()`, `lint()` and `compile().diagnostics` is the gate for the resolve-order change (card
-PS3.2) and is pinned before any form lands.
+`describe()`, `lint()` and `compile().diagnostics` is the gate for the resolve-order change
+and is pinned before any form lands.
 
 ### 2. Room-edge datums
 
@@ -98,8 +98,7 @@ grid axis names already in the language. Datums are read wherever a coordinate i
   edges later; the honest extension is §8 question 4 of the plan.
   *Amended 2026-11-02:* a rectilinear polygon's `top|bottom|left|right` are the ring's run on that
   outermost line, one run or a refusal, and `right-of` reads the same run. Its centre stays refused
-  and a notch edge has no word
-  (`archlang-lab/plans/preview-and-remodel/research/2026-11-02-l-rooms-extreme-runs-and-finish.md`).
+  and a notch edge has no word.
 
 ### 3. The headline form: `walls from rooms` (D5)
 
@@ -128,7 +127,7 @@ per group (`E_WALLS_FROM_ROOMS_DUP`). It derives:
   B` clause names the pair. `open` without `width` derives a leaf-less `opening` across the **clear
   span** of the run, between the faces of the walls that meet it at each end (so it carries no nib
   and trips neither `E_OPENING_NIB` nor `W_OPENING_AT_JUNCTION`); with `width` one centred on that
-  clear span. As built (PS3.0 part C): the pair's partition is still derived, as the opening's
+  clear span. As built: the pair's partition is still derived, as the opening's
   host, and the opening voids it; at an end where several walls meet the run, the face is the
   thickest one's, so no meeting wall's body lies inside the opening (the thinner wall's pier
   beside that face is not a nib, and `W_OPENING_AT_JUNCTION` does not report it). Either is an ordinary opening (in the access graph, in `describe().openings[]`), with
@@ -137,7 +136,7 @@ per group (`E_WALLS_FROM_ROOMS_DUP`). It derives:
   jamb lines with the meeting walls' piers at the ends, which is what the plan says. A
   `door|opening between A and B` on a pair the author declared `open` is `E_WALL_BETWEEN_OPEN`:
   the run is already voided.
-  *Amended 2026-10-31 (issue #368, card H2):* where such runs meet each other, a meeting wall's
+  *Amended 2026-10-31:* where such runs meet each other, a meeting wall's
   pier is a block no statement asked for, and the drawing removes it. With every run at a point
   open the whole block goes; with one left standing that run ends flush on the point, across its
   own width, whether thicker or thinner than the open runs; two or more that stand meet as walls do.
@@ -154,10 +153,10 @@ ring on the room outline and partitions on the shared lines; nothing moves. `exa
 and `examples/two-bed.arch` already draw their rings on the room-union outline. The clause list is
 closed at these three. If a fourth is needed in practice (a party-wall category, a bearing line, a
 per-edge material), D5's reversal condition applies and the pairwise forms of §4 become the headline.
-Party walls between dwellings are the dwelling declaration's business (plan card PS2.14), not a
+Party walls between dwellings are the dwelling declaration's business, not a
 clause here.
 
-*Amended 2026-11-02 (issue #401):* `open between` takes no position. A position means something
+*Amended 2026-11-02:* `open between` takes no position. A position means something
 only on a span narrower than the clear span, where a wall stands along the rest of the line, and
 that is what `opening between <A> and <B> at <pos> width <mm>` already is: measured on one pair over
 one span the two draw and lint byte for byte alike, and `describe()` differs only in the `opening`
@@ -181,7 +180,7 @@ rooms (ADR 0005):**
 | An `open … width` wider than the run's clear span, or a run with no clear span | `E_WALL_BETWEEN_WIDTH` |
 | One pair named by two clauses (`open` and `thickness`, or either twice) | `E_WALL_BETWEEN_DUP` |
 
-*Amended 2026-11-01 (issue #363, card L1):* a rectilinear `polygon` room is now in the set: every
+*Amended 2026-11-01:* a rectilinear `polygon` room is now in the set: every
 edge horizontal or vertical, decided exactly on the snapped ring. The two `polygon` rows above now
 read "a polygon with any other edge"; a circle stays refused. Inside the sweep such a room is
 interior-disjoint rectangles of one owner, cut after snapping, and an edge with one room on both
@@ -211,8 +210,8 @@ never could (§4 still holds, for rectangles):
   the first run of a ring can be picked silently.
 
 Not in this amendment: `door|opening between`, a polygon's datums (§2), relational placement against
-it and anchored furniture in it all still refuse a polygon. Those are cards L2 to L4, and §5
-gains its several-run rule with L2. *Amended 2026-11-01 (card L2):* `door|opening between` has
+it and anchored furniture in it all still refuse a polygon. Those are separate pieces of work, and §5
+gains its several-run rule with `door|opening between`. *Amended 2026-11-01:* `door|opening between` has
 landed, and §5 says how. The clause's refusal now quotes, for each run, the `opening` that
 opens it alone, so what §5 gained is also the way out of the rule above.
 
@@ -229,19 +228,18 @@ courtyard starts the same way and runs **counter-clockwise** (first along `+y`),
 again on the `in` side and `swing in` opens into the building on both rings; a partition starts at its end with the
 smaller `y`, then the smaller `x`, so a horizontal run grows along `+x` and a vertical run along
 `+y`. `swing into <room>` and `hinge near start|end` are the recommended words on a derived wall;
-`swing in|out` means what it means on any wall of that direction (plan card PS3.8 adds
+`swing in|out` means what it means on any wall of that direction (a later change adds
 `inward|outward`).
 
 **Addressing.** Derived walls have **no author-facing id**. They are addressed by relation: an
 opening by `between A and B` or `on A.<edge>` (§5), furniture by `against <room>.<edge>` (§5a), a
-selector by `containing A.<edge>` (plan card PS3.5). Internally each derived wall carries an id no
+selector by `containing A.<edge>`. Internally each derived wall carries an id no
 identifier can spell (`A|B` with the room ids in source order, `exterior`, `exterior#2` for an inner
 ring) with `_idAuthored = false`, so the keyed internals (heights, hosting, lint, furnish) work
 unchanged and nothing can collide with an authored id; `describe()` prints that name only in
 `derived_walls[]`, in `heights.walls[]`, and as `hostWallId` of any element hosted on or backed
 onto one (an opening, a piece placed `against wall`, a roof that follows the ring), a join
-reference into the other two; never in a lint hint or fix. *Amended 2026-10-24 (card PS4.1,
-PR #239):* the list said "as the `hostWallId` of an opening hosted on one"; `describe --facts
+reference into the other two; never in a lint hint or fix. *Amended 2026-10-24:* the list said "as the `hostWallId` of an opening hosted on one"; `describe --facts
 depends` names the wall a piece or a roof backs onto the same way, so a derived wall is
 referenced by name once per element rather than expanded into its rooms in every row, and its
 rooms are listed once, in `depends.derived_walls[]`. It still never appears in `on`. A lint hint about a derived host quotes the relational
@@ -251,7 +249,7 @@ round-trip tests gain a case each); derived children are not exported as walls, 
 `suggest` never emit a derived child as an authored one. `roof overhang` counts only the outer
 ring among its candidates. An author who needs a wall by id writes it by hand. A statement inside
 a `place`d component is exported in that component's body (`components[].body.walls_from_rooms`,
-with `instances[]` for the frames; card PS3.9), still as written and still without its walls
+with `instances[]` for the frames), still as written and still without its walls
 (nested, differing-body and imported components still refuse: `E_JSON_DERIVED_IN_INSTANCE`).
 
 **Coexistence with authored walls.** An authored wall whose centreline is exactly collinear with a
@@ -275,7 +273,7 @@ shared runs come from one sort of the room edges per axis and a sweep, charged a
 steps on the evaluator meter before the sweep runs; the union outline is one sweep over the sorted
 edges. Derived children count toward the drawing budget like authored ones in `compile()`
 (`E_DRAWING_LIMIT`); `describe()` and `lint()` resolve the same children under the step meter.
-*Amended 2026-11-01 (issue #363, card L1):* a rectilinear polygon is cut into rectangles after the
+*Amended 2026-11-01:* a rectilinear polygon is cut into rectangles after the
 step above is charged for its ring and before the sweep runs, one pass over the ring per slab, and
 the sweep then counts rectangles where it counted rooms. The flat `10n` is no bound on what a comb
 can derive; the second count, of the real walls before any is allocated, is what holds it
@@ -300,7 +298,7 @@ choose. `around` resolves to the rectilinear union outline of the listed rooms w
 and connectivity rule as §3 (`E_ROOMS_NOT_TILING`). These walls carry the author's id and
 direction rule of §3, and are the forms for a plan that derives some walls and types others.
 
-*Amended 2026-10-23 (card PS3.3, PR #226):* `around` refuses **every** hole with
+*Amended 2026-10-23:* `around` refuses **every** hole with
 `E_ROOMS_NOT_TILING`, including one an `outdoor` surface or a `void` covers exactly. One wall
 is one ring, so it cannot draw a courtyard's inner ring, and a courtyard needs `walls from rooms`.
 A room listed twice overlaps itself (`E_ROOMS_OVERLAP`, on the repeated name). An `around`
@@ -320,7 +318,7 @@ remainder) is `E_OPENING_HOST_AMBIGUOUS`. `window on A.top` picks the one exteri
 that edge; none, a partition, or two bodies (a narrower room centred above a wider one) refuse the
 same way. Positions are measured along the shared run or the edge, not along the host wall.
 
-*Amended 2026-11-02 (issue #401):* on `on <room>.<edge>` several bodies no longer refuse by their
+*Amended 2026-11-02:* on `on <room>.<edge>` several bodies no longer refuse by their
 count alone. The position is measured along the whole room edge, exactly as on an edge with one
 body, so `from start` keeps the edge's smaller-coordinate end and `center` its middle, wherever the
 exterior part runs. That names one point before any wall is read, which is why this is arithmetic
@@ -351,7 +349,7 @@ span beside a derived remainder refuses wherever the position falls.
   cross the host run at exactly one point (`E_OPENING_DATUM` otherwise), and the offset runs from
   that crossing along the host's own direction; the other way is written `from end`.
 
-*Amended 2026-11-01 (issue #363, card L2):* `between` also reads a rectilinear polygon (§3). The
+*Amended 2026-11-01:* `between` also reads a rectilinear polygon (§3). The
 runs of a pair with a polygon in it come from the sweep of §3, cut from the rings, so a door and
 the wall it stands in cannot disagree, and they are read in the order `A|B`, `A|B#2`, … number
 them. A pair of rectangles keeps the line arithmetic above, step for step.
@@ -383,7 +381,7 @@ numbers does not change the refusal. The relational form turns the warning into 
 the author asked for a derived position and the compiler must not choose a different one (ADR 0004,
 ADR 0005).
 
-*Amended 2026-11-02 (issue #401):* two windows, one on each wall, can run to a corner of the two
+*Amended 2026-11-02:* two windows, one on each wall, can run to a corner of the two
 walls, with no wall left there: `window on <room>.<edge> at corner <room>.<edge>`, written twice.
 `width` runs from the free jamb to the other wall's outer face, so `at ± width / 2` stays the span,
 and the centre comes from that face and is not snapped, as `open between`'s does not. The nib is
@@ -391,16 +389,15 @@ kept at the free jamb. No joinery changes (ADR 0018): the two are ordinary `open
 they cover the block the walls make at the corner. They stay two windows, because a window has one
 host and faces one way, so the drawing mitres them and `describe()` gains `corner_with`. Anything
 that is not a true corner of two walls is `E_WINDOW_CORNER`, and a window alone at its corner too:
-half a corner ends in the side of a wall. Decisions and what each surface says:
-`archlang-lab/plans/preview-and-remodel/research/2026-11-02-open-corner.md`.
+half a corner ends in the side of a wall.
 
 ### 5a. Furniture against a room edge
 
     furniture id=f wardrobe against <A>.<edge> [offset <mm>] in <A>
 
 `against wall <id|category>` needs a unique wall id and refuses a category that matches several
-walls, so furniture could never back onto a derived partition (a tiling has many). The form above,
-pulled forward from plan card PS3.7, backs a piece onto a room's own edge: the piece's back face
+walls, so furniture could never back onto a derived partition (a tiling has many). The form above
+backs a piece onto a room's own edge: the piece's back face
 lies on the edge line's room-side wall face when a wall stands there, or on the edge line itself
 when nothing does. "A wall stands there" is decided over the piece's whole footprint span along the
 edge: exactly one wall body, derived or authored, with its centreline on the edge line across the
@@ -412,8 +409,8 @@ the piece's **centre**, defaults to the edge's midpoint, and is refused outside 
 `B ≠ A` is refused: the edge already names the room. It is closed-form, needs no wall id, and
 `examples/two-bed.arch`'s wardrobe (`against r_bed2.right offset 1500`, centre y 6500) and shower
 (`against r_bath.left offset 2000`, centre y 7000) rewrite to it one for one.
-*Amended 2026-10-23 (card PS3.6, PR #227):* the one-for-one claim held for the file before
-PS3.6. The example was then rewritten rooms first, and its wardrobes and shower are now placed
+*Amended 2026-10-23:* the one-for-one claim held for the file before
+its rewrite. The example was then rewritten rooms first, and its wardrobes and shower are now placed
 by `in <room> anchor … flush`.
 `against wall exterior [segment <n>]` keeps working when the ring is the only exterior wall, with
 segments numbered along the ring's direction rule; an inner ring or an authored exterior wall beside
@@ -429,14 +426,14 @@ internal id of §3; for the pairwise forms it is the authored wall id).
 only when a derived wall or a relational opening exists. `describe()` of a plan with none of them
 does not change by a byte.
 
-*Amended 2026-10-23 (card PS3.3, PR #226):* a pairwise wall's row is
+*Amended 2026-10-23:* a pairwise wall's row is
 `{ from: "between", name: <id>, between: [A, B] }` or
 `{ from: "around", name: <id>, around: [A, …] }`: the rooms as written, `around` an additive
 field. Rows follow source order, among a `walls from rooms` statement's own. `freedom.walls`
 gains `relational`, the count of pairwise walls, which `absolute` then excludes; it is present
 only when there is one.
 
-*Amended 2026-11-01 (issue #363, card L1):* `name` may also be `A|B#n` (§3): a pair with several
+*Amended 2026-11-01:* `name` may also be `A|B#n` (§3): a pair with several
 runs has one row per run, each with the same `between`.
 
 ### 7. Teaching order
@@ -458,10 +455,10 @@ be the one that cannot express the top three defect classes.
   opening: the widening drill (`repro/widen-before.arch` → `repro/widen-after.arch`) moves the
   partition and its door with the room, with no literal to forget.
 - Resolve order changes for every plan. The byte-identity law, diagnostics order included, is the
-  gate for PS3.2, not a consequence to re-measure: if the order change moves any corpus byte, the
-  card stops.
+  gate for the resolve-order change, not a consequence to re-measure: if the order change moves any
+  corpus byte, the work stops.
 - Derived walls have no ids. Openings reach them by `between`/`on <room>.<edge>`, furniture by
-  `against <room>.<edge>`, selectors by plan card PS3.5's `containing <room>.<edge>`; plain `dim`
+  `against <room>.<edge>`, selectors by `containing <room>.<edge>`; plain `dim`
   takes points, which may now be datums. What is lost by name is only `against wall <id>` on a
   derived partition (replaced by §5a) and `roof overhang wall <id>` (the outer ring is the one
   candidate; an authored exterior wall beside it makes the roof ambiguous, as it is today).
@@ -499,7 +496,7 @@ Recorded with D1 and D5 in the plan:
   quarter of the corpus storeys when measured mechanically (Acceptance): the pairwise forms become
   the headline and `walls from rooms` is dropped.
 
-## Acceptance (cards PS3.0, PS3.2–PS3.4)
+## Acceptance
 
 - Before any form lands: a probe runs the four preconditions that need no clause (overlap, tiling
   with the hole and pinch rules, too-short run, non-rectangle) over every corpus storey and reports

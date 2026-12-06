@@ -1,0 +1,343 @@
+# Ferry Terminal: a two-storey passenger terminal between a street to the north and the quay
+# to the south. Passengers come in off the street into a 21 m concourse and ride a pair of
+# escalators to the departures hall above, which opens onto a timber viewing deck over the
+# quay. The ground storey is 5 m floor to floor, as a public hall is, so the escalators run
+# at 30 degrees: 8.7 m of incline between landings of about 2.45 m, 13.6 m overall. The upper
+# floor is cut away over their incline, railed on three sides and open at the top landings.
+# The west wing holds the ticket office, staff room, left luggage and the WCs, stacked on both
+# storeys; the east wing holds the stair and the lift, behind doors, and a cafe on the quay.
+# Along the quay a paved loggia runs under the deck on five columns, and the deck is edged by a
+# glass balustrade (a wall drawn plain, with no hatch, 1.1 m high), so both read as floors open
+# to the harbour. An open stair at the deck's west end is the upper floor's second way out:
+# down through the loggia to the quay, independent of the stair in the core.
+plan "Ferry Terminal" {
+  units mm
+  grid 50
+  paper A2 landscape
+  scale 1:100
+  north up
+  schedule rooms
+
+  site {
+    street north
+    hemisphere north
+    boundary (-4000,-2500) (40000,-2500) (40000,25000) (-4000,25000)
+  }
+  legend
+  sheet text { none "glass balustrade" }
+
+  axes {
+    x at 0, 8000, 29000, 36000
+    y at 0, 16000, 19000
+  }
+
+  # =====================================================================================
+  # GROUND FLOOR: tickets, the concourse and the quay
+  # =====================================================================================
+  level 1 "Ground floor" height 5000 {
+    wall id=shell exterior thickness 300 material concrete { (0,0) (36000,0) (36000,16000) (0,16000) close }
+    wall id=w_west partition thickness 200 { (8000,0) (8000,16000) }
+    wall id=w_east partition thickness 200 { (29000,0) (29000,16000) }
+    wall id=w_tk partition thickness 150 { (0,5000) (8000,5000) }
+    wall id=w_sf partition thickness 150 { (5000,5000) (5000,9500) }
+    wall id=w_awc partition thickness 100 material tile { (5000,7200) (8000,7200) }
+    wall id=w_wc partition thickness 150 material tile { (0,9500) (8000,9500) }
+    wall id=w_lob partition thickness 100 material tile { (5000,9500) (5000,16000) }
+    wall id=w_wcs partition thickness 100 material tile { (0,12500) (5000,12500) }
+    wall id=w_core partition thickness 200 material concrete { (29000,9500) (36000,9500) }
+
+    zone public "Public" {
+      room id=r_conc at (8000,0) size 21000x16000 label "Concourse" uses hall circulation floor stone
+      room id=r_loggia at (8000,16000) size 21000x3000 label "Quay loggia" floor paving
+      room id=r_cafe at (29000,9500) size 7000x6500 label "Cafe" uses dining floor tile
+      room id=r_awc at (5000,5000) size 3000x2200 label "Accessible WC" uses wc floor tile
+      room id=r_lob at (5000,9500) size 3000x6500 label "WC lobby" uses circulation floor tile
+      room id=r_wcw at (0,9500) size 5000x3000 label "WC women" uses wc floor tile
+      room id=r_wcm at (0,12500) size 5000x3500 label "WC men" uses wc floor tile
+    }
+    zone core "Core" {
+      room id=r_core at (29000,0) size 7000x9500 label "Stair hall" uses circulation floor concrete
+    }
+    zone staff "Staff" {
+      room id=r_tickets at (0,0) size 8000x5000 label "Ticket office" uses office floor carpeting
+      room id=r_staff at (0,5000) size 5000x4500 label "Staff room" floor carpeting
+      room id=r_luggage at (5000,7200) size 3000x2300 label "Left luggage" uses storage floor concrete
+    }
+
+    # ---- vertical circulation: the escalator pair, the stair and the lift ----
+    # Both escalators climb to the west: the up run is boarded at its east end here, the down
+    # run is left at its east end here. Each writes the same `dir` on both storeys.
+    escalator id=esc_up at (11700,6300) size 13600x1600 dir up
+    escalator id=esc_dn at (11700,8100) size 13600x1600 dir down
+    stair id=st dir up width 1400 {
+      flight at (34300,3900) size 1400x4000
+      landing at (32800,7900) size 2900x1400
+      flight at (32800,3900) size 1400x4000
+    }
+    elevator id=lift at (29300,400) size 2200x2300
+    # The deck's escape stair, open, at the loggia's west end: up from the quay to the deck.
+    stair id=st_quay dir up width 1100 {
+      flight at (9700,16250) size 3600x1100
+      landing at (8450,16250) size 1250x2200
+      flight at (9700,17350) size 3600x1100
+    }
+
+    # ---- the loggia's columns, carrying the deck above ----
+    for i in 0..5 {
+      column at (8000 + i * 5150, 18600) size 400x400
+    }
+
+    # ---- doors and openings ----
+    door id=d_main double at (18500,0) wall shell width 2400 swing outward
+    door id=d_quay_w sliding at (14800,16000) wall shell width 2400
+    door id=d_quay_e sliding at (25000,16000) wall shell width 2400
+    door id=d_cafe_quay at (35000,16000) wall shell width 1000 swing into r_cafe
+    door id=d_tickets on w_west at 4100 width 900 swing into r_tickets
+    door id=d_staff on w_tk at 3800 width 900 swing into r_staff
+    door id=d_awc on w_west at 6400 width 1000 swing into r_conc
+    door id=d_luggage on w_west at 8700 width 1000 swing into r_luggage
+    opening id=o_wc on w_west at 12750 width 1800
+    door id=d_wcw on w_lob at 1500 width 900 swing into r_wcw
+    door id=d_wcm on w_lob at 4750 width 900 swing into r_wcm
+    door id=d_core double on w_east at 5000 width 1800 swing into r_core
+    door id=d_core_out at (36000,1200) wall shell width 1000 swing outward
+    opening id=o_cafe on w_east at 13000 width 3000
+
+    # ---- windows: the ticket windows on the concourse, then the facades ----
+    window fixed on w_west at 2000 width 2400 sill 1000
+    window fixed at (2500,0) wall shell width 2400
+    window fixed at (6000,0) wall shell width 1500
+    window fixed at (12000,0) wall shell width 4000
+    window fixed at (25000,0) wall shell width 4000
+    window fixed at (33500,0) wall shell width 2000
+    window casement at (0,7000) wall shell width 2000
+    window tilt at (0,11000) wall shell width 900 sill 1500
+    window tilt at (0,14250) wall shell width 900 sill 1500
+    window fixed at (19000,16000) wall shell width 5000
+    window fixed at (31500,16000) wall shell width 3000
+    window fixed at (36000,3000) wall shell width 1500
+    window fixed at (36000,13000) wall shell width 2400
+
+    # ---- dimensions: overall length and depth, and the loggia ----
+    dim (36150,-150)->(-150,-150) offset 1200
+    dim (-150,-150)->(-150,16150) offset 1200
+    dim (8000,19000)->(29000,19000) offset 900
+
+    # ---- concourse ----
+    furniture reception_desk at (21500,2300) size 2400x800 label "Information"
+    furniture counter at (8600,300) size 3600x700 label "Ticket machines"
+    for i in 0..4 {
+      furniture bench at (10500 + i * 4000, 13300) size 2400x600
+    }
+    furniture plant at (8400,15200) size 600x600
+    furniture plant at (28000,15200) size 600x600
+    furniture bin at (17000,14900) size 500x500
+
+    # ---- ticket office: the counter behind the ticket windows ----
+    furniture reception_desk against wall w_west offset 2000 size 2400x800 in r_tickets
+    furniture id=tk_desk desk at (500,600) size 1600x800 in r_tickets
+    furniture office_chair at (1050,1500) size 500x500 facing tk_desk in r_tickets
+    furniture filing_cabinet against wall w_tk offset 1500 in r_tickets
+    furniture filing_cabinet against wall w_tk offset 2200 in r_tickets
+
+    # ---- staff room ----
+    furniture id=t_staff table at (800,6400) size 1600x900 in r_staff
+    furniture chair at (1100,5850) size 500x500 facing t_staff in r_staff
+    furniture chair at (1800,5850) size 500x500 facing t_staff in r_staff
+    furniture chair at (1100,7350) size 500x500 facing t_staff in r_staff
+    furniture chair at (1800,7350) size 500x500 facing t_staff in r_staff
+    furniture counter against wall w_wc offset 1600 size 2400x600 in r_staff
+    furniture kitchen_sink against wall w_wc offset 3400 size 800x600 in r_staff
+    furniture fridge against wall w_sf offset 3300 in r_staff
+
+    # ---- left luggage ----
+    for i in 0..3 {
+      furniture locker against wall w_sf offset 2600 + i * 550 size 500x500 in r_luggage
+    }
+
+    # ---- WCs ----
+    furniture wc against wall w_tk offset 5500 size 400x700 in r_awc
+    furniture basin against wall w_awc offset 600 size 600x450 in r_awc
+    for i in 0..4 {
+      furniture wc against wall w_wc offset 550 + i * 1100 size 400x700 in r_wcw
+    }
+    for i in 0..3 {
+      furniture basin against wall w_wcs offset 1500 + i * 1000 size 600x450 in r_wcw
+      furniture wc against wall w_wcs offset 600 + i * 1200 size 400x700 in r_wcm
+      furniture urinal against wall shell segment south offset 32200 + i * 800 in r_wcm
+    }
+    furniture basin against wall shell segment west offset 1000 size 600x450 in r_wcm
+    furniture basin against wall shell segment west offset 1800 size 600x450 in r_wcm
+
+    # ---- cafe, on the quay ----
+    furniture bar_counter against wall w_core offset 3000 size 3600x700 in r_cafe
+    furniture display_cabinet against wall w_core offset 5500 in r_cafe
+    for i in 0..2 {
+      furniture table at (30600 + i * 2300, 13000) size 800x800 in r_cafe
+      furniture chair at (30750 + i * 2300, 12450) size 500x500 in r_cafe
+      furniture chair at (30750 + i * 2300, 13850) size 500x500 rotate 180 in r_cafe
+    }
+
+    # ---- quay loggia ----
+    for i in 1..4 {
+      furniture bench at (9800 + i * 5150, 17900) size 1800x500
+    }
+
+    # ---- the ground: the forecourt on the street, the quay and the harbour ----
+    outdoor id=g_forecourt paving at (-4000,-2500) size 44000x2500 label "Forecourt"
+    outdoor id=g_west planting at (-4000,0) size 4000x16000
+    outdoor id=g_east planting at (36000,0) size 4000x16000
+    outdoor id=g_quay paving polygon (-4000,16000) (8000,16000) (8000,19000) (29000,19000) (29000,16000) (40000,16000) (40000,23000) (-4000,23000) label "Quay"
+    outdoor id=g_harbour water at (-4000,23000) size 44000x2000 label "Harbour"
+    for i in 0..8 {
+      furniture bollard at (-2200 + i * 5700, 22400) size 400x400
+    }
+    furniture bike_rack at (1000,-2350) size 3000x800
+    furniture tree at (-3300,1000) size 2500x2500
+    furniture tree at (36800,5000) size 2500x2500
+  }
+
+  # =====================================================================================
+  # UPPER FLOOR: departures, offices and the viewing deck
+  # =====================================================================================
+  level 2 "Upper floor" height 4500 {
+    wall id=shell exterior thickness 300 material concrete { (0,0) (36000,0) (36000,16000) (0,16000) close }
+    wall id=w_west partition thickness 200 { (8000,0) (8000,16000) }
+    wall id=w_east partition thickness 200 { (29000,0) (29000,16000) }
+    wall id=w_tk partition thickness 150 { (0,5000) (8000,5000) }
+    wall id=w_sf partition thickness 150 { (5000,5000) (5000,9500) }
+    wall id=w_awc partition thickness 100 material tile { (5000,7200) (8000,7200) }
+    wall id=w_wc partition thickness 150 material tile { (0,9500) (8000,9500) }
+    wall id=w_lob partition thickness 100 material tile { (5000,9500) (5000,16000) }
+    wall id=w_wcs partition thickness 100 material tile { (0,12500) (5000,12500) }
+    wall id=w_core partition thickness 200 material concrete { (29000,9500) (36000,9500) }
+    # The deck's edge: a glass balustrade, a wall drawn plain, with no hatch.
+    wall id=w_rail partition thickness 100 material none height 1100 { (8000,16000) (8000,19000) (29000,19000) (29000,16000) }
+
+    zone public "Public" {
+      room id=r_dep at (8000,0) size 21000x16000 label "Departures hall" uses hall circulation floor stone
+      room id=r_deck at (8000,16000) size 21000x3000 label "Viewing deck" floor deck
+      room id=r_awc at (5000,5000) size 3000x2200 label "Accessible WC" uses wc floor tile
+      room id=r_lob at (5000,9500) size 3000x6500 label "WC lobby" uses circulation floor tile
+      room id=r_wcw at (0,9500) size 5000x3000 label "WC women" uses wc floor tile
+      room id=r_wcm at (0,12500) size 5000x3500 label "WC men" uses wc floor tile
+    }
+    zone core "Core" {
+      room id=r_core at (29000,0) size 7000x9500 label "Stair hall" uses circulation floor concrete
+      room id=r_plant at (29000,9500) size 7000x6500 label "Plant room" uses utility floor concrete
+    }
+    zone staff "Staff" {
+      room id=r_office at (0,0) size 8000x5000 label "Port office" uses office floor carpeting
+      room id=r_crew at (0,5000) size 5000x4500 label "Crew room" floor carpeting
+      room id=r_store at (5000,7200) size 3000x2300 label "Store" uses storage floor concrete
+    }
+
+    escalator id=esc_up at (11700,6300) size 13600x1600 dir up
+    escalator id=esc_dn at (11700,8100) size 13600x1600 dir down
+    # The floor stops over the escalators' incline; the top landings stay on the slab.
+    void id=v_esc at (14150,6300) size 11150x3400 rail top bottom right
+
+    stair id=st dir down width 1400 {
+      flight at (34300,3900) size 1400x4000
+      landing at (32800,7900) size 2900x1400
+      flight at (32800,3900) size 1400x4000
+    }
+    void id=v_stair polygon (32800,3900) (34200,3900) (35700,3900) (35700,9300) (32800,9300) rail 1 2 3 4
+    elevator id=lift at (29300,400) size 2200x2300
+    stair id=st_quay dir down width 1100 {
+      flight at (9700,16250) size 3600x1100
+      landing at (8450,16250) size 1250x2200
+      flight at (9700,17350) size 3600x1100
+    }
+    # The deck stops over the quay stair; its top flight arrives on the deck to the east.
+    void id=v_quay polygon (8450,16250) (13300,16250) (13300,17350) (13300,18450) (8450,18450) rail 0 1 3 4
+
+    door id=d_deck_w double at (14800,16000) wall shell width 1800 swing into r_deck
+    door id=d_deck_e glazed_sliding at (24000,16000) wall shell width 3000
+    door id=d_office on w_west at 2500 width 1000 swing into r_office
+    door id=d_crew on w_tk at 3800 width 900 swing into r_crew
+    door id=d_awc on w_west at 6400 width 1000 swing into r_dep
+    door id=d_store on w_west at 8700 width 1000 swing into r_store
+    opening id=o_wc on w_west at 12750 width 1800
+    door id=d_wcw on w_lob at 1500 width 900 swing into r_wcw
+    door id=d_wcm on w_lob at 4750 width 900 swing into r_wcm
+    door id=d_core double on w_east at 5000 width 1800 swing into r_core
+    door id=d_plant on w_east at 13000 width 1200 swing into r_plant
+
+    window fixed at (2500,0) wall shell width 2400
+    window fixed at (6000,0) wall shell width 1500
+    for i in 0..4 {
+      window fixed at (11000 + i * 5000, 0) wall shell width 3600
+    }
+    window fixed at (33500,0) wall shell width 2000
+    window casement at (0,7000) wall shell width 2000
+    window tilt at (0,11000) wall shell width 900 sill 1500
+    window tilt at (0,14250) wall shell width 900 sill 1500
+    window fixed at (19000,16000) wall shell width 5000
+    window fixed at (36000,3000) wall shell width 1500
+    window fixed at (36000,13000) wall shell width 1200
+
+    dim (36150,-150)->(-150,-150) offset 1200
+    dim (-150,-150)->(-150,16150) offset 1200
+
+    # ---- departures hall: rows of seats facing the harbour, the gate desk by the deck ----
+    for i in 0..3 {
+      furniture bench at (9000 + i * 2900, 11500) size 2400x600
+      furniture bench at (9000 + i * 2900, 13300) size 2400x600
+      furniture bench at (19600 + i * 2900, 11500) size 2400x600
+      furniture bench at (19600 + i * 2900, 13300) size 2400x600
+    }
+    furniture reception_desk at (17300,14600) size 2400x800 label "Gate"
+    furniture plant at (8400,600) size 600x600
+    furniture plant at (28000,600) size 600x600
+
+    # ---- the deck ----
+    for i in 1..4 {
+      furniture bench at (9800 + i * 5150, 18200) size 1800x500
+    }
+    furniture plant at (28100,16400) size 600x600
+
+    # ---- plant room: the calorifiers on the core wall ----
+    furniture water_heater against wall w_core offset 1000 in r_plant
+    furniture water_heater against wall w_core offset 1800 in r_plant
+
+    # ---- port office and crew room ----
+    for i in 0..3 {
+      furniture desk at (500 + i * 2500, 500) size 1600x800 in r_office
+      furniture office_chair at (1050 + i * 2500, 1400) size 500x500 rotate 180 in r_office
+    }
+    furniture filing_cabinet against wall w_tk offset 5500 in r_office
+    furniture filing_cabinet against wall w_tk offset 6200 in r_office
+    furniture printer against wall w_tk offset 7000 in r_office
+    furniture id=t_crew table at (600,6600) size 1600x900 in r_crew
+    furniture chair at (900,6050) size 500x500 facing t_crew in r_crew
+    furniture chair at (1600,6050) size 500x500 facing t_crew in r_crew
+    furniture sofa at (500,8400) size 2000x850 in r_crew
+    furniture locker against wall w_sf offset 3000 size 500x500 in r_crew
+    furniture locker against wall w_sf offset 3600 size 500x500 in r_crew
+    furniture shelf against wall w_sf offset 3350 size 2000x400 in r_store
+
+    # ---- WCs, stacked over the ones below ----
+    furniture wc against wall w_tk offset 5500 size 400x700 in r_awc
+    furniture basin against wall w_awc offset 600 size 600x450 in r_awc
+    for i in 0..4 {
+      furniture wc against wall w_wc offset 550 + i * 1100 size 400x700 in r_wcw
+    }
+    for i in 0..3 {
+      furniture basin against wall w_wcs offset 1500 + i * 1000 size 600x450 in r_wcw
+      furniture wc against wall w_wcs offset 600 + i * 1200 size 400x700 in r_wcm
+      furniture urinal against wall shell segment south offset 32200 + i * 800 in r_wcm
+    }
+    furniture basin against wall shell segment west offset 1000 size 600x450 in r_wcm
+    furniture basin against wall shell segment west offset 1800 size 600x450 in r_wcm
+
+    roof overhang 600 wall shell
+  }
+
+  title {
+    project "Ferry Terminal"
+    drawn_by "ArchLang"
+    number "SR-14"
+    revision "A"
+  }
+}

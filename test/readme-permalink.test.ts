@@ -25,12 +25,13 @@
  */
 
 import { exampleNames } from "./helpers/corpus.js";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { b64urlToBytes, srcFromHash } from "../playground/src/share.js";
+import { planCellProblems, planPictures } from "./helpers/readme-plan-cells.js";
 
 /**
  * Hand-written docs that may carry a permalink. Generated pages are excluded: the docs-site
@@ -81,16 +82,21 @@ const decode = (hash: string): string => inflateRawSync(Buffer.from(b64urlToByte
 describe("playground permalinks stay in sync with examples/", () => {
   const links = DOCS.flatMap((f) => permalinks(f, readFileSync(f, "utf8")));
 
-  const examples = Object.fromEntries(
-    exampleNames().map((f) => [f, readFileSync(resolve("examples", f), "utf8").replace(/\r\n/g, "\n")]),
-  );
+  // The top-level examples and, since card SR4 (the README shows the showcase set, ruling SR-D2),
+  // the plans of examples/showcase/.
+  const examples = Object.fromEntries([
+    ...exampleNames().map((f) => [f, readFileSync(resolve("examples", f), "utf8").replace(/\r\n/g, "\n")]),
+    ...readdirSync("examples/showcase")
+      .filter((f) => f.endsWith(".arch"))
+      .map((f) => [`showcase/${f}`, readFileSync(resolve("examples/showcase", f), "utf8").replace(/\r\n/g, "\n")]),
+  ]);
 
   it("has at least one permalink (the README hero — its stand-in for an embed)", () => {
     expect(links.length).toBeGreaterThan(0);
     expect(links.some((l) => l.file === "README.md")).toBe(true);
   });
 
-  it("every permalink decodes to an example that still exists, byte-for-byte", () => {
+  it("every permalink decodes to an example (top-level or showcase) that still exists, byte-for-byte", () => {
     for (const { file, line, hash } of links) {
       const source = decode(hash).replace(/\r\n/g, "\n");
       const match = Object.entries(examples).find(([, content]) => content === source);
@@ -115,6 +121,40 @@ describe("playground permalinks stay in sync with examples/", () => {
           `\`node scripts/gen-permalink.mjs examples/<name>.arch\`.`,
       ).toEqual([]);
     }
+  });
+
+  // Card SR4c: decoding to SOME example is not enough for a README plan cell. A cell whose link was
+  // pasted from its neighbour would show one plan and open another, and the case above would pass.
+  // So each plan picture, written as HTML (attributes in any order) or as Markdown, must sit in a
+  // link that opens the very plan it shows (test/helpers/readme-plan-cells.ts). (The 3D cells,
+  // which link `&3d` round a poster, are held the same way in test/readme-3d.test.ts.)
+  const sourceOf = (path: string) => readFileSync(`${path}.arch`, "utf8");
+
+  it("each README plan picture opens the plan it shows", () => {
+    const readme = readFileSync("README.md", "utf8");
+    expect(planPictures(readme).length, "the README has plan cells").toBeGreaterThan(0);
+    expect(planCellProblems(readme, sourceOf, decode)).toEqual([]);
+  });
+
+  it("the cell guard sees a swapped link, attributes in another order and Markdown images", () => {
+    const pictures = planPictures(readFileSync("README.md", "utf8"));
+    const [a, b] = pictures;
+    expect(a !== undefined && b !== undefined && a.name !== b.name, "two cells of different plans").toBe(true);
+    const planted = [
+      // b's link round a's picture, `width` before `src`.
+      `<a href="${b!.href}"><img width="100%" src="${a!.src}" alt="x" /></a>`,
+      // A link that is not a playground permalink, single quotes.
+      `<a href="https://example.com/"><img src='${a!.src}'></a>`,
+      // A Markdown image in b's link, and one in no link.
+      `[![x](${a!.src})](${b!.href})`,
+      `![x](${a!.src})`,
+    ].join("\n\n");
+    expect(planCellProblems(planted, sourceOf, decode)).toEqual([
+      `html image ${a!.src} opens another plan than ${a!.name}`,
+      `html image ${a!.src} links https://example.com/, not a playground #z= permalink`,
+      `markdown image ${a!.src} opens another plan than ${a!.name}`,
+      `markdown image ${a!.src} has no link round it`,
+    ]);
   });
 
   // `skipIf`, not an early `return`: the early return made this case report as a PASS on

@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**170 errors** · **111 warnings**
+**172 errors** · **112 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -21,6 +21,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_COLUMN_SIZE`](#e_column_size) | error | Column must have a positive size. |
 | [`E_DATUM_BEFORE_ROOMS`](#e_datum_before_rooms) | error | A room-edge datum is read before any room is placed. |
 | [`E_DATUM_COMPASS`](#e_datum_compass) | error | A compass word is used as a room-edge datum where it would mean two things. |
+| [`E_DATUM_LEVEL`](#e_datum_level) | error | A `datum level` names no storey of the plan. |
 | [`E_DATUM_NAME`](#e_datum_name) | error | A dotted name reads both as a room-edge datum and as an element inside an instance. |
 | [`E_DATUM_UNPLACED`](#e_datum_unplaced) | error | A room-edge datum names a room that has no position or no size. |
 | [`E_DIAGNOSTIC_LIMIT`](#e_diagnostic_limit) | error | More than 500 diagnostics; further diagnostics were not collected. |
@@ -51,6 +52,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_FURN_ROOM`](#e_furn_room) | error | Furniture placed `in` an unknown room. |
 | [`E_FURN_ROTATE`](#e_furn_rotate) | error | Furniture rotation must be a quarter-turn. |
 | [`E_FURN_SIZE`](#e_furn_size) | error | Furniture needs a positive size: written, or its kind's catalogued footprint. |
+| [`E_GROUND_RANGE`](#e_ground_range) | error | A site's `ground` level is more than 100 m from the datum. |
 | [`E_HEIGHT_RANGE`](#e_height_range) | error | A height is outside the range a storey can be built at. |
 | [`E_IMPERIAL_FORM`](#e_imperial_form) | error | An imperial length is written in a form the language does not read. |
 | [`E_IMPORT_BAD_SPEC`](#e_import_bad_spec) | error | Malformed import spec. |
@@ -150,7 +152,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_SITE_BOUNDARY_DEGENERATE`](#e_site_boundary_degenerate) | error | The site `boundary` encloses no lot. |
 | [`E_SITE_BOUNDARY_SELF_INTERSECT`](#e_site_boundary_self_intersect) | error | The site `boundary` crosses itself. |
 | [`E_SITE_DUP`](#e_site_dup) | error | Two `site` blocks in one plan. |
-| [`E_SITE_NO_STREET`](#e_site_no_street) | error | A `site` block declares no `street`. |
+| [`E_SITE_NO_STREET`](#e_site_no_street) | error | A `site` block declares nothing. |
 | [`E_STAIR_PIECES`](#e_stair_pieces) | error | A stair's flights and landings do not make one stair. |
 | [`E_STAIR_WIDTH`](#e_stair_width) | error | Stair flight `width` is outside the footprint. |
 | [`E_STALE_SOURCE`](#e_stale_source) | error | The file is not the revision `--expected-hash` names. |
@@ -181,7 +183,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_WINDOW_WIDTH`](#e_window_width) | error | Window must have a positive width. |
 | [`W_ACCESSIBLE_WC_SIDE_WALL`](#w_accessible_wc_side_wall) | warning | An accessible WC's pan stands too far from every side wall. |
 | [`W_ALIAS_MATCH`](#w_alias_match) | warning | A room's use was inferred from an indirect alias, not stated. |
-| [`W_ANNOTATION_OVERLAP`](#w_annotation_overlap) | warning | A label or a `dims auto` number is printed over a symbol, a wall, a door swing or another label, or a label runs off its room. |
+| [`W_ANNOTATION_OVERLAP`](#w_annotation_overlap) | warning | A label or a `dims auto` number is printed over a symbol, a wall, a door swing, a section mark or another label, or a label runs off its room. |
 | [`W_AREA_AS_LENGTH`](#w_area_as_length) | warning | A length is a name times itself: an area, if the name is a length. |
 | [`W_AXES_DIFFER`](#w_axes_differ) | warning | The plan's one `axes` block comes out as different grids on two storeys. |
 | [`W_BALCONY_NO_DOOR`](#w_balcony_no_door) | warning | A balcony with no way onto it. |
@@ -266,6 +268,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_SEAT_DRAWN_TWICE`](#w_seat_drawn_twice) | warning | A chair or stool stands on a seat another piece already draws. |
 | [`W_SEAT_FACING_AWAY`](#w_seat_facing_away) | warning | A chair at a table faces away from it. |
 | [`W_SEAT_FACING_WALL`](#w_seat_facing_wall) | warning | A sofa or armchair has its front against a wall. |
+| [`W_SETTING_REPEATED`](#w_setting_repeated) | warning | A setting written twice: the later one silently overrides its value. |
 | [`W_SET_VALUE_WORD`](#w_set_value_word) | warning | A bare word in `set <kind>(…)` was taken as text and does nothing. |
 | [`W_SHAFT_FOOTPRINT_MISMATCH`](#w_shaft_footprint_mismatch) | warning | A shaft's runs on two neighbouring storeys do not stand over each other. |
 | [`W_STAIR_HEAD_VOID`](#w_stair_head_void) | warning | A void opens on the landing at the head of a flight. |
@@ -504,6 +507,28 @@ wall interior thickness 100 { (0, hall.north) (4000, hall.north) }   # error: wr
 north right
 room id=hall at (0,0) size 4000x3000
 wall interior thickness 100 { (0, hall.top) (4000, hall.top) }   # fixed: the frame word
+```
+
+## E_DATUM_LEVEL
+
+*error* — A `datum level` names no storey of the plan.
+
+**Cause.** `datum level <n>` says which storey's finished floor is ±0, and `describe().heights[].elevation` is then measured from it. It must name a `level` the plan declares; a single-storey plan has no `level` blocks, and its one storey is already its datum. Like any error, it stops the compile until the line is fixed.
+
+**Fix.** Name a declared storey (its number, as its `level` header writes it), or delete the line.
+
+```arch static
+datum level 3   # error: the plan has no level 3
+  level 0 "Ground" { }
+  level 1 "Upper" { }
+```
+
+**Fixed.**
+
+```arch static
+datum level 1   # fixed: the upper storey is ±0
+  level 0 "Ground" { }
+  level 1 "Upper" { }
 ```
 
 ## E_DATUM_NAME
@@ -1058,6 +1083,24 @@ furniture bed at (0,0) size 0x2000   # error
 furniture bed at (0,0) size 900x2000   # fixed: a positive size
 ```
 
+## E_GROUND_RANGE
+
+*error* — A site's `ground` level is more than 100 m from the datum.
+
+**Cause.** `site { … ground <mm> }` is one constant outdoor ground level, in millimetres relative to the datum storey's finished floor (up is positive). A value beyond ±100 m is no ground a floor plan's building stands on, and is almost always a level written in the wrong unit. Like any error, it stops the compile until the clause is fixed.
+
+**Fix.** Write the ground level in millimetres relative to the datum storey's floor (`ground -450` is 450 mm below ±0).
+
+```arch static
+site { street south ground -450000 }   # error: 450 m below the datum
+```
+
+**Fixed.**
+
+```arch static
+site { street south ground -450 }   # fixed: 450 mm below the datum
+```
+
 ## E_HEIGHT_RANGE
 
 *error* — A height is outside the range a storey can be built at.
@@ -1324,9 +1367,9 @@ door on exterior at 50% width 900   # a front door
 
 *error* — An intent asserts a SYMBOLIC window facing against a plan with no `site`.
 
-**Cause.** An intent `roomsInclude[].windows.facing` names one of the derived directions (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) but the plan declares no `site` block, so there is nothing to resolve the name against. The question is unanswerable, not answered no.
+**Cause.** An intent `roomsInclude[].windows.facing` names one of the derived directions (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) but the plan declares no `site` block, or one with no `street` (RM-D144), so there is nothing to resolve the name against. The question is unanswerable, not answered no.
 
-**Fix.** Declare `site { street … }` in the plan (that is what gives the derived names their letters), or assert a plain compass letter instead. Gating tier: this failure fails `validateIntent`'s `ok` — it is a refusal, never a silent pass and never a silent miss.
+**Fix.** Declare `site { street … }` in the plan, or add the `street` to a site that has none (that is what gives the derived names their letters), or assert a plain compass letter instead. Gating tier: this failure fails `validateIntent`'s `ok` — it is a refusal, never a silent pass and never a silent miss.
 
 ```arch static
 plan "H" {
@@ -2787,16 +2830,16 @@ plan "H" {
 
 ## E_SITE_NO_STREET
 
-*error* — A `site` block declares no `street`.
+*error* — A `site` block declares nothing.
 
-**Cause.** `street` is the only required field of `site`: every derived name (`back`, and the three `_side` names) is a function of it, so a site without one derives nothing at all. Refusing beats defaulting — there is no direction a building's frontage faces by default.
+**Cause.** A `site` writes at least one of `street`, `hemisphere`, `boundary` and `ground` (RM-D144): an empty block says nothing, and refusing beats defaulting — there is no direction a building's frontage faces by default. Any one field is enough. Without a `street`, `describe --json` has no `site` (no direction name; a `boundary`'s lot facts are `lot`); a `hemisphere` still orients the plan for `W_ROOM_NOT_EQUATOR_FACING`, and with neither a `street` nor a `hemisphere` no orientation rule runs.
 
-**Fix.** Add `street north`, `south`, `east` or `west` inside the block. `hemisphere` is the optional field (it defaults to `north`).
+**Fix.** Write the field the site is for inside the block: `street north`, `south`, `east` or `west` (the direction names), a `hemisphere`, a `boundary` or a `ground`; or delete the empty block.
 
 ```arch static
 plan "H" {
   units mm
-  site { hemisphere south }   # error: no street
+  site { }   # error: the block declares nothing
 }
 ```
 
@@ -2805,8 +2848,7 @@ plan "H" {
 ```arch static
 plan "H" {
   units mm
-  site { street north
-    hemisphere south }   # fixed: the street named
+  site { street south }   # fixed: the street named
 }
 ```
 
@@ -3398,9 +3440,9 @@ room at (0,0) size 2000x1500 label "Powder" uses wc   # fixed: the use stated
 
 ## W_ANNOTATION_OVERLAP
 
-*warning* — A label or a `dims auto` number is printed over a symbol, a wall, a door swing or another label, or a label runs off its room.
+*warning* — A label or a `dims auto` number is printed over a symbol, a wall, a door swing, a section mark or another label, or a label runs off its room.
 
-**Cause.** Read off the drawing itself, after the label placer has moved every room label it could and shrunk what still did not fit: a room's name or area figure lies over a furniture, fixture or stair symbol, over a wall or over the area a door's leaf sweeps, or runs off its own floor; or a number `dims auto` writes (a wall-thickness figure, an `R` or `φ` call-out, a chain figure) lies over such a symbol or over a room's name or area figure. "Over" means the text's box (its estimated width at its drawn size, turned with it) shares more than 2 % of its area with one of the symbol's drawn shapes, the same threshold at which the label placer moves a label; a room's name or area figure is boxed there at the wider of that estimate and the width it draws, since a short name of wide letters such as "WC" draws past the estimate; against a wall, a swing or the floor's edge the box is taken at the width the text can draw, character by character, the wider of Roboto and Helvetica Bold (an estimate covering those two faces, not a promise for every font), not the generous 0.62 of its size per character, since a label stands right up to them in any small room. The placer never moves a label further off its floor than it started, so a name too wide for its room may slide along the room but not out of it. A room's label that does not fit is drawn smaller, down to the furniture-label size (2 mm on a sheet), and wrapped at a space where that helps; one that still does not fit is placed once more, on a finer lattice of its own floor or, joined to its room by a leader (a line ending in a dot on the room's floor), on the clear floor of a room beside it, never outside the building; one with no such place is reported here (an `outdoor` surface's label is not: this reads rooms only, and it neither shrinks nor wraps). A label at the end of a leader is judged on the floor it stands on, and a text or a `dims auto` number that crosses a leader is printed over it. A label pinned off its room is `W_ROOM_LABEL_OUTSIDE`'s report, and a wall or swing under it is not repeated here; a rug is floor finish and does not count. Drafting only: `describe()`, Plan JSON and the drawing are unchanged by it. A `dims auto` number lettered on a room floor is not itself a fault: the thickness figure is written beside its wall, outside an exterior wall whose facade carries no chain and otherwise on the side with floor, and the `R` and `φ` call-outs inside the curve they measure, by convention. A thickness figure over a room's label is moved off it, or left out and reported by `W_DIM_THICKNESS_UNPLACED`; it stays over a label only on a plan so large that the search for its place ran out of its count, and is reported here then only while this rule's own count lasts (past it, as on a plan this large before, the storey's report is skipped and the lint coverage says so).
+**Cause.** Read off the drawing itself, after the label placer has moved every room label it could and shrunk what still did not fit: a room's name or area figure lies over a furniture, fixture or stair symbol, over a wall or over the area a door's leaf sweeps, or runs off its own floor; or a number `dims auto` writes (a wall-thickness figure, an `R` or `φ` call-out, a chain figure) lies over such a symbol, over a room's name or area figure, over a section mark (one of its strokes crosses the number's box, or the number is over its name) or over an `outdoor` surface's name or area figure. A `dims auto` chain stands right beside the outer wall faces whatever ground lies there, so a section mark's ends and a ground surface's label can stand where it does. "Over" means the text's box (its estimated width at its drawn size, turned with it) shares more than 2 % of its area with one of the symbol's drawn shapes, the same threshold at which the label placer moves a label; a room's name or area figure is boxed there at the wider of that estimate and the width it draws, since a short name of wide letters such as "WC" draws past the estimate; against a wall, a swing or the floor's edge the box is taken at the width the text can draw, character by character, the wider of Roboto and Helvetica Bold (an estimate covering those two faces, not a promise for every font), not the generous 0.62 of its size per character, since a label stands right up to them in any small room. The placer never moves a label further off its floor than it started, so a name too wide for its room may slide along the room but not out of it. A room's label that does not fit is drawn smaller, down to the furniture-label size (2 mm on a sheet), and wrapped at a space where that helps; one that still does not fit is placed once more, on a finer lattice of its own floor or, joined to its room by a leader (a line ending in a dot on the room's floor), on the clear floor of a room beside it, never outside the building; one with no such place is reported here (an `outdoor` surface's label is not reported as the text printed over something, since it neither shrinks nor wraps; it is named only as what a `dims auto` number is printed over, when the placer found no clear ground for it). A label at the end of a leader is judged on the floor it stands on, and a text or a `dims auto` number that crosses a leader is printed over it. A label pinned off its room is `W_ROOM_LABEL_OUTSIDE`'s report, and a wall or swing under it is not repeated here; a rug is floor finish and does not count. Drafting only: `describe()`, Plan JSON and the drawing are unchanged by it. A `dims auto` number lettered on a room floor is not itself a fault: the thickness figure is written beside its wall, outside an exterior wall whose facade carries no chain and otherwise on the side with floor, and the `R` and `φ` call-outs inside the curve they measure, by convention. A thickness figure over a room's label is moved off it, or left out and reported by `W_DIM_THICKNESS_UNPLACED`; it stays over a label only on a plan so large that the search for its place ran out of its count, and is reported here then only while this rule's own count lasts (past it, as on a plan this large before, the storey's report is skipped and the lint coverage says so).
 
 **Fix.** For a room label: give it a clear point with `label "…" at (x,y)`, move the pinned point if it already has one, or move the piece or the door; a name reported at the smallest height had no clear place on its own floor or, with a leader, on the floor of a room beside it, so it needs a shorter name, a wider room or a clearer floor nearby; a pinned label is never led. A pinned label keeps its size. For a `dims auto` number: move the piece or the pinned label clear of it; a wall-thickness figure is lettered on the longest straight wall of its thickness at a run no crossing wall, opening, piece of furniture or stair stands on, so moving the piece off that wall frees one, or use `dims auto rooms` and state the thickness with a hand `dim`. There is no machine-applicable fix: where the label or the piece should go is a drafting decision with no unique answer.
 
@@ -5070,6 +5112,25 @@ wall id=w partition thickness 100 { (0,0) (3000,0) }
 furniture loveseat at (750,-900) size 1500x850 rotate 180   # fixed: its back on the wall
 ```
 
+## W_SETTING_REPEATED
+
+*warning* — A setting written twice: the later one silently overrides its value.
+
+**Cause.** A plan-level setting that takes one value (`units`, `grid`, `paper`, `scale`, `height`, `datum level`, `north`, `dims auto`, `title`, `theme`, `theme from`), or a field of one `site { … }` or `title { … }` block, is written a second time. Only one value applies, so the later statement overrides the earlier one's value with no other report: a slip a second line can hide (RM-D145). The later value still wins; the warning sits on it, and names the earlier one. A clause of the earlier statement the later one does not write still applies, and the warning names it: a `height`'s `clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys the later block does not set (they merge key by key). A refused value (`E_GROUND_RANGE`, a `grid` out of range) overrides nothing and is not reported here. Lists that append (`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and keyed maps that merge (`theme { … }` keys, `style`) are not repeats; `accTitle`/`accDescr` are `W_DUP_ACC_METADATA`, and a second `site` block is `E_SITE_DUP`.
+
+**Fix.** Keep one statement of the setting. When the earlier one carries a clause the warning names as still applying, move that clause onto the one you keep rather than deleting its line, which would change the plan; otherwise delete the earlier or the later line.
+
+```arch static
+grid 100
+grid 50   # warning: `grid 100` is ignored
+```
+
+**Fixed.**
+
+```arch static
+grid 50   # fixed: one grid
+```
+
 ## W_SET_VALUE_WORD
 
 *warning* — A bare word in `set <kind>(…)` was taken as text and does nothing.
@@ -5358,7 +5419,7 @@ furniture chair at (1775,800) size 450x450 in r_din   # fixed: a chair north of 
 
 ```arch static
 title {
-  project "742 Evergreen Terrace, Springfield - Ground Floor General Arrangement"   # lint: 69 characters, the row holds about 25
+  project "27 Larch Hill Road, Ashworth Green - Ground Floor General Arrangement"   # lint: 69 characters, the row holds about 25
 }
 ```
 
@@ -5366,7 +5427,7 @@ title {
 
 ```arch static
 title {
-  project "742 Evergreen Terrace"   # fixed: fits the row
+  project "27 Larch Hill Road"   # fixed: fits the row
 }
 ```
 

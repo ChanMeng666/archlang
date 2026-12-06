@@ -1,9 +1,10 @@
 <script setup lang="ts">
-// The home gallery: six furnished plans from examples/, each drawing a door into the playground.
-// The drawing, the link and the facts line all derive from the one `example` name, so a card
-// cannot show one plan and open another (homepage-links.spec.ts decodes every link). Captions are
-// plain words, at most 20 (test/docs-home-copy.test.ts). These are the language's own examples:
-// the showcase's fan studies never appear here.
+// The home gallery: six furnished plans from the showcase set (examples/showcase/, card SR4),
+// each drawing a door into the playground. The drawing, the link and the facts line all derive
+// from the one `example` name, so a card cannot show one plan and open another
+// (homepage-links.spec.ts decodes every link). Captions are plain words, at most 20
+// (test/docs-home-copy.test.ts). These are the repository's own plans: the archlang-showcase
+// repository's plans appear on /showcase, not here.
 //
 // A card whose plan has a 3D preview in public/3d/manifest.json (ASSETS_3D, card X6) swaps its
 // drawing for the preview's poster on hover or focus of its link, and its "3D" badge toggles the
@@ -13,15 +14,20 @@
 // A card whose plan has a static page on the playground (EXAMPLE_PAGES, from EXAMPLE_ROWS through
 // sync-docs.mjs) also links that page as a plain href: the drawing, its source and its facts in
 // served bytes, which a crawler can follow and a `#z=` link is not.
+//
+// A card's picture is the plan's drawing alone (HOME_DRAWINGS: `compile(…, { drawingOnly: true })`,
+// card SR4c), so the plan fills the card instead of a corner of an A3 sheet. sync-docs.mjs writes
+// one for each plan this PLANS table names. The full sheet stays one click away, on the plan's
+// "Plan and source" page.
 import { reactive } from "vue";
 import { EXAMPLE_PAGES } from "./example-pages-data.js";
 import { EXAMPLE_LINKS } from "./examples-data.js";
-import { EXAMPLE_FACTS } from "./home-data.js";
+import { EXAMPLE_FACTS, HOME_DRAWINGS } from "./home-data.js";
 import { areaText, count } from "./facts-text.js";
 import { ASSETS_3D, PREVIEW } from "./three-d-data.js";
 
-// A card reads its plan's facts and link: since card SR2 EXAMPLE_LINKS also holds the showcase set,
-// whose facts the home page does not carry yet (SR4), so a card names a plan both tables hold.
+// A card reads its plan's facts and link, so it names a plan both tables hold (both cover the
+// top-level examples and the showcase set since card SR4).
 type ExampleName = keyof typeof EXAMPLE_FACTS & keyof typeof EXAMPLE_LINKS;
 type Poster = (typeof ASSETS_3D)[number]["poster"];
 
@@ -31,12 +37,12 @@ const PAGES: ReadonlyMap<string, string> = new Map(Object.entries(EXAMPLE_PAGES)
 const shown = reactive<Record<string, boolean>>({});
 
 const PLANS: ReadonlyArray<{ example: ExampleName; caption: string }> = [
-  { example: "furnished-flat", caption: "A two-bedroom flat with every room furnished, each piece standing against its wall." },
-  { example: "bungalow", caption: "A suburban bungalow with the street to the south and the garden to the north." },
-  { example: "courtyard-house", caption: "A single-storey house whose rooms ring an open courtyard." },
-  { example: "hillside-villa", caption: "The ground floor of a two-storey villa with an attached garage." },
-  { example: "corner-cafe", caption: "A neighbourhood cafe: a dining room for eighteen, a servery, a kitchen, a store and a WC." },
-  { example: "library", caption: "A public library around a circular reading room, issued with its room schedule and legend." },
+  { example: "courtyard-home", caption: "A single-storey family house wrapped round a paved courtyard with a rill pool." },
+  { example: "renovation", caption: "A 1960s flat drawn for its works: the walls that come out dashed, the new walls solid." },
+  { example: "cafe-bakery", caption: "A street-corner café with its bakery on show behind the service bar, and a pavement terrace." },
+  { example: "studio-office", caption: "A small architecture practice on a column grid, its open studio on the south light." },
+  { example: "health-centre", caption: "A community health centre: reception and waiting at one end, eight consulting rooms along one corridor." },
+  { example: "library-pavilion", caption: "The ground floor of a two-storey library round a double-height circular reading room." },
 ];
 </script>
 
@@ -46,14 +52,14 @@ const PLANS: ReadonlyArray<{ example: ExampleName; caption: string }> = [
       <h2 id="home-gallery-title" class="home-gallery__title">Plans written in ArchLang</h2>
       <p class="home-gallery__note">
         Selected examples, not a benchmark. Every one is a text file in the repository;
-        <a href="/examples">all the examples</a> · <a href="/gallery">plans written by AI agents</a>.
+        <a href="/examples">all the examples</a> · <a href="/gallery">plans written by an AI agent</a>.
       </p>
       <ul class="home-gallery__grid">
         <li v-for="p in PLANS" :key="p.example" class="home-gallery__item">
           <div class="home-gallery__card" :data-show="shown[p.example] ? '3d' : 'plan'">
             <a class="home-gallery__open plan-open" :href="EXAMPLE_LINKS[p.example]" target="_blank" rel="noopener">
               <span class="home-gallery__art">
-                <img data-role="plan" :src="`/examples/${p.example}.svg`" :alt="`${p.caption} Compiled from ${p.example}.arch.`" loading="lazy" />
+                <img data-role="plan" :src="HOME_DRAWINGS[p.example]" :alt="`${p.caption} Compiled from ${p.example}.arch.`" loading="lazy" />
                 <picture
                   v-if="POSTERS.get(p.example)"
                   class="home-gallery__3d"
