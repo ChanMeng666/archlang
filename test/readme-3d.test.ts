@@ -9,6 +9,7 @@ import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { PREVIEW_LABEL, PREVIEW_LIMITS } from "../packages/archlang-3d/src/replay/payload.js";
 import { b64urlToBytes } from "../playground/src/share.js";
+import { linkableExamples, posterCells } from "../scripts/readme-permalinks.js";
 
 const read = (f: string): string => readFileSync(f, "utf8").replace(/\r\n/g, "\n");
 const manifest = JSON.parse(read("docs-site/public/3d/manifest.json")) as {
@@ -61,21 +62,15 @@ describe("the root README's plan and 3D pairs", () => {
     for (const l of links) expect(l).toMatch(/^https:\/\/playground\.archlang\.uk\/#z=[A-Za-z0-9_-]+&3d$/);
   });
   it("each 3D cell's permalink decodes to the example its poster is named for", () => {
-    const cells = [
-      ...text.matchAll(
-        /<a href="https:\/\/playground\.archlang\.uk\/#z=([A-Za-z0-9_-]+)&3d"><img src="\.\/docs-site\/public\/3d\/([a-z-]+)\.poster\.png"/g,
-      ),
-    ];
+    // Read as `gen:doors` reads them when it re-mints a stale 3D link (scripts/readme-permalinks.ts).
+    const cells = posterCells(text, linkableExamples());
     expect(cells.length).toBeGreaterThan(0);
-    for (const [, hash, name] of cells) {
-      const source = inflateRawSync(Buffer.from(b64urlToBytes(hash!)))
+    for (const { hash, name, path } of cells) {
+      const source = inflateRawSync(Buffer.from(b64urlToBytes(hash)))
         .toString("utf8")
         .replace(/\r\n/g, "\n");
       // A top-level example, or a plan of the showcase set (the README shows it since card SR4).
-      const file = existsSync(`examples/showcase/${name}.arch`)
-        ? `examples/showcase/${name}.arch`
-        : `examples/${name}.arch`;
-      expect(source, `${name}'s 3D link opens another plan`).toBe(read(file));
+      expect(source, `${name}'s 3D link opens another plan; run \`npm run gen:doors\``).toBe(read(`${path}.arch`));
     }
   });
   it("states the limits: no pitched roofs or balcony railings yet, no BIM", () => {
