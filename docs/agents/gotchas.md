@@ -81,6 +81,18 @@ coordinator's own notes (merging, registries, browser and social automation, the
   `frames` rows of `openings-between` and `wall-between-around`): a sweep of `.arch` files and docs fences
   misses them, and CI reds on them (AL3a, #964). Sweep every digest table's inline plans too, and prove
   each moved row by swap-back like any other.
+- **`release-compat` reads a WIDER parameter type on a public function as "narrowed input"** (it was
+  `sizesFromPaper(sheet: ResolvedSheet)` → `Pick<ResolvedSheet, "denom">`, red only in CI). Keep the public
+  signature and give the new caller an internal helper that `src/index.ts` does not export (`sizesAtScale`).
+- **A DXF byte change moves digest pins that `check:quick` alone does not run**: `test/arc-openings.test.ts`,
+  `test/room-arc-edges.test.ts` and `test/wall-status-drawing.test.ts` hash `toDxf()`. Run
+  `npm run check:quick -- --digests` for any `src/export/dxf.ts` change, and prove each moved pin by stripping the
+  added pairs from the new DXF and getting the old digest back.
+- **A fork PR's workflows wait at `action_required`** until a maintainer approves each run (read the diff first:
+  `gh api -X POST repos/<owner>/<repo>/actions/runs/<id>/approve`), again after every push. `npm run train` refuses
+  a fork, so it merges directly once up to date and green (§ Merging a PR). An owner's `CHANGES_REQUESTED` review
+  blocks the merge until dismissed (`.../pulls/<n>/reviews/<id>/dismissals`) once its points are met. With
+  "allow edits from maintainers" on, rework is pushed to the contributor's branch, which keeps their commits.
 - **For about a minute after a release publishes, every PR's `test/release-compat.test.ts` is red**: it
   resolves the registry's `latest` (`scripts/compat-check.mjs`), which npm lists before that tarball can be fetched. Re-run the
   failed job; never touch the test.
