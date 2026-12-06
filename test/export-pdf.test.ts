@@ -77,7 +77,7 @@ import { EXTRA_THIN_RATIO } from "../src/scene.js";
 import { OUTDOOR_KINDS } from "../src/ast.js";
 import { FLOOR_MATERIALS, FLOOR_PATTERNS, GROUND_MATERIALS, isFloorPattern } from "../src/hatches.js";
 import { FLOOR_TINT_MATERIAL, roomFloorFill } from "../src/elements/room.js";
-import { groundMaterial, groundTintUnder } from "../src/elements/outdoor.js";
+import { groundMaterial, groundTintUnder, isGroundSurfacePattern } from "../src/elements/outdoor.js";
 import { tintUnderPattern } from "../src/sheet-tables.js";
 import { DEFAULT_THEME, mergeTheme, THEMES, type Theme } from "../src/theme.js";
 
@@ -754,11 +754,14 @@ describe("PDF export", () => {
       });
     }
 
-    it("the older words, and a floor-only word with no wash, keep their flat poché fill (byte identity)", async () => {
+    it("an older floor word, and a floor-only word with no wash, keep their flat poché fill (byte identity)", async () => {
       const room = `  room id=a at (0,0) size 8000x5000 label "A"`;
       const cases: [string, string | undefined][] = [
         [`${room} floor tile`, undefined],
-        [`${room}\n  outdoor lawn at (0,6000) size 4000x3000`, undefined],
+        // A room's `floor paving` / `floor deck` share a ground's pattern but are no ground surface
+        // (`isGroundSurfacePattern`): they keep the poché fill an `outdoor paving` / `deck` dropped.
+        [`${room} floor paving`, undefined],
+        [`${room} floor deck`, undefined],
         // No wash outside `rendered`: a `timber` room stays a poché-filled pattern, as on `main`,
         // never a room with nothing on it.
         ...FLOOR_PATTERNS.map((w): [string, string] => [`${room} floor ${w}`, ""]),
@@ -773,6 +776,75 @@ describe("PDF export", () => {
           fills(pageOps(await toPdf(without)), poche) + 2,
         );
       }
+    });
+
+    // Issue #1198 (card RM8.7c item 1): an older ground kind's tint was painted and then covered by
+    // the poché base its pattern collapsed to, so every lawn and driveway printed the same beige.
+    describe("every ground kind's tint shows on the plan (issue #1198)", () => {
+      const KINDS = OUTDOOR_KINDS.filter((k) => groundMaterial(k) !== null);
+      const THEME_LINES: [string, string][] = [
+        ["default", ""],
+        ...Object.keys(THEMES).map((n): [string, string] => [n, `  theme ${n}\n`]),
+      ];
+      const room = `  room id=a at (0,0) size 8000x5000 label "A"`;
+
+      for (const kind of KINDS) {
+        it(`${kind}: no flat poché covers its tint on the plan, under every theme`, async () => {
+          const material = groundMaterial(kind)!;
+          let checked = 0;
+          for (const [name, line] of THEME_LINES) {
+            const withIt = planOf(sheet(`${room}\n  outdoor ${kind} at (0,6000) size 4000x3000`, line));
+            const without = planOf(sheet(room, line));
+            const { theme } = withIt;
+            // The tint the plan paints under the pattern, read off the Scene the PDF draws.
+            const at = withIt.nodes.findIndex(
+              (n) => isGroundSurfacePattern(n) && n.prim.t === "hatch" && n.prim.material === material,
+            );
+            expect(at, `${kind} under ${name}: its pattern is drawn`).toBeGreaterThan(0);
+            const under = withIt.nodes[at - 1]!;
+            expect(under.prim.t, "a flat tint polygon right under the pattern").toBe("polygon");
+            const tint = under.paint.fill!;
+            // Where the tint IS the poché base, or the page's white, the counts below cannot tell.
+            if (tint === theme.pocheBase || tint === "#ffffff") continue;
+            checked++;
+            const ops = pageOps(await toPdf(withIt));
+            const base = pageOps(await toPdf(without));
+            expect(fills(ops, tint) - fills(base, tint), `${kind} under ${name}: tint painted`).toBeGreaterThan(0);
+            // Only the legend swatch may add a poché fill (an older kind's swatch keeps it, RM8.7b);
+            // the plan's own surface adds none.
+            const swatch = tintUnderPattern(material, both(theme)) === undefined ? 1 : 0;
+            expect(fills(ops, theme.pocheBase) - fills(base, theme.pocheBase), `${kind} under ${name}`).toBe(swatch);
+          }
+          expect(checked, "non-vacuity: some theme tells the tint from the poché base").toBeGreaterThan(0);
+        });
+      }
+
+      it("the issue's repro: lawn green, driveway in the themed paving tint, no poché anywhere", async () => {
+        const s = planOf(
+          `plan "PDF ground tint repro" {\n  units mm\n  paper A4 landscape\n  theme { paving: "#cdccc8" }\n` +
+            `  outdoor lawn at (0,0) size 6000x4000 label "lawn"\n` +
+            `  outdoor driveway at (6000,0) size 4000x4000 label "driveway"\n` +
+            `  outdoor soil at (10000,0) size 3000x4000 label "soil"\n}`,
+        );
+        const ops = pageOps(await toPdf(s));
+        expect(fills(ops, DEFAULT_THEME.lawn), "the lawn").toBe(1);
+        expect(fills(ops, "#cdccc8"), "the driveway and the soil").toBe(2);
+        expect(fills(ops, s.theme.pocheBase), "nothing collapses to the poché base").toBe(0);
+      });
+
+      it("a legend swatch, a wall's poché and a hatch with no CAD layer are no ground surface", () => {
+        const s = planOf(sheet(`${room}\n  outdoor lawn at (0,6000) size 4000x3000`));
+        const grass = s.nodes.filter((n) => n.prim.t === "hatch" && n.prim.material === "grass");
+        expect(grass.map((n) => [n.layer, isGroundSurfacePattern(n)])).toEqual([
+          ["floor", true],
+          ["annotations", false],
+        ]);
+        const { layerName: _, ...bare } = grass[0]!;
+        expect(isGroundSurfacePattern(bare)).toBe(false);
+        const others = s.nodes.filter((n) => n.prim.t === "hatch" && n.prim.material !== "grass");
+        expect(others.length, "non-vacuity: the wall's poché is a hatch").toBeGreaterThan(0);
+        for (const n of others) expect(isGroundSurfacePattern(n)).toBe(false);
+      });
     });
 
     it("sand and soil show their tint under the default theme too", async () => {
