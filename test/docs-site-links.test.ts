@@ -10,7 +10,9 @@
  * it), in the site copy one of its VitePress ids, and both must name the same heading.
  * The hand-written site-only pages (SITE_PAGES) are checked as written, same-page fragments
  * included, and every absolute `https://archlang.uk/<route>#fragment` in a README must name a
- * heading id on that page.
+ * heading id on that page. The hrefs hard-coded in the site's `.vue` and `.html` sources and in
+ * inline HTML on a published page, and the playground's `PRIVACY_URL`, must name a route or a public
+ * file, and a `#fragment` an id on the page it lands on.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -217,6 +219,46 @@ describe("site copies of the canonical docs", () => {
     expect(sameHeadingProblems(md, md)).toEqual(["#v12 -> #v12 (GitHub lands on heading 0, the site on 1)"]);
   });
 
+  it("a link to another page lands where GitHub does too, by the same order", () => {
+    // The canonical docs are written for GitHub, so `error-codes.md#v12` there opens `## v1.2`
+    // (GitHub's `v12`), not `## V12` (whose VitePress id is `v12`): the site copy must agree.
+    const target = "# Errors\n## v1.2\n## V12";
+    const own = { ...ctx, sourceOf: (p: string) => (p === "docs/error-codes.md" ? target : ctx.sourceOf(p)) };
+    expect(rewriteLinks("[a](error-codes.md#v12)", "docs/a.md", own)).toBe("[a](/errors#v1-2)");
+    expect(rewriteLinks("[a](error-codes.md#v12-1)", "docs/a.md", own)).toBe("[a](/errors#v12)");
+    // A VitePress id that is no GitHub anchor is still taken as written.
+    expect(rewriteLinks("[a](error-codes.md#v1-2)", "docs/a.md", own)).toBe("[a](/errors#v1-2)");
+  });
+
+  it("GitHub's anchor drops the `_` of emphasis and keeps an intraword `_`, as CommonMark parses it", () => {
+    const ids = (md: string) => (headingIds(md) as Array<{ vp: string; gh: string }>).map((h) => [h.vp, h.gh]);
+    // docs/cli-reference.md's heading; github.com renders it with the anchor
+    // `archlang-md-alias-markdown` (the `_` pair is emphasis, so not in the text).
+    expect(ids("### `archlang md` _(alias: `markdown`)_")).toEqual([
+      ["archlang-md-alias-markdown", "archlang-md-alias-markdown"],
+    ]);
+    expect(ids("## The _x_ word\n## _lead_ and __strong__\n## x _(y)_ z")).toEqual([
+      ["the-x-word", "the-x-word"],
+      ["lead-and-strong", "lead-and-strong"],
+      ["x-y-z", "x-y-z"],
+    ]);
+    // Intraword, unmatched or escaped, an `_` is text: GitHub keeps it, VitePress turns it into `-`.
+    expect(ids("## E_ACC_PLACEMENT\n## snake_case\n## _private\n## a _b_c_ d\n## w__x__y\n## \\_x\\_")).toEqual([
+      ["e-acc-placement", "e_acc_placement"],
+      ["snake-case", "snake_case"],
+      ["private", "_private"],
+      ["a-b-c-d", "a-b_c-d"],
+      ["w-x-y", "w__x__y"],
+      ["x", "_x_"],
+    ]);
+    // A same-page link in GitHub's spelling is live on GitHub, and the old spelling is not.
+    const cli = readFileSync("docs/cli-reference.md", "utf8");
+    expect(githubSelfProblems(`${cli}\n[a](#archlang-md-alias-markdown)`)).toEqual([]);
+    expect(githubSelfProblems(`${cli}\n[a](#archlang-md-_alias-markdown_)`)).toEqual([
+      "#archlang-md-_alias-markdown_ (no heading on this page with that GitHub anchor)",
+    ]);
+  });
+
   // The hand-written site pages (SITE_PAGES) are served as written, never rewritten, so their
   // links are checked raw: a `#fragment` must be the id VitePress gives the target heading (it
   // keeps an em dash: `/reference#levels-—-a-multi-storey-building-v1-21`, not GitHub's `--`).
@@ -238,8 +280,17 @@ describe("site copies of the canonical docs", () => {
     expect(rewriteLinks("[a](#e_acc_placement)", "docs/error-codes.md", ctx)).toBe("[a](#e-acc-placement)");
     expect(problems("[a](#e-acc-placement)", false, self)).toEqual([]);
     expect(linksOf(errors).filter((l) => l.startsWith("#")).length).toBeGreaterThan(200);
-    // A fragment that is no heading in either spelling stays dead after the rewrite.
-    expect(rewriteLinks("[a](#roof)", "docs/language-reference.md", ctx)).toBe("[a](#roof)");
+    // A fragment that is no heading in either spelling stops the rewrite (and so `docs:build`),
+    // naming the page and the fragment; it once passed through as a dead link.
+    expect(() => rewriteLinks("[a](#roof)", "docs/language-reference.md", ctx)).toThrow(
+      "link-rewrite: docs/language-reference.md links #roof on the same page, but no heading there has that GitHub anchor or VitePress id",
+    );
+    // With no source to read, the page's headings are those of the text being rewritten.
+    const noSource = { ...ctx, sourceOf: () => null };
+    expect(rewriteLinks("## Roof\n[a](#roof)", "docs/x.md", noSource)).toBe("## Roof\n[a](#roof)");
+    expect(() => rewriteLinks("## Eaves\n[a](#roof)", "docs/x.md", noSource)).toThrow(/docs\/x\.md links #roof/);
+    // A bare `#` (the top of the page) is no fragment.
+    expect(rewriteLinks("[top](#)", "docs/x.md", noSource)).toBe("[top](#)");
     expect(problems("[a](#roof)", false, headingIdsOf("docs/language-reference.md"))).toEqual([
       "#roof (no heading on this page with that VitePress id)",
     ]);
@@ -285,7 +336,7 @@ describe("site copies of the canonical docs", () => {
     expect(r("../../CHANGELOG.md")).toBe("[a](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md)");
     expect(r("../../brand")).toBe("[a](https://github.com/ChanMeng666/archlang/tree/main/brand)");
     expect(r("https://example.com/a.md")).toBe("[a](https://example.com/a.md)");
-    expect(r("#here")).toBe("[a](#here)");
+    expect(rewriteLinks("## Here\n[a](#here)", "docs/adr/0010-x.md", ctx)).toBe("## Here\n[a](#here)");
     expect(r("/reference")).toBe("[a](/reference)");
     // A picture the doc shows by its repo path is served from `public/` at the site root.
     expect(r("../../docs-site/public/catalogue/wc.png")).toBe("[a](/catalogue/wc.png)");
@@ -430,18 +481,63 @@ function vueFiles(dir = THEME): string[] {
 }
 const START_DOORS: string[] = JSON.parse(readFileSync("site-shared/doors.json", "utf8")).order.start;
 
+const VUE = vueFiles();
+const vueName = (f: string) => f.slice(f.lastIndexOf("/") + 1, -4);
+const tagsIn = (s: string) => [...s.matchAll(/<([A-Z][A-Za-z0-9]*)/g)].map((m) => m[1]!);
+/** The theme components a component imports (`import X from "./components/X.vue"`), by file name. */
+const importsOf = (f: string) =>
+  [...readFileSync(f, "utf8").matchAll(/\bfrom\s+"(?:[^"]*\/)?([A-Za-z0-9]+)\.vue"/g)].map((m) => m[1]!);
 /**
- * The ids the Vue components a page uses render (`<WhyCards />` on `/`, `<StartDoors />` on
- * `/start`), which the page's markdown does not hold: each static `id="..."`, and StartDoors'
- * `door-${id}` for every door in doors.json's `order.start` (its `v-for` over START_ORDER).
+ * Layout.vue's slot components: a `layout-*` slot renders on every page, a `home-*` slot only on a
+ * `layout: home` page (`<CompileSeam />` in `#home-hero-before`, `<TitleBlockFooter />` in `#layout-bottom`).
+ */
+const LAYOUT_SLOTS = (() => {
+  const vue = readFileSync(`${THEME}/Layout.vue`, "utf8");
+  const out: Array<{ slot: string; tags: string[] }> = [];
+  for (let at = vue.indexOf("<template #"); at >= 0; at = vue.indexOf("<template #", at + 1)) {
+    const open = vue.indexOf(">", at);
+    const end = vue.indexOf("</template>", open);
+    out.push({ slot: vue.slice(at + "<template #".length, open), tags: tagsIn(vue.slice(open, end)) });
+  }
+  return out;
+})();
+
+/**
+ * The theme components rendered on a route: those its markdown names, those Layout.vue's slots put
+ * there, and every component they import, transitively (`<HowSteps />` on `/` renders `DoorsCard`).
+ */
+function componentsOn(route: string): Set<string> {
+  const src = SOURCE_OF.get(route);
+  if (!src) return new Set();
+  const md = readFileSync(src, "utf8");
+  const front = md.startsWith("---") ? md.slice(0, md.indexOf("\n---", 3)) : "";
+  const home = /^layout:\s*home\s*$/m.test(front);
+  const todo = [
+    ...tagsIn(md),
+    ...LAYOUT_SLOTS.filter((s) => s.slot.startsWith("layout-") || (home && s.slot.startsWith("home-"))).flatMap(
+      (s) => s.tags,
+    ),
+  ];
+  const out = new Set<string>();
+  for (let name = todo.pop(); name !== undefined; name = todo.pop()) {
+    const f = VUE.find((v) => vueName(v) === name);
+    if (!f || out.has(name)) continue;
+    out.add(name);
+    todo.push(...importsOf(f));
+  }
+  return out;
+}
+
+/**
+ * The ids the Vue components a page renders (`<WhyCards />` on `/`, `<StartDoors />` on
+ * `/start`; `componentsOn`), which the page's markdown does not hold: each static `id="..."`, and
+ * StartDoors' `door-${id}` for every door in doors.json's `order.start` (its `v-for` over START_ORDER).
  */
 function componentIdsOf(route: string): Set<string> {
-  const src = SOURCE_OF.get(route);
   const out = new Set<string>();
-  if (!src) return out;
-  const used = new Set([...readFileSync(src, "utf8").matchAll(/<([A-Z][A-Za-z0-9]*)/g)].map((m) => m[1]!));
-  for (const f of vueFiles()) {
-    if (!used.has(f.slice(f.lastIndexOf("/") + 1, -4))) continue;
+  const used = componentsOn(route);
+  for (const f of VUE) {
+    if (!used.has(vueName(f))) continue;
     const vue = readFileSync(f, "utf8");
     for (const m of vue.matchAll(/\sid="([^"]+)"/g)) out.add(m[1]!);
     const tmpl = /:id="`([a-z-]*)\$\{id\}`"/.exec(vue);
@@ -510,5 +606,178 @@ describe("absolute archlang.uk fragments in READMEs", () => {
     ]);
     // The playground's `#z=` share fragment is another host, not a heading.
     expect(siteFragmentProblems("[a](https://playground.archlang.uk/#z=abc&3d)")).toEqual([]);
+  });
+});
+
+/**
+ * Every `.vue` and `.html` source of the site under `docs-site/`, outside `node_modules` and
+ * VitePress's build output and cache (the theme's components, `public/arch-plan-demo.html`).
+ */
+function siteSources(dir = "docs-site"): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = `${dir}/${e.name}`;
+    if (e.isDirectory())
+      return e.name === "node_modules" || p === "docs-site/.vitepress/dist" || p === "docs-site/.vitepress/cache"
+        ? []
+        : siteSources(p);
+    return /\.(vue|html)$/.test(e.name) ? [p] : [];
+  });
+}
+
+/**
+ * The hrefs a source hard-codes: each static `href="..."` attribute (not a bound `:href`) and each
+ * `href: "..."` literal in a script, leaving out any that holds an interpolation.
+ */
+function hardHrefs(src: string): string[] {
+  const out: string[] = [];
+  for (const m of src.matchAll(/(?<![\w:.-])href="([^"]*)"/g)) out.push(m[1]!);
+  for (const m of src.matchAll(/\bhref:\s*"([^"]*)"/g)) out.push(m[1]!);
+  return out.filter((h) => !h.includes("{{") && !h.includes("${"));
+}
+
+/** The `href="..."` attributes of inline HTML in a markdown page, outside fenced code and code spans. */
+function htmlHrefsOf(md: string): string[] {
+  const out: string[] = [];
+  let fence: string | null = null;
+  for (const line of md.split("\n")) {
+    const step = fenceStep(fence, line) as { open: string | null; marker: boolean };
+    const inside = fence !== null || step.marker;
+    fence = step.open;
+    if (inside) continue;
+    const plain = line
+      .split(/(`+[^`]*`+)/)
+      .filter((_, i) => i % 2 === 0)
+      .join(" ");
+    for (const m of plain.matchAll(/(?<![\w:.-])href="([^"]*)"/g)) out.push(m[1]!);
+  }
+  return out;
+}
+
+const SITE_ORIGIN = /^https?:\/\/(?:www\.)?archlang\.uk(?=[/?#]|$)/i;
+
+/** A page a source renders on, with every id a same-page `#fragment` there may name. */
+type Here = { page: string; ids: ReadonlySet<string> };
+const hereOf = (route: string): Here => ({
+  page: route,
+  ids: new Set([...(idsOf(route) ?? []), ...componentIdsOf(route)]),
+});
+
+/**
+ * Problems with one hard-coded href. A same-page `#fragment` must be an id on every page in
+ * `here` (the pages the source renders on); a root-relative or `https://archlang.uk` link must name
+ * a route or a public file, and its `#fragment` a heading or component id on that page; a relative
+ * link is refused, as one component renders under many routes. Other hosts are not checked here.
+ */
+function hrefProblems(href: string, here: readonly Here[]): string[] {
+  if (href.startsWith("#")) {
+    const frag = decodeURIComponent(href.slice(1));
+    if (here.length === 0) return [`${href} (a same-page link in a source that renders on no page)`];
+    return here.filter((h) => !h.ids.has(frag)).map((h) => `${href} (no id on ${h.page})`);
+  }
+  const site = SITE_ORIGIN.exec(href);
+  const link = site ? href.slice(site[0].length) || "/" : href;
+  if (!site && (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//"))) return [];
+  if (!link.startsWith("/")) return [`${href} (relative: write a site route)`];
+  const [pathAndQuery = "", frag] = link.split("#");
+  const path = pathAndQuery.split("?")[0]!.replace(/(.)\/$/, "$1");
+  if (!ROUTES.has(path) && !publicFile(path) && !publicPage(path) && !RAW_MD.has(path))
+    return [`${href} (no such route or public file)`];
+  if (!frag) return [];
+  if (!idsOf(path)) return [`${href} (no markdown source to check the fragment against)`];
+  return hereOf(path).ids.has(decodeURIComponent(frag)) ? [] : [`${href} (no heading with that VitePress id)`];
+}
+
+/** The pages a site source renders on: a component's (`componentsOn`), a public `.html` file's own route. */
+function pagesOf(file: string): Here[] {
+  if (file.endsWith(".html")) {
+    const ids = new Set([...readFileSync(file, "utf8").matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]!));
+    return [{ page: `/${file.slice("docs-site/public/".length, -".html".length)}`, ids }];
+  }
+  return [...SOURCE_OF.keys()].filter((r) => componentsOn(r).has(vueName(file))).map(hereOf);
+}
+
+describe("hrefs hard-coded in the site's HTML and Vue sources", () => {
+  const files = siteSources();
+
+  it("the scan finds the components and the public HTML, and their hrefs", () => {
+    expect(files).toEqual(
+      expect.arrayContaining([
+        `${THEME}/Layout.vue`,
+        `${THEME}/TitleBlockFooter.vue`,
+        `${THEME}/components/DoorsCard.vue`,
+        "docs-site/public/arch-plan-demo.html",
+      ]),
+    );
+    expect(files.some((f) => f.includes("node_modules") || f.includes(".vitepress/dist"))).toBe(false);
+    expect(files.flatMap((f) => hardHrefs(readFileSync(f, "utf8"))).length).toBeGreaterThan(20);
+    // A bound `:href="..."` is not read; a `href: "/x"` literal in a script is.
+    expect(hardHrefs('<a :href="x" href="/a">{{ y }}</a> { href: "/b" } <a href="/c/{{ z }}">')).toEqual(["/a", "/b"]);
+  });
+
+  for (const f of files) {
+    it(`${f}: every hard-coded href resolves on the site`, () => {
+      const here = pagesOf(f);
+      expect(hardHrefs(readFileSync(f, "utf8")).flatMap((h) => hrefProblems(h, here))).toEqual([]);
+    });
+  }
+
+  it("inline HTML hrefs in every published markdown page resolve on the site", () => {
+    const bad: string[] = [];
+    let seen = 0;
+    for (const [route, src] of SOURCE_OF) {
+      const md = readFileSync(src, "utf8");
+      const site = SITE_PAGES.some(([s]) => s === src) ? md : rewriteLinks(md, src, ctx);
+      const hrefs = htmlHrefsOf(site);
+      seen += hrefs.length;
+      for (const h of hrefs) bad.push(...hrefProblems(h, [hereOf(route)]).map((p) => `${src}: ${p}`));
+    }
+    expect(seen).toBeGreaterThan(0);
+    expect(bad).toEqual([]);
+  });
+
+  it("the pages a component renders on come from the pages, Layout.vue's slots and imports", () => {
+    // `/` names <HowSteps />, which imports DoorsCard (`id="ways-in"`); CompileSeam sits in
+    // Layout's `#home-hero-before` slot, so only the `layout: home` page renders it.
+    expect([...componentsOn("/")]).toEqual(expect.arrayContaining(["HowSteps", "DoorsCard", "CompileSeam"]));
+    expect(componentsOn("/reference").has("CompileSeam")).toBe(false);
+    expect(componentsOn("/reference").has("TitleBlockFooter")).toBe(true);
+    expect(pagesOf(`${THEME}/CompileSeam.vue`).map((h) => h.page)).toEqual(["/"]);
+    expect(hrefProblems("#ways-in", pagesOf(`${THEME}/CompileSeam.vue`))).toEqual([]);
+  });
+
+  it("a dead hard-coded href is caught", () => {
+    const home = [hereOf("/")];
+    expect(hrefProblems("/nope", home)).toEqual(["/nope (no such route or public file)"]);
+    expect(hrefProblems("nope", home)).toEqual(["nope (relative: write a site route)"]);
+    expect(hrefProblems("#nope", home)).toEqual(["#nope (no id on /)"]);
+    expect(hrefProblems("#ways-in", [hereOf("/reference")])).toEqual(["#ways-in (no id on /reference)"]);
+    expect(hrefProblems("#x", [])).toEqual(["#x (a same-page link in a source that renders on no page)"]);
+    expect(hrefProblems("/reference#nope", home)).toEqual(["/reference#nope (no heading with that VitePress id)"]);
+    expect(hrefProblems("https://archlang.uk/nope", home)).toEqual([
+      "https://archlang.uk/nope (no such route or public file)",
+    ]);
+    // Live: a route, a public file, the site root, a trailing slash, another host.
+    for (const ok of [
+      "/start",
+      "/brand/archlang-icon-plum.svg",
+      "https://archlang.uk",
+      "/examples/",
+      "https://x.dev/a",
+    ])
+      expect(hrefProblems(ok, home)).toEqual([]);
+  });
+
+  // The playground's contribute dialog links the privacy page's section on contributions
+  // (`PRIVACY_URL`, playground/src/contribute.ts), read as text: importing it would pull the
+  // playground's modules into this program.
+  it("the playground's PRIVACY_URL names a section of the privacy page", () => {
+    const m = /\nexport const PRIVACY_URL = "([^"]+)";/.exec(readFileSync("playground/src/contribute.ts", "utf8"));
+    expect(m, "playground/src/contribute.ts no longer declares PRIVACY_URL as a string literal").toBeTruthy();
+    const url = m![1]!;
+    expect(url).toMatch(/^https:\/\/archlang\.uk\/privacy#./);
+    expect(hrefProblems(url, [])).toEqual([]);
+    expect(hrefProblems(url.replace(/#.*/, "#nope"), [])).toEqual([
+      "https://archlang.uk/privacy#nope (no heading with that VitePress id)",
+    ]);
   });
 });
