@@ -17,6 +17,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // inline copy), welded by test/share-codec.test.ts. The home page's per-example links are
 // a fourth CONSUMER of that encoder, never a fourth copy of it.
 import { encodePlanHash, PLAYGROUND_ORIGIN } from "../scripts/gen-permalink.mjs";
+import { adrFiles } from "./adr-pages.mjs";
 import { rewriteLinks } from "./link-rewrite.mjs";
 import { siteMarkdown } from "./site-markdown.mjs";
 import {
@@ -189,9 +190,7 @@ for (const [src, dest] of ROOT_COPIES) {
 const adrSrc = join(repo, "docs/adr");
 const adrDest = join(here, "adr");
 mkdirSync(adrDest, { recursive: true });
-const adrs = readdirSync(adrSrc)
-  .filter((f) => f.endsWith(".md") && f !== "index.md")
-  .sort();
+const adrs = adrFiles(adrSrc);
 for (const f of adrs)
   writeFileSync(join(adrDest, f), linkRewrite(readFileSync(join(adrSrc, f), "utf8"), `docs/adr/${f}`));
 const adrEntries = adrs.map((f) => {
