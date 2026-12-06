@@ -240,7 +240,10 @@ What `fits` measures is still only the **building**, and that is deliberate — 
 auto-fit picks a denominator against, so widening it would re-scale every site plan. A plan
 draws more than its building, though, and none of that could ever make `fits` say no: a
 4 × 3 m cottage with a 40 m yard answered `true` and was issued on a page 57% taller than
-its A4. `drawing_fits` is that residual, measured by the same rule on the wider extent.
+its A4. `drawing_fits` is that residual: the same rule on the extent of everything drawn,
+hand-written `dim` lines and numbers included, except that the `dims auto` band is reserved
+only where the drawing does not already hold it (the chains stand off the building, so on
+ground drawn past a facade the band lies inside the drawing).
 Neither is a claim that the page **grew**: both are measured against the area the sheet
 reserves, and a marginal overrun eats the reserved margin and comes out exactly paper-sized.
 The page that was actually emitted is `scene.sheet.page`.

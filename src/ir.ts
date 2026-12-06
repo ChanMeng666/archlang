@@ -63,7 +63,7 @@ import type { WallSegment } from "./geometry.js";
 import { hostInfoForWalls, WallGrid } from "./geometry.js";
 import type { LevelStamp } from "./chrome-layout.js";
 import { titleRows } from "./chrome-layout.js";
-import type { DrawnExtent, ResolvedSheet, SheetFitInput } from "./sheet.js";
+import type { DrawnAt, DrawnExtent, ResolvedSheet, SheetFitInput } from "./sheet.js";
 import { resolveSheetDrawn } from "./sheet.js";
 import {
   type CeilingFacts,
@@ -426,7 +426,7 @@ function tableRowsOf(plan: ResolvedPlan): number {
 /** The outer-wall-face extent of a resolved plan (what a sheet fit is measured on). */
 function outerExtent(ir: ResolvedPlan, registry: Registry): ReturnType<typeof sheetExtents> {
   const d = drawnView(ir);
-  return sheetExtents(d.elements, d.walls, d.siteBoundary, registry);
+  return sheetExtents(d.elements, d.walls, d.siteBoundary, registry, d.sheetText);
 }
 
 /**
@@ -458,7 +458,7 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
     // each must fit the shared page, and each storey's ground holds its own share of the
     // `dims auto` band (`drawingOverrun`, `src/sheet.ts`), so the storeys are tested one by one
     // rather than through a maximum that would pair one storey's size with another's ground.
-    const drawn: DrawnExtent[] = [];
+    const drawn: ((denom: number) => DrawnExtent)[] = [];
     // The tables are per-STOREY (each page draws its own rooms), but the sheet is shared —
     // so the band reserved is the DEEPEST any page will draw, exactly as the extent is the
     // largest any page occupies. Reserving the ground floor's would let a taller schedule
@@ -496,9 +496,10 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       ...(ast.hide?.scale ? { scaleBarHidden: true } : {}),
       tableRows,
     };
-    sheet = resolveSheetDrawn(ast.paper, scaleInRange(ast, shared), fit, drawn);
+    const at: DrawnAt = (denom) => drawn.map((d) => d(denom));
+    sheet = resolveSheetDrawn(ast.paper, scaleInRange(ast, shared), fit, at);
     if (!sheet.fits) shared.push(scaleOverflowDiagnostic(ast, sheet, fit));
-    else if (!sheet.drawingFits) shared.push(drawingOverflowDiagnostic(ast, sheet, fit, drawn));
+    else if (!sheet.drawingFits) shared.push(drawingOverflowDiagnostic(ast, sheet, fit, at));
   }
 
   // The vertical datum, decided ONCE for the building rather than per storey.

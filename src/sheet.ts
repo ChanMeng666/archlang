@@ -33,7 +33,7 @@
  * checked on the drawing that is drawn.
  */
 
-import { chromeBandDepth, tableBandDepth } from "./chrome-layout.js";
+import { chromeBandDepth, GAP_F, tableBandDepth } from "./chrome-layout.js";
 import type { RenderSizes } from "./scene.js";
 import type { Point } from "./ast.js";
 import type { Bounds } from "./geometry.js";
@@ -172,7 +172,8 @@ export interface ResolvedSheet extends PaperSpec {
    * {@link fits} is a claim about the BUILDING, and deliberately stays one: it is what
    * auto-fit chooses a denominator against and what `W_SCALE_OVERFLOW` reports. But a plan
    * draws more than its building — an `outdoor` surface, a `fence`, a `site … boundary`,
-   * a `roof` eaves line — and none of that is in the building's outer-face extent, so
+   * a `roof` eaves line, a hand-written `dim`'s line and number (measured at the scale in
+   * force, as the page margin measures them) — and none of that is in the building's outer-face extent, so
    * none of it can make `fits` say no. Without this, a 4 × 3 m cottage with a 40 m yard
    * reports `fits: true` on a page 57% taller than the A4 it declares, with no diagnostic.
    *
@@ -188,11 +189,10 @@ export interface ResolvedSheet extends PaperSpec {
    * **It is NOT "the page grew", and must never be renamed to suggest it is.** Like `fits`
    * it is measured against the drawing area the sheet RESERVES (margins, dimension bands,
    * chrome, margin tables), and a marginal overflow eats the reserved margin instead of
-   * growing the page. Measured over the shipped examples at the time of writing: three
-   * plans report `drawingFits: false` and only one of them (`garden-house`, +1.01%)
-   * actually comes out on a larger page — `courtyard-house` overruns by 90 plan mm at
-   * 1:100 (0.9 mm of sheet) and `hillside-villa` by 715 at 1:50, and both are issued
-   * exactly paper-sized. The measured page fact is `SceneSheet.grown` (`src/scene.ts`),
+   * growing the page: `test/fixtures/storeys-eaves-overflow.arch`'s eaves overrun by
+   * 175 plan mm at 1:75 and both its pages come out exactly paper-sized. The converse is what
+   * the rule is for: a page that does grow is a drawing that does not fit, so it is never
+   * silent. The measured page fact is `SceneSheet.grown` (`src/scene.ts`),
    * which needs a laid-out Scene and therefore cannot exist here; `describe()` never
    * builds one.
    *
@@ -246,8 +246,14 @@ export const NOTHING_BEYOND: DrawnBeyond = { top: 0, right: 0, bottom: 0, left: 
 export interface DrawnExtent {
   w: number;
   h: number;
+  /** How far the drawing reaches past each outer face of the building (hand-dimension ink aside). */
   beyond: DrawnBeyond;
+  /** How far hand-written `dim` ink (line, ticks, number) reaches past the rest of the drawing. */
+  ink: DrawnBeyond;
 }
+
+/** Every storey's {@link DrawnExtent} at a scale denominator (a hand `dim`'s ticks and number scale with it). */
+export type DrawnAt = (denom: number) => readonly DrawnExtent[];
 
 /**
  * The drawable area of the sheet in **plan millimetres** at `denom`: the paper minus
@@ -287,9 +293,12 @@ export function fitsOnSheet(widthMm: number, heightMm: number, denom: number, in
 }
 
 /**
- * The first storey whose DRAWN extent overruns its drawing area, with that area — what
- * `W_DRAWING_OVERFLOW` quotes — or `undefined` when everything drawn fits. `input.extent`
- * (the building) is not read.
+ * Does any storey's DRAWN extent overrun its drawing area? `undefined` when everything drawn
+ * fits; otherwise, on each axis, the drawn extent and drawing area of the storey that overruns
+ * it the most (the first on a tie; on an axis nothing overruns, the storey that comes
+ * closest) — what `W_DRAWING_OVERFLOW` quotes. With one storey that is its extent and area.
+ * `input.extent` (the building) is not read. `d − a > 0` is `d > a` exactly: a float
+ * difference rounds to zero only when it is zero.
  *
  * A storey's drawing area is {@link usablePlanMm}, except that the `dims auto` band is not
  * reserved a second time where the drawing already holds it. The band `usablePlanMm`
@@ -297,9 +306,17 @@ export function fitsOnSheet(widthMm: number, heightMm: number, denom: number, in
  * where the chains stand (`chainOffset` in `scene-build.ts`, from the same
  * {@link CHAIN_BASE}/{@link CHAIN_STEP}). When the drawing reaches `beyond` past that face,
  * the first `min(band, beyond)` of the band lies on the ground, inside the drawn extent the
- * test already measures; only the rest stands past the drawing. So that much is given back,
- * per side. With {@link NOTHING_BEYOND}, or without `dims auto`, nothing is given back and
- * the area is `usablePlanMm`'s bit for bit (`x + 0 + 0` is `x`). A plan with no
+ * test already measures; only the rest stands past the drawing. So that much is given back.
+ *
+ * Hand-written `dim` ink (`DrawnExtent.ink`) is in the drawn extent, but it stands in the
+ * page margin, which the layout grows only to the ink plus a gap (`layoutChrome`), and
+ * below the ink the bottom chrome (two gaps when none is drawn). So what is left of the
+ * side's reserve once the band is given back, less that gap, is given back to the ink too:
+ * a side overruns by exactly as much as the layout grows the page there.
+ *
+ * Per side, then the two sides summed first, so a mirrored plan sums the same two numbers.
+ * With {@link NOTHING_BEYOND} on both, or without `dims auto` and hand dims, nothing is given
+ * back and the area is `usablePlanMm`'s bit for bit (`x + (0 + 0)` is `x`). A plan with no
  * building reaches infinitely far past its (absent) outer faces and draws no chain, so the
  * whole band is given back; one that draws nothing at all has NaN reaches and a 0 × 0 drawn
  * extent, and `0 > NaN` is false, so it never overruns (and no NaN is ever quoted).
@@ -314,16 +331,35 @@ export function drawingOverrun(
   denom: number,
   input: SheetFitInput,
   drawn: readonly DrawnExtent[],
-): { drawn: DrawnExtent; area: { w: number; h: number } } | undefined {
+): { drawn: { w: number; h: number }; area: { w: number; h: number } } | undefined {
   const u = usablePlanMm(widthMm, heightMm, denom, input);
   const band = input.autoDims ? DIM_BAND_MM * denom : 0;
-  const held = (reach: number): number => Math.min(band, reach);
+  const side = (SHEET_MM.margin + (input.autoDims ? DIM_BAND_MM : 0)) * denom;
+  const gap = SHEET_MM.ref * denom * GAP_F;
+  // What one side gives back: the band the ground holds, then the hand-dimension ink the
+  // margin left holds — as the layout grows it, to the ink plus a gap, plus the bottom
+  // chrome below (and two gaps more when no chrome is drawn).
+  const give = (reach: number, ink: number, slack: number): number => {
+    const held = Math.min(band, reach);
+    return held + Math.min(ink, side - held - slack);
+  };
+  const under = input.titleRows === 0 && input.scaleBarHidden ? 2 * gap : 0;
+  const worst = { w: -Infinity, h: -Infinity };
+  const out = { drawn: { w: 0, h: 0 }, area: { w: 0, h: 0 } };
   for (const d of drawn) {
-    const b = d.beyond;
-    const area = { w: u.w + held(b.left) + held(b.right), h: u.h + held(b.top) + held(b.bottom) };
-    if (d.w > area.w || d.h > area.h) return { drawn: d, area };
+    const { beyond: b, ink: i } = d;
+    const area = {
+      w: u.w + (give(b.left, i.left, gap) + give(b.right, i.right, gap)),
+      h: u.h + (give(b.top, i.top, gap) + give(b.bottom, i.bottom, under)),
+    };
+    for (const k of ["w", "h"] as const)
+      if (d[k] - area[k] > worst[k]) {
+        worst[k] = d[k] - area[k];
+        out.drawn[k] = d[k];
+        out.area[k] = area[k];
+      }
   }
-  return undefined;
+  return worst.w > 0 || worst.h > 0 ? out : undefined;
 }
 
 /**
@@ -382,11 +418,13 @@ export function resolveSheetSpec(
   input: SheetFitInput,
   drawn: { w: number; h: number },
 ): ResolvedSheet {
-  return resolveSheetDrawn(paper, scale, input, [{ w: drawn.w, h: drawn.h, beyond: NOTHING_BEYOND }]);
+  return resolveSheetDrawn(paper, scale, input, () => [
+    { w: drawn.w, h: drawn.h, beyond: NOTHING_BEYOND, ink: NOTHING_BEYOND },
+  ]);
 }
 
 /**
- * {@link resolveSheetSpec} on every storey's {@link DrawnExtent}: `drawingFits` asks
+ * {@link resolveSheetSpec} on every storey's {@link DrawnExtent} at the denominator chosen: `drawingFits` asks
  * {@link drawingOverrun}, which reserves the `dims auto` band only where a storey's
  * drawing does not already hold it. Every other field is decided exactly as before, on
  * `input.extent` alone.
@@ -395,7 +433,7 @@ export function resolveSheetDrawn(
   paper: PaperSpec,
   scale: string | undefined,
   input: SheetFitInput,
-  drawn: readonly DrawnExtent[],
+  drawnAt: DrawnAt,
 ): ResolvedSheet {
   const { w: widthMm, h: heightMm } = paperMm(paper.size, paper.orientation);
   const declared = scaleDenominator(scale);
@@ -406,7 +444,7 @@ export function resolveSheetDrawn(
   // `fits &&` states the invariant rather than leaning on float rounding: the drawn extent
   // contains the building and the band given back is never more than the drawing holds, so
   // a building that does not fit is a drawing that does not.
-  const drawingFits = fits && !drawingOverrun(widthMm, heightMm, denom, input, drawn);
+  const drawingFits = fits && !drawingOverrun(widthMm, heightMm, denom, input, drawnAt(denom));
   return { ...paper, widthMm, heightMm, denom, auto: declared === null, fits, drawingFits };
 }
 

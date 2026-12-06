@@ -1,8 +1,11 @@
 # A two-storey plan whose BUILDING fits its sheet and whose upper-storey eaves alone do not
 # (plan-soundness PS2.77). `examples/two-storey.arch`'s building on a fixed A4 landscape at
-# 1:75, with the first floor's `roof overhang 1000`: the shell is 8200×7200 mm, the eaves
-# 10200×9200 against 17288×8288 mm of drawing area, so `sheet.fits` holds and the building
-# raises `W_DRAWING_OVERFLOW` once, with no `level`. Remove the `roof` line and it lints and
+# 1:75, with the first floor's `roof overhang 2000`: the shell is 8200×7200 mm against
+# 17288×8288 mm of drawing area, so `sheet.fits` holds; the eaves are 12200×11200 against
+# 20025×11025, that area with the 1368.75 mm `dims auto` band the eaves hold given back on
+# each side, so the building raises `W_DRAWING_OVERFLOW` once, 175 mm down, with no
+# `level`. (Its first 1368.75 mm of eaves lie inside the band, which is why an overhang
+# of 1000 no longer overran.) Remove the `roof` line and it lints and
 # compiles clean. Not a shipped example: every example stays warning-free. Read by
 # test/drawing-overflow.test.ts and, as a named case, test/equivariance-storeys.test.ts.
 
@@ -72,7 +75,7 @@ plan "Two storeys, eaves over the sheet" {
 
     void id=gallery at (100,1000) size 900x2900
 
-    roof overhang 1000
+    roof overhang 2000
   }
 
   title {

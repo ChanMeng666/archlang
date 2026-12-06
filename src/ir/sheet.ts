@@ -9,16 +9,18 @@
  * Step meter: nothing here calls `chargeSteps`.
  */
 
-import type { PlanNode, Point } from "../ast.js";
+import type { PlanNode, Point, SheetTextNode } from "../ast.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { fmt3, MODEL_RANGE_MM, maxScaleDenominator, outOfRangeDiagnostic } from "../num-format.js";
 import type { Registry } from "../registry.js";
 import { extendBounds, outerFaceBounds } from "../geometry.js";
-import { titleRows } from "../chrome-layout.js";
-import type { DrawnBeyond, DrawnExtent, ResolvedSheet, SheetFitInput } from "../sheet.js";
-import { drawingOverrun, paperMm, resolveSheetDrawn, scaleDenominator, usablePlanMm } from "../sheet.js";
+import { reachPoints, titleRows } from "../chrome-layout.js";
+import type { DrawnAt, DrawnExtent, ResolvedSheet, SheetFitInput } from "../sheet.js";
+import { drawingOverrun, paperMm, resolveSheetDrawn, scaleDenominator, sizesAtScale, usablePlanMm } from "../sheet.js";
+import { sheetText } from "../sheet-text.js";
+import { dimStrokes, dimTextPrim } from "../elements/dim.js";
 import { planTableRows } from "../sheet-tables.js";
-import type { RZone, RWall, RRoom, RFurniture, ROutdoor, ResolvedElement, ResolvedPlan } from "./types.js";
+import type { RDim, RZone, RWall, RRoom, RFurniture, ROutdoor, ResolvedElement, ResolvedPlan } from "./types.js";
 
 /**
  * The two extents a sheet is decided from.
@@ -43,7 +45,8 @@ export function sheetExtents(
   walls: readonly RWall[],
   siteBoundary: readonly Point[] | undefined,
   registry: Registry,
-): { building: { w: number; h: number }; drawn: DrawnExtent } {
+  text: SheetTextNode | undefined,
+): { building: { w: number; h: number }; drawn: (denom: number) => DrawnExtent } {
   const rects = elements
     .filter((e): e is RRoom => e.kind === "room")
     .map((r) => ({ x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h }));
@@ -60,19 +63,35 @@ export function sheetExtents(
     for (const p of def.bounds(el)) extendBounds(db, p.x, p.y);
   }
   for (const p of siteBoundary ?? []) extendBounds(db, p.x, p.y);
-  const drawn = Number.isFinite(db.minX) ? { w: db.maxX - db.minX, h: db.maxY - db.minY } : { w: 0, h: 0 };
-  // How far the drawing reaches past each outer face: where the `dims auto` band stands on
-  // drawn ground rather than past it (`drawingOverrun`, `src/sheet.ts`). `db` grew from `ob`,
-  // so each is ≥ 0. With no building `ob` is empty and a reach is infinite: no chain is drawn
-  // without a building, so the whole band is given back. With nothing drawn either it is NaN,
-  // and the drawn extent is 0 × 0, which no area overruns.
-  const beyond: DrawnBeyond = {
-    top: ob.minY - db.minY,
-    right: db.maxX - ob.maxX,
-    bottom: db.maxY - ob.maxY,
-    left: ob.minX - db.minX,
+  // A hand-written `dim`'s `bounds()` are its two measured points, but its offset line, ticks and
+  // number are drawn past them, into the page margin, which grows to hold them (`dimReach`,
+  // `src/chrome-layout.ts`). Their size is the dimension font's, so they are measured at the
+  // denominator being tested, with the strokes and number `render` draws and the points
+  // `dimReach` reads them by, as `ink`: how far they reach past the rest of the drawing.
+  // (`dims auto` chains are not elements; their band is reserved.)
+  const dims = elements.filter((e): e is RDim => e.kind === "dim");
+  const fmt = sheetText(text?.entries).mm;
+  const drawn = (denom: number): DrawnExtent => {
+    const b = { ...db };
+    const sizes = sizesAtScale(denom, 1);
+    const ext = (x: number, y: number): void => extendBounds(b, x, y);
+    for (const dm of dims) {
+      const s = dimStrokes(dm, sizes);
+      for (const l of [...s.witnesses, s.line, ...s.ticks]) reachPoints({ t: "line", ...l }, ext);
+      reachPoints(dimTextPrim(dm, sizes, fmt), ext);
+    }
+    // `beyond`: how far the rest of the drawing reaches past each outer face, where the `dims
+    // auto` band stands on drawn ground rather than past it (`drawingOverrun`, `src/sheet.ts`).
+    // `db` grew from `ob` and `b` from `db`, so each is ≥ 0. With no building `ob` is empty and a reach is infinite: no chain is drawn
+    // without a building, so the whole band is given back. With nothing drawn either it is
+    // NaN, and the drawn extent is 0 × 0, which no area overruns.
+    return {
+      ...(Number.isFinite(b.minX) ? { w: b.maxX - b.minX, h: b.maxY - b.minY } : { w: 0, h: 0 }),
+      beyond: { top: ob.minY - db.minY, right: db.maxX - ob.maxX, bottom: db.maxY - ob.maxY, left: ob.minX - db.minX },
+      ink: { top: db.minY - b.minY, right: b.maxX - db.maxX, bottom: b.maxY - db.maxY, left: db.minX - b.minX },
+    };
   };
-  return { building, drawn: { ...drawn, beyond } };
+  return { building, drawn };
 }
 
 /**
@@ -117,7 +136,8 @@ export function resolveSheet(
 ): ResolvedSheet | undefined {
   if (!ast.paper) return undefined;
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
-  const { building: extent, drawn } = sheetExtents(elements, walls, siteBoundary, registry);
+  const { building: extent, drawn } = sheetExtents(elements, walls, siteBoundary, registry, ast.sheetText);
+  const at: DrawnAt = (denom) => [drawn(denom)];
   // A sheet always carries a SCALE row (the effective scale is stamped in below), so the
   // row count is scale-independent — pass a placeholder so the band reserved for the
   // title block does not depend on which denominator we are testing.
@@ -143,14 +163,14 @@ export function resolveSheet(
       notes: ast.notes,
     }),
   };
-  const sheet = resolveSheetDrawn(ast.paper, scaleInRange(ast, diagnostics), fit, [drawn]);
+  const sheet = resolveSheetDrawn(ast.paper, scaleInRange(ast, diagnostics), fit, at);
   // Exactly one of the two, never both. The drawn extent CONTAINS the building, so
   // `fits === false` implies `drawingFits === false`, and the second warning would repeat
   // the first on every plan it already covers — noise, and `W_SCALE_OVERFLOW` already names
   // the same remedies. What `W_DRAWING_OVERFLOW` reports is the case nothing else could
   // see: the building fits and the drawing still does not.
   if (!sheet.fits) diagnostics.push(scaleOverflowDiagnostic(ast, sheet, fit));
-  else if (!sheet.drawingFits) diagnostics.push(drawingOverflowDiagnostic(ast, sheet, fit, [drawn]));
+  else if (!sheet.drawingFits) diagnostics.push(drawingOverflowDiagnostic(ast, sheet, fit, at));
   return sheet;
 }
 
@@ -211,18 +231,17 @@ export function scaleOverflowDiagnostic(ast: PlanNode, sheet: ResolvedSheet, fit
  *
  * Same ruler, different subject. `W_SCALE_OVERFLOW` measures the BUILDING against the
  * sheet's drawing area; this measures **everything the plan draws** against that same
- * area, less only the `dims auto` band where the drawing already holds it
- * (`drawingOverrun`, `src/sheet.ts`), because a plan draws ground, fences, a lot line and
- * eaves the building's outer-face extent does not contain, and none of it can make the fit
- * test say no. It quotes the drawn extent of the first storey that overruns, the drawing
- * area it is measured against, and the OVERFLOW ITSELF on each axis, so a reader can tell
- * a millimetre of eaves from a 40 m yard — the two want different answers.
+ * area, except that the `dims auto` band is not reserved where the drawing already holds it
+ * (`drawingOverrun`, `src/sheet.ts`), because a plan draws ground, fences, a lot line, eaves
+ * and hand-written dimensions the building's outer-face extent does not contain, and none of
+ * it can make the fit test say no. It quotes, on each axis, the drawn extent and drawing area
+ * of the storey that overruns that axis the most (with one storey, its own), and the
+ * OVERFLOW ITSELF, so a reader can tell a millimetre of eaves from a 40 m yard — the two want
+ * different answers.
  *
- * **It does not promise the page grows**, and that is measurement rather than caution: of
- * the three shipped examples that raise it, only `garden-house` is actually issued on a
- * larger page (+1.01%); `courtyard-house`'s eaves overrun by 90 plan mm at 1:100 and
- * `hillside-villa`'s by 715 at 1:50, and both come out exactly paper-sized because the
- * reserved margin gives way first. `W_SCALE_OVERFLOW` words its own consequence the same
+ * **It does not promise the page grows**, and that is measurement rather than caution:
+ * `test/fixtures/storeys-eaves-overflow.arch`'s eaves overrun by 175 plan mm at 1:75 and
+ * both its pages come out exactly paper-sized, because the reserved margin gives way first. `W_SCALE_OVERFLOW` words its own consequence the same
  * way for the same reason. The measured page fact is `SceneSheet.grown`, which needs a
  * laid-out Scene.
  *
@@ -236,10 +255,16 @@ export function drawingOverflowDiagnostic(
   ast: PlanNode,
   sheet: ResolvedSheet,
   fit: SheetFitInput,
-  storeys: readonly DrawnExtent[],
+  drawnAt: DrawnAt,
 ): Diagnostic {
   // Raised only when `drawingFits` is false and `fits` true, which is exactly when a storey overruns.
-  const { drawn, area: usable } = drawingOverrun(sheet.widthMm, sheet.heightMm, sheet.denom, fit, storeys)!;
+  const { drawn, area: usable } = drawingOverrun(
+    sheet.widthMm,
+    sheet.heightMm,
+    sheet.denom,
+    fit,
+    drawnAt(sheet.denom),
+  )!;
   const over = (d: number, u: number): string => (d > u ? `${Math.round(d - u)} mm` : "none");
   return {
     severity: "warning",

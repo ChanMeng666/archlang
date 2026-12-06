@@ -164,18 +164,12 @@ describe("the per-storey oracle's own construction", () => {
     }
   });
 
-  it("…except where the eaves alone overrun the sheet: the fixture's roof, taken past its `dims auto` band, raises the building-level W_DRAWING_OVERFLOW", () => {
+  it("…except where the eaves alone overrun the sheet: the fixture's roof raises the building-level W_DRAWING_OVERFLOW", () => {
     // The fact `hillside-villa`'s eaves carried before fix/examples-sound (PS2.77), kept by a
     // fixture: the building fits its fixed A4 at 1:75, the upper storey's eaves do not. The
     // warning is the building's (no `level`), on the `paper` statement, so it is compared
-    // under the group as `diagnostics.sheet` wherever the sheet gate is open. Since SR7.1b the
-    // fixture's own 1000 mm eaves lie inside its 1368.75 mm `dims auto` band (18.25 mm at 1:75)
-    // and fit, so they are taken past the band here, to 2000.
-    const authored = named("fixture:storeys-eaves-overflow.arch");
-    // The statement, not the header comment that quotes it.
-    const ROOF = /^([ \t]*)roof overhang 1000\b/m;
-    expect(authored.src.match(new RegExp(ROOF.source, "gm"))).toHaveLength(1);
-    const c = { ...authored, src: authored.src.replace(ROOF, "$1roof overhang 2000") };
+    // under the group as `diagnostics.sheet` wherever the sheet gate is open.
+    const c = named("fixture:storeys-eaves-overflow.arch");
     const roofs = parse(c.src)
       .plan!.body.flatMap((l) => (l.kind === "level" ? l.body.filter((x) => x.kind === "roof") : []))
       .map((r) => r.span!);
@@ -189,7 +183,6 @@ describe("the per-storey oracle's own construction", () => {
       expect(facts.filter((d) => d.code === "W_DRAWING_OVERFLOW")).toHaveLength(own.length);
       return { codes: b.summary.diagnostics.map((d) => d.code), overflow: own.length };
     };
-    expect(sheetDiags(authored.src)).toEqual({ codes: [], overflow: 0 });
     expect(sheetDiags(c.src)).toEqual({ codes: ["W_DRAWING_OVERFLOW"], overflow: 1 });
     expect(sheetDiags(bare)).toEqual({ codes: [], overflow: 0 });
   });
