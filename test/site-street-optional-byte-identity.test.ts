@@ -130,7 +130,7 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/renovation.arch", "77bcc19216450917ff571323146f81e0ba2f48bd104340d74e1f7f270c875bb0"],
   ["examples/showcase/riverside-house.arch", "5d158a8da51261ed9cc5e5f6dd701b9ca9207f62eda226e1c2ce0394174b5c30"], // SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 2b4d62bf)
   ["examples/showcase/row-houses.arch", "002760ccfb3b6cbd4b4686dad673e8af26c0db69556451b9d1dc83467360db00"],
-  ["examples/showcase/studio-office.arch", "ed9d92cb8b51722f8dfb001f36bcb3ed5eb5ec82a022cc1e4d454875aae7f0c1"],
+  ["examples/showcase/studio-office.arch", "9aefcf061a65782add8867dc06386a7d8d651f3600afc31f2c408e04b12f59c4"], // SR7.1e (was ed9d92cb): the sheet fit now reserves the margin its axis bubbles take past the `dims auto` chains, so `describe().sheet.drawing_fits` is false and `W_DRAWING_OVERFLOW` reports 110 mm down, as much as its A3 page grows (it grew with no warning before); SVG and lint() unchanged
   ["test/fixtures/axes-grid.arch", "32dad3e21d1e5c40424473fdf05896088a2f848fd7f90d395d6cbd70169a0655"],
   ["test/fixtures/chain30.arch", "ce81264ecdc3a086f99708f90aee5dd929c71b9e8ccaaa54a1da5ce5aa213325"],
   ["test/fixtures/dense-bays.arch", "9f4ad4538851a27b463113cd7e563823d185bc7e18b342fd9eebb45f2887992f"],
@@ -145,7 +145,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/off-path-bypass.arch", "3c4ca1f843918cd8d3de1c1cf7efd00dec9a75bfffab468dc05c71ca5cb6361b"],
   ["test/fixtures/schedule-sheet.arch", "9ab394199d7de3bf79d9d46ca88e5eb3ccea28a9c31010e707c3cca5e95d912f"],
   ["test/fixtures/star30.arch", "13122e9c16dd36f442eea47840e1b03dde21108f0a31bcb7048cdd3c12134bf7"],
-  ["test/fixtures/storeys-eaves-overflow.arch", "99862f75d615100895f1ed4fdae39da224ed7df752d47bbc3e1cfee6b643ac76"], // SR7.1b (was 68492d11): the fixture's 1000 mm eaves lie inside its 1368.75 mm `dims auto` band, which the drawing fit no longer reserves a second time past them, so its `W_DRAWING_OVERFLOW` and `drawing_fits: false` left the payload (SVG unchanged); with the band given back set to 0 the old digest returns
+  ["test/fixtures/storeys-eaves-overflow.arch", "6de92a3394972ae6ba872e35d462e11a9c98949567962f2e9c467dc3375eb744"], // SR7.1b/SR7.1e (was 68492d11): the fixture now carries 3000 mm eaves, since eaves out to 2000 mm fit once the sheet fit reserves only what the layout places around the drawing; its source and upper storey moved with them, and its `W_DRAWING_OVERFLOW` now quotes 14200×13200 mm against 20025×12150 mm, 1050 mm down, as much as its upper page grows; with the eaves put back to 1000 mm this branch gives 99862f75, a plan neither storey of which warns
   ["test/fixtures/zones-levels.arch", "21c4b504af358718519aea5578a13c3a441ea218c01732f688c8cafff5059d1c"],
   ["test/fixtures/zones-wings.arch", "392675a2abd9bc82b094fc768190979fabf814b22dbb8d4fbaf7de410570c35a"],
   ["test/stair-facts-fixtures/haus_winders.arch", "a0f323318c908ad0467855df5cf4be22dd97a4c044076df0b7ad28cbea12e44e"],
