@@ -10,6 +10,8 @@ import { resolve } from "../src/ir.js";
 import { toScene } from "../src/scene-build.js";
 import { DXF_LINEWEIGHTS, type LayerPen, dxfLineweight, layerPenMm, toDxf } from "../src/export/dxf.js";
 import { compile } from "../src/index.js";
+import { dxfPatternScale } from "../src/hatches.js";
+import { fmt4 } from "../src/num-format.js";
 import { LINE_WEIGHTS, RENDER_PASSES, aiaLayer, doorLeafPen, layerOf, weightWidth } from "../src/scene.js";
 import type { World } from "../src/world.js";
 import {
@@ -86,9 +88,15 @@ describe("DXF export", () => {
     expect(dxf).toContain("\nHATCH\n");
     expect(dxf).toContain("AcDbHatch");
     expect(dxf).toContain("\nANSI32\n"); // predefined pattern name (group 2)
-    // Pattern scale (41) and angle (52) round-trip the DSL values.
-    expect(/\n41\n2\b/.test(dxf)).toBe(true);
-    expect(/\n52\n30\b/.test(dxf)).toBe(true);
+    // Pattern scale (41): the SVG tile's repeat (the drawing's hatch module x the brick's period x
+    // the DSL `scale 2`) over ANSI32's own 9.525 mm, so the CAD hatch repeats where the SVG does.
+    const { plan } = parse(`plan "H" { wall w thickness 400 material brick scale 2 angle 30 { (0,0) (4000,0) } }`);
+    const gap = toScene(resolve(plan!).ir).sizes.hatchGap;
+    expect(dxf).toContain(`\n41\n${fmt4(dxfPatternScale({ material: "brick", scale: 2 }, gap))}\n`);
+    // Angle (52): the SVG's `rotate(30)` turns clockwise on screen, -30° in the file's y-up axes.
+    expect(/\n52\n330\n/.test(dxf)).toBe(true);
+    // And the definition lines (78): ANSI32's two, so a reader with no pattern library draws it.
+    expect(/\n78\n2\n53\n/.test(dxf)).toBe(true);
     // A polyline boundary path (92=2) with vertices (93).
     expect(/\n92\n2\n/.test(dxf)).toBe(true);
     expect(/\n93\n\d/.test(dxf)).toBe(true);
