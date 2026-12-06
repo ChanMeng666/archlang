@@ -63,12 +63,11 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
  * living room's bay apex, its arc's 270° point, reads `floor_polygon` x 3900 (the arc's centre x)
  * where it read 3899.9999999999995 (`Math.cos(3π/2)` is not 0). Putting the old x back into the
  * new payload reproduces the old pin `7a05624e…5b33`; nothing else moved, and the DXF did not.
- * The DXF was re-taken again for #682: every `LAYER` record now emits its ISO 128 lineweight
- * (group `370`), so the DXF bytes moved (was `074645f2…00c`); Plan JSON, SVG, describe(), and
- * lint() are unchanged.
+ * The DXF was re-taken by card RM4.3: every `LAYER` record carries its lineweight (group 370);
+ * without that pair it reproduces the old pin `074645f2…d00c`.
  */
 const PLAN_JSON_PIN = "9d3161b4b9811e0c95e4a7a969c6c9599740456df001424b4e436095a5dbc024";
-const DXF_PIN = "5b181a2ff1c4019ee2093a13eddd06c48655d514691d89360368f7e7036555a7";
+const DXF_PIN = "e75446ce993fa0a8713159a28a8584b210492efdbf6d427ee2df8e3f5a35a80c";
 
 /** An `arc` clause inside a `room … polygon` statement (one line, as every corpus room is written). */
 const ARC_IN_RING = /\broom\b[^\n]*\bpolygon\b[^\n]*\barc\s*\(/;

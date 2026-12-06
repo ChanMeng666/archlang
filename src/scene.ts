@@ -99,16 +99,14 @@ export function weightWidth(w: LineWeight, sizes: RenderSizes): number {
 export const EXTRA_THIN_RATIO: readonly [number, number] = [13, 18];
 
 /**
- * ISO 128-2:2022 pen width in hundredths of a millimetre (Autodesk DXF group 370)
- * for each named {@link LineWeight} step: `heavy` 0.50 mm, `medium` 0.25 mm,
- * `thin` 0.18 mm, `extraThin` 0.13 mm (the 13/18 ratio of {@link EXTRA_THIN_RATIO}).
+ * The door-leaf pen: an open leaf's slab (`elements/door.ts`) and a sliding, folding or glazed
+ * panel (`elements/door-panels.ts`) are stroked at 1.3 × `thin`, between `thin` and `medium`, so
+ * the leaf reads over the swing arc's `extraThin` and under the cut wall. One function so the DXF
+ * `A-DOOR` lineweight reads the very pen the drawing uses (`src/export/dxf.ts`).
  */
-export const ISO_LINE_WEIGHT_MM100: Record<LineWeight, number> = {
-  heavy: 50,
-  medium: 25,
-  thin: 18,
-  extraThin: 13,
-};
+export function doorLeafPen(sizes: RenderSizes): number {
+  return sizes.thin * 1.3;
+}
 
 /** Named line types (dash conventions). `continuous` is the default solid line. */
 export const LINE_TYPES = ["continuous", "dashed", "center", "hidden"] as const;

@@ -8,9 +8,9 @@ import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
 import { resolve } from "../src/ir.js";
 import { toScene } from "../src/scene-build.js";
-import { toDxf } from "../src/export/dxf.js";
+import { DXF_LINEWEIGHTS, type LayerPen, dxfLineweight, layerPenMm, toDxf } from "../src/export/dxf.js";
 import { compile } from "../src/index.js";
-import { RENDER_PASSES, aiaLayer, layerOf } from "../src/scene.js";
+import { LINE_WEIGHTS, RENDER_PASSES, aiaLayer, doorLeafPen, layerOf, weightWidth } from "../src/scene.js";
 import type { World } from "../src/world.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -775,9 +775,7 @@ describe("DXF text placement and encoding", () => {
 });
 
 describe("DXF layer lineweights (group 370)", () => {
-  const VALID_ISO_128_MM100 = new Set([13, 18, 25, 35, 50, 70, 100, 140, 200]);
-
-  /** Parse every `0 LAYER` record in the TABLES→LAYER table into `{ name, color, weight }`. */
+  /** Every `0 LAYER` record of the LAYER table, as `name → { color, weight }`. */
   function layerTableRecords(dxf: string): Record<string, { color: number; weight: number }> {
     const p = dxfPairs(dxf);
     const out: Record<string, { color: number; weight: number }> = {};
@@ -798,68 +796,107 @@ describe("DXF layer lineweights (group 370)", () => {
     return out;
   }
 
-  it("writes a valid ISO 128 group 370 lineweight on every static AIA layer", () => {
-    const scene = compile(allPasses, { noCache: true }).scene!;
-    const records = layerTableRecords(toDxf(scene));
-    const weights = Object.fromEntries(Object.entries(records).map(([k, v]) => [k, v.weight]));
-
-    for (const [name, { weight }] of Object.entries(records)) {
-      expect(VALID_ISO_128_MM100.has(weight), `${name} has non-ISO 128 weight ${weight}`).toBe(true);
+  /** Every LAYER record carries a 370 the DXF enumeration allows. */
+  function expectValidWeights(dxf: string): void {
+    for (const [name, { weight }] of Object.entries(layerTableRecords(dxf))) {
+      expect(DXF_LINEWEIGHTS, `${name} has lineweight ${weight}`).toContain(weight);
     }
+  }
 
-    expect(weights).toEqual({
-      "A-WALL-EXTR": 50,
-      "A-WALL-INTR": 50,
-      "A-FLOR": 18,
-      "A-FLOR-STRS": 18,
-      "A-FLOR-EVTR": 18,
-      "A-FLOR-OVHD": 18,
-      "A-FLOR-BALC": 18,
-      "A-GRID": 13,
-      "A-FURN": 18,
-      "A-COLS": 50,
-      "A-DOOR": 25,
-      "A-GLAZ": 25,
-      "A-ROOF": 18,
-      "A-ANNO-TEXT": 18,
-      "A-ANNO-DIMS": 18,
-      "A-ANNO": 18,
-      "L-PLNT": 13,
-      "L-SITE": 18,
-      "C-PROP": 18,
-    });
-
-    // Weight hierarchy: walls > openings > furniture/annotations > grid.
-    expect(weights["A-WALL-EXTR"]!).toBeGreaterThan(weights["A-DOOR"]!);
-    expect(weights["A-DOOR"]!).toBeGreaterThan(weights["A-FURN"]!);
-    expect(weights["A-FURN"]!).toBeGreaterThan(weights["A-GRID"]!);
+  it("snaps a pen width in mm to the nearest enumerated lineweight", () => {
+    expect(LINE_WEIGHTS.map((w) => dxfLineweight(layerPenMm(w)))).toEqual([50, 30, 18, 13]);
+    expect(dxfLineweight(layerPenMm("doorLeaf"))).toBe(25); // 0.234 mm
+    for (const v of DXF_LINEWEIGHTS) expect(dxfLineweight(v / 100)).toBe(v);
+    expect(dxfLineweight(0.275)).toBe(30); // a tie goes to the heavier
+    expect(dxfLineweight(0.21)).toBe(20);
+    expect(dxfLineweight(-1)).toBe(0);
+    expect(dxfLineweight(9)).toBe(211);
   });
 
-  it("writes group 370 on conditional wall layers (A-WALL, A-WALL-NEWW, A-WALL-DEMO)", () => {
-    const plainScene = { ...compile(allPasses, { noCache: true }).scene!, walls: undefined };
-    const plainRecs = layerTableRecords(toDxf(plainScene));
+  it("writes an enumerated 370 on every layer, the conditional ones included", () => {
+    const scene = compile(allPasses, { noCache: true }).scene!;
+    expectValidWeights(toDxf(scene));
+    const plainRecs = layerTableRecords(toDxf({ ...scene, walls: undefined }));
     expect(plainRecs["A-WALL"]).toEqual({ color: 7, weight: 50 });
 
-    const remodelSrc = `plan "Remodel" {
+    const remodel = `plan "Remodel" {
       wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
       wall part thickness 100 status demolish { (3000,0) (3000,4000) }
       wall part thickness 100 status new { (2000,0) (2000,4000) }
     }`;
-    const remodelRecs = layerTableRecords(toDxf(compile(remodelSrc, { noCache: true }).scene!));
-    expect(remodelRecs["A-WALL-NEWW"]).toEqual({ color: 7, weight: 50 });
-    expect(remodelRecs["A-WALL-DEMO"]).toEqual({ color: 8, weight: 50 });
-  });
+    const remodelDxf = toDxf(compile(remodel, { noCache: true }).scene!);
+    expectValidWeights(remodelDxf);
+    expect(layerTableRecords(remodelDxf)["A-WALL-NEWW"]).toEqual({ color: 7, weight: 50 });
+    expect(layerTableRecords(remodelDxf)["A-WALL-DEMO"]).toEqual({ color: 8, weight: 50 });
 
-  it("writes group 370 on conditional axonometric view layers (V-3D-*)", () => {
-    const viewSrc = `plan "Axon" {
+    const axon = `plan "Axon" {
       wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
       room id=r1 at (0,0) size 4000x3000 label "Room"
       window at (2000,0) width 1200 wall exterior
     }`;
-    const viewScene = compile(viewSrc, { noCache: true, view: "iso" }).scene!;
-    const recs = layerTableRecords(toDxf(viewScene));
-    expect(recs["V-3D-WALL"]).toEqual({ color: 7, weight: 25 });
-    expect(recs["V-3D-FLOR"]).toEqual({ color: 8, weight: 18 });
-    expect(recs["V-3D-GLAZ"]).toEqual({ color: 5, weight: 18 });
+    const viewDxf = toDxf(compile(axon, { noCache: true, view: "iso" }).scene!);
+    expectValidWeights(viewDxf);
+    const view = layerTableRecords(viewDxf);
+    expect([view["V-3D-WALL"], view["V-3D-FLOR"], view["V-3D-GLAZ"]]).toEqual([
+      { color: 7, weight: 30 },
+      { color: 8, weight: 18 },
+      { color: 5, weight: 18 },
+    ]);
+  });
+
+  // The table against the drawing: over every shipped example, a layer's 370 is the lineweight of
+  // a pen the Scene strokes on that layer. A wall's nodes sit on `A-WALL`; the DXF files them on
+  // the four wall layers. A width that is no named pen (a dimension's 0.7 × thin tick) is not a pen
+  // a layer can take, and is left out.
+  it("gives each layer the lineweight of a pen the drawing strokes on it, over examples/", () => {
+    const PENS: readonly LayerPen[] = [...LINE_WEIGHTS, "doorLeaf"];
+    const penAt = (p: LayerPen, sizes: AnyScene["sizes"]): number =>
+      p === "doorLeaf" ? doorLeafPen(sizes) : weightWidth(p, sizes);
+    const drawn = new Map<string, Set<number>>();
+    const declared = new Map<string, number>();
+    for (const f of EXAMPLES) {
+      for (const scene of scenesOf(exampleSrc(f))) {
+        const dxf = toDxf(scene);
+        expectValidWeights(dxf);
+        for (const [name, { weight }] of Object.entries(layerTableRecords(dxf))) {
+          expect(declared.get(name) ?? weight, `${name} in ${f}`).toBe(weight);
+          declared.set(name, weight);
+        }
+        for (const n of scene.nodes) {
+          if (n.prim.t === "text" || !n.paint.stroke || n.paint.stroke === "none") continue;
+          const w = n.lineWeight ? weightWidth(n.lineWeight, scene.sizes) : n.paint.width;
+          if (!w) continue;
+          const pen = PENS.find((p) => Math.abs(penAt(p, scene.sizes) - w) <= 1e-9 * w);
+          if (!pen) continue;
+          const layer = layerOf(n);
+          const set = drawn.get(layer) ?? new Set<number>();
+          set.add(dxfLineweight(layerPenMm(pen)));
+          drawn.set(layer, set);
+        }
+      }
+    }
+    const WALL_LAYERS = ["A-WALL-EXTR", "A-WALL-INTR", "A-WALL-NEWW", "A-WALL-DEMO"];
+    const checked: string[] = [];
+    for (const [name, weight] of declared) {
+      const pens = drawn.get(WALL_LAYERS.includes(name) ? "A-WALL" : name);
+      if (!pens) continue;
+      expect([...pens], `${name}: 370 is ${weight}`).toContain(weight);
+      checked.push(name);
+    }
+    // Every layer the examples stroke on is declared with one of its pens.
+    for (const layer of drawn.keys()) if (layer !== "A-WALL") expect(declared.has(layer), layer).toBe(true);
+    // The examples stroke on these; the rest (A-FLOR, A-ANNO-TEXT, A-FLOR-OVHD) draw no stroke there.
+    expect(checked.length).toBeGreaterThanOrEqual(15);
+    expect(Object.fromEntries(declared)).toMatchObject({
+      "A-WALL-EXTR": 50,
+      "A-WALL-INTR": 50,
+      "A-DOOR": 25,
+      "A-GLAZ": 18,
+      "A-FURN": 18,
+      "A-COLS": 18,
+      "A-GRID": 18,
+      "A-ANNO-DIMS": 18,
+      "L-PLNT": 13,
+    });
   });
 });

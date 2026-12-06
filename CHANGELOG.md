@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- DXF export writes a lineweight on every `LAYER` (group code `370`, card RM4.3, #682), so a drawing plotted by lineweight matches its SVG and PDF without a colour-to-pen table. Each layer takes the paper width of the pen its main linework is drawn with, snapped to the nearest value DXF allows: walls (`A-WALL-EXTR`, `A-WALL-INTR`, `A-WALL-NEWW`, `A-WALL-DEMO`, `A-WALL`) 0.50 mm; `A-DOOR` 0.25 mm (the 0.234 mm door pen); `V-3D-WALL` 0.30 mm; `A-FLOR-BALC` and `L-PLNT` 0.13 mm; every other layer 0.18 mm. Colours and layer names are unchanged. Every DXF changes by one `370` pair per `LAYER` record and by nothing else; SVG, PDF, `describe()` and `lint()` are unchanged.
+
 ### Fixed
 
 - PDF export shows every `outdoor` surface's tint on the plan (#1198). A `lawn`, `planting`, `paving`, `deck`, `gravel`, `water`, `driveway` or `patio` drew its tint and then a flat poché-base fill (the PDF's stand-in for the pattern) over it, so every one of them printed the same beige and a `theme { lawn: … }` or `theme { paving: … }` override did not show. The pattern's fill is now left out over the tint, as it already was for `sand` and `soil`. SVG, PNG, DXF, `describe()` and `lint()` are unchanged, and an older ground kind's legend swatch keeps its poché-base fill in a PDF.

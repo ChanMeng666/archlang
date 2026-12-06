@@ -34,7 +34,8 @@
 
 import type { Point } from "../ast.js";
 import type { LineType, LineWeight, PathLoop, CadTurn, Scene, SceneNode, ScenePart, SceneWall } from "../scene.js";
-import { DIM_TICK, ISO_LINE_WEIGHT_MM100, layerOf } from "../scene.js";
+import { DIM_TICK, doorLeafPen, layerOf, weightWidth } from "../scene.js";
+import { sizesFromPaper } from "../sheet.js";
 import { VIEW_LAYER_NAMES } from "../view/paint.js";
 import { minorArcDegrees } from "../geometry.js";
 import { DEFAULT_MATERIAL, dxfPatternName, isSolidFill } from "../hatches.js";
@@ -312,36 +313,82 @@ class DxfBuilder {
  * default `A-WALL`, so a CAD user can freeze the partitions and keep the envelope. Both
  * keep `A-WALL`'s colour 7: a plot style maps colour to pen weight, so the plotted drawing
  * is unchanged and the split is purely a switch. `A-WALL` itself is declared only on a
- * drawing that still uses it (a hand-built Scene that carries no `walls`). */
+ * drawing that still uses it (a hand-built Scene that carries no `walls`).
+ *
+ * ## Lineweights
+ *
+ * Each layer names the pen its main linework is drawn with in the SVG and PDF ({@link LayerPen}),
+ * and the LAYER record's group 370 is that pen's width on paper, snapped by {@link dxfLineweight}.
+ * There is no second table of millimetres: change a pen in `weightWidth` or `SHEET_MM` and the
+ * DXF follows. Where a layer draws two pens, an outline and its detail (a furniture symbol's
+ * `thin` outline and `extraThin` cushions, a door's panel and its `extraThin` arc), the
+ * layer takes the outline's. `test/export-dxf.test.ts` holds every layer to a pen the Scene
+ * actually draws on it over `examples/`. */
 interface DxfLayer {
   name: string;
   color: number;
-  weight: LineWeight;
+  pen: LayerPen;
+}
+
+/** A layer's pen: a step of the {@link LineWeight} ramp, or the door pen ({@link doorLeafPen}). */
+export type LayerPen = LineWeight | "doorLeaf";
+
+/**
+ * The drafting pens in paper millimetres: the sheet sizes at 1:1 with the theme's pen
+ * multiplier at 1, so `heavy` 0.5, `medium` 0.3, `thin` 0.18, `extraThin` 0.13 and the door
+ * pen 0.234. A plotted lineweight is ink on paper, whatever scale the drawing is printed at.
+ */
+const PAPER_PENS = sizesFromPaper({ denom: 1 }, 1);
+
+/** A {@link LayerPen}'s width on paper, in mm. */
+export function layerPenMm(pen: LayerPen): number {
+  return pen === "doorLeaf" ? doorLeafPen(PAPER_PENS) : weightWidth(pen, PAPER_PENS);
+}
+
+/**
+ * The lineweights a DXF accepts in group 370, in hundredths of a millimetre (the AutoCAD
+ * `LWEIGHT` enumeration). Any other value is invalid: a reader may reject the file or reset it.
+ * The ISO 128 pens 0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1, 1.4 and 2 mm are all in it.
+ */
+export const DXF_LINEWEIGHTS: readonly number[] = [
+  0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211,
+];
+
+/**
+ * A width in mm as a group-370 lineweight: the nearest value of {@link DXF_LINEWEIGHTS}
+ * (a tie goes to the heavier), so 0.234 mm, the door pen, is 25. Clamped to the range.
+ */
+export function dxfLineweight(mm: number): number {
+  const h = mm * 100;
+  let best = DXF_LINEWEIGHTS[0]!;
+  for (const v of DXF_LINEWEIGHTS) if (Math.abs(v - h) <= Math.abs(best - h)) best = v;
+  return best;
 }
 
 const AIA_LAYERS: DxfLayer[] = [
-  { name: "A-WALL-EXTR", color: 7, weight: "heavy" },
-  { name: "A-WALL-INTR", color: 7, weight: "heavy" },
-  { name: "A-FLOR", color: 8, weight: "thin" },
-  { name: "A-FLOR-STRS", color: 3, weight: "thin" },
-  { name: "A-FLOR-EVTR", color: 3, weight: "thin" },
+  { name: "A-WALL-EXTR", color: 7, pen: "heavy" },
+  { name: "A-WALL-INTR", color: 7, pen: "heavy" },
+  // The room boundary: the SVG fills the floor and strokes no outline, so it takes the thin pen.
+  { name: "A-FLOR", color: 8, pen: "thin" },
+  { name: "A-FLOR-STRS", color: 3, pen: "thin" },
+  { name: "A-FLOR-EVTR", color: 3, pen: "thin" },
   // A floor VOID and a BALCONY slab — both floor-plate sublayers.
-  { name: "A-FLOR-OVHD", color: 8, weight: "thin" },
-  { name: "A-FLOR-BALC", color: 8, weight: "thin" },
-  { name: "A-GRID", color: 4, weight: "extraThin" },
-  { name: "A-FURN", color: 3, weight: "thin" },
-  { name: "A-COLS", color: 1, weight: "heavy" },
-  { name: "A-DOOR", color: 4, weight: "medium" },
-  { name: "A-GLAZ", color: 5, weight: "medium" },
-  { name: "A-ROOF", color: 8, weight: "thin" },
-  { name: "A-ANNO-TEXT", color: 6, weight: "thin" },
-  { name: "A-ANNO-DIMS", color: 2, weight: "thin" },
-  { name: "A-ANNO", color: 8, weight: "thin" },
+  { name: "A-FLOR-OVHD", color: 8, pen: "thin" },
+  { name: "A-FLOR-BALC", color: 8, pen: "extraThin" },
+  { name: "A-GRID", color: 4, pen: "thin" },
+  { name: "A-FURN", color: 3, pen: "thin" },
+  { name: "A-COLS", color: 1, pen: "thin" },
+  { name: "A-DOOR", color: 4, pen: "doorLeaf" },
+  { name: "A-GLAZ", color: 5, pen: "thin" },
+  { name: "A-ROOF", color: 8, pen: "thin" },
+  { name: "A-ANNO-TEXT", color: 6, pen: "thin" },
+  { name: "A-ANNO-DIMS", color: 2, pen: "thin" },
+  { name: "A-ANNO", color: 8, pen: "thin" },
   // Landscape: planting green, hard landscape grey.
-  { name: "L-PLNT", color: 3, weight: "extraThin" },
-  { name: "L-SITE", color: 8, weight: "thin" },
+  { name: "L-PLNT", color: 3, pen: "extraThin" },
+  { name: "L-SITE", color: 8, pen: "thin" },
   // Civil: the property line, in the magenta a lot line conventionally takes.
-  { name: "C-PROP", color: 6, weight: "thin" },
+  { name: "C-PROP", color: 6, pen: "thin" },
 ];
 
 /**
@@ -358,10 +405,10 @@ const AIA_LAYERS: DxfLayer[] = [
  * table only grows when a `V-` node is present. The names come from `src/view/paint.ts`
  * rather than being retyped here.
  */
-const VIEW_LAYER_STYLES: Record<string, { color: number; weight: LineWeight }> = {
-  "V-3D-WALL": { color: 7, weight: "medium" },
-  "V-3D-FLOR": { color: 8, weight: "thin" },
-  "V-3D-GLAZ": { color: 5, weight: "thin" },
+const VIEW_LAYER_STYLES: Record<string, { color: number; pen: LayerPen }> = {
+  "V-3D-WALL": { color: 7, pen: "medium" },
+  "V-3D-FLOR": { color: 8, pen: "thin" },
+  "V-3D-GLAZ": { color: 5, pen: "thin" },
 };
 
 /** Dash definitions (drawing units = mm): name, descriptive text, and pattern.
@@ -374,7 +421,7 @@ const LTYPES: { name: string; desc: string; pattern: number[] }[] = [
 ];
 
 /** The pass-default wall layer, declared only when an entity still lands on it. */
-const PLAIN_WALL_LAYER: DxfLayer = { name: "A-WALL", color: 7, weight: "heavy" };
+const PLAIN_WALL_LAYER: DxfLayer = { name: "A-WALL", color: 7, pen: "heavy" };
 
 /** The two wall layers, in the order their entities are written — and in PRIORITY order:
  *  exterior first, so an equal-thickness junction of the same hatch (material, scale and
@@ -401,8 +448,8 @@ const wallLayerOf = (w: SceneWall): string => (w.category === "exterior" ? WALL_
  * `status new` wall and `A-WALL-DEMO` for a `status demolish` one. Declared only when an entity
  * lands on one, so a plan that writes no status declares exactly the layers it always did.
  */
-const NEW_WALL_LAYER: DxfLayer = { name: "A-WALL-NEWW", color: 7, weight: "heavy" };
-const DEMO_WALL_LAYER: DxfLayer = { name: "A-WALL-DEMO", color: 8, weight: "heavy" };
+const NEW_WALL_LAYER: DxfLayer = { name: "A-WALL-NEWW", color: 7, pen: "heavy" };
+const DEMO_WALL_LAYER: DxfLayer = { name: "A-WALL-DEMO", color: 8, pen: "heavy" };
 
 /** A standing wall's layer: a `status new` wall on `A-WALL-NEWW`, every other one by
  *  {@link wallLayerOf} (an `existing` wall, or one with no status, where it always was). */
@@ -414,7 +461,7 @@ const standingLayerOf = (w: SceneWall): string => (w.status === "new" ? NEW_WALL
 function layerRows(used: ReadonlySet<string>): DxfLayer[] {
   const extra: DxfLayer[] = VIEW_LAYER_NAMES.filter((n) => used.has(n)).map((name) => {
     const style = VIEW_LAYER_STYLES[name];
-    return { name, color: style?.color ?? 7, weight: style?.weight ?? "thin" };
+    return { name, color: style?.color ?? 7, pen: style?.pen ?? "thin" };
   });
   const [extr, intr, ...rest] = AIA_LAYERS;
   const remodel = [NEW_WALL_LAYER, DEMO_WALL_LAYER].filter((l) => used.has(l.name));
@@ -481,17 +528,17 @@ function header(layers: readonly DxfLayer[], blocks?: BlockTables): string {
     for (const d of lt.pattern) p(49, num(d));
   }
   p(0, "ENDTAB");
-  // LAYER table (AIA names, colours and ISO 128 lineweights) so entities reference real layers.
+  // LAYER table (AIA names, colours and lineweights) so entities reference real layers.
   p(0, "TABLE");
   p(2, "LAYER");
   p(70, layers.length);
-  for (const { name, color, weight } of layers) {
+  for (const { name, color, pen } of layers) {
     p(0, "LAYER");
     p(2, name);
     p(70, 0);
     p(62, color);
     p(6, "CONTINUOUS");
-    p(370, ISO_LINE_WEIGHT_MM100[weight]);
+    p(370, dxfLineweight(layerPenMm(pen)));
   }
   p(0, "ENDTAB");
   // STYLE table: `Standard` (the style every TEXT uses by default) on Arial. With no STYLE

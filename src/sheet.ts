@@ -329,7 +329,7 @@ export function resolveSheetSpec(
  * `lineWeight` is the theme's pen multiplier, applied to the strokes only (exactly as
  * the refDim path applies it), so `theme { lineWeight: … }` keeps working.
  */
-export function sizesFromPaper(sheet: ResolvedSheet, lineWeight: number): RenderSizes {
+export function sizesFromPaper(sheet: Pick<ResolvedSheet, "denom">, lineWeight: number): RenderSizes {
   const d = sheet.denom;
   return {
     refDim: SHEET_MM.ref * d,
