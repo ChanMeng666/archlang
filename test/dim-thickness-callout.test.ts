@@ -28,8 +28,8 @@ const example = (name: string): string => readFileSync(join(examplesDir, name), 
 /**
  * **A dimension reading must never be drawn inside the poché it is measuring.**
  *
- * `dims auto walls` (and therefore `dims auto all`) emits one thickness call-out per
- * distinct wall thickness: a dimension line running face to face across the wall, at zero
+ * `dims auto all` emits one thickness call-out per distinct wall thickness (`dims auto walls`
+ * one per thickness its walls chains do not already read): a dimension line running face to face across the wall, at zero
  * offset, labelled with the measured thickness. The number is far wider than the thing it
  * measures — "100" needs ~4.6 mm of paper at a 2.5 mm dimension font and has 0.5 mm of wall
  * to sit in — so it was drawn straight through the hatch, rotated, unreadable, on EVERY
