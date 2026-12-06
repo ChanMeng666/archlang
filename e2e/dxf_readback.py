@@ -1,0 +1,507 @@
+"""How other CAD programs read ArchLang's DXF: `python -I dxf_readback.py <mode> <manifest.json> ...`.
+
+`scripts/check-dxf.ts` writes the manifest, one row per page: the DXF as `toDxf` writes it, the SVG the
+compiler drew, and the scale the plan is drawn at (from `describe()`). Three modes:
+
+`check <manifest> [<report-dir>]`: the file as a strict reader takes it. ezdxf reads it strictly and its
+audit finds nothing to fix; `recover` finds no error; every LAYER carries a lineweight (370) a DXF
+accepts (-3, "default", only on "0" and "Defpoints"); the LAYER table declares "0" and every layer an
+entity names; `$LWDISPLAY` is 1; every pattern HATCH carries its definition lines (group 78 > 0), which
+a reader with no pattern library needs to draw it, and its own lineweight. The tables are read from the
+file's own groups, because ezdxf quietly adds a layer "0" the file never declared. With a report
+directory, every page is also drawn by ezdxf's drawing add-on, lineweights absolute, at the plan's scale,
+to PDF and PNG, next to the SVG, in `index.html`: a page for a person to look at, not a verdict, unless
+drawing throws.
+
+`oda <manifest> <ODAFileConverter> <work-dir>`: the ODA File Converter (the Teigha reader, AutoCAD's
+lineage) turns every DXF into a DWG with its audit on, and back into DXF. A missing output or an error
+in its `.err` file fails; the round trip must keep every layer, its lineweight and the entity count of
+every type. Local only.
+
+`acad <manifest> <accoreconsole> <work-dir> [<report-dir>]`: AutoCAD's own engine (the console of DWG
+TrueView) opens every DXF and regenerates it; exit 0 and "Regenerating model." pass. With a report
+directory, each page that opens is also plotted by AutoCAD to PDF at the plan's scale, lineweights on,
+and linked from the report. Its console has no AUDIT. Local only.
+
+Exit 1 names what failed. The readers are test tools, never dependencies.
+"""
+
+import html
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+
+import ezdxf
+from ezdxf import recover
+from ezdxf.lldxf.const import VALID_DXF_LINEWEIGHTS
+
+# A layer may say "default" (-3) only where AutoCAD itself does: the two layers it makes.
+DEFAULT_LAYERS = ("0", "Defpoints")
+DEFAULT_LINEWEIGHT = -3
+# Codes of a HATCH's pattern definition lines, after the count in group 78.
+PATTERN_LINE_CODES = {"53", "43", "44", "45", "46", "79", "49"}
+PNG_DPI = 150
+PNG_MAX_PX = 5000
+RENDER_WORKERS = 4
+
+
+def raw_pairs(path):
+    """The file as (code, value) pairs, exactly as written."""
+    with open(path, encoding="utf-8", errors="replace", newline="") as f:
+        lines = f.read().replace("\r\n", "\n").split("\n")
+    return [(lines[i].strip(), lines[i + 1]) for i in range(0, len(lines) - 1, 2)]
+
+
+def raw_facts(path):
+    """What the file itself declares: header variables, LAYER records, and the layer of every entity."""
+    section = table = None
+    header, records = {}, []
+    var = None
+    cur = None
+    for code, value in raw_pairs(path):
+        if code == "0":
+            if cur is not None:
+                records.append(cur)
+            cur = None
+            if value == "SECTION":
+                section = "?"
+            elif value == "ENDSEC":
+                section = None
+            elif value == "TABLE":
+                table = "?"
+            elif value == "ENDTAB":
+                table = None
+            elif value != "EOF":
+                cur = (section, table, value, [])
+            continue
+        if section == "?" and code == "2":
+            section = value
+        elif table == "?" and code == "2":
+            table = value
+        elif section == "HEADER" and code == "9":
+            var = value
+        elif section == "HEADER" and var is not None:
+            header.setdefault(var, value)
+        elif cur is not None:
+            cur[3].append((code, value))
+    if cur is not None:
+        records.append(cur)
+    layers = {}
+    used = Counter()
+    for sec, tab, kind, tags in records:
+        if sec == "TABLES" and tab == "LAYER" and kind == "LAYER":
+            name = next((v for c, v in tags if c == "2"), "")
+            layers[name] = next((v.strip() for c, v in tags if c == "370"), None)
+        elif sec in ("ENTITIES", "BLOCKS"):
+            layer = next((v for c, v in tags if c == "8"), None)
+            if layer is not None:
+                used[(layer, kind)] += 1
+    return header, layers, used
+
+
+def first(messages, n=3):
+    seen = []
+    for m in messages:
+        if m not in seen:
+            seen.append(m)
+    more = f" (+{len(seen) - n} more kinds)" if len(seen) > n else ""
+    return "; ".join(seen[:n]) + more
+
+
+def check_layers(name, path, fails):
+    header, layers, used = raw_facts(path)
+    lwdisplay = header.get("$LWDISPLAY")
+    if lwdisplay is None or lwdisplay.strip() != "1":
+        fails.append(f"{name}: $LWDISPLAY is {lwdisplay and lwdisplay.strip()}, not 1: a CAD program shows every line one width")
+    if "0" not in layers:
+        fails.append(f'{name}: the LAYER table declares no layer "0"')
+    for layer, lw in layers.items():
+        if lw is None:
+            fails.append(f'{name}: layer "{layer}" has no lineweight (370)')
+            continue
+        try:
+            value = int(lw)
+        except ValueError:
+            fails.append(f'{name}: layer "{layer}" has lineweight (370) "{lw}", not a number')
+            continue
+        if value not in VALID_DXF_LINEWEIGHTS and not (value == DEFAULT_LINEWEIGHT and layer in DEFAULT_LAYERS):
+            fails.append(f'{name}: layer "{layer}" has lineweight (370) {value}, not one a DXF accepts')
+    undeclared = Counter()
+    kinds = {}
+    for (layer, kind), n in used.items():
+        if layer not in layers:
+            undeclared[layer] += n
+            kinds.setdefault(layer, set()).add(kind)
+    for layer, n in sorted(undeclared.items()):
+        fails.append(f'{name}: {n} entities on layer "{layer}", which the LAYER table does not declare ({", ".join(sorted(kinds[layer]))})')
+    return layers
+
+
+def check_hatches(name, doc, fails):
+    pattern = [e for e in doc.entitydb.values() if e.is_alive and e.dxftype() == "HATCH" and not e.dxf.solid_fill]
+    bare = [h for h in pattern if h.pattern is None or len(h.pattern.lines) == 0]
+    if bare:
+        names = first([h.dxf.pattern_name for h in bare])
+        fails.append(
+            f"{name}: {len(bare)} of {len(pattern)} pattern HATCH have no definition lines (group 78 = 0),"
+            f" so a reader with no pattern library draws nothing, e.g. {names}"
+        )
+    unweighted = [h for h in pattern if h.dxf.get("lineweight") not in VALID_DXF_LINEWEIGHTS]
+    if unweighted:
+        fails.append(
+            f"{name}: {len(unweighted)} of {len(pattern)} pattern HATCH have no lineweight (370) of their own,"
+            f" so their lines take the layer's pen, e.g. {first([h.dxf.pattern_name for h in unweighted])}"
+        )
+    return len(pattern)
+
+
+def check_one(row, fails):
+    name, path = row["name"], row["dxf"]
+    try:
+        doc = ezdxf.readfile(path)
+    except Exception as e:  # noqa: BLE001 - any refusal is the finding
+        fails.append(f"{name}: ezdxf refuses the file: {type(e).__name__}: {e}")
+        return 0
+    patterns = check_hatches(name, doc, fails)
+    audit = doc.audit()
+    if audit.errors:
+        fails.append(f"{name}: audit: {len(audit.errors)} errors, e.g. {first([str(x.message) for x in audit.errors])}")
+    if audit.fixes:
+        fails.append(f"{name}: audit: {len(audit.fixes)} fixes a reader has to make, e.g. {first([str(x.message) for x in audit.fixes])}")
+    try:
+        _, rec = recover.readfile(path)
+        if rec.errors:
+            fails.append(f"{name}: recover: {len(rec.errors)} errors, e.g. {first([str(x.message) for x in rec.errors])}")
+    except Exception as e:  # noqa: BLE001
+        fails.append(f"{name}: recover refuses the file: {type(e).__name__}: {e}")
+    check_layers(name, path, fails)
+    return patterns
+
+
+def render(row, out_dir, pymupdf):
+    """The page drawn by ezdxf: lineweights absolute, one drawing millimetre = 1/denom page millimetres."""
+    from ezdxf.addons.drawing import Frontend, RenderContext, config, layout
+    from ezdxf.addons.drawing import pymupdf as backend_mod
+
+    doc = ezdxf.readfile(row["dxf"])
+    cfg = config.Configuration(
+        lineweight_policy=config.LineweightPolicy.ABSOLUTE,
+        lineweight_scaling=1.0,
+        background_policy=config.BackgroundPolicy.WHITE,
+    )
+    backend = backend_mod.PyMuPdfBackend()
+    Frontend(RenderContext(doc), backend, config=cfg).draw_layout(doc.modelspace())
+    page = layout.Page(0, 0, layout.Units.mm, margins=layout.Margins.all(10))
+    settings = layout.Settings(fit_page=False, scale=1 / row["denom"])
+    pdf = backend.get_pdf_bytes(page, settings=settings)
+    stem = os.path.join(out_dir, row["slug"])
+    with open(stem + ".pdf", "wb") as f:
+        f.write(pdf)
+    # The PNG is the PDF rasterised: ezdxf's replay transforms its recording in place, so a second
+    # output from the same backend would be drawn twice transformed.
+    sheet = pymupdf.open(stream=pdf, filetype="pdf")[0]
+    # A large sheet is rasterised coarser, so no PNG is wider or taller than PNG_MAX_PX.
+    dpi = min(PNG_DPI, int(PNG_MAX_PX / (max(sheet.rect.width, sheet.rect.height) / 72)))
+    sheet.get_pixmap(dpi=dpi).save(stem + ".png")
+    return sheet.rect.width / 72 * 25.4, sheet.rect.height / 72 * 25.4
+
+
+def render_job(row, out_dir):
+    """One page drawn in a worker: (name, page size, the error it threw, seconds)."""
+    import pymupdf
+
+    began = time.monotonic()
+    try:
+        size = render(row, out_dir, pymupdf)
+        return row["name"], size, None, time.monotonic() - began
+    except Exception as e:  # noqa: BLE001 - a drawing that throws is the finding
+        return row["name"], None, f"{type(e).__name__}: {e}", time.monotonic() - began
+
+
+def write_report(out_dir, rows, pages, fails):
+    by_row = {r["name"]: [f for f in fails if f.startswith(r["name"] + ":")] for r in rows}
+    parts = [
+        "<!doctype html><meta charset=utf-8><title>ArchLang DXF read back by ezdxf</title>",
+        "<style>body{font:14px sans-serif;margin:1em}table{border-collapse:collapse}td,th{border:1px solid #ccc;"
+        "padding:6px;vertical-align:top}img{max-width:46vw;background:#fff}.fail{color:#b00}</style>",
+        f"<h1>ArchLang DXF read back by ezdxf {html.escape(ezdxf.__version__)}</h1>",
+        "<p>Left: the DXF drawn by ezdxf's drawing add-on, lineweights absolute (the layer's and entity's 370 in"
+        " paper millimetres), at the scale the plan is drawn at, rasterised from the PDF at"
+        f" {PNG_DPI} dpi (coarser where a side would pass {PNG_MAX_PX} px). Right: the SVG the compiler draws. A report for a person, not a verdict.</p>",
+        "<table><tr><th>page</th><th>ezdxf (PDF, PNG)</th><th>compiler SVG</th></tr>",
+    ]
+    for r in rows:
+        slug = html.escape(r["slug"])
+        size = pages.get(r["name"])
+        size_text = f"{size[0]:.0f} × {size[1]:.0f} mm" if size else "not drawn"
+        verdict = "".join(f"<div class=fail>{html.escape(f)}</div>" for f in by_row[r["name"]]) or "<div>read back clean</div>"
+        parts.append(
+            f"<tr><td><b>{html.escape(r['name'])}</b><br>1:{r['denom']:g} ({html.escape(r['scale_from'])})<br>"
+            f"page {size_text}<br><a href='{slug}.pdf'>PDF</a>{verdict}</td>"
+            f"<td><img src='{slug}.png' alt=''></td><td><img src='{slug}.svg' alt=''></td></tr>"
+        )
+    parts.append("</table>")
+    with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8") as f:
+        f.write("\n".join(parts))
+
+
+def mode_check(manifest, out_dir):
+    rows = json.load(open(manifest, encoding="utf-8"))
+    fails = []
+    start = time.monotonic()
+    patterns = sum(check_one(row, fails) for row in rows)
+    print(
+        f"ezdxf {ezdxf.__version__}: {len(rows)} drawings read strictly, audited and recovered;"
+        f" {patterns} pattern HATCH ({time.monotonic() - start:.0f} s)"
+    )
+    rendered = {}
+    if out_dir:
+        try:
+            import pymupdf
+        except ImportError:
+            pymupdf = None
+        if pymupdf is None:
+            why = "no PyMuPDF in this Python (e2e/requirements.txt)"
+            if os.environ.get("CI"):
+                fails.append(f"render: {why}")
+            else:
+                print(f"\n*** SKIPPED the ezdxf render: {why} ***\n")
+        else:
+            os.makedirs(out_dir, exist_ok=True)
+            start = time.monotonic()
+            slowest = []
+            # The pages are drawn in parallel: the drawing add-on is pure Python, one core a page.
+            with ProcessPoolExecutor(max_workers=min(RENDER_WORKERS, os.cpu_count() or 1)) as pool:
+                for name, size, error, seconds in pool.map(render_job, rows, [out_dir] * len(rows)):
+                    if error:
+                        fails.append(f"{name}: ezdxf's drawing add-on throws: {error}")
+                    else:
+                        rendered[name] = size
+                    slowest.append((seconds, name))
+            write_report(out_dir, rows, rendered, fails)
+            took = time.monotonic() - start
+            slow = ", ".join(f"{name} {t:.1f} s" for t, name in sorted(slowest, reverse=True)[:3])
+            print(f"render: {len(rendered)} pages drawn to {os.path.join(out_dir, 'index.html')} ({took:.0f} s; slowest {slow})")
+    for f in fails:
+        print(f"FAIL {f}")
+    summarise(fails, len(rows))
+    return 1 if fails else 0
+
+
+def kind_of(fail):
+    """A failure without its drawing, its numbers, its names and its examples."""
+    text = fail.split(": ", 1)[1].split(", e.g. ")[0]
+    return re.sub(r'"[^"]*"', '"..."', re.sub(r"\d+", "N", text))[:160]
+
+
+def summarise(fails, drawings):
+    """The failures by kind, the drawing's name and the counts left out, so a red run reads in a few lines."""
+    kinds = Counter(kind_of(f) for f in fails if ": " in f)
+    if kinds:
+        names = {f.split(": ", 1)[0] for f in fails}
+        print(f"{len(names)} of {drawings} drawings fail:")
+        for kind, n in kinds.most_common():
+            print(f"  {n} x {kind}")
+
+
+def err_lines(path, benign):
+    """The lines of a converter's .err file that are not a warning it lists as benign."""
+    if not os.path.exists(path):
+        return []
+    text = open(path, encoding="utf-8", errors="replace").read()
+    return [line.strip() for line in text.splitlines() if line.strip() and not line.startswith(benign)]
+
+
+def model_counts(doc):
+    return Counter(e.dxftype() for e in doc.modelspace())
+
+
+def mode_oda(manifest, exe, work):
+    rows = json.load(open(manifest, encoding="utf-8"))
+    src, dwg, back = (os.path.join(work, d) for d in ("src", "dwg", "back"))
+    for d in (src, dwg, back):
+        shutil.rmtree(d, ignore_errors=True)
+        os.makedirs(d)
+    for i, row in enumerate(rows):
+        shutil.copyfile(row["dxf"], os.path.join(src, f"p{i}.dxf"))
+    # ODAFileConverter <in> <out> <version> <type> <recurse> <audit> <filter>. It returns 0 whatever
+    # happened, so only its outputs and its .err files say how it went.
+    timeout = 60 + 5 * len(rows)
+    subprocess.run([exe, src, dwg, "ACAD2018", "DWG", "0", "1", "*.DXF"], check=False, timeout=timeout, capture_output=True)
+    subprocess.run([exe, dwg, back, "ACAD2018", "DXF", "0", "1", "*.DWG"], check=False, timeout=timeout, capture_output=True)
+    fails = []
+    warnings = 0
+    ok = 0
+    for i, row in enumerate(rows):
+        name = row["name"]
+        stage_ok = True
+        for out, err in (
+            (os.path.join(dwg, f"p{i}.dwg"), os.path.join(dwg, f"p{i}.dwg.err")),
+            (os.path.join(back, f"p{i}.dxf"), os.path.join(back, f"p{i}.dxf.err")),
+        ):
+            if os.path.exists(err):
+                warnings += sum(1 for line in open(err, encoding="utf-8", errors="replace") if line.startswith("ODA Warning"))
+            errors = err_lines(err, "ODA Warning")
+            if errors:
+                stage = "DXF to DWG" if out.endswith(".dwg") else "DWG to DXF"
+                errors = [line.replace(work, "<work>").replace(work.replace(os.sep, "/"), "<work>") for line in errors]
+                fails.append(f"{name}: ODA {stage}: {first(errors)}")
+                stage_ok = False
+            elif not os.path.exists(out):
+                fails.append(f"{name}: ODA wrote no {os.path.basename(out)}")
+                stage_ok = False
+            if not stage_ok:
+                break
+        if not stage_ok:
+            continue
+        before = ezdxf.readfile(row["dxf"])
+        after = ezdxf.readfile(os.path.join(back, f"p{i}.dxf"))
+        _, want, _ = raw_facts(row["dxf"])
+        _, got, _ = raw_facts(os.path.join(back, f"p{i}.dxf"))
+        for layer, lw in want.items():
+            if layer not in got:
+                fails.append(f'{name}: ODA round trip lost layer "{layer}"')
+            elif lw is not None and got[layer] is not None and int(got[layer]) != int(lw):
+                fails.append(f'{name}: ODA round trip moved layer "{layer}" from lineweight {lw} to {got[layer]}')
+        added = sorted(set(got) - set(want) - set(DEFAULT_LAYERS))
+        if added:
+            fails.append(f"{name}: ODA round trip added layers {added}")
+        a, b = model_counts(before), model_counts(after)
+        if a != b:
+            diff = {k: (a[k], b[k]) for k in sorted(set(a) | set(b)) if a[k] != b[k]}
+            fails.append(f"{name}: ODA round trip changed the entity counts (before, after): {diff}")
+        else:
+            ok += 1
+    print(f"ODA File Converter: {len(rows)} drawings to DWG (audit on) and back; {ok} came back with their layers and entities; {warnings} warnings")
+    for f in fails:
+        print(f"FAIL {f}")
+    summarise(fails, len(rows))
+    return 1 if fails else 0
+
+
+ACAD_OPEN = "_.REGEN\r\n_.QUIT\r\n_Y\r\n"
+ACAD_TIMEOUT = 45
+# TrueView's console has `_.PLOT` (not `-PLOT`): answered prompt by prompt, Model space to "DWG To PDF"
+# at the plan's scale, lineweights on, monochrome. The papers it names, landscape size first.
+ACAD_PAPERS = [
+    ("ISO full bleed A4 (297.00 x 210.00 MM)", 297, 210),
+    ("ISO full bleed A3 (420.00 x 297.00 MM)", 420, 297),
+    ("ISO full bleed A2 (594.00 x 420.00 MM)", 594, 420),
+    ("ISO full bleed A1 (841.00 x 594.00 MM)", 841, 594),
+]
+
+
+def acad_run(exe, dxf, script, work):
+    """Run the console on one file; returns (exit code, the lines it printed), or None on a timeout."""
+    try:
+        r = subprocess.run(
+            [exe, "/i", os.path.abspath(dxf), "/s", script, "/l", "en-US"],
+            cwd=work,
+            capture_output=True,
+            timeout=ACAD_TIMEOUT,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return None
+    # The console writes UTF-16-ish bytes; the NULs go and the ASCII it prints stays.
+    text = (r.stdout + r.stderr).replace(b"\x00", b"").decode("utf-8", errors="replace")
+    return r.returncode, [line.strip() for line in text.splitlines() if line.strip()]
+
+
+def acad_plot(exe, row, work, out_dir):
+    """AutoCAD's own PDF of a page that opened, on the smallest ISO sheet it fits; a note for the report."""
+    from ezdxf import bbox
+
+    box = bbox.extents(ezdxf.readfile(row["dxf"]).modelspace(), fast=True)
+    if not box.has_data:
+        return "nothing to plot"
+    w, h = box.size.x / row["denom"] + 20, box.size.y / row["denom"] + 20
+    paper = next((p for p, long, short in ACAD_PAPERS if max(w, h) <= long and min(w, h) <= short), None)
+    if paper is None:
+        return f"{w:.0f} x {h:.0f} mm is larger than A1: not plotted"
+    pdf = os.path.abspath(os.path.join(out_dir, row["slug"] + ".autocad.pdf"))
+    answers = ["_.PLOT", "Y", "Model", "DWG To PDF.pc3", paper, "Millimeters", "Landscape" if w >= h else "Portrait",
+               "N", "Extents", f"1:{row['denom']:g}", "Center", "Y", "monochrome.ctb", "Y", "A", pdf, "N", "Y",
+               "_.QUIT", "_Y"]
+    script = os.path.join(work, "plot.scr")
+    with open(script, "w", encoding="ascii", newline="") as f:
+        f.write("\r\n".join(answers) + "\r\n")
+    acad_run(exe, row["dxf"], script, work)
+    return pdf if os.path.exists(pdf) else "the plot wrote no PDF"
+
+
+def link_plots(out_dir, plots):
+    """Put a link to each AutoCAD PDF next to the ezdxf one in the report."""
+    if not out_dir or not plots or not os.path.exists(os.path.join(out_dir, "index.html")):
+        return
+    index = os.path.join(out_dir, "index.html")
+    text = open(index, encoding="utf-8").read()
+    for slug in plots:
+        s = html.escape(slug)
+        text = text.replace(f"<a href='{s}.pdf'>PDF</a>", f"<a href='{s}.pdf'>PDF</a> · <a href='{s}.autocad.pdf'>AutoCAD PDF</a>")
+    with open(index, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def mode_acad(manifest, exe, work, out_dir=None):
+    rows = json.load(open(manifest, encoding="utf-8"))
+    os.makedirs(work, exist_ok=True)
+    script = os.path.join(work, "open.scr")
+    with open(script, "w", encoding="ascii", newline="") as f:
+        f.write(ACAD_OPEN)
+    fails = []
+    ok = 0
+    plots = []
+    for row in rows:
+        name = row["name"]
+        ran = acad_run(exe, row["dxf"], script, work)
+        if ran is None:
+            fails.append(f"{name}: AutoCAD's console did not finish in {ACAD_TIMEOUT} s")
+            continue
+        returncode, lines = ran
+        if returncode == 0 and any("Regenerating model." in line for line in lines):
+            ok += 1
+            if out_dir:
+                note = acad_plot(exe, row, work, out_dir)
+                if note.endswith(".autocad.pdf"):
+                    plots.append(row["slug"])
+                else:
+                    print(f"{name}: AutoCAD PDF: {note}")
+            continue
+        at = next((i for i, line in enumerate(lines) if line.startswith("Invalid or incomplete DXF input")), None)
+        if at is not None:
+            start = next((i for i in range(at - 1, -1, -1) if lines[i] == "CoreHeartBeat"), max(0, at - 3))
+            why = " / ".join(lines[start + 1 : at + 1])
+        else:
+            why = " / ".join(lines[-3:])
+        fails.append(f"{name}: AutoCAD's console (exit {returncode}): {why}")
+    link_plots(out_dir, plots)
+    plotted = f"; {len(plots)} plotted to PDF in the report" if out_dir else ""
+    print(f"AutoCAD console: {len(rows)} drawings; {ok} opened and regenerated{plotted}")
+    for f in fails:
+        print(f"FAIL {f}")
+    summarise(fails, len(rows))
+    return 1 if fails else 0
+
+
+def main():
+    # The driver reads UTF-8, whatever the console's code page.
+    sys.stdout.reconfigure(encoding="utf-8")
+    mode, manifest, *rest = sys.argv[1:]
+    if mode == "check":
+        return mode_check(manifest, rest[0] if rest else None)
+    if mode == "oda":
+        return mode_oda(manifest, rest[0], rest[1])
+    if mode == "acad":
+        return mode_acad(manifest, rest[0], rest[1], rest[2] if len(rest) > 2 else None)
+    raise SystemExit(f"unknown mode {mode}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

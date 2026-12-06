@@ -644,13 +644,24 @@ jobs:
 
       # The DXF through an independent reader (backlog U.13). ezdxf is a test tool, in a virtualenv
       # because `python -I` ignores the user site. With no reader the check fails under CI, so this
-      # step cannot pass without having read anything.
+      # step cannot pass without having read anything. It also reads every page back as a strict CAD
+      # reader would and draws each one at absolute lineweights next to its SVG: the report is
+      # uploaded for a person to look at. The ODA and AutoCAD readers are local only (licences).
       - name: DXF read back by ezdxf
         if: env.FULL_CI == 'true'
         run: |
           python3 -m venv "$RUNNER_TEMP/dxf-reader"
           "$RUNNER_TEMP/dxf-reader/bin/pip" install --quiet -r e2e/requirements.txt
-          ARCHLANG_DXF_PYTHON="$RUNNER_TEMP/dxf-reader/bin/python" npm run check:dxf
+          ARCHLANG_DXF_PYTHON="$RUNNER_TEMP/dxf-reader/bin/python" npm run check:dxf -- --report "$RUNNER_TEMP/dxf-report"
+
+      - name: Upload the DXF read-back report
+        if: ${{ !cancelled() && env.FULL_CI == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dxf-readback-report
+          path: ${{ runner.temp }}/dxf-report
+          retention-days: 7
+          if-no-files-found: ignore
 
       # (appended by later workstreams)
 

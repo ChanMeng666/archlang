@@ -16,11 +16,43 @@ say what it enforces; this file does not inventory them.
 | `npm run typecheck:all` | the only typecheck of `test/`, `eval/`, `dataset/`, `scripts/`, `bench/` and the workspaces. `npm run build` first |
 | `npm run docs:build` | the only thing that compiles the VitePress site |
 | `npm run e2e:playground` / `e2e:docs` | Playwright against the BUILT site: `npm run build && npm run playground:build:only` (or `docs:build:only`) first |
-| `npm run check:dxf` | the DXF through ezdxf, an independent reader (`e2e/dxf_check.py`, `scripts/check-dxf.ts`): blocks and dimensions exploded back to the flat file. Skips loudly with no reader, fails under `CI`. Set `ARCHLANG_DXF_PYTHON` to a Python with `e2e/requirements.txt` installed |
+| `npm run check:dxf` | the DXF through ezdxf, an independent reader (`e2e/dxf_check.py`, `scripts/check-dxf.ts`): blocks and dimensions exploded back to the flat file; then every page of every example and showcase plan read back as a strict CAD reader takes it (`e2e/dxf_readback.py`, below). Skips loudly with no reader, fails under `CI`. Set `ARCHLANG_DXF_PYTHON` to a Python with `e2e/requirements.txt` installed; `-- --report <dir>` names the report directory |
 | `npm run eval:ci` / `eval:fidelity` | offline eval gates; separate corpora, never compared. `eval:ci` fails only on a regression against `eval/judge-fixture.json`, never because a golden recorded as failing still fails |
 | `node scripts/compat-check.mjs` (`test/release-compat.test.ts`) | this checkout against the LAST PUBLISHED core and MCP shim (`npm pack <pkg>@latest`, cached in `node_modules/.cache/archlang-compat/`): public types (`dist/index.d.ts` of the tarball vs `src/index.ts`), every MCP tool's `inputSchema` and `outputSchema`, the Plan JSON schema, the `ERROR_CODES` set. Types by variance: what a caller builds (a parameter, an input type: one named `…Options`/`…Opts`/`…Input`/`…Params` or taken by an exported function) may only widen, what it reads (a return, any other type, a constant) may only narrow, and each finding prints the classification it used. A union of literals, an `as const` list and a tagged union (object variants told apart by a discriminant: a property every variant has with its own literal type, such as `kind`, refined by a second one where variants share a value) are enum-like sets in BOTH roles: a member may be added (a minor release, such as a new element kind; an exhaustive `switch` must handle unknown members), never removed (`enum member removed`, `variant removed`); a variant on both sides keeps the strict variance of its role. A union is read as tagged only as a type alias or an object member's type, spelled out member by member; one that is not cleanly discriminated, one in a function's parameter or return, and one that names another union (`Expr \| undefined`) are compared as printed. A constant typed by a mapped type whose keys come from a literal union (`Record<K, V>`, also under `Readonly<…>` or `Partial<…>`) is read one member per key, like an `as const` object: a key may be added, never removed, and its declared literal member types are compared; `Readonly<{ … }>` (`Object.freeze`) and `Readonly<SomeInterface>` are compared as printed. Schemas and codes are additive-only (bounds, `pattern`, `format` and a closed `additionalProperties` count as narrowing). Not compared: generic constraints, `readonly`, and a single literal on both sides of a constant not keyed by a set (its own value, or an inferred `as const` object's member). The published shim is exercised against the repo's current zod and MCP SDK; after a major bump of either, pin the old versions in the compat cache (card). Needs the npm registry: skips loudly offline, fails under `CI`. A deliberate break passes only with a waiver under CHANGELOG's `## [Unreleased]`: `BREAKING: <surface>: item, item` (`public-types`, `mcp-schemas`, `plan-schema`, `error-codes`; an export, tool, code or schema path) or `BREAKING: <surface> (all)`; prose naming a thing waives nothing. `--against <core> --against-mcp <shim>` compares an older pair |
 | `npm run test:coverage` | report-only v8 coverage over `src/`; no thresholds, nothing fails on a number. Runs nightly (`nightly.yml` `coverage`), not on PRs |
 | Nightly mutants (report-only): `node scripts/mutants.mjs` | a seeded sample of mutation sites (40 a night, seed the UTC date) in `src/num-format.ts` and `src/expr.ts`, each run against its nearest tests (`nightly.yml` `mutants`; the operators and verdicts are in the script's header; `--dry-run` lists the sample and runs nothing). A survivor becomes either a new test or an allow-list row with a reason (`test/mutants.allow.json`); never gates merge. It rewrites the target files in place, restores them byte for byte, and refuses a target with uncommitted changes; it starts no run past `--budget-minutes` (85 nightly) and rewrites its report after every mutant, so a cancelled night keeps its verdicts |
+
+**The DXF in other CAD programs.** The read-back half of `check:dxf` proves, for every page, that
+ezdxf reads the file strictly and its audit has nothing to fix, that `recover` finds no error, that
+every LAYER carries a lineweight (group 370) a DXF accepts (`-3`, default, only on `0` and
+`Defpoints`), that the LAYER table declares `0` and every layer an entity names, that `$LWDISPLAY` is
+1, and that every pattern HATCH carries its definition lines (group 78 above 0, which a reader with no
+pattern library needs to draw anything) and a lineweight of its own. It reads the tables from the
+file's own groups, because ezdxf adds a missing layer `0` on load. It plants a layer with no 370 and a
+pattern HATCH with no definition lines, and both must be refused. It also draws each page with ezdxf's
+drawing add-on, lineweights absolute, at the plan's scale (`describe()`'s `scale`; with none, the scale
+its pens are sized for), to PDF and PNG beside the compiler's SVG in `index.html` (by default
+`archlang-dxf-report` in the OS temp directory; CI uploads it as the `dxf-readback-report` artifact).
+The drawing is for a person to look at; it fails the check only if drawing throws.
+
+Two readers run only locally, because their licences are not cleared for CI; each is skipped with a
+line that says so when its variable is unset, and always under `CI`:
+
+- `ARCHLANG_ODA` names `ODAFileConverter.exe` (the ODA File Converter, AutoCAD's lineage of reader):
+  every DXF goes to DWG (ACAD2018) with its audit on, and back to DXF. A missing output or an error
+  line in its `.err` file fails (it exits 0 whatever happened); the round trip must keep every layer,
+  its lineweight and the count of every entity type in model space.
+- `ARCHLANG_ACCORECONSOLE` names `accoreconsole.exe` from Autodesk DWG TrueView (AutoCAD's own engine,
+  headless): every DXF is opened and regenerated; exit 0 and `Regenerating model.` pass, anything else
+  fails with the lines AutoCAD printed before `Invalid or incomplete DXF input`. A page that opens is
+  also plotted by AutoCAD to PDF ("DWG To PDF.pc3", the plan's scale, lineweights on), linked from the
+  report. TrueView's console has no AUDIT.
+
+A manual round, not in CI, for a change to the DXF writer: open a few examples' DXF in Autodesk DWG
+TrueView (free, Windows), turn on the lineweight display if it is off, look at the walls, hatches and
+text, and print one to PDF ("DWG To PDF.pc3", at the plan's scale, lineweights on); open the same
+files in Autodesk Viewer (in the browser) and note whether it shows the lineweights and the hatches.
+Record what you saw, with the PDF, in the PR.
 
 Locally: `check:quick`, plus `docs:build` for `docs/*.md`; then push. CI never runs the `check`
 script itself; it runs its parts, plus `check:drift`, `typecheck:all` and the E2E (Node 22 for the

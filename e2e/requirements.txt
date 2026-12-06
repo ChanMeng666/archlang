@@ -1,7 +1,11 @@
 # The independent DXF reader of `npm run check:dxf`, and all it installs, pinned so CI reads with one
 # reader. Taken from `pip freeze` in a clean virtualenv. A test tool, never a dependency of the core.
+# Pillow and PyMuPDF are ezdxf's drawing add-on and its PDF backend, for the read-back's report;
+# PyMuPDF stays below 2.0, which pulls in a layout model and its runtime.
 ezdxf==1.4.5
 fonttools==4.68.0
 numpy==2.5.4
+pillow==13.0.0
+PyMuPDF==1.28.2
 pyparsing==3.3.3
 typing_extensions==4.16.0
