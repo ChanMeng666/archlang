@@ -8,6 +8,7 @@ plan "Riverside House" {
   grid 50
   paper A3 portrait
   scale 1:100
+  dims auto all
   north up
   schedule rooms
 
@@ -18,8 +19,8 @@ plan "Riverside House" {
   }
 
   # Two cuts: north-south through the double-height living room, east-west through the stair.
-  section A (2400,-1500)->(2400,10600) look east
-  section B (-1500,2400)->(15500,2400) look north
+  section A (2400,-2500)->(2400,10600) look east
+  section B (-2500,2400)->(17000,2400) look north
 
   # =====================================================================================
   # GROUND FLOOR: hall and stair, study, shower room, cloaks, utility on the street
@@ -56,18 +57,6 @@ plan "Riverside House" {
     door id=d_side on r_utility.top at 1400 from start width 900 swing outward
     door id=d_living_terrace glazed_sliding on r_living.bottom at 2400 from start width 3600
     door id=d_dining_terrace glazed_sliding on r_kitchen.bottom at 3100 from start width 3000
-
-    # ---- dimensions, hand-placed on the building. `dims auto overall` and `walls` would draw
-    # clean here, but `rooms` prints one figure over one terrace chair and `all` prints that one
-    # and one over the car, so the plan keeps hand-written dims until the chains keep clear of them.
-    # Overall length (north, in the front garden) and depth (west), outer face to outer face.
-    dim (14550,-150)->(-150,-150) offset 900
-    dim (-150,-150)->(-150,8150) offset 900
-    # A chain along the river facade: every jamb of the south openings, read on the terrace.
-    let SOUTH = [-150, 600, 4200, 4600, 5600, 7600, 10600, 12300, 13500, 14550]
-    for i in 0..9 {
-      dim (SOUTH[i],8150)->(SOUTH[i + 1],8150) offset 500
-    }
 
     # ---- windows ----
     window tilt_turn on r_study.top width 1600
@@ -150,21 +139,22 @@ plan "Riverside House" {
 
     fence post { (-3650,-2650) (-3650,15150) }
     fence post { (18050,4500) (18050,15150) }
-    fence post { (14550,4500) (15400,4500) }
-    fence post { (16600,4500) (18050,4500) }
-    furniture garden_gate at (15400,4500) size 1200x1200
+    fence post { (14550,4500) (16800,4500) }
+    furniture garden_gate at (16800,4500) size 1200x1200
 
-    furniture car at (15400,-3200) size 1800x4600
+    furniture car at (16100,-3200) size 1800x4600
     furniture mailbox at (8500,-3500) size 400x300
-    furniture tree at (-3200,-2400) size 2500x2500
-    furniture tree at (15500,7000) size 2500x2500
+    furniture tree at (-3300,-3500) size 2500x2500
+    furniture tree at (15300,8600) size 2500x2500
     furniture tree at (-3300,11500) size 2500x2500
-    furniture id=t_out outdoor_table at (11400,9650) size 1800x900
-    furniture outdoor_chair at (11550,9050) size 500x500 facing t_out
-    furniture outdoor_chair at (12550,9050) size 500x500 facing t_out
-    furniture outdoor_chair at (11550,10650) size 500x500 facing t_out
-    furniture outdoor_chair at (12550,10650) size 500x500 facing t_out
-    furniture bbq at (13450,9400) size 1000x600
+    # The outdoor dining set and the bbq stand at the east end of the pool terrace: the timber
+    # terrace under the house carries the dimension chains of the river facade.
+    furniture id=t_out outdoor_table at (14800,12000) size 900x1800
+    furniture outdoor_chair at (14200,12300) size 500x500 facing t_out
+    furniture outdoor_chair at (14200,13200) size 500x500 facing t_out
+    furniture outdoor_chair at (15800,12300) size 500x500 facing t_out
+    furniture outdoor_chair at (15800,13200) size 500x500 facing t_out
+    furniture bbq at (14300,14300) size 1000x600
     furniture pool at (4500,11550) size 9500x2500
     furniture sun_lounger at (5500,14250) size 1900x700 rotate 90
     furniture sun_lounger at (8000,14250) size 1900x700 rotate 90
@@ -202,10 +192,6 @@ plan "Riverside House" {
     void id=v_living at (150,3900) size 4200x3950 rail top
 
     roof overhang 600
-
-    # Overall length and depth of this storey, outer face to outer face.
-    dim (14550,-150)->(-150,-150) offset 900
-    dim (-150,-150)->(-150,8150) offset 900
 
     # ---- doors ----
     door id=d_read between r_landing and r_read at 2800 from r_read.left width 800 swing into r_read

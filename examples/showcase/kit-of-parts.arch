@@ -16,6 +16,7 @@ plan "Kit of Parts" {
   grid 50
   paper A3 landscape
   scale 1:50
+  dims auto all
   north up
   schedule rooms
 
@@ -106,20 +107,10 @@ plan "Kit of Parts" {
 
     # ---- the balcony ----
     outdoor id=g_balcony balcony at (W + e, 4800) size 1500x3000 label "Balcony"
-    furniture id=t_bal outdoor_table at (12750, 6000) size 800x800
-    furniture outdoor_chair at (12900, 5400) size 500x500 facing t_bal
-    furniture outdoor_chair at (12900, 6900) size 500x500 facing t_bal
-
-    # ---- dimensions, hand-placed on the building ----
-    # Overall length (north, over the access deck) and depth (west), outer face to outer face.
-    dim (W + e, 0 - e)->(0 - e, 0 - e) offset 1300
-    dim (0 - e, 0 - e)->(0 - e, D + e) offset 900
-    # A chain along the entrance facade: every jamb on the north wall.
-    let NORTH = [0 - e, 1100, 2500, 4350, 5550, 6700, 7700, 8900, 9900, 10475, 11675, W + e]
-    for i in 0..11 {
-      dim (NORTH[i + 1], 0 - e)->(NORTH[i], 0 - e) offset 600
-    }
-
+    # A bistro set along the balustrade, clear of the dimension chains on the east front.
+    furniture id=t_bal outdoor_table at (13350, 6050) size 500x500
+    furniture outdoor_chair at (13350, 5450) size 500x500 facing t_bal
+    furniture outdoor_chair at (13350, 6650) size 500x500 facing t_bal
   }
 
   title {

@@ -14,6 +14,7 @@ plan "Flat 14, Elm Court: renovation" {
   grid 50
   paper A3 portrait
   scale 1:50
+  dims auto all
   north up
   schedule rooms
   legend
@@ -65,14 +66,6 @@ plan "Flat 14, Elm Court: renovation" {
     window tilt on r_util.top at 1800 from start width 800 sill 1200
     window tilt on r_ens.bottom at 1500 from start width 600 sill 1500
     window tilt_turn on r_bed.bottom at 1500 from start width 1400
-
-    # ---- dimensions on the building ----
-    dim (-150,-150)->(-150,7650) offset 900
-    dim (-150,7650)->(11550,7650) offset 2400
-    let SOUTH = [-150, 3700, 6100, 7600, 8200, 9200, 10600, 11550]
-    for i in 0..7 {
-      dim (SOUTH[i],7650)->(SOUTH[i + 1],7650) offset 1700
-    }
 
     # ---- kitchen: the run under the gallery window, a breakfast bar with its stools ----
     # A `bar_counter`, not an `island`: the island symbol always draws a sink (compact) or a hob

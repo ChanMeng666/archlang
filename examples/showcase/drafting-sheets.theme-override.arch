@@ -1,5 +1,5 @@
 # Drafting Sheets: a single-storey three-bedroom bungalow with an attached garage, drawn as a
-# full sheet (title block, notes, room and opening schedules, hand-placed dimensions, north and
+# full sheet (title block, notes, room and opening schedules, dimension chains, north and
 # scale) so that the same plan can be shown in every drawing style ArchLang has. The theme
 # variants beside this file differ from it only in their `theme` line.
 #
@@ -12,6 +12,7 @@ plan "Drafting Sheets" {
   grid 50
   paper A3 portrait
   scale 1:100
+  dims auto all
   north up
   theme presentation { background: "#fbf8f1" dim: "#9a3412" font: "Georgia, serif" lineWeight: 1.2 }
   schedule rooms
@@ -72,15 +73,6 @@ plan "Drafting Sheets" {
   window casement on r_living.bottom at 1500 from start width 1600
   window fixed on r_living.right at 3900 from start width 900
   window fixed on r_garage.right at 3000 from start width 1200 sill 1200
-
-  # ---- dimensions: hand-placed on the building, outer face to outer face ---------------------
-  dim (17750,-150)->(-150,-150) offset 900
-  dim (-150,-150)->(-150,7950) offset 900
-  # A chain along the garden facade: every jamb of the south openings.
-  let SOUTH = [-150, 950, 2550, 4250, 5450, 6900, 8100, 9500, 11100, 11800, 13800, 14350]
-  for i in 0..11 {
-    dim (SOUTH[i],7950)->(SOUTH[i + 1],7950) offset 500
-  }
 
   # ---- bathroom -----------------------------------------------------------------------------
   furniture bathtub against r_bath.top offset 1000 size 1700x700 in r_bath
@@ -160,18 +152,18 @@ plan "Drafting Sheets" {
   furniture tree at (-3200,8600) size 2500x2500
   furniture tree at (18300,8700) size 2500x2500
   furniture mailbox at (6800,-4000) size 400x300
-  furniture shed at (18700,6200) size 2000x1500
-  furniture raised_bed at (18300,1000) size 2400x1000
-  furniture raised_bed at (18300,2800) size 2400x1000
+  furniture shed at (19600,5900) size 1500x2000
+  furniture raised_bed at (19700,600) size 1000x2400
+  furniture raised_bed at (19700,3200) size 1000x2400
   furniture id=t_out outdoor_table at (9300,9400) size 1500x900
   furniture outdoor_chair at (9400,8800) size 500x500 facing t_out
   furniture outdoor_chair at (10200,8800) size 500x500 facing t_out
   furniture outdoor_chair at (9400,10400) size 500x500 facing t_out
   furniture outdoor_chair at (10200,10400) size 500x500 facing t_out
-  furniture sun_lounger at (15300,8800) size 1900x700 rotate 90
+  furniture sun_lounger at (15300,9700) size 1900x700 rotate 90
   furniture flower_bed at (500,10300) size 6000x900
 
-  notes "All dimensions in millimetres, outer face to outer face; do not scale from the drawing."
+  notes "All dimensions in millimetres; do not scale from the drawing."
         "External walls 300 masonry cavity; internal partitions 100 stud."
         "Door from garage to kitchen self-closing, 30-minute fire rated."
         "Terrace deck finished level with the living room floor."

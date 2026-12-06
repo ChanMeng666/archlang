@@ -289,70 +289,70 @@ const BASELINE: [string, string, string][] = [
     "examples/sheet-notes.arch",
   ],
   [
-    "21b0447ecb22f684f1ec240b26e56ff3f1e8bcbeccb09a55d44b75b00f545d1b", // SR7.37 (was 615cc422; tag fill and label mask); SR2: new showcase file, measured on this tree
-    "1cbc4c4411ff38c4b25fcff67d7c5e68d3d96d7e8d29ad902c624789f3352261",
+    "6b7465f73f67d0afda024666ee25f3cd750a7d212b7aa86a03911d99a8546823", // SR7.1a: `dims auto rooms` replaces the hand dims but the shopfront's; the west overall dim moved to the outer slot (was 21b0447e); SR7.37 (was 615cc422; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "f74c66400a69076c4b23725a1ecd3160ede47461c713f1f32f3f724d1a0c8d1d", // SR7.1a: `dims auto rooms` replaces the hand dims but the shopfront's; the west overall dim moved to the outer slot (was 1cbc4c44)
     "examples/showcase/cafe-bakery.arch",
   ],
   [
     // folding_screen footprint was transposed (SR2b review): `rotate 90` added (was 6875ae3c)
-    "1c8ee8e3cf4ed0924e13f46b437771d458963d7e4c23be1a651ce7af33e7e26a", // SR7.37 (was c2d865d0; label mask); SR2: new showcase file, measured on this tree
+    "23ac1b9761bf4b2e5440467eefc637c45853972c1c59265ba4a0944f8c89693f", // SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 1c8ee8e3); SR7.37 (was c2d865d0; label mask); SR2: new showcase file, measured on this tree
     // folding_screen footprint was transposed (SR2b review): `rotate 90` added (was a0939d8c)
-    "0b6972b7470239b029856224d514d4d2003db1f5e39cdb7850102b9e6e6953db",
+    "9942236e0ef1c27d523362ab7c002cc8140c3b58144f9259530d333b71b3418e", // SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 0b6972b7)
     "examples/showcase/city-apartment.arch",
   ],
   [
-    "2dc4b6acc251a4012c8f340d72a39235d104fbe7704bbc9a36f709b77f3b1cd6", // SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
-    "7f35ef8669659f90776d5b6ca9ae1625cefd6f06defaa464440b9a07edb4a4c5",
+    "3ba4f14fe5f057133b65e4195966a99738646b745ca2ab681befb8ea8af6817a", // SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 2dc4b6ac); SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
+    "17fe4162f1bdbd8cac01fc82b32d693461de41a50c5f2e7e9ea50237dee0ef79", // SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 7f35ef86)
     "examples/showcase/courtyard-home.arch",
   ],
   [
-    "628a5ef4479b963d2711bc2512d36cd20ee2d7cbd95e70651afecfa0338223ef", // SR7.73: lounger drawn along its length (was df64c6e5); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 0912d24a); SR7.37 (was 0dbfd664; tag fill and label mask); SR2: new showcase file, measured on this tree
-    "dfc9da52a1fbd2f13de6a1df0b0cd9a9a8bbb19f22a8b91c33697d6592e95103", // SR7.73: lounger drawn along its length (was 4c7b19f6)
+    "eeb0c4d8412742542ff761a1aa1f55f1f445b2415a43778aa9a22efe0e02c552", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was db65ff0c); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 628a5ef4); SR7.73: lounger drawn along its length (was df64c6e5); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 0912d24a); SR7.37 (was 0dbfd664; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "33e52357aa920f07ce2494e14452b77adcb26ce176a465e509ff46b21ecbb8b3", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 9479fff7); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was dfc9da52); SR7.73: lounger drawn along its length (was 4c7b19f6)
     "examples/showcase/drafting-sheets.arch",
   ],
   [
-    "bfc43aff2372ffcead97ae3d9bac405d20ebed7b8c8563c48ec29eb787956522", // SR7.73: lounger drawn along its length (was 9b01af9b); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was a8561e09); SR7.37 (was 972da9f1; tag fill and label mask); SR2: new showcase file, measured on this tree
-    "6bb15c5c63caa267a6ec68ae7380e0ced07eb586fc1fe13ce7764a2514f3df63", // SR7.73: lounger drawn along its length (was 7139da35)
+    "5008a9c66d68d14d16b00f7f01161f1a2f6cfa6164643fab62b29ce73db3525a", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 7f1a20d5); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was bfc43aff); SR7.73: lounger drawn along its length (was 9b01af9b); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was a8561e09); SR7.37 (was 972da9f1; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "7675767c484e2f309a3e2410b22a19649428eda5a0e071416c81e6f06ab6a416", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 9974097d); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 6bb15c5c); SR7.73: lounger drawn along its length (was 7139da35)
     "examples/showcase/drafting-sheets.blueprint.arch",
   ],
   [
-    "5489b17406625fe16174a44bbbcde9fdbd50305dc06ea2b88b00cbae41de8fa8", // SR7.73: lounger drawn along its length (was 5437aee8); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was a4beca2a); SR7.37 (was 14904264; tag fill and label mask); SR2: new showcase file, measured on this tree
-    "2c5a6b89b602177a3f0a8f44718f07c0dbcc28629ee412f26fed2c8b2c7afe76", // SR7.73: lounger drawn along its length (was 1ced7fee)
+    "5dc7440e64e666aadf9f843ed32c3e66bfb93187ecbdc14cc2ee8efd60ce15a3", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 0e0485e4); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 5489b174); SR7.73: lounger drawn along its length (was 5437aee8); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was a4beca2a); SR7.37 (was 14904264; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "34fd013d6bc0f786cb5d995e99edba6fbbcc5c7c26d1d5c25c15266a9b458041", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 75f45d09); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 2c5a6b89); SR7.73: lounger drawn along its length (was 1ced7fee)
     "examples/showcase/drafting-sheets.dark.arch",
   ],
   [
-    "2bb6eb0c49afa86014c6ea1499af2089b32076c4d98d34dce118ee6954827d51", // SR7.73: lounger drawn along its length (was a5f4d0e3); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 196e86df); SR7.37 (was a6150940; tag fill and label mask); SR2: new showcase file, measured on this tree
-    "c4f11e22500cbfa34a0f2b2a1d9434df00d5d9546a533f5a95b2c0d38a3e2282", // SR7.73: lounger drawn along its length (was f7ae3734)
+    "d87474ee6c9f2dc2f8e730bfbd966fbb91fda1f4cb638cb683b1152bd680c0fd", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 57b5800e); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 2bb6eb0c); SR7.73: lounger drawn along its length (was a5f4d0e3); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 196e86df); SR7.37 (was a6150940; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "e6d73765a4bbfb0958cc47ea4e3d54d75f04689e68c2804c05452aaa166223a8", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was bf94308d); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was c4f11e22); SR7.73: lounger drawn along its length (was f7ae3734)
     "examples/showcase/drafting-sheets.materials.arch",
   ],
   [
-    "a654638e641bcd7a1f58c4e91618f51e1584c6db17e10d17bd2bcc6491cc7af2", // SR7.73: lounger drawn along its length (was ff15286a); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 35af4f7f); SR7.37 (was 6b5cc3a2; tag fill and label mask); SR2: new showcase file, measured on this tree
-    "11b757ad8bd77f56c45e778df8f921411c3ffdae9f6b42e0c0a253fbbf1770f9", // SR7.73: lounger drawn along its length (was 7add3a40)
+    "40a5bfaff17baf03721660d1fb6965c6aedc9064f1c9b770adc4c0390389d7fb", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 8fec2183); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was a654638e); SR7.73: lounger drawn along its length (was ff15286a); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 35af4f7f); SR7.37 (was 6b5cc3a2; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "63efc3d57561ceef382d1286cd34e7bf827e53425a9f0be3ff378ac9292aafe2", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 89da1186); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 11b757ad); SR7.73: lounger drawn along its length (was 7add3a40)
     "examples/showcase/drafting-sheets.mono.arch",
   ],
   [
-    "77556c4d15387ae3dfc3a3672e9493c230bb1df1fc816a23d0681885099848a9", // SR7.73: lounger drawn along its length (was 4b7fa2ab); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 9ade50cb); SR7.37 (was 77b7a1fb; tag fill and label mask); SR2: new showcase file, measured on this tree
-    "1ac56d84812772c81faafe835328e8e3e06c4d2aa922996f834a1f24f2b9cf78", // SR7.73: lounger drawn along its length (was df823c01)
+    "b8f4856fd909974278658ca1b2f85f16950e5b419137fdb525e14da4b293b24a", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 363e17f0); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 77556c4d); SR7.73: lounger drawn along its length (was 4b7fa2ab); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 9ade50cb); SR7.37 (was 77b7a1fb; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "4ff2f79111f502c600d3f044c852331afe7c44a6a7cdb7a329fb75df59428ee4", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 053bc6a1); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 1ac56d84); SR7.73: lounger drawn along its length (was df823c01)
     "examples/showcase/drafting-sheets.presentation.arch",
   ],
   [
-    "8f6c88e880cbd0c3a6762673a0628a5c0f5128e063f27ed3e35e68993939e8ff", // SR7.73: lounger drawn along its length (was 54c46efe); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 1f4fbb09); SR7.37 (was 07fde798; tag fill and label mask); SR2: new showcase file, measured on this tree
-    "847941e1c726fcd45f7b84e260b1dafeb943862a59aae976270bdda46ba6e15b", // SR7.73: lounger drawn along its length (was 9e2cf1d2)
+    "6f75b7ed7a64ee07f2808f86adb8740325717d1938af3f91608dfe70cb380663", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 46155d99); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 8f6c88e8); SR7.73: lounger drawn along its length (was 54c46efe); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 1f4fbb09); SR7.37 (was 07fde798; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "9015b3c098ef7ccc595304541125f6308cc0ab277a8d9b9118c6ecf048195d25", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 664d6765); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 847941e1); SR7.73: lounger drawn along its length (was 9e2cf1d2)
     "examples/showcase/drafting-sheets.rendered.arch",
   ],
   [
-    "0cd344e43942c369d1091b6180ebd79f9f4bf8f24b4495d1827d3dd3591d372e", // SR7.73: lounger drawn along its length (was ec3a4418); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 72136a1e); SR7.37 (was 59bf4eba; tag fill and label mask); SR2: new showcase file, measured on this tree
-    "8f6ae7990adf254170e14ea240c5e5c8b254ae31ef071607fd9ed48c6c209458", // SR7.73: lounger drawn along its length (was d2059018)
+    "6ec7c3921e14be1853fae9394c3a4d6b3aa03f7abed4a0847fdc7354ecbe9b0a", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was e343573a); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 0cd344e4); SR7.73: lounger drawn along its length (was ec3a4418); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 72136a1e); SR7.37 (was 59bf4eba; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "fae81de73d6095e412fafab99da2abc5066392e73a2c3ad60c6e44a9e84aa0bf", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 98b8fc8c); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 8f6ae799); SR7.73: lounger drawn along its length (was d2059018)
     "examples/showcase/drafting-sheets.theme-from.arch",
   ],
   [
-    "932519285f122bfad81b2d5a5b392e6bad29f8f6fa68766890ce7e2982d34cb0", // SR7.73: lounger drawn along its length (was 94a608bc); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was dba31cd3); SR7.37 (was 54a22336; tag fill and label mask); SR2: new showcase file, measured on this tree
-    "a85414084a457544f5c0a99823d7f2ba65752551253bf6b6881fb28a80a93f23", // SR7.73: lounger drawn along its length (was d5b2ae92)
+    "7928cfa9dcf08b3238cc9e2316a7b4289c0c72c7006e0b622cba9e32de9c420f", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was eff91b73); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 93251928); SR7.73: lounger drawn along its length (was 94a608bc); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was dba31cd3); SR7.37 (was 54a22336; tag fill and label mask); SR2: new showcase file, measured on this tree
+    "920b8720529110aee457d74484c4f40d1c15d8fb3b4d1c63fd390462379cbd1f", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was d767c5b1); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was a8541408); SR7.73: lounger drawn along its length (was d5b2ae92)
     "examples/showcase/drafting-sheets.theme-override.arch",
   ],
   [
-    "8444f5c788a8e71c094e2deed826dba66245a0cc2eebc6e4980b7bb5487480eb", // SR2c: new showcase file, measured on this tree; re-measured after review round 1 (quay stair, core doors, balustrade a partition)
-    "02eaddb07fff5bd243cdd7aa8fa6f9257b3a0d78fe222b7fc60c6a3c0a56c7b3",
+    "4907f8d67dae0f58d1e441fcca521cf00ffc0d56cb6098ef574a8dbcfd5dd7e0", // SR7.1a: `dims auto all` replaces the hand dims; two trees smaller and moved clear of the chains (was 8444f5c7); SR2c: new showcase file, measured on this tree; re-measured after review round 1 (quay stair, core doors, balustrade a partition)
+    "98b8b41dfe9bfae289f708044f4c66f2dd611204c53cbd108ec0f8f6cdeb81c9", // SR7.1a: `dims auto all` replaces the hand dims; two trees smaller and moved clear of the chains (was 02eaddb0)
     "examples/showcase/ferry-terminal.arch",
   ],
   [
@@ -361,8 +361,8 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/first-room.arch",
   ],
   [
-    "66e25b3e3bb69209585eaecf5bee67d3445572d4db1f31d7fc144fb27c1ed8ca", // SR7.73: lounger drawn along its length (was 32856312); SR7.37 (was 1b205086; label mask); SR2: new showcase file, measured on this tree
-    "113a72edbf0b4708c269420e308251f4bcf49a7137d5f9011960dcdc865823ec", // SR7.73: lounger drawn along its length (was 7eff2940)
+    "7161e5ea2176883b2d00a63147b428b8064819469c0ab79051c297bc894a906d", // SR7.1a: `dims auto rooms`, with the overall dims and the garden jamb chain kept by hand; terrace set, lounger and motorcycle moved (was 66e25b3e); SR7.73: lounger drawn along its length (was 32856312); SR7.37 (was 1b205086; label mask); SR2: new showcase file, measured on this tree
+    "f206bd6220a4e47f256b1da45aff2a1a158ac7a343aa5dc1b8391b9ab14b60c4", // SR7.1a: `dims auto rooms`, with the overall dims and the garden jamb chain kept by hand; terrace set, lounger and motorcycle moved (was 113a72ed); SR7.73: lounger drawn along its length (was 7eff2940)
     "examples/showcase/garden-cottage.arch",
   ],
   [
@@ -373,18 +373,18 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/garden-courtyard.arch",
   ],
   [
-    "16174e47df1a7b87e4e15ba148e3627a48a9314d38cd229a880a1a1c6a627b52", // SR7.37 (was 66eda22a; label mask); SR2: new showcase file, measured on this tree
-    "fc2a34c69e3de60a3877480ba5cea471f3586da4de99439c3c82c02be4ea5cc3",
+    "85f3462404eef98bde8f7f60e99383260b5b90c751c799fe3442bef0f7c14212", // SR7.1a: `dims auto all` replaces the hand dims; two west trees smaller and moved clear of the chains (was 16174e47); SR7.37 (was 66eda22a; label mask); SR2: new showcase file, measured on this tree
+    "c0f6bbdac1ac32d798cd20150362cacbeee515dab1a612ac342d7f39e547ba15", // SR7.1a: `dims auto all` replaces the hand dims; two west trees smaller and moved clear of the chains (was fc2a34c6)
     "examples/showcase/health-centre.arch",
   ],
   [
-    "20efc1a2c23c0f61838709080a0431f1d622ab0cf564b0443dcc7af949be31e8", // SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree
-    "6a0bd01744858b32795a7ec2d09448aef38c30225d394cddf3f2064c862068c1",
+    "043613a09b88f3350929eb94ca94ac5992a049ed4e1fc6edf6329c563c5371b6", // SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 20efc1a2); SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree
+    "5fd8ea576b4ab0250a9217b12a060789364878d6af3de8345fe47a1605284eaa", // SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 6a0bd017)
     "examples/showcase/kit-of-parts.arch",
   ],
   [
-    "20efc1a2c23c0f61838709080a0431f1d622ab0cf564b0443dcc7af949be31e8", // SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree
-    "b1d1c2a2a744c4d834ae2184773bd99164cffa87c66ccf5dd1cddf432c67a557",
+    "043613a09b88f3350929eb94ca94ac5992a049ed4e1fc6edf6329c563c5371b6", // SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 20efc1a2); SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree
+    "7083b6b561b2c325e80bd98d03034611d776378abc3d255d362b2f9931ab1fbe", // SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was b1d1c2a2)
     "examples/showcase/kit-of-parts.inline.arch",
   ],
   [
@@ -403,30 +403,30 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/lib/kitchens.arch",
   ],
   [
-    "33ab4ccb2e9c6754f51c69ec28c71acc1c47cec15726e242864f83bf24ec52c8", // SR7.2: upper storey drops the lot line and its frame (was 02a33d4c); SR7.37 (was 757767d0; label mask); SR2: new showcase file, measured on this tree
-    "4d22d065500da914b107be7dcf063f4b1e6de5a8c3793dd4abc068864b224fc6", // review of #1152: the void comment states when 3D cuts a void as one hole (was 01bf7950); comment corrected: a polygon void in a round room cuts true in 3D since SR8.1 (was 9e88899f)
+    "bb81252a3d1e7a3e2e1a505f1982d4d83655240e70b06000a108332480a6fd01", // SR7.1a: `dims auto all` replaces the hand dims; section A lengthened; three chairs a reading table; the room label placed (was 33ab4ccb); SR7.2: upper storey drops the lot line and its frame (was 02a33d4c); SR7.37 (was 757767d0; label mask); SR2: new showcase file, measured on this tree
+    "60b1adc3da7b343ce2243c0bd71e3676f5671f9670c42328d49e4297c6f6d98e", // SR7.1a review of the dims auto showcase: the reading-room comment says what the R4500 call-out crosses, two lines longer, so the AST's byte spans after it shift (the parse digest only; the surface digest is unchanged) (was 9efcfdd0); SR7.1a: `dims auto all` replaces the hand dims; section A lengthened; three chairs a reading table; the room label placed (was 4d22d065); review of #1152: the void comment states when 3D cuts a void as one hole (was 01bf7950); comment corrected: a polygon void in a round room cuts true in 3D since SR8.1 (was 9e88899f)
     "examples/showcase/library-pavilion.arch",
   ],
   [
-    "77bcc19216450917ff571323146f81e0ba2f48bd104340d74e1f7f270c875bb0", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 2021a6aa); SR7.32 (was ef2b5e8a; re-taken in review: the in-line infill drawn its own length); SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree
-    "222ed7841bdfb2c8b38e7b8b84441bcca7c4fa95a222731c62860e60ae8a25d9", // SR7.32 (was c974441e)
+    "1c774ce9ed1b858edb410d0a211428f2107e501e1cf92aac6af4fa73c8caedec", // SR7.1a: `dims auto all` replaces the hand dims (was 77bcc192); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 2021a6aa); SR7.32 (was ef2b5e8a; re-taken in review: the in-line infill drawn its own length); SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree
+    "27366e9b5f05c88b26fa9e02e27fa96153233f7d31bbd4d07b76c9295e8f9b97", // SR7.1a: `dims auto all` replaces the hand dims (was 222ed784); SR7.32 (was c974441e)
     "examples/showcase/renovation.arch",
   ],
   [
-    "5d158a8da51261ed9cc5e5f6dd701b9ca9207f62eda226e1c2ce0394174b5c30", // SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 2b4d62bf); review of #1152: two stools on the hob-free half of the island (were three, one across from the hob); dims comment made exact (was 0e97ba07); SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in, its wall hob and hood gone; dims comment corrected (was de50df0b); SR7.2: upper storey drops the lot line and its frame (was d06a82fd); SR7.37 (was 739d0f70; label mask); SR2: new showcase file, measured on this tree
-    "83ab4e10ebae2ad5ad291092cf20aa610ab3d4a2703145fa055597648b7d992e", // review of #1152: two stools on the hob-free half of the island (were three, one across from the hob); dims comment made exact (was a183eaa1); SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in, its wall hob and hood gone; dims comment corrected (was d0bc742d)
+    "fa8e125971881dc594cb7a7770da9983ead82832777588689722fadddf792c18", // SR7.1a review of the dims auto showcase: the car 150 mm west in its drive, off the site line (was 6da9b624); SR7.1a: `dims auto all` replaces the hand dims; sections A and B lengthened; car, gate, two trees and the dining set moved (was 5d158a8d); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 2b4d62bf); review of #1152: two stools on the hob-free half of the island (were three, one across from the hob); dims comment made exact (was 0e97ba07); SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in, its wall hob and hood gone; dims comment corrected (was de50df0b); SR7.2: upper storey drops the lot line and its frame (was d06a82fd); SR7.37 (was 739d0f70; label mask); SR2: new showcase file, measured on this tree
+    "7113886804e23b0117584c0ae0aa46503bee6dd61394cf4d562147a4ffe92bd0", // SR7.1a review of the dims auto showcase: the car 150 mm west in its drive, off the site line (was f34b5322); SR7.1a: `dims auto all` replaces the hand dims; sections A and B lengthened; car, gate, two trees and the dining set moved (was 83ab4e10); review of #1152: two stools on the hob-free half of the island (were three, one across from the hob); dims comment made exact (was a183eaa1); SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in, its wall hob and hood gone; dims comment corrected (was d0bc742d)
     "examples/showcase/riverside-house.arch",
   ],
   [
     // SR7.8 (was 24041f74 on main): example source edited, separate chairs drawn twice round dining_table (W_SEAT_DRAWN_TWICE, SR7.8): the four chairs round each ground-floor dining_table removed; the old source gives 24041f74 with the rule out of LINT_RULES and 105cf44f with it
-    "002760ccfb3b6cbd4b4686dad673e8af26c0db69556451b9d1dc83467360db00", // SR7.2: upper storey drops the lot line and its frame (was f605e64f); SR7.37 (was c02d25fe; label mask); SR2: new showcase file, measured on this tree
+    "be73bb4f03c380d97226f3b92248dbeb4cd48ff3053e93263176afb4652db659", // SR7.1a: `dims auto all` replaces the hand dims; a bicycle 100 mm nearer the street (was 002760cc); SR7.2: upper storey drops the lot line and its frame (was f605e64f); SR7.37 (was c02d25fe; label mask); SR2: new showcase file, measured on this tree
     // SR7.8 (was 500d2c61): the same source edit, four `furniture chair` statements removed from `ground`
-    "85b4cac579d4cb91a4a76e77b442a7769c3eae19c4a6a81c804dfacdb52530a5",
+    "7794e0ccbe89a01845978b03b911fb2af66f5422b3ae1229ba26e03f6049af25", // SR7.1a: `dims auto all` replaces the hand dims; a bicycle 100 mm nearer the street (was 85b4cac5)
     "examples/showcase/row-houses.arch",
   ],
   [
-    "f1c377688e95fedf4810069ed8b1021756f1298eb2c8a94ebdfc5bedfeece4cb", // SR7.1e (was ed9d92cb): the sheet fit now reserves the margin its axis bubbles take past the `dims auto` chains, so `describe().sheet.drawing_fits` is false and `W_DRAWING_OVERFLOW` reports 110 mm down, as much as its A3 page grows (it grew with no warning before); SVG and lint() unchanged; SR7.37 (was fc41587c; label mask); SR2: new showcase file, measured on this tree; SR7.1h (was 9aefcf06): the `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first), still 110 mm down; SVG and lint() unchanged
-    "3942510f69d6f977b4c83ad31c9efb64d3d2ebd1d5c276e504a4ca48f2920df1",
+    "40aac189913bdb4f2b0c4d1d3d06e1571a9772b100b6cb991579d82329924d09", // SR7.1a: `dims auto all` on A2 landscape (was A3) replaces the hand dims; its W_DRAWING_OVERFLOW is gone (was f1c37768); SR7.1e (was ed9d92cb): the sheet fit now reserves the margin its axis bubbles take past the `dims auto` chains, so `describe().sheet.drawing_fits` is false and `W_DRAWING_OVERFLOW` reports 110 mm down, as much as its A3 page grows (it grew with no warning before); SVG and lint() unchanged; SR7.37 (was fc41587c; label mask); SR2: new showcase file, measured on this tree; SR7.1h (was 9aefcf06): the `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first), still 110 mm down; SVG and lint() unchanged
+    "ab2f77b72fce468cc8122e0103ae9fc13c3a3c2e68fdbafab126746a427af1e2", // SR7.1a: `dims auto all` on A2 landscape (was A3) replaces the hand dims; its W_DRAWING_OVERFLOW is gone (was 3942510f)
     "examples/showcase/studio-office.arch",
   ],
   [

@@ -9,6 +9,7 @@ plan "Garden Cottage" {
   grid 50
   paper A3 portrait
   scale 1:100
+  dims auto rooms
   north up
   schedule rooms
 
@@ -54,13 +55,14 @@ plan "Garden Cottage" {
     window casement on r_bed1.right at 3300 from start width 900
     window casement on r_bed1.bottom at 3600 from start width 1000
 
-    # ---- dimensions, hand-placed on the cottage only ----
+    # ---- dimensions: `dims auto rooms` chains the rooms on the west and south; by hand, the
+    # overall length (north) and depth (west, outside the room chain), and a chain along the
+    # garden facade, inside the room chain: every jamb of the south openings.
     dim (12150,-150)->(-150,-150) offset 900
-    dim (-150,-150)->(-150,7750) offset 600
-    # A chain along the garden facade: every jamb of the south openings.
+    dim (-150,-150)->(-150,7750) offset 1400
     let SOUTH = [-150, 1800, 4200, 5400, 6600, 7700, 10100, 10500, 11500, 12150]
     for i in 0..9 {
-      dim (SOUTH[i],7750)->(SOUTH[i + 1],7750) offset 500
+      dim (SOUTH[i],7750)->(SOUTH[i + 1],7750) offset 300
     }
 
     # ---- boot room: laundry under the window, coats and boots by the drive door ----
@@ -151,7 +153,7 @@ plan "Garden Cottage" {
 
     # ---- the drive: car, motorbike, charger on the boot-room wall ----
     furniture car at (-4100,800) size 1800x4600
-    furniture motorcycle at (-2000,2400) size 800x2200
+    furniture motorcycle at (-4100,5600) size 800x2200
     furniture ev_charger at (-450,2600) size 300x400 rotate 90
     furniture mailbox at (4200,-3900) size 400x300
 
@@ -171,13 +173,13 @@ plan "Garden Cottage" {
     furniture bin at (16000,10800) size 700x700
 
     # ---- the terrace and the deck ----
-    furniture id=t_out outdoor_table at (2200,9400) size 1800x900
-    furniture outdoor_chair at (2350,8800) size 500x500 facing t_out
-    furniture outdoor_chair at (3350,8800) size 500x500 facing t_out
-    furniture outdoor_chair at (2350,10400) size 500x500 facing t_out
-    furniture outdoor_chair at (3350,10400) size 500x500 facing t_out
+    furniture id=t_out outdoor_table at (2200,9550) size 1800x900
+    furniture outdoor_chair at (2350,8950) size 500x500 facing t_out
+    furniture outdoor_chair at (3350,8950) size 500x500 facing t_out
+    furniture outdoor_chair at (2350,10550) size 500x500 facing t_out
+    furniture outdoor_chair at (3350,10550) size 500x500 facing t_out
     furniture bbq at (6200,9300) size 1000x600
-    furniture sun_lounger at (8000,8650) size 1900x700 rotate 90
+    furniture sun_lounger at (8000,8950) size 1900x700 rotate 90
 
     # ---- the play corner ----
     furniture slide at (-7600,8400) size 800x3000

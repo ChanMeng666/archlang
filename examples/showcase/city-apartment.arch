@@ -7,6 +7,7 @@ plan "City Apartment" {
   grid 50
   paper A3 landscape
   scale 1:50
+  dims auto walls
   north up
   schedule rooms
 
@@ -43,9 +44,10 @@ plan "City Apartment" {
     window casement on r_bed.left at 800 from start width 1200
     window fixed on r_dress.top at 1300 from start width 600 sill 1500
 
-    # ---- dimensions, hand-placed on the flat: overall length (north, over the common
-    # corridor) and depth (west), outer face to outer face, and a chain of every jamb on the
-    # south facade, read beyond the balcony.
+    # ---- dimensions: `dims auto walls` chains every facade's walls; by hand, the overall length
+    # (north, over the common corridor) and depth (west), outer face to outer face, and a chain
+    # of every jamb on the south facade, read beyond the balcony, where no automatic chain stands
+    # (one in front of the balcony would run through the furniture on it).
     dim (10950,-150)->(-150,-150) offset 900
     dim (-150,-150)->(-150,6750) offset 900
     let SOUTH = [-150, 1700, 3700, 4700, 5900, 8100, 10500, 10950]
@@ -125,10 +127,10 @@ plan "City Apartment" {
     furniture bean_bag at (8450,4200) size 800x800 in r_live
 
     # ---- balcony ----
-    furniture condenser at (300,6800) size 850x350
-    furniture loveseat at (4700,6800) size 1500x850
-    furniture id=t_balc outdoor_table at (6500,7000) size 700x700
-    furniture outdoor_chair at (7300,7100) size 500x500 facing t_balc
+    furniture condenser at (300,7850) size 850x350
+    furniture loveseat at (4700,7350) size 1500x850
+    furniture id=t_balc outdoor_table at (6500,7400) size 700x700
+    furniture outdoor_chair at (7300,7500) size 500x500 facing t_balc
     furniture plant at (10200,7700) size 450x450
     furniture plant at (2000,7700) size 450x450
   }
