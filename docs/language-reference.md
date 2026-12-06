@@ -958,7 +958,7 @@ drawing its own faces inside the poché.
 **Materials** select the hatch pattern: `poche` (default), `concrete`, `brick`,
 `insulation`, `tile`, `none`. An unknown material warns and uses the default.
 Hatches are **data-driven**: the SVG emits a tiled `<pattern>` and the DXF a real
-`HATCH` entity. Optionally tune the hatch with `scale <n>` (tile-size multiplier,
+`HATCH` entity with its pattern's definition lines, repeating where the SVG's tile does. Optionally tune the hatch with `scale <n>` (tile-size multiplier,
 default 1; its drawn tile must stay inside the [modelling range](#modelling-range)) and
 `angle <deg>` (extra rotation, default 0):
 
@@ -4505,8 +4505,11 @@ millimetres; any other figure is the reader's own measure. A cased `opening` and
 the check is [ezdxf](https://ezdxf.mozman.at/), an independent reader, run in CI. The file is a
 complete AutoCAD 2000 one: every object has a handle and an owner, and the file holds the tables, the
 two reserved blocks and the OBJECTS section the format requires. A hatch that is not solid names its
-predefined pattern (`ANSI31`, `AR-B816`, …) without the pattern's definition lines, and a reader that
-does not know the pattern by name drops that hatch: test it in the CAD program you use.
+standard pattern (`ANSI31`, `AR-B816`, …) and carries that pattern's definition lines, so a reader
+that does not know the name draws it too. Its scale makes the pattern repeat where the SVG's does
+(from the same hatch module), and it carries its own lineweight, the pen the SVG draws the pattern
+with. The pattern is the standard one of its name, so it can differ from the SVG's drawing: the
+`concrete` speckle is `ANSI37`'s cross-hatch, and a ground scatter is the CAD pattern's own marks.
 
 The **TXT** backend draws the plan as an ASCII/Unicode grid — no image, no binary, no
 dependency. It exists so a text-only agent (or a terminal) can *see* the layout at a

@@ -72,14 +72,19 @@ const API: ArcOpeningsLawApi = {
 // style, the reserved blocks, CLASSES and OBJECTS, `$HANDSEED`). With exactly those removed from the new
 // file (and the table counts recounted), all four previous pins reproduce (9a37bf40…, 04964b3c…,
 // e50d10a3…, fb443df3…); SVG, describe(), lint(), diagnostics, scene and ASCII are unchanged.
+// Re-taken by card RM4.3b: each pattern HATCH carries its definition lines (78 and 53/43/44/45/46/79/49), its
+// own lineweight (370) and the SVG's scale (41; 52 turns the SVG's way). With each HATCH's 370 removed, 41 set
+// back to 1, 52 to 0 and 78 to 0 without its lines (every hatch here is scale 1, angle 0), all four previous
+// pins reproduce (d8c41e14…, 6d159eb2…, 178cc595…, 45c1e588…); SVG, describe(), lint(), diagnostics, scene
+// and ASCII are unchanged.
 const PINS: ReadonlyArray<readonly [string, string]> = [
-  ["d8c41e14b4bdd5aaa9d91a7985b95f268d03ab2024c6a893399446c4a8c068ea", "inline:every-window-kind-straight"],
-  ["6d159eb20a48e59a61167731a04a5f890594226a24bc7a6859c75269d8062798", "inline:oblique-wall"],
-  ["178cc5959a285c050ac77e1671c815c69bc46aeabb24a85031d905a3eea084be", "inline:corner-window"],
+  ["416e2ecf921e1416b024260882b9160fffa2bc0a058e563de65d153b0db3f2b9", "inline:every-window-kind-straight"],
+  ["464d18af59a01dbfce9c4cbce55fb5406d1f2ba3f3e41056664192eacac44ce0", "inline:oblique-wall"],
+  ["d28a2228527b3de71a4e444f6ed1284a8ad7b7f1520caa86aca550f3056764a4", "inline:corner-window"],
   // Re-taken by card ARC3 (#1020): this plan's living room is a rectangle on the chord of the shell's
   // `arc … radius 1900 cw`, so the 1.13 m² bay is standable floor in no room and `lint()` now carries one
   // W_FLOOR_UNASSIGNED for it. Its SVG, describe(), diagnostics and scene are unchanged; was 3129dce9….
-  ["45c1e588aacb52f2e1bd5b5ee6516f1889704d145f190cf4cd880bcc31fa43ce", "inline:straight-runs-of-a-curved-wall"],
+  ["bf0c0532b3ca6519cadb74ca3451f40853d13c894a0adde99d52ca491097f569", "inline:straight-runs-of-a-curved-wall"],
 ];
 
 type Hosted = RDoor | RWindow | ROpening;
