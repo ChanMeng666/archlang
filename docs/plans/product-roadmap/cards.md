@@ -362,11 +362,21 @@ CR11 的其余一半：语言规范独立版本 `lang-1.0`。RM3.2：SBOM（Cycl
 1. 首次使用预算偏松：收紧。2. 索引页首次渲染。
 证明：前后路径大小贴进 PR。不许：抬 `compilerPathBudget`。
 
-### RM8.7c · RM8.7b 的余项（2026-11-15 加，出自 #762） — `todo` · 未估 · opus · 依赖无（线下）
+### RM8.7c · RM8.7b 的余项（2026-11-15 加，出自 #762；2026-12-06 更新，出自 #1198 / #1208） — `todo`（1a 已做） · 未估 · opus · 依赖无（线下） · 不急，未排期
 
-1. PDF 里更早的地面与地面词仍不显示浅色。平面图上的一半已做（#1198，`isGroundSurfacePattern`）；余下图例色块：更早地面种类的 PDF 色块仍是 poché 底色，与平面上的浅色对不上。`paving`、`deck` 也是房间 `floor` 的词，一行图例可能同时代表房间与地面，所以色块该取哪种颜色要先定；去掉 `keepsTint` 会让语料里 25 张 SVG 的图例变化。
+1a. ~~PDF 平面图上，更早的地面种类（`lawn`、`planting`、`paving`、`deck`、`gravel`、`water`、`driveway`、`patio`）的浅色被 poché 底色盖住~~ → done（#1208，关 #1198）。`isGroundSurfacePattern`（`src/elements/outdoor.ts`）认出平面上地面自己的图案，`src/export/pdf.ts` 不画它的填充。SVG、PNG、DXF、`describe()`、`lint()` 在 138 张语料图上逐字节不变。
+
+1b. **余下：PDF 与 SVG 的图例色块。**
+   - 现象：带 `legend` 的图上，PDF 平面里草地已是绿色（`#eef3e7`），图例里 `grass` 色块仍是 poché 底色（`#e9e4db`）；`paving`、`tarmac` 等同理，读者按颜色对不上图例。SVG 的色块是白底上的图案，平面是浅色底上的图案，也对不上，只是不那么显眼。`sand`、`soil` 两种不受影响（RM8.7b）。
+   - 原因：色块的浅色只来自 `tintUnderPattern`（`src/sheet-tables.ts`），其中地面一半是 `groundTintUnder`（`src/elements/outdoor.ts`），只对带 `keepsTint` 的种类（`sand`、`soil`）给出颜色；其余种类的色块在 SVG 里没有浅色底框，在 PDF 里被 `fillColor` 换成 `pocheBase`。
+   - 为什么不能简单做完：(i) `paving` 和 `deck` 同时是房间 `floor` 的图案词，一行图例可能代表房间地面、室外地面或两者，而房间地面在 PDF 里保持 poché 底色（#1208 有测试钉住），所以色块取哪种颜色要先定规则；(ii) 去掉 `keepsTint`、让所有地面种类都给出浅色，会改动 SVG：#1208 时在 `main@f90ce079` 上量过，138 张语料图里有 25 张的 SVG 会变（只有图例；`describe()`、`lint()` 不变），涉及的写死字节恒等 digest 要逐条带理由重取，不能整批重新认可；(iii) 只改 PDF（在 `annotations` 层把地面图案换成浅色）可以不动 SVG，但需要一个不看 `keepsTint` 的地面浅色查询，要对照"不许另设颜色表"检查，而且仍要先解决 (i)。
+   - 会变的 25 张：`examples/` 下的 `courtyard-family`、`courtyard-house`、`garden-house`、`hillside-villa`；`examples/showcase/` 下的 `drafting-sheets` 及其 `.blueprint`、`.dark`、`.materials`、`.mono`、`.presentation`、`.rendered`、`.theme-from`、`.theme-override` 八个变体，以及 `ferry-terminal`、`garden-courtyard`；`test/fixtures/` 下的 `gaps`、`sheet-text`；archlang-showcase 仓库的 `fire-station`、`monticello`、`mountain-hut`、`pantheon`、`railroad-apartment`、`tea-pavilion`、`tempietto`、`villa-rotonda`（其 docs 站 `/showcase` 图是同步来的副本，要随之重新同步）。
+   - 证明：每个地面种类一条 PDF 测试，色块颜色等于平面上同一种类的浅色；房间 `floor paving` / `floor deck` 的色块单独一条测试，说明按 (i) 定下的规则；SVG 若变，列出每张变动的图和理由。
+   - 已知边界（#1208 评审）：`isGroundSurfacePattern` 看节点的形状（`floor` 层、地面 CAD 层、地面图案），不看是哪个元素画的；扩展元素在地面层画地面图案时必须自己在下面画浅色，否则 PDF 里什么都不填。改这张卡时一并确认这一点仍成立。
+
 2. 地面色块对比度低于 2.0:1（RM-D28 的门槛只管了图案线）。
-3. PDF 用页面主题而不是计划主题。
+3. PDF 用页面主题而不是计划主题：`src/export/pdf.ts` 把 `scene.theme` 传给 `tintUnderPattern` 的 `room` 与 `outdoor` 两半，而 `style room { … }` / `style outdoor { … }` 给元素各自的主题（`scene-build.ts`），所以 PDF 的色块与平面可能取不同颜色。1b 与 3 动的是同一处，宜一起做。
+
 证明：每条一条 PDF/对比测试。不许：另设一份颜色表。
 
 ### RM1.2i · RM1.2c 的已知误报（2026-11-15 加，出自 #763） — `todo` · 未估 · sonnet · 依赖无（线下）
