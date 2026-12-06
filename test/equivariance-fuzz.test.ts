@@ -284,6 +284,15 @@ describe("pinned fuzz counterexamples", () => {
    * (893.5,662.15) at the origin and at (1450,105.65) from 333.3 mm out); `wcBeside` moves the wc
    * beside the dot in a 2000 mm room, where its shape met the dot by rounding alone (the line ended at
    * (1000,105.65) at −400 and 778.3 mm and at (1000,662.15) at the origin).
+   *
+   * `e18`'s middle room is named "Hall" (card SR7.1c). The seed's plan left it unnamed, and "Living"
+   * was led there only while `dims auto walls` lettered an 80 and a 100 thickness figure in it; once
+   * `walls` stopped repeating thicknesses its chains already read, those figures went and "Living"
+   * stayed over the wc with no leader (overlap 1, led none), so the case no longer tested a leader at
+   * all (the placer's own behaviour: under `all`, main and this branch both leave it so). With the
+   * room named, the label is led into it again at the origin, and this case still fails without the
+   * dot's own-frame reads (`DOT_SLACK`, `src/label-fit.ts`): read at absolute positions with no
+   * slack, 22 of its spelling × offset cases lead from another dot.
    */
   const e18 = (at: number, g: { rotate?: number; mirror?: "x" | "y" } = {}): string => `plan "P" {
   units mm
@@ -293,7 +302,7 @@ describe("pinned fuzz counterexamples", () => {
     wall id=w_v1 partition thickness 80 { (2900,0) (2900,2000) }
     wall id=w_v2 partition thickness 80 { (7400,0) (7400,2000) }
     room id=r0 at (0,0) size 2900x2000 label "Living"
-    room id=r1 at (2900,0) size 4500x2000
+    room id=r1 at (2900,0) size 4500x2000 label "Hall"
     room id=r2 at (7400,0) size 2000x2000
     furniture id=f0 wc in r0 centered size 900x600
     furniture id=f1 wc at (0,0) size 900x1100 rotate 90
@@ -363,7 +372,9 @@ describe("pinned fuzz counterexamples", () => {
      *  warnings, then of leaders. Text stays upright, so a turn or a flip can clear the name without a
      *  leader, or leave it reported. */
     const atOrigin = {
-      e18: "01 01 00 00 10 01 00 00 01 00 01 10",
+      // SR7.1c (was "01 01 00 00 10 01 00 00 01 00 01 10", with r1 unnamed and lettered with the 80 and
+      // 100 figures `walls` no longer repeats; see `e18` above).
+      e18: "01 01 00 00 00 00 00 00 01 00 00 00",
       strip: "01 01 01 00 00 00 01 01 01 00 00 00",
       wcBeside: "01 01 01 00 00 00 01 01 01 00 00 00",
     };

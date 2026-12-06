@@ -72,14 +72,16 @@ const WC = `plan "WC" {
 /**
  * The red team's plans (round 1 on PR #959): before the re-station counted everything drawn, the
  * moved 200 figure landed on the D02 opening tag (`TAG`), the 150 and 200 figures on each other
- * (`PAIR`), and the figure inside door d0's swing (`SWING`).
+ * (`PAIR`), and the figure inside door d0's swing (`SWING`). `TAG` was drawn with `dims auto walls`;
+ * since its walls chains state the 200 thickness, that mode letters no 200 figure there, so the plan
+ * is drawn with `dims auto all`, which still letters it and still moves it off the label.
  */
 const TAG = `plan "F" {
   units mm
   grid 50
   paper A3 landscape
   scale 1:100
-  dims auto walls
+  dims auto all
   schedule openings
   axes {
     x at 0, 2900, 6800
@@ -391,7 +393,9 @@ suite("past the label passes' count", () => {
     expect(kept).toBeGreaterThan(0);
     expect(unplaced).toBeGreaterThan(0);
     // Every figure is drawn or reported as not drawn, and every one drawn over a label is reported.
-    expect(drawn + unplaced).toBe(n * levels);
+    // The 30 shell's figure is not laid out: the walls chains state it at every corner, so a storey
+    // letters its 599 partition thicknesses alone.
+    expect(drawn + unplaced).toBe((n - 1) * levels);
     expect(kept).toBe(overLabel);
   }, 120_000);
 });
