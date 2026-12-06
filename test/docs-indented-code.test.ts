@@ -11,8 +11,10 @@
  * measured in a browser by `docs-site/e2e/page-chrome.spec.ts` ("no published page scrolls
  * sideways").
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+// @ts-expect-error plain .mjs module without declarations
+import { adrFiles } from "../docs-site/adr-pages.mjs";
 // @ts-expect-error plain .mjs module without declarations
 import { indentedCodeAsFence } from "../docs-site/indented-code.mjs";
 
@@ -26,9 +28,7 @@ function table(name: string): Array<[string, string]> {
 const SOURCES = [
   ...table("PAGES").map(([src]) => src),
   ...table("SITE_PAGES").map(([src]) => src),
-  ...readdirSync("docs/adr")
-    .filter((f) => f.endsWith(".md") && f !== "index.md")
-    .map((f) => `docs/adr/${f}`),
+  ...(adrFiles("docs/adr") as string[]).map((f) => `docs/adr/${f}`),
 ];
 
 type Token = { type: string; info: string; markup: string; content: string };
