@@ -1,9 +1,11 @@
 /**
  * DXF pattern hatches (card RM4.3b). Every non-solid HATCH carries its pattern's definition lines
- * (78 and 53/43/44/45/46/79/49), so a reader with no pattern library draws it; its coarsest line
- * family repeats exactly where the SVG pattern's tile does (the scale, 41, read from the same
- * `hatchGap` the SVG uses and the definition's own spacing); and it carries its own lineweight
- * (370), the pen the SVG strokes the pattern with, on paper. A solid fill carries none of these.
+ * (78 and 53/43/44/45/46/79/49), so a reader with no pattern library draws it; each written line is
+ * the pattern's definition scaled by 41, turned by 52 and laid from the fill's origin; the coarsest
+ * line family repeats exactly where the SVG pattern does (the scale read from the same `hatchGap` and
+ * period the SVG draws with, over the definition's own spacing); and it carries its own lineweight
+ * (370), the pen the SVG strokes the pattern with, on paper. A solid fill carries none of these, and
+ * no written length leaves the modelling range.
  */
 
 import { readFileSync } from "node:fs";
@@ -11,11 +13,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { DXF_LINEWEIGHTS, dxfLineweight, toDxf } from "../src/export/dxf.js";
+import { dxfPatternDef, dxfPatternLines, dxfPatternScale, patternSpacing } from "../src/export/dxf-patterns.js";
 import {
-  dxfPatternDef,
-  dxfPatternLines,
   dxfPatternName,
-  dxfPatternScale,
   FLOOR_PATTERNS,
   GROUND_MATERIALS,
   type HatchSpec,
@@ -26,10 +26,11 @@ import {
   hatchTileSize,
   isSolidFill,
   KNOWN_MATERIALS,
-  patternSpacing,
 } from "../src/hatches.js";
 import { compile } from "../src/index.js";
-import { fmt4 } from "../src/num-format.js";
+import { fmt4, MODEL_RANGE_MM } from "../src/num-format.js";
+import type { Point } from "../src/ast.js";
+import type { CadTurn, SceneNode, ScenePart } from "../src/scene.js";
 import { sizesAtScale } from "../src/sheet.js";
 import type { World } from "../src/world.js";
 import { exampleNames } from "./helpers/corpus.js";
@@ -48,10 +49,12 @@ const PATTERNED = [...KNOWN_MATERIALS, ...GROUND_MATERIALS, ...FLOOR_PATTERNS].f
 /** The `thin` pen on paper, the one every layer lineweight is read from (`layerPenMm`). */
 const PAPER_THIN = sizesAtScale(1, 1).thin;
 
-interface WrittenLine {
+/** One definition line as written: 53, 43/44, 45/46 and every 49. */
+interface Line {
   angle: number;
+  base: [number, number];
   offset: [number, number];
-  dashes: number;
+  dashes: number[];
 }
 
 /** A HATCH entity as written: its pattern name, fill flag, 370, 41, 52, 78 and definition lines. */
@@ -63,12 +66,12 @@ interface WrittenHatch {
   scale?: number;
   angle?: number;
   count?: number;
-  lines: WrittenLine[];
+  lines: Line[];
 }
 
-/** The HATCH entities of a DXF's ENTITIES section, read by group code. */
-function hatchesOf(dxf: string): WrittenHatch[] {
-  return dxfEntities(dxf)
+/** The HATCH entities of a DXF section (ENTITIES, or BLOCKS for those inside a block), by group code. */
+function hatchesOf(dxf: string, section = "ENTITIES"): WrittenHatch[] {
+  return dxfEntities(dxf, section)
     .filter((e) => e.type === "HATCH")
     .map((e) => {
       const h: WrittenHatch = { layer: e.layer, name: "", solid: false, lines: [] };
@@ -77,11 +80,14 @@ function hatchesOf(dxf: string): WrittenHatch[] {
         const n = Number(v);
         if (defs) {
           const line = h.lines.at(-1);
-          if (c === 53) h.lines.push({ angle: n, offset: [Number.NaN, Number.NaN], dashes: 0 });
+          if (c === 53)
+            h.lines.push({ angle: n, base: [Number.NaN, Number.NaN], offset: [Number.NaN, Number.NaN], dashes: [] });
+          else if (c === 43 && line) line.base[0] = n;
+          else if (c === 44 && line) line.base[1] = n;
           else if (c === 45 && line) line.offset[0] = n;
           else if (c === 46 && line) line.offset[1] = n;
-          else if (c === 49 && line) line.dashes++;
-          else if (c !== 43 && c !== 44 && c !== 79) defs = false;
+          else if (c === 49 && line) line.dashes.push(n);
+          else if (c !== 79) defs = false;
           if (defs) continue;
         }
         if (c === 2) h.name = v;
@@ -99,7 +105,7 @@ function hatchesOf(dxf: string): WrittenHatch[] {
 }
 
 /** The distance between neighbouring lines of a written family, measured across them. */
-function across(l: WrittenLine): number {
+function across(l: Line): number {
   const t = (l.angle * Math.PI) / 180;
   return Math.abs(-Math.sin(t) * l.offset[0] + Math.cos(t) * l.offset[1]);
 }
@@ -107,39 +113,116 @@ function across(l: WrittenLine): number {
 /** A written hatch's spacing: its coarsest family's. */
 const writtenSpacing = (h: WrittenHatch): number => Math.max(...h.lines.map(across));
 
-/** What a scene's DXF must hold for one hatch the scene fills with. */
+/** A patterned fill a scene draws, and what its DXF hatch must hold. */
 interface Fill {
   name: string;
   material: string;
   /** The SVG pattern's repeat in drawing units (a legend swatch's zoom included). */
   spacing: number;
+  /** The DXF pattern scale that repeat asks for. */
+  scale: number;
+  /** The file's turn, degrees counter-clockwise (the SVG turns clockwise on screen). */
+  turn: number;
+  /** The pattern origin in the file's y-up axes. */
+  origin: [number, number];
+}
+
+const norm = (deg: number): number => ((deg % 360) + 360) % 360;
+
+function fillOf(spec: Pick<HatchSpec, "material" | "scale" | "angle">, gap: number, zoom = 1, origin?: Point): Fill {
+  const spacing = hatchPeriodMm(spec, gap) * zoom;
+  return {
+    name: dxfPatternName(spec.material),
+    material: spec.material,
+    spacing,
+    scale: spacing / patternSpacing(dxfPatternDef(spec.material)),
+    turn: norm(-spec.angle),
+    origin: origin ? [origin.x, -origin.y] : [0, 0],
+  };
 }
 
 /**
- * Every patterned fill a scene draws, with the SVG repeat its DXF hatch must have: the hatch
- * primitives, and each wall's own material (a `status new` wall is drawn solid but keeps its
+ * Every patterned fill a scene draws: the hatch primitives (a legend swatch's `origin` and `zoom`
+ * included), and each wall's own material (a `status new` wall is drawn solid but keeps its
  * material's hatch in the file).
  */
 function fillsOf(scene: AnyScene): Fill[] {
+  const gap = scene.sizes.hatchGap;
   const out: Fill[] = [];
-  const add = (spec: Pick<HatchSpec, "material" | "scale">, zoom = 1): void => {
-    if (isSolidFill(spec.material)) return;
-    const spacing = hatchPeriodMm(spec, scene.sizes.hatchGap) * zoom;
-    out.push({ name: dxfPatternName(spec.material), material: spec.material, spacing });
-  };
-  for (const n of scene.nodes) if (n.prim.t === "hatch") add(n.prim, n.prim.zoom);
-  for (const w of scene.walls ?? []) add(hatchOf(w));
+  for (const n of scene.nodes) {
+    if (n.prim.t === "hatch" && !isSolidFill(n.prim.material))
+      out.push(fillOf(n.prim, gap, n.prim.zoom, n.prim.origin));
+  }
+  for (const w of scene.walls ?? []) if (!isSolidFill(w.material)) out.push(fillOf(hatchOf(w), gap));
   return out;
 }
 
-/** Equal within what four printed decimals allow. */
-const near = (a: number, b: number, rel = 1e-5): boolean => Math.abs(a - b) <= 1e-3 + rel * Math.abs(b);
+const rot = (deg: number, x: number, y: number): [number, number] => {
+  const t = (deg * Math.PI) / 180;
+  return [x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t)];
+};
 
 /**
- * Why a DXF's hatches do not hold to the card, one line per fault; empty when they do. Each
- * pattern HATCH: definition lines, as many as its pattern's definition has and as 78 says; a 370
- * the format allows, the pen of a fill of its name; a spacing equal to the SVG repeat of a fill of
- * its name; a scale (41) that is that spacing over the definition's own. A solid HATCH: none of it.
+ * The lines a fill's HATCH must hold, from the raw definition and nothing the writer computes: each
+ * row `[a, x, y, dx, dy, ...dashes]` scaled by the fill's scale, turned by its turn about the pattern
+ * origin, the offset taken in the drawing's axes (`dx` along the line, `dy` across it), then put into
+ * a block's frame when the hatch stands in one.
+ */
+function expectedLines(f: Fill, frame?: { at: Point; turn: CadTurn }): Line[] {
+  return dxfPatternDef(f.material).map(([a, x, y, dx, dy, ...dashes]) => {
+    const angle = norm(a! + f.turn);
+    const b = rot(f.turn, x! * f.scale, y! * f.scale);
+    let base: [number, number] = [f.origin[0] + b[0], f.origin[1] + b[1]];
+    let offset = rot(angle, dx! * f.scale, dy! * f.scale);
+    let lineAngle = angle;
+    if (frame) {
+      base = rot(-frame.turn, base[0] - frame.at.x, base[1] + frame.at.y);
+      offset = rot(-frame.turn, offset[0], offset[1]);
+      lineAngle = norm(angle - frame.turn);
+    }
+    return { angle: lineAngle, base, offset, dashes: dashes.map((d) => d * f.scale) };
+  });
+}
+
+/** Equal within what four printed decimals allow. */
+const near = (a: number, b: number, rel = 1e-9): boolean => Math.abs(a - b) <= 2e-4 + rel * Math.abs(b);
+const nearAngle = (a: number, b: number): boolean => Math.abs(((a - b + 540) % 360) - 180) <= 2e-4;
+const inRange = (v: number): boolean => Math.abs(v) <= MODEL_RANGE_MM;
+
+/** Why a written hatch is not `f`'s, or null when it is (lines, 78, 41, 52 and 370). */
+function mismatch(h: WrittenHatch, f: Fill, frame?: { at: Point; turn: CadTurn }): string | null {
+  if (h.name !== f.name) return "another pattern";
+  const lw = h.lineweight ?? Number.NaN;
+  if (!DXF_LINEWEIGHTS.includes(lw) || dxfLineweight(hatchPenMm(f.material, PAPER_THIN)) !== lw) {
+    return `lineweight ${h.lineweight}, its pen's ${dxfLineweight(hatchPenMm(f.material, PAPER_THIN))}`;
+  }
+  if (!nearAngle(h.angle ?? Number.NaN, norm(f.turn - (frame?.turn ?? 0)))) return `angle ${h.angle}`;
+  if (!near(h.scale ?? Number.NaN, Math.min(f.scale, MODEL_RANGE_MM), 1e-6)) return `scale ${h.scale}, not ${f.scale}`;
+  const want = expectedLines(f, frame);
+  const fits = want.every((l) => [...l.base, ...l.offset, ...l.dashes].every(inRange));
+  if (h.count !== h.lines.length) return `78 is ${h.count}, ${h.lines.length} lines written`;
+  if (!fits) return h.lines.length === 0 ? null : "a line leaves the modelling range and was still written";
+  if (h.lines.length !== want.length) return `${h.lines.length} lines, the definition has ${want.length}`;
+  for (let i = 0; i < want.length; i++) {
+    const w = want[i]!;
+    const g = h.lines[i]!;
+    const same =
+      nearAngle(g.angle, w.angle) &&
+      g.base.every((v, k) => near(v, w.base[k]!)) &&
+      g.offset.every((v, k) => near(v, w.offset[k]!)) &&
+      g.dashes.length === w.dashes.length &&
+      g.dashes.every((v, k) => near(v, w.dashes[k]!));
+    if (!same) return `line ${i} is ${JSON.stringify(g)}, the definition gives ${JSON.stringify(w)}`;
+  }
+  if (!near(writtenSpacing(h), f.spacing, 1e-6)) return `spacing ${writtenSpacing(h)}, the SVG's ${f.spacing}`;
+  return null;
+}
+
+/**
+ * Why a DXF's hatches do not hold to the card, one line per fault; empty when they do. Each pattern
+ * HATCH must be one of the scene's fills of its name (matched by material and period, not by name:
+ * `AR-SAND` serves `sand` and `tarmac` at different repeats), line for line. A solid HATCH carries
+ * no pattern data.
  */
 function hatchProblems(dxf: string, fills: readonly Fill[]): string[] {
   const out: string[] = [];
@@ -156,23 +239,8 @@ function hatchProblems(dxf: string, fills: readonly Fill[]): string[] {
       out.push(`${at}: no fill of the scene names this pattern`);
       continue;
     }
-    if (h.lines.length === 0) out.push(`${at}: no definition lines`);
-    if (h.count !== h.lines.length || !mine.some((f) => dxfPatternDef(f.material).length === h.lines.length)) {
-      out.push(`${at}: 78 is ${h.count}, ${h.lines.length} lines written`);
-    }
-    const lw = h.lineweight ?? Number.NaN;
-    if (!DXF_LINEWEIGHTS.includes(lw) || !mine.some((f) => dxfLineweight(hatchPenMm(f.material, PAPER_THIN)) === lw)) {
-      out.push(`${at}: lineweight ${h.lineweight} is not its pattern pen's`);
-    }
-    if (h.lines.length === 0) continue;
-    const s = writtenSpacing(h);
-    if (!mine.some((f) => near(s, f.spacing))) {
-      out.push(`${at}: spacing ${s}, the SVG's ${[...new Set(mine.map((f) => f.spacing))].join(" or ")}`);
-    }
-    const scale = h.scale ?? Number.NaN;
-    if (!mine.some((f) => near(scale * patternSpacing(dxfPatternDef(f.material)), s, 5e-4))) {
-      out.push(`${at}: scale ${h.scale} is not its spacing over the definition's own`);
-    }
+    const why = mine.map((f) => mismatch(h, f));
+    if (!why.includes(null)) out.push(`${at}: ${why.join(" | ")}`);
   }
   return out;
 }
@@ -207,9 +275,16 @@ const EVERY_PATTERN = `plan "Patterns" {
   legend
 }`;
 
+/** No paper, and ground twenty kilometres across: `GRAVEL`'s longest gap is about 31 of its tiles. */
+const HUGE_GRAVEL = `plan "Quarry" {
+  outdoor gravel at (0,0) size 20000000x20000000
+  outdoor sand at (0,20000000) size 20000000x1000000
+}`;
+
 /** Every shipped plan, each with a World over its own folder so the plans that `import` are covered. */
 const PLANS: Array<[string, string, World]> = [
   ["every pattern", EVERY_PATTERN, worldFor(join(ROOT, "examples"))],
+  ["huge gravel", HUGE_GRAVEL, worldFor(join(ROOT, "examples"))],
   ...exampleNames().map((f): [string, string, World] => [
     f,
     readFileSync(join(ROOT, "examples", f), "utf8"),
@@ -227,6 +302,8 @@ function scenesOf(src: string, world: World): AnyScene[] {
   expect(r.errors).toEqual([]);
   return r.pages ? r.pages.map((p) => p.scene) : [r.scene!];
 }
+
+const everyScene = (): AnyScene => scenesOf(EVERY_PATTERN, worldFor(join(ROOT, "examples")))[0]!;
 
 describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern pen", () => {
   it("every patterned material names a standard pattern whose definition is held, with a spacing", () => {
@@ -276,11 +353,14 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
     expect(checked).toBeGreaterThan(5);
   });
 
-  it("the checker fails on a hatch with no lines, the wrong spacing, the wrong pen or pattern data on a solid", () => {
-    const scene = scenesOf(EVERY_PATTERN, worldFor(join(ROOT, "examples")))[0]!;
+  it("the checker fails on a hatch with wrong lines, spacing, dashes, origin, pen or a solid with pattern data", () => {
+    const scene = everyScene();
     const dxf = toDxf(scene);
     const fills = fillsOf(scene);
     expect(hatchProblems(dxf, fills)).toEqual([]);
+    // A legend swatch's re-framed ground hatch: its lines do not start at the plan origin.
+    const swatch = /\n53\n[^\n]+\n43\n(-?[1-9][^\n]*)\n44\n/.exec(dxf);
+    expect(swatch, "a hatch laid from a swatch origin").not.toBeNull();
     const plants: Array<[string, string]> = [
       [
         "no definition lines",
@@ -293,6 +373,8 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
           (_m, a: string, v: string) => `${a}${Number(v) * 1.01}\n`,
         ),
       ],
+      ["an unscaled dash", dxf.replace(/\n79\n2\n49\n[^\n]+\n/, "\n79\n2\n49\n3.175\n")],
+      ["a base point moved", dxf.replace(swatch![0], swatch![0].replace(`\n43\n${swatch![1]}\n`, "\n43\n0\n"))],
       [
         "the layer's pen",
         dxf.replace(/(\n0\nHATCH\n5\n[0-9A-F]+\n330\n[0-9A-F]+\n100\nAcDbEntity\n8\n[^\n]+\n370\n)\d+\n/, "$150\n"),
@@ -313,16 +395,16 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
   });
 
   for (const [name, src, world] of PLANS) {
-    it(`${name}: every pattern HATCH of every storey carries its definition, the SVG's spacing and its pen`, () => {
+    it(`${name}: every pattern HATCH of every storey is its fill's definition, at the SVG's spacing, with its pen`, () => {
       for (const scene of scenesOf(src, world)) {
         const fills = fillsOf(scene);
         for (const dxf of [toDxf(scene), toDxf({ ...scene })]) {
           expect(hatchProblems(dxf, fills), name).toEqual([]);
-          // And no fill is lost: every patterned fill the scene draws is a HATCH of its name and spacing.
+          // And no fill is lost: every patterned fill the scene draws is a HATCH holding its lines.
           const written = hatchesOf(dxf).filter((h) => !h.solid);
           for (const f of fills) {
             expect(
-              written.some((h) => h.name === f.name && near(writtenSpacing(h), f.spacing)),
+              written.some((h) => mismatch(h, f) === null),
               `${name}: ${f.material} at ${f.spacing}`,
             ).toBe(true);
           }
@@ -330,6 +412,52 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
       }
     });
   }
+
+  it("no length a HATCH writes leaves the modelling range: a line that would is written by name and scale alone", () => {
+    const scene = scenesOf(HUGE_GRAVEL, worldFor(join(ROOT, "examples")))[0]!;
+    const dxf = toDxf(scene);
+    const gravel = hatchesOf(dxf).find((h) => h.name === "GRAVEL")!;
+    // Its definition at this scale would write a gap of about 4e7 mm, past the 2^25 mm range.
+    const f = fillsOf(scene).find((x) => x.material === "gravel")!;
+    const want = expectedLines(f).flatMap((l) => [...l.base, ...l.offset, ...l.dashes]);
+    expect(want.some((v) => !inRange(v))).toBe(true);
+    expect(gravel.count).toBe(0);
+    expect(gravel.lines).toEqual([]);
+    expect(gravel.scale).toBeCloseTo(f.scale, 3);
+    // Sand's definition still fits, so its lines are written.
+    expect(hatchesOf(dxf).find((h) => h.name === "AR-SAND")!.lines.length).toBe(4);
+    // Every number in every HATCH is in range.
+    for (const e of dxfEntities(dxf).filter((x) => x.type === "HATCH")) {
+      for (const [c, v] of e.body)
+        if ([41, 43, 44, 45, 46, 49].includes(c))
+          expect(Math.abs(Number(v)), `${c}`).toBeLessThanOrEqual(MODEL_RANGE_MM);
+    }
+  });
+
+  it("a hatch inside a block is written in the block's frame: turned, and its origin moved with it", () => {
+    const base = compile(`plan "B" { wall w thickness 200 { (0,0) (4000,0) } }`, { noCache: true }).scene!;
+    const template = base.nodes.find((n) => n.prim.t === "hatch")!;
+    const prim = { ...template.prim, material: "brick", scale: 1, angle: 30, origin: { x: 500, y: 300 }, zoom: 0.5 };
+    const node = { ...template, prim } as SceneNode;
+    const frame = { at: { x: 1000, y: 2000 }, turn: 90 as CadTurn };
+    const scene = { ...base, walls: undefined, nodes: [...base.nodes, node] };
+    const part: ScenePart = {
+      t: "block",
+      name: "TEST-HATCH",
+      at: frame.at,
+      turn: frame.turn,
+      from: base.nodes.length,
+      to: base.nodes.length + 1,
+    };
+    Object.defineProperty(scene, "parts", { value: [part] });
+    const dxf = toDxf(scene);
+    const inBlock = hatchesOf(dxf, "BLOCKS");
+    expect(inBlock).toHaveLength(1);
+    const f = fillOf(prim, base.sizes.hatchGap, 0.5, prim.origin);
+    expect(mismatch(inBlock[0]!, f, frame)).toBeNull();
+    // Read in the plan's frame instead, it is not the definition: the frame matters.
+    expect(mismatch(inBlock[0]!, f)).not.toBeNull();
+  });
 
   it("a turned material turns the other way in the file: the SVG turns clockwise on screen, the DXF's y is up", () => {
     const one = (clause: string): WrittenHatch =>

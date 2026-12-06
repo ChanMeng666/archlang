@@ -36,10 +36,12 @@
  * carries that pattern's definition lines (78 and the 53/43/44/45/46/79/49 of each line), turned
  * and scaled as AutoCAD writes them, so a reader with no pattern library draws it too. Its scale
  * (41) makes the definition repeat where the SVG pattern's tile does: the SVG's own repeat, from
- * the same `hatchGap`, over the definition's own spacing (`dxfPatternScale`). Its angle (52) is the
- * SVG's turn read in the file's y-up axes, where a clockwise screen turn is negative. It carries
- * its own lineweight (370): the width the SVG strokes the pattern with, on paper. A solid fill
- * (`none`, a new wall's fill) is unchanged: no pattern data, the layer's lineweight.
+ * the same `hatchGap`, over the definition's own spacing (`dxfPatternScale`; the definitions and
+ * that arithmetic are `./dxf-patterns.ts`). Its angle (52) is the SVG's turn read in the file's
+ * y-up axes, where a clockwise screen turn is negative. It carries its own lineweight (370): the
+ * width the SVG strokes the pattern with, on paper. A hatch whose lines would hold a length outside
+ * the modelling range is written by name and scale alone (78 = 0). A solid fill (`none`, a new
+ * wall's fill) is unchanged: no pattern data, the layer's lineweight.
  *
  * Walls are the one place the export knows more than a node says. The drawn walls are ONE
  * joined outline and one fill per material, which no longer say which wall drew which
@@ -64,16 +66,15 @@ import { VOID_RAIL_LAYER } from "../elements/void.js";
 import { minorArcDegrees } from "../geometry.js";
 import {
   DEFAULT_MATERIAL,
-  dxfPatternLines,
   dxfPatternName,
-  dxfPatternScale,
   type HatchSpec,
   hatchPenMm,
   isSolidFill,
   NEW_WORK_FILL,
 } from "../hatches.js";
+import { dxfPatternLines, dxfPatternScale } from "./dxf-patterns.js";
 // Deterministic number formatting (round to 4dp, no -0).
-import { fmt4 as num } from "../num-format.js";
+import { MODEL_RANGE_MM, fmt4 as num } from "../num-format.js";
 import { plainText } from "../text-safe.js";
 import { textLines } from "../text-layout.js";
 import { type ClassedWallSet, classifyWallSet } from "../wall-lowering.js";
@@ -146,9 +147,9 @@ class DxfBuilder {
    * @param hatchGap The drawing's hatch module (`sizes.hatchGap`), which a pattern HATCH is scaled by.
    */
   constructor(
-    readonly used: Set<string> = new Set<string>(),
-    private readonly frame?: BlockFrame,
-    readonly hatchGap = 1,
+    readonly used: Set<string>,
+    private readonly frame: BlockFrame | undefined,
+    readonly hatchGap: number,
   ) {}
 
   /** A plan point as the file has it: y up and, in a block, in the block's frame. The turn is exact. */
@@ -349,15 +350,29 @@ class DxfBuilder {
       const scale = dxfPatternScale(fill, this.hatchGap, fill.zoom);
       // The pattern origin: the plan's, or a legend swatch's re-framed tile origin.
       const o = this.xy(fill.origin ?? { x: 0, y: 0 });
-      const lines = dxfPatternLines(fill.material, scale, turn);
+      const lines = dxfPatternLines(fill.material, scale, turn).map((l) => ({
+        ...l,
+        base: [o.x + l.base[0], o.y + l.base[1]] as const,
+      }));
+      // Every length the file holds stays within the modelling range. A pattern repeat is a tile,
+      // which the resolver holds to the range, but a definition's long gaps and lattice offsets are
+      // many repeats (`GRAVEL`'s longest gap is about 31 of its tiles), so on a drawing kilometres
+      // across a line can leave it. Such a hatch is written by its name and scale alone, as before
+      // its lines were written (a reader with a pattern library still draws it), never with a length
+      // out of range.
+      const inRange = (v: number): boolean => Math.abs(v) <= MODEL_RANGE_MM;
+      const fits =
+        inRange(scale) &&
+        lines.every((l) => l.base.every(inRange) && l.offset.every(inRange) && l.dashes.every(inRange));
+      const written = fits ? lines : [];
       this.pair(52, num(turn)); // pattern angle (deg)
-      this.pair(41, num(scale)); // pattern scale
+      this.pair(41, num(Math.min(scale, MODEL_RANGE_MM))); // pattern scale
       this.pair(77, 0); // not doubled
-      this.pair(78, lines.length); // pattern definition lines
-      for (const l of lines) {
+      this.pair(78, written.length); // pattern definition lines
+      for (const l of written) {
         this.pair(53, num(l.angle));
-        this.pair(43, num(o.x + l.base[0]));
-        this.pair(44, num(o.y + l.base[1]));
+        this.pair(43, num(l.base[0]));
+        this.pair(44, num(l.base[1]));
         this.pair(45, num(l.offset[0]));
         this.pair(46, num(l.offset[1]));
         this.pair(79, l.dashes.length);

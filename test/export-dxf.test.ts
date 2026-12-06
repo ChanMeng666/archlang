@@ -10,7 +10,7 @@ import { resolve } from "../src/ir.js";
 import { toScene } from "../src/scene-build.js";
 import { DXF_LINEWEIGHTS, type LayerPen, dxfLineweight, layerPenMm, toDxf } from "../src/export/dxf.js";
 import { compile } from "../src/index.js";
-import { dxfPatternScale } from "../src/hatches.js";
+import { dxfPatternScale } from "../src/export/dxf-patterns.js";
 import { fmt4 } from "../src/num-format.js";
 import { LINE_WEIGHTS, RENDER_PASSES, aiaLayer, doorLeafPen, layerOf, weightWidth } from "../src/scene.js";
 import type { World } from "../src/world.js";
