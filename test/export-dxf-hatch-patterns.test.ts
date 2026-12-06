@@ -552,9 +552,12 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
   });
 
   it("a hatch past the bound is scaled by the smallest whole number; the checker fails on k = 1 and on k + 1", () => {
-    // A stone floor fifty metres square: far more than a web viewer takes at the SVG's repeat.
+    // A stone floor fifty metres square on a sheet at 1:100, so the hatch module is the sheet's (with no
+    // paper it grows with the drawing): far more than a web viewer takes at the SVG's repeat.
     const scene = compile(
       `plan "Hall" {
+  paper A0 landscape
+  scale 1:100
   wall id=w exterior thickness 300 { (0,0) (50000,0) (50000,50000) (0,50000) close }
   room id=r at (0,0) size 50000x50000 label "Hall" floor stone
 }`,
