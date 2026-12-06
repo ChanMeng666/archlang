@@ -28,8 +28,20 @@
  * every layer names). Every object carries a handle (group 5, 105 on a DIMSTYLE row), its owner's
  * handle (330) and its subclass markers (100); an entity is owned by the block record of model space
  * or of the block it stands in. Handles are hex, numbered in one fixed order per call
- * ({@link Handles}), so the file is a pure function of the Scene. A pattern HATCH names its
- * pattern and carries no definition lines (78 = 0).
+ * ({@link Handles}), so the file is a pure function of the Scene.
+ *
+ * ## Pattern hatches
+ *
+ * A pattern HATCH names its standard pattern (`ANSI31` …, `src/hatches.ts` `dxfPatternName`) AND
+ * carries that pattern's definition lines (78 and the 53/43/44/45/46/79/49 of each line), turned
+ * and scaled as AutoCAD writes them, so a reader with no pattern library draws it too. Its scale
+ * (41) makes the definition repeat where the SVG pattern's tile does: the SVG's own repeat, from
+ * the same `hatchGap`, over the definition's own spacing (`dxfPatternScale`; the definitions and
+ * that arithmetic are `./dxf-patterns.ts`). Its angle (52) is the SVG's turn read in the file's
+ * y-up axes, where a clockwise screen turn is negative. It carries its own lineweight (370): the
+ * width the SVG strokes the pattern with, on paper. A hatch whose lines would hold a length outside
+ * the modelling range is written by name and scale alone (78 = 0). A solid fill (`none`, a new
+ * wall's fill) is unchanged: no pattern data, the layer's lineweight.
  *
  * Walls are the one place the export knows more than a node says. The drawn walls are ONE
  * joined outline and one fill per material, which no longer say which wall drew which
@@ -52,9 +64,17 @@ import { sizesAtScale } from "../sheet.js";
 import { VIEW_LAYER_NAMES } from "../view/paint.js";
 import { VOID_RAIL_LAYER } from "../elements/void.js";
 import { minorArcDegrees } from "../geometry.js";
-import { DEFAULT_MATERIAL, dxfPatternName, isSolidFill } from "../hatches.js";
+import {
+  DEFAULT_MATERIAL,
+  dxfPatternName,
+  type HatchSpec,
+  hatchPenMm,
+  isSolidFill,
+  NEW_WORK_FILL,
+} from "../hatches.js";
+import { dxfPatternLines, dxfPatternScale } from "./dxf-patterns.js";
 // Deterministic number formatting (round to 4dp, no -0).
-import { fmt4 as num } from "../num-format.js";
+import { MODEL_RANGE_MM, fmt4 as num } from "../num-format.js";
 import { plainText } from "../text-safe.js";
 import { textLines } from "../text-layout.js";
 import { type ClassedWallSet, classifyWallSet } from "../wall-lowering.js";
@@ -111,6 +131,12 @@ interface BlockFrame {
 /** An angle in the file's degrees, into a frame turned by `turn`. */
 const intoFrame = (deg: number, turn: CadTurn): number => (((deg - turn) % 360) + 360) % 360;
 
+/**
+ * What a HATCH fills with: a hatch spec, and for a legend swatch the re-framed tile (`origin`,
+ * `zoom`; `src/scene.ts`), which the DXF honours as the SVG does.
+ */
+type DxfFill = Pick<HatchSpec, "material" | "scale" | "angle"> & { origin?: Point; zoom?: number };
+
 class DxfBuilder {
   private out: string[] = [];
 
@@ -118,10 +144,12 @@ class DxfBuilder {
    * @param used Every layer an entity has referenced, so the LAYER table can declare the
    *   conditional ones. A block's entities add to the file's one set.
    * @param frame The block these entities are written into, when they are not plan coordinates.
+   * @param hatchGap The drawing's hatch module (`sizes.hatchGap`), which a pattern HATCH is scaled by.
    */
   constructor(
-    readonly used: Set<string> = new Set<string>(),
-    private readonly frame?: BlockFrame,
+    readonly used: Set<string>,
+    private readonly frame: BlockFrame | undefined,
+    readonly hatchGap: number,
   ) {}
 
   /** A plan point as the file has it: y up and, in a block, in the block's frame. The turn is exact. */
@@ -153,11 +181,12 @@ class DxfBuilder {
   }
 
   /**
-   * Common entity prelude: type, its handle (5) and owner (330), the `AcDbEntity` marker, layer (8)
-   * and optional linetype (6). The handle and the owner stay {@link HANDLE} and {@link OWNER} until
-   * {@link placeEntities} writes the file, so a block's body reads the same wherever it is used.
+   * Common entity prelude: type, its handle (5) and owner (330), the `AcDbEntity` marker, layer (8),
+   * optional linetype (6) and optional lineweight (370; absent is the layer's). The handle and the
+   * owner stay {@link HANDLE} and {@link OWNER} until {@link placeEntities} writes the file, so a
+   * block's body reads the same wherever it is used.
    */
-  private begin(type: string, layer: string, ltype?: string): void {
+  private begin(type: string, layer: string, ltype?: string, lineweight?: number): void {
     this.used.add(layer);
     this.pair(0, type);
     this.pair(5, HANDLE);
@@ -165,6 +194,7 @@ class DxfBuilder {
     this.pair(100, "AcDbEntity");
     this.pair(8, layer);
     if (ltype) this.pair(6, ltype);
+    if (lineweight !== undefined) this.pair(370, lineweight);
   }
 
   /** A point as a pair of group codes, `code` and `code + 10`. */
@@ -278,12 +308,20 @@ class DxfBuilder {
 
   /**
    * A real HATCH entity (AutoCAD 2000+). Each region loop becomes a closed
-   * polyline boundary path; `pattern` is a predefined pattern name (group 2),
-   * with `scale`/`angle` (groups 41/52). `solid` switches to a solid fill (70=1).
+   * polyline boundary path; the fill's material names a predefined pattern (group 2).
+   * A solid material is a solid fill (70=1) and nothing more. A pattern carries its angle and
+   * scale (52/41), its definition lines (78, then 53/43/44/45/46/79/49 per line; see the module
+   * comment, "Pattern hatches") and its own lineweight (370).
    * Hatch style 75=0 (odd-parity) so multi-loop regions render holes correctly.
    */
-  hatch(layer: string, loops: Point[][], pattern: string, solid: boolean, scale: number, angle: number): void {
-    this.begin("HATCH", layer);
+  hatch(layer: string, loops: Point[][], fill: DxfFill): void {
+    const solid = isSolidFill(fill.material);
+    this.begin(
+      "HATCH",
+      layer,
+      undefined,
+      solid ? undefined : dxfLineweight(hatchPenMm(fill.material, PAPER_PENS.thin)),
+    );
     this.pair(100, "AcDbHatch");
     this.pair(10, 0);
     this.pair(20, 0);
@@ -291,7 +329,7 @@ class DxfBuilder {
     this.pair(210, 0);
     this.pair(220, 0);
     this.pair(230, 1); // extrusion
-    this.pair(2, pattern);
+    this.pair(2, dxfPatternName(fill.material));
     this.pair(70, solid ? 1 : 0);
     this.pair(71, 0); // non-associative
     this.pair(91, loops.length); // boundary path count
@@ -306,10 +344,40 @@ class DxfBuilder {
     this.pair(75, 0); // hatch style: normal (odd parity)
     this.pair(76, 1); // pattern type: predefined
     if (!solid) {
-      this.pair(52, num(this.deg(angle))); // pattern angle (deg)
-      this.pair(41, num(scale)); // pattern scale
+      // The SVG turns its pattern clockwise on screen (y down); the file's y is up, so the same
+      // turn is counter-clockwise by minus the angle. Into a block's frame like every angle.
+      const turn = this.deg(((-fill.angle % 360) + 360) % 360);
+      const scale = dxfPatternScale(fill, this.hatchGap, fill.zoom);
+      // The pattern origin: the plan's, or a legend swatch's re-framed tile origin.
+      const o = this.xy(fill.origin ?? { x: 0, y: 0 });
+      const lines = dxfPatternLines(fill.material, scale, turn).map((l) => ({
+        ...l,
+        base: [o.x + l.base[0], o.y + l.base[1]] as const,
+      }));
+      // Every length the file holds stays within the modelling range. A pattern repeat is a tile,
+      // which the resolver holds to the range, but a definition's long gaps and lattice offsets are
+      // many repeats (`GRAVEL`'s longest gap is about 31 of its tiles), so on a drawing kilometres
+      // across a line can leave it. Such a hatch is written by its name and scale alone, as before
+      // its lines were written (a reader with a pattern library still draws it), never with a length
+      // out of range.
+      const inRange = (v: number): boolean => Math.abs(v) <= MODEL_RANGE_MM;
+      const fits =
+        inRange(scale) &&
+        lines.every((l) => l.base.every(inRange) && l.offset.every(inRange) && l.dashes.every(inRange));
+      const written = fits ? lines : [];
+      this.pair(52, num(turn)); // pattern angle (deg)
+      this.pair(41, num(Math.min(scale, MODEL_RANGE_MM))); // pattern scale
       this.pair(77, 0); // not doubled
-      this.pair(78, 0); // pattern definition lines (predefined → resolved by name)
+      this.pair(78, written.length); // pattern definition lines
+      for (const l of written) {
+        this.pair(53, num(l.angle));
+        this.pair(43, num(l.base[0]));
+        this.pair(44, num(l.base[1]));
+        this.pair(45, num(l.offset[0]));
+        this.pair(46, num(l.offset[1]));
+        this.pair(79, l.dashes.length);
+        for (const d of l.dashes) this.pair(49, num(d));
+      }
     }
     this.pair(98, 0); // seed points
   }
@@ -1101,12 +1169,12 @@ class BlockTable {
 function writePart(b: DxfBuilder, blocks: BlockTable, part: ScenePart, nodes: readonly SceneNode[]): void {
   const layer = layerOf(nodes[0]!);
   if (part.t === "block") {
-    const body = new DxfBuilder(b.used, { at: part.at, turn: part.turn });
+    const body = new DxfBuilder(b.used, { at: part.at, turn: part.turn }, b.hatchGap);
     for (const node of nodes) emit(body, node);
     b.insert(layer, blocks.named(part.name, layer, body.toString()), part.at, part.turn);
     return;
   }
-  const body = new DxfBuilder(b.used);
+  const body = new DxfBuilder(b.used, undefined, b.hatchGap);
   for (const node of nodes) emit(body, node);
   const number = nodes.find((n) => n.prim.t === "text")?.prim;
   const textAt = number?.t === "text" ? number.at : part.line;
@@ -1196,8 +1264,6 @@ function refileSplit(
           same(f.region, prim.region),
       );
       if (!fill) continue;
-      const pattern = dxfPatternName(prim.material);
-      const solid = isSolidFill(prim.material);
       const materials = fill.materials;
       out.set(node, (b) => {
         // The `status new` walls' one solid region, written per wall material (card SR7.32, ruling
@@ -1208,14 +1274,13 @@ function refileSplit(
             const plain = m.hatch.material === DEFAULT_MATERIAL || isSolidFill(m.hatch.material);
             for (const c of m.byClass) {
               if (c.region.length === 0) continue;
-              if (plain) b.hatch(c.cls, c.region, dxfPatternName("none"), true, 1, 0);
-              else b.hatch(c.cls, c.region, dxfPatternName(m.hatch.material), false, m.hatch.scale, m.hatch.angle);
+              b.hatch(c.cls, c.region, plain ? NEW_WORK_FILL : m.hatch);
             }
           }
           return;
         }
         for (const c of fill.byClass) {
-          if (c.region.length > 0) b.hatch(c.cls, c.region, pattern, solid, prim.scale, prim.angle);
+          if (c.region.length > 0) b.hatch(c.cls, c.region, prim);
         }
       });
     } else if (
@@ -1256,7 +1321,7 @@ function emit(b: DxfBuilder, node: SceneNode): void {
       for (const lp of prim.loops) pathLoop(b, layer, lp, lt);
       break;
     case "hatch":
-      b.hatch(layer, prim.region, dxfPatternName(prim.material), isSolidFill(prim.material), prim.scale, prim.angle);
+      b.hatch(layer, prim.region, prim);
       break;
     case "arc": {
       const [a0, a1] = minorArcDegrees(prim.center, prim.start, prim.end);
@@ -1276,7 +1341,7 @@ function emit(b: DxfBuilder, node: SceneNode): void {
 
 /** Render a {@link Scene} as an ASCII DXF document string. */
 export function toDxf(scene: Scene): string {
-  const b = new DxfBuilder();
+  const b = new DxfBuilder(new Set<string>(), undefined, scene.sizes.hatchGap);
   const refiled = wallRefiling(scene);
   const blocks = new BlockTable();
   const partAt = new Map((scene.parts ?? []).map((p) => [p.from, p]));

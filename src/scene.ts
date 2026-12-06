@@ -17,7 +17,8 @@
  * (north arrow, scale bar, title block) stays in the backends.
  *
  * A hatch prim's `origin`/`zoom` re-frame one region's tile and are honoured by SVG (and so PNG)
- * only; the legend's ground swatches set them (`hatches.ts` `groundSwatchFrame`, `sheet-tables.ts`).
+ * and DXF (the pattern's origin and scale), not PDF; the legend's ground swatches set them
+ * (`hatches.ts` `groundSwatchFrame`, `sheet-tables.ts`).
  */
 
 import type { NorthDir, Point, TitleNode } from "./ast.js";
