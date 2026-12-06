@@ -14,6 +14,17 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.57.1] - 2026-12-06
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.71.1`** (no change to the language): the core's
+  `finish` now shortens the title-block project name it writes to what the row holds, so the title
+  it adds no longer raises `W_TITLE_OVERFLOW`, and furnishes a room placed relationally
+  (`right-of …`) as it furnishes one placed `at (x,y)`; the `W_TITLE_OVERFLOW` catalogue example
+  uses an invented address. The extension runs neither `finish`, the lint nor `explain`, and every
+  plan compiles byte-identically, so nothing it shows changes.
+
 ## [0.57.0] - 2026-12-05
 
 ### Changed
