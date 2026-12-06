@@ -14,8 +14,8 @@
 | SR5 展示仓库 `ChanMeng666/archlang-showcase` | SR5a 已做（archlang-showcase#7，合并 `8dbe0e8e`：依赖升到 `^1.71.0`、退役 8 个影视与游戏复刻、重画 villa-rotonda、railroad-apartment、tweet-house 并补 3D；overlay 的裁切不再切开图纸的页面组；social 认得关键词组里的展开）；SR5b 已做（archlang-showcase#8，合并 `d2996b9e`：罗马万神殿 drawn after Middleton 1892 Fig. 67，蒙蒂塞洛主层 drawn after HABS VA-241 第 3 张，坦比哀多 drawn after 帕拉第奥 1570 第四书 p. 65，牧神之家 drawn after Mau 1902 修订版 Fig. 137；都有 3D 预览）；SR5c 已做（archlang-showcase#9，合并 `cfc1c56`：mountain-hut、fire-station、tea-pavilion 三个原创方案，都有 3D 预览）；SR5d 已做（#1183：`npm run sync:showcase` 同步 /showcase，退役方案撤下）。SR5 完成 |
 | SR6 两个站逐页检查 | 全部已做：SR6.1（#1186）、SR6.2（#1187）、SR6.3（#1188）、文案包 SR6.7/6.10/6.11/6.13/6.16（#1190）、计划外的 SR6.17（#1191）、CSS 包 SR6.5/6.6/6.14/6.15（#1192）、SR6.4（#1194）；SR6.8、SR6.9、SR6.12 与余项 SR6.1a–SR6.23、SR6.4a、SR6.4b 见 README §4a |
 | SR2c 展示集补齐 | 已做（#1195）：新方案 `ferry-terminal`，展示集 15 个，`KNOWN_GAPS` 已空 |
-| D 波已做 | SR4b.1（#1196）、SR4b.2（#1197）、SR6.1a–SR6.1e（#1202）、SR7.76（#1203）；在做：SR7.71、SR6.2a–SR6.2d |
-| 发版 1.71.1 | 已做（所有者 2026-12-06 同意，只管这一次）：1.71.1（#1201，tag `v1.71.1`）：core 1.71.1、archlang-mcp 0.2.57、VS Code 0.57.1（Marketplace 与 Open VSX）、ClawHub 技能 1.71.1（审核 CLEAN）、MCP 注册表 0.2.57、Docker MCP Catalog 的 PR docker/mcp-registry#6704 的 `source.commit` 改到 `96883ee0`；archlang-3d 0.11.1、arch-plan 0.1.3 没变不发。OpenAI 插件目录：草稿 1.71.1 已上传、五个技能扫描通过、元数据无问题，提交时的六项声明被权限分类器拦下，交给所有者提交与发布。再下一次发版仍要所有者点头 |
+| D 波已做 | SR4b.1（#1196）、SR4b.2（#1197）、SR6.1a–SR6.1e（#1202）、SR7.76（#1203）、SR6.2a–SR6.2d（#1205）、SR7.71（#1206）；在做：SR7.74 |
+| 发版 1.71.1 | 已做（所有者 2026-12-06 同意，只管这一次）：1.71.1（#1201，tag `v1.71.1`）：core 1.71.1、archlang-mcp 0.2.57、VS Code 0.57.1（Marketplace 与 Open VSX）、ClawHub 技能 1.71.1（审核 CLEAN）、MCP 注册表 0.2.57、Docker MCP Catalog 的 PR docker/mcp-registry#6704 的 `source.commit` 改到 `96883ee0`；archlang-3d 0.11.1、arch-plan 0.1.3 没变不发。OpenAI 插件目录：草稿 1.71.1 已上传、五个技能扫描通过、元数据无问题，提交时的六项声明被权限分类器拦下，所有者 2026-12-06 手动提交并发布了 1.71.1。再下一次发版仍要所有者点头 |
 | ArchCanvas 升到 1.71.0 | **所有者 2026-12-05 决定暂缓**，ArchCanvas 仍是 `archlang ^1.69.0`、`archlang-3d ^0.10.0`。它的规则要求编译器升级跑一次付费评测、所有者先看费用；所有者再提出前不要开始 |
 
 公开面：首页、/3d、/examples 的展示部分、playground（默认 riverside-house）、/gallery、README 与 npm、VS Code 的 README、主站 /showcase（从展示仓库同步）都已是新方案。**还在用旧图的：** /examples 与 /3d 里展示集之后的旧方案、README 的 5 张展示图仍是整张 A3 图纸（SR4c.6）。
@@ -56,6 +56,8 @@
 | #1201 | 发版 | 1.71.1 版本号 PR |
 | #1202 | SR6.1a–SR6.1e | 链接改写：GitHub 锚点优先；同页死链让构建失败；守卫扫 `.vue`/`.html` 与 `PRIVACY_URL` |
 | #1203 | SR7.76 | 岛台的灶板离端头留 305 mm 落锅位（`HOB_LANDING_MM`） |
+| #1205 | SR6.2a–SR6.2d | 侧滑巡检：页面要答 200 且不是 404 页；隐藏小部件不等；settle 有上限；ADR 路由从源头派生 |
+| #1206 | SR7.71 | `W_ANNOTATION_OVERLAP` 也报 `dims auto` 数字压在剖切符号与室外标签上 |
 | #1144、#1147、#1151、#1153、#1157、#1169、#1174、#1176、#1178 | 规划 | 每张卡之后的状态同步 |
 
 ## 3. 剩下的任务（按这个顺序）
@@ -72,7 +74,7 @@ README 的 5 张展示图换成只画图本身的版本，`llms.txt` 第 45 行�
 
 ### 3.5 D 波：P2、P3 卡
 
-清单与证据在 `README.md` §4a，次序在 §4b。P2 一张卡一个 PR；P3 小卡可以几张拼一个 PR。动 MCP 的卡（SR7.58）要锁步升 MCP 的版本，等下次发版。SR4b.1、SR4b.2、SR6.1a–SR6.1e、SR7.76 已做（#1196、#1197、#1202、#1203）。接下来：SR7.71（在做），再 SR7.74（做完展示集才能改回 `dims auto`）；这两张都动绘图或语料 lint，彼此串行，之后可做 SR7.76a（岛台灶板进 lint）。同时可以并行做不碰同一批文件的 P3 小卡包，例如 SR6.2a–SR6.2d（侧滑巡检，在做）、SR4b.4–SR4b.6（理由与注释）、SR6.1f–SR6.1h、SR7.76b、SR6.18–SR6.21（"3D view" 与 ArchCanvas 文案及守卫；README 是生成文件，要特殊会话；SR6.19 动 archlang-3d，等下次发版）。§4a 的卡号有空缺（没有 SR7.13、SR7.26、SR7.31、SR7.50–SR7.52），不是漏卡。
+清单与证据在 `README.md` §4a，次序在 §4b。P2 一张卡一个 PR；P3 小卡可以几张拼一个 PR。动 MCP 的卡（SR7.58）要锁步升 MCP 的版本，等下次发版。SR4b.1、SR4b.2、SR6.1a–SR6.1e、SR7.76、SR6.2a–SR6.2d、SR7.71 已做（#1196、#1197、#1202、#1203、#1205、#1206）。接下来：SR7.74（在做，并进 SR7.71b；做完展示集才能改回 `dims auto`）；动绘图或语料 lint 的卡彼此串行，SR7.71a 要重取 K1、K3 摘要表，也排在 SR7.74 之后，之后可做 SR7.76a（岛台灶板进 lint）。同时可以并行做不碰同一批文件的 P3 小卡包，例如 SR6.2f–SR6.2h（侧滑巡检余项）、SR4b.4–SR4b.6（理由与注释）、SR6.1f–SR6.1h、SR7.76b、SR6.18–SR6.21（"3D view" 与 ArchCanvas 文案及守卫；README 是生成文件，要特殊会话；SR6.19 动 archlang-3d，等下次发版）。§4a 的卡号有空缺（没有 SR7.13、SR7.26、SR7.31、SR7.50–SR7.52），不是漏卡。
 
 ### 3.6 计划外的一项：nightly 的密钥扫描
 
