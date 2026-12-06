@@ -122,7 +122,9 @@ plan "Library Pavilion" {
 
     # ---- reading room: four reading tables either side of the central aisle ----
     # Two seats on each table's outer side and one on the cross-aisle side at its inner end, so
-    # the radius call-out of the drum, drawn out to the north-east, crosses no chair.
+    # the drum's R4500 figure, drawn to the north-east, sits on no chair. The call-out's line
+    # still crosses the corners of the north-east table, of the chair at that table's inner end
+    # and of the northern of the two east columns.
     let TX = [6900, 10100]
     let TY = [4500, 7700]
     for i in 0..2 {

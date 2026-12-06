@@ -142,7 +142,7 @@ plan "Riverside House" {
     fence post { (14550,4500) (16800,4500) }
     furniture garden_gate at (16800,4500) size 1200x1200
 
-    furniture car at (16250,-3200) size 1800x4600
+    furniture car at (16100,-3200) size 1800x4600
     furniture mailbox at (8500,-3500) size 400x300
     furniture tree at (-3300,-3500) size 2500x2500
     furniture tree at (15300,8600) size 2500x2500

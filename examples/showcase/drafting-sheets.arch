@@ -162,7 +162,7 @@ plan "Drafting Sheets" {
   furniture sun_lounger at (15300,9700) size 1900x700 rotate 90
   furniture flower_bed at (500,10300) size 6000x900
 
-  notes "All dimensions in millimetres, outer face to outer face; do not scale from the drawing."
+  notes "All dimensions in millimetres; do not scale from the drawing."
         "External walls 300 masonry cavity; internal partitions 100 stud."
         "Door from garage to kitchen self-closing, 30-minute fire rated."
         "Terrace deck finished level with the living room floor."
