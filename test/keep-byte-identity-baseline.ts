@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: SR7.74b on fix/sr7.74b-labels-off-chain-lines: the label placer keeps an outdoor surface's label off the dims auto chains' lines and ticks, so the drawing and W_ANNOTATION_OVERLAP move on the plans whose balcony or paving label a chain ran through; describe(), diagnostics and steps unchanged
+ * Taken: SR7.1b/SR7.1e: the sheet fit reserves what the layout places around the drawing; eleven first-contact audit plans auto-fit 1:50 (drawing and W_ANNOTATION_OVERLAP move with the scale), studio-office and the eaves fixture (now 3000 mm eaves) move their sheet verdicts; on fix/sr7.1b-dims-band-sheet-fit
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -1463,7 +1463,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/1-apartment.arch",
-    "807aa689cb4bbf5c416f539f9d18508a1c73f79cd263a2546181cf29e6b9b043",
+    "3649179c17d13cf0c89853c2104e172d9197364f833337bda641424b8dfe2b48",
     849,
   ],
   [
@@ -1473,7 +1473,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/1-apartment.arch",
-    "92a37ab4ca38a4bbab542f0336d6db2e42107be1e415f822cb1b33bd19d3be8d",
+    "dd5935f040294307422673204dbd5ce0a30bf7bab1c31079209647e782c75fa9",
     1518,
   ],
   [
@@ -1498,12 +1498,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/6-clinic.arch",
-    "baf7bc56aa2c3c362d604b867709846c39014dc539040f332783a6ffca7bba7a",
+    "9e3c0f77b8918da14c5f48af52f9bd3365073657717e580c65ce73497b826933",
     2036,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/1-apartment.arch",
-    "1600a0d227c85f38eb8aac5b60c37ef4a502c2e23f90139d6eab5eed48056b91",
+    "7d5c76193c059b323ae400af6311460b35b1f234e05ee3c34548063d198a57b5",
     2261,
   ],
   [
@@ -1528,7 +1528,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/6-clinic.arch",
-    "212b7c4119338fa1ef558b3ff5896f314a48582122e7c111c50c609c4760ed30",
+    "1447743904dcc5997975e09d96a5fd8bccc2ef6c62887d613f4dbbbc8922fe0a",
     2138,
   ],
   [
@@ -1553,17 +1553,17 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/5-townhouse.arch",
-    "f68e729c9104a82de0407e9bfb471ea3ced9261d0e7fa6f2cdc3f9a97cf190f0",
+    "d27940a7d6ff9765851962f04e4dce713c7ecf616fea1a402001e19f95c9abe1",
     3706,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/6-clinic.arch",
-    "832e70ac71475abac81d33ae9c9f5a5f7349ddfd203cb4de8da47f34a480e09a",
+    "7b6cc1dbc659ed95acf6d79c7b57c66111c8438c49bdd74598b1e8226f5fe835",
     1936,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/1-apartment.arch",
-    "a1b24e2b6665b74e7e472e3595768a9d6a58d40cf1733774e579f5f229ba5ef2",
+    "fc6379d02edb7bae531758d295da61f86d73e89c968c2435e043822e679d52ee",
     1901,
   ],
   [
@@ -1583,17 +1583,17 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/5-townhouse.arch",
-    "b73f8e49d5d06a660ce59ec8be440fb217578cae65037e5adfa68fc4f3bf30f8",
+    "9ee4f806f5174b1debb3b63b3c4fc167b3b85fe939d517b44186ca2bf2a628e9",
     5106,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/6-clinic.arch",
-    "97f8351904653cfef720426caa3d423736fd4840a8ab70e6cb7a8e13f24b86e3",
+    "56fa3a29bc9ae1ccd0b1f4e37bc941b45cd1e6d9078480f7170145f9b452a554",
     1906,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/1-apartment.arch",
-    "ecd8585d1fd268f8d0af454505fc8c6af19755a257970eb768427fc88f19df87",
+    "366ddbd3905a403253fe938ba8c3e0c3b87981f2ca1998f064bf22af2f44ee9c",
     1717,
   ],
   [
@@ -1643,17 +1643,17 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/5-townhouse.arch",
-    "bf9f35e6d78744cdfc327c9b8341ca1767f7d05ee918bc05033ae16d81fdd0d0",
+    "0699c6b3e6c6dbe5534decb3c80c36a1ef139ec914a8a33e07a4fad01b186feb",
     1702,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/6-clinic.arch",
-    "5eb5facd29834f660602713d3fd218d3af349ae8d3a34939ca1401e7550e3eaa",
+    "33f12633a19c4b455a0a1493010a8664b9ca25ebcfca194eaf6e5f7f75261aff",
     722,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/1-apartment.arch",
-    "5bb0fa5944e0e192a551a9fe5ba028cd78493baa69e0f73eff09de3db556b03b",
+    "ac4eddf1c16387247b46a24794d14d61cee420662571f6582db63b897ec8fb7a",
     1890,
   ],
   [
@@ -1673,12 +1673,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/5-townhouse.arch",
-    "45661e030533ebe188d6f6c66e53145e76f3729ad8d6e00876391603ea27c231",
+    "38e76f533facdc0d45ce576fca89e57bffbcc5c5e529d6bddbff4955c2b43ee1",
     4982,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/6-clinic.arch",
-    "6aa67edebf0de7bdc4ff70336ab7c587dcff40e6e03433e27b0275f2f6419d2e",
+    "d0830d90ac7504d4962a22fb706c4ae2ed59c450808fb97c13622de9c551f196",
     2363,
   ],
   [
@@ -1708,7 +1708,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/6-clinic.arch",
-    "0d2095a10614fb606ced54d4b1b3e43a36fdee79c42842bd0d21ef56f8882b58",
+    "ae64af6d4f424603ea2b66e7ad6cb326533a07d8a188e0ce828fab1211081a5d",
     2033,
   ],
   [

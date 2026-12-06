@@ -14,7 +14,7 @@
 | SR5 展示仓库 `ChanMeng666/archlang-showcase` | SR5a 已做（archlang-showcase#7，合并 `8dbe0e8e`：依赖升到 `^1.71.0`、退役 8 个影视与游戏复刻、重画 villa-rotonda、railroad-apartment、tweet-house 并补 3D；overlay 的裁切不再切开图纸的页面组；social 认得关键词组里的展开）；SR5b 已做（archlang-showcase#8，合并 `d2996b9e`：罗马万神殿 drawn after Middleton 1892 Fig. 67，蒙蒂塞洛主层 drawn after HABS VA-241 第 3 张，坦比哀多 drawn after 帕拉第奥 1570 第四书 p. 65，牧神之家 drawn after Mau 1902 修订版 Fig. 137；都有 3D 预览）；SR5c 已做（archlang-showcase#9，合并 `cfc1c56`：mountain-hut、fire-station、tea-pavilion 三个原创方案，都有 3D 预览）；SR5d 已做（#1183：`npm run sync:showcase` 同步 /showcase，退役方案撤下）。SR5 完成 |
 | SR6 两个站逐页检查 | 全部已做：SR6.1（#1186）、SR6.2（#1187）、SR6.3（#1188）、文案包 SR6.7/6.10/6.11/6.13/6.16（#1190）、计划外的 SR6.17（#1191）、CSS 包 SR6.5/6.6/6.14/6.15（#1192）、SR6.4（#1194）；SR6.8、SR6.9、SR6.12 与余项 SR6.1a–SR6.23、SR6.4a、SR6.4b 见 README §4a |
 | SR2c 展示集补齐 | 已做（#1195）：新方案 `ferry-terminal`，展示集 15 个，`KNOWN_GAPS` 已空 |
-| D 波已做 | SR4b.1（#1196）、SR4b.2（#1197）、SR6.1a–SR6.1e（#1202）、SR7.76（#1203）、SR6.2a–SR6.2d（#1205）、SR7.71（#1206）、SR7.74 与 SR7.71b（#1209）、SR6.2f–SR6.2h（#1210）、SR7.71a（#1212）、SR7.74a（#1213）；下一步：展示集改回 `dims auto`（见 §3.5） |
+| D 波已做 | SR4b.1（#1196）、SR4b.2（#1197）、SR6.1a–SR6.1e（#1202）、SR7.76（#1203）、SR6.2a–SR6.2d（#1205）、SR7.71（#1206）、SR7.74 与 SR7.71b（#1209）、SR6.2f–SR6.2h（#1210）、SR7.71a（#1212）、SR7.74a（#1213）、SR6.1f–SR6.1h 与 SR6.2i（#1219）、SR4b.4–SR4b.6 与 SR7.76b（#1221）、SR7.1d（#1225）；展示集改回 `dims auto` 的试改草稿 #1220 搁置，先修编译器（SR7.1b 并 SR7.1e 的 #1224；所有者定了 SR-D11，上限拆成单独的重取 PR 先合并）；SR4c.6 已做（#1230）；SR7.74b 已推送未开 PR，**等所有者决定编译器路径上限**（见 §3.5） |
 | 发版 1.71.1 | 已做（所有者 2026-12-06 同意，只管这一次）：1.71.1（#1201，tag `v1.71.1`）：core 1.71.1、archlang-mcp 0.2.57、VS Code 0.57.1（Marketplace 与 Open VSX）、ClawHub 技能 1.71.1（审核 CLEAN）、MCP 注册表 0.2.57、Docker MCP Catalog 的 PR docker/mcp-registry#6704 的 `source.commit` 改到 `96883ee0`；archlang-3d 0.11.1、arch-plan 0.1.3 没变不发。OpenAI 插件目录：草稿 1.71.1 已上传、五个技能扫描通过、元数据无问题，提交时的六项声明被权限分类器拦下，所有者 2026-12-06 手动提交并发布了 1.71.1。再下一次发版仍要所有者点头 |
 | ArchCanvas 升到 1.71.0 | **所有者 2026-12-05 决定暂缓**，ArchCanvas 仍是 `archlang ^1.69.0`、`archlang-3d ^0.10.0`。它的规则要求编译器升级跑一次付费评测、所有者先看费用；所有者再提出前不要开始 |
 
@@ -62,6 +62,10 @@
 | #1210 | SR6.2f–SR6.2h | 侧滑巡检记耗时；轮询越过抛错；四个测试从 `adrFiles` 取 ADR 列表 |
 | #1212 | SR7.71a | `W_ANNOTATION_OVERLAP` 的 Fix 文字补上剖切符号、室外标签与尺寸线 |
 | #1213 | SR7.74a | 三个方案的花园物件挪离总尺寸链；示例页说法改回 |
+| #1219 | SR6.1f–SR6.1h、SR6.2i | GitHub 锚点的强调规则；同页报错说"没有对应的 ATX 标题"；常量里的链接也扫；侧滑巡检分开计时，越过的抛错让 settle 失败 |
+| #1221 | SR4b.4–SR4b.6、SR7.76b | `finish` 只在厨房连排件上怪墙没名字；ADR 0025 改成"编译错误"；`fixture-paste.ts` 注释；灶板严格 `>` 钉住 |
+| #1225 | SR7.1d | README 的 playground 链接由 `gen:doors` 重新生成 |
+| #1230 | SR4c.6 | README 的 5 张展示图改成只画图本身的 `<plan>.drawing.svg`；`llms.txt` 的 `<arch-plan>` 示例改用 first-room（所有者开的特殊会话） |
 | #1204、#1207、#1211 | 规划 | 2026-12-06 的状态同步 |
 | #1144、#1147、#1151、#1153、#1157、#1169、#1174、#1176、#1178 | 规划 | 每张卡之后的状态同步 |
 
@@ -83,11 +87,13 @@ README 的 5 张展示图换成只画图本身的版本，`llms.txt` 第 45 行�
 
 接下来（动绘图或语料 lint 的卡彼此串行）：
 
-1. **展示集改回 `dims auto`**（§4b 的 B 行；要新写一张卡的简报）：`examples/showcase/*.arch` 现在都手写尺寸，前置的 SR7.71、SR7.74、SR7.71a、SR7.74a 都已合并。改回后每个方案仍要 `arch validate --strict --json` 无诊断（§4 第 1 条）。SR7.71 执行者量过：`dims auto all` 下 riverside-house 报 3 处剖切符号压数字（把 B 剖切加长到 (-2500,2400)->(16500,2400) 就不报），library-pavilion 报 2 处；带阳台的方案可能报 SR7.74b 那种标签压链线。这是绘图改动：全语料对比、换回、逐行写理由重取钉子、协调者看前后图；`docs/overview.md` 等处的 playground `#z=` 链接要用 `node scripts/gen-permalink.mjs <file>` 重新生成（`check:quick` 不跑 `test/readme-permalink.test.ts`，SR7.74a 第一轮因此 CI 红）。
+**2026-12-07 的状态（先读这段）：** 展示集改回 `dims auto` 拆成 SR7.1a–SR7.1g（README §4a）。试改草稿 #1220 只改成 3 个方案，搁置作参照；所有者看过前后图，选"先修编译器，再一次改回全部"。次序：上限重取 PR（分支 `test/budget-retake-sr-d11`，裁定 SR-D11：嵌入路径 324,000 B、首次使用路径 446,000 B；按 `docs/agents/iron-laws.md` 单独成 PR、全新上下文评审后先合并）→ SR7.1b（并 SR7.1e；#1224，第 1 轮评审的修正已做，还要第 2 轮评审）→ SR7.74b（分支已推送，未开 PR；编译器块 +937 B，重取后嵌入与首次使用够用，**编译器路径 330,000 B 会超，要所有者决定**；下次发版前合并）→ SR7.1c（`dims auto walls` 带总尺寸、去掉房间里的零散数字）→ SR7.1a（一次改回全部方案）→ SR7.76a。README 链接由 `npm run gen:doors` 生成（SR7.1d），改展示方案不再要特殊会话。SR4c.6 已做（#1230）：所有者开的特殊会话写成，修正轮由普通执行者做；余项 SR4c.10（README 图仍小）、SR4c.11、SR4c.12。
+
+1. **展示集改回 `dims auto`**（§4b 的 B 行；即 SR7.1a，见上段）：`examples/showcase/*.arch` 现在都手写尺寸，前置的 SR7.71、SR7.74、SR7.71a、SR7.74a 都已合并。改回后每个方案仍要 `arch validate --strict --json` 无诊断（§4 第 1 条）。SR7.71 执行者量过：`dims auto all` 下 riverside-house 报 3 处剖切符号压数字（把 B 剖切加长到 (-2500,2400)->(16500,2400) 就不报），library-pavilion 报 2 处；带阳台的方案可能报 SR7.74b 那种标签压链线。这是绘图改动：全语料对比、换回、逐行写理由重取钉子、协调者看前后图；`docs/overview.md` 等处的 playground `#z=` 链接要用 `node scripts/gen-permalink.mjs <file>` 重新生成（`check:quick` 不跑 `test/readme-permalink.test.ts`，SR7.74a 第一轮因此 CI 红）。
 2. **SR7.74b**（阳台标签压尺寸链线，新报的 20 条里 11 条是阳台）：下次发版前做。
 3. **SR7.76a**（岛台灶板进 lint；不要碰 #1092 的 `W_HOB_NO_LANDING`）。
 
-同时可以并行做不碰同一批文件的 P3 小卡包，例如 SR6.2i（侧滑巡检余项）、SR7.71c（室外面积数字的补救文字，要重取 K1、K3，等串行的 lint 卡空档）、SR7.74c–SR7.74h、SR4b.4–SR4b.6（理由与注释）、SR6.1f–SR6.1h、SR7.76b、SR6.18–SR6.21（"3D view" 与 ArchCanvas 文案及守卫；README 是生成文件，要特殊会话；SR6.19 动 archlang-3d，等下次发版）。§4a 的卡号有空缺（没有 SR7.13、SR7.26、SR7.31、SR7.50–SR7.52），不是漏卡。
+同时可以并行做不碰同一批文件的 P3 小卡包，例如 SR7.71c（室外面积数字的补救文字，要重取 K1、K3，等串行的 lint 卡空档）、SR7.74c–SR7.74h、SR6.1i、SR4b.7–SR4b.10、SR7.1g、SR7.78（本地闸门钩子看不见包在脚本里的 vitest）、SR6.18–SR6.21（"3D view" 与 ArchCanvas 文案及守卫；README 是生成文件，要特殊会话；SR6.19 动 archlang-3d，等下次发版）。§4a 的卡号有空缺（没有 SR7.13、SR7.26、SR7.31、SR7.50–SR7.52），不是漏卡。
 
 ### 3.6 计划外的一项：nightly 的密钥扫描
 
@@ -122,6 +128,12 @@ README 的 5 张展示图换成只画图本身的版本，`llms.txt` 第 45 行�
 - **展示方案按建筑师的标准审：** 公共楼层要两条独立疏散路线（mountain-hut、ferry-terminal 都被第一轮评审打回）；无障碍厕所门外开；用途（`uses`）要与房间真实用途一致。
 - **Bash 的工作目录会跟着 `cd` 进工作树**，之后删工作树会报"被占用"：命令里用绝对路径，或删前先 `cd` 回主检出。
 - **新工作树先 `npm run build`：** tsc 要 `dist/`，否则 `check:quick` 的类型检查失败。
+- **钩子挡下的命令不许绕：** 2026-12-06 两个执行者用包装脚本（`cmd /c`、`Invoke-Expression`）跑了 vitest，本地闸门钩子看不见（SR7.78）。共用的简报限制已写明：钩子挡下就是定论，不用包装脚本、别的 shell、环境变量或 `#allow-local-heavy`；生成文件钩子同理。评审简报要读执行者的包装脚本与日志。
+- **重任务锁的 `owner.txt` 写拿到锁之后的时间：** 写成开始等的时间，活着的锁会看着像超过 40 分钟的过期锁。
+- **改绘图前先看编译路径的余量：** 嵌入包离上限只剩几十字节时，一个正当的修补就会撞上限（SR7.1b：+436 B）；简报要求执行者在动手前量 `size:embed`，撞上限就停下报告，调高只由所有者决定。
+- **调高上限的做法：** 所有者同意后，嵌入路径的调高仍要单独成一个重取 PR（`docs/agents/iron-laws.md` 的嵌入上限条），全新上下文评审后先合并，再合用到这些字节的 PR；编译器路径与首次使用路径的调高每次都要所有者点头（SR-D11 只管 #1224 那一次）。两张都动编译器块的卡（#1224、SR7.74b）会争同一点余量，派卡前先算总账。
+- **特殊会话的做法（SR4c.6 验证过）：** 协调者写好简报，所有者另开 PowerShell 窗口 `cd` 到仓库、`$env:ARCHLANG_ALLOW_GENERATED_EDIT = "1"`、`claude`，贴一句"读简报并严格照做，开 PR 后停下"；PR 开好后关窗口。评审要的修正若不再碰生成文件的手写部分，就交普通执行者做。
+- **"现在对的链接"不能被生成器改指：** 生成器只重铸已经失效的 hash；仍能解码成另一个现有方案的 hash 必须报错（#1225 第 1 轮评审）。
 
 ## 5. 裁定
 

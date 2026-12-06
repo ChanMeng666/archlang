@@ -29,7 +29,7 @@ import { inkWidth, textWidth } from "./text-metrics.js";
  * In paper mode `refDim` is 100 mm of sheet × the scale denominator, so each fraction
  * reads directly as drafting millimetres (0.05 → a 5 mm gap, 0.046 → a 4.6 mm row).
  */
-const GAP_F = 0.05;
+export const GAP_F = 0.05;
 const SCALEBAR_HGT_F = 0.014;
 const SCALEBAR_FS_F = 0.02;
 const SCALEBAR_LABEL_F = 1.6;
@@ -241,21 +241,27 @@ export function dimReach(
     bottom = Math.max(bottom, y - bounds.maxY);
     left = Math.max(left, bounds.minX - x);
   };
-  for (const n of nodes) {
-    if (!layers.includes(n.layer)) continue;
-    const p = n.prim;
-    if (p.t === "line") {
-      ext(p.a.x, p.a.y);
-      ext(p.b.x, p.b.y);
-    } else if (p.t === "text") {
-      ext(p.at.x - p.size, p.at.y - p.size);
-      ext(p.at.x + p.size, p.at.y + p.size);
-    } else if (p.t === "circle") {
-      ext(p.center.x - p.r, p.center.y - p.r);
-      ext(p.center.x + p.r, p.center.y + p.r);
-    }
-  }
+  for (const n of nodes) if (layers.includes(n.layer)) reachPoints(n.prim, ext);
   return { top: Math.max(0, top), right: Math.max(0, right), bottom: Math.max(0, bottom), left: Math.max(0, left) };
+}
+
+/**
+ * The points {@link dimReach} measures one primitive by, passed to `ext`: a line's two
+ * endpoints, a text's anchor inflated by its font size, a circle's centre ± radius. Also
+ * what the sheet fit measures a hand-written `dim`'s ink with (`sheetExtents`,
+ * `src/ir/sheet.ts`), so the page margin and the fit read one geometry.
+ */
+export function reachPoints(p: SceneNode["prim"], ext: (x: number, y: number) => void): void {
+  if (p.t === "line") {
+    ext(p.a.x, p.a.y);
+    ext(p.b.x, p.b.y);
+  } else if (p.t === "text") {
+    ext(p.at.x - p.size, p.at.y - p.size);
+    ext(p.at.x + p.size, p.at.y + p.size);
+  } else if (p.t === "circle") {
+    ext(p.center.x - p.r, p.center.y - p.r);
+    ext(p.center.x + p.r, p.center.y + p.r);
+  }
 }
 
 /**

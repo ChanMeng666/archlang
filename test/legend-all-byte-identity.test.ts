@@ -77,13 +77,13 @@ const TWINS: [string, string][] = [
     "75416cfc23c449ac6e8ca46b3dc247f86ec291bfa0c4870087a7cf1c2076c75a", // SR7.73: lounger drawn along its length (was 2cfbe1a9)
     "examples/showcase/drafting-sheets.theme-override.arch",
   ],
-  ["340bf631ba729170269cd091773c23f06b764921558dcdc0df5a6d7d085bdc5d", "examples/showcase/ferry-terminal.arch"], // SR2c: new showcase file, measured on this tree; re-measured after review round 1 (quay stair, core doors, balustrade a partition, legend word)
+  ["5b533eaf9614d230411a6222578135755c979539860dd3f88b43422c8a88d5cc", "examples/showcase/ferry-terminal.arch"], // SR7.1e (was 340bf631): the `legend all` twin's `W_DRAWING_OVERFLOW` quotes 56400×23540 mm of drawing area, 3960 mm down (was 22840, 4660 down): the fit no longer reserves the sheet margin under the title block and margin tables, and 3960 mm is what its page grows; SVG unchanged; SR2c: new showcase file, measured on this tree; re-measured after review round 1 (quay stair, core doors, balustrade a partition, legend word)
   ["8186fe758a3544a92e5160ed0113e790479d67f031adacf9790950c7d9b9705d", "examples/showcase/garden-courtyard.arch"], // SR7.74a: garden-courtyard's raised bed and slide moved off the overall chain (slide turned) (was 25e873a5); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was dab3bd11)
   ["3ba5f864c79faacd5b879183a25f6c341fd8f9b42f3716f31454897f0c3bb944", "examples/showcase/renovation.arch"],
 ];
 
 /** Measured at `9db74100`: the shipped plans that write no `legend` (47), one `name digest` line each. */
-const REST = "01f51cc80405c99175d6048a63ade848a6c365787b2ca0e490eb42a7df4e7a67"; // SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 5e7ba90b); review of #1152: riverside-house, one of the plans that write no `legend`: two stools on the hob-free half of the island (was e4c0712f); riverside-house (SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in) and garden-cottage (SR7.73), two of the plans that write no `legend` (was 66c0ecdd)
+const REST = "14807add720fe1b37959c7e3b748411d10be2de1fdb2dc1134e2cd8bdcc1c6cc"; // SR7.1e (was 01f51cc8): studio-office, one of the plans that write no `legend`: `drawing_fits: false` and `W_DRAWING_OVERFLOW` 110 mm down (its axis bubbles; see test/clause-order-byte-identity.test.ts); the other 46 reproduce; SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 5e7ba90b); review of #1152: riverside-house, one of the plans that write no `legend`: two stools on the hob-free half of the island (was e4c0712f); riverside-house (SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in) and garden-cottage (SR7.73), two of the plans that write no `legend` (was 66c0ecdd)
 
 suite("`legend all` byte-identity (SR7.34)", () => {
   it("the twins are exactly the shipped plans that write one plain `legend`", () => {

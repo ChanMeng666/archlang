@@ -79,9 +79,9 @@ The cabin's file uses seven of those layers: `A-WALL-EXTR`, `A-WALL-INTR`, `A-DO
 
 Any CAD program that reads DXF. The repository's CI reads every exported file with
 [ezdxf](https://ezdxf.mozman.at/), an independent DXF reader. The file is a complete AutoCAD 2000
-file, with handles, owners and an `OBJECTS` section. A patterned hatch names its pattern without
-carrying the pattern's lines, which some readers drop, so open it in the CAD program you use before
-you rely on it.
+file, with handles, owners and an `OBJECTS` section. A patterned hatch names its standard pattern
+and carries the pattern's lines, scaled to the spacing the SVG draws, so a reader with no pattern
+library draws it too. Open it in the CAD program you use before you rely on it.
 
 The DXF holds the same 2D drawing as the SVG, as lines, arcs, text, blocks and dimensions; walls
 arrive as linework on their layers, not as wall objects. The plan is a concept or scheme-stage

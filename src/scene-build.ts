@@ -31,7 +31,6 @@ import { BUILTIN_RUNTIME } from "./registry.js";
 import type { RenderSizes, Scene, SceneNode, ScenePart, SceneSheet } from "./scene.js";
 import type { Bounds, Vec, WallSegment } from "./geometry.js";
 import { add, mul, normal, segmentsOfWall, sub, tangentDoorLeaves, unit } from "./geometry.js";
-import { arcPointAt, diameterText, radiusText } from "./geometry/arc.js";
 import type { Point } from "./ast.js";
 import { facetsOf } from "./elements/facets.js";
 import { floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
@@ -68,7 +67,7 @@ import { roomCorners, roomRing } from "./geometry/room-ring.js";
 import { CHAIN_BASE, CHAIN_STEP, DIM_TEXT_GAP, drawingBounds, renderSizes } from "./sheet.js";
 import { textWidth } from "./text-metrics.js";
 import { type Box, boxesMeet, type TextBox, textBox } from "./text-layout.js";
-import { dimTextPrim } from "./elements/dim.js";
+import { dimTextPrim, mkDim, synthCurveDims } from "./elements/dim.js";
 import type { LabelGroup } from "./label-placement.js";
 import type { ElementNodes } from "./label-fit.js";
 import {
@@ -286,57 +285,6 @@ export function autoDimensions(ir: ResolvedPlan, sizes: RenderSizes, registry: R
 export function autoDimCount(ir: ResolvedPlan): number {
   return ir.autoDims ? synthDims(ir, renderSizes(ir.sheet, 1000, 1000, 1)).dims.length : 0;
 }
-
-/**
- * `dims auto` for CURVES — the GB/T 50104 convention for anything round: a linear chain
- * cannot describe an arc, so a curve is dimensioned by its RADIUS and a circle by its
- * DIAMETER.
- *
- * One `R<r>` leader per distinct arc edge, drawn from the centre out to the arc's
- * midpoint (so it reads as the radius it measures), and one `phi<d>` across every circular
- * room through its centre. Deduplicated by (centre, radius) so a full circle written as
- * two semicircles gets ONE call-out, not two. Presentation only — like every other
- * `dims auto` chain it never touches the IR, `describe()` or `lint()`, and a plan with no
- * curve emits nothing here.
- */
-function synthCurveDims(ir: ResolvedPlan, dims: RDim[]): void {
-  const { mm } = sheetText(ir.sheetText?.entries);
-  const seen = new Set<string>();
-  for (const w of ir.walls) {
-    for (const s of segmentsOfWall(w)) {
-      if (!s.arc) continue;
-      const key = `${fmtMm(s.arc.center.x)}|${fmtMm(s.arc.center.y)}|${fmtMm(s.arc.r)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      dims.push(mkDim(s.arc.center, arcPointAt(s.arc, 0.5), 0, radiusText(s.arc.r, mm)));
-    }
-  }
-  for (const el of ir.elements) {
-    if (el.kind !== "room") continue;
-    // An arc-edged ring's curves (card ARC2): one `R<r>` leader per distinct (centre, radius),
-    // deduplicated with the walls' by the same key, so a room drawn on a curved wall's centreline
-    // adds none and one on another radius (a face, a second curve) gets its own.
-    for (const e of (el as RRoom).edges ?? []) {
-      if (e.t !== "arc") continue;
-      const key = `${fmtMm(e.arc.center.x)}|${fmtMm(e.arc.center.y)}|${fmtMm(e.arc.r)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      dims.push(mkDim(e.arc.center, arcPointAt(e.arc, 0.5), 0, radiusText(e.arc.r, mm)));
-    }
-    const c = (el as RRoom).circle;
-    if (!c || !(c.r > 0)) continue;
-    dims.push(mkDim({ x: c.c.x - c.r, y: c.c.y }, { x: c.c.x + c.r, y: c.c.y }, 0, diameterText(c.r, mm)));
-  }
-}
-
-const mkDim = (from: Point, to: Point, offset: number, text?: string): RDim => ({
-  kind: "dim",
-  id: "",
-  from,
-  to,
-  offset,
-  text,
-});
 
 /** A point on a side's chain baseline, at along-axis coordinate `v`. */
 const sidePt = (s: SideGeom, v: number): Point => (s.axis === "h" ? { x: v, y: s.outer } : { x: s.outer, y: v });

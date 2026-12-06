@@ -69,9 +69,12 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
  * The DXF was re-taken by card RM4.3d, when it became a complete AutoCAD 2000 file: with its handles,
  * owners, subclass markers and the added tables, rows, sections and `$HANDSEED` removed (table counts
  * recounted), it reproduces the previous pin `73f3984a…4988`.
+ * Re-taken by card RM4.3b: each pattern HATCH carries its definition lines, its own lineweight (370) and
+ * the SVG's scale (41). With each HATCH's 370 removed, 41 set back to 1, 52 to 0 and 78 to 0 without its
+ * lines (every hatch here is scale 1, angle 0), it reproduces the previous pin `326eeb6b…`.
  */
 const PLAN_JSON_PIN = "9d3161b4b9811e0c95e4a7a969c6c9599740456df001424b4e436095a5dbc024";
-const DXF_PIN = "326eeb6b985dbd1cfa02aff1f7bec6453621543b9f92a2a08442ef48d605d0e1";
+const DXF_PIN = "90e952c996abe4bb8e735d9be3f4b86023906a2795096492e9aa5325081e151d";
 
 /** An `arc` clause inside a `room … polygon` statement (one line, as every corpus room is written). */
 const ARC_IN_RING = /\broom\b[^\n]*\bpolygon\b[^\n]*\barc\s*\(/;
@@ -144,7 +147,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/slab-clear/levels.arch", "336af3324635e877288d244c31dfbe9f9e7fcdeb6331288b6b835f5bca4c2c75"],
   ["test/fixtures/slab-clear/single.arch", "00da85f6d80aca8f775632ae1c7cc8bb39fcef4c2f24b98bebf83ce8c3a4580b"],
   ["test/fixtures/star30.arch", "13122e9c16dd36f442eea47840e1b03dde21108f0a31bcb7048cdd3c12134bf7"],
-  ["test/fixtures/storeys-eaves-overflow.arch", "68492d111abcc4a0219738601073936dbd3aed2f645531ad125cb2bf083949e2"],
+  ["test/fixtures/storeys-eaves-overflow.arch", "6de92a3394972ae6ba872e35d462e11a9c98949567962f2e9c467dc3375eb744"], // SR7.1b/SR7.1e (was 68492d11): the fixture now carries 3000 mm eaves, since eaves out to 2000 mm fit once the sheet fit reserves only what the layout places around the drawing; its source and upper storey moved with them, and its `W_DRAWING_OVERFLOW` now quotes 14200×13200 mm against 20025×12150 mm, 1050 mm down, as much as its upper page grows; with main's fixture (1000 mm eaves) put back, this branch gives 99862f75, in which neither storey warns
   ["test/fixtures/wall-closure/annex-garage.arch", "0cc9b782b36406444c3f6651ac97bc66d86bb87bbe4fd372c8a1876e062a2820"],
   ["test/fixtures/wall-closure/annex-porch.arch", "4ba3a56b73a0da60bc3e87955cadfe7d0b71e3b993ca6e0b44eb0cb43050f04b"],
   [
