@@ -304,7 +304,7 @@ Totals: 442 modules in 34 directories.
 | `markdown.ts` | 106 | 8 | Markdown embedding helpers — extract ` ```arch ` fenced blocks from a Markdown document and rewrite each to an image reference, mirroring mermaid-cli's markdown mode. | none |
 | `naming.ts` | 329 | 20 | How a lint, taste or resolver MESSAGE names a room that has no label (plan-soundness PS2.22, PS2.29), and where a thing stands on the storey. | none |
 | `next.ts` | 268 | 5 | `nextDiagnostic(input)` — the ONE thing to fix first (plan-soundness PS5.3), chosen by a fixed precedence over everything `arch validate` knows about a plan: | none |
-| `num-format.ts` | 279 | 97 | The one deterministic number → string formatter (round to N decimals, strip the `-0`). Previously copy-pasted in scene-build, the SVG/DXF backends, the expression evaluator and the source formatter — same shape, three precisions. Output… | none |
+| `num-format.ts` | 279 | 98 | The one deterministic number → string formatter (round to N decimals, strip the `-0`). Previously copy-pasted in scene-build, the SVG/DXF backends, the expression evaluator and the source formatter — same shape, three precisions. Output… | none |
 | `opening-junctions.ts` | 204 | 8 | Where other walls meet a host wall's run: the measure `W_OPENING_AT_JUNCTION` reports with (`src/lint/rules/openings.ts`) and a relational opening is refused by (`E_OPENING_NIB`, ADR 0028 §5), so the warning and the refusal can never… | none |
 | `opening-relation.ts` | 1906 | 12 | Openings by relation (ADR 0028 §5): where a `door\|window\|opening` stands when its position is written against the rooms rather than against a wall. | charges the step meter |
 | `opening-schedule.ts` | 614 | 6 | **`schedule openings`** — the door and window TAGS drawn beside each opening, and the rows of the DOOR & WINDOW SCHEDULE table the sheet carries (`sheet-tables.ts` lays the table out and lowers it; this module derives what it says and… | none |
@@ -490,8 +490,8 @@ Totals: 442 modules in 34 directories.
 
 | Module | Lines | Importers | Summary | Budget |
 | --- | ---: | ---: | --- | --- |
-| `dxf-patterns.ts` | 331 | 4 | The DXF side of the hatch library: the standard pattern definitions the materials name, and the arithmetic that writes one into a HATCH entity (scale, turn, definition lines). It lives under `src/export/` with the DXF backend, not in… | none |
-| `dxf.ts` | 1395 | 14 | DXF export backend — a pure serializer of the {@link Scene}. Emits a complete ASCII AutoCAD 2000 (`AC1015`) file: LINE/ARC/CIRCLE/TEXT entities plus the `HATCH` entity (introduced after R12, hence the version) so wall poché survives to… | none |
+| `dxf-patterns.ts` | 349 | 4 | The DXF side of the hatch library: the standard pattern definitions the materials name, and the arithmetic that writes one into a HATCH entity (scale, turn, definition lines). It lives under `src/export/` with the DXF backend, not in… | none |
+| `dxf.ts` | 1400 | 14 | DXF export backend — a pure serializer of the {@link Scene}. Emits a complete ASCII AutoCAD 2000 (`AC1015`) file: LINE/ARC/CIRCLE/TEXT entities plus the `HATCH` entity (introduced after R12, hence the version) so wall poché survives to… | none |
 | `pdf.ts` | 464 | 9 | PDF export backend — a **true vector** serializer of the {@link Scene}. | none |
 
 ## `src/geometry/`
