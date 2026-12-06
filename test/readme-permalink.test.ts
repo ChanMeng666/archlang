@@ -34,11 +34,7 @@ import { compile } from "../src/index.js";
 import { b64urlToBytes, srcFromHash } from "../playground/src/share.js";
 import { planCellProblems, planPictures } from "./helpers/readme-plan-cells.js";
 import { encodePlanHash } from "../src/cli/share-codec.mjs";
-import {
-  PERMALINK,
-  linkableExamples,
-  refreshPermalinks,
-} from "../scripts/readme-permalinks.js";
+import { PERMALINK, linkableExamples, refreshPermalinks } from "../scripts/readme-permalinks.js";
 import { SURFACES } from "../scripts/gen-doors.js";
 
 /** The files `gen:doors` writes, and re-mints the permalinks of: its own list, never retyped. */
@@ -85,21 +81,16 @@ const HAS_DEFLATE_RAW = (() => {
 })();
 
 /** Every `playground.archlang.uk/#z=<hash>` link in `text` (the generator's own pattern), with its line. */
-function permalinks(
-  file: string,
-  text: string,
-): { file: string; line: number; hash: string }[] {
+function permalinks(file: string, text: string): { file: string; line: number; hash: string }[] {
   const found: { file: string; line: number; hash: string }[] = [];
   text.split("\n").forEach((line, i) => {
-    for (const m of line.matchAll(PERMALINK))
-      found.push({ file, line: i + 1, hash: m[1]! });
+    for (const m of line.matchAll(PERMALINK)) found.push({ file, line: i + 1, hash: m[1]! });
   });
   return found;
 }
 
 /** The plan source a `#z=` hash carries: base64url (the playground's own) → raw inflate. */
-const decode = (hash: string): string =>
-  inflateRawSync(Buffer.from(b64urlToBytes(hash))).toString("utf8");
+const decode = (hash: string): string => inflateRawSync(Buffer.from(b64urlToBytes(hash))).toString("utf8");
 
 describe("playground permalinks stay in sync with examples/", () => {
   const links = DOCS.flatMap((f) => permalinks(f, readFileSync(f, "utf8")));
@@ -116,9 +107,7 @@ describe("playground permalinks stay in sync with examples/", () => {
   it("every permalink decodes to an example (top-level or showcase) that still exists, byte-for-byte", () => {
     for (const { file, line, hash } of links) {
       const source = decode(hash).replace(/\r\n/g, "\n");
-      const match = Object.entries(examples).find(
-        ([, content]) => content === source,
-      );
+      const match = Object.entries(examples).find(([, content]) => content === source);
       expect(
         match,
         `${file}:${line} — a permalink no longer matches any examples/*.arch, so the link would open ` +
@@ -149,29 +138,17 @@ describe("playground permalinks stay in sync with examples/", () => {
 
   it("each README plan picture opens the plan it shows", () => {
     const readme = readFileSync("README.md", "utf8");
-    expect(
-      planPictures(readme).length,
-      "the README has plan cells",
-    ).toBeGreaterThan(0);
-    expect(
-      planCellProblems(readme, sourceOf, decode),
-      regenerate("README.md"),
-    ).toEqual([]);
+    expect(planPictures(readme).length, "the README has plan cells").toBeGreaterThan(0);
+    expect(planCellProblems(readme, sourceOf, decode), regenerate("README.md")).toEqual([]);
   });
 
   // Card SR7.1d: the surfaces are generated, so their links are `gen:doors`'s to write. On a tree
   // whose links are current the generator changes no byte (the drift gate holds the files; this holds
   // the function in memory, line endings as checked out, and names the file it would refuse).
-  it.each(GENERATED)(
-    "gen:doors leaves %s's permalinks as they are while the examples have not moved",
-    (file) => {
-      const text = readFileSync(file, "utf8");
-      expect(
-        refreshPermalinks(text, linkableExamples()) === text,
-        `${file}: ${regenerate(file)}`,
-      ).toBe(true);
-    },
-  );
+  it.each(GENERATED)("gen:doors leaves %s's permalinks as they are while the examples have not moved", (file) => {
+    const text = readFileSync(file, "utf8");
+    expect(refreshPermalinks(text, linkableExamples()) === text, `${file}: ${regenerate(file)}`).toBe(true);
+  });
 
   it("gen:doors re-mints exactly the links of a moved example, and the cell guard accepts the result", () => {
     const readme = readFileSync("README.md", "utf8");
@@ -182,20 +159,13 @@ describe("playground permalinks stay in sync with examples/", () => {
     const moved = new Map(examples).set(key, `${examples.get(key)}# moved\n`);
     const hashes = (t: string) => [...t.matchAll(PERMALINK)].map((m) => m[1]!);
     const before = hashes(readme);
-    const old = before.filter(
-      (h) => decode(h).replace(/\r\n/g, "\n") === examples.get(key),
-    );
+    const old = before.filter((h) => decode(h).replace(/\r\n/g, "\n") === examples.get(key));
     // The hero's plan cell and its 3D cell at least (today also the "Try it in 3D" link).
-    expect(
-      old.length,
-      `README links that open ${hero.name}`,
-    ).toBeGreaterThanOrEqual(2);
+    expect(old.length, `README links that open ${hero.name}`).toBeGreaterThanOrEqual(2);
     const out = refreshPermalinks(readme, moved);
     const after = hashes(out);
     // Only hash bytes change, and only those of the hero plan's links, each to the moved source.
-    expect(out.replace(PERMALINK, "#z=")).toBe(
-      readme.replace(PERMALINK, "#z="),
-    );
+    expect(out.replace(PERMALINK, "#z=")).toBe(readme.replace(PERMALINK, "#z="));
     expect(after.length).toBe(before.length);
     after.forEach((h, i) => {
       if (old.includes(before[i]!)) expect(decode(h)).toBe(moved.get(key));
@@ -213,14 +183,10 @@ describe("playground permalinks stay in sync with examples/", () => {
   it("gen:doors refuses a link it cannot tell, a hash two cells claim and a cell opening another current plan", () => {
     const examples = linkableExamples();
     const stray = `https://playground.archlang.uk/#z=${encodePlanHash('plan "Stray" {\n}\n')}`;
-    expect(() => refreshPermalinks(`see ${stray}`, examples)).toThrow(
-      /cannot tell which plan it opens/,
-    );
+    expect(() => refreshPermalinks(`see ${stray}`, examples)).toThrow(/cannot tell which plan it opens/);
     const [a, b] = planPictures(readFileSync("README.md", "utf8"));
     const swapped = `<a href="${b!.href}"><img src="${a!.src}"></a>\n<a href="${b!.href}"><img src="${b!.src}"></a>`;
-    expect(() => refreshPermalinks(swapped, examples)).toThrow(
-      /each link must open the plan it shows/,
-    );
+    expect(() => refreshPermalinks(swapped, examples)).toThrow(/each link must open the plan it shows/);
     // a's picture round b's CURRENT link, and a text link sharing that hash: a wrong link, not a stale
     // one, so it is refused rather than re-minted to a's plan (which would re-point the text link too).
     const wrong = `<a href="${b!.href}"><img src="${a!.src}"></a>\nTry it: ${b!.href}`;
@@ -232,10 +198,7 @@ describe("playground permalinks stay in sync with examples/", () => {
   it("the cell guard sees a swapped link, attributes in another order and Markdown images", () => {
     const pictures = planPictures(readFileSync("README.md", "utf8"));
     const [a, b] = pictures;
-    expect(
-      a !== undefined && b !== undefined && a.name !== b.name,
-      "two cells of different plans",
-    ).toBe(true);
+    expect(a !== undefined && b !== undefined && a.name !== b.name, "two cells of different plans").toBe(true);
     const planted = [
       // b's link round a's picture, `width` before `src`.
       `<a href="${b!.href}"><img width="100%" src="${a!.src}" alt="x" /></a>`,
@@ -260,9 +223,7 @@ describe("playground permalinks stay in sync with examples/", () => {
     const sheet = a!.src.replace(/\.drawing\.svg$/, ".svg");
     const drawing = sheet.replace(/\.svg$/, ".drawing.svg");
     const cells = (href: string) =>
-      [sheet, drawing]
-        .map((src) => `<a href="${href}"><img src="${src}" /></a>`)
-        .join("\n");
+      [sheet, drawing].map((src) => `<a href="${href}"><img src="${src}" /></a>`).join("\n");
     expect(planPictures(cells(a!.href!)).map((p) => [p.name, p.path])).toEqual([
       [a!.name, a!.path],
       [a!.name, a!.path],
@@ -279,17 +240,14 @@ describe("playground permalinks stay in sync with examples/", () => {
   // dependency, so — unlike the pdfkit/resvg gates — it deliberately carries NO CI throw:
   // two of the three matrix legs legitimately lack `deflate-raw`, and failing there would
   // be wrong. Skipping by name is the whole fix. It still runs on Node 22.
-  it.skipIf(!HAS_DEFLATE_RAW)(
-    "the playground's own decoder reads every permalink",
-    async () => {
-      for (const { file, line, hash } of links) {
-        expect(
-          await srcFromHash(`#z=${hash}`),
-          `${file}:${line} — playground/src/share.ts cannot decode this permalink, so the browser that ` +
-            `opens it would show an empty editor. Re-mint it (${regenerate(file)}); both use the one encoder, ` +
-            `whose scheme test/share-codec.test.ts pins against that codec.`,
-        ).toBe(decode(hash));
-      }
-    },
-  );
+  it.skipIf(!HAS_DEFLATE_RAW)("the playground's own decoder reads every permalink", async () => {
+    for (const { file, line, hash } of links) {
+      expect(
+        await srcFromHash(`#z=${hash}`),
+        `${file}:${line} — playground/src/share.ts cannot decode this permalink, so the browser that ` +
+          `opens it would show an empty editor. Re-mint it (${regenerate(file)}); both use the one encoder, ` +
+          `whose scheme test/share-codec.test.ts pins against that codec.`,
+      ).toBe(decode(hash));
+    }
+  });
 });

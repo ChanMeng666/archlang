@@ -13,11 +13,9 @@
  * or the same with `.drawing.svg`, the plan's drawing without its sheet (card SR4c.6). Either way it
  * pictures plan `<name>`, so it must open `<name>`.
  */
-const PLAN_SRC =
-  /^(?:\.\/)?(examples\/(?:showcase\/)?([a-z0-9-]+))(?:\.drawing)?\.svg$/;
+const PLAN_SRC = /^(?:\.\/)?(examples\/(?:showcase\/)?([a-z0-9-]+))(?:\.drawing)?\.svg$/;
 /** The only link a plan picture may sit in: the playground with the plan in its `#z=` hash. */
-export const PLAN_HREF =
-  /^https:\/\/playground\.archlang\.uk\/#z=([A-Za-z0-9_-]+)$/;
+export const PLAN_HREF = /^https:\/\/playground\.archlang\.uk\/#z=([A-Za-z0-9_-]+)$/;
 
 export interface PlanPicture {
   /** The image's `src`, as written. */
@@ -33,9 +31,7 @@ export interface PlanPicture {
 
 /** One attribute of an HTML tag, in either quote style; null when absent. */
 function attr(tag: string, name: string): string | null {
-  const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i").exec(
-    tag,
-  );
+  const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i").exec(tag);
   return m ? (m[1] ?? m[2] ?? "") : null;
 }
 
@@ -50,8 +46,7 @@ export function planPictures(text: string): PlanPicture[] {
     else {
       const src = attr(tag, "src") ?? "";
       const plan = PLAN_SRC.exec(src);
-      if (plan)
-        out.push({ src, name: plan[2]!, path: plan[1]!, href, form: "html" });
+      if (plan) out.push({ src, name: plan[2]!, path: plan[1]!, href, form: "html" });
     }
   }
   for (const m of text.matchAll(/!\[[^\]\n]*\]\(([^)\s]+)[^)\n]*\)/g)) {
@@ -70,13 +65,7 @@ export function planPictures(text: string): PlanPicture[] {
               .trim()
               .split(/\s/)[0] ?? null);
     }
-    out.push({
-      src,
-      name: plan[2]!,
-      path: plan[1]!,
-      href: link,
-      form: "markdown",
-    });
+    out.push({ src, name: plan[2]!, path: plan[1]!, href: link, form: "markdown" });
   }
   return out;
 }
@@ -101,13 +90,10 @@ export function planCellProblems(
     }
     const hash = PLAN_HREF.exec(p.href)?.[1];
     if (!hash) {
-      problems.push(
-        `${at} links ${p.href.slice(0, 60)}, not a playground #z= permalink`,
-      );
+      problems.push(`${at} links ${p.href.slice(0, 60)}, not a playground #z= permalink`);
       continue;
     }
-    if (lf(decode(hash)) !== lf(sourceOf(p.path)))
-      problems.push(`${at} opens another plan than ${p.name}`);
+    if (lf(decode(hash)) !== lf(sourceOf(p.path))) problems.push(`${at} opens another plan than ${p.name}`);
   }
   return problems;
 }

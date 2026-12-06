@@ -9,21 +9,11 @@
 import { PLUGIN_MANIFEST, allPluginSkillFiles } from "./gen-plugin.js";
 import { allOutputs } from "./gen-agent-manifests.js";
 import { SURFACES as DOORS_SURFACES } from "./gen-doors.js";
-import {
-  DRAWING_SVGS,
-  README_SVGS,
-  VIEW_SVGS,
-  drawingSvgPath,
-  svgPath,
-} from "./gen-example-svgs.js";
-import {
-  CATALOG_FIXES_PATH,
-  INTENT_CATALOG_FIXES_PATH,
-} from "./gen-error-codes.js";
+import { DRAWING_SVGS, README_SVGS, VIEW_SVGS, drawingSvgPath, svgPath } from "./gen-example-svgs.js";
+import { CATALOG_FIXES_PATH, INTENT_CATALOG_FIXES_PATH } from "./gen-error-codes.js";
 
 /** Where `npm run gen:generated-artifacts` writes this table for `.claude/hooks/local-gate.mjs`. */
-export const GENERATED_ARTIFACTS_JSON =
-  ".claude/hooks/generated-artifacts.json";
+export const GENERATED_ARTIFACTS_JSON = ".claude/hooks/generated-artifacts.json";
 
 /**
  * Each generator with the exact files it writes (verified against every
@@ -47,14 +37,7 @@ export const GENERATORS: readonly {
       "docs-site/.vitepress/theme/arch-highlight.js",
     ],
   },
-  {
-    script: "gen:errors",
-    artifacts: [
-      "docs/error-codes.md",
-      CATALOG_FIXES_PATH,
-      INTENT_CATALOG_FIXES_PATH,
-    ],
-  },
+  { script: "gen:errors", artifacts: ["docs/error-codes.md", CATALOG_FIXES_PATH, INTENT_CATALOG_FIXES_PATH] },
   { script: "gen:spec", artifacts: ["spec.llm.md"] },
   // `gen:llms` also measures the bundle into `src/context-size.ts`, which the manifest's
   // `context` help states, so `gen:cli` (rendered from that manifest) runs after it.
@@ -71,13 +54,10 @@ export const GENERATORS: readonly {
   // papers document, so it was not dropped.
   // Imported, never retyped: the curated README drawing list lives in the generator, so a
   // name added there is drift-gated here with no second edit (and cannot be forgotten).
+  // The drawing-only README pictures (card SR4c.6) are listed from the generator's own list too.
   {
     script: "gen:example-svgs",
-    artifacts: [
-      ...README_SVGS.map(svgPath),
-      ...DRAWING_SVGS.map(drawingSvgPath),
-      ...VIEW_SVGS.map((v) => v.dest),
-    ],
+    artifacts: [...README_SVGS.map(svgPath), ...DRAWING_SVGS.map(drawingSvgPath), ...VIEW_SVGS.map((v) => v.dest)],
   },
   // The skill copies (both plugin folders) are whole files; the manifest keeps its hand-written
   // fields and gets only `version` and the hosted MCP server rewritten (`pluginManifest()`).
@@ -87,11 +67,7 @@ export const GENERATORS: readonly {
     partial: [PLUGIN_MANIFEST],
   },
   // The per-route `.md` Content-Type rules, derived from the PAGES + SITE_PAGES tables in docs-site/sync-docs.mjs.
-  {
-    script: "gen:docs-headers",
-    artifacts: ["docs-site/public/_headers"],
-    partial: true,
-  },
+  { script: "gen:docs-headers", artifacts: ["docs-site/public/_headers"], partial: true },
   // The topmost-`todo` finder for the /loop driver, derived from the `### ` headings of docs/backlog.md.
   { script: "gen:backlog-index", artifacts: ["docs/backlog-index.md"] },
   // Which tests import each src module and what each test file is for, derived from the imports and the test headers.
@@ -99,17 +75,10 @@ export const GENERATORS: readonly {
   { script: "gen:agent-manifests", artifacts: allOutputs() },
   // The `<arch-plan>` element the docs site serves, built by packages/web-component/scripts/build.ts.
   { script: "gen:arch-plan", artifacts: ["docs-site/public/arch-plan.js"] },
-  {
-    script: "gen:doors",
-    artifacts: DOORS_SURFACES.map((s) => s.file),
-    partial: true,
-  },
+  { script: "gen:doors", artifacts: DOORS_SURFACES.map((s) => s.file), partial: true },
   // The `archlang://capabilities` MCP resource, from the tool registry, the CLI manifest, EXPORT_FORMATS and
   // the fix producers' FIX_PRODUCERS (src/fixable-codes.ts).
-  {
-    script: "gen:mcp-capabilities",
-    artifacts: ["packages/mcp/capabilities.md"],
-  },
+  { script: "gen:mcp-capabilities", artifacts: ["packages/mcp/capabilities.md"] },
   // The public-surface map: every export of `src/index.ts`, its declaring module and in-repo consumers.
   { script: "gen:surface", artifacts: ["docs/agents/public-surface.md"] },
   // The module map: every source module's header summary, budget and importer count, from the tracked tree.

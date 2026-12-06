@@ -30,8 +30,7 @@ import {
 } from "../scripts/gen-example-svgs.js";
 
 /** The README and the overview: the two pages that embed the curated drawings. */
-const pages = (): string =>
-  `${readFileSync("README.md", "utf8")}\n${readFileSync("docs/overview.md", "utf8")}`;
+const pages = (): string => `${readFileSync("README.md", "utf8")}\n${readFileSync("docs/overview.md", "utf8")}`;
 
 /**
  * Every `examples/<name>.svg` or `examples/<name>.drawing.svg` (the drawing-only picture, card
@@ -41,16 +40,13 @@ const pages = (): string =>
 function svgReferences(): { name: string; drawing: boolean }[] {
   const out: { name: string; drawing: boolean }[] = [];
   // A showcase plan's SVG sits beside its source, in examples/showcase/ (card SR4).
-  for (const m of pages().matchAll(
-    /\.\/examples\/(?:showcase\/)?([A-Za-z0-9_-]+)(\.drawing)?\.svg/g,
-  ))
+  for (const m of pages().matchAll(/\.\/examples\/(?:showcase\/)?([A-Za-z0-9_-]+)(\.drawing)?\.svg/g))
     out.push({ name: m[1]!, drawing: m[2] !== undefined });
   return out;
 }
 
 /** The plan names referenced, by their sheet SVG or their drawing-only picture, sorted. */
-const readmeSvgReferences = (): string[] =>
-  [...new Set(svgReferences().map((r) => r.name))].sort();
+const readmeSvgReferences = (): string[] => [...new Set(svgReferences().map((r) => r.name))].sort();
 
 /** The plan names referenced by their drawing-only picture, sorted. */
 const drawingReferences = (): string[] =>
@@ -65,22 +61,14 @@ const drawingReferences = (): string[] =>
 describe("the committed example SVGs are in sync with the compiler", () => {
   for (const name of README_SVGS) {
     it(`${svgPath(name)} has no drift`, () => {
-      const committed = readFileSync(svgPath(name), "utf8").replace(
-        /\r\n/g,
-        "\n",
-      );
+      const committed = readFileSync(svgPath(name), "utf8").replace(/\r\n/g, "\n");
       expect(renderExampleSvg(name, readExampleSource(name))).toBe(committed);
     });
   }
   for (const name of DRAWING_SVGS) {
     it(`${drawingSvgPath(name)} has no drift`, () => {
-      const committed = readFileSync(drawingSvgPath(name), "utf8").replace(
-        /\r\n/g,
-        "\n",
-      );
-      expect(
-        renderExampleSvg(name, readExampleSource(name), undefined, true),
-      ).toBe(committed);
+      const committed = readFileSync(drawingSvgPath(name), "utf8").replace(/\r\n/g, "\n");
+      expect(renderExampleSvg(name, readExampleSource(name), undefined, true)).toBe(committed);
     });
   }
 
@@ -91,22 +79,10 @@ describe("the committed example SVGs are in sync with the compiler", () => {
     for (const name of DRAWING_SVGS) {
       const source = readExampleSource(name);
       const sheet = readFileSync(svgPath(name), "utf8").replace(/\r\n/g, "\n");
-      const drawing = readFileSync(drawingSvgPath(name), "utf8").replace(
-        /\r\n/g,
-        "\n",
-      );
-      expect(
-        compile(source, { noCache: true }).svg,
-        `${svgPath(name)} is arch compile's output`,
-      ).toBe(sheet);
-      expect(
-        compile(source, { noCache: true, drawingOnly: true }).svg,
-        drawingSvgPath(name),
-      ).toBe(drawing);
-      expect(
-        drawing === sheet,
-        `${drawingSvgPath(name)} differs from the sheet`,
-      ).toBe(false);
+      const drawing = readFileSync(drawingSvgPath(name), "utf8").replace(/\r\n/g, "\n");
+      expect(compile(source, { noCache: true }).svg, `${svgPath(name)} is arch compile's output`).toBe(sheet);
+      expect(compile(source, { noCache: true, drawingOnly: true }).svg, drawingSvgPath(name)).toBe(drawing);
+      expect(drawing === sheet, `${drawingSvgPath(name)} differs from the sheet`).toBe(false);
     }
   });
 });
@@ -116,9 +92,7 @@ describe("the curated list and the README agree in both directions", () => {
     const referenced = readmeSvgReferences();
     // A reference with no generator entry is exactly the state this whole gate exists to
     // prevent: a hand-committed drawing that drifts from the compiler with nothing watching.
-    expect(
-      referenced.filter((n) => !(README_SVGS as readonly string[]).includes(n)),
-    ).toEqual([]);
+    expect(referenced.filter((n) => !(README_SVGS as readonly string[]).includes(n))).toEqual([]);
     // Non-vacuity: the README does embed drawings, so the check above has something to say.
     expect(referenced.length).toBeGreaterThan(0);
   });
@@ -135,13 +109,9 @@ describe("the curated list and the README agree in both directions", () => {
   });
 
   it("every reference names the file the generator writes (a showcase plan's is in examples/showcase/)", () => {
-    for (const m of pages().matchAll(
-      /\.\/(examples\/(?:showcase\/)?([A-Za-z0-9_-]+)(\.drawing)?\.svg)/g,
-    )) {
+    for (const m of pages().matchAll(/\.\/(examples\/(?:showcase\/)?([A-Za-z0-9_-]+)(\.drawing)?\.svg)/g)) {
       const want = m[3] === undefined ? svgPath(m[2]!) : drawingSvgPath(m[2]!);
-      expect(m[1], `${m[0]} is not where gen:example-svgs writes ${m[2]}`).toBe(
-        want,
-      );
+      expect(m[1], `${m[0]} is not where gen:example-svgs writes ${m[2]}`).toBe(want);
     }
   });
 

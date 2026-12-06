@@ -103,17 +103,9 @@ export const DRAWING_SVGS = [
  * page assets and not the drawing of an example — `examples/<name>.svg` means "the plan",
  * unqualified, in twenty places.
  */
-export const VIEW_SVGS: ReadonlyArray<{
-  name: string;
-  view: ViewName;
-  dest: string;
-}> = [
+export const VIEW_SVGS: ReadonlyArray<{ name: string; view: ViewName; dest: string }> = [
   { name: "studio", view: "iso", dest: "docs-site/public/view/studio-iso.svg" },
-  {
-    name: "two-storey",
-    view: "axon",
-    dest: "docs-site/public/view/two-storey-axon.svg",
-  },
+  { name: "two-storey", view: "axon", dest: "docs-site/public/view/two-storey-axon.svg" },
 ];
 
 /**
@@ -122,9 +114,7 @@ export const VIEW_SVGS: ReadonlyArray<{
  * `showcaseNames` refuses a clash), so the name alone decides.
  */
 function exampleDir(name: string): string {
-  return existsSync(resolve(ROOT, "examples", "showcase", `${name}.arch`))
-    ? "examples/showcase"
-    : "examples";
+  return existsSync(resolve(ROOT, "examples", "showcase", `${name}.arch`)) ? "examples/showcase" : "examples";
 }
 
 /** Repo-relative path of the generated SVG for an example name, beside its source. */
@@ -154,12 +144,7 @@ export function archPath(name: string): string {
  * @throws if the plan raises any error diagnostic — a broken example must never be
  * silently committed as a red error card.
  */
-export function renderExampleSvg(
-  name: string,
-  source: string,
-  view?: ViewName,
-  drawingOnly = false,
-): string {
+export function renderExampleSvg(name: string, source: string, view?: ViewName, drawingOnly = false): string {
   const result = compile(source, {
     noCache: true,
     ...(view ? { view } : {}),
@@ -181,19 +166,13 @@ export function renderExampleSvg(
 
 /** Read an example's source from disk, normalised to LF so Windows checkouts agree. */
 export function readExampleSource(name: string): string {
-  return readFileSync(resolve(ROOT, archPath(name)), "utf8").replace(
-    /\r\n/g,
-    "\n",
-  );
+  return readFileSync(resolve(ROOT, archPath(name)), "utf8").replace(/\r\n/g, "\n");
 }
 
 /** Write every curated SVG — the README plans, their drawing-only pictures, then the docs page's two views (CLI entry). */
 function main(): void {
   for (const name of README_SVGS) {
-    writeFileSync(
-      resolve(ROOT, svgPath(name)),
-      renderExampleSvg(name, readExampleSource(name)),
-    );
+    writeFileSync(resolve(ROOT, svgPath(name)), renderExampleSvg(name, readExampleSource(name)));
   }
   for (const name of DRAWING_SVGS) {
     writeFileSync(
@@ -202,10 +181,7 @@ function main(): void {
     );
   }
   for (const v of VIEW_SVGS) {
-    writeFileSync(
-      resolve(ROOT, v.dest),
-      renderExampleSvg(v.name, readExampleSource(v.name), v.view),
-    );
+    writeFileSync(resolve(ROOT, v.dest), renderExampleSvg(v.name, readExampleSource(v.name), v.view));
   }
   process.stdout.write(
     `✓ generated ${README_SVGS.length} example SVGs in examples/ + ${DRAWING_SVGS.length} drawing-only + ${VIEW_SVGS.length} axonometric renders\n`,
@@ -213,8 +189,4 @@ function main(): void {
 }
 
 // Run only when invoked directly (not when imported by the drift test / check-drift).
-if (
-  process.argv[1] &&
-  fileURLToPath(import.meta.url) === resolve(process.argv[1])
-)
-  main();
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
