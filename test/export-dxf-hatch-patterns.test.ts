@@ -228,7 +228,8 @@ function mismatch(h: WrittenHatch, f: Fill, frame?: { at: Point; turn: CadTurn }
   if (segmentsAt(h, f, k, frame) > MAX_HATCH_SEGMENTS) {
     return `${Math.round(segmentsAt(h, f, k, frame))} short lines at ${k} × the SVG's repeat, past ${MAX_HATCH_SEGMENTS}`;
   }
-  if (k > 1 && segmentsAt(h, f, k - 1, frame) <= MAX_HATCH_SEGMENTS) return `${k} × the SVG's repeat, ${k - 1} would do`;
+  if (k > 1 && segmentsAt(h, f, k - 1, frame) <= MAX_HATCH_SEGMENTS)
+    return `${k} × the SVG's repeat, ${k - 1} would do`;
   return sameHatch(h, times(f, k), frame);
 }
 
@@ -530,7 +531,14 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
   });
 
   it("counts the short lines a hatch draws: its families across the boundary, the dashes along each", () => {
-    const square = [[{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 1000 }, { x: 0, y: 1000 }]];
+    const square = [
+      [
+        { x: 0, y: 0 },
+        { x: 1000, y: 0 },
+        { x: 1000, y: 1000 },
+        { x: 0, y: 1000 },
+      ],
+    ];
     // ANSI31 at scale 1: one continuous 45° family 3.175 mm apart, across the square's diagonal.
     const poche = dxfPatternLines("poche", 1, 0);
     expect(hatchSegments(poche, square)).toBeCloseTo((1000 * Math.SQRT2) / 3.175, 9);
@@ -564,22 +572,12 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
     expect(writtenSpacing(stone)).toBeCloseTo(f.spacing * k, 3);
     // The writer's own HATCH, rescaled by `by`: its scale (41) and every length of its lines.
     const rescaled = (by: number): string => {
-      const at = dxf.indexOf("
-2
-AR-RSHKE
-");
-      const end = dxf.indexOf("
-0
-", at);
-      const body = dxf
-        .slice(at, end)
-        .replace(/
-(41|43|44|45|46|49)
-([^
-]+)/g, (_m, c: string, v: string) => `
-${c}
-${fmt4(Number(v) * by)}`);
-      return dxf.slice(0, at) + body + dxf.slice(end);
+      const lines = dxf.split("\n");
+      const at = lines.findIndex((v, i) => v === "AR-RSHKE" && lines[i - 1] === "2");
+      for (let i = at + 1; i + 1 < lines.length && lines[i] !== "0"; i += 2) {
+        if (["41", "43", "44", "45", "46", "49"].includes(lines[i]!)) lines[i + 1] = fmt4(Number(lines[i + 1]) * by);
+      }
+      return lines.join("\n");
     };
     for (const [name, text] of [
       ["the SVG's repeat, past the bound", rescaled(1 / k)],

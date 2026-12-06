@@ -293,7 +293,12 @@ function main(): number {
       if (!dxf) writeFileSync(file, toDxf(scene));
       const svgFile = join(report, `${slug}.svg`);
       writeFileSync(svgFile, svg);
-      const page = { name, slug, dxf: file, svg: svgFile, ...drawnAt(facts, scene),
+      const page = {
+        name,
+        slug,
+        dxf: file,
+        svg: svgFile,
+        ...drawnAt(facts, scene),
         model_range: MODEL_RANGE_MM,
         max_hatch_segments: MAX_HATCH_SEGMENTS,
       };

@@ -312,7 +312,8 @@ export function hatchDensityStep(
   turn: number,
   loops: readonly (readonly Point[])[],
 ): number {
-  const fits = (k: number): boolean => hatchSegments(dxfPatternLines(material, scale * k, turn), loops) <= MAX_HATCH_SEGMENTS;
+  const fits = (k: number): boolean =>
+    hatchSegments(dxfPatternLines(material, scale * k, turn), loops) <= MAX_HATCH_SEGMENTS;
   if (fits(1)) return 1;
   let hi = 2;
   while (!fits(hi)) hi *= 2;
