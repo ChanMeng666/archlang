@@ -15,11 +15,11 @@
  * non-vacuous on the build without the rule: the three ADRs fail both metrics.
  *
  * One navigation per page: it loads at 390, is measured, then the viewport widens to 1440 and it
- * is measured again. It must first answer 200 and not be the site's 404 page (`published` below):
- * a missing page is laid out fine, so a lost route would otherwise pass. Nothing is measured
- * before the page has settled (`settle` below): Vue has hydrated, every live `arch` widget near
- * the viewport has mounted, and the web fonts are in, so a late layout change cannot race the
- * measurement.
+ * is measured again. It must first answer 200 and not be the site's 404 page
+ * (`openUnpublished` below): a missing page is laid out fine, so a lost route would otherwise
+ * pass. Nothing is measured before the page has settled (`settle` below): Vue has hydrated, every
+ * live `arch` widget near the viewport has mounted, and the web fonts are in, so a late layout
+ * change cannot race the measurement.
  *
  * Each test gets a fresh page, but every page of one worker opens in the same browser context, so
  * the site's hashed (immutable) assets load once per worker rather than once per page: a cold
@@ -97,10 +97,11 @@ const HYDRATE_MARGIN_PX = (() => {
  * a closed `<details>`) is not waited for: its hydration observer never sees it intersect, so it
  * stays a fallback until a reader opens it, and waiting on it ran to the test's timeout. It takes
  * no room, so it cannot move what is measured. Every rendered fallback in reach is waited for as
- * before. The wait is bounded at a third of the test's budget (the test makes three waits: the
- * navigation and two settles), and a page that does not settle in it fails showing what it still
- * waits for (`hydrated: false`, or each widget in reach that never mounted), rather than as a bare
- * test timeout.
+ * before. Each settle is bounded at a third of the test's budget, so the test's two settles leave
+ * at least a third for the navigation (`page.goto` has no bound of its own: no `navigationTimeout`
+ * is set, so it runs under the test's timeout). A page that does not settle in its bound fails
+ * showing what it still waits for (`hydrated: false`, or each widget in reach that never
+ * mounted), rather than as a bare test timeout.
  */
 async function settle(page: Page): Promise<void> {
   const unsettled = (margin: number) => {
@@ -126,15 +127,18 @@ async function settle(page: Page): Promise<void> {
 const NOT_FOUND = ".NotFound";
 
 /**
- * Open `route` and settle it, failing unless it is a published page: the server answers 200 (a
- * missing route answers `vitepress preview`'s 404, whose page is laid out fine and would pass
- * every measurement) and the client did not render the 404 page in its place.
+ * Open `route` and settle it; return why it is NOT a published page, empty when it is: the server
+ * did not answer 200 (a missing route answers `vitepress preview`'s 404, whose page is laid out
+ * fine and would pass every measurement), or the client rendered the 404 page in its place. The
+ * sweep requires the list empty; the case after it runs this same function on a missing route
+ * and requires both reasons, so dropping either check fails that case.
  */
-async function published(page: Page, route: string): Promise<void> {
+async function openUnpublished(page: Page, route: string): Promise<string[]> {
   const res = await page.goto(route);
-  expect(res?.status(), `${route} answered ${res?.status()}, not 200`).toBe(200);
+  const why = res?.status() === 200 ? [] : [`answered ${res?.status()}, not 200`];
   await settle(page);
-  await expect(page.locator(NOT_FOUND), `${route} rendered the site's 404 page`).toHaveCount(0);
+  if ((await page.locator(NOT_FOUND).count()) > 0) why.push("rendered the site's 404 page");
+  return why;
 }
 
 /** Page overflow, and every code block whose content overruns its box without scrolling. */
@@ -161,17 +165,17 @@ test("the sweep covers every page the site publishes", () => {
 });
 
 test("a route the site does not publish trips both of the sweep's page checks", async ({ page }) => {
-  const res = await page.goto("/no-sideways-not-a-page");
-  expect(res?.status(), "the status check reads a missing page as 200").toBe(404);
-  await settle(page);
-  await expect(page.locator(NOT_FOUND), `${NOT_FOUND} no longer marks the 404 page`).toHaveCount(1);
+  expect(
+    await openUnpublished(page, "/no-sideways-not-a-page"),
+    `a check in openUnpublished no longer fires on a missing page (or ${NOT_FOUND} no longer marks the 404 page)`,
+  ).toEqual(["answered 404, not 200", "rendered the site's 404 page"]);
 });
 
 for (const { route, source } of DOC_PAGES) {
   test(`${route}: no sideways scroll at 390px, code scrolls in its column at 1440px`, async ({ page }) => {
     if (liveWidgets(source) >= HEAVY_WIDGETS) test.setTimeout(HEAVY_TIMEOUT_MS);
     await page.setViewportSize({ width: 390, height: 844 });
-    await published(page, route);
+    expect(await openUnpublished(page, route), `${route} is not a published page`).toEqual([]);
     const phone = await page.evaluate(sideways);
     expect(phone.over, `${route} is ${phone.over}px wider than a 390px phone`).toBeLessThanOrEqual(0);
     expect(phone.escaped, `${route} at 390px`).toEqual([]);
