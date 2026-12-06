@@ -68,6 +68,22 @@ const ELL = `plan "L" {
   room id=d at (4000,1500) size 4000x1500 label "D" uses bedroom
 }`;
 
+/** Two rooms over two, walled from the rooms; the living room and the kitchen open into each other
+ *  over the whole of their 9 m boundary, the longest 100 wall, which meets the south facade. */
+const OPEN = `plan "O" {
+  units mm
+  paper A3 landscape
+  scale 1:100
+  dims auto walls
+  room id=s at (0,0) size 7000x3200 label "Study" uses office
+  room id=h at (7000,0) size 7400x3200 label "Hall" uses hall
+  room id=l at (0,3200) size 6000x9000 label "Living" uses living
+  room id=k at (6000,3200) size 8400x9000 label "Kitchen" uses kitchen
+  walls from rooms exterior 300 partition 100 {
+    open between l and k
+  }
+}`;
+
 describe("`dims auto walls`: a walls chain on each facade", () => {
   it("ticks both faces of every wall that meets the facade, and only those", () => {
     const c = chains(scene(BAR), { minX: -150, minY: -150, maxX: 9150, maxY: 6150 });
@@ -108,6 +124,30 @@ describe("`dims auto walls`: a walls chain on each facade", () => {
   it("draws no chain where no wall meets a facade (rooms with no walls)", () => {
     const s = scene(`plan "R" {\n  units mm\n  dims auto walls\n  room id=r at (0,0) size 4000x3000 label "R"\n}`);
     expect(s.nodes.filter((n) => n.layer === "dims")).toEqual([]);
+  });
+
+  it("draws nothing for a boundary `open between` removes whole: no chain tick, no thickness figure on it", () => {
+    // The living/kitchen boundary is the longest 100 wall (9000) and meets the south facade, but
+    // the clause voids its whole clear span: the drawing shows no wall there.
+    const c = chains(scene(OPEN), { minX: -150, minY: -150, maxX: 14550, maxY: 12350 });
+    expect(c.bottom).toEqual(["300", "14100", "300"]);
+    // A `width` leaves wall standing on the run, so that boundary still meets the facade.
+    const part = chains(scene(OPEN.replace("open between l and k", "open between l and k width 2000")), {
+      minX: -150,
+      minY: -150,
+      maxX: 14550,
+      maxY: 12350,
+    });
+    expect(part.bottom).toEqual(["300", "5800", "100", "8200", "300"]);
+    // Under `all` the 100 figure is lettered on the longest DRAWN 100 wall, the hall/kitchen
+    // boundary along y 3200, not across the removed one at x 6000.
+    const src = OPEN.replace("dims auto walls", "dims auto all");
+    const ir = resolve(parse(src).plan!).ir;
+    const figures = autoDimensions(ir, scene(src).sizes, BUILTIN_RUNTIME.registry).filter((dm) => dm.offset === 0);
+    const hundred = figures.find((dm) => dm.text === "100")!;
+    expect(hundred.from.x).toBe(hundred.to.x);
+    expect(hundred.from.x).not.toBe(6000);
+    expect([hundred.from.y, hundred.to.y].sort((a, b) => a - b)).toEqual([3150, 3250]);
   });
 
   it("is drawing only: describe() and lint() read the plan the same with or without it", () => {

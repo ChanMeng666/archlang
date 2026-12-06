@@ -35,6 +35,7 @@ import type { Point } from "./ast.js";
 import { facetsOf } from "./elements/facets.js";
 import { floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
+import { openBoundaryIds } from "./opening-junctions.js";
 import type { FacadeOpening, Side, SideGeom } from "./facade.js";
 import {
   SIDES,
@@ -471,9 +472,21 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
 }
 
 /**
+ * The walls `dims auto` dimensions: every wall of the storey except an `open between` boundary
+ * voided over its whole clear span ({@link openBoundaryIds}). Such a boundary is a wall only in
+ * the data: the drawing shows no wall there, so no walls-chain tick and no thickness figure may
+ * stand on it. A plan with none gets `ir.walls` itself back, so its layout is unchanged.
+ */
+function dimensionedWalls(ir: ResolvedPlan): ResolvedPlan["walls"] {
+  const open = openBoundaryIds(ir.walls);
+  return open.size === 0 ? ir.walls : ir.walls.filter((w) => !open.has(w.id));
+}
+
+/**
  * `dims auto walls` — one WALLS chain on each of the four facades, in the innermost slot: the
  * two outer corners and both faces of every wall that meets that facade
- * ({@link wallChainTicks}), so it reads each wall's thickness and the clear run between two
+ * ({@link wallChainTicks}; never a boundary {@link dimensionedWalls} leaves out), so it reads each
+ * wall's thickness and the clear run between two
  * walls along that face of the building. Like every chain it measures and stands off the
  * building alone (card SR7.1). A facade no wall meets carries none. The thickness figures
  * {@link synthWallDims} letters follow, as before, one per distinct thickness; a facade that
@@ -486,9 +499,10 @@ function synthWallChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Se
   const ext = measureExtent(ir);
   if (!ext) return sides;
   const geoms = sideGeoms(ir, ext);
+  const walls = dimensionedWalls(ir);
   for (const side of SIDES) {
     const g = geoms[side];
-    const ticks = wallChainTicks(ir.walls, g);
+    const ticks = wallChainTicks(walls, g);
     if (!ticks) continue;
     const before = dims.length;
     emitChain(g, ticks, chainOffset(sizes, 0), sizes.dimFont, dims);
@@ -796,7 +810,8 @@ function widestFreeRun(lo: number, hi: number, blocked: readonly { lo: number; h
 
 /** One thickness call-out per distinct wall thickness (deduped so eight identical
  *  partitions show "100" once, not eight times). For each thickness, the longest
- *  axis-aligned segment carrying it is the representative — most room for a clean
+ *  axis-aligned segment carrying it, on a wall the drawing shows ({@link dimensionedWalls}),
+ *  is the representative — most room for a clean
  *  annotation, chosen deterministically (max length, then source order). The dim
  *  runs face-to-face across the wall with the measured thickness as its text; its zero
  *  offset keeps it on the wall, and because the number is far wider than the wall the
@@ -820,7 +835,7 @@ function synthWallDims(
   chained: ReadonlySet<Side>,
 ): void {
   const repByThickness = new Map<number, ThicknessRun>();
-  for (const w of ir.walls) {
+  for (const w of dimensionedWalls(ir)) {
     for (const s of segmentsOfWall(w)) {
       if (s.arc) continue; // a curve's thickness call-out would sit on its chord, not on it
       const d = sub(s.b, s.a);
@@ -1117,7 +1132,7 @@ function extentOfRing(ring: readonly Point[]): Box {
  */
 function nextLongestRun(ir: ResolvedPlan, rep: WallSegment): ThicknessRun | undefined {
   let best: ThicknessRun | undefined;
-  for (const w of ir.walls) {
+  for (const w of dimensionedWalls(ir)) {
     for (const s of segmentsOfWall(w)) {
       if (s.arc || s.thickness !== rep.thickness) continue;
       if (s.wallId === rep.wallId && s.index === rep.index) continue;

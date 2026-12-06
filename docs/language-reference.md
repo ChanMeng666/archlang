@@ -2475,6 +2475,11 @@ outside the building, read across the wall from outside; where that facade carri
 a chain, the band outside is the chain's, and the number goes on the side with
 floor.
 
+A boundary that `open between` opens over its whole clear span is a wall only in
+the data: the drawing shows none there, so it is on no walls chain and never
+carries a thickness call-out. One opened by a `width` keeps wall on the run, and
+is dimensioned like any other.
+
 A facade is read from its **outline**, not from one wall line. On a stepped facade,
 openings on every leg that is outermost at the opening's position join the same
 chain, and the chains are offset from the outermost face. Some openings no chain can
