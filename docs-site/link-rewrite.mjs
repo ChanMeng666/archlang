@@ -4,7 +4,8 @@
 // (or only works through a 301) once the file is copied into the site. Pure: no I/O; the repo
 // is reached through the injected `kindOf`, and the mapping is DERIVED from the tables passed
 // in (never retyped here), so a new page or root copy needs no edit in this file. A same-page
-// `#fragment` that names no heading of its page throws, so `docs:build` fails on it.
+// `#fragment` that names no ATX heading of its page (`headingIds`) throws, so `docs:build` fails
+// on it, even where GitHub has a target for it (`rewriteLinks` says which).
 import { posix } from "node:path";
 
 const GITHUB = "https://github.com/ChanMeng666/archlang";
@@ -51,9 +52,16 @@ function stripTags(s) {
 /** Prose outside code spans: links reduced to their text, inline tags dropped. */
 const proseOf = (s) => stripTags(s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1"));
 
-/** CommonMark's Unicode whitespace and punctuation (P or S); the line's ends count as whitespace. */
+/** CommonMark's Unicode whitespace; the line's ends count as whitespace. */
 const isSpace = (c) => c === undefined || /\s/u.test(c);
-const isPunct = (c) => c !== undefined && /[\p{P}\p{S}]/u.test(c);
+/**
+ * Punctuation for the flanking rules, as each parser reads it. markdown-it 14 (VitePress) takes
+ * Unicode P or S; cmark-gfm (GitHub) takes ASCII punctuation or Unicode P only, so beside a symbol
+ * such as `×`, `€` or `©` an `_` is intraword on GitHub (`×_b_` stays text) and in VitePress it
+ * can be emphasis (`×<em>b</em>`).
+ */
+const isPunctMd = (c) => c !== undefined && /[\p{P}\p{S}]/u.test(c);
+const isPunctGh = (c) => c !== undefined && (/[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.test(c) || /\p{P}/u.test(c));
 
 /**
  * A heading's pieces (`{ code, text }`, code spans verbatim) as one string, with the emphasis
@@ -63,10 +71,14 @@ const isPunct = (c) => c !== undefined && /[\p{P}\p{S}]/u.test(c);
  * and goes: GitHub's anchor is read off the rendered text (`archlang-md-alias-markdown` for
  * `` `archlang md` _(alias: `markdown`)_ ``), and so is VitePress's id. Delimiter runs are matched by
  * the spec's "process emphasis" procedure (nearest opener, two at a time when both runs have two,
- * the rule of three); a code span counts as its backtick for flanking, and an escaped `\_` is text.
+ * the rule of three); a code span counts as its backtick for flanking. An `_` or `*` after an odd
+ * run of backslashes is escaped text (`\_x_`), after an even run a delimiter (`\\_x_` is emphasis:
+ * the backslash is the escaped character). `isPunct` is the parser's punctuation class
+ * (`isPunctGh` or `isPunctMd`), the one place GitHub and VitePress read a heading differently here.
  * @param {Array<{ code: boolean, text: string }>} pieces
+ * @param {(c: string | undefined) => boolean} isPunct
  */
-function dropEmphasis(pieces) {
+function dropEmphasis(pieces, isPunct) {
   /** @type {Array<{ c: string, code: boolean, keep: boolean, text?: string }>} */
   const cells = [];
   for (const p of pieces) {
@@ -76,7 +88,9 @@ function dropEmphasis(pieces) {
   const delims = [];
   for (let i = 0; i < cells.length; ) {
     const { c, code } = cells[i];
-    if (code || (c !== "_" && c !== "*") || (i > 0 && !cells[i - 1].code && cells[i - 1].c === "\\")) {
+    let slashes = 0;
+    while (slashes < i && !cells[i - 1 - slashes].code && cells[i - 1 - slashes].c === "\\") slashes++;
+    if (code || (c !== "_" && c !== "*") || slashes % 2 === 1) {
       i++;
       continue;
     }
@@ -139,9 +153,12 @@ function dropEmphasis(pieces) {
  * `text` and `code_inline` tokens): a code span keeps its content verbatim (`<arch-plan>` stays,
  * so it slugs to `arch-plan`), with one surrounding space stripped as CommonMark does; outside code
  * spans links keep their text and inline tags and emphasis delimiters are dropped (`dropEmphasis`).
- * A backtick run with no closing run of the same length is literal text.
+ * A backtick run with no closing run of the same length is literal text. `isPunct` picks whose
+ * emphasis rule applies: GitHub's for the anchor, markdown-it's for the VitePress id.
+ * @param {string} h
+ * @param {(c: string | undefined) => boolean} isPunct
  */
-function headingText(h) {
+function headingText(h, isPunct) {
   const pieces = [];
   let i = 0;
   let prose = "";
@@ -179,7 +196,7 @@ function headingText(h) {
     i = close + run.length;
   }
   pieces.push({ code: false, text: proseOf(prose) });
-  return dropEmphasis(pieces);
+  return dropEmphasis(pieces, isPunct);
 }
 
 /** GitHub's anchor for a heading text (what the canonical docs' fragments are written in). */
@@ -280,12 +297,12 @@ export function headingIds(markdown, slug = slugify) {
     if (!h) continue;
     const attrs = /[ \t]*\{([^{}]*)\}$/.exec(h[1]);
     const custom = attrs ? /(?:^|\s)#([^\s#.{}]+)/.exec(attrs[1])?.[1] : undefined;
-    const gh = uniq(seenGh, githubSlug(headingText(h[1])));
+    const gh = uniq(seenGh, githubSlug(headingText(h[1], isPunctGh)));
     let vp;
     if (custom !== undefined) {
       vp = custom;
       seenVp.add(custom);
-    } else vp = uniq(seenVp, slug(headingText(attrs ? h[1].slice(0, attrs.index) : h[1])));
+    } else vp = uniq(seenVp, slug(headingText(attrs ? h[1].slice(0, attrs.index) : h[1], isPunctMd)));
     out.push({ vp, gh });
   }
   return out;
@@ -295,7 +312,7 @@ export function headingIds(markdown, slug = slugify) {
  * A `#fragment` written for GitHub, re-spelled as the VitePress heading id of the same heading in
  * `heads` (the target page's `headingIds`). A fragment that is already a VitePress id stays; one that
  * matches no heading falls back to VitePress's slug of the fragment text, or, with `missing` given,
- * calls it (a same-page link must name a heading of its own page, so the build stops there).
+ * calls it (a same-page link must name an ATX heading of its own page, so the build stops there).
  *
  * The fragment is read as a GitHub anchor before a VitePress id, on a link to this page and to
  * another alike: the canonical files are written to be read on GitHub, where a fragment is a GitHub
@@ -368,13 +385,20 @@ export function rewriteLinks(markdown, srcPath, ctx) {
     // A same-page `#fragment` is written in GitHub's spelling, so the canonical file works where
     // GitHub renders it (`#e_acc_placement` on error-codes.md); the site copy carries the page's own
     // VitePress id (`#e-acc-placement`), exactly as a link to another page does. One that names no
-    // heading of the page is dead on GitHub and on the site alike, so the build stops on it. The
-    // page's headings come from `sourceOf`, else from the text being rewritten.
+    // ATX heading of the page (`headingIds`) stops the build. Mostly that is a link dead on GitHub
+    // and on the site alike, but not always: only a line-start `#` heading outside fenced code and
+    // HTML comment blocks counts, so a target GitHub has (an `<a id>`, a setext heading, a heading
+    // in a blockquote or list item, `#top`) stops it too, and so does a link inside an HTML comment
+    // or indented code, which this line scan does not skip. The page's headings come from
+    // `sourceOf`, else from the text being rewritten.
     if (url.startsWith("#")) {
       const heads = headsOf(srcPath) ?? headingIds(markdown);
       const out = siteFrag(url, heads, (raw) => {
         throw new Error(
-          `link-rewrite: ${srcPath} links #${raw} on the same page, but no heading there has that GitHub anchor or VitePress id`,
+          `link-rewrite: ${srcPath} links #${raw} on the same page, but no ATX heading there has that GitHub anchor or VitePress id. ` +
+            "Only a line-start `#` heading outside fenced code and HTML comment blocks counts (not an <a id>, " +
+            "a setext heading, a heading in a blockquote or list item, or #top), and a link inside an HTML " +
+            "comment or indented code is checked too.",
         );
       });
       return (angled ? `<${out}>` : out) + (m[2] ?? "");
