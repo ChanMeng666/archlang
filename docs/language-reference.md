@@ -4502,8 +4502,11 @@ is a rotated `DIMENSION` that measures along its own line, with an anonymous `*D
 drawing drew. Its `R`, `φ` or `text` is an override, and so is a figure that is not a whole number of
 millimetres; any other figure is the reader's own measure. A cased `opening` and an uncatalogued
 `furniture` word stay plain entities. Exploding the file gives the same entities as a flat export, and
-the check is [ezdxf](https://ezdxf.mozman.at/), an independent reader, run in CI. The file has no
-handles or OBJECTS section, which a stricter reader may ask for: test it in the CAD program you use.
+the check is [ezdxf](https://ezdxf.mozman.at/), an independent reader, run in CI. The file is a
+complete AutoCAD 2000 one: every object has a handle and an owner, and the file holds the tables, the
+two reserved blocks and the OBJECTS section the format requires. A hatch that is not solid names its
+predefined pattern (`ANSI31`, `AR-B816`, …) without the pattern's definition lines, and a reader that
+does not know the pattern by name drops that hatch: test it in the CAD program you use.
 
 The **TXT** backend draws the plan as an ASCII/Unicode grid — no image, no binary, no
 dependency. It exists so a text-only agent (or a terminal) can *see* the layout at a
