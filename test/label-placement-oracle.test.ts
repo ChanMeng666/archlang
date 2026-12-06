@@ -650,17 +650,15 @@ describe("relocateLabels: the indexed pass against the full scan", () => {
   }, 300_000);
 
   it("balconies under `dims auto` chains: the chain gaps are searched, every node the same (card SR7.74b)", () => {
-    // A 1200-deep balcony across the north chains, and the agent-UX plan's 1400-deep one across
-    // three east chains, narrower than its label (it crosses a chain wherever it stands, so the
-    // gaps are searched too).
-    const balcony = (at: string, size: string): string =>
-      plan(
-        `  dims auto all\n  room id=a at (0,0) size 6000x4000 label "Living"\n  walls from rooms exterior 200 partition 100\n` +
-          `  door id=d on a.bottom at 1000 from start width 900\n  window on a.top at 1200 from start width 1200\n` +
-          `  window on a.top at 3000 from start width 1200\n  outdoor id=b balcony at ${at} size ${size} label "Balcony"`,
-      );
-    compile(balcony("(400,-1200)", "4800x1200"), { noCache: true });
-    compile(readFileSync(join(ROOT, "test/finish-fixtures/agent-ux-prefinish.arch"), "utf8"), { noCache: true });
+    // Two first-contact apartments whose balcony's label no lattice place clears, so the gaps
+    // between the chains yield places (two and six), and the agent-UX plan, whose chains stand
+    // closer than its balcony's label is wide: its gaps are searched and yield none.
+    for (const f of [
+      "test/plans/plan-soundness/audits/first-contact-plans/1-apartment.arch",
+      "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/1-apartment.arch",
+      "test/finish-fixtures/agent-ux-prefinish.arch",
+    ])
+      compile(readFileSync(join(ROOT, f), "utf8"), { noCache: true });
     const r = replay("balconies");
     expect(r.searched).toBeGreaterThan(1);
     expect(r.chainPlaces).toBeGreaterThan(0);
