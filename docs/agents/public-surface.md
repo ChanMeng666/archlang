@@ -20,7 +20,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 670 exports (233 values, 437 types), 428 flagged (77 values).
+Totals: 670 exports (233 values, 437 types), 427 flagged (76 values).
 
 ## `src/algebra/d4.ts`
 
@@ -1016,7 +1016,7 @@ Totals: 670 exports (233 values, 437 types), 428 flagged (77 values).
 | `PAPER_MM` | value | none |
 | `PaperSpec` | type | none |
 | `ResolvedSheet` | type | none |
-| `SHEET_MM` | value | none |
+| `SHEET_MM` | value | `scripts` |
 | `SheetFitInput` | type | none |
 | `chooseScaleDenominator` | value | none |
 | `fitsOnSheet` | value | none |
