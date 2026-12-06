@@ -16,7 +16,7 @@ import type { CadPart, SceneNode } from "../scene.js";
 import type { RDoor, RRoom } from "../ir.js";
 import type { Value } from "../expr.js";
 import type { DoorSwing, WallSegment } from "../geometry.js";
-import { cadTurnOf, weightWidth } from "../scene.js";
+import { cadTurnOf, doorLeafPen, weightWidth } from "../scene.js";
 import {
   add,
   doorLeaves,
@@ -351,7 +351,7 @@ function drawDoor(dr: RDoor, ctx: RenderCtx, curved: boolean): SceneNode[] {
   for (const swing of curved ? doorLeaves(dr) : tangentDoorLeaves(dr)) {
     // The open leaf is a SLAB (see `leafSlab`), filled with the page colour so the floor
     // tint does not read through it, and stroked at the leaf pen.
-    const leafPen = sizes.thin * 1.3;
+    const leafPen = doorLeafPen(sizes);
     nodes.push({
       layer: "doors",
       prim: { t: "polygon", pts: leafSlab(swing, leafSlabThickness(swing.radius, leafPen)) },

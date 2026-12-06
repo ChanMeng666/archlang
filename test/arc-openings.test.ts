@@ -62,14 +62,17 @@ const API: ArcOpeningsLawApi = {
 };
 
 // Digest first: a row keyed by a path is the shape the secret scanner reads as a credential.
+// Re-taken by card RM4.3: `arcOpeningsLawDigest` hashes `toDxf()`, and every DXF `LAYER` record now
+// carries its lineweight (group 370). With that one pair removed the four old pins reproduce
+// (2fddce09…, 62951efa…, 76a967c9…, 3aa65a73…); SVG, describe(), lint(), diagnostics and scene are unchanged.
 const PINS: ReadonlyArray<readonly [string, string]> = [
-  ["2fddce09f68aca8ac04d8e97f73375dc2c4a8c17b9331e185e63128e007700ab", "inline:every-window-kind-straight"],
-  ["62951efadb983934a2dcca18390aa119c56977ed604e89e34cb7bb6aafa487d0", "inline:oblique-wall"],
-  ["76a967c9f265f11aea7dabd0a4cdcc06e5d4e4e3688ed024f9728eadea6779d9", "inline:corner-window"],
+  ["ee1cd82baaa2158df5e845ffe012e7c70f5ae2ad5e3e5812f1efcabcd6df2ac0", "inline:every-window-kind-straight"],
+  ["b82abf6b9b64cfb922afc5ffd9a420704c6d4e1191d7f9a4631773f033bb1b5e", "inline:oblique-wall"],
+  ["57bcd7103c4f094b843697051c93fad68d0c0c92e94e1ebd0582098430708ce6", "inline:corner-window"],
   // Re-taken by card ARC3 (#1020): this plan's living room is a rectangle on the chord of the shell's
   // `arc … radius 1900 cw`, so the 1.13 m² bay is standable floor in no room and `lint()` now carries one
   // W_FLOOR_UNASSIGNED for it. Its SVG, describe(), diagnostics and scene are unchanged; was 3129dce9….
-  ["3aa65a73fbc0d6a50c0130c52910b337ee4b606cf10c84e9792728745723005b", "inline:straight-runs-of-a-curved-wall"],
+  ["9f0b51f173a8e6f2fa864c884c96fa6d81c4cf8a206c33c16584490af0ad434c", "inline:straight-runs-of-a-curved-wall"],
 ];
 
 type Hosted = RDoor | RWindow | ROpening;
