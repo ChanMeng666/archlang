@@ -11,7 +11,7 @@
 /** A picture of a plan: `./examples/<name>.svg` or `./examples/showcase/<name>.svg` (the `./` optional). */
 const PLAN_SRC = /^(?:\.\/)?(examples\/(?:showcase\/)?([a-z0-9-]+))\.svg$/;
 /** The only link a plan picture may sit in: the playground with the plan in its `#z=` hash. */
-const PLAN_HREF = /^https:\/\/playground\.archlang\.uk\/#z=([A-Za-z0-9_-]+)$/;
+export const PLAN_HREF = /^https:\/\/playground\.archlang\.uk\/#z=([A-Za-z0-9_-]+)$/;
 
 export interface PlanPicture {
   /** The image's `src`, as written. */

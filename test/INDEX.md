@@ -666,7 +666,7 @@ The first sentence of each file's header comment.
 - `test/rank-fixes.test.ts` — rankFixes; cmdFix pick-one reduction (rankFixes + applyFixes); L1's pick (l1Fixes).
 - `test/reachability-blind-spots.test.ts` — RM1.3a — where a person ARRIVES on a storey: a stair-reached upper storey's rooms are reachable (PS0.3), an upper storey's balcony door is no way in (PS0.3), and a balcony door is no arrival for a room a door from the...
 - `test/readme-3d.test.ts` — The 3D preview on the READMEs (public-surfaces card X7): the PS-D12 line and the limits line are carried verbatim, the page they point at is linked, every poster image is a shipped asset the manifest lists, each 3D li...
-- `test/readme-permalink.test.ts` — Drift guard for the playground permalinks in the hand-written docs.
+- `test/readme-permalink.test.ts` — Drift guard for the playground permalinks in the docs: the `gen:doors` surfaces and the hand-written docs.
 - `test/rect-label-anchor.test.ts` — A RECTANGULAR room's `label "…" at (x,y)` — the explicit label/area anchor.
 - `test/rect-ring.test.ts` — `rectRing` and every alias (`rectPoly`, `rectCorners`, `boxRing`, `rectPolygon`) equal a hand-written TL→TR→BR→BL ring over a grid of sizes.
 - `test/rectilinear-doors.test.ts` — `door|opening between` on a rectilinear `room polygon` (issue #363, card L2; ADR 0028 §5 as amended).
