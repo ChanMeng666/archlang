@@ -67,14 +67,19 @@ const API: ArcOpeningsLawApi = {
 // (2fddce09…, 62951efa…, 76a967c9…, 3aa65a73…); SVG, describe(), lint(), diagnostics and scene are unchanged.
 // Re-taken again when the HEADER gained `$LWDISPLAY` 1 (the RM4.3 follow-up): without that one pair they
 // are the previous pins (ee1cd82b…, b82abf6b…, 57bcd710…, 9f0b51f1…).
+// Re-taken by card RM4.3d: the DXF became a complete AutoCAD 2000 file (handles, owners, subclass markers,
+// the VPORT/VIEW/UCS/APPID tables, layer `0`, the ByBlock/ByLayer linetypes, the `Standard` dimension
+// style, the reserved blocks, CLASSES and OBJECTS, `$HANDSEED`). With exactly those removed from the new
+// file (and the table counts recounted), all four previous pins reproduce (9a37bf40…, 04964b3c…,
+// e50d10a3…, fb443df3…); SVG, describe(), lint(), diagnostics, scene and ASCII are unchanged.
 const PINS: ReadonlyArray<readonly [string, string]> = [
-  ["9a37bf40a347530c9b0f629e3ddc84e5d256ab85fd8664133f176dd99851619b", "inline:every-window-kind-straight"],
-  ["04964b3c4a39e97d19cf88fd39b5890bd4445588df5682540201371492d3eb60", "inline:oblique-wall"],
-  ["e50d10a309f0810aa306aca7d2a7ae9f83d63d4d6f91aa4ef36a8bc275e08df1", "inline:corner-window"],
+  ["d8c41e14b4bdd5aaa9d91a7985b95f268d03ab2024c6a893399446c4a8c068ea", "inline:every-window-kind-straight"],
+  ["6d159eb20a48e59a61167731a04a5f890594226a24bc7a6859c75269d8062798", "inline:oblique-wall"],
+  ["178cc5959a285c050ac77e1671c815c69bc46aeabb24a85031d905a3eea084be", "inline:corner-window"],
   // Re-taken by card ARC3 (#1020): this plan's living room is a rectangle on the chord of the shell's
   // `arc … radius 1900 cw`, so the 1.13 m² bay is standable floor in no room and `lint()` now carries one
   // W_FLOOR_UNASSIGNED for it. Its SVG, describe(), diagnostics and scene are unchanged; was 3129dce9….
-  ["fb443df3c711864c53096c597d4475148543194254876a3ecb38b093f5eaa613", "inline:straight-runs-of-a-curved-wall"],
+  ["45c1e588aacb52f2e1bd5b5ee6516f1889704d145f190cf4cd880bcc31fa43ce", "inline:straight-runs-of-a-curved-wall"],
 ];
 
 type Hosted = RDoor | RWindow | ROpening;
