@@ -93,32 +93,32 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/cafe-bakery.arch", "6b7465f73f67d0afda024666ee25f3cd750a7d212b7aa86a03911d99a8546823"], // SR7.1a: `dims auto rooms` replaces the hand dims but the shopfront's; the west overall dim moved to the outer slot (was 21b0447e)
   ["examples/showcase/city-apartment.arch", "23ac1b9761bf4b2e5440467eefc637c45853972c1c59265ba4a0944f8c89693f"], // SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 1c8ee8e3)
   ["examples/showcase/courtyard-home.arch", "3ba4f14fe5f057133b65e4195966a99738646b745ca2ab681befb8ea8af6817a"], // SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 2dc4b6ac)
-  ["examples/showcase/drafting-sheets.arch", "db65ff0c4480611e01e3998131f4dd9dd19c48bb4f26cc96510fb0cce68e589e"], // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 628a5ef4)
+  ["examples/showcase/drafting-sheets.arch", "eeb0c4d8412742542ff761a1aa1f55f1f445b2415a43778aa9a22efe0e02c552"], // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was db65ff0c); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 628a5ef4)
   [
     "examples/showcase/drafting-sheets.blueprint.arch",
-    "7f1a20d5feb5f403e9b58d90b8d58b6976575536d662b387ab024028bdecf525", // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was bfc43aff)
+    "5008a9c66d68d14d16b00f7f01161f1a2f6cfa6164643fab62b29ce73db3525a", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 7f1a20d5); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was bfc43aff)
   ],
-  ["examples/showcase/drafting-sheets.dark.arch", "0e0485e44e68c1698c2884e6b29870763f43dda2de8354aa374c53779fa194a7"], // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 5489b174)
+  ["examples/showcase/drafting-sheets.dark.arch", "5dc7440e64e666aadf9f843ed32c3e66bfb93187ecbdc14cc2ee8efd60ce15a3"], // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 0e0485e4); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 5489b174)
   [
     "examples/showcase/drafting-sheets.materials.arch",
-    "57b5800e4d1b82bee9cf09b9b63d53289a0cc3549ae8dc86179effbb3006f8e0", // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 2bb6eb0c)
+    "d87474ee6c9f2dc2f8e730bfbd966fbb91fda1f4cb638cb683b1152bd680c0fd", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 57b5800e); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 2bb6eb0c)
   ],
-  ["examples/showcase/drafting-sheets.mono.arch", "8fec2183869dc821e18cb3a0f612ecfde3b0791b7226164a5ea134265f783ebb"], // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was a654638e)
+  ["examples/showcase/drafting-sheets.mono.arch", "40a5bfaff17baf03721660d1fb6965c6aedc9064f1c9b770adc4c0390389d7fb"], // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 8fec2183); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was a654638e)
   [
     "examples/showcase/drafting-sheets.presentation.arch",
-    "363e17f07afe8d57be65186999b4fe446eace5b45bfb27edce91c0757e8f462e", // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 77556c4d)
+    "b8f4856fd909974278658ca1b2f85f16950e5b419137fdb525e14da4b293b24a", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 363e17f0); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 77556c4d)
   ],
   [
     "examples/showcase/drafting-sheets.rendered.arch",
-    "46155d99cd01f1d29436658e53b66f85ff757f9f35a846db701f4b508f9d0e7b", // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 8f6c88e8)
+    "6f75b7ed7a64ee07f2808f86adb8740325717d1938af3f91608dfe70cb380663", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 46155d99); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 8f6c88e8)
   ],
   [
     "examples/showcase/drafting-sheets.theme-from.arch",
-    "e343573a529fae8ffe35484062cda1453ceafc7c19d89ed2ee2620eb6769a5c0", // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 0cd344e4)
+    "6ec7c3921e14be1853fae9394c3a4d6b3aa03f7abed4a0847fdc7354ecbe9b0a", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was e343573a); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 0cd344e4)
   ],
   [
     "examples/showcase/drafting-sheets.theme-override.arch",
-    "eff91b730403266b20e0f4104115d33a851a06707e3e30100c8468bb5bdeeef6", // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 93251928)
+    "7928cfa9dcf08b3238cc9e2316a7b4289c0c72c7006e0b622cba9e32de9c420f", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was eff91b73); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 93251928)
   ],
   ["examples/showcase/first-room.arch", "848f4163ab9c5f0cf3cd8b66f0a038004ce8fbb1c5e3c0d1d8df89a25e1661c1"],
   ["examples/showcase/garden-cottage.arch", "7161e5ea2176883b2d00a63147b428b8064819469c0ab79051c297bc894a906d"], // SR7.1a: `dims auto rooms`, with the overall dims and the garden jamb chain kept by hand; terrace set, lounger and motorcycle moved (was 66e25b3e)
@@ -128,7 +128,7 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/kit-of-parts.inline.arch", "043613a09b88f3350929eb94ca94ac5992a049ed4e1fc6edf6329c563c5371b6"], // SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 20efc1a2)
   ["examples/showcase/library-pavilion.arch", "bb81252a3d1e7a3e2e1a505f1982d4d83655240e70b06000a108332480a6fd01"], // SR7.1a: `dims auto all` replaces the hand dims; section A lengthened; three chairs a reading table; the room label placed (was 33ab4ccb)
   ["examples/showcase/renovation.arch", "1c774ce9ed1b858edb410d0a211428f2107e501e1cf92aac6af4fa73c8caedec"], // SR7.1a: `dims auto all` replaces the hand dims (was 77bcc192)
-  ["examples/showcase/riverside-house.arch", "6da9b62419ca1025a6b094b317357ab5e703a9fe9485d687130c1b967394d06f"], // SR7.1a: `dims auto all` replaces the hand dims; sections A and B lengthened; car, gate, two trees and the dining set moved (was 5d158a8d); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 2b4d62bf)
+  ["examples/showcase/riverside-house.arch", "fa8e125971881dc594cb7a7770da9983ead82832777588689722fadddf792c18"], // SR7.1a review of the dims auto showcase: the car 150 mm west in its drive, off the site line (was 6da9b624); SR7.1a: `dims auto all` replaces the hand dims; sections A and B lengthened; car, gate, two trees and the dining set moved (was 5d158a8d); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 2b4d62bf)
   ["examples/showcase/row-houses.arch", "be73bb4f03c380d97226f3b92248dbeb4cd48ff3053e93263176afb4652db659"], // SR7.1a: `dims auto all` replaces the hand dims; a bicycle 100 mm nearer the street (was 002760cc)
   ["examples/showcase/studio-office.arch", "40aac189913bdb4f2b0c4d1d3d06e1571a9772b100b6cb991579d82329924d09"], // SR7.1a: `dims auto all` on A2 landscape (was A3) replaces the hand dims; its W_DRAWING_OVERFLOW is gone (was f1c37768); SR7.1e (was ed9d92cb): the sheet fit now reserves the margin its axis bubbles take past the `dims auto` chains, so `describe().sheet.drawing_fits` is false and `W_DRAWING_OVERFLOW` reports 110 mm down, as much as its A3 page grows (it grew with no warning before); SVG and lint() unchanged; SR7.1h (was 9aefcf06): the `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first), still 110 mm down; SVG and lint() unchanged
   ["test/fixtures/axes-grid.arch", "32dad3e21d1e5c40424473fdf05896088a2f848fd7f90d395d6cbd70169a0655"],
