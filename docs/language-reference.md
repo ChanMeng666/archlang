@@ -2450,6 +2450,12 @@ witness lines start at the garden wall's face, and with `dims auto walls` its wa
 chain ticks only the walls that meet the garden wall, so one that nothing meets
 leaves that facade with no walls chain.
 
+Because the chains sit right beside the house, a chain number can land on a
+section mark whose ends stop near the building, or on a ground surface's name or
+area figure where the label placer found no clear ground for it. `lint()` reports such a
+number as [`W_ANNOTATION_OVERLAP`](error-codes.md#w_annotation_overlap); lengthen
+the section line so its ends stand beyond the chains.
+
 `dims auto walls` draws one **walls chain** on each of the four facades, in the
 innermost slot: the two outer corners and both faces of every straight wall that
 meets that facade from inside, read off the facade's own outline (so on an L-shaped
