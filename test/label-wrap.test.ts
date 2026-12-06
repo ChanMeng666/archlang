@@ -35,7 +35,8 @@ import { rectInsidePolygon } from "../src/geometry/polygon.js";
 import type { BBox } from "../src/geometry/rect.js";
 import { compile } from "../src/index.js";
 import type { ResolvedPlan } from "../src/ir.js";
-import { CLEARANCE, type LabelGroup } from "../src/label-placement.js";
+import type { CompileWork } from "../src/compile-work.js";
+import { type ChainLines, CLEARANCE, type LabelGroup } from "../src/label-placement.js";
 import { extractArchBlocks } from "../src/markdown.js";
 import type { RenderSizes, Scene, SceneNode, ScenePrim } from "../src/scene.js";
 import { textExtent, textLines } from "../src/text-layout.js";
@@ -67,8 +68,16 @@ vi.mock("../src/label-placement.js", async (importOriginal) => {
       if (!state.off) real.wrapLabels(nodes, groups, ir, sizes);
       state.pending = { groups, ir, sizes, wrapped: nodes.slice() };
     },
-    relocateLabels: (nodes: SceneNode[], groups: readonly LabelGroup[], ir: ResolvedPlan, sizes: RenderSizes) => {
-      real.relocateLabels(nodes, groups, ir, sizes);
+    relocateLabels: (
+      nodes: SceneNode[],
+      groups: readonly LabelGroup[],
+      ir: ResolvedPlan,
+      sizes: RenderSizes,
+      work?: CompileWork,
+      chains?: ChainLines,
+    ) => {
+      // `work` and the chains are handed on, so the drawing is the one `compile()` makes.
+      real.relocateLabels(nodes, groups, ir, sizes, work, chains);
       state.calls.push({ ...state.pending!, final: nodes.slice() });
     },
   };

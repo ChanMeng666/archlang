@@ -211,6 +211,21 @@ export function dimStrokes(
   return { witnesses, line: { a: p1, b: p2 }, ticks };
 }
 
+/**
+ * The strokes of a `dims auto` CHAIN span that a label can be printed across: its dimension line
+ * and the tick at each end of it, from {@link dimStrokes}; `null` for a zero-offset call-out (a
+ * wall thickness, an `R`, a `φ`), whose line lies on the wall it measures or across the curve by
+ * convention. Not the witness lines: each starts on the facade point it measures, so it crosses
+ * whatever stands against the facade there by construction. The one source of what a chain's line
+ * is for the label placer, which keeps an `outdoor` surface's label off it (card SR7.74b), and for
+ * `W_ANNOTATION_OVERLAP`, which reports what is still printed across it (card SR7.74).
+ */
+export function chainStrokes(dm: RDim, sizes: RenderCtx["sizes"]): DimStroke[] | null {
+  if (dm.offset === 0) return null;
+  const s = dimStrokes(dm, sizes);
+  return [s.line, ...s.ticks];
+}
+
 export const dim: ElementDef = {
   kind: "dim",
   keyword: "dim",

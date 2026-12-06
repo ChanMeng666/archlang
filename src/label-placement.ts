@@ -32,8 +32,12 @@
  * it, and whose leader step may then lead a label it still cannot clear off its floor (card AL3b,
  * ADR 0035); what is left over something after that is `W_ANNOTATION_OVERLAP`'s to report. That rule
  * never reports an `outdoor` surface's label as the text printed over something (it neither shrinks
- * nor wraps); it names one only as what a `dims auto` number is printed over (card SR7.71), where
- * this pass found no clear ground for it.
+ * nor wraps); it names one only as what a `dims auto` number is printed over (card SR7.71), or what a
+ * chain's line or tick runs through (card SR7.74), where this pass found no clear ground for it. The
+ * numbers are boxes among the obstacles; a chain's line encloses no area, so a surface's label reads
+ * it by the rule's own line test instead (`offChains`, {@link ChainLines}, card SR7.74b), and is also
+ * tried in each cell the chains, their figures and ticks leave across its ground, since their tiers
+ * stand a little more than a label's height apart, finer than the lattice below.
  *
  * ### Determinism, and the order of the source
  *
@@ -112,6 +116,13 @@ export interface LabelGroup {
   fixed: boolean;
   /** The name may wrap onto several lines ({@link wrapLabels}) — a room's, not a surface's. */
   wrap?: true;
+  /**
+   * The label keeps off the `dims auto` chains' lines and ticks ({@link ChainLines}) — a
+   * surface's, which stands on the ground those chains run across and which `W_ANNOTATION_OVERLAP`
+   * reads against them (card SR7.74b); not a room's, whose floor lies inside the outer faces the
+   * chains stand off.
+   */
+  offChains?: true;
   /** Index of the element's first node in the Scene's node list. */
   from: number;
   /** Index one past its last. */
@@ -156,6 +167,66 @@ const W_OBSTACLE = 250;
 const W_PLACED = 10_000;
 /** How far a candidate may be preferred away from the anchor (planscript's `·4`). */
 export const W_DISTANCE = 4;
+/**
+ * Score weight per `dims auto` chain span run through one of the label's texts (card SR7.74b): as
+ * bad as the text wholly buried in drawn geometry, since a line through a text is an overprint the
+ * reader has to untangle all the same, and still well short of {@link W_PLACED}.
+ */
+const W_CHAIN = W_OBSTACLE;
+
+/**
+ * The `dims auto` chains as the label placer reads them (card SR7.74b), built by `chainLines`
+ * (`src/label-fit.ts`) from the chains `toScene` drew and handed in by it, so this module reads the
+ * one test `W_ANNOTATION_OVERLAP` reports a chain's line by and does not copy it.
+ */
+export interface ChainLines {
+  /** How many chain spans run through a text as drawn: their line or a tick enters its ink box. */
+  through(prim: Extract<ScenePrim, { t: "text" }>): number;
+  /**
+   * Every chain span whose strokes meet `box`, in the order they are drawn: the extent of its
+   * dimension line, and of each of its strokes (the line and the tick at either end).
+   */
+  near(box: BBox): readonly { line: BBox; strokes: readonly BBox[] }[];
+}
+
+/** The most gaps one {@link gapCentres} call gives: between chains per axis, or runs along one gap. */
+const MAX_CHAIN_GAPS = 8;
+
+/**
+ * Where a block `[lo, hi]` (its extent along one axis, as it is drawn now) is centred in each gap
+ * the boxes' extents leave along that axis within `[from, to]`, as a shift of the block: the places
+ * between two chains, or between a chain and the ring's edge, or along such a gap between what
+ * stands in it, that the block fits in with room to spare. `across` gives the extent of a box along
+ * the axis, or `null` for a box that does not cut it. In order along the axis, at most
+ * {@link MAX_CHAIN_GAPS}.
+ */
+function gapCentres(
+  strokes: readonly BBox[],
+  across: (b: BBox) => [number, number] | null,
+  from: number,
+  to: number,
+  lo: number,
+  hi: number,
+): number[] {
+  const cuts: [number, number][] = [];
+  for (const b of strokes) {
+    const c = across(b);
+    if (c) cuts.push(c);
+  }
+  cuts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const out: number[] = [];
+  let at = from;
+  const gap = (end: number): void => {
+    if (end - at > hi - lo && out.length < MAX_CHAIN_GAPS) out.push((at + end) / 2 - (lo + hi) / 2);
+  };
+  for (const [c0, c1] of cuts) {
+    if (c0 > at) gap(Math.min(c0, to));
+    if (c1 > at) at = c1;
+    if (at >= to) return out;
+  }
+  gap(to);
+  return out;
+}
 
 /**
  * A labelled area's text as this pass reads it: its box at the wider of the shared estimate and the
@@ -379,6 +450,23 @@ export class BoxSums {
     this.hits = hits;
     for (const i of hits.subarray(0, n).sort()) sum += overlapArea(rect, boxes[i]!);
     return sum;
+  }
+
+  /**
+   * Every box that shares interior with `rect` (a nonzero term of {@link sum}), in index order:
+   * what a label is kept off along a row or a column between the chains (card SR7.74b). The grid
+   * answers when {@link sum} has built it; the set is the plain scan's either way.
+   */
+  meeting(rect: BBox): BBox[] {
+    const boxes = this.boxes;
+    if (!this.grid || !gridSafe(rect)) return boxes.filter((b) => overlapArea(rect, b) > 0);
+    const found = new Set<number>(this.loose);
+    this.grid.forEach({ minX: rect.x, minY: rect.y, maxX: rect.x + rect.w, maxY: rect.y + rect.h }, (i) => {
+      found.add(i);
+    });
+    return [...found]
+      .sort((p, q) => p - q)
+      .flatMap((i) => (overlapArea(rect, boxes[i]!) > 0 ? [boxes[i]!] : []));
   }
 }
 
@@ -643,6 +731,14 @@ export function underLabels(n: SceneNode): boolean {
  *
  * `work`, when given, counts every place scored (`labelRelocations`, `src/compile-work.ts`); an
  * out-parameter only.
+ *
+ * `chains`, when given, counts the `dims auto` chain spans run through a text (card SR7.74b). A
+ * group marked `offChains` then also moves when a chain's line or tick runs through one of its
+ * texts where it is drawn, and each place it tries pays {@link W_CHAIN} per span through each text
+ * there, so a place clear of every chain is found when the lattice, or a cell the chains leave on
+ * its ground (see the search below), holds one. A line is not an area,
+ * so it is no box among the obstacles (see {@link primBBox}); it is read by the line test itself, on
+ * each text as it would be drawn there. Every other group scores exactly as without it.
  */
 export function relocateLabels(
   nodes: SceneNode[],
@@ -650,6 +746,7 @@ export function relocateLabels(
   ir: ResolvedPlan,
   sizes: RenderSizes,
   work?: CompileWork,
+  chains?: ChainLines,
 ): void {
   if (groups.length === 0) return;
   const clear = sizes.roomFont * CLEARANCE;
@@ -740,8 +837,21 @@ export function relocateLabels(
     }
     const probe = (k: number): Probe => (mine[k] ??= { placed: 0, placedN: 0 });
 
+    // The chain spans through the group's texts moved by (dx, dy), each text moved as the move
+    // below draws it, so the place read is the place drawn (card SR7.74b).
+    const lines = g.offChains ? chains : undefined;
+    const crossed = (dx: number, dy: number): number => {
+      let n = 0;
+      for (const i of texts) {
+        const prim = nodes[i]!.prim;
+        if (prim.t !== "text") continue;
+        n += lines!.through(dx === 0 && dy === 0 ? prim : { ...prim, at: { x: prim.at.x + dx, y: prim.at.y + dy } });
+      }
+      return n;
+    };
+
     const trigger = crowd(rect0, probe(0));
-    if (trigger.obstacles + trigger.placed <= COLLIDE_MIN) {
+    if (trigger.obstacles + trigger.placed <= COLLIDE_MIN && (!lines || crossed(0, 0) === 0)) {
       placed.push(rect0);
       continue;
     }
@@ -749,15 +859,27 @@ export function relocateLabels(
     const bb = polygonBounds(ring);
     const diag = Math.max(1, Math.hypot(bb.w, bb.h));
     const rectAt = (p: Point): BBox => shiftBBox(rect0, p.x - anchor.x, p.y - anchor.y);
-    const score = (p: Point, preference: number, k: number): number => {
+    const score = (p: Point, preference: number, pr: Probe): number => {
       if (work) work.labelRelocations++;
       const rect = rectAt(p);
-      return preference + (rectInsidePolygon(rect, ring) ? 0 : W_OUTSIDE) + crowding(crowd(rect, probe(k)));
+      const c = crowd(rect, pr);
+      const s = preference + (rectInsidePolygon(rect, ring) ? 0 : W_OUTSIDE) + crowding(c);
+      if (!lines) return s;
+      lastCrossed = crossed(p.x - anchor.x, p.y - anchor.y);
+      lastClear = lastCrossed === 0 && c.obstacles + c.placed <= COLLIDE_MIN;
+      return s + W_CHAIN * lastCrossed;
     };
+    /** The chain spans through the texts at the place {@link score} read last, and whether that
+     *  place is clear (no chain through it, and under the trigger's share buried). */
+    let lastCrossed = 0;
+    let lastClear = false;
 
     // The incumbent is candidate zero and carries preference 0, so it wins every tie.
     let best = anchor;
-    let bestScore = score(anchor, 0, 1);
+    let bestScore = score(anchor, 0, probe(1));
+    const anchorCrossed = lastCrossed;
+    let bestCrossed = lastCrossed;
+    let bestClear = lastClear;
     // How far off its floor the label already stands, the most a place may be. The slack is for
     // the clip's own rounding: two places the same distance off must read as equal. Every text
     // of a group is centred on one line, so the widest text is the block's width.
@@ -774,7 +896,65 @@ export function relocateLabels(
         const p: Point = { x: bb.x + bb.w * fx, y: bb.y + bb.h * fy };
         const slot = k++;
         if (!pointInPolygon(p.x, p.y, ring) || rectAreaOutside(inkOf(rectAt(p), inkW), ring) > offFloor) continue;
-        const s = score(p, 1 + (Math.hypot(p.x - anchor.x, p.y - anchor.y) / diag) * W_DISTANCE, slot);
+        const s = score(p, 1 + (Math.hypot(p.x - anchor.x, p.y - anchor.y) / diag) * W_DISTANCE, probe(slot));
+        if (s < bestScore) {
+          bestScore = s;
+          best = p;
+          bestCrossed = lastCrossed;
+          bestClear = lastClear;
+        }
+      }
+    }
+    // A label a chain runs through, where it is drawn or at the best place so far, that the lattice
+    // left without a clear place (card SR7.74b). The chains stand in tiers a little more than a
+    // label's height apart, finer than the lattice's step, and their figures and ticks stand in
+    // the gaps between, so the label is also tried in each cell they leave: in each gap between
+    // two horizontal chains (or a chain and the ring's edge), centred in each run along it that
+    // no obstacle, placed label or chain stroke stands in; and the same down each gap between two
+    // vertical chains. By the same filters and the same score as the lattice.
+    if (lines && (anchorCrossed > 0 || bestCrossed > 0) && !bestClear) {
+      const spans = lines.near(bb);
+      const strokes = spans.flatMap((s) => s.strokes);
+      const across = (band: BBox, alongX: boolean): ((b: BBox) => [number, number] | null) =>
+        alongX
+          ? (b) => (b.y < band.y + band.h && b.y + b.h > band.y ? [b.x, b.x + b.w] : null)
+          : (b) => (b.x < band.x + band.w && b.x + b.w > band.x ? [b.y, b.y + b.h] : null);
+      const inBand = (band: BBox): BBox[] => [...obstacles.meeting(band), ...placed.meeting(band), ...strokes];
+      const places: Point[] = [];
+      const rows = gapCentres(
+        spans.map((s) => s.line),
+        (b) => (b.w >= b.h ? [b.y, b.y + b.h] : null),
+        bb.y,
+        bb.y + bb.h,
+        rect0.y,
+        rect0.y + rect0.h,
+      );
+      for (const dy of rows) {
+        const band: BBox = { x: bb.x, y: rect0.y + dy, w: bb.w, h: rect0.h };
+        const runs = gapCentres(inBand(band), across(band, true), bb.x, bb.x + bb.w, rect0.x, rect0.x + rect0.w);
+        for (const dx of runs) places.push({ x: anchor.x + dx, y: anchor.y + dy });
+      }
+      const columns = gapCentres(
+        spans.map((s) => s.line),
+        (b) => (b.h > b.w ? [b.x, b.x + b.w] : null),
+        bb.x,
+        bb.x + bb.w,
+        rect0.x,
+        rect0.x + rect0.w,
+      );
+      for (const dx of columns) {
+        const band: BBox = { x: rect0.x + dx, y: bb.y, w: rect0.w, h: bb.h };
+        const runs = gapCentres(inBand(band), across(band, false), bb.y, bb.y + bb.h, rect0.y, rect0.y + rect0.h);
+        for (const dy of runs) places.push({ x: anchor.x + dx, y: anchor.y + dy });
+      }
+      // These places depend on the labels placed so far, so they are not one group's places for
+      // another with its signature: each is summed afresh, never from a remembered probe.
+      for (const p of places) {
+        if (!pointInPolygon(p.x, p.y, ring) || rectAreaOutside(inkOf(rectAt(p), inkW), ring) > offFloor) continue;
+        const s = score(p, 1 + (Math.hypot(p.x - anchor.x, p.y - anchor.y) / diag) * W_DISTANCE, {
+          placed: 0,
+          placedN: 0,
+        });
         if (s < bestScore) {
           bestScore = s;
           best = p;
