@@ -102,8 +102,16 @@ const HYDRATE_MARGIN_PX = (() => {
  * is set, so it runs under the test's timeout). A page that does not settle in its bound fails
  * showing what it still waits for (`hydrated: false`, or each widget in reach that never
  * mounted), rather than as a bare test timeout.
+ *
+ * A probe whose `page.evaluate` throws (a navigation in flight destroys the execution context) is
+ * polled again, not fatal: `expect.poll` (Playwright 1.64.1, `invokePollMatcher`) awaits the
+ * polled function OUTSIDE the try/catch that turns a failed match into another round, so a
+ * rejection would end the poll at once and fail the test on a transient. The probe catches it and
+ * reports "not settled" with the error's first line, so a page whose evaluate keeps throwing still
+ * fails at the bound, its message carrying that line. Every error caught is listed in the
+ * settle's timing record.
  */
-async function settle(page: Page): Promise<void> {
+async function settle(page: Page, route: string): Promise<void> {
   const unsettled = (margin: number) => {
     const app = document.getElementById("app") as (HTMLElement & { __vue_app__?: unknown }) | null;
     const reach = window.innerHeight + margin;
@@ -112,15 +120,46 @@ async function settle(page: Page): Promise<void> {
       .map((el) => `y=${Math.round(el.getBoundingClientRect().top)} "${(el.textContent ?? "").trim().slice(0, 40)}…"`);
     return { hydrated: !!app?.__vue_app__, pending };
   };
+  const caught: string[] = [];
+  const probe = async (): Promise<{ hydrated: boolean; pending: string[]; error: string | null }> => {
+    try {
+      return { ...(await page.evaluate(unsettled, HYDRATE_MARGIN_PX)), error: null };
+    } catch (e) {
+      const error = firstLine(e);
+      caught.push(error);
+      return { hydrated: false, pending: [], error };
+    }
+  };
   const timeout = Math.floor(test.info().timeout / 3);
-  await expect
-    .poll(() => page.evaluate(unsettled, HYDRATE_MARGIN_PX), {
-      message: `${page.url()} settles within ${timeout} ms`,
-      timeout,
-      intervals: [100],
-    })
-    .toEqual({ hydrated: true, pending: [] });
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const width = page.viewportSize()?.width;
+  const start = performance.now();
+  try {
+    await expect
+      .poll(probe, { message: `${page.url()} settles within ${timeout} ms`, timeout, intervals: [100] })
+      .toEqual({ hydrated: true, pending: [], error: null });
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  } finally {
+    const errors = caught.length === 0 ? "" : `; ${caught.length} evaluate error(s) polled past, first: ${caught[0]}`;
+    record(route, `settle at ${width}px: ${elapsed(start)} ms of a ${timeout} ms bound${errors}`);
+  }
+}
+
+/** A thrown value's first line, for a one-line record or message. */
+const firstLine = (e: unknown): string => String(e instanceof Error ? e.message : e).split("\n")[0] ?? "";
+
+/** Whole milliseconds since `start` (a `performance.now()` reading). */
+const elapsed = (start: number): number => Math.round(performance.now() - start);
+
+/**
+ * One timing record of the test running: a `timing` annotation (the html and json reports carry
+ * it) and the same line on stdout, which the list reporter prints in the CI job log on a pass too.
+ * Each test records its navigation and each settle with the bound it ran under, so a CI log shows
+ * how much of a page's budget each stage used (card SR6.2f).
+ */
+function record(route: string, what: string): void {
+  const description = `${route} ${what}`;
+  test.info().annotations.push({ type: "timing", description });
+  console.log(`[timing] ${description}`);
 }
 
 /** What VitePress's default theme renders for a route it has no page for (its `NotFound.vue`). */
@@ -134,9 +173,15 @@ const NOT_FOUND = ".NotFound";
  * and requires both reasons, so dropping either check fails that case.
  */
 async function openUnpublished(page: Page, route: string): Promise<string[]> {
-  const res = await page.goto(route);
+  const start = performance.now();
+  let res: Awaited<ReturnType<Page["goto"]>>;
+  try {
+    res = await page.goto(route);
+  } finally {
+    record(route, `navigation: ${elapsed(start)} ms of the test's ${test.info().timeout} ms`);
+  }
   const why = res?.status() === 200 ? [] : [`answered ${res?.status()}, not 200`];
-  await settle(page);
+  await settle(page, route);
   if ((await page.locator(NOT_FOUND).count()) > 0) why.push("rendered the site's 404 page");
   return why;
 }
@@ -182,7 +227,7 @@ for (const { route, source } of DOC_PAGES) {
 
     // Taller too, so a widget can enter the hydration margin: settle again before measuring.
     await page.setViewportSize({ width: 1440, height: 900 });
-    await settle(page);
+    await settle(page, route);
     const desk = await page.evaluate(sideways);
     expect(desk.over, `${route} overflows a 1440px window by ${desk.over}px`).toBeLessThanOrEqual(0);
     expect(desk.escaped, `${route} at 1440px: code runs out of the text column`).toEqual([]);

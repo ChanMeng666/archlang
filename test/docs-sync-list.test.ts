@@ -32,8 +32,10 @@
 
 import { exampleNames } from "./helpers/corpus.js";
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+// @ts-expect-error plain .mjs module without declarations
+import { adrFiles } from "../docs-site/adr-pages.mjs";
 
 const SYNC = "docs-site/sync-docs.mjs";
 const GALLERY_PAGE = "docs-site/examples.md";
@@ -156,7 +158,7 @@ describe("no sync-docs output is tracked by git", () => {
   function outputPaths(): string[] {
     const pages = tupleTable("PAGES").map(([, dest]) => dest);
     const rootCopies = tupleTable("ROOT_COPIES").map(([, dest]) => dest);
-    const adrs = readdirSync("docs/adr").filter((f) => f.endsWith(".md") && f !== "index.md");
+    const adrs: string[] = adrFiles("docs/adr");
     return [
       // page(): the bannered page source AND the raw copy served at /<dest>.
       ...pages.map((d) => `docs-site/${d}`),
