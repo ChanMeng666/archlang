@@ -65,14 +65,16 @@ const API: ArcOpeningsLawApi = {
 // Re-taken by card RM4.3: `arcOpeningsLawDigest` hashes `toDxf()`, and every DXF `LAYER` record now
 // carries its lineweight (group 370). With that one pair removed the four old pins reproduce
 // (2fddce09…, 62951efa…, 76a967c9…, 3aa65a73…); SVG, describe(), lint(), diagnostics and scene are unchanged.
+// Re-taken again when the HEADER gained `$LWDISPLAY` 1 (the RM4.3 follow-up): without that one pair they
+// are the previous pins (ee1cd82b…, b82abf6b…, 57bcd710…, 9f0b51f1…).
 const PINS: ReadonlyArray<readonly [string, string]> = [
-  ["ee1cd82baaa2158df5e845ffe012e7c70f5ae2ad5e3e5812f1efcabcd6df2ac0", "inline:every-window-kind-straight"],
-  ["b82abf6b9b64cfb922afc5ffd9a420704c6d4e1191d7f9a4631773f033bb1b5e", "inline:oblique-wall"],
-  ["57bcd7103c4f094b843697051c93fad68d0c0c92e94e1ebd0582098430708ce6", "inline:corner-window"],
+  ["9a37bf40a347530c9b0f629e3ddc84e5d256ab85fd8664133f176dd99851619b", "inline:every-window-kind-straight"],
+  ["04964b3c4a39e97d19cf88fd39b5890bd4445588df5682540201371492d3eb60", "inline:oblique-wall"],
+  ["e50d10a309f0810aa306aca7d2a7ae9f83d63d4d6f91aa4ef36a8bc275e08df1", "inline:corner-window"],
   // Re-taken by card ARC3 (#1020): this plan's living room is a rectangle on the chord of the shell's
   // `arc … radius 1900 cw`, so the 1.13 m² bay is standable floor in no room and `lint()` now carries one
   // W_FLOOR_UNASSIGNED for it. Its SVG, describe(), diagnostics and scene are unchanged; was 3129dce9….
-  ["9f0b51f173a8e6f2fa864c884c96fa6d81c4cf8a206c33c16584490af0ad434c", "inline:straight-runs-of-a-curved-wall"],
+  ["fb443df3c711864c53096c597d4475148543194254876a3ecb38b093f5eaa613", "inline:straight-runs-of-a-curved-wall"],
 ];
 
 type Hosted = RDoor | RWindow | ROpening;

@@ -323,7 +323,8 @@ class DxfBuilder {
  * There is no second table of millimetres: change a pen in `weightWidth` or `SHEET_MM` and the
  * DXF follows. Where a layer draws two pens, an outline and its detail (a furniture symbol's
  * `thin` outline and `extraThin` cushions, a door's panel and its `extraThin` arc), the
- * layer takes the outline's. `test/export-dxf.test.ts` holds every layer to a pen the Scene
+ * layer takes the outline's. `A-ANNO` is the same case: its `thin` lines are the marks
+ * themselves, its `extraThin` ones their detail. `test/export-dxf.test.ts` holds every layer to a pen the Scene
  * actually draws on it over `examples/`. */
 interface DxfLayer {
   name: string;
@@ -511,6 +512,11 @@ function header(layers: readonly DxfLayer[], blocks?: BlockTables): string {
   p(70, 4);
   p(9, "$MEASUREMENT");
   p(70, 1);
+  // Show the layers' lineweights on screen. AutoCAD and BricsCAD draw every line one pixel wide
+  // until `LWDISPLAY` is on, so a drawing opened for review would hide the wall/door/furniture
+  // hierarchy its LAYER table carries. A plot honours the lineweights either way.
+  p(9, "$LWDISPLAY");
+  p(290, 1);
   // The same sizes as the style's row. A reader that lays a dimension out again may take them
   // from here and not from the table: LibreCAD does, and drew each number 2.5 mm high without them.
   if (blocks?.dimStyle) {

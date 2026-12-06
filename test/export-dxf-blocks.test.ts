@@ -1,11 +1,12 @@
 /** the Scene is the Scene it was; a Scene with no parts is the flat file; over the corpus; a block; a dimension; the drawing budget; the wiring. */
 
-import { exampleNames } from "./helpers/corpus.js";
+import { corpusFiles, exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, type Scene, toDxf } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
+import type { World } from "../src/world.js";
 import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
 import { DOOR_KINDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
 import { everyWord } from "./tables/sheet-text-plans.js";
@@ -237,9 +238,21 @@ suite("over the corpus", () => {
     expect([...seen].sort()).toEqual(["DIMENSION", "DOOR", "FURN", "WINDOW"]);
   });
 
-  it("every layer a file names is declared, and no entity left its AIA layer", () => {
-    for (const name of NAMES) {
-      for (const { scene } of pagesOf(readFileSync(join("examples", name), "utf8"))) {
+  // Every shipped plan, `examples/showcase/` included: a layer only a showcase plan draws on
+  // (`A-FLOR-HRAL`, a void's railing) went undeclared while this read the top level alone.
+  const showcaseWorld = makeNodeWorld(join("examples", "showcase"));
+  const EVERY_PLAN: Array<[string, World]> = [
+    ...NAMES.map((n): [string, World] => [join("examples", n), world]),
+    ...corpusFiles({ dirs: ["examples/showcase"] })
+      .filter((p) => !p.includes("/lib/"))
+      .map((p): [string, World] => [p, showcaseWorld]),
+  ];
+  // One test per plan, so a failure names every plan it is in, not only the first.
+  for (const [path, w] of EVERY_PLAN) {
+    it(`${path}: every layer the file names is declared, and no entity left its AIA layer`, () => {
+      const c = compile(readFileSync(path, "utf8"), { noCache: true, world: w });
+      expect(c.errors, path).toEqual([]);
+      for (const scene of c.pages ? c.pages.map((p) => p.scene) : [c.scene!]) {
         const dxf = toDxf(scene);
         const p = pairs(dxf);
         const table = entities(section(p, "TABLES"))
@@ -248,8 +261,8 @@ suite("over the corpus", () => {
         const named = [...blocks(dxf).values()].flatMap((b) => [b.layer, ...b.ents.map((e) => e.layer)]);
         for (const l of [...named, ...ents(dxf).map((e) => e.layer)]) expect(table).toContain(l);
       }
-    }
-  });
+    });
+  }
 });
 
 suite("a block", () => {
