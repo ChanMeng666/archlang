@@ -29,8 +29,9 @@ const SECTION = (west: number): string => `plan "Section over a chain" {
   section A (${west},1500)->(4700,1500) look north
 }`;
 
-/** A 250 mm strip of deck under the west chain, too narrow for the label placer to clear its name. */
-const DECK = (x: number, w: number): string => `plan "Deck under a chain" {
+/** A 250 mm strip of deck under the west chain, too narrow for the label placer to clear its name
+ *  (`h` 1000), or, 800 mm deep, its area figure. */
+const DECK = (x: number, w: number, h = 1000): string => `plan "Deck under a chain" {
   units mm
   dims auto all
   room id=a at (0,0) size 4000x1600 label "Room"
@@ -38,7 +39,7 @@ const DECK = (x: number, w: number): string => `plan "Deck under a chain" {
   door id=d on a.top at 1000 from start width 900
   window on a.left at 450 from start width 400
   window on a.left at 1150 from start width 400
-  outdoor id=g deck at (${x},0) size ${w}x1000 label "Deck"
+  outdoor id=g deck at (${x},0) size ${w}x${h} label "Deck"
 }`;
 
 suite("a chain number over a section mark", () => {
@@ -51,7 +52,7 @@ suite("a chain number over a section mark", () => {
     ]);
     for (const d of ds)
       expect(d.hints).toEqual([
-        "A chain number sits outside the building's outer faces. Lengthen section A so that its ends, where its strokes and name are drawn, stand clear of it.",
+        "A chain number sits outside the building's outer faces. Lengthen section A so that its ends, where its strokes and name are drawn, stand beyond the chains.",
       ]);
   });
 
@@ -86,6 +87,17 @@ suite("a chain number over a ground surface's label", () => {
       over: [{ kind: "outdoor-label", id: "g", text: "Deck", parts: ["name"] }],
     } satisfies DiagnosticOverprintJson);
     expect(describe(DECK(-500, 250)).outdoor?.map((o) => o.id)).toEqual(["g"]);
+  });
+
+  it("reports the number on the deck's area figure, naming that part (card SR7.71b)", () => {
+    const ds = overlaps(DECK(-500, 250, 800));
+    expect(ds.map((d) => d.message)).toEqual([
+      'The figure 400 of a `dims auto all` chain is printed over the area figure (0.2 m²) of the deck "Deck", so the two overprint each other on the drawing.',
+    ]);
+    expect(diagnosticOverprint(ds[0]!)).toEqual({
+      subject: { kind: "dim-chain", text: "400" },
+      over: [{ kind: "outdoor-label", id: "g", text: "Deck", parts: ["area"] }],
+    } satisfies DiagnosticOverprintJson);
   });
 
   it("the twin whose deck has clear ground reports nothing: the placer moves the label off the chain", () => {

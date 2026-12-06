@@ -127,8 +127,10 @@ export interface DiagnosticJson {
  * (an `outdoor` surface's name and area figure, its `id` the surface's, `parts` which of the two;
  * card SR7.71). Some kinds are named for checks
  * the rule does not make yet: today it reports a `furniture-label` (an uncatalogued piece's label,
- * its `id` the piece's; card AL4) only as what a text is printed over, never as a subject; no
- * `chrome` or `leader`; and no `dims auto` figure under another text.
+ * its `id` the piece's; card AL4) only as what a text is printed over, never as a subject; a
+ * `leader` (the line to a room's label led off its floor, its `room` that label's room; card AL3b)
+ * only as what a room's label or a `dims auto` figure crosses; no `chrome`; and no `dims auto`
+ * figure under another text.
  */
 export type OverprintKind =
   | "room-label"

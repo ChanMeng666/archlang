@@ -720,8 +720,11 @@ export const annotationOverlap: LintRule = {
             ? `Give the label of ${roomRef(ctx, labelled)} a clear point with \`label "…" at (x,y)\``
             : undefined;
       // SR7.71: a section mark's ends are the author's to place, a ground label's place the placer's.
+      // Beyond the chains, not just past this figure: an end moved just past one figure can land on
+      // the overall chain's line or figure further out (SR7.71b).
       const markMoves = nb.marks.map(
-        (m) => `lengthen section ${m.name} so that its ends, where its strokes and name are drawn, stand clear of it`,
+        (m) =>
+          `lengthen section ${m.name} so that its ends, where its strokes and name are drawn, stand beyond the chains`,
       );
       const grounds = [...new Set(nb.ground.map((g) => g.el))];
       const groundMoves = grounds.map(
