@@ -30,6 +30,7 @@ import { renderSvg } from "../src/backends/svg.js";
 import { renderAscii } from "../src/backends/ascii.js";
 import { toDxf } from "../src/export/dxf.js";
 import { toPdf } from "../src/export/pdf.js";
+import { dxfEntities } from "./helpers/dxf.js";
 import type { Scene, SceneNode } from "../src/scene.js";
 
 async function hasPdfkit(): Promise<boolean> {
@@ -130,16 +131,16 @@ describe("furniture-layer curves reach every backend", () => {
   });
 
   it("DXF emits native ARC and CIRCLE entities on the furniture layer", () => {
-    // DXF is a line-oriented group-code stream: `0` opens an entity, `8` names its layer.
-    const entitiesOf = (dxf: string): string[] => dxf.split("\n0\n").slice(1);
-    const curvesIn = (dxf: string): string[] =>
-      entitiesOf(dxf).filter((e) => e.startsWith("ARC\n") || e.startsWith("CIRCLE\n"));
+    // DXF is a line-oriented group-code stream: `0` opens an entity, `8` names its layer. Read
+    // both places an entity can stand: a block's body and the file's own entities.
+    const entitiesOf = (dxf: string) => [...dxfEntities(dxf, "BLOCKS"), ...dxfEntities(dxf)];
+    const curvesIn = (dxf: string) => entitiesOf(dxf).filter((e) => e.type === "ARC" || e.type === "CIRCLE");
     expect(curvesIn(toDxf(base))).toHaveLength(0);
     const curves = curvesIn(toDxf(curved));
-    expect(curves.map((e) => e.split("\n")[0])).toEqual(["ARC", "CIRCLE"]);
+    expect(curves.map((e) => e.type)).toEqual(["ARC", "CIRCLE"]);
     // Both must land on A-FURN — the AIA layer for the `furniture` pass — or a CAD user
     // freezing the furniture layer would keep the curve.
-    for (const e of curves) expect(e.split("\n").slice(0, 3)).toContain("A-FURN");
+    for (const e of curves) expect(e.layer).toBe("A-FURN");
   });
 
   it("ASCII accounts for the curves in the furniture item's extent", () => {
