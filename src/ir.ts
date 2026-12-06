@@ -63,8 +63,8 @@ import type { WallSegment } from "./geometry.js";
 import { hostInfoForWalls, WallGrid } from "./geometry.js";
 import type { LevelStamp } from "./chrome-layout.js";
 import { titleRows } from "./chrome-layout.js";
-import type { ResolvedSheet, SheetFitInput } from "./sheet.js";
-import { resolveSheetSpec, usablePlanMm } from "./sheet.js";
+import type { DrawnAt, DrawnExtent, ResolvedSheet, SheetFitInput } from "./sheet.js";
+import { resolveSheetDrawn } from "./sheet.js";
 import {
   type CeilingFacts,
   deriveCeilings,
@@ -113,6 +113,7 @@ import {
 } from "./ir/side-tables.js";
 import { drawnLotLine, lotLinePages } from "./lot-line.js";
 import {
+  axesDrawn,
   sheetExtents,
   drawnView,
   fmtDenom,
@@ -197,7 +198,7 @@ export {
   keepResultsOf,
   evaluationSteps,
 } from "./ir/side-tables.js";
-export { sheetExtents, drawnView } from "./ir/sheet.js";
+export { axesDrawn, sheetExtents, drawnView } from "./ir/sheet.js";
 export { lineWeightOutOfRange, MAX_OVERLAP_PAIRS_LISTED, checkRoomOverlaps } from "./ir/checks.js";
 export { DERIVED_ELEMENTS_PER_ROOM } from "./ir/groups.js";
 
@@ -426,7 +427,7 @@ function tableRowsOf(plan: ResolvedPlan): number {
 /** The outer-wall-face extent of a resolved plan (what a sheet fit is measured on). */
 function outerExtent(ir: ResolvedPlan, registry: Registry): ReturnType<typeof sheetExtents> {
   const d = drawnView(ir);
-  return sheetExtents(d.elements, d.walls, d.siteBoundary, registry);
+  return sheetExtents(d.elements, d.walls, d.siteBoundary, registry, d.sheetText, d.autoDims);
 }
 
 /**
@@ -454,10 +455,11 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
   if (ast.paper) {
     let w = 0;
     let h = 0;
-    // The DRAWN extent is maximised over the storeys the same way the building's is: a
-    // ground-floor terrace and a second-floor balcony each grow the shared page.
-    let dw = 0;
-    let dh = 0;
+    // The DRAWN extent is kept per storey: a ground-floor terrace and a second-floor balcony
+    // each must fit the shared page, and each storey's ground holds its own share of the
+    // `dims auto` band (`drawingOverrun`, `src/sheet.ts`), so the storeys are tested one by one
+    // rather than through a maximum that would pair one storey's size with another's ground.
+    const drawn: ((denom: number) => DrawnExtent)[] = [];
     // The tables are per-STOREY (each page draws its own rooms), but the sheet is shared —
     // so the band reserved is the DEEPEST any page will draw, exactly as the extent is the
     // largest any page occupies. Reserving the ground floor's would let a taller schedule
@@ -483,23 +485,24 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       const e = outerExtent(probe.ir, registry);
       w = Math.max(w, e.building.w);
       h = Math.max(h, e.building.h);
-      dw = Math.max(dw, e.drawn.w);
-      dh = Math.max(dh, e.drawn.h);
+      drawn.push(e.drawn);
       tableRows = Math.max(tableRows, tableRowsOf(probe.ir));
     }
     const fit: SheetFitInput = {
       extent: { w, h },
-      autoDims: ast.autoDims !== undefined,
+      autoDims: ast.autoDims ?? false,
       // Every page carries the same rows (the LEVEL row included), so the band the fit
       // reserves is level-independent; a placeholder scale keeps it denominator-independent.
       titleRows: ast.hide?.title ? 0 : titleRows(ast.title, "1:1", stampOf(blocks[0]!)).length,
       ...(ast.hide?.scale ? { scaleBarHidden: true } : {}),
+      // Every page draws the bubbles its own storey resolved; reserve them where any does.
+      ...axesDrawn(probes.flatMap((p) => p.ir.axes ?? [])),
       tableRows,
     };
-    sheet = resolveSheetSpec(ast.paper, scaleInRange(ast, shared), fit, { w: dw, h: dh });
-    const usable = usablePlanMm(sheet.widthMm, sheet.heightMm, sheet.denom, fit);
-    if (!sheet.fits) shared.push(scaleOverflowDiagnostic(ast, sheet, { w, h }, usable));
-    else if (!sheet.drawingFits) shared.push(drawingOverflowDiagnostic(ast, sheet, { w: dw, h: dh }, usable));
+    const at: DrawnAt = (denom) => drawn.map((d) => d(denom));
+    sheet = resolveSheetDrawn(ast.paper, scaleInRange(ast, shared), fit, at);
+    if (!sheet.fits) shared.push(scaleOverflowDiagnostic(ast, sheet, fit));
+    else if (!sheet.drawingFits) shared.push(drawingOverflowDiagnostic(ast, sheet, fit, at));
   }
 
   // The vertical datum, decided ONCE for the building rather than per storey.
@@ -2030,6 +2033,7 @@ function resolveBody(
       zoneFrame.declared.size > 0 ? [...zoneFrame.declared.values()] : undefined,
       siteBoundary,
       registry,
+      axes,
     );
 
   // 7. The drawn sizes the plan's own settings scale: a wall's hatch tile and the heaviest

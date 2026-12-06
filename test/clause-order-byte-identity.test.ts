@@ -425,7 +425,7 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/row-houses.arch",
   ],
   [
-    "ed9d92cb8b51722f8dfb001f36bcb3ed5eb5ec82a022cc1e4d454875aae7f0c1", // SR7.37 (was fc41587c; label mask); SR2: new showcase file, measured on this tree
+    "9aefcf061a65782add8867dc06386a7d8d651f3600afc31f2c408e04b12f59c4", // SR7.1e (was ed9d92cb): the sheet fit now reserves the margin its axis bubbles take past the `dims auto` chains, so `describe().sheet.drawing_fits` is false and `W_DRAWING_OVERFLOW` reports 110 mm down, as much as its A3 page grows (it grew with no warning before); SVG and lint() unchanged; SR7.37 (was fc41587c; label mask); SR2: new showcase file, measured on this tree
     "3942510f69d6f977b4c83ad31c9efb64d3d2ebd1d5c276e504a4ca48f2920df1",
     "examples/showcase/studio-office.arch",
   ],

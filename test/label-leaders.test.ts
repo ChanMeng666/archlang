@@ -604,7 +604,11 @@ describe("what the room costs", () => {
   });
 });
 
-/** The corpus rooms whose labels are led off their floors, `file: room`. */
+/**
+ * The corpus rooms whose labels are led off their floors, `file: room`. Card SR7.1e took
+ * `2026-10-27-rerun-arm1/5-townhouse.arch` (no `scale`) from an auto-fit 1:100 to 1:50 on its A3,
+ * where its `bath` label fits its floor and is no longer led off it.
+ */
 const LED: string[] = [
   "test/fixtures/dense-office.arch: r_kitchen",
   "test/fixtures/dense-office.arch: r_store",
@@ -613,5 +617,4 @@ const LED: string[] = [
   "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/5-townhouse.arch: stairg",
   "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/5-townhouse.arch: stairu",
   "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/5-townhouse.arch: f_stair",
-  "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/5-townhouse.arch: bath",
 ];
