@@ -12,7 +12,7 @@
  * Then the read-back (`e2e/dxf_readback.py`): every page of every example, showcase plan and case, and
  * a kilometre-scale plan, as a strict CAD reader takes it (an audit with nothing to fix, valid layer
  * lineweights, `$LWDISPLAY`, layer 0 and every layer declared, pattern HATCH with their definition
- * lines and their own 370). It proves it can fail too: each of those faults, planted on one page, has
+ * lines and their own 370, none drawing more short lines than `MAX_HATCH_SEGMENTS`). It proves it can fail too: each of those faults, planted on one page, has
  * to be refused with its own message. Locally, with PyMuPDF installed (`e2e/requirements-render.txt`;
  * never in CI, its AGPL licence is not cleared), each page is also drawn by ezdxf at absolute
  * lineweights at the plan's scale into an HTML report beside the compiler's SVG (`--report <dir>`,
@@ -34,6 +34,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compile, describe, SHEET_MM, type Scene, toDxf } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
+import { MAX_HATCH_SEGMENTS } from "../src/export/dxf-patterns.js";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
 import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
 import { DOOR_KINDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
@@ -85,6 +86,8 @@ interface Page {
   scale_from: string;
   /** The modelling range (`MODEL_RANGE_MM`): the one reason a pattern HATCH may go without its lines. */
   model_range: number;
+  /** The most short lines one pattern HATCH may draw (`MAX_HATCH_SEGMENTS`, the writer's own bound). */
+  max_hatch_segments: number;
   /** The patterns this page is expected to write by name alone (the kilometre-scale plan's only). */
   name_only?: string[];
 }
@@ -203,6 +206,18 @@ function dropGroup(lines: readonly string[], at: number, code: string): string[]
   return [...lines.slice(0, g.line), ...lines.slice(g.line + 2)];
 }
 
+/**
+ * The file with the pattern HATCH at `at` made `by` times denser: its scale (41) and every length of
+ * its definition lines (43/44/45/46/49) divided by `by`, as a writer that skipped the density bound
+ * would write a big room's hatch.
+ */
+function denser(lines: readonly string[], at: number, by: number): string[] {
+  const out = [...lines];
+  for (let i = at + 2; i < nextEntity(lines, at); i += 2)
+    if (["41", "43", "44", "45", "46", "49"].includes(lines[i]!)) out[i + 1] = String(Number(lines[i + 1]) / by);
+  return out;
+}
+
 /** The file with header variable `name` set to `value`. */
 function setHeader(lines: readonly string[], name: string, value: string): string[] {
   for (let i = 0; i + 3 < lines.length; i += 2) {
@@ -278,7 +293,10 @@ function main(): number {
       if (!dxf) writeFileSync(file, toDxf(scene));
       const svgFile = join(report, `${slug}.svg`);
       writeFileSync(svgFile, svg);
-      const page = { name, slug, dxf: file, svg: svgFile, ...drawnAt(facts, scene), model_range: MODEL_RANGE_MM };
+      const page = { name, slug, dxf: file, svg: svgFile, ...drawnAt(facts, scene),
+        model_range: MODEL_RANGE_MM,
+        max_hatch_segments: MAX_HATCH_SEGMENTS,
+      };
       pages.push(nameOnly ? { ...page, name_only: nameOnly } : page);
     };
     const add = (name: string, scene: Scene, facts: Pick<Facts, "doors" | "windows" | "furniture">): void => {
@@ -422,6 +440,9 @@ function main(): number {
       // A scale past the range written into the file is no licence to go by name alone.
       ["bare-hatch-huge-scale", setGroup(bare.text, hatchAt, "41", String(MODEL_RANGE_MM)), "have no definition lines"],
       ["unweighted-hatch", dropGroup(targetLines, hatchAt, "370"), "have no lineweight (370) of their own"],
+      // Its pattern a thousand times finer: a million times the short lines of a dashed family, a
+      // thousand of a continuous one; past the bound whatever the page.
+      ["dense-hatch", denser(targetLines, hatchAt, 1000), "draw more than"],
       [
         "undeclared-layer",
         setGroup(targetLines, lineAt, "8", "NO-SUCH-LAYER"),
