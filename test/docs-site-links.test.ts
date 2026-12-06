@@ -288,6 +288,17 @@ describe("site copies of the canonical docs", () => {
       ["x-y-1", "_x_-y"],
       ["x-y-2", "_x_-y-1"],
     ]);
+    // Removed markup flanks as the source does: the `)` of a link and the `>` of a tag are ASCII
+    // punctuation, so `_b_` after one is emphasis on GitHub (`gh api markdown`, 2026-12-06:
+    // `<a href="u">×</a><em>b</em> c`, `<span>×</span><em>b</em> c`, `<a href="u">a</a><em>b</em> c`)
+    // and in markdown-it alike. A `>` outside a tag is text, and punctuation too.
+    expect(ids("## [×](u)_b_ c\n## <span>×</span>_b_ x\n## [a](u)_b_ y\n## _b_[×](u) z\n## a>_b_ w")).toEqual([
+      ["×b-c", "b-c"],
+      ["×b-x", "b-x"],
+      ["ab-y", "ab-y"],
+      ["b×-z", "b-z"],
+      ["a-b-w", "ab-w"],
+    ]);
   });
 
   it("a same-page fragment stops the build unless an ATX heading has it, whatever GitHub links", () => {
@@ -337,7 +348,8 @@ describe("site copies of the canonical docs", () => {
     // naming the page and the fragment; it once passed through as a dead link.
     expect(() => rewriteLinks("[a](#roof)", "docs/language-reference.md", ctx)).toThrow(
       "link-rewrite: docs/language-reference.md links #roof on the same page, but no ATX heading there has that GitHub anchor or VitePress id. " +
-        "Only a line-start `#` heading outside fenced code and HTML comment blocks counts (not an <a id>, " +
+        "Only an ATX heading (`#` to `######`, indented at most three spaces) outside fenced code and HTML " +
+        "comment blocks counts (not an <a id>, " +
         "a setext heading, a heading in a blockquote or list item, or #top), and a link inside an HTML " +
         "comment or indented code is checked too.",
     );
@@ -492,7 +504,8 @@ describe("site copies of the canonical docs", () => {
       // The headings where GitHub and markdown-it read emphasis differently, or a backslash escapes
       // a backslash: no published page has one, so they are checked here as a page of their own.
       const edge =
-        "## a ×_b_ c\n## price €_x_ y\n## a ©_b_ c\n## _b_× c\n## a $_b_ c\n## \\\\_x_ y\n## \\_x_ y\n## \\\\\\_x_ y";
+        "## a ×_b_ c\n## price €_x_ y\n## a ©_b_ c\n## _b_× c\n## a $_b_ c\n## \\\\_x_ y\n## \\_x_ y\n## \\\\\\_x_ y\n" +
+        "## [×](u)_b_ c\n## <span>×</span>_b_ x\n## [a](u)_b_ y\n## _b_[×](u) z\n## a>_b_ w";
       for (const p of [...pages, edge]) {
         const src = p === edge ? edge : readFileSync(p, "utf8");
         const want = md

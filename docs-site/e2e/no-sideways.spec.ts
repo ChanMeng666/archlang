@@ -86,6 +86,18 @@ const HYDRATE_MARGIN_PX = (() => {
   return Number(m[1]);
 })();
 
+type Unsettled = { hydrated: boolean; pending: string[] };
+
+/** In the page: has Vue hydrated, and which rendered live-widget fallbacks within `margin` px of the viewport remain. */
+const unsettled = (margin: number): Unsettled => {
+  const app = document.getElementById("app") as (HTMLElement & { __vue_app__?: unknown }) | null;
+  const reach = window.innerHeight + margin;
+  const pending = [...document.querySelectorAll<HTMLElement>(".archlive-fallback")]
+    .filter((el) => el.checkVisibility() && el.getBoundingClientRect().top <= reach)
+    .map((el) => `y=${Math.round(el.getBoundingClientRect().top)} "${(el.textContent ?? "").trim().slice(0, 40)}…"`);
+  return { hydrated: !!app?.__vue_app__, pending };
+};
+
 /**
  * Wait until nothing near the viewport can still move the layout: the Vue app has hydrated, every
  * live widget within its hydration margin has swapped its fallback for the editor, and the web
@@ -118,20 +130,19 @@ const HYDRATE_MARGIN_PX = (() => {
  * The timing record times the poll, the part the bound governs, apart from the `fonts.ready` wait
  * after it, which has no bound of its own and runs under the test's timeout, and lists every
  * error polled past.
+ *
+ * `read` is how one poll reads the page; only the case "a page that reloads itself while settling"
+ * below passes another, to make the reload happen during a read.
  */
-async function settle(page: Page, route: string): Promise<void> {
-  const unsettled = (margin: number) => {
-    const app = document.getElementById("app") as (HTMLElement & { __vue_app__?: unknown }) | null;
-    const reach = window.innerHeight + margin;
-    const pending = [...document.querySelectorAll<HTMLElement>(".archlive-fallback")]
-      .filter((el) => el.checkVisibility() && el.getBoundingClientRect().top <= reach)
-      .map((el) => `y=${Math.round(el.getBoundingClientRect().top)} "${(el.textContent ?? "").trim().slice(0, 40)}…"`);
-    return { hydrated: !!app?.__vue_app__, pending };
-  };
+async function settle(
+  page: Page,
+  route: string,
+  read: (margin: number) => Promise<Unsettled> = (margin) => page.evaluate(unsettled, margin),
+): Promise<void> {
   const caught: string[] = [];
-  const probe = async (): Promise<{ hydrated: boolean; pending: string[]; error: string | null }> => {
+  const probe = async (): Promise<Unsettled & { error: string | null }> => {
     try {
-      return { ...(await page.evaluate(unsettled, HYDRATE_MARGIN_PX)), error: null };
+      return { ...(await read(HYDRATE_MARGIN_PX)), error: null };
     } catch (e) {
       const error = firstLine(e);
       caught.push(error);
@@ -232,6 +243,29 @@ test("a route the site does not publish trips both of the sweep's page checks", 
     await openUnpublished(page, "/no-sideways-not-a-page"),
     `a check in openUnpublished no longer fires on a missing page (or ${NOT_FOUND} no longer marks the 404 page)`,
   ).toEqual(["answered 404, not 200", "rendered the site's 404 page"]);
+});
+
+test("a page that reloads itself while settling fails the settle, though it then settles", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  // The first read hangs until the reload it schedules destroys the page's execution context, so
+  // that read throws mid-poll for certain; every later read is the sweep's own, on the reloaded page.
+  let first = true;
+  const reloadOnce = async (margin: number): Promise<Unsettled> => {
+    if (first) {
+      first = false;
+      await page.evaluate(() => new Promise<never>(() => setTimeout(() => location.reload(), 50)));
+    }
+    return page.evaluate(unsettled, margin);
+  };
+  await expect(settle(page, "/", reloadOnce), "the settle no longer fails on an error it polled past").rejects.toThrow(
+    "page.evaluate threw while settling",
+  );
+  // It failed after settling (its record has the fonts wait), not at the poll's bound.
+  const notes = test.info().annotations;
+  expect(notes[notes.length - 1]?.description).toMatch(
+    /^\/ settle at 390px: poll \d+ ms of a \d+ ms bound, fonts \d+ ms \(no bound of its own\); [1-9]\d* evaluate error\(s\) polled past, first: /,
+  );
 });
 
 for (const { route, source } of DOC_PAGES) {

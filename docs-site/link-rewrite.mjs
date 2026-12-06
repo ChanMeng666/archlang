@@ -33,24 +33,35 @@ export function slugify(str) {
 }
 
 /**
- * Drop inline HTML tags, then any stray angle bracket. Character by character rather than by
- * regex, so no partial tag can survive a single pass (CodeQL
- * js/incomplete-multi-character-sanitization). `<` and `>` map to `-` in `slugify` and vanish in
- * `githubSlug`, so removing a stray one changes no id.
+ * Where markup was removed from a heading's prose: each end of a link's text, an inline tag. It
+ * prints nothing, but for the flanking rules it stands for the ASCII punctuation the source has
+ * there (`[`, `)`, `<`, `>`), so `[×](u)_b_` and `<span>×</span>_b_` are emphasis, as both parsers
+ * read them. NUL never reaches a heading: CommonMark replaces it with U+FFFD.
+ */
+const EDGE = "\u0000";
+
+/**
+ * Drop inline HTML tags, leaving an `EDGE` for each. Character by character rather than by regex,
+ * so no partial tag can survive a single pass (CodeQL js/incomplete-multi-character-sanitization).
+ * A `>` outside a tag is text and stays (`a>_b_` is `a>b`: `a-b` in VitePress, `ab` on GitHub).
  */
 function stripTags(s) {
   let out = "";
   let inTag = false;
   for (const ch of s) {
-    if (ch === "<") inTag = true;
-    else if (ch === ">") inTag = false;
-    else if (!inTag) out += ch;
+    if (ch === "<") {
+      if (!inTag) out += EDGE;
+      inTag = true;
+    } else if (ch === ">") {
+      if (!inTag) out += ch;
+      inTag = false;
+    } else if (!inTag) out += ch;
   }
   return out;
 }
 
-/** Prose outside code spans: links reduced to their text, inline tags dropped. */
-const proseOf = (s) => stripTags(s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1"));
+/** Prose outside code spans: links reduced to their text between two `EDGE`s, inline tags to an `EDGE`. */
+const proseOf = (s) => stripTags(s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, `${EDGE}$1${EDGE}`));
 
 /** CommonMark's Unicode whitespace; the line's ends count as whitespace. */
 const isSpace = (c) => c === undefined || /\s/u.test(c);
@@ -71,7 +82,8 @@ const isPunctGh = (c) => c !== undefined && (/[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|
  * and goes: GitHub's anchor is read off the rendered text (`archlang-md-alias-markdown` for
  * `` `archlang md` _(alias: `markdown`)_ ``), and so is VitePress's id. Delimiter runs are matched by
  * the spec's "process emphasis" procedure (nearest opener, two at a time when both runs have two,
- * the rule of three); a code span counts as its backtick for flanking. An `_` or `*` after an odd
+ * the rule of three); a code span counts as its backtick for flanking, and removed markup (`EDGE`)
+ * as the ASCII punctuation it was, since both parsers flank on the source. An `_` or `*` after an odd
  * run of backslashes is escaped text (`\_x_`), after an even run a delimiter (`\\_x_` is emphasis:
  * the backslash is the escaped character). `isPunct` is the parser's punctuation class
  * (`isPunctGh` or `isPunctMd`), the one place GitHub and VitePress read a heading differently here.
@@ -85,6 +97,8 @@ function dropEmphasis(pieces, isPunct) {
     if (p.code) cells.push({ c: "`", code: true, keep: true, text: p.text });
     else for (const c of p.text) cells.push({ c, code: false, keep: true });
   }
+  /** A neighbour's character for flanking: removed markup reads as the ASCII punctuation it was. */
+  const seen = (cell) => (cell?.c === EDGE ? ")" : cell?.c);
   const delims = [];
   for (let i = 0; i < cells.length; ) {
     const { c, code } = cells[i];
@@ -96,8 +110,8 @@ function dropEmphasis(pieces, isPunct) {
     }
     let end = i;
     while (end < cells.length && !cells[end].code && cells[end].c === c) end++;
-    const before = cells[i - 1]?.c;
-    const after = cells[end]?.c;
+    const before = seen(cells[i - 1]);
+    const after = seen(cells[end]);
     const left = !isSpace(after) && (!isPunct(after) || isSpace(before) || isPunct(before));
     const right = !isSpace(before) && (!isPunct(before) || isSpace(after) || isPunct(after));
     const open = c === "*" ? left : left && (!right || isPunct(before));
@@ -143,7 +157,7 @@ function dropEmphasis(pieces, isPunct) {
   let out = "";
   for (const cell of cells) {
     if (cell.code) out += cell.text;
-    else if (cell.keep && cell.c !== "*" && cell.c !== "`") out += cell.c;
+    else if (cell.keep && cell.c !== "*" && cell.c !== "`" && cell.c !== EDGE) out += cell.c;
   }
   return out;
 }
@@ -386,8 +400,8 @@ export function rewriteLinks(markdown, srcPath, ctx) {
     // GitHub renders it (`#e_acc_placement` on error-codes.md); the site copy carries the page's own
     // VitePress id (`#e-acc-placement`), exactly as a link to another page does. One that names no
     // ATX heading of the page (`headingIds`) stops the build. Mostly that is a link dead on GitHub
-    // and on the site alike, but not always: only a line-start `#` heading outside fenced code and
-    // HTML comment blocks counts, so a target GitHub has (an `<a id>`, a setext heading, a heading
+    // and on the site alike, but not always: only an ATX heading (`#` to `######`, indented at most
+    // three spaces) outside fenced code and HTML comment blocks counts, so a target GitHub has (an `<a id>`, a setext heading, a heading
     // in a blockquote or list item, `#top`) stops it too, and so does a link inside an HTML comment
     // or indented code, which this line scan does not skip. The page's headings come from
     // `sourceOf`, else from the text being rewritten.
@@ -396,7 +410,8 @@ export function rewriteLinks(markdown, srcPath, ctx) {
       const out = siteFrag(url, heads, (raw) => {
         throw new Error(
           `link-rewrite: ${srcPath} links #${raw} on the same page, but no ATX heading there has that GitHub anchor or VitePress id. ` +
-            "Only a line-start `#` heading outside fenced code and HTML comment blocks counts (not an <a id>, " +
+            "Only an ATX heading (`#` to `######`, indented at most three spaces) outside fenced code and HTML " +
+            "comment blocks counts (not an <a id>, " +
             "a setext heading, a heading in a blockquote or list item, or #top), and a link inside an HTML " +
             "comment or indented code is checked too.",
         );
