@@ -145,7 +145,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/off-path-bypass.arch", "3c4ca1f843918cd8d3de1c1cf7efd00dec9a75bfffab468dc05c71ca5cb6361b"],
   ["test/fixtures/schedule-sheet.arch", "9ab394199d7de3bf79d9d46ca88e5eb3ccea28a9c31010e707c3cca5e95d912f"],
   ["test/fixtures/star30.arch", "13122e9c16dd36f442eea47840e1b03dde21108f0a31bcb7048cdd3c12134bf7"],
-  ["test/fixtures/storeys-eaves-overflow.arch", "68492d111abcc4a0219738601073936dbd3aed2f645531ad125cb2bf083949e2"],
+  ["test/fixtures/storeys-eaves-overflow.arch", "99862f75d615100895f1ed4fdae39da224ed7df752d47bbc3e1cfee6b643ac76"], // SR7.1b (was 68492d11): the fixture's 1000 mm eaves lie inside its 1368.75 mm `dims auto` band, which the drawing fit no longer reserves a second time past them, so its `W_DRAWING_OVERFLOW` and `drawing_fits: false` left the payload (SVG unchanged); with the band given back set to 0 the old digest returns
   ["test/fixtures/zones-levels.arch", "21c4b504af358718519aea5578a13c3a441ea218c01732f688c8cafff5059d1c"],
   ["test/fixtures/zones-wings.arch", "392675a2abd9bc82b094fc768190979fabf814b22dbb8d4fbaf7de410570c35a"],
   ["test/stair-facts-fixtures/haus_winders.arch", "a0f323318c908ad0467855df5cf4be22dd97a4c044076df0b7ad28cbea12e44e"],

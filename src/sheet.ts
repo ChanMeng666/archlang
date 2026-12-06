@@ -176,9 +176,13 @@ export interface ResolvedSheet extends PaperSpec {
    * none of it can make `fits` say no. Without this, a 4 × 3 m cottage with a 40 m yard
    * reports `fits: true` on a page 57% taller than the A4 it declares, with no diagnostic.
    *
-   * **Same ruler, different extent.** This is {@link fitsOnSheet} again, on the extent of
-   * everything drawn, so `fits === false` implies `drawingFits === false` and the
-   * interesting case is the other one — `fits` true, `drawingFits` false, which raises
+   * **Same ruler, different extent.** This is the fit rule again ({@link drawingFitsOnSheet}),
+   * on the extent of everything drawn, with one correction: the `dims auto` band is
+   * reserved only where the drawing does not already hold it. The chains stand off the
+   * building's outer faces, so where ground reaches past a facade the band lies on that
+   * ground, inside the drawn extent, and reserving it again beyond the ground counted it
+   * twice. `fits === false` still implies `drawingFits === false`, and the interesting
+   * case is the other one — `fits` true, `drawingFits` false, which raises
    * `W_DRAWING_OVERFLOW`.
    *
    * **It is NOT "the page grew", and must never be renamed to suggest it is.** Like `fits`
@@ -223,6 +227,51 @@ export interface SheetFitInput {
 }
 
 /**
+ * How far everything one storey draws reaches past the building's OUTER faces on each
+ * side, in plan mm (never negative): the ground, fences, lot line and eaves beyond each
+ * facade. Measured by `sheetExtents` (`src/ir/sheet.ts`) on the same outer-face extent
+ * `fits` reads.
+ */
+export interface DrawnBeyond {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** Nothing drawn past the building: what a caller that knows only the drawn SIZE passes. */
+export const NOTHING_BEYOND: DrawnBeyond = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/** The extent of everything one storey draws, and how far it reaches past the building. */
+export interface DrawnExtent {
+  w: number;
+  h: number;
+  beyond: DrawnBeyond;
+}
+
+/**
+ * The paper minus margins, `dims auto` bands and chrome, in plan mm, NOT clamped at zero.
+ * {@link usablePlanMm} clamps it; {@link drawingAreaMm} adds to it first. The arithmetic
+ * is the one `usablePlanMm` has always done, operation for operation.
+ */
+function planAreaUnclamped(
+  widthMm: number,
+  heightMm: number,
+  denom: number,
+  input: Pick<SheetFitInput, "autoDims" | "titleRows" | "tableRows" | "scaleBarHidden">,
+): { w: number; h: number } {
+  const band = input.autoDims ? DIM_BAND_MM : 0;
+  const side = SHEET_MM.margin + band;
+  const chrome =
+    chromeBandDepth(SHEET_MM.ref, input.titleRows, input.scaleBarHidden) +
+    tableBandDepth(SHEET_MM.ref, input.tableRows);
+  return {
+    w: (widthMm - 2 * side) * denom,
+    h: (heightMm - 2 * side - chrome) * denom,
+  };
+}
+
+/**
  * The drawable area of the sheet in **plan millimetres** at `denom`: the paper minus
  * the page margins, minus a dimension band on each side when `dims auto` is on, minus
  * the bottom chrome band (scale bar / title block) **and the margin-table row below it**.
@@ -242,21 +291,84 @@ export function usablePlanMm(
   denom: number,
   input: Pick<SheetFitInput, "autoDims" | "titleRows" | "tableRows" | "scaleBarHidden">,
 ): { w: number; h: number } {
-  const band = input.autoDims ? DIM_BAND_MM : 0;
-  const side = SHEET_MM.margin + band;
-  const chrome =
-    chromeBandDepth(SHEET_MM.ref, input.titleRows, input.scaleBarHidden) +
-    tableBandDepth(SHEET_MM.ref, input.tableRows);
-  return {
-    w: Math.max(0, (widthMm - 2 * side) * denom),
-    h: Math.max(0, (heightMm - 2 * side - chrome) * denom),
-  };
+  const a = planAreaUnclamped(widthMm, heightMm, denom, input);
+  return { w: Math.max(0, a.w), h: Math.max(0, a.h) };
 }
 
 /** Does the building fit the sheet at this denominator? (See {@link usablePlanMm}.) */
 export function fitsOnSheet(widthMm: number, heightMm: number, denom: number, input: SheetFitInput): boolean {
   const u = usablePlanMm(widthMm, heightMm, denom, input);
   return input.extent.w <= u.w && input.extent.h <= u.h;
+}
+
+/**
+ * The drawing area one storey's DRAWN extent is measured against: {@link usablePlanMm},
+ * except that the `dims auto` band is not reserved a second time where the drawing
+ * already holds it.
+ *
+ * The band {@link usablePlanMm} reserves on each side is {@link DIM_BAND_MM} beyond the
+ * building's outer face — that is where the chains stand (`chainOffset` in
+ * `scene-build.ts`, from the same {@link CHAIN_BASE}/{@link CHAIN_STEP}). When ground
+ * reaches `beyond` past that face, the first `min(band, beyond)` of the band lies on the
+ * ground, inside the drawn extent the test already measures; only the rest of the band
+ * stands past the drawing. So that much is given back, per side. Without `dims auto`, or
+ * with nothing drawn past a facade, nothing is given back and the area is exactly
+ * {@link usablePlanMm}'s, bit for bit (`x + 0 + 0` is `x`; the clamp is the same `Math.max`).
+ */
+export function drawingAreaMm(
+  widthMm: number,
+  heightMm: number,
+  denom: number,
+  input: Pick<SheetFitInput, "autoDims" | "titleRows" | "tableRows" | "scaleBarHidden">,
+  beyond: DrawnBeyond,
+): { w: number; h: number } {
+  const a = planAreaUnclamped(widthMm, heightMm, denom, input);
+  const band = input.autoDims ? DIM_BAND_MM * denom : 0;
+  const held = (reach: number): number => Math.min(band, reach);
+  return {
+    w: Math.max(0, a.w + held(beyond.left) + held(beyond.right)),
+    h: Math.max(0, a.h + held(beyond.top) + held(beyond.bottom)),
+  };
+}
+
+/**
+ * Does everything drawn fit the sheet at this denominator — every storey's drawn extent
+ * against its own {@link drawingAreaMm}? `input.extent` (the building) is not read.
+ */
+export function drawingFitsOnSheet(
+  widthMm: number,
+  heightMm: number,
+  denom: number,
+  input: SheetFitInput,
+  drawn: readonly DrawnExtent[],
+): boolean {
+  return drawn.every((d) => {
+    const a = drawingAreaMm(widthMm, heightMm, denom, input, d.beyond);
+    return d.w <= a.w && d.h <= a.h;
+  });
+}
+
+/**
+ * What `W_DRAWING_OVERFLOW` quotes: on each axis, the storey that overruns its drawing area
+ * the most (the first on a tie), its drawn extent and that area. With one storey, or with
+ * no band given back, this is the largest drawn extent against {@link usablePlanMm} — the
+ * numbers the warning has always quoted.
+ */
+export function drawingOverrun(
+  widthMm: number,
+  heightMm: number,
+  denom: number,
+  input: SheetFitInput,
+  drawn: readonly DrawnExtent[],
+): { drawn: { w: number; h: number }; area: { w: number; h: number } } {
+  let w = { d: 0, a: 0, over: -Infinity };
+  let h = { d: 0, a: 0, over: -Infinity };
+  for (const d of drawn) {
+    const a = drawingAreaMm(widthMm, heightMm, denom, input, d.beyond);
+    if (d.w - a.w > w.over) w = { d: d.w, a: a.w, over: d.w - a.w };
+    if (d.h - a.h > h.over) h = { d: d.h, a: a.h, over: d.h - a.h };
+  }
+  return { drawn: { w: w.d, h: h.d }, area: { w: w.a, h: h.a } };
 }
 
 /**
@@ -304,6 +416,10 @@ export function scaleDenominator(scale: string | undefined): number | null {
  * than a field on {@link SheetFitInput} for that reason — the fit test must not be able
  * to reach it — and it is required rather than optional for the reason `tableRows` is
  * (see there): a caller that can forget it is how the gap opened.
+ *
+ * This public form knows only the drawn SIZE, not how far it reaches past the building,
+ * so it gives no `dims auto` band back ({@link NOTHING_BEYOND}). `resolve()` calls
+ * {@link resolveSheetDrawn} with each storey's measured reach.
  */
 export function resolveSheetSpec(
   paper: PaperSpec,
@@ -311,13 +427,31 @@ export function resolveSheetSpec(
   input: SheetFitInput,
   drawn: { w: number; h: number },
 ): ResolvedSheet {
+  return resolveSheetDrawn(paper, scale, input, [{ w: drawn.w, h: drawn.h, beyond: NOTHING_BEYOND }]);
+}
+
+/**
+ * {@link resolveSheetSpec} on every storey's {@link DrawnExtent}: `drawingFits` asks
+ * {@link drawingFitsOnSheet}, which reserves the `dims auto` band only where a storey's
+ * drawing does not already hold it. Every other field is decided exactly as before, on
+ * `input.extent` alone.
+ */
+export function resolveSheetDrawn(
+  paper: PaperSpec,
+  scale: string | undefined,
+  input: SheetFitInput,
+  drawn: readonly DrawnExtent[],
+): ResolvedSheet {
   const { w: widthMm, h: heightMm } = paperMm(paper.size, paper.orientation);
   const declared = scaleDenominator(scale);
   const { denom, fits } =
     declared !== null
       ? { denom: declared, fits: fitsOnSheet(widthMm, heightMm, declared, input) }
       : chooseScaleDenominator(widthMm, heightMm, input);
-  const drawingFits = fitsOnSheet(widthMm, heightMm, denom, { ...input, extent: drawn });
+  // `fits &&` states the invariant rather than leaning on float rounding: the drawn extent
+  // contains the building and the band given back is never more than the drawing holds, so
+  // a building that does not fit is a drawing that does not.
+  const drawingFits = fits && drawingFitsOnSheet(widthMm, heightMm, denom, input, drawn);
   return { ...paper, widthMm, heightMm, denom, auto: declared === null, fits, drawingFits };
 }
 

@@ -15,8 +15,15 @@ import { fmt3, MODEL_RANGE_MM, maxScaleDenominator, outOfRangeDiagnostic } from 
 import type { Registry } from "../registry.js";
 import { extendBounds, outerFaceBounds } from "../geometry.js";
 import { titleRows } from "../chrome-layout.js";
-import type { ResolvedSheet, SheetFitInput } from "../sheet.js";
-import { paperMm, resolveSheetSpec, scaleDenominator, usablePlanMm } from "../sheet.js";
+import type { DrawnBeyond, DrawnExtent, ResolvedSheet, SheetFitInput } from "../sheet.js";
+import {
+  drawingOverrun,
+  NOTHING_BEYOND,
+  paperMm,
+  resolveSheetDrawn,
+  scaleDenominator,
+  usablePlanMm,
+} from "../sheet.js";
 import { planTableRows } from "../sheet-tables.js";
 import type { RZone, RWall, RRoom, RFurniture, ROutdoor, ResolvedElement, ResolvedPlan } from "./types.js";
 
@@ -43,7 +50,7 @@ export function sheetExtents(
   walls: readonly RWall[],
   siteBoundary: readonly Point[] | undefined,
   registry: Registry,
-): { building: { w: number; h: number }; drawn: { w: number; h: number } } {
+): { building: { w: number; h: number }; drawn: DrawnExtent } {
   const rects = elements
     .filter((e): e is RRoom => e.kind === "room")
     .map((r) => ({ x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h }));
@@ -61,7 +68,13 @@ export function sheetExtents(
   }
   for (const p of siteBoundary ?? []) extendBounds(db, p.x, p.y);
   const drawn = Number.isFinite(db.minX) ? { w: db.maxX - db.minX, h: db.maxY - db.minY } : { w: 0, h: 0 };
-  return { building, drawn };
+  // How far the drawing reaches past each outer face: where the `dims auto` band stands
+  // on drawn ground rather than past it (`drawingAreaMm`, `src/sheet.ts`). `db` grew from
+  // `ob`, so each is ≥ 0; with no building there is no face to stand a chain off, so none.
+  const beyond: DrawnBeyond = Number.isFinite(ob.minX)
+    ? { top: ob.minY - db.minY, right: db.maxX - ob.maxX, bottom: db.maxY - ob.maxY, left: ob.minX - db.minX }
+    : NOTHING_BEYOND;
+  return { building, drawn: { ...drawn, beyond } };
 }
 
 /**
@@ -132,15 +145,20 @@ export function resolveSheet(
       notes: ast.notes,
     }),
   };
-  const sheet = resolveSheetSpec(ast.paper, scaleInRange(ast, diagnostics), fit, drawn);
-  const usable = usablePlanMm(sheet.widthMm, sheet.heightMm, sheet.denom, fit);
+  const sheet = resolveSheetDrawn(ast.paper, scaleInRange(ast, diagnostics), fit, [drawn]);
   // Exactly one of the two, never both. The drawn extent CONTAINS the building, so
   // `fits === false` implies `drawingFits === false`, and the second warning would repeat
   // the first on every plan it already covers — noise, and `W_SCALE_OVERFLOW` already names
   // the same remedies. What `W_DRAWING_OVERFLOW` reports is the case nothing else could
   // see: the building fits and the drawing still does not.
-  if (!sheet.fits) diagnostics.push(scaleOverflowDiagnostic(ast, sheet, extent, usable));
-  else if (!sheet.drawingFits) diagnostics.push(drawingOverflowDiagnostic(ast, sheet, drawn, usable));
+  if (!sheet.fits)
+    diagnostics.push(
+      scaleOverflowDiagnostic(ast, sheet, extent, usablePlanMm(sheet.widthMm, sheet.heightMm, sheet.denom, fit)),
+    );
+  else if (!sheet.drawingFits) {
+    const o = drawingOverrun(sheet.widthMm, sheet.heightMm, sheet.denom, fit, [drawn]);
+    diagnostics.push(drawingOverflowDiagnostic(ast, sheet, o.drawn, o.area));
+  }
   return sheet;
 }
 
@@ -204,7 +222,8 @@ export function scaleOverflowDiagnostic(
  *
  * Same ruler, different subject. `W_SCALE_OVERFLOW` measures the BUILDING against the
  * sheet's drawing area; this measures **everything the plan draws** against that same
- * area, because a plan draws ground, fences, a lot line and eaves the building's
+ * area — less only the `dims auto` band where the drawing already holds it
+ * (`drawingAreaMm`, `src/sheet.ts`), which is what `usable` quotes here — because a plan draws ground, fences, a lot line and eaves the building's
  * outer-face extent does not contain, and none of it can make the fit test say no. It
  * quotes the whole drawing's extent, the same drawing area the other rule quotes, and the
  * OVERFLOW ITSELF on each axis, so a reader can tell a millimetre of eaves from a 40 m

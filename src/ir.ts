@@ -63,8 +63,8 @@ import type { WallSegment } from "./geometry.js";
 import { hostInfoForWalls, WallGrid } from "./geometry.js";
 import type { LevelStamp } from "./chrome-layout.js";
 import { titleRows } from "./chrome-layout.js";
-import type { ResolvedSheet, SheetFitInput } from "./sheet.js";
-import { resolveSheetSpec, usablePlanMm } from "./sheet.js";
+import type { DrawnExtent, ResolvedSheet, SheetFitInput } from "./sheet.js";
+import { drawingOverrun, resolveSheetDrawn, usablePlanMm } from "./sheet.js";
 import {
   type CeilingFacts,
   deriveCeilings,
@@ -454,10 +454,11 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
   if (ast.paper) {
     let w = 0;
     let h = 0;
-    // The DRAWN extent is maximised over the storeys the same way the building's is: a
-    // ground-floor terrace and a second-floor balcony each grow the shared page.
-    let dw = 0;
-    let dh = 0;
+    // The DRAWN extent is kept per storey: a ground-floor terrace and a second-floor balcony
+    // each must fit the shared page, and each storey's ground holds its own share of the
+    // `dims auto` band (`drawingAreaMm`, `src/sheet.ts`), so the storeys are tested one by one
+    // rather than through a maximum that would pair one storey's size with another's ground.
+    const drawn: DrawnExtent[] = [];
     // The tables are per-STOREY (each page draws its own rooms), but the sheet is shared —
     // so the band reserved is the DEEPEST any page will draw, exactly as the extent is the
     // largest any page occupies. Reserving the ground floor's would let a taller schedule
@@ -483,8 +484,7 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       const e = outerExtent(probe.ir, registry);
       w = Math.max(w, e.building.w);
       h = Math.max(h, e.building.h);
-      dw = Math.max(dw, e.drawn.w);
-      dh = Math.max(dh, e.drawn.h);
+      drawn.push(e.drawn);
       tableRows = Math.max(tableRows, tableRowsOf(probe.ir));
     }
     const fit: SheetFitInput = {
@@ -496,10 +496,15 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       ...(ast.hide?.scale ? { scaleBarHidden: true } : {}),
       tableRows,
     };
-    sheet = resolveSheetSpec(ast.paper, scaleInRange(ast, shared), fit, { w: dw, h: dh });
-    const usable = usablePlanMm(sheet.widthMm, sheet.heightMm, sheet.denom, fit);
-    if (!sheet.fits) shared.push(scaleOverflowDiagnostic(ast, sheet, { w, h }, usable));
-    else if (!sheet.drawingFits) shared.push(drawingOverflowDiagnostic(ast, sheet, { w: dw, h: dh }, usable));
+    sheet = resolveSheetDrawn(ast.paper, scaleInRange(ast, shared), fit, drawn);
+    if (!sheet.fits)
+      shared.push(
+        scaleOverflowDiagnostic(ast, sheet, { w, h }, usablePlanMm(sheet.widthMm, sheet.heightMm, sheet.denom, fit)),
+      );
+    else if (!sheet.drawingFits) {
+      const o = drawingOverrun(sheet.widthMm, sheet.heightMm, sheet.denom, fit, drawn);
+      shared.push(drawingOverflowDiagnostic(ast, sheet, o.drawn, o.area));
+    }
   }
 
   // The vertical datum, decided ONCE for the building rather than per storey.

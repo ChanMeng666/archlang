@@ -30,7 +30,7 @@
  *      raises neither `W_SCALE_OVERFLOW` nor `W_DRAWING_OVERFLOW`.
  *   4. **A source that does not compile is returned untouched.**
  *
- * The fit is decided with the compiler's own rule ({@link fitsOnSheet}, on
+ * The fit is decided with the compiler's own rule ({@link fitsOnSheet} and {@link drawingFitsOnSheet}, on
  * {@link sheetExtents}, {@link planTableRows} and {@link titleRows}) — the numbers
  * `resolve()` decides `sheet.fits` with — never by reading a diagnostic's message.
  *
@@ -56,6 +56,8 @@ import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
 import { sourceConflicts } from "./repair.js";
 import {
   AUTO_SCALE_DENOMINATORS,
+  type DrawnExtent,
+  drawingFitsOnSheet,
   fitsOnSheet,
   PAPER_ORIENTATIONS,
   PAPER_SIZES,
@@ -321,10 +323,12 @@ export function codesOf(source: string, env: AnalyzeOptions, memo: CodesMemo): C
   return out;
 }
 
-/** What the fit rule needs from the geometry: the largest extent over the storeys. */
+/** What the fit rule needs from the geometry: the largest extent over the storeys, and each
+ *  storey's drawn extent, which `resolve()` tests one by one (`drawingFitsOnSheet`). */
 interface Measured {
   building: { w: number; h: number };
   drawn: { w: number; h: number };
+  drawnStoreys: DrawnExtent[];
   storeys: ResolvedPlan[];
   multiStorey: boolean;
 }
@@ -334,14 +338,16 @@ function measure(plans: ResolvedPlan[], multiStorey: boolean, registry: Registry
   const storeys = plans.map(drawnView);
   const building = { w: 0, h: 0 };
   const drawn = { w: 0, h: 0 };
+  const drawnStoreys: DrawnExtent[] = [];
   for (const ir of storeys) {
     const e = sheetExtents(ir.elements, ir.walls, ir.siteBoundary, registry);
     building.w = Math.max(building.w, e.building.w);
     building.h = Math.max(building.h, e.building.h);
     drawn.w = Math.max(drawn.w, e.drawn.w);
     drawn.h = Math.max(drawn.h, e.drawn.h);
+    drawnStoreys.push(e.drawn);
   }
-  return { building, drawn, storeys, multiStorey };
+  return { building, drawn, drawnStoreys, storeys, multiStorey };
 }
 
 /** The deepest margin-table band any storey would draw with these two tables on or off. */
@@ -558,11 +564,10 @@ export function sheetStage(
       ...(plan.hide?.scale ? { scaleBarHidden: true } : {}),
       tableRows: tableRows(m, has.schedule || add.schedule, has.legend || add.legend),
     };
-    // `drawn` contains `building`; both are asked so the two warnings are both ruled out.
-    return (
-      fitsOnSheet(w, h, denom, { ...input, extent: m.building }) &&
-      fitsOnSheet(w, h, denom, { ...input, extent: m.drawn })
-    );
+    // `drawn` contains `building`; both are asked so the two warnings are both ruled out, each
+    // with the rule `resolve()` decides it with (the drawing storey by storey).
+    const building = { ...input, extent: m.building };
+    return fitsOnSheet(w, h, denom, building) && drawingFitsOnSheet(w, h, denom, building, m.drawnStoreys);
   };
   /** The smallest sheet that holds the drawing at `denom`: A4→A1 (or A0 alone), landscape first. */
   const smallestSheet = (denom: number, add: Extras, sizes: readonly PaperSpec["size"][]): PaperSpec | null => {

@@ -141,7 +141,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/slab-clear/levels.arch", "336af3324635e877288d244c31dfbe9f9e7fcdeb6331288b6b835f5bca4c2c75"],
   ["test/fixtures/slab-clear/single.arch", "00da85f6d80aca8f775632ae1c7cc8bb39fcef4c2f24b98bebf83ce8c3a4580b"],
   ["test/fixtures/star30.arch", "13122e9c16dd36f442eea47840e1b03dde21108f0a31bcb7048cdd3c12134bf7"],
-  ["test/fixtures/storeys-eaves-overflow.arch", "68492d111abcc4a0219738601073936dbd3aed2f645531ad125cb2bf083949e2"],
+  ["test/fixtures/storeys-eaves-overflow.arch", "99862f75d615100895f1ed4fdae39da224ed7df752d47bbc3e1cfee6b643ac76"], // SR7.1b (was 68492d11): the fixture's 1000 mm eaves lie inside its 1368.75 mm `dims auto` band, which the drawing fit no longer reserves a second time past them, so its `W_DRAWING_OVERFLOW` and `drawing_fits: false` left the payload (SVG unchanged); with the band given back set to 0 the old digest returns
   ["test/fixtures/wall-closure/annex-garage.arch", "0cc9b782b36406444c3f6651ac97bc66d86bb87bbe4fd372c8a1876e062a2820"],
   ["test/fixtures/wall-closure/annex-porch.arch", "4ba3a56b73a0da60bc3e87955cadfe7d0b71e3b993ca6e0b44eb0cb43050f04b"],
   [

@@ -30,6 +30,12 @@ function run(args: string[], input?: string): Promise<{ status: number | null; s
  */
 const AS_WAS: Record<string, [string, string][]> = {
   "courtyard-house.arch": [["  roof overhang 500", "  roof overhang 600"]],
+  // The sheet's `W_DRAWING_OVERFLOW`: its lot line on its old A2, with the legend it then drew. (Since
+  // SR7.1b `courtyard-house`'s eaves above lie inside its `dims auto` band and no longer raise it.)
+  "garden-house.arch": [
+    ["  paper A0 landscape", "  paper A2 landscape"],
+    ["  legend\n", "  legend all\n"],
+  ],
   // Its old A3 overflowed with the legend it then drew: `legend all` since SR7.34 (a plain one lists no fixture).
   "materials.arch": [
     ["  paper A2 landscape", "  paper A3 landscape"],
