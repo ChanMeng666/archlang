@@ -68,7 +68,14 @@ import { VIEW_LAYER_NAMES } from "../view/paint.js";
 import { VOID_RAIL_LAYER } from "../elements/void.js";
 import { minorArcDegrees } from "../geometry.js";
 import { DEFAULT_MATERIAL, dxfPatternName, type HatchSpec, isSolidFill, NEW_WORK_FILL } from "../hatches.js";
-import { dxfHatchPenMm, dxfPatternLines, dxfPatternPhase, dxfPatternScale, hatchDensityStep } from "./dxf-patterns.js";
+import {
+  dxfHatchPenMm,
+  dxfPatternLines,
+  dxfPatternPhase,
+  dxfPatternScale,
+  hatchDensityStep,
+  printedHatchSegments,
+} from "./dxf-patterns.js";
 // Deterministic number formatting (round to 4dp, no -0).
 import { MODEL_RANGE_MM, fmt4 as num } from "../num-format.js";
 import { plainText } from "../text-safe.js";
@@ -366,12 +373,17 @@ class DxfBuilder {
       // which the resolver holds to the range, but a definition's long gaps and lattice offsets are
       // many repeats (`GRAVEL`'s longest gap is about 31 of its tiles), so on a drawing kilometres
       // across a line can leave it. Such a hatch is written by its name and scale alone, never with
-      // a length out of range: AutoCAD and BricsCAD still draw it from their pattern files, but ezdxf
-      // and the ODA converter, which hold none, draw nothing (ODA's audit deletes it). The scale itself
-      // is always in range: the SVG's repeat is a tile the resolver holds to the range, a definition's
-      // spacing is at least 3.175 mm, and `k` is the smallest whole number within the density bound.
+      // a length out of range: AutoCAD still draws it from its pattern file, but ezdxf and the ODA
+      // converter, which hold none, draw nothing (ODA's audit deletes it). The scale itself stays in
+      // range: the SVG's repeat is a tile the resolver holds to the range, and a definition's spacing is
+      // at least 1.5875 mm (`DOTS`), so the scale at k = 1 is below it; `k` > 1 only for a hatch
+      // denser than the bound, where the smallest such k leaves fewer than one line per 50,000th of
+      // the region across, far inside the range.
       const inRange = (v: number): boolean => Math.abs(v) <= MODEL_RANGE_MM;
+      // A definition whose lines print no distance apart (a pattern scaled below what four decimals
+      // hold) draws without number: it goes by name alone too.
       const fits =
+        Number.isFinite(printedHatchSegments(fill.material, scale, turn, fileLoops)) &&
         inRange(scale) &&
         lines.every((l) => l.base.every(inRange) && l.offset.every(inRange) && l.dashes.every(inRange));
       const written = fits ? lines : [];

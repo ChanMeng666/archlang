@@ -226,9 +226,18 @@ def check_hatches(name, doc, fails, row):
         print(f"{name}: {len(allowed)} pattern HATCH by name alone, its lines past the modelling range (allowed): {first(allowed)}")
     if bare:
         # Why each may not go by name alone: the page is not one named for it, or its definition fits.
-        listed = [h for h in bare if h.dxf.pattern_name in row.get("name_only", [])]
+        allowed = row.get("name_only", [])
+        listed = [h for h in bare if h.dxf.pattern_name in allowed]
+        unknown = [h for h in listed if h.dxf.pattern_name not in ISO_PATTERNS]
+        fitting = [h for h in listed if h not in unknown]
         unlisted = [h for h in bare if h not in listed]
-        for group, why in ((unlisted, "not a page that may hold one by name alone"), (listed, "its definition fits the modelling range")):
+        page_why = "not a pattern this page may write by name alone" if allowed else "not a page that may hold one by name alone"
+        reasons = (
+            (unlisted, page_why),
+            (fitting, "its definition fits the modelling range"),
+            (unknown, "ezdxf's pattern table has no definition of it to check"),
+        )
+        for group, why in reasons:
             if group:
                 e = group[0]
                 fails.append(
@@ -301,6 +310,9 @@ def chunked_backend():
         def draw_solid_lines(self, lines, properties):
             shape = getattr(self, "content_shape", None)
             if shape is None:
+                if not getattr(ChunkedRender, "warned", False):
+                    print(f"render: ezdxf {ezdxf.__version__} has no content_shape; the stock backend strokes (slower)")
+                    ChunkedRender.warned = True
                 return super().draw_solid_lines(lines, properties)
             pending = drawn = 0
             for start, end in lines:

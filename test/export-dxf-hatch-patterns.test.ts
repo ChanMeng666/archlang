@@ -266,7 +266,7 @@ function sameHatch(h: WrittenHatch, f: Fill, frame?: { at: Point; turn: CadTurn 
     return `lineweight ${h.lineweight}, its pen's ${dxfLineweight(svgPatternPenMm(f.material, PAPER_THIN))}`;
   }
   if (!nearAngle(h.angle ?? Number.NaN, norm(f.turn - (frame?.turn ?? 0)))) return `angle ${h.angle}`;
-  if (!near(h.scale ?? Number.NaN, Math.min(f.scale, MODEL_RANGE_MM), 1e-6)) return `scale ${h.scale}, not ${f.scale}`;
+  if (!near(h.scale ?? Number.NaN, f.scale, 1e-6)) return `scale ${h.scale}, not ${f.scale}`;
   const want = expectedLines(f, frame);
   const fits = want.every((l) => [...l.base, ...l.offset, ...l.dashes].every(inRange));
   if (h.count !== h.lines.length) return `78 is ${h.count}, ${h.lines.length} lines written`;

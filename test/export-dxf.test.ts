@@ -808,12 +808,13 @@ describe("DXF: a well-formed AutoCAD 2000 file", () => {
     ["an empty plan", 'plan "Empty" { }', examplesWorld],
   ];
 
-  /** `dxf` with the first `code` of the first `type` record pointed at `handle`, line by line. */
-  function repoint(dxf: string, type: string, code: number, handle: string): string {
+  /** `dxf` with the `nth` (from 0) `code` of the first `type` record pointed at `handle`, line by line. */
+  function repoint(dxf: string, type: string, code: number, handle: string, nth = 0): string {
+    let left = nth;
     const lines = dxf.split("\n");
     const at = lines.findIndex((v, i) => i % 2 === 1 && v === type && lines[i - 1] === "0");
     for (let i = at + 1; i + 1 < lines.length && lines[i] !== "0"; i += 2) {
-      if (lines[i] === String(code)) {
+      if (lines[i] === String(code) && left-- === 0) {
         lines[i + 1] = handle;
         return lines.join("\n");
       }
@@ -833,14 +834,34 @@ describe("DXF: a well-formed AutoCAD 2000 file", () => {
     expect(dxfStructureProblems(dxf)).toEqual([]);
     const layerTable = handleOf(dxf, "TABLE", "LAYER");
     const plants: Array<[string, string, string]> = [
-      ["an entity owned by a table", repoint(dxf, "LINE", 330, layerTable), "LINE 330"],
-      ["a block record's layout a table", repoint(dxf, "BLOCK_RECORD", 340, layerTable), "BLOCK_RECORD 340"],
-      ["a layer's plot style a table", repoint(dxf, "LAYER", 390, layerTable), "LAYER 390"],
-      ["a row owned by a block record", repoint(dxf, "LTYPE", 330, handleOf(dxf, "BLOCK_RECORD")), "LTYPE 330"],
+      ["an entity owned by a table", repoint(dxf, "LINE", 330, layerTable), "LINE 330: points at"],
+      ["a block record's layout a table", repoint(dxf, "BLOCK_RECORD", 340, layerTable), "BLOCK_RECORD 340: points at"],
+      ["a layer's plot style a table", repoint(dxf, "LAYER", 390, layerTable), "LAYER 390: points at"],
+      [
+        "a row owned by a block record",
+        repoint(dxf, "LTYPE", 330, handleOf(dxf, "BLOCK_RECORD")),
+        "LTYPE 330: points at",
+      ],
+      ["a dictionary owned by a table", repoint(dxf, "DICTIONARY", 330, layerTable), "DICTIONARY 330: points at"],
+      [
+        "a layout's block record a dictionary",
+        repoint(dxf, "LAYOUT", 330, handleOf(dxf, "DICTIONARY"), 1),
+        "LAYOUT 330: points at",
+      ],
+      [
+        "model space's layout the paper layout",
+        repoint(
+          dxf,
+          "BLOCK_RECORD",
+          340,
+          groupOf(dxfRecords(dxfPairs(dxf)).filter((r) => r.type === "LAYOUT")[1]!, 5)!,
+        ),
+        "340: its layout",
+      ],
     ];
     for (const [name, text, where] of plants) {
       expect(text, name).not.toBe(dxf);
-      expect(dxfStructureProblems(text), name).toContainEqual(expect.stringContaining(`${where}: points at`));
+      expect(dxfStructureProblems(text), name).toContainEqual(expect.stringContaining(where));
     }
   });
 

@@ -25,7 +25,11 @@ import { STRAIGHT_ROWS } from "./tables/arc-openings-plans.js";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Today's DXF with the RM4.3f change undone. */
-const undone = (dxf: string): string => undoDxf(dxf, UNDO_RESERVED_BLOCKS_ON_LAYER_0).text;
+function undone(dxf: string): string {
+  // The rebuild from records gives this very file back, so the hash below compares only the undo.
+  expect(undoDxf(dxf, []).text).toBe(dxf);
+  return undoDxf(dxf, UNDO_RESERVED_BLOCKS_ON_LAYER_0).text;
+}
 
 /** The digests pinned before RM4.3f, in `test/wall-status-drawing.test.ts`, `test/room-arc-edges.test.ts`
  *  and `test/arc-openings.test.ts`. */
@@ -99,7 +103,11 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
     const planted = `${dxf.slice(0, at)}\n2\n*Model_Space\n70\n1\n${dxf.slice(at + "\n2\n*Model_Space\n70\n0\n".length)}`;
     expect(sha256(undone(planted))).not.toBe(BEFORE.remodelDxf);
     // And undoing the wrong layer does not reproduce it either.
-    const wrong = undoDxf(dxf, [{ ...UNDO_RESERVED_BLOCKS_ON_LAYER_0[0]!, set: [[8, "A-WALL-INTR"]] }]).text;
+    const wrong = undoDxf(dxf, [{ ...UNDO_RESERVED_BLOCKS_ON_LAYER_0[0]!, set: [[8, "A-WALL-INTR", "0"]] }]).text;
     expect(sha256(wrong)).not.toBe(BEFORE.remodelDxf);
+    // And an undo of a change the file does not hold throws rather than writing over it.
+    expect(() =>
+      undoDxf(dxf, [{ ...UNDO_RESERVED_BLOCKS_ON_LAYER_0[0]!, set: [[8, "A-WALL-EXTR", "A-DOOR"]] }]),
+    ).toThrow();
   });
 });

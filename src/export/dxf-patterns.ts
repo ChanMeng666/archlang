@@ -364,29 +364,42 @@ export const MAX_HATCH_SEGMENTS = 50_000;
  * carries a definition's long gap past the modelling range (`GRAVEL` on ground tens of kilometres
  * across, drawn at a fixed sheet scale) makes the hatch go by name alone (`src/export/dxf.ts`).
  */
+/**
+ * {@link hatchSegments} of a material's definition at `scale` and `turn`, on the numbers as the file
+ * prints them (four decimals), so a reader of the file counts the same: a length of a few thousandths
+ * of a millimetre moves by per cent when rounded, and one below 0.00005 mm prints as 0 (a family with
+ * no spacing, without number). `loops` as the file prints them.
+ */
+export function printedHatchSegments(
+  material: string,
+  scale: number,
+  turn: number,
+  loops: readonly (readonly Point[])[],
+): number {
+  const printed = (v: number): number => Number(fmt4(v));
+  return hatchSegments(
+    dxfPatternLines(material, scale, turn).map((l) => ({
+      angle: printed(l.angle),
+      base: l.base,
+      offset: [printed(l.offset[0]), printed(l.offset[1])] as const,
+      dashes: l.dashes.map(printed),
+    })),
+    loops,
+  );
+}
+
 export function hatchDensityStep(
   material: string,
   scale: number,
   turn: number,
   loops: readonly (readonly Point[])[],
 ): number {
-  // Counted on the numbers as the file prints them (four decimals), so a reader of the file counts
-  // the same: a length of a few thousandths of a millimetre moves by per cent when rounded.
-  const printed = (v: number): number => Number(fmt4(v));
-  const fits = (k: number): boolean =>
-    hatchSegments(
-      dxfPatternLines(material, scale * k, turn).map((l) => ({
-        angle: printed(l.angle),
-        base: l.base,
-        offset: [printed(l.offset[0]), printed(l.offset[1])] as const,
-        dashes: l.dashes.map(printed),
-      })),
-      loops,
-    ) <= MAX_HATCH_SEGMENTS;
+  const fits = (k: number): boolean => printedHatchSegments(material, scale * k, turn, loops) <= MAX_HATCH_SEGMENTS;
   if (fits(1)) return 1;
   let hi = 2;
   // Bounded: a pattern scaled down to a denormal never fits short of overflow; stop at 2^1000 rather
-  // than reach Infinity (it then keeps that k, still over the bound, and `check:dxf` says so).
+  // than reach Infinity (it then keeps that k, and a hatch whose lines still print no distance apart
+  // goes by name alone, `src/export/dxf.ts`).
   while (!fits(hi) && hi < 2 ** 1000) hi *= 2;
   if (!fits(hi)) return hi;
   let lo = hi / 2; // does not fit

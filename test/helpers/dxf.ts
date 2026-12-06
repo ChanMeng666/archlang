@@ -99,15 +99,16 @@ const POINTER_CODES = new Set([330, 340, 350, 360, 390]);
  * format leaves it open (a dictionary entry, 350, names any object). A table row is owned by its
  * table, an entity (BLOCK and ENDBLK included) by a block record; a block record's layout is a
  * LAYOUT; a layer's plot style is the placeholder of the `Normal` style; a dictionary is owned by a
- * dictionary; a layout by its dictionary, and it names its block record (both 330).
+ * dictionary; a layout's first 330 is its owner, its dictionary, and its second (after `AcDbLayout`)
+ * names its block record. `nth` counts the record's pointers of that code from 0.
  */
-function pointerTargets(type: string, code: number): readonly string[] | undefined {
+function pointerTargets(type: string, code: number, nth: number): readonly string[] | undefined {
   if (code === 330 && DXF_REQUIRED_TABLES.some(([t]) => t === type)) return ["TABLE"];
   if (code === 330 && type in ENTITY_MARKERS) return ["BLOCK_RECORD"];
   if (type === "BLOCK_RECORD" && code === 340) return ["LAYOUT"];
   if (type === "LAYER" && code === 390) return ["ACDBPLACEHOLDER"];
   if (type === "DICTIONARY" && code === 330) return ["DICTIONARY"];
-  if (type === "LAYOUT" && code === 330) return ["DICTIONARY", "BLOCK_RECORD"];
+  if (type === "LAYOUT" && code === 330) return nth === 0 ? ["DICTIONARY"] : ["BLOCK_RECORD"];
   return undefined;
 }
 
@@ -124,18 +125,29 @@ export function dxfStructureProblems(dxf: string): string[] {
   const out: string[] = [];
   const pairs = dxfPairs(dxf);
   const handles = new Map<string, string>();
-  const pointers: Array<[string, string, number]> = [];
+  const pointers: Array<[string, string, number, number]> = [];
+  /** Each BLOCK_RECORD's layout (340), and each LAYOUT's block record (its second 330): they must agree. */
+  const layoutOf = new Map<string, string>();
+  const recordOfLayout = new Map<string, string>();
   const recs = dxfRecords(pairs);
   for (const r of recs) {
     // A record's own handle is its first pair; a table head's follows the table's name.
     const at = r.type === "TABLE" ? 1 : 0;
+    const seen = new Map<number, number>();
+    const self = r.pairs[at]?.[1] ?? "";
     r.pairs.forEach(([c, v], i) => {
       const own = (c === 5 && r.type !== "SECTION") || (c === 105 && r.type === "DIMSTYLE");
       if (own && i === at) {
         if (!/^[1-9A-F][0-9A-F]*$/.test(v)) out.push(`${r.type}: handle ${JSON.stringify(v)} is not upper-case hex`);
         if (handles.has(v)) out.push(`${r.type}: handle ${v} is also ${handles.get(v)}'s`);
         handles.set(v, r.type);
-      } else if (POINTER_CODES.has(c) && v !== "0") pointers.push([v, r.type, c]);
+      } else if (POINTER_CODES.has(c) && v !== "0") {
+        const nth = seen.get(c) ?? 0;
+        seen.set(c, nth + 1);
+        pointers.push([v, r.type, c, nth]);
+        if (r.type === "BLOCK_RECORD" && c === 340) layoutOf.set(self, v);
+        if (r.type === "LAYOUT" && c === 330 && nth === 1) recordOfLayout.set(self, v);
+      }
     });
     if (r.type !== "SECTION" && r.type !== "ENDSEC" && r.type !== "ENDTAB" && r.type !== "EOF" && r.type !== "CLASS") {
       const first = r.pairs[at];
@@ -147,9 +159,14 @@ export function dxfStructureProblems(dxf: string): string[] {
       }
     }
   }
-  for (const [v, type, code] of pointers) {
+  for (const [record, layout] of layoutOf) {
+    if (recordOfLayout.get(layout) !== record) {
+      out.push(`BLOCK_RECORD ${record} 340: its layout ${layout} names block record ${recordOfLayout.get(layout)}`);
+    }
+  }
+  for (const [v, type, code, nth] of pointers) {
     const target = handles.get(v);
-    const allowed = pointerTargets(type, code);
+    const allowed = pointerTargets(type, code, nth);
     if (target === undefined) out.push(`${type} ${code}: points at ${v}, which no object has`);
     else if (allowed && !allowed.includes(target)) {
       out.push(`${type} ${code}: points at ${v}, a ${target}, not a ${allowed.join(" or ")}`);
