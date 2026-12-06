@@ -304,7 +304,9 @@ export const MAX_HATCH_SEGMENTS = 50_000;
  * The whole number the DXF scales a pattern by so it draws at most {@link MAX_HATCH_SEGMENTS}: the
  * smallest `k` ≥ 1 with `hatchSegments` at `scale × k` within the bound. A whole number, so the
  * pattern still repeats on the SVG's repeat, every `k`th one: sparser, never a pitch the SVG does not
- * draw. The count falls as `k` grows, so a doubling then a halving search finds it.
+ * draw. The count falls as `k` grows, so a doubling then a halving search finds it. A `k` that
+ * carries a definition's long gap past the modelling range (`GRAVEL` on ground tens of kilometres
+ * across, drawn at a fixed sheet scale) makes the hatch go by name alone (`src/export/dxf.ts`).
  */
 export function hatchDensityStep(
   material: string,
@@ -318,10 +320,12 @@ export function hatchDensityStep(
   let hi = 2;
   while (!fits(hi)) hi *= 2;
   let lo = hi / 2; // does not fit
-  while (hi - lo > 1) {
-    const mid = (lo + hi) / 2;
+  // Whole numbers only; past 2^53 neighbouring doubles are more than 1 apart, so stop when the middle
+  // is an end (a pattern scaled 1e-19 asks for a k near 1e16).
+  for (;;) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (mid <= lo || mid >= hi) return hi;
     if (fits(mid)) hi = mid;
     else lo = mid;
   }
-  return hi;
 }

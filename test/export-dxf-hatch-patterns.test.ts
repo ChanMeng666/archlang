@@ -590,4 +590,35 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
       expect(hatchProblems(text, fills), name).not.toEqual([]);
     }
   });
+
+  it("the density search returns for a pattern scaled down past what a double counts in whole numbers", () => {
+    // A brick wall at scale 1e-19 asks for a k near 1e16, past 2^53: the halving search still stops.
+    const scene = compile(
+      `plan "T" { wall id=w exterior thickness 200 material brick scale 0.0000000000000000001 { (0,0) (3000,0) } }`,
+      { noCache: true },
+    ).scene!;
+    const brick = hatchesOf(toDxf(scene)).find((h) => h.name === "ANSI32")!;
+    expect(brick.count).toBeGreaterThanOrEqual(0);
+  });
+
+  it("a k that carries a definition's long gap past the range makes the hatch go by name alone", () => {
+    // Gravel thirty kilometres square drawn at 1:1000 on a sheet: k is large, and GRAVEL's longest gap
+    // (about 31 tiles) times the scale leaves the modelling range; at k = 1 it would not.
+    const src = `plan "Quarry" {
+  paper A0 landscape
+  scale 1:1000
+  outdoor gravel at (0,0) size 30000000x30000000
+}`;
+    const scene = compile(src, { noCache: true }).scene!;
+    const gravel = hatchesOf(toDxf(scene)).find((h) => h.name === "GRAVEL")!;
+    const f = fillsOf(scene).find((x) => x.material === "gravel")!;
+    expect(
+      expectedLines(f)
+        .flatMap((l) => [...l.offset, ...l.dashes])
+        .every(inRange),
+    ).toBe(true);
+    expect(gravel.count).toBe(0);
+    expect(mismatch(gravel, f)).toBeNull();
+    expect(Math.round(gravel.scale! / f.scale)).toBeGreaterThan(1);
+  });
 });

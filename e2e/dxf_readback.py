@@ -238,8 +238,10 @@ def check_hatches(name, doc, fails, row):
         )
     limit = row["max_hatch_segments"]
     counted = [(drawn_segments(h), h.dxf.pattern_name, h.dxf.layer) for h in pattern]
-    # Rounded as the writer's arithmetic is printed: four decimals on every length.
-    dense = [c for c in counted if c[0] > limit * (1 + 1e-6)]
+    # The writer counts unrounded lengths; the file holds them to four decimals, which moves a length
+    # of 0.05 mm or more by at most 0.1 %, and the count (a product of two such ratios) by about 0.2 %.
+    # One per cent covers it; the bound itself is half the measured limit.
+    dense = [c for c in counted if c[0] > limit * 1.01]
     if dense:
         worst = max(dense)
         fails.append(
