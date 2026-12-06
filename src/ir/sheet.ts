@@ -257,10 +257,10 @@ export function scaleOverflowDiagnostic(ast: PlanNode, sheet: ResolvedSheet, fit
  * (`drawingOverrun`, `src/sheet.ts`), because a plan draws more than the building's outer-face
  * extent contains (ground, fences, a lot line, eaves, hand-written dimensions), and none of it
  * can make the fit test say no. Only what is drawn beyond the outer faces can overrun: where it
- * reaches past a face it gives the `dims auto` band back and can push the margin, the axis
+ * reaches past a face it gives the `dims auto` band back and can push the axis
  * bubbles and the title block out, by as much as it reaches past that band (with no `dims auto`
  * on that side, by its whole reach; `examples/showcase/studio-office.arch`'s hand dimensions
- * push its axis bubbles 110 mm down). So the message names that, not a list
+ * push its axis bubbles 875 mm down, and its page 110 mm past the paper). So the message names that, not a list
  * of element kinds that goes stale. It quotes, on each axis, the drawn extent and drawing area
  * of the storey that overruns that axis the most (with one storey, its own), and the
  * OVERFLOW ITSELF, so a reader can tell a millimetre of eaves from a 40 m yard — the two want
