@@ -95,10 +95,27 @@ const ENTITY_MARKERS: Record<string, readonly string[]> = {
 const POINTER_CODES = new Set([330, 340, 350, 360, 390]);
 
 /**
+ * The types a pointer may name, by the record that holds it and its code; undefined where the
+ * format leaves it open (a dictionary entry, 350, names any object). A table row is owned by its
+ * table, an entity (BLOCK and ENDBLK included) by a block record; a block record's layout is a
+ * LAYOUT; a layer's plot style is the placeholder of the `Normal` style; a dictionary is owned by a
+ * dictionary; a layout by its dictionary, and it names its block record (both 330).
+ */
+function pointerTargets(type: string, code: number): readonly string[] | undefined {
+  if (code === 330 && DXF_REQUIRED_TABLES.some(([t]) => t === type)) return ["TABLE"];
+  if (code === 330 && type in ENTITY_MARKERS) return ["BLOCK_RECORD"];
+  if (type === "BLOCK_RECORD" && code === 340) return ["LAYOUT"];
+  if (type === "LAYER" && code === 390) return ["ACDBPLACEHOLDER"];
+  if (type === "DICTIONARY" && code === 330) return ["DICTIONARY"];
+  if (type === "LAYOUT" && code === 330) return ["DICTIONARY", "BLOCK_RECORD"];
+  return undefined;
+}
+
+/**
  * What keeps a DXF from being a well-formed AutoCAD 2000 (AC1015) file, one line per fault; empty
  * when it is one. Read from the file alone: every handle (5, or 105 on a `DIMSTYLE` row) unique,
  * upper-case hex and below `$HANDSEED`; every pointer (330, 340, 350, 360, 390) to a handle the file
- * holds; the six sections and the nine tables in order, each table's count (70) its rows, the rows
+ * holds, of a type the format allows there ({@link pointerTargets}); the six sections and the nine tables in order, each table's count (70) its rows, the rows
  * the format requires present; every entity, BLOCK and ENDBLK opening with its handle, its owner and
  * `AcDbEntity`, then its own subclass markers; an entity of ENTITIES owned by `*Model_Space`, one in
  * a block by that block's record; every layer, linetype and block an entity names declared.
@@ -107,7 +124,7 @@ export function dxfStructureProblems(dxf: string): string[] {
   const out: string[] = [];
   const pairs = dxfPairs(dxf);
   const handles = new Map<string, string>();
-  const pointers: Array<[string, string]> = [];
+  const pointers: Array<[string, string, number]> = [];
   const recs = dxfRecords(pairs);
   for (const r of recs) {
     // A record's own handle is its first pair; a table head's follows the table's name.
@@ -118,7 +135,7 @@ export function dxfStructureProblems(dxf: string): string[] {
         if (!/^[1-9A-F][0-9A-F]*$/.test(v)) out.push(`${r.type}: handle ${JSON.stringify(v)} is not upper-case hex`);
         if (handles.has(v)) out.push(`${r.type}: handle ${v} is also ${handles.get(v)}'s`);
         handles.set(v, r.type);
-      } else if (POINTER_CODES.has(c) && v !== "0") pointers.push([v, `${r.type} ${c}`]);
+      } else if (POINTER_CODES.has(c) && v !== "0") pointers.push([v, r.type, c]);
     });
     if (r.type !== "SECTION" && r.type !== "ENDSEC" && r.type !== "ENDTAB" && r.type !== "EOF" && r.type !== "CLASS") {
       const first = r.pairs[at];
@@ -130,7 +147,14 @@ export function dxfStructureProblems(dxf: string): string[] {
       }
     }
   }
-  for (const [v, where] of pointers) if (!handles.has(v)) out.push(`${where}: points at ${v}, which no object has`);
+  for (const [v, type, code] of pointers) {
+    const target = handles.get(v);
+    const allowed = pointerTargets(type, code);
+    if (target === undefined) out.push(`${type} ${code}: points at ${v}, which no object has`);
+    else if (allowed && !allowed.includes(target)) {
+      out.push(`${type} ${code}: points at ${v}, a ${target}, not a ${allowed.join(" or ")}`);
+    }
+  }
   const header = dxfSection(pairs, "HEADER");
   const seedAt = header.findIndex(([c, v]) => c === 9 && v === "$HANDSEED");
   const acadver = header.findIndex(([c, v]) => c === 9 && v === "$ACADVER");

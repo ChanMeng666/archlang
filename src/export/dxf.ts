@@ -67,15 +67,8 @@ import { sizesAtScale } from "../sheet.js";
 import { VIEW_LAYER_NAMES } from "../view/paint.js";
 import { VOID_RAIL_LAYER } from "../elements/void.js";
 import { minorArcDegrees } from "../geometry.js";
-import {
-  DEFAULT_MATERIAL,
-  dxfPatternName,
-  type HatchSpec,
-  hatchPenMm,
-  isSolidFill,
-  NEW_WORK_FILL,
-} from "../hatches.js";
-import { dxfPatternLines, dxfPatternScale, hatchDensityStep } from "./dxf-patterns.js";
+import { DEFAULT_MATERIAL, dxfPatternName, type HatchSpec, isSolidFill, NEW_WORK_FILL } from "../hatches.js";
+import { dxfHatchPenMm, dxfPatternLines, dxfPatternPhase, dxfPatternScale, hatchDensityStep } from "./dxf-patterns.js";
 // Deterministic number formatting (round to 4dp, no -0).
 import { MODEL_RANGE_MM, fmt4 as num } from "../num-format.js";
 import { plainText } from "../text-safe.js";
@@ -323,7 +316,7 @@ class DxfBuilder {
       "HATCH",
       layer,
       undefined,
-      solid ? undefined : dxfLineweight(hatchPenMm(fill.material, PAPER_PENS.thin)),
+      solid ? undefined : dxfLineweight(dxfHatchPenMm(fill.material, PAPER_PENS.thin)),
     );
     this.pair(100, "AcDbHatch");
     this.pair(10, 0);
@@ -355,8 +348,11 @@ class DxfBuilder {
       const fileLoops = loops.map((loop) => loop.map((p) => this.xy(p)));
       const base = dxfPatternScale(fill, this.hatchGap, fill.zoom);
       const scale = base * hatchDensityStep(fill.material, base, turn, fileLoops);
-      // The pattern origin: the plan's, or a legend swatch's re-framed tile origin.
-      const o = this.xy(fill.origin ?? { x: 0, y: 0 });
+      // The pattern origin: the plan's, or a legend swatch's re-framed tile origin, moved to where the
+      // SVG tile draws its first line (`dxfPatternPhase`; zero for most patterns).
+      const at = fill.origin ?? { x: 0, y: 0 };
+      const phase = dxfPatternPhase(fill, this.hatchGap, fill.zoom);
+      const o = this.xy({ x: at.x + phase.x, y: at.y + phase.y });
       const lines = dxfPatternLines(fill.material, scale, turn).map((l) => ({
         ...l,
         base: [o.x + l.base[0], o.y + l.base[1]] as const,
@@ -364,16 +360,18 @@ class DxfBuilder {
       // Every length the file holds stays within the modelling range. A pattern repeat is a tile,
       // which the resolver holds to the range, but a definition's long gaps and lattice offsets are
       // many repeats (`GRAVEL`'s longest gap is about 31 of its tiles), so on a drawing kilometres
-      // across a line can leave it. Such a hatch is written by its name and scale alone, as before
-      // its lines were written (a reader with a pattern library still draws it), never with a length
-      // out of range.
+      // across a line can leave it. Such a hatch is written by its name and scale alone, never with
+      // a length out of range: AutoCAD and BricsCAD still draw it from their pattern files, but ezdxf
+      // and the ODA converter, which hold none, draw nothing (ODA's audit deletes it). The scale itself
+      // is always in range: the SVG's repeat is a tile the resolver holds to the range, a definition's
+      // spacing is at least 3.175 mm, and `k` is the smallest whole number within the density bound.
       const inRange = (v: number): boolean => Math.abs(v) <= MODEL_RANGE_MM;
       const fits =
         inRange(scale) &&
         lines.every((l) => l.base.every(inRange) && l.offset.every(inRange) && l.dashes.every(inRange));
       const written = fits ? lines : [];
       this.pair(52, num(turn)); // pattern angle (deg)
-      this.pair(41, num(Math.min(scale, MODEL_RANGE_MM))); // pattern scale
+      this.pair(41, num(scale)); // pattern scale
       this.pair(77, 0); // not doubled
       this.pair(78, written.length); // pattern definition lines
       for (const l of written) {
@@ -1119,9 +1117,9 @@ class BlockTable {
     return name;
   }
 
-  /** The two blocks the format reserves, then ours. */
+  /** The two blocks the format reserves, on the format's own layer `0` as AutoCAD writes them, then ours. */
   all(): { name: string; layer: string; flags: number; body: string }[] {
-    const reserved = (name: string) => ({ name, layer: AIA_LAYERS[0]!.name, flags: 0, body: "" });
+    const reserved = (name: string) => ({ name, layer: "0", flags: 0, body: "" });
     return [reserved("*Model_Space"), reserved("*Paper_Space"), ...this.defs];
   }
 

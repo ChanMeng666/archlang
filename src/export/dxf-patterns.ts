@@ -35,7 +35,14 @@
  */
 
 import type { Point } from "../ast.js";
-import { dxfPatternName, type HatchSpec, hatchPeriodMm } from "../hatches.js";
+import {
+  dxfPatternName,
+  type HatchSpec,
+  hatchHairlineMm,
+  hatchPattern,
+  hatchPenMm,
+  hatchPeriodMm,
+} from "../hatches.js";
 
 /**
  * One line of a hatch pattern definition, in the `.pat` file's own form and units:
@@ -204,6 +211,51 @@ export function patternSpacing(def: readonly PatternLine[]): number {
  */
 export function dxfPatternScale(spec: Pick<HatchSpec, "material" | "scale">, gap: number, zoom = 1): number {
   return (hatchPeriodMm(spec, gap) * zoom) / patternSpacing(dxfPatternDef(spec.material));
+}
+
+/**
+ * The width a pattern HATCH's lines print at (its 370), on paper, from the drawing's `thin` pen: the
+ * pen the SVG strokes the pattern with. A pattern the SVG draws with dots alone (`concrete`'s speckle)
+ * strokes nothing to match, and its DXF pattern is lines (`ANSI37`'s cross-hatch): those take the
+ * hairline the stroked ground and floor patterns use, finer than a wall's outline. Read off the SVG
+ * builder's own markup, so a pattern that gains a stroke takes it.
+ */
+export function dxfHatchPenMm(material: string, thin: number): number {
+  const tile = hatchPattern({ material, scale: 1, angle: 0 }, { fmt: String, gap: 1, thin, base: "", line: "" });
+  return tile.includes("stroke-width") ? hatchPenMm(material, thin) : hatchHairlineMm(thin);
+}
+
+/**
+ * Where the SVG tile draws its lines, as fractions of the pattern's repeat along the tile's x and y
+ * (y down), for the patterns whose SVG draws no line through the tile's corner: decking's boards run
+ * half a board in from the tile's edge, and the paving grid's joints cross at the tile's middle. The
+ * DXF lays its definition from that point, so its lines fall on the SVG's (a definition's first line
+ * passes through its base point). Every other pattern starts at the corner. Held to the SVG markup
+ * by `test/export-dxf-hatch-patterns.test.ts`.
+ */
+const SVG_LINE_PHASE: Readonly<Record<string, readonly [number, number]>> = {
+  deck: [0, 0.5],
+  paving: [0.5, 0.5],
+};
+
+/**
+ * The offset, in plan units (y down, as the SVG draws), from a fill's pattern origin to the point its
+ * DXF definition is laid from ({@link SVG_LINE_PHASE}): the phase times the SVG's repeat (a legend
+ * swatch's `zoom` included), turned with the SVG's tile. Zero for every pattern that starts at its
+ * corner.
+ */
+export function dxfPatternPhase(
+  spec: Pick<HatchSpec, "material" | "scale" | "angle">,
+  gap: number,
+  zoom = 1,
+): { x: number; y: number } {
+  const phase = SVG_LINE_PHASE[spec.material];
+  if (!phase) return { x: 0, y: 0 };
+  const period = hatchPeriodMm(spec, gap) * zoom;
+  const [u, v] = [phase[0] * period, phase[1] * period];
+  const [c, s] = cosSin(spec.angle);
+  // The SVG's `rotate(angle)` on a y-down page.
+  return { x: u * c - v * s, y: u * s + v * c };
 }
 
 /** One line of a pattern definition as a HATCH entity holds it: drawing units, y up, turned and scaled. */

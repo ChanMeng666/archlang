@@ -136,12 +136,15 @@ function unweighted(lines: readonly string[]): { text: string[]; layer: string }
 const PATTERN_LINE_CODES = new Set(["53", "43", "44", "45", "46", "79", "49"]);
 
 /**
- * The file with the first pattern HATCH's definition lines removed and their count set to 0. Where the
+ * The file with the first pattern HATCH's (of pattern `name`, when named) definition lines removed and their count set to 0. Where the
  * writer writes none, the planted file is the file itself (`vacuous`), and the refusal it earns is the
  * one the file already earns.
  */
-function bareHatch(lines: readonly string[]): { text: string[]; at: number; vacuous: boolean } | undefined {
-  const at = firstPatternHatch(lines);
+function bareHatch(
+  lines: readonly string[],
+  name?: string,
+): { text: string[]; at: number; vacuous: boolean } | undefined {
+  const at = firstPatternHatch(lines, name);
   const count = at === undefined ? undefined : groupIn(lines, at, "78");
   if (at === undefined || !count) return undefined;
   let stop = count.line + 2;
@@ -177,10 +180,15 @@ function firstRecord(lines: readonly string[], section: string, kind: string): n
   return at;
 }
 
-/** The first pattern (not solid) HATCH, in ENTITIES or else in BLOCKS. */
-function firstPatternHatch(lines: readonly string[]): number | undefined {
+/** The first pattern (not solid) HATCH, of pattern `name` when named, in ENTITIES or else in BLOCKS. */
+function firstPatternHatch(lines: readonly string[], name?: string): number | undefined {
   for (const section of ["ENTITIES", "BLOCKS"])
-    for (const at of recordsOf(lines, section, "HATCH")) if (groupIn(lines, at, "70")?.value.trim() === "0") return at;
+    for (const at of recordsOf(lines, section, "HATCH"))
+      if (
+        groupIn(lines, at, "70")?.value.trim() === "0" &&
+        (name === undefined || groupIn(lines, at, "2")?.value === name)
+      )
+        return at;
   return undefined;
 }
 
@@ -479,9 +487,13 @@ function main(): number {
     }
     const pagePlants: Array<[string, string[], string]> = [
       ["unweighted-layer", lost.text, `layer "${lost.layer}" has no lineweight (370)`],
-      ["bare-hatch", bare.text, "have no definition lines"],
+      ["bare-hatch", bare.text, "(not a page that may hold one by name alone)"],
       // A scale past the range written into the file is no licence to go by name alone.
-      ["bare-hatch-huge-scale", setGroup(bare.text, hatchAt, "41", String(MODEL_RANGE_MM)), "have no definition lines"],
+      [
+        "bare-hatch-huge-scale",
+        setGroup(bare.text, hatchAt, "41", String(MODEL_RANGE_MM)),
+        `(not a page that may hold one by name alone), e.g. ${groupIn(targetLines, hatchAt, "2")!.value} at scale ${MODEL_RANGE_MM}`,
+      ],
       ["unweighted-hatch", dropGroup(targetLines, hatchAt, "370"), "have no lineweight (370) of their own"],
       // Its pattern made finer until it draws 5 % more short lines than the bound (the read-back
       // allows 1 % for the file's rounding), so a check that compared against another number fails.
@@ -519,6 +531,24 @@ function main(): number {
       return 1;
     }
     refusals.push("plant read-back-dense-within passed: a hatch at 95 % of the bound is not refused");
+    // The other half of the name-alone rule: on the one page that may hold such a hatch, a pattern it
+    // names whose definition fits the range must still carry its lines (sand's, stripped here).
+    const quarryPage = pages.find((p) => p.name === "quarry")!;
+    const sand = bareHatch(readFileSync(quarryPage.dxf, "utf8").split("\n"), "AR-SAND");
+    if (!sand || sand.vacuous) {
+      console.error("FAIL check:dxf: the quarry has no AR-SAND hatch with lines to strip");
+      return 1;
+    }
+    const inRange = { ...quarryPage, name_only: [...(quarryPage.name_only ?? []), "AR-SAND"] };
+    if (
+      !plant(
+        "read-back-bare-hatch-in-range",
+        runReadback,
+        { ...inRange, dxf: plantFile("read-back-bare-hatch-in-range", sand.text) },
+        "(its definition fits the modelling range), e.g. AR-SAND",
+      )
+    )
+      return 1;
     const pageList = join(dir, "pages.json");
     writeFileSync(pageList, JSON.stringify(pages));
     const back = readback("check", pageList, report);

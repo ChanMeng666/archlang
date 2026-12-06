@@ -19,6 +19,8 @@ import {
   type DxfEntity,
   dxfDeclaredLayers,
   dxfEntities,
+  dxfPairs,
+  dxfRecords,
   dxfSection,
   dxfStructureProblems,
   dxfTableRows,
@@ -291,6 +293,20 @@ describe("AIA CAD layers", () => {
     expect(groupOf(rows[0]!, 2)).toBe(DXF_LAYER_ZERO);
     expect(groupOf(rows[0]!, 370)).toBe("-3"); // the format's "default" lineweight
     expect(entityLayers(dxf)).not.toContain(DXF_LAYER_ZERO);
+  });
+
+  it("puts the reserved blocks on layer `0`, as AutoCAD writes them, and no block of its own there", () => {
+    const blocks = dxfRecords(dxfSection(dxf, "BLOCKS"));
+    const begins = blocks.filter((r) => r.type === "BLOCK");
+    expect(begins.slice(0, 2).map((r) => groupOf(r, 2))).toEqual(["*Model_Space", "*Paper_Space"]);
+    // Each reserved BLOCK and the ENDBLK after it, on layer 0; every other block on a layer of ours.
+    let reserved = false;
+    for (const r of blocks) {
+      if (r.type === "BLOCK") reserved = ["*Model_Space", "*Paper_Space"].includes(groupOf(r, 2)!);
+      if (r.type !== "BLOCK" && r.type !== "ENDBLK") continue;
+      if (reserved) expect(groupOf(r, 8), `${r.type} ${groupOf(r, 2) ?? ""}`).toBe(DXF_LAYER_ZERO);
+      else expect(groupOf(r, 8)).not.toBe(DXF_LAYER_ZERO);
+    }
   });
 });
 
@@ -791,6 +807,42 @@ describe("DXF: a well-formed AutoCAD 2000 file", () => {
     ["the every-layer fixture", allPasses, examplesWorld],
     ["an empty plan", 'plan "Empty" { }', examplesWorld],
   ];
+
+  /** `dxf` with the first `code` of the first `type` record pointed at `handle`, line by line. */
+  function repoint(dxf: string, type: string, code: number, handle: string): string {
+    const lines = dxf.split("\n");
+    const at = lines.findIndex((v, i) => i % 2 === 1 && v === type && lines[i - 1] === "0");
+    for (let i = at + 1; i + 1 < lines.length && lines[i] !== "0"; i += 2) {
+      if (lines[i] === String(code)) {
+        lines[i + 1] = handle;
+        return lines.join("\n");
+      }
+    }
+    throw new Error(`no ${type} with a ${code}`);
+  }
+
+  /** The handle of the first record of `type` (a TABLE by its name), read from the file. */
+  function handleOf(dxf: string, type: string, name?: string): string {
+    const recs = dxfRecords(dxfPairs(dxf));
+    const r = recs.find((x) => x.type === type && (name === undefined || groupOf(x, 2) === name))!;
+    return groupOf(r, 5)!;
+  }
+
+  it("the checker fails on a pointer to an object of the wrong type", () => {
+    const dxf = dxfOf(studio);
+    expect(dxfStructureProblems(dxf)).toEqual([]);
+    const layerTable = handleOf(dxf, "TABLE", "LAYER");
+    const plants: Array<[string, string, string]> = [
+      ["an entity owned by a table", repoint(dxf, "LINE", 330, layerTable), "LINE 330"],
+      ["a block record's layout a table", repoint(dxf, "BLOCK_RECORD", 340, layerTable), "BLOCK_RECORD 340"],
+      ["a layer's plot style a table", repoint(dxf, "LAYER", 390, layerTable), "LAYER 390"],
+      ["a row owned by a block record", repoint(dxf, "LTYPE", 330, handleOf(dxf, "BLOCK_RECORD")), "LTYPE 330"],
+    ];
+    for (const [name, text, where] of plants) {
+      expect(text, name).not.toBe(dxf);
+      expect(dxfStructureProblems(text), name).toContainEqual(expect.stringContaining(`${where}: points at`));
+    }
+  });
 
   it("the checker fails on a broken file: a shared handle, a dangling owner, a lost marker, a low seed", () => {
     const dxf = dxfOf(studio);

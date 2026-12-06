@@ -1,7 +1,7 @@
 # The local render of `npm run check:dxf` (ezdxf's drawing add-on to PDF and PNG): the reader, plus
 # Pillow and PyMuPDF, pinned from `pip freeze` in a clean virtualenv. LOCAL ONLY: PyMuPDF is AGPL-3.0
-# (or commercial) and bundles MuPDF, a licence not cleared for CI, so CI never installs or imports it;
-# the owner may clear it for CI later. PyMuPDF stays below 2.0, which pulls in a layout model and its
+# (or commercial) and bundles MuPDF, a licence not cleared for CI, so CI never installs or imports it
+# (owner, 2026-12-07: it stays out of CI). PyMuPDF stays below 2.0, which pulls in a layout model and its
 # runtime. Without these, check:dxf skips the render with one line and checks everything else.
 -r requirements.txt
 pillow==13.0.0

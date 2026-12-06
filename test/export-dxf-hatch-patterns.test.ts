@@ -1,13 +1,16 @@
 /**
- * DXF pattern hatches (card RM4.3b). Every non-solid HATCH carries its pattern's definition lines
- * (78 and 53/43/44/45/46/79/49), so a reader with no pattern library draws it; each written line is
- * the pattern's definition scaled by 41, turned by 52 and laid from the fill's origin; the coarsest
+ * DXF pattern hatches (cards RM4.3b, RM4.3e, RM4.3f). A non-solid HATCH carries its pattern's definition
+ * lines (78 and 53/43/44/45/46/79/49), so a reader with no pattern library draws it, unless a line
+ * would hold a length past the modelling range: then it goes by name and scale alone, which AutoCAD
+ * draws from its pattern file and ezdxf and the ODA converter do not draw at all. Each written line is
+ * the pattern's definition scaled by 41, turned by 52 and laid from the fill's origin, moved to where
+ * the SVG tile draws its first line (decking and paving start half a repeat in); the coarsest
  * line family repeats exactly where the SVG pattern does (the scale read from the same `hatchGap` and
  * period the SVG draws with, over the definition's own spacing), or every `k`th time, `k` the smallest
  * whole number with which the hatch draws at most `MAX_HATCH_SEGMENTS` short lines (card RM4.3e: the
- * most Autodesk Viewer takes, halved); and it carries its own lineweight
- * (370), the pen the SVG strokes the pattern with, on paper. A solid fill carries none of these, and
- * no written length leaves the modelling range.
+ * most Autodesk Viewer takes, halved); and it carries its own lineweight (370), the pen the SVG strokes
+ * the pattern with, on paper, or the hairline for a pattern the SVG draws with dots alone. A solid fill
+ * carries none of these, and no written length leaves the modelling range.
  */
 
 import { readFileSync } from "node:fs";
@@ -18,6 +21,7 @@ import { DXF_LINEWEIGHTS, dxfLineweight, toDxf } from "../src/export/dxf.js";
 import {
   dxfPatternDef,
   dxfPatternLines,
+  dxfPatternPhase,
   dxfPatternScale,
   hatchSegments,
   MAX_HATCH_SEGMENTS,
@@ -30,6 +34,8 @@ import {
   type HatchSpec,
   hatchId,
   hatchOf,
+  hatchHairlineMm,
+  hatchPattern,
   hatchPenMm,
   hatchPeriodMm,
   hatchTileSize,
@@ -146,7 +152,18 @@ interface Fill {
 
 const norm = (deg: number): number => ((deg % 360) + 360) % 360;
 
+/**
+ * The pen a pattern HATCH's lines print at, read off the SVG builder's markup: its stroke pen, or the
+ * hairline when it strokes nothing (dots alone).
+ */
+function svgPatternPenMm(material: string, thin: number): number {
+  const tile = hatchPattern({ material, scale: 1, angle: 0 }, { fmt: String, gap: 1, thin, base: "", line: "" });
+  return tile.includes("stroke-width") ? hatchPenMm(material, thin) : hatchHairlineMm(thin);
+}
+
 function fillOf(spec: Pick<HatchSpec, "material" | "scale" | "angle">, gap: number, zoom = 1, origin?: Point): Fill {
+  const at = origin ?? { x: 0, y: 0 };
+  const phase = dxfPatternPhase(spec, gap, zoom);
   const spacing = hatchPeriodMm(spec, gap) * zoom;
   return {
     name: dxfPatternName(spec.material),
@@ -154,7 +171,7 @@ function fillOf(spec: Pick<HatchSpec, "material" | "scale" | "angle">, gap: numb
     spacing,
     scale: spacing / patternSpacing(dxfPatternDef(spec.material)),
     turn: norm(-spec.angle),
-    origin: origin ? [origin.x, -origin.y] : [0, 0],
+    origin: [at.x + phase.x, -(at.y + phase.y)],
   };
 }
 
@@ -236,8 +253,8 @@ function mismatch(h: WrittenHatch, f: Fill, frame?: { at: Point; turn: CadTurn }
 /** Why a written hatch is not `f`'s at `f`'s own scale, or null when it is. */
 function sameHatch(h: WrittenHatch, f: Fill, frame?: { at: Point; turn: CadTurn }): string | null {
   const lw = h.lineweight ?? Number.NaN;
-  if (!DXF_LINEWEIGHTS.includes(lw) || dxfLineweight(hatchPenMm(f.material, PAPER_THIN)) !== lw) {
-    return `lineweight ${h.lineweight}, its pen's ${dxfLineweight(hatchPenMm(f.material, PAPER_THIN))}`;
+  if (!DXF_LINEWEIGHTS.includes(lw) || dxfLineweight(svgPatternPenMm(f.material, PAPER_THIN)) !== lw) {
+    return `lineweight ${h.lineweight}, its pen's ${dxfLineweight(svgPatternPenMm(f.material, PAPER_THIN))}`;
   }
   if (!nearAngle(h.angle ?? Number.NaN, norm(f.turn - (frame?.turn ?? 0)))) return `angle ${h.angle}`;
   if (!near(h.scale ?? Number.NaN, Math.min(f.scale, MODEL_RANGE_MM), 1e-6)) return `scale ${h.scale}, not ${f.scale}`;
@@ -620,5 +637,48 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
     expect(gravel.count).toBe(0);
     expect(mismatch(gravel, f)).toBeNull();
     expect(Math.round(gravel.scale! / f.scale)).toBeGreaterThan(1);
+  });
+
+  it("decking and paving are laid from where the SVG tile draws its lines, turned with it", () => {
+    const gap = 10;
+    for (const material of ["deck", "paving"]) {
+      const period = hatchPeriodMm({ material, scale: 1 }, gap);
+      const tile = hatchPattern({ material, scale: 1, angle: 0 }, { fmt: String, gap, thin: 1, base: "", line: "" });
+      const at = dxfPatternPhase({ material, scale: 1, angle: 0 }, gap);
+      // The SVG draws a full-width horizontal line at the phase's y (a `<line>` or a path's `M0,y L…`).
+      const y = String(at.y);
+      expect(tile.includes(`y1="${y}"`) || tile.includes(`M0,${y} `) || tile.includes(`"M0,${y}`), material).toBe(true);
+      expect(at.y).toBeCloseTo(period / 2, 9);
+      // Turned a quarter: the offset turns with the tile (the SVG's `rotate` on a y-down page).
+      const turned = dxfPatternPhase({ material, scale: 1, angle: 90 }, gap);
+      expect(turned.x).toBeCloseTo(-at.y, 9);
+      expect(turned.y).toBeCloseTo(at.x, 9);
+    }
+    // Paving's vertical joints too.
+    const paving = dxfPatternPhase({ material: "paving", scale: 1, angle: 0 }, gap);
+    const tile = hatchPattern(
+      { material: "paving", scale: 1, angle: 0 },
+      { fmt: String, gap, thin: 1, base: "", line: "" },
+    );
+    expect(tile).toContain(`x1="${paving.x}"`);
+    // Every other pattern starts at its corner.
+    for (const m of PATTERNED.filter((x) => x !== "deck" && x !== "paving")) {
+      expect(dxfPatternPhase({ material: m, scale: 1, angle: 30 }, gap), m).toEqual({ x: 0, y: 0 });
+    }
+  });
+
+  it("a pattern drawn with dots alone prints its CAD lines at the hairline, not the thin pen", () => {
+    const thin = PAPER_THIN;
+    const dotted = PATTERNED.filter(
+      (m) =>
+        !hatchPattern({ material: m, scale: 1, angle: 0 }, { fmt: String, gap: 1, thin, base: "", line: "" }).includes(
+          "stroke-width",
+        ),
+    );
+    expect(dotted).toContain("concrete");
+    for (const m of dotted) expect(svgPatternPenMm(m, thin), m).toBe(hatchHairlineMm(thin));
+    // Concrete's ANSI37 cross-hatch prints at 0.13 mm, finer than a wall's 0.50 mm outline.
+    const dxf = toDxf(compile(`plan "C" { wall w thickness 300 material concrete { (0,0) (4000,0) } }`).scene!);
+    expect(hatchesOf(dxf).find((h) => h.name === "ANSI37")!.lineweight).toBe(13);
   });
 });
