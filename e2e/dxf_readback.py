@@ -243,7 +243,7 @@ def check_hatches(name, doc, fails, row):
     if dense:
         worst = max(dense)
         fails.append(
-            f"{name}: {len(dense)} pattern HATCH draw more than {limit:,} short lines, the most a web viewer takes,"
+            f"{name}: {len(dense)} pattern HATCH draw more than {limit:,} short lines (MAX_HATCH_SEGMENTS, half the density at which Autodesk Viewer leaves a hatch out),"
             f" e.g. {worst[1]} on {worst[2]}, about {round(worst[0]):,}"
         )
     heaviest = max(((round(c), n, layer) for c, n, layer in counted), default=None)
