@@ -446,7 +446,9 @@ suite("furnish — smaller placement rules", () => {
       'no position for the required `kitchen_sink` in "r" clears its walls, its doors and the pieces before it, and no wall behind it has an `id=` of its own for `against wall` to name: the kitchen run stands its pieces side by side, which only `against wall … offset` can write — the room was left empty',
     );
     // ...and the reason is the true one: the same kitchen with its wall named takes its run.
-    const named = finish(plan("kitchen", 3000, 2600).replace("wall exterior", "wall id=w exterior"), { only: "furnish" });
+    const named = finish(plan("kitchen", 3000, 2600).replace("wall exterior", "wall id=w exterior"), {
+      only: "furnish",
+    });
     expect(named.changes.filter((c) => c.room === "r").map((c) => c.text.split(" ")[1])).toContain("stove");
   });
 });
