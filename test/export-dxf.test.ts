@@ -458,6 +458,8 @@ describe("DXF units and wall layers", () => {
       expect(vars.get("$ACADVER")).toEqual([1, "AC1015"]);
       expect(vars.get("$INSUNITS")).toEqual([70, "4"]);
       expect(vars.get("$MEASUREMENT")).toEqual([70, "1"]);
+      // Lineweights on screen, not only in a plot: on a plan with no dimension too.
+      expect(vars.get("$LWDISPLAY")).toEqual([290, "1"]);
     }
   });
 
