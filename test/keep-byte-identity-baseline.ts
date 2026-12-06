@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: SR7.74 on fix/sr7.74-dim-line-overlap (base f41f4be1): W_ANNOTATION_OVERLAP also reads a dims auto chain's dimension line; only lint() moves, on the plans that gain a report
+ * Taken: SR7.71a on fix/sr7.71a-overlap-fix-text (base 18ea03ef): the catalogue Fix text for W_ANNOTATION_OVERLAP is reworded; only the fix field of validate --json moves, on the plans carrying that warning; lint verdicts unchanged
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -53,7 +53,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/courtyard-family.arch",
-    "199f290a0f222aeaa71bd1b61b4b7bbced970c3c4eb4d54ae21ac92ee24d5fa6",
+    "c65d1cfc3f9ec95e2063efec712a7bf3ec5feacdb2e8ba5400211017a64614e6",
     9450,
   ],
   [
@@ -73,7 +73,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "1268c17fb339b917bd405e812d4dbeb88242161cf87b1fa3449615861a69ff03",
+    "909c5122ef53e23166886be688db8c211b626dcc14b86962d0596e08f9cfa97e",
     3948,
   ],
   [
@@ -353,7 +353,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/annotation-collisions/label-over-bed.arch",
-    "9d0548805d6722c7c8acc937ec7e6cd4229af7a001702fbdaf0df7d8e086b9bd",
+    "70a7725761824b4d181e1315abcddf4f756d4dc8e61df5fd6c3403f4ad53b14c",
     100,
   ],
   [
@@ -363,7 +363,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/annotation-collisions/label-over-wc.arch",
-    "d8beac898a1742517c20489e3ce649e55373cf8bb9d3ebed5b68a77bbc6bd57b",
+    "89fc406c67bd3f1a5ae6eef62ad3ae98415e844f245b21a4e7533b29503248fe",
     113,
   ],
   [
@@ -373,7 +373,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/annotation-collisions/radius-over-label.arch",
-    "c522052553aef22aa0bffa453ed44c956b1f733de5804d812d8d8b1b6ece2168",
+    "c859ba1f0c8708d0fcf756ab2f825add450f3d584edcc64ca6fe4b1cba544714",
     68,
   ],
   [
@@ -383,7 +383,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/annotation-collisions/radius-over-piece.arch",
-    "954acc87bf824af989eea7c3f676b3115a51ba9151c3f6531f9a273fec8242cb",
+    "70015ae7be81bfa62ea46afd0f5bfb47ef626d955361ad77e0c102162d4b0ec1",
     82,
   ],
   [
@@ -1463,7 +1463,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/1-apartment.arch",
-    "4f914b65e08ea6c6a49d423a15b3e7e3af84d5dfd17320c81459672b4cbab152",
+    "3649179c17d13cf0c89853c2104e172d9197364f833337bda641424b8dfe2b48",
     849,
   ],
   [
@@ -1473,7 +1473,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/1-apartment.arch",
-    "9cc191a39dc545109ba78055fad9c74f97b14dbf798c04b31a85c319ed5a81bc",
+    "dd5935f040294307422673204dbd5ce0a30bf7bab1c31079209647e782c75fa9",
     1518,
   ],
   [
@@ -1503,7 +1503,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/1-apartment.arch",
-    "4f05280e48ef302c794f29349563ac728003aad5f27992adedfa358cf9181577",
+    "7d5c76193c059b323ae400af6311460b35b1f234e05ee3c34548063d198a57b5",
     2261,
   ],
   [
@@ -1523,12 +1523,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/5-townhouse.arch",
-    "833ce697636e75c24d27af51dbd88edb836724dd0605ac4cab8213ae3a765b59",
+    "8e6b9d85537e13577e3d03949c97e5c77db8ef01b08a416b4055b36b5440eb1c",
     6228,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/6-clinic.arch",
-    "c436ac689ab595d9bcf1175c801967fb2c8c01b006b3087b4b9012a59dd2f0cf",
+    "212b7c4119338fa1ef558b3ff5896f314a48582122e7c111c50c609c4760ed30",
     2138,
   ],
   [
@@ -1553,7 +1553,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/5-townhouse.arch",
-    "43f35553c608a5e64a1fb532a711bec2bcaea5779094f55d50f76bcc1f3de3fa",
+    "f68e729c9104a82de0407e9bfb471ea3ced9261d0e7fa6f2cdc3f9a97cf190f0",
     3706,
   ],
   [
@@ -1563,7 +1563,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/1-apartment.arch",
-    "55ee08b697635257bc06bec0b32dda33060017706f7c4f6511ca585615951889",
+    "fc6379d02edb7bae531758d295da61f86d73e89c968c2435e043822e679d52ee",
     1901,
   ],
   [
@@ -1573,7 +1573,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/3-studio.arch",
-    "7c35488bb7c15e98936bfba9f771be883d36b1707ee5c03e370a793873590d44",
+    "7c129ee456880f178cb3ef1759856dd284fbdf7c1e4dbf1707a00c53754d775c",
     945,
   ],
   [
@@ -1583,7 +1583,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/5-townhouse.arch",
-    "10a4e7499be2a11e6b0fb2440a2cefb4114bb74e3ee00cd861b87a909023b1c5",
+    "b73f8e49d5d06a660ce59ec8be440fb217578cae65037e5adfa68fc4f3bf30f8",
     5106,
   ],
   [
@@ -1593,7 +1593,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/1-apartment.arch",
-    "a75eab17e7aa275c1f072c8d92b1e5e4d5e6f3d56f6b935a6f2b9b27d7d82189",
+    "366ddbd3905a403253fe938ba8c3e0c3b87981f2ca1998f064bf22af2f44ee9c",
     1717,
   ],
   [
@@ -1613,7 +1613,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/5-townhouse.arch",
-    "2ad549f522f1dba09512d743de454ed93883822e93174affaee31b8b56ab8703",
+    "5464b91657e25144e34576f1d32f8fab666dbf78a1cc5009be34cf6d475b85d6",
     5512,
   ],
   [
@@ -1628,7 +1628,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/2-house.arch",
-    "53bd9e31446052917f28a1d187e10de49effa1b4734893b227ee0276da7ddd29",
+    "f71a7a00ad8a949e47879cf2ed6ccb58770cc1923a3c44b31753145b347ae809",
     918,
   ],
   [
@@ -1643,7 +1643,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/5-townhouse.arch",
-    "7d6e5484795f9cffd75c2b2ba5d0a6567ca8a336d19158419ffec90265ae72b7",
+    "bf9f35e6d78744cdfc327c9b8341ca1767f7d05ee918bc05033ae16d81fdd0d0",
     1702,
   ],
   [
@@ -1653,7 +1653,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/1-apartment.arch",
-    "ad7b0a231ba908632ad1bff138d7e7405a3b2f68534b614a1e50924ba0c799a9",
+    "ac4eddf1c16387247b46a24794d14d61cee420662571f6582db63b897ec8fb7a",
     1890,
   ],
   [
@@ -1663,7 +1663,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/3-studio.arch",
-    "5e4edc3adab062fd2659430aba774dd6f5bc6da3d0a6cff1fb985162be69da4f",
+    "b959972b56d94803a7cd9d2b191321d21c829cde3a99ac6fc14c496e2d725d46",
     1122,
   ],
   [
@@ -1688,7 +1688,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/2-house.arch",
-    "7b91fc837941628143e8f901ae2cd3d0856b4742d878e9a0464e3d5b3d923bd1",
+    "a9709df97aced2e9f3be74d26241be1a61f1036988ac6c6b514cf48b9cea7e92",
     4929,
   ],
   [
@@ -1708,7 +1708,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/6-clinic.arch",
-    "56b760846420bba101786083f8443fce166bd79faa9d3aff887dc91147cb7b41",
+    "0d2095a10614fb606ced54d4b1b3e43a36fdee79c42842bd0d21ef56f8882b58",
     2033,
   ],
   [
