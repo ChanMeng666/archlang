@@ -33,7 +33,7 @@
  *    `toScene`) placed by {@link dimTextPrim} (the arithmetic `dim.render` letters them with), at
  *    the Scene's own `sizes`: every wall-thickness figure where card AL5's re-station left it (off
  *    every label, or not drawn), or, past that pass's count, where it was first drawn; and each
- *    chain span's dimension line and its two ticks, by {@link dimStrokes} (the strokes `dim.render`
+ *    chain span's dimension line and its two ticks, by {@link chainStrokes} (the strokes `dim.render`
  *    draws them with, card SR7.74);
  *  - each symbol's DRAWN shapes — the polygons, closed paths and circles its `render` emits —
  *    not its footprint box. A line encloses no area and an arc stroke is not ink a number sits
@@ -47,8 +47,9 @@
  *    as lines, and its name, read as text; and each `outdoor` surface's name and area figure where
  *    the label placer left them. `dims auto` hugs the building (card SR7.1), so a chain can land
  *    where an author put a section mark's end, and only this rule reads both. The label placer
- *    already steers an `outdoor` label off the numbers (they are obstacles to it), so one is
- *    reported only where that surface has no clear ground for it.
+ *    already steers an `outdoor` label off the numbers (they are obstacles to it) and off the chains'
+ *    lines and ticks (by this rule's own line test, card SR7.74b), so one is reported only where that
+ *    surface has no clear ground for it.
  *
  * Widths start from the one shared estimate, {@link textWidth} (`characters × size × 0.62`), through
  * {@link textExtent}: the same model the label placer, the `dims auto` stagger and
@@ -162,16 +163,18 @@ import type { ScenePrim } from "../../scene.js";
 import { BUILTIN_RUNTIME } from "../../registry.js";
 import { autoDimensions, type DrawnAutoDims, drawnAutoDims, drawnLeaders } from "../../scene-build.js";
 import { memoScene } from "../../scene-memo.js";
-import { dimStrokes, dimTextPrim } from "../../elements/dim.js";
+import { chainStrokes, dimTextPrim } from "../../elements/dim.js";
 import { titleBlockMetrics, titleRowFits, titleRows, titleValueFits } from "../../chrome-layout.js";
 import { drawBudgetDiagnostic } from "../../draw-budget.js";
 import {
+  chainReadBox,
   type DrawnLeader,
   isSymbolElement,
   sectorOf,
   segmentEntersRing,
   segmentsCross,
   shapesOf,
+  strokesEnter,
 } from "../../label-fit.js";
 import { COLLIDE_MIN, meanExtent, wallBands } from "../../label-placement.js";
 import {
@@ -344,7 +347,7 @@ export const annotationOverlap: LintRule = {
         if (n.prim.t === "line") m.strokes.push({ a: n.prim.a, b: n.prim.b });
         else {
           m.names.push(textBox(n.prim));
-          m.nameInks.push(textBox(n.prim, inkExtent(n.prim).w));
+          m.nameInks.push(chainReadBox(n.prim));
         }
         continue;
       }
@@ -358,7 +361,7 @@ export const annotationOverlap: LintRule = {
           el,
           prim: n.prim,
           text: textBox(n.prim),
-          ink: textBox(n.prim, inkExtent(n.prim).w),
+          ink: chainReadBox(n.prim),
           isName,
         });
         continue;
@@ -415,12 +418,13 @@ export const annotationOverlap: LintRule = {
       return { dm, prim, text: textBox(prim) };
     });
     // Each chain span's dimension line and its two ticks, as drawn (card SR7.74): the strokes
-    // `dim.render` draws them with ({@link dimStrokes}), and their joint extent. Only a chain's: a
+    // `dim.render` draws them with ({@link chainStrokes}), and their joint extent. Only a chain's: a
     // zero-offset call-out's line lies on the wall it measures or across the curve, by convention.
+    // The label placer keeps an `outdoor` surface's label off the same strokes, by the same test
+    // (`chainLines`, card SR7.74b), so what is reported here is what it found no clear place for.
     const lines = numbers.flatMap((nb) => {
-      if (callOutKind(nb.dm) !== "chain") return [];
-      const s = dimStrokes(nb.dm, scene.sizes);
-      const strokes = [s.line, ...s.ticks];
+      const strokes = chainStrokes(nb.dm, scene.sizes);
+      if (!strokes) return [];
       const box = emptyBox();
       for (const st of strokes) {
         grow(box, st.a);
@@ -674,7 +678,7 @@ export const annotationOverlap: LintRule = {
       return false;
     };
     for (const ln of lines) {
-      const through = (ring: readonly Point[]): boolean => ln.strokes.some((st) => segmentEntersRing(st.a, st.b, ring));
+      const through = (ring: readonly Point[]): boolean => strokesEnter(ln.strokes, ring);
       const hits = syms.filter((s) => boxesMeet(ln.box, s.box) && runsThrough(ln.strokes, s)).map((s) => s.el);
       const onMarks = markList
         .filter(

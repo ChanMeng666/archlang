@@ -147,3 +147,81 @@ suite("a chain's line through a ground surface's label", () => {
     expect(overlaps(src)).toEqual([]);
   });
 });
+
+/**
+ * A balcony beside a one-room house under `dims auto all` (card SR7.74b): `chains` false draws the
+ * same plan with no dimensions, so its label stands where `outdoor.render` puts it, unmoved.
+ */
+const BALCONY = (at: string, size: string, chains = true): string => `plan "Balcony under the chains" {
+  units mm
+${chains ? "  dims auto all\n" : ""}  room id=a at (0,0) size 6000x4000 label "Living"
+  walls from rooms exterior 200 partition 100
+  door id=d on a.bottom at 1000 from start width 900
+  window on a.top at 1200 from start width 1200
+  window on a.top at 3000 from start width 1200
+  outdoor id=b balcony at ${at} size ${size} label "Balcony"
+}`;
+
+type TextPrim = Parameters<typeof textBox>[0];
+
+/** The texts the element `id` draws in a single-storey plan, in drawing order. */
+function textsOf(src: string, id: string): TextPrim[] {
+  const { ir } = resolvePlan(src);
+  return memoScene(ir!, { annotate: true }).nodes.flatMap((n) =>
+    n.elementId === id && n.prim.t === "text" ? [n.prim] : [],
+  );
+}
+
+/** How many chain spans (`offset` not 0: those with witness lines) run their line or a tick through
+ *  each text's ink box, read here from the strokes the drawing draws, not through the placer's helper. */
+function crossings(src: string, texts: readonly TextPrim[]): number[] {
+  const chains = strokesOf(src).filter((s) => s.witnesses.length > 0);
+  return texts.map(
+    (t) =>
+      chains.filter((c) => [c.line, ...c.ticks].some((st) => enters(st, [textBox(t, inkExtent(t).w).rect]))).length,
+  );
+}
+
+/** How many chain spans run their line or a tick through any of the texts. */
+function spansThrough(src: string, texts: readonly TextPrim[]): number {
+  const chains = strokesOf(src).filter((s) => s.witnesses.length > 0);
+  return chains.filter((c) =>
+    texts.some((t) => [c.line, ...c.ticks].some((st) => enters(st, [textBox(t, inkExtent(t).w).rect]))),
+  ).length;
+}
+
+suite("the label placer keeps a ground surface's label off the chains' lines (card SR7.74b)", () => {
+  it("a 1200-deep balcony's label, where the surface centres it, moves into a gap between the north chains", () => {
+    const src = BALCONY("(400,-1200)", "4800x1200");
+    const unmoved = textsOf(BALCONY("(400,-1200)", "4800x1200", false), "b");
+    const drawn = textsOf(src, "b");
+    // Premise: the two plans letter the label alike, and centred on the balcony a chain's line runs
+    // through it (what `W_ANNOTATION_OVERLAP` reported before).
+    expect(drawn.map((t) => [t.value, t.size])).toEqual(unmoved.map((t) => [t.value, t.size]));
+    expect(crossings(src, unmoved).some((n) => n > 0)).toBe(true);
+    // The placer moved the name and the area figure together, to where no chain runs through either.
+    const dx = drawn[0]!.at.x - unmoved[0]!.at.x;
+    const dy = drawn[0]!.at.y - unmoved[0]!.at.y;
+    expect(dx !== 0 || dy !== 0).toBe(true);
+    expect(drawn.map((t) => [t.at.x, t.at.y])).toEqual(unmoved.map((t) => [t.at.x + dx, t.at.y + dy]));
+    expect(crossings(src, drawn)).toEqual([0, 0]);
+    expect(lineReports(src)).toEqual([]);
+  });
+
+  it("a label wider than the chains' pitch crosses no more of them than unmoved, and each one left is reported", () => {
+    // The agent-UX plan's 1400-deep balcony across three east chains: its name is wider than the
+    // gap between two of them, so no place on it is clear.
+    const src = readFileSync("test/finish-fixtures/agent-ux-prefinish.arch", "utf8");
+    const bare = src.replace("  dims auto all\n", "");
+    expect(bare).not.toBe(src);
+    const unmoved = textsOf(bare, "o_balc");
+    const drawn = textsOf(src, "o_balc");
+    expect(drawn.map((t) => [t.value, t.size])).toEqual(unmoved.map((t) => [t.value, t.size]));
+    const before = crossings(src, unmoved).reduce((a, b) => a + b, 0);
+    const after = crossings(src, drawn).reduce((a, b) => a + b, 0);
+    expect(after).toBeGreaterThan(0);
+    expect(after).toBeLessThanOrEqual(before);
+    // One report per chain span through the label where it is drawn.
+    expect(lineReports(src).length).toBe(spansThrough(src, drawn));
+  });
+});

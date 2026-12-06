@@ -71,6 +71,7 @@ import { dimTextPrim, mkDim, synthCurveDims } from "./elements/dim.js";
 import type { LabelGroup } from "./label-placement.js";
 import type { ElementNodes } from "./label-fit.js";
 import {
+  chainLines,
   type DrawnLeader,
   fitLabels,
   fitWork,
@@ -1436,6 +1437,7 @@ function drawStorey(
         ring: outdoorRing(o),
         anchor: outdoorLabelAnchor(o),
         fixed: false,
+        offChains: true,
         from: groupStart,
         to: nodes.length,
       });
@@ -1510,12 +1512,17 @@ function drawStorey(
   // through `dimReach` below.
   // How each wall-thickness figure was placed, for card AL5's re-station after the label passes.
   let thicknessLaid: ThicknessFigure[] = [];
+  // The chains as drawn, which an `outdoor` surface's label keeps off (card SR7.74b). Only the
+  // thickness figures are re-stationed after the labels, and they are no chain, so these are the
+  // chains `W_ANNOTATION_OVERLAP` reads.
+  let chains: ReturnType<typeof chainLines>;
   if (ir.autoDims) {
     const dimDef = registry.byKind.get("dim");
     if (dimDef) {
       const dimCtx = ctxFor("dim");
       const laid = synthDims(ir, sizes, runtime.registry);
       thicknessLaid = laid.thickness;
+      chains = chainLines(laid.dims, sizes);
       for (const dm of laid.dims) {
         const from = nodes.length;
         for (const pushed of dimDef.render(dm, dimCtx)) nodes.push(pushed);
@@ -1573,7 +1580,7 @@ function drawStorey(
   // lettering of that label alone, so it is measured after every other label has landed. It
   // reads the storey after the demolition, as `W_ANNOTATION_OVERLAP` does.
   wrapLabels(nodes, labelGroups, ir, sizes);
-  relocateLabels(nodes, labelGroups, ir, sizes, work);
+  relocateLabels(nodes, labelGroups, ir, sizes, work, chains);
   // A label the fit could not clear may leave its floor, with a leader (card AL3b), on a count of
   // its own; what it led is kept beside the Scene for the rule.
   const leaders: DrawnLeader[] = [];

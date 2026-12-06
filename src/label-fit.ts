@@ -139,9 +139,11 @@ import {
 } from "./geometry/polygon.js";
 import type { BBox } from "./geometry/rect.js";
 import type { CompileWork } from "./compile-work.js";
-import type { RDoor, ResolvedElement, ResolvedPlan, RFurniture, RRoom } from "./ir.js";
+import type { RDim, RDoor, ResolvedElement, ResolvedPlan, RFurniture, RRoom } from "./ir.js";
 import { isUnderlay } from "./fixtures-catalog.js";
+import { chainStrokes, type DimStroke } from "./elements/dim.js";
 import {
+  type ChainLines,
   CLEARANCE,
   COLLIDE_MIN,
   FRACTIONS,
@@ -158,11 +160,16 @@ import {
 import type { RenderSizes, SceneNode, ScenePrim } from "./scene.js";
 import {
   balancedLines,
+  type Box,
+  emptyBox,
+  grow,
   inkExtent,
   LABEL_AREA_DROP,
   LABEL_LINE_PITCH,
   LABEL_NAME_RISE,
   symbolExtent,
+  type TextBox,
+  textBox,
 } from "./text-layout.js";
 import { isVertical } from "./vertical.js";
 
@@ -1371,4 +1378,66 @@ export function segmentEntersRing(a: Point, b: Point, ring: readonly Point[]): b
     if (pointInPolygon(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, ring)) return true;
   }
   return false;
+}
+
+/**
+ * A text as a `dims auto` chain's line is read against it: turned with the text and boxed at the
+ * width it draws ({@link inkExtent}), not the estimate, so a line that passes the estimate's slack
+ * beside the text is clear of its ink (card SR7.74).
+ */
+export function chainReadBox(prim: TextPrim): TextBox {
+  return textBox(prim, inkExtent(prim).w);
+}
+
+/** One of a chain span's strokes ({@link chainStrokes}) runs through `ring`: the test a chain's line is read by. */
+export function strokesEnter(strokes: readonly DimStroke[], ring: readonly Point[]): boolean {
+  return strokes.some((st) => segmentEntersRing(st.a, st.b, ring));
+}
+
+/**
+ * The `dims auto` chain spans in `dims` as the label placer reads them (card SR7.74b), or
+ * `undefined` when `dims` holds none. `through` counts the spans that run through a text as drawn:
+ * the line and the ticks of each ({@link chainStrokes}), read against the text's
+ * {@link chainReadBox} by {@link strokesEnter}, the very test `W_ANNOTATION_OVERLAP` reports a
+ * chain's line by, so a label the placer finds clear of every chain the rule finds clear too. A span
+ * whose strokes' extent stands apart from the text's is skipped unread: no stroke of it can reach
+ * the text, so the count is the same. `near` gives, for each span whose strokes meet a box, the
+ * extent of its dimension line and of each of its strokes.
+ */
+export function chainLines(dims: readonly RDim[], sizes: RenderSizes): ChainLines | undefined {
+  const spans: { strokes: DimStroke[]; box: Box; near: { line: BBox; strokes: BBox[] } }[] = [];
+  const extent = ({ a, b }: DimStroke): BBox => ({
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    w: Math.abs(b.x - a.x),
+    h: Math.abs(b.y - a.y),
+  });
+  for (const dm of dims) {
+    const strokes = chainStrokes(dm, sizes);
+    if (!strokes) continue;
+    const box = emptyBox();
+    for (const st of strokes) {
+      grow(box, st.a);
+      grow(box, st.b);
+    }
+    // The first stroke is the dimension line itself.
+    const extents = strokes.map(extent);
+    spans.push({ strokes, box, near: { line: extents[0]!, strokes: extents } });
+  }
+  if (spans.length === 0) return undefined;
+  const apart = (a: Box, b: Box): boolean => a.maxX < b.minX || b.maxX < a.minX || a.maxY < b.minY || b.maxY < a.minY;
+  return {
+    through(prim) {
+      const t = chainReadBox(prim);
+      let n = 0;
+      for (const s of spans) if (!apart(s.box, t.box) && strokesEnter(s.strokes, t.rect)) n++;
+      return n;
+    },
+    near(b) {
+      const q: Box = { minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h };
+      const out: { line: BBox; strokes: BBox[] }[] = [];
+      for (const s of spans) if (!apart(s.box, q)) out.push(s.near);
+      return out;
+    },
+  };
 }
