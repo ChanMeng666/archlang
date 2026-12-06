@@ -19,6 +19,7 @@ import { expect, type Page } from "@playwright/test";
 // so a drift between the site's file names and the CLI's fails as a 404 here.
 import { compile } from "../../src/index.js";
 import { levelTarget } from "../../src/cli/io.js";
+import { adrFiles } from "../adr-pages.mjs";
 
 /** Repo root, from this file (`docs-site/e2e/`). */
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -52,8 +53,8 @@ export const SITE_PAGE_ROUTES: ReadonlyArray<{ route: string; source: string }> 
 
 /**
  * Every HTML page sync-docs publishes, as `{ route, source }`: each PAGES and SITE_PAGES page, the
- * ADR index (generated, so `source` is null) and each ADR (read from `docs/adr/` with sync-docs'
- * own filter) — the routes the sitemap lists.
+ * ADR index (generated, so `source` is null) and each ADR (`adrFiles`, the function sync-docs
+ * itself calls to choose them) — the routes the sitemap lists.
  */
 export const DOC_PAGES: ReadonlyArray<{ route: string; source: string | null }> = [
   ...[...PAGE_ROUTES, ...SITE_PAGE_ROUTES].map(({ route, source }) => ({
@@ -61,10 +62,10 @@ export const DOC_PAGES: ReadonlyArray<{ route: string; source: string | null }> 
     source,
   })),
   { route: "/adr", source: null },
-  ...readdirSync(join(ROOT, "docs", "adr"))
-    .filter((f) => f.endsWith(".md") && f !== "index.md")
-    .sort()
-    .map((f) => ({ route: `/adr/${f.replace(/\.md$/, "")}`, source: `docs/adr/${f}` })),
+  ...adrFiles(join(ROOT, "docs", "adr")).map((f) => ({
+    route: `/adr/${f.replace(/\.md$/, "")}`,
+    source: `docs/adr/${f}`,
+  })),
 ];
 
 /** How many rows `table` declares in sync-docs.mjs, counted line by line (a second reading of the table). */

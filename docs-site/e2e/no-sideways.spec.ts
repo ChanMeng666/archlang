@@ -15,16 +15,21 @@
  * non-vacuous on the build without the rule: the three ADRs fail both metrics.
  *
  * One navigation per page: it loads at 390, is measured, then the viewport widens to 1440 and it
- * is measured again. Nothing is measured before the page has settled (`settle` below): Vue has
- * hydrated, every live `arch` widget near the viewport has mounted, and the web fonts are in, so a
- * late layout change cannot race the measurement.
+ * is measured again. It must first answer 200 and not be the site's 404 page
+ * (`openUnpublished` below): a missing page is laid out fine, so a lost route would otherwise
+ * pass. Nothing is measured before the page has settled (`settle` below): Vue has hydrated, every
+ * live `arch` widget near the viewport has mounted, and the web fonts are in, so a late layout
+ * change cannot race the measurement.
  *
  * Each test gets a fresh page, but every page of one worker opens in the same browser context, so
  * the site's hashed (immutable) assets load once per worker rather than once per page: a cold
  * context per page cost ~3.5 s a route locally, a warm one ~1 s. The pages only navigate and read,
- * so sharing the HTTP cache is all they share. The price: Playwright's per-test trace and
- * failure screenshot belong to its own `context` fixture and are not taken here, so each assertion
- * message carries the numbers instead.
+ * so sharing the HTTP cache is all they share. A failure still keeps its trace and screenshot as
+ * playwright.config.ts asks (`trace: "retain-on-failure"`, `screenshot: "only-on-failure"`): the
+ * runner's artifact recorder starts a trace chunk at each test on EVERY open context, a
+ * worker-scoped one included, stops it when the test ends, and on a failure screenshots every
+ * open page. So the trace holds this test's actions only, and each assertion message also
+ * carries the numbers.
  *
  * Own spec file so ci.yml can place its cost by measured seconds (gotchas: `--shard` splits by
  * count, not time). UNTAGGED: it measures the LOCAL build's layout.
@@ -87,15 +92,53 @@ const HYDRATE_MARGIN_PX = (() => {
  * fonts are in. A widget further down stays its server-rendered fallback (a highlighted `<pre>`)
  * until a reader scrolls to it, and is measured as that; the mounted widget's own layout is
  * archlive.spec.ts's.
+ *
+ * A fallback that is not rendered at all (`checkVisibility()` false: under `display: none`, or in
+ * a closed `<details>`) is not waited for: its hydration observer never sees it intersect, so it
+ * stays a fallback until a reader opens it, and waiting on it ran to the test's timeout. It takes
+ * no room, so it cannot move what is measured. Every rendered fallback in reach is waited for as
+ * before. Each settle is bounded at a third of the test's budget, so the test's two settles leave
+ * at least a third for the navigation (`page.goto` has no bound of its own: no `navigationTimeout`
+ * is set, so it runs under the test's timeout). A page that does not settle in its bound fails
+ * showing what it still waits for (`hydrated: false`, or each widget in reach that never
+ * mounted), rather than as a bare test timeout.
  */
 async function settle(page: Page): Promise<void> {
-  await page.waitForFunction((margin) => {
+  const unsettled = (margin: number) => {
     const app = document.getElementById("app") as (HTMLElement & { __vue_app__?: unknown }) | null;
-    if (!app?.__vue_app__) return false;
     const reach = window.innerHeight + margin;
-    return [...document.querySelectorAll(".archlive-fallback")].every((el) => el.getBoundingClientRect().top > reach);
-  }, HYDRATE_MARGIN_PX);
+    const pending = [...document.querySelectorAll<HTMLElement>(".archlive-fallback")]
+      .filter((el) => el.checkVisibility() && el.getBoundingClientRect().top <= reach)
+      .map((el) => `y=${Math.round(el.getBoundingClientRect().top)} "${(el.textContent ?? "").trim().slice(0, 40)}…"`);
+    return { hydrated: !!app?.__vue_app__, pending };
+  };
+  const timeout = Math.floor(test.info().timeout / 3);
+  await expect
+    .poll(() => page.evaluate(unsettled, HYDRATE_MARGIN_PX), {
+      message: `${page.url()} settles within ${timeout} ms`,
+      timeout,
+      intervals: [100],
+    })
+    .toEqual({ hydrated: true, pending: [] });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+/** What VitePress's default theme renders for a route it has no page for (its `NotFound.vue`). */
+const NOT_FOUND = ".NotFound";
+
+/**
+ * Open `route` and settle it; return why it is NOT a published page, empty when it is: the server
+ * did not answer 200 (a missing route answers `vitepress preview`'s 404, whose page is laid out
+ * fine and would pass every measurement), or the client rendered the 404 page in its place. The
+ * sweep requires the list empty; the case after it runs this same function on a missing route
+ * and requires both reasons, so dropping either check fails that case.
+ */
+async function openUnpublished(page: Page, route: string): Promise<string[]> {
+  const res = await page.goto(route);
+  const why = res?.status() === 200 ? [] : [`answered ${res?.status()}, not 200`];
+  await settle(page);
+  if ((await page.locator(NOT_FOUND).count()) > 0) why.push("rendered the site's 404 page");
+  return why;
 }
 
 /** Page overflow, and every code block whose content overruns its box without scrolling. */
@@ -121,12 +164,18 @@ test("the sweep covers every page the site publishes", () => {
   ).toContain("/examples");
 });
 
+test("a route the site does not publish trips both of the sweep's page checks", async ({ page }) => {
+  expect(
+    await openUnpublished(page, "/no-sideways-not-a-page"),
+    `a check in openUnpublished no longer fires on a missing page (or ${NOT_FOUND} no longer marks the 404 page)`,
+  ).toEqual(["answered 404, not 200", "rendered the site's 404 page"]);
+});
+
 for (const { route, source } of DOC_PAGES) {
   test(`${route}: no sideways scroll at 390px, code scrolls in its column at 1440px`, async ({ page }) => {
     if (liveWidgets(source) >= HEAVY_WIDGETS) test.setTimeout(HEAVY_TIMEOUT_MS);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(route);
-    await settle(page);
+    expect(await openUnpublished(page, route), `${route} is not a published page`).toEqual([]);
     const phone = await page.evaluate(sideways);
     expect(phone.over, `${route} is ${phone.over}px wider than a 390px phone`).toBeLessThanOrEqual(0);
     expect(phone.escaped, `${route} at 390px`).toEqual([]);
