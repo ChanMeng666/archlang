@@ -6,15 +6,18 @@
  * reads both and has to explode the first into the second. What the plan holds comes from
  * `describe()`, never from the file or the Scene, so the check cannot agree with itself.
  *
- * Before anything else it proves it can fail: a file with one INSERT removed has to be refused.
+ * Before anything else it proves it can fail: a file with one INSERT removed or moved, and an audit
+ * fix planted in the file and in the flat file, each have to be refused with its own message.
  *
- * Then the read-back (`e2e/dxf_readback.py`): every page of every example, showcase plan and case, as
- * a strict CAD reader takes it (an audit with nothing to fix, valid layer lineweights, `$LWDISPLAY`,
- * every layer declared, pattern HATCH with their definition lines), and each page drawn by ezdxf at
- * absolute lineweights at the plan's scale into an HTML report beside the compiler's SVG
- * (`--report <dir>`, else `archlang-dxf-report` in the OS temp directory). It proves it can fail too:
- * a layer with its lineweight removed, and a pattern HATCH with its definition lines removed, have to
- * be refused. Two more readers are local only, never in CI (their licences are not cleared): the ODA
+ * Then the read-back (`e2e/dxf_readback.py`): every page of every example, showcase plan and case, and
+ * a kilometre-scale plan, as a strict CAD reader takes it (an audit with nothing to fix, valid layer
+ * lineweights, `$LWDISPLAY`, layer 0 and every layer declared, pattern HATCH with their definition
+ * lines and their own 370). It proves it can fail too: each of those faults, planted on one page, has
+ * to be refused with its own message. Locally, with PyMuPDF installed (`e2e/requirements-render.txt`;
+ * never in CI, its AGPL licence is not cleared), each page is also drawn by ezdxf at absolute
+ * lineweights at the plan's scale into an HTML report beside the compiler's SVG (`--report <dir>`,
+ * else `archlang-dxf-report` in the OS temp directory, emptied first). Two more readers are local
+ * only, never in CI (their licences are not cleared): the ODA
  * File Converter round trip through DWG when `ARCHLANG_ODA` names `ODAFileConverter.exe`, and
  * AutoCAD's own engine when `ARCHLANG_ACCORECONSOLE` names the `accoreconsole.exe` of DWG TrueView.
  * Unset, each is skipped with a line that says so.
@@ -82,6 +85,8 @@ interface Page {
   scale_from: string;
   /** The modelling range (`MODEL_RANGE_MM`): the one reason a pattern HATCH may go without its lines. */
   model_range: number;
+  /** The patterns this page is expected to write by name alone (the kilometre-scale plan's only). */
+  name_only?: string[];
 }
 
 /**
@@ -131,25 +136,83 @@ const PATTERN_LINE_CODES = new Set(["53", "43", "44", "45", "46", "79", "49"]);
  * writer writes none, the planted file is the file itself (`vacuous`), and the refusal it earns is the
  * one the file already earns.
  */
-function bareHatch(lines: readonly string[]): { text: string[]; vacuous: boolean } | undefined {
-  for (const section of ["ENTITIES", "BLOCKS"]) {
-    for (const at of recordsOf(lines, section, "HATCH")) {
-      if (groupIn(lines, at, "70")?.value.trim() !== "0") continue;
-      const count = groupIn(lines, at, "78");
-      if (!count) continue;
-      let stop = count.line + 2;
-      while (stop + 1 < lines.length && PATTERN_LINE_CODES.has(lines[stop]!)) stop += 2;
-      const text = [...lines.slice(0, count.line), "78", "0", ...lines.slice(stop)];
-      return { text, vacuous: stop === count.line + 2 && count.value.trim() === "0" };
-    }
-  }
+function bareHatch(lines: readonly string[]): { text: string[]; at: number; vacuous: boolean } | undefined {
+  const at = firstPatternHatch(lines);
+  const count = at === undefined ? undefined : groupIn(lines, at, "78");
+  if (at === undefined || !count) return undefined;
+  let stop = count.line + 2;
+  while (stop + 1 < lines.length && PATTERN_LINE_CODES.has(lines[stop]!)) stop += 2;
+  const text = [...lines.slice(0, count.line), "78", "0", ...lines.slice(stop)];
+  return { text, at, vacuous: stop === count.line + 2 && count.value.trim() === "0" };
+}
+
+/** The file a report directory holds when this check wrote it, so a later run may clear it. */
+const REPORT_MARK = ".archlang-dxf-report";
+
+/**
+ * The report directory, emptied, so a page that fails to draw never shows the last run's picture:
+ * `--report <dir>`, else `archlang-dxf-report` in the OS temp directory. A named directory is cleared
+ * only if it is new, empty or one this check wrote.
+ */
+function freshReportDir(): string {
+  const at = process.argv.indexOf("--report");
+  const named = at >= 0 ? process.argv[at + 1] : undefined;
+  const dir = named ?? join(tmpdir(), "archlang-dxf-report");
+  if (named && existsSync(dir) && readdirSync(dir).length > 0 && !existsSync(join(dir, REPORT_MARK)))
+    throw new Error(`--report ${dir} holds files this check did not write: name a new or empty directory`);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, REPORT_MARK), "");
+  return dir;
+}
+
+/** The first record of `kind` in `section` (see {@link recordsOf}). */
+function firstRecord(lines: readonly string[], section: string, kind: string): number {
+  const at = recordsOf(lines, section, kind)[0];
+  if (at === undefined) throw new Error(`no ${kind} in ${section} to plant on`);
+  return at;
+}
+
+/** The first pattern (not solid) HATCH, in ENTITIES or else in BLOCKS. */
+function firstPatternHatch(lines: readonly string[]): number | undefined {
+  for (const section of ["ENTITIES", "BLOCKS"])
+    for (const at of recordsOf(lines, section, "HATCH")) if (groupIn(lines, at, "70")?.value.trim() === "0") return at;
   return undefined;
 }
 
-/** The value of `--report <dir>`, else a directory in the OS temp directory. */
-function reportDir(): string {
-  const at = process.argv.indexOf("--report");
-  return at >= 0 && process.argv[at + 1] ? process.argv[at + 1]! : join(tmpdir(), "archlang-dxf-report");
+/** The file with the pair `code value` added to the record at `at`, after its layer (group 8). */
+function withGroup(lines: readonly string[], at: number, code: string, value: string): string[] {
+  const layer = groupIn(lines, at, "8");
+  if (!layer) throw new Error("a record with no layer to plant on");
+  return [...lines.slice(0, layer.line + 2), code, value, ...lines.slice(layer.line + 2)];
+}
+
+/** The file with group `code` of the record at `at` set to `value`. */
+function setGroup(lines: readonly string[], at: number, code: string, value: string): string[] {
+  const g = groupIn(lines, at, code);
+  if (!g) throw new Error(`a record with no group ${code} to plant on`);
+  const out = [...lines];
+  out[g.line + 1] = value;
+  return out;
+}
+
+/** The file without group `code` of the record at `at`. */
+function dropGroup(lines: readonly string[], at: number, code: string): string[] {
+  const g = groupIn(lines, at, code);
+  if (!g) throw new Error(`a record with no group ${code} to plant on`);
+  return [...lines.slice(0, g.line), ...lines.slice(g.line + 2)];
+}
+
+/** The file with header variable `name` set to `value`. */
+function setHeader(lines: readonly string[], name: string, value: string): string[] {
+  for (let i = 0; i + 3 < lines.length; i += 2) {
+    if (lines[i] === "9" && lines[i + 1] === name) {
+      const out = [...lines];
+      out[i + 3] = value;
+      return out;
+    }
+  }
+  throw new Error(`no header variable ${name} to plant on`);
 }
 
 /** What a storey's facts say it draws as a block. */
@@ -199,16 +262,24 @@ function main(): number {
   try {
     const rows: Row[] = [];
     const pages: Page[] = [];
-    const report = reportDir();
-    mkdirSync(report, { recursive: true });
+    const report = freshReportDir();
+
     /** A page for the read-back; `dxf` is the file already written for it, if any. */
-    const addPage = (name: string, scene: Scene, svg: string, facts: Facts, dxf?: string): void => {
+    const addPage = (
+      name: string,
+      scene: Scene,
+      svg: string,
+      facts: Facts,
+      dxf?: string,
+      nameOnly?: string[],
+    ): void => {
       const slug = `${pages.length}-${name.replace(".arch", "").replace(/[^A-Za-z0-9]+/g, "-")}`;
       const file = dxf ?? join(dir, `page-${pages.length}.dxf`);
       if (!dxf) writeFileSync(file, toDxf(scene));
       const svgFile = join(report, `${slug}.svg`);
       writeFileSync(svgFile, svg);
-      pages.push({ name, slug, dxf: file, svg: svgFile, ...drawnAt(facts, scene), model_range: MODEL_RANGE_MM });
+      const page = { name, slug, dxf: file, svg: svgFile, ...drawnAt(facts, scene), model_range: MODEL_RANGE_MM };
+      pages.push(nameOnly ? { ...page, name_only: nameOnly } : page);
     };
     const add = (name: string, scene: Scene, facts: Pick<Facts, "doors" | "windows" | "furniture">): void => {
       const dxf = join(dir, `${rows.length}.dxf`);
@@ -256,86 +327,125 @@ function main(): number {
         .filter((f) => f.endsWith(".arch"))
         .sort()
         .map((f) => ({ name: `showcase/${f}`, src: readFileSync(join("examples/showcase", f), "utf8") })),
-      { name: "quarry", src: quarry },
+      { name: "quarry", src: quarry, nameOnly: ["GRAVEL"] },
     ];
-    for (const { name, src } of readbackOnly) {
+    for (const { name, src, nameOnly } of readbackOnly as Array<{ name: string; src: string; nameOnly?: string[] }>) {
       const c = compile(src, { noCache: true, world: showcaseWorld });
       const errors = c.diagnostics.filter((d) => d.severity === "error");
       if (errors.length > 0) throw new Error(`${name}: ${errors[0]?.code} ${errors[0]?.message}`);
       const facts = describe(src, { world: showcaseWorld });
-      if (c.pages) for (const p of c.pages) addPage(`${name} L${p.level}`, p.scene, p.svg, facts);
-      else addPage(name, c.scene!, c.svg, facts);
+      if (c.pages) for (const p of c.pages) addPage(`${name} L${p.level}`, p.scene, p.svg, facts, undefined, nameOnly);
+      else addPage(name, c.scene!, c.svg, facts, undefined, nameOnly);
     }
+
+    /**
+     * A plant: `row` (with a planted file) run through `runner`, which has to print a FAIL line that
+     * holds `expected`. A refusal is a FAIL line naming the fault, never a crash or another FAIL.
+     */
+    const refusals: string[] = [];
+    const plant = (label: string, runner: (list: string) => string, row: object, expected: string): boolean => {
+      const list = join(dir, `plant-${label}.json`);
+      writeFileSync(list, JSON.stringify([row]));
+      const refused = runner(list)
+        .split("\n")
+        .find((l) => l.startsWith("FAIL") && l.includes(expected));
+      if (!refused) {
+        console.error(`FAIL check:dxf: the ${label} plant was not refused with "${expected}": the check cannot fail`);
+        return false;
+      }
+      refusals.push(`plant ${label} refused: ${refused}`);
+      return true;
+    };
+    const plantFile = (label: string, text: readonly string[]): string => {
+      const file = join(dir, `plant-${label}.dxf`);
+      writeFileSync(file, text.join("\n"));
+      return file;
+    };
 
     const run = (manifest: string) => spawnSync(python, ["-I", CHECK, manifest], { encoding: "utf8" });
+    const runCheck = (list: string): string => run(list).stdout;
 
-    // The plants. A file that has lost an INSERT, or whose block stands a millimetre off, has to be
-    // refused by name, or a green below means nothing. A refusal is a FAIL line, never a crash.
+    // The block check's plants: a lost INSERT, a block standing a millimetre off, and an audit fix in
+    // the file and in the flat file.
     const planted = rows.find((r) => r.inserts > 0)!;
     const lines = readFileSync(planted.dxf, "utf8").split("\n");
+    const flatLines = readFileSync(planted.flat, "utf8").split("\n");
     const at = insertAt(lines);
     const stop = nextEntity(lines, at);
-    const plants: Array<[string, string[]]> = [
-      ["lost", [...lines.slice(0, at), ...lines.slice(stop)]],
-      ["moved", nudged(lines, at)],
+    // An out-of-range colour (62) is a fault ezdxf's audit repairs: "Removed invalid color index".
+    const badColour = (text: readonly string[]) => withGroup(text, firstRecord(text, "ENTITIES", "LINE"), "62", "300");
+    const blockPlants: Array<[string, object, string]> = [
+      [
+        "lost",
+        { ...planted, dxf: plantFile("lost", [...lines.slice(0, at), ...lines.slice(stop)]) },
+        "INSERT, the plan has",
+      ],
+      ["moved", { ...planted, dxf: plantFile("moved", nudged(lines, at)) }, "not in the flat drawing"],
+      ["audit-fix", { ...planted, dxf: plantFile("audit-fix", badColour(lines)) }, ": audit fixes:"],
+      [
+        "flat-audit-fix",
+        { ...planted, flat: plantFile("flat-audit-fix", badColour(flatLines)) },
+        "(flat): audit errors and fixes",
+      ],
     ];
-    const refusals: string[] = [];
-    for (const [name, text] of plants) {
-      const dxf = join(dir, `plant-${name}.dxf`);
-      const list = join(dir, `plant-${name}.json`);
-      writeFileSync(dxf, text.join("\n"));
-      writeFileSync(list, JSON.stringify([{ ...planted, dxf }]));
-      const refused = run(list)
-        .stdout.split("\n")
-        .find((l) => l.startsWith("FAIL"));
-      if (!refused) {
-        console.error(`FAIL check:dxf: the ${name} plant passed: the check cannot fail`);
-        return 1;
-      }
-      refusals.push(`plant ${name} refused: ${refused}`);
-    }
+    for (const [label, row, expected] of blockPlants) if (!plant(label, runCheck, row, expected)) return 1;
 
     const manifest = join(dir, "manifest.json");
     writeFileSync(manifest, JSON.stringify(rows));
     const r = run(manifest);
     process.stdout.write(r.stdout);
     process.stderr.write(r.stderr);
-    for (const line of refusals) console.log(line);
 
-    // The read-back, and its plants: a layer that lost its lineweight and a pattern HATCH that lost
-    // its definition lines have to be refused by name.
+    // The read-back's plants: each fault it looks for, planted on one page that holds a pattern HATCH
+    // and no name-only allowance, has to be refused by name.
     const readback = (...args: string[]) =>
       spawnSync(python, ["-I", READBACK, ...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-    const target = pages.find((p) => bareHatch(readFileSync(p.dxf, "utf8").split("\n")))!;
+    const runReadback = (list: string): string => readback("check", list).stdout;
+    const target = pages.find((p) => !p.name_only && bareHatch(readFileSync(p.dxf, "utf8").split("\n")))!;
     const targetLines = readFileSync(target.dxf, "utf8").split("\n");
     const lost = unweighted(targetLines);
     const bare = bareHatch(targetLines)!;
+    if (bare.vacuous) {
+      console.error(`FAIL check:dxf: ${target.name}'s first pattern HATCH has no definition lines to strip`);
+      return 1;
+    }
+    const hatchAt = bare.at;
+    const lineAt = firstRecord(targetLines, "ENTITIES", "LINE");
+    const layer0 = recordsOf(targetLines, "TABLES", "LAYER").find((i) => groupIn(targetLines, i, "2")?.value === "0");
+    if (layer0 === undefined) {
+      console.error(`FAIL check:dxf: ${target.name} declares no layer "0" to plant on`);
+      return 1;
+    }
     const pagePlants: Array<[string, string[], string]> = [
       ["unweighted-layer", lost.text, `layer "${lost.layer}" has no lineweight (370)`],
       ["bare-hatch", bare.text, "have no definition lines"],
+      // A scale past the range written into the file is no licence to go by name alone.
+      ["bare-hatch-huge-scale", setGroup(bare.text, hatchAt, "41", String(MODEL_RANGE_MM)), "have no definition lines"],
+      ["unweighted-hatch", dropGroup(targetLines, hatchAt, "370"), "have no lineweight (370) of their own"],
+      [
+        "undeclared-layer",
+        setGroup(targetLines, lineAt, "8", "NO-SUCH-LAYER"),
+        'on layer "NO-SUCH-LAYER", which the LAYER table does not declare',
+      ],
+      [
+        "no-layer-0",
+        [...targetLines.slice(0, layer0), ...targetLines.slice(nextEntity(targetLines, layer0))],
+        'the LAYER table declares no layer "0"',
+      ],
+      ["lwdisplay-0", setHeader(targetLines, "$LWDISPLAY", "0"), "$LWDISPLAY is 0, not 1"],
+      ["audit-fix", badColour(targetLines), "fixes a reader has to make"],
     ];
-    const pageRefusals: string[] = [];
-    for (const [name, text, expected] of pagePlants) {
-      const dxf = join(dir, `plant-${name}.dxf`);
-      const list = join(dir, `plant-${name}.json`);
-      writeFileSync(dxf, text.join("\n"));
-      writeFileSync(list, JSON.stringify([{ ...target, dxf }]));
-      const refused = readback("check", list)
-        .stdout.split("\n")
-        .find((l) => l.startsWith("FAIL") && l.includes(expected));
-      if (!refused) {
-        console.error(`FAIL check:dxf: the ${name} plant passed the read-back: it cannot fail`);
+    for (const [label, text, expected] of pagePlants)
+      if (
+        !plant(`read-back-${label}`, runReadback, { ...target, dxf: plantFile(`read-back-${label}`, text) }, expected)
+      )
         return 1;
-      }
-      const note = name === "bare-hatch" && bare.vacuous ? " (the file as written has none to remove)" : "";
-      pageRefusals.push(`plant ${name} refused${note}: ${refused}`);
-    }
     const pageList = join(dir, "pages.json");
     writeFileSync(pageList, JSON.stringify(pages));
     const back = readback("check", pageList, report);
     process.stdout.write(back.stdout);
     process.stderr.write(back.stderr);
-    for (const line of pageRefusals) console.log(line);
+    for (const line of refusals) console.log(line);
 
     // The readers whose licences are not cleared for CI: local only, and skipped out loud.
     const local = (env: string, mode: string, label: string): number => {

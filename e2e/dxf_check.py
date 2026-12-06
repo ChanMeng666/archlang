@@ -96,6 +96,11 @@ def check(row, fails):
     if audit.fixes:
         # A fix is a repair a strict reader has to make: the file as written was not well formed.
         fails.append(f"{name}: audit fixes: {[str(x.message) for x in audit.fixes[:3]]}")
+    # The flat file (no blocks) is a file `toDxf` writes too, and is held to the same audit.
+    flat = ezdxf.readfile(row["flat"]).audit()
+    if flat.errors or flat.fixes:
+        found = [str(x.message) for x in (flat.errors + flat.fixes)[:3]]
+        fails.append(f"{name} (flat): audit errors and fixes: {found}")
     msp = doc.modelspace()
     kinds = Counter(e.dxftype() for e in msp)
     if kinds["INSERT"] != row["inserts"]:

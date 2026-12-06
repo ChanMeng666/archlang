@@ -8,10 +8,13 @@ audit finds nothing to fix; `recover` finds no error; every LAYER carries a line
 accepts (-3, "default", only on "0" and "Defpoints"); the LAYER table declares "0" and every layer an
 entity names; `$LWDISPLAY` is 1; every pattern HATCH carries its definition lines (group 78 > 0), which
 a reader with no pattern library needs to draw it, and its own lineweight. The tables are read from the
-file's own groups, because ezdxf quietly adds a layer "0" the file never declared. With a report
-directory, every page is also drawn by ezdxf's drawing add-on, lineweights absolute, at the plan's scale,
-to PDF and PNG, next to the SVG, in `index.html`: a page for a person to look at, not a verdict, unless
-drawing throws.
+file's own groups, because ezdxf quietly adds a layer "0" the file never declared. A pattern HATCH may
+go by name alone only on a page the manifest names (`name_only`) and only when its definition would
+leave the modelling range. With a report directory, every page is also drawn by ezdxf's drawing add-on,
+lineweights absolute, at the plan's scale, to PDF and PNG, next to the SVG, in `index.html`: a page for
+a person to look at, not a verdict, unless drawing throws. The render needs PyMuPDF and Pillow
+(`e2e/requirements-render.txt`), local only: PyMuPDF's AGPL licence is not cleared for CI, so CI never
+imports it, and without it the render is skipped with one line.
 
 `oda <manifest> <ODAFileConverter> <work-dir>`: the ODA File Converter (the Teigha reader, AutoCAD's
 lineage) turns every DXF into a DWG with its audit on, and back into DXF. A missing output or an error
@@ -45,8 +48,9 @@ from ezdxf.tools import pattern as pattern_tool
 
 # The metric pattern table ($MEASUREMENT 1), ezdxf's own.
 ISO_PATTERNS = pattern_tool.load(measurement=1)
-# A pattern HATCH whose estimated drawn segments pass this is listed in the report (not a failure):
-# Autodesk Viewer's translator gave up ("Design is empty") on riverside-house L1, about 24,000 by this count.
+# A pattern HATCH whose estimated segments pass this is listed (information, not a failure). A rough flag,
+# not a measured limit: one observation, Autodesk Viewer showing "Design is empty" for riverside-house L1
+# (an AR-RSHKE floor hatch, about 24,000 by this count) and the page when that hatch was scaled x2.
 HEAVY_HATCH_SEGMENTS = 20000
 
 # A layer may say "default" (-3) only where AutoCAD itself does: the two layers it makes.
@@ -57,6 +61,7 @@ PATTERN_LINE_CODES = {"53", "43", "44", "45", "46", "79", "49"}
 PNG_DPI = 150
 PNG_MAX_PX = 5000
 RENDER_WORKERS = 4
+RENDER_LICENCE = "its AGPL licence is not cleared for CI"
 LINES_PER_STROKE = 500
 
 
@@ -157,13 +162,22 @@ def boundary_points(h):
     return [(float(v[0]), float(v[1])) for path in h.paths for v in getattr(path, "vertices", [])]
 
 
-def out_of_range_only(h, model_range):
+def name_only_allowed(h, row):
     """
-    True when a pattern HATCH may be written by name alone: its definition, from ezdxf's own ISO table
-    (not the writer's), at the hatch's scale (41) and angle (52), holds a length past the modelling range,
-    the one case in which the writer leaves its lines out. A bare file records no pattern origin, so a
-    base point is allowed the boundary's distance from 0 (the origin is the plan's 0, or a legend
-    swatch's tile inside the drawing).
+    True when a pattern HATCH may be written by name alone, the one case in which the writer leaves its
+    lines out: the page is one the driver names as expected to hold such a hatch (`name_only`, the
+    kilometre-scale plan alone), the hatch's pattern is one it names, and the definition, recomputed from
+    ezdxf's own ISO table (not the writer's) at the hatch's scale (41) and angle (52), holds a length
+    past the modelling range. Anywhere else a bare pattern HATCH fails, whatever its 41 says.
+    """
+    return h.dxf.pattern_name in row.get("name_only", []) and out_of_range(h, row["model_range"])
+
+
+def out_of_range(h, model_range):
+    """
+    Does the hatch's definition at its scale and angle hold a length past the modelling range? A bare
+    file records no pattern origin, so a base point is allowed the boundary's distance from 0 (the
+    origin is the plan's 0, or a legend swatch's tile inside the drawing).
     """
     lines = ISO_PATTERNS.get(h.dxf.pattern_name)
     if not lines:
@@ -182,8 +196,7 @@ def drawn_segments(h):
     """
     About how many segments a reader makes of a pattern HATCH: for each definition line, the lines of
     its family across the boundary's extent times the dash elements (dashes and gaps, as a translator
-    walks them) along it. Information only: Autodesk Viewer's translator gave up on riverside-house L1,
-    whose largest hatch is about 24,000 by this count.
+    walks them) along it. Information only (see HEAVY_HATCH_SEGMENTS).
     """
     pts = boundary_points(h)
     if not pts or h.pattern is None:
@@ -205,10 +218,10 @@ def drawn_segments(h):
     return round(total)
 
 
-def check_hatches(name, doc, fails, model_range):
+def check_hatches(name, doc, fails, row):
     pattern = [e for e in doc.entitydb.values() if e.is_alive and e.dxftype() == "HATCH" and not e.dxf.solid_fill]
     nameonly = [h for h in pattern if h.pattern is None or len(h.pattern.lines) == 0]
-    bare = [h for h in nameonly if not out_of_range_only(h, model_range)]
+    bare = [h for h in nameonly if not name_only_allowed(h, row)]
     if len(bare) < len(nameonly):
         allowed = [h.dxf.pattern_name for h in nameonly if h not in bare]
         print(f"{name}: {len(allowed)} pattern HATCH by name alone, its lines past the modelling range (allowed): {first(allowed)}")
@@ -235,7 +248,7 @@ def check_one(row, fails):
     except Exception as e:  # noqa: BLE001 - any refusal is the finding
         fails.append(f"{name}: ezdxf refuses the file: {type(e).__name__}: {e}")
         return 0, None
-    patterns = check_hatches(name, doc, fails, row["model_range"])
+    patterns = check_hatches(name, doc, fails, row)
     audit = doc.audit()
     if audit.errors:
         fails.append(f"{name}: audit: {len(audit.errors)} errors, e.g. {first([str(x.message) for x in audit.errors])}")
@@ -326,7 +339,7 @@ def write_report(out_dir, rows, pages, fails, heaviest):
     parts = [
         "<!doctype html><meta charset=utf-8><title>ArchLang DXF read back by ezdxf</title>",
         "<style>body{font:14px sans-serif;margin:1em}table{border-collapse:collapse}td,th{border:1px solid #ccc;"
-        "padding:6px;vertical-align:top}img{max-width:46vw;background:#fff}.fail{color:#b00}</style>",
+        "padding:6px;vertical-align:top}img{max-width:46vw;background:#fff}.fail{color:#b00}.info{color:#555}</style>",
         f"<h1>ArchLang DXF read back by ezdxf {html.escape(ezdxf.__version__)}</h1>",
         "<p>Left: the DXF drawn by ezdxf's drawing add-on, lineweights absolute (the layer's and entity's 370 in"
         " paper millimetres), at the scale the plan is drawn at, rasterised from the PDF at"
@@ -336,8 +349,10 @@ def write_report(out_dir, rows, pages, fails, heaviest):
     parts.append(
         f"<h2>Pattern HATCH over {HEAVY_HATCH_SEGMENTS:,} estimated segments ({len(over)} pages)</h2>"
         "<p>Information, not a verdict: the lines of each definition family across the boundary times the dash"
-        " elements (dashes and gaps) along each. Autodesk Viewer's translator has given up (&ldquo;Design is"
-        " empty&rdquo;) on riverside-house L1, whose largest hatch is about 24,000 by this count.</p><ul>"
+        " elements (dashes and gaps) along each. The threshold is a rough flag, not a measured limit. It rests on"
+        " one observation: Autodesk Viewer showed &ldquo;Design is empty&rdquo; for riverside-house L1 (an"
+        " AR-RSHKE floor hatch, about 24,000 by this count) and displayed the page when that hatch was scaled"
+        " &times;2.</p><ul>"
         + "".join(
             f"<li>{html.escape(page)}: {html.escape(name)} on {html.escape(layer)}, about {segments:,}</li>"
             for (segments, name, layer), page in over
@@ -353,8 +368,11 @@ def write_report(out_dir, rows, pages, fails, heaviest):
         heavy = heaviest.get(r["name"])
         heavy_text = ""
         if heavy:
-            mark = " class=fail" if heavy[0] > HEAVY_HATCH_SEGMENTS else ""
-            heavy_text = f"<div{mark}>largest pattern HATCH: {html.escape(heavy[1])}, about {heavy[0]:,} segments</div>"
+            # Information, never a verdict: styled as a note, not as a failure.
+            mark = f" (over {HEAVY_HATCH_SEGMENTS:,}: see the list above)" if heavy[0] > HEAVY_HATCH_SEGMENTS else ""
+            heavy_text = (
+                f"<div class=info>largest pattern HATCH: {html.escape(heavy[1])}, about {heavy[0]:,} segments{mark}</div>"
+            )
         parts.append(
             f"<tr><td><b>{html.escape(r['name'])}</b><br>1:{r['denom']:g} ({html.escape(r['scale_from'])})<br>"
             f"page {size_text}<br><a href='{slug}.pdf'>PDF</a>{heavy_text}{verdict}</td>"
@@ -386,17 +404,18 @@ def mode_check(manifest, out_dir):
         print(f"  {page}: {name} on {layer}, about {segments} segments")
     rendered = {}
     if out_dir:
-        try:
-            import pymupdf
-        except ImportError:
-            pymupdf = None
-        if pymupdf is None:
-            why = "no PyMuPDF in this Python (e2e/requirements.txt)"
-            if os.environ.get("CI"):
-                fails.append(f"render: {why}")
-            else:
-                print(f"\n*** SKIPPED the ezdxf render: {why} ***\n")
+        # PyMuPDF (AGPL-3.0 or commercial, with MuPDF inside) is not cleared for CI: CI never imports
+        # it, and a Python without it skips the render and says so.
+        pymupdf = None
+        if os.environ.get("CI"):
+            print(f"render skipped: never under CI ({RENDER_LICENCE})")
         else:
+            try:
+                import PIL  # noqa: F401 - ezdxf's drawing add-on needs it
+                import pymupdf
+            except ImportError:
+                print(f"render skipped: PyMuPDF not installed (local only; {RENDER_LICENCE})")
+        if pymupdf is not None:
             os.makedirs(out_dir, exist_ok=True)
             start = time.monotonic()
             slowest = []
@@ -504,7 +523,7 @@ def mode_oda(manifest, exe, work):
         nameonly = [
             h.dxf.pattern_name
             for h in before.modelspace().query("HATCH")
-            if not h.dxf.solid_fill and not (h.pattern and h.pattern.lines) and out_of_range_only(h, row["model_range"])
+            if not h.dxf.solid_fill and not (h.pattern and h.pattern.lines) and name_only_allowed(h, row)
         ]
         dropped = a["HATCH"] - b["HATCH"]
         if nameonly and 0 < dropped <= len(nameonly):
