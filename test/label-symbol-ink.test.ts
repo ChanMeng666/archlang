@@ -182,7 +182,9 @@ describe("over the corpus", () => {
   it("every room text over a symbol at the wider width is reported as over that symbol", () => {
     // The defect corpus too (card AL3b): the leader step clears most of the corpus's labels over a
     // symbol, and its annotation-collision plans keep theirs (pinned, or with no clear place), so the
-    // count below still reads more than ten pairs: 11 when it was set (8 in the corpus and test/plans).
+    // count below still read more than ten pairs: 11 when it was set (8 in the corpus and test/plans).
+    // 9 since card SR7.1e, which auto-fits eleven first-contact plans in test/plans at 1:50 where
+    // they took 1:100, with two pairs fewer; the floor is eight, still more than none.
     const files = [
       ...corpusFiles(),
       ...walkFiles("test/plans").map((p) => p.replace(/\\/g, "/")),
@@ -206,6 +208,6 @@ describe("over the corpus", () => {
         expect(reported.has(`${o.room}|${o.symbol}`), `${file}: "${o.value}" over ${o.symbol}`).toBe(true);
       }
     }
-    expect(pairs).toBeGreaterThan(10);
+    expect(pairs).toBeGreaterThan(8);
   }, 60_000);
 });
