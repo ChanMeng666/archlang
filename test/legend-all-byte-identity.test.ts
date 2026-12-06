@@ -50,40 +50,40 @@ const TWINS: [string, string][] = [
   ["14f1b29341ec82c8a0c4919f6d635f0456c8471e863902eff8a86fd104285409", "examples/library.arch"],
   ["fb50fcb4dad6a797c8a6c15af8799e952bae23e1ece7a9e4d463a0225a166c66", "examples/materials.arch"],
   ["c6676d5c892577411e6721013c9a6c5134b6b720c3d6ccde18f758882b32eab7", "examples/remodel.arch"],
-  ["1967098156ee4c9fc3916c2e0ac1e8dd6c3cb7e03e7bc89b1fbe693dcd141181", "examples/showcase/drafting-sheets.arch"], // SR7.73: lounger drawn along its length (was 2474dade)
+  ["01a8345fd52a7786f49db82a5f9b6a638780911ecbd3870bec243ee47449cabc", "examples/showcase/drafting-sheets.arch"], // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 19670981); SR7.73: lounger drawn along its length (was 2474dade)
   [
-    "59d6ad3a97b87f9c7c3abf9aedcec4c5a681970d0da1a7d2d16b6d21d73a3569", // SR7.73: lounger drawn along its length (was cdb64ab1)
+    "538a45203643542b2abaed45e7f52971c17a6608d31d7e47d8a1357da9967b83", // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 59d6ad3a); SR7.73: lounger drawn along its length (was cdb64ab1)
     "examples/showcase/drafting-sheets.blueprint.arch",
   ],
-  ["af417379560e10c320cb074fe287bbe84344f1991109414877f52e68e3260713", "examples/showcase/drafting-sheets.dark.arch"], // SR7.73: lounger drawn along its length (was 2f1164ec)
+  ["a1fa9517cfabb6c57068f696675b73a3900c9faf34fee20eaf8de03a55143444", "examples/showcase/drafting-sheets.dark.arch"], // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was af417379); SR7.73: lounger drawn along its length (was 2f1164ec)
   [
-    "6c9303c5448254cbfe0d1611e782bc402c0b33b3c707302d7eb9beacacf61064", // SR7.73: lounger drawn along its length (was b041c757)
+    "c21c7d3a006574daa6f3b36af9605b448d61f1aa4b0158337aecac6c55dba458", // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 6c9303c5); SR7.73: lounger drawn along its length (was b041c757)
     "examples/showcase/drafting-sheets.materials.arch",
   ],
-  ["6074bc77a0c19d95f979e1f42b672b37bdf05a07132aa0de356a1a6a167ab720", "examples/showcase/drafting-sheets.mono.arch"], // SR7.73: lounger drawn along its length (was 3a0d2759)
+  ["1587c5af4819d24f0fecb5f992009bafa9081fb6027da7d03a186c1bfe06d139", "examples/showcase/drafting-sheets.mono.arch"], // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 6074bc77); SR7.73: lounger drawn along its length (was 3a0d2759)
   [
-    "2dc66bcb5bd84035c6724f1eba090fe8d8d3fd7208a3dfbfc3e6ab67a7ccf6b5", // SR7.73: lounger drawn along its length (was 2df2fba3)
+    "4ec319ab370c801e1fff6e978f5b56f7aaec1ba77f8e29452c39a5a46f09817d", // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 2dc66bcb); SR7.73: lounger drawn along its length (was 2df2fba3)
     "examples/showcase/drafting-sheets.presentation.arch",
   ],
   [
-    "cadfd9ea7ccf5c1f23a3d13dc6b3ae02aa29e04feacc3126402333f20ce6e894", // SR7.73: lounger drawn along its length (was 48da6f82)
+    "c59934d072325328636e803d44febe4c6b371ebe1af73fba4e281f2235bb7a9c", // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was cadfd9ea); SR7.73: lounger drawn along its length (was 48da6f82)
     "examples/showcase/drafting-sheets.rendered.arch",
   ],
   [
-    "24bb2126a19fdf46877996bf0eb7921085e7bd00bfa55efe8faa08d11da046b7", // SR7.73: lounger drawn along its length (was 3e2caf92)
+    "4b4a10790be6f8575794ee988b6f1e731b55ee9b3d5529edf0635ebd475de6e5", // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 24bb2126); SR7.73: lounger drawn along its length (was 3e2caf92)
     "examples/showcase/drafting-sheets.theme-from.arch",
   ],
   [
-    "75416cfc23c449ac6e8ca46b3dc247f86ec291bfa0c4870087a7cf1c2076c75a", // SR7.73: lounger drawn along its length (was 2cfbe1a9)
+    "4f7976703aa6bdc9e8530cfd7acfda0206e38c9b505a6b826f99074b1267c52e", // SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 75416cfc); SR7.73: lounger drawn along its length (was 2cfbe1a9)
     "examples/showcase/drafting-sheets.theme-override.arch",
   ],
-  ["16bcff6daa86abf74e3f91cfa94abbc825d40ef189a97ee1ede4394c211a89d6", "examples/showcase/ferry-terminal.arch"], // SR7.1e (was 340bf631): the `legend all` twin's `W_DRAWING_OVERFLOW` quotes 56400×23540 mm of drawing area, 3960 mm down (was 22840, 4660 down): the fit no longer reserves the sheet margin under the title block and margin tables, and 3960 mm is what its page grows; SVG unchanged; SR2c: new showcase file, measured on this tree; re-measured after review round 1 (quay stair, core doors, balustrade a partition, legend word); SR7.1h (was 5b533eaf): the `legend all` twin's `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first); its numbers unchanged
+  ["8fa5010f74e731ed372711841cf96d6100eb9658cc35192466bb5fd0e52831a8", "examples/showcase/ferry-terminal.arch"], // SR7.1a: `dims auto all` replaces the hand dims; two trees smaller and moved clear of the chains (was 16bcff6d); SR7.1e (was 340bf631): the `legend all` twin's `W_DRAWING_OVERFLOW` quotes 56400×23540 mm of drawing area, 3960 mm down (was 22840, 4660 down): the fit no longer reserves the sheet margin under the title block and margin tables, and 3960 mm is what its page grows; SVG unchanged; SR2c: new showcase file, measured on this tree; re-measured after review round 1 (quay stair, core doors, balustrade a partition, legend word); SR7.1h (was 5b533eaf): the `legend all` twin's `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first); its numbers unchanged
   ["8186fe758a3544a92e5160ed0113e790479d67f031adacf9790950c7d9b9705d", "examples/showcase/garden-courtyard.arch"], // SR7.74a: garden-courtyard's raised bed and slide moved off the overall chain (slide turned) (was 25e873a5); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was dab3bd11)
-  ["3ba5f864c79faacd5b879183a25f6c341fd8f9b42f3716f31454897f0c3bb944", "examples/showcase/renovation.arch"],
+  ["dc618690cbde0fd8458e094d381f114afb67ca828ca85c409a49beba85ce9025", "examples/showcase/renovation.arch"], // SR7.1a: `dims auto all` replaces the hand dims (was 3ba5f864)
 ];
 
 /** Measured at `9db74100`: the shipped plans that write no `legend` (47), one `name digest` line each. */
-const REST = "efd9a9b0073232d110150e3abeb497ca96b7848ba0a606bc8d1fdc43c5b943fd"; // SR7.1e (was 01f51cc8): studio-office, one of the plans that write no `legend`: `drawing_fits: false` and `W_DRAWING_OVERFLOW` 110 mm down (its axis bubbles; see test/clause-order-byte-identity.test.ts); the other 46 reproduce; SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 5e7ba90b); review of #1152: riverside-house, one of the plans that write no `legend`: two stools on the hob-free half of the island (was e4c0712f); riverside-house (SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in) and garden-cottage (SR7.73), two of the plans that write no `legend` (was 66c0ecdd); SR7.1h (was 14807add): studio-office's `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first); the other plans reproduce
+const REST = "11dca40735e4a6ddcc505bd00915ca121f49d31b2a6faf1e230b9113401999b1"; // SR7.1a: the showcase plans that write no `legend` draw their dimensions with `dims auto` (cafe-bakery, city-apartment, courtyard-home, garden-cottage, health-centre, kit-of-parts and its twin, library-pavilion, riverside-house, row-houses, studio-office); the other plans reproduce (was efd9a9b0); SR7.1e (was 01f51cc8): studio-office, one of the plans that write no `legend`: `drawing_fits: false` and `W_DRAWING_OVERFLOW` 110 mm down (its axis bubbles; see test/clause-order-byte-identity.test.ts); the other 46 reproduce; SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 5e7ba90b); review of #1152: riverside-house, one of the plans that write no `legend`: two stools on the hob-free half of the island (was e4c0712f); riverside-house (SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in) and garden-cottage (SR7.73), two of the plans that write no `legend` (was 66c0ecdd); SR7.1h (was 14807add): studio-office's `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first); the other plans reproduce
 
 suite("`legend all` byte-identity (SR7.34)", () => {
   it("the twins are exactly the shipped plans that write one plain `legend`", () => {
