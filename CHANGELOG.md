@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- DXF export writes a lineweight on every `LAYER` (group code `370`, card RM4.3, #682), so a drawing plotted by lineweight draws its lines at the pens the SVG and PDF draw them with, without a colour-to-pen table. Each layer takes the paper width of the pen its main linework is drawn with, snapped to the nearest value DXF allows: walls (`A-WALL-EXTR`, `A-WALL-INTR`, `A-WALL-NEWW`, `A-WALL-DEMO`, `A-WALL`) 0.50 mm; `A-DOOR` 0.25 mm (the 0.234 mm door pen); `V-3D-WALL` 0.30 mm; `A-FLOR-BALC`, `A-FLOR-HRAL`, `L-PLNT` and `L-SITE` 0.13 mm; every other layer 0.18 mm. The values are the drafting pens at a theme `lineWeight` of 1; a theme that scales its pens does not move them. A `HATCH` takes its layer's weight, which a pattern line in the SVG does not. A void's railing layer `A-FLOR-HRAL` is now declared (its entities named a layer the file did not declare), only in a drawing that draws a railing. Colours and layer names are unchanged. Every DXF changes by one `370` pair per `LAYER` record, and a drawing with a railed void also by its `A-FLOR-HRAL` record; SVG, PDF, `describe()` and `lint()` are unchanged.
+
 ### Fixed
 
 - The catalogue's **Fix** text for `W_ANNOTATION_OVERLAP` now gives a remedy for each case the rule reports (card SR7.71a): a `dims auto` chain's dimension line through a piece (move the piece clear of that line), a number or a line over a section mark (lengthen the section so that its ends stand beyond the chains) and a number or a line over an `outdoor` surface's name or area figure (give the surface clear ground, shorten its label, or move or resize it; an `outdoor` label has no `at`). Before, it only said to move the piece or the pinned label clear of a `dims auto` number. That text is what `arch explain W_ANNOTATION_OVERLAP`, `docs/error-codes.md`, `llms-full.txt` and the `fix` field of `arch lint --json` and `arch validate --json` print. No lint verdict, hint, `describe()` or drawing changes.

@@ -330,7 +330,12 @@ export function resolveSheetSpec(
  * the refDim path applies it), so `theme { lineWeight: … }` keeps working.
  */
 export function sizesFromPaper(sheet: ResolvedSheet, lineWeight: number): RenderSizes {
-  const d = sheet.denom;
+  return sizesAtScale(sheet.denom, lineWeight);
+}
+
+/** {@link sizesFromPaper} at a scale denominator alone; at `1` its sizes are paper millimetres
+ *  (the DXF's lineweights read its pens there, `src/export/dxf.ts`). */
+export function sizesAtScale(d: number, lineWeight: number): RenderSizes {
   return {
     refDim: SHEET_MM.ref * d,
     wallStroke: SHEET_MM.heavy * d * lineWeight,
