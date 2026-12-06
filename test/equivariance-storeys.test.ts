@@ -140,9 +140,10 @@ describe("the per-storey oracle's own construction", () => {
     // A roof is drawing-only (no describe() key, no lint rule); it reaches the facts only
     // through the drawing bounds. So the roof surgery is checked by the absence of
     // E_ROOF_PLACEMENT above, and by facts only where the eaves move the sheet fit: no
-    // shipped example's do, the fixture's below (PS2.77) do. Those facts are gated
-    // (`sheet`, compared under the elements that keep the axes), so a roof carried wrongly
-    // under a quarter-turn would be seen by no fact here: the scene sees it
+    // shipped example's do, the fixture's below (PS2.77) do. Those facts are the drawing-fit
+    // verdict (`drawing_fits`, `W_DRAWING_OVERFLOW`), compared only under the identity and the
+    // translation (`keepsSides`), so a roof carried wrongly under a turn or a flip would be seen
+    // by no fact here: the scene sees it
     // (`test/equivariance-storeys-scene.test.ts`).
     const view = (src: string) =>
       [...observeBuilding(storeyWrapper(src, null).src).storeys].map(([level, o]) => ({
@@ -167,8 +168,9 @@ describe("the per-storey oracle's own construction", () => {
   it("…except where the eaves alone overrun the sheet: the fixture's roof raises the building-level W_DRAWING_OVERFLOW", () => {
     // The fact `hillside-villa`'s eaves carried before fix/examples-sound (PS2.77), kept by a
     // fixture: the building fits its fixed A4 at 1:75, the upper storey's eaves do not. The
-    // warning is the building's (no `level`), on the `paper` statement, so it is compared
-    // under the group as `diagnostics.sheet` wherever the sheet gate is open.
+    // warning is the building's (no `level`), on the `paper` statement, so it is compared as
+    // `diagnostics.sheet` where the drawing-fit gate is open: the identity and the translation
+    // (`keepsSides`, `test/helpers/d4-oracle.ts`).
     const c = named("fixture:storeys-eaves-overflow.arch");
     const roofs = parse(c.src)
       .plan!.body.flatMap((l) => (l.kind === "level" ? l.body.filter((x) => x.kind === "roof") : []))

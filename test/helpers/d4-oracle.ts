@@ -62,10 +62,11 @@
  *  - the compass-class lint rule — compared when `north` turns with the building (the
  *    co-rotated variant) or under a translation;
  *  - the sheet fit (`sheet`, and the diagnostics anchored on the wrapper's `paper`/`scale`
- *    statements) — the sheet does not turn with the building, and its layout is not symmetric
- *    (chrome below, chains and axis bubbles on fixed sides), so compared only when the element
- *    keeps every side of the page ({@link keepsSides}); the operative `scale` (and the one lint
- *    rule measured in drawn sizes) whenever it keeps every side OR the plan fixes its scale.
+ *    statements) — the sheet does not turn with the building, so compared only when the
+ *    element keeps the axes; the operative `scale` (and the one lint rule measured in drawn
+ *    sizes) whenever the element keeps the axes OR the plan fixes its scale; the drawing-fit
+ *    verdict (`drawing_fits`, `W_DRAWING_OVERFLOW`) only when the element keeps every side of
+ *    the page ({@link keepsSides}), the layout around the drawing not being symmetric.
  *
  * EXCLUDED, each for a stated reason (the exclusion IS the claim that the fact is not a
  * group-equivariant quantity, so each needs one):
@@ -258,15 +259,21 @@ export function frameFor(g: GroupElement, grid: number): Frame {
 export const swapsAxes = (f: Frame): boolean => f.b !== 0;
 
 /**
- * Does the element keep every side of the page where it was (its linear part is the identity:
- * the identity or a pure translation)? The sheet-fit gate (card SR7.1e): the fit reserves on each
- * side what the page layout places there, and the layout is not symmetric — the scale bar, title
- * block and margin tables stand below the drawing, `dims auto rooms`/`overall` chain the bottom and
- * left facades only, an axis bubble stands below or left with its lead above or right, and a
- * dimension's number stays upright — so a plan turned half round or flipped can fit where P₀
- * overruns, as a quarter-turned one always could.
+ * Does the element keep every side of the page where it was (the identity, or a pure
+ * translation)? The DRAWING-fit gate: the drawing test reserves on each side what the page
+ * layout places there (card SR7.1e), and the layout is not symmetric (chrome below the
+ * drawing, a dimension's number upright), so a plan turned half round or flipped can fit its
+ * drawing where P₀ overruns. The rest of the sheet facts keep the {@link swapsAxes} gate.
  */
 export const keepsSides = (f: Frame): boolean => f.a === 1 && f.b === 0 && f.c === 0 && f.d === 1;
+
+/** The drawing-fit verdict: `sheet.drawing_fits` and its `W_DRAWING_OVERFLOW` ({@link keepsSides}). */
+const DRAWING_FIT_CODE = "W_DRAWING_OVERFLOW";
+const withoutDrawingFit = (sheet: SceneSummary["sheet"]): unknown => {
+  if (!sheet) return null;
+  const { drawing_fits: _drawn, ...rest } = sheet;
+  return rest;
+};
 
 /** The linear part applied to a direction (no translation). */
 export const lin = (f: Frame, v: Point): Point => ({ x: f.a * v.x + f.b * v.y, y: f.c * v.x + f.d * v.y });
@@ -381,10 +388,9 @@ export type RuleClass = "raster" | "compass" | "scale" | "sheet" | "invariant";
  *  - `compass` — the rule reads compass directions against `north`; invariant when north
  *    turns WITH the building (the co-rotated variant) and under a translation.
  *  - `scale` — the rule measures in drawn annotation sizes, which a `paper` plan with no
- *    `scale` derives from the auto-fit denominator; a quarter-turn, a half-turn or a flip can
- *    legitimately change that denominator (the sheet does not turn, and its layout is not
- *    symmetric: {@link keepsSides}), so it is compared whenever the scale is fixed or the
- *    element keeps every side.
+ *    `scale` derives from the auto-fit denominator; a quarter-turn can legitimately change
+ *    that denominator (the sheet does not turn), so it is compared whenever the scale is
+ *    fixed or the element keeps the axes.
  *  - `sheet` — the rule reads the DRAWN page (plan-soundness PS2.12, `annotation-overlap`): its
  *    texts stay upright when the building turns, `dims auto` chains sit on the bottom and left
  *    facades of whatever is drawn, and the label placer walks a lattice in page order, so where a
@@ -689,7 +695,7 @@ function keyed<T>(items: readonly T[] | undefined, idOf: (t: T) => string): [str
 export function summaryFacts(
   s: SceneSummary,
   src: string,
-  gate: { sheet: boolean; scale: boolean; entrance?: boolean } = { sheet: true, scale: true },
+  gate: { sheet: boolean; scale: boolean; entrance?: boolean; drawing?: boolean } = { sheet: true, scale: true },
 ): Facts {
   const f: Facts = new Map();
   const inv = (k: string, value: unknown): void => void f.set(k, { kind: "inv", value });
@@ -702,9 +708,8 @@ export function summaryFacts(
   // statements) legitimately change — `courtyard-house` fits A1 landscape at 1:100 and
   // overflows it turned. The auto-fit DENOMINATOR changes with them (`museum-wing` goes
   // 1:200 → 1:250), so the effective `scale` is gated separately: fixed unless auto-fit.
-  // Since card SR7.1e a half-turn or a flip can change them too (the layout is not symmetric:
-  // {@link keepsSides}); the gate is closed for every element but the identity and `t`.
-  if (gate.sheet) inv("sheet", s.sheet ?? null);
+  // The drawing-fit verdict is gated tighter still ({@link keepsSides}).
+  if (gate.sheet) inv("sheet", gate.drawing === false ? withoutDrawingFit(s.sheet) : (s.sheet ?? null));
   if (gate.scale) inv("scale", s.scale ?? null);
   inv("accTitle", s.accTitle ?? null);
   inv("accDescr", s.accDescr ?? null);
@@ -858,7 +863,9 @@ export function summaryFacts(
   if (gate.sheet) {
     inv(
       "diagnostics.sheet",
-      s.diagnostics.filter(onSheet).map((d) => projectDiag(d, src)),
+      s.diagnostics
+        .filter((d) => onSheet(d) && (gate.drawing !== false || d.code !== DRAWING_FIT_CODE))
+        .map((d) => projectDiag(d, src)),
     );
   }
   return f;
@@ -1268,9 +1275,12 @@ export interface Comparison {
   raster: boolean;
   /** Compare the compass-class lint rules? */
   compass: boolean;
-  /** Compare the sheet-fit facts (the element keeps every side: {@link keepsSides})? */
+  /** Compare the sheet-fit facts (the element keeps the axes)? */
   sheet: boolean;
-  /** Compare the operative scale and scale-class rules (fixed scale, or every side kept)? */
+  /** Compare the drawing-fit verdict too (`drawing_fits`, `W_DRAWING_OVERFLOW`)? Only when the
+   *  element keeps every side ({@link keepsSides}). */
+  drawing?: boolean;
+  /** Compare the operative scale and scale-class rules (fixed scale, or axes kept)? */
   scale: boolean;
   /** Compare the main-entrance facts and {@link ENTRANCE_RULES} whatever doors they name? The
    *  FLOOR of the gate: no `site`, north co-rotated, or a translation. {@link compareObservations}
@@ -1285,9 +1295,9 @@ export interface Comparison {
 /**
  * The gates for one element: raster facts when the lattice maps onto itself or the element
  * is a pure translation; compass facts when north co-rotates or the element is a pure
- * translation; sheet-fit facts whenever the element keeps every side of the page
- * ({@link keepsSides}); the operative scale whenever it keeps every side or the plan fixes its
- * scale (`autoScale` false).
+ * translation; sheet-fit facts whenever the element keeps the axes; the operative scale
+ * whenever the element keeps the axes or the plan fixes its scale (`autoScale` false); the
+ * drawing-fit verdict only under the identity and a translation ({@link keepsSides}).
  */
 export function gateFor(
   g: GroupElement,
@@ -1297,8 +1307,9 @@ export function gateFor(
   return {
     raster: opts.aligned || g.translate === true,
     compass: opts.coNorth === true || g.translate === true,
-    sheet: keepsSides(f),
-    scale: keepsSides(f) || opts.autoScale !== true,
+    sheet: !swapsAxes(f),
+    drawing: keepsSides(f),
+    scale: !swapsAxes(f) || opts.autoScale !== true,
     entrance: opts.site !== true || opts.coNorth === true || g.translate === true,
     translate: g.translate === true,
   };
@@ -2176,7 +2187,7 @@ export const buildingScope = (building: string): string => `${building}@building
  * owns, the sheet's gated as in {@link summaryFacts}. All invariant: a shaft's `dir` is
  * authored per storey, and a stop's room is an id.
  */
-export function buildingFacts(obs: BuildingObservation, gate: { sheet: boolean }): Facts {
+export function buildingFacts(obs: BuildingObservation, gate: { sheet: boolean; drawing?: boolean }): Facts {
   const f: Facts = new Map();
   const s = obs.summary;
   const inv = (k: string, value: unknown): void => void f.set(k, { kind: "inv", value });
@@ -2202,7 +2213,9 @@ export function buildingFacts(obs: BuildingObservation, gate: { sheet: boolean }
   if (gate.sheet) {
     inv(
       "diagnostics.sheet",
-      unowned.filter(onSheet).map((d) => projectDiag(d, obs.src)),
+      unowned
+        .filter((d) => onSheet(d) && (gate.drawing !== false || d.code !== DRAWING_FIT_CODE))
+        .map((d) => projectDiag(d, obs.src)),
     );
   }
   return f;
@@ -2233,8 +2246,8 @@ export function compareBuildings(
     const vs = compareObservations(o0, oG, f, northG, gateFor(g, f, { ...gateFacts(o0), coNorth }));
     out.set(storeyScope(name, level), { vs, ctx: caseContext(o0, oG, g, f, vs) });
   }
-  const sheet = keepsSides(f);
-  const vs = diffFacts(expectFacts(buildingFacts(b0, { sheet }), f, northG), canonFacts(buildingFacts(bG, { sheet })));
+  const sheet = { sheet: !swapsAxes(f), drawing: keepsSides(f) };
+  const vs = diffFacts(expectFacts(buildingFacts(b0, sheet), f, northG), canonFacts(buildingFacts(bG, sheet)));
   out.set(buildingScope(name), { vs, ctx: caseContext(asObservation(b0), asObservation(bG), g, f, vs) });
   return out;
 }
