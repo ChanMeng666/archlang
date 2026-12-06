@@ -28,6 +28,11 @@
  *
  * re-measured by AF7 (#977): only added related notes; strip==old proven (RM-D69; the check is the
  * `AF7_MAIN` test below: `k3DigestOf(…, true)` takes the notes out, `test/helpers/af7-notes.ts`). K3b did not move.
+ *
+ * Re-measured for SR7.71a, `min-clear-joins` (both its K3 row and its `AF7_MAIN` row): the catalogue's Fix text
+ * for `W_ANNOTATION_OVERLAP`, which `validate --json` prints as that warning's `fix`, is reworded. The warning
+ * itself (code, span, message, hints) and every keep row are unchanged; with the old Fix text both rows give
+ * their old digests back. K3b did not move.
  */
 
 import { describe as suite, expect, it } from "vitest";
@@ -40,7 +45,7 @@ const K3_DIGESTS: [string, string][] = [
   ["loops", "9e6d4833ecd871d814eb1555d848f54a3ad90957a018c54795141cf061eb9dec"],
   ["min-clear-arcbbox", "0c2e5d959babb03fa8a41b522c68646e3dbe69d270d319b0d6a518f246c899eb"], // #367, see the header
   ["min-clear-derived", "50217fb42eed03770f6adab3455b56d8f160d25a845872f6499006a3b56ef192"],
-  ["min-clear-joins", "4b5fb812414d4d0f650a1c0449c4531540fbf84d9479aee38a4ae145002a1be5"], // round 2: the `skipped` reasons; #367 and AL3b, see the header // AF7 (RM-D69): only added related notes (was b3c96b56, AF7_MAIN)
+  ["min-clear-joins", "f558bdfa6e45da9dd193adac30eea8ca1a04b5295353d14444d944dd118a9bf3"], // round 2: the `skipped` reasons; #367 and AL3b, see the header // AF7 (RM-D69): only added related notes (was b3c96b56, AF7_MAIN); SR7.71a: catalogue Fix text for W_ANNOTATION_OVERLAP reworded; lint verdicts unchanged (was 4b5fb812)
   ["min-clear-lining300", "1a329c0703b658bb4e2f7c5cfd5b83e29bb8f946dbfb684945119ca5327b9f83"], // AF7 (RM-D69): only added related notes (was 6e792240, AF7_MAIN)
   ["min-clear-nib100", "d608f87f1e5714bcf85eea6539857d4d10fb49a4c579d1f44a4421e3cd5b9bdf"], // AF7 (RM-D69): only added related notes (was 4db5ed0e, AF7_MAIN)
   ["min-clear-t45", "da04ce990baae33b4b2fd03d392030fdfbf90c9e425fefe45620ca2d7a46cc8d"],
@@ -65,7 +70,7 @@ const AF7_MAIN: [string, string][] = [
   ["align-equal", "55af8ab086b4e78bb06062cd549ff704d3a94728a8e06e04a3b70c63bbeb2b52"],
   ["grid50-cx", "e795fbb0dda8d8a957c8e5668a2773a84793e5ca30bb3a9daa708342e8e8a637"],
   ["instance", "90cc05d69bd661d54820ff53d76aa86ea7ec739de0bcdbd7de1f1d239186fc07"],
-  ["min-clear-joins", "b3c96b56aa7568964fbaeb9428f4cdf93f2b8f0c95a122f3da964ce122ec67fc"],
+  ["min-clear-joins", "f50e0565cc37488ef4a8b8ceb5bbc15171574af1b1d3b9cce1cc85616e41aa60"], // SR7.71a: catalogue Fix text for W_ANNOTATION_OVERLAP reworded; lint verdicts unchanged (was b3c96b56)
   ["min-clear-lining300", "6e792240271d43879ea9fe432c93a1c26390a664cc89317caa7c3b6ca6c10902"],
   ["min-clear-nib100", "4db5ed0e35604fca30f61b4adb18aed1f9e0230df3d6e63264772b9479bbe9c7"],
   ["min-clear-thick2face", "a27d860cc0c4905d0a25759634c5a6eb4cf4bcbac66711f875996e7833b5ee5d"],
