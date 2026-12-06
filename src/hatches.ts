@@ -206,13 +206,47 @@ export function hatchesUsed(
   return [...seen.values()].sort((a, b) => (hatchKey(a) < hatchKey(b) ? -1 : 1));
 }
 
-/** Pattern metadata per material: natural rotation, DXF pattern name, SVG builder. */
+/**
+ * A built-in pattern's SVG builder: {@link HatchDef} given the pattern's `period` and the width of
+ * its `pen`, so the drawing and the DXF read both from one place ({@link HatchMeta}).
+ */
+type MetaBuild = (id: string, c: HatchCtx, k: number, pen: number) => string;
+
+/** Pattern metadata per material: natural rotation, DXF pattern name, period, pen, SVG builder. */
 interface HatchMeta {
   /** Natural rotation (deg) baked into the SVG pattern before the user `angle`. */
   natural: number;
-  /** Predefined DXF HATCH pattern name (group code 2), recognized by CAD apps. */
+  /** Predefined DXF HATCH pattern name (group code 2), recognized by CAD apps; its definition is
+   *  the `ACAD_ISO_PATTERNS` row of that name (`src/export/dxf-patterns.ts`). */
   dxfPattern: string;
-  build: HatchDef;
+  /**
+   * The SVG distance, in hatch modules, that the DXF pattern is scaled to: the builder draws it as
+   * `c.gap * period * c.scale` ({@link hatchPeriodMm}), and the DXF hatch's coarsest line family
+   * repeats at exactly that distance (`dxfPatternScale`, `src/export/dxf-patterns.ts`). That is what
+   * "the DXF spacing equals the SVG's" means, and what it measures differs by pattern:
+   *
+   *  - the pitch of the drawn parallel lines for `poche` (its lines, `ANSI31`), `tile` (its grid,
+   *    `NET`), `deck` (its boards, `LINE`; the tile is four boards) and `paving` (its joints, the
+   *    horizontals of `AR-B816`): only here is it the visible line spacing;
+   *  - the tile's repeat for `concrete`, `insulation`, `carpeting` and the scatters (`grass`,
+   *    `planting`, `gravel`, `tarmac`, `sand`);
+   *  - the tile's height for `brick` (two courses, so the course lines are half of it apart) and
+   *    `water` (two wave rows);
+   *  - a module smaller than the tile for `soil` (one basket-weave cell, half the tile), `timber` (a
+   *    block's short side, an eighth of the tile) and `stone` (one module; its courses are 0.9, 1.25
+   *    and 0.85 of it, the tile three).
+   *
+   * The CAD pattern is the standard one of its name, so outside the line patterns it is not the SVG's
+   * drawing, only repeated at that distance.
+   */
+  period: number;
+  /**
+   * The width the builder strokes the pattern's lines with, from the drawing's `thin` pen (a dot
+   * pattern: the width its dots are sized from). The DXF hatch's own lineweight is this width on
+   * paper ({@link hatchPenMm}).
+   */
+  pen: (thin: number) => number;
+  build: MetaBuild;
 }
 
 /** `patternTransform="rotate(...)"` for a pattern's natural + user angle (omitted at 0°). */
@@ -360,7 +394,7 @@ function herringboneBlocks(): readonly (readonly [number, number, number, number
  * symbol detail), and no ground stroke is finer than this, because below it a line stops
  * reproducing in print.
  */
-const hairline = (c: HatchCtx): number => (c.thin * EXTRA_THIN_RATIO[0]) / EXTRA_THIN_RATIO[1];
+const hairline = (thin: number): number => (thin * EXTRA_THIN_RATIO[0]) / EXTRA_THIN_RATIO[1];
 
 /**
  * Pattern metadata for every material, wall and ground alike.
@@ -388,12 +422,14 @@ const META: Record<string, HatchMeta> = {
   poche: {
     natural: 45,
     dxfPattern: "ANSI31",
-    build: (id, c) => {
-      const g = c.gap * c.scale;
+    period: 1,
+    pen: (t) => t * 0.7,
+    build: (id, c, k, pen) => {
+      const g = c.gap * k * c.scale;
       return (
         `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(g)}" height="${c.fmt(g)}"${xform(45, c)}>` +
         `<rect width="${c.fmt(g)}" height="${c.fmt(g)}" fill="${c.base}"/>` +
-        `<line x1="0" y1="0" x2="0" y2="${c.fmt(g)}" stroke="${c.line}" stroke-width="${c.fmt(c.thin * 0.7)}"/>` +
+        `<line x1="0" y1="0" x2="0" y2="${c.fmt(g)}" stroke="${c.line}" stroke-width="${c.fmt(pen)}"/>` +
         `</pattern>`
       );
     },
@@ -403,14 +439,16 @@ const META: Record<string, HatchMeta> = {
   concrete: {
     natural: 0,
     dxfPattern: "ANSI37",
-    build: (id, c) => {
-      const w = c.gap * 1.6 * c.scale;
+    period: 1.6,
+    pen: (t) => t,
+    build: (id, c, k, pen) => {
+      const w = c.gap * k * c.scale;
       return (
         `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(w)}"${xform(0, c)}>` +
         `<rect width="${c.fmt(w)}" height="${c.fmt(w)}" fill="${c.base}"/>` +
-        `<circle cx="${c.fmt(w * 0.25)}" cy="${c.fmt(w * 0.3)}" r="${c.fmt(c.thin * 0.9)}" fill="${c.line}"/>` +
-        `<circle cx="${c.fmt(w * 0.7)}" cy="${c.fmt(w * 0.62)}" r="${c.fmt(c.thin * 0.6)}" fill="${c.line}"/>` +
-        `<circle cx="${c.fmt(w * 0.45)}" cy="${c.fmt(w * 0.85)}" r="${c.fmt(c.thin * 0.75)}" fill="${c.line}"/>` +
+        `<circle cx="${c.fmt(w * 0.25)}" cy="${c.fmt(w * 0.3)}" r="${c.fmt(pen * 0.9)}" fill="${c.line}"/>` +
+        `<circle cx="${c.fmt(w * 0.7)}" cy="${c.fmt(w * 0.62)}" r="${c.fmt(pen * 0.6)}" fill="${c.line}"/>` +
+        `<circle cx="${c.fmt(w * 0.45)}" cy="${c.fmt(w * 0.85)}" r="${c.fmt(pen * 0.75)}" fill="${c.line}"/>` +
         `</pattern>`
       );
     },
@@ -420,10 +458,12 @@ const META: Record<string, HatchMeta> = {
   brick: {
     natural: 0,
     dxfPattern: "ANSI32",
-    build: (id, c) => {
+    period: 1.4,
+    pen: (t) => t * 0.6,
+    build: (id, c, k, pen) => {
       const w = c.gap * 3 * c.scale;
-      const h = c.gap * 1.4 * c.scale;
-      const sw = c.fmt(c.thin * 0.6);
+      const h = c.gap * k * c.scale;
+      const sw = c.fmt(pen);
       return (
         `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(h)}"${xform(0, c)}>` +
         `<rect width="${c.fmt(w)}" height="${c.fmt(h)}" fill="${c.base}"/>` +
@@ -441,12 +481,14 @@ const META: Record<string, HatchMeta> = {
   insulation: {
     natural: 0,
     dxfPattern: "ANSI33",
-    build: (id, c) => {
-      const w = c.gap * 1.2 * c.scale;
+    period: 1.2,
+    pen: (t) => t * 0.5,
+    build: (id, c, k, pen) => {
+      const w = c.gap * k * c.scale;
       return (
         `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(w)}"${xform(0, c)}>` +
         `<rect width="${c.fmt(w)}" height="${c.fmt(w)}" fill="${c.base}"/>` +
-        `<path d="M0,0 L${c.fmt(w)},${c.fmt(w)} M${c.fmt(w)},0 L0,${c.fmt(w)}" stroke="${c.line}" stroke-width="${c.fmt(c.thin * 0.5)}" fill="none"/>` +
+        `<path d="M0,0 L${c.fmt(w)},${c.fmt(w)} M${c.fmt(w)},0 L0,${c.fmt(w)}" stroke="${c.line}" stroke-width="${c.fmt(pen)}" fill="none"/>` +
         `</pattern>`
       );
     },
@@ -456,12 +498,14 @@ const META: Record<string, HatchMeta> = {
   tile: {
     natural: 0,
     dxfPattern: "NET",
-    build: (id, c) => {
-      const w = c.gap * 1.8 * c.scale;
+    period: 1.8,
+    pen: (t) => t * 0.6,
+    build: (id, c, k, pen) => {
+      const w = c.gap * k * c.scale;
       return (
         `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(w)}"${xform(0, c)}>` +
         `<rect width="${c.fmt(w)}" height="${c.fmt(w)}" fill="${c.base}"/>` +
-        `<rect x="0" y="0" width="${c.fmt(w)}" height="${c.fmt(w)}" fill="none" stroke="${c.line}" stroke-width="${c.fmt(c.thin * 0.6)}"/>` +
+        `<rect x="0" y="0" width="${c.fmt(w)}" height="${c.fmt(w)}" fill="none" stroke="${c.line}" stroke-width="${c.fmt(pen)}"/>` +
         `</pattern>`
       );
     },
@@ -471,8 +515,10 @@ const META: Record<string, HatchMeta> = {
   none: {
     natural: 0,
     dxfPattern: "SOLID",
-    build: (id, c) => {
-      const g = c.gap * c.scale;
+    period: 1,
+    pen: () => 0,
+    build: (id, c, k) => {
+      const g = c.gap * k * c.scale;
       return (
         `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(g)}" height="${c.fmt(g)}">` +
         `<rect width="${c.fmt(g)}" height="${c.fmt(g)}" fill="${c.base}"/>` +
@@ -496,9 +542,11 @@ const META: Record<string, HatchMeta> = {
   grass: {
     natural: 0,
     dxfPattern: "GRASS",
-    build: (id, c) => {
-      const w = c.gap * 6 * c.scale;
-      const sw = c.fmt(hairline(c));
+    period: 6,
+    pen: hairline,
+    build: (id, c, k, pen) => {
+      const w = c.gap * k * c.scale;
+      const sw = c.fmt(pen);
       const tuft = ([fx, fy, lean, size]: readonly [number, number, number, number]): string => {
         const cx = w * fx;
         const cy = w * fy;
@@ -523,9 +571,11 @@ const META: Record<string, HatchMeta> = {
   planting: {
     natural: 0,
     dxfPattern: "DOTS",
-    build: (id, c) => {
-      const w = c.gap * 3.4 * c.scale;
-      const hl = hairline(c);
+    period: 3.4,
+    pen: hairline,
+    build: (id, c, k, pen) => {
+      const w = c.gap * k * c.scale;
+      const hl = pen;
       const marks = MULCH_CHIPS.map(([fx, fy, len, deg]) => {
         const x = w * fx;
         const y = w * fy;
@@ -551,9 +601,11 @@ const META: Record<string, HatchMeta> = {
   paving: {
     natural: 0,
     dxfPattern: "AR-B816",
-    build: (id, c) => {
-      const w = c.gap * 5 * c.scale;
-      const sw = c.fmt(hairline(c));
+    period: 5,
+    pen: hairline,
+    build: (id, c, k, pen) => {
+      const w = c.gap * k * c.scale;
+      const sw = c.fmt(pen);
       return (
         `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(w)}"${xform(0, c)}>` +
         `<line x1="0" y1="${c.fmt(w / 2)}" x2="${c.fmt(w)}" y2="${c.fmt(w / 2)}" stroke="${c.line}" stroke-width="${sw}"/>` +
@@ -571,8 +623,10 @@ const META: Record<string, HatchMeta> = {
   deck: {
     natural: 0,
     dxfPattern: "LINE",
-    build: (id, c) => {
-      const p = c.gap * 1.25 * c.scale;
+    period: 1.25,
+    pen: hairline,
+    build: (id, c, k, pen) => {
+      const p = c.gap * k * c.scale;
       const w = c.gap * 12 * c.scale;
       const h = p * 4;
       const y = (k: number): number => p * (k + 0.5);
@@ -585,7 +639,7 @@ const META: Record<string, HatchMeta> = {
       d += seg(w * DECK_JOINTS[3]!, 0, w * DECK_JOINTS[3]!, y(0));
       return (
         `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(h)}"${xform(0, c)}>` +
-        `<path d="${d.slice(1)}" stroke="${c.line}" stroke-width="${c.fmt(hairline(c))}" fill="none"/>` +
+        `<path d="${d.slice(1)}" stroke="${c.line}" stroke-width="${c.fmt(pen)}" fill="none"/>` +
         `</pattern>`
       );
     },
@@ -597,9 +651,11 @@ const META: Record<string, HatchMeta> = {
   gravel: {
     natural: 0,
     dxfPattern: "GRAVEL",
-    build: (id, c) => {
-      const w = c.gap * 5 * c.scale;
-      const hl = hairline(c);
+    period: 5,
+    pen: hairline,
+    build: (id, c, k, pen) => {
+      const w = c.gap * k * c.scale;
+      const hl = pen;
       const stones = GRAVEL_STONES.map(
         ([fx, fy, fr]) =>
           `<circle cx="${c.fmt(w * fx)}" cy="${c.fmt(w * fy)}" r="${c.fmt(c.gap * c.scale * fr)}" fill="none" stroke="${c.line}" stroke-width="${c.fmt(hl)}"/>`,
@@ -623,11 +679,13 @@ const META: Record<string, HatchMeta> = {
   water: {
     natural: 0,
     dxfPattern: "SWAMP",
-    build: (id, c) => {
+    period: 4,
+    pen: hairline,
+    build: (id, c, k, pen) => {
       const w = c.gap * 8 * c.scale;
-      const h = c.gap * 4 * c.scale;
+      const h = c.gap * k * c.scale;
       const a = c.gap * 0.5 * c.scale;
-      const sw = c.fmt(hairline(c));
+      const sw = c.fmt(pen);
       const wave = (y: number, up: 1 | -1): string =>
         `<path d="M0,${c.fmt(y)} q${c.fmt(w * 0.25)},${c.fmt(-a * up)} ${c.fmt(w * 0.5)},0` +
         ` q${c.fmt(w * 0.25)},${c.fmt(a * up)} ${c.fmt(w * 0.5)},0"` +
@@ -645,9 +703,11 @@ const META: Record<string, HatchMeta> = {
   tarmac: {
     natural: 0,
     dxfPattern: "AR-SAND",
-    build: (id, c) => {
-      const w = c.gap * 2.6 * c.scale;
-      const r = c.fmt(hairline(c) * 0.6);
+    period: 2.6,
+    pen: hairline,
+    build: (id, c, k, pen) => {
+      const w = c.gap * k * c.scale;
+      const r = c.fmt(pen * 0.6);
       return (
         `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(w)}"${xform(0, c)}>` +
         TARMAC_SPECKS.map(
@@ -663,9 +723,11 @@ const META: Record<string, HatchMeta> = {
   sand: {
     natural: 0,
     dxfPattern: "AR-SAND",
-    build: (id, c) => {
-      const w = c.gap * 2 * c.scale;
-      const hl = hairline(c);
+    period: 2,
+    pen: hairline,
+    build: (id, c, k, pen) => {
+      const w = c.gap * k * c.scale;
+      const hl = pen;
       const r = [c.fmt(hl * 0.5), c.fmt(hl * 0.9)];
       return (
         `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(w)}"${xform(0, c)}>` +
@@ -683,8 +745,10 @@ const META: Record<string, HatchMeta> = {
   soil: {
     natural: 0,
     dxfPattern: "EARTH",
-    build: (id, c) => {
-      const s = c.gap * 1.2 * c.scale;
+    period: 1.2,
+    pen: hairline,
+    build: (id, c, k, pen) => {
+      const s = c.gap * k * c.scale;
       const seg = (x1: number, y1: number, x2: number, y2: number): string =>
         ` M${c.fmt(x1)},${c.fmt(y1)} L${c.fmt(x2)},${c.fmt(y2)}`;
       let d = "";
@@ -703,7 +767,7 @@ const META: Record<string, HatchMeta> = {
       }
       return (
         `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(s * 2)}" height="${c.fmt(s * 2)}"${xform(0, c)}>` +
-        `<path d="${d.slice(1)}" stroke="${c.line}" stroke-width="${c.fmt(hairline(c))}" fill="none"/>` +
+        `<path d="${d.slice(1)}" stroke="${c.line}" stroke-width="${c.fmt(pen)}" fill="none"/>` +
         `</pattern>`
       );
     },
@@ -719,14 +783,16 @@ const META: Record<string, HatchMeta> = {
   timber: {
     natural: 45,
     dxfPattern: "AR-HBONE",
-    build: (id, c) => {
-      const a = c.gap * 0.5 * c.scale;
+    period: 0.5,
+    pen: hairline,
+    build: (id, c, k, pen) => {
+      const a = c.gap * k * c.scale;
       const d = herringboneBlocks()
         .map(([x, y, w, h]) => `M${c.fmt(a * x)},${c.fmt(a * y)} h${c.fmt(a * w)} v${c.fmt(a * h)} h${c.fmt(-a * w)} Z`)
         .join(" ");
       return (
         `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(a * 8)}" height="${c.fmt(a * 8)}"${xform(45, c)}>` +
-        `<path d="${d}" stroke="${c.line}" stroke-width="${c.fmt(hairline(c))}" fill="none"/>` +
+        `<path d="${d}" stroke="${c.line}" stroke-width="${c.fmt(pen)}" fill="none"/>` +
         `</pattern>`
       );
     },
@@ -737,11 +803,13 @@ const META: Record<string, HatchMeta> = {
   carpeting: {
     natural: 0,
     dxfPattern: "CROSS",
-    build: (id, c) => {
-      const w = c.gap * 0.8 * c.scale;
+    period: 0.8,
+    pen: hairline,
+    build: (id, c, k, pen) => {
+      const w = c.gap * k * c.scale;
       return (
         `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(w)}"${xform(0, c)}>` +
-        `<circle cx="${c.fmt(w / 2)}" cy="${c.fmt(w / 2)}" r="${c.fmt(hairline(c) * 0.6)}" fill="${c.line}"/>` +
+        `<circle cx="${c.fmt(w / 2)}" cy="${c.fmt(w / 2)}" r="${c.fmt(pen * 0.6)}" fill="${c.line}"/>` +
         `</pattern>`
       );
     },
@@ -753,16 +821,18 @@ const META: Record<string, HatchMeta> = {
   stone: {
     natural: 0,
     dxfPattern: "AR-RSHKE",
-    build: (id, c) => {
-      const m = c.gap * c.scale;
+    period: 1,
+    pen: hairline,
+    build: (id, c, k, pen) => {
+      const m = c.gap * k * c.scale;
       const w = m * 5;
       const seg = (x1: number, y1: number, x2: number, y2: number): string =>
         ` M${c.fmt(x1)},${c.fmt(y1)} L${c.fmt(x2)},${c.fmt(y2)}`;
       let d = seg(0, 0, w, 0);
       let rise = 0;
-      for (const [k, joints] of STONE_COURSES) {
+      for (const [course, joints] of STONE_COURSES) {
         const y0 = m * rise;
-        rise += k;
+        rise += course;
         const y1 = m * rise;
         d += seg(0, y1, w, y1);
         for (const f of joints) d += seg(w * f, y0, w * f, y1);
@@ -770,7 +840,7 @@ const META: Record<string, HatchMeta> = {
       const h = m * rise;
       return (
         `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(h)}"${xform(0, c)}>` +
-        `<path d="${d.slice(1)}" stroke="${c.line}" stroke-width="${c.fmt(hairline(c))}" fill="none"/>` +
+        `<path d="${d.slice(1)}" stroke="${c.line}" stroke-width="${c.fmt(pen)}" fill="none"/>` +
         `</pattern>`
       );
     },
@@ -810,7 +880,20 @@ export function isSolidFill(material: string): boolean {
 export function hatchPattern(spec: HatchSpec, base: Omit<HatchCtx, "scale" | "angle">): string {
   const meta = META[spec.material]!;
   const ctx = { ...base, ...spec.ink, scale: spec.scale, angle: spec.angle };
-  return meta.build(hatchId(spec), spec.bare ? { ...ctx, base: "none" } : ctx);
+  return meta.build(hatchId(spec), spec.bare ? { ...ctx, base: "none" } : ctx, meta.period, meta.pen(ctx.thin));
+}
+
+/**
+ * The repeat of a hatch spec's pattern at hatch module `gap`, in drawing units: the very product
+ * its SVG builder draws its tile (or board pitch) with, `gap * period * scale`, in that order.
+ */
+export function hatchPeriodMm(spec: Pick<HatchSpec, "material" | "scale">, gap: number): number {
+  return gap * META[spec.material]!.period * spec.scale;
+}
+
+/** The width a material's pattern lines are drawn with, from the drawing's `thin` pen ({@link HatchMeta.pen}). */
+export function hatchPenMm(material: string, thin: number): number {
+  return META[material]!.pen(thin);
 }
 
 /**
