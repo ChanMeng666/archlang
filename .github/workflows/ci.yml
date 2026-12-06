@@ -644,12 +644,14 @@ jobs:
 
       # The DXF through an independent reader (backlog U.13). ezdxf is a test tool, in a virtualenv
       # because `python -I` ignores the user site. With no reader the check fails under CI, so this
-      # step cannot pass without having read anything.
+      # step cannot pass without having read anything. It also reads every page back as a strict CAD
+      # reader would. Wheels only. Licence-uncleared readers never run here: the render (PyMuPDF,
+      # AGPL), the ODA File Converter and AutoCAD's console are local only (docs/testing.md).
       - name: DXF read back by ezdxf
         if: env.FULL_CI == 'true'
         run: |
           python3 -m venv "$RUNNER_TEMP/dxf-reader"
-          "$RUNNER_TEMP/dxf-reader/bin/pip" install --quiet -r e2e/requirements.txt
+          "$RUNNER_TEMP/dxf-reader/bin/pip" install --quiet --only-binary=:all: -r e2e/requirements.txt
           ARCHLANG_DXF_PYTHON="$RUNNER_TEMP/dxf-reader/bin/python" npm run check:dxf
 
       # (appended by later workstreams)
