@@ -30,10 +30,8 @@ line of its source, because a theme changes inks, fills and hatches, never geome
 Fifteen plans drawn for these pages, in
 [`examples/showcase/`](https://github.com/chanmeng666/archlang/tree/main/examples/showcase).
 Between them they use nearly every word the language has (its elements, furniture and fixture
-families, door, window and ground kinds, fence styles, materials and themes), and each one but
-the Garden Courtyard House passes `archlang validate --strict` with nothing to report. That one
-reports one drafting warning: the line of its overall dimension chain runs through a raised bed
-and the slide in its garden.
+families, door, window and ground kinds, fence styles, materials and themes), and each one passes
+`archlang validate --strict` with nothing to report.
 
 ### First Room
 
@@ -224,9 +222,8 @@ Which side that is is derived rather than written: the resolver asks which face 
 twenty-one outdoor fixture families furnish the garden, all at their catalogued
 footprints and none of them labelled.
 
-`archlang lint` raises one warning, a drafting one: the line of the overall dimension chain on
-the garden side runs through the patio's outdoor table and umbrella. None is about the rooms:
-the street-side room upstairs is a study, so both bedrooms take the garden aspect.
+`archlang lint` raises no warnings: the street-side room upstairs is a study, so both
+bedrooms take the garden aspect.
 
 <ArchLive :src="EXAMPLES['garden-house']" page="garden-house" :rows="20" />
 

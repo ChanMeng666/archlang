@@ -195,7 +195,8 @@ RM5.4（#603）已由 #781 做完（RM-D43）。
 | 2026-11-24 | **1.68.2 已发布**（版本号 PR #1031，合并 `1ccf128e`，tag `v1.68.2`，main 的 push CI 绿后才推 tag） | 所有者原话“release”；内容 #1029（ARC2c）；npm 核心 1.68.2、`archlang-mcp` 0.2.53（MCP 注册表同版本）、`archlang-3d` 0.9.2 不变、VS Code 0.56.2（Marketplace 与 Open VSX）；ClawHub 1.68.2 已提交（等扫描）；Docker #6704 → `1ccf128e`；OpenAI 目录 1.68.2 由所有者发布。ArchCanvas 随即升到 ^1.68.2（archcanvas #411，`08d948ce`，无新付费跑：spec 字节相同），首页总尺寸读 12250 |
 | 2026-12-03 | **1.70.0 已发布**（#1121，tag `v1.70.0`） | SR-D5（showcase-redesign §1） |
 | 2026-12-05 | **1.71.0 已发布**（版本号 PR #1177，合并 `9dbde69d`，tag `v1.71.0`；archlang-3d 0.11.1、MCP 0.2.56、arch-plan 0.1.3、VS Code 0.57.0） | 所有者 2026-12-04 同意（showcase-redesign handoff §1、§3.7） |
-| 参考：之后 | 1.71.0 之后的下一个版本 | 要所有者对那一次的决定 |
+| 2026-12-06 | **1.71.1 已发布**（版本号 PR #1201，合并 `96883ee0`，tag `v1.71.1`；core 1.71.1、MCP 0.2.57、VS Code 0.57.1；archlang-3d 0.11.1、arch-plan 0.1.3 没变不发；OpenAI 插件目录由所有者手动提交与发布） | 所有者 2026-12-06 同意，只管这一次（showcase-redesign handoff §1、§3.7） |
+| 参考：之后 | 1.71.1 之后的下一个版本 | 要所有者对那一次的决定；ArchCanvas 升级由所有者暂缓 |
 | 约 2026-11-26 | TR14 的一周读数（#982 在 2026-11-19T19:40Z 合并） | 仓库缓存总量低于 8 GB、`apt-debs-*` 四组都还在，才把 TR14 改 `done`；不到就写读数、留 `doing` |
 | 2027-01-06 → 01-08 | RM1.1b 首次接触复测（第二次） | 版本照 `cards.md` RM1.1b（在别的版本上量要写明）；离线的部分（brief、计数、审计）代理可做；**付费的运行归所有者**（`eval:live` 等，iron-laws）；数字附在 01-09 的 agent-reach 读数里，结果记在 §6 |
 | 2027-01-09 | agent-reach 读数（窗口到 01-05） | 附 RM7.3 的三项自检 |

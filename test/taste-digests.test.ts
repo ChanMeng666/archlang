@@ -346,6 +346,10 @@
  * codes: [] }` → `{ warnings: 1, codes: ["W_ANNOTATION_OVERLAP"] }`); with that warning and code taken
  * out again, each of the six reports hashes to its row's old pin (checked by script), so no criterion,
  * score, cap or message moved (drafting never caps).
+ *
+ * SR7.74a (the two plans move their garden pieces off their overall chains) moved the same six rows
+ * back: each now hashes to its pin from before SR7.74, the `was` its SR7.74 note names, so the moves
+ * changed nothing else a report reads.
  */
 
 import { describe, expect, it } from "vitest";
@@ -371,7 +375,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was b4f029cb)
   ["fe622b2529d756202f873d47876ec9a00c80b7a2581fa0440646550fd9da84e1", "generic", "examples/corner-cafe.arch"],
   // RM9.21 (was 4608a8e2)
-  ["35e88fb39d784beee9d0a03d7aa19b07207f0ae934c7ec0c105a67edd2502947", "generic", "examples/courtyard-family.arch"], // SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 0f269c26)
+  ["0f269c264f55cde7503812d9eb0f4ccac2eae02dbcae2e5b5a0d8befa24458d7", "generic", "examples/courtyard-family.arch"], // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 35e88fb3); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 0f269c26)
   // RM9.21 (was bf7e7dcc)
   ["c969c4080283f6ad2aa3950bbed15255885ebae47f91229235d52fabf1d57f92", "generic", "examples/courtyard-house.arch"],
   // RM9.21 (was 4129a5ea)
@@ -379,7 +383,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was a990cccb)
   ["abb298925dcad33e747b632cc8b73db1bc1918a3e8885c9634fe6011a91d940f", "generic", "examples/gallery-l.arch"],
   // RM9.21 (was a68e8620)
-  ["4f5322cba513a744aaa60a2d7d471627291bc8f55af95c5d62c53f871666a108", "generic", "examples/garden-house.arch"], // SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 4fe76eed); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 4f5322cb); SR7.1 (was 4fe76eed; chains stand off the building, not the ground)
+  ["4fe76eedb1f742ac9aeef282cd08f924ce82b3de6961b8f84a1fca6e23631c32", "generic", "examples/garden-house.arch"], // SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was 4f5322cb); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 4fe76eed); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 4f5322cb); SR7.1 (was 4fe76eed; chains stand off the building, not the ground)
   // RM9.21 (was d4a2e590)
   ["11e119d3fb8bfe823483730a0a4369a4df7296ad4cb6c6f9d70427dbf395c712", "generic", "examples/garden-loft.arch"],
   // RM9.21 (was c5be8c8f)
@@ -1832,7 +1836,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 685ec467)
   [
-    "4965f56badad1bf03833f2884d45b1b7c26e6237373b389021ee2fff70ed144c", // SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was f4579c0d)
+    "f4579c0de0b045061f9aa928cca042e443e34797aee9e19174cc8fbff3c9fc8a", // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 4965f56b); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was f4579c0d)
     "cn-residential-advisory",
     "examples/courtyard-family.arch",
   ],
@@ -1856,7 +1860,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 1590afa3)
   [
-    "5f0bee61fc3b952d3fa2382df6bcca16a9f3f9e25aee87347f1ae85e9c8efedf", // SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was e062d4a1); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 5f0bee61); SR7.1 (was e062d4a1; chains stand off the building, not the ground)
+    "e062d4a1670bf3f1d947b22740d112f6d69b7af511c1f1c9a705b59b84bb07de", // SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was 5f0bee61); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was e062d4a1); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 5f0bee61); SR7.1 (was e062d4a1; chains stand off the building, not the ground)
     "cn-residential-advisory",
     "examples/garden-house.arch",
   ],
@@ -3416,7 +3420,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 391d7309)
   [
-    "71df23432c11821eb3ef66c14aca8b4d41635b95c821a34afc967b812a26c596", // SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 38446787)
+    "38446787b3617cda9282f3be06964993974ff4b971079006ba7ae7a5844555c3", // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 71df2343); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 38446787)
     "us-residential-advisory",
     "examples/courtyard-family.arch",
   ],
@@ -3440,7 +3444,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 9f3c13e8)
   [
-    "a28da558142eedf1d35319988d3a627c6fc73e0d2a2d40e5ce625b2a49492f76", // SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was f76a4e8c); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was a28da558); SR7.1 (was f76a4e8c; chains stand off the building, not the ground)
+    "f76a4e8c081c1d0f0f283e04544a1ea1a8c42624246232d1f0abbe4a8d9b4b7f", // SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was a28da558); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was f76a4e8c); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was a28da558); SR7.1 (was f76a4e8c; chains stand off the building, not the ground)
     "us-residential-advisory",
     "examples/garden-house.arch",
   ],

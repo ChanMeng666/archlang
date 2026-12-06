@@ -121,9 +121,9 @@ plan "Garden Courtyard House" {
   furniture boulder at (11500,6300) size 700x600
   furniture flower_bed at (6800,5300) size 800x2000
   furniture flower_bed at (11400,7900) size 800x1800
-  furniture raised_bed at (1000,13000) size 2400x1200
+  furniture raised_bed at (3800,14600) size 2400x1200
   furniture raised_bed at (1000,14600) size 2400x1200
-  furniture slide at (16000,12600) size 800x3000
+  furniture slide at (15500,14600) size 3000x800 rotate 90
 
   # Back in the kitchen: the two chairs at its table, each 50 mm off a long side and placed from
   # the room's edges, with a pull-out's room to the counters behind one and the south wall behind

@@ -14,7 +14,7 @@
 | SR5 展示仓库 `ChanMeng666/archlang-showcase` | SR5a 已做（archlang-showcase#7，合并 `8dbe0e8e`：依赖升到 `^1.71.0`、退役 8 个影视与游戏复刻、重画 villa-rotonda、railroad-apartment、tweet-house 并补 3D；overlay 的裁切不再切开图纸的页面组；social 认得关键词组里的展开）；SR5b 已做（archlang-showcase#8，合并 `d2996b9e`：罗马万神殿 drawn after Middleton 1892 Fig. 67，蒙蒂塞洛主层 drawn after HABS VA-241 第 3 张，坦比哀多 drawn after 帕拉第奥 1570 第四书 p. 65，牧神之家 drawn after Mau 1902 修订版 Fig. 137；都有 3D 预览）；SR5c 已做（archlang-showcase#9，合并 `cfc1c56`：mountain-hut、fire-station、tea-pavilion 三个原创方案，都有 3D 预览）；SR5d 已做（#1183：`npm run sync:showcase` 同步 /showcase，退役方案撤下）。SR5 完成 |
 | SR6 两个站逐页检查 | 全部已做：SR6.1（#1186）、SR6.2（#1187）、SR6.3（#1188）、文案包 SR6.7/6.10/6.11/6.13/6.16（#1190）、计划外的 SR6.17（#1191）、CSS 包 SR6.5/6.6/6.14/6.15（#1192）、SR6.4（#1194）；SR6.8、SR6.9、SR6.12 与余项 SR6.1a–SR6.23、SR6.4a、SR6.4b 见 README §4a |
 | SR2c 展示集补齐 | 已做（#1195）：新方案 `ferry-terminal`，展示集 15 个，`KNOWN_GAPS` 已空 |
-| D 波已做 | SR4b.1（#1196）、SR4b.2（#1197）、SR6.1a–SR6.1e（#1202）、SR7.76（#1203）、SR6.2a–SR6.2d（#1205）、SR7.71（#1206）、SR7.74 与 SR7.71b（#1209）、SR6.2f–SR6.2h（#1210）；在做：SR7.71a |
+| D 波已做 | SR4b.1（#1196）、SR4b.2（#1197）、SR6.1a–SR6.1e（#1202）、SR7.76（#1203）、SR6.2a–SR6.2d（#1205）、SR7.71（#1206）、SR7.74 与 SR7.71b（#1209）、SR6.2f–SR6.2h（#1210）、SR7.71a（#1212）、SR7.74a（#1213）；下一步：展示集改回 `dims auto`（见 §3.5） |
 | 发版 1.71.1 | 已做（所有者 2026-12-06 同意，只管这一次）：1.71.1（#1201，tag `v1.71.1`）：core 1.71.1、archlang-mcp 0.2.57、VS Code 0.57.1（Marketplace 与 Open VSX）、ClawHub 技能 1.71.1（审核 CLEAN）、MCP 注册表 0.2.57、Docker MCP Catalog 的 PR docker/mcp-registry#6704 的 `source.commit` 改到 `96883ee0`；archlang-3d 0.11.1、arch-plan 0.1.3 没变不发。OpenAI 插件目录：草稿 1.71.1 已上传、五个技能扫描通过、元数据无问题，提交时的六项声明被权限分类器拦下，所有者 2026-12-06 手动提交并发布了 1.71.1。再下一次发版仍要所有者点头 |
 | ArchCanvas 升到 1.71.0 | **所有者 2026-12-05 决定暂缓**，ArchCanvas 仍是 `archlang ^1.69.0`、`archlang-3d ^0.10.0`。它的规则要求编译器升级跑一次付费评测、所有者先看费用；所有者再提出前不要开始 |
 
@@ -60,6 +60,9 @@
 | #1206 | SR7.71 | `W_ANNOTATION_OVERLAP` 也报 `dims auto` 数字压在剖切符号与室外标签上 |
 | #1209 | SR7.74、SR7.71b | `W_ANNOTATION_OVERLAP` 也报 `dims auto` 链的尺寸线穿过物件、剖切符号与室外标签 |
 | #1210 | SR6.2f–SR6.2h | 侧滑巡检记耗时；轮询越过抛错；四个测试从 `adrFiles` 取 ADR 列表 |
+| #1212 | SR7.71a | `W_ANNOTATION_OVERLAP` 的 Fix 文字补上剖切符号、室外标签与尺寸线 |
+| #1213 | SR7.74a | 三个方案的花园物件挪离总尺寸链；示例页说法改回 |
+| #1204、#1207、#1211 | 规划 | 2026-12-06 的状态同步 |
 | #1144、#1147、#1151、#1153、#1157、#1169、#1174、#1176、#1178 | 规划 | 每张卡之后的状态同步 |
 
 ## 3. 剩下的任务（按这个顺序）
@@ -76,7 +79,15 @@ README 的 5 张展示图换成只画图本身的版本，`llms.txt` 第 45 行�
 
 ### 3.5 D 波：P2、P3 卡
 
-清单与证据在 `README.md` §4a，次序在 §4b。P2 一张卡一个 PR；P3 小卡可以几张拼一个 PR。动 MCP 的卡（SR7.58）要锁步升 MCP 的版本，等下次发版。SR4b.1、SR4b.2、SR6.1a–SR6.1e、SR7.76、SR6.2a–SR6.2d、SR7.71、SR7.74（并进 SR7.71b）、SR6.2f–SR6.2h 已做（#1196、#1197、#1202、#1203、#1205、#1206、#1209、#1210）。接下来：SR7.71a（在做，要重取 K1、K3 摘要表），再 SR7.74a（花园物件挪离尺寸链，动绘图），之后展示集改回 `dims auto`；动绘图或语料 lint 的卡彼此串行；SR7.74b（阳台标签与链线）下次发版前做；之后可做 SR7.76a（岛台灶板进 lint）。同时可以并行做不碰同一批文件的 P3 小卡包，例如 SR6.2i（侧滑巡检余项）、SR4b.4–SR4b.6（理由与注释）、SR6.1f–SR6.1h、SR7.76b、SR6.18–SR6.21（"3D view" 与 ArchCanvas 文案及守卫；README 是生成文件，要特殊会话；SR6.19 动 archlang-3d，等下次发版）。§4a 的卡号有空缺（没有 SR7.13、SR7.26、SR7.31、SR7.50–SR7.52），不是漏卡。
+清单与证据在 `README.md` §4a，次序在 §4b。P2 一张卡一个 PR；P3 小卡可以几张拼一个 PR。动 MCP 的卡（SR7.58）要锁步升 MCP 的版本，等下次发版。SR4b.1、SR4b.2、SR6.1a–SR6.1e、SR7.76、SR6.2a–SR6.2d、SR7.71、SR7.74（并进 SR7.71b）、SR6.2f–SR6.2h、SR7.71a、SR7.74a 已做（#1196、#1197、#1202、#1203、#1205、#1206、#1209、#1210、#1212、#1213）。
+
+接下来（动绘图或语料 lint 的卡彼此串行）：
+
+1. **展示集改回 `dims auto`**（§4b 的 B 行；要新写一张卡的简报）：`examples/showcase/*.arch` 现在都手写尺寸，前置的 SR7.71、SR7.74、SR7.71a、SR7.74a 都已合并。改回后每个方案仍要 `arch validate --strict --json` 无诊断（§4 第 1 条）。SR7.71 执行者量过：`dims auto all` 下 riverside-house 报 3 处剖切符号压数字（把 B 剖切加长到 (-2500,2400)->(16500,2400) 就不报），library-pavilion 报 2 处；带阳台的方案可能报 SR7.74b 那种标签压链线。这是绘图改动：全语料对比、换回、逐行写理由重取钉子、协调者看前后图；`docs/overview.md` 等处的 playground `#z=` 链接要用 `node scripts/gen-permalink.mjs <file>` 重新生成（`check:quick` 不跑 `test/readme-permalink.test.ts`，SR7.74a 第一轮因此 CI 红）。
+2. **SR7.74b**（阳台标签压尺寸链线，新报的 20 条里 11 条是阳台）：下次发版前做。
+3. **SR7.76a**（岛台灶板进 lint；不要碰 #1092 的 `W_HOB_NO_LANDING`）。
+
+同时可以并行做不碰同一批文件的 P3 小卡包，例如 SR6.2i（侧滑巡检余项）、SR7.71c（室外面积数字的补救文字，要重取 K1、K3，等串行的 lint 卡空档）、SR7.74c–SR7.74h、SR4b.4–SR4b.6（理由与注释）、SR6.1f–SR6.1h、SR7.76b、SR6.18–SR6.21（"3D view" 与 ArchCanvas 文案及守卫；README 是生成文件，要特殊会话；SR6.19 动 archlang-3d，等下次发版）。§4a 的卡号有空缺（没有 SR7.13、SR7.26、SR7.31、SR7.50–SR7.52），不是漏卡。
 
 ### 3.6 计划外的一项：nightly 的密钥扫描
 
@@ -97,6 +108,9 @@ README 的 5 张展示图换成只画图本身的版本，`llms.txt` 第 45 行�
 - **重跑只用于机器问题。** 先读日志：运行机被关停（"runner has received a shutdown signal"）、软件显卡慢是机器问题；同一条测试首跑和重试都失败就是真问题，修代码，不靠重跑刷绿。连续几次运行机在同一处被关停，可能是被测页面撑爆内存（#1159 的 WebKit）。
 - **子代理会无声地停下：** 用量上限、切换账号、网络错误、后台监视进程死掉都会让执行者停在"等待"。没动静时用 `ListAgents` 看它还在不在、读它的 `state.md`、用 `gh pr view` 看 PR 的真实状态；停了就用 SendMessage 唤回，唤不回就接手它的分支。
 - **公开页面上"代理怎么写成"的说法只写能核实的。** 写画廊这类方案的执行者，动笔前不要复制或渲染旧方案（要做前后对比就在另一个会话里做）；页面上的来源说法要有测试钉住（#1175 两轮评审都抓到写过头的句子）。
+- **别的会话也在合并 `main`。** 2026-12-06 这一场里，#1208（PDF）和一个外部贡献者的 DXF PR 在我们的 PR 等 CI 时合进了 `main`，两次让"等绿就合并"失败（CHANGELOG 冲突、BEHIND）。合并失败时先 `git log` 看 `main` 多了什么，再 `sync:main -- --push` 重来；`sync:main` 列出的"exports whose body main changed"要核对本 PR 是否调用。
+- **执行者"没动静"多半是在等长任务：** `digest:preview` 一次约 11 分钟（648 s），`check:quick` 约 5 分钟。先看它的 `state-*.md`、重任务锁的 `owner.txt` 和最新的输出文件时间，再决定要不要唤回。
+- **内存：** 另一个会话的 node 进程常把空闲内存压到 2–3 GB。不够 4 GB 时用一个后台循环等到够了再派（`Get-CimInstance Win32_OperatingSystem` 的 `FreePhysicalMemory`）；只读的评审子代理不构建，2.5 GB 以上就可以派。
 - **生成文件钩子：** README、`llms.txt` 等是生成文件，Edit 被挡；正当的放行是用 `ARCHLANG_ALLOW_GENERATED_EDIT=1` 启动会话，不要用脚本绕开。
 - **`gen:3d-assets` 要用工作树自己的编译器**（临时把 `@chanmeng666/archlang` 指向工作树，用完删掉）；海报读图纸 SVG 的 viewBox，图纸一动海报就动，不是"机器差异"。
 - **发版的打包构建必须在主检出里跑**（`.claude/commands/release-check.md` 第 6 项）。主检出与别的会话共用：先 `ListAgents`，没有别的会话在用才挪；用 `git checkout --detach <release head>` 跑完，再切回 `main`。
