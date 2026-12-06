@@ -13,8 +13,9 @@
  *
  * WHY THE LIST IS CURATED. {@link README_SVGS} is not "every example" — committing an SVG
  * per `.arch` would add ~27 large blobs to every diff for no reader. It is exactly the set
- * the README links as an `<img src="./examples/<name>.svg">`, so the gate reads both ways:
- * a name here with no `<img>` is dead weight, and an `<img>` with no name here is
+ * the README or `docs/overview.md` links as an `<img src="./examples/<name>.svg">` (or, for a
+ * showcase plan, as its drawing-only `<name>.drawing.svg`, {@link DRAWING_SVGS}), so the gate
+ * reads both ways: a name here with no `<img>` is dead weight, and an `<img>` with no name here is
  * ungenerated (and would rot again). The drift test asserts both directions, so adding a
  * drawing to the README means adding it here — there is no path back to a hand-committed
  * SVG.
@@ -38,7 +39,8 @@ const HERE = fileURLToPath(new URL(".", import.meta.url));
 const ROOT = resolve(HERE, "..");
 
 /**
- * The examples whose rendered SVG is committed, because the README embeds it.
+ * The examples whose rendered SVG is committed, because the README or the overview embeds it, or
+ * (a showcase plan) embeds its drawing-only picture ({@link DRAWING_SVGS}).
  *
  * Curated on purpose — see the header. Keep it in step with the README's `<img>` tags;
  * `test/example-svgs-drift.test.ts` fails in BOTH directions if they diverge.
@@ -64,8 +66,9 @@ export const README_SVGS = [
   "museum",
   "materials",
   "furnished-flat",
-  // The showcase set (examples/showcase/, ruling SR-D2), which the README shows since card SR4;
-  // each one's SVG is committed beside its source, in examples/showcase/.
+  // The showcase set (examples/showcase/, ruling SR-D2): each one's sheet SVG, what `arch compile`
+  // writes, is committed beside its source and ships in the npm package's examples/. The README
+  // embeds each one's drawing-only picture instead ({@link DRAWING_SVGS}, card SR4c.6).
   "riverside-house",
   "city-apartment",
   "courtyard-home",
@@ -77,8 +80,8 @@ export type ReadmeSvgName = (typeof README_SVGS)[number];
 
 /**
  * The showcase plans whose README picture is the DRAWING ONLY (card SR4c.6): the same compile with
- * `drawingOnly: true` (SR-D6), so the README cell shows the plan without the A3 sheet's title block,
- * room table and legend, which at README width left the plan too small to read. Each is written to
+ * `drawingOnly: true` (SR-D6), so the README cell shows only the plan: its sheet's title block, room
+ * schedule and paper margins are left out (four sheets are A3, `row-houses`' is A2). Each is written to
  * {@link drawingSvgPath}, beside its plan's `<name>.svg`; that sheet SVG stays exactly what
  * `arch compile` writes and stays in {@link README_SVGS}. The README embeds the `.drawing.svg`, and
  * `test/example-svgs-drift.test.ts` holds this list to those references in both directions.
