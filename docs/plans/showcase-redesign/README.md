@@ -431,4 +431,5 @@ B 波每做完一张卡，就把展示集里受影响的方案改回正常写法
 - SR7.1h 已做（#1239）：两条超页警告的提示文字改短改真，不再列会过时的元素清单，不再说"先让出页边距"；图与 lint 全语料不动，只有 3 个方案的诊断文字动。SR7.1c 已做（#1240）：见 §4a。
 - SR7.1a 已做（#1242，合并 `09d7517e`）：13 个展示方案全部改回 `dims auto`（9 个 `all`；cafe-bakery、courtyard-home、garden-cottage 用 `rooms`，city-apartment 用 `walls`，这 4 个保留手写总尺寸或门窗洞链，因为 `all` 的链会穿过露台座位或阳台）；为让链干净挪了部分家具、树与剖切线；24 个展示文件 `validate --strict` 全干净，`docs-site/examples.md` 的例外句已删。所有者 2026-12-07 看过前后图后定：studio-office 纸张 A3 → A2；library-pavilion 每张阅读桌 3 把椅子（R4500 引线仍擦过三处角，SR7.1r）。草稿 #1220 已关闭。
 - SR7.76a 已做（#1247，合并 `e70fc84e`）：岛台画出的灶板就是 lint 读的灶板（共用一个矩形，含镜像与转向）；`W_HOB_UNDER_WINDOW`、`W_HOB_FRIDGE_GAP`、`hobs[]` 事实与 `clearancesClear` 量灶板；靠落地窗的岛台仍按整个外轮廓报 `W_FURNITURE_OVER_WINDOW`（第 1 轮评审抓到一版会丢这条警告，已改回）。语料 SVG、`describe()`、`lint()` 0 变化，3 个方案的 `hobs[]` 多一行长岛台。卡里的 `furnish` 次序一项不做：补齐表从不含 `island`，补齐只填空房间，改了是死代码；`isLowUnit` 不动。`W_HOB_NO_LANDING` 不在 main 上，未碰。
-- 下一步：P3。动绘图或语料 lint 的卡彼此串行。可并行的 P3：SR7.71c（重取 K1、K3，等串行卡空档）、SR7.74c–SR7.74h、SR6.1i、SR4b.7–SR4b.10、SR7.1g、SR7.78。ArchCanvas 升级继续暂缓。
+- 2026-12-07 阶段收尾：本阶段的 D 波主线（SR7.1a–e、SR7.1h、SR7.74b、SR7.76a）全部合并；所有者同意下一次发版（handoff §3.7），在新会话里做。
+- 下一步：发版（handoff §3.7），然后 P3。动绘图或语料 lint 的卡彼此串行。可并行的 P3：SR7.71c（重取 K1、K3，等串行卡空档）、SR7.74c–SR7.74h、SR6.1i、SR4b.7–SR4b.10、SR7.1g、SR7.78。ArchCanvas 升级继续暂缓。

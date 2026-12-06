@@ -95,10 +95,10 @@ README 的 5 张展示图换成只画图本身的版本，`llms.txt` 第 45 行�
 
 接下来（动绘图或语料 lint 的卡彼此串行）：
 
-**2026-12-07 的状态（先读这段）：** 展示集改回 `dims auto` 拆成 SR7.1a–SR7.1g（README §4a）。试改草稿 #1220 只改成 3 个方案，搁置作参照；所有者看过前后图，选"先修编译器，再一次改回全部"。已合并：上限重取 #1232（裁定 SR-D11：嵌入路径 324,000 B、首次使用路径 446,000 B）、SR7.1b 并 SR7.1e #1224（`9cd8ca0d`，两轮评审；余项 SR7.1h–SR7.1j）。SR7.74b 已做（#1235；编译器路径上限按裁定 SR-D12 重取到 339,000 B，#1234；余项 SR7.74i–SR7.74k）。SR7.1h 已做（#1239，超页警告文字）；SR7.1c 已做（#1240：房间里的零散数字是墙厚标注，打通的墙不再标、`walls` 下链已读出的厚度不再另标；`walls` 不带总尺寸是规定行为，总尺寸由 SR7.1a 用 `dims auto all` 或手写总尺寸给）。SR7.1a 已做（#1242）：13 个展示方案全部改回 `dims auto`；所有者看过前后图，定了 SR-D13（studio-office 用 A2；library-pavilion 每桌 3 把椅子）；草稿 #1220 已关闭。SR7.76a 已做（#1247）。次序：P3 卡。README 链接由 `npm run gen:doors` 生成（SR7.1d），改展示方案不再要特殊会话。SR4c.6 已做（#1230）：所有者开的特殊会话写成，修正轮由普通执行者做；余项 SR4c.10（README 图仍小）、SR4c.11、SR4c.12。
+**2026-12-07 的状态（先读这段）：** 展示集改回 `dims auto` 拆成 SR7.1a–SR7.1g（README §4a）。试改草稿 #1220 只改成 3 个方案，搁置作参照；所有者看过前后图，选"先修编译器，再一次改回全部"。已合并：上限重取 #1232（裁定 SR-D11：嵌入路径 324,000 B、首次使用路径 446,000 B）、SR7.1b 并 SR7.1e #1224（`9cd8ca0d`，两轮评审；余项 SR7.1h–SR7.1j）。SR7.74b 已做（#1235；编译器路径上限按裁定 SR-D12 重取到 339,000 B，#1234；余项 SR7.74i–SR7.74k）。SR7.1h 已做（#1239，超页警告文字）；SR7.1c 已做（#1240：房间里的零散数字是墙厚标注，打通的墙不再标、`walls` 下链已读出的厚度不再另标；`walls` 不带总尺寸是规定行为，总尺寸由 SR7.1a 用 `dims auto all` 或手写总尺寸给）。SR7.1a 已做（#1242）：13 个展示方案全部改回 `dims auto`；所有者看过前后图，定了 SR-D13（studio-office 用 A2；library-pavilion 每桌 3 把椅子）；草稿 #1220 已关闭。SR7.76a 已做（#1247）。所有者同意下一次发版（§3.7）。次序：发版 → P3 卡。README 链接由 `npm run gen:doors` 生成（SR7.1d），改展示方案不再要特殊会话。SR4c.6 已做（#1230）：所有者开的特殊会话写成，修正轮由普通执行者做；余项 SR4c.10（README 图仍小）、SR4c.11、SR4c.12。
 
-1. **展示集改回 `dims auto`**（§4b 的 B 行；即 SR7.1a，见上段）：`examples/showcase/*.arch` 现在都手写尺寸，前置的 SR7.71、SR7.74、SR7.71a、SR7.74a 都已合并。改回后每个方案仍要 `arch validate --strict --json` 无诊断（§4 第 1 条）。SR7.71 执行者量过：`dims auto all` 下 riverside-house 报 3 处剖切符号压数字（把 B 剖切加长到 (-2500,2400)->(16500,2400) 就不报），library-pavilion 报 2 处；带阳台的方案可能报 SR7.74b 那种标签压链线。这是绘图改动：全语料对比、换回、逐行写理由重取钉子、协调者看前后图；`docs/overview.md` 等处的 playground `#z=` 链接要用 `node scripts/gen-permalink.mjs <file>` 重新生成（`check:quick` 不跑 `test/readme-permalink.test.ts`，SR7.74a 第一轮因此 CI 红）。
-2. **SR7.74b**（阳台标签压尺寸链线，新报的 20 条里 11 条是阳台）：下次发版前做。
+1. ~~展示集改回 `dims auto`~~ 已做（SR7.1a，#1242）。原记录：（§4b 的 B 行）`examples/showcase/*.arch` 现在都手写尺寸，前置的 SR7.71、SR7.74、SR7.71a、SR7.74a 都已合并。改回后每个方案仍要 `arch validate --strict --json` 无诊断（§4 第 1 条）。SR7.71 执行者量过：`dims auto all` 下 riverside-house 报 3 处剖切符号压数字（把 B 剖切加长到 (-2500,2400)->(16500,2400) 就不报），library-pavilion 报 2 处；带阳台的方案可能报 SR7.74b 那种标签压链线。这是绘图改动：全语料对比、换回、逐行写理由重取钉子、协调者看前后图；`docs/overview.md` 等处的 playground `#z=` 链接要用 `node scripts/gen-permalink.mjs <file>` 重新生成（`check:quick` 不跑 `test/readme-permalink.test.ts`，SR7.74a 第一轮因此 CI 红）。
+2. ~~SR7.74b~~ 已做（#1235），赶上了下次发版。
 3. ~~SR7.76a~~ 已做（#1247）。
 
 同时可以并行做不碰同一批文件的 P3 小卡包，例如 SR7.71c（室外面积数字的补救文字，要重取 K1、K3，等串行的 lint 卡空档）、SR7.74c–SR7.74h、SR6.1i、SR4b.7–SR4b.10、SR7.1g、SR7.78（本地闸门钩子看不见包在脚本里的 vitest）、SR6.18–SR6.21（"3D view" 与 ArchCanvas 文案及守卫；README 是生成文件，要特殊会话；SR6.19 动 archlang-3d，等下次发版）。§4a 的卡号有空缺（没有 SR7.13、SR7.26、SR7.31、SR7.50–SR7.52），不是漏卡。
@@ -109,7 +109,9 @@ README 的 5 张展示图换成只画图本身的版本，`llms.txt` 第 45 行�
 
 ### 3.7 发版
 
-**1.71.1 已发（见 §1）。再下一次发版仍要所有者点头；ArchCanvas 升级继续暂缓，不要碰。** 以下是 1.71.1 发版前的记录。所有者 2026-12-06 同意发下一个版本（只管这一次）。 1.71.0 之后已合并的用户可见改动：SR6.3 的缩略图、SR6.10 的 `spec.llm.md`/`llms-full.txt`、SR6.11 的错误目录文字（`arch explain` 输出）、SR4b.1 与 SR4b.2 的 `finish` 行为、新展示方案 ferry-terminal、ADR 文字。1.71.0 之后合并的改动要等所有者对下一次发版的决定（`docs/agents/iron-laws.md` § Owner policies）。按 `.claude/commands/release-check.md` 全程走；第 6 项的构建必须在主检出里跑。OpenAI 插件目录的页面在 1.71.0 时三次把浏览器标签卡死，草稿上传后若再卡，交给所有者手动提交与发布。
+**2026-12-07：所有者同意 1.71.1 之后的下一次发版（只管这一次），原话"如果你认为有必要发版，那么我同意发版，留到新窗口claude code当中进行"。协调者判断有必要：1.71.1 之后 main 上有用户可见的改动——SR7.74b（计划要求赶下次发版）、超出图幅提示文字（SR7.1h）、`dims auto` 尺寸带与图幅判定（SR7.1b、SR7.1e、SR7.1c）、岛台灶板进厨房 lint（SR7.76a）、13 个展示方案改回 `dims auto`（SR7.1a）。在新会话里按 `.claude/commands/release-check.md` 发；版本号按 CHANGELOG 的改动性质定。ArchCanvas 升级继续暂缓：不要开始、不要计划、不要提议。发完后这次同意即用完。**
+
+1.71.1 已发（见 §1）。 以下是 1.71.1 发版前的记录。所有者 2026-12-06 同意发下一个版本（只管这一次）。 1.71.0 之后已合并的用户可见改动：SR6.3 的缩略图、SR6.10 的 `spec.llm.md`/`llms-full.txt`、SR6.11 的错误目录文字（`arch explain` 输出）、SR4b.1 与 SR4b.2 的 `finish` 行为、新展示方案 ferry-terminal、ADR 文字。1.71.0 之后合并的改动要等所有者对下一次发版的决定（`docs/agents/iron-laws.md` § Owner policies）。按 `.claude/commands/release-check.md` 全程走；第 6 项的构建必须在主检出里跑。OpenAI 插件目录的页面在 1.71.0 时三次把浏览器标签卡死，草稿上传后若再卡，交给所有者手动提交与发布。
 
 ## 4. 做法（这个计划里验证过的）
 
