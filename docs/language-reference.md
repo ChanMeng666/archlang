@@ -2475,14 +2475,16 @@ outside the building, read across the wall from outside; where that facade carri
 a chain, the band outside is the chain's, and the number goes on the side with
 floor. Under `walls`, a thickness that a walls chain already reads, because one of
 its spans runs face to face across a wall of that thickness, gets no call-out: it
-would only repeat the chain's number on a room floor. A thickness no chain reads,
-such as that of a partition meeting no facade, keeps its call-out. `all` draws no
-walls chain, so every thickness keeps its call-out there.
+would only repeat the chain's number on a room floor. The rule is per thickness:
+a thickness that no drawn walls chain reads keeps its call-out, on the longest
+straight wall of that thickness, wherever that wall stands. `all` draws no walls
+chain, so every thickness keeps its call-out there.
 
 A boundary that `open between` opens over its whole clear span is a wall only in
-the data: the drawing shows none there, so it is on no walls chain and never
-carries a thickness call-out. One opened by a `width` keeps wall on the run, and
-is dimensioned like any other.
+the data: the drawing shows none there, so it gets no tick on a walls chain and
+never carries a thickness call-out. The `rooms` and `all` chains measure the rooms,
+so they still tick the line between the two. One opened by a `width` keeps wall on
+the run, and is dimensioned like any other.
 
 A facade is read from its **outline**, not from one wall line. On a stepped facade,
 openings on every leg that is outermost at the opening's position join the same

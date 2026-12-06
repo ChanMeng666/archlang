@@ -164,6 +164,31 @@ describe("`dims auto walls`: a walls chain on each facade", () => {
     expect([hundred.from.y, hundred.to.y].sort((a, b) => a - b)).toEqual([3150, 3250]);
   });
 
+  it("a figure pushed off its wall is never offered a boundary `open between` removes whole as the next run", () => {
+    // The store's pinned name covers its one 100 wall (a|c), so the 100 figure is re-stationed
+    // (card AL5) and finds no place. The only other 100 run is the living/dining boundary, which the
+    // clause voids whole: it is no run of the drawing, so a|c is the only straight 100 wall, and the
+    // warning says so. Offered as the next-longest run, the voided boundary would turn that into
+    // "nor the next longest" (its own opening covers its whole span, so no figure would stand on it).
+    const src = `plan "N" {
+  units mm
+  paper A3 landscape
+  scale 1:100
+  dims auto all
+  room id=a at (0,0) size 4000x3000 label "Living"
+  room id=b at (0,3000) size 4000x3000 label "Dining"
+  room id=c at (4000,0) size 1200x600 label "Store cupboard" at (4300,300)
+  walls from rooms exterior 300 partition 100 {
+    open between a and b
+  }
+}`;
+    const unplaced = lint(src).filter((d) => d.code === "W_DIM_THICKNESS_UNPLACED");
+    expect(unplaced).toHaveLength(1);
+    expect(unplaced[0]!.message).toContain(
+      `the partition between "Living" and "Store cupboard", the only straight wall of that thickness, has no other place`,
+    );
+  });
+
   it("is drawing only: describe() and lint() read the plan the same with or without it", () => {
     const without = BAR.replace("  dims auto walls\n", "");
     expect(JSON.stringify(describePlan(BAR))).toBe(JSON.stringify(describePlan(without)));
