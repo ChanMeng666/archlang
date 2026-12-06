@@ -13,8 +13,9 @@
  *
  * WHY THE LIST IS CURATED. {@link README_SVGS} is not "every example" — committing an SVG
  * per `.arch` would add ~27 large blobs to every diff for no reader. It is exactly the set
- * the README links as an `<img src="./examples/<name>.svg">`, so the gate reads both ways:
- * a name here with no `<img>` is dead weight, and an `<img>` with no name here is
+ * the README or `docs/overview.md` links as an `<img src="./examples/<name>.svg">` (or, for a
+ * showcase plan, as its drawing-only `<name>.drawing.svg`, {@link DRAWING_SVGS}), so the gate
+ * reads both ways: a name here with no `<img>` is dead weight, and an `<img>` with no name here is
  * ungenerated (and would rot again). The drift test asserts both directions, so adding a
  * drawing to the README means adding it here — there is no path back to a hand-committed
  * SVG.
@@ -38,7 +39,8 @@ const HERE = fileURLToPath(new URL(".", import.meta.url));
 const ROOT = resolve(HERE, "..");
 
 /**
- * The examples whose rendered SVG is committed, because the README embeds it.
+ * The examples whose rendered SVG is committed, because the README or the overview embeds it, or
+ * (a showcase plan) embeds its drawing-only picture ({@link DRAWING_SVGS}).
  *
  * Curated on purpose — see the header. Keep it in step with the README's `<img>` tags;
  * `test/example-svgs-drift.test.ts` fails in BOTH directions if they diverge.
@@ -64,8 +66,9 @@ export const README_SVGS = [
   "museum",
   "materials",
   "furnished-flat",
-  // The showcase set (examples/showcase/, ruling SR-D2), which the README shows since card SR4;
-  // each one's SVG is committed beside its source, in examples/showcase/.
+  // The showcase set (examples/showcase/, ruling SR-D2): each one's sheet SVG, what `arch compile`
+  // writes, is committed beside its source and ships in the npm package's examples/. The README
+  // embeds each one's drawing-only picture instead ({@link DRAWING_SVGS}, card SR4c.6).
   "riverside-house",
   "city-apartment",
   "courtyard-home",
@@ -74,6 +77,22 @@ export const README_SVGS = [
 ] as const;
 
 export type ReadmeSvgName = (typeof README_SVGS)[number];
+
+/**
+ * The showcase plans whose README picture is the DRAWING ONLY (card SR4c.6): the same compile with
+ * `drawingOnly: true` (SR-D6), so the README cell shows only the plan: its sheet's title block, room
+ * schedule and paper margins are left out (four sheets are A3, `row-houses`' is A2). Each is written to
+ * {@link drawingSvgPath}, beside its plan's `<name>.svg`; that sheet SVG stays exactly what
+ * `arch compile` writes and stays in {@link README_SVGS}. The README embeds the `.drawing.svg`, and
+ * `test/example-svgs-drift.test.ts` holds this list to those references in both directions.
+ */
+export const DRAWING_SVGS = [
+  "riverside-house",
+  "city-apartment",
+  "courtyard-home",
+  "garden-cottage",
+  "row-houses",
+] as const satisfies readonly ReadmeSvgName[];
 
 /**
  * The committed AXONOMETRIC renders `docs/axonometric.md` embeds (v1.35).
@@ -106,6 +125,11 @@ export function svgPath(name: string): string {
   return `${exampleDir(name)}/${name}.svg`;
 }
 
+/** Repo-relative path of the generated drawing-only SVG ({@link DRAWING_SVGS}) for an example name, beside its source. */
+export function drawingSvgPath(name: string): string {
+  return `${exampleDir(name)}/${name}.drawing.svg`;
+}
+
 /** Repo-relative path of the `.arch` source for an example name. */
 export function archPath(name: string): string {
   return `${exampleDir(name)}/${name}.arch`;
@@ -117,13 +141,18 @@ export function archPath(name: string): string {
  * No World is passed — every listed example is import-free by construction, so this
  * cannot reach the filesystem. For a multi-storey plan `compile()` already returns the
  * GROUND floor in `.svg` (the storeys are in `pages[]`), which is the page the README
- * shows; a caller wanting another storey should read `pages[]` itself.
+ * shows; a caller wanting another storey should read `pages[]` itself. `drawingOnly` renders the
+ * drawing without its sheet ({@link DRAWING_SVGS}); unset, the bytes are `arch compile`'s.
  *
  * @throws if the plan raises any error diagnostic — a broken example must never be
  * silently committed as a red error card.
  */
-export function renderExampleSvg(name: string, source: string, view?: ViewName): string {
-  const result = compile(source, { noCache: true, ...(view ? { view } : {}) });
+export function renderExampleSvg(name: string, source: string, view?: ViewName, drawingOnly = false): string {
+  const result = compile(source, {
+    noCache: true,
+    ...(view ? { view } : {}),
+    ...(drawingOnly ? { drawingOnly } : {}),
+  });
   if (result.errors.length > 0) {
     // `errors` is the message/line/col projection; the catalogued `E_*` code lives on the
     // parallel `diagnostics` entries, so report from those and fall back to `errors`.
@@ -143,16 +172,22 @@ export function readExampleSource(name: string): string {
   return readFileSync(resolve(ROOT, archPath(name)), "utf8").replace(/\r\n/g, "\n");
 }
 
-/** Write every curated SVG — the README plans, then the docs page's two views (CLI entry). */
+/** Write every curated SVG — the README plans, their drawing-only pictures, then the docs page's two views (CLI entry). */
 function main(): void {
   for (const name of README_SVGS) {
     writeFileSync(resolve(ROOT, svgPath(name)), renderExampleSvg(name, readExampleSource(name)));
+  }
+  for (const name of DRAWING_SVGS) {
+    writeFileSync(
+      resolve(ROOT, drawingSvgPath(name)),
+      renderExampleSvg(name, readExampleSource(name), undefined, true),
+    );
   }
   for (const v of VIEW_SVGS) {
     writeFileSync(resolve(ROOT, v.dest), renderExampleSvg(v.name, readExampleSource(v.name), v.view));
   }
   process.stdout.write(
-    `✓ generated ${README_SVGS.length} example SVGs in examples/ + ${VIEW_SVGS.length} axonometric renders\n`,
+    `✓ generated ${README_SVGS.length} example SVGs in examples/ + ${DRAWING_SVGS.length} drawing-only + ${VIEW_SVGS.length} axonometric renders\n`,
   );
 }
 
