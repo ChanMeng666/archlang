@@ -461,9 +461,31 @@ function outlineLineAt(profile: FacadeProfile, out: 1 | -1, v: number): number |
  * undimensioned.
  */
 export function wallChainTicks(walls: readonly RWall[], g: SideGeom): number[] | null {
-  const horiz = g.axis === "h";
+  const met = wallsMeetingFacade(walls, g);
+  if (met.length === 0) return null;
   const ticks = [g.lo, g.hi];
-  let met = false;
+  for (const { v, thickness } of met) {
+    const h = thickness / 2;
+    ticks.push(v - h, v + h);
+  }
+  return cleanTicks(ticks, g.lo, g.hi);
+}
+
+/** A straight wall segment that meets a facade from inside ({@link wallsMeetingFacade}). */
+export interface FacadeWall {
+  /** Its centreline's coordinate along the facade. */
+  v: number;
+  /** Its thickness. */
+  thickness: number;
+}
+
+/**
+ * The straight wall segments that meet facade `g` from inside, in wall and segment order: the
+ * walls whose two faces {@link wallChainTicks} ticks (see there for when a wall meets a facade).
+ */
+export function wallsMeetingFacade(walls: readonly RWall[], g: SideGeom): FacadeWall[] {
+  const horiz = g.axis === "h";
+  const out: FacadeWall[] = [];
   for (const w of walls) {
     for (const s of segmentsOfWall(w)) {
       if (s.arc) continue;
@@ -478,12 +500,10 @@ export function wallChainTicks(walls: readonly RWall[], g: SideGeom): number[] |
       // The wall's end on the facade's side: the outermost of its two.
       const end = g.out * c0 > g.out * c1 ? c0 : c1;
       if (Math.abs(end - line) > Math.abs(face - line) + TICK_TOL) continue;
-      const h = s.thickness / 2;
-      ticks.push(v - h, v + h);
-      met = true;
+      out.push({ v, thickness: s.thickness });
     }
   }
-  return met ? cleanTicks(ticks, g.lo, g.hi) : null;
+  return out;
 }
 
 /**

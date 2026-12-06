@@ -46,6 +46,7 @@ import {
   openingsBySide,
   sideGeoms,
   wallChainTicks,
+  wallsMeetingFacade,
 } from "./facade.js";
 import {
   anchorChromeToSheet,
@@ -137,6 +138,9 @@ export function themeBaseLookup(name: string | undefined, runtime: Runtime): Par
   return reg ? reg.theme : (THEMES[name] ?? {});
 }
 
+/** No thickness a chain states: what every mode but `walls` passes {@link synthWallDims}. */
+const NO_THICKNESSES: ReadonlySet<number> = new Set();
+
 /**
  * Synthesize the dimension lines for `dims auto …` — the GB/T 50104 exterior
  * dimensioning convention: parallel CHAINS on the facades, all outside the
@@ -153,13 +157,16 @@ export function themeBaseLookup(name: string | undefined, runtime: Runtime): Par
 function synthDims(ir: ResolvedPlan, sizes: RenderSizes, registry: Registry = BUILTIN_RUNTIME.registry): LaidDims {
   const dims: RDim[] = [];
   let chained: ReadonlySet<Side>;
-  if (ir.autoDims === "walls") chained = synthWallChains(ir, sizes, dims);
+  // The thicknesses a walls chain already states: `walls` letters no figure for them.
+  let stated: ReadonlySet<number> = NO_THICKNESSES;
+  if (ir.autoDims === "walls") ({ sides: chained, stated } = synthWallChains(ir, sizes, dims));
   else {
     chained = synthGbChains(ir, sizes, dims);
     synthCurveDims(ir, dims);
   }
   const thickness: ThicknessFigure[] = [];
-  if (ir.autoDims === "walls" || ir.autoDims === "all") synthWallDims(ir, sizes, dims, registry, thickness, chained);
+  if (ir.autoDims === "walls" || ir.autoDims === "all")
+    synthWallDims(ir, sizes, dims, registry, thickness, chained, stated);
   return { dims, thickness };
 }
 
@@ -489,15 +496,26 @@ function dimensionedWalls(ir: ResolvedPlan): ResolvedPlan["walls"] {
  * wall's thickness and the clear run between two
  * walls along that face of the building. Like every chain it measures and stands off the
  * building alone (card SR7.1). A facade no wall meets carries none. The thickness figures
- * {@link synthWallDims} letters follow, as before, one per distinct thickness; a facade that
- * carries a chain keeps them off its band, so they stand on the floor side there.
+ * {@link synthWallDims} letters follow, one per distinct thickness that no chain drawn here
+ * already states (`stated`); a facade that carries a chain keeps them off its band, so they
+ * stand on the floor side there.
  *
- * Returns the facades a chain was drawn on.
+ * A chain STATES a thickness when one of its spans runs face to face across a wall of that
+ * thickness: both of the wall's faces are ticks of the chain as drawn, one after the other, at
+ * exactly the coordinates {@link wallChainTicks} pushed (a face {@link cleanTicks} merged into a
+ * neighbouring tick states nothing). That figure would only repeat the chain's own number.
+ *
+ * Returns the facades a chain was drawn on, and the thicknesses the drawn chains state.
  */
-function synthWallChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<Side> {
+function synthWallChains(
+  ir: ResolvedPlan,
+  sizes: RenderSizes,
+  dims: RDim[],
+): { sides: Set<Side>; stated: Set<number> } {
   const sides = new Set<Side>();
+  const stated = new Set<number>();
   const ext = measureExtent(ir);
-  if (!ext) return sides;
+  if (!ext) return { sides, stated };
   const geoms = sideGeoms(ir, ext);
   const walls = dimensionedWalls(ir);
   for (const side of SIDES) {
@@ -506,9 +524,15 @@ function synthWallChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Se
     if (!ticks) continue;
     const before = dims.length;
     emitChain(g, ticks, chainOffset(sizes, 0), sizes.dimFont, dims);
-    if (dims.length > before) sides.add(side);
+    if (dims.length === before) continue;
+    sides.add(side);
+    for (const { v, thickness } of wallsMeetingFacade(walls, g)) {
+      const h = thickness / 2;
+      const i = ticks.indexOf(v - h);
+      if (i >= 0 && ticks[i + 1] === v + h) stated.add(thickness);
+    }
   }
-  return sides;
+  return { sides, stated };
 }
 
 /**
@@ -809,7 +833,9 @@ function widestFreeRun(lo: number, hi: number, blocked: readonly { lo: number; h
 }
 
 /** One thickness call-out per distinct wall thickness (deduped so eight identical
- *  partitions show "100" once, not eight times). For each thickness, the longest
+ *  partitions show "100" once, not eight times), except a thickness in `stated`: under
+ *  `dims auto walls`, one a drawn walls chain already reads ({@link synthWallChains}), whose
+ *  figure would only repeat it on a room floor. For each thickness, the longest
  *  axis-aligned segment carrying it, on a wall the drawing shows ({@link dimensionedWalls}),
  *  is the representative — most room for a clean
  *  annotation, chosen deterministically (max length, then source order). The dim
@@ -833,6 +859,7 @@ function synthWallDims(
   registry: Registry,
   thickness: ThicknessFigure[],
   chained: ReadonlySet<Side>,
+  stated: ReadonlySet<number>,
 ): void {
   const repByThickness = new Map<number, ThicknessRun>();
   for (const w of dimensionedWalls(ir)) {
@@ -859,6 +886,8 @@ function synthWallDims(
   const openings = repByThickness.size > 0 ? facadeOpenings(ir) : [];
   const { mm } = sheetText(ir.sheetText?.entries);
   for (const t of [...repByThickness.keys()].sort((a, c) => a - c)) {
+    // `dims auto walls`: a thickness a drawn walls chain already reads gets no figure of its own.
+    if (stated.has(t)) continue;
     const rep = repByThickness.get(t)!;
     // How far off the centreline the number reaches, and how tall it is — the same two
     // numbers `outsideStations` places it with, so the clear run asked for is the clear

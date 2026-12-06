@@ -13,8 +13,9 @@ import type { Scene } from "../src/scene.js";
  * nothing else, so a whole house came out with two short numbers on it. It now draws one walls
  * chain on each of the four facades, in the innermost slot: the outer corners and both faces of
  * every wall meeting that facade, so it reads each wall's thickness and the clear run between two
- * walls. The thickness figures are still lettered, and since every facade with walls now carries a
- * chain, they stand on the floor side (card SR7.38).
+ * walls. A thickness figure is lettered only for a thickness no drawn chain states (the chains
+ * already read the others), and since every facade with walls now carries a chain, it stands on
+ * the floor side (card SR7.38).
  */
 
 const scene = (src: string): Scene => {
@@ -105,20 +106,30 @@ describe("`dims auto walls`: a walls chain on each facade", () => {
     expect(c.right).toEqual(["200", "1350", "100", "1350", "200", "2800", "200"]);
   });
 
-  it("still letters each thickness once, on the floor side, since every facade carries a chain", () => {
-    const src = BAR;
-    const s = scene(src);
-    const ir = resolve(parse(src).plan!).ir;
-    const figures = autoDimensions(ir, s.sizes, BUILTIN_RUNTIME.registry).filter((dm) => dm.offset === 0);
-    expect(figures.map((dm) => dm.text).sort()).toEqual(["100", "300"]);
-    const texts = s.nodes.flatMap((n) => (n.layer === "dims" && n.prim.t === "text" ? [n.prim] : []));
-    for (const f of figures) {
-      // Every drawn "300"/"100" outside the building is a chain's; the figure's own number stands inside.
-      const inside = texts.filter(
-        (t) => t.value === f.text && t.at.x > 0 && t.at.x < 9000 && t.at.y > 0 && t.at.y < 6000,
-      );
-      expect(inside, f.text).toHaveLength(1);
-    }
+  it("letters no thickness figure a chain already states; one no chain states stands on the floor side", () => {
+    const figuresOf = (src: string) => {
+      const ir = resolve(parse(src).plan!).ir;
+      return autoDimensions(ir, scene(src).sizes, BUILTIN_RUNTIME.registry).filter((dm) => dm.offset === 0);
+    };
+    const inside = (src: string, value: string) =>
+      scene(src)
+        .nodes.flatMap((n) => (n.layer === "dims" && n.prim.t === "text" ? [n.prim] : []))
+        .filter((t) => t.value === value && t.at.x > 0 && t.at.x < 9000 && t.at.y > 0 && t.at.y < 6000);
+    // The chains read 300 at every corner and 100 across p1 and p2: no figure repeats either.
+    expect(figuresOf(BAR)).toEqual([]);
+    expect(inside(BAR, "300")).toEqual([]);
+    expect(inside(BAR, "100")).toEqual([]);
+    // A 150 wall standing free inside room B meets no facade, so no chain states it: it keeps its
+    // figure, and since every facade carries a chain, the number stands inside, on the floor.
+    const free = BAR.replace("  room id=a", "  wall id=p3 partition thickness 150 { (6000,500) (6000,2500) }\n  room id=a");
+    expect(figuresOf(free).map((dm) => dm.text)).toEqual(["150"]);
+    expect(inside(free, "150")).toHaveLength(1);
+    // `dims auto all` draws no walls chain, so every thickness keeps its figure there.
+    expect(
+      figuresOf(BAR.replace("dims auto walls", "dims auto all"))
+        .map((dm) => dm.text)
+        .sort(),
+    ).toEqual(["100", "300"]);
   });
 
   it("draws no chain where no wall meets a facade (rooms with no walls)", () => {
