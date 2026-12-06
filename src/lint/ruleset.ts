@@ -10,6 +10,7 @@ import type { UseKind } from "../ast.js";
 import { DEFAULT_TOL } from "../analyze.js";
 import { type Diagnostic, diag } from "../diagnostics.js";
 import { FIXTURE_WALL_TOL_MM } from "../fixture-orientation.js";
+import { HOB_LANDING_MM } from "../fixtures-catalog.js";
 import { fmt3, MODEL_RANGE_MM } from "../num-format.js";
 import { JUNCTION_NIB_DEFAULTS } from "../opening-junctions.js";
 
@@ -399,7 +400,8 @@ export interface LintRuleset {
    * surface and 15" on the other side" (read in the NKBA guidelines PDF and its consumer
    * checklist [V]). A tall unit inside the lesser figure, 12 in (305 mm), fails it whichever side
    * it stands on. The figure is the cited one: a lint threshold is a length in mm, and no grid
-   * module enters it.
+   * module enters it. It is `HOB_LANDING_MM` (`src/fixtures-catalog.ts`), the landing the `island`
+   * symbol leaves between its hob and its end.
    */
   hobLandingMm: number | null;
   /**
@@ -540,7 +542,7 @@ export const DEFAULT_RULESET: LintRuleset = {
   stairMinGoingMm: 220,
   stairMaxPitchRatio: null,
   stairDrawnMaxRiseMm: 220,
-  hobLandingMm: 305,
+  hobLandingMm: HOB_LANDING_MM,
   maxHingedLeafMm: 1219,
   garageDepthMm: 5000,
   exitApproachMm: 914,
