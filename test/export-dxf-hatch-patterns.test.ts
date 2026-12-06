@@ -6,7 +6,7 @@
  * (370), the pen the SVG strokes the pattern with, on paper. A solid fill carries none of these.
  */
 
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -34,6 +34,8 @@ import { sizesAtScale } from "../src/sheet.js";
 import type { World } from "../src/world.js";
 import { exampleNames } from "./helpers/corpus.js";
 import { dxfEntities } from "./helpers/dxf.js";
+import { SHOWCASE_PLANS } from "./helpers/showcase-plans.js";
+import { worldFor } from "./helpers/world.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "..");
@@ -205,33 +207,19 @@ const EVERY_PATTERN = `plan "Patterns" {
   legend
 }`;
 
-/** A World over `examples/` (and the showcase plans' own folder), so plans that `import` are covered. */
-const worldOver = (dir: string): World => ({
-  read: (p) => {
-    try {
-      return readFileSync(join(dir, p), "utf8");
-    } catch {
-      return null;
-    }
-  },
-  now: () => new Date(0),
-});
-
+/** Every shipped plan, each with a World over its own folder so the plans that `import` are covered. */
 const PLANS: Array<[string, string, World]> = [
-  ["every pattern", EVERY_PATTERN, worldOver(join(ROOT, "examples"))],
+  ["every pattern", EVERY_PATTERN, worldFor(join(ROOT, "examples"))],
   ...exampleNames().map((f): [string, string, World] => [
     f,
     readFileSync(join(ROOT, "examples", f), "utf8"),
-    worldOver(join(ROOT, "examples")),
+    worldFor(join(ROOT, "examples")),
   ]),
-  ...readdirSync(join(ROOT, "examples", "showcase"))
-    .filter((f) => f.endsWith(".arch"))
-    .sort()
-    .map((f): [string, string, World] => [
-      `showcase/${f}`,
-      readFileSync(join(ROOT, "examples", "showcase", f), "utf8"),
-      worldOver(join(ROOT, "examples", "showcase")),
-    ]),
+  ...SHOWCASE_PLANS.map((p): [string, string, World] => [
+    p,
+    readFileSync(join(ROOT, p), "utf8"),
+    worldFor(dirname(join(ROOT, p))),
+  ]),
 ];
 
 function scenesOf(src: string, world: World): AnyScene[] {
@@ -289,7 +277,7 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
   });
 
   it("the checker fails on a hatch with no lines, the wrong spacing, the wrong pen or pattern data on a solid", () => {
-    const scene = scenesOf(EVERY_PATTERN, worldOver(join(ROOT, "examples")))[0]!;
+    const scene = scenesOf(EVERY_PATTERN, worldFor(join(ROOT, "examples")))[0]!;
     const dxf = toDxf(scene);
     const fills = fillsOf(scene);
     expect(hatchProblems(dxf, fills)).toEqual([]);
