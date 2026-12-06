@@ -224,10 +224,12 @@ export function scaleInRange(ast: PlanNode, diagnostics: Diagnostic[]): string |
  *
  * It says nothing is clipped and the page grows past the paper where the drawing needs it, and
  * no more. The page keeps its margins: it is the paper or the laid-out content box, whichever
- * is larger (`scene-build.ts`), so it grows by the overrun where the fit reserves exactly what
- * the layout places, and by less, or not at all, where the fit reserves a band no chain is
- * drawn in (the known limits on {@link drawingOverflowDiagnostic}). How much it grows is
- * `SceneSheet.grown`'s question, which needs a laid-out Scene.
+ * is larger (`scene-build.ts`). It can grow by less than the overrun quoted, or not at all,
+ * where the fit reserves room the page does not draw: a `dims auto` band no chain runs along,
+ * or another storey's deeper margin tables (every storey reserves the deepest, `src/ir.ts`).
+ * It can also grow by more, since what is drawn beyond the building (ground below it, say)
+ * grows the page too. How much it grows is `SceneSheet.grown`'s question, which needs a
+ * laid-out Scene.
  */
 export function scaleOverflowDiagnostic(ast: PlanNode, sheet: ResolvedSheet, fit: SheetFitInput): Diagnostic {
   const { extent } = fit;
@@ -255,18 +257,19 @@ export function scaleOverflowDiagnostic(ast: PlanNode, sheet: ResolvedSheet, fit
  * (`drawingOverrun`, `src/sheet.ts`), because a plan draws more than the building's outer-face
  * extent contains (ground, fences, a lot line, eaves, hand-written dimensions), and none of it
  * can make the fit test say no. Only what is drawn beyond the outer faces can overrun: where it
- * reaches past a face it gives the `dims auto` band back and pushes the margin, the axis
- * bubbles and the title block out by its own reach (`examples/showcase/studio-office.arch`:
- * its hand dimensions push its axis bubbles 110 mm down). So the message names that, not a list
+ * reaches past a face it gives the `dims auto` band back and can push the margin, the axis
+ * bubbles and the title block out, by as much as it reaches past that band (with no `dims auto`
+ * on that side, by its whole reach; `examples/showcase/studio-office.arch`'s hand dimensions
+ * push its axis bubbles 110 mm down). So the message names that, not a list
  * of element kinds that goes stale. It quotes, on each axis, the drawn extent and drawing area
  * of the storey that overruns that axis the most (with one storey, its own), and the
  * OVERFLOW ITSELF, so a reader can tell a millimetre of eaves from a 40 m yard — the two want
  * different answers.
  *
  * **It does not promise the page grows by the overflow it quotes**: the fit reserves what the
- * page layout places around the drawing, but it reserves a `dims auto` band along a facade no
- * chain runs along, and every storey of a multi-storey plan reserves the deepest storey's
- * margin tables, so the page can grow by less, or not at all; it never grows by giving up a
+ * page layout places around the drawing, but also room the page does not draw: a `dims auto`
+ * band along a facade no chain runs along, and on every storey of a multi-storey plan the
+ * deepest storey's margin tables, so the page can grow by less, or not at all; it never grows by giving up a
  * margin (the page is the paper or the laid-out content box, margins included, whichever is
  * larger), which is why the message says only that the page grows where the drawing needs it.
  * `test/fixtures/storeys-eaves-overflow.arch`'s eaves overrun by 1050 mm down and its upper
