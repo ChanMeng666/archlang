@@ -23,7 +23,7 @@ import {
   isLowUnit,
   isShort,
   isWc,
-  lowUnitWindowCover,
+  lowUnitCover,
   measureWcSides,
   pieceHobCover,
   roomOf,
@@ -274,8 +274,7 @@ function wcHint(
  * window it covers, in source order; hint only, no fix (the author chooses which to move).
  *
  * A window that reaches the floor ({@link isFloorLength}: `sill 0`) has no sill to stand a low unit
- * under, so any piece standing against it is reported too ({@link isLowUnit}, {@link lowUnitWindowCover}:
- * not for a window an island's drawn hob stands under, which `W_HOB_UNDER_WINDOW` reports).
+ * under, so any piece standing against it is reported too ({@link isLowUnit}, {@link lowUnitCover}).
  * A window with no `sill` clause is not one: it takes the 900 mm default, so a plan that authors no
  * heights never reaches this arm.
  */
@@ -300,7 +299,7 @@ export const furnitureOverWindow: LintRule = {
       for (const band of bands) {
         const { w } = band;
         if (!tall && !isFloorLength(w)) continue;
-        const cover = tall ? windowCover(band, rectOf(f), tol) : lowUnitWindowCover(band, f, tol);
+        const cover = (tall ? windowCover : lowUnitCover)(band, rectOf(f), tol);
         if (cover === null) continue;
         const name = f.label ?? f.category;
         if (!tall) {
@@ -363,13 +362,16 @@ function lowUnitSlide(f: RFurniture, band: WindowBand, cover: WindowCover, ctx: 
 }
 
 /**
- * A cooking surface (`stove`, `hob`, `cooktop`) standing under a window (plan-soundness PS2.46): its footprint overlaps, with positive area, a window's span along its straight host within
+ * A cooking surface (`stove`, `hob`, `cooktop`) standing under a window (plan-soundness PS2.46):
+ * its footprint overlaps, with positive area, a window's span along its straight host within
  * {@link LintRuleset.fixtureWallTolMm} of the host's centreline, the band `W_FURNITURE_OVER_WINDOW`
  * reads ({@link windowBands}, {@link windowCover}), and stands against that host: its side nearest
  * the host lies on the wall's face ({@link hobWindowCover}, PS2.64), so a hob on a return wall,
  * clear of the window wall with a corner in the band, is beside the window and not under it. A
  * long `island` draws a hob plate into itself and is read as one: the span covered is the plate's,
- * where it is drawn, and the side against the host is the island's ({@link pieceHobCover}). Its own code, not that rule's second set: a
+ * where it is drawn, and the side against the host is the island's ({@link pieceHobCover}); against
+ * a floor-length window the island's outline is also `W_FURNITURE_OVER_WINDOW`'s low unit, a
+ * different span and defect. Its own code, not that rule's second set: a
  * hob is a low unit and blocks no light, and the defect is a different one. Source: the NKBA
  * Kitchen Planning Guidelines with Access Standards, guideline 20 (cooking surface safety): "Do
  * not locate the cooking surface under an operable window", and window treatments above it

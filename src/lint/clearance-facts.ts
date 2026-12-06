@@ -6,7 +6,7 @@
  * Every figure is read through the measure the rule itself calls, on a context built as `lint()`
  * builds it ({@link lintStoreys}, {@link buildLintContext}, the default ruleset): a WC's sides
  * ({@link measureWcSides}, `W_WC_SIDE_CLEARANCE`), a tall unit's, a low unit's and a hob's cover of
- * a window ({@link windowCover}, {@link lowUnitWindowCover}, {@link pieceHobCover},
+ * a window ({@link windowCover}, {@link lowUnitCover}, {@link pieceHobCover},
  * `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`),
  * a hob's nearest tall unit ({@link hobSideGap}, `W_HOB_FRIDGE_GAP`), a doorway's approach
  * ({@link blockedApproach}, {@link openingBlock}, `W_DOORWAY_BLOCKED`) and clear width (the access
@@ -31,7 +31,7 @@ import {
   isLowUnit,
   isServiceCounter,
   isWc,
-  lowUnitWindowCover,
+  lowUnitCover,
   measureWcSides,
   pieceHobCover,
   roomOf,
@@ -256,7 +256,7 @@ function lowUnitFacts(ctx: LintContext): LowUnitFact[] {
   return ctx.furniture.flatMap((f) => {
     if (!isLowUnit(f.category)) return [];
     const windows = bands.flatMap((b) => {
-      const c = lowUnitWindowCover(b, f, tol);
+      const c = lowUnitCover(b, rectOf(f), tol);
       return c === null ? [] : [coverFact(b.w, c)];
     });
     return windows.length === 0 ? [] : [{ id: f.id, category: f.category, ...roomKey(f, ctx), windows }];

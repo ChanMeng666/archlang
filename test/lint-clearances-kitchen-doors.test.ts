@@ -785,16 +785,43 @@ suite("an island's drawn hob plate is read as its cooking surface", () => {
     expect(of(turned, HF)).toHaveLength(1);
   });
 
-  it("the low-unit arm of W_FURNITURE_OVER_WINDOW leaves a floor-length window the plate is under to the hob rule", () => {
+  it("against a floor-length window both fire: the island's outline is a low unit, its plate is a hob", () => {
+    // The island's outline covers all 1200 mm of the glass, its plate 621 mm: two spans, two defects.
     const under = kitchen(`${ISLAND_AT_WINDOW} in r_k`, FLOOR);
-    expect(of(under, HU)).toHaveLength(1);
-    expect(of(under, "W_FURNITURE_OVER_WINDOW")).toEqual([]);
-    // Mirrored, the plate is clear of the glass, and the island against it is a low unit as before.
-    const clear = kitchen(`${ISLAND_AT_WINDOW} mirror in r_k`, FLOOR);
-    expect(of(clear, HU)).toEqual([]);
-    expect(of(clear, "W_FURNITURE_OVER_WINDOW").map((d) => d.message)).toEqual([
+    expect(of(under, HU).map((d) => d.message)).toEqual([
+      "The island's hob in Kitchen stands under 621 mm of a 1200 mm window: a cooking surface under a window puts its curtain or blind over the flames, and the reach to open it across the burners.",
+    ]);
+    const over = of(under, "W_FURNITURE_OVER_WINDOW");
+    expect(over.map((d) => d.message)).toEqual([
       "The island in Kitchen stands against 1200 mm of a 1200 mm floor-length window, so the glass is not clear to the floor there.",
     ]);
+    // The low unit's slide clears the outline (1200 mm), not just the plate (the hob rule's 895 mm).
+    expect(over[0]!.hints![0]).toContain("slide it 1200 mm along the wall past the window's end");
+    // Slid only the hob rule's 895 mm, the plate is clear and the outline still stands against 300 mm.
+    const slid = kitchen(ISLAND_AT_WINDOW.replace("(1400,100)", "(2295,100)") + " in r_k", FLOOR);
+    expect(of(slid, HU)).toEqual([]);
+    expect(of(slid, "W_FURNITURE_OVER_WINDOW").map((d) => d.message)).toEqual([
+      "The island in Kitchen stands against 300 mm of a 1200 mm floor-length window, so the glass is not clear to the floor there.",
+    ]);
+    // A 3600 mm island across a 3200 mm floor-length window: the outline covers it all, the plate 621 mm.
+    const wide = kitchen(
+      "furniture id=isl island at (1400,100) size 3600x900 in r_k",
+      "window id=w_k at (3200,0) width 3200 sill 0 wall shell",
+    );
+    expect(of(wide, "W_FURNITURE_OVER_WINDOW").map((d) => d.message)).toEqual([
+      "The island in Kitchen stands against 3200 mm of a 3200 mm floor-length window, so the glass is not clear to the floor there.",
+    ]);
+    expect(of(wide, HU).map((d) => d.message)).toEqual([
+      "The island's hob in Kitchen stands under 621 mm of a 3200 mm window: a cooking surface under a window puts its curtain or blind over the flames, and the reach to open it across the burners.",
+    ]);
+    // Mirrored, the plate is clear of the glass: the low unit alone.
+    const clear = kitchen(`${ISLAND_AT_WINDOW} mirror in r_k`, FLOOR);
+    expect(of(clear, HU)).toEqual([]);
+    expect(of(clear, "W_FURNITURE_OVER_WINDOW")).toHaveLength(1);
+    // A stove's hob is its footprint: under a floor-length window it is the hob rule's alone, as before.
+    const stove = kitchen("furniture id=st stove at (1700,100) size 600x600 in r_k", FLOOR);
+    expect(of(stove, HU)).toHaveLength(1);
+    expect(of(stove, "W_FURNITURE_OVER_WINDOW")).toEqual([]);
   });
 
   it("the hob facts list the island, every figure read on its plate", () => {

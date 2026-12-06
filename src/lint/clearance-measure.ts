@@ -400,11 +400,11 @@ export const isFloorLength = (w: RWindow): boolean => w.sill === 0;
  * A piece the floor-length arm of `W_FURNITURE_OVER_WINDOW` reads. The catalogue holds no heights
  * and this needs none: nothing stands lower than a sill at the floor, so every piece at the cut
  * plane counts whatever its height. Not a rug or an overhead piece ({@link cutPlaneLayer}), neither
- * of which stands in front of the glass; not a tall unit, read against every window. A window a
- * piece's hob stands under is `W_HOB_UNDER_WINDOW`'s, so not a cooking surface, whose hob is its
- * whole footprint and stands under every window it stands against; a piece with a hob drawn into
- * it (a long `island`) is one, read against each window its plate is not under
- * ({@link lowUnitWindowCover}).
+ * of which stands in front of the glass; not a tall unit, read against every window; not a cooking
+ * surface, whose hob is its whole footprint, so every window it stands against is one its hob stands
+ * under, which `W_HOB_UNDER_WINDOW` reports. A long `island`, which draws a hob plate into itself,
+ * is one: its outline against the glass is read here, whether or not its plate is under that window
+ * too (the hob rule then reports the plate as well; the two cover different spans).
  */
 export const isLowUnit = (category: string): boolean =>
   cutPlaneLayer(category) === "body" && !isTallUnit(category) && !isCookingSurface(category);
@@ -416,17 +416,6 @@ export const isLowUnit = (category: string): boolean =>
  * wall.
  */
 export const lowUnitCover = hobWindowCover;
-
-/**
- * Low unit `f`'s cover of a floor-length window ({@link lowUnitCover}), or `null` when the hob it
- * cooks on ({@link hobRect}) stands under that window: `W_HOB_UNDER_WINDOW` reports that piece
- * under that window, and one piece is not reported twice for it: an island against the glass is
- * read here unless its plate stands under that glass. (A stove never reaches this: {@link isLowUnit}.)
- */
-export function lowUnitWindowCover(band: WindowBand, f: HobSource, tol: number): WindowCover | null {
-  const cover = lowUnitCover(band, rectOf(f), tol);
-  return cover === null || pieceHobCover(band, f, tol) !== null ? null : cover;
-}
 
 /** How far footprint `r`'s side nearest the window's host stands from the host's centreline
  *  (0 when the footprint straddles it): the distance {@link hobWindowCover} judges. */
