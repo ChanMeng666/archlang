@@ -8,8 +8,12 @@
  * this: every plan picture opens the plan it shows.
  */
 
-/** A picture of a plan: `./examples/<name>.svg` or `./examples/showcase/<name>.svg` (the `./` optional). */
-const PLAN_SRC = /^(?:\.\/)?(examples\/(?:showcase\/)?([a-z0-9-]+))\.svg$/;
+/**
+ * A picture of a plan: `./examples/<name>.svg` or `./examples/showcase/<name>.svg` (the `./` optional),
+ * or the same with `.drawing.svg`, the plan's drawing without its sheet (card SR4c.6). Either way it
+ * pictures plan `<name>`, so it must open `<name>`.
+ */
+const PLAN_SRC = /^(?:\.\/)?(examples\/(?:showcase\/)?([a-z0-9-]+))(?:\.drawing)?\.svg$/;
 /** The only link a plan picture may sit in: the playground with the plan in its `#z=` hash. */
 export const PLAN_HREF = /^https:\/\/playground\.archlang\.uk\/#z=([A-Za-z0-9_-]+)$/;
 

@@ -9,7 +9,7 @@
 import { PLUGIN_MANIFEST, allPluginSkillFiles } from "./gen-plugin.js";
 import { allOutputs } from "./gen-agent-manifests.js";
 import { SURFACES as DOORS_SURFACES } from "./gen-doors.js";
-import { README_SVGS, VIEW_SVGS, svgPath } from "./gen-example-svgs.js";
+import { DRAWING_SVGS, README_SVGS, VIEW_SVGS, drawingSvgPath, svgPath } from "./gen-example-svgs.js";
 import { CATALOG_FIXES_PATH, INTENT_CATALOG_FIXES_PATH } from "./gen-error-codes.js";
 
 /** Where `npm run gen:generated-artifacts` writes this table for `.claude/hooks/local-gate.mjs`. */
@@ -54,7 +54,11 @@ export const GENERATORS: readonly {
   // papers document, so it was not dropped.
   // Imported, never retyped: the curated README drawing list lives in the generator, so a
   // name added there is drift-gated here with no second edit (and cannot be forgotten).
-  { script: "gen:example-svgs", artifacts: [...README_SVGS.map(svgPath), ...VIEW_SVGS.map((v) => v.dest)] },
+  // The drawing-only README pictures (card SR4c.6) are listed from the generator's own list too.
+  {
+    script: "gen:example-svgs",
+    artifacts: [...README_SVGS.map(svgPath), ...DRAWING_SVGS.map(drawingSvgPath), ...VIEW_SVGS.map((v) => v.dest)],
+  },
   // The skill copies (both plugin folders) are whole files; the manifest keeps its hand-written
   // fields and gets only `version` and the hosted MCP server rewritten (`pluginManifest()`).
   {

@@ -35,10 +35,18 @@ merge procedure and the CI job map in `commands.md`.
 - **Parallel executors, within safe memory.** The laptop has 15 GB. Dispatch another executor only with at
   least 4 GB free (`Get-CimInstance Win32_OperatingSystem`); below 2.5 GB dispatch nothing new. Run cards
   whose files are disjoint in parallel; cards that re-pin the same goldens stay serial.
+- **A hook's block is final; say so in every brief.** Executors that wrap a command in a lock script
+  (`Invoke-Expression`, `cmd /c`) hide vitest from `.claude/hooks/local-gate.mjs` (its `verdict()` returns
+  null); two did, unasked. Briefs forbid wrappers, other shells, env vars and `#allow-local-heavy` to get past
+  any hook, and reviewers read the executor's wrapper scripts and logs.
+- **Count compiler-path bytes before dispatching.** Two cards that both grow the compiler chunk compete for the
+  same few hundred bytes under the embed, compiler and first-use ceilings; have each executor run
+  `npm run size:embed` on its base first and stop at a ceiling (a raise is the owner's, and an embed raise is its
+  own re-take PR: `iron-laws.md`).
 - **Heavy lock** (one heavy command at a time across agents). The lock is the directory
   `D:\.claude-scratch\heavy.lock`: before `check:quick`, `docs:build`, any build or a render, create it with
   `New-Item -ItemType Directory` (atomic: it fails if it exists; retry every 60 s), write `<card> <UTC>` to
-  `owner.txt` inside, run, then delete the directory, pass or fail, ONLY if `owner.txt` still holds your line.
+  `owner.txt` inside (the time after acquiring, not when the wait began, or a live lock looks stale), run, then delete the directory, pass or fail, ONLY if `owner.txt` still holds your line.
   A lock older than 40 minutes is stale once no heavy process runs. A release executor has priority.
 - **Merge train, not a serial queue.** Required checks are strict, so the old serial queue (`mq.sh`, kept in
   `claude-kept/2026-11-10-archlang-roadmap-v2/`) synced and merged one PR at a time; it is superseded, and its
