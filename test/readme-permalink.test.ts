@@ -1,5 +1,5 @@
 /**
- * Drift guard for the playground permalinks in the hand-written docs.
+ * Drift guard for the playground permalinks in the docs: the `gen:doors` surfaces and the hand-written docs.
  *
  * GitHub's markdown sanitizer strips `<iframe>` (it comes back HTML-escaped, exactly like
  * `<script>`), so the playground's Embed snippet cannot produce a live plan in the README —
@@ -9,12 +9,13 @@
  * That hash is a compressed COPY of an example's source, which means it can rot silently:
  * edit `examples/attached.arch`, and the README's image would show the new plan while its
  * link still opened the old one — the reader would see two different buildings and have no
- * way to know which is real. This test decodes every `#z=` link in the hand-written docs and
+ * way to know which is real. This test decodes every `#z=` link in those docs and
  * asserts it still matches an example on disk AND still compiles clean, so that can't happen.
  *
- * If this fails in README.md: run `npm run gen:doors`, which owns the README's links and re-mints
- * every stale one from the example it opens (`scripts/readme-permalinks.ts`, card SR7.1d); the
- * README is generated, so it is never pasted into by hand. In a hand-written doc: regenerate with
+ * If this fails in a `gen:doors` surface (README.md, llms.txt, the package READMEs; `SURFACES` in
+ * `scripts/gen-doors.ts`): run `npm run gen:doors`, which owns their links and re-mints every stale
+ * one from the example it opens (`scripts/readme-permalinks.ts`, card SR7.1d); those files are
+ * generated, so nothing is pasted into them by hand. In a hand-written doc: regenerate with
  * `node scripts/gen-permalink.mjs examples/<name>.arch` and paste the new URL into the doc.
  *
  * Decoding goes through the playground's OWN codec (`playground/src/share.ts`) rather than a
@@ -34,14 +35,21 @@ import { b64urlToBytes, srcFromHash } from "../playground/src/share.js";
 import { planCellProblems, planPictures } from "./helpers/readme-plan-cells.js";
 import { encodePlanHash } from "../src/cli/share-codec.mjs";
 import { PERMALINK, linkableExamples, refreshPermalinks } from "../scripts/readme-permalinks.js";
+import { SURFACES } from "../scripts/gen-doors.js";
 
-/** How to repair a stale permalink: the generator for the README, the minting script elsewhere. */
-const REGENERATE =
-  "README.md: `npm run gen:doors` (it re-mints the README's links); a hand-written doc: " +
-  "`node scripts/gen-permalink.mjs examples/<name>.arch` and paste the URL";
+/** The files `gen:doors` writes, and re-mints the permalinks of: its own list, never retyped. */
+const GENERATED = SURFACES.map((s) => s.file);
+
+/** How to repair a stale permalink in `file`: the generator for its surfaces, the minting script elsewhere. */
+const regenerate = (file: string): string =>
+  GENERATED.includes(file)
+    ? "run `npm run gen:doors` (it re-mints this generated file's links)"
+    : "run `node scripts/gen-permalink.mjs examples/<name>.arch` and paste the URL";
 
 /**
- * Hand-written docs that may carry a permalink. Generated pages are excluded: the docs-site
+ * Every doc that may carry a permalink of an example: the `gen:doors` surfaces (the set the
+ * generator re-mints, so one it would refuse is held here too) and the hand-written docs below.
+ * Other generated pages are excluded: the docs-site
  * files listed here are the hand-authored ones (the rest of `docs-site/*.md` is written by
  * `sync-docs.mjs` from `docs/*.md`, whose sources are covered by scanning them there).
  *
@@ -50,17 +58,16 @@ const REGENERATE =
  * so the "decodes to an example that still exists" case below would fail by construction.
  * A permalink in any doc that DOES quote an example belongs in this list.
  */
-const DOCS = [
-  "README.md",
+const HAND_WRITTEN = [
   "docs/overview.md",
   "skills/archlang/SKILL.md",
-  "llms.txt",
   "docs-site/index.md",
   "docs-site/guide.md",
   "docs-site/agents.md",
   "docs-site/examples.md",
   "docs-site/relational.md",
 ];
+const DOCS = [...GENERATED, ...HAND_WRITTEN];
 
 /** Whether this Node can run the playground's own `#z=` decode path. */
 const HAS_DEFLATE_RAW = (() => {
@@ -104,7 +111,7 @@ describe("playground permalinks stay in sync with examples/", () => {
       expect(
         match,
         `${file}:${line} — a permalink no longer matches any examples/*.arch, so the link would open ` +
-          `a stale plan while the page shows the current one. Regenerate it — ${REGENERATE}.\n` +
+          `a stale plan while the page shows the current one. Regenerate it: ${regenerate(file)}.\n` +
           `Decoded source began: ${JSON.stringify(source.slice(0, 60))}`,
       ).toBeDefined();
     }
@@ -117,7 +124,7 @@ describe("playground permalinks stay in sync with examples/", () => {
       expect(
         errors.map((d) => `${d.code}: ${d.message}`),
         `${file}:${line} — the plan behind this permalink does not compile, so a reader clicking it ` +
-          `lands on an error card instead of a drawing. Fix the example and regenerate the link — ${REGENERATE}.`,
+          `lands on an error card instead of a drawing. Fix the example and regenerate the link: ${regenerate(file)}.`,
       ).toEqual([]);
     }
   });
@@ -132,30 +139,32 @@ describe("playground permalinks stay in sync with examples/", () => {
   it("each README plan picture opens the plan it shows", () => {
     const readme = readFileSync("README.md", "utf8");
     expect(planPictures(readme).length, "the README has plan cells").toBeGreaterThan(0);
-    expect(planCellProblems(readme, sourceOf, decode), `regenerate — ${REGENERATE}`).toEqual([]);
+    expect(planCellProblems(readme, sourceOf, decode), regenerate("README.md")).toEqual([]);
   });
 
-  // Card SR7.1d: the README is generated, so its links are `gen:doors`'s to write. On a tree whose
-  // links are current the generator changes no byte (the drift gate holds the file; this holds the
-  // function in memory, line endings as checked out).
-  it("gen:doors leaves the README's permalinks as they are while the examples have not moved", () => {
-    const readme = readFileSync("README.md", "utf8");
-    expect(refreshPermalinks(readme, linkableExamples()) === readme, `regenerate — ${REGENERATE}`).toBe(true);
+  // Card SR7.1d: the surfaces are generated, so their links are `gen:doors`'s to write. On a tree
+  // whose links are current the generator changes no byte (the drift gate holds the files; this holds
+  // the function in memory, line endings as checked out, and names the file it would refuse).
+  it.each(GENERATED)("gen:doors leaves %s's permalinks as they are while the examples have not moved", (file) => {
+    const text = readFileSync(file, "utf8");
+    expect(refreshPermalinks(text, linkableExamples()) === text, `${file}: ${regenerate(file)}`).toBe(true);
   });
 
   it("gen:doors re-mints exactly the links of a moved example, and the cell guard accepts the result", () => {
     const readme = readFileSync("README.md", "utf8");
     const examples = linkableExamples();
-    const key = "examples/showcase/riverside-house";
+    // The hero cell's plan (riverside-house today), read from the README rather than named here.
+    const hero = planPictures(readme)[0]!;
+    const key = hero.path;
     const moved = new Map(examples).set(key, `${examples.get(key)}# moved\n`);
     const hashes = (t: string) => [...t.matchAll(PERMALINK)].map((m) => m[1]!);
     const before = hashes(readme);
     const old = before.filter((h) => decode(h).replace(/\r\n/g, "\n") === examples.get(key));
-    // The plan cell, its 3D cell and the "Try it in 3D" link all open riverside-house.
-    expect(old.length, "README links that open riverside-house").toBeGreaterThanOrEqual(2);
+    // The hero's plan cell and its 3D cell at least (today also the "Try it in 3D" link).
+    expect(old.length, `README links that open ${hero.name}`).toBeGreaterThanOrEqual(2);
     const out = refreshPermalinks(readme, moved);
     const after = hashes(out);
-    // Only hash bytes change, and only those of riverside-house's links, each to the moved source.
+    // Only hash bytes change, and only those of the hero plan's links, each to the moved source.
     expect(out.replace(PERMALINK, "#z=")).toBe(readme.replace(PERMALINK, "#z="));
     expect(after.length).toBe(before.length);
     after.forEach((h, i) => {
@@ -165,19 +174,25 @@ describe("playground permalinks stay in sync with examples/", () => {
     // The guard sees the stale cell before and none after; a second run changes nothing.
     const movedSource = (p: string) => moved.get(p) ?? sourceOf(p);
     expect(planCellProblems(readme, movedSource, decode)).toEqual([
-      "html image ./examples/showcase/riverside-house.svg opens another plan than riverside-house",
+      `${hero.form} image ${hero.src} opens another plan than ${hero.name}`,
     ]);
     expect(planCellProblems(out, movedSource, decode)).toEqual([]);
     expect(refreshPermalinks(out, moved)).toBe(out);
   });
 
-  it("gen:doors refuses a link it cannot tell and a hash two cells claim", () => {
+  it("gen:doors refuses a link it cannot tell, a hash two cells claim and a cell opening another current plan", () => {
     const examples = linkableExamples();
     const stray = `https://playground.archlang.uk/#z=${encodePlanHash('plan "Stray" {\n}\n')}`;
     expect(() => refreshPermalinks(`see ${stray}`, examples)).toThrow(/cannot tell which plan it opens/);
     const [a, b] = planPictures(readFileSync("README.md", "utf8"));
     const swapped = `<a href="${b!.href}"><img src="${a!.src}"></a>\n<a href="${b!.href}"><img src="${b!.src}"></a>`;
     expect(() => refreshPermalinks(swapped, examples)).toThrow(/each link must open the plan it shows/);
+    // a's picture round b's CURRENT link, and a text link sharing that hash: a wrong link, not a stale
+    // one, so it is refused rather than re-minted to a's plan (which would re-point the text link too).
+    const wrong = `<a href="${b!.href}"><img src="${a!.src}"></a>\nTry it: ${b!.href}`;
+    expect(() => refreshPermalinks(wrong, examples)).toThrow(
+      `the picture ${a!.src} opens another plan than ${a!.path}`,
+    );
   });
 
   it("the cell guard sees a swapped link, attributes in another order and Markdown images", () => {
@@ -211,8 +226,7 @@ describe("playground permalinks stay in sync with examples/", () => {
       expect(
         await srcFromHash(`#z=${hash}`),
         `${file}:${line} — playground/src/share.ts cannot decode this permalink, so the browser that ` +
-          `opens it would show an empty editor. The link must be minted by \`npm run gen:doors\` (README) or ` +
-          `\`scripts/gen-permalink.mjs\`, ` +
+          `opens it would show an empty editor. Re-mint it (${regenerate(file)}); both use the one encoder, ` +
           `whose scheme test/share-codec.test.ts pins against that codec.`,
       ).toBe(decode(hash));
     }

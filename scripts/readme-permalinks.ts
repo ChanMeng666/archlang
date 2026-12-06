@@ -9,13 +9,18 @@
  * code the guards use: a plan picture (`planPictures`, the SR4c cell guard), a 3D poster
  * ({@link posterCells}, as `test/readme-3d.test.ts` reads it), else the example its hash still
  * decodes to byte for byte (as `test/readme-permalink.test.ts` matches it). Every link with that same
- * hash opens the same plan (the README's "Try it in 3D" link carries the riverside cell's hash). A
- * link none of these names, or a hash two of them name differently, is an error, never a guess.
+ * hash opens the same plan (the README's "Try it in 3D" link carries the riverside cell's hash).
  *
- * Only the hash bytes change, and only of a stale link: a hash that still decodes to its example's
- * source is kept as written, so the output does not depend on which zlib minted the link. A new hash
- * comes from the one Node encoder (`encodePlanHash`, `src/cli/share-codec.mjs`), the one
- * `scripts/gen-permalink.mjs` prints.
+ * Each hash told as plan P is then one of three things:
+ * - it decodes byte for byte to P's current source: kept as written, so the output does not depend on
+ *   which zlib minted the link;
+ * - it decodes to no current example (P moved, or it does not decode at all): stale, re-minted from
+ *   P's source with the one Node encoder (`encodePlanHash`, `src/cli/share-codec.mjs`, the one
+ *   `scripts/gen-permalink.mjs` prints);
+ * - it decodes to a DIFFERENT current example Q: an error ("opens another plan than P", the cell
+ *   guard's wording), never re-minted, since a stale link and a wrong one must not look alike.
+ * A link none of the readers names, or a hash two of them name differently, is an error too, never a
+ * guess. Only hash bytes ever change.
  */
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -77,7 +82,8 @@ function decoded(hash: string): string | null {
 
 /**
  * `text` with every stale `#z=` hash re-minted from the plan its link opens; byte-identical when none
- * is stale. Throws when a link cannot be told, or a hash is told two ways (see the module comment).
+ * is stale. Throws when a link cannot be told, a hash is told two ways, or a link told as one plan
+ * still decodes to another example (see the module comment).
  */
 export function refreshPermalinks(text: string, examples: ReadonlyMap<string, string>): string {
   const plan = new Map<string, { path: string; by: string }>();
@@ -106,6 +112,18 @@ export function refreshPermalinks(text: string, examples: ReadonlyMap<string, st
           "or give it the hash of a link that is",
       );
     claim(hash!, match, "its decoded source");
+  }
+  // A link told as plan P whose hash still decodes to ANOTHER current example Q is a wrong link (a
+  // cell pasted from its neighbour), not a stale one: re-minting it would silently re-point it.
+  for (const [hash, { path, by }] of plan) {
+    const source = decoded(hash);
+    if (source === null || source === examples.get(path)) continue;
+    const other = [...examples].find(([, s]) => s === source)?.[0];
+    if (other !== undefined)
+      throw new Error(
+        `${by} opens another plan than ${path}: its link (${hash.slice(0, 12)}…) decodes to ${other}; ` +
+          "each link must open the plan it shows, so put the right link round it",
+      );
   }
   return text.replace(PERMALINK, (link: string, hash: string) => {
     const path = plan.get(hash)!.path;
