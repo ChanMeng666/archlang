@@ -38,7 +38,7 @@ import { PERMALINK, linkableExamples, refreshPermalinks } from "../scripts/readm
 import { SURFACES } from "../scripts/gen-doors.js";
 
 /** The files `gen:doors` writes, and re-mints the permalinks of: its own list, never retyped. */
-const GENERATED = SURFACES.map((s) => s.file);
+const GENERATED: readonly string[] = SURFACES.map((s) => s.file);
 
 /** How to repair a stale permalink in `file`: the generator for its surfaces, the minting script elsewhere. */
 const regenerate = (file: string): string =>
