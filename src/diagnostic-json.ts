@@ -119,7 +119,9 @@ export interface DiagnosticJson {
  * The kinds of text and ink an overprint names (card AL6). A subject is one of the texts:
  * `room-label` (a room's name and area figure, the one label they make), `furniture-label`, or a
  * `dims auto` figure (`dim-chain`, a chain's span; `dim-thickness`, the wall-thickness figure;
- * `dim-radius` and `dim-diameter`, the curve call-outs). What it is printed over may also be a
+ * `dim-radius` and `dim-diameter`, the curve call-outs), or a chain span's `dim-line` (its
+ * dimension line and the tick at each end, its `text` the figure the span carries; card SR7.74),
+ * which runs through a `symbol`, a `section-mark` or an `outdoor-label`. What it is printed over may also be a
  * drawn `symbol` (a piece, a fixture, a stair or a lift), a `wall`'s poché, a `door-swing`, the
  * `floor-edge` of the subject's own room (the text runs off its floor), the sheet `chrome` (the
  * north arrow, the scale bar, the title block) or a `leader` line, and, under a `dims auto` figure, a
@@ -139,6 +141,7 @@ export type OverprintKind =
   | "dim-thickness"
   | "dim-radius"
   | "dim-diameter"
+  | "dim-line"
   | "symbol"
   | "wall"
   | "door-swing"
@@ -177,7 +180,9 @@ export interface OverprintItemJson {
  * then the pieces' labels (a piece whose label is under the text is listed as a `symbol` too),
  * then for a room's label a wall, the door swings and its floor's edge, and for a `dims auto`
  * figure the rooms whose labels it covers, one entry per room, then the leaders it crosses, the
- * section marks and the `outdoor` surfaces whose labels it covers (one entry per surface). A room's warning is about its
+ * section marks and the `outdoor` surfaces whose labels it covers (one entry per surface); for a
+ * chain span's `dim-line`, the symbols, the section marks and the `outdoor` surfaces whose labels
+ * it runs through, in that order. A room's warning is about its
  * label (`room-label`), whichever of its texts overprints; each `over` entry's `parts` says which.
  */
 export interface DiagnosticOverprintJson {

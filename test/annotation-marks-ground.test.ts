@@ -14,7 +14,9 @@ import { describe as suite, expect, it } from "vitest";
 import { type DiagnosticOverprintJson, describe, diagnosticOverprint, lint } from "../src/index.js";
 
 const OVERLAP = "W_ANNOTATION_OVERLAP";
-const overlaps = (src: string) => lint(src).filter((d) => d.code === OVERLAP);
+const all = (src: string) => lint(src).filter((d) => d.code === OVERLAP);
+/** The reports about a figure; a chain span's line has its own (card SR7.74, `annotation-dim-lines.test.ts`). */
+const overlaps = (src: string) => all(src).filter((d) => diagnosticOverprint(d)?.subject.kind !== "dim-line");
 
 /** A section whose west end stops 600 mm off the outer wall face (x -700; the face is at -100): its cut stroke crosses the room
  *  chain's 3000 and its name stands on the overall span's 3200. */
@@ -64,12 +66,22 @@ suite("a chain number over a section mark", () => {
     expect(describe(SECTION(-700)).sections?.map((s) => s.id)).toEqual(["A"]);
   });
 
+  it("each chain's line the mark crosses has its own report (SR7.74)", () => {
+    // The cut stroke crosses the room chain's line; the overall chain's line runs through the
+    // name "A" as it draws (a single wide letter, which draws wider than its estimate).
+    const lines = all(SECTION(-700)).filter((d) => diagnosticOverprint(d)?.subject.kind === "dim-line");
+    expect(lines.map(diagnosticOverprint)).toEqual([
+      { subject: { kind: "dim-line", text: "3000" }, over: [{ kind: "section-mark", id: "A" }] },
+      { subject: { kind: "dim-line", text: "3200" }, over: [{ kind: "section-mark", id: "A" }] },
+    ] satisfies DiagnosticOverprintJson[]);
+  });
+
   it("the twin whose section runs past the chains reports nothing", () => {
-    expect(overlaps(SECTION(-1600))).toEqual([]);
+    expect(all(SECTION(-1600))).toEqual([]);
   });
 
   it("with no `dims auto` there is no number to report", () => {
-    expect(overlaps(SECTION(-700).replace("  dims auto all\n", ""))).toEqual([]);
+    expect(all(SECTION(-700).replace("  dims auto all\n", ""))).toEqual([]);
   });
 });
 
@@ -101,6 +113,6 @@ suite("a chain number over a ground surface's label", () => {
   });
 
   it("the twin whose deck has clear ground reports nothing: the placer moves the label off the chain", () => {
-    expect(overlaps(DECK(-1500, 1250))).toEqual([]);
+    expect(all(DECK(-1500, 1250))).toEqual([]);
   });
 });
