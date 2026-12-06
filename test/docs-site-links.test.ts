@@ -18,6 +18,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs module without declarations
+import { adrFiles } from "../docs-site/adr-pages.mjs";
+// @ts-expect-error plain .mjs module without declarations
 import { fenceStep, headingIds, rewriteLinks, routeOfDest, slugify } from "../docs-site/link-rewrite.mjs";
 import { PLAYGROUND_ORIGIN } from "../src/cli/share-codec.mjs";
 
@@ -33,7 +35,7 @@ const ROOT_COPIES = table("ROOT_COPIES");
 // sync-docs.mjs takes its playground origin from the codec (`const PLAYGROUND = PLAYGROUND_ORIGIN`).
 expect(syncSrc).toMatch(/\nconst PLAYGROUND = PLAYGROUND_ORIGIN;/);
 const PLAYGROUND = PLAYGROUND_ORIGIN;
-const adrs = readdirSync("docs/adr").filter((f) => f.endsWith(".md") && f !== "index.md");
+const adrs: string[] = adrFiles("docs/adr");
 
 const ctx = {
   pages: [...PAGES, ...SITE_PAGES],
