@@ -15,7 +15,7 @@
 | SR6 两个站逐页检查 | 全部已做：SR6.1（#1186）、SR6.2（#1187）、SR6.3（#1188）、文案包 SR6.7/6.10/6.11/6.13/6.16（#1190）、计划外的 SR6.17（#1191）、CSS 包 SR6.5/6.6/6.14/6.15（#1192）、SR6.4（#1194）；SR6.8、SR6.9、SR6.12 与余项 SR6.1a–SR6.23、SR6.4a、SR6.4b 见 README §4a |
 | SR2c 展示集补齐 | 已做（#1195）：新方案 `ferry-terminal`，展示集 15 个，`KNOWN_GAPS` 已空 |
 | D 波已做 | SR4b.1（#1196）、SR4b.2（#1197） |
-| 下一次发版 | **要所有者决定**：1.71.0 之后已合并 SR5d、SR6 全部、SR2c、SR4b.1、SR4b.2（见 §2） |
+| 下一次发版 | **所有者 2026-12-06 同意**（只管这一次）：1.71.0 之后已合并 SR5d、SR6 全部、SR2c、SR4b.1、SR4b.2（见 §2）。ArchCanvas 升级继续暂缓，不在这次发版里 |
 | ArchCanvas 升到 1.71.0 | **所有者 2026-12-05 决定暂缓**，ArchCanvas 仍是 `archlang ^1.69.0`、`archlang-3d ^0.10.0`。它的规则要求编译器升级跑一次付费评测、所有者先看费用；所有者再提出前不要开始 |
 
 公开面：首页、/3d、/examples 的展示部分、playground（默认 riverside-house）、/gallery、README 与 npm、VS Code 的 README、主站 /showcase（从展示仓库同步）都已是新方案。**还在用旧图的：** /examples 与 /3d 里展示集之后的旧方案、README 的 5 张展示图仍是整张 A3 图纸（SR4c.6）。
@@ -77,7 +77,7 @@ README 的 5 张展示图换成只画图本身的版本，`llms.txt` 第 45 行�
 
 ### 3.7 下一次发版
 
-**要所有者决定，到时停下来问。** 1.71.0 之后已合并的用户可见改动：SR6.3 的缩略图、SR6.10 的 `spec.llm.md`/`llms-full.txt`、SR6.11 的错误目录文字（`arch explain` 输出）、SR4b.1 与 SR4b.2 的 `finish` 行为、新展示方案 ferry-terminal、ADR 文字。1.71.0 之后合并的改动要等所有者对下一次发版的决定（`docs/agents/iron-laws.md` § Owner policies）。按 `.claude/commands/release-check.md` 全程走；第 6 项的构建必须在主检出里跑。OpenAI 插件目录的页面在 1.71.0 时三次把浏览器标签卡死，草稿上传后若再卡，交给所有者手动提交与发布。
+**所有者 2026-12-06 同意发下一个版本（只管这一次，再下一次仍要所有者点头）；ArchCanvas 升级继续暂缓，不要碰。** 1.71.0 之后已合并的用户可见改动：SR6.3 的缩略图、SR6.10 的 `spec.llm.md`/`llms-full.txt`、SR6.11 的错误目录文字（`arch explain` 输出）、SR4b.1 与 SR4b.2 的 `finish` 行为、新展示方案 ferry-terminal、ADR 文字。1.71.0 之后合并的改动要等所有者对下一次发版的决定（`docs/agents/iron-laws.md` § Owner policies）。按 `.claude/commands/release-check.md` 全程走；第 6 项的构建必须在主检出里跑。OpenAI 插件目录的页面在 1.71.0 时三次把浏览器标签卡死，草稿上传后若再卡，交给所有者手动提交与发布。
 
 ## 4. 做法（这个计划里验证过的）
 
