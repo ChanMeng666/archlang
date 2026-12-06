@@ -458,6 +458,8 @@ describe("DXF units and wall layers", () => {
       expect(vars.get("$ACADVER")).toEqual([1, "AC1015"]);
       expect(vars.get("$INSUNITS")).toEqual([70, "4"]);
       expect(vars.get("$MEASUREMENT")).toEqual([70, "1"]);
+      // Lineweights on screen, not only in a plot: on a plan with no dimension too.
+      expect(vars.get("$LWDISPLAY")).toEqual([290, "1"]);
     }
   });
 
@@ -817,10 +819,6 @@ describe("DXF layer lineweights (group 370)", () => {
   it("writes an enumerated 370 on every layer, the conditional ones included", () => {
     const scene = compile(allPasses, { noCache: true }).scene!;
     expectValidWeights(toDxf(scene));
-    // And turns LWDISPLAY on, so a CAD program shows the weights on screen, not only in a plot.
-    const header = dxfPairs(toDxf(scene));
-    const at = header.findIndex(([c, v]) => c === 9 && v === "$LWDISPLAY");
-    expect(header[at + 1]).toEqual([290, "1"]);
     const plainRecs = layerTableRecords(toDxf({ ...scene, walls: undefined }));
     expect(plainRecs["A-WALL"]).toEqual({ color: 7, weight: 50 });
 

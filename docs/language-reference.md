@@ -4485,10 +4485,11 @@ shows. No line is moved or added, but a face line is cut in two where it passes 
 layer's wall to the other's.
 
 Each layer carries a lineweight (group code `370`), the width on paper of the pen its lines are
-drawn with in the SVG and PDF: walls 0.50 mm, doors 0.25 mm, the finest layers (planting, site
-surfaces, balconies, railings) 0.13 mm, and the rest 0.18 mm. Every entity is `ByLayer`, so a
-plot by lineweight needs no colour-to-pen table, and the file turns `LWDISPLAY` on so the weights
-also show on screen. The values are the pens at a theme `lineWeight` of 1.
+drawn with in the SVG and PDF: walls 0.50 mm, doors 0.25 mm, an axonometric view's walls
+(`V-3D-WALL`) 0.30 mm, the finest layers (planting, site surfaces, balconies, railings) 0.13 mm,
+and the rest 0.18 mm. Every entity takes its lineweight and colour from its layer (`ByLayer`), so
+a plot by lineweight needs no colour-to-pen table, and the file turns `LWDISPLAY` on so the
+weights also show on screen. The values are the pens at a theme `lineWeight` of 1.
 
 **DXF blocks and dimensions.** Each door, window and catalogued fixture is a `BLOCK` with one
 `INSERT`, on its AIA layer, and the entities inside keep theirs. Elements that draw the same shape

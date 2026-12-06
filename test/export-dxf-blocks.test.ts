@@ -247,8 +247,9 @@ suite("over the corpus", () => {
       .filter((p) => !p.includes("/lib/"))
       .map((p): [string, World] => [p, showcaseWorld]),
   ];
-  it("every layer a file names is declared, and no entity left its AIA layer", () => {
-    for (const [path, w] of EVERY_PLAN) {
+  // One test per plan, so a failure names every plan it is in, not only the first.
+  for (const [path, w] of EVERY_PLAN) {
+    it(`${path}: every layer the file names is declared, and no entity left its AIA layer`, () => {
       const c = compile(readFileSync(path, "utf8"), { noCache: true, world: w });
       expect(c.errors, path).toEqual([]);
       for (const scene of c.pages ? c.pages.map((p) => p.scene) : [c.scene!]) {
@@ -260,8 +261,8 @@ suite("over the corpus", () => {
         const named = [...blocks(dxf).values()].flatMap((b) => [b.layer, ...b.ents.map((e) => e.layer)]);
         for (const l of [...named, ...ents(dxf).map((e) => e.layer)]) expect(table).toContain(l);
       }
-    }
-  });
+    });
+  }
 });
 
 suite("a block", () => {

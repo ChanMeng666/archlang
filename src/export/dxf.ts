@@ -323,8 +323,8 @@ class DxfBuilder {
  * There is no second table of millimetres: change a pen in `weightWidth` or `SHEET_MM` and the
  * DXF follows. Where a layer draws two pens, an outline and its detail (a furniture symbol's
  * `thin` outline and `extraThin` cushions, a door's panel and its `extraThin` arc), the
- * layer takes the outline's. `A-ANNO` is the same case: its `thin` lines are the marks themselves
- * (a section line, a north arrow's ring, a grid bubble), its `extraThin` ones their fills and ticks. `test/export-dxf.test.ts` holds every layer to a pen the Scene
+ * layer takes the outline's. `A-ANNO` is the same case: its `thin` lines are the marks
+ * themselves, its `extraThin` ones their detail. `test/export-dxf.test.ts` holds every layer to a pen the Scene
  * actually draws on it over `examples/`. */
 interface DxfLayer {
   name: string;
