@@ -121,7 +121,10 @@ describe("`dims auto walls`: a walls chain on each facade", () => {
     expect(inside(BAR, "100")).toEqual([]);
     // A 150 wall standing free inside room B meets no facade, so no chain states it: it keeps its
     // figure, and since every facade carries a chain, the number stands inside, on the floor.
-    const free = BAR.replace("  room id=a", "  wall id=p3 partition thickness 150 { (6000,500) (6000,2500) }\n  room id=a");
+    const free = BAR.replace(
+      "  room id=a",
+      "  wall id=p3 partition thickness 150 { (6000,500) (6000,2500) }\n  room id=a",
+    );
     expect(figuresOf(free).map((dm) => dm.text)).toEqual(["150"]);
     expect(inside(free, "150")).toHaveLength(1);
     // `dims auto all` draws no walls chain, so every thickness keeps its figure there.
