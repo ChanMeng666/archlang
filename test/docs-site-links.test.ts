@@ -275,10 +275,11 @@ describe("site copies of the canonical docs", () => {
       ["a-©b-c", "a-_b_-c-1"],
       ["b×-c", "_b_-c"],
     ]);
-    // ASCII symbols and Unicode P are punctuation on both: `$_b_` and `¡_b_` are emphasis on GitHub too.
+    // ASCII symbols and Unicode P are punctuation on both: `$_b_` and `¡_b_` are emphasis on GitHub
+    // too (both anchors are then `a-b-c`, so the second is suffixed `-1`).
     expect(ids("## a $_b_ c\n## a ¡_b_ c")).toEqual([
       ["a-b-c", "a-b-c"],
-      ["a-¡b-c", "a-b-c"],
+      ["a-¡b-c", "a-b-c-1"],
     ]);
     // `\\_x_` is an escaped backslash, then emphasis (GitHub renders `\<em>x</em> y`); `\_x_` and
     // `\\\_x_` end in an escaped `_`, which is text (`_x_ y`, `\_x_ y`).
@@ -306,7 +307,9 @@ describe("site copies of the canonical docs", () => {
       expect(() => rewriteLinks(md, "docs/x.md", noSource), what).toThrow(/no ATX heading there/);
     // An ATX heading indented up to three spaces, and a link in fenced code, do not.
     expect(rewriteLinks("   ## Roof\n[a](#roof)", "docs/x.md", noSource)).toBe("   ## Roof\n[a](#roof)");
-    expect(rewriteLinks("## Roof\n```\n[a](#eaves)\n```", "docs/x.md", noSource)).toBe("## Roof\n```\n[a](#eaves)\n```");
+    expect(rewriteLinks("## Roof\n```\n[a](#eaves)\n```", "docs/x.md", noSource)).toBe(
+      "## Roof\n```\n[a](#eaves)\n```",
+    );
   });
 
   // The hand-written site pages (SITE_PAGES) are served as written, never rewritten, so their
@@ -488,7 +491,8 @@ describe("site copies of the canonical docs", () => {
       const diffs: string[] = [];
       // The headings where GitHub and markdown-it read emphasis differently, or a backslash escapes
       // a backslash: no published page has one, so they are checked here as a page of their own.
-      const edge = "## a ×_b_ c\n## price €_x_ y\n## a ©_b_ c\n## _b_× c\n## a $_b_ c\n## \\\\_x_ y\n## \\_x_ y\n## \\\\\\_x_ y";
+      const edge =
+        "## a ×_b_ c\n## price €_x_ y\n## a ©_b_ c\n## _b_× c\n## a $_b_ c\n## \\\\_x_ y\n## \\_x_ y\n## \\\\\\_x_ y";
       for (const p of [...pages, edge]) {
         const src = p === edge ? edge : readFileSync(p, "utf8");
         const want = md
@@ -804,7 +808,11 @@ describe("hrefs hard-coded in the site's HTML and Vue sources", () => {
       "/from-an-imag (no such route or public file)",
     ]);
     expect(
-      broken("docs-site/.vitepress/config.ts", 'href: "/brand/archlang-icon-plum.svg"', 'href: "/brand/archlang-icon-plum.svgz"'),
+      broken(
+        "docs-site/.vitepress/config.ts",
+        'href: "/brand/archlang-icon-plum.svg"',
+        'href: "/brand/archlang-icon-plum.svgz"',
+      ),
     ).toEqual(["/brand/archlang-icon-plum.svgz (no such route or public file)"]);
     expect(broken("docs-site/.vitepress/config.ts", 'link: "/says-no"', 'link: "/says-yes"')).toEqual([
       "/says-yes (no such route or public file)",
