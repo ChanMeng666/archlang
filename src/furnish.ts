@@ -535,12 +535,20 @@ export function furnishStage(
         accept(room, uses, set);
         return true;
       };
-      const nowhere = (item: FurnishItem): string =>
+      /**
+       * Why no position was found for `use`'s required `item`. An unnamed wall still takes a
+       * piece in the anchored form, so a wall with no `id=` is a reason only for a use whose
+       * pieces stand in a run ({@link Detail.run}): "next to the piece before" is written
+       * `against wall … offset` alone, and an anchored piece has no run beside it.
+       */
+      const nowhere = (item: FurnishItem, use: UseKind): string =>
         site.walled === 0 && item.place !== "centre"
           ? `${said(room)} has no wall behind any of its edges to stand the required \`${item.category}\` against`
           : `no position for the ${item.category === "counter" ? `worktop (\`counter\`, ${(item.sizes ?? []).map(([a]) => a).join(", ")} mm along)` : `required \`${item.category}\``} in ${said(room)} clears its walls, its doors${site.nearStair ? ", its stair" : ""}${site.nearGap ? ", the voids and shafts on its floor" : ""} and the pieces before it${
-              site.named === 0 && item.place === "wall"
-                ? `, and no wall behind it has an \`id=\` of its own for \`against wall\` to name`
+              site.named === 0 &&
+              item.place === "wall" &&
+              (FURNISH_TABLE[use] ?? []).some((i) => DETAIL[i.category]?.run === true)
+                ? `, and no wall behind it has an \`id=\` of its own for \`against wall\` to name: the ${use} run stands its pieces side by side, which only \`against wall … offset\` can write`
                 : ""
             }`;
       /** The uses left out of a room that was furnished: each is reported, never scattered. */
@@ -550,7 +558,7 @@ export function furnishStage(
             room,
             d.codes
               ? `the ${d.use} pieces were left out of ${said(room)} — they would raise ${d.codes.join(", ")}, which the plan does not have now (the required \`${d.item.category}\` has no position that avoids it)`
-              : `the ${d.use} pieces were left out of ${said(room)} — ${nowhere(d.item)}`,
+              : `the ${d.use} pieces were left out of ${said(room)} — ${nowhere(d.item, d.use)}`,
             d.codes ?? undefined,
           );
       };
@@ -711,7 +719,7 @@ export function furnishStage(
       }
       if (first.length === 0) {
         if (together()) continue;
-        if (absent[0]) note(room, `${nowhere(absent[0].item)} — the room was left empty`);
+        if (absent[0]) note(room, `${nowhere(absent[0].item, absent[0].use)} — the room was left empty`);
         continue;
       }
       budget--;
