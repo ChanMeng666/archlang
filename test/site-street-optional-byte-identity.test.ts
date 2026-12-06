@@ -59,11 +59,11 @@ const BASELINE: [string, string][] = [
   ["examples/classroom-block.arch", "aea6fc4e8e7c69c56c38c7994422a859d3acb3ad66eba885a0a3684698aace96"],
   ["examples/clinic.arch", "2a9eaea40616d99a71edc74ac5e3c5c4fce7409215299aa28ef2b06bf88cd5b7"],
   ["examples/corner-cafe.arch", "e9cd949298b818eb91313d283d80691e1f6d9fda4fd8250af0737e126794bb1a"],
-  ["examples/courtyard-family.arch", "c109a8813e7e7f772baa12a0873ca9e3cd961439e1c78a62fa5fffb1ec2c9d22"],
+  ["examples/courtyard-family.arch", "78ab9f5f159216791fc8cf57cad7b3514efcd6e2607db4b7770a7fede011fa6f"], // SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was c109a881)
   ["examples/courtyard-house.arch", "764dd817c315d3a0907d6b7c66d64dafcca0cc24e1cdadac424b772a359ce197"],
   ["examples/furnished-flat.arch", "4a8ce457e99e684bea8e6aa9f8e5aabf58236bfa324d26aaec88bad75eee62bd"],
   ["examples/gallery-l.arch", "f3d86da1d7aed260f386efa6ca98b440c89ee7b2b84b0d0937401c72d7bb113e"],
-  ["examples/garden-house.arch", "e1465884e5de3dd4ce0caa46d28862fc184f1ff45dcf530ab24a4c70add265b7"],
+  ["examples/garden-house.arch", "fcb90ae353abb0ce9b551d8f13213ab40bb2d8eba07a1897468d0b4a306e8e36"], // SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was e1465884)
   ["examples/garden-loft.arch", "1fb5f10231e52641cec1db55060bd1de78c286dd93625b25cdda82b6697e2ba2"],
   ["examples/hexagon-pavilion.arch", "752b391b72fa247a99b979b8e1f4fc6f7a6783316cd29ad0bea4447245b0e311"],
   ["examples/hillside-villa.arch", "90afea4acc2adb67cee66ef8399f994e6bf58cd933a7132b4e8bbf5a0f8875f3"], // SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 84ce07e0)
@@ -122,7 +122,7 @@ const BASELINE: [string, string][] = [
   ],
   ["examples/showcase/first-room.arch", "848f4163ab9c5f0cf3cd8b66f0a038004ce8fbb1c5e3c0d1d8df89a25e1661c1"],
   ["examples/showcase/garden-cottage.arch", "66e25b3e3bb69209585eaecf5bee67d3445572d4db1f31d7fc144fb27c1ed8ca"],
-  ["examples/showcase/garden-courtyard.arch", "8598636c5a7b9ddccfe950cdd9592ec9f39b62453b444c48cc5720c456a17d84"],
+  ["examples/showcase/garden-courtyard.arch", "4877f3652e7f7755406a2159ef734451a37502b27f87653af2f6d377d6d455dc"], // SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 8598636c)
   ["examples/showcase/health-centre.arch", "16174e47df1a7b87e4e15ba148e3627a48a9314d38cd229a880a1a1c6a627b52"],
   ["examples/showcase/kit-of-parts.arch", "2aabec00e3de64e166a6dd558a47056c06a74b809eb4cf9d6466b3150c0ffaaa"],
   ["examples/showcase/kit-of-parts.inline.arch", "20efc1a2c23c0f61838709080a0431f1d622ab0cf564b0443dcc7af949be31e8"],

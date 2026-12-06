@@ -43,9 +43,9 @@ const ROWS = legendLawRows(ROOT);
 const TWINS: [string, string][] = [
   ["bb4c5242ffe70859586e7809fb2b1046164d9df84829395a8b936b14d3e41184", "examples/clinic.arch"],
   ["2439eb68368ef550af739f37e592718143a116b7223ea950b0625d8519e1f041", "examples/corner-cafe.arch"],
-  ["fdfe165da35f2abf262c00744bab43d67935fef5ba954157a3dfc44847e40be1", "examples/courtyard-family.arch"],
+  ["ea643a46ecdebae6a4ebd6c25a5d9ba4743ebc164bdc3a00cd20fb9149ea4f95", "examples/courtyard-family.arch"], // SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was fdfe165d)
   ["71e7ee05f7497daea7db879aa13f2f96c064cf709a24cb891784e987e517c643", "examples/courtyard-house.arch"],
-  ["56d6019688988264774d1a7020fc92d4f82369798df34fe99b6d104aff529fc8", "examples/garden-house.arch"], // SR7.73: lounger drawn along its length (was 1829e769)
+  ["acf804d23ce64992ddeaad56f021424f9950e52fc6f6501302e9972dea32346e", "examples/garden-house.arch"], // SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 56d60196); SR7.73: lounger drawn along its length (was 1829e769)
   ["e17a2aeb7f0ed74114ff707e93570647fe755b98abbcd0eee01b5937e285e3f3", "examples/hillside-villa.arch"], // SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was e6a2d15c); SR7.73: lounger drawn along its length (was e4f13367)
   ["14f1b29341ec82c8a0c4919f6d635f0456c8471e863902eff8a86fd104285409", "examples/library.arch"],
   ["fb50fcb4dad6a797c8a6c15af8799e952bae23e1ece7a9e4d463a0225a166c66", "examples/materials.arch"],
@@ -78,7 +78,7 @@ const TWINS: [string, string][] = [
     "examples/showcase/drafting-sheets.theme-override.arch",
   ],
   ["340bf631ba729170269cd091773c23f06b764921558dcdc0df5a6d7d085bdc5d", "examples/showcase/ferry-terminal.arch"], // SR2c: new showcase file, measured on this tree; re-measured after review round 1 (quay stair, core doors, balustrade a partition, legend word)
-  ["dab3bd115d890700733c25b4a29855e80afde567232250f54f22a6eeef3c1269", "examples/showcase/garden-courtyard.arch"],
+  ["25e873a5c790b373457940bea1bd865b919a903e29c8c6daad04ceb3bfbc0639", "examples/showcase/garden-courtyard.arch"], // SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was dab3bd11)
   ["3ba5f864c79faacd5b879183a25f6c341fd8f9b42f3716f31454897f0c3bb944", "examples/showcase/renovation.arch"],
 ];
 

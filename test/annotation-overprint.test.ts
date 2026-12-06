@@ -373,6 +373,7 @@ suite("the annotation-collisions defects: every report has a detail, and its sub
     [/^The radius call-out /, "dim-radius"],
     [/^The diameter call-out /, "dim-diameter"],
     [/^The figure /, "dim-chain"],
+    [/^The dimension line /, "dim-line"],
   ];
 
   it("holds on each report, and the set is not empty", () => {
