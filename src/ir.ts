@@ -64,7 +64,7 @@ import { hostInfoForWalls, WallGrid } from "./geometry.js";
 import type { LevelStamp } from "./chrome-layout.js";
 import { titleRows } from "./chrome-layout.js";
 import type { DrawnExtent, ResolvedSheet, SheetFitInput } from "./sheet.js";
-import { drawingOverrun, resolveSheetDrawn, usablePlanMm } from "./sheet.js";
+import { resolveSheetDrawn } from "./sheet.js";
 import {
   type CeilingFacts,
   deriveCeilings,
@@ -456,7 +456,7 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
     let h = 0;
     // The DRAWN extent is kept per storey: a ground-floor terrace and a second-floor balcony
     // each must fit the shared page, and each storey's ground holds its own share of the
-    // `dims auto` band (`drawingAreaMm`, `src/sheet.ts`), so the storeys are tested one by one
+    // `dims auto` band (`drawingOverrun`, `src/sheet.ts`), so the storeys are tested one by one
     // rather than through a maximum that would pair one storey's size with another's ground.
     const drawn: DrawnExtent[] = [];
     // The tables are per-STOREY (each page draws its own rooms), but the sheet is shared —
@@ -497,14 +497,8 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       tableRows,
     };
     sheet = resolveSheetDrawn(ast.paper, scaleInRange(ast, shared), fit, drawn);
-    if (!sheet.fits)
-      shared.push(
-        scaleOverflowDiagnostic(ast, sheet, { w, h }, usablePlanMm(sheet.widthMm, sheet.heightMm, sheet.denom, fit)),
-      );
-    else if (!sheet.drawingFits) {
-      const o = drawingOverrun(sheet.widthMm, sheet.heightMm, sheet.denom, fit, drawn);
-      shared.push(drawingOverflowDiagnostic(ast, sheet, o.drawn, o.area));
-    }
+    if (!sheet.fits) shared.push(scaleOverflowDiagnostic(ast, sheet, fit));
+    else if (!sheet.drawingFits) shared.push(drawingOverflowDiagnostic(ast, sheet, fit, drawn));
   }
 
   // The vertical datum, decided ONCE for the building rather than per storey.

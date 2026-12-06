@@ -30,7 +30,7 @@
  *      raises neither `W_SCALE_OVERFLOW` nor `W_DRAWING_OVERFLOW`.
  *   4. **A source that does not compile is returned untouched.**
  *
- * The fit is decided with the compiler's own rule ({@link fitsOnSheet} and {@link drawingFitsOnSheet}, on
+ * The fit is decided with the compiler's own rule ({@link fitsOnSheet} and {@link drawingOverrun}, on
  * {@link sheetExtents}, {@link planTableRows} and {@link titleRows}) — the numbers
  * `resolve()` decides `sheet.fits` with — never by reading a diagnostic's message.
  *
@@ -57,7 +57,7 @@ import { sourceConflicts } from "./repair.js";
 import {
   AUTO_SCALE_DENOMINATORS,
   type DrawnExtent,
-  drawingFitsOnSheet,
+  drawingOverrun,
   fitsOnSheet,
   PAPER_ORIENTATIONS,
   PAPER_SIZES,
@@ -324,7 +324,7 @@ export function codesOf(source: string, env: AnalyzeOptions, memo: CodesMemo): C
 }
 
 /** What the fit rule needs from the geometry: the largest extent over the storeys, and each
- *  storey's drawn extent, which `resolve()` tests one by one (`drawingFitsOnSheet`). */
+ *  storey's drawn extent, which `resolve()` tests one by one (`drawingOverrun`). */
 interface Measured {
   building: { w: number; h: number };
   drawn: { w: number; h: number };
@@ -567,7 +567,7 @@ export function sheetStage(
     // `drawn` contains `building`; both are asked so the two warnings are both ruled out, each
     // with the rule `resolve()` decides it with (the drawing storey by storey).
     const building = { ...input, extent: m.building };
-    return fitsOnSheet(w, h, denom, building) && drawingFitsOnSheet(w, h, denom, building, m.drawnStoreys);
+    return fitsOnSheet(w, h, denom, building) && !drawingOverrun(w, h, denom, building, m.drawnStoreys);
   };
   /** The smallest sheet that holds the drawing at `denom`: A4→A1 (or A0 alone), landscape first. */
   const smallestSheet = (denom: number, add: Extras, sizes: readonly PaperSpec["size"][]): PaperSpec | null => {

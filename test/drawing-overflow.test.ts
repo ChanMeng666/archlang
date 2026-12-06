@@ -432,6 +432,20 @@ ${dims}  wall id=s exterior thickness 200 { (0,0) (8000,0) (8000,10000) (0,10000
     expect(codesOf(LEVELS)).not.toContain("W_DRAWING_OVERFLOW");
     expect(describePlan(LEVELS).sheet).not.toHaveProperty("drawing_fits");
   });
+
+  it("with no building there is no chain, so none of the band is reserved", () => {
+    const GROUND_ONLY = `plan "g" { units mm paper A4 portrait scale 1:100
+  dims auto all
+  outdoor id=y lawn at (0,0) size 17000x26000 label "Yard"
+}`;
+    // Before the fix: `17000×26000 mm against 14350×21590 mm`, the band reserved for chains
+    // that are never drawn. Now the area is the paper less its margins and chrome alone.
+    expect(compile(GROUND_ONLY, { noCache: true }).svg).not.toContain("NaN");
+    const d = compile(GROUND_ONLY, { noCache: true }).diagnostics.filter((x) => x.code === "W_DRAWING_OVERFLOW");
+    expect(d).toHaveLength(1);
+    expect(d[0]!.message).toContain("everything drawn measures 17000×26000 mm against 18000×25240 mm of drawing area");
+    expect(d[0]!.message).toContain("over by none across and 760 mm down");
+  });
 });
 
 // ---------------------------------------------------------------------------
