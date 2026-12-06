@@ -390,18 +390,20 @@ describe("legend — a plain `legend` lists what needs explaining; `legend all` 
   });
 
   it("the shorter plain legend can let `paper` with no `scale` choose a finer scale (owner ruling SR-D10)", () => {
-    // A 9.2 m shell with twelve pieces that have a symbol, on A4 landscape: `legend all`'s twelve
+    // A 9.2 × 7 m shell with twelve pieces that have a symbol, on A4 landscape: `legend all`'s twelve
     // fixture rows deepen the table band past what 1:50 leaves, so the auto-fit takes 1:100 (as
     // every `legend` did before SR7.34); the plain legend's two rows fit 1:50. The sheet-fit verdicts
     // measure what is drawn, so this move is deliberate; no other describe() field moves with it.
+    // 7 m deep since card SR7.1e: the fit no longer reserves the sheet margin under the tables, so
+    // the 6 m shell it was read on fits 1:50 with either legend (the two split from 6.5 m to 8 m).
     const pieces = ["bed", "wardrobe", "desk", "sofa", "armchair", "coffee_table"]
       .concat(["dining_table", "wc", "basin", "bathtub", "fridge", "sink"])
       .map((f, i) => `  furniture ${f} at (${300 + (i % 6) * 1300},${400 + Math.floor(i / 6) * 2600}) size 900x900\n`)
       .join("");
     const plan = (legend: string) =>
       `plan "Auto" {\n  units mm\n  paper A4 landscape\n${legend}` +
-      `  wall id=shell exterior thickness 200 { (0,0) (9200,0) (9200,6000) (0,6000) close }\n` +
-      `  room id=a at (0,0) size 9200x6000 label "Hall"\n${pieces}}\n`;
+      `  wall id=shell exterior thickness 200 { (0,0) (9200,0) (9200,7000) (0,7000) close }\n` +
+      `  room id=a at (0,0) size 9200x7000 label "Hall"\n${pieces}}\n`;
     // Padded to the same length, so every span in the two payloads lines up.
     const plain = describePlan(plan("  legend    \n"));
     const all = describePlan(plan("  legend all\n"));

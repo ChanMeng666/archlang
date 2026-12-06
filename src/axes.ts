@@ -96,6 +96,18 @@ const AXIS_LEAD = 1.2;
 const BUBBLE_GAP = 1.4;
 
 /**
+ * How far the axes reach past the drawing, for a dimension font `u`: `tag`, on a side that
+ * carries bubbles, past that side's dimension reach to the far edge of a bubble (its circle
+ * or its label, whichever `dimReach` finds further out); `lead`, on the far side, where
+ * the line runs on past the drawing. Read by the sheet fit (`src/sheet.ts`), which must
+ * reserve the band {@link axesNodes} draws.
+ */
+export function axisReach(u: number): { tag: number; lead: number } {
+  const r = (u * BUBBLE_DIA) / 2;
+  return { tag: BUBBLE_GAP * u + r + Math.max(r, u * BUBBLE_LABEL), lead: u * AXIS_LEAD };
+}
+
+/**
  * Lower the resolved axes to Scene primitives on the `axes` pass: one thin dash-dot
  * (`center`) line per axis spanning the drawing plus a lead at each end, with a
  * circle bubble and its derived label at the **bottom** end of an `x` axis and the

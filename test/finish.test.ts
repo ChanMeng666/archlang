@@ -300,11 +300,13 @@ suite("finish — an authored sheet is kept unless reissue is asked for", () => 
     // `furnished-flat` with a legend taller than its schedule, at a scale its sheet holds only
     // without one. A plain `legend` lists no furniture (SR7.34), so the flat as shipped now takes
     // its short legend; ten wall hatches, seven floors and five window kinds make it tall again.
+    // 1:38 since card SR7.1e (the fit no longer reserves the bottom margin under the tables, so the
+    // sheet holds this legend at the 1:42 it was read at before).
     const floors = ["tile", "paving", "deck", "concrete", "timber", "carpeting", "stone"];
     const kinds = ["fixed", "casement", "tilt", "tilt_turn", "sliding", "casement"];
     let [f, k, w] = [0, 0, 0];
     const tall = srcOf("furnished-flat")
-      .replace("  scale 1:50", "  scale 1:42")
+      .replace("  scale 1:50", "  scale 1:38")
       .replace(/^( {2}room id=\S+ .*)$/gm, (line) => `${line} floor ${floors[f++ % floors.length]}`)
       .replace(/^ {2}window on /gm, () => `  window ${kinds[k++]} on `)
       .replace(

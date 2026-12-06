@@ -243,18 +243,19 @@ test.describe("header actions", () => {
   });
 
   test("Finish that declines says so, opens Checks, and offers Reissue sheet", async ({ page }) => {
-    // The flagship on its old A2 sheet (it is issued on A1 since fix/examples-sound) is too
-    // small at 1:50: finish adds nothing and says why, and only a reissue may replace the
-    // paper (the `arch finish --reissue` rule). The villa's halls and stores it leaves empty are
-    // information, so the paper is the one note counted as unresolved here.
-    const villaOnA2 = readFileSync(new URL("../../examples/hillside-villa.arch", import.meta.url), "utf8");
-    expect(villaOnA2.split("  paper A1 landscape").length, "the villa's sheet line, once").toBe(2);
+    // The flagship two sizes down, on A3 (it is issued on A1 since fix/examples-sound; since card
+    // SR7.1e its old A2 holds it at 1:50), is too small at 1:50: finish adds nothing and says why,
+    // and only a reissue may replace the paper (the `arch finish --reissue` rule), with A2. The
+    // villa's halls and stores it leaves empty are information, so the paper is the one note
+    // counted as unresolved here.
+    const villa = readFileSync(new URL("../../examples/hillside-villa.arch", import.meta.url), "utf8");
+    expect(villa.split("  paper A1 landscape").length, "the villa's sheet line, once").toBe(2);
     await gotoEdit(page);
-    await setEditorSource(page, villaOnA2.replace("  paper A1 landscape", "  paper A2 landscape"));
+    await setEditorSource(page, villa.replace("  paper A1 landscape", "  paper A3 landscape"));
     // The editor draws only the lines in view: bring the sheet settings at the top into it.
     await page.locator(".cm-content").click();
     await page.keyboard.press("Control+Home");
-    await expect(page.locator(".cm-content")).toContainText("paper A2 landscape");
+    await expect(page.locator(".cm-content")).toContainText("paper A3 landscape");
     const status = await watchStatus(page);
 
     await openMore(page);
@@ -268,7 +269,7 @@ test.describe("header actions", () => {
 
     await panel.getByRole("button", { name: "Reissue sheet" }).click();
     await status.expectFlash(await undone(page, "Finished: 1 change"));
-    await expect(page.locator(".cm-content")).toContainText("paper A1 landscape");
+    await expect(page.locator(".cm-content")).toContainText("paper A2 landscape");
     await expect(panel).toContainText("replaced");
     await expect(panel.getByRole("button", { name: "Reissue sheet" })).toHaveCount(0);
   });

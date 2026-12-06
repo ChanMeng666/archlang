@@ -79,11 +79,13 @@ suite("finish law 5 — a sheet finish wrote holds the drawing", () => {
   // Since fix/examples-sound (2026-10-27) no shipped example overflows as authored, so the
   // overflowing half is exercised on `materials` as it was: its old A3 sheet put back, with the
   // legend it then drew. Since SR7.34 a plain `legend` lists no fixture, and with that shorter
-  // legend the A3 holds the drawing; `legend all` is the old one.
-  it("the overflowing half: materials on its old A3 is reported, then reissued to fit", () => {
+  // legend the A3 holds the drawing; `legend all` is the old one. Since card SR7.1e the fit no
+  // longer reserves the sheet margin under the title block and tables, and the A3 holds even that
+  // legend, so the sheet put back is one size down, A4 landscape (reissued, it is A3 landscape).
+  it("the overflowing half: materials one size down (A4) is reported, then reissued to fit", () => {
     expect(NAMES.filter((n) => overflows(srcOf(n)).length > 0)).toEqual([]);
     const asWas = srcOf("materials")
-      .replace("  paper A2 landscape", "  paper A3 landscape")
+      .replace("  paper A2 landscape", "  paper A4 landscape")
       .replace(/^ {2}legend$/m, "  legend all");
     expect(asWas).toContain("\n  legend all\n");
     expect(asWas).not.toBe(srcOf("materials"));

@@ -24,12 +24,11 @@
  * **The signal is `drawingFits`, and it is NOT "the page grew".** That distinction is the
  * whole reason this file names what it names. The measured page fact needs a laid-out
  * Scene (`SceneSheet.grown`), and `describe()` never builds one — so the closed-form
- * residual is the same `fitsOnSheet` rule on a wider extent, measured against the drawing
- * area the sheet RESERVES. That is conservative: a marginal overrun eats the reserved
- * margin instead of growing the page. Measured over the shipped corpus, three plans report
- * `drawing_fits: false` and only ONE of them is actually issued on a bigger page. The
- * `does not claim the page grew` suite below pins both halves of that, so nobody renames
- * this to `grown` on the strength of the one case where it happens to coincide.
+ * residual is the same fit rule on a wider extent, measured against the drawing area the
+ * layout will leave (since card SR7.1e, the margins it grows around the chains, axis bubbles,
+ * title block and tables, rather than a margin plus each band). Where that model is exact a
+ * warning and a grown page coincide, and the suites below pin that; where it is not (see
+ * `ResolvedSheet.drawingFits`) they part, so nobody renames this to `grown`.
  */
 
 import { worldFor } from "./helpers/world.js";
@@ -193,46 +192,51 @@ suite("4.9 — the two warnings are mutually exclusive, and `fits` did not move"
   });
 });
 
-suite("4.9 — it does not claim the page grew, and the corpus proves it", () => {
+suite("4.9 — it is not named for the page, and the corpus shows where they agree", () => {
   /**
-   * The pin that stops this being renamed `grown`.
+   * The pin that stops this being renamed `grown`: the fit decides without a Scene, so it can
+   * disagree with the laid-out page (see `ResolvedSheet.drawingFits`).
    *
    * Since fix/examples-sound (2026-10-27) no shipped example overflows: each was refitted to its
    * sheet. These pins read each example AS IT WAS, its current source with the one sheet or
    * eaves line put back ({@link exampleAsWas}), so the overflow they measure is still a real plan's.
    *
    * `courtyard-house` raised the warning — its `roof overhang 600` put the eaves at
-   * 17500 × 13000 against 35350 × 12910 mm of drawing area, 90 mm over — and its page comes
-   * out **exactly A3**, because the 15 mm reserved sheet margin absorbs it. `garden-house`, whose
-   * 22 × 22 m lot line overruns by 4050 mm, was issued 1.0% taller than its A2 while its `dims auto`
-   * chain stood past the garden's far edge and the page grew to hold it; since card SR7.1 the chain
-   * stands one slot off the house, inside the lot, and the page comes out exactly A2 too. Neither
-   * warning plan is issued larger, so the warning still says nothing about the page.
+   * 17500 × 13000 against 35350 × 12910 mm of drawing area, 90 mm over — and its page came
+   * out **exactly A3**. Since card SR7.1b it does not warn: its 600 mm of eaves lie inside the
+   * 1825 mm `dims auto` band, which the drawing test had reserved a second time past the eaves.
+   * `garden-house`, whose 22 × 22 m lot line overran by 4050 mm (400 mm after SR7.1b), was issued
+   * 1.0% taller than its A2 while its `dims auto` chain stood past the garden's far edge; since card
+   * SR7.1 the chain stands one slot off the house, inside the lot, and the page comes out exactly
+   * A2. Since card SR7.1e it does not warn either: the sheet no longer reserves its margin under
+   * the chains and the title block, which the layout stands in that margin.
    */
-  it("courtyard-house warns AND is issued exactly paper-sized", () => {
+  it("courtyard-house no longer warns (SR7.1b: its eaves lie inside its `dims auto` band) and is paper-sized", () => {
     const [, src, world] = exampleAsWas("courtyard-house");
-    expect(codesOf(src, world)).toContain("W_DRAWING_OVERFLOW");
+    expect(codesOf(src, world)).not.toContain("W_DRAWING_OVERFLOW");
     const sheet = compile(src, { world, noCache: true }).scene!.sheet!;
     expect(sheet.page.w).toBe(sheet.widthMm * sheet.denom);
     expect(sheet.page.h).toBe(sheet.heightMm * sheet.denom);
     expect(sheet.grown).toBe(false);
   });
 
-  it("garden-house warns AND is issued exactly paper-sized (SR7.1: its chain no longer stands past the garden)", () => {
+  it("garden-house no longer warns (SR7.1e) and is issued exactly paper-sized (SR7.1)", () => {
     const [, src, world] = exampleAsWas("garden-house");
-    expect(codesOf(src, world)).toContain("W_DRAWING_OVERFLOW");
-    const sheet = compile(src, { world, noCache: true }).scene!.sheet!;
-    // Until SR7.1 the overall chain stood past the south planting bed, and the page grew 1.0% to
-    // hold it (`page.h / (heightMm × denom) − 1` ≈ 0.0101).
-    expect(sheet.page.w).toBe(sheet.widthMm * sheet.denom);
-    expect(sheet.page.h).toBe(sheet.heightMm * sheet.denom);
-    expect(sheet.grown).toBe(false);
+    expect(codesOf(src, world)).not.toContain("W_DRAWING_OVERFLOW");
+    expect(describePlan(src, { world }).sheet).not.toHaveProperty("drawing_fits");
+    for (const p of compile(src, { world, noCache: true }).pages!) {
+      const sheet = p.scene.sheet!;
+      // Until SR7.1 the overall chain stood past the south planting bed, and the page grew 1.0% to
+      // hold it (`page.h / (heightMm × denom) − 1` ≈ 0.0101).
+      expect(sheet.page.w).toBe(sheet.widthMm * sheet.denom);
+      expect(sheet.page.h).toBe(sheet.heightMm * sheet.denom);
+      expect(sheet.grown).toBe(false);
+    }
   });
 
   it("exactly these shipped examples report the residual", () => {
     // A corpus gate, not a constant: re-measure it when an example's ground, eaves or
-    // sheet changes, and say which and why. `materials` is the `fits: false` plan, so it
-    // reports the fact and takes `W_SCALE_OVERFLOW` rather than this warning.
+    // sheet changes, and say which and why.
     const reported: string[] = [];
     const warned: string[] = [];
     for (const [name, src, world] of shippedExamples()) {
@@ -246,7 +250,7 @@ suite("4.9 — it does not claim the page grew, and the corpus proves it", () =>
     expect(warned.sort()).toEqual([]);
   });
 
-  it("the four examples as they were before fix/examples-sound report the residual", () => {
+  it("of the four examples as they were before fix/examples-sound, one still overflows, and its page grows", () => {
     const reported: string[] = [];
     const warned: string[] = [];
     for (const name of Object.keys(AS_WAS)) {
@@ -254,10 +258,15 @@ suite("4.9 — it does not claim the page grew, and the corpus proves it", () =>
       if (describePlan(src, { world }).sheet?.drawing_fits === false) reported.push(name);
       if (codesOf(src, world).includes("W_DRAWING_OVERFLOW")) warned.push(name);
     }
-    expect(reported.sort()).toEqual(["courtyard-house", "garden-house", "hillside-villa", "materials"]);
-    // `hillside-villa`'s current plan on its old A2 is `fits: false` like `materials`, so it
-    // takes `W_SCALE_OVERFLOW` rather than this warning.
-    expect(warned.sort()).toEqual(["courtyard-house", "garden-house"]);
+    // `courtyard-house` left both lists with card SR7.1b; `garden-house` and `materials` (which had
+    // taken `W_SCALE_OVERFLOW`, its building on its old A3) with card SR7.1e, and `hillside-villa`'s
+    // building now fits its old A2, so its drawing takes this warning rather than that one.
+    expect(reported.sort()).toEqual(["hillside-villa"]);
+    expect(warned.sort()).toEqual(["hillside-villa"]);
+    const [, src, world] = exampleAsWas("hillside-villa");
+    const [ground, upper] = compile(src, { world, noCache: true }).pages!.map((p) => p.scene.sheet!);
+    expect(ground!.grown).toBe(true);
+    expect(upper!.grown).toBe(false);
   });
 });
 
@@ -286,26 +295,51 @@ suite("4.9 — a multi-storey plan is measured as one building", () => {
   });
 
   /**
-   * A multi-storey plan that raises the warning AS AUTHORED (PS2.77), not by substitution: no
-   * shipped example does since fix/examples-sound, so `test/fixtures/storeys-eaves-overflow.arch`
-   * holds it. Its building fits A4 landscape at 1:75; its first floor's `roof overhang 1000`
-   * alone overruns the drawing area.
+   * `test/fixtures/storeys-eaves-overflow.arch` (PS2.77): its building fits A4 landscape at 1:75,
+   * and its first floor carries a `roof overhang 3000`. Its `dims auto all` chains stand 18.25 mm
+   * × 75 = 1368.75 plan mm past each outer face, and the drawing area does not reserve them where
+   * the eaves already reach that far (card SR7.1b), nor a margin on top of them (the layout keeps
+   * the larger of the two), so eaves out to 2000 fit. At the 1000 the fixture first carried it had
+   * raised the warning only because the band was reserved a second time past the eaves
+   * (`… against 17288×8288 mm of drawing area, over by … 913 mm down`).
    */
   const FIXTURE = readFileSync(join(ROOT, "test", "fixtures", "storeys-eaves-overflow.arch"), "utf8");
-  const ROOF = "    roof overhang 1000\n";
+  const ROOF = "    roof overhang 3000\n";
 
-  it("the fixture's UPPER-storey eaves alone overflow: warned once, for the building, and every storey reports it", () => {
+  it("UPPER-storey eaves past the band overflow: warned once, for the building, and every storey reports it", () => {
     const r = compile(FIXTURE, { noCache: true });
     expect(r.errors).toEqual([]);
     expect(r.diagnostics.map((d) => d.code)).toEqual(["W_DRAWING_OVERFLOW"]);
     expect(r.diagnostics[0]!.level).toBeUndefined();
     expect(FIXTURE.slice(r.diagnostics[0]!.span!.start, r.diagnostics[0]!.span!.end)).toBe("paper A4 landscape");
+    // 7200 of shell + 2 × 3000 of eaves = 13200 down, against A4's 210 mm × 75 = 15750 less the
+    // 15 mm top margin (the eaves hold the band) and the 33 mm of title block and tables below:
+    // 15750 − 1125 − 2475 = 12150.
+    expect(r.diagnostics[0]!.message).toContain("14200×13200 mm against 20025×12150 mm");
+    expect(r.diagnostics[0]!.message).toContain("over by none across and 1050 mm down");
     expect(r.pages).toHaveLength(2);
     for (const p of r.pages!) expect(p.scene.sheet!.drawingFits).toBe(false);
+    // The bytes agree: the ground floor is issued on its paper, the upper floor 1050 mm taller.
+    const [g, up] = r.pages!.map((p) => p.scene.sheet!);
+    expect([g!.page.w, g!.page.h]).toEqual([22_275, 15_750]);
+    expect(up!.page.w).toBe(22_275);
+    expect(up!.page.h - 15_750).toBeCloseTo(1050, 6);
     const d = describePlan(FIXTURE);
     expect(d.sheet!.fits).toBe(true);
     expect(d.sheet!.drawing_fits).toBe(false);
     expect(d.levels!.map((l) => l.sheet?.drawing_fits)).toEqual([false, false]);
+  });
+
+  it("eaves inside the band and its margin fit: at 2000 the drawing fits and the page is paper-sized", () => {
+    expect(FIXTURE.split(ROOF)).toHaveLength(2);
+    const inside = FIXTURE.replace(ROOF, "    roof overhang 2000\n");
+    const r = compile(inside, { noCache: true });
+    expect(r.diagnostics.map((d) => d.code)).toEqual([]);
+    for (const p of r.pages!) {
+      expect(p.scene.sheet!.drawingFits).toBe(true);
+      expect(p.scene.sheet!.grown).toBe(false);
+    }
+    expect(describePlan(inside).sheet).not.toHaveProperty("drawing_fits");
   });
 
   it("…and its roof is the whole cause: without it the fixture is clean and every storey fits", () => {
@@ -316,6 +350,280 @@ suite("4.9 — a multi-storey plan is measured as one building", () => {
     expect(d.sheet!.fits).toBe(true);
     expect(d.sheet).not.toHaveProperty("drawing_fits");
     expect(d.levels!.map((l) => l.sheet && "drawing_fits" in l.sheet)).toEqual([false, false]);
+  });
+});
+
+suite("SR7.1b — the `dims auto` band is reserved once, not again beyond the ground", () => {
+  /**
+   * The chains stand off the building's outer faces (card SR7.1), so on a plan with ground
+   * around the building the band lies ON the ground, inside the drawn extent. The drawing
+   * test reserved it a second time beyond the ground. Measured from the source: the shell's
+   * outer faces run -100 … 8100 × -100 … 10100; the band is 7.3 dimension fonts × 2.5 mm =
+   * 18.25 mm of sheet, 1825 plan mm at 1:100; A4 portrait less 2 × 15 mm margins is 180 mm
+   * across, 18000 plan mm, and 14350 once both bands are taken out.
+   */
+  const plan = (
+    lawn: string,
+    dims = "  dims auto overall\n",
+  ): string => `plan "g" { units mm paper A4 portrait scale 1:100
+${dims}  wall id=s exterior thickness 200 { (0,0) (8000,0) (8000,10000) (0,10000) close }
+  room id=r at (0,0) size 8000x10000 label "R" uses living
+  outdoor id=y lawn polygon ${lawn} label "Garden"
+}`;
+  // 3900 of ground past every face, more than the 1825 band: the band is wholly on the lawn.
+  const RING = plan("(-4000,-4000) (12000,-4000) (12000,14000) (-4000,14000)");
+  // 500 past the left face, less than the band: 500 of it is on the lawn, 1325 past it.
+  const STRIP = plan("(-600,-4000) (14000,-4000) (14000,14000) (-600,14000)");
+  // 5900 past every face: the lawn really is too wide, by (20000 - 2 × 1825) - 14350 = 2000.
+  const WIDE = plan("(-6000,-6000) (14000,-6000) (14000,16000) (-6000,16000)");
+
+  it("a lawn wider than the band around a `dims auto` building fits, and is issued paper-sized", () => {
+    // Before the fix: `16000×18000 mm against 14350×21590 mm of drawing area, over by 1650 mm
+    // across`. The band is given back on both sides: 14350 + 2 × 1825 = 18000 ≥ 16000.
+    expect(codesOf(RING)).not.toContain("W_DRAWING_OVERFLOW");
+    const s = describePlan(RING).sheet!;
+    expect(s.fits).toBe(true);
+    expect(s).not.toHaveProperty("drawing_fits");
+    // The bytes agree: the laid-out page is exactly the paper.
+    const sheet = compile(RING, { noCache: true }).scene!.sheet!;
+    expect(sheet.grown).toBe(false);
+    expect(sheet.page.w).toBe(sheet.widthMm * sheet.denom);
+  });
+
+  it("gives back only the part of the band the ground holds", () => {
+    // Left: 500 on the lawn (1325 still reserved past it); right: the whole 1825. Before the
+    // fix: `14600×18000 mm against 14350×21590`, over by 250.
+    expect(codesOf(STRIP)).not.toContain("W_DRAWING_OVERFLOW");
+    expect(describePlan(STRIP).sheet).not.toHaveProperty("drawing_fits");
+  });
+
+  it("still warns when the ground itself overruns, quoting the area the drawing is measured against", () => {
+    const d = compile(WIDE, { noCache: true }).diagnostics.filter((x) => x.code === "W_DRAWING_OVERFLOW");
+    expect(d).toHaveLength(1);
+    // The lawn holds the band, so each side keeps its 15 mm margin: 210 − 2 × 15 = 180 mm, 18000
+    // across; 297 − 15 at the top − 15 of title block below = 267 mm, 26700 down.
+    expect(d[0]!.message).toContain("everything drawn measures 20000×22000 mm against 18000×26700 mm of drawing area");
+    expect(d[0]!.message).toContain("over by 2000 mm across and none down");
+    expect(describePlan(WIDE).sheet!.drawing_fits).toBe(false);
+  });
+
+  it("without `dims auto` nothing is given back: the same numbers as before the fix", () => {
+    const d = compile(plan("(-6000,-6000) (14000,-6000) (14000,16000) (-6000,16000)", ""), {
+      noCache: true,
+    }).diagnostics.filter((x) => x.code === "W_DRAWING_OVERFLOW");
+    // No band at all: 210 − 2 × 15 = 180 mm, 18000 across.
+    expect(d[0]!.message).toContain("against 18000×");
+    expect(d[0]!.message).toContain("over by 2000 mm across");
+  });
+
+  it("`fits` and the auto-fit denominator do not read the ground", () => {
+    const auto = (src: string): string => src.replace(" scale 1:100", "");
+    const bare = auto(plan("(0,0) (8000,0) (8000,10000) (0,10000)"));
+    for (const src of [auto(RING), auto(WIDE)]) {
+      expect(describePlan(src).sheet!.scale_denominator).toBe(describePlan(bare).sheet!.scale_denominator);
+      expect(describePlan(src).sheet!.fits).toBe(describePlan(bare).sheet!.fits);
+    }
+  });
+
+  it("a multi-storey plan gives each storey back the band its own ground holds", () => {
+    // Ground on the ground floor only. A maximum over the storeys would pair the ground floor's
+    // width with the upper floor's ground (none) and give nothing back.
+    const LEVELS = `plan "g" { units mm paper A4 portrait scale 1:100
+  dims auto overall
+  level 1 "G" {
+    wall id=s1 exterior thickness 200 { (0,0) (8000,0) (8000,10000) (0,10000) close }
+    room id=r1 at (0,0) size 8000x10000 label "R" uses living
+    outdoor id=y lawn polygon (-4000,-4000) (12000,-4000) (12000,14000) (-4000,14000) label "Garden"
+  }
+  level 2 "1" {
+    wall id=s2 exterior thickness 200 { (0,0) (8000,0) (8000,10000) (0,10000) close }
+    room id=r2 at (0,0) size 8000x10000 label "R" uses bedroom
+  }
+}`;
+    expect(codesOf(LEVELS)).not.toContain("W_DRAWING_OVERFLOW");
+    expect(describePlan(LEVELS).sheet).not.toHaveProperty("drawing_fits");
+  });
+
+  it("with no building there is no chain, so none of the band is reserved", () => {
+    const GROUND_ONLY = `plan "g" { units mm paper A4 portrait scale 1:100
+  dims auto all
+  outdoor id=y lawn at (0,0) size 17000x27000 label "Yard"
+}`;
+    // Before the fix: `17000×27000 mm against 14350×21590 mm`, the band reserved for chains
+    // that are never drawn. Now the area is the paper less its margins and chrome alone, and
+    // the overrun is the page's growth.
+    const r = compile(GROUND_ONLY, { noCache: true });
+    expect(r.svg).not.toContain("NaN");
+    const d = r.diagnostics.filter((x) => x.code === "W_DRAWING_OVERFLOW");
+    expect(d).toHaveLength(1);
+    expect(d[0]!.message).toContain("everything drawn measures 17000×27000 mm against 18000×26700 mm of drawing area");
+    expect(d[0]!.message).toContain("over by none across and 300 mm down");
+    expect(r.scene!.sheet!.page.h - 29_700).toBeCloseTo(300, 6);
+    // 1000 shorter, it fits and is issued on its paper (until card SR7.1e the sheet reserved
+    // its 15 mm bottom margin on top of the title block the layout stands in that margin).
+    const fitting = compile(GROUND_ONLY.replace("17000x27000", "17000x26000"), { noCache: true });
+    expect(fitting.diagnostics.map((x) => x.code)).toEqual([]);
+    expect(fitting.scene!.sheet!.grown).toBe(false);
+  });
+
+  /**
+   * A hand-written `dim`'s `bounds()` are its two measured points, but its offset line, ticks
+   * and number are drawn past them and the page margin grows to hold them. The drawing fit
+   * measures them, at the scale in force, the way the margin does (`reachPoints`). Here the
+   * dim stands off the lawn's east edge: its line at x = 15500, its number 0.7 + 1 dimension
+   * fonts (175 + 250) further out, so the drawing runs to x = 15925, 20925 wide, 2925 past the
+   * lawn. That ink stands in the east margin, which the layout grows to the ink plus a gap
+   * (2925 + 500), 1925 past the 1500 margin the sheet keeps there: the overrun the warning quotes
+   * is the page's growth.
+   */
+  const handDim = (dims: string): string => `plan "g" { units mm paper A4 portrait scale 1:100
+${dims}  wall id=s exterior thickness 200 { (0,0) (8000,0) (8000,10000) (0,10000) close }
+  room id=r at (0,0) size 8000x10000 label "R" uses living
+  outdoor id=y lawn polygon (-5000,-2000) (13000,-2000) (13000,12000) (-5000,12000) label "Garden"
+  dim (13000,-2000)->(13000,12000) offset -2500
+}`;
+
+  it("a hand `dim` drawn past the ground is measured, so a page it grows is warned about", () => {
+    for (const src of [handDim("  dims auto overall\n"), handDim("")]) {
+      const r = compile(src, { noCache: true });
+      const d = r.diagnostics.filter((x) => x.code === "W_DRAWING_OVERFLOW");
+      // Before: with `dims auto`, `18000×14000 mm against 14350×21590 mm, over by 3650 mm across`
+      // (the dim's line and number unmeasured); without it, no warning at all. The page grew
+      // to 22925 wide either way.
+      expect(d).toHaveLength(1);
+      // With `dims auto` the ground holds the band on every side; without, there is none: each
+      // side keeps its margin either way, 18000 × 26700, plus the ink that margin holds (1000
+      // of the 2925 east: the layout grows that margin to the ink plus 500; 125 north).
+      expect(d[0]!.message).toContain("everything drawn measures 20925×14170 mm against 19000×26825 mm");
+      expect(d[0]!.message).toContain("over by 1925 mm across and none down");
+      const sheet = r.scene!.sheet!;
+      expect(sheet.page.w - sheet.widthMm * sheet.denom).toBeCloseTo(1925, 6);
+      expect(sheet.page.h).toBe(sheet.heightMm * sheet.denom);
+    }
+  });
+
+  it("a multi-storey message quotes, per axis, the storey that overruns the most", () => {
+    // Level 1's lawn overruns across, level 2's deck down; each axis quotes its own storey,
+    // and both pages grow on that axis.
+    const MS = `plan "g" { units mm paper A4 portrait scale 1:100
+  dims auto overall
+  level 1 "G" {
+    wall id=s1 exterior thickness 200 { (0,0) (8000,0) (8000,10000) (0,10000) close }
+    room id=r1 at (0,0) size 8000x10000 label "R" uses living
+    outdoor id=y lawn polygon (-6000,0) (14000,0) (14000,10000) (-6000,10000) label "Garden"
+  }
+  level 2 "1" {
+    wall id=s2 exterior thickness 200 { (0,0) (8000,0) (8000,10000) (0,10000) close }
+    room id=r2 at (0,0) size 8000x10000 label "R" uses bedroom
+    outdoor id=t deck polygon (0,-8000) (8000,-8000) (8000,19000) (0,19000) label "Deck"
+  }
+}`;
+    const r = compile(MS, { noCache: true });
+    const d = r.diagnostics.filter((x) => x.code === "W_DRAWING_OVERFLOW");
+    expect(d).toHaveLength(1);
+    // Across: level 1, 20000 against 21000 less two 1500 margins (its lawn holds the band); down:
+    // level 2, 27000 against 29700 less the 1500 top margin and the 1920 of title block below
+    // (a storey's carries a LEVEL row), 26280; its deck holds the band on both faces.
+    expect(d[0]!.message).toContain("everything drawn measures 20000×27000 mm against 18000×26280 mm");
+    expect(d[0]!.message).toContain("over by 2000 mm across and 720 mm down");
+    // Each page grows on its axis by exactly what the message quotes.
+    const [l1, l2] = r.pages!.map((p) => p.scene.sheet!);
+    expect(l1!.page.w - 21_000).toBeCloseTo(2000, 6);
+    expect(l1!.page.h).toBe(29_700);
+    expect(l2!.page.w).toBe(21_000);
+    expect(l2!.page.h - 29_700).toBeCloseTo(720, 6);
+  });
+});
+
+suite("SR7.1e — the fit reserves what the layout places, so a warning is a page that grows", () => {
+  /**
+   * The layout grows each page margin from 15 mm to what stands past the drawing plus a gap
+   * (`layoutChrome`): the `dims auto` chains, the positioning-axis bubbles, and below the
+   * drawing the title block and tables. Until this card the fit reserved the margin AND the
+   * band (and the margin AND the title block), so a plan whose page came out paper-sized could
+   * still warn. A4 portrait at 1:100 here: 21000 × 29700 plan mm of paper.
+   */
+  const box = (w: number, h: number, settings: string): string => `plan "g" { units mm paper A4 portrait scale 1:100
+${settings}  wall id=s exterior thickness 200 { (0,0) (${w},0) (${w},${h}) (0,${h}) close }
+  room id=r at (0,0) size ${w}x${h} label "R" uses living
+}`;
+  const page = (src: string): { w: number; h: number } => compile(src, { noCache: true }).scene!.sheet!.page;
+  const fitCodes = (src: string): string[] =>
+    codesOf(src).filter((c) => c === "W_SCALE_OVERFLOW" || c === "W_DRAWING_OVERFLOW");
+
+  it("a chain stands in the margin: the band is reserved as the larger of the two, not on top of it", () => {
+    // `dims auto overall` chains the bottom and the left, 1825 past the face; the page keeps
+    // max(1500, 1825 + 500) = 2325 there and 1500 on the right: 21000 − 3825 = 17175 across.
+    // Before the card: 21000 − 2 × (1500 + 1825) = 14350, so a 16200-wide building warned.
+    const fits = box(16000, 10000, "  dims auto overall\n");
+    expect(fitCodes(fits)).toEqual([]);
+    expect(describePlan(fits).sheet!.fits).toBe(true);
+    expect(page(fits)).toMatchObject({ w: 21_000, h: 29_700 });
+    // At the limit: 17175 fits, 17200 overruns by 25 — and the page grows exactly 25.
+    expect(fitCodes(box(16975, 10000, "  dims auto overall\n"))).toEqual([]);
+    expect(page(box(16975, 10000, "  dims auto overall\n")).w).toBe(21_000);
+    const over = box(17000, 10000, "  dims auto overall\n");
+    expect(compile(over, { noCache: true }).diagnostics[0]!.message).toContain(
+      "17200×10200 mm on its outer faces, against 17175×",
+    );
+    expect(page(over).w - 21_000).toBeCloseTo(25, 6);
+  });
+
+  it("auto-fit picks the finer scale the page really holds", () => {
+    const auto = box(16000, 10000, "  dims auto overall\n").replace(" scale 1:100", "");
+    const s = describePlan(auto).sheet!;
+    expect(s.scale_auto).toBe(true);
+    // Before the card: 1:200, the 1:100 sheet's band reserved past its margin.
+    expect(s.scale_denominator).toBe(100);
+    expect(s.fits).toBe(true);
+    expect(compile(auto, { noCache: true }).scene!.sheet!.grown).toBe(false);
+  });
+
+  it("each `dims auto` mode reserves the chains it draws, on the sides it draws them", () => {
+    // `walls`: one chain, in the innermost slot (725 + 500 < 1500), on every facade.
+    expect(fitCodes(box(17800, 10000, "  dims auto walls\n"))).toEqual([]);
+    expect(page(box(17800, 10000, "  dims auto walls\n")).w).toBe(21_000);
+    expect(page(box(17850, 10000, "  dims auto walls\n")).w - 21_000).toBeCloseTo(50, 6);
+    expect(fitCodes(box(17850, 10000, "  dims auto walls\n"))).toEqual(["W_SCALE_OVERFLOW"]);
+    // `rooms`: the axis chain, the middle slot (1275 + 500), bottom and left: 21000 − 1775 − 1500.
+    expect(fitCodes(box(17525, 10000, "  dims auto rooms\n"))).toEqual([]);
+    expect(page(box(17525, 10000, "  dims auto rooms\n")).w).toBe(21_000);
+    expect(page(box(17575, 10000, "  dims auto rooms\n")).w - 21_000).toBeCloseTo(50, 6);
+    expect(fitCodes(box(17575, 10000, "  dims auto rooms\n"))).toEqual(["W_SCALE_OVERFLOW"]);
+  });
+
+  it("the positioning-axis bubbles below the chains are reserved too", () => {
+    // `x` axes tag the bottom, past the chain; until this card the fit did not see them and the
+    // page grew with no warning.
+    const axes = "  dims auto overall\n  axes {\n    x at 0, 4000, 8000\n  }\n";
+    expect(fitCodes(box(8000, 23875, axes))).toEqual([]);
+    expect(page(box(8000, 23875, axes)).h).toBe(29_700);
+    const over = box(8000, 23925, axes);
+    expect(fitCodes(over)).toEqual(["W_SCALE_OVERFLOW"]);
+    expect(compile(over, { noCache: true }).diagnostics[0]!.message).toContain(
+      "8200×24125 mm on its outer faces, against 17175×24115",
+    );
+    expect(page(over).h - 29_700).toBeCloseTo(10, 6);
+  });
+
+  it("a curve's `R` call-out is drawn from the arc's centre, so it is measured too", () => {
+    // A 30 m radius over a 10 m facade: the centre stands 25.6 m north of the building, and the
+    // `dims auto` leader runs to it. The page grows to hold it; until this card nothing was raised.
+    const ARC = `plan "g" { units mm paper A3 landscape scale 1:100
+  dims auto all
+  wall id=s exterior thickness 200 { (0,0) (10000,0) (10000,4000) arc (0,4000) radius 30000 cw close }
+  room id=r at (0,0) size 10000x4000 label "R" uses living
+}`;
+    const r = compile(ARC, { noCache: true });
+    expect(r.diagnostics.map((d) => d.code)).toEqual(["W_DRAWING_OVERFLOW"]);
+    expect(r.diagnostics[0]!.message).toContain("everything drawn measures 10200×30185 mm");
+    // It quotes more than the page grows (4270 against 3750): the band is reserved below the
+    // bowed facade, which no chain runs along.
+    expect(r.scene!.sheet!.page.h - 29_700).toBeGreaterThan(3000);
+    // Without `dims auto` there is no call-out, and the sheet holds the plan.
+    const bare = ARC.replace("  dims auto all\n", "");
+    expect(fitCodes(bare)).toEqual([]);
+    expect(page(bare).h).toBe(29_700);
   });
 });
 

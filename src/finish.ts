@@ -30,7 +30,7 @@
  *      raises neither `W_SCALE_OVERFLOW` nor `W_DRAWING_OVERFLOW`.
  *   4. **A source that does not compile is returned untouched.**
  *
- * The fit is decided with the compiler's own rule ({@link fitsOnSheet}, on
+ * The fit is decided with the compiler's own rule ({@link fitsOnSheet} and {@link drawingOverrun}, on
  * {@link sheetExtents}, {@link planTableRows} and {@link titleRows}) — the numbers
  * `resolve()` decides `sheet.fits` with — never by reading a diagnostic's message.
  *
@@ -46,7 +46,15 @@ import type { Span } from "./diagnostics.js";
 import { escapeStr } from "./expr-source.js";
 import { Data } from "./fix-apply.js";
 import { type FurnishCodes, furnishStage, gainedCodes } from "./furnish.js";
-import { drawnView, type ResolvedPlan, type RFurniture, type ROutdoor, type RRoom, sheetExtents } from "./ir.js";
+import {
+  axesDrawn,
+  drawnView,
+  type ResolvedPlan,
+  type RFurniture,
+  type ROutdoor,
+  type RRoom,
+  sheetExtents,
+} from "./ir.js";
 import { lex, type Token } from "./lexer.js";
 import { ADVISORY_CODE_PROFILES, LINT_PROFILES, lint } from "./lint.js";
 import { fmt3 } from "./num-format.js";
@@ -56,6 +64,9 @@ import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
 import { sourceConflicts } from "./repair.js";
 import {
   AUTO_SCALE_DENOMINATORS,
+  type DrawnAt,
+  type DrawnExtent,
+  drawingOverrun,
   fitsOnSheet,
   PAPER_ORIENTATIONS,
   PAPER_SIZES,
@@ -321,10 +332,12 @@ export function codesOf(source: string, env: AnalyzeOptions, memo: CodesMemo): C
   return out;
 }
 
-/** What the fit rule needs from the geometry: the largest extent over the storeys. */
+/** What the fit rule needs from the geometry: the largest building extent over the storeys,
+ *  and each storey's drawn extent at a denominator, which `resolve()` tests one by one
+ *  (`drawingOverrun`). */
 interface Measured {
   building: { w: number; h: number };
-  drawn: { w: number; h: number };
+  drawnAt: DrawnAt;
   storeys: ResolvedPlan[];
   multiStorey: boolean;
 }
@@ -333,15 +346,15 @@ function measure(plans: ResolvedPlan[], multiStorey: boolean, registry: Registry
   // The sheet is fitted to the storeys as drawn (B3a: a `status demolish` wall is drawn).
   const storeys = plans.map(drawnView);
   const building = { w: 0, h: 0 };
-  const drawn = { w: 0, h: 0 };
+  const drawn: ((denom: number) => DrawnExtent)[] = [];
   for (const ir of storeys) {
-    const e = sheetExtents(ir.elements, ir.walls, ir.siteBoundary, registry);
+    // A `dims auto` this stage may add draws the curves' call-outs too: measured as if it did.
+    const e = sheetExtents(ir.elements, ir.walls, ir.siteBoundary, registry, ir.sheetText, ir.autoDims ?? "all");
     building.w = Math.max(building.w, e.building.w);
     building.h = Math.max(building.h, e.building.h);
-    drawn.w = Math.max(drawn.w, e.drawn.w);
-    drawn.h = Math.max(drawn.h, e.drawn.h);
+    drawn.push(e.drawn);
   }
-  return { building, drawn, storeys, multiStorey };
+  return { building, drawnAt: (denom) => drawn.map((d) => d(denom)), storeys, multiStorey };
 }
 
 /** The deepest margin-table band any storey would draw with these two tables on or off. */
@@ -552,17 +565,17 @@ export function sheetStage(
     const { w, h } = paperMm(paper.size, paper.orientation);
     const title = plan.title ?? (add.title ? newTitle : undefined);
     const input = {
-      autoDims: has.dims || add.dims,
+      autoDims: plan.autoDims ?? add.dims,
       // The same placeholder scale `resolve()` passes: a sheet always carries a SCALE row.
       titleRows: plan.hide?.title ? 0 : titleRows(title, "1:1", m.multiStorey ? { level: 0 } : undefined).length,
       ...(plan.hide?.scale ? { scaleBarHidden: true } : {}),
+      ...axesDrawn(m.storeys.flatMap((ir) => ir.axes ?? [])),
       tableRows: tableRows(m, has.schedule || add.schedule, has.legend || add.legend),
     };
-    // `drawn` contains `building`; both are asked so the two warnings are both ruled out.
-    return (
-      fitsOnSheet(w, h, denom, { ...input, extent: m.building }) &&
-      fitsOnSheet(w, h, denom, { ...input, extent: m.drawn })
-    );
+    // `drawn` contains `building`; both are asked so the two warnings are both ruled out, each
+    // with the rule `resolve()` decides it with (the drawing storey by storey).
+    const building = { ...input, extent: m.building };
+    return fitsOnSheet(w, h, denom, building) && !drawingOverrun(w, h, denom, building, m.drawnAt(denom));
   };
   /** The smallest sheet that holds the drawing at `denom`: A4→A1 (or A0 alone), landscape first. */
   const smallestSheet = (denom: number, add: Extras, sizes: readonly PaperSpec["size"][]): PaperSpec | null => {
@@ -677,8 +690,12 @@ export function sheetStage(
   // --- write: one candidate set of statements, as edits -------------------------
   const paperText = paper ? `paper ${paper.size} ${paper.orientation}` : "";
   const scaleText = denom !== undefined ? `scale 1:${denom}` : "";
-  const sheetWhy = (): string =>
-    `the finest standard scale that fits the smallest sheet: the drawing measures ${fmt3(m.drawn.w)}×${fmt3(m.drawn.h)} mm`;
+  const sheetWhy = (): string => {
+    // The largest drawn extent over the storeys, at the scale chosen (a hand `dim` draws at it).
+    const all = m.drawnAt(operative!);
+    const [w, h] = (["w", "h"] as const).map((k) => Math.max(0, ...all.map((d) => d[k])));
+    return `the finest standard scale that fits the smallest sheet: the drawing measures ${fmt3(w!)}×${fmt3(h!)} mm`;
+  };
   const short = Math.min(m.building.w, m.building.h);
   /** The chains a candidate's `dims auto` draws: `all`, or `overall` on a short facade. */
   const dimsAt = (sheet: boolean): DimsPick => {

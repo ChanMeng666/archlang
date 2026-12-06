@@ -131,9 +131,10 @@ plan "House" {
 ```
 
 The fit test is closed-form: the building's **outer-face** extent has to fit the sheet
-minus the page margins, minus a dimension band on each side when `dims auto` is on, minus
-the bottom chrome band (scale bar and title block), and minus the **margin-table row** that
-`schedule rooms` / `legend` occupy below that band. The tables are part of the sheet, so
+minus the page margins, each grown where something stands further out than it — the
+`dims auto` chains (on the sides that mode draws them), the `axes` bubbles — and the bottom
+one grown to hold the chrome band (scale bar and title block) and the **margin-table row**
+that `schedule rooms` / `legend` occupy below that band. The tables are part of the sheet, so
 asking for a schedule can legitimately be what makes a scale stop fitting — auto-fit then
 steps out to the next coarser one instead of quietly running the table off the paper.
 
