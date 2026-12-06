@@ -245,13 +245,17 @@ CR11 的其余一半：语言规范独立版本 `lang-1.0`。RM3.2：SBOM（Cycl
 
 不许：改 tag 与 OIDC 发布流程的权限；在 `GOVERNANCE.md` 里写具体的人名而所有者没有同意。
 
-### RM4.3 · DXF 图层线宽（#682） — `todo` · 1 日 · opus · 依赖无（相关：backlog D.7）
+- RM4.3 · DXF 图层线宽（#682） → done (lab)
 
-`src/export/dxf.ts` 的每个 LAYER 写线宽（组码 370）。取值映射到 370 允许的枚举值（DXF 只接受一组固定的线宽值），由 SVG/PDF 已画的线宽同一张表派生，映射写成一个函数并有测试。所以 D.7（一种细线）日后怎么裁，DXF 都随这张表变；D.7 是相关项，不是依赖。颜色不变。`--layers ncs6` 不在本卡。
+### RM4.3b · DXF 填充图案的比例与定义线（出自 RM4.3 的复核与渲染） — `todo` · 1 日 · opus · 依赖无
 
-证明：DXF 字节的变化逐示例列出，SVG/PDF 零差，`describe()`/`lint()` 零差；一条测试断言每个图层都有 370 且值在允许的枚举里；QCAD 或 LibreCAD 打开，加 ezdxf 读回线宽（记录在 PR）；AutoCAD 的检查交给所有者。
+现象：墙的 `HATCH` 以预定义图案（如 `ANSI31`）、比例 1、不带定义线（组码 78 = 0）写出。AutoCAD、BricsCAD、LibreCAD 按名字从自带的 `acad.pat` 取图案：ANSI31 线距 3.175 个图形单位，图形单位是 mm，1:50 时纸上只有约 0.06 mm，打出来近乎实心（LibreCAD 的渲染即如此）。不带图案库的读取器（ezdxf、多数网页查看器）什么都不画，墙内空白。SVG 的线距是 `hatchGap`（1.2 图纸 mm × 比例）。另外 HATCH 继承图层线宽（墙 0.50 mm），而 SVG 的图案线是 0.5–0.7 × thin。
 
-不许：改 SVG/PDF 的线宽；在 DXF 里另立一张线宽表（只能从 SVG/PDF 的表派生）；改图层名（NCS v6 的命名是另一件事）；写 `--layers iso13567`（§4 不做）。
+做法：图案比例由 SVG 用的同一个 `hatchGap` 派生（比例 = 模型线距 ÷ 图案的基准线距，基准线距从图案定义读，不另抄）；写出图案定义线（组码 78 及其后的 53/43/44/45/46/79/49），让没有图案库的读取器也能画；非实心 HATCH 自己写 370，取 SVG 图案线的笔（经 `dxfLineweight`）。实心填充不变。
+
+证明：DXF 字节的变化逐示例列出，SVG/PDF/`describe()`/`lint()` 零差；一条测试断言每个非实心 HATCH 的线距等于 SVG 的线距、且带定义线；ezdxf 以绝对线宽渲染一张与 SVG 并排（记录在 PR），LibreCAD 打开；AutoCAD 的检查交给所有者。
+
+不许：改 SVG/PDF；在 DXF 里另立线距表；改图案名或图层。
 
 - RM5.4 · `@modelcontextprotocol/ext-apps` 2.x 迁移（#603） → done (lab)
 
