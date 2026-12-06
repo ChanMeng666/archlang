@@ -730,3 +730,102 @@ suite("W_EXIT_APPROACH_BLOCKED: furniture in the clear floor inside an exterior 
       expect(of(twin, EA, profile ? { profile } : {}), profile).toEqual([]);
   });
 });
+
+// ─── An island's drawn hob is a cooking surface ──────────────────────────────────────────
+
+suite("an island's drawn hob plate is read as its cooking surface", () => {
+  // A long island (2400 x 900, aspect 2.67) draws a 621 x 540 hob plate 305 mm from its left end and
+  // 72 mm in from its back; mirrored, from its right end. A compact island draws a sink.
+  const ISLAND_AT_WINDOW = "furniture id=isl island at (1400,100) size 2400x900";
+  const FLOOR = "window id=w_k at (2000,0) width 1200 sill 0 wall shell";
+  const ctxOf = (src: string) => buildLintContext(resolvePlan(src, {}).ir!, DEFAULT_RULESET, LINT_RULES);
+  const hobsOf = (src: string) =>
+    (describePlan(src, { facts: ["clearances"] }) as { clearances?: { hobs: unknown[] } }).clearances!.hobs;
+  const shortIsland = (island: string, fridgeX: number): string =>
+    kitchen(`furniture id=isl island ${island} in r_k\n  furniture id=fr fridge at (${fridgeX},1500) size 600x650 in r_k`);
+
+  it("W_HOB_UNDER_WINDOW: the plate under the window, the island against its wall, warns as the island's hob", () => {
+    const ds = of(kitchen(`${ISLAND_AT_WINDOW} in r_k`), HU);
+    expect(ds.map((d) => d.message)).toEqual([
+      "The island's hob in Kitchen stands under 621 mm of a 1200 mm window: a cooking surface under a window puts its curtain or blind over the flames, and the reach to open it across the burners.",
+    ]);
+    // Plate x 1705–2326, the window 1400–2600: sliding the island 895 mm puts the plate past the end.
+    expect(ds[0]!.hints![0]).toContain('"isl" stands under 621 mm of window "w_k"');
+    expect(ds[0]!.hints![0]).toContain("slide it 895 mm along the wall past the window's end");
+  });
+
+  it("W_HOB_UNDER_WINDOW: the same island with its plate clear of the window is silent", () => {
+    // Mirrored, the plate is at x 2874–3495, past the window's end.
+    expect(of(kitchen(`${ISLAND_AT_WINDOW} mirror in r_k`), HU)).toEqual([]);
+    // Turned 180, the plate is on the room side, 288 mm in from the face: out of the band.
+    expect(of(kitchen(`${ISLAND_AT_WINDOW} rotate 180 in r_k`), HU)).toEqual([]);
+    // A compact island draws a sink, not a hob.
+    expect(of(kitchen("furniture island at (1400,100) size 1400x900 in r_k"), HU)).toEqual([]);
+  });
+
+  it("W_HOB_FRIDGE_GAP measures from the plate: a long island's landing keeps a fridge at its end clear", () => {
+    // Fridge x 300–900, the island from 1000: 100 mm off the island, 405 mm off its plate.
+    const long = kitchen(
+      "furniture id=isl island at (1000,1500) size 2400x900 in r_k\n  furniture id=fr fridge at (300,1500) size 600x650 in r_k",
+    );
+    expect(of(long, HF)).toEqual([]);
+    // A 900 x 450 island is too short to keep the landing: its plate stands 54 mm (6%) from its end.
+    expect(of(shortIsland("at (1000,1500) size 900x450", 300), HF).map((d) => d.message)).toEqual([
+      "The island's hob in Kitchen stands 154 mm from the fridge beside it; a cooking surface needs 305 mm of worktop on each side before a tall unit (151 mm short).",
+    ]);
+    // Off the island's other end the fridge is clear of the plate; mirrored, the plate is at that end.
+    expect(of(shortIsland("at (1000,1500) size 900x450", 2000), HF)).toEqual([]);
+    expect(of(shortIsland("at (1000,1500) size 900x450 mirror", 2000), HF)).toHaveLength(1);
+    // Turned a quarter, the plate's sides are the island's ends on the plan's y axis.
+    const turned = kitchen(
+      "furniture id=isl island at (1000,1500) size 450x900 rotate 90 in r_k\n  furniture id=fr fridge at (1000,750) size 650x650 in r_k",
+    );
+    expect(of(turned, HF)).toHaveLength(1);
+  });
+
+  it("the low-unit arm of W_FURNITURE_OVER_WINDOW leaves a floor-length window the plate is under to the hob rule", () => {
+    const under = kitchen(`${ISLAND_AT_WINDOW} in r_k`, FLOOR);
+    expect(of(under, HU)).toHaveLength(1);
+    expect(of(under, "W_FURNITURE_OVER_WINDOW")).toEqual([]);
+    // Mirrored, the plate is clear of the glass, and the island against it is a low unit as before.
+    const clear = kitchen(`${ISLAND_AT_WINDOW} mirror in r_k`, FLOOR);
+    expect(of(clear, HU)).toEqual([]);
+    expect(of(clear, "W_FURNITURE_OVER_WINDOW").map((d) => d.message)).toEqual([
+      "The island in Kitchen stands against 1200 mm of a 1200 mm floor-length window, so the glass is not clear to the floor there.",
+    ]);
+  });
+
+  it("the hob facts list the island, every figure read on its plate", () => {
+    expect(hobsOf(kitchen(`${ISLAND_AT_WINDOW} in r_k`))).toEqual([
+      {
+        id: "isl",
+        category: "island",
+        room: "r_k",
+        windows: [
+          { window: "w_k", window_width_mm: 1200, covered_mm: 621, across_mm: 128, off_face_mm: 0, under: true },
+        ],
+        tall_unit_gap: null,
+      },
+    ]);
+    expect(hobsOf(shortIsland("at (1000,1500) size 900x450", 300))).toEqual([
+      { id: "isl", category: "island", room: "r_k", windows: [], tall_unit_gap: { id: "fr", gap_mm: 154, need_mm: 305 } },
+    ]);
+    expect(hobsOf(kitchen("furniture island at (1400,100) size 1400x900 in r_k"))).toEqual([]);
+  });
+
+  it("the placement check reads the plate: an island whose plate would stand under a window, a fridge beside a plate", () => {
+    const empty = ctxOf(kitchen(""));
+    expect(clearancesClear(empty, { x: 1400, y: 100, w: 2400, h: 900 }, "island", 0)).toBe(false);
+    expect(clearancesClear(empty, { x: 1400, y: 2000, w: 2400, h: 900 }, "island", 0)).toBe(true);
+    const withIsland = ctxOf(kitchen("furniture id=isl island at (1000,1500) size 900x450 in r_k"));
+    expect(clearancesClear(withIsland, { x: 300, y: 1500, w: 600, h: 650 }, "fridge", 0)).toBe(false);
+    expect(clearancesClear(withIsland, { x: 2000, y: 1500, w: 600, h: 650 }, "fridge", 0)).toBe(true);
+    const withFridge = ctxOf(kitchen("furniture id=fr fridge at (300,1500) size 600x650 in r_k"));
+    expect(clearancesClear(withFridge, { x: 1000, y: 1500, w: 900, h: 450 }, "island", 0)).toBe(false);
+    // A moved island keeps its mirror: its plate is then at the far end, clear of the window.
+    const mirrored = ctxOf(kitchen(`${ISLAND_AT_WINDOW} mirror in r_k`));
+    const self = mirrored.furniture.find((f) => f.id === "isl")!;
+    expect(clearancesClear(mirrored, { x: 1400, y: 100, w: 2400, h: 900 }, "island", 0, self)).toBe(true);
+    expect(clearancesClear(mirrored, { x: 1400, y: 100, w: 2400, h: 900 }, "island", 0)).toBe(false);
+  });
+});

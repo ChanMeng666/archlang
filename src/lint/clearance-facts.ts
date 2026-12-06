@@ -6,7 +6,7 @@
  * Every figure is read through the measure the rule itself calls, on a context built as `lint()`
  * builds it ({@link lintStoreys}, {@link buildLintContext}, the default ruleset): a WC's sides
  * ({@link measureWcSides}, `W_WC_SIDE_CLEARANCE`), a tall unit's, a low unit's and a hob's cover of
- * a window ({@link windowCover}, {@link lowUnitCover}, {@link hobWindowCover},
+ * a window ({@link windowCover}, {@link lowUnitWindowCover}, {@link pieceHobCover},
  * `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`),
  * a hob's nearest tall unit ({@link hobSideGap}, `W_HOB_FRIDGE_GAP`), a doorway's approach
  * ({@link blockedApproach}, {@link openingBlock}, `W_DOORWAY_BLOCKED`) and clear width (the access
@@ -22,17 +22,18 @@ import type { Obstacle } from "../furniture-relation.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../geometry/rect.js";
 import type { ResolvedLevel, ResolvedPlan, RDoor, RFurniture, ROpening } from "../ir.js";
 import {
+  cooksOn,
   curvedNear,
   hobNearHost,
+  hobRect,
   hobSideGap,
-  hobWindowCover,
-  isCookingSurface,
   isFloorLength,
   isLowUnit,
   isServiceCounter,
   isWc,
-  lowUnitCover,
+  lowUnitWindowCover,
   measureWcSides,
+  pieceHobCover,
   roomOf,
   wcWorld,
   windowBands,
@@ -94,13 +95,15 @@ export type LowUnitFact = TallUnitFact;
 
 /** A window a cooking surface covers, and whether it stands against that window's host. */
 export interface HobWindowFact extends WindowCoverFact {
-  /** The hob's side nearest the host, past the host's face (0 when on or into it). */
+  /** The side nearest the host of the piece the hob is in (an island's footprint, not its plate),
+   *  past the host's face (0 when on or into it). */
   off_face_mm: number;
   /** Covered and against the host: `W_HOB_UNDER_WINDOW` reads it as under the window. */
   under: boolean;
 }
 
-/** A cooking surface as `W_HOB_UNDER_WINDOW` and `W_HOB_FRIDGE_GAP` measured it. */
+/** A cooking surface as `W_HOB_UNDER_WINDOW` and `W_HOB_FRIDGE_GAP` measured it: a `stove`'s footprint, or
+ *  the hob plate a long `island` draws, where it draws it (`category` is then `island`). */
 export interface HobFact {
   id: string;
   category: string;
@@ -253,7 +256,7 @@ function lowUnitFacts(ctx: LintContext): LowUnitFact[] {
   return ctx.furniture.flatMap((f) => {
     if (!isLowUnit(f.category)) return [];
     const windows = bands.flatMap((b) => {
-      const c = lowUnitCover(b, rectOf(f), tol);
+      const c = lowUnitWindowCover(b, f, tol);
       return c === null ? [] : [coverFact(b.w, c)];
     });
     return windows.length === 0 ? [] : [{ id: f.id, category: f.category, ...roomKey(f, ctx), windows }];
@@ -261,14 +264,15 @@ function lowUnitFacts(ctx: LintContext): LowUnitFact[] {
 }
 
 function hobFacts(ctx: LintContext): HobFact[] {
-  const hobs = ctx.furniture.filter((f) => isCookingSurface(f.category));
+  const hobs = ctx.furniture.filter(cooksOn);
   if (hobs.length === 0) return [];
   const bands = windowBands(ctx.windows);
   const tol = ctx.rules.fixtureWallTolMm;
   const landing = ctx.rules.hobLandingMm;
   const tall = ctx.furniture.filter((f) => isTallUnit(f.category));
   return hobs.map((f) => {
-    const r = rectOf(f);
+    const r = hobRect(f)!;
+    const body = rectOf(f);
     const near = landing === null || tall.length === 0 ? null : hobSideGap(ctx, f, tall, landing);
     return {
       id: f.id,
@@ -280,8 +284,8 @@ function hobFacts(ctx: LintContext): HobFact[] {
         return [
           {
             ...coverFact(b.w, c),
-            off_face_mm: len(Math.max(0, hobNearHost(b, r) - b.w.host!.thickness / 2)),
-            under: hobWindowCover(b, r, tol) !== null,
+            off_face_mm: len(Math.max(0, hobNearHost(b, body) - b.w.host!.thickness / 2)),
+            under: pieceHobCover(b, f, tol) !== null,
           },
         ];
       }),

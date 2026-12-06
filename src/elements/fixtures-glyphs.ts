@@ -60,6 +60,7 @@ import {
   drawWaterHeater,
   drawWineFridge,
   islandFitting,
+  islandHobPlate,
   barStools,
 } from "./glyphs-kitchen.js";
 import {
@@ -781,6 +782,22 @@ const DRAWN_FITTINGS: Partial<Record<CanonicalFamily, (frame: { w: number; h: nu
 export function drawnFittings(category: string, frame: { w: number; h: number }): readonly string[] {
   const family = FAMILY_OF.get(category);
   return family === undefined ? [] : (DRAWN_FITTINGS[family]?.(frame) ?? []);
+}
+
+/**
+ * The hob plate a family's symbol draws into itself inside footprint `r` (its drawn frame): an
+ * `island`'s, by the function its drawer draws it by ({@link islandHobPlate}), `null` for a compact
+ * island and for every other family. The kitchen rules read it as that piece's cooking surface (the
+ * lint never runs a drawer: the `islandFitting` pattern).
+ */
+const HOB_PLATES: Partial<Record<CanonicalFamily, (r: Rect) => Rect | null>> = {
+  island: islandHobPlate,
+};
+
+/** The hob plate {@link HOB_PLATES} says `category`'s symbol draws inside `r`; none for any other. */
+export function familyHobPlate(category: string, r: Rect): Rect | null {
+  const family = FAMILY_OF.get(category);
+  return family === undefined ? null : (HOB_PLATES[family]?.(r) ?? null);
 }
 
 /**

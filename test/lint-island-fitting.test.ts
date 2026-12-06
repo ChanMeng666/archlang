@@ -9,11 +9,16 @@
 import { describe as suite, expect, it } from "vitest";
 import { type Diagnostic, finish, lint, resolvePlan } from "../src/index.js";
 import { drawnFittings, symbolFrame } from "../src/elements/fixtures-glyphs.js";
+import { drawnHobPlate, furniture } from "../src/elements/furniture.js";
 import { glyphCtx } from "../src/elements/glyph-lib.js";
-import { drawIsland, islandFitting } from "../src/elements/glyphs-kitchen.js";
+import { drawIsland, islandFitting, islandHobPlate } from "../src/elements/glyphs-kitchen.js";
 import { servedByPiece } from "../src/furnish-table.js";
 import type { RFurniture } from "../src/ir.js";
+import { hobRect } from "../src/lint/clearance-measure.js";
+import type { RenderCtx } from "../src/registry.js";
+import { renderSizes } from "../src/sheet.js";
 import { DEFAULT_THEME } from "../src/theme.js";
+import { pathExtentPoints } from "./helpers/glyph-extent.js";
 
 const CODE = "W_ROOM_MISSING_DEFINING";
 const of = (src: string): Diagnostic[] => lint(src).filter((d) => d.code === CODE);
@@ -93,5 +98,71 @@ suite("W_ROOM_MISSING_DEFINING credits the fitting an island draws", () => {
     const island = ir.elements.find((e): e is RFurniture => e.kind === "furniture" && e.category === "island")!;
     expect(symbolFrame(island)).toEqual({ w: 1800, h: 900 });
     expect(servedByPiece(island)).toEqual(["island", "stove"]);
+  });
+});
+
+suite("the hob plate the kitchen rules measure is the plate the island draws", () => {
+  /** The extent of the hob plate (the island's third node, the first after the worktop and the
+   *  overhang line) as `furniture.render` draws it: in the frame, mirrored, then turned. */
+  const drawnPlate = (f: RFurniture) => {
+    const sizes = renderSizes(undefined, 20000, 20000, 1);
+    const bounds = { minX: 0, minY: 0, maxX: 20000, maxY: 20000 };
+    const nodes = furniture.render(f, { theme: DEFAULT_THEME, sizes, bounds, fmt: String } as RenderCtx);
+    const prim = nodes[2]!.prim;
+    if (prim.t !== "path") throw new Error(`node 2 is a ${prim.t}, not the plate`);
+    const pts = pathExtentPoints(prim);
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  };
+  const island = (w: number, h: number, rotate: number, mirror: boolean): RFurniture =>
+    ({
+      kind: "furniture",
+      id: "isl",
+      category: "island",
+      at: { x: 1000, y: 2000 },
+      size: { w, h },
+      ...(rotate === 0 ? {} : { rotate }),
+      ...(mirror ? { _mirror: true } : {}),
+    }) as RFurniture;
+
+  it("at every footprint, turn and mirror: the plan box the lint reads is the drawn plate's", () => {
+    let read = 0;
+    for (const [w, h] of [
+      [1800, 900],
+      [2400, 1000],
+      [900, 450],
+      [3600, 1000],
+      [6000, 1200],
+    ] as const)
+      for (const rotate of [0, 90, 180, 270])
+        for (const mirror of [false, true]) {
+          // A quarter-turned piece is written with its sides swapped, as the plans write it.
+          const turned = rotate === 90 || rotate === 270;
+          const f = island(turned ? h : w, turned ? w : h, rotate, mirror);
+          const lint = drawnHobPlate(f)!;
+          const drawn = drawnPlate(f);
+          for (const k of ["x", "y", "w", "h"] as const)
+            expect(lint[k], `${w}x${h} r${rotate} m${mirror} ${k}`).toBeCloseTo(drawn[k], 6);
+          expect(hobRect(f)).toEqual(lint);
+          read++;
+        }
+    expect(read).toBe(40);
+  });
+
+  it("the plate is the frame's own: inside the footprint, a pan landing from the end, none on a compact island", () => {
+    // 0.6 of the depth deep, 1.15 times that long, 8% of the depth in from the back, 305 mm from the end.
+    expect(islandHobPlate({ x: 0, y: 0, w: 2400, h: 900 })).toEqual({ x: 305, y: 72, w: 621, h: 540 });
+    expect(islandHobPlate({ x: 0, y: 0, w: 1400, h: 900 })).toBeNull();
+    expect(drawnHobPlate(island(1400, 900, 0, false))).toBeNull();
+    expect(hobRect(island(1400, 900, 0, false))).toBeNull();
+    // Mirrored, the plate stands the same landing from the other end.
+    expect(drawnHobPlate(island(2400, 900, 0, true))).toEqual({ x: 1000 + 2400 - 305 - 621, y: 2072, w: 621, h: 540 });
+    // A stove's hob is its whole footprint; a piece that draws no hob does not cook.
+    const stove = { ...island(600, 600, 0, false), category: "stove" } as RFurniture;
+    expect(hobRect(stove)).toEqual({ x: 1000, y: 2000, w: 600, h: 600 });
+    expect(hobRect({ ...stove, category: "counter" })).toBeNull();
   });
 });
