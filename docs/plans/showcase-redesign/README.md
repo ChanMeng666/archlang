@@ -50,6 +50,7 @@
 | `drafting-sheets` | 同一方案的五种主题 | `blueprint`、`mono`、`dark`、`presentation`、`rendered`，A1 图纸、`notes`、`tags` | /examples、首页样式卡片 |
 | `kit-of-parts` | `import` 与 `examples/showcase/lib/` | `import` 一个自家的门窗、家具库 | /examples |
 | `first-room` | 入门：十行以内的一个房间 | 最小方案 | playground "从这里开始" |
+| `ferry-terminal` | 两层渡轮站（SR2c 补，#1195） | `escalator`（一对，首层 5 m）、房间地面 `paving` 与 `deck`、墙材料 `none`（玻璃栏板）；两部独立疏散梯 | /examples、playground；没有 /3d 资源（SR2c.3） |
 
 各方案分到的家族加起来必须覆盖全部 119 个（SR-D3 的测试会核对）。分配表由 SR1 的作者在开工时根据 `FIXTURE_FAMILIES` 生成，不手抄。
 
@@ -288,6 +289,19 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | SR6.21 | SR6.11、SR6.13、SR6.16 没有回退守卫：`BANS_3D` 不禁 "3D view"，页脚的 ArchCanvas 文字没人钉 | `test/docs-home-copy.test.ts` | SR6 文案包评审 | 评审读测试 | P3 |
 | SR6.22 | 退役的影视地址仍在测试与缺陷语料里（不进 npm 包、不上站） | `test/annotation-collisions.test.ts`、`test/defect-corpus/annotation-collisions/title-overflow*.arch` | SR6 文案包评审 | 评审 grep | P3 |
 | SR6.23 | `spec.llm.md` 离 30,000 字符上限只剩 5 个字符，下一次加内容必须先删 | `test/llm-spec-drift.test.ts` | SR6 文案包 | 执行者报 | P3（调高上限归所有者） |
+| SR6.4a | ADR 守卫的卡号前缀 `CARD_PREFIXES` 是手抄的，应从 `docs/plans/**/cards.md` 派生；去掉了"波号"模式（会误报窗号 W1、W2），波号不再受守 | `test/adr-public-copy.test.ts` | SR6.4 评审 | 评审读测试 | P3 |
+| SR6.4b | `docs/plans/product-roadmap/rulings.md` 约第 520 行仍逐字引用所有者的聊天原话（ADR 0036 已改为转述） | 该文件 | SR6.4 评审 | 评审 grep | P3（要不要改由所有者定） |
+| SR4b.4 | `furnish` 的 `nowhere()` 理由仍说"墙没有自己的 `id=` 给 `against wall` 指名"，SR4b.1 之后没名字的墙也能用锚定写法，这句理由不再成立 | `src/furnish.ts` | SR4b.1 评审 | 评审复现 | P3 |
+| SR4b.5 | ADR 0025 第 157–161 行"放不下的房间由编译检查拒绝"不准：房间放不下是 `E_LAYOUT_*` 错误，`finish` 整个方案都不改 | `docs/adr/0025-furnish-as-explicit-transform.md` | SR4b.1 评审 | 评审读文档 | P3 |
+| SR4b.6 | `src/lint/fixture-paste.ts` 文件头与第 205 行的注释过时（说 `at (x,y)` 路径覆盖关系房间） | 该文件 | SR4b.1 评审 | 评审读代码 | P3 |
+| SR4b.7 | `finish` 缩短标题时按码点切，会切开组合字符（`Cafe\u0301` 丢重音）与 ZWJ 表情；改用字素切分前要先确认 `Intl.Segmenter` 在 Node 18/20/22 上结果一致（`compile()` 必须确定） | `src/finish.ts` `fittedProject` | SR4b.2 评审 | 评审复现 | P3 |
+| SR4b.8 | 退回到最后一个整词会几乎什么都不剩（`"A Supercalifragilistic… house"` → `"A…"`），并让两个 fidelity 方案得到同一个标题；退回丢掉超过约一半时应在词中切 | 同上 | SR4b.2 评审 | 评审复现 | P3 |
+| SR4b.9 | 没有测试能抓到 `fittedProject` 里手抄的上限（测试用 `titleValueFits` 自己找边界） | `test/finish.test.ts` | SR4b.2 评审 | 评审读测试 | P3 |
+| SR2c.1 | 材料 `none` 在图例里的字就是 "none"，旁边的色块却是实心（`none` 是实心填充）；ferry-terminal 用 `sheet text { none "glass balustrade" }` 绕过，核心应给它一个有意义的默认字（会动 `materials.arch` 的图，要钉子与理由） | `src/sheet-tables.ts:349-350`、`src/hatches.ts:471-481` | SR2c 评审 | 评审复现 | P3 |
+| SR2c.2 | 自动扶梯在下层平面里整段画人字纹，上端落地（高于剖切面）应画虚线；下层的 "DN" 写在上端，那一层上不去 | `src/elements/vertical-glyphs.ts:173-188` | SR2c 评审 | 评审看图 | P3 |
+| SR2c.3 | archlang-3d 不画自动扶梯与电梯（`v0-omits-vertical-transport`），ferry-terminal 没有 /3d 资源；CHANGELOG 的"3D 预览画了除扶梯以外的部分"漏了电梯 | `packages/archlang-3d/src/scene3d/build.ts:517-528` | SR2c 评审 | 评审读代码 | P2（archlang-3d） |
+| SR2c.4 | `describe()` 不知道 ferry-terminal 的柱廊对码头敞开（开口必须落在墙上），第二条疏散路线在 `circulation` 里绕回大厅 | `examples/showcase/ferry-terminal.arch` 的 `r_loggia` | SR2c 第 2 轮评审 | 评审读 describe | P3（语言） |
+| SR2c.5 | ferry-terminal 楼梯间的外门宽 1000（净宽 940），比 1400 的楼梯窄，且开向种植池 | 同上第 103 行 | SR2c 第 2 轮评审 | 评审量过 | P3 |
 | SR4b.3 | L 形外轮廓上 `dims auto rooms`/`all` 量到空着的角，`overall` 的引出线也穿过缺口，lint 不报 | `l-shape` 方案 | #1175 执行者与第 1 轮评审 | 复现 | P3 |
 | SR4c.6 | README 的 5 张展示图仍是整张 A3 图纸，图太小；`llms.txt` 第 45 行仍是 `studio.arch` 的 `<arch-plan>` 示例。两处都是生成文件钩子守着的文件，要在用 `ARCHLANG_ALLOW_GENERATED_EDIT=1` 启动的会话里改：`gen:example-svgs` 另写 `examples/showcase/<plan>.drawing.svg`（`<plan>.svg` 仍等于 `arch compile`），README 指向它 | #1171 第 1 轮评审 | 评审者读码 | P2 |
 | SR4c.7 | "It checks itself"两张图共用一个 viewBox，白底却大小不同（6010.4 对 6124.8 宽），外圈露出 `--paper` 米色条；#1171 起底边也多一条。照"改一个数"那对的 `framed()` 做法统一 | 构建后的 `public/home/first-room.W_BEDROOM_NO_WINDOW.*.svg` | #1171 第 2 轮评审 | 评审者渲染过 | P3 |
@@ -336,10 +350,10 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | B | 11 | SR7.4 电视与电视柜 | 无 | P1。已做（#1149）；评审余项开卡 SR7.4a–SR7.4c |
 | C | 12 | SR4：换公开面 | SR2、SR8.1、SR8.2；B 波已做完的卡顺带用上 | 公开面一次换到位。SR4a 已做（#1155）；SR4c 已做（#1159、#1171）；SR4b 已做（#1175）。SR4 完成 |
 | C | 13 | SR5：展示仓库 | SR4 | 依赖 SR4。拆成 SR5a（已做，archlang-showcase#7）、SR5b 公有领域历史建筑（已做，archlang-showcase#8）、SR5c 原创（已做，archlang-showcase#9）、SR5d 同步回主仓库（已做，#1183） |
-| C | 14 | SR6：逐页检查 | SR4、SR5 | 依赖 SR4、SR5。巡检出 SR6.1–SR6.16；已做 SR6.1（#1186）、SR6.2（#1187）、SR6.3（#1188）、文案包 SR6.7、SR6.10、SR6.11、SR6.13、SR6.16（#1190）、SR6.17（#1191，计划外：WebKit e2e 超时）；CSS 包 SR6.5、SR6.6、SR6.14、SR6.15（#1192）与 SR6.4（ADR 去掉私有路径、PR 号、卡号与聊天原话）在做；SR6.8、SR6.9、SR6.12 进 D 波 |
-| D | 之后 | SR2c：自动扶梯、地面 `paving`/`deck`、墙材料 `none` 进展示集 | 无 | 覆盖测试的 `KNOWN_GAPS` 只剩 SR7.35 一条 |
-| D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48、SR7.54、SR7.58、SR7.59、SR7.60、SR7.61、SR7.66、SR7.67、SR7.71、SR7.2d、SR7.76、SR4c.6、SR4b.1、SR4b.2、SR5a.1–SR5a.5、SR5b.1–SR5b.4、SR5b.6、SR5b.8、SR5b.9、SR5b.13、SR5c.2–SR5c.4、SR5d.1 | 无 | 按卡的大小与风险排，一张卡一个 PR |
-| D | 之后 | P3：SR7.9、SR7.15、SR7.16、SR7.19、SR7.22、SR7.25、SR7.40、SR7.43、SR7.46、SR7.47、SR7.49、SR7.53、SR7.55、SR7.56、SR7.57、SR7.62、SR7.63、SR7.64、SR7.65、SR7.68、SR7.69、SR7.70、SR7.72、SR7.73、SR7.74、SR7.75、SR7.2a–SR7.2c、SR7.4a–SR7.4c、SR7.77、SR4c.1–SR4c.5、SR4c.7–SR4c.9、SR4b.3、SR5a.6–SR5a.8、SR5b.5、SR5b.7、SR5b.10–SR5b.12、SR5b.14–SR5b.16、SR5c.1、SR5c.5–SR5c.13、SR5c.15、SR5d.2、SR5d.3、SR6.8、SR6.9、SR6.12、SR6.1a–SR6.1e、SR6.2a–SR6.2d、SR6.3a–SR6.3e、SR6.5a、SR6.17a、SR6.18–SR6.23 | 无 | 小卡可以几张拼一个 PR |
+| C | 14 | SR6：逐页检查 | SR4、SR5 | 依赖 SR4、SR5。巡检出 SR6.1–SR6.16；已做 SR6.1（#1186）、SR6.2（#1187）、SR6.3（#1188）、文案包 SR6.7、SR6.10、SR6.11、SR6.13、SR6.16（#1190）、SR6.17（#1191，计划外：WebKit e2e 超时）；CSS 包 SR6.5、SR6.6、SR6.14、SR6.15（#1192）、SR6.4（#1194，ADR 去掉私有路径、PR 号、卡号与聊天原话）。SR6 完成；SR6.8、SR6.9、SR6.12 与评审余项进 D 波 |
+| D | 之后 | SR2c：自动扶梯、地面 `paving`/`deck`、墙材料 `none` 进展示集 | 无 | 已做（#1195：新方案 `ferry-terminal`，两层、第二部疏散梯；`KNOWN_GAPS` 已空） |
+| D | 之后 | P2：SR7.3、SR7.5、SR7.6、SR7.7、SR7.10、SR7.11、SR7.12、SR7.14、SR7.17、SR7.18、SR7.20、SR7.21、SR7.23、SR7.24、SR7.28、SR7.29、SR7.30、SR7.33、SR7.36、SR7.39、SR7.42、SR7.44、SR7.45、SR7.48、SR7.54、SR7.58、SR7.59、SR7.60、SR7.61、SR7.66、SR7.67、SR7.71、SR7.2d、SR7.76、SR4c.6、SR4b.1（已做 #1196）、SR4b.2（已做 #1197）、SR2c.3、SR5a.1–SR5a.5、SR5b.1–SR5b.4、SR5b.6、SR5b.8、SR5b.9、SR5b.13、SR5c.2–SR5c.4、SR5d.1 | 无 | 按卡的大小与风险排，一张卡一个 PR |
+| D | 之后 | P3：SR7.9、SR7.15、SR7.16、SR7.19、SR7.22、SR7.25、SR7.40、SR7.43、SR7.46、SR7.47、SR7.49、SR7.53、SR7.55、SR7.56、SR7.57、SR7.62、SR7.63、SR7.64、SR7.65、SR7.68、SR7.69、SR7.70、SR7.72、SR7.73、SR7.74、SR7.75、SR7.2a–SR7.2c、SR7.4a–SR7.4c、SR7.77、SR4c.1–SR4c.5、SR4c.7–SR4c.9、SR4b.3、SR5a.6–SR5a.8、SR5b.5、SR5b.7、SR5b.10–SR5b.12、SR5b.14–SR5b.16、SR5c.1、SR5c.5–SR5c.13、SR5c.15、SR5d.2、SR5d.3、SR6.8、SR6.9、SR6.12、SR6.1a–SR6.1e、SR6.2a–SR6.2d、SR6.3a–SR6.3e、SR6.5a、SR6.17a、SR6.18–SR6.23、SR6.4a、SR6.4b、SR4b.4–SR4b.9、SR2c.1、SR2c.2、SR2c.4、SR2c.5 | 无 | 小卡可以几张拼一个 PR |
 
 B 波每做完一张卡，就把展示集里受影响的方案改回正常写法：例如 `dims auto` 修好后，手写的尺寸换回 `dims auto`；岛台修好后，厨房用回 `island`。覆盖测试与 §4 的验收照常跑。
 
@@ -350,7 +364,8 @@ B 波每做完一张卡，就把展示集里受影响的方案改回正常写法
 - 已做完：SR0、SR0b、SR2、SR2b、SR8.1、SR8.2、B 波（SR7.1、SR7.2、SR7.4、SR7.8、SR7.32、SR7.34、SR7.35、SR7.37、SR7.38）、展示集改回正常写法（#1152）、SR4（SR4a #1155、SR4c #1159 与 #1171、SR4b #1175）。
 - 已发版：1.70.0（#1121）、1.71.0（#1177，tag `v1.71.0`）。ArchCanvas 升到 1.71.0 由所有者决定暂缓。
 - SR5a 已做（archlang-showcase#7）。SR5b 已做（archlang-showcase#8，合并 `d2996b9e`）：pantheon、monticello、tempietto、house-of-the-faun 四个公有领域历史建筑，各自 drawn after 一份署名的公有领域图版或文献，都有 3D 预览；两轮评审；余项开卡 SR5b.1–SR5b.16。SR5c 已做（archlang-showcase#9，合并 `cfc1c56`）：三个原创方案 mountain-hut（两层、两部楼梯）、fire-station（4.3 m 车库门、回车道、洗消间）、tea-pavilion（园中茶亭）；两轮评审；余项开卡 SR5c.1–SR5c.15（SR5c.14 并入 SR5c.7）。SR5d 已做（#1183，合并 `609f057f`）：`npm run sync:showcase` 从展示仓库的已发布提交同步 /showcase 的图片、说明与 `#z=` 链接，写 `docs/showcase.json` 清单；`gen:showcase` 由清单生成页面并进 `check:drift`；退役的 8 个方案撤下；拒用的文案让同步失败，在展示仓库里改（archlang-showcase#10）。SR5 完成。
-- SR6 在做：巡检两个站的全部公开页面，记成 SR6.1–SR6.16；已合并 SR6.1（#1186，/errors 等页约 300 个同页死链）、SR6.2（#1187，ADR 页缩进代码块在手机上侧滑，加全站侧滑巡检）、SR6.3（#1188，/3d 与 playground 缩略图只画图本身）、文案包（#1190：SR6.7、SR6.10、SR6.11、SR6.13、SR6.16）、SR6.17（#1191，计划外：playground 舞台上 8,192 px 图的模糊阴影让 WebKit 每次重绘 2–6 s，e2e 反复超时，去掉阴影）。CSS 包（#1192：SR6.5、SR6.6、SR6.14、SR6.15）、SR6.4（ADR 去掉私有仓库路径、PR 号、卡号，所有者的聊天原话改为转述；决策文字与日期不动；协调者按所有者授权裁定）在做。余项开卡 SR6.1a–SR6.23。
-- 并行推进（所有者 2026-12-06）：SR2c、SR4b.1、SR4b.2 已派出，与 SR6 收尾同时做。
+- SR6 在做：巡检两个站的全部公开页面，记成 SR6.1–SR6.16；已合并 SR6.1（#1186，/errors 等页约 300 个同页死链）、SR6.2（#1187，ADR 页缩进代码块在手机上侧滑，加全站侧滑巡检）、SR6.3（#1188，/3d 与 playground 缩略图只画图本身）、文案包（#1190：SR6.7、SR6.10、SR6.11、SR6.13、SR6.16）、SR6.17（#1191，计划外：playground 舞台上 8,192 px 图的模糊阴影让 WebKit 每次重绘 2–6 s，e2e 反复超时，去掉阴影）。CSS 包（#1192：SR6.5、SR6.6、SR6.14、SR6.15）、SR6.4（#1194：ADR 去掉私有仓库路径、PR 号、卡号，所有者的三处聊天原话改为转述；决策文字与日期不动；还没做的工作写成"计划中，未做"；协调者按所有者 2026-12-06 的授权裁定，只管这一张卡）。SR6 完成。余项开卡 SR6.1a–SR6.23、SR6.4a、SR6.4b。
+- SR2c 已做（#1195）：新展示方案 `examples/showcase/ferry-terminal.arch`（渡轮站，两层，首层 5 m；一对 13.6 m 自动扶梯；铺地的码头柱廊、木平台的观景台、`none` 材料的玻璃栏板；两轮评审后加了第二部疏散梯，从观景台下到码头）；展示集 15 个方案，`KNOWN_GAPS` 已空；没有 /3d 资源（SR2c.3）。余项 SR2c.1–SR2c.5。
+- SR4b.1 已做（#1196：`finish` 给相对定位的房间摆家具，写成 `in <房间> anchor …`）；SR4b.2 已做（#1197：`finish` 写的标题按标题栏的行宽缩短，加 `…`，与 `W_TITLE_OVERFLOW` 用同一个量法）。余项 SR4b.4–SR4b.9。
 - 还没开始：D 波的其余 P2 与 P3 卡；SR4c.6 只能在用 `ARCHLANG_ALLOW_GENERATED_EDIT=1` 启动的会话里做；nightly 密钥扫描的误报记在 `docs/backlog.md` 3.1。
-- 下一步：合并 SR6 收尾与 SR2c、SR4b.1、SR4b.2；之后 SR7.76、SR7.71 与 SR7.74（都动绘图或语料 lint，彼此串行）。
+- 下一步：D 波，先 SR7.76，再 SR7.71 与 SR7.74（都动绘图或语料 lint，彼此串行）；可同时并行做不碰同一批文件的小卡包（例如 SR6.18–SR6.21 文案守卫、SR4b.4–SR4b.6 注释与理由）。下一次发版要所有者决定。

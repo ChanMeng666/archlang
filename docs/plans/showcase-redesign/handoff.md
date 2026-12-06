@@ -12,7 +12,10 @@
 | SR4 公开页面换成展示集 | 全部已做：SR4a（#1155）、SR4c（#1159、#1171）、SR4b（#1175） |
 | 发版 1.71.0 | 已做（#1177，tag `v1.71.0`）：core 1.71.0、archlang-3d 0.11.1、archlang-mcp 0.2.56、arch-plan 0.1.3、VS Code 0.57.0（Marketplace 与 Open VSX）、ClawHub 技能 1.71.0、MCP 注册表 0.2.56、OpenAI 插件目录 1.71.0（所有者手动发布）、Docker MCP Catalog 的 PR docker/mcp-registry#6704 的 `source.commit` 已改到 `9dbde69d` |
 | SR5 展示仓库 `ChanMeng666/archlang-showcase` | SR5a 已做（archlang-showcase#7，合并 `8dbe0e8e`：依赖升到 `^1.71.0`、退役 8 个影视与游戏复刻、重画 villa-rotonda、railroad-apartment、tweet-house 并补 3D；overlay 的裁切不再切开图纸的页面组；social 认得关键词组里的展开）；SR5b 已做（archlang-showcase#8，合并 `d2996b9e`：罗马万神殿 drawn after Middleton 1892 Fig. 67，蒙蒂塞洛主层 drawn after HABS VA-241 第 3 张，坦比哀多 drawn after 帕拉第奥 1570 第四书 p. 65，牧神之家 drawn after Mau 1902 修订版 Fig. 137；都有 3D 预览）；SR5c 已做（archlang-showcase#9，合并 `cfc1c56`：mountain-hut、fire-station、tea-pavilion 三个原创方案，都有 3D 预览）；SR5d 已做（#1183：`npm run sync:showcase` 同步 /showcase，退役方案撤下）。SR5 完成 |
-| SR6 两个站逐页检查 | 在做：巡检出 SR6.1–SR6.16；已合并 SR6.1（#1186）、SR6.2（#1187）、SR6.3（#1188）、文案包 SR6.7/6.10/6.11/6.13/6.16（#1190）、计划外的 SR6.17（#1191）；CSS 包（#1192）与 SR6.4 在做；余项 SR6.1a–SR6.23 见 README §4a |
+| SR6 两个站逐页检查 | 全部已做：SR6.1（#1186）、SR6.2（#1187）、SR6.3（#1188）、文案包 SR6.7/6.10/6.11/6.13/6.16（#1190）、计划外的 SR6.17（#1191）、CSS 包 SR6.5/6.6/6.14/6.15（#1192）、SR6.4（#1194）；SR6.8、SR6.9、SR6.12 与余项 SR6.1a–SR6.23、SR6.4a、SR6.4b 见 README §4a |
+| SR2c 展示集补齐 | 已做（#1195）：新方案 `ferry-terminal`，展示集 15 个，`KNOWN_GAPS` 已空 |
+| D 波已做 | SR4b.1（#1196）、SR4b.2（#1197） |
+| 下一次发版 | **要所有者决定**：1.71.0 之后已合并 SR5d、SR6 全部、SR2c、SR4b.1、SR4b.2（见 §2） |
 | ArchCanvas 升到 1.71.0 | **所有者 2026-12-05 决定暂缓**，ArchCanvas 仍是 `archlang ^1.69.0`、`archlang-3d ^0.10.0`。它的规则要求编译器升级跑一次付费评测、所有者先看费用；所有者再提出前不要开始 |
 
 公开面：首页、/3d、/examples 的展示部分、playground（默认 riverside-house）、/gallery、README 与 npm、VS Code 的 README、主站 /showcase（从展示仓库同步）都已是新方案。**还在用旧图的：** /examples 与 /3d 里展示集之后的旧方案、README 的 5 张展示图仍是整张 A3 图纸（SR4c.6）。
@@ -38,25 +41,27 @@
 | #1175 | SR4b | /gallery 的 11 个方案由一个 Claude Opus 5.5 会话只凭需求重写；页面只写能核实的来源，并由测试钉住 |
 | #1177 | 发版 | 1.71.0 版本号 PR |
 | #1166 | 做法 | `redteam` 子代理改用 Opus（所有者：Fable 太贵） |
+| #1183 | SR5d | `npm run sync:showcase` 从展示仓库同步 /showcase；退役方案撤下 |
+| #1186 | SR6.1 | /errors 等页约 300 个同页死链：链接改写先查 GitHub 锚点再换成 VitePress id；11 处手写链接 |
+| #1187 | SR6.2 | 缩进代码块转成围栏（ADR 页手机上不再侧滑）；全站侧滑巡检 `no-sideways.spec.ts` |
+| #1188 | SR6.3 | /3d 与 playground 缩略图、/examples/ 索引只画图本身（`drawingOnly`）；缩略图上限 16,384 B 未动 |
+| #1190 | SR6.7、6.10、6.11、6.13、6.16 | 文案包：hillside A1；表头片段 `arch static`；错误目录换掉影视地址；ArchCanvas 叫 "the AI architectural designer"；"3D preview" |
+| #1191 | SR6.17 | playground 舞台 8,192 px 图上的模糊阴影让 WebKit 每次重绘 2–6 s，e2e 反复超时；去掉阴影，加守卫 |
+| #1192 | SR6.5、6.6、6.14、6.15 | CSS 包：样张三列、文件名只在点后断；"Plan and source" 不被挤；代码语言标签不压首行；/arch-plan-demo 有站点样式 |
+| #1193 | 规划与做法 | SR6 进度与余项卡；执行者可在内存安全范围内并行，重任务锁改成原子的目录锁 |
+| #1194 | SR6.4 | 公开 ADR 去掉私有路径、PR 号、卡号与聊天原话；守卫 `test/adr-public-copy.test.ts` |
+| #1195 | SR2c | 新展示方案 ferry-terminal（自动扶梯、`paving`/`deck`、`none` 墙材料） |
+| #1196 | SR4b.1 | `finish` 给相对定位的房间摆家具 |
+| #1197 | SR4b.2 | `finish` 写的标题按行宽缩短 |
 | #1144、#1147、#1151、#1153、#1157、#1169、#1174、#1176、#1178 | 规划 | 每张卡之后的状态同步 |
 
 ## 3. 剩下的任务（按这个顺序）
 
-### 3.1 SR5：展示仓库（`ChanMeng666/archlang-showcase`，公开仓库，本地克隆 `D:\github_repository\archlang-showcase`）
+### 3.1 已做完的阶段（SR5、SR6、SR2c）
 
-- **SR5a 已做**（archlang-showcase#7，一轮评审后修了 villa 文案写过头、overlay 裁切切到比例尺与标题栏、源码注释）。该仓库没有 CI，只有 GitGuardian：合并前要协调者看图并派一次评审。写方案时撞上的 8 个语言问题记为 §4a 的 SR5a.1–SR5a.8；评审余项（overlay 裁切不量室外地面、villa 的叠加标签压在鼓形墙上、说明框换行偏窄）记在 PR #7 的正文。
-- **SR5b 已做**（archlang-showcase#8，两轮评审：第 1 轮抓到 Mau 版本引错（Gutenberg 是 1902 修订版）、tempietto 画了默认指北针却说没画、列柱数与图版不符、尺寸字带小数毫米、叠加标签压字；第 2 轮后协调者亲自核对了三处小修）。写方案时撞上的语言问题与评审余项记为 §4a 的 SR5b.1–SR5b.16（SR5b.14–SR5b.16 在展示仓库里修）。原定做法：罗马万神殿（Pantheon）、蒙蒂塞洛主层（Monticello）、庞贝的牧神之家（House of the Faun）、布拉曼特的坦比哀多（Tempietto）。每个方案的说明写"drawn after <来源>"，不写"实测"或"精确"；尺寸来自公有领域的图版或注明出处的文献。每个都补 3D 预览。
-- **SR5c 已做**（archlang-showcase#9，两轮评审：第 1 轮抓到消防站车库门只有 2.1 m 高、没有回车道、公众门厅与洗消不分区、跑步机字形像浴缸、32 人的楼上只有一部敞开楼梯；第 2 轮后协调者核对了茶亭尺寸线与卧室窗两处小修）。余项 SR5c.1–SR5c.15 在 §4a；执行者为洗消间的淋浴去掉了消防站的工作间，协调者认可。
-- **SR5d 已做**（#1183，一轮评审：同步原先悄悄删掉含禁用词的句子、改写指向 README 的说法，改成同步失败、在展示仓库改文案（archlang-showcase#10）；同步只认展示仓库 `origin/main` 上的提交）。展示仓库以后改了方案，要在主仓库重跑 `npm run sync:showcase` 再开 PR。原定： 加一个同步脚本，把 `docs-site/public/showcase/*.png` 与 `docs/showcase.md` 的 `#z=` 链接从展示仓库同步过来（今天是手工逐字节复制）；退役的 8 个方案同时从主站 /showcase 撤下。
-- 做法：展示仓库用自己的工作树（`git -C D:\github_repository\archlang-showcase worktree add …`），真装 `npm install`；生成脚本 `render`、`overlay`、`social`、`preview3d`、`gallery`、`links`、`doors` 全部重跑；`links:check`、`doors:check`、`preview3d:check` 要过。`preview3d.mjs` 用主仓库检出的生成器（`ARCHLANG_DIR`），主检出要先 `npm run build`。
-
-### 3.2 SR6：两个站逐页检查
-
-在浏览器里打开 archlang.uk 与 playground.archlang.uk 的每一个公开页面，截图，记下排版、文案、过时的图、死链；一条问题一张卡，只修代码能证明的问题。SR5 之后做。
-
-### 3.3 SR2c：展示集补上还没用到的三样
-
-自动扶梯（`escalator`，放在层高合理的方案里，`library-pavilion` 的 3.5 m 层高不行）、房间地面 `paving` 与 `deck`、墙材料 `none`；做完从 `test/showcase-coverage.test.ts` 的 `KNOWN_GAPS` 删掉对应条目。
+- **SR5**（展示仓库 `ChanMeng666/archlang-showcase`，本地克隆 `D:\github_repository\archlang-showcase`，没有 CI，合并前协调者看图并派评审）：SR5a–SR5d 全部合并。展示仓库以后改了方案，要在主仓库重跑 `npm run sync:showcase` 再开 PR；该仓库的做法：自己的工作树、真装 `npm install`，`render`、`overlay`、`social`、`preview3d`、`gallery`、`links`、`doors` 全部重跑，`links:check`、`doors:check`、`preview3d:check` 要过；`preview3d.mjs` 用主检出构建好的生成器（`ARCHLANG_DIR`）。
+- **SR6**（两个站逐页检查）：全部合并（§2）。巡检清单与证据在 `D:\.claude-scratch\2026-12-06\sr6\findings.md`（临时文件，结论已进 README §4a）。
+- **SR2c**：已做（#1195）。
 
 ### 3.4 要特殊会话才能做的：SR4c.6
 
@@ -64,7 +69,7 @@ README 的 5 张展示图换成只画图本身的版本，`llms.txt` 第 45 行�
 
 ### 3.5 D 波：P2、P3 卡
 
-清单与证据在 `README.md` §4a，次序在 §4b。P2 一张卡一个 PR；P3 小卡可以几张拼一个 PR。动 MCP 的卡（SR7.58）要锁步升 MCP 的版本，等下次发版。值得先做的：SR4b.1（`finish` 不给相对定位的房间摆家具，技能文档推荐的正是这种写法）、SR4b.2（`finish` 加的标题会溢出，lint 干净的方案经 `finish` 后过不了 `--strict`）、SR7.71 与 SR7.74（做完展示集才能改回 `dims auto`）、SR7.76（岛台灶台离端头太近，lint 不查）。§4a 的卡号有空缺（没有 SR7.13、SR7.26、SR7.31、SR7.50–SR7.52），不是漏卡。
+清单与证据在 `README.md` §4a，次序在 §4b。P2 一张卡一个 PR；P3 小卡可以几张拼一个 PR。动 MCP 的卡（SR7.58）要锁步升 MCP 的版本，等下次发版。SR4b.1、SR4b.2 已做（#1196、#1197）。接下来先做：SR7.76（岛台灶台离端头太近，lint 不查），再 SR7.71 与 SR7.74（做完展示集才能改回 `dims auto`）；这三张都动绘图或语料 lint，彼此串行。同时可以并行做不碰同一批文件的 P3 小卡包，例如 SR6.18–SR6.21（"3D view" 与 ArchCanvas 文案及守卫；README 是生成文件，要特殊会话）、SR4b.4–SR4b.6（理由与注释）、SR6.1a–SR6.1e（链接改写）、SR6.2a–SR6.2d（侧滑巡检）。§4a 的卡号有空缺（没有 SR7.13、SR7.26、SR7.31、SR7.50–SR7.52），不是漏卡。
 
 ### 3.6 计划外的一项：nightly 的密钥扫描
 
@@ -72,7 +77,7 @@ README 的 5 张展示图换成只画图本身的版本，`llms.txt` 第 45 行�
 
 ### 3.7 下一次发版
 
-1.71.0 之后合并的改动要等所有者对下一次发版的决定（`docs/agents/iron-laws.md` § Owner policies）。按 `.claude/commands/release-check.md` 全程走；第 6 项的构建必须在主检出里跑。OpenAI 插件目录的页面在 1.71.0 时三次把浏览器标签卡死，草稿上传后若再卡，交给所有者手动提交与发布。
+**要所有者决定，到时停下来问。** 1.71.0 之后已合并的用户可见改动：SR6.3 的缩略图、SR6.10 的 `spec.llm.md`/`llms-full.txt`、SR6.11 的错误目录文字（`arch explain` 输出）、SR4b.1 与 SR4b.2 的 `finish` 行为、新展示方案 ferry-terminal、ADR 文字。1.71.0 之后合并的改动要等所有者对下一次发版的决定（`docs/agents/iron-laws.md` § Owner policies）。按 `.claude/commands/release-check.md` 全程走；第 6 项的构建必须在主检出里跑。OpenAI 插件目录的页面在 1.71.0 时三次把浏览器标签卡死，草稿上传后若再卡，交给所有者手动提交与发布。
 
 ## 4. 做法（这个计划里验证过的）
 
@@ -90,7 +95,13 @@ README 的 5 张展示图换成只画图本身的版本，`llms.txt` 第 45 行�
 - **发版的打包构建必须在主检出里跑**（`.claude/commands/release-check.md` 第 6 项）。主检出与别的会话共用：先 `ListAgents`，没有别的会话在用才挪；用 `git checkout --detach <release head>` 跑完，再切回 `main`。
 - **预算只能由所有者调高**（SR-D6…SR-D9）。`BUDGET.planPng` 1,300,000 B，GLB 2,000,000 B，缩略图 16,384 B。playground 的图面上限 8,192 px 是工程取舍，不是预算。
 - **临时文件**放 `D:\.claude-scratch\<当天日期>\<任务>\`，日期用 `date` 取，不要凭记忆。
+- **重任务锁**是目录 `D:\.claude-scratch\heavy.lock`（`New-Item -ItemType Directory` 是原子的；里面 `owner.txt` 写卡号与时间；用完删掉；超过 40 分钟且没有重任务在跑算过期）。每份简报都写进去。
+- **CHANGELOG 与 PR 正文里的说法要核实。** 这一轮评审抓到的多是文字：说没测的浏览器"没有慢帧"、说没做的功能"后来做了"、把所有者的请求写成"裁定"、"no fill"其实是实心填充。评审简报要求逐句对照代码与测量。
+- **去卡号、去 PR 号时别改了意思：** "Card PS2.40 makes…"改成"A later change makes…"就把没做的工作说成做了；指代被删的句子（"this card"、"neither PR"）要跟着改。
+- **展示方案按建筑师的标准审：** 公共楼层要两条独立疏散路线（mountain-hut、ferry-terminal 都被第一轮评审打回）；无障碍厕所门外开；用途（`uses`）要与房间真实用途一致。
+- **Bash 的工作目录会跟着 `cd` 进工作树**，之后删工作树会报"被占用"：命令里用绝对路径，或删前先 `cd` 回主检出。
+- **新工作树先 `npm run build`：** tsc 要 `dist/`，否则 `check:quick` 的类型检查失败。
 
 ## 5. 裁定
 
-SR-D1…SR-D10 在 `README.md` §1。SR-D4（展示仓库换成原创与公有领域题材）、SR-D5（发 1.70.0）是所有者那一次交给协调者决定的；SR-D6…SR-D9 是所有者自己的选择，只管那一次。SR-D10 是所有者改的铁律，长期有效，文字在 `docs/agents/iron-laws.md`。1.71.0 的发版、Docker MCP Catalog 的跟进都是所有者那一次的同意；ArchCanvas 升级暂缓。
+SR-D1…SR-D10 在 `README.md` §1。SR-D4（展示仓库换成原创与公有领域题材）、SR-D5（发 1.70.0）是所有者那一次交给协调者决定的；SR-D6…SR-D9 是所有者自己的选择，只管那一次。SR-D10 是所有者改的铁律，长期有效，文字在 `docs/agents/iron-laws.md`。1.71.0 的发版、Docker MCP Catalog 的跟进都是所有者那一次的同意；ArchCanvas 升级暂缓。SR6.4 的做法（ADR 只改出处不改决策、保留日期、计划里的 D/Q 号与 backlog 号保留）是所有者 2026-12-06 让协调者"做出最佳决策"后定的，只管那一张卡。同日所有者撤下"一次只开一个执行者"：内存安全范围内可以并行（§4）。
