@@ -1951,7 +1951,7 @@ door between a and b at 1500 from start width 800   # fixed: a nib each side
 
 *error* — A relational opening's run carries no wall (or, on a room edge, no exterior wall).
 
-**Cause.** `door|opening … between A and B` stands in the wall on the pair's shared edge run, derived or authored, and `… on <room>.<edge>` in the exterior wall on that edge (ADR 0028 §5). With no wall on the run, or with no exterior wall standing on an edge (one partition or several, an `open between` boundary, a `status demolish` wall), there is nothing to stand in; the compiler does not invent one. The span points at the clause.
+**Cause.** `door|opening … between A and B` stands in the wall on the pair's shared edge run, derived or authored, and `… on <room>.<edge>` in the exterior wall on that edge (ADR 0028 §5). With no wall on the run, or with no exterior wall standing on an edge (one partition or several, an `open between` boundary, a `status demolish` wall), there is nothing to stand in; the compiler does not invent one. In a plan that writes an imperial literal (`12ft`, `6in`), a wall lying parallel to the line no more than 5 mm off it is named in the first hint with both coordinates: each literal rounds to a whole millimetre on its own, so `12ft` + `12ft` is 7316 where `24ft` is 7315, and a room edge built from a sum misses a wall drawn to the length written once. The span points at the clause.
 
 **Fix.** Add the wall (`walls from rooms` derives every shared edge; or write it by hand on that line), or place the opening `between` the two rooms that share the edge. On a room's partition a fix, when one is found, moves a door or an opening `between` the rooms, or a window to the room's one exterior edge (maybe-incorrect), else writes a placeholder.
 
