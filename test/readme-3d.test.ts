@@ -9,7 +9,8 @@ import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { PREVIEW_LABEL, PREVIEW_LIMITS } from "../packages/archlang-3d/src/replay/payload.js";
 import { b64urlToBytes } from "../playground/src/share.js";
-import { linkableExamples, posterCells } from "../scripts/readme-permalinks.js";
+import { SURFACES } from "../scripts/gen-doors.js";
+import { linkableExamples, POSTER_CELL, posterCells } from "../scripts/readme-permalinks.js";
 
 const read = (f: string): string => readFileSync(f, "utf8").replace(/\r\n/g, "\n");
 const manifest = JSON.parse(read("docs-site/public/3d/manifest.json")) as {
@@ -17,7 +18,13 @@ const manifest = JSON.parse(read("docs-site/public/3d/manifest.json")) as {
 };
 const listed = new Set(manifest.assets.flatMap((a) => a.files.map((f) => f.path)));
 
-const READMES = ["README.md", "packages/mcp/README.md", "editors/vscode/README.md"];
+/** The READMEs `gen:doors` writes (its `SURFACES`, never retyped): each carries the 3D preview. */
+const READMES = SURFACES.map((s) => s.file).filter((f) => /(?:^|\/)README\.md$/.test(f));
+
+it("reads the README list from gen:doors' surfaces", () => {
+  expect(READMES).toContain("README.md");
+  expect(READMES.length).toBeGreaterThanOrEqual(3);
+});
 
 describe.each(READMES)("%s carries the 3D preview honestly", (file) => {
   const text = read(file);
@@ -57,9 +64,14 @@ describe("the root README's plan and 3D pairs", () => {
     expect(limits).toContain(`"${PREVIEW_LIMITS}"`);
   });
   it("opens each 3D poster in the playground on the 3D view", () => {
-    const links = [...text.matchAll(/<a href="([^"]+)"><img src="\.\/docs-site\/public\/3d\//g)].map((m) => m[1]!);
+    // Either quote, as `gen:doors` reads a 3D cell (POSTER_CELL).
+    const links = [...text.matchAll(/<a href=(["'])([^"']+)\1><img src=["']\.\/docs-site\/public\/3d\//g)].map(
+      (m) => m[2]!,
+    );
     expect(links.length).toBeGreaterThan(0);
     for (const l of links) expect(l).toMatch(/^https:\/\/playground\.archlang\.uk\/#z=[A-Za-z0-9_-]+&3d$/);
+    // Every such link is a cell the generator reads.
+    expect([...text.matchAll(POSTER_CELL)].length).toBe(links.length);
   });
   it("each 3D cell's permalink decodes to the example its poster is named for", () => {
     // Read as `gen:doors` reads them when it re-mints a stale 3D link (scripts/readme-permalinks.ts).
