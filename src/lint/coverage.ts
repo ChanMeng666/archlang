@@ -143,7 +143,12 @@ export type LintSkipReason =
   /** The empty floor of a walled face did not chain into closed regions
    *  (`src/analyze/unassigned-pieces.ts`), so `W_FLOOR_UNASSIGNED` judged that face by the share
    *  the rooms cover alone, not by whether a person could stand in a piece of it (ARC3). */
-  | "enclosure-pieces";
+  | "enclosure-pieces"
+  /** Reading the `dims auto` chains' dimension lines and ticks against the symbols, section marks
+   *  and `outdoor` labels would pass their own count (`readChainLines`, `src/lint/rules/annotations.ts`,
+   *  card SR7.74g): no chain line on the storey is reported, and every other `W_ANNOTATION_OVERLAP`
+   *  report stands. */
+  | "chain-line-budget";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -200,6 +205,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "net-area-budget": "the storey's net-area work was spent on the rooms before it, so its drawn area was read",
   "enclosure-pieces":
     "the empty floor of a walled region could not be split into pieces, so only the share the rooms cover was judged",
+  "chain-line-budget":
+    "the dimension chains' lines are too much work to read against the symbols, section marks and ground labels, so no chain line is reported; the other collision checks still run",
 };
 
 /**
