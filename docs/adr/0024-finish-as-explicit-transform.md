@@ -72,7 +72,7 @@ A statement is inserted only at a line boundary, in the file's own indentation a
 | Law | Statement |
 |---|---|
 | Fixpoint | `finish(finish(s).source).source === finish(s).source` |
-| Never worse | the result has no compile error, no diagnostic code (compile and lint, counted) that the input did not have, and no new furniture conflict (drafting-layer codes and the residential-advisory profiles excepted, see the 2026-10-24 and 2026-10-25 amendments; `W_HOB_NO_LANDING` only in a room whose `unresolved` note names it, see the 2026-12-08 amendment, RM-D150) |
+| Never worse | the result has no compile error, no diagnostic code (compile and lint, counted) that the input did not have, and no new furniture conflict (drafting-layer codes and the residential-advisory profiles excepted, see the 2026-10-24 and 2026-10-25 amendments; `W_HOB_NO_LANDING` only in a room whose `unresolved` note names it, see the 2026-12-08 amendment) |
 | Fitted | when `finish` wrote `paper` or `scale`, the result raises neither `W_SCALE_OVERFLOW` nor `W_DRAWING_OVERFLOW` |
 | Untouched | a source that does not compile is returned byte-identical |
 
@@ -125,8 +125,8 @@ the reason goes in `unresolved`. A plan that needs nothing comes back byte-ident
 > storey (`gainedCodes`, `src/furnish.ts`): a code a storey gained is a gain whatever another storey
 > lost. A single-storey plan has no storey to read, and nothing it gets moved.
 
-> *Amended 2026-12-08 (owner ruling RM-D150).* One code is named instead of refused:
-> `W_HOB_NO_LANDING` (RM9.6, CV11; `NAMED_NOT_GATED`, `src/furnish.ts`). The furnish stage tries
+> *Amended 2026-12-08 (owner ruling).* One code is named instead of refused:
+> `W_HOB_NO_LANDING` (`NAMED_NOT_GATED`, `src/furnish.ts`). The furnish stage tries
 > to land every hob it places between two worktops (ADR 0025, the 2026-12-08 amendment to §7);
 > where no layout it tries does, it keeps the kitchen rather than leave it empty, and the result
 > may hold that code more often than the input, but only in a room whose note in `unresolved`
