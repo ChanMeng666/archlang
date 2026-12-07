@@ -137,16 +137,16 @@ plan "Courtyard Family House" {
   furniture outdoor_chair at (8200,6900) size 600x600 facing tub
 
   # ---- the garden -------------------------------------------------------------
-  outdoor id=g_patio patio at (13500,16300) size 6500x3500 label "Patio"
+  outdoor id=g_patio patio at (13500,16300) size 6500x4000 label "Patio"
   outdoor id=g_lawn lawn polygon
-    (0,16300) (13500,16300) (13500,19800) (20000,19800) (20000,22800) (0,22800)
+    (0,16300) (13500,16300) (13500,20300) (20000,20300) (20000,22800) (0,22800)
     label "Garden"
 
-  furniture pergola         at (13700,17750) size 3000x2000
-  furniture id=pit fire_pit at (17800,17750) size 1000x1000
-  furniture outdoor_chair   at (16800,17950) size 600x600 facing pit
-  furniture outdoor_chair   at (19100,17950) size 600x600 facing pit
-  furniture outdoor_chair   at (18000,19050) size 600x600 facing pit
+  furniture pergola         at (13700,17750) size 2800x2000
+  furniture id=pit fire_pit at (17500,17750) size 1000x1000
+  furniture outdoor_chair   at (16600,17950) size 600x600 facing pit
+  furniture outdoor_chair   at (18800,17950) size 600x600 facing pit
+  furniture outdoor_chair   at (17700,19050) size 600x600 facing pit
 
   furniture swing   at (1000,17800) size 3500x1600
   furniture sandpit at (5500,17800) size 2000x2000

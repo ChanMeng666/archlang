@@ -21,6 +21,7 @@ import {
   type ScaleBarBox,
   scaleBarLabel,
   type TitleBlockBox,
+  titleRowLines,
 } from "../chrome-layout.js";
 
 /** Round to 2 decimals and strip trailing zeros — keeps output stable & compact. */
@@ -650,12 +651,12 @@ function titleBlock(tb: TitleBlockBox | null, thin: number, THEME: Theme): strin
     `<rect x="${fmt(x0)}" y="${fmt(y0)}" width="${fmt(boxW)}" height="${fmt(boxH)}" fill="none" stroke="${THEME.annotation}" stroke-width="${fmt(thin)}"/>`,
   );
   rows.forEach((ln, i) => {
-    const ly = y0 + rowH * (i + 0.5);
+    const ly = titleRowLines(tb, i);
     parts.push(
-      `<text x="${fmt(x0 + pad)}" y="${fmt(ly)}" font-size="${fmt(fs * 0.8)}" fill="${THEME.annotationMuted}" dominant-baseline="central">${xml(ln.k)}</text>`,
+      `<text x="${fmt(x0 + pad)}" y="${fmt(ly.caption)}" font-size="${fmt(fs * 0.8)}" fill="${THEME.annotationMuted}" dominant-baseline="central">${xml(ln.k)}</text>`,
     );
     parts.push(
-      `<text x="${fmt(x0 + boxW - pad)}" y="${fmt(ly)}" font-size="${fmt(fs)}" fill="${THEME.annotation}" text-anchor="end" dominant-baseline="central">${xml(ln.v)}</text>`,
+      `<text x="${fmt(x0 + boxW - pad)}" y="${fmt(ly.value)}" font-size="${fmt(fs)}" fill="${THEME.annotation}" text-anchor="end" dominant-baseline="central">${xml(ln.v)}</text>`,
     );
     if (i > 0)
       parts.push(
