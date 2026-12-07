@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-609 test files in `test/`, 310 `src` modules, 114 modules no test imports.
+610 test files in `test/`, 310 `src` modules, 114 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -32,7 +32,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/analyze/symmetry.ts` (1) — `rect-ring`
 - `src/analyze/wall-faces.ts` (2) — `lint-space-enclosure`, `wall-status`
 - `src/any-catalog-fix.ts` (1) — `explain`
-- `src/ast.ts` (135) — `annotation-dim-lines`, `arc-openings`, `arc-radius-exact`, `ast-values-frozen`, `band`, `circulation-concave`, `circulation-translation`, `closed-vocabularies` (+127)
+- `src/ast.ts` (136) — `annotation-dim-lines`, `arc-openings`, `arc-radius-exact`, `ast-values-frozen`, `band`, `circulation-concave`, `circulation-translation`, `closed-vocabularies` (+128)
 - `src/attach.ts` (1) — `attach`
 - `src/axes.ts` (1) — `axes`
 - `src/backends/ascii.ts` (10) — `axes`, `fence`, `furniture-curves-backends`, `opening`, `outdoor`, `room-floor`, `scene-path-prim`, `schedule` (+2)
@@ -41,7 +41,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/backends/png.ts` (2) — `export-font-cjk`, `wrapped-label-text`
 - `src/backends/svg.ts` (7) — `furniture-curves-backends`, `glyph-lib`, `label-knockout`, `scene-path-prim`, `scene`, `style`, `wrapped-label-text`
 - `src/catalog-fix.ts` (1) — `explain`
-- `src/chrome-layout.ts` (7) — `bbox-derived-position`, `chrome-hidden`, `drawing-only`, `export-pdf`, `finish`, `north-arrow`, `sheet`
+- `src/chrome-layout.ts` (8) — `bbox-derived-position`, `chrome-hidden`, `drawing-only`, `export-pdf`, `finish`, `north-arrow`, `sheet`, `title-block-rows`
 - `src/clause-order.ts` (2) — `clause-order-byte-identity`, `door-enums`
 - `src/cli/commands-analyze.ts` (12) — `cli-narrow`, `describe-clearances`, `keep-impact-depends`, `lint-summary`, `schedule`, `sheet`, `stages`, `cli-validate-next` (+4)
 - `src/cli/commands-author.ts` (2) — `cli-expected-hash`, `keep`
@@ -132,7 +132,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/impact.ts` (2) — `rectilinear-doors`, `rectilinear-rooms`
 - `src/import.ts` (40) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `block-stair-byte-identity`, `corner-window-byte-identity`, `dim-swap-reprint`, `dim-thickness-callout`, `drawing-budget` (+32)
 - `src/import/limits.ts` (1) — `openplan3d-malformed`
-- `src/index.ts` (460) — `acc-metadata`, `access-graph`, `access-policy`, `accessible-svg`, `af9-byte-identity`, `af9-fixes`, `agent-gallery`, `alias-match` (+452)
+- `src/index.ts` (461) — `acc-metadata`, `access-graph`, `access-policy`, `accessible-svg`, `af9-byte-identity`, `af9-fixes`, `agent-gallery`, `alias-match` (+453)
 - `src/input-limit.ts` (2) — `import-rooted`, `workspace-seams`
 - `src/intent-concepts.ts` (3) — `vocabulary-es-pt`, `vocabulary-living-dining`, `vocabulary-matcher-oracle`
 - `src/intent-feasibility.ts` (1) — `intent-infeasible`
@@ -188,7 +188,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/segment-select.ts` (1) — `segment-select`
 - `src/share.ts` (1) — `share-codec`
 - `src/sheet-tables.ts` (6) — `drawing-budget`, `export-pdf`, `schedule`, `sheet-annotations`, `sheet`, `wall-status-drawing`
-- `src/sheet-text.ts` (2) — `parse-expected`, `sheet-text`
+- `src/sheet-text.ts` (3) — `parse-expected`, `sheet-text`, `title-block-rows`
 - `src/sheet.ts` (12) — `chrome-hidden`, `closed-vocabularies`, `dim-stagger`, `dim-thickness-callout`, `dims-ground`, `export-dxf-hatch-patterns`, `finish`, `label-fit` (+4)
 - `src/site.ts` (3) — `site-street-optional`, `site`, `wall-face-probe`
 - `src/statement-print.ts` (3) — `dim-swap-reprint`, `fix-printer`, `keep`
@@ -197,7 +197,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/taste/criteria.ts` (2) — `taste-separation`, `taste`
 - `src/taste/index.ts` (3) — `site-street-optional`, `taste-budget`, `taste`
 - `src/text-layout.ts` (13) — `annotation-dim-lines`, `escape-fuzz`, `furniture-label-fit`, `label-fit`, `label-knockout`, `label-leaders`, `label-placement-oracle`, `label-symbol-ink` (+5)
-- `src/text-metrics.ts` (8) — `dim-stagger`, `dim-thickness-callout`, `label-knockout`, `label-placement`, `north-arrow`, `sheet-text`, `text-layout`, `text-metrics`
+- `src/text-metrics.ts` (9) — `dim-stagger`, `dim-thickness-callout`, `label-knockout`, `label-placement`, `north-arrow`, `sheet-text`, `text-layout`, `text-metrics` (+1)
 - `src/theme.ts` (26) — `element-facets`, `equivariance-scene`, `export-pdf`, `format`, `furniture-mirror`, `glyph-chirality`, `glyph-dispatch-table`, `glyph-lib` (+18)
 - `src/types.ts` (9) — `datum`, `doors`, `element-cap`, `fixture-orientation`, `furniture-flush`, `furniture-lint`, `garage`, `keep` (+1)
 - `src/vertical.ts` (58) — `block-stair-frames`, `block-stair-shaft`, `block-stair-winders-walking-arc`, `block-stair-winders`, `block-stair`, `circulation-concave`, `circulation-translation`, `element-facets` (+50)
@@ -775,6 +775,7 @@ The first sentence of each file's header comment.
 - `test/text-metrics.test.ts` — `inkWidth` (`src/text-metrics.ts`) against the two faces it says it reads.
 - `test/theme-cascade.test.ts` — T4.4 — named theme bases; T4.4 — per-element style overrides; T4.4 — opt-in poché derivation (`theme from`); T4.4 — registered themes.
 - `test/theme.test.ts` — theme directive; CompileOptions.theme.
+- `test/title-block-rows.test.ts` — Card SR7.74d: a title block's caption and value never print over each other for any value the block accepts.
 - `test/tmp-helper.test.ts` — `test/helpers/tmp.ts` hands out temp directories in their long, canonical form, and `importSource` loads a module from any of them under Vite.
 - `test/tools-mask-to-plan.test.ts` — The mask-to-plan recipe (card G3, `docs/import.md`), held without Python: the committed outputs of `tools/mask-to-plan/` on its worked example.
 - `test/tools-plan-to-geojson.test.ts` — The converter recipe (`tools/plan-to-geojson/`, language reference § Convert Plan JSON to another format): the committed example is what the two commands write, the output keeps the rules of RFC 7946, and the script's...
