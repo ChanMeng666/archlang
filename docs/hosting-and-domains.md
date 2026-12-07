@@ -295,6 +295,12 @@ builds the **core first**, then the site) → `wrangler deploy` from the site's 
 unchanged `scripts/smoke.mjs` check against the live origin. Merging a PR to `main` is what ships
 new site content. A branch push deploys nothing.
 
+The docs row waits for npm: while package.json's core version is not on the registry (a release's
+version bump reaches `main` before its tag publishes it, and the docs site pins that version on
+jsDelivr), the docs deploy is held and the live site keeps the previous version; the hold turns into
+a red run after 6 hours. The release workflow's `redeploy` job deploys `main` again once the version
+is published (a manual dispatch accepts a `sha` input, which it passes).
+
 Three things about it that are load-bearing:
 
 - **`actions/checkout` uses `fetch-depth: 0`.** `docs-site/.vitepress/config.ts` sets
