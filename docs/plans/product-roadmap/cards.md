@@ -251,27 +251,8 @@ CR11 的其余一半：语言规范独立版本 `lang-1.0`。RM3.2：SBOM（Cycl
 - RM4.3b · DXF 填充图案的比例与定义线 → done (lab)
 - RM4.3c · CAD 读回检查：ezdxf、ODA、AutoCAD 内核 → done (lab)
 
-### RM4.3e · DXF 图案填充的密度上限（网页查看器） — `todo` · 1 日 · opus · 依赖无（做法已定：②，所有者 2026-12-07 请协调者代为决定）
-
-现象：RM4.3b 之后 AutoCAD（TrueView 的内核）、ODA、ezdxf、LibreCAD 都能读全部示例，但 Autodesk Viewer 的转换服务对很密的图案填充放弃整张图（"Processing failed — Design is empty"）。实测一次：riverside-house 一层，一块 `AR-RSHKE` 木地板约 2.4–2.7 万段；去掉它或把它的比例放大 2 倍就能显示。`npm run check:dxf` 的报告列出约 17 页单块填充超过 2 万段（ferry-terminal 的木地板约 20 万段）。2 万只是粗略的标记，不是量出的上限。
-
-做法（已定 ②，所有者 2026-12-07 请协调者代为决定）：单块图案填充按估算的绘制段数设上限，超过时把比例放大到最小的整数倍 k，使段数不超过上限；k 为整数，所以每第 k 条线仍落在 SVG 的线上，不会画出图上没有的线。上限先实测：在 Autodesk Viewer 里把同一块 `AR-RSHKE` 填充逐步加密，二分出失败的段数，上限取它的一半，测得的数与方法记在卡里，常量旁写明出处。段数的算法与 `check:dxf` 报告用的同一个（只算画出的短线，不算间隙），放在导出模块里，不进启动包。没选 ③（只按名字写，ezdxf 与 ODA 不画，回到 RM4.3b 之前的毛病）与 ①（只写文档，网页查看器是甲方与施工方转发图纸的常用路径，大图打不开是交付缺陷）。代价写明：超大房间里 CAD 的图案比 SVG 稀疏 k 倍。
-
-证明：全部示例在 Autodesk Viewer 里能显示（人工一轮，至少 ferry-terminal 两层、health-centre、riverside-house 两层，结果记在 PR）；`test/export-dxf-hatch-patterns.test.ts` 的间距律改为"等于 SVG 间距 × k，k 是满足上限的最小整数"，加一个越过上限的植入错误；`check:dxf` 的重填充报告改为按同一上限判失败；SVG/PDF/`describe()`/`lint()` 零差；被放大的填充逐页列出。
-
-不许：改 SVG 的图案；按示例名开例外。
-
-### RM4.3f · CAD 交付的小尾巴（出自 RM4.3b/c/d 的复核） — `todo` · 0.5 日 · sonnet · 依赖无
-
-- 结构律只查指针能解析，不查目标类型（`test/helpers/dxf.ts`）：330→TABLE/BLOCK_RECORD、BLOCK_RECORD 340→LAYOUT、LAYER 390→ACDBPLACEHOLDER。
-- `*Model_Space`/`*Paper_Space` 的 BLOCK/ENDBLK 在 `A-WALL-EXTR` 层，惯例与 ezdxf 是 `0`（改了会动已有字节，单独证明）。
-- 摘要钉移动的"去掉新增字段"投影只在 PR 里描述过：做成测试助手连同植入错误入库。
-- 只按名字写的填充：`CHANGELOG`/注释写明 ezdxf 与 ODA 不画它（ODA 审计会删掉它）；`dxf.ts` 里 `Math.min(scale, MODEL_RANGE_MM)` 永不触发，去掉；`test/export-dxf-hatch-patterns.test.ts` 开头的话改准。
-- 木地板与铺装的线比 SVG 偏半个重复（deck、paving）；`concrete` 的图案笔是 `thin`（地面 ANSI37 写 370 = 18，比墙的 13 粗）：后者所有者定。
-- `check:dxf`：只按名字规则的"超出范围"那一半加一个植入错误；`docs/testing.md` 在 CI 下引用的跳过行写错（CI 打印 "never under CI"）；两个 bare-hatch 植入错误的拒绝信息相同；渲染子类依赖 ezdxf 未公开的 `draw_solid_lines`/`content_shape`/`finish_line`。
-- PyMuPDF（AGPL/商业双许可）只在本地渲染；要不要放进 CI 由所有者定。
-
-证明：`check:quick` 绿；结构律的类型检查与新的植入错误能变红。
+- RM4.3e · DXF 图案填充的密度上限（网页查看器） → done (lab)
+- RM4.3f · CAD 交付的小尾巴（出自 RM4.3b/c/d 的复核） → done (lab)
 
 - RM5.4 · `@modelcontextprotocol/ext-apps` 2.x 迁移（#603） → done (lab)
 
