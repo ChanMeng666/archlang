@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: SR7.71c review round 1 on af28ce631: the catalogue Fix text of W_ANNOTATION_OVERLAP says a number over an outdoor surface's name, alone or with its area figure, may be cleared by a shorter name (validate --json prints it as each warning's fix); lint verdicts unchanged
+ * Taken: SR7.74k on 37b59b865: the label placer keeps an outdoor surface label off its own edge lines where a no-more-crowded place exists; the balcony label of test/plans/plan-soundness/audits/first-contact-plans/1-apartment.arch moves up off its inner rail (SVG only; describe(), lint() and diagnostics unchanged)
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -1463,7 +1463,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/1-apartment.arch",
-    "807aa689cb4bbf5c416f539f9d18508a1c73f79cd263a2546181cf29e6b9b043",
+    "e05a198b5ef945a1f6c416f3eddc101559d20d50085ef9c8936d40af25388c6e",
     849,
   ],
   [
