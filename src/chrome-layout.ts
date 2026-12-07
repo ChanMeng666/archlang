@@ -339,8 +339,8 @@ export function layoutChrome(input: ChromeInput): ChromeLayout {
   // others, as every row before, are the very objects `titleRows` made.
   const english = text === PLAIN_SHEET_TEXT ? drawnRows : titleRows(input.title, input.scale, input.level);
   const authored = titleRows(input.title, undefined).length;
-  const rows = drawnRows.map((r, i): TitleRow =>
-    titleRowStacks(r, english[i]!.k, i < authored) ? { ...r, stacked: true } : r,
+  const rows = drawnRows.map(
+    (r, i): TitleRow => (titleRowStacks(r, english[i]!.k, i < authored) ? { ...r, stacked: true } : r),
   );
   let titleBlock: TitleBlockBox | null = null;
   let titleBottom = bandTop;

@@ -765,7 +765,9 @@ export const annotationOverlap: LintRule = {
     };
     const perCallout: { nb: (typeof numbers)[number]; kind: "radius" | "diameter"; over: typeof labels }[] = [];
     for (const co of callouts) {
-      const onLabels = labels.filter((l) => boxesMeet(co.box, l.ink.box) && strokesEnter(co.strokes, l.ink.rect, spend));
+      const onLabels = labels.filter(
+        (l) => boxesMeet(co.box, l.ink.box) && strokesEnter(co.strokes, l.ink.rect, spend),
+      );
       if (onLabels.length > 0) perCallout.push({ nb: co.nb, kind: co.kind, over: onLabels });
     }
     if (spent) {
@@ -1020,7 +1022,9 @@ export const annotationOverlap: LintRule = {
     for (const co of perCallout) {
       const things = listOf(
         co.over.map((l) =>
-          l.isName ? `the name "${l.prim.value}"` : `the area figure (${plainArea(l.prim.value)}) of ${ctx.nameOf(l.room)}`,
+          l.isName
+            ? `the name "${l.prim.value}"`
+            : `the area figure (${plainArea(l.prim.value)}) of ${ctx.nameOf(l.room)}`,
         ),
       );
       const value = wording.plain(co.nb.prim.value);

@@ -130,7 +130,9 @@ suite("a curve call-out's line through a room's label (card SR7.74c)", () => {
     const { ir } = resolvePlan(src);
     const scene = memoScene(ir!, { annotate: true });
     return scene.nodes.flatMap((n) =>
-      n.elementKind === "room" && n.prim.t === "text" ? [{ value: n.prim.value, rect: textBox(n.prim, inkExtent(n.prim).w).rect }] : [],
+      n.elementKind === "room" && n.prim.t === "text"
+        ? [{ value: n.prim.value, rect: textBox(n.prim, inkExtent(n.prim).w).rect }]
+        : [],
     );
   };
 
@@ -164,7 +166,7 @@ suite("a curve call-out's line through a room's label (card SR7.74c)", () => {
       'The line of the diameter call-out φ6000 that `dims auto overall` draws across the circle runs through the name "Pavilion", so they overprint each other on the drawing.',
     ]);
     expect(calloutReports(unpinned)[0]!.hints).toEqual([
-      "The `φ` call-out's line runs across the circle through its centre. Give the label of room `r_pav` a clear point with `label \"…\" at (x,y)`.",
+      'The `φ` call-out\'s line runs across the circle through its centre. Give the label of room `r_pav` a clear point with `label "…" at (x,y)`.',
     ]);
   });
 

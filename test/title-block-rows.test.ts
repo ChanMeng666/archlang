@@ -61,7 +61,12 @@ function rowTexts(tb: TitleBlockBox, i: number): { caption: Span; value: Span } 
   const left = tb.x0 + tb.pad;
   const right = tb.x0 + tb.w - tb.pad;
   return {
-    caption: { x0: left, x1: left + inkWidth(row.k, capFs), y0: lines.caption - capFs / 2, y1: lines.caption + capFs / 2 },
+    caption: {
+      x0: left,
+      x1: left + inkWidth(row.k, capFs),
+      y0: lines.caption - capFs / 2,
+      y1: lines.caption + capFs / 2,
+    },
     value: { x0: right - inkWidth(row.v, tb.fs), x1: right, y0: lines.value - tb.fs / 2, y1: lines.value + tb.fs / 2 },
   };
 }

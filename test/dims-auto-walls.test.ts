@@ -238,7 +238,13 @@ describe("a walls chain reads a partition where a curve's span covers it but the
     expect(c.right).toEqual(["300", "8700", "300"]);
     // The chains state the 100: no thickness figure stands inside the building.
     const inside = s.nodes.filter(
-      (n) => n.layer === "dims" && n.prim.t === "text" && n.prim.at.x > 0 && n.prim.at.x < 12000 && n.prim.at.y > 0 && n.prim.at.y < 9000,
+      (n) =>
+        n.layer === "dims" &&
+        n.prim.t === "text" &&
+        n.prim.at.x > 0 &&
+        n.prim.at.x < 12000 &&
+        n.prim.at.y > 0 &&
+        n.prim.at.y < 9000,
     );
     expect(inside).toEqual([]);
   });
