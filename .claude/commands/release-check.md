@@ -159,17 +159,21 @@ you observed. Do NOT push anything — this command only verifies.
 
 - **Tag when the bump commit's CI is green, then prove the embed URL.** `deploy.yml` deploys
   `https://archlang.uk/arch-plan.js` and the `/embed` recipe pinned to package.json's version on
-  jsDelivr, so it holds the docs deploy while npm lacks that version (a 404 from the registry; the
-  live site keeps the previous version, the playground and the MCP Worker deploy as usual). When the
-  tag's `release.yml` has every package on npm, its `redeploy` job dispatches `deploy.yml` on `main`
-  (only if `main`'s tip has a green push run of CI; otherwise that run's own deploy follows). So a
-  late tag only delays the docs site; it no longer breaks it. Still tag the moment the bump commit's
-  CI run is green (about 30 s after a train merge, about 8 min after an unproven direct merge). It
+  jsDelivr, so it holds the docs deploy while npm lacks that core version (a 404 from the registry;
+  the live site keeps the previous version; the playground and the MCP Worker deploy as usual). A
+  hold is a warning in the Deploy run, and an error (a red Deploy run) once the commit that set the
+  version is 6 hours old. Once the core is on npm, the tag's `release.yml` `redeploy` job dispatches
+  `deploy.yml` for `main`'s tip if that commit's push run of CI is green; if it is not green yet,
+  that run's own deploy follows when it goes green, and a red tip waits for the next green push. By
+  hand, after a failed or re-dispatched release: `gh workflow run deploy.yml --ref main`. So a late
+  tag only delays the docs site; it no longer breaks it. Still tag the moment the bump commit's CI
+  run is green (about 30 s after a train merge, about 8 min after an unproven direct merge). It
   cannot go earlier: `release.yml`'s guard refuses a
   commit without green required checks, so a tag pushed before then fails "Guard the release", publishes
   nothing, and its `verify` job polls npm for each missing package for about 10 minutes. If that
   happens, wait for the CI run to go green and `gh run rerun <id> --failed` (1.59.0 was tagged at the
-  merge and published by its rerun). When the publish is done:
+  merge and published by its rerun). When the publish is done and the Deploy run that `redeploy`
+  dispatched has finished (before it, the live page still serves the previous version and proves nothing):
 
   ```bash
   curl -sI https://cdn.jsdelivr.net/npm/@chanmeng666/archlang@<version>/+esm   # expect 200

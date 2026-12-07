@@ -501,32 +501,50 @@ jobs:
           exit $missing
 
   # ---------------------------------------------------------------------------
-  # deploy.yml holds the docs deploy while package.json's version is not on npm (the bump reaches
-  # `main` before this tag publishes it; the site pins that version on jsDelivr). Once every package
-  # is on npm, deploy `main` again so the site moves to the new version without waiting for the
-  # next push. It deploys `main`'s tip only when that commit's push run of CI is green, the same
-  # gate a push deploy has; otherwise the next green push deploys it. A dispatch by GITHUB_TOKEN
-  # still starts a run (workflow_dispatch is exempt from the no-recursion rule).
+  # deploy.yml holds the docs deploy while package.json's core version is not on npm (the bump
+  # reaches `main` before this tag publishes it; the site pins that version on jsDelivr). Once the
+  # core is on npm, deploy `main` again so the site moves to the new version without waiting for
+  # the next push. It waits on the core alone, at the same registry URL deploy.yml asks, so a
+  # failure in a later package (the MCP registry, the 3D package) does not keep the docs on the old
+  # version; and it runs on a manual dispatch too, the documented recovery for a failed release.
+  # It deploys `main`'s tip only when that commit's push run of CI is green, the gate a push deploy
+  # has, and passes that SHA so the deploy builds exactly it; otherwise the tip's own deploy follows
+  # when its CI goes green. A dispatch by GITHUB_TOKEN still starts a run (workflow_dispatch is
+  # exempt from the no-recursion rule). It also re-deploys the playground and the MCP Worker
+  # (idempotent).
   # ---------------------------------------------------------------------------
   redeploy:
     name: Deploy the sites at the published version
-    needs: verify
-    if: ${{ success() && startsWith(github.ref, 'refs/tags/v') }}
+    needs: publish
+    if: ${{ always() && needs.publish.result != 'cancelled' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write # dispatch deploy.yml
       contents: read
     steps:
-      - name: Dispatch deploy.yml on main when main's CI is green
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Wait for the core on npm, then dispatch deploy.yml on main when main's CI is green
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
+          version=$(node -p "require('./package.json').version")
+          code=""
+          for attempt in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20               "https://registry.npmjs.org/@chanmeng666/archlang/$version" || true)
+            [ "$code" = "200" ] && break
+            [ "$attempt" -lt 30 ] && sleep 20
+          done
+          if [ "$code" != "200" ]; then
+            echo "::warning::@chanmeng666/archlang@$version is not on npm (last answer '${code:-nothing}'): nothing to redeploy."
+            exit 0
+          fi
           tip=$(gh api "repos/$REPO/commits/main" --jq .sha)
           ci=$(gh run list -R "$REPO" --workflow ci.yml --branch main --event push --commit "$tip" --limit 1 --json conclusion --jq '.[0].conclusion // ""')
           if [ "$ci" = "success" ]; then
-            gh workflow run deploy.yml -R "$REPO" --ref main
-            echo "::notice::dispatched deploy.yml on main ($tip)."
+            gh workflow run deploy.yml -R "$REPO" --ref main -f sha="$tip"
+            echo "::notice::dispatched deploy.yml for main at $tip."
           else
-            echo "::notice::main's tip $tip has no green push run of CI yet (${ci:-none}); its own deploy will follow when it goes green."
+            echo "::notice::main's tip $tip has no green push run of CI yet (${ci:-none}); its own deploy follows if it goes green, else the next green push deploys."
           fi
