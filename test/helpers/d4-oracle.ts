@@ -100,6 +100,8 @@ import { verticalsOf } from "../../src/vertical.js";
 import { northQuarterTurns } from "../../src/describe.js";
 import type { Diagnostic, FixSuggestion, Span } from "../../src/diagnostics.js";
 import { formatPlan } from "../../src/format.js";
+import type { Expr } from "../../src/expr.js";
+import { exprToSource } from "../../src/expr-source.js";
 import { type Frame, det, makeFrame, tp, transformDeg, transformRect } from "../../src/frame.js";
 import {
   compile,
@@ -2027,6 +2029,13 @@ export interface StoreyWrapper {
  * `north`, when given, replaces the value of the plan's one `north` line (the co-rotated
  * variant); a diagnostic span into the root compares as line/column (`normSpan`), so the
  * edit moves no fact.
+ *
+ * The `axes` are the building's datum grid and stand where its storeys stand, so a translated
+ * building takes them along (card SR7.1i): under the translation the one `axes` block is
+ * blanked out in place, like a roof, and written again after the storeys with every position
+ * moved by `(t, t)`, its two ends mapped onto the block's in the source. A turn or a flip
+ * leaves the block as written. A plan that reads `axis.<label>` inside a storey would see its
+ * datum moved twice, so translating its axes is refused.
  */
 export function storeyWrapper(source: string, g: GroupElement | null, opts: { north?: NorthDir } = {}): StoreyWrapper {
   let src = source;
@@ -2048,6 +2057,19 @@ export function storeyWrapper(source: string, g: GroupElement | null, opts: { no
   let body = src;
   for (const r of cuts.flatMap((c) => c.roofs)) {
     body = body.slice(0, r.start) + body.slice(r.start, r.end).replace(/[^\n]/g, " ") + body.slice(r.end);
+  }
+  const axes = g?.translate ? parse(src).plan!.axes : undefined;
+  let movedAxes: { text: string; start: number; end: number } | undefined;
+  if (axes) {
+    if ((src.match(/^[ \t]*axes[ \t]*\{/gm) ?? []).length !== 1 || axes.span === undefined)
+      throw new Error("storeyWrapper: translating `axes` needs exactly one `axes` block");
+    if (/\baxis\.[0-9A-Za-z]/.test(src))
+      throw new Error("storeyWrapper: a plan that reads `axis.<label>` cannot have its `axes` translated");
+    const { start, end } = axes.span;
+    body = body.slice(0, start) + body.slice(start, end).replace(/[^\n]/g, " ") + body.slice(end);
+    const row = (k: "x" | "y", es: readonly Expr[]): string =>
+      es.length > 0 ? ` ${k} at ${es.map((e) => `(${exprToSource(e)}) + ${t}`).join(", ")}` : "";
+    movedAxes = { text: `axes {${row("x", axes.x)}${row("y", axes.y)} }`, start, end };
   }
   // Each copied chunk: the wrapper offset it starts at, and the source offset it came from.
   const chunks: { at: number; from: number }[] = [];
@@ -2076,6 +2098,16 @@ export function storeyWrapper(source: string, g: GroupElement | null, opts: { no
       out += r.text;
     }
     out += "\n  }\n";
+  }
+  if (movedAxes) {
+    out += "  ";
+    roofAt.push({
+      at: out.length,
+      end: out.length + movedAxes.text.length,
+      from: movedAxes.start,
+      fromEnd: movedAxes.end,
+    });
+    out += `${movedAxes.text}\n`;
   }
   copy(close, src.length);
   return {

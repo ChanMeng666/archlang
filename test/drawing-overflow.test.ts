@@ -35,7 +35,7 @@ import { worldFor } from "./helpers/world.js";
 import { describe as suite, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve as resolvePath } from "node:path";
-import { compile, describe as describePlan } from "../src/index.js";
+import { compile, describe as describePlan, finish } from "../src/index.js";
 import type { World } from "../src/world.js";
 
 const ROOT = resolvePath(__dirname, "..");
@@ -749,6 +749,47 @@ ${settings}  wall id=s exterior thickness 200 { (0,0) (8000,0) (8000,10000) (0,1
     const r = run(far);
     expect(r.codes).toEqual(["W_DRAWING_OVERFLOW"]);
     expect(r.message).toContain(`over by ${Math.round(r.grew.w)} mm across`);
+  });
+
+  it("a plan of two storeys measures each storey's axes on the sheet they share: both pages grow 4150, and it says so", () => {
+    // The plan-level `axes` stand on every storey; the shared sheet is fitted to the largest
+    // storey (`resolveLevelsImpl`), so the axis at 22000 has to be measured there too.
+    const storey = `    wall id=s exterior thickness 200 { (0,0) (8000,0) (8000,10000) (0,10000) close }
+    room id=r at (0,0) size 8000x10000 label "R" uses living`;
+    const src = `plan "g" { units mm paper A4 portrait scale 1:100
+${DIMS}${axes("x at 0, 8000, 22000")}  level 1 {
+${storey}
+  }
+  level 2 {
+${storey}
+  }
+}`;
+    const r = compile(src, { noCache: true });
+    const fit = r.diagnostics.filter((d) => d.code === "W_SCALE_OVERFLOW" || d.code === "W_DRAWING_OVERFLOW");
+    expect(fit.map((d) => d.code)).toEqual(["W_DRAWING_OVERFLOW"]);
+    expect(fit[0]!.message).toContain("over by 4150 mm across and none down");
+    expect(r.pages!.map((p) => p.level)).toEqual([1, 2]);
+    for (const p of r.pages!) {
+      const s = p.scene.sheet!;
+      expect(s.page.w - s.widthMm * s.denom, `level ${p.level}`).toBeCloseTo(4150, 6);
+      expect(s.page.h - s.heightMm * s.denom, `level ${p.level}`).toBe(0);
+    }
+  });
+
+  it("`finish` chooses the paper for everything drawn: an axis at 30000 past an 8 m building takes A1 landscape at 1:50", () => {
+    // Its measure reads the axes as the warning does, so the sheet it writes holds them: the
+    // drawing runs from −225 to 30225 across. Before card SR7.1i it wrote A3 landscape, measured
+    // on what the warning then measured, and the page grew past that paper to hold the far axis.
+    const src = `plan "f" { units mm
+${axes("x at 0, 8000, 30000")}  wall id=s exterior thickness 200 { (0,0) (8000,0) (8000,10000) (0,10000) close }
+  room id=r at (0,0) size 8000x10000 label "R" uses living
+}
+`;
+    const out = finish(src, { only: "sheet" });
+    const sheet = out.changes.filter((c) => c.statement === "paper" || c.statement === "scale");
+    expect(sheet.map((c) => c.text)).toEqual(["paper A1 landscape", "scale 1:50"]);
+    expect(sheet[0]!.reason).toContain("the drawing measures 30225×10200 mm");
+    expect(run(out.source).codes).toEqual([]);
   });
 });
 

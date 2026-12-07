@@ -139,6 +139,22 @@ export function fmtDenom(d: number): string {
   return Number.isInteger(d) ? String(d) : String(Number(d.toFixed(4)));
 }
 
+/**
+ * The axes whose reach across the drawing a storey's sheet measures (`sheetExtents`): the storey's
+ * own, unless resolving it has already reported an error. A plan with an error draws nothing (the
+ * drawing budget is skipped for the same reason, `src/pipeline.ts`), and what an error dropped (an
+ * import that failed, a `place` of the component it held, a body skipped for reading the error
+ * value) can leave the axes standing outside what is left: a `W_DRAWING_OVERFLOW` from that alone
+ * would be a follow-on of the error, which AF3 forbids. Everything else the sheet measures is as
+ * it was.
+ */
+export function axesMeasured(
+  axes: readonly RAxis[] | undefined,
+  diagnostics: readonly Diagnostic[],
+): readonly RAxis[] | undefined {
+  return diagnostics.some((d) => d.severity === "error") ? undefined : axes;
+}
+
 /** Which of the plan's positioning axes are drawn (`SheetFitInput.axes`); nothing when none is. */
 export function axesDrawn(axes: readonly RAxis[] | undefined): Pick<SheetFitInput, "axes"> {
   return axes?.length ? { axes: { x: axes.some((a) => a.axis === "x"), y: axes.some((a) => a.axis === "y") } } : {};
@@ -178,7 +194,7 @@ export function resolveSheet(
     registry,
     ast.sheetText,
     ast.autoDims,
-    axes,
+    axesMeasured(axes, diagnostics),
   );
   const at: DrawnAt = (denom) => [drawn(denom)];
   // A sheet always carries a SCALE row (the effective scale is stamped in below), so the

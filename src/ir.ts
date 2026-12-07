@@ -114,6 +114,7 @@ import {
 import { drawnLotLine, lotLinePages } from "./lot-line.js";
 import {
   axesDrawn,
+  axesMeasured,
   sheetExtents,
   drawnView,
   fmtDenom,
@@ -425,9 +426,21 @@ function tableRowsOf(plan: ResolvedPlan): number {
 }
 
 /** The outer-wall-face extent of a resolved plan (what a sheet fit is measured on). */
-function outerExtent(ir: ResolvedPlan, registry: Registry): ReturnType<typeof sheetExtents> {
+function outerExtent(
+  ir: ResolvedPlan,
+  registry: Registry,
+  diagnostics: readonly Diagnostic[],
+): ReturnType<typeof sheetExtents> {
   const d = drawnView(ir);
-  return sheetExtents(d.elements, d.walls, d.siteBoundary, registry, d.sheetText, d.autoDims, d.axes);
+  return sheetExtents(
+    d.elements,
+    d.walls,
+    d.siteBoundary,
+    registry,
+    d.sheetText,
+    d.autoDims,
+    axesMeasured(d.axes, diagnostics),
+  );
 }
 
 /**
@@ -482,7 +495,7 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       const spent = stepsOf(probe.ir);
       if (spent.exhausted) return stoppedLevels(ast, blocks, probes, stampOf, registry);
       probeSteps = spent.used;
-      const e = outerExtent(probe.ir, registry);
+      const e = outerExtent(probe.ir, registry, probe.diagnostics);
       w = Math.max(w, e.building.w);
       h = Math.max(h, e.building.h);
       drawn.push(e.drawn);
