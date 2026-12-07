@@ -1,5 +1,5 @@
 {
-  "_reason": "RM9.6 CV11 (PR #1092 round 2) on the merge of origin/main e8c397447: new column hobLandingTests; with the rule unregistered no other count moves",
+  "_reason": "RM9.6 CV11 (PR #1092 round 2) on the merge of origin/main 04846c828: new column hobLandingTests; with the rule unregistered no other count moves",
   "_tolerance": 0.1,
   "_totalTolerance": 0.03,
   "_floor": 8,
@@ -129,7 +129,7 @@
       "hobLandingTests": 6,
       "joinerySplitTests": 987,
       "labelRelocations": 244,
-      "labelChainReads": 70,
+      "labelChainReads": 63,
       "labelLeaders": 0
     },
     "examples/courtyard-house.arch": {
