@@ -257,11 +257,13 @@ const ATTRIBUTE = String.raw`(?:\s+[a-zA-Z_:][a-zA-Z0-9:._-]*(?:\s*=\s*(?:[^"'=<
  * Type 7, a line that is one whole open or close tag of any other name, cannot interrupt a paragraph.
  * VitePress's own block rule also opens one at any non-inline tag (a Vue component) mid-paragraph;
  * no published page has such a line before a heading (`test/docs-site-links.test.ts` compares every
- * page's ids with VitePress's).
+ * page's ids with VitePress's). This reads Markdown structure, never sanitizes HTML: type 2 opens at
+ * the literal `<!--` and ends at the literal `-->` (spec § 4.6 condition 2, markdown-it's rule), not
+ * at the `--!>` an HTML parser also takes, and both are plain string tests.
  */
 const HTML_BLOCKS = [
   [/^<(?:script|pre|style|textarea)(?=\s|>|$)/i, /<\/(?:script|pre|style|textarea)>/i, true],
-  [/^<!--/, /-->/, true],
+  [{ test: (line) => line.startsWith("<!--") }, { test: (line) => line.includes("-->") }, true],
   [/^<\?/, /\?>/, true],
   [/^<![A-Za-z]/, />/, true],
   [/^<!\[CDATA\[/, /\]\]>/, true],
