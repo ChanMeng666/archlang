@@ -1024,7 +1024,7 @@
       "name": "city-apartment",
       "source": {
         "path": "examples/showcase/city-apartment.arch",
-        "sha256": "26d38eb06de31bebae364635bff2d2d058639d6b461ae23b021e29777a9b7624"
+        "sha256": "6e3b8f297875eece2c928c6b61a30641c90553da10ff620c5f10d94cbb04d923"
       },
       "posters": [
         {
@@ -1086,7 +1086,7 @@
         {
           "path": "city-apartment.replay.mp4",
           "bytes": 759066,
-          "archlang": "1.72.0",
+          "archlang": "1.72.1",
           "archlang3d": "0.11.1"
         },
         {
@@ -1176,7 +1176,7 @@
       "name": "garden-cottage",
       "source": {
         "path": "examples/showcase/garden-cottage.arch",
-        "sha256": "5fd1171296ceee0def68ac1fcfea4cabf320feea0fde8fad527c6ecf88ecd2f8"
+        "sha256": "b9901251f62a5125145ed645b8fc46dd1f8d947d5c7b6295d12adaabe6fef50b"
       },
       "posters": [
         {
@@ -1313,7 +1313,7 @@
       "name": "cafe-bakery",
       "source": {
         "path": "examples/showcase/cafe-bakery.arch",
-        "sha256": "eb607b4b834d72269540b7f08a776e693f00f1ddef5ffc2a04834543a3fe225e"
+        "sha256": "f3ee022b122eecd61f2db45cd7273c2fefdb288f7345d0de4bb2f484112d1434"
       },
       "posters": [
         {
@@ -1546,7 +1546,7 @@
       "name": "renovation",
       "source": {
         "path": "examples/showcase/renovation.arch",
-        "sha256": "10b335e425af22f71104a2f61d71f793d51349f3d0451f3b7cc90a2be0295e3d"
+        "sha256": "0d5dff8195d0227e26196ca831d8205fe953570acf566593544f848f049722f5"
       },
       "posters": [
         {
