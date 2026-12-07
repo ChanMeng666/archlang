@@ -551,6 +551,23 @@ multi-level plan.
 Sources: https://news.ycombinator.com/item?id=50746548, https://news.ycombinator.com/item?id=50746870,
 https://news.ycombinator.com/item?id=50747091
 
+### UF.13 · Imperial literals round one by one, so `12ft` + `12ft` misses a `24ft` wall — `todo`
+
+**Observed** (2026-12-07, drawing a feet-and-inches demo for the Show HN replies): a two-storey plan
+with a `24ft` shell and two stacked `12ft` rooms failed with `E_OPENING_NO_SHARED_WALL` on the
+front door ("no wall lies on the edge `on hall.bottom` names (on y 7316 …)"). **Checked** on 1.72.0:
+each imperial literal rounds to a whole millimetre on its own (reference § Imperial input,
+`imperialToMm` in `src/num-format.ts`), so `24ft` = 7315 and `12ft` + `12ft` = 7316. The room edge
+sits 1 mm off the wall; without the door the plan only gets `W_ROOM_DISCONNECTED`. Nothing in either
+message points at the rounding. Multiples of 5 ft or 5 in convert exactly and never drift.
+Minimal repro in [#1273](https://github.com/ChanMeng666/archlang/issues/1273). **Done so far:** the
+trap and the workaround (write a length once, reuse it by `let` or a datum) are in reference §
+Imperial input. **First idea:** when an opening or room edge misses a wall by no more than 1 mm per
+imperial literal involved, say so in the diagnostic's message or hint, naming the two coordinates.
+**Open:** whether to change the semantics instead (keep exact values until resolve, round once),
+which moves every imperial plan's bytes and the documented rule, so it would need an ADR.
+Sources: https://github.com/ChanMeng666/archlang/issues/1273
+
 ## Found while landing 1.68.0 (arc openings, arc rooms, telemetry; 2026-11-23)
 
 - ARC1b · The model swing of a door on an arc still comes from the tangent — done by #1027 → archived (lab)
