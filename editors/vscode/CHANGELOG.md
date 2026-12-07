@@ -14,6 +14,18 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.58.1] - 2026-12-08
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.72.1`** (no new statement, keyword or code): the
+  Markdown preview draws with the core's fixes (a title-block row that cannot fit on one line is
+  drawn on two; an `outdoor` surface's label keeps off its own edge lines where it can; a
+  `dims auto walls` chain no longer gives up where a curved wall stands behind the facade), and
+  the `W_ANNOTATION_OVERLAP` and `W_DRAWING_OVERFLOW` warnings the editor lists among a file's
+  diagnostics now also report an `R`/`φ` call-out line through a room's label and a positioning
+  axis that takes the drawing past its paper.
+
 ## [0.58.0] - 2026-12-07
 
 ### Changed
