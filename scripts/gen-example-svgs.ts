@@ -13,12 +13,13 @@
  *
  * WHY THE LIST IS CURATED. {@link README_SVGS} is not "every example" — committing an SVG
  * per `.arch` would add ~27 large blobs to every diff for no reader. It is exactly the set
- * the README or `docs/overview.md` links as an `<img src="./examples/<name>.svg">` (or, for a
- * showcase plan, as its drawing-only `<name>.drawing.svg`, {@link DRAWING_SVGS}), so the gate
- * reads both ways: a name here with no `<img>` is dead weight, and an `<img>` with no name here is
- * ungenerated (and would rot again). The drift test asserts both directions, so adding a
- * drawing to the README means adding it here — there is no path back to a hand-committed
- * SVG.
+ * the README or `docs/overview.md` links as an `<img src="./examples/<name>.svg">`, and
+ * {@link DRAWING_SVGS} is exactly the set of showcase plans they link as a drawing-only
+ * `<name>.drawing.svg`. The gate compares FILES, both ways: a file written here that no page
+ * embeds is dead weight (an embed of a plan's `.drawing.svg` does not stand in for its
+ * `<name>.svg`), and an embed of a file not written here is ungenerated (and would rot again).
+ * So adding a drawing to the README means adding it here — there is no path back to a
+ * hand-committed SVG.
  *
  * {@link renderExampleSvg} is pure with respect to the repo (it takes the source text, not
  * a path) so the drift test can render in-memory and byte-compare. Like every other
@@ -39,8 +40,9 @@ const HERE = fileURLToPath(new URL(".", import.meta.url));
 const ROOT = resolve(HERE, "..");
 
 /**
- * The examples whose rendered SVG is committed, because the README or the overview embeds it, or
- * (a showcase plan) embeds its drawing-only picture ({@link DRAWING_SVGS}).
+ * The examples whose rendered SVG, what `arch compile` writes, is committed because the README or
+ * the overview embeds it. A showcase plan the README pictures by its drawing only
+ * ({@link DRAWING_SVGS}) is not here: no page embeds its full sheet, so that SVG is not committed.
  *
  * Curated on purpose — see the header. Keep it in step with the README's `<img>` tags;
  * `test/example-svgs-drift.test.ts` fails in BOTH directions if they diverge.
@@ -66,14 +68,6 @@ export const README_SVGS = [
   "museum",
   "materials",
   "furnished-flat",
-  // The showcase set (examples/showcase/, ruling SR-D2): each one's sheet SVG, what `arch compile`
-  // writes, is committed beside its source and ships in the npm package's examples/. The README
-  // embeds each one's drawing-only picture instead ({@link DRAWING_SVGS}, card SR4c.6).
-  "riverside-house",
-  "city-apartment",
-  "courtyard-home",
-  "garden-cottage",
-  "row-houses",
 ] as const;
 
 export type ReadmeSvgName = (typeof README_SVGS)[number];
@@ -82,9 +76,12 @@ export type ReadmeSvgName = (typeof README_SVGS)[number];
  * The showcase plans whose README picture is the DRAWING ONLY (card SR4c.6): the same compile with
  * `drawingOnly: true` (SR-D6), so the README cell shows only the plan: its sheet's title block, room
  * schedule and paper margins are left out (four sheets are A3, `row-houses`' is A2). Each is written to
- * {@link drawingSvgPath}, beside its plan's `<name>.svg`; that sheet SVG stays exactly what
- * `arch compile` writes and stays in {@link README_SVGS}. The README embeds the `.drawing.svg`, and
- * `test/example-svgs-drift.test.ts` holds this list to those references in both directions.
+ * {@link drawingSvgPath}, beside its plan's source. Only that picture is committed: no page embeds the
+ * plan's full sheet, so the plan is not in {@link README_SVGS} and its `<name>.svg` is not committed
+ * (card SR4c.11); `arch compile examples/showcase/<name>.arch -o <file>` writes it, one file per
+ * storey, the first of them being `compile()`'s `.svg`. The README embeds the
+ * `.drawing.svg`, and `test/example-svgs-drift.test.ts` holds this list to those references in both
+ * directions.
  */
 export const DRAWING_SVGS = [
   "riverside-house",
@@ -92,7 +89,7 @@ export const DRAWING_SVGS = [
   "courtyard-home",
   "garden-cottage",
   "row-houses",
-] as const satisfies readonly ReadmeSvgName[];
+] as const;
 
 /**
  * The committed AXONOMETRIC renders `docs/axonometric.md` embeds (v1.35).
