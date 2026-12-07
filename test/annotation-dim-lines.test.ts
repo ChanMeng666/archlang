@@ -14,7 +14,11 @@
  *  - a zero-offset call-out's line (`R`, `φ`, a wall thickness): it lies across the curve or on the
  *    wall it measures, by convention, and only its figure is read;
  *  - a ground surface's label is read at the width its text draws, not the 0.62 em estimate: a line
- *    that passes the estimate's slack beside the text is clear of its ink.
+ *    that passes the estimate's slack beside the text is clear of its ink;
+ *  - a line that only runs along a piece's edge, or touches it at a point (card SR7.74e): "runs
+ *    through" is exact, some stretch of a stroke strictly inside, not read at sampled points.
+ *
+ * It also pins a report an end tick alone causes, and the lines' own work count (cards SR7.74f, SR7.74g).
  */
 
 import { readFileSync } from "node:fs";
@@ -22,8 +26,10 @@ import { describe as suite, expect, it } from "vitest";
 import type { Point } from "../src/ast.js";
 import { resolvePlan } from "../src/analyze.js";
 import { dimStrokes, dimTextPrim } from "../src/elements/dim.js";
-import { type DiagnosticOverprintJson, describe, diagnosticOverprint, lint } from "../src/index.js";
-import { segmentEntersRing, shapesOf } from "../src/label-fit.js";
+import { type DiagnosticOverprintJson, describe, diagnosticOverprint, lint, lintWithCoverage } from "../src/index.js";
+import type { ResolvedElement } from "../src/ir.js";
+import { segmentEntersRing, segmentRunsInto, shapesOf } from "../src/label-fit.js";
+import { readChainLines } from "../src/lint/rules/annotations.js";
 import { drawnAutoDims } from "../src/scene-build.js";
 import { memoScene } from "../src/scene-memo.js";
 import { inkExtent, textBox } from "../src/text-layout.js";
@@ -62,8 +68,9 @@ function shapesOfElement(src: string, id: string): Point[][] {
   return memoScene(ir!, { annotate: true }).nodes.flatMap((n) => (n.elementId === id ? shapesOf(n.prim) : []));
 }
 
+/** A stroke runs into one of the rings, by the exact test the rule reads a chain's line by (card SR7.74e). */
 const enters = (st: { a: Point; b: Point }, rings: Point[][]): boolean =>
-  rings.some((r) => segmentEntersRing(st.a, st.b, r));
+  rings.some((r) => segmentRunsInto(st.a, st.b, r));
 
 suite("a chain's line through a piece", () => {
   const ds = lineReports(TERRACE(3400));
@@ -224,4 +231,286 @@ suite("the label placer keeps a ground surface's label off the chains' lines (ca
     // One report per chain span through the label where it is drawn.
     expect(lineReports(src).length).toBe(spansThrough(src, drawn));
   });
+});
+
+/**
+ * A table beside the overall chain of a one-room house (card SR7.74e). The sheet and the scale are
+ * fixed, so the chain's line stands at y 4500 from x -100 to x 4100 wherever the table is, and its
+ * end ticks cross that height at x -100 and x 4100.
+ */
+const BESIDE = (piece: string): string => `plan "A table beside a chain" {
+  units mm
+  paper A3 landscape
+  scale 1:100
+  dims auto overall
+  room id=a at (0,0) size 4000x3000 label "Room"
+  walls from rooms exterior 200 partition 100
+  door id=d on a.top at 1000 from start width 900
+  furniture id=t ${piece}
+}`;
+
+/** The overall chain's strokes in a {@link BESIDE} plan. */
+const overall = (piece: string) => strokesOf(BESIDE(piece)).find((s) => s.figure === "4200")!;
+
+suite("a chain's line that only runs along a piece's edge (card SR7.74e)", () => {
+  it("the premise: the line stands at y 4500, and the table's outline is drawn on its own rectangle", () => {
+    const { line } = overall("table at (2500,3900) size 1000x600");
+    expect([line.a, line.b]).toEqual([
+      { x: -100, y: 4500 },
+      { x: 4100, y: 4500 },
+    ]);
+    const outline = shapesOfElement(BESIDE("table at (2500,3900) size 1000x600"), "t")[0]!;
+    const xs = outline.map((p) => p.x);
+    const ys = outline.map((p) => p.y);
+    expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]).toEqual([2500, 3500, 3900, 4500]);
+  });
+
+  it("is not reported wherever the table stands along it, where the sampled test it replaces depended on the quarter points", () => {
+    // The two positions the review probed: at 2500 the line's three-quarter point (x 3050) lies on the
+    // table's edge, at 2020 none of its quarter points (950, 2000, 3050) does.
+    for (const [x, sampled] of [
+      [2500, true],
+      [2020, false],
+    ] as const) {
+      const piece = `table at (${x},3900) size 1000x600`;
+      const { line } = overall(piece);
+      const outline = shapesOfElement(BESIDE(piece), "t");
+      expect(outline.some((r) => segmentEntersRing(line.a, line.b, r))).toBe(sampled);
+      expect(enters(line, outline)).toBe(false);
+      expect(lineReports(BESIDE(piece))).toEqual([]);
+    }
+    // Along the table's other long edge, the same.
+    expect(lineReports(BESIDE("table at (2500,4500) size 1000x600"))).toEqual([]);
+  });
+
+  it("a millimetre across the edge, the line runs through the table and is reported at both positions", () => {
+    for (const piece of ["table at (2500,3901) size 1000x600", "table at (2020,3901) size 1000x600"])
+      expect(lineReports(BESIDE(piece)).map(diagnosticOverprint)).toEqual([
+        { subject: { kind: "dim-line", text: "4200" }, over: [{ kind: "symbol", id: "t" }] },
+      ] satisfies DiagnosticOverprintJson[]);
+  });
+
+  it("the exact test: touching is not entering, crossing is, and where the segment starts does not decide it", () => {
+    const sq = [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+      { x: 0, y: 10 },
+    ];
+    const runs = (ax: number, ay: number, bx: number, by: number): boolean =>
+      segmentRunsInto({ x: ax, y: ay }, { x: bx, y: by }, sq);
+    expect(runs(-5, 0, 15, 0)).toBe(false); // along an edge, past both corners
+    expect(runs(2, 10, 8, 10)).toBe(false); // along an edge, inside its length
+    expect(runs(-5, 5, 5, -5)).toBe(false); // through a corner only
+    expect(runs(10, 5, 20, 5)).toBe(false); // starting on an edge, going out
+    expect(runs(-5, 5, 15, 5)).toBe(true); // across
+    expect(runs(2, 2, 8, 8)).toBe(true); // wholly inside
+    expect(runs(5, 5, 20, 5)).toBe(true); // starting inside
+    expect(runs(-5, -5, 15, 15)).toBe(true); // corner to corner, through the inside
+    // An L: along the notch's edge it only touches; along the same line further, or a unit inside, it runs in.
+    const ell = [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 4 },
+      { x: 4, y: 4 },
+      { x: 4, y: 10 },
+      { x: 0, y: 10 },
+    ];
+    expect(segmentRunsInto({ x: 4, y: -5 }, { x: 4, y: 15 }, ell)).toBe(true);
+    expect(segmentRunsInto({ x: 4, y: 4 }, { x: 4, y: 15 }, ell)).toBe(false);
+    expect(segmentRunsInto({ x: 3, y: 4 }, { x: 3, y: 15 }, ell)).toBe(true);
+  });
+
+  it("holds at a corner on coordinates no lattice makes exact (review of SR7.74e)", () => {
+    // A tick from outside through a rectangle's corner, ending 20 mm past it inside: rounding put
+    // the crossing just off both edges at that corner, and a cut only at edge crossings lost it.
+    const rect = (x: number, y: number, w: number, h: number): Point[] => [
+      { x, y },
+      { x: x + w, y },
+      { x: x + w, y: y + h },
+      { x, y: y + h },
+    ];
+    expect(segmentRunsInto({ x: 5799.7, y: 147.6 }, { x: 5919.7, y: 267.6 }, rect(5899.7, 247.6, 500, 500))).toBe(true);
+    // The same 45° tick against corners on a 0.1 mm lattice, a thousand of them.
+    let missed = 0;
+    for (let k = 0; k < 1000; k++) {
+      const x0 = 100 + k * 37.3;
+      const y0 = 50 + ((k * 7919) % 10000) / 10;
+      if (!segmentRunsInto({ x: x0 - 100, y: y0 - 100 }, { x: x0 + 20, y: y0 + 20 }, rect(x0, y0, 600, 400))) missed++;
+    }
+    expect(missed).toBe(0);
+    // The L scaled by 250.1 and moved to (1650.3, 4499.7): each diagonal through its reflex corner
+    // still runs in, as it does on the unit L, and a line along a scaled edge still only touches it.
+    const L = [
+      { x: 0, y: 0 },
+      { x: 6, y: 0 },
+      { x: 6, y: 2 },
+      { x: 2, y: 2 },
+      { x: 2, y: 6 },
+      { x: 0, y: 6 },
+    ];
+    const tr = (p: Point): Point => ({ x: p.x * 250.1 + 1650.3, y: p.y * 250.1 + 4499.7 });
+    const diagonals: [Point, Point][] = [
+      [
+        { x: -1, y: -1 },
+        { x: 4, y: 4 },
+      ],
+      [
+        { x: -1, y: -1 },
+        { x: 5, y: 5 },
+      ],
+      [
+        { x: 5, y: -1 },
+        { x: 0, y: 4 },
+      ],
+    ];
+    for (const [a, b] of diagonals) {
+      expect(segmentRunsInto(a, b, L)).toBe(true);
+      expect(segmentRunsInto(tr(a), tr(b), L.map(tr))).toBe(true);
+    }
+    expect(segmentRunsInto(tr({ x: 2, y: 2 }), tr({ x: 2, y: 9 }), L.map(tr))).toBe(false);
+  });
+});
+
+suite("a report caused only by an end tick (card SR7.74f)", () => {
+  it("a small table beyond the line's end, crossed by the end tick alone, is reported as the line's", () => {
+    const piece = "table at (4110,4440) size 200x150";
+    const chain = overall(piece);
+    const outline = shapesOfElement(BESIDE(piece), "t");
+    // The premise, read from the drawn strokes: the line stops at x 4100, short of the table, and
+    // the tick at that end runs into it.
+    expect(enters(chain.line, outline)).toBe(false);
+    expect(chain.ticks.map((t) => enters(t, outline))).toEqual([false, true]);
+    expect(overlaps(BESIDE(piece)).map(diagnosticOverprint)).toEqual([
+      { subject: { kind: "dim-line", text: "4200" }, over: [{ kind: "symbol", id: "t" }] },
+    ] satisfies DiagnosticOverprintJson[]);
+  });
+
+  it("the twin whose table stands past the tick reports nothing", () => {
+    const piece = "table at (4200,4440) size 200x150";
+    expect(overall(piece).ticks.some((t) => enters(t, shapesOfElement(BESIDE(piece), "t")))).toBe(false);
+    expect(overlaps(BESIDE(piece))).toEqual([]);
+  });
+});
+
+suite("the chains' lines on a count of their own (cards SR7.74f, SR7.74g)", () => {
+  const square = (x: number, y: number, s: number): Point[] => [
+    { x, y },
+    { x: x + s, y },
+    { x: x + s, y: y + s },
+    { x, y: y + s },
+  ];
+  const boxOf = (ring: readonly Point[]) => ({
+    minX: Math.min(...ring.map((p) => p.x)),
+    minY: Math.min(...ring.map((p) => p.y)),
+    maxX: Math.max(...ring.map((p) => p.x)),
+    maxY: Math.max(...ring.map((p) => p.y)),
+  });
+  const sym = (id: string, ring: Point[]) => ({
+    el: { kind: "furniture", id } as unknown as ResolvedElement,
+    shapes: [ring],
+    box: boxOf(ring),
+  });
+  const span = (name: string, a: Point, b: Point) => ({ nb: name, strokes: [{ a, b }], box: boxOf([a, b]) });
+
+  it("starts at `spans × (symbols + mark parts)`, and past the count it stops with nothing reported", () => {
+    // Two spans, three symbols far from both: no shape is read, so the count is the term alone.
+    const lines = [span("a", { x: 0, y: 0 }, { x: 100, y: 0 }), span("b", { x: 0, y: 50 }, { x: 100, y: 50 })];
+    const syms = [sym("s1", square(500, 500, 10)), sym("s2", square(600, 500, 10)), sym("s3", square(700, 500, 10))];
+    expect(readChainLines(lines, syms, [], [], 6)).toEqual({ perLine: [], spent: false, work: 6 });
+    expect(readChainLines(lines, syms, [], [], 5)).toEqual({ perLine: [], spent: true, work: 6 });
+  });
+
+  it("charges each pass over a shape a line's extent meets, before it is made", () => {
+    // One span across one square: four vertices to cut the stroke, then the three pieces it is cut
+    // into, each read with one pass of four: 1 + 4 + 12 = 17.
+    const lines = [span("a", { x: 0, y: 5 }, { x: 100, y: 5 })];
+    const syms = [sym("s", square(40, 0, 10))];
+    const read = readChainLines(lines, syms, [], []);
+    expect(read.work).toBe(17);
+    expect(read.spent).toBe(false);
+    expect(read.perLine.map((l) => [l.nb, l.hits.map((h) => h.id)])).toEqual([["a", ["s"]]]);
+    expect(readChainLines(lines, syms, [], [], 16)).toEqual({ perLine: [], spent: true, work: 17 });
+  });
+
+  /** A terrace of `k` rooms under `dims auto all`, a window on each facade and `f` chairs in each room. */
+  const terrace = (k: number, f: number): string => {
+    const out = ['plan "Terrace" {', "  units mm", "  dims auto all"];
+    for (let i = 0; i < k; i++) out.push(`  room id=r${i} at (${i * 3000},0) size 3000x4000 label "Room ${i}"`);
+    out.push("  walls from rooms exterior 200 partition 100");
+    for (let i = 0; i < k; i++) {
+      out.push(
+        `  window on r${i}.top at 1000 from start width 900`,
+        `  window on r${i}.bottom at 1000 from start width 900`,
+      );
+      for (let j = 0; j < f; j++)
+        out.push(
+          `  furniture chair at (${i * 3000 + 200 + (j % 5) * 500},${300 + Math.floor(j / 5) * 500}) size 400x400`,
+        );
+    }
+    out.push("}");
+    return out.join("\n");
+  };
+
+  it("a storey whose other reports fit the count keeps them, however much the lines read", () => {
+    // 60 rooms, 900 chairs, 366 chain spans. With the lines on the shared count (before SR7.74g) this
+    // storey was skipped whole, with an `annotation-budget` note and none of these reports.
+    const { diagnostics, coverage } = lintWithCoverage(terrace(60, 15));
+    const reports = diagnostics.filter((d) => d.code === OVERLAP);
+    expect(reports.length).toBeGreaterThan(0);
+    expect(new Set(reports.map((d) => diagnosticOverprint(d)?.subject.kind))).toEqual(
+      new Set(["room-label", "dim-chain"]),
+    );
+    expect(JSON.stringify(coverage)).not.toContain("annotation-budget");
+  }, 60_000);
+
+  /**
+   * A 30 m hall on A1 at 1:100 under `dims auto overall`, whose bottom chain's line runs at y 5500
+   * from x -100 to x 30100. `n` L-shaped sofas (660 vertices each) stand in a row between the facade
+   * and that line, 5 mm short of it: each one's extent meets the span's, so every stroke reads it,
+   * and none runs into it. One more sofa stands across the line, and the hall's pinned name stands
+   * on a bed.
+   */
+  const sofas = (n: number): string => {
+    const row = Array.from({ length: n }, (_, k) => `  furniture sofa_l at (${1000 + 80 * k},5420) size 300x75`);
+    return [
+      'plan "Sofas along a chain" {',
+      "  units mm",
+      "  paper A1 landscape",
+      "  scale 1:100",
+      "  dims auto overall",
+      '  room id=a at (0,0) size 30000x4000 label "Hall" at (15000,2000)',
+      "  walls from rooms exterior 200 partition 100",
+      "  door id=d on a.top at 1000 from start width 900",
+      "  furniture id=bed bed at (14000,1500) size 2000x1000",
+      "  furniture id=across sofa_l at (300,5450) size 300x100",
+      ...row,
+      "}",
+    ].join("\n");
+  };
+  const skipsOf = (coverage: unknown): string[] =>
+    ((coverage as { families?: { skipped?: { reason: string }[] }[] } | null)?.families ?? []).flatMap((f) =>
+      (f.skipped ?? []).map((s) => s.reason),
+    );
+  const kinds = (src: ReturnType<typeof lintWithCoverage>) =>
+    src.diagnostics.filter((d) => d.code === OVERLAP).map((d) => diagnosticOverprint(d)?.subject.kind);
+
+  it("past the lines' own count only the lines' reports are left out, with a note of their own", () => {
+    // The premise: the bottom chain's line is where the row was set beside it.
+    const bottom = strokesOf(sofas(0)).find((s) => s.figure === "30200")!;
+    expect([bottom.line.a, bottom.line.b]).toEqual([
+      { x: -100, y: 5500 },
+      { x: 30100, y: 5500 },
+    ]);
+    // Within the count (60 sofas): the line through the sofa across it is reported, and so is the name.
+    const within = lintWithCoverage(sofas(60));
+    expect(kinds(within)).toEqual(["room-label", "dim-line"]);
+    expect(skipsOf(within.coverage)).not.toContain("chain-line-budget");
+    // Past it (347 sofas, each read by three strokes: over a million vertex reads): the line's report
+    // goes, with a `chain-line-budget` note, and the name's report stands.
+    const past = lintWithCoverage(sofas(347));
+    expect(kinds(past)).toEqual(["room-label"]);
+    expect(skipsOf(past.coverage)).toContain("chain-line-budget");
+    expect(skipsOf(past.coverage)).not.toContain("annotation-budget");
+  }, 60_000);
 });
