@@ -601,3 +601,12 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 | RM-D146 | BW20 的评审发现同一个 `theme { }` 或 `style` 块里重复的键也是静默的后写生效，与 `title`/`site` 块里重复的字段同形，但 RM-D145 只说了整图设置与 `site` 字段 | **也报 `W_SETTING_REPEATED`。** 属于同一问的委托：所有者回答的 BW20 卡（`main@dc5ef61a` 的原文）提议的就是"一条覆盖全部重复设置的 `W_`"，而 `theme`、`style` 都在 `PLAN_SETTING_KEYWORDS` 里。同一块里重复的键报，后写的照旧生效；两个块之间的合并照旧不报。不新开代码，不动 `DELETION_IS_THE_FIX`。卡 BW21，排在 BW20 合并之后 |
 
 仍不在委托里：再抬 `DELETION_IS_THE_FIX` 或任何别的上限；`spec.llm.md` 的字符上限。
+
+### 6.58 所有者裁定：服务管线（MEP）不进核心；社区包可链接；CLI 不加 `--plugin`（RM-D147、RM-D148，2026-12-07）
+
+起因：外部贡献者在 issue #1263 里用公开的 `registerElement` 做了一个初步的电气与给排水图叠加包（新西兰、澳大利亚、美国、中国四套规则），打算作为独立社区包发布，并问三件事：文档能否链接它；能否给 CLI 加 `--plugin <module>`；插件 API 里哪些不该依赖。所有者 2026-12-07 在对话里对前两问各选了协调者的建议项。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| RM-D147 | backlog UF.7 的 MEP 一半（电气、给排水、暖通）进不进核心；第三方 MEP 包能否从文档链接 | **不进核心，作为下游叠加层。** 服务管线由核心之外的包画，经公开的扩展面（`compile(src, { plugins })`、`registerElement`）接入，和 `packages/archlang-3d` 一样不成为核心的依赖。社区包上了 npm 之后可以从文档链接：放在一个短的"社区包"列表里，注明不属于 ArchLang、未经审查、不做合规检查。UF.7 的结构（框架）一半不在这次裁定里，仍等所有者 |
+| RM-D148 | CLI（与 playground）要不要能加载第三方元素，例如 `compile --plugin <module>` | **暂不加。** `compile`、`toScene`、`toDxf`、`toPdf`、`renderPng` 都是公开导出，第三方包可以自带命令行做出同样的输出，核心不用改。CLI 加载任意模块是一个新的执行面，要先有设计：`describe`/`lint` 是否也认插件，以及 MCP 与 playground 永远不加载第三方代码。**重新考虑的条件：** 不止一个第三方包需要它，并且有人在 issue 里写出这份设计 |
