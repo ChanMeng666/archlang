@@ -415,7 +415,7 @@ off it by no more than half a millimetre per imperial literal the plan (and the
 modules it imports) writes, and 5 mm at most; never for a demolished wall, nor for a
 partition where the edge needs an exterior wall. Write each length once and build on
 it (`let H = 12ft`, then `2 * H` for the shell), or draw the wall to the room's datum
-(`b.bottom`), rather than adding literals again. `arch fmt` writes each literal as its
+(`b.bottom`), rather than adding literals again. `archlang fmt` writes each literal as its
 millimetres, so a formatted plan, or one passed through Plan JSON, no longer gets that
 hint. A literal whose total is a whole number of inches divisible by 5 converts
 exactly (`5in` is `127`; so are `5ft`, `2.5ft` and `12ft6in`), so it never drifts.
