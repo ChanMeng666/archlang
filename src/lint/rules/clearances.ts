@@ -507,10 +507,17 @@ export const hobNoLanding: LintRule = {
   layer: "validity",
   stage: "fixtures",
   codes: ["W_HOB_NO_LANDING"],
+  // A quoted defining set that stands a hob with no worktop beside it raises this code: the set
+  // is re-linted against it, and the landed set quoted in its place (`withClearances`).
+  readsFurniture: true,
   check(ctx: LintContext): Diagnostic[] {
     const lesser = ctx.rules.hobLandingMm;
     const greater = ctx.rules.hobLandingLongMm;
     if (lesser === null && greater === null) return [];
+    // A free-standing cooking surface only, not an island's drawn hob plate (`cooksOn`, which the
+    // two rules above judge): the plate stands on the island's own worktop, drawn at least
+    // `HOB_LANDING_MM` from the island's end with more beyond its far side (`hobEndGap`,
+    // `elements/glyphs-kitchen.ts`), so the island is its landing (PR #1092 round 2).
     const hobs = ctx.furniture.filter((f) => isCookingSurface(f.category));
     if (hobs.length === 0) return [];
     // NKBA's guidelines plan a home's kitchen: an office kitchenette or a café's is not judged.

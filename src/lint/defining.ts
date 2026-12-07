@@ -146,6 +146,18 @@ export function withClearances(
   items: readonly FurnishItem[],
   main: PasteSetResult,
 ): PasteSetResult {
+  // CV11: `main` would leave its hob without a worktop either side (`W_HOB_NO_LANDING`, which reads
+  // furniture): the landed set is tried in its place, and quoted only when it lands the hob with
+  // the words `main` places; otherwise `main`'s failure says why nothing is quoted.
+  if (!("stmts" in main) && main.failure === "no-landing") {
+    const run = landingRun(ctx, room, items);
+    if (!run) return main;
+    const zone = items.some((i) => itemWords(i).some(isWc)) || ctx.furniture.some((f) => isWc(f.category));
+    const was = pasteSetOf(ctx, room, items, null, false, true, false);
+    const got = pasteSetOf(ctx, room, items, run, zone, true);
+    if (!("stmts" in got) || !("words" in was) || got.words.join() !== was.words.join()) return main;
+    return { stmts: got.stmts, rects: got.rects };
+  }
   if (!("stmts" in main)) return main;
   const run = landingRun(ctx, room, items);
   const zone = items.some((i) => itemWords(i).some(isWc)) || ctx.furniture.some((f) => isWc(f.category));
@@ -277,7 +289,11 @@ function pasteSetOf(
       return {
         item: last,
         footprint: footprintsOf(last, last.category)[0] ?? null,
-        failure: gained.startsWith("W_PATH_TOO_NARROW|") ? "squeeze" : "raises",
+        failure: gained.startsWith("W_PATH_TOO_NARROW|")
+          ? "squeeze"
+          : gained.startsWith("W_HOB_NO_LANDING|")
+            ? "no-landing"
+            : "raises",
       };
     }
   }
