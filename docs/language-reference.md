@@ -2729,8 +2729,10 @@ either.
 projection and no schedule row — a plan view of an overhang carries no pitch, no ridge and no
 fall, so none of those could be honest about it, and a `roof` in `describe()` would invite a
 reader to compute a roof area from a horizontal projection. The one thing it *does* join is
-the drawing **bounds**: the page (and, on a `paper` plan, the auto-fit scale) has to contain
-the eaves. In a multi-storey plan it draws on the storey it is declared in.
+the drawing **bounds**: the page has to contain the eaves. On a `paper` plan the auto-fit
+scale is still chosen on the building's outer wall faces, and eaves that then do not fit the
+sheet raise [`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow). In a multi-storey plan
+it draws on the storey it is declared in.
 
 `roof` is a plan-level (or `level`-level) statement. Inside a `component` it is
 [`E_ROOF_PLACEMENT`](error-codes.md#e_roof_placement): a roof belongs to a building, not to a

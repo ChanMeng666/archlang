@@ -64,30 +64,25 @@ function svgReferences(text = pages()): { name: string; drawing: boolean }[] {
   return out;
 }
 
-/** The plan names referenced, by their sheet SVG or their drawing-only picture, sorted. */
-const readmeSvgReferences = (text = pages()): string[] => [...new Set(svgReferences(text).map((r) => r.name))].sort();
+/** Every file the generator writes for the pages: each plan SVG and each drawing-only picture, sorted. */
+const generatedFiles = (): string[] => [...README_SVGS.map(svgPath), ...DRAWING_SVGS.map(drawingSvgPath)].sort();
 
-/** The plan names referenced by their drawing-only picture, sorted. */
-const drawingReferences = (text = pages()): string[] =>
-  [
-    ...new Set(
-      svgReferences(text)
-        .filter((r) => r.drawing)
-        .map((r) => r.name),
-    ),
-  ].sort();
+/** Every curated file `text` embeds outside code, as its path from `examples/`, each once, sorted. */
+const embeddedFiles = (text = pages()): string[] =>
+  [...new Set([...shown(text).matchAll(SVG_REF)].map((m) => m[1]!))].sort();
 
 /**
- * What is wrong between the drawing-only pictures `text` embeds and the ones the generator writes:
+ * What is wrong between the files `text` embeds and the files the generator writes (`generated`):
  * an embedded one it does not write (the file is missing, or would rot unwatched) and a written one
- * nothing embeds. Empty when they agree.
+ * nothing embeds (dead weight, shipped in the npm package's `examples/`). Files, not plan names: an
+ * embed of a plan's `<name>.drawing.svg` is no embed of its `<name>.svg` (card SR4c.11). Empty when
+ * they agree.
  */
-function drawingProblems(text = pages()): string[] {
-  const embedded = drawingReferences(text);
-  const generated: readonly string[] = DRAWING_SVGS;
+function embedProblems(text = pages(), generated: readonly string[] = generatedFiles()): string[] {
+  const embedded = embeddedFiles(text);
   return [
-    ...embedded.filter((n) => !generated.includes(n)).map((n) => `${drawingSvgPath(n)} is embedded but not generated`),
-    ...generated.filter((n) => !embedded.includes(n)).map((n) => `${drawingSvgPath(n)} is generated but not embedded`),
+    ...embedded.filter((f) => !generated.includes(f)).map((f) => `${f} is embedded but not generated`),
+    ...generated.filter((f) => !embedded.includes(f)).map((f) => `${f} is generated but not embedded`),
   ];
 }
 
@@ -105,42 +100,41 @@ describe("the committed example SVGs are in sync with the compiler", () => {
     });
   }
 
-  // Card SR4c.6: the drawing-only picture is a second file, never a change to the plan's own SVG,
-  // which stays exactly what `arch compile` writes (no option), while the picture differs from it.
-  it("each drawing-only picture is its plan's compile with drawingOnly; the sheet SVG is the plain compile", () => {
+  // Card SR4c.6: the drawing-only picture is its plan's compile with `drawingOnly`, which differs from
+  // the plain compile, the full sheet `arch compile` writes. That sheet is not committed (card SR4c.11).
+  it("each drawing-only picture is its plan's compile with drawingOnly, not the full sheet", () => {
     expect(DRAWING_SVGS.length).toBeGreaterThan(0);
     for (const name of DRAWING_SVGS) {
       const source = readExampleSource(name);
-      const sheet = readFileSync(svgPath(name), "utf8").replace(/\r\n/g, "\n");
       const drawing = readFileSync(drawingSvgPath(name), "utf8").replace(/\r\n/g, "\n");
-      expect(compile(source, { noCache: true }).svg, `${svgPath(name)} is arch compile's output`).toBe(sheet);
       expect(compile(source, { noCache: true, drawingOnly: true }).svg, drawingSvgPath(name)).toBe(drawing);
-      expect(drawing === sheet, `${drawingSvgPath(name)} differs from the sheet`).toBe(false);
+      expect(compile(source, { noCache: true }).svg === drawing, `${drawingSvgPath(name)} differs from the sheet`).toBe(
+        false,
+      );
     }
   });
 });
 
 describe("the curated list and the README agree in both directions", () => {
-  it("every SVG the README embeds is generated (so it cannot rot)", () => {
-    const referenced = readmeSvgReferences();
-    // A reference with no generator entry is exactly the state this whole gate exists to
-    // prevent: a hand-committed drawing that drifts from the compiler with nothing watching.
-    expect(referenced.filter((n) => !(README_SVGS as readonly string[]).includes(n))).toEqual([]);
-    // Non-vacuity: the README does embed drawings, so the check above has something to say.
-    expect(referenced.length).toBeGreaterThan(0);
+  // A file embedded but not generated is exactly the state this whole gate exists to prevent: a
+  // hand-committed drawing that drifts from the compiler with nothing watching. A file generated but
+  // not embedded is committed and shipped for no reader.
+  it("every file the generator writes is embedded, and every curated file embedded is generated", () => {
+    expect(embedProblems()).toEqual([]);
+    // Non-vacuity: the pages do embed both kinds, so the check above has something to say.
+    expect(embeddedFiles().filter((f) => f.endsWith(".drawing.svg")).length).toBeGreaterThan(0);
+    expect(embeddedFiles().filter((f) => !f.endsWith(".drawing.svg")).length).toBeGreaterThan(0);
   });
 
-  // A showcase plan the README embeds by its drawing-only picture counts as embedded: its sheet SVG
-  // is still generated beside it, as what `arch compile` writes for the same plan, and ships in the
-  // npm package's examples/ (card SR4c.6). No page embeds that sheet itself.
-  it("every generated sheet SVG is embedded by the README or the overview, itself or by its plan's drawing-only picture", () => {
-    const referenced = new Set(readmeSvgReferences());
-    expect(README_SVGS.filter((n) => !referenced.has(n))).toEqual([]);
-  });
-
-  it("the drawing-only pictures the pages embed are exactly the generated ones, in both directions", () => {
-    expect(drawingProblems()).toEqual([]);
-    expect(drawingReferences()).toEqual([...DRAWING_SVGS].sort());
+  // The old state (card SR4c.11): each showcase plan's full sheet was generated beside its
+  // drawing-only picture, and the gate counted the picture's embed as the sheet's, so five sheets no
+  // page embeds were committed and shipped with nothing failing.
+  it("a plan's drawing-only picture does not stand in for its full sheet", () => {
+    const plan = DRAWING_SVGS[0];
+    expect(embeddedFiles()).toContain(drawingSvgPath(plan));
+    expect(embedProblems(pages(), [...generatedFiles(), svgPath(plan)])).toEqual([
+      `${svgPath(plan)} is generated but not embedded`,
+    ]);
   });
 
   // The README cell guard and this gate read the same pictures: every `src` form the cell guard
@@ -176,8 +170,7 @@ describe("the curated list and the README agree in both directions", () => {
     const cell = `<a href="https://playground.archlang.uk/#z=x"><img src="${src}" /></a>`;
     expect(planPictures(cell).map((p) => p.name)).toEqual([plan]);
     const page = `${pages()}\n${cell}\n`;
-    expect(drawingProblems(page)).toEqual([`${src} is embedded but not generated`]);
-    expect(readmeSvgReferences(page).filter((n) => !(README_SVGS as readonly string[]).includes(n))).toEqual([plan]);
+    expect(embedProblems(page)).toEqual([`${src} is embedded but not generated`]);
   });
 
   // Card SR4c.12: a path written in prose or code embeds nothing, so it may neither fail the gate nor
@@ -186,17 +179,17 @@ describe("the curated list and the README agree in both directions", () => {
     const mentions =
       "See `examples/house.svg`, or examples/house.svg in prose.\n\n```\narch compile x -o examples/house.svg\n```";
     expect(svgReferences(mentions)).toEqual([]);
-    expect(readmeSvgReferences(`${pages()}\n${mentions}\n`)).toEqual(readmeSvgReferences());
+    expect(embeddedFiles(`${pages()}\n${mentions}\n`)).toEqual(embeddedFiles());
   });
 
   it("a backticked .drawing.svg mention does not count as its embed (no false green)", () => {
-    const plan = DRAWING_SVGS[0]!;
+    const plan = DRAWING_SVGS[0];
     const mention = `The drawing \`./${drawingSvgPath(plan)}\` is generated.`;
-    expect(drawingReferences(mention)).toEqual([]);
-    expect(drawingProblems(mention)).toContain(`${drawingSvgPath(plan)} is generated but not embedded`);
+    expect(embeddedFiles(mention)).toEqual([]);
+    expect(embedProblems(mention)).toContain(`${drawingSvgPath(plan)} is generated but not embedded`);
     // The same path as an image is the embed.
-    expect(drawingReferences(`<img src="./${drawingSvgPath(plan)}" />`)).toEqual([plan]);
-    expect(drawingReferences(`![d](./${drawingSvgPath(plan)})`)).toEqual([plan]);
+    expect(embeddedFiles(`<img src="./${drawingSvgPath(plan)}" />`)).toEqual([drawingSvgPath(plan)]);
+    expect(embeddedFiles(`![d](./${drawingSvgPath(plan)})`)).toEqual([drawingSvgPath(plan)]);
   });
 
   it("an embed shown as code is no embed", () => {
@@ -233,7 +226,7 @@ describe("the curated list and the README agree in both directions", () => {
   });
 
   it("every listed name is a real example source", () => {
-    for (const name of README_SVGS) {
+    for (const name of [...README_SVGS, ...DRAWING_SVGS]) {
       expect(() => readFileSync(archPath(name), "utf8")).not.toThrow();
     }
   });
