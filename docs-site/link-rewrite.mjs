@@ -242,35 +242,91 @@ export function fenceStep(open, line) {
   return { open, marker: false };
 }
 
+/** CommonMark's HTML block type 6 tag names (spec 0.31, as markdown-it 14 lists them). */
+const BLOCK_TAGS =
+  "address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|" +
+  "fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|" +
+  "link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|" +
+  "thead|title|tr|track|ul";
+const ATTRIBUTE = String.raw`(?:\s+[a-zA-Z_:][a-zA-Z0-9:._-]*(?:\s*=\s*(?:[^"'=<>\x60\x00-\x20]+|'[^']*'|"[^"]*"))?)`;
+
 /**
- * The lines of a markdown source that are neither fenced code nor an HTML comment block, each with
- * its 0-based index. A line that starts (after <= 3 spaces) with `<!--` opens a comment block that
- * runs to the line holding `-->` (markdown-it's HTML block type 2), so a `#` line inside one is no
- * heading.
- * @param {string} markdown
- * @returns {Array<[string, number]>}
+ * CommonMark's HTML blocks (spec § 4.6), each `[start, end, interrupts a paragraph]` as markdown-it
+ * and GitHub read them: a line that starts (after <= 3 spaces) with `start` opens a block of raw
+ * HTML that runs to the line matching `end` (types 1–5) or to the next blank line (types 6 and 7).
+ * Type 7, a line that is one whole open or close tag of any other name, cannot interrupt a paragraph.
+ * VitePress's own block rule also opens one at any non-inline tag (a Vue component) mid-paragraph;
+ * no published page has such a line before a heading (`test/docs-site-links.test.ts` compares every
+ * page's ids with VitePress's).
  */
-function proseLines(markdown) {
+const HTML_BLOCKS = [
+  [/^<(?:script|pre|style|textarea)(?=\s|>|$)/i, /<\/(?:script|pre|style|textarea)>/i, true],
+  [/^<!--/, /-->/, true],
+  [/^<\?/, /\?>/, true],
+  [/^<![A-Za-z]/, />/, true],
+  [/^<!\[CDATA\[/, /\]\]>/, true],
+  [new RegExp(`^</?(?:${BLOCK_TAGS})(?=\\s|/?>|$)`, "i"), /^$/, true],
+  [
+    new RegExp(String.raw`^(?:<[A-Za-z][A-Za-z0-9-]*${ATTRIBUTE}*\s*\/?>|<\/[A-Za-z][A-Za-z0-9-]*\s*>)\s*$`),
+    /^$/,
+    false,
+  ],
+];
+
+/**
+ * An ATX heading line, also one that opens a blockquote or list item (`> ## Roof`, `- ## Roof`,
+ * `1. ## Roof`: GitHub and VitePress both give it an id); group 1 is its text. Each marker and the
+ * `#` run sit at most three spaces in, and a list marker is followed by one to four spaces (five
+ * is indented code). A closing `#` run counts only after a space.
+ */
+const ATX = /^(?: {0,3}>[ \t]?| {0,3}(?:[-*+]|\d{1,9}[.)]) )* {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
+/** A thematic break (`---`, `* * *`), which ends a paragraph. */
+const THEMATIC = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+/** A setext underline, which turns the paragraph above it into a heading and so ends it. */
+const SETEXT = /^ {0,3}(?:=+|-+)[ \t]*$/;
+
+/**
+ * The heading lines of a markdown source: the ATX matches (`ATX`) outside fenced code, HTML blocks
+ * (`HTML_BLOCKS`: a `## Roof` line under `<details>` with no blank line between is raw text on GitHub
+ * and on the site alike) and indented code. HTML blocks are read where they open at a line's start
+ * (<= 3 spaces), not after a `>` or list marker on the same line; deeper list nesting (a heading 4+
+ * spaces in) is not read either.
+ * @param {string} markdown
+ * @returns {RegExpExecArray[]}
+ */
+function headingLines(markdown) {
   const out = [];
   let fence = null;
-  let inComment = false;
-  const lines = markdown.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].replace(/\r$/, "");
-    if (inComment) {
-      if (line.includes("-->")) inComment = false;
+  /** The end test of the HTML block the scan is in, or null. */
+  let html = null;
+  /** Whether the line before continues a paragraph (a type 7 HTML block cannot interrupt one). */
+  let para = false;
+  for (const raw of markdown.split("\n")) {
+    const line = raw.replace(/\r$/, "");
+    // markdown-it tests a block's start and end on the line with its indent removed.
+    const text = line.replace(/^[ \t]+/, "");
+    if (html) {
+      if (html.test(text)) html = null;
+      para = false;
       continue;
     }
     const step = fenceStep(fence, line);
     const inside = fence !== null || step.marker;
     fence = step.open;
-    if (inside) continue;
-    const open = /^ {0,3}<!--/.exec(line);
-    if (open) {
-      if (!line.slice(open[0].length).includes("-->")) inComment = true;
+    if (inside || text === "") {
+      para = false;
       continue;
     }
-    out.push([line, i]);
+    const block = /^ {0,3}</.test(line) ? HTML_BLOCKS.find(([start]) => start.test(text)) : undefined;
+    if (block && (block[2] || !para)) {
+      if (!block[1].test(text)) html = block[1];
+      para = false;
+      continue;
+    }
+    if (!para && /^(?: {4}|\t)/.test(line)) continue; // indented code
+    const h = ATX.exec(line);
+    if (h) out.push(h);
+    para = !(h || THEMATIC.test(line) || (para && SETEXT.test(line)));
   }
   return out;
 }
@@ -279,8 +335,9 @@ function proseLines(markdown) {
  * The headings of a markdown source as `{ vp, gh }` id pairs: the id VitePress 1.6.4 gives each
  * and the GitHub anchor. The ONE heading-id rule: the rewriter and the docs tests import it.
  *
- * - ATX headings (`#`..`######` after <= 3 spaces) outside fenced code and HTML comment blocks
- *   (`proseLines`); a closing `#` run counts only after a space.
+ * - ATX headings (`#`..`######` after <= 3 spaces, also after a `>` or list marker on their line)
+ *   outside fenced code, HTML blocks and indented code (`headingLines`); a closing `#` run counts
+ *   only after a space.
  * - `vp` is `slug` (VitePress's `slugify` unless a test hands in the one read from VitePress
  *   itself) of the heading text (`headingText`: a code span verbatim, so `` `<arch-plan>` `` keeps
  *   its tag name; tags dropped only outside code spans), which KEEPS an em dash GitHub drops.
@@ -306,9 +363,7 @@ export function headingIds(markdown, slug = slugify) {
     seen.add(id);
     return id;
   };
-  for (const [line] of proseLines(markdown)) {
-    const h = /^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
-    if (!h) continue;
+  for (const h of headingLines(markdown)) {
     const attrs = /[ \t]*\{([^{}]*)\}$/.exec(h[1]);
     const custom = attrs ? /(?:^|\s)#([^\s#.{}]+)/.exec(attrs[1])?.[1] : undefined;
     const gh = uniq(seenGh, githubSlug(headingText(h[1], isPunctGh)));
@@ -400,20 +455,21 @@ export function rewriteLinks(markdown, srcPath, ctx) {
     // GitHub renders it (`#e_acc_placement` on error-codes.md); the site copy carries the page's own
     // VitePress id (`#e-acc-placement`), exactly as a link to another page does. One that names no
     // ATX heading of the page (`headingIds`) stops the build. Mostly that is a link dead on GitHub
-    // and on the site alike, but not always: only an ATX heading (`#` to `######`, indented at most
-    // three spaces) outside fenced code and HTML comment blocks counts, so a target GitHub has (an `<a id>`, a setext heading, a heading
-    // in a blockquote or list item, `#top`) stops it too, and so does a link inside an HTML comment
-    // or indented code, which this line scan does not skip. The page's headings come from
-    // `sourceOf`, else from the text being rewritten.
+    // and on the site alike, but not always: only an ATX heading line (`headingLines`) counts, so a
+    // target GitHub has (an `<a id>`, a setext heading, a heading 4+ spaces into a nested list,
+    // `#top`) stops it too, and so does a link inside an HTML comment or indented code, which this
+    // line scan does not skip. The page's headings come from `sourceOf`, else from the text being
+    // rewritten.
     if (url.startsWith("#")) {
       const heads = headsOf(srcPath) ?? headingIds(markdown);
       const out = siteFrag(url, heads, (raw) => {
         throw new Error(
           `link-rewrite: ${srcPath} links #${raw} on the same page, but no ATX heading there has that GitHub anchor or VitePress id. ` +
-            "Only an ATX heading (`#` to `######`, indented at most three spaces) outside fenced code and HTML " +
-            "comment blocks counts (not an <a id>, " +
-            "a setext heading, a heading in a blockquote or list item, or #top), and a link inside an HTML " +
-            "comment or indented code is checked too.",
+            "An ATX heading (`#` to `######`) counts at most three spaces in, also after a `>` or list " +
+            "marker on its line (`- ## Roof`), outside fenced code, indented code and HTML blocks that open at " +
+            "a line's start (a `## Roof` line under `<details>` with no blank line between is text on GitHub " +
+            "and on the site). Not read: an <a id>, a setext heading, a heading four or more spaces in (a " +
+            "nested list item's), and #top. A link inside an HTML comment or indented code is checked too.",
         );
       });
       return (angled ? `<${out}>` : out) + (m[2] ?? "");

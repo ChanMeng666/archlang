@@ -302,25 +302,68 @@ describe("site copies of the canonical docs", () => {
   });
 
   it("a same-page fragment stops the build unless an ATX heading has it, whatever GitHub links", () => {
-    // What the error message says, case by case: each of these targets is live on GitHub (or the
-    // link is not rendered at all), and each throws, because only ATX headings are read.
+    // What the error message says, case by case: each of these targets but the last is live on GitHub
+    // (or the link is not rendered at all), and each throws, because only ATX heading lines are read.
     const noSource = { ...ctx, sourceOf: () => null };
     const throws = {
       "an <a id>": '<a id="spot"></a>\n[a](#spot)',
       "a setext heading": "Roof\n====\n[a](#roof)",
-      "a heading in a blockquote": "> ## Roof\n\n[a](#roof)",
-      "a heading in a list item": "- ## Roof\n\n[a](#roof)",
+      "a heading four or more spaces in (a nested list item's)": "- item\n\n    - nested\n      ## Roof\n\n[a](#roof)",
       "#top": "## Roof\n[a](#top)",
       "a link inside an HTML comment": "## Roof\n<!--\n[a](#eaves)\n-->",
       "a link inside indented code": "## Roof\n\n    [a](#eaves)",
+      // Dead on GitHub too: under `<details>` with no blank line, `## Roof` is raw text (card SR6.1i).
+      "a ## line inside an HTML block": "<details>\n## Roof\n</details>\n\n[a](#roof)",
     };
     for (const [what, md] of Object.entries(throws))
       expect(() => rewriteLinks(md, "docs/x.md", noSource), what).toThrow(/no ATX heading there/);
-    // An ATX heading indented up to three spaces, and a link in fenced code, do not.
-    expect(rewriteLinks("   ## Roof\n[a](#roof)", "docs/x.md", noSource)).toBe("   ## Roof\n[a](#roof)");
-    expect(rewriteLinks("## Roof\n```\n[a](#eaves)\n```", "docs/x.md", noSource)).toBe(
+    // An ATX heading indented up to three spaces, one in a list item or blockquote (GitHub and
+    // VitePress both give it an id), one after a blank line in `<details>`, and a link in fenced
+    // code, do not.
+    const kept = [
+      "   ## Roof\n[a](#roof)",
+      "- item\n  ## Roof\n\n[a](#roof)",
+      "- ## Roof\n\n[a](#roof)",
+      "1. ## Roof\n\n[a](#roof)",
+      "> ## Roof\n\n[a](#roof)",
+      "<details>\n<summary>x</summary>\n\n## Roof\n</details>\n\n[a](#roof)",
       "## Roof\n```\n[a](#eaves)\n```",
-    );
+    ];
+    for (const md of kept) expect(rewriteLinks(md, "docs/x.md", noSource), md).toBe(md);
+  });
+
+  // Card SR6.1i: read headings where GitHub renders them, each case checked with `gh api markdown`
+  // (mode `markdown`, which prints each heading's `user-content-` anchor): a heading in a list item or
+  // blockquote is one; a `##` line in an HTML block (CommonMark § 4.6) is text. The ids VitePress
+  // gives the same cases agree (its renderer: the published-pages case below).
+  it("reads headings in list items and blockquotes, and none inside an HTML block, as GitHub renders them", () => {
+    const gh = (md: string) => (headingIds(md) as Array<{ gh: string }>).map((h) => h.gh);
+    const cases: Array<[string, string[]]> = [
+      ["- item\n  ## Roof", ["roof"]],
+      ["- ## Roof", ["roof"]],
+      ["1. ## Roof", ["roof"]],
+      ["> ## Roof", ["roof"]],
+      ["> - ## Roof", ["roof"]],
+      // Five spaces after the marker: indented code in the item.
+      ["-     ## Roof", []],
+      // HTML blocks of types 6 (a block tag) and 7 (one whole tag alone on its line) end at a blank line.
+      ["<details>\n## Roof\n</details>", []],
+      ["<details><summary>x</summary>\n## Roof\n</details>", []],
+      ["<details>\n\n## Roof\n\n</details>", ["roof"]],
+      ["<details>\n<summary>x</summary>\n\n## Roof\n</details>", ["roof"]],
+      ["<div>\n## Roof\n</div>", []],
+      ['<img src="x.png">\n## Roof', []],
+      ["<span>\n## Roof", []],
+      // Type 7 cannot interrupt a paragraph, and a line holding more than one tag is not type 7.
+      ["text\n<span>\n## Roof", ["roof"]],
+      ["text\n<custom-el>\n## Roof", ["roof"]],
+      ["<span>x</span>\n## Roof", ["roof"]],
+      // Types 1 and 4 run to their end marker, blank lines and all.
+      ["<pre>\n\n## Roof\n</pre>\n## After", ["after"]],
+      ["<textarea>\n\n## Roof\n</textarea>\n## After", ["after"]],
+      ["<!DOCTYPE x\n## Roof\n>\n## After", ["after"]],
+    ];
+    for (const [md, ids] of cases) expect(gh(md), md).toEqual(ids);
   });
 
   // The hand-written site pages (SITE_PAGES) are served as written, never rewritten, so their
@@ -348,10 +391,11 @@ describe("site copies of the canonical docs", () => {
     // naming the page and the fragment; it once passed through as a dead link.
     expect(() => rewriteLinks("[a](#roof)", "docs/language-reference.md", ctx)).toThrow(
       "link-rewrite: docs/language-reference.md links #roof on the same page, but no ATX heading there has that GitHub anchor or VitePress id. " +
-        "Only an ATX heading (`#` to `######`, indented at most three spaces) outside fenced code and HTML " +
-        "comment blocks counts (not an <a id>, " +
-        "a setext heading, a heading in a blockquote or list item, or #top), and a link inside an HTML " +
-        "comment or indented code is checked too.",
+        "An ATX heading (`#` to `######`) counts at most three spaces in, also after a `>` or list " +
+        "marker on its line (`- ## Roof`), outside fenced code, indented code and HTML blocks that open at " +
+        "a line's start (a `## Roof` line under `<details>` with no blank line between is text on GitHub " +
+        "and on the site). Not read: an <a id>, a setext heading, a heading four or more spaces in (a " +
+        "nested list item's), and #top. A link inside an HTML comment or indented code is checked too.",
     );
     // With no source to read, the page's headings are those of the text being rewritten.
     const noSource = { ...ctx, sourceOf: () => null };
