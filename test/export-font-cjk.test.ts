@@ -15,7 +15,7 @@
  *    byte-reproducible;
  *  - a plan with no CJK neither registers nor embeds the CJK face (the byte-identity law for
  *    the whole example corpus is proved by a SHA-256 sweep; this is its in-suite pin);
- *  - the PNG draws real glyphs, not tofu;
+ *  - the PNG draws real glyphs, not tofu, including those whose glyph ID is above 32,767;
  *  - with the package absent, or for a script no face covers, the render still succeeds and
  *    raises the catalogued `W_CJK_FONT_MISSING` / `W_GLYPH_UNSUPPORTED` — never silent loss;
  *  - the committed font matches the SHA-256 its generator recorded beside it.
@@ -32,7 +32,7 @@ import { resolve } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { toScene } from "../src/scene-build.js";
 import { toPdf } from "../src/export/pdf.js";
-import { renderPng, svgTexts } from "../src/backends/png.js";
+import { renderPng, renderPngFromSvg, svgTexts } from "../src/backends/png.js";
 import {
   bundledFontPath,
   covers,
@@ -66,6 +66,24 @@ const LATIN_PLAN = `plan "P" { room id=r at (0,0) size 4000x3000 label "Łazienk
 const THAI_PLAN = `plan "P" { room id=r at (0,0) size 4000x3000 label "ห้องครัว" }`;
 
 afterEach(() => setCjkFontForTesting(undefined));
+
+/** Each cmap subtable of an OpenType font as `platform/encoding/format`. */
+function cmapSubtables(font: Buffer): string[] {
+  const numTables = font.readUInt16BE(4);
+  for (let i = 0; i < numTables; i++) {
+    const rec = 12 + 16 * i;
+    if (font.toString("latin1", rec, rec + 4) !== "cmap") continue;
+    const cmap = font.readUInt32BE(rec + 8);
+    const out: string[] = [];
+    for (let j = 0; j < font.readUInt16BE(cmap + 2); j++) {
+      const sub = cmap + 4 + 8 * j;
+      const format = font.readUInt16BE(cmap + font.readUInt32BE(sub + 4));
+      out.push(`${font.readUInt16BE(sub)}/${font.readUInt16BE(sub + 2)}/${format}`);
+    }
+    return out;
+  }
+  return [];
+}
 
 // ---------------------------------------------------------------------------
 // Reading a PDF back at the OBJECT level: text is decoded per font, through the
@@ -194,6 +212,13 @@ describe("the CJK font package", () => {
     expect(fontPkg.fontFamily).toBe("ArchLang CJK Sans");
   });
 
+  it("carries a format 12 cmap subtable beside the format 4 one", () => {
+    // resvg's font reader finds no glyph for an ID above 32,767 that the format 4 subtable
+    // reaches through its glyph ID array, so PNG drew 器, 具, ：, ； as empty boxes.
+    // Readers prefer (3, 10) format 12, which maps every code point directly.
+    expect(cmapSubtables(readFileSync(fontPkg.fontPath))).toEqual(["0/3/4", "3/1/4", "3/10/12"]);
+  });
+
   it("is renamed away from the Noto trademark in its name table", () => {
     // The family / full / PostScript names must not claim to be Noto (OFL + trademark).
     const bytes = readFileSync(fontPkg.fontPath).toString("latin1");
@@ -270,6 +295,18 @@ describe.skipIf(!HAS_RESVG)("PNG: CJK labels", () => {
     const tofu = await renderPng(scene, { onDiagnostic: (d) => seen.push(d) });
     expect(Buffer.from(withFont).equals(Buffer.from(tofu))).toBe(false);
     expect(seen.map((d) => d.code)).toEqual(["W_CJK_FONT_MISSING"]);
+  });
+
+  it("draws the characters whose glyph ID is above 32,767", async () => {
+    const png = (t: string) =>
+      renderPngFromSvg(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="#fff"/><text x="10" y="45" font-size="40">${t}</text></svg>`,
+      );
+    // U+E000 is in no face, so it renders as Roboto's .notdef box: the old font's output for these.
+    const tofu = Buffer.from(await png("\u{E000}"));
+    for (const ch of ["器", "具", "：", "；"]) {
+      expect(Buffer.from(await png(ch)).equals(tofu), ch).toBe(false);
+    }
   });
 
   it("renders a non-CJK plan byte-identically whether or not the package is present", async () => {
