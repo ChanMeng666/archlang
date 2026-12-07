@@ -21,6 +21,7 @@ import {
 } from "./geometry.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
 import { roomCorners } from "./geometry/room-ring.js";
+import { type Arc, arcContainsRay, arcOffset } from "./geometry/arc.js";
 import { PointInterner, wallBand, type BandFaces } from "./geometry/band.js";
 import type { Point } from "./ast.js";
 import { SIDE_NORMAL } from "./algebra/d4.js";
@@ -93,7 +94,20 @@ export interface ProfileSeg {
 export interface FacadeProfile {
   segs: ProfileSeg[];
   /** Along-spans (`[lo,hi]`, full wall band incl. the bulge) covered by an `arc` edge. */
-  curves: { lo: number; hi: number }[];
+  curves: ProfileCurve[];
+}
+
+/**
+ * One `arc` edge as a facade profile reads it: the along-span its band covers (`[lo,hi]`, the
+ * bulge included) and the band itself (card SR7.1n): the arc, half its wall's thickness, and the
+ * axis, so {@link curveReachAt} can say how far out the band stands at a given along coordinate.
+ */
+export interface ProfileCurve {
+  lo: number;
+  hi: number;
+  arc: Arc;
+  half: number;
+  axis: "h" | "v";
 }
 
 /**
@@ -124,7 +138,7 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
         // Closed-form band extremes (endpoints + any axis extreme inside the sweep),
         // so the bulge is inside the declined span, not just the chord.
         const pts = [s.a, s.b, ...segmentFaceExtremes(s, s.thickness)].map(alongOf);
-        profile.curves.push({ lo: Math.min(...pts), hi: Math.max(...pts) });
+        profile.curves.push({ lo: Math.min(...pts), hi: Math.max(...pts), arc: s.arc, half: s.thickness / 2, axis });
         return;
       }
       const a0 = alongOf(s.a);
@@ -153,6 +167,79 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
 const spanGap = (s: { lo: number; hi: number }, v: number): number => Math.max(0, s.lo - v, v - s.hi);
 
 /**
+ * How far out a curve's band stands on the line `along = v` (card SR7.1n): the largest signed
+ * cross coordinate (`out ×` it, so "further out" is "larger", as {@link facadeAt} reads) at which
+ * that line meets the band's boundary, or `-Infinity` when it misses the band. Exact, from the
+ * shape: the band is bounded by the arc's two face circles, within its sweep, and by its two end
+ * faces, the radial segments from the inner face to the outer at each end; where the line meets
+ * the band, the outermost point of what it crosses lies on one of those. Closed form, a fixed
+ * number of tests: no tessellation, no iteration.
+ */
+function curveReachAt(c: ProfileCurve, out: 1 | -1, v: number): number {
+  const along = (p: Point): number => (c.axis === "h" ? p.x : p.y);
+  const cross = (p: Point): number => (c.axis === "h" ? p.y : p.x);
+  let best = Number.NEGATIVE_INFINITY;
+  const take = (cr: number): void => {
+    best = Math.max(best, out * cr);
+  };
+  const inner = arcOffset(c.arc, -c.half);
+  const outer = arcOffset(c.arc, c.half);
+  // Each face circle, where the line crosses it within the sweep.
+  for (const face of [inner, outer]) {
+    if (!(face.r > 0)) continue;
+    const d = v - along(face.center);
+    if (Math.abs(d) > face.r) continue;
+    const h = Math.sqrt(face.r * face.r - d * d);
+    for (const cr of [cross(face.center) - h, cross(face.center) + h]) {
+      const p = c.axis === "h" ? { x: v, y: cr } : { x: cr, y: v };
+      if (arcContainsRay(face, p)) take(cr);
+    }
+  }
+  // Each end face: the radial segment from the inner face's end to the outer face's.
+  for (const [p, q] of [
+    [inner.a, outer.a],
+    [inner.b, outer.b],
+  ] as const) {
+    const ap = along(p);
+    const aq = along(q);
+    if (v < Math.min(ap, aq) || v > Math.max(ap, aq)) continue;
+    if (ap === aq) {
+      take(cross(p));
+      take(cross(q));
+    } else take(cross(p) + ((cross(q) - cross(p)) * (v - ap)) / (aq - ap));
+  }
+  return best;
+}
+
+/**
+ * How far out the straight walls stand on the line `along = v`: the largest signed outer-face
+ * cross coordinate of the segments spanning `v` (as {@link facadeAt} reads a face, `out ×` the
+ * centreline plus the face offset), or `-Infinity` when none spans it.
+ */
+function straightReachAt(profile: FacadeProfile, out: 1 | -1, v: number): number {
+  let best = Number.NEGATIVE_INFINITY;
+  for (const s of profile.segs) {
+    if (spanGap(s, v) > 0) continue;
+    best = Math.max(best, out * (s.c0 + s.m * (v - s.a0)) + s.faceOff);
+  }
+  return best;
+}
+
+/**
+ * A curve spanning `v` that stands behind the straight facade there (card SR7.1n): on the line
+ * `along = v`, its band reaches no further out than the outer face of a straight wall spanning
+ * `v`, so the outline at `v` is that wall's face and the curve (an inner drum, an apse behind
+ * the facade) says nothing about it. Read from the band's shape ({@link curveReachAt}), never from
+ * its along-span alone: a curve whose span covers `v` may stand anywhere across. `straight` is
+ * {@link straightReachAt} at `v`, read once per position by the caller, so a position costs one
+ * pass over the straight segments and a fixed number of tests per curve: the same order of work
+ * as {@link facadeAt} already does there.
+ */
+function curveBehind(c: ProfileCurve, out: 1 | -1, v: number, straight: number): boolean {
+  return spanGap(c, v) === 0 && curveReachAt(c, out, v) <= straight + TICK_TOL;
+}
+
+/**
  * The facade's OUTER-face cross coordinate at along coordinate `v` — the point a
  * witness line for a tick at `v` must terminate on. Null when the profile cannot say
  * (no walls, or a curve is what stands there), which leaves the caller on the flat
@@ -173,13 +260,19 @@ const spanGap = (s: { lo: number; hi: number }, v: number): number => Math.max(0
  *   are `half` away when `m = 0`).
  * - A curved edge standing at least as close to `v` as the nearest straight one wins
  *   nothing and blocks everything: returning some partition 20 m inside the building
- *   would be a different wrong answer, not a smaller one.
+ *   would be a different wrong answer, not a smaller one. Except a curve that stands
+ *   BEHIND the facade (card SR7.1n): where a straight segment spans `v` and, on the line
+ *   `along = v`, the curve's band reaches no further out than that segment's outer face
+ *   ({@link curveBehind}, read from the band's shape), the outline there is the straight
+ *   face, and an inner drum or a bay on the opposite facade blocks nothing.
  */
 export function facadeAt(profile: FacadeProfile, out: 1 | -1, v: number): number | null {
   let nearest = Number.POSITIVE_INFINITY;
   for (const s of profile.segs) nearest = Math.min(nearest, spanGap(s, v));
   if (!Number.isFinite(nearest)) return null;
-  for (const c of profile.curves) if (spanGap(c, v) <= nearest + TICK_TOL) return null;
+  const straight = nearest === 0 ? straightReachAt(profile, out, v) : Number.NEGATIVE_INFINITY;
+  for (const c of profile.curves)
+    if (spanGap(c, v) <= nearest + TICK_TOL && !(nearest === 0 && curveBehind(c, out, v, straight))) return null;
   // Signed so that "outermost" is always "largest", whichever way the side faces.
   let bestCr = Number.NEGATIVE_INFINITY;
   let bestFace = 0;
@@ -430,11 +523,13 @@ export function facadeOpenings(ir: ResolvedPlan): FacadeOpening[] {
 /**
  * The OUTERMOST straight wall line standing at along coordinate `v` on one side: the
  * centerline cross coordinate of whichever segment spanning `v` sits furthest out. Null
- * when no straight segment spans `v`, or when a curve does. A curve's face is not a line,
- * and {@link facadeAt} declines there for the same reason.
+ * when no straight segment spans `v`, or when a curve spans it that does not stand behind
+ * the straight facade there ({@link curveBehind}, card SR7.1n). A curve's face is not a
+ * line, and {@link facadeAt} declines there for the same reason.
  */
 function outlineLineAt(profile: FacadeProfile, out: 1 | -1, v: number): number | null {
-  for (const c of profile.curves) if (spanGap(c, v) === 0) return null;
+  const straight = straightReachAt(profile, out, v);
+  for (const c of profile.curves) if (spanGap(c, v) === 0 && !curveBehind(c, out, v, straight)) return null;
   let best = Number.NEGATIVE_INFINITY;
   for (const s of profile.segs) {
     if (spanGap(s, v) > 0) continue;
@@ -455,7 +550,8 @@ function outlineLineAt(profile: FacadeProfile, out: 1 | -1, v: number): number |
  * never off a bounding box, so on an L-shaped or stepped building a partition meeting the
  * recessed leg is on that side's chain and one meeting a courtyard wall is on none. The end
  * walls meet it too, which is what puts the two corner thicknesses on the chain. A curve
- * declines (no line, no face there), as everywhere in this model.
+ * that IS the facade at a wall's position declines (no line, no face there), as everywhere in
+ * this model; one standing behind the facade there (an inner drum) does not (card SR7.1n).
  *
  * Null when no wall meets the facade (a plan of rooms with no walls), which leaves the side
  * undimensioned.

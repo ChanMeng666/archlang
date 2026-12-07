@@ -200,3 +200,63 @@ describe("`dims auto walls`: a walls chain on each facade", () => {
     expect(codes(BAR)).toEqual(codes(without));
   });
 });
+
+/**
+ * Card SR7.1n: a drum inside the shell, a full circle of two arcs, and a full-height partition at
+ * x 4000, where the drum's along-span (x 3900 … 8100, its band) covers it: the line x 4000 crosses the
+ * drum's band only between y 3860 and 5140, far behind the north and south facades. The facade
+ * profile once declined at any position a curve's span covered, wherever across the curve stood, so
+ * the partition was on no chain and its thickness was lettered on its own.
+ */
+const DRUM = `plan "D" {
+  units mm
+  paper A3 landscape
+  scale 1:100
+  dims auto walls
+  wall id=shell exterior thickness 300 { (0,0) (12000,0) (12000,9000) (0,9000) close }
+  wall id=drum partition thickness 200 { (8000,4500) arc (4000,4500) radius 2000 arc (8000,4500) radius 2000 }
+  wall id=p partition thickness 100 { (4000,0) (4000,9000) }
+}`;
+
+/** The control: a bay curving out of the north facade, and a partition meeting the bay at x 6000. */
+const BAY = `plan "B" {
+  units mm
+  paper A3 landscape
+  scale 1:100
+  dims auto walls
+  wall id=shell exterior thickness 300 { (0,0) (4000,0) arc (8000,0) radius 2000 (12000,0) (12000,9000) (0,9000) close }
+  wall id=p partition thickness 100 { (6000,-2000) (6000,9000) }
+}`;
+
+describe("a walls chain reads a partition where a curve's span covers it but the curve stands behind (card SR7.1n)", () => {
+  it("puts the partition under the drum's span on the north and south chains, and letters no 100 of its own", () => {
+    const s = scene(DRUM);
+    const c = chains(s, { minX: -150, minY: -150, maxX: 12150, maxY: 9150 });
+    expect(c.bottom).toEqual(["300", "3800", "100", "7800", "300"]);
+    expect(c.top).toEqual(["300", "3800", "100", "7800", "300"]);
+    expect(c.left).toEqual(["300", "8700", "300"]);
+    expect(c.right).toEqual(["300", "8700", "300"]);
+    // The chains state the 100: no thickness figure stands inside the building.
+    const inside = s.nodes.filter(
+      (n) => n.layer === "dims" && n.prim.t === "text" && n.prim.at.x > 0 && n.prim.at.x < 12000 && n.prim.at.y > 0 && n.prim.at.y < 9000,
+    );
+    expect(inside).toEqual([]);
+  });
+
+  it("reads which facade a curve stands in front of from its shape, on each side on its own", () => {
+    const c = chains(scene(BAY), { minX: -150, minY: -2150, maxX: 12150, maxY: 9150 });
+    // North: the bay IS the facade at x 6000, a curve, so the partition meeting it is on no chain.
+    expect(c.top).toEqual(["300", "11700", "300"]);
+    // South: the bay stands about 11 m behind the south wall at x 6000, so the partition meets that wall.
+    expect(c.bottom).toEqual(["300", "5800", "100", "5800", "300"]);
+    // West and east: the north wall's runs at y 0 meet the two side walls, though the bay's span
+    // (y -2150 … 150) covers y 0: the bay stands nearly 4 m inside each of them there.
+    expect(c.left).toEqual(["1850", "300", "8700", "300"]);
+    expect(c.right).toEqual(["1850", "300", "8700", "300"]);
+  });
+
+  it("is drawing only: describe() and lint() read the drum plan the same with or without the chains", () => {
+    const without = DRUM.replace("  dims auto walls\n", "");
+    expect(JSON.stringify(describePlan(DRUM))).toBe(JSON.stringify(describePlan(without)));
+  });
+});
