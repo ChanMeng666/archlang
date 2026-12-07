@@ -3,7 +3,9 @@
  * (78 and 53/43/44/45/46/79/49), so a reader with no pattern library draws it; each written line is
  * the pattern's definition scaled by 41, turned by 52 and laid from the fill's origin; the coarsest
  * line family repeats exactly where the SVG pattern does (the scale read from the same `hatchGap` and
- * period the SVG draws with, over the definition's own spacing); and it carries its own lineweight
+ * period the SVG draws with, over the definition's own spacing), or every `k`th time, `k` the smallest
+ * whole number with which the hatch draws at most `MAX_HATCH_SEGMENTS` short lines (card RM4.3e: the
+ * most Autodesk Viewer takes, halved); and it carries its own lineweight
  * (370), the pen the SVG strokes the pattern with, on paper. A solid fill carries none of these, and
  * no written length leaves the modelling range.
  */
@@ -13,7 +15,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { DXF_LINEWEIGHTS, dxfLineweight, toDxf } from "../src/export/dxf.js";
-import { dxfPatternDef, dxfPatternLines, dxfPatternScale, patternSpacing } from "../src/export/dxf-patterns.js";
+import {
+  dxfPatternDef,
+  dxfPatternLines,
+  dxfPatternScale,
+  hatchSegments,
+  MAX_HATCH_SEGMENTS,
+  patternSpacing,
+} from "../src/export/dxf-patterns.js";
 import {
   dxfPatternName,
   FLOOR_PATTERNS,
@@ -67,6 +76,8 @@ interface WrittenHatch {
   angle?: number;
   count?: number;
   lines: Line[];
+  /** The boundary's vertices, every loop, as written (10/20 after the path count, 91). */
+  loops: Point[][];
 }
 
 /** The HATCH entities of a DXF section (ENTITIES, or BLOCKS for those inside a block), by group code. */
@@ -74,8 +85,9 @@ function hatchesOf(dxf: string, section = "ENTITIES"): WrittenHatch[] {
   return dxfEntities(dxf, section)
     .filter((e) => e.type === "HATCH")
     .map((e) => {
-      const h: WrittenHatch = { layer: e.layer, name: "", solid: false, lines: [] };
+      const h: WrittenHatch = { layer: e.layer, name: "", solid: false, lines: [], loops: [] };
       let defs = false;
+      let paths = false;
       for (const [c, v] of e.body) {
         const n = Number(v);
         if (defs) {
@@ -90,6 +102,11 @@ function hatchesOf(dxf: string, section = "ENTITIES"): WrittenHatch[] {
           else if (c !== 79) defs = false;
           if (defs) continue;
         }
+        if (c === 91) paths = true;
+        else if (c === 75) paths = false;
+        else if (paths && c === 93) h.loops.push([]);
+        else if (paths && c === 10) h.loops.at(-1)!.push({ x: n, y: Number.NaN });
+        else if (paths && c === 20) h.loops.at(-1)!.at(-1)!.y = n;
         if (c === 2) h.name = v;
         else if (c === 70) h.solid = n === 1;
         else if (c === 370) h.lineweight = n;
@@ -189,9 +206,44 @@ const near = (a: number, b: number, rel = 1e-9): boolean => Math.abs(a - b) <= 2
 const nearAngle = (a: number, b: number): boolean => Math.abs(((a - b + 540) % 360) - 180) <= 2e-4;
 const inRange = (v: number): boolean => Math.abs(v) <= MODEL_RANGE_MM;
 
-/** Why a written hatch is not `f`'s, or null when it is (lines, 78, 41, 52 and 370). */
+/** `f` with its repeat `k` times the SVG's. */
+const times = (f: Fill, k: number): Fill => ({ ...f, scale: f.scale * k, spacing: f.spacing * k });
+
+/**
+ * The short lines `f`'s hatch draws over `h`'s boundary with its repeat `k` times the SVG's, counted
+ * on the definition (not on what was written), in the frame the boundary is written in.
+ */
+const segmentsAt = (h: WrittenHatch, f: Fill, k: number, frame?: { at: Point; turn: CadTurn }): number => {
+  // As the file prints them: four decimals on the angle, the offset and every dash.
+  const printed = (v: number): number => Number(fmt4(v));
+  const lines = expectedLines(times(f, k), frame).map((l) => ({
+    angle: printed(l.angle),
+    base: l.base,
+    offset: [printed(l.offset[0]), printed(l.offset[1])] as const,
+    dashes: l.dashes.map(printed),
+  }));
+  return hatchSegments(lines, h.loops);
+};
+
+/**
+ * Why a written hatch is not `f`'s, or null when it is (lines, 78, 41, 52 and 370). Its repeat is the
+ * SVG's times `k`, the smallest whole number with which it draws at most `MAX_HATCH_SEGMENTS` short
+ * lines (card RM4.3e): 1 for every hatch a web viewer takes as it is.
+ */
 function mismatch(h: WrittenHatch, f: Fill, frame?: { at: Point; turn: CadTurn }): string | null {
   if (h.name !== f.name) return "another pattern";
+  const k = Math.round((h.scale ?? Number.NaN) / f.scale);
+  if (!(k >= 1) || !near(h.scale!, f.scale * k, 1e-6)) return `scale ${h.scale}, not a whole multiple of ${f.scale}`;
+  if (segmentsAt(h, f, k, frame) > MAX_HATCH_SEGMENTS) {
+    return `${Math.round(segmentsAt(h, f, k, frame))} short lines at ${k} × the SVG's repeat, past ${MAX_HATCH_SEGMENTS}`;
+  }
+  if (k > 1 && segmentsAt(h, f, k - 1, frame) <= MAX_HATCH_SEGMENTS)
+    return `${k} × the SVG's repeat, ${k - 1} would do`;
+  return sameHatch(h, times(f, k), frame);
+}
+
+/** Why a written hatch is not `f`'s at `f`'s own scale, or null when it is. */
+function sameHatch(h: WrittenHatch, f: Fill, frame?: { at: Point; turn: CadTurn }): string | null {
   const lw = h.lineweight ?? Number.NaN;
   if (!DXF_LINEWEIGHTS.includes(lw) || dxfLineweight(hatchPenMm(f.material, PAPER_THIN)) !== lw) {
     return `lineweight ${h.lineweight}, its pen's ${dxfLineweight(hatchPenMm(f.material, PAPER_THIN))}`;
@@ -423,7 +475,8 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
     expect(want.some((v) => !inRange(v))).toBe(true);
     expect(gravel.count).toBe(0);
     expect(gravel.lines).toEqual([]);
-    expect(gravel.scale).toBeCloseTo(f.scale, 3);
+    // By name and scale alone, the scale still the SVG's repeat times the smallest k within the bound.
+    expect(mismatch(gravel, f)).toBeNull();
     // Sand's definition still fits, so its lines are written.
     expect(hatchesOf(dxf).find((h) => h.name === "AR-SAND")!.lines.length).toBe(4);
     // Every number in every HATCH is in range.
@@ -484,5 +537,106 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
     // Its offset is 14 mm across a 135° line: (-sin 135°, cos 135°) x 14.
     expect(lines[0]!.offset[0]).toBeCloseTo(-Math.SQRT1_2 * 14, 9);
     expect(lines[0]!.offset[1]).toBeCloseTo(-Math.SQRT1_2 * 14, 9);
+  });
+
+  it("counts the short lines a hatch draws: its families across the boundary, the dashes along each", () => {
+    const square = [
+      [
+        { x: 0, y: 0 },
+        { x: 1000, y: 0 },
+        { x: 1000, y: 1000 },
+        { x: 0, y: 1000 },
+      ],
+    ];
+    // ANSI31 at scale 1: one continuous 45° family 3.175 mm apart, across the square's diagonal.
+    const poche = dxfPatternLines("poche", 1, 0);
+    expect(hatchSegments(poche, square)).toBeCloseTo((1000 * Math.SQRT2) / 3.175, 9);
+    // A dashed family: one dash in each 406.4 mm period (a dash and a gap), the gap draws nothing.
+    const dashed = [{ angle: 0, base: [0, 0] as const, offset: [0, 10] as const, dashes: [203.2, -203.2] }];
+    expect(hatchSegments(dashed, square)).toBeCloseTo((1000 / 10) * (1000 / 406.4), 9);
+    // A dot is drawn; a family shorter than one period still draws one.
+    const dots = [{ angle: 0, base: [0, 0] as const, offset: [0, 10] as const, dashes: [0, -5000] }];
+    expect(hatchSegments(dots, square)).toBeCloseTo(100, 9);
+    expect(hatchSegments(poche, [])).toBe(0);
+    // Lines no distance apart (a pattern too fine to print) are without number, never none.
+    const flat = [{ angle: 0, base: [0, 0] as const, offset: [5, 0] as const, dashes: [] }];
+    expect(hatchSegments(flat, square)).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it("a hatch past the bound is scaled by the smallest whole number; the checker fails on k = 1 and on k + 1", () => {
+    // A stone floor fifty metres square on a sheet at 1:100, so the hatch module is the sheet's (with no
+    // paper it grows with the drawing): far more than a web viewer takes at the SVG's repeat.
+    const scene = compile(
+      `plan "Hall" {
+  paper A0 landscape
+  scale 1:100
+  wall id=w exterior thickness 300 { (0,0) (50000,0) (50000,50000) (0,50000) close }
+  room id=r at (0,0) size 50000x50000 label "Hall" floor stone
+}`,
+      { noCache: true },
+    ).scene!;
+    const dxf = toDxf(scene);
+    const fills = fillsOf(scene);
+    expect(hatchProblems(dxf, fills)).toEqual([]);
+    const stone = hatchesOf(dxf).find((h) => h.name === "AR-RSHKE")!;
+    const f = fills.find((x) => x.material === "stone")!;
+    const k = Math.round(stone.scale! / f.scale);
+    expect(k).toBeGreaterThan(1);
+    expect(segmentsAt(stone, f, 1)).toBeGreaterThan(MAX_HATCH_SEGMENTS);
+    expect(segmentsAt(stone, f, k)).toBeLessThanOrEqual(MAX_HATCH_SEGMENTS);
+    expect(writtenSpacing(stone)).toBeCloseTo(f.spacing * k, 3);
+    // The writer's own HATCH, rescaled by `by`: its scale (41) and every length of its lines.
+    const rescaled = (by: number): string => {
+      const lines = dxf.split("\n");
+      const at = lines.findIndex((v, i) => v === "AR-RSHKE" && lines[i - 1] === "2");
+      for (let i = at + 1; i + 1 < lines.length && lines[i] !== "0"; i += 2) {
+        if (["41", "43", "44", "45", "46", "49"].includes(lines[i]!)) lines[i + 1] = fmt4(Number(lines[i + 1]) * by);
+      }
+      return lines.join("\n");
+    };
+    for (const [name, text] of [
+      ["the SVG's repeat, past the bound", rescaled(1 / k)],
+      ["one step sparser than needed", rescaled((k + 1) / k)],
+    ] as const) {
+      expect(text, name).not.toBe(dxf);
+      expect(hatchProblems(text, fills), name).not.toEqual([]);
+    }
+  });
+
+  it("the density search returns for a pattern scaled down past what a double counts in whole numbers", () => {
+    // A brick wall at scale 1e-19 asks for a k near 1e16, past 2^53: the halving search still stops.
+    const scene = compile(
+      `plan "T" { wall id=w exterior thickness 200 material brick scale 0.0000000000000000001 { (0,0) (3000,0) } }`,
+      { noCache: true },
+    ).scene!;
+    const brick = hatchesOf(toDxf(scene)).find((h) => h.name === "ANSI32")!;
+    const f = fillsOf(scene).find((x) => x.material === "brick")!;
+    // Its k (read back through four printed decimals, so to about 0.1 %) is past 2^53, within the bound,
+    // and half of it is not.
+    const k = brick.scale! / f.scale;
+    expect(k).toBeGreaterThan(2 ** 53);
+    expect(segmentsAt(brick, f, k)).toBeLessThanOrEqual(MAX_HATCH_SEGMENTS * 1.01);
+    expect(segmentsAt(brick, f, k / 2)).toBeGreaterThan(MAX_HATCH_SEGMENTS);
+  });
+
+  it("a k that carries a definition's long gap past the range makes the hatch go by name alone", () => {
+    // Gravel thirty kilometres square drawn at 1:1000 on a sheet: k is large, and GRAVEL's longest gap
+    // (about 31 tiles) times the scale leaves the modelling range; at k = 1 it would not.
+    const src = `plan "Quarry" {
+  paper A0 landscape
+  scale 1:1000
+  outdoor gravel at (0,0) size 30000000x30000000
+}`;
+    const scene = compile(src, { noCache: true }).scene!;
+    const gravel = hatchesOf(toDxf(scene)).find((h) => h.name === "GRAVEL")!;
+    const f = fillsOf(scene).find((x) => x.material === "gravel")!;
+    expect(
+      expectedLines(f)
+        .flatMap((l) => [...l.offset, ...l.dashes])
+        .every(inRange),
+    ).toBe(true);
+    expect(gravel.count).toBe(0);
+    expect(mismatch(gravel, f)).toBeNull();
+    expect(Math.round(gravel.scale! / f.scale)).toBeGreaterThan(1);
   });
 });

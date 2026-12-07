@@ -39,7 +39,10 @@
  * the same `hatchGap`, over the definition's own spacing (`dxfPatternScale`; the definitions and
  * that arithmetic are `./dxf-patterns.ts`). Its angle (52) is the SVG's turn read in the file's
  * y-up axes, where a clockwise screen turn is negative. It carries its own lineweight (370): the
- * width the SVG strokes the pattern with, on paper. A hatch whose lines would hold a length outside
+ * width the SVG strokes the pattern with, on paper. A hatch that would draw more short lines than a web
+ * viewer takes (`MAX_HATCH_SEGMENTS`) repeats every `k`th SVG repeat instead, `k` the smallest whole
+ * number that brings it within (`hatchDensityStep`): in a very large room the CAD pattern is `k` times
+ * sparser than the SVG's. A hatch whose lines would hold a length outside
  * the modelling range is written by name and scale alone (78 = 0). A solid fill (`none`, a new
  * wall's fill) is unchanged: no pattern data, the layer's lineweight.
  *
@@ -72,7 +75,7 @@ import {
   isSolidFill,
   NEW_WORK_FILL,
 } from "../hatches.js";
-import { dxfPatternLines, dxfPatternScale } from "./dxf-patterns.js";
+import { dxfPatternLines, dxfPatternScale, hatchDensityStep } from "./dxf-patterns.js";
 // Deterministic number formatting (round to 4dp, no -0).
 import { MODEL_RANGE_MM, fmt4 as num } from "../num-format.js";
 import { plainText } from "../text-safe.js";
@@ -347,7 +350,16 @@ class DxfBuilder {
       // The SVG turns its pattern clockwise on screen (y down); the file's y is up, so the same
       // turn is counter-clockwise by minus the angle. Into a block's frame like every angle.
       const turn = this.deg(((-fill.angle % 360) + 360) % 360);
-      const scale = dxfPatternScale(fill, this.hatchGap, fill.zoom);
+      // The SVG's repeat, made sparser by a whole number when the hatch would draw more short lines
+      // than a web viewer takes ({@link hatchDensityStep}: every kth line still lies on the SVG's).
+      const fileLoops = loops.map((loop) =>
+        loop.map((p) => {
+          const q = this.xy(p);
+          return { x: Number(num(q.x)), y: Number(num(q.y)) };
+        }),
+      );
+      const base = dxfPatternScale(fill, this.hatchGap, fill.zoom);
+      const scale = base * hatchDensityStep(fill.material, base, turn, fileLoops);
       // The pattern origin: the plan's, or a legend swatch's re-framed tile origin.
       const o = this.xy(fill.origin ?? { x: 0, y: 0 });
       const lines = dxfPatternLines(fill.material, scale, turn).map((l) => ({

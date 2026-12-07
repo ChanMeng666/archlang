@@ -34,7 +34,9 @@
  * SOFTWARE.
  */
 
+import type { Point } from "../ast.js";
 import { dxfPatternName, type HatchSpec, hatchPeriodMm } from "../hatches.js";
+import { fmt4 } from "../num-format.js";
 
 /**
  * One line of a hatch pattern definition, in the `.pat` file's own form and units:
@@ -249,4 +251,99 @@ export function dxfPatternLines(material: string, scale: number, turn: number): 
       dashes: dashes.map((d) => d * scale),
     };
   });
+}
+
+/**
+ * About how many short lines a reader draws for a pattern HATCH: for each definition line, the lines
+ * of its family that cross the boundary (its extent across the line over the family's spacing) times
+ * the dashes each draws (its extent along the line over the dash period, times the dashes and dots
+ * of one period; gaps draw nothing; a continuous line is one). An estimate from the extents, not a
+ * clip: a family whose lines lie no distance apart counts as without number. `e2e/dxf_readback.py`
+ * (`drawn_segments`) counts a written HATCH the same way, and
+ * {@link MAX_HATCH_SEGMENTS} is measured in this count. `lines` and `loops` in one frame.
+ */
+export function hatchSegments(lines: readonly DxfPatternLine[], loops: readonly (readonly Point[])[]): number {
+  const pts = loops.flat();
+  if (pts.length === 0) return 0;
+  let total = 0;
+  for (const line of lines) {
+    const [c, s] = cosSin(line.angle);
+    const spacing = Math.abs(-s * line.offset[0] + c * line.offset[1]);
+    // Lines no distance apart (a pattern too fine for four printed decimals) are without number.
+    if (!(spacing > 0)) return Number.POSITIVE_INFINITY;
+    let aMin = Infinity;
+    let aMax = -Infinity;
+    let nMin = Infinity;
+    let nMax = -Infinity;
+    for (const p of pts) {
+      const a = p.x * c + p.y * s;
+      const n = -p.x * s + p.y * c;
+      aMin = Math.min(aMin, a);
+      aMax = Math.max(aMax, a);
+      nMin = Math.min(nMin, n);
+      nMax = Math.max(nMax, n);
+    }
+    const period = line.dashes.reduce((sum, d) => sum + Math.abs(d), 0);
+    const drawn = line.dashes.filter((d) => d >= 0).length;
+    const perLine = period > 0 ? Math.max(1, ((aMax - aMin) / period) * drawn) : 1;
+    total += ((nMax - nMin) / spacing) * perLine;
+  }
+  return total;
+}
+
+/**
+ * The most short lines one pattern HATCH may draw ({@link hatchSegments}): half the fewest at which
+ * Autodesk Viewer was seen to drop a hatch, rounded down. Its translator leaves out, without a word,
+ * a hatch denser than it takes, though AutoCAD opens and plots it.
+ *
+ * Measured 2026-12-07 (card RM4.3e): one `AR-RSHKE` floor hatch in a 10 m room, its definition scaled
+ * down step by step, each step uploaded on its own. Drawn at 24,088 and 96,351; left out at 104,999,
+ * 114,999, 135,999, 192,651 and 385,405 (the rest of the page drawn). Two such hatches of 59,997 in
+ * one file were both drawn, so the limit is per hatch. Half of 104,999, rounded down to 50,000.
+ */
+export const MAX_HATCH_SEGMENTS = 50_000;
+
+/**
+ * The whole number the DXF scales a pattern by so it draws at most {@link MAX_HATCH_SEGMENTS}: the
+ * smallest `k` ≥ 1 with `hatchSegments` at `scale × k` within the bound. A whole number, so the
+ * pattern still repeats on the SVG's repeat, every `k`th one: sparser, never a pitch the SVG does not
+ * draw. The count falls as `k` grows, so a doubling then a halving search finds it. `loops` as the
+ * file prints them. A `k` that
+ * carries a definition's long gap past the modelling range (`GRAVEL` on ground tens of kilometres
+ * across, drawn at a fixed sheet scale) makes the hatch go by name alone (`src/export/dxf.ts`).
+ */
+export function hatchDensityStep(
+  material: string,
+  scale: number,
+  turn: number,
+  loops: readonly (readonly Point[])[],
+): number {
+  // Counted on the numbers as the file prints them (four decimals), so a reader of the file counts
+  // the same: a length of a few thousandths of a millimetre moves by per cent when rounded.
+  const printed = (v: number): number => Number(fmt4(v));
+  const fits = (k: number): boolean =>
+    hatchSegments(
+      dxfPatternLines(material, scale * k, turn).map((l) => ({
+        angle: printed(l.angle),
+        base: l.base,
+        offset: [printed(l.offset[0]), printed(l.offset[1])] as const,
+        dashes: l.dashes.map(printed),
+      })),
+      loops,
+    ) <= MAX_HATCH_SEGMENTS;
+  if (fits(1)) return 1;
+  let hi = 2;
+  // Bounded: a pattern scaled down to a denormal never fits short of overflow; stop at 2^1000 rather
+  // than reach Infinity (it then keeps that k, still over the bound, and `check:dxf` says so).
+  while (!fits(hi) && hi < 2 ** 1000) hi *= 2;
+  if (!fits(hi)) return hi;
+  let lo = hi / 2; // does not fit
+  // Whole numbers only; past 2^53 neighbouring doubles are more than 1 apart, so stop when the middle
+  // is an end (a pattern scaled 1e-19 asks for a k near 1e16).
+  for (;;) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (mid <= lo || mid >= hi) return hi;
+    if (fits(mid)) hi = mid;
+    else lo = mid;
+  }
 }
