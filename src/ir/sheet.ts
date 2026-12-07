@@ -264,7 +264,9 @@ export function scaleOverflowDiagnostic(ast: PlanNode, sheet: ResolvedSheet, fit
  * of element kinds that goes stale. It quotes, on each axis, the drawn extent and drawing area
  * of the storey that overruns that axis the most (with one storey, its own), and the
  * OVERFLOW ITSELF, so a reader can tell a millimetre of eaves from a 40 m yard — the two want
- * different answers.
+ * different answers. A plan with no building (no room and no wall on any storey, only ground, say)
+ * has nothing the fit test measures, so it is told that, not that its building fits and the overrun
+ * lies beyond the building's faces.
  *
  * **It does not promise the page grows by the overflow it quotes**: the fit reserves what the
  * page layout places around the drawing, but also room the page does not draw: a `dims auto`
@@ -297,18 +299,28 @@ export function drawingOverflowDiagnostic(
     drawnAt(sheet.denom),
   )!;
   const over = (d: number, u: number): string => (d > u ? `${Math.round(d - u)} mm` : "none");
+  const measured =
+    `everything drawn measures ${Math.round(drawn.w)}×${Math.round(drawn.h)} mm ` +
+    `against ${Math.round(usable.w)}×${Math.round(usable.h)} mm of drawing area, over by ` +
+    `${over(drawn.w, usable.w)} across and ${over(drawn.h, usable.h)} down. `;
+  const paper = `${sheet.size} ${sheet.orientation} at 1:${fmtDenom(sheet.denom)}`;
+  // No storey has a room or a wall (only ground, say): the building's outer-face extent is 0 × 0
+  // (`sheetExtents`), so there is no building to fit, and nothing is drawn "beyond" it.
+  const noBuilding = fit.extent.w === 0 && fit.extent.h === 0;
   return {
     severity: "warning",
     code: "W_DRAWING_OVERFLOW",
-    message:
-      `The BUILDING fits ${sheet.size} ${sheet.orientation} at 1:${fmtDenom(sheet.denom)}, but the whole ` +
-      `DRAWING does not — everything drawn measures ${Math.round(drawn.w)}×${Math.round(drawn.h)} mm ` +
-      `against ${Math.round(usable.w)}×${Math.round(usable.h)} mm of drawing area, over by ` +
-      `${over(drawn.w, usable.w)} across and ${over(drawn.h, usable.h)} down. ` +
-      `The overrun comes from what is drawn beyond the building's outer faces, which the fit test does ` +
-      `not measure, so \`sheet.fits\` is still true. ` +
-      `Nothing is clipped: where the drawing needs the room, the page grows past the paper. ` +
-      `Use a larger sheet, a coarser scale, or draw less beyond the building.`,
+    message: noBuilding
+      ? `The plan draws no building, and the DRAWING does not fit ${paper} — ${measured}` +
+        `The fit test measures only a building's outer faces, and with no room or wall it has nothing ` +
+        `to measure, so \`sheet.fits\` is still true. ` +
+        `Nothing is clipped: where the drawing needs the room, the page grows past the paper. ` +
+        `Use a larger sheet, a coarser scale, or draw less.`
+      : `The BUILDING fits ${paper}, but the whole DRAWING does not — ${measured}` +
+        `The overrun comes from what is drawn beyond the building's outer faces, which the fit test does ` +
+        `not measure, so \`sheet.fits\` is still true. ` +
+        `Nothing is clipped: where the drawing needs the room, the page grows past the paper. ` +
+        `Use a larger sheet, a coarser scale, or draw less beyond the building.`,
     span: ast.paperSpan ?? ast.scaleSpan,
   };
 }
