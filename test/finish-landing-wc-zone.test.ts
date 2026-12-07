@@ -198,7 +198,28 @@ describe("the superset law: the upgrade adds, never takes", () => {
   );
 });
 
-describe("the PR #1073 review's cases: furnished exactly as before CV-F1", () => {
+/**
+ * The PR #1073 review's cases, each furnished as before CV-F1 with the code CV11 registered later
+ * taken into account: where the room as before holds a hob with no landing (`W_HOB_NO_LANDING`), CV11's
+ * landing upgrade lays it out again and lands the hob, and the room keeps every piece it had; the
+ * others stay exactly as before.
+ */
+const relaidAsBefore = (src: string): void => {
+  const { before, after } = both(src);
+  const a = byRoom(before);
+  const b = byRoom(after);
+  for (const [room, words] of a)
+    for (const [w, k] of words) expect(b.get(room)?.get(w) ?? 0, `${room}: ${w}`).toBeGreaterThanOrEqual(k);
+  // One more piece, the hob's second worktop, and the hob landed: the code goes, no other comes.
+  expect(after.changes.length).toBe(before.changes.length + 1);
+  expect(lintCodes(before.source).get("W_HOB_NO_LANDING")).toBe(1);
+  const was = lintCodes(before.source);
+  was.delete("W_HOB_NO_LANDING");
+  expect(lintCodes(after.source)).toEqual(was);
+  expect(after.unresolved.filter((u) => u.codes?.includes("W_HOB_NO_LANDING"))).toEqual([]);
+};
+
+describe("the PR #1073 review's cases: furnished as before CV-F1, a hob CV11 can land landed", () => {
   const room = (w: number, h: number, wall: number, uses: string, body: string, dIn = w / 2) => `plan "F" {
   units mm
   grid 50
@@ -210,11 +231,12 @@ describe("the PR #1073 review's cases: furnished exactly as before CV-F1", () =>
 ${body}}
 `;
   // Round 2's refused-then-upgraded rooms: main's first proposal is refused by the gate, so the
-  // room goes piece by piece, which the upgrade never touches (kitchen-wc-lost-3, sofa-lost,
-  // kitchen-wc-lost-min).
-  it.each([
-    [
-      "kitchen-wc-lost-3",
+  // room goes piece by piece, which CV-F1's upgrade never touches (kitchen-wc-lost-3, sofa-lost,
+  // kitchen-wc-lost-min). CV11's does where the pieces kept leave the hob short: in
+  // kitchen-wc-lost-3 the hob's run laid first stands a worktop each side of it, the sink moving to
+  // the next wall; in the other two no layout lands it, and they stay as they were.
+  it("kitchen-wc-lost-3: every piece kept, the hob landed by CV11's upgrade", () => {
+    relaidAsBefore(
       room(
         2900,
         2700,
@@ -222,7 +244,10 @@ ${body}}
         "kitchen wc",
         "  door id=d_x at (2000,2700) width 800 wall w_mid swing in\n  window at (0,850) width 600 wall shell\n",
       ),
-    ],
+    );
+  });
+
+  it.each([
     [
       "sofa-lost",
       room(
@@ -289,9 +314,10 @@ ${body}}
   window at (1300,0) width 600 wall shell
 }
 `;
-    const { before, after } = both(src);
-    expect(after.source).toBe(before.source);
-    expect(after.changes.map((c) => c.text.split(" ")[1])).toEqual(["kitchen_sink", "stove", "counter", "sofa"]);
+    // CV-F1 keeps the kitchen; CV11's upgrade then stands the hob between two worktops.
+    const { before } = both(src);
+    expect(before.changes.map((c) => c.text.split(" ")[1])).toEqual(["kitchen_sink", "stove", "counter", "sofa"]);
+    relaidAsBefore(src);
     expect(lint(src).filter((d) => d.code === "W_LABEL_PIECE_MISSING")).toEqual([]);
   });
 });
@@ -457,10 +483,13 @@ describe("W_HOB_NO_LANDING: finish never leaves a kitchen empty for it, and name
   it("the tracked kitchen the rule named in round 1 (main-entrance n7-back-hall) keeps main's pieces, now landed", () => {
     const src = readFileSync(resolvePath(__dirname, "main-entrance-fixtures/n7-back-hall.arch"), "utf8");
     const { was, now } = run(src);
-    // Round 1 kept main's layout here and named the code; the hob's run laid first lands it.
+    // Round 1 kept main's layout here and named the code; the hob's run laid first lands it, with
+    // one more counter.
     expect(hobs(was.source)).toBe(1);
     expect(now.source).not.toBe(was.source);
-    expect(byRoom(now).get("r_kit")).toEqual(byRoom(was).get("r_kit"));
+    const kit = new Map(byRoom(was).get("r_kit"));
+    kit.set("counter", (kit.get("counter") ?? 0) + 1);
+    expect(byRoom(now).get("r_kit")).toEqual(kit);
     expect(now.unresolved.filter((u) => u.codes?.includes(CODE))).toEqual([]);
     expect(hobs(now.source)).toBe(0);
   });

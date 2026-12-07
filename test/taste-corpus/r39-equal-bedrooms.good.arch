@@ -19,7 +19,8 @@ plan "R39 a main bedroom" {
   window id=w_bed1 on r_bed1.right at center width 1500
   window id=w_bed2 on r_bed2.right at center width 1500
   furniture kitchen_sink against r_kd.top offset 600 in r_kd
-  furniture stove against r_kd.top offset 1500 in r_kd
-  furniture counter against r_kd.top offset 2200 in r_kd
+  furniture stove against r_kd.top offset 1700 in r_kd
+  furniture counter against r_kd.top offset 2300 in r_kd
   furniture dining_table in r_kd centered size 1600x900
+  furniture counter against r_kd.top offset 1200 size 400x600 in r_kd
 }
