@@ -558,8 +558,9 @@ with a `24ft` shell and two stacked `12ft` rooms failed with `E_OPENING_NO_SHARE
 front door ("no wall lies on the edge `on hall.bottom` names (on y 7316 …)"). **Checked** on 1.72.0:
 each imperial literal rounds to a whole millimetre on its own (reference § Imperial input,
 `imperialToMm` in `src/num-format.ts`), so `24ft` = 7315 and `12ft` + `12ft` = 7316. The room edge
-sits 1 mm off the wall; without the door the plan only gets `W_ROOM_DISCONNECTED`. Nothing in either
-message points at the rounding. Multiples of 5 ft or 5 in convert exactly and never drift.
+sits 1 mm off the wall, and the error does not point at the rounding. Without the door nothing flags
+the gap: strict `validate` gives the same warnings as the exact plan. A literal whose total is a whole
+number of inches divisible by 5 converts exactly and never drifts.
 Minimal repro in [#1273](https://github.com/ChanMeng666/archlang/issues/1273). **Done so far:** the
 trap and the workaround (write a length once, reuse it by `let` or a datum) are in reference §
 Imperial input. **First idea:** when an opening or room edge misses a wall by no more than 1 mm per
