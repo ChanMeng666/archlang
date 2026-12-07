@@ -1722,16 +1722,17 @@ function clearRun(
  */
 function unnamedWalls(site: Site, use: UseKind): string {
   const run = `the ${use} run stands its pieces side by side, which only \`against wall … offset\` can write`;
-  if (site.derived.length === 0) return `, and no wall behind it has an \`id=\` of its own for \`against wall\` to name: ${run}`;
+  if (site.derived.length === 0)
+    return `, and no wall behind it has an \`id=\` of its own for \`against wall\` to name: ${run}`;
   const typed = (w: RWall, rooms: string): string =>
     `\`wall id=<name> ${w.category} thickness ${fmtSource(w.thickness)}${w.status !== undefined ? ` status ${w.status}` : ""} ${rooms}\``;
   const partition = site.derived.find((w) => w._derived!.between !== undefined && w._derived!.open === undefined);
   const outline = site.derived.find((w) => w._derived!.ring === "outer");
-  const pair = partition?._derived!.between;
+  const pair = partition?._derived?.between;
   const around = outline && `${typed(outline, "around [<rooms>]")} listing every room the outline goes round`;
   const example =
-    pair !== undefined
-      ? `${typed(partition!, `between ${pair[0]} and ${pair[1]}`)}${around ? `, or the outline as ${around}` : ""}`
+    partition !== undefined && pair !== undefined
+      ? `${typed(partition, `between ${pair[0]} and ${pair[1]}`)}${around ? `, or the outline as ${around}` : ""}`
       : (around ?? "`wall id=<name> <category> thickness <mm> { (x1,y1) (x2,y2) }` on the line the wall stands on");
   return `, and no wall behind it has a name for \`against wall\` to write: ${run}; \`walls from rooms\` names none of the walls it derives, so write one of them yourself${site.handWritten > 0 ? " (or give a wall written by hand an `id=`)" : ""}, as ${example}, which takes over the span \`walls from rooms\` derived there`;
 }
