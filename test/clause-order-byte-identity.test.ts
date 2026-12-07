@@ -290,14 +290,14 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "dae2e3af20812a89450e16c39609cc977675b5f7f8080bef14ff9d633fd6ed88", // SR7.1a: `dims auto rooms` replaces the hand dims but the shopfront's; the west overall dim moved to the outer slot (was 21b0447e); SR7.37 (was 615cc422; tag fill and label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): the stove to the free west end of the oven bank, between two 400 mm counters (was 6b7465f7)
-    "0ceac9451399470eef3c280bf4f511dcb9dbf981ba875616b9a09f70755218aa", // SR7.1q (was f74c6640): example comments reworded at the same byte length, the AST digest only; SR7.1a: `dims auto rooms` replaces the hand dims but the shopfront's; the west overall dim moved to the outer slot (was 1cbc4c44); CV11 examples step 2 (hob landings): the stove to the free west end of the oven bank, between two 400 mm counters (was 339b519f)
+    "3b1e19aa5844371a6f504e83571a55241927381a4a34aff2be1a978237e19b02", // SR7.1q (was f74c6640): example comments reworded at the same byte length, the AST digest only; SR7.1a: `dims auto rooms` replaces the hand dims but the shopfront's; the west overall dim moved to the outer slot (was 1cbc4c44); CV11 examples step 2 (hob landings): the stove to the free west end of the oven bank, between two 400 mm counters (was 339b519f); review of #1279 (MINOR-1): a blank line and a comment before the landing counter(s) written last, so the AST spans after them shift (the parse digest only; SVG, describe and lint byte-identical) (was 0ceac945)
     "examples/showcase/cafe-bakery.arch",
   ],
   [
     // folding_screen footprint was transposed (SR2b review): `rotate 90` added (was 6875ae3c)
     "f71e0122a35abbb6441ee5b4b59d15910e1a577ba4f3aba90970f6908f712194", // SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 1c8ee8e3); SR7.37 (was c2d865d0; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): a 400 mm counter between the stove and the oven; the oven and microwave 400 mm along the run (was 23ac1b97)
     // folding_screen footprint was transposed (SR2b review): `rotate 90` added (was a0939d8c)
-    "edf96cc2f8f867704380facb8c16c426e5d99f59bd5db2587aeebb2ff7c7c540", // SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 0b6972b7); CV11 examples step 2 (hob landings): a 400 mm counter between the stove and the oven; the oven and microwave 400 mm along the run (was 9942236e)
+    "7d437fb17061c0763ebc93614de7d25921968516d554f3acf341b45b31b92f64", // SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 0b6972b7); CV11 examples step 2 (hob landings): a 400 mm counter between the stove and the oven; the oven and microwave 400 mm along the run (was 9942236e); review of #1279 (MINOR-1): a blank line and a comment before the landing counter(s) written last, so the AST spans after them shift (the parse digest only; SVG, describe and lint byte-identical) (was edf96cc2)
     "examples/showcase/city-apartment.arch",
   ],
   [
@@ -362,7 +362,7 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "cc477f1c264a50f84c6b4584fef224c58e8d0bdc04b2f5c4ffa8b70a2ddbc575", // SR7.1a: `dims auto rooms`, with the overall dims and the garden jamb chain kept by hand; terrace set, lounger and motorcycle moved (was 66e25b3e); SR7.73: lounger drawn along its length (was 32856312); SR7.37 (was 1b205086; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): the fridge-side counter 400 mm (was 600), the stove 200 mm along, a 400 mm counter before an 800 mm sink (was 1000) (was 7161e5ea)
-    "60b53863685a6248825584fcf7b3f81d6564e84c1711e50411fbe5c053acc09f", // SR7.1a: `dims auto rooms`, with the overall dims and the garden jamb chain kept by hand; terrace set, lounger and motorcycle moved (was 113a72ed); SR7.73: lounger drawn along its length (was 7eff2940); CV11 examples step 2 (hob landings): the fridge-side counter 400 mm (was 600), the stove 200 mm along, a 400 mm counter before an 800 mm sink (was 1000) (was f206bd62)
+    "e17a1b44ac7e291f7fc0cefd8c71177ea22e98c869e43627758a63ceed021ea7", // SR7.1a: `dims auto rooms`, with the overall dims and the garden jamb chain kept by hand; terrace set, lounger and motorcycle moved (was 113a72ed); SR7.73: lounger drawn along its length (was 7eff2940); CV11 examples step 2 (hob landings): the fridge-side counter 400 mm (was 600), the stove 200 mm along, a 400 mm counter before an 800 mm sink (was 1000) (was f206bd62); review of #1279 (MINOR-1): a blank line and a comment before the landing counter(s) written last, so the AST spans after them shift (the parse digest only; SVG, describe and lint byte-identical) (was 60b53863)
     "examples/showcase/garden-cottage.arch",
   ],
   [
@@ -409,7 +409,7 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "a907341f53fc4ab0066ea35e151bc271c23085424def8fae8b31061a13a62878", // SR7.1a: `dims auto all` replaces the hand dims (was 77bcc192); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 2021a6aa); SR7.32 (was ef2b5e8a; re-taken in review: the in-line infill drawn its own length); SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): a 600 mm fridge and sink (were 700), a 400 mm counter either side of the stove (was 1c774ce9)
-    "54fb91d92022908bbc30cae501af2643eacac3ea491ded2a88cea00647ca3a4d", // SR7.1a: `dims auto all` replaces the hand dims (was 222ed784); SR7.32 (was c974441e); CV11 examples step 2 (hob landings): a 600 mm fridge and sink (were 700), a 400 mm counter either side of the stove (was 27366e9b)
+    "4d5ff4eaeaa52794231af54f5ed04b18a4d988932d6e32f83fddac89b831304a", // SR7.1a: `dims auto all` replaces the hand dims (was 222ed784); SR7.32 (was c974441e); CV11 examples step 2 (hob landings): a 600 mm fridge and sink (were 700), a 400 mm counter either side of the stove (was 27366e9b); review of #1279 (MINOR-1): a blank line and a comment before the landing counter(s) written last, so the AST spans after them shift (the parse digest only; SVG, describe and lint byte-identical) (was 54fb91d9)
     "examples/showcase/renovation.arch",
   ],
   [
