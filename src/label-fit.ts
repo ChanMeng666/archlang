@@ -132,10 +132,12 @@ import { GridIndex, type GridBox } from "./geometry/grid-index.js";
 import {
   clippedArea,
   pointInPolygon,
+  pointOnPolygonEdge,
   polygonArea,
   polygonBounds,
   rectAreaOutside,
   rectRing,
+  VERTEX_EPS,
 } from "./geometry/polygon.js";
 import type { BBox } from "./geometry/rect.js";
 import type { CompileWork } from "./compile-work.js";
@@ -1381,6 +1383,65 @@ export function segmentEntersRing(a: Point, b: Point, ring: readonly Point[]): b
 }
 
 /**
+ * The segment from `a` to `b` runs into the inside of `ring` (card SR7.74e): some stretch of it lies
+ * strictly inside the ring. A segment that only touches the ring, running along an edge or meeting
+ * it at a point, does not. The test is exact, not sampled: the segment is cut at every point where
+ * it meets the ring's boundary (a crossing, a touch at a vertex, or either end of a stretch along an
+ * edge), so each piece lies wholly inside the ring, wholly outside it or wholly on its boundary, and
+ * each piece is read at its middle, a middle within {@link VERTEX_EPS} of an edge counting as on the
+ * boundary. Where the segment starts or ends does not decide it, unlike the quarter points of
+ * {@link segmentEntersRing}.
+ *
+ * `spend`, when given, is charged before each pass over the ring's vertices is made: the ring's
+ * vertex count to cut the segment, then twice that for each piece read (the boundary test and the
+ * crossing count). Once it answers false the test stops and answers false.
+ */
+export function segmentRunsInto(
+  a: Point,
+  b: Point,
+  ring: readonly Point[],
+  spend?: (units: number) => boolean,
+): boolean {
+  const n = ring.length;
+  if (n < 3) return false;
+  if (spend && !spend(n)) return false;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return false;
+  const ts = [0, 1];
+  const cut = (t: number): void => {
+    if (t > 0 && t < 1) ts.push(t);
+  };
+  for (let i = 0; i < n; i++) {
+    const c = ring[i]!;
+    const d = ring[(i + 1) % n]!;
+    const ex = d.x - c.x;
+    const ey = d.y - c.y;
+    const den = dx * ey - dy * ex;
+    if (den !== 0) {
+      const t = ((c.x - a.x) * ey - (c.y - a.y) * ex) / den;
+      const u = ((c.x - a.x) * dy - (c.y - a.y) * dx) / den;
+      if (u >= 0 && u <= 1) cut(t);
+    } else if (turn(a, b, c) === 0) {
+      // Along the edge's line: the edge's two ends, where they fall on the segment.
+      cut(((c.x - a.x) * dx + (c.y - a.y) * dy) / len2);
+      cut(((d.x - a.x) * dx + (d.y - a.y) * dy) / len2);
+    }
+  }
+  ts.sort((p, q) => p - q);
+  if (spend && !spend(2 * n * (ts.length - 1))) return false;
+  for (let k = 1; k < ts.length; k++) {
+    if (!(ts[k]! > ts[k - 1]!)) continue;
+    const t = (ts[k - 1]! + ts[k]!) / 2;
+    const mid = { x: a.x + dx * t, y: a.y + dy * t };
+    // On the boundary is not inside; off it, the crossing count alone (a negative tolerance) decides.
+    if (!pointOnPolygonEdge(mid, ring, VERTEX_EPS) && pointInPolygon(mid.x, mid.y, ring, -1)) return true;
+  }
+  return false;
+}
+
+/**
  * A text as a `dims auto` chain's line is read against it: turned with the text and boxed at the
  * width it draws ({@link inkExtent}), not the estimate, so a line that passes the estimate's slack
  * beside the text is clear of its ink (card SR7.74).
@@ -1389,9 +1450,17 @@ export function chainReadBox(prim: TextPrim): TextBox {
   return textBox(prim, inkExtent(prim).w);
 }
 
-/** One of a chain span's strokes ({@link chainStrokes}) runs through `ring`: the test a chain's line is read by. */
-export function strokesEnter(strokes: readonly DimStroke[], ring: readonly Point[]): boolean {
-  return strokes.some((st) => segmentEntersRing(st.a, st.b, ring));
+/**
+ * One of a chain span's strokes ({@link chainStrokes}) runs into `ring` ({@link segmentRunsInto}): the
+ * test a chain's line is read by. A stroke that only runs along an edge of the ring, or touches it at a
+ * point, does not (card SR7.74e). `spend` is charged as {@link segmentRunsInto} charges it.
+ */
+export function strokesEnter(
+  strokes: readonly DimStroke[],
+  ring: readonly Point[],
+  spend?: (units: number) => boolean,
+): boolean {
+  return strokes.some((st) => segmentRunsInto(st.a, st.b, ring, spend));
 }
 
 /**

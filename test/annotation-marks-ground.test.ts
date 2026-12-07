@@ -92,7 +92,7 @@ suite("a chain number over a ground surface's label", () => {
       'The figure 350 of a `dims auto all` chain is printed over the name "Deck" of the deck, so the two overprint each other on the drawing.',
     ]);
     expect(ds[0]!.hints).toEqual([
-      'A chain number sits outside the building\'s outer faces. Give the deck "Deck" clear ground beside the chain for its label (the label placer moves it there when it can) or shorten that label.',
+      'A chain number sits outside the building\'s outer faces. Shorten the name of the deck "Deck", or move or resize it so that it has clear ground beside the chain for its label (the label placer moves it there when it can).',
     ]);
     expect(diagnosticOverprint(ds[0]!)).toEqual({
       subject: { kind: "dim-chain", text: "350" },
@@ -110,6 +110,21 @@ suite("a chain number over a ground surface's label", () => {
       subject: { kind: "dim-chain", text: "400" },
       over: [{ kind: "outdoor-label", id: "g", text: "Deck", parts: ["area"] }],
     } satisfies DiagnosticOverprintJson);
+  });
+
+  it("over the area figure, the hint does not offer a shorter name, which leaves the figure as wide (card SR7.71c)", () => {
+    const hint =
+      'A chain number sits outside the building\'s outer faces. Move or resize the deck "Deck" so that it has clear ground beside the chain for its label (the label placer moves it there when it can; a shorter name leaves its area figure as wide).';
+    expect(overlaps(DECK(-500, 250, 800)).map((d) => d.hints)).toEqual([[hint]]);
+    // A one-letter name: the same number is still printed over the same area figure.
+    const short = overlaps(DECK(-500, 250, 800).replace('label "Deck"', 'label "D"'));
+    expect(short.map(diagnosticOverprint)).toEqual([
+      {
+        subject: { kind: "dim-chain", text: "400" },
+        over: [{ kind: "outdoor-label", id: "g", text: "D", parts: ["area"] }],
+      },
+    ] satisfies DiagnosticOverprintJson[]);
+    expect(short[0]!.hints).toEqual([hint.replace('"Deck"', '"D"')]);
   });
 
   it("the twin whose deck has clear ground reports nothing: the placer moves the label off the chain", () => {

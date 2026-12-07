@@ -93,7 +93,9 @@
  * A chain span's dimension line and its ticks are lines too (card SR7.74): one runs through a
  * symbol when it enters one of its drawn shapes, through a section mark when it crosses one of its
  * strokes or enters its name's box, and through an `outdoor` surface's name or area figure when it
- * enters that text's box. Those two texts are boxed at the width they draw ({@link inkExtent}), not
+ * enters that text's box. "Enters" is exact (`segmentRunsInto`, card SR7.74e): some stretch of the
+ * stroke lies strictly inside the shape or box, so a line that only runs along an edge, or touches
+ * a corner, does not, wherever the piece stands along it. Those two texts are boxed at the width they draw ({@link inkExtent}), not
  * the estimate: a line has no area to set against the estimate's slack, and the estimate's box
  * met a line that passed clear of the ink beside it. Only a chain's line is read: a zero-offset
  * call-out's line lies on the wall it measures or across the curve, by convention, as its figure
@@ -128,9 +130,8 @@
  * collision work is a count, {@link MAX_ANNOTATION_WORK}: one unit per (text, symbol) and
  * (number, label) pair whose boxes are compared, plus one per shape vertex clipped. Worst case
  * `numbers × symbols + labels × symbols + numbers × labels` pairs, plus `numbers × marks` for the
- * section marks' strokes and names and the `outdoor` labels' texts, plus `chain spans × (symbols +
- * marks)` for the chains' lines (each shape a line is read against charged its vertices too), each
- * clip linear in the shape's vertices; past the count the storey is skipped, never half-measured. A piece's own label
+ * section marks' strokes and names and the `outdoor` labels' texts, each clip linear in the shape's
+ * vertices; past the count the storey is skipped, never half-measured. A piece's own label
  * adds no pair: it is read only for a text already over its piece (four vertices, clipped and
  * counted), so a plan of labelled pieces is measured exactly as far as one without labels.
  *
@@ -140,6 +141,14 @@
  * bands) clips the poché, whose one loop can run round the whole building. Worst case `labels × (swings + 1)` units plus `labels × poché vertices`, for a storey
  * whose every label touches a wall; past the count those three tests are dropped for the storey
  * with an `annotation-budget` note, and the symbol and `dims auto` reports stand.
+ *
+ * The chains' lines have a count of their own too, the same size (card SR7.74g), so that reading
+ * them can never cost a storey the reports above: `chain spans × (symbols + marks)` units, one per
+ * (span, symbol) and (span, mark text or stroke) pair, plus, for each symbol whose extent meets a
+ * span's, its shape's vertices for each pass a stroke's test makes over it (`segmentRunsInto`:
+ * one to cut the stroke where it meets the shape, two for each piece read), charged before the pass.
+ * Past the count the lines' reports are dropped for the storey with an `annotation-budget` note, and
+ * every other report stands.
  *
  * The title check is closed form: one comparison per title row.
  */
@@ -163,7 +172,7 @@ import type { ScenePrim } from "../../scene.js";
 import { BUILTIN_RUNTIME } from "../../registry.js";
 import { autoDimensions, type DrawnAutoDims, drawnAutoDims, drawnLeaders } from "../../scene-build.js";
 import { memoScene } from "../../scene-memo.js";
-import { chainStrokes, dimTextPrim } from "../../elements/dim.js";
+import { chainStrokes, type DimStroke, dimTextPrim } from "../../elements/dim.js";
 import { titleBlockMetrics, titleRowFits, titleRows, titleValueFits } from "../../chrome-layout.js";
 import { drawBudgetDiagnostic } from "../../draw-budget.js";
 import {
@@ -209,7 +218,7 @@ type TextPrim = Extract<ScenePrim, { t: "text" }>;
 export const MAX_ANNOTATION_WORK = 1_000_000;
 
 /** One drawn symbol: its element, its closed shapes, and their joint extent. */
-interface SymbolInk {
+export interface SymbolInk {
   el: ResolvedElement;
   shapes: Point[][];
   box: Box;
@@ -226,7 +235,7 @@ interface FurnitureLabel {
 }
 
 /** A section mark as drawn (card SR7.71): its cut and look strokes, and its name at each end. */
-interface SectionMark {
+export interface SectionMark {
   el: RSection;
   strokes: { a: Point; b: Point }[];
   names: Text[];
@@ -235,13 +244,78 @@ interface SectionMark {
 }
 
 /** One text of an `outdoor` surface's label as drawn (card SR7.71): its name, or its area figure. */
-interface GroundText {
+export interface GroundText {
   el: ROutdoor;
   prim: TextPrim;
   text: Text;
   /** The text boxed at the width it draws ({@link inkExtent}): what a chain's line is read against (SR7.74). */
   ink: Text;
   isName: boolean;
+}
+
+/** A `dims auto` chain span as its line is read (card SR7.74): what it carries, its strokes ({@link chainStrokes}) and their joint extent. */
+export interface ChainSpanInk<N> {
+  nb: N;
+  strokes: readonly DimStroke[];
+  box: Box;
+}
+
+/** What one chain span's line or ticks run through (card SR7.74). */
+export interface ChainLineHit<N> {
+  nb: N;
+  hits: ResolvedElement[];
+  marks: RSection[];
+  ground: GroundText[];
+}
+
+/**
+ * The chain spans whose dimension line, or the tick at either end of it, runs through a symbol, a
+ * section mark or an `outdoor` surface's name or area figure (card SR7.74), in span order. A stroke
+ * is a line, so it runs into a shape or a text's box or not ({@link strokesEnter}: some stretch of it
+ * strictly inside, card SR7.74e), and it crosses a section mark's stroke where the two cross.
+ *
+ * Counted on its own (card SR7.74g), so that reading the lines can never cost a storey the rule's
+ * other reports: `work` starts at `spans × (symbols + mark parts)`, a mark part being a section mark's
+ * stroke or name or a ground surface's text, and each pass a stroke's test makes over a symbol's shape
+ * whose extent meets the span's is charged before it is made. Once `work` passes `cap` the reading
+ * stops and `spent` is true; the caller drops every report then, never a part of them.
+ */
+export function readChainLines<N>(
+  lines: readonly ChainSpanInk<N>[],
+  syms: readonly SymbolInk[],
+  marks: readonly SectionMark[],
+  groundTexts: readonly GroundText[],
+  cap: number = MAX_ANNOTATION_WORK,
+): { perLine: ChainLineHit<N>[]; spent: boolean; work: number } {
+  let markParts = groundTexts.length;
+  for (const m of marks) markParts += m.strokes.length + m.names.length;
+  let work = lines.length * (syms.length + markParts);
+  let spent = work > cap;
+  /** Charge `n` units; false once the count is spent. */
+  const spend = (n: number): boolean => {
+    work += n;
+    if (work > cap) spent = true;
+    return !spent;
+  };
+  const perLine: ChainLineHit<N>[] = [];
+  for (const ln of lines) {
+    if (spent) break;
+    const through = (ring: readonly Point[]): boolean => strokesEnter(ln.strokes, ring);
+    const hits = syms
+      .filter((s) => boxesMeet(ln.box, s.box) && s.shapes.some((sh) => strokesEnter(ln.strokes, sh, spend)))
+      .map((s) => s.el);
+    const onMarks = marks
+      .filter(
+        (m) =>
+          m.strokes.some((ms) => ln.strokes.some((st) => segmentsCross(st.a, st.b, ms.a, ms.b))) ||
+          m.nameInks.some((t) => through(t.rect)),
+      )
+      .map((m) => m.el);
+    const onGround = groundTexts.filter((g) => through(g.ink.rect));
+    if (hits.length + onMarks.length + onGround.length > 0)
+      perLine.push({ nb: ln.nb, hits, marks: onMarks, ground: onGround });
+  }
+  return { perLine, spent, work };
 }
 
 /** What both rules here read off one storey's drawing: its annotated Scene and the `dims auto` layout it was drawn with. */
@@ -455,8 +529,7 @@ export const annotationOverlap: LintRule = {
     const pairs =
       (numbers.length + labels.length) * (syms.length + leaders.length) +
       numbers.length * labels.length +
-      numbers.length * markParts +
-      lines.length * (syms.length + markParts);
+      numbers.length * markParts;
     if (pairs > MAX_ANNOTATION_WORK) {
       ctx.skip("annotation-budget");
       return [];
@@ -655,46 +728,16 @@ export const annotationOverlap: LintRule = {
           ground: onGround,
         });
     }
-    // A chain span's dimension line, or one of its ticks, drawn through a symbol, a section mark or a
-    // ground surface's label (card SR7.74): one warning per span. A stroke is a line, so it runs
-    // through a shape or a text's box or not (the test a leader is read by), and it crosses a section
-    // mark's stroke where the two cross.
-    const perLine: {
-      nb: (typeof numbers)[number];
-      hits: ResolvedElement[];
-      marks: RSection[];
-      ground: GroundText[];
-    }[] = [];
-    /** One of the line's strokes enters one of the symbol's shapes, each shape charged before it is read. */
-    const runsThrough = (strokes: readonly { a: Point; b: Point }[], s: SymbolInk): boolean => {
-      for (const sh of s.shapes) {
-        work += sh.length;
-        if (work > MAX_ANNOTATION_WORK) {
-          spent = true;
-          return false;
-        }
-        if (strokes.some((st) => segmentEntersRing(st.a, st.b, sh))) return true;
-      }
-      return false;
-    };
-    for (const ln of lines) {
-      const through = (ring: readonly Point[]): boolean => strokesEnter(ln.strokes, ring);
-      const hits = syms.filter((s) => boxesMeet(ln.box, s.box) && runsThrough(ln.strokes, s)).map((s) => s.el);
-      const onMarks = markList
-        .filter(
-          (m) =>
-            m.strokes.some((ms) => ln.strokes.some((st) => segmentsCross(st.a, st.b, ms.a, ms.b))) ||
-            m.nameInks.some((t) => through(t.rect)),
-        )
-        .map((m) => m.el);
-      const onGround = groundTexts.filter((g) => through(g.ink.rect));
-      if (hits.length + onMarks.length + onGround.length > 0)
-        perLine.push({ nb: ln.nb, hits, marks: onMarks, ground: onGround });
-    }
     if (spent) {
       ctx.skip("annotation-budget");
       return [];
     }
+    // A chain span's line or ticks through a symbol, a section mark or a ground surface's label (card
+    // SR7.74), on a count of its own (card SR7.74g).
+    const read = readChainLines(lines, syms, markList, groundTexts);
+    // Measured whole or not at all: past their own count, the lines' reports are dropped with a note.
+    if (read.spent) ctx.skip("annotation-budget");
+    const perLine = read.spent ? [] : read.perLine;
 
     for (const [room, e] of perRoom) {
       const name = room.label || undefined;
@@ -820,9 +863,13 @@ export const annotationOverlap: LintRule = {
           `lengthen section ${m.name} so that its ends, where its strokes and name are drawn, stand beyond the chains`,
       );
       const grounds = [...new Set(nb.ground.map((g) => g.el))];
-      const groundMoves = grounds.map(
-        (g) =>
-          `give ${groundWord(g)} clear ground beside the chain for its label (the label placer moves it there when it can) or shorten that label`,
+      // SR7.71c: shortening the name helps only a number over the name; the area figure keeps its width.
+      const clearGround =
+        "so that it has clear ground beside the chain for its label (the label placer moves it there when it can";
+      const groundMoves = grounds.map((g) =>
+        nb.ground.some((t) => t.el === g && !t.isName)
+          ? `move or resize ${groundWord(g)} ${clearGround}; a shorter name leaves its area figure as wide)`
+          : `shorten the name of ${groundWord(g)}, or move or resize it ${clearGround})`,
       );
       const moves = [...(firstMove !== undefined ? [firstMove] : []), ...markMoves, ...groundMoves];
       const move = moves.length > 0 ? `${moves[0]![0]!.toUpperCase()}${listOf(moves).slice(1)}` : "";
