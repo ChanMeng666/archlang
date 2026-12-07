@@ -290,9 +290,20 @@ describe("pinned fuzz counterexamples", () => {
    * `walls` stopped repeating thicknesses its chains already read, those figures went and "Living"
    * stayed over the wc with no leader (overlap 1, led none), so the case no longer tested a leader at
    * all (the placer's own behaviour: under `all`, main and this branch both leave it so). With the
-   * room named, the label is led into it again at the origin, and this case still fails without the
+   * room named, the label is led into it again at the origin.
+   *
+   * Named, it no longer failed the first test below (lint identical after translation) without the
    * dot's own-frame reads (`DOT_SLACK`, `src/label-fit.ts`): read at absolute positions with no
-   * slack, 22 of its spelling × offset cases lead from another dot.
+   * slack, "Living" was still led at the origin and 20 m out, from different dots but with the same
+   * lint, so only the spelling × offset test caught that regression, in 22 cases (card SR7.1o). So
+   * `e18` also carries a hand `dim` whose line and number stand on the Hall's floor. The leader's dot
+   * is still looked for on Living's own floor and ends at the same place, (1450,421) from the
+   * instance's origin; the dim moves where the led label stands in the Hall, so its line starts at
+   * (5372.8,543) rather than (3200.8,507.8). The second test's pins hold with it unchanged (the same
+   * row at the origin, every offset alike), and both tests catch the regression: with the absolute reads,
+   * "Living" stays on the wc unled at the origin and is not reported 20 m out, so the first test's
+   * oracle reports `W_ANNOTATION_OVERLAP` under `t`, and the second fails its unturned check and 20
+   * of its spelling × offset cases.
    */
   const e18 = (at: number, g: { rotate?: number; mirror?: "x" | "y" } = {}): string => `plan "P" {
   units mm
@@ -309,6 +320,7 @@ describe("pinned fuzz counterexamples", () => {
     room id=r_base at (12400,16000) size 3000x2500
     room id=r_rel right-of r_base align top gap 0 size 2000x2000
     dim (0,-800)->(9400,-800)
+    dim (5350,1300)->(5430,1300) offset 0
   }
   place body() as g at (${at},${at}) rotate ${g.rotate ?? 0}${g.mirror ? ` mirror ${g.mirror}` : ""}
 }`;
