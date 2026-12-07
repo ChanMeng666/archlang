@@ -396,6 +396,9 @@ function herringboneBlocks(): readonly (readonly [number, number, number, number
  */
 const hairline = (thin: number): number => (thin * EXTRA_THIN_RATIO[0]) / EXTRA_THIN_RATIO[1];
 
+/** The hairline pen the ground and floor patterns stroke with, from the drawing's `thin` pen. */
+export const hatchHairlineMm = hairline;
+
 /**
  * Pattern metadata for every material, wall and ground alike.
  *
