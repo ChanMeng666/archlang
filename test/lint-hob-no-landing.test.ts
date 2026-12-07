@@ -13,6 +13,8 @@ import { describe as suite, expect, it } from "vitest";
 import { compile, type Diagnostic, ERROR_CATALOG, lint, lintCoverage } from "../src/index.js";
 import { LINT_PROFILE_NAMES } from "../src/lint/ruleset.js";
 import { ruleRefOf } from "../src/lint/rule-ref.js";
+import type { LintContext } from "../src/lint/context.js";
+import { pasteFailureWhy } from "../src/lint/rules/per-room.js";
 import { EXAMPLE_FILES, EXAMPLES_WORLD } from "./helpers/d4-oracle.js";
 
 const CODE = "W_HOB_NO_LANDING";
@@ -194,6 +196,19 @@ suite("W_HOB_NO_LANDING", () => {
       }
     expect(got).toEqual(KITCHENS_SHORT_OF_A_LANDING);
   }, 120_000);
+
+  it("a defining-set hint with no landed set quoted says which check refused it (PR #1092 round 2)", () => {
+    // Only the grid failure reads the context; these three never do.
+    const ctx = {} as LintContext;
+    const why = (["no-landing", "landing-refused", "landing-unverified"] as const).map((f) => pasteFailureWhy(ctx, f));
+    expect(new Set(why).size).toBe(3);
+    for (const w of why) expect(w).toContain("`W_HOB_NO_LANDING`");
+    expect(why[0]).toContain("no run here stands a worktop each side of it");
+    expect(why[1]).toContain("would raise another finding here or change a piece");
+    // The landed set's check spends the clearance allowance, which files no `hint-budget` skip.
+    expect(why[2]).toContain("as many landed sets as it may");
+    expect(why[2]).not.toContain("hint-budget");
+  });
 
   it("the catalogue's example reports it and its fixed form does not", () => {
     const e = ERROR_CATALOG[CODE]!;

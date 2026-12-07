@@ -128,8 +128,13 @@ export type PasteFailure =
   | "squeeze"
   | "raises"
   | "unverified"
-  /** The set leaves its hob without the worktop either side (`W_HOB_NO_LANDING`, CV11) and no landed set is quoted. */
-  | "no-landing";
+  /** The set leaves its hob without the worktop either side (`W_HOB_NO_LANDING`, CV11) and no run here holds the landed set. */
+  | "no-landing"
+  /** As `no-landing`, but a run holds the landed set and the set was refused: it raises another code,
+   *  or it would quote a different word for an item (`withClearances`). */
+  | "landing-refused"
+  /** As `no-landing`, but the landed set's check found the clearance allowance spent (`withClearances`). */
+  | "landing-unverified";
 
 /**
  * The statement that places one `category` fixture clear in `room`, or why there is none.
