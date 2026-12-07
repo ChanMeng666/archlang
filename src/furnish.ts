@@ -548,7 +548,7 @@ export function furnishStage(
               site.named === 0 &&
               item.place === "wall" &&
               (FURNISH_TABLE[use] ?? []).some((i) => DETAIL[i.category]?.run === true)
-                ? `, and no wall behind it has an \`id=\` of its own for \`against wall\` to name: the ${use} run stands its pieces side by side, which only \`against wall … offset\` can write`
+                ? unnamedWalls(site, use)
                 : ""
             }`;
       /** The uses left out of a room that was furnished: each is reported, never scattered. */
@@ -1222,6 +1222,12 @@ class Site {
   readonly walled: number;
   /** How many of those walls a statement can name: an authored `id=` no other wall shares. */
   readonly named: number;
+  /** Each edge with a wall behind it that a `walls from rooms` statement derived, in the order the
+   *  stage tries the edges ({@link Site.edges}), with that wall and how many doors and openings
+   *  stand on the edge. No statement can name such a wall: it has no author-facing id (ADR 0028 §3). */
+  readonly derived: ReadonlyArray<{ edge: RectEdge; wall: RWall; doors: number }>;
+  /** How many of its edges have an authored wall behind them (one the source writes). */
+  readonly handWritten: number;
   /** Does a flight or a landing claim some of this room's floor? */
   readonly nearStair: boolean;
   /** Does a void or a shaft take some of this room's floor? */
@@ -1350,6 +1356,11 @@ class Site {
           p.i - q.i,
       )
       .map((p) => p.e);
+    const behind = this.edges.map((e) => ({ e, wall: walls.find((w) => w.id === e.seg!.wallId) }));
+    this.derived = behind.flatMap(({ e, wall }) =>
+      wall?._derived !== undefined ? [{ edge: e.edge, wall, doors: e.doors }] : [],
+    );
+    this.handWritten = behind.filter(({ wall }) => wall !== undefined && wall._derived === undefined).length;
   }
 
   /**
@@ -1695,6 +1706,51 @@ function clearRun(
     return faceOf({ vertical: !run.vertical, c: v, lo: Math.min(p0, p1), hi: Math.max(p0, p1) }, edge) ?? v;
   };
   return run.vertical ? [cut(run.lo, "top"), cut(run.hi, "bottom")] : [cut(run.lo, "left"), cut(run.hi, "right")];
+}
+
+/**
+ * Why a room whose walls no statement can name takes no `use` run, and what to write (cards SR4b.4,
+ * SR4b.10). A run is written `against wall <id> … offset` alone. Behind hand-written walls the
+ * remedy is an `id=` on one. A wall `walls from rooms` derived has no name to write (ADR 0028 §3),
+ * so there the remedy is the same wall typed by the rooms (`wall id=… between <A> and <B>` for a
+ * partition, `around [<rooms>]` for the outline), which takes over the span the statement derived.
+ *
+ * The note quotes one such wall, as resolved (category, thickness, status): the first, in the order
+ * the stage tries the room's edges (a wall with no door first, then one with no window, then the
+ * longer), whose edge holds none of the room's doors or openings, or, when every edge holds one,
+ * the first in that order. It never quotes a partition an `open between` voids, as an authored wall
+ * on an open edge is refused (`E_WALL_BETWEEN_OPEN`), nor a courtyard's ring, which no `around`
+ * writes (it refuses any hole). When every derived wall behind the room is one of those, the note
+ * says why for each and quotes no wall; a hand-written wall behind the room is then named as the
+ * remedy, as it is beside a quoted one.
+ */
+function unnamedWalls(site: Site, use: UseKind): string {
+  const run = `the ${use} run stands its pieces side by side, which only \`against wall … offset\` can write`;
+  if (site.derived.length === 0)
+    return `, and no wall behind it has an \`id=\` of its own for \`against wall\` to name: ${run}`;
+  const lead = `, and no wall behind it has a name for \`against wall\` to write: ${run}; \`walls from rooms\` names none of the walls it derives`;
+  const byHand = site.handWritten > 0 ? "give a wall written by hand an `id=`" : null;
+  /** Why no authored wall can be typed in this derived wall's place, or null when one can. */
+  const why = ({ wall }: Site["derived"][number]): string | null => {
+    const d = wall._derived!;
+    if (d.open !== undefined)
+      return "is opened by an `open between` (an authored wall there is refused, `E_WALL_BETWEEN_OPEN`)";
+    return d.ring === "inner" ? "is a courtyard's ring" : null;
+  };
+  const typeable = site.derived.filter((b) => why(b) === null);
+  const pick = typeable.find((b) => b.doors === 0) ?? typeable[0];
+  if (pick === undefined) {
+    const reasons = [...new Set(site.derived.map((b) => why(b)!))];
+    return `${lead}, and each one behind the room ${reasons.join(" or ")}${byHand ? `: ${byHand}` : ""}`;
+  }
+  const w = pick.wall;
+  const pair = w._derived!.between;
+  const head = `\`wall id=<name> ${w.category} thickness ${fmtSource(w.thickness)}${w.status !== undefined ? ` status ${w.status}` : ""}`;
+  const quoted =
+    pair !== undefined
+      ? `${head} between ${pair[0]} and ${pair[1]}\``
+      : `${head} around [<rooms>]\` listing every room the outline goes round`;
+  return `${lead}, so write the one behind the room's ${pick.edge} edge yourself, as ${quoted}, which takes over the span \`walls from rooms\` derived there${byHand ? `, or ${byHand}` : ""}`;
 }
 
 /** How a statement in the plan body can name the wall behind `seg`, or null when it cannot. */

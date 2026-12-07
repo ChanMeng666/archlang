@@ -427,47 +427,106 @@ const CUT_MARK = "…";
 const TRAILING = new Set([" ", "\t", ",", ";", ":", "(", "-", "–", "—", "/", "&"]);
 
 /**
+ * A combining mark (General_Category M): an accent, an enclosing mark, a vowel sign. Read from the
+ * runtime's own Unicode tables, so a mark assigned in a Unicode version newer than the runtime's
+ * reads there as a base character, and a cut may fall before it. Every mark the tests pin was
+ * assigned long before the oldest supported Node's Unicode version.
+ */
+const MARK = /^\p{M}$/u;
+/** ZERO WIDTH JOINER: an emoji sequence joins its parts with it. */
+const ZWJ = 0x200d;
+/** A regional indicator letter: two of them in a row spell one flag. */
+const isRegional = (c: number): boolean => c >= 0x1f1e6 && c <= 0x1f1ff;
+/**
+ * A code point that belongs to the character before it, written out as ranges so that no runtime's
+ * tables decide it: a variation selector (U+FE00–U+FE0F, U+E0100–U+E01EF, marks too), an emoji
+ * skin-tone modifier (U+1F3FB–U+1F3FF) or a tag character (U+E0020–U+E007F, which spells a
+ * subdivision flag such as England's).
+ */
+const isExtender = (c: number): boolean =>
+  (c >= 0xfe00 && c <= 0xfe0f) ||
+  (c >= 0xe0100 && c <= 0xe01ef) ||
+  (c >= 0x1f3fb && c <= 0x1f3ff) ||
+  (c >= 0xe0020 && c <= 0xe007f);
+
+/**
+ * Where a shortened value may end without splitting the sequences card SR4b.7 keeps whole: entry
+ * `k` is true when a cut between `chars[k - 1]` and `chars[k]` is allowed. Never before a combining
+ * mark ({@link MARK}) or an {@link isExtender}, never before a ZWJ or the code point after one, and
+ * never between the two regional indicators of a flag (paired from the start of their run, so a
+ * run of five is two flags and a lone letter). A small fixed rule, not `Intl.Segmenter`: it reads
+ * no locale, and only {@link MARK} depends on the runtime. It is not a full grapheme segmentation:
+ * it does not keep together a Hangul syllable written as conjoining jamo, a virama conjunct, a
+ * prepended mark, a spacing vowel Unicode does not class as a mark (Thai SARA AM) or CR LF. One
+ * pass over the name, so every later question is answered in O(1).
+ */
+function graphemeBoundaries(chars: readonly string[]): boolean[] {
+  const out: boolean[] = [true];
+  let regionals = 0;
+  for (let k = 1; k < chars.length; k++) {
+    const next = chars[k]!;
+    const c = next.codePointAt(0)!;
+    const before = chars[k - 1]!.codePointAt(0)!;
+    regionals = isRegional(before) ? regionals + 1 : 0;
+    out.push(
+      !(MARK.test(next) || isExtender(c) || c === ZWJ || before === ZWJ) && !(isRegional(c) && regionals % 2 === 1),
+    );
+  }
+  out.push(true);
+  return out;
+}
+
+/**
  * The plan's name as the project value of the title block `finish` writes: the name itself when
  * its row holds it, as `W_TITLE_OVERFLOW` judges a row (`titleValueFits`, and `titleRowFits` with
  * the caption a `sheet text` writes, `src/chrome-layout.ts`); else its longest run of whole words
- * the row holds with {@link CUT_MARK} after it (a first word longer than the row is cut inside);
- * null when not even one character with the mark fits. The title block neither wraps nor shrinks
- * a value, so shortening is the one way a name over its row can be written and keep the finished
- * plan clean under `--strict` (card SR4b.2). Bounded: the widths grow with the prefix, so the
- * longest one is found by halving, O(n log n) characters measured.
+ * the row holds with {@link CUT_MARK} after it; null when not even one character with the mark
+ * fits. A word is cut inside instead when the whole words would keep fewer than half the
+ * characters the row holds before the mark (card SR4b.8: a long first or second word would leave
+ * `A…`), and every cut falls where {@link graphemeBoundaries} allows (card SR4b.7). The title block
+ * neither wraps nor shrinks a value, so shortening is the one way a name over its row can be
+ * written and keep the finished plan clean under `--strict` (card SR4b.2). Bounded: the widths
+ * grow with the prefix, so the longest one is found by halving, O(n log n) characters measured.
  */
 export function fittedProject(name: string, caption: string | null): string | null {
   const fits = (v: string): boolean => titleValueFits(v) && (caption === null || titleRowFits(caption, v));
   if (fits(name)) return name;
   const chars = Array.from(name);
-  const trimmed = (k: number): number => {
+  const boundary = graphemeBoundaries(chars);
+  /** Can a value end after `chars[n - 1]`: a boundary, and not on a space or a joining mark. */
+  const ends = (n: number): boolean => boundary[n]! && !TRAILING.has(chars[n - 1]!);
+  /** The longest prefix of at most `k` characters a value may end with; 0 when none. */
+  const kept = (k: number): number => {
     let n = k;
-    while (n > 0 && TRAILING.has(chars[n - 1]!)) n--;
+    while (n > 0 && !ends(n)) n--;
     return n;
   };
   const cut = (k: number): string | null => {
-    const n = trimmed(k);
+    const n = kept(k);
     return n === 0 ? null : `${chars.slice(0, n).join("")}${CUT_MARK}`;
   };
   const ok = (k: number): boolean => {
     const v = cut(k);
     return v !== null && fits(v);
   };
-  // The shortest prefix with a character to keep; past it the cut only grows, so `ok` holds up to
+  // The shortest prefix a value may end with; past it the cut only grows, so `ok` holds up to
   // some length and fails for good after it: the longest prefix whose cut fits, by halving.
-  let lo = chars.findIndex((c) => !TRAILING.has(c)) + 1;
-  if (lo === 0 || lo >= chars.length || !ok(lo)) return null;
+  let lo = 1;
+  while (lo < chars.length && !ends(lo)) lo++;
+  if (lo >= chars.length || !ok(lo)) return null;
   let hi = chars.length - 1;
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
     if (ok(mid)) lo = mid;
     else hi = mid - 1;
   }
-  // Back to the end of the last whole word, when the cut fell inside one.
+  // Back to the end of the last whole word, when the cut fell inside one, unless that keeps
+  // fewer than half of the characters that fit.
   if (chars[lo] !== " " && chars[lo] !== "\t") {
     let j = lo;
     while (j > 0 && chars[j - 1] !== " " && chars[j - 1] !== "\t") j--;
-    if (j > 0 && trimmed(j) > 0) lo = j;
+    const words = kept(j);
+    if (j > 0 && words > 0 && 2 * words >= kept(lo)) lo = j;
   }
   return cut(lo);
 }
