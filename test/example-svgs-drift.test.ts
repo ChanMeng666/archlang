@@ -34,14 +34,17 @@ import {
 const pages = (): string => `${readFileSync("README.md", "utf8")}\n${readFileSync("docs/overview.md", "utf8")}`;
 
 /**
- * A reference to a curated SVG: `examples/<name>.svg` or `examples/showcase/<name>.svg`, or the same
- * with `.drawing.svg` (the drawing-only picture, card SR4c.6), written with `./`, `../` or no prefix,
- * and not the tail of a longer path (`docs/examples/…`, a URL). Group 1 is the path from `examples/`,
- * 2 the plan name, 3 `.drawing` when it is the drawing-only picture. The `./` is optional because the
- * README cell guard (`PLAN_SRC`, `test/helpers/readme-plan-cells.ts`) takes a `src` with or without
- * it: a picture that guard reads, this gate must read too.
+ * An embed of a curated SVG: an HTML `src=` or `href=` value (either quote, or none) or a Markdown
+ * target `](…)` that is `examples/<name>.svg` or `examples/showcase/<name>.svg`, or the same with
+ * `.drawing.svg` (the drawing-only picture, card SR4c.6), written with `./`, `../` or no prefix, and
+ * ending there (`x.svgz` and `x.svg.bak` are other files). A path in prose or code (`` `examples/x.svg` ``)
+ * is a mention, not an embed (card SR4c.12); so is a longer path (`docs/examples/…`, a URL). Group 1 is
+ * the path from `examples/`, 2 the plan name, 3 `.drawing` when it is the drawing-only picture. The
+ * `./` is optional because the README cell guard (`PLAN_SRC`, `test/helpers/readme-plan-cells.ts`)
+ * takes a `src` with or without it: a picture that guard reads, this gate must read too.
  */
-const SVG_REF = /(?<![\w./-])(?:\.\.?\/)?(examples\/(?:showcase\/)?([A-Za-z0-9_-]+)(\.drawing)?\.svg)/g;
+const SVG_REF =
+  /(?:(?<![\w-])(?:[Ss][Rr][Cc]|[Hh][Rr][Ee][Ff])\s*=\s*["']?|\]\(\s*<?)(?:\.\.?\/)?(examples\/(?:showcase\/)?([A-Za-z0-9_-]+)(\.drawing)?\.svg)(?![\w./-])/g;
 
 /**
  * Every curated SVG `text` references as an image or a link: by default the README and the overview
@@ -168,6 +171,36 @@ describe("the curated list and the README agree in both directions", () => {
     const page = `${pages()}\n${cell}\n`;
     expect(drawingProblems(page)).toEqual([`${src} is embedded but not generated`]);
     expect(readmeSvgReferences(page).filter((n) => !(README_SVGS as readonly string[]).includes(n))).toEqual([plan]);
+  });
+
+  // Card SR4c.12: a path written in prose or code embeds nothing, so it may neither fail the gate nor
+  // stand in for a missing embed, and a longer file name is another file.
+  it("a prose or code mention of an example SVG is no embed (no false red)", () => {
+    const mentions =
+      "See `examples/house.svg`, or examples/house.svg in prose.\n\n```\narch compile x -o examples/house.svg\n```";
+    expect(svgReferences(mentions)).toEqual([]);
+    expect(readmeSvgReferences(`${pages()}\n${mentions}\n`)).toEqual(readmeSvgReferences());
+  });
+
+  it("a backticked .drawing.svg mention does not count as its embed (no false green)", () => {
+    const plan = DRAWING_SVGS[0]!;
+    const mention = `The drawing \`./${drawingSvgPath(plan)}\` is generated.`;
+    expect(drawingReferences(mention)).toEqual([]);
+    expect(drawingProblems(mention)).toContain(`${drawingSvgPath(plan)} is generated but not embedded`);
+    // The same path as an image is the embed.
+    expect(drawingReferences(`<img src="./${drawingSvgPath(plan)}" />`)).toEqual([plan]);
+    expect(drawingReferences(`![d](./${drawingSvgPath(plan)})`)).toEqual([plan]);
+  });
+
+  it("a reference ends at .svg: a longer file name is another file", () => {
+    for (const cell of ['<img src="./examples/studio.svgz">', "![x](./examples/studio.svg.bak)"])
+      expect(svgReferences(cell), cell).toEqual([]);
+    for (const cell of [
+      "<img src='examples/studio.svg'>",
+      '<a href="../examples/studio.svg#x">',
+      "![x](<./examples/studio.svg>)",
+    ])
+      expect(svgReferences(cell), cell).toEqual([{ name: "studio", drawing: false }]);
   });
 
   it("every reference names the file the generator writes (a showcase plan's is in examples/showcase/)", () => {
