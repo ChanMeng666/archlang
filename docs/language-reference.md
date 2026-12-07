@@ -403,6 +403,17 @@ sits immediately after the digits, does not fire when a letter follows (`6inch` 
 it (`12ftx10ft`). Input only: every output (SVG, `describe()`, `lint()`, the
 formatter) stays in millimetres.
 
+Because each literal rounds on its own, a length written once and the same length
+written as a sum can differ by a millimetre or more (up to half a millimetre per
+literal): `24ft` is `7315`, but `12ft` + `12ft` is `3658 + 3658 = 7316`. A shell
+drawn to `24ft` around two stacked rooms `a` and `b` of `12ft` each then leaves
+`b`'s far edge 1 mm off the wall, and a door on that edge fails with
+`E_OPENING_NO_SHARED_WALL` ([#1273](https://github.com/ChanMeng666/archlang/issues/1273)).
+Write a length once and reuse it (`let D = 24ft`, or the room's datum `b.bottom`)
+rather than adding literals again. A literal whose total is a whole number of
+inches divisible by 5 converts exactly (`5in` is `127`; so are `5ft`, `2.5ft` and
+`12ft6in`), so it never drifts.
+
 The feet-and-inch marks, glued fractions and inches before feet are refused with
 `E_IMPERIAL_FORM`, whose message names the accepted forms: `12'6"` (`"` opens a
 string and `'` is no token), `1/2in` (`/` is division; a spaced `1 / 2in` is a
