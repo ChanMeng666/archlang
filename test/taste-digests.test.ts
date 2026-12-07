@@ -486,7 +486,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was a132874f)
   [
-    "01889162298ad40f8e5370d164b37ed6008b9ef0d7be7a9c256cb04d7af65197",
+    "298032178375847d14c0c7507bc619d32b3acd5c486aaa1a0a7650c5709793a2", // SR7.74c: lint() reads the `R` call-out's line through the label (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 01889162)
     "generic",
     "test/defect-corpus/annotation-collisions/radius-over-label.arch",
   ],
@@ -2070,7 +2070,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was e0631a5d)
   [
-    "caa2f5a60a37eaae622711e453c45d63f5b76c955bdf506e6a329895f73310f4",
+    "5e5a54e004de3c39ff095fc5c947d95093705439d7f5899e3ccb8403d0ad6f8e", // SR7.74c: lint() reads the `R` call-out's line through the label (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was caa2f5a6)
     "cn-residential-advisory",
     "test/defect-corpus/annotation-collisions/radius-over-label.arch",
   ],
@@ -3654,7 +3654,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 02a64bc8)
   [
-    "276503a956b7d0961c6b31de3d2dff432e55ec85fd09328ee7c7a6cd786b7d9b",
+    "8235aacc77040a4e3aebb66348da4a7fa7c3100cc7754830e04542ca2e7adee9", // SR7.74c: lint() reads the `R` call-out's line through the label (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 276503a9)
     "us-residential-advisory",
     "test/defect-corpus/annotation-collisions/radius-over-label.arch",
   ],

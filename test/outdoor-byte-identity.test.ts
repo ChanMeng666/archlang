@@ -225,7 +225,7 @@ const BASELINE: [string, string][] = [
   ["laneway-house", "bf4ed552123ddede2582f867b563f11494c7c86a84d15c30912fb28852b96c9a"], // PS2.11e, see header; CV13 (was 230ec0c6): example source edited (chairs added); CV11-examples (was 5fba9a6c): example source edited (hob landings added)
   ["studio", "a278a670f749d5cd3da26b8b676bc4828966defe93ab0b22c9f07f8f72459362"], // PS2.11e, see header; CV11-examples (was 7dac86ce): example source edited (hob landings added)
   ["gallery-l", "b523d020cbb5eaacceefae1ef43b427ba21572b918fb3886552b6adaa458a8ec"], // PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see header
-  ["aquarium", "c943f344ccfef3f0ab217a4c5d946c455f89a6d3d47141a2b23c307b1255ed9d"], // re-measured for PS2.4, see header; PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see header
+  ["aquarium", "f39e21ae537a4a19a3a09bfc256c1cf727d44ae13756323dca51d5f519047c4f"], // SR7.1n: the south chain's corner witness line at x 60000 starts on the concourse partition's face (y 30100), not the extent line (y 40150) (was c943f344); re-measured for PS2.4, see header; PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see header
 ];
 
 /** The SUMMARY half of the same law — see the header. Re-measured for `aquarium` twice, both times because its rooms were wrong (the second: PS2.4). */
