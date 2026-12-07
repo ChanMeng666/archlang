@@ -3012,6 +3012,11 @@ Should non-residential kitchens be judged? The rule PR must decide on core-and-s
 which `finish` leaves empty. 42 to 44 test fixtures and 10 eval goldens fire; they go to the rule PR (RM-D110).
 Also from #1082: the Windows `UPDATE_KEYFRAMES` run that re-takes the 3D key frames (CI-pinned, so `taken` keeps only
 the Linux entry), and the readability of the counters that tiny-house, studio and the docs fences gained.
+Island hob plates (#1092 round 2, coordinator's decision 2026-12-08): `W_HOB_NO_LANDING` reads a free-standing
+cooking surface only, so a long `island`'s drawn plate (`islandHobPlate`, `hobEndGap`) is not judged. The gap the red
+team measured is narrow: an island about 0.92–1.04 m long keeps its near landing at 305 mm but its far one between
+305 and 381 mm, short of guideline 17's 381 mm side; below about 0.92 m both sides fall under 305 mm. Judging it
+would mean measuring the plate's two landings on the island itself.
 
 ### SR.38 · CV-F1 residue (#1073) — `todo`
 

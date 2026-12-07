@@ -13,6 +13,7 @@ import {
   MAX_PIECE_CHECKS_PER_ROOM,
   MAX_SET_CHECKS_PER_ROOM,
   MAX_UPGRADE_CHECKS_PER_ROOM,
+  NAMED_NOT_GATED,
 } from "../src/furnish.js";
 import { compile, finish, FURNISH_TABLE, LINT_PROFILE_NAMES, LINT_PROFILES, lint } from "../src/index.js";
 import { ADVISORY_CODE_PROFILES } from "../src/lint.js";
@@ -124,11 +125,21 @@ suite("furnish law — generated rows of rooms: fixpoint, never worse, pure inse
           // W_ROOM_MISSING_DEFINING is the one code the stage judges per use rather than as a
           // gained code: a room furnished for one use while another use was left out (a
           // living-dining room whose table has no position) raises it, and the run says so.
-          const gained = gainedBy(src, r.source, undefined);
+          const gained = gainedBy(src, r.source, undefined, r.unresolved);
           expect(
             gained.filter((c) => c !== "W_ROOM_MISSING_DEFINING"),
             `worse:\n${src}\n→\n${r.source}`,
           ).toEqual([]);
+          // `W_HOB_NO_LANDING` is not counted by `gainedBy` (the stage names it rather than refuse the
+          // kitchen); when the finished plan has more of it, the run names the room.
+          if (
+            lint(r.source).filter((d) => d.code === NAMED_NOT_GATED).length >
+            lint(src).filter((d) => d.code === NAMED_NOT_GATED).length
+          )
+            expect(
+              r.unresolved.some((u) => u.codes?.includes(NAMED_NOT_GATED)),
+              `a hob was landed one side and no note names it:\n${r.source}`,
+            ).toBe(true);
           if (gained.includes("W_ROOM_MISSING_DEFINING"))
             expect(
               r.unresolved.some((u) => /pieces were left out of/.test(u.reason)),
@@ -268,7 +279,7 @@ suite("furnish law — a relational room is furnished as an absolute one is (SR4
     const texts = rel.changes.map((c) => c.text);
     expect(texts.some((t) => t.startsWith("furniture bed in side anchor "))).toBe(true);
     expect(texts).toEqual(abs.changes.map((c) => c.text));
-    expect(gainedBy(REL, rel.source, undefined)).toEqual([]);
+    expect(gainedBy(REL, rel.source, undefined, rel.unresolved)).toEqual([]);
   });
 
   it("the skill's room-graph plan: every room in the table is furnished, and `--strict` stays clean", () => {
@@ -313,7 +324,7 @@ suite("furnish law — a relational room is furnished as an absolute one is (SR4
     expect(refused(r)).toEqual([]);
     expect(r.changes.map((c) => c.text.split(" ")[1])).toEqual(["wc", "basin"]);
     for (const c of r.changes) expect(c.text).toContain(" against wall ");
-    expect(gainedBy(src, r.source, undefined)).toEqual([]);
+    expect(gainedBy(src, r.source, undefined, r.unresolved)).toEqual([]);
   });
 
   it("the shipped relational golden: `bed`, placed `below living`, is furnished in the anchored form", () => {
@@ -321,7 +332,7 @@ suite("furnish law — a relational room is furnished as an absolute one is (SR4
     const r = finish(src, { only: "furnish" });
     expect(r.unresolved.find((u) => u.room === "bed")).toBeUndefined();
     expect(r.changes.some((c) => c.room === "bed" && c.text.startsWith("furniture bed in bed anchor "))).toBe(true);
-    expect(gainedBy(src, r.source, undefined)).toEqual([]);
+    expect(gainedBy(src, r.source, undefined, r.unresolved)).toEqual([]);
   });
 });
 
@@ -356,7 +367,7 @@ suite("furnish law — a use's wall run is placed first and stays together", () 
     // The run is written before the free-standing pieces.
     expect(texts.findIndex((t) => t.includes(" against wall "))).toBe(0);
     expect(texts.some((t) => t.startsWith("furniture sofa "))).toBe(true);
-    expect(gainedBy(OPEN, r.source, undefined)).toEqual([]);
+    expect(gainedBy(OPEN, r.source, undefined, r.unresolved)).toEqual([]);
   });
 
   it("a use whose run cannot be placed whole is left out and named; the other uses stay", () => {
@@ -676,7 +687,7 @@ suite("furnish law — a wet room's pieces are placed together (PS2.45)", () => 
     ]);
     expect(lint(r.source).map((d) => d.code)).toEqual([]);
     expect(gatedIn(r.source, "accessibility-advisory")).toEqual([]);
-    expect(gainedBy(src, r.source, undefined)).toEqual([]);
+    expect(gainedBy(src, r.source, undefined, r.unresolved)).toEqual([]);
   });
 
   it("a 2.4 × 2.1 m bathroom takes a shower after an off-corner pan, lint clean", () => {
@@ -693,7 +704,7 @@ suite("furnish law — a wet room's pieces are placed together (PS2.45)", () => 
     ]);
     expect(lint(r.source).map((d) => d.code)).toEqual([]);
     expect(gatedIn(r.source, "accessibility-advisory")).toEqual([]);
-    expect(gainedBy(src, r.source, undefined)).toEqual([]);
+    expect(gainedBy(src, r.source, undefined, r.unresolved)).toEqual([]);
   });
 
   it("a wet room every check refuses spends the first proposal, three tries at the pan and four layouts", () => {

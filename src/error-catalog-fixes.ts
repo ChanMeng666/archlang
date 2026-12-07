@@ -224,6 +224,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   W_HABITABLE_NO_WINDOW: "Add a `window` on an exterior wall of the room; the hint names those walls. Accept the warning if the room is lit in a way the plan cannot draw, such as a roof light or a light well. There is no machine fix: where a window goes on a facade is a design decision.",
   W_HATCH_SCALE: "Use a positive `scale`.",
   W_HOB_FRIDGE_GAP: "Move the hob or the tall unit apart by the shortfall the warning quotes and stand a worktop between them, or stand the tall unit at the far end of the run. There is no machine-applicable fix.",
+  W_HOB_NO_LANDING: "Stand a counter against each short side, abutting the hob with no gap (the hint quotes them where they fit), or move the hob along its run. There is no machine-applicable fix.",
   W_HOB_UNDER_WINDOW: "Slide the hob along its wall past the window's nearer end (the hint gives the distance) and stand the sink or a worktop under the window, or move the window. There is no machine-applicable fix: which one moves is the author's choice.",
   W_IMPORT_DROPPED: "Read the report (`--json`). Add what matters by hand in the `.arch` file (a `furniture` piece, a `dim`, a stair), or accept the loss: none of these changes the walls, rooms and openings the checks read.",
   W_IMPORT_EMPTY_FILE: "Draw in the module's plan body, or import one of its named components with `import \"<file>\": <name>`.",

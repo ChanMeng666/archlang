@@ -1,8 +1,9 @@
 # class: missing-defining-contents
 # twin-of: kitchen-no-worktop
-# origin: audits/archcanvas-public-examples.md CB2 with a counter added to the run
+# origin: audits/archcanvas-public-examples.md CB2 with a counter added each side of the stove
 # expect: none
-# fact: r_kitchen holds a kitchen_sink, a stove, a fridge and a counter (x 1500-2100, between the stove and the fridge)
+# fact: r_kitchen holds a kitchen_sink (x 100-900), a counter (x 900-1300), a stove (x 1300-1900), a counter
+#   (x 1900-2300) and a fridge (x 2300-2900): a worktop each side of the stove (CV11)
 plan "Kitchen with a worktop" {
   units mm
   grid 50
@@ -15,7 +16,8 @@ plan "Kitchen with a worktop" {
   window at (0,2000) width 1200 wall shell
   window at (4500,0) width 1500 wall shell
   furniture kitchen_sink against wall shell segment 0 offset 500 in r_kitchen
-  furniture stove against wall shell segment 0 offset 1200 in r_kitchen
-  furniture fridge against wall shell segment 0 offset 2400 in r_kitchen
-  furniture counter against wall shell segment 0 offset 1800 in r_kitchen
+  furniture counter against wall shell segment 0 offset 1100 size 400x600 in r_kitchen
+  furniture stove against wall shell segment 0 offset 1600 in r_kitchen
+  furniture counter against wall shell segment 0 offset 2100 size 400x600 in r_kitchen
+  furniture fridge against wall shell segment 0 offset 2600 in r_kitchen
 }

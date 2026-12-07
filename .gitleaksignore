@@ -251,3 +251,6 @@ cb89e1d902c5547b8f32fa1a4d149d95cc620a3e:test/room-arc-edges.test.ts:generic-api
 # Two byte-identity rows keyed by `examples/accessible.arch`: the BW19 site-without-street law (test/site-street-optional-byte-identity.test.ts, added by 49046875) and the BW11 datum-ground law (test/datum-ground-byte-identity.test.ts, added by 6b3eaa78); recomputable, grant access to nothing; flagged by the nightly gitleaks run 47514397590 on 2026-12-05 (issue #1182), and `gitleaks detect` 8.30.1 over the full history at origin/main on 2026-12-06 reported exactly these two.
 4904687518e9460086a65c48ea567f1b84992048:test/site-street-optional-byte-identity.test.ts:generic-api-key:55
 6b3eaa780b54c41f03009f644d1fbae7bc5e162a:test/datum-ground-byte-identity.test.ts:generic-api-key:60
+# The same two rows re-pinned once more for RM9.6 CV11 round 2 by d3532db8 on the branch of PR #1092 (the `eval/goldens/accessible-bath.arch` and `accessible-flat.arch` rows of the module-`let`s law, `["eval/goldens/accessible-bath.arch", "65ab7f1b…<56 more hex>"]` and its kin); recomputable, grant access to nothing; `gitleaks git --log-opts=origin/main..HEAD` 8.30.1 on the branch reported exactly these two.
+d3532db8f9ac7cb1baa119d9917bc70b8ce9645c:test/import-module-lets.test.ts:generic-api-key:623
+d3532db8f9ac7cb1baa119d9917bc70b8ce9645c:test/import-module-lets.test.ts:generic-api-key:624

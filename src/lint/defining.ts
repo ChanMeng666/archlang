@@ -135,10 +135,14 @@ export function pasteSet(ctx: LintContext, room: RRoom, items: readonly FurnishI
  * The defining-piece hints' set (`W_ROOM_NO_FIXTURE`, `W_ROOM_MISSING_DEFINING`; card CV-F1): `main`,
  * the {@link pasteSet} those hints quoted before, with a cooking surface quoted between two landing
  * worktops ({@link landingRun}) and, in a room with a WC, no piece quoted into its access zone
- * (`pasteFixture`'s `zone`). Tried only after `main` is quoted, verified out of an allowance of
- * its own ({@link MAX_CLEARANCE_VERIFICATIONS}), so every set `main` quotes is still quoted and the
- * run's coverage is unchanged; kept only when it quotes every item with the word `main` quotes it
- * with. Otherwise `main`.
+ * (`pasteFixture`'s `zone`). Tried after `main` is quoted, verified out of an allowance of its own
+ * ({@link MAX_CLEARANCE_VERIFICATIONS}), so every set `main` quotes is still quoted and the run's
+ * coverage is unchanged; kept only when it quotes every item with the word `main` quotes it with.
+ * Otherwise `main`. Also tried when `main` was refused only because it leaves its hob without a
+ * landing (`no-landing`, CV11's `W_HOB_NO_LANDING` reads furniture): the landed set is quoted in its
+ * place on the same terms, and when it is not, the failure says why: no run holds it (`no-landing`),
+ * the clearance allowance ran out (`landing-unverified`), or it raises another code or changes a word
+ * (`landing-refused`).
  */
 export function withClearances(
   ctx: LintContext,
@@ -146,6 +150,20 @@ export function withClearances(
   items: readonly FurnishItem[],
   main: PasteSetResult,
 ): PasteSetResult {
+  // CV11: `main` would leave its hob without a worktop either side (`W_HOB_NO_LANDING`, which reads
+  // furniture): the landed set is tried in its place, and quoted only when it lands the hob with
+  // the words `main` places; otherwise the failure says which of the three refused it.
+  if (!("stmts" in main) && main.failure === "no-landing") {
+    const run = landingRun(ctx, room, items);
+    if (!run) return main;
+    const zone = items.some((i) => itemWords(i).some(isWc)) || ctx.furniture.some((f) => isWc(f.category));
+    const was = pasteSetOf(ctx, room, items, null, false, true, false);
+    const got = pasteSetOf(ctx, room, items, run, zone, true);
+    if ("stmts" in got && "words" in was && got.words.join() === was.words.join())
+      return { stmts: got.stmts, rects: got.rects };
+    const unverified = !("stmts" in got) && got.failure === "unverified";
+    return { ...main, failure: unverified ? "landing-unverified" : "landing-refused" };
+  }
   if (!("stmts" in main)) return main;
   const run = landingRun(ctx, room, items);
   const zone = items.some((i) => itemWords(i).some(isWc)) || ctx.furniture.some((f) => isWc(f.category));
@@ -277,7 +295,11 @@ function pasteSetOf(
       return {
         item: last,
         footprint: footprintsOf(last, last.category)[0] ?? null,
-        failure: gained.startsWith("W_PATH_TOO_NARROW|") ? "squeeze" : "raises",
+        failure: gained.startsWith("W_PATH_TOO_NARROW|")
+          ? "squeeze"
+          : gained.startsWith("W_HOB_NO_LANDING|")
+            ? "no-landing"
+            : "raises",
       };
     }
   }

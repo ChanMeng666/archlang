@@ -14,6 +14,7 @@ import {
   accessibleWcSideWall,
   furnitureOverWindow,
   hobFridgeGap,
+  hobNoLanding,
   hobUnderWindow,
   wcSideClearance,
 } from "./clearances.js";
@@ -231,6 +232,9 @@ export const LINT_RULES: readonly LintRule[] = [
   // A chair or stool on a seat another piece's symbol already draws (showcase card SR7.8). Appended
   // LAST, so no existing diagnostic moves within the array.
   seatDrawnTwice,
+  // A hob without the worktop NKBA guideline 17 asks either side of it (product roadmap RM9.6,
+  // coverage class CV11). Appended LAST, so no existing diagnostic moves within the array.
+  hobNoLanding,
 ];
 
 export type { LintContext, LintRule } from "../context.js";
