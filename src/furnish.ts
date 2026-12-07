@@ -1717,11 +1717,12 @@ function clearRun(
  *
  * The note quotes one such wall, as resolved (category, thickness, status): the first, in the order
  * the stage tries the room's edges (a wall with no door first, then one with no window, then the
- * longer), whose edge holds none of the room's doors or openings, so the run could stand along it.
- * It never quotes a partition an `open between` voids, as an authored wall on an open edge is
- * refused (`E_WALL_BETWEEN_OPEN`), nor a courtyard's ring, which no `around` writes (it refuses any
- * hole). When no derived wall is left to quote, the note says why for each and quotes no wall; a
- * hand-written wall behind the room is then named as the remedy, as it is beside a quoted one.
+ * longer), whose edge holds none of the room's doors or openings, or, when every edge holds one,
+ * the first in that order. It never quotes a partition an `open between` voids, as an authored wall
+ * on an open edge is refused (`E_WALL_BETWEEN_OPEN`), nor a courtyard's ring, which no `around`
+ * writes (it refuses any hole). When every derived wall behind the room is one of those, the note
+ * says why for each and quotes no wall; a hand-written wall behind the room is then named as the
+ * remedy, as it is beside a quoted one.
  */
 function unnamedWalls(site: Site, use: UseKind): string {
   const run = `the ${use} run stands its pieces side by side, which only \`against wall … offset\` can write`;
@@ -1729,14 +1730,15 @@ function unnamedWalls(site: Site, use: UseKind): string {
     return `, and no wall behind it has an \`id=\` of its own for \`against wall\` to name: ${run}`;
   const lead = `, and no wall behind it has a name for \`against wall\` to write: ${run}; \`walls from rooms\` names none of the walls it derives`;
   const byHand = site.handWritten > 0 ? "give a wall written by hand an `id=`" : null;
-  const why = ({ wall, doors }: Site["derived"][number]): string | null => {
+  /** Why no authored wall can be typed in this derived wall's place, or null when one can. */
+  const why = ({ wall }: Site["derived"][number]): string | null => {
     const d = wall._derived!;
     if (d.open !== undefined)
       return "is opened by an `open between` (an authored wall there is refused, `E_WALL_BETWEEN_OPEN`)";
-    if (d.ring === "inner") return "is a courtyard's ring";
-    return doors > 0 ? "holds one of the room's doors or openings" : null;
+    return d.ring === "inner" ? "is a courtyard's ring" : null;
   };
-  const pick = site.derived.find((b) => why(b) === null);
+  const typeable = site.derived.filter((b) => why(b) === null);
+  const pick = typeable.find((b) => b.doors === 0) ?? typeable[0];
   if (pick === undefined) {
     const reasons = [...new Set(site.derived.map((b) => why(b)!))];
     return `${lead}, and each one behind the room ${reasons.join(" or ")}${byHand ? `: ${byHand}` : ""}`;

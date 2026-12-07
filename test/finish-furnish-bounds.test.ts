@@ -455,9 +455,10 @@ suite("furnish — smaller placement rules", () => {
 
 /**
  * Card SR4b.10: under `walls from rooms` a derived wall has no name to write, so the kitchen note's
- * remedy is the same wall typed by its rooms, quoted for the first edge the run could use (no door
- * of the room on it, not opened by `open between`). The quoted wall, filled in and written on its
- * own, must compile with no new diagnostic and give the kitchen its run against it.
+ * remedy is the same wall typed by its rooms, quoted for the first edge (in the stage's order) that
+ * holds none of the room's doors or openings, else the first edge, never one opened by `open
+ * between` or a courtyard's ring. The quoted wall, filled in and written on its own, must compile
+ * with no new diagnostic and give the kitchen its run against it.
  */
 suite("finish — a kitchen under `walls from rooms` is told a remedy it can write (SR4b.10)", () => {
   const LEAD =
@@ -586,6 +587,50 @@ ${open.map((o) => `    open between k and ${o}\n`).join("")}  }
     // Named, the wall is no longer the reason the kitchen stays empty.
     const named = finish(src.replace("  wall partition", "  wall id=hw partition"), { only: "furnish" });
     expect(named.unresolved.find((u) => u.room === "k")!.reason).not.toContain("name for `against wall`");
+  });
+
+  it("when every edge holds a door, still quotes the first wall, and writing it takes the run", () => {
+    const src = `plan "Doors4" {
+  units mm
+  room id=k at (0,0) size 4500x3000 label "Kitchen" uses kitchen
+  room id=h at (0,3000) size 4500x1500 label "Hall"
+  walls from rooms exterior 200 partition 100
+  door id=d between k and h at 600 from start width 800 hinge left swing into k
+  door id=e on h.bottom at 1500 from start width 900 hinge left swing in
+  door id=t on k.top at 600 from start width 800 hinge left swing in
+  door id=l on k.left at 600 from start width 800 hinge left swing in
+  door id=r on k.right at 600 from start width 800 hinge left swing in
+}
+`;
+    expect(noteOf(src)).toBe(
+      `${LEAD}, so write the one behind the room's top edge yourself, as \`wall id=<name> exterior thickness 200 around [<rooms>]\` listing every room the outline goes round, which takes over the span \`walls from rooms\` derived there${EMPTY}`,
+    );
+    writes(src, "k h");
+  });
+
+  it("names a courtyard's ring as a wall no typed wall replaces", () => {
+    // The kitchen's three partitions are opened; its fourth side is the courtyard's ring.
+    const src = `plan "Court" {
+  units mm
+  room id=a at (0,0) size 9000x3000 label "A"
+  room id=l at (0,3000) size 3000x3000 label "L"
+  room id=k at (3000,3000) size 3000x1500 label "Kitchen" uses kitchen
+  room id=r at (6000,3000) size 3000x3000 label "R"
+  room id=b at (0,6000) size 9000x3000 label "B"
+  outdoor id=court patio at (3000,4500) size 3000x1500 label "Court"
+  walls from rooms exterior 200 partition 100 {
+    open between k and a
+    open between k and l
+    open between k and r
+  }
+  door id=e on a.top at 1500 from start width 900 hinge left swing in
+}
+`;
+    const note = noteOf(src);
+    expect(note).toBe(
+      `${LEAD}, and each one behind the room is a courtyard's ring or is opened by an \`open between\` (an authored wall there is refused, \`E_WALL_BETWEEN_OPEN\`)${EMPTY}`,
+    );
+    expect(note).not.toContain("wall id=");
   });
 });
 
