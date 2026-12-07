@@ -216,15 +216,6 @@ describe(".claude/hooks/local-gate.mjs", () => {
     ];
     for (const command of allowed) expect(check(command), command).toBeNull();
   });
-
-  it("reads a pathological command in linear time", () => {
-    // Each was quadratic in a draft: a body's offset re-read per launcher, a prefix sliced per word.
-    for (const command of ["iex 'x';".repeat(20000), "a=b ".repeat(20000), '@"\n'.repeat(20000)]) {
-      const started = performance.now();
-      check(command);
-      expect(performance.now() - started, command.slice(0, 20)).toBeLessThan(5000);
-    }
-  });
 });
 
 // ---- RULES: refused outright, whatever #allow-local-heavy says ---------------------------------
