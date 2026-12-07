@@ -548,7 +548,7 @@ export function furnishStage(
               site.named === 0 &&
               item.place === "wall" &&
               (FURNISH_TABLE[use] ?? []).some((i) => DETAIL[i.category]?.run === true)
-                ? `, and no wall behind it has an \`id=\` of its own for \`against wall\` to name: the ${use} run stands its pieces side by side, which only \`against wall … offset\` can write`
+                ? unnamedWalls(site, use)
                 : ""
             }`;
       /** The uses left out of a room that was furnished: each is reported, never scattered. */
@@ -1222,6 +1222,12 @@ class Site {
   readonly walled: number;
   /** How many of those walls a statement can name: an authored `id=` no other wall shares. */
   readonly named: number;
+  /** The walls behind its edges that a `walls from rooms` statement derived, each once, in the
+   *  order the stage tries the edges ({@link Site.edges}). No statement can name one: such a
+   *  wall has no author-facing id (ADR 0028 §3). */
+  readonly derived: readonly RWall[];
+  /** How many of its edges have an authored wall behind them (one the source writes). */
+  readonly handWritten: number;
   /** Does a flight or a landing claim some of this room's floor? */
   readonly nearStair: boolean;
   /** Does a void or a shaft take some of this room's floor? */
@@ -1350,6 +1356,9 @@ class Site {
           p.i - q.i,
       )
       .map((p) => p.e);
+    const behind = this.edges.map((e) => walls.find((w) => w.id === e.seg!.wallId));
+    this.derived = [...new Set(behind.filter((w): w is RWall => w?._derived !== undefined))];
+    this.handWritten = behind.filter((w) => w !== undefined && w._derived === undefined).length;
   }
 
   /**
@@ -1695,6 +1704,36 @@ function clearRun(
     return faceOf({ vertical: !run.vertical, c: v, lo: Math.min(p0, p1), hi: Math.max(p0, p1) }, edge) ?? v;
   };
   return run.vertical ? [cut(run.lo, "top"), cut(run.hi, "bottom")] : [cut(run.lo, "left"), cut(run.hi, "right")];
+}
+
+/**
+ * Why a room whose walls no statement can name takes no `use` run, and what to write (cards SR4b.4,
+ * SR4b.10). A run is written `against wall <id> … offset` alone. Behind hand-written walls the
+ * remedy is an `id=` on one. A wall `walls from rooms` derived has no name to write (ADR 0028 §3),
+ * so there the remedy is the same wall typed by the rooms (`wall id=… between <A> and <B>`, or
+ * `around` for the outline), which takes over the span the statement derived. The note quotes it
+ * as resolved (category, thickness, status) for the first derived partition behind the room in the
+ * order the stage tries its edges (a wall with no door first, then one with no window, then the
+ * longer), with its two rooms, and for the outline when it is behind the room too, with a
+ * placeholder for the rooms it goes round. A partition an `open between` voids is never quoted,
+ * as an authored wall on an open edge is refused (`E_WALL_BETWEEN_OPEN`); nor is a courtyard's
+ * ring, which no `around` can write (it refuses any hole): with neither form left, the note
+ * quotes the wall written by its points, which takes over a derived span the same way.
+ */
+function unnamedWalls(site: Site, use: UseKind): string {
+  const run = `the ${use} run stands its pieces side by side, which only \`against wall … offset\` can write`;
+  if (site.derived.length === 0) return `, and no wall behind it has an \`id=\` of its own for \`against wall\` to name: ${run}`;
+  const typed = (w: RWall, rooms: string): string =>
+    `\`wall id=<name> ${w.category} thickness ${fmtSource(w.thickness)}${w.status !== undefined ? ` status ${w.status}` : ""} ${rooms}\``;
+  const partition = site.derived.find((w) => w._derived!.between !== undefined && w._derived!.open === undefined);
+  const outline = site.derived.find((w) => w._derived!.ring === "outer");
+  const pair = partition?._derived!.between;
+  const around = outline && `${typed(outline, "around [<rooms>]")} listing every room the outline goes round`;
+  const example =
+    pair !== undefined
+      ? `${typed(partition!, `between ${pair[0]} and ${pair[1]}`)}${around ? `, or the outline as ${around}` : ""}`
+      : (around ?? "`wall id=<name> <category> thickness <mm> { (x1,y1) (x2,y2) }` on the line the wall stands on");
+  return `, and no wall behind it has a name for \`against wall\` to write: ${run}; \`walls from rooms\` names none of the walls it derives, so write one of them yourself${site.handWritten > 0 ? " (or give a wall written by hand an `id=`)" : ""}, as ${example}, which takes over the span \`walls from rooms\` derived there`;
 }
 
 /** How a statement in the plan body can name the wall behind `seg`, or null when it cannot. */

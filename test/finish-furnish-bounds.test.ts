@@ -451,6 +451,38 @@ suite("furnish — smaller placement rules", () => {
     });
     expect(named.changes.filter((c) => c.room === "r").map((c) => c.text.split(" ")[1])).toContain("stove");
   });
+
+  it("under `walls from rooms` the note quotes a wall the author can write, and writing it furnishes the kitchen (card SR4b.10)", () => {
+    // Every wall is derived, so none has a name to write: `id=` is not the remedy here.
+    const src = `plan "Derived" {
+  units mm
+  room id=k at (0,0) size 3000x2600 label "Kitchen" uses kitchen
+  room id=h at (0,2600) size 3000x1500 label "Hall"
+  walls from rooms exterior 200 partition 100
+  door id=d between k and h at 1500 from start width 800 hinge left swing into k
+  door id=e on h.bottom at 1500 from start width 900 hinge left swing in
+}
+`;
+    expect(errorsOf(src)).toEqual([]);
+    const r = finish(src, { only: "furnish" });
+    expect(r.source).toBe(src);
+    const reason = r.unresolved.find((u) => u.room === "k")!.reason;
+    expect(reason).toBe(
+      'no position for the required `kitchen_sink` in "k" clears its walls, its doors and the pieces before it, and no wall behind it has a name for `against wall` to write: the kitchen run stands its pieces side by side, which only `against wall … offset` can write; `walls from rooms` names none of the walls it derives, so write one of them yourself, as `wall id=<name> partition thickness 100 between k and h`, or the outline as `wall id=<name> exterior thickness 200 around [<rooms>]` listing every room the outline goes round, which takes over the span `walls from rooms` derived there — the room was left empty',
+    );
+    // Each quoted statement, filled in and written, is a wall the plan accepts with no new
+    // diagnostic. The partition holds the kitchen's door, so the run takes the outline.
+    const written = (wall: string): string => src.replace("  walls from rooms", `  ${wall}\n  walls from rooms`);
+    const partition = written("wall id=kw partition thickness 100 between k and h");
+    const outline = written("wall id=kw exterior thickness 200 around [k h]");
+    for (const s of [partition, outline]) {
+      expect(errorsOf(s)).toEqual([]);
+      expect(codes(s)).toEqual(codes(src));
+    }
+    const furnished = finish(outline, { only: "furnish" }).changes.filter((c) => c.room === "k");
+    expect(furnished.map((c) => c.text.split(" ")[1])).toContain("stove");
+    expect(furnished.some((c) => c.text.includes("against wall kw"))).toBe(true);
+  });
 });
 
 /**
