@@ -489,6 +489,83 @@ suite("finish — the title it writes fits its row: no W_TITLE_OVERFLOW from fin
     expect(overflow(r.source)).toEqual([]);
   });
 
+  it("the row's limit is the rule's own: found through lint(), never through the shared helper (SR4b.9)", () => {
+    // The longest run of `x` W_TITLE_OVERFLOW passes in a written title, with no caption and
+    // with a caption `sheet text` writes. A limit `fittedProject` held apart from the rule's,
+    // either way, moves one of the four expectations below.
+    const titled = (value: string, caption: string | null): string => {
+      const src = BARE.replace("  north up\n", `  north up\n  title { project "${value}" }\n`);
+      return caption === null ? src : withCaption(src, caption);
+    };
+    for (const caption of [null, "Bezeichnung des Vorhabens"]) {
+      // Bounded: a rule that never fires would otherwise loop for ever.
+      const cap = 4 * most;
+      let limit = 0;
+      while (limit <= cap && overflow(titled("x".repeat(limit + 1), caption)).length === 0) limit++;
+      expect(limit, `W_TITLE_OVERFLOW passed every value up to ${cap} characters (${caption})`).toBeLessThanOrEqual(
+        cap,
+      );
+      expect(limit, String(caption)).toBeGreaterThan(1);
+      expect(fittedProject("x".repeat(limit), caption)).toBe("x".repeat(limit));
+      const cut = fittedProject("x".repeat(limit + 1), caption)!;
+      expect(cut).toBe(`${"x".repeat(limit - 1)}…`);
+      expect(overflow(titled(cut, caption))).toEqual([]);
+    }
+  });
+
+  it("a cut keeps whole a mark after its base, ZWJ sequences, skin tones, variation selectors, tag flags and flag pairs (SR4b.7)", () => {
+    // Each name puts one of those sequences where a code-point cut would split it; the value
+    // keeps the sequence whole or leaves it out. Widths count UTF-16 units, so the padding is
+    // measured from `most`, the row's own count. (Not kept whole, by design: conjoining Hangul
+    // jamo, virama conjuncts, prepended marks, CR LF: `graphemeBoundaries`, `src/finish.ts`.)
+    const y = (n: number): string => "y".repeat(n);
+    const cases: Array<[string, string]> = [
+      // the card's: `Cafe` + U+0301, where the cut would keep the `e` and drop its accent
+      [`${y(most - 5)}Cafe\u{301}teria`, `${y(most - 5)}Caf…`],
+      [`${y(most - 2)}e\u{301}abc`, `${y(most - 2)}…`],
+      // a ZWJ family: the cut would keep its first person
+      [`${y(most - 3)}\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}zz`, `${y(most - 3)}…`],
+      // a thumbs-up and its skin-tone modifier
+      [`${y(most - 3)}\u{1F44D}\u{1F3FD}zzz`, `${y(most - 3)}…`],
+      // a heart and its emoji variation selector
+      [`${y(most - 2)}\u{2764}\u{FE0F}zzz`, `${y(most - 2)}…`],
+      // an ideograph and its ideographic variation selector (U+E0100–U+E01EF)
+      [`${y(most - 3)}\u{8FBB}\u{E0100}zz`, `${y(most - 3)}…`],
+      // England's flag: a black flag and its tag characters (U+E0020–U+E007F)
+      [`${y(most - 4)}\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}zz`, `${y(most - 4)}…`],
+      // two flags: the cut would fall between the second flag's two regional indicators
+      [`${y(most - 8)}\u{1F1F3}\u{1F1FF}\u{1F1F3}\u{1F1FF}zz`, `${y(most - 8)}\u{1F1F3}\u{1F1FF}…`],
+      [`${y(most - 4)}\u{1F1F3}\u{1F1FF}\u{1F1F3}\u{1F1FF}`, `${y(most - 4)}…`],
+      // an odd run of five: two flags, then a lone indicator, which starts a new one, so the cut
+      // may fall before it
+      [
+        `${y(most - 10)}${"\u{1F1F3}\u{1F1FF}".repeat(2)}\u{1F1F3}zz`,
+        `${y(most - 10)}${"\u{1F1F3}\u{1F1FF}".repeat(2)}…`,
+      ],
+    ];
+    for (const [name, value] of cases) {
+      expect(fittedProject(name, null), JSON.stringify(name)).toBe(value);
+      expect(projectOf(finish(named(name), { only: "sheet" }).source)).toBe(value);
+    }
+  });
+
+  it("a word is cut inside when the whole words would keep under half of what fits (SR4b.8)", () => {
+    // The row's example: the word fallback kept only `A`.
+    expect(fittedProject("A Supercalifragilisticexpialidocious house", null)).toBe("A Supercalifragilisticex…");
+    // ...and the fidelity pair it named: there the whole words keep 16 of the 24 characters that
+    // fit, more than half, so both are still cut back to the same words.
+    expect(fittedProject("Min Bedroom Flat (faithful)", null)).toBe("Min Bedroom Flat…");
+    expect(fittedProject("Min Bedroom Flat (laundered)", null)).toBe("Min Bedroom Flat…");
+    // The threshold, from the row's own count: whole words keeping exactly half of the
+    // characters that fit are kept; one character fewer and the cut falls inside the next word.
+    const fit = most - 1;
+    const half = Math.ceil(fit / 2);
+    const z = "z".repeat(most * 2);
+    expect(fittedProject(`${"x".repeat(half)} ${z}`, null)).toBe(`${"x".repeat(half)}…`);
+    const under = `${"x".repeat(half - 1)} ${z}`;
+    expect(fittedProject(under, null)).toBe(`${under.slice(0, fit)}…`);
+  });
+
   it("for any name, the title finish writes raises no W_TITLE_OVERFLOW and is the name or its cut", () => {
     const ch = fc.constantFrom(..."abcXYZ 0-–(),.é中W".split(""));
     fc.assert(
