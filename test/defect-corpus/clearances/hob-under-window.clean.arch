@@ -2,8 +2,9 @@
 # twin-of: hob-under-window
 # origin: audits/2026-10-24-first-contact-rerun.md NC8 with the sink under the window and the hob beside it
 # expect: none
-# fact: the sink spans x 1600-2400 under the window (x 1400-2600) and the stove x 2700-3300, 100 mm past its end;
-#   the fridge (x 400-1000) stands clear of both the window and the hob
+# fact: the sink spans x 1600-2400 under the window (x 1400-2600) and the stove x 2900-3500, 300 mm past its end,
+#   between two counters (x 2400-2900 and 3500-3900, CV11); the fridge (x 400-1000) stands clear of both the
+#   window and the hob
 plan "Sink under the window" {
   units mm
   grid 50
@@ -18,5 +19,7 @@ plan "Sink under the window" {
   furniture fridge against wall shell segment 0 offset 700 in r_kitchen
   furniture counter against wall shell segment 0 offset 1300 in r_kitchen
   furniture kitchen_sink against wall shell segment 0 offset 2000 in r_kitchen
-  furniture stove against wall shell segment 0 offset 3000 in r_kitchen
+  furniture counter against wall shell segment 0 offset 2650 size 500x600 in r_kitchen
+  furniture stove against wall shell segment 0 offset 3200 in r_kitchen
+  furniture counter against wall shell segment 0 offset 3700 size 400x600 in r_kitchen
 }

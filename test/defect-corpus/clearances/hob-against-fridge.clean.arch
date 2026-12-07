@@ -2,7 +2,8 @@
 # twin-of: hob-against-fridge
 # origin: audits/archcanvas-public-examples.md CB2 with a counter between the hob and the fridge
 # expect: none
-# fact: a counter (x 2200-2800) stands between the stove (1600-2200) and the fridge (2800-3400): a 600 mm gap
+# fact: a counter (x 2200-2800) stands between the stove (1600-2200) and the fridge (2800-3400): a 600 mm gap;
+#   the other counter (x 1000-1600) stands on the stove's other side, the sink (x 200-1000) past it (CV11)
 plan "Hob clear of the fridge" {
   units mm
   grid 50
@@ -14,8 +15,8 @@ plan "Hob clear of the fridge" {
   door id=d_mid at (4000,2000) width 800 wall w_mid
   window at (0,2000) width 1200 wall shell
   window at (6000,2000) width 1200 wall shell
-  furniture counter against wall shell segment 0 offset 500 in r_kitchen
-  furniture kitchen_sink against wall shell segment 0 offset 1200 in r_kitchen
+  furniture kitchen_sink against wall shell segment 0 offset 600 in r_kitchen
+  furniture counter against wall shell segment 0 offset 1300 in r_kitchen
   furniture stove against wall shell segment 0 offset 1900 in r_kitchen
   furniture counter against wall shell segment 0 offset 2500 in r_kitchen
   furniture fridge against wall shell segment 0 offset 3100 in r_kitchen

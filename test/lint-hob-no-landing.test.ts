@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { compile, type Diagnostic, ERROR_CATALOG, lint, lintCoverage } from "../src/index.js";
 import { LINT_PROFILE_NAMES } from "../src/lint/ruleset.js";
+import { ruleRefOf } from "../src/lint/rule-ref.js";
 import { EXAMPLE_FILES, EXAMPLES_WORLD } from "./helpers/d4-oracle.js";
 
 const CODE = "W_HOB_NO_LANDING";
@@ -83,8 +84,11 @@ suite("W_HOB_NO_LANDING", () => {
     expect(of(`${CASE.replace(/}\s*$/, "")}${run}}\n`)).toEqual([]);
   });
 
-  it("a sink, a fridge or a bar counter beside the hob lands nothing", () => {
-    for (const piece of ["kitchen_sink", "dishwasher", "bar_counter"]) {
+  it("a sink, a dishwasher, an oven or a bar counter beside the hob lands nothing", () => {
+    // Guideline 17 asks for landing area, the worktop a pan is set down on: a dishwasher or an oven
+    // under the worktop beside the hob is drawn as its own piece, not as worktop, so it is not one
+    // (the coordinator's reading of the source, PR #1092 round 2). A fridge is W_HOB_FRIDGE_GAP's.
+    for (const piece of ["kitchen_sink", "dishwasher", "oven", "bar_counter"]) {
       const src = `${CASE.replace(/}\s*$/, "")}  furniture ${piece} against r_kitchen.top offset 2900 size 400x600\n}\n`;
       expect(of(src), piece).toHaveLength(1);
     }
@@ -123,6 +127,28 @@ suite("W_HOB_NO_LANDING", () => {
     expect(lintCoverage(CASE)!.families.find((f) => f.family === "furniture")!.status).toBe("ran");
   });
 
+  it("the longer side needs the 381 mm figure: 350 mm each side warns, 350 and 400 mm do not", () => {
+    // The 305 mm counter on the hob's west side cut to 350 mm, and 350 mm abutting its east side.
+    const west = edit(
+      "  furniture counter against r_kitchen.top offset 1800 size 600x600\n",
+      "  furniture counter against r_kitchen.top offset 1925 size 350x600\n",
+    );
+    const pair = (east: number): string =>
+      west.replace(
+        /}\s*$/,
+        `  furniture counter against r_kitchen.top offset ${2700 + east / 2} size ${east}x600\n}\n`,
+      );
+    const ds = of(pair(350));
+    expect(ds).toHaveLength(1);
+    expect(ds[0]!.message).toBe(
+      "The stove in Kitchen has 350 mm of worktop on one side and 350 mm on the other; a cooking surface needs 305 mm of counter abutting one side and 381 mm the other to land a pan on.",
+    );
+    // The shorter side clears `hobLandingMm`, so the figure cited is the longer side's.
+    expect(ruleRefOf(ds[0]!)?.key).toBe("hobLandingLongMm");
+    expect(of(pair(350), { ruleset: { hobLandingLongMm: null } })).toEqual([]);
+    expect(of(pair(400))).toEqual([]);
+  });
+
   it("each figure is the ruleset's: both null turn it off, one null drops that side's half", () => {
     expect(of(CASE, { ruleset: { hobLandingMm: null, hobLandingLongMm: null } })).toEqual([]);
     // 600 mm one side, 0 the other: with only the 381 mm figure, the 600 mm side lands it.
@@ -130,12 +156,43 @@ suite("W_HOB_NO_LANDING", () => {
     expect(of(CASE, { ruleset: { hobLandingLongMm: null } })).toHaveLength(1);
   });
 
-  it("is silent over every plan under examples/ under every profile", () => {
+  /**
+   * The plans under examples/ that report it, once each, at each profile. Every one is a showcase
+   * plan main gained after the rule's first round (none of them was in the tree then); each kitchen
+   * really lacks the landing (the drafting-sheets kitchen's counter on the sink side is 300 mm; the
+   * cottage and the renovation abut the stove's other side with the sink, the apartment with an
+   * oven), and the bakery, whose stove stands beside its ovens, is judged only by
+   * residential-basic, which reads every plan as a home. Editing them moves their drawings and every digest over the
+   * examples, so that is left to the owner (PR #1092, round 2); until then the set is pinned here.
+   */
+  const ALL = ["default", ...LINT_PROFILE_NAMES];
+  const KITCHENS_SHORT_OF_A_LANDING: Readonly<Record<string, readonly string[]>> = {
+    "showcase/cafe-bakery.arch": ["residential-basic"],
+    "showcase/city-apartment.arch": ALL,
+    "showcase/drafting-sheets.arch": ALL,
+    "showcase/drafting-sheets.blueprint.arch": ALL,
+    "showcase/drafting-sheets.dark.arch": ALL,
+    "showcase/drafting-sheets.materials.arch": ALL,
+    "showcase/drafting-sheets.mono.arch": ALL,
+    "showcase/drafting-sheets.presentation.arch": ALL,
+    "showcase/drafting-sheets.rendered.arch": ALL,
+    "showcase/drafting-sheets.theme-from.arch": ALL,
+    "showcase/drafting-sheets.theme-override.arch": ALL,
+    "showcase/garden-cottage.arch": ALL,
+    "showcase/renovation.arch": ALL,
+  };
+
+  it("over the plans under examples/, at every profile, reports only the pinned showcase kitchens, once", () => {
     const files = Object.entries(EXAMPLE_FILES);
     expect(files.length).toBeGreaterThan(40);
+    const got: Record<string, string[]> = {};
     for (const [f, src] of files)
-      for (const p of [undefined, ...LINT_PROFILE_NAMES])
-        expect(of(src, { world: EXAMPLES_WORLD, ...(p ? { profile: p } : {}) }), `${f} ${p ?? ""}`).toEqual([]);
+      for (const p of ALL) {
+        const n = of(src, { world: EXAMPLES_WORLD, ...(p === "default" ? {} : { profile: p }) }).length;
+        expect(n, `${f} ${p}`).toBeLessThanOrEqual(1);
+        if (n) got[f] = [...(got[f] ?? []), p];
+      }
+    expect(got).toEqual(KITCHENS_SHORT_OF_A_LANDING);
   }, 120_000);
 
   it("the catalogue's example reports it and its fixed form does not", () => {
