@@ -16,6 +16,7 @@
 | SR2c 展示集补齐 | 已做（#1195）：新方案 `ferry-terminal`，展示集 15 个，`KNOWN_GAPS` 已空 |
 | D 波已做 | SR4b.1（#1196）、SR4b.2（#1197）、SR6.1a–SR6.1e（#1202）、SR7.76（#1203）、SR6.2a–SR6.2d（#1205）、SR7.71（#1206）、SR7.74 与 SR7.71b（#1209）、SR6.2f–SR6.2h（#1210）、SR7.71a（#1212）、SR7.74a（#1213）、SR6.1f–SR6.1h 与 SR6.2i（#1219）、SR4b.4–SR4b.6 与 SR7.76b（#1221）、SR7.1d（#1225）；展示集改回 `dims auto` 的试改草稿 #1220 搁置，先修编译器（SR7.1b 并 SR7.1e 的 #1224；所有者定了 SR-D11，上限拆成单独的重取 PR 先合并）；SR4c.6 已做（#1230）；SR7.1b 与 SR7.1e 已做（#1224，上限重取 #1232）；SR7.74b 已做（#1235，上限重取 #1234，裁定 SR-D12）；SR7.1h（#1239）、SR7.1c（#1240）已做；SR7.1a 已做（#1242） |
 | 发版 1.71.1 | 已做（所有者 2026-12-06 同意，只管这一次）：1.71.1（#1201，tag `v1.71.1`）：core 1.71.1、archlang-mcp 0.2.57、VS Code 0.57.1（Marketplace 与 Open VSX）、ClawHub 技能 1.71.1（审核 CLEAN）、MCP 注册表 0.2.57、Docker MCP Catalog 的 PR docker/mcp-registry#6704 的 `source.commit` 改到 `96883ee0`；archlang-3d 0.11.1、arch-plan 0.1.3 没变不发。OpenAI 插件目录：草稿 1.71.1 已上传、五个技能扫描通过、元数据无问题，提交时的六项声明被权限分类器拦下，所有者 2026-12-06 手动提交并发布了 1.71.1。再下一次发版仍要所有者点头 |
+| 发版 1.72.0 | 已做（所有者 2026-12-07 同意，只管这一次，已用完）：#1254（合并 `d228def1`，tag `v1.72.0`）：core 1.72.0、archlang-mcp 0.2.58、VS Code 0.58.0（Marketplace 与 Open VSX）、MCP 注册表 0.2.58、ClawHub 技能 1.72.0（等扫描）；archlang-3d、arch-plan、font-cjk 没变不发。OpenAI 插件目录草稿 1.72.0 已上传，**所有者提交声明并发布**。Docker MCP Catalog 的 `source.commit` 没改（对外 PR，等所有者）。再下一次发版仍要所有者点头 |
 | ArchCanvas 升到 1.71.0 | **所有者 2026-12-05 决定暂缓**，ArchCanvas 仍是 `archlang ^1.69.0`、`archlang-3d ^0.10.0`。它的规则要求编译器升级跑一次付费评测、所有者先看费用；所有者再提出前不要开始 |
 
 公开面：首页、/3d、/examples 的展示部分、playground（默认 riverside-house）、/gallery、README 与 npm、VS Code 的 README、主站 /showcase（从展示仓库同步）都已是新方案。**还在用旧图的：** /examples 与 /3d 里展示集之后的旧方案、README 的 5 张展示图仍是整张 A3 图纸（SR4c.6）。
@@ -72,6 +73,9 @@
 | #1239 | SR7.1h | 两条超页警告与它们的目录条目改短改真；两轮评审 |
 | #1240 | SR7.1c | 打通的墙不再有 walls 链端头与墙厚数字；`walls` 下链已读出的厚度不再另标；两轮评审 |
 | #1234 | SR-D12 | 按裁定 SR-D12 重取编译器路径上限（339,000 B），单独成 PR、一轮评审 |
+| #1254 | 发版 | 1.72.0 的版本号 PR；一轮评审（改了 CHANGELOG 里 Studio Office 的矛盾说法、VS Code 说明、MCP 一条）；发版前验证在合并前做完 |
+| #1256 | SR4b.7–SR4b.10 | 标题按字素切、整词剩太少在词中切；测试经 `lint()` 找上限；`walls from rooms` 下厨房说明给作者写得出的墙；语料只动 3 个文件的 5 条厨房说明；两轮评审，最后一轮由协调者用评审探针核对 |
+| #1259 | SR7.71c、SR7.74e–g | 室外标签名字与面积数字分开给补救；链线贴边精确判定；链线配对单独计数；语料 0 变动；两轮评审 |
 | #1235 | SR7.74b | 标签放置把 `dims auto` 链的线与端头短斜线当障碍，找不到格点时也试链间空隙；一轮评审 |
 | #1224 | SR7.1b、SR7.1e | 图纸适配按边只扣画出范围没盖住的尺寸带；手写 `dim` 的线与数字、轴线编号圈计入画出范围；多层按超得最多的那层报；两轮评审 |
 | #1204、#1207、#1211 | 规划 | 2026-12-06 的状态同步 |
@@ -95,6 +99,8 @@ README 的 5 张展示图换成只画图本身的版本，`llms.txt` 第 45 行�
 
 接下来（动绘图或语料 lint 的卡彼此串行）：
 
+**2026-12-07 晚的状态（先读这段，比下一段新）：** 发版 1.72.0 已做（§3.7，同意已用完）。P3 卡包：#1259（SR7.71c、SR7.74e–SR7.74g）已合并；#1256（SR4b.7–SR4b.10）两轮评审后协调者核对通过，已合并（`1c418bb7`）；#1257（SR7.78、SR6.1i、SR7.1g、SR4c.12）在第 2 轮修正，修完由协调者用评审者的探针核对后合并（钩子属高风险档，要协调者判断）；文字包（SR7.1k、SR7.1l、SR7.1o、SR7.1p、SR7.1q）已派。下一张串行卡是标签放置包（SR7.74i–SR7.74k、SR7.1m），之后 SR7.74c、SR7.74d、SR7.74h、SR7.1n，再 SR7.1i。新余项 SR4b.11、SR4b.12、SR7.78a。要所有者：SR4c.10、SR4c.11、SR7.1j、Docker MCP Catalog 跟进、OpenAI 1.72.0 的提交与发布。协调者的会话状态在 `D:\.claude-scratch\2026-12-07\p3\coord-state.md`，任务简报在同一文件夹（`brief-p3-*.md`、`limits-common.md`）。
+
 **2026-12-07 的状态（先读这段）：** 展示集改回 `dims auto` 拆成 SR7.1a–SR7.1g（README §4a）。试改草稿 #1220 只改成 3 个方案，搁置作参照；所有者看过前后图，选"先修编译器，再一次改回全部"。已合并：上限重取 #1232（裁定 SR-D11：嵌入路径 324,000 B、首次使用路径 446,000 B）、SR7.1b 并 SR7.1e #1224（`9cd8ca0d`，两轮评审；余项 SR7.1h–SR7.1j）。SR7.74b 已做（#1235；编译器路径上限按裁定 SR-D12 重取到 339,000 B，#1234；余项 SR7.74i–SR7.74k）。SR7.1h 已做（#1239，超页警告文字）；SR7.1c 已做（#1240：房间里的零散数字是墙厚标注，打通的墙不再标、`walls` 下链已读出的厚度不再另标；`walls` 不带总尺寸是规定行为，总尺寸由 SR7.1a 用 `dims auto all` 或手写总尺寸给）。SR7.1a 已做（#1242）：13 个展示方案全部改回 `dims auto`；所有者看过前后图，定了 SR-D13（studio-office 用 A2；library-pavilion 每桌 3 把椅子）；草稿 #1220 已关闭。SR7.76a 已做（#1247）。所有者同意下一次发版（§3.7）。次序：发版 → P3 卡。README 链接由 `npm run gen:doors` 生成（SR7.1d），改展示方案不再要特殊会话。SR4c.6 已做（#1230）：所有者开的特殊会话写成，修正轮由普通执行者做；余项 SR4c.10（README 图仍小）、SR4c.11、SR4c.12。
 
 1. ~~展示集改回 `dims auto`~~ 已做（SR7.1a，#1242）。原记录：（§4b 的 B 行）`examples/showcase/*.arch` 现在都手写尺寸，前置的 SR7.71、SR7.74、SR7.71a、SR7.74a 都已合并。改回后每个方案仍要 `arch validate --strict --json` 无诊断（§4 第 1 条）。SR7.71 执行者量过：`dims auto all` 下 riverside-house 报 3 处剖切符号压数字（把 B 剖切加长到 (-2500,2400)->(16500,2400) 就不报），library-pavilion 报 2 处；带阳台的方案可能报 SR7.74b 那种标签压链线。这是绘图改动：全语料对比、换回、逐行写理由重取钉子、协调者看前后图；`docs/overview.md` 等处的 playground `#z=` 链接要用 `node scripts/gen-permalink.mjs <file>` 重新生成（`check:quick` 不跑 `test/readme-permalink.test.ts`，SR7.74a 第一轮因此 CI 红）。
@@ -108,6 +114,8 @@ README 的 5 张展示图换成只画图本身的版本，`llms.txt` 第 45 行�
 `nightly.yml` 的 "Secret scan (gitleaks)" 从 2026-11-30 起每晚红：`generic-api-key` 规则把测试文件里的摘要钉子（十六进制哈希，如 `test/import-module-lets.test.ts`、`test/byte-identity-baseline.ts`）当成 API 密钥。是误报，没有泄露；release-check 不把这个任务算作发版门槛。记在 `docs/backlog.md` 3.1；修法是按 `.gitleaksignore` 的规矩逐条核实后按指纹放行，或给 gitleaks 加只针对摘要钉子格式的 allowlist 规则（不要整体关掉这条规则）。
 
 ### 3.7 发版
+
+**1.72.0 已发（2026-12-07），所有者 2026-12-07 的同意已用完。** 下一次发版要所有者重新同意。发版中验证过的：版本号按 `compat-check` 与导出类型的变化定（导出联合类型多了成员 → minor）；CHANGELOG 的条目若写于后来合并的改动之前，要逐条对照发版时的代码（本次 Studio Office 两条互相矛盾）；别的会话的 DXF 列车在发版中合并，发版分支同步后它的条目自动落进 `[1.72.0]`；OpenAI 门户在"Create draft from ZIP"用 `file_upload` 上传顺利，提交声明归所有者。
 
 **2026-12-07：所有者同意 1.71.1 之后的下一次发版（只管这一次），原话"如果你认为有必要发版，那么我同意发版，留到新窗口claude code当中进行"。协调者判断有必要：1.71.1 之后 main 上有用户可见的改动——SR7.74b（计划要求赶下次发版）、超出图幅提示文字（SR7.1h）、`dims auto` 尺寸带与图幅判定（SR7.1b、SR7.1e、SR7.1c）、岛台灶板进厨房 lint（SR7.76a）、13 个展示方案改回 `dims auto`（SR7.1a）。在新会话里按 `.claude/commands/release-check.md` 发；版本号按 CHANGELOG 的改动性质定。ArchCanvas 升级继续暂缓：不要开始、不要计划、不要提议。发完后这次同意即用完。**
 
