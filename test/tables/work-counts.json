@@ -1,5 +1,5 @@
 {
-  "_reason": "RM9.6 CV11 (PR #1092) on the merge of origin/main d130a5ee5: new column hobLandingTests, and with the rule unregistered no other count moves; one cell differs from main's table that the rule does not move: examples/courtyard-family labelChainReads 70 -> 63, stale on main (SR7.74h edited that example after the table was taken) and 63 with hobNoLanding taken out of LINT_RULES too",
+  "_reason": "RM9.6 CV11 (PR #1092) on the merge of origin/main d4c0e2fc8: new column hobLandingTests, and with the rule unregistered no other count moves; one cell differs from main's table that the rule does not move: examples/courtyard-family labelChainReads 70 -> 63, stale on main (SR7.74h edited that example after the table was taken) and 63 with hobNoLanding taken out of LINT_RULES too",
   "_tolerance": 0.1,
   "_totalTolerance": 0.03,
   "_floor": 8,

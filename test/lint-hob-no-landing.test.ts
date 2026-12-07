@@ -159,32 +159,14 @@ suite("W_HOB_NO_LANDING", () => {
   });
 
   /**
-   * The plans under examples/ that report it, once each, at each profile. Every one is a showcase
-   * plan main gained after the rule's first round (none of them was in the tree then); each kitchen
-   * really lacks the landing (the drafting-sheets kitchen's counter on the sink side is 300 mm; the
-   * cottage and the renovation abut the stove's other side with the sink, the apartment with an
-   * oven), and the bakery, whose stove stands beside its ovens, is judged only by
-   * residential-basic, which reads every plan as a home. Editing them moves their drawings and every digest over the
-   * examples, so that is left to the owner (PR #1092, round 2); until then the set is pinned here.
+   * The plans under examples/ that report it, by profile: none. Main's showcase plans added after the
+   * rule's first round did (thirteen kitchens, PR #1092 round 2); the examples PR #1279 (RM-D73) gave
+   * each hob a worktop either side, so the set is empty again and a plan that reports it is a finding.
    */
   const ALL = ["default", ...LINT_PROFILE_NAMES];
-  const KITCHENS_SHORT_OF_A_LANDING: Readonly<Record<string, readonly string[]>> = {
-    "showcase/cafe-bakery.arch": ["residential-basic"],
-    "showcase/city-apartment.arch": ALL,
-    "showcase/drafting-sheets.arch": ALL,
-    "showcase/drafting-sheets.blueprint.arch": ALL,
-    "showcase/drafting-sheets.dark.arch": ALL,
-    "showcase/drafting-sheets.materials.arch": ALL,
-    "showcase/drafting-sheets.mono.arch": ALL,
-    "showcase/drafting-sheets.presentation.arch": ALL,
-    "showcase/drafting-sheets.rendered.arch": ALL,
-    "showcase/drafting-sheets.theme-from.arch": ALL,
-    "showcase/drafting-sheets.theme-override.arch": ALL,
-    "showcase/garden-cottage.arch": ALL,
-    "showcase/renovation.arch": ALL,
-  };
+  const KITCHENS_SHORT_OF_A_LANDING: Readonly<Record<string, readonly string[]>> = {};
 
-  it("over the plans under examples/, at every profile, reports only the pinned showcase kitchens, once", () => {
+  it("is silent over every plan under examples/ under every profile", () => {
     const files = Object.entries(EXAMPLE_FILES);
     expect(files.length).toBeGreaterThan(40);
     const got: Record<string, string[]> = {};
