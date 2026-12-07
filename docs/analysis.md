@@ -1334,7 +1334,7 @@ What it cannot tell you:
 | Wet rooms | `W_ROOM_NOT_ENCLOSED`, `W_ROOM_NO_FIXTURE` |
 | Garage | `W_GARAGE_TOO_NARROW` |
 | Stairs | `W_STAIR_TOO_STEEP`, `W_STAIR_RISER_TOO_HIGH`, `W_STAIR_NO_LANDING`, `W_STAIR_NO_VOID`, `W_SWING_OVER_STAIR` |
-| Furniture / fixtures | `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`, `W_FIXTURE_WRONG_ROOM`, `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_WC_SIDE_CLEARANCE`, `W_ACCESSIBLE_WC_SIDE_WALL`, `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, `W_FOOTPRINT_TRANSPOSED`, `W_BED_UNDERSIZED`, `W_FURNITURE_ON_STAIR`, `W_FURNITURE_ON_VOID`, `W_SEAT_FACING_WALL`, `W_SEAT_DRAWN_TWICE` |
+| Furniture / fixtures | `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`, `W_FIXTURE_WRONG_ROOM`, `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_WC_SIDE_CLEARANCE`, `W_ACCESSIBLE_WC_SIDE_WALL`, `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, `W_HOB_NO_LANDING`, `W_FOOTPRINT_TRANSPOSED`, `W_BED_UNDERSIZED`, `W_FURNITURE_ON_STAIR`, `W_FURNITURE_ON_VOID`, `W_SEAT_FACING_WALL`, `W_SEAT_DRAWN_TWICE` |
 | Circulation quality | `W_ROOM_NO_CLEAR_PATH`, `W_PATH_TOO_NARROW`, `W_CIRCUITOUS_PATH` |
 | Circulation and privacy | `W_ROOM_VIA_PRIVATE`, `W_WET_ROOM_DOOR`, `W_ENTRANCE_INTO_PRIVATE`, `W_CORRIDOR_DRAWN_INSIDE` |
 | Enclosure | `W_BOUNDARY_NO_WALL`, `W_FLOOR_UNASSIGNED`, `W_ROOM_OUTSIDE_SHELL` |
@@ -1402,12 +1402,20 @@ be fixed within reach (Approved Document M4(2) Diagram 2.5 and M4(3) Diagrams 3.
 mm; the ADA 2010 Standards 604.2's 16–18 in lies inside it). Only a straight wall counts; a basin
 beside the pan holds no rail. Measured as the side-clearance rule measures, hint only.
 
-Two more read a cooking surface (`stove`, `hob`, `cooktop`, and the hob plate a long `island`
-draws, measured where it is drawn). `W_HOB_UNDER_WINDOW` fires when one
+Three more read a cooking surface (`stove`, `hob`, `cooktop`; the first two also the hob plate a
+long `island` draws, measured where it is drawn). `W_HOB_UNDER_WINDOW` fires when one
 stands against a window's wall across part of its span (the band the tall-unit rule reads): a
 curtain over the flames, and the reach across the burners to open it. `W_HOB_FRIDGE_GAP` fires when
 a fridge or other tall unit stands inside `hobLandingMm` (305 mm) of the hob's side, the worktop a
-cook lands a pan on. Both read every plan, a café's kitchen as a dwelling's.
+cook lands a pan on. Both read every plan, a café's kitchen as a dwelling's. `W_HOB_NO_LANDING`
+fires when the worktop itself is missing: a side's landing is the run of `counter` or `worktop`
+pieces abutting the hob with no gap, and the NKBA guidelines (guideline 17) ask for 305 mm on one
+side and 381 mm (`hobLandingLongMm`) on the other. A hob `W_HOB_FRIDGE_GAP` reports, or one whose side
+walls leave no room for the pair, is not judged, and neither is a plan that reads as non-residential
+or an island's hob plate (the island draws it on its own worktop, at least 305 mm from its end).
+Its hint quotes the `counter` statements that land the hob where they fit; `finish` never leaves a
+kitchen empty for it, and names it in `unresolved` where no layout it tries lands both sides (owner
+ruling RM-D150).
 
 `W_DOORWAY_BLOCKED` keeps a doorway's approach clear: the span, jamb to jamb, `doorwayLandingMm`
 (300 mm) past each face of the wall, for a door and for a leaf-less `opening` alike (a counter

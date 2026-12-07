@@ -408,11 +408,17 @@ written as a sum can differ by a millimetre or more (up to half a millimetre per
 literal): `24ft` is `7315`, but `12ft` + `12ft` is `3658 + 3658 = 7316`. A shell
 drawn to `24ft` around two stacked rooms `a` and `b` of `12ft` each then leaves
 `b`'s far edge 1 mm off the wall, and a door on that edge fails with
-`E_OPENING_NO_SHARED_WALL` ([#1273](https://github.com/ChanMeng666/archlang/issues/1273)).
-Write a length once and reuse it (`let D = 24ft`, or the room's datum `b.bottom`)
-rather than adding literals again. A literal whose total is a whole number of
-inches divisible by 5 converts exactly (`5in` is `127`; so are `5ft`, `2.5ft` and
-`12ft6in`), so it never drifts.
+`E_OPENING_NO_SHARED_WALL` ([#1273](https://github.com/ChanMeng666/archlang/issues/1273)),
+whose first hint then names the edge's coordinate and the wall's, and says the gap
+may be this rounding. It does so for a wall parallel to the line and overlapping it,
+off it by no more than half a millimetre per imperial literal the plan (and the
+modules it imports) writes, and 5 mm at most; never for a demolished wall, nor for a
+partition where the edge needs an exterior wall. Write each length once and build on
+it (`let H = 12ft`, then `2 * H` for the shell), or draw the wall to the room's datum
+(`b.bottom`), rather than adding literals again. `archlang fmt` writes each literal as its
+millimetres, so a formatted plan, or one passed through Plan JSON, no longer gets that
+hint. A literal whose total is a whole number of inches divisible by 5 converts
+exactly (`5in` is `127`; so are `5ft`, `2.5ft` and `12ft6in`), so it never drifts.
 
 The feet-and-inch marks, glued fractions and inches before feet are refused with
 `E_IMPERIAL_FORM`, whose message names the accepted forms: `12'6"` (`"` opens a
@@ -4350,7 +4356,9 @@ An authored sheet is kept. If the drawing would not fit it with every statement 
 
 Run it after lint is clean. The result is checked before it is returned: it never has a
 compile error, or a diagnostic code under any lint profile, that the plan did not have, on any
-storey. A sheet statement that would break that is left out and named in `unresolved` with the `codes`
+storey, with one named exception: a kitchen whose hob no layout `finish` tries can stand between
+two worktops is still furnished, and may then hold `W_HOB_NO_LANDING`, but only when that room's
+note in `unresolved` names the code. A sheet statement that would break that is left out and named in `unresolved` with the `codes`
 it would have raised, and the rest are still written. `dims auto all` steps down to
 `dims auto overall` first, for example when an opening on an angled or curved wall is on no
 chain (`W_OPENING_NOT_DIMENSIONED`), and is left out only when that is refused too. Nothing is

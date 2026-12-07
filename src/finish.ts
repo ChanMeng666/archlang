@@ -25,7 +25,10 @@
  *   2. **Never worse** — the result has no compile error and no diagnostic code (compile +
  *      lint under every profile, as a multiset, on each storey as well as over the plan) the
  *      input did not have, and no new hard furniture conflict. A statement that would break this is left out and reported in
- *      `unresolved`; the sheet stage writes the rest (see {@link sheetStage}).
+ *      `unresolved`; the sheet stage writes the rest (see {@link sheetStage}). One code is named
+ *      instead of refused: `W_HOB_NO_LANDING` (`NAMED_NOT_GATED`, `src/furnish.ts`), in a kitchen
+ *      where no layout the furnish stage tries stands a worktop each side of the hob; the kitchen
+ *      keeps its layout and its note in `unresolved` names the code (RM9.6, CV11).
  *   3. **A sheet finish chose fits** — whenever `paper` or `scale` was written the result
  *      raises neither `W_SCALE_OVERFLOW` nor `W_DRAWING_OVERFLOW`.
  *   4. **A source that does not compile is returned untouched.**

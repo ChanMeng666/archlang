@@ -515,6 +515,9 @@ export const RULE_CLASS: Readonly<Record<string, RuleClass>> = {
   // SR7.8: a separate seat's footprint against the seats another piece's symbol draws, each built in
   // the symbol's frame and carried by the piece's own turn and mirror; no compass, no sheet.
   "seat-drawn-twice": "invariant",
+  // RM9.6 (CV11): a hob's side landings, counters abutting its side faces read off the footprints and
+  // the straight wall bodies turned or mirrored together; no compass, no sheet.
+  "hob-no-landing": "invariant",
 };
 
 /**

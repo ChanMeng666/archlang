@@ -14,7 +14,7 @@ import {
   type FixSuggestion,
 } from "../src/index.js";
 import { resolvePlan } from "../src/analyze.js";
-import { NOT_GATED_DRAFTING } from "../src/furnish.js";
+import { NAMED_NOT_GATED, NOT_GATED_DRAFTING } from "../src/furnish.js";
 import { FURNITURE_ANCHORS } from "../src/ast.js";
 import type { RFurniture } from "../src/ir.js";
 import { DOOR_KINDS } from "../src/grammar/tokens.js";
@@ -29,6 +29,7 @@ import {
   withZone,
   zoneId,
 } from "./helpers/arbitrary-plan.js";
+import { unnamedHobGains } from "./helpers/finish-furnish-shared.js";
 import { runs } from "./setup/fast-check.js";
 
 /**
@@ -456,10 +457,14 @@ describe("finish — round-trip", () => {
           `finish() turned a clean plan into one that does not compile:\n\n${r.source}`,
         ).toEqual([]);
         const before = codesOf(src);
-        // The drafting-layer codes the law exempts (`NOT_GATED_DRAFTING`, `src/furnish.ts`).
+        // The drafting-layer codes the law exempts (`NOT_GATED_DRAFTING`, `src/furnish.ts`), and
+        // `W_HOB_NO_LANDING` (`NAMED_NOT_GATED`, owner ruling RM-D150) only in a room whose note in
+        // `unresolved` names it (`unnamedHobGains`): a kitchen no layout the stage tries lands is
+        // kept and named, never left empty for the code.
         const gained = [...codesOf(r.source)]
-          .filter(([c, n]) => !NOT_GATED_DRAFTING.has(c) && n > (before.get(c) ?? 0))
-          .map(([c]) => c);
+          .filter(([c, n]) => !NOT_GATED_DRAFTING.has(c) && c !== NAMED_NOT_GATED && n > (before.get(c) ?? 0))
+          .map(([c]) => c)
+          .concat(unnamedHobGains(src, r.source, r.unresolved).map((k) => `${NAMED_NOT_GATED} ${k} (not named)`));
         expect(gained, `finish() added diagnostics to:\n\n${src}`).toEqual([]);
         // Fill-only: with no `reissue`, the input is a subsequence of the output.
         let i = 0;

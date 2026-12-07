@@ -95,7 +95,7 @@
     {
       "id": "two-bed-hall",
       "valid": true,
-      "lintWarnings": 2,
+      "lintWarnings": 3,
       "physicalWarnings": 0,
       "semanticPass": true,
       "failures": [],
@@ -225,7 +225,7 @@
     {
       "id": "relational-studio",
       "valid": true,
-      "lintWarnings": 3,
+      "lintWarnings": 4,
       "physicalWarnings": 0,
       "semanticPass": true,
       "failures": [],
@@ -304,7 +304,7 @@
     {
       "id": "dims-auto-cottage",
       "valid": true,
-      "lintWarnings": 2,
+      "lintWarnings": 3,
       "physicalWarnings": 1,
       "semanticPass": false,
       "failures": [
@@ -571,7 +571,7 @@
     {
       "id": "two-bath-flat",
       "valid": true,
-      "lintWarnings": 4,
+      "lintWarnings": 5,
       "physicalWarnings": 0,
       "semanticPass": true,
       "failures": [],
@@ -650,7 +650,7 @@
     {
       "id": "open-plan-loft",
       "valid": true,
-      "lintWarnings": 1,
+      "lintWarnings": 2,
       "physicalWarnings": 0,
       "semanticPass": true,
       "failures": [],
@@ -894,7 +894,7 @@
     {
       "id": "galley-kitchen",
       "valid": true,
-      "lintWarnings": 2,
+      "lintWarnings": 3,
       "physicalWarnings": 1,
       "semanticPass": false,
       "failures": [
@@ -964,7 +964,7 @@
     {
       "id": "l-shaped-flat",
       "valid": true,
-      "lintWarnings": 4,
+      "lintWarnings": 5,
       "physicalWarnings": 0,
       "semanticPass": true,
       "failures": [],
@@ -1065,7 +1065,7 @@
     {
       "id": "accessible-flat",
       "valid": true,
-      "lintWarnings": 1,
+      "lintWarnings": 2,
       "physicalWarnings": 0,
       "semanticPass": true,
       "failures": [],
@@ -1153,7 +1153,7 @@
     {
       "id": "accessible-bath",
       "valid": true,
-      "lintWarnings": 0,
+      "lintWarnings": 1,
       "physicalWarnings": 0,
       "semanticPass": true,
       "failures": [],
@@ -1272,7 +1272,7 @@
     {
       "id": "bungalow",
       "valid": true,
-      "lintWarnings": 4,
+      "lintWarnings": 5,
       "physicalWarnings": 0,
       "semanticPass": true,
       "failures": [],

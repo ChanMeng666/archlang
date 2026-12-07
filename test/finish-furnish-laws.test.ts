@@ -25,7 +25,7 @@ suite("furnish law — never worse: no error, no new diagnostic code, no new fur
       const src = srcOf(name);
       const r = finish(src, { world, only: "furnish" });
       expect(errorsOf(r.source)).toEqual([]);
-      expect(gainedBy(src, r.source)).toEqual([]);
+      expect(gainedBy(src, r.source, undefined, r.unresolved)).toEqual([]);
       const was = sourceConflicts(src, { world }).conflicts;
       expect([...sourceConflicts(r.source, { world }).conflicts.keys()].filter((k) => !was.has(k))).toEqual([]);
     }, 120000);
@@ -397,11 +397,16 @@ suite("furnish law — a room with several uses gets the union: the wall run fir
     const r = finish(src, { only: "furnish" });
     expect(r.unresolved).toEqual([]);
     const words = r.changes.map((c) => c.text.split(" ")[1]!);
-    expect(new Set(words).size).toBe(words.length);
+    // Each word once, but the hob's second worktop: the first layout's hob lands on nothing
+    // (`W_HOB_NO_LANDING`, CV11), so the CV-F1 upgrade lays the run out again with a worktop each
+    // side, the one piece a room may hold past MAX_PIECES_PER_ROOM.
+    expect(words.filter((w) => w === "counter")).toHaveLength(2);
+    expect(new Set(words).size).toBe(words.length - 1);
     expect(words.indexOf("bed")).toBeLessThan(words.indexOf("sofa"));
     expect(words.indexOf("kitchen_sink")).toBe(0);
-    expect(words.length).toBeLessThanOrEqual(MAX_PIECES_PER_ROOM);
-    expect(gainedBy(src, r.source, undefined)).toEqual([]);
+    expect(words.length).toBeLessThanOrEqual(MAX_PIECES_PER_ROOM + 1);
+    expect(gainedBy(src, r.source, undefined, r.unresolved)).toEqual([]);
+    expect(codes(r.source, undefined).has("W_HOB_NO_LANDING")).toBe(false);
   });
 });
 

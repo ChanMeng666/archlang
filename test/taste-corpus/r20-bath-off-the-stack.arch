@@ -26,6 +26,8 @@ plan "R20 bath off the stack" {
     furniture counter against r_kitchen.right offset 2900 in r_kitchen
     furniture fridge against r_kitchen.right offset 3700 size 600x700 in r_kitchen
     furniture sofa in r_living anchor top flush inset 300 size 2000x900 label "Sofa"
+    furniture counter against r_kitchen.right offset 1500 size 400x600
+    furniture counter against r_kitchen.right offset 2450 size 300x600
     stair id=stair at (100,3300) size 900x3250 dir up
   }
   level 2 "First floor" {

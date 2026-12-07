@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**172 errors** · **112 warnings**
+**172 errors** · **113 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -233,6 +233,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_HABITABLE_NO_WINDOW`](#w_habitable_no_window) | warning | A living room, dining room or kitchen has no window. |
 | [`W_HATCH_SCALE`](#w_hatch_scale) | warning | Hatch scale must be positive; using 1. |
 | [`W_HOB_FRIDGE_GAP`](#w_hob_fridge_gap) | warning | A fridge or other tall unit stands too close beside a hob. |
+| [`W_HOB_NO_LANDING`](#w_hob_no_landing) | warning | A hob has too little worktop beside it to land a pan on. |
 | [`W_HOB_UNDER_WINDOW`](#w_hob_under_window) | warning | A hob stands under a window. |
 | [`W_IMPORT_DROPPED`](#w_import_dropped) | warning | Part of an imported plan has no ArchLang form and was left out. |
 | [`W_IMPORT_EMPTY_FILE`](#w_import_empty_file) | warning | Whole-file import binds an empty component. |
@@ -1951,7 +1952,7 @@ door between a and b at 1500 from start width 800   # fixed: a nib each side
 
 *error* — A relational opening's run carries no wall (or, on a room edge, no exterior wall).
 
-**Cause.** `door|opening … between A and B` stands in the wall on the pair's shared edge run, derived or authored, and `… on <room>.<edge>` in the exterior wall on that edge (ADR 0028 §5). With no wall on the run, or with no exterior wall standing on an edge (one partition or several, an `open between` boundary, a `status demolish` wall), there is nothing to stand in; the compiler does not invent one. The span points at the clause.
+**Cause.** `door|opening … between A and B` stands in the wall on the pair's shared edge run, derived or authored, and `… on <room>.<edge>` in the exterior wall on that edge (ADR 0028 §5). With no wall on the run, or with no exterior wall standing on an edge (one partition or several, an `open between` boundary, a `status demolish` wall), there is nothing to stand in; the compiler does not invent one. In a plan that writes imperial literals (`12ft`, `6in`; those of the modules it imports count too), a wall lying parallel to the line and overlapping it, off it by no more than half a millimetre per literal and 5 mm at most, is named in the first hint with both coordinates (never a demolished wall, nor a partition where the edge needs an exterior wall). The hint says the gap may be the rounding, not that it is: each literal rounds to a whole millimetre on its own, so `12ft` + `12ft` is 7316 where `24ft` is 7315, and a room edge built from a sum misses a wall drawn to the length written once. The span points at the clause.
 
 **Fix.** Add the wall (`walls from rooms` derives every shared edge; or write it by hand on that line), or place the opening `between` the two rooms that share the edge. On a room's partition a fix, when one is found, moves a door or an opening `between` the rooms, or a window to the room's one exterior edge (maybe-incorrect), else writes a placeholder.
 
@@ -4450,8 +4451,32 @@ furniture fridge at (2300,100) size 600x650   # lint: 100 mm from the hob, 200 m
 
 ```arch static
 room id=k at (0,0) size 4000x2400 label "Kitchen"
+furniture counter at (1200,100) size 400x600
 furniture stove at (1600,100) size 600x600
-furniture fridge at (2600,100) size 600x650   # fixed: 400 mm from the hob
+furniture counter at (2200,100) size 400x600
+furniture fridge at (2600,100) size 600x650   # fixed: 400 mm from the hob, a worktop between
+```
+
+## W_HOB_NO_LANDING
+
+*warning* — A hob has too little worktop beside it to land a pan on.
+
+**Cause.** A cooking surface (`stove`, `hob`, `cooktop`) lands on less worktop than the NKBA Kitchen Planning Guidelines ask (guideline 17: 12 in, 305 mm, on one side and 15 in, 381 mm, on the other): the shorter of its two side landings is under `hobLandingMm` (305 mm) or the longer under `hobLandingLongMm` (381 mm). A side's landing is the run of counters (`counter`, `worktop`) that abuts the hob's side face with no gap, each abutting the one before, measured along the run over the hob's depth; a sink, a dishwasher, an oven, a fridge, a bar counter, an island or bare floor lands nothing. The hob's sides are the two edges beside its back (its `rotate`). Not judged: a hob `W_HOB_FRIDGE_GAP` reports (its tall unit moves first); a hob whose side walls alone leave no room for the pair (the end of a run); a plan that reads as non-residential (a café's or an office's kitchen), which the coverage report declares as `non-dwelling` (`residential-basic` judges it). Set both figures to `null` to turn it off.
+
+**Fix.** Stand a counter against each short side, abutting the hob with no gap (the hint quotes them where they fit), or move the hob along its run. There is no machine-applicable fix.
+
+```arch static
+room id=k at (0,0) size 4000x2400 label "Kitchen" uses kitchen
+furniture stove at (1600,100) size 600x600   # lint: no worktop either side
+```
+
+**Fixed.**
+
+```arch static
+room id=k at (0,0) size 4000x2400 label "Kitchen" uses kitchen
+furniture counter at (1200,100) size 400x600
+furniture stove at (1600,100) size 600x600
+furniture counter at (2200,100) size 400x600   # fixed: 400 mm of worktop each side
 ```
 
 ## W_HOB_UNDER_WINDOW

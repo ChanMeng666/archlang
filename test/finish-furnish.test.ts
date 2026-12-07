@@ -50,7 +50,7 @@ suite("furnish — the corpus is not empty", () => {
     const words = r.changes.map((c) => c.text.split(" ")[1]);
     expect(words).toEqual(expect.arrayContaining(["bed", "wc", "basin"]));
     expect(r.source).not.toMatch(/furniture \w+ .*r_hall/);
-    expect(gainedBy(FLAT, r.source, undefined)).toEqual([]);
+    expect(gainedBy(FLAT, r.source, undefined, r.unresolved)).toEqual([]);
     expect(codes(FLAT, undefined).has("W_ROOM_NO_FIXTURE")).toBe(true);
     expect(codes(r.source, undefined).has("W_ROOM_NO_FIXTURE")).toBe(false);
   });

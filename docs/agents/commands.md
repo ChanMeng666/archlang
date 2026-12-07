@@ -357,7 +357,8 @@ job with `actions: write`, scoped to that job, and it deletes all but the newest
 the pinned issue; its report is an
 artifact), `e2e-prod` (the read-only `@prod` subset against the live sites; its docs half also
 detects a stale deploy), and `report` (the single writer of the pinned issue; a fully green night comments on it and closes it). `deploy.yml` deploys
-both sites after a green CI run on every push to `main`, a proven run included (the playground with its Worker, KV namespace and rate limits from
+both sites after a green CI run on every push to `main`, a proven run included (the docs site only once npm has
+package.json's core version; `release.yml`'s `redeploy` deploys it after the publish) (the playground with its Worker, KV namespace and rate limits from
 `playground/wrangler.jsonc`; the CI token `CLOUDFLARE_API_TOKEN` needs Workers KV Storage: Edit; a Workers
 usage alert is an owner step in the Cloudflare dashboard, outside the repo); the hosted-MCP deploy
 diffs against the head of the previous green push run. `main-red.yml` turns a red CI run on `main` into one pinned issue and closes it on the next green run (a break on a main-only leg, Node 18, Node 20 or Windows, or a flake

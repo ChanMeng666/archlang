@@ -89,6 +89,7 @@ const EXPECTED_ORDER = [
   "seat-facing-wall",
   "corridor-drawn-inside",
   "seat-drawn-twice",
+  "hob-no-landing",
 ];
 
 const decidedCodes = new Set(Object.values(DECIDED).flat());

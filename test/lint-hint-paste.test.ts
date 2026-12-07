@@ -24,7 +24,7 @@ import { orientationMatters } from "../src/fixtures-catalog.js";
 import { lint, lintWithCoverage } from "../src/index.js";
 import type { RFurniture, RRoom } from "../src/ir.js";
 import { buildLintContext } from "../src/lint/context.js";
-import { pasteSet, roomDefiningItems } from "../src/lint/defining.js";
+import { pasteSet, roomDefiningItems, withClearances } from "../src/lint/defining.js";
 import { NOT_GATED_DRAFTING } from "../src/furnish.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
@@ -175,8 +175,16 @@ const append = (src: string, stmts: readonly string[]): string =>
 /** Not compared: the two contents codes the hint itself answers, and the drafting-layer codes
  *  (ADR 0032), such as the collision a pasted piece raises by standing under the room's label —
  *  where the label is drawn is the label's to move, and `finish`'s never-worse law exempts them
- *  the same way (`NOT_GATED_DRAFTING`, `src/furnish.ts`). */
+ *  the same way (`NOT_GATED_DRAFTING`, `src/furnish.ts`). `W_HOB_NO_LANDING` is compared: the rule
+ *  is flagged `readsFurniture`, so a set that leaves its hob with no worktop either side is not
+ *  quoted, and the hint quotes the landed set in its place where one fits (`withClearances`). */
 const CONTENTS = new Set(["W_ROOM_NO_FIXTURE", "W_ROOM_MISSING_DEFINING", ...NOT_GATED_DRAFTING]);
+/** The set a defining-piece hint quotes: {@link pasteSet}, then the landed or zone-clear set in its
+ *  place ({@link withClearances}). */
+const quotedSet = (ctx: Parameters<typeof pasteSet>[0], room: RRoom): ReturnType<typeof pasteSet> => {
+  const items = roomDefiningItems(room);
+  return withClearances(ctx, room, items, pasteSet(ctx, room, items));
+};
 /** A finding as compared: a door attribution's text depends on a counted budget, not on the plan. */
 const finding = (d: { code?: string; message: string }): string =>
   `${d.code}|${d.message.replace(/ — the bottleneck.*$/s, "").replace(/\.$/, "")}`;
@@ -189,7 +197,7 @@ describe("a quoted set, pasted, is what was checked and raises nothing (fixed-se
       const ir = res.ir!;
       const ctx = buildLintContext(ir, DEFAULT_RULESET, LINT_RULES);
       const room = ir.elements.find((e): e is RRoom => e.kind === "room" && e.id === "r_x")!;
-      const paste = pasteSet(ctx, room, roomDefiningItems(room));
+      const paste = quotedSet(ctx, room);
       if (!("stmts" in paste) || paste.stmts.length === 0) continue;
       quoted++;
       const pasted = append(src, paste.stmts);
@@ -228,7 +236,7 @@ describe("a quoted set, pasted, raises nothing on multi-room fuzz (rooms on a co
       for (const room of ir.elements.filter((e): e is RRoom => e.kind === "room" && e.id !== "r_c")) {
         // A context per room: each verification is the hint's own, never past the run's budget.
         const ctx = buildLintContext(ir, DEFAULT_RULESET, LINT_RULES);
-        const paste = pasteSet(ctx, room, roomDefiningItems(room));
+        const paste = quotedSet(ctx, room);
         if (!("stmts" in paste) || paste.stmts.length === 0) continue;
         quoted++;
         const pasted = append(src, paste.stmts);

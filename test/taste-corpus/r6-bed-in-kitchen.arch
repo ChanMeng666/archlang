@@ -16,7 +16,8 @@ plan "R6 bed in the kitchen" {
   window id=w_kitchen on r_kitchen.top at center width 1500
   window id=w_bed on r_bed.bottom at center width 1500
   furniture kitchen_sink against r_kitchen.right offset 600 in r_kitchen
-  furniture stove against r_kitchen.right offset 1500 in r_kitchen
-  furniture counter against r_kitchen.right offset 2200 in r_kitchen
+  furniture stove against r_kitchen.right offset 1700 in r_kitchen
+  furniture counter against r_kitchen.right offset 2300 in r_kitchen
   furniture bed in r_kitchen anchor bottom flush size 1400x2000 label "Bed"
+  furniture counter against r_kitchen.right offset 1200 size 400x600 in r_kitchen
 }

@@ -551,7 +551,7 @@ multi-level plan.
 Sources: https://news.ycombinator.com/item?id=50746548, https://news.ycombinator.com/item?id=50746870,
 https://news.ycombinator.com/item?id=50747091
 
-### UF.13 · Imperial literals round one by one, so `12ft` + `12ft` misses a `24ft` wall — `todo`
+### UF.13 · Imperial literals round one by one, so `12ft` + `12ft` misses a `24ft` wall — `decision`
 
 **Observed** (2026-12-07, drawing a feet-and-inches demo for the Show HN replies): a two-storey plan
 with a `24ft` shell and two stacked `12ft` rooms failed with `E_OPENING_NO_SHARED_WALL` on the
@@ -562,11 +562,25 @@ sits 1 mm off the wall, and the error does not point at the rounding. Without th
 the gap: strict `validate` gives the same warnings as the exact plan. A literal whose total is a whole
 number of inches divisible by 5 converts exactly and never drifts.
 Minimal repro in [#1273](https://github.com/ChanMeng666/archlang/issues/1273). **Done so far:** the
-trap and the workaround (write a length once, reuse it by `let` or a datum) are in reference §
-Imperial input. **First idea:** when an opening or room edge misses a wall by no more than 1 mm per
-imperial literal involved, say so in the diagnostic's message or hint, naming the two coordinates.
-**Open:** whether to change the semantics instead (keep exact values until resolve, round once),
-which moves every imperial plan's bytes and the documented rule, so it would need an ADR.
+trap and the workaround (write each length once and build on it by `let`, or draw the wall to a
+datum) are in reference § Imperial input and in `docs/common-mistakes.md`. The lexer counts a
+plan's imperial literals (`PlanNode.imperial`; `link` adds those of the modules it imports), and
+`E_OPENING_NO_SHARED_WALL` on a run with no wall (`on <room>.<edge>` or `between`) names, in its
+first hint, the nearest parallel wall that overlaps the run and lies off its line by at most half a
+millimetre per literal, 5 mm at most, with both coordinates, and says the gap may be the rounding
+(conditionally: the plan-wide count cannot prove which lengths the literals made). Never a demolished
+wall, nor a partition where the edge needs an exterior wall (`nearMiss`, `src/opening-relation.ts`;
+ruling RM-D149). A plan with no imperial literal is unchanged, down to its steps; an imperial plan
+that reaches this refusal is charged the scan's steps. **Residue (unscheduled):** (1) a room edge
+that misses its wall with no opening on it still raises nothing (strict `validate` warns as for the
+exact plan; `W_ROOM_DISCONNECTED` fires only for a room with no opening at all, whatever the gap):
+naming it would take a new lint rule. (2) Two rooms 1 mm apart from the rounding (`26ft - 13ft`
+against `13ft`) give `E_WALL_BETWEEN_NOT_ADJACENT` with no word of it. (3) A drift past 5 mm goes
+unnamed: twenty `1in` against `20in` are 8 mm apart; nor is the bound told that one literal was
+multiplied (`n * H`). (4) `arch fmt` and Plan JSON write millimetres, so a plan passed through either
+loses the hint (accepted; reference § Imperial input). **Waits on the owner:** changing the
+semantics (keep exact values until resolve, round once) moves every imperial plan's bytes and the
+documented rule, so it needs an owner ADR; it is an open question under RM9.8.
 Sources: https://github.com/ChanMeng666/archlang/issues/1273
 
 ## Found while landing 1.68.0 (arc openings, arc rooms, telemetry; 2026-11-23)
@@ -2998,6 +3012,11 @@ Should non-residential kitchens be judged? The rule PR must decide on core-and-s
 which `finish` leaves empty. 42 to 44 test fixtures and 10 eval goldens fire; they go to the rule PR (RM-D110).
 Also from #1082: the Windows `UPDATE_KEYFRAMES` run that re-takes the 3D key frames (CI-pinned, so `taken` keeps only
 the Linux entry), and the readability of the counters that tiny-house, studio and the docs fences gained.
+Island hob plates (#1092 round 2, coordinator's decision 2026-12-08): `W_HOB_NO_LANDING` reads a free-standing
+cooking surface only, so a long `island`'s drawn plate (`islandHobPlate`, `hobEndGap`) is not judged. The gap the red
+team measured is narrow: an island about 0.92–1.04 m long keeps its near landing at 305 mm but its far one between
+305 and 381 mm, short of guideline 17's 381 mm side; below about 0.92 m both sides fall under 305 mm. Judging it
+would mean measuring the plate's two landings on the island itself.
 
 ### SR.38 · CV-F1 residue (#1073) — `todo`
 

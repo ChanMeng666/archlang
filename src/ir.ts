@@ -1244,6 +1244,7 @@ function resolveBody(
       )?.cause,
     north: ast.north,
     squaredName: (e) => squaredName(e, activeEnv),
+    ...(ast.imperial ? { imperial: ast.imperial } : {}),
   };
   /** A wall went for the error value (AF3: an authored wall that read it, or a `walls from
    *  rooms` that read it or derived nothing for a room that did): from then on the wall list is

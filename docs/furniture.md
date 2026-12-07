@@ -707,7 +707,14 @@ run becomes sink, worktop, stove, a second worktop, then the fridge, so a cook h
 side of the hob (the NKBA Kitchen Planning Guidelines, guideline 17, ask 12 in, 305 mm, on one side
 and 15 in, 381 mm, on the other; either module is a full landing). Where the room cannot hold that
 run with every piece of the first layout, the fridge included, the first layout is written as it
-was, with the hob landed on one side.
+was. When that first layout leaves the hob short of a landing (`W_HOB_NO_LANDING`), two more
+layouts are tried: the same run without the optional pieces the first layout left out, and the
+hob's run laid first (worktop, hob, worktop, at each place the room's walls offer one) with the
+sink and the other pieces round it. The first one the never-worse check accepts is written; the
+second worktop is then the one piece a room may hold past the table's eight. A kitchen furnished
+one piece at a time is tried the same way. Only where none of them lands the hob is the first
+layout kept, and the room's note in `unresolved` names `W_HOB_NO_LANDING`, the one code `finish`
+names instead of refusing.
 
 A WC stands with its centreline at least as far from each side face as `W_WC_SIDE_CLEARANCE`
 asks under `accessibility-advisory` (450 mm; [analysis](analysis.md)), the strictest ruleset the
@@ -735,7 +742,9 @@ otherwise leaves the first layout as it was.
 - **Relative placement.** A services fixture is written `against wall <id> offset …`; a
   free-standing piece `in <room> anchor … flush size WxH rotate …`. Never `at (x,y)`.
 - **Never worse.** A room's pieces are kept only when the plan still compiles and raises no
-  diagnostic it did not have. Otherwise the next position is tried. When a required piece has no
+  diagnostic it did not have, `W_HOB_NO_LANDING` aside: a kitchen is kept even where no layout
+  lands its hob both sides, and then its note in `unresolved` names that code (above). Otherwise
+  the next position is tried. When a required piece has no
   position, the room is left empty and named in `unresolved` with the code that blocked it. An
   optional piece that does not fit is left out.
 - **Scope.** Rectangular rooms, and polygons whose every edge is horizontal or vertical: in those a piece stands only where an anchor or a named wall can say, on the outermost runs and the corners that are vertices of the ring, never against a notch edge. A circle or a slanted polygon is reported in `unresolved` and left as it is. A room
@@ -750,7 +759,7 @@ otherwise leaves the first layout as it was.
   `against wall <id>` mean that storey's room and wall when the same id stands on another level. A
   piece keeps off a shaft's flights and landings, and a flight that passes through the floor from
   the storey above or below. "Never worse" is judged storey by storey: no storey may gain a
-  diagnostic, whatever another storey lost. `changes` and `unresolved` entries carry the `level`.
+  diagnostic (`W_HOB_NO_LANDING` only where a note names it, as above), whatever another storey lost. `changes` and `unresolved` entries carry the `level`.
 - **Time.** Each check of the "never worse" gate compiles and lints the whole building, so `finish`
   takes longer as storeys are added, and it grows faster than the storey count. As one measurement,
   not a promise: `--only furnish` on the same floor of seven furnished rooms and a hall took about
