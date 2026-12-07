@@ -390,12 +390,14 @@ describe("a quoted kitchen set stands its hob between two landings, or is the se
 });
 
 /**
- * CV11's law (coordinator's ruling 2 for the rule PR): with `W_HOB_NO_LANDING` registered, `finish`
- * furnishes every room it furnished before the rule, with the same pieces, and its finished plan
- * holds no code more often than before but that one. "Before" is the same stage measured blind to
- * the code ({@link blind}): its gate, its upgrade and its notes then read exactly what they read
- * when no rule reported it. Where the finished plan holds the code more often than the plan did,
- * the room that placed the hob names it in `unresolved`.
+ * CV11's law (coordinator's ruling 2 for the rule PR, the landing upgrade widened in round 2): with
+ * `W_HOB_NO_LANDING` registered, `finish` furnishes every room it furnished before the rule, with
+ * every piece it placed there (a multiset superset, by word), and its finished plan holds no code
+ * more often than before but that one. "Before" is the same stage measured blind to the code
+ * ({@link blind}): its gate, its upgrade and its notes then read exactly what they read when no rule
+ * reported it. A kitchen the code reads may be laid out again so the hob lands both sides (the
+ * pieces may move, never go); where the finished plan still holds the code more often than the
+ * plan did, the room that placed the hob names it in `unresolved`.
  */
 describe("W_HOB_NO_LANDING: finish never leaves a kitchen empty for it, and names it", () => {
   const CODE = "W_HOB_NO_LANDING";
@@ -423,13 +425,19 @@ describe("W_HOB_NO_LANDING: finish never leaves a kitchen empty for it, and name
     "%s fuzz: every room keeps its pieces, no other code is gained, and the room is named",
     (_, seed, n, family) => {
       let named = 0;
+      let relaid = 0;
       for (const src of plans(seed, n, family)) {
         const { was, now } = run(src);
-        // The same pieces in the same places: nothing the gate decided moved.
-        expect(now.source, src).toBe(was.source);
         const a = byRoom(was);
         const b = byRoom(now);
-        for (const [room, words] of a) expect(b.get(room), `${room} lost pieces\n${src}`).toEqual(words);
+        for (const [room, words] of a)
+          for (const [w, k] of words)
+            expect(b.get(room)?.get(w) ?? 0, `${room} lost a ${w}\n${src}`).toBeGreaterThanOrEqual(k);
+        if (now.source !== was.source) {
+          relaid++;
+          // Only a kitchen the code read is laid out again, and it lands the hob.
+          expect(hobs(now.source), src).toBeLessThan(hobs(was.source));
+        }
         const before = lintCodes(was.source);
         for (const [code, k] of lintCodes(now.source))
           if (code !== CODE) expect(k, `${code}\n${src}`).toBeLessThanOrEqual(before.get(code) ?? 0);
@@ -438,18 +446,22 @@ describe("W_HOB_NO_LANDING: finish never leaves a kitchen empty for it, and name
         for (const u of notes) expect(b.has(u.room!), `${u.room} is named but was not furnished\n${src}`).toBe(true);
         named += notes.length;
       }
-      // Not vacuous: on these seeds the stage keeps hobs it could not land both sides.
+      // Not vacuous: on these seeds the stage both lands hobs it once left landed one side, and
+      // keeps hobs no layout it tries lands both sides.
+      expect(relaid).toBeGreaterThan(0);
       expect(named).toBeGreaterThan(0);
     },
     120_000,
   );
 
-  it("the tracked kitchen the rule named (main-entrance n7-back-hall) keeps main's pieces and names the code", () => {
+  it("the tracked kitchen the rule named in round 1 (main-entrance n7-back-hall) keeps main's pieces, now landed", () => {
     const src = readFileSync(resolvePath(__dirname, "main-entrance-fixtures/n7-back-hall.arch"), "utf8");
     const { was, now } = run(src);
-    expect(now.source).toBe(was.source);
+    // Round 1 kept main's layout here and named the code; the hob's run laid first lands it.
+    expect(hobs(was.source)).toBe(1);
+    expect(now.source).not.toBe(was.source);
     expect(byRoom(now).get("r_kit")).toEqual(byRoom(was).get("r_kit"));
-    expect(now.unresolved.filter((u) => u.codes?.includes(CODE)).map((u) => u.room)).toEqual(["r_kit"]);
-    expect(hobs(now.source)).toBe(1);
+    expect(now.unresolved.filter((u) => u.codes?.includes(CODE))).toEqual([]);
+    expect(hobs(now.source)).toBe(0);
   });
 });

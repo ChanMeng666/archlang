@@ -143,7 +143,9 @@ const spills = (item: FurnishItem, category: string = item.category): boolean =>
 // bounds
 // ---------------------------------------------------------------------------
 
-/** The most pieces one room is given, whatever the union of its uses asks for. */
+/** The most pieces one room is given, whatever the union of its uses asks for; one more only when
+ *  the upgrade of a room that would otherwise raise `W_HOB_NO_LANDING` adds the hob's second
+ *  worktop (CV11, `upgradeOf` in {@link furnishStage}). */
 export const MAX_PIECES_PER_ROOM = 8;
 /** Compile checks spent on one piece once a room's first proposal has been refused. */
 export const MAX_CHECKS_PER_PIECE = 3;
@@ -157,7 +159,9 @@ export const MAX_SET_CHECKS_PER_ROOM = 4;
 /**
  * Compile checks spent on one room's upgrade ({@link upgradeOf}, CV-F1): the first proposal laid
  * out again so that a hob has a worktop either side and no piece stands in a WC's access zone,
- * kept only when it holds every piece the first proposal holds. One check, beside the room's own.
+ * kept only when it holds every piece the first proposal holds. One check, beside the room's own;
+ * in a kitchen whose layout would raise `W_HOB_NO_LANDING` (CV11) each further layout it checks is
+ * charged to the room's {@link MAX_PIECE_CHECKS_PER_ROOM}, so {@link MAX_CHECKS_PER_ROOM} holds.
  */
 export const MAX_UPGRADE_CHECKS_PER_ROOM = 1;
 /** Compile checks spent on one room: its pieces, its upgrade, then (a wet room left empty) its sets. */
@@ -185,9 +189,12 @@ const JUDGED_BY_PIECES = "W_ROOM_MISSING_DEFINING";
  * The code the gate does not count, and names instead (product roadmap RM9.6, coverage class
  * CV11): `W_HOB_NO_LANDING`, a hob without a worktop either side (NKBA guideline 17). The stage
  * lays a kitchen out as it always has and then tries the hob between two worktops (the CV-F1
- * upgrade, {@link landingItems}); where no layout it tries lands both sides, it keeps the one it
- * placed before the rule existed rather than leave the kitchen empty, and the room's note in
- * `unresolved` names the code. A refused hob would empty a kitchen the stage furnished before.
+ * upgrade, {@link landingItems}); in a kitchen whose layout would raise the code it also tries that
+ * run trimmed of the optional pieces the layout left out and the hob's run laid first
+ * ({@link runFirstOrder}), the first proposal or the pieces placed one at a time alike. Where no
+ * layout it tries lands both sides, it keeps the one it placed before the rule existed rather
+ * than leave the kitchen empty, and the room's note in `unresolved` names the code. A refused hob
+ * would empty a kitchen the stage furnished before.
  */
 export const NAMED_NOT_GATED = "W_HOB_NO_LANDING";
 
@@ -681,7 +688,7 @@ export function furnishStage(
        * compile check, charged to {@link MAX_UPGRADE_CHECKS_PER_ROOM}.
        */
       let upgrades = MAX_UPGRADE_CHECKS_PER_ROOM;
-      const upgradeOf = (first: readonly Placed[], accepted: FurnishCodes): Placed[] | null => {
+      const upgradeOf = (first: readonly Placed[], accepted: FurnishCodes, landless = false): Placed[] | null => {
         const uses = new Set(first.map((p) => p.use));
         const families = new Set(first.flatMap((p) => servedBy(wordOf(p))));
         const held = (i: FurnishItem): boolean => [i.category, ...(i.or ?? [])].some((w) => families.has(familyOf(w)));
@@ -691,31 +698,110 @@ export function furnishStage(
         const kitchens = groups.filter((g) => uses.has(g.use) && landingItems(g.items) !== null);
         if (kitchens.length === 0 && !intruded(first, zone)) return null;
         const up = siteOf(zone);
-        const got: Placed[] = [];
-        const seconds: FurnishItem[] = [];
-        for (const g of groups) {
-          if (!uses.has(g.use)) continue;
-          const land = landingItems(g.items);
-          if (land) seconds.push(land.second);
-          const items = land?.items ?? g.items;
-          for (const [i, item] of items.entries()) {
-            const [c] = up.candidates(item, g.use, got, runAfter(items, i), land ? items.slice(i + 1) : []);
-            if (c) got.push(c);
-            else if (item.required) return null;
-          }
-        }
         const count = (set: readonly Placed[]): Map<string, number> => {
           const m = new Map<string, number>();
           for (const p of set) m.set(wordOf(p), (m.get(wordOf(p)) ?? 0) + 1);
           return m;
         };
-        const now = count(got);
-        if (got.length > MAX_PIECES_PER_ROOM || [...count(first)].some(([w, n]) => (now.get(w) ?? 0) < n)) return null;
-        const landed = seconds.some((s) => got.some((p) => p.item === s));
-        if (!landed && !intruded(first, zone)) return null;
-        upgrades--;
-        if (refusal(render(got.map((p) => p.text))) !== null) return null;
-        return exceeds(measured, accepted) ? null : got;
+        const held1 = count(first);
+        /** A layout, or null when it lacks a piece of `first` or holds more than {@link MAX_PIECES_PER_ROOM}
+         *  (one more in a `landless` room whose hob it lands: the second worktop, CV11). */
+        const complete = (got: Placed[], landed: boolean): { got: Placed[]; landed: boolean } | null => {
+          const now = count(got);
+          const most = MAX_PIECES_PER_ROOM + (landless && landed ? 1 : 0);
+          if (got.length > most || [...held1].some(([w, n]) => (now.get(w) ?? 0) < n)) return null;
+          return { got, landed };
+        };
+        // With `trim`, a layout offers no optional piece `first` lacks (the gate left it out), the
+        // hob's second worktop excepted.
+        const wanted = (items: readonly FurnishItem[], trim: boolean, second?: FurnishItem): FurnishItem[] =>
+          trim ? items.filter((i) => i.required || i === second || held(i)) : [...items];
+        // The layout in {@link landingItems} order: each piece at its first position. Geometry only.
+        const lay = (trim: boolean): { got: Placed[]; landed: boolean } | null => {
+          const got: Placed[] = [];
+          const seconds: FurnishItem[] = [];
+          for (const g of groups) {
+            if (!uses.has(g.use)) continue;
+            const land = landingItems(g.items);
+            if (land) seconds.push(land.second);
+            const items = wanted(land?.items ?? g.items, trim, land?.second);
+            for (const [i, item] of items.entries()) {
+              const [c] = up.candidates(item, g.use, got, runAfter(items, i), land ? items.slice(i + 1) : []);
+              if (c) got.push(c);
+              else if (item.required) return null;
+            }
+          }
+          return complete(
+            got,
+            seconds.some((s) => got.some((p) => p.item === s)),
+          );
+        };
+        // CV11: the layout with each kitchen's hob run laid first ({@link runFirstOrder}), trimmed.
+        // Its first worktop is tried at every position the stage's candidates give it where the hob
+        // and the second worktop can then join it, in their fixed order, and the first position at
+        // which the second worktop and every required piece then stand is kept; the other pieces
+        // stand round the run at their first position, and a piece against a wall with no corner
+        // or middle left takes one abutting a placed piece, its front strip or a door's approach
+        // (`Site.abutting`, as a wet room's set does). Geometry only; null when no position lands.
+        const layRunFirst = (): { got: Placed[]; landed: boolean } | null => {
+          const got: Placed[] = [];
+          for (const g of groups) {
+            if (!uses.has(g.use)) continue;
+            const land = landingItems(g.items);
+            if (!land) {
+              const items = wanted(g.items, true);
+              for (const [i, item] of items.entries()) {
+                const [c] = up.candidates(item, g.use, got, runAfter(items, i));
+                if (c) got.push(c);
+                else if (item.required) return null;
+              }
+              continue;
+            }
+            const items = wanted(runFirstOrder(land.items), true, land.second);
+            const needed = (item: FurnishItem): boolean => item.required || item === land.second;
+            let done: Placed[] | null = null;
+            for (const start of up.candidates(items[0]!, g.use, got, items.slice(1, HOB_RUN))) {
+              const mine = [start];
+              for (const [i, item] of items.entries()) {
+                if (i === 0) continue;
+                const row = [...got, ...mine];
+                const after = i < HOB_RUN - 1 ? items.slice(i + 1, HOB_RUN) : runAfter(items, i);
+                const [c] = up.candidates(item, g.use, row, after);
+                const p = c ?? (DETAIL[item.category]?.run ? undefined : up.abutting(item, g.use, row)[0]);
+                if (p) mine.push(p);
+                else if (needed(item)) break;
+              }
+              if (items.every((item) => !needed(item) || mine.some((p) => p.item === item))) {
+                done = mine;
+                break;
+              }
+            }
+            if (done === null) return null;
+            got.push(...done);
+          }
+          return complete(got, true);
+        };
+        // The layouts tried, in order. CV-F1's own first: kept when it lands the hob or clears a WC's
+        // zone, as before. In a `landless` room (`first` raises `W_HOB_NO_LANDING`, CV11) also the
+        // same order trimmed, then the hob's run first; each that lands is checked in turn until one
+        // is taken, the first check charged to the upgrade's budget and each further one to the
+        // room's piece budget.
+        const ways: Placed[][] = [];
+        const own = lay(false);
+        if (own !== null && (own.landed || intruded(first, zone))) ways.push(own.got);
+        if (landless && kitchens.length > 0) {
+          const same = (a: readonly Placed[], b: readonly Placed[]): boolean =>
+            a.length === b.length && a.every((p, i) => p.text === b[i]!.text);
+          for (const way of [lay(true), layRunFirst()])
+            if (way?.landed && !ways.some((w) => same(w, way.got))) ways.push(way.got);
+        }
+        for (const [k, got] of ways.entries()) {
+          if (k === 0) upgrades--;
+          else if (budget > 0) budget--;
+          else break;
+          if (refusal(render(got.map((p) => p.text))) === null && !exceeds(measured, accepted)) return got;
+        }
+        return null;
       };
 
       // First proposal: use by use, the first candidate of every piece that clears the room's
@@ -745,7 +831,12 @@ export function furnishStage(
       let blocking = refusal(render(first.map((p) => p.text)));
       if (blocking === null) {
         // CV-F1: only a proposal the gate took is upgraded; a refused one goes piece by piece, as before.
-        settle(room, uses, upgradeOf(first, measured) ?? first, () => leftOut(absent));
+        settle(
+          room,
+          uses,
+          upgradeOf(first, measured, gainedCodes(before, measured).includes(NAMED_NOT_GATED)) ?? first,
+          () => leftOut(absent),
+        );
         continue;
       }
 
@@ -753,6 +844,8 @@ export function furnishStage(
       // A use whose required piece is refused is left out whole.
       const kept: Placed[] = [];
       const dropped: Dropped[] = [];
+      // The codes of the last set the gate took, and how many pieces it held (CV11, below).
+      let took: { codes: FurnishCodes; pieces: number } | null = null;
       for (const g of groups) {
         const mine: Placed[] = [];
         let failed: FurnishItem | null = null;
@@ -767,6 +860,7 @@ export function furnishStage(
             const refused = refusal(render([...kept, ...mine, c].map((p) => p.text)));
             if (refused === null) {
               mine.push(c);
+              took = { codes: measured, pieces: kept.length + mine.length };
               ok = true;
               break;
             }
@@ -791,7 +885,19 @@ export function furnishStage(
         );
         continue;
       }
-      settle(room, uses, kept, () => leftOut(dropped));
+      // CV11: the pieces the gate took one at a time leave a hob with no landing (they raise
+      // `W_HOB_NO_LANDING`): the room is laid out again as a first proposal the gate took is
+      // ({@link upgradeOf}, the hob's run first included), against the codes of the set kept. Those
+      // are the last set the gate took when it holds every piece kept; otherwise one piece check
+      // measures them.
+      let codes = took !== null && took.pieces === kept.length ? took.codes : null;
+      if (codes === null && budget > 0 && groups.some((g) => landingItems(g.items) !== null)) {
+        budget--;
+        if (refusal(render(kept.map((p) => p.text))) === null) codes = measured;
+      }
+      const upgraded =
+        codes !== null && gainedCodes(before, codes).includes(NAMED_NOT_GATED) ? upgradeOf(kept, codes, true) : null;
+      settle(room, uses, upgraded ?? kept, () => leftOut(dropped));
     }
   }
 
@@ -937,6 +1043,20 @@ function landingItems(items: readonly FurnishItem[]): { items: FurnishItem[]; se
   out.splice(hob, 0, items[land]!);
   out.splice(hob + 2, 0, second);
   return { items: out, second };
+}
+
+/** The hob's run in {@link landingItems} order: worktop, hob, worktop. */
+const HOB_RUN = 3;
+
+/**
+ * A kitchen's pieces in {@link landingItems} order with the hob's run moved to the front (CV11): the
+ * worktop, the hob and the second worktop are placed first, each where the ones after it in the run
+ * can still join it, and the sink and every other piece then stand round them. The upgrade tries it
+ * only when the {@link landingItems} order lands no hob.
+ */
+function runFirstOrder(items: readonly FurnishItem[]): FurnishItem[] {
+  const at = items.findIndex((i) => isCookingSurface(i.category)) - 1;
+  return [...items.slice(at, at + HOB_RUN), ...items.slice(0, at), ...items.slice(at + HOB_RUN)];
 }
 
 /** The word a proposed piece is written with. */
