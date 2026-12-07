@@ -7,7 +7,8 @@ compiler drew, and the scale the plan is drawn at (from `describe()`). Three mod
 audit finds nothing to fix; `recover` finds no error; every LAYER carries a lineweight (370) a DXF
 accepts (-3, "default", only on "0" and "Defpoints"); the LAYER table declares "0" and every layer an
 entity names; `$LWDISPLAY` is 1; every pattern HATCH carries its definition lines (group 78 > 0), which
-a reader with no pattern library needs to draw it, and its own lineweight. The tables are read from the
+a reader with no pattern library needs to draw it, and its own lineweight, and draws no more
+short lines than the manifest's `max_hatch_segments` (the most Autodesk Viewer takes, halved). The tables are read from the
 file's own groups, because ezdxf quietly adds a layer "0" the file never declared. A pattern HATCH may
 go by name alone only on a page the manifest names (`name_only`) and only when its definition would
 leave the modelling range. With a report directory, every page is also drawn by ezdxf's drawing add-on,
@@ -48,10 +49,6 @@ from ezdxf.tools import pattern as pattern_tool
 
 # The metric pattern table ($MEASUREMENT 1), ezdxf's own.
 ISO_PATTERNS = pattern_tool.load(measurement=1)
-# A pattern HATCH whose estimated segments pass this is listed (information, not a failure). A rough flag,
-# not a measured limit: one observation, Autodesk Viewer showing "Design is empty" for riverside-house L1
-# (an AR-RSHKE floor hatch, about 24,000 by this count) and the page when that hatch was scaled x2.
-HEAVY_HATCH_SEGMENTS = 20000
 
 # A layer may say "default" (-3) only where AutoCAD itself does: the two layers it makes.
 DEFAULT_LAYERS = ("0", "Defpoints")
@@ -194,9 +191,10 @@ def out_of_range(h, model_range):
 
 def drawn_segments(h):
     """
-    About how many segments a reader makes of a pattern HATCH: for each definition line, the lines of
-    its family across the boundary's extent times the dash elements (dashes and gaps, as a translator
-    walks them) along it. Information only (see HEAVY_HATCH_SEGMENTS).
+    About how many short lines a reader draws for a pattern HATCH: for each definition line, the lines of
+    its family across the boundary's extent times the dashes and dots along it (gaps draw nothing; a
+    continuous line is one). The writer's own count (`hatchSegments`, `src/export/dxf-patterns.ts`),
+    recomputed here from the file: no pattern HATCH may pass the manifest's `max_hatch_segments`.
     """
     pts = boundary_points(h)
     if not pts or h.pattern is None:
@@ -207,15 +205,16 @@ def drawn_segments(h):
         u, n = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
         spacing = abs(line.offset[0] * n[0] + line.offset[1] * n[1])
         if spacing <= 0:
-            continue
+            return math.inf  # lines no distance apart: without number, as the writer counts them
         along = [x * u[0] + y * u[1] for x, y in pts]
         across = [x * n[0] + y * n[1] for x, y in pts]
         family = (max(across) - min(across)) / spacing
         dashes = list(line.dash_length_items)
         period = sum(abs(d) for d in dashes)
-        per_line = max(1.0, (max(along) - min(along)) / period * len(dashes)) if period > 0 else 1.0
+        drawn = sum(1 for d in dashes if d >= 0)
+        per_line = max(1.0, (max(along) - min(along)) / period * drawn) if period > 0 else 1.0
         total += family * per_line
-    return round(total)
+    return total
 
 
 def check_hatches(name, doc, fails, row):
@@ -226,18 +225,44 @@ def check_hatches(name, doc, fails, row):
         allowed = [h.dxf.pattern_name for h in nameonly if h not in bare]
         print(f"{name}: {len(allowed)} pattern HATCH by name alone, its lines past the modelling range (allowed): {first(allowed)}")
     if bare:
-        names = first([h.dxf.pattern_name for h in bare])
-        fails.append(
-            f"{name}: {len(bare)} of {len(pattern)} pattern HATCH have no definition lines (group 78 = 0),"
-            f" so a reader with no pattern library draws nothing, e.g. {names}"
+        # Why each may not go by name alone: the page is not one named for it, or its definition fits.
+        allowed = row.get("name_only", [])
+        listed = [h for h in bare if h.dxf.pattern_name in allowed]
+        unknown = [h for h in listed if h.dxf.pattern_name not in ISO_PATTERNS]
+        fitting = [h for h in listed if h not in unknown]
+        unlisted = [h for h in bare if h not in listed]
+        page_why = "not a pattern this page may write by name alone" if allowed else "not a page that may hold one by name alone"
+        reasons = (
+            (unlisted, page_why),
+            (fitting, "its definition fits the modelling range"),
+            (unknown, "ezdxf's pattern table has no definition of it to check"),
         )
+        for group, why in reasons:
+            if group:
+                e = group[0]
+                fails.append(
+                    f"{name}: {len(group)} of {len(pattern)} pattern HATCH have no definition lines (group 78 = 0),"
+                    f" so a reader with no pattern library draws nothing ({why}), e.g. {e.dxf.pattern_name}"
+                    f" at scale {e.dxf.get('pattern_scale', 1):.10g}"
+                )
     unweighted = [h for h in pattern if h.dxf.get("lineweight") not in VALID_DXF_LINEWEIGHTS]
     if unweighted:
         fails.append(
             f"{name}: {len(unweighted)} of {len(pattern)} pattern HATCH have no lineweight (370) of their own,"
             f" so their lines take the layer's pen, e.g. {first([h.dxf.pattern_name for h in unweighted])}"
         )
-    heaviest = max(((drawn_segments(h), h.dxf.pattern_name, h.dxf.layer) for h in pattern), default=None)
+    limit = row["max_hatch_segments"]
+    counted = [(drawn_segments(h), h.dxf.pattern_name, h.dxf.layer) for h in pattern]
+    # The writer counts the numbers as this file prints them (four decimals), so the two counts differ
+    # only by float arithmetic.
+    dense = [c for c in counted if c[0] > limit * (1 + 1e-9)]
+    if dense:
+        worst = max(dense)
+        fails.append(
+            f"{name}: {len(dense)} pattern HATCH draw more than {limit:,} short lines (MAX_HATCH_SEGMENTS, half the density at which Autodesk Viewer leaves a hatch out),"
+            f" e.g. {worst[1]} on {worst[2]}, about {worst[0]:,.0f}"
+        )
+    heaviest = max(((c if math.isinf(c) else round(c), n, layer) for c, n, layer in counted), default=None)
     return len(pattern), heaviest
 
 
@@ -269,13 +294,26 @@ def chunked_backend():
     ezdxf's PyMuPDF backend, with a hatch's lines stroked a few hundred at a time. The stock backend
     strokes a whole batch as one PyMuPDF shape, whose content grows by concatenation, so a hatch of
     100,000 lines took about 170 s to write and takes about 12 s in chunks; what is drawn is the same.
-    `make_backend` is the backend's documented override point.
+    `make_backend` is the backend's documented override point; `draw_solid_lines`, `finish_line` and
+    `content_shape` are not documented (read from ezdxf 1.4.5, `e2e/requirements.txt`). When a later
+    ezdxf lacks them, the stock backend draws instead, slower, and the run says so.
     """
     from ezdxf.addons.drawing import pymupdf as backend_mod
 
-    class ChunkedRender(backend_mod.PyMuPdfRenderBackend):
+    stock = backend_mod.PyMuPdfRenderBackend
+    missing = [n for n in ("draw_solid_lines", "finish_line") if not callable(getattr(stock, n, None))]
+    if missing or not callable(getattr(backend_mod.PyMuPdfBackend, "make_backend", None)):
+        print(f"render: ezdxf {ezdxf.__version__} has no {', '.join(missing) or 'make_backend'}; the stock backend draws (slower)")
+        return backend_mod.PyMuPdfBackend()
+
+    class ChunkedRender(stock):
         def draw_solid_lines(self, lines, properties):
-            shape = self.content_shape
+            shape = getattr(self, "content_shape", None)
+            if shape is None:
+                if not getattr(ChunkedRender, "warned", False):
+                    print(f"render: ezdxf {ezdxf.__version__} has no content_shape; the stock backend strokes (slower)")
+                    ChunkedRender.warned = True
+                return super().draw_solid_lines(lines, properties)
             pending = drawn = 0
             for start, end in lines:
                 shape.draw_line(start, end)
@@ -345,14 +383,14 @@ def write_report(out_dir, rows, pages, fails, heaviest):
         " paper millimetres), at the scale the plan is drawn at, rasterised from the PDF at"
         f" {PNG_DPI} dpi (coarser where a side would pass {PNG_MAX_PX} px). Right: the SVG the compiler draws. A report for a person, not a verdict.</p>",
     ]
-    over = sorted(((h, n) for n, h in heaviest.items() if h[0] > HEAVY_HATCH_SEGMENTS), reverse=True)
+    limit = rows[0]["max_hatch_segments"] if rows else 0
+    over = sorted(((h, n) for n, h in heaviest.items() if h[0] > limit), reverse=True)
     parts.append(
-        f"<h2>Pattern HATCH over {HEAVY_HATCH_SEGMENTS:,} estimated segments ({len(over)} pages)</h2>"
-        "<p>Information, not a verdict: the lines of each definition family across the boundary times the dash"
-        " elements (dashes and gaps) along each. The threshold is a rough flag, not a measured limit. It rests on"
-        " one observation: Autodesk Viewer showed &ldquo;Design is empty&rdquo; for riverside-house L1 (an"
-        " AR-RSHKE floor hatch, about 24,000 by this count) and displayed the page when that hatch was scaled"
-        " &times;2.</p><ul>"
+        f"<h2>Pattern HATCH over {limit:,} short lines ({len(over)} pages)</h2>"
+        "<p>A failure: the lines of each definition family across the boundary times the dashes and dots"
+        " along each, the writer's own count. The writer scales a denser hatch by the smallest whole number"
+        " that brings it within the bound (`MAX_HATCH_SEGMENTS`, `src/export/dxf-patterns.ts`, where its"
+        " measurement in Autodesk Viewer is recorded).</p><ul>"
         + "".join(
             f"<li>{html.escape(page)}: {html.escape(name)} on {html.escape(layer)}, about {segments:,}</li>"
             for (segments, name, layer), page in over
@@ -368,10 +406,8 @@ def write_report(out_dir, rows, pages, fails, heaviest):
         heavy = heaviest.get(r["name"])
         heavy_text = ""
         if heavy:
-            # Information, never a verdict: styled as a note, not as a failure.
-            mark = f" (over {HEAVY_HATCH_SEGMENTS:,}: see the list above)" if heavy[0] > HEAVY_HATCH_SEGMENTS else ""
             heavy_text = (
-                f"<div class=info>largest pattern HATCH: {html.escape(heavy[1])}, about {heavy[0]:,} segments{mark}</div>"
+                f"<div class=info>densest pattern HATCH: {html.escape(heavy[1])}, about {heavy[0]:,} short lines</div>"
             )
         parts.append(
             f"<tr><td><b>{html.escape(r['name'])}</b><br>1:{r['denom']:g} ({html.escape(r['scale_from'])})<br>"
@@ -398,10 +434,10 @@ def mode_check(manifest, out_dir):
         f"ezdxf {ezdxf.__version__}: {len(rows)} drawings read strictly, audited and recovered;"
         f" {patterns} pattern HATCH ({time.monotonic() - start:.0f} s)"
     )
-    over = sorted(((h, n) for n, h in heaviest.items() if h[0] > HEAVY_HATCH_SEGMENTS), reverse=True)
-    print(f"pattern HATCH over {HEAVY_HATCH_SEGMENTS} estimated segments (information, not a failure): {len(over)} pages")
-    for (segments, name, layer), page in over:
-        print(f"  {page}: {name} on {layer}, about {segments} segments")
+    densest = max(((h, n) for n, h in heaviest.items()), default=None)
+    if densest:
+        (segments, name, layer), page = densest
+        print(f"densest pattern HATCH: {page}, {name} on {layer}, about {segments:,} short lines (bound {rows[0]['max_hatch_segments']:,})")
     rendered = {}
     if out_dir:
         # PyMuPDF (AGPL-3.0 or commercial, with MuPDF inside) is not cleared for CI: CI never imports

@@ -34,27 +34,32 @@ hatch's scale and angle, would write a length past `MODEL_RANGE_MM`; anywhere el
 its scale says. It reads the tables from the file's own groups, because ezdxf adds a missing layer `0`
 on load. Before trusting a green it plants each failure it looks for (an audit fix, in the file and in
 the flat file; a layer with no 370; a pattern HATCH with no definition lines, also with a scale past the
-range; a pattern HATCH with no 370 of its own; an entity on an undeclared layer; no layer `0`;
-`$LWDISPLAY` 0; a lost and a moved INSERT), and each must be refused with its own message.
+range; a pattern HATCH by name alone on the one page that may hold one, though its definition fits the
+range; a pattern HATCH with no 370 of its own; a pattern HATCH a thousand times too fine; an entity on
+an undeclared layer; no layer `0`; `$LWDISPLAY` 0; a lost and a moved INSERT), and each must be refused
+with its own message.
 
-It also lists, as information and never as a failure, each page's largest pattern HATCH by estimated
-segments (the lines of each family across the boundary times the dash elements, dashes and gaps, along
-each), and every page past 20,000. That figure is a rough flag, not a measured limit. It rests on one
-observation: riverside-house L1, with an AR-RSHKE floor hatch of about 24,000 by this count, showed
-"Design is empty" in Autodesk Viewer, and displayed when that hatch was scaled ×2.
+No pattern HATCH may draw more than `MAX_HATCH_SEGMENTS` short lines (`src/export/dxf-patterns.ts`),
+counted the writer's way from the file: the lines of each family across the boundary times the dashes
+and dots along each (gaps draw nothing). The bound is half the density at which Autodesk Viewer was
+seen to leave a hatch out; the writer scales a denser hatch by the smallest whole number that brings it
+within. The read-back names each page's densest pattern HATCH.
 
 **The render is local only.** With PyMuPDF and Pillow installed (`e2e/requirements-render.txt`), each
 page is drawn by ezdxf's drawing add-on, lineweights absolute, at the plan's scale (`describe()`'s
 `scale`; with none, the scale its pens are sized for), to PDF and PNG beside the compiler's SVG in
 `index.html` (`-- --report <dir>`, by default `archlang-dxf-report` in the OS temp directory, cleared
 before each run). The drawing is for a person to look at; it fails the check only if drawing throws.
-PyMuPDF is AGPL-3.0 (or commercial) and bundles MuPDF, and that licence is not cleared for CI: CI
-installs only `e2e/requirements.txt` (wheels only) and never imports PyMuPDF, and without it the check
-prints `render skipped: PyMuPDF not installed (local only; its AGPL licence is not cleared for CI)` and
-checks everything else. The owner may clear PyMuPDF for CI later.
+PyMuPDF is AGPL-3.0 (or commercial) and bundles MuPDF, and it stays out of CI (owner, 2026-12-07): CI
+installs only `e2e/requirements.txt` (wheels only), never imports PyMuPDF and prints `render skipped:
+never under CI (its AGPL licence is not cleared for CI)`; locally, without it, the check prints `render
+skipped: PyMuPDF not installed (local only; …)`. Either way it checks everything else. The render
+strokes a hatch's lines in chunks through ezdxf's undocumented `draw_solid_lines` and `finish_line`;
+with an ezdxf that lacks them it says so and draws with the stock backend.
 
 Two readers run only locally, because their licences are not cleared for CI; each is skipped with a
-line that says so when its variable is unset, and always under `CI`:
+line that says so: when its variable is unset, `*** SKIPPED … is not set (local only, docs/testing.md)
+***`, and always under `CI`, `skipped …: local only, never under CI`:
 
 - `ARCHLANG_ODA` names `ODAFileConverter.exe` (the ODA File Converter, AutoCAD's lineage of reader):
   every DXF goes to DWG (ACAD2018) with its audit on, and back to DXF. A missing output or an error
