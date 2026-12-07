@@ -4,6 +4,17 @@
 // comment token `#allow-local-heavy` with a reason; it is a comment in both shells.
 // The gate covers THIS repository only: a command that runs in another repository (a leading
 // `cd`, `Set-Location` or `pushd`, or `npm --prefix`) is that repository's business.
+// A heavy call is read where it runs: bare, or in quoted text another command runs (`launched`):
+// `bash -c '…'` (and `sh`, `zsh`, options before `-c`), `pwsh`/`powershell -Command`/`-CommandWithArgs`,
+// `cmd /c "…"`, `Invoke-Expression '…'`, `npx -c '…'`, also after `$x =`, `X=1` or a prefix command
+// (`timeout 900`, `env`, `time`, `nohup`, `xargs`); and a quoted argument that starts with a heavy
+// call, handed to a script run by path (`& x.ps1 -Cmd 'npx vitest run'`, `bash x.sh "npm test"`) or
+// after a launcher's command (`cmd /c "echo a" "npm test"`).
+// NOT read, so not blocked: what a script file does with its arguments or runs of its own, a command
+// a shell reads from stdin (`… | bash`, `bash <<< '…'`, `pwsh -Command -`), `Start-Process`,
+// `node -e "execSync(…)"`, `-EncodedCommand`, `env -S '…'`, a git `!` alias, and command text built at
+// run time (`iex $c`, `iex ("npx " + …)`, `[scriptblock]::Create(…)`). Those routes are closed by the
+// executor briefs alone: a blocked call is never routed through a wrapper.
 //
 // It also runs for Edit | Write | MultiEdit | NotebookEdit, and holds `RULES`: the recurring
 // mistakes it refuses outright, whatever `#allow-local-heavy` says (see `RULES` below).
@@ -73,22 +84,363 @@ export function repoId(dir) {
 
 /** Heredoc bodies are data, not commands. */
 const dropHeredocs = (command) => command.replace(/<<-?\s*['"]?\w+['"]?[\s\S]*$/, "");
-/** Invocations, not mentions: heredoc bodies dropped and every quoted string emptied. */
-const bareOf = (command) => dropHeredocs(command).replace(/"(?:\\.|[^"\\])*"|'[^']*'/g, '""');
+/** A quoted string: double quotes (a backslash escapes) or single. */
+const QUOTED = /"(?:\\.|[^"\\])*"|'[^']*'/g;
 
-export function verdict(command, cwd, hookRepo) {
+/**
+ * For `text`, read left to right: where the PowerShell here-string opened at `i` (`@"` or `@'`
+ * ending its line, at the start of a token: after the text's start, whitespace, `=`, `(`, `,`, `;`,
+ * `|` or `&`) closes, the index just past its `"@`/`'@` (which starts a line); -1 when `i` opens none
+ * or it never closes. So `echo '@'` opens none: its `@'` is inside a quoted string. Each search is
+ * remembered, so a text of many unclosed openers is read once, not once per opener.
+ */
+function hereStrings(text) {
+  const next = { '"': -2, "'": -2 }; // the last closer found for each quote; -1: none is left
+  return (i) => {
+    const q = text[i + 1];
+    if (text[i] !== "@" || (q !== '"' && q !== "'")) return -1;
+    if (i > 0 && !/[\s=(,;|&]/.test(text[i - 1])) return -1;
+    const eol = text[i + 2] === "\r" ? i + 3 : i + 2;
+    if (text[eol] !== "\n") return -1;
+    if (next[q] !== -1 && next[q] < eol) next[q] = text.indexOf(`\n${q}@`, eol);
+    return next[q] < 0 ? -1 : next[q] + 3;
+  };
+}
+
+/** `command` with each PowerShell here-string replaced by `""`: its text is data. */
+function dropHereStrings(command) {
+  let out = "";
+  let from = 0;
+  const hereStringEnd = hereStrings(command);
+  for (let i = command.indexOf("@"); i >= 0; i = command.indexOf("@", i + 1)) {
+    const end = hereStringEnd(i);
+    if (end < 0) continue;
+    out += `${command.slice(from, i)}""`;
+    from = end;
+    i = end - 1;
+  }
+  return out + command.slice(from);
+}
+
+/** Invocations, not mentions: heredoc bodies dropped and every quoted string emptied. */
+const bareOf = (command) => dropHereStrings(dropHeredocs(command)).replace(QUOTED, '""');
+
+/**
+ * The simple commands of `text`, best effort, each `{ at, words, orBefore }`: `at` is where its
+ * first word starts, `orBefore` whether an unquoted `||` comes before it, each word `{ text, quoted }` with its quotes removed (`quoted` when any part of it was
+ * quoted or escaped). It splits on unquoted `;`, `|`, `&` (not the `&` of `2>&1` or `&>`), `(`, `)`,
+ * `{`, `}` and newlines; a `#` that starts a word starts a comment. Quotes: `'…'`, `$'…'`, `"…"` (a
+ * backslash or backtick before `"`, `\`, `` ` `` or `$` escapes it) and PowerShell here-strings. Outside
+ * quotes a backslash escapes only a space or a quote, so a Windows path keeps its backslashes. An
+ * unclosed quote runs to the end as plain text.
+ */
+export function shellCommands(text) {
+  const out = [];
+  let words = [];
+  let word = null;
+  let at = -1;
+  let or = false;
+  let orBefore = false;
+  const hereStringEnd = hereStrings(text);
+  const add = (s, quoted, i) => {
+    if (word === null) word = { text: "", quoted: false };
+    if (at < 0) {
+      at = i;
+      orBefore = or;
+    }
+    word.text += s;
+    word.quoted ||= quoted;
+  };
+  const endWord = () => {
+    if (word !== null) words.push(word);
+    word = null;
+  };
+  const endCommand = () => {
+    endWord();
+    if (words.length > 0) out.push({ at, words, orBefore });
+    words = [];
+    at = -1;
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    const here = c === "@" ? hereStringEnd(i) : -1;
+    if (here >= 0) {
+      add(text.slice(text.indexOf("\n", i) + 1, here - 3), true, i);
+      i = here - 1;
+    } else if (c === "'" || (c === "$" && text[i + 1] === "'")) {
+      const from = c === "$" ? i + 2 : i + 1;
+      const j = text.indexOf("'", from);
+      if (j < 0) {
+        add(text.slice(i), false, i);
+        break;
+      }
+      add(text.slice(from, j), true, i);
+      i = j;
+    } else if (c === '"') {
+      let s = "";
+      let j = i + 1;
+      for (; j < text.length && text[j] !== '"'; j++) {
+        if ((text[j] === "\\" || text[j] === "`") && '"\\`$'.includes(text[j + 1] ?? "")) j++;
+        s += text[j];
+      }
+      if (j >= text.length) {
+        add(text.slice(i), false, i);
+        break;
+      }
+      add(s, true, i);
+      i = j;
+    } else if (c === "\\" && " \"'".includes(text[i + 1] ?? "x")) {
+      add(text[i + 1], true, i);
+      i++;
+    } else if (c === "#" && word === null) {
+      const j = text.indexOf("\n", i);
+      if (j < 0) break;
+      i = j - 1;
+    } else if (c === "&" && (text[i - 1] === ">" || text[i + 1] === ">")) {
+      add(c, false, i);
+    } else if (";&|(){}\n".includes(c)) {
+      if (c === "|" && text[i + 1] === "|") or = true;
+      endCommand();
+    } else if (/\s/.test(c)) {
+      endWord();
+    } else {
+      add(c, false, i);
+    }
+  }
+  endCommand();
+  return out;
+}
+
+/** How many launchers deep `verdict` reads (`bash -c "pwsh -c '…'"` is two). */
+const LAUNCH_DEPTH = 3;
+
+/**
+ * Commands that run the command after them: each name's options that take a separate value, and
+ * whether a non-option word (`timeout`'s duration) comes before the command.
+ */
+const PREFIX = new Map([
+  ["time", { values: /^-[fo]$/, lead: 0 }],
+  ["nohup", { values: /^$/, lead: 0 }],
+  ["exec", { values: /^-a$/, lead: 0 }],
+  ["command", { values: /^$/, lead: 0 }],
+  ["nice", { values: /^-n$/, lead: 0 }],
+  ["sudo", { values: /^-[ugCDhpRrTU]$/, lead: 0 }],
+  ["env", { values: /^-[uCS]$|^--(?:unset|chdir|split-string)$/, lead: 0 }],
+  ["timeout", { values: /^-[sk]$|^--(?:signal|kill-after)$/, lead: 1 }],
+  ["xargs", { values: /^-[IinPLdsEa]$/, lead: 0 }],
+  ["wsl", { values: /^-[du]$|^--(?:distribution|user|cd)$/, lead: 0 }],
+]);
+const SH = new Set(["bash", "sh", "zsh", "dash", "ksh"]);
+const PWSH = new Set(["pwsh", "powershell"]);
+/**
+ * PowerShell's options that take a separate value (`-ExecutionPolicy Bypass`, `-wd D:/x`), each with
+ * the shortest prefix that names it alone: pwsh takes any unique prefix (`-Exec Bypass`,
+ * `-WindowS Hidden`), so an option matches by prefix from that length on.
+ */
+const PWSH_VALUED = [
+  ["executionpolicy", 2],
+  ["windowstyle", 1],
+  ["workingdirectory", 2],
+  ["configurationname", 14],
+  ["configurationfile", 14],
+  ["custompipename", 2],
+  ["inputformat", 3],
+  ["outputformat", 1],
+  ["settingsfile", 3],
+  ["psconsolefile", 2],
+  ["version", 1],
+];
+/** PowerShell's aliases for those options that are no prefix of their name. */
+const PWSH_VALUED_ALIASES = new Set(["ep", "wd", "if", "of", "config", "settings"]);
+/** Whether pwsh option word `a` takes the next word as its value (not when written `-Name:value`). */
+const takesValue = (a) => {
+  if (a.includes(":")) return false;
+  const n = a.replace(/^-+/, "").toLowerCase();
+  return PWSH_VALUED_ALIASES.has(n) || PWSH_VALUED.some(([name, min]) => n.length >= min && name.startsWith(n));
+};
+/** A script file by its name. */
+const SCRIPT = /\.(?:ps1|psm1|cmd|bat|sh|bash)$/i;
+
+/** The texts of the quoted words of `words`. */
+const quotedTexts = (words) => words.filter((w) => w.quoted).map((w) => w.text);
+
+/**
+ * Whether `text` starts with a heavy call (after whitespace, or after a `;`, `&` or `|` of its own):
+ * a script argument such as `-Cmd 'npx vitest run'`, as opposed to one that only mentions one
+ * (`-Message 'ran npm test'`).
+ */
+function startsHeavy(text) {
+  const bare = bareOf(text);
+  const at = Math.min(...HEAVY.map(([re]) => bare.search(re)).filter((i) => i >= 0));
+  if (!Number.isFinite(at)) return false;
+  const before = bare.slice(0, at).trimEnd();
+  return before === "" || /[;&|(]$/.test(before) || /[;&|(]/.test(bare[at] ?? "");
+}
+
+/**
+ * What a launcher handed `rest` runs: a quoted first word is a command, read whole, with each later
+ * quoted word that starts with a heavy call (`cmd /c "echo a" "npm test"`). An unquoted first word
+ * starts a command line written out (`cmd /c findstr /s "npx vitest" *.md`): its quoted words are
+ * that command's arguments, and its bare words the bare reading of the whole command already sees.
+ */
+const commandOf = (rest) => (rest[0]?.quoted ? [rest[0].text, ...quotedTexts(rest.slice(1)).filter(startsHeavy)] : []);
+
+/**
+ * What one simple command runs that the hook must read, as command texts: `[]` for an ordinary
+ * command. After `$x =`, `X=1`, `.` and the prefix commands in `PREFIX`:
+ * - a shell with a `-c` option (`bash -o pipefail -c '…'`): its command word, and its quoted
+ *   arguments that start with a heavy call; without `-c`, a script (`bash x.sh "npx vitest"`): those
+ *   arguments;
+ * - `pwsh`/`powershell` after `-Command` (any prefix down to `-c`), `-CommandWithArgs`/`-cwa` or a
+ *   `powershell` positional, `cmd /c` or `/k`, and `Invoke-Expression`/`iex`: what `commandOf` reads;
+ *   `pwsh`/`powershell` after `-File` or a `pwsh` positional (a script): the quoted arguments that
+ *   start with a heavy call;
+ * - `npx -c`/`npm exec -c` (`--call`): its command; `npx`, `npm exec`, `pnpm exec`/`dlx`, `yarn
+ *   exec`/`dlx` or `bunx` naming `vitest` past their options: `vitest`;
+ * - a script by its name (`x.ps1`, `./x.sh`, `x.cmd`): its quoted arguments that start with a heavy call.
+ */
+function runs(words) {
+  const all = words.filter((x) => x.text !== "" || x.quoted);
+  // `s` walks past the prefixes; the array is sliced once, after them.
+  let s = 0;
+  for (;;) {
+    const first = all[s];
+    if (first === undefined) return [];
+    if (!first.quoted && /^\$[\w:]+$/.test(first.text) && all[s + 1]?.text === "=") s += 2;
+    // `$x=bash -c '…'` assigns what `bash` prints; `X=1 bash` sets a variable for `bash`.
+    else if (!first.quoted && /^\$[\w:]+=./.test(first.text))
+      all[s] = { text: first.text.slice(first.text.indexOf("=") + 1), quoted: false };
+    else if (!first.quoted && /^(?:\$[\w:]+|[A-Za-z_]\w*)=/.test(first.text)) s += 1;
+    else if (!first.quoted && first.text === ".") s += 1;
+    else if (!first.quoted && PREFIX.has(commandName(first.text))) {
+      const { values, lead } = PREFIX.get(commandName(first.text));
+      let i = s + 1;
+      for (; i < all.length && !all[i].quoted && /^-/.test(all[i].text); i++) if (values.test(all[i].text)) i++;
+      if (commandName(first.text) === "env") while (i < all.length && /^[A-Za-z_]\w*=/.test(all[i].text)) i++;
+      s = i + lead;
+    } else break;
+  }
+  const w = all.slice(s);
+  const head = w[0];
+  const name = commandName(head.text);
+  const args = w.slice(1);
+  if (SH.has(name)) {
+    let i = 0;
+    let c = false;
+    for (; i < args.length && !args[i].quoted && /^[-+]./.test(args[i].text); i++) {
+      const a = args[i].text;
+      if (a === "--") {
+        i++;
+        break;
+      }
+      if (/^[-+][oO]$|^--(?:rcfile|init-file)$/.test(a)) i++;
+      else if (/^-[A-Za-z]*c[A-Za-z]*$/.test(a)) c = true;
+    }
+    const rest = args.slice(i);
+    if (c && rest.length > 0) return [rest[0].text, ...quotedTexts(rest.slice(1)).filter(startsHeavy)];
+    return quotedTexts(rest.slice(1)).filter(startsHeavy);
+  }
+  if (PWSH.has(name)) {
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i].text;
+      if (args[i].quoted || !a.startsWith("-")) {
+        // The positional parameter: a command for `powershell`, a script file for `pwsh`.
+        return name === "powershell" ? commandOf(args.slice(i)) : quotedTexts(args.slice(i + 1)).filter(startsHeavy);
+      }
+      if (/^-(?:c|co|com|comm|comma|comman|command|cwa|commandwithargs)$/i.test(a)) return commandOf(args.slice(i + 1));
+      if (/^-(?:f|fi|fil|file)$/i.test(a)) return quotedTexts(args.slice(i + 2)).filter(startsHeavy);
+      if (/^-(?:e|ec|en|enc|enco|encod|encode|encoded|encodedc\w*)$/i.test(a)) return []; // base64: not read
+      if (takesValue(a)) i++;
+    }
+    return [];
+  }
+  if (name === "cmd") {
+    // The `/c` or `/k` switch, also after glued switches (`/d/c`).
+    const sw = /^(?:\/[a-z](?::[^/\s]*)?)*?\/[ck]/i;
+    const at = args.findIndex((x) => sw.test(x.text));
+    if (at < 0) return [];
+    // `/c"npx vitest"` glues the switch to its command.
+    const glued = args[at].text.replace(sw, "");
+    if (args[at].quoted) return [glued, ...quotedTexts(args.slice(at + 1)).filter(startsHeavy)];
+    return commandOf(args.slice(at + 1));
+  }
+  if (name === "iex" || name === "invoke-expression")
+    return commandOf(!args[0]?.quoted && /^-c/i.test(args[0]?.text ?? "") ? args.slice(1) : args);
+  const runner = name === "npm" || name === "pnpm" || name === "yarn" ? args[0]?.text : "";
+  if (name === "npx" || name === "bunx" || (runner && /^(?:exec|x|dlx)$/.test(runner))) {
+    const opts = name === "npx" || name === "bunx" ? args : args.slice(1);
+    for (let i = 0; i < opts.length; i++) {
+      const a = opts[i].text;
+      if (/^(?:-c|--call)$/.test(a)) return [opts[i + 1]?.text ?? ""];
+      if (/^--call=/.test(a)) return [a.slice("--call=".length)];
+      if (a === "--") return commandName(opts[i + 1]?.text ?? "") === "vitest" ? ["vitest"] : [];
+      if (/^(?:-p|--package)$/.test(a)) i++;
+      else if (!a.startsWith("-")) return commandName(a) === "vitest" ? ["vitest"] : [];
+    }
+    return [];
+  }
+  if (SCRIPT.test(head.text)) return quotedTexts(args).filter(startsHeavy);
+  return [];
+}
+
+/**
+ * The commands `command`'s simple commands run that a bare reading does not see (`runs`), each
+ * `{ at, body, orBefore }`: `body` the texts joined by `;`, `at` where its simple command starts
+ * in `command`, `orBefore` whether an unquoted `||` comes before it.
+ * Not read, so never blocked here: a command a shell reads from stdin (`… | bash`, `bash <<< '…'`,
+ * `pwsh -Command -`), `Start-Process`, `node -e "execSync(…)"`, `-EncodedCommand`, `env -S '…'`, a git
+ * `!` alias, and command text built at run time (`iex $c`, `iex ("npx " + …)`, `[scriptblock]::Create(…)`).
+ */
+export function launched(command) {
+  const out = [];
+  // `iex ('…')`: the parenthesis splits the quoted command off into a group of its own.
+  let afterIex = false;
+  for (const { at, words, orBefore } of shellCommands(dropHeredocs(command))) {
+    const texts = [...runs(words), ...(afterIex ? quotedTexts(words) : [])].filter((t) => t.trim() !== "");
+    if (texts.length > 0) out.push({ at, body: texts.join("; "), orBefore });
+    const last = words[words.length - 1];
+    afterIex = !last.quoted && /^(?:iex|invoke-expression)$/i.test(last.text);
+  }
+  return out;
+}
+
+/**
+ * The heavy suite `command` runs in this repository (its `HEAVY` label), or null. A command that
+ * names a heavy call only inside a quoted string (a commit message, a search pattern) runs none,
+ * unless that string is a command another command runs (`launched`): it is then read as one too,
+ * from the directory the launcher runs in. What `launched` does not read is guarded by the
+ * executor briefs alone (a blocked call is never routed through a wrapper).
+ */
+export function verdict(command, cwd, hookRepo, depth = 0) {
   if (!command || command.includes("#allow-local-heavy")) return null;
   // Match invocations, not mentions: drop heredoc bodies and quoted strings first.
   const bare = bareOf(command);
   const hit = HEAVY.find(([re]) => re.test(bare));
-  if (!hit) return null;
-  const heavyAt = Math.min(...HEAVY.map(([re]) => bare.search(re)).filter((i) => i >= 0));
-  const dir = targetDir(command, cwd, bare, heavyAt);
-  const here = dir === null ? null : repoId(dir);
-  // Another repository runs under its own rules. An ambiguous command, a directory outside any
-  // repository, or one that cannot be read is treated as this one: the gate fails closed.
-  if (here !== null && here !== repoId(hookRepo)) return null;
-  return hit[1];
+  if (hit) {
+    const heavyAt = Math.min(...HEAVY.map(([re]) => bare.search(re)).filter((i) => i >= 0));
+    const dir = targetDir(command, cwd, bare, heavyAt);
+    const here = dir === null ? null : repoId(dir);
+    // Another repository runs under its own rules. An ambiguous command, a directory outside any
+    // repository, or one that cannot be read is treated as this one: the gate fails closed.
+    if (here === null || here === repoId(hookRepo)) return hit[1];
+  }
+  if (depth >= LAUNCH_DEPTH) return null;
+  const bodies = launched(command);
+  if (bodies.length === 0) return null;
+  // The launcher runs where a leading `cd` leaves it; `--prefix` moves only its own npm call, so
+  // with one in the command, or when the directory cannot be told, the body is read from this
+  // repository (failing closed, as above) unless it changes directory itself. A launcher's own
+  // working-directory option (`pwsh -wd`) is not read: the body is still this repository's. Of a
+  // body's place, `targetDir` reads only whether a `||` comes first, so both answers are taken once.
+  const prefix = /--prefix[=\s]/.test(bare);
+  const afterOr = prefix ? null : targetDir(command, cwd, bare, Number.POSITIVE_INFINITY);
+  const noOr = prefix ? null : targetDir(command, cwd, bare, -1);
+  for (const { body, orBefore } of bodies) {
+    const dir = orBefore ? afterOr : noOr;
+    const inner = verdict(body, dir ?? hookRepo, hookRepo, depth + 1);
+    if (inner) return inner;
+  }
+  return null;
 }
 
 // ---- RULES: recurring mistakes, refused outright ------------------------------------------------
