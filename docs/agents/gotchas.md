@@ -86,16 +86,25 @@ coordinator's own notes (merging, registries, browser and social automation, the
   signature and give the new caller an internal helper that `src/index.ts` does not export (`sizesAtScale`).
 - **A DXF byte change moves digest pins that `check:quick` alone does not run**: `test/arc-openings.test.ts`,
   `test/room-arc-edges.test.ts` and `test/wall-status-drawing.test.ts` hash `toDxf()`. Run
-  `npm run check:quick -- --digests` for any `src/export/dxf.ts` change, and prove each moved pin by stripping the
-  added pairs from the new DXF and getting the old digest back.
+  `npm run check:quick -- --digests` for any `src/export/dxf.ts` change, and prove each moved pin by undoing the
+  change on the new DXF and getting the old digest back, in a test: `test/helpers/dxf-projection.ts` (`undoDxf`,
+  which checks the value it sets back from) and `test/dxf-pin-projection.test.ts` (RM4.3f) are the pattern.
 - **A reader that opens our DXF is not evidence that AutoCAD does.** ezdxf and LibreCAD read an R12-style body
   under an `AC1015` header that the ODA converter, AutoCAD and Autodesk Viewer refused outright, and AutoCAD and
   ODA silently drop a pattern HATCH with no definition lines. Back a claim about CAD with `npm run check:dxf` and
   its local AutoCAD-family readers set (`ARCHLANG_ODA`, `ARCHLANG_ACCORECONSOLE`, `docs/testing.md`); an ezdxf
   `recover` and re-save of a broken file is no stand-in for the writer (AutoCAD still refused it).
+- **Autodesk Viewer leaves out a too-dense pattern HATCH without a word** (about 100,000 short lines in one hatch,
+  measured 2026-12-07); the rest of the page draws. `MAX_HATCH_SEGMENTS` (`src/export/dxf-patterns.ts`) is half
+  that, and the measurement is beside it. Viewer keeps each upload's translation, so an old upload's "Design is
+  empty" stays on screen after the file is fixed: re-upload the file itself, under a new name, to re-test.
+- **With no `paper`, the hatch module grows with the drawing**, so a bigger room draws about the same number of
+  hatch lines: a fixture meant to be dense needs a fixed-scale sheet (`paper A0 landscape`, `scale 1:100`).
 - **Export-only data in a module the compiler loads at startup grows the playground's startup chunk**: a DXF
   pattern table first put in `src/hatches.ts` pushed the compiler path over its gzip budget. The playground loads
   DXF export lazily, so DXF-only tables and helpers live under `src/export/`.
+- **A PR based on another branch gets no CI** (`ci.yml` runs for `pull_request` to `main` only): a stacked PR's
+  tests first run when GitHub retargets it to `main` after its base merges, and a push then starts the run.
 - **A fork PR's workflows wait at `action_required`** until a maintainer approves each run (read the diff first:
   `gh api -X POST repos/<owner>/<repo>/actions/runs/<id>/approve`), again after every push. `npm run train` refuses
   a fork, so it merges directly once up to date and green (§ Merging a PR). An owner's `CHANGES_REQUESTED` review
