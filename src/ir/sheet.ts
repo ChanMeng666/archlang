@@ -20,6 +20,7 @@ import { drawingOverrun, paperMm, resolveSheetDrawn, scaleDenominator, sizesAtSc
 import { sheetText } from "../sheet-text.js";
 import { dimStrokes, dimTextPrim, synthCurveDims } from "../elements/dim.js";
 import { planTableRows } from "../sheet-tables.js";
+import { axisPrims, NO_REACH } from "../axes.js";
 import type { RAxis, RDim, RZone, RWall, RRoom, RFurniture, ROutdoor, ResolvedElement, ResolvedPlan } from "./types.js";
 
 /**
@@ -29,7 +30,8 @@ import type { RAxis, RDim, RZone, RWall, RRoom, RFurniture, ROutdoor, ResolvedEl
  * see, and what the fit rule has always measured. `drawn` is that plus **everything else
  * the plan puts on the page**: every non-wall element's own registry `bounds()` (ground,
  * fences, roof eaves, a fixture pushed outside the shell, a stair landing) and the
- * `site … boundary` ring, which is a plan-level datum with no `ElementDef` of its own.
+ * `site … boundary` ring, which is a plan-level datum with no `ElementDef` of its own, then a
+ * hand-written `dim`'s ink and the positioning `axes`, across their own direction (`across`).
  *
  * `drawn` therefore CONTAINS `building` by construction, which is what makes
  * `fits === false ⟹ grown === true` a fact rather than a coincidence.
@@ -47,6 +49,7 @@ export function sheetExtents(
   registry: Registry,
   text: SheetTextNode | undefined,
   autoDims: AutoDimsMode | undefined,
+  axes: readonly RAxis[] | undefined,
 ): { building: { w: number; h: number }; drawn: (denom: number) => DrawnExtent } {
   const rects = elements
     .filter((e): e is RRoom => e.kind === "room")
@@ -83,15 +86,38 @@ export function sheetExtents(
       for (const l of [...s.witnesses, s.line, ...s.ticks]) reachPoints({ t: "line", ...l }, ext);
       reachPoints(dimTextPrim(dm, sizes, fmt), ext);
     }
+    // `across`: an axis draws its line, bubble and label at its own position, which can stand past
+    // the building (and the page grows to hold them: `layoutChrome` reads the `axes` pass). They are
+    // read off the primitives `axesNodes` draws (`axisPrims`), ACROSS the axis only: along it, where
+    // they stand depends on the margins the layout grows, and the fit reserves that (`axisReach`).
+    // They are drawn, so they widen the drawn extent; the fit gives back what they hold past the
+    // drawing as it does the ink (`drawingOverrun`). With nothing drawn at all there is no drawing
+    // to stand past; the scene then draws the axes on a default frame (`drawingBounds`), which no
+    // extent here describes.
+    const inked = { ...b };
+    const a = { ...db };
+    if (Number.isFinite(db.minX)) {
+      for (const ax of axes ?? [])
+        for (const p of axisPrims(ax, db, sizes.dimFont, NO_REACH))
+          reachPoints(p, (x, y) => (ax.axis === "x" ? extendBounds(a, x, db.minY) : extendBounds(a, db.minX, y)));
+      ext(a.minX, a.minY);
+      ext(a.maxX, a.maxY);
+    }
     // `beyond`: how far the rest of the drawing reaches past each outer face, where the `dims
     // auto` band stands on drawn ground rather than past it (`drawingOverrun`, `src/sheet.ts`).
-    // `db` grew from `ob` and `b` from `db`, so each is ≥ 0. With no building `ob` is empty and a reach is infinite: no chain is drawn
+    // `db` grew from `ob`, and `inked` (the ink) and `a` (the axes) from `db`, so each is ≥ 0. With no building `ob` is empty and a reach is infinite: no chain is drawn
     // without a building, so the whole band is given back. With nothing drawn either it is
     // NaN, and the drawn extent is 0 × 0, which no area overruns.
     return {
       ...(Number.isFinite(b.minX) ? { w: b.maxX - b.minX, h: b.maxY - b.minY } : { w: 0, h: 0 }),
       beyond: { top: ob.minY - db.minY, right: db.maxX - ob.maxX, bottom: db.maxY - ob.maxY, left: ob.minX - db.minX },
-      ink: { top: db.minY - b.minY, right: b.maxX - db.maxX, bottom: b.maxY - db.maxY, left: db.minX - b.minX },
+      ink: {
+        top: db.minY - inked.minY,
+        right: inked.maxX - db.maxX,
+        bottom: inked.maxY - db.maxY,
+        left: db.minX - inked.minX,
+      },
+      across: { top: db.minY - a.minY, right: a.maxX - db.maxX, bottom: a.maxY - db.maxY, left: db.minX - a.minX },
     };
   };
   return { building, drawn };
@@ -152,6 +178,7 @@ export function resolveSheet(
     registry,
     ast.sheetText,
     ast.autoDims,
+    axes,
   );
   const at: DrawnAt = (denom) => [drawn(denom)];
   // A sheet always carries a SCALE row (the effective scale is stamped in below), so the
@@ -256,7 +283,9 @@ export function scaleOverflowDiagnostic(ast: PlanNode, sheet: ResolvedSheet, fit
  * area, except that the `dims auto` band is not reserved where the drawing already holds it
  * (`drawingOverrun`, `src/sheet.ts`), because a plan draws more than the building's outer-face
  * extent contains (ground, fences, a lot line, eaves, hand-written dimensions), and none of it
- * can make the fit test say no. Only what is drawn beyond the outer faces can overrun: where it
+ * can make the fit test say no; nor can a positioning axis set past the building, whose line,
+ * bubble and label stand at its position. Only what is drawn beyond the outer
+ * faces can overrun: where it
  * reaches past a face it gives the `dims auto` band back and can push the axis
  * bubbles and the title block out, by as much as it reaches past that band (with no `dims auto`
  * on that side, by its whole reach; `examples/showcase/studio-office.arch`'s hand dimensions

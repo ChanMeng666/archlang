@@ -3213,6 +3213,10 @@ inserting an axis in the middle renumbers everything after it:
   move.
 - `describe()` reports them as facts (`axes.x` / `axes.y`, in label order — see
   [Analysis](analysis.md)). No axis becomes an element or gets an id.
+- An axis may stand past the building: its line, bubble and label are drawn at its position.
+  On a `paper` sheet, auto-fit still measures only the building, so when such an axis takes the
+  drawing past the paper the page grows to hold it and
+  [`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow) reports the overrun.
 
 **One grid for every storey.** On a plan with `level` blocks the one `axes` block serves
 every storey. There is no per-storey grid, and `axes` inside a `level` is a parse error. A

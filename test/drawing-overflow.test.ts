@@ -668,6 +668,90 @@ ${settings}  wall id=s exterior thickness 200 { (0,0) (${w},0) (${w},${h}) (0,${
   });
 });
 
+suite("SR7.1i — an axis set past the building is drawn there, so the warning sees it", () => {
+  /**
+   * An `x` axis draws its dash-dot line, bubble and label at its own `x`, wherever that is; the
+   * page grows to hold them (`layoutChrome` reads the `axes` pass). The fit reserved the bubbles
+   * and the line's lead around the drawing, but not an axis line standing beyond the building, so
+   * until this card the page grew past the paper with no diagnostic. A4 portrait at 1:100 here:
+   * 21000 × 29700 plan mm of paper; the building is 8200 × 10200 on its outer faces.
+   */
+  const box = (settings: string, sheet = "paper A4 portrait scale 1:100"): string => `plan "g" { units mm ${sheet}
+${settings}  wall id=s exterior thickness 200 { (0,0) (8000,0) (8000,10000) (0,10000) close }
+  room id=r at (0,0) size 8000x10000 label "R" uses living
+}`;
+  const axes = (row: string): string => `  axes {\n    ${row}\n  }\n`;
+  const DIMS = "  dims auto overall\n";
+  /** The fit warnings, and how far the page grew past the paper on each axis. */
+  const run = (src: string): { codes: string[]; message: string; grew: { w: number; h: number } } => {
+    const r = compile(src, { noCache: true });
+    const s = r.scene!.sheet!;
+    const fit = r.diagnostics.filter((d) => d.code === "W_SCALE_OVERFLOW" || d.code === "W_DRAWING_OVERFLOW");
+    return {
+      codes: fit.map((d) => d.code ?? ""),
+      message: fit[0]?.message ?? "",
+      grew: { w: s.page.w - s.widthMm * s.denom, h: s.page.h - s.heightMm * s.denom },
+    };
+  };
+
+  it("the card's first case: `dims auto overall` and an axis at 20000 grow the page 2150, and it says so", () => {
+    const r = run(box(DIMS + axes("x at 0, 8000, 20000")));
+    expect(r.codes).toEqual(["W_DRAWING_OVERFLOW"]);
+    // Each bubble and label stands at its axis ± 225 (the bubble's radius, 0.9 × the 250 mm
+    // dimension font), so the drawing runs from −225 to 20225: 20450 across. The drawing area is
+    // the paper less the left chain's 2325 (of which the axis at 0 already holds 125) and a 500 gap
+    // past the axis at 20000: 21000 − 2200 − 500 = 18300.
+    expect(r.message).toContain("everything drawn measures 20450×10200 mm against 18300×");
+    expect(r.message).toContain("over by 2150 mm across and none down");
+    expect(r.grew.w).toBeCloseTo(2150, 6);
+    expect(r.grew.h).toBe(0);
+  });
+
+  it("the card's second case: no `dims auto` and an axis at 21000 grow the page 2325, and it says so", () => {
+    const r = run(box(axes("x at 0, 8000, 21000")));
+    expect(r.codes).toEqual(["W_DRAWING_OVERFLOW"]);
+    expect(r.message).toContain("over by 2325 mm across and none down");
+    expect(r.grew.w).toBeCloseTo(2325, 6);
+  });
+
+  it("a `y` axis below or above the building, and an `x` axis left of it, are measured the same way", () => {
+    const down = run(box(axes("y at 0, 10000, 32000")));
+    expect(down.codes).toEqual(["W_DRAWING_OVERFLOW"]);
+    expect(down.message).toContain("over by none across and 5585 mm down");
+    expect(down.grew.h).toBeCloseTo(5585, 6);
+    const left = run(box(DIMS + axes("x at -12000, 0, 8000")));
+    expect(left.codes).toEqual(["W_DRAWING_OVERFLOW"]);
+    expect(left.message).toContain("over by 1325 mm across and none down");
+    expect(left.grew.w).toBeCloseTo(1325, 6);
+    // A `y` axis above it, at a negative position.
+    const up = run(box(axes("y at -20000, 0, 10000")));
+    expect(up.codes).toEqual(["W_DRAWING_OVERFLOW"]);
+    expect(up.message).toContain("everything drawn measures 8200×30450 mm");
+    expect(up.message).toContain("over by none across and 2710 mm down");
+    expect(up.grew.h).toBeCloseTo(2710, 6);
+  });
+
+  it("axes on the building, or just past it within the margin, still fit the paper with no warning", () => {
+    for (const row of ["x at 0, 4000, 8000", "x at 0, 8000, 9000", "y at 0, 5000, 10000"]) {
+      const r = run(box(DIMS + axes(row)));
+      expect(r.codes, row).toEqual([]);
+      expect(r.grew, row).toEqual({ w: 0, h: 0 });
+    }
+  });
+
+  it("auto-fit still measures the building alone (SR-D15): the far axis is reported, the scale is unmoved", () => {
+    const near = box(DIMS + axes("x at 0, 4000, 8000"), "paper A4 portrait");
+    const far = box(DIMS + axes("x at 0, 8000, 20000"), "paper A4 portrait");
+    const [n, f] = [describePlan(near).sheet!, describePlan(far).sheet!];
+    expect(f.scale_denominator).toBe(n.scale_denominator);
+    expect(f.fits).toBe(true);
+    expect(f.drawing_fits).toBe(false);
+    const r = run(far);
+    expect(r.codes).toEqual(["W_DRAWING_OVERFLOW"]);
+    expect(r.message).toContain(`over by ${Math.round(r.grew.w)} mm across`);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // corpus helpers
 // ---------------------------------------------------------------------------

@@ -427,7 +427,7 @@ function tableRowsOf(plan: ResolvedPlan): number {
 /** The outer-wall-face extent of a resolved plan (what a sheet fit is measured on). */
 function outerExtent(ir: ResolvedPlan, registry: Registry): ReturnType<typeof sheetExtents> {
   const d = drawnView(ir);
-  return sheetExtents(d.elements, d.walls, d.siteBoundary, registry, d.sheetText, d.autoDims);
+  return sheetExtents(d.elements, d.walls, d.siteBoundary, registry, d.sheetText, d.autoDims, d.axes);
 }
 
 /**

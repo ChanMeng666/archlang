@@ -193,7 +193,7 @@ export interface ResolvedSheet extends PaperSpec {
    * auto-fit chooses a denominator against and what `W_SCALE_OVERFLOW` reports. But a plan
    * draws more than its building — an `outdoor` surface, a `fence`, a `site … boundary`,
    * a `roof` eaves line, a hand-written `dim`'s line and number (measured at the scale in
-   * force, as the page margin measures them) — and none of that is in the building's outer-face extent, so
+   * force, as the page margin measures them), an axis set past the building — and none of that is in the building's outer-face extent, so
    * none of it can make `fits` say no. Without this, a 4 × 3 m cottage with a 40 m yard
    * reports `fits: true` on a page 57% taller than the A4 it declares, with no diagnostic.
    *
@@ -281,13 +281,26 @@ export interface DrawnExtent {
   beyond: DrawnBeyond;
   /** How far hand-written `dim` ink (line, ticks, number) reaches past the rest of the drawing. */
   ink: DrawnBeyond;
+  /**
+   * How far the positioning axes reach past the rest of the drawing (hand-dimension ink aside)
+   * ACROSS their own direction: an `x` axis's line, bubble and label to the left and right, a `y`
+   * axis's above and below. An axis set past the building stands there, and the page grows to
+   * hold it, so it is part of `w`/`h`, and {@link drawingOverrun} gives it back as it does the
+   * ink. Along an axis the line's lead and the bubble are reserved instead ({@link axisReach}),
+   * because the layout places them past the drawing and its dimensions.
+   */
+  across: DrawnBeyond;
 }
 
 /** Every storey's {@link DrawnExtent} at a scale denominator (a hand `dim`'s ticks and number scale with it). */
 export type DrawnAt = (denom: number) => readonly DrawnExtent[];
 
 /** Nothing drawn past the building: what the building's own fit reads. */
-const NOTHING_DRAWN: Omit<DrawnExtent, "w" | "h"> = { beyond: NOTHING_BEYOND, ink: NOTHING_BEYOND };
+const NOTHING_DRAWN: Omit<DrawnExtent, "w" | "h"> = {
+  beyond: NOTHING_BEYOND,
+  ink: NOTHING_BEYOND,
+  across: NOTHING_BEYOND,
+};
 
 /**
  * The drawable area of the sheet in **plan millimetres** at `denom`: the paper less, on
@@ -329,7 +342,8 @@ export function fitsOnSheet(widthMm: number, heightMm: number, denom: number, in
 /**
  * The drawing area one storey's DRAWN extent is measured against, in plan mm: the paper
  * less, on each side, the page margin the layout grows there (`layoutChrome`,
- * `src/chrome-layout.ts`), less the hand-dimension ink the drawn extent already counts.
+ * `src/chrome-layout.ts`), less what of the hand-dimension ink and the axes the drawn extent
+ * already counts.
  *
  * The layout grows a side's margin from the sheet margin to what stands past the drawing
  * plus a gap, `max(margin, reach + gap)`; the bottom one to `max(margin, reach + chrome +
@@ -341,7 +355,11 @@ export function fitsOnSheet(widthMm: number, heightMm: number, denom: number, in
  *   (`beyond`: ground, eaves, a fence, the lot line past that face);
  * - hand-written `dim` ink (`ink`: line, ticks, number past the rest of the drawing);
  * - the positioning axes ({@link axisReach}): past the dimensions, the bubbles on the
- *   bottom (`x` axes) and the left (`y` axes); the line's lead on the top and the right.
+ *   bottom (`x` axes) and the left (`y` axes); the line's lead on the top and the right;
+ * - an axis standing past the rest of the drawing across its own direction (`across`: an `x`
+ *   axis set left or right of the building, a `y` one above or below). The layout measures it
+ *   from the drawing as it measures the chains, not past them, and places the bubbles past the
+ *   dimensions alone, so it does not stack on either: the side takes the larger.
  *
  * Each side's margin is reached first and the two sides summed, so a mirrored plan sums the
  * same two numbers. A plan with no building reaches infinitely far past its (absent) outer
@@ -364,18 +382,34 @@ function drawingArea(
   const ax = axisReach(SHEET_MM.dimText * denom);
   const x = input.axes?.x === true;
   const y = input.axes?.y === true;
-  const { beyond: b, ink: i } = d;
-  const side = (band: number, reach: number, ink: number, tag: number, lead: number, under: number): number => {
+  const { beyond: b, ink: i, across: c } = d;
+  // What the drawn extent already holds past the drawing on a side is its ink or an axis across,
+  // whichever reaches further, and is given back. With no axis across (`0`) this is the rule as
+  // it was, value for value: every other term is >= 0 or NaN, and `Math.max` with 0 keeps either.
+  const side = (
+    band: number,
+    reach: number,
+    ink: number,
+    across: number,
+    tag: number,
+    lead: number,
+    under: number,
+  ): number => {
     band *= denom;
-    return Math.max(margin, Math.max(Math.max(band - Math.min(band, reach), ink) + tag, lead) + under) - ink;
+    return (
+      Math.max(margin, Math.max(Math.max(band - Math.min(band, reach), ink) + tag, lead, across) + under) -
+      Math.max(ink, across)
+    );
   };
   return {
     w:
       widthMm * denom -
-      (side(lo, b.left, i.left, y ? ax.tag : 0, 0, gap) + side(hi, b.right, i.right, 0, y ? ax.lead : 0, gap)),
+      (side(lo, b.left, i.left, c.left, y ? ax.tag : 0, 0, gap) +
+        side(hi, b.right, i.right, c.right, 0, y ? ax.lead : 0, gap)),
     h:
       heightMm * denom -
-      (side(hi, b.top, i.top, 0, x ? ax.lead : 0, gap) + side(lo, b.bottom, i.bottom, x ? ax.tag : 0, 0, below)),
+      (side(hi, b.top, i.top, c.top, 0, x ? ax.lead : 0, gap) +
+        side(lo, b.bottom, i.bottom, c.bottom, x ? ax.tag : 0, 0, below)),
   };
 }
 
@@ -465,7 +499,7 @@ export function resolveSheetSpec(
   drawn: { w: number; h: number },
 ): ResolvedSheet {
   return resolveSheetDrawn(paper, scale, input, () => [
-    { w: drawn.w, h: drawn.h, beyond: NOTHING_BEYOND, ink: NOTHING_BEYOND },
+    { w: drawn.w, h: drawn.h, beyond: NOTHING_BEYOND, ink: NOTHING_BEYOND, across: NOTHING_BEYOND },
   ]);
 }
 
