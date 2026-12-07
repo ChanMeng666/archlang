@@ -280,6 +280,10 @@ coordinator's own notes (merging, registries, browser and social automation, the
   file in `test/opaque-literal-guard.test.ts`; never a glob. The fingerprint names the branch commit,
   so the branch must land by a merge commit: a squash or rebase re-creates the line in a new commit
   and the nightly full-history scan flags it again.
+- **The nightly gitleaks job scans every ref, PR branches included, with `main`'s `.gitleaksignore`.** A long-lived PR
+  that re-pins an allowlisted digest row in a new commit makes a new fingerprint, and nightly goes red until the PR
+  lands (#1282: #1092's round-two re-pin). Before the final push run gitleaks on the branch, put every new fingerprint
+  in the same PR, and land it soon by a merge commit; a fingerprint added only on the branch does not clear nightly.
 - **In the Bash tool `/tmp` is not the `/tmp` Node resolves** (`D:\tmp` here): pass scratch paths through an
   environment variable or use the session scratchpad.
 - **`check:drift` reports the generated `_headers` as drift while a new docs page is uncommitted.** Commit, then run it.
@@ -323,6 +327,8 @@ coordinator's own notes (merging, registries, browser and social automation, the
   running gate can fail mid-run. Run it only when no executor is running. In a fresh worktree,
   `check:quick` type-checks a workspace whose files changed (`docs-site`, `playground`, `packages/mcp-worker`,
   `packages/archlang-3d`), and those read the root `dist/`: run `npm run build` first when the change touches one.
+  A fresh worktree has no `dist/` at all, and a corpus test can still need it (`scripts/engine-digests.ts` imports
+  `../dist/index.js`): a `check:quick` that fails on a missing `dist/` wants a build under the heavy lock, not a fix.
 - **Remove a worktree's `node_modules` junctions with `[System.IO.Directory]::Delete(<junction>)`** (never recursive; the PowerShell tool blocks `cmd /c rmdir`) before
   `git worktree remove --force` or any recursive delete, or the delete follows them into the primary.
   (guarded: hook rule `delete-through-link` refuses the delete while a link sits within six levels of the target)
