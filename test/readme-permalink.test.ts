@@ -28,13 +28,19 @@
  */
 
 import { readFileSync } from "node:fs";
-import { inflateRawSync } from "node:zlib";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { b64urlToBytes, srcFromHash } from "../playground/src/share.js";
 import { planCellProblems, planPictures } from "./helpers/readme-plan-cells.js";
 import { encodePlanHash } from "../src/cli/share-codec.mjs";
-import { PERMALINK, linkableExamples, refreshPermalinks } from "../scripts/readme-permalinks.js";
+import {
+  PERMALINK,
+  linkableExamples,
+  nearestExample,
+  posterCells,
+  refreshPermalinks,
+} from "../scripts/readme-permalinks.js";
 import { SURFACES } from "../scripts/gen-doors.js";
 
 /** The files `gen:doors` writes, and re-mints the permalinks of: its own list, never retyped. */
@@ -193,6 +199,71 @@ describe("playground permalinks stay in sync with examples/", () => {
     expect(() => refreshPermalinks(wrong, examples)).toThrow(
       `the picture ${a!.src} opens another plan than ${a!.path}`,
     );
+  });
+
+  // Card SR7.1g: the residue of two reviews of the generator, each pinned against a case it got wrong.
+  describe("gen:doors residue (SR7.1g)", () => {
+    const examples = linkableExamples();
+    const [a, b] = planPictures(readFileSync("README.md", "utf8"));
+    const link = (path: string, src = examples.get(path)!) =>
+      `https://playground.archlang.uk/#z=${encodePlanHash(src)}`;
+    const moved = (path: string) => new Map(examples).set(path, `${examples.get(path)}# moved\n`);
+
+    it("keeps a still-correct hash as written, even one another encoder minted", () => {
+      // Level 1, not the encoder's level 9: other bytes, the same source.
+      const other = deflateRawSync(Buffer.from(examples.get(a!.path)!, "utf8"), { level: 1 }).toString("base64url");
+      expect(other).not.toBe(encodePlanHash(examples.get(a!.path)!));
+      expect(decode(other)).toBe(examples.get(a!.path));
+      const text = `<a href="https://playground.archlang.uk/#z=${other}"><img src="${a!.src}"></a>\nTry it: https://playground.archlang.uk/#z=${other}`;
+      expect(refreshPermalinks(text, examples)).toBe(text);
+    });
+
+    it("re-mints a text-only link after its plan moves, as the example its old source is nearest", () => {
+      const text = `Try it: ${link(b!.path)}`;
+      expect(nearestExample(examples.get(b!.path)!, moved(b!.path))).toBe(b!.path);
+      const out = refreshPermalinks(text, moved(b!.path));
+      expect([...out.matchAll(PERMALINK)].map((m) => decode(m[1]!))).toEqual([moved(b!.path).get(b!.path)]);
+      // A source no example is near is still refused, never guessed.
+      expect(nearestExample('plan "Stray" {\n}\n', examples)).toBeNull();
+    });
+
+    it("refuses to re-point a text link that shares a hand-edited cell's stale link", () => {
+      // a's picture round b's link (a hand edit gone wrong), and a text link for b with the same hash.
+      const wrong = `<a href="${link(b!.path)}"><img src="${a!.src}"></a>\nTry ${b!.name}: ${link(b!.path)}`;
+      // Once b moves, the shared hash is stale: re-minting it as a's plan would re-point the text link.
+      expect(() => refreshPermalinks(wrong, moved(b!.path))).toThrow(
+        `the picture ${a!.src} and a text link share a stale #z= link`,
+      );
+      // The README's own case, the hero cell and its "Try it in 3D" text link, still re-mints together.
+      const hero = `<a href="${link(a!.path)}"><img src="${a!.src}"></a>\nTry it in 3D: ${link(a!.path)}&3d`;
+      const out = refreshPermalinks(hero, moved(a!.path));
+      const hashes = [...out.matchAll(PERMALINK)].map((m) => m[1]!);
+      expect(hashes.map(decode)).toEqual([moved(a!.path).get(a!.path), moved(a!.path).get(a!.path)]);
+    });
+
+    it("leaves a link in fenced code as written, and does not read it", () => {
+      const stray = `https://playground.archlang.uk/#z=${encodePlanHash('plan "Stray" {\n}\n')}`;
+      const fenced = `\`\`\`\n${stray}\n${link(a!.path)}\n\`\`\`\n<a href="${link(a!.path)}"><img src="${a!.src}"></a>`;
+      const out = refreshPermalinks(fenced, moved(a!.path));
+      const [code, prose] = [out.split("```")[1]!, out.split("```")[2]!];
+      expect(code).toBe(`\n${stray}\n${link(a!.path)}\n`);
+      expect([...prose.matchAll(PERMALINK)].map((m) => decode(m[1]!))).toEqual([moved(a!.path).get(a!.path)]);
+    });
+
+    it("reads a 3D cell written with single quotes", () => {
+      const poster = (q: string, href: string) =>
+        `<a href=${q}${href}&3d${q}><img src=${q}./docs-site/public/3d/${a!.name}.poster.png${q}`;
+      for (const q of ['"', "'"])
+        expect(
+          posterCells(poster(q, link(a!.path)), examples).map((c) => c.path),
+          q,
+        ).toEqual([a!.path]);
+      // So b's link round a's poster is refused in either quote, not read as a text link for b.
+      for (const q of ['"', "'"])
+        expect(() => refreshPermalinks(poster(q, link(b!.path)), examples), q).toThrow(
+          `the poster ${a!.name}.poster.png opens another plan than ${a!.path}`,
+        );
+    });
   });
 
   it("the cell guard sees a swapped link, attributes in another order and Markdown images", () => {
