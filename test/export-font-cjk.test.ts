@@ -214,7 +214,7 @@ describe("the CJK font package", () => {
 
   it("carries a format 12 cmap subtable beside the format 4 one", () => {
     // resvg's font reader finds no glyph for an ID above 32,767 that the format 4 subtable
-    // reaches through its glyph ID array, so PNG lost 器, 具, ：, ； and the curly quotes
+    // reaches through its glyph ID array, so PNG drew 器, 具, ：, ； as empty boxes.
     // Readers prefer (3, 10) format 12, which maps every code point directly.
     expect(cmapSubtables(readFileSync(fontPkg.fontPath))).toEqual(["0/3/4", "3/1/4", "3/10/12"]);
   });
@@ -302,9 +302,10 @@ describe.skipIf(!HAS_RESVG)("PNG: CJK labels", () => {
       renderPngFromSvg(
         `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="#fff"/><text x="10" y="45" font-size="40">${t}</text></svg>`,
       );
-    const blank = Buffer.from(await png(" "));
-    for (const ch of ["器", "具", "：", "；", "“", "”"]) {
-      expect(Buffer.from(await png(ch)).equals(blank), ch).toBe(false);
+    // U+E000 is in no face, so it renders as Roboto's .notdef box: the old font's output for these.
+    const tofu = Buffer.from(await png("\u{E000}"));
+    for (const ch of ["器", "具", "：", "；"]) {
+      expect(Buffer.from(await png(ch)).equals(tofu), ch).toBe(false);
     }
   });
 

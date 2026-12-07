@@ -33,7 +33,7 @@ The recipe, every input of which is pinned:
      format 4 one. The subset has more than 32,767 glyphs, and the format 4 subtable reaches
      many high glyph IDs through its glyph ID array. ttf-parser, the font reader inside
      resvg, finds no glyph there for an ID above 32,767, so PNG output drew those characters
-     (器, 具, ：, ；, curly quotes, ...) as nothing while PDF output drew them. Readers prefer
+     (器, 具, ：, ；, ...) as empty boxes while PDF output drew them. Readers prefer
      the format 12 subtable, which maps every code point directly; the format 4 subtable
      stays for readers that know only it.
 
