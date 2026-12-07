@@ -137,7 +137,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/intent-concepts.ts` (3) — `vocabulary-es-pt`, `vocabulary-living-dining`, `vocabulary-matcher-oracle`
 - `src/intent-feasibility.ts` (1) — `intent-infeasible`
 - `src/intent.ts` (2) — `site-street-optional`, `site`
-- `src/ir.ts` (193) — `access-policy`, `af9-byte-identity`, `af9-fixes`, `arc-openings`, `arc-radius-exact`, `attach`, `axes`, `between-face-probes` (+185)
+- `src/ir.ts` (194) — `access-policy`, `af9-byte-identity`, `af9-fixes`, `annotation-dim-lines`, `arc-openings`, `arc-radius-exact`, `attach`, `axes` (+186)
 - `src/label-fit.ts` (5) — `annotation-dim-lines`, `label-fit`, `label-leaders`, `label-symbol-ink`, `lint-thickness-unplaced`
 - `src/label-placement.ts` (7) — `label-fit`, `label-leaders`, `label-placement-oracle`, `label-placement`, `label-symbol-ink`, `label-wrap`, `north-arrow`
 - `src/lexer.ts` (14) — `clause-order-byte-identity`, `diagnostics-volume`, `diagnostics`, `error-value-law`, `expr`, `fmt-lossless`, `imperial-input`, `model-range` (+6)
@@ -150,7 +150,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/lint/measure.ts` (1) — `lint-measure`
 - `src/lint/provenance.ts` (4) — `check-set`, `lint-provenance`, `lint-stair-riser-too-high`, `schema-ids`
 - `src/lint/rule-ref.ts` (1) — `check-set`
-- `src/lint/rules/annotations.ts` (1) — `annotation-collisions`
+- `src/lint/rules/annotations.ts` (2) — `annotation-collisions`, `annotation-dim-lines`
 - `src/lint/rules/circulation-facts.ts` (1) — `lint-attribution-budget`
 - `src/lint/rules/clearances.ts` (1) — `lint-accessible-wc-side-wall`
 - `src/lint/rules/dims.ts` (1) — `dim-text-mismatch`
