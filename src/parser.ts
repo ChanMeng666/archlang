@@ -287,7 +287,7 @@ export function parseWithLexer(src: string, lexer: (src: string) => LexResult): 
 }
 
 function parseImpl(src: string, registry: Registry, lexer: (src: string) => LexResult = lex): ParseOutcome {
-  const { tokens, errors: lexErrors, comments } = lexer(src);
+  const { tokens, errors: lexErrors, comments, imperial } = lexer(src);
   const lexDiags: Diagnostic[] = lexErrors.map((e) => ({
     severity: "error" as const,
     message: e.message,
@@ -310,6 +310,7 @@ function parseImpl(src: string, registry: Registry, lexer: (src: string) => LexR
     plan = p.parsePlan();
   }
   plan.comments = comments;
+  if (imperial) plan.imperial = imperial;
   const diagnostics = [...lexDiags, ...p.diagnostics];
   // W7: `while`/reassignment soft-deprecation — purely syntactic, over the plan body
   // and every locally-declared component; see `src/while-deprecation.ts`'s header.

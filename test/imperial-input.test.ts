@@ -10,13 +10,21 @@
  *    with a byte span, never a throw, and the message names the accepted forms;
  *  - the twin-plan law: a plan written in feet compiles to the same SVG, `describe()`, `lint()`
  *    and diagnostics as its millimetre twin (values chosen so every conversion is exact);
- *  - the modelling range still holds for an imperial literal.
+ *  - the modelling range still holds for an imperial literal;
+ *  - a relational opening whose line misses a wall by at most half a millimetre per imperial literal
+ *    the plan writes (and its imports), 5 mm at most, names both coordinates and, conditionally, the
+ *    per-literal rounding in its first hint (UF.13, #1273); its exact millimetre twin keeps the hint
+ *    it had. `arch fmt` writes millimetres, so a formatted plan no longer gets that hint.
  */
 
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
 import { IMPERIAL_MESSAGE, lex } from "../src/lexer.js";
+import { link } from "../src/import.js";
 import { imperialToMm, MODEL_RANGE_MM } from "../src/num-format.js";
+import { parse } from "../src/parser.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { makeVirtualWorld, type World } from "../src/world.js";
 
 /** The single number token's folded value for a bare fragment. */
 function foldOne(src: string): number {
@@ -269,5 +277,158 @@ suite("imperial literals — the twin-plan byte-identity law", () => {
   it("control: a one-inch slip in the feet twin is seen", () => {
     const slipped = feet.replace("35in", "36in");
     expect(compile(slipped, { noCache: true }).svg).not.toBe(compile(millimetres, { noCache: true }).svg);
+  });
+});
+
+suite("imperial near miss: an opening's line 1 mm off its wall may be the rounding (UF.13, #1273)", () => {
+  // The issue's repro: a `24ft` shell (7315) round two stacked `12ft` rooms (3658 + 3658 = 7316).
+  // It writes 15 imperial literals, so the bound is min(5, 15 / 2) = 5 mm.
+  const REPRO = [
+    'plan "ft rounding" {',
+    "  units mm",
+    "  wall id=shell exterior thickness 12in { (0,0) (20ft,0) (20ft,24ft) (0,24ft) close }",
+    "  wall id=w2 partition thickness 4in { (0,12ft) (20ft,12ft) }",
+    "  room id=a at (0,0)    size 20ftx12ft",
+    "  room id=b at (0,12ft) size 20ftx12ft",
+    "  door id=d on b.bottom at center width 3ft",
+    "}",
+    "",
+  ].join("\n");
+  // Its millimetre twin: every literal written as the whole millimetres it rounds to, so the plan
+  // resolves to the same numbers with no imperial literal in it.
+  const TWIN = REPRO.replace("12in", "305")
+    .replaceAll("20ft", "6096")
+    .replaceAll("24ft", "7315")
+    .replace("4in", "102")
+    .replaceAll("12ft", "3658")
+    .replace("3ft", "914");
+  const ADD =
+    "Add the wall (`walls from rooms` derives it, or write it by hand on that line), or place the opening on a wall that exists.";
+  const ROUNDING =
+    "If these lengths are sums or multiples of imperial literals, they round to a whole millimetre one by one, so they can miss the same length written once (`12ft + 12ft` is 7316, `24ft` is 7315): write each length once and build on it (`let H = 12ft`, then `2 * H`), or draw the wall to the datum";
+  const MESSAGE =
+    'Door "d" has no wall to stand in: no wall lies on the edge `on b.bottom` names (on y 7316, x 0–6096)';
+  const near = (wall: string, at: string, off: number, datum = "b.bottom", line = "y 7316", run = "edge") =>
+    `The ${run} is on ${line} and ${wall} on ${at}, ${off} mm off. ${ROUNDING} \`${datum}\`.`;
+  const noWall = (src: string, world?: World) =>
+    compile(src, { noCache: true, ...(world ? { world } : {}) }).diagnostics.filter(
+      (d) => d.code === "E_OPENING_NO_SHARED_WALL",
+    );
+  const hintsOf = (src: string, world?: World) => {
+    const found = noWall(src, world);
+    expect(found).toHaveLength(1);
+    return found[0]!.hints;
+  };
+  const errors = (src: string) => compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
+
+  it("the repro's refusal names both coordinates and the possible rounding, first", () => {
+    const found = noWall(REPRO);
+    expect(found).toHaveLength(1);
+    expect(found[0]!.message).toBe(MESSAGE);
+    expect(found[0]!.hints).toEqual([near('wall "shell"', "y 7315", 1), ADD]);
+  });
+
+  it("each way out the hint names resolves the repro", () => {
+    expect(errors(REPRO.replace("(20ft,24ft) (0,24ft)", "(20ft,b.bottom) (0,b.bottom)"))).toEqual([]);
+    const reused = REPRO.replace("  wall id=shell", "  let H = 12ft\n  wall id=shell")
+      .replace("(20ft,24ft) (0,24ft)", "(20ft,2 * H) (0,2 * H)")
+      .replaceAll("size 20ftx12ft", "size 20ft x H");
+    expect(errors(reused)).toEqual([]);
+  });
+
+  it("a shared edge `between` two rooms names the wall beside it and the first room's edge on the run", () => {
+    const src = [
+      'plan "ft between" {',
+      "  units mm",
+      "  wall id=shell exterior thickness 12in { (0,0) (24ft,0) (24ft,12ft) (0,12ft) close }",
+      "  wall id=mid partition thickness 4in { (9ft + 3ft,0) (9ft + 3ft,12ft) }",
+      "  room id=a at (0,0)    size 12ftx12ft",
+      "  room id=b at (12ft,0) size 12ftx12ft",
+      "  door id=d between a and b at center width 3ft",
+      "}",
+    ].join("\n");
+    expect(hintsOf(src)).toEqual([near('wall "mid"', "x 3657", 1, "a.right", "x 3658", "shared edge"), ADD]);
+    // Named the other way round, the edge is `b`'s left.
+    expect(hintsOf(src.replace("between a and b", "between b and a"))).toEqual([
+      near('wall "mid"', "x 3657", 1, "b.left", "x 3658", "shared edge"),
+      ADD,
+    ]);
+  });
+
+  it("the bound is 5 mm at most: a wall 5 mm off is named, one 6 mm off is not", () => {
+    const at = (mm: number) => REPRO.replace("(20ft,24ft) (0,24ft)", `(20ft,24ft - ${mm}) (0,24ft - ${mm})`);
+    expect(hintsOf(at(4))).toEqual([near('wall "shell"', "y 7311", 5), ADD]);
+    expect(hintsOf(at(5))).toEqual([ADD]);
+  });
+
+  it("the bound is half a millimetre per imperial literal: one literal covers no whole-millimetre miss", () => {
+    // The metric twin (1 mm off) with one imperial literal: 0.5 mm, so nothing is said.
+    expect(hintsOf(TWIN.replace("width 914", "width 3ft"))).toEqual([ADD]);
+    // Two literals: 1 mm, so the 1 mm miss is named.
+    expect(hintsOf(TWIN.replace("width 914", "width 3ft").replace("thickness 102", "thickness 4in"))).toEqual([
+      near('wall "shell"', "y 7315", 1),
+      ADD,
+    ]);
+    // Two literals do not cover 3 mm.
+    const three = TWIN.replace("width 914", "width 3ft")
+      .replace("thickness 102", "thickness 4in")
+      .replace("(6096,7315) (0,7315)", "(6096,7313) (0,7313)");
+    expect(hintsOf(three)).toEqual([ADD]);
+  });
+
+  it("a parallel wall within the bound that does not overlap the run is not named", () => {
+    const outer = REPRO.replace("(20ft,24ft) (0,24ft)", "(20ft,24ft + 100) (0,24ft + 100)");
+    // 1 mm off the line but beyond the run's x 0–6096.
+    expect(
+      hintsOf(
+        outer.replace("  room id=a", "  wall id=stub exterior thickness 12in { (7000,24ft) (8000,24ft) }\n  room id=a"),
+      ),
+    ).toEqual([ADD]);
+    // Control: the same stub reaching back over the run is named.
+    expect(
+      hintsOf(
+        outer.replace("  room id=a", "  wall id=stub exterior thickness 12in { (5000,24ft) (8000,24ft) }\n  room id=a"),
+      ),
+    ).toEqual([near('wall "stub"', "y 7315", 1), ADD]);
+  });
+
+  it("a demolished wall, and on an edge that needs an exterior wall a partition, are not named", () => {
+    expect(hintsOf(REPRO.replace("thickness 12in {", "thickness 12in status demolish {"))).toEqual([ADD]);
+    const outer = REPRO.replace("(20ft,24ft) (0,24ft)", "(20ft,24ft + 100) (0,24ft + 100)");
+    const part = outer.replace(
+      "  room id=a",
+      "  wall id=p partition thickness 4in { (0,24ft) (20ft,24ft) }\n  room id=a",
+    );
+    expect(hintsOf(part)).toEqual([ADD]);
+    // Control: the same wall as an exterior one is named.
+    expect(hintsOf(part.replace("id=p partition", "id=p exterior"))).toEqual([near('wall "p"', "y 7315", 1), ADD]);
+  });
+
+  it("negative: the exact millimetre twin is unchanged, with no rounding named", () => {
+    expect(TWIN).not.toMatch(/[0-9](ft|in)/);
+    const found = noWall(TWIN);
+    expect(found).toHaveLength(1);
+    expect(found[0]!.message).toBe(MESSAGE);
+    expect(found[0]!.hints).toEqual([ADD]);
+  });
+
+  it("end to end: imperial literals that only an imported module writes count too", () => {
+    const root = TWIN.replace("  units mm\n", '  units mm\n  import "m.arch" as m\n');
+    const feet = makeVirtualWorld({ "m.arch": 'plan "m" {\n  units mm\n  room id=r at (0,0) size 10ftx10ft\n}\n' });
+    expect(hintsOf(root, feet)).toEqual([near('wall "shell"', "y 7315", 1), ADD]);
+    const mm = makeVirtualWorld({ "m.arch": 'plan "m" {\n  units mm\n  room id=r at (0,0) size 3048x3048\n}\n' });
+    expect(hintsOf(root, mm)).toEqual([ADD]);
+  });
+
+  it("the count: each accepted imperial literal in the source and the modules it imports, never a metric one", () => {
+    expect(parse(REPRO).plan?.imperial).toBe(15);
+    expect(parse(TWIN).plan?.imperial).toBeUndefined();
+    const words = 'plan "t" {\n  units mm\n  let s = "12ft" # 6in\n  room id=r at (0,0) size 3000x3000\n}\n';
+    expect(parse(words).plan?.imperial).toBeUndefined();
+    const root = 'plan "t" {\n  units mm\n  import "m.arch" as m\n  let w = 3ft\n}\n';
+    const feet = makeVirtualWorld({ "m.arch": 'plan "m" {\n  units mm\n  room id=r at (0,0) size 10ftx10ft\n}\n' });
+    expect(link(parse(root).plan!, feet, BUILTIN_REGISTRY).plan.imperial).toBe(3);
+    const mm = makeVirtualWorld({ "m.arch": TWIN });
+    expect(link(parse(root).plan!, mm, BUILTIN_REGISTRY).plan.imperial).toBe(1);
   });
 });

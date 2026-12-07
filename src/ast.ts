@@ -1835,6 +1835,10 @@ export interface PlanNode {
   body: Statement[];
   /** Line comments captured as trivia (for the formatter / LSP); not semantic. */
   comments?: Comment[];
+  /** How many imperial literals the source holds, and after `link` the modules it imports too
+   *  ({@link import("./lexer.js").LexResult.imperial}); absent when none. Read only by a near-miss
+   *  hint (UF.13). Not carried by `arch fmt`, which writes millimetres, nor by `astToJson`. */
+  imperial?: number;
   /** Byte offset just past the body's opening `{` — lets the formatter tell
    *  file-header comments (before it) from in-body comments. */
   bodyStart?: number;

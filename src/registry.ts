@@ -195,6 +195,13 @@ export interface ResolveCtx {
    * `W_AREA_AS_LENGTH` (AF10 step 2, first slice). Optional (append-only); absent means never.
    */
   squaredName?(e: Expr): string | undefined;
+  /**
+   * How many imperial literals (`12ft`, `6in`) the plan's source and the modules it imports hold,
+   * each rounded to a whole millimetre on its own: a relational opening's line that misses a wall by
+   * at most half a millimetre per literal (5 mm at most) is then said to be maybe that rounding
+   * (UF.13). Optional (append-only); absent means none.
+   */
+  imperial?: number;
 }
 
 /**
