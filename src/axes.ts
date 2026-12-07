@@ -23,7 +23,7 @@
 import type { Bounds } from "./geometry.js";
 import type { RAxis } from "./ir.js";
 import type { PageMargins } from "./chrome-layout.js";
-import type { RenderSizes, SceneNode } from "./scene.js";
+import type { RenderSizes, SceneNode, ScenePrim } from "./scene.js";
 import type { Theme } from "./theme.js";
 
 /**
@@ -107,6 +107,45 @@ export function axisReach(u: number): { tag: number; lead: number } {
   return { tag: BUBBLE_GAP * u + r + Math.max(r, u * BUBBLE_LABEL), lead: u * AXIS_LEAD };
 }
 
+/** No dimension reach on any side: what a caller that reads only an axis's across-coordinates passes. */
+export const NO_REACH: PageMargins = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/**
+ * One axis's three drawn primitives, in the order {@link axesNodes} draws them: the line, the
+ * bubble's circle and the label inside it, for a dimension font `u`. `bounds` and `reach` decide
+ * only where they stand ALONG the axis (the lead past the drawing, the bubble past the
+ * dimensions); ACROSS it they stand at the axis's own position, wherever that is. The sheet fit
+ * reads them that way (`sheetExtents`, `src/ir/sheet.ts`), so an axis set past the building is
+ * measured by the very geometry drawn, not by a second copy of the bubble's size.
+ */
+export function axisPrims(
+  ax: RAxis,
+  bounds: Bounds,
+  u: number,
+  reach: PageMargins,
+): [Extract<ScenePrim, { t: "line" }>, Extract<ScenePrim, { t: "circle" }>, Extract<ScenePrim, { t: "text" }>] {
+  const r = (u * BUBBLE_DIA) / 2;
+  const lead = u * AXIS_LEAD;
+  // Bubble centre: outside the plan, outside that side's dimension reach.
+  const tag =
+    ax.axis === "x" ? bounds.maxY + reach.bottom + BUBBLE_GAP * u + r : bounds.minX - (reach.left + BUBBLE_GAP * u + r);
+  const center = ax.axis === "x" ? { x: ax.pos, y: tag } : { x: tag, y: ax.pos };
+  const a = ax.axis === "x" ? { x: ax.pos, y: bounds.minY - lead } : { x: bounds.maxX + lead, y: ax.pos };
+  const b = ax.axis === "x" ? { x: ax.pos, y: tag - r } : { x: tag + r, y: ax.pos };
+  return [
+    { t: "line", a, b },
+    { t: "circle", center, r },
+    {
+      t: "text",
+      at: center,
+      value: ax.label,
+      size: u * BUBBLE_LABEL,
+      anchor: "middle",
+      baseline: "central",
+    },
+  ];
+}
+
 /**
  * Lower the resolved axes to Scene primitives on the `axes` pass: one thin dash-dot
  * (`center`) line per axis spanning the drawing plus a lead at each end, with a
@@ -129,43 +168,27 @@ export function axesNodes(
   reach: PageMargins,
 ): SceneNode[] {
   const u = sizes.dimFont;
-  const r = (u * BUBBLE_DIA) / 2;
-  const lead = u * AXIS_LEAD;
   const nodes: SceneNode[] = [];
   const stroke = { stroke: theme.dim, width: sizes.thin };
 
   for (const ax of axes) {
-    // Bubble centre: outside the plan, outside that side's dimension reach.
-    const tag =
-      ax.axis === "x"
-        ? bounds.maxY + reach.bottom + BUBBLE_GAP * u + r
-        : bounds.minX - (reach.left + BUBBLE_GAP * u + r);
-    const center = ax.axis === "x" ? { x: ax.pos, y: tag } : { x: tag, y: ax.pos };
-    const a = ax.axis === "x" ? { x: ax.pos, y: bounds.minY - lead } : { x: bounds.maxX + lead, y: ax.pos };
-    const b = ax.axis === "x" ? { x: ax.pos, y: tag - r } : { x: tag + r, y: ax.pos };
+    const [line, circle, text] = axisPrims(ax, bounds, u, reach);
     nodes.push({
       layer: "axes",
-      prim: { t: "line", a, b },
+      prim: line,
       paint: { ...stroke },
       lineWeight: "thin",
       lineType: "center",
     });
     nodes.push({
       layer: "axes",
-      prim: { t: "circle", center, r },
+      prim: circle,
       paint: { fill: "none", ...stroke },
       lineWeight: "thin",
     });
     nodes.push({
       layer: "axes",
-      prim: {
-        t: "text",
-        at: center,
-        value: ax.label,
-        size: u * BUBBLE_LABEL,
-        anchor: "middle",
-        baseline: "central",
-      },
+      prim: text,
       paint: { fill: theme.dim },
     });
   }
