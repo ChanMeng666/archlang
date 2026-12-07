@@ -122,7 +122,7 @@ suite("wall-thickness call-outs are never drawn in the poché", () => {
   });
 
   it("is not vacuous — the shipped examples really do emit call-outs, and they really are too wide", () => {
-    // If `dims auto walls` ever stops emitting these, the property above passes by drawing
+    // If `dims auto all` (bungalow's mode) ever stops emitting these, the property above passes by drawing
     // nothing; this is the assertion that says so out loud.
     const s = scene(example("bungalow.arch"));
     const thicknesses = ["200", "100"];
