@@ -80,13 +80,39 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
 
+      # A release's version bump reaches `main` before its `v*` tag publishes it. The docs site pins
+      # `/arch-plan.js` and the `/embed` and `/javascript` recipes to package.json's version on
+      # jsDelivr, so deploying it before npm has that version makes every embed on the live site
+      # fail to load the compiler until the publish lands. The docs deploy waits instead: the live
+      # site keeps the previous (published) version, and release.yml's `redeploy` job dispatches
+      # this workflow once the new version is on npm. Only a 404 holds the deploy; any other
+      # registry answer deploys, so an npm outage never freezes the site. The playground bundles
+      # its own core and never waits.
+      - name: Is this version on npm yet? (docs only)
+        id: npm
+        env:
+          SITE: ${{ matrix.name }}
+        run: |
+          if [ "$SITE" != "docs" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          version=$(node -p "require('./package.json').version")
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/@chanmeng666/archlang/$version" || echo 000)
+          if [ "$code" = "404" ]; then
+            echo "::notice::@chanmeng666/archlang@$version is not on npm yet: the docs deploy waits, and release.yml's redeploy job deploys it once the version is published."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            if [ "$code" != "200" ]; then echo "::warning::the npm registry answered $code for @chanmeng666/archlang@$version; deploying anyway."; fi
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.npm.outputs.run == 'true'
         with:
           node-version: 22
           check-latest: true
           cache: npm
 
       - name: Install dependencies
+        if: steps.npm.outputs.run == 'true'
         # No dependency install script runs in a job that holds the Cloudflare token; esbuild's
         # (the only one the builds need) is re-run by hand.
         run: npm ci --ignore-scripts && npm rebuild esbuild
@@ -94,9 +120,11 @@ jobs:
       # Builds the core, then the site. Run from the repo ROOT — both scripts are
       # `npm run build && npm -w <workspace> run build`.
       - name: Build
+        if: steps.npm.outputs.run == 'true'
         run: npm run ${{ matrix.build }}
 
       - name: Install Wrangler
+        if: steps.npm.outputs.run == 'true'
         # pinned for reproducibility in a token-bearing job; bump deliberately, to a
         # version at least 14 days old that npm does not mark deprecated
         run: npm i -g wrangler@4.151.3
@@ -105,6 +133,7 @@ jobs:
       # attaches/keeps its custom domain. Idempotent: an unchanged asset set
       # uploads nothing.
       - name: Deploy to Cloudflare
+        if: steps.npm.outputs.run == 'true'
         working-directory: ${{ matrix.dir }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -112,6 +141,7 @@ jobs:
         run: wrangler deploy
 
       - name: Smoke check (machine routes + assets; retries ~30s for propagation)
+        if: steps.npm.outputs.run == 'true'
         # A 200 on `/` proved almost nothing — the site's real contract is the machine
         # routes (/llms-full.txt, the raw /<page>.md copies, the schemas, the GBNF grammar,
         # the example SVGs) and, on the playground, the hashed JS bundle the shell loads.
@@ -120,6 +150,7 @@ jobs:
         run: node scripts/smoke.mjs --site ${{ matrix.name }} --base ${{ matrix.url }}
 
       - name: Ping IndexNow (never fails the deploy)
+        if: steps.npm.outputs.run == 'true'
         # One POST telling Bing, Yandex, Seznam and every other IndexNow participant
         # that this site's sitemap URLs changed. It runs AFTER the smoke check on
         # purpose: there is no point announcing a deploy we have not yet proven is

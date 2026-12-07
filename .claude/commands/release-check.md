@@ -157,12 +157,15 @@ you observed. Do NOT push anything — this command only verifies.
 
 ## After the tag (human / external steps)
 
-- **Tag when the bump commit's CI is green, then prove the embed URL.** `deploy.yml` runs when
-  `main`'s CI run finishes and deploys `https://archlang.uk/arch-plan.js` and the `/embed` recipe,
-  both pinned to the new version, but npm only has it once the tag's `release.yml` finishes. Until
-  then every embed shows `arch-plan: could not load the ArchLang compiler` (jsDelivr 404s, cached
-  about 30 s), so the tag goes out the moment that CI run is green (about 30 s after a train merge,
-  about 8 min after an unproven direct merge). It cannot go earlier: `release.yml`'s guard refuses a
+- **Tag when the bump commit's CI is green, then prove the embed URL.** `deploy.yml` deploys
+  `https://archlang.uk/arch-plan.js` and the `/embed` recipe pinned to package.json's version on
+  jsDelivr, so it holds the docs deploy while npm lacks that version (a 404 from the registry; the
+  live site keeps the previous version, the playground and the MCP Worker deploy as usual). When the
+  tag's `release.yml` has every package on npm, its `redeploy` job dispatches `deploy.yml` on `main`
+  (only if `main`'s tip has a green push run of CI; otherwise that run's own deploy follows). So a
+  late tag only delays the docs site; it no longer breaks it. Still tag the moment the bump commit's
+  CI run is green (about 30 s after a train merge, about 8 min after an unproven direct merge). It
+  cannot go earlier: `release.yml`'s guard refuses a
   commit without green required checks, so a tag pushed before then fails "Guard the release", publishes
   nothing, and its `verify` job polls npm for each missing package for about 10 minutes. If that
   happens, wait for the CI run to go green and `gh run rerun <id> --failed` (1.59.0 was tagged at the

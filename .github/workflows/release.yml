@@ -499,3 +499,34 @@ jobs:
             fi
           done
           exit $missing
+
+  # ---------------------------------------------------------------------------
+  # deploy.yml holds the docs deploy while package.json's version is not on npm (the bump reaches
+  # `main` before this tag publishes it; the site pins that version on jsDelivr). Once every package
+  # is on npm, deploy `main` again so the site moves to the new version without waiting for the
+  # next push. It deploys `main`'s tip only when that commit's push run of CI is green, the same
+  # gate a push deploy has; otherwise the next green push deploys it. A dispatch by GITHUB_TOKEN
+  # still starts a run (workflow_dispatch is exempt from the no-recursion rule).
+  # ---------------------------------------------------------------------------
+  redeploy:
+    name: Deploy the sites at the published version
+    needs: verify
+    if: ${{ success() && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # dispatch deploy.yml
+      contents: read
+    steps:
+      - name: Dispatch deploy.yml on main when main's CI is green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          tip=$(gh api "repos/$REPO/commits/main" --jq .sha)
+          ci=$(gh run list -R "$REPO" --workflow ci.yml --branch main --event push --commit "$tip" --limit 1 --json conclusion --jq '.[0].conclusion // ""')
+          if [ "$ci" = "success" ]; then
+            gh workflow run deploy.yml -R "$REPO" --ref main
+            echo "::notice::dispatched deploy.yml on main ($tip)."
+          else
+            echo "::notice::main's tip $tip has no green push run of CI yet (${ci:-none}); its own deploy will follow when it goes green."
+          fi
