@@ -27,10 +27,13 @@
  *    (`unwalkableGroundAt`, `src/analyze.ts`). The garden itself is not walked: the nav grid
  *    models the inside of the building only.
  *  - **It IS part of the drawing.** It joins {@link ElementDef.bounds}, so a plan's page
- *    (and, on a `paper` plan, its auto-fit scale) contains the ground. That is exactly
- *    what a `roof` already does, and the consequence is the same and is pinned by test: a
- *    plan with NO `paper` sizes every stroke from its own extent, so putting a garden
- *    round a house rescales the line weights. A site plan wants a `paper` declaration.
+ *    grows to contain the ground. On a `paper` plan the auto-fit scale is still chosen on
+ *    the building alone (`chooseScaleDenominator` measures the outer wall faces,
+ *    `src/sheet.ts`), and `W_DRAWING_OVERFLOW` reports when the ground then does not fit
+ *    the sheet (`ResolvedSheet.drawingFits` says why the ground stays out of the fit). That
+ *    is exactly what a `roof` already does, and the consequence is the same and is pinned
+ *    by test: a plan with NO `paper` sizes every stroke from its own extent, so putting a
+ *    garden round a house rescales the line weights. A site plan wants a `paper` declaration.
  *
  * ## Two spellings, one element
  *
