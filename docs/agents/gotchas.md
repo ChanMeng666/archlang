@@ -254,6 +254,17 @@ coordinator's own notes (merging, registries, browser and social automation, the
 - **`npm run size:embed` in a `.claude/worktrees/*` checkout also needs `playground\node_modules` junctioned to
   the primary's**: the root hoists `vite` 6 (vitepress's scoped override) and the playground needs 8; without it
   the playground build failed in a worktree (rollup tried to parse resvg's native binary). Unlink that junction too before removing the worktree.
+- **The local-gate hook reads the command line, not what a script or a run-time string does.** It finds a
+  heavy call written bare, or in quoted text another command runs (`launched` in `.claude/hooks/local-gate.mjs`):
+  `bash -c` (and `sh`, `zsh`, options before `-c`), `pwsh`/`powershell -Command`/`-CommandWithArgs`, `cmd /c`,
+  `Invoke-Expression`/`iex`, `npx -c`, also behind `$x =`, `X=1`, `timeout`, `env`, `time`, `nohup` or
+  `xargs`; and a quoted argument that starts with a heavy call, handed to a script run by path
+  (`& x.ps1 -Cmd 'npx vitest run'`) or after a launcher's command. It does not read, and so does not block:
+  what a `.ps1`, `.cmd` or `.sh` runs of its own or builds from its arguments, a command a shell reads from
+  stdin (`… | bash`, `bash <<< '…'`, `pwsh -Command -`), `Start-Process`, `node -e "execSync(…)"`,
+  `-EncodedCommand`, `env -S '…'`, a git `!` alias, or command text built at run time (`iex $c`,
+  `iex ("npx " + …)`). Those routes are closed by the briefs
+  alone: a blocked call is never routed through a wrapper, and a reviewer reads the executor's scripts and logs.
 - **An agent stopped by a usage limit, one resumed after its context compacted, or one whose completion
   notice was lost when the session logged in again, may not remember its card or report at all**: resume it with `SendMessage` and restate the card, the branch, the PR and what is left; read its
   branch with raw `git` before trusting its report, and free a heavy-lock line it left behind once no
