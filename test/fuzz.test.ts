@@ -29,6 +29,7 @@ import {
   withZone,
   zoneId,
 } from "./helpers/arbitrary-plan.js";
+import { unnamedHobGains } from "./helpers/finish-furnish-shared.js";
 import { runs } from "./setup/fast-check.js";
 
 /**
@@ -457,15 +458,13 @@ describe("finish — round-trip", () => {
         ).toEqual([]);
         const before = codesOf(src);
         // The drafting-layer codes the law exempts (`NOT_GATED_DRAFTING`, `src/furnish.ts`), and
-        // `W_HOB_NO_LANDING` (`NAMED_NOT_GATED`, CV11) only where `unresolved` names it: a kitchen no
-        // layout the stage tries lands is kept and named, never left empty for the code.
-        const named = new Set(r.unresolved.flatMap((u) => u.codes ?? []));
+        // `W_HOB_NO_LANDING` (`NAMED_NOT_GATED`, owner ruling RM-D150) only in a room whose note in
+        // `unresolved` names it (`unnamedHobGains`): a kitchen no layout the stage tries lands is
+        // kept and named, never left empty for the code.
         const gained = [...codesOf(r.source)]
-          .filter(
-            ([c, n]) =>
-              !NOT_GATED_DRAFTING.has(c) && !(c === NAMED_NOT_GATED && named.has(c)) && n > (before.get(c) ?? 0),
-          )
-          .map(([c]) => c);
+          .filter(([c, n]) => !NOT_GATED_DRAFTING.has(c) && c !== NAMED_NOT_GATED && n > (before.get(c) ?? 0))
+          .map(([c]) => c)
+          .concat(unnamedHobGains(src, r.source, r.unresolved).map((k) => `${NAMED_NOT_GATED} ${k} (not named)`));
         expect(gained, `finish() added diagnostics to:\n\n${src}`).toEqual([]);
         // Fill-only: with no `reissue`, the input is a subsequence of the output.
         let i = 0;
