@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The showcase kitchens now give every hob a worktop to land a pan on either side, as the older shipped kitchens already do (card RM9.6, coverage class CV11, examples step 2; NKBA Kitchen Planning Guidelines, guideline 17: 305 mm on one side and 381 mm on the other). In `examples/showcase/drafting-sheets.arch` and its eight theme variants the counter on the sink side was 300 mm; in `city-apartment` an oven stood against the stove, in `garden-cottage` and `renovation` the sink did, and in `cafe-bakery` the stove stood between an oven and bare floor. Each now stands between two counters of 400 mm or more (600 mm on `city-apartment`'s corner side), by moving the stove along its run, resizing the counter, fridge or sink beside it, or adding a counter; the sinks stay under their windows. Only furniture moves: no room, wall, opening, label or area changes.
+
 ### Removed
 
 - The npm package no longer ships the full-sheet SVGs of five showcase plans, `examples/showcase/<plan>.svg` for `riverside-house`, `city-apartment`, `courtyard-home`, `garden-cottage` and `row-houses` (about 0.9 MB), and the repository no longer commits them (card SR4c.11). No page embeds them: the README pictures each plan by its drawing-only `examples/showcase/<plan>.drawing.svg`, which still ships. `arch compile examples/showcase/<plan>.arch -o <plan>.svg` writes the full sheet, one file per storey, named by its level (`<plan>.L<level>.svg`), and the first of them has the bytes of the file removed. The guard that pairs the committed SVGs with the pages now compares files, so a plan's drawing-only picture no longer counts as an embed of its full sheet.
