@@ -350,6 +350,18 @@
  * SR7.74a (the two plans move their garden pieces off their overall chains) moved the same six rows
  * back: each now hashes to its pin from before SR7.74, the `was` its SR7.74 note names, so the moves
  * changed nothing else a report reads.
+ *
+ * RM9.6 CV11 (`W_HOB_NO_LANDING`, a hob without the worktop NKBA guideline 17 asks either side, PR
+ * #1092) added six rows, the new `clearances/hob-no-landing` pair under each of the three profiles,
+ * measured with `tasteDigest`, and moved twenty-four: under each profile, the defect-corpus sources
+ * whose kitchen stands its hob with no landing (`circulation-privacy/bath-off-open-plan`,
+ * `clearances/fridge-over-window-end` and `openings-ignore-walls/fa-window-overlaps-entry`, case and
+ * twin, and the cases `clearances/hob-under-window` and `missing-defining-contents/kitchen-no-worktop`).
+ * Each gains the warning in `validity`. With the rule taken out of `LINT_RULES` (`npm run
+ * digest:preview` on the branch) every moved row gives back the value it replaces. The edited twins
+ * of the last two cases and of `clearances/hob-against-fridge`, which now stand a worktop each side of
+ * the hob, and the edited r6, r11, r20, r38 and r39 taste-corpus kitchens kept their rows. The moved
+ * rows carry `CV11 (was …)` notes.
  */
 
 import { describe, expect, it } from "vitest";
@@ -546,13 +558,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 9f9328c9)
   [
-    "2ffe667f4167ce998936f849f5acf24c4a44fcbce4a18883a9bc528a84180d61",
+    "fcd5a4a4b29fb136d90e5cb73977eb57de6ffa88d8b118c093113faaa9e4925f", // CV11 (was 2ffe667f): W_HOB_NO_LANDING registered
     "generic",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.arch",
   ],
   // RM9.21 (was 510dc4e5)
   [
-    "246f874880948b590548067fe4c7db7d87bf3484c13a222cfbe34fdcfc5dcb0b",
+    "7c3f66eb5c621dfa18c36ca420891edc1843868ed68062cf94d66948a78c75fe", // CV11 (was 246f8748): W_HOB_NO_LANDING registered
     "generic",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.clean.arch",
   ],
@@ -798,13 +810,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was ad1ca623)
   [
-    "b3695eb46db338e441906887c901fe0334cb33729625b2b8bf510552dd5ebae4",
+    "fc7d159730eab98875f7853204cc30a05b9a3e2b42e21e6889438dcc16e16cea", // CV11 (was b3695eb4): W_HOB_NO_LANDING registered
     "generic",
     "test/defect-corpus/clearances/fridge-over-window-end.arch",
   ],
   // RM9.21 (was 32de0de5)
   [
-    "837025953e28fe7f6b6d368cf29afd77bfaf263ffa9b2f775c2cfda75c944eb8",
+    "9278254706ac6f99e2b79f954b8d2163c5fd1d98965f97a7b38b62b3d55f7d67", // CV11 (was 83702595): W_HOB_NO_LANDING registered
     "generic",
     "test/defect-corpus/clearances/fridge-over-window-end.clean.arch",
   ],
@@ -856,9 +868,21 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "generic",
     "test/defect-corpus/clearances/hob-against-fridge.clean.arch",
   ],
+  // RM9.6 CV11: new source
+  [
+    "18c223a0b48cf7db3a111615aff988a509248c54b9f568b9f75a0d230ce35210",
+    "generic",
+    "test/defect-corpus/clearances/hob-no-landing.arch",
+  ],
+  // RM9.6 CV11: new source
+  [
+    "7820cf19a7522f0e718b88e4e9219d5c272a5b46c284f0f3f991fe2f57e432b6",
+    "generic",
+    "test/defect-corpus/clearances/hob-no-landing.clean.arch",
+  ],
   // RM9.21 (was beedc9e0)
   [
-    "ac674ca3281438b388f64e5606f112c2646cd0cdc1d215b830d0c4aedd8e683f",
+    "50c62823035ec83fbd624c4bb64e26a4f684f2294d122fef2e54f3e8db9c77d4", // CV11 (was ac674ca3): W_HOB_NO_LANDING registered
     "generic",
     "test/defect-corpus/clearances/hob-under-window.arch",
   ],
@@ -1122,7 +1146,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 734acc7b)
   [
-    "335c08cafdf19bd479996a40a5c80bcd79fb26ebd0d82fb7f54ec25869c59162",
+    "dd2288e466fcde903775542e60454717e39d06eeb0f61f83d419563e16df73ba", // CV11 (was 335c08ca): W_HOB_NO_LANDING registered
     "generic",
     "test/defect-corpus/missing-defining-contents/kitchen-no-worktop.arch",
   ],
@@ -1266,13 +1290,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was b9bbca24)
   [
-    "f97dcb69559310069231ea75195edb931af6e0b5234568920fd3521923ab0860",
+    "2683778c2768441a329783707609d8d12376c71f7dec1352f677945bd2ffbd1f", // CV11 (was f97dcb69): W_HOB_NO_LANDING registered
     "generic",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.arch",
   ],
   // RM9.21 (was b5e8855c)
   [
-    "503c11bcf2fa9a9013b662521141d148bfa5067114b17482f56ae018e094f55a",
+    "f58fe54779d8f2e0ca2358adabe530437d2212fa01e9b487790807af477ab370", // CV11 (was 503c11bc): W_HOB_NO_LANDING registered
     "generic",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.clean.arch",
   ],
@@ -2130,13 +2154,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 66e1e919)
   [
-    "5d5fbaf444ef433f5f158cfd168b34bb937f7c2cc6e828a3e83632ea822c48b3",
+    "2429bd3318dbe4bae504a5a0a2201906fa2df5cb8bd4252c6d6f9be0ca943540", // CV11 (was 5d5fbaf4): W_HOB_NO_LANDING registered
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.arch",
   ],
   // RM9.21 (was 67746d0f)
   [
-    "eb818d72ddf784179cebbefcbc00da5b4bffc809e6af69621b11fab2cb8ffd10",
+    "22957ee8e5799b8b9a1a505da93c2ede4bc67b3c0d00cee82f30ad0699e48cc3", // CV11 (was eb818d72): W_HOB_NO_LANDING registered
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.clean.arch",
   ],
@@ -2382,13 +2406,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was a3ba4e28)
   [
-    "fde302a8fa6134e140f683ceee4d47965ccf290b72b1996a9625cdcfc5020e35",
+    "9245968e0d249eea5b7e6363413cef96916ce930d89a70ff242bcc5ed1cb0bb7", // CV11 (was fde302a8): W_HOB_NO_LANDING registered
     "cn-residential-advisory",
     "test/defect-corpus/clearances/fridge-over-window-end.arch",
   ],
   // RM9.21 (was 0550c7a8)
   [
-    "7b43db2f8de5164791b361e1a226780b4461b520355467d3a7674904130bf1ea",
+    "28e10033456484dc71f760465adb1066b6a9d6e8e7111e035831373c9542a2d1", // CV11 (was 7b43db2f): W_HOB_NO_LANDING registered
     "cn-residential-advisory",
     "test/defect-corpus/clearances/fridge-over-window-end.clean.arch",
   ],
@@ -2440,9 +2464,21 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "cn-residential-advisory",
     "test/defect-corpus/clearances/hob-against-fridge.clean.arch",
   ],
+  // RM9.6 CV11: new source
+  [
+    "7ac52be0014a464838e47d6856029c1f726722ac342c6e884884bac988adc398",
+    "cn-residential-advisory",
+    "test/defect-corpus/clearances/hob-no-landing.arch",
+  ],
+  // RM9.6 CV11: new source
+  [
+    "5cff4fe4959a720e073bd37ec28478554cc93e6a022c12481d57bbb204ef2cf4",
+    "cn-residential-advisory",
+    "test/defect-corpus/clearances/hob-no-landing.clean.arch",
+  ],
   // RM9.21 (was b279d9b8)
   [
-    "36d45bbb79ebad69bf0865be3812f2cb057d51a51d58b9b1541df79aa64bb33b",
+    "1da723878eed2f71ae76799988422f606d65a691ebc822dc7f7487803a06b9d6", // CV11 (was 36d45bbb): W_HOB_NO_LANDING registered
     "cn-residential-advisory",
     "test/defect-corpus/clearances/hob-under-window.arch",
   ],
@@ -2706,7 +2742,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 6c1ba2ac)
   [
-    "dfd5957f48888b66cbd30426be5fa6036683a865d9daa82c87debb298272581f",
+    "90f99876f8f288a982075fa25ed08c8db6a84d7f856245f6687cf4f6994bcc27", // CV11 (was dfd5957f): W_HOB_NO_LANDING registered
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/kitchen-no-worktop.arch",
   ],
@@ -2850,13 +2886,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 5289c925)
   [
-    "f3fb0ebf5248934579caf23c98aebfc432498e2bfe58a54d765aaec9f83a192b",
+    "74fa0a803629bf983ce46871e3b6ab3636706c610c624fe118eabde0a400f446", // CV11 (was f3fb0ebf): W_HOB_NO_LANDING registered
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.arch",
   ],
   // RM9.21 (was 7ce5a4c3)
   [
-    "c330c1ddcd1090524911010082b34776726b912180db4559b5cf7f2d5f4ffc4c",
+    "d8d432c26707af7ae11355e50572a0df8f4700652ccd4717537ae713a0b6bd14", // CV11 (was c330c1dd): W_HOB_NO_LANDING registered
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.clean.arch",
   ],
@@ -3714,13 +3750,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 28ea5b68)
   [
-    "12bc6489226f6726d00de3f22991713578df9dc02e2496220e1d5c3f7c606020",
+    "9db8185702a4e843e8e9c205df7a67ddcaf9bd1fc20c642fea75bad756595dc5", // CV11 (was 12bc6489): W_HOB_NO_LANDING registered
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.arch",
   ],
   // RM9.21 (was 1c63e58e)
   [
-    "d2c4aa6a6eeaa189a6fee60b3de0415194c45c743a011d71378c6140f65ef973",
+    "fe3e824eb74b66e38a22418f43d0aa0bbcd135d62d9464ef6686e28baf063148", // CV11 (was d2c4aa6a): W_HOB_NO_LANDING registered
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.clean.arch",
   ],
@@ -3966,13 +4002,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was ee6cfb55)
   [
-    "ca74e69294ccdb658e6353b3ef2ce27c9672db3cfd662ecff3e885ee5321ddf2",
+    "193c1ecfadfea8b8aa1f76f70109227d1d80a9a1b9d3df9a06ce6500caa1b621", // CV11 (was ca74e692): W_HOB_NO_LANDING registered
     "us-residential-advisory",
     "test/defect-corpus/clearances/fridge-over-window-end.arch",
   ],
   // RM9.21 (was 3aec9214)
   [
-    "76c94bd0f16acf2b1ff15517614edfd912a2a923af29c2505bb12ec7cd1829cc",
+    "721db85ca1961ebf06a65b6aee8e3b41db59c7d642b81bfd0371a65af6034179", // CV11 (was 76c94bd0): W_HOB_NO_LANDING registered
     "us-residential-advisory",
     "test/defect-corpus/clearances/fridge-over-window-end.clean.arch",
   ],
@@ -4024,9 +4060,21 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "us-residential-advisory",
     "test/defect-corpus/clearances/hob-against-fridge.clean.arch",
   ],
+  // RM9.6 CV11: new source
+  [
+    "03b5ddb4420ea0856c29abf877ae98ff70160de5ae1067834f4b23522c543ce0",
+    "us-residential-advisory",
+    "test/defect-corpus/clearances/hob-no-landing.arch",
+  ],
+  // RM9.6 CV11: new source
+  [
+    "d75c1482fbd527c491ab7a71bcf81385ed4d9e8a26df220ad88f9b9d76c765da",
+    "us-residential-advisory",
+    "test/defect-corpus/clearances/hob-no-landing.clean.arch",
+  ],
   // RM9.21 (was 783b758f)
   [
-    "9622ec22535a35bb37d3cf2fd5697ab0baf696ce22496e5c065d41dd4de82687",
+    "c2c1e37d30fd681000cc6aa64c24ed13fc062facbe309046d5a1cc8bb89d995c", // CV11 (was 9622ec22): W_HOB_NO_LANDING registered
     "us-residential-advisory",
     "test/defect-corpus/clearances/hob-under-window.arch",
   ],
@@ -4290,7 +4338,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 2ed86701)
   [
-    "601e2c099329de830812f865a5ec23bdc32907878aa83ee27ed7ceb6fa952f98",
+    "d92ab689eba86b4727f3344c8ae92f865155d049ee928977b5bd3c0b9eed7699", // CV11 (was 601e2c09): W_HOB_NO_LANDING registered
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/kitchen-no-worktop.arch",
   ],
@@ -4434,13 +4482,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 494697d1)
   [
-    "7937954785b95a236f2725967a564ee2ebffaa9b0e19f0b10a358398a545a75c",
+    "6178d7d7ab9b4f3296e3af764c7dd7c18714ca947670fc041e21aef9a0317604", // CV11 (was 79379547): W_HOB_NO_LANDING registered
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.arch",
   ],
   // RM9.21 (was 532441e2)
   [
-    "1b5904beae2eead62e141faf19916b152fa68d1635438b77797dfc63d95c8691",
+    "46cad5c9f43c16b9d2d01fbd65f049f876d9d69a09378b7753bd100055c5ae7c", // CV11 (was 1b5904be): W_HOB_NO_LANDING registered
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.clean.arch",
   ],
