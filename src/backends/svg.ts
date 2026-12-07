@@ -32,7 +32,10 @@ const pt = (p: Point): string => `${fmt(p.x)},${fmt(p.y)}`;
  *  error-card backend and `sanitizeTheme` so every escaping site behaves alike. */
 export { xmlText as xml } from "../text-safe.js";
 import { xmlText as xml } from "../text-safe.js";
-import { lineGaps, textLines } from "../text-layout.js";
+import { emptyBox, grow, lineGaps, textLines } from "../text-layout.js";
+import { pointInPolygon, VERTEX_EPS } from "../geometry/polygon.js";
+import { fnv1aStream } from "../hash.js";
+import { inkWidth } from "../text-metrics.js";
 import { northBearingDeg } from "../algebra/d4.js";
 
 /**
@@ -205,6 +208,210 @@ function serialize(node: SceneNode, sizes: RenderSizes): string {
   }
 }
 
+/** The word in a knock-out `<mask>`'s id ({@link knockoutMasks}): `arch-knockout-<hash>-0`, … */
+export const KNOCKOUT_ID = "knockout";
+
+/** The clear margin a knock-out keeps round each line of text, as a fraction of its font size. */
+export const KNOCKOUT_MARGIN_EM = 0.2;
+
+/**
+ * The box one drawn line of a text takes on the sheet, grown by {@link KNOCKOUT_MARGIN_EM}: its drawn
+ * width (`inkWidth`, the wider of the two faces the drawing is set in, glyph by glyph) by one em,
+ * turned with the text about `prim.at`. A wrapped name's lines stand `pitch` apart ACROSS the text
+ * (`textLines` lays them out unturned), so each line's offset from `at` is turned with it too; an
+ * unturned text takes the line's own point exactly. Exported for the tests, which hold each hole to
+ * the ink it clears.
+ */
+export function knockoutBox(
+  prim: Extract<SceneNode["prim"], { t: "text" }>,
+  line: { value: string; at: Point },
+): Point[] {
+  const m = prim.size * KNOCKOUT_MARGIN_EM;
+  const w = inkWidth(line.value, prim.size);
+  // The anchor's offset along the text, as `textBox` takes it.
+  const shift = prim.anchor === "start" ? w / 2 : prim.anchor === "end" ? -w / 2 : 0;
+  const hw = w / 2 + m;
+  const hh = prim.size / 2 + m;
+  if (prim.rotate === undefined || prim.rotate === 0) {
+    const c = { x: line.at.x + shift, y: line.at.y };
+    return [
+      { x: c.x - hw, y: c.y - hh },
+      { x: c.x + hw, y: c.y - hh },
+      { x: c.x + hw, y: c.y + hh },
+      { x: c.x - hw, y: c.y + hh },
+    ];
+  }
+  const th = (prim.rotate * Math.PI) / 180;
+  const u = { x: Math.cos(th), y: Math.sin(th) };
+  const v = { x: -u.y, y: u.x };
+  const across = line.at.y - prim.at.y;
+  const c = { x: prim.at.x + u.x * shift + v.x * across, y: prim.at.y + u.y * shift + v.y * across };
+  const at = (a: number, b: number): Point => ({ x: c.x + u.x * a + v.x * b, y: c.y + u.y * a + v.y * b });
+  return [at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)];
+}
+
+/**
+ * The most holes one knock-out mask holds. The corpus's largest is 14 (a ground surface under a
+ * whole building holds every room's name and area); past this many lines of text standing in one
+ * hatch the hatch is drawn whole, unmasked, as it was before the knock-out existed.
+ */
+export const KNOCKOUT_MAX_HOLES_PER_MASK = 256;
+
+/**
+ * The most holes one drawing's masks hold together (the corpus's largest is 44). A hole is one
+ * `M … Z` of four points, under 130 bytes with every coordinate inside `MODEL_RANGE_MM` (at most
+ * twelve characters each, sign and two decimals included), and a mask holds at least one hole and
+ * adds under 300 bytes of its own besides the caller's id prefix (its frame, twice, and the rest of
+ * its id), so this caps all the masks of a drawing under 1.8 MB plus 4096 prefixes whatever the
+ * plan: a drawing whose texts stand in many hatches at once (rooms stacked on one another, each
+ * hatch holding every label) cannot square its output. A hatch whose holes would pass the cap is
+ * drawn whole; the masks already made stay.
+ */
+export const KNOCKOUT_MAX_HOLES = 4096;
+
+/**
+ * The most grid reads the knock-out may spend on one drawing (a count, never a time): one per cell a
+ * hatch's box meets and one per anchor read from it. Once spent, the hatches not yet read are drawn
+ * whole, so a hostile plan's mask build stays bounded whatever its shape.
+ */
+export const KNOCKOUT_MAX_WORK = 4_000_000;
+
+/**
+ * The knock-out of the floor and ground hatches (card SR7.37): for each floor-pass `hatch` node (a
+ * room's `floor` pattern, a ground surface's hatch) that a text on the `labels` pass stands in (its
+ * anchor inside the hatch's ring: a room's name and area figure, a ground surface's label and area),
+ * a `<mask>` that is white over the hatch and black over {@link knockoutBox} round every line of
+ * those texts. The serializer draws that hatch through its mask, so the pattern stops short of the
+ * text and the tint under it shows through.
+ *
+ * A mask acts on its own hatch alone, and a hatch is its ring filled with the pattern, so a
+ * knock-out can only take pattern away, inside that ring: walls, fixtures, door swings and axes are
+ * drawn on later passes, never through a mask, and a label set against a wall leaves the wall
+ * whole. A drawing with no text in a hatch has no mask and is byte-identical to one without the
+ * feature. The masks are `defs`, not Scene nodes (a `rect` and a `path` each), so the drawing
+ * budget, which counts nodes, is unchanged.
+ *
+ * **Ids are the drawing's own.** Several drawings inlined in one HTML page share one id space, and
+ * a `url(#…)` resolves to the first element of that id in the page, so two drawings that both said
+ * `knockout-0` drew the second's hatch through the first's mask. Each id is `<prefix>-knockout-
+ * <hash>-<n>`: the prefix is the one the `<title>`/`<desc>` ids take (`accIdPrefix`, `arch` unless
+ * the caller names one), and the hash is FNV-1a over every mask's content in order, fed mask by mask
+ * ({@link fnv1aStream}, so no string of all of them is ever built); two drawings share an id only
+ * when they share every mask too. Pure and deterministic.
+ *
+ * **Bounded.** The text anchors are bucketed in a uniform grid over their own extent (about one
+ * anchor a cell), and each hatch reads only the cells its ring's box meets (grown by `VERTEX_EPS`,
+ * the tolerance `pointInPolygon` counts a point on the edge inside with), then tests those anchors
+ * against the ring, in node order. Three counts bound the work and the output, each degrading to a
+ * hatch drawn whole, never to an error: {@link KNOCKOUT_MAX_HOLES_PER_MASK},
+ * {@link KNOCKOUT_MAX_HOLES} and {@link KNOCKOUT_MAX_WORK}.
+ */
+export function knockoutMasks(
+  nodes: readonly SceneNode[],
+  prefix: string,
+): { defs: string; maskOf: Map<SceneNode, string> } {
+  const texts = nodes.flatMap((n) => (n.layer === "labels" && n.prim.t === "text" ? [n.prim] : []));
+  const maskOf = new Map<SceneNode, string>();
+  if (texts.length === 0) return { defs: "", maskOf };
+  // The anchors' grid: about one anchor per cell over the anchors' own extent.
+  const span = emptyBox();
+  for (const t of texts) grow(span, t.at);
+  const cols = Math.max(1, Math.ceil(Math.sqrt(texts.length)));
+  const cell = Math.max((span.maxX - span.minX) / cols, (span.maxY - span.minY) / cols, 1);
+  const key = (i: number, j: number): string => `${i},${j}`;
+  const cellOf = (v: number, lo: number): number => Math.floor((v - lo) / cell);
+  const grid = new Map<string, number[]>();
+  texts.forEach((t, i) => {
+    const k = key(cellOf(t.at.x, span.minX), cellOf(t.at.y, span.minY));
+    const bucket = grid.get(k);
+    if (bucket) bucket.push(i);
+    else grid.set(k, [i]);
+  });
+  const found: { node: SceneNode; frame: string; holes: string }[] = [];
+  let holesUsed = 0;
+  let work = 0;
+  for (const n of nodes) {
+    const hatch = n.prim;
+    if (n.layer !== "floor" || hatch.t !== "hatch" || hatch.origin !== undefined || hatch.zoom !== undefined) continue;
+    if (holesUsed >= KNOCKOUT_MAX_HOLES || work >= KNOCKOUT_MAX_WORK) break;
+    const ring = emptyBox();
+    for (const loop of hatch.region) for (const p of loop) grow(ring, p);
+    // The ring's box grown by the edge tolerance: an anchor `pointInPolygon` counts as on the edge
+    // may stand that far outside the box.
+    const box = {
+      minX: ring.minX - VERTEX_EPS,
+      minY: ring.minY - VERTEX_EPS,
+      maxX: ring.maxX + VERTEX_EPS,
+      maxY: ring.maxY + VERTEX_EPS,
+    };
+    if (box.maxX < span.minX || box.minX > span.maxX || box.maxY < span.minY || box.minY > span.maxY) continue;
+    // Inside the region as it is filled: every floor and ground hatch is one ring; an odd count
+    // of containing loops reads a region with a hole the same way.
+    const inside = (p: Point): boolean =>
+      hatch.region.reduce((k, loop) => (pointInPolygon(p.x, p.y, loop) ? k + 1 : k), 0) % 2 === 1;
+    const [i0, i1] = [
+      cellOf(Math.max(box.minX, span.minX), span.minX),
+      cellOf(Math.min(box.maxX, span.maxX), span.minX),
+    ];
+    const [j0, j1] = [
+      cellOf(Math.max(box.minY, span.minY), span.minY),
+      cellOf(Math.min(box.maxY, span.maxY), span.minY),
+    ];
+    // The anchors standing in this hatch, in node order; past the per-mask or the drawing's cap
+    // (counted in drawn lines), or past the work budget, the hatch is drawn whole.
+    const room = Math.min(KNOCKOUT_MAX_HOLES_PER_MASK, KNOCKOUT_MAX_HOLES - holesUsed);
+    const hits: number[] = [];
+    let lines = 0;
+    let whole = false;
+    scan: for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        work += 1;
+        for (const ti of grid.get(key(i, j)) ?? []) {
+          work += 1;
+          if (work > KNOCKOUT_MAX_WORK) {
+            whole = true;
+            break scan;
+          }
+          const at = texts[ti]!.at;
+          if (at.x < box.minX || at.x > box.maxX || at.y < box.minY || at.y > box.maxY || !inside(at)) continue;
+          hits.push(ti);
+          lines += texts[ti]!.block?.lines.length ?? 1;
+          if (lines > room) {
+            whole = true;
+            break scan;
+          }
+        }
+      }
+    }
+    if (whole || hits.length === 0) continue;
+    hits.sort((a, b) => a - b);
+    const holes: string[] = [];
+    for (const ti of hits) {
+      const prim = texts[ti]!;
+      for (const line of textLines(prim)) holes.push(`M ${knockoutBox(prim, line).map(pt).join(" L ")} Z`);
+    }
+    holesUsed += holes.length;
+    const frame = `x="${fmt(ring.minX)}" y="${fmt(ring.minY)}" width="${fmt(ring.maxX - ring.minX)}" height="${fmt(ring.maxY - ring.minY)}"`;
+    found.push({ node: n, frame, holes: holes.join(" ") });
+  }
+  if (found.length === 0) return { defs: "", maskOf };
+  // The id's hash: FNV-1a over `frame|holes` of every mask, a newline between two, fed piece by piece.
+  const h = fnv1aStream();
+  found.forEach((f, i) => {
+    if (i > 0) h.feed("\n");
+    h.feed(f.frame);
+    h.feed("|");
+    h.feed(f.holes);
+  });
+  const hash = h.digest().replace(":", "-");
+  const defs = found.map((f, i) => {
+    const id = `${prefix}-${KNOCKOUT_ID}-${hash}-${i}`;
+    maskOf.set(f.node, id);
+    return `<mask id="${id}" maskUnits="userSpaceOnUse" ${f.frame}><rect ${f.frame} fill="#ffffff"/><path d="${f.holes}" fill="#000000"/></mask>`;
+  });
+  return { defs: defs.join(""), maskOf };
+}
+
 /** Plan mm → sheet mm at a scale denominator (the page's physical size). */
 const sheetMm = (planMm: number, denom: number): number => planMm / denom;
 
@@ -275,7 +482,11 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
   // + angle). The default spec (poché, scale 1, angle 0) keeps the bare "poche" id.
   const hatchCtx = { fmt, gap: hatchGap, thin, base: THEME.pocheBase, line: THEME.pocheHatch };
   const patterns = scene.hatches.map((h) => hatchPattern(h, hatchCtx)).join("");
-  out.push(`<defs>${patterns}</defs>`);
+  // The knock-out (card SR7.37): a `<mask>` the floor and ground hatches under a label are drawn
+  // through, so their pattern stops short of the text while every wall, fixture and swing drawn
+  // above them stays whole. An axonometric draws no plan label, so it takes none.
+  const knockout = scene.view ? null : knockoutMasks(scene.nodes, accIdPrefix(opts.accessible));
+  out.push(`<defs>${patterns}${knockout?.defs ?? ""}</defs>`);
 
   // Background
   out.push(`<rect x="${fmt(vbX)}" y="${fmt(vbY)}" width="${fmt(vbW)}" height="${fmt(vbH)}" fill="${THEME.bg}"/>`);
@@ -302,6 +513,8 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
         }
       }
       let el = serialize(node, sizes);
+      const mask = knockout?.maskOf.get(node);
+      if (mask !== undefined) el = el.replace(/\/>$/, ` mask="url(#${mask})"/>`);
       // Opt-in editor affordance: stamp the source byte-span onto the element so a
       // tool can map a clicked primitive back to its source (ADR 0007). Off by
       // default → shipped SVGs are byte-identical to the un-annotated output.

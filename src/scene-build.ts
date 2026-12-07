@@ -31,17 +31,35 @@ import { BUILTIN_RUNTIME } from "./registry.js";
 import type { RenderSizes, Scene, SceneNode, ScenePart, SceneSheet } from "./scene.js";
 import type { Bounds, Vec, WallSegment } from "./geometry.js";
 import { add, mul, normal, segmentsOfWall, sub, tangentDoorLeaves, unit } from "./geometry.js";
-import { arcPointAt, diameterText, radiusText } from "./geometry/arc.js";
 import type { Point } from "./ast.js";
 import { facetsOf } from "./elements/facets.js";
-import { floorMaterialsUsed, hatchesUsed } from "./hatches.js";
+import { floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
-import type { FacadeOpening, SideGeom } from "./facade.js";
-import { SIDES, cleanTicks, facadeAt, facadeOpenings, measureExtent, openingsBySide, sideGeoms } from "./facade.js";
-import { anchorChromeToSheet, dimReach, historicalNorth, layoutChrome, northArrowBox } from "./chrome-layout.js";
-import { northBearingDeg } from "./algebra/d4.js";
+import { openBoundaryIds } from "./opening-junctions.js";
+import type { FacadeOpening, Side, SideGeom } from "./facade.js";
+import {
+  SIDES,
+  cleanTicks,
+  facadeAt,
+  facadeOpenings,
+  measureExtent,
+  openingsBySide,
+  sideGeoms,
+  wallChainTicks,
+  wallsMeetingFacade,
+} from "./facade.js";
+import {
+  anchorChromeToSheet,
+  dimReach,
+  historicalNorth,
+  layoutChrome,
+  northArrowBox,
+  type PageMargins,
+} from "./chrome-layout.js";
+import { northBearingDeg, sideOfNormal } from "./algebra/d4.js";
 import { axesNodes } from "./axes.js";
 import { PROPERTY_LAYER, siteBoundaryNodes } from "./site.js";
+import { drawnLotLine } from "./lot-line.js";
 import { groundMaterialsUsed, outdoorLabelAnchor, outdoorRing } from "./elements/outdoor.js";
 import { roomLabelAnchor } from "./elements/room.js";
 import { isUnderlay } from "./fixtures-catalog.js";
@@ -51,11 +69,13 @@ import { roomCorners, roomRing } from "./geometry/room-ring.js";
 import { CHAIN_BASE, CHAIN_STEP, DIM_TEXT_GAP, drawingBounds, renderSizes } from "./sheet.js";
 import { textWidth } from "./text-metrics.js";
 import { type Box, boxesMeet, type TextBox, textBox } from "./text-layout.js";
-import { dimTextPrim } from "./elements/dim.js";
+import { dimTextPrim, mkDim, synthCurveDims } from "./elements/dim.js";
 import type { LabelGroup } from "./label-placement.js";
 import type { ElementNodes } from "./label-fit.js";
 import {
+  chainLines,
   type DrawnLeader,
+  edgeLines,
   fitLabels,
   fitWork,
   isSymbolElement,
@@ -66,7 +86,7 @@ import {
 import { COLLIDE_MIN, meanExtent, relocateLabels, underLabels, wallBands, wrapLabels } from "./label-placement.js";
 import { GridIndex } from "./geometry/grid-index.js";
 import type { BBox } from "./geometry/rect.js";
-import { legendEntries, roomSchedule, sheetTableNodes } from "./sheet-tables.js";
+import { drawnLegend, legendEntries, roomSchedule, sheetTableNodes } from "./sheet-tables.js";
 import { openingRows, openingTagNodes } from "./opening-schedule.js";
 import { circulationOverlayNodes } from "./overlays/circulation.js";
 import { captionForPlan } from "./describe.js";
@@ -80,9 +100,10 @@ import type { Theme } from "./theme.js";
 import { fmt2 as fmtMm } from "./num-format.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
 
-/** Drawing bounds: each element contributes points via its registry `bounds`. */
-function planBounds(ir: ResolvedPlan, registry: Registry): Bounds {
-  return drawingBounds(ir.elements, ir.siteBoundary, registry);
+/** Drawing bounds: each element contributes points via its registry `bounds`, and `lotLine`
+ *  is the lot line this page draws ({@link drawnLotLine}). */
+function planBounds(ir: ResolvedPlan, lotLine: readonly Point[] | undefined, registry: Registry): Bounds {
+  return drawingBounds(ir.elements, lotLine, registry);
 }
 
 const isUnderlayPiece = (el: ResolvedPlan["elements"][number]): boolean =>
@@ -118,21 +139,35 @@ export function themeBaseLookup(name: string | undefined, runtime: Runtime): Par
   return reg ? reg.theme : (THEMES[name] ?? {});
 }
 
+/** No thickness a chain states: what every mode but `walls` passes {@link synthWallDims}. */
+const NO_THICKNESSES: ReadonlySet<number> = new Set();
+
 /**
  * Synthesize the dimension lines for `dims auto …` — the GB/T 50104 exterior
  * dimensioning convention: parallel CHAINS on the facades, all outside the
- * building, stepping outward from the wall faces (see {@link synthGbChains}).
- * Each is a plain {@link RDim} with no `text`, so the dim element formats the
- * measured length itself — the same value a hand-written `dim` would show.
+ * building, stepping outward from the wall faces (see {@link synthGbChains}; for
+ * `walls`, {@link synthWallChains}). Each is a plain {@link RDim} with no `text`, so
+ * the dim element formats the measured length itself — the same value a hand-written
+ * `dim` would show.
+ *
+ * Every chain measures and stands off the BUILDING: its extent is the rooms' (or the
+ * walls'), its band starts at the building's outer face, and `outdoor` ground, a `site`
+ * and a fence take no part in either (card SR7.1). A site plan's chain crosses the
+ * garden it stands in; it no longer runs past the far edge of the garden.
  */
 function synthDims(ir: ResolvedPlan, sizes: RenderSizes, registry: Registry = BUILTIN_RUNTIME.registry): LaidDims {
   const dims: RDim[] = [];
-  if (ir.autoDims !== "walls") {
-    synthGbChains(ir, sizes, dims);
+  let chained: ReadonlySet<Side>;
+  // The thicknesses a walls chain already states: `walls` letters no figure for them.
+  let stated: ReadonlySet<number> = NO_THICKNESSES;
+  if (ir.autoDims === "walls") ({ sides: chained, stated } = synthWallChains(ir, sizes, dims));
+  else {
+    chained = synthGbChains(ir, sizes, dims);
     synthCurveDims(ir, dims);
   }
   const thickness: ThicknessFigure[] = [];
-  if (ir.autoDims === "walls" || ir.autoDims === "all") synthWallDims(ir, sizes, dims, registry, thickness);
+  if (ir.autoDims === "walls" || ir.autoDims === "all")
+    synthWallDims(ir, sizes, dims, registry, thickness, chained, stated);
   return { dims, thickness };
 }
 
@@ -164,6 +199,8 @@ interface ThicknessFigure {
   reach: number;
   /** The number, as the sheet writes it. */
   text: string;
+  /** The facades that carry a chain: a figure is never written outside one of them. */
+  chained: ReadonlySet<Side>;
 }
 
 /**
@@ -258,57 +295,6 @@ export function autoDimCount(ir: ResolvedPlan): number {
   return ir.autoDims ? synthDims(ir, renderSizes(ir.sheet, 1000, 1000, 1)).dims.length : 0;
 }
 
-/**
- * `dims auto` for CURVES — the GB/T 50104 convention for anything round: a linear chain
- * cannot describe an arc, so a curve is dimensioned by its RADIUS and a circle by its
- * DIAMETER.
- *
- * One `R<r>` leader per distinct arc edge, drawn from the centre out to the arc's
- * midpoint (so it reads as the radius it measures), and one `phi<d>` across every circular
- * room through its centre. Deduplicated by (centre, radius) so a full circle written as
- * two semicircles gets ONE call-out, not two. Presentation only — like every other
- * `dims auto` chain it never touches the IR, `describe()` or `lint()`, and a plan with no
- * curve emits nothing here.
- */
-function synthCurveDims(ir: ResolvedPlan, dims: RDim[]): void {
-  const { mm } = sheetText(ir.sheetText?.entries);
-  const seen = new Set<string>();
-  for (const w of ir.walls) {
-    for (const s of segmentsOfWall(w)) {
-      if (!s.arc) continue;
-      const key = `${fmtMm(s.arc.center.x)}|${fmtMm(s.arc.center.y)}|${fmtMm(s.arc.r)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      dims.push(mkDim(s.arc.center, arcPointAt(s.arc, 0.5), 0, radiusText(s.arc.r, mm)));
-    }
-  }
-  for (const el of ir.elements) {
-    if (el.kind !== "room") continue;
-    // An arc-edged ring's curves (card ARC2): one `R<r>` leader per distinct (centre, radius),
-    // deduplicated with the walls' by the same key, so a room drawn on a curved wall's centreline
-    // adds none and one on another radius (a face, a second curve) gets its own.
-    for (const e of (el as RRoom).edges ?? []) {
-      if (e.t !== "arc") continue;
-      const key = `${fmtMm(e.arc.center.x)}|${fmtMm(e.arc.center.y)}|${fmtMm(e.arc.r)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      dims.push(mkDim(e.arc.center, arcPointAt(e.arc, 0.5), 0, radiusText(e.arc.r, mm)));
-    }
-    const c = (el as RRoom).circle;
-    if (!c || !(c.r > 0)) continue;
-    dims.push(mkDim({ x: c.c.x - c.r, y: c.c.y }, { x: c.c.x + c.r, y: c.c.y }, 0, diameterText(c.r, mm)));
-  }
-}
-
-const mkDim = (from: Point, to: Point, offset: number, text?: string): RDim => ({
-  kind: "dim",
-  id: "",
-  from,
-  to,
-  offset,
-  text,
-});
-
 /** A point on a side's chain baseline, at along-axis coordinate `v`. */
 const sidePt = (s: SideGeom, v: number): Point => (s.axis === "h" ? { x: v, y: s.outer } : { x: s.outer, y: v });
 
@@ -325,86 +311,6 @@ const witnessPt = (s: SideGeom, v: number): Point => {
  *  constants live in `src/sheet.ts` because the sheet fit test must reserve exactly
  *  the band these chains occupy. */
 const chainOffset = (sizes: RenderSizes, slot: number): number => sizes.dimFont * (CHAIN_BASE + slot * CHAIN_STEP);
-
-/**
- * How far outboard of its wall face a facade's dimension BAND has to start so its
- * chains land in clear paper rather than on the ground the plan draws.
- *
- * {@link chainOffset} alone is not the whole answer once `outdoor` draws ground outside
- * the wall line: on `garden-house` the ground-floor chain runs across the patio, the paving link and the
- * deck, and the first-floor chain across the balcony slab. Nothing is illegible — a
- * dimension line is a thin dark stroke and ground is a tint under a hatch — but it is
- * not what a drafter would issue.
- *
- * **The rule.** The band is offset from the outermost thing this facade shows: its own
- * outer wall face, or the furthest any `outdoor` surface reaches beyond it. That
- * maximum is the FIXED POINT of "push the chain past whatever it would cross", so the
- * chain ends up crossing no ground at all. Pushing only past the surfaces that ABUT the
- * facade is not a fixed point and does not close the defect — measured on
- * `garden-house`, it moves the ground-floor chain off the patio and onto the lawn.
- *
- * **Per facade, and zero without ground.** Every side of every plan that declares no
- * `outdoor` gets 0 here, which is what keeps the chain offsets — and therefore the
- * bytes — of the other shipped examples exactly as they were.
- *
- * **The whole stack moves together.** The caller adds this to `chainOffset(sizes, slot)`
- * for every slot, so the openings / axis / overall chains keep their exact `CHAIN_STEP`
- * spacing and simply translate outward. Reflowing them independently would leave the
- * inner chains on the ground and would break the fixed slot geometry that
- * `DIM_BAND_FONTS` and `W_DIM_OVERLAP`'s tier arithmetic both read.
- *
- * **A surface covering part of the run pushes the whole chain.** A chain is one line at
- * one offset: it cannot step around an obstruction halfway along, and splitting it into
- * two collinear pieces at different offsets would stop reading as one chain. So any
- * surface overlapping the measured along-span counts, as far as it reaches.
- *
- * **Units.** `chainOffset` is `sizes.dimFont` times a dimensionless multiple, and
- * `dimFont` is already in PLAN millimetres in both `RenderSizes` constructors —
- * `refDim * 0.02` in `toScene`, and `SHEET_MM.dimText * denom` in `sizesFromPaper`,
- * where the sheet millimetres are multiplied by the scale denominator. A ground extent
- * is plan millimetres too, so the two are directly commensurable and there is no
- * conversion here.
- *
- * **From the shape, never the bounding box.** A surface's reach is read off its own
- * ring, CLIPPED to the along-span the chain measures: each ring edge is cut at `lo`/`hi`
- * and its cross coordinate evaluated at the cut, which is exact because an edge's cross
- * coordinate is linear in its along coordinate. A polygon whose far corner sits outside
- * the measured span therefore contributes the reach it actually has under the chain,
- * not the reach its bounding box would claim.
- */
-function groundStandoff(outdoors: readonly ROutdoor[], g: SideGeom): number {
-  const along = (p: Point): number => (g.axis === "h" ? p.x : p.y);
-  const cross = (p: Point): number => (g.axis === "h" ? p.y : p.x);
-  /** Outward depth of a cross coordinate past this facade's outer face (negative = inboard). */
-  const reach = (c: number): number => g.out * (c - g.outer);
-  let depth = 0;
-  for (const o of outdoors) {
-    const ring = outdoorRing(o);
-    for (let i = 0; i < ring.length; i++) {
-      const a = ring[i]!;
-      const b = ring[(i + 1) % ring.length]!;
-      const a0 = along(a);
-      const a1 = along(b);
-      if (a0 === a1) {
-        // Perpendicular to the chain: the edge states one along coordinate and two
-        // cross ones, so there is nothing to clip — it is either in the span or out.
-        if (a0 >= g.lo && a0 <= g.hi) depth = Math.max(depth, reach(cross(a)), reach(cross(b)));
-        continue;
-      }
-      // Clip the edge's parameter range (t runs a -> b) to [lo, hi]. The extremes of a
-      // linear function on an interval are at its ends, so the two clipped endpoints
-      // are the only cross coordinates worth evaluating.
-      const tLo = (g.lo - a0) / (a1 - a0);
-      const tHi = (g.hi - a0) / (a1 - a0);
-      const t0 = Math.max(0, Math.min(tLo, tHi));
-      const t1 = Math.min(1, Math.max(tLo, tHi));
-      if (t0 > t1) continue; // the edge never enters the measured span
-      const dc = cross(b) - cross(a);
-      depth = Math.max(depth, reach(cross(a) + t0 * dc), reach(cross(a) + t1 * dc));
-    }
-  }
-  return Math.max(0, depth);
-}
 
 /**
  * Does this chain's NUMBERS crowd, and should they therefore stagger?
@@ -508,10 +414,19 @@ function emitChain(side: SideGeom, ticks: readonly number[], offset: number, dim
  * dimensioned plan reads all four facades. Presentation only: never
  * touches the IR, describe() or lint(), and the page margins grow from the emitted
  * geometry via `dimReach`, so nothing clips.
+ *
+ * **The building, never the ground (card SR7.1).** `measureExtent` is the rooms' (or the
+ * walls') extent and every slot is offset from the building's outer face, so `outdoor`
+ * ground decides neither what a chain says nor where it stands. (Until SR7.1 the band was
+ * pushed past the furthest ground beyond each facade, so on a site plan every witness
+ * line ran across the lawn, the pool or the river to a chain at the lot's edge.)
+ *
+ * Returns the facades a chain was drawn on.
  */
-function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): void {
+function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<Side> {
+  const sides = new Set<Side>();
   const ext = measureExtent(ir);
-  if (!ext) return;
+  if (!ext) return sides;
   const mode = ir.autoDims;
   const wantOpenings = mode === "all";
   const wantAxis = mode === "rooms" || mode === "all";
@@ -520,11 +435,6 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): void
   const geoms = sideGeoms(ir, ext);
   const onSide = openingsBySide(facadeOpenings(ir), geoms);
   const rooms = ir.elements.filter((el): el is RRoom => el.kind === "room");
-  // Ground is not measured — `measureExtent` above is deliberately building-only, because
-  // it decides what the overall chain SAYS and a lawn is not part of the building's width.
-  // It is read here, and only here, to decide where the chain SITS. The two notions of
-  // "the drawing" stay distinct on purpose: one is a measurement, the other a placement.
-  const outdoors = ir.elements.filter((el): el is ROutdoor => el.kind === "outdoor");
 
   for (const side of SIDES) {
     const g = geoms[side];
@@ -532,12 +442,8 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): void
     const mine = onSide[side];
     // Top/right are only dimensioned when an openings chain will be drawn there.
     if ((side === "top" || side === "right") && !(wantOpenings && mine.length > 0)) continue;
-
-    // One standoff for the whole facade, added to every slot, so the chains translate
-    // outward as a set and keep their `CHAIN_STEP` spacing. 0 on a facade with no ground
-    // beyond it, which is every facade of every plan that declares no `outdoor`.
-    const stand = groundStandoff(outdoors, g);
-    const slotAt = (slot: number): number => chainOffset(sizes, slot) + stand;
+    const before = dims.length;
+    const slotAt = (slot: number): number => chainOffset(sizes, slot);
 
     if (wantOpenings && mine.length > 0) {
       const edges = mine.flatMap((op) => [op.along - op.width / 2, op.along + op.width / 2]);
@@ -568,30 +474,117 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): void
       emitChain(g, cleanTicks(ticks, g.lo, g.hi), slotAt(1), sizes.dimFont, dims);
     }
     if (wantOverall) emitChain(g, [g.lo, g.hi], slotAt(2), sizes.dimFont, dims);
+    if (dims.length > before) sides.add(side);
   }
+  return sides;
 }
 
 /**
- * Which side of a wall segment a thickness call-out's NUMBER should be written on: the
- * side that has floor under it.
+ * The walls `dims auto` dimensions: every wall of the storey except an `open between` boundary
+ * voided over its whole clear span ({@link openBoundaryIds}). Such a boundary is a wall only in
+ * the data: the drawing shows no wall there, so no walls-chain tick and no thickness figure may
+ * stand on it. A plan with none gets `ir.walls` itself back, so its layout is unchanged.
+ */
+function dimensionedWalls(ir: ResolvedPlan): ResolvedPlan["walls"] {
+  const open = openBoundaryIds(ir.walls);
+  return open.size === 0 ? ir.walls : ir.walls.filter((w) => !open.has(w.id));
+}
+
+/**
+ * `dims auto walls` — one WALLS chain on each of the four facades, in the innermost slot: the
+ * two outer corners and both faces of every wall that meets that facade
+ * ({@link wallChainTicks}; never a boundary {@link dimensionedWalls} leaves out), so it reads each
+ * wall's thickness and the clear run between two
+ * walls along that face of the building. Like every chain it measures and stands off the
+ * building alone (card SR7.1). A facade no wall meets carries none. The thickness figures
+ * {@link synthWallDims} letters follow, one per distinct thickness that no chain drawn here
+ * already states (`stated`); a facade that carries a chain keeps them off its band, so they
+ * stand on the floor side there.
+ *
+ * A chain STATES a thickness when one of its spans runs face to face across a wall of that
+ * thickness: both of the wall's faces are ticks of the chain as drawn, one after the other, at
+ * exactly the coordinates {@link wallChainTicks} pushed (a face {@link cleanTicks} merged into a
+ * neighbouring tick states nothing). That figure would only repeat the chain's own number.
+ *
+ * Returns the facades a chain was drawn on, and the thicknesses the drawn chains state.
+ */
+function synthWallChains(
+  ir: ResolvedPlan,
+  sizes: RenderSizes,
+  dims: RDim[],
+): { sides: Set<Side>; stated: Set<number> } {
+  const sides = new Set<Side>();
+  const stated = new Set<number>();
+  const ext = measureExtent(ir);
+  if (!ext) return { sides, stated };
+  const geoms = sideGeoms(ir, ext);
+  const walls = dimensionedWalls(ir);
+  for (const side of SIDES) {
+    const g = geoms[side];
+    const ticks = wallChainTicks(walls, g);
+    if (!ticks) continue;
+    const before = dims.length;
+    emitChain(g, ticks, chainOffset(sizes, 0), sizes.dimFont, dims);
+    if (dims.length === before) continue;
+    sides.add(side);
+    for (const { v, thickness } of wallsMeetingFacade(walls, g)) {
+      const h = thickness / 2;
+      const i = ticks.indexOf(v - h);
+      if (i >= 0 && ticks[i + 1] === v + h) stated.add(thickness);
+    }
+  }
+  return { sides, stated };
+}
+
+/**
+ * Which side of a wall segment a thickness call-out's NUMBER should be written on.
  *
  * The number cannot fit between the two faces of a 100 mm partition, so `dim.render`
  * writes it past the far station instead — which makes the endpoint ORDER decide which
- * side of the wall it lands on. On an exterior wall one of those sides is the annotation
- * band where the `dims auto` chains live, and dropping a call-out into it would overprint
- * a chain's numbers; the other is the room the wall encloses, which is clear paper.
+ * side of the wall it lands on.
  *
- * So the side is derived from the SHAPE, not from a bounding box or a winding order (a
- * plan is free to wind its shell either way, and a partition's `n` is whatever its two
- * written points imply). Probe one wall thickness clear of each face at three fixed
- * stations along the segment and count the rooms found: more floor wins, a tie keeps the
- * historical order. Closed form — three samples, no search — and it reads the room's own
- * ring through {@link pointInRoomBox}, never the wall boolean union.
+ * **An exterior wall is lettered outside (card SR7.38).** When one side has floor under it
+ * and the other has none at all, the wall is the building's skin, and its thickness is read
+ * across it from outside, as a drafter writes it, unless the facade it faces carries a
+ * `dims auto` chain (`chained`): that band holds the chains' lines and numbers, and a
+ * figure there would overprint them, so it is written on the floor side instead. Which
+ * facade a side faces is read off the wall's own normal (an axis direction: the call-out
+ * runs are axis-aligned), never off a bounding box.
  *
- * Returns `true` when `+n` is the floor side — the side the number belongs on.
+ * **Otherwise the side that has floor under it**: a partition between two rooms, or a skin
+ * whose outside a chain holds. The side is derived from the SHAPE, not from a bounding box
+ * or a winding order (a plan is free to wind its shell either way, and a partition's `n` is
+ * whatever its two written points imply). Probe one wall thickness clear of each face at
+ * three fixed stations along the segment and count the rooms found: more floor wins, a tie
+ * keeps the historical order. Closed form — three samples, no search — and it reads the
+ * room's own ring through {@link pointInRoomBox}, never the wall boolean union.
+ *
+ * Returns `true` when the number belongs on the `+n` side.
  */
-function thicknessSideFlipped(a: Point, b: Point, n: Vec, t: number, rooms: readonly RoomBox[]): boolean {
+function thicknessSide(
+  a: Point,
+  b: Point,
+  n: Vec,
+  t: number,
+  rooms: readonly RoomBox[],
+  chained: ReadonlySet<Side>,
+): boolean {
   if (rooms.length === 0) return false;
+  const { plus, minus } = floorBeside(a, b, n, t, rooms);
+  const out = plus === 0 && minus > 0 ? n : minus === 0 && plus > 0 ? mul(n, -1) : null;
+  const facing = out && sideOfNormal(out);
+  if (facing && !chained.has(facing)) return out === n;
+  return plus > minus;
+}
+
+/** {@link thicknessSide}'s probe: at how many of three stations each side of the run has floor. */
+function floorBeside(
+  a: Point,
+  b: Point,
+  n: Vec,
+  t: number,
+  rooms: readonly RoomBox[],
+): { plus: number; minus: number } {
   const reach = mul(n, t * 1.5); // half the wall, then one whole thickness clear of the face
   let plus = 0;
   let minus = 0;
@@ -600,7 +593,7 @@ function thicknessSideFlipped(a: Point, b: Point, n: Vec, t: number, rooms: read
     if (rooms.some((r) => pointInRoomBox(add(p, reach), r))) plus++;
     if (rooms.some((r) => pointInRoomBox(sub(p, reach), r))) minus++;
   }
-  return plus > minus;
+  return { plus, minus };
 }
 
 /** An axis-aligned wall segment reduced to its drawn BAND: the rectangle the poché fills. */
@@ -635,7 +628,7 @@ function segmentBand(s: WallSegment): Bounds {
  *  - every piece of FURNITURE, and every stair, lift or escalator, whose footprint reaches
  *    into the band the number occupies —
  *    from the wall face out to `reach`, on the side the number is written (`side`, the unit
- *    normal {@link thicknessSideFlipped} chose). The footprint is the polygon the element's
+ *    normal {@link thicknessSide} chose). The footprint is the polygon the element's
  *    own `bounds()` reports; its vertices are projected onto the wall axis for the run it
  *    blocks and onto the normal for the reach test, so a piece on the far side of the wall
  *    cannot collide with the number and blocks nothing.
@@ -841,8 +834,11 @@ function widestFreeRun(lo: number, hi: number, blocked: readonly { lo: number; h
 }
 
 /** One thickness call-out per distinct wall thickness (deduped so eight identical
- *  partitions show "100" once, not eight times). For each thickness, the longest
- *  axis-aligned segment carrying it is the representative — most room for a clean
+ *  partitions show "100" once, not eight times), except a thickness in `stated`: under
+ *  `dims auto walls`, one a drawn walls chain already reads ({@link synthWallChains}), whose
+ *  figure would only repeat it on a room floor. For each thickness, the longest
+ *  axis-aligned segment carrying it, on a wall the drawing shows ({@link dimensionedWalls}),
+ *  is the representative — most room for a clean
  *  annotation, chosen deterministically (max length, then source order). The dim
  *  runs face-to-face across the wall with the measured thickness as its text; its zero
  *  offset keeps it on the wall, and because the number is far wider than the wall the
@@ -850,8 +846,9 @@ function widestFreeRun(lo: number, hi: number, blocked: readonly { lo: number; h
  *  That makes two derived positions, and both come from the shape rather than a box:
  *  {@link thicknessStation} picks WHERE along the wall (a run no other wall crosses and,
  *  where one exists, no opening or furniture footprint either) and
- *  {@link thicknessSideFlipped} picks WHICH SIDE (the one with floor under it, not the
- *  annotation band outside the building). Presentation only — never expands bounds
+ *  {@link thicknessSide} picks WHICH SIDE (outside a skin whose facade carries no chain,
+ *  else the one with floor under it, never the band a chain holds). Presentation
+ *  only — never expands bounds
  *  meaningfully (faces sit ½-thickness off a centerline already inside the plan).
  *
  *  How each figure was placed is recorded in `thickness`, for card AL5's re-station
@@ -862,9 +859,11 @@ function synthWallDims(
   dims: RDim[],
   registry: Registry,
   thickness: ThicknessFigure[],
+  chained: ReadonlySet<Side>,
+  stated: ReadonlySet<number>,
 ): void {
   const repByThickness = new Map<number, ThicknessRun>();
-  for (const w of ir.walls) {
+  for (const w of dimensionedWalls(ir)) {
     for (const s of segmentsOfWall(w)) {
       if (s.arc) continue; // a curve's thickness call-out would sit on its chord, not on it
       const d = sub(s.b, s.a);
@@ -888,6 +887,8 @@ function synthWallDims(
   const openings = repByThickness.size > 0 ? facadeOpenings(ir) : [];
   const { mm } = sheetText(ir.sheetText?.entries);
   for (const t of [...repByThickness.keys()].sort((a, c) => a - c)) {
+    // `dims auto walls`: a thickness a drawn walls chain already reads gets no figure of its own.
+    if (stated.has(t)) continue;
     const rep = repByThickness.get(t)!;
     // How far off the centreline the number reaches, and how tall it is — the same two
     // numbers `outsideStations` places it with, so the clear run asked for is the clear
@@ -898,14 +899,14 @@ function synthWallDims(
     // direction); the SIDE the number is written on is `calloutFrom`, so a flip moves the
     // text and nothing else. It is decided first because the station avoids what stands on
     // that side.
-    const onPlusSide = thicknessSideFlipped(rep.a, rep.b, rep.n, rep.t, rooms);
+    const onPlusSide = thicknessSide(rep.a, rep.b, rep.n, rep.t, rooms, chained);
     const at = thicknessStation(rep, ir, reach, sizes.dimFont, onPlusSide ? rep.n : mul(rep.n, -1), openings, registry);
     const half = mul(rep.n, rep.t / 2);
     dims.push({
       ...mkDim(add(at, half), add(at, mul(half, -1)), 0, text),
       ...(onPlusSide ? { calloutFrom: true } : {}),
     });
-    thickness.push({ rep, plus: onPlusSide, reach, text });
+    thickness.push({ rep, plus: onPlusSide, reach, text, chained });
   }
 }
 
@@ -934,9 +935,10 @@ interface Ink {
  *
  *  1. the same wall and side, the station tiers re-run with everything below as blockers
  *     ({@link clearStation});
- *  2. the next-longest straight run of that thickness ({@link nextLongestRun}), on its floor side;
+ *  2. the next-longest straight run of that thickness ({@link nextLongestRun}), on the side
+ *     {@link thicknessSide} picks for it;
  *  3. the other side of each, only where floor stands under the station (probed as
- *     {@link thicknessSideFlipped} probes), so never the band outside an exterior wall.
+ *     {@link thicknessSide} probes), so never the band a chain holds outside an exterior wall.
  *
  * A candidate is taken only when the figure there is clear of everything already drawn, by ONE
  * test: no text's turned box (a room's name or area figure, an opening tag, an axis bubble's
@@ -1082,14 +1084,14 @@ function restationThickness(
     if (!spend(stationCost)) break;
     const second = nextLongestRun(ir, rep.seg);
     const runs = second ? [rep, second] : [rep];
-    const sides = runs.map((r) => thicknessSideFlipped(r.a, r.b, r.n, r.t, rooms));
+    const sides = runs.map((r) => thicknessSide(r.a, r.b, r.n, r.t, rooms, f.fig.chained));
     const tries = [
-      ...runs.map((r, i) => ({ r, plus: sides[i]!, floorSide: true })),
-      ...runs.map((r, i) => ({ r, plus: !sides[i]!, floorSide: false })),
+      ...runs.map((r, i) => ({ r, plus: sides[i]!, picked: true })),
+      ...runs.map((r, i) => ({ r, plus: !sides[i]!, picked: false })),
     ];
     let moved: RDim | undefined;
     let stopped = false;
-    for (const { r, plus, floorSide } of tries) {
+    for (const { r, plus, picked } of tries) {
       const side = plus ? r.n : mul(r.n, -1);
       // What stands beside the run, within the number's reach either side of it.
       const region: Box = {
@@ -1107,8 +1109,8 @@ function restationThickness(
       for (let j = 0; j < figBoxes.length; j++) if (j !== k && figBoxes[j]) boxes.push(figBoxes[j]!.box);
       const station = clearStation(r, ir, f.fig.reach, sizes.dimFont, side, openings, registry, boxes);
       if (station === null) continue;
-      // The other side only where it has floor, probed as `thicknessSideFlipped` probes it.
-      if (!floorSide && !rooms.some((room) => pointInRoomBox(add(station, mul(side, r.t * 1.5)), room))) continue;
+      // The other side only where it has floor, probed as `thicknessSide` probes it.
+      if (!picked && !rooms.some((room) => pointInRoomBox(add(station, mul(side, r.t * 1.5)), room))) continue;
       const h = mul(r.n, r.t / 2);
       const cand: RDim = {
         ...mkDim(add(station, h), add(station, mul(h, -1)), 0, f.fig.text),
@@ -1160,7 +1162,7 @@ function extentOfRing(ring: readonly Point[]): Box {
  */
 function nextLongestRun(ir: ResolvedPlan, rep: WallSegment): ThicknessRun | undefined {
   let best: ThicknessRun | undefined;
-  for (const w of ir.walls) {
+  for (const w of dimensionedWalls(ir)) {
     for (const s of segmentsOfWall(w)) {
       if (s.arc || s.thickness !== rep.thickness) continue;
       if (s.wallId === rep.wallId && s.index === rep.index) continue;
@@ -1322,7 +1324,10 @@ function drawStorey(
 
   const lw = theme.lineWeight;
 
-  const b = planBounds(ir, registry);
+  // The lot line this page draws (`drawnLotLine`, card SR7.2): read off `plan`, the resolved
+  // storey itself, which is what the decision is recorded against (`ir` may be its drawn view).
+  const lotLine = drawnLotLine(plan);
+  const b = planBounds(ir, lotLine, registry);
   const drawW = b.maxX - b.minX;
   const drawH = b.maxY - b.minY;
 
@@ -1350,7 +1355,7 @@ function drawStorey(
   // so the floor runs continuously through each passage and only the capped jambs are
   // drawn. `RenderCtx.openingsVoided` stays, and stays true, because the interface is
   // append-only and a hand-built `RenderCtx` must keep its safe opaque default.
-  // `floorAt` reads each room's own ring (`pointInRoomBox`), as `thicknessSideFlipped` does.
+  // `floorAt` reads each room's own ring (`pointInRoomBox`), as `thicknessSide` does.
   // A `void` (a stair well, a double-height space) counts too: it has no floor on THIS
   // storey, but it is inside the building, so a window onto one does not look outside.
   const floorBoxes = ir.elements
@@ -1471,12 +1476,16 @@ function drawStorey(
     } else if (el.kind === "outdoor" && (el as ROutdoor).label !== undefined) {
       // Only a LABELLED surface: an unlabelled one draws no text, so it has nothing to
       // relocate and an empty group would only cost a scan. `outdoor` has no
-      // `label … at (x,y)` clause, so it is never `fixed`.
+      // `label … at (x,y)` clause, so it is never `fixed`. The lines it draws of its own, its
+      // outline's edges and its railings, are read by the relocation as its label's (card SR7.74k).
       const o = el as ROutdoor;
+      const edges = edgeLines(nodes, groupStart, nodes.length, work);
       labelGroups.push({
         ring: outdoorRing(o),
         anchor: outdoorLabelAnchor(o),
         fixed: false,
+        offChains: true,
+        ...(edges ? { edges } : {}),
         from: groupStart,
         to: nodes.length,
       });
@@ -1513,9 +1522,18 @@ function drawStorey(
   // demolished partition ran into a standing wall, its outline lies inside that wall's band, and
   // the poché painted over it is what stops the dashes at the standing wall's face. No pass is
   // added or reordered (D4); the node is simply drawn beneath the fabric that stays.
+  //
+  // A `status new` wall is lowered with the standing walls, in the same call and in source order,
+  // but its fill is the solid wall pen rather than its material's hatch (card SR7.32,
+  // `lowerWallSet`): so only the OTHER standing walls' materials enter either hatch list, and the
+  // legend adds a `new` row. Who owns a junction of a new and an existing wall is read off their
+  // geometry (`remodelJoints`): the wall that runs through a square T, and each wall its own length
+  // at an in-line joint. A plan with no new wall has the same lists it always had.
   const standing = ir.drawn ? plan.walls : ir.walls;
   const demolished = ir.drawn ? ir.walls.filter((w) => w.status === "demolish") : [];
-  const wallHatches = hatchesUsed(standing);
+  const hatched = hatchedWalls(standing);
+  const fresh = hatched.length < standing.length;
+  const wallHatches = hatchesUsed(hatched);
   // `style wall { fill | hatch }` draws the walls' patterns in the walls' styled poché ink. A wall
   // pattern's id is never a ground's or a floor's (a floor of a wall material is `bare`, its own
   // id), so only the walls and their legend swatches move. A `style wall` that sets neither keeps
@@ -1526,7 +1544,7 @@ function drawStorey(
       ? { base: wallTheme.pocheBase, line: wallTheme.pocheHatch }
       : undefined;
   const hatches = hatchesUsed(
-    standing,
+    hatched,
     groundMaterialsUsed(outdoorEls),
     floorMaterialsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room")),
     wallInk,
@@ -1542,12 +1560,17 @@ function drawStorey(
   // through `dimReach` below.
   // How each wall-thickness figure was placed, for card AL5's re-station after the label passes.
   let thicknessLaid: ThicknessFigure[] = [];
+  // The chains as drawn, which an `outdoor` surface's label keeps off (card SR7.74b). Only the
+  // thickness figures are re-stationed after the labels, and they are no chain, so these are the
+  // chains `W_ANNOTATION_OVERLAP` reads.
+  let chains: ReturnType<typeof chainLines>;
   if (ir.autoDims) {
     const dimDef = registry.byKind.get("dim");
     if (dimDef) {
       const dimCtx = ctxFor("dim");
       const laid = synthDims(ir, sizes, runtime.registry);
       thicknessLaid = laid.thickness;
+      chains = chainLines(laid.dims, sizes, work);
       for (const dm of laid.dims) {
         const from = nodes.length;
         for (const pushed of dimDef.render(dm, dimCtx)) nodes.push(pushed);
@@ -1565,11 +1588,13 @@ function drawStorey(
     nodes.push(...axesNodes(ir.axes, b, sizes, theme, dimReach(b, nodes, ["dims"])));
   }
 
-  // The lot line, after the axes so the two datum conventions read in a stable
-  // order and before the label pass so a boundary can never move a room name (the pass
-  // skips `C-PROP` outright — see `label-placement.ts`). Nothing is emitted for a plan
-  // with no `boundary`, so every existing drawing is byte-identical.
-  if (ir.siteBoundary) nodes.push(...siteBoundaryNodes(ir.siteBoundary, theme, sizes));
+  // The lot line, after the axes so the two datum conventions read in a stable order, and
+  // before the label pass. The label passes do NOT skip `C-PROP`: `underLabels`
+  // (`label-placement.ts`) leaves it in, so `relocateLabels` and `fitLabels` read the lot
+  // line's box as an obstacle over every label on the page. Nothing is emitted for a plan with
+  // no `boundary`, so every existing drawing is byte-identical; on a multi-storey plan only the
+  // pages `drawnLotLine` names draw it (the storeys with ground, else the lowest).
+  if (lotLine) nodes.push(...siteBoundaryNodes(lotLine, theme, sizes));
 
   // `schedule openings` — a tag beside every door and window (`opening-schedule.ts`), placed
   // from each opening's own wall. Before the label pass, so a room name moves off a tag
@@ -1603,7 +1628,7 @@ function drawStorey(
   // lettering of that label alone, so it is measured after every other label has landed. It
   // reads the storey after the demolition, as `W_ANNOTATION_OVERLAP` does.
   wrapLabels(nodes, labelGroups, ir, sizes);
-  relocateLabels(nodes, labelGroups, ir, sizes, work);
+  relocateLabels(nodes, labelGroups, ir, sizes, work, chains);
   // A label the fit could not clear may leave its floor, with a leader (card AL3b), on a count of
   // its own; what it led is kept beside the Scene for the rule.
   const leaders: DrawnLeader[] = [];
@@ -1656,15 +1681,35 @@ function drawStorey(
   // what grow the bottom margin; a plan that opts into neither passes null and every
   // margin below reduces to the previous arithmetic, so its bytes are unchanged.
   // (`scheduleData` itself is derived above, before the elements are drawn.)
-  const legendData = ir.legend
-    ? legendEntries(
-        hatches,
-        ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
-        demolished.length > 0,
-        ir.elements,
-        wording,
-      )
-    : null;
+  // `drawingOnly` (CompileOptions): the drawing without its sheet furniture. The title block, the
+  // storey stamp, the tables and notes and the paper page are all left out, so the page is the
+  // content box a plan without `paper` gets; absent, every expression below is what it was.
+  const furnished = opts.drawingOnly !== true;
+  // The `demolished` and `new` swatches are walls as drawn: in a `style wall { stroke }` pen, in
+  // that pen (`ctxFor("wall")`). With no such style no entry carries a pen, so its bytes are unchanged.
+  const wallPen = styledByKind.get("wall")?.wallStroke;
+  // A plain `legend` lists what the drawing needs explained and no fixture symbol; `legend all`
+  // lists the fixtures too (SR7.34). `drawnLegend` drops a plain legend with nothing to list.
+  const legendAll = ir.legendAll === true;
+  const legendData =
+    furnished && ir.legend
+      ? drawnLegend(
+          legendEntries(
+            hatches,
+            ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
+            demolished.length > 0,
+            ir.elements,
+            wording,
+            fresh,
+            legendAll,
+          ).map((e) =>
+            (e.kind === "demolished" || e.kind === "new") && wallPen !== undefined && wallPen !== theme.wallStroke
+              ? { ...e, pen: wallPen }
+              : e,
+          ),
+          legendAll,
+        )
+      : null;
 
   // Page chrome (scale bar + title block) sits below the dimension band; the page
   // margins grow per-side so neither the chrome nor any dimension clips (shared with
@@ -1674,17 +1719,17 @@ function drawStorey(
     refDim,
     baseMargin: sizes.margin,
     nodes,
-    title: ir.title,
-    scale: ir.scale,
-    schedule: scheduleData,
+    title: furnished ? ir.title : undefined,
+    scale: furnished ? ir.scale : undefined,
+    schedule: furnished ? scheduleData : null,
     legend: legendData,
-    ...(ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
-    ...(ir.notes ? { notes: ir.notes } : {}),
+    ...(furnished && ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
+    ...(furnished && ir.notes ? { notes: ir.notes } : {}),
     ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),
     ...(ir.hide ? { hide: ir.hide } : {}),
     // Multi-storey: stamp the page with its storey, so a drawing SET is readable (a plan
     // with no `level` block passes nothing and its chrome is byte-identical).
-    ...(ir.level !== undefined
+    ...(furnished && ir.level !== undefined
       ? { level: { level: ir.level, ...(ir.levelName !== undefined ? { name: ir.levelName } : {}) } }
       : {}),
   });
@@ -1697,7 +1742,7 @@ function drawStorey(
   // the page grows to contain it, so a drawing is never clipped to make a sheet fit.
   let content = { x: b.minX - m.left, y: b.minY - m.top, w: drawW + m.left + m.right, h: drawH + m.top + m.bottom };
   let sheet: SceneSheet | undefined;
-  if (ir.sheet) {
+  if (furnished && ir.sheet) {
     const pageW = Math.max(ir.sheet.widthMm * ir.sheet.denom, content.w);
     const pageH = Math.max(ir.sheet.heightMm * ir.sheet.denom, content.h);
     const page = {
@@ -1752,6 +1797,24 @@ function drawStorey(
       m = placed.margin;
       content = { x: b.minX - m.left, y: b.minY - m.top, w: drawW + m.left + m.right, h: drawH + m.top + m.bottom };
     }
+    // `drawingOnly` on a plan with `paper`: the sizes are the sheet's, so the arrow (placed for the
+    // sheet's margins) can stand past the content box, which is now the page. Grow the margins to
+    // hold its ink, so the page never cuts the arrow off. A plan without `paper` lays its page out
+    // exactly as the default does.
+    if (!furnished && ir.sheet) {
+      const ink = placed.north.box;
+      const held: PageMargins = {
+        top: Math.max(m.top, b.minY - ink.y),
+        right: Math.max(m.right, ink.x + ink.w - b.maxX),
+        bottom: Math.max(m.bottom, ink.y + ink.h - b.maxY),
+        left: Math.max(m.left, b.minX - ink.x),
+      };
+      if (held.top !== m.top || held.right !== m.right || held.bottom !== m.bottom || held.left !== m.left) {
+        m = held;
+        chrome = { ...chrome, margin: m };
+        content = { x: b.minX - m.left, y: b.minY - m.top, w: drawW + m.left + m.right, h: drawH + m.top + m.bottom };
+      }
+    }
   }
 
   // The annotation passes are done: the drawing goes back where its footprint stood (card ARC-W1).
@@ -1775,6 +1838,8 @@ function drawStorey(
     north: ir.north,
     ...(wording.has("north") ? { northLabel: wording.word("north") } : {}),
     ...(ir.hide?.north ? { northHidden: true as const } : {}),
+    // Kept under `drawingOnly` too: they are the plan's facts, and the backends lay a title block
+    // out from them only when a Scene has no `chrome`, which `toScene` always sets.
     scale: ir.scale,
     title: ir.title,
     name: ir.name,

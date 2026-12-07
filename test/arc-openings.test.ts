@@ -62,14 +62,31 @@ const API: ArcOpeningsLawApi = {
 };
 
 // Digest first: a row keyed by a path is the shape the secret scanner reads as a credential.
+// Re-taken by card RM4.3: `arcOpeningsLawDigest` hashes `toDxf()`, and every DXF `LAYER` record now
+// carries its lineweight (group 370). With that one pair removed the four old pins reproduce
+// (2fddce09…, 62951efa…, 76a967c9…, 3aa65a73…); SVG, describe(), lint(), diagnostics and scene are unchanged.
+// Re-taken again when the HEADER gained `$LWDISPLAY` 1 (the RM4.3 follow-up): without that one pair they
+// are the previous pins (ee1cd82b…, b82abf6b…, 57bcd710…, 9f0b51f1…).
+// Re-taken by card RM4.3d: the DXF became a complete AutoCAD 2000 file (handles, owners, subclass markers,
+// the VPORT/VIEW/UCS/APPID tables, layer `0`, the ByBlock/ByLayer linetypes, the `Standard` dimension
+// style, the reserved blocks, CLASSES and OBJECTS, `$HANDSEED`). With exactly those removed from the new
+// file (and the table counts recounted), all four previous pins reproduce (9a37bf40…, 04964b3c…,
+// e50d10a3…, fb443df3…); SVG, describe(), lint(), diagnostics, scene and ASCII are unchanged.
+// Re-taken by card RM4.3b: each pattern HATCH carries its definition lines (78 and 53/43/44/45/46/79/49), its
+// own lineweight (370) and the SVG's scale (41; 52 turns the SVG's way). With each HATCH's 370 removed, 41 set
+// back to 1, 52 to 0 and 78 to 0 without its lines (every hatch here is scale 1, angle 0), all four previous
+// pins reproduce (d8c41e14…, 6d159eb2…, 178cc595…, 45c1e588…); SVG, describe(), lint(), diagnostics, scene
+// and ASCII are unchanged.
+// Re-taken by card RM4.3f: the reserved blocks' BLOCK and ENDBLK moved from `A-WALL-EXTR` to layer `0`. With that
+// undone all four previous pins reproduce (416e2ecf…, 464d18af…, d28a2228…, bf0c0532…; `test/dxf-pin-projection.test.ts`).
 const PINS: ReadonlyArray<readonly [string, string]> = [
-  ["2fddce09f68aca8ac04d8e97f73375dc2c4a8c17b9331e185e63128e007700ab", "inline:every-window-kind-straight"],
-  ["62951efadb983934a2dcca18390aa119c56977ed604e89e34cb7bb6aafa487d0", "inline:oblique-wall"],
-  ["76a967c9f265f11aea7dabd0a4cdcc06e5d4e4e3688ed024f9728eadea6779d9", "inline:corner-window"],
+  ["7eea3c863ea8fed3928fd443f3116d3e8ad97627f83c79e0e3704041eed90bb4", "inline:every-window-kind-straight"],
+  ["dd3c62b22b358cf79b4cacd9d6eee00832a811df5727cc41be1ce18ef9b6643d", "inline:oblique-wall"],
+  ["d5065369fbd25a54806aec9be6a370d8a37649fbc9bf70ab8938521383e1edbc", "inline:corner-window"],
   // Re-taken by card ARC3 (#1020): this plan's living room is a rectangle on the chord of the shell's
   // `arc … radius 1900 cw`, so the 1.13 m² bay is standable floor in no room and `lint()` now carries one
   // W_FLOOR_UNASSIGNED for it. Its SVG, describe(), diagnostics and scene are unchanged; was 3129dce9….
-  ["3aa65a73fbc0d6a50c0130c52910b337ee4b606cf10c84e9792728745723005b", "inline:straight-runs-of-a-curved-wall"],
+  ["3ed1c9ef525162741f7615044430bb47aa544c25398f956692afb1b0304121e5", "inline:straight-runs-of-a-curved-wall"],
 ];
 
 type Hosted = RDoor | RWindow | ROpening;
@@ -483,8 +500,11 @@ suite("ARC1b moves a symmetry fact's numbers, never its group, axis or elements 
 suite("Ruling B: the thickness figures read the tangent leaves too (review round 1 of #1027)", () => {
   // A room overrunning a shell with a bay, `dims auto all`, a door on the bay. The thickness figure
   // "250" is re-stationed off every door's swing; read off the cut's leaves it moved from x 1283.85
-  // to 1291.25 (13 of 4,032 such variants moved, by up to 40 mm). The digest is this plan's SVG on
-  // `main` (96623350).
+  // to 1291.25 (13 of 4,032 such variants moved, by up to 40 mm). The north window gives the north
+  // facade an openings chain, so the figure stays on the floor side of the north wall, where the
+  // swing can move it (card SR7.38 writes a figure outside a wall whose facade carries no chain; the
+  // plan without the window would pin that instead). The digest is this plan's SVG on `main`
+  // (`d8931dec`), the same bytes this branch draws.
   const CE1 = `plan "ce" {
   units mm
   grid 50
@@ -494,11 +514,27 @@ suite("Ruling B: the thickness figures read the tangent leaves too (review round
   wall id=c exterior thickness 250 { (0,0) (6000,0) arc (6000,6000) radius 3000 ccw (0,6000) (0,0) close }
   room id=r at (0,0) size 6000x6000 label "Hall" at (3000,300) uses living
   door id=d1 on c at 9200 width 1200 swing in
+  window id=wt at (4500,0) width 600 wall c
 }
 `;
   it("its SVG is main's, byte for byte", () => {
     expect(sha256(compile(CE1, { noCache: true }).svg)).toBe(
-      "94d5368dd0a6c1f917b2a9fea11cbfa1036b1d28782aedc2d56dcf46c8ddf647",
+      "601e400caa5e41c3ead375aeab30274fab7e0d6459fdde8b49fa7a5198544a7c", // SR7.38 review M1 (was 94d5368d, the plan without its north window): main's SVG of this plan
     );
+  });
+
+  it("the door's swing moves the figure along the north wall's floor side", () => {
+    const figure = (src: string) => {
+      const n = compile(src, { noCache: true }).scene!.nodes.find(
+        (x) => x.layer === "dims" && x.prim.t === "text" && x.prim.value === "250",
+      );
+      return n?.prim.t === "text" ? n.prim.at : undefined;
+    };
+    const withDoor = figure(CE1)!;
+    const without = figure(CE1.replace("  door id=d1 on c at 9200 width 1200 swing in\n", ""))!;
+    expect(withDoor.x).toBeCloseTo(1283.85, 2);
+    expect(without.x).toBe(1291.25);
+    // Both inside the room, below the north wall's inner face (y 125).
+    for (const p of [withDoor, without]) expect(p.y).toBeGreaterThan(125);
   });
 });

@@ -27,10 +27,13 @@
  *    (`unwalkableGroundAt`, `src/analyze.ts`). The garden itself is not walked: the nav grid
  *    models the inside of the building only.
  *  - **It IS part of the drawing.** It joins {@link ElementDef.bounds}, so a plan's page
- *    (and, on a `paper` plan, its auto-fit scale) contains the ground. That is exactly
- *    what a `roof` already does, and the consequence is the same and is pinned by test: a
- *    plan with NO `paper` sizes every stroke from its own extent, so putting a garden
- *    round a house rescales the line weights. A site plan wants a `paper` declaration.
+ *    grows to contain the ground. On a `paper` plan the auto-fit scale is still chosen on
+ *    the building alone (`chooseScaleDenominator` measures the outer wall faces,
+ *    `src/sheet.ts`), and `W_DRAWING_OVERFLOW` reports when the ground then does not fit
+ *    the sheet (`ResolvedSheet.drawingFits` says why the ground stays out of the fit). That
+ *    is exactly what a `roof` already does, and the consequence is the same and is pinned
+ *    by test: a plan with NO `paper` sizes every stroke from its own extent, so putting a
+ *    garden round a house rescales the line weights. A site plan wants a `paper` declaration.
  *
  * ## Two spellings, one element
  *
@@ -143,10 +146,10 @@ interface GroundSpec {
   layer: string;
   walkable: boolean;
   /**
-   * The flat stand-ins for its pattern (a PDF fill, a legend swatch) show the tint instead of
-   * covering it or leaving it out ({@link groundTintUnder}, card RM8.7b). Only the two kinds card
-   * RM8.7 added: an older kind keeps the stand-ins it has on `main` (poché base in a PDF, no tint
-   * under its swatch), which a later card may change for all of them at once.
+   * The legend swatch's flat stand-ins for its pattern (a PDF fill, the swatch's own frame) show
+   * the tint instead of covering it or leaving it out ({@link groundTintUnder}, card RM8.7b). Only
+   * the two kinds card RM8.7 added: an older kind's swatch keeps a poché-base fill in a PDF and no
+   * tint under it. On the plan every kind's tint shows in a PDF ({@link isGroundSurfacePattern}).
    */
   keepsTint?: true;
 }
@@ -192,6 +195,21 @@ export function groundTintUnder(theme: Theme, material: string): string | undefi
     tint = spec.tint;
   }
   return tint === undefined ? undefined : theme[tint];
+}
+
+/**
+ * Is `node` an `outdoor` surface's own pattern on the plan? The built-in `render` always draws that
+ * hatch over the surface's tint (see "Tint UNDER hatch" above), on the `floor` pass and the kind's
+ * CAD layer, so a backend with no pattern fills (the PDF) leaves its fill out and the tint shows,
+ * rather than covering it with a flat poché base. Read off the node's shape, not its author: an
+ * extension element that draws a ground material on a ground layer on the `floor` pass is taken for
+ * one too, so it must paint its own tint under it. A legend swatch is not one (the `annotations`
+ * pass), nor a room's `floor paving` (no ground CAD layer).
+ */
+export function isGroundSurfacePattern(node: SceneNode): boolean {
+  const { prim } = node;
+  if (node.layer !== "floor" || prim.t !== "hatch") return false;
+  return OUTDOOR_KINDS.some((k) => GROUND[k].material === prim.material && GROUND[k].layer === node.layerName);
 }
 
 /** Can a person walk on this kind of ground? Only `water` says no (backlog 4.5). */

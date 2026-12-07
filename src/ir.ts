@@ -63,8 +63,8 @@ import type { WallSegment } from "./geometry.js";
 import { hostInfoForWalls, WallGrid } from "./geometry.js";
 import type { LevelStamp } from "./chrome-layout.js";
 import { titleRows } from "./chrome-layout.js";
-import type { ResolvedSheet, SheetFitInput } from "./sheet.js";
-import { resolveSheetSpec, usablePlanMm } from "./sheet.js";
+import type { DrawnAt, DrawnExtent, ResolvedSheet, SheetFitInput } from "./sheet.js";
+import { resolveSheetDrawn } from "./sheet.js";
 import {
   type CeilingFacts,
   deriveCeilings,
@@ -100,16 +100,20 @@ import { MAX_ELEMENTS, rootZoneFrame, Scope, expandScope, keepValueOf, stampProv
 import type { InstanceBody, KeepState } from "./ir/side-tables.js";
 import {
   ceilingOfIr,
+  datumElevationOfIr,
   datumTablesOfIr,
   droppedForErrorValueOfIr,
   instanceBodiesOfIr,
+  lotLineOffIr,
   stepsSpent,
   keepStateOfIr,
   stackedResultsOfIr,
   stackedStepsOfIr,
   stepsOf,
 } from "./ir/side-tables.js";
+import { drawnLotLine, lotLinePages } from "./lot-line.js";
 import {
+  axesDrawn,
   sheetExtents,
   drawnView,
   fmtDenom,
@@ -142,6 +146,7 @@ import {
   hostWallOf,
   registerOpenings,
 } from "./ir/groups.js";
+import { siteBlock } from "./site-block.js";
 
 export type {
   RBase,
@@ -186,13 +191,14 @@ export { MAX_ELEMENTS, whileSpanKey } from "./ir/expand.js";
 export type { InstanceBody } from "./ir/side-tables.js";
 export {
   ceilingOf,
+  datumElevationOf,
   datumTablesOf,
   droppedForErrorValue,
   instanceBodiesOf,
   keepResultsOf,
   evaluationSteps,
 } from "./ir/side-tables.js";
-export { sheetExtents, drawnView } from "./ir/sheet.js";
+export { axesDrawn, sheetExtents, drawnView } from "./ir/sheet.js";
 export { lineWeightOutOfRange, MAX_OVERLAP_PAIRS_LISTED, checkRoomOverlaps } from "./ir/checks.js";
 export { DERIVED_ELEMENTS_PER_ROOM } from "./ir/groups.js";
 
@@ -406,6 +412,7 @@ function tableRowsOf(plan: ResolvedPlan): number {
   return planTableRows({
     schedule: ir.schedule,
     legend: ir.legend,
+    legendAll: ir.legendAll,
     rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
     zones: ir.zones,
     walls: ir.walls,
@@ -420,7 +427,7 @@ function tableRowsOf(plan: ResolvedPlan): number {
 /** The outer-wall-face extent of a resolved plan (what a sheet fit is measured on). */
 function outerExtent(ir: ResolvedPlan, registry: Registry): ReturnType<typeof sheetExtents> {
   const d = drawnView(ir);
-  return sheetExtents(d.elements, d.walls, d.siteBoundary, registry);
+  return sheetExtents(d.elements, d.walls, d.siteBoundary, registry, d.sheetText, d.autoDims);
 }
 
 /**
@@ -448,10 +455,11 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
   if (ast.paper) {
     let w = 0;
     let h = 0;
-    // The DRAWN extent is maximised over the storeys the same way the building's is: a
-    // ground-floor terrace and a second-floor balcony each grow the shared page.
-    let dw = 0;
-    let dh = 0;
+    // The DRAWN extent is kept per storey: a ground-floor terrace and a second-floor balcony
+    // each must fit the shared page, and each storey's ground holds its own share of the
+    // `dims auto` band (`drawingOverrun`, `src/sheet.ts`), so the storeys are tested one by one
+    // rather than through a maximum that would pair one storey's size with another's ground.
+    const drawn: ((denom: number) => DrawnExtent)[] = [];
     // The tables are per-STOREY (each page draws its own rooms), but the sheet is shared —
     // so the band reserved is the DEEPEST any page will draw, exactly as the extent is the
     // largest any page occupies. Reserving the ground floor's would let a taller schedule
@@ -477,23 +485,24 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       const e = outerExtent(probe.ir, registry);
       w = Math.max(w, e.building.w);
       h = Math.max(h, e.building.h);
-      dw = Math.max(dw, e.drawn.w);
-      dh = Math.max(dh, e.drawn.h);
+      drawn.push(e.drawn);
       tableRows = Math.max(tableRows, tableRowsOf(probe.ir));
     }
     const fit: SheetFitInput = {
       extent: { w, h },
-      autoDims: ast.autoDims !== undefined,
+      autoDims: ast.autoDims ?? false,
       // Every page carries the same rows (the LEVEL row included), so the band the fit
       // reserves is level-independent; a placeholder scale keeps it denominator-independent.
       titleRows: ast.hide?.title ? 0 : titleRows(ast.title, "1:1", stampOf(blocks[0]!)).length,
       ...(ast.hide?.scale ? { scaleBarHidden: true } : {}),
+      // Every page draws the bubbles its own storey resolved; reserve them where any does.
+      ...axesDrawn(probes.flatMap((p) => p.ir.axes ?? [])),
       tableRows,
     };
-    sheet = resolveSheetSpec(ast.paper, scaleInRange(ast, shared), fit, { w: dw, h: dh });
-    const usable = usablePlanMm(sheet.widthMm, sheet.heightMm, sheet.denom, fit);
-    if (!sheet.fits) shared.push(scaleOverflowDiagnostic(ast, sheet, { w, h }, usable));
-    else if (!sheet.drawingFits) shared.push(drawingOverflowDiagnostic(ast, sheet, { w: dw, h: dh }, usable));
+    const at: DrawnAt = (denom) => drawn.map((d) => d(denom));
+    sheet = resolveSheetDrawn(ast.paper, scaleInRange(ast, shared), fit, at);
+    if (!sheet.fits) shared.push(scaleOverflowDiagnostic(ast, sheet, fit));
+    else if (!sheet.drawingFits) shared.push(drawingOverflowDiagnostic(ast, sheet, fit, at));
   }
 
   // The vertical datum, decided ONCE for the building rather than per storey.
@@ -547,6 +556,20 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
     };
   });
 
+  // The lot line (card SR7.2): which storeys' pages draw it reads every storey (`lotLinePages`,
+  // `src/lot-line.ts`), so it is decided here, once the building has resolved, and recorded beside each
+  // storey's IR for every drawing of it to read (`drawnLotLine`). A plan the step budget stopped
+  // draws nothing, and records nothing. Then each storey's hatch tiles are measured on the drawing
+  // its page makes (step 7 of `resolveImpl` leaves them here for that reason).
+  if (!stopped) {
+    const on = lotLinePages(levels.map((l) => l.ir));
+    levels.forEach((l, i) => {
+      if (on[i]) lotLineOffIr.delete(l.ir);
+      else lotLineOffIr.add(l.ir);
+    });
+  }
+  for (const l of levels) checkStoreyDrawnSizes(ast, l, registry, inRootKeep);
+
   // The storeys' clear heights (MF-D1, RM-D17), completed now that every storey has resolved its
   // own clauses in its own scope: a storey's derived value reads the `slab` NUMBER the storey above
   // resolved, never its expression. Arithmetic only, so nothing is charged; a plan that writes no
@@ -563,6 +586,22 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       ceilingOfIr.set(l.ir, facts[i]!);
       for (const d of diags[i]!) l.diagnostics.push({ ...d, level: l.level });
     });
+  }
+
+  // The storeys' elevations from the plan's `datum level <n>` (BW11), now that every storey's height
+  // has resolved: the sum of the heights between the datum storey and this one, negative below it,
+  // added in the order `elevationOf` adds the lowest storeys' (so a datum on the lowest storey gives
+  // each storey's own `elevation` exactly). Recorded beside each IR for `describe()` alone; the
+  // storeys' own `elevation` (the 3D preview's) is not touched. Arithmetic only, so nothing is charged.
+  const datum = ast.datum;
+  if (!stopped && datum) {
+    const d = levels.findIndex((l) => l.level === datum.level);
+    if (d >= 0) {
+      const heights = levels.map((l) => l.ir.storeyHeight);
+      levels.forEach((l, k) => {
+        datumElevationOfIr.set(l.ir, k >= d ? elevationOf(heights.slice(d, k)) : -elevationOf(heights.slice(k, d)));
+      });
+    }
   }
 
   // The plan's `stacked` keeps, after the last storey (R12), on the same step counter: a crossing
@@ -622,6 +661,36 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
     ],
     levels,
   };
+}
+
+/**
+ * A storey's hatch tiles held to the modelling range on the drawing its page makes (`checkDrawnSizes`,
+ * `src/ir/checks.ts`): the storey's walls as drawn, the lot line only where its page draws it
+ * (`drawnLotLine`), and its sheet. The step `resolveImpl` leaves to `resolveLevelsImpl` for a storey,
+ * because the lot line reads the other storeys. A storey whose resolution crossed the step budget is
+ * not measured here. Known gap (card opened by the SR7.2 review): a storey whose KEEPS (step 8)
+ * crossed the budget had reached step 7 and used to report an out-of-range hatch tile; it now loses
+ * that report and keeps only its `E_STEP_LIMIT`.
+ *
+ * Its reports are inserted before the storey's trailing run of `W_KEEP_VIOLATED` rows, tagged with the
+ * level as every storey diagnostic is. That keeps step 7's old position only relative to those rows.
+ * Known gap (same review): any other diagnostic step 8 raises (an `E_KEEP_*`, an `E_DATUM_COMPASS`)
+ * used to come after the hatch report and now comes before it.
+ */
+function checkStoreyDrawnSizes(
+  ast: PlanNode,
+  l: ResolvedLevel,
+  registry: Registry,
+  inRootKeep: (d: Diagnostic) => boolean,
+): void {
+  if (stepsOf(l.ir).exhausted) return;
+  const drawn = drawnView(l.ir);
+  const found: Diagnostic[] = [];
+  checkDrawnSizes(ast, drawn.elements, drawn.walls, drawnLotLine(l.ir), l.ir.sheet, registry, found, false);
+  if (found.length === 0) return;
+  let at = l.diagnostics.length;
+  while (at > 0 && l.diagnostics[at - 1]!.code === "W_KEEP_VIOLATED") at--;
+  l.diagnostics.splice(at, 0, ...found.map((d) => (inRootKeep(d) ? { ...d } : { ...d, level: l.level })));
 }
 
 /**
@@ -752,7 +821,8 @@ function stoppedLevels(
 function planSettingSpans(ast: PlanNode): Span[] {
   const spans: Span[] = [];
   if (ast.axes?.span) spans.push(ast.axes.span);
-  if (ast.site?.span) spans.push(ast.site.span);
+  const siteSpan = siteBlock(ast)?.span;
+  if (siteSpan) spans.push(siteSpan);
   if (ast.heightSpan) spans.push(ast.heightSpan);
   return spans;
 }
@@ -1912,13 +1982,15 @@ function resolveBody(
   //     area, so there is no lot to report an area for and no outline to draw — which is
   //     the `room polygon` precedent applied one layer up.
   let siteBoundary: Point[] | undefined;
-  if (ast.site?.boundary) {
-    stepSite(ast.site.boundarySpan ?? ast.site.span);
+  // A `site` with no `street` (RM-D144) draws its lot line the same way.
+  const siteNode = siteBlock(ast);
+  if (siteNode?.boundary) {
+    stepSite(siteNode.boundarySpan ?? siteNode.span);
     activeEnv = globalScope.flatten();
     const hits = poisonHits;
-    const ring = ast.site.boundary.map((p) => snapPt({ x: evalNum(p.x), y: evalNum(p.y) }));
+    const ring = siteNode.boundary.map((p) => snapPt({ x: evalNum(p.x), y: evalNum(p.y) }));
     const effective = effectiveVertices(ring);
-    const span = ast.site.boundarySpan ?? ast.site.span;
+    const span = siteNode.boundarySpan ?? siteNode.span;
     const far = farthest(ring.flatMap((p) => [p.x, p.y]));
     if (poisonHits !== hits) {
       // A vertex read the error value (AF3): no lot line, and no report beyond its own.
@@ -1961,13 +2033,18 @@ function resolveBody(
       zoneFrame.declared.size > 0 ? [...zoneFrame.declared.values()] : undefined,
       siteBoundary,
       registry,
+      axes,
     );
 
   // 7. The drawn sizes the plan's own settings scale: a wall's hatch tile and the heaviest
   //    pen, measured on THIS drawing (it needs the sheet, so it runs last).
   //    A storey of a multi-storey plan leaves the pen to `resolveLevelsImpl`, which reports a
-  //    plan-level `lineWeight` once for the building rather than once per page.
-  checkDrawnSizes(ast, elements, walls, siteBoundary, sheet, registry, diagnostics, extras.level === undefined);
+  //    plan-level `lineWeight` once for the building rather than once per page, and its hatch
+  //    tiles too: whether its page draws the lot line depends on the other storeys
+  //    (`lotLinePages`, `src/lot-line.ts`), so they are measured there, once that is known
+  //    (`checkStoreyDrawnSizes`). A geometry probe keeps measuring here, with the lot.
+  if (extras.level === undefined || extras.probe)
+    checkDrawnSizes(ast, elements, walls, siteBoundary, sheet, registry, diagnostics, extras.level === undefined);
 
   const ir: ResolvedPlan = {
     name: ast.name,
@@ -1982,6 +2059,7 @@ function resolveBody(
     ...(ast.hide ? { hide: ast.hide } : {}),
     // Absent unless declared, so the IR of a plan with no `site` is byte-identical.
     ...(ast.site ? { site: ast.site } : {}),
+    ...(ast.siteWithoutStreet ? { siteWithoutStreet: ast.siteWithoutStreet } : {}),
     ...(siteBoundary ? { siteBoundary } : {}),
     autoDims: ast.autoDims,
     ...(axes ? { axes } : {}),
@@ -1991,6 +2069,7 @@ function resolveBody(
     ...(ast.scheduleNet ? { scheduleNet: true } : {}),
     ...(ast.openingSchedule ? { openingSchedule: true } : {}),
     ...(ast.legend ? { legend: true } : {}),
+    ...(ast.legend && ast.legendAll ? { legendAll: true } : {}),
     ...(ast.notes && ast.notes.length > 0 ? { notes: ast.notes } : {}),
     ...(ast.sheetText ? { sheetText: ast.sheetText } : {}),
     // Declared wing/department grouping — metadata only, absent when the plan

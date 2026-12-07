@@ -25,9 +25,8 @@
 
 import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compile, lint } from "../src/index.js";
+import { compile, describe as describePlan, lint, makeVirtualWorld } from "../src/index.js";
 
 const EXAMPLES_TS = "playground/src/examples.ts";
 const GEN_STATIC = "playground/scripts/gen-static.mjs";
@@ -86,9 +85,34 @@ function exampleFiles(): string[] {
 
 const rows = readRows();
 
+/**
+ * Where a row's plan lives, from the one module the builds read it through (example-rows.mjs): a
+ * top-level example, or a showcase plan (`examples/showcase/`, card SR2), and the library its plans import.
+ */
+// @ts-expect-error — the root typecheck has no allowJs, so it has no declarations for it.
+const where = (await import("../playground/scripts/example-rows.mjs")) as {
+  SHOWCASE_DIR: string;
+  showcaseNames(repo: string): string[];
+  exampleFile(repo: string, name: string): string;
+  playgroundLibs(repo: string): Record<string, string>;
+  isVariant(name: string): boolean;
+};
+
+/** The playground's World: the library modules it bundles (card SR8.2), as gen-static.mjs compiles with. */
+const libs = makeVirtualWorld(where.playgroundLibs("."));
+
+/**
+ * Showcase plans held out of the playground because their lean gallery thumbnail is over
+ * `THUMB_MAX_BYTES` (`gen-static.mjs` stops the build on one). Closed both ways (below). Empty
+ * since card SR2b: card SR2 held back courtyard-home (14,246 B), library-pavilion (14,114 B),
+ * health-centre (12,211 B) and row-houses (11,976 B) against the 10,240 B of ruling MP-D5; owner
+ * ruling SR-D7 (2026-12-03) raised the limit to 16,384 B and the four got their rows.
+ */
+const THUMB_OVER_BUDGET: Record<string, string> = {};
+
 describe("EXAMPLE_ROWS and examples/ agree in both directions", () => {
-  it("every row names a real examples/<basename>.arch", () => {
-    const files = new Set(exampleFiles());
+  it("every row names a real examples/<basename>.arch or examples/showcase/<basename>.arch", () => {
+    const files = new Set([...exampleFiles(), ...where.showcaseNames(".").map((n) => `${n}.arch`)]);
     const missing = rows.filter((r) => !files.has(`${r.name}.arch`)).map((r) => r.name);
     expect(
       missing,
@@ -114,6 +138,30 @@ describe("EXAMPLE_ROWS and examples/ agree in both directions", () => {
         `cannot compile standalone (it needs the World seam for imports), add it to ${SYNC}'s ` +
         `EXCLUDED_EXAMPLES with its reason — which also removes it from the docs gallery.`,
     ).toEqual([]);
+  });
+
+  it("every showcase plan but a variant or an over-budget thumbnail has a row (card SR2)", () => {
+    // A theme variant (`drafting-sheets.mono`: a dotted basename, example-rows.mjs `isVariant`) is
+    // the same plan restyled, which the playground's View menu already does to any plan; its
+    // drawing is published on the docs site with the rest of the set (sync-docs.mjs).
+    const names = where.showcaseNames(".");
+    expect(names.length).toBeGreaterThan(0);
+    const listed = new Set(rows.map((r) => r.name));
+    const invisible = names.filter((n) => !where.isVariant(n) && !listed.has(n) && !(n in THUMB_OVER_BUDGET));
+    expect(invisible, `${where.SHOWCASE_DIR} plan(s) with no row in ${EXAMPLES_TS}`).toEqual([]);
+    // Closed both ways: each held-back plan is a showcase plan with no row whose lean thumbnail is
+    // still over THUMB_MAX_BYTES, so a plan that fits (a leaner thumbnail, a wider budget) gets its row.
+    for (const n of Object.keys(THUMB_OVER_BUDGET)) {
+      expect(names, n).toContain(n);
+      expect(listed.has(n), `${n} has a row: remove it from THUMB_OVER_BUDGET`).toBe(false);
+      const full = compile(readFileSync(where.exampleFile(".", n), "utf8"), { ...lean.THUMB_OPTIONS, world: libs }).svg;
+      expect(Buffer.byteLength(lean.leanThumb(full)), `${n} fits the thumbnail budget now`).toBeGreaterThan(
+        lean.THUMB_MAX_BYTES,
+      );
+    }
+    for (const n of names.filter((x) => where.isVariant(x))) {
+      expect(names, `${n} is a variant of a showcase plan`).toContain(n.slice(0, n.indexOf(".")));
+    }
   });
 
   it("no row is a duplicate, by basename or by menu label", () => {
@@ -162,6 +210,25 @@ describe("the blurbs are publishable prose", () => {
       // measured to HURT answer-engine visibility.
       const commas = (r.blurb.match(/,/g) ?? []).length;
       expect(commas, `${r.name}: ${commas} commas reads as a list, not a sentence`).toBeLessThanOrEqual(4);
+    }
+  });
+
+  it("a row that names an ISO paper size names the sheet its plan is issued on", () => {
+    // The blurb is hand-written prose, so a paper size in it is a retyped fact: the Hillside Villa
+    // row said "one A2 sheet" after the plan moved to `paper A1`. The truth is the plan's own
+    // sheet, read through describe() (the playground's World, as gen-static.mjs compiles with).
+    const named = rows.filter((r) => /\bA[0-4]\b/.test(`${r.label} ${r.blurb}`));
+    expect(named.length, "no row names a paper size: the check below would be vacuous").toBeGreaterThan(0);
+    for (const r of named) {
+      const sizes = [...`${r.label} ${r.blurb}`.matchAll(/\bA[0-4]\b/g)].map((m) => m[0]);
+      const sheet = describePlan(readFileSync(where.exampleFile(".", r.name), "utf8"), { world: libs }).sheet;
+      expect(
+        sheet?.paper,
+        `${r.name}: the row names ${sizes.join(", ")} but the plan declares no \`paper\``,
+      ).toBeDefined();
+      for (const s of sizes) {
+        expect(s, `${r.name}: the row names ${s}, the plan is issued on ${sheet?.paper}`).toBe(sheet?.paper);
+      }
     }
   });
 
@@ -256,9 +323,9 @@ describe("the static page generator reads this table, and nothing else hand-list
   });
 
   it("a gallery thumbnail is compiled, never hand-sized", () => {
-    expect(gen, "the thumbnail's pixel box must come from compile(), not from arithmetic here").toMatch(
-      /compile\(source, \{ width:/,
-    );
+    // The pixel box comes from compile() inside lean-thumb.mjs's planThumb (checked below), never
+    // from arithmetic here.
+    expect(gen, "the thumbnail must be lean-thumb.mjs's planThumb").toMatch(/thumb = planThumb\(compile, source\);/);
     expect(gen, "a lazily loaded thumbnail with no intrinsic size reflows the whole grid").toMatch(/loading="lazy"/);
     expect(gen).toMatch(/width="\$\{t\.w\}" height="\$\{t\.h\}"/);
   });
@@ -279,7 +346,7 @@ describe("the static page generator reads this table, and nothing else hand-list
     // The playground's plan gallery (card PG3, ruling PG-D2): one link per plan, named by its
     // visible text (the clean name and the tag, split by `splitLabel` from the table's label,
     // never retyped), so its thumbnail is decorative; and its thumbnail is the index's
-    // (`thumbs`, from `thumbSvg`), never re-measured here, lazy so a closed gallery fetches none.
+    // (`thumbs`, from `planThumb`), never re-measured here, lazy so a closed gallery fetches none.
     const index = /\nfunction prerenderIndex\([\s\S]*?\n}\n/.exec(gen)?.[0] ?? "";
     expect(index, "gen-static.mjs declares `function prerenderIndex(…) { … }`").not.toBe("");
     expect(index.match(/href="\/examples\/\$\{r\.name\}\.html"/g) ?? []).toHaveLength(1);
@@ -339,11 +406,25 @@ const lean = (await import("../playground/scripts/lean-thumb.mjs")) as {
   decimalsFor(widthMm: number): number;
   SCALE: number;
   THUMB_MAX_BYTES: number;
+  THUMB_W: number;
+  THUMB_OPTIONS: { width: number; drawingOnly: boolean };
+  planThumb(
+    compile: (source: string, opts: object) => { errors: unknown[]; svg: string },
+    source: string,
+  ): { svg: string; w: number; h: number };
 };
 
 describe("the gallery's thumbnails are lean drawings cut from compile() (MP-D5)", () => {
   const gen = readFileSync(GEN_STATIC, "utf8");
-  const thumbW = Number(/\nconst THUMB_W = (\d+);/.exec(gen)?.[1]);
+  const thumbW = lean.THUMB_W;
+  /** The core's compile with the playground's World bound in, as gen-static.mjs passes it to planThumb. */
+  const playgroundCompile = (source: string, opts: object) => compile(source, { ...opts, world: libs });
+  /** A root viewBox's four numbers. */
+  const viewBox = (svg: string) =>
+    (/^<svg\b[^>]*\sviewBox="([^"]+)"/.exec(svg)?.[1] ?? "")
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number);
 
   /** Every vertex an absolute M/L/H/V/A/Z path visits, as [x, y] in the path's own units. */
   function vertices(d: string): [number, number][] {
@@ -374,17 +455,30 @@ describe("the gallery's thumbnails are lean drawings cut from compile() (MP-D5)"
     return [...body.matchAll(/<path\b[^>]*\sd="([^"]*)"/g)].map((m) => m[1]!);
   }
 
-  it("gen-static builds each thumbnail with leanThumb from a compile() at a fixed width", () => {
+  it("gen-static builds each thumbnail with planThumb: leanThumb of the drawing alone at a fixed width", () => {
     expect(thumbW).toBeGreaterThan(0);
-    expect(gen).toMatch(/const result = compile\(source, \{ width: THUMB_W \}\);/);
-    expect(gen).toMatch(/const svg = leanThumb\(result\.svg\);/);
-    expect(gen, "the build stops on an oversized thumbnail").toMatch(/> THUMB_MAX_BYTES/);
+    expect(gen).toMatch(/import \{[^}]*\bplanThumb\b[^}]*\} from "\.\/lean-thumb\.mjs";/);
+    expect(gen, "gen-static writes planThumb's thumbnail").toMatch(/thumb = planThumb\(compile, source\);/);
+    // Card SR6.3: the drawing alone, as the docs home's cards (SR4c) and the 3D plan PNG (SR2b).
+    expect(lean.THUMB_OPTIONS).toEqual({ width: thumbW, drawingOnly: true });
+    const leanSrc = readFileSync("playground/scripts/lean-thumb.mjs", "utf8");
+    expect(leanSrc).toMatch(/const result = compile\(source, \{ \.\.\.THUMB_OPTIONS \}\);/);
+    expect(leanSrc).toMatch(/const svg = leanThumb\(result\.svg\);/);
+    expect(leanSrc, "the build stops on an oversized thumbnail").toMatch(/> THUMB_MAX_BYTES/);
   });
 
+  let onPaper = 0;
   for (const row of rows) {
-    it(`${row.name}: at most ${lean.THUMB_MAX_BYTES} bytes, no text, the same box and the same walls`, () => {
-      const full = compile(readFileSync(join("examples", `${row.name}.arch`), "utf8"), { width: thumbW }).svg;
-      const thumb = lean.leanThumb(full);
+    it(`${row.name}: at most ${lean.THUMB_MAX_BYTES} bytes, no text, the drawing's box and the same walls`, () => {
+      // The row's own file, as gen-static.mjs compiles it: against the playground's library (card SR8.2).
+      const source = readFileSync(where.exampleFile(".", row.name), "utf8");
+      const made = lean.planThumb(playgroundCompile, source);
+      const thumb = made.svg;
+      // The drawing alone, compiled here with its options spelled out (not read from THUMB_OPTIONS),
+      // and the whole sheet, for the guard below.
+      const full = compile(source, { width: thumbW, drawingOnly: true, world: libs }).svg;
+      const sheet = compile(source, { width: thumbW, world: libs });
+      expect(thumb, "planThumb is leanThumb of the drawing alone").toBe(lean.leanThumb(full));
       expect(Buffer.byteLength(thumb)).toBeLessThanOrEqual(lean.THUMB_MAX_BYTES);
       expect(thumb).not.toMatch(/<text\b/);
       expect(thumb, "no furniture, dimensions, labels or grid").not.toMatch(/id="A-(?:FURN|ANNO|GRID|COLS)/);
@@ -411,23 +505,46 @@ describe("the gallery's thumbnails are lean drawings cut from compile() (MP-D5)"
         const got = new Set(layerPaths(thumb, id).flatMap((d) => vertices(d).map(([x, y]) => `${x},${y}`)));
         expect([...got].sort(), `${id} vertices`).toEqual([...want].sort());
       }
+
+      // The drawing alone, never the sheet (card SR6.3): the thumbnail's viewBox is the drawing's
+      // own box, on the thumbnail's grid, and the card's intrinsic size is the drawing's. A plan on
+      // `paper` shown as its whole sheet was the drawing as a small patch in a sheet-sized blank.
+      expect(viewBox(thumb), "the thumbnail frames the drawing alone").toEqual(viewBox(full).map(snap));
+      expect([made.w, made.h]).toEqual((root(full) ?? []).map((v) => Math.round(Number(v))));
+      if (sheet.scene?.sheet) {
+        onPaper++;
+        expect(viewBox(thumb), `${row.name} is on paper: its thumbnail must not frame the whole sheet`).not.toEqual(
+          viewBox(sheet.svg).map(snap),
+        );
+      }
     });
   }
+
+  it("the drawing-alone guard above met plans on paper (it is not vacuous)", () => {
+    expect(onPaper, "no EXAMPLE_ROWS plan on `paper` reached the guard").toBeGreaterThan(10);
+  });
 });
 
 describe("the plan a first visit opens", () => {
   // `EXAMPLE_ROWS[0]` is `DEFAULT_EXAMPLE`: the first thing a visitor and an agent see. It
   // must open clean, or the front door greets them with warnings. The playground cannot be
   // imported here (`?raw` imports), so the row is parsed exactly as the other tests do.
+  // Its own file (a showcase plan lives in examples/showcase/), compiled as gen-static.mjs and the
+  // playground compile it: against the playground's library (card SR8.2).
   const first = readRows()[0]!;
-  const source = readFileSync(join("examples", `${first.name}.arch`), "utf8");
+  const source = readFileSync(where.exampleFile(".", first.name), "utf8");
 
   it("compiles with no diagnostics", () => {
-    expect(compile(source, { noCache: true }).diagnostics, `${first.name} (row 0)`).toEqual([]);
+    expect(compile(source, { noCache: true, world: libs }).diagnostics, `${first.name} (row 0)`).toEqual([]);
   });
 
   it("lints clean under the default profile", () => {
-    expect(lint(source), `${first.name} (row 0)`).toEqual([]);
+    expect(lint(source, { world: libs }), `${first.name} (row 0)`).toEqual([]);
+  });
+
+  it("is a showcase plan, and `Start here` opens on First Room (card SR4c)", () => {
+    expect(where.exampleFile(".", first.name), "row 0").toMatch(/^examples[\\/]showcase[\\/]/);
+    expect(readRows().find((r) => r.group === "Start here")?.name).toBe("first-room");
   });
 });
 

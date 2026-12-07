@@ -21,6 +21,7 @@ import type {
   RelAlign,
   RelDir,
   SiteNode,
+  SiteNodeWithoutStreet,
   SheetTextNode,
   TitleNode,
   UseKind,
@@ -943,9 +944,12 @@ export interface ResolvedPlan {
    * when the plan declares none (so an existing IR, its Scene and its bytes are
    * unchanged). Semantics only: nothing in scene-build reads it. `describe()` derives the
    * direction names from it (`src/site.ts`) and one lint rule reads it; it is a plan-level
-   * setting, so a multi-storey plan carries the same site on every storey.
+   * setting, so a multi-storey plan carries the same site on every storey. A block with no
+   * `street` (RM-D144) is {@link siteWithoutStreet} instead.
    */
   site?: SiteNode;
+  /** A `site` block with no `street` (RM-D144), carried like {@link site}; never beside it. */
+  siteWithoutStreet?: SiteNodeWithoutStreet;
   /**
    * The `site { boundary … }` LOT LINE, resolved: expressions evaluated,
    * grid-snapped, implicitly closed, no repeated last vertex.
@@ -974,8 +978,10 @@ export interface ResolvedPlan {
   /** `schedule openings` — draw the door/window tags and the DOOR & WINDOW SCHEDULE.
    *  Presentation only, copied from the AST, absent unless the plan opts in. */
   openingSchedule?: boolean;
-  /** `legend` — draw the derived materials/fixtures legend. Presentation only. */
+  /** `legend` — draw the derived legend (hatches, wall status, opening kinds). Presentation only. */
   legend?: boolean;
+  /** `legend all` — the legend also lists the fixture symbols. Presentation only, copied from the AST. */
+  legendAll?: boolean;
   /** `notes "…"` — the sheet's general notes, in source order. Presentation only. */
   notes?: string[];
   /** `sheet text { … }` — the sheet's wording, read by the drawing alone. Copied from the AST. */

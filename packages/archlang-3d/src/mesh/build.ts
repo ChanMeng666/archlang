@@ -27,7 +27,11 @@
  *   leaf (or a pre-A7 Scene3D leaf without its open tip) keeps its closed panel, ledgered. The 3D
  *   leaf is a fixed 40 mm (at most half the leaf) where the core draws max(40 mm, 2 pens) capped at
  *   6 % of the width, so the two slabs can differ by a few mm in thickness; both share the hinge
- *   edge on the open radius and lie inside the one sector (not a misalignment). Its trim (card
+ *   edge on the open radius and lie inside the one sector (not a misalignment). A `glazed_sliding`
+ *   door's panel, which the core draws in glass, is a 40 mm frame the leaf's depth (stiles, rails
+ *   between them and a meeting stile where its two panels meet, `door:<id>:frame`) round two
+ *   16 mm glass lites (`door:<id>:glass`), every piece meeting the next face to face (card SR0b,
+ *   ledgered `door-glazed-frame-default`). Its trim (card
  *   RM8.6, `openings.ts`): a lining on the jambs and head in two halves either side of the leaf's
  *   slot (`door:<id>:lining`) and a casing on each face (`door:<id>:casing`); a cased `opening` gets
  *   the same, its lining whole;
@@ -52,11 +56,10 @@
  * - outdoor surface (card RM8.3): a thin slab [e - 50 mm, e], its top the floor level, lifted a step
  *   where it overlaps the slab, a floor or an earlier surface; fence: its style's posts (on the core's
  *   ticks), rails and pickets on the floor level (`outdoor.ts`, every default ledgered).
- * The ground round the building is the viewer's, never a node (`GROUND_PLANE`, `materials.ts`), and
- * so are the soft contact shadows (`CONTACT_SHADOW`, card RM8.8); the ledger says both.
+ * The ground round the building is the viewer's, never a node (`GROUND_PLANE`, `materials.ts`); the
+ * ledger says so.
  */
 import {
-  CONTACT_SHADOW,
   floorFinish,
   GROUND_PLANE,
   GROUND_WASH,
@@ -67,8 +70,17 @@ import {
 } from "../materials.js";
 import { FLOOR_LIFT_UM, FLOOR_OVERLAP_MIN_UM2, overlapArea } from "../scene3d/overlap.js";
 import type { Assumption, Level, Polygon, Pt, Scene3D, Stair } from "../scene3d/types.js";
-import { cutSector, degenerateHoles, insideCut, prism as extrude, rect, sectorBand, slab2d } from "./extrude.js";
-import { coveredBy, type Rect, rectMinus, slabRegion } from "./slab.js";
+import {
+  cutSector,
+  degenerateHoles,
+  insideCut,
+  prism as extrude,
+  rect,
+  sectorBand,
+  slab2d,
+  where as ringWhere,
+} from "./extrude.js";
+import { coveredBy, type Rect, rectMinus, slabRegion, unionRing } from "./slab.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
 import { stairDetail } from "./stair.js";
 import {
@@ -87,13 +99,6 @@ import type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./types.js";
 
 const MM = 1000;
 
-/** A `CONTACT_SHADOW` width rule as the ledger states it: `clamp(round(of × <size>), min, max)` mm. */
-const shadowRule = (r: { of: number; minMm: number; maxMm: number }, size: string) => ({
-  of: r.of,
-  size,
-  min: r.minMm,
-  max: r.maxMm,
-});
 export const SLAB_MM = 200;
 export const FLOOR_FINISH_MM = 5;
 export const ROOF_MM = 150;
@@ -101,6 +106,10 @@ export const LEAF_MM = 40;
 export const GLASS_MM = 16;
 export const FRAME_WIDTH_MM = 40;
 export const FRAME_DEPTH_MM = 60;
+/** A `glazed_sliding` door's frame member, face width (mm): the window frame's 40 (card SR0b). Its
+ *  depth is the leaf's (`LEAF_MM`), so the frame sits in the lining's slot; ledgered
+ *  `door-glazed-frame-default` with `GLASS_MM`'s pane. */
+export const GLAZED_FRAME_MM = FRAME_WIDTH_MM;
 export const FURNITURE_DEFAULT_MM = 750;
 
 /**
@@ -214,13 +223,14 @@ function lessVoids(outer: readonly Pt[], voids: Level["voids"], where: string, l
   }
   const holes: Pt[][] = [];
   const taken: Rect[] = [];
-  for (const v of rects) {
-    if (!rectTouches(v.r, outer)) continue;
+  const apart = (r: Rect): boolean => taken.every((t) => t[2] < r[0] || r[2] < t[0] || t[3] < r[1] || r[3] < t[1]);
+  const cutCell = (v: { id: string; r: Rect }): void => {
+    if (!rectTouches(v.r, outer)) return;
     const corners = rect(v.r[0], v.r[1], v.r[2], v.r[3]).outer;
     const strict =
       corners.every((c) => inRing(c, outer)) &&
       !outer.some((p) => p[0] >= v.r[0] && p[0] <= v.r[2] && p[1] >= v.r[1] && p[1] <= v.r[3]) &&
-      taken.every((t) => t[2] < v.r[0] || v.r[2] < t[0] || t[3] < v.r[1] || v.r[3] < t[1]);
+      apart(v.r);
     if (strict) {
       holes.push(corners);
       taken.push(v.r);
@@ -234,8 +244,64 @@ function lessVoids(outer: readonly Pt[], voids: Level["voids"], where: string, l
         rule: "void-not-cut-non-rect",
       });
     }
+  };
+  // A `void … polygon` arrives as its grid cells, consecutive and naming it as their `source` (card
+  // SR8.1, findings SR7.28/SR7.29). Cells touching one another are no holes apart, so a cross cut
+  // cell by cell lost its middle and its arms, and a stepped well cut in alternate cells left the
+  // floor open. A void of several cells is cut as ONE hole, its outline (`unionRing`), when that
+  // lies strictly inside, crosses no edge and stands apart from every other hole; otherwise each
+  // cell is taken alone, as before. A void of one cell is taken alone.
+  for (let k = 0; k < rects.length; ) {
+    let end = k + 1;
+    while (end < rects.length && voids[end]!.source.id === voids[k]!.source.id) end++;
+    const group = rects.slice(k, end);
+    k = end;
+    const ring = group.length > 1 ? unionRing(group.map((v) => v.r)) : null;
+    if (ring) {
+      const box: Rect = [
+        Math.min(...ring.map((p) => p[0])),
+        Math.min(...ring.map((p) => p[1])),
+        Math.max(...ring.map((p) => p[0])),
+        Math.max(...ring.map((p) => p[1])),
+      ];
+      if (holeInside(ring, outer) && apart(box)) {
+        holes.push(ring);
+        taken.push(box);
+        continue;
+      }
+    }
+    for (const v of group) cutCell(v);
   }
   return [{ outer: [...outer], ...(holes.length ? { holes } : {}) }];
+}
+
+/** Whether ring `hole` lies strictly inside ring `outer`: every vertex strictly in, no vertex of `outer` in or on it, no edges meeting. */
+function holeInside(hole: readonly Pt[], outer: readonly Pt[]): boolean {
+  if (!hole.every((p) => ringWhere(p, outer) === true)) return false;
+  if (!outer.every((p) => ringWhere(p, hole) === false)) return false;
+  for (let i = 0; i < hole.length; i++) {
+    const a = hole[i] as Pt;
+    const b = hole[(i + 1) % hole.length] as Pt;
+    for (let j = 0; j < outer.length; j++) {
+      if (segmentsMeet(a, b, outer[j] as Pt, outer[(j + 1) % outer.length] as Pt)) return false;
+    }
+  }
+  return true;
+}
+
+/** Whether closed segments `ab` and `cd` share a point. */
+function segmentsMeet(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
+  const o = (p: Pt, q: Pt, r: Pt): number => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  const on = (p: Pt, q: Pt, r: Pt): boolean =>
+    Math.min(p[0], q[0]) <= r[0] &&
+    r[0] <= Math.max(p[0], q[0]) &&
+    Math.min(p[1], q[1]) <= r[1] &&
+    r[1] <= Math.max(p[1], q[1]);
+  const [o1, o2, o3, o4] = [o(a, b, c), o(a, b, d), o(c, d, a), o(c, d, b)];
+  if (o1 !== o2 && o3 !== o4) return true;
+  return (
+    (o1 === 0 && on(a, b, c)) || (o2 === 0 && on(a, b, d)) || (o3 === 0 && on(c, d, a)) || (o4 === 0 && on(c, d, b))
+  );
 }
 
 /** How the doors stand: `closed` (the default, Q11) or swung as the plan draws them (`plan`). */
@@ -812,12 +878,68 @@ function levelNodes(
         });
       }
       const leaves = o.leaves ?? [[j0, j1]];
+      const closed = { ...extras, door_kind: o.doorKind ?? "hinged", pose: "closed" };
+      if (o.doorKind === "glazed_sliding") {
+        // The core draws this kind's two panels in glass (`door-panels.ts`): each leaf is glazed in
+        // a slim frame, never an opaque slab (card SR0b). The frame is the leaf's depth, so it
+        // stays in the lining's slot: a stile at each jamb, full height; a bottom and a top rail
+        // between them; a meeting stile at the leaf's middle (where the two panels meet), between
+        // the rails. Each of the two lites fills its opening in the frame. Every piece meets the
+        // next face to face and none overlaps another, so no joint draws a line through a member.
+        // Ledgered per door.
+        const z1 = e + head;
+        const fw = GLAZED_FRAME_MM * MM;
+        const depth = LEAF_MM * MM;
+        const mid = (h: Pt, f: Pt): Pt => [Math.round((h[0] + f[0]) / 2), Math.round((h[1] + f[1]) / 2)];
+        node(
+          "door",
+          o.id,
+          i,
+          leaves.flatMap(([h, f]) => {
+            const m = mid(h, f);
+            return [
+              prism(slab2d(along(h, f, fw), along(m, h, fw), GLASS_MM * MM), z0 + fw, z1 - fw),
+              prism(slab2d(along(m, f, fw), along(f, h, fw), GLASS_MM * MM), z0 + fw, z1 - fw),
+            ];
+          }),
+          closed,
+          "glass",
+        );
+        node(
+          "door",
+          o.id,
+          i,
+          leaves.flatMap(([h, f]) => {
+            const m = mid(h, f);
+            const a = along(h, f, fw);
+            const b = along(f, h, fw);
+            return [
+              prism(slab2d(h, a, depth), z0, z1),
+              prism(slab2d(b, f, depth), z0, z1),
+              prism(slab2d(a, b, depth), z0, z0 + fw),
+              prism(slab2d(a, b, depth), z1 - fw, z1),
+              prism(slab2d(along(m, h, fw), along(m, f, fw), depth), z0 + fw, z1 - fw),
+            ];
+          }),
+          closed,
+          "frame",
+        );
+        ledger.push({
+          kind: "door",
+          id: o.id,
+          field: "glazed_mm",
+          value: { frame: [GLAZED_FRAME_MM, LEAF_MM], glass: GLASS_MM, panels: 2 },
+          provenance: "default",
+          rule: "door-glazed-frame-default",
+        });
+        return;
+      }
       node(
         "door",
         o.id,
         i,
         leaves.map(([h, f]) => prism(slab2d(h, f, LEAF_MM * MM), z0, e + head)),
-        { ...extras, door_kind: o.doorKind ?? "hinged", pose: "closed" },
+        closed,
       );
     } else if (o.kind === "window") {
       const z0 = e + o.sill;
@@ -991,8 +1113,8 @@ function levelNodes(
       asset,
       ...(f.room ? { room: f.room } : {}),
       ...(parts && f.mirror ? { mirror: true } : {}),
-      // Hung on the wall, not standing (`isHung`): a fact of the piece as built, so a reader (the
-      // replay's contact shadows, card RM8.8) needs neither the T0 tables nor the ledger, whose
+      // Hung on the wall, not standing (`isHung`): a fact of the piece as built, written with it
+      // (the GLB's `extras.archlang`), so a reader needs neither the T0 tables nor the ledger, whose
       // per-piece rows name no storey. Absent on a standing piece.
       ...(parts && family && isHung(family) ? { hung: true } : {}),
     });
@@ -1206,23 +1328,6 @@ export function buildMesh(scene: Scene3D, opts: MeshOptions = {}): Mesh3D {
       },
       provenance: "default",
       rule: "ground-plane-viewer-only",
-    },
-    // Card RM8.8: the soft contact shadows the viewer draws are in no node and not in the GLB, so,
-    // as the ground plane, they are said here, in every Mesh3D: each band's width rule and alphas.
-    {
-      kind: "shadow",
-      field: "contact",
-      value: {
-        drawn: "viewer only",
-        wall_band_mm: shadowRule(CONTACT_SHADOW.wall, "thickness"),
-        furniture_band_mm: shadowRule(CONTACT_SHADOW.furniture, "smaller footprint side"),
-        fence_band_mm: shadowRule(CONTACT_SHADOW.fence, "post"),
-        stair_thickness_mm: CONTACT_SHADOW.stairThicknessMm,
-        alpha: { ...CONTACT_SHADOW.alpha },
-        alpha_dark: { ...CONTACT_SHADOW.alphaDark },
-      },
-      provenance: "default",
-      rule: "contact-shadows-viewer-only",
     },
   ];
   const defaulted = new Set<string>();

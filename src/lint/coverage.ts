@@ -52,6 +52,9 @@ export type LintSkipReason =
   | "no-uses"
   /** The plan declares no `site`, so no window has a compass facing. */
   | "no-site"
+  /** The plan's `site` writes neither a `street` nor a `hemisphere` (only a `boundary` or a
+   *  `ground`, RM-D144), so it names no equator side. */
+  | "no-orientation"
   /** A vertical run on a plan with one storey: there is no other storey to match it on. */
   | "single-storey"
   /** A window on a curved wall edge of the room is attributed to no room (PS0.12). */
@@ -140,7 +143,12 @@ export type LintSkipReason =
   /** The empty floor of a walled face did not chain into closed regions
    *  (`src/analyze/unassigned-pieces.ts`), so `W_FLOOR_UNASSIGNED` judged that face by the share
    *  the rooms cover alone, not by whether a person could stand in a piece of it (ARC3). */
-  | "enclosure-pieces";
+  | "enclosure-pieces"
+  /** Reading the `dims auto` chains' dimension lines and ticks against the symbols, section marks
+   *  and `outdoor` labels would pass their own count (`readChainLines`, `src/lint/rules/annotations.ts`,
+   *  card SR7.74g): no chain line on the storey is reported, and every other `W_ANNOTATION_OVERLAP`
+   *  report stands. */
+  | "chain-line-budget";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -166,6 +174,7 @@ export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
 export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "no-uses": "no classified use",
   "no-site": "the plan declares no site",
+  "no-orientation": "the site names no street or hemisphere",
   "single-storey": "the plan has one storey",
   "arc-window-unattributed": "a window on a curved wall is attributed to no room",
   "non-rectangular-room": "the rule measures rectangles only",
@@ -196,6 +205,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "net-area-budget": "the storey's net-area work was spent on the rooms before it, so its drawn area was read",
   "enclosure-pieces":
     "the empty floor of a walled region could not be split into pieces, so only the share the rooms cover was judged",
+  "chain-line-budget":
+    "the dimension chains' lines are too much work to read against the symbols, section marks and ground labels, so no chain line is reported; the other collision checks still run",
 };
 
 /**

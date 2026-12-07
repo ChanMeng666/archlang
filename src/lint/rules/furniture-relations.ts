@@ -11,9 +11,10 @@ import { actOnQuarterTurn, inverse } from "../../algebra/d4.js";
 import { pointInRoomBox, rectInRoomBox, rectOf } from "../../analyze.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { canonicalFixture } from "../../elements/fixtures-glyphs.js";
+import { drawnSeatLanes } from "../../elements/furniture.js";
 import { sofaLRunDepth } from "../../elements/glyphs-living.js";
 import type { WallSegment } from "../../geometry.js";
-import { mergedLength, overlap1d } from "../../geometry/rect.js";
+import { type BBox, mergedLength, overlap1d } from "../../geometry/rect.js";
 import {
   type ClearWorld,
   clearWorldOf,
@@ -115,6 +116,17 @@ const TABLES: ReadonlySet<string> = new Set([
   "picnic_table",
 ]);
 
+/** The room a piece lies in: the first whose floor holds its footprint (`rectInRoomBox`, the room's
+ *  own shape, with the wall-band slack), or none. */
+function roomHolding(rooms: LintContext["rooms"], roomRects: LintContext["roomRects"], f: RFurniture): string | null {
+  const fr = rectOf(f);
+  for (const r of rooms) {
+    const box = roomRects.get(r.id);
+    if (box !== undefined && rectInRoomBox(fr, box)) return r.id;
+  }
+  return null;
+}
+
 /** The larger of the two axis gaps between two rectangles (0 when they overlap on both). */
 function gapMm(a: RFurniture, b: RFurniture): number {
   const dx = Math.max(b.at.x - (a.at.x + a.size.w), a.at.x - (b.at.x + b.size.w), 0);
@@ -142,17 +154,9 @@ export const seatFacingAway: LintRule = {
     if (reach === null) return [];
     const tables = furniture.filter((f) => TABLES.has(canonicalFixture(f.category) ?? ""));
     if (tables.length === 0) return [];
-    // The room a piece lies in: the first whose floor holds its footprint (`rectInRoomBox`, the
-    // room's own shape, with the wall-band slack), or none. A seat is at a table only in the same
-    // room, so a table behind a partition is never the one a chair is sat at.
-    const roomOf = (f: RFurniture): string | null => {
-      const fr = rectOf(f);
-      for (const r of rooms) {
-        const box = roomRects.get(r.id);
-        if (box !== undefined && rectInRoomBox(fr, box)) return r.id;
-      }
-      return null;
-    };
+    // A seat is at a table only in the same room, so a table behind a partition is never the one
+    // a chair is sat at.
+    const roomOf = (f: RFurniture): string | null => roomHolding(rooms, roomRects, f);
     const out: Diagnostic[] = [];
     for (const s of furniture) {
       if (s._facing !== undefined || !SEATS.has(canonicalFixture(s.category) ?? "")) continue;
@@ -189,6 +193,116 @@ export const seatFacingAway: LintRule = {
         ...at(s),
         message: `${/^[aeiou]/i.test(pieceName(s)) ? "An" : "A"} ${pieceName(s)}${inRoomPhrase(s, ctx)} faces away from the ${pieceName(nearest)} beside it.`,
         hints: [hint],
+      });
+    }
+    return out;
+  },
+};
+
+/** The separate seats `W_SEAT_DRAWN_TWICE` judges, by family (aliases included: `barstool` is a
+ *  `stool`): the chairs {@link SEATS} and a stool. */
+const SEPARATE_SEATS: ReadonlySet<string> = new Set([...SEATS, "stool"]);
+
+/** A piece that draws the same place without its own seats, named in `W_SEAT_DRAWN_TWICE`'s hint. */
+const SEATLESS: Readonly<Record<string, string>> = {
+  dining_table: "table",
+  meeting_table: "table",
+  workstation: "desk",
+  bar_counter: "counter",
+};
+
+/** Do two boxes share floor (a positive overlap on both axes, past float noise)? */
+const boxesOverlap = (a: BBox, b: BBox): boolean =>
+  overlap1d(a.x, a.x + a.w, b.x, b.x + b.w) > FLOAT_EPS_MM && overlap1d(a.y, a.y + a.h, b.y, b.y + b.h) > FLOAT_EPS_MM;
+
+/**
+ * `W_SEAT_DRAWN_TWICE` (showcase card SR7.8): a chair, office chair, outdoor chair or stool stands
+ * on a seat that another piece's symbol already draws as part of itself, or within
+ * `seatTableReachMm` behind it, where a second seat pulled up to the same place stands
+ * (`seatTableReachMm: null` turns the rule off, as it does `W_SEAT_FACING_AWAY`). Which pieces
+ * draw seats, and where, is read off the seat layout each family's drawer places its seats by
+ * (`familySeats`, through `drawnSeatLanes`; the lint never runs a drawer): a `dining_table`'s and
+ * a `meeting_table`'s chairs, a `workstation`'s desk chairs, a `reception_desk`'s staff chair and a
+ * `bar_counter`'s stools. Seat and piece must lie in the same room (or both in none). A seat at a
+ * side the symbol draws none on (a desk pod's end, a bar's back) is never reported. Flagged
+ * `readsFurniture`: a quoted `W_ROOM_MISSING_DEFINING` hint that pastes a `dining_table` beside
+ * chairs already standing would raise it (`test/fixtures/hint-paste-gained-codes.json`).
+ *
+ * The fix deletes the seat's statement, offered only when that statement places this one piece
+ * (not a loop, not a `place`d component) and nothing can name the seat: its id is not authored
+ * (an authored id is a name `facing`, a `keep` or a hint may use) and no piece faces it. It is
+ * `maybe-incorrect`: drawing the place with a piece that draws no seat (a `table`) and keeping
+ * the chairs is as good an answer.
+ */
+export const seatDrawnTwice: LintRule = {
+  name: "seat-drawn-twice",
+  family: "furniture",
+  layer: "validity",
+  stage: "fixtures",
+  codes: ["W_SEAT_DRAWN_TWICE"],
+  readsFurniture: true,
+  check(ctx: LintContext): Diagnostic[] {
+    const { furniture, rules, rooms, roomRects, at } = ctx;
+    const reach = rules.seatTableReachMm;
+    if (reach === null) return [];
+    const seats = furniture.filter((f) => SEPARATE_SEATS.has(canonicalFixture(f.category) ?? ""));
+    if (seats.length === 0) return [];
+    const roomOf = (f: RFurniture): string | null => roomHolding(rooms, roomRects, f);
+    // Only a piece within reach of some seat is drawn to read its seats; its room is read once.
+    const hosts: { piece: RFurniture; lanes: BBox[]; room: string | null }[] = [];
+    for (const f of furniture) {
+      if (SEPARATE_SEATS.has(canonicalFixture(f.category) ?? "")) continue;
+      if (!seats.some((s) => gapMm(s, f) <= reach)) continue;
+      const lanes = drawnSeatLanes(f, reach);
+      if (lanes.length > 0) hosts.push({ piece: f, lanes, room: roomOf(f) });
+    }
+    if (hosts.length === 0) return [];
+    // How many pieces each statement places (a loop's or a component's statement places several).
+    const spanKey = (f: RFurniture): string => `${f._file ?? ""}:${f.span?.start}:${f.span?.end}`;
+    const placed = new Map<string, number>();
+    for (const f of furniture) placed.set(spanKey(f), (placed.get(spanKey(f)) ?? 0) + 1);
+    // The ids some piece faces: a seat named by one is not deleted by a fix.
+    const faced = new Set(furniture.flatMap((f) => (f._facing === undefined ? [] : [f._facing])));
+    const out: Diagnostic[] = [];
+    for (const s of seats) {
+      const rect = rectOf(s);
+      const home = roomOf(s);
+      const host = hosts.find((h) => h.room === home && h.lanes.some((l) => boxesOverlap(l, rect)))?.piece;
+      if (host === undefined) continue;
+      const family = canonicalFixture(host.category) ?? host.category;
+      const where = at(s);
+      const sole =
+        where.span !== undefined &&
+        s._instance === undefined &&
+        placed.get(spanKey(s)) === 1 &&
+        s._idAuthored !== true &&
+        !faced.has(s.id);
+      const plain = SEATLESS[family];
+      out.push({
+        severity: "warning",
+        code: "W_SEAT_DRAWN_TWICE",
+        ...where,
+        message: `${/^[aeiou]/i.test(pieceName(s)) ? "An" : "A"} ${pieceName(s)}${inRoomPhrase(s, ctx)} stands on a seat the ${pieceName(host)} already draws: its symbol draws its own seats, so the plan shows two.`,
+        hints: [
+          `Delete "${s.id}": a \`${family}\` draws its seats inside its own footprint, which is the whole zone, seats included.`,
+          ...(plain
+            ? [
+                `Or keep the separate seats and write the ${pieceName(host)} as a \`${plain}\`, which draws no seat of its own.`,
+              ]
+            : []),
+        ],
+        ...(sole
+          ? {
+              fixes: [
+                {
+                  title: `delete the ${s.category}: the ${host.category} draws this seat`,
+                  applicability: "maybe-incorrect" as const,
+                  fixId: "seat-drawn-twice",
+                  edits: [{ span: where.span!, newText: "" }],
+                },
+              ],
+            }
+          : {}),
       });
     }
     return out;

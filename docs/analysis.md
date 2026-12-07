@@ -105,8 +105,9 @@ matter — run it yourself for the full object):
 | `totals.outdoor_area_m2` | total ground area in m² — **present only when the storey declares an `outdoor` surface**. Deliberately a **sibling** of `floor_area_m2` rather than part of it: floor area is floor area, and a terrace is not it. A consumer that wants plot coverage adds the two, having decided that is what it means |
 | `accTitle` / `accDescr` | the plan's declared [accessible metadata](language-reference.md#accessible-metadata-acctitle-accdescr) — **present only when the source declares them** |
 | `axes` | the plan's declared [positioning axes](language-reference.md#positioning-axes-定位轴线) — **present only when the source declares an `axes` block** |
-| `site` | the direction **names** the plan's [`site` block](language-reference.md#site-and-orientation) licenses — `street`, `back`, `equator_side`, `sunrise_side`, `sunset_side` and the `hemisphere` they were read in, every one of them a compass letter on the same `north` as `windows[].facing`. **Present only when the source declares `site`.** The three `_side` names are a *drafting heuristic for an aspect, not a measured daylight outcome* — there is no sun model, latitude or date in ArchLang; see the note in the [language reference](language-reference.md#site-and-orientation) |
+| `site` | the direction **names** the plan's [`site` block](language-reference.md#site-and-orientation) licenses — `street`, `back`, `equator_side`, `sunrise_side`, `sunset_side` and the `hemisphere` they were read in, every one of them a compass letter on the same `north` as `windows[].facing`. **Present only when the source declares `site` with a `street`**; a `site` without one names no direction here. The three `_side` names are a *drafting heuristic for an aspect, not a measured daylight outcome* — there is no sun model, latitude or date in ArchLang; see the note in the [language reference](language-reference.md#site-and-orientation) |
 | `site.lot_area_m2` / `site.lot_bbox` | the LOT, when the block declares a [`boundary`](language-reference.md#the-lot-line--boundary-v1-31) — **absent otherwise, and absent from every `site` written before v1.31**. The area is the exact **shoelace** of the ring; `lot_bbox` is reported beside it for framing, and nothing is derived from it (a splayed lot's box is not its lot) |
+| `lot` | the same two keys, `lot_area_m2` and `lot_bbox`, for a `site` that writes a `boundary` and no `street`, which has no `site` key to carry them. **Present only then**; with a `street` they stay on `site` |
 | `scale` | the **effective** drawing scale. Annotation only on its own; with a `sheet` it is operative, and it is the scale auto-fit chose when the plan declared none |
 | `sheet` | the sheet the drawing is issued on — **present only when the plan declares [`paper`](language-reference.md#paper-and-scale-the-sheet)**. See [The sheet](#the-sheet) |
 
@@ -154,7 +155,7 @@ The circulation facts are **measured on a grid**, exactly as they are for rectan
 are therefore resolution-bounded rather than exact: each room is rasterised over its
 bounding box and every cell whose **centre** falls outside the ring is dropped before the
 flood-fill, so an L's notch is never counted as floor and the reachable-area number lands
-within a cell of the true area (see [Grid resolution](#grid-resolution-why-cellsizemm-is-worth-reading)).
+within a cell of the true area (see [Grid resolution](#grid-resolution--why-cellsizemm-is-worth-reading)).
 The doorway seed is the free cell nearest the connector, since "step inward perpendicular
 to the edge" has no direction on a ring.
 
@@ -225,8 +226,8 @@ on a real sheet at a real scale, and `describe()` reports which:
 | `paper` / `orientation` | the declared sheet (`A4`…`A0`, `landscape` or `portrait`) |
 | `scale_denominator` | the **operative** denominator — the `200` of `1:200`. Every annotation size is a fixed sheet-millimetre value times this |
 | `scale_auto` | `true` when the plan declared no `scale` and the sheet auto-fitted one (the finest of 1:50 / 1:100 / 1:200 / 1:500 that fits) |
-| `fits` | does the building's `bbox_outer` fit the sheet at this scale, after the margins, the `dims auto` bands, the bottom chrome band **and the margin-table row `schedule rooms` / `legend` add below it**? `false` is the [`W_SCALE_OVERFLOW`](error-codes.md#w_scale_overflow) condition — the drawing is still produced, and the page grows past the sheet rather than clip it |
-| `drawing_fits` | the same question about **everything the plan draws** — the building plus the `outdoor` ground, `fence`, `site … boundary` and `roof` eaves that `bbox_outer` does not contain. **Present only when it is `false`**, so an existing summary is unchanged; absent means the whole drawing fits. `false` with `fits: true` is the [`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow) condition |
+| `fits` | does the building's `bbox_outer` fit the sheet at this scale, after the margins the page keeps around it — each grown where the `dims auto` chains or the axis bubbles stand further out, the bottom one to hold the chrome band **and the margin-table row `schedule rooms` / `legend` add below it**? `false` is the [`W_SCALE_OVERFLOW`](error-codes.md#w_scale_overflow) condition — the drawing is still produced, and the page grows past the sheet where the drawing needs the room, rather than clip it |
+| `drawing_fits` | the same question about **everything the plan draws** — the building plus whatever is drawn beyond its outer faces, which `bbox_outer` does not contain: ground, a fence, a lot line, eaves, a fixture outside the shell, hand-written dimensions, and the axis bubbles those can push out. **Present only when it is `false`**, so an existing summary is unchanged; absent means the whole drawing fits. `false` with `fits: true` is the [`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow) condition |
 
 `fits` is a question about the **sheet**, not only about the building: a plan whose walls
 fit comfortably can still answer `false` because the schedule and legend it asked for take
@@ -239,9 +240,18 @@ What `fits` measures is still only the **building**, and that is deliberate — 
 auto-fit picks a denominator against, so widening it would re-scale every site plan. A plan
 draws more than its building, though, and none of that could ever make `fits` say no: a
 4 × 3 m cottage with a 40 m yard answered `true` and was issued on a page 57% taller than
-its A4. `drawing_fits` is that residual, measured by the same rule on the wider extent.
-Neither is a claim that the page **grew**: both are measured against the area the sheet
-reserves, and a marginal overrun eats the reserved margin and comes out exactly paper-sized.
+its A4. `drawing_fits` is that residual: the same rule on the extent of everything drawn,
+hand-written `dim` lines and numbers included, except that the `dims auto` band is reserved
+only where the drawing does not already hold it (the chains stand off the building, so on
+ground drawn past a facade the band lies inside the drawing).
+Neither is a claim that the page **grew**: both are decided without laying the page out,
+against the margins the layout will keep, so where that model is exact a `false` comes with a
+page grown by the overrun, and where it is not (the `dims auto` band reserved along a curved
+facade, or on a top or right one with no opening, that no chain runs along; the deepest
+storey's margin tables reserved on every storey) the overrun it reports is larger than the
+growth, or is reported on a page that came out paper-sized. It can also miss growth: a
+positioning axis set out beyond the drawing can still grow the page with no warning, as it
+could before.
 The page that was actually emitted is `scene.sheet.page`.
 
 The whole `sheet` key is **absent** for a plan with no `paper`, so an existing summary is
@@ -1102,8 +1112,8 @@ the key is absent. Lengths are whole millimetres, rounded as the messages round 
 |-----|------|---------------------|
 | `wcs[]` | `W_WC_SIDE_CLEARANCE` | `need_mm`; per side, `centreline_mm` to what stands there and `by` (a piece, wall or swing; `null`: clear to the figure); `sides: null` with `unmeasured` (`wide`, `curved-wall`) when the rule does not measure the pan |
 | `tall_units[]` | `W_FURNITURE_OVER_WINDOW` | per window the unit stands in front of: `covered_mm` along the span, `across_mm` into the band |
-| `low_units[]` | `W_FURNITURE_OVER_WINDOW` | the pieces standing against a `sill 0` window, with the same rows as `tall_units[]`; the key is absent when there are none |
-| `hobs[]` | `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP` | per window band it reaches: `covered_mm`, `across_mm`, `off_face_mm` (its side nearest the host, past the wall's face) and `under` (the rule's reading); `tall_unit_gap`, the nearest tall unit inside a side's landing |
+| `low_units[]` | `W_FURNITURE_OVER_WINDOW` | the pieces standing against a `sill 0` window, with the same rows as `tall_units[]` (a cooking surface is not one; a long `island` is, measured on its whole outline, while `hobs[]` lists it with that window marked `under` when its hob plate stands in front of it); the key is absent when there are none |
+| `hobs[]` | `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP` | each cooking surface, and each long `island` (its drawn hob plate): per window band the hob reaches, `covered_mm`, `across_mm`, `off_face_mm` (the piece's side nearest the host, past the wall's face) and `under` (the rule's reading); `tall_unit_gap`, the nearest tall unit inside a side's landing |
 | `doorways[]` | `W_DOORWAY_BLOCKED`, `W_PATH_TOO_NARROW` | `width_mm`, `clear_width_mm` (the access graph's), `approach` (`need_mm`, `blocked_by` with the depth left from the wall's face); a cased opening wider than a doorway adds `stretch` (the longest clear stretch, against 1200 mm); `approach: null` with `unmeasured` (`garage`, `host`) when it is not read |
 | `stairs[]` | `W_STAIR_NO_LANDING`, `W_STAIR_TOO_STEEP` | `run_mm`, `min_run_mm` (on a `dir up` flight of a plan that authors heights; on a block stair whose flights cannot hold the goings whole, their run once lengthened to hold them), and per landing this storey owes, `end` (`foot`, `head`, or `turn` for a landing between a block stair's flights, its shorter leg, on the stop the climb starts from), `need_mm`, `clear_mm` and `by` (a wall, a void, `no-floor`, `own-piece`, or `landing-end` where a landing between the flights simply stops); `null` past the stair rules' work budget |
 
@@ -1190,6 +1200,44 @@ prints the block instead.
 ```bash
 archlang describe plan.arch --facts quantities --waste 10 --json --select quantities
 archlang takeoff plan.arch --format csv > takeoff.csv
+```
+
+## Stairs — the treads and risers each stair draws
+
+`describe(src, { facts: ["stairs"] })` — `archlang describe plan.arch --facts stairs --json` —
+adds `stairs`: per storey (the top-level list is the lowest storey's, and each `levels[]` entry
+carries its own), every stair in source order with the treads and risers its drawing climbs on.
+These are the counts the plan already draws: one tread per 280 mm of a flight's run, rounded, at
+least two, whatever the storey height. The 3D preview builds its steps on the same counts, and
+`W_STAIR_RISER_TOO_HIGH` judges the same riser, so a figure here is never a second count. Opt-in
+like `quantities`; without `--facts` the key is absent and every other byte of the summary is
+unchanged. A storey with no stair reports `[]`.
+
+| Key | Holds |
+|-----|-------|
+| `id`, `dir` | the stair's id and its `dir` on this storey |
+| `treads` | every flight's treads, summed |
+| `risers` | every riser the stair draws: each flight's, plus those drawn across its winder landings |
+| `riser_mm` | the storey height over `risers`, to 0.001 mm, equal on every flight; only on a `dir up` stair of a plan that authors heights (a `dir down` stop is the flight from the storey below, reported on the storey it climbs from) |
+| `flights[]` | per flight, in climbing order: `treads`, and `risers`, one per tread plus one at its head onto the landing or the floor above |
+| `landings[]` | per landing between flights, in climbing order (none on a straight stair): `risers` drawn across it (n − 1 for `winders n`, 0 on a level landing; the riser up onto it is the head riser of the flight before), `winders`, and `walking_line_going_mm` |
+
+`walking_line_going_mm` is a winder's going on the walking line: the quarter arc of radius
+`width / 2` round the landing's inner corner, divided by its winders, to 0.001 mm. The winder lines fan
+from that corner at equal angles, so every winder takes an equal share of the arc. It is the same
+arc `W_STAIR_TOO_STEEP` credits a winder landing with. On `examples/turning-stair.arch` the stair
+draws 6 + 5 treads, 7 + 6 risers and 13 risers of 211.538 mm up its 2750 mm storey. A 1000 mm
+wide stair with a `winders 4` landing gives `walking_line_going_mm: 196.35`.
+
+`W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey and never counts
+the treads drawn, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm
+storey passes it and draws 10 treads and 11 risers of about 245 mm. The tread counts cannot be
+set by the author; they follow from the drawing. The smallest going at a winder's inner stringer,
+and the 2h + a rule, which needs a code's figures, stay with downstream checks such as
+`stair_check.py` (§ Tools built on `describe`).
+
+```bash
+archlang describe house.arch --facts stairs --json --select stairs
 ```
 
 ## Impact — change one number, see what follows
@@ -1286,7 +1334,7 @@ What it cannot tell you:
 | Wet rooms | `W_ROOM_NOT_ENCLOSED`, `W_ROOM_NO_FIXTURE` |
 | Garage | `W_GARAGE_TOO_NARROW` |
 | Stairs | `W_STAIR_TOO_STEEP`, `W_STAIR_RISER_TOO_HIGH`, `W_STAIR_NO_LANDING`, `W_STAIR_NO_VOID`, `W_SWING_OVER_STAIR` |
-| Furniture / fixtures | `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`, `W_FIXTURE_WRONG_ROOM`, `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_WC_SIDE_CLEARANCE`, `W_ACCESSIBLE_WC_SIDE_WALL`, `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, `W_HOB_NO_LANDING`, `W_FOOTPRINT_TRANSPOSED`, `W_BED_UNDERSIZED`, `W_FURNITURE_ON_STAIR`, `W_FURNITURE_ON_VOID`, `W_SEAT_FACING_WALL` |
+| Furniture / fixtures | `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`, `W_FIXTURE_WRONG_ROOM`, `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_WC_SIDE_CLEARANCE`, `W_ACCESSIBLE_WC_SIDE_WALL`, `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, `W_HOB_NO_LANDING`, `W_FOOTPRINT_TRANSPOSED`, `W_BED_UNDERSIZED`, `W_FURNITURE_ON_STAIR`, `W_FURNITURE_ON_VOID`, `W_SEAT_FACING_WALL`, `W_SEAT_DRAWN_TWICE` |
 | Circulation quality | `W_ROOM_NO_CLEAR_PATH`, `W_PATH_TOO_NARROW`, `W_CIRCUITOUS_PATH` |
 | Circulation and privacy | `W_ROOM_VIA_PRIVATE`, `W_WET_ROOM_DOOR`, `W_ENTRANCE_INTO_PRIVATE`, `W_CORRIDOR_DRAWN_INSIDE` |
 | Enclosure | `W_BOUNDARY_NO_WALL`, `W_FLOOR_UNASSIGNED`, `W_ROOM_OUTSIDE_SHELL` |
@@ -1354,7 +1402,8 @@ be fixed within reach (Approved Document M4(2) Diagram 2.5 and M4(3) Diagrams 3.
 mm; the ADA 2010 Standards 604.2's 16–18 in lies inside it). Only a straight wall counts; a basin
 beside the pan holds no rail. Measured as the side-clearance rule measures, hint only.
 
-Three more read a cooking surface (`stove`, `hob`, `cooktop`). `W_HOB_UNDER_WINDOW` fires when one
+Three more read a cooking surface (`stove`, `hob`, `cooktop`, and the hob plate a long `island`
+draws, measured where it is drawn). `W_HOB_UNDER_WINDOW` fires when one
 stands against a window's wall across part of its span (the band the tall-unit rule reads): a
 curtain over the flames, and the reach across the burners to open it. `W_HOB_FRIDGE_GAP` fires when
 a fridge or other tall unit stands inside `hobLandingMm` (305 mm) of the hob's side, the worktop a
@@ -1434,6 +1483,7 @@ label, as in every lint message. The reasons:
 |---|---|---|
 | `no-uses` | room, reachability, privacy, daylight, contents and orientation checks | a room with no `uses` whose label classifies to no use |
 | `no-site` | orientation | the plan declares no `site` and has a bedroom, living or dining room with a window, so no window has a compass facing |
+| `no-orientation` | orientation | the plan's `site` writes neither a `street` nor a `hemisphere` (only a `boundary` or a `ground`), so it names no equator side, and the plan has a bedroom, living or dining room with a window |
 | `single-storey` | storey matching | a `stair`, `elevator` or `escalator` on a plan with one storey |
 | `arc-window-unattributed` | daylight | a room bounded by a curved wall edge whose window the shape attributes to no room (neither face probe finds a floor, and no bay opens into a room through the chord) |
 | `non-rectangular-room` | room and furniture checks | a polygon room: the garage-width and garage-depth checks decline a `uses garage` one (the depth check a circle one too), the fixture-orientation check (`W_FIXTURE_BACK_TO_ROOM`) any one, and under a residential-advisory profile `W_ROOM_TOO_NARROW` a polygon or circle room it would ask a width |
@@ -1581,10 +1631,11 @@ ramp anchor.
 | R18 shape regularity | geometry | per bedroom, bath or kitchen, floor area ÷ the area of its minimum enclosing rectangle (a circle is skipped) | 0.75 → 0.9 | Alexander 191 [V]; ResPlan rectangularity p10 [prior] |
 | R20 wet stacking | zoning | on two or more storeys with a bath or WC, the share of those rooms whose floor overlaps, in plan, by more than 1 mm across, one on the nearest storey above or below that has one (read from the shapes, exactly, never the boxes; touching is never stacked; an overlap of 1 mm or less at a polygon's inside corner can read either way; a utility room is not read; one storey is not judged) | 0 → 1 | Scottish Government, *Conversion of traditional buildings: guidance*, 3.12.4 [V] |
 | R38 entrance room | circulation | the room the main entrance opens into, one door in: 0 when it is a living, dining or kitchen room with no entry, hall or circulation use, else 1 (which doors are read: see below; a room written `uses living entry` is an entrance room; a plan with no living, dining or kitchen room, and a studio whose one habitable room on any storey is the room entered, are not judged; homes only) | — | Alexander, *A Pattern Language*, 130 [V] |
+| R39 bedroom hierarchy | geometry | per home of two bedrooms or more (the rooms reached from one another without going outside), 1 when its largest bedroom, by net floor area, is larger than each other one, 0 when another has the same net area as printed, to 0.01 m², or is a rectangle drawn alike (the same width and depth, either way round); no ratio and no bedroom size is used; bedrooms kept the same size by `keep equal width` and `keep equal depth` that hold are not judged; a plan whose bedrooms stand on more than one storey, or where a bedroom's home has no living, dining or kitchen room or has two kitchens, is not judged, but for a sleeping floor (see below); a home with a room that is a bedroom and a day room at once, as large as its largest bedroom, is not judged; homes only | 0 → 1 | Technical housing standards – nationally described space standard, 10(e) [V]: one double bedroom at least 2.75 m wide, every other double at least 2.55 m; that the plan draws one larger is ArchLang's own reading |
 
 A criterion that cannot judge (no entrance, nothing to compare, an upper storey, a building that
-reads as non-residential for R6, R11, R12 and R38, a plan of one storey for R20, a front door
-that cannot be named for R38) says so with
+reads as non-residential for R6, R11, R12, R38 and R39, a plan of one storey for R20, a front door
+that cannot be named for R38, bedrooms on more than one storey for R39) says so with
 `assessable: false` and a `reason`, and is left out of the total, never counted as a pass;
 `coverage.weight` says how much of the profile was judged. A criterion below 1 carries an
 `A_*` advice code. Rooms are named by label in `message`; ids appear only in
@@ -1618,6 +1669,34 @@ it "also serves as an entry". The uses decide: a room labelled "Entry / Living" 
 door, which is part of that room; and outdoor ground in front of the door, such as a porch deck or
 a courtyard, which is not a room.
 
+R39 (`A_BEDROOMS_EQUAL_SIZE`) is advice about a home's bedrooms, not a defect: two bedrooms of
+one size are legal, and `lint` never reports them. Its source is the nationally described space
+standard, 10(e): one double bedroom must be at least 2.75 m wide and every other double at least
+2.55 m. That the standard so recognises a principal bedroom, and that the plan should draw one
+bedroom larger than the rest, is ArchLang's own reading: the standard sets least widths only, and a home
+whose doubles are all 2.75 m wide meets it. So R39 judges only whether the largest bedroom is
+larger than the others. The standard gives no ratio, and its least areas (10(c) and (d): 7.5 m²
+for a single bedroom, 11.5 m² for a double) need the bedspaces, which a plan does not say; so no
+size is used, a main bedroom 1 m² larger passes, and the advice never names an area to make any
+bedroom. "The same size" is the same net area as `describe()` prints it, to 0.01 m² (two areas
+that print alike are equal), or two rectangles drawn alike, of the same width and depth either way
+round, whose net areas differ only by the walls round them (a corner room has a second outside
+wall). A home is read from the storey as the rooms reached from one another without going outside,
+so the houses of a terrace are judged apart. The plan is not judged (`home-unclear`) when a
+bedroom's home has no living, dining or kitchen room (a bedroom wing entered from the garden or by
+its own stair, a bedroom with no door) or has two kitchens (two flats off a common corridor drawn
+inside the building). The one exception is a sleeping floor, read as the bedrooms of the house
+below when all of these hold: the storey has no living, dining or kitchen room at all; its bedrooms
+are one home; a stair or lift stops in a room of that home (`describe().verticals[].room` on that
+storey, so the stair arrives inside it); the plan has a living, dining or kitchen room on another
+storey; and those other storeys have at most one kitchen. A home that has a room which is a bedroom
+and a day room at once (`uses bedroom living`, a suite with its sitting room), as large as its largest
+bedroom or larger, is not judged either (`mixed-bedroom`): that room may be the main bedroom. Bedrooms that are meant to match (a house share,
+two main bedrooms) say so with `keep equal width` and `keep equal depth` naming them, by one
+statement or a chain; only keeps that hold are read, so a broken keep of any grade does not
+silence the advice. That home is then not judged (`kept-equal`). A plan whose bedrooms stand on
+more than one storey is not judged (`no-dwelling`) until dwellings are declared.
+
 **The validity cap.** While default-profile `lint` reports a warning from a *validity* rule,
 the total is capped at 0.5 (`capped: true`, the value before the cap in `uncapped`), so a plan
 with a defect never scores above 0.5. Every lint rule declares its layer: the annotation rules
@@ -1632,18 +1711,18 @@ A hall → bath → bedroom → living chain, abridged to its first criterion:
   "profile": "generic",
   "ok": true,
   "score": 0.5,
-  "uncapped": 0.7431,
+  "uncapped": 0.7483,
   "capped": true,
   "validity": { "pass": false, "warnings": 6,
                 "codes": ["W_ROOM_NO_FIXTURE", "W_CIRCUITOUS_PATH", "W_ROOM_VIA_PRIVATE"],
                 "drafting": { "warnings": 0, "codes": [] } },
   "advisory": [],
   "coverage": { "rooms": 5, "classified": 5, "unclassified": [],
-                "weight": { "assessable": 11, "total": 13 },
+                "weight": { "assessable": 12, "total": 14 },
                 "skipped": [{ "criterion": "R6", "reason": "too-few-items" },
                             { "criterion": "R20", "reason": "too-few-items" }] },
   "subscores": { "circulation": 0.5556, "zoning": 0.5, "light": 1,
-                 "geometry": 0.9167, "furnishing": null, "facade": null },
+                 "geometry": 0.9375, "furnishing": null, "facade": null },
   "criteria": [
     { "id": "R3", "name": "intimacy-gradient", "subscore": "zoning", "kind": "taste",
       "weight": 1, "assessable": true, "measured": { "num": 1, "den": 2 }, "score": 0.5,
@@ -1707,6 +1786,21 @@ a downstream stair-builder check that validates walking line, tapered inner stri
 dimensions, and smallest inner going. This check stays downstream because it requires a stated minimum
 inner going (a building code figure) and validates gradual taper over several steps, while ArchLang's
 core fans winders only inside the corner square.
+
+What a section tool can read from the plan itself, rather than from comments in the source. On a
+plan with `level` blocks, the top-level `describe --json` keys hold the lowest storey only: read each
+storey from `levels[]` (each entry has its own `heights` and `verticals`), and `compile -f json`
+writes one Plan JSON file per storey (`plan.L1.json`, `plan.L2.json`, …).
+
+| In the source | Where it is reported |
+|---|---|
+| `section A (x,y)->(x,y) look east` | `describe --json` `sections[]`: `id`, `from`, `to`, `look`, and `toward` (the page direction) |
+| `height`, and `level … height … slab … clear` | `describe --json` `heights` (per storey in `levels[]`): `storey_height`, `elevation` (the sum of the storeys between it and the datum storey, negative below it), `slab`, `clear_height` (or `clear_height_omitted` with the reason), and the height of each wall |
+| `datum level <n>` and `site { … ground <mm> }` | `describe --json` `heights`: the storey `datum` names reports `elevation` `0` (without a `datum`, the lowest storey does), and every storey reports the same `ground`, the outdoor ground level relative to that floor (up is positive). Both open the `heights` block and draw nothing |
+| `sill` and `head` on doors and windows | the openings in `describe --json`, once any height clause is written |
+| `wall` statements | `compile -f json` (Plan JSON) `walls[]`: `id`, `category`, `points`, `thickness`, `closed`, and `height` once any height clause is written |
+| `walls from rooms` | Plan JSON keeps the statement (`walls_from_rooms`), not the walls it derives; `describe --json` `derived_walls[]` names each derived wall, for example `exterior`, or `a\|b` between two rooms (a later run adds `#2`, a split run `~2`) |
+| `stair` and `landing … winders <n>` | `describe --json` `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them; with `--facts stairs`, `stairs[]` adds the treads and risers each flight draws, a winder's going on the walking line, and the riser (§ Stairs) |
 
 **Note on winder stairs:** Carpenters commonly follow a rule of thumb of one winder per three risers
 when designing winding stairs. This is a practical guideline, not a code default in ArchLang.

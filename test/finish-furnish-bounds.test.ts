@@ -240,7 +240,7 @@ suite("furnish law — never worse under the default and universal profiles", ()
     }, 120000);
 });
 
-suite("furnish law — a relational room has no fixed `at` to anchor in", () => {
+suite("furnish law — a relational room is furnished as an absolute one is (SR4b.1)", () => {
   const REL = `plan "Rel" {
   units mm
   wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }
@@ -251,20 +251,71 @@ suite("furnish law — a relational room has no fixed `at` to anchor in", () => 
   opening id=o on p at 2000 width 1000
 }
 `;
+  // The same room written with the coordinates `right-of hall align top gap 0` resolves to.
+  const ABS = REL.replace("right-of hall align top gap 0 size", "at (5000,0) size");
+  expect(ABS).not.toBe(REL);
+  // The way `skills/archlang/SKILL.md` teaches a plan: rooms first, placed relationally, walls
+  // derived from them, openings hosted by the rooms they join.
+  const GRAPH = `plan "Room graph" {
+  units mm
+  grid 100
+  room id=living at (0,0) size 4000x4000 uses living
+  room id=hall right-of living size 1500x4000 uses hall
+  room id=bedroom right-of hall size 3000x4000 uses bedroom
+  walls from rooms exterior 200 partition 100 { open between living and hall }
+  door on hall.bottom at center width 900 swing into hall
+  door between hall and bedroom at 800 from start width 800 swing into bedroom
+  window on living.left width 1500
+  window on bedroom.right width 1200
+}
+`;
 
-  it("a room that needs an anchored piece is reported before any compile check", () => {
+  it("a relational room that needs an anchored piece gets the pieces its absolute twin gets", () => {
     expect(errorsOf(REL)).toEqual([]);
-    let calls = 0;
-    const r = furnishStage(REL, {}, (s) => {
-      calls++;
-      return { errors: false, codes: codes(s, undefined) };
-    });
-    expect(r.source).toBe(REL);
-    expect(r.checks).toBe(0);
-    expect(calls).toBe(1); // the measure of the source itself
-    expect(refused(r)).toEqual([expect.objectContaining({ stage: "furnish", room: "side" })]);
-    expect(refused(r)[0]!.reason).toContain("a relational room has no fixed `at` to anchor in");
-    expect(refused(r)[0]!.codes).toBeUndefined();
+    expect(errorsOf(ABS)).toEqual([]);
+    const rel = finish(REL, { only: "furnish" });
+    const abs = finish(ABS, { only: "furnish" });
+    expect(refused(rel)).toEqual([]);
+    const texts = rel.changes.map((c) => c.text);
+    expect(texts.some((t) => t.startsWith("furniture bed in side anchor "))).toBe(true);
+    expect(texts).toEqual(abs.changes.map((c) => c.text));
+    expect(gainedBy(REL, rel.source, undefined)).toEqual([]);
+  });
+
+  it("the skill's room-graph plan: every room in the table is furnished, and `--strict` stays clean", () => {
+    expect(errorsOf(GRAPH)).toEqual([]);
+    expect(lint(GRAPH, { world })).toEqual([]);
+    const r = finish(GRAPH, { world });
+    expect(refused(r)).toEqual([]);
+    expect(r.changes.filter((c) => c.statement === "furniture").map((c) => c.room)).toEqual(
+      expect.arrayContaining(["living", "bedroom"]),
+    );
+    expect(errorsOf(r.source)).toEqual([]);
+    expect(lint(r.source, { world })).toEqual([]);
+  });
+
+  it("a relational WC under `walls from rooms` (no wall with an `id=` to name) gets its pieces in the anchored form", () => {
+    // Every piece of `wc` goes against a wall; a derived wall has no id for `against wall` to
+    // name, so the one form left is `in <room> anchor`. Until SR4b.1 a relational room was
+    // never offered that form and this room was left empty.
+    const WC = `plan "Derived" {
+  units mm
+  room id=hall at (0,0) size 4000x3000 uses hall
+  room id=w right-of hall size 2000x3000 label "WC" uses wc
+  walls from rooms exterior 200 partition 100
+  door on hall.bottom at center width 900 swing into hall
+  door between hall and w at 1500 from start width 800 swing into w
+}
+`;
+    expect(WC).not.toContain("wall id=");
+    expect(errorsOf(WC)).toEqual([]);
+    const r = finish(WC, { only: "furnish" });
+    expect(refused(r)).toEqual([]);
+    const mine = r.changes.filter((c) => c.room === "w").map((c) => c.text);
+    expect(mine.map((t) => t.split(" ")[1])).toEqual(["wc", "basin"]);
+    for (const t of mine) expect(t).toMatch(/^furniture \w+ in w anchor /);
+    expect(lint(WC, { world }).map((d) => d.code)).toContain("W_ROOM_NO_FIXTURE");
+    expect(lint(r.source, { world })).toEqual([]);
   });
 
   it("a relational room whose pieces all go `against wall` is furnished", () => {
@@ -276,12 +327,12 @@ suite("furnish law — a relational room has no fixed `at` to anchor in", () => 
     expect(gainedBy(src, r.source, undefined)).toEqual([]);
   });
 
-  it("the shipped relational golden: `bed` is named with the true reason", () => {
+  it("the shipped relational golden: `bed`, placed `below living`, is furnished in the anchored form", () => {
     const src = readFileSync("eval/goldens/relational-studio.arch", "utf8");
     const r = finish(src, { only: "furnish" });
-    const note = r.unresolved.find((u) => u.room === "bed")!;
-    expect(note.reason).toContain("relational");
-    expect(note.reason).not.toContain("E_PLACE_REF");
+    expect(r.unresolved.find((u) => u.room === "bed")).toBeUndefined();
+    expect(r.changes.some((c) => c.room === "bed" && c.text.startsWith("furniture bed in bed anchor "))).toBe(true);
+    expect(gainedBy(src, r.source, undefined)).toEqual([]);
   });
 });
 
@@ -374,6 +425,223 @@ suite("furnish — smaller placement rules", () => {
     expect(r.source).toBe(src);
     expect(r.unresolved[0]!.reason).toContain("no wall");
     expect(r.unresolved[0]!.reason).not.toContain("clears its walls");
+  });
+
+  it("an unnamed wall is given as a reason only for a kitchen's run (card SR4b.4)", () => {
+    // The room's own wall has no `id=`; the hall's wall carries the doors.
+    const plan = (use: string, w: number, h: number): string => `plan "Unnamed" {
+  units mm
+  wall exterior thickness 200 { (0,0) (${w},0) (${w},${h}) (0,${h}) close }
+  room id=r at (0,0) size ${w}x${h} label "R" uses ${use}
+  wall id=hw exterior thickness 200 { (0,0) (-1200,0) (-1200,-2400) (${w + 1200},-2400) (${w + 1200},0) (${w},0) }
+  door id=d on hw at ${1200 + w / 2} width 800 swing in
+  room id=h at (-1200,-2400) size ${w + 2400}x2400 label "Hall"
+  door id=e on hw at ${3600 + (w + 2400) / 2} width 900 swing out
+}
+`;
+    const reasonOf = (src: string): string => {
+      expect(errorsOf(src)).toEqual([]);
+      const r = finish(src, { only: "furnish" });
+      expect(r.source).toBe(src);
+      return r.unresolved.find((u) => u.room === "r")!.reason;
+    };
+    // A wet room takes its pieces in the anchored form on an unnamed wall (a 1.2 x 2.4 m WC is
+    // furnished so), so naming the wall would not help a WC too small for its pan.
+    expect(finish(plan("wc", 1200, 2400), { only: "furnish" }).changes.filter((c) => c.room === "r")).toHaveLength(2);
+    expect(reasonOf(plan("wc", 900, 1000))).toBe(
+      'no position for the required `wc` in "r" clears its walls, its doors and the pieces before it — the room was left empty',
+    );
+    // A kitchen's run is written `against wall … offset` alone: unnamed, a 3.0 x 2.6 m kitchen
+    // stays empty, and the note says why.
+    expect(reasonOf(plan("kitchen", 3000, 2600))).toBe(
+      'no position for the required `kitchen_sink` in "r" clears its walls, its doors and the pieces before it, and no wall behind it has an `id=` of its own for `against wall` to name: the kitchen run stands its pieces side by side, which only `against wall … offset` can write — the room was left empty',
+    );
+    // ...and the reason is the true one: the same kitchen with its wall named takes its run.
+    const named = finish(plan("kitchen", 3000, 2600).replace("wall exterior", "wall id=w exterior"), {
+      only: "furnish",
+    });
+    expect(named.changes.filter((c) => c.room === "r").map((c) => c.text.split(" ")[1])).toContain("stove");
+  });
+});
+
+/**
+ * Card SR4b.10: under `walls from rooms` a derived wall has no name to write, so the kitchen note's
+ * remedy is the same wall typed by its rooms, quoted for the first edge (in the stage's order) that
+ * holds none of the room's doors or openings, else the first edge, never one opened by `open
+ * between` or a courtyard's ring. The quoted wall, filled in and written on its own, must compile
+ * with no new diagnostic and give the kitchen its run against it.
+ */
+suite("finish — a kitchen under `walls from rooms` is told a remedy it can write (SR4b.10)", () => {
+  const LEAD =
+    'no position for the required `kitchen_sink` in "k" clears its walls, its doors and the pieces before it, and no wall behind it has a name for `against wall` to write: the kitchen run stands its pieces side by side, which only `against wall … offset` can write; `walls from rooms` names none of the walls it derives';
+  const EMPTY = " — the room was left empty";
+  /** A 3.0 × 2.6 m kitchen above a hall, every wall derived; the kitchen's door is on the partition. */
+  const kitchenOverHall = (walls: string, extra = ""): string => `plan "Derived" {
+  units mm
+  room id=k at (0,0) size 3000x2600 label "Kitchen" uses kitchen
+  room id=h at (0,2600) size 3000x1500 label "Hall"
+${extra}  ${walls}
+  door id=d between k and h at 1500 from start width 800 hinge left swing into k
+  door id=e on h.bottom at 1500 from start width 900 hinge left swing in
+}
+`;
+  const noteOf = (src: string): string => {
+    expect(errorsOf(src)).toEqual([]);
+    const r = finish(src, { only: "furnish" });
+    expect(r.changes.filter((c) => c.room === "k")).toEqual([]);
+    return r.unresolved.find((u) => u.room === "k")!.reason;
+  };
+  /** The first wall the note quotes, with `<name>` and `<rooms>` filled in, written before `walls from rooms`. */
+  const pasteFirst = (src: string, rooms: string): string => {
+    const quoted = /`(wall id=<name> [^`]*)`/.exec(noteOf(src))![1]!;
+    const line = quoted.replace("<name>", "kw").replace("<rooms>", rooms);
+    return src.replace("  walls from rooms", `  ${line}\n  walls from rooms`);
+  };
+  const runAgainst = (src: string, id: string): string[] =>
+    finish(src, { only: "furnish" })
+      .changes.filter((c) => c.room === "k" && c.text.includes(`against wall ${id} `))
+      .map((c) => c.text.split(" ")[1]!);
+  const writes = (src: string, rooms: string, id = "kw"): void => {
+    const pasted = pasteFirst(src, rooms);
+    expect(errorsOf(pasted)).toEqual([]);
+    expect(codes(pasted)).toEqual(codes(src));
+    expect(runAgainst(pasted, id)).toContain("stove");
+  };
+
+  it("skips the partition holding the kitchen's door and quotes the outline, which takes the run", () => {
+    const src = kitchenOverHall("walls from rooms exterior 200 partition 100");
+    expect(noteOf(src)).toBe(
+      `${LEAD}, so write the one behind the room's top edge yourself, as \`wall id=<name> exterior thickness 200 around [<rooms>]\` listing every room the outline goes round, which takes over the span \`walls from rooms\` derived there${EMPTY}`,
+    );
+    writes(src, "k h");
+  });
+
+  it("quotes the wall as it was derived: its thickness and its status", () => {
+    const src = kitchenOverHall("walls from rooms exterior 200 partition 115.5 status existing");
+    expect(noteOf(src)).toContain("as `wall id=<name> exterior thickness 200 status existing around [<rooms>]`");
+    writes(src, "k h");
+  });
+
+  it("quotes a derived partition with no door first, by its two rooms", () => {
+    // The outline's two edges carry windows, so the stage tries the partition to the living room first.
+    const src = `plan "Derived" {
+  units mm
+  room id=k at (0,0) size 3000x2600 label "Kitchen" uses kitchen
+  room id=l at (3000,0) size 3000x2600 label "Living"
+  room id=h at (0,2600) size 6000x1500 label "Hall"
+  walls from rooms exterior 200 partition 100
+  window id=w1 on k.top width 1200
+  window id=w2 on k.left width 1200
+  door id=d between k and h at 1500 from start width 800 hinge left swing into k
+  door id=f between l and h at 1500 from start width 800 hinge left swing into l
+  door id=e on h.bottom at 1500 from start width 900 hinge left swing in
+}
+`;
+    expect(noteOf(src)).toBe(
+      `${LEAD}, so write the one behind the room's right edge yourself, as \`wall id=<name> partition thickness 100 between k and l\`, which takes over the span \`walls from rooms\` derived there${EMPTY}`,
+    );
+    writes(src, "");
+  });
+
+  it("beside a hand-written wall, also names an `id=` on it, and either remedy takes the run", () => {
+    const src = kitchenOverHall(
+      "walls from rooms exterior 200 partition 100",
+      "  wall exterior thickness 200 { (0,0) (3000,0) }\n",
+    );
+    expect(noteOf(src)).toBe(
+      `${LEAD}, so write the one behind the room's right edge yourself, as \`wall id=<name> exterior thickness 200 around [<rooms>]\` listing every room the outline goes round, which takes over the span \`walls from rooms\` derived there, or give a wall written by hand an \`id=\`${EMPTY}`,
+    );
+    writes(src, "k h");
+    expect(runAgainst(src.replace("  wall exterior", "  wall id=hw exterior"), "hw")).toContain("stove");
+  });
+
+  /** A 3 × 3 grid of rooms, the kitchen in the middle, opened to all four neighbours. */
+  const openKitchen = (open: string[], extra = ""): string => `plan "OpenK" {
+  units mm
+  room id=a at (0,0) size 3000x3000 label "A"
+  room id=n at (3000,0) size 3000x3000 label "N"
+  room id=b at (6000,0) size 3000x3000 label "B"
+  room id=w at (0,3000) size 3000x3000 label "W"
+  room id=k at (3000,3000) size 3000x3000 label "Kitchen" uses kitchen
+  room id=e at (6000,3000) size 3000x3000 label "E"
+  room id=c at (0,6000) size 3000x3000 label "C"
+  room id=s at (3000,6000) size 3000x3000 label "S"
+  room id=d at (6000,6000) size 3000x3000 label "D"
+${extra}  walls from rooms exterior 200 partition 100 {
+${open.map((o) => `    open between k and ${o}\n`).join("")}  }
+  door id=d1 on n.top at 1500 from start width 900 hinge left swing in
+}
+`;
+  const OPENED =
+    ", and each one behind the room is opened by an `open between` (an authored wall there is refused, `E_WALL_BETWEEN_OPEN`)";
+
+  it("quotes no wall when every derived wall behind the kitchen is opened, since a wall written there is refused", () => {
+    for (const src of [
+      openKitchen(["n", "s", "w", "e"]),
+      openKitchen(["n width 1000", "s width 1000", "w width 1000", "e width 1000"]),
+    ]) {
+      const note = noteOf(src);
+      expect(note).toBe(`${LEAD}${OPENED}${EMPTY}`);
+      expect(note).not.toContain("wall id=");
+    }
+    // What the note does not offer: a wall written on an opened edge does not compile.
+    const written = openKitchen(
+      ["n", "s", "w", "e"],
+      "  wall id=kw partition thickness 100 { (3000,3000) (6000,3000) }\n",
+    );
+    expect(errorsOf(written).map((e) => e.split(":")[0])).toContain("E_WALL_BETWEEN_OPEN");
+  });
+
+  it("with no derived wall left to quote, names an `id=` on the hand-written wall behind it", () => {
+    const src = openKitchen(["s", "w", "e"], "  wall partition thickness 100 { (3000,3000) (6000,3000) }\n");
+    expect(noteOf(src)).toBe(`${LEAD}${OPENED}: give a wall written by hand an \`id=\`${EMPTY}`);
+    // Named, the wall is no longer the reason the kitchen stays empty.
+    const named = finish(src.replace("  wall partition", "  wall id=hw partition"), { only: "furnish" });
+    expect(named.unresolved.find((u) => u.room === "k")!.reason).not.toContain("name for `against wall`");
+  });
+
+  it("when every edge holds a door, still quotes the first wall, and writing it takes the run", () => {
+    const src = `plan "Doors4" {
+  units mm
+  room id=k at (0,0) size 4500x3000 label "Kitchen" uses kitchen
+  room id=h at (0,3000) size 4500x1500 label "Hall"
+  walls from rooms exterior 200 partition 100
+  door id=d between k and h at 600 from start width 800 hinge left swing into k
+  door id=e on h.bottom at 1500 from start width 900 hinge left swing in
+  door id=t on k.top at 600 from start width 800 hinge left swing in
+  door id=l on k.left at 600 from start width 800 hinge left swing in
+  door id=r on k.right at 600 from start width 800 hinge left swing in
+}
+`;
+    expect(noteOf(src)).toBe(
+      `${LEAD}, so write the one behind the room's top edge yourself, as \`wall id=<name> exterior thickness 200 around [<rooms>]\` listing every room the outline goes round, which takes over the span \`walls from rooms\` derived there${EMPTY}`,
+    );
+    writes(src, "k h");
+  });
+
+  it("names a courtyard's ring as a wall no typed wall replaces", () => {
+    // The kitchen's three partitions are opened; its fourth side is the courtyard's ring.
+    const src = `plan "Court" {
+  units mm
+  room id=a at (0,0) size 9000x3000 label "A"
+  room id=l at (0,3000) size 3000x3000 label "L"
+  room id=k at (3000,3000) size 3000x1500 label "Kitchen" uses kitchen
+  room id=r at (6000,3000) size 3000x3000 label "R"
+  room id=b at (0,6000) size 9000x3000 label "B"
+  outdoor id=court patio at (3000,4500) size 3000x1500 label "Court"
+  walls from rooms exterior 200 partition 100 {
+    open between k and a
+    open between k and l
+    open between k and r
+  }
+  door id=e on a.top at 1500 from start width 900 hinge left swing in
+}
+`;
+    const note = noteOf(src);
+    expect(note).toBe(
+      `${LEAD}, and each one behind the room is a courtyard's ring or is opened by an \`open between\` (an authored wall there is refused, \`E_WALL_BETWEEN_OPEN\`)${EMPTY}`,
+    );
+    expect(note).not.toContain("wall id=");
   });
 });
 

@@ -13,13 +13,16 @@
  *
  * Candidates run along each walled edge of the room, back to the wall (so the catalogued depth
  * runs away from it, and the rotation is the one that faces the room):
- *   - a rectangular room uses the `in <room> anchor <a> flush` form, and its footprint is
- *     reproduced with `placeInRoom`'s own arithmetic (`elements/furniture.ts`): the anchored
- *     edge(s) on the inner wall face, the rotation derived from the one anchored edge the
+ *   - a rectangular room with no polygon outline, absolute or relational alike (every room is
+ *     placed before any piece reads it), uses the `in <room> anchor <a> flush` form, and its
+ *     footprint is reproduced with `placeInRoom`'s own arithmetic (`elements/furniture.ts`): the
+ *     anchored edge(s) on the inner wall face, the rotation derived from the one anchored edge the
  *     footprint's aspect allows;
- *   - a `polygon` room, whose `anchor` reaches only its outermost runs, and a relational room get
+ *   - any room with a polygon outline (`poly`: a `polygon` room, whose `anchor` reaches only its
+ *     outermost runs, and a circle or arc-edged room, which carries its ring there too) gets
  *     `at (x,y) … rotate … in <room>` with the coordinates on the plan grid, taken from the
- *     ring's axis-aligned edges and the wall face behind each.
+ *     ring's axis-aligned edges and the wall face behind each. So does a room the layout could
+ *     not place, read on the rectangle its `at` and `size` give.
  * Pure, bounded by the room's edge count times the plan's doors, walls and furniture.
  */
 
@@ -204,7 +207,9 @@ export function pasteFixture(
     return { failure: walled ? "no-room" : "no-wall" };
   }
 
-  // A ring the room's own: a polygon's vertices, or a relational room's resolved rectangle.
+  // A ring of the room's own: its `poly` (a polygon's vertices, a circle's or an arc-edged room's
+  // ring), or the `at`/`size` rectangle of a room the layout could not place (a placed rectangle
+  // with no `poly`, relational or not, took the anchored form above).
   const ring = roomRing(room);
   // `at` is snapped by the resolver; try the face rounded to the nearest module and then
   // rounded into the room, and let the checks pick.

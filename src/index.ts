@@ -114,7 +114,9 @@ export {
   REL_ALIGN_CENTERS,
   REL_DIRS,
   REL_DIR_AXIS,
+  REPEATED_SETTING_SLOTS,
   SCHEDULE_SUBJECTS,
+  SITE_FIELDS,
   STRIP_DIRS,
   TITLE_FIELD_KEY,
   USE_KINDS,
@@ -277,6 +279,9 @@ export type {
   RoomQuantity,
   WallQuantity,
   WindowQuantity,
+  StairStepFact,
+  StairStepFlight,
+  StairStepLanding,
 } from "./describe.js";
 // Structured JSON I/O: the machine-native RPLAN/DStruct2Design plan shape.
 // `planFromJson` builds a PlanNode from JSON (catalogued E_JSON_* on bad shape),
@@ -600,6 +605,9 @@ export type {
 // a Scene: `toDxf(scene)` / `toPdf(scene)`; build one with `toScene(ir)` or read
 // `compile().scene`.
 export { toScene } from "./scene-build.js";
+// A dimension tick's half-length as a fraction of `scene.sizes.refDim`: an editor drawing over the
+// plan gives its own dimensions the drawing's ticks (ADR 0031, amendment 2026-12-04).
+export { DIM_TICK } from "./scene.js";
 // The north arrow's historical spot (card AL1): where every backend draws the arrow when
 // `scene.chrome.north` is absent, read from `scene.bounds`, `scene.sizes.margin`, `scene.sizes.refDim`.
 // `NorthArrowBox` is that field's type when present; `NorthSpot` the rule that placed it.
@@ -630,7 +638,7 @@ export {
   toCompass,
   windowFacingPage,
 } from "./site.js";
-export type { CompassLetter, SiteFacts, SymbolicFacing } from "./site.js";
+export type { CompassLetter, SiteFacts, SiteLotFacts, SymbolicFacing } from "./site.js";
 export type {
   CadPart,
   CadTurn,

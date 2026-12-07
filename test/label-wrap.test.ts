@@ -35,11 +35,13 @@ import { rectInsidePolygon } from "../src/geometry/polygon.js";
 import type { BBox } from "../src/geometry/rect.js";
 import { compile } from "../src/index.js";
 import type { ResolvedPlan } from "../src/ir.js";
-import { CLEARANCE, type LabelGroup } from "../src/label-placement.js";
+import type { CompileWork } from "../src/compile-work.js";
+import { type ChainLines, CLEARANCE, type LabelGroup } from "../src/label-placement.js";
 import { extractArchBlocks } from "../src/markdown.js";
 import type { RenderSizes, Scene, SceneNode, ScenePrim } from "../src/scene.js";
 import { textExtent, textLines } from "../src/text-layout.js";
 import { toDxf } from "../src/export/dxf.js";
+import { dxfEntities } from "./helpers/dxf.js";
 import { NULL_WORLD, type World } from "../src/world.js";
 import { floorAt, runs } from "./setup/fast-check.js";
 
@@ -66,8 +68,16 @@ vi.mock("../src/label-placement.js", async (importOriginal) => {
       if (!state.off) real.wrapLabels(nodes, groups, ir, sizes);
       state.pending = { groups, ir, sizes, wrapped: nodes.slice() };
     },
-    relocateLabels: (nodes: SceneNode[], groups: readonly LabelGroup[], ir: ResolvedPlan, sizes: RenderSizes) => {
-      real.relocateLabels(nodes, groups, ir, sizes);
+    relocateLabels: (
+      nodes: SceneNode[],
+      groups: readonly LabelGroup[],
+      ir: ResolvedPlan,
+      sizes: RenderSizes,
+      work?: CompileWork,
+      chains?: ChainLines,
+    ) => {
+      // `work` and the chains are handed on, so the drawing is the one `compile()` makes.
+      real.relocateLabels(nodes, groups, ir, sizes, work, chains);
       state.calls.push({ ...state.pending!, final: nodes.slice() });
     },
   };
@@ -347,6 +357,14 @@ describe("room-name wrapping against the previous implementation", () => {
       // B3b: the remodel pins its kitchen/living name east of the demolished wall's dashes, where
       // one line would cross them; it wraps like two-bed-hall's.
       'examples/remodel.arch: "Kitchen / Living" → "Kitchen /" / "Living"',
+      // The showcase set (card SR2): four names wider on one line than their rooms, wrapped.
+      'examples/showcase/courtyard-home.arch: "Boot room" → "Boot" / "room"',
+      'examples/showcase/courtyard-home.arch: "Entry / gallery" → "Entry /" / "gallery"',
+      // Card SR2c: the ferry terminal's accessible WC, 3 m wide on each storey, wraps its name.
+      'examples/showcase/ferry-terminal.arch: "Accessible WC" → "Accessible" / "WC"',
+      'examples/showcase/ferry-terminal.arch: "Accessible WC" → "Accessible" / "WC"',
+      'examples/showcase/health-centre.arch: "Accessible WC / shower" → "Accessible" / "WC / shower"',
+      'examples/showcase/health-centre.arch: "Accessible WC" → "Accessible" / "WC"',
       // The label-crowding witness, crowded on purpose; each name is wider on one line than its room
       // is between its walls (asserted above), so each wrap is the rule doing its job:
       // a 3 m pod room's two words,
@@ -609,11 +627,12 @@ describe("the backends agree on a wrapped name", () => {
     const { scene, tspans } = drawn();
     expect(tspans).toHaveLength(2);
     const dxf = toDxf(scene!);
-    const texts = [
-      ...dxf.matchAll(
-        /\n0\nTEXT\n8\n[^\n]*\n(?:6\n[^\n]*\n)?10\n([^\n]+)\n20\n([^\n]+)\n40\n[^\n]+\n1\n([^\n]*)(?=\n)/g,
-      ),
-    ].map((m) => ({ value: m[3]!, x: Number(m[1]), y: -Number(m[2]) }));
+    const texts = [...dxfEntities(dxf, "BLOCKS"), ...dxfEntities(dxf)]
+      .filter((e) => e.type === "TEXT")
+      .map((e) => {
+        const g = (c: number): string => e.body.find(([k]) => k === c)![1];
+        return { value: g(1), x: Number(g(10)), y: -Number(g(20)) };
+      });
     for (const l of tspans) expect(texts).toContainEqual(l);
     expect(texts.some((t) => t.value === "Bedroom 3")).toBe(false);
   });

@@ -27,6 +27,7 @@ import { roomOverlapNamer } from "../naming.js";
 import { classifyLabelUses } from "../vocabulary.js";
 import type { RWall, RRoom, ResolvedElement, ResolvedPlan } from "./types.js";
 import { drawnView } from "./sheet.js";
+import { drawnLotLine } from "../lot-line.js";
 
 /** The value of largest magnitude beyond {@link MODEL_RANGE_MM}, or undefined when every
  *  value is within it (the first such value on a tie, so the message is deterministic). */
@@ -201,10 +202,11 @@ function penOutOfRange(lw: number, stroke: number, span: Span | undefined, from?
 
 /**
  * The heaviest pen a `lineWeight` draws on one resolved storey: the wall stroke of the same
- * {@link renderSizes} `toScene()` draws with, measured on the same drawing bounds.
+ * {@link renderSizes} `toScene()` draws with, measured on the same drawing bounds (the lot line
+ * only where that storey's page draws it, {@link drawnLotLine}).
  */
 function heaviestPen(ir: ResolvedPlan, lw: number, registry: Registry): number {
-  const b = drawingBounds(drawnView(ir).elements, ir.siteBoundary, registry);
+  const b = drawingBounds(drawnView(ir).elements, drawnLotLine(ir), registry);
   return renderSizes(ir.sheet, b.maxX - b.minX, b.maxY - b.minY, lw).wallStroke;
 }
 

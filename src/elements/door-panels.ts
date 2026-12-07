@@ -35,7 +35,7 @@
  * ## The drawing language — the same as a hinged door's
  *
  * - **A panel is a leaf**: a slab (a thin closed rectangle) filled with the page colour and
- *   stroked at the leaf pen, `thin × 1.3` — the pen `door.render` draws a hinged leaf with.
+ *   stroked at the leaf pen, `doorLeafPen` (`thin × 1.3`) — the pen `door.render` draws a hinged leaf with.
  * - **A visible guide is solid and fine**: a bypass door's floor tracks take the extra-thin
  *   pen a hinged door's swing does. A jamb tick is `thin`.
  * - **DASHED MEANS ABOVE THE CUT PLANE, OR HIDDEN** — the convention the rest of the drawing
@@ -57,7 +57,7 @@ import type { Theme } from "../theme.js";
 import type { RenderSizes } from "../scene.js";
 import type { RDoor } from "../ir.js";
 import { add, mul, normal, sub } from "../geometry.js";
-import { weightWidth } from "../scene.js";
+import { doorLeafPen, weightWidth } from "../scene.js";
 import { arrowHead, dashedPattern } from "./glyph-lib.js";
 import { GLAZING_GAP } from "./window.js";
 
@@ -137,7 +137,7 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx): SceneNode[] {
   const leaf = (pts: Point[]): SceneNode => ({
     layer: "doors",
     prim: { t: "polygon", pts },
-    paint: { fill: theme.opening, stroke: theme.doorLeaf, width: sizes.thin * 1.3 },
+    paint: { fill: theme.opening, stroke: theme.doorLeaf, width: doorLeafPen(sizes) },
   });
   // A visible edge that is not a leaf: a jamb tick.
   const rule = (a: Point, b: Point): SceneNode => ({
@@ -198,7 +198,7 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx): SceneNode[] {
       const glass = (c: Point): SceneNode => ({
         layer: "doors",
         prim: { t: "polygon", pts: orientedRect(c, d, pl / 2, pt / 2) },
-        paint: { fill: theme.opening, stroke: theme.windowPane, width: sizes.thin * 1.3 },
+        paint: { fill: theme.opening, stroke: theme.windowPane, width: doorLeafPen(sizes) },
       });
       const reach = Math.min(SLIDE_MARK_REACH * t, pl / 4);
       const way = mul(d, sd);
@@ -211,7 +211,7 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx): SceneNode[] {
         {
           layer: "doors",
           prim: { t: "polygon", pts: arrowHead(tip, way, head, Math.min(pt / 2, head)) },
-          paint: { fill: theme.doorLeaf, stroke: theme.doorLeaf, width: sizes.thin * 1.3 },
+          paint: { fill: theme.doorLeaf, stroke: theme.doorLeaf, width: doorLeafPen(sizes) },
         },
       ];
     }

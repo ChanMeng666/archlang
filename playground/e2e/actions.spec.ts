@@ -4,6 +4,7 @@ import { srcFromHash } from "../src/share.js";
 import {
   AUTOSAVE_KEY,
   chooseLink,
+  DEFAULT_PLAN,
   downloadFromShare,
   gotoEdit,
   openMakeOwn,
@@ -191,18 +192,36 @@ test.describe("header actions", () => {
   });
 
   test("Finish is its own undo step even straight after typing", async ({ page }) => {
-    // CodeMirror merges adjacent changes made within 500 ms into one undo step. Typing
-    // and then pressing Finish at once must still undo Finish ALONE, keeping the typing
-    // — which only `isolateHistory` on the replacement guarantees.
+    // CodeMirror's history merges a change into the step before it when it comes less than
+    // `newGroupDelay` (500 ms) after the previous change. Typing and then pressing Finish at once
+    // must still undo Finish ALONE, keeping the typing — which only `isolateHistory` on the
+    // replacement guarantees. The gap that counts is from the LAST key to Finish, measured below.
+    const NEW_GROUP_DELAY_MS = 500;
     await gotoEdit(page);
     await setEditorSource(page, SIMPLE_PLAN);
     const editor = page.locator(".cm-content");
     await editor.click();
     await page.keyboard.press("ControlOrMeta+End");
-    await page.keyboard.type("\n# typed");
-    // Pressed from the page in the same breath as the typing: a Playwright click waits
-    // for actionability and could land past the 500 ms window, making the test vacuous.
-    await page.evaluate(() => document.getElementById("finishSrc")?.click());
+    // A key every 30 ms, more than a frame apart: CodeMirror reads some keystrokes into its state
+    // on the next animation frame, and keys sent with no gap at all were applied out of order now
+    // and then ("# typde", "# tpedy"), before Finish was pressed.
+    await page.evaluate(() => {
+      const w = window as unknown as { __lastKeyAt?: number };
+      document.addEventListener("keydown", () => (w.__lastKeyAt = performance.now()), true);
+    });
+    await page.keyboard.type("\n# typed", { delay: 30 });
+    // Pressed from the page in the same breath as the typing: a Playwright click waits for
+    // actionability and could land past the window, making the test vacuous. The gap from the
+    // last key to the press is measured in the page, and a slow runner that let it reach the
+    // window fails here, loudly, rather than passing without testing the isolation.
+    const gap = await page.evaluate(() => {
+      const at = (window as unknown as { __lastKeyAt?: number }).__lastKeyAt ?? Number.NaN;
+      document.getElementById("finishSrc")?.click();
+      return performance.now() - at;
+    });
+    expect(gap, `last key to Finish, ms (CodeMirror's newGroupDelay is ${NEW_GROUP_DELAY_MS})`).toBeLessThan(
+      NEW_GROUP_DELAY_MS,
+    );
     await expect(editor).toContainText("dims auto all");
     await editor.click();
     await page.keyboard.press("ControlOrMeta+z");
@@ -224,18 +243,19 @@ test.describe("header actions", () => {
   });
 
   test("Finish that declines says so, opens Checks, and offers Reissue sheet", async ({ page }) => {
-    // The flagship on its old A2 sheet (it is issued on A1 since fix/examples-sound) is too
-    // small at 1:50: finish adds nothing and says why, and only a reissue may replace the
-    // paper (the `arch finish --reissue` rule). The villa's halls and stores it leaves empty are
-    // information, so the paper is the one note counted as unresolved here.
-    const villaOnA2 = readFileSync(new URL("../../examples/hillside-villa.arch", import.meta.url), "utf8");
-    expect(villaOnA2.split("  paper A1 landscape").length, "the villa's sheet line, once").toBe(2);
+    // The flagship two sizes down, on A3 (it is issued on A1 since fix/examples-sound; since card
+    // SR7.1e its old A2 holds it at 1:50), is too small at 1:50: finish adds nothing and says why,
+    // and only a reissue may replace the paper (the `arch finish --reissue` rule), with A2. The
+    // villa's halls and stores it leaves empty are information, so the paper is the one note
+    // counted as unresolved here.
+    const villa = readFileSync(new URL("../../examples/hillside-villa.arch", import.meta.url), "utf8");
+    expect(villa.split("  paper A1 landscape").length, "the villa's sheet line, once").toBe(2);
     await gotoEdit(page);
-    await setEditorSource(page, villaOnA2.replace("  paper A1 landscape", "  paper A2 landscape"));
+    await setEditorSource(page, villa.replace("  paper A1 landscape", "  paper A3 landscape"));
     // The editor draws only the lines in view: bring the sheet settings at the top into it.
     await page.locator(".cm-content").click();
     await page.keyboard.press("Control+Home");
-    await expect(page.locator(".cm-content")).toContainText("paper A2 landscape");
+    await expect(page.locator(".cm-content")).toContainText("paper A3 landscape");
     const status = await watchStatus(page);
 
     await openMore(page);
@@ -249,7 +269,7 @@ test.describe("header actions", () => {
 
     await panel.getByRole("button", { name: "Reissue sheet" }).click();
     await status.expectFlash(await undone(page, "Finished: 1 change"));
-    await expect(page.locator(".cm-content")).toContainText("paper A1 landscape");
+    await expect(page.locator(".cm-content")).toContainText("paper A2 landscape");
     await expect(panel).toContainText("replaced");
     await expect(panel.getByRole("button", { name: "Reissue sheet" })).toHaveCount(0);
   });
@@ -339,14 +359,11 @@ test.describe("header actions", () => {
     await context.route(/^https:\/\/(claude\.ai|chatgpt\.com)\//, (route) =>
       route.fulfill({ contentType: "text/plain", body: "stub" }),
     );
-    // Laneway House is the default; no hash in the URL yet.
+    // The default plan (`DEFAULT_PLAN`); no hash in the URL yet.
     await page.goto("/");
     await waitForPlan(page);
     expect(await page.evaluate(() => location.hash)).toBe("");
-    const defaultPlan = readFileSync(new URL("../../examples/laneway-house.arch", import.meta.url), "utf8").replace(
-      /\r\n?/g,
-      "\n",
-    );
+    const defaultPlan = DEFAULT_PLAN.source.replace(/\r\n?/g, "\n");
     await openMakeOwn(page);
     await chatLinkReady(page, "Open in Claude ↗");
     const [popup] = await Promise.all([

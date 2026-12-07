@@ -6,6 +6,7 @@ import { splitLabel } from "../src/plan-label.js";
 import {
   countCompiles,
   currentPlanCard,
+  DEFAULT_PLAN,
   expectPlanNamed,
   gallery,
   galleryTrigger,
@@ -59,7 +60,7 @@ test.describe("plan gallery", () => {
     await expect(page.locator("header .gal-trigger")).toHaveCount(1);
     // The trigger: a grid glyph, the plan's name, a caret; it says what it controls.
     const trigger = galleryTrigger(page);
-    await expect(trigger).toHaveText(/▦\s*Plan:\s*Laneway House\s*▾/);
+    await expect(trigger).toHaveText(new RegExp(`▦\\s*Plan:\\s*${splitLabel(DEFAULT_PLAN.label).name}\\s*▾`));
     await expect(trigger).toHaveAttribute("aria-controls", "galleryPanel");
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await expect(panel(page)).toBeHidden();
@@ -90,7 +91,7 @@ test.describe("plan gallery", () => {
       })),
     );
     await expect(currentPlanCard(page)).toHaveCount(1);
-    await expect(currentPlanCard(page)).toHaveAttribute("data-label", "Laneway House");
+    await expect(currentPlanCard(page)).toHaveAttribute("data-label", DEFAULT_PLAN.label);
     // The headings are the table's groups, in its order, then the samples' group: real headings,
     // so a screen reader can jump between groups (and still one H1 on the page).
     const groups = [...new Set(ROWS.map((r) => r.group))];
@@ -127,7 +128,6 @@ test.describe("plan gallery", () => {
       await expect(card).toHaveAccessibleName(r.label);
       expect(await card.evaluate((c) => c.textContent)).toBe(r.label);
     }
-    await expect(planCard(page, "Laneway House")).toHaveAccessibleName("Laneway House");
     const clinic = planCard(page, "Clinic (place ×6)");
     await expect(clinic).toHaveAccessibleName("Clinic (place ×6)");
     await expect(clinic.locator(".gal-name")).toHaveText("Clinic");
@@ -166,6 +166,37 @@ test.describe("plan gallery", () => {
     await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#z=[A-Za-z0-9_-]+$/);
   });
 
+  // Card SR8.2 (SR7.41): a plan that `import`s its parts from examples/showcase/lib/ compiles here,
+  // against the library the playground bundles (src/libs.ts), from a pick and from a shared link.
+  test("kit-of-parts, which imports its parts, opens and draws its rooms, from a pick and from its link", async ({
+    page,
+  }) => {
+    const label = ROWS.find((r) => r.name === "kit-of-parts")!.label;
+    const libRequests: string[] = [];
+    page.on("request", (r) => {
+      if (/\/assets\/bundled-libs-[\w-]+\.js$/.test(r.url())) libRequests.push(r.url());
+    });
+    await page.goto("/");
+    await waitForPlan(page);
+    // A visit that opens no such plan never loads the library.
+    expect(libRequests).toEqual([]);
+    await pickPlan(page, label);
+    await expectPlanNamed(page, label);
+    const drawn = page.locator(".pz-stage svg");
+    await expect(drawn.locator('[data-arch-kind="room"]').first()).toBeAttached();
+    expect(await drawn.locator('[data-arch-kind="room"]').count()).toBeGreaterThan(5);
+    // The parts placed from the library are drawn too.
+    expect(await drawn.locator('[data-arch-kind="furniture"]').count()).toBeGreaterThan(0);
+    await expect(page.locator("#status")).not.toHaveClass(/\berr\b/);
+    expect(libRequests.length).toBeGreaterThan(0);
+    // The same source in a `#z=` link: the bundled library again, no error.
+    const source = readFileSync(new URL("../../examples/showcase/kit-of-parts.arch", import.meta.url), "utf8");
+    await page.goto(`/${await shareHash(source.replace(/\r\n?/g, "\n"))}`);
+    await waitForPlan(page);
+    expect(await page.locator('.pz-stage svg [data-arch-kind="room"]').count()).toBeGreaterThan(5);
+    await expect(page.locator("#status")).not.toHaveClass(/\berr\b/);
+  });
+
   test("a modified click keeps the link's own meaning: a new tab, nothing changed here", async ({ page, context }) => {
     await page.goto("/");
     await waitForPlan(page);
@@ -179,7 +210,7 @@ test.describe("plan gallery", () => {
     expect(new URL(tab.url()).pathname).toBe("/examples/museum.html");
     await tab.close();
     await expect(page).toHaveURL((u) => u.pathname === "/");
-    await expectPlanNamed(page, "Laneway House");
+    await expectPlanNamed(page, DEFAULT_PLAN.label);
   });
 
   test("keyboard: opens on the current card, arrows and Home/End move, Enter opens, Escape returns focus", async ({
@@ -191,7 +222,7 @@ test.describe("plan gallery", () => {
     await galleryTrigger(page).focus();
     await page.keyboard.press("Enter");
     await expect(panel(page)).toBeVisible();
-    await expect(planCard(page, "Laneway House")).toBeFocused();
+    await expect(planCard(page, DEFAULT_PLAN.label)).toBeFocused();
     // One tab stop in the grid (a roving tabindex).
     const stops = await page
       .locator("#gallery .gal-card")
@@ -228,7 +259,7 @@ test.describe("plan gallery", () => {
     await page.goto("/");
     await waitForPlan(page);
     await openGallery(page);
-    await expect(planCard(page, "Laneway House")).toBeFocused();
+    await expect(planCard(page, DEFAULT_PLAN.label)).toBeFocused();
     await page.keyboard.type("house");
     const filter = page.locator("#galleryFilter");
     await expect(filter).toBeFocused();
@@ -387,7 +418,7 @@ test.describe("plan gallery", () => {
     expect(inner, "the sheet scrolls sideways").toBeLessThanOrEqual(0);
     expect(cols).toBe(2);
     // Touch-sized: every card, the filter and "All plans".
-    for (const loc of [planCard(page, "Laneway House"), page.locator("#galleryFilter")]) {
+    for (const loc of [planCard(page, DEFAULT_PLAN.label), page.locator("#galleryFilter")]) {
       expect((await loc.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
     await page.locator("#gallery a.gal-all").scrollIntoViewIfNeeded();
@@ -437,16 +468,14 @@ test.describe("plan gallery", () => {
 
   test("an edit that makes the plan no longer the example un-names it", async ({ page }) => {
     await gotoEdit(page);
-    await expectPlanNamed(page, "Laneway House");
-    const laneway = readFileSync(new URL("../../examples/laneway-house.arch", import.meta.url), "utf8").replace(
-      /\r\n?/g,
-      "\n",
-    );
-    await setEditorSource(page, `${laneway}\n# edited\n`);
+    await expectPlanNamed(page, DEFAULT_PLAN.label);
+    // The default (a showcase plan, whose source is a lazy chunk, card SR4c) is known word for word.
+    const plan = DEFAULT_PLAN.source.replace(/\r\n?/g, "\n");
+    await setEditorSource(page, `${plan}\n# edited\n`);
     await expectPlanNamed(page, { neutral: "Edited plan" });
     // Back to the example word for word (an undo would do the same): named again.
-    await setEditorSource(page, laneway);
-    await expectPlanNamed(page, "Laneway House");
+    await setEditorSource(page, plan);
+    await expectPlanNamed(page, DEFAULT_PLAN.label);
   });
 
   test("a plan switch compiles once, and an edit after it still compiles and redraws", async ({ page }) => {
@@ -483,8 +512,10 @@ test.describe("plan gallery in the served bytes", () => {
     expect(hrefs).toEqual(ROWS.map((r) => `/examples/${r.name}.html`));
     expect(html).toContain('<a class="gal-all" href="/examples/">');
     // The default is marked and named before hydration.
-    expect(html).toMatch(/<a class="gal-card" href="\/examples\/laneway-house\.html" [^>]*aria-current="true"/);
-    expect(html).toMatch(/id="planName">Laneway House</);
+    expect(html).toMatch(
+      new RegExp(`<a class="gal-card" href="/examples/${DEFAULT_PLAN.name}\\.html" [^>]*aria-current="true"`),
+    );
+    expect(html).toContain(`id="planName">${splitLabel(DEFAULT_PLAN.label).name}<`);
     // A tagged card's text reads as its label: hidden brackets around the tag, not "Clinicplace ×6".
     // Parsed as a document (DOMParser runs no script), as a crawler reads it.
     const clinic = await page.evaluate((h) => {
@@ -506,7 +537,7 @@ test.describe("plan gallery without JavaScript", () => {
 
   test("opens by itself, and its cards are links to the static example pages", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator("#planName")).toHaveText("Laneway House");
+    await expect(page.locator("#planName")).toHaveText(splitLabel(DEFAULT_PLAN.label).name);
     await galleryTrigger(page).click();
     await expect(gallery(page)).toHaveAttribute("open", "");
     await expect(panel(page)).toBeVisible();
@@ -514,7 +545,7 @@ test.describe("plan gallery without JavaScript", () => {
     expect(await links.count()).toBe(ROWS.length);
     const hrefs = await links.evaluateAll((as) => as.map((a) => a.getAttribute("href")));
     for (const h of hrefs) expect(h).toMatch(/^\/examples\/[\w-]+\.html$/);
-    await expect(currentPlanCard(page)).toHaveAttribute("href", "/examples/laneway-house.html");
+    await expect(currentPlanCard(page)).toHaveAttribute("href", `/examples/${DEFAULT_PLAN.name}.html`);
     await links.nth(1).click();
     await expect(page).toHaveURL((u) => u.pathname === hrefs[1]);
     await expect(page.locator("h1")).toHaveCount(1);

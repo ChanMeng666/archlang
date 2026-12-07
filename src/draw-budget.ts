@@ -34,6 +34,7 @@ import {
 import type { Registry } from "./registry.js";
 import { autoDimCount } from "./scene-build.js";
 import {
+  drawnLegend,
   legendEntries,
   MAX_NOTE_LINES,
   NOTE_LINE_CHARS,
@@ -44,7 +45,8 @@ import {
 import { openingCount, TAG_PRIMITIVES } from "./opening-schedule.js";
 import { siteBoundaryNodes } from "./site.js";
 import { netAreaWorkUnits } from "./analyze/net-area.js";
-import { floorMaterialsUsed, hatchesUsed } from "./hatches.js";
+import { floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
+import { PLAIN_SHEET_TEXT } from "./sheet-text.js";
 import { groundMaterialsUsed } from "./elements/outdoor.js";
 import { DEFAULT_THEME } from "./theme.js";
 import { renderSizes } from "./sheet.js";
@@ -128,20 +130,30 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
   if (ir.legend) {
     const outdoors = ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor");
     const furniture = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
-    // `toScene`'s inputs (B3b): the standing walls' materials, and the `demolished` row.
+    // `toScene`'s inputs (B3b): the hatched standing walls' materials, the `demolished` row and
+    // the `new` row (SR7.32).
     const standing = ir.walls.filter((w) => w.status !== "demolish");
-    const entries = legendEntries(
-      hatchesUsed(
-        standing,
-        groundMaterialsUsed(outdoors),
-        floorMaterialsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room")),
+    const hatched = hatchedWalls(standing);
+    // A plain `legend` lists no fixture and, with nothing to list, draws no table (SR7.34).
+    const all = ir.legendAll === true;
+    const entries = drawnLegend(
+      legendEntries(
+        hatchesUsed(
+          hatched,
+          groundMaterialsUsed(outdoors),
+          floorMaterialsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room")),
+        ),
+        furniture,
+        standing.length < ir.walls.length,
+        ir.elements,
+        PLAIN_SHEET_TEXT,
+        hatched.length < standing.length,
+        all,
       ),
-      furniture,
-      standing.length < ir.walls.length,
-      ir.elements,
+      all,
     );
-    n += 4;
-    for (const e of entries) n += e.kind === "fixture" || e.kind === "opening" ? 4 + DEFAULT_DRAW_COST : 5;
+    if (entries) n += 4;
+    for (const e of entries ?? []) n += e.kind === "fixture" || e.kind === "opening" ? 4 + DEFAULT_DRAW_COST : 5;
   }
   if (ir.openingSchedule) {
     // A tag per door/window (`TAG_PRIMITIVES`), and the table: 13 + 6 per row.

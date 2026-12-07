@@ -10,6 +10,7 @@ import type { UseKind } from "../ast.js";
 import { DEFAULT_TOL } from "../analyze.js";
 import { type Diagnostic, diag } from "../diagnostics.js";
 import { FIXTURE_WALL_TOL_MM } from "../fixture-orientation.js";
+import { HOB_LANDING_MM } from "../fixtures-catalog.js";
 import { fmt3, MODEL_RANGE_MM } from "../num-format.js";
 import { JUNCTION_NIB_DEFAULTS } from "../opening-junctions.js";
 
@@ -257,7 +258,9 @@ export interface LintRuleset {
   /**
    * How near (mm, on both axes) a table or desk must be for a chair to count as sitting at it,
    * and how far the chair's front ray may run before it enters one (`W_SEAT_FACING_AWAY`,
-   * plan-soundness PS2.11, ADR 0029 §6). Default 600. `null` turns the rule off.
+   * plan-soundness PS2.11, ADR 0029 §6); and how far behind a seat another piece's symbol draws
+   * a separate seat still counts as pulled up to it (`W_SEAT_DRAWN_TWICE`, SR7.8). Default 600.
+   * `null` turns both rules off.
    */
   seatTableReachMm: number | null;
   /**
@@ -397,7 +400,8 @@ export interface LintRuleset {
    * surface and 15" on the other side" (read in the NKBA guidelines PDF and its consumer
    * checklist [V]). A tall unit inside the lesser figure, 12 in (305 mm), fails it whichever side
    * it stands on. The figure is the cited one: a lint threshold is a length in mm, and no grid
-   * module enters it.
+   * module enters it. It is `HOB_LANDING_MM` (`src/fixtures-catalog.ts`), the landing the `island`
+   * symbol leaves between its hob and its end.
    *
    * `W_HOB_NO_LANDING` (product roadmap RM9.6, coverage class CV11) reads it too, as the least
    * worktop the hob's shorter side lands on; {@link hobLandingLongMm} is the other side's.
@@ -553,7 +557,7 @@ export const DEFAULT_RULESET: LintRuleset = {
   stairMinGoingMm: 220,
   stairMaxPitchRatio: null,
   stairDrawnMaxRiseMm: 220,
-  hobLandingMm: 305,
+  hobLandingMm: HOB_LANDING_MM,
   hobLandingLongMm: 381,
   maxHingedLeafMm: 1219,
   garageDepthMm: 5000,

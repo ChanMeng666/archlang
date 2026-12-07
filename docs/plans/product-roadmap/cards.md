@@ -245,13 +245,14 @@ CR11 的其余一半：语言规范独立版本 `lang-1.0`。RM3.2：SBOM（Cycl
 
 不许：改 tag 与 OIDC 发布流程的权限；在 `GOVERNANCE.md` 里写具体的人名而所有者没有同意。
 
-### RM4.3 · DXF 图层线宽（#682） — `todo` · 1 日 · opus · 依赖无（相关：backlog D.7）
+- RM4.3 · DXF 图层线宽（#682） → done (lab)
 
-`src/export/dxf.ts` 的每个 LAYER 写线宽（组码 370）。取值映射到 370 允许的枚举值（DXF 只接受一组固定的线宽值），由 SVG/PDF 已画的线宽同一张表派生，映射写成一个函数并有测试。所以 D.7（一种细线）日后怎么裁，DXF 都随这张表变；D.7 是相关项，不是依赖。颜色不变。`--layers ncs6` 不在本卡。
+- RM4.3d · DXF 写成完整的 AutoCAD 2000 文件（出自 RM4.3b/c 前的实测） → done (lab)
+- RM4.3b · DXF 填充图案的比例与定义线 → done (lab)
+- RM4.3c · CAD 读回检查：ezdxf、ODA、AutoCAD 内核 → done (lab)
 
-证明：DXF 字节的变化逐示例列出，SVG/PDF 零差，`describe()`/`lint()` 零差；一条测试断言每个图层都有 370 且值在允许的枚举里；QCAD 或 LibreCAD 打开，加 ezdxf 读回线宽（记录在 PR）；AutoCAD 的检查交给所有者。
-
-不许：改 SVG/PDF 的线宽；在 DXF 里另立一张线宽表（只能从 SVG/PDF 的表派生）；改图层名（NCS v6 的命名是另一件事）；写 `--layers iso13567`（§4 不做）。
+- RM4.3e · DXF 图案填充的密度上限（网页查看器） → done (lab)
+- RM4.3f · CAD 交付的小尾巴（出自 RM4.3b/c/d 的复核） → done (lab)
 
 - RM5.4 · `@modelcontextprotocol/ext-apps` 2.x 迁移（#603） → done (lab)
 
@@ -362,11 +363,21 @@ CR11 的其余一半：语言规范独立版本 `lang-1.0`。RM3.2：SBOM（Cycl
 1. 首次使用预算偏松：收紧。2. 索引页首次渲染。
 证明：前后路径大小贴进 PR。不许：抬 `compilerPathBudget`。
 
-### RM8.7c · RM8.7b 的余项（2026-11-15 加，出自 #762） — `todo` · 未估 · opus · 依赖无（线下）
+### RM8.7c · RM8.7b 的余项（2026-11-15 加，出自 #762；2026-12-06 更新，出自 #1198 / #1208） — `todo`（1a 已做） · 未估 · opus · 依赖无（线下） · 不急，未排期
 
-1. PDF 里更早的地面与地面词仍不显示浅色。
+1a. ~~PDF 平面图上，更早的地面种类（`lawn`、`planting`、`paving`、`deck`、`gravel`、`water`、`driveway`、`patio`）的浅色被 poché 底色盖住~~ → done（#1208，关 #1198）。`isGroundSurfacePattern`（`src/elements/outdoor.ts`）认出平面上地面自己的图案，`src/export/pdf.ts` 不画它的填充。SVG、PNG、DXF、`describe()`、`lint()` 在 138 张语料图上逐字节不变。
+
+1b. **余下：PDF 与 SVG 的图例色块。**
+   - 现象：带 `legend` 的图上，PDF 平面里草地已是绿色（`#eef3e7`），图例里 `grass` 色块仍是 poché 底色（`#e9e4db`）；`paving`、`tarmac` 等同理，读者按颜色对不上图例。SVG 的色块是白底上的图案，平面是浅色底上的图案，也对不上，只是不那么显眼。`sand`、`soil` 两种不受影响（RM8.7b）。
+   - 原因：色块的浅色只来自 `tintUnderPattern`（`src/sheet-tables.ts`），其中地面一半是 `groundTintUnder`（`src/elements/outdoor.ts`），只对带 `keepsTint` 的种类（`sand`、`soil`）给出颜色；其余种类的色块在 SVG 里没有浅色底框，在 PDF 里被 `fillColor` 换成 `pocheBase`。
+   - 为什么不能简单做完：(i) `paving` 和 `deck` 同时是房间 `floor` 的图案词，一行图例可能代表房间地面、室外地面或两者，而房间地面在 PDF 里保持 poché 底色（#1208 有测试钉住），所以色块取哪种颜色要先定规则；(ii) 去掉 `keepsTint`、让所有地面种类都给出浅色，会改动 SVG：#1208 时在 `main@f90ce079` 上量过，138 张语料图里有 25 张的 SVG 会变（只有图例；`describe()`、`lint()` 不变），涉及的写死字节恒等 digest 要逐条带理由重取，不能整批重新认可；(iii) 只改 PDF（在 `annotations` 层把地面图案换成浅色）可以不动 SVG，但需要一个不看 `keepsTint` 的地面浅色查询，要对照"不许另设颜色表"检查，而且仍要先解决 (i)。
+   - 会变的 25 张：`examples/` 下的 `courtyard-family`、`courtyard-house`、`garden-house`、`hillside-villa`；`examples/showcase/` 下的 `drafting-sheets` 及其 `.blueprint`、`.dark`、`.materials`、`.mono`、`.presentation`、`.rendered`、`.theme-from`、`.theme-override` 八个变体，以及 `ferry-terminal`、`garden-courtyard`；`test/fixtures/` 下的 `gaps`、`sheet-text`；archlang-showcase 仓库的 `fire-station`、`monticello`、`mountain-hut`、`pantheon`、`railroad-apartment`、`tea-pavilion`、`tempietto`、`villa-rotonda`（其 docs 站 `/showcase` 图是同步来的副本，要随之重新同步）。
+   - 证明：每个地面种类一条 PDF 测试，色块颜色等于平面上同一种类的浅色；房间 `floor paving` / `floor deck` 的色块单独一条测试，说明按 (i) 定下的规则；SVG 若变，列出每张变动的图和理由。
+   - 已知边界（#1208 评审）：`isGroundSurfacePattern` 看节点的形状（`floor` 层、地面 CAD 层、地面图案），不看是哪个元素画的；扩展元素在地面层画地面图案时必须自己在下面画浅色，否则 PDF 里什么都不填。改这张卡时一并确认这一点仍成立。
+
 2. 地面色块对比度低于 2.0:1（RM-D28 的门槛只管了图案线）。
-3. PDF 用页面主题而不是计划主题。
+3. PDF 用页面主题而不是计划主题：`src/export/pdf.ts` 把 `scene.theme` 传给 `tintUnderPattern` 的 `room` 与 `outdoor` 两半，而 `style room { … }` / `style outdoor { … }` 给元素各自的主题（`scene-build.ts`），所以 PDF 的色块与平面可能取不同颜色。1b 与 3 动的是同一处，宜一起做。
+
 证明：每条一条 PDF/对比测试。不许：另设一份颜色表。
 
 ### RM1.2i · RM1.2c 的已知误报（2026-11-15 加，出自 #763） — `todo` · 未估 · sonnet · 依赖无（线下）
@@ -408,7 +419,7 @@ RM1.1a 只跑了第 1 臂（冻结提示，六份 brief）。内容：第二臂�
 ### RM0.11 · 发布链的三处小毛病（2026-11-15 加，出自 1.62.0 的发布与 #766、#776、#777、#778） — `todo` · 未估 · sonnet · 依赖无（线下）
 
 1. 夜间的 `npm audit signatures` 在版本号提交上报 ETARGET（根包的版本还没上 npm），每次发布都开一张 ci-red（#766、#776）：根版本不在 npm 时把这一项记为"预期"，不算红。
-2. `check:quick` 在只改 `package-lock.json` 时 biome 报错（它只收到一个被忽略的文件）：没有可检查的文件时跳过 biome。
+2. ~~`check:quick` 在只改 `package-lock.json` 时 biome 报错（它只收到一个被忽略的文件）：没有可检查的文件时跳过 biome。~~ 由 backlog SR.8 做完（#1154，`--no-errors-on-unmatched`）。
 3. 兼容检查只对比已发布版本，所以新导出的问题发布后才暴露（#778）：`release-check.md` 第 6 项加一步，在版本号 PR 上用本提交打的 tarball 当"旧"侧再跑一次 `compat-check`（应零发现）。
 证明：每条一条测试或一次演示运行。不许：放宽兼容检查的规则或加豁免。
 
@@ -577,6 +588,7 @@ bobsch-io 在 #362–#370、#405 里明说未做的项（排序依据就是这�
 
 - RM8.7 · 地面材质 → done (lab)
 - RM8.8 · 接触阴影与环境遮蔽 → done (lab)
+  - 2026-12-02 业主要求去掉：接触阴影在 3D 预览里是家具下与墙脚一圈的硬边方框，整项删除（PR `fix/3d-remove-contact-shadows`，不留开关），地面保留。
 - RM8.9 · 新家族首批 → done (lab)
 
 ### 第 8 轨（视觉）· 阶段 G：家具细部与明暗（RM-D94，2026-11-27 加；同日按 #1034 的评审改写）
@@ -939,7 +951,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 - RM9.4 · 连锁错误，根因排第一（N8） → done (lab)
 - RM9.5 · 代理引导：局部编辑、`keep`、`impact --lock`、楼梯从哪一端进、先确认单位（N2、N8） → done (lab)
 
-### RM9.6 · 检查覆盖率冲刺（N1、N3） — `doing`（CV13 已做：示例 #996 `e4d36045`，规则 `W_TABLE_NO_SEAT` #993 `f48633ff`，按 RM-D73 拆成两个 PR，见 backlog SR.14；CV08 已做：示例 #1000 `db8e7aa3`，规则 `W_SEAT_FACING_WALL` #1001 `490f2e36`（RM-D80）；CV14 已做：示例 #1003 `56dff28d`，规则 `W_STAIR_NO_VOID` #1004 `7f093fc3`；其余各类按 rm9.0 §4 的队列，下一类 CV11（CV12 等 PS2.30 的验收）） · 10–15 日 · opus · 依赖 RM9.0
+### RM9.6 · 检查覆盖率冲刺（N1、N3） — `doing`（CV13 已做：示例 #996 `e4d36045`，规则 `W_TABLE_NO_SEAT` #993 `f48633ff`，按 RM-D73 拆成两个 PR，见 backlog SR.14；CV08 已做：示例 #1000 `db8e7aa3`，规则 `W_SEAT_FACING_WALL` #1001 `490f2e36`（RM-D80）；CV14 已做：示例 #1003 `56dff28d`，规则 `W_STAIR_NO_VOID` #1004 `7f093fc3`；其余各类按 rm9.0 §4 的队列，CV16 已做：警告，#1069（RM-D102）；CV-F1 已做：#1073（RM-D104），CV11 的前置；CV11 的示例已做：#1082（RM-D110），规则 PR #1092 开着（以 `gh` 为准）；CV10 搁置（RM-D101）；下一类 CV09、CV15（CV12 等 PS2.30 的验收）） · 10–15 日 · opus · 依赖 RM9.0
 
 按 RM9.0 的判定逐类实施：加 lint 的那些类，每条规则一张小卡，带 §0 规则卡的门（公开的一对夹具，留出的一对放私有仓库，跑遍 `examples/**` 的报出数）；声明不查的那些类，写进一份公开的"不检查清单"（`docs/says-no.md` 或参考文档里）。验收：RM1.1b 的报出数。不许：为了拉高报出数去放宽规则的误报标准；把留出集写进公开仓库。
 
@@ -990,19 +1002,19 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 对方在 Claude Code 里用 1.62.0 的五个技能端到端跑了一个两室一卫约 80 m² 的 brief：技能被自动选中，验证器抓到门扇碰浴缸（差 25 mm）并被修正，尺寸链闭合；同一 brief 的图像模型方案数字全部不闭合。批评集中在"有效不等于好"：入户直通起居、两卧等大、起居呈带状、没有壁柜与洗衣；另有公制优先、3D 交给了别家、Codex 贵且要开网络、单一维护者宜固定版本。下列卡都是 `todo`，排期由所有者定（审阅稿 §5 有建议的先后）。
 
-### RM9.19 · brief-to-plan 与 edit-plan 技能在循环干净后跑一次 taste 评审（N3、N8） — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.19 · brief-to-plan 与 edit-plan 技能在循环干净后跑一次 taste 评审（N3、N8） — `done`（#1065） · 0.5 日 · sonnet · 依赖无
 
 `skills/archlang/SKILL.md` 已写"循环干净后跑一次 `archlang score plan.arch --taste generic --json` 与 `archlang preview plan.arch --review -o review.png`，报告分数与 `A_*` 建议，不据此迭代"，但 `skills/archlang-brief-to-plan/SKILL.md` 只有 `preview -o plan.png`，`skills/archlang-edit-plan/SKILL.md` 也要核对。对方的带状起居（10 m × 3.6 m ≈ 2.78:1）按 R9 `A_ROOM_ELONGATED` 的 2:1 门槛会报，但流程没跑到。内容：两个技能在 strict 检查干净之后加这一步，最终报告列出 taste 分数、每条 `A_*` 建议与 review 图，并把"建议不是错误、不据此迭代、由用户决定"写清楚；措辞与 `skills/archlang/SKILL.md` 的那一段一致（读它，不重写）。核对技能文件是否被 `gen:agent-manifests` 复制到 `plugins/`，是则跑生成器。证明：技能相关的现有测试（`npm run check:quick` 选到的）全绿；PR 正文贴一份离线夹具（审阅稿 §6 的同类 brief）按新步骤跑出的 `score --taste` JSON 片段。不许：把 taste 变成门禁或迭代目标；在技能里承诺任何规范合规。
 
-### RM9.20 · 新 taste 准则：入户直通公共房间，没有入口过渡（N3；RM1.2b 同一族） — `todo` · 1.5 日 · opus · 依赖 RM1.6a（出处成为数据，已 `done`）
+### RM9.20 · 新 taste 准则：入户直通公共房间，没有入口过渡（N3；RM1.2b 同一族） — `done`（#1076，读法见 RM-D106、RM-D107） · 1.5 日 · opus · 依赖 RM1.6a（出处成为数据，已 `done`）
 
 对方第一条批评：入户门直接开进起居室，没有门厅、挂衣处。现有检查都不覆盖：`A_INTIMACY_INVERSION`（R3）查的是公共房间比卧室更深，`W_ENTRANCE_INTO_PRIVATE` 查的是开进私密房间。内容：在 `src/taste/` 加一条 advisory 准则（新的 `A_*` 码与 R 编号，按现有行的格式写 `source`、`verified`、`asks`），判定"住宅的主入口门直接开进 living/dining/kitchen，且门内侧一定深度内没有可读作 entry/foyer/hall 的房间或区域"。入口读法用 `src/analyze/rooms.ts` 已有的 entry/foyer 分类与入口门的选择（`preview --review` 已显示主入口或并列），不另造。出处只取读过的原文（例如 Alexander, A Pattern Language 112 "entrance transition" 或 130 "entrance room"；读不到原文则 `verified` 照实写），阈值（深度）要有出处或写明是 ArchLang 自定并说明理由。只对 `uses` 为住宅的图生效；brief/intent 明说"开门见厅"时不报（读 intent 的方式按现有准则）。证明：§0 规则卡门禁；正反夹具各至少两个（有门厅、门开进走廊、门直开起居、开放式小公寓）；语料上 SVG、`describe()`、`lint()` 字节不变（taste 是 `score` 的输出，不进 `lint`）。不许：做成 W 或进 `lint()`；写"不符合某规范"；按国家猜门厅的默认尺寸。
 
-### RM9.21 · 新 taste 准则：卧室面积没有层级（N3） — `todo` · 1 日 · opus · 依赖无
+### RM9.21 · 新 taste 准则：卧室面积没有层级（N3） — `done`（#1085） · 1 日 · opus · 依赖无
 
 对方第二条批评：两间卧室同为轴线 17.6 m²，对次卧太大。内容：一条 advisory `A_*`：住宅里有两间以上卧室、且主卧（或面积最大的卧室）与其余卧室的净面积差在某个比例之内时提示"卧室大小没有分出主次"。比例与"次卧常见面积"要有可读的一手出处（对方引用的 100–144 sq ft 来自他们自己的指南，不能直接用；去找原始来源，读不到就只做"等大"判定、不给推荐面积）。intent 或 brief 明说卧室等大（合租、双主卧）时不报。证明：同 RM9.20 的门禁与字节不变；夹具：等大两卧、主次分明、三卧其中两间等大、intent 声明等大。不许：给出"应缩小到多少"的数值建议；改 `repair` 或 `finish` 去动面积。
 
-### RM9.22 · brief-to-plan 的缺项清单：住宅常规项（N3） — `todo` · 1 日 · sonnet · 依赖无
+### RM9.22 · brief-to-plan 的缺项清单：住宅常规项（N3） — `done`（#1071） · 1 日 · sonnet · 依赖无
 
 对方第四条批评：没有壁柜、没有洗衣，brief 没要技能就没画，"设计师会问"。这是代理层的事，不进语言。内容：在 `skills/archlang-brief-to-plan/SKILL.md` 的"列出 brief 的每一条要求"之后加一步：对住宅 brief，核对一份短清单（入口与挂衣、卧室衣柜、洗衣、储藏、卫生间数量）里 brief 没有提到的项，在写 `.arch` 之前列出来，并对每一项写明采用的假设（画或不画、为什么）或向用户提问；交互不可用时按假设画并在最终报告里列出。清单与"不悄悄改数字"那条规矩并排，口径一致。证明：技能测试全绿；PR 正文附一次离线演练（同类夹具）的报告片段。不许：在技能里写死各国尺寸；把清单变成编译器的诊断。
 
@@ -1010,7 +1022,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 对方说图像方案"看起来更专业"（家具符号、填充、指北针），读者不核对数字时更有说服力。内容：在 `design/` 下出一份审计：(1) `brief-to-plan` 技能描述说"finishes it as a sheet"，核对它是否总跑 `archlang finish`、跑了之后图纸多了什么；(2) 逐项列出默认图纸已有与没有的表现元素（指北针、比例尺、墙体填充/剖切填充、家具符号、房间名与面积、图框），对照 `docs/agents/iron-laws.md` 的绘图律（绘图改动不移动 `describe()`/`lint()`，字形不得新增手性）判定哪些可以作为默认、哪些只能作为选项；(3) 给出候选改动的清单与各自的字节影响预估。与 RM9.34（探针带出的图纸排版设计稿：两层一张、自由引线、折断线、百叶墙）互相引用，不重复对方的清单。证明：设计稿本身；不改任何源码字节。不许：本卡里改绘图；为了"好看"画出没有依据的东西（虚构家具、虚构门）。
 
-### RM9.24 · 3D 预览的入口写进技能结尾（N4） — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.24 · 3D 预览的入口写进技能结尾（N4） — `done`（#1068，ZIP 钉住 3D 版本见 RM-D103） · 0.5 日 · sonnet · 依赖无
 
 对方把 ArchLang 的 PNG 交给 MeltFlex 去做 3D，没有发现 ArchLang 自己有 3D 预览（`packages/archlang-3d` 的 GLB、Scene3D JSON、离线 HTML；playground 的 Plan | 3D 切换与 Download GLB）。内容：`archlang-brief-to-plan` 与 `archlang-export` 技能的最终报告加一行 3D 入口：有 MCP 时用 `link` 工具给 playground 链接并说明可切到 3D；只有 CLI 时给出 `archlang-3d` 的命令（先读 `packages/archlang-3d` 的 README，照它写）。措辞用"3D preview"，按 `.claude/rules/archlang-3d.md` 的口径（预览，不是设计或施工文件）。证明：技能测试全绿；在 `.claude/rules/archlang-3d.md` 与 MCP 测试约束下核对文字。不许：改 MCP 工具描述去承诺 3D（测试禁止）；让核心依赖 `archlang-3d`。
 
@@ -1018,7 +1030,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 对方同一 brief 在 Codex 里约 $2.07（Claude Code $0.73），且要先打开网络权限，因为技能经 `npx` 调 CLI。内容：在 `design/` 下出一份调查：(1) Codex 沙箱默认断网时技能的哪一步失败、失败时的报错是否告诉代理怎么办；(2) 断网可用的选项（插件里随带固定版本的 CLI、全局安装的说明、只读 `spec.llm.md` 的降级路径），各自的体积、更新与 provenance 代价（核心零运行时依赖）；(3) 上下文成本：两次运行的差别里哪些可能来自 spec 与技能的长度，与 RM9.17 的逐节判定对齐；只用离线手段（字节数、token 估算），不跑付费评测。证明：设计稿。不许：跑 `eval:live` 等付费评测（所有者专属）；本卡改技能或插件。
 
-### RM9.26 · 信任信号：provenance 与固定版本写明（对方的局限第 6 条） — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.26 · 信任信号：provenance 与固定版本写明（对方的局限第 6 条） — `done`（#1066） · 0.5 日 · sonnet · 依赖无
 
 npm 已发布 SLSA provenance（`npm view @chanmeng666/archlang@<version> dist.attestations` 有 `https://slsa.dev/provenance/v1`，发布是无令牌 OIDC），README 第 104 行只写了单一维护者那一句。内容：README（与 `skills/*/SKILL.md` 的 `compatibility` 行，按需要）加一两句：发布带 provenance、怎样核对（`npm audit signatures` 或上面的命令）、在技能与 CI 里固定版本的写法（`npx -y @chanmeng666/archlang@<version>`）。版本号不写进文档（AGENTS.md：版本来自 npm/tag），用占位。证明：README 的现有测试与漂移检查全绿；命令在本机跑一次贴出输出。不许：写具体版本号；声称"已审计""安全"之类没有出处的话。
 
@@ -1146,7 +1158,7 @@ npm 已发布 SLSA provenance（`npm view @chanmeng666/archlang@<version> dist.a
 
 **不许：** 没有复现就改规则；放宽任何现有检查。
 
-### RM9.37 · dims auto overall 在近轴斜墙上量出幻影外包（出自 RM9.28） — `todo` · 1.5 日 · opus · 依赖无
+### RM9.37 · dims auto overall 在近轴斜墙上量出幻影外包（出自 RM9.28） — `done`（#1078，RM-D108） · 1.5 日 · opus · 依赖无
 
 **现象：** `dims auto overall` 在一道接近某条轴、但不正好平行于它的墙上，印出比建筑大得多的总尺寸，没有任何诊断，页面也跟着撑大。
 
@@ -1170,6 +1182,289 @@ npm 已发布 SLSA provenance（`npm view @chanmeng666/archlang@<version> dist.a
 - 靠不画、截断、加 `W_*` 警告或对近轴墙不出尺寸链来让数字消失。
 - 改 `describe().bbox_outer` 去迁就尺寸链。
 
+### 托管导出与公开描述带出的卡（RM-D117、RM-D118，2026-11-30；计划、清点与验收清单见 [`../hosted-export.md`](../hosted-export.md)）
+
+所有者 2026-11-30 说“请你帮我做出最佳决策，然后记录下来，本次对话不做具体的开发，仅做开发规划。”，协调者据此受托裁定两件事，每条可一句话推翻：托管服务器出 DXF 下载地址（HX.1），公开描述先改成真话（HX.4）。三张卡都是 `todo`，没排日期，顺序就是门（RM-D27）；ADR 0036 的第 1 至 3 条仍是所有者没有裁定的提案。
+
+### RM9.38 · 公开描述先改成真话：不钉版本的几处（HX.4 第一步；RM-D118） — `todo` · 0.5 日 · sonnet · 依赖无（只出文档）
+
+**现象：** 几处公开描述读起来像是 MCP 工具能出 DXF 和 PDF，而两个 MCP 服务器的 `compile` 只出 `svg`、`txt`、`json`，本地的还有 `png`（2026-11-30，核心 1.69.0）。逐处清单（行号、原句、判定）在 `docs/plans/hosted-export.md` § 4.1：`packages/mcp/server.json:5`、`docs-site/mcp.md:3-5`、`.claude-plugin/marketplace.json:12`、`llms-install.md:3-4` 读起来像是；`plugins/archlang/README.md:3-4` 与 `docs-site/floor-plan-tools-for-ai-agents.md:19` 准确但含糊。
+
+**内容：**
+- 只改不钉版本的面：`docs-site/mcp.md` 第 3–5 行、`llms-install.md` 第 3–4 行，以及可选的另外两处；用计划 § 4.2 里“今天为真”那一列的措辞。
+- `.claude-plugin/marketplace.json` 第 12 行单独一个小 PR（`scripts/risk-tier.mjs` 判为高层级）。
+- 第二步不在本卡：钉版本的 `packages/mcp/server.json` 与从它复制描述的 `.mcpb` 清单随下一次发布，经 `release:pin`，发布由所有者决定；措辞已备好（计划 § 4.2 第 1 行）：只有一版，今天与 HX.1 之后都为真（97 个字符），因为 `.mcpb` 包跑的是本地 stdio 服务器，没有 DXF 链接；只讲托管服务器的事实写在只描述托管服务器的面上。
+
+**证明：** `npm run check:quick` 加 `npm run docs:build`；PR 里把每一处改前改后的句子并排写出，逐句对照计划的清点表。
+
+**不许：**
+- 在 HX.1 发出之前写“有 DXF 下载地址”。
+- 改 `server.json`、任何版本号或生成文件。
+- 把讲语言与 CLI 的页面里的“SVG、DXF 或 PDF”删掉：那些句子是真的。
+
+### RM9.39 · 托管服务器的 DXF 下载地址 `GET /dxf/<payload>`（HX.1；RM-D117） — `todo` · 3 日（±50%） · opus · 依赖 RM9.38 只在文档上（路由可先做）
+
+**目的：** 只用托管服务器的用户拿到一个 DXF 文件，不经会话、不存平面。
+
+**内容：** 仿 `/svg/<payload>`（`packages/mcp-worker/src/app.ts`，`handleSvg`）：同一 payload、同样的上限（88,406 个字符、解压至多 64 KiB）、固定版本路径与缓存与 ETag、未命中时按地址限流、有错的平面 422，只出 DXF（`toDxf`，已在打包里），响应是文件下载。URL 怎样告诉代理、层选择、内容类型与文件名、限流绑定、很长的 URL 在宿主里的表现，都是计划 § 2 的开放点，由这张卡的评审按所列证据定；`resource_link` 与 `downloadFile` 只在宿主支持查清后另开。
+
+**证明（验收清单，全文在计划 § 3）：**
+- 服务出的字节等于同一核心版本下 CLI 的 `toDxf`（金标测试，覆盖 `examples/` 和多层平面的每一层）。
+- 上限、422、缓存头、ETag、固定版本路径的行为与 `/svg/` 一致：`/svg/` 的 describe 块（`worker.test.ts` 630–771）里的 14 个测试各有一个以它命名的 `/dxf/` 测试。
+- 多层平面按层可达，结果说明共有几层。
+- 在平台上量，不只在 Node：60 KB 合成平面的响应大小与 CPU 时间落在 `cpu_ms: 5000` 之内，记录示例与该平面的 p50、p95；打包大小的变化记下来（预期为零，要核实）。
+- `scripts/compat-check.mjs` 通过（只增不改）；同一 PR 更新计划 § 3 列的十个带措辞的文件（含 `link` 描述所在的 `packages/mcp/src/tools.ts`，它两个服务器共用，托管专属的句子要逐服务器覆盖，仿 `pngUnavailable`）与 `CHANGELOG.md` 的 `[Unreleased]`。
+- 垫片版本只经 `release:pin` 随发布变，发布由所有者决定（`.claude/rules/mcp.md`）；托管 Worker 在推送 `main` 时自动部署。
+
+**不许：**
+- 给 stdio 服务器加 DXF 格式，或把 DXF 文本放进 `compile` 的结果。
+- 存平面或让 `link` 联网；改 `toDxf` 的字节。
+- 没有所有者的话就改 `cpu_ms` 或体积上限。
+
+### RM9.40 · `pdfkit` 的浏览器构建加字体在 Worker 里能不能跑：限时试验（HX.2；RM-D117） — `todo` · 0.5 日（时限 1 日） · opus · 依赖 RM9.39
+
+**问题：** `pdfkit` 的浏览器构建（`js/pdfkit.browser.mjs`，240,873 字节）加 `assets/fonts/Roboto-Regular.ttf`（515,100 字节），在 Worker 里能不能在 CPU 上限内出一份有效的 PDF，对打包大小有多大影响。现状：Worker 构建把 `pdfkit` 换成一个会抛错的模块（`packages/mcp-worker/scripts/build.mjs:71-72`）；其余未知。
+
+**内容：** 一个不进产品的试验构建，在 `wrangler dev --local` 里，字体按字节传入，跑 `one-room`、`studio`、`courtyard-house`、`hillside-villa` 与 60 KB 合成平面。记录：PDF 是否有效（与 CLI 对同一平面出的字节比，CLI 的字节是确定的）；各平面的 CPU p50、p95；Worker 大小与 gzip 大小的变化。
+
+**停止条件（协调者提议，可调）：** 满足任一条就停，并在 backlog HX.2 与 HX.4 的措辞里记下“PDF 只走 CLI 与 playground”：时限内浏览器构建出不了有效的示例 PDF；任一示例的 p95 CPU 超过 1,000 ms，或 60 KB 平面超过 2,500 ms（`cpu_ms: 5000` 的一半）；Worker 的 gzip 大小增加超过 1 MiB（仓库记录的平台上限是压缩后 10 MiB，ADR 0034）。通过了，下一步是另开一张像 HX.1 的 `/pdf/` 路由卡，并重看 playground 的栅格 PDF（backlog U.18）。
+
+**不许：** 把试验构建合进 `main`；在没有通过之前写“托管服务器出 PDF”。
+
+### 竞品试用第 3 轮带出的卡（2026-11-30 加；证据、对照今天代码的核对与读法见 [`2026-11-competitor-trials-cycle3.md`](2026-11-competitor-trials-cycle3.md)）
+
+九张卡都是 `todo`，没排期；排期按 `handoff.md` §2 与 `v3.md` §3，所有者决定。"建议优先级"是协调者的建议，不是裁定；需要所有者先定的点列在那份文档的 §5。复现都在 npm 1.69.0 与 `main@30c6019c` 上做过。
+
+### RM9.41 · 没有 `paper` 时不印假比例（出自竞品试用第 3 轮；建议 P1） — `todo` · 1 日 · opus · 依赖无
+
+**现象：** 写了 `scale 1:50`、没写 `paper` 的平面，PDF 按 1 mm 对 1 pt 出页（标准 12 × 8 m brief 是 16,348 × 12,348 pt，真实比例约 1:2.835），页面上却印着 `SCALE 1:50`；SVG 同样（没有 `width`/`height`，`viewBox` 以毫米计）。没有任何诊断，`summary.scale` 报 `"1:50"`，`describe().sheet` 为 `null`。下游的量测工具与 AI 导入读图上的比例：按 1:50 去量，长度错约 17.6 倍，面积错约 311 倍（证据文档 §1 第 1 条、§2.1）。
+
+**复现：** 标准 brief（证据文档 §2 开头）`archlang compile brief.arch -f pdf -o brief.pdf --json`；读 PDF 的 MediaBox 与文字层。加 `paper A3 landscape` 后页面是 A3、比例为真。
+
+**机理：** `src/chrome-layout.ts` 的 `titleRows()` 只要有 `scale` 就推 SCALE 行，不看 `paper`；`src/export/pdf.ts` 第 16–18 行没有图幅时 1 mm 当 1 pt。
+
+**内容（建议做法，所有者可改）：**
+- 没有 `paper` 时，SCALE 行的值印 "NOT TO SCALE"（走 `src/sheet-text.ts` 的词表），比例尺照旧（它按模型单位画，自洽）。
+- 一条起草层警告（ADR 0032 允许起草层 lint 读图纸），例如 `W_SCALE_WITHOUT_PAPER`：说明写了 `scale` 却没有 `paper`，图纸不是按这个比例画的；`fix` 指向 `paper A3`（或 `archlang finish`，它会补 `paper`）。入错误目录，`explain` 能查。
+- `compile --json` 的 `summary` 增加一个只增不改的字段说明比例是否为真（例如 `scale_true: false`），或在 `summary.scale` 旁说明；以 `compat-check` 为准。
+- 备选（不在本卡）：没有 `paper` 时按比例自动选最小能放下的标准图幅。字节影响更大，要所有者决定。
+
+**证明：**
+- 先红后绿的测试：对每个写了 `scale 1:N` 的示例，PDF 上若印 `1:N`，则页面的 pt/mm 等于 72 ÷ 25.4 ÷ N（误差 0.1 % 以内）；否则印 "NOT TO SCALE"。
+- 字节同一性扫描（`docs/testing.md` §5）：只有写了 `scale`、没写 `paper` 的平面移动（今天的示例是 9 个：garden-loft、hexagon-pavilion、imports、parametric、relational、remodel、studio、themed、two-bed），只动 SVG/PDF 与新警告；`describe()` 不动，`lint()` 只多出这条起草层警告。
+- 技能与 spec 第 65 行的说法同步（"Without it `scale` is just a title-block row" 改成与新行为一致），按 RM-D99 的口径处理 spec 字数上限。
+
+**不许：** 没有 `paper` 时悄悄换比例或缩放图形；删掉比例尺；把新警告设成 `E_*`；改有 `paper` 的平面的任何字节。
+
+### RM9.42 · 墙越出建筑、门洞比宿主墙长：点名的诊断（出自竞品试用第 3 轮；建议 P1） — `todo` · 1.5 日 · opus · 依赖无
+
+**现象（证据文档 §2.2）：**
+- 隔墙与门移到 x = −4000（建筑外 4 m）：`ok: true`，诊断只报后果（`W_ROOM_DISCONNECTED` ×2、`W_BOUNDARY_NO_WALL`），没有一条说这道墙在建筑外，也没有一条说门开在建筑外的墙上。房间越出外墙已经有 `W_ROOM_OUTSIDE_SHELL`（P1 里报了 7.2 m²、最多 900 mm），墙没有对应的规则。
+- 20000 mm 的门开在 8000 mm 的隔墙上：`ok: true`，只有 `W_LEAF_TOO_WIDE` 与 `W_OPENING_AT_JUNCTION`；没有一条说门洞比宿主墙长、最多能开多宽。
+
+**内容：**
+- 先确认今天的规则确实不覆盖（对照 `W_ROOM_OUTSIDE_SHELL`、`W_DOOR_OFF_WALL`、`W_OPENING_OFF_WALL`、`E_OPENING_NIB`），再加两条 `W_*`：一道墙（或它的一段）完全在建筑外壳以外且不属于 `outdoor`/`fence`/`site` 这类本来就在外面的东西；一个门洞的跨度超出宿主墙段的长度。消息带数字：墙离外壳多远；门洞多宽、宿主墙多长、按 `E_OPENING_NIB` 的规则最多能开多宽（"最近的有效值"）。
+- 走规则卡门禁（`README.md` 原则 10 与语料 `lint()` 影响清单）。
+
+**证明：** 先红后绿的测试（两个探针平面）；示例语料与 HABS 基准的 `lint()` 影响逐个列出，零误报才合并；`compile()`/`describe()` 字节不动。
+
+**不许：** 设成 `E_*`（今天能编译的平面会失败，属于 RM-D16 的 2.0 一桶，要所有者定）；夹值或自动改尺寸；为外面本来就该有的东西（围栏、室外地面、场地边界）报警。
+
+### RM9.43 · 改之前先查：编辑技能在检查不过时停下，`compile --strict`（出自竞品试用第 3 轮；建议 P1） — `todo` · 1 日 · sonnet · 依赖 RM9.42 只在措辞上；MCP 一半依赖 AF25
+
+**现象（证据文档 §2.2、§2.3）：** CLI 已能在落盘前比较（`impact --against`、`--lock`、`--expected-hash`），编辑技能第 2、8 步也用它们；但 (1) 技能没说检查显示新增的有效性警告时该怎么办；(2) MCP 没有 `impact`（AF25 `todo`），只用托管服务器的代理没法先查；(3) `compile` 遇到警告照样退出 0 并写出 SVG/DXF/PDF，没有 `--strict`（`compile --strict` 退出 3），只有 `validate` 有。
+
+**内容：**
+- `skills/archlang-edit-plan/SKILL.md`：在第 2 步与第 8 步之间写明，如果 `impact` 的 `broke` 里有因这次编辑新增的有效性警告（房间进不去、越出建筑、门洞超长、无主楼面），就不要把副本写回 `plan.arch`；告诉用户数字（哪一条、差多少）和最近的有效改法，由用户决定。总技能 `skills/archlang/SKILL.md` 的编辑段落指向同一条。
+- `compile` 加 `--strict`（与 `validate --strict` 同义：有警告就退出 2 且不写文件），MCP `compile` 加可选的 `strict`；默认不变。
+- AF25 做 `impact` 时，MCP 工具描述里写明"先查后落盘"的用法；本卡不加 MCP 工具。
+
+**证明：** 技能改动按 RM9.19/RM9.24 的做法跑技能测试（技能文字的钉子）；`compile --strict` 的先红后绿测试（P3 探针退出 2、不写文件；干净的平面退出 0、字节与不加时相同）；`manifest.ts` 与生成的 `docs/cli-reference.md` 同步；`compat-check` 通过（只增不改）。
+
+**不许：** 改 `compile` 的默认退出码；让技能自己挑一个"最近的有效改法"去落盘；放宽任何诊断。
+
+### RM9.44 · 用户跳过矛盾时什么都不改（出自竞品试用第 3 轮；建议 P2） — `todo` · 0.5 日 · sonnet · 依赖无（只改技能文字）
+
+**现象（证据文档 §1 第 3 条、§2.4）：** brief-to-plan 技能第 31 行已有"两个要求不能同时满足时停下来说明是哪两个"；编辑技能没有。竞品的反例是：问了"6 m + 7 m 放不进 12 m，改哪个"，用户点跳过后仍按推荐项把建筑加长到 13 m。
+
+**内容：** 在 `skills/archlang-edit-plan/SKILL.md` 加一条：编辑请求与平面矛盾（数字加不起来、越出外包、门洞放不下）时，停下，说明是哪两个数、差多少，给出选项；用户不选、跳过或没有回答时，不改任何东西，在报告里把这个矛盾列为未决。总技能的相应段落一致。
+
+**证明：** 技能测试钉住这条措辞；技能字数上限按现行规则。
+
+**不许：** 替用户选默认项；把矛盾静默地"修好"。
+
+### RM9.45 · 面积口径写在标签、`takeoff`、DXF 与摘要上（出自竞品试用第 3 轮；建议 P2） — `todo` · 1.5 日 · opus · 依赖无
+
+**现象（证据文档 §2.5）：** 默认的房间标签印 `36.0 m²`（轴线面积），不写口径；`takeoff` 的 rooms 表只有 `area_net_m2` 33.93，没有轴线面积列；DXF 文字 `36.0 m²` 不写口径；`compile --json` 的 `summary.caption` 写 "Bedroom (36 m²)"。只有写了 `schedule rooms net`（标签印 "33.9 m² net"）或房间表（表头写 CENTRELINE / NET）时才有口径。同一张图，图上 36.0、`takeoff` 33.93，读者看不出为什么。
+
+**内容（分开做，前三项只增不改）：**
+1. `takeoff` 的 rooms 表加 `area_centreline_m2` 列（csv 与 md 一起），与图上的默认标签对得上。
+2. `summary.caption` 与 MCP 的结果文字在面积后写口径（"36 m² to wall centrelines"），以 `compat-check` 为准。
+3. DXF 的房间面积文字写口径，或在 DXF 里加一行图纸说明。
+4. 图纸上：默认标签印轴线面积时，在图纸说明或标题栏写一行"Areas to wall centrelines"，或者让默认标签带后缀。这一项会移动大多数示例的 SVG，默认怎么印要所有者定。
+
+**证明：** 每一项先红后绿的测试；1–3 项对示例语料的 SVG 字节不动；第 4 项按字节同一性扫描列出移动的文件。`describe()` 不动（它已经给两种口径）。
+
+**不许：** 改面积的算法或 `area_m2`/`net_area_m2` 的含义；改 ADR 0027 的口径；把默认标签悄悄换成净面积。
+
+### RM9.46 · `impact` 的结构化面积增减，作为可审提案的数据（出自竞品试用第 3 轮；建议 P2） — `todo` · 1 日 · opus · 依赖无；MCP 一半随 AF25
+
+**现象（证据文档 §1 第 5 条、§2.3）：** `impact` 已在文字里说 "room r_bed resized (36 m² → 48 m²; right edge +1500 mm)"，但 `changed[]` 的 JSON 只有 `detail` 字符串，没有结构化的面积前后值与净面积；下游（playground、代理、编辑器里的"接受 / 拒绝"）只能解析文字。
+
+**内容：** `impact --json` 的每个变化的房间加只增不改的字段：`area_m2 { before, after, delta }` 与 `net_area_m2 { before, after, delta }`，以及 `totals` 的前后值；RM2.2（`arch diff`）做时共用同一词表。出处（是人还是代理改的）不进 `.arch`，属于下游应用。
+
+**证明：** 先红后绿的测试（P1 探针：卧室 36 → 48、起居 60 → 56）；`impact` 的文字输出字节不动；`manifest.ts` 的输出说明与 `docs/cli-reference.md` 同步；`compat-check` 通过。
+
+**不许：** 改 `impact` 现有字段；在 `.arch` 里加作者或时间。
+
+### RM9.47 · DXF 每个房间一条闭合多段线（出自竞品试用第 3 轮；建议 P3） — `todo` · 1 日 · opus · 依赖无
+
+**现象（证据文档 §2.6）：** 标准 brief 的 DXF 把两个房间的边界画成 `A-FLOR` 层上 8 条散的 `LINE`，没有闭合多段线；量测工具与估算软件要逐条拼才能得到房间面积。
+
+**内容：** 每个房间加一条闭合 `LWPOLYLINE`（轴线边界，另一层放净边界可选），放在单独的层（按 AIA 层名取一个面积层，例如 `A-AREA`，层名由评审定），图元带房间 id 与名称（XDATA 或同层文字）；现有的 `A-FLOR` 线保留。
+
+**证明：** ezdxf 读回的测试：每个房间恰好一条闭合多段线，面积等于 `describe()` 的 `area_m2`（与 `net_area_m2`，若出净边界）；DXF 的其余图元字节不动；`toDxf` 的金标按新增图元重取并在 PR 里说明。
+
+**不许：** 删除或改动现有的 `A-FLOR` 线与其他层；改 `describe()`。
+
+### RM9.48 · `takeoff` 按拆改状态分行（拆除清单）（出自竞品试用第 3 轮；建议 P3） — `todo` · 0.5 日 · sonnet · 依赖无
+
+**现象（证据文档 §2.7）：** 墙写了 `status demolish` 后，`takeoff` 的 walls 表把它整行丢掉，拆除的长度不出现在任何地方；`status existing|new` 也不分行。
+
+**内容：** walls 表在平面写过 `status` 时加一列 `status`（或按状态分组），拆除的墙单独成行；没有写 `status` 的平面输出字节不变。
+
+**证明：** 先红后绿的测试（标准 brief 的隔墙改成 `status demolish`：多出一行 partition、demolish、8000）；示例语料里没写 `status` 的平面 `takeoff` 字节不动，`remodel.arch` 的变化列出。
+
+**不许：** 改墙长的量法；让拆除的墙重新进入 `describe()` 的墙列表或面积。
+
+### RM9.49 · playground 旋钮可输入精确值，并显示面积增减（出自竞品试用第 3 轮；建议 P3） — `todo` · 1 日 · sonnet · 依赖 RM9.46（面积增减）
+
+**现象（证据文档 §2.8）：** 旋钮只有 `input type="range"` 加读数，不能直接输入一个精确值；读数显示旋钮的值，不显示这次改动让各房间的面积变了多少。
+
+**内容：** 每个旋钮旁加一个数字输入（同样的 `min`/`max`/`step`，越界时显示边界并拒绝，不夹值）；拖动或输入后，在读数里显示受影响房间的面积增减（来自 RM9.46 的字段）。
+
+**证明：** playground e2e：输入 4500 后与拖到 4500 的平面字节相同；越界值被拒并显示边界；面积增减与 `impact --set` 的结果一致；启动 chunk 预算不变（`e2e/startup-chunks.baseline.json`）。
+
+**不许：** 静默夹值；把编辑器或编译器搬进启动 chunk；控件数超过 view mode 的上限（`.claude/rules/sites.md`）。
+
+### RM9.50 · 托管查看器：拖动不选中文字，连接后按平面 Fit（出自影片制作实测；建议 P1） — `todo` · 0.5 日 · sonnet · 依赖无
+
+**现象（`2026-12-film-production-findings.md` §1 F1）：** claude.ai 里的 "ArchLang · compile" 卡片（`packages/mcp-worker/src/viewer/viewer.html`）拖动平移时会选中图上的文字标注，Fit 之后高亮还在；刷新对话后卡片停在 "Connecting to ArchLang..." 直到滚进视野，加载后显示整张 A3 图幅而不是按平面 Fit。
+
+**内容：** 平移手势期间禁止选中（图形区 `user-select: none`，或在 pointerdown 时阻止默认选择）；首次连接与重新连接后执行一次与 Fit 按钮相同的取景。复制标注文字如果有人要，留一个显式入口，不靠拖选。
+
+**证明：** 查看器的浏览器测试：拖动后 `getSelection()` 为空；首次加载的取景等于按 Fit 后的取景；Worker 包体预算不变。
+
+**不许：** 改编译输出；去掉滚轮缩放或拖动。
+
+### RM9.51 · 文档漂移一扫（出自影片制作实测；建议 P1） — `todo` · 0.5 日 · sonnet · 依赖无（纯文档）
+
+**内容（证据文档 §3）：** `docs/overview.md:33` 与 `docs-site/agents.md:47` 的示例 brief 改为 52 m²（或写明约 54 m² 是外轮廓）；`docs/seo.md` §8 的插件版本按市场现读（今天 0.56.3）；`docs-site/guide.md:69` 的 "20 commands" 改成从 `manifest` 来的数，或去掉数字；`site-shared/doors.json` 的 claude.ai 步骤先对照 Anthropic 帮助中心的当前文字（所有者账户的入口叫 "Plugins"），有出入再改；`playground/README.md:78` 的主题数；`docs/whats-new.md` 补到 1.69；`docs/integrations.md` 的 Codex 一段写明 Codex 已在 ChatGPT 桌面应用里、仍未实测；`docs/seo.md:316` 的插件目录状态现读；`editors/vscode/README.md:5` 的 "25 rooms" 重测并避免与 25 条警告混读。
+
+**证明：** `npm run docs:build`；版本与数字都写读取的来源与日期，不凭记忆。
+
+**不许：** 写 "first"/"only"；在本卡里改代码。
+
+### RM9.52 · `archlang-export` 技能的 Snyk "Critical Risk"（出自影片制作实测；建议 P1） — `todo` · 0.5 日 · sonnet · 依赖无
+
+**现象（证据文档 §3 D12）：** `npx -y skills add ChanMeng666/archlang --yes` 的输出里，`archlang-export` 被第三方扫描标为 "Critical Risk"，`archlang` 为 "Med Risk"。照文档安装的每个新用户都会看到。
+
+**内容：** 查到评分页上的具体理由（`skills/archlang-export/SKILL.md` 里哪条指令或命令触发）；能改的改（例如去掉不必要的 shell 管道、写明不联网、不写用户目录），不能改的在 README 安装段写一句说明。与 2026-11-29 的 buildwithclaude#871 一类反馈（`docs/backlog.md`）对照，别重复开卡。
+
+**证明：** 改后重跑 `skills add`，贴出前后评分；技能测试的钉子不变或按改动更新。
+
+**不许：** 为了评分删掉技能的有效能力；在任何文档里否认评分存在。
+
+### RM9.53 · VS Code 插件：README 与实测对齐，再补两项（出自影片制作实测；建议 P1） — `todo` · 1.5 日 · opus · 依赖无
+
+**现象（证据文档 §2）：** 0.56.3 的语言服务：lint 警告不进 Problems；`door between ` 之后只补关键字，不补房间 id；跳转定义与重命名只对 `let` 名称有效；`E_UNKNOWN_REF` 没有 "did you mean"；诊断上没有悬停。README 第 30–37 行写的是"编译错误与警告""上下文补全""id 的跳转与重命名"。
+
+**内容（分两步）：** (1) 当天：README 改成实测范围（写明 lint 警告在哪里看、重命名作用于什么）；(2) 再补 lint 警告进 Problems（与 CLI `validate` 同一组规则、可按设置关）与 `door between`/`window on` 等位置补全房间 id、墙 id，`E_UNKNOWN_REF` 带与 CLI 相同的建议。房间 id 的跳转与重命名作为第三步，单独评估。
+
+**证明：** 语言服务的 stdio 测试：一个带 lint 警告的平面发布 `W_*` 诊断；`door between ` 补全列表含该文件的房间 id；`E_UNKNOWN_REF` 消息与 CLI 一致。插件包体预算不变。
+
+**不许：** 在 README 里写实测没有的能力；加预览面板（不在本卡）。
+
+### RM9.54 · `repair` 的输出必须能编译，`fix`/`repair` 无事可做时说明原因（出自影片制作实测；建议 P1） — `todo` · 1 日 · opus · 依赖无
+
+**现象（证据文档 §1 F2、F3）：** 咖啡馆平面上 `repair` 不移动 `against` 靠墙的家具，写出的平面再编译不过；`fix` 对 9 条警告一条也没应用，也不说为什么。
+
+**内容：** 先用影片仓库 `data/captures/cafe/` 的原样输入做最小复现；`repair` 在写出前自己编译一次，编译不过就不写，退出非 0 并报告是哪一步造成的；`against` 家具要么按宿主墙一起移动，要么列为"未处理"。`fix` 在没有可应用修复时列出每条警告为什么不能自动修（只有提示、需要人决定）。
+
+**证明：** 先红后绿的测试（咖啡馆复现：`repair` 的输出能编译，或退出非 0 且不写文件）；示例语料上 `repair`/`fix` 的现有输出字节不动，除非本卡说明的那几项。
+
+**不许：** 写出编译不过的文件；为了"修好"而删除家具或房间。
+
+### RM9.55 · `compile -f txt|json` 不带 `-o` 的去向（出自影片制作实测；建议 P2） — `todo` · 0.5 日 · sonnet · 依赖所有者定方向（证据文档 §6 第 1 点）
+
+**现象（证据文档 §1 F4，今天已复现）：** `archlang compile studio.arch -f txt` 不输出到 stdout，而是写 `studio.txt` 到源文件旁边；`describe`/`lint` 等命令却输出到 stdout，用户（和代理）按管道用会扑空。
+
+**内容：** 方案 A（不破坏）：支持 `-o -` 写到 stdout，帮助与消息写明默认写在源文件旁；方案 B（破坏性，进 2.0 桶）：文本类格式默认写 stdout。所有者选。
+
+**证明：** 先红后绿的测试；`manifest.ts` 与 `docs/cli-reference.md` 同步；`compat-check` 通过（方案 A）。
+
+**不许：** 不经所有者改默认行为。
+
+### RM9.56 · 没有 id 的家具编号稳定（出自影片制作实测；建议 P2） — `todo` · 1 日 · opus · 依赖无
+
+**现象（证据文档 §1 F5）：** 删掉一条语句后，后面没有 id 的家具全部重新编号，`impact` 把它们都报成变化（两居室变体 41 处；起了 id 后 12 处）。
+
+**内容：** 先看 `impact` 的配对：按几何与类型配对没有 id 的家具，而不是按序号；或自动 id 按所在房间与类型分段编号，使删除只影响同段。哪种对 `describe()` 字节影响小，先在 PR 里列出再选。
+
+**证明：** 先红后绿的测试（删一条语句，`impact` 只报真正改动的项）；示例语料的 `describe()` 与 SVG 字节按 RM-D56 的方法证明只有本卡说明的项移动。
+
+**不许：** 让 `impact` 漏报真实的家具移动。
+
+### RM9.57 · 接受一条有意保留的警告（出自影片制作实测；建议 P2） — `todo` · 1 日 · opus · 依赖所有者（证据文档 §6 第 3 点）
+
+**现象（证据文档 §1 F11）：** brief 本来就要求三间房朝北，`validate --strict` 因 3 条 `W_ROOM_NOT_EQUATOR_FACING` 永远是红的，代理与 CI 都无法表达"这是故意的"。
+
+**内容：** 先确认今天有没有现成的抑制或豁免写法（lint 配置、profile、注释）；没有的话设计一种带理由的接受（按规则码 + 对象 id，必须写理由，`lint --json` 里仍列出、标为已接受，严格校验不再因它失败）。语法卡走 `[语法]` 门禁与 spec 余量。
+
+**证明：** 先红后绿的测试；被接受的警告仍出现在 JSON 输出里；没有写理由时报错。
+
+**不许：** 静默吞掉警告；全局关规则。
+
+### RM9.58 · Codex 真实跑一遍，补 ChatGPT 桌面应用与 Copilot 的接入说明（出自影片制作实测；建议 P2） — `todo` · 0.5 日 · sonnet · 依赖所有者登录 Codex 与 ChatGPT 桌面应用
+
+**现象（证据文档 §3 D7、D8）：** `docs/integrations.md` 写着 Codex 未测；实测只到 `codex mcp add` 写入配置（Auth 列 "Unsupported"），`codex exec` 未登录 401；Codex 现已在 ChatGPT 桌面应用里，仓库没有对应内容；Copilot 没有一行安装命令。
+
+**内容：** 所有者登录后，用 CLI 跑一次完整的 brief → compile → validate → finish，记录工具调用与耗时；读 ChatGPT 桌面应用里 Codex 的 MCP 设置并写进 `docs/integrations.md`；Copilot 按其当前文档给一行安装。跑通前文档继续写"未测"。
+
+**证明：** 会话原样记录（去掉账户信息）放进 archlang-lab；文档只写看到的步骤。
+
+**不许：** 代理代为登录；把未测写成已测。
+
+### RM9.59 · 常见笔误 `room id <name>` 的解析提示（出自影片制作实测；建议 P3） — `todo` · 0.5 日 · sonnet · 依赖无
+
+**现象（证据文档 §1 F10）：** 代理把房间写成 `room id living …` 时，三次得到的 `E_PARSE` 都没指出"`id` 是多余的"。
+
+**内容：** 在解析器的 `room` 分支识别 `id` 关键字紧跟名字的写法，给出带修复的诊断（删掉 `id`）。
+
+**证明：** 先红后绿的测试；合法语料的 `compile()` 字节不动。
+
+**不许：** 接受这种写法为合法语法。
+
+### RM9.60 · `archlang md --keep-source`；`archlang3d --version`（出自影片制作实测；建议 P3） — `todo` · 0.5 日 · sonnet · 依赖无
+
+**内容（证据文档 §1 F7、F8）：** `archlang md` 加可选的保留源代码块（图片在前、可折叠的源码在后），默认输出不变；`archlang3d` 加 `--version`（与核心 CLI 相同的格式）。按 `new-cli-flag` 技能登记。
+
+**证明：** 先红后绿的测试；`manifest` 与生成的参考文档同步。
+
+**不许：** 改 `archlang md` 的默认输出。
+
+### RM9.61 · 英制输入的图面标注不出半毫米（出自影片制作实测；建议 P3） — `todo` · 归入 RM9.8 · 依赖 RM9.8
+
+**现象（证据文档 §1 F6）：** `12ft6in` 这类输入的平面按毫米标注，出现 1524.5；`grid 50` 吸附掉英制尺寸。RM9.8 做英尺英寸时把这两条作为验收用例，不单独做。
+
+### RM9.62 · 小项：`finish` 的净面积表、playground Paths 无路线的说明、手机编辑器换行（出自影片制作实测；建议 P3） — `todo` · 0.5 日 · sonnet · 依赖 RM9.45（第一项）
+
+**内容（证据文档 §1 F9、F12）：** (1) `finish` 在房间表已有净面积列时补 `schedule rooms` 还是 `schedule rooms net`，随 RM9.45 的口径决定；(2) playground 的 Paths 在没有任何路线能到达房间时显示一句原因，而不是空白；(3) 手机宽度下编辑器换行。
+
+**证明：** (2)(3) 用 playground e2e；(1) 随 RM9.45 的证明。
+
+**不许：** 改有路线的平面的 Paths 画法。
+
 ---
 
 ## 等待触发（不排期）
@@ -1183,7 +1478,8 @@ npm 已发布 SLSA provenance（`npm view @chanmeng666/archlang@<version> dist.a
 | NZ/AU profile、`lint --brief`、FLOORA、MCP 工具分组 | 阶段 F 候选；不等 Show HN（RM-D43），评论与读数只给没开工的重排 |
 | 组件接缝单一所有者规则 | 两个 `place` 实例在共享边上对门洞冲突的真实用例 |
 | 占用分类、喷淋、地理锚点等建筑标志 | 非住宅疏散或室内地图的外部请求；届时单独提所有者裁定（`README.md` §4，挂起） |
-| 电气布置 overlay | 2027-01-31 前 Floorcraft 的电气功能显出用户反响（`README.md` §4） |
+| 电气布置 overlay | 2027-01-31 前 Floorcraft 的电气功能显出用户反响（`README.md` §4）；只能是核心之外的包，开工前先看 #1263 的社区包是否已覆盖（RM-D147） |
+| 文档里的社区包列表，先链 #1263 的 MEP 叠加包 | 该包上了 npm（贡献者在 #1263 里给出包名）；注明不属于 ArchLang、未经审查、不做合规检查（RM-D147） |
 | PS0.16 升 E、无宿主门洞升 E | 2.0 major（与 V.5、V.6、6.7 同桶；RM-D16） |
 | CRF9 预览图 CJK 字体 | parked（Worker 体积，ADR 0034 的已知缺口） |
 | RM8.1 后的同类位置（楼梯梯段与平台、地面在门洞下的交界） | RM8.1 合并后仍有人指出 3D 的线或缝（`README.md` §5） |

@@ -74,6 +74,18 @@ import materials from "../../examples/materials.arch?raw";
 // ───────────────────────────────────────────────────────────────────────────────
 const EXAMPLE_ROWS = [
   [
+    "riverside-house",
+    "Riverside House (2 levels)",
+    "Showcase",
+    "A two-storey family house on a riverside lot with a double-height living room, a turning stair with winders and a pool terrace.",
+  ],
+  [
+    "first-room",
+    "First Room",
+    "Start here",
+    "Your first plan: one furnished bedroom whose walls are derived from the room, short enough to read top to bottom.",
+  ],
+  [
     "laneway-house",
     "Laneway House",
     "Start here",
@@ -107,7 +119,37 @@ const EXAMPLE_ROWS = [
     "hillside-villa",
     "Hillside Villa",
     "Showpiece",
-    "A two-storey villa with an attached garage on one A2 sheet — the whole language in a single plan.",
+    "A two-storey villa with an attached garage on one A1 sheet — the whole language in a single plan.",
+  ],
+  [
+    "city-apartment",
+    "City Apartment",
+    "Homes",
+    "A one-bedroom city flat whose open living-kitchen and bedroom take the sunny side and open onto a long balcony.",
+  ],
+  [
+    "garden-cottage",
+    "Garden Cottage",
+    "Homes",
+    "A country cottage on a deep lot where the garden is the subject: a greenhouse, raised beds, a gazebo and an orchard.",
+  ],
+  [
+    "garden-courtyard",
+    "Garden Courtyard House",
+    "Homes",
+    "A family house wrapped round a garden courtyard that is open ground rather than a room, with a home office and a care room.",
+  ],
+  [
+    "courtyard-home",
+    "Courtyard Home",
+    "Homes",
+    "A single-storey family house wrapped round a paved courtyard with a rill pool, its rooms arranged by aspect from the street to the garden.",
+  ],
+  [
+    "renovation",
+    "Flat Renovation (status)",
+    "Homes",
+    "A 1960s two-bedroom flat drawn for its works: the walls that come out dashed, the new walls in brick, the rooms as they will be.",
   ],
   [
     "two-bed",
@@ -182,6 +224,36 @@ const EXAMPLE_ROWS = [
     "A family house on a 22 x 22 m lot drawn as a site plan: the lot line, nine ground materials, fences and a garden.",
   ],
   [
+    "studio-office",
+    "Studio Office",
+    "Public buildings",
+    "An architecture practice of about 300 m² on a column grid: reception, meeting room, model shop and an open studio on the south light.",
+  ],
+  [
+    "cafe-bakery",
+    "Corner Café & Bakery",
+    "Public buildings",
+    "A street-corner café with an artisan bakery on show behind the service bar, a pavement terrace and a delivery yard.",
+  ],
+  [
+    "health-centre",
+    "Health Centre",
+    "Public buildings",
+    "A community health centre on one wide corridor: reception and waiting at the public end and eight identical consulting rooms.",
+  ],
+  [
+    "library-pavilion",
+    "Library Pavilion (2 levels)",
+    "Public buildings",
+    "A two-storey corner library round a double-height circular reading room ringed by eight columns that carry the gallery above.",
+  ],
+  [
+    "ferry-terminal",
+    "Ferry Terminal (2 levels)",
+    "Public buildings",
+    "A two-storey ferry terminal: escalators rise through the concourse to a departures hall that opens onto a timber deck over a paved quayside loggia.",
+  ],
+  [
     "museum",
     "Museum (A1 sheet)",
     "Public buildings",
@@ -197,7 +269,7 @@ const EXAMPLE_ROWS = [
     "library",
     "Library (legend)",
     "Public buildings",
-    "A public library around a circular reading room, issued on a sheet with a room schedule and a fixture legend.",
+    "A public library around a circular reading room, issued on a sheet with a room schedule and a legend.",
   ],
   [
     "transit-hall",
@@ -248,6 +320,18 @@ const EXAMPLE_ROWS = [
     "A row of four terrace dwellings generated from one component, placed four times and mirrored in pairs.",
   ],
   [
+    "kit-of-parts",
+    "Kit of Parts (components)",
+    "Scripting & composition",
+    "A three-bedroom flat assembled from a library of parts: bathrooms, a kitchen and furniture sets written once as components.",
+  ],
+  [
+    "row-houses",
+    "Row Houses (knobs)",
+    "Scripting & composition",
+    "A terrace of two-storey houses written once and placed along the street: change one of three numbers and every house follows.",
+  ],
+  [
     "relational",
     "Relational (right-of)",
     "Scripting & composition",
@@ -272,6 +356,12 @@ const EXAMPLE_ROWS = [
     "A two-room plan carrying accTitle and accDescr, the keywords that supply the accessible SVG title and description.",
   ],
   [
+    "drafting-sheets",
+    "Drafting Sheets (A3 sheet)",
+    "Style",
+    "A three-bedroom bungalow issued as a full A3 sheet with its title block, notes and schedules: the plan the theme variants restyle.",
+  ],
+  [
     "themed",
     "Themed (brick)",
     "Style",
@@ -284,6 +374,39 @@ const EXAMPLE_ROWS = [
     "A maker-space whose four walls each carry a different material: the hatch inside a wall is the specification.",
   ],
 ] as const;
+
+/**
+ * The showcase plans' sources (`examples/showcase/`, card SR2), each a chunk of its own that the
+ * first pick of its plan loads ({@link exampleSource}), never this module: the example sources
+ * ride the first use's path (actions.ts imports this module), whose budget
+ * (`e2e/startup-chunks.baseline.json`, firstUsePathBudget) has room for none of them, and a
+ * visit that never opens one should not pay for it.
+ *
+ * Every `examples/showcase/*.arch`, read from the directory (Vite's `import.meta.glob`, one lazy
+ * chunk per file), never a hand list. `lib/` is not matched: its modules are no plans, and the
+ * library modules a plan imports load with it (libs.ts, card SR8.2). Nor is an import-free twin
+ * (`<name>.inline.arch`, example-rows.mjs `TWIN_SUFFIX`): the playground compiles a plan's own file,
+ * `import`s and all, against the bundled library (`kit-of-parts.arch`, card SR8.2); the twin is
+ * for the hosts that have no World (the docs site, example-rows.mjs `standaloneFile`).
+ */
+const SHOWCASE_FILES = import.meta.glob<string>(
+  ["../../examples/showcase/*.arch", "!../../examples/showcase/*.inline.arch"],
+  { query: "?raw", import: "default" },
+);
+
+/** Basename -> its source loader: the plan's own file, as the static pages publish it (gen-static.mjs). */
+const LAZY_SOURCES: Record<string, () => Promise<string>> = Object.fromEntries(
+  Object.entries(SHOWCASE_FILES).map(([path, load]) => [path.slice(path.lastIndexOf("/") + 1, -".arch".length), load]),
+);
+
+/**
+ * The bundled library modules for compiling a source that may `import` (libs.ts, card SR8.2):
+ * main.ts hands it to the compile client, which loads them before such a render.
+ */
+export { libFilesFor } from "./libs.js";
+
+/** The showcase sources loaded so far, by basename: an unedited one is then an example word for word. */
+const LOADED: Record<string, string> = {};
 
 /**
  * Basename → the example's source text. Separate from the table because Vite needs
@@ -355,9 +478,13 @@ export const EXAMPLE_GROUPS: readonly ExampleGroup[] = (() => {
   return groups;
 })();
 
-/** Flat label → source map (insertion order = gallery order), for lookup by a card's label. */
+/**
+ * Flat label → source map (insertion order = gallery order), for lookup by a card's label. Only
+ * the presets whose source is in this module: a showcase plan's loads on request
+ * ({@link exampleSource}), and an empty string here would open an empty plan in its place.
+ */
 export const EXAMPLES: Record<string, string> = Object.fromEntries(
-  EXAMPLE_GROUPS.flatMap((g) => g.items.map((i) => [i.label, i.source])),
+  EXAMPLE_GROUPS.flatMap((g) => g.items.filter((i) => SOURCES[i.name] !== undefined).map((i) => [i.label, i.source])),
 );
 
 /** The `examples/` basename whose source is exactly `src`, if `src` is an unedited preset. */
@@ -365,14 +492,38 @@ export function exampleNameFor(src: string): string | undefined {
   // The editor holds `\n` line ends whatever the checkout's were, so compare on those.
   const lf = (s: string) => s.replace(/\r\n?/g, "\n");
   const want = lf(src);
-  for (const [name] of EXAMPLE_ROWS) if (lf(SOURCES[name] ?? "") === want) return name;
+  for (const [name] of EXAMPLE_ROWS) {
+    // A showcase plan not loaded yet has no text to match, so it matches nothing (not even "").
+    const known = SOURCES[name] ?? LOADED[name];
+    if (known !== undefined && lf(known) === want) return name;
+  }
   return undefined;
+}
+
+/** The picker label of the preset named `name` (its `examples/` basename), if there is one. */
+export function exampleLabelForName(name: string): string | undefined {
+  return EXAMPLE_ROWS.find(([n]) => n === name)?.[1];
 }
 
 /** The picker label of the preset whose source is exactly `src`, if `src` is an unedited preset. */
 export function exampleLabelFor(src: string): string | undefined {
   const name = exampleNameFor(src);
   return name === undefined ? undefined : EXAMPLE_ROWS.find(([n]) => n === name)?.[1];
+}
+
+/**
+ * The source of the preset labelled `label`: at once for a top-level example ({@link EXAMPLES}),
+ * on its first request for a showcase plan ({@link LAZY_SOURCES}); undefined for no example.
+ */
+export async function exampleSource(label: string): Promise<string | undefined> {
+  const name = EXAMPLE_ROWS.find(([, l]) => l === label)?.[0];
+  if (name === undefined) return undefined;
+  const now = SOURCES[name];
+  if (now !== undefined) return now;
+  const load = LAZY_SOURCES[name];
+  if (!load) return undefined;
+  LOADED[name] ??= await load();
+  return LOADED[name];
 }
 
 /** The preset a first, unshared, unsaved visit loads: the table's first row. */
@@ -386,7 +537,7 @@ if (import.meta.env.DEV) {
   const labels = EXAMPLE_ROWS.map(([, label]) => label);
   const dupes = labels.filter((l, i) => labels.indexOf(l) !== i);
   if (dupes.length > 0) throw new Error(`playground examples: duplicate label(s): ${dupes.join(", ")}`);
-  const missing = EXAMPLE_ROWS.filter(([name]) => !SOURCES[name]).map(([name]) => name);
+  const missing = EXAMPLE_ROWS.filter(([name]) => !SOURCES[name] && !LAZY_SOURCES[name]).map(([name]) => name);
   if (missing.length > 0) {
     throw new Error(`playground examples: row(s) with no source import: ${missing.join(", ")}`);
   }

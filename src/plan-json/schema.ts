@@ -138,7 +138,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
       exclusiveMinimum: 0,
       maximum: MAX_HEIGHT,
       description:
-        "`height <mm>` — the plan's default floor-to-floor storey height in millimetres (default 3000). The VERTICAL datum: it draws nothing at all, because a floor plan is a horizontal cut, and exists so heights are readable facts. A wall's own `height` overrides it. Plan JSON is a single-storey projection, so per-level heights and elevations are not representable here — author those with `level <n> height <mm>` in .arch source.",
+        "`height <mm>` — the plan's default floor-to-floor storey height in millimetres (default 3000). A vertical fact: it draws nothing at all, because a floor plan is a horizontal cut, and exists so heights are readable facts. A wall's own `height` overrides it. Plan JSON is a single-storey projection, so per-level heights and elevations are not representable here — author those with `level <n> height <mm>` in .arch source.",
     },
     room_count: { type: "integer", description: "Output-only: number of rooms." },
     total_area: { type: "number", description: "Output-only: total floor area in square metres." },

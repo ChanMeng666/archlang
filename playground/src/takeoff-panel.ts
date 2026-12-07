@@ -12,6 +12,7 @@
  */
 import { describe, describeLevel, MAX_WASTE_PCT, type DescribeOptions, type SceneSummary, takeoffCsv } from "archlang";
 import { escapeHtml } from "./escape.js";
+import { worldFor } from "./lib-world.js";
 
 /** One storey's block, as `describe` reports it. */
 type Quantities = NonNullable<SceneSummary["quantities"]>;
@@ -131,6 +132,8 @@ function readPlan(source: string, waste: Waste): SceneSummary {
     facts: ["quantities"],
     noCache: true,
     ...(pct !== undefined ? { wastePct: pct } : {}),
+    // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
+    ...worldFor(source),
   } as DescribeOptions & { noCache?: boolean });
 }
 

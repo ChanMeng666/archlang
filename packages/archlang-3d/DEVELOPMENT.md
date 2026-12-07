@@ -26,7 +26,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
 - `src/curves.ts`: arcs to a chord tolerance (default 2 mm).
 - `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`), floors, columns, walls
   (body + sill + lintel per opening, meeting vertex to vertex), demolished walls as translucent
-  ghosts (`wall:<id>:demolish`), closed door leaves, window frame and glass kept inside the cut,
+  ghosts (`wall:<id>:demolish`), closed door leaves (a `glazed_sliding` leaf as glass in a frame,
+  `door:<id>:glass`/`:frame`), window frame and glass kept inside the cut,
   the openings' trim (`openings.ts`: a doorway's lining and casing, a window's reveal, exterior
   sill and interior board, each a part of the opening's node, sized off the host's thickness),
   T0 parametric furniture (`t0.ts`: parts over a box, ellipse, rounded or profiled section,
@@ -60,16 +61,10 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   three.js's `OrbitControls`, → `view`), `wall-lines.ts` (the walls' and columns' outlines, worked
   out across each storey so a seam between two flat pieces draws no line, and their faces without
   the ones two pieces share: inside one node always, between nodes once the nodes meeting there are
-  all up, so every frame of the rise is closed; pure, browser-safe; every other node keeps
-  three.js's `EdgesGeometry`), `shadows.ts` (the soft contact shadows, card RM8.8: bands along
-  the outline of each storey's wall and column feet with a 16-gon fan at each outside corner and a
-  mitre at each joint flatter than 30° (a curved wall), up each sharper inside corner, round each
-  standing piece of furniture (a rug only receives), beside each fence run and round each stair's
-  stringers; each on the highest receiving face under it, looked up through a grid; baked once at
-  mount from the nodes, pure, integer µm, at most three buffers a storey; the viewer's only,
-  ledgered `contact-shadows-viewer-only`; its frame cost is measured, alone, by
-  `e2e/frame-budget.e2e.ts`), `camera.ts` (the end camera and the stops, and the free
-  camera's presets and limits, `presetCamera`, all pure), `view-dom.ts` (the presets', Reset's and
+  all up, so every frame of the rise is closed; pure, browser-safe), `floor-lines.ts` (the floors' and
+  site surfaces' outlines, without the seam where two of one finish meet at one height, drawn until
+  both stand; their shared sides are left out by `wallFaces` too; every other node keeps three.js's `EdgesGeometry`), `camera.ts`
+  (the end camera and the stops, and the free camera's presets and limits, `presetCamera`, all pure), `view-dom.ts` (the presets', Reset's and
   the storeys' buttons, `viewToolbar`), `viewer.ts` (the HTML's host:
   `__seek`/`__frameHash`), `viewer-bundle.ts` (`viewer.ts` plus three.js as one script), `html.ts`
   (one offline file), `video.ts` (Playwright's Chromium on SwiftShader + ffmpeg; `supersample`, off

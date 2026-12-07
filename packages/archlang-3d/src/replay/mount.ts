@@ -11,14 +11,12 @@ import {
   BufferGeometry,
   Color,
   DirectionalLight,
-  DoubleSide,
   EdgesGeometry,
   Group,
   HemisphereLight,
   LineBasicMaterial,
   LineSegments,
   Mesh,
-  MeshBasicMaterial,
   MeshLambertMaterial,
   NeutralToneMapping,
   OrthographicCamera,
@@ -51,22 +49,23 @@ import {
   type ViewScene,
 } from "./camera.js";
 import {
-  CONTACT_SHADOW,
   finishColour,
+  GLASS_KEYS,
   GROUND_PLANE,
   KIND_PALETTE,
+  type KindMaterial,
   PALETTE,
   siteColour,
   slotColour,
   WALL_CAP_SRGB,
 } from "../materials.js";
 import type { ReplayPayload } from "./payload.js";
-import { contactFade, contactShadows } from "./shadows.js";
 import { stripAt } from "./strip.js";
 import { paintStrip } from "./strip-dom.js";
 
 import { stateAt } from "./timeline.js";
-import { faceParts, joinedGroups, wallOutline } from "./wall-lines.js";
+import { flatLines, seamShown, takesFlatLines } from "./floor-lines.js";
+import { faceParts, joinedGroups, wallFaces, wallOutline } from "./wall-lines.js";
 
 export type { ReplayNode, ReplayPayload } from "./payload.js";
 
@@ -182,6 +181,8 @@ const THEMES = {
       door: "#7aa6c9",
       "window:frame": "#5d86a8",
       "window:glass": "#86c5ee",
+      "door:frame": "#5d86a8",
+      "door:glass": "#86c5ee",
       // The trim and the balustrade (card RM8.6): a reveal as its frame, a sill and a board as a
       // door, a cased opening's trim as a door, a handrail as a window frame.
       "window:reveal": "#5d86a8",
@@ -202,9 +203,7 @@ const THEMES = {
  * toward the light; the end camera looks from azimuth −32° (`END_AZIMUTH`), so the key, from the
  * west and a little south, lights one of the two wall faces it sees and leaves the other in the
  * sky's half-light. No shadow maps: on SwiftShader a 2048² PCF map for the key cost ~55% more per
- * frame (1600 × 900, measured for V9), over the card's ~30% budget. The soft contact shadows (card
- * RM8.8, `shadows.ts`) are baked bands instead, measured against the same ~30% (`e2e/frame-budget.e2e.ts`
- * prints the ratios in CI and asserts only that it measured: a timing assertion would flake).
+ * frame (1600 × 900, measured for V9), over the card's ~30% budget.
  */
 const LIGHT = {
   sky: 0xf8fbff,
@@ -278,10 +277,14 @@ export function mountReplay(
   // the inner ones where two prisms meet (`wallFaces`), which would leak along those seams. A line
   // where two nodes meet goes to the one raised last (`rank`, the build order).
   const rankOf = new Map(p.events.map((e) => [e.key, e.rank] as const));
-  const { faces, lines: outlines } = wallOutline(
+  const { faces: wallFixes, lines: outlines } = wallOutline(
     p.nodes,
     p.nodes.map((n) => rankOf.get(n.key) ?? 0),
   );
+  // The floors' and the site surfaces' sides where two meet are left out the same way: drawn, they
+  // leak through the floor seen at a grazing angle along the seam `flatLines` no longer outlines.
+  const flatFixes = wallFaces(p.nodes, takesFlatLines);
+  const faces = wallFixes.map((f, i) => f ?? flatFixes[i]);
   /**
    * The nodes whose faces meet another node's (`FaceFix`): until every node of its `group` stands
    * at full height its own faces there are drawn (`alone`, a closed solid by itself, as the replay
@@ -289,8 +292,14 @@ export function mountReplay(
    * out). `draw` shows one of the two, for a whole group at once.
    */
   const patched: Array<{ key: string; group: number; alone?: Mesh; joined?: Mesh }> = [];
+  // The floors' and the site surfaces' outlines (`flatLines`): no line on the seam where two of one
+  // finish meet at one height (an `open between`); each seam is drawn by its node until the
+  // partners it meets all stand at full height (`seams`).
+  const flats = flatLines(p.nodes);
+  const seams: Array<{ lines: LineSegments; partners: number[] }> = [];
   for (const [ni, node] of p.nodes.entries()) {
     const outline = outlines[ni];
+    const flat = flats[ni];
     const fix = faces[ni];
     const parts = faceParts(node, fix);
     const n = { ...node, positions: parts.positions as number[], indices: parts.base };
@@ -390,11 +399,19 @@ export function mountReplay(
         false,
         1,
         true,
-        n.kind !== "fence",
+        n.kind !== "fence" && flat === undefined,
       );
     } else if (n.finish) {
       // A floor in its finish (visual-assets V9): timber, tile or the neutral one.
-      add(attr, n.indices, finishColour(n.finish, p.theme, THEMES.dark.colors.floor as string), false, 1, true);
+      add(
+        attr,
+        n.indices,
+        finishColour(n.finish, p.theme, THEMES.dark.colors.floor as string),
+        false,
+        1,
+        true,
+        flat === undefined,
+      );
     } else if (key === "wall") {
       // A standing wall: its faces at full height (its cut top, the triangles whose three corners
       // all lie there) drawn apart in the cap colour. Both are edgeless: the wall's outline is
@@ -412,7 +429,8 @@ export function mountReplay(
     } else {
       // Every other node exactly as before the slots (normals computed, though never read); a
       // column's outline is `outlines`'.
-      const glass = key === "window:glass";
+      // A window's pane and a glazed door's lites (card SR0b).
+      const glass = GLASS_KEYS.has(key as KindMaterial);
       add(
         attr,
         n.indices,
@@ -420,13 +438,17 @@ export function mountReplay(
         glass,
         glass ? KIND_PALETTE["window:glass"].alpha : 1,
         true,
-        outline === undefined,
+        outline === undefined && flat === undefined,
       );
     }
     if (fix && fix.group >= 0) {
-      // A wall's or a column's faces where it meets another node (vertical, so never its cap),
-      // edgeless like its body; `draw` shows one of the two.
-      const colour = theme.colors[key] ?? theme.colors[n.kind] ?? furniture;
+      // A wall's, a column's, a floor's or a site surface's faces where it meets another node
+      // (vertical, so never its cap), edgeless like its body; `draw` shows one of the two.
+      const colour = n.finish
+        ? finishColour(n.finish, p.theme, THEMES.dark.colors.floor as string)
+        : n.colour
+          ? siteColour(n.colour, p.theme, THEMES.dark.colors.floor as string)
+          : (theme.colors[key] ?? theme.colors[n.kind] ?? furniture);
       patched.push({
         key: n.key,
         ...(parts.alone.length > 0 ? { alone: add(attr, parts.alone, colour, false, 1, true, false) } : {}),
@@ -447,6 +469,26 @@ export function mountReplay(
       const line = new LineBasicMaterial({ color: new Color(theme.edge) });
       owned.push(geo, line);
       g.add(new LineSegments(geo, line));
+    }
+    if (flat) {
+      // In the node's own frame, as its faces are (`pos`).
+      const lines = (positions: readonly number[]) => {
+        const at = new Float32Array(positions.length);
+        for (let i = 0; i < positions.length; i += 3) {
+          at[i] = (positions[i] as number) / 1000;
+          at[i + 1] = (positions[i + 1] as number) / 1000 - base;
+          at[i + 2] = (positions[i + 2] as number) / 1000;
+        }
+        const geo = new BufferGeometry();
+        geo.setAttribute("position", new BufferAttribute(at, 3));
+        const line = new LineBasicMaterial({ color: new Color(theme.edge) });
+        owned.push(geo, line);
+        const segs = new LineSegments(geo, line);
+        g.add(segs);
+        return segs;
+      };
+      if (flat.own.length > 0) lines(flat.own);
+      for (const s of flat.shared) seams.push({ lines: lines(s.positions), partners: s.partners });
     }
     g.visible = false;
     scene.add(g);
@@ -501,78 +543,6 @@ export function mountReplay(
     ground.renderOrder = -1;
     ground.visible = false;
     scene.add(ground);
-  }
-
-  // The soft contact shadows (card RM8.8, `shadows.ts`, `CONTACT_SHADOW`): baked here once from the
-  // nodes, at most three buffers a storey; each frame only their vertices' alpha moves, as each
-  // caster finishes rising (`contactFade`). Translucent black writing no depth, so their overlaps
-  // blend in any order to the same pixels; drawn after the ground (`renderOrder`), before the other
-  // translucent faces. They lie a millimetre above the face they fall on, and a fixed couple of
-  // depth units forward, never a slope-scaled offset: that grows with the viewing angle, and at a
-  // slant it let a table's ring show through the rug above it (review S2 of PR #737).
-  const shadowAlpha = p.theme === "light" ? CONTACT_SHADOW.alpha : CONTACT_SHADOW.alphaDark;
-  const shadowLayers: Array<{
-    mesh: Mesh;
-    group: Group;
-    alpha: BufferAttribute;
-    weight: readonly number[];
-    caster: readonly number[];
-    scale: number;
-    /** A node of the storey, for its storey index (`storeyOf`) and its lift. */
-    key: string;
-    lift: number;
-  }> = [];
-  const eventOf = new Map(p.events.map((e) => [e.key, e] as const));
-  /** For each caster, the event of the last of its nodes to finish rising. */
-  let castEvents: Array<(typeof p.events)[number] | undefined> = [];
-  if (p.shadows !== false) {
-    const baked = contactShadows(p.nodes, p.ground, outlines);
-    castEvents = baked.casters.map((keys) => {
-      let last: (typeof p.events)[number] | undefined;
-      for (const k of keys) {
-        const ev = eventOf.get(k);
-        if (ev && (!last || ev.riseTo > last.riseTo)) last = ev;
-      }
-      return last;
-    });
-    const liftOf = new Map(p.nodes.map((n) => [n.key, n.lift ?? 0] as const));
-    for (const l of baked.layers) {
-      const pos = new Float32Array(l.positions.length);
-      for (let i = 0; i < l.positions.length; i++) pos[i] = (l.positions[i] as number) / 1000;
-      const alpha = new BufferAttribute(new Float32Array(l.weight.length * 4), 4);
-      const geo = new BufferGeometry();
-      geo.setAttribute("position", new BufferAttribute(pos, 3));
-      geo.setAttribute("color", alpha);
-      geo.setIndex(l.indices);
-      const mat = new MeshBasicMaterial({
-        color: 0xffffff,
-        vertexColors: true,
-        transparent: true,
-        depthWrite: false,
-        side: DoubleSide,
-        polygonOffset: true,
-        polygonOffsetFactor: 0,
-        polygonOffsetUnits: -2,
-      });
-      owned.push(geo, mat);
-      const mesh = new Mesh(geo, mat);
-      mesh.renderOrder = -0.5;
-      mesh.visible = false;
-      const group = new Group();
-      group.add(mesh);
-      scene.add(group);
-      const key = baked.casters[l.caster[0] as number]?.[0] ?? "";
-      shadowLayers.push({
-        mesh,
-        group,
-        alpha,
-        weight: l.weight,
-        caster: l.caster,
-        scale: l.cls === "corner" ? shadowAlpha.corner : l.cls === "halo" ? shadowAlpha.furniture : shadowAlpha.floor,
-        key,
-        lift: liftOf.get(key) ?? 0,
-      });
-    }
   }
 
   const ortho = new OrthographicCamera(-ow / 2, ow / 2, oh / 2, -oh / 2, 1, top + 100000);
@@ -736,28 +706,11 @@ export function mountReplay(
       if (alone) alone.visible = !t;
       if (joined) joined.visible = t;
     }
-    // The contact shadows: each vertex's alpha is its weight times its class's alpha times its
-    // caster's fade; a storey's bands come down with it as the storeys settle.
-    if (shadowLayers.length > 0) {
-      const u = Math.min(1, Math.max(0, t));
-      const fades = castEvents.map((ev) => contactFade(ev, u));
-      for (const sl of shadowLayers) {
-        const a = sl.alpha.array as Float32Array;
-        let changed = false;
-        let any = false;
-        for (let i = 0; i < sl.weight.length; i++) {
-          const v = Math.fround((sl.weight[i] as number) * sl.scale * (fades[sl.caster[i] as number] as number));
-          if (a[i * 4 + 3] !== v) {
-            a[i * 4 + 3] = v;
-            changed = true;
-          }
-          if (v > 0) any = true;
-        }
-        if (changed) sl.alpha.needsUpdate = true;
-        sl.mesh.visible = any && (storeyOf.get(sl.key) ?? 0) < shown;
-        sl.group.position.y = settledLift(sl.lift, s.settle);
-      }
-    }
+    for (const { lines, partners } of seams)
+      lines.visible = seamShown(partners, (j) => {
+        const key = p.nodes[j]?.key ?? "";
+        return nodes.get(key)?.g.visible === true && (s.nodes.get(key)?.rise ?? 0) >= 1;
+      });
     let cam: OrthographicCamera | PerspectiveCamera = ortho;
     if (holder === "free" && controls) {
       // The orbit placed and aimed the camera; the clip range follows its target.

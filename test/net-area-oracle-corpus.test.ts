@@ -82,7 +82,11 @@ suite("net area — every room of the corpus against the grid oracle", () => {
           if (d.gross > 0 && !(d.gross - d.covered > 0)) bad.push(`${s.where} ${r.id}: no floor left`);
           const o = oracleNetArea(r, s.walls);
           const diff = Math.abs(d.covered - o.covered);
-          worst = Math.max(worst, diff);
+          // An arc-edged room (ARC2; first in the corpus with the showcase set, card SR2) is
+          // measured on its exact arcs and the oracle walks its 7.5-degree chordal ring, so their
+          // gap is the chordal segments' area (88,224 mm² for library-pavilion's R4500 halls),
+          // held to the oracle's bound per room below but not to the straight-edged worst.
+          if (!r.edges) worst = Math.max(worst, diff);
           if (diff > o.bound) bad.push(`${s.where} ${r.id}: covered ${d.covered} vs oracle ${o.covered} ± ${o.bound}`);
         }
       }
@@ -93,7 +97,8 @@ suite("net area — every room of the corpus against the grid oracle", () => {
 
   it("the corpus totals: 500+ rooms, the worst gap and the probe-work charge", () => {
     expect(rooms).toBeGreaterThan(500);
-    // Measured when written: 2,412 mm² (0.0024 m²) at worst over 586 rooms.
+    // Measured when written: 2,412 mm² (0.0024 m²) at worst over 586 rooms; over the rooms
+    // without an arc edge (see the per-file case).
     expect(worst).toBeLessThan(10_000);
     // The probe-work charge (PS0.14): measured when written, 174,720 at most (the star30
     // fixture's corridor), more than a hundred times inside MAX_NET_PROBE_WORK.

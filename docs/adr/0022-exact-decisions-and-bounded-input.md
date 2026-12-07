@@ -380,7 +380,7 @@ is measured in the cited tests; the backlog holds the measurements.
 4. **One drawing budget over every storey, before rendering** (`MAX_DRAW_UNITS`, 300,000,
    `src/draw-budget.ts`; `E_DRAWING_LIMIT`, a new code because the total is across every kind,
    not one run), checked by `compile()` only: `describe()` and `lint()` draw nothing. The estimate
-   is a tight upper bound per kind: each `ElementDef` declares its `drawCost` (a room 3, a door 5; since card AL3b a named room whose label is not pinned 5, with a leader's line and dot,
+   is a tight upper bound per kind: each `ElementDef` declares its `drawCost` (a room 3, a door 5; since room-label leaders (ADR 0035) a named room whose label is not pinned 5, with a leader's line and dot,
    a run its treads, a fixture its own glyph, counted), plus one unit per point of its `bounds()`,
    plus each storey's plan-wide passes (`dims auto`, axes, the lot line, the tables); a kind with
    none is 72. A first version charged a flat 72 per element and refused real buildings, which is
@@ -392,7 +392,7 @@ is measured in the cited tests; the backlog holds the measurements.
 5. **Won't fix, recorded.** The total-area `E_NON_FINITE` branch stays as an unreachable
    backstop. `arch fmt`'s 0.001 mm canonical form below |n|·1000 ≤ 2^53 is the language's
    resolution (the lattice §1's arc check decides on), so a sub-micrometre literal printing 0 is by
-   design. *Amended (backlog M.8, card AF6, 2026-11):* that no longer holds for `arch fmt`. A literal
+   design. *Amended (backlog M.8, 2026-11):* that no longer holds for `arch fmt`. A literal
    off the lattice still resolves as written, so a 3 dp printer made a formatted plan draw, describe
    and lint differently (`1500.0049` printed as `1500.005`). `format()` now prints each literal
    losslessly (`fmtLiteral`, `src/num-format.ts`); a value with three decimals or fewer keeps its

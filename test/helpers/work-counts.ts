@@ -24,9 +24,14 @@
  *    (`compileWork()`, `src/compile-work.ts`; engineering-health EH2.14): the (edge, edge)
  *    candidate pairs the joinery's split phase tested, over every wall set drawn, and the places
  *    the label placer scored for colliding labels. Summed over every storey drawn; 0 on a plan
- *    whose labels are all clear, which a row may be. 12 of the 40 rows (all three bench rows
+ *    whose labels are all clear, which a row may be. 12 of the 41 rows (all three bench rows
  *    among them) pin `labelRelocations` at 0, inside the table's `_floor` of 8, so those rows
  *    carry no label-placement signal: the bench rows pin the joinery only.
+ *  - `labelChainReads`: the line reads the label placer made of the `dims auto` chain lines and of
+ *    a ground surface's own edge lines (`compileWork()`; card SR7.74i), each span the grid hands a
+ *    read counted once. Only a ground surface's label is read, so a plan with no labelled ground
+ *    reads none: 38 of the 41 rows pin it at 0, and only `courtyard-family`, `garden-house` and
+ *    `hillside-villa` read any.
  *  - `labelLeaders`: the places the leader step (`fitLabels`, card AL3b) tried for a label the fit
  *    left over something. No shipped example has such a label, so every row pins it at 0: the
  *    column holds that no example starts leading labels unseen; the step's own count is pinned by
@@ -69,6 +74,7 @@ export interface WorkCounts {
   hobLandingTests: number;
   joinerySplitTests: number;
   labelRelocations: number;
+  labelChainReads: number;
   labelLeaders: number;
 }
 
@@ -129,6 +135,7 @@ export function workCounts(src: string, world: World = NULL_WORLD): WorkMeasure 
         hobLandingTests: 0,
         joinerySplitTests: 0,
         labelRelocations: 0,
+        labelChainReads: 0,
         labelLeaders: 0,
       },
       errors,
@@ -147,7 +154,7 @@ export function workCounts(src: string, world: World = NULL_WORLD): WorkMeasure 
   }
   const { leafDoorPairs, boundaryRunTests, navCells, tableSeatTests, stairVoidTests, seatWallTests, hobLandingTests } =
     lintWork(src, { world });
-  const { joinerySplitTests, labelRelocations, labelLeaders } = compileWork(src, { world });
+  const { joinerySplitTests, labelRelocations, labelChainReads, labelLeaders } = compileWork(src, { world });
   return {
     counts: {
       steps: evaluationSteps(res),
@@ -162,6 +169,7 @@ export function workCounts(src: string, world: World = NULL_WORLD): WorkMeasure 
       hobLandingTests: hobLandingTests ?? 0,
       joinerySplitTests,
       labelRelocations,
+      labelChainReads,
       labelLeaders,
     },
     errors: [...new Set(errors)],

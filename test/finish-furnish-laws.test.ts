@@ -414,13 +414,17 @@ suite("furnish law — the default run furnishes first, so the sheet lists the n
     expect(stages).toContain("sheet");
   });
 
-  it("the legend of the finished plan has the rows of the furniture finish wrote", () => {
+  it("a `legend all` on the finished plan has the rows of the furniture finish wrote", () => {
     const both = finish(FLAT).source;
     const sheetOnly = finish(FLAT, { only: "sheet" }).source;
-    expect(both).toContain("legend");
-    // The legend is a table of text rows: the furnished sheet has the unfurnished one's, and more.
+    expect(both).toMatch(/^ {2}legend$/m);
+    // The legend is a table of text rows. The plain `legend` finish writes lists no furniture
+    // (SR7.34), so the two sheets draw as many; as `legend all` the furnished sheet has the
+    // unfurnished one's rows, and more.
     const rows = (src: string): number => (compile(src, { noCache: true }).svg?.match(/<text/g) ?? []).length;
-    expect(rows(both)).toBeGreaterThan(rows(sheetOnly));
+    const all = (src: string): string => src.replace(/^ {2}legend$/m, "  legend all");
+    expect(rows(both)).toBe(rows(sheetOnly));
+    expect(rows(all(both))).toBeGreaterThan(rows(all(sheetOnly)));
     expect(describePlan(both).sheet?.fits).toBe(true);
     expect(finish(format(both)).changed).toBe(false);
   });

@@ -6,10 +6,13 @@
  *
  * `W_ANNOTATION_OVERLAP` — a number `dims auto` writes, or a room's name or area figure, printed
  * over a furniture, fixture or stair symbol or a piece's own label; a `dims auto` number printed over a room's name or
- * area figure; or a room's name or area figure printed over a wall or a door's swing, or running
+ * area figure, over a section mark (one of its strokes or its name, card SR7.71) or over an
+ * `outdoor` surface's name or area figure; a `dims auto` chain span's dimension line, or a tick at
+ * its end, drawn through a symbol, a section mark or an `outdoor` surface's name or area figure
+ * (card SR7.74); or a room's name or area figure printed over a wall or a door's swing, or running
  * off its own floor (#367). Each report also says, as data kept beside it, which text is printed
  * over what ({@link citeOverprint}, card AL6): the subject by kind (a room's `room-label`, a
- * `dim-*` figure) and every thing under it, with which of a label's texts (`parts`: its name, its
+ * `dim-*` figure, a chain span's `dim-line`) and every thing under it, with which of a label's texts (`parts`: its name, its
  * area figure) each hit involves, so a reader can tell the author's label from a figure the
  * `dims auto` chain drew, and the name from the area figure.
  *
@@ -29,7 +32,9 @@
  *  - the `dims auto` numbers the Scene was drawn with (`drawnAutoDims`, kept beside it by
  *    `toScene`) placed by {@link dimTextPrim} (the arithmetic `dim.render` letters them with), at
  *    the Scene's own `sizes`: every wall-thickness figure where card AL5's re-station left it (off
- *    every label, or not drawn), or, past that pass's count, where it was first drawn;
+ *    every label, or not drawn), or, past that pass's count, where it was first drawn; and each
+ *    chain span's dimension line and its two ticks, by {@link chainStrokes} (the strokes `dim.render`
+ *    draws them with, card SR7.74);
  *  - each symbol's DRAWN shapes — the polygons, closed paths and circles its `render` emits —
  *    not its footprint box. A line encloses no area and an arc stroke is not ink a number sits
  *    in, so neither is measured (the label placer's own rule, `primBBox`);
@@ -37,7 +42,14 @@
  *    demolished wall has none), and each leaf's quarter-disc from {@link doorLeaves}, the helper
  *    the door draws with;
  *  - the title block's row geometry from {@link titleBlockMetrics}, the one formula the chrome
- *    is laid out and drawn with.
+ *    is laid out and drawn with;
+ *  - each section mark as `section.render` drew it (card SR7.71): its cut and look strokes, read
+ *    as lines, and its name, read as text; and each `outdoor` surface's name and area figure where
+ *    the label placer left them. `dims auto` hugs the building (card SR7.1), so a chain can land
+ *    where an author put a section mark's end, and only this rule reads both. The label placer
+ *    already steers an `outdoor` label off the numbers (they are obstacles to it) and off the chains'
+ *    lines and ticks (by this rule's own line test, card SR7.74b), so one is reported only where that
+ *    surface has no clear ground for it.
  *
  * Widths start from the one shared estimate, {@link textWidth} (`characters × size × 0.62`), through
  * {@link textExtent}: the same model the label placer, the `dims auto` stagger and
@@ -73,6 +85,26 @@
  * read only for a text already over the piece, whose message names the piece, and its overprint
  * lists a `furniture-label` after the `symbol`.
  *
+ * A section mark's stroke is a line: a `dims auto` number is over it when the line enters the
+ * number's box (the test a leader is read by), whatever the stroke's weight. Its name, and an
+ * `outdoor` surface's name or area figure, is text: the number is over it when the two boxes share
+ * more than the same 2 % of the number's area (the test a room's label is read by).
+ *
+ * A chain span's dimension line and its ticks are lines too (card SR7.74): one runs through a
+ * symbol when it enters one of its drawn shapes, through a section mark when it crosses one of its
+ * strokes or enters its name's box, and through an `outdoor` surface's name or area figure when it
+ * enters that text's box. "Enters" is exact (`segmentRunsInto`, card SR7.74e): some stretch of the
+ * stroke lies strictly inside the shape or box, so a line that only runs along an edge, or touches
+ * a corner, does not, wherever the piece stands along it. Those two texts are boxed at the width they draw ({@link inkExtent}), not
+ * the estimate: a line has no area to set against the estimate's slack, and the estimate's box
+ * met a line that passed clear of the ink beside it. Only a chain's line is read: a zero-offset
+ * call-out's line lies on the wall it measures or across the curve, by convention, as its figure
+ * does. A witness line is not read: it starts on the facade point it measures, so it crosses
+ * whatever stands against the facade there by construction. Nor is what a line may cross in
+ * ordinary drafting: walls, openings, door swings, ground fills, another chain's lines or figures
+ * (the chain layout's own business), and room labels and leaders, which stand on floors no chain
+ * line reaches. One warning per span whose line runs through something, beside its figure's own.
+ *
  * A door's swing is the area its leaf sweeps, not the leaf and the arc alone: they enclose nothing
  * this measure can see, and it is the area the label placer steers off. "Off its floor" is the
  * same 2 % of the text's box outside the room's ring, a wall's centreline where a wall bounds it.
@@ -97,8 +129,9 @@
  * check `compile()` refuses a plan by); otherwise the rule files an `annotation-budget` skip. The
  * collision work is a count, {@link MAX_ANNOTATION_WORK}: one unit per (text, symbol) and
  * (number, label) pair whose boxes are compared, plus one per shape vertex clipped. Worst case
- * `numbers × symbols + labels × symbols + numbers × labels` pairs, each clip linear in the
- * shape's vertices; past the count the storey is skipped, never half-measured. A piece's own label
+ * `numbers × symbols + labels × symbols + numbers × labels` pairs, plus `numbers × marks` for the
+ * section marks' strokes and names and the `outdoor` labels' texts, each clip linear in the shape's
+ * vertices; past the count the storey is skipped, never half-measured. A piece's own label
  * adds no pair: it is read only for a text already over its piece (four vertices, clipped and
  * counted), so a plan of labelled pieces is measured exactly as far as one without labels.
  *
@@ -108,6 +141,14 @@
  * bands) clips the poché, whose one loop can run round the whole building. Worst case `labels × (swings + 1)` units plus `labels × poché vertices`, for a storey
  * whose every label touches a wall; past the count those three tests are dropped for the storey
  * with an `annotation-budget` note, and the symbol and `dims auto` reports stand.
+ *
+ * The chains' lines have a count of their own too, the same size (card SR7.74g), so that reading
+ * them can never cost a storey the reports above: `chain spans × (symbols + marks)` units, one per
+ * (span, symbol) and (span, mark text or stroke) pair, plus, for each symbol whose extent meets a
+ * span's, its shape's vertices for each pass a stroke's test makes over it (`segmentRunsInto`:
+ * one to cut the stroke where it meets the shape, one for each piece read), charged before the pass.
+ * Past the count the lines' reports are dropped for the storey with a `chain-line-budget` note, and
+ * every other report stands.
  *
  * The title check is closed form: one comparison per title row.
  */
@@ -123,16 +164,27 @@ import {
   type ResolvedElement,
   type ResolvedPlan,
   type RFurniture,
+  type ROutdoor,
   type RRoom,
+  type RSection,
 } from "../../ir.js";
 import type { ScenePrim } from "../../scene.js";
 import { BUILTIN_RUNTIME } from "../../registry.js";
 import { autoDimensions, type DrawnAutoDims, drawnAutoDims, drawnLeaders } from "../../scene-build.js";
 import { memoScene } from "../../scene-memo.js";
-import { dimTextPrim } from "../../elements/dim.js";
-import { titleBlockMetrics, titleRows } from "../../chrome-layout.js";
+import { chainStrokes, type DimStroke, dimTextPrim } from "../../elements/dim.js";
+import { titleBlockMetrics, titleRowFits, titleRows, titleValueFits } from "../../chrome-layout.js";
 import { drawBudgetDiagnostic } from "../../draw-budget.js";
-import { type DrawnLeader, isSymbolElement, sectorOf, segmentEntersRing, shapesOf } from "../../label-fit.js";
+import {
+  chainReadBox,
+  type DrawnLeader,
+  isSymbolElement,
+  sectorOf,
+  segmentEntersRing,
+  segmentsCross,
+  shapesOf,
+  strokesEnter,
+} from "../../label-fit.js";
 import { COLLIDE_MIN, meanExtent, wallBands } from "../../label-placement.js";
 import {
   type Box,
@@ -144,7 +196,7 @@ import {
   type TextBox,
   textBox,
 } from "../../text-layout.js";
-import { EM_PER_CHAR, inkWidth, textWidth } from "../../text-metrics.js";
+import { EM_PER_CHAR, textWidth } from "../../text-metrics.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "../../sheet-text.js";
 import { pointInRoomBox, roomBox } from "../../analyze.js";
 import { GridIndex } from "../../geometry/grid-index.js";
@@ -166,7 +218,7 @@ type TextPrim = Extract<ScenePrim, { t: "text" }>;
 export const MAX_ANNOTATION_WORK = 1_000_000;
 
 /** One drawn symbol: its element, its closed shapes, and their joint extent. */
-interface SymbolInk {
+export interface SymbolInk {
   el: ResolvedElement;
   shapes: Point[][];
   box: Box;
@@ -180,6 +232,90 @@ interface FurnitureLabel {
   el: ResolvedElement;
   prim: TextPrim;
   text: Text;
+}
+
+/** A section mark as drawn (card SR7.71): its cut and look strokes, and its name at each end. */
+export interface SectionMark {
+  el: RSection;
+  strokes: { a: Point; b: Point }[];
+  names: Text[];
+  /** Each name boxed at the width it draws ({@link inkExtent}): what a chain's line is read against (SR7.74). */
+  nameInks: Text[];
+}
+
+/** One text of an `outdoor` surface's label as drawn (card SR7.71): its name, or its area figure. */
+export interface GroundText {
+  el: ROutdoor;
+  prim: TextPrim;
+  text: Text;
+  /** The text boxed at the width it draws ({@link inkExtent}): what a chain's line is read against (SR7.74). */
+  ink: Text;
+  isName: boolean;
+}
+
+/** A `dims auto` chain span as its line is read (card SR7.74): what it carries, its strokes ({@link chainStrokes}) and their joint extent. */
+export interface ChainSpanInk<N> {
+  nb: N;
+  strokes: readonly DimStroke[];
+  box: Box;
+}
+
+/** What one chain span's line or ticks run through (card SR7.74). */
+export interface ChainLineHit<N> {
+  nb: N;
+  hits: ResolvedElement[];
+  marks: RSection[];
+  ground: GroundText[];
+}
+
+/**
+ * The chain spans whose dimension line, or the tick at either end of it, runs through a symbol, a
+ * section mark or an `outdoor` surface's name or area figure (card SR7.74), in span order. A stroke
+ * is a line, so it runs into a shape or a text's box or not ({@link strokesEnter}: some stretch of it
+ * strictly inside, card SR7.74e), and it crosses a section mark's stroke where the two cross.
+ *
+ * Counted on its own (card SR7.74g), so that reading the lines can never cost a storey the rule's
+ * other reports: `work` starts at `spans × (symbols + mark parts)`, a mark part being a section mark's
+ * stroke or name or a ground surface's text, and each pass a stroke's test makes over a symbol's shape
+ * whose extent meets the span's is charged before it is made. Once `work` passes `cap` the reading
+ * stops and `spent` is true; the caller drops every report then, never a part of them.
+ */
+export function readChainLines<N>(
+  lines: readonly ChainSpanInk<N>[],
+  syms: readonly SymbolInk[],
+  marks: readonly SectionMark[],
+  groundTexts: readonly GroundText[],
+  cap: number = MAX_ANNOTATION_WORK,
+): { perLine: ChainLineHit<N>[]; spent: boolean; work: number } {
+  let markParts = groundTexts.length;
+  for (const m of marks) markParts += m.strokes.length + m.names.length;
+  let work = lines.length * (syms.length + markParts);
+  let spent = work > cap;
+  /** Charge `n` units; false once the count is spent. */
+  const spend = (n: number): boolean => {
+    work += n;
+    if (work > cap) spent = true;
+    return !spent;
+  };
+  const perLine: ChainLineHit<N>[] = [];
+  for (const ln of lines) {
+    if (spent) break;
+    const through = (ring: readonly Point[]): boolean => strokesEnter(ln.strokes, ring);
+    const hits = syms
+      .filter((s) => boxesMeet(ln.box, s.box) && s.shapes.some((sh) => strokesEnter(ln.strokes, sh, spend)))
+      .map((s) => s.el);
+    const onMarks = marks
+      .filter(
+        (m) =>
+          m.strokes.some((ms) => ln.strokes.some((st) => segmentsCross(st.a, st.b, ms.a, ms.b))) ||
+          m.nameInks.some((t) => through(t.rect)),
+      )
+      .map((m) => m.el);
+    const onGround = groundTexts.filter((g) => through(g.ink.rect));
+    if (hits.length + onMarks.length + onGround.length > 0)
+      perLine.push({ nb: ln.nb, hits, marks: onMarks, ground: onGround });
+  }
+  return { perLine, spent, work };
 }
 
 /** What both rules here read off one storey's drawing: its annotated Scene and the `dims auto` layout it was drawn with. */
@@ -229,9 +365,13 @@ export const annotationOverlap: LintRule = {
   check(ctx: LintContext): Diagnostic[] {
     const { ir } = ctx;
     const hasSymbols = ir.elements.some(isSymbolElement);
+    const hasMarks = ir.elements.some(
+      (el) => el.kind === "section" || (el.kind === "outdoor" && (el as ROutdoor).label !== undefined),
+    );
     const rooms = ctx.rooms;
-    // Nothing can collide: no room to letter, and no `dims auto` number to sit on a symbol.
-    if (rooms.length === 0 && !(ir.autoDims && hasSymbols)) return [];
+    // Nothing can collide: no room to letter, and no `dims auto` number to sit on a symbol, a
+    // section mark or a ground surface's label.
+    if (rooms.length === 0 && !(ir.autoDims && (hasSymbols || hasMarks))) return [];
     const drawn = drawnStorey(ctx);
     if (drawn === null) {
       ctx.skip("annotation-budget");
@@ -254,11 +394,52 @@ export const annotationOverlap: LintRule = {
     const labels: { room: RRoom; prim: TextPrim; text: Text; ink: Text; symbol: Text; isName: boolean }[] = [];
     const roomById = new Map(rooms.map((r) => [r.id, r] as const));
     const named = new Set<RRoom>();
+    // The section marks and the ground surfaces' labels, as drawn (card SR7.71): read only against
+    // a `dims auto` number, in drawing order.
+    const markById = new Map<string, RSection>();
+    const groundById = new Map<string, ROutdoor>();
+    for (const el of ir.elements) {
+      if (el.kind === "section") markById.set(el.id, el as RSection);
+      else if (el.kind === "outdoor") groundById.set(el.id, el as ROutdoor);
+    }
+    const marks = new Map<string, SectionMark>();
+    const groundTexts: GroundText[] = [];
+    const groundNamed = new Set<ROutdoor>();
     // The walls' poche as drawn (openings cut, joints mitred); a demolished wall draws none.
     const walls: Point[][][] = [];
     for (const n of scene.nodes) {
       if (n.layer === "wallFill" && n.prim.t === "hatch") walls.push(n.prim.region);
       if (n.elementId === undefined) continue;
+      if (n.elementKind === "section") {
+        const el = markById.get(n.elementId);
+        if (!el || (n.prim.t !== "line" && n.prim.t !== "text")) continue;
+        let m = marks.get(el.id);
+        if (!m) {
+          m = { el, strokes: [], names: [], nameInks: [] };
+          marks.set(el.id, m);
+        }
+        if (n.prim.t === "line") m.strokes.push({ a: n.prim.a, b: n.prim.b });
+        else {
+          m.names.push(textBox(n.prim));
+          m.nameInks.push(chainReadBox(n.prim));
+        }
+        continue;
+      }
+      if (n.elementKind === "outdoor" && n.prim.t === "text") {
+        const el = groundById.get(n.elementId);
+        if (!el) continue;
+        // `outdoor.render` draws the name first, then the area figure, and only for a labelled surface.
+        const isName = !groundNamed.has(el);
+        groundNamed.add(el);
+        groundTexts.push({
+          el,
+          prim: n.prim,
+          text: textBox(n.prim),
+          ink: chainReadBox(n.prim),
+          isName,
+        });
+        continue;
+      }
       if (n.elementKind === "room" && n.prim.t === "text") {
         const room = roomById.get(n.elementId);
         if (!room) continue;
@@ -310,6 +491,21 @@ export const annotationOverlap: LintRule = {
       const prim = dimTextPrim(dm, scene.sizes, wording.mm);
       return { dm, prim, text: textBox(prim) };
     });
+    // Each chain span's dimension line and its two ticks, as drawn (card SR7.74): the strokes
+    // `dim.render` draws them with ({@link chainStrokes}), and their joint extent. Only a chain's: a
+    // zero-offset call-out's line lies on the wall it measures or across the curve, by convention.
+    // The label placer keeps an `outdoor` surface's label off the same strokes, by the same test
+    // (`chainLines`, card SR7.74b), so what is reported here is what it found no clear place for.
+    const lines = numbers.flatMap((nb) => {
+      const strokes = chainStrokes(nb.dm, scene.sizes);
+      if (!strokes) return [];
+      const box = emptyBox();
+      for (const st of strokes) {
+        grow(box, st.a);
+        grow(box, st.b);
+      }
+      return [{ nb, strokes, box }];
+    });
 
     const syms = [...symbols.values()];
     const swings = ctx.doors.flatMap((door) =>
@@ -327,7 +523,13 @@ export const annotationOverlap: LintRule = {
       return room && host ? [{ ...l, ledRoom: room, host }] : [];
     });
     const floorOf = (room: RRoom): RRoom => leaders.find((l) => l.ledRoom === room)?.host ?? room;
-    const pairs = (numbers.length + labels.length) * (syms.length + leaders.length) + numbers.length * labels.length;
+    const markList = [...marks.values()];
+    let markParts = groundTexts.length;
+    for (const m of markList) markParts += m.strokes.length + m.names.length;
+    const pairs =
+      (numbers.length + labels.length) * (syms.length + leaders.length) +
+      numbers.length * labels.length +
+      numbers.length * markParts;
     if (pairs > MAX_ANNOTATION_WORK) {
       ctx.skip("annotation-budget");
       return [];
@@ -475,7 +677,8 @@ export const annotationOverlap: LintRule = {
         if (f.outside) mark(e, "floor-edge", f.l);
       }
 
-    // A `dims auto` number over a symbol or a room's label: one warning per number.
+    // A `dims auto` number over a symbol, a room's label, a section mark or a ground surface's
+    // label: one warning per number.
     const perNumber: {
       dm: RDim;
       value: string;
@@ -486,6 +689,10 @@ export const annotationOverlap: LintRule = {
       over: typeof labels;
       /** The rooms whose leader it crosses (card AL3b). */
       leaders: RRoom[];
+      /** The section marks it is printed over: a stroke crosses it, or it is over the name (SR7.71). */
+      marks: RSection[];
+      /** The ground surfaces' texts it is printed over (SR7.71). */
+      ground: GroundText[];
     }[] = [];
     for (const nb of numbers) {
       const hits: ResolvedElement[] = [];
@@ -499,7 +706,15 @@ export const annotationOverlap: LintRule = {
       }
       for (const l of labels) if (over(nb.text, [l.text.rect], l.text.box)) onLabels.push(l);
       const onLeaders = leaders.filter((ld) => segmentEntersRing(ld.a, ld.b, nb.text.rect)).map((ld) => ld.ledRoom);
-      if (hits.length + onLabels.length + onLeaders.length > 0)
+      const onMarks = markList
+        .filter(
+          (m) =>
+            m.strokes.some((st) => segmentEntersRing(st.a, st.b, nb.text.rect)) ||
+            m.names.some((t) => over(nb.text, [t.rect], t.box)),
+        )
+        .map((m) => m.el);
+      const onGround = groundTexts.filter((g) => over(nb.text, [g.text.rect], g.text.box));
+      if (hits.length + onLabels.length + onLeaders.length + onMarks.length + onGround.length > 0)
         perNumber.push({
           dm: nb.dm,
           value: wording.plain(nb.prim.value),
@@ -509,12 +724,20 @@ export const annotationOverlap: LintRule = {
           furnitureLabels: onTexts,
           over: onLabels,
           leaders: onLeaders,
+          marks: onMarks,
+          ground: onGround,
         });
     }
     if (spent) {
       ctx.skip("annotation-budget");
       return [];
     }
+    // A chain span's line or ticks through a symbol, a section mark or a ground surface's label (card
+    // SR7.74), on a count of its own (card SR7.74g).
+    const read = readChainLines(lines, syms, markList, groundTexts);
+    // Measured whole or not at all: past their own count, the lines' reports are dropped with a note.
+    if (read.spent) ctx.skip("chain-line-budget");
+    const perLine = read.spent ? [] : read.perLine;
 
     for (const [room, e] of perRoom) {
       const name = room.label || undefined;
@@ -603,11 +826,19 @@ export const annotationOverlap: LintRule = {
           ? `the name "${l.prim.value}"`
           : `the area figure (${plainArea(l.prim.value)}) of ${ctx.nameOf(l.room)}`,
       );
-      const mixed = where !== "" && nb.over.some((l) => l.room !== floor);
+      // A section mark or a ground surface's text is in no room: "in" goes right after the pieces.
+      const mixed = where !== "" && (nb.over.some((l) => l.room !== floor) || nb.marks.length + nb.ground.length > 0);
       const leaderWords = nb.leaders.map((r) => `the leader of ${ctx.nameOf(r)}`);
+      // SR7.71: a section mark by the name it prints; a ground surface's text by its kind.
+      const markWords = nb.marks.map((m) => `the mark of section ${m.name}`);
+      const groundWords = nb.ground.map((g) =>
+        g.isName
+          ? `the name "${g.prim.value}" of the ${g.el.surface}`
+          : `the area figure (${plainArea(g.prim.value)}) of ${groundWord(g.el)}`,
+      );
       const things = mixed
-        ? listOf([`${listOf(pieces)}${where}`, ...labelWords, ...leaderWords])
-        : listOf([...pieces, ...labelWords, ...leaderWords]);
+        ? listOf([`${listOf(pieces)}${where}`, ...labelWords, ...leaderWords, ...markWords, ...groundWords])
+        : listOf([...pieces, ...labelWords, ...leaderWords, ...markWords, ...groundWords]);
       const tail = mixed ? "" : where;
       const pinnedLabel = nb.over.find((l) => l.room.labelAt !== undefined);
       const subject = {
@@ -616,11 +847,33 @@ export const annotationOverlap: LintRule = {
         diameter: `The diameter call-out ${nb.value} that ${setting} draws across the circle`,
         chain: `The figure ${nb.value} of a ${setting} chain`,
       }[kind];
-      const move = pinnedLabel
+      const labelled = nb.over[0]?.room ?? nb.leaders[0];
+      const firstMove = pinnedLabel
         ? `Move the \`label "${pinnedLabel.room.label}" at (x,y)\` point of ${roomRef(ctx, pinnedLabel.room)} clear of it`
         : nb.hits.length > 0
           ? `Move ${listOf(nb.hits.map(symbolWithId))} clear of it`
-          : `Give the label of ${roomRef(ctx, nb.over[0]?.room ?? nb.leaders[0]!)} a clear point with \`label "…" at (x,y)\``;
+          : labelled !== undefined
+            ? `Give the label of ${roomRef(ctx, labelled)} a clear point with \`label "…" at (x,y)\``
+            : undefined;
+      // SR7.71: a section mark's ends are the author's to place, a ground label's place the placer's.
+      // Beyond the chains, not just past this figure: an end moved just past one figure can land on
+      // the overall chain's line or figure further out (SR7.71b).
+      const markMoves = nb.marks.map(
+        (m) =>
+          `lengthen section ${m.name} so that its ends, where its strokes and name are drawn, stand beyond the chains`,
+      );
+      const grounds = [...new Set(nb.ground.map((g) => g.el))];
+      // SR7.71c: a shorter name can clear a number over the name (alone or with the area figure), never
+      // one over the area figure alone, which keeps its width.
+      const clearGround =
+        "so that it has clear ground beside the chain for its label (the label placer moves it there when it can";
+      const groundMoves = grounds.map((g) =>
+        !nb.ground.some((t) => t.el === g && t.isName)
+          ? `move or resize ${groundWord(g)} ${clearGround}; a shorter name leaves its area figure as wide)`
+          : `shorten the name of ${groundWord(g)}, or move or resize it ${clearGround})`,
+      );
+      const moves = [...(firstMove !== undefined ? [firstMove] : []), ...markMoves, ...groundMoves];
+      const move = moves.length > 0 ? `${moves[0]![0]!.toUpperCase()}${listOf(moves).slice(1)}` : "";
       const why = {
         thickness:
           "`dims auto all` letters each wall thickness once, on the longest straight wall of that thickness, at a run no crossing wall, opening, piece of furniture or stair stands on; this wall has no such run.",
@@ -628,7 +881,8 @@ export const annotationOverlap: LintRule = {
         diameter: "The `φ` call-out is lettered at the circle's centre.",
         chain: "A chain number sits outside the building's outer faces.",
       }[kind];
-      const anchor = pinnedLabel?.room ?? nb.hits[0] ?? nb.over[0]?.room ?? nb.leaders[0]!;
+      const anchor =
+        pinnedLabel?.room ?? nb.hits[0] ?? nb.over[0]?.room ?? nb.leaders[0] ?? nb.marks[0] ?? nb.ground[0]!.el;
       const figure: OverprintItemJson & { text: string } = {
         kind: FIGURE_KIND[kind],
         ...(floor ? { room: floor.id } : {}),
@@ -653,6 +907,17 @@ export const annotationOverlap: LintRule = {
           }),
         ),
         ...nb.leaders.map((r): OverprintItemJson => ({ kind: "leader", room: r.id })),
+        // A mark by its name, the id `describe()` lists it by (its element id is an auto-id).
+        ...nb.marks.map((m): OverprintItemJson => ({ kind: "section-mark", id: m.name })),
+        // One entry per ground surface whose label it covers, with the texts of that label it covers.
+        ...grounds.map(
+          (g): OverprintItemJson => ({
+            kind: "outdoor-label",
+            id: g.id,
+            text: g.label!,
+            parts: LABEL_PARTS.filter((p) => nb.ground.some((t) => t.el === g && t.isName === (p === "name"))),
+          }),
+        ),
       ];
       const warning: Diagnostic = {
         severity: "warning",
@@ -664,6 +929,51 @@ export const annotationOverlap: LintRule = {
         ],
       };
       out.push(citeOverprint(warning, { subject: figure, over: under }));
+    }
+
+    // SR7.74: a chain span's line, named by the figure it carries.
+    for (const ln of perLine) {
+      const grounds = [...new Set(ln.ground.map((g) => g.el))];
+      const things = listOf([
+        ...ln.hits.map(symbolWord),
+        ...ln.marks.map((m) => `the mark of section ${m.name}`),
+        ...ln.ground.map((g) =>
+          g.isName
+            ? `the name "${g.prim.value}" of the ${g.el.surface}`
+            : `the area figure (${plainArea(g.prim.value)}) of ${groundWord(g.el)}`,
+        ),
+      ]);
+      const moves = [
+        ...(ln.hits.length > 0 ? [`move ${listOf(ln.hits.map(symbolWithId))} clear of that line`] : []),
+        ...ln.marks.map(
+          (m) =>
+            `lengthen section ${m.name} so that its ends, where its strokes and name are drawn, stand beyond the chains`,
+        ),
+        ...grounds.map((g) => `move or resize ${groundWord(g)} so that its label stands clear of that line`),
+      ];
+      const move = listOf(moves);
+      const under: OverprintItemJson[] = [
+        ...ln.hits.map(symbolItem),
+        ...ln.marks.map((m): OverprintItemJson => ({ kind: "section-mark", id: m.name })),
+        ...grounds.map(
+          (g): OverprintItemJson => ({
+            kind: "outdoor-label",
+            id: g.id,
+            text: g.label!,
+            parts: LABEL_PARTS.filter((p) => ln.ground.some((t) => t.el === g && t.isName === (p === "name"))),
+          }),
+        ),
+      ];
+      const warning: Diagnostic = {
+        severity: "warning",
+        code: "W_ANNOTATION_OVERLAP",
+        ...ctx.at(ln.hits[0] ?? ln.marks[0] ?? ln.ground[0]!.el),
+        message: `The dimension line of the figure ${wording.plain(ln.nb.prim.value)} of a ${setting} chain runs through ${things}, so they overprint each other on the drawing.`,
+        hints: [
+          `A chain's dimension line runs outside the building's outer faces, the whole length of its span. ${move[0]!.toUpperCase()}${move.slice(1)}.`,
+        ],
+      };
+      out.push(citeOverprint(warning, { subject: { kind: "dim-line", text: ln.nb.prim.value }, over: under }));
     }
     return out;
   },
@@ -710,9 +1020,8 @@ export const titleOverflow: LintRule = {
     const overflowing = new Set<string>();
     if (title)
       for (const row of titleRows({ ...title }, undefined)) {
-        const width = textWidth(row.v, fs);
-        if (!(width > room)) continue;
-        const outside = width > w - pad;
+        if (titleValueFits(row.v)) continue;
+        const outside = textWidth(row.v, fs) > w - pad;
         overflowing.add(row.k);
         out.push({
           severity: "warning",
@@ -731,7 +1040,7 @@ export const titleOverflow: LintRule = {
     titleRows(title, scale, stamp, sheetText(block.entries)).forEach((row, i) => {
       const caption = english[i]!.k;
       if (row.k === caption || overflowing.has(caption)) return;
-      if (!(inkWidth(row.k, fs * 0.8) + inkWidth(row.v, fs) > room)) return;
+      if (titleRowFits(row.k, row.v)) return;
       out.push({
         severity: "warning",
         code: "W_TITLE_OVERFLOW",
@@ -866,6 +1175,13 @@ function symbolWord(el: ResolvedElement): string {
 /** A symbol with the id an agent edits it by, for a hint: the bed, then its id in backticks. */
 const symbolWithId = (el: ResolvedElement): string =>
   idAuthored(el) ? `${symbolWord(el)} (\`${el.id}\`)` : symbolWord(el);
+
+/**
+ * A ground surface for a hint (SR7.71): the deck "Terrace", by its kind and the label it prints.
+ * No id: resolve marks an authored id only on rooms, pieces, doors and windows ({@link idAuthored}),
+ * and an assigned one is no handle to edit by.
+ */
+const groundWord = (g: ROutdoor): string => `the ${g.surface} "${g.label}"`;
 
 /**
  * Did the author write this element's `id=`? Only then is the id quoted in a hint: an assigned

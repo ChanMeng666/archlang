@@ -47,3 +47,6 @@ dataset/out/
 .superpowers/
 .agents/
 .codex/
+
+# Python bytecode (the DXF read-back scripts under e2e/)
+__pycache__/

@@ -336,7 +336,7 @@ semantic facts: rooms, areas, adjacency, what doors connect
 | `--zone <path[,path…]>` | keep only the rooms declared in these `zone` blocks (nested zones roll up; paths are dotted, e.g. west.galleries) — a DISPLAY filter: `ok` and the exit code still weigh the whole plan |
 | `--select <key[,key…]>` | emit only these top-level keys of the --json object (rooms, doors, totals, access, circulation, freedom, …); the ok/plan/units/diagnostics envelope is always kept |
 | `--level <n>` | report this storey of a multi-storey plan as the top-level facts (a DISPLAY filter — `ok` and the exit code still weigh the whole plan) |
-| `--facts <symmetry\|syntax\|depends\|clearances\|quantities[,…]>` | also compute these opt-in facts: `symmetry` (the plan's symmetry group per layer — shell, rooms, full — and its repeated rooms), `syntax` (space-syntax depth, mean depth, RA, integration and control on the access graph), `depends` (per element, the ids it derives from and the `let`/parameter names it reads) and `clearances` (what each clearance rule measured, per storey under the default ruleset: a WC's sides, a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear width and approach, a stair's run and landings) and `quantities` (per storey, geometry only: wall length per category on the centreline and on the faces, room perimeters on the centreline and net, the net floor area, door and window counts by kind and width, wall face areas when the plan authors heights); absent by default |
+| `--facts <symmetry\|syntax\|depends\|clearances\|quantities\|stairs[,…]>` | also compute these opt-in facts: `symmetry` (the plan's symmetry group per layer — shell, rooms, full — and its repeated rooms), `syntax` (space-syntax depth, mean depth, RA, integration and control on the access graph), `depends` (per element, the ids it derives from and the `let`/parameter names it reads) and `clearances` (what each clearance rule measured, per storey under the default ruleset: a WC's sides, a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear width and approach, a stair's run and landings) and `quantities` (per storey, geometry only: wall length per category on the centreline and on the faces, room perimeters on the centreline and net, the net floor area, door and window counts by kind and width, wall face areas when the plan authors heights) and `stairs` (per storey, each stair's drawn treads and risers per flight, the risers across each landing and a winder's going on the walking line, and the riser on the storey height when the plan authors heights); absent by default |
 | `--waste <pct>` | with the `quantities` fact, also report `floor_area_with_waste_m2` = the net floor area × (1 + pct/100), pct from 0 to 100; absent unless given |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
 | `--json` | structured result on stdout, messages on stderr |
@@ -371,6 +371,9 @@ $ archlang describe plan.arch --facts depends --json --select depends
 
 # wall lengths, room perimeters, net floor area (and with 10% waste), door and window counts — geometry only
 $ archlang describe plan.arch --facts quantities --waste 10 --json --select quantities
+
+# each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights
+$ archlang describe house.arch --facts stairs --json --select stairs
 ```
 
 ### `archlang takeoff`
@@ -724,8 +727,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 183 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 183 KB of it (spec = the language, 30 KB; workflow = the agent loop, 36 KB; cli = every command, 38 KB; errors = the diagnostic catalog, 78 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 185 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 185 KB of it (spec = the language, 30 KB; workflow = the agent loop, 35 KB; cli = every command, 38 KB; errors = the diagnostic catalog, 80 KB) |
 | `--json` | structured result on stdout, messages on stderr |
 
 **Examples**
@@ -737,7 +740,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (78 KB) — read one section instead of paying for the whole 183 KB bundle
+# just the diagnostic catalog (80 KB) — read one section instead of paying for the whole 185 KB bundle
 $ archlang context --section errors
 ```
 

@@ -113,6 +113,11 @@
 - `gen:doors` writes the "Try it" blocks from `site-shared/doors.json` into `README.md`,
   `packages/mcp/README.md`, `editors/vscode/README.md` and `llms.txt` (in `gen:all` and the drift
   gate). Edit the JSON, never a block.
+- `sync:showcase` reads a checkout of the archlang-showcase repository (`ARCHLANG_SHOWCASE_DIR`,
+  default the sibling `../archlang-showcase`) into `docs/showcase.json` and the pictures in
+  `docs-site/public/showcase/`, then renders `docs/showcase.md`. CI has no checkout, so only the
+  render (`gen:showcase`) is in `gen:all` and the drift gate; `test/showcase-sync.test.ts` holds the
+  pictures and links to the manifest's digests. Re-run it after a showcase plan changes.
 - `gen:font-cjk` needs Python + fonttools + network and sits outside the drift gate.
 - `gen:3d-assets` (`packages/archlang-3d/scripts/gen-3d-assets.ts`) writes the 3D preview's posters,
   replay MP4s, GLBs and `manifest.json` into `docs-site/public/3d/`. It needs Chromium and ffmpeg
@@ -224,7 +229,7 @@ of a full run, the Windows and Node 18 shards. Wall-clock readings and their run
 | `node-22-tests` (Node 22 tests 1/7 … 7/7) | `vitest run --shard=N/7` |
 | `changelog` (CHANGELOG under [Unreleased]) | PR and merge queue, record-only PRs too: `scripts/check-changelog-unreleased.mjs HEAD^1` (every added CHANGELOG line under `[Unreleased]` or under the `## [x.y.z]` heading a release PR adds, no released line deleted). A deliberate edit of released history carries the PR label `changelog-exempt` (then `--exempt`: reported, not refused); label, then re-run the job. Not a required check; `node-22` requires its success (on a PR and in the queue) |
 | `node-22` (Node 22) | gates on `node-22-checks`, `node-22-tests` and, on a PR or in the queue, `changelog`; on a record-only PR, runs the docs leg |
-| `builds` (Workspace builds) | `build`, `typecheck:all`, all five workspace builds (docs, playground, MCP shim, hosted MCP Worker, VS Code), MCP `check-dist-resources.mjs`, VS Code bundle tests, `check:test-wiring`, `check:dxf` with ezdxf in a virtualenv (each only here) |
+| `builds` (Workspace builds) | `build`, `typecheck:all`, all five workspace builds (docs, playground, MCP shim, hosted MCP Worker, VS Code), MCP `check-dist-resources.mjs`, VS Code bundle tests, `check:test-wiring`, `check:dxf` with ezdxf in a virtualenv, wheels only, never its local-only render, ODA or AutoCAD readers, whose licences are not cleared for CI (each only here) |
 | `windows-tests` (Windows tests 1/5 … 5/5) | unproven push, merge queue and train PRs (job-level skip on other PRs and a proven push), on windows-latest: `vitest run --shard=N/5` at the runner's default line endings, shard 5 then `check:drift` (no `eval:ci`) |
 | `windows` (Windows (tests + drift)) | aggregator over `windows-tests`, on ubuntu: green with a job-summary line on an ordinary PR, requires the shards' skip on a proven push, else their `success` |
 | `e2e-playground-chromium` (Playground E2E chromium 1/3 … 3/3) | every playground spec in Chromium, three explicit spec lists balanced by measured seconds, then `Flaky tests` |
@@ -270,7 +275,7 @@ and cannot board a train.
    `REVIEW.md`, not the author's conclusion; two rounds at most. **High** (the review policy itself,
    workflows, root `package.json`, `vitest.config.ts`, `scripts/check-*`, the merge and CI-proof
    scripts (`scripts/ci-proven.mjs`, `merge-train.mjs`, `sync-main.mjs`, `gate-select.mjs`,
-   `nearest-tests.mjs`, `workspaces.mjs`) and `test/sequencer.ts`, baselines,
+   `nearest-tests.mjs`, `workspaces.mjs`, `biome-steps.mjs`) and `test/sequencer.ts`, baselines,
    `.gitleaksignore`, `.claude/settings.json` and hooks, owner rules, frozen artifacts, manifests,
    deploy config): also one fresh-context review, and the coordinator's own judgement that the diff is
    safe (the owner's standing approval: "判断是否能够合并，如果能，那就自动合并"). An executor
@@ -298,7 +303,9 @@ and cannot board a train.
       head>` on the train PR. The script says when that is not needed: a train of low-tier members only,
       or a one-member train whose tree is the member's reviewed tree.
    3. The coordinator, never an executor that authored a member (an executor never merges its own PR),
-      runs `npm run train -- --land <train pr> --wait`. It re-derives every member fact from GitHub and
+      runs `npm run train -- --land <train pr> --wait` with the train PR number the build printed (a
+      `gh pr list --search head:train/` in the same breath can still return nothing, and `--land` then
+      reads `--wait` as the number). It re-derives every member fact from GitHub and
       git (branch, draft, base, repository, tier, the pin inside the train head) instead of trusting the
       body's record, and it refuses unless the train head and every member's
       head are still the recorded ones, `main` is still the train's base, the review comments are there,

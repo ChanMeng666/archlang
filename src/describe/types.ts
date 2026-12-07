@@ -19,12 +19,13 @@ import type { SymmetryFacts } from "../analyze/symmetry.js";
 import type { SyntaxFacts } from "../analyze/syntax.js";
 import type { DependsFacts } from "../analyze/depends.js";
 import type { ScheduleRow } from "../sheet-tables.js";
-import type { SiteFacts } from "../site.js";
+import type { SiteFacts, SiteLotFacts } from "../site.js";
 import type { StairTurn, VerticalConnection, VerticalKind } from "../vertical.js";
 import type { RectEdge } from "../fixture-orientation.js";
 import type { KeepSummary } from "../keep.js";
 import type { ClearanceFacts } from "../lint/clearance-facts.js";
 import type { QuantityFacts } from "../analyze/quantities.js";
+import type { StairStepFact } from "../lint/stair-step-facts.js";
 
 export interface RoomSummary {
   id: string;
@@ -227,8 +228,9 @@ export interface OpeningSummary {
  * a 2200 mm parapet and has no other way to confirm it landed.
  *
  * The block is present **only when the source authored at least one `height`, `sill` or
- * `head` clause**, anywhere in the plan: a wall, a storey, an opening, an imported module.
- * That is the `doors[].kind` rule (present only when it is not the default) applied to a
+ * `head` clause**, anywhere in the plan: a wall, a storey, an opening, an imported module —
+ * or a `slab`, a `clear`, a `datum level` or a site's `ground`, which open this block and
+ * nothing else. That is the `doors[].kind` rule (present only when it is not the default) applied to a
  * whole block, and it is what makes the byte-identity law total — every plan written
  * before this layer existed describes exactly as it did.
  *
@@ -253,15 +255,21 @@ export interface HeightFacts {
    *  plan's, else 3000. What a wall inherits when it declares none. */
   storey_height: number;
   /**
-   * This storey's floor above the building's LOWEST floor, in mm — `0` for a
-   * single-storey plan and for the ground storey of any plan.
+   * This storey's floor above the datum storey's floor, in mm. The datum is the storey the
+   * plan's `datum level <n>` names (BW11), else the LOWEST storey — so without a `datum` this is
+   * `0` for a single-storey plan and for the lowest storey of any plan, and the storey `datum`
+   * names reports `0`, those below it a negative elevation.
    *
-   * The sum of the heights of the storeys below, so a 3600 ground floor puts the first
+   * The sum of the heights of the storeys between, so a 3600 ground floor puts the first
    * floor at 3600 whatever the storeys above it declare. It is NOT `level ×
    * storey_height`, and a consumer that computes it that way will be wrong on exactly the
    * plans that bothered to declare per-storey heights.
    */
   elevation: number;
+  /** The site's one constant outdoor ground level, `site { … ground <mm> }` (BW11), in mm relative
+   *  to the datum storey's floor (up is positive), the same on every storey. Present only when
+   *  written; the storey's floor stands `elevation - ground` above the ground. */
+  ground?: number;
   /** The storey's own `level … slab <mm>`: the floor construction under its floor, finish
    *  included. The slab and clear-height keys appear only when the plan writes a `slab` or a
    *  `clear` somewhere (MF-D1, RM-D17). */
@@ -692,8 +700,17 @@ export interface SceneSummary {
    * measured daylight outcome.** They name an aspect, in closed form, from `street` and
    * `hemisphere` alone; no sun model, latitude or date is involved anywhere. See
    * [the site layer](../src/site.ts).
+   *
+   * Present only when the `site` block writes a `street`: a block without one (RM-D144) names
+   * no direction here, even with a `hemisphere` (the orientation rules still read that inside
+   * the compiler), and its lot, if it writes a `boundary`, is {@link lot}.
    */
   site?: SiteFacts;
+  /**
+   * The lot facts of a `site` that writes a `boundary` and no `street` (RM-D144), which has no
+   * {@link site} to carry them. A site with a `street` reports them on `site`, as it always did.
+   */
+  lot?: SiteLotFacts;
   /**
    * The `place`d component instances this drawing is made of, in source order:
    * where each one's local origin landed and the rigid transform it carries. Present only
@@ -949,6 +966,13 @@ export interface SceneSummary {
    * {@link QuantityFacts}.
    */
   quantities?: QuantityFacts;
+  /**
+   * This storey's stairs, each with the treads and risers its drawing climbs on: per flight, per
+   * landing (a winder's going on the walking line), and the riser on the storey height where the
+   * plan authors heights. The counts the drawing, the 3D preview and `W_STAIR_RISER_TOO_HIGH` read.
+   * Present **only when requested** (`facts: ["stairs"]`). See {@link StairStepFact}.
+   */
+  stairs?: StairStepFact[];
   /** All problems from parse/link/resolve, with byte spans and codes. */
   diagnostics: Diagnostic[];
   /**

@@ -356,7 +356,7 @@ function rules(): [string, string][] {
     // ---- plan settings ---------------------------------------------------
     [
       "setting",
-      `units-stmt | grid-stmt | paper-stmt | scale-stmt | height-stmt | north-stmt | site-stmt | dims-stmt | schedule-stmt | legend-stmt | notes-stmt | sheet-text-stmt`,
+      `units-stmt | grid-stmt | paper-stmt | scale-stmt | height-stmt | datum-stmt | north-stmt | site-stmt | dims-stmt | schedule-stmt | legend-stmt | notes-stmt | sheet-text-stmt`,
     ],
     ["units-stmt", `"units" rws "mm"`],
     ["grid-stmt", `"grid" rws number`],
@@ -370,6 +370,8 @@ function rules(): [string, string][] {
     // language accepts.
     // `height <expr> clear <expr>`: a single-storey plan's clear height (RM-D17).
     ["height-stmt", `"height" rws expr ( rws "clear" rws expr )?`],
+    // `datum level <n>` (BW11): the storey whose floor is ±0, a whole storey number as `level` reads one.
+    ["datum-stmt", `"datum" rws "level" rws ( "-" ws )? number`],
     ["north-stmt", `"north" rws ( north-dir ( rws "hidden" )? | "hidden" )`],
     ["north-dir", `"up" | "down" | "left" | "right" | number`],
     // `site { street … [hemisphere …] }` — both value sets INJECTED from the closed
@@ -379,21 +381,22 @@ function rules(): [string, string][] {
     // repeat, which is what the parser accepts.
     ["site-stmt", `"site" ws "{" ws ( site-field ws )* "}"`],
     // `boundary` (v1.31) is a third field of the same block, in the same either-order
-    // shape. Three vertices minimum, the parser's own floor.
+    // shape. Three vertices minimum, the parser's own floor. `ground` (BW11) is a fourth: a
+    // signed literal, as the parser reads it.
     [
       "site-field",
-      `"street" rws compass-dir | "hemisphere" rws hemisphere | "boundary" ws point ws point ws point ( ws point )*`,
+      `"street" rws compass-dir | "hemisphere" rws hemisphere | "boundary" ws point ws point ws point ( ws point )* | "ground" rws ( "-" ws )? number`,
     ],
     ["compass-dir", litAlt(COMPASS_DIRECTIONS)],
     ["hemisphere", litAlt(HEMISPHERES)],
     ["dims-stmt", `"dims" rws "auto" ( rws dims-mode )?`],
     ["dims-mode", `"overall" | "rooms" | "walls" | "all"`],
     // Sheet tables: `schedule <subject>` (subjects injected from SCHEDULE_SUBJECTS, the
-    // parser's own closed list) and the bare `legend` flag.
+    // parser's own closed list) and the `legend` flag, whose `all` adds the fixture symbols.
     // `net` rides on `rooms` only; the grammar over-accepts it after `openings` (the parser refuses).
     ["schedule-stmt", `"schedule" rws schedule-subject ( rws "net" )?`],
     ["schedule-subject", litAlt(SCHEDULE_SUBJECTS)],
-    ["legend-stmt", `"legend"`],
+    ["legend-stmt", `"legend" ( rws "all" )?`],
     // `notes "…" ["…" …]` — one or more note strings for the sheet's NOTES table.
     ["notes-stmt", `"notes" ( rws string )+`],
     // `sheet text { <key> "…" … }`: the keys are a closed table of the parser's (`sheetTextKeys`), too
@@ -521,7 +524,16 @@ function rules(): [string, string][] {
     // THREE vertices minimum, not two — `parseRoom` fails outright below three
     // ("A polygon room needs at least three vertices"), and a two-point ring is
     // exactly the degenerate thing a decoder would otherwise be free to emit.
-    ["room-poly", `"polygon" ws point ws point ws point ( ws point )*`],
+    //
+    // A ring may also curve (card ARC2): `arc (x,y) radius R [cw|ccw] [major]`, the wall's own
+    // vertex clause (`readArcClause`), arriving at a vertex, so it never leads the ring; a ring with
+    // an arc needs only two vertices (`parseRoom`: a segment of a circle). Hence two branches: three
+    // or more plain points, or a point then anything with at least one arc in it. This grammar
+    // rejected every arc-edged room until the showcase set (card SR2) put one in `examples/`.
+    [
+      "room-poly",
+      `"polygon" ws point ( ws point ws point ( ws point )* | ( ws point )* ws wall-arc ( ws wall-vertex )* )`,
+    ],
     ["room-circle", `"circle" rws "at" ws point ws "radius" ws expr`],
     ["room-pos", `"at" ws point | rel-dir rws ref ( rws "align" rws ident )? ( rws "gap" ws expr )?`],
     ["rel-dir", `"right-of" | "left-of" | "below" | "above"`],

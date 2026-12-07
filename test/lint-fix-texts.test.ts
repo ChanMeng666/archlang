@@ -139,7 +139,7 @@ describe("W_ROOM_NO_FIXTURE — the hint's statement compiles, clears it, and ra
   door id=d on w_out at 2000 width 900
 }
 `;
-  // A relational room cannot take `anchor` (E_PLACE_REF), so it gets the `at (x,y)` form.
+  // A relational room is placed before its furniture, so it takes the `in <room> anchor` form.
   const RELATIONAL = `plan "Relational bath" {
   units mm
   wall id=w_out exterior thickness 200 { (0,0) (6000,0) (6000,3000) (0,3000) close }

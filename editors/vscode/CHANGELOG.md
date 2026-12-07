@@ -14,6 +14,54 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-07
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.72.0`** (no new statement, keyword or code): the
+  Markdown preview draws with the core's changes (the sheet fit now reserves what the page layout
+  places around the drawing, so some plans without a `scale` fit at a different scale; a long
+  `island`'s hob leaves a pan landing; an `outdoor` surface's label keeps off the `dims auto` chain
+  lines where it can), and the `W_SCALE_OVERFLOW` and `W_DRAWING_OVERFLOW` warnings the editor lists
+  among a file's diagnostics use the core's new wording and are raised by its new sheet fit. The
+  extension exports no DXF, and the core's lint changes reach it only inside the refactor action's
+  check that a rewrite leaves the lint findings as they were.
+
+## [0.57.1] - 2026-12-06
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.71.1`** (no change to the language): the core's
+  `finish` now shortens the title-block project name it writes to what the row holds, so the title
+  it adds no longer raises `W_TITLE_OVERFLOW`, and furnishes a room placed relationally
+  (`right-of …`) as it furnishes one placed `at (x,y)`; the `W_TITLE_OVERFLOW` catalogue example
+  uses an invented address. The extension runs neither `finish` nor `explain`, and every plan
+  compiles and lints byte-identically, so nothing it shows changes.
+
+## [0.57.0] - 2026-12-05
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.71.0`**: `datum level <n>` and
+  `site { … ground <mm> }` are new statements (the grammar highlights `datum` and `ground`), a
+  `site` block may leave out its `street`, and `legend all` keeps the full legend now that a plain
+  `legend` lists only what the drawing needs explained. The Problems panel can show the new codes
+  `E_DATUM_LEVEL`, `E_GROUND_RANGE` and `W_SETTING_REPEATED` (a setting written twice); the new
+  lint warning `W_SEAT_DRAWN_TWICE` is `archlang lint`'s, which the extension does not run. In the
+  plans an ` ```arch ` fence draws in the Markdown preview, a `status new` wall is drawn solid, a
+  floor or ground pattern stops short of the text on it, `dims auto` dimensions the building rather
+  than the site, and a multi-storey plan draws its lot line only on the storeys with ground. The
+  README shows the showcase's `city-apartment` and `riverside-house`.
+
+## [0.56.4] - 2026-12-03
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.70.0`** (no new statement or keyword): the core
+  adds the lint warning `W_CORRIDOR_DRAWN_INSIDE` and two taste criteria, which the extension does
+  not run, and fixes `dims auto` on a facade turned slightly off the axis, which a drawn preview
+  shows. The README's 3D preview caption no longer mentions contact shadows.
+
 ## [0.56.3] - 2026-11-28
 
 ### Changed

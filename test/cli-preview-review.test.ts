@@ -26,13 +26,23 @@ function run(args: string[], input?: string): Promise<{ status: number | null; s
 /**
  * Since fix/examples-sound (2026-10-27) every shipped example is warning-free, so the warned
  * sheets are read off examples AS THEY WERE: the current source with the lines that fix
- * changed put back, each found exactly once.
+ * changed put back, each found exactly once. Of those, only `hillside-villa` still overflows its
+ * sheet (card SR7.1e: the fit no longer reserves the sheet margin under the chains and the title
+ * block that stand in it), so `materials` is read on an A4 its building overflows.
  */
 const AS_WAS: Record<string, [string, string][]> = {
   "courtyard-house.arch": [["  roof overhang 500", "  roof overhang 600"]],
-  "materials.arch": [["  paper A2 landscape", "  paper A3 landscape"]],
+  // `W_SCALE_OVERFLOW`, with the legend it then drew (`legend all` since SR7.34: a plain one lists no
+  // fixture): not as it was, since its old A3 now holds it, but on A4.
+  "materials.arch": [
+    ["  paper A2 landscape", "  paper A4 landscape"],
+    ["  legend\n", "  legend all\n"],
+  ],
   "themed.arch": [["  door   at (1500,H)    width 900  wall exterior swing in\n", ""]],
+  // `W_DRAWING_OVERFLOW`: its old A2, with the legend it then drew, and its old doors.
   "hillside-villa.arch": [
+    ["  paper A1 landscape", "  paper A2 landscape"],
+    ["  legend\n", "  legend all\n"],
     ["d_linen  on w_linen_s at 1100 width 800", "d_linen  on w_linen_s at 1100 width 700"],
     ["d_en2_corr on en2.wall at 5300 width 800", "d_en2_corr on en2.wall at 5300 width 700"],
     ["d_enm      on en_m.wall at 7500 width 800", "d_enm      on en_m.wall at 7500 width 700"],

@@ -59,7 +59,7 @@ import {
   rotateForBackEdge,
 } from "./fixture-orientation.js";
 import { defaultFootprint, frontClearanceMm } from "./fixtures-catalog.js";
-import { FURNISH_TABLE, type FurnishItem, familyOf, servedBy } from "./furnish-table.js";
+import { FURNISH_TABLE, type FurnishItem, familyOf, servedBy, servedByPiece } from "./furnish-table.js";
 import { doorLeaves, normal, sectorIntersectsRect, segmentsOfWall, sub, unit, type WallSegment } from "./geometry.js";
 import { distToPolygonEdge, pointInPolygon, polygonsOverlap, rectRing } from "./geometry/polygon.js";
 import { roomRing } from "./geometry/room-ring.js";
@@ -522,24 +522,9 @@ export function furnishStage(
         );
         continue;
       }
-      let groups = groupsFor(uses);
-      const relational = room._placement === "relational";
-      if (relational) {
-        // `in <room> anchor` needs a room with authored `at` coordinates (E_PLACE_REF);
-        // `against wall` does not. Decided here, before any compile check.
-        const anchored = groups.flatMap((g) => g.items).find((i) => i.required && i.place !== "wall");
-        if (anchored) {
-          note(
-            room,
-            `${said(room)} was not furnished — a relational room has no fixed \`at\` to anchor in, and its \`${anchored.category}\` is placed \`in <room> anchor\`; give the room \`at (x,y)\` coordinates`,
-          );
-          continue;
-        }
-        groups = groups.map((g) => ({
-          use: g.use,
-          items: g.items.filter((i) => i.place === "wall"),
-        }));
-      }
+      // A relational room (`right-of a …`) is furnished as an absolute one is: rooms are placed
+      // before any furniture resolves (ADR 0028 §1), so `in <room> anchor` reads its final box.
+      const groups = groupsFor(uses);
       /** The room read once; `zone` also keeps every WC's access zone clear ({@link upgradeOf}). */
       const siteOf = (zone: ClearWorld | null): Site =>
         new Site(
@@ -552,7 +537,6 @@ export function furnishStage(
           stairs,
           gaps,
           windows,
-          !relational,
           zone,
         );
       const site = siteOf(null);
@@ -570,12 +554,20 @@ export function furnishStage(
         accept(room, uses, set);
         return true;
       };
-      const nowhere = (item: FurnishItem): string =>
+      /**
+       * Why no position was found for `use`'s required `item`. An unnamed wall still takes a
+       * piece in the anchored form, so a wall with no `id=` is a reason only for a use whose
+       * pieces stand in a run ({@link Detail.run}): "next to the piece before" is written
+       * `against wall … offset` alone, and an anchored piece has no run beside it.
+       */
+      const nowhere = (item: FurnishItem, use: UseKind): string =>
         site.walled === 0 && item.place !== "centre"
           ? `${said(room)} has no wall behind any of its edges to stand the required \`${item.category}\` against`
           : `no position for the ${item.category === "counter" ? `worktop (\`counter\`, ${(item.sizes ?? []).map(([a]) => a).join(", ")} mm along)` : `required \`${item.category}\``} in ${said(room)} clears its walls, its doors${site.nearStair ? ", its stair" : ""}${site.nearGap ? ", the voids and shafts on its floor" : ""} and the pieces before it${
-              site.named === 0 && item.place === "wall"
-                ? `, and no wall behind it has an \`id=\` of its own for \`against wall\` to name`
+              site.named === 0 &&
+              item.place === "wall" &&
+              (FURNISH_TABLE[use] ?? []).some((i) => DETAIL[i.category]?.run === true)
+                ? unnamedWalls(site, use)
                 : ""
             }`;
       /** The uses left out of a room that was furnished: each is reported, never scattered. */
@@ -585,7 +577,7 @@ export function furnishStage(
             room,
             d.codes
               ? `the ${d.use} pieces were left out of ${said(room)} — they would raise ${d.codes.join(", ")}, which the plan does not have now (the required \`${d.item.category}\` has no position that avoids it)`
-              : `the ${d.use} pieces were left out of ${said(room)} — ${nowhere(d.item)}`,
+              : `the ${d.use} pieces were left out of ${said(room)} — ${nowhere(d.item, d.use)}`,
             d.codes ?? undefined,
           );
       };
@@ -601,7 +593,7 @@ export function furnishStage(
       /**
        * One defining piece placed by the lint's own search (`pasteSet`, the statement the
        * `W_ROOM_MISSING_DEFINING` hint quotes), measured on the plan with `placed` written, and
-       * kept only when the gate accepts it. A statement in the `at (x,y)` form (a relational room)
+       * kept only when the gate accepts it. A statement in the `at (x,y)` form (a polygon room's)
        * is not taken: the stage never writes one. One resolve and one compile check, charged to
        * the room's budget.
        */
@@ -746,7 +738,7 @@ export function furnishStage(
       }
       if (first.length === 0) {
         if (together()) continue;
-        if (absent[0]) note(room, `${nowhere(absent[0].item)} — the room was left empty`);
+        if (absent[0]) note(room, `${nowhere(absent[0].item, absent[0].use)} — the room was left empty`);
         continue;
       }
       budget--;
@@ -1153,7 +1145,7 @@ function roomsByFill(ir: ResolvedPlan): { empty: RRoom[]; reported: Reported[]; 
       continue;
     }
     if (uses.length === 0) continue;
-    const families = new Set(held.flatMap((f) => servedBy(f.category)));
+    const families = new Set(held.flatMap(servedByPiece));
     const holds = (i: FurnishItem): boolean => [i.category, ...(i.or ?? [])].some((w) => families.has(familyOf(w)));
     const missing: Array<{ use: UseKind; categories: string[] }> = [];
     for (const use of uses) {
@@ -1249,6 +1241,12 @@ class Site {
   readonly walled: number;
   /** How many of those walls a statement can name: an authored `id=` no other wall shares. */
   readonly named: number;
+  /** Each edge with a wall behind it that a `walls from rooms` statement derived, in the order the
+   *  stage tries the edges ({@link Site.edges}), with that wall and how many doors and openings
+   *  stand on the edge. No statement can name such a wall: it has no author-facing id (ADR 0028 §3). */
+  readonly derived: ReadonlyArray<{ edge: RectEdge; wall: RWall; doors: number }>;
+  /** How many of its edges have an authored wall behind them (one the source writes). */
+  readonly handWritten: number;
   /** Does a flight or a landing claim some of this room's floor? */
   readonly nearStair: boolean;
   /** Does a void or a shaft take some of this room's floor? */
@@ -1267,8 +1265,6 @@ class Site {
     /** The rest of this storey's floor no piece stands on ({@link floorGaps}). */
     private readonly gaps: readonly BBox[],
     windows: readonly RWindow[],
-    /** Can a piece be written `in <room> anchor`? Not in a relational room. */
-    private readonly anchors: boolean,
     /** When set, a piece also keeps every WC's access zone clear (`wcZoneClear`), these the walls
      *  that end a zone; `null` reads the room as the stage always has (CV-F1). */
     private readonly zone: ClearWorld | null = null,
@@ -1379,6 +1375,11 @@ class Site {
           p.i - q.i,
       )
       .map((p) => p.e);
+    const behind = this.edges.map((e) => ({ e, wall: walls.find((w) => w.id === e.seg!.wallId) }));
+    this.derived = behind.flatMap(({ e, wall }) =>
+      wall?._derived !== undefined ? [{ edge: e.edge, wall, doors: e.doors }] : [],
+    );
+    this.handWritten = behind.filter(({ wall }) => wall !== undefined && wall._derived === undefined).length;
   }
 
   /**
@@ -1439,7 +1440,7 @@ class Site {
             const at = (e: Edge, slot: 0 | 1 | 2): void => {
               // A wall no statement can name: the fixture is written in the anchored form.
               if (item.place !== "wall" || !e.ref) {
-                if (this.anchors) offer(this.anchored(item, category, e, slot, along, depth, 0), true);
+                offer(this.anchored(item, category, e, slot, along, depth, 0), true);
                 return;
               }
               // A WC's corner stands its centreline the strictest ruleset's side clearance off the
@@ -1724,6 +1725,51 @@ function clearRun(
     return faceOf({ vertical: !run.vertical, c: v, lo: Math.min(p0, p1), hi: Math.max(p0, p1) }, edge) ?? v;
   };
   return run.vertical ? [cut(run.lo, "top"), cut(run.hi, "bottom")] : [cut(run.lo, "left"), cut(run.hi, "right")];
+}
+
+/**
+ * Why a room whose walls no statement can name takes no `use` run, and what to write (cards SR4b.4,
+ * SR4b.10). A run is written `against wall <id> … offset` alone. Behind hand-written walls the
+ * remedy is an `id=` on one. A wall `walls from rooms` derived has no name to write (ADR 0028 §3),
+ * so there the remedy is the same wall typed by the rooms (`wall id=… between <A> and <B>` for a
+ * partition, `around [<rooms>]` for the outline), which takes over the span the statement derived.
+ *
+ * The note quotes one such wall, as resolved (category, thickness, status): the first, in the order
+ * the stage tries the room's edges (a wall with no door first, then one with no window, then the
+ * longer), whose edge holds none of the room's doors or openings, or, when every edge holds one,
+ * the first in that order. It never quotes a partition an `open between` voids, as an authored wall
+ * on an open edge is refused (`E_WALL_BETWEEN_OPEN`), nor a courtyard's ring, which no `around`
+ * writes (it refuses any hole). When every derived wall behind the room is one of those, the note
+ * says why for each and quotes no wall; a hand-written wall behind the room is then named as the
+ * remedy, as it is beside a quoted one.
+ */
+function unnamedWalls(site: Site, use: UseKind): string {
+  const run = `the ${use} run stands its pieces side by side, which only \`against wall … offset\` can write`;
+  if (site.derived.length === 0)
+    return `, and no wall behind it has an \`id=\` of its own for \`against wall\` to name: ${run}`;
+  const lead = `, and no wall behind it has a name for \`against wall\` to write: ${run}; \`walls from rooms\` names none of the walls it derives`;
+  const byHand = site.handWritten > 0 ? "give a wall written by hand an `id=`" : null;
+  /** Why no authored wall can be typed in this derived wall's place, or null when one can. */
+  const why = ({ wall }: Site["derived"][number]): string | null => {
+    const d = wall._derived!;
+    if (d.open !== undefined)
+      return "is opened by an `open between` (an authored wall there is refused, `E_WALL_BETWEEN_OPEN`)";
+    return d.ring === "inner" ? "is a courtyard's ring" : null;
+  };
+  const typeable = site.derived.filter((b) => why(b) === null);
+  const pick = typeable.find((b) => b.doors === 0) ?? typeable[0];
+  if (pick === undefined) {
+    const reasons = [...new Set(site.derived.map((b) => why(b)!))];
+    return `${lead}, and each one behind the room ${reasons.join(" or ")}${byHand ? `: ${byHand}` : ""}`;
+  }
+  const w = pick.wall;
+  const pair = w._derived!.between;
+  const head = `\`wall id=<name> ${w.category} thickness ${fmtSource(w.thickness)}${w.status !== undefined ? ` status ${w.status}` : ""}`;
+  const quoted =
+    pair !== undefined
+      ? `${head} between ${pair[0]} and ${pair[1]}\``
+      : `${head} around [<rooms>]\` listing every room the outline goes round`;
+  return `${lead}, so write the one behind the room's ${pick.edge} edge yourself, as ${quoted}, which takes over the span \`walls from rooms\` derived there${byHand ? `, or ${byHand}` : ""}`;
 }
 
 /** How a statement in the plan body can name the wall behind `seg`, or null when it cannot. */

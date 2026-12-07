@@ -644,12 +644,14 @@ jobs:
 
       # The DXF through an independent reader (backlog U.13). ezdxf is a test tool, in a virtualenv
       # because `python -I` ignores the user site. With no reader the check fails under CI, so this
-      # step cannot pass without having read anything.
+      # step cannot pass without having read anything. It also reads every page back as a strict CAD
+      # reader would. Wheels only. Licence-uncleared readers never run here: the render (PyMuPDF,
+      # AGPL), the ODA File Converter and AutoCAD's console are local only (docs/testing.md).
       - name: DXF read back by ezdxf
         if: env.FULL_CI == 'true'
         run: |
           python3 -m venv "$RUNNER_TEMP/dxf-reader"
-          "$RUNNER_TEMP/dxf-reader/bin/pip" install --quiet -r e2e/requirements.txt
+          "$RUNNER_TEMP/dxf-reader/bin/pip" install --quiet --only-binary=:all: -r e2e/requirements.txt
           ARCHLANG_DXF_PYTHON="$RUNNER_TEMP/dxf-reader/bin/python" npm run check:dxf
 
       # (appended by later workstreams)
@@ -1253,12 +1255,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Balanced by summed test seconds (the list reporter's per-test times, CI run
+          # 47541110514): no-sideways 241, page-chrome 223, homepage-links 158, routes 133,
+          # archlive 60, gallery 51, three-d 39, arch-plan 11.
           - shard: 1
-            specs: e2e/page-chrome.spec.ts
+            specs: e2e/arch-plan.spec.ts e2e/archlive.spec.ts e2e/page-chrome.spec.ts
           - shard: 2
-            specs: e2e/gallery.spec.ts e2e/homepage-links.spec.ts
+            specs: e2e/gallery.spec.ts e2e/no-sideways.spec.ts
           - shard: 3
-            specs: e2e/arch-plan.spec.ts e2e/archlive.spec.ts e2e/routes.spec.ts e2e/three-d.spec.ts
+            specs: e2e/homepage-links.spec.ts e2e/routes.spec.ts e2e/three-d.spec.ts
     env:
       # FULL_CI here means "run the steps": a code change that no train PR run proved.
       FULL_CI: ${{ needs.changes.outputs.code != 'false' && (needs.changes.result != 'success' || needs.changes.outputs.proven != 'true') }}

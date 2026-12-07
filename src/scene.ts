@@ -17,7 +17,8 @@
  * (north arrow, scale bar, title block) stays in the backends.
  *
  * A hatch prim's `origin`/`zoom` re-frame one region's tile and are honoured by SVG (and so PNG)
- * only; the legend's ground swatches set them (`hatches.ts` `groundSwatchFrame`, `sheet-tables.ts`).
+ * and DXF (the pattern's origin and scale), not PDF; the legend's ground swatches set them
+ * (`hatches.ts` `groundSwatchFrame`, `sheet-tables.ts`).
  */
 
 import type { NorthDir, Point, TitleNode } from "./ast.js";
@@ -97,6 +98,16 @@ export function weightWidth(w: LineWeight, sizes: RenderSizes): number {
 
 /** `extraThin` / `thin` as an exact fraction: the ISO 128 pens 0.13 mm / 0.18 mm. */
 export const EXTRA_THIN_RATIO: readonly [number, number] = [13, 18];
+
+/**
+ * The door-leaf pen: an open leaf's slab (`elements/door.ts`) and a sliding, folding or glazed
+ * panel (`elements/door-panels.ts`) are stroked at 1.3 × `thin`, between `thin` and `medium`, so
+ * the leaf reads over the swing arc's `extraThin` and under the cut wall. One function so the DXF
+ * `A-DOOR` lineweight reads the very pen the drawing uses (`src/export/dxf.ts`).
+ */
+export function doorLeafPen(sizes: RenderSizes): number {
+  return sizes.thin * 1.3;
+}
 
 /** Named line types (dash conventions). `continuous` is the default solid line. */
 export const LINE_TYPES = ["continuous", "dashed", "center", "hidden"] as const;
@@ -452,7 +463,12 @@ export interface Scene {
   parts?: readonly ScenePart[];
 }
 
-/** A dimension's tick, as a fraction of {@link RenderSizes.refDim}: half its length along the slant. */
+/**
+ * A dimension's tick, as a fraction of {@link RenderSizes.refDim}: half its length along the slant,
+ * so a drawing's tick is `scene.sizes.refDim * DIM_TICK`. Public from the package root (ADR 0031,
+ * amendment 2026-12-04), so an embedding editor draws its own dimensions with the drawing's ticks;
+ * a change to the value is a change to every dimension drawn.
+ */
 export const DIM_TICK = 0.012;
 
 /** A turn by a whole number of quarters, counter-clockwise as the sheet reads. */

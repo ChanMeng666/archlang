@@ -72,6 +72,7 @@ import {
   viewToolbar,
 } from "@chanmeng666/archlang-3d/browser";
 import { adapt3d, mesh3d } from "./plan3d.js";
+import { worldFor } from "./lib-world.js";
 
 /** The drawing size before the stage has a size of its own (a hidden tab): the replay HTML's 16:9. */
 const WIDTH = 960;
@@ -106,8 +107,8 @@ export const COACH_TEXT_TOUCH = "Drag to turn · pinch to zoom · two-finger dra
 const touchScreen = (): boolean =>
   window.matchMedia?.("(pointer: coarse)").matches === true || window.matchMedia?.("(hover: none)").matches === true;
 /** What the stage says while the browser has taken its WebGL context away (ruling MP-D3). */
-export const LOST_TEXT = "3D view paused. Tap to draw it again.";
-export const LOST_TEXT_MOUSE = "3D view paused. Click to draw it again.";
+export const LOST_TEXT = "3D preview paused. Tap to draw it again.";
+export const LOST_TEXT_MOUSE = "3D preview paused. Click to draw it again.";
 
 /**
  * The editor's compile of the same source, when it has one whose drawing is the light one this tab
@@ -565,12 +566,14 @@ export function mountPreview3d(host: HTMLElement): Preview3d {
     let gl: HTMLCanvasElement | undefined;
     let view: string;
     try {
-      const r = adapt3d(source);
+      // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
+      const world = worldFor(source);
+      const r = adapt3d(source, world.world);
       if (!r.ok) {
         refuse(r.refusal.message);
         return false;
       }
-      const drawn: Drawn = given ?? compile(source);
+      const drawn: Drawn = given ?? compile(source, world);
       if (drawn.errors.length > 0 || !drawn.svg) {
         refuse(drawn.errors[0]?.message ?? "the core did not draw the plan.");
         return false;

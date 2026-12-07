@@ -218,7 +218,9 @@ onBeforeUnmount(() => {
             <a href="#ways-in">claude.ai, VS Code and the rest&nbsp;↓</a>
           </p>
 
-          <!-- D4: N is the number of example plans this build compiled into the site. -->
+          <!-- D4: N is the number of example plans this build compiled into the site: the rows of
+               EXAMPLE_ROWS, which the playground's menu counts too; a theme variant is not a plan
+               (card SR4c). -->
           <p class="proof">
             {{ EXAMPLE_COUNT }} example plans, every one compiled and checked in CI · SVG · PDF · DXF · PNG ·
             MIT
@@ -239,7 +241,8 @@ onBeforeUnmount(() => {
 
           <div class="code-stage" :data-phase="phase">
             <div class="code-chrome">
-              <span class="code-chrome__file">{{ PAIR.id }}.arch<template v-if="PAIR.model"> · written by {{ PAIR.model }}</template></span>
+              <!-- The credit wraps rather than ellipsises, so `arch finish` is never cut off. -->
+              <span class="code-chrome__file">{{ PAIR.id }}.arch<template v-if="PAIR.model"> · by {{ PAIR.model }}, then arch finish</template></span>
               <span class="code-chrome__status">{{
                 phase === "typing" ? "compiling" : phase === "brief" ? "reading the brief" : "compiled"
               }}</span>
@@ -512,9 +515,7 @@ onBeforeUnmount(() => {
 }
 .code-chrome__file {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--src-muted);
 }
 .code-chrome__status {

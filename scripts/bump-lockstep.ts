@@ -10,7 +10,9 @@
  *   - `packages/mcp/server.json`: BOTH `version` fields, set to the shim's version;
  *   - `editors/vscode/package.json`: the core dep range;
  *   - `package-lock.json`: the `packages/mcp` entry (version, core range) and the `editors/vscode`
- *     entry (core range), edited in place, no `npm install` (the 1.57.0 release commit made these edits by hand).
+ *     entry (core range), plus the lock's own top-level `version` and its root `""` entry's version
+ *     (both read from the root `package.json`, when the root has one), edited in place, no
+ *     `npm install` (the 1.57.0 release commit made these edits by hand).
  * NOT moved, by design: the root `package.json` version (the release PR's own edit), the
  * `@chanmeng666/archlang-font-cjk` exact pin (it equals `packages/font-cjk`'s version, which moves
  * only on a font release, never with the core; `release.yml` refuses a mismatch), `editors/vscode`'s
@@ -20,7 +22,7 @@
  * (`packages/mcp/test/lockstep.test.ts`, `editors/vscode/test/lockstep.test.ts`) stay the verifier.
  * Edits are text replacements, so every other byte of each manifest is untouched.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -130,6 +132,27 @@ export function pinLockstep(
   };
   lockEntry("packages/mcp", shim, "dependencies range");
   lockEntry("editors/vscode", undefined, "devDependencies range");
+  // The lock's own version and its root entry mirror the root `package.json` (bumped by hand
+  // before this runs), so `test/version-identity.test.ts` stays green after a release.
+  if (existsSync(resolve(root, "package.json"))) {
+    const rootVersion = (JSON.parse(read("package.json")) as { version?: string }).version;
+    if (rootVersion !== undefined) {
+      const top = /^( {2}"version": ")([^"]*)(")/m.exec(lock);
+      if (top && top[2] !== rootVersion) {
+        lock = lock.replace(/^( {2}"version": ")([^"]*)(")/m, `$1${rootVersion}$3`);
+        edits.push({ file: lockRel, field: "version", from: top[2]!, to: rootVersion });
+      }
+      const start = lock.indexOf(`\n    "": {`);
+      if (start < 0) throw new Error(`${lockRel}: root entry not found`);
+      const end = lock.indexOf("\n    }", start + 1);
+      const block = lock.slice(start, end);
+      const m = /("version": ")([^"]*)(")/.exec(block);
+      if (m && m[2] !== rootVersion) {
+        lock = lock.slice(0, start) + block.replace(/("version": ")([^"]*)(")/, `$1${rootVersion}$3`) + lock.slice(end);
+        edits.push({ file: lockRel, field: `"" version`, from: m[2]!, to: rootVersion });
+      }
+    }
+  }
   save(lockRel, lock);
   return edits;
 }
@@ -170,7 +193,7 @@ function main(argv: string[]): number {
   if (edits.length === 0) process.stdout.write(`already pinned to ${version}\n`);
   else if (!dry) {
     process.stdout.write(
-      "next: npm run gen:plugin && npm run gen:agent-manifests && npm run gen:arch-plan, then the lockstep tests\n",
+      "next: npm run gen:plugin && npm run gen:agent-manifests && npm run gen:arch-plan, then the lockstep tests and test/version-identity.test.ts\n",
     );
   }
   return 0;

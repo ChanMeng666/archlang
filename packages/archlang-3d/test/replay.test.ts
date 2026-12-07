@@ -491,6 +491,14 @@ describe("replay HTML", () => {
     // where every plan is refused fails instead of passing on nothing.
     let checked = 0;
     const refused: string[] = [];
+    // A known defect, each with its card, closed both ways (it must still warn). Each entry is the
+    // exact list of codes the plan raises today, so a new W3D code, a lost one or a plan the adapter
+    // now refuses fails here, and `seen` keeps every entry a plan that was checked. Empty since card
+    // SR8.1: the library pavilion's four `W3D_FLOOR_OVERLAP`s (finding SR7.27, 4250 mm² each, its
+    // round rooms against the arc-edged rooms round them) are gone, its floors' curves now cut at
+    // the same absolute angles (`floorCircleRing`, `floorRingOfEdges`).
+    const KNOWN: Record<string, { codes: string[]; card: string }> = {};
+    const seen = new Set<string>();
     for (const [name, src] of Object.entries(EXAMPLE_FILES)) {
       const r = adaptPlan(src, { world: WORLD });
       if (!r.ok) {
@@ -498,11 +506,22 @@ describe("replay HTML", () => {
         continue;
       }
       checked++;
+      const known = KNOWN[name];
+      if (known) {
+        seen.add(name);
+        expect(
+          r.warnings.map((w) => w.code),
+          `${name}: changed? fixed by ${known.card}: remove it from KNOWN; otherwise explain the new list`,
+        ).toEqual(known.codes);
+        continue;
+      }
       expect(
         r.warnings.map((w) => w.code),
         name,
       ).toEqual([]);
     }
+    // Closed the other way: every KNOWN plan was adapted and checked (none refused, none gone).
+    expect([...seen].sort(), "KNOWN plans that were not checked (refused or gone)").toEqual(Object.keys(KNOWN).sort());
     expect(
       refused.filter((n) => !n.includes("/")),
       "top-level examples refused",

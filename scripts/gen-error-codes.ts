@@ -32,6 +32,8 @@ export function renderErrorCodes(): string {
     "",
     "| Code | Severity | Summary |",
     "| --- | --- | --- |",
+    // GitHub's anchor (`#e_acc_placement`), live where github.com renders this file; the site copy
+    // (`/errors`) re-spells it as VitePress's heading id in `docs-site/link-rewrite.mjs`.
     ...ERROR_CODES.map(
       (c) => `| [\`${c}\`](#${c.toLowerCase()}) | ${ERROR_CATALOG[c]!.severity} | ${ERROR_CATALOG[c]!.message} |`,
     ),

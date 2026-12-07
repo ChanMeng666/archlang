@@ -1,8 +1,8 @@
 # Floor plan MCP server
 
 ArchLang is an open-source language for floor plans, created by
-[Chan Meng](https://github.com/ChanMeng666): you write `.arch` text and compile it to SVG, DXF or
-PDF.
+[Chan Meng](https://github.com/ChanMeng666): you write `.arch` text and the MCP tools compile it to SVG
+(plus ASCII and Plan JSON), or use the CLI for DXF and PDF.
 
 ## No install
 
@@ -135,7 +135,7 @@ Yes. `@chanmeng666/archlang-mcp` is an MCP server for ArchLang floor plans. Run 
 Yes, by writing it as text. The agent writes ArchLang source, the `compile` tool draws it as SVG,
 and `describe` and `lint` tell the agent the room areas, what each door connects and what is wrong,
 so it can check the plan against the brief without looking at the drawing. The
-[agent gallery](/gallery) shows plans agents wrote from one-paragraph briefs.
+[agent gallery](/gallery) shows plans an agent wrote from one-paragraph briefs.
 
 ### Does the hosted MCP server need an account or an API key?
 

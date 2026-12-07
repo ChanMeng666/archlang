@@ -17,6 +17,7 @@ small enough for one page is a single file here.
 | `label-crowding/` | Dense sheets that stay legible: north arrow, dims, leaders, text overprint | open: its cards are taken in the `product-roadmap/` stages |
 | `ai-first-language/` | What ArchLang can borrow from other languages and the LLM-codegen literature | open as a research record: its cards are `product-roadmap/` track 10 |
 | `modularity-and-flywheel.md` | Package splits, arc-wall defects, jurisdiction data and a content-free diagnostics flywheel | open: MX1 and MX2 not started, MX3 waits on its condition; other residue is in `docs/backlog.md` |
+| `hosted-export.md` | A hosted DXF download URL, the sweep and wording fix for public descriptions of what the MCP tools return, and a time-boxed PDF test | open: not started; cards RM9.38 to RM9.40 in `product-roadmap/` track 11 (RM-D117, RM-D118, delegated) |
 | `arc2-room-arcs.md` | Arc edges in `room polygon`: the room-ring seam and the ARC2 card | closed: ARC2 shipped, residue ARC2b is in `docs/backlog.md` |
 | `geo-seo/` | GEO/SEO wave 3: authority, agent discovery, internal links, the monthly panel | open as an operating cadence, not a development queue |
 | `ci-throughput.md` | Options to shorten the PR cycle | closed: A–D and G live, E and F declined |
@@ -24,6 +25,7 @@ small enough for one page is a single file here.
 | `public-surfaces/` | The playground, docs home and README rework so a visitor tries it in a minute | closed: done |
 | `engineering-health/` | Guards for every "change one, break another" class and pure-move splits | closed: only the open list in `closing-audit.md` remains |
 | `archlang-3d/` | A pointer to the archived 3D programme | archived: the 3D plan and ADR drafts live in the lab |
+| `showcase-redesign/` | Redraw every public example and 3D preview from one showcase set (`examples/showcase/`), and fix the product problems found while drawing it (cards SR7.x) | open: its own wave order in § 4b, resume at its `handoff.md`; the public pages (SR4), the showcase repository (SR5) and the page audit (SR6) are not started |
 
 The backlog (`docs/backlog.md`) points here for programme work; `docs/adr/` holds the decisions that
 outlive a programme.

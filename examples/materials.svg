@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="594mm" height="420mm" viewBox="-6842.5 -4515 29700 21000" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="594mm" height="420mm" viewBox="-6842.5 -5195 29700 21000" font-family="Helvetica, Arial, sans-serif">
 <defs><pattern id="hatch-brick-s1_5-a90" patternUnits="userSpaceOnUse" width="270" height="126" patternTransform="rotate(90)"><rect width="270" height="126" fill="#e9e4db"/><line x1="0" y1="126" x2="270" y2="126" stroke="#b9b1a4" stroke-width="5.4"/><line x1="0" y1="63" x2="270" y2="63" stroke="#b9b1a4" stroke-width="5.4"/><line x1="135" y1="0" x2="135" y2="63" stroke="#b9b1a4" stroke-width="5.4"/><line x1="0" y1="63" x2="0" y2="126" stroke="#b9b1a4" stroke-width="5.4"/><line x1="270" y1="63" x2="270" y2="126" stroke="#b9b1a4" stroke-width="5.4"/></pattern><pattern id="hatch-concrete" patternUnits="userSpaceOnUse" width="96" height="96"><rect width="96" height="96" fill="#e9e4db"/><circle cx="24" cy="28.8" r="8.1" fill="#b9b1a4"/><circle cx="67.2" cy="59.52" r="5.4" fill="#b9b1a4"/><circle cx="43.2" cy="81.6" r="6.75" fill="#b9b1a4"/></pattern><pattern id="hatch-insulation" patternUnits="userSpaceOnUse" width="72" height="72"><rect width="72" height="72" fill="#e9e4db"/><path d="M0,0 L72,72 M72,0 L0,72" stroke="#b9b1a4" stroke-width="4.5" fill="none"/></pattern><pattern id="hatch-none" patternUnits="userSpaceOnUse" width="60" height="60"><rect width="60" height="60" fill="#e9e4db"/></pattern><pattern id="poche" patternUnits="userSpaceOnUse" width="60" height="60" patternTransform="rotate(45)"><rect width="60" height="60" fill="#e9e4db"/><line x1="0" y1="0" x2="0" y2="60" stroke="#b9b1a4" stroke-width="6.3"/></pattern><pattern id="hatch-tile" patternUnits="userSpaceOnUse" width="108" height="108"><rect width="108" height="108" fill="#e9e4db"/><rect x="0" y="0" width="108" height="108" fill="none" stroke="#b9b1a4" stroke-width="5.4"/></pattern></defs>
-<rect x="-6842.5" y="-4515" width="29700" height="21000" fill="#ffffff"/>
+<rect x="-6842.5" y="-5195" width="29700" height="21000" fill="#ffffff"/>
 <g id="A-FLOR" inkscape:groupmode="layer" inkscape:label="A-FLOR">
 <polygon points="0,0 12000,0 12000,8000 0,8000" fill="#f6f4ef"/>
 <polygon points="12000,0 16000,0 16000,3000 12000,3000" fill="#f6f4ef"/>
@@ -416,155 +416,68 @@
 <text x="3900" y="328.75" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 3900 328.75)">300</text>
 </g>
 <g id="A-ANNO" inkscape:groupmode="layer" inkscape:label="A-ANNO">
-<polygon points="-150,10482.5 2925,10482.5 2925,11672.5 -150,11672.5" fill="none" stroke="#333333" stroke-width="9"/>
-<text x="-114" y="10567.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central" font-weight="600">ROOM SCHEDULE</text>
-<line x1="-150" y1="10652.5" x2="2925" y2="10652.5" stroke="#333333" stroke-width="9"/>
-<text x="-12.5" y="10737.5" font-size="76" fill="#888888" text-anchor="middle" dominant-baseline="central" font-weight="600">NO.</text>
-<text x="161" y="10737.5" font-size="76" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">NAME</text>
-<line x1="125" y1="10652.5" x2="125" y2="11502.5" stroke="#333333" stroke-width="6.5"/>
-<text x="2189" y="10737.5" font-size="76" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">AREA (CENTRELINE, m²)</text>
-<line x1="1125" y1="10652.5" x2="1125" y2="11672.5" stroke="#333333" stroke-width="6.5"/>
-<text x="2889" y="10737.5" font-size="76" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">NET AREA (m²)</text>
-<line x1="2225" y1="10652.5" x2="2225" y2="11672.5" stroke="#333333" stroke-width="6.5"/>
-<line x1="-150" y1="10822.5" x2="2925" y2="10822.5" stroke="#333333" stroke-width="9"/>
-<text x="-12.5" y="10907.5" font-size="95" fill="#333333" text-anchor="middle" dominant-baseline="central">01</text>
-<text x="161" y="10907.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">Workshop</text>
-<text x="2189" y="10907.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">96.00</text>
-<text x="2889" y="10907.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">91.17</text>
-<text x="-12.5" y="11077.5" font-size="95" fill="#333333" text-anchor="middle" dominant-baseline="central">02</text>
-<text x="161" y="11077.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">Office</text>
-<text x="2189" y="11077.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">12.00</text>
-<text x="2889" y="11077.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">10.64</text>
-<line x1="-150" y1="10992.5" x2="2925" y2="10992.5" stroke="#333333" stroke-width="6.5"/>
-<text x="-12.5" y="11247.5" font-size="95" fill="#333333" text-anchor="middle" dominant-baseline="central">03</text>
-<text x="161" y="11247.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">Store</text>
-<text x="2189" y="11247.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">11.20</text>
-<text x="2889" y="11247.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">10.19</text>
-<line x1="-150" y1="11162.5" x2="2925" y2="11162.5" stroke="#333333" stroke-width="6.5"/>
-<text x="-12.5" y="11417.5" font-size="95" fill="#333333" text-anchor="middle" dominant-baseline="central">04</text>
-<text x="161" y="11417.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">WC</text>
-<text x="2189" y="11417.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">8.80</text>
-<text x="2889" y="11417.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">7.67</text>
-<line x1="-150" y1="11332.5" x2="2925" y2="11332.5" stroke="#333333" stroke-width="6.5"/>
-<line x1="-150" y1="11502.5" x2="2925" y2="11502.5" stroke="#333333" stroke-width="9"/>
-<text x="-114" y="11587.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central" font-weight="600">TOTAL</text>
-<text x="2189" y="11587.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central" font-weight="600">128.00</text>
-<text x="2889" y="11587.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central" font-weight="600">119.67</text>
-<polygon points="3075,10482.5 4425,10482.5 4425,13032.5 3075,13032.5" fill="none" stroke="#333333" stroke-width="9"/>
-<text x="3102" y="10567.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central" font-weight="600">LEGEND</text>
-<line x1="3075" y1="10652.5" x2="4425" y2="10652.5" stroke="#333333" stroke-width="9"/>
-<path d="M 3102,10686.5 L 3298,10686.5 L 3298,10788.5 L 3102,10788.5 Z" fill="url(#hatch-brick-s1_5-a90)" fill-rule="nonzero"/>
-<polygon points="3102,10686.5 3298,10686.5 3298,10788.5 3102,10788.5" fill="none" stroke="#333333" stroke-width="9"/>
-<text x="3352" y="10737.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">brick x1.5 @90°</text>
-<line x1="3075" y1="10822.5" x2="4425" y2="10822.5" stroke="#333333" stroke-width="6.5"/>
-<path d="M 3102,10856.5 L 3298,10856.5 L 3298,10958.5 L 3102,10958.5 Z" fill="url(#hatch-concrete)" fill-rule="nonzero"/>
-<polygon points="3102,10856.5 3298,10856.5 3298,10958.5 3102,10958.5" fill="none" stroke="#333333" stroke-width="9"/>
-<text x="3352" y="10907.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">concrete</text>
-<line x1="3075" y1="10992.5" x2="4425" y2="10992.5" stroke="#333333" stroke-width="6.5"/>
-<path d="M 3102,11026.5 L 3298,11026.5 L 3298,11128.5 L 3102,11128.5 Z" fill="url(#hatch-insulation)" fill-rule="nonzero"/>
-<polygon points="3102,11026.5 3298,11026.5 3298,11128.5 3102,11128.5" fill="none" stroke="#333333" stroke-width="9"/>
-<text x="3352" y="11077.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">insulation</text>
-<line x1="3075" y1="11162.5" x2="4425" y2="11162.5" stroke="#333333" stroke-width="6.5"/>
-<path d="M 3102,11196.5 L 3298,11196.5 L 3298,11298.5 L 3102,11298.5 Z" fill="url(#hatch-none)" fill-rule="nonzero"/>
-<polygon points="3102,11196.5 3298,11196.5 3298,11298.5 3102,11298.5" fill="none" stroke="#333333" stroke-width="9"/>
-<text x="3352" y="11247.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">none</text>
-<line x1="3075" y1="11332.5" x2="4425" y2="11332.5" stroke="#333333" stroke-width="6.5"/>
-<path d="M 3102,11366.5 L 3298,11366.5 L 3298,11468.5 L 3102,11468.5 Z" fill="url(#poche)" fill-rule="nonzero"/>
-<polygon points="3102,11366.5 3298,11366.5 3298,11468.5 3102,11468.5" fill="none" stroke="#333333" stroke-width="9"/>
-<text x="3352" y="11417.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">poche</text>
-<line x1="3075" y1="11502.5" x2="4425" y2="11502.5" stroke="#333333" stroke-width="6.5"/>
-<path d="M 3102,11536.5 L 3298,11536.5 L 3298,11638.5 L 3102,11638.5 Z" fill="url(#hatch-tile)" fill-rule="nonzero"/>
-<polygon points="3102,11536.5 3298,11536.5 3298,11638.5 3102,11638.5" fill="none" stroke="#333333" stroke-width="9"/>
-<text x="3352" y="11587.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">tile</text>
-<line x1="3075" y1="11672.5" x2="4425" y2="11672.5" stroke="#333333" stroke-width="6.5"/>
-<path d="M 3120.13,11706.5 L 3279.87,11706.5 A 3.43 3.43 0 0 1 3283.3,11709.93 L 3283.3,11727.55 A 3.43 3.43 0 0 1 3279.87,11730.98 L 3120.13,11730.98 A 3.43 3.43 0 0 1 3116.7,11727.55 L 3116.7,11709.93 A 3.43 3.43 0 0 1 3120.13,11706.5 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
-<path d="M 3278.4,11765.66 A 25.25 25.25 0 0 1 3263.98,11788.47 A 149.15 149.15 0 0 1 3136.02,11788.47 A 25.25 25.25 0 0 1 3121.6,11765.66 A 25.25 25.25 0 0 1 3136.02,11742.85 A 149.15 149.15 0 0 1 3263.98,11742.85 A 25.25 25.25 0 0 1 3278.4,11765.66 Z" fill="#ffffff" stroke="#6c6864" stroke-width="9"/>
-<path d="M 3267.23,11771.24 A 12.3 12.3 0 0 1 3258.52,11783.01 A 200.85 200.85 0 0 1 3141.48,11783.01 A 12.3 12.3 0 0 1 3132.77,11771.24 A 12.3 12.3 0 0 1 3141.48,11759.48 A 200.85 200.85 0 0 1 3258.52,11759.48 A 12.3 12.3 0 0 1 3267.23,11771.24 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3166.68" y1="11735.93" x2="3166.68" y2="11745.82" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3233.32" y1="11735.93" x2="3233.32" y2="11745.82" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="3200" cy="11718.74" r="4.08" fill="#a8a29a" stroke="#a8a29a" stroke-width="6.5"/>
-<text x="3352" y="11757.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">wc</text>
-<line x1="3075" y1="11842.5" x2="4425" y2="11842.5" stroke="#333333" stroke-width="6.5"/>
-<path d="M 3108.12,11876.5 L 3291.88,11876.5 A 6.12 6.12 0 0 1 3298,11882.62 L 3298,11972.38 A 6.12 6.12 0 0 1 3291.88,11978.5 L 3108.12,11978.5 A 6.12 6.12 0 0 1 3102,11972.38 L 3102,11882.62 A 6.12 6.12 0 0 1 3108.12,11876.5 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
-<path d="M 3274.48,11935.66 A 23.36 23.36 0 0 1 3260.98,11956.84 A 144.46 144.46 0 0 1 3139.02,11956.84 A 23.36 23.36 0 0 1 3125.52,11935.66 A 23.36 23.36 0 0 1 3139.02,11914.48 A 144.46 144.46 0 0 1 3260.98,11914.48 A 23.36 23.36 0 0 1 3274.48,11935.66 Z" fill="#ffffff" stroke="#6c6864" stroke-width="9"/>
-<path d="M 3267.54,11935.66 A 17.96 17.96 0 0 1 3256.41,11952.27 A 148.47 148.47 0 0 1 3143.59,11952.27 A 17.96 17.96 0 0 1 3132.46,11935.66 A 17.96 17.96 0 0 1 3143.59,11919.05 A 148.47 148.47 0 0 1 3256.41,11919.05 A 17.96 17.96 0 0 1 3267.54,11935.66 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="3200" cy="11888.23" r="3.57" fill="#a8a29a" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3200" y1="11888.23" x2="3200" y2="11908.12" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="3200" cy="11939.13" r="3.06" fill="#a8a29a" stroke="#a8a29a" stroke-width="6.5"/>
-<text x="3352" y="11927.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">basin</text>
-<line x1="3075" y1="12012.5" x2="4425" y2="12012.5" stroke="#333333" stroke-width="6.5"/>
-<polygon points="3102,12046.5 3298,12046.5 3298,12148.5 3102,12148.5" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
-<path d="M 3160.91,12066.9 L 3239.09,12066.9 A 7.45 7.45 0 0 1 3246.54,12074.35 L 3246.54,12133.91 A 7.45 7.45 0 0 1 3239.09,12141.36 L 3160.91,12141.36 A 7.45 7.45 0 0 1 3153.46,12133.91 L 3153.46,12074.35 A 7.45 7.45 0 0 1 3160.91,12066.9 Z" fill="#ffffff" stroke="#6c6864" stroke-width="9"/>
-<circle cx="3200" cy="12104.13" r="4.84" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
-<path d="M 3112.2,12066.9 L 3144.29,12066.9 A 3.06 3.06 0 0 1 3147.34,12069.96 L 3147.34,12138.3 A 3.06 3.06 0 0 1 3144.29,12141.36 L 3112.2,12141.36 A 3.06 3.06 0 0 1 3109.14,12138.3 L 3109.14,12069.96 A 3.06 3.06 0 0 1 3112.2,12066.9 Z" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3113.72" y1="12081.79" x2="3142.76" y2="12081.79" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3113.72" y1="12096.68" x2="3142.76" y2="12096.68" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3113.72" y1="12111.58" x2="3142.76" y2="12111.58" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3113.72" y1="12126.47" x2="3142.76" y2="12126.47" stroke="#a8a29a" stroke-width="6.5"/>
-<path d="M 3255.71,12066.9 L 3287.8,12066.9 A 3.06 3.06 0 0 1 3290.86,12069.96 L 3290.86,12138.3 A 3.06 3.06 0 0 1 3287.8,12141.36 L 3255.71,12141.36 A 3.06 3.06 0 0 1 3252.66,12138.3 L 3252.66,12069.96 A 3.06 3.06 0 0 1 3255.71,12066.9 Z" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3257.24" y1="12081.79" x2="3286.28" y2="12081.79" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3257.24" y1="12096.68" x2="3286.28" y2="12096.68" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3257.24" y1="12111.58" x2="3286.28" y2="12111.58" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3257.24" y1="12126.47" x2="3286.28" y2="12126.47" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="3200" cy="12057.21" r="3.57" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3200" y1="12060.78" x2="3200" y2="12081.79" stroke="#a8a29a" stroke-width="6.5"/>
-<text x="3352" y="12097.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">sink</text>
-<line x1="3075" y1="12182.5" x2="4425" y2="12182.5" stroke="#333333" stroke-width="6.5"/>
-<polygon points="3102,12216.5 3298,12216.5 3298,12318.5 3102,12318.5" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
-<line x1="3102" y1="12221.09" x2="3298" y2="12221.09" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3102" y1="12312.38" x2="3298" y2="12312.38" stroke="#a8a29a" stroke-width="6.5"/>
-<text x="3352" y="12267.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">counter</text>
-<line x1="3075" y1="12352.5" x2="4425" y2="12352.5" stroke="#333333" stroke-width="6.5"/>
-<path d="M 3103.22,12386.5 L 3296.78,12386.5 A 1.22 1.22 0 0 1 3298,12387.72 L 3298,12487.28 A 1.22 1.22 0 0 1 3296.78,12488.5 L 3103.22,12488.5 A 1.22 1.22 0 0 1 3102,12487.28 L 3102,12387.72 A 1.22 1.22 0 0 1 3103.22,12386.5 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
-<path d="M 3105.88,12389.56 L 3294.12,12389.56 A 0.82 0.82 0 0 1 3294.94,12390.38 L 3294.94,12484.62 A 0.82 0.82 0 0 1 3294.12,12485.44 L 3105.88,12485.44 A 0.82 0.82 0 0 1 3105.06,12484.62 L 3105.06,12390.38 A 0.82 0.82 0 0 1 3105.88,12389.56 Z" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<text x="3352" y="12437.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">table</text>
-<line x1="3075" y1="12522.5" x2="4425" y2="12522.5" stroke="#333333" stroke-width="6.5"/>
-<path d="M 3103.02,12556.5 L 3296.98,12556.5 A 1.02 1.02 0 0 1 3298,12557.52 L 3298,12657.48 A 1.02 1.02 0 0 1 3296.98,12658.5 L 3103.02,12658.5 A 1.02 1.02 0 0 1 3102,12657.48 L 3102,12557.52 A 1.02 1.02 0 0 1 3103.02,12556.5 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
-<path d="M 3106.39,12560.07 L 3293.61,12560.07 A 0.82 0.82 0 0 1 3294.43,12560.89 L 3294.43,12654.11 A 0.82 0.82 0 0 1 3293.61,12654.93 L 3106.39,12654.93 A 0.82 0.82 0 0 1 3105.57,12654.11 L 3105.57,12560.89 A 0.82 0.82 0 0 1 3106.39,12560.07 Z" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3105.57" y1="12568.74" x2="3294.43" y2="12568.74" stroke="#a8a29a" stroke-width="6.5"/>
-<polygon points="3239.2,12576.9 3288.2,12576.9 3288.2,12650.34 3239.2,12650.34" fill="none" stroke="#a8a29a" stroke-width="6.5" stroke-dasharray="54 36"/>
-<line x1="3239.2" y1="12601.38" x2="3288.2" y2="12601.38" stroke="#a8a29a" stroke-width="6.5" stroke-dasharray="54 36"/>
-<line x1="3239.2" y1="12625.86" x2="3288.2" y2="12625.86" stroke="#a8a29a" stroke-width="6.5" stroke-dasharray="54 36"/>
-<path d="M 3145.66,12575.88 L 3195.54,12575.88 A 2.5 2.5 0 0 1 3198.04,12578.38 L 3198.04,12580.52 A 2.5 2.5 0 0 1 3195.54,12583.02 L 3145.66,12583.02 A 2.5 2.5 0 0 1 3143.16,12580.52 L 3143.16,12578.38 A 2.5 2.5 0 0 1 3145.66,12575.88 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
-<text x="3352" y="12607.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">desk</text>
-<line x1="3075" y1="12692.5" x2="4425" y2="12692.5" stroke="#333333" stroke-width="6.5"/>
-<path d="M 3184.7,12757.1 L 3215.3,12757.1 A 14.28 14.28 0 0 1 3229.58,12771.38 L 3229.58,12797.9 A 14.28 14.28 0 0 1 3215.3,12812.18 L 3184.7,12812.18 A 14.28 14.28 0 0 1 3170.42,12797.9 L 3170.42,12771.38 A 14.28 14.28 0 0 1 3184.7,12757.1 Z" fill="#ffffff" stroke="#6c6864" stroke-width="9"/>
-<path d="M 3168.38,12765.26 A 34.71 34.71 0 0 1 3200,12744.86 A 34.71 34.71 0 0 1 3231.62,12765.26 A 50.17 50.17 0 0 0 3168.38,12765.26 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
-<path d="M 3161.75,12775.46 A 4.59 4.59 0 0 1 3166.34,12780.05 L 3166.34,12801.47 A 4.59 4.59 0 0 1 3161.75,12806.06 A 4.59 4.59 0 0 1 3157.16,12801.47 L 3157.16,12780.05 A 4.59 4.59 0 0 1 3161.75,12775.46 Z" fill="#f4f2ee" stroke="#a8a29a" stroke-width="6.5"/>
-<path d="M 3238.25,12775.46 A 4.59 4.59 0 0 1 3242.84,12780.05 L 3242.84,12801.47 A 4.59 4.59 0 0 1 3238.25,12806.06 A 4.59 4.59 0 0 1 3233.66,12801.47 L 3233.66,12780.05 A 4.59 4.59 0 0 1 3238.25,12775.46 Z" fill="#f4f2ee" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3200" y1="12784.64" x2="3200" y2="12810.14" stroke="#a8a29a" stroke-width="6.5" stroke-dasharray="54 36"/>
-<line x1="3200" y1="12784.64" x2="3224.25" y2="12792.52" stroke="#a8a29a" stroke-width="6.5" stroke-dasharray="54 36"/>
-<line x1="3200" y1="12784.64" x2="3175.75" y2="12792.52" stroke="#a8a29a" stroke-width="6.5" stroke-dasharray="54 36"/>
-<line x1="3200" y1="12784.64" x2="3214.99" y2="12764.01" stroke="#a8a29a" stroke-width="6.5" stroke-dasharray="54 36"/>
-<line x1="3200" y1="12784.64" x2="3185.01" y2="12764.01" stroke="#a8a29a" stroke-width="6.5" stroke-dasharray="54 36"/>
-<circle cx="3200" cy="12784.64" r="3.57" fill="#a8a29a" stroke="#a8a29a" stroke-width="6.5"/>
-<text x="3352" y="12777.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">office_chair</text>
-<line x1="3075" y1="12862.5" x2="4425" y2="12862.5" stroke="#333333" stroke-width="6.5"/>
-<polygon points="3108.86,12896.5 3291.14,12896.5 3291.14,12998.5 3108.86,12998.5" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<polygon points="3117.02,12904.66 3282.98,12904.66 3282.98,12990.34 3117.02,12990.34" fill="none" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3102" y1="12901.6" x2="3108.86" y2="12901.6" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3291.14" y1="12901.6" x2="3298" y2="12901.6" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3102" y1="12911.8" x2="3108.86" y2="12911.8" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3291.14" y1="12911.8" x2="3298" y2="12911.8" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3102" y1="12922" x2="3108.86" y2="12922" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3291.14" y1="12922" x2="3298" y2="12922" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3102" y1="12932.2" x2="3108.86" y2="12932.2" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3291.14" y1="12932.2" x2="3298" y2="12932.2" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3102" y1="12942.4" x2="3108.86" y2="12942.4" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3291.14" y1="12942.4" x2="3298" y2="12942.4" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3102" y1="12952.6" x2="3108.86" y2="12952.6" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3291.14" y1="12952.6" x2="3298" y2="12952.6" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3102" y1="12962.8" x2="3108.86" y2="12962.8" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3291.14" y1="12962.8" x2="3298" y2="12962.8" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3102" y1="12973" x2="3108.86" y2="12973" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3291.14" y1="12973" x2="3298" y2="12973" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3102" y1="12983.2" x2="3108.86" y2="12983.2" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3291.14" y1="12983.2" x2="3298" y2="12983.2" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3102" y1="12993.4" x2="3108.86" y2="12993.4" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="3291.14" y1="12993.4" x2="3298" y2="12993.4" stroke="#a8a29a" stroke-width="6.5"/>
-<text x="3352" y="12947.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">rug</text>
+<polygon points="-6092.5,12695 -3017.5,12695 -3017.5,13885 -6092.5,13885" fill="none" stroke="#333333" stroke-width="9"/>
+<text x="-6056.5" y="12780" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central" font-weight="600">ROOM SCHEDULE</text>
+<line x1="-6092.5" y1="12865" x2="-3017.5" y2="12865" stroke="#333333" stroke-width="9"/>
+<text x="-5955" y="12950" font-size="76" fill="#888888" text-anchor="middle" dominant-baseline="central" font-weight="600">NO.</text>
+<text x="-5781.5" y="12950" font-size="76" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">NAME</text>
+<line x1="-5817.5" y1="12865" x2="-5817.5" y2="13715" stroke="#333333" stroke-width="6.5"/>
+<text x="-3753.5" y="12950" font-size="76" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">AREA (CENTRELINE, m²)</text>
+<line x1="-4817.5" y1="12865" x2="-4817.5" y2="13885" stroke="#333333" stroke-width="6.5"/>
+<text x="-3053.5" y="12950" font-size="76" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">NET AREA (m²)</text>
+<line x1="-3717.5" y1="12865" x2="-3717.5" y2="13885" stroke="#333333" stroke-width="6.5"/>
+<line x1="-6092.5" y1="13035" x2="-3017.5" y2="13035" stroke="#333333" stroke-width="9"/>
+<text x="-5955" y="13120" font-size="95" fill="#333333" text-anchor="middle" dominant-baseline="central">01</text>
+<text x="-5781.5" y="13120" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">Workshop</text>
+<text x="-3753.5" y="13120" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">96.00</text>
+<text x="-3053.5" y="13120" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">91.17</text>
+<text x="-5955" y="13290" font-size="95" fill="#333333" text-anchor="middle" dominant-baseline="central">02</text>
+<text x="-5781.5" y="13290" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">Office</text>
+<text x="-3753.5" y="13290" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">12.00</text>
+<text x="-3053.5" y="13290" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">10.64</text>
+<line x1="-6092.5" y1="13205" x2="-3017.5" y2="13205" stroke="#333333" stroke-width="6.5"/>
+<text x="-5955" y="13460" font-size="95" fill="#333333" text-anchor="middle" dominant-baseline="central">03</text>
+<text x="-5781.5" y="13460" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">Store</text>
+<text x="-3753.5" y="13460" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">11.20</text>
+<text x="-3053.5" y="13460" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">10.19</text>
+<line x1="-6092.5" y1="13375" x2="-3017.5" y2="13375" stroke="#333333" stroke-width="6.5"/>
+<text x="-5955" y="13630" font-size="95" fill="#333333" text-anchor="middle" dominant-baseline="central">04</text>
+<text x="-5781.5" y="13630" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">WC</text>
+<text x="-3753.5" y="13630" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">8.80</text>
+<text x="-3053.5" y="13630" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">7.67</text>
+<line x1="-6092.5" y1="13545" x2="-3017.5" y2="13545" stroke="#333333" stroke-width="6.5"/>
+<line x1="-6092.5" y1="13715" x2="-3017.5" y2="13715" stroke="#333333" stroke-width="9"/>
+<text x="-6056.5" y="13800" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central" font-weight="600">TOTAL</text>
+<text x="-3753.5" y="13800" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central" font-weight="600">128.00</text>
+<text x="-3053.5" y="13800" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central" font-weight="600">119.67</text>
+<polygon points="-2867.5,12695 -1517.5,12695 -1517.5,13885 -2867.5,13885" fill="none" stroke="#333333" stroke-width="9"/>
+<text x="-2840.5" y="12780" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central" font-weight="600">LEGEND</text>
+<line x1="-2867.5" y1="12865" x2="-1517.5" y2="12865" stroke="#333333" stroke-width="9"/>
+<path d="M -2840.5,12899 L -2644.5,12899 L -2644.5,13001 L -2840.5,13001 Z" fill="url(#hatch-brick-s1_5-a90)" fill-rule="nonzero"/>
+<polygon points="-2840.5,12899 -2644.5,12899 -2644.5,13001 -2840.5,13001" fill="none" stroke="#333333" stroke-width="9"/>
+<text x="-2590.5" y="12950" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">brick x1.5 @90°</text>
+<line x1="-2867.5" y1="13035" x2="-1517.5" y2="13035" stroke="#333333" stroke-width="6.5"/>
+<path d="M -2840.5,13069 L -2644.5,13069 L -2644.5,13171 L -2840.5,13171 Z" fill="url(#hatch-concrete)" fill-rule="nonzero"/>
+<polygon points="-2840.5,13069 -2644.5,13069 -2644.5,13171 -2840.5,13171" fill="none" stroke="#333333" stroke-width="9"/>
+<text x="-2590.5" y="13120" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">concrete</text>
+<line x1="-2867.5" y1="13205" x2="-1517.5" y2="13205" stroke="#333333" stroke-width="6.5"/>
+<path d="M -2840.5,13239 L -2644.5,13239 L -2644.5,13341 L -2840.5,13341 Z" fill="url(#hatch-insulation)" fill-rule="nonzero"/>
+<polygon points="-2840.5,13239 -2644.5,13239 -2644.5,13341 -2840.5,13341" fill="none" stroke="#333333" stroke-width="9"/>
+<text x="-2590.5" y="13290" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">insulation</text>
+<line x1="-2867.5" y1="13375" x2="-1517.5" y2="13375" stroke="#333333" stroke-width="6.5"/>
+<path d="M -2840.5,13409 L -2644.5,13409 L -2644.5,13511 L -2840.5,13511 Z" fill="url(#hatch-none)" fill-rule="nonzero"/>
+<polygon points="-2840.5,13409 -2644.5,13409 -2644.5,13511 -2840.5,13511" fill="none" stroke="#333333" stroke-width="9"/>
+<text x="-2590.5" y="13460" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">none</text>
+<line x1="-2867.5" y1="13545" x2="-1517.5" y2="13545" stroke="#333333" stroke-width="6.5"/>
+<path d="M -2840.5,13579 L -2644.5,13579 L -2644.5,13681 L -2840.5,13681 Z" fill="url(#poche)" fill-rule="nonzero"/>
+<polygon points="-2840.5,13579 -2644.5,13579 -2644.5,13681 -2840.5,13681" fill="none" stroke="#333333" stroke-width="9"/>
+<text x="-2590.5" y="13630" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">poche</text>
+<line x1="-2867.5" y1="13715" x2="-1517.5" y2="13715" stroke="#333333" stroke-width="6.5"/>
+<path d="M -2840.5,13749 L -2644.5,13749 L -2644.5,13851 L -2840.5,13851 Z" fill="url(#hatch-tile)" fill-rule="nonzero"/>
+<polygon points="-2840.5,13749 -2644.5,13749 -2644.5,13851 -2840.5,13851" fill="none" stroke="#333333" stroke-width="9"/>
+<text x="-2590.5" y="13800" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">tile</text>
 </g>
 <g><polygon points="17390,-1672.5 17277.5,-1312.5 17390,-1391.25 17502.5,-1312.5" fill="#333333" transform="rotate(0 17390 -1447.5)"/><text x="17390" y="-1776.5" font-size="130" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
-<g><rect x="-150" y="9312.5" width="500" height="70" fill="#333333"/><rect x="350" y="9312.5" width="500" height="70" fill="none" stroke="#333333" stroke-width="9"/><text x="-150" y="9482.5" font-size="100" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="850" y="9482.5" font-size="100" fill="#333333" text-anchor="middle" dominant-baseline="central">1 m</text></g>
-<g><rect x="14450" y="9312.5" width="1700" height="920" fill="none" stroke="#333333" stroke-width="9"/><text x="14535" y="9427.5" font-size="76" fill="#888888" dominant-baseline="central">PROJECT</text><text x="16065" y="9427.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">Maker-space workshop</text><text x="14535" y="9657.5" font-size="76" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="16065" y="9657.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="14450" y1="9542.5" x2="16150" y2="9542.5" stroke="#333333" stroke-width="4.5"/><text x="14535" y="9887.5" font-size="76" fill="#888888" dominant-baseline="central">DATE</text><text x="16065" y="9887.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-16</text><line x1="14450" y1="9772.5" x2="16150" y2="9772.5" stroke="#333333" stroke-width="4.5"/><text x="14535" y="10117.5" font-size="76" fill="#888888" dominant-baseline="central">SCALE</text><text x="16065" y="10117.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1:50</text><line x1="14450" y1="10002.5" x2="16150" y2="10002.5" stroke="#333333" stroke-width="4.5"/></g>
+<g><rect x="-6092.5" y="14135" width="500" height="70" fill="#333333"/><rect x="-5592.5" y="14135" width="500" height="70" fill="none" stroke="#333333" stroke-width="9"/><text x="-6092.5" y="14305" font-size="100" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="-5092.5" y="14305" font-size="100" fill="#333333" text-anchor="middle" dominant-baseline="central">1 m</text></g>
+<g><rect x="20407.5" y="14135" width="1700" height="920" fill="none" stroke="#333333" stroke-width="9"/><text x="20492.5" y="14250" font-size="76" fill="#888888" dominant-baseline="central">PROJECT</text><text x="22022.5" y="14250" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">Maker-space workshop</text><text x="20492.5" y="14480" font-size="76" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="22022.5" y="14480" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="20407.5" y1="14365" x2="22107.5" y2="14365" stroke="#333333" stroke-width="4.5"/><text x="20492.5" y="14710" font-size="76" fill="#888888" dominant-baseline="central">DATE</text><text x="22022.5" y="14710" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-16</text><line x1="20407.5" y1="14595" x2="22107.5" y2="14595" stroke="#333333" stroke-width="4.5"/><text x="20492.5" y="14940" font-size="76" fill="#888888" dominant-baseline="central">SCALE</text><text x="22022.5" y="14940" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1:50</text><line x1="20407.5" y1="14825" x2="22107.5" y2="14825" stroke="#333333" stroke-width="4.5"/></g>
 </svg>

@@ -36,6 +36,7 @@ import { join } from "node:path";
 import { beforeAll, describe as suite, expect, it } from "vitest";
 import { VIEW_LAYER_NAMES } from "../src/view/paint.js";
 import { runArch } from "./helpers/cli.js";
+import { dxfDeclaredLayers, dxfSection } from "./helpers/dxf.js";
 
 interface Run {
   status: number | null;
@@ -189,32 +190,16 @@ suite("arch preview --view", () => {
 });
 
 suite("arch compile --view -f dxf — the V- layers", () => {
-  // DXF is a strict alternating group-code / value stream, so it must be read as PAIRS.
-  // A line-by-line scan for a lone `8` also finds every VALUE that happens to be "8" —
-  // which is not hypothetical, it is what the first draft of this test did, and it
-  // reported a colour number as an undeclared layer.
-  const dxfPairs = (dxf: string): [number, string][] => {
-    const lines = dxf.split("\n");
-    if (lines.at(-1) === "") lines.pop();
-    const out: [number, string][] = [];
-    for (let i = 0; i + 1 < lines.length; i += 2) out.push([Number(lines[i]), lines[i + 1]!]);
-    return out;
-  };
+  // DXF is a strict alternating group-code / value stream, so it must be read as PAIRS
+  // (`test/helpers/dxf.ts`). A line-by-line scan for a lone `8` also finds every VALUE that
+  // happens to be "8" — which is not hypothetical, it is what the first draft of this test
+  // did, and it reported a colour number as an undeclared layer.
   /** Layer names the TABLES→LAYER table declares. */
-  const declared = (dxf: string): Set<string> => {
-    const p = dxfPairs(dxf);
-    const out = new Set<string>();
-    for (let i = 0; i + 1 < p.length; i++) {
-      if (p[i]![0] === 0 && p[i]![1] === "LAYER" && p[i + 1]![0] === 2) out.add(p[i + 1]![1]);
-    }
-    return out;
-  };
+  const declared = (dxf: string): Set<string> => new Set(dxfDeclaredLayers(dxf));
   /** Layer names entities actually reference (group code 8, inside ENTITIES). */
   const referenced = (dxf: string): Set<string> => {
-    const p = dxfPairs(dxf);
-    const start = p.findIndex(([c, v]) => c === 2 && v === "ENTITIES");
     const out = new Set<string>();
-    for (let i = start; i < p.length; i++) if (p[i]![0] === 8) out.add(p[i]![1]);
+    for (const [c, v] of dxfSection(dxf, "ENTITIES")) if (c === 8) out.add(v);
     return out;
   };
 

@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 // The `%ARCHLANG_VERSION%` substitution, shared with the raw `.md` copies (sync-docs.mjs).
 import { withVersion } from "../site-markdown.mjs";
+// An indented code block renders as an untagged fenced block (card SR6.2; the module says why).
+import { indentedCodeAsFence } from "../indented-code.mjs";
 
 // The ArchLang TextMate grammar — generated from the single source of truth
 // (scripts/gen-grammars.ts → editors/archlang.tmLanguage.json, the same grammar
@@ -157,8 +159,8 @@ const PAGE_META = [
   ],
   [
     "/gallery",
-    "Floor plans written by AI agents",
-    "Eleven floor plans, each written by an AI agent from a one-paragraph brief: the brief as given, the ArchLang source the agent delivered, and the compiled drawing.",
+    "Floor plans written by an AI agent",
+    "Eleven floor plans an AI agent wrote from one-paragraph briefs: each brief, the ArchLang source the agent delivered, completed with arch finish, and the drawing.",
   ],
   [
     "/privacy",
@@ -183,7 +185,7 @@ const PAGE_META = [
   [
     "/showcase",
     "Showcase: compiled floor plans",
-    "Floor plans compiled, not drawn: real buildings, original plans and fan studies, each a text file you can open in the playground and recompile in your browser.",
+    "Floor plans compiled, not drawn: historic buildings drawn after published plans, and original plans, each a text file you can open in the playground and recompile.",
   ],
   [
     "/cli",
@@ -454,6 +456,11 @@ const PAGE_META = [
     "/adr/0035-room-label-leaders",
     "ADR 35 — room label leaders",
     "A room label no pass can clear moves to clear floor nearby, inside the building, with a leader to its room; label placement no longer depends on source order.",
+  ],
+  [
+    "/adr/0036-no-local-bridge-agents-reach-archlang-through-text",
+    "ADR 36 — no local bridge for agents",
+    "A proposed draft the owner has not ruled on: no local bridge to a browser tab, agents keep text, stateless calls and links, and a hosted DXF download is weighed.",
   ],
 ] as const;
 
@@ -794,6 +801,9 @@ export default defineConfig({
       // jsDelivr URL), never as a typed number: substituted before parsing, so fences get it too.
       const parse = md.parse.bind(md);
       md.parse = (src, env) => parse(withVersion(src, CORE_VERSION), env);
+      // A four-space-indented block would otherwise be a bare `<pre>` that no VitePress style
+      // contains: it gets the fenced block's wrapper and horizontal scroll instead.
+      md.use(indentedCodeAsFence);
       const defaultFence = md.renderer.rules.fence!;
       md.renderer.rules.fence = (tokens, idx, options, env, self) => {
         // markdown-it only ever calls a fence rule with an in-range `idx`; the `!`
@@ -918,7 +928,7 @@ export default defineConfig({
           { text: "MCP server", link: "/mcp" },
           { text: "Floor plans with a coding agent", link: "/floor-plan-with-a-coding-agent" },
           { text: "Floor-plan tools for AI agents", link: "/floor-plan-tools-for-ai-agents" },
-          { text: "Plans written by agents", link: "/gallery" },
+          { text: "Plans written by an agent", link: "/gallery" },
           { text: "Embed in a web page", link: "/embed" },
           { text: "JavaScript library", link: "/javascript" },
           { text: "Draw a plan from an image or PDF", link: "/from-an-image" },

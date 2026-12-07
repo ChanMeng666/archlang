@@ -36,7 +36,7 @@ import type { Point } from "./ast.js";
 import type { Bounds } from "./geometry.js";
 import type { BandWall } from "./geometry/band.js";
 import type { HatchSpec } from "./hatches.js";
-import { floorMaterialsUsed, groundSwatchFrame, hatchesUsed, hatchId } from "./hatches.js";
+import { floorMaterialsUsed, groundSwatchFrame, hatchedWalls, hatchesUsed, hatchId, NEW_WORK_FILL } from "./hatches.js";
 import type { ROutdoor, RFurniture, RRoom } from "./ir.js";
 import { WINDOW_KINDS, type WindowKind } from "./grammar/tokens.js";
 import { groundMaterialsUsed, groundTintUnder } from "./elements/outdoor.js";
@@ -267,9 +267,10 @@ function groupRoomsByZone(
 export interface LegendEntry {
   /** `material` draws the wall hatch pattern; `fixture` draws the fixture plan symbol;
    *  `demolished` draws a dashed wall outline (a `status demolish` wall, as the plan draws it);
+   *  `new` a solid swatch in the wall pen (a `status new` wall, as the plan draws it);
    *  `opening` draws a window kind's or a `glazed_sliding` door's own symbol. */
-  kind: "material" | "fixture" | "demolished" | "opening";
-  /** Stable identity (the hatch pattern id, the fixture category, `demolish`, or the kind word). */
+  kind: "material" | "fixture" | "demolished" | "new" | "opening";
+  /** Stable identity (the hatch pattern id, the fixture category, `demolish`, `new`, or the kind word). */
   key: string;
   /** The printed name. */
   name: string;
@@ -279,6 +280,12 @@ export interface LegendEntry {
   category?: string;
   /** The window kind whose symbol fills the swatch; absent on the door's row (`opening` entries). */
   windowKind?: WindowKind;
+  /**
+   * The pen a `demolished` or `new` swatch is drawn in, when the walls are drawn in a pen other than
+   * the drawing's (`style wall { stroke }`), so the swatch is the wall as drawn. Absent, the
+   * theme's `wallStroke`.
+   */
+  pen?: string;
 }
 
 /** A hatch spec's printed name: the material, qualified only when it is not the default
@@ -311,11 +318,11 @@ function hatchName(h: HatchSpec, text: SheetText): string {
  * membership would print a row with an empty swatch beside a piece the drawing renders as a
  * labelled box, which is exactly the "needs no legend row" case this rule already excluded.
  *
- * 3. **Demolition** — one `demolished` row after the materials when the storey draws a
- *    `status demolish` wall (`demolished`), and none otherwise, so a plan that writes no status
- *    keeps its legend. `hatches` are then the STANDING walls' (a demolished wall draws no
- *    poché). A `status new` wall draws as any wall, so it adds no row: a row whose swatch
- *    the drawing cannot tell from an existing wall's would claim a distinction it does not make.
+ * 3. **Demolition and new work** — one `demolished` row after the materials when the storey
+ *    draws a `status demolish` wall (`demolished`), then one `new` row when it draws a
+ *    `status new` wall (`newWalls`, card SR7.32), and neither otherwise, so a plan that writes no
+ *    status keeps its legend. `hatches` are then the hatched walls' alone: a demolished wall draws
+ *    no poché, and a new wall draws the solid wall pen in place of its material's.
  * 4. **Opening kinds** — one row per window kind present, in {@link WINDOW_KINDS} order, then one
  *    for a `glazed_sliding` door, each with its own symbol: those marks say nothing to a reader
  *    who has no row for them. A plan that writes none has no such row, and the older door kinds
@@ -323,6 +330,11 @@ function hatchName(h: HatchSpec, text: SheetText): string {
  *
  * `text` words each row. An opening row with an authored kind is that word alone: German compounds,
  * so a word + ` window` would be wrong, and the row's swatch already shows which it is.
+ *
+ * `fixtures` is `legend all` (card SR7.34). A plain `legend` lists what the drawing needs
+ * explained (1, 3 and 4) and leaves the furniture to its symbols, which read on a plan without a
+ * key: its rows are `legend all`'s, in the same order, less the fixture rows. The default, true,
+ * keeps a caller that passes nothing on the full list.
  */
 export function legendEntries(
   hatches: readonly HatchSpec[],
@@ -330,13 +342,16 @@ export function legendEntries(
   demolished = false,
   openings: readonly { kind: string; windowKind?: string; doorKind?: string }[] = [],
   text: SheetText = PLAIN_SHEET_TEXT,
+  newWalls = false,
+  fixtures = true,
 ): LegendEntry[] {
   const out: LegendEntry[] = [];
   for (const h of hatches) {
     out.push({ kind: "material", key: hatchId(h), name: hatchName(h, text), hatch: h });
   }
   if (demolished) out.push({ kind: "demolished", key: "demolish", name: text.word("demolished") });
-  const present = new Set(furniture.map((f) => f.category));
+  if (newWalls) out.push({ kind: "new", key: "new", name: text.word("new") });
+  const present = new Set(fixtures ? furniture.map((f) => f.category) : []);
   for (const cat of FIXTURE_CATEGORIES) {
     if (present.has(cat) && hasFixtureGlyph(cat)) {
       out.push({ kind: "fixture", key: cat, name: text.word(cat), category: cat });
@@ -353,6 +368,16 @@ export function legendEntries(
     out.push({ kind: "opening", key: "glazed_sliding", name });
   }
   return out;
+}
+
+/**
+ * The rows a `legend` draws, or null for no table. `legend all` draws its table whatever it lists
+ * (with no row, its caption alone, as it always has). A plain `legend` with nothing to explain
+ * draws no table: a caption over no row explains nothing. `toScene`, the sheet fit
+ * ({@link planTableRows}) and the drawing budget all decide it here, so they cannot disagree.
+ */
+export function drawnLegend<E>(entries: E[], all: boolean): E[] | null {
+  return all || entries.length > 0 ? entries : null;
 }
 
 // ---- layout ------------------------------------------------------------------
@@ -701,6 +726,8 @@ export const tableRowsHeight = (refDim: number, rows: number): number => refDim 
 export function planTableRows(input: {
   schedule?: "rooms" | undefined;
   legend?: boolean | undefined;
+  /** `legend all`: the legend's fixture rows are reserved too, and an empty legend keeps its caption row. */
+  legendAll?: boolean | undefined;
   rooms: readonly RRoom[];
   zones?: readonly ZoneRef[] | undefined;
   walls: readonly (BandWall & { material: string; hatchScale: number; hatchAngle: number; status?: string })[];
@@ -725,23 +752,46 @@ export function planTableRows(input: {
   /** The plan's `notes`, which draw a table in the same band. */
   notes?: readonly string[] | undefined;
 }): number {
-  // The storey as drawn (B3b): a `status demolish` wall draws no poché, and adds the legend's
-  // `demolished` row — exactly the inputs `toScene` builds the legend from.
-  const standing = input.walls.filter((w) => w.status !== "demolish");
   // The schedule's rows, counted without measuring a net area (no walls): the row count never
   // depended on one, and the sheet fit runs in `resolve()`, under no net-area total (U.22).
   const schedule = input.schedule === "rooms" ? roomSchedule(input.rooms, input.zones) : null;
-  const legend = input.legend
-    ? legendEntries(
-        hatchesUsed(standing, groundMaterialsUsed(input.outdoor ?? []), floorMaterialsUsed(input.rooms)),
-        input.furniture,
-        standing.length < input.walls.length,
-        input.elements,
-      )
-    : null;
+  const legend = input.legend ? planLegend(input) : null;
   const openings = input.openingSchedule ? openingRowCount(openingCount(input.elements ?? [])) : 0;
   const notes = input.notes && input.notes.length > 0 ? notesRowCount(input.notes) : 0;
   return tableBandRows(schedule, legend, Math.max(openings, notes));
+}
+
+/**
+ * The LEGEND rows a resolved storey draws under `legend` (`legendAll`: `legend all`), from the IR
+ * alone, or null when it draws no legend table ({@link drawnLegend}). {@link planTableRows} counts
+ * them for the sheet fit, and `finish` asks it whether a `legend` it would add draws anything.
+ */
+export function planLegend(input: {
+  legendAll?: boolean | undefined;
+  rooms: readonly RRoom[];
+  walls: readonly { material: string; hatchScale: number; hatchAngle: number; status?: string }[];
+  furniture: readonly RFurniture[];
+  outdoor?: readonly ROutdoor[];
+  elements?: readonly { kind: string; windowKind?: string; doorKind?: string }[];
+}): LegendEntry[] | null {
+  // The storey as drawn (B3b): a `status demolish` wall draws no poché, and adds the legend's
+  // `demolished` row; a `status new` one draws the solid wall pen and adds the `new` row
+  // (SR7.32) — exactly the inputs `toScene` builds the legend from.
+  const standing = input.walls.filter((w) => w.status !== "demolish");
+  const hatched = hatchedWalls(standing);
+  const all = input.legendAll === true;
+  return drawnLegend(
+    legendEntries(
+      hatchesUsed(hatched, groundMaterialsUsed(input.outdoor ?? []), floorMaterialsUsed(input.rooms)),
+      input.furniture,
+      standing.length < input.walls.length,
+      input.elements,
+      PLAIN_SHEET_TEXT,
+      hatched.length < standing.length,
+      all,
+    ),
+    all,
+  );
 }
 
 /**
@@ -1269,9 +1319,18 @@ function legendNodes(
       out.push({
         layer: "annotations",
         prim: { t: "polygon", pts: loop },
-        paint: { fill: "none", stroke: theme.wallStroke, width: sizes.wallStroke },
+        paint: { fill: "none", stroke: e.pen ?? theme.wallStroke, width: sizes.wallStroke },
         lineType: "dashed",
       });
+    } else if (e.kind === "new") {
+      // A wall drawn as the plan draws a new one: filled solid in the wall pen, outlined in it
+      // (`lowerWallSet`'s new-work fill); in a DXF, a SOLID HATCH on the annotation layer.
+      out.push({
+        layer: "annotations",
+        prim: { t: "hatch", region: [loop], material: NEW_WORK_FILL.material, scale: 1, angle: 0 },
+        paint: { fill: e.pen ?? theme.wallStroke, fillRule: "nonzero" },
+      });
+      d.frame(box.x, box.y, box.w, box.h);
     }
     d.text({ x: x0 + swatchW + pad, y: top + rowH * 0.5 }, e.name, fs, "start");
   });

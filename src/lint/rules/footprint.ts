@@ -17,6 +17,7 @@
 
 import type { Diagnostic } from "../../diagnostics.js";
 import { actOnQuarterTurn, type D4, inverse } from "../../algebra/d4.js";
+import { symbolFrame } from "../../elements/fixtures-glyphs.js";
 import { backsOntoWall, defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
 import { fmt2 } from "../../num-format.js";
 import type { RFurniture } from "../../ir.js";
@@ -40,12 +41,6 @@ function judgedFootprint(category: string): { along: number; depth: number } | n
   const spec = fixtureSpec(category);
   if (spec?.fixedAspect !== true || spec.symmetric === true) return null;
   return defaultFootprint(category);
-}
-
-/** The piece's symbol frame (`furniture.render`): `size`, sides swapped under a quarter-turn. */
-function symbolFrame(f: RFurniture): { w: number; h: number } {
-  const deg = f.rotate ?? 0;
-  return deg === 90 || deg === 270 ? { w: f.size.h, h: f.size.w } : { w: f.size.w, h: f.size.h };
 }
 
 /**

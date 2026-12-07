@@ -196,10 +196,10 @@ function lastRaised(nodes: Iterable<number>, rank: readonly number[] | undefined
 }
 
 /** The indices of the nodes this module draws, storey by storey (a key's `L<level>/` prefix), storeys in key order. */
-function byStorey(nodes: readonly LineSource[]): number[][] {
+function byStorey(nodes: readonly LineSource[], takes: (n: LineSource) => boolean = takesWallLines): number[][] {
   const storeys = new Map<string, number[]>();
   nodes.forEach((n, i) => {
-    if (!takesWallLines(n)) return;
+    if (!takes(n)) return;
     const level = /^L(-?\d+)\//.exec(n.key)?.[1] ?? "";
     const members = storeys.get(level);
     if (members) members.push(i);
@@ -506,10 +506,16 @@ export function joinedGroups(fixes: ReadonlyArray<FaceFix | undefined>, standing
  * The overlap test is a sweep along the plane and the grid a sweep across it, keeping only the nodes
  * whose winding is not zero, so the work grows with the plane's cells and the nodes over each, not
  * with every pair of faces. Deterministic as `wallLines` is.
+ *
+ * `takes` picks the nodes it reads (the walls and columns by default); the floors and the site's
+ * surfaces are read apart (`takesFlatLines`), where two thin prisms' sides meet under a seam.
  */
-export function wallFaces(nodes: readonly LineSource[]): Array<FaceFix | undefined> {
+export function wallFaces(
+  nodes: readonly LineSource[],
+  takes: (n: LineSource) => boolean = takesWallLines,
+): Array<FaceFix | undefined> {
   const out: Array<FaceFix | undefined> = nodes.map((n) =>
-    takesWallLines(n) ? { hide: [], add: [], alone: [], joined: [], group: -1 } : undefined,
+    takes(n) ? { hide: [], add: [], alone: [], joined: [], group: -1 } : undefined,
   );
   // Union-find over the nodes that share a cell; a group is named by its lowest index.
   const root = nodes.map((_, i) => i);
@@ -526,7 +532,7 @@ export function wallFaces(nodes: readonly LineSource[]): Array<FaceFix | undefin
     else if (rb < ra) root[ra] = rb;
   };
   const shared = new Set<number>();
-  for (const members of byStorey(nodes)) storeyFaces(nodes, members, out, join, shared);
+  for (const members of byStorey(nodes, takes)) storeyFaces(nodes, members, out, join, shared);
   out.forEach((f, i) => {
     if (!f) return;
     f.hide.sort((a, b) => a - b);

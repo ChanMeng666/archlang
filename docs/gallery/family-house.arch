@@ -1,106 +1,99 @@
-# Single-storey four-bedroom family house, 16.0 m x 10.0 m = 160 m2.
-# North band (4.6 m deep): living, entrance hall, WC/utility, kitchen, dining.
-# Central corridor (1.2 m). South band (4.2 m deep): study, 3 bedrooms, bath/en-suite, master.
-plan "Four-Bedroom Family House" {
+# Single-storey four-bedroom family house, about 160 m2. A hall runs the length
+# of the house. Above it: living room (at least 25 m2), dining room (at least
+# 12 m2) open to the kitchen (at least 15 m2), the utility room off the kitchen,
+# the entrance and a separate WC beside the front door. Below it: the study (at
+# least 8 m2), the master bedroom (at least 15 m2) with its en-suite, the family
+# bathroom and three bedrooms of at least 10 m2.
+plan "Four-bedroom family house" {
   units mm
   grid 50
-  paper A3 landscape
-  scale 1:100
   north up
+  paper A2 landscape
+  scale 1:50
   dims auto all
   schedule rooms
   legend
 
-  # --- North band ---
-  room id=r_living  at (0,0)        size 5600x4600 label "Living Room"   uses living
-  room id=r_hall    at (5600,0)     size 2000x4600 label "Entrance Hall" uses entry
-  room id=r_wc      at (7600,0)     size 2200x2000 label "WC"            uses wc
-  room id=r_utility at (7600,2000)  size 2200x2600 label "Utility"       uses utility
-  room id=r_kitchen at (9800,0)     size 3400x4600 label "Kitchen"       uses kitchen
-  room id=r_dining  at (13200,0)    size 2800x4600 label "Dining Room"   uses dining
+  strip right at (0,0) gap 0 height 4600 {
+    room id=living size 5800 label "Living room" uses living
+    room id=dining size 2800 label "Dining room" uses dining
+    room id=kitchen size 3500 label "Kitchen" uses kitchen
+    room id=utility size 1600 label "Utility" uses utility
+  }
+  room id=wc at (15500,0) size 1400x4600 label "WC" uses wc
+  room id=hall polygon (13700,0) (15500,0) (15500,4600) (16900,4600) (16900,5900) (0,5900) (0,4600) (13700,4600) label "Hall" uses hall
+  strip right at (0,5900) gap 0 height 4600 {
+    room id=study size 2000 label "Study" uses office
+    room id=master size 3600 label "Master bedroom" uses bedroom
+    room id=ensuite size 1800 label "En-suite" uses bath
+    room id=bath size 2000 label "Bathroom" uses bath
+    room id=bed2 size 2500 label "Bedroom 2" uses bedroom
+    room id=bed3 size 2500 label "Bedroom 3" uses bedroom
+    room id=bed4 size 2500 label "Bedroom 4" uses bedroom
+  }
+  walls from rooms exterior 200 partition 100 { open between dining and kitchen width 1800 }
 
-  # --- Corridor ---
-  room id=r_corr    at (0,4600)     size 16000x1200 label "Corridor"     uses circulation
+  door on hall.top at center width 1000 swing into hall
+  door between hall and wc at 800 from wc.bottom width 800 swing into wc
+  door between hall and living at 4800 from start width 900 swing into living
+  door between living and dining at 1500 from start width 900 swing into dining
+  door between hall and kitchen at 2800 from start width 900 swing into kitchen
+  door between kitchen and utility at 1200 from start width 800 swing into utility
+  door between hall and utility at 2400 from utility.top width 800 swing into utility
+  door between hall and study at 1000 from start width 800 swing into study
+  door between hall and master at 2800 from start width 800 swing into master
+  door between master and ensuite at 3400 from start width 800 swing into ensuite
+  door between hall and bath at 1000 from start width 800 swing into bath
+  door between hall and bed2 at 800 from start width 800 swing into bed2
+  door between hall and bed3 at 800 from start width 800 swing into bed3
+  door between hall and bed4 at 800 from start width 800 swing into bed4
 
-  # --- South band ---
-  room id=r_study   at (0,5800)     size 2400x4200 label "Study"         uses office
-  room id=r_bed2    at (2400,5800)  size 2600x4200 label "Bedroom 2"     uses bedroom
-  room id=r_bed3    at (5000,5800)  size 2600x4200 label "Bedroom 3"     uses bedroom
-  room id=r_bed4    at (7600,5800)  size 2600x4200 label "Bedroom 4"     uses bedroom
-  room id=r_bath    at (10200,5800) size 2200x2200 label "Bathroom"      uses bath
-  room id=r_ensuite at (10200,8000) size 2200x2000 label "En-suite"      uses bath
-  room id=r_master  at (12400,5800) size 3600x4200 label "Master Bedroom" uses bedroom
+  window on living.top width 2400
+  window on living.left width 1800
+  window on dining.top width 1500
+  window on kitchen.top width 1200
+  window on utility.top width 600
+  window on wc.right width 600
+  window on study.left width 1200
+  window on study.bottom width 1000
+  window on master.bottom width 1800
+  window on ensuite.bottom width 600
+  window on bath.bottom width 600
+  window on bed2.bottom width 1200
+  window on bed3.bottom width 1200
+  window on bed4.bottom width 1200
+  window on bed4.right width 1200
 
-  # --- Exterior shell ---
-  wall id=w_north exterior thickness 200 { (0,0) (16000,0) }
-  wall id=w_east  exterior thickness 200 { (16000,0) (16000,10000) }
-  wall id=w_south exterior thickness 200 { (0,10000) (16000,10000) }
-  wall id=w_west  exterior thickness 200 { (0,0) (0,10000) }
+  # Kitchen: a run along the top wall, the sink under the window.
+  furniture fridge against kitchen.top offset 400
+  furniture counter against kitchen.top offset 1025 size 650x600
+  furniture kitchen_sink against kitchen.top offset 1750
+  furniture stove against kitchen.top offset 2700
+  furniture counter against kitchen.top offset 3225 size 450x600
 
-  # --- Partitions ---
-  wall id=p_cn partition thickness 100 { (0,4600) (16000,4600) }
-  wall id=p_cs partition thickness 100 { (0,5800) (16000,5800) }
-  wall id=p_lh partition thickness 100 { (5600,0) (5600,4600) }
-  wall id=p_hw partition thickness 100 { (7600,0) (7600,4600) }
-  wall id=p_wu partition thickness 100 { (7600,2000) (9800,2000) }
-  wall id=p_uk partition thickness 100 { (9800,0) (9800,4600) }
-  wall id=p_kd partition thickness 100 { (13200,0) (13200,4600) }
-  wall id=p_s1 partition thickness 100 { (2400,5800) (2400,10000) }
-  wall id=p_s2 partition thickness 100 { (5000,5800) (5000,10000) }
-  wall id=p_s3 partition thickness 100 { (7600,5800) (7600,10000) }
-  wall id=p_s4 partition thickness 100 { (10200,5800) (10200,10000) }
-  wall id=p_s5 partition thickness 100 { (12400,5800) (12400,10000) }
-  wall id=p_be partition thickness 100 { (10200,8000) (12400,8000) }
-
-  # --- Doors and openings ---
-  door id=d_front   on w_north at 6600 width 1000 swing into r_hall
-  opening id=o_hall on p_cn at 6600 width 1400
-  door id=d_living  on p_lh at 3000 width 900 swing into r_living
-  door id=d_wc      on p_hw at 1000 width 800 swing into r_wc
-  door id=d_utility on p_cn at 8700 width 800 swing into r_utility
-  door id=d_kitchen on p_cn at 11500 width 900 swing into r_kitchen
-  opening id=o_kd   on p_kd at 2300 width 1600
-  door id=d_study   on p_cs at 1200 width 900 swing into r_study
-  door id=d_bed2    on p_cs at 3700 width 900 swing into r_bed2
-  door id=d_bed3    on p_cs at 6300 width 900 swing into r_bed3
-  door id=d_bed4    on p_cs at 8900 width 900 swing into r_bed4
-  door id=d_bath    on p_cs at 11300 width 800 swing into r_bath
-  door id=d_master  on p_cs at 13400 width 900 swing into r_master
-  door id=d_ensuite on p_s5 at 3400 width 800 swing into r_ensuite
-
-  # --- Windows ---
-  window on w_north at 2800 width 2400
-  window on w_west  at 2300 width 1600
-  window on w_north at 8700 width 600
-  window on w_north at 11500 width 1600
-  window on w_north at 14600 width 1600
-  window on w_east  at 2300 width 1600
-  window on w_east  at 7900 width 1600
-  window on w_south at 1200 width 1400
-  window on w_south at 3700 width 1400
-  window on w_south at 6300 width 1400
-  window on w_south at 8900 width 1400
-  window on w_south at 11300 width 600
-  window on w_south at 14200 width 1800
-
-  # --- Furniture ---
-  furniture sofa        in r_living  anchor top flush size 2200x900 label "Sofa"
-  furniture table       in r_dining  centered size 900x1600 label "Dining"
-  furniture counter     in r_kitchen anchor top flush size 3000x600
-  furniture fridge      in r_kitchen anchor left flush size 700x700
-  furniture washer      in r_utility anchor top-left flush size 600x600
-  furniture wc          in r_wc      anchor top-right flush size 400x700
-  furniture basin       in r_wc      anchor bottom-right flush size 500x400
-  furniture desk        in r_study   anchor bottom-left flush size 700x1400 label "Desk"
-  furniture bed         in r_bed2    anchor bottom-left flush size 1000x2000
-  furniture bed         in r_bed3    anchor bottom-left flush size 1000x2000
-  furniture bed         in r_bed4    anchor bottom-left flush size 1000x2000
-  furniture double_bed  in r_master  anchor right flush size 2000x1800
-  furniture bathtub     in r_bath    anchor bottom flush size 1700x750
-  furniture wc          in r_bath    anchor top-right flush size 400x700
-  furniture shower      in r_ensuite anchor top-left flush size 800x800
-  furniture wc          in r_ensuite anchor bottom-left flush size 400x700
-  furniture basin       in r_ensuite anchor top-right flush size 500x400
-
-  title { project "Four-Bedroom Family House" drawn_by "ArchLang" date "2026-10-09" }
+  # Wet rooms.
+  furniture washer against utility.top offset 800
+  furniture laundry_sink against utility.right offset 1200
+  furniture wc against wc.right offset 800
+  furniture basin against wc.right offset 1800
+  furniture shower in ensuite anchor top-right flush size 900x900
+  furniture wc against ensuite.right offset 2200
+  furniture basin against ensuite.right offset 3600
+  furniture bathtub against bath.left offset 3550
+  furniture wc against bath.right offset 2400
+  furniture basin against bath.right offset 1500
+  furniture sofa in living anchor bottom flush size 2000x900 rotate 180
+  furniture coffee_table in living anchor bottom flush inset 1300 size 1000x600 rotate 180
+  furniture dining_table in dining anchor bottom flush inset 600 size 1800x1500 rotate 180
+  furniture desk in study anchor right flush size 700x1400 rotate 90
+  furniture office_chair in study anchor right flush inset 800 size 500x500 rotate 270
+  furniture bed in master anchor top-left flush size 2000x1500 rotate 270
+  furniture wardrobe in master anchor bottom-left flush size 600x1800 rotate 270
+  furniture bed in bed2 anchor right flush size 2000x1500 rotate 90
+  furniture wardrobe in bed2 anchor top-right flush size 600x1200 rotate 90
+  furniture bed in bed3 anchor right flush size 2000x1500 rotate 90
+  furniture wardrobe in bed3 anchor top-right flush size 600x1200 rotate 90
+  furniture bed in bed4 anchor left flush size 2000x1500 rotate 270
+  furniture wardrobe in bed4 anchor bottom-left flush size 600x1200 rotate 270
+  title { project "Four-bedroom family house" }
 }

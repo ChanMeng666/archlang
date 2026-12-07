@@ -45,8 +45,8 @@ npm run gen:all       # every gen:* generator
 - Heights draw nothing; `--view` measures nothing (`describe()`/`lint()` never learn it). 3D lives
   only in the separate `packages/archlang-3d`, never a core dependency (`.claude/rules/archlang-3d.md`).
 - A drawing change never moves `describe()`/`lint()` over the corpus, except drafting-layer lint
-  rules, which read the sheet (ADR 0032; `docs/agents/iron-laws.md`); a glyph never gains
-  handedness and a loss is allow-listed (`test/glyph-chirality.test.ts`).
+  rules and sheet-fit verdicts, which read the sheet (ADR 0032; SR-D10; `docs/agents/iron-laws.md`);
+  a glyph never gains handedness and a loss is allow-listed (`test/glyph-chirality.test.ts`).
 - A clean auto-merge of a MOVED function another branch MODIFIED is not evidence: diff the moved body (`docs/agents/gotchas.md` § PRs & CI).
 - Releases are tokenless OIDC (`v*` tag); never an npm token, never automate npmjs account/2FA.
   Pushing `main` deploys the sites. Before a tag: follow `.claude/commands/release-check.md`.

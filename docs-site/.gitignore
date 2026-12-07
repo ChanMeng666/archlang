@@ -37,8 +37,8 @@ adr/index.md
 public/gallery/
 .vitepress/theme/gallery-data.js
 
-# The home page's proof drawings and facts (HOME_PROOFS in sync-docs.mjs), regenerated from
-# examples/ and docs/gallery/ on every build.
+# The home page's proof drawings and facts (HOME_PROOFS in sync-docs.mjs) and the drawings alone
+# the home page and /3d picture, regenerated from examples/ and docs/gallery/ on every build.
 public/home/
 .vitepress/theme/home-data.js
 

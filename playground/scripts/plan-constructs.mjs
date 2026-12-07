@@ -23,12 +23,18 @@ export const REFERENCE_URL = "https://archlang.uk/reference";
 
 /**
  * `[key, label, anchor, test]`: `label` is what the page prints, `anchor` the reference heading's
- * id, `test(facts)` whether the plan uses it (`facts` is {@link planFacts}).
+ * id, `test(facts)` whether the plan uses it (`facts` is {@link planFacts}). A `site` with no
+ * `street` is `siteWithoutStreet` (RM-D144), read like `site`.
  */
 export const CONSTRUCTS = [
   ["paper", "Paper and scale", "paper-and-scale-the-sheet", (f) => Boolean(f.plan.paper)],
-  ["site", "Site and orientation", "site-and-orientation", (f) => Boolean(f.plan.site)],
-  ["boundary", "The lot line (boundary)", "the-lot-line-—-boundary-v1-31", (f) => Boolean(f.plan.site?.boundary)],
+  ["site", "Site and orientation", "site-and-orientation", (f) => Boolean(f.plan.site ?? f.plan.siteWithoutStreet)],
+  [
+    "boundary",
+    "The lot line (boundary)",
+    "the-lot-line-—-boundary-v1-31",
+    (f) => Boolean((f.plan.site ?? f.plan.siteWithoutStreet)?.boundary),
+  ],
   [
     "accessible",
     "Accessible metadata (accTitle, accDescr)",
@@ -36,7 +42,9 @@ export const CONSTRUCTS = [
     (f) => f.plan.accTitle !== undefined || f.plan.accDescr !== undefined,
   ],
   ["let", "Bindings (let)", "bindings-—-let", (f) => f.kinds.has("let")],
-  ["component", "Components", "components", (f) => f.components > 0],
+  // A component this file declares, or one it imports (`import "lib/x.arch": name`, card SR8.2):
+  // the reference's Components section covers both.
+  ["component", "Components", "components", (f) => f.components > 0 || (f.plan.imports?.length ?? 0) > 0],
   ["place", "Placing instances (place)", "placing-instances-—-place-v1-22", (f) => f.kinds.has("place")],
   [
     "control",

@@ -33,8 +33,26 @@ export const VIEW3D_PARAM = stringConstant(
   SHARE,
 );
 
-/** The plan the home page's band shows, its drawing beside its replay. */
-export const HOME_3D_PLAN = "furnished-flat";
+/**
+ * The plan the home page's band shows, its drawing beside its replay: the showcase's main plan
+ * (showcase-redesign card SR4, ruling SR-D2: the public surfaces show `examples/showcase/`).
+ */
+export const HOME_3D_PLAN = "riverside-house";
+
+/**
+ * The order the /3d page lists the plans in: the home band's plan first, then the rest of the
+ * showcase set, then the top-level examples, each part in the manifest's own order (card SR4). The
+ * manifest keeps gen:3d-assets' order; only the page reorders it.
+ * @param {Asset3D[]} assets
+ * @returns {Asset3D[]}
+ */
+export function pageOrder(assets) {
+  const rank = (a) => (a.name === HOME_3D_PLAN ? 0 : a.source.startsWith("examples/showcase/") ? 1 : 2);
+  return assets
+    .map((a, i) => ({ a, i }))
+    .sort((x, y) => rank(x.a) - rank(y.a) || x.i - y.i)
+    .map(({ a }) => a);
+}
 
 /**
  * The PS-D12 line's last sentence, which the plan (`docs/plans/public-surfaces/3d.md` §2) adds
@@ -108,9 +126,12 @@ export function threeDAssets(repo) {
     const poster = a.posters.find((p) => p.file === "poster");
     if (!poster) throw new Error(`three-d: ${a.name} has no \`poster\` in ${MANIFEST}`);
     if (a.source.external) throw new Error(`three-d: ${a.name}'s source is outside the repository`);
-    const example = /^examples\/([a-z0-9-]+)\.arch$/.exec(a.source.path)?.[1];
+    // A top-level example or a showcase plan (`examples/showcase/`, card SR2), named by its basename.
+    const example = /^examples\/(?:showcase\/)?([a-z0-9-]+)\.arch$/.exec(a.source.path)?.[1];
     if (example !== a.name)
-      throw new Error(`three-d: ${a.name}'s source ${a.source.path} is not examples/${a.name}.arch`);
+      throw new Error(
+        `three-d: ${a.name}'s source ${a.source.path} is not examples/${a.name}.arch or examples/showcase/${a.name}.arch`,
+      );
     // A plan generated with `video: false` (the gallery's) has a poster and a GLB but no replay.
     const mp4s = a.files.filter((f) => f.path.endsWith(".mp4"));
     if (mp4s.length > 1) throw new Error(`three-d: ${a.name} lists ${mp4s.length} .mp4 files in ${MANIFEST}`);

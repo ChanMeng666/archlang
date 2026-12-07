@@ -92,7 +92,9 @@ suite("who overprints whom", () => {
 /**
  * A galley whose 3.7 m counter lines its whole north wall, the longest 300 run: the thickness
  * figure has no run clear of it and stands on it. A label is never under a thickness figure any
- * more (AL5); a symbol still can be.
+ * more (AL5); a symbol still can be. The north window gives that facade an openings chain, which
+ * keeps the figure on the floor side of the wall (card SR7.38: with no chain there it is read from
+ * outside, clear of the counter).
  */
 const GALLEY = `plan "Galley" {
   units mm
@@ -103,6 +105,7 @@ const GALLEY = `plan "Galley" {
   wall id=shell exterior thickness 300 { (0,0) (4000,0) (4000,3000) (0,3000) close }
   room id=r_k at (0,0) size 4000x3000 label "Kitchen" uses kitchen
   door id=d_k at (2000,3000) width 900 wall shell swing in
+  window id=w_k at (600,0) width 600 wall shell
   furniture id=run counter at (150,150) size 3700x600
 }`;
 
@@ -370,6 +373,7 @@ suite("the annotation-collisions defects: every report has a detail, and its sub
     [/^The radius call-out /, "dim-radius"],
     [/^The diameter call-out /, "dim-diameter"],
     [/^The figure /, "dim-chain"],
+    [/^The dimension line /, "dim-line"],
   ];
 
   it("holds on each report, and the set is not empty", () => {

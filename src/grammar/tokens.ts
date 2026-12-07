@@ -155,6 +155,13 @@ export const ATTRIBUTE_KEYWORDS = [
   // `section … look <compass>` (RM6.1): read only after a section mark's second point, so
   // contextual like `slab`: `let look = 1` keeps parsing.
   "look",
+  // `datum level <n>` (BW11): a plan setting read only when `level` and a number follow it, so
+  // contextual like `sheet`, never a `STATEMENT_STARTS` word: `room id=datum` and `let datum = 1`
+  // keep parsing.
+  "datum",
+  // `site { … ground <mm> }` (BW11): leads a field of the `site` block, beside `boundary`; read only
+  // there, so `let ground = 0` keeps parsing.
+  "ground",
 ] as const;
 
 /** Keyword categories, by highlighting role. Order within each is stable. */
@@ -255,6 +262,7 @@ export const KEYWORDS = {
     "overall",
     "rooms",
     "openings",
+    // `dims auto all`, and `legend all`: the legend lists the fixture symbols too.
     "all",
     // `schedule rooms net`: the stamp reads the schedule's net area.
     "net",
@@ -352,9 +360,10 @@ export const KEYWORDS = {
 
 /**
  * `wall … status <s>` / `walls from rooms … status <s>` (preview-and-remodel B3a): what becomes of
- * the wall in a remodel. `existing` and `new` are walls like any other; a `demolish` wall is drawn
- * dashed (B3b) but encloses nothing, hosts nothing and counts in no area. Absent, a wall is
- * `existing`. The one list the parser, the printer, Plan JSON, the GBNF and the spec read.
+ * the wall in a remodel. `existing` and `new` are walls like any other (a `new` one is drawn solid,
+ * SR7.32); a `demolish` wall is drawn dashed (B3b) but encloses nothing, hosts nothing and counts in
+ * no area. Absent, a wall is `existing`. The one list the parser, the printer, Plan JSON, the GBNF
+ * and the spec read.
  */
 export const WALL_STATUSES = ["existing", "demolish", "new"] as const;
 /** One of {@link WALL_STATUSES}. */

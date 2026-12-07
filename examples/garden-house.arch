@@ -168,12 +168,12 @@ plan "Garden House" {
     # Fourteen of the twenty-one outdoor families. Nothing here is `requiresWall`: outdoors
     # the wall is the exception, and a fixture standing in the middle of a lawn is the
     # normal arrangement rather than a floating one.
-    furniture outdoor_table at (2700,14400) size 1600x900
-    furniture umbrella      at (4900,14400) size 900x900
+    furniture outdoor_table at (2700,15900) size 1600x900
+    furniture umbrella      at (4900,15900) size 900x900
     furniture bbq           at (6000,13900) size 700x600
 
-    furniture sun_lounger at (9600,14100) size 700x1900
-    furniture sun_lounger at (10600,14100) size 700x1900
+    furniture sun_lounger at (9400,15750) size 1900x700 rotate 90
+    furniture sun_lounger at (11500,15750) size 1900x700 rotate 90
 
     furniture shed        at (2900,19100) size 2400x1700
     furniture bin         at (2800,17600) size 600x600

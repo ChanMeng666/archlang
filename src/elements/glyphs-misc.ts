@@ -36,15 +36,15 @@
 
 import type { Point } from "../ast.js";
 import type { PathEdge, PathLoop, SceneNode } from "../scene.js";
-import type { GlyphCtx, Rect } from "./glyph-lib.js";
+import type { ChairSpot, GlyphCtx, Rect, SeatBack } from "./glyph-lib.js";
 import { rectRing } from "../geometry/polygon.js";
 import {
   bulgeArc,
   centerOf,
-  chairAt,
   clamp,
   clampCount,
   dashedPoly,
+  drawChairs,
   insetRect,
   polar,
   rectPoly,
@@ -416,7 +416,18 @@ export function drawMeetingTable(r: Rect, g: GlyphCtx): SceneNode[] {
   const st = shortSide(top);
   g.path(roundedRectPath(top, st * 0.14), g.body);
   g.path(roundedRectPath(insetRect(top, 0.04), st * 0.1), "none", "extraThin");
+  drawChairs(g, meetingChairs(r));
+  return g.nodes;
+}
 
+/**
+ * The chairs {@link drawMeetingTable} draws at footprint `r`, in draw order, from the footprint
+ * alone: the drawer draws them and `W_SEAT_DRAWN_TWICE` reads them (`familySeats`), one layout.
+ * Chairs per long side: one per 2.2 chair bands of top length, `[1, 6]`; one at each end.
+ */
+export function meetingChairs(r: Rect): ChairSpot[] {
+  const band = shortSide(r) * MEETING_BAND;
+  const top: Rect = { x: r.x + band, y: r.y + band, w: r.w - 2 * band, h: r.h - 2 * band };
   const horizontal = r.w >= r.h;
   const runLen = horizontal ? top.w : top.h;
   const perSide = clampCount(runLen / (CHAIR_PITCH * band), 1, 6);
@@ -430,24 +441,26 @@ export function drawMeetingTable(r: Rect, g: GlyphCtx): SceneNode[] {
   const C = centerOf(r);
   const out = (half: number): number => half + vis / 2;
   const along = (i: number): number => (runLen * (2 * i + 1 - perSide)) / (2 * perSide);
+  const spots: ChairSpot[] = [];
+  const at = (off: Point, back: SeatBack): void => void spots.push({ c: C, off, back, w: cw, vis, tuck: CHAIR_TUCK });
   for (let i = 0; i < perSide; i++) {
     const u = along(i);
     if (horizontal) {
-      chairAt(g, C, { x: u, y: -out(top.h / 2) }, "top", cw, vis, CHAIR_TUCK);
-      chairAt(g, C, { x: u, y: out(top.h / 2) }, "bottom", cw, vis, CHAIR_TUCK);
+      at({ x: u, y: -out(top.h / 2) }, "top");
+      at({ x: u, y: out(top.h / 2) }, "bottom");
     } else {
-      chairAt(g, C, { x: -out(top.w / 2), y: u }, "left", cw, vis, CHAIR_TUCK);
-      chairAt(g, C, { x: out(top.w / 2), y: u }, "right", cw, vis, CHAIR_TUCK);
+      at({ x: -out(top.w / 2), y: u }, "left");
+      at({ x: out(top.w / 2), y: u }, "right");
     }
   }
   if (horizontal) {
-    chairAt(g, C, { x: -out(top.w / 2), y: 0 }, "left", cw, vis, CHAIR_TUCK);
-    chairAt(g, C, { x: out(top.w / 2), y: 0 }, "right", cw, vis, CHAIR_TUCK);
+    at({ x: -out(top.w / 2), y: 0 }, "left");
+    at({ x: out(top.w / 2), y: 0 }, "right");
   } else {
-    chairAt(g, C, { x: 0, y: -out(top.h / 2) }, "top", cw, vis, CHAIR_TUCK);
-    chairAt(g, C, { x: 0, y: out(top.h / 2) }, "bottom", cw, vis, CHAIR_TUCK);
+    at({ x: 0, y: -out(top.h / 2) }, "top");
+    at({ x: 0, y: out(top.h / 2) }, "bottom");
   }
-  return g.nodes;
+  return spots;
 }
 
 /**
@@ -551,10 +564,21 @@ export function drawReceptionDesk(r: Rect, g: GlyphCtx): SceneNode[] {
   g.seg({ x: retX + led, y: runY - nose }, { x: x1 - led, y: runY - nose }, "extraThin");
   g.seg({ x: retX - nose, y: runY + led }, { x: retX - nose, y: y1 - led }, "extraThin");
   // The staff chair, in the open quadrant, its back to the far side.
-  const cs = Math.max(0, Math.min(r.h * 0.34, r.w * 0.14));
-  const cc = { x: x0 + r.w * 0.62, y: runY + (y1 - runY) * 0.58 };
-  chairAt(g, cc, { x: 0, y: 0 }, "bottom", cs, cs, 0);
+  drawChairs(g, [receptionChair(r)]);
   return g.nodes;
+}
+
+/**
+ * The staff chair {@link drawReceptionDesk} draws at footprint `r`, from the footprint alone: in
+ * the open quadrant inside the L, its back to the far side. The drawer draws it and
+ * `W_SEAT_DRAWN_TWICE` reads it (`familySeats`), one layout.
+ */
+export function receptionChair(r: Rect): ChairSpot {
+  const runY = r.y + r.h * 0.42; // the front face of the back run
+  const y1 = r.y + r.h;
+  const cs = Math.max(0, Math.min(r.h * 0.34, r.w * 0.14));
+  const cc = { x: r.x + r.w * 0.62, y: runY + (y1 - runY) * 0.58 };
+  return { c: cc, off: { x: 0, y: 0 }, back: "bottom", w: cs, vis: cs, tuck: 0 };
 }
 
 /**
@@ -859,20 +883,42 @@ export function drawWorkstation(r: Rect, g: GlyphCtx): SceneNode[] {
       );
     }
   }
+  drawChairs(g, workstationChairs(r));
+  return g.nodes;
+}
+
+/**
+ * The desk chairs {@link drawWorkstation} draws at footprint `r`, in draw order, from the
+ * footprint alone: one per desk along each long side, none at the ends. The drawer draws them and
+ * `W_SEAT_DRAWN_TWICE` reads them (`familySeats`), one layout.
+ */
+export function workstationChairs(r: Rect): ChairSpot[] {
+  const band = shortSide(r) * POD_BAND;
+  const horizontal = r.w >= r.h;
+  const top: Rect = horizontal
+    ? { x: r.x, y: r.y + band, w: r.w, h: r.h - 2 * band }
+    : { x: r.x + band, y: r.y, w: r.w - 2 * band, h: r.h };
+  const C = centerOf(r);
+  const runLen = horizontal ? top.w : top.h;
+  const depth = horizontal ? top.h : top.w;
+  const perSide = clampCount(runLen / (2.2 * band), 1, 4);
+  const along = (i: number): number => (runLen * (2 * i + 1 - perSide)) / (2 * perSide);
   const cw = band * 0.9;
   const vis = band * (1 - POD_TUCK);
   const out = depth / 2 + vis / 2;
+  const spots: ChairSpot[] = [];
+  const at = (off: Point, back: SeatBack): void => void spots.push({ c: C, off, back, w: cw, vis, tuck: POD_TUCK });
   for (let i = 0; i < perSide; i++) {
     const u = along(i);
     if (horizontal) {
-      chairAt(g, C, { x: u, y: -out }, "top", cw, vis, POD_TUCK);
-      chairAt(g, C, { x: u, y: out }, "bottom", cw, vis, POD_TUCK);
+      at({ x: u, y: -out }, "top");
+      at({ x: u, y: out }, "bottom");
     } else {
-      chairAt(g, C, { x: -out, y: u }, "left", cw, vis, POD_TUCK);
-      chairAt(g, C, { x: out, y: u }, "right", cw, vis, POD_TUCK);
+      at({ x: -out, y: u }, "left");
+      at({ x: out, y: u }, "right");
     }
   }
-  return g.nodes;
+  return spots;
 }
 
 // ---------------------------------------------------------------------------

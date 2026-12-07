@@ -79,6 +79,14 @@ interface StepsSpent {
 export const stepsSpent = new WeakMap<ResolvedPlan, StepsSpent>();
 
 /**
+ * The storeys of a multi-storey plan whose page draws no lot line (card SR7.2): written by
+ * `resolveLevelsImpl` from `lotLinePages` (`src/lot-line.ts`) once the whole building has resolved, and
+ * read through `drawnLotLine`. A storey's IR is memoised per plan, so it always receives the same
+ * answer; a single-storey plan is never in it.
+ */
+export const lotLineOffIr = new WeakSet<object>();
+
+/**
  * What one storey's resolution knows of its keeps (ADR 0033), beside the IR as `stepsSpent` is,
  * never on it: the keeps the plan has counted so far (this storey's included), whether
  * `E_KEEP_LIMIT` was raised, this storey's measured results, the plan's root `stacked` keeps
@@ -104,6 +112,20 @@ export const stackedStepsOfIr = new WeakMap<ResolvedPlan, number>();
  * it derives from the storey above is here. Set only on a plan that writes a `slab` or a `clear`.
  */
 export const ceilingOfIr = new WeakMap<ResolvedPlan, CeilingFacts>();
+
+/**
+ * A multi-storey plan's storey elevations measured from its `datum level <n>` (BW11): written by
+ * `resolveLevelsImpl` once every storey has resolved, read by `describe()` alone. The storey's own
+ * `elevation` (the lowest floor's frame, which the 3D preview reads) is left as it is. Set only on a
+ * plan that writes a `datum`.
+ */
+export const datumElevationOfIr = new WeakMap<ResolvedPlan, number>();
+
+/** One storey's elevation above its plan's `datum` storey, in mm; `undefined` on a plan that writes
+ *  no `datum` (its elevations are then measured from the lowest storey, `ResolvedPlan.elevation`). */
+export function datumElevationOf(ir: ResolvedPlan): number | undefined {
+  return datumElevationOfIr.get(ir);
+}
 
 /** One storey's clear-height facts as `describe()` reports them: completed when the plan has
  *  storeys, else the storey's own; `undefined` on a plan that writes no `slab` or `clear`. */

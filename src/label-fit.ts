@@ -131,17 +131,21 @@ import { type DoorSwing, tangentDoorLeaves } from "./geometry.js";
 import { GridIndex, type GridBox } from "./geometry/grid-index.js";
 import {
   clippedArea,
+  distPointToSegment,
   pointInPolygon,
   polygonArea,
   polygonBounds,
   rectAreaOutside,
   rectRing,
+  VERTEX_EPS,
 } from "./geometry/polygon.js";
 import type { BBox } from "./geometry/rect.js";
 import type { CompileWork } from "./compile-work.js";
-import type { RDoor, ResolvedElement, ResolvedPlan, RFurniture, RRoom } from "./ir.js";
+import type { RDim, RDoor, ResolvedElement, ResolvedPlan, RFurniture, RRoom } from "./ir.js";
 import { isUnderlay } from "./fixtures-catalog.js";
+import { chainStrokes, type DimStroke } from "./elements/dim.js";
 import {
+  type ChainLines,
   CLEARANCE,
   COLLIDE_MIN,
   FRACTIONS,
@@ -158,11 +162,16 @@ import {
 import type { RenderSizes, SceneNode, ScenePrim } from "./scene.js";
 import {
   balancedLines,
+  type Box,
+  emptyBox,
+  grow,
   inkExtent,
   LABEL_AREA_DROP,
   LABEL_LINE_PITCH,
   LABEL_NAME_RISE,
   symbolExtent,
+  type TextBox,
+  textBox,
 } from "./text-layout.js";
 import { isVertical } from "./vertical.js";
 
@@ -1325,7 +1334,7 @@ function segmentMeetsRect(a: Point, b: Point, r: BBox): boolean {
 const turn = (a: Point, b: Point, c: Point): number => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 
 /** The segments `a`–`b` and `c`–`d` cross at a point inside both. */
-function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
+export function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
   return turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0;
 }
 
@@ -1371,4 +1380,218 @@ export function segmentEntersRing(a: Point, b: Point, ring: readonly Point[]): b
     if (pointInPolygon(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, ring)) return true;
   }
   return false;
+}
+
+/**
+ * The segment from `a` to `b` runs into the inside of `ring` (card SR7.74e): some stretch of it lies
+ * strictly inside the ring. A segment that only touches the ring, running along an edge or meeting
+ * it at a point, does not. The test is not sampled: the segment is cut at every point where it meets
+ * the ring's boundary, so each piece lies wholly inside the ring, wholly outside it or wholly on its
+ * boundary, and each piece is read at its middle ({@link strictlyInside}). Where it starts or ends
+ * does not decide it, unlike the quarter points of {@link segmentEntersRing}.
+ *
+ * The cuts: where the segment crosses an edge, and the projection of every vertex that lies within
+ * {@link VERTEX_EPS} of it. The second is what makes the cut at a corner hold in floating point: a
+ * segment through a vertex meets both of its edges at an end, where rounding can put the crossing
+ * just off each edge. A cut where the segment meets no boundary only splits a piece in two, both on
+ * the same side, so an extra cut never changes the answer; a missing one could.
+ *
+ * `spend`, when given, is charged before each pass over the ring's vertices is made: the vertex
+ * count to cut the segment, then the vertex count again for each piece read. Once it answers false
+ * the test stops and answers false.
+ */
+export function segmentRunsInto(
+  a: Point,
+  b: Point,
+  ring: readonly Point[],
+  spend?: (units: number) => boolean,
+): boolean {
+  const n = ring.length;
+  if (n < 3) return false;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return false;
+  if (spend && !spend(n)) return false;
+  const ts = [0, 1];
+  const cut = (t: number): void => {
+    if (t > 0 && t < 1) ts.push(t);
+  };
+  for (let i = 0; i < n; i++) {
+    const c = ring[i]!;
+    const d = ring[(i + 1) % n]!;
+    const ex = d.x - c.x;
+    const ey = d.y - c.y;
+    const den = dx * ey - dy * ex;
+    if (den !== 0) {
+      const u = ((c.x - a.x) * dy - (c.y - a.y) * dx) / den;
+      if (u >= 0 && u <= 1) cut(((c.x - a.x) * ey - (c.y - a.y) * ex) / den);
+    }
+    // The vertex itself, where it lies on the segment (an edge along the segment cuts at both ends).
+    if (distPointToSegment(c, a, b) <= VERTEX_EPS) cut(((c.x - a.x) * dx + (c.y - a.y) * dy) / len2);
+  }
+  ts.sort((p, q) => p - q);
+  if (spend && !spend(n * (ts.length - 1))) return false;
+  for (let k = 1; k < ts.length; k++) {
+    if (!(ts[k]! > ts[k - 1]!)) continue;
+    const t = (ts[k - 1]! + ts[k]!) / 2;
+    if (strictlyInside({ x: a.x + dx * t, y: a.y + dy * t }, ring)) return true;
+  }
+  return false;
+}
+
+/**
+ * `p` lies inside `ring` by the crossing count ({@link pointInPolygon}'s) and farther than
+ * {@link VERTEX_EPS} from every edge: one pass over the ring.
+ */
+function strictlyInside(p: Point, ring: readonly Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const c = ring[i]!;
+    const d = ring[j]!;
+    if (distPointToSegment(p, c, d) <= VERTEX_EPS) return false;
+    if (c.y > p.y !== d.y > p.y) {
+      const xAt = c.x + ((p.y - c.y) * (d.x - c.x)) / (d.y - c.y);
+      if (p.x < xAt) inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/**
+ * A text as a `dims auto` chain's line is read against it: turned with the text and boxed at the
+ * width it draws ({@link inkExtent}), not the estimate, so a line that passes the estimate's slack
+ * beside the text is clear of its ink (card SR7.74).
+ */
+export function chainReadBox(prim: TextPrim): TextBox {
+  return textBox(prim, inkExtent(prim).w);
+}
+
+/**
+ * One of a chain span's strokes ({@link chainStrokes}) runs into `ring` ({@link segmentRunsInto}): the
+ * test a chain's line is read by. A stroke that only runs along an edge of the ring, or touches it at a
+ * point, does not (card SR7.74e). `spend` is charged as {@link segmentRunsInto} charges it.
+ */
+export function strokesEnter(
+  strokes: readonly DimStroke[],
+  ring: readonly Point[],
+  spend?: (units: number) => boolean,
+): boolean {
+  return strokes.some((st) => segmentRunsInto(st.a, st.b, ring, spend));
+}
+
+/**
+ * The `dims auto` chain spans in `dims` as the label placer reads them (card SR7.74b), or
+ * `undefined` when `dims` holds none: the line and the ticks of each ({@link chainStrokes}), read by
+ * {@link strokeLines}. `work`, when given, counts the reads (`labelChainReads`, `src/compile-work.ts`).
+ */
+export function chainLines(dims: readonly RDim[], sizes: RenderSizes, work?: CompileWork): ChainLines | undefined {
+  const spans: DimStroke[][] = [];
+  for (const dm of dims) {
+    const strokes = chainStrokes(dm, sizes);
+    if (strokes) spans.push(strokes);
+  }
+  return strokeLines(spans, work);
+}
+
+/**
+ * The lines an `outdoor` surface draws of its own, among the nodes `from` to `to` (its
+ * render's): each edge of an outline it strokes and each line it draws (a railing), every one a
+ * span of one stroke, read by {@link strokeLines}; `undefined` when it draws none. The label
+ * placer keeps the surface's own label off them where it can (card SR7.74k); no lint rule reads them.
+ * `work`, when given, counts the reads (`labelChainReads`, `src/compile-work.ts`).
+ */
+export function edgeLines(
+  nodes: readonly SceneNode[],
+  from: number,
+  to: number,
+  work?: CompileWork,
+): ChainLines | undefined {
+  const spans: DimStroke[][] = [];
+  for (let i = from; i < to; i++) {
+    const { prim, paint } = nodes[i]!;
+    if (prim.t === "line") spans.push([{ a: prim.a, b: prim.b }]);
+    else if (prim.t === "polygon" && paint.stroke !== undefined && paint.stroke !== "none")
+      for (let k = 0; k < prim.pts.length; k++)
+        spans.push([{ a: prim.pts[k]!, b: prim.pts[(k + 1) % prim.pts.length]! }]);
+  }
+  return strokeLines(spans, work);
+}
+
+/**
+ * Line spans as the label placer reads them, or `undefined` for none. `through` counts the spans that
+ * run through a text as drawn: some stroke of the span read against the text's {@link chainReadBox}
+ * by {@link strokesEnter}, the very test `W_ANNOTATION_OVERLAP` reports a chain's line by, so a label
+ * the placer finds clear of every chain the rule finds clear too. `near` gives, for each span whose
+ * strokes meet a box, in span order, the extent of its first stroke (a chain's dimension line) and of
+ * each of its strokes.
+ *
+ * The spans are kept in a grid by the extent of their strokes (card SR7.74i), so a read visits only
+ * the spans in the cells its box touches. A span whose extent stands apart from the box is not
+ * read: no stroke of it can reach the text. Every span whose extent meets the box shares a cell with
+ * it, so the answers are the full scan's. `work`, when given, is charged one `labelChainReads` unit for
+ * each span the grid hands a read, before that span is read.
+ */
+function strokeLines(spans: readonly DimStroke[][], work?: CompileWork): ChainLines | undefined {
+  if (spans.length === 0) return undefined;
+  const extent = ({ a, b }: DimStroke): BBox => ({
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    w: Math.abs(b.x - a.x),
+    h: Math.abs(b.y - a.y),
+  });
+  const read = spans.map((strokes) => {
+    const box = emptyBox();
+    for (const st of strokes) {
+      grow(box, st.a);
+      grow(box, st.b);
+    }
+    const extents = strokes.map(extent);
+    return { strokes, box, near: { line: extents[0]!, strokes: extents } };
+  });
+  const index = new GridIndex<number>(
+    meanExtent(read.map(({ box: b }) => ({ x: b.minX, y: b.minY, w: b.maxX - b.minX, h: b.maxY - b.minY }))),
+  );
+  for (let i = 0; i < read.length; i++) index.insert(read[i]!.box, i);
+  const apart = (a: Box, b: Box): boolean => a.maxX < b.minX || b.maxX < a.minX || a.maxY < b.minY || b.maxY < a.minY;
+  const finite = (b: Box): boolean =>
+    Number.isFinite(b.minX) && Number.isFinite(b.minY) && Number.isFinite(b.maxX) && Number.isFinite(b.maxY);
+  /** `seen[i] === stamp` once span `i` is handed to this read. */
+  const seen = new Int32Array(read.length);
+  let stamp = 0;
+  /** Hands `take` each span in the cells `q` touches once (every span for a box the grid cannot hold). */
+  const visit = (q: Box, take: (i: number) => void): void => {
+    if (stamp === 0x7fffffff) {
+      seen.fill(0);
+      stamp = 0;
+    }
+    const mine = ++stamp;
+    const hand = (i: number): void => {
+      if (seen[i] === mine) return;
+      seen[i] = mine;
+      if (work) work.labelChainReads++;
+      take(i);
+    };
+    if (finite(q)) index.forEach(q, hand);
+    else for (let i = 0; i < read.length; i++) hand(i);
+  };
+  return {
+    through(prim) {
+      const t = chainReadBox(prim);
+      let n = 0;
+      visit(t.box, (i) => {
+        const s = read[i]!;
+        if (!apart(s.box, t.box) && strokesEnter(s.strokes, t.rect)) n++;
+      });
+      return n;
+    },
+    near(b) {
+      const q: Box = { minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h };
+      const hit: number[] = [];
+      visit(q, (i) => {
+        if (!apart(read[i]!.box, q)) hit.push(i);
+      });
+      return hit.sort((p, r) => p - r).map((i) => read[i]!.near);
+    },
+  };
 }

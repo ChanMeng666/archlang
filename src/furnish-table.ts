@@ -3,11 +3,12 @@
  * `finish` stage that writes the pieces) and the `W_ROOM_MISSING_DEFINING` lint rule
  * (`src/lint/rules/room-contents.ts`, which reads the piece that defines a room). Moved here
  * verbatim from `furnish.ts` so the lint layer can read the table without importing the
- * stage, which itself imports `lint.ts`. Pure data and two pure functions.
+ * stage, which itself imports `lint.ts`. Pure data and three pure functions.
  */
 
 import type { UseKind } from "./ast.js";
-import { canonicalFixture } from "./elements/fixtures-glyphs.js";
+import type { RFurniture } from "./ir.js";
+import { canonicalFixture, drawnFittings, symbolFrame } from "./elements/fixtures-glyphs.js";
 import { defaultFootprint, fixtureSpec, zoneFixtureCategories } from "./fixtures-catalog.js";
 
 /** How a piece is placed. */
@@ -140,4 +141,15 @@ export const familyOf = (word: string): string => canonicalFixture(word) ?? word
 export const servedBy = (category: string): string[] => {
   const serves = fixtureSpec(category)?.serves;
   return serves === undefined ? [familyOf(category)] : [familyOf(category), familyOf(serves)];
+};
+
+/**
+ * The families a held PIECE does the job of: {@link servedBy} its word, and the fittings its symbol
+ * draws into itself at its footprint (`drawnFittings`: a long `island` draws a hob, a compact one a
+ * sink, by the predicate the drawing reads), so a kitchen whose island draws its hob is not asked
+ * for a second one.
+ */
+export const servedByPiece = (f: Pick<RFurniture, "category" | "size" | "rotate">): string[] => {
+  const drawn = drawnFittings(f.category, symbolFrame(f)).map(familyOf);
+  return drawn.length === 0 ? servedBy(f.category) : [...servedBy(f.category), ...drawn];
 };

@@ -15,8 +15,8 @@
 #    THE SHEET instead of a fraction of a 50 m building, and `schedule rooms` + `legend`
 #    fill the margin. Both tables are fully derived, nothing to configure: the legend lists
 #    one row per wall hatch MATERIAL used (`concrete` for the shell, the default poche for
-#    the partitions) and one per placed fixture CATEGORY that has a plan symbol — wc, basin,
-#    kitchen_sink, counter, fridge, stove. Use neither and the table comes out empty.
+#    the partitions). Its wc, basin, kitchen_sink, counter, fridge and stove get no row:
+#    those symbols read unaided (`legend all` has them). When it lists nothing: no table.
 #
 # 3. THE EXPLICIT CURVE CALL-OUTS at the foot of the file. `dim radius <wallId> segment <n>`
 #    and `dim diameter <roomId>` take BOTH geometry and text from the element they name, so

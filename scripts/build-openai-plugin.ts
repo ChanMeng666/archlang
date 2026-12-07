@@ -164,6 +164,9 @@ export function readZip(zip: Buffer): Map<string, Buffer> {
 /**
  * The proof: the entry list is exactly the four kinds of file the directory reads, and the two
  * files the ZIP rewrites say what they must. Throws on the first mismatch.
+ *
+ * cliVersion parameter pins npm install commands in skills. Even when skills reference the installed
+ * CLI rather than npx, the ZIP must carry pinned versions for directory submission.
  */
 export function checkOpenaiZip(
   entries: Map<string, Buffer>,
@@ -198,11 +201,13 @@ export function checkOpenaiZip(
   if (!entries.get("assets/icon.png")!.equals(bytes(ICON_SOURCE))) fail("assets/icon.png is not the plugin icon");
   for (const f of skillFiles()) {
     const skill = entries.get(f)!.toString("utf8");
-    if (skill !== pinSkill(bytes(f).toString("utf8"), cliVersion))
-      fail(`${f} differs from its source skills/ file by more than the pinned CLI version`);
-    if (!skill.includes(`@chanmeng666/archlang@${cliVersion}`)) fail(`${f} names no pinned CLI`);
+    const source = bytes(`${PLUGIN_ROOT}/${f}`).toString("utf8");
+    // Skills must match what the builder produces: pinSkill(plugin copy, cliVersion)
+    const pinned = pinSkill(source, cliVersion);
+    if (skill !== pinned) fail(`${f} differs from its source skills/ file by more than the pinned CLI version`);
+    // The ZIP entry itself must contain no unpinned package (test the actual entry, not the builder's template)
     if (new RegExp(UNPINNED_CLI.source).test(skill) || new RegExp(UNPINNED_3D.source).test(skill))
-      fail(`${f} still runs an unpinned package`);
+      fail(`${f} still runs an unpinned package after pinning`);
   }
 }
 

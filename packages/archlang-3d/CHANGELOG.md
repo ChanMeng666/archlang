@@ -2,6 +2,63 @@
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-05
+
+The core peer range stays `^1.61.0` (`MIN_CORE`): nothing below reads a core export that 1.61.0 lacks.
+
+### Fixed
+
+- A round room's floor and the floor of an arc-edged room built along the same circle no longer
+  overlap (card SR8.1, finding SR7.27). The round floor was cut into chords from angle 0 at the
+  2 mm tolerance (106 at R4500) and each arc into its own (27 a quarter), so the two vertex sets
+  differed and the floors overlapped: `library-pavilion` raised four `W3D_FLOOR_OVERLAP` of
+  4,250 mm². A floor's curves are now cut at absolute angles about the centre, in the smallest
+  multiple of the core's 48 a turn that meets the tolerance (144 at R4500), with the quarter points
+  exact, so a round floor and an arc floor along it share every vertex. Walls are cut as before.
+- A `void … polygon` in a floor that is no rectangle is cut as one hole, the outline of its grid
+  cells, where that outline lies strictly inside the floor, meets no edge and stands apart from
+  other holes (findings SR7.28, SR7.29). A cell was cut only while it stood apart from every earlier
+  hole, so a cross in a round room kept its middle and two arms, a stepped well left open edges,
+  and `riverside-house`'s L stair well left part of the landing's floor over it (ledgered
+  `void-not-cut-non-rect`). Any other void is cut cell by cell as before.
+- Over the shipped plans the Scene3D, Mesh3D and GLB move on `aquarium`, `hexagon-pavilion`,
+  `library`, `courtyard-home`, `library-pavilion` and `riverside-house`; `laneway-house`,
+  `two-storey` and `courtyard-house` do not, so the GLB pins and the key frames hold.
+
+## [0.11.0] - 2026-12-03
+
+The core peer range stays `^1.61.0` (`MIN_CORE`): nothing below reads a core export that 1.61.0 lacks.
+
+### Breaking
+
+- The replay no longer draws contact shadows (owner request): the translucent bands along the foot
+  of every wall and round every standing piece of furniture read as hard-edged boxes in the 3D
+  preview. The ground plane stays. Removed with them: the exports `contactShadows`, `contactFade`,
+  `CONTACT_SHADOW`, `contactBandMm` and the types `ContactShadows`, `ShadowClass`, `ShadowLayer`;
+  `ReplayNode.band`, `ReplayNode.flat` and `ReplayPayload.shadows`; and the Mesh3D ledger row
+  `contact-shadows-viewer-only`, so every Mesh3D loses that one row and nothing else. The GLB, the
+  Scene3D and the event table are unchanged. The limits line (`PREVIEW_LIMITS`) now says only the
+  ground is the viewer's.
+
+### Fixed
+
+- A `door glazed_sliding` is now built in glass, as the plan draws it: each leaf is a 40 mm frame
+  the leaf's depth (stiles, rails and a meeting stile where its two panels meet; the windows' frame
+  width) round two 16 mm glass lites (the windows' pane), every piece meeting the next face to face,
+  written as `door:<id>:frame` (in the windows' bronze) and `door:<id>:glass` (translucent, in the
+  windows' glass), and ledgered `door-glazed-frame-default`. It was built
+  as a plain `sliding` door's opaque oak panel, so a glass slider read as a solid door in the 3D
+  preview and the GLB. The GLB gains the materials `door:glass` and `door:frame` where such a door
+  exists. Every other door, and every plan without this kind, builds byte for byte as before.
+- The 3D preview no longer draws a line across the floor where two rooms of one floor finish meet
+  with no wall between them (an `open between`, a doorway): each room's floor outlined its whole
+  rim, so the seam showed in line with the walls it continues (relational's living room and
+  kitchen), nor between the pieces one room's floor is cut into round a void (two-storey's
+  landing). Where the finish changes the line stays. Site surfaces of one colour likewise. The
+  floors' sides where two meet are left out once both stand, as the walls' are: drawn, they showed
+  as a dotted line along the seam at a grazing angle. Viewer only: Mesh3D, the GLB, Scene3D and the
+  event table are untouched.
+
 ## [0.10.0] - 2026-11-28
 
 The core peer range stays `^1.61.0` (`MIN_CORE`): nothing below reads a core export that 1.61.0 lacks.

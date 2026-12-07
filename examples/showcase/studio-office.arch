@@ -1,0 +1,184 @@
+# Studio Office: a small architecture practice on one floor of a city building, about 300 m².
+# A 6.0 x 6.6 m column grid. Visitors arrive from the building landing on the west into the
+# reception, with the meeting room and the model shop behind it down the west side. A concrete
+# wet-and-services core runs along the north wall off a corridor; the open studio takes the
+# south light, and the staff kitchen, a gym corner and the games room close the east end.
+plan "Studio Office" {
+  units mm
+  grid 50
+  paper A2 landscape
+  scale 1:100
+  dims auto all
+  north up
+  schedule rooms
+
+  axes {
+    x at 0, 6000, 12000, 18000, 24000
+    y at 13200, 6600, 0
+  }
+
+  zone front "Front of house" {
+    room id=r_recep at (0,0)       size 6000x4800 label "Reception"     uses entry floor stone
+    room id=r_meet  at (0,4800)    size 6000x4400 label "Meeting"       uses office floor carpeting
+  }
+  zone studio "Studio" {
+    room id=r_studio at (6000,4400) size 12000x8800 label "Studio" at (9200,9200) uses office floor carpeting
+    room id=r_model  at (0,9200)    size 6000x4000 label "Model shop / print" uses utility floor concrete
+  }
+  zone core "Core and services" {
+    room id=r_wc_m   at (6000,0)    size 2800x2800 label "Men"          uses wc floor tile
+    room id=r_wc_w   at (8800,0)    size 2200x2800 label "Women"        uses wc floor tile
+    room id=r_acc    at (12400,0)   size 2000x2800 label "Accessible WC" uses wc floor tile
+    room id=r_server at (11000,0)   size 1400x2800 label "IT" at (11650,1450)           uses utility floor concrete
+    room id=r_lockers at (14400,0)  size 2000x2800 label "Lockers"      uses storage floor tile
+    room id=r_store  at (16400,0)   size 1600x2800 label "Store"        uses storage floor concrete
+    room id=r_corr   at (6000,2800) size 12000x1600 label "Corridor" at (9200,3600) uses hall circulation floor carpeting
+  }
+  zone staff "Staff amenities" {
+    room id=r_kitch  at (18000,0)    size 6000x4400 label "Staff kitchen" uses kitchen dining floor tile
+    room id=r_gym    at (18000,4400) size 6000x4000 label "Gym"           uses living floor timber
+    room id=r_games  at (18000,8400) size 6000x4800 label "Games"         uses living floor carpeting
+  }
+
+  walls from rooms exterior 300 partition 100 {
+    open between r_corr and r_studio width 11000
+    open between r_gym and r_games
+  }
+  # The concrete core: the wet rooms and the IT room are walled in 200 mm concrete.
+  wall partition thickness 200 material concrete between r_corr and r_wc_m
+  wall partition thickness 200 material concrete between r_corr and r_wc_w
+  wall partition thickness 200 material concrete between r_corr and r_acc
+  wall partition thickness 200 material concrete between r_corr and r_server
+  wall partition thickness 200 material concrete between r_recep and r_wc_m
+  wall partition thickness 200 material concrete between r_wc_m and r_wc_w
+  wall partition thickness 200 material concrete between r_wc_w and r_server
+  wall partition thickness 200 material concrete between r_server and r_acc
+  wall partition thickness 200 material concrete between r_acc and r_lockers
+  # The meeting room's studio side is a glazed screen.
+  wall id=w_glass partition thickness 100 between r_meet and r_studio
+
+  # ---- structure: 400 mm columns on every grid intersection ----
+  let CX = [0, 6000, 12000, 18000, 24000]
+  let CY = [0, 6600, 13200]
+  for i in 0..5 {
+    for j in 0..3 {
+      column at (CX[i] - 200, CY[j] - 200) size 400x400
+    }
+  }
+
+  # ---- doors ----
+  door id=d_entry double on r_recep.left at center width 1800 swing inward
+  door id=d_meet between r_recep and r_meet at 4500 from start width 1000 swing into r_meet
+  opening between r_recep and r_corr at center width 1200
+  door id=d_model sliding between r_studio and r_model at center width 1200
+  door between r_corr and r_wc_m at 650 from r_wc_m.left width 900 swing into r_wc_m
+  door between r_corr and r_wc_w at 650 from r_wc_w.left width 900 swing into r_wc_w
+  door between r_corr and r_acc at center width 1000 swing into r_acc
+  door between r_corr and r_server at center width 800 swing into r_server
+  opening between r_corr and r_lockers at center width 1200
+  door between r_corr and r_store at center width 800 swing into r_store
+  opening between r_corr and r_kitch at center width 1200
+  door id=d_games double between r_studio and r_games at center width 1600 swing into r_games
+
+  # ---- windows ----
+  window tilt_turn on r_recep.top at center width 2400
+  window tilt on r_wc_m.top at center width 600 sill 1500
+  window tilt on r_wc_w.top at center width 600 sill 1500
+  window tilt on r_acc.top at center width 600 sill 1500
+  window casement on r_kitch.top at center width 1200
+  window casement on r_kitch.right at 2200 from start width 1200
+  window tilt_turn on r_gym.right at 1000 from start width 1200
+  window tilt_turn on r_gym.right at 3200 from start width 1200
+  window sliding on r_games.bottom at center width 2400
+  window fixed on r_studio.bottom at 3000 from start width 3600
+  window fixed on r_studio.bottom at 9000 from start width 3600
+  window casement on r_model.bottom at center width 1800
+  window fixed on r_meet.left at 900 from start width 1000
+  window fixed on r_meet.left at 3400 from start width 1000
+  window fixed on w_glass at 3200 from start width 2000 sill 0
+
+  # ---- reception (the desk symbol draws its own chair inside the L) ----
+  furniture reception_desk at (3200,900) size 2400x900 rotate 180 in r_recep
+  furniture bookshelf against r_recep.top offset 900 size 1200x350 in r_recep
+  furniture sofa against r_recep.left offset 4000 size 1300x850 in r_recep
+  furniture coffee_table at (1250,3700) size 600x800 in r_recep
+
+  # ---- meeting ----
+  # The meeting-table symbol draws its own ten chairs inside its footprint.
+  furniture meeting_table at (900,5900) size 4200x2200 in r_meet
+  furniture whiteboard against r_meet.bottom offset 3000 size 1800x100 in r_meet
+
+  # ---- model shop / print room ----
+  furniture table at (1500,10700) size 2400x1200 label "Model bench" in r_model
+  furniture printer against r_model.top offset 1000 size 1200x700 in r_model
+  furniture filing_cabinet against r_model.top offset 2400 in r_model
+  furniture filing_cabinet against r_model.top offset 2900 in r_model
+  furniture bookshelf against r_model.left offset 2000 size 1600x350 in r_model
+  furniture id=f_mdesk desk against r_model.bottom offset 4800 size 1400x700 in r_model
+  furniture office_chair at (4500,11700) size 600x600 facing f_mdesk in r_model
+
+  # ---- studio: four six-desk pods (the workstation symbol draws its own chairs), two each
+  # side of the column line, with a 1 m aisle between the north and south pairs ----
+  let PX = [6800, 12600]
+  let PY = [5800, 9700]
+  for i in 0..2 {
+    for j in 0..2 {
+      furniture workstation at (PX[i],PY[j]) size 4800x2900 in r_studio
+    }
+  }
+  furniture whiteboard against r_studio.right offset 1000 size 1600x100 in r_studio
+  furniture bookshelf against r_studio.right offset 3200 size 1400x350 in r_studio
+
+  # ---- core ----
+  furniture wc against r_wc_m.top offset 600 in r_wc_m
+  furniture urinal against r_wc_m.right offset 1100 in r_wc_m
+  furniture urinal against r_wc_m.right offset 1700 in r_wc_m
+  furniture basin against r_wc_m.top offset 1500 in r_wc_m
+  furniture basin against r_wc_m.top offset 2150 in r_wc_m
+  furniture wc against r_wc_w.top offset 500 in r_wc_w
+  furniture wc against r_wc_w.top offset 1500 in r_wc_w
+  furniture basin against r_wc_w.right offset 1800 in r_wc_w
+  furniture wc against r_acc.right offset 600 in r_acc
+  furniture basin against r_acc.left offset 1000 in r_acc
+  furniture server_rack against r_server.top in r_server
+  furniture locker against r_lockers.left offset 1100 size 1800x450 in r_lockers
+  furniture locker against r_lockers.right offset 1100 size 1800x450 in r_lockers
+  furniture bookshelf against r_store.left offset 1000 size 1600x300 in r_store
+  furniture filing_cabinet against r_store.right offset 700 in r_store
+  furniture filing_cabinet against r_store.right offset 1200 in r_store
+
+  # ---- staff kitchen ----
+  furniture fridge against r_kitch.top offset 550 size 700x700 in r_kitch
+  furniture counter against r_kitch.top offset 1200 size 600x600 in r_kitch
+  furniture dishwasher against r_kitch.top offset 1800 size 600x600 in r_kitch
+  furniture counter against r_kitch.top offset 2250 size 300x600 in r_kitch
+  furniture kitchen_sink against r_kitch.top offset 2950 size 1100x600 in r_kitch
+  furniture counter against r_kitch.top offset 3800 size 600x600 in r_kitch
+  furniture stove against r_kitch.top offset 4400 size 600x600 in r_kitch
+  furniture counter against r_kitch.top offset 5000 size 600x600 in r_kitch
+  furniture id=t_kit table at (20000,2200) size 2400x900 in r_kitch
+  let KX = [20200, 21000, 21800]
+  for i in 0..3 {
+    furniture chair at (KX[i],1600) size 450x450 facing t_kit in r_kitch
+    furniture chair at (KX[i],3200) size 450x450 facing t_kit in r_kitch
+  }
+
+  # ---- gym and games ----
+  furniture treadmill against r_gym.top offset 1500 in r_gym
+  furniture treadmill against r_gym.top offset 2700 in r_gym
+  furniture pool_table at (19750,10100) size 2500x1400 in r_games
+  furniture sofa against r_games.right offset 2400 size 2000x850 in r_games
+
+  notes "Tenancy fit-out on one floor; base building core, stair and lift lie off the west landing."
+        "Columns 400 x 400 reinforced concrete on a 6.0 x 6.6 m grid."
+        "Core walls 200 mm concrete; studio partitions 100 mm stud; a full-height glazed screen between meeting room and studio."
+        "Accessible WC door to open with a 1000 mm clear leaf; all WC doors fitted with indicator bolts."
+
+  title {
+    project "Studio Office"
+    drawn_by "ArchLang"
+    date "2026-12-03"
+    number "SR-05"
+    revision "A"
+  }
+}

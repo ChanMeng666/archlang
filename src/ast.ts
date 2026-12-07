@@ -21,6 +21,7 @@ import type { Expr } from "./expr.js";
 import type { PaperSpec } from "./sheet.js";
 import type { SheetTextEntry } from "./sheet-text.js";
 import type { Theme } from "./theme.js";
+import { TITLE_FIELDS } from "./grammar/tokens.js";
 
 export interface Point {
   x: number;
@@ -121,9 +122,9 @@ export interface WallNode extends NodeBase {
   heightSpan?: Span;
   /**
    * `status existing|demolish|new` — what becomes of the wall in a remodel (preview-and-remodel
-   * B3a). Absent unless written, and absent means `existing`. It draws nothing yet (B3b): a
-   * `demolish` wall is drawn as any wall is, but encloses nothing, hosts nothing and counts in no
-   * area (`ResolvedPlan.drawn`).
+   * B3a). Absent unless written, and absent means `existing`. A `demolish` wall is drawn dashed
+   * (B3b) but encloses nothing, hosts nothing and counts in no area (`ResolvedPlan.drawn`); a `new`
+   * wall is drawn solid in the wall pen (SR7.32).
    */
   status?: WallStatus;
   /** Whether the polyline closes back to its first vertex. */
@@ -1577,6 +1578,37 @@ export type CompassWord = (typeof COMPASS_DIRECTIONS)[number];
 export const HEMISPHERES = Object.freeze(["north", "south"] as const);
 export type Hemisphere = (typeof HEMISPHERES)[number];
 
+/** The field words of a `site { … }` block, in the order `arch fmt` prints them; the one list the
+ *  parser reads them by and `W_SETTING_REPEATED` names them from (RM-D145). */
+export const SITE_FIELDS = Object.freeze(["street", "hemisphere", "boundary", "ground"] as const);
+export type SiteField = (typeof SITE_FIELDS)[number];
+
+/**
+ * The settings a plan writes once, where a second statement silently overrides the first (last
+ * wins): each one a second time is `W_SETTING_REPEATED` (RM-D145), spanned on the later statement
+ * with the earlier one `related`. The plan-level statements by the words that start them, then every
+ * field of one `site { … }` block and of one `title { … }` block (`TITLE_FIELDS`,
+ * `src/grammar/tokens.ts`). What repeats legitimately (lists that append, flags that only turn on,
+ * keyed maps that merge) or is refused already is not here; `test/tables/setting-repeats.ts` says
+ * which, and `test/setting-repeated.test.ts` checks this list against the parser's own words.
+ */
+export const REPEATED_SETTING_SLOTS = Object.freeze([
+  "units",
+  "grid",
+  "paper",
+  "scale",
+  "height",
+  "datum level",
+  "north",
+  "dims auto",
+  "title",
+  "theme",
+  "theme from",
+  ...SITE_FIELDS.map((f) => `site … ${f}` as const),
+  ...TITLE_FIELDS.map((f) => `title … ${f}` as const),
+] as const);
+export type RepeatedSettingSlot = (typeof REPEATED_SETTING_SLOTS)[number];
+
 /**
  * `site { street north|south|east|west [hemisphere north|south] }` — where the building
  * sits relative to its street, so a brief can name a direction instead of a letter.
@@ -1605,8 +1637,35 @@ export interface SiteNode {
   boundary?: ExprPoint[];
   /** Byte span of the `boundary` clause, for its two refusals. */
   boundarySpan?: Span;
+  /**
+   * `ground <mm>` (BW11) — one constant outdoor ground level, in mm relative to the datum
+   * storey's finished floor (up is positive, so a ground below ±0 is negative). A signed
+   * literal within ±{@link import("./datum.js").MAX_HEIGHT} (`E_GROUND_RANGE`). Reported on
+   * every storey's `describe().heights.ground`; it draws nothing.
+   */
+  ground?: number;
+  /** Byte span of the `ground` clause. */
+  groundSpan?: Span;
   line: number;
   /** Byte span of the whole `site { … }` block, for the site diagnostics. */
+  span?: Span;
+}
+
+/**
+ * A `site` block that writes no `street` (RM-D144): at least one of `hemisphere`, `boundary` and
+ * `ground`. It is `PlanNode.siteWithoutStreet`, never `PlanNode.site`, so {@link SiteNode} keeps its
+ * required `street` and every reader of `site` keeps its promise. It names no direction in
+ * `describe()`; its `hemisphere`, when written, orients the plan for the orientation rules only
+ * (`siteOrientation`, `src/site.ts`). The fields mean what they mean on {@link SiteNode}.
+ */
+export interface SiteNodeWithoutStreet {
+  /** The hemisphere, present only when written (no default: with no street it is the orientation). */
+  hemisphere?: Hemisphere;
+  boundary?: ExprPoint[];
+  boundarySpan?: Span;
+  ground?: number;
+  groundSpan?: Span;
+  line: number;
   span?: Span;
 }
 
@@ -1682,9 +1741,21 @@ export interface PlanNode {
   /**
    * `site { street … [hemisphere …] }` — the building's relation to its street, and the
    * hemisphere the derived direction names are read in. Absent unless the plan declares
-   * it, so an existing plan is byte-identical (nothing here draws or moves anything).
+   * it, so an existing plan is byte-identical (nothing here draws or moves anything). A block
+   * with no `street` (RM-D144) is {@link siteWithoutStreet} instead; at most one of the two is set.
    */
   site?: SiteNode;
+  /** A `site` block that writes no `street` (RM-D144); absent unless written, and never beside {@link site}. */
+  siteWithoutStreet?: SiteNodeWithoutStreet;
+  /**
+   * `datum level <n>` (BW11) — the storey whose finished floor is ±0: `describe().heights[].elevation`
+   * is measured from it, so the storeys below it report negative elevations. Absent unless written,
+   * and then the datum is the lowest storey, as it always was. The last one written wins, as for
+   * `height`; kept only when it names a declared `level` (`E_DATUM_LEVEL`). Like every height, it draws
+   * nothing, and the resolved storeys' own `elevation` (the 3D preview's) stays measured from the
+   * lowest floor.
+   */
+  datum?: { level: number; span: Span };
   /** `dims auto [overall|rooms|walls|all]` — synthesize dimension strings at render. */
   autoDims?: AutoDimsMode;
   /** `axes { x at … y at … }` — author-declared positioning axes (定位轴线). */
@@ -1709,10 +1780,17 @@ export interface PlanNode {
    */
   openingSchedule?: boolean;
   /**
-   * `legend` — draw the LEGEND table (wall materials + fixture symbols actually used),
-   * derived closed-form from the plan. Absent unless the plan opts in.
+   * `legend` — draw the LEGEND table, derived closed-form from the plan: the conventions the
+   * drawing needs explained (its hatches, the `status` walls, the window kinds and a
+   * `glazed_sliding` door), never the furniture, whose symbols explain themselves. Absent unless
+   * the plan opts in.
    */
   legend?: boolean;
+  /**
+   * `legend all` — the LEGEND also lists every fixture symbol the drawing uses. Only ever set
+   * together with {@link PlanNode.legend}; absent unless written.
+   */
+  legendAll?: boolean;
   /**
    * `notes "…" ["…" …]` — the sheet's general NOTES, one entry per string in source
    * order (repeated statements append). Drawn as a numbered NOTES table in the sheet's

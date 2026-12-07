@@ -20,7 +20,7 @@ import { TOPICS } from "./topics";
 
 const ECOSYSTEM = [
   { href: "https://playground.archlang.uk", label: "Playground ↗" },
-  { href: "https://archcanvas.uk", label: "ArchCanvas ↗" },
+  { href: "https://archcanvas.uk", label: "ArchCanvas, the AI architectural designer ↗" },
   { href: "https://www.npmjs.com/package/@chanmeng666/archlang", label: "npm ↗" },
   { href: "https://github.com/chanmeng666/archlang", label: "GitHub ↗" },
 ];

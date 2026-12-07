@@ -11,13 +11,16 @@ merge procedure and the CI job map in `commands.md`.
   "worktree"` checks out the default branch). The card names the integration branch (default `main`);
   the executor's first step is `git fetch` and re-pointing its branch to it, and the coordinator checks
   each worktree's base with `git merge-base --is-ancestor <integration> HEAD` before merging.
+- **A fix round is an executor too**: with two executors running, a red team's findings wait for a slot.
+  Write the coordinator's rulings to a file in the scratchpad (`coord-round<n>-rulings.md`) and resume
+  the executor with a pointer to it, so nothing is lost while it queues.
 - **Name the reading in the brief**: the card lists every doc beyond `AGENTS.md`, `gotchas.md` and the path rule
   that the executor needs (architecture, testing § 2–3, a recipe); the agent definitions only default to the three.
 - **The limits every card repeats**: run `npm run check:quick` once, at the end (plus `npm run docs:build`
   after a published `docs/*.md` edit); never the full suite, `check`, `check:drift`, `typecheck:all`,
   e2e or bench locally (the local-gate hook blocks them and CI is the gate); a vitest file, when it
   must run, takes `--poolOptions.forks.maxForks=2 --poolOptions.forks.minForks=1`; executors may
-  overlap, but heavy commands go one at a time through the heavy lock (the machine froze under three
+  overlap within safe memory, but heavy commands go one at a time through the heavy lock (the machine froze under three
   parallel test runs); never edit `docs/plans/*/cards.md` (adjacent card headings conflict on every
   merge; the coordinator records status in a records PR); no push or tag unless the card says so.
 - **A card that touches the compiler path** (the core the playground's compiler or embed chunk
@@ -29,12 +32,26 @@ merge procedure and the CI job map in `commands.md`.
   2026-11-11 and reported having none. When one says so, take over from raw `git`, not its judgement.
   Name the file after the card (`state-rm1.3a.md`, never `state.md`): one session's agents share the
   scratchpad, and two overwrote each other's `state.md` the same day.
-- **Heavy lock** (the protocol used on 2026-11-11, one heavy command at a time across agents). The lock is one file,
-  `D:\.claude-scratch\<date>\<task>\heavy.lock`, holding `free` or one line `<owner> <UTC time>`. Before
-  `check:quick`, `docs:build` or any build: read it; if `free`, write your own line (`<card> <UTC>`) and run.
-  When done, write `free` ONLY if the file still holds your line (never unconditionally). If another line
-  holds it, wait up to 15 minutes, then stop, push and report "gate not run". The coordinator, not an executor,
-  frees a stale line, and only after checking that no heavy process is running. A release executor has priority.
+- **Parallel executors, within safe memory.** The laptop has 15 GB. Dispatch another executor only with at
+  least 4 GB free (`Get-CimInstance Win32_OperatingSystem`); below 2.5 GB dispatch nothing new. Run cards
+  whose files are disjoint in parallel; cards that re-pin the same goldens stay serial.
+- **A hook's block is final; say so in every brief.** Two executors, unasked, ran vitest through a lock
+  script's `Invoke-Expression` or `cmd /c`, which `.claude/hooks/local-gate.mjs` did not read. It now reads
+  the quoted command of the common launchers and a quoted argument that starts with a heavy call handed
+  to a script, but not what a script runs of its own, a shell fed on stdin, `Start-Process`, `node -e`,
+  `-EncodedCommand`, `env -S`, a git `!` alias or command text built at run time (`gotchas.md` § Tooling
+  & process). Briefs forbid wrappers, other
+  shells, env vars and `#allow-local-heavy` to get past any hook, and reviewers read the executor's
+  wrapper scripts and logs.
+- **Count compiler-path bytes before dispatching.** Two cards that both grow the compiler chunk compete for the
+  same few hundred bytes under the embed, compiler and first-use ceilings; have each executor run
+  `npm run size:embed` on its base first and stop at a ceiling (a raise is the owner's, and an embed raise is its
+  own re-take PR: `iron-laws.md`).
+- **Heavy lock** (one heavy command at a time across agents). The lock is the directory
+  `D:\.claude-scratch\heavy.lock`: before `check:quick`, `docs:build`, any build or a render, create it with
+  `New-Item -ItemType Directory` (atomic: it fails if it exists; retry every 60 s), write `<card> <UTC>` to
+  `owner.txt` inside (the time after acquiring, not when the wait began, or a live lock looks stale), run, then delete the directory, pass or fail, ONLY if `owner.txt` still holds your line.
+  A lock older than 40 minutes is stale once no heavy process runs. A release executor has priority.
 - **Merge train, not a serial queue.** Required checks are strict, so the old serial queue (`mq.sh`, kept in
   `claude-kept/2026-11-10-archlang-roadmap-v2/`) synced and merged one PR at a time; it is superseded, and its
   `gh pr update-branch` step must never run. Land reviewed PRs with `npm run train -- <pr> …`, then the red

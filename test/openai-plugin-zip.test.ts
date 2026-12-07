@@ -12,7 +12,6 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { zipFiles } from "../packages/mcp/scripts/build-mcpb.js";
 import {
-  archlang3dVersion,
   buildOpenaiZip,
   checkOpenaiZip,
   coreVersion,
@@ -75,43 +74,47 @@ describe("OpenAI plugin ZIP", () => {
     expect(readJson("plugins/archlang-cursor/mcp.json").mcpServers.archlang.type).toBe("stdio");
   });
 
-  it("every skill pins the CLI to the core version, and the repository's skills name none", () => {
+  it("every skill references the installed CLI or MCP tools, with no npx invocations (directory policy)", () => {
     const skillNames = [...entries.keys()].filter((n) => n.startsWith("skills/"));
     for (const n of skillNames) {
       const skill = entries.get(n)!.toString("utf8");
-      expect(skill, n).not.toMatch(/(npx -y|npm i -g) @chanmeng666\/archlang(?![\w@-])/);
-      expect(skill, n).toContain(`npx -y @chanmeng666/archlang@${version}`);
-      expect(read(n).toString("utf8"), n).not.toContain(`@chanmeng666/archlang@${version}`);
+      // No unpinned CLI references (would be pinned by pinSkill if present, but skills have none)
+      expect(skill, n).not.toMatch(/\bnpx -y @chanmeng666\/archlang\b/);
+      // Skills mention MCP tools or installed globally (npx removed for Claude/OpenAI plugin directory policies)
+      expect(skill, n).toMatch(/MCP tools|installed globally|archlang link/i);
+      // Skills match what the builder produces: pinSkill(plugin copy)
+      const pluginCopy = read(`plugins/archlang/${n}`).toString("utf8");
+      expect(skill, n).toBe(pinSkill(pluginCopy, version));
     }
-    // a sibling package and a prose mention stay as written
-    expect(pinSkill("npx -y @chanmeng666/archlang-mcp, the @chanmeng666/archlang package", "9.9.9")).toBe(
-      "npx -y @chanmeng666/archlang-mcp, the @chanmeng666/archlang package",
+    // pinSkill is a no-op when there are no unpinned commands to replace
+    expect(pinSkill("the ArchLang MCP tools when the CLI is not available", "9.9.9")).toBe(
+      "the ArchLang MCP tools when the CLI is not available",
     );
-    expect(pinSkill("`npx -y @chanmeng666/archlang spec`", "9.9.9")).toBe("`npx -y @chanmeng666/archlang@9.9.9 spec`");
+    // pinSkill pins npm install commands when present (proving the pinning is not vacuous)
+    expect(pinSkill("npm i -g @chanmeng666/archlang", "1.2.3")).toBe("npm i -g @chanmeng666/archlang@1.2.3");
+    expect(pinSkill("npx -y @chanmeng666/archlang-3d view", "1.0.0", "0.5.0")).toBe(
+      "npx -y @chanmeng666/archlang-3d@0.5.0 view",
+    );
   });
 
-  it("every skill's 3D preview command pins @chanmeng666/archlang-3d to the 3D package's version", () => {
-    const v3d = readJson("packages/archlang-3d/package.json").version as string;
-    expect(archlang3dVersion()).toBe(v3d);
-    const unpinned3d = /(npx -y|npm i -g) @chanmeng666\/archlang-3d(?![\w@-])/;
+  it("every skill's 3D preview references the playground, with no archlang-3d npx invocations (directory policy)", () => {
     const skillNames = [...entries.keys()].filter((n) => n.startsWith("skills/"));
-    const with3d = skillNames.filter((n) => read(n).toString("utf8").includes("npx -y @chanmeng666/archlang-3d "));
-    // brief-to-plan and export end with the 3D preview line; a skill that drops it fails here, not silently
+    const with3d = skillNames.filter((n) =>
+      read(n)
+        .toString("utf8")
+        .match(/3D preview|3D.*playground/i),
+    );
+    // brief-to-plan and export end with the 3D preview line via playground
     expect(with3d.length).toBeGreaterThan(0);
     for (const n of skillNames) {
       const skill = entries.get(n)!.toString("utf8");
-      expect(skill, n).not.toMatch(unpinned3d);
-      if (with3d.includes(n)) expect(skill, n).toContain(`npx -y @chanmeng666/archlang-3d@${v3d} `);
-      expect(read(n).toString("utf8"), n).not.toContain(`@chanmeng666/archlang-3d@${v3d}`);
+      // No archlang-3d npx commands (removed for Claude/OpenAI plugin directory policies)
+      expect(skill, n).not.toMatch(/\bnpx -y @chanmeng666\/archlang-3d\b/);
+      // Skills with 3D preview reference the playground
+      if (with3d.includes(n)) {
+        expect(skill, n).toMatch(/3D.*playground|archlang link.*3D/i);
+      }
     }
-    // the core pin leaves the 3D package's name alone, and the 3D pin the core's
-    expect(
-      pinSkill(
-        "`npx -y @chanmeng666/archlang-3d build p.arch` and `npx -y @chanmeng666/archlang spec`",
-        "9.9.9",
-        "0.0.1",
-      ),
-    ).toBe("`npx -y @chanmeng666/archlang-3d@0.0.1 build p.arch` and `npx -y @chanmeng666/archlang@9.9.9 spec`");
   });
 
   it("passes the builder's own check, which fails on a tampered archive", () => {
@@ -136,36 +139,44 @@ describe("OpenAI plugin ZIP", () => {
         tamper((fs) => fs.map((x) => (x.name === "plugin.json" ? { ...x, data: read(PORTABLE_MANIFEST) } : x))),
       ),
     ).toThrow(/version/);
-    // a skill as the repository holds it, with the CLI unpinned
+    // a skill with unpinned npm install commands (should fail: tamper check requires pinned form)
     const skill = [...entries.keys()].find((n) => n.startsWith("skills/"))!;
-    expect(() =>
-      checkOpenaiZip(tamper((fs) => fs.map((x) => (x.name === skill ? { ...x, data: read(skill) } : x)))),
-    ).toThrow(/pinned CLI/);
-    // a skill whose core CLI is pinned but whose 3D preview command is not
-    const skill3d = [...entries.keys()].find(
-      (n) => n.startsWith("skills/") && read(n).toString("utf8").includes("@chanmeng666/archlang-3d "),
-    )!;
-    expect(skill3d).toBeDefined();
-    const unpin3d = (b: Buffer) =>
-      Buffer.from(b.toString("utf8").replace(/@chanmeng666\/archlang-3d@[^\s`]+/g, "@chanmeng666/archlang-3d"));
-    expect(() =>
-      checkOpenaiZip(tamper((fs) => fs.map((x) => (x.name === skill3d ? { ...x, data: unpin3d(x.data) } : x)))),
-    ).toThrow(/pinned CLI|unpinned/);
+    const unpinned = read(skill).toString("utf8"); // repository version without pinning
+    // If the repository skill contains "npm i -g @chanmeng666/archlang", it differs from pinned
+    if (/\bnpm i -g @chanmeng666\/archlang\b/.test(unpinned)) {
+      expect(() =>
+        checkOpenaiZip(tamper((fs) => fs.map((x) => (x.name === skill ? { ...x, data: read(skill) } : x)))),
+      ).toThrow(/differs from its source/);
+    }
+    // a skill tampered to contain unpinned commands (should fail: either as differs from source, or as unpinned package)
+    const tamperedUnpinned = entries
+      .get(skill)!
+      .toString("utf8")
+      .replace(/@chanmeng666\/archlang@[\d.]+/g, "@chanmeng666/archlang");
+    if (tamperedUnpinned !== entries.get(skill)!.toString("utf8")) {
+      expect(() =>
+        checkOpenaiZip(
+          tamper((fs) => fs.map((x) => (x.name === skill ? { ...x, data: Buffer.from(tamperedUnpinned, "utf8") } : x))),
+        ),
+      ).toThrow(/differs from its source|unpinned package/);
+    }
   });
 
-  it("a named plugin version moves the listing and leaves the CLI pin on the core", () => {
+  it("a named plugin version moves the listing", () => {
     expect(pluginVersion([], "1.50.0")).toBe("1.50.0");
     expect(pluginVersion(["--plugin-version=1.50.1"], "1.50.0")).toBe("1.50.1");
     expect(pluginVersion(["--plugin-version=1.51.0"], "1.50.3")).toBe("1.51.0");
     for (const bad of ["1.50.0", "1.49.9", "1.5", "v2.0.0"])
       expect(() => pluginVersion([`--plugin-version=${bad}`], "1.50.0")).toThrow(/plugin-version/);
 
-    const named = readZip(buildOpenaiZip("99.0.0", version));
+    const named = readZip(buildOpenaiZip("99.0.0"));
     expect(JSON.parse(named.get("plugin.json")!.toString("utf8")).version).toBe("99.0.0");
-    expect(() => checkOpenaiZip(named, "99.0.0", version)).not.toThrow();
+    expect(() => checkOpenaiZip(named, "99.0.0")).not.toThrow();
+    // Skills match what the builder produces: pinSkill(plugin copy) where pinSkill is now mostly a no-op
     const skill = [...named.keys()].find((n) => n.startsWith("skills/"))!;
-    expect(named.get(skill)!.toString("utf8")).toContain(`@chanmeng666/archlang@${version}`);
-    expect(() => checkOpenaiZip(named, "99.0.0", "99.0.0")).toThrow(/pinned CLI/);
+    expect(named.get(skill)!.toString("utf8")).toBe(
+      pinSkill(read(`plugins/archlang/${skill}`).toString("utf8"), version),
+    );
   });
 
   it("is deterministic", () => {

@@ -1,9 +1,8 @@
 /**
- * DXF export backend — a pure serializer of the {@link Scene}. Emits ASCII DXF
- * headed `AC1015` (AutoCAD 2000): R12-style LINE/ARC/TEXT entities (broadly
- * importable) plus the `HATCH` entity (introduced after R12, hence the
- * version bump) so wall poché survives to CAD as a real hatch, not just boundary
- * lines. Pure, synchronous, zero-dep: DXF is plain text, so this needs no
+ * DXF export backend — a pure serializer of the {@link Scene}. Emits a complete ASCII
+ * AutoCAD 2000 (`AC1015`) file: LINE/ARC/CIRCLE/TEXT entities plus the `HATCH` entity
+ * (introduced after R12, hence the version) so wall poché survives to CAD as a real hatch, not
+ * just boundary lines. Pure, synchronous, zero-dep: DXF is plain text, so this needs no
  * external library and ships in the core. Build a Scene with
  * `toScene(resolve(ast).ir)` (or `compile().scene`). `compile().scene` is the guarded route:
  * `compile()` refuses a drawing past the drawing budget (`E_DRAWING_LIMIT`) before building the
@@ -18,6 +17,35 @@
  * The HEADER declares the drawing unit (`$INSUNITS` 4 = millimetres, `$MEASUREMENT` 1 =
  * metric), so a CAD program inserts the plan at its true size instead of guessing.
  *
+ * ## The AutoCAD 2000 structure
+ *
+ * AutoCAD and the Open Design Alliance's readers refuse a file headed `AC1015` that is written the
+ * R12 way, so the file is a whole R2000 one: HEADER (with `$HANDSEED`), CLASSES, TABLES (VPORT,
+ * LTYPE, LAYER, STYLE, VIEW, UCS, APPID, DIMSTYLE, BLOCK_RECORD, each row the format requires
+ * among them: layer `0`, the `ByBlock`/`ByLayer` linetypes, the `Standard` styles, the reserved
+ * `*Model_Space`/`*Paper_Space` blocks), BLOCKS, ENTITIES and OBJECTS (the root dictionary, the
+ * group dictionary, the two layouts, the `Standard` multiline style and the `Normal` plot style
+ * every layer names). Every object carries a handle (group 5, 105 on a DIMSTYLE row), its owner's
+ * handle (330) and its subclass markers (100); an entity is owned by the block record of model space
+ * or of the block it stands in. Handles are hex, numbered in one fixed order per call
+ * ({@link Handles}), so the file is a pure function of the Scene.
+ *
+ * ## Pattern hatches
+ *
+ * A pattern HATCH names its standard pattern (`ANSI31` …, `src/hatches.ts` `dxfPatternName`) AND
+ * carries that pattern's definition lines (78 and the 53/43/44/45/46/79/49 of each line), turned
+ * and scaled as AutoCAD writes them, so a reader with no pattern library draws it too. Its scale
+ * (41) makes the definition repeat where the SVG pattern's tile does: the SVG's own repeat, from
+ * the same `hatchGap`, over the definition's own spacing (`dxfPatternScale`; the definitions and
+ * that arithmetic are `./dxf-patterns.ts`). Its angle (52) is the SVG's turn read in the file's
+ * y-up axes, where a clockwise screen turn is negative. It carries its own lineweight (370): the
+ * width the SVG strokes the pattern with, on paper. A hatch that would draw more short lines than a web
+ * viewer takes (`MAX_HATCH_SEGMENTS`) repeats every `k`th SVG repeat instead, `k` the smallest whole
+ * number that brings it within (`hatchDensityStep`): in a very large room the CAD pattern is `k` times
+ * sparser than the SVG's. A hatch whose lines would hold a length outside
+ * the modelling range is written by name and scale alone (78 = 0). A solid fill (`none`, a new
+ * wall's fill) is unchanged: no pattern data, the layer's lineweight.
+ *
  * Walls are the one place the export knows more than a node says. The drawn walls are ONE
  * joined outline and one fill per material, which no longer say which wall drew which
  * face; a CAD user still wants exterior and interior walls on separate layers. So the wall
@@ -29,23 +57,42 @@
  * The entities are the ones a flat file holds, written in the block's frame; nothing is redrawn. A
  * block holds no block and no `INSERT` is an array, so the file stays linear in what the drawing
  * budget bounds, and exploding it gives the flat drawing back. A Scene with no `parts` (hand-built,
- * copied, or an axonometric view) writes that flat file, byte for byte what it always wrote.
+ * copied, or an axonometric view) writes that flat file: no block but the two reserved ones.
  */
 
 import type { Point } from "../ast.js";
-import type { LineType, PathLoop, CadTurn, Scene, SceneNode, ScenePart, SceneWall } from "../scene.js";
-import { DIM_TICK, layerOf } from "../scene.js";
+import type { LineType, LineWeight, PathLoop, CadTurn, Scene, SceneNode, ScenePart, SceneWall } from "../scene.js";
+import { DIM_TICK, doorLeafPen, layerOf, weightWidth } from "../scene.js";
+import { sizesAtScale } from "../sheet.js";
 import { VIEW_LAYER_NAMES } from "../view/paint.js";
+import { VOID_RAIL_LAYER } from "../elements/void.js";
 import { minorArcDegrees } from "../geometry.js";
-import { dxfPatternName, isSolidFill } from "../hatches.js";
+import { DEFAULT_MATERIAL, dxfPatternName, type HatchSpec, isSolidFill, NEW_WORK_FILL } from "../hatches.js";
+import {
+  dxfHatchPenMm,
+  dxfPatternLines,
+  dxfPatternPhase,
+  dxfPatternScale,
+  hatchDensityStep,
+  printedHatchSegments,
+} from "./dxf-patterns.js";
 // Deterministic number formatting (round to 4dp, no -0).
-import { fmt4 as num } from "../num-format.js";
+import { MODEL_RANGE_MM, fmt4 as num } from "../num-format.js";
 import { plainText } from "../text-safe.js";
 import { textLines } from "../text-layout.js";
 import { type ClassedWallSet, classifyWallSet } from "../wall-lowering.js";
 
 /** Cap height of the drawing sans (Arial 0.716 em, Roboto 0.711 em), as a fraction of its font size. */
 const CAP_HEIGHT = 0.716;
+
+/**
+ * An entity's handle (group 5) and its owner's (group 330) while its text is being built:
+ * {@link placeEntities} replaces each with the real handle once it knows where the entity lands.
+ * Both are control characters, which no value can hold (`plainText` blanks every one, and layer,
+ * linetype and block names are plain ASCII), so neither can be mistaken for a written value.
+ */
+const HANDLE = "\u0000H";
+const OWNER = "\u0000O";
 
 /**
  * A text value as pure ASCII: every non-ASCII character becomes the `\U+XXXX` escape that
@@ -87,6 +134,12 @@ interface BlockFrame {
 /** An angle in the file's degrees, into a frame turned by `turn`. */
 const intoFrame = (deg: number, turn: CadTurn): number => (((deg - turn) % 360) + 360) % 360;
 
+/**
+ * What a HATCH fills with: a hatch spec, and for a legend swatch the re-framed tile (`origin`,
+ * `zoom`; `src/scene.ts`), which the DXF honours as the SVG does.
+ */
+type DxfFill = Pick<HatchSpec, "material" | "scale" | "angle"> & { origin?: Point; zoom?: number };
+
 class DxfBuilder {
   private out: string[] = [];
 
@@ -94,10 +147,12 @@ class DxfBuilder {
    * @param used Every layer an entity has referenced, so the LAYER table can declare the
    *   conditional ones. A block's entities add to the file's one set.
    * @param frame The block these entities are written into, when they are not plan coordinates.
+   * @param hatchGap The drawing's hatch module (`sizes.hatchGap`), which a pattern HATCH is scaled by.
    */
   constructor(
-    readonly used: Set<string> = new Set<string>(),
-    private readonly frame?: BlockFrame,
+    readonly used: Set<string>,
+    private readonly frame: BlockFrame | undefined,
+    readonly hatchGap: number,
   ) {}
 
   /** A plan point as the file has it: y up and, in a block, in the block's frame. The turn is exact. */
@@ -128,12 +183,21 @@ class DxfBuilder {
     this.out.push(String(code), String(value));
   }
 
-  /** Common entity prelude: type, layer (8), and optional linetype (6). */
-  private begin(type: string, layer: string, ltype?: string): void {
+  /**
+   * Common entity prelude: type, its handle (5) and owner (330), the `AcDbEntity` marker, layer (8),
+   * optional linetype (6) and optional lineweight (370; absent is the layer's). The handle and the
+   * owner stay {@link HANDLE} and {@link OWNER} until {@link placeEntities} writes the file, so a
+   * block's body reads the same wherever it is used.
+   */
+  private begin(type: string, layer: string, ltype?: string, lineweight?: number): void {
     this.used.add(layer);
     this.pair(0, type);
+    this.pair(5, HANDLE);
+    this.pair(330, OWNER);
+    this.pair(100, "AcDbEntity");
     this.pair(8, layer);
     if (ltype) this.pair(6, ltype);
+    if (lineweight !== undefined) this.pair(370, lineweight);
   }
 
   /** A point as a pair of group codes, `code` and `code + 10`. */
@@ -145,14 +209,17 @@ class DxfBuilder {
 
   line(layer: string, a: Point, b: Point, ltype?: string): void {
     this.begin("LINE", layer, ltype);
+    this.pair(100, "AcDbLine");
     this.point(10, a);
     this.point(11, b);
   }
 
   arc(layer: string, center: Point, radius: number, startDeg: number, endDeg: number, ltype?: string): void {
     this.begin("ARC", layer, ltype);
+    this.pair(100, "AcDbCircle");
     this.point(10, center);
     this.pair(40, num(radius));
+    this.pair(100, "AcDbArc");
     this.pair(50, num(this.deg(startDeg)));
     this.pair(51, num(this.deg(endDeg)));
   }
@@ -160,6 +227,7 @@ class DxfBuilder {
   /** A native CIRCLE entity (an axis bubble), so CAD sees a circle, not two arcs. */
   circle(layer: string, center: Point, radius: number, ltype?: string): void {
     this.begin("CIRCLE", layer, ltype);
+    this.pair(100, "AcDbCircle");
     this.point(10, center);
     this.pair(40, num(radius));
   }
@@ -167,6 +235,7 @@ class DxfBuilder {
   /** One reference to a block, standing at `at`, turned by `turn`. */
   insert(layer: string, name: string, at: Point, turn: CadTurn): void {
     this.begin("INSERT", layer);
+    this.pair(100, "AcDbBlockReference");
     this.pair(2, name);
     this.point(10, at);
     if (turn !== 0) this.pair(50, turn);
@@ -180,10 +249,7 @@ class DxfBuilder {
    * empty text is a single space, the format's way to say no number, since "" means the measure.
    */
   dimension(layer: string, block: string, part: Dimension, textAt: Point, style: string): void {
-    this.used.add(layer);
-    this.pair(0, "DIMENSION");
-    this.pair(100, "AcDbEntity");
-    this.pair(8, layer);
+    this.begin("DIMENSION", layer);
     this.pair(100, "AcDbDimension");
     this.pair(2, block);
     this.point(10, part.line);
@@ -216,6 +282,7 @@ class DxfBuilder {
     ltype?: string,
   ): void {
     this.begin("TEXT", layer, ltype);
+    this.pair(100, "AcDbText");
     this.point(10, at);
     // A DXF text height is the height of a CAPITAL letter, an SVG/PDF font size the em; a
     // TEXT given the font size draws about 1.4x larger than the PDF and overruns the room
@@ -230,10 +297,12 @@ class DxfBuilder {
     if (angle) this.pair(50, num(angle));
     this.pair(72, align.anchor === "start" ? 0 : align.anchor === "middle" ? 1 : 2);
     this.point(11, at);
+    // The vertical alignment belongs to the second `AcDbText` subclass, so it follows that marker.
+    this.pair(100, "AcDbText");
     this.pair(73, 2);
   }
 
-  /** Closed loop of points as a chain of LINEs (R12-safe; no LWPOLYLINE). */
+  /** Closed loop of points as a chain of LINEs (no LWPOLYLINE). */
   loop(layer: string, pts: Point[], ltype?: string): void {
     for (let i = 0; i < pts.length; i++) {
       this.line(layer, pts[i]!, pts[(i + 1) % pts.length]!, ltype);
@@ -242,15 +311,20 @@ class DxfBuilder {
 
   /**
    * A real HATCH entity (AutoCAD 2000+). Each region loop becomes a closed
-   * polyline boundary path; `pattern` is a predefined pattern name (group 2),
-   * with `scale`/`angle` (groups 41/52). `solid` switches to a solid fill (70=1).
+   * polyline boundary path; the fill's material names a predefined pattern (group 2).
+   * A solid material is a solid fill (70=1) and nothing more. A pattern carries its angle and
+   * scale (52/41), its definition lines (78, then 53/43/44/45/46/79/49 per line; see the module
+   * comment, "Pattern hatches") and its own lineweight (370).
    * Hatch style 75=0 (odd-parity) so multi-loop regions render holes correctly.
    */
-  hatch(layer: string, loops: Point[][], pattern: string, solid: boolean, scale: number, angle: number): void {
-    this.used.add(layer);
-    this.pair(0, "HATCH");
-    this.pair(100, "AcDbEntity");
-    this.pair(8, layer);
+  hatch(layer: string, loops: Point[][], fill: DxfFill): void {
+    const solid = isSolidFill(fill.material);
+    this.begin(
+      "HATCH",
+      layer,
+      undefined,
+      solid ? undefined : dxfLineweight(dxfHatchPenMm(fill.material, PAPER_PENS.thin)),
+    );
     this.pair(100, "AcDbHatch");
     this.pair(10, 0);
     this.pair(20, 0);
@@ -258,7 +332,7 @@ class DxfBuilder {
     this.pair(210, 0);
     this.pair(220, 0);
     this.pair(230, 1); // extrusion
-    this.pair(2, pattern);
+    this.pair(2, dxfPatternName(fill.material));
     this.pair(70, solid ? 1 : 0);
     this.pair(71, 0); // non-associative
     this.pair(91, loops.length); // boundary path count
@@ -273,10 +347,59 @@ class DxfBuilder {
     this.pair(75, 0); // hatch style: normal (odd parity)
     this.pair(76, 1); // pattern type: predefined
     if (!solid) {
-      this.pair(52, num(this.deg(angle))); // pattern angle (deg)
+      // The SVG turns its pattern clockwise on screen (y down); the file's y is up, so the same
+      // turn is counter-clockwise by minus the angle. Into a block's frame like every angle.
+      const turn = this.deg(((-fill.angle % 360) + 360) % 360);
+      // The SVG's repeat, made sparser by a whole number when the hatch would draw more short lines
+      // than a web viewer takes ({@link hatchDensityStep}: every kth line still lies on the SVG's).
+      const fileLoops = loops.map((loop) =>
+        loop.map((p) => {
+          const q = this.xy(p);
+          return { x: Number(num(q.x)), y: Number(num(q.y)) };
+        }),
+      );
+      const base = dxfPatternScale(fill, this.hatchGap, fill.zoom);
+      const scale = base * hatchDensityStep(fill.material, base, turn, fileLoops);
+      // The pattern origin: the plan's, or a legend swatch's re-framed tile origin, moved to where the
+      // SVG tile draws its first line (`dxfPatternPhase`; zero for most patterns).
+      const at = fill.origin ?? { x: 0, y: 0 };
+      const phase = dxfPatternPhase(fill, this.hatchGap, fill.zoom);
+      const o = this.xy({ x: at.x + phase.x, y: at.y + phase.y });
+      const lines = dxfPatternLines(fill.material, scale, turn).map((l) => ({
+        ...l,
+        base: [o.x + l.base[0], o.y + l.base[1]] as const,
+      }));
+      // Every length the file holds stays within the modelling range. A pattern repeat is a tile,
+      // which the resolver holds to the range, but a definition's long gaps and lattice offsets are
+      // many repeats (`GRAVEL`'s longest gap is about 31 of its tiles), so on a drawing kilometres
+      // across a line can leave it. Such a hatch is written by its name and scale alone, never with
+      // a length out of range: AutoCAD still draws it from its pattern file, but ezdxf and the ODA
+      // converter, which hold none, draw nothing (ODA's audit deletes it). The scale itself stays in
+      // range: the SVG's repeat is a tile the resolver holds to the range, and a definition's spacing is
+      // at least 1.5875 mm (`DOTS`), so the scale at k = 1 is below it; `k` > 1 only for a hatch
+      // denser than the bound, where the smallest such k leaves fewer than one line per 50,000th of
+      // the region across, far inside the range.
+      const inRange = (v: number): boolean => Math.abs(v) <= MODEL_RANGE_MM;
+      // A definition whose lines print no distance apart (a pattern scaled below what four decimals
+      // hold) draws without number: it goes by name alone too.
+      const fits =
+        Number.isFinite(printedHatchSegments(fill.material, scale, turn, fileLoops)) &&
+        inRange(scale) &&
+        lines.every((l) => l.base.every(inRange) && l.offset.every(inRange) && l.dashes.every(inRange));
+      const written = fits ? lines : [];
+      this.pair(52, num(turn)); // pattern angle (deg)
       this.pair(41, num(scale)); // pattern scale
       this.pair(77, 0); // not doubled
-      this.pair(78, 0); // pattern definition lines (predefined → resolved by name)
+      this.pair(78, written.length); // pattern definition lines
+      for (const l of written) {
+        this.pair(53, num(l.angle));
+        this.pair(43, num(l.base[0]));
+        this.pair(44, num(l.base[1]));
+        this.pair(45, num(l.offset[0]));
+        this.pair(46, num(l.offset[1]));
+        this.pair(79, l.dashes.length);
+        for (const d of l.dashes) this.pair(49, num(d));
+      }
     }
     this.pair(98, 0); // seed points
   }
@@ -312,30 +435,84 @@ class DxfBuilder {
  * default `A-WALL`, so a CAD user can freeze the partitions and keep the envelope. Both
  * keep `A-WALL`'s colour 7: a plot style maps colour to pen weight, so the plotted drawing
  * is unchanged and the split is purely a switch. `A-WALL` itself is declared only on a
- * drawing that still uses it (a hand-built Scene that carries no `walls`). */
-const AIA_LAYERS: { name: string; color: number }[] = [
-  { name: "A-WALL-EXTR", color: 7 },
-  { name: "A-WALL-INTR", color: 7 },
-  { name: "A-FLOR", color: 8 },
-  { name: "A-FLOR-STRS", color: 3 },
-  { name: "A-FLOR-EVTR", color: 3 },
+ * drawing that still uses it (a hand-built Scene that carries no `walls`).
+ *
+ * ## Lineweights
+ *
+ * Each layer names the pen its main linework is drawn with in the SVG and PDF ({@link LayerPen}),
+ * and the LAYER record's group 370 is that pen's width on paper, snapped by {@link dxfLineweight}.
+ * There is no second table of millimetres: change a pen in `weightWidth` or `SHEET_MM` and the
+ * DXF follows. Where a layer draws two pens, an outline and its detail (a furniture symbol's
+ * `thin` outline and `extraThin` cushions, a door's panel and its `extraThin` arc), the
+ * layer takes the outline's. `A-ANNO` is the same case: its `thin` lines are the marks
+ * themselves, its `extraThin` ones their detail. `test/export-dxf.test.ts` holds every layer to a pen the Scene
+ * actually draws on it over `examples/`. */
+interface DxfLayer {
+  name: string;
+  color: number;
+  pen: LayerPen;
+}
+
+/** A layer's pen: a step of the {@link LineWeight} ramp, or the door pen ({@link doorLeafPen}). */
+export type LayerPen = LineWeight | "doorLeaf";
+
+/**
+ * The drafting pens in paper millimetres: the sheet sizes at 1:1 with the theme's pen
+ * multiplier at 1, so `heavy` 0.5, `medium` 0.3, `thin` 0.18, `extraThin` 0.13 and the door
+ * pen 0.234. A plotted lineweight is ink on paper, whatever scale the drawing is printed at.
+ */
+const PAPER_PENS = sizesAtScale(1, 1);
+
+/** A {@link LayerPen}'s width on paper, in mm. */
+export function layerPenMm(pen: LayerPen): number {
+  return pen === "doorLeaf" ? doorLeafPen(PAPER_PENS) : weightWidth(pen, PAPER_PENS);
+}
+
+/**
+ * The lineweights a DXF accepts in group 370, in hundredths of a millimetre (the AutoCAD
+ * `LWEIGHT` enumeration). Any other value is invalid: a reader may reject the file or reset it.
+ * The ISO 128 pens 0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1, 1.4 and 2 mm are all in it.
+ */
+export const DXF_LINEWEIGHTS: readonly number[] = [
+  0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211,
+];
+
+/**
+ * A width in mm as a group-370 lineweight: the nearest value of {@link DXF_LINEWEIGHTS}
+ * (a tie goes to the heavier), so 0.234 mm, the door pen, is 25. Clamped to the range.
+ */
+export function dxfLineweight(mm: number): number {
+  // Hundredths, rounded to 1e-9 so a float product (0.565 × 100 = 56.49999…) still meets its tie.
+  const h = Math.round(mm * 1e11) / 1e9;
+  let best = DXF_LINEWEIGHTS[0]!;
+  for (const v of DXF_LINEWEIGHTS) if (Math.abs(v - h) <= Math.abs(best - h)) best = v;
+  return best;
+}
+
+const AIA_LAYERS: DxfLayer[] = [
+  { name: "A-WALL-EXTR", color: 7, pen: "heavy" },
+  { name: "A-WALL-INTR", color: 7, pen: "heavy" },
+  // The room boundary: the SVG fills the floor and strokes no outline, so it takes the thin pen.
+  { name: "A-FLOR", color: 8, pen: "thin" },
+  { name: "A-FLOR-STRS", color: 3, pen: "thin" },
+  { name: "A-FLOR-EVTR", color: 3, pen: "thin" },
   // A floor VOID and a BALCONY slab — both floor-plate sublayers.
-  { name: "A-FLOR-OVHD", color: 8 },
-  { name: "A-FLOR-BALC", color: 8 },
-  { name: "A-GRID", color: 4 },
-  { name: "A-FURN", color: 3 },
-  { name: "A-COLS", color: 1 },
-  { name: "A-DOOR", color: 4 },
-  { name: "A-GLAZ", color: 5 },
-  { name: "A-ROOF", color: 8 },
-  { name: "A-ANNO-TEXT", color: 6 },
-  { name: "A-ANNO-DIMS", color: 2 },
-  { name: "A-ANNO", color: 8 },
+  { name: "A-FLOR-OVHD", color: 8, pen: "thin" },
+  { name: "A-FLOR-BALC", color: 8, pen: "extraThin" },
+  { name: "A-GRID", color: 4, pen: "thin" },
+  { name: "A-FURN", color: 3, pen: "thin" },
+  { name: "A-COLS", color: 1, pen: "thin" },
+  { name: "A-DOOR", color: 4, pen: "doorLeaf" },
+  { name: "A-GLAZ", color: 5, pen: "thin" },
+  { name: "A-ROOF", color: 8, pen: "thin" },
+  { name: "A-ANNO-TEXT", color: 6, pen: "thin" },
+  { name: "A-ANNO-DIMS", color: 2, pen: "thin" },
+  { name: "A-ANNO", color: 8, pen: "thin" },
   // Landscape: planting green, hard landscape grey.
-  { name: "L-PLNT", color: 3 },
-  { name: "L-SITE", color: 8 },
+  { name: "L-PLNT", color: 3, pen: "extraThin" },
+  { name: "L-SITE", color: 8, pen: "extraThin" },
   // Civil: the property line, in the magenta a lot line conventionally takes.
-  { name: "C-PROP", color: 6 },
+  { name: "C-PROP", color: 6, pen: "thin" },
 ];
 
 /**
@@ -352,7 +529,11 @@ const AIA_LAYERS: { name: string; color: number }[] = [
  * table only grows when a `V-` node is present. The names come from `src/view/paint.ts`
  * rather than being retyped here.
  */
-const VIEW_LAYER_COLORS: Record<string, number> = { "V-3D-WALL": 7, "V-3D-FLOR": 8, "V-3D-GLAZ": 5 };
+const VIEW_LAYER_STYLES: Record<string, { color: number; pen: LayerPen }> = {
+  "V-3D-WALL": { color: 7, pen: "medium" },
+  "V-3D-FLOR": { color: 8, pen: "thin" },
+  "V-3D-GLAZ": { color: 5, pen: "thin" },
+};
 
 /** Dash definitions (drawing units = mm): name, descriptive text, and pattern.
  *  Positive = dash, negative = gap. Solid CONTINUOUS has an empty pattern. */
@@ -364,7 +545,7 @@ const LTYPES: { name: string; desc: string; pattern: number[] }[] = [
 ];
 
 /** The pass-default wall layer, declared only when an entity still lands on it. */
-const PLAIN_WALL_LAYER = { name: "A-WALL", color: 7 };
+const PLAIN_WALL_LAYER: DxfLayer = { name: "A-WALL", color: 7, pen: "heavy" };
 
 /** The two wall layers, in the order their entities are written — and in PRIORITY order:
  *  exterior first, so an equal-thickness junction of the same hatch (material, scale and
@@ -391,45 +572,314 @@ const wallLayerOf = (w: SceneWall): string => (w.category === "exterior" ? WALL_
  * `status new` wall and `A-WALL-DEMO` for a `status demolish` one. Declared only when an entity
  * lands on one, so a plan that writes no status declares exactly the layers it always did.
  */
-const NEW_WALL_LAYER = { name: "A-WALL-NEWW", color: 7 };
-const DEMO_WALL_LAYER = { name: "A-WALL-DEMO", color: 8 };
+const NEW_WALL_LAYER: DxfLayer = { name: "A-WALL-NEWW", color: 7, pen: "heavy" };
+const DEMO_WALL_LAYER: DxfLayer = { name: "A-WALL-DEMO", color: 8, pen: "heavy" };
+
+/** A void's railing layer (`elements/void.ts`), declared only when a railing is drawn: the
+ *  railing is stroked `extraThin`. */
+const RAIL_LAYER: DxfLayer = { name: VOID_RAIL_LAYER, color: 8, pen: "extraThin" };
 
 /** A standing wall's layer: a `status new` wall on `A-WALL-NEWW`, every other one by
  *  {@link wallLayerOf} (an `existing` wall, or one with no status, where it always was). */
 const standingLayerOf = (w: SceneWall): string => (w.status === "new" ? NEW_WALL_LAYER.name : wallLayerOf(w));
 
 /** The LAYER rows this drawing declares: the static AIA set, plus `A-WALL`, the remodel wall
- *  layers and any `V-` view layer only when an entity actually references it (see
- *  {@link VIEW_LAYER_COLORS}). */
-function layerRows(used: ReadonlySet<string>): { name: string; color: number }[] {
-  const extra = VIEW_LAYER_NAMES.filter((n) => used.has(n)).map((name) => ({
-    name,
-    color: VIEW_LAYER_COLORS[name] ?? 7,
-  }));
+ *  layers, the railing layer and any `V-` view layer only when an entity actually references it (see
+ *  {@link VIEW_LAYER_STYLES}). */
+function layerRows(used: ReadonlySet<string>): DxfLayer[] {
+  const extra: DxfLayer[] = VIEW_LAYER_NAMES.filter((n) => used.has(n)).map((name) => {
+    const style = VIEW_LAYER_STYLES[name];
+    return { name, color: style?.color ?? 7, pen: style?.pen ?? "thin" };
+  });
   const [extr, intr, ...rest] = AIA_LAYERS;
   const remodel = [NEW_WALL_LAYER, DEMO_WALL_LAYER].filter((l) => used.has(l.name));
-  return [...(used.has(PLAIN_WALL_LAYER.name) ? [PLAIN_WALL_LAYER] : []), extr!, intr!, ...remodel, ...rest, ...extra];
+  const rail = used.has(RAIL_LAYER.name) ? [RAIL_LAYER] : [];
+  return [
+    ...(used.has(PLAIN_WALL_LAYER.name) ? [PLAIN_WALL_LAYER] : []),
+    extr!,
+    intr!,
+    ...remodel,
+    ...rest,
+    ...rail,
+    ...extra,
+  ];
 }
 
 /** The dimension style every `DIMENSION` names, written only on a file that holds one. */
 const DIM_STYLE = "ARCHLANG";
 
-/** The extra table rows {@link BlockTable} needs, or none: a file with no part writes no such table. */
-interface BlockTables {
-  /** Every block the file defines, the two the format reserves among them. */
-  names: readonly string[];
-  /** The {@link DIM_STYLE} row, when a `DIMENSION` needs one. */
-  dimStyle?: { text: number; tick: number };
+/** The sizes of the {@link DIM_STYLE} row, on a file that holds a `DIMENSION`. */
+interface DimStyleSizes {
+  text: number;
+  tick: number;
 }
 
-function header(layers: readonly { name: string; color: number }[], blocks?: BlockTables): string {
+/**
+ * The file's handles, one sequence per {@link toDxf} call, taken in a fixed order: a pure
+ * function of the Scene. Hex, upper case, from 1 (0 is the format's "no owner").
+ */
+class Handles {
+  private n = 0;
+
+  next(): string {
+    this.n += 1;
+    return this.n.toString(16).toUpperCase();
+  }
+
+  /** `$HANDSEED`: the next handle free, above every handle written. */
+  get seed(): string {
+    return (this.n + 1).toString(16).toUpperCase();
+  }
+}
+
+/** The objects every file holds, whatever it draws. Their handles are taken first, in this order. */
+const FIXED_OBJECTS = [
+  "vportTable",
+  "ltypeTable",
+  "layerTable",
+  "styleTable",
+  "viewTable",
+  "ucsTable",
+  "appidTable",
+  "dimstyleTable",
+  "blockRecordTable",
+  "vportActive",
+  "ltypeByBlock",
+  "ltypeByLayer",
+  "layerZero",
+  "styleStandard",
+  "appidAcad",
+  "dimStandard",
+  "modelRecord",
+  "paperRecord",
+  "rootDict",
+  "groupDict",
+  "layoutDict",
+  "mlineDict",
+  "plotStyleDict",
+  "plotStyleNormal",
+  "modelLayout",
+  "paperLayout",
+  "mlineStandard",
+] as const;
+
+type FixedHandles = Record<(typeof FIXED_OBJECTS)[number], string>;
+
+function fixedHandles(h: Handles): FixedHandles {
+  const out = {} as FixedHandles;
+  for (const k of FIXED_OBJECTS) out[k] = h.next();
+  return out;
+}
+
+/** A pair writer into `out`. */
+type Pairs = (code: number, value: string | number) => void;
+const pairsInto =
+  (out: string[]): Pairs =>
+  (c, v) =>
+    out.push(String(c), String(v));
+
+/** A symbol table's head: name, handle, no owner, the `AcDbSymbolTable` marker and its row count. */
+function tableHead(p: Pairs, name: string, handle: string, count: number): void {
+  p(0, "TABLE");
+  p(2, name);
+  p(5, handle);
+  p(330, 0);
+  p(100, "AcDbSymbolTable");
+  p(70, count);
+}
+
+/** A symbol table row's head: its handle (group 5, or 105 for a `DIMSTYLE`), owner and markers. */
+function rowHead(p: Pairs, type: string, handle: string, table: string, subclass: string): void {
+  p(0, type);
+  p(type === "DIMSTYLE" ? 105 : 5, handle);
+  p(330, table);
+  p(100, "AcDbSymbolTableRecord");
+  p(100, subclass);
+}
+
+/**
+ * The CLASSES section: the three classes the OBJECTS section instantiates (a dictionary with a
+ * default, its placeholder and the layouts), as AutoCAD 2000 declares them.
+ */
+function classesSection(): string {
+  const out: string[] = [];
+  const p = pairsInto(out);
+  p(0, "SECTION");
+  p(2, "CLASSES");
+  for (const [dxf, cpp] of [
+    ["ACDBDICTIONARYWDFLT", "AcDbDictionaryWithDefault"],
+    ["ACDBPLACEHOLDER", "AcDbPlaceHolder"],
+    ["LAYOUT", "AcDbLayout"],
+  ] as const) {
+    p(0, "CLASS");
+    p(1, dxf);
+    p(2, cpp);
+    p(3, "ObjectDBX Classes");
+    p(90, 0);
+    p(280, 0);
+    p(281, 0);
+  }
+  p(0, "ENDSEC");
+  return out.join("\n") + "\n";
+}
+
+/**
+ * A `LAYOUT` object: the plot settings and layout of model space or of the one paper layout, the
+ * fields AutoCAD 2000 writes (an A3 sheet in millimetres, empty extents), pointing back at the
+ * block record whose entities it shows.
+ */
+function layout(p: Pairs, handle: string, owner: string, name: string, tab: number, record: string): void {
+  p(0, "LAYOUT");
+  p(5, handle);
+  p(330, owner);
+  p(100, "AcDbPlotSettings");
+  p(1, "");
+  p(4, "A3");
+  p(6, "");
+  for (const [c, v] of [
+    [40, "7.5"],
+    [41, "20"],
+    [42, "7.5"],
+    [43, "20"],
+    [44, "420"],
+    [45, "297"],
+    [46, "0"],
+    [47, "0"],
+    [48, "0"],
+    [49, "0"],
+    [140, "0"],
+    [141, "0"],
+    [142, "1"],
+    [143, "1"],
+  ] as const)
+    p(c, v);
+  p(70, tab === 0 ? 1024 : 0);
+  p(72, 1);
+  p(73, 0);
+  p(74, 5);
+  p(7, "");
+  p(75, 16);
+  p(76, 0);
+  p(77, 2);
+  p(78, 300);
+  p(147, "1");
+  p(148, "0");
+  p(149, "0");
+  p(100, "AcDbLayout");
+  p(1, name);
+  p(70, 1);
+  p(71, tab);
+  for (const [c, v] of [
+    [10, "0"],
+    [20, "0"],
+    [11, "420"],
+    [21, "297"],
+    [12, "0"],
+    [22, "0"],
+    [32, "0"],
+    [14, "1e+20"],
+    [24, "1e+20"],
+    [34, "1e+20"],
+    [15, "-1e+20"],
+    [25, "-1e+20"],
+    [35, "-1e+20"],
+    [146, "0"],
+    [13, "0"],
+    [23, "0"],
+    [33, "0"],
+    [16, "1"],
+    [26, "0"],
+    [36, "0"],
+    [17, "0"],
+    [27, "1"],
+    [37, "0"],
+  ] as const)
+    p(c, v);
+  p(76, 1);
+  p(330, record);
+}
+
+/**
+ * The OBJECTS section: the root dictionary and what AutoCAD 2000 requires under it — the (empty)
+ * group dictionary, the layouts of model space and the one paper layout, the `Standard` multiline
+ * style, and the plot style dictionary whose `Normal` placeholder every LAYER row names (390).
+ */
+function objectsSection(ids: FixedHandles): string {
+  const out: string[] = [];
+  const p = pairsInto(out);
+  const dict = (
+    handle: string,
+    owner: string,
+    entries: ReadonlyArray<readonly [string, string]>,
+    type = "DICTIONARY",
+  ) => {
+    p(0, type);
+    p(5, handle);
+    p(330, owner);
+    p(100, "AcDbDictionary");
+    p(281, 1);
+    for (const [name, ref] of entries) {
+      p(3, name);
+      p(350, ref);
+    }
+  };
+  p(0, "SECTION");
+  p(2, "OBJECTS");
+  dict(ids.rootDict, "0", [
+    ["ACAD_GROUP", ids.groupDict],
+    ["ACAD_LAYOUT", ids.layoutDict],
+    ["ACAD_MLINESTYLE", ids.mlineDict],
+    ["ACAD_PLOTSTYLENAME", ids.plotStyleDict],
+  ]);
+  dict(ids.groupDict, ids.rootDict, []);
+  dict(ids.layoutDict, ids.rootDict, [
+    ["Model", ids.modelLayout],
+    ["Layout1", ids.paperLayout],
+  ]);
+  dict(ids.mlineDict, ids.rootDict, [["Standard", ids.mlineStandard]]);
+  dict(ids.plotStyleDict, ids.rootDict, [["Normal", ids.plotStyleNormal]], "ACDBDICTIONARYWDFLT");
+  p(100, "AcDbDictionaryWithDefault");
+  p(340, ids.plotStyleNormal);
+  p(0, "ACDBPLACEHOLDER");
+  p(5, ids.plotStyleNormal);
+  p(330, ids.plotStyleDict);
+  layout(p, ids.modelLayout, ids.layoutDict, "Model", 0, ids.modelRecord);
+  layout(p, ids.paperLayout, ids.layoutDict, "Layout1", 1, ids.paperRecord);
+  // The `Standard` multiline style: two elements half a unit either side, by layer.
+  p(0, "MLINESTYLE");
+  p(5, ids.mlineStandard);
+  p(102, "{ACAD_REACTORS");
+  p(330, ids.mlineDict);
+  p(102, "}");
+  p(330, ids.mlineDict);
+  p(100, "AcDbMlineStyle");
+  p(2, "Standard");
+  p(70, 0);
+  p(3, "");
+  p(62, 256);
+  p(51, 90);
+  p(52, 90);
+  p(71, 2);
+  for (const offset of ["0.5", "-0.5"]) {
+    p(49, offset);
+    p(62, 256);
+    p(6, "BYLAYER");
+  }
+  p(0, "ENDSEC");
+  return out.join("\n") + "\n";
+}
+
+function headerSection(seed: string, dimStyle: DimStyleSizes | undefined): string {
   const h: string[] = [];
-  const p = (c: number, v: string | number) => h.push(String(c), String(v));
-  // Minimal HEADER declaring AutoCAD 2000 (AC1015) — the HATCH entity needs > R12.
+  const p = pairsInto(h);
+  // The HEADER of an AutoCAD 2000 (AC1015) file — the HATCH entity needs > R12. `$HANDSEED` is
+  // the next handle free: AutoCAD numbers what it adds from there, so it stands above every handle.
   p(0, "SECTION");
   p(2, "HEADER");
   p(9, "$ACADVER");
   p(1, "AC1015");
+  p(9, "$HANDSEED");
+  p(5, seed);
   // Drawing units. Every coordinate is millimetres (`num-format`'s model unit), and a file
   // that does not say so is opened "unitless": inserted into a metre or inch drawing it
   // lands 1000x or 25.4x off. `$INSUNITS` 4 = millimetres; `$MEASUREMENT` 1 = metric (the
@@ -439,48 +889,136 @@ function header(layers: readonly { name: string; color: number }[], blocks?: Blo
   p(70, 4);
   p(9, "$MEASUREMENT");
   p(70, 1);
+  // Show the layers' lineweights on screen. AutoCAD and BricsCAD draw every line one pixel wide
+  // until `LWDISPLAY` is on, so a drawing opened for review would hide the wall/door/furniture
+  // hierarchy its LAYER table carries. A plot honours the lineweights either way.
+  p(9, "$LWDISPLAY");
+  p(290, 1);
   // The same sizes as the style's row. A reader that lays a dimension out again may take them
   // from here and not from the table: LibreCAD does, and drew each number 2.5 mm high without them.
-  if (blocks?.dimStyle) {
+  if (dimStyle) {
     p(9, "$DIMSTYLE");
     p(2, DIM_STYLE);
     p(9, "$DIMTXT");
-    p(40, num(blocks.dimStyle.text));
+    p(40, num(dimStyle.text));
     p(9, "$DIMTSZ");
-    p(40, num(blocks.dimStyle.tick));
+    p(40, num(dimStyle.tick));
     p(9, "$DIMEXO");
     p(40, 0);
     p(9, "$DIMDEC");
     p(70, 0);
   }
   p(0, "ENDSEC");
+  return h.join("\n") + "\n";
+}
+
+/** What the TABLES section declares beyond the rows every file holds, each with its handle. */
+interface TableRows {
+  layers: ReadonlyArray<{ layer: DxfLayer; handle: string }>;
+  ltypes: readonly string[];
+  /** Every block record, the two the format reserves first. */
+  records: ReadonlyArray<{ name: string; handle: string }>;
+  dimStyle?: { sizes: DimStyleSizes; handle: string };
+}
+
+function tablesSection(ids: FixedHandles, rows: TableRows): string {
+  const h: string[] = [];
+  const p = pairsInto(h);
   p(0, "SECTION");
   p(2, "TABLES");
-  // LTYPE table FIRST, so the LAYER table (and entities) can reference linetypes.
-  p(0, "TABLE");
-  p(2, "LTYPE");
-  p(70, LTYPES.length);
-  for (const lt of LTYPES) {
-    p(0, "LTYPE");
+  // The one viewport, `*Active`, as AutoCAD 2000 writes a new drawing's.
+  tableHead(p, "VPORT", ids.vportTable, 1);
+  rowHead(p, "VPORT", ids.vportActive, ids.vportTable, "AcDbViewportTableRecord");
+  p(2, "*Active");
+  p(70, 0);
+  for (const [c, v] of [
+    [10, "0"],
+    [20, "0"],
+    [11, "1"],
+    [21, "1"],
+    [12, "0"],
+    [22, "0"],
+    [13, "0"],
+    [23, "0"],
+    [14, "0.5"],
+    [24, "0.5"],
+    [15, "0.5"],
+    [25, "0.5"],
+    [16, "0"],
+    [26, "0"],
+    [36, "1"],
+    [17, "0"],
+    [27, "0"],
+    [37, "0"],
+    [40, "1000"],
+    [41, "1.34"],
+    [42, "50"],
+    [43, "0"],
+    [44, "0"],
+    [50, "0"],
+    [51, "0"],
+  ] as const)
+    p(c, v);
+  for (const [c, v] of [
+    [71, 0],
+    [72, 1000],
+    [73, 1],
+    [74, 3],
+    [75, 0],
+    [76, 0],
+    [77, 0],
+    [78, 0],
+    [281, 0],
+    [65, 0],
+  ] as const)
+    p(c, v);
+  p(146, "0");
+  p(0, "ENDTAB");
+  // LTYPE before LAYER, so the LAYER table (and entities) can reference linetypes. `ByBlock` and
+  // `ByLayer` are the two the format reserves; ours follow, `CONTINUOUS` the one solid row (names
+  // compare without case, so there is no second `Continuous`).
+  tableHead(p, "LTYPE", ids.ltypeTable, 2 + LTYPES.length);
+  for (const [name, handle] of [
+    ["ByBlock", ids.ltypeByBlock],
+    ["ByLayer", ids.ltypeByLayer],
+  ] as const) {
+    rowHead(p, "LTYPE", handle, ids.ltypeTable, "AcDbLinetypeTableRecord");
+    p(2, name);
+    p(70, 0);
+    p(3, "");
+    p(72, 65);
+    p(73, 0);
+    p(40, 0);
+  }
+  LTYPES.forEach((lt, i) => {
+    rowHead(p, "LTYPE", rows.ltypes[i]!, ids.ltypeTable, "AcDbLinetypeTableRecord");
     p(2, lt.name);
     p(70, 0);
     p(3, lt.desc);
     p(72, 65);
     p(73, lt.pattern.length);
     p(40, num(lt.pattern.reduce((s, d) => s + Math.abs(d), 0)));
-    for (const d of lt.pattern) p(49, num(d));
-  }
+    for (const d of lt.pattern) {
+      p(49, num(d));
+      p(74, 0); // a plain dash: no shape, no text
+    }
+  });
   p(0, "ENDTAB");
-  // LAYER table (AIA names + colours) so entities reference real layers.
-  p(0, "TABLE");
-  p(2, "LAYER");
-  p(70, layers.length);
-  for (const { name, color } of layers) {
-    p(0, "LAYER");
+  // LAYER table (AIA names, colours and lineweights) so entities reference real layers. Layer `0`
+  // is the format's own; every row names the `Normal` plot style (390).
+  tableHead(p, "LAYER", ids.layerTable, 1 + rows.layers.length);
+  const layerRow = (handle: string, name: string, color: number, lineweight: number): void => {
+    rowHead(p, "LAYER", handle, ids.layerTable, "AcDbLayerTableRecord");
     p(2, name);
     p(70, 0);
     p(62, color);
     p(6, "CONTINUOUS");
+    p(370, lineweight);
+    p(390, ids.plotStyleNormal);
+  };
+  layerRow(ids.layerZero, "0", 7, -3);
+  for (const { layer, handle } of rows.layers) {
+    layerRow(handle, layer.name, layer.color, dxfLineweight(layerPenMm(layer.pen)));
   }
   p(0, "ENDTAB");
   // STYLE table: `Standard` (the style every TEXT uses by default) on Arial. With no STYLE
@@ -488,10 +1026,8 @@ function header(layers: readonly { name: string; color: number }[], blocks?: Blo
   // sans the SVG and PDF draw with, so text the layout fitted to a column or a room — a
   // schedule heading, a room name — overruns it. Arial is on every CAD seat and is within a
   // few percent of Roboto's advance widths, which `textWidth` already over-estimates.
-  p(0, "TABLE");
-  p(2, "STYLE");
-  p(70, 1);
-  p(0, "STYLE");
+  tableHead(p, "STYLE", ids.styleTable, 1);
+  rowHead(p, "STYLE", ids.styleStandard, ids.styleTable, "AcDbTextStyleTableRecord");
   p(2, "Standard");
   p(70, 0);
   p(40, 0);
@@ -502,34 +1038,58 @@ function header(layers: readonly { name: string; color: number }[], blocks?: Blo
   p(3, "arial.ttf");
   p(4, "");
   p(0, "ENDTAB");
-  if (blocks?.dimStyle) {
+  // No saved view, no saved UCS; the one application the file names is ACAD's own.
+  tableHead(p, "VIEW", ids.viewTable, 0);
+  p(0, "ENDTAB");
+  tableHead(p, "UCS", ids.ucsTable, 0);
+  p(0, "ENDTAB");
+  tableHead(p, "APPID", ids.appidTable, 1);
+  rowHead(p, "APPID", ids.appidAcad, ids.appidTable, "AcDbRegAppTableRecord");
+  p(2, "ACAD");
+  p(70, 0);
+  p(0, "ENDTAB");
+  // `Standard`, the format's default style, then ours when a `DIMENSION` names it.
+  tableHead(p, "DIMSTYLE", ids.dimstyleTable, rows.dimStyle ? 2 : 1);
+  p(100, "AcDbDimStyleTable");
+  rowHead(p, "DIMSTYLE", ids.dimStandard, ids.dimstyleTable, "AcDbDimStyleTableRecord");
+  p(2, "Standard");
+  p(70, 0);
+  if (rows.dimStyle) {
     // Sizes a reader lays a dimension out by, should it redraw one: the number and the tick the
     // drawing uses, a tick and not an arrow (a `DIMTSZ` above 0), no gap at the witness lines and
     // whole millimetres.
-    p(0, "TABLE");
-    p(2, "DIMSTYLE");
-    p(70, 1);
-    p(0, "DIMSTYLE");
+    rowHead(p, "DIMSTYLE", rows.dimStyle.handle, ids.dimstyleTable, "AcDbDimStyleTableRecord");
     p(2, DIM_STYLE);
     p(70, 0);
-    p(140, num(blocks.dimStyle.text));
-    p(142, num(blocks.dimStyle.tick));
+    p(140, num(rows.dimStyle.sizes.text));
+    p(142, num(rows.dimStyle.sizes.tick));
     p(42, 0);
     p(271, 0);
-    p(0, "ENDTAB");
   }
-  if (blocks) {
-    p(0, "TABLE");
-    p(2, "BLOCK_RECORD");
-    p(70, blocks.names.length);
-    for (const name of blocks.names) {
-      p(0, "BLOCK_RECORD");
-      p(2, name);
-    }
-    p(0, "ENDTAB");
+  p(0, "ENDTAB");
+  // One record per block; model space and the paper layout name their layouts (340).
+  tableHead(p, "BLOCK_RECORD", ids.blockRecordTable, rows.records.length);
+  for (const { name, handle } of rows.records) {
+    rowHead(p, "BLOCK_RECORD", handle, ids.blockRecordTable, "AcDbBlockTableRecord");
+    p(2, name);
+    if (handle === ids.modelRecord) p(340, ids.modelLayout);
+    else if (handle === ids.paperRecord) p(340, ids.paperLayout);
   }
+  p(0, "ENDTAB");
   p(0, "ENDSEC");
   return h.join("\n") + "\n";
+}
+
+/**
+ * Entity text as the file holds it: each {@link HANDLE} becomes the next handle, each {@link OWNER}
+ * the handle of the block record the entities belong to.
+ */
+function placeEntities(text: string, owner: string, h: Handles): string {
+  if (!text.includes(HANDLE) && !text.includes(OWNER)) return text;
+  return text
+    .split("\n")
+    .map((line) => (line === HANDLE ? h.next() : line === OWNER ? owner : line))
+    .join("\n");
 }
 
 /** A {@link ScenePart} that is a dimension. */
@@ -574,49 +1134,53 @@ class BlockTable {
     return name;
   }
 
-  /** The two blocks the format reserves, then ours. */
-  private all(): { name: string; layer: string; flags: number; body: string }[] {
-    const reserved = (name: string) => ({ name, layer: AIA_LAYERS[0]!.name, flags: 0, body: "" });
+  /** The two blocks the format reserves, on the format's own layer `0` as AutoCAD writes them, then ours. */
+  all(): { name: string; layer: string; flags: number; body: string }[] {
+    const reserved = (name: string) => ({ name, layer: "0", flags: 0, body: "" });
     return [reserved("*Model_Space"), reserved("*Paper_Space"), ...this.defs];
-  }
-
-  get empty(): boolean {
-    return this.defs.length === 0;
   }
 
   get hasDimension(): boolean {
     return this.dims > 0;
   }
 
-  get names(): string[] {
-    return this.all().map((d) => d.name);
-  }
-
-  /** The `BLOCKS` section. Each block's base point is its origin. */
-  section(): string {
-    const b = new DxfBuilder();
-    b.pair(0, "SECTION");
-    b.pair(2, "BLOCKS");
-    const out = [b.toString()];
-    for (const d of this.all()) {
-      const head = new DxfBuilder();
-      head.pair(0, "BLOCK");
-      head.pair(8, d.layer);
-      head.pair(2, d.name);
-      head.pair(70, d.flags);
-      head.pair(10, 0);
-      head.pair(20, 0);
-      head.pair(30, 0);
-      head.pair(3, d.name);
-      const tail = new DxfBuilder();
-      tail.pair(0, "ENDBLK");
-      tail.pair(8, d.layer);
-      out.push(head.toString(), d.body, tail.toString());
-    }
-    const end = new DxfBuilder();
-    end.pair(0, "ENDSEC");
-    out.push(end.toString());
-    return out.join("");
+  /**
+   * The `BLOCKS` section. Each block's base point is its origin; `records` holds each block's
+   * record handle, in {@link all}'s order, which its `BLOCK`, its entities and its `ENDBLK` name
+   * as their owner.
+   */
+  section(records: readonly string[], h: Handles): string {
+    const out: string[] = [];
+    const p = pairsInto(out);
+    p(0, "SECTION");
+    p(2, "BLOCKS");
+    this.all().forEach((d, i) => {
+      const record = records[i]!;
+      p(0, "BLOCK");
+      p(5, h.next());
+      p(330, record);
+      p(100, "AcDbEntity");
+      p(8, d.layer);
+      p(100, "AcDbBlockBegin");
+      p(2, d.name);
+      p(70, d.flags);
+      p(10, 0);
+      p(20, 0);
+      p(30, 0);
+      p(3, d.name);
+      p(1, ""); // no external reference
+      // The body's own lines, less its final newline (an empty body has none).
+      const body = placeEntities(d.body, record, h).replace(/\n$/, "");
+      if (body) out.push(body);
+      p(0, "ENDBLK");
+      p(5, h.next());
+      p(330, record);
+      p(100, "AcDbEntity");
+      p(8, d.layer);
+      p(100, "AcDbBlockEnd");
+    });
+    p(0, "ENDSEC");
+    return out.join("\n") + "\n";
   }
 }
 
@@ -627,12 +1191,12 @@ class BlockTable {
 function writePart(b: DxfBuilder, blocks: BlockTable, part: ScenePart, nodes: readonly SceneNode[]): void {
   const layer = layerOf(nodes[0]!);
   if (part.t === "block") {
-    const body = new DxfBuilder(b.used, { at: part.at, turn: part.turn });
+    const body = new DxfBuilder(b.used, { at: part.at, turn: part.turn }, b.hatchGap);
     for (const node of nodes) emit(body, node);
     b.insert(layer, blocks.named(part.name, layer, body.toString()), part.at, part.turn);
     return;
   }
-  const body = new DxfBuilder(b.used);
+  const body = new DxfBuilder(b.used, undefined, b.hatchGap);
   for (const node of nodes) emit(body, node);
   const number = nodes.find((n) => n.prim.t === "text")?.prim;
   const textAt = number?.t === "text" ? number.at : part.line;
@@ -722,11 +1286,23 @@ function refileSplit(
           same(f.region, prim.region),
       );
       if (!fill) continue;
-      const pattern = dxfPatternName(prim.material);
-      const solid = isSolidFill(prim.material);
+      const materials = fill.materials;
       out.set(node, (b) => {
+        // The `status new` walls' one solid region, written per wall material (card SR7.32, ruling
+        // m3): the drawing paints them solid, a CAD file keeps each one's hatch on `A-WALL-NEWW`. A
+        // wall of no written material (the default poché) or of `none` is a SOLID hatch.
+        if (materials) {
+          for (const m of materials) {
+            const plain = m.hatch.material === DEFAULT_MATERIAL || isSolidFill(m.hatch.material);
+            for (const c of m.byClass) {
+              if (c.region.length === 0) continue;
+              b.hatch(c.cls, c.region, plain ? NEW_WORK_FILL : m.hatch);
+            }
+          }
+          return;
+        }
         for (const c of fill.byClass) {
-          if (c.region.length > 0) b.hatch(c.cls, c.region, pattern, solid, prim.scale, prim.angle);
+          if (c.region.length > 0) b.hatch(c.cls, c.region, prim);
         }
       });
     } else if (
@@ -767,7 +1343,7 @@ function emit(b: DxfBuilder, node: SceneNode): void {
       for (const lp of prim.loops) pathLoop(b, layer, lp, lt);
       break;
     case "hatch":
-      b.hatch(layer, prim.region, dxfPatternName(prim.material), isSolidFill(prim.material), prim.scale, prim.angle);
+      b.hatch(layer, prim.region, prim);
       break;
     case "arc": {
       const [a0, a1] = minorArcDegrees(prim.center, prim.start, prim.end);
@@ -787,7 +1363,7 @@ function emit(b: DxfBuilder, node: SceneNode): void {
 
 /** Render a {@link Scene} as an ASCII DXF document string. */
 export function toDxf(scene: Scene): string {
-  const b = new DxfBuilder();
+  const b = new DxfBuilder(new Set<string>(), undefined, scene.sizes.hatchGap);
   const refiled = wallRefiling(scene);
   const blocks = new BlockTable();
   const partAt = new Map((scene.parts ?? []).map((p) => [p.from, p]));
@@ -806,15 +1382,29 @@ export function toDxf(scene: Scene): string {
     else emit(b, node);
   }
   b.pair(0, "ENDSEC");
-  // The header is built after the entities so the LAYER table can declare exactly the
-  // conditional layers they referenced, and the tables exactly the blocks they made.
-  const tables: BlockTables | undefined = blocks.empty
-    ? undefined
-    : {
-        names: blocks.names,
-        ...(blocks.hasDimension
-          ? { dimStyle: { text: scene.sizes.dimFont * CAP_HEIGHT, tick: scene.sizes.refDim * DIM_TICK } }
-          : {}),
-      };
-  return header(layerRows(b.used), tables) + (tables ? blocks.section() : "") + b.toString() + "0\nEOF\n";
+  // The tables are built after the entities so the LAYER table can declare exactly the
+  // conditional layers they referenced, and the tables exactly the blocks they made. Handles
+  // follow one fixed order: the objects every file holds and the linetypes, the block records,
+  // the blocks and the entities in the order the file writes them, and last the rows whose
+  // number follows from what was drawn (the dimension style, the layers), so a layer more or
+  // less never renumbers an entity. `$HANDSEED` is known only after the last.
+  const h = new Handles();
+  const ids = fixedHandles(h);
+  const ltypes = LTYPES.map(() => h.next());
+  const records = blocks
+    .all()
+    .map(({ name }, i) => ({ name, handle: i === 0 ? ids.modelRecord : i === 1 ? ids.paperRecord : h.next() }));
+  const blockSection = blocks.section(
+    records.map((r) => r.handle),
+    h,
+  );
+  const entities = placeEntities(b.toString(), ids.modelRecord, h);
+  const dimSizes: DimStyleSizes | undefined = blocks.hasDimension
+    ? { text: scene.sizes.dimFont * CAP_HEIGHT, tick: scene.sizes.refDim * DIM_TICK }
+    : undefined;
+  const dimStyle = dimSizes ? { sizes: dimSizes, handle: h.next() } : undefined;
+  const layers = layerRows(b.used).map((layer) => ({ layer, handle: h.next() }));
+  const tables = tablesSection(ids, { layers, ltypes, records, ...(dimStyle ? { dimStyle } : {}) });
+  const objects = objectsSection(ids);
+  return headerSection(h.seed, dimSizes) + classesSection() + tables + blockSection + entities + objects + "0\nEOF\n";
 }

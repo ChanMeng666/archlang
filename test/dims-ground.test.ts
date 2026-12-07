@@ -1,4 +1,4 @@
-/** `dims auto` chains clear the ground attached to the facade they measure. */
+/** `dims auto` chains measure and stand off the building: `outdoor` ground moves neither what they say nor where they sit. */
 
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
@@ -6,24 +6,25 @@ import type { SceneNode } from "../src/scene.js";
 import { CHAIN_BASE, CHAIN_STEP, SHEET_MM } from "../src/sheet.js";
 
 /**
- * `dims auto` chains vs. `outdoor` ground.
+ * `dims auto` chains vs. `outdoor` ground (card SR7.1).
  *
- * The law, in both directions:
+ * The law: every chain is offset from the BUILDING's outer face by its slot,
+ * `outer + dimFont · (CHAIN_BASE + slot · CHAIN_STEP)`, and spans the building's outer
+ * corners, whatever ground the plan draws around it. Spelled out as the formula rather than as
+ * a digest, so this is a statement about the arithmetic.
  *
- * 1. A facade with ground beyond it pushes THAT facade's chains past the ground, so the
- *    dimension line lands in clear paper rather than on the terrace.
- * 2. A facade with no ground beyond it keeps the EXACT pre-4.8 offset — spelled out here
- *    as `outer + dimFont · (CHAIN_BASE + slot · CHAIN_STEP)` rather than as a magic
- *    number, so the second half is a statement about the formula and not about a digest.
- *    That is what protects the 29 shipped examples that declare no `outdoor` (the
- *    committed-SVG drift gate re-renders them; this pins the arithmetic behind it).
+ * Until SR7.1 a facade with ground beyond it pushed its whole chain stack past the furthest
+ * ground (backlog 4.8). On a site plan that put every chain at the lot's edge, and every witness
+ * line ran across the lawn, the pool or the river back to the wall it measures
+ * (`examples/showcase/riverside-house.arch` gave all four modes up for hand dims). Each case
+ * below is one that the old rule pushed, now pinned where the building puts it.
  */
 
 /**
  * Every plan here declares `paper`+`scale`, so `dimFont` is `SHEET_MM.dimText × denom`
  * and does NOT move when a surface changes the drawing extent. Without a sheet the font
  * is derived from the drawing span, and adding a lawn would change the very offset the
- * assertion is measuring — the control and the case would no longer differ by one thing.
+ * assertion is measuring: the control and the case would no longer differ by one thing.
  */
 const DENOM = 100;
 const DIM_FONT = SHEET_MM.dimText * DENOM; // 250 plan mm
@@ -50,8 +51,8 @@ const isLine = (
 
 /**
  * The y of every BOTTOM chain baseline: a horizontal line on the `dims` pass that spans
- * more than the building itself, i.e. the chain rather than one of its ticks. One entry
- * per slot, ascending.
+ * more than 1000 mm and sits past the facade, i.e. a chain rather than one of its ticks
+ * or a left chain's witness line. One entry per slot, ascending.
  */
 function bottomChainYs(src: string): number[] {
   const scene = compile(src, { noCache: true }).scene;
@@ -64,90 +65,87 @@ function bottomChainYs(src: string): number[] {
   return [...new Set(ys)].sort((p, q) => p - q);
 }
 
-describe("`dims auto` chains clear the ground attached to the facade they measure", () => {
-  it("no `outdoor` at all → the chain sits at exactly the pre-4.8 offset", () => {
+/** The overall chain's number on the bottom facade (the one value the overall chain prints there). */
+function bottomOverall(src: string): string[] {
+  const scene = compile(src, { noCache: true }).scene!;
+  return scene.nodes
+    .filter((n) => n.layer === "dims" && n.prim.t === "text" && n.prim.at.y > BOTTOM_OUTER)
+    .map((n) => (n.prim.t === "text" ? n.prim.value : ""));
+}
+
+describe("`dims auto` chains stand off the building, not the ground", () => {
+  it("no `outdoor` at all → the chain sits one slot off the outer face", () => {
     expect(bottomChainYs(plan(""))).toEqual([BOTTOM_OUTER + slotOffset(2)]);
   });
 
-  it("a surface beyond the facade pushes the chain exactly past its far edge", () => {
-    // A 3000-deep patio from y=4200 to y=7200, spanning the whole facade.
-    const ys = bottomChainYs(plan(`  outdoor id=g patio at (0,4200) size 6000x3000\n`));
-    expect(ys).toEqual([7200 + slotOffset(2)]);
-    // Stated the other way round: the standoff is exactly how far the ground reaches
-    // past the wall face, and the chain's own offset is unchanged on top of it.
-    expect(ys[0]! - (BOTTOM_OUTER + slotOffset(2))).toBe(7200 - BOTTOM_OUTER);
-  });
-
-  it("the chain clears EVERY surface in the span, not just the one abutting the facade", () => {
-    // A patio against the wall and a lawn beyond it with a gap between. Pushing only past
-    // the abutting surface would move the chain off the patio and onto the lawn — which is
-    // what `garden-house` does, and why the rule takes the maximum rather than the nearest.
-    const src = plan(
-      `  outdoor id=g1 patio at (0,4200) size 6000x2000\n` + `  outdoor id=g2 lawn at (0,7000) size 6000x3000\n`,
-    );
-    expect(bottomChainYs(src)).toEqual([10000 + slotOffset(2)]);
-  });
-
-  it("ground OUTSIDE the measured along-span does not move the chain", () => {
-    // The bottom chain measures x ∈ [-100, 6100]; this lawn starts at x = 8000.
-    expect(bottomChainYs(plan(`  outdoor id=g lawn at (8000,4200) size 4000x3000\n`))).toEqual([
+  it("a surface beyond the facade leaves the chain exactly where the building puts it", () => {
+    // A 3000-deep patio from y=4200 to y=7200, spanning the whole facade: the old rule pushed the
+    // chain to 7200 + slotOffset(2).
+    expect(bottomChainYs(plan(`  outdoor id=g patio at (0,4200) size 6000x3000\n`))).toEqual([
       BOTTOM_OUTER + slotOffset(2),
     ]);
   });
 
-  it("ground INBOARD of the facade does not move the chain", () => {
-    // A courtyard surface inside the footprint is not something the chain crosses.
-    expect(bottomChainYs(plan(`  outdoor id=g paving at (1000,1000) size 2000x1000\n`))).toEqual([
-      BOTTOM_OUTER + slotOffset(2),
-    ]);
-  });
-
-  it("reads a POLYGON surface's reach off its ring clipped to the span, not off its bbox", () => {
-    // An L whose deep leg lies entirely outside the measured span (x ≥ 7000): within
-    // x ∈ [-100, 6100] it reaches only y = 5200, while its bounding box reaches 9200.
+  it("several surfaces in the span, a polygon among them, change nothing either", () => {
     const src = plan(
-      `  outdoor id=g paving polygon (0,4200) (9000,4200) (9000,9200) (7000,9200) (7000,5200) (0,5200)\n`,
+      `  outdoor id=g1 patio at (0,4200) size 6000x2000\n` +
+        `  outdoor id=g2 lawn at (0,7000) size 6000x3000\n` +
+        `  outdoor id=g3 paving polygon (0,10200) (9000,10200) (9000,15200) (7000,15200) (7000,11200) (0,11200)\n`,
     );
-    const ys = bottomChainYs(src);
-    expect(ys).toEqual([5200 + slotOffset(2)]);
-    expect(ys[0]!, "a bbox-derived reach would push the chain 4000 mm further out").not.toBe(9200 + slotOffset(2));
+    expect(bottomChainYs(src)).toEqual([BOTTOM_OUTER + slotOffset(2)]);
   });
 
-  it("moves the WHOLE stack by one standoff, keeping the slots' CHAIN_STEP spacing", () => {
-    // `dims auto all` puts openings/axis/overall on slots 0/1/2. All three must translate
-    // together — reflowing them independently would leave the inner chains on the ground.
-    // The shell runs (0,0)→(6000,0)→(6000,4000)→(0,4000)→close, so the BOTTOM facade is
-    // the run from 10000 to 16000 along the wall — an opening anywhere else gives that
-    // facade no openings chain and only two of the three slots appear.
+  it("ground never enters what the chain MEASURES: the overall span is the building's, outer face to outer face", () => {
+    // A lawn running 4 m past the east wall: the overall chain still reads 6200 (−100 … 6100).
+    const src = plan(`  outdoor id=g lawn at (0,4200) size 10000x3000\n`);
+    expect(bottomOverall(src)).toEqual(["6200"]);
+    expect(bottomOverall(plan(""))).toEqual(["6200"]);
+  });
+
+  it("keeps the whole stack at its slots, with the slots' CHAIN_STEP spacing", () => {
+    // `dims auto all` puts openings/axis/overall on slots 0/1/2. The shell runs
+    // (0,0)→(6000,0)→(6000,4000)→(0,4000)→close, so the BOTTOM facade is the run from 10000 to
+    // 16000 along the wall.
     const body = `  door id=d on shell at 13000 width 900 swing into r\n`;
     const clear = bottomChainYs(plan(body, "all"));
     const grounded = bottomChainYs(plan(`${body}  outdoor id=g deck at (0,4200) size 6000x2000\n`, "all"));
-    expect(clear).toHaveLength(3);
-    expect(grounded).toHaveLength(3);
-    const stand = 6200 - BOTTOM_OUTER;
-    expect(grounded).toEqual(clear.map((y) => y + stand));
-    // …and the spacing between adjacent slots is untouched on both.
-    for (const ys of [clear, grounded]) {
-      expect(ys[1]! - ys[0]!).toBeCloseTo(CHAIN_STEP * DIM_FONT, 6);
-      expect(ys[2]! - ys[1]!).toBeCloseTo(CHAIN_STEP * DIM_FONT, 6);
+    expect(clear).toEqual([0, 1, 2].map((slot) => BOTTOM_OUTER + slotOffset(slot)));
+    expect(grounded).toEqual(clear);
+    expect(clear[1]! - clear[0]!).toBeCloseTo(CHAIN_STEP * DIM_FONT, 6);
+    expect(clear[2]! - clear[1]!).toBeCloseTo(CHAIN_STEP * DIM_FONT, 6);
+  });
+
+  it("every mode: a site and ground on all four sides move no chain", () => {
+    // The riverside case in small: a `site` boundary and ground on every side of the building.
+    const ground =
+      `  site { street north boundary (-3000,-3000) (9000,-3000) (9000,7000) (-3000,7000) }\n` +
+      `  outdoor id=n lawn at (-3000,-3000) size 12000x2800\n` +
+      `  outdoor id=s water at (-3000,4200) size 12000x2800\n` +
+      `  outdoor id=w lawn at (-3000,-200) size 2800x4400\n` +
+      `  outdoor id=e patio at (6200,-200) size 2800x4400\n` +
+      `  window id=wn on shell at 3000 width 900\n` +
+      `  door id=d on shell at 13000 width 900 swing into r\n`;
+    for (const mode of ["overall", "rooms", "walls", "all"]) {
+      const lines = (src: string) =>
+        compile(src, { noCache: true })
+          .scene!.nodes.filter((n) => n.layer === "dims")
+          .filter(isLine)
+          .map((n) => JSON.stringify(n.prim));
+      // The same chains as with the ground removed, line for line.
+      const bare = plan(
+        ground
+          .split("\n")
+          .filter((l) => !/outdoor|site/.test(l))
+          .join("\n"),
+        mode,
+      );
+      expect(lines(plan(ground, mode)), mode).toEqual(lines(bare));
     }
   });
 
-  it("is per-FACADE: ground on one side leaves the other side's chain where it was", () => {
-    const src = plan(`  outdoor id=g patio at (0,4200) size 6000x3000\n`);
-    const scene = compile(src, { noCache: true }).scene!;
-    // The LEFT chain is the vertical one; its outer face is x = -100 and it faces −x.
-    const leftXs = scene.nodes
-      .filter((n) => n.layer === "dims")
-      .filter(isLine)
-      .filter((n) => n.prim.a.x === n.prim.b.x && Math.abs(n.prim.b.y - n.prim.a.y) > 1000 && n.prim.a.x < -100)
-      .map((n) => n.prim.a.x);
-    expect([...new Set(leftXs)]).toEqual([-100 - slotOffset(2)]);
-  });
-
-  it("`garden-house` is the shipped case: both storeys' bottom chains clear their ground", () => {
-    // L1's terrace-and-garden band reaches y = 21700 (the south planting bed) and L2's
-    // balcony y = 15500; both facades' outer face is y = 13650.
+  it("`garden-house` is the shipped case: both storeys' bottom chains sit one slot off their facade", () => {
+    // The facade's outer face is y = 13650 on both storeys. Before SR7.1, L1's chain stood past the
+    // south planting bed (y 21700) and L2's past the balcony slab (y 15500).
     const src = `plan "G" {
   units mm
   paper A2 landscape
@@ -166,14 +164,9 @@ describe("`dims auto` chains clear the ground attached to the facade they measur
   }
 }
 `;
-    // `compile()` takes no `level` option — a multi-storey plan comes back in `pages[]`,
-    // and the top-level `scene` is `pages[0]`. Reading it per storey any other way
-    // silently measures the ground floor twice.
+    // `compile()` takes no `level` option: a multi-storey plan comes back in `pages[]`.
     const pages = compile(src, { noCache: true }).pages;
     expect(pages?.map((p) => p.level)).toEqual([1, 2]);
-    // The facade outer face is y = 13650 on both storeys; only the chain BASELINE is
-    // taken (a long horizontal line outboard of it) — the LEFT chain's witness lines are
-    // also long and horizontal, and sit AT 13650, not past it.
     const chainY = (level: number): number =>
       Math.max(
         ...pages!
@@ -183,7 +176,7 @@ describe("`dims auto` chains clear the ground attached to the facade they measur
           .filter((n) => n.prim.a.y === n.prim.b.y && Math.abs(n.prim.b.x - n.prim.a.x) > 1000 && n.prim.a.y > 13650)
           .map((n) => n.prim.a.y),
       );
-    expect(chainY(1)).toBe(21700 + slotOffset(2));
-    expect(chainY(2)).toBe(15500 + slotOffset(2));
+    expect(chainY(1)).toBe(13650 + slotOffset(2));
+    expect(chainY(2)).toBe(13650 + slotOffset(2));
   });
 });

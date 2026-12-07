@@ -10,7 +10,8 @@
 // with a hole in it.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOME_3D_PLAN, previewLines, sizeLabel, threeDAssets, VIEW3D_PARAM } from "./three-d.mjs";
+import { HOME_3D_PLAN, pageOrder, previewLines, sizeLabel, threeDAssets, VIEW3D_PARAM } from "./three-d.mjs";
+import { standaloneFile } from "../playground/scripts/example-rows.mjs";
 
 /**
  * The core's version, written in a hand-written page as this token (the `/embed` page's pinned
@@ -117,7 +118,8 @@ export function siteMarkdown(src, deps) {
   let text = raw.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/<script setup>[\s\S]*?<\/script>\n?/, "");
   const alias = {}; // `const hero = EXAMPLES["one-room"]` in the page's own script
   for (const m of raw.matchAll(/const (\w+) = EXAMPLES\["([^"]+)"\]/g)) alias[m[1]] = m[2];
-  const example = (name) => read("examples", `${name}.arch`).trimEnd();
+  // A top-level example, or a showcase plan as the widget compiles it (its import-free twin; card SR2).
+  const example = (name) => read(standaloneFile(repo, name)).trimEnd();
   const fence = (body) => `\`\`\`arch\n${body}\n\`\`\``;
   const playgroundLink = (source) => `${playground}/#z=${encodePlanHash(source)}`;
 
@@ -184,7 +186,8 @@ export function siteMarkdown(src, deps) {
   // /3d page's plans (ThreeDPlans.vue), from the package's constants and the 3D manifest, which
   // three-d.mjs reads for the components' data module too.
   const preview = () => previewLines(repo);
-  const assets3d = () => threeDAssets(repo);
+  // In the /3d page's order (three-d.mjs `pageOrder`), as ThreeDPlans.vue lists them.
+  const assets3d = () => pageOrder(threeDAssets(repo));
   // The plan as the home gallery's raw links carry it (`example()`), then the 3D flag.
   const link3d = (name) => `${playgroundLink(example(name))}&${VIEW3D_PARAM}`;
   text = text.replace(/^<PreviewLine which="(label|limits)" \/>$/gm, (_, which) => {
@@ -270,7 +273,7 @@ export function siteMarkdown(src, deps) {
         `## ${title}`,
         `*${eyebrow}*`,
         lede,
-        `The room schedule below is \`describe()\` on [\`examples/${plan}.arch\`](${playgroundLink(source)}), the plan drawn at \`/examples/${plan}.svg\`:`,
+        `The room schedule below is \`describe()\` on [\`${standaloneFile(repo, plan)}\`](${playgroundLink(source)}), the plan drawn at \`/examples/${plan}.svg\`:`,
         [
           "| Room | Use | Area | Adj. |",
           "|---|---|---:|---:|",
@@ -394,7 +397,7 @@ export function siteMarkdown(src, deps) {
     if (!hero) throw new Error("site-markdown: the home page needs the hero sync-docs chose (deps.hero)");
     const heroLines = hero.brief
       ? [
-          `The brief below was given to ${hero.model}, and the plan under it is the ArchLang it wrote:`,
+          `The brief below was given to ${hero.model}; the plan under it was written by ${hero.model}, then completed with \`archlang finish\`:`,
           hero.brief.trim().replace(/^/gm, "> "),
         ]
       : [`The plan below is \`${hero.id}.arch\`:`];

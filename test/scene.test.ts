@@ -6,7 +6,8 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
 import { resolve } from "../src/ir.js";
-import { toScene } from "../src/scene-build.js";
+import { autoDimensions, toScene } from "../src/scene-build.js";
+import { BUILTIN_RUNTIME } from "../src/registry.js";
 import { renderSvg } from "../src/backends/svg.js";
 import { compile } from "../src/index.js";
 
@@ -203,10 +204,14 @@ describe("Scene IR", () => {
       `room id=r at (0,0) size 6000x5000 label "R" ` +
       `door id=d_s at (3000,5000) width 1000 wall shell hinge left swing in }`;
     const scene = sceneOf(blind);
+    // Only the wall-thickness figure stands north of the building: with no chain there, the 200
+    // shell's thickness is read across its north wall from outside (card SR7.38).
     expect(
-      dimTexts(scene).filter((p: any) => p.at.y < -100),
+      dimTexts(scene)
+        .filter((p: any) => p.at.y < -100)
+        .map((p: any) => p.value),
       "no north chain",
-    ).toEqual([]);
+    ).toEqual(["200"]);
     expect(
       dimTexts(scene).filter((p: any) => p.at.x > 6100),
       "no east chain",
@@ -244,19 +249,23 @@ describe("Scene IR", () => {
     expect(a).toBe(b);
   });
 
-  it("annotates each distinct wall thickness once with `dims auto walls`", () => {
+  it("annotates each distinct wall thickness once with `dims auto all`", () => {
     // Exterior 200 + two 100 partitions: the thickness call-outs must be deduped to
     // one "200" and one "100" (not one per partition), each carrying the thickness.
+    // `all`, because under `walls` the walls chains already read both thicknesses here and
+    // no figure repeats them (`test/dims-auto-walls.test.ts` pins that).
     const src =
-      `plan "P" { units mm dims auto walls ` +
+      `plan "P" { units mm dims auto all ` +
       `wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close } ` +
       `wall partition thickness 100 { (3000,0) (3000,4000) } ` +
       `wall partition thickness 100 { (0,2000) (3000,2000) } ` +
       `room id=r at (0,0) size 3000x4000 label "R" }`;
     const scene = sceneOf(src);
-    const texts = scene.nodes
-      .filter((n: any) => n.layer === "dims" && n.prim.t === "text")
-      .map((n: any) => n.prim.value)
+    // The thickness figures are the zero-offset dimensions; the rest are the facade chains.
+    const ir = resolve(parse(src).plan!).ir;
+    const texts = autoDimensions(ir, scene.sizes, BUILTIN_RUNTIME.registry)
+      .filter((dm) => dm.offset === 0)
+      .map((dm) => dm.text)
       .sort();
     expect(texts).toEqual(["100", "200"]);
   });

@@ -3,7 +3,7 @@
  * run on a tmp copy of the manifests and the lock, undo exactly the expected edits, compare every byte.
  */
 import { mkTmp } from "./helpers/tmp.js";
-import { cpSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { pinLockstep } from "../scripts/bump-lockstep.js";
@@ -61,6 +61,45 @@ describe("release:pin", () => {
     expect(lock["editors/vscode"].devDependencies["@chanmeng666/archlang"]).toBe("^9.8.7");
     expect(read(root, VSCODE)).toContain('"@chanmeng666/archlang": "^9.8.7"');
     expect(JSON.parse(read(root, SERVER)).packages[0].version).toBe(bumped);
+    expect(pinLockstep(root, "9.8.7", { write: true })).toEqual([]);
+  });
+
+  it("moves the lock's own version and root entry to the root package.json's version", () => {
+    const root = copyTo("f");
+    const pkg = JSON.parse(original("package.json")) as { version: string };
+    writeFileSync(join(root, "package.json"), JSON.stringify({ ...pkg, version: "9.8.7" }, null, 2));
+    const edits = pinLockstep(root, "9.8.7", { write: true }).map((e) => `${e.file} ${e.field}`);
+    expect(edits.sort()).toEqual(
+      [
+        `${LOCK} "" version`,
+        `${LOCK} editors/vscode devDependencies range`,
+        `${LOCK} packages/mcp dependencies range`,
+        `${LOCK} packages/mcp version`,
+        `${LOCK} version`,
+        `${VSCODE} devDependencies["@chanmeng666/archlang"]`,
+        `${MCP} dependencies["@chanmeng666/archlang"]`,
+        `${MCP} version`,
+        `${SERVER} packages[0].version`,
+        `${SERVER} version`,
+      ].sort(),
+    );
+    const lock = JSON.parse(read(root, LOCK));
+    expect(lock.version).toBe("9.8.7");
+    expect(lock.packages[""].version).toBe("9.8.7");
+    // Byte-identity elsewhere: only the two root version lines differ from test "a"'s edits.
+    // `\r?\n`: a CRLF working copy (the primary checkout can have one) splits the same way.
+    const before = original(LOCK).split(/\r?\n/);
+    const after = read(root, LOCK).split(/\r?\n/);
+    expect(after.length).toBe(before.length);
+    const rootLines = new Set([before.findIndex((l) => /^ {2}"version": "/.test(l)), before.indexOf('    "": {') + 2]);
+    const changed = before.flatMap((l, i) => (l === after[i] ? [] : [i]));
+    const other = changed.filter((i) => !rootLines.has(i));
+    for (const i of rootLines) expect(after[i]).toBe(before[i]!.replace(/"[^"]*",$/, '"9.8.7",'));
+    for (const i of other) {
+      expect(
+        after[i]!.replaceAll("^9.8.7", oldRange).replaceAll(`"version": "${bumped}"`, `"version": "${oldShim}"`),
+      ).toBe(before[i]);
+    }
     expect(pinLockstep(root, "9.8.7", { write: true })).toEqual([]);
   });
 

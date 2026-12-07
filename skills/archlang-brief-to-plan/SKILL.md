@@ -2,14 +2,14 @@
 name: archlang-brief-to-plan
 description: Use when the user gives a written brief for a new floor plan (rooms, areas, how rooms connect, a plot size) and wants the drawing, e.g. "design a two-bedroom flat of about 75 m²" or "lay out a small office with four rooms". Writes an ArchLang .arch file from the brief, checks it against the brief with the archlang CLI, and finishes it as a sheet. Not for changing an existing plan (archlang-edit-plan) or for exporting one (archlang-export).
 license: MIT
-compatibility: Needs a shell with Node 18+ and the archlang CLI (npx -y @chanmeng666/archlang, or npm i -g @chanmeng666/archlang for a global archlang).
+compatibility: Needs a shell with Node 18+ and the archlang CLI installed globally (npm i -g @chanmeng666/archlang), or use the ArchLang MCP tools when the CLI is not available.
 ---
 
 # Brief to plan
 
 Turn a written brief into a checked `.arch` floor plan. Every step is a CLI call; never judge the
 plan from the SVG markup.
-If `archlang` is not on the path, write `npx -y @chanmeng666/archlang` in its place.
+If `archlang` is not installed globally, use the ArchLang MCP tools instead.
 Never run a bare `arch`: on Linux, macOS and Git Bash that name is the coreutils command.
 
 This skill is a workflow, not a language reference. The language is whatever `archlang spec` prints.
@@ -88,10 +88,8 @@ This skill is a workflow, not a language reference. The language is whatever `ar
   centreline figure. If a room has no `net_area_m2`, say its net area could not be computed.
 - Every lint warning still present, with the reason it stays.
 - A 3D preview, offered: `archlang link plan.arch` (or the MCP `link` tool) gives a playground URL
-  where the user switches the drawing to **3D** and can press Share → Download GLB. With Node 20+,
-  `npx -y @chanmeng666/archlang-3d view plan.arch --replay -o plan.html` writes it as one HTML file
-  that opens offline, from the separate archlang-3d package; give the command, do not run it unless
-  the user asks. It previews the plan; it is not a design or construction file.
+  where the user switches the drawing to **3D** and can press Share → Download GLB. The 3D preview
+  is not a design or construction file.
 
 ## When something goes wrong
 

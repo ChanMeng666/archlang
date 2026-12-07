@@ -457,11 +457,15 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
 }
 
 /* ── micro title block ─────────────────────────────────────────────────── */
+/* `flex-wrap`: when the facts and the two links do not fit on one line (the preview is half a
+   doc column), the links move to a line of their own, right-aligned, rather than squeezing
+   "Plan and source →" to one word a line. */
 .archlive-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px 10px;
   padding: 7px 12px;
   border-top: 1px solid var(--hairline);
   background: var(--paper-panel);
@@ -497,8 +501,10 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
   display: inline-flex;
   align-items: center;
   gap: 12px;
+  margin-left: auto;
 }
 .archlive-page {
+  white-space: nowrap;
   font-family: var(--font-display);
   font-variation-settings: "wdth" 90;
   font-size: 11px;

@@ -7,10 +7,16 @@
  * the closed one, byte for byte (the laneway pins in `mesh.test.ts`, `glb.test.ts` and
  * `replay.test.ts` hold it to the bytes). glTF-Validator on the swung GLBs is in `e2e/glb.e2e.ts`.
  */
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { adaptPlan, buildMesh, type Mesh3D, type Pt, type Scene3D, timeline } from "../src/index.js";
-import { checkScene, checkShells } from "../src/node.js";
+import { GLASS_KEYS } from "../src/materials.js";
+import { adaptPlan, buildMesh, KIND_PALETTE, type Mesh3D, type Pt, type Scene3D, timeline } from "../src/index.js";
+import { bodyMaterialName, checkScene, checkShells } from "../src/node.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
 
 const plans: Array<readonly [string, string]> = [...EXAMPLES_LIST, ...Object.entries(STRESS_PLANS)];
 
@@ -198,9 +204,11 @@ describe("--doors plan on the corpus", () => {
 });
 
 /**
- * The core's `glazed_sliding` kind (issue #369). The package has no glass door: it builds the closed
- * panel it builds for `sliding`, on the same scene, and the node says which kind the plan wrote. The
- * list the validator holds is what this pins: a core kind missing from it fails `V-SCH-01`.
+ * The core's `glazed_sliding` kind (issue #369). The list the validator holds is pinned here: a core
+ * kind missing from it fails `V-SCH-01`. Card SR0b: the core draws its panels in glass, so the
+ * package builds each as a glass pane in a slim frame where `sliding` builds an opaque panel (it
+ * once built the same opaque panel, which read as a garage door). Only the door's own nodes and its
+ * one ledger row differ from `sliding`'s build.
  */
 describe("a `door glazed_sliding`", () => {
   const plan = (kind: string): string => `plan "G" {
@@ -217,16 +225,105 @@ describe("a `door glazed_sliding`", () => {
     return { scene: r.scene, mesh: buildMesh(r.scene, { doors: "plan" }) };
   };
 
-  it("passes the scene check, and builds `sliding`'s panel with its own kind on the node", () => {
+  /** Door `t`'s leaf nodes: every node of it but its trim (`lining`, `casing`), in key order. */
+  const doorNodes = (m: Mesh3D) =>
+    m.nodes.filter((n) => n.kind === "door" && n.id === "t" && n.part !== "lining" && n.part !== "casing");
+  const glassy = (m: Mesh3D) => m.nodes.filter((n) => bodyMaterialName(n).endsWith(":glass"));
+
+  it("passes the scene check, and builds a glass pane in a frame where `sliding` builds a panel", () => {
     const glazed = built("glazed_sliding");
     const sliding = built("sliding");
     expect(checkScene(glazed.scene).ok).toBe(true);
-    expect(nodeOf(glazed.mesh, glazed.scene.levels[0]!.level, "t")?.extras).toMatchObject({
-      door_kind: "glazed_sliding",
-      pose: "closed",
-    });
-    const same = (m: Mesh3D): string =>
-      JSON.stringify(m).replaceAll('"door_kind":"glazed_sliding"', '"door_kind":"sliding"');
-    expect(same(glazed.mesh)).toBe(JSON.stringify(sliding.mesh));
+    // The pane and the frame, each carrying the kind and the closed pose (no swing to pose).
+    const own = doorNodes(glazed.mesh);
+    expect(own.map((n) => n.part)).toEqual(["frame", "glass"]);
+    for (const n of own) expect(n.extras).toMatchObject({ door_kind: "glazed_sliding", pose: "closed" });
+    // The glass is written in the windows' glass, translucent; the frame in their bronze.
+    expect(own.map(bodyMaterialName)).toEqual(["door:frame", "door:glass"]);
+    expect(KIND_PALETTE["door:glass"]).toBe(KIND_PALETTE["window:glass"]);
+    expect(KIND_PALETTE["door:glass"].alpha).toBeLessThan(1);
+    expect(KIND_PALETTE["door:frame"]).toBe(KIND_PALETTE["window:frame"]);
+    // A plain sliding door has one opaque panel and no glass of its own.
+    expect(doorNodes(sliding.mesh).map((n) => n.part)).toEqual([undefined]);
+    expect(doorNodes(sliding.mesh).map(bodyMaterialName)).toEqual(["door"]);
+    expect(glassy(sliding.mesh).filter((n) => n.kind === "door")).toEqual([]);
+    expect(
+      glassy(glazed.mesh)
+        .filter((n) => n.kind === "door")
+        .map((n) => n.key),
+    ).toEqual([`L${glazed.scene.levels[0]!.level}/door:t:glass`]);
+    // Closed, whole-micrometre shells: two lites; two stiles, two rails and the meeting stile.
+    const [frame, pane] = own;
+    expect(pane!.shells).toHaveLength(2);
+    expect(frame!.shells).toHaveLength(5);
+    expect(checkShells({ ...glazed.mesh, nodes: own }).failures).toEqual([]);
+    for (const n of own) for (const s of n.shells) expect(s.positions.every(Number.isInteger), n.key).toBe(true);
+    // Each shell's extent on one Mesh3D axis (0: plan x, along this wall; 1: up; 2: plan y, across).
+    const range = (s: { positions: number[] }, axis: number): [number, number] => {
+      const vs = s.positions.filter((_, k) => k % 3 === axis);
+      return [Math.min(...vs), Math.max(...vs)];
+    };
+    const across = (s: { positions: number[] }) => range(s, 2)[1] - range(s, 2)[0];
+    // The frame's depth is the leaf's (40 mm), the lites' 16 mm.
+    const leaf = doorNodes(sliding.mesh)[0]!.shells[0]!;
+    expect(pane!.shells.map(across)).toEqual([16_000, 16_000]);
+    expect(frame!.shells.map(across)).toEqual(Array(5).fill(across(leaf)));
+    // Where each piece lies along the leaf and up it (card SR0b, review m2/m3): the stiles at the
+    // jambs, full height; the rails between the stiles; the meeting stile at the leaf's middle and
+    // the lites jamb to jamb inside the frame, both between the rails.
+    const [lo, hi] = range(leaf, 0);
+    const [z0, z1] = range(leaf, 1);
+    const mid = (lo + hi) / 2;
+    const fw = 40_000;
+    const box = (s: { positions: number[] }) => [...range(s, 0), ...range(s, 1)];
+    expect(frame!.shells.map(box).sort((a, b) => a[0]! - b[0]! || a[2]! - b[2]!)).toEqual(
+      [
+        [lo, lo + fw, z0, z1],
+        [lo + fw, hi - fw, z0, z0 + fw],
+        [lo + fw, hi - fw, z1 - fw, z1],
+        [mid - fw, mid + fw, z0 + fw, z1 - fw],
+        [hi - fw, hi, z0, z1],
+      ].sort((a, b) => a[0]! - b[0]! || a[2]! - b[2]!),
+    );
+    expect(pane!.shells.map(box).sort((a, b) => a[0]! - b[0]!)).toEqual([
+      [lo + fw, mid - fw, z0 + fw, z1 - fw],
+      [mid + fw, hi - fw, z0 + fw, z1 - fw],
+    ]);
+    // So no two pieces overlap: they meet face to face, and no joint draws a line through a member.
+    const pieces = [...frame!.shells, ...pane!.shells].map(box);
+    for (const [i, a] of pieces.entries())
+      for (const b of pieces.slice(i + 1))
+        expect(a[0]! < b[1]! && b[0]! < a[1]! && a[2]! < b[3]! && b[2]! < a[3]!, `${a} / ${b}`).toBe(false);
+    // Nothing else moves: every other node (the door's trim too) is `sliding`'s, and the ledger
+    // gains the one row.
+    const rest = (m: Mesh3D): string => {
+      const leaves = new Set(doorNodes(m));
+      return JSON.stringify(m.nodes.filter((n) => !leaves.has(n)));
+    };
+    expect(rest(glazed.mesh)).toBe(rest(sliding.mesh));
+    const extra = glazed.mesh.assumptions.filter(
+      (a) => !sliding.mesh.assumptions.some((b) => JSON.stringify(a) === JSON.stringify(b)),
+    );
+    expect(extra).toEqual([
+      {
+        kind: "door",
+        id: "t",
+        field: "glazed_mm",
+        value: { frame: [40, 40], glass: 16, panels: 2 },
+        provenance: "default",
+        rule: "door-glazed-frame-default",
+      },
+    ]);
+  });
+
+  it("is drawn translucent in the replay, as a window's glass is (review m1)", () => {
+    // The glass the replay draws translucent and edgeless, and the GLB in its alpha.
+    expect([...GLASS_KEYS].sort()).toEqual(["door:glass", "window:glass"]);
+    for (const k of GLASS_KEYS) expect(KIND_PALETTE[k].alpha, k).toBeLessThan(1);
+    // `mount.ts` decides a node's glass by that set alone: a hard-coded key there would leave a
+    // glazed door's lites opaque.
+    const code = readFileSync(join(HERE, "../src/replay/mount.ts"), "utf8");
+    expect(code).toMatch(/const glass = GLASS_KEYS\.has\(key\b/);
+    expect(code).not.toMatch(/key === "window:glass"/);
   });
 });

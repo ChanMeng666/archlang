@@ -16,15 +16,17 @@
  * - **Dashes only for what is above the cut plane.** The overhead cabinet and the extract hood
  *   are dashed all the way round; nothing else here dashes anything.
  *
- * ## The one absolute in this file
+ * ## The two absolutes in this file
  *
  * Every measure below is a FRACTION of the footprint, so a symbol survives any size the
- * catalogue or an author gives it. {@link CABINET_PITCH_MM} is the single exception, and it
+ * catalogue or an author gives it. {@link CABINET_PITCH_MM} is the first exception, and it
  * has to be: base cabinets come in 600 mm units, and the division ticks that make a counter
  * read as cabinetry rather than a plank are spaced by that real-world module, not by a
  * fraction of however long the run happens to be. It is guarded — see {@link drawCounter} —
  * so a legend swatch or any run under two modules simply has no ticks, rather than a dense
- * hatch of them.
+ * hatch of them. The island's hob keeps the second, borrowed: the pan landing
+ * (`HOB_LANDING_MM`, the lint's own figure) at the island's end, guarded the same way
+ * ({@link hobEndGap}).
  *
  * ## Handedness
  *
@@ -46,6 +48,7 @@
  */
 
 import type { Point } from "../ast.js";
+import { HOB_LANDING_MM } from "../fixtures-catalog.js";
 import { weightWidth } from "../scene.js";
 import type { SceneNode } from "../scene.js";
 import type { GlyphCtx, GlyphWeight, Rect } from "./glyph-lib.js";
@@ -63,7 +66,7 @@ import {
 } from "./glyph-lib.js";
 
 /**
- * The base-cabinet module, in millimetres — the one sanctioned absolute in this file.
+ * The base-cabinet module, in millimetres — one of the two sanctioned absolutes in this file.
  *
  * 600 mm is the near-universal carcass width (GB/T, DIN and the trade all land on it), and
  * a worktop's division ticks are only truthful at that pitch: they say "this run is five
@@ -414,7 +417,8 @@ export function drawDishwasher(r: Rect, g: GlyphCtx): SceneNode[] {
  * - **Worktop** (body fill, outline pen): corners eased 1.5% of the short side — the first node.
  * - **Overhang line** (detail pen): across the whole width at 76% of the depth, the front of
  *   the cabinets under the top.
- * - **Hob** (detail pen), long: a plate and {@link drawBurners} (two rings each), left-hand end.
+ * - **Hob** (detail pen), long: a plate and {@link drawBurners} (two rings each), at the left-hand
+ *   end, a pan landing ({@link hobEndGap}) clear of it.
  * - **Bowl** (outline pen), compact: {@link sinkBowl} left of centre with its {@link tap}.
  *
  * **This symbol is not rotation-symmetric, and the catalog says so.** `island` used to carry
@@ -424,15 +428,19 @@ export function drawDishwasher(r: Rect, g: GlyphCtx): SceneNode[] {
  * neither wall-requiring nor directional, so it still derives no rotation and still never
  * trips `W_FIXTURE_BACK_TO_ROOM` — pinned by `test/fixture-orientation.test.ts`.
  *
+ * The fitting it draws is a kitchen's sink or hob, so the lint credits it as one
+ * ({@link islandFitting}, read by `W_ROOM_MISSING_DEFINING` through `drawnFittings`), and its hob
+ * is cooked on where it is drawn: the kitchen rules measure the plate ({@link islandHobPlate}), not
+ * the island.
+ *
  * Prim count: 11 (long), 6 (compact).
  */
 export function drawIsland(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
   g.path(roundedRectPath(r, s * 0.015), g.body);
   across(g, r, r.y + r.h * 0.76);
-  if (r.w * 10 >= r.h * 18) {
-    const ah = r.h * 0.6;
-    const plate: Rect = { x: r.x + r.w * 0.06, y: r.y + r.h * 0.08, w: Math.min(r.w * 0.34, ah * 1.15), h: ah };
+  const plate = islandHobPlate(r);
+  if (plate !== null) {
     g.path(roundedRectPath(plate, s * 0.02), "none", "extraThin");
     drawBurners(g, insetRect(plate, 0.06), true);
   } else {
@@ -441,6 +449,47 @@ export function drawIsland(r: Rect, g: GlyphCtx): SceneNode[] {
     tap(g, { x: bowl.x + bowl.w / 2, y: r.y + r.h * 0.1 }, s * 0.03, bowl.y + bowl.h * 0.15);
   }
   return g.nodes;
+}
+
+/**
+ * The hob plate {@link drawIsland} draws into an island of footprint `r` (the frame the symbol is
+ * drawn in, before its turn or mirror), or `null` when the island draws a sink
+ * ({@link islandFitting}). The one rectangle the drawing and the kitchen rules share: the plate is
+ * the island's cooking surface, so `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, the hob facts and the
+ * placement check measure it (`drawnHobPlate`, `elements/furniture.ts`, carries it to the plan as
+ * the symbol is carried), never the island's whole footprint.
+ */
+export function islandHobPlate(r: Rect): Rect | null {
+  if (islandFitting(r) !== "stove") return null;
+  const ah = r.h * 0.6;
+  const pw = Math.min(r.w * 0.34, ah * 1.15);
+  return { x: r.x + hobEndGap(r.w, pw), y: r.y + r.h * 0.08, w: pw, h: ah };
+}
+
+/**
+ * How far (mm) {@link drawIsland}'s hob plate, `pw` long, stands from the island's end along its
+ * length `w`: 6% of the length, or the pan landing {@link HOB_LANDING_MM} where that is more (every
+ * island shorter than about 5.1 m), so a cook has worktop at the end to land a pan on. Only when the
+ * far side of the plate then still keeps MORE than that landing too: an island too short to hold a
+ * landing both sides of its hob (never one over about 0.92 m long: a legend swatch or a specimen
+ * rather than a kitchen's island) keeps the 6% gap, the guard {@link CABINET_PITCH_MM}'s
+ * ticks have, so the symbol degrades to its proportional drawing rather than centring the plate,
+ * which would also drop the end it says the hob is at. Strictly more, so the plate is never exactly
+ * centred and the symbol stays handed at every footprint.
+ */
+function hobEndGap(w: number, pw: number): number {
+  const end = Math.max(w * 0.06, HOB_LANDING_MM);
+  return w - pw - end > HOB_LANDING_MM ? end : w * 0.06;
+}
+
+/**
+ * The kitchen family whose fitting {@link drawIsland} draws into an island of footprint `r` (the
+ * frame the symbol is drawn in, before its turn): a hob (`stove`) on a long island, aspect 1.8 or
+ * over (`r.w * 10 >= r.h * 18`), else a sink (`kitchen_sink`). The one predicate the drawing and
+ * the lint's reading of it share, so the two cannot disagree.
+ */
+export function islandFitting(r: { w: number; h: number }): "stove" | "kitchen_sink" {
+  return r.w * 10 >= r.h * 18 ? "stove" : "kitchen_sink";
 }
 
 /**
@@ -740,18 +789,27 @@ export function drawMicrowave(r: Rect, g: GlyphCtx): SceneNode[] {
  * Mirror-symmetric about the centre line. Prim count: `2 + stools`, at most 10.
  */
 export function drawBarCounter(r: Rect, g: GlyphCtx): SceneNode[] {
-  const s = shortSide(r);
   const top: Rect = { x: r.x, y: r.y, w: r.w, h: r.h * 0.62 };
   g.poly(rectPoly(top), g.body);
   across(g, r, r.y + r.h * 0.42);
+  for (const st of barStools(r)) g.dot(st.c, st.r, g.basin, "thin");
+  return g.nodes;
+}
 
+/**
+ * The stools {@link drawBarCounter} draws at footprint `r`, in draw order, each its seat disc's
+ * centre and radius, from the footprint alone: the drawer draws them and `W_SEAT_DRAWN_TWICE`
+ * reads them (`familySeats`, a stool sat at facing the top, its sitter's back to the front), one
+ * layout.
+ */
+export function barStools(r: Rect): { c: Point; r: number }[] {
+  const s = shortSide(r);
   const stools = Math.round(clamp((r.w / r.h) * 1.2, 1, 8));
   const seat = Math.min(s * 0.14, (r.w * 0.4) / stools);
   const cy = r.y + r.h - s * 0.2;
-  for (let k = 0; k < stools; k++) {
-    g.dot({ x: r.x + (r.w * (k + 0.5)) / stools, y: cy }, seat, g.basin, "thin");
-  }
-  return g.nodes;
+  const out: { c: Point; r: number }[] = [];
+  for (let k = 0; k < stools; k++) out.push({ c: { x: r.x + (r.w * (k + 0.5)) / stools, y: cy }, r: seat });
+  return out;
 }
 
 // ---------------------------------------------------------------------------

@@ -91,10 +91,12 @@ export const STAIR_RAIL_MATERIAL = "wood_dark" satisfies Exclude<MaterialSlot, "
 const DOOR_OAK = m("#c2a27e", 0.7);
 /** A window frame's dark bronze: its frame, and the reveal lining that continues it (card RM8.6). */
 const FRAME_BRONZE = m("#55534f", 0.5);
+/** Pale glass: a window's pane and a glazed door's panels (card SR0b). */
+const GLASS = m("#bcd6e0", 0.05, 0, 0.4);
 
 /**
  * The building's own materials (visual-assets V9), by Mesh3D kind, and `<kind>:<part>` where a
- * part differs (a window's frame and glass, a demolished wall's ghost): the light replay's colours
+ * part differs (a window's or a glazed door's frame and glass, a demolished wall's ghost): the light replay's colours
  * and, through `linearRgb`, the GLB's. Soft daylight on a refined model: warm-white walls on a
  * warm-grey concrete slab, oak doors, slim dark-bronze window frames, pale glass. A floor takes its
  * finish's colour (`FINISH_PALETTE`), never a kind colour.
@@ -105,7 +107,10 @@ export const KIND_PALETTE = {
   wall: m("#f2f0eb", 0.9),
   door: DOOR_OAK,
   "window:frame": FRAME_BRONZE,
-  "window:glass": m("#bcd6e0", 0.05, 0, 0.4),
+  "window:glass": GLASS,
+  // A `glazed_sliding` door's frame and glass (card SR0b): the windows' own bronze and glass.
+  "door:frame": FRAME_BRONZE,
+  "door:glass": GLASS,
   // The trim (card RM8.6): a window's reveal in its frame's bronze, its exterior sill in the pale
   // stone and its interior board in the oak of the palette; a cased opening's lining and casing in
   // the doors' oak (a door's own lining and casing are `door`). Drafting defaults, ledgered once per
@@ -126,6 +131,13 @@ export const KIND_PALETTE = {
 } as const satisfies Readonly<Record<string, SlotMaterial>>;
 
 export type KindMaterial = keyof typeof KIND_PALETTE;
+
+/**
+ * The glass among {@link KIND_PALETTE}'s entries: a window's pane and a glazed door's lites (card
+ * SR0b). The replay draws a node keyed by one of these translucent and edgeless (`mount.ts`), the
+ * GLB in its alpha (`BLEND`).
+ */
+export const GLASS_KEYS: ReadonlySet<KindMaterial> = new Set<KindMaterial>(["window:glass", "door:glass"]);
 
 /**
  * What each trim part (card RM8.6) is built in, as the ledger records it (`trim-material-default`,
@@ -314,36 +326,6 @@ export const FENCE_PALETTE: Readonly<Record<RFence["style"], SlotMaterial>> = {
  * knows the preview shows a ground the file does not contain.
  */
 export const GROUND_PLANE = { light: "#e2ddd3", dark: "#16293d", marginMm: 6000 } as const;
-
-/**
- * The soft contact shadows the replay draws (product-roadmap card RM8.8, design
- * `docs/plans/product-roadmap/design/visual-language.md` §1): flat translucent black bands, baked
- * once from the geometry (`replay/shadows.ts`), never a shadow map. In the viewer only, never in
- * the Mesh3D's nodes or the GLB (a file's reader lights it their own way); ledgered in every Mesh3D
- * (`contact-shadows-viewer-only`) as the ground plane is.
- *
- * Band widths, mm, each `clamp(round(of × size), min, max)`: along the foot of the walls and columns
- * (`size` the wall's thickness; a column's smaller side), the same width up each inside corner,
- * round each standing piece of furniture (`size` the smaller side of its footprint), along each
- * fence run (`size` its style's post) and round each stair's stringers (`stairThicknessMm` taken as
- * the thickness). `alpha` is each band's opacity at its inner edge (0 at its outer edge) under the
- * light theme, `alphaDark` under the dark one (half as much again: the same black reads fainter on a
- * dark ground). Bands lie `liftMm` above the surface they fall on.
- */
-export const CONTACT_SHADOW = {
-  wall: { of: 0.75, minMm: 80, maxMm: 200 },
-  furniture: { of: 0.12, minMm: 30, maxMm: 120 },
-  fence: { of: 1.5, minMm: 40, maxMm: 120 },
-  stairThicknessMm: 100,
-  alpha: { floor: 0.2, corner: 0.12, furniture: 0.18 },
-  alphaDark: { floor: 0.3, corner: 0.18, furniture: 0.27 },
-  liftMm: 1,
-} as const;
-
-/** A contact band's width (mm) for a caster of `size` mm: `CONTACT_SHADOW`'s rule for its class. */
-export function contactBandMm(rule: { of: number; minMm: number; maxMm: number }, size: number): number {
-  return Math.min(rule.maxMm, Math.max(rule.minMm, Math.round(rule.of * size)));
-}
 
 /**
  * An `outdoor` or `fence` colour under a replay theme: its own on the light theme; on the dark one,

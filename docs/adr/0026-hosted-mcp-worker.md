@@ -71,7 +71,7 @@ server's own `lint` tool when the host lets an app call tools, and otherwise lis
 diagnostics). The tool result's `content` is unchanged, so every host without MCP Apps gets the
 same JSON text as before: that is the text fallback the specification requires.
 
-- **Version: ext-apps 2.x on a v1 SDK server** (RM5.4; first written for 1.7.5). 2.x moved to the
+- **Version: ext-apps 2.x on a v1 SDK server** (first written for 1.7.5). 2.x moved to the
   SDK's v2 split packages: `@modelcontextprotocol/client` is a required peer (the viewer's `App`
   extends its `Protocol`), and `@modelcontextprotocol/server` is optional, needed only by the
   `./server` helpers, which are typed against the v2 `McpServer`. The Worker's server stays on
@@ -270,8 +270,8 @@ version-keyed cache with an in-memory stand-in.
   this server registers (a test holds that list to `tools/list`) — and anything else is recorded as
   `(other)`, so no client-chosen string reaches the dataset. A request refused before any work
   (rate limit, size cap) writes one point instead: `["refused", <reason>]`, the reason from a fixed
-  list. The binding is optional; local dev runs without it. Amended by card FW1 (ruling RM-D86's
-  programme, `docs/plans/modularity-and-flywheel.md` §7): a `compile`, `describe`, `lint` or
+  list. The binding is optional; local dev runs without it. Amended by the flywheel
+  programme (`docs/plans/modularity-and-flywheel.md` §7): a `compile`, `describe`, `lint` or
   `validate` call writes one more point after it ran,
   `["result", tool, outcome, codes]` (the outcome `ok`, `error` or `refused`), the codes the
   catalogued ones (`ERROR_CATALOG`) of its result's diagnostics, at most

@@ -1,17 +1,31 @@
 /** DXF export; AIA CAD layers; DXF units and wall layers; DXF text placement and encoding. */
 
 import { exampleNames } from "./helpers/corpus.js";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
 import { resolve } from "../src/ir.js";
 import { toScene } from "../src/scene-build.js";
-import { toDxf } from "../src/export/dxf.js";
+import { DXF_LINEWEIGHTS, type LayerPen, dxfLineweight, layerPenMm, toDxf } from "../src/export/dxf.js";
 import { compile } from "../src/index.js";
-import { RENDER_PASSES, aiaLayer, layerOf } from "../src/scene.js";
+import { dxfPatternScale } from "../src/export/dxf-patterns.js";
+import { fmt4 } from "../src/num-format.js";
+import { LINE_WEIGHTS, RENDER_PASSES, aiaLayer, doorLeafPen, layerOf, weightWidth } from "../src/scene.js";
 import type { World } from "../src/world.js";
+import {
+  DXF_LAYER_ZERO,
+  type DxfEntity,
+  dxfDeclaredLayers,
+  dxfEntities,
+  dxfPairs,
+  dxfRecords,
+  dxfSection,
+  dxfStructureProblems,
+  dxfTableRows,
+  groupOf,
+} from "./helpers/dxf.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const studio = readFileSync(join(__dirname, "..", "examples", "studio.arch"), "utf8");
@@ -76,9 +90,15 @@ describe("DXF export", () => {
     expect(dxf).toContain("\nHATCH\n");
     expect(dxf).toContain("AcDbHatch");
     expect(dxf).toContain("\nANSI32\n"); // predefined pattern name (group 2)
-    // Pattern scale (41) and angle (52) round-trip the DSL values.
-    expect(/\n41\n2\b/.test(dxf)).toBe(true);
-    expect(/\n52\n30\b/.test(dxf)).toBe(true);
+    // Pattern scale (41): the SVG tile's repeat (the drawing's hatch module x the brick's period x
+    // the DSL `scale 2`) over ANSI32's own 9.525 mm, so the CAD hatch repeats where the SVG does.
+    const { plan } = parse(`plan "H" { wall w thickness 400 material brick scale 2 angle 30 { (0,0) (4000,0) } }`);
+    const gap = toScene(resolve(plan!).ir).sizes.hatchGap;
+    expect(dxf).toContain(`\n41\n${fmt4(dxfPatternScale({ material: "brick", scale: 2 }, gap))}\n`);
+    // Angle (52): the SVG's `rotate(30)` turns clockwise on screen, -30° in the file's y-up axes.
+    expect(/\n52\n330\n/.test(dxf)).toBe(true);
+    // And the definition lines (78): ANSI32's two, so a reader with no pattern library draws it.
+    expect(/\n78\n2\n53\n/.test(dxf)).toBe(true);
     // A polyline boundary path (92=2) with vertices (93).
     expect(/\n92\n2\n/.test(dxf)).toBe(true);
     expect(/\n93\n\d/.test(dxf)).toBe(true);
@@ -128,33 +148,13 @@ describe("DXF export", () => {
  * *generated* from `aiaLayer` (see the note on that test before you `-u` it).
  */
 
-/** DXF is a strict alternating group-code / value line stream — read it as pairs. */
-function dxfPairs(dxf: string): [number, string][] {
-  const lines = dxf.split("\n");
-  if (lines.at(-1) === "") lines.pop();
-  const out: [number, string][] = [];
-  for (let i = 0; i + 1 < lines.length; i += 2) out.push([Number(lines[i]), lines[i + 1]!]);
-  return out;
-}
-
-/** Layer names the TABLES→LAYER table declares, in table order. */
-function declaredLayers(dxf: string): string[] {
-  const p = dxfPairs(dxf);
-  const out: string[] = [];
-  for (let i = 0; i + 1 < p.length; i++) {
-    // A layer record is `0 LAYER` / `2 <name>`. The table header is `0 TABLE` / `2 LAYER`,
-    // so it never matches; nor does the LTYPE table's `0 LTYPE` / `2 <name>`.
-    if (p[i]![0] === 0 && p[i]![1] === "LAYER" && p[i + 1]![0] === 2) out.push(p[i + 1]![1]);
-  }
-  return out;
-}
+/** Layer names the TABLES→LAYER table declares, in table order, less the format's own `0`. */
+const declaredLayers = (dxf: string): string[] => dxfDeclaredLayers(dxf);
 
 /** Layer names entities actually reference (group code 8, inside ENTITIES). */
 function entityLayers(dxf: string): Set<string> {
-  const p = dxfPairs(dxf);
-  const start = p.findIndex(([c, v]) => c === 2 && v === "ENTITIES");
   const out = new Set<string>();
-  for (let i = start; i < p.length; i++) if (p[i]![0] === 8) out.add(p[i]![1]);
+  for (const [c, v] of dxfSection(dxf, "ENTITIES")) if (c === 8) out.add(v);
   return out;
 }
 
@@ -286,6 +286,28 @@ describe("AIA CAD layers", () => {
     const declared = declaredLayers(dxf);
     expect(declared).toEqual([...new Set(declared)]);
   });
+
+  it("declares the format's own layer `0` first, once, and draws nothing on it", () => {
+    const rows = dxfTableRows(dxf, "LAYER");
+    expect(rows.map((r) => groupOf(r, 2)).filter((n) => n === DXF_LAYER_ZERO)).toHaveLength(1);
+    expect(groupOf(rows[0]!, 2)).toBe(DXF_LAYER_ZERO);
+    expect(groupOf(rows[0]!, 370)).toBe("-3"); // the format's "default" lineweight
+    expect(entityLayers(dxf)).not.toContain(DXF_LAYER_ZERO);
+  });
+
+  it("puts the reserved blocks on layer `0`, as AutoCAD writes them, and no block of its own there", () => {
+    const blocks = dxfRecords(dxfSection(dxf, "BLOCKS"));
+    const begins = blocks.filter((r) => r.type === "BLOCK");
+    expect(begins.slice(0, 2).map((r) => groupOf(r, 2))).toEqual(["*Model_Space", "*Paper_Space"]);
+    // Each reserved BLOCK and the ENDBLK after it, on layer 0; every other block on a layer of ours.
+    let reserved = false;
+    for (const r of blocks) {
+      if (r.type === "BLOCK") reserved = ["*Model_Space", "*Paper_Space"].includes(groupOf(r, 2)!);
+      if (r.type !== "BLOCK" && r.type !== "ENDBLK") continue;
+      if (reserved) expect(groupOf(r, 8), `${r.type} ${groupOf(r, 2) ?? ""}`).toBe(DXF_LAYER_ZERO);
+      else expect(groupOf(r, 8)).not.toBe(DXF_LAYER_ZERO);
+    }
+  });
 });
 
 /*
@@ -302,39 +324,15 @@ describe("AIA CAD layers", () => {
  * hatched area, and every split face line must lie on a plain one.
  */
 
-/** One entity: its type, its layer (group 8) and its remaining group pairs. */
-interface Ent {
-  type: string;
-  layer: string;
-  body: [number, string][];
-}
-
-function dxfEntities(dxf: string): Ent[] {
-  const p = dxfPairs(dxf);
-  const start = p.findIndex(([c, v]) => c === 2 && v === "ENTITIES");
-  const out: Ent[] = [];
-  let cur: Ent | null = null;
-  for (let i = start + 1; i < p.length; i++) {
-    const [c, v] = p[i]!;
-    if (c === 0) {
-      if (cur) out.push(cur);
-      cur = null;
-      if (v === "ENDSEC") break;
-      cur = { type: v, layer: "", body: [] };
-    } else if (cur) {
-      if (c === 8 && cur.layer === "") cur.layer = v;
-      else cur.body.push([c, v]);
-    }
-  }
-  return out;
-}
+/** One entity: its type, its layer (group 8) and its remaining group pairs, less the handle and
+ *  owner that say where it sits in the file (`test/helpers/dxf.ts`). */
+type Ent = DxfEntity;
 
 /** The HEADER section's `$VAR` → `[code, value]` pairs. */
 function headerVars(dxf: string): Map<string, [number, string]> {
-  const p = dxfPairs(dxf);
+  const p = dxfSection(dxf, "HEADER");
   const out = new Map<string, [number, string]>();
-  const start = p.findIndex(([c, v]) => c === 2 && v === "HEADER");
-  for (let i = start + 1; i + 1 < p.length && !(p[i]![0] === 0 && p[i]![1] === "ENDSEC"); i++) {
+  for (let i = 0; i + 1 < p.length; i++) {
     if (p[i]![0] === 9) out.set(p[i]![1], p[i + 1]!);
   }
   return out;
@@ -458,6 +456,8 @@ describe("DXF units and wall layers", () => {
       expect(vars.get("$ACADVER")).toEqual([1, "AC1015"]);
       expect(vars.get("$INSUNITS")).toEqual([70, "4"]);
       expect(vars.get("$MEASUREMENT")).toEqual([70, "1"]);
+      // Lineweights on screen, not only in a plot: on a plan with no dimension too.
+      expect(vars.get("$LWDISPLAY")).toEqual([290, "1"]);
     }
   });
 
@@ -646,6 +646,8 @@ describe("DXF units and wall layers", () => {
       door at (1500,0) width 900 wall a
     }`;
     const scene = compile(src, { noCache: true }).scene!;
+    // Byte for byte, handles included: the plain export declares `A-WALL` besides, and the layer
+    // rows take the file's last handles, so a layer more renumbers no entity.
     const entities = (d: string): string => d.slice(d.indexOf("\nENTITIES\n"));
     expect(entities(toDxf(scene))).toBe(
       entities(toDxf(plain(scene))).replaceAll("\n8\nA-WALL\n", "\n8\nA-WALL-EXTR\n"),
@@ -755,9 +757,9 @@ describe("DXF text placement and encoding", () => {
   });
 
   it("declares the Standard text style on a TrueType sans, not the txt shape font", () => {
-    const dxf = dxfOf(studio);
-    expect(dxf).toContain("0\nSTYLE\n2\nStandard\n");
-    expect(dxf).toContain("3\narial.ttf\n");
+    const styles = dxfTableRows(dxfOf(studio), "STYLE");
+    expect(styles.map((r) => groupOf(r, 2))).toEqual(["Standard"]);
+    expect(groupOf(styles[0]!, 3)).toBe("arial.ttf");
   });
 
   it("writes a text's cap height, not its em size, as the DXF height", () => {
@@ -771,5 +773,299 @@ describe("DXF text placement and encoding", () => {
   it("keeps a dimension's text turned along its line", () => {
     const angles = texts(dxfOf(studio)).map((t) => t.get("50"));
     expect(angles.some((a) => a === "90" || a === "270")).toBe(true);
+  });
+});
+
+/*
+ * The file is a well-formed AutoCAD 2000 (AC1015) one: handles, owners, subclass markers, the
+ * tables, blocks and objects the format requires (`dxfStructureProblems`, `test/helpers/dxf.ts`).
+ * Over every storey of every shipped plan, as written and with no blocks, and an axonometric view.
+ * There is no DXF golden: the law reads each file alone.
+ */
+describe("DXF: a well-formed AutoCAD 2000 file", () => {
+  const showcaseDir = join(__dirname, "..", "examples", "showcase");
+  const showcaseWorld: World = {
+    read: (p) => {
+      try {
+        return readFileSync(join(showcaseDir, p), "utf8");
+      } catch {
+        return null;
+      }
+    },
+    now: () => new Date(0),
+  };
+  const PLANS: Array<[string, string, World]> = [
+    ...EXAMPLES.map((f): [string, string, World] => [f, exampleSrc(f), examplesWorld]),
+    ...readdirSync(showcaseDir)
+      .filter((f) => f.endsWith(".arch"))
+      .sort()
+      .map((f): [string, string, World] => [
+        `showcase/${f}`,
+        readFileSync(join(showcaseDir, f), "utf8"),
+        showcaseWorld,
+      ]),
+    ["the every-layer fixture", allPasses, examplesWorld],
+    ["an empty plan", 'plan "Empty" { }', examplesWorld],
+  ];
+
+  /** `dxf` with the `nth` (from 0) `code` of the first `type` record pointed at `handle`, line by line. */
+  function repoint(dxf: string, type: string, code: number, handle: string, nth = 0): string {
+    let left = nth;
+    const lines = dxf.split("\n");
+    const at = lines.findIndex((v, i) => i % 2 === 1 && v === type && lines[i - 1] === "0");
+    for (let i = at + 1; i + 1 < lines.length && lines[i] !== "0"; i += 2) {
+      if (lines[i] === String(code) && left-- === 0) {
+        lines[i + 1] = handle;
+        return lines.join("\n");
+      }
+    }
+    throw new Error(`no ${type} with a ${code}`);
+  }
+
+  /** The handle of the first record of `type` (a TABLE by its name), read from the file. */
+  function handleOf(dxf: string, type: string, name?: string): string {
+    const recs = dxfRecords(dxfPairs(dxf));
+    const r = recs.find((x) => x.type === type && (name === undefined || groupOf(x, 2) === name))!;
+    return groupOf(r, 5)!;
+  }
+
+  it("the checker fails on a pointer to an object of the wrong type", () => {
+    const dxf = dxfOf(studio);
+    expect(dxfStructureProblems(dxf)).toEqual([]);
+    const layerTable = handleOf(dxf, "TABLE", "LAYER");
+    const plants: Array<[string, string, string]> = [
+      ["an entity owned by a table", repoint(dxf, "LINE", 330, layerTable), "LINE 330: points at"],
+      ["a block record's layout a table", repoint(dxf, "BLOCK_RECORD", 340, layerTable), "BLOCK_RECORD 340: points at"],
+      ["a layer's plot style a table", repoint(dxf, "LAYER", 390, layerTable), "LAYER 390: points at"],
+      [
+        "a row owned by a block record",
+        repoint(dxf, "LTYPE", 330, handleOf(dxf, "BLOCK_RECORD")),
+        "LTYPE 330: points at",
+      ],
+      ["a dictionary owned by a table", repoint(dxf, "DICTIONARY", 330, layerTable), "DICTIONARY 330: points at"],
+      [
+        "a layout's block record a dictionary",
+        repoint(dxf, "LAYOUT", 330, handleOf(dxf, "DICTIONARY"), 1),
+        "LAYOUT 330: points at",
+      ],
+      [
+        "model space's layout the paper layout",
+        repoint(
+          dxf,
+          "BLOCK_RECORD",
+          340,
+          groupOf(dxfRecords(dxfPairs(dxf)).filter((r) => r.type === "LAYOUT")[1]!, 5)!,
+        ),
+        "340: its layout",
+      ],
+    ];
+    for (const [name, text, where] of plants) {
+      expect(text, name).not.toBe(dxf);
+      expect(dxfStructureProblems(text), name).toContainEqual(expect.stringContaining(where));
+    }
+  });
+
+  it("the checker fails on a broken file: a shared handle, a dangling owner, a lost marker, a low seed", () => {
+    const dxf = dxfOf(studio);
+    expect(dxfStructureProblems(dxf)).toEqual([]);
+    const plants: Array<[string, string]> = [
+      ["shared handle", dxf.replace(/\n0\nLINE\n5\n[0-9A-F]+\n/, "\n0\nLINE\n5\n1\n")],
+      ["dangling owner", dxf.replace(/(\n0\nLINE\n5\n[0-9A-F]+\n330\n)[0-9A-F]+\n/, "$1FFFFF\n")],
+      ["lost marker", dxf.replace(/\n100\nAcDbLine\n/, "\n")],
+      ["low seed", dxf.replace(/\$HANDSEED\n5\n[0-9A-F]+\n/, "$HANDSEED\n5\n2\n")],
+      ["wrong count", dxf.replace(/(\n2\nLAYER\n5\n[0-9A-F]+\n330\n0\n100\nAcDbSymbolTable\n70\n)\d+\n/, "$199\n")],
+    ];
+    for (const [name, text] of plants) {
+      expect(text, name).not.toBe(dxf);
+      expect(dxfStructureProblems(text), name).not.toEqual([]);
+    }
+  });
+
+  for (const [name, src, world] of PLANS) {
+    it(`${name}: every storey, with its blocks and without, is a well-formed AC1015 file`, () => {
+      const r = compile(src, { noCache: true, world });
+      expect(r.errors, name).toEqual([]);
+      for (const scene of r.pages ? r.pages.map((p) => p.scene) : [r.scene!]) {
+        expect(dxfStructureProblems(toDxf(scene)), name).toEqual([]);
+        expect(dxfStructureProblems(toDxf({ ...scene })), `${name} (flat)`).toEqual([]);
+      }
+    });
+  }
+
+  it("an axonometric view is one too", () => {
+    const scene = compile(studio, { noCache: true, view: "iso" }).scene!;
+    expect(dxfStructureProblems(toDxf(scene))).toEqual([]);
+  });
+
+  it("handles are a pure function of the Scene: no count is carried from one file to the next", () => {
+    const a = compile(studio, { noCache: true }).scene!;
+    const b = compile(allPasses, { noCache: true }).scene!;
+    const first = toDxf(a);
+    toDxf(b);
+    expect(toDxf(a)).toBe(first);
+  });
+});
+
+describe("DXF layer lineweights (group 370)", () => {
+  /** Every LAYER record of the LAYER table, as `name → { color, weight }`, less the format's own
+   *  layer `0` (its 370 is the format's "default", -3; held by "declares the format's own layer"). */
+  function layerTableRecords(dxf: string): Record<string, { color: number; weight: number }> {
+    const out: Record<string, { color: number; weight: number }> = {};
+    for (const r of dxfTableRows(dxf, "LAYER")) {
+      const name = groupOf(r, 2) ?? "";
+      if (!name || name === DXF_LAYER_ZERO) continue;
+      out[name] = { color: Number(groupOf(r, 62) ?? Number.NaN), weight: Number(groupOf(r, 370) ?? Number.NaN) };
+    }
+    return out;
+  }
+
+  /** Every LAYER record carries a 370 the DXF enumeration allows. */
+  function expectValidWeights(dxf: string): void {
+    for (const [name, { weight }] of Object.entries(layerTableRecords(dxf))) {
+      expect(DXF_LINEWEIGHTS, `${name} has lineweight ${weight}`).toContain(weight);
+    }
+  }
+
+  it("snaps a pen width in mm to the nearest enumerated lineweight", () => {
+    expect(LINE_WEIGHTS.map((w) => dxfLineweight(layerPenMm(w)))).toEqual([50, 30, 18, 13]);
+    expect(dxfLineweight(layerPenMm("doorLeaf"))).toBe(25); // 0.234 mm
+    for (const v of DXF_LINEWEIGHTS) expect(dxfLineweight(v / 100)).toBe(v);
+    expect(dxfLineweight(0.225)).toBe(25); // 22.5 exactly: a tie goes to the heavier
+    expect(dxfLineweight(0.565)).toBe(60); // 0.565 × 100 is 56.49999… in floats, still a tie
+    expect(dxfLineweight(0.21)).toBe(20);
+    expect(dxfLineweight(-1)).toBe(0);
+    expect(dxfLineweight(9)).toBe(211);
+  });
+
+  it("writes an enumerated 370 on every layer, the conditional ones included", () => {
+    const scene = compile(allPasses, { noCache: true }).scene!;
+    expectValidWeights(toDxf(scene));
+    const plainRecs = layerTableRecords(toDxf({ ...scene, walls: undefined }));
+    expect(plainRecs["A-WALL"]).toEqual({ color: 7, weight: 50 });
+
+    const remodel = `plan "Remodel" {
+      wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+      wall part thickness 100 status demolish { (3000,0) (3000,4000) }
+      wall part thickness 100 status new { (2000,0) (2000,4000) }
+    }`;
+    const remodelDxf = toDxf(compile(remodel, { noCache: true }).scene!);
+    expectValidWeights(remodelDxf);
+    expect(layerTableRecords(remodelDxf)["A-WALL-NEWW"]).toEqual({ color: 7, weight: 50 });
+    expect(layerTableRecords(remodelDxf)["A-WALL-DEMO"]).toEqual({ color: 8, weight: 50 });
+
+    const axon = `plan "Axon" {
+      wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+      room id=r1 at (0,0) size 4000x3000 label "Room"
+      window at (2000,0) width 1200 wall exterior
+    }`;
+    const viewDxf = toDxf(compile(axon, { noCache: true, view: "iso" }).scene!);
+    expectValidWeights(viewDxf);
+    const view = layerTableRecords(viewDxf);
+    expect([view["V-3D-WALL"], view["V-3D-FLOR"], view["V-3D-GLAZ"]]).toEqual([
+      { color: 7, weight: 30 },
+      { color: 8, weight: 18 },
+      { color: 5, weight: 18 },
+    ]);
+  });
+
+  // The table against the drawing: over every shipped example (`examples/` and `examples/showcase/`,
+  // as a plan and as the `iso` view), a layer's 370 is the lineweight of a pen the Scene strokes on
+  // that layer. A wall's nodes sit on `A-WALL`; the DXF files them on the four wall layers. A width
+  // that is no named pen (a dimension's 0.7 × thin tick) is not a pen a layer can take, and is left out.
+  it("gives each layer the lineweight of a pen the drawing strokes on it, over the examples", () => {
+    const PENS: readonly LayerPen[] = [...LINE_WEIGHTS, "doorLeaf"];
+    const penAt = (p: LayerPen, sizes: AnyScene["sizes"]): number =>
+      p === "doorLeaf" ? doorLeafPen(sizes) : weightWidth(p, sizes);
+    const worldIn = (dir: string): World => ({
+      read: (p) => {
+        try {
+          return readFileSync(join(dir, p), "utf8");
+        } catch {
+          return null;
+        }
+      },
+      now: () => new Date(0),
+    });
+    const showcaseDir = join(__dirname, "..", "examples", "showcase");
+    const plans: Array<[string, string, World]> = [
+      ...EXAMPLES.map((f): [string, string, World] => [f, exampleSrc(f), examplesWorld]),
+      ...readdirSync(showcaseDir)
+        .filter((f) => f.endsWith(".arch"))
+        .sort()
+        .map((f): [string, string, World] => [
+          `showcase/${f}`,
+          readFileSync(join(showcaseDir, f), "utf8"),
+          worldIn(showcaseDir),
+        ]),
+    ];
+    const drawn = new Map<string, Set<number>>();
+    const declared = new Map<string, number>();
+    for (const [f, src, world] of plans) {
+      for (const view of [undefined, "iso"] as const) {
+        const r = compile(src, { noCache: true, world, ...(view ? { view } : {}) });
+        expect(r.errors, f).toEqual([]);
+        for (const scene of r.pages ? r.pages.map((p) => p.scene) : [r.scene!]) {
+          const dxf = toDxf(scene);
+          expectValidWeights(dxf);
+          for (const [name, { weight }] of Object.entries(layerTableRecords(dxf))) {
+            expect(declared.get(name) ?? weight, `${name} in ${f}`).toBe(weight);
+            declared.set(name, weight);
+          }
+          for (const n of scene.nodes) {
+            if (n.prim.t === "text" || !n.paint.stroke || n.paint.stroke === "none") continue;
+            const w = n.lineWeight ? weightWidth(n.lineWeight, scene.sizes) : n.paint.width;
+            if (!w) continue;
+            const pen = PENS.find((p) => Math.abs(penAt(p, scene.sizes) - w) <= 1e-9 * w);
+            if (!pen) continue;
+            const layer = layerOf(n);
+            const set = drawn.get(layer) ?? new Set<number>();
+            set.add(dxfLineweight(layerPenMm(pen)));
+            drawn.set(layer, set);
+          }
+        }
+      }
+    }
+    const WALL_LAYERS = ["A-WALL-EXTR", "A-WALL-INTR", "A-WALL-NEWW", "A-WALL-DEMO"];
+    const checked: string[] = [];
+    for (const [name, weight] of declared) {
+      const pens = drawn.get(WALL_LAYERS.includes(name) ? "A-WALL" : name);
+      if (!pens) continue;
+      expect([...pens], `${name}: 370 is ${weight}`).toContain(weight);
+      checked.push(name);
+    }
+    // Every layer the examples stroke on is declared.
+    for (const layer of drawn.keys()) if (layer !== "A-WALL") expect(declared.has(layer), layer).toBe(true);
+    // Exactly these are checked. No example strokes A-ANNO-TEXT (text alone) or A-FLOR (the floor
+    // is filled, not outlined); a layer dropping out of this list has lost the examples that hold
+    // it to the drawing.
+    const UNSTROKED = ["A-ANNO-TEXT", "A-FLOR"];
+    expect([...declared.keys()].filter((n) => !checked.includes(n)).sort()).toEqual(UNSTROKED);
+    expect(Object.fromEntries(declared)).toEqual({
+      "A-WALL-EXTR": 50,
+      "A-WALL-INTR": 50,
+      "A-WALL-NEWW": 50,
+      "A-WALL-DEMO": 50,
+      "A-FLOR": 18,
+      "A-FLOR-STRS": 18,
+      "A-FLOR-EVTR": 18,
+      "A-FLOR-OVHD": 18,
+      "A-FLOR-BALC": 13,
+      "A-FLOR-HRAL": 13,
+      "A-GRID": 18,
+      "A-FURN": 18,
+      "A-COLS": 18,
+      "A-DOOR": 25,
+      "A-GLAZ": 18,
+      "A-ROOF": 18,
+      "A-ANNO-TEXT": 18,
+      "A-ANNO-DIMS": 18,
+      "A-ANNO": 18,
+      "L-PLNT": 13,
+      "L-SITE": 13,
+      "C-PROP": 18,
+      "V-3D-WALL": 30,
+      "V-3D-FLOR": 18,
+      "V-3D-GLAZ": 18,
+    });
   });
 });

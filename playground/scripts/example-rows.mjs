@@ -18,9 +18,132 @@
  * same function.
  */
 
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { PLAYGROUND_ORIGIN } from "../../scripts/gen-permalink.mjs";
+
+/**
+ * The showcase set (showcase-redesign ruling SR-D2): the plans the public surfaces show, beside the
+ * top-level `examples/*.arch` test corpus. Flat like `examples/` itself, so one non-recursive
+ * listing reads it and its component library stays a subdirectory (`lib/`), as `examples/lib/` does.
+ */
+export const SHOWCASE_DIR = "examples/showcase";
+
+/**
+ * `<name>.inline.arch` beside `<name>.arch` is that plan's import-free twin: the same drawing with
+ * its `import`ed components pasted in, which is what a host without a World (the docs site's
+ * /examples page, its widgets and its `#z=` links) compiles. `test/showcase-coverage.test.ts` holds
+ * the twin to that. The playground has a World (card SR8.2), so it compiles the plan's own file.
+ */
+export const TWIN_SUFFIX = ".inline";
+
+/**
+ * The showcase's component library: the modules its plans `import` as `lib/<file>.arch`, which
+ * the playground bundles and serves to every `import` it compiles (playground/src/libs.ts, card
+ * SR8.2) and `archlang link` compiles links against (src/cli/link.ts `playgroundLibs`).
+ */
+export const SHOWCASE_LIB_DIR = `${SHOWCASE_DIR}/lib`;
+
+/**
+ * The playground's World's files for the checkout at `repo`: every `.arch` file of
+ * {@link SHOWCASE_LIB_DIR} keyed `lib/<file>.arch`, in name order (playground/src/bundled-libs.ts).
+ *
+ * @param {string} repo
+ * @returns {Record<string, string>}
+ */
+export function playgroundLibs(repo) {
+  const dir = join(repo, SHOWCASE_LIB_DIR);
+  /** @type {Record<string, string>} */
+  const files = {};
+  for (const f of readdirSync(dir)
+    .filter((n) => n.endsWith(".arch"))
+    .sort()) {
+    files[`lib/${f}`] = readFileSync(join(dir, f), "utf8");
+  }
+  return files;
+}
+
+/**
+ * The fingerprint of every showcase plan the playground lists (card SR4c, finding M1): the rows of
+ * `rows` whose file is in {@link SHOWCASE_DIR}, basename → SHA-256 in hex of the source with `\n`
+ * line ends, by the rule of `playground/src/source-digest.js` `sourceDigest`. The page compares a
+ * `#z=` link's or a draft's fingerprint with these, so a showcase plan word for word is known
+ * without loading its chunk. A top-level example needs none: its source is in the examples chunk.
+ *
+ * @param {string} repo
+ * @param {{ name: string }[]} rows
+ * @returns {Record<string, string>}
+ */
+export function showcaseDigests(repo, rows) {
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const { name } of rows) {
+    const file = exampleFile(repo, name);
+    if (!file.startsWith(`${SHOWCASE_DIR}/`)) continue;
+    const src = readFileSync(join(repo, file), "utf8").replace(/\r\n?/g, "\n");
+    out[name] = createHash("sha256").update(src, "utf8").digest("hex");
+  }
+  return out;
+}
+
+/** A dotted basename (`drafting-sheets.mono`) is a variant of the plan named before its first dot. */
+export const isVariant = (name) => name.includes(".");
+
+const archNames = (dir) =>
+  readdirSync(dir)
+    .filter((f) => f.endsWith(".arch") && statSync(join(dir, f)).isFile())
+    .map((f) => f.slice(0, -".arch".length))
+    .sort();
+
+/**
+ * The showcase plans of the checkout at `repo`, by basename, sorted: every `examples/showcase/*.arch`
+ * but the import-free twins, theme variants included. Throws when one shares a basename with a
+ * top-level example, since every host keys a plan by its basename alone.
+ *
+ * @param {string} repo
+ * @returns {string[]}
+ */
+export function showcaseNames(repo) {
+  const top = new Set(archNames(join(repo, "examples")));
+  const names = archNames(join(repo, SHOWCASE_DIR)).filter((n) => !n.endsWith(TWIN_SUFFIX));
+  const clash = names.filter((n) => top.has(n));
+  if (clash.length > 0) {
+    throw new Error(`${SHOWCASE_DIR}: ${clash.join(", ")} shares a basename with a top-level example.`);
+  }
+  return names;
+}
+
+/**
+ * Where the plan `name` lives, repo-relative: `examples/<name>.arch`, else
+ * `examples/showcase/<name>.arch`. Throws when neither exists.
+ *
+ * @param {string} repo
+ * @param {string} name
+ * @returns {string}
+ */
+export function exampleFile(repo, name) {
+  for (const dir of ["examples", SHOWCASE_DIR]) {
+    const rel = `${dir}/${name}.arch`;
+    if (existsSync(join(repo, rel))) return rel;
+  }
+  throw new Error(`no examples/${name}.arch or ${SHOWCASE_DIR}/${name}.arch`);
+}
+
+/**
+ * The file a host without a World compiles for the plan `name`: its import-free twin when it has
+ * one ({@link TWIN_SUFFIX}), else {@link exampleFile}. The playground's own surfaces (its gallery,
+ * its static pages and their `#z=` links) compile {@link exampleFile} against {@link playgroundLibs}.
+ *
+ * @param {string} repo
+ * @param {string} name
+ * @returns {string}
+ */
+export function standaloneFile(repo, name) {
+  const file = exampleFile(repo, name);
+  const twin = file.replace(/\.arch$/, `${TWIN_SUFFIX}.arch`);
+  return existsSync(join(repo, twin)) ? twin : file;
+}
 
 /** @typedef {{ name: string, label: string, group: string, blurb: string }} ExampleRow */
 

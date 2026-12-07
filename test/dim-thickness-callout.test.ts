@@ -28,8 +28,8 @@ const example = (name: string): string => readFileSync(join(examplesDir, name), 
 /**
  * **A dimension reading must never be drawn inside the poché it is measuring.**
  *
- * `dims auto walls` (and therefore `dims auto all`) emits one thickness call-out per
- * distinct wall thickness: a dimension line running face to face across the wall, at zero
+ * `dims auto all` emits one thickness call-out per distinct wall thickness (`dims auto walls`
+ * one per thickness its walls chains do not already read): a dimension line running face to face across the wall, at zero
  * offset, labelled with the measured thickness. The number is far wider than the thing it
  * measures — "100" needs ~4.6 mm of paper at a 2.5 mm dimension font and has 0.5 mm of wall
  * to sit in — so it was drawn straight through the hatch, rotated, unreadable, on EVERY
@@ -48,9 +48,10 @@ const example = (name: string): string => readFileSync(join(examplesDir, name), 
  *     pushed straight into a partition tee-ing in at the segment midpoint — and no opening
  *     on the wall and no furniture footprint on the number's side blocks, so it is not
  *     written in a doorway or over a sink either (the second suite below).
- *  3. `thicknessSideFlipped` picks WHICH SIDE: the one with floor under it, probed off the
- *     wall's own faces. On a shell the other side is the annotation band the `dims auto`
- *     chains live in.
+ *  3. `thicknessSide` picks WHICH SIDE: outside a shell whose facade carries no `dims auto`
+ *     chain (card SR7.38: the thickness of a skin is read across it from outside), else the
+ *     one with floor under it, probed off the wall's own faces, so never the annotation band
+ *     the chains live in.
  *
  * The invariant at the top is stated over every shipped example, not over a fixture, because
  * that is the form the defect took: it was in twelve of them at once and nothing was looking.
@@ -121,7 +122,7 @@ suite("wall-thickness call-outs are never drawn in the poché", () => {
   });
 
   it("is not vacuous — the shipped examples really do emit call-outs, and they really are too wide", () => {
-    // If `dims auto walls` ever stops emitting these, the property above passes by drawing
+    // If `dims auto all` (bungalow's mode) ever stops emitting these, the property above passes by drawing
     // nothing; this is the assertion that says so out loud.
     const s = scene(example("bungalow.arch"));
     const thicknesses = ["200", "100"];
@@ -133,11 +134,11 @@ suite("wall-thickness call-outs are never drawn in the poché", () => {
     }
   });
 
-  it("puts the pushed number on the side of the wall that has FLOOR under it", () => {
-    // A one-room shell: the only 200 wall is the perimeter, so one side of the call-out is
-    // the room and the other is the annotation band the exterior chains occupy. The number
-    // must land in the room. (Before the fix it sat on the wall's own centerline; the
-    // unflipped endpoint order would have put it outside, on top of a chain's numbers.)
+  it("puts the pushed number OUTSIDE a shell whose facade carries no chain (card SR7.38)", () => {
+    // A one-room shell with its only opening on the south: `dims auto all` chains the bottom and
+    // left facades, and the top one carries no chain. The only 200 wall is the perimeter, its
+    // longest run is the north wall, so the figure is read across that wall from outside, in the
+    // clear band north of the building. (Before SR7.38 it was written into the room.)
     const src = [
       'plan "Shell" {',
       "  units mm",
@@ -145,6 +146,31 @@ suite("wall-thickness call-outs are never drawn in the poché", () => {
       "  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }",
       '  room id=r at (0,0) size 8000x6000 label "Room" uses living',
       "  door id=d at (4000,6000) width 900 wall shell",
+      "}",
+    ].join("\n");
+    const s = scene(src);
+    const callout = dimTexts(s).filter((t) => t.value === "200");
+    expect(callout).toHaveLength(1);
+    const p = callout[0]!;
+    // North of the wall's outer face (y -100), over the run of the wall, not over the room.
+    expect(p.x).toBeGreaterThan(0);
+    expect(p.x).toBeLessThan(8000);
+    expect(p.y).toBeLessThan(-100);
+    expect(readingsInPoche(s)).toEqual([]);
+  });
+
+  it("puts it on the side with FLOOR when the facade it faces carries a chain", () => {
+    // The same shell with a window on the north wall: `dims auto all` now chains that facade too,
+    // and the band outside it is the chains'. The number must land in the room. (The unflipped
+    // endpoint order would put it outside, on top of a chain's numbers.)
+    const src = [
+      'plan "Shell" {',
+      "  units mm",
+      "  dims auto all",
+      "  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }",
+      '  room id=r at (0,0) size 8000x6000 label "Room" uses living',
+      "  door id=d at (4000,6000) width 900 wall shell",
+      "  window id=w at (1500,0) width 900 wall shell",
       "}",
     ].join("\n");
     const s = scene(src);
@@ -162,10 +188,13 @@ suite("wall-thickness call-outs are never drawn in the poché", () => {
     // The reported symptom was "where a partition meets the shell". Here a partition tees
     // into the spine wall at its exact midpoint, so the midpoint station would push the
     // number into the partition's poché. The station must move off it.
+    // `dims auto all` rather than `walls`: `walls` also chains every wall face along each facade,
+    // and those chains print 100 spans of their own; `all` letters the same 100 figure and no
+    // chain of it reads 100.
     const src = [
       'plan "Tee" {',
       "  units mm",
-      "  dims auto walls",
+      "  dims auto all",
       "  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }",
       "  wall id=spine partition thickness 100 { (0,3000) (8000,3000) }",
       "  wall id=tee partition thickness 100 { (4000,3000) (4000,6000) }",
@@ -532,7 +561,7 @@ suite("wall-thickness call-outs stay off doorways and fixtures", () => {
     const blocked = [
       'plan "Open end" {',
       "  units mm",
-      "  dims auto walls",
+      "  dims auto all",
       "  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }",
       "  wall id=spine partition thickness 100 { (0,3000) (7000,3000) }",
       "  wall id=tee partition thickness 100 { (2000,3000) (2000,6000) }",
@@ -568,11 +597,12 @@ suite("wall-thickness call-outs stay off doorways and fixtures", () => {
   });
 });
 
-/** A spine wall with a tee: the "100" call-out's wall-clear station is x 4975 on the spine. */
+/** A spine wall with a tee: the "100" call-out's wall-clear station is x 4975 on the spine. `dims auto
+ *  all`, not `walls`: the walls chains print 100 spans of their own (see the Tee plan above). */
 const CALM = [
   'plan "Calm" {',
   "  units mm",
-  "  dims auto walls",
+  "  dims auto all",
   "  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }",
   "  wall id=spine partition thickness 100 { (0,3000) (8000,3000) }",
   "  wall id=tee partition thickness 100 { (2000,3000) (2000,6000) }",

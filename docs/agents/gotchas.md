@@ -64,6 +64,14 @@ coordinator's own notes (merging, registries, browser and social automation, the
 
 ## PRs & CI
 
+- **`check:quick` picks tests by what they import, so it misses whole families a change can break**:
+  tests that read `examples/` or `docs/` by directory (furniture, node and element counts in
+  `describe-depends`, `impact`, the 3D `orientation`/`adapter-corpus`/`glb` tests), the e2e suites
+  (the playground size gate, key frames, `check:3d`) and `release-compat` (a public export changing
+  kind, e.g. a `function` becoming a `const` alias). A PR that edits shipped examples or a public
+  export was red on its first CI run every time; list those tests in the PR body and check them
+  first (`node scripts/compat-check.mjs` runs release-compat's logic outside vitest).
+
 - **An E2E or 3D job can die in its "system deps" install step with no test run**: the apt download
   crawls until the job timeout and the step reads `cancelled`. It is the mirror, not the change. The
   `apt-debs` cache serves those debs (`Need to get 0 B/…` on a hit); a cold or incomplete one still
@@ -73,6 +81,35 @@ coordinator's own notes (merging, registries, browser and social automation, the
   `frames` rows of `openings-between` and `wall-between-around`): a sweep of `.arch` files and docs fences
   misses them, and CI reds on them (AL3a, #964). Sweep every digest table's inline plans too, and prove
   each moved row by swap-back like any other.
+- **`release-compat` reads a WIDER parameter type on a public function as "narrowed input"** (it was
+  `sizesFromPaper(sheet: ResolvedSheet)` → `Pick<ResolvedSheet, "denom">`, red only in CI). Keep the public
+  signature and give the new caller an internal helper that `src/index.ts` does not export (`sizesAtScale`).
+- **A DXF byte change moves digest pins that `check:quick` alone does not run**: `test/arc-openings.test.ts`,
+  `test/room-arc-edges.test.ts` and `test/wall-status-drawing.test.ts` hash `toDxf()`. Run
+  `npm run check:quick -- --digests` for any `src/export/dxf.ts` change, and prove each moved pin by undoing the
+  change on the new DXF and getting the old digest back, in a test: `test/helpers/dxf-projection.ts` (`undoDxf`,
+  which checks the value it sets back from) and `test/dxf-pin-projection.test.ts` (RM4.3f) are the pattern.
+- **A reader that opens our DXF is not evidence that AutoCAD does.** ezdxf and LibreCAD read an R12-style body
+  under an `AC1015` header that the ODA converter, AutoCAD and Autodesk Viewer refused outright, and AutoCAD and
+  ODA silently drop a pattern HATCH with no definition lines. Back a claim about CAD with `npm run check:dxf` and
+  its local AutoCAD-family readers set (`ARCHLANG_ODA`, `ARCHLANG_ACCORECONSOLE`, `docs/testing.md`); an ezdxf
+  `recover` and re-save of a broken file is no stand-in for the writer (AutoCAD still refused it).
+- **Autodesk Viewer leaves out a too-dense pattern HATCH without a word** (about 100,000 short lines in one hatch,
+  measured 2026-12-07); the rest of the page draws. `MAX_HATCH_SEGMENTS` (`src/export/dxf-patterns.ts`) is half
+  that, and the measurement is beside it. Viewer keeps each upload's translation, so an old upload's "Design is
+  empty" stays on screen after the file is fixed: re-upload the file itself, under a new name, to re-test.
+- **With no `paper`, the hatch module grows with the drawing**, so a bigger room draws about the same number of
+  hatch lines: a fixture meant to be dense needs a fixed-scale sheet (`paper A0 landscape`, `scale 1:100`).
+- **Export-only data in a module the compiler loads at startup grows the playground's startup chunk**: a DXF
+  pattern table first put in `src/hatches.ts` pushed the compiler path over its gzip budget. The playground loads
+  DXF export lazily, so DXF-only tables and helpers live under `src/export/`.
+- **A PR based on another branch gets no CI** (`ci.yml` runs for `pull_request` to `main` only): a stacked PR's
+  tests first run when GitHub retargets it to `main` after its base merges, and a push then starts the run.
+- **A fork PR's workflows wait at `action_required`** until a maintainer approves each run (read the diff first:
+  `gh api -X POST repos/<owner>/<repo>/actions/runs/<id>/approve`), again after every push. `npm run train` refuses
+  a fork, so it merges directly once up to date and green (§ Merging a PR). An owner's `CHANGES_REQUESTED` review
+  blocks the merge until dismissed (`.../pulls/<n>/reviews/<id>/dismissals`) once its points are met. With
+  "allow edits from maintainers" on, rework is pushed to the contributor's branch, which keeps their commits.
 - **For about a minute after a release publishes, every PR's `test/release-compat.test.ts` is red**: it
   resolves the registry's `latest` (`scripts/compat-check.mjs`), which npm lists before that tarball can be fetched. Re-run the
   failed job; never touch the test.
@@ -195,18 +232,48 @@ coordinator's own notes (merging, registries, browser and social automation, the
 - **A train head equal to a member's head** lets the member's ordinary PR run paint `Node 18` / `Node 20` / `Windows`
   green-by-skip on the train PR. The train head is always a fresh merge commit; landing judges the train's own run.
 - **An executor that stops holding the heavy lock leaves a stale line.** Free it only after checking no heavy process runs.
+- **A new test file with no `test/.durations.json` row can turn `test/gate-select.test.ts` red** ("x1.3: the named
+  tests and the corpus pins"): a file that reads the corpus (`EXAMPLE_FILES`, the corpus helpers) is a corpus pin,
+  priced at `UNKNOWN_SECS` (3 s) with no row, so it displaces a real pin that the test expects. After the PR's first CI
+  run, seed only your new files' rows from that run's `test-durations-*` artifacts: a map of just those files into
+  `node scripts/gen-test-durations.mjs -o test/.durations.json <map>` (it keeps every other row). Never type a number.
+- **A PR's own CI cannot show the main-only legs.** Node 18, Node 20 and Windows run on the `push` to `main`; a test
+  that needs a Node 20+ global (`globalThis.crypto`) passes the PR and goes red after the merge. Read `main`'s
+  push run after merging, and before the next merge, as a separate step from the merge itself.
 
 ## Tooling & process
+
+- **The project `deny` list blocks `git -C * push origin main*` for every repository, archlang-lab
+  included**: push such a repository with a bare `git -C <path> push` (its upstream is `main`), and
+  `pull --rebase` first, since other sessions push it too. Do not narrow the rule by path: a path list
+  was tried and leaked (a worktree outside the repo, `..`, `$PWD`, letter case, an option before
+  `push`; `\*` in a rule is a literal asterisk). GitHub branch protection is the backstop: `main` takes changes only
+  through a PR with the required checks green and up to date, and the rule binds admins too (`enforce_admins`),
+  so no token can push `main` directly or merge past CI.
 
 - **`npm run size:embed` in a `.claude/worktrees/*` checkout also needs `playground\node_modules` junctioned to
   the primary's**: the root hoists `vite` 6 (vitepress's scoped override) and the playground needs 8; without it
   the playground build failed in a worktree (rollup tried to parse resvg's native binary). Unlink that junction too before removing the worktree.
-- **An agent stopped by a usage limit, or one resumed after its context compacted, may not remember its
-  card**: resume it with `SendMessage` and restate the card, the branch, the PR and what is left; read its
+- **The local-gate hook reads the command line, not what a script or a run-time string does.** It finds a
+  heavy call written bare, or in quoted text another command runs (`launched` in `.claude/hooks/local-gate.mjs`):
+  `bash -c` (and `sh`, `zsh`, options before `-c`), `pwsh`/`powershell -Command`/`-CommandWithArgs`, `cmd /c`,
+  `Invoke-Expression`/`iex`, `npx -c`, also behind `$x =`, `X=1`, `timeout`, `env`, `time`, `nohup` or
+  `xargs`; and a quoted argument that starts with a heavy call, handed to a script run by path
+  (`& x.ps1 -Cmd 'npx vitest run'`) or after a launcher's command. It does not read, and so does not block:
+  what a `.ps1`, `.cmd` or `.sh` runs of its own or builds from its arguments, a command a shell reads from
+  stdin (`… | bash`, `bash <<< '…'`, `pwsh -Command -`), `Start-Process`, `node -e "execSync(…)"`,
+  `-EncodedCommand`, `env -S '…'`, a git `!` alias, or command text built at run time (`iex $c`,
+  `iex ("npx " + …)`). Those routes are closed by the briefs
+  alone: a blocked call is never routed through a wrapper, and a reviewer reads the executor's scripts and logs.
+- **An agent stopped by a usage limit, one resumed after its context compacted, or one whose completion
+  notice was lost when the session logged in again, may not remember its card or report at all**: resume it with `SendMessage` and restate the card, the branch, the PR and what is left; read its
   branch with raw `git` before trusting its report, and free a heavy-lock line it left behind once no
   heavy process runs.
 - **A root `.ignore` hides `CHANGELOG`, generated files and goldens from ripgrep** (and the Grep tool);
   name the path to search them.
+- **Never delete local branches by pattern** (`git branch --list "worktree-agent-*" | xargs git branch -D`):
+  other sessions' agents keep their branches in the same repository. Delete only the branches this session
+  created, by name; a session that did so had to check every deleted tip against `origin` afterwards.
 - **A new `.gitleaksignore` fingerprint on a live file needs a rule in `test/opaque-literal-guard.test.ts`.**
 - **gitleaks `generic-api-key` flags SHA-256 digest tables keyed by a name containing a key-ish word**
   (e.g. `accessible`). Allowlist the exact fingerprint per `.gitleaksignore`'s header and hold the
@@ -240,6 +307,9 @@ coordinator's own notes (merging, registries, browser and social automation, the
   `editors/vscode/test/wrong-core.test.ts` fails by design**, so the owner's release-gate `npm run check` is fully green only
   in the primary checkout and a `&&` gate chain stops there. Run gates one by one in a worktree;
   build/package the extension and the MCP shim only in the primary.
+- **Keep a gate worktree under `.claude/worktrees/`.** A worktree elsewhere (a scratch folder) with a junctioned `node_modules`
+  fails `packages/archlang-3d/test/browser-safety.test.ts` (the bundle's inputs resolve to `../../…/node_modules/…`, which the
+  test reads as foreign modules); CI passes the same commit.
 - **Card tests under `test/` and the playground specs are typed and run by CI's `typecheck:all` and
   the playground e2e.** In a worktree whose `node_modules` is a junction both would resolve an
   older core and be invalid, so read them from the PR's CI.

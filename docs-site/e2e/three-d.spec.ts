@@ -10,12 +10,24 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { srcFromHash } from "../../playground/src/share.js";
-import { examplePageUrl, previewLines, ROOT, readExampleRows, threeDAssets, VIEW3D_PARAM } from "./fixtures.js";
+import {
+  examplePageUrl,
+  HOME_3D_PLAN,
+  pageOrder,
+  previewLines,
+  ROOT,
+  readExampleRows,
+  standaloneFile,
+  threeDAssets,
+  VIEW3D_PARAM,
+} from "./fixtures.js";
 
-const ASSETS = threeDAssets(ROOT);
+/** The manifest's plans in the page's order (three-d.mjs `pageOrder`, card SR4): the home band's first. */
+const ASSETS = pageOrder(threeDAssets(ROOT));
 /** The plans with a static playground page: EXAMPLE_ROWS, as gen-static.mjs reads it. */
 const PUBLISHED = new Set(readExampleRows(ROOT).map((r: { name: string }) => r.name));
-const source = (name: string) => readFileSync(join(ROOT, "examples", `${name}.arch`), "utf8").replace(/\r\n/g, "\n");
+/** The source a plan's playground link carries: its file, or a showcase plan's import-free twin (card SR2). */
+const source = (name: string) => readFileSync(join(ROOT, standaloneFile(ROOT, name)), "utf8").replace(/\r\n/g, "\n");
 
 test.describe("the /3d page", () => {
   test("carries the package's two lines", async ({ page }) => {
@@ -29,11 +41,26 @@ test.describe("the /3d page", () => {
     await page.goto("/3d");
     const items = page.locator(".plans3d__item");
     await expect(items).toHaveCount(ASSETS.length);
+    // The page opens on the showcase's main plan, the home band's (card SR4).
+    expect(ASSETS[0]!.name).toBe(HOME_3D_PLAN);
+    let onPaper = 0;
     for (let i = 0; i < ASSETS.length; i++) {
       const a = ASSETS[i]!;
       const item = items.nth(i);
       await expect(item.locator("h3")).toHaveText(`${a.name}.arch`);
-      await expect(item.locator(".plans3d__frame > img")).toHaveAttribute("src", `/examples/${a.name}.svg`);
+      // The plan's drawing alone (sync-docs' `drawingOf`, card SR6.3), the file the home band uses
+      // for its plan; a plan on `paper` is never pictured as its whole sheet.
+      const drawing = `/home/${a.name}.drawing.svg`;
+      await expect(item.locator(".plans3d__frame > img")).toHaveAttribute("src", drawing);
+      const drawn = await page.request.get(drawing);
+      expect(drawn.ok(), drawing).toBe(true);
+      const sheet = await (await page.request.get(`/examples/${a.name}.svg`)).text();
+      if (/^<svg\b[^>]*\swidth="[\d.]+mm"/.test(sheet)) {
+        const body = await drawn.text();
+        expect(body, `${drawing} is the drawing alone, not ${a.name}'s sheet`).not.toBe(sheet);
+        expect(body, `${drawing} carries no sheet size`).not.toMatch(/^<svg\b[^>]*\swidth="[\d.]+mm"/);
+        onPaper++;
+      }
       await expect(item.locator("picture source")).toHaveAttribute("srcset", a.poster.webp);
       await expect(item.locator("picture img")).toHaveAttribute("src", a.poster.png);
       await expect(item.locator("picture img")).toHaveAttribute("loading", "lazy");
@@ -66,6 +93,7 @@ test.describe("the /3d page", () => {
       ASSETS.some((a) => PUBLISHED.has(a.name)),
       "no plan with a static page to check",
     ).toBe(true);
+    expect(onPaper, "no plan on `paper` to check the drawing-alone picture against").toBeGreaterThan(0);
   });
 
   test("pressing play puts the replay in place of its poster", async ({ page }) => {

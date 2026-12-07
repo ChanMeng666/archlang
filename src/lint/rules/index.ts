@@ -40,7 +40,7 @@ import {
 } from "./furniture.js";
 import { boundaryNoWall, exteriorRingOpen, floorUnassigned, roomOutsideShell, wallEndShort } from "./enclosure.js";
 import { furnitureOnVoid } from "./floor-gaps.js";
-import { furnClearDeclared, seatFacingAway, seatFacingWall } from "./furniture-relations.js";
+import { furnClearDeclared, seatDrawnTwice, seatFacingAway, seatFacingWall } from "./furniture-relations.js";
 import { connectorAmbiguous, openingAtJunction, openingOverlap } from "./openings.js";
 import { perRoomRules } from "./per-room.js";
 import { corridorDrawnInside, entranceIntoPrivate, roomViaPrivate, wetRoomDoor } from "./privacy.js";
@@ -229,6 +229,9 @@ export const LINT_RULES: readonly LintRule[] = [
   // (product roadmap RM9.6, coverage class CV16). Appended LAST, so no existing diagnostic moves
   // within the array.
   corridorDrawnInside,
+  // A chair or stool on a seat another piece's symbol already draws (showcase card SR7.8). Appended
+  // LAST, so no existing diagnostic moves within the array.
+  seatDrawnTwice,
   // A hob without the worktop NKBA guideline 17 asks either side of it (product roadmap RM9.6,
   // coverage class CV11). Appended LAST, so no existing diagnostic moves within the array.
   hobNoLanding,

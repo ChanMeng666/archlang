@@ -57,6 +57,8 @@ export function memoised(
     opts.onError ?? null,
     opts.accessible ?? null,
     opts.view ?? null,
+    // Appended only when set, so every other key keeps its shape.
+    ...(opts.drawingOnly ? ["drawingOnly"] : []),
   ]);
   if (!opts.noCache) {
     const hit = cache.get(key);

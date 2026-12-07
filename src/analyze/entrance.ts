@@ -259,7 +259,8 @@ export function mainEntranceOf(graph: AccessGraph, inp: EntranceInputs): MainEnt
   const entry = cands.filter((c) => isEntryRoom(rooms.get(c.room)));
   if (entry.length === 1 && cands.every((c) => c === entry[0] || isServiceRoom(rooms.get(c.room))))
     return { door: entry[0]!.door.id, basis: "entry-room", candidates: ids(entry) };
-  // (b) The one hinged door on the street side.
+  // (b) The one hinged door on the street side. A `site` with no `street` (RM-D144) is
+  // `siteWithoutStreet`, never read here: it has no street side, as a plan with no site.
   if (inp.site) {
     const turns = northQuarterTurns(inp.north);
     const street = deriveSite(inp.site).street;

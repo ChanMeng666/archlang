@@ -1,0 +1,228 @@
+# Kit of Parts (import-free twin for the playground): the same plan with lib/ pasted inline.
+# The source of truth is kit-of-parts.arch + lib/; this file is generated from them.
+#
+# Kit of Parts: a three-bedroom flat assembled from a shared library.
+#
+# The rooms and walls are this plan's own; everything fitted or furnished comes from lib/ as a
+# `component`, imported by name and dropped in with `place`. A practice keeps one bathroom, one
+# ensuite, one L kitchen, one bedroom set, and every project that uses them gets the same,
+# checked, dimensioned parts. Change a part once in lib/, recompile, and every flat updates.
+#
+# The flat is a deck-access through unit on the third floor: entered from the access deck on the
+# north (not drawn), bedrooms 2 and 3 and the kitchen on that side, the main bedroom and the living
+# room on the south, the balcony off the living room to the east. The family bathroom and the
+# ensuite sit back to back in the middle on ONE wet wall: two parts written to the same rule,
+# placed once as drawn and once `mirror y`, so both plumbing runs land on the wall they share.
+# The L kitchen is placed `mirror x` to turn its corner to the right.
+plan "Kit of Parts" {
+  units mm
+  grid 50
+  paper A3 landscape
+  scale 1:50
+  dims auto all
+  north up
+  schedule rooms
+
+  # ---- inlined from lib/bathrooms.arch ----
+
+  # Shared catalogue sizes (a module's own `let`s are visible to its components).
+  let TUB_L = 1700
+  let TUB_D = 700
+  let WC_W = 400
+  let WC_D = 700
+  let SHOWER = 900
+
+  # Family bathroom: a bath on the wet wall, the WC beside it, a basin on the right-hand wall.
+  # Entered through the near wall at the left, so the door's swing stays clear of every piece.
+  component bathroom(w, d) {
+    furniture bathtub at (w - TUB_L, d - TUB_D) size TUB_L x TUB_D rotate 180
+    furniture wc at (300, d - WC_D) size WC_W x WC_D rotate 180
+    furniture basin at (w - 450, 150) size 450x600 rotate 90
+    furniture towel_rail at (0, 1000) size 100x500 rotate 270
+  }
+
+  # Ensuite: a walk-in shower in the wet-wall corner, the WC beside it, a basin on the side wall.
+  # Entered through the left-hand wall near the front, the way an ensuite opens off a bedroom.
+  component ensuite(w, d) {
+    furniture shower at (w - SHOWER, d - SHOWER) size SHOWER x SHOWER
+    furniture wc at (w - SHOWER - 250 - WC_W, d - WC_D) size WC_W x WC_D rotate 180
+    furniture basin at (w - 450, 100) size 450x600 rotate 90
+  }
+  # ---- inlined from lib/kitchens.arch ----
+
+  let DEPTH = 600
+
+  # L-shaped kitchen. The corner is at (0,0): one leg runs right along the back wall (`a` long,
+  # the corner included), the other runs down the left-hand wall (`b` long). For the corner on the
+  # right, place it `mirror x` at the room's top-right inner corner.
+  component l_kitchen(a, b) {
+    # back wall: corner unit, sink under the window, dishwasher beside it, worktop to the end
+    furniture counter at (0, 0) size DEPTH x DEPTH
+    furniture kitchen_sink at (DEPTH, 0) size 1000 x DEPTH
+    furniture dishwasher at (DEPTH + 1000, 0) size 600 x DEPTH
+    furniture counter at (DEPTH + 1600, 0) size (a - DEPTH - 1600) x DEPTH
+    furniture upper_cabinet at (DEPTH + 1600, 0) size (a - DEPTH - 1600) x 350
+    # side wall: worktop, hob with its hood, worktop, tall fridge at the end of the run
+    furniture counter at (0, DEPTH) size DEPTH x 500 rotate 270
+    furniture stove at (0, DEPTH + 500) size DEPTH x 600 rotate 270
+    furniture range_hood at (0, DEPTH + 500) size 500x600 rotate 270
+    furniture counter at (0, DEPTH + 1100) size DEPTH x (b - DEPTH - 1100 - 700) rotate 270
+    furniture fridge at (0, b - 700) size 650x700 rotate 270
+  }
+
+  # Galley kitchen: two parallel runs `len` long either side of an `aisle` (1200 is generous,
+  # 1000 the least to pass with a dishwasher open). The cooking run is on the top wall, the
+  # washing run on the bottom one, facing it across the aisle.
+  component galley(len, aisle) {
+    furniture fridge at (0, 0) size 700x650
+    furniture counter at (700, 0) size 600 x DEPTH
+    furniture stove at (1300, 0) size 600 x DEPTH
+    furniture range_hood at (1300, 0) size 600x500
+    furniture counter at (1900, 0) size (len - 1900) x DEPTH
+    furniture counter at (0, DEPTH + aisle) size 600 x DEPTH rotate 180
+    furniture kitchen_sink at (600, DEPTH + aisle) size 1000 x DEPTH rotate 180
+    furniture dishwasher at (1600, DEPTH + aisle) size 600 x DEPTH rotate 180
+    furniture washer at (2200, DEPTH + aisle) size 600 x DEPTH rotate 180
+    furniture counter at (2800, DEPTH + aisle) size (len - 2800) x DEPTH rotate 180
+  }
+  # ---- inlined from lib/furniture-sets.arch ----
+
+  let NIGHT = 450
+
+  # Double bedroom: the bed's head on the wall, a nightstand either side, so it is reached
+  # from both sides. `bw` is the bed's width (1400 double, 1600 queen, 1800 king).
+  component bedroom_set(bw) {
+    furniture nightstand at (0, 0) size 400 x NIGHT rotate 270
+    furniture double_bed at (0, NIGHT) size 2000 x bw rotate 270
+    furniture nightstand at (0, NIGHT + bw) size 400 x NIGHT rotate 270
+  }
+
+  # Child's bedroom: a single bed head-on to the wall, a nightstand by the pillow end.
+  component single_bed_set() {
+    furniture bed at (0, 0) size 2000x900 rotate 270
+    furniture nightstand at (0, 900) size 400 x NIGHT rotate 270
+  }
+
+  # Study corner: a desk on the wall, its chair pulled up to it.
+  component study_corner(w) {
+    furniture desk id=desk at (0, 0) size 600 x w rotate 270
+    furniture office_chair at (650, w / 2 - 250) size 500x500 facing desk
+  }
+
+  # Living set: the sofa's back on the wall, a rug, a coffee table in front, an armchair at the end.
+  component living_set() {
+    furniture rug at (500, 0) size 2200x2400
+    furniture sofa at (0, 100) size 900x2200 rotate 270
+    furniture coffee_table id=ct at (1300, 700) size 600x1000
+    furniture armchair at (2200, 800) size 800x800 facing ct
+    furniture side_table at (0, 2350) size 450x450
+  }
+
+  # Dining set: a table for `n` a side, a chair each, all facing the table.
+  component dining_set(n) {
+    let L = n * 600 + 200
+    furniture table id=t at (0, 550) size L x 900
+    for i in 0..n {
+      furniture chair at (175 + i * 600, 0) size 450x450 facing t
+      furniture chair at (175 + i * 600, 1550) size 450x450 facing t
+    }
+  }
+
+
+  # ---- the grid: every room and every placed part is read off these numbers ----
+  let E = 250                 # exterior wall
+  let P = 100                 # partition
+  let W = 12300               # overall length, wall centre to wall centre
+  let D = 8100                # overall depth
+  let X1 = 3600               # bedroom 2 | bedroom 3, main bedroom | wet core
+  let X2 = 6300               # bedroom 3 | hall, wet core | living
+  let X3 = 8100               # hall | kitchen
+  let Y1 = 3400               # north rooms | corridor
+  let Y2 = 4500               # corridor | south rooms
+  let Y3 = 6300               # the shared wet wall
+  # inner faces
+  let e = E / 2
+  let p = P / 2
+
+  # The flat is one storey of a deck-access block: a `level` block so the title block names it.
+  level 3 "Third floor" height 2900 {
+    # ---- rooms ----
+    room id=r_bed2    at (0,0)     size X1 x Y1             label "Bedroom 2"    uses bedroom floor timber
+    room id=r_bed3    at (X1,0)    size (X2 - X1) x Y1      label "Bedroom 3"    uses bedroom floor timber
+    room id=r_hall    polygon (X2,0) (X3,0) (X3,Y2) (0,Y2) (0,Y1) (X2,Y1)
+      label "Hall" at (7200,2000) uses hall entry floor timber
+    room id=r_kitchen at (X3,0)    size (W - X3) x Y2       label "Kitchen / Dining" uses kitchen dining floor tile
+    room id=r_main    at (0,Y2)    size X1 x (D - Y2)       label "Main bedroom" uses bedroom floor timber
+    room id=r_bath    at (X1,Y2)   size (X2 - X1) x (Y3 - Y2) label "Bathroom"   uses bath floor tile
+    room id=r_ens     at (X1,Y3)   size (X2 - X1) x (D - Y3) label "Ensuite"     uses bath floor tile
+    room id=r_living  at (X2,Y2)   size (W - X2) x (D - Y2) label "Living"       uses living floor timber
+
+    walls from rooms exterior E partition P {
+      open between r_kitchen and r_living
+    }
+
+    # ---- the parts ----
+    # The wet core: one wet wall at y = Y3, a bathroom on its north side and an ensuite on its
+    # south side reflected onto it. Each part is placed at its room's inner corner.
+    place bathroom(X2 - X1 - P, Y3 - Y2 - P) as bath_fit at (X1 + p, Y2 + p)
+    place ensuite(X2 - X1 - P, D - Y3 - p - e) as ens_fit at (X1 + p, D - e) mirror y
+
+    # The L kitchen, its corner in the kitchen's north-east corner.
+    place l_kitchen(3200, 3000) as kit at (W - e, e) mirror x
+    place dining_set(3) as dining at (8600, 1600)
+
+    # Bedrooms: the heads of the double beds on the west wall.
+    place bedroom_set(1400) as bed2_set at (e, 500)
+    place bedroom_set(1600) as main_set at (e, 5150)
+    place single_bed_set() as bed3_set at (X1 + p, 200)
+    place study_corner(1200) as bed3_desk at (X2 - p, 1300) mirror x
+
+    # Living: the sofa backs onto the wet core.
+    place living_set() as lounge at (X2 + p, 5100)
+
+    # ---- doors ----
+    door id=d_front on r_hall.top at 900 from start width 1000 swing inward
+    door id=d_bed2 between r_hall and r_bed2 at 3050 from r_bed2.left width 800 swing into r_bed2
+    door id=d_bed3 between r_hall and r_bed3 at 2100 from r_bed3.left width 800 swing into r_bed3
+    door id=d_main between r_hall and r_main at 3050 from r_main.left width 800 swing into r_main
+    door id=d_bath between r_hall and r_bath at 550 from r_bath.left width 800 swing into r_bath
+    door id=d_ens between r_main and r_ens at 1100 from r_ens.top width 800 swing into r_ens
+    opening id=o_living between r_hall and r_living at 900 from start width 1200
+    opening id=o_kitchen between r_hall and r_kitchen at 3900 from r_kitchen.top width 900
+    door id=d_balcony glazed_sliding on r_living.right at 1800 from start width 2000
+
+    # ---- windows ----
+    window casement on r_bed2.top width 1400
+    window casement on r_bed3.top width 1200
+    window casement on r_kitchen.top at 2975 from start width 1200
+    window fixed on r_kitchen.top at 1300 from start width 1000
+    window tilt_turn on r_main.bottom width 1600
+    window tilt on r_ens.bottom at 1300 from r_ens.left width 700 sill 1500
+    window casement on r_living.bottom at 3600 from start width 2000
+
+    # ---- one-off pieces, written inline ----
+    furniture wardrobe against r_bed2.right offset 1050 size 1800x600 in r_bed2
+    furniture wardrobe at (X1 + p, 2750) size 1200x600 rotate 180 in r_bed3
+    furniture wardrobe against r_main.right offset 1500 size 1200x600 in r_main
+    furniture shoe_cabinet against r_hall.right offset 1500 size 900x350 in r_hall
+    furniture coat_rack at (6400, 2200) size 500x500 in r_hall
+    furniture sideboard against r_living.bottom offset 1500 size 1600x450 in r_living
+    furniture bookshelf against r_living.bottom offset 5300 size 1000x350 in r_living
+    furniture floor_lamp at (9450, 5450) size 400x400 in r_living
+
+    # ---- the balcony ----
+    outdoor id=g_balcony balcony at (W + e, 4800) size 1500x3000 label "Balcony"
+    # A bistro set along the balustrade, clear of the dimension chains on the east front.
+    furniture id=t_bal outdoor_table at (13350, 6050) size 500x500
+    furniture outdoor_chair at (13350, 5450) size 500x500 facing t_bal
+    furniture outdoor_chair at (13350, 6650) size 500x500 facing t_bal
+  }
+
+  title {
+    project "Kit of Parts"
+    drawn_by "ArchLang"
+    date "2026-12-03"
+    number "SR-13"
+    revision "A"
+  }
+}

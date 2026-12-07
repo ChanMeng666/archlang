@@ -29,7 +29,7 @@ import { inkWidth, textWidth } from "./text-metrics.js";
  * In paper mode `refDim` is 100 mm of sheet × the scale denominator, so each fraction
  * reads directly as drafting millimetres (0.05 → a 5 mm gap, 0.046 → a 4.6 mm row).
  */
-const GAP_F = 0.05;
+export const GAP_F = 0.05;
 const SCALEBAR_HGT_F = 0.014;
 const SCALEBAR_FS_F = 0.02;
 const SCALEBAR_LABEL_F = 1.6;
@@ -49,6 +49,28 @@ const TITLE_FS_F = 0.019;
 export function titleBlockMetrics(refDim: number): { w: number; rowH: number; fs: number; pad: number } {
   const w = refDim * TITLE_W_F;
   return { w, rowH: refDim * TITLE_ROW_F, fs: refDim * TITLE_FS_F, pad: w * 0.05 };
+}
+
+/**
+ * Does a title-block VALUE fit its row, as `W_TITLE_OVERFLOW` judges it: the shared width
+ * estimate ({@link textWidth}) at the value's size, against the row between the two side pads.
+ * Both scale with the drawing, so it is read at a reference dimension of 1 and holds on every
+ * sheet. The rule asks this, and so does `finish` before it writes a title (`src/finish.ts`), so
+ * the two can never disagree about how long a value may be.
+ */
+export function titleValueFits(value: string): boolean {
+  const { w, fs, pad } = titleBlockMetrics(1);
+  return !(textWidth(value, fs) > w - 2 * pad);
+}
+
+/**
+ * Do a row's CAPTION and value fit the row together, as `W_TITLE_OVERFLOW` judges a row whose
+ * caption `sheet text` writes: both on the faces' advances ({@link inkWidth}), the caption at
+ * `0.8 * fs`, against the row between the two side pads.
+ */
+export function titleRowFits(caption: string, value: string): boolean {
+  const { w, fs, pad } = titleBlockMetrics(1);
+  return !(inkWidth(caption, fs * 0.8) + inkWidth(value, fs) > w - 2 * pad);
 }
 
 /** Standard scale-bar lengths (mm); the bar shows the largest that fits the target. */
@@ -219,21 +241,27 @@ export function dimReach(
     bottom = Math.max(bottom, y - bounds.maxY);
     left = Math.max(left, bounds.minX - x);
   };
-  for (const n of nodes) {
-    if (!layers.includes(n.layer)) continue;
-    const p = n.prim;
-    if (p.t === "line") {
-      ext(p.a.x, p.a.y);
-      ext(p.b.x, p.b.y);
-    } else if (p.t === "text") {
-      ext(p.at.x - p.size, p.at.y - p.size);
-      ext(p.at.x + p.size, p.at.y + p.size);
-    } else if (p.t === "circle") {
-      ext(p.center.x - p.r, p.center.y - p.r);
-      ext(p.center.x + p.r, p.center.y + p.r);
-    }
-  }
+  for (const n of nodes) if (layers.includes(n.layer)) reachPoints(n.prim, ext);
   return { top: Math.max(0, top), right: Math.max(0, right), bottom: Math.max(0, bottom), left: Math.max(0, left) };
+}
+
+/**
+ * The points {@link dimReach} measures one primitive by, passed to `ext`: a line's two
+ * endpoints, a text's anchor inflated by its font size, a circle's centre ± radius. Also
+ * what the sheet fit measures a hand-written `dim`'s ink with (`sheetExtents`,
+ * `src/ir/sheet.ts`), so the page margin and the fit read one geometry.
+ */
+export function reachPoints(p: SceneNode["prim"], ext: (x: number, y: number) => void): void {
+  if (p.t === "line") {
+    ext(p.a.x, p.a.y);
+    ext(p.b.x, p.b.y);
+  } else if (p.t === "text") {
+    ext(p.at.x - p.size, p.at.y - p.size);
+    ext(p.at.x + p.size, p.at.y + p.size);
+  } else if (p.t === "circle") {
+    ext(p.center.x - p.r, p.center.y - p.r);
+    ext(p.center.x + p.r, p.center.y + p.r);
+  }
 }
 
 /**

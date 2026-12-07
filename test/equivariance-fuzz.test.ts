@@ -284,6 +284,26 @@ describe("pinned fuzz counterexamples", () => {
    * (893.5,662.15) at the origin and at (1450,105.65) from 333.3 mm out); `wcBeside` moves the wc
    * beside the dot in a 2000 mm room, where its shape met the dot by rounding alone (the line ended at
    * (1000,105.65) at −400 and 778.3 mm and at (1000,662.15) at the origin).
+   *
+   * `e18`'s middle room is named "Hall" (card SR7.1c). The seed's plan left it unnamed, and "Living"
+   * was led there only while `dims auto walls` lettered an 80 and a 100 thickness figure in it; once
+   * `walls` stopped repeating thicknesses its chains already read, those figures went and "Living"
+   * stayed over the wc with no leader (overlap 1, led none), so the case no longer tested a leader at
+   * all (the placer's own behaviour: under `all`, main and this branch both leave it so). With the
+   * room named, the label is led into it again at the origin.
+   *
+   * Named, it no longer failed the first test below (lint identical after translation) without the
+   * dot's own-frame reads (`DOT_SLACK`, `src/label-fit.ts`): read at absolute positions with no
+   * slack, "Living" was still led at the origin and 20 m out, from different dots but with the same
+   * lint, so only the spelling × offset test caught that regression, in 22 cases (card SR7.1o). So
+   * `e18` also carries a hand `dim` whose line and number stand on the Hall's floor. The leader's dot
+   * is still looked for on Living's own floor and ends at the same place, (1450,421) from the
+   * instance's origin; the dim moves where the led label stands in the Hall, so its line starts at
+   * (5372.8,543) rather than (3200.8,507.8). The second test's pins hold with it unchanged (the same
+   * row at the origin, every offset alike), and both tests catch the regression: with the absolute reads,
+   * "Living" stays on the wc unled at the origin and is not reported 20 m out, so the first test's
+   * oracle reports `W_ANNOTATION_OVERLAP` under `t`, and the second fails its unturned check and 20
+   * of its spelling × offset cases.
    */
   const e18 = (at: number, g: { rotate?: number; mirror?: "x" | "y" } = {}): string => `plan "P" {
   units mm
@@ -293,13 +313,14 @@ describe("pinned fuzz counterexamples", () => {
     wall id=w_v1 partition thickness 80 { (2900,0) (2900,2000) }
     wall id=w_v2 partition thickness 80 { (7400,0) (7400,2000) }
     room id=r0 at (0,0) size 2900x2000 label "Living"
-    room id=r1 at (2900,0) size 4500x2000
+    room id=r1 at (2900,0) size 4500x2000 label "Hall"
     room id=r2 at (7400,0) size 2000x2000
     furniture id=f0 wc in r0 centered size 900x600
     furniture id=f1 wc at (0,0) size 900x1100 rotate 90
     room id=r_base at (12400,16000) size 3000x2500
     room id=r_rel right-of r_base align top gap 0 size 2000x2000
     dim (0,-800)->(9400,-800)
+    dim (5350,1300)->(5430,1300) offset 0
   }
   place body() as g at (${at},${at}) rotate ${g.rotate ?? 0}${g.mirror ? ` mirror ${g.mirror}` : ""}
 }`;
@@ -363,7 +384,9 @@ describe("pinned fuzz counterexamples", () => {
      *  warnings, then of leaders. Text stays upright, so a turn or a flip can clear the name without a
      *  leader, or leave it reported. */
     const atOrigin = {
-      e18: "01 01 00 00 10 01 00 00 01 00 01 10",
+      // SR7.1c (was "01 01 00 00 10 01 00 00 01 00 01 10", with r1 unnamed and lettered with the 80 and
+      // 100 figures `walls` no longer repeats; see `e18` above).
+      e18: "01 01 00 00 00 00 00 00 01 00 00 00",
       strip: "01 01 01 00 00 00 01 01 01 00 00 00",
       wcBeside: "01 01 01 00 00 00 01 01 01 00 00 00",
     };

@@ -19,11 +19,12 @@ import {
   type IntentCheckResult,
   type SceneSummary,
 } from "archlang";
+import { worldFor } from "./lib-world.js";
 
 /**
- * A starter brief for the default Laneway House example — valid, and mostly
- * satisfied, so the first thing a visitor sees is a working contract rather than a
- * wall of red. Cut from that plan's own `describe()`: 3 rooms, 48.75 m² of floor
+ * A fallback starter brief (when the plan on screen cannot be described), cut from the Laneway
+ * House example — valid, and mostly satisfied there, so it reads as a working contract rather
+ * than a wall of red. Cut from that plan's own `describe()`: 3 rooms, 48.75 m² of floor
  * (the band is roughly ±10 %), a bath and a windowed bedroom among them. Edit the
  * numbers, or load another example, to watch the verdict move.
  */
@@ -101,7 +102,10 @@ export function renderIntent(el: HTMLElement, source: string, intentText: string
     return;
   }
 
-  const result = validateIntent(source, intent, { noCache: true } as DescribeOptions & { noCache?: boolean });
+  // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
+  const result = validateIntent(source, intent, { noCache: true, ...worldFor(source) } as DescribeOptions & {
+    noCache?: boolean;
+  });
   const feedback = feedbackForResult(result);
   const verdict = result.ok ? "ok" : "miss";
   const label = result.ok ? "Plan satisfies the brief" : "Plan misses the brief";

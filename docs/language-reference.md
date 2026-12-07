@@ -54,15 +54,26 @@ plan "My Home" {
 | `paper A4\|A3\|A2\|A1\|A0 [landscape\|portrait]` | The sheet the drawing is issued on. Declaring it makes `scale` **operative** — every annotation size becomes a fixed number of millimetres on that sheet (see [Paper and scale](#paper-and-scale-the-sheet)). Orientation defaults to `landscape`. | none |
 | `scale 1:50 [hidden]` | Drawing scale. On its own, annotation only (a title-block row). **With `paper`, it is the operative scale** every size derives from; omit it and the sheet auto-fits one. `hidden` draws no scale bar: see [Hiding the sheet marks](#hiding-the-sheet-marks). | none |
 | `north up\|down\|left\|right\|<deg> [hidden]` | North direction — where compass north points on the page. Draws the north arrow, and orients the **compass facing** [`describe()` reports for every window](analysis.md#describe--the-semantic-summary) (and therefore what an intent `windows.facing` assertion means): with `north right`, a window on the page's right edge faces `N`. A `<deg>` bearing (clockwise from the top of the page) snaps to the nearest cardinal for that facing — an exact 45° tie rounds clockwise — while the arrow is drawn at the exact bearing. `hidden` draws no arrow and keeps the bearing: see [Hiding the sheet marks](#hiding-the-sheet-marks). | `up` |
-| `site { street north\|south\|east\|west [hemisphere north\|south] }` | Where the building sits relative to its **street**, so a brief can name a direction instead of a letter. Draws nothing and moves nothing: it gives five directions a name (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) that `describe()`, `lint` and an intent's `windows.facing` can all use. See [Site and orientation](#site-and-orientation). | none |
-| `dims auto [overall\|rooms\|walls\|all]` | Auto-draw dimension **chains** without hand-placing each `dim`, in the GB/T 50104 exterior convention — every chain outside the building, measured from the outer wall faces (see [Automatic dimension chains](#automatic-dimension-chains)): `overall` (one outer-face-to-outer-face span per dimensioned facade), `rooms` (the room/partition axis chain), `walls` (one deduped thickness call-out per distinct wall thickness), or `all` (the openings chain + the axis chain + the overall span, and the default when no scope is given). | off |
+| `site { [street north\|south\|east\|west] [hemisphere north\|south] [boundary …] [ground <mm>] }` | Where the building sits relative to its **street**, so a brief can name a direction instead of a letter. Draws nothing and moves nothing: it gives five directions a name (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) that `describe()`, `lint` and an intent's `windows.facing` can all use. Any one field makes a site. Without a `street` it names no direction (no `describe().site`, no intent name); a `hemisphere` alone still orients `W_ROOM_NOT_EQUATOR_FACING` and the taste aspect criterion. See [Site and orientation](#site-and-orientation). | none |
+| `dims auto [overall\|rooms\|walls\|all]` | Auto-draw dimension **chains** without hand-placing each `dim`, in the GB/T 50104 exterior convention — every chain outside the building, measured from the outer wall faces (see [Automatic dimension chains](#automatic-dimension-chains)): `overall` (one outer-face-to-outer-face span per dimensioned facade), `rooms` (the room/partition axis chain), `walls` (a walls chain on each facade, ticking both faces of every wall that meets it, plus a thickness call-out for each distinct wall thickness no walls chain states), or `all` (the openings chain + the axis chain + the overall span, and the default when no scope is given). | off |
 | `axes { x at … y at … }` | The plan's **positioning axes** (定位轴线) — declared structural datum lines, drawn dash-dot with a labelled bubble and used as the ticks of the middle dimension chain. See [Positioning axes](#positioning-axes-定位轴线). | none |
 | `schedule rooms` | Draw the **ROOM SCHEDULE** table in the sheet's bottom band — number, name and area per room, closed by a total. Rows are derived from the rooms, never authored. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `schedule openings` | Tag every door (`D01`…) and window (`W01`…) beside it and draw the **DOOR & WINDOW SCHEDULE** — tag, room(s), width, kind and a hinged door's hand. Derived; composes with `schedule rooms`. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
-| `legend` | Draw the **LEGEND** table beside the schedule — one row per hatch (wall, ground or room `floor`) and per fixture symbol the drawing actually uses, each with a real swatch. Fully derived; nothing to configure. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
+| `legend [all]` | Draw the **LEGEND** table beside the schedule — one row per hatch (wall, ground or room `floor`), wall `status` and window kind the drawing actually uses, each with a real swatch. Furniture symbols explain themselves and get no row; `legend all` lists them too. Fully derived. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `notes "…" ["…" …]` | The sheet's general **NOTES**, drawn as a numbered table in the same band. Repeated statements append. See [Sheet tables](#sheet-tables--room-schedule--legend). | none |
 | `sheet text { … }` | The sheet's fixed **words** and the **decimal mark** of its drawn numbers, as the plan writes them. See [Sheet text](#sheet-text). | none |
 | `height <mm>` | The building's default **floor-to-floor** storey height. The vertical datum: it draws nothing at all, because a floor plan is a horizontal cut. A `level` may override it and a `wall` may override that. See [Heights (the datum layer)](#heights-the-datum-layer). | `3000` |
+
+Each setting above that takes one value is written once. A second `units`, `grid`, `paper`,
+`scale`, `height`, `datum level`, `north`, `dims auto`, `title`, `theme <name>` or `theme from`
+still overrides the first one's value (the last one wins), and is
+[`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated), on the later line with the earlier one
+named; so is a field written twice in one `site { … }` or `title { … }` block. A clause of the
+earlier statement the later one does not write still applies, and the warning says so: a `height`'s
+`clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys; keep one statement and
+move such a clause onto it. Lists that append
+(`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and the keyed
+`theme { … }` and `style` blocks are not repeats.
 
 ### Paper and scale (the sheet)
 
@@ -94,7 +105,7 @@ scale denominator to land in plan millimetres:
 So a 3.5 mm room label is 3.5 mm of ink whether the building is 7 m or 100 m across;
 only how much building fits on the sheet changes.
 
-```arch
+```arch static
 plan "City Museum" {
   paper A1 landscape   # 841 x 594 mm
   scale 1:200          # operative: 3.5 mm labels land at 700 plan mm
@@ -113,16 +124,17 @@ Declare `paper` and **omit `scale`**, and the sheet picks the *finest* scale tha
 fits, from a fixed list — 1:50, 1:100, 1:200, 1:500. The chosen scale is stamped into the
 title block, the scale bar, and `describe()`:
 
-```arch
+```arch static
 plan "House" {
   paper A3        # no `scale` — auto-fit chooses one
 }
 ```
 
 The fit test is closed-form: the building's **outer-face** extent has to fit the sheet
-minus the page margins, minus a dimension band on each side when `dims auto` is on, minus
-the bottom chrome band (scale bar and title block), and minus the **margin-table row** that
-`schedule rooms` / `legend` occupy below that band. The tables are part of the sheet, so
+minus the page margins, each grown where something stands further out than it — the
+`dims auto` chains (on the sides that mode draws them), the `axes` bubbles — and the bottom
+one grown to hold the chrome band (scale bar and title block) and the **margin-table row**
+that `schedule rooms` / `legend` occupy below that band. The tables are part of the sheet, so
 asking for a schedule can legitimately be what makes a scale stop fitting — auto-fit then
 steps out to the next coarser one instead of quietly running the table off the paper.
 
@@ -130,9 +142,15 @@ steps out to the next coarser one instead of quietly running the table off the p
 
 An authored `scale` is **never silently overridden** — a drawing is issued at the scale
 printed in its own title block. If the building does not fit at that scale you get the
-advisory [`W_SCALE_OVERFLOW`](error-codes.md#w_scale_overflow) and the page grows past the
-sheet so nothing is clipped. Fix it by choosing a coarser scale, a larger sheet, or by
-dropping the `scale` line and letting auto-fit choose.
+advisory [`W_SCALE_OVERFLOW`](error-codes.md#w_scale_overflow). Nothing is clipped: where the
+drawing needs the room, the page grows past the paper, and it keeps its margins. It can grow
+by less than the overrun the warning's two quoted extents imply (the building's, and the
+drawing area's), or not at all, where the fit reserves room the page does not draw: a
+`dims auto` band along a facade no chain runs along, or, on a multi-storey plan, another
+storey's deeper margin tables (every storey reserves the deepest).
+It can also grow by more, since what is drawn beyond the building (ground, say) grows the
+page too. Fix it by choosing a coarser scale, a larger sheet, or by dropping the `scale` line
+and letting auto-fit choose.
 
 #### What paper mode changes in the output
 
@@ -154,7 +172,7 @@ existed, `scale` included.
 
 ```arch static
 site {
-  street south          # the frontage faces compass south — required
+  street south          # the frontage faces compass south
   hemisphere north      # optional; `north` unless you say otherwise
 }
 ```
@@ -195,13 +213,24 @@ habitable room whose windows all miss the equator-facing aspect.
 
 Rules, all of them refusals rather than defaults:
 
-- `street` is **required** — a site with no street derives nothing
-  ([`E_SITE_NO_STREET`](error-codes.md)). `hemisphere` is the optional half.
+- A site writes at least one of `street`, `hemisphere`, `boundary` and `ground`: an empty block
+  declares nothing ([`E_SITE_NO_STREET`](error-codes.md#e_site_no_street)).
+- The five names come only with a `street`. A site without one (only a `hemisphere`, a
+  `boundary` or a `ground`) has no `site` key in `describe --json`; its lot, if it writes a
+  `boundary`, is the top-level `lot` (`lot_area_m2`, `lot_bbox`, as below), its `ground` is
+  `heights.ground`, and an intent's `windows.facing` name is `E_INTENT_NO_SITE`, as with no
+  `site`. A `hemisphere` written without a `street` still orients the plan for
+  `W_ROOM_NOT_EQUATOR_FACING` (and the taste score's aspect criterion), though `describe()` names
+  no direction for it; with neither a `street` nor a `hemisphere` no orientation rule runs.
 - **One block per plan** ([`E_SITE_DUP`](error-codes.md)). Repeated `axes` blocks merge
-  because two axis lists append; two `street` values contradict.
+  because two axis lists append; two `street` values contradict. A field written twice inside
+  one block is the later one, and [`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated).
 - **Plan level only**, and like `north`, an **imported** module's `site` is ignored — one
   drawing is issued at one orientation, so an imported wing cannot re-orient the building.
-- `archlang fmt` prints it immediately after `north`, with both fields.
+- `archlang fmt` prints it immediately after `north`: `street` and `hemisphere` (defaulted or not)
+  when the block writes a `street`, otherwise only the fields written.
+- `ground <mm>` is a fourth field: one constant outdoor ground level, reported in
+  `describe --json`'s `heights` and drawn nowhere ([§ The datum storey and the ground level](#the-datum-storey-and-the-ground-level)).
 
 #### The lot line — `boundary` (v1.31)
 
@@ -217,7 +246,11 @@ site {
 An implicitly-closed ring naming the piece of ground the building sits on. It is drawn as
 a dash-dot **property line** on the `C-PROP` CAD layer — the drafting convention for a
 legal datum, the same line type the [positioning axes](#positioning-axes-定位轴线) use —
-and it **joins the page bounds**, so the sheet contains the lot.
+and it **joins the page bounds**, so the sheet contains the lot. On a multi-storey plan it is
+drawn on the pages of the storeys that draw ground (a `fence`, or an `outdoor` surface other
+than a `balcony`, which is part of its storey rather than the site), or on the lowest storey's
+page when none does. Any other storey's page is laid out on its own
+building, with no lot line round it. `describe` still reports the lot on every storey.
 
 Everything else about `site` is unchanged, and that is a pinned law: a `site` block with
 only `street`/`hemisphere` still renders byte-for-byte like a plan with no `site` at all.
@@ -369,6 +402,17 @@ sits immediately after the digits, does not fire when a letter follows (`6inch` 
 `6` then the identifier `inch`), and either component of a `WxH` literal may carry
 it (`12ftx10ft`). Input only: every output (SVG, `describe()`, `lint()`, the
 formatter) stays in millimetres.
+
+Because each literal rounds on its own, a length written once and the same length
+written as a sum can differ by a millimetre or more (up to half a millimetre per
+literal): `24ft` is `7315`, but `12ft` + `12ft` is `3658 + 3658 = 7316`. A shell
+drawn to `24ft` around two stacked rooms `a` and `b` of `12ft` each then leaves
+`b`'s far edge 1 mm off the wall, and a door on that edge fails with
+`E_OPENING_NO_SHARED_WALL` ([#1273](https://github.com/ChanMeng666/archlang/issues/1273)).
+Write a length once and reuse it (`let D = 24ft`, or the room's datum `b.bottom`)
+rather than adding literals again. A literal whose total is a whole number of
+inches divisible by 5 converts exactly (`5in` is `127`; so are `5ft`, `2.5ft` and
+`12ft6in`), so it never drifts.
 
 The feet-and-inch marks, glued fractions and inches before feet are refused with
 `E_IMPERIAL_FORM`, whose message names the accepted forms: `12'6"` (`"` opens a
@@ -687,6 +731,12 @@ still imports. Only a `.arch` file of at most
 [`E_IMPORT_PARSE`](error-codes.md#e_import_parse), which gives the module's own error code and
 `<path>:<line>:<col>` but none of its text; `archlang lint` on the module shows the error in full.
 The playground, the MCP servers and `compile()` with a virtual World read no files at all.
+The playground carries one fixed library, the modules of `examples/showcase/lib/` as
+`lib/<file>.arch`, so a plan opened there,
+from its gallery, the editor or a shared link, that imports `"lib/bathrooms.arch"` reads that copy,
+whatever file of that name sat beside it when the link was made. Any other path is
+[`E_IMPORT_NOT_FOUND`](error-codes.md#e_import_not_found). `archlang link` compiles a link against
+the same library, and names an imported module that differs from the playground's copy.
 
 #### A module keeps its own `let`s
 
@@ -926,7 +976,7 @@ drawing its own faces inside the poché.
 **Materials** select the hatch pattern: `poche` (default), `concrete`, `brick`,
 `insulation`, `tile`, `none`. An unknown material warns and uses the default.
 Hatches are **data-driven**: the SVG emits a tiled `<pattern>` and the DXF a real
-`HATCH` entity. Optionally tune the hatch with `scale <n>` (tile-size multiplier,
+`HATCH` entity with its pattern's definition lines, repeating where the SVG's tile does. Optionally tune the hatch with `scale <n>` (tile-size multiplier,
 default 1; its drawn tile must stay inside the [modelling range](#modelling-range)) and
 `angle <deg>` (extra rotation, default 0):
 
@@ -938,7 +988,7 @@ wall exterior thickness 250 material brick scale 1.5 angle 30 { … }
 **Status** (for a remodel): `status existing|demolish|new`, after `height` and before the
 points or the pairwise form, says what becomes of the wall; `walls from rooms … partition <mm>
 status <s>` gives every wall the statement derives the same status. Absent, a wall is
-`existing`, and a `new` wall is a wall like any other. No fact reads a `demolish` wall: it
+`existing`, and a `new` wall is a wall like any other in every fact (it is drawn solid, below). No fact reads a `demolish` wall: it
 encloses nothing, hosts nothing (a door, window or opening in it is
 `E_OPENING_ON_DEMOLISHED_WALL`), backs no furniture (a piece `against wall <id>` naming it, or
 `against <room>.<edge>` where it is the only wall on the edge, is
@@ -950,14 +1000,21 @@ storey that writes one; Plan JSON carries `status` on a wall and on `walls_from_
 
 **Drawing a remodel.** A `demolish` wall is drawn as a dashed outline with no poché, beneath
 the walls that stay, so its dashes stop at the face of a standing wall it ran into; the
-standing walls are drawn as the plan after the demolition has them. A `new` wall is drawn as
-any wall. An `open between` of a `walls from rooms … status demolish` statement goes with its
+standing walls are drawn as the plan after the demolition has them. A `new` wall is filled solid
+in the wall pen, whatever its material, so it reads at a glance against the existing walls' lighter
+hatched poché, in every theme and in `mono` print. Where a new and an existing wall of the same
+thickness meet, the junction goes by their geometry: at a square T the wall that runs through draws
+whole and the other stops at its face, and two walls meeting end to end in line each draw their own
+length. A T at another angle, or an L, is shared as any two walls' junction is.
+An `open between` of a `walls from rooms … status demolish` statement goes with its
 wall: the dashed outline keeps the gap it cut (the wall as it stands before the works), and no
 opening is drawn there. The sheet measures the plan after the demolition: the `schedule rooms` NET AREA and
 TOTAL count no demolished wall, and `--overlay circulation` walks across where one stood. The
-`legend` adds a `demolished` row (a dashed swatch) when a wall is demolished, and nothing for
-`new`, which looks like any wall. In the DXF a `demolish` wall is on `A-WALL-DEMO` and a `new`
-one on `A-WALL-NEWW`; an `existing` wall, or one with no status, stays on `A-WALL-EXTR` or
+`legend` adds a `demolished` row (a dashed swatch) when a wall is demolished, and a `new` row (a
+solid swatch) when a wall is new, each in the walls' pen; a new wall's material gets no row of its
+own, since it is not drawn. In the DXF a `demolish` wall is on `A-WALL-DEMO` and a `new`
+one on `A-WALL-NEWW`, hatched with its own material (`brick` is `ANSI32`), or `SOLID` when it writes
+no material or `material none`; an `existing` wall, or one with no status, stays on `A-WALL-EXTR` or
 `A-WALL-INTR`. `examples/remodel.arch` is a whole flat drawn this way.
 
 ```arch static
@@ -1332,8 +1389,8 @@ room [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>" [at (x,y)]] [uses <
 room [id=<id>] circle at (cx,cy) radius <mm> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
 ```
 
-A rectangle — or [any simple polygon](#polygonal-rooms-v1-23), or a
-[circle](#circular-rooms-v1-24). The compiler prints the `label` and the **computed area**
+A rectangle — or [any simple polygon](#polygonal-rooms-v123), or a
+[circle](#circular-rooms-v124). The compiler prints the `label` and the **computed area**
 (m²). Rooms describe space; walls are drawn separately.
 
 **`floor` draws a finish.** `floor tile`, `floor paving`, `floor deck`, `floor concrete`, `floor timber`,
@@ -1382,7 +1439,7 @@ JSON carries it as `rooms[].floor`. A word that is not one of the seven draws no
 `W_UNKNOWN_MATERIAL`, a compile warning that `describe --json` and `validate` report and `lint()` does not.
 
 **Where the name goes.** By default at the room's own centre — the rectangle's, the
-circle's, or [a polygon's area centroid](#polygonal-rooms-v1-23) — and a name that would
+circle's, or [a polygon's area centroid](#polygonal-rooms-v123) — and a name that would
 land on furniture, a door swing or a dimension number is nudged clear of it. Pin it
 yourself with `label "…" at (x,y)` and **that point always wins**, on every room form,
 nudge included; it is a plan coordinate, so it means the same thing under a relational
@@ -1620,7 +1677,7 @@ does not have.
 room [id=<id>] polygon (x,y) … arc (x,y) radius <mm> [cw|ccw] [major] … [label "<text>"] …
 ```
 
-A ring's edge may be a circular arc: the [wall's `arc` clause](#curved-walls-arc-edges-v1-24),
+A ring's edge may be a circular arc: the [wall's `arc` clause](#curved-walls--arc-edges-v124),
 written on the vertex the curved edge **arrives at**, with the same `cw`/`ccw`/`major` words.
 So a room can follow a bay, an apse or a bowed facade exactly instead of stopping at its chord.
 A ring is implicitly closed and repeats no vertex, so to curve the **closing** edge, end the
@@ -1754,7 +1811,7 @@ raises [`E_FURN_AGAINST`](error-codes.md): a curve has no single back direction,
 the piece with `at (x,y)` and an explicit `rotate`. An arc edge inside a `room polygon`
 ring is not supported and says so at parse time — no release is promised for it; it is
 tracked in the backlog (`docs/backlog.md` in the
-repository). Use a [circular room](#circular-rooms-v1-24), or a curved wall with a
+repository). Use a [circular room](#circular-rooms-v124), or a curved wall with a
 straight-edged room behind it.
 
 ### Circular rooms (v1.24)
@@ -1991,7 +2048,7 @@ design.
 The overhead projection is a rectangle the width of the opening and half that deep, capped at
 1200 mm so a wide double door does not throw a two-metre dashed band across the cars. It is
 **dashed**, which is the drawing's standing convention for anything above the cut plane —
-the same statement an `upper_cabinet`, a [`roof`](#roof) eaves line and a [`void`](#void)
+the same statement an `upper_cabinet`, a [`roof`](#roof--the-eaves-projection-line-v129) eaves line and a [`void`](#void--a-hole-in-the-floor-v129)
 make.
 
 A `glazed_sliding` door is a terrace or patio door. It takes the `slide` and `open` clauses of
@@ -2263,6 +2320,14 @@ Each clause shows in `describe()` only when written (`relation`, `facing`, `clea
 lint still reports a chair at a table or desk in the same room drawn with its back to it
 ([`W_SEAT_FACING_AWAY`](error-codes.md)).
 
+Five symbols draw their own seats inside their footprint, which is the whole zone, seats included:
+`dining_table` and `meeting_table` (chairs along the sides and one at each end), `workstation`
+(desk chairs along its two long sides), `reception_desk` (the staff chair inside its L) and
+`bar_counter` (stools along its front). Do not add a `chair`, `office_chair`, `outdoor_chair` or
+`stool` there: one that stands on a drawn seat, or within `seatTableReachMm` behind it, is drawn
+twice ([`W_SEAT_DRAWN_TWICE`](error-codes.md)). To place the seats yourself, write the plain piece
+(`table`, `desk`, `counter`) instead.
+
 **Room-relative placement (v1.13).** `in <room> centered` centres the fixture in
 that room's box; `in <room> anchor <a> [inset <mm>]` snaps it to a corner or edge.
 The anchor `<a>` is one of `top-left`, `top`, `top-right`, `left`, `center`,
@@ -2389,9 +2454,55 @@ stepping outward from the wall.
 span, and `dims auto all` all three (plus the `walls` thickness call-outs). The
 bottom and left facades are always dimensioned; the top and right are added when
 `all` finds openings of their own to chain there. A chain with fewer than two
-distinct ticks is skipped, and nothing is ever drawn inside the building.
+distinct ticks is skipped, and no chain is ever drawn inside the building.
 Dimensioning is presentation only: it never changes `describe()` or the resolved
 plan.
+
+A chain's extent is the rooms' (the walls' when the plan has no rooms), and its
+band starts at the building's outer wall face. `outdoor` ground, a `site`
+boundary and fences change neither what a chain says nor where it sits, so on a
+site plan the chains run across the garden right beside the house, not out at the
+lot line. A freestanding `wall` is still a wall, though, and the facade outline
+reads every wall: where a garden wall stands beyond a facade, that facade's
+witness lines start at the garden wall's face, and with `dims auto walls` its walls
+chain ticks only the walls that meet the garden wall, so one that nothing meets
+leaves that facade with no walls chain.
+
+Because the chains sit right beside the house, a chain number can land on a
+section mark whose ends stop near the building, or on a ground surface's name or
+area figure where the label placer found no clear ground for it. `lint()` reports such a
+number as [`W_ANNOTATION_OVERLAP`](error-codes.md#w_annotation_overlap); lengthen
+the section line so its ends stand beyond the chains. It reports a chain's line the
+same way: where the dimension line, or the tick at either end of it, runs through a
+piece of furniture, a fixture, a stair, a lift or an escalator, a section mark, or a ground
+surface's name or area figure. A witness line is not reported: it starts on the
+facade point it measures.
+
+`dims auto walls` draws one **walls chain** on each of the four facades, in the
+innermost slot: the two outer corners and both faces of every straight wall that
+meets that facade from inside, read off the facade's own outline (so on an L-shaped
+building a partition meeting the recessed leg is on that side's chain), which
+gives each wall's thickness and the clear run between two walls
+(`300 · 3200 · 100 · 4700 · 300`).
+
+A **thickness call-out** (`walls` and `all`) is a short dimension across the
+longest straight wall run along x or y of each distinct thickness, its number
+written past the wall's face. A sloped run or an arc never carries one, so a
+thickness the plan draws only on sloped or curved walls gets no call-out. For an exterior wall whose facade carries no chain, the number stands
+outside the building, read across the wall from outside; where that facade carries
+a chain, the band outside is the chain's, and the number goes on the side with
+floor. Under `walls`, a thickness that a walls chain already reads, because one of
+its spans runs face to face across a wall of that thickness, gets no call-out: it
+would only repeat the chain's number on a room floor. The rule is per thickness:
+a thickness that no drawn walls chain reads keeps its call-out, on the longest
+straight run along x or y of that thickness, wherever that wall stands. `all` draws no walls
+chain, so every thickness keeps its call-out there.
+
+A boundary that `open between` opens over its whole clear span is a wall only in
+the data: the drawing shows none there, so it gets no tick on a walls chain and
+never carries a thickness call-out. The `rooms` and `all` chains measure the rooms,
+so they still tick the line between the two, unless axes are declared in that direction (the chain then ticks the axes). One opened by a `width` keeps wall on
+the run, and is dimensioned like any other.
 
 A facade is read from its **outline**, not from one wall line. On a stepped facade,
 openings on every leg that is outermost at the opening's position join the same
@@ -2629,8 +2740,10 @@ either.
 projection and no schedule row — a plan view of an overhang carries no pitch, no ridge and no
 fall, so none of those could be honest about it, and a `roof` in `describe()` would invite a
 reader to compute a roof area from a horizontal projection. The one thing it *does* join is
-the drawing **bounds**: the page (and, on a `paper` plan, the auto-fit scale) has to contain
-the eaves. In a multi-storey plan it draws on the storey it is declared in.
+the drawing **bounds**: the page has to contain the eaves. On a `paper` plan the auto-fit
+scale is still chosen on the building's outer wall faces, and eaves that then do not fit the
+sheet raise [`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow). In a multi-storey plan
+it draws on the storey it is declared in.
 
 `roof` is a plan-level (or `level`-level) statement. Inside a `component` it is
 [`E_ROOF_PLACEMENT`](error-codes.md#e_roof_placement): a roof belongs to a building, not to a
@@ -2693,7 +2806,7 @@ slanted edge, a crossing ring or fewer than four corners is
 `keep stacked` refuses a polygon void, as it refuses a polygon room.
 
 **A railing** is `rail`, and only where it is written: a void with no `rail` has none. A
-rectangle names its sides, as an [`outdoor balcony`](#outdoor--ground-outside-the-building-v1-31)
+rectangle names its sides, as an [`outdoor balcony`](#outdoor--ground-outside-the-building-v131)
 does. A polygon numbers its edges: edge `n` runs from point `n` to point `n+1`, counted from 0
 like a wall's `segment <n>` (the last edge closes the ring). Numbers, not side words, because an
 L has two edges facing the same way. Leave out the edge a stair arrives across and the edges
@@ -2782,7 +2895,7 @@ Both halves matter, and both are invisible from the syntax:
   (and a `fence` in `fences`). A terrace is not floor area, and quietly adding the garden to a dwelling's floor figure
   would be wrong in the one number every consumer trusts. Its own area is reported
   separately (below), and a reader who wants plot coverage adds the two having decided
-  that is what it means. It is also what makes a [`door garage`](#door-kinds-v1-25) come
+  that is what it means. It is also what makes a [`door garage`](#door-kinds-v125) come
   out right: that kind derives which side its panel parks on by probing which face has
   *floor*, and the face outside a garage door is usually an `outdoor driveway` — which is
   ground, so the answer is still the garage.
@@ -3159,7 +3272,7 @@ plan "Clinic" {
   dims auto all
   schedule rooms      # the ROOM SCHEDULE table
   schedule openings   # door/window tags + the DOOR & WINDOW SCHEDULE
-  legend              # the LEGEND table, derived from the plan
+  legend              # the LEGEND table, derived from the plan (`legend all`: + fixtures)
   notes "Do not scale from this drawing."   # the NOTES table
   # … walls, rooms, fixtures …
 }
@@ -3232,21 +3345,30 @@ column is a fixed width: a note wraps onto further unnumbered lines at its space
 always breaks), so long text makes the table taller, never wider, and the sheet fit counts
 every wrapped line. Past 200 wrapped lines the plan is refused with `E_DRAWING_LIMIT`.
 
-**`legend`** draws a legend derived closed-form from the drawing:
+**`legend`** draws a legend derived closed-form from the drawing. It lists the conventions
+a reader cannot read off the plan unaided:
 
-- one row per distinct **wall hatch** in use, its swatch filled with the very pattern
-  the walls are filled with (`brick`, `poche`, …), in the Scene's stable order;
-- one row per **fixture category** actually placed that has a plan symbol (`wc`,
-  `basin`, `shower`, …), its swatch drawn with the real glyph, in catalog order;
+- one row per distinct **hatch** in use (wall, ground or room `floor`), its swatch filled with
+  the very pattern the drawing is filled with (`brick`, `poche`, …), in the Scene's stable order;
 - a `demolished` row after the materials, its swatch a dashed outline, only when the storey
-  draws a `status demolish` wall (see [Wall](#wall), its status);
-- one row per **window kind** in use and one for a `glazed_sliding` door, after the fixtures,
-  each swatch the real symbol. The other door kinds have no row.
+  draws a `status demolish` wall, then a `new` row, its swatch solid in the wall pen, only when
+  it draws a `status new` wall (see [Wall](#wall), its status);
+- one row per **window kind** in use and one for a `glazed_sliding` door, each swatch the real
+  symbol. The other door kinds have no row.
 
-Nothing is listed that is not drawn, and a category that renders as a plain labelled
-rectangle gets no row (there is no symbol to explain). There is nothing to configure beyond
-its words ([`sheet text`](#sheet-text)) — which is the point:
-the legend cannot drift from the drawing.
+Furniture and fixtures get no row: a bed or a basin reads on a plan without a key, and listing
+each one filled half the sheet of a furnished plan. **`legend all`** lists them too: one row per
+**fixture category** actually placed that has a plan symbol (`wc`, `basin`, `shower`, …), its
+swatch drawn with the real glyph, in catalog order, after the wall rows and before the window
+kinds. A category that renders as a plain labelled rectangle gets no row even then (there is no
+symbol to explain). As with `net` after `schedule rooms`, an `all` that starts the next line is
+read as part of the setting (`legend` then `all` on its own line is `legend all`), unless a `(`
+or a `=` follows it: `all()` is a component call and `all = …` a reassignment.
+
+Nothing is listed that is not drawn. A `legend` with nothing to list (a plan with no wall,
+ground or floor pattern, status or window kind) draws no table; a `legend all` with nothing to
+list draws its caption alone. There is nothing to configure beyond its words
+([`sheet text`](#sheet-text)) — which is the point: the legend cannot drift from the drawing.
 
 The tables sit side by side in one row — room schedule, door & window schedule, legend,
 notes — and the sheet fit reserves the tallest. All of them, and the tags, are ordinary
@@ -3347,7 +3469,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 | `subtotal` `total` `no_zone` | `SUBTOTAL` `TOTAL` `(no zone)` | Its closing rows, and the heading over rooms in no `zone` |
 | `opening_schedule` `tag` `rooms` `width` `type` `hand` | `DOOR & WINDOW SCHEDULE` `TAG` `ROOM(S)` `WIDTH` `TYPE` `HAND` | The door and window schedule's caption and headings |
 | `left` `right` `exterior` `window` | `left` `right` `exterior` `window` | Its cells: a hand, the outside, a window with no kind |
-| `legend` `demolished` `floor` `notes` | `LEGEND` `demolished` `floor` `NOTES` | The legend's and the notes' captions, the row of a demolished wall, and the word after a `tile` or `concrete` floor's row |
+| `legend` `demolished` `new` `floor` `notes` | `LEGEND` `demolished` `new` `floor` `NOTES` | The legend's and the notes' captions, the rows of a demolished and a new wall, and the word after a `tile` or `concrete` floor's row |
 | `net` `up` `down` `north` | `net` `UP` `DN` `N` | In the drawing: the net stamp's word, a stair's or escalator's word, the north arrow's letter |
 
 The door and window tags (`D01`, `W01`), the axis bubbles and `m²` are handles and units, and have
@@ -3709,12 +3831,51 @@ two lint rules read this one:
 
 ### Elevation, and why it accumulates
 
-`describe --json` reports a storey's `elevation`: its floor above the building's **lowest**
-floor. It is the sum of the heights of the storeys below, **not** `level × storey_height`.
+`describe --json` reports a storey's `elevation`: its floor above the datum storey's floor,
+which is the building's **lowest** floor unless a `datum level <n>` names another (next
+section). It is the sum of the heights of the storeys in between, **not** `level × storey_height`.
 The two agree on a building whose storeys share one height, and disagree on exactly the plans
 that bothered to write `level … height`: a 3600 mm ground floor puts the first floor at 3600
-however tall the floors above it are. A single-storey plan, and the ground storey of any plan,
-is `0`.
+however tall the floors above it are. A single-storey plan, and the lowest storey of a plan
+with no `datum`, is `0`.
+
+### The datum storey and the ground level
+
+By default the lowest storey's finished floor is ±0, so a basement `level -1` puts the ground
+floor at the basement's height. `datum level <n>`, a plan setting written beside the `level`
+blocks, names the storey that is ±0 instead; the storeys below it report a negative `elevation`.
+A constant outdoor ground level goes in the `site` block as `ground <mm>`: a signed number in
+millimetres relative to that floor, up positive, so `ground -450` is 450 mm below ±0.
+
+```arch
+plan "Datum" {
+  units mm
+  datum level 0
+  site { street south ground -450 }
+  level -1 "Basement" height 2510 { room id=k at (0,0) size 6000x4000 label "Store" uses storage }
+  level 0 "Ground" height 2660 { room id=g at (0,0) size 6000x4000 label "Living" uses living }
+  level 1 "Upper" height 2660 { room id=u at (0,0) size 6000x4000 label "Bed" uses bedroom }
+}
+```
+
+`describe --json` reports `elevation` `-2510`, `0` and `2660` on the three storeys, and
+`ground` `-450` on each. Each form opens the `heights` block on its own, and only the forms you
+write appear: a plan with neither describes exactly as it did. Neither draws anything or moves
+`--view`, and only `describe()` reads them. The 3D preview, `archlang3d`'s per-storey
+`elevation_mm` included, stays measured from the lowest floor. `lint()` never reads `datum` or
+`ground`. `site { ground -450 }` needs no `street`; a `street` or a `hemisphere` brings that
+block's own lint rule ([`W_ROOM_NOT_EQUATOR_FACING`](error-codes.md#w_room_not_equator_facing)),
+and a `street` its derived facts.
+
+- `datum level <n>` must name a declared storey
+  ([`E_DATUM_LEVEL`](error-codes.md#e_datum_level)); a single-storey plan has no `level` blocks,
+  and its one storey is already the datum. The last `datum` written wins, as for `height`, and
+  a second one is [`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated).
+  It is plan-level only: inside a `level` it is a parse error.
+- `ground` is within ±100 m of the datum ([`E_GROUND_RANGE`](error-codes.md#e_ground_range)).
+  A `site` with only a `ground` has no orientation and no `site` key in `describe --json`.
+- `archlang fmt` prints `datum level <n>` after the plan's `height`, and `ground` last in the
+  `site` block. Plan JSON has no field for either: `compile -f json` lists them under `dropped`.
 
 ### The gate: heights are reported only when you write one
 
@@ -4159,7 +4320,7 @@ adds what the plan lacks, as a second **explicit, opt-in** source-to-source tran
    blocks, each storey's statements inside its own block. The pieces per use, the placement
    forms and the limits are in [Furniture & Fixtures](furniture.md).
 2. **`sheet`** adds the sheet statements ([ADR 0024](adr/0024-finish-as-explicit-transform.md)).
-   It runs second because the legend lists the furniture.
+   It runs second, so the sheet is fitted to the furnished plan.
 
 The sheet stage fills only what is missing and deletes nothing:
 
@@ -4170,8 +4331,8 @@ The sheet stage fills only what is missing and deletes nothing:
 | `scale` | the plan has only a `paper` | the finest standard scale at which the drawing fits that paper |
 | `dims auto` | the plan has no `dims auto` and no `dim` line | `all`, or `overall` when the short facade is under 60 mm on paper |
 | `schedule rooms` | the plan has no `schedule` and has rooms | `schedule rooms` |
-| `legend` | the plan has no `legend` and has a material or a fixture to list | `legend` |
-| `title` | the plan has no `title` and has a name | `title { project "<the plan's name>" }`, with no date and no author |
+| `legend` | the plan has no `legend` and has a material, a wall status or a window kind to list | `legend` |
+| `title` | the plan has no `title` and has a name | `title { project "<the plan's name>" }`, with no date and no author; a name wider than the title block's row (`W_TITLE_OVERFLOW`) is cut at a word, with `…` after it |
 
 An authored `dim`, `axes`, `north` or title block is never rewritten. The fit is the compiler's
 own rule (the one behind `describe().sheet.fits`), measured on the largest storey of a
@@ -4355,6 +4516,13 @@ the drawing shows there. Each layer holds its walls' share of the joined outline
 shows. No line is moved or added, but a face line is cut in two where it passes from one
 layer's wall to the other's.
 
+Each layer carries a lineweight (group code `370`), the width on paper of the pen its lines are
+drawn with in the SVG and PDF: walls 0.50 mm, doors 0.25 mm, an axonometric view's walls
+(`V-3D-WALL`) 0.30 mm, the finest layers (planting, site surfaces, balconies, railings) 0.13 mm,
+and the rest 0.18 mm. Every entity takes its lineweight and colour from its layer (`ByLayer`), so
+a plot by lineweight needs no colour-to-pen table, and the file turns `LWDISPLAY` on so the
+weights also show on screen. The values are the pens at a theme `lineWeight` of 1.
+
 **DXF blocks and dimensions.** Each door, window and catalogued fixture is a `BLOCK` with one
 `INSERT`, on its AIA layer, and the entities inside keep theirs. Elements that draw the same shape
 share one definition, named by what they are: `DOOR-HINGED-900`, `WINDOW-FIXED-1500`,
@@ -4366,8 +4534,14 @@ is a rotated `DIMENSION` that measures along its own line, with an anonymous `*D
 drawing drew. Its `R`, `φ` or `text` is an override, and so is a figure that is not a whole number of
 millimetres; any other figure is the reader's own measure. A cased `opening` and an uncatalogued
 `furniture` word stay plain entities. Exploding the file gives the same entities as a flat export, and
-the check is [ezdxf](https://ezdxf.mozman.at/), an independent reader, run in CI. The file has no
-handles or OBJECTS section, which a stricter reader may ask for: test it in the CAD program you use.
+the check is [ezdxf](https://ezdxf.mozman.at/), an independent reader, run in CI. The file is a
+complete AutoCAD 2000 one: every object has a handle and an owner, and the file holds the tables, the
+two reserved blocks and the OBJECTS section the format requires. A hatch that is not solid names its
+standard pattern (`ANSI31`, `AR-B816`, …) and carries that pattern's definition lines, so a reader
+that does not know the name draws it too. Its scale makes the pattern repeat where the SVG's does
+(from the same hatch module), and it carries its own lineweight, the pen the SVG draws the pattern
+with. The pattern is the standard one of its name, so it can differ from the SVG's drawing: the
+`concrete` speckle is `ANSI37`'s cross-hatch, and a ground scatter is the CAD pattern's own marks.
 
 The **TXT** backend draws the plan as an ASCII/Unicode grid — no image, no binary, no
 dependency. It exists so a text-only agent (or a terminal) can *see* the layout at a
@@ -4485,6 +4659,12 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   empty result falls back to `arch`; it never fails a compile. Also via
   `archlang compile --accessible --acc-id-prefix plan-7`. **Together with `annotate` it also
   makes each element a control** — see [Keyboard and screen-reader operability](#keyboard-and-screen-reader-operability-annotate--accessible).
+- `drawingOnly` — draw the plan without its sheet furniture: no `paper` sheet, title block,
+  room or opening schedule, legend or notes. What is left is the drawing (walls, rooms,
+  openings, fixtures, labels, dimensions, opening tags, the scale bar and the north arrow) on
+  the page a plan without `paper` gets; a plan on `paper` keeps its sheet's text and pen sizes.
+  For a picture of the plan shown beside something else, such as the 3D preview's plan image.
+  **Default output is byte-identical** without it; `describe()` and `lint()` never take it.
 - `onError` — set to `"svg"` to render a **broken** plan as a deterministic, self-describing
   error-card SVG (severity, code, `line:col`, message, catalogued fix) instead of returning
   an empty `svg`. Errors, diagnostics, and exit codes are unchanged; **without this opt-in a
@@ -4492,8 +4672,8 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   `archlang preview`, and `archlang md`. The card renderer is exported as `renderErrorSvg`
   (see [ADR 0009](adr/0009-ai-first-context-and-distribution.md)).
 
-`annotate`, `overlays`, `accessible`, and `onError: "svg"` are the only options that change
-SVG output, and all are opt-in — the default `compile(source)` is byte-stable and
+`annotate`, `overlays`, `accessible`, `drawingOnly` and `onError: "svg"` are the only options
+that change SVG output, and all are opt-in — the default `compile(source)` is byte-stable and
 snapshot-tested.
 
 ### Source anchors (annotate mode)

@@ -16,11 +16,18 @@ export const SITE_ENTRIES = defineEntries({
     'plan "H" {\n  units mm\n  site { street south }   # fixed: one site\n}',
   ),
   E_SITE_NO_STREET: e(
-    "A `site` block declares no `street`.",
-    "`street` is the only required field of `site`: every derived name (`back`, and the three `_side` names) is a function of it, so a site without one derives nothing at all. Refusing beats defaulting — there is no direction a building's frontage faces by default.",
-    "Add `street north`, `south`, `east` or `west` inside the block. `hemisphere` is the optional field (it defaults to `north`).",
-    'plan "H" {\n  units mm\n  site { hemisphere south }   # error: no street\n}',
-    'plan "H" {\n  units mm\n  site { street north\n    hemisphere south }   # fixed: the street named\n}',
+    "A `site` block declares nothing.",
+    "A `site` writes at least one of `street`, `hemisphere`, `boundary` and `ground` (RM-D144): an empty block says nothing, and refusing beats defaulting — there is no direction a building's frontage faces by default. Any one field is enough. Without a `street`, `describe --json` has no `site` (no direction name; a `boundary`'s lot facts are `lot`); a `hemisphere` still orients the plan for `W_ROOM_NOT_EQUATOR_FACING`, and with neither a `street` nor a `hemisphere` no orientation rule runs.",
+    "Write the field the site is for inside the block: `street north`, `south`, `east` or `west` (the direction names), a `hemisphere`, a `boundary` or a `ground`; or delete the empty block.",
+    'plan "H" {\n  units mm\n  site { }   # error: the block declares nothing\n}',
+    'plan "H" {\n  units mm\n  site { street south }   # fixed: the street named\n}',
+  ),
+  E_GROUND_RANGE: e(
+    "A site's `ground` level is more than 100 m from the datum.",
+    "`site { … ground <mm> }` is one constant outdoor ground level, in millimetres relative to the datum storey's finished floor (up is positive). A value beyond ±100 m is no ground a floor plan's building stands on, and is almost always a level written in the wrong unit. Like any error, it stops the compile until the clause is fixed.",
+    "Write the ground level in millimetres relative to the datum storey's floor (`ground -450` is 450 mm below ±0).",
+    "site { street south ground -450000 }   # error: 450 m below the datum",
+    "site { street south ground -450 }   # fixed: 450 mm below the datum",
   ),
   E_OUTDOOR_SIZE: e(
     "An outdoor surface must have a positive size.",

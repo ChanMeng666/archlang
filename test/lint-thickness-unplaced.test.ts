@@ -35,7 +35,9 @@ const OVERLAP = "W_ANNOTATION_OVERLAP";
 const of = (src: string, code: string): Diagnostic[] => lint(src).filter((d) => d.code === code);
 const WITNESS = readFileSync("test/fixtures/dense-office.arch", "utf8");
 
-/** Two 3 x 1.2 m stores either side of a 150 mm partition, each label pinned where `a` and `b` say. */
+/** Two 3 x 1.2 m stores either side of a 150 mm partition, each label pinned where `a` and `b` say. The
+ *  north window gives the north facade an openings chain, so the 200 figure is lettered on the floor
+ *  side of the north wall, as every case below needs (card SR7.38: a facade with no chain has it outside). */
 const stores = (a: string, b: string, names: readonly [string, string] = ["Store A", "Store B"]) => `plan "Two stores" {
   units mm
   grid 50
@@ -46,13 +48,16 @@ const stores = (a: string, b: string, names: readonly [string, string] = ["Store
   wall id=mid partition thickness 150 { (3000,0) (3000,1200) }
   room id=r_a at (0,0) size 3000x1200 label "${names[0]}" at ${a} uses storage
   room id=r_b at (3000,0) size 3000x1200 label "${names[1]}" at ${b} uses storage
+  window at (5500,0) width 400 wall shell
 }`;
 /** Store B's label pinned against the partition, on the side its figure was written; Store A's on the 200 figure's old station. */
 const CROWDED = stores("(1000,600)", "(3850,600)");
 /** The same pins with one-letter names, which neither figure meets where it stands with no labels. */
 const CLEAR = stores("(1000,600)", "(5000,600)", ["A", "B"]);
 
-/** A 1.2 m square WC whose name is pinned at its centre: no wall of 200 has room for the figure. */
+/** A 1.2 m square WC whose name is pinned at its centre: no wall of 200 has room for the figure. The
+ *  windows put a chain on the north and east facades (the south and west always carry one), so no band
+ *  outside the shell is free for it either (card SR7.38). */
 const WC = `plan "WC" {
   units mm
   paper A4 landscape
@@ -60,19 +65,23 @@ const WC = `plan "WC" {
   dims auto all
   wall id=shell exterior thickness 200 { (0,0) (1200,0) (1200,1200) (0,1200) close }
   room id=r at (0,0) size 1200x1200 label "WC" at (600,600)
+  window at (600,0) width 400 wall shell
+  window at (1200,600) width 400 wall shell
 }`;
 
 /**
  * The red team's plans (round 1 on PR #959): before the re-station counted everything drawn, the
  * moved 200 figure landed on the D02 opening tag (`TAG`), the 150 and 200 figures on each other
- * (`PAIR`), and the figure inside door d0's swing (`SWING`).
+ * (`PAIR`), and the figure inside door d0's swing (`SWING`). `TAG` was drawn with `dims auto walls`;
+ * since its walls chains state the 200 thickness, that mode letters no 200 figure there, so the plan
+ * is drawn with `dims auto all`, which still letters it and still moves it off the label.
  */
 const TAG = `plan "F" {
   units mm
   grid 50
   paper A3 landscape
   scale 1:100
-  dims auto walls
+  dims auto all
   schedule openings
   axes {
     x at 0, 2900, 6800
@@ -148,6 +157,7 @@ const REMODEL_KEPT = `plan "Remodel false unplaced" {
   wall id=old partition thickness 100 status demolish { (3000,0) (3000,4000) }
   wall id=stub partition thickness 100 { (6000,0) (6000,1200) }
   room id=r at (0,0) size 9000x4000 label "Long open hall name" at (6000,600)
+  window at (8500,0) width 600 wall shell
 }`;
 
 /** The drawn thickness figure for `value`, or undefined when none is drawn. */
@@ -340,7 +350,8 @@ suite("the drawing and the lint read one layout", () => {
 
 suite("past the label passes' count", () => {
   it("a figure left over a label is drawn there and reported; none is left out silently", () => {
-    // Four storeys of 600 distinct wall thicknesses, each lettered over a pinned label: each storey's
+    // Four storeys of 600 distinct wall thicknesses: the 30 shell's, which the walls chains state, so
+    // it gets no figure (see below), and 599 partition thicknesses, each lettered over a pinned label: each storey's
     // re-station runs out of its quarter of the label-fit count part-way (a count, so at the same
     // figure on every machine), and the figures after that keep the stations they were drawn at,
     // where `W_ANNOTATION_OVERLAP` (within its own count here) reports each.
@@ -351,7 +362,11 @@ suite("past the label passes' count", () => {
       lines.push(`  level ${lv} {`);
       lines.push(`    wall id=shell exterior thickness 30 { (0,0) (${n * 1200},0) (${n * 1200},1200) (0,1200) close }`);
       for (let i = 1; i < n; i++)
-        lines.push(`    wall id=p${i} partition thickness ${40 + i} { (${i * 1200},0) (${i * 1200},1200) }`);
+        // Each partition stops 16 mm short of the 30 mm shell, so it meets no facade and the
+        // `dims auto walls` chains (card SR7.1) carry the four corners alone: a chain ticked at
+        // every partition face would print 2,400 numbers a storey and spend `W_ANNOTATION_OVERLAP`'s
+        // own count before the figures are read.
+        lines.push(`    wall id=p${i} partition thickness ${40 + i} { (${i * 1200},16) (${i * 1200},1184) }`);
       for (let i = 0; i < n; i++)
         lines.push(
           `    room id=r${i} at (${i * 1200},0) size 1200x1200 label "Room number ${i}" at (${i * 1200 + 600},600)`,
@@ -379,7 +394,9 @@ suite("past the label passes' count", () => {
     expect(kept).toBeGreaterThan(0);
     expect(unplaced).toBeGreaterThan(0);
     // Every figure is drawn or reported as not drawn, and every one drawn over a label is reported.
-    expect(drawn + unplaced).toBe(n * levels);
+    // The 30 shell's figure is not laid out: the walls chains state it at every corner, so a storey
+    // letters its 599 partition thicknesses alone.
+    expect(drawn + unplaced).toBe((n - 1) * levels);
     expect(kept).toBe(overLabel);
   }, 120_000);
 });

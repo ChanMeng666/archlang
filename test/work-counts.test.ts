@@ -42,6 +42,7 @@ const COUNTS: readonly (keyof WorkCounts)[] = [
   "hobLandingTests",
   "joinerySplitTests",
   "labelRelocations",
+  "labelChainReads",
 ];
 
 /** Holds `actual` within `recorded ± slack`; a drop inside the slack is only reported. */
@@ -157,5 +158,28 @@ suite("the joinery's split scan stays below all pairs, and linear where nothing 
     expect(work.joinerySplitTests, "the scan measured nothing").toBeGreaterThan(0);
     expect(work.joinerySplitTests).toBeLessThanOrEqual(100 * n * n);
     expect(100 * n * n).toBeLessThan((4 * n * n * (4 * n * n - 1)) / 2);
+  });
+});
+
+suite("the label placer's line reads stay local (card SR7.74i)", () => {
+  // N rooms in a row on a fixed sheet, a labelled balcony hung under each, `dims auto all`: the
+  // chains below the facade run across every balcony, so each balcony's label is read against them
+  // at every place it tries, and against its own outline and railings. The spans are kept in a grid,
+  // so a read visits only the spans near the text: measured 6,028 reads at N = 64 (about 94 N; 82 N
+  // at N = 4, 128 N at N = 8). Read without the grid, every span for every text at every place, the
+  // same plan counts 124,640 (11,552 at N = 16), so the bound 150 N = 9,600 turns red on a placer
+  // that slips back to the full scan. Counts, never time.
+  it("N balconies under the chains: labelChainReads <= 150 N", () => {
+    const n = 64;
+    const lines = ['plan "Balconies" {', "  units mm", "  paper A0 landscape", "  scale 1:100", "  dims auto all"];
+    for (let k = 0; k < n; k++) lines.push(`  room id=r${k} at (${k * 3000},0) size 3000x4000 label "Room ${k}"`);
+    lines.push("  walls from rooms exterior 200 partition 100");
+    for (let k = 0; k < n; k++)
+      lines.push(`  outdoor balcony at (${k * 3000 + 300},4100) size 2400x1200 label "Balcony ${k}"`);
+    lines.push("}");
+    const work = compileWork(lines.join("\n"));
+    expect(work.labelChainReads, "the placer read no line").toBeGreaterThan(0);
+    expect(work.labelRelocations, "no balcony's label was searched").toBeGreaterThan(n);
+    expect(work.labelChainReads).toBeLessThanOrEqual(150 * n);
   });
 });

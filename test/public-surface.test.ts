@@ -1,4 +1,4 @@
-/** the public type surface is closed; resolvePlan from the package root keeps linked content. */
+/** the public type surface is closed; resolvePlan from the package root keeps linked content; DIM_TICK is the drawn tick. */
 
 import { walkFiles as walk } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
@@ -360,4 +360,28 @@ describe("resolvePlan from the package root keeps linked content", () => {
       expect(summary.rooms.length + summary.furniture.length).toBeGreaterThan(0);
     });
   }
+});
+
+describe("DIM_TICK from the package root (ADR 0031, amendment 2026-12-04)", () => {
+  it("is the tick the drawing draws: two strokes of 2 × refDim × DIM_TICK, centred on the dimension line's ends", () => {
+    const source = `plan "tick" {
+  wall id=a partition thickness 100 { (0,0) (4000,0) }
+  dim (0,0)->(4000,0) offset 800
+}`;
+    const { scene, errors } = core.compile(source, { noCache: true });
+    expect(errors).toEqual([]);
+    if (!scene) throw new Error("the plan must draw");
+    const tick = scene.sizes.refDim * core.DIM_TICK;
+    expect(tick).toBeGreaterThan(0);
+    const lines = scene.nodes.flatMap((n) => (n.layer === "dims" && n.prim.t === "line" ? [n.prim] : []));
+    const ticks = lines.filter((l) => Math.abs(Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y) - 2 * tick) < 1e-6);
+    expect(ticks).toHaveLength(2);
+    // The dimension line is the one line joining the two ticks' middles.
+    const [m1, m2] = ticks.map((l) => ({ x: (l.a.x + l.b.x) / 2, y: (l.a.y + l.b.y) / 2 }));
+    if (!m1 || !m2) throw new Error("two ticks");
+    const joins = lines.filter(
+      (l) => Math.hypot(l.a.x - m1.x, l.a.y - m1.y) < 1e-6 && Math.hypot(l.b.x - m2.x, l.b.y - m2.y) < 1e-6,
+    );
+    expect(joins).toHaveLength(1);
+  });
 });

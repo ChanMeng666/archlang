@@ -8,19 +8,21 @@
 import { compile, describe } from "archlang";
 import { EXAMPLES, EXAMPLE_LINKS } from "./examples-data.js";
 
-// The plan this band reads its own facts from — the canonical examples/garden-loft.arch,
-// synced into examples-data.js by sync-docs.mjs, so the drawing and the schedule beside
-// it can never drift from the file the CLI and the docs gallery ship. It exists to be
-// exactly this: the smallest plan still worth DESCRIBING (three rooms, so the derived
-// table fits in a band beside the drawing) with a real fit-out behind every room.
-const PLAN = "garden-loft";
+// The plan this band reads its own facts from — examples/showcase/city-apartment.arch (the
+// showcase set, card SR4), synced into examples-data.js by sync-docs.mjs, so the drawing and
+// the schedule beside it can never drift from the file the docs gallery ships. A one-bedroom
+// flat: few enough rooms that the derived table fits in a band beside the drawing, with a real
+// fit-out behind every room.
+const PLAN = "city-apartment";
 const SRC: string = EXAMPLES[PLAN];
 // The same plan, as a playground permalink minted at build time by sync-docs.mjs —
 // so a reader who has just seen what describe() says about this drawing can open the
 // source that produced BOTH. One name (PLAN) drives the drawing, the facts and the link.
 const PLAN_LINK: string = EXAMPLE_LINKS[PLAN];
 
-const svg = compile(SRC, { noCache: true }).svg;
+// The drawing alone (`drawingOnly`, card SR4c): the room schedule beside it is the
+// band's table, so the sheet's own title block and tables are left off the inlined drawing.
+const svg = compile(SRC, { noCache: true, drawingOnly: true }).svg;
 // NB no `noCache` here: `describe()` takes `DescribeOptions` (plugins/world/tolerance)
 // and has no result cache to bypass — it re-derives from `parse()`, whose memo is keyed
 // on the source text, so the same source always yields the same facts. The option was an

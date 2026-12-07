@@ -32,7 +32,7 @@
  * (e2e/preview3d.spec.ts, "startup chunks", walks this chunk's imports).
  */
 import type { CompileOptions, Diagnostic, DescribeOptions, LintOptions, PlanNode, Scene, SceneSummary } from "archlang";
-import { compile, describe, THEMES } from "./compiler.js";
+import { compile, describe, makeVirtualWorld, THEMES } from "./compiler.js";
 
 // `lint` is no compile's, embed's or view-mode render's (only edit mode's requests ask for it), so
 // it is neither in the compiler chunk (card EB.2, src/compile-path.ts) nor on the first use's path
@@ -109,6 +109,27 @@ export interface CompileRequest {
    * `lintProfile`, so the job loads lint's code only for the editor (card 3.19b).
    */
   lintUrl?: string;
+  /**
+   * The library modules an `import` in `source` may read (`lib/<file>.arch` → source; libs.ts says
+   * the rule): the client attaches them before sending, for a source that may import
+   * (`createCompileClient`'s `filesFor`). Absent for any other source, which then compiles with no
+   * World, exactly as before card SR8.2.
+   */
+  files?: Readonly<Record<string, string>>;
+  /**
+   * A new plan is being opened (a re-fit): when it is on `paper`, also measure its drawing's box
+   * (`drawingFrames`), after the render's reply, in a reply of its own (card SR4c).
+   */
+  frame?: boolean;
+}
+
+/**
+ * Where a plan on `paper` frames its drawing first, per storey (`level` null for a plan with no
+ * `level` blocks): the viewBox of `compile(…, { drawingOnly: true })`, in the sheet's own units.
+ */
+export interface DrawingFrame {
+  level: number | null;
+  viewBox: string;
 }
 
 /** A storey's drawing, as the page reads it (the core's `CompilePage` without its Scene). */
@@ -142,19 +163,48 @@ export interface CompileResult {
    * an editor (`lintProfile` not null).
    */
   gutter?: Diagnostic[];
+  /** The plan is drawn on `paper` (its Scene has a sheet): a re-fit frames its drawing (card SR4c). */
+  onPaper?: true;
+}
+
+/**
+ * The `World` a request compiles with (card SR8.2): the compiler's in-memory World over its `files`,
+ * or none (`{}`) when it carries none. Built here, not in lib-world.ts, which the worker must not
+ * import (it reaches libs.ts's dynamic import, which Vite wraps in its preload helper).
+ */
+export function worldOptionsFor(req: Pick<CompileRequest, "files">): Pick<CompileOptions, "world"> {
+  const { files } = req;
+  if (!files) return {};
+  // One World per library: the core's compile and resolve memos key on the World's identity, so
+  // every request of a page (and the compile, describe and lint of one request) shares it. In the
+  // worker each request's `files` is a fresh structured clone of the same map, hence the content
+  // check; on the page it is the very object.
+  if (!lastWorld || (files !== lastWorld.files && !sameFiles(files, lastWorld.files)))
+    lastWorld = { files, world: makeVirtualWorld({ ...files }) };
+  return { world: lastWorld.world };
+}
+
+/** The World {@link worldOptionsFor} last built, and the library it was built over. */
+let lastWorld: { files: Readonly<Record<string, string>>; world: NonNullable<CompileOptions["world"]> } | undefined;
+
+/** Whether two libraries hold the same paths with the same sources. */
+function sameFiles(a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && a[k] === b[k]);
 }
 
 /** The options the page's render compiles with: annotated (click-to-source), never cached. */
-export function compileOptionsFor(req: Pick<CompileRequest, "theme" | "accessible">): CompileOptions {
+export function compileOptionsFor(req: Pick<CompileRequest, "theme" | "accessible" | "files">): CompileOptions {
   // Theme: empty value = the source's own `theme` directive (pass nothing); a named key overrides
   // it (compile's `theme` option wins over an in-source directive).
   // annotate: stamp data-span on primitives so a click in the preview can jump to source
   // (interact.ts). Exports strip it (main.ts `cleanSvg`) so downloads stay clean.
   // accessible: emit SVG <title>/<desc>/role from `accTitle`/`accDescr` (or, absent those,
   // describe()'s caption). Opt-in — the default output stays byte-identical (ADR 0007).
+  // world: the bundled library modules, for a source that may import (`files`); none otherwise.
   return req.theme
-    ? { noCache: true, annotate: true, accessible: req.accessible, theme: THEMES[req.theme] }
-    : { noCache: true, annotate: true, accessible: req.accessible };
+    ? { noCache: true, annotate: true, accessible: req.accessible, theme: THEMES[req.theme], ...worldOptionsFor(req) }
+    : { noCache: true, annotate: true, accessible: req.accessible, ...worldOptionsFor(req) };
 }
 
 const drawnPages = (pages: { level: number; name?: string; svg: string }[] | undefined): DrawnPage[] | undefined =>
@@ -169,19 +219,23 @@ const drawnPages = (pages: { level: number; name?: string; svg: string }[] | und
 export function runCompileJob(req: CompileRequest): CompileResult {
   if (!jobReady(req)) throw new Error("runCompileJob: lint has not loaded; await loadLint() first");
   const opts = compileOptionsFor(req);
-  const { svg, errors, diagnostics, pages, ast } = compile(req.source, opts);
+  const { svg, errors, diagnostics, pages, ast, scene } = compile(req.source, opts);
   const ok = errors.length === 0;
-  const whole = describe(req.source, { noCache: true } as DescribeOptions & { noCache?: boolean });
+  const world = worldOptionsFor(req);
+  const whole = describe(req.source, { noCache: true, ...world } as DescribeOptions & { noCache?: boolean });
   // Lint runs over the WHOLE plan, always (edit-mode.ts narrows the rows to the storey on screen).
   // After the compile above, so its `annotation-overlap` reads the Scene the compile drew
   // (`src/scene-memo.ts`) when the render has no theme and no a11y; otherwise it draws its own.
   const lintDiags =
     ok && req.lintProfile !== null
-      ? loadedLint!(req.source, { profile: req.lintProfile, noCache: true } as LintOptions & { noCache?: boolean })
+      ? loadedLint!(req.source, { profile: req.lintProfile, noCache: true, ...world } as LintOptions & {
+          noCache?: boolean;
+        })
       : null;
   const result: CompileResult = { svg, errors, diagnostics: diagnostics ?? [], whole, lint: lintDiags };
   const drawn = drawnPages(pages);
   if (drawn) result.pages = drawn;
+  if (scene?.sheet) result.onPaper = true;
   // The export SVG is always overlay-free; the Paths layer is a second compile for the drawing on
   // screen only, so downloads and copies never carry it.
   if (ok && req.paths) {
@@ -193,7 +247,7 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   // one), so without a theme the render's own list is the gutter's, compiled once
   // (playground/test/compile-worker.test.ts proves it over the examples).
   if (req.lintProfile !== null)
-    result.gutter = req.theme ? compile(req.source, { noCache: true }).diagnostics : result.diagnostics;
+    result.gutter = req.theme ? compile(req.source, { noCache: true, ...world }).diagnostics : result.diagnostics;
   if (ok && ast)
     result.knobPlan = {
       grid: ast.grid,
@@ -207,7 +261,7 @@ export function runCompileJob(req: CompileRequest): CompileResult {
  * On the page, on demand: a Scene is the one compile output no render sends across.
  */
 export function sceneFor(
-  req: Pick<CompileRequest, "source" | "theme" | "accessible">,
+  req: Pick<CompileRequest, "source" | "theme" | "accessible" | "files">,
   level: number | null,
 ): Scene | null {
   const { scene, pages } = compile(req.source, compileOptionsFor(req));
@@ -215,11 +269,36 @@ export function sceneFor(
   return (page ? page.scene : scene) ?? null;
 }
 
+/**
+ * The drawing's box on each storey of a plan on `paper` (card SR4c, the coordinator's ruling on
+ * M2): the viewBox `compile(…, { drawingOnly: true })` gives it (owner ruling SR-D6's drawing,
+ * dimensions and north arrow included), in the same units as the sheet. One more compile, made
+ * only when a plan is opened (`CompileRequest.frame`) and after its drawing has been sent. Null
+ * when that compile has errors (a budget among them): the page then keeps the whole sheet's fit.
+ */
+export function drawingFrames(
+  req: Pick<CompileRequest, "source" | "theme" | "accessible" | "files">,
+): DrawingFrame[] | null {
+  const { annotate: _annotate, ...opts } = compileOptionsFor(req);
+  const { svg, errors, pages } = compile(req.source, { ...opts, drawingOnly: true });
+  if (errors.length > 0 || !svg) return null;
+  const viewBoxOf = (s: string) => /^<svg\b[^>]*\sviewBox="([^"]+)"/.exec(s)?.[1];
+  const frames: DrawingFrame[] = [];
+  for (const p of pages ?? [{ level: null, svg }]) {
+    const viewBox = viewBoxOf(p.svg);
+    if (viewBox) frames.push({ level: p.level, viewBox });
+  }
+  return frames.length > 0 ? frames : null;
+}
+
 /** This module's own URL: the worker is started from it. */
 export const WORKER_URL = import.meta.url;
 
 /** What the worker answers: the result, or why there is none (the page then compiles it). */
-type Reply = { seq: number; ok: true; result: CompileResult } | { seq: number; ok: false; error: string };
+type Reply =
+  | { seq: number; ok: true; result: CompileResult }
+  | { seq: number; ok: false; error: string }
+  | { seq: number; frames: DrawingFrame[] };
 
 // ---- inside the worker ----
 interface WorkerScope {
@@ -246,6 +325,17 @@ if (typeof scope.WorkerGlobalScope === "function" && globalThis instanceof scope
         self.postMessage({ seq, ok: true, result });
       } catch (err) {
         fail(err); // a result that would not clone: the page compiles this one itself
+        return;
+      }
+      // A plan on `paper` being opened: its drawing's box, after its drawing (card SR4c). A failure
+      // here sends nothing, and the page keeps the whole sheet's fit.
+      if (req.frame && result.onPaper && result.errors.length === 0) {
+        try {
+          const frames = drawingFrames(req);
+          if (frames) self.postMessage({ seq, frames });
+        } catch {
+          /* no frame: the whole sheet stays fitted */
+        }
       }
     };
     // The editor's first request loads `lint` first (card 3.19b). A load that fails is a worker
@@ -282,12 +372,32 @@ interface Pending {
 export const WORKER_TIMEOUT_MS = 8_000;
 
 /**
+ * The library modules a request's source may import (card SR8.2, libs.ts `libFilesFor`): undefined,
+ * synchronously, for a source that cannot import; else a promise of the map.
+ */
+export type FilesFor = (source: string) => Promise<Readonly<Record<string, string>>> | undefined;
+
+/**
  * The page's side of the worker. `onFallback` is told, once, when requests start running on the
  * page instead (the worker could not be made, failed, or did not answer within `timeoutMs`).
+ * `filesFor` gives the library modules a request's source may import (card SR8.2): the client
+ * waits for them and attaches them to the request (`CompileRequest.files`, on the caller's own
+ * object, so a later `sceneFor` of it compiles with them too) before it runs it; a source it
+ * answers undefined for runs at once, as with no `filesFor`. A load that fails runs the request
+ * without them (each import is then the core's `E_IMPORT_NOT_FOUND`).
  */
 export function createCompileClient(
   onFallback: (why: unknown) => void = () => {},
-  { timeoutMs = WORKER_TIMEOUT_MS }: { timeoutMs?: number } = {},
+  {
+    timeoutMs = WORKER_TIMEOUT_MS,
+    filesFor,
+    onFrames,
+  }: {
+    timeoutMs?: number;
+    filesFor?: FilesFor;
+    /** A plan on `paper` opened with `CompileRequest.frame`: its drawing's box, by request (card SR4c). */
+    onFrames?: (seq: number, frames: DrawingFrame[]) => void;
+  } = {},
 ): CompileClient {
   let worker: Worker | undefined;
   let broken = typeof Worker === "undefined";
@@ -320,6 +430,18 @@ export function createCompileClient(
       return;
     }
     p.resolve(result);
+    // As the worker does: the drawing's box after the drawing, in a task of its own (card SR4c).
+    const { req } = p;
+    if (onFrames && req.frame && result.onPaper && result.errors.length === 0)
+      setTimeout(() => {
+        let frames: DrawingFrame[] | null = null;
+        try {
+          frames = drawingFrames(req);
+        } catch {
+          /* no frame: the whole sheet stays fitted */
+        }
+        if (frames) onFrames(req.seq, frames);
+      }, 0);
   };
 
   function fallBack(why: unknown) {
@@ -361,6 +483,11 @@ export function createCompileClient(
     }
     worker.addEventListener("message", (e: MessageEvent<Reply>) => {
       const reply = e.data;
+      // A drawing's box, sent after its render's reply (card SR4c): the page decides what to do with it.
+      if ("frames" in reply) {
+        onFrames?.(reply.seq, reply.frames);
+        return;
+      }
       const done = inFlight;
       if (!done || done.req.seq !== reply.seq) return;
       clearTimeout(timer);
@@ -385,20 +512,30 @@ export function createCompileClient(
     return true;
   }
 
+  const dispatch = (req: CompileRequest): Promise<CompileResult | null> =>
+    new Promise((resolve, reject) => {
+      const p: Pending = { req, resolve, reject };
+      if (!ensureWorker()) {
+        onPage(p);
+        return;
+      }
+      if (inFlight) {
+        queued?.resolve(null); // replaced by a newer request before it was sent
+        queued = p;
+      } else send(p);
+    });
+
   return {
     run(req) {
       latest = Math.max(latest, req.seq);
-      return new Promise((resolve, reject) => {
-        const p: Pending = { req, resolve, reject };
-        if (!ensureWorker()) {
-          onPage(p);
-          return;
-        }
-        if (inFlight) {
-          queued?.resolve(null); // replaced by a newer request before it was sent
-          queued = p;
-        } else send(p);
-      });
+      const files = req.files === undefined ? filesFor?.(req.source) : undefined;
+      if (!files) return dispatch(req);
+      const attached = (loaded: Readonly<Record<string, string>> | undefined) => {
+        if (req.seq < latest) return null; // a newer request was made while the modules loaded
+        if (loaded) req.files = loaded;
+        return dispatch(req);
+      };
+      return files.then(attached, () => attached(undefined));
     },
     where: () => (broken ? "page" : "worker"),
   };

@@ -11,8 +11,10 @@
  *
  * Four conditions, each carrying its reason:
  *
- *  - **Fires only when the plan declares `site`.** No `site` ⇒ the rule returns before it
- *    looks at anything ⇒ every existing plan lints byte-identically, order included.
+ *  - **Fires only when the plan declares a `site` with a `street` or a `hemisphere`.** No
+ *    `site`, or a `site` with only a `boundary` or a `ground` (RM-D144, no orientation) ⇒ the
+ *    rule returns before it looks at anything ⇒ every existing plan lints byte-identically,
+ *    order included.
  *  - **Requires ≥ 1 window.** A zero-window bedroom is already `W_BEDROOM_NO_WINDOW`'s
  *    report; double-reporting one defect under two codes makes a `--code`-filtered read
  *    misleading.
@@ -31,7 +33,8 @@
 import { pointOnRoomEdge, roomUses, windowServesRoom } from "../../analyze.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { RRoom } from "../../ir.js";
-import { deriveSite, planCenterOfRooms, toCompass, windowFacingPage } from "../../site.js";
+import { planCenterOfRooms, siteOrientation, toCompass, windowFacingPage } from "../../site.js";
+import { siteBlock } from "../../site-block.js";
 import { northQuarterTurns } from "../../describe.js";
 import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
@@ -57,18 +60,21 @@ export const roomNotEquatorFacing: LintRule = {
   stage: "openings",
   codes: ["W_ROOM_NOT_EQUATOR_FACING"],
   check(ctx: LintContext): Diagnostic[] {
-    const site = ctx.ir.site;
-    if (!site) {
+    // A site with neither a `street` nor a `hemisphere` (RM-D144) names no equator side: the
+    // rule runs as with no site.
+    const orientation = siteOrientation(siteBlock(ctx.ir));
+    if (orientation === undefined) {
       // Declared only when the rule had something to judge: a habitable room with a window.
       const judgeable = ctx.rooms.some((r) => {
         const rect = ctx.roomRects.get(r.id);
         return isHabitable(r) && rect && ctx.windows.some((w) => pointOnRoomEdge(w.at, rect, ctx.rules.tolMm));
       });
-      if (judgeable) ctx.skip("no-site");
+      // A declared `site` with neither a `street` nor a `hemisphere` is not "no site" (RM-D144).
+      if (judgeable) ctx.skip(siteBlock(ctx.ir) ? "no-orientation" : "no-site");
       return [];
     }
 
-    const facts = deriveSite(site);
+    const { equator_side: equator, hemisphere } = orientation;
     const turns = northQuarterTurns(ctx.ir.north);
     const planCenter = planCenterOfRooms(ctx.roomRects);
     const out: Diagnostic[] = [];
@@ -97,16 +103,16 @@ export const roomNotEquatorFacing: LintRule = {
           turns,
         ),
       );
-      if (facings.includes(facts.equator_side)) continue;
+      if (facings.includes(equator)) continue;
       out.push({
         severity: "warning",
         code: "W_ROOM_NOT_EQUATOR_FACING",
         ...ctx.at(r),
         message:
-          `${capFirst(ctx.nameOf(r, "room"))} has ${wins.length} window(s), none facing ${facts.equator_side} ` +
-          `(the equator side in the ${facts.hemisphere}ern hemisphere) — they face ${[...new Set(facings)].join(", ")}.`,
+          `${capFirst(ctx.nameOf(r, "room"))} has ${wins.length} window(s), none facing ${equator} ` +
+          `(the equator side in the ${hemisphere}ern hemisphere) — they face ${[...new Set(facings)].join(", ")}.`,
         hints: [
-          `A drafting heuristic, not a daylight measurement: it reports the aspect, not the light. Move a window onto the ${facts.equator_side} facade, or accept it.`,
+          `A drafting heuristic, not a daylight measurement: it reports the aspect, not the light. Move a window onto the ${equator} facade, or accept it.`,
         ],
       });
     }

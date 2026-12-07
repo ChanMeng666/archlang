@@ -306,8 +306,10 @@ const DELETION_IS_THE_FIX: ReadonlyMap<string, string> = new Map([
   ["E_WALLS_FROM_ROOMS_DUP", "fix: keep one statement per plan"],
   ["W_DUP_ACC_METADATA", "fix: delete the extra line(s)"],
   ["E_OPENING_HOST_AMBIGUOUS", "fix: drop the authored wall lying on the derived line"],
+  ["W_SETTING_REPEATED", "fix: delete the earlier or later line; RM-D145"],
 ]);
-const DELETION_CAP = 4;
+// RM-D145 raised the cap from 4 to 5 for `W_SETTING_REPEATED` alone; it only shrinks after this.
+const DELETION_CAP = 5;
 
 /**
  * The pairs whose fix replaces a statement with one of another kind, so the example's statement

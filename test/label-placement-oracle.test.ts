@@ -33,7 +33,12 @@
  * stays the pass's input. A fifth (card AL3a): the groups take their turns in `plotOrder`, an order
  * read off the plan, rather than element order, and an authored label claims its box before the
  * first turn. Which group goes when, and which
- * labels are obstacles, are the pass's input; the sums under test are not.
+ * labels are obstacles, are the pass's input; the sums under test are not. A sixth (card SR7.74b): a
+ * ground surface's label also reads the `dims auto` chains' lines, and is tried in the cells they
+ * leave. A seventh (card SR7.74k): a ground surface's own edge lines (`LabelGroup.edges`, the pass's
+ * input) are read by the same line test, apart from the score, and a label they run through moves
+ * to the best-scored place none runs through that is no more crowded, if there is one (`relieved`).
+ * Both change which places are searched and chosen, in both forms alike; the sums are untouched.
  */
 
 import { corpusFiles, walkFiles as walk } from "./helpers/corpus.js";
@@ -52,8 +57,10 @@ import type { BBox } from "../src/geometry/rect.js";
 import { overlap1d } from "../src/geometry/rect.js";
 import { compile } from "../src/index.js";
 import type { ResolvedPlan } from "../src/ir.js";
+import type { CompileWork } from "../src/compile-work.js";
 import {
   BoxSums,
+  type ChainLines,
   CLEARANCE,
   COLLIDE_MIN,
   FRACTIONS,
@@ -75,6 +82,8 @@ interface Call {
   groups: readonly LabelGroup[];
   ir: ResolvedPlan;
   sizes: RenderSizes;
+  /** The `dims auto` chains `toScene` handed in (card SR7.74b), when it drew any. */
+  chains: ChainLines | undefined;
 }
 
 const { calls } = vi.hoisted(() => ({ calls: [] as Call[] }));
@@ -83,17 +92,24 @@ vi.mock("../src/label-placement.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/label-placement.js")>();
   return {
     ...real,
-    relocateLabels: (nodes: SceneNode[], groups: readonly LabelGroup[], ir: ResolvedPlan, sizes: RenderSizes) => {
+    relocateLabels: (
+      nodes: SceneNode[],
+      groups: readonly LabelGroup[],
+      ir: ResolvedPlan,
+      sizes: RenderSizes,
+      work?: CompileWork,
+      chains?: ChainLines,
+    ) => {
       // The pass REPLACES the nodes it moves and never edits one, so a shallow copy is the input.
       const before = nodes.slice();
-      real.relocateLabels(nodes, groups, ir, sizes);
-      calls.push({ before, after: nodes.slice(), groups, ir, sizes });
+      real.relocateLabels(nodes, groups, ir, sizes, work, chains);
+      calls.push({ before, after: nodes.slice(), groups, ir, sizes, chains });
     },
   };
 });
 
 const ROOT = resolvePath(__dirname, "..");
-const tally = { searched: 0, moved: 0, obstacles: 0 };
+const tally = { searched: 0, moved: 0, obstacles: 0, chainPlaces: 0, relieved: 0 };
 
 /* ---------------------------------------------------------------------------
  * The oracle: the replaced pass, verbatim (from `/** Score weight` to the end of the file)
@@ -107,6 +123,39 @@ const W_OBSTACLE = 250;
 const W_PLACED = 10_000;
 /** How far a candidate may be preferred away from the anchor (planscript's `·4`). */
 const W_DISTANCE = 4;
+/** Score weight per `dims auto` chain span run through one of the label's texts (card SR7.74b). */
+const W_CHAIN = W_OBSTACLE;
+/** The most gaps between chain lines, per axis, a label is tried in (card SR7.74b). */
+const MAX_CHAIN_GAPS = 8;
+
+/** The block `[lo, hi]` centred in each gap the lines leave along one axis within `[from, to]`, as a shift (card SR7.74b). */
+function gapCentres(
+  strokes: readonly BBox[],
+  across: (b: BBox) => [number, number] | null,
+  from: number,
+  to: number,
+  lo: number,
+  hi: number,
+): number[] {
+  const cuts: [number, number][] = [];
+  for (const b of strokes) {
+    const c = across(b);
+    if (c) cuts.push(c);
+  }
+  cuts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const out: number[] = [];
+  let at = from;
+  const gap = (end: number): void => {
+    if (end - at > hi - lo && out.length < MAX_CHAIN_GAPS) out.push((at + end) / 2 - (lo + hi) / 2);
+  };
+  for (const [c0, c1] of cuts) {
+    if (c0 > at) gap(Math.min(c0, to));
+    if (c1 > at) at = c1;
+    if (at >= to) return out;
+  }
+  gap(to);
+  return out;
+}
 
 /** Bounding box of a point set (empty → null). */
 function bboxOfPoints(pts: readonly Point[]): BBox | null {
@@ -256,6 +305,7 @@ function relocateLabelsBefore(
   groups: readonly LabelGroup[],
   ir: ResolvedPlan,
   sizes: RenderSizes,
+  chains?: ChainLines,
 ): void {
   if (groups.length === 0) return;
   const clear = sizes.roomFont * CLEARANCE;
@@ -348,42 +398,225 @@ function relocateLabelsBefore(
     // clause, so its groups are never `fixed`; the field is the room's.) Placed above.
     if (g.fixed) continue;
 
-    if (buried(rect0, obstacles) + buried(rect0, placed) <= COLLIDE_MIN) {
+    // Sixth edit (card SR7.74b): a surface's label also moves off a chain's line, read by the
+    // compiler's own line test (`chains.through`, the pass's input), and each place pays for the
+    // chains through its texts.
+    const lines = g.offChains ? chains : undefined;
+    const through = (reader: ChainLines, dx: number, dy: number): number => {
+      let n = 0;
+      for (const i of texts) {
+        const prim = nodes[i]!.prim;
+        if (prim.t !== "text") continue;
+        n += reader.through(dx === 0 && dy === 0 ? prim : { ...prim, at: { x: prim.at.x + dx, y: prim.at.y + dy } });
+      }
+      return n;
+    };
+    const crossed = (dx: number, dy: number): number => through(lines!, dx, dy);
+    // Seventh edit (card SR7.74k): a surface's own edge lines (`g.edges`, the pass's input) are read
+    // by the same line test, apart from the score; a label clear of all else that they run through
+    // is not searched, only given the relief below.
+    const edges = g.edges;
+    const onEdges = (dx: number, dy: number): number => through(edges!, dx, dy);
+    const searched = !(
+      buried(rect0, obstacles) + buried(rect0, placed) <= COLLIDE_MIN &&
+      (!lines || crossed(0, 0) === 0)
+    );
+    if (!searched && (!edges || onEdges(0, 0) === 0)) {
       placed.push(rect0);
       continue;
     }
 
-    tally.searched++;
+    if (searched) tally.searched++;
     const { ring, anchor } = g;
     const bb = polygonBounds(ring);
     const diag = Math.max(1, Math.hypot(bb.w, bb.h));
+    let lastCrossed = 0;
+    let lastClear = false;
+    let lastCrowd = 0;
     const score = (p: Point, preference: number): number => {
       const rect = shiftBBox(rect0, p.x - anchor.x, p.y - anchor.y);
-      return preference + (rectInsidePolygon(rect, ring) ? 0 : W_OUTSIDE) + crowding(rect, obstacles, placed);
+      const outside = rectInsidePolygon(rect, ring) ? 0 : W_OUTSIDE;
+      const s = preference + outside + crowding(rect, obstacles, placed);
+      lastCrowd = outside + crowding(rect, obstacles, placed);
+      if (!lines) return s;
+      lastCrossed = crossed(p.x - anchor.x, p.y - anchor.y);
+      lastClear = lastCrossed === 0 && buried(rect, obstacles) + buried(rect, placed) <= COLLIDE_MIN;
+      lastCrowd += W_CHAIN * lastCrossed;
+      return s + W_CHAIN * lastCrossed;
     };
 
     // The incumbent is candidate zero and carries preference 0, so it wins every tie.
     let best = anchor;
     let bestScore = score(anchor, 0);
-    for (const fy of FRACTIONS) {
-      for (const fx of FRACTIONS) {
-        const p: Point = { x: bb.x + bb.w * fx, y: bb.y + bb.h * fy };
-        let w = 0;
-        for (const i of texts) {
-          const prim = nodes[i]!.prim;
-          if (prim.t === "text") w = Math.max(w, inkExtent(prim).w);
+    const anchorCrossed = lastCrossed;
+    let bestCrossed = lastCrossed;
+    let bestClear = lastClear;
+    let bestCrowd = lastCrowd;
+    let inkW = 0;
+    for (const i of texts) {
+      const prim = nodes[i]!.prim;
+      if (prim.t === "text") inkW = Math.max(inkW, inkExtent(prim).w);
+    }
+    const inkAt = (b: BBox): BBox => ({ x: b.x + (b.w - inkW) / 2, y: b.y, w: inkW, h: b.h });
+    const offLimit = rectAreaOutside(inkAt(rect0), ring) + inkAt(rect0).w * inkAt(rect0).h * 1e-9;
+    const candidate = (p: Point): boolean =>
+      pointInPolygon(p.x, p.y, ring) &&
+      !(rectAreaOutside(inkAt(shiftBBox(rect0, p.x - anchor.x, p.y - anchor.y)), ring) > offLimit);
+    /** The cells the spans leave across `bb`, by the plain scan (the pass asks its grid). */
+    const cells = (spans: readonly { line: BBox; strokes: readonly BBox[] }[]): Point[] => {
+      const strokes = spans.flatMap((s) => s.strokes);
+      const inBand = (band: BBox): BBox[] => [
+        ...obstacles.filter((b) => overlapArea(band, b) > 0),
+        ...placed.filter((b) => overlapArea(band, b) > 0),
+        ...strokes,
+      ];
+      const places: Point[] = [];
+      const lineBoxes = spans.map((s) => s.line);
+      for (const dy of gapCentres(
+        lineBoxes,
+        (b) => (b.w >= b.h ? [b.y, b.y + b.h] : null),
+        bb.y,
+        bb.y + bb.h,
+        rect0.y,
+        rect0.y + rect0.h,
+      )) {
+        const band: BBox = { x: bb.x, y: rect0.y + dy, w: bb.w, h: rect0.h };
+        const along = (b: BBox): [number, number] | null =>
+          b.y < band.y + band.h && b.y + b.h > band.y ? [b.x, b.x + b.w] : null;
+        for (const dx of gapCentres(inBand(band), along, bb.x, bb.x + bb.w, rect0.x, rect0.x + rect0.w))
+          places.push({ x: anchor.x + dx, y: anchor.y + dy });
+      }
+      for (const dx of gapCentres(
+        lineBoxes,
+        (b) => (b.h > b.w ? [b.x, b.x + b.w] : null),
+        bb.x,
+        bb.x + bb.w,
+        rect0.x,
+        rect0.x + rect0.w,
+      )) {
+        const band: BBox = { x: rect0.x + dx, y: bb.y, w: rect0.w, h: bb.h };
+        const down = (b: BBox): [number, number] | null =>
+          b.x < band.x + band.w && b.x + b.w > band.x ? [b.y, b.y + b.h] : null;
+        for (const dy of gapCentres(inBand(band), down, bb.y, bb.y + bb.h, rect0.y, rect0.y + rect0.h))
+          places.push({ x: anchor.x + dx, y: anchor.y + dy });
+      }
+      return places;
+    };
+    if (searched)
+      for (const fy of FRACTIONS) {
+        for (const fx of FRACTIONS) {
+          const p: Point = { x: bb.x + bb.w * fx, y: bb.y + bb.h * fy };
+          let w = 0;
+          for (const i of texts) {
+            const prim = nodes[i]!.prim;
+            if (prim.t === "text") w = Math.max(w, inkExtent(prim).w);
+          }
+          const inkOf = (b: BBox): BBox => ({ x: b.x + (b.w - w) / 2, y: b.y, w, h: b.h });
+          const start = inkOf(rect0);
+          const limit = rectAreaOutside(start, ring) + start.w * start.h * 1e-9;
+          const shifted = shiftBBox(rect0, p.x - anchor.x, p.y - anchor.y);
+          if (!pointInPolygon(p.x, p.y, ring) || rectAreaOutside(inkOf(shifted), ring) > limit) continue;
+          const s = score(p, 1 + (Math.hypot(p.x - anchor.x, p.y - anchor.y) / diag) * W_DISTANCE);
+          if (s < bestScore) {
+            bestScore = s;
+            best = p;
+            bestCrossed = lastCrossed;
+            bestClear = lastClear;
+            bestCrowd = lastCrowd;
+          }
         }
-        const inkOf = (b: BBox): BBox => ({ x: b.x + (b.w - w) / 2, y: b.y, w, h: b.h });
-        const start = inkOf(rect0);
-        const limit = rectAreaOutside(start, ring) + start.w * start.h * 1e-9;
+      }
+    // Sixth edit, continued: a label a chain runs through, at its anchor or at the best place, with
+    // no clear place yet, is tried in each cell the chains leave: centred in each run, along each gap
+    // between two chains, that no obstacle, placed label or chain stroke stands in. The boxes in a
+    // band are found by the plain scan here (the pass asks its grid).
+    if (lines && (anchorCrossed > 0 || bestCrossed > 0) && !bestClear) {
+      let w = 0;
+      for (const i of texts) {
+        const prim = nodes[i]!.prim;
+        if (prim.t === "text") w = Math.max(w, inkExtent(prim).w);
+      }
+      const inkOf = (b: BBox): BBox => ({ x: b.x + (b.w - w) / 2, y: b.y, w, h: b.h });
+      const start = inkOf(rect0);
+      const limit = rectAreaOutside(start, ring) + start.w * start.h * 1e-9;
+      const spans = lines.near(bb);
+      const strokes = spans.flatMap((s) => s.strokes);
+      const inBand = (band: BBox): BBox[] => [
+        ...obstacles.filter((b) => overlapArea(band, b) > 0),
+        ...placed.filter((b) => overlapArea(band, b) > 0),
+        ...strokes,
+      ];
+      const places: Point[] = [];
+      const lineBoxes = spans.map((s) => s.line);
+      const rows = gapCentres(
+        lineBoxes,
+        (b) => (b.w >= b.h ? [b.y, b.y + b.h] : null),
+        bb.y,
+        bb.y + bb.h,
+        rect0.y,
+        rect0.y + rect0.h,
+      );
+      for (const dy of rows) {
+        const band: BBox = { x: bb.x, y: rect0.y + dy, w: bb.w, h: rect0.h };
+        const along = (b: BBox): [number, number] | null =>
+          b.y < band.y + band.h && b.y + b.h > band.y ? [b.x, b.x + b.w] : null;
+        for (const dx of gapCentres(inBand(band), along, bb.x, bb.x + bb.w, rect0.x, rect0.x + rect0.w))
+          places.push({ x: anchor.x + dx, y: anchor.y + dy });
+      }
+      const columns = gapCentres(
+        lineBoxes,
+        (b) => (b.h > b.w ? [b.x, b.x + b.w] : null),
+        bb.x,
+        bb.x + bb.w,
+        rect0.x,
+        rect0.x + rect0.w,
+      );
+      for (const dx of columns) {
+        const band: BBox = { x: rect0.x + dx, y: bb.y, w: rect0.w, h: bb.h };
+        const down = (b: BBox): [number, number] | null =>
+          b.x < band.x + band.w && b.x + b.w > band.x ? [b.y, b.y + b.h] : null;
+        for (const dy of gapCentres(inBand(band), down, bb.y, bb.y + bb.h, rect0.y, rect0.y + rect0.h))
+          places.push({ x: anchor.x + dx, y: anchor.y + dy });
+      }
+      for (const p of places) {
         const shifted = shiftBBox(rect0, p.x - anchor.x, p.y - anchor.y);
         if (!pointInPolygon(p.x, p.y, ring) || rectAreaOutside(inkOf(shifted), ring) > limit) continue;
+        tally.chainPlaces++;
         const s = score(p, 1 + (Math.hypot(p.x - anchor.x, p.y - anchor.y) / diag) * W_DISTANCE);
         if (s < bestScore) {
           bestScore = s;
           best = p;
+          bestCrowd = lastCrowd;
         }
       }
+    }
+    // Seventh edit, continued: where the search left it (or where it is drawn), a label its own edge
+    // lines run through moves to the best-scored place, of the incumbent, the lattice and the cells
+    // the chains and its own lines leave, that none of its lines runs through and that is no more
+    // crowded (its score but the distance preference no higher); with none, it stays.
+    if (edges && onEdges(best.x - anchor.x, best.y - anchor.y) > 0) {
+      tally.relieved++;
+      const limit = bestCrowd;
+      let relief: Point | null = null;
+      let reliefScore = Infinity;
+      const places: { p: Point; preference: number }[] = [{ p: anchor, preference: 0 }];
+      for (const fy of FRACTIONS)
+        for (const fx of FRACTIONS) {
+          const p: Point = { x: bb.x + bb.w * fx, y: bb.y + bb.h * fy };
+          if (candidate(p))
+            places.push({ p, preference: 1 + (Math.hypot(p.x - anchor.x, p.y - anchor.y) / diag) * W_DISTANCE });
+        }
+      for (const p of cells([...(lines ? lines.near(bb) : []), ...edges.near(bb)]))
+        if (candidate(p))
+          places.push({ p, preference: 1 + (Math.hypot(p.x - anchor.x, p.y - anchor.y) / diag) * W_DISTANCE });
+      for (const { p, preference } of places) {
+        const s = score(p, preference);
+        if (lastCrowd <= limit && s < reliefScore && onEdges(p.x - anchor.x, p.y - anchor.y) === 0) {
+          relief = p;
+          reliefScore = s;
+        }
+      }
+      if (relief) best = relief;
     }
 
     const dx = best.x - anchor.x;
@@ -433,16 +666,32 @@ interface Reach {
   repeats: number;
   /** Groups whose name reached the pass wrapped onto several lines. */
   wrapped: number;
+  /** Places tried in a gap between chains (card SR7.74b). */
+  chainPlaces: number;
+  /** Groups given the relief from their own edge lines (card SR7.74k). */
+  relieved: number;
 }
 
 /** Replay every recorded call through the oracle; fail on the first node that differs. */
 function replay(label: string): Reach {
-  const reach: Reach = { calls: 0, searched: 0, moved: 0, gridCalls: 0, placedGridCalls: 0, repeats: 0, wrapped: 0 };
+  const reach: Reach = {
+    calls: 0,
+    searched: 0,
+    moved: 0,
+    gridCalls: 0,
+    placedGridCalls: 0,
+    repeats: 0,
+    wrapped: 0,
+    chainPlaces: 0,
+    relieved: 0,
+  };
   for (const c of calls.splice(0)) {
     const s0 = tally.searched;
     const m0 = tally.moved;
+    const k0 = tally.chainPlaces;
+    const v0 = tally.relieved;
     const mine = c.before.slice();
-    relocateLabelsBefore(mine, c.groups, c.ir, c.sizes);
+    relocateLabelsBefore(mine, c.groups, c.ir, c.sizes, c.chains);
     expect(mine.length, label).toBe(c.after.length);
     for (let i = 0; i < mine.length; i++) {
       if (mine[i] === c.after[i]) continue;
@@ -451,6 +700,8 @@ function replay(label: string): Reach {
     reach.calls++;
     reach.searched += tally.searched - s0;
     reach.moved += tally.moved - m0;
+    reach.chainPlaces += tally.chainPlaces - k0;
+    reach.relieved += tally.relieved - v0;
     // `DIRECT_TAIL` (32) boxes or fewer are walked without the grid.
     if (tally.obstacles > 32 || c.groups.length > 33) reach.gridCalls++;
     if (c.groups.length > 33) reach.placedGridCalls++;
@@ -503,6 +754,25 @@ describe("relocateLabels: the indexed pass against the full scan", () => {
     expect(r.gridCalls).toBeGreaterThan(0);
     expect(r.wrapped).toBeGreaterThan(0);
   }, 300_000);
+
+  it("balconies under `dims auto` chains: the chain gaps are searched, every node the same (card SR7.74b)", () => {
+    // Two first-contact apartments whose balcony's label no lattice place clears, so the gaps
+    // between the chains yield places (two and six), and the agent-UX plan, whose chains stand
+    // closer than its balcony's label is wide: its gaps are searched and yield none.
+    for (const f of [
+      "test/plans/plan-soundness/audits/first-contact-plans/1-apartment.arch",
+      "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/1-apartment.arch",
+      "test/finish-fixtures/agent-ux-prefinish.arch",
+    ])
+      compile(readFileSync(join(ROOT, f), "utf8"), { noCache: true });
+    const r = replay("balconies");
+    expect(r.searched).toBeGreaterThan(1);
+    expect(r.chainPlaces).toBeGreaterThan(0);
+    expect(r.moved).toBeGreaterThan(1);
+    // Card SR7.74k: the search leaves the first apartment's area figure and the agent-UX plan's
+    // name on their balcony's own railing, so both are given the relief.
+    expect(r.relieved).toBeGreaterThan(1);
+  });
 
   const degenerate: Record<string, string> = {
     "300 coincident rooms": plan(`  for i in 0..300 { room at (0,0) size 4000x3000 label "Room" }`),

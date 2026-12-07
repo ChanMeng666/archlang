@@ -1,5 +1,5 @@
 {
-  "_reason": "RM9.6 CV11 on origin/main 343124ef: W_HOB_NO_LANDING registered; new column hobLandingTests (its side-counter tests and quoted-fix checks); no other count moved",
+  "_reason": "SR7.74i on 37b59b865: new column labelChainReads, the label placer's chain-line and own-edge-line reads (each span the grid hands a read counted once, before it is read); no other count moves with this change, but three cells main left stale are re-taken with it (courtyard-family drawUnits 1733 to 1737, garden-house steps 3944 to 3948, hillside-villa steps 5400 to 5404; 37b59b865 measures the same values)",
   "_tolerance": 0.1,
   "_totalTolerance": 0.03,
   "_floor": 8,
@@ -14,9 +14,9 @@
       "tableSeatTests": 12,
       "stairVoidTests": 0,
       "seatWallTests": 5,
-      "hobLandingTests": 0,
       "joinerySplitTests": 78,
       "labelRelocations": 36,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/aquarium.arch": {
@@ -29,9 +29,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 346,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/attached.arch": {
@@ -44,9 +44,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 5,
-      "hobLandingTests": 0,
       "joinerySplitTests": 115,
       "labelRelocations": 36,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/bungalow.arch": {
@@ -59,9 +59,9 @@
       "tableSeatTests": 128,
       "stairVoidTests": 0,
       "seatWallTests": 11,
-      "hobLandingTests": 8,
       "joinerySplitTests": 369,
       "labelRelocations": 163,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/classroom-block.arch": {
@@ -74,14 +74,14 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 400,
       "labelRelocations": 114,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/clinic.arch": {
       "steps": 2066,
-      "drawUnits": 2333,
+      "drawUnits": 1725,
       "elements": 96,
       "leafDoorPairs": 0,
       "boundaryRunTests": 152,
@@ -89,14 +89,14 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 168,
-      "hobLandingTests": 0,
       "joinerySplitTests": 805,
       "labelRelocations": 154,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/corner-cafe.arch": {
       "steps": 1408,
-      "drawUnits": 1924,
+      "drawUnits": 1012,
       "elements": 66,
       "leafDoorPairs": 0,
       "boundaryRunTests": 54,
@@ -104,14 +104,14 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 295,
       "labelRelocations": 88,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/courtyard-family.arch": {
       "steps": 9450,
-      "drawUnits": 4393,
+      "drawUnits": 1737,
       "elements": 91,
       "leafDoorPairs": 0,
       "boundaryRunTests": 141,
@@ -119,14 +119,14 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 27,
-      "hobLandingTests": 6,
       "joinerySplitTests": 987,
       "labelRelocations": 244,
+      "labelChainReads": 70,
       "labelLeaders": 0
     },
     "examples/courtyard-house.arch": {
       "steps": 1701,
-      "drawUnits": 2855,
+      "drawUnits": 1563,
       "elements": 79,
       "leafDoorPairs": 0,
       "boundaryRunTests": 112,
@@ -134,9 +134,9 @@
       "tableSeatTests": 275,
       "stairVoidTests": 0,
       "seatWallTests": 17,
-      "hobLandingTests": 6,
       "joinerySplitTests": 712,
       "labelRelocations": 136,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/furnished-flat.arch": {
@@ -149,9 +149,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 30,
-      "hobLandingTests": 6,
       "joinerySplitTests": 367,
       "labelRelocations": 158,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/gallery-l.arch": {
@@ -164,14 +164,14 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 108,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/garden-house.arch": {
-      "steps": 3944,
-      "drawUnits": 4695,
+      "steps": 3948,
+      "drawUnits": 1731,
       "elements": 117,
       "leafDoorPairs": 0,
       "boundaryRunTests": 68,
@@ -179,9 +179,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 1,
       "seatWallTests": 11,
-      "hobLandingTests": 4,
       "joinerySplitTests": 462,
-      "labelRelocations": 687,
+      "labelRelocations": 577,
+      "labelChainReads": 604,
       "labelLeaders": 0
     },
     "examples/garden-loft.arch": {
@@ -194,9 +194,9 @@
       "tableSeatTests": 42,
       "stairVoidTests": 0,
       "seatWallTests": 6,
-      "hobLandingTests": 4,
       "joinerySplitTests": 180,
       "labelRelocations": 115,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/hexagon-pavilion.arch": {
@@ -209,14 +209,14 @@
       "tableSeatTests": 70,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 433,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/hillside-villa.arch": {
-      "steps": 5400,
-      "drawUnits": 5947,
+      "steps": 5404,
+      "drawUnits": 3135,
       "elements": 155,
       "leafDoorPairs": 0,
       "boundaryRunTests": 238,
@@ -224,9 +224,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 2,
       "seatWallTests": 111,
-      "hobLandingTests": 6,
       "joinerySplitTests": 1374,
       "labelRelocations": 473,
+      "labelChainReads": 4,
       "labelLeaders": 0
     },
     "examples/imports.arch": {
@@ -239,9 +239,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 4,
-      "hobLandingTests": 4,
       "joinerySplitTests": 46,
       "labelRelocations": 50,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/knob-flat.arch": {
@@ -254,9 +254,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 8,
-      "hobLandingTests": 4,
       "joinerySplitTests": 267,
       "labelRelocations": 86,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/laneway-house.arch": {
@@ -269,14 +269,14 @@
       "tableSeatTests": 45,
       "stairVoidTests": 0,
       "seatWallTests": 6,
-      "hobLandingTests": 4,
       "joinerySplitTests": 202,
       "labelRelocations": 58,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/library.arch": {
       "steps": 2719,
-      "drawUnits": 3609,
+      "drawUnits": 2773,
       "elements": 135,
       "leafDoorPairs": 0,
       "boundaryRunTests": 142,
@@ -284,14 +284,14 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 75,
-      "hobLandingTests": 0,
       "joinerySplitTests": 995,
       "labelRelocations": 99,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/materials.arch": {
       "steps": 687,
-      "drawUnits": 1433,
+      "drawUnits": 825,
       "elements": 38,
       "leafDoorPairs": 0,
       "boundaryRunTests": 44,
@@ -299,9 +299,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 260,
       "labelRelocations": 100,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/museum-wing.arch": {
@@ -314,9 +314,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 168,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/museum-wings.arch": {
@@ -329,9 +329,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 473,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/museum.arch": {
@@ -344,9 +344,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 551,
       "labelRelocations": 55,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/one-room.arch": {
@@ -359,9 +359,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 46,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/parametric.arch": {
@@ -374,9 +374,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 278,
       "labelRelocations": 108,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/practice-office.arch": {
@@ -389,9 +389,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 405,
       "labelRelocations": 116,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/relational.arch": {
@@ -404,14 +404,14 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 10,
-      "hobLandingTests": 6,
       "joinerySplitTests": 301,
       "labelRelocations": 36,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/remodel.arch": {
       "steps": 1456,
-      "drawUnits": 1578,
+      "drawUnits": 519,
       "elements": 40,
       "leafDoorPairs": 1,
       "boundaryRunTests": 50,
@@ -419,9 +419,9 @@
       "tableSeatTests": 96,
       "stairVoidTests": 0,
       "seatWallTests": 9,
-      "hobLandingTests": 4,
-      "joinerySplitTests": 300,
+      "joinerySplitTests": 296,
       "labelRelocations": 16,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/sheet-notes.arch": {
@@ -434,9 +434,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 106,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/studio.arch": {
@@ -449,9 +449,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 7,
-      "hobLandingTests": 4,
       "joinerySplitTests": 179,
       "labelRelocations": 36,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/terrace-row.arch": {
@@ -464,9 +464,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 112,
-      "hobLandingTests": 96,
       "joinerySplitTests": 1068,
       "labelRelocations": 44,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/themed.arch": {
@@ -479,9 +479,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 81,
       "labelRelocations": 36,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/tiny-house.arch": {
@@ -494,9 +494,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 6,
       "joinerySplitTests": 233,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/townhouse.arch": {
@@ -509,9 +509,9 @@
       "tableSeatTests": 52,
       "stairVoidTests": 2,
       "seatWallTests": 7,
-      "hobLandingTests": 6,
       "joinerySplitTests": 473,
       "labelRelocations": 144,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/transit-hall.arch": {
@@ -524,9 +524,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 637,
       "labelRelocations": 84,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/turning-stair.arch": {
@@ -539,9 +539,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 3,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 154,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/two-bed.arch": {
@@ -554,9 +554,9 @@
       "tableSeatTests": 85,
       "stairVoidTests": 0,
       "seatWallTests": 11,
-      "hobLandingTests": 6,
       "joinerySplitTests": 311,
       "labelRelocations": 57,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/two-storey.arch": {
@@ -569,9 +569,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 1,
       "seatWallTests": 6,
-      "hobLandingTests": 4,
       "joinerySplitTests": 249,
       "labelRelocations": 179,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "bench:BALANCED": {
@@ -584,9 +584,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 4800,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "bench:OPENING_HEAVY": {
@@ -599,9 +599,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 7600,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "bench:ROOM_HEAVY": {
@@ -614,9 +614,9 @@
       "tableSeatTests": 0,
       "stairVoidTests": 0,
       "seatWallTests": 0,
-      "hobLandingTests": 0,
       "joinerySplitTests": 18,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     }
   }

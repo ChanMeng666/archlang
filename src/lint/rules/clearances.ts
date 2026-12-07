@@ -15,9 +15,10 @@ import type { RFurniture } from "../../ir.js";
 import { capFirst } from "../../naming.js";
 import { wallRef } from "../../wall-ref.js";
 import {
+  cooksOn,
   curvedNear,
+  hobName,
   hobSideGap,
-  hobWindowCover,
   isCookingSurface,
   isFloorLength,
   isLowUnit,
@@ -25,6 +26,7 @@ import {
   isWc,
   lowUnitCover,
   measureWcSides,
+  pieceHobCover,
   roomOf,
   type WcSide,
   type WcSides,
@@ -367,7 +369,11 @@ function lowUnitSlide(f: RFurniture, band: WindowBand, cover: WindowCover, ctx: 
  * {@link LintRuleset.fixtureWallTolMm} of the host's centreline, the band `W_FURNITURE_OVER_WINDOW`
  * reads ({@link windowBands}, {@link windowCover}), and stands against that host: its side nearest
  * the host lies on the wall's face ({@link hobWindowCover}, PS2.64), so a hob on a return wall,
- * clear of the window wall with a corner in the band, is beside the window and not under it. Its own code, not that rule's second set: a
+ * clear of the window wall with a corner in the band, is beside the window and not under it. A
+ * long `island` draws a hob plate into itself and is read as one: the span covered is the plate's,
+ * where it is drawn, and the side against the host is the island's ({@link pieceHobCover}); against
+ * a floor-length window the island's outline is also `W_FURNITURE_OVER_WINDOW`'s low unit, a
+ * different span and defect. Its own code, not that rule's second set: a
  * hob is a low unit and blocks no light, and the defect is a different one. Source: the NKBA
  * Kitchen Planning Guidelines with Access Standards, guideline 20 (cooking surface safety): "Do
  * not locate the cooking surface under an operable window", and window treatments above it
@@ -386,19 +392,19 @@ export const hobUnderWindow: LintRule = {
   stage: "fixtures",
   codes: ["W_HOB_UNDER_WINDOW"],
   check(ctx: LintContext): Diagnostic[] {
-    const hobs = ctx.furniture.filter((f) => isCookingSurface(f.category));
+    const hobs = ctx.furniture.filter(cooksOn);
     if (hobs.length === 0 || ctx.windows.length === 0) return [];
     const bands = windowBands(ctx.windows, () => ctx.skip("curved-window-host"));
     const tol = ctx.rules.fixtureWallTolMm;
     const out: Diagnostic[] = [];
     for (const f of hobs) {
       for (const band of bands) {
-        const cover = hobWindowCover(band, rectOf(f), tol);
+        const cover = pieceHobCover(band, f, tol);
         if (cover === null) continue;
         const { w } = band;
         const toStart = cover.hi + w.width / 2;
         const toEnd = w.width / 2 - cover.lo;
-        const name = f.label ?? f.category;
+        const name = hobName(f);
         out.push({
           severity: "warning",
           code: "W_HOB_UNDER_WINDOW",
@@ -415,7 +421,8 @@ export const hobUnderWindow: LintRule = {
 };
 
 /**
- * A cooking surface with a fridge or other tall unit ({@link isTallUnit}) beside it, nearer than
+ * A cooking surface (an island's drawn hob plate included, as for {@link hobUnderWindow}) with a
+ * fridge or other tall unit ({@link isTallUnit}) beside it, nearer than
  * {@link LintRuleset.hobLandingMm} (plan-soundness PS2.11e, the hob-to-fridge gap). Each side of
  * the hob (the two edges beside its back, its `rotate`, as `clear sides` reads them, ADR 0029 §4)
  * is a strip the figure deep over the hob's depth; a tall unit whose footprint overlaps it with
@@ -439,7 +446,7 @@ export const hobFridgeGap: LintRule = {
   check(ctx: LintContext): Diagnostic[] {
     const need = ctx.rules.hobLandingMm;
     if (need === null) return [];
-    const hobs = ctx.furniture.filter((f) => isCookingSurface(f.category));
+    const hobs = ctx.furniture.filter(cooksOn);
     if (hobs.length === 0) return [];
     const tall = ctx.furniture.filter((f) => isTallUnit(f.category));
     if (tall.length === 0) return [];
@@ -455,7 +462,7 @@ export const hobFridgeGap: LintRule = {
           severity: "warning",
           code: "W_HOB_FRIDGE_GAP",
           ...ctx.at(f),
-          message: `${subject(f, f.label ?? f.category, ctx)} stands ${d.available} mm from the ${byName} beside it; a cooking surface needs ${d.required} mm of worktop on each side before a tall unit (${d.short} mm short).`,
+          message: `${subject(f, hobName(f), ctx)} stands ${d.available} mm from the ${byName} beside it; a cooking surface needs ${d.required} mm of worktop on each side before a tall unit (${d.short} mm short).`,
           hints: [
             `${capFirst(pieceRef(f, ctx))} is ${d.available} mm from ${pieceRef(by, ctx)} (the ruleset's \`hobLandingMm\` is ${d.required} mm): move one of them ${d.short} mm further along the run and put a worktop in the gap, or stand the ${byName} at the far end of the run.`,
           ],

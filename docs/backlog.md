@@ -49,6 +49,7 @@ is to be started until its question is answered; the entry named holds the evide
 | M.9 | Should grid snap and `fmt2` round half away from zero, so a mirror image snaps alike? It moves output. |
 | M.14 | Should a roof's acute corner be bevelled or miter-limited, and at what limit? |
 | D.7 | One hairline for the whole sheet? The title block's rules would move in every example. |
+| FS.4 | At an L corner or wall-end junction of unequal walls, who owns the step: should the thicker wall's cap stop at the thinner wall's face? It moves `materials`; decide after FS.1 lands. |
 
 ---
 
@@ -65,12 +66,15 @@ at it. Its cards follow the same rules as entries here: stable ids, deleted when
 | Engineering health (`EH*` cards) | `docs/plans/engineering-health/` | Mechanical guards for every breakage class the 2026-11-09 audits found, CI/release/deploy signal, pure-move splits of the churn hotspots, generated maps, the backlog split |
 | Math foundations (`MF*` cards) | `docs/plans/math-foundations/` | Exact clear width, walking distance, a footprint × height-interval model (wall-hung, ceiling-hung, curtains; `mount` as pure data in MF12, while 5.5's "above the cut" spelling stays its own question, MF-D3(a)), and the groundwork for drawing-set sections. Takes in M.12 as MF5 and M.16's clear-width item as MF1 |
 | Checker reach (`CR*` cards, follow-ups `CRF*`) | `docs/plans/checker-reach/` | Interop (OpenPlan3D import, later OAS), short share links and preview cards, free 3D orbit, a write guard (`--expected-hash`), a public check suite and a versioned language spec before and after Show HN |
+| Borrow from archify and archlang-section (`BW*` cards) | `docs/plans/borrow-archify-section/` | A one-command delivery with a hashed receipt, version-identity checks, a skill-version check for U.15's `doctor`, and the `describe()` facts a downstream section tool reads (datum, ground, stair risers). Rulings RM-D119…RM-D123 |
 
 ---
 
 ## Wave 3 — hygiene, freshness, and the missing example
 
-### 3.1 · Nightly is red — and NOT for the reason this entry said (issue #66) — `todo`
+### 3.1 · Nightly is red — secret-scan false positives (issue #66; again since 2026-11-30) — `todo`
+
+**Red again since 2026-11-30, the same class of false positive (recorded 2026-12-05).** Every nightly from 2026-11-30 (runs 46422340140 … 47262014192) fails only on `Secret scan (gitleaks)`; every `Test …` job is green, so `.claude/commands/release-check.md` does not count it, and 1.71.0 shipped over it. The findings are the `generic-api-key` rule matching digest pins (hex SHA-256 values) in test files, e.g. `test/import-module-lets.test.ts` (`["eval/goldens/accessible-bath.arch", "…"]`, commit 6095eab4), with more fingerprints already skipped from `test/byte-identity-baseline.ts`, `test/while-byte-identity-baseline.ts`, `test/room-arc-edges.test.ts` and others. No credential leaked. Every new digest pin can trip it again, so allowlisting by fingerprint one at a time does not keep up: fix it with a gitleaks allowlist that matches only the digest-pin shape in `test/**` (a 64-hex value in a pin table), verified by a planted real-looking key in a test file still being caught. Never switch the `generic-api-key` rule off. Card SR-side pointer: `docs/plans/showcase-redesign/handoff.md` §3.6.
 
 **Corrected 2026-09-04 by reading the job list, and the entry was wrong twice over.**
 
@@ -278,6 +282,14 @@ Non-blockers from the second review of #968:
 - 3.19 · The compiler path has about 0.7 KB of headroom left — done by #1002 → archived (lab)
 - 3.19b · The first use has about 1.3 KB of headroom left after 3.19 — done by #1005 → archived (lab)
 
+### 3.20 · Reclaim the compiler chunk after the RM-D114 re-take UP — `todo`
+
+Main grew the compiler path from 312,481 B (3.19, #1002) to 320,987 B, the embed path from 299,840 B to 306,720 B and the first use from 411,888 B (3.19b, #1005) to 422,630 B, which left 13 B, 1,280 B and 370 B under their old budgets (#1092 was blocked by the compiler path). The owner authorised one raise by the baseline file's rule (RM-D114, 2026-11-29): `compilerPathBudget` 330,000 B, `embedPathBudget` 315,000 B, `firstUsePathBudget` 434,000 B. The compiler chunk is 298,866 B of the three paths (+6,359 B since 3.19).
+
+**Work:** find code that can leave the compiler chunk, as RM0.7f, EB.2, 3.19 and 3.19b did. Measure first (bundle `dist/index.js` with and without a module, or cut it out of the built chunk), then move what no `compile()`, embed or view-mode render runs behind a chunk of its own. Unmeasured candidates, from the commit log since 3.19: room-ring helpers that only lint and finish read (the ARC2 seam, #1022), diagnostics hint text a compile never prints, and the dims reading added by RM9.37 if a lazy consumer can take it. Not a candidate: `polygonsOverlap` (SR.26), which `src/ir/checks.ts:357` calls on the compile path. The index chunk grew 1,646 B and panels 501 B too (the motion language, the telemetry events), so look there as well.
+
+**Done when:** the three paths are measured on `main`, and the budgets are re-taken DOWN by the file's rule (measured × 1.025, rounded up to a thousand), each `…Why` gaining its paragraph, with the headroom under glTF-Transform's ~19,900 B (and, for the first use, under the lint chunk's ~61,335 B). A cut that lowers each budget by 1,000 B needs, at the measure of d26bbeaa: compiler 12 B (to 320,975 B, budget 329,000), embed 379 B (to 306,341 B, budget 314,000), first use 191 B (to 422,439 B, budget 433,000). If main grows first, the cut must be that much larger: measure again on the day, and re-take only what the rule then yields. The raise is the owner's word for RM-D114 only; any later raise needs a new word.
+
 ## Found by a consumer's bundler (2026-11-28)
 
 ### BND.1 · The bundled font lookup breaks a consumer's Turbopack dev server: done by #1081, waiting to be archived — `note`
@@ -305,6 +317,257 @@ Node from both `dist/assets` and the repo source. Candidate shapes: the relative
 (`new URL(REL[i] + file, base)`), or `import.meta.url` read into a variable first so no `new URL(…, import.meta.url)`
 form is statically visible; prove the folded output with a test on the built `dist/`, not on `src/`.
 **Consumer:** ArchCanvas consumes the fixed version; no workaround there.
+
+## Found in the buildwithclaude review (2026-11-28)
+
+Two follow-up suggestions from davepoon's review of the ArchLang plugin listing, merged as
+[davepoon/buildwithclaude#871](https://github.com/davepoon/buildwithclaude/pull/871) on 2026-11-28
+(comment: [issuecomment-7236555341](https://github.com/davepoon/buildwithclaude/pull/871#issuecomment-7236555341)).
+He checked `plugins/archlang` at `50b5ac2`. Neither suggestion blocked the merge.
+
+### SK.1 · Pin the CLI version in the Claude skills — `todo`
+
+**Observed** ([davepoon's review](https://github.com/davepoon/buildwithclaude/pull/871#issuecomment-7236555341)
+of buildwithclaude#871, 2026-11-28): "Pin the CLI in the skills:
+`npx -y @chanmeng666/archlang@1.68.2` rather than the floating latest."
+
+All five skills (`skills/*/SKILL.md`) tell the agent to run `npx -y @chanmeng666/archlang` with no
+version. A later, incompatible CLI can change what a skill expects. He named 1.68.2 because that
+was the plugin commit's version; do not leave that literal in the files.
+
+**Hypothesis.** Pin at generate-or-release time from the package version (AGENTS.md: versions come
+from npm/tags, never a hand-written doc). The shape is `npx -y @chanmeng666/archlang@<version>`.
+Related residue: SR.32 item 4 (the `compatibility` line and docs-flags) and RM9.26 (README wording,
+already shipped as #1066).
+
+**Gate:** every skill invocation of the CLI is pinned; the pin is derived, not retyped; skill tests
+and `check:quick` stay green. **Size:** S.
+
+### SK.2 · `archlang-export` should ask before adding `--install` — `todo`
+
+**Observed** (same review): "`archlang-export` adds `--install` by default for PDF/PNG. That runs
+`npm install` in the user's current directory, so it would be nicer to ask first."
+
+`skills/archlang-export/SKILL.md` puts `--install` on the happy-path compile commands for PDF and
+PNG (step 4). `--install` is the CLI's opt-in that runs the package manager in `cwd` (npm
+`install` or yarn `add`) for a missing optional render dependency (`@resvg/resvg-js` or `pdfkit`)
+and retries (`src/cli/serialize.ts`, `autoInstall`). SVG and DXF need no optional deps.
+
+**Hypothesis.** The skill should add `--install` only after the user agrees, because it writes
+packages into the current folder. If they decline, keep a path: SVG or DXF, or a later retry.
+The skill already has a "missing optional package: repeat with `--install`" fallback; use that
+after consent, not as the default. The umbrella `skills/archlang/SKILL.md` also mentions
+`--install` on preview; keep the two consistent.
+
+**Gate:** the export skill's happy-path PDF/PNG commands do not include `--install` until the user
+has agreed; a declined install still has a path. Skill tests green. **Size:** S.
+
+## Found while fixing the 3D floor seams (2026-12-02)
+
+### FS.1 · A thicker wall ending on a thinner one pokes past its far face — `todo`
+
+A wall end is square-capped half its own thickness past its end (`wallBand`,
+`src/geometry/band.ts`), so a 200 mm stem ending on a 100 mm wall stands 50 mm proud of that wall's
+far face, in the plan's poché and in the 3D preview alike: a 200 × 50 mm bump into the room beyond.
+`townhouse`'s `spine` on `w_back` shows it on every storey; the smallest repro is
+`wall { (0,3000) (6000,3000) }` at 100 mm with `wall { (3000,0) (3000,3000) }` at 200 mm (the
+outline runs `3100,3050 → 3100,3100 → 2900,3100 → 2900,3050`). ADR 0027 states the cap rule, names
+this very case as intended ("its cap takes a little more than the thinner wall's inset") and measures
+net area off it, so stopping the cap at the meeting wall's far face revises the ADR and moves drawings
+and `describe()`'s net areas (`townhouse`'s `r_kitchen`, `r_bed2`, `r_master`: 17.14 → 17.15 m²).
+
+Decided by RM-D143 (`docs/plans/product-roadmap/rulings.md` §6.56): fix it, in scope only. Where a
+wall end lands inside the continuous run of one other wall (not at its endpoint), that end's solid
+is clipped at the other wall's far face (an offset line, or a concentric arc on a curved run), so an
+off-centre, angled or curved T stands proud nowhere; for a square T on the centreline that equals a
+cap of the smaller half-thickness. Only the wall whose run holds the end counts. Free ends, L
+corners, collinear thickness changes and junctions of several wall ends keep ADR 0027's cap (FS.4).
+Over the 38 examples only `townhouse` has such a joint (`spine` 200 mm on `w_back` 100 mm, once a
+storey). Every consumer of `wallBand` (net area, quantities, the wall's `bounds()`, the facade, the
+joinery and the 3D preview reading it) gets the same clipped solid. Every other example stays
+byte-identical in SVG, `describe()` and `lint()` (pinned by test); `townhouse`'s moves (net areas,
+`--facts quantities` and `takeoff` face lengths and net perimeters, each storey's net total) are
+explained in the PR, never re-pinned to green. The same PR amends ADR 0027's Decision §1 and its
+consequence, the two "square cap at a free end" notes in `docs/analysis.md`, and says the area change
+under Changed in `CHANGELOG.md`. A compiler change, not a small card: `v3.md` §3 stage 1b core lane,
+after 1.70.0.
+
+### FS.4 · Thicker walls stand proud at L corners and wall-end junctions — `decision`
+
+RM-D143 left these out of FS.1. At an L corner of unequal walls, at a collinear thickness change and
+where several wall ends meet, a thicker wall's square cap stands past the thinner wall's face:
+`materials`' `p_spine` (150 mm) at (12000,5800) pokes 25 mm into `r_wc` past `p_wc_n` and leaves a
+25 × 75 mm nib past `p_wc_w` into `r_shop`; its 300 mm `w_north` stands 50 mm and 35 mm proud of
+`w_west` (200 mm) and `w_east` (230 mm) on the outside at its two corners. Unlike a T there is no
+single wall to clip against, so first decide who owns the step (often the thicker wall really does
+run on, as at an outside corner). Moves `materials` and possibly more; decide after FS.1 lands.
+
+### FS.2 · A door casing's inner edge line stipples where it meets the lining — `todo`
+
+In the 3D preview a door's casing leg and its lining meet on the jamb plane, and the line at that
+inside corner draws dashed at the preview's scale (`laneway-house`'s garden door, `townhouse`'s
+upper doors). Observed on main at `3b882f5f` with the replay's end frame at 2000 × 1300: not drawing
+the casing's `EdgesGeometry` removes it, and with the lining or the casing left out of the payload
+the line is clean. The likeliest cause, unconfirmed, is a face of one competing with the other's
+line in depth. Fix it in `packages/archlang-3d/src/replay/`, with the key frames re-pinned from CI.
+
+### FS.3 · Two flat surfaces overlapping by 1 cm² or less can lose a rim line — `todo`
+
+`flatLines` (`packages/archlang-3d/src/replay/floor-lines.ts`) cuts a floor's edge where a partner's
+edge lies along it without asking which side of the line each surface lies on. Floors, and site
+surfaces of one colour, that overlap by more than 1 cm² are lifted apart and are never partners, so
+only an overlap of 1 cm² or less reaches it: there a stretch of the outer rim both share is treated
+as a seam. Check the sides before cutting.
+
+## Found in user feedback (2026-12-04): Show HN and Discussions
+
+Readers' comments on the Show HN thread ([item 50706368](https://news.ycombinator.com/item?id=50706368),
+57 comments, captured 2026-12-04) and [Discussion #1137](https://github.com/ChanMeng666/archlang/discussions/1137),
+merged into themes. Each entry says what was checked. Imperial units are not repeated here: the new
+evidence is a dated line under P2-10 (Wave 4), and the concentric-seating question is a line under
+P3-7. Things that are already in the language (stairs, levels, imperial input) are UF.12.
+
+### UF.1 · Storeys of a multi-level plan do not line up when switching levels — `todo`
+
+**Observed** (speps): in Riverside House, switching L1 and L2 shifts the plan, so the two floors cannot
+be compared by flicking between them. **Checked** on `main` with `arch compile
+examples/showcase/riverside-house.arch`: both pages are A3 at the same scale, but L1's viewBox starts
+at y = -10390 and L2's at y = -11300, a 910 mm shift (9.1 mm on paper at 1:100). Each storey's drawing
+is centred on its own page (`src/backends/svg.ts`, the page rectangle from `src/sheet.ts`), and L1 also
+draws the site (garden, terraces, river) that L2 does not. **First idea:** one page origin for every
+storey of a plan (the union of the storeys' extents), so the building sits at the same sheet position on
+each page. **Open:** is that the default (it moves every multi-level example's SVG) or opt-in; does the
+playground's level switcher keep the view across the switch.
+Sources: https://news.ycombinator.com/item?id=50748973
+
+### UF.2 · A caret in the source should highlight what that statement drew — `todo`
+
+**Observed** (three readers): placing the cursor on a statement, for example a `furniture sofa …` line,
+should highlight that piece in the preview. **Checked:** the reverse exists: a click on the drawing
+moves the caret to the source (`playground/src/interact.ts`, from `annotate`'s `data-span`); nothing
+maps a caret to the drawing in the playground or the VS Code extension. **First idea:** on a selection
+change, find the `[data-span]` nodes whose span holds the caret and outline them; walls carry no
+anchors (reference § Source anchors), so a wall statement needs its own answer. **Open:** the VS Code
+preview too, or the playground first.
+Sources: https://news.ycombinator.com/item?id=50746829, https://news.ycombinator.com/item?id=50751634,
+https://news.ycombinator.com/item?id=50747091
+
+### UF.3 · 3D preview: doors and windows reported as flat voids — `todo`
+
+**Observed** (Hasz): "windows/doors show as flat void floating in space". **Not reproduced from
+source:** `archlang3d build` of Riverside House on `main` writes door leaves, linings and casings, and
+window frames, glass (translucent, alpha 0.4), reveals, sills and boards (`packages/archlang-3d/src/mesh/`,
+`build.ts`, `openings.ts`); the playground builds the same mesh (`playground/src/plan3d.ts`). **First
+step:** get the plan, the view and a screenshot from the reporter; then check whether the pale
+translucent glass reads as a hole at the preview's default camera. **Open:** whether it is a defect at
+all.
+Sources: https://news.ycombinator.com/item?id=50747091
+
+### UF.4 · The preview pans without bounds; a reader asks for pages — `todo`
+
+**Observed** (exabrial): the drawing area scrolls without limit in every direction; "Normal books have
+pages." **Checked:** `playground/src/pan-zoom.ts` clamps the zoom (0.01 to 40) but not the translation;
+there is a Fit button. The compiled SVG already is a page when the plan declares `paper`. **First
+idea:** keep at least part of the page in view (clamp the pan to the page plus a margin), or a page
+view that shows the sheet and steps between storeys. **Open:** what to do for a plan with no `paper`.
+Sources: https://news.ycombinator.com/item?id=50749674
+
+### UF.5 · Write an as-built room by its tape-measured clear size — `todo`
+
+**Observed** (CyLith): recording an existing house is hard because rooms are measured on wall
+centrelines while a tape or laser measures face to face; sondr3 found the same alignment work painful in
+another tool. **Checked:** rooms are centreline shapes (ADR 0027); `flush` measures furniture from the
+inner face, but no room form takes a clear size. Related: U.9 (draw the clear size) and RM9.30 (an
+as-built reading of the rules). **First idea:** an input form that states a room's clear width and depth
+and derives the centreline box from the wall thicknesses. **Open:** how it composes with `walls from
+rooms` and with walls of two thicknesses; reconciling inconsistent measurements is out of scope.
+Sources: https://news.ycombinator.com/item?id=50747519, https://news.ycombinator.com/item?id=50747352
+
+### UF.6 · A layout solver from a room programme — `decision`
+
+Two readers expected to list rooms, sizes and needs (a window or not, daily routes) and get a plan.
+ADR 0004 and ADR 0006 keep `compile()` free of search; a solver could only be an explicit source
+transform. Whether one is in scope at all is the owner's call.
+Sources: https://news.ycombinator.com/item?id=50748415, https://news.ycombinator.com/item?id=50747721
+
+### UF.7 · Structural and MEP layers (framing, electrical, plumbing, HVAC) — `decision`
+
+Asked for by two readers, including stud framing at US spacings and penetrations planning. The language
+draws a plan only, with no structural or MEP model. **MEP ruled (RM-D147):** electrical, plumbing and HVAC
+stay out of the core, drawn by packages outside it through the public extension surface; a community
+package may be linked from the docs once it is on npm, marked as not part of ArchLang, not reviewed and
+not a compliance check. The CLI gains no `--plugin` loader for now (RM-D148). Issue #1263 proposes such a
+package: when it is published, add the link. Structural framing is still the owner's call.
+Sources: https://news.ycombinator.com/item?id=50747091, https://news.ycombinator.com/item?id=50754154
+
+### UF.8 · Region- or parcel-specific rule checking — `decision`
+
+Readers asked for checks against a code or a parcel's rules. Today's regional lint profiles
+(`us-`, `uk-`, `cn-residential-advisory`) are advisory reference profiles, not a compliance review
+(ADR 0005); a parcel-level reading would extend that only as advice. The owner decides whether to go
+further than the advisory site envelope already carded.
+Sources: https://news.ycombinator.com/item?id=50749302, https://news.ycombinator.com/item?id=50747091,
+https://news.ycombinator.com/item?id=50754154
+
+### UF.9 · Game-map outputs (a Doom map, tabletop battlemaps) — `decision`
+
+One reader asked for a Doom map as a compile output; another for battlemaps with world state (chests).
+A new output format for games is outside today's plan, DXF and PDF outputs; whether to take it on, in
+core or downstream like archlang-3d, is the owner's call.
+Sources: https://news.ycombinator.com/item?id=50751294, https://news.ycombinator.com/item?id=50751336
+
+### UF.10 · Drag-and-drop furniture editing on the 2D plan — `decision`
+
+One reader would add drag-and-drop pieces to the plan. The source is the plan, so a drag would have to
+write the source back; whether the playground edits by direct manipulation at all is the owner's call.
+Sources: https://news.ycombinator.com/item?id=50749323
+
+### UF.11 · Use cases named by readers — `note`
+
+Evidence only, no work. Renovation and kitchen planning to the millimetre; recording an as-built
+house or a digital twin; a floor plan behind a home-automation dashboard (the `annotate` anchors
+`data-arch-id` and `data-arch-kind` already let a page bind clicks to rooms); game terrain maps and
+battlemaps; furnishing suggestions for an empty house; drawing a plan from an image through an
+assistant (docs: `from-an-image.md`); taking the 3D preview into Blender (the GLB download); comparing
+with a SketchUp MCP connector; an auditorium with concentric seating (P3-7).
+Sources: https://news.ycombinator.com/item?id=50752540, https://news.ycombinator.com/item?id=50747559,
+https://news.ycombinator.com/item?id=50747352, https://news.ycombinator.com/item?id=50747519,
+https://news.ycombinator.com/item?id=50751522, https://news.ycombinator.com/item?id=50747721,
+https://news.ycombinator.com/item?id=50751369, https://news.ycombinator.com/item?id=50746641,
+https://news.ycombinator.com/item?id=50751336, https://news.ycombinator.com/item?id=50747152,
+https://news.ycombinator.com/item?id=50748467, https://news.ycombinator.com/item?id=50748916,
+https://news.ycombinator.com/item?id=50748647, https://news.ycombinator.com/item?id=50747095,
+https://news.ycombinator.com/item?id=50749323, https://news.ycombinator.com/item?id=50754154
+
+### UF.12 · Readers asked for stairs, several floors and imperial input, which exist — `todo`
+
+**Observed:** three readers asked for things the language has: stairs (reference § Vertical
+circulation, v1.21), several floors (§ Levels, v1.21) and feet-and-inch input (§ Imperial input).
+Another reader answered the stairs question with the reference link. **Checked:** the landing page
+(`docs-site/index.md`) and `README.md` mention stairs only in the 3D line, and neither mentions levels
+or imperial input. **First idea:** one line each on the landing page and in the README, linking the
+reference sections. **Open:** wording, and whether the playground's sample list should open on a
+multi-level plan.
+Sources: https://news.ycombinator.com/item?id=50746548, https://news.ycombinator.com/item?id=50746870,
+https://news.ycombinator.com/item?id=50747091
+
+### UF.13 · Imperial literals round one by one, so `12ft` + `12ft` misses a `24ft` wall — `todo`
+
+**Observed** (2026-12-07, drawing a feet-and-inches demo for the Show HN replies): a two-storey plan
+with a `24ft` shell and two stacked `12ft` rooms failed with `E_OPENING_NO_SHARED_WALL` on the
+front door ("no wall lies on the edge `on hall.bottom` names (on y 7316 …)"). **Checked** on 1.72.0:
+each imperial literal rounds to a whole millimetre on its own (reference § Imperial input,
+`imperialToMm` in `src/num-format.ts`), so `24ft` = 7315 and `12ft` + `12ft` = 7316. The room edge
+sits 1 mm off the wall, and the error does not point at the rounding. Without the door nothing flags
+the gap: strict `validate` gives the same warnings as the exact plan. A literal whose total is a whole
+number of inches divisible by 5 converts exactly and never drifts.
+Minimal repro in [#1273](https://github.com/ChanMeng666/archlang/issues/1273). **Done so far:** the
+trap and the workaround (write a length once, reuse it by `let` or a datum) are in reference §
+Imperial input. **First idea:** when an opening or room edge misses a wall by no more than 1 mm per
+imperial literal involved, say so in the diagnostic's message or hint, naming the two coordinates.
+**Open:** whether to change the semantics instead (keep exact values until resolve, round once),
+which moves every imperial plan's bytes and the documented rule, so it would need an ADR.
+Sources: https://github.com/ChanMeng666/archlang/issues/1273
 
 ## Found while landing 1.68.0 (arc openings, arc rooms, telemetry; 2026-11-23)
 
@@ -1009,8 +1272,9 @@ is:
 - rooms inside a component instance (a plan body can name them, `in u1.bed`, but the stage writes
   nothing for one; a single-storey plan's bytes and a storey's must agree if that changes);
 - rooms over `MAX_ROOM_AREA_M2`;
-- a room that already holds any furniture (fill-only: it is never topped up);
-- relational rooms with no fixed `at`.
+- a room that already holds any furniture (fill-only: it is never topped up).
+
+A relational room (`right-of a …`) is furnished like an absolute one since SR4b.1.
 
 A kitchen run additionally needs a wall with an `id=` of its own for `against wall` to name;
 without one the required piece has no position and the use is left out.
@@ -1552,6 +1816,9 @@ version. The audit's agent met `--install` guidance that a local `npm i` had alr
 
 **Hypothesis.** A read-only CLI verb. The network lookup of the latest version must be
 optional and off by default so the verb works offline.
+RM-D119 makes that the only update check: `doctor --check-updates`, run by the user, never an
+automatic one. It also compares the version a skill or plugin declares with the CLI's own (BW6/BW7,
+`docs/plans/borrow-archify-section/`).
 
 **Gate:** `arch doctor --json` reports each item on a clean install and on one without the
 optional dependencies. **Size:** S.
@@ -1578,6 +1845,7 @@ what remains of this card.
 
 **Hypothesis.** The playground cannot load pdfkit; the core already produces the sheet SVG.
 Whether a vector path is worth the bundle is open.
+The hosted server's side of the same gap (no vector PDF for a user who has only the hosted server) is HX.2.
 
 **Gate:** CI's `npm run e2e:playground` covers the chosen behaviour; the playground bundle size
 before and after is quoted. **Size:** M.
@@ -1721,11 +1989,242 @@ Dockerfile installs the `@chanmeng666/archlang-mcp` version in `packages/mcp/pac
 commit. **Gate:** after a release that moves the MCP package, a follow-up PR there moves the commit
 (`.claude/commands/release-check.md`).
 
-### O.18 · The awesome-openclaw-skills entry (#610) waits on its maintainers (BLOCKED on a third party) — `todo`
+## Hosted export and agent access (opened 2026-11-30, ADR 0036)
 
-`VoltAgent/awesome-openclaw-skills` declines brand-new skills, so the entry for the ClawHub skill
-(`docs/seo.md` § 8) is deferred; its draft is in the session archive. **Gate:** the skill shows
-users on ClawHub, then the entry is filed.
+These four entries come from one question: should ArchLang pair a local process with an open browser
+tab for agents, and what does a user who has only the hosted server lack? They were recorded on
+2026-11-30 at the owner's request, with `docs/adr/0036-no-local-bridge-agents-reach-archlang-through-text.md`
+(Proposed, a draft).
+
+**HX.1 and HX.4 were decided the same day by the coordinating Claude session, under the owner's
+delegation** (her words: 请你帮我做出最佳决策，然后记录下来，本次对话不做具体的开发，仅做开发规划。), and are
+hers to overrule in one sentence: rulings RM-D117 and RM-D118, `docs/plans/product-roadmap/rulings.md`
+§ 6.49. They are therefore not in "Awaiting an owner decision" above. The full plan, the acceptance
+checklist, the sweep of public descriptions and the replacement wording are in `docs/plans/hosted-export.md`.
+HX.2 is ordered after HX.1, and HX.3 stays parked. The owner has not ruled on ADR 0036's decisions 1 to 3.
+No code or copy changes with this record. Numbers are from core 1.69.0, measured 2026-11-30 on Windows
+with Node, `dist/` built 2026-11-29.
+
+### HX.1 · A user who has only the hosted server cannot get a DXF — `todo`
+
+**Observed.** `compile`'s `format` is `z.enum(["svg", "txt", "json", "png"])`
+(`packages/mcp/src/tools.ts`); `dxf` and `pdf` are in neither MCP server. `packages/mcp/capabilities.md`
+says "`dxf`: no dependency, CLI only", and that line is generated (`packages/mcp/scripts/gen-capabilities.ts`
+marks every export format that `compile` lacks); it first appeared on 2026-11-11 (commit `9d0190d5`,
+PR #703) and states the state, not a reason. **No recorded reason was found** for leaving DXF out (ADRs,
+plans, backlog, rulings, git history, PRs and issues were searched). "Nobody asked for it" is an
+inference. `toDxf(scene)` (`src/export/dxf.ts`) is pure, sync, zero-dependency and public
+(`src/index.ts`); a scratch build of the hosted Worker on 2026-11-30 (3,599,227 bytes, 1,024 KiB gzip)
+contains it. Today a hosted-only user gets a DXF this way: the agent calls `link`, gives the
+`playground` URL, and the user chooses Share, Export, Download, DXF in the playground, which builds the
+DXF in the browser from the plan in the URL fragment (`skills/archlang-export/SKILL.md`, "When the CLI
+cannot run"). No link opens on an export: the only hash flags are `edit` and `3d`
+(`playground/src/share.ts`).
+
+**Measured** (core 1.69.0, 2026-11-30; "tokens" is bytes divided by 4):
+
+| Plan | Source (bytes) | SVG (bytes, tokens) | DXF (bytes, tokens) | DXF gzipped (bytes; Node `zlib.gzipSync`, default level) | `toDxf` alone, Node (ms) |
+|---|---:|---:|---:|---:|---:|
+| `one-room` | 742 | 5,461 (1.4k) | 6,282 (1.6k) | 1,450 | 5.2 |
+| `studio` | 3,883 | 20,125 (5.0k) | 28,291 (7.1k) | 4,722 | 4.5 |
+| `classroom-block` | 5,763 | 114,510 (28.6k) | 90,720 (22.7k) | 12,013 | 17.4 |
+| `courtyard-house` | 14,427 | 118,668 (29.7k) | 139,576 (34.9k) | 19,505 | 13.7 |
+| `hillside-villa` (2 storeys, summed) | 18,422 | 259,620 (64.9k) | 303,195 (75.8k) | 43,142 | 21.9 |
+| synthetic 60 KB grid (`measure-cpu.mjs`'s generator) | 61,293 | 456,725 (114k) | 481,652 (120k) | 33,787 | 11.4 |
+
+A DXF is about 0.8 to 1.4 times the size of the SVG that `compile` already returns whole (0.79 for
+`classroom-block`, 1.41 for `studio`).
+
+**The options, with the facts for each.**
+
+1. **`format:"dxf"` as text in the `compile` result.** Reuses `toDxf`, already bundled; about 4 to 22 ms
+   in Node on Windows (core 1.69.0, 2026-11-30) on top of the compile. Token cost is the DXF column
+   above (7k for `studio`, 35k for `courtyard-house`), 0.8 to 1.4 times the SVG's. The plan stays inside the existing `/mcp` call, which already has a per-address
+   limit. A new enum value is an additive schema change, but any `packages/mcp` change ships with the
+   next release's `release:pin` bump (`.claude/rules/mcp.md`), and `capabilities.md` is regenerated
+   (`npm run gen:mcp-capabilities`). The user still has no file: the model must turn the text into one,
+   and the repository records nothing about whether a chat host lets it.
+2. **A hosted download URL, `/dxf/<payload>` (and `/pdf/`), mirroring `GET /svg/<payload>`.** `/svg/`
+   takes the playground's `#z=` token (`base64url(deflate-raw(source))`), at most 88,406 characters
+   (`MCP_PAYLOAD_CAP_CHARS`) inflating to at most 64 KiB, answers 400 for a malformed payload, 413 over
+   the caps, 422 for a plan with errors and 429 over its per-address rate on a cache miss (3,000 a
+   minute, `RATE_SVG`); it sends a strong `ETag`, `public, max-age=300, stale-while-revalidate=86400`
+   unpinned, and `public, max-age=31536000, immutable` on the pinned `/v/<render version>/svg/<payload>`,
+   which is also the edge-cache key (`packages/mcp-worker/src/app.ts`, `handleSvg`). A DXF twin needs:
+   a route and parser (`parseSvgPath` already strips a `.svg` suffix), a content type
+   (`application/dxf` is what the playground's blob uses), the same cache, `ETag` and rate-limit
+   structure, a rule for storeys (`/svg/` serves the lowest storey only and has no `level` parameter),
+   and a way for the agent to learn the URL (ADR 0026 lists "A `link` result that also names the `/svg/`
+   URL" as deferred). Privacy: the plan is in the URL path and reaches the edge, exactly as for `/svg/`
+   (`docs-site/privacy.md`, "The hosted MCP endpoint"); nothing is stored but the rendered file in the
+   edge cache. Abuse: the rate binding plus the zone rule outside the repository (100 requests per 10 s
+   per IP). A `/pdf/` twin additionally needs `pdfkit` and the font inside the Worker (HX.2).
+3. **A short link, `/s/<id>.dxf` or `.pdf` (ADR 0034).** The playground Worker holds a stored plan in
+   KV and serves `/s/<id>.png` (resvg-wasm, cached, `RATE_PREVIEW`), so a DXF would be a route and a
+   `toDxf` call. But a plan is stored only when its owner asks: "Copy short link is the one action that
+   sends a plan to the server" (ADR 0034), and `docs-site/privacy.md` lists it as the one thing on the
+   sites that stores a plan. The MCP `link` tool "builds its URLs locally and fetches nothing"
+   (`openWorldHint: false`, `tools.ts`) and mints no short link; having it store a plan would reverse
+   that. The playground Worker's `pdfkit` is a stub too.
+4. **`link` returning a playground deep link that opens on an export.** Needs a new hash flag and a
+   playground change (`playground/src/share.ts` holds the flag rules). The plan stays in the fragment
+   (the privacy advantage over 2 and 3). A browser download generally needs a user action (inferred).
+   The PDF it reached would be the raster one (U.18).
+5. **An MCP resource, an embedded resource, or `downloadFile` from the viewer.** The installed
+   `@modelcontextprotocol/ext-apps` 2.1.0 has `App.downloadFile` (`ui/download-file`), taking an
+   embedded resource or a `resource_link` the host fetches, and a host capability of the same name.
+   The viewer (`packages/mcp-worker/src/viewer/viewer.ts`) uses only `callServerTool`. Which hosts
+   honour any of this is not determined; ADR 0026 records one host where the viewer renders and claims
+   no other.
+
+**Not determined.** Host support for file delivery, a download link, a `resource_link` or
+`downloadFile`; a host's tool-result size limit (none is stated for text); the size and time of a
+`/dxf/` response on the platform (the table is Node); how a storey selector should work.
+
+**Decision (the coordinating session, under the owner's delegation, 2026-11-30; hers to overrule in one
+sentence; RM-D117).** Build option 2 for DXF only: `GET /dxf/<payload>` on the hosted server, modelled on
+`/svg/<payload>`. Same payload token, same caps, the same pinned-version path, caching and `ETag`, the same
+rate check on a cache miss, 422 for a plan with errors; the response is a file download (a DXF content
+type and `Content-Disposition: attachment` with a filename). Reason: it reuses what `/svg/` already has,
+needs no dependency and no storage, and costs the model a short URL instead of 7k to 76k tokens (`studio`,
+`courtyard-house` and `hillside-villa`; 120k for the 60 KB synthetic plan).
+
+- **Not chosen.** Option 1: the same order of token cost as the SVG (0.8 to 1.4 times), and the user still has
+  no file. Option 3: it stores a plan, and `link` fetches nothing by design. Option 4: a playground change,
+  and the PDF it reaches is the raster one (U.18). A DXF format in the stdio server: a local agent has the
+  CLI (ADR 0012, ADR 0015).
+- **How the agent learns the URL is part of the build.** The hosted server names it where ADR 0026 deferred
+  "A `link` result that also names the `/svg/` URL". The `link` promise holds for `playground` and `embed`
+  (the plan stays in the fragment); the download URL carries the plan in the path to the hosted server when
+  it is opened, as `/svg/` does. The `link` description (`packages/mcp/src/tools.ts:871`, shared by both servers, so the hosted-only
+  sentence needs a per-server override of the kind `pngUnavailable` already is), the hosted `read_me`, the
+  `archlang-export` skill ("When the CLI cannot run": DXF by the download URL, PDF and PNG by the playground
+  as now), `docs/integrations.md`, `docs-site/privacy.md` and the generated `capabilities.md` must say so
+  (ten files carry the wording, listed in the plan, § 3).
+- **Open design points** (decided in the build's review, by the evidence named in the plan, § 2): (A) where
+  the URL sits. In the `link` result it costs tokens only when a plan is shared, but the agent must know to
+  call `link` and the description's "never sent to a server" needs a qualifier; in the hosted `compile`
+  result the agent always sees it, but it adds 590 to 7,403 characters (`one-room` to `hillside-villa`,
+  2026-11-30) to every result. The coordinator's lean is `link`, with `read_me` naming it. (B) the storey
+  selector: `/svg/` serves the lowest storey only, so a multi-storey plan needs one URL per storey (for
+  example a query parameter) and the result must say how many there are. (C) the exact content type and
+  filename (`floorplan.dxf`, `floorplan.L2.dxf`, the playground's and the CLI's one scheme). (D) a separate
+  rate-limit binding or `RATE_SVG`. (E) a `resource_link` or `downloadFile` follow-up, only once host
+  support is known (not determined today). (F) how hosts treat a URL of several thousand characters (not
+  determined).
+- **Plan, checklist, estimate:** `docs/plans/hosted-export.md` §§ 1 to 3; roadmap card RM9.39, about 3 days
+  (AI-collaboration days, plus or minus 50 per cent). Basis: the `/svg/` route is about 125 lines
+  (`packages/mcp-worker/src/app.ts` 473 to 598) and its tests about 140 lines (`worker.test.ts`, the 14 tests in the block at 630 to 771),
+  most of which a `/dxf/` route reuses; the new work is the storey selector, the URL field and its text,
+  the documents and the platform measurement. **Gate:** the checklist in the plan, § 3 (golden bytes against
+  the CLI's `toDxf`, tests named after the `/svg/` tests, a multi-storey plan storey by storey, CPU p50 and
+  p95 for the 60 KB plan on the platform inside `cpu_ms: 5000`, the bundle-size change recorded, `compat-check`
+  additive, every document updated in the same PR, the shim version through `release:pin` at release).
+  **Depends on** HX.4 step (a) only for the documents. **Size:** M.
+
+### HX.2 · A vector PDF for a hosted-only user waits on `pdfkit` in a Worker — `deferred`
+
+**Observed.** `toPdf(scene)` (`src/export/pdf.ts`) needs the optional `pdfkit` (`import("pdfkit")`) and
+reads the bundled font (`assets/fonts/Roboto-Regular.ttf`, 515,100 bytes) through lazy `node:fs`
+(`src/backends/font.ts`). The hosted Worker build and the playground Worker both replace `pdfkit` with a
+module that throws (`packages/mcp-worker/scripts/build.mjs`, `playground/wrangler.jsonc`). `pdfkit`
+0.20.2 ships a browser build, `js/pdfkit.browser.mjs` (241 KB); no repository code uses it. The
+playground's PDF is a raster made with jsPDF (U.18); on 2026-11-30 a hosted-only user gets that one
+(`skills/archlang-export/SKILL.md` says "a vector PDF needs the CLI"). The CLI's PDFs measure 8,000 to
+74,502 bytes for the examples above (28,993 bytes for the 60 KB synthetic plan).
+
+**Plan: a time-boxed test, after HX.1** (roadmap card RM9.40, about 0.5 day; `docs/plans/hosted-export.md`
+§ 6; ordered by the coordinating session under the owner's delegation, 2026-11-30, RM-D117). Stays
+`deferred` until HX.1 is merged, because it reuses that route's skeleton and measurement harness. The test
+is a scratch build, not shipped, in `wrangler dev --local`: `toPdf` with `pdfkit`'s browser build and the
+font passed as bytes, over `one-room`, `studio`, `courtyard-house`, `hillside-villa` and the 60 KB plan.
+Record whether the PDF is valid (compared with the CLI's bytes, which are deterministic, `src/export/pdf.ts`),
+CPU p50 and p95 against `limits.cpu_ms: 5000`, and the change in the Worker's size and gzip size. **Time
+box:** one AI-collaboration day. **Stop condition** (the coordinator's proposal, adjustable): stop and record
+"PDF stays CLI and playground only" if the browser build gives no valid PDF for the examples within the
+box, or p95 CPU exceeds 1,000 ms for any example or 2,500 ms for the 60 KB plan, or the Worker's gzip size
+grows by more than 1 MiB (the repository states a platform limit of 10 MiB compressed, ADR 0034; the hosted
+Worker was 1,024 KiB gzip on 2026-11-30). If it passes, the next step is a `/pdf/` route like HX.1's, as its
+own card, and a fresh look at the raster PDF (U.18). **Size:** S for the test, M for a route.
+
+### HX.3 · Copy a reference to an element from a rendered plan — `parked`
+
+**Observed.** No request is recorded. The idea: a person points at an element in a rendered plan and
+the agent learns which one. The groundwork on 2026-11-30:
+
+- `compile(source, { annotate: true })` stamps `data-span="start:end"`, `data-arch-id`,
+  `data-arch-kind`, `data-arch-label` and `data-arch-primary` (`src/backends/svg.ts`, the
+  `opts.annotate` block); it is opt-in (ADR 0007) and exports never carry it.
+- The MCP `compile` passes `annotate` only for `format:"txt"` (`packages/mcp/src/tools.ts`), so the SVG
+  in the hosted viewer has no element ids.
+- The playground hit-tests a click (`playground/src/interact.ts`) and shows a room's facts card
+  (`playground/src/room-card.ts`) with "Jump to source" in edit mode. It has no copy-id or
+  copy-reference action.
+- The viewer has no handler that selects or identifies an element (its pointer and click handlers only
+  pan and zoom) and uses only `callServerTool` (for `lint`). The
+  installed ext-apps 2.1.0 has `sendMessage` and `updateModelContext`; which hosts honour them is not
+  determined. The viewer sets `webMcpBridge: false` because it "has no tools of its own" (its comment);
+  that is unrelated to sending text back.
+
+**The two smallest forms** (inferred): (a) a playground button that copies the element's id and source
+span as text, to paste to an agent; (b) the viewer sending that text with `sendMessage` where the host
+supports it. For (b) the SVG the viewer draws would have to carry ids, which changes what `compile`
+returns to the viewer and is its own design (the `annotate` option, ADR 0007, and the hosted result's
+size). A wall has no one element to point at (unioned geometry), and a `dim` as a selectable control is the open
+question of A.2.
+
+**Gate to promote.** A request, from a user or an agent session, that the text reference would not
+answer. Until then, nothing. ADR 0036 decision 3.
+
+### HX.4 · Public descriptions read as if the MCP tools produce DXF and PDF — `todo`
+
+**Observed (2026-11-30; the sweep in `docs/plans/hosted-export.md` § 4.1 is the full list).**
+
+- **Reads as if the MCP tools return DXF and PDF (four):**
+  - `packages/mcp/server.json:5`, the registry description: "Floor plans as code: compile, lint and
+    repair ArchLang (.arch) floor plans to SVG, DXF and PDF." The `.mcpb` manifest copies it.
+  - `docs-site/mcp.md:3-5`: "ArchLang is an open-source language for floor plans … you write `.arch` text
+    and compile it to SVG, DXF or PDF."
+  - `.claude-plugin/marketplace.json:12`: "The archlang skill and MCP server: author .arch floor plans and
+    compile them to SVG/DXF/PDF with linting and geometric validation."
+  - `llms-install.md:3-4`: "`.arch` source compiles to SVG, DXF or PDF. Its MCP server gives an agent the
+    tools …"
+- **Accurate but ambiguous (two):** `plugins/archlang/README.md:3-4` and the ArchLang row of
+  `docs-site/floor-plan-tools-for-ai-agents.md:19`.
+- **Accurate, silent about DXF on the hosted side:** `docs/integrations.md` (lines 66 and 180-182: "the
+  hosted server has no PNG or PDF renderer"; `archlang-export` "hands PDF, PNG and DXF to the Playground
+  through the `link` tool"), `packages/mcp/capabilities.md` ("CLI only"), the `archlang-export` skill, the
+  hosted `read_me` and the tool descriptions.
+- Against the enum: neither MCP server's `compile` returns `dxf` or `pdf` (HX.1). The language and the
+  CLI produce both.
+
+The descriptions are accurate about the language and the CLI and can be read as a claim about the MCP
+tools. `server.json` is version-pinned (`.claude/rules/mcp.md`: a `packages/mcp` change ships with a
+version bump, its `description` is capped at 100 characters), so changing it rides a release.
+
+**Decision (the coordinating session, under the owner's delegation, 2026-11-30; hers to overrule in one
+sentence; RM-D118).** Correct the wording first, independently of HX.1: a public description should be true on
+the day it is read, not conditional on work that has not shipped, and after HX.1 the PDF half would still be
+untrue. The sweep of every surface (file and line, the exact sentence, accurate or reads as if, 2026-11-30)
+and the replacement wording for each are in `docs/plans/hosted-export.md` § 4 (the hosted-only surfaces
+get a second sentence for after HX.1; the pinned manifests do not). Four surfaces read as if: `packages/mcp/server.json:5`, `docs-site/mcp.md:3-5`,
+`.claude-plugin/marketplace.json:12` and `llms-install.md:3-4`. Two more are accurate but ambiguous:
+`plugins/archlang/README.md:3-4` and the ArchLang row of `docs-site/floor-plan-tools-for-ai-agents.md:19`.
+
+- **Step (a), first** (roadmap card RM9.38, about 0.5 day, docs only): the surfaces that are not
+  version-pinned, with the "true today" wording. The high-tier `.claude-plugin/marketplace.json`
+  (`scripts/risk-tier.mjs`) goes in its own small PR.
+- **Step (b), at the next release** through `release:pin` (owner-only): `packages/mcp/server.json` (at most
+  100 characters; a change needs the shim version bump in `package.json` and both `server.json` fields,
+  `.claude/rules/mcp.md`), and the `.mcpb` manifest that copies its description. **One wording, true today and after HX.1:** "Compile, lint, repair .arch floor plans. Tools return SVG, ASCII, JSON; the CLI adds DXF and PDF." (97 characters). It
+  describes what the package's tools return and sends DXF and PDF to the CLI; it carries no hosted-only
+  claim, because the `.mcpb` bundle that copies it runs the local stdio server. The hosted-only fact (a DXF
+  download URL) goes only on surfaces that describe the hosted server: `docs-site/mcp.md`, the hosted
+  `read_me`, `docs/integrations.md`, the skill's "When the CLI cannot run" section.
+- **Changes only on a publish or resubmission:** the MCP registry entry, the `.mcpb` bundle, the Docker MCP
+  Catalog entry (O.17), the OpenAI directory listing, the awesome-list submissions and Glama's listing.
+
+This entry changes none of those files; step (a) is its own card.
 
 ## Visual-assets residue (from `archlang-lab/plans/visual-assets/handoff.md`, 2026-11-04)
 
@@ -1748,7 +2247,7 @@ Product-roadmap RM8.3 (PR #701) builds the rest of this item: each of the nine `
 ever pick a finish before building anything.
 
 - VA.4 · `--theme` on the CLI — done by #695 → archived (lab)
-- VA.5 · Shadows in the replay — done by #737 (RM8.8, baked contact shadows) → archived (lab)
+- VA.5 · Shadows in the replay — done by #737 (RM8.8, baked contact shadows) → archived (lab); removed on owner request (showcase-redesign SR0, PR #1118)
 
 ## Playground residue (public-surfaces cards P2 and P3, 2026-11-06)
 
@@ -2142,14 +2641,7 @@ been there since 2026-08-26 (CV13), so RM1.1b's auditors must not record it so. 
 (4) fixed with a test (a drawing change for (4): byte identity per RM-D56); (2), (3), (5) a fix or
 a stated limit; (6) the RM1.1b audit brief says it.
 
-### SR.8 · `check:quick` stops on an excluded generated file (#981) — `todo`
-
-When the changed files are only biome-excluded ones (`src/context-size.ts`), `check:quick` runs
-`biome (1 files)`, biome says "No files were processed in the specified paths", and the gate stops
-before tsc, drift and vitest. Same class as RM0.11 (2) (a lockfile-only change). The fix: hand
-biome only paths its config does not exclude, skip it when none are left, and quote the path
-arguments. **Gate:** a test of the selection; a change touching only that file runs the later
-steps.
+- SR.8 · `check:quick` stops on an excluded generated file (#981) — done by #1154 → archived (lab)
 
 ### SR.9 · TR12 leftovers (#985) — `todo`
 
@@ -2463,6 +2955,192 @@ space or a non-ASCII character (`%20`) would fail the same way.
    `docs/testing.md:123` wants a visible skip that fails under CI.
 3. The `~`-segment assertion is redundant and breaks on a real long name that contains `~`.
 
+## Review residue of the 2026-11-29 session (PRs #1065–#1094)
+
+Each entry is residue the coordinator carded from that session's reviews; split one off when it is picked up.
+
+### SR.32 · Skills, `explain` and docs-flags residue (#1065, #1066, #1068) — `todo`
+
+1. The umbrella `skills/archlang/SKILL.md` has the same gaps #1065 fixed in the two skills: the fixed `review.png`, no
+   coverage or null handling, no `explain` or `A_*` note, no path for pre-existing warnings.
+2. `archlang explain` does not know the `A_*` codes (`A_WET_UNSTACKED`, `A_NO_ENTRANCE_ROOM`, `A_BEDROOMS_EQUAL_SIZE`).
+3. The regex at `test/docs-flags.test.ts:96` skips `@chanmeng666/archlang@<version>`.
+4. `docs-site/start.md:27` has no provenance line; the skills' `compatibility` line could carry the pinned version; at
+   ZIP build, check that the pinned archlang-3d version exists on npm. The command-level pin (every
+   skill's `npx` invocation, not just the compatibility line) is SK.1.
+5. `W_PATH_TOO_NARROW` and `W_DOOR_CLEARANCE` should cross-reference each other in their messages.
+6. #1068: the 3D command table has no structured `required` field; the OpenAI ZIP check derives required flags from
+   the text `(required` in a description.
+(`north <deg>` in `spec.llm.md` is already in RM9.33.)
+
+### SR.33 · Stair-landing residue (#1067) — `todo`
+
+m4, a landing that is part ground, part room; m6, the `1e-6` mm seam tolerance. Which ground kinds count is RM9.36.
+
+### SR.34 · Circulation-rule residue (#1069, CV16) — `todo`
+
+A corridor holding its own lift or stair is silent on single-storey plans; no label reads as `circulation`; the dedupe
+sort sets the emission order; an exempt landing does not mark its door; Stair Hall, Sunroom Entry, Mudroom and Hotel
+Corridor still report; an exterior stair onto a balcony still flags a dead-end hall.
+
+### SR.35 · The sync-main CHANGELOG union drops the blank line before a new `###` — `todo`
+
+Source: the 2026-11-29 session's merges. **Done when:** `npm run sync:main` keeps the blank line, with a test.
+
+### SR.36 · TR14 cache growth: per-run apt-debs keys and `node-cache-Linux` — `todo`
+
+TR14 stays `doing` (RM-D113): the cache measures 10.71 GB against the 8 GB target. **Done when:** the per-run
+apt-debs keys and the `node-cache-Linux` key stop growing the cache, and a read shows it under 8 GB.
+
+### SR.37 · CV11 rule PR questions (#1082, #1092) — `todo`
+
+Should non-residential kitchens be judged? The rule PR must decide on core-and-shell, wc-off-servery and n7-back-hall,
+which `finish` leaves empty. 42 to 44 test fixtures and 10 eval goldens fire; they go to the rule PR (RM-D110).
+Also from #1082: the Windows `UPDATE_KEYFRAMES` run that re-takes the 3D key frames (CI-pinned, so `taken` keeps only
+the Linux entry), and the readability of the counters that tiny-house, studio and the docs fences gained.
+
+### SR.38 · CV-F1 residue (#1073) — `todo`
+
+Polygon and circular kitchens get no landing run; `digest:preview` does not cover the snapshot laws;
+`W_ANNOTATION_OVERLAP` after the sheet stage (4 of 700 off-corpus plans, 0 in the corpus; accepted in RM-D104).
+
+### SR.39 · RM9.20 residue (#1076) — `todo`
+
+Tie messages name upstairs terrace or roof doors (s7, t3b); t7c reads a garage side door as the main entrance;
+brief-level intent (needs an Intent field, RM-D106); alcove, porch and courtyard limits; the non-residential gate (j1,
+j3); D4 equivariance does not cover multi-storey plans; a cased-opening front door is not judged.
+
+### SR.40 · RM9.21 residue (#1085) — `todo`
+
+"Dual master" labels or briefs are not read; multi-storey bedrooms wait on PS2.14; doorless plans; a shared corridor
+merges flats; the home-unclear message names "no living room" for the two-kitchen case (c3), where the
+fault is the second kitchen; the taste budget margin is down to 1,002× (see 3.20, added by #1094).
+
+### SR.41 · RM9.37 residue (#1078) — `todo`
+
+Witness lines and the stretched page on skewed facades; the rotation step at 0°; curved sides read to the centreline
+bulge; probe-path undercounts on orthogonal plans; the SVG/PDF chrome fallback differs from stored chrome on 27 plans;
+the near-axis trimmed mitre up to 1.25 mm; a single leaning wall reads h·tanθ short.
+
+### SR.42 · BND.1 residue (#1081) — `todo`
+
+A plain Vite consumer must mark `clipper2-wasm` and `@resvg/resvg-js` external; `arch-plan@0.1.2` still carries the old
+URL form; the gate-select five-trees set is at its 30-file ceiling.
+
+### SR.43 · New-card candidates from the RM9.28 benchmark (summary §7, #1075) — `todo`
+
+Fireplaces and chimneys; open roofed spaces as rooms; winder stairs; non-rectangular rooms in `walls from rooms`,
+`between` and `against`; `W_ROOM_DISCONNECTED` with stair-only attics; the mullion minimum; closet-door clearances; `W_DIM_INSIDE` with
+two buildings; the h23 sharp-angle spike; `against` on a slanted wall (`E_FURN_AGAINST`, h23, part of the
+non-rectangular-rooms candidate); the spec does not gloss `vanity` (a dressing table in the catalog; a washroom basin
+is `basin`; h11, h17, h22 wrote it wrongly). Each becomes a card only after a minimal reproduction (as RM9.31).
+
+### SR.44 · Nothing server-side protects archlang `main`; the push deny list has gaps (RM-D115): done by RM-D116, waiting to be archived — `note`
+
+**Result (2026-11-29, RM-D116):** the owner said "帮我开分支保护". Branch protection on archlang `main` now requires a
+pull request (0 approvals, so the one-person train flow is unchanged) and binds admins (`enforce_admins: true`).
+The 10 required checks (strict), the force-push ban and the deletion ban are unchanged. No workflow pushes `main`,
+and `scripts/merge-train.mjs` already refuses `gh --admin` and `--auto`. The deny list's spelling gaps below stay
+open but are no longer the only guard. The hook idea is optional and not done.
+
+The owner's decision to take (`docs/plans/product-roadmap/rulings.md` §6.47). GitHub `main` has no required reviews,
+`enforce_admins` is false and there is no ruleset, so the `.claude/settings.json` deny list is the only guard, and a
+list of spellings cannot be complete. Gaps present at base: the PowerShell `-C` route; `push -u origin main`,
+`refs/heads/main`, `HEAD:refs/heads/main`, `+main`, `feat/x:main`; `--git-dir=`; a bare `push`.
+**Recommendation:** enable branch protection or a ruleset on archlang `main` (the real backstop); optionally have the
+PreToolUse hook `.claude/hooks/local-gate.mjs` resolve a push target's remote and branch. **Done when:** the owner
+has decided; then the protection or the hook change lands.
+
+### SR.45 · Over-claims left by the `evaluatorOf` fix (#1087) — `todo`
+
+The comments claim more than the code does at `src/registry.ts:86-88`, `src/ir.ts:1037-1038` and
+`test/plugins.test.ts:173-175`; and the null / non-function wording at `src/evaluator.ts:63-64` is off.
+**Done when:** each comment states only the cases the code covers.
+
+## Review residue of the 2026-12-02 session (PRs #1107–#1110)
+
+### SR.46 · Playground E2E "the worker draws what the page draws, byte for byte" reads a UI class — `todo`
+
+PR #1109 run 46781841282, job "Playground E2E chromium 2/3": `playground/e2e/editing.spec.ts:238`,
+"townhouse: the worker's render is the page's", failed on the attempt and the retry, then passed on a
+rerun of the same commit (a docs-only diff; `main` green). The log already shows the one differing
+line: the root `<svg>` carried `class="pg-fade-in"` on one side and `class=""` on the other. That
+class is the preview's fade-in (`playground/src/preview.ts`, added on render and removed on
+`animationend`), and the test reads the live DOM (`.pz-stage svg` `outerHTML`), so it can catch the
+class mid-animation. Not a drawing difference.
+**Done when:** the comparison ignores the fade-in class (strip it, or wait for `animationend`) and
+still fails on any difference in the drawing itself (a red case with one changed drawing attribute).
+
+## Found while landing the PRs of 2026-12-04/05 UTC (#1146–#1164)
+
+### SR.48 · Playground E2E "in view mode the one storey switcher … drives both views" is flaky — `todo`
+
+`playground/e2e/preview3d.spec.ts:286` failed on the try and the retry in three runs on 2026-12-04; six
+failed tries, five of them at `:305`:
+- run 47340936624 (fix/nightly-1099): `:305` on both tries, `toHaveAttribute("data-view", "L2")` after
+  the level-2 click in the 3D view;
+- run 47344622382, attempt 1 (same branch): the first try at `:288`, the first `waitForPlan`
+  (`html[data-booting]` still there after 15 s, `playground/e2e/fixtures.ts:87`), the retry at `:305`
+  (`gh run view --log-failed --attempt 1`; attempt 2 was cancelled);
+- run 47316807218 (feat/sr7.34-legend-essentials, red for another reason too): `:305` on both tries.
+
+On fix/nightly-1099 it passed on the next head, a lockfile and allowlist change that cannot reach it.
+It recurred on `main`'s push run 47472189240 (`6a16ecf7`, the #1164 merge), `:305` on both tries
+(`data-view` still `"all"`), while #1164's own PR run had passed the same job.
+Mostly one symptom, sometimes two, so read the traces before choosing a fix (`playwright-report-chromium-1` artifacts of
+those runs, while they last). Leads, unverified: on a plain visit the first compile waits for the
+browser's idle time (card MP5), which a loaded runner can starve past the 15 s; and unlike its
+neighbours (the PG5b cases use `reducedMotion: "reduce"`) this case opens the 3D view with the
+first-open animation playing when it clicks the storey.
+**Done when:** the cause is named from a trace, the fix is not a raised timeout, and the case passes
+`--repeat-each=20` on CI.
+
+### SR.49 · Playground E2E engines: two WebKit boot cases of `panels.spec.ts` run at their 90 s budget — `todo`
+
+`main`'s push run 47450951669 (`582821a7`, 2026-12-04 UTC) went red on the "Playground E2E engines" job, WebKit
+only: `playground/e2e/panels.spec.ts:239` ("a failed compiler load is asked for again …") failed at `:263` and
+passed on its retry; `:290` ("a second failed boot reloads the page once …") failed on both tries, each the 90 s
+test timeout waiting for `#share > summary` (`panels.spec.ts:303`). The commit was #1158's merge, which changed the
+compiler these cases load (`src/parser.ts`, `src/ir.ts`, `src/describe.ts`) and one generated line of
+`playground/src/arch-language.js`. The next push run (47452589254, `dc5ef61a`) was green. Red runs undercount
+this: `:239`'s fail-then-pass never turns a run red, and three red runs that night on `feat/sr4c-playground-cards`
+had their engines job cancelled 1–2 minutes in, with these cases in flight. On green `main` pushes they run close to the budget: `:239` 1.2–1.3 min and `:290`
+50.6 s–1.5 min (runs 47452589254, 47446415589, 47445571919, 47444276227).
+**Done when:** a trace names why WebKit spends most of the 90 s here (`:290` uses the page four times,
+`panels.spec.ts:306,314,321,328`, plus the reloaded page's boot, under `WEBKIT_SLOW` at `:217`),
+and the case either gets faster or gets a budget the trace justifies; then it passes `--repeat-each=10` on
+WebKit in CI.
+
+### SR.50 · A plan statement read before `parsePlan`'s switch escapes the setting lists — `todo`
+
+`datum level` (BW11, #1158) is read before `switch (t.value)` (`src/parser.ts`, after `atSheetText()`), and
+`PLAN_SETTING_KEYWORDS` (`src/ast.ts`) still lacks `datum`: `E_LEVEL_MIX`'s message and catalogue fix, which list
+what stays beside the `level` blocks, omit it. The guard that should have caught it, `test/levels.test.ts`
+(`[...settings, "sheet text"]`), hand-adds the contextual starts instead of deriving them; BW20's new guard
+(`test/setting-repeated.test.ts`, `[...words, "sheet", "datum"]`, on #1164, not yet on `main`) has `datum` but
+repeats the hand-added pattern. No behaviour is wrong today (`datum level` inside a `level` is its own `E_PARSE`).
+After #1164 merges. **Done when:** `datum` is in `PLAN_SETTING_KEYWORDS` (what moves: generated
+`src/error-catalog-fixes.ts`, `docs/error-codes.md` and `llms-full.txt`, and the hand-written list in
+`docs/language-reference.md` that `test/levels.test.ts` checks); and the parser's pre-switch reads are driven
+by one table (start word plus display name) that both guards read, or a planted pre-switch read is shown to
+turn both guards red.
+
+### SR.51 · `compat-check` flags a literal or tagged union gaining or losing `| undefined` as a break — `todo`
+
+Reproduced in review of #1165 with the unmodified `scripts/compat-check.mjs` (`typeSurface` +
+`compareTypeSurfaces`) on two small `.d.ts` files: an input `mode: "a" | "b"` becoming `"a" | "b" | undefined`
+(and a member `street: "N" | "S"` likewise) is reported as a "narrowed input type"; `number` or
+`string | number` gaining `| undefined` is not. A tagged union of objects does the same (`{ type: "sq"; n: number }
+| { type: "circ" }` as an input gaining `| undefined`). Cause: `enumDiff` and `variantDiff` both build
+`rest … || "never"` and feed `compatible("never", "undefined", "input")`, and `subsumes` does not treat `never` as
+contained in every type, so all-literal (enum-like) unions and tagged unions of objects take the path; a plain
+union such as `string | number` does not. The mirror case, an output literal union losing
+`| undefined` reported as a "widened output type", has the same cause. First reported by the BW19 executor,
+whose one-line probe (`if (sub === "never") return true;` in `subsumes`) cleared it. **Done when:** a test in
+`test/release-compat.test.ts` reproduces the false positives (a literal union and a tagged union gaining
+`| undefined` as input, and the output mirror) and the fix turns them green, with cases proving
+the two real breaks (an input losing `undefined`, an output gaining it) are still flagged.
+
 ## Test-programme findings (promo-credit programme, 2026-11-16)
 
 From `docs/plans/product-roadmap/2026-11-test-findings.md` (§ 3, § 4, § 5). RR.8 (2), the
@@ -2632,6 +3310,8 @@ proven by a SHA-256 sweep over the shipped examples), and a corpus entry in the 
 | P2-10 | Feet-and-inches display formatting (`dimension_units standard`) | `todo` | **Display only** — millimetres stay the internal unit and the measured truth. Route through `fmt()` |
 | P2-8 | Targeted dimension selection (dimensions on named walls/fixtures) | `todo` | Composes with the sheet layer |
 | P2-2 | Room-relative door hand | `todo` | **Behaviour change for every plan with a reversed wall — must be staged.** (a) an advisory `W_*` naming the doors whose hand would move, zero geometry change; (b) the flip behind a release boundary, goldens re-blessed after review. Check the `place … mirror` goldens specifically: `frame.ts`'s `det < 0` handedness flip must compose with the new rule, not fight it |
+
+**P2-10 evidence (2026-12-04):** readers ask for feet and inches on the drawing, not only as input: [Discussion #1137](https://github.com/ChanMeng666/archlang/discussions/1137) ("It looks like you can specify units in imperial in the code, but the rendered output is all in metric"; US lumber and drywall come in imperial sizes), and on the Show HN thread [bklyn11201](https://news.ycombinator.com/item?id=50749302) ("USA friendly (e.g., measurements …)") and [Hasz](https://news.ycombinator.com/item?id=50747091) ("units :)"). Still to learn from them: which outputs need imperial first (dimension strings, the schedule, areas in sq ft, DXF units).
 
 ### 4.5 · Deferred by name in v1.31.0 — `todo`
 
@@ -2868,6 +3548,7 @@ flag, not a step.
   Any future design must first answer what the handed rules (`hinge left`,
   `against wall … side left`, `anchor top-left`, `right-of`) mean at non-axis angles, plus grid snap
   and `fmt()` stability.
+  **Evidence (2026-12-04):** a reader asked whether an auditorium with concentric seat rows can be drawn ([Show HN](https://news.ycombinator.com/item?id=50747095)). Curved walls and arc rooms exist, but a piece turns only by quarter turns and the expression language has no `sin`/`cos`, so seats cannot face the centre of an arc.
 
 ### SET · Settled — never re-propose — `note`
 

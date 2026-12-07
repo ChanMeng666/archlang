@@ -1,6 +1,6 @@
 /** visual regression — golden PNG pixel-diff. */
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -202,6 +202,31 @@ describe("visual regression — golden PNG pixel-diff", () => {
     expect(errors).toEqual([]);
     await diffAgainstGolden("garden-courtyard.arch", scene!);
   });
+
+  // The rest of the showcase set (card SR2), one golden per page (a storeyed plan's `.L<n>`), keyed
+  // by basename as `schedule.test.ts` looks them up: every plan of it opts into `schedule` or
+  // `legend`, and the theme variants of drafting-sheets are the goldens that draw each built-in
+  // theme on a full sheet. Read from the directory, `lib/` (component modules, no drawing) apart;
+  // kit-of-parts reads its library through a World, as `arch` does.
+  const SHOWCASE = join(__dirname, "..", "examples", "showcase");
+  const showcaseLib = Object.fromEntries(
+    readdirSync(join(SHOWCASE, "lib"))
+      .filter((f) => f.endsWith(".arch"))
+      .map((f) => [`lib/${f}`, readFileSync(join(SHOWCASE, "lib", f), "utf8")]),
+  );
+  const showcasePlans = readdirSync(SHOWCASE)
+    .filter((f) => f.endsWith(".arch") && f !== "garden-courtyard.arch")
+    .sort();
+  for (const name of showcasePlans) {
+    it(`showcase/${name} matches its golden(s)`, async () => {
+      const world = makeVirtualWorld(showcaseLib);
+      const { scene, pages, errors } = compile(example(`showcase/${name}`), { world, noCache: true });
+      expect(errors).toEqual([]);
+      if (pages && pages.length > 0) {
+        for (const p of pages) await diffAgainstGolden(`${name}.L${p.level}`, p.scene);
+      } else await diffAgainstGolden(name, scene!);
+    });
+  }
 
   // Multi-storey: one golden per PAGE. A single golden of `scene` would pin only the
   // lowest level, leaving an upper storey's drawing unguarded.

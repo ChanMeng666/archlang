@@ -6,8 +6,20 @@
  * showcase plan lives under `examples/showcase/` and the law's rows are the top-level
  * `examples/*.arch` only (`familiesLawRows`, `test/helpers/new-families-law.ts`).
  *
- * A closed list, sorted, each entry under `examples/showcase/`: the premise case checks all of
- * that, and that each entry exists and does name a new word (an entry that no longer needs the
- * exemption is removed). Each new entry is argued in its PR.
+ * Since card SR2 (showcase-redesign ruling SR-D2: `examples/showcase/` is the set the public
+ * surfaces show, and the one directory where every one of the 119 families may appear) the list
+ * is the directory, derived, never typed: every `.arch` under `examples/showcase/`, its component
+ * library (`lib/`) included, sorted. It was a closed, hand-argued list of one file
+ * (`garden-courtyard.arch`) while that plan was the only showcase; the set now shows the new
+ * families across fifteen plans, their theme variants and the library a plan imports, so the
+ * exemption is the directory's, and the premise case still checks each entry lives there and
+ * that the set as a whole names a new word.
  */
-export const SHOWCASE_PLANS: readonly string[] = ["examples/showcase/garden-courtyard.arch"];
+import { REPO_ROOT, walkFiles } from "./corpus.js";
+import { join, relative } from "node:path";
+
+export const SHOWCASE_DIR = "examples/showcase";
+
+export const SHOWCASE_PLANS: readonly string[] = walkFiles(join(REPO_ROOT, SHOWCASE_DIR))
+  .map((p) => relative(REPO_ROOT, p).split("\\").join("/"))
+  .sort();

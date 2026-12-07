@@ -20,10 +20,11 @@
  *   that premise, over every `.arch` and Markdown file the repository ships, so the law cannot pass
  *   because a plan stopped being in its corpus; "ships" means tracked by git, or untracked and not
  *   ignored, `test/helpers/shipped-sources.ts`, so gitignored local output is never read). The one
- *   exception is the closed list `SHOWCASE_PLANS` (`test/helpers/showcase-plans.ts`, card RM8.5):
- *   plans under `examples/showcase/` that show the new families on purpose. They are never rows
- *   (the rows are the top-level examples), so the law's statement, rows and baseline are unchanged;
- *   only the premise's coverage narrows, by exactly that list.
+ *   exception is `SHOWCASE_PLANS` (`test/helpers/showcase-plans.ts`, card RM8.5; since card SR2
+ *   every `.arch` under `examples/showcase/`, derived from the directory): plans that show the new
+ *   families on purpose. They are never rows (the rows are the top-level examples), so the law's
+ *   statement, rows and baseline are unchanged; only the premise's coverage narrows, by exactly
+ *   that directory.
  * - `inline:families-before-legend` — every family that existed before the tranche on one sheet,
  *   with its legend: the legend lists fixture rows in `FIXTURE_FAMILIES` order, so a family slotted
  *   in rather than appended would move this row.
@@ -124,41 +125,41 @@ const BASELINE: [string, string][] = [
   ["716e2346ce1b0e0c5ad12dd655af1d4dc245e04a3af7fd85f072f7a6753894d4", "examples/aquarium.arch"],
   ["b65120c0078ef74191d75591963b87f64f2f0c6494282cb2eaecb845c75a9f25", "examples/attached.arch"],
   ["66953696a4068f38098818a9ff40218e0fafebba3707d17defa1e4d762ab1ec4", "examples/bungalow.arch"], // CV13 (was 49d92a00): example source edited (chairs added); CV11-examples (was 385eb047): example source edited (hob landings added)
-  ["7bdbe984d504513537c0bf753f401f4b6addacd38068e9a65452e2bbdeff71d6", "examples/classroom-block.arch"],
-  ["4cc89eced25fa8e7b789ba3bc39130f48af7bd483942a11ad23d9d99a94c968d", "examples/clinic.arch"],
-  ["ed3c8eaef8469c663df9a8799d6586aa5061d35d0b318c9a2339d4b74214661a", "examples/corner-cafe.arch"], // CV11-examples (was 85fb5d78): example source edited (hob landings added)
-  ["a526e515464a6c249b0067fd8d24f55d72a787fac62572f5c49688e329cc1d86", "examples/courtyard-family.arch"], // new example (RM8.5, the courtyard-family showcase); CV11-examples (was fbd2bd10): example source edited (hob landings added)
-  ["adaaed7c33c4a9b94526554d78245134c857f588436218d8cc2db74e166cc1ea", "examples/courtyard-house.arch"], // CV13 (was 54e3c3c5): example source edited (chairs added); CV11-examples (was 042a55e6): example source edited (hob landings added)
+  ["56c76d32583dc13878f50f16c9882ea1f1dcd3643b72e9afb0b3bfb38957b33c", "examples/classroom-block.arch"], // SR7.37 (was 7bdbe984; tag fill)
+  ["a04cf9ae09af2f0142840561db4fc8eee93817e95c08403e32dedb6d00a882e0", "examples/clinic.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 4cc89ece)
+  ["b2a6c7acf299f8d971475656e13ed2c1c88f35e7b56d86c437dcf53128fd7156", "examples/corner-cafe.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was ed3c8eae); CV11-examples (was 85fb5d78): example source edited (hob landings added)
+  ["cef68fe0277734c01650117c1dac90a7a4113da8512dd9c5694659ed422da596", "examples/courtyard-family.arch"], // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 52082cd9); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 878163e7); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 64fb062d); SR7.1 (was 6fdc202a; chains stand off the building, not the ground); SR7.37 (was a526e515; label mask); new example (RM8.5, the courtyard-family showcase); CV11-examples (was fbd2bd10): example source edited (hob landings added)
+  ["dfa48b4473339bfbb700671f7b4779a6f4b1e1085e2f9d327138e86c08a85a16", "examples/courtyard-house.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was adaaed7c); CV13 (was 54e3c3c5): example source edited (chairs added); CV11-examples (was 042a55e6): example source edited (hob landings added)
   ["64306dad9a39bce2fd931ee0c735eb658b4ca9d670eda13697a0438585a9caef", "examples/furnished-flat.arch"], // CV11-examples (was 4cc9df18): example source edited (hob landings added)
   ["258681d9f66e5578ff99e17f77d3b301da6d2dbd3fca5ac4a80a0e1e33615ae1", "examples/gallery-l.arch"],
-  ["016d13816e12d75911ff304b961d4f849294cd53e39de6d0b74a1ddad6822f01", "examples/garden-house.arch"], // RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was f751c9de); CV11-examples (was 5d5e7b26): example source edited (hob landings added)
+  ["4ea6712e67602112b8ba46740ae3d20ecd9f7db5c0cd0d575bae00d6ecf8dfe5", "examples/garden-house.arch"], // SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was addd7232); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 09f8bc99); SR7.73: lounger drawn along its length (was c3371f59); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 51d80d92); SR7.2: level 2 draws only a balcony, no ground, so it drops the lot line and its frame (was 8b84dfbc); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 6d0ed42b); SR7.1 (was 8f9ac031; chains stand off the building, not the ground); SR7.37 (was 016d1381; label mask); RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was f751c9de); CV11-examples (was 5d5e7b26): example source edited (hob landings added)
   ["35690644d6aa6904a0658b1c234b99954a52d330a013e4289e4d2d028d36baee", "examples/garden-loft.arch"], // CV13 (was 4b4d7b00): example source edited (chairs added); CV11-examples (was 55957d57): example source edited (hob landings added)
   ["1fba23d430a77dc9fec8e9f6311d12fda479a00b66a9bb90470a7ef3f2c1b372", "examples/hexagon-pavilion.arch"], // CV13 (was 8bd6a37e): example source edited (chairs added)
-  ["4494e993a05380c77c2623671d455bfe86448ea6addaa2f4c1f62c92dd5eccd1", "examples/hillside-villa.arch"], // RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was a7f940b3); CV11-examples (was 24c97182): example source edited (hob landings added)
+  ["e8ebc13346f30be3810aa25169376a2e098c979068c3079f6d83b693c281cfb3", "examples/hillside-villa.arch"], // SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 3b2840c1); SR7.73: lounger drawn along its length (was af9a8542); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 61f4a6be); SR7.1 (was 41e2159a; chains stand off the building, not the ground); SR7.37 (was 4494e993; label mask); RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was a7f940b3); CV11-examples (was 24c97182): example source edited (hob landings added)
   ["ce9b9e11648695612c26accbcb69426c0da421d3d0a6fd2e679a57bcf1d5d454", "examples/imports.arch"], // CV11-examples (was b3ed32c9): example source edited (hob landings added)
   ["843afb4ea037cd75677b0673aab23b19706ac5752bcde41d036102e30981e747", "examples/knob-flat.arch"], // new example (P4, the knobs example); CV11-examples (was d9a87f34): example source edited (hob landings added)
   ["57dfcbbdf70dda18ef9d8e4d31ac82efce15383d2c7b2c1ee67ea20a9cff39cd", "examples/laneway-house.arch"], // CV13 (was b9093b92): example source edited (chairs added); CV11-examples (was 1381be2e): example source edited (hob landings added)
-  ["632355c7aef92a8575d2dc0c2475e98d23da816297130573d65aab17584af632", "examples/library.arch"], // CV11-examples (was b8a131dd): example source edited (hob landings added)
-  ["f7dd7ef9a52f8da5a49f25f36428bbc33d754b113c1b4964e3508b5b8c65d43f", "examples/materials.arch"],
+  ["95bfcd6282612dc1cc2894c310c5c5fa93d482869634fe7811f215ea47dbc956", "examples/library.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 632355c7); CV11-examples (was b8a131dd): example source edited (hob landings added)
+  ["5c36c400ad1b1bdb912d32242bfda0edf81ac4e192050d51d2c0051ee564f47d", "examples/materials.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was f7dd7ef9)
   ["b82630a3e096c4328d93982f581c817698e4ac5c9cb965b56562b320f54b80b5", "examples/museum-wing.arch"],
   ["25ce0b468db11db582491d07df83390a831cd5522fce2167650b009ba822f5eb", "examples/museum-wings.arch"],
   ["ed71bbdda5b24b9a8f7871521dc0145742ef06ed8604e232064b02183e129ec7", "examples/museum.arch"],
   ["45f4b26abfa7c62fa3b0c6c94fcbe2af3e4b11db62bba0b16f0e0567969a3bb4", "examples/one-room.arch"],
   ["4064206eb1e0357dd6f2bf27ee3ab812f1be6dc9d6e7228c2b0f4170566e90ff", "examples/parametric.arch"],
-  ["3e8f017a6c11cbdd1e84257a94ac2f22cf75fc62a3853bf8a03b2765e21342b1", "examples/practice-office.arch"], // CV11-examples (was de77b7b0): example source edited (hob landings added)
+  ["e26378b3e2fb37e7031084c411335eb9a50b8adbeb74e333fbad7840c02cf760", "examples/practice-office.arch"], // SR7.37 (was 3e8f017a; tag fill); CV11-examples (was de77b7b0): example source edited (hob landings added)
   ["951e34f89dc87e2d5392057c226606941437fe736604af7571c2e41141519738", "examples/relational.arch"], // CV11-examples (was 438ead3b): example source edited (hob landings added)
-  ["982eeb5c5345a5a0b750c8dd8ebfdf3efeeb235e9e2816dc2a000236416147ad", "examples/remodel.arch"], // SR.15 (was 131d7956); CV13 (was e034f7f8): example source edited (chairs added); CV11-examples (was bbbdef1a): example source edited (hob landings added)
-  ["157e38a1404dbc2adddd0832783a7424abaea04e111f44c467ec1fa9b7b70f12", "examples/sheet-notes.arch"],
+  ["7db786f9a72c09504954cc6907f96e8ac26ff6412d727a42957bab102098f717", "examples/remodel.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 31f6991e); SR7.32 (was 982eeb5c); SR.15 (was 131d7956); CV13 (was e034f7f8): example source edited (chairs added); CV11-examples (was bbbdef1a): example source edited (hob landings added)
+  ["e63aa1e271b2204e256ce5662fab92cb43242faef85ffe21fa8c4490e5238c06", "examples/sheet-notes.arch"], // SR7.37 (was 157e38a1; tag fill)
   ["d82daabc5733a61047d2a17a6a747a94835ab031073cc19a4c98cd962207d4fb", "examples/studio.arch"], // CV11-examples (was 1d9c8a9a): example source edited (hob landings added)
   ["8401b7ca2446be39a2a8ca157c82b4362dd22d8911e0bbe5795a4251002914d8", "examples/terrace-row.arch"], // CV08 (was 7784e0a7): example source edited (sofa turned to face the room); CV11-examples (was c43011c1): example source edited (hob landings added)
   ["78d8e4b1ef3ca7afd21a9ec05a638b1d426299d7fb57e7bf09f1b4bcd17e58d8", "examples/themed.arch"],
   ["299fef3d909a4062d297de7c81842a6630adbb191e6d350e058b550aa97eb70f", "examples/tiny-house.arch"], // CV11-examples (was 1183ede6): example source edited (hob landings added)
-  ["c03765701876ba6bfa6e3fdd59e1d4dac117c551f3e470881206988a1b426a36", "examples/townhouse.arch"], // RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV13 (was 3b76fb02): example source edited (chairs added); CV08 (was 067489db): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was d33a7ae4); CV11-examples (was d53b3a4b): example source edited (hob landings added)
+  ["e175ea40fd8bc1d560add9014d8a5ef16a8fae18edae45a08decf873ef8b312b", "examples/townhouse.arch"], // SR7.38 (was c0376570; thickness figure outside its unchained wall); RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV13 (was 3b76fb02): example source edited (chairs added); CV08 (was 067489db): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was d33a7ae4); CV11-examples (was d53b3a4b): example source edited (hob landings added)
   ["7d9680366da7f54a92ac8d224fe3fa46dc36385030e87365d0e9158494c52961", "examples/transit-hall.arch"],
-  ["6e3014ee1b48c4ca689b53a546c42784415d36f80775bb5cc4ed18dcfa495735", "examples/turning-stair.arch"], // RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 9914c01d)
+  ["bb52787a6dc4569e2db1510f88b65854d47b938ec610ed3252105dd6d16a6d61", "examples/turning-stair.arch"], // SR7.38 (was 6e3014ee; thickness figure outside its unchained wall); RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 9914c01d)
   ["d01102d26dc6fe46a1ff8cc8014fb01b510e04bbef939f495b636c7ca0563365", "examples/two-bed.arch"], // CV13 (was 1e2e65d0): example source edited (chairs added); CV11-examples (was 5befb53f): example source edited (hob landings added)
   ["913f2cb98409837e681c4f915ec1a9c04b77cfc2485eb7a3d966c2030ad01481", "examples/two-storey.arch"], // RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV11-examples (was c309fa15): example source edited (hob landings added)
-  ["8432714cfecca9b1fd1bd892489e8bb2a8777bd5cdba2c993737082873bd44ef", "inline:families-before-legend"], // CV11 (was 20f6d2fd): W_HOB_NO_LANDING registered
+  ["6a37557b4ca21a96ed15a43e14a68fec92e58eec32d9a3d855189149e7eb6288", "inline:families-before-legend"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 3dff5e86); SR7.8 (was 20f6d2fd): lint() alone gains one W_SEAT_DRAWN_TWICE, the grid's chair 400 mm right of its dining_table, behind the end chair that table draws; with the rule out of LINT_RULES this row is 20f6d2fd again
   ["6f9b9f86a99482c0ca862988a96dea45a10711ee0043353ae8ceffc3c7542892", "inline:near-words"], // AL4: the row edited, see the header
 ];
 
@@ -185,19 +186,27 @@ suite("visual-assets families — byte-identity law", () => {
     const words = new RegExp(`\\bfurniture\\s+(?:id=(?:"[^"]*"|\\S+)\\s+)?(${NEW_WORDS.join("|")})\\b`);
     expect(words.test("furniture id=lamp1 floor_lamp at (0,0)"), "the guard sees the id= form").toBe(true);
     expect(words.test("furniture palm at (0,0)"), "the guard sees the bare form").toBe(true);
-    // The showcase plans (RM8.5) name new words on purpose and are the only files skipped: a closed,
-    // sorted list, each under `examples/showcase/` (so never one of the law's rows, which are the
-    // top-level examples), each present and each naming a new word, or the exemption is not needed.
+    // The showcase plans (RM8.5) name new words on purpose and are the only files skipped: since
+    // card SR2 the whole `examples/showcase/` directory, derived from it (sorted, each under it, so
+    // never one of the law's rows, which are the top-level examples). One plan of it naming no new
+    // word is no longer a reason to drop it (it shows other families); the set as a whole must name
+    // one, or the exemption is not needed.
+    expect(SHOWCASE_PLANS.length).toBeGreaterThan(0);
     expect([...SHOWCASE_PLANS].sort()).toEqual(SHOWCASE_PLANS);
     expect(new Set(SHOWCASE_PLANS).size).toBe(SHOWCASE_PLANS.length);
     for (const p of SHOWCASE_PLANS) {
-      expect(p, "a showcase plan lives under examples/showcase/").toMatch(/^examples\/showcase\/[^/]+\.arch$/);
+      expect(p, "a showcase plan lives under examples/showcase/").toMatch(
+        /^examples\/showcase\/(?:[^/]+\/)*[^/]+\.arch$/,
+      );
       expect(
         ROWS.map((r) => r.name),
         "a showcase plan is never a row of the law",
       ).not.toContain(p);
-      expect(words.test(readFileSync(join(ROOT, p), "utf8")), `${p} names a new word`).toBe(true);
     }
+    expect(
+      SHOWCASE_PLANS.some((p) => words.test(readFileSync(join(ROOT, p), "utf8"))),
+      "the showcase set names a new word",
+    ).toBe(true);
     const users: string[] = [];
     const dirs = [
       "examples",

@@ -32,7 +32,7 @@ const planWith = (line: string): string => `plan "p" {\n  units mm\n  ${WALL}\n 
 const REPORTED = planWith("legend\n  axes { x at 0, 4000 y at 0 }");
 
 /** One line per clause: each is the only thing its plan drops. */
-const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level">, string]> = [
+const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level" | "datum">, string]> = [
   ["poche hatch", "wall id=h exterior thickness 200 material poche scale 2 { (0,4000) (4000,4000) }"],
   ["circle", "room id=c circle at (9000,1500) radius 1000"],
   ["label at", 'room id=l at (5000,0) size 2000x2000 label "L" at (5500,500)'],
@@ -50,6 +50,9 @@ const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level">, string]
   ["zone", 'zone west "West" { room id=z at (5000,0) size 2000x2000 }'],
   ["axes", "axes { x at 0, 4000 y at 0 }"],
   ["site boundary", "site { street south boundary (0,0) (5000,0) (5000,4000) }"],
+  ["site ground", "site { street south ground -450 }"],
+  // RM-D144: a site with no `street` is left out of the document, its `hemisphere` with it.
+  ["site hemisphere", "site { hemisphere south }"],
   ["schedule rooms", "schedule rooms"],
   ["schedule openings", "schedule openings"],
   ["legend", "legend"],
@@ -210,6 +213,18 @@ describe("a multi-storey plan answers for the export in hand", () => {
   it("and the other storey the other way round", async () => {
     const one = await renderArtifact(TWO_STOREYS, "json", ARGS, ".", { level: 1 });
     expect(clauses(one.dropped)).toEqual(["level", "void", "legend"]);
+  });
+
+  it("a `datum level` is a plan-wide row, after the storeys' (BW11)", () => {
+    const withDatum = TWO_STOREYS.replace("  legend\n", "  legend\n  datum level 2\n");
+    expect(planToJson(withDatum).dropped).toEqual([
+      { clause: "level", count: 1, text: 'level 1 "Ground floor"', level: 1 },
+      { clause: "void", count: 1, ids: ["v"], level: 1 },
+      { clause: "level", count: 1, text: "level 2", level: 2 },
+      { clause: "stair", count: 1, ids: ["s"], level: 2 },
+      { clause: "datum", count: 1, text: "datum level 2" },
+      { clause: "legend", count: 1 },
+    ]);
   });
 });
 
