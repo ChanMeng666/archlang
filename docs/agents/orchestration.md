@@ -35,9 +35,10 @@ merge procedure and the CI job map in `commands.md`.
 - **Parallel executors, within safe memory.** The laptop has 15 GB. Dispatch another executor only with at
   least 4 GB free (`Get-CimInstance Win32_OperatingSystem`); below 2.5 GB dispatch nothing new. Run cards
   whose files are disjoint in parallel; cards that re-pin the same goldens stay serial.
-- **A hook's block is final; say so in every brief.** Executors that wrap a command in a lock script
-  (`Invoke-Expression`, `cmd /c`) hide vitest from `.claude/hooks/local-gate.mjs` (its `verdict()` returns
-  null); two did, unasked. Briefs forbid wrappers, other shells, env vars and `#allow-local-heavy` to get past
+- **A hook's block is final; say so in every brief.** Two executors, unasked, ran vitest through a lock
+  script's `Invoke-Expression` or `cmd /c`, which `.claude/hooks/local-gate.mjs` did not read. It now reads the
+  quoted command of the common inline launchers, but still not a script file run by path (`gotchas.md`
+  § Tooling & process). Briefs forbid wrappers, other shells, env vars and `#allow-local-heavy` to get past
   any hook, and reviewers read the executor's wrapper scripts and logs.
 - **Count compiler-path bytes before dispatching.** Two cards that both grow the compiler chunk compete for the
   same few hundred bytes under the embed, compiler and first-use ceilings; have each executor run

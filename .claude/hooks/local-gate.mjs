@@ -4,6 +4,11 @@
 // comment token `#allow-local-heavy` with a reason; it is a comment in both shells.
 // The gate covers THIS repository only: a command that runs in another repository (a leading
 // `cd`, `Set-Location` or `pushd`, or `npm --prefix`) is that repository's business.
+// A heavy call is read where it runs: bare, or in the quoted text an inline launcher runs
+// (`bash -c '…'`, `sh -c`, `pwsh -c`, `powershell -Command`, `cmd /c "…"`, `Invoke-Expression '…'`;
+// `launched`). A script FILE written and then run by path (`.ps1`, `.cmd`, `.sh`) is not read: the
+// hook sees only the command line, so that route is guarded by the executor briefs (a blocked call is
+// never routed through a wrapper), not by this hook.
 //
 // It also runs for Edit | Write | MultiEdit | NotebookEdit, and holds `RULES`: the recurring
 // mistakes it refuses outright, whatever `#allow-local-heavy` says (see `RULES` below).
@@ -73,22 +78,99 @@ export function repoId(dir) {
 
 /** Heredoc bodies are data, not commands. */
 const dropHeredocs = (command) => command.replace(/<<-?\s*['"]?\w+['"]?[\s\S]*$/, "");
+/** A quoted string: double quotes (a backslash escapes) or single. */
+const QUOTED = /"(?:\\.|[^"\\])*"|'[^']*'/g;
 /** Invocations, not mentions: heredoc bodies dropped and every quoted string emptied. */
-const bareOf = (command) => dropHeredocs(command).replace(/"(?:\\.|[^"\\])*"|'[^']*'/g, '""');
+const bareOf = (command) => dropHeredocs(command).replace(QUOTED, '""');
 
-export function verdict(command, cwd, hookRepo) {
+/** PowerShell's options before `-Command`: `-NoProfile`, `-ExecutionPolicy Bypass`, `-WindowStyle:Hidden`. */
+const PS_OPTIONS = String.raw`(?:\s+-[a-z]+(?::\S+|\s+(?![-"'\0])[\w.]+)?)*?`;
+/**
+ * An inline launcher at the start of a simple command: a shell or `Invoke-Expression` handed the
+ * command text to run. `bash`/`sh`/`zsh`/`dash` with a `-c` option (`-c`, `-lc`, `--norc -c`);
+ * `pwsh` or `powershell` with `-Command` (or any prefix of it down to `-c`), and `powershell` with a
+ * quoted first argument (its positional parameter is the command; `pwsh`'s is a script file);
+ * `cmd /c` or `/k`; `Invoke-Expression` or `iex`. Each may follow a folder, `.exe`, PowerShell's `&`
+ * call operator or `X=1` assignments. A script file run by path is no launcher here.
+ */
+const LAUNCHER = new RegExp(
+  String.raw`(?:^|[;&|({\n])\s*(?:&\s*)?(?:[a-z_]\w*=\S*\s+)*(?:[^\s;&|(){}"'<>]*[\\/])?(?:` +
+    [
+      String.raw`(?:ba|z|da)?sh(?:\.exe)?(?:\s+--?[a-z][\w-]*)*?\s+-[a-z]*c[a-z]*(?=\s)`,
+      String.raw`(?:pwsh|powershell)(?:\.exe)?${PS_OPTIONS}\s+-c(?:o(?:m(?:m(?:a(?:n(?:d)?)?)?)?)?)?(?=\s)`,
+      String.raw`powershell(?:\.exe)?${PS_OPTIONS}(?=\s+["'])`,
+      String.raw`cmd(?:\.exe)?(?:\s+\/[a-z](?::\S*)?)*?\s+\/[ck](?=[\s"'])`,
+      String.raw`(?:invoke-expression|iex)(?:\s+-c\w*)?(?=[\s("'])`,
+    ].join("|") +
+    ")",
+  "gi",
+);
+/** Where a simple command ends: an unquoted `;`, `|`, `)`, `}`, newline, `&&` or a lone `&` (not `2>&1`, `&>`). */
+const COMMAND_END = /[;|\n)}]|&&|(?<!>)&(?!>)/;
+/** How many launchers deep `verdict` reads (`bash -c "pwsh -c '…'"` is two). */
+const LAUNCH_DEPTH = 3;
+
+/** A quoted string's text: the quotes removed, and `\"` or a backtick-escaped `"` read as `"`. */
+const unquote = (q) => (q[0] === "'" ? q.slice(1, -1) : q.slice(1, -1).replace(/[\\`](["\\`$])/g, "$1"));
+
+/**
+ * The commands `command`'s inline launchers run: for each launcher (`LAUNCHER`), the text of the
+ * quoted arguments of its simple command (adjacent quoted pieces joined as one word, words joined by
+ * `;`), and where the launcher starts in `command`. A launcher inside a quoted string or a heredoc
+ * body is a mention, not a launcher. Text the launcher computes (`iex ("npx " + "…")`, `$(…)`, an
+ * `-EncodedCommand`) is not read.
+ */
+export function launched(command) {
+  const text = dropHeredocs(command);
+  // Same length as `text`, every quoted string's inside blanked: a match here is outside quotes.
+  const masked = text.replace(QUOTED, (q) => q[0] + "\0".repeat(q.length - 2) + q[q.length - 1]);
+  const out = [];
+  for (const m of masked.matchAll(LAUNCHER)) {
+    const from = m.index + m[0].length;
+    const end = masked.slice(from).search(COMMAND_END);
+    const rest = text.slice(from, end < 0 ? text.length : from + end);
+    const words = [];
+    let last = -1;
+    for (const q of rest.matchAll(QUOTED)) {
+      if (q.index === last && words.length > 0) words[words.length - 1] += unquote(q[0]);
+      else words.push(unquote(q[0]));
+      last = q.index + q[0].length;
+    }
+    if (words.length > 0) out.push({ at: m.index, body: words.join("; ") });
+  }
+  return out;
+}
+
+/**
+ * The heavy suite `command` runs in this repository (its `HEAVY` label), or null. A command that
+ * names a heavy call only inside a quoted string (a commit message, a search pattern) runs none,
+ * unless the string is handed to an inline launcher (`launched`): that text is read as a command
+ * too, from the directory the launcher runs in. A script FILE run by path (`pwsh -File x.ps1`,
+ * `bash x.sh`, `./x.cmd`) is not read: the executor briefs forbid wrapping a blocked call in one.
+ */
+export function verdict(command, cwd, hookRepo, depth = 0) {
   if (!command || command.includes("#allow-local-heavy")) return null;
   // Match invocations, not mentions: drop heredoc bodies and quoted strings first.
   const bare = bareOf(command);
   const hit = HEAVY.find(([re]) => re.test(bare));
-  if (!hit) return null;
-  const heavyAt = Math.min(...HEAVY.map(([re]) => bare.search(re)).filter((i) => i >= 0));
-  const dir = targetDir(command, cwd, bare, heavyAt);
-  const here = dir === null ? null : repoId(dir);
-  // Another repository runs under its own rules. An ambiguous command, a directory outside any
-  // repository, or one that cannot be read is treated as this one: the gate fails closed.
-  if (here !== null && here !== repoId(hookRepo)) return null;
-  return hit[1];
+  if (hit) {
+    const heavyAt = Math.min(...HEAVY.map(([re]) => bare.search(re)).filter((i) => i >= 0));
+    const dir = targetDir(command, cwd, bare, heavyAt);
+    const here = dir === null ? null : repoId(dir);
+    // Another repository runs under its own rules. An ambiguous command, a directory outside any
+    // repository, or one that cannot be read is treated as this one: the gate fails closed.
+    if (here === null || here === repoId(hookRepo)) return hit[1];
+  }
+  if (depth >= LAUNCH_DEPTH) return null;
+  for (const { at, body } of launched(command)) {
+    // The launcher runs where a leading `cd` leaves it; `--prefix` moves only its own npm call, so
+    // with one in the command, or when the directory cannot be told, the body is read from this
+    // repository (failing closed, as above) unless it changes directory itself.
+    const dir = /--prefix[=\s]/.test(bare) ? null : targetDir(command, cwd, bare, bareOf(command.slice(0, at)).length);
+    const inner = verdict(body, dir ?? hookRepo, hookRepo, depth + 1);
+    if (inner) return inner;
+  }
+  return null;
 }
 
 // ---- RULES: recurring mistakes, refused outright ------------------------------------------------

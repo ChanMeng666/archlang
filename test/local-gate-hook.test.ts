@@ -81,6 +81,71 @@ describe(".claude/hooks/local-gate.mjs", () => {
     expect(check(`Push-Location "${other}"; npm test`)).toBeNull();
     expect(check(`sl "${other}"; npm test`)).toBeNull();
   });
+
+  // Card SR7.78: two executors ran vitest through `Invoke-Expression '…'` and `cmd /c "…"`, and the
+  // hook, which empties quoted text before it matches, let both through.
+  it("reads the command an inline launcher is handed in quotes", () => {
+    const blocked: Array<[string, string]> = [
+      ["Invoke-Expression 'npx vitest run test/keep.test.ts'", "vitest"],
+      ['iex "npx vitest run x"', "vitest"],
+      ["iex('npx vitest run x')", "vitest"],
+      ["Invoke-Expression -Command 'npm test'", "npm test"],
+      ['cmd /c "npx vitest run x"', "vitest"],
+      ['cmd.exe /d /c "npm test"', "npm test"],
+      ['C:\\Windows\\System32\\cmd.exe /k "npm run check"', "npm run check"],
+      ['pwsh -c "npx vitest run x"', "vitest"],
+      ["pwsh -NoProfile -ExecutionPolicy Bypass -Command 'npm run check'", "npm run check"],
+      ['powershell -NoProfile -Command "npx vitest run x"', "vitest"],
+      ['powershell.exe "npm run typecheck:all"', "typecheck:all"],
+      ["& pwsh -c 'npm run e2e'", "e2e / bench"],
+      ["bash -c 'npx vitest run x'", "vitest"],
+      ['sh -c "npm test"', "npm test"],
+      ["bash -lc 'npm run check'", "npm run check"],
+      ["/usr/bin/bash --norc -c 'vitest run'", "vitest"],
+      ["zsh -c 'npm run check:drift'", "check:drift (check:quick runs it)"],
+      ["X=1 bash -c 'npx vitest'", "vitest"],
+      ['echo hi && bash -c "npx vitest run"', "vitest"],
+      // Adjacent quoted pieces are one word; an escaped quote inside double quotes is read.
+      ["bash -c 'npx '\"vitest run\"", "vitest"],
+      ['bash -c "npx vitest run -t \\"a b\\""', "vitest"],
+      // A launcher inside a launcher.
+      ["bash -c \"pwsh -c 'npx vitest run'\"", "vitest"],
+    ];
+    for (const [command, label] of blocked) expect(check(command), command).toBe(label);
+    // `#allow-local-heavy` lifts a launched call as it lifts a bare one.
+    expect(check("bash -c 'npx vitest run'  #allow-local-heavy release gate")).toBeNull();
+  });
+
+  it("reads a launched command from the directory the launcher runs in", () => {
+    expect(check(`cd ${other} && bash -c 'npx vitest run'`)).toBeNull();
+    expect(check(`bash -c 'cd ${other} && npx vitest run'`)).toBeNull();
+    expect(check(`cd ${other} && cmd /c "npm run check"`)).toBeNull();
+    // Fails closed: `||` before the launcher, or a `--prefix` (it moves only its own npm call).
+    expect(check(`cd ${other} || bash -c 'npx vitest run'`)).toBe("vitest");
+    expect(check(`npm --prefix ${other} run x && bash -c 'npx vitest run'`)).toBe("vitest");
+    // A bare heavy call elsewhere does not hide a launched one here.
+    expect(check(`npm --prefix ${other} test && bash -c "cd ${here} && npx vitest"`)).toBe("vitest");
+  });
+
+  it("does not read a mention, or a script file run by path, as a launched command", () => {
+    const allowed = [
+      'git commit -m "ran npx vitest and npm run check"',
+      "git commit -m \"bash -c 'npx vitest run'\"",
+      "rg vitest",
+      'rg "npx vitest" test',
+      "echo 'npx vitest run'",
+      "bash -c 'git commit -m \"npx vitest run\"'",
+      "bash -c 'echo done'",
+      'cmd /c "npm run check:quick"',
+      "ssh host 'npx vitest'",
+      "cat <<EOF\nbash -c 'npx vitest run'\nEOF",
+      // A script file is no launcher: what it runs is the briefs' to forbid (see the hook's header).
+      'bash scripts/x.sh "npx vitest"',
+      'pwsh -File x.ps1 "npx vitest"',
+      "./run-tests.sh",
+    ];
+    for (const command of allowed) expect(check(command), command).toBeNull();
+  });
 });
 
 // ---- RULES: refused outright, whatever #allow-local-heavy says ---------------------------------
