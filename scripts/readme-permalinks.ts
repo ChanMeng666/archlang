@@ -180,7 +180,7 @@ export function refreshPermalinks(text: string, examples: ReadonlyMap<string, st
   // it opens is the example it decodes to, or, once that example has moved, the example its old source
   // is nearest (`nearestExample`).
   for (const [hash, n] of links) {
-    if (n === (cells.get(hash) ?? 0)) continue;
+    if (n <= (cells.get(hash) ?? 0)) continue;
     const source = decoded(hash);
     if ([...examples].some(([, s]) => s === source)) {
       // Current: a cell that claims it as another plan is refused below.
@@ -194,7 +194,7 @@ export function refreshPermalinks(text: string, examples: ReadonlyMap<string, st
       // plainly opened another plan (the cell was given that plan's link).
       if (near !== null && near !== had.path)
         throw new Error(
-          `${had.by} and a text link share a stale #z= link (${hash.slice(0, 12)}…) whose plan was ${near}, ` +
+          `${had.by} and a text link share a stale #z= link (${hash.slice(0, 12)}…) whose old source is nearest ${near}, ` +
             `not ${had.path}; each link must open the plan it shows, so put the right link round the picture`,
         );
       continue;
