@@ -493,7 +493,11 @@ Sources: https://news.ycombinator.com/item?id=50748415, https://news.ycombinator
 ### UF.7 · Structural and MEP layers (framing, electrical, plumbing, HVAC) — `decision`
 
 Asked for by two readers, including stud framing at US spacings and penetrations planning. The language
-draws a plan only, with no structural or MEP model; adding one is a scope question for the owner.
+draws a plan only, with no structural or MEP model. **MEP ruled (RM-D147):** electrical, plumbing and HVAC
+stay out of the core, drawn by packages outside it through the public extension surface; a community
+package may be linked from the docs once it is on npm, marked as not part of ArchLang, not reviewed and
+not a compliance check. The CLI gains no `--plugin` loader for now (RM-D148). Issue #1263 proposes such a
+package: when it is published, add the link. Structural framing is still the owner's call.
 Sources: https://news.ycombinator.com/item?id=50747091, https://news.ycombinator.com/item?id=50754154
 
 ### UF.8 · Region- or parcel-specific rule checking — `decision`
