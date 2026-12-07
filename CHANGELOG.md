@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The showcase kitchens now give every hob a worktop to land a pan on either side, as the older shipped kitchens already do (card RM9.6, coverage class CV11, examples step 2; NKBA Kitchen Planning Guidelines, guideline 17: 305 mm on one side and 381 mm on the other). In `examples/showcase/drafting-sheets.arch` and its eight theme variants the counter on the sink side was 300 mm; in `city-apartment` an oven stood against the stove, in `garden-cottage` and `renovation` the sink did, and in `cafe-bakery` the stove stood between an oven and bare floor. Each now stands between two counters of 400 mm or more (600 mm on `city-apartment`'s corner side), by moving the stove along its run, resizing the counter, fridge or sink beside it, or adding a counter; the sinks stay under their windows. Only furniture moves: no room, wall, opening, label or area changes.
+
 ## [1.72.1] - 2026-12-08
 
 Nothing is breaking in the library API or the command line, and no plan that compiled before stops compiling (`node scripts/compat-check.mjs` against 1.72.0 reads every change as additive). No new statement (sheet-level or other), keyword or code: the catalogue stays at 284 codes and the 670 exports of `src/index.ts` are unchanged. This release fixes drawings, warnings and wording, and ships the CJK font package's fix for PNG export.
