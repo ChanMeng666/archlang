@@ -93,10 +93,10 @@ plan "Garden Cottage" {
 
     # ---- kitchen run on the west wall, dining by the bifold, the hearth on the east wall ----
     furniture fridge against r_living.left offset 500 size 700x700 in r_living
-    furniture counter against r_living.left offset 1150 size 600x600 in r_living
-    furniture stove against r_living.left offset 1750 in r_living
-    furniture range_hood against r_living.left offset 1750 in r_living
-    furniture kitchen_sink against r_living.left offset 2550 size 1000x600 in r_living
+    furniture counter against r_living.left offset 1050 size 400x600 in r_living
+    furniture stove against r_living.left offset 1550 in r_living
+    furniture range_hood against r_living.left offset 1550 in r_living
+    furniture kitchen_sink against r_living.left offset 2650 size 800x600 in r_living
     furniture dishwasher against r_living.left offset 3350 in r_living
     furniture counter against r_living.left offset 3850 size 400x600 in r_living
     furniture dining_table at (2000,4000) size 1600x2100 in r_living
@@ -206,6 +206,9 @@ plan "Garden Cottage" {
     furniture shrub at (400,-2800) size 1400x1400
     furniture shrub at (10200,-2850) size 1500x1500
     furniture flower_bed at (4400,-2600) size 4200x900
+
+    # kitchen: the counter between the stove and the sink (the hob's landing), written last so no auto id renumbers
+    furniture counter against r_living.left offset 2050 size 400x600 in r_living
   }
 
   title {
