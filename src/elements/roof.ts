@@ -11,8 +11,10 @@
  * view of an overhang carries no pitch, no ridge, no fall and no gutter line, so a `roof`
  * that appeared in `describe()` would invite a reader to compute a roof area from a
  * horizontal projection. The one thing it DOES join is {@link ElementDef.bounds}, which is
- * correct and load-bearing: an overhang is part of the drawing's extent, so the page (and,
- * on a `paper` plan, the auto-fit scale) has to contain it.
+ * correct and load-bearing: an overhang is part of the drawing's extent, so the page has to
+ * contain it. On a `paper` plan the auto-fit scale is still chosen on the building's outer
+ * wall faces (`chooseScaleDenominator`, `src/sheet.ts`), and `W_DRAWING_OVERFLOW` reports
+ * eaves that then do not fit the sheet.
  *
  * ## The two spellings
  *

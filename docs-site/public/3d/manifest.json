@@ -1313,7 +1313,7 @@
       "name": "cafe-bakery",
       "source": {
         "path": "examples/showcase/cafe-bakery.arch",
-        "sha256": "e2dc10e485320a13662447e63ed0fbc4025590961f9ef7974f13de38a083f9bb"
+        "sha256": "34a0764608953d41ded4b38b4394cac8910f39c3f2a60f20a979f165660ec27e"
       },
       "posters": [
         {

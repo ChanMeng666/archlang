@@ -1,8 +1,8 @@
 # Corner Café & Bakery: a ground-floor café with an artisan bakery on a street corner. The
-# high street runs along the north face and a side street along the east face, so the whole
-# north and east faces are shopfront. Customers come in through a double door at the corner
+# high street runs along the south face and a side street along the west face, so the whole
+# south and west faces are shopfront. Customers come in through a double door at the corner
 # and meet the long service bar; behind it a wide pass opens straight into the bakery
-# production kitchen, so the bakers are on show from the bar and, through its east windows,
+# production kitchen, so the bakers are on show from the bar and, through its west windows,
 # from the side street. Front of house: a window bar on the high street, banquettes on the
 # party wall, loose tables, and a pavement terrace behind a windbreak. Back of house:
 # customer WCs (one accessible) off a lobby, store, staff room, and a delivery door to the yard.
@@ -63,10 +63,10 @@ plan "Corner Café & Bakery" {
   window tilt on r_wc_acc.bottom width 600 sill 1500
   window tilt on r_wc.bottom width 600 sill 1500
 
-  # ---- dimensions: `dims auto rooms` chains the rooms on the west and south; by hand, the
+  # ---- dimensions: `dims auto rooms` chains the rooms on the east and north; by hand, the
   # overall length and every shopfront jamb on the high street, read beyond the terrace (an
   # automatic chain there would run through the terrace tables), and the overall depth outside
-  # the west room chain.
+  # the east room chain.
   dim (15150,-1800)->(-150,-1800) offset 2450
   dim (-150,-150)->(-150,11150) offset 1400
   let NORTH = [15150, 13900, 12100, 11700, 10100, 9700, 6100, 5000, 2000, 1600, 400, -150]
