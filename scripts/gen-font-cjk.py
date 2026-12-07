@@ -29,6 +29,13 @@ The recipe, every input of which is pinned:
      trademark notice (ID 7), the designer/vendor credits and the OFL licence (IDs 13/14)
      are kept, and ID 10 (description) credits the source. There is no Reserved Font
      Name, so OFL-1.1 permits the modified font under a new name.
+  6. Add a format 12 cmap subtable (platform 3, encoding 10) with the same mapping as the
+     format 4 one. The subset has more than 32,767 glyphs, and the format 4 subtable reaches
+     many high glyph IDs through its glyph ID array. ttf-parser, the font reader inside
+     resvg, finds no glyph there for an ID above 32,767, so PNG output drew those characters
+     (器, 具, ：, ；, curly quotes, ...) as nothing while PDF output drew them. Readers prefer
+     the format 12 subtable, which maps every code point directly; the format 4 subtable
+     stays for readers that know only it.
 
 Timestamps are never recalculated, so the output is a pure function of the inputs.
 
@@ -144,6 +151,7 @@ def main() -> None:
         import fontTools
         from fontTools import subset
         from fontTools.ttLib import TTFont
+        from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
     except ImportError:
         fail(f"needs fonttools: pip install fonttools=={FONTTOOLS_VERSION}")
     if fontTools.version != FONTTOOLS_VERSION:
@@ -226,6 +234,16 @@ def main() -> None:
                     fd.FontName = re.sub(r"^NotoSansCJK\w*-Regular", PS_NAME, fd.FontName)
                     if "Noto" in fd.FontName:
                         fail(f"CFF FDArray font name still names the upstream font: {fd.FontName!r}")
+
+        # 6. A format 12 subtable beside the format 4 one, with the same mapping.
+        cmap = font["cmap"]
+        bmp = cmap.getcmap(3, 1)
+        if bmp is None or cmap.getcmap(3, 10) is not None:
+            fail("expected exactly a (3, 1) cmap subtable and no (3, 10) one after subsetting")
+        full = CmapSubtable.newSubtable(12)
+        full.platformID, full.platEncID, full.language = 3, 10, 0
+        full.cmap = dict(bmp.cmap)
+        cmap.tables.append(full)
 
         out = os.path.join(args.out_dir, OUT_NAME)
         font.save(out)
