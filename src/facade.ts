@@ -212,31 +212,114 @@ function curveReachAt(c: ProfileCurve, out: 1 | -1, v: number): number {
 }
 
 /**
- * How far out the straight walls stand on the line `along = v`: the largest signed outer-face
- * cross coordinate of the segments spanning `v` (as {@link facadeAt} reads a face, `out ×` the
- * centreline plus the face offset), or `-Infinity` when none spans it.
+ * The outermost straight wall at along coordinate `v`, read as {@link facadeAt} reads it, among the
+ * segments within `within` of `v` (0: those spanning it): its signed centreline (`out ×` the cross
+ * coordinate, so "further out" is "larger"), the signed outer face it states (the innermost face of
+ * a tie, see {@link facadeAt}) and the tied segments themselves. Null when no segment is that near.
  */
-function straightReachAt(profile: FacadeProfile, out: 1 | -1, v: number): number {
-  let best = Number.NEGATIVE_INFINITY;
+interface Outermost {
+  cr: number;
+  face: number;
+  segs: ProfileSeg[];
+}
+function outermostStraight(profile: FacadeProfile, out: 1 | -1, v: number, within: number): Outermost | null {
+  let bestCr = Number.NEGATIVE_INFINITY;
+  let bestFace = 0;
   for (const s of profile.segs) {
-    if (spanGap(s, v) > 0) continue;
-    best = Math.max(best, out * (s.c0 + s.m * (v - s.a0)) + s.faceOff);
+    if (spanGap(s, v) > within) continue;
+    const cr = out * (s.c0 + s.m * (v - s.a0));
+    const face = cr + s.faceOff;
+    if (cr > bestCr + TICK_TOL) {
+      bestCr = cr;
+      bestFace = face;
+    } else if (cr > bestCr - TICK_TOL) {
+      bestCr = Math.max(bestCr, cr);
+      bestFace = Math.min(bestFace, face);
+    }
   }
-  return best;
+  if (!Number.isFinite(bestCr)) return null;
+  const segs = profile.segs.filter(
+    (s) => spanGap(s, v) <= within && out * (s.c0 + s.m * (v - s.a0)) > bestCr - TICK_TOL,
+  );
+  return { cr: bestCr, face: bestFace, segs };
+}
+
+/** Does segment `p`–`q` meet the circle of `face` at a point within its sweep? Closed form. */
+function segmentMeetsArc(p: Point, q: Point, face: Arc): boolean {
+  if (!(face.r > 0)) return false;
+  const dx = q.x - p.x;
+  const dy = q.y - p.y;
+  const fx = p.x - face.center.x;
+  const fy = p.y - face.center.y;
+  const a = dx * dx + dy * dy;
+  if (a === 0) return false;
+  const b = 2 * (fx * dx + fy * dy);
+  const c = fx * fx + fy * fy - face.r * face.r;
+  const disc = b * b - 4 * a * c;
+  if (disc < 0) return false;
+  const root = Math.sqrt(disc);
+  for (const t of [(-b - root) / (2 * a), (-b + root) / (2 * a)]) {
+    if (t < 0 || t > 1) continue;
+    if (arcContainsRay(face, { x: p.x + t * dx, y: p.y + t * dy })) return true;
+  }
+  return false;
+}
+
+/** Do segments `a`–`b` and `c`–`d` meet (touching counts)? */
+function segmentsMeet(a: Point, b: Point, c: Point, d: Point): boolean {
+  const side = (p: Point, q: Point, r: Point): number => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const d1 = side(c, d, a);
+  const d2 = side(c, d, b);
+  const d3 = side(a, b, c);
+  const d4 = side(a, b, d);
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
+  const on = (p: Point, q: Point, r: Point): boolean =>
+    Math.min(p.x, q.x) <= r.x && r.x <= Math.max(p.x, q.x) && Math.min(p.y, q.y) <= r.y && r.y <= Math.max(p.y, q.y);
+  return (
+    (d1 === 0 && on(c, d, a)) || (d2 === 0 && on(c, d, b)) || (d3 === 0 && on(a, b, c)) || (d4 === 0 && on(a, b, d))
+  );
+}
+
+/**
+ * Does a curve's band meet a straight segment's drawn band edges (card SR7.1n)? The band's boundary
+ * is its two face arcs, within the sweep, and its two end faces; the segment's drawn edges are the
+ * two long faces its wall's {@link wallBand} draws ({@link ProfileSeg.faces}). Where they meet, the
+ * curve runs into or across that wall: the wall's band there is no facade standing in front of the
+ * curve, only a wall the curve meets, or a stub that runs on past the curve's end (the shell arc and
+ * the concourse wall that overshoots it at `aquarium`'s south-east corner). A fixed number of
+ * closed-form tests: two edges, each against two arcs and two end faces.
+ */
+function curveMeetsSegment(c: ProfileCurve, s: ProfileSeg): boolean {
+  const pt = (along: number, cross: number): Point =>
+    c.axis === "h" ? { x: along, y: cross } : { x: cross, y: along };
+  const inner = arcOffset(c.arc, -c.half);
+  const outer = arcOffset(c.arc, c.half);
+  for (const f of s.faces) {
+    const p = pt(f[0]!, f[1]!);
+    const q = pt(f[2]!, f[3]!);
+    if (segmentMeetsArc(p, q, inner) || segmentMeetsArc(p, q, outer)) return true;
+    if (segmentsMeet(p, q, inner.a, outer.a) || segmentsMeet(p, q, inner.b, outer.b)) return true;
+  }
+  return false;
 }
 
 /**
  * A curve spanning `v` that stands behind the straight facade there (card SR7.1n): on the line
- * `along = v`, its band reaches no further out than the outer face of a straight wall spanning
- * `v`, so the outline at `v` is that wall's face and the curve (an inner drum, an apse behind
- * the facade) says nothing about it. Read from the band's shape ({@link curveReachAt}), never from
- * its along-span alone: a curve whose span covers `v` may stand anywhere across. `straight` is
- * {@link straightReachAt} at `v`, read once per position by the caller, so a position costs one
- * pass over the straight segments and a fixed number of tests per curve: the same order of work
- * as {@link facadeAt} already does there.
+ * `along = v`, its band reaches no further out than the outer face the outermost straight wall
+ * states at `v` (`best`, {@link outermostStraight}, the face the caller hands back), and the curve's
+ * band meets none of that wall's drawn edges ({@link curveMeetsSegment}). Then the outline at `v` is
+ * that wall's face and the curve (an inner drum, a bay on the opposite facade) says nothing about
+ * it. The second clause keeps a wall that only runs past the curve's end from counting as the
+ * facade in front of it. Read from the band's shape, never from its along-span alone: a curve whose
+ * span covers `v` may stand anywhere across. A position costs one pass over the straight segments
+ * and a fixed number of tests per curve and tied segment.
  */
-function curveBehind(c: ProfileCurve, out: 1 | -1, v: number, straight: number): boolean {
-  return spanGap(c, v) === 0 && curveReachAt(c, out, v) <= straight + TICK_TOL;
+function curveBehind(c: ProfileCurve, out: 1 | -1, v: number, best: Outermost): boolean {
+  return (
+    spanGap(c, v) === 0 &&
+    curveReachAt(c, out, v) <= best.face + TICK_TOL &&
+    !best.segs.some((s) => curveMeetsSegment(c, s))
+  );
 }
 
 /**
@@ -261,34 +344,21 @@ function curveBehind(c: ProfileCurve, out: 1 | -1, v: number, straight: number):
  * - A curved edge standing at least as close to `v` as the nearest straight one wins
  *   nothing and blocks everything: returning some partition 20 m inside the building
  *   would be a different wrong answer, not a smaller one. Except a curve that stands
- *   BEHIND the facade (card SR7.1n): where a straight segment spans `v` and, on the line
- *   `along = v`, the curve's band reaches no further out than that segment's outer face
- *   ({@link curveBehind}, read from the band's shape), the outline there is the straight
- *   face, and an inner drum or a bay on the opposite facade blocks nothing.
+ *   BEHIND the facade (card SR7.1n): where a straight segment spans `v`, the curve's band,
+ *   on the line `along = v`, reaches no further out than the face this returns, and it meets
+ *   none of the drawn edges of the outermost wall there ({@link curveBehind}, read from the
+ *   band's shape), the outline there is the straight face, and an inner drum or a bay on the
+ *   opposite facade blocks nothing.
  */
 export function facadeAt(profile: FacadeProfile, out: 1 | -1, v: number): number | null {
   let nearest = Number.POSITIVE_INFINITY;
   for (const s of profile.segs) nearest = Math.min(nearest, spanGap(s, v));
   if (!Number.isFinite(nearest)) return null;
-  const straight = nearest === 0 ? straightReachAt(profile, out, v) : Number.NEGATIVE_INFINITY;
-  for (const c of profile.curves)
-    if (spanGap(c, v) <= nearest + TICK_TOL && !(nearest === 0 && curveBehind(c, out, v, straight))) return null;
   // Signed so that "outermost" is always "largest", whichever way the side faces.
-  let bestCr = Number.NEGATIVE_INFINITY;
-  let bestFace = 0;
-  for (const s of profile.segs) {
-    if (spanGap(s, v) > nearest + TICK_TOL) continue;
-    const cr = out * (s.c0 + s.m * (v - s.a0));
-    const face = cr + s.faceOff;
-    if (cr > bestCr + TICK_TOL) {
-      bestCr = cr;
-      bestFace = face;
-    } else if (cr > bestCr - TICK_TOL) {
-      bestCr = Math.max(bestCr, cr);
-      bestFace = Math.min(bestFace, face);
-    }
-  }
-  return out * bestFace;
+  const best = outermostStraight(profile, out, v, nearest + TICK_TOL)!;
+  for (const c of profile.curves)
+    if (spanGap(c, v) <= nearest + TICK_TOL && !(nearest === 0 && curveBehind(c, out, v, best))) return null;
+  return out * best.face;
 }
 
 /** Ticks closer than this (mm) are the same tick — a corner and an opening edge
@@ -528,8 +598,9 @@ export function facadeOpenings(ir: ResolvedPlan): FacadeOpening[] {
  * line, and {@link facadeAt} declines there for the same reason.
  */
 function outlineLineAt(profile: FacadeProfile, out: 1 | -1, v: number): number | null {
-  const straight = straightReachAt(profile, out, v);
-  for (const c of profile.curves) if (spanGap(c, v) === 0 && !curveBehind(c, out, v, straight)) return null;
+  const outermost = outermostStraight(profile, out, v, 0);
+  for (const c of profile.curves)
+    if (spanGap(c, v) === 0 && !(outermost && curveBehind(c, out, v, outermost))) return null;
   let best = Number.NEGATIVE_INFINITY;
   for (const s of profile.segs) {
     if (spanGap(s, v) > 0) continue;

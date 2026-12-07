@@ -105,7 +105,7 @@ const BASELINE: [string, string, string][] = [
     "examples/accessible.arch",
   ],
   [
-    "789609e0e756c529f2ff7ed7d765d8c8d10bfcaca37a3096884caa2364108c77", // SR7.1n: the south chain's corner witness line at x 60000 starts on the concourse partition's face (y 30100), not the extent line (y 40150) (was 0d4ae229)
+    "0d4ae229f5ad16397ba93dc0aa90d6fb0a7eab0cec0253bd43e619c3292e08b2",
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 295d276e)
     "8ed143c564a6a56e077dd4ca1ba3e87bc0e9164525b125e3d0e0950f884db2cd",
     "examples/aquarium.arch",

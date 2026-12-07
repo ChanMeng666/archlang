@@ -101,7 +101,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/export/pdf.ts` (8) — `export-font-cjk`, `export-pdf`, `furniture-curves-backends`, `label-wrap`, `roof`, `scene-path-prim`, `sheet`, `v129-cross`
 - `src/expr-source.ts` (2) — `emit-opening-oracle`, `finish`
 - `src/expr.ts` (18) — `block-stair`, `cursor-exhaustive`, `did-you-mean`, `error-value`, `expr`, `furniture-relations`, `import-module-lets`, `keep` (+10)
-- `src/facade.ts` (2) — `dims-overall-skew`, `equivariance-corpus`
+- `src/facade.ts` (3) — `dims-auto-walls`, `dims-overall-skew`, `equivariance-corpus`
 - `src/finish.ts` (7) — `finish-landing-wc-zone`, `finish-levels`, `finish-sheet-degrade`, `finish`, `keep`, `lint-dwelling-reading`, `lint-furniture-on-stair`
 - `src/fix-apply.ts` (1) — `fix-apply`
 - `src/fix-producers.ts` (2) — `emit-opening-oracle`, `fix-printer`
@@ -775,7 +775,7 @@ The first sentence of each file's header comment.
 - `test/text-metrics.test.ts` — `inkWidth` (`src/text-metrics.ts`) against the two faces it says it reads.
 - `test/theme-cascade.test.ts` — T4.4 — named theme bases; T4.4 — per-element style overrides; T4.4 — opt-in poché derivation (`theme from`); T4.4 — registered themes.
 - `test/theme.test.ts` — theme directive; CompileOptions.theme.
-- `test/title-block-rows.test.ts` — Card SR7.74d: a title block's caption and value never print over each other for any value the block accepts.
+- `test/title-block-rows.test.ts` — Card SR7.74d: a title block's caption and value do not print over each other for a value the block accepts, when each character draws no wider than the stacking test prices it.
 - `test/tmp-helper.test.ts` — `test/helpers/tmp.ts` hands out temp directories in their long, canonical form, and `importSource` loads a module from any of them under Vite.
 - `test/tools-mask-to-plan.test.ts` — The mask-to-plan recipe (card G3, `docs/import.md`), held without Python: the committed outputs of `tools/mask-to-plan/` on its worked example.
 - `test/tools-plan-to-geojson.test.ts` — The converter recipe (`tools/plan-to-geojson/`, language reference § Convert Plan JSON to another format): the committed example is what the two commands write, the output keeps the rules of RFC 7946, and the script's...

@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: SR7.74c/SR7.74d/SR7.74h/SR7.1n on f6d56e57b: radius-over-label's lint() gains the R call-out line report; garden-house and courtyard-family sources edited; aquarium's south corner witness line starts on the concourse partition
+ * Taken: SR7.74c/SR7.74d/SR7.74h: radius-over-label's lint() gains the R call-out line report; garden-house and courtyard-family sources edited
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -23,7 +23,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/aquarium.arch",
-    "a01e4b14d9613345fea2ea4e9539a46d816924a387216fe92a81d1822ada5470",
+    "d61b665da9d216683b5e7918e4126b06e29a5a0fd69ba1f2641eb62f60b6bbc9",
     3350,
   ],
   [

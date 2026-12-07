@@ -122,7 +122,7 @@ const NEW_WORDS: readonly string[] = FIXTURE_CATEGORIES.filter((w) => TRANCHE.in
 /** Measured at `8233acc4` (see the header): `[digest, row]`. */
 const BASELINE: [string, string][] = [
   ["1defb1a97f6a98d2aad9f52a1a5dd7e4d40f5f7549f4cf70999b58b9aefd7212", "examples/accessible.arch"],
-  ["343a1182729e0ad1a7bc40dd5122f843111f4c7614fc22896b0f4bcddc7315d0", "examples/aquarium.arch"], // SR7.1n: the south chain's corner witness line at x 60000 starts on the concourse partition's face (y 30100), not the extent line (y 40150) (was 716e2346)
+  ["716e2346ce1b0e0c5ad12dd655af1d4dc245e04a3af7fd85f072f7a6753894d4", "examples/aquarium.arch"],
   ["b65120c0078ef74191d75591963b87f64f2f0c6494282cb2eaecb845c75a9f25", "examples/attached.arch"],
   ["66953696a4068f38098818a9ff40218e0fafebba3707d17defa1e4d762ab1ec4", "examples/bungalow.arch"], // CV13 (was 49d92a00): example source edited (chairs added); CV11-examples (was 385eb047): example source edited (hob landings added)
   ["56c76d32583dc13878f50f16c9882ea1f1dcd3643b72e9afb0b3bfb38957b33c", "examples/classroom-block.arch"], // SR7.37 (was 7bdbe984; tag fill)

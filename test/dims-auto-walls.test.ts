@@ -1,6 +1,7 @@
 /** `dims auto walls` draws a walls chain along each facade: both faces of every wall that meets it, read off the facade's own outline. */
 
 import { describe, expect, it } from "vitest";
+import { facadeAt, facadeProfile } from "../src/facade.js";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { resolve } from "../src/ir.js";
@@ -264,5 +265,48 @@ describe("a walls chain reads a partition where a curve's span covers it but the
   it("is drawing only: describe() and lint() read the drum plan the same with or without the chains", () => {
     const without = DRUM.replace("  dims auto walls\n", "");
     expect(JSON.stringify(describePlan(DRUM))).toBe(JSON.stringify(describePlan(without)));
+    // The drafting rules that read the sheet may see the chains; no other rule moves.
+    const codes = (src: string) =>
+      lint(src)
+        .filter((d) => d.code !== "W_ANNOTATION_OVERLAP" && d.code !== "W_DIM_THICKNESS_UNPLACED")
+        .map((d) => `${d.code} ${d.message}`);
+    expect(codes(DRUM)).toEqual(codes(without));
+  });
+
+  it("a straight wall that runs on past a curve's end is no facade in front of the curve", () => {
+    // A rounded south-east corner (centre (10000,7000), radius 2000) and a partition at y 8000 that
+    // runs to x 11950, past the corner's outer face (x 11903 at y 8000). At x 11940 the corner's band
+    // reaches y 7927 and the partition's face stands at y 8050, but the partition runs into the curve
+    // and on through it: the curve is the outline there, and the facade declines, as without the stub.
+    const STUB = `plan "S" {
+  units mm
+  wall id=shell exterior thickness 300 { (0,0) (12000,0) (12000,7000) arc (10000,9000) radius 2000 (0,9000) close }
+  wall id=p partition thickness 100 { (0,8000) (11950,8000) }
+}`;
+    const profile = facadeProfile(resolve(parse(STUB).plan!).ir.walls, "h");
+    for (const v of [11800, 11900, 11940]) expect(facadeAt(profile, 1, v), `${v}`).toBeNull();
+  });
+
+  it("puts an opening under an inner curve's span on its facade's openings chain", () => {
+    // A notched north facade (the notch from x 5000 to 7000) and a drum inside: the window at x 2000
+    // stands under the drum's span (x 400 … 4600), the drum far behind the facade there.
+    const notched = (drum: boolean) => `plan "N" {
+  units mm
+  paper A3 landscape
+  scale 1:100
+  dims auto
+  wall id=shell exterior thickness 300 { (0,0) (5000,0) (5000,2000) (7000,2000) (7000,0) (12000,0) (12000,9000) (0,9000) close }
+  ${drum ? "wall id=drum partition thickness 200 { (4500,4500) arc (500,4500) radius 2000 arc (4500,4500) radius 2000 }" : ""}
+  window at (2000,0) width 1200 wall shell
+  window at (9500,0) width 1200 wall shell
+}`;
+    const north = (src: string) =>
+      scene(src).nodes.flatMap((n) =>
+        n.layer === "dims" && n.prim.t === "text" && n.prim.at.y < -300
+          ? [`${n.prim.value}@${Math.round(n.prim.at.x)}`]
+          : [],
+      );
+    expect(north(notched(true))).toEqual(north(notched(false)));
+    expect(north(notched(true))).toContain("1200@2000");
   });
 });

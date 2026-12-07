@@ -2210,7 +2210,7 @@
 /** SHA-256 over every storey's SVG + `describe()` + `lint()`, measured on `f4548db`. */
 export const BASELINE: [string, string][] = [
   ["accessible", "697c11114da0d8d3b16dda0bac1e2492d550b797add8a3fe8799729a4e0b0a4f"],
-  ["aquarium", "7d51bde19e19217a89db4b1bda0c1b38c9f47975930cb90e84015c94f65ede06"], // SR7.1n: the south chain's corner witness line at x 60000 starts on the concourse partition's face (y 30100), not the extent line (y 40150) (was e16a3e69); re-measured for PS2.4, see header; PS2.10 dims fixed, see header; PS2.11e, see header; ARC-W1, see header
+  ["aquarium", "e16a3e6952dbefcd81aae132d9a3885f7c10a018cb71b737804bb2574912c6c6"], // re-measured for PS2.4, see header; PS2.10 dims fixed, see header; PS2.11e, see header; ARC-W1, see header
   ["attached", "ab37b9000bd5ca7cf5f6940241f6b6945e338b207756773a2a9712a525100d72"],
   ["bungalow", "92c55f5e21bef163554462a7590908ef3d26f34a85ad53c26d778de30f3c60b2"], // PS2.11e, see header; CV13 (was ee5c6944): example source edited (chairs added); CV11-examples (was 4fd27a7c): example source edited (hob landings added)
   ["classroom-block", "e2d2d19e7b4d5fe1a52782a59ea7481d6a9d4c8dc5d547777d46aae77ec3629f"], // SR7.37 (was 825ebce1; tag fill); SR.15 (was aabc5d76); added with the example, re-measured for net area, see header; PS2.11e, see header

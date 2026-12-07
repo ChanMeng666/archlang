@@ -1,9 +1,16 @@
 /**
- * Card SR7.74d: a title block's caption and value never print over each other for any value the block
- * accepts. A row whose two texts, at the widths they can draw, do not fit side by side is stacked,
- * the caption in the row's upper part and the value in its lower part; every other row is drawn as
- * before. A value `W_TITLE_OVERFLOW` reports as longer than the block accepts keeps its place, so the
- * warning's words stay true of the drawing.
+ * Card SR7.74d: a title block's caption and value do not print over each other for a value the block
+ * accepts, when each character draws no wider than the stacking test prices it. A row whose two
+ * texts, at those widths, do not fit side by side is stacked, the caption in the row's upper part and
+ * the value in its lower part; every other row is drawn as before. A value `W_TITLE_OVERFLOW` reports
+ * as longer than the block accepts keeps its place, so the warning's words stay true of the drawing.
+ *
+ * What is guaranteed, and what these tests check: ASCII and Latin-1 at the wider of Roboto's and
+ * Helvetica-Bold's advances, CJK at one em, and any other character at one em, which Roboto exceeds
+ * for 48 of the 2772 characters it maps (the two- and three-em dashes among them, up to 2.13 em); a
+ * row of those can still overprint. The drawn boxes below measure the characters outside the tables at
+ * the advances Roboto draws them with ({@link ROBOTO_EM}, read from `assets/fonts/Roboto-Regular.ttf`),
+ * not at the price the layout charges, so a price below the font's width would show here.
  *
  * The fault it fixes: the HABS benchmark plans write `drawn_by "ArchLang RM9.28 benchmark"`, 25
  * characters, within the 25 the row holds by the shared estimate, and its value was drawn over its
@@ -53,6 +60,24 @@ interface Span {
   y1: number;
 }
 
+/**
+ * Advances Roboto draws these characters with, in ems (its `hmtx` over 2048 units per em, read from
+ * `assets/fonts/Roboto-Regular.ttf`): characters neither width table holds, which the shared estimate
+ * prices at 0.62 em.
+ */
+const ROBOTO_EM: Record<string, number> = { "—": 1599 / 2048, Ж: 1859 / 2048, Ш: 1927 / 2048, ω: 1687 / 2048 };
+
+/** A text's drawn width: Roboto's advance for a {@link ROBOTO_EM} character, {@link inkWidth} for the rest. */
+function drawnWidth(text: string, size: number): number {
+  let rest = "";
+  let w = 0;
+  for (const ch of text) {
+    if (ch in ROBOTO_EM) w += ROBOTO_EM[ch]! * size;
+    else rest += ch;
+  }
+  return w + inkWidth(rest, size);
+}
+
 /** Row `i`'s caption and value as every backend sets them: the caption from the left pad, the value to the right pad. */
 function rowTexts(tb: TitleBlockBox, i: number): { caption: Span; value: Span } {
   const row = tb.rows[i]!;
@@ -63,11 +88,16 @@ function rowTexts(tb: TitleBlockBox, i: number): { caption: Span; value: Span } 
   return {
     caption: {
       x0: left,
-      x1: left + inkWidth(row.k, capFs),
+      x1: left + drawnWidth(row.k, capFs),
       y0: lines.caption - capFs / 2,
       y1: lines.caption + capFs / 2,
     },
-    value: { x0: right - inkWidth(row.v, tb.fs), x1: right, y0: lines.value - tb.fs / 2, y1: lines.value + tb.fs / 2 },
+    value: {
+      x0: right - drawnWidth(row.v, tb.fs),
+      x1: right,
+      y0: lines.value - tb.fs / 2,
+      y1: lines.value + tb.fs / 2,
+    },
   };
 }
 
@@ -121,7 +151,7 @@ suite("the h15 benchmark's title block", () => {
 });
 
 suite("a long value cannot overlap its caption", () => {
-  const WIDE = ["W", "M", "m", "@", "—", "0", "a", "i", " x"];
+  const WIDE = ["W", "M", "m", "@", "—", "Ж", "Ш", "ω", "0", "a", "i", " x"];
 
   it("for every authored caption and the longest value of each kind of character the block accepts", () => {
     const keys = ["project", "drawnBy", "date", "number", "revision"] as const;
@@ -142,7 +172,8 @@ suite("a long value cannot overlap its caption", () => {
   });
 
   it("for every length of a value, up to the longest accepted, beside the longest caption", () => {
-    for (const ch of ["W", "e"]) {
+    // "—" and "Ш" overprint at some lengths when priced at the estimate's 0.62 em (14 dashes, 12 Ш).
+    for (const ch of ["W", "e", "—", "Ш"]) {
       const longest = longestAccepted(ch);
       for (let n = 1; n <= longest.length; n++) {
         const tb = blockFor({ number: ch.repeat(n) });

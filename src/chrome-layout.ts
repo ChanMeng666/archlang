@@ -97,12 +97,25 @@ const STACKED_CAPTION_F = 0.25;
 const STACKED_VALUE_F = 0.7;
 
 /**
+ * What the stacking test prices a character at, in ems, when neither face's table holds it nor is it
+ * CJK ({@link inkWidth}): 1, where the width estimate's 0.62 is an average that Roboto's "—" (0.78),
+ * "Ж" (0.91) and "Ш" (0.94) exceed. Roboto draws all but 48 of the 2772 characters it maps at most
+ * 1 em wide; the 48 (the two- and three-em dashes, some ligatures and Roman numerals among them) go
+ * up to 2.13 em.
+ */
+const UNMEASURED_EM = 1;
+
+/**
  * Does a title row set its caption above its value (card SR7.74d)? Side by side, the caption stands
- * at the left pad and the value ends at the right pad; when the two, at the widths they can draw
- * ({@link titleRowFits}: the faces' advances, the caption at `0.8 * fs`), are wider than the row
- * between the pads, the value starts left of the caption's end and prints over it. The row is then
- * stacked, and the two never meet whatever their widths: the caption's centre line and the value's
- * are apart by more than half the sum of their sizes ({@link titleRowLines}).
+ * at the left pad and the value ends at the right pad; when the two, at the widths they can draw,
+ * are wider than the row between the pads, the value starts left of the caption's end and prints
+ * over it. The widths are {@link titleRowFits}' (the faces' advances, the caption at `0.8 * fs`),
+ * except that a character neither table holds is priced at {@link UNMEASURED_EM}, so the test
+ * over-measures such a row rather than under-measure it. The row is then stacked, and the two never
+ * meet whatever their widths: the caption's centre line and the value's are apart by more than half
+ * the sum of their sizes ({@link titleRowLines}). A row left side by side fits whenever each of its
+ * characters draws no wider than that price: always in ASCII, Latin-1 and CJK, and in Roboto for all
+ * but the 48 characters {@link UNMEASURED_EM} names.
  *
  * Not a row that `W_TITLE_OVERFLOW` reports as printing over its caption: an authored value longer
  * than its row holds ({@link titleValueFits}), or a value beside a caption `sheet text` writes that the
@@ -113,7 +126,9 @@ const STACKED_VALUE_F = 0.7;
  */
 export function titleRowStacks(row: TitleRow, english: string, authored: boolean): boolean {
   if (authored && !titleValueFits(row.v)) return false;
-  return row.k === english && !titleRowFits(row.k, row.v);
+  if (row.k !== english) return false;
+  const { w, fs, pad } = titleBlockMetrics(1);
+  return inkWidth(row.k, fs * 0.8, UNMEASURED_EM) + inkWidth(row.v, fs, UNMEASURED_EM) > w - 2 * pad;
 }
 
 /**

@@ -133,7 +133,7 @@ const worldOf = (dir: string | undefined): World | undefined => (dir ? makeNodeW
 /** Measured at `58c1fc81`, the `H10` rows with those charges applied (see the header): `[digest, row]`. */
 const BASELINE: [string, string][] = [
   ["262def0349197a52678b48368bc427c7bd002861a06506cb9353dea8772119fe", "examples/accessible.arch"],
-  ["82c80caaba2fdb246482f3680adec0f0d0114bf23959bd6f642f9267df01be40", "examples/aquarium.arch"], // SR7.1n: the south chain's corner witness line at x 60000 starts on the concourse partition's face (y 30100), not the extent line (y 40150) (was a914093c); H10: +1469 ring scan, +939 overlap
+  ["a914093c7fc17a0d8f1af94d417c8572cbd3eadedae0c2394035fc6f1e76a3f9", "examples/aquarium.arch"], // H10: +1469 ring scan, +939 overlap
   ["44575ad4610b8698bb5193ccfbd2a35fae9638f3eecbcaf9bb65b40041d7545d", "examples/attached.arch"],
   ["9271623faebee87aa4cc40d0e943548f2a1783d264cde4442bf86af37c1a990b", "examples/bungalow.arch"], // H10: +6 ring scan, +0 overlap; CV13 (was 25a7e576): example source edited (chairs added); CV11-examples (was 3edc3813): example source edited (hob landings added)
   ["987a3e54fded2028dcdec4b64f39a6a8769d1dae1beb8eb2fc68e28b121f740f", "examples/classroom-block.arch"], // SR7.37 (was df2be918; tag fill)

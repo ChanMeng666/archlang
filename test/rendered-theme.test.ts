@@ -69,7 +69,7 @@ const worldOf = (dir: string | undefined): World | undefined => (dir ? makeNodeW
 /** Measured at `241fbfc3` (see the header): `[digest, row]`. */
 const BASELINE: [string, string][] = [
   ["7c828f62cd3bd017b8bc90a11e58d40162283aef9b6e25c179aa5abf39c693ea", "examples/accessible.arch"],
-  ["626c1698de6fc53b022ad52962191bdf39119d7a11f720bad4287223e44d9ff6", "examples/aquarium.arch"], // SR7.1n: the south chain's corner witness line at x 60000 starts on the concourse partition's face (y 30100), not the extent line (y 40150) (was f0c7c61e)
+  ["f0c7c61e132a2acbded47f78665e7105c5f9dd791841e724caea38e97ff40097", "examples/aquarium.arch"],
   ["4bca852d43826d6a19bb22d0bcaf20714c7392c7bf63457abc5d064ad14831aa", "examples/attached.arch"],
   ["22a74516e71c47c9cb9774e67a9d9c1cbee73612327329b4d1314a2a0bd0bca3", "examples/bungalow.arch"], // CV13 (was bbac7be3): example source edited (chairs added); CV11-examples (was 660fc41f): example source edited (hob landings added)
   ["49800e96412f2a4d0a92e5bdcecc270416692e599d603773eac050194cd99375", "examples/classroom-block.arch"], // SR7.37 (was c19f4ae4; tag fill)
