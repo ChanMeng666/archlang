@@ -37,9 +37,10 @@ merge procedure and the CI job map in `commands.md`.
   whose files are disjoint in parallel; cards that re-pin the same goldens stay serial.
 - **A hook's block is final; say so in every brief.** Two executors, unasked, ran vitest through a lock
   script's `Invoke-Expression` or `cmd /c`, which `.claude/hooks/local-gate.mjs` did not read. It now reads
-  the quoted command of the common launchers and a heavy command handed in quotes to a script, but not
-  what a script runs of its own, a shell fed on stdin, `Start-Process`, `node -e`, `-EncodedCommand` or
-  command text built at run time (`gotchas.md` § Tooling & process). Briefs forbid wrappers, other
+  the quoted command of the common launchers and a quoted argument that starts with a heavy call handed
+  to a script, but not what a script runs of its own, a shell fed on stdin, `Start-Process`, `node -e`,
+  `-EncodedCommand`, `env -S`, a git `!` alias or command text built at run time (`gotchas.md` § Tooling
+  & process). Briefs forbid wrappers, other
   shells, env vars and `#allow-local-heavy` to get past any hook, and reviewers read the executor's
   wrapper scripts and logs.
 - **Count compiler-path bytes before dispatching.** Two cards that both grow the compiler chunk compete for the

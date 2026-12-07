@@ -94,6 +94,7 @@ describe(".claude/hooks/local-gate.mjs", () => {
       ['cmd /c "npx vitest run x"', "vitest"],
       ['cmd.exe /d /c "npm test"', "npm test"],
       ['cmd /c"npx vitest run x"', "vitest"],
+      ['cmd /d/c "npm test"', "npm test"],
       ['C:\\Windows\\System32\\cmd.exe /k "npm run check"', "npm run check"],
       ['pwsh -c "npx vitest run x"', "vitest"],
       ["pwsh -NoProfile -ExecutionPolicy Bypass -Command 'npm run check'", "npm run check"],
@@ -148,6 +149,11 @@ describe(".claude/hooks/local-gate.mjs", () => {
       ["pwsh -WindowStyle:Hidden -c 'npx vitest run'", "vitest"],
       ["pwsh -CommandWithArgs 'npx vitest run $args' x", "vitest"],
       ["pwsh -cwa 'npm test'", "npm test"],
+      // pwsh takes any unique prefix of an option's name, valued options too.
+      ['pwsh -Exec Bypass -c "Write-Host hi\nnpx vitest run"', "vitest"],
+      ['pwsh -WindowS Hidden -c "Write-Host hi\nnpm test"', "npm test"],
+      // After the command word, a later quoted word that starts with a heavy call.
+      ['cmd /c "echo hi" "npm test"', "npm test"],
       // npx / npm exec running a command or naming vitest past their options.
       ["npx -c 'vitest run'", "vitest"],
       ["npm exec -c 'vitest run'", "vitest"],
@@ -213,8 +219,18 @@ describe(".claude/hooks/local-gate.mjs", () => {
       "npx -p vitest tsc",
       "timeout 900 npm run check:quick",
       "env NODE_OPTIONS=--max-old-space-size=4096 npm run check:quick",
+      // A command line written out after the launcher: its quoted words are that command's arguments.
+      'cmd /c findstr /s "npx vitest" *.md',
+      'pwsh -NoProfile -c Select-String -Pattern "npm test" -Path README.md',
     ];
     for (const command of allowed) expect(check(command), command).toBeNull();
+  });
+
+  it("opens a here-string only at the start of a token", () => {
+    // `'@'` is a quoted `@`, not a here-string, so the bare line after it is read.
+    expect(check("echo '@'\nnpm run typecheck:all\n'@'")).toBe("typecheck:all");
+    expect(check('Write-Host "@"\nnpm test\n"@ done"')).toBe("npm test");
+    expect(check("$b = @'\nx\n'@\nnpm test")).toBe("npm test");
   });
 });
 
