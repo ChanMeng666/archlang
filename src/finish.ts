@@ -426,17 +426,22 @@ const CUT_MARK = "…";
 /** What a shortened value never ends on before {@link CUT_MARK}: a space, or a joining mark. */
 const TRAILING = new Set([" ", "\t", ",", ";", ":", "(", "-", "–", "—", "/", "&"]);
 
-/** A combining mark (General_Category M): an accent, an enclosing mark, a spacing vowel sign. */
+/**
+ * A combining mark (General_Category M): an accent, an enclosing mark, a vowel sign. Read from the
+ * runtime's own Unicode tables, so a mark assigned in a Unicode version newer than the runtime's
+ * reads there as a base character, and a cut may fall before it. Every mark the tests pin was
+ * assigned long before the oldest supported Node's Unicode version.
+ */
 const MARK = /^\p{M}$/u;
 /** ZERO WIDTH JOINER: an emoji sequence joins its parts with it. */
 const ZWJ = 0x200d;
 /** A regional indicator letter: two of them in a row spell one flag. */
 const isRegional = (c: number): boolean => c >= 0x1f1e6 && c <= 0x1f1ff;
 /**
- * A code point that belongs to the character before it, beside the marks: a variation selector
- * (U+FE00–U+FE0F, U+E0100–U+E01EF), an emoji skin-tone modifier (U+1F3FB–U+1F3FF) or a tag
- * character (U+E0020–U+E007F, which spells a subdivision flag). Written as ranges, not read from a
- * property table, so no runtime's Unicode version changes them.
+ * A code point that belongs to the character before it, written out as ranges so that no runtime's
+ * tables decide it: a variation selector (U+FE00–U+FE0F, U+E0100–U+E01EF, marks too), an emoji
+ * skin-tone modifier (U+1F3FB–U+1F3FF) or a tag character (U+E0020–U+E007F, which spells a
+ * subdivision flag such as England's).
  */
 const isExtender = (c: number): boolean =>
   (c >= 0xfe00 && c <= 0xfe0f) ||
@@ -445,25 +450,30 @@ const isExtender = (c: number): boolean =>
   (c >= 0xe0020 && c <= 0xe007f);
 
 /**
- * May a shortened value end between `chars[k - 1]` and `chars[k]` without splitting what a reader
- * sees as one character (card SR4b.7)? Never before a combining mark ({@link MARK}) or an
- * {@link isExtender}, never before a ZWJ or the code point after one, and never between the two
- * regional indicators of a flag (counted in pairs from the start of their run). A small fixed rule
- * in place of `Intl.Segmenter`, whose answers come from the runtime's ICU build: it reads no locale,
- * and its one table, the regex engine's `\p{M}`, only grows as Unicode assigns new marks.
+ * Where a shortened value may end without splitting the sequences card SR4b.7 keeps whole: entry
+ * `k` is true when a cut between `chars[k - 1]` and `chars[k]` is allowed. Never before a combining
+ * mark ({@link MARK}) or an {@link isExtender}, never before a ZWJ or the code point after one, and
+ * never between the two regional indicators of a flag (paired from the start of their run, so a
+ * run of five is two flags and a lone letter). A small fixed rule, not `Intl.Segmenter`: it reads
+ * no locale, and only {@link MARK} depends on the runtime. It is not a full grapheme segmentation:
+ * it does not keep together a Hangul syllable written as conjoining jamo, a virama conjunct, a
+ * prepended mark, a spacing vowel Unicode does not class as a mark (Thai SARA AM) or CR LF. One
+ * pass over the name, so every later question is answered in O(1).
  */
-function graphemeBoundary(chars: readonly string[], k: number): boolean {
-  if (k <= 0 || k >= chars.length) return true;
-  const next = chars[k]!;
-  const c = next.codePointAt(0)!;
-  const before = chars[k - 1]!.codePointAt(0)!;
-  if (MARK.test(next) || isExtender(c) || c === ZWJ || before === ZWJ) return false;
-  if (isRegional(c) && isRegional(before)) {
-    let run = 0;
-    for (let i = k - 1; i >= 0 && isRegional(chars[i]!.codePointAt(0)!); i--) run++;
-    return run % 2 === 0;
+function graphemeBoundaries(chars: readonly string[]): boolean[] {
+  const out: boolean[] = [true];
+  let regionals = 0;
+  for (let k = 1; k < chars.length; k++) {
+    const next = chars[k]!;
+    const c = next.codePointAt(0)!;
+    const before = chars[k - 1]!.codePointAt(0)!;
+    regionals = isRegional(before) ? regionals + 1 : 0;
+    out.push(
+      !(MARK.test(next) || isExtender(c) || c === ZWJ || before === ZWJ) && !(isRegional(c) && regionals % 2 === 1),
+    );
   }
-  return true;
+  out.push(true);
+  return out;
 }
 
 /**
@@ -473,7 +483,7 @@ function graphemeBoundary(chars: readonly string[], k: number): boolean {
  * the row holds with {@link CUT_MARK} after it; null when not even one character with the mark
  * fits. A word is cut inside instead when the whole words would keep fewer than half the
  * characters the row holds before the mark (card SR4b.8: a long first or second word would leave
- * `A…`), and every cut falls where {@link graphemeBoundary} allows (card SR4b.7). The title block
+ * `A…`), and every cut falls where {@link graphemeBoundaries} allows (card SR4b.7). The title block
  * neither wraps nor shrinks a value, so shortening is the one way a name over its row can be
  * written and keep the finished plan clean under `--strict` (card SR4b.2). Bounded: the widths
  * grow with the prefix, so the longest one is found by halving, O(n log n) characters measured.
@@ -482,8 +492,9 @@ export function fittedProject(name: string, caption: string | null): string | nu
   const fits = (v: string): boolean => titleValueFits(v) && (caption === null || titleRowFits(caption, v));
   if (fits(name)) return name;
   const chars = Array.from(name);
+  const boundary = graphemeBoundaries(chars);
   /** Can a value end after `chars[n - 1]`: a boundary, and not on a space or a joining mark. */
-  const ends = (n: number): boolean => graphemeBoundary(chars, n) && !TRAILING.has(chars[n - 1]!);
+  const ends = (n: number): boolean => boundary[n]! && !TRAILING.has(chars[n - 1]!);
   /** The longest prefix of at most `k` characters a value may end with; 0 when none. */
   const kept = (k: number): number => {
     let n = k;
