@@ -134,7 +134,7 @@ plan "Corner Café & Bakery" {
   furniture oven against r_kitchen.bottom offset 3000 size 1000x800 in r_kitchen
   furniture oven against r_kitchen.bottom offset 4100 size 1000x800 in r_kitchen
   furniture oven against r_kitchen.bottom offset 5200 size 1000x800 in r_kitchen
-  furniture stove against r_kitchen.bottom offset 6300 size 900x700 in r_kitchen
+  furniture stove against r_kitchen.bottom offset 1650 size 900x700 in r_kitchen
   furniture table at (9000,8150) size 3000x900 in r_kitchen
 
   # ---- store and staff room ------------------------------------------------------------
@@ -179,6 +179,8 @@ plan "Corner Café & Bakery" {
   furniture bike_rack at (17800,1000) size 600x2400
   furniture bike_rack at (17800,4000) size 600x2400
   furniture bin at (13000,11350) size 700x600
+  furniture counter against r_kitchen.bottom offset 1000 size 400x600 in r_kitchen
+  furniture counter against r_kitchen.bottom offset 2300 size 400x600 in r_kitchen
 
   notes "Shell: 300 brick; west wall is the party wall." "Bakery kitchen: tiled floor and walls, extract over ovens to roof." "Accessible WC: grab rails and alarm to the approved layout." "Terrace licence: 8.0 x 1.8 m, screens removed at closing."
 

@@ -70,11 +70,11 @@ plan "Flat 14, Elm Court: renovation" {
     # ---- kitchen: the run under the gallery window, a breakfast bar with its stools ----
     # A `bar_counter`, not an `island`: the island symbol always draws a sink (compact) or a hob
     # (aspect >= 1.8), and the run already carries both, so an island would draw a second one.
-    furniture fridge against r_kdl.top offset 500 size 700x650 in r_kdl
-    furniture counter against r_kdl.top offset 1125 size 550x600 in r_kdl
-    furniture stove against r_kdl.top offset 1700 in r_kdl
-    furniture range_hood against r_kdl.top offset 1700 in r_kdl
-    furniture kitchen_sink against r_kdl.top offset 2400 size 700x600 in r_kdl
+    furniture fridge against r_kdl.top offset 450 size 600x650 in r_kdl
+    furniture counter against r_kdl.top offset 950 size 400x600 in r_kdl
+    furniture stove against r_kdl.top offset 1450 in r_kdl
+    furniture range_hood against r_kdl.top offset 1450 in r_kdl
+    furniture kitchen_sink against r_kdl.top offset 2450 size 600x600 in r_kdl
     furniture dishwasher against r_kdl.top offset 3050 in r_kdl
     furniture bar_counter at (850,1850) size 1800x900 in r_kdl
 
@@ -122,6 +122,7 @@ plan "Flat 14, Elm Court: renovation" {
 
     # ---- the ground: the balcony to the south (the access gallery to the north is common parts, not drawn) ----
     outdoor id=g_balcony balcony at (3400,7650) size 3000x1500 label "Balcony"
+    furniture counter against r_kdl.top offset 1950 size 400x600 in r_kdl
   }
 
   title {
