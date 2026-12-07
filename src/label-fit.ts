@@ -131,8 +131,8 @@ import { type DoorSwing, tangentDoorLeaves } from "./geometry.js";
 import { GridIndex, type GridBox } from "./geometry/grid-index.js";
 import {
   clippedArea,
+  distPointToSegment,
   pointInPolygon,
-  pointOnPolygonEdge,
   polygonArea,
   polygonBounds,
   rectAreaOutside,
@@ -1385,16 +1385,20 @@ export function segmentEntersRing(a: Point, b: Point, ring: readonly Point[]): b
 /**
  * The segment from `a` to `b` runs into the inside of `ring` (card SR7.74e): some stretch of it lies
  * strictly inside the ring. A segment that only touches the ring, running along an edge or meeting
- * it at a point, does not. The test is exact, not sampled: the segment is cut at every point where
- * it meets the ring's boundary (a crossing, a touch at a vertex, or either end of a stretch along an
- * edge), so each piece lies wholly inside the ring, wholly outside it or wholly on its boundary, and
- * each piece is read at its middle, a middle within {@link VERTEX_EPS} of an edge counting as on the
- * boundary. Where the segment starts or ends does not decide it, unlike the quarter points of
- * {@link segmentEntersRing}.
+ * it at a point, does not. The test is not sampled: the segment is cut at every point where it meets
+ * the ring's boundary, so each piece lies wholly inside the ring, wholly outside it or wholly on its
+ * boundary, and each piece is read at its middle ({@link strictlyInside}). Where it starts or ends
+ * does not decide it, unlike the quarter points of {@link segmentEntersRing}.
  *
- * `spend`, when given, is charged before each pass over the ring's vertices is made: the ring's
- * vertex count to cut the segment, then twice that for each piece read (the boundary test and the
- * crossing count). Once it answers false the test stops and answers false.
+ * The cuts: where the segment crosses an edge, and the projection of every vertex that lies within
+ * {@link VERTEX_EPS} of it. The second is what makes the cut at a corner hold in floating point: a
+ * segment through a vertex meets both of its edges at an end, where rounding can put the crossing
+ * just off each edge. A cut where the segment meets no boundary only splits a piece in two, both on
+ * the same side, so an extra cut never changes the answer; a missing one could.
+ *
+ * `spend`, when given, is charged before each pass over the ring's vertices is made: the vertex
+ * count to cut the segment, then the vertex count again for each piece read. Once it answers false
+ * the test stops and answers false.
  */
 export function segmentRunsInto(
   a: Point,
@@ -1404,11 +1408,11 @@ export function segmentRunsInto(
 ): boolean {
   const n = ring.length;
   if (n < 3) return false;
-  if (spend && !spend(n)) return false;
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len2 = dx * dx + dy * dy;
   if (len2 === 0) return false;
+  if (spend && !spend(n)) return false;
   const ts = [0, 1];
   const cut = (t: number): void => {
     if (t > 0 && t < 1) ts.push(t);
@@ -1420,25 +1424,38 @@ export function segmentRunsInto(
     const ey = d.y - c.y;
     const den = dx * ey - dy * ex;
     if (den !== 0) {
-      const t = ((c.x - a.x) * ey - (c.y - a.y) * ex) / den;
       const u = ((c.x - a.x) * dy - (c.y - a.y) * dx) / den;
-      if (u >= 0 && u <= 1) cut(t);
-    } else if (turn(a, b, c) === 0) {
-      // Along the edge's line: the edge's two ends, where they fall on the segment.
-      cut(((c.x - a.x) * dx + (c.y - a.y) * dy) / len2);
-      cut(((d.x - a.x) * dx + (d.y - a.y) * dy) / len2);
+      if (u >= 0 && u <= 1) cut(((c.x - a.x) * ey - (c.y - a.y) * ex) / den);
     }
+    // The vertex itself, where it lies on the segment (an edge along the segment cuts at both ends).
+    if (distPointToSegment(c, a, b) <= VERTEX_EPS) cut(((c.x - a.x) * dx + (c.y - a.y) * dy) / len2);
   }
   ts.sort((p, q) => p - q);
-  if (spend && !spend(2 * n * (ts.length - 1))) return false;
+  if (spend && !spend(n * (ts.length - 1))) return false;
   for (let k = 1; k < ts.length; k++) {
     if (!(ts[k]! > ts[k - 1]!)) continue;
     const t = (ts[k - 1]! + ts[k]!) / 2;
-    const mid = { x: a.x + dx * t, y: a.y + dy * t };
-    // On the boundary is not inside; off it, the crossing count alone (a negative tolerance) decides.
-    if (!pointOnPolygonEdge(mid, ring, VERTEX_EPS) && pointInPolygon(mid.x, mid.y, ring, -1)) return true;
+    if (strictlyInside({ x: a.x + dx * t, y: a.y + dy * t }, ring)) return true;
   }
   return false;
+}
+
+/**
+ * `p` lies inside `ring` by the crossing count ({@link pointInPolygon}'s) and farther than
+ * {@link VERTEX_EPS} from every edge: one pass over the ring.
+ */
+function strictlyInside(p: Point, ring: readonly Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const c = ring[i]!;
+    const d = ring[j]!;
+    if (distPointToSegment(p, c, d) <= VERTEX_EPS) return false;
+    if (c.y > p.y !== d.y > p.y) {
+      const xAt = c.x + ((p.y - c.y) * (d.x - c.x)) / (d.y - c.y);
+      if (p.x < xAt) inside = !inside;
+    }
+  }
+  return inside;
 }
 
 /**

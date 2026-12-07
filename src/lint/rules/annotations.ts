@@ -146,8 +146,8 @@
  * them can never cost a storey the reports above: `chain spans × (symbols + marks)` units, one per
  * (span, symbol) and (span, mark text or stroke) pair, plus, for each symbol whose extent meets a
  * span's, its shape's vertices for each pass a stroke's test makes over it (`segmentRunsInto`:
- * one to cut the stroke where it meets the shape, two for each piece read), charged before the pass.
- * Past the count the lines' reports are dropped for the storey with an `annotation-budget` note, and
+ * one to cut the stroke where it meets the shape, one for each piece read), charged before the pass.
+ * Past the count the lines' reports are dropped for the storey with a `chain-line-budget` note, and
  * every other report stands.
  *
  * The title check is closed form: one comparison per title row.
@@ -736,7 +736,7 @@ export const annotationOverlap: LintRule = {
     // SR7.74), on a count of its own (card SR7.74g).
     const read = readChainLines(lines, syms, markList, groundTexts);
     // Measured whole or not at all: past their own count, the lines' reports are dropped with a note.
-    if (read.spent) ctx.skip("annotation-budget");
+    if (read.spent) ctx.skip("chain-line-budget");
     const perLine = read.spent ? [] : read.perLine;
 
     for (const [room, e] of perRoom) {
@@ -863,11 +863,12 @@ export const annotationOverlap: LintRule = {
           `lengthen section ${m.name} so that its ends, where its strokes and name are drawn, stand beyond the chains`,
       );
       const grounds = [...new Set(nb.ground.map((g) => g.el))];
-      // SR7.71c: shortening the name helps only a number over the name; the area figure keeps its width.
+      // SR7.71c: a shorter name can clear a number over the name (alone or with the area figure), never
+      // one over the area figure alone, which keeps its width.
       const clearGround =
         "so that it has clear ground beside the chain for its label (the label placer moves it there when it can";
       const groundMoves = grounds.map((g) =>
-        nb.ground.some((t) => t.el === g && !t.isName)
+        !nb.ground.some((t) => t.el === g && t.isName)
           ? `move or resize ${groundWord(g)} ${clearGround}; a shorter name leaves its area figure as wide)`
           : `shorten the name of ${groundWord(g)}, or move or resize it ${clearGround})`,
       );

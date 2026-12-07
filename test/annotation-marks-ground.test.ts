@@ -127,6 +127,22 @@ suite("a chain number over a ground surface's label", () => {
     expect(short[0]!.hints).toEqual([hint.replace('"Deck"', '"D"')]);
   });
 
+  it("over the name and the area figure together, the hint offers the shorter name, which clears it here (card SR7.71c)", () => {
+    const src = DECK(-700, 600).replace('label "Deck"', 'label "Front terrace deck"');
+    const ds = overlaps(src);
+    expect(ds.map(diagnosticOverprint)).toEqual([
+      {
+        subject: { kind: "dim-chain", text: "350" },
+        over: [{ kind: "outdoor-label", id: "g", text: "Front terrace deck", parts: ["name", "area"] }],
+      },
+    ] satisfies DiagnosticOverprintJson[]);
+    expect(ds[0]!.hints).toEqual([
+      'A chain number sits outside the building\'s outer faces. Shorten the name of the deck "Front terrace deck", or move or resize it so that it has clear ground beside the chain for its label (the label placer moves it there when it can).',
+    ]);
+    // Renamed "D", the label placer finds the figure clear ground and no number is printed over it.
+    expect(overlaps(src.replace('"Front terrace deck"', '"D"'))).toEqual([]);
+  });
+
   it("the twin whose deck has clear ground reports nothing: the placer moves the label off the chain", () => {
     expect(all(DECK(-1500, 1250))).toEqual([]);
   });

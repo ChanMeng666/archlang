@@ -320,6 +320,56 @@ suite("a chain's line that only runs along a piece's edge (card SR7.74e)", () =>
     expect(segmentRunsInto({ x: 4, y: 4 }, { x: 4, y: 15 }, ell)).toBe(false);
     expect(segmentRunsInto({ x: 3, y: 4 }, { x: 3, y: 15 }, ell)).toBe(true);
   });
+
+  it("holds at a corner on coordinates no lattice makes exact (review of SR7.74e)", () => {
+    // A tick from outside through a rectangle's corner, ending 20 mm past it inside: rounding put
+    // the crossing just off both edges at that corner, and a cut only at edge crossings lost it.
+    const rect = (x: number, y: number, w: number, h: number): Point[] => [
+      { x, y },
+      { x: x + w, y },
+      { x: x + w, y: y + h },
+      { x, y: y + h },
+    ];
+    expect(segmentRunsInto({ x: 5799.7, y: 147.6 }, { x: 5919.7, y: 267.6 }, rect(5899.7, 247.6, 500, 500))).toBe(true);
+    // The same 45° tick against corners on a 0.1 mm lattice, a thousand of them.
+    let missed = 0;
+    for (let k = 0; k < 1000; k++) {
+      const x0 = 100 + k * 37.3;
+      const y0 = 50 + ((k * 7919) % 10000) / 10;
+      if (!segmentRunsInto({ x: x0 - 100, y: y0 - 100 }, { x: x0 + 20, y: y0 + 20 }, rect(x0, y0, 600, 400))) missed++;
+    }
+    expect(missed).toBe(0);
+    // The L scaled by 250.1 and moved to (1650.3, 4499.7): each diagonal through its reflex corner
+    // still runs in, as it does on the unit L, and a line along a scaled edge still only touches it.
+    const L = [
+      { x: 0, y: 0 },
+      { x: 6, y: 0 },
+      { x: 6, y: 2 },
+      { x: 2, y: 2 },
+      { x: 2, y: 6 },
+      { x: 0, y: 6 },
+    ];
+    const tr = (p: Point): Point => ({ x: p.x * 250.1 + 1650.3, y: p.y * 250.1 + 4499.7 });
+    const diagonals: [Point, Point][] = [
+      [
+        { x: -1, y: -1 },
+        { x: 4, y: 4 },
+      ],
+      [
+        { x: -1, y: -1 },
+        { x: 5, y: 5 },
+      ],
+      [
+        { x: 5, y: -1 },
+        { x: 0, y: 4 },
+      ],
+    ];
+    for (const [a, b] of diagonals) {
+      expect(segmentRunsInto(a, b, L)).toBe(true);
+      expect(segmentRunsInto(tr(a), tr(b), L.map(tr))).toBe(true);
+    }
+    expect(segmentRunsInto(tr({ x: 2, y: 2 }), tr({ x: 2, y: 9 }), L.map(tr))).toBe(false);
+  });
 });
 
 suite("a report caused only by an end tick (card SR7.74f)", () => {
@@ -373,14 +423,14 @@ suite("the chains' lines on a count of their own (cards SR7.74f, SR7.74g)", () =
 
   it("charges each pass over a shape a line's extent meets, before it is made", () => {
     // One span across one square: four vertices to cut the stroke, then the three pieces it is cut
-    // into, each read with two passes of four: 1 + 4 + 24 = 29.
+    // into, each read with one pass of four: 1 + 4 + 12 = 17.
     const lines = [span("a", { x: 0, y: 5 }, { x: 100, y: 5 })];
     const syms = [sym("s", square(40, 0, 10))];
     const read = readChainLines(lines, syms, [], []);
-    expect(read.work).toBe(29);
+    expect(read.work).toBe(17);
     expect(read.spent).toBe(false);
     expect(read.perLine.map((l) => [l.nb, l.hits.map((h) => h.id)])).toEqual([["a", ["s"]]]);
-    expect(readChainLines(lines, syms, [], [], 28)).toEqual({ perLine: [], spent: true, work: 29 });
+    expect(readChainLines(lines, syms, [], [], 16)).toEqual({ perLine: [], spent: true, work: 17 });
   });
 
   /** A terrace of `k` rooms under `dims auto all`, a window on each facade and `f` chairs in each room. */
@@ -412,5 +462,55 @@ suite("the chains' lines on a count of their own (cards SR7.74f, SR7.74g)", () =
       new Set(["room-label", "dim-chain"]),
     );
     expect(JSON.stringify(coverage)).not.toContain("annotation-budget");
+  }, 60_000);
+
+  /**
+   * A 30 m hall on A1 at 1:100 under `dims auto overall`, whose bottom chain's line runs at y 5500
+   * from x -100 to x 30100. `n` L-shaped sofas (660 vertices each) stand in a row between the facade
+   * and that line, 5 mm short of it: each one's extent meets the span's, so every stroke reads it,
+   * and none runs into it. One more sofa stands across the line, and the hall's pinned name stands
+   * on a bed.
+   */
+  const sofas = (n: number): string => {
+    const row = Array.from({ length: n }, (_, k) => `  furniture sofa_l at (${1000 + 80 * k},5420) size 300x75`);
+    return [
+      'plan "Sofas along a chain" {',
+      "  units mm",
+      "  paper A1 landscape",
+      "  scale 1:100",
+      "  dims auto overall",
+      '  room id=a at (0,0) size 30000x4000 label "Hall" at (15000,2000)',
+      "  walls from rooms exterior 200 partition 100",
+      "  door id=d on a.top at 1000 from start width 900",
+      "  furniture id=bed bed at (14000,1500) size 2000x1000",
+      "  furniture id=across sofa_l at (300,5450) size 300x100",
+      ...row,
+      "}",
+    ].join("\n");
+  };
+  const skipsOf = (coverage: unknown): string[] =>
+    ((coverage as { families?: { skipped?: { reason: string }[] }[] } | null)?.families ?? []).flatMap((f) =>
+      (f.skipped ?? []).map((s) => s.reason),
+    );
+  const kinds = (src: ReturnType<typeof lintWithCoverage>) =>
+    src.diagnostics.filter((d) => d.code === OVERLAP).map((d) => diagnosticOverprint(d)?.subject.kind);
+
+  it("past the lines' own count only the lines' reports are left out, with a note of their own", () => {
+    // The premise: the bottom chain's line is where the row was set beside it.
+    const bottom = strokesOf(sofas(0)).find((s) => s.figure === "30200")!;
+    expect([bottom.line.a, bottom.line.b]).toEqual([
+      { x: -100, y: 5500 },
+      { x: 30100, y: 5500 },
+    ]);
+    // Within the count (60 sofas): the line through the sofa across it is reported, and so is the name.
+    const within = lintWithCoverage(sofas(60));
+    expect(kinds(within)).toEqual(["room-label", "dim-line"]);
+    expect(skipsOf(within.coverage)).not.toContain("chain-line-budget");
+    // Past it (347 sofas, each read by three strokes: over a million vertex reads): the line's report
+    // goes, with a `chain-line-budget` note, and the name's report stands.
+    const past = lintWithCoverage(sofas(347));
+    expect(kinds(past)).toEqual(["room-label"]);
+    expect(skipsOf(past.coverage)).toContain("chain-line-budget");
+    expect(skipsOf(past.coverage)).not.toContain("annotation-budget");
   }, 60_000);
 });
