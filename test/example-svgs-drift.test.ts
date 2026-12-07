@@ -18,6 +18,8 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+// @ts-expect-error plain .mjs module without declarations
+import { codeMask } from "../docs-site/link-rewrite.mjs";
 import { compile } from "../src/index.js";
 import { planPictures } from "./helpers/readme-plan-cells.js";
 import {
@@ -37,8 +39,10 @@ const pages = (): string => `${readFileSync("README.md", "utf8")}\n${readFileSyn
  * An embed of a curated SVG: an HTML `src=` or `href=` value (either quote, or none) or a Markdown
  * target `](…)` that is `examples/<name>.svg` or `examples/showcase/<name>.svg`, or the same with
  * `.drawing.svg` (the drawing-only picture, card SR4c.6), written with `./`, `../` or no prefix, and
- * ending there (`x.svgz` and `x.svg.bak` are other files). A path in prose or code (`` `examples/x.svg` ``)
- * is a mention, not an embed (card SR4c.12); so is a longer path (`docs/examples/…`, a URL). Group 1 is
+ * ending there (`x.svgz` and `x.svg.bak` are other files). A path in prose (`examples/x.svg`) is a
+ * mention, not an embed (card SR4c.12); so is a longer path (`docs/examples/…`, a URL). It is matched
+ * against the page with its code blanked (`svgReferences`), so a `src=` or `](…)` shown as code is a
+ * mention too. Group 1 is
  * the path from `examples/`, 2 the plan name, 3 `.drawing` when it is the drawing-only picture. The
  * `./` is optional because the README cell guard (`PLAN_SRC`, `test/helpers/readme-plan-cells.ts`)
  * takes a `src` with or without it: a picture that guard reads, this gate must read too.
@@ -46,14 +50,17 @@ const pages = (): string => `${readFileSync("README.md", "utf8")}\n${readFileSyn
 const SVG_REF =
   /(?:(?<![\w-])(?:[Ss][Rr][Cc]|[Hh][Rr][Ee][Ff])\s*=\s*["']?|\]\(\s*<?)(?:\.\.?\/)?(examples\/(?:showcase\/)?([A-Za-z0-9_-]+)(\.drawing)?\.svg)(?![\w./-])/g;
 
+/** `text` with its fenced, indented and inline code blanked in place (the docs' one reader of code). */
+const shown = (text: string): string => codeMask(text);
+
 /**
- * Every curated SVG `text` references as an image or a link: by default the README and the overview
- * (the rest of the curated set is embedded by `docs/overview.md`, as `../examples/<name>.svg`).
+ * Every curated SVG `text` references as an image or a link outside code: by default the README and
+ * the overview (the rest of the curated set is embedded by `docs/overview.md`, as `../examples/<name>.svg`).
  */
 function svgReferences(text = pages()): { name: string; drawing: boolean }[] {
   const out: { name: string; drawing: boolean }[] = [];
   // A showcase plan's SVG sits beside its source, in examples/showcase/ (card SR4).
-  for (const m of text.matchAll(SVG_REF)) out.push({ name: m[2]!, drawing: m[3] !== undefined });
+  for (const m of shown(text).matchAll(SVG_REF)) out.push({ name: m[2]!, drawing: m[3] !== undefined });
   return out;
 }
 
@@ -192,6 +199,21 @@ describe("the curated list and the README agree in both directions", () => {
     expect(drawingReferences(`![d](./${drawingSvgPath(plan)})`)).toEqual([plan]);
   });
 
+  it("an embed shown as code is no embed", () => {
+    for (const code of [
+      '```html\n<img src="./examples/studio.svg">\n```',
+      '> ```html\n> <img src="./examples/studio.svg">\n> ```',
+      "Write `![a](./examples/studio.svg)` to embed it.",
+      'Or ``<img src="examples/studio.drawing.svg">``.',
+      'Indented:\n\n    <img src="./examples/studio.svg">',
+    ])
+      expect(svgReferences(code), code).toEqual([]);
+    // Beside an embed, only the embed counts.
+    expect(svgReferences('`<img src="./examples/house.svg">` <img src="./examples/studio.svg">')).toEqual([
+      { name: "studio", drawing: false },
+    ]);
+  });
+
   it("a reference ends at .svg: a longer file name is another file", () => {
     for (const cell of ['<img src="./examples/studio.svgz">', "![x](./examples/studio.svg.bak)"])
       expect(svgReferences(cell), cell).toEqual([]);
@@ -204,7 +226,7 @@ describe("the curated list and the README agree in both directions", () => {
   });
 
   it("every reference names the file the generator writes (a showcase plan's is in examples/showcase/)", () => {
-    for (const m of pages().matchAll(SVG_REF)) {
+    for (const m of shown(pages()).matchAll(SVG_REF)) {
       const want = m[3] === undefined ? svgPath(m[2]!) : drawingSvgPath(m[2]!);
       expect(m[1], `${m[0]} is not where gen:example-svgs writes ${m[2]}`).toBe(want);
     }
