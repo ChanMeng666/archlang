@@ -225,11 +225,26 @@ def check_hatches(name, doc, fails, row):
         allowed = [h.dxf.pattern_name for h in nameonly if h not in bare]
         print(f"{name}: {len(allowed)} pattern HATCH by name alone, its lines past the modelling range (allowed): {first(allowed)}")
     if bare:
-        names = first([h.dxf.pattern_name for h in bare])
-        fails.append(
-            f"{name}: {len(bare)} of {len(pattern)} pattern HATCH have no definition lines (group 78 = 0),"
-            f" so a reader with no pattern library draws nothing, e.g. {names}"
+        # Why each may not go by name alone: the page is not one named for it, or its definition fits.
+        allowed = row.get("name_only", [])
+        listed = [h for h in bare if h.dxf.pattern_name in allowed]
+        unknown = [h for h in listed if h.dxf.pattern_name not in ISO_PATTERNS]
+        fitting = [h for h in listed if h not in unknown]
+        unlisted = [h for h in bare if h not in listed]
+        page_why = "not a pattern this page may write by name alone" if allowed else "not a page that may hold one by name alone"
+        reasons = (
+            (unlisted, page_why),
+            (fitting, "its definition fits the modelling range"),
+            (unknown, "ezdxf's pattern table has no definition of it to check"),
         )
+        for group, why in reasons:
+            if group:
+                e = group[0]
+                fails.append(
+                    f"{name}: {len(group)} of {len(pattern)} pattern HATCH have no definition lines (group 78 = 0),"
+                    f" so a reader with no pattern library draws nothing ({why}), e.g. {e.dxf.pattern_name}"
+                    f" at scale {e.dxf.get('pattern_scale', 1):.10g}"
+                )
     unweighted = [h for h in pattern if h.dxf.get("lineweight") not in VALID_DXF_LINEWEIGHTS]
     if unweighted:
         fails.append(
@@ -279,13 +294,26 @@ def chunked_backend():
     ezdxf's PyMuPDF backend, with a hatch's lines stroked a few hundred at a time. The stock backend
     strokes a whole batch as one PyMuPDF shape, whose content grows by concatenation, so a hatch of
     100,000 lines took about 170 s to write and takes about 12 s in chunks; what is drawn is the same.
-    `make_backend` is the backend's documented override point.
+    `make_backend` is the backend's documented override point; `draw_solid_lines`, `finish_line` and
+    `content_shape` are not documented (read from ezdxf 1.4.5, `e2e/requirements.txt`). When a later
+    ezdxf lacks them, the stock backend draws instead, slower, and the run says so.
     """
     from ezdxf.addons.drawing import pymupdf as backend_mod
 
-    class ChunkedRender(backend_mod.PyMuPdfRenderBackend):
+    stock = backend_mod.PyMuPdfRenderBackend
+    missing = [n for n in ("draw_solid_lines", "finish_line") if not callable(getattr(stock, n, None))]
+    if missing or not callable(getattr(backend_mod.PyMuPdfBackend, "make_backend", None)):
+        print(f"render: ezdxf {ezdxf.__version__} has no {', '.join(missing) or 'make_backend'}; the stock backend draws (slower)")
+        return backend_mod.PyMuPdfBackend()
+
+    class ChunkedRender(stock):
         def draw_solid_lines(self, lines, properties):
-            shape = self.content_shape
+            shape = getattr(self, "content_shape", None)
+            if shape is None:
+                if not getattr(ChunkedRender, "warned", False):
+                    print(f"render: ezdxf {ezdxf.__version__} has no content_shape; the stock backend strokes (slower)")
+                    ChunkedRender.warned = True
+                return super().draw_solid_lines(lines, properties)
             pending = drawn = 0
             for start, end in lines:
                 shape.draw_line(start, end)

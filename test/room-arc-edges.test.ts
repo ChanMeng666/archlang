@@ -72,9 +72,11 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
  * Re-taken by card RM4.3b: each pattern HATCH carries its definition lines, its own lineweight (370) and
  * the SVG's scale (41). With each HATCH's 370 removed, 41 set back to 1, 52 to 0 and 78 to 0 without its
  * lines (every hatch here is scale 1, angle 0), it reproduces the previous pin `326eeb6b…`.
+ * Re-taken by card RM4.3f: the reserved blocks' BLOCK and ENDBLK moved from `A-WALL-EXTR` to layer `0`;
+ * with that undone it reproduces the previous pin `90e952c9…` (`test/dxf-pin-projection.test.ts`).
  */
 const PLAN_JSON_PIN = "9d3161b4b9811e0c95e4a7a969c6c9599740456df001424b4e436095a5dbc024";
-const DXF_PIN = "90e952c996abe4bb8e735d9be3f4b86023906a2795096492e9aa5325081e151d";
+const DXF_PIN = "6d9f136e9c8a51f8a55919edb411e332a2ad1746b716b1282bc704c9374857dc";
 
 /** An `arc` clause inside a `room … polygon` statement (one line, as every corpus room is written). */
 const ARC_IN_RING = /\broom\b[^\n]*\bpolygon\b[^\n]*\barc\s*\(/;

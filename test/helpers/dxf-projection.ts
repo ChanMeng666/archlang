@@ -1,0 +1,58 @@
+/**
+ * Undoing a known change to a DXF, so that a digest pinned before the change is reproduced from the
+ * file written after it. That is the proof a moved DXF pin moved by that change and nothing else
+ * (`.claude/rules/tests.md`: a pin is never re-taken on trust): the test keeps the previous digest,
+ * undoes the change on today's file and hashes it. A change this cannot undo (one that moves a
+ * coordinate) needs its own proof.
+ */
+
+import { type DxfRecord, dxfPairs, dxfRecords, groupOf } from "./dxf.js";
+
+/** One edit to undo: the records it touched, and what they held before. */
+export interface DxfUndo {
+  /** The records the change touched, picked from the whole file's records in order. */
+  pick: (r: DxfRecord, i: number, all: readonly DxfRecord[]) => boolean;
+  /** Group codes set back to their old values (the first pair of each code in the record), each from
+   *  the value the change wrote, which must be there: an undo of a change that did not happen throws. */
+  set?: ReadonlyArray<readonly [code: number, was: string, now: string]>;
+}
+
+/** The file with every edit undone, and how many records were touched (a guard against a no-op). */
+export function undoDxf(dxf: string, edits: readonly DxfUndo[]): { text: string; touched: number } {
+  const recs = dxfRecords(dxfPairs(dxf));
+  let touched = 0;
+  recs.forEach((r, i) => {
+    const hit = edits.filter((e) => e.pick(r, i, recs));
+    if (hit.length === 0) return;
+    touched++;
+    for (const e of hit) {
+      for (const [code, was, now] of e.set ?? []) {
+        const at = r.pairs.findIndex(([c]) => c === code);
+        if (at < 0) throw new Error(`${r.type}: no group ${code} to set back`);
+        if (r.pairs[at]![1] !== now) throw new Error(`${r.type}: group ${code} is ${r.pairs[at]![1]}, not ${now}`);
+        r.pairs[at] = [code, was];
+      }
+    }
+  });
+  const text = recs.map((r) => ["0", r.type, ...r.pairs.flatMap(([c, v]) => [String(c), v])].join("\n")).join("\n");
+  return { text: `${text}\n`, touched };
+}
+
+/** The two blocks the format reserves. */
+const RESERVED = new Set(["*Model_Space", "*Paper_Space"]);
+
+/** True for the BLOCK of a reserved block and the ENDBLK that closes it. */
+export function isReservedBlockRecord(r: DxfRecord, i: number, all: readonly DxfRecord[]): boolean {
+  if (r.type === "BLOCK") return RESERVED.has(groupOf(r, 2) ?? "");
+  if (r.type !== "ENDBLK") return false;
+  for (let j = i - 1; j >= 0; j--) if (all[j]!.type === "BLOCK") return RESERVED.has(groupOf(all[j]!, 2) ?? "");
+  return false;
+}
+
+/**
+ * Card RM4.3f: the reserved blocks' BLOCK and ENDBLK moved from layer `A-WALL-EXTR` to the format's
+ * own layer `0`. Undone, a file written after it is the file written before, byte for byte.
+ */
+export const UNDO_RESERVED_BLOCKS_ON_LAYER_0: readonly DxfUndo[] = [
+  { pick: isReservedBlockRecord, set: [[8, "A-WALL-EXTR", "0"]] },
+];
