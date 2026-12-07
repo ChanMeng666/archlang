@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- The npm package no longer ships the full-sheet SVGs of five showcase plans, `examples/showcase/<plan>.svg` for `riverside-house`, `city-apartment`, `courtyard-home`, `garden-cottage` and `row-houses` (about 0.9 MB), and the repository no longer commits them (card SR4c.11). No page embeds them: the README pictures each plan by its drawing-only `examples/showcase/<plan>.drawing.svg`, which still ships. `arch compile examples/showcase/<plan>.arch -o <plan>.svg` writes the full sheet, one file per storey (`<plan>.L1.svg`, …), and the first of them has the bytes of the file removed. The guard that pairs the committed SVGs with the pages now compares files, so a plan's drawing-only picture no longer counts as an embed of its full sheet.
+- The npm package no longer ships the full-sheet SVGs of five showcase plans, `examples/showcase/<plan>.svg` for `riverside-house`, `city-apartment`, `courtyard-home`, `garden-cottage` and `row-houses` (about 0.9 MB), and the repository no longer commits them (card SR4c.11). No page embeds them: the README pictures each plan by its drawing-only `examples/showcase/<plan>.drawing.svg`, which still ships. `arch compile examples/showcase/<plan>.arch -o <plan>.svg` writes the full sheet, one file per storey, named by its level (`<plan>.L<level>.svg`), and the first of them has the bytes of the file removed. The guard that pairs the committed SVGs with the pages now compares files, so a plan's drawing-only picture no longer counts as an embed of its full sheet.
 
 ### Fixed
 
