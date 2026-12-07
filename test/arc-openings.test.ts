@@ -77,14 +77,16 @@ const API: ArcOpeningsLawApi = {
 // back to 1, 52 to 0 and 78 to 0 without its lines (every hatch here is scale 1, angle 0), all four previous
 // pins reproduce (d8c41e14…, 6d159eb2…, 178cc595…, 45c1e588…); SVG, describe(), lint(), diagnostics, scene
 // and ASCII are unchanged.
+// Re-taken by card RM4.3f: the reserved blocks' BLOCK and ENDBLK moved from `A-WALL-EXTR` to layer `0`. With that
+// undone all four previous pins reproduce (416e2ecf…, 464d18af…, d28a2228…, bf0c0532…; `test/dxf-pin-projection.test.ts`).
 const PINS: ReadonlyArray<readonly [string, string]> = [
-  ["416e2ecf921e1416b024260882b9160fffa2bc0a058e563de65d153b0db3f2b9", "inline:every-window-kind-straight"],
-  ["464d18af59a01dbfce9c4cbce55fb5406d1f2ba3f3e41056664192eacac44ce0", "inline:oblique-wall"],
-  ["d28a2228527b3de71a4e444f6ed1284a8ad7b7f1520caa86aca550f3056764a4", "inline:corner-window"],
+  ["7eea3c863ea8fed3928fd443f3116d3e8ad97627f83c79e0e3704041eed90bb4", "inline:every-window-kind-straight"],
+  ["dd3c62b22b358cf79b4cacd9d6eee00832a811df5727cc41be1ce18ef9b6643d", "inline:oblique-wall"],
+  ["d5065369fbd25a54806aec9be6a370d8a37649fbc9bf70ab8938521383e1edbc", "inline:corner-window"],
   // Re-taken by card ARC3 (#1020): this plan's living room is a rectangle on the chord of the shell's
   // `arc … radius 1900 cw`, so the 1.13 m² bay is standable floor in no room and `lint()` now carries one
   // W_FLOOR_UNASSIGNED for it. Its SVG, describe(), diagnostics and scene are unchanged; was 3129dce9….
-  ["bf0c0532b3ca6519cadb74ca3451f40853d13c894a0adde99d52ca491097f569", "inline:straight-runs-of-a-curved-wall"],
+  ["3ed1c9ef525162741f7615044430bb47aa544c25398f956692afb1b0304121e5", "inline:straight-runs-of-a-curved-wall"],
 ];
 
 type Hosted = RDoor | RWindow | ROpening;
