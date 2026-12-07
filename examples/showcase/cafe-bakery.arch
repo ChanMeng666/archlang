@@ -179,6 +179,8 @@ plan "Corner Café & Bakery" {
   furniture bike_rack at (17800,1000) size 600x2400
   furniture bike_rack at (17800,4000) size 600x2400
   furniture bin at (13000,11350) size 700x600
+
+  # bakery kitchen: the counters either side of the stove (its landings), written last so no auto id renumbers
   furniture counter against r_kitchen.bottom offset 1000 size 400x600 in r_kitchen
   furniture counter against r_kitchen.bottom offset 2300 size 400x600 in r_kitchen
 

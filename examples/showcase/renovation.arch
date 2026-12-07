@@ -122,6 +122,8 @@ plan "Flat 14, Elm Court: renovation" {
 
     # ---- the ground: the balcony to the south (the access gallery to the north is common parts, not drawn) ----
     outdoor id=g_balcony balcony at (3400,7650) size 3000x1500 label "Balcony"
+
+    # kitchen: the counter between the stove and the sink (the hob's landing), written last so no auto id renumbers
     furniture counter against r_kdl.top offset 1950 size 400x600 in r_kdl
   }
 

@@ -133,6 +133,8 @@ plan "City Apartment" {
     furniture outdoor_chair at (7300,7500) size 500x500 facing t_balc
     furniture plant at (10200,7700) size 450x450
     furniture plant at (2000,7700) size 450x450
+
+    # kitchen: the counter between the stove and the oven (the hob's landing), written last so no auto id renumbers
     furniture counter against r_live.right offset 1550 size 400x600 in r_live
   }
 
