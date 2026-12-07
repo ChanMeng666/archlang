@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The showcase kitchens now give every hob a worktop to land a pan on either side, as the older shipped kitchens already do (card RM9.6, coverage class CV11, examples step 2; NKBA Kitchen Planning Guidelines, guideline 17: 305 mm on one side and 381 mm on the other). In `examples/showcase/drafting-sheets.arch` and its eight theme variants the counter on the sink side was 300 mm; in `city-apartment` an oven stood against the stove, in `garden-cottage` and `renovation` the sink did, and in `cafe-bakery` the stove stood between an oven and bare floor. Each now stands between two counters of 400 mm or more (600 mm on `city-apartment`'s corner side), by moving the stove along its run, resizing the counter, fridge or sink beside it, or adding a counter; the sinks stay under their windows. Only furniture moves: no room, wall, opening, label or area changes.
 
+## [1.72.1] - 2026-12-08
+
+Nothing is breaking in the library API or the command line, and no plan that compiled before stops compiling (`node scripts/compat-check.mjs` against 1.72.0 reads every change as additive). No new statement (sheet-level or other), keyword or code: the catalogue stays at 284 codes and the 670 exports of `src/index.ts` are unchanged. This release fixes drawings, warnings and wording, and ships the CJK font package's fix for PNG export.
+
 ### Removed
 
 - The npm package no longer ships the full-sheet SVGs of five showcase plans, `examples/showcase/<plan>.svg` for `riverside-house`, `city-apartment`, `courtyard-home`, `garden-cottage` and `row-houses` (about 0.9 MB), and the repository no longer commits them (card SR4c.11). No page embeds them: the README pictures each plan by its drawing-only `examples/showcase/<plan>.drawing.svg`, which still ships. `arch compile examples/showcase/<plan>.arch -o <plan>.svg` writes the full sheet, one file per storey, named by its level (`<plan>.L<level>.svg`), and the first of them has the bytes of the file removed. The guard that pairs the committed SVGs with the pages now compares files, so a plan's drawing-only picture no longer counts as an embed of its full sheet.
@@ -31,6 +35,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `W_DRAWING_OVERFLOW` on a plan with no room and no wall (only ground, say) no longer says that the building fits and that the overrun comes from what is drawn beyond the building's outer faces (card SR7.1k). It now says the plan draws no building, that the fit test measures only a building's outer faces and so has nothing to measure, and asks for a larger sheet, a coarser scale or less drawn. The message on a plan with a building is unchanged. The catalogue entry's summary and explanation now cover both cases; its Fix text, which `validate --json` prints as the warning's `fix`, still speaks of a building ("both also shrink the building", "draw less beyond the building").
 - The language reference no longer says that under `W_SCALE_OVERFLOW` the page always grows past the paper (card SR7.1l): it grows where the drawing needs the room, can grow by less than the overrun the warning's two quoted extents imply or not at all where the fit reserves room the page does not draw, and can grow by more where something is drawn beyond the building.
 - The language reference and the `W_DIM_THICKNESS_UNPLACED` catalogue entry now say that a wall-thickness figure is lettered only on a straight wall run along x or y (card SR7.1p): a sloped run or an arc never carries one, so a thickness drawn only on sloped or curved walls gets no figure. The drawing is unchanged.
+
+### Shipped alongside
+
+- **`@chanmeng666/archlang-font-cjk` 1.0.1**, pinned exactly by the core's `optionalDependencies`: the font gains a format 12 `cmap`, so PNG export draws every character it carries (the fix above).
+- **`@chanmeng666/archlang-mcp` 0.2.59**, re-pinned to `^1.72.1`. Its baked `llms-full.txt` carries this release's `W_ANNOTATION_OVERLAP` and `W_DRAWING_OVERFLOW` catalogue text; the tools, their descriptions and their count are unchanged.
+- **VS Code extension 0.58.1** (`editors/vscode/CHANGELOG.md`): rebundles this core.
+- `@chanmeng666/archlang-3d` is unchanged at 0.11.1 (its core peer range stays `^1.61.0`) and `@chanmeng666/arch-plan` at 0.1.3 (the `<arch-plan>` element served from archlang.uk loads this core).
 
 ## [1.72.0] - 2026-12-07
 
