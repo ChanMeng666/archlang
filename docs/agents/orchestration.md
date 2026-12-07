@@ -36,10 +36,12 @@ merge procedure and the CI job map in `commands.md`.
   least 4 GB free (`Get-CimInstance Win32_OperatingSystem`); below 2.5 GB dispatch nothing new. Run cards
   whose files are disjoint in parallel; cards that re-pin the same goldens stay serial.
 - **A hook's block is final; say so in every brief.** Two executors, unasked, ran vitest through a lock
-  script's `Invoke-Expression` or `cmd /c`, which `.claude/hooks/local-gate.mjs` did not read. It now reads the
-  quoted command of the common inline launchers, but still not a script file run by path (`gotchas.md`
-  § Tooling & process). Briefs forbid wrappers, other shells, env vars and `#allow-local-heavy` to get past
-  any hook, and reviewers read the executor's wrapper scripts and logs.
+  script's `Invoke-Expression` or `cmd /c`, which `.claude/hooks/local-gate.mjs` did not read. It now reads
+  the quoted command of the common launchers and a heavy command handed in quotes to a script, but not
+  what a script runs of its own, a shell fed on stdin, `Start-Process`, `node -e`, `-EncodedCommand` or
+  command text built at run time (`gotchas.md` § Tooling & process). Briefs forbid wrappers, other
+  shells, env vars and `#allow-local-heavy` to get past any hook, and reviewers read the executor's
+  wrapper scripts and logs.
 - **Count compiler-path bytes before dispatching.** Two cards that both grow the compiler chunk compete for the
   same few hundred bytes under the embed, compiler and first-use ceilings; have each executor run
   `npm run size:embed` on its base first and stop at a ceiling (a raise is the owner's, and an embed raise is its
