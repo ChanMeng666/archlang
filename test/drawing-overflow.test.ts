@@ -106,6 +106,47 @@ suite("4.9 — the reproduction", () => {
   });
 });
 
+/** The overflow message of `src`, which must raise exactly one `W_DRAWING_OVERFLOW`. */
+const overflowMessage = (src: string): string => {
+  const ds = compile(src, { noCache: true }).diagnostics.filter((d) => d.code === "W_DRAWING_OVERFLOW");
+  expect(ds).toHaveLength(1);
+  return ds[0]!.message;
+};
+
+suite("a plan with no building (card SR7.1k)", () => {
+  // Only ground: no room and no wall, so the building's outer-face extent is 0 × 0 and the fit test
+  // measures nothing. The message must not say a building fits or that the overrun lies beyond its faces.
+  const GROUND = `plan "g" { units mm paper A4 portrait scale 1:100
+  outdoor id=y lawn at (0,0) size 4000x40000 label "Yard"
+}`;
+  const STOREYS = `plan "g" { units mm paper A4 portrait scale 1:100
+  level 1 "Ground" {
+    outdoor id=y lawn at (0,0) size 4000x40000 label "Yard"
+  }
+  level 2 "Upper" {
+    outdoor id=d paving at (0,0) size 3000x3000 label "Deck"
+  }
+}`;
+
+  for (const [name, src] of [
+    ["one storey", GROUND],
+    ["two storeys", STOREYS],
+  ] as const)
+    it(`${name}: says the plan draws no building`, () => {
+      const m = overflowMessage(src);
+      expect(m).toMatch(/^The plan draws no building/);
+      expect(m).not.toContain("BUILDING fits");
+      expect(m).not.toContain("beyond the building");
+      expect(m).toMatch(/over by none across and \d+ mm down/);
+    });
+
+  it("a plan with a building keeps the building's wording", () => {
+    const m = overflowMessage(REPRO);
+    expect(m).toMatch(/^The BUILDING fits A4 portrait at 1:100, but the whole DRAWING does not/);
+    expect(m).toContain("what is drawn beyond the building's outer faces");
+  });
+});
+
 suite("4.9 — describe().sheet.drawing_fits", () => {
   it("is present and false exactly when the whole drawing does not fit", () => {
     expect(describePlan(REPRO).sheet!.drawing_fits).toBe(false);

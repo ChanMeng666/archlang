@@ -142,9 +142,15 @@ steps out to the next coarser one instead of quietly running the table off the p
 
 An authored `scale` is **never silently overridden** — a drawing is issued at the scale
 printed in its own title block. If the building does not fit at that scale you get the
-advisory [`W_SCALE_OVERFLOW`](error-codes.md#w_scale_overflow) and the page grows past the
-sheet so nothing is clipped. Fix it by choosing a coarser scale, a larger sheet, or by
-dropping the `scale` line and letting auto-fit choose.
+advisory [`W_SCALE_OVERFLOW`](error-codes.md#w_scale_overflow). Nothing is clipped: where the
+drawing needs the room, the page grows past the paper, and it keeps its margins. It can grow
+by less than the overrun the warning's two quoted extents imply (the building's, and the
+drawing area's), or not at all, where the fit reserves room the page does not draw: a
+`dims auto` band along a facade no chain runs along, or, on a multi-storey plan, another
+storey's deeper margin tables (every storey reserves the deepest).
+It can also grow by more, since what is drawn beyond the building (ground, say) grows the
+page too. Fix it by choosing a coarser scale, a larger sheet, or by dropping the `scale` line
+and letting auto-fit choose.
 
 #### What paper mode changes in the output
 
@@ -2469,15 +2475,16 @@ gives each wall's thickness and the clear run between two walls
 (`300 · 3200 · 100 · 4700 · 300`).
 
 A **thickness call-out** (`walls` and `all`) is a short dimension across the
-longest straight wall of each distinct thickness, its number written past the
-wall's face. For an exterior wall whose facade carries no chain, the number stands
+longest straight wall run along x or y of each distinct thickness, its number
+written past the wall's face. A sloped run or an arc never carries one, so a
+thickness the plan draws only on sloped or curved walls gets no call-out. For an exterior wall whose facade carries no chain, the number stands
 outside the building, read across the wall from outside; where that facade carries
 a chain, the band outside is the chain's, and the number goes on the side with
 floor. Under `walls`, a thickness that a walls chain already reads, because one of
 its spans runs face to face across a wall of that thickness, gets no call-out: it
 would only repeat the chain's number on a room floor. The rule is per thickness:
 a thickness that no drawn walls chain reads keeps its call-out, on the longest
-straight wall of that thickness, wherever that wall stands. `all` draws no walls
+straight run along x or y of that thickness, wherever that wall stands. `all` draws no walls
 chain, so every thickness keeps its call-out there.
 
 A boundary that `open between` opens over its whole clear span is a wall only in
