@@ -350,7 +350,8 @@ suite("the drawing and the lint read one layout", () => {
 
 suite("past the label passes' count", () => {
   it("a figure left over a label is drawn there and reported; none is left out silently", () => {
-    // Four storeys of 600 distinct wall thicknesses, each lettered over a pinned label: each storey's
+    // Four storeys of 600 distinct wall thicknesses: the 30 shell's, which the walls chains state, so
+    // it gets no figure (see below), and 599 partition thicknesses, each lettered over a pinned label: each storey's
     // re-station runs out of its quarter of the label-fit count part-way (a count, so at the same
     // figure on every machine), and the figures after that keep the stations they were drawn at,
     // where `W_ANNOTATION_OVERLAP` (within its own count here) reports each.

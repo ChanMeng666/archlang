@@ -290,7 +290,7 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "6b7465f73f67d0afda024666ee25f3cd750a7d212b7aa86a03911d99a8546823", // SR7.1a: `dims auto rooms` replaces the hand dims but the shopfront's; the west overall dim moved to the outer slot (was 21b0447e); SR7.37 (was 615cc422; tag fill and label mask); SR2: new showcase file, measured on this tree
-    "f74c66400a69076c4b23725a1ecd3160ede47461c713f1f32f3f724d1a0c8d1d", // SR7.1a: `dims auto rooms` replaces the hand dims but the shopfront's; the west overall dim moved to the outer slot (was 1cbc4c44)
+    "339b519f78c4da8c5044e36f377e8f570eb358704c4bf57497a553b4e17c1019", // SR7.1q (was f74c6640): example comments reworded at the same byte length, the AST digest only; SR7.1a: `dims auto rooms` replaces the hand dims but the shopfront's; the west overall dim moved to the outer slot (was 1cbc4c44)
     "examples/showcase/cafe-bakery.arch",
   ],
   [
