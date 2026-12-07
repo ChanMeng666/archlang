@@ -199,7 +199,7 @@ RM5.4（#603）已由 #781 做完（RM-D43）。
 | 2026-12-03 | **1.70.0 已发布**（#1121，tag `v1.70.0`） | SR-D5（showcase-redesign §1） |
 | 2026-12-05 | **1.71.0 已发布**（版本号 PR #1177，合并 `9dbde69d`，tag `v1.71.0`；archlang-3d 0.11.1、MCP 0.2.56、arch-plan 0.1.3、VS Code 0.57.0） | 所有者 2026-12-04 同意（showcase-redesign handoff §1、§3.7） |
 | 2026-12-06 | **1.71.1 已发布**（版本号 PR #1201，合并 `96883ee0`，tag `v1.71.1`；core 1.71.1、MCP 0.2.57、VS Code 0.57.1；archlang-3d 0.11.1、arch-plan 0.1.3 没变不发；OpenAI 插件目录由所有者手动提交与发布） | 所有者 2026-12-06 同意，只管这一次（showcase-redesign handoff §1、§3.7） |
-| 2026-12-07 | **1.72.0 已发布**（版本号 PR #1254，合并 `d228def1`，tag `v1.72.0`；core 1.72.0（minor：导出的 `OverprintKind` 多了成员）、MCP 0.2.58、VS Code 0.58.0；archlang-3d 0.11.1、arch-plan 0.1.3、font-cjk 1.0.0 没变不发；含 DXF 的 RM4.3、RM4.3b–f；OpenAI 插件目录草稿已上传，所有者提交与发布；Docker MCP Catalog 跟进等所有者） | 所有者 2026-12-07 同意（showcase-redesign handoff §3.7），已用完 |
+| 2026-12-07 | **1.72.0 已发布**（版本号 PR #1254，合并 `d228def1`，tag `v1.72.0`；core 1.72.0（minor：导出的 `OverprintKind` 多了成员）、MCP 0.2.58、VS Code 0.58.0；archlang-3d 0.11.1、arch-plan 0.1.3、font-cjk 1.0.0 没变不发；含 DXF 的 RM4.3、RM4.3b–f；OpenAI 插件目录 1.72.0 草稿由协调者上传、所有者提交并发布（已发布）；Docker MCP Catalog 的 `source.commit` 已改到 `d228def1`（所有者同意后做）） | 所有者 2026-12-07 同意（showcase-redesign handoff §3.7），已用完 |
 | 参考：之后 | 1.72.0 之后的下一个版本 | 要所有者对那一次的决定；ArchCanvas 升级由所有者暂缓 |
 | 约 2026-11-26 | TR14 的一周读数（#982 在 2026-11-19T19:40Z 合并） | 仓库缓存总量低于 8 GB、`apt-debs-*` 四组都还在，才把 TR14 改 `done`；不到就写读数、留 `doing` |
 | 2027-01-06 → 01-08 | RM1.1b 首次接触复测（第二次） | 版本照 `cards.md` RM1.1b（在别的版本上量要写明）；离线的部分（brief、计数、审计）代理可做；**付费的运行归所有者**（`eval:live` 等，iron-laws）；数字附在 01-09 的 agent-reach 读数里，结果记在 §6 |
