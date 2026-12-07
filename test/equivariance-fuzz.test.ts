@@ -296,9 +296,11 @@ describe("pinned fuzz counterexamples", () => {
    * dot's own-frame reads (`DOT_SLACK`, `src/label-fit.ts`): read at absolute positions with no
    * slack, "Living" was still led at the origin and 20 m out, from different dots but with the same
    * lint, so only the spelling × offset test caught that regression, in 22 cases (card SR7.1o). So
-   * `e18` also carries a hand `dim` whose line and number stand on the Hall's floor, where the
-   * leader's dot has to clear them. The second test's pins hold with it unchanged (the same row at
-   * the origin, every offset alike), and both tests catch the regression: with the absolute reads,
+   * `e18` also carries a hand `dim` whose line and number stand on the Hall's floor. The leader's dot
+   * is still looked for on Living's own floor and ends at the same place, (1450,421) from the
+   * instance's origin; the dim moves where the led label stands in the Hall, so its line starts at
+   * (5372.8,543) rather than (3200.8,507.8). The second test's pins hold with it unchanged (the same
+   * row at the origin, every offset alike), and both tests catch the regression: with the absolute reads,
    * "Living" stays on the wc unled at the origin and is not reported 20 m out, so the first test's
    * oracle reports `W_ANNOTATION_OVERLAP` under `t`, and the second fails its unturned check and 20
    * of its spelling × offset cases.

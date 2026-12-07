@@ -144,9 +144,10 @@ An authored `scale` is **never silently overridden** — a drawing is issued at 
 printed in its own title block. If the building does not fit at that scale you get the
 advisory [`W_SCALE_OVERFLOW`](error-codes.md#w_scale_overflow). Nothing is clipped: where the
 drawing needs the room, the page grows past the paper, and it keeps its margins. It can grow
-by less than the overflow the warning quotes, or not at all, where the fit reserves room the
-page does not draw: a `dims auto` band along a facade no chain runs along, or, on a
-multi-storey plan, another storey's deeper margin tables (every storey reserves the deepest).
+by less than the overrun the warning's two quoted extents imply (the building's, and the
+drawing area's), or not at all, where the fit reserves room the page does not draw: a
+`dims auto` band along a facade no chain runs along, or, on a multi-storey plan, another
+storey's deeper margin tables (every storey reserves the deepest).
 It can also grow by more, since what is drawn beyond the building (ground, say) grows the
 page too. Fix it by choosing a coarser scale, a larger sheet, or by dropping the `scale` line
 and letting auto-fit choose.
