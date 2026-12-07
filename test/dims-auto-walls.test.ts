@@ -1,6 +1,7 @@
 /** `dims auto walls` draws a walls chain along each facade: both faces of every wall that meets it, read off the facade's own outline. */
 
 import { describe, expect, it } from "vitest";
+import { facadeAt, facadeProfile } from "../src/facade.js";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { resolve } from "../src/ir.js";
@@ -198,5 +199,114 @@ describe("`dims auto walls`: a walls chain on each facade", () => {
         .filter((d) => d.code !== "W_ANNOTATION_OVERLAP" && d.code !== "W_DIM_THICKNESS_UNPLACED")
         .map((d) => `${d.code} ${d.message}`);
     expect(codes(BAR)).toEqual(codes(without));
+  });
+});
+
+/**
+ * Card SR7.1n: a drum inside the shell, a full circle of two arcs, and a full-height partition at
+ * x 4000, where the drum's along-span (x 3900 … 8100, its band) covers it: the line x 4000 crosses the
+ * drum's band only between y 3860 and 5140, far behind the north and south facades. The facade
+ * profile once declined at any position a curve's span covered, wherever across the curve stood, so
+ * the partition was on no chain and its thickness was lettered on its own.
+ */
+const DRUM = `plan "D" {
+  units mm
+  paper A3 landscape
+  scale 1:100
+  dims auto walls
+  wall id=shell exterior thickness 300 { (0,0) (12000,0) (12000,9000) (0,9000) close }
+  wall id=drum partition thickness 200 { (8000,4500) arc (4000,4500) radius 2000 arc (8000,4500) radius 2000 }
+  wall id=p partition thickness 100 { (4000,0) (4000,9000) }
+}`;
+
+/** The control: a bay curving out of the north facade, and a partition meeting the bay at x 6000. */
+const BAY = `plan "B" {
+  units mm
+  paper A3 landscape
+  scale 1:100
+  dims auto walls
+  wall id=shell exterior thickness 300 { (0,0) (4000,0) arc (8000,0) radius 2000 (12000,0) (12000,9000) (0,9000) close }
+  wall id=p partition thickness 100 { (6000,-2000) (6000,9000) }
+}`;
+
+describe("a walls chain reads a partition where a curve's span covers it but the curve stands behind (card SR7.1n)", () => {
+  it("puts the partition under the drum's span on the north and south chains, and letters no 100 of its own", () => {
+    const s = scene(DRUM);
+    const c = chains(s, { minX: -150, minY: -150, maxX: 12150, maxY: 9150 });
+    expect(c.bottom).toEqual(["300", "3800", "100", "7800", "300"]);
+    expect(c.top).toEqual(["300", "3800", "100", "7800", "300"]);
+    expect(c.left).toEqual(["300", "8700", "300"]);
+    expect(c.right).toEqual(["300", "8700", "300"]);
+    // The chains state the 100: no thickness figure stands inside the building.
+    const inside = s.nodes.filter(
+      (n) =>
+        n.layer === "dims" &&
+        n.prim.t === "text" &&
+        n.prim.at.x > 0 &&
+        n.prim.at.x < 12000 &&
+        n.prim.at.y > 0 &&
+        n.prim.at.y < 9000,
+    );
+    expect(inside).toEqual([]);
+  });
+
+  it("reads which facade a curve stands in front of from its shape, on each side on its own", () => {
+    const c = chains(scene(BAY), { minX: -150, minY: -2150, maxX: 12150, maxY: 9150 });
+    // North: the bay IS the facade at x 6000, a curve, so the partition meeting it is on no chain.
+    expect(c.top).toEqual(["300", "11700", "300"]);
+    // South: the bay stands about 11 m behind the south wall at x 6000, so the partition meets that wall.
+    expect(c.bottom).toEqual(["300", "5800", "100", "5800", "300"]);
+    // West and east: the north wall's runs at y 0 meet the two side walls, though the bay's span
+    // (y -2150 … 150) covers y 0: the bay stands nearly 4 m inside each of them there.
+    expect(c.left).toEqual(["1850", "300", "8700", "300"]);
+    expect(c.right).toEqual(["1850", "300", "8700", "300"]);
+  });
+
+  it("is drawing only: describe() and lint() read the drum plan the same with or without the chains", () => {
+    const without = DRUM.replace("  dims auto walls\n", "");
+    expect(JSON.stringify(describePlan(DRUM))).toBe(JSON.stringify(describePlan(without)));
+    // The drafting rules that read the sheet may see the chains; no other rule moves.
+    const codes = (src: string) =>
+      lint(src)
+        .filter((d) => d.code !== "W_ANNOTATION_OVERLAP" && d.code !== "W_DIM_THICKNESS_UNPLACED")
+        .map((d) => `${d.code} ${d.message}`);
+    expect(codes(DRUM)).toEqual(codes(without));
+  });
+
+  it("a straight wall that runs on past a curve's end is no facade in front of the curve", () => {
+    // A rounded south-east corner (centre (10000,7000), radius 2000) and a partition at y 8000 that
+    // runs to x 11950, past the corner's outer face (x 11903 at y 8000). At x 11940 the corner's band
+    // reaches y 7927 and the partition's face stands at y 8050, but the partition runs into the curve
+    // and on through it: the curve is the outline there, and the facade declines, as without the stub.
+    const STUB = `plan "S" {
+  units mm
+  wall id=shell exterior thickness 300 { (0,0) (12000,0) (12000,7000) arc (10000,9000) radius 2000 (0,9000) close }
+  wall id=p partition thickness 100 { (0,8000) (11950,8000) }
+}`;
+    const profile = facadeProfile(resolve(parse(STUB).plan!).ir.walls, "h");
+    for (const v of [11800, 11900, 11940]) expect(facadeAt(profile, 1, v), `${v}`).toBeNull();
+  });
+
+  it("puts an opening under an inner curve's span on its facade's openings chain", () => {
+    // A notched north facade (the notch from x 5000 to 7000) and a drum inside: the window at x 2000
+    // stands under the drum's span (x 400 … 4600), the drum far behind the facade there.
+    const notched = (drum: boolean) => `plan "N" {
+  units mm
+  paper A3 landscape
+  scale 1:100
+  dims auto
+  wall id=shell exterior thickness 300 { (0,0) (5000,0) (5000,2000) (7000,2000) (7000,0) (12000,0) (12000,9000) (0,9000) close }
+  ${drum ? "wall id=drum partition thickness 200 { (4500,4500) arc (500,4500) radius 2000 arc (4500,4500) radius 2000 }" : ""}
+  window at (2000,0) width 1200 wall shell
+  window at (9500,0) width 1200 wall shell
+}`;
+    const north = (src: string) =>
+      scene(src).nodes.flatMap((n) =>
+        n.layer === "dims" && n.prim.t === "text" && n.prim.at.y < -300
+          ? [`${n.prim.value}@${Math.round(n.prim.at.x)}`]
+          : [],
+      );
+    expect(north(notched(true))).toEqual(north(notched(false)));
+    expect(north(notched(true))).toContain("1200@2000");
   });
 });
