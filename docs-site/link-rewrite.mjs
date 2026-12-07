@@ -273,71 +273,272 @@ const HTML_BLOCKS = [
   ],
 ];
 
-/**
- * An ATX heading line, also one that opens a blockquote or list item (`> ## Roof`, `- ## Roof`,
- * `1. ## Roof`: GitHub and VitePress both give it an id); group 1 is its text. Each marker and the
- * `#` run sit at most three spaces in, and a list marker is followed by one to four spaces (five
- * is indented code). A closing `#` run counts only after a space.
- */
-const ATX = /^(?: {0,3}>[ \t]?| {0,3}(?:[-*+]|\d{1,9}[.)]) )* {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
+/** An ATX heading, read after its line's container markers; group 1 is its text. A closing `#` run counts only after a space. */
+const ATX = /^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 /** A thematic break (`---`, `* * *`), which ends a paragraph. */
 const THEMATIC = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 /** A setext underline, which turns the paragraph above it into a heading and so ends it. */
 const SETEXT = /^ {0,3}(?:=+|-+)[ \t]*$/;
+/** A list item marker at the start of a line's rest; group 1 is the marker, group 2 an ordered item's number. */
+const LIST_MARKER = /^([-+*]|(\d{1,9})[.)])(?=[ \t]|$)/;
+
+/** How many columns of spaces and tabs `rest` starts with, read from column `col` (a tab runs to the next stop of 4). */
+function indentOf(rest, col) {
+  let n = 0;
+  for (const c of rest) {
+    if (c === " ") n++;
+    else if (c === "\t") n += 4 - ((col + n) % 4);
+    else break;
+  }
+  return n;
+}
 
 /**
- * The heading lines of a markdown source: the ATX matches (`ATX`) outside fenced code, HTML blocks
- * (`HTML_BLOCKS`: a `## Roof` line under `<details>` with no blank line between is raw text on GitHub
- * and on the site alike) and indented code. HTML blocks are read where they open at a line's start
- * (<= 3 spaces), not after a `>` or list marker on the same line; deeper list nesting (a heading 4+
- * spaces in) is not read either.
- * @param {string} markdown
- * @returns {RegExpExecArray[]}
+ * `rest` (at column `col`) with `n` columns of its leading whitespace consumed, as `[rest, col]`: a
+ * tab only partly consumed leaves the spaces it still spans (CommonMark reads `-\t## Roof` so).
  */
-function headingLines(markdown) {
+function skipCols(rest, col, n) {
+  let i = 0;
+  while (n > 0 && i < rest.length) {
+    const w = rest[i] === "\t" ? 4 - (col % 4) : 1;
+    if (w > n) return [" ".repeat(w - n) + rest.slice(i + 1), col + n];
+    col += w;
+    n -= w;
+    i++;
+  }
+  return [rest.slice(i), col];
+}
+
+/**
+ * Each line of a markdown source, read as markdown-it reads its blocks (GitHub reads a few otherwise:
+ * the `link-rewrite` error names them): `kind` is `fence`
+ * (a fence marker or a line inside a fence), `code` (indented code), `html` (inside an HTML block),
+ * `heading` (an ATX heading, with `heading` its `ATX` match), `para` (paragraph text) or `blank`
+ * (also a thematic break or a setext underline). Container markers come first: a blockquote's `>`
+ * and a list item's indent hold a fence, an HTML block or indented code inside that container, and
+ * one that ends closes them (a ```` ``` ```` opened after `> ` ends where the blockquote does). A
+ * line that would only continue a paragraph stays paragraph text (`text` then `2. ## Roof`: an
+ * ordered list may interrupt a paragraph only from 1, and no empty item may).
+ * VitePress's own HTML rule also opens a block at any non-inline tag (a Vue component) mid-paragraph;
+ * no published page has such a line before a heading (`test/docs-site-links.test.ts` compares every
+ * page's ids with VitePress's).
+ * @param {string} markdown
+ * @returns {Array<{ kind: "fence" | "code" | "html" | "heading" | "para" | "blank", heading?: RegExpExecArray }>}
+ */
+export function blockLines(markdown) {
   const out = [];
-  let fence = null;
-  /** The end test of the HTML block the scan is in, or null. */
-  let html = null;
-  /** Whether the line before continues a paragraph (a type 7 HTML block cannot interrupt one). */
-  let para = false;
+  /** Open containers, outermost first: `{ quote: true }` or `{ quote: false, indent }` (a list item's content column, relative). */
+  let stack = [];
+  /** The open leaf block: a fence `{ fence }`, an HTML block `{ html }`, `{ code: true }` or `{ para: true }`. */
+  let leaf = null;
+  /**
+   * Whether `rest` (after the matched containers) starts a block, which a paragraph's lazy
+   * continuation cannot be. The paragraph sits in a container this line does not continue, so any
+   * list item counts (`> text` then `2. ## Roof` is a list); a type 7 HTML tag does not, as in
+   * markdown-it (GitHub opens an HTML block there).
+   */
+  const startsBlock = (rest, col) => {
+    if (rest.trim() === "" || indentOf(rest, col) >= 4) return rest.trim() === "";
+    const text = rest.replace(/^[ \t]+/, "");
+    if (THEMATIC.test(rest) || ATX.test(rest) || text.startsWith(">") || fenceStep(null, rest).marker) return true;
+    return HTML_BLOCKS.some(([start, , interrupts]) => interrupts && start.test(text)) || LIST_MARKER.test(text);
+  };
   for (const raw of markdown.split("\n")) {
-    const line = raw.replace(/\r$/, "");
-    // markdown-it tests a block's start and end on the line with its indent removed.
-    const text = line.replace(/^[ \t]+/, "");
-    if (html) {
-      if (html.test(text)) html = null;
-      para = false;
+    let rest = raw.replace(/\r$/, "");
+    let col = 0;
+    // 1. The containers this line continues.
+    let matched = 0;
+    for (const c of stack) {
+      const ind = indentOf(rest, col);
+      if (c.quote) {
+        if (ind > 3 || rest.replace(/^[ \t]+/, "")[0] !== ">") break;
+        [rest, col] = skipCols(rest, col, ind);
+        [rest, col] = [rest.slice(1), col + 1];
+        if (rest[0] === " " || rest[0] === "\t") [rest, col] = skipCols(rest, col, 1);
+      } else if (rest.trim() !== "") {
+        if (ind < c.indent) break;
+        [rest, col] = skipCols(rest, col, c.indent);
+      }
+      matched++;
+    }
+    const all = matched === stack.length;
+    // 2. An open fence, HTML block or indented code runs on while its containers do.
+    if (leaf && all && leaf.fence) {
+      const step = fenceStep(leaf.fence, rest);
+      leaf = step.open === null ? null : leaf;
+      out.push({ kind: "fence" });
       continue;
     }
-    const step = fenceStep(fence, line);
-    const inside = fence !== null || step.marker;
-    fence = step.open;
-    if (inside || text === "") {
-      para = false;
+    if (leaf && all && leaf.html) {
+      const text = rest.replace(/^[ \t]+/, "");
+      if (leaf.html.test(text)) leaf = null;
+      out.push({ kind: text === "" ? "blank" : "html" });
       continue;
     }
-    const block = /^ {0,3}</.test(line) ? HTML_BLOCKS.find(([start]) => start.test(text)) : undefined;
-    if (block && (block[2] || !para)) {
-      if (!block[1].test(text)) html = block[1];
-      para = false;
+    if (leaf && all && leaf.code && (rest.trim() === "" || indentOf(rest, col) >= 4)) {
+      out.push({ kind: "code" });
       continue;
     }
-    if (!para && /^(?: {4}|\t)/.test(line)) continue; // indented code
-    const h = ATX.exec(line);
-    if (h) out.push(h);
-    para = !(h || THEMATIC.test(line) || (para && SETEXT.test(line)));
+    if (leaf?.code || leaf?.fence || leaf?.html) leaf = null;
+    // 3. A line some containers no longer hold: a paragraph's lazy continuation, or they close.
+    if (!all) {
+      if (leaf?.para && !startsBlock(rest, col)) {
+        out.push({ kind: "para" });
+        continue;
+      }
+      stack = stack.slice(0, matched);
+      leaf = null;
+    }
+    // 4. New containers.
+    for (;;) {
+      const ind = indentOf(rest, col);
+      if (ind >= 4 || THEMATIC.test(rest)) break;
+      const text = rest.replace(/^[ \t]+/, "");
+      if (text[0] === ">") {
+        [rest, col] = skipCols(rest, col, ind);
+        [rest, col] = [rest.slice(1), col + 1];
+        if (rest[0] === " " || rest[0] === "\t") [rest, col] = skipCols(rest, col, 1);
+        stack.push({ quote: true });
+        leaf = null;
+        continue;
+      }
+      const m = LIST_MARKER.exec(text);
+      if (!m) break;
+      const after = text.slice(m[0].length);
+      // A list item interrupting a paragraph must have content, and an ordered one start from 1.
+      if (leaf?.para && (after.trim() === "" || (m[2] !== undefined && Number(m[2]) !== 1))) break;
+      // A `-` line under a paragraph is its setext underline, not an item.
+      if (leaf?.para && SETEXT.test(rest)) break;
+      [rest, col] = skipCols(rest, col, ind + m[0].length);
+      const gap = after.trim() === "" ? 1 : indentOf(rest, col);
+      const pad = gap >= 5 ? 1 : gap;
+      [rest, col] = skipCols(rest, col, pad);
+      stack.push({ quote: false, indent: ind + m[0].length + pad });
+      leaf = null;
+    }
+    // 5. The leaf block the line holds.
+    const text = rest.replace(/^[ \t]+/, "");
+    if (text === "") {
+      if (!leaf?.code) leaf = null;
+      out.push({ kind: "blank" });
+      continue;
+    }
+    if (indentOf(rest, col) >= 4) {
+      if (leaf?.para) out.push({ kind: "para" });
+      else {
+        leaf = { code: true };
+        out.push({ kind: "code" });
+      }
+      continue;
+    }
+    const step = fenceStep(null, rest);
+    if (step.marker) {
+      leaf = { fence: step.open };
+      out.push({ kind: "fence" });
+      continue;
+    }
+    const block = HTML_BLOCKS.find(([start]) => start.test(text));
+    if (block && (block[2] || !leaf?.para)) {
+      leaf = block[1].test(text) ? null : { html: block[1] };
+      out.push({ kind: "html" });
+      continue;
+    }
+    const h = ATX.exec(rest);
+    if (h) {
+      leaf = null;
+      out.push({ kind: "heading", heading: h });
+    } else if (THEMATIC.test(rest) || (leaf?.para && SETEXT.test(rest))) {
+      leaf = null;
+      out.push({ kind: "blank" });
+    } else {
+      leaf = { para: true };
+      out.push({ kind: "para" });
+    }
   }
   return out;
+}
+
+/** The ATX heading matches of a markdown source (`blockLines`); group 1 of each is its text. */
+const headingLines = (markdown) => blockLines(markdown).flatMap((l) => (l.heading ? [l.heading] : []));
+
+/**
+ * `markdown` with its code blanked, every other byte kept in place (the same length, each line
+ * where it was): fenced and indented code lines (`blockLines`) and inline code spans of paragraph
+ * and heading text become spaces. A code span may cross the lines of one paragraph; a backtick
+ * after a backslash opens none. HTML blocks are left as written. For a reader of links that are
+ * shown as code, not opened (`test/example-svgs-drift.test.ts`, `scripts/readme-permalinks.ts`).
+ * @param {string} markdown
+ * @returns {string}
+ */
+export function codeMask(markdown) {
+  const lines = markdown.split("\n");
+  const kinds = blockLines(markdown);
+  const blank = (s) => s.replace(/[^\r]/g, " ");
+  const out = lines.map((line, i) => (kinds[i].kind === "fence" || kinds[i].kind === "code" ? blank(line) : line));
+  /** Blanks the code spans of lines `from`..`to` (exclusive), read as one text. */
+  const spans = (from, to) => {
+    const text = out.slice(from, to).join("\n");
+    let masked = "";
+    let i = 0;
+    while (i < text.length) {
+      const c = text[i];
+      if (c === "\\" && text[i + 1] === "`") {
+        masked += "\\`";
+        i += 2;
+        continue;
+      }
+      if (c !== "`") {
+        masked += c;
+        i++;
+        continue;
+      }
+      let n = 0;
+      while (text[i + n] === "`") n++;
+      // The closing run: the next run of exactly `n` backticks.
+      let j = i + n;
+      let close = -1;
+      while (j < text.length) {
+        const k = text.indexOf("`", j);
+        if (k < 0) break;
+        let m = 0;
+        while (text[k + m] === "`") m++;
+        if (m === n) {
+          close = k;
+          break;
+        }
+        j = k + m;
+      }
+      if (close < 0) {
+        masked += text.slice(i, i + n);
+        i += n;
+      } else {
+        masked += text.slice(i, close + n).replace(/[^\n\r]/g, " ");
+        i = close + n;
+      }
+    }
+    masked.split("\n").forEach((l, k) => {
+      out[from + k] = l;
+    });
+  };
+  for (let i = 0; i < lines.length; ) {
+    const kind = kinds[i].kind;
+    if (kind === "heading") spans(i, ++i);
+    else if (kind === "para") {
+      const from = i;
+      while (i < lines.length && kinds[i].kind === "para") i++;
+      spans(from, i);
+    } else i++;
+  }
+  return out.join("\n");
 }
 
 /**
  * The headings of a markdown source as `{ vp, gh }` id pairs: the id VitePress 1.6.4 gives each
  * and the GitHub anchor. The ONE heading-id rule: the rewriter and the docs tests import it.
  *
- * - ATX headings (`#`..`######` after <= 3 spaces, also after a `>` or list marker on their line)
- *   outside fenced code, HTML blocks and indented code (`headingLines`); a closing `#` run counts
- *   only after a space.
+ * - ATX headings (`#`..`######` after <= 3 spaces), also in a blockquote or list item, outside
+ *   fenced code, HTML blocks and indented code, as markdown-it reads the blocks (`blockLines`); a
+ *   closing `#` run counts only after a space.
  * - `vp` is `slug` (VitePress's `slugify` unless a test hands in the one read from VitePress
  *   itself) of the heading text (`headingText`: a code span verbatim, so `` `<arch-plan>` `` keeps
  *   its tag name; tags dropped only outside code spans), which KEEPS an em dash GitHub drops.
@@ -455,21 +656,23 @@ export function rewriteLinks(markdown, srcPath, ctx) {
     // GitHub renders it (`#e_acc_placement` on error-codes.md); the site copy carries the page's own
     // VitePress id (`#e-acc-placement`), exactly as a link to another page does. One that names no
     // ATX heading of the page (`headingIds`) stops the build. Mostly that is a link dead on GitHub
-    // and on the site alike, but not always: only an ATX heading line (`headingLines`) counts, so a
-    // target GitHub has (an `<a id>`, a setext heading, a heading 4+ spaces into a nested list,
-    // `#top`) stops it too, and so does a link inside an HTML comment or indented code, which this
-    // line scan does not skip. The page's headings come from `sourceOf`, else from the text being
-    // rewritten.
+    // and on the site alike, but not always: only an ATX heading (`blockLines`) counts, so a target
+    // GitHub has (an `<a id>`, a setext heading, `#top`) stops it too, and so does a link inside an
+    // HTML comment, indented code or a fence opened after a `>` or list marker, which this line scan
+    // does not skip. The page's headings come from `sourceOf`, else from the text being rewritten.
     if (url.startsWith("#")) {
       const heads = headsOf(srcPath) ?? headingIds(markdown);
       const out = siteFrag(url, heads, (raw) => {
         throw new Error(
           `link-rewrite: ${srcPath} links #${raw} on the same page, but no ATX heading there has that GitHub anchor or VitePress id. ` +
-            "An ATX heading (`#` to `######`) counts at most three spaces in, also after a `>` or list " +
-            "marker on its line (`- ## Roof`), outside fenced code, indented code and HTML blocks that open at " +
-            "a line's start (a `## Roof` line under `<details>` with no blank line between is text on GitHub " +
-            "and on the site). Not read: an <a id>, a setext heading, a heading four or more spaces in (a " +
-            "nested list item's), and #top. A link inside an HTML comment or indented code is checked too.",
+            "Headings are read as markdown-it reads the page's blocks: an ATX heading (`#` to `######`) counts, " +
+            "also in a blockquote or list item (`- ## Roof`), but not in fenced code, indented code or an HTML " +
+            "block (a `## Roof` line under `<details>` with no blank line between is text). Not read: an <a id>, " +
+            "a setext heading and #top. GitHub reads a few blocks otherwise (a tag line that follows a blockquote's " +
+            "or list item's text unindented, an HTML comment a list item opens and unindented lines continue), " +
+            "and there its anchors may differ. The link " +
+            "is checked wherever it sits, except inline code and fenced code that opens at a line's start, so " +
+            "also inside an HTML comment, indented code or a fence opened after a `>` or list marker.",
         );
       });
       return (angled ? `<${out}>` : out) + (m[2] ?? "");
