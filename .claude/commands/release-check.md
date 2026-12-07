@@ -155,6 +155,15 @@ you observed. Do NOT push anything — this command only verifies.
    `editors/vscode/resolve-core.mjs` refuses in that case, and the `__CORE_VERSION__` stamp cannot
    tell the two apart.
 
+7. **Every package whose version moves has a live trusted publisher on npmjs.** Its package page →
+   Settings → Trusted Publisher must not read "Expired" (a "Pending validation" one validates on
+   this publish if it is inside its 48 hours). An expired one fails the publish step with
+   `npm error 404 Not Found - PUT https://registry.npmjs.org/@chanmeng666%2f<pkg>` right after the
+   provenance statement is signed, and every later publish step in that job is skipped (1.72.1: the
+   font package's registration had lapsed unused, so the core and the shim did not go out either). The
+   fix is the owner's sign-in and security key: delete the expired entry, add a new one
+   (`ChanMeng666` / `archlang` / `release.yml`, no environment, "Allow npm publish"), then rerun.
+
 ## After the tag (human / external steps)
 
 - **Tag when the bump commit's CI is green, then prove the embed URL.** `deploy.yml` runs when
@@ -179,6 +188,10 @@ you observed. Do NOT push anything — this command only verifies.
 - **Release is tokenless OIDC.** The tag runs `.github/workflows/release.yml` (npm with provenance,
   then the MCP registry via github-oidc); re-runs are idempotent. Never add an npm token; an auth
   failure means redo the npmjs trusted-publisher registration (human with 2FA).
+- **A failed publish leaves the live embed broken until the rerun publishes** (the site already
+  pins the new version), so fix it at once. `gh run rerun <id> --failed` refuses while any job of the
+  run is still going, and the "Verify the packages are on npm" job ran well past its ~10 minutes on 1.72.1's failed
+  attempt. Cancel the run (`gh run cancel <id>`), then rerun its failed jobs.
 - **MCP registry race.** The registry step can 404 on a version npm has published but not yet made
   visible. Both npm publishes have already succeeded; run `gh run rerun <id> --failed`. Never delete
   the retry loop (`docs/backlog.md` 4.7).

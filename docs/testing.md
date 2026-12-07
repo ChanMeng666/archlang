@@ -221,6 +221,16 @@ table literal. Record the measured tree and the patch in the baseline's header.
   row is still a finding to explain.
 - **Zero corpus movement is not evidence the new path ran.** Instrument it with a counter, show which
   examples reach it, then remove the counter.
+- **A clean corpus sweep still misses three kinds of guard** (the first two are not digests, so a clean
+  `digest:preview` misses them too); each went red in CI after a clean sweep:
+  - laws that assert a coordinate or a verdict rather than a hash (`test/witness-lines.test.ts`
+    pins aquarium's corner witness at y 40150 on purpose). Grep the tests for the numbers of each plan
+    a change moves, and run the changed and nearest test files (`npm run check:quick -- --max <n>`
+    when the default cut leaves a changed test out);
+  - laws over plans with an error (`test/error-value-law.test.ts`, AF3: no follow-on diagnostic);
+  - tests that compile an example with no World, so its `import` fails and what it imported is
+    missing (`examples/museum-wings.arch` in several byte-identity tables). A sweep that resolves
+    imports never sees that plan. Sweep once without a World as well.
 
 ## 6. Environment notes
 
