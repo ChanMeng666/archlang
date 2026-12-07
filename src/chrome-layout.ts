@@ -84,6 +84,50 @@ export function niceBarLength(target: number): number {
 export interface TitleRow {
   k: string;
   v: string;
+  /**
+   * The caption and the value are set one above the other, the caption in the row's upper part and
+   * the value in its lower part, because side by side they would print over each other
+   * ({@link titleRowStacks}). Absent on a row set side by side, as every row was before (card SR7.74d).
+   */
+  stacked?: true;
+}
+
+/** Where a stacked row sets its caption's and its value's centre lines, as fractions of the row's height. */
+const STACKED_CAPTION_F = 0.25;
+const STACKED_VALUE_F = 0.7;
+
+/**
+ * Does a title row set its caption above its value (card SR7.74d)? Side by side, the caption stands
+ * at the left pad and the value ends at the right pad; when the two, at the widths they can draw
+ * ({@link titleRowFits}: the faces' advances, the caption at `0.8 * fs`), are wider than the row
+ * between the pads, the value starts left of the caption's end and prints over it. The row is then
+ * stacked, and the two never meet whatever their widths: the caption's centre line and the value's
+ * are apart by more than half the sum of their sizes ({@link titleRowLines}).
+ *
+ * Not a row that `W_TITLE_OVERFLOW` reports as printing over its caption: an authored value longer
+ * than its row holds ({@link titleValueFits}), or a value beside a caption `sheet text` writes that the
+ * two do not fit together. Such a row is longer than the block accepts; it keeps its place, and the
+ * warning says what it prints over. `english` is the row's English caption and `authored` whether
+ * the author wrote the value (every row but the stamped scale and storey). Both widths scale with the
+ * drawing, so the test holds on every sheet and at every scale.
+ */
+export function titleRowStacks(row: TitleRow, english: string, authored: boolean): boolean {
+  if (authored && !titleValueFits(row.v)) return false;
+  return row.k === english && !titleRowFits(row.k, row.v);
+}
+
+/**
+ * The centre lines a title block's row `i` sets its caption and its value on: the row's middle for
+ * both, side by side, or, for a {@link TitleRow.stacked} row, a quarter of the way down for the
+ * caption and 70 % of the way down for the value. The one formula every backend draws the rows with.
+ */
+export function titleRowLines(tb: TitleBlockBox, i: number): { caption: number; value: number } {
+  const row = tb.rows[i]!;
+  if (!row.stacked) {
+    const ly = tb.y0 + tb.rowH * (i + 0.5);
+    return { caption: ly, value: ly };
+  }
+  return { caption: tb.y0 + tb.rowH * (i + STACKED_CAPTION_F), value: tb.y0 + tb.rowH * (i + STACKED_VALUE_F) };
 }
 
 export interface ScaleBarBox {
@@ -290,7 +334,14 @@ export function layoutChrome(input: ChromeInput): ChromeLayout {
   if (input.hide?.scale) scaleBar.hidden = true;
   const scaleBottom = input.hide?.scale ? bandTop : bandTop + sHgt + sFs * SCALEBAR_LABEL_F;
 
-  const rows = input.hide?.title ? [] : titleRows(input.title, input.scale, input.level, text);
+  const drawnRows = input.hide?.title ? [] : titleRows(input.title, input.scale, input.level, text);
+  // A row whose caption and value would print over each other is stacked (card SR7.74d); the
+  // others, as every row before, are the very objects `titleRows` made.
+  const english = text === PLAIN_SHEET_TEXT ? drawnRows : titleRows(input.title, input.scale, input.level);
+  const authored = titleRows(input.title, undefined).length;
+  const rows = drawnRows.map((r, i): TitleRow =>
+    titleRowStacks(r, english[i]!.k, i < authored) ? { ...r, stacked: true } : r,
+  );
   let titleBlock: TitleBlockBox | null = null;
   let titleBottom = bandTop;
   if (rows.length > 0) {

@@ -49,7 +49,7 @@ import type { Point } from "../ast.js";
 import type { Paint, PathLoop, Scene, SceneNode } from "../scene.js";
 import { RENDER_PASSES } from "../scene.js";
 import type { Theme } from "../theme.js";
-import { historicalNorth, layoutChrome, scaleBarLabel, type TitleRow } from "../chrome-layout.js";
+import { historicalNorth, layoutChrome, scaleBarLabel, type TitleRow, titleRowLines } from "../chrome-layout.js";
 import { plainText } from "../text-safe.js";
 import { textLines } from "../text-layout.js";
 import { northBearingDeg } from "../algebra/d4.js";
@@ -436,10 +436,11 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
     const { x0, y0, w: boxW, h: boxH, rowH, fs, pad, rows } = chrome.titleBlock;
     doc.lineWidth(thin).undash();
     doc.rect(x0, y0, boxW, boxH).stroke(theme.annotation);
+    const tb = chrome.titleBlock;
     rows.forEach((ln: TitleRow, i: number) => {
-      const ly = y0 + rowH * (i + 0.5);
-      drawText(doc, ctx, { x: x0 + pad, y: ly }, ln.k, fs * 0.8, "start", undefined, theme.annotationMuted);
-      drawText(doc, ctx, { x: x0 + boxW - pad, y: ly }, ln.v, fs, "end", undefined, theme.annotation);
+      const ly = titleRowLines(tb, i);
+      drawText(doc, ctx, { x: x0 + pad, y: ly.caption }, ln.k, fs * 0.8, "start", undefined, theme.annotationMuted);
+      drawText(doc, ctx, { x: x0 + boxW - pad, y: ly.value }, ln.v, fs, "end", undefined, theme.annotation);
       if (i > 0) {
         doc
           .lineWidth(thin * 0.5)
