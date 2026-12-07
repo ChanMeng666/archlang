@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-608 test files in `test/`, 310 `src` modules, 114 modules no test imports.
+609 test files in `test/`, 310 `src` modules, 114 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -32,7 +32,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/analyze/symmetry.ts` (1) — `rect-ring`
 - `src/analyze/wall-faces.ts` (2) — `lint-space-enclosure`, `wall-status`
 - `src/any-catalog-fix.ts` (1) — `explain`
-- `src/ast.ts` (134) — `annotation-dim-lines`, `arc-openings`, `arc-radius-exact`, `ast-values-frozen`, `band`, `circulation-concave`, `circulation-translation`, `closed-vocabularies` (+126)
+- `src/ast.ts` (135) — `annotation-dim-lines`, `arc-openings`, `arc-radius-exact`, `ast-values-frozen`, `band`, `circulation-concave`, `circulation-translation`, `closed-vocabularies` (+127)
 - `src/attach.ts` (1) — `attach`
 - `src/axes.ts` (1) — `axes`
 - `src/backends/ascii.ts` (10) — `axes`, `fence`, `furniture-curves-backends`, `opening`, `outdoor`, `room-floor`, `scene-path-prim`, `schedule` (+2)
@@ -57,7 +57,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/cli/source-hash.ts` (1) — `cli-expected-hash`
 - `src/cli/summary.ts` (1) — `lint-summary`
 - `src/compile-memo.ts` (1) — `error-svg`
-- `src/compile-work.ts` (2) — `label-placement-oracle`, `label-wrap`
+- `src/compile-work.ts` (3) — `label-edge-relief`, `label-placement-oracle`, `label-wrap`
 - `src/compile.ts` (1) — `cache`
 - `src/context-size.ts` (1) — `context-size`
 - `src/cursor.ts` (3) — `block-stair`, `cursor-exhaustive`, `reroll-findrun-oracle`
@@ -137,9 +137,9 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/intent-concepts.ts` (3) — `vocabulary-es-pt`, `vocabulary-living-dining`, `vocabulary-matcher-oracle`
 - `src/intent-feasibility.ts` (1) — `intent-infeasible`
 - `src/intent.ts` (2) — `site-street-optional`, `site`
-- `src/ir.ts` (195) — `access-policy`, `af9-byte-identity`, `af9-fixes`, `annotation-dim-lines`, `arc-openings`, `arc-radius-exact`, `attach`, `axes` (+187)
-- `src/label-fit.ts` (5) — `annotation-dim-lines`, `label-fit`, `label-leaders`, `label-symbol-ink`, `lint-thickness-unplaced`
-- `src/label-placement.ts` (7) — `label-fit`, `label-leaders`, `label-placement-oracle`, `label-placement`, `label-symbol-ink`, `label-wrap`, `north-arrow`
+- `src/ir.ts` (196) — `access-policy`, `af9-byte-identity`, `af9-fixes`, `annotation-dim-lines`, `arc-openings`, `arc-radius-exact`, `attach`, `axes` (+188)
+- `src/label-fit.ts` (6) — `annotation-dim-lines`, `label-edge-relief`, `label-fit`, `label-leaders`, `label-symbol-ink`, `lint-thickness-unplaced`
+- `src/label-placement.ts` (8) — `label-edge-relief`, `label-fit`, `label-leaders`, `label-placement-oracle`, `label-placement`, `label-symbol-ink`, `label-wrap`, `north-arrow`
 - `src/lexer.ts` (14) — `clause-order-byte-identity`, `diagnostics-volume`, `diagnostics`, `error-value-law`, `expr`, `fmt-lossless`, `imperial-input`, `model-range` (+6)
 - `src/lint.ts` (61) — `annotation-collisions`, `annotation-small-rooms`, `block-stair-shaft`, `block-stair`, `equivariance-corpus`, `finish-furnish-bounds`, `lint-coverage`, `lint-fix-texts` (+53)
 - `src/lint/clearance-measure.ts` (4) — `finish-landing-wc-zone`, `lint-clearances-kitchen-doors`, `lint-island-fitting`, `repair-no-worse`
@@ -184,7 +184,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/room-tiling.ts` (7) — `rectilinear-doors`, `rectilinear-rooms-byte-identity`, `rectilinear-rooms`, `rectilinear-sides`, `wall-between-around`, `walls-from-rooms-clauses`, `walls-from-rooms`
 - `src/scene-build.ts` (29) — `annotation-collisions`, `annotation-dim-lines`, `annotation-small-rooms`, `dims-auto-walls`, `equivariance-fuzz`, `export-dxf`, `export-font-cjk`, `export-pdf` (+21)
 - `src/scene-memo.ts` (3) — `annotation-dim-lines`, `drawing-only`, `scene-memo`
-- `src/scene.ts` (73) — `arc-openings`, `arc-radius-exact`, `axes`, `band`, `bbox-derived-position`, `block-stair-winders-walking-arc`, `block-stair`, `corner-window` (+65)
+- `src/scene.ts` (74) — `arc-openings`, `arc-radius-exact`, `axes`, `band`, `bbox-derived-position`, `block-stair-winders-walking-arc`, `block-stair`, `corner-window` (+66)
 - `src/segment-select.ts` (1) — `segment-select`
 - `src/share.ts` (1) — `share-codec`
 - `src/sheet-tables.ts` (6) — `drawing-budget`, `export-pdf`, `schedule`, `sheet-annotations`, `sheet`, `wall-status-drawing`
@@ -528,6 +528,7 @@ The first sentence of each file's header comment.
 - `test/keep.test.ts` — `keep` (ADR 0033; plan-soundness PS4.3a; design `archlang-lab/plans/plan-soundness/research/2026-10-26-ps43-keep-design.md`): the worked widening drill of design §9 reproduced through the CLI, each form's holds ⇔ resi...
 - `test/l2-run.test.ts` — The L2 live harness (`eval/l2-run.ts`), offline: the T3 bounds preflight, the provider adapters, retries, partial briefs, the JSON record and the scorecard (fetch mocked, no network, no key).
 - `test/l2.test.ts` — runLoopArm — the diagnostic feedback loop; runControlArm — equal-budget i.i.d.
+- `test/label-edge-relief.test.ts` — The label placer's own-edge relief (card SR7.74k) and the grid its line reads go through (card SR7.74i), each pinned on its own, not only through the corpus.
 - `test/label-fit.test.ts` — A room's label that does not fit shrinks (`fitLabels`, `src/label-fit.ts`).
 - `test/label-knockout.test.ts` — The knock-out of a floor or ground hatch under a label (card SR7.37) masks that hatch alone, inside its own ring, and never strokes over a wall.
 - `test/label-leaders.test.ts` — Card AL3b (label-crowding; ADR 0035): a room's label that the fit (`fitLabels`, `src/label-fit.ts`) leaves over a symbol, a wall, a door's swing or a piece's label, or off its floor, is placed once more on a lattice a...

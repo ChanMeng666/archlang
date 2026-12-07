@@ -1,5 +1,5 @@
 {
-  "_reason": "SR7.34 on 9db74100: a plain `legend` lists no fixture symbol, so the drawing budget charges no fixture legend rows (drawUnits falls on the plans that write `legend` and place a piece with a symbol)",
+  "_reason": "SR7.74i on 37b59b865: new column labelChainReads, the label placer's chain-line and own-edge-line reads (each span the grid hands a read counted once, before it is read); no other count moves with this change, but three cells main left stale are re-taken with it (courtyard-family drawUnits 1733 to 1737, garden-house steps 3944 to 3948, hillside-villa steps 5400 to 5404; 37b59b865 measures the same values)",
   "_tolerance": 0.1,
   "_totalTolerance": 0.03,
   "_floor": 8,
@@ -16,6 +16,7 @@
       "seatWallTests": 5,
       "joinerySplitTests": 78,
       "labelRelocations": 36,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/aquarium.arch": {
@@ -30,6 +31,7 @@
       "seatWallTests": 0,
       "joinerySplitTests": 346,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/attached.arch": {
@@ -44,6 +46,7 @@
       "seatWallTests": 5,
       "joinerySplitTests": 115,
       "labelRelocations": 36,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/bungalow.arch": {
@@ -58,6 +61,7 @@
       "seatWallTests": 11,
       "joinerySplitTests": 369,
       "labelRelocations": 163,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/classroom-block.arch": {
@@ -72,6 +76,7 @@
       "seatWallTests": 0,
       "joinerySplitTests": 400,
       "labelRelocations": 114,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/clinic.arch": {
@@ -86,6 +91,7 @@
       "seatWallTests": 168,
       "joinerySplitTests": 805,
       "labelRelocations": 154,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/corner-cafe.arch": {
@@ -100,11 +106,12 @@
       "seatWallTests": 0,
       "joinerySplitTests": 295,
       "labelRelocations": 88,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/courtyard-family.arch": {
       "steps": 9450,
-      "drawUnits": 1733,
+      "drawUnits": 1737,
       "elements": 91,
       "leafDoorPairs": 0,
       "boundaryRunTests": 141,
@@ -114,6 +121,7 @@
       "seatWallTests": 27,
       "joinerySplitTests": 987,
       "labelRelocations": 244,
+      "labelChainReads": 70,
       "labelLeaders": 0
     },
     "examples/courtyard-house.arch": {
@@ -128,6 +136,7 @@
       "seatWallTests": 17,
       "joinerySplitTests": 712,
       "labelRelocations": 136,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/furnished-flat.arch": {
@@ -142,6 +151,7 @@
       "seatWallTests": 30,
       "joinerySplitTests": 367,
       "labelRelocations": 158,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/gallery-l.arch": {
@@ -156,10 +166,11 @@
       "seatWallTests": 0,
       "joinerySplitTests": 108,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/garden-house.arch": {
-      "steps": 3944,
+      "steps": 3948,
       "drawUnits": 1731,
       "elements": 117,
       "leafDoorPairs": 0,
@@ -170,6 +181,7 @@
       "seatWallTests": 11,
       "joinerySplitTests": 462,
       "labelRelocations": 577,
+      "labelChainReads": 604,
       "labelLeaders": 0
     },
     "examples/garden-loft.arch": {
@@ -184,6 +196,7 @@
       "seatWallTests": 6,
       "joinerySplitTests": 180,
       "labelRelocations": 115,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/hexagon-pavilion.arch": {
@@ -198,10 +211,11 @@
       "seatWallTests": 0,
       "joinerySplitTests": 433,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/hillside-villa.arch": {
-      "steps": 5400,
+      "steps": 5404,
       "drawUnits": 3135,
       "elements": 155,
       "leafDoorPairs": 0,
@@ -212,6 +226,7 @@
       "seatWallTests": 111,
       "joinerySplitTests": 1374,
       "labelRelocations": 473,
+      "labelChainReads": 4,
       "labelLeaders": 0
     },
     "examples/imports.arch": {
@@ -226,6 +241,7 @@
       "seatWallTests": 4,
       "joinerySplitTests": 46,
       "labelRelocations": 50,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/knob-flat.arch": {
@@ -240,6 +256,7 @@
       "seatWallTests": 8,
       "joinerySplitTests": 267,
       "labelRelocations": 86,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/laneway-house.arch": {
@@ -254,6 +271,7 @@
       "seatWallTests": 6,
       "joinerySplitTests": 202,
       "labelRelocations": 58,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/library.arch": {
@@ -268,6 +286,7 @@
       "seatWallTests": 75,
       "joinerySplitTests": 995,
       "labelRelocations": 99,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/materials.arch": {
@@ -282,6 +301,7 @@
       "seatWallTests": 0,
       "joinerySplitTests": 260,
       "labelRelocations": 100,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/museum-wing.arch": {
@@ -296,6 +316,7 @@
       "seatWallTests": 0,
       "joinerySplitTests": 168,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/museum-wings.arch": {
@@ -310,6 +331,7 @@
       "seatWallTests": 0,
       "joinerySplitTests": 473,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/museum.arch": {
@@ -324,6 +346,7 @@
       "seatWallTests": 0,
       "joinerySplitTests": 551,
       "labelRelocations": 55,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/one-room.arch": {
@@ -338,6 +361,7 @@
       "seatWallTests": 0,
       "joinerySplitTests": 46,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/parametric.arch": {
@@ -352,6 +376,7 @@
       "seatWallTests": 0,
       "joinerySplitTests": 278,
       "labelRelocations": 108,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/practice-office.arch": {
@@ -366,6 +391,7 @@
       "seatWallTests": 0,
       "joinerySplitTests": 405,
       "labelRelocations": 116,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/relational.arch": {
@@ -380,6 +406,7 @@
       "seatWallTests": 10,
       "joinerySplitTests": 301,
       "labelRelocations": 36,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/remodel.arch": {
@@ -394,6 +421,7 @@
       "seatWallTests": 9,
       "joinerySplitTests": 296,
       "labelRelocations": 16,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/sheet-notes.arch": {
@@ -408,6 +436,7 @@
       "seatWallTests": 0,
       "joinerySplitTests": 106,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/studio.arch": {
@@ -422,6 +451,7 @@
       "seatWallTests": 7,
       "joinerySplitTests": 179,
       "labelRelocations": 36,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/terrace-row.arch": {
@@ -436,6 +466,7 @@
       "seatWallTests": 112,
       "joinerySplitTests": 1068,
       "labelRelocations": 44,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/themed.arch": {
@@ -450,6 +481,7 @@
       "seatWallTests": 0,
       "joinerySplitTests": 81,
       "labelRelocations": 36,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/tiny-house.arch": {
@@ -464,6 +496,7 @@
       "seatWallTests": 0,
       "joinerySplitTests": 233,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/townhouse.arch": {
@@ -478,6 +511,7 @@
       "seatWallTests": 7,
       "joinerySplitTests": 473,
       "labelRelocations": 144,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/transit-hall.arch": {
@@ -492,6 +526,7 @@
       "seatWallTests": 0,
       "joinerySplitTests": 637,
       "labelRelocations": 84,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/turning-stair.arch": {
@@ -506,6 +541,7 @@
       "seatWallTests": 0,
       "joinerySplitTests": 154,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/two-bed.arch": {
@@ -520,6 +556,7 @@
       "seatWallTests": 11,
       "joinerySplitTests": 311,
       "labelRelocations": 57,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/two-storey.arch": {
@@ -534,6 +571,7 @@
       "seatWallTests": 6,
       "joinerySplitTests": 249,
       "labelRelocations": 179,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "bench:BALANCED": {
@@ -548,6 +586,7 @@
       "seatWallTests": 0,
       "joinerySplitTests": 4800,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "bench:OPENING_HEAVY": {
@@ -562,6 +601,7 @@
       "seatWallTests": 0,
       "joinerySplitTests": 7600,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     },
     "bench:ROOM_HEAVY": {
@@ -576,6 +616,7 @@
       "seatWallTests": 0,
       "joinerySplitTests": 18,
       "labelRelocations": 0,
+      "labelChainReads": 0,
       "labelLeaders": 0
     }
   }
