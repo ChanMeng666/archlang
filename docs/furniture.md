@@ -742,7 +742,9 @@ otherwise leaves the first layout as it was.
 - **Relative placement.** A services fixture is written `against wall <id> offset …`; a
   free-standing piece `in <room> anchor … flush size WxH rotate …`. Never `at (x,y)`.
 - **Never worse.** A room's pieces are kept only when the plan still compiles and raises no
-  diagnostic it did not have. Otherwise the next position is tried. When a required piece has no
+  diagnostic it did not have, `W_HOB_NO_LANDING` aside: a kitchen is kept even where no layout
+  lands its hob both sides, and then its note in `unresolved` names that code (above). Otherwise
+  the next position is tried. When a required piece has no
   position, the room is left empty and named in `unresolved` with the code that blocked it. An
   optional piece that does not fit is left out.
 - **Scope.** Rectangular rooms, and polygons whose every edge is horizontal or vertical: in those a piece stands only where an anchor or a named wall can say, on the outermost runs and the corners that are vertices of the ring, never against a notch edge. A circle or a slanted polygon is reported in `unresolved` and left as it is. A room
@@ -757,7 +759,7 @@ otherwise leaves the first layout as it was.
   `against wall <id>` mean that storey's room and wall when the same id stands on another level. A
   piece keeps off a shaft's flights and landings, and a flight that passes through the floor from
   the storey above or below. "Never worse" is judged storey by storey: no storey may gain a
-  diagnostic, whatever another storey lost. `changes` and `unresolved` entries carry the `level`.
+  diagnostic (`W_HOB_NO_LANDING` only where a note names it, as above), whatever another storey lost. `changes` and `unresolved` entries carry the `level`.
 - **Time.** Each check of the "never worse" gate compiles and lints the whole building, so `finish`
   takes longer as storeys are added, and it grows faster than the storey count. As one measurement,
   not a promise: `--only furnish` on the same floor of seven furnished rooms and a hall took about

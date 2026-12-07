@@ -1402,8 +1402,8 @@ be fixed within reach (Approved Document M4(2) Diagram 2.5 and M4(3) Diagrams 3.
 mm; the ADA 2010 Standards 604.2's 16–18 in lies inside it). Only a straight wall counts; a basin
 beside the pan holds no rail. Measured as the side-clearance rule measures, hint only.
 
-Three more read a cooking surface (`stove`, `hob`, `cooktop`, and the hob plate a long `island`
-draws, measured where it is drawn). `W_HOB_UNDER_WINDOW` fires when one
+Three more read a cooking surface (`stove`, `hob`, `cooktop`; the first two also the hob plate a
+long `island` draws, measured where it is drawn). `W_HOB_UNDER_WINDOW` fires when one
 stands against a window's wall across part of its span (the band the tall-unit rule reads): a
 curtain over the flames, and the reach across the burners to open it. `W_HOB_FRIDGE_GAP` fires when
 a fridge or other tall unit stands inside `hobLandingMm` (305 mm) of the hob's side, the worktop a
@@ -1411,9 +1411,11 @@ cook lands a pan on. Both read every plan, a café's kitchen as a dwelling's. `W
 fires when the worktop itself is missing: a side's landing is the run of `counter` or `worktop`
 pieces abutting the hob with no gap, and the NKBA guidelines (guideline 17) ask for 305 mm on one
 side and 381 mm (`hobLandingLongMm`) on the other. A hob `W_HOB_FRIDGE_GAP` reports, or one whose side
-walls leave no room for the pair, is not judged, and neither is a plan that reads as non-residential.
+walls leave no room for the pair, is not judged, and neither is a plan that reads as non-residential
+or an island's hob plate (the island draws it on its own worktop, at least 305 mm from its end).
 Its hint quotes the `counter` statements that land the hob where they fit; `finish` never leaves a
-kitchen empty for it, and names it in `unresolved` where no layout it tries lands both sides.
+kitchen empty for it, and names it in `unresolved` where no layout it tries lands both sides (owner
+ruling RM-D150).
 
 `W_DOORWAY_BLOCKED` keeps a doorway's approach clear: the span, jamb to jamb, `doorwayLandingMm`
 (300 mm) past each face of the wall, for a door and for a leaf-less `opening` alike (a counter

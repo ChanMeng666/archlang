@@ -72,7 +72,7 @@ A statement is inserted only at a line boundary, in the file's own indentation a
 | Law | Statement |
 |---|---|
 | Fixpoint | `finish(finish(s).source).source === finish(s).source` |
-| Never worse | the result has no compile error, no diagnostic code (compile and lint, counted) that the input did not have, and no new furniture conflict (drafting-layer codes and the residential-advisory profiles excepted, see the 2026-10-24 and 2026-10-25 amendments) |
+| Never worse | the result has no compile error, no diagnostic code (compile and lint, counted) that the input did not have, and no new furniture conflict (drafting-layer codes and the residential-advisory profiles excepted, see the 2026-10-24 and 2026-10-25 amendments; `W_HOB_NO_LANDING` only in a room whose `unresolved` note names it, see the 2026-12-08 amendment, RM-D150) |
 | Fitted | when `finish` wrote `paper` or `scale`, the result raises neither `W_SCALE_OVERFLOW` nor `W_DRAWING_OVERFLOW` |
 | Untouched | a source that does not compile is returned byte-identical |
 
@@ -81,7 +81,7 @@ the reason goes in `unresolved`. A plan that needs nothing comes back byte-ident
 `changed: false`.
 
 > *Amended 2026-10.* The law is unchanged and still absolute (drafting-layer codes excepted, see
-> the 2026-10-24 amendment); the roll-back is no longer all or
+> the 2026-10-24 amendment, and, since 2026-12-08, one named code, see that amendment); the roll-back is no longer all or
 > nothing. `dims auto all` on a plan with an opening no chain reaches raises the advisory
 > `W_OPENING_NOT_DIMENSIONED`, and the stage then wrote no `paper`, `scale`, `title`, schedule or
 > legend either. The sheet stage now degrades. When the whole set of statements is refused it
@@ -124,6 +124,13 @@ the reason goes in `unresolved`. A plan that needs nothing comes back byte-ident
 > *Amended 2026-11-02.* On a plan with `level` blocks the law is also read storey by
 > storey (`gainedCodes`, `src/furnish.ts`): a code a storey gained is a gain whatever another storey
 > lost. A single-storey plan has no storey to read, and nothing it gets moved.
+
+> *Amended 2026-12-08 (owner ruling RM-D150).* One code is named instead of refused:
+> `W_HOB_NO_LANDING` (RM9.6, CV11; `NAMED_NOT_GATED`, `src/furnish.ts`). The furnish stage tries
+> to land every hob it places between two worktops (ADR 0025, the 2026-12-08 amendment to §7);
+> where no layout it tries does, it keeps the kitchen rather than leave it empty, and the result
+> may hold that code more often than the input, but only in a room whose note in `unresolved`
+> names `W_HOB_NO_LANDING`. Every other code, and this one in any other room, stays under the law.
 
 > **Superseded (2026-10).** The `furnish` stage exists: see
 > [ADR 0025](0025-furnish-as-explicit-transform.md). A full run is `furnish`, then `sheet`, and

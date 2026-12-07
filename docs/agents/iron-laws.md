@@ -139,7 +139,10 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   renderer was wrong, and proves nothing else moved (the swap-back law in
   `test/byte-identity-baseline.ts`'s header). Every other rule still reads only the plan's facts.
   Drafting-layer codes are also excepted from `finish`'s never-worse law (`NOT_GATED_DRAFTING`,
-  read from `LINT_CODE_LAYERS`; ADR 0024 §6, ADR 0025 §7).
+  read from `LINT_CODE_LAYERS`; ADR 0024 §6, ADR 0025 §7). One validity code is named instead
+  (owner ruling RM-D150, 2026-12-08): `finish` may leave `W_HOB_NO_LANDING` only in a room whose
+  `unresolved` note names it, after every layout it tries fails to land the hob (`NAMED_NOT_GATED`,
+  `src/furnish.ts`; the 2026-12-08 amendments to ADR 0024 §6 and ADR 0025 §7).
   **The sheet-fit verdicts are excepted the same way** (owner ruling SR-D10, 2026-12-05): they
   measure what the sheet draws (`planTableRows`, `src/sheet-tables.ts`, reserves the margin tables'
   rows). So a drawing change that changes what the sheet draws (a table's or the legend's rows)

@@ -4350,7 +4350,9 @@ An authored sheet is kept. If the drawing would not fit it with every statement 
 
 Run it after lint is clean. The result is checked before it is returned: it never has a
 compile error, or a diagnostic code under any lint profile, that the plan did not have, on any
-storey. A sheet statement that would break that is left out and named in `unresolved` with the `codes`
+storey, with one named exception: a kitchen whose hob no layout `finish` tries can stand between
+two worktops is still furnished, and may then hold `W_HOB_NO_LANDING`, but only when that room's
+note in `unresolved` names the code. A sheet statement that would break that is left out and named in `unresolved` with the `codes`
 it would have raised, and the rest are still written. `dims auto all` steps down to
 `dims auto overall` first, for example when an opening on an angled or curved wall is on no
 chain (`W_OPENING_NOT_DIMENSIONED`), and is left out only when that is refused too. Nothing is
