@@ -9,10 +9,11 @@
  * area figure, over a section mark (one of its strokes or its name, card SR7.71) or over an
  * `outdoor` surface's name or area figure; a `dims auto` chain span's dimension line, or a tick at
  * its end, drawn through a symbol, a section mark or an `outdoor` surface's name or area figure
- * (card SR7.74); or a room's name or area figure printed over a wall or a door's swing, or running
- * off its own floor (#367). Each report also says, as data kept beside it, which text is printed
- * over what ({@link citeOverprint}, card AL6): the subject by kind (a room's `room-label`, a
- * `dim-*` figure, a chain span's `dim-line`) and every thing under it, with which of a label's texts (`parts`: its name, its
+ * (card SR7.74); a curve call-out's line (an `R` leader or a `φ` line), or a tick at its end, drawn
+ * through a room's name or area figure (card SR7.74c); or a room's name or area figure printed over a
+ * wall or a door's swing, or running off its own floor (#367). Each report also says, as data kept
+ * beside it, which text is printed over what ({@link citeOverprint}, card AL6): the subject by kind (a
+ * room's `room-label`, a `dim-*` figure, a chain span's or a curve call-out's `dim-line`) and every thing under it, with which of a label's texts (`parts`: its name, its
  * area figure) each hit involves, so a reader can tell the author's label from a figure the
  * `dims auto` chain drew, and the name from the area figure.
  *
@@ -97,9 +98,14 @@
  * stroke lies strictly inside the shape or box, so a line that only runs along an edge, or touches
  * a corner, does not, wherever the piece stands along it. Those two texts are boxed at the width they draw ({@link inkExtent}), not
  * the estimate: a line has no area to set against the estimate's slack, and the estimate's box
- * met a line that passed clear of the ink beside it. Only a chain's line is read: a zero-offset
- * call-out's line lies on the wall it measures or across the curve, by convention, as its figure
- * does. A witness line is not read: it starts on the facade point it measures, so it crosses
+ * met a line that passed clear of the ink beside it. A wall-thickness figure's line is not read: it
+ * spans its own wall, face to face, inside the poché a room's label is already read against. A
+ * curve call-out's line (card SR7.74c), the `R` leader from an arc's centre to the arc's midpoint or
+ * the `φ` line across a circle, and the tick at each end of it, runs over a floor by convention, as
+ * its figure does: it is read against the rooms' names and area figures, boxed at the width they
+ * draw, by the same exact test, in a report of its own, one per call-out; against nothing else (a
+ * symbol, a wall, a door swing, a leader, a section mark, an `outdoor` surface's label or another
+ * figure), which a line on a floor may cross in ordinary drafting. A witness line is not read: it starts on the facade point it measures, so it crosses
  * whatever stands against the facade there by construction. Nor is what a line may cross in
  * ordinary drafting: walls, openings, door swings, ground fills, another chain's lines or figures
  * (the chain layout's own business), and room labels and leaders, which stand on floors no chain
@@ -130,8 +136,11 @@
  * collision work is a count, {@link MAX_ANNOTATION_WORK}: one unit per (text, symbol) and
  * (number, label) pair whose boxes are compared, plus one per shape vertex clipped. Worst case
  * `numbers × symbols + labels × symbols + numbers × labels` pairs, plus `numbers × marks` for the
- * section marks' strokes and names and the `outdoor` labels' texts, each clip linear in the shape's
- * vertices; past the count the storey is skipped, never half-measured. A piece's own label
+ * section marks' strokes and names and the `outdoor` labels' texts, and `call-outs × labels` for the
+ * curve call-outs' lines (card SR7.74c: a call-out is an `R` or a `φ`, a label a room's name or area
+ * figure), each clip linear in the shape's vertices and each line's passes over a text's four corners
+ * charged before they are made (`segmentRunsInto`); past the count the storey is skipped, never
+ * half-measured. A piece's own label
  * adds no pair: it is read only for a text already over its piece (four vertices, clipped and
  * counted), so a plan of labelled pieces is measured exactly as far as one without labels.
  *
@@ -172,7 +181,7 @@ import type { ScenePrim } from "../../scene.js";
 import { BUILTIN_RUNTIME } from "../../registry.js";
 import { autoDimensions, type DrawnAutoDims, drawnAutoDims, drawnLeaders } from "../../scene-build.js";
 import { memoScene } from "../../scene-memo.js";
-import { chainStrokes, type DimStroke, dimTextPrim } from "../../elements/dim.js";
+import { chainStrokes, type DimStroke, dimStrokes, dimTextPrim } from "../../elements/dim.js";
 import { titleBlockMetrics, titleRowFits, titleRows, titleValueFits } from "../../chrome-layout.js";
 import { drawBudgetDiagnostic } from "../../draw-budget.js";
 import {
@@ -506,6 +515,23 @@ export const annotationOverlap: LintRule = {
       }
       return [{ nb, strokes, box }];
     });
+    // Each curve call-out's line and its two ticks, as drawn (card SR7.74c): the `R` leader from an
+    // arc's centre to its midpoint and the `φ` line across a circle run over a floor, where a room's
+    // name and area figure stand, so they are read against those two texts, boxed at the width they
+    // draw (a chain's line is read against a text the same way). A wall-thickness figure's line spans
+    // its own wall face to face, inside the poché a room's label is already read against.
+    const callouts = numbers.flatMap((nb) => {
+      const kind = callOutKind(nb.dm);
+      if (kind !== "radius" && kind !== "diameter") return [];
+      const drawnStrokes = dimStrokes(nb.dm, scene.sizes);
+      const strokes = [drawnStrokes.line, ...drawnStrokes.ticks];
+      const box = emptyBox();
+      for (const st of strokes) {
+        grow(box, st.a);
+        grow(box, st.b);
+      }
+      return [{ nb, kind, strokes, box }];
+    });
 
     const syms = [...symbols.values()];
     const swings = ctx.doors.flatMap((door) =>
@@ -529,7 +555,8 @@ export const annotationOverlap: LintRule = {
     const pairs =
       (numbers.length + labels.length) * (syms.length + leaders.length) +
       numbers.length * labels.length +
-      numbers.length * markParts;
+      numbers.length * markParts +
+      callouts.length * labels.length;
     if (pairs > MAX_ANNOTATION_WORK) {
       ctx.skip("annotation-budget");
       return [];
@@ -727,6 +754,21 @@ export const annotationOverlap: LintRule = {
           marks: onMarks,
           ground: onGround,
         });
+    }
+    // A curve call-out's line through a room's name or area figure (card SR7.74c): one warning per
+    // call-out. Each pass a stroke's test makes over a text's four corners is charged before it is made.
+    /** Charge `n` units of the collision count; false once it is spent. */
+    const spend = (n: number): boolean => {
+      work += n;
+      if (work > MAX_ANNOTATION_WORK) spent = true;
+      return !spent;
+    };
+    const perCallout: { nb: (typeof numbers)[number]; kind: "radius" | "diameter"; over: typeof labels }[] = [];
+    for (const co of callouts) {
+      const onLabels = labels.filter(
+        (l) => boxesMeet(co.box, l.ink.box) && strokesEnter(co.strokes, l.ink.rect, spend),
+      );
+      if (onLabels.length > 0) perCallout.push({ nb: co.nb, kind: co.kind, over: onLabels });
     }
     if (spent) {
       ctx.skip("annotation-budget");
@@ -974,6 +1016,56 @@ export const annotationOverlap: LintRule = {
         ],
       };
       out.push(citeOverprint(warning, { subject: { kind: "dim-line", text: ln.nb.prim.value }, over: under }));
+    }
+
+    // SR7.74c: a curve call-out's line, named by the figure it carries.
+    for (const co of perCallout) {
+      const things = listOf(
+        co.over.map((l) =>
+          l.isName
+            ? `the name "${l.prim.value}"`
+            : `the area figure (${plainArea(l.prim.value)}) of ${ctx.nameOf(l.room)}`,
+        ),
+      );
+      const value = wording.plain(co.nb.prim.value);
+      const subject =
+        co.kind === "radius"
+          ? `The line of the radius call-out ${value} that ${setting} draws from the arc's centre`
+          : `The line of the diameter call-out ${value} that ${setting} draws across the circle`;
+      // One entry per room whose label it runs through, with the texts of that label it runs through.
+      const covered = new Map<RRoom, Set<LabelPart>>();
+      for (const l of co.over) {
+        const found = covered.get(l.room) ?? new Set<LabelPart>();
+        found.add(l.isName ? "name" : "area");
+        covered.set(l.room, found);
+      }
+      const labelled = [...covered.keys()];
+      const moves = labelled.map((r) =>
+        r.labelAt !== undefined
+          ? `move the \`label "${r.label ?? ""}" at (x,y)\` point of ${roomRef(ctx, r)} clear of it`
+          : `give the label of ${roomRef(ctx, r)} a clear point with \`label "…" at (x,y)\``,
+      );
+      const move = listOf(moves);
+      const why =
+        co.kind === "radius"
+          ? "The `R` call-out's line runs from the arc's centre to the arc's midpoint."
+          : "The `φ` call-out's line runs across the circle through its centre.";
+      const under: OverprintItemJson[] = [...covered].map(
+        ([r, found]): OverprintItemJson => ({
+          kind: "room-label",
+          room: r.id,
+          text: labelText(r),
+          parts: partsOf(found),
+        }),
+      );
+      const warning: Diagnostic = {
+        severity: "warning",
+        code: "W_ANNOTATION_OVERLAP",
+        ...ctx.at(labelled.find((r) => r.labelAt !== undefined) ?? labelled[0]!),
+        message: `${subject} runs through ${things}, so they overprint each other on the drawing.`,
+        hints: [`${why} ${move[0]!.toUpperCase()}${move.slice(1)}.`],
+      };
+      out.push(citeOverprint(warning, { subject: { kind: "dim-line", text: co.nb.prim.value }, over: under }));
     }
     return out;
   },

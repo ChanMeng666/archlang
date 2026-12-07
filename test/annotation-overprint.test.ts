@@ -374,6 +374,8 @@ suite("the annotation-collisions defects: every report has a detail, and its sub
     [/^The diameter call-out /, "dim-diameter"],
     [/^The figure /, "dim-chain"],
     [/^The dimension line /, "dim-line"],
+    // Card SR7.74c: an `R` or `φ` call-out's own line through a room's label.
+    [/^The line of the (radius|diameter) call-out /, "dim-line"],
   ];
 
   it("holds on each report, and the set is not empty", () => {

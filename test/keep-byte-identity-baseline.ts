@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: SR7.74k on 37b59b865: the label placer keeps an outdoor surface label off its own edge lines where a no-more-crowded place exists; the balcony label of test/plans/plan-soundness/audits/first-contact-plans/1-apartment.arch moves up off its inner rail (SVG only; describe(), lint() and diagnostics unchanged)
+ * Taken: SR7.74c/SR7.74d/SR7.74h: radius-over-label's lint() gains the R call-out line report; garden-house and courtyard-family sources edited
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -53,7 +53,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/courtyard-family.arch",
-    "adaf9516dfe29f34a2a770e8cf8773d094750deb51f8f1fb8cd6a55b3e24b3c6",
+    "b73d1452e3ce862af9a1114feee81bfbd8c9ab2af5052c771e5364e159634f26",
     9450,
   ],
   [
@@ -73,7 +73,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "daa37930f2ac6172f18200683a702478d7865469bef1a55b5ee090f7febe9727",
+    "8d64ec1f55fa50c9908516fa9fe01b23d375ce91c63fcf871c895c07aff77384",
     3948,
   ],
   [
@@ -373,7 +373,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/annotation-collisions/radius-over-label.arch",
-    "7ab4d714af4c2dc54b9748e2ce2751266ffe63df566e370dfef3aba85618a48c",
+    "d0e13858549bce20e700631906af2024cf5989fd6f711f90dc0ae0eada65369e",
     68,
   ],
   [

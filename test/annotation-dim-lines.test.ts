@@ -11,8 +11,9 @@
  *
  *  - a witness (extension) line: it starts on the facade point it measures, so it crosses whatever
  *    stands against the facade there by construction;
- *  - a zero-offset call-out's line (`R`, `φ`, a wall thickness): it lies across the curve or on the
- *    wall it measures, by convention, and only its figure is read;
+ *  - a zero-offset call-out's line (`R`, `φ`, a wall thickness) against a symbol: it lies across the
+ *    curve or on the wall it measures, by convention, and only its figure is read there; a curve
+ *    call-out's line IS read against a room's name and area figure (card SR7.74c);
  *  - a ground surface's label is read at the width its text draws, not the 0.62 em estimate: a line
  *    that passes the estimate's slack beside the text is clear of its ink;
  *  - a line that only runs along a piece's edge, or touches it at a point (card SR7.74e): "runs
@@ -102,7 +103,7 @@ suite("a chain's line through a piece", () => {
   });
 });
 
-suite("a zero-offset call-out's line is not read", () => {
+suite("a zero-offset call-out's line is not read against a symbol", () => {
   const src = readFileSync("test/defect-corpus/annotation-collisions/radius-over-piece.arch", "utf8");
 
   it("the R3000 call-out runs through the table, and only its figure is reported", () => {
@@ -111,6 +112,69 @@ suite("a zero-offset call-out's line is not read", () => {
     expect(callout.witnesses).toEqual([]);
     expect(enters(callout.line, table)).toBe(true);
     expect(overlaps(src).map((d) => diagnosticOverprint(d)?.subject.kind)).toEqual(["dim-radius"]);
+  });
+});
+
+suite("a curve call-out's line through a room's label (card SR7.74c)", () => {
+  const DIR = "test/defect-corpus/annotation-collisions";
+  const pinned = readFileSync(`${DIR}/radius-over-label.arch`, "utf8");
+  const clean = readFileSync(`${DIR}/radius-over-label.clean.arch`, "utf8");
+  // The same pavilion with its label left to the placer: it moves the name off the φ figure at the
+  // centre, onto the φ line across the circle.
+  const unpinned = pinned.replace(' label "Pavilion" at (3000,1500) uses', ' label "Pavilion" uses');
+  /** The reports about a curve call-out's line: a `dim-line` subject carrying an `R` or `φ` figure. */
+  const calloutReports = (src: string) =>
+    lineReports(src).filter((d) => /^[Rφ]/.test(diagnosticOverprint(d)!.subject.text));
+  /** The room's name and area figure as drawn, boxed at the width they draw. */
+  const labelInks = (src: string) => {
+    const { ir } = resolvePlan(src);
+    const scene = memoScene(ir!, { annotate: true });
+    return scene.nodes.flatMap((n) =>
+      n.elementKind === "room" && n.prim.t === "text"
+        ? [{ value: n.prim.value, rect: textBox(n.prim, inkExtent(n.prim).w).rect }]
+        : [],
+    );
+  };
+
+  it("the premise: the R3000 leader runs through the pinned name and area figure as drawn", () => {
+    const r = strokesOf(pinned).find((s) => s.figure === "R3000")!;
+    expect(r.witnesses).toEqual([]);
+    expect(labelInks(pinned).map((t) => enters(r.line, [t.rect]))).toEqual([true, true]);
+  });
+
+  it("reports the R leader through the pinned label, beside the figure's own report, naming both texts", () => {
+    const ds = calloutReports(pinned);
+    expect(ds.map((d) => d.message)).toEqual([
+      'The line of the radius call-out R3000 that `dims auto overall` draws from the arc\'s centre runs through the name "Pavilion" and the area figure (28.3 m²) of "Pavilion", so they overprint each other on the drawing.',
+    ]);
+    expect(ds[0]!.hints).toEqual([
+      "The `R` call-out's line runs from the arc's centre to the arc's midpoint. Move the `label \"Pavilion\" at (x,y)` point of room `r_pav` clear of it.",
+    ]);
+    expect(diagnosticOverprint(ds[0]!)).toEqual({
+      subject: { kind: "dim-line", text: "R3000" },
+      over: [{ kind: "room-label", room: "r_pav", text: "Pavilion", parts: ["name", "area"] }],
+    } satisfies DiagnosticOverprintJson);
+    // The figure's own report stands as before.
+    expect(overlaps(pinned).map((d) => diagnosticOverprint(d)?.subject.kind)).toEqual(["dim-radius", "dim-line"]);
+  });
+
+  it("reports the φ line through a label the placer moved off the φ figure and onto its line", () => {
+    const phi = strokesOf(unpinned).find((s) => s.figure === "φ6000")!;
+    const [name] = labelInks(unpinned);
+    expect(enters(phi.line, [name!.rect])).toBe(true);
+    expect(calloutReports(unpinned).map((d) => d.message)).toEqual([
+      'The line of the diameter call-out φ6000 that `dims auto overall` draws across the circle runs through the name "Pavilion", so they overprint each other on the drawing.',
+    ]);
+    expect(calloutReports(unpinned)[0]!.hints).toEqual([
+      'The `φ` call-out\'s line runs across the circle through its centre. Give the label of room `r_pav` a clear point with `label "…" at (x,y)`.',
+    ]);
+  });
+
+  it("the clean twin, its label pinned below the centre line, reports nothing", () => {
+    const callouts = strokesOf(clean).filter((s) => /^[Rφ]/.test(s.figure));
+    expect(callouts.map((s) => s.figure).sort()).toEqual(["R3000", "φ6000"]);
+    for (const c of callouts) for (const t of labelInks(clean)) expect(enters(c.line, [t.rect])).toBe(false);
+    expect(overlaps(clean)).toEqual([]);
   });
 });
 

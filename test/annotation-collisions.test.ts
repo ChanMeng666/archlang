@@ -114,7 +114,12 @@ suite("W_ANNOTATION_OVERLAP — a room label over a symbol", () => {
 suite("W_ANNOTATION_OVERLAP — a `dims auto` number over a symbol or a label", () => {
   it("reports the R call-out lettered over a pinned label, at the room, with the pin as the remedy", () => {
     const src = pavilion("", "(3000,1500)");
-    const ds = of(src, OVERLAP);
+    const all = of(src, OVERLAP);
+    // Card SR7.74c: the call-out's line, from the centre to the arc's midpoint, runs through the
+    // pinned label too, in a report of its own.
+    expect(all.filter((d) => d.message.startsWith("The line of the radius call-out R3000"))).toHaveLength(1);
+    const ds = all.filter((d) => d.message.startsWith("The radius call-out"));
+    expect(all).toHaveLength(2);
     expect(ds).toHaveLength(1);
     expect(ds[0]!.message).toContain("The radius call-out R3000");
     expect(ds[0]!.message).toContain('the name "Pavilion"');

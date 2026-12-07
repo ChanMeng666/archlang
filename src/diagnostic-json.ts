@@ -121,7 +121,9 @@ export interface DiagnosticJson {
  * `dims auto` figure (`dim-chain`, a chain's span; `dim-thickness`, the wall-thickness figure;
  * `dim-radius` and `dim-diameter`, the curve call-outs), or a chain span's `dim-line` (its
  * dimension line and the tick at each end, its `text` the figure the span carries; card SR7.74),
- * which runs through a `symbol`, a `section-mark` or an `outdoor-label`. What it is printed over may also be a
+ * which runs through a `symbol`, a `section-mark` or an `outdoor-label`, or a curve call-out's
+ * `dim-line` (its `R` or `φ` line and the tick at each end, its `text` the call-out's figure; card
+ * SR7.74c), which runs through a `room-label`. What it is printed over may also be a
  * drawn `symbol` (a piece, a fixture, a stair or a lift), a `wall`'s poché, a `door-swing`, the
  * `floor-edge` of the subject's own room (the text runs off its floor), the sheet `chrome` (the
  * north arrow, the scale bar, the title block) or a `leader` line, and, under a `dims auto` figure, a
@@ -182,7 +184,8 @@ export interface OverprintItemJson {
  * figure the rooms whose labels it covers, one entry per room, then the leaders it crosses, the
  * section marks and the `outdoor` surfaces whose labels it covers (one entry per surface); for a
  * chain span's `dim-line`, the symbols, the section marks and the `outdoor` surfaces whose labels
- * it runs through, in that order. A room's warning is about its
+ * it runs through, in that order; for a curve call-out's `dim-line`, the rooms whose labels it runs
+ * through, one entry per room. A room's warning is about its
  * label (`room-label`), whichever of its texts overprints; each `over` entry's `parts` says which.
  */
 export interface DiagnosticOverprintJson {
