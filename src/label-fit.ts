@@ -1482,48 +1482,116 @@ export function strokesEnter(
 
 /**
  * The `dims auto` chain spans in `dims` as the label placer reads them (card SR7.74b), or
- * `undefined` when `dims` holds none. `through` counts the spans that run through a text as drawn:
- * the line and the ticks of each ({@link chainStrokes}), read against the text's
- * {@link chainReadBox} by {@link strokesEnter}, the very test `W_ANNOTATION_OVERLAP` reports a
- * chain's line by, so a label the placer finds clear of every chain the rule finds clear too. A span
- * whose strokes' extent stands apart from the text's is skipped unread: no stroke of it can reach
- * the text, so the count is the same. `near` gives, for each span whose strokes meet a box, the
- * extent of its dimension line and of each of its strokes.
+ * `undefined` when `dims` holds none: the line and the ticks of each ({@link chainStrokes}), read by
+ * {@link strokeLines}. `work`, when given, counts the reads (`labelChainReads`, `src/compile-work.ts`).
  */
-export function chainLines(dims: readonly RDim[], sizes: RenderSizes): ChainLines | undefined {
-  const spans: { strokes: DimStroke[]; box: Box; near: { line: BBox; strokes: BBox[] } }[] = [];
+export function chainLines(dims: readonly RDim[], sizes: RenderSizes, work?: CompileWork): ChainLines | undefined {
+  const spans: DimStroke[][] = [];
+  for (const dm of dims) {
+    const strokes = chainStrokes(dm, sizes);
+    if (strokes) spans.push(strokes);
+  }
+  return strokeLines(spans, work);
+}
+
+/**
+ * The lines an `outdoor` surface draws of its own, among the nodes `from` to `to` (its
+ * render's): each edge of an outline it strokes and each line it draws (a railing), every one a
+ * span of one stroke, read by {@link strokeLines}; `undefined` when it draws none. The label
+ * placer keeps the surface's own label off them where it can (card SR7.74k); no lint rule reads them.
+ * `work`, when given, counts the reads (`labelChainReads`, `src/compile-work.ts`).
+ */
+export function edgeLines(
+  nodes: readonly SceneNode[],
+  from: number,
+  to: number,
+  work?: CompileWork,
+): ChainLines | undefined {
+  const spans: DimStroke[][] = [];
+  for (let i = from; i < to; i++) {
+    const { prim, paint } = nodes[i]!;
+    if (prim.t === "line") spans.push([{ a: prim.a, b: prim.b }]);
+    else if (prim.t === "polygon" && paint.stroke !== undefined && paint.stroke !== "none")
+      for (let k = 0; k < prim.pts.length; k++)
+        spans.push([{ a: prim.pts[k]!, b: prim.pts[(k + 1) % prim.pts.length]! }]);
+  }
+  return strokeLines(spans, work);
+}
+
+/**
+ * Line spans as the label placer reads them, or `undefined` for none. `through` counts the spans that
+ * run through a text as drawn: some stroke of the span read against the text's {@link chainReadBox}
+ * by {@link strokesEnter}, the very test `W_ANNOTATION_OVERLAP` reports a chain's line by, so a label
+ * the placer finds clear of every chain the rule finds clear too. `near` gives, for each span whose
+ * strokes meet a box, in span order, the extent of its first stroke (a chain's dimension line) and of
+ * each of its strokes.
+ *
+ * The spans are kept in a grid by the extent of their strokes (card SR7.74i), so a read visits only
+ * the spans in the cells its box touches. A span whose extent stands apart from the box is not
+ * read: no stroke of it can reach the text. Every span whose extent meets the box shares a cell with
+ * it, so the answers are the full scan's. `work`, when given, is charged one `labelChainReads` unit for
+ * each span the grid hands a read, before that span is read.
+ */
+function strokeLines(spans: readonly DimStroke[][], work?: CompileWork): ChainLines | undefined {
+  if (spans.length === 0) return undefined;
   const extent = ({ a, b }: DimStroke): BBox => ({
     x: Math.min(a.x, b.x),
     y: Math.min(a.y, b.y),
     w: Math.abs(b.x - a.x),
     h: Math.abs(b.y - a.y),
   });
-  for (const dm of dims) {
-    const strokes = chainStrokes(dm, sizes);
-    if (!strokes) continue;
+  const read = spans.map((strokes) => {
     const box = emptyBox();
     for (const st of strokes) {
       grow(box, st.a);
       grow(box, st.b);
     }
-    // The first stroke is the dimension line itself.
     const extents = strokes.map(extent);
-    spans.push({ strokes, box, near: { line: extents[0]!, strokes: extents } });
-  }
-  if (spans.length === 0) return undefined;
+    return { strokes, box, near: { line: extents[0]!, strokes: extents } };
+  });
+  const index = new GridIndex<number>(
+    meanExtent(read.map(({ box: b }) => ({ x: b.minX, y: b.minY, w: b.maxX - b.minX, h: b.maxY - b.minY }))),
+  );
+  for (let i = 0; i < read.length; i++) index.insert(read[i]!.box, i);
   const apart = (a: Box, b: Box): boolean => a.maxX < b.minX || b.maxX < a.minX || a.maxY < b.minY || b.maxY < a.minY;
+  const finite = (b: Box): boolean =>
+    Number.isFinite(b.minX) && Number.isFinite(b.minY) && Number.isFinite(b.maxX) && Number.isFinite(b.maxY);
+  /** `seen[i] === stamp` once span `i` is handed to this read. */
+  const seen = new Int32Array(read.length);
+  let stamp = 0;
+  /** Hands `take` each span in the cells `q` touches once (every span for a box the grid cannot hold). */
+  const visit = (q: Box, take: (i: number) => void): void => {
+    if (stamp === 0x7fffffff) {
+      seen.fill(0);
+      stamp = 0;
+    }
+    const mine = ++stamp;
+    const hand = (i: number): void => {
+      if (seen[i] === mine) return;
+      seen[i] = mine;
+      if (work) work.labelChainReads++;
+      take(i);
+    };
+    if (finite(q)) index.forEach(q, hand);
+    else for (let i = 0; i < read.length; i++) hand(i);
+  };
   return {
     through(prim) {
       const t = chainReadBox(prim);
       let n = 0;
-      for (const s of spans) if (!apart(s.box, t.box) && strokesEnter(s.strokes, t.rect)) n++;
+      visit(t.box, (i) => {
+        const s = read[i]!;
+        if (!apart(s.box, t.box) && strokesEnter(s.strokes, t.rect)) n++;
+      });
       return n;
     },
     near(b) {
       const q: Box = { minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h };
-      const out: { line: BBox; strokes: BBox[] }[] = [];
-      for (const s of spans) if (!apart(s.box, q)) out.push(s.near);
-      return out;
+      const hit: number[] = [];
+      visit(q, (i) => {
+        if (!apart(read[i]!.box, q)) hit.push(i);
+      });
+      return hit.sort((p, r) => p - r).map((i) => read[i]!.near);
     },
   };
 }

@@ -75,6 +75,7 @@ import type { ElementNodes } from "./label-fit.js";
 import {
   chainLines,
   type DrawnLeader,
+  edgeLines,
   fitLabels,
   fitWork,
   isSymbolElement,
@@ -1475,13 +1476,16 @@ function drawStorey(
     } else if (el.kind === "outdoor" && (el as ROutdoor).label !== undefined) {
       // Only a LABELLED surface: an unlabelled one draws no text, so it has nothing to
       // relocate and an empty group would only cost a scan. `outdoor` has no
-      // `label … at (x,y)` clause, so it is never `fixed`.
+      // `label … at (x,y)` clause, so it is never `fixed`. The lines it draws of its own, its
+      // outline's edges and its railings, are read by the relocation as its label's (card SR7.74k).
       const o = el as ROutdoor;
+      const edges = edgeLines(nodes, groupStart, nodes.length, work);
       labelGroups.push({
         ring: outdoorRing(o),
         anchor: outdoorLabelAnchor(o),
         fixed: false,
         offChains: true,
+        ...(edges ? { edges } : {}),
         from: groupStart,
         to: nodes.length,
       });
@@ -1566,7 +1570,7 @@ function drawStorey(
       const dimCtx = ctxFor("dim");
       const laid = synthDims(ir, sizes, runtime.registry);
       thicknessLaid = laid.thickness;
-      chains = chainLines(laid.dims, sizes);
+      chains = chainLines(laid.dims, sizes, work);
       for (const dm of laid.dims) {
         const from = nodes.length;
         for (const pushed of dimDef.render(dm, dimCtx)) nodes.push(pushed);

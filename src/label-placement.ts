@@ -22,7 +22,8 @@
  * ### Conservative by construction
  *
  * A label is relocated **only when its text box actually collides** — more than
- * {@link COLLIDE_MIN} of its own area buried in an obstacle or an already-placed label.
+ * {@link COLLIDE_MIN} of its own area buried in an obstacle or an already-placed label, or, for a
+ * ground surface's label, a chain's line or one of the surface's own edge lines run through it.
  * A plan whose labels are clear is not searched at all and its bytes are unchanged,
  * which is the property every drawing shipped before this pass relies on. And it never moves
  * further off its own floor than its anchor stands, read at the width drawn (`inkWidth`): a
@@ -36,8 +37,12 @@
  * chain's line or tick runs through (card SR7.74), where this pass found no clear ground for it. The
  * numbers are boxes among the obstacles; a chain's line encloses no area, so a surface's label reads
  * it by the rule's own line test instead (`offChains`, {@link ChainLines}, card SR7.74b), and is also
- * tried in each cell the chains, their figures and ticks leave across its ground, since their tiers
- * stand a little more than a label's height apart, finer than the lattice below.
+ * tried in each cell the chains, their figures and ticks leave across its ground's bounding box, since
+ * their tiers stand a little more than a label's height apart, finer than the lattice below. The lines a
+ * surface draws of its own (its outline's edges and its railings) are read by the same line test
+ * (`edges`, card SR7.74k), apart from the score: a label one of them runs through moves only to a
+ * place none does that is no more crowded by every other measure, and stays where no such place
+ * is found. No rule reports them.
  *
  * ### Determinism, and the order of the source
  *
@@ -123,6 +128,12 @@ export interface LabelGroup {
    * chains stand off.
    */
   offChains?: true;
+  /**
+   * The lines the surface draws of its own, its outline's edges and its railings (`edgeLines`,
+   * `src/label-fit.ts`), which its label is kept off where a place clear of them is no more crowded
+   * (card SR7.74k). Absent on a room's group, and on a surface that draws no line.
+   */
+  edges?: ChainLines;
   /** Index of the element's first node in the Scene's node list. */
   from: number;
   /** Index one past its last. */
@@ -189,16 +200,22 @@ export interface ChainLines {
   near(box: BBox): readonly { line: BBox; strokes: readonly BBox[] }[];
 }
 
-/** The most gaps one {@link gapCentres} call gives: between chains per axis, or runs along one gap. */
+/**
+ * The most gaps one {@link gapCentres} call gives: between chains per axis, or runs along one gap.
+ * The first ones in order along the axis are kept, so on a band with more (a long balcony under a
+ * chain of many figures) only its left or top ones are tried (card SR7.74j).
+ */
 const MAX_CHAIN_GAPS = 8;
 
 /**
  * Where a block `[lo, hi]` (its extent along one axis, as it is drawn now) is centred in each gap
  * the boxes' extents leave along that axis within `[from, to]`, as a shift of the block: the places
- * between two chains, or between a chain and the ring's edge, or along such a gap between what
- * stands in it, that the block fits in with room to spare. `across` gives the extent of a box along
- * the axis, or `null` for a box that does not cut it. In order along the axis, at most
- * {@link MAX_CHAIN_GAPS}.
+ * between two chains, or between a chain and an end of `[from, to]`, or along such a gap between
+ * what stands in it, that the block fits in with room to spare. The caller passes the extent of the
+ * ring's bounding box, not its outline (card SR7.74j): on a ground that does not fill its box (an L)
+ * a place centred in a gap can stand off the ground, and the filters every place passes then drop
+ * it. `across` gives the extent of a box along the axis, or `null` for a box that does not cut it.
+ * In order along the axis, at most {@link MAX_CHAIN_GAPS}.
  */
 function gapCentres(
   strokes: readonly BBox[],
@@ -737,6 +754,12 @@ export function underLabels(n: SceneNode): boolean {
  * its ground (see the search below), holds one. A line is not an area,
  * so it is no box among the obstacles (see {@link primBBox}); it is read by the line test itself, on
  * each text as it would be drawn there. Every other group scores exactly as without it.
+ *
+ * A group's `edges` (a surface's own outline and railings, card SR7.74k) are read by the same line
+ * test, never scored: when one runs through a text where the search left the label, or where it is
+ * drawn when nothing else moved it, the label moves to the best-scored place none runs through that
+ * is no more crowded (see the relief below), if there is one. A group without `edges` places as
+ * without them.
  */
 export function relocateLabels(
   nodes: SceneNode[],
@@ -838,18 +861,27 @@ export function relocateLabels(
     // The chain spans through the group's texts moved by (dx, dy), each text moved as the move
     // below draws it, so the place read is the place drawn (card SR7.74b).
     const lines = g.offChains ? chains : undefined;
-    const crossed = (dx: number, dy: number): number => {
+    /** The spans of `reader` through the group's texts moved by (dx, dy). */
+    const through = (reader: ChainLines, dx: number, dy: number): number => {
       let n = 0;
       for (const i of texts) {
         const prim = nodes[i]!.prim;
         if (prim.t !== "text") continue;
-        n += lines!.through(dx === 0 && dy === 0 ? prim : { ...prim, at: { x: prim.at.x + dx, y: prim.at.y + dy } });
+        n += reader.through(dx === 0 && dy === 0 ? prim : { ...prim, at: { x: prim.at.x + dx, y: prim.at.y + dy } });
       }
       return n;
     };
+    const crossed = (dx: number, dy: number): number => through(lines!, dx, dy);
+    // The surface's own edge lines through its texts (card SR7.74k): read apart from the score, so
+    // they move a label only to a place clear of them that is no more crowded (the relief below).
+    const edges = g.edges;
+    const onEdges = (dx: number, dy: number): number => through(edges!, dx, dy);
 
     const trigger = crowd(rect0, probe(0));
-    if (trigger.obstacles + trigger.placed <= COLLIDE_MIN && (!lines || crossed(0, 0) === 0)) {
+    // Whether the lattice (and the chain gaps) are searched: the label is buried or a chain runs
+    // through it. A label clear of both but crossed by its own edge lines is only given the relief.
+    const searched = !(trigger.obstacles + trigger.placed <= COLLIDE_MIN && (!lines || crossed(0, 0) === 0));
+    if (!searched && (!edges || onEdges(0, 0) === 0)) {
       placed.push(rect0);
       continue;
     }
@@ -861,16 +893,22 @@ export function relocateLabels(
       if (work) work.labelRelocations++;
       const rect = rectAt(p);
       const c = crowd(rect, pr);
-      const s = preference + (rectInsidePolygon(rect, ring) ? 0 : W_OUTSIDE) + crowding(c);
+      const outside = rectInsidePolygon(rect, ring) ? 0 : W_OUTSIDE;
+      const s = preference + outside + crowding(c);
+      lastCrowd = outside + crowding(c);
       if (!lines) return s;
       lastCrossed = crossed(p.x - anchor.x, p.y - anchor.y);
       lastClear = lastCrossed === 0 && c.obstacles + c.placed <= COLLIDE_MIN;
+      lastCrowd += W_CHAIN * lastCrossed;
       return s + W_CHAIN * lastCrossed;
     };
     /** The chain spans through the texts at the place {@link score} read last, and whether that
      *  place is clear (no chain through it, and under the trigger's share buried). */
     let lastCrossed = 0;
     let lastClear = false;
+    /** How crowded the place {@link score} read last is: its score but the distance preference. */
+    let lastCrowd = 0;
+    const preferenceAt = (p: Point): number => 1 + (Math.hypot(p.x - anchor.x, p.y - anchor.y) / diag) * W_DISTANCE;
 
     // The incumbent is candidate zero and carries preference 0, so it wins every tie.
     let best = anchor;
@@ -878,6 +916,7 @@ export function relocateLabels(
     const anchorCrossed = lastCrossed;
     let bestCrossed = lastCrossed;
     let bestClear = lastClear;
+    let bestCrowd = lastCrowd;
     // How far off its floor the label already stands, the most a place may be. The slack is for
     // the clip's own rounding: two places the same distance off must read as equal. Every text
     // of a group is centred on one line, so the widest text is the block's width.
@@ -888,30 +927,17 @@ export function relocateLabels(
     }
     const inkRect = inkOf(rect0, inkW);
     const offFloor = rectAreaOutside(inkRect, ring) + inkRect.w * inkRect.h * 1e-9;
-    let k = 2;
-    for (const fy of FRACTIONS) {
-      for (const fx of FRACTIONS) {
-        const p: Point = { x: bb.x + bb.w * fx, y: bb.y + bb.h * fy };
-        const slot = k++;
-        if (!pointInPolygon(p.x, p.y, ring) || rectAreaOutside(inkOf(rectAt(p), inkW), ring) > offFloor) continue;
-        const s = score(p, 1 + (Math.hypot(p.x - anchor.x, p.y - anchor.y) / diag) * W_DISTANCE, probe(slot));
-        if (s < bestScore) {
-          bestScore = s;
-          best = p;
-          bestCrossed = lastCrossed;
-          bestClear = lastClear;
-        }
-      }
-    }
-    // A label a chain runs through, where it is drawn or at the best place so far, that the lattice
-    // left without a clear place (card SR7.74b). The chains stand in tiers a little more than a
-    // label's height apart, finer than the lattice's step, and their figures and ticks stand in
-    // the gaps between, so the label is also tried in each cell they leave: in each gap between
-    // two horizontal chains (or a chain and the ring's edge), centred in each run along it that
-    // no obstacle, placed label or chain stroke stands in; and the same down each gap between two
-    // vertical chains. By the same filters and the same score as the lattice.
-    if (lines && (anchorCrossed > 0 || bestCrossed > 0) && !bestClear) {
-      const spans = lines.near(bb);
+    /** The place passes the filters every candidate does: on the ring, and no further off it than the label stands. */
+    const onFloor = (p: Point): boolean =>
+      pointInPolygon(p.x, p.y, ring) && !(rectAreaOutside(inkOf(rectAt(p), inkW), ring) > offFloor);
+    /**
+     * Where the block is centred in each cell the given line spans leave across the ring's extent
+     * (`bb`, its bounding box, not its outline): in each gap between two horizontal lines (or a
+     * line and the extent's edge), centred in each run along it that no obstacle, placed label or
+     * stroke of the spans stands in; and the same down each gap between two vertical lines. At most
+     * {@link MAX_CHAIN_GAPS} gaps per axis and runs per gap, the first ones in order along the axis.
+     */
+    const cellPlaces = (spans: readonly { line: BBox; strokes: readonly BBox[] }[]): Point[] => {
       const strokes = spans.flatMap((s) => s.strokes);
       const across = (band: BBox, alongX: boolean): ((b: BBox) => [number, number] | null) =>
         alongX
@@ -945,19 +971,72 @@ export function relocateLabels(
         const runs = gapCentres(inBand(band), across(band, false), bb.y, bb.y + bb.h, rect0.y, rect0.y + rect0.h);
         for (const dy of runs) places.push({ x: anchor.x + dx, y: anchor.y + dy });
       }
-      // These places depend on the labels placed so far, so they are not one group's places for
-      // another with its signature: each is summed afresh, never from a remembered probe.
-      for (const p of places) {
-        if (!pointInPolygon(p.x, p.y, ring) || rectAreaOutside(inkOf(rectAt(p), inkW), ring) > offFloor) continue;
-        const s = score(p, 1 + (Math.hypot(p.x - anchor.x, p.y - anchor.y) / diag) * W_DISTANCE, {
-          placed: 0,
-          placedN: 0,
-        });
-        if (s < bestScore) {
-          bestScore = s;
-          best = p;
+      return places;
+    };
+    if (searched) {
+      let k = 2;
+      for (const fy of FRACTIONS) {
+        for (const fx of FRACTIONS) {
+          const p: Point = { x: bb.x + bb.w * fx, y: bb.y + bb.h * fy };
+          const slot = k++;
+          if (!onFloor(p)) continue;
+          const s = score(p, preferenceAt(p), probe(slot));
+          if (s < bestScore) {
+            bestScore = s;
+            best = p;
+            bestCrossed = lastCrossed;
+            bestClear = lastClear;
+            bestCrowd = lastCrowd;
+          }
         }
       }
+      // A label a chain runs through, where it is drawn or at the best place so far, that the
+      // lattice left without a clear place (card SR7.74b). The chains stand in tiers a little more
+      // than a label's height apart, finer than the lattice's step, and their figures and ticks
+      // stand in the gaps between, so the label is also tried in each cell they leave
+      // ({@link cellPlaces}), by the same filters and the same score as the lattice.
+      if (lines && (anchorCrossed > 0 || bestCrossed > 0) && !bestClear) {
+        // These places depend on the labels placed so far, so they are not one group's places for
+        // another with its signature: each is summed afresh, never from a remembered probe.
+        for (const p of cellPlaces(lines.near(bb))) {
+          if (!onFloor(p)) continue;
+          const s = score(p, preferenceAt(p), { placed: 0, placedN: 0 });
+          if (s < bestScore) {
+            bestScore = s;
+            best = p;
+            bestCrowd = lastCrowd;
+          }
+        }
+      }
+    }
+    // The relief (card SR7.74k): a surface's own edge lines (its outline, its railings) still run
+    // through its label where the search left it. The label moves to the best-scored place, of the
+    // incumbent, the lattice and the cells the chains and its own lines leave together, that no
+    // edge line runs through and that is no more crowded than where it stands: no worse by the
+    // score but the distance preference (buried in what is drawn and in placed labels, off its
+    // floor, crossed by chains). With none, it stays.
+    if (edges && onEdges(best.x - anchor.x, best.y - anchor.y) > 0) {
+      const limit = bestCrowd;
+      let relief: Point | undefined;
+      let reliefScore = Infinity;
+      const tryPlace = (p: Point, preference: number, pr: Probe): void => {
+        const s = score(p, preference, pr);
+        if (!(lastCrowd <= limit && s < reliefScore) || onEdges(p.x - anchor.x, p.y - anchor.y) !== 0) return;
+        relief = p;
+        reliefScore = s;
+      };
+      tryPlace(anchor, 0, probe(1));
+      let k = 2;
+      for (const fy of FRACTIONS) {
+        for (const fx of FRACTIONS) {
+          const p: Point = { x: bb.x + bb.w * fx, y: bb.y + bb.h * fy };
+          const slot = k++;
+          if (onFloor(p)) tryPlace(p, preferenceAt(p), probe(slot));
+        }
+      }
+      for (const p of cellPlaces([...(lines ? lines.near(bb) : []), ...edges.near(bb)]))
+        if (onFloor(p)) tryPlace(p, preferenceAt(p), { placed: 0, placedN: 0 });
+      if (relief) best = relief;
     }
 
     const dx = best.x - anchor.x;

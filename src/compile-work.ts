@@ -25,11 +25,21 @@ export interface CompileWork {
   joinerySplitTests: number;
   /**
    * Label relocation (`relocateLabels`, `src/label-placement.ts`): the places scored for a label
-   * whose text box collides: the incumbent anchor, and every lattice point on the label's floor
-   * that passes the off-floor filter.
-   * A plan whose labels are clear scores none.
+   * whose text box collides: the incumbent anchor; every lattice point on the label's floor that
+   * passes the off-floor filter; for a ground surface's label that a `dims auto` chain runs
+   * through, every place in the gaps the chains leave that passes the same filters; and for one
+   * its own edge lines run through, every place tried to keep it off them (card SR7.74k). A place
+   * is counted each time it is scored. A plan whose labels are clear scores none.
    */
   labelRelocations: number;
+  /**
+   * The line reads of the label placer (`chainLines` and `edgeLines`, `src/label-fit.ts`; card
+   * SR7.74i): for each text read at a place against the `dims auto` chains or a ground surface's own
+   * edge lines, and for each gap search's look at the lines near a ground, the line spans the grid
+   * hands the read, each counted before it is read. Only a ground surface's label is read, so a plan
+   * with no labelled ground reads none.
+   */
+  labelChainReads: number;
   /**
    * The leader step (`fitLabels`, `src/label-fit.ts`, card AL3b): the places tried for a label the
    * fit left over something, each a form of the label at a lattice place on a room's floor. A plan
@@ -40,5 +50,5 @@ export interface CompileWork {
 
 /** A fresh set of counters, all 0. */
 export function newCompileWork(): CompileWork {
-  return { joinerySplitTests: 0, labelRelocations: 0, labelLeaders: 0 };
+  return { joinerySplitTests: 0, labelRelocations: 0, labelChainReads: 0, labelLeaders: 0 };
 }
