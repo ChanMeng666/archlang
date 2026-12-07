@@ -196,11 +196,12 @@ export interface ResolveCtx {
    */
   squaredName?(e: Expr): string | undefined;
   /**
-   * True when the plan's source, or a module it imports, holds an imperial literal (`12ft`, `6in`),
-   * each rounded to a whole millimetre on its own: a near miss between a room edge and a wall is then
-   * named as that rounding (UF.13). Optional (append-only); absent means none.
+   * How many imperial literals (`12ft`, `6in`) the plan's source and the modules it imports hold,
+   * each rounded to a whole millimetre on its own: a relational opening's line that misses a wall by
+   * at most half a millimetre per literal (5 mm at most) is then said to be maybe that rounding
+   * (UF.13). Optional (append-only); absent means none.
    */
-  imperial?: boolean;
+  imperial?: number;
 }
 
 /**

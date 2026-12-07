@@ -409,12 +409,16 @@ literal): `24ft` is `7315`, but `12ft` + `12ft` is `3658 + 3658 = 7316`. A shell
 drawn to `24ft` around two stacked rooms `a` and `b` of `12ft` each then leaves
 `b`'s far edge 1 mm off the wall, and a door on that edge fails with
 `E_OPENING_NO_SHARED_WALL` ([#1273](https://github.com/ChanMeng666/archlang/issues/1273)),
-whose first hint then names the edge's coordinate, the wall's and the rounding (it
-does so for a wall up to 5 mm off the line, in a plan that writes an imperial literal).
-Write each length once and build on it (`let H = 12ft`, then `2 * H` for the shell),
-or draw the wall to the room's datum (`b.bottom`), rather than adding literals again. A literal whose total is a whole number of
-inches divisible by 5 converts exactly (`5in` is `127`; so are `5ft`, `2.5ft` and
-`12ft6in`), so it never drifts.
+whose first hint then names the edge's coordinate and the wall's, and says the gap
+may be this rounding. It does so for a wall parallel to the line and overlapping it,
+off it by no more than half a millimetre per imperial literal the plan (and the
+modules it imports) writes, and 5 mm at most; never for a demolished wall, nor for a
+partition where the edge needs an exterior wall. Write each length once and build on
+it (`let H = 12ft`, then `2 * H` for the shell), or draw the wall to the room's datum
+(`b.bottom`), rather than adding literals again. `arch fmt` writes each literal as its
+millimetres, so a formatted plan, or one passed through Plan JSON, no longer gets that
+hint. A literal whose total is a whole number of inches divisible by 5 converts
+exactly (`5in` is `127`; so are `5ft`, `2.5ft` and `12ft6in`), so it never drifts.
 
 The feet-and-inch marks, glued fractions and inches before feet are refused with
 `E_IMPERIAL_FORM`, whose message names the accepted forms: `12'6"` (`"` opens a

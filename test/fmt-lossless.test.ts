@@ -2,6 +2,12 @@
  * M.8 / AF6 — `arch fmt` prints every number literal losslessly: the text reads back as the same
  * double, so a formatted plan compiles to the same drawing, facts and findings, and `fmt` stays a
  * fixed point. Where 3 dp already reads back, the bytes are the historical ones.
+ *
+ * One accepted exception (UF.13, ruling RM-D149): `fmt` writes an imperial literal as its whole
+ * millimetres (`12ft` → `3658`), so a formatted plan holds no imperial literal, and the hint an
+ * `E_OPENING_NO_SHARED_WALL` near miss gives in a plan written in feet (which counts the literals,
+ * `PlanNode.imperial`) is no longer given; `astToJson` does not carry that count either. The drawing,
+ * facts, findings and every other diagnostic are unchanged. `fmt` is not changed for it.
  */
 
 import { describe, expect, it } from "vitest";

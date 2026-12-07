@@ -493,7 +493,7 @@ export function resolveOpeningLead(
     ...(ctx.refusedDerivation ? { refusedDerivation: ctx.refusedDerivation } : {}),
     evaluate: (e) => evaluateIn(ctx, e),
     ...(ctx.datums ? { datums: ctx.datums } : {}),
-    ...(ctx.imperial ? { imperial: true } : {}),
+    ...(ctx.imperial ? { imperial: ctx.imperial } : {}),
   };
   const none = { at: { x: 0, y: 0 }, host: null };
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;

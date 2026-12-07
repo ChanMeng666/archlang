@@ -310,7 +310,7 @@ function parseImpl(src: string, registry: Registry, lexer: (src: string) => LexR
     plan = p.parsePlan();
   }
   plan.comments = comments;
-  if (imperial) plan.imperial = true;
+  if (imperial) plan.imperial = imperial;
   const diagnostics = [...lexDiags, ...p.diagnostics];
   // W7: `while`/reassignment soft-deprecation — purely syntactic, over the plan body
   // and every locally-declared component; see `src/while-deprecation.ts`'s header.

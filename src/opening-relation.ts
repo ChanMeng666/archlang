@@ -107,7 +107,7 @@ export interface RelationCtx {
   evaluate(e: Expr): number;
   datums?: DatumAccess;
   /** {@link import("./registry.js").ResolveCtx.imperial}; absent: no imperial literal. */
-  imperial?: boolean;
+  imperial?: number;
 }
 
 type Cause = NonNullable<Diagnostic["cause"]>;
@@ -848,24 +848,32 @@ function bodiesOn(run: Run, walls: readonly RWall[]): WallSegment[] {
   return out;
 }
 
-/** UF.13: the widest gap read as imperial rounding. A literal rounds by at most 0.5 mm, so this is
- *  ten literals' worst drift (ten `1in` are 250, `10in` is 254); every wall is thicker by far. */
-const NEAR_MISS_MM = 5;
-
-/** UF.13: the nearest wall with a straight segment parallel to an empty run, off its line by at
- *  most {@link NEAR_MISS_MM} and overlapping it, with that segment's line. Charged as
- *  {@link bodiesOn} is, before the scan; called only on the refusal path of an imperial plan. */
-function nearMiss(run: Run, walls: readonly RWall[]): { w: RWall; c: number } | undefined {
+/**
+ * UF.13: the nearest wall that could host an empty run had its lengths not drifted: a straight
+ * segment parallel to the run, overlapping it, off its line by at most half a millimetre per
+ * imperial literal the plan holds (`count`) and never more than 5 mm (ten literals at their worst;
+ * every wall is far thicker), with that segment's line. A demolished wall hosts nothing, and an edge
+ * that needs an exterior wall (`exterior`) is not told of a partition. Charged as {@link bodiesOn}
+ * is, before the scan; called only on the refusal path of a plan that writes an imperial literal.
+ */
+function nearMiss(
+  run: Run,
+  walls: readonly RWall[],
+  count: number,
+  exterior: boolean,
+): { w: RWall; c: number } | undefined {
   chargeSteps(walls.length + 1);
   let n = 0;
   for (const w of walls) n += w.points.length;
   chargeSteps(n);
+  const tol = Math.min(5, count / 2);
   let best: { w: RWall; c: number } | undefined;
   for (const w of walls) {
+    if (w.status === "demolish" || (exterior && w.category !== "exterior")) continue;
     for (const s of segmentsOfWall(w)) {
       const c = run.vertical ? s.a.x : s.a.y;
       const d = Math.abs(c - run.c);
-      if (s.arc || (run.vertical ? s.b.x : s.b.y) !== c || d > NEAR_MISS_MM) continue;
+      if (s.arc || (run.vertical ? s.b.x : s.b.y) !== c || d > tol) continue;
       if (best && Math.abs(best.c - run.c) <= d) continue;
       const [lo, hi] = extent(s, run.vertical);
       if (Math.min(hi, run.r1) > Math.max(lo, run.r0)) best = { w, c };
@@ -981,6 +989,13 @@ export function placeBetween(
   const head = { start: b.span.start, end: b.b.span.end };
   const local = ctx.sameFile?.(undefined) ?? true;
   const clause = local ? { end: b.span.end, head, ...(b.posSpan ? { pos: b.posSpan } : {}) } : undefined;
+  // UF.13: the edge of `a` on the run, for a near miss's hint to name (a ring room has none).
+  const side =
+    "top" in A
+      ? run.vertical
+        ? (A.right === run.c && "right") || (A.left === run.c && "left")
+        : (A.bottom === run.c && "bottom") || (A.top === run.c && "top")
+      : false;
   return placeOnRun(
     run,
     b.pos,
@@ -993,6 +1008,7 @@ export function placeBetween(
     relationOf({ between: b }),
     false,
     clause,
+    side ? `${b.a.id}.${side}` : undefined,
   );
 }
 
@@ -1129,6 +1145,8 @@ function placeOnRun(
   relation: OpeningRelation,
   exterior: boolean,
   clause?: Clause,
+  /** UF.13: the datum of the first room's edge on a shared run, for a near miss's hint. */
+  datum?: string,
 ): Placed | null {
   const where = relationText({ ...relation, at: undefined });
   const placed = positionOnRun(pos, span, run, kind, ctx, what, runWord, clause);
@@ -1166,8 +1184,8 @@ function placeOnRun(
     // The wall `walls from rooms` would have derived here, had it not refused (RM9.4): that
     // refusal is the root, listed first; this one names it and keeps its own report.
     const named = relation.between ?? [splitDatum(relation.edge ?? "")?.room ?? ""];
-    // UF.13: a wall just off the line in a plan written in feet is the rounding, so say so first.
-    const near = ctx.imperial ? nearMiss(run, ctx.walls) : undefined;
+    // UF.13: a wall just off the line in a plan written in feet may be the per-literal rounding.
+    const near = ctx.imperial ? nearMiss(run, ctx.walls, ctx.imperial, exterior) : undefined;
     const add =
       "Add the wall (`walls from rooms` derives it, or write it by hand on that line), or place the opening on a wall that exists.";
     ctx.diag({
@@ -1181,7 +1199,7 @@ function placeOnRun(
         "`walls from rooms` refused, so it derived no wall here",
         near
           ? [
-              `The ${runWord} is on ${lineText(run)} and ${wallPhraseOf(near.w)} on ${lineText({ vertical: run.vertical, c: near.c })}, ${numStr(Math.abs(near.c - run.c))} mm off: imperial literals round to a whole millimetre one by one, so a sum of them can miss the same length written once (\`12ft + 12ft\` is 7316, \`24ft\` is 7315). Write each length once and build on it (\`let H = 12ft\`, then \`2 * H\`), or draw the wall to the datum \`${relation.edge ?? `${named[0]}.<edge>`}\`.`,
+              `The ${runWord} is on ${lineText(run)} and ${wallPhraseOf(near.w)} on ${lineText({ vertical: run.vertical, c: near.c })}, ${numStr(Math.abs(near.c - run.c))} mm off. If these lengths are sums or multiples of imperial literals, they round to a whole millimetre one by one, so they can miss the same length written once (\`12ft + 12ft\` is 7316, \`24ft\` is 7315): write each length once and build on it (\`let H = 12ft\`, then \`2 * H\`), or draw the wall to the datum \`${relation.edge ?? datum ?? `${named[0]}.<edge>`}\`.`,
               add,
             ]
           : [add],
