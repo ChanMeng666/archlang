@@ -99,8 +99,8 @@ plan "City Apartment" {
     furniture counter against r_live.right offset 450 in r_live
     furniture stove against r_live.right offset 1050 in r_live
     furniture range_hood against r_live.right offset 1050 size 600x500 in r_live
-    furniture oven against r_live.right offset 1650 size 600x600 in r_live
-    furniture microwave against r_live.right offset 2200 in r_live
+    furniture oven against r_live.right offset 2050 size 600x600 in r_live
+    furniture microwave against r_live.right offset 2600 in r_live
 
     # ---- dining ----
     furniture id=t_dining table at (8000,2300) size 1600x900 in r_live
@@ -133,6 +133,9 @@ plan "City Apartment" {
     furniture outdoor_chair at (7300,7500) size 500x500 facing t_balc
     furniture plant at (10200,7700) size 450x450
     furniture plant at (2000,7700) size 450x450
+
+    # kitchen: the counter between the stove and the oven (the hob's landing), written last so no auto id renumbers
+    furniture counter against r_live.right offset 1550 size 400x600 in r_live
   }
 
   title {
