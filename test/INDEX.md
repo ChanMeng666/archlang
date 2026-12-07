@@ -99,8 +99,8 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/export/dxf-patterns.ts` (2) — `export-dxf-hatch-patterns`, `export-dxf`
 - `src/export/dxf.ts` (12) — `curves`, `export-dxf-hatch-patterns`, `export-dxf`, `furniture-curves-backends`, `furniture-label-fit`, `label-fit`, `label-wrap`, `opening` (+4)
 - `src/export/pdf.ts` (8) — `export-font-cjk`, `export-pdf`, `furniture-curves-backends`, `label-wrap`, `roof`, `scene-path-prim`, `sheet`, `v129-cross`
-- `src/expr-source.ts` (49) — `emit-opening-oracle`, `finish`, `block-stair-frames`, `block-stair-landing`, `block-stair-lint`, `circulation-entrances`, `corner-window`, `describe-centreline-at` (+41)
-- `src/expr.ts` (65) — `block-stair`, `cursor-exhaustive`, `did-you-mean`, `error-value`, `expr`, `furniture-relations`, `import-module-lets`, `keep` (+57)
+- `src/expr-source.ts` (50) — `emit-opening-oracle`, `finish`, `block-stair-frames`, `block-stair-landing`, `block-stair-lint`, `circulation-entrances`, `corner-window`, `describe-centreline-at` (+42)
+- `src/expr.ts` (66) — `block-stair`, `cursor-exhaustive`, `did-you-mean`, `error-value`, `expr`, `furniture-relations`, `import-module-lets`, `keep` (+58)
 - `src/facade.ts` (3) — `dims-auto-walls`, `dims-overall-skew`, `equivariance-corpus`
 - `src/finish.ts` (7) — `finish-landing-wc-zone`, `finish-levels`, `finish-sheet-degrade`, `finish`, `keep`, `lint-dwelling-reading`, `lint-furniture-on-stair`
 - `src/fix-apply.ts` (1) — `fix-apply`
@@ -157,7 +157,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/lint/rules/doors.ts` (2) — `lint-index-superset`, `swing-exact`
 - `src/lint/rules/enclosure.ts` (3) — `lint-exterior-ring`, `lint-index-superset`, `wall-closure-measure`
 - `src/lint/rules/index.ts` (13) — `block-stair-landing`, `block-stair-lint`, `error-catalog-families`, `finish-landing-wc-zone`, `lint-back-to-room-side-on`, `lint-clearances-kitchen-doors`, `lint-clearances-wc-window`, `lint-exterior-ring` (+5)
-- `src/lint/rules/per-room.ts` (2) — `fixture-classifier-drift`, `lint-fix-texts`
+- `src/lint/rules/per-room.ts` (3) — `fixture-classifier-drift`, `lint-fix-texts`, `lint-hob-no-landing`
 - `src/lint/rules/room-contents.ts` (2) — `lint-label-piece-missing`, `lint-table-no-seat`
 - `src/lint/rules/stairs.ts` (8) — `block-stair-landing`, `block-stair-lint`, `block-stair-winders-walking-arc`, `describe-stairs`, `lint-stair-no-void`, `lint-stair-riser-too-high`, `lint-stairs`, `repair-no-worse`
 - `src/lint/ruleset.ts` (21) — `block-stair-landing`, `block-stair-lint`, `block-stair-shaft`, `block-stair`, `circle-enclosure`, `finish-landing-wc-zone`, `lint-clearances-kitchen-doors`, `lint-clearances-wc-window` (+13)
@@ -208,7 +208,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/wall-lowering.ts` (2) — `joinery-split`, `open-crossing`
 - `src/wall-ref.ts` (2) — `rectilinear-rooms`, `walls-from-rooms`
 - `src/while-fix.ts` (2) — `fixable-codes`, `while-fix`
-- `src/world.ts` (144) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `block-stair-byte-identity`, `circulation-unmeasured`, `clause-order-byte-identity`, `corner-window-byte-identity`, `corner-window` (+136)
+- `src/world.ts` (145) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `block-stair-byte-identity`, `circulation-unmeasured`, `clause-order-byte-identity`, `corner-window-byte-identity`, `corner-window` (+137)
 
 ## Test files
 

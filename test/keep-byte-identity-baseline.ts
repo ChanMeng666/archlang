@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.6 CV11 (W_HOB_NO_LANDING registered, PR #1092 round 2) on the merge of origin/main 04846c828: the rule moves the eval goldens, defect-corpus and audit rows that report it; the edited defect-corpus twins and taste-corpus kitchens move their own rows; with the rule unregistered only those edited files differ from main's table
+ * Taken: RM9.6 CV11 (W_HOB_NO_LANDING registered, PR #1092 round 2 fixes) on the merge of origin/main d130a5ee5: the rule moves the eval goldens, defect-corpus and audit rows that report it; the edited defect-corpus twins and taste-corpus kitchens move their own rows; with the rule unregistered only those edited files differ from main's table
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
