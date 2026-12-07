@@ -125,6 +125,8 @@ interface Module {
   comps: CompMap;
   /** The module's own top-level statements — the body of its implicit whole-file component. */
   body: Statement[];
+  /** The module's source holds an imperial literal ({@link PlanNode.imperial}). */
+  imperial?: true;
 }
 
 /**
@@ -251,7 +253,7 @@ function loadModule(
     for (const imp of plan.imports) mergeImport(comps, imp, dirOf(path), world, registry, diagnostics, stack, cache);
   }
   stack.delete(path);
-  const mod: Module = { comps, body: plan ? plan.body : [] };
+  const mod: Module = { comps, body: plan ? plan.body : [], ...(plan?.imperial ? { imperial: true as const } : {}) };
   cache.set(path, mod);
   return mod;
 }
@@ -345,5 +347,7 @@ export function link(plan: PlanNode, world: World, registry: Registry): { plan: 
   const cache = new Map<string, Module | null>();
   for (const imp of plan.imports) mergeImport(merged, imp, "", world, registry, diagnostics, stack, cache);
 
-  return { plan: { ...plan, components: merged }, diagnostics };
+  // A module written in feet makes the linked plan's near misses name the rounding (UF.13).
+  const imperial = plan.imperial ?? [...cache.values()].find((m) => m?.imperial)?.imperial;
+  return { plan: { ...plan, components: merged, ...(imperial ? { imperial } : {}) }, diagnostics };
 }

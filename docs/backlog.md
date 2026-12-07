@@ -562,11 +562,17 @@ sits 1 mm off the wall, and the error does not point at the rounding. Without th
 the gap: strict `validate` gives the same warnings as the exact plan. A literal whose total is a whole
 number of inches divisible by 5 converts exactly and never drifts.
 Minimal repro in [#1273](https://github.com/ChanMeng666/archlang/issues/1273). **Done so far:** the
-trap and the workaround (write a length once, reuse it by `let` or a datum) are in reference §
-Imperial input. **First idea:** when an opening or room edge misses a wall by no more than 1 mm per
-imperial literal involved, say so in the diagnostic's message or hint, naming the two coordinates.
-**Open:** whether to change the semantics instead (keep exact values until resolve, round once),
-which moves every imperial plan's bytes and the documented rule, so it would need an ADR.
+trap and the workaround (write each length once and build on it by `let`, or draw the wall to a
+datum) are in reference § Imperial input and in `docs/common-mistakes.md`. In a plan that writes an
+imperial literal (a lexer flag carried on `PlanNode.imperial`, through `link` from an imported
+module too), `E_OPENING_NO_SHARED_WALL` on a run with no wall, `on <room>.<edge>` or `between`,
+names the nearest parallel wall up to 5 mm off the line in its first hint, with both coordinates and
+the rounding (`nearMiss`, `src/opening-relation.ts`; ruling RM-D149). A metric plan is unchanged,
+down to its steps. **Residue:** a room edge that misses its wall with no opening on it still raises
+nothing (strict `validate` warns as for the exact plan; `W_ROOM_DISCONNECTED` fires only for a room
+with no opening at all, whatever the gap), so naming it would take a new lint rule. **Not done:**
+changing the semantics (keep exact values until resolve, round once) moves every imperial plan's
+bytes and the documented rule, so it needs an owner ADR; it is an open question under RM9.8.
 Sources: https://github.com/ChanMeng666/archlang/issues/1273
 
 ## Found while landing 1.68.0 (arc openings, arc rooms, telemetry; 2026-11-23)

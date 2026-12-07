@@ -195,6 +195,12 @@ export interface ResolveCtx {
    * `W_AREA_AS_LENGTH` (AF10 step 2, first slice). Optional (append-only); absent means never.
    */
   squaredName?(e: Expr): string | undefined;
+  /**
+   * True when the plan's source, or a module it imports, holds an imperial literal (`12ft`, `6in`),
+   * each rounded to a whole millimetre on its own: a near miss between a room edge and a wall is then
+   * named as that rounding (UF.13). Optional (append-only); absent means none.
+   */
+  imperial?: boolean;
 }
 
 /**

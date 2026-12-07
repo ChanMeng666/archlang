@@ -81,6 +81,9 @@ export interface LexResult {
   errors: LexError[];
   /** Line comments, in source order — trivia for the formatter / tooling. */
   comments: Comment[];
+  /** Set when the source holds an accepted imperial literal (`12ft`, `6in`), each rounded to a
+   *  whole millimetre on its own: the resolver then names that rounding in a near miss (UF.13). */
+  imperial?: true;
 }
 
 const isDigit = (c: string) => c >= "0" && c <= "9";
@@ -287,11 +290,13 @@ function lexImpl(src: string): LexResult {
   // starting at the cursor and fold any suffix into a millimetre value.
   // `imperial` is set when the literal carried an imperial suffix or shape.
   let imperial = false;
+  let anyImperial = false;
   const scanNum = (): number => {
     const from = i;
     const raw = scanDigits();
     const imp = scanImperial(raw, from);
     if (imp) imperial = true;
+    if (imp && !imp.refused) anyImperial = true;
     if (imp?.refused) return 0;
     const shift = imp ? null : scanUnitSuffix();
     const value = imp ? imp.value : parseFloat(shift === null ? raw : shiftDecimalLeft(raw, shift));
@@ -609,5 +614,5 @@ function lexImpl(src: string): LexResult {
   }
 
   push("eof", "", line, col, i);
-  return { tokens, errors, comments };
+  return { tokens, errors, comments, ...(anyImperial ? { imperial: true as const } : {}) };
 }
