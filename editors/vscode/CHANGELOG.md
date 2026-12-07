@@ -14,6 +14,19 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-07
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.72.0`** (no new statement, keyword or code): the
+  Markdown preview draws with the core's changes (the sheet fit now reserves what the page layout
+  places around the drawing, so some plans without a `scale` fit at a different scale; a long
+  `island`'s hob leaves a pan landing; an `outdoor` surface's label keeps off the `dims auto` chain
+  lines where it can), and the `W_SCALE_OVERFLOW` and `W_DRAWING_OVERFLOW` warnings the editor lists
+  among a file's diagnostics use the core's new wording and are raised by its new sheet fit. The
+  extension exports no DXF, and the core's lint changes reach it only inside the refactor action's
+  check that a rewrite leaves the lint findings as they were.
+
 ## [0.57.1] - 2026-12-06
 
 ### Changed
