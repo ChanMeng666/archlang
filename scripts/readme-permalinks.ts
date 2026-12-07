@@ -30,9 +30,12 @@
  *
  * The nearest-example reading is a judgement of the lines, not a record: an edit that rewrites more
  * than three quarters of a plan's lines, where another example shares at least half of the old
- * source, would still point its stale text link at that other example. A text link to a plan with a
- * near twin (`kit-of-parts` and `kit-of-parts.inline`, the drafting-sheets variants) is never guessed:
- * once stale it is refused, and is fixed by putting it round its plan's picture.
+ * source, would still point its stale text link at that other example, and so would deleting the
+ * plan (once `kit-of-parts` is gone, a stale text link to it is re-minted as `kit-of-parts.inline`).
+ * A plan another example shares more than a quarter of the lines of is refused whenever its text link
+ * is stale, never guessed: the near twins (`kit-of-parts` and `kit-of-parts.inline`, the nine
+ * drafting-sheets variants) and `examples/one-room` (35.7% of its lines are in
+ * `examples/courtyard-family`). Such a link is fixed by putting it round its plan's picture.
  */
 
 import { readdirSync, readFileSync } from "node:fs";
