@@ -3,9 +3,11 @@
  *
  * `instructions` is SKILL.md's loop condensed for an MCP host, and it is retyped prose, so
  * what is pinned is everything that can go stale: every command it names exists in the CLI
- * manifest and as a tool here, it names them in the order SKILL.md's loop does, and its CLI
- * spelling is the manifest's `invoke` plus the root package's npm name. A renamed command, a
- * reordered loop or a new CLI name turns this red instead of shipping a wrong handshake.
+ * manifest and as a tool here, and it names them in the order SKILL.md's loop does. It describes
+ * only the MCP tools and resources: it never sends the assistant to a shell, the CLI (the
+ * manifest's `invoke`, the root package's npm name) or npx, which the MCP Directory review asked
+ * for. A renamed command, a reordered loop or a shell route turns this red instead of shipping a
+ * wrong handshake.
  *
  * The descriptions are held to behaviour: no ADR numbers, no repo file names, and no bare
  * `arch <cmd>` (coreutils owns `arch` on Linux, macOS and Git Bash).
@@ -78,23 +80,34 @@ describe("server instructions", () => {
     expect(named).toEqual(bySkill);
   });
 
-  it("spell the CLI the way the manifest and the npm package do", () => {
+  it("describe only the MCP tools and resources: no shell, CLI or npx to run (MCP Directory review)", () => {
     // Read through a plain record: this package typechecks against the core's BUILT types, and a
     // stale `dist/` from before `invoke` existed should fail this assertion, not the typecheck.
     const manifest: Record<string, unknown> = { ...buildManifest("0.0.0") };
     const invoke = manifest.invoke;
     expect(typeof invoke).toBe("string");
     expect(Object.keys(rootPkg.bin)).toContain(invoke);
-    expect(INSTRUCTIONS).toContain(`\`${invoke} <cmd>\``);
-    const npx = [...INSTRUCTIONS.matchAll(/npx -y (\S+) ([a-z<>]+)/g)];
-    expect(npx.length).toBeGreaterThan(0);
-    for (const [, pkg, cmd] of npx) {
-      expect(pkg).toBe(rootPkg.name);
-      if (cmd !== "<cmd>") expect(MANIFEST_COMMAND_NAMES).toContain(cmd);
-    }
-    // The spec is where a model starts; both routes to it are named.
+    /** Every way the text could send the assistant to a shell: the CLI's name, its package, npx. */
+    const routes = (text: string): string[] =>
+      [
+        /\bnpx\b/,
+        /\bshell\b/i,
+        /\bCLI\b/,
+        new RegExp(`\`${invoke}[\\s\`]`),
+        new RegExp(rootPkg.name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")),
+      ].flatMap((re) => {
+        const m = re.exec(text);
+        return m ? [m[0]] : [];
+      });
+    // The canaries: the two sentences this replaced.
+    expect(routes("the whole language (from a shell: `npx -y @chanmeng666/archlang spec`).").length).toBeGreaterThan(0);
+    expect(
+      routes("With a shell, the CLI runs the same loop at no context cost: `archlang <cmd>`.").length,
+    ).toBeGreaterThan(0);
+    expect(routes(INSTRUCTIONS)).toEqual([]);
+    // The spec is where a model starts, and the capabilities resource lists the rest.
     expect(INSTRUCTIONS).toContain("archlang://spec");
-    expect(INSTRUCTIONS).toContain(`npx -y ${rootPkg.name} spec`);
+    expect(INSTRUCTIONS).toContain("archlang://capabilities");
   });
 });
 

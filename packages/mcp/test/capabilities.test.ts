@@ -181,6 +181,33 @@ describe("archlang://capabilities", () => {
     expect(text).toContain("https://archlang.uk/edit-one-room");
   });
 
+  it("sends the assistant to no shell or npx, and gives the hosted compile its own formats (MCP Directory review)", async () => {
+    const text = committed();
+    /**
+     * What would send the assistant to a shell: npx, the word "shell", a `node`/`npm` command, or
+     * an invocation template, a backticked `archlang`/`arch` command with a `<…>` slot to fill in
+     * (`archlang explain <code>`, `archlang <cmd>`). The page may still NAME the CLI's commands,
+     * which is description (`archlang batch`, `archlang fix --unsafe` beside `unsafe:true`).
+     */
+    const runs = (t: string): string[] =>
+      [/\bnpx\b/, /\bshell\b/i, /`(?:node|npm)\s[^`]*`/, /`(?:archlang|arch)\s[^`]*<[^`>]*>[^`]*`/].flatMap((re) => {
+        const m = re.exec(t);
+        return m ? [m[0]] : [];
+      });
+    // The canaries: the lines this replaced.
+    expect(runs("any other code is edited by hand (`archlang explain <code>` says how)")).toHaveLength(1);
+    expect(runs("and `archlang explain <code>` gives its numbers:")).toHaveLength(1);
+    expect(
+      runs("With a shell, `archlang <cmd>` (or `npx -y @chanmeng666/archlang <cmd>`) runs these too:"),
+    ).toHaveLength(3);
+    expect(runs(text)).toEqual([]);
+    const compile = (await hostedTools()).find((t) => t.name === "compile");
+    const formats = (compile?.inputSchema.properties as Record<string, { enum?: string[] }> | undefined)?.format?.enum;
+    expect(formats).toBeDefined();
+    expect(formats).not.toContain("png");
+    expect(text).toContain(`and ${formats!.map((f) => `\`${f}\``).join(", ")} on the hosted server.`);
+  });
+
   it("carries INSTRUCTIONS' loop, and INSTRUCTIONS names the resource", () => {
     const text = committed();
     for (const step of INSTRUCTIONS.split("\n").filter((l) => /^\d+\. /.test(l))) expect(text).toContain(step);

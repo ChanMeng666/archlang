@@ -12,6 +12,7 @@ import { RESOURCE_MIME_TYPE, RESOURCE_URI_META_KEY } from "@modelcontextprotocol
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   INSTRUCTIONS,
+  NO_PNG_FORMATS,
   type ResourceName,
   registerResources,
   registerTools,
@@ -38,9 +39,19 @@ export interface HostedAssets {
 /** The MCP App the `compile` tool's results open in (spec: `ui://` scheme, one HTML page). */
 export const VIEWER_URI = "ui://archlang/viewer";
 
-/** What `compile` says about `format:"png"` here: there is no renderer in a Worker. */
+/**
+ * Why this server has no `format:"png"`: there is no renderer in a Worker. `compile`'s schema here
+ * offers no png and no `width` (`registerTools`' `pngUnavailable`), so a host never sees png as an
+ * option and the SDK refuses a png call before the handler runs. This sentence is the line the
+ * capabilities resource gives the hosted server.
+ */
 export const PNG_HOSTED =
   'format "png" is unavailable on the hosted server, which has no image renderer: use format "svg", or GET /svg/<payload> on the hosted server for an image URL.';
+
+/** The hosted `compile`'s formats as `read_me` names them (`"svg", "txt" or "json"`), from the enum it registers. */
+export const HOSTED_FORMATS = `${NO_PNG_FORMATS.slice(0, -1)
+  .map((f) => `"${f}"`)
+  .join(", ")} or "${NO_PNG_FORMATS[NO_PNG_FORMATS.length - 1]}"`;
 
 /** The `read_me` tool's text: what this server is, how to use it, and what it keeps. */
 export function readMe(origin: string): string {
@@ -53,11 +64,11 @@ export function readMe(origin: string): string {
     "",
     "## This server",
     "",
-    `- The same tools as the npm server (\`npx -y @chanmeng666/archlang-mcp\`), over Streamable HTTP at ${origin}/mcp. No sign-in, no sessions: every request stands alone.`,
+    `- The same tools as the npm server (\`@chanmeng666/archlang-mcp\`), over Streamable HTTP at ${origin}/mcp. No sign-in, no sessions: every request stands alone.`,
     `- Any tool argument (a source, \`plan_json\`, an intent) larger than ${SOURCE_CAP_BYTES / 1024} KB is refused with \`E_INPUT_TOO_LARGE\` before anything is compiled, and an address that sends more than ${MCP_PER_PERIOD} requests to /mcp (or ${SVG_PER_PERIOD} new images) in ${RATE_PERIOD_SECONDS} s gets \`E_RATE_LIMITED\`. The CLI and the npm server have neither limit.`,
-    '- `compile` with format "png" is not available here; format "svg" is.',
+    `- \`compile\` draws format ${HOSTED_FORMATS} here; this server has no image renderer, so for an image use the URL below.`,
     `- An image URL for a plan: call \`link\`, take the text after \`#z=\` in its \`embed\` URL, and GET ${origin}/svg/<that text>. It answers \`image/svg+xml\`, the same bytes \`compile\` returns, fresh for five minutes: when the compiler changes, the drawing at that URL follows it. Its \`Content-Location\` names the pinned copy, \`/v/<render version>/svg/<payload>\`, which keeps the same bytes and may be cached until the next release of this server; after that it redirects to the unpinned URL. Unlike a playground link, whose plan stays in the \`#\` fragment and never reaches a server, an /svg/ URL sends the plan to this server in its path.`,
-    `- A plan checked without MCP: POST it to ${origin}/check, as \`{ "source": "...", "profile": "..." }\` with \`content-type: application/json\` or as the plain body (\`?profile=\` and \`?strict=1\` in the query). It answers the JSON \`archlang lint <file> --json\` prints for that plan, with the same caps, and ${CHECK_PER_PERIOD} requests in ${RATE_PERIOD_SECONDS} s per address. Imports are not read (each is \`E_IMPORT_NOT_FOUND\`). The public check set runs against it: \`node test/check-set/run.mjs --url ${origin}/check\` in the repository.`,
+    `- A plan checked without MCP: POST it to ${origin}/check, as \`{ "source": "...", "profile": "..." }\` with \`content-type: application/json\` or as the plain body (\`?profile=\` and \`?strict=1\` in the query). It answers the same JSON as the command-line tool's lint report for that plan, with the same caps, and ${CHECK_PER_PERIOD} requests in ${RATE_PERIOD_SECONDS} s per address. Imports are not read (each is \`E_IMPORT_NOT_FOUND\`).`,
     `- Hosts that support MCP Apps show \`compile\` results in a viewer (pan and zoom, plus the lint findings); every other host gets the same result as text.`,
     "- The server keeps no source and no request body, and logs neither. It stores only the rendered SVG of each /svg/ URL, in Cloudflare's edge cache. Each MCP call is counted by its method and tool name, and each /check by its profile name, from fixed lists; a `compile`, `describe`, `lint` or `validate` call is also counted by its outcome (ok, error or refused) and the catalogued diagnostic codes its result raised (at most 20, such as `E_PARSE`), never a message, position, label or id. Nothing else is recorded.",
   ].join("\n");
@@ -69,7 +80,7 @@ export function createHostedServer(origin: string, assets: HostedAssets): McpSer
 
   registerTools(server, {
     loadLinks: () => import("@chanmeng666/archlang/link"),
-    pngUnavailable: PNG_HOSTED,
+    pngUnavailable: true,
     // As `registerAppTool` (ext-apps) writes it: the current key and the deprecated flat one.
     compileMeta: { ui: { resourceUri: VIEWER_URI }, [RESOURCE_URI_META_KEY]: VIEWER_URI },
   });

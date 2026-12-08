@@ -10,12 +10,18 @@
  * (`packages/mcp-worker/src/server.ts`) adds to them, with their own titles and descriptions; the
  * CLI half is `buildManifest()` (`src/manifest.ts`) and `EXPORT_FORMATS`; the budgets are the
  * error catalogue's `*_LIMIT` codes with their messages, and the hosted caps are the Worker's own
- * constants (`packages/mcp-worker/src/limits.ts`), its png sentence and `server.json`'s remote; the
+ * constants (`packages/mcp-worker/src/limits.ts`), its png sentence, its own `compile` format enum
+ * and `server.json`'s remote; the
  * loop is the numbered lines of `INSTRUCTIONS`; the two guide links are the docs pages' own H1s, at
  * the route `docs-site/sync-docs.mjs`'s `PAGES` table gives them under the root package's
  * `homepage`; the codes `fix` resolves are `fixableCodes()` (`src/fixable-codes.ts`), a table of the
  * fix producers, held to their source by a test (`test/fixable-codes.test.ts`), with each two-tier
  * row's `when`. Only the headings and the sentences that join the lists are written here.
+ *
+ * The page is loaded into an assistant's context, so it describes and never instructs: it names
+ * the command-line tool and its commands, and where its install page is, but never tells the
+ * assistant to run a shell command, the CLI or npx (MCP Directory review); a budget or a code is
+ * pointed to the `explain` tool.
  *
  * The generator runs from source under tsx with `tsconfig.gen.json`, which maps the core's package
  * name (and its `./share` subpath, which the Worker's limits read) to the core's source (as
@@ -145,7 +151,7 @@ function fixLines(fixTool: ListedTool | undefined, invoke: string, fixFlags: rea
     return parts.length > 0 ? ` (${parts.join("; ")})` : "";
   };
   return [
-    `\`fix\` resolves the codes below; any other code is edited by hand (\`${invoke} explain <code>\` says how). The \`fix\` tool reads \`compile\`'s diagnostics; \`${invoke} fix\` also reads \`lint\`'s and proves a \`while\` rewrite, so it alone resolves the codes marked CLI. A code in two groups says when its edit takes each.`,
+    `\`fix\` resolves the codes below; any other code is edited by hand (the \`explain\` tool says how). The \`fix\` tool reads \`compile\`'s diagnostics; \`${invoke} fix\` also reads \`lint\`'s and proves a \`while\` rewrite, so it alone resolves the codes marked CLI. A code in two groups says when its edit takes each.`,
     "",
     ...groups.map(
       (g) =>
@@ -170,6 +176,18 @@ export async function renderCapabilities(): Promise<string> {
   const compile = tools.find((t) => t.name === "compile");
   const viaCompile = (compile?.inputSchema.properties?.format?.enum ?? []).map(String);
   if (viaCompile.length === 0) throw new Error("compile declares no format enum");
+  // The hosted server's `compile` offers only what it can draw: read its own enum, never assume it.
+  const hostedCompile = hosted.find((t) => t.name === "compile");
+  const viaHosted = (hostedCompile?.inputSchema.properties?.format?.enum ?? []).map(String);
+  if (viaHosted.length === 0) throw new Error("the hosted compile declares no format enum");
+  const npmOnly = viaCompile.filter((id) => !viaHosted.includes(id));
+  if (viaHosted.some((id) => !viaCompile.includes(id)))
+    throw new Error("the hosted compile offers a format the npm server lacks: reword the formats line");
+  if (npmOnly.some((id) => id !== "png"))
+    throw new Error(`only png is missing on the hosted server, not ${ids(npmOnly)}: reword the formats line`);
+  if (!tools.some((t) => t.name === "explain")) throw new Error("no `explain` tool: reword the lines that point to it");
+  const cliGuide = guide("docs/cli-reference.md");
+  const corePkg = (JSON.parse(read("package.json")) as { name: string }).name;
   const cliOnly = EXPORT_FORMATS.map((f) => f.id).filter((id) => !viaCompile.includes(id));
   const optional = EXPORT_FORMATS.filter((f) => !f.zeroDep);
 
@@ -234,7 +252,9 @@ export async function renderCapabilities(): Promise<string> {
         `- \`${f.id}\`: ${f.zeroDep ? "no dependency" : `needs the optional \`${"optionalDep" in f ? f.optionalDep : ""}\``}${viaCompile.includes(f.id) ? "" : ", CLI only"}`,
     ),
     "",
-    `\`compile\` returns ${ids(viaCompile)}${viaCompile.includes("png") ? " (`png` only where its optional renderer is installed)" : ""}.`,
+    npmOnly.length === 0
+      ? `\`compile\` returns ${ids(viaCompile)}${viaCompile.includes("png") ? " (`png` only where its optional renderer is installed)" : ""}.`
+      : `\`compile\` returns ${ids(viaCompile)} on the npm server (\`png\` only where its optional renderer is installed), and ${ids(viaHosted)} on the hosted server.`,
     "",
     "## What it does not do",
     "",
@@ -248,13 +268,13 @@ export async function renderCapabilities(): Promise<string> {
     "",
     "## Limits",
     "",
-    `- The compiler's work is counted, never timed: past a budget it stops with a catalogued code, and \`${invoke} explain <code>\` gives its numbers:`,
+    "- The compiler's work is counted, never timed: past a budget it stops with a catalogued code, and the `explain` tool gives its numbers:",
     ...budgets.map((c) => `  - \`${c}\`: ${ERROR_CATALOG[c]!.message}`),
     `- The hosted server refuses any one tool argument over ${SOURCE_CAP_BYTES / 1024} KB with \`${catalogued("E_INPUT_TOO_LARGE")}\` before compiling anything, and an address that sends more than ${MCP_PER_PERIOD} requests in ${RATE_PERIOD_SECONDS} s gets \`${catalogued("E_RATE_LIMITED")}\`. The npm server and the CLI have neither cap.`,
     "",
     "## CLI commands no tool serves",
     "",
-    `With a shell, \`${invoke} <cmd>\` (or \`npx -y @chanmeng666/archlang <cmd>\`) runs these too:`,
+    `The command-line tool \`${invoke}\` (the npm package \`${corePkg}\`, installed separately; ${cliGuide.title}: ${cliGuide.url}) also has these commands, which no MCP tool serves:`,
     "",
     ...manifest.commands.filter((c) => !toolNames.has(c.name)).map((c) => `- \`${invoke} ${c.name}\`: ${c.summary}`),
     "",

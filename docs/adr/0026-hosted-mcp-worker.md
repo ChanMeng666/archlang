@@ -99,6 +99,12 @@ path whose output is not proven against the first, plus fonts to bundle, at rast
 past anything in the measurement below. `compile` with `format: "png"` answers `ok:false` with
 `E_PNG_DEPENDENCY` and a sentence naming `svg` and `/svg/` instead; it never throws.
 
+*Amended 2026-12-08 (Anthropic's MCP Directory review of the hosted server):* the hosted `compile`
+no longer offers png at all. Its schema's `format` lists `svg`, `txt` and `json`, it has no `width`
+argument, and its description names no image, so a host never sees an option the server always
+refuses. A png call is now refused by the schema check, as a tool error, before the handler runs;
+a `width` is dropped by the same check. The npm server is unchanged.
+
 ### Image URLs: the plan is in the URL, the compiler is not
 
 A `#z=` payload fixes the plan, not the drawing: a core release can move every example's SVG (the
@@ -288,7 +294,8 @@ version-keyed cache with an in-memory stand-in.
 - The stdio server is unchanged in behaviour: `server.ts` reads the resources from disk and passes
   them, with the lazy link loader, to the shared registry. The tool set has one definition.
 - `compile` on the hosted server says png is unavailable in its own description; on npm it says
-  what it always said.
+  what it always said. (Amended 2026-12-08: the hosted description and schema no longer name png
+  at all; see "No `/png/`".)
 - The Worker bundles **this checkout's** core (`../../dist`, aliased by name in the build), never
   whatever `node_modules` resolves, so the hosted server and the deployed resources are one
   version.

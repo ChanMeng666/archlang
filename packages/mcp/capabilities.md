@@ -34,7 +34,7 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 
 ## What `fix` resolves
 
-`fix` resolves the codes below; any other code is edited by hand (`archlang explain <code>` says how). The `fix` tool reads `compile`'s diagnostics; `archlang fix` also reads `lint`'s and proves a `while` rewrite, so it alone resolves the codes marked CLI. A code in two groups says when its edit takes each.
+`fix` resolves the codes below; any other code is edited by hand (the `explain` tool says how). The `fix` tool reads `compile`'s diagnostics; `archlang fix` also reads `lint`'s and proves a `while` rewrite, so it alone resolves the codes marked CLI. A code in two groups says when its edit takes each.
 
 - `machine-applicable`, applied by default: `E_ARC_RADIUS`, `E_ATTACH_POS_RANGE`, `E_DOOR_KIND_CLAUSE`, `E_DOOR_OPEN_RANGE`, `E_HEIGHT_RANGE`, `E_OPENING_ABOVE_WALL`, `E_PARSE` (the word is none the language or the plan knows and one word of a closed list alone is within the distance limit), `E_ROOM_ALIGN`, `E_ROOM_ALIGN_AXIS`, `E_ROOM_ARC_RADIUS`, `E_SILL_ABOVE_HEAD`, `E_WINDOW_KIND_CLAUSE`, `W_ALIAS_MATCH` (CLI), `W_DIM_INSIDE` (CLI), `W_DIM_OVERLAP` (CLI), `W_DOOR_OFF_WALL` (one wall is nearest), `W_FIXTURE_BACK_TO_ROOM` (CLI), `W_OPENING_OFF_WALL` (one wall is nearest), `W_POCKET_RUN` (CLI), `W_SWING_OBSTRUCTED` (CLI), `W_WHILE_DEPRECATED` (CLI; outside any component), `W_WINDOW_OFF_WALL` (one wall is nearest)
 - `maybe-incorrect`, applied only with `unsafe:true` (`archlang fix --unsafe`): `E_LAYOUT_REF`, `E_OPENING_DATUM` (a parallel datum edge is swapped for an edge that meets the run at an end), `E_OPENING_HOST_AMBIGUOUS`, `E_OPENING_NIB`, `E_OPENING_NO_SHARED_WALL` (a door moves between the two rooms or a window to the room's one exterior edge), `E_PARSE` (the position expected one word or the word is one the language or the plan knows or another candidate is within the limit or the word is a closed-list word glued to the number after it), `W_DIM_TEXT_MISMATCH` (CLI), `W_DOORWAY_BLOCKED` (CLI), `W_DOOR_OFF_WALL` (two or more walls tie for nearest), `W_FOOTPRINT_TRANSPOSED` (CLI), `W_OPENING_OFF_WALL` (two or more walls tie for nearest), `W_SEAT_DRAWN_TWICE` (CLI), `W_UNKNOWN_FURNITURE`, `W_WHILE_DEPRECATED` (CLI; inside a component), `W_WINDOW_OFF_WALL` (two or more walls tie for nearest)
@@ -49,7 +49,7 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 - `pdf`: needs the optional `pdfkit`, CLI only
 - `png`: needs the optional `@resvg/resvg-js`
 
-`compile` returns `svg`, `txt`, `json`, `png` (`png` only where its optional renderer is installed).
+`compile` returns `svg`, `txt`, `json`, `png` on the npm server (`png` only where its optional renderer is installed), and `svg`, `txt`, `json` on the hosted server.
 
 ## What it does not do
 
@@ -61,7 +61,7 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 
 ## Limits
 
-- The compiler's work is counted, never timed: past a budget it stops with a catalogued code, and `archlang explain <code>` gives its numbers:
+- The compiler's work is counted, never timed: past a budget it stops with a catalogued code, and the `explain` tool gives its numbers:
   - `E_DIAGNOSTIC_LIMIT`: More than 500 diagnostics; further diagnostics were not collected.
   - `E_DRAWING_LIMIT`: The drawing is larger than any plan may draw.
   - `E_ELEMENT_LIMIT`: The plan expands to too many elements.
@@ -75,7 +75,7 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 
 ## CLI commands no tool serves
 
-With a shell, `archlang <cmd>` (or `npx -y @chanmeng666/archlang <cmd>`) runs these too:
+The command-line tool `archlang` (the npm package `@chanmeng666/archlang`, installed separately; CLI reference: https://archlang.uk/cli) also has these commands, which no MCP tool serves:
 
 - `archlang batch`: render many .arch files in one call, concurrently
 - `archlang md`: render every ```arch block in a Markdown file and rewrite to image links
