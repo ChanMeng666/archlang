@@ -1,36 +1,41 @@
-# Publish the VS Code extension to Open VSX via trusted publishing (OIDC)
+# Publish the VS Code extension to the VS Code Marketplace and Open VSX via trusted publishing (OIDC)
 #
 # WHAT THIS DOES
-#   On a manual dispatch, packages editors/vscode into a .vsix and publishes it to Open VSX as
-#   ChanMeng.archlang. It is idempotent: it reads the version from editors/vscode/package.json
-#   and skips the publish when Open VSX already has that exact version, so a re-run is safe.
-#   The VS Code Marketplace upload stays the owner's manual web upload (/release-check); run
-#   this after it, for the same version.
+#   On a manual dispatch on a release tag, packages editors/vscode into one .vsix and publishes
+#   it as ChanMeng.archlang to the Visual Studio Marketplace, then to Open VSX. Each store is
+#   idempotent on its own: the version comes from editors/vscode/package.json and a store that
+#   already has that exact version is skipped, so a re-run after a partial failure is safe.
 #
-# TRUSTED PUBLISHING — NO OPEN VSX TOKEN EXISTS ANYWHERE
-#   ovsx exchanges the workflow's GitHub OIDC ID token (`permissions: id-token: write`) for a
-#   short-lived Open VSX token. Open VSX issues it only because a namespace owner registered
-#   this workflow ONCE, by hand, as a trusted publisher of the verified namespace `ChanMeng`:
-#     open-vsx.org → Settings → Trusted publishers → GitHub Actions, with
+# TRUSTED PUBLISHING — NO MARKETPLACE OR OPEN VSX TOKEN EXISTS ANYWHERE
+#   Both stores exchange the workflow's GitHub OIDC ID token (`permissions: id-token: write`) for a
+#   short-lived publish token. Each issues it only because a publisher owner registered THIS
+#   workflow file ONCE, by hand (the file name is part of both registrations: renaming it breaks both):
+#     Marketplace: marketplace.visualstudio.com/manage/publishers/ChanMeng → Trusted Publishing,
+#       GitHub Actions, Repository owner = ChanMeng666, Repository = archlang,
+#       Workflow = publish-openvsx.yml, Environment empty (policy created 2026-12-08)
+#     Open VSX: open-vsx.org → Settings → Trusted publishers → GitHub Actions, with
 #       Repository = ChanMeng666/archlang  and  Workflow = publish-openvsx.yml
-#   Without it, `ovsx publish --trusted-publishing` fails with an auth error — that is the
-#   signal to (re)do the registration, not to add an OVSX_PAT secret.
+#   An auth failure from either is the signal to (re)do that registration, not to add a
+#   VSCE_PAT or OVSX_PAT secret. `vsce publish --oidc` needs @vscode/vsce >= 4.1.0 (4.0.0 fails the
+#   token exchange) and Node 22; it never falls back to a PAT.
 #
 # House style mirrors release.yml (pinned action SHAs, Node 22, npm ci).
 
-name: Publish VS Code extension (Open VSX via OIDC)
+name: Publish VS Code extension (Marketplace + Open VSX via OIDC)
 
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
-  id-token: write # OIDC token exchange for Open VSX trusted publishing
+  id-token: write # OIDC token exchange for Marketplace and Open VSX trusted publishing
 
 jobs:
   publish:
-    name: Publish to Open VSX
+    name: Publish to the Marketplace and Open VSX
     runs-on: ubuntu-latest
+    env:
+      VSCE: "@vscode/vsce@4.1.1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -53,28 +58,47 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts && npm rebuild esbuild
 
-      # The public API answers 404 for a version it does not have.
-      - name: Decide whether this version is already on Open VSX
+      # The Marketplace's public gallery answers 200 for a version it has and 404 otherwise
+      # (the same vspackage URL release-check reads after an upload). Open VSX's API likewise.
+      - name: Decide which stores still need this version
         id: check
         run: |
           version=$(node -p "require('./editors/vscode/package.json').version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          status=$(curl -s -o /dev/null -w '%{http_code}' "https://open-vsx.org/api/ChanMeng/archlang/$version")
-          if [ "$status" = "200" ]; then
-            echo "ChanMeng.archlang $version is already on Open VSX; skipping."
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          fi
+          ms=$(curl -s -o /dev/null -w '%{http_code}' "https://marketplace.visualstudio.com/_apis/public/gallery/publishers/ChanMeng/vsextensions/archlang/$version/vspackage")
+          ovsx=$(curl -s -o /dev/null -w '%{http_code}' "https://open-vsx.org/api/ChanMeng/archlang/$version")
+          echo "Marketplace answered $ms, Open VSX answered $ovsx for $version."
+          [ "$ms" = "200" ] && marketplace=false || marketplace=true
+          [ "$ovsx" = "200" ] && openvsx=false || openvsx=true
+          echo "marketplace=$marketplace" >> "$GITHUB_OUTPUT"
+          echo "openvsx=$openvsx" >> "$GITHUB_OUTPUT"
+          if [ "$marketplace" = "true" ] || [ "$openvsx" = "true" ]; then echo "any=true" >> "$GITHUB_OUTPUT"; else echo "any=false" >> "$GITHUB_OUTPUT"; fi
 
       - name: Build the core
-        if: steps.check.outputs.publish == 'true'
+        if: steps.check.outputs.any == 'true'
         run: npm run build
 
       - name: Package the extension
-        if: steps.check.outputs.publish == 'true'
+        if: steps.check.outputs.any == 'true'
         run: npm -w editors/vscode run package
 
+      - name: Publish to the VS Code Marketplace
+        if: steps.check.outputs.marketplace == 'true'
+        run: npx -y "$VSCE" publish --oidc --packagePath "editors/vscode/archlang-${{ steps.check.outputs.version }}.vsix"
+
+      # `vsce publish` can report success on a gallery 404 (microsoft/vscode-vsce#1354), so read the
+      # version back. A new version can take a few minutes to show; poll for up to ten.
+      - name: Confirm the Marketplace serves the version
+        if: steps.check.outputs.marketplace == 'true'
+        run: |
+          url="https://marketplace.visualstudio.com/_apis/public/gallery/publishers/ChanMeng/vsextensions/archlang/${{ steps.check.outputs.version }}/vspackage"
+          for i in $(seq 1 20); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' "$url")" = "200" ] && { echo "Marketplace serves ${{ steps.check.outputs.version }}."; exit 0; }
+            sleep 30
+          done
+          echo "::error::the Marketplace does not serve ${{ steps.check.outputs.version }} ten minutes after vsce reported a publish."
+          exit 1
+
       - name: Publish to Open VSX
-        if: steps.check.outputs.publish == 'true'
+        if: steps.check.outputs.openvsx == 'true'
         run: npx -y ovsx@1.3.0 publish "editors/vscode/archlang-${{ steps.check.outputs.version }}.vsix" --trusted-publishing
