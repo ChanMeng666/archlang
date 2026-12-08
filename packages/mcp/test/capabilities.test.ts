@@ -197,9 +197,9 @@ describe("archlang://capabilities", () => {
     // The canaries: the lines this replaced.
     expect(runs("any other code is edited by hand (`archlang explain <code>` says how)")).toHaveLength(1);
     expect(runs("and `archlang explain <code>` gives its numbers:")).toHaveLength(1);
-    expect(runs("With a shell, `archlang <cmd>` (or `npx -y @chanmeng666/archlang <cmd>`) runs these too:")).toHaveLength(
-      3,
-    );
+    expect(
+      runs("With a shell, `archlang <cmd>` (or `npx -y @chanmeng666/archlang <cmd>`) runs these too:"),
+    ).toHaveLength(3);
     expect(runs(text)).toEqual([]);
     const compile = (await hostedTools()).find((t) => t.name === "compile");
     const formats = (compile?.inputSchema.properties as Record<string, { enum?: string[] }> | undefined)?.format?.enum;
