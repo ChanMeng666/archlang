@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 /** Each rule: [tier, pattern, why]. The first match decides a path's tier, so high rules come first. */
 export const RULES = [
   // The rules that decide review depth, and everything that decides what CI checks.
-  ["high", /^(scripts\/risk-tier\.mjs|REVIEW\.md|docs\/agents\/commands\.md)$/, "the review policy itself"],
+  ["high", /^(scripts\/risk-tier\.mjs|REVIEW\.md|docs\/agents\/(commands|cloud)\.md)$/, "the review policy itself"],
   ["high", /^\.github\/(workflows|actions)\/|^\.github\/(CODEOWNERS|dependabot\.yml)$/, "CI, release or ownership"],
   ["high", /^(package\.json|vitest\.config\.ts|scripts\/check-[^/]+)$/, "what CI runs and checks"],
   [
