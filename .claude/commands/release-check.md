@@ -292,7 +292,7 @@ you observed. Do NOT push anything — this command only verifies.
   the Claude Desktop extension. The manifest is generated, never committed. Smithery is no longer a
   step: it was acquired by Arcade and closed publishing on 2026-10-31 (its CLI login returns 404 and
   the `chanmeng-dev/archlang` listing is gone), so the `.smithery.mcpb` variant was retired.
-- **OpenAI plugin directory (submit and publish are human steps).** The hosted tools follow `main`,
+- **OpenAI plugin directory (submit and publish are human steps).** Hosted tool calls follow `main`; ChatGPT's tool definitions follow only after a scan, so after a deploy that changes the hosted tools or instructions press Rescan on the portal's MCPs tab (`docs/integrations.md`, OpenAI step 6). The hosted tools follow `main`,
   but the listing's skills pin the CLI to the version in their ZIP, so they stay on it until a new
   ZIP is published. After a release that changes the skills or the language: in the primary
   checkout, `npm run build:openai-plugin`, then "Create draft from ZIP" in the portal; an agent may

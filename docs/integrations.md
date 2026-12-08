@@ -166,18 +166,27 @@ opens the written ZIP again and checks the entry list and both rewritten files;
    higher version than any plugin version already used.
 6. After approval the owner chooses when to publish. The portal does not accept `.app.json` references
    or lifecycle hooks; the ZIP has neither. A later change to the listing or the skills needs a new ZIP
-   with a new `version`, uploaded as a new version. Before the plugin is published, the portal keeps the hosted
-   server's tool definitions cached at review (on 2026-11-01 they were 18 days old, Rescan and
-   Reconnect were disabled, and a new draft did not refresh them), its tools show "Not live", and its
-   MCP card reads "Endpoint unavailable", which clears on publish. After publication, OpenAI's
-   documented rule is that it scans the hosted server daily, makes new and changed tools available
-   once they pass automated checks (a changed tool keeps its old definition live until the new one
-   passes; each tool passes on its own; a deleted tool goes at once) and needs no new ZIP for that
-   (developers.openai.com/plugins/deploy/submission and /app-review, read 2026-12-08). A new ZIP is
-   still needed for the listing or the skills. Observed on 2026-12-08 with 1.72.1 published: the MCPs
-   tab lists the server instructions and all 13 tools as "Published", last checked 5 days before,
-   no findings, and Rescan and Reconnect are offered. After a deploy that changes the hosted tools
-   or their instructions, press Rescan (it asks the scan at once) and check the tab. Non-blocking findings (a skill "could create a security risk")
+   with a new `version`, uploaded as a new version. A change to the hosted server's tools takes
+   effect when ChatGPT calls them: calls always reach the live server. What ChatGPT and the portal
+   show (tool definitions, server instructions) follows only after a scan. On 2026-11-01, before
+   publication, those definitions were 18 days old, Rescan and Reconnect were disabled, and a new
+   draft did not refresh them; OpenAI's reason for that is "Rescan may be unavailable during another
+   scan, an active appeal, or when the plugin is not eligible for scanning". Until publication the
+   tools also showed "Not live" and the MCP card "Endpoint unavailable", which clears on publish.
+   After publication, OpenAI's documented rule
+   (<https://developers.openai.com/plugins/deploy/submission>,
+   <https://developers.openai.com/plugins/deploy/app-review>, read 2026-12-08) is a daily scan; a
+   new or changed tool becomes available once it passes automated checks, each tool on its own, and
+   a changed tool keeps its old definition live until the new one passes; a deleted tool leaves the
+   list at the next scan, without checks; changed server instructions are reviewed with the tools
+   they affect and can hold their updates. None of this needs a new ZIP; the listing and the skills
+   still do. Because calls reach the new server before any scan, a deploy must keep the approved
+   input schemas working until the new definitions are live, and a deploy that breaks them is rolled
+   back, not left for review. Observed on 2026-12-08 with 1.72.1 published: the MCPs tab lists the
+   server instructions and all 13 tools as "Published", last checked 5 days before, no findings,
+   and Rescan and Reconnect are offered. Five days is not daily, so do not wait for the scan: after
+   a deploy that changes the hosted tools or their instructions, press Rescan (it requests a scan
+   at once) and check the tab. Non-blocking findings (a skill "could create a security risk")
    do not block submission but may be raised in review.
 
 The hosted tools are all ChatGPT can count on. Its sandbox has Node and npm but no route to the
