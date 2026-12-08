@@ -362,8 +362,8 @@ package.json's core version; `release.yml`'s `redeploy` deploys it after the pub
 `playground/wrangler.jsonc`; the CI token `CLOUDFLARE_API_TOKEN` needs Workers KV Storage: Edit; a Workers
 usage alert is an owner step in the Cloudflare dashboard, outside the repo); the hosted-MCP deploy
 diffs against the head of the previous green push run. `main-red.yml` turns a red CI run on `main` into one pinned issue and closes it on the next green run (a break on a main-only leg, Node 18, Node 20 or Windows, or a flake
-shows first in the push run; a train PR shows it before the merge); `release.yml` publishes on a `v*` tag; `publish-openvsx.yml` (manual, dispatched by the agent after each Marketplace upload) publishes the VS Code
-extension to Open VSX. The `eval-*.yml`
+shows first in the push run; a train PR shows it before the merge); `release.yml` publishes on a `v*` tag; `publish-openvsx.yml` (manual, dispatched by the agent on the release tag) publishes the VS Code
+extension to the Marketplace and Open VSX through trusted publishing. The `eval-*.yml`
 workflows are manual and owner-only — never dispatch `eval-l2.yml` (the one owner-ratified T3 run is
 local, on the Anthropic provider; `docs/agents/iron-laws.md`).
 
@@ -386,9 +386,8 @@ Two things it pins:
 `@chanmeng666/arch-plan` is published by `release.yml` in its own job, `publish-arch-plan`, after the
 core, so a failure there never blocks the core, the shim or the registry. `publish-archlang-3d`
 likewise runs after `publish`, so a release can raise archlang-3d's core peer floor to the core it
-publishes. The VS Code `.vsix` is uploaded by the agent through Claude in Chrome when the owner's
-browser is signed in (release-check, "VS Code Marketplace upload"); then `publish-openvsx.yml` runs
-on the tag. A step that fails after npm has published (a GitHub 500, the registry) is finished by
+publishes. The VS Code extension is published by dispatching `publish-openvsx.yml` on the tag: one `.vsix`
+to the Marketplace and Open VSX, tokenless (release-check, "VS Code Marketplace and Open VSX"). A step that fails after npm has published (a GitHub 500, the registry) is finished by
 re-running the run; the registry probe asks for `version=latest`, so a re-run skips a
 version already published.
 

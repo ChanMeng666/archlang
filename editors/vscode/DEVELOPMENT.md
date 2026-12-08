@@ -46,12 +46,14 @@ errors/warnings appear inline (squiggles + Problems panel).
 > language-configuration in `../`. For `vsce package`, copy those two files into
 > this folder (or adjust the paths) so they're included in the `.vsix`.
 
-## Open VSX
+## Publishing (Marketplace and Open VSX)
 
 The namespace `ChanMeng` is verified (EclipseFdn/open-vsx.org#14189) and `archlang` is live there.
-Publishing is the `publish-openvsx.yml` workflow: dispatch it after the Marketplace upload of the
-same version. It packages this folder and runs `ovsx publish --trusted-publishing`, so no token
-exists anywhere, and it skips a version Open VSX already has. It works only once the owner has
-registered it as a trusted publisher (open-vsx.org → Settings → Trusted publishers: repository
-`ChanMeng666/archlang`, workflow `publish-openvsx.yml`); an auth failure means redo that
-registration, never add an `OVSX_PAT` secret.
+Publishing is the `publish-openvsx.yml` workflow, dispatched on the release tag. It packages this
+folder once and publishes the `.vsix` to the VS Code Marketplace (`vsce publish --oidc`) and to Open
+VSX (`ovsx publish --trusted-publishing`), so no token exists anywhere; each store skips a version it
+already has. Both stores trust that workflow file by name: the Marketplace publisher `ChanMeng`
+(Trusted Publishing: owner `ChanMeng666`, repository `archlang`, workflow `publish-openvsx.yml`) and
+Open VSX (Settings → Trusted publishers: repository `ChanMeng666/archlang`, workflow
+`publish-openvsx.yml`). An auth failure means redo that registration, never add a `VSCE_PAT` or
+`OVSX_PAT` secret.
