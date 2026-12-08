@@ -77,9 +77,8 @@ describe("core dep range ↔ the core's version", () => {
     //   1. The shim's equivalent does not either, and this file exists to mirror it.
     //      A second, stricter law in the mirror would be a silent divergence.
     //   2. The extension is versioned independently ON PURPOSE. Its cadence is
-    //      Marketplace uploads (a human web step at
-    //      marketplace.visualstudio.com/manage/publishers/ChanMeng — there is no CI
-    //      publish), not npm releases. A core release that changes nothing the
+    //      its own Marketplace publishes (`publish-openvsx.yml`, dispatched on a release
+    //      tag, publishes only a version the stores lack), not npm releases. A core release that changes nothing the
     //      extension surfaces warrants no new extension version.
     //   3. Coupling them would redden the suite for every core release regardless,
     //      which is the failure mode that trains people to bump a number to get

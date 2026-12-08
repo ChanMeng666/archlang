@@ -65,8 +65,8 @@ jobs:
         run: |
           version=$(node -p "require('./editors/vscode/package.json').version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          ms=$(curl -s -o /dev/null -w '%{http_code}' "https://marketplace.visualstudio.com/_apis/public/gallery/publishers/ChanMeng/vsextensions/archlang/$version/vspackage")
-          ovsx=$(curl -s -o /dev/null -w '%{http_code}' "https://open-vsx.org/api/ChanMeng/archlang/$version")
+          ms=$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' "https://marketplace.visualstudio.com/_apis/public/gallery/publishers/ChanMeng/vsextensions/archlang/$version/vspackage")
+          ovsx=$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' "https://open-vsx.org/api/ChanMeng/archlang/$version")
           echo "Marketplace answered $ms, Open VSX answered $ovsx for $version."
           [ "$ms" = "200" ] && marketplace=false || marketplace=true
           [ "$ovsx" = "200" ] && openvsx=false || openvsx=true
@@ -84,21 +84,23 @@ jobs:
 
       - name: Publish to the VS Code Marketplace
         if: steps.check.outputs.marketplace == 'true'
-        run: npx -y "$VSCE" publish --oidc --packagePath "editors/vscode/archlang-${{ steps.check.outputs.version }}.vsix"
+        run: npx -y "$VSCE" publish --oidc --skip-duplicate --packagePath "editors/vscode/archlang-${{ steps.check.outputs.version }}.vsix"
 
-      # `vsce publish` can report success on a gallery 404 (microsoft/vscode-vsce#1354), so read the
+      # `--skip-duplicate`: a re-run while the gallery still verifies a version it already holds must not
+      # fail. `vsce publish` can also report success on a gallery 404 (microsoft/vscode-vsce#1354), so read the
       # version back. A new version can take a few minutes to show; poll for up to ten.
       - name: Confirm the Marketplace serves the version
         if: steps.check.outputs.marketplace == 'true'
         run: |
           url="https://marketplace.visualstudio.com/_apis/public/gallery/publishers/ChanMeng/vsextensions/archlang/${{ steps.check.outputs.version }}/vspackage"
           for i in $(seq 1 20); do
-            [ "$(curl -s -o /dev/null -w '%{http_code}' "$url")" = "200" ] && { echo "Marketplace serves ${{ steps.check.outputs.version }}."; exit 0; }
+            [ "$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' "$url")" = "200" ] && { echo "Marketplace serves ${{ steps.check.outputs.version }}."; exit 0; }
             sleep 30
           done
           echo "::error::the Marketplace does not serve ${{ steps.check.outputs.version }} ten minutes after vsce reported a publish."
           exit 1
 
+      # Open VSX does not depend on the Marketplace: it still runs when a Marketplace step failed.
       - name: Publish to Open VSX
-        if: steps.check.outputs.openvsx == 'true'
+        if: ${{ !cancelled() && steps.check.outputs.openvsx == 'true' }}
         run: npx -y ovsx@1.3.0 publish "editors/vscode/archlang-${{ steps.check.outputs.version }}.vsix" --trusted-publishing

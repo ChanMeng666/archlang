@@ -46,7 +46,7 @@ errors/warnings appear inline (squiggles + Problems panel).
 > language-configuration in `../`. For `vsce package`, copy those two files into
 > this folder (or adjust the paths) so they're included in the `.vsix`.
 
-## Open VSX
+## Publishing (Marketplace and Open VSX)
 
 The namespace `ChanMeng` is verified (EclipseFdn/open-vsx.org#14189) and `archlang` is live there.
 Publishing is the `publish-openvsx.yml` workflow, dispatched on the release tag. It packages this

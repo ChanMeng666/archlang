@@ -270,12 +270,23 @@ you observed. Do NOT push anything — this command only verifies.
      the release's new keywords/error codes in `dist/core.mjs` (the core is bundled there once).
      Search with a literal matcher, never a regex. Check `https://open-vsx.org/api/ChanMeng/archlang`.
   3. An auth failure means redo that store's trusted-publisher registration (the workflow header
-     names both), never add a PAT. If the Marketplace step cannot publish, the fallback is the old
-     web upload in the owner's signed-in Chrome: build in the primary checkout (root
-     `npm run build`, then `npm run package` in `editors/vscode`), then
-     `https://marketplace.visualstudio.com/manage/publishers/ChanMeng` → the ArchLang row's
-     "More Actions..." → Update → `file_upload` the ABSOLUTE `.vsix` path → Upload (needs the
-     owner's go-ahead for this release); the 200 from the `vspackage` URL above says it is live.
+     names both), never add a PAT. A failed Marketplace step does not stop the Open VSX step, and a
+     re-run skips what each store already holds (`--skip-duplicate` covers a version the gallery
+     is still verifying).
+  4. Fallback when the Marketplace step cannot publish: the web upload in the owner's signed-in
+     Chrome (needs the owner's go-ahead for this release; a published version cannot be withdrawn).
+     1. Build FROM THE TAG, not `main`: a worktree at `v<core version>`, root `npm run build`, then
+        `npm run package` in `editors/vscode`. Upload the highest un-uploaded `.vsix` only.
+     2. Verify INSIDE that `.vsix` before uploading, as in step 2 (`extension.vsixmanifest`
+        Identity, `extension/package.json`, `ARCHLANG_CORE_VERSION` in `dist/server.js`, new codes
+        in `dist/core.mjs`).
+     3. `https://marketplace.visualstudio.com/manage/publishers/ChanMeng` (wait ~6 s; signed in
+        means it names `ChanMeng666@outlook.com`; if it asks for a sign-in, stop and ask the owner,
+        never type a password) → the ArchLang row's "More Actions..." (locate it with
+        `javascript_tool`; `find` misses it) → Update → `file_upload` the ABSOLUTE `.vsix` path →
+        Upload. Live when the `vspackage` URL above answers 200 (minutes).
+     4. Then make sure Open VSX has the version: if the run skipped or failed its Open VSX step,
+        dispatch `publish-openvsx.yml --ref v<core version>` again (it now skips the Marketplace).
 - **MCPB bundle (automatic).** `release.yml` builds `archlang-mcp-<mcp version>.mcpb` (`npm run
   build:mcpb`, proven with `npm run prove:mcpb`) and attaches it to the GitHub Release, best-effort:
   the Claude Desktop extension. The manifest is generated, never committed. Smithery is no longer a
