@@ -628,3 +628,17 @@ RM-D150 是所有者在对话里对协调者所列选项的选择（"Approve the
 | RM-D150 | #1092 第 2 轮红队：极窄的厨房里没有一种布局能让灶台两侧都有台面，`finish` 放下灶台后成品多出 `W_HOB_NO_LANDING`，违反"`finish` 从不添加平面原本没有的诊断"（ADR 0024、0025 §7、`iron-laws.md`） | **批准一个点名例外。** `finish` 只有在 `unresolved` 里为那个房间点名这个码时，才可以留下它；仍放灶台，告诉作者哪间房要补台面。与已有的 `W_ROOM_MISSING_DEFINING` 豁免同理。另两项（坚持绝对、不放灶台；搁置 #1092）落选：前者让厨房缺灶台，后者放弃一条真实缺陷的检查。ADR 0024/0025、`iron-laws.md`、参考手册与 `docs/furniture.md` 已随 #1092 修订；测试的豁免只认被点名的房间 |
 | RM-D151 | CV11 的余项：(a) 第 1 轮之后 main 新加的 13 个 showcase 示例会报这条规则；(b) 岛台上画出的灶面判不判；(c) 只为让灶台落台而放的第 9 件 | (a) **照 RM-D73 先改示例、后合规则**：#1279 给 13 个示例补台面（renovation 冰箱与水槽 700→600，garden-cottage 水槽 800，cafe-bakery 的灶台移到烤箱组西端以免挡送货门），规则 PR 的示例检查回到"一条不报"，不留报警名单。(b) **不判**：岛台本身是它的落台面；窄缺口（岛长约 0.92–1.04 m 时远侧 305–381 mm，短于约 0.92 m 时两侧都不足 305 mm）记在 backlog SR.37。(c) **接受**：有界，测试钉住"只在能落台时才放第 9 件" |
 | RM-D152 | 1.72.1 的版本提交在 11:40Z 到达 `main` 并部署了站点，npm 到 12:54Z 才有这个版本；其间 archlang.uk 上的嵌入加载不到编译器，nightly 的 e2e-prod 也因此变红（#1282） | **站点等 npm，而不是靠人及时打 tag。** `deploy.yml` 的 docs 一行先问 npm 注册表这个核心版本在不在：只有 404 才挂起（线上保留上一版），其他回答照常部署；挂起是警告，版本提交超过 6 小时仍挂起则变红。`release.yml` 新增 `redeploy`：核心上了 npm、且 `main` 顶端的 push CI 为绿时，按那个 SHA 派发 `deploy.yml`。另一个做法（只在 release-check 里要求更快打 tag）落选：人或代理仍会迟到。#1284 |
+
+### 6.61 所有者裁定与受托裁定：开发搬到云端；连接器发布、插件申诉、Marketplace 无 token 发布、不加 tag 规则集（RM-D153…RM-D159，2026-12-08）
+
+RM-D153…RM-D155 与 RM-D158 是所有者在对话里的话（原话照录在“依据”一列）；RM-D156、RM-D157、RM-D159 是所有者“请你帮我做出最佳决策”“帮我妥善处理”的委托，只对这几件，所有者一句话可推翻。
+
+| 编号 | 依据 | 决定 |
+|---|---|---|
+| RM-D153 | “发布连接器。” | Claude 连接器目录里已批准的 ArchLang 条目由协调者经 Claude in Chrome 点 Publish，原样发布（发布前改条目会退回草稿重审）。已上线：https://claude.ai/directory/archlang |
+| RM-D154 | “帮我自动实施。”（插件两步走） | Claude 插件目录从 v1.68.2 起每个版本都被 `Runs an npx or uvx package` 自动拒绝，而 #1124 早已去掉 npx；结论随最初的提交沿用。先就 v1.72.1 申诉（CASE-E4AEBBE0，已发）；约 2026-12-22 仍无回复，就撤回提交（会关闭申诉）并重交同一仓库、路径 `plugins/archlang`。“收集或传输用户数据”开关不动，等申诉结果由所有者定 |
+| RM-D155 | “帮我自动实施。”（Marketplace） | VS Code Marketplace 改用 Trusted Publishing：协调者在发布者 `ChanMeng` 下建策略（仓库 `ChanMeng666/archlang`、工作流 `publish-openvsx.yml`、不设环境；状态 Active）；#1289 让同一工作流用 `vsce publish --oidc` 先发 Marketplace 再发 Open VSX，已在商店的版本跳过，发布后读回商店核对（vsce 可能误报成功）。Chrome 上传只作后备 |
+| RM-D156 | “请你帮我做出最佳决策”（`v*` tag 规则集） | **不加。** `scripts/release-guard.sh` 只接受与 `package.json` 一致、且所有必需检查为绿的提交上的 tag，误打的 tag 发不出新东西；云端 thread 用所有者的 GitHub 身份，规则集分不出两者，不留豁免就得每次发版手动开关；剩下的窗口（发版 PR 已合并、tag 未打）由“云端不合并发版 PR”堵上（`docs/agents/cloud.md` § Releases） |
+| RM-D157 | “帮我妥善处理。”（4 个旧定时任务） | 删除 archcanvas 的 4 个云端定时任务（7 月建、一直停用、从未运行，指令会直接推 archcanvas-growth 的 `main`）。删除前备份了提示词与配置，现存 archcanvas-growth `ops/email-newsletter-stack.md` |
+| RM-D158 | 所有者转来 Anthropic MCP 目录的两封邮件（“社区连接器”，附两条建议） | 两条都照做（#1291）：服务器说明只讲 MCP 工具与创作循环，不叫助手跑 `npx` 或 CLI；托管版 `compile` 不再提供 `png` 与 `width`，npm 版保留。线上读回核对过；OpenAI 门户 Rescan 后缓存的定义也已更新（O.11 关闭）。`spec.llm.md` 里的 shell 指引另立 HX.5。不回邮件 |
+| RM-D159 | 所有者要把开发放到云端、本地尽量不开（并已自己开了桌面 App 的 Remote Control） | 云端为主、本地为辅：日常卡在云端 thread 做；发版、合并列车、要登录或 2FA 的门户、Claude in Chrome 的事在所有者机器上的 thread 做。云端缺的护栏写成规则，见 `docs/agents/cloud.md`；项目只挂本仓库，私有仓库按需加到单个 thread。用量约束（所有者要求防止隐性消耗时定下）：同时最多 3 个 thread；一张卡一个 thread，PR 合并或关闭后不再盯；闲置超过一小时的新任务开新 thread；审查子代理用 Opus（所有者 2026-12-05 的裁定） |

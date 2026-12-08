@@ -6,7 +6,8 @@ disable-model-invocation: true
 # Release check
 
 Walk this checklist before pushing a `v*` tag. Report each item as pass/fail with the evidence
-you observed. Do NOT push anything — this command only verifies.
+you observed. Do NOT push anything — this command only verifies. It runs on the owner's machine,
+never in a cloud thread (`docs/agents/cloud.md` § Releases).
 
 ## Checklist
 

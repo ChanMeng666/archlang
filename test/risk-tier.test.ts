@@ -27,6 +27,7 @@ describe("scripts/risk-tier.mjs", () => {
 
   it("rates the review policy itself high", () => {
     expect(tier("docs/agents/commands.md")).toBe("high");
+    expect(tier("docs/agents/cloud.md")).toBe("high");
     expect(tier("scripts/risk-tier.mjs")).toBe("high");
     expect(tier("REVIEW.md")).toBe("high");
   });

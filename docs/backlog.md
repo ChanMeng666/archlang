@@ -1955,14 +1955,7 @@ row of https://developers.openai.com/plugins/deploy/submission-errors as read on
 `test/agent-manifests.test.ts` or the portal disagrees with it, re-check it against that page.
 
 - O.10 · Two Dependabot major bumps wait for a decision — closed by RM0.1, 2026-11-11: #119, #121, #206-#208 are closed, vitest majors are ignored in the Dependabot config (EH0.10), and the one open major bump, #603, is ruled by RM-D19 → archived (lab)
-
-### O.11 · The OpenAI listing shows the `compile` tool's old title (BLOCKED on a third party) — `todo`
-
-`tools/list` on the hosted server returns the new title, but the portal and ChatGPT's tool card show
-the definition cached at review ("Compile ArchLang → SVG, ASCII, Plan JSON or PNG"). On 2026-11-01,
-after 1.50.1 was published, Rescan and Reconnect were disabled, and a new draft had not refreshed
-it. Calls are unaffected. **Gate:** ChatGPT's card reads the new title; if it never does, ask OpenAI
-how a published plugin refreshes its tool definitions.
+- O.11 · The OpenAI listing shows the `compile` tool's old title (BLOCKED on a third party) — closed by the post-publication Rescan, 2026-12-08 → archived (lab)
 
 ### O.12 · Two OpenAI starter prompts name a `plan.arch` a new user does not have — `todo`
 
@@ -2002,6 +1995,23 @@ or no (with the reason); a submission itself is the owner's.
 Dockerfile installs the `@chanmeng666/archlang-mcp` version in `packages/mcp/package.json` at that
 commit. **Gate:** after a release that moves the MCP package, a follow-up PR there moves the commit
 (`.claude/commands/release-check.md`).
+
+### O.20 · `publish-openvsx.yml` fetches its publish tools with install scripts on, in a job that can mint an OIDC token — `todo`
+
+**Observed (2026-12-08, red-team of PR #1289).** The workflow grants `permissions: id-token: write` to its one job
+(`.github/workflows/publish-openvsx.yml:29-31`). Its own dependencies install with `npm ci --ignore-scripts`
+(line 59), but the two publishers are fetched at publish time with `npx -y "$VSCE"` (`@vscode/vsce@4.1.1`,
+line 87) and `npx -y ovsx@1.3.0` (line 106), and `npx` runs the install scripts of those packages and of
+their dependency trees. A compromised transitive dependency could ask the runner for an ID token and
+publish to either store. Pinned versions narrow it; a pinned version still resolves unpinned transitive
+ranges.
+
+**Proposed.** Install both publishers from a lockfile (a small `package.json` + lock under
+`.github/publish-tools/`, `npm ci --ignore-scripts`) and call their binaries; or keep `npx` with
+`--ignore-scripts`. A dispatch on a version both stores already hold skips both publish steps
+(`steps.check.outputs.marketplace` / `openvsx`), so only the next release's dispatch proves the change;
+land it well before a release so the web-upload fallback is not needed. **Tier: high** (a workflow
+edit), so it needs the fresh-context review that tier asks for. **Size:** S.
 
 ## Hosted export and agent access (opened 2026-11-30, ADR 0036)
 
