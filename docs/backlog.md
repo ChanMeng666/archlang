@@ -449,6 +449,7 @@ maps a caret to the drawing in the playground or the VS Code extension. **First 
 change, find the `[data-span]` nodes whose span holds the caret and outline them; walls carry no
 anchors (reference § Source anchors), so a wall statement needs its own answer. **Open:** the VS Code
 preview too, or the playground first.
+**Scheduled:** card RM9.64 in `docs/plans/product-roadmap/v3.md` §3 (playground first).
 Sources: https://news.ycombinator.com/item?id=50746829, https://news.ycombinator.com/item?id=50751634,
 https://news.ycombinator.com/item?id=50747091
 
@@ -481,6 +482,7 @@ inner face, but no room form takes a clear size. Related: U.9 (draw the clear si
 as-built reading of the rules). **First idea:** an input form that states a room's clear width and depth
 and derives the centreline box from the wall thicknesses. **Open:** how it composes with `walls from
 rooms` and with walls of two thicknesses; reconciling inconsistent measurements is out of scope.
+**Scheduled:** card RM9.65 in `docs/plans/product-roadmap/v3.md` §3 (a design draft first).
 Sources: https://news.ycombinator.com/item?id=50747519, https://news.ycombinator.com/item?id=50747352
 
 ### UF.6 · A layout solver from a room programme — `decision`
@@ -498,6 +500,7 @@ stay out of the core, drawn by packages outside it through the public extension 
 package may be linked from the docs once it is on npm, marked as not part of ArchLang, not reviewed and
 not a compliance check. The CLI gains no `--plugin` loader for now (RM-D148). Issue #1263 proposes such a
 package: when it is published, add the link. Structural framing is still the owner's call.
+**Load-bearing walls:** the owner approved, in person, an annotation-only `load_bearing` marker on walls, iron law D25's one exception (rendering, the legend and optionally a DXF layer; no structural inference or claim). Card RM9.63 in `docs/plans/product-roadmap/v3.md` §3 is the schedulable card. Structural checks, `shear` and `fire-rated` stay out.
 Sources: https://news.ycombinator.com/item?id=50747091, https://news.ycombinator.com/item?id=50754154
 
 ### UF.8 · Region- or parcel-specific rule checking — `decision`
