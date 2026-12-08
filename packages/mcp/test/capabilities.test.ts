@@ -181,6 +181,17 @@ describe("archlang://capabilities", () => {
     expect(text).toContain("https://archlang.uk/edit-one-room");
   });
 
+  it("sends the assistant to no shell or npx, and gives the hosted compile its own formats (MCP Directory review)", async () => {
+    const text = committed();
+    expect(text).not.toMatch(/\bnpx\b/);
+    expect(text).not.toMatch(/\bshell\b/i);
+    const compile = (await hostedTools()).find((t) => t.name === "compile");
+    const formats = (compile?.inputSchema.properties as Record<string, { enum?: string[] }> | undefined)?.format?.enum;
+    expect(formats).toBeDefined();
+    expect(formats).not.toContain("png");
+    expect(text).toContain(`and ${formats!.map((f) => `\`${f}\``).join(", ")} on the hosted server.`);
+  });
+
   it("carries INSTRUCTIONS' loop, and INSTRUCTIONS names the resource", () => {
     const text = committed();
     for (const step of INSTRUCTIONS.split("\n").filter((l) => /^\d+\. /.test(l))) expect(text).toContain(step);

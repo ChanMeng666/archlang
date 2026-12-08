@@ -166,24 +166,33 @@ describe("hosted MCP over Streamable HTTP", () => {
     expect(Object.keys(paths).sort()).toEqual(RESOURCE_DEFS.map(([n]) => n).sort());
   });
 
-  it('format "png" is refused with E_PNG_DEPENDENCY and a Worker-specific fix, never an exception', async () => {
-    const out = toolText(await rpc("tools/call", { name: "compile", arguments: { source: TINY, format: "png" } }));
-    expect(out).toMatchObject({ ok: false, format: "png", code: "E_PNG_DEPENDENCY", error: PNG_HOSTED });
-    // The catalogued code rides inside `diagnostics`, as on npm, but its `fix` is this host's own
-    // sentence: the catalogue's says to install a renderer, which nothing can do in a Worker.
-    const dep = out.diagnostics.find((d: { code: string }) => d.code === "E_PNG_DEPENDENCY");
-    expect(dep).toEqual({ code: "E_PNG_DEPENDENCY", severity: "error", message: PNG_HOSTED, fix: PNG_HOSTED });
-    expect(dep.fix).not.toBe(ERROR_CATALOG.E_PNG_DEPENDENCY!.fix);
-    // One storey of a multi-storey plan is refused the same way, and the description says so up front.
-    const two = toolText(
-      await rpc("tools/call", {
-        name: "compile",
-        arguments: { source: read("examples/two-storey.arch"), format: "png", level: 1 },
-      }),
-    );
-    expect(two).toMatchObject({ ok: false, code: "E_PNG_DEPENDENCY", error: PNG_HOSTED, level: 1 });
+  it('compile offers no "png" and no `width` here, and names no png; the stdio schema keeps both', async () => {
+    // MCP Directory review: a schema option the server always refuses is not offered at all.
     const def = (await rpc("tools/list")).tools.find((t: { name: string }) => t.name === "compile");
-    expect(def.description).toContain(PNG_HOSTED);
+    const stdio = (await (await connect()).listTools()).tools.find((t) => t.name === "compile")!;
+    const stdioProps = stdio.inputSchema.properties as Record<string, { enum?: string[] }>;
+    expect(stdioProps.format?.enum).toEqual(["svg", "txt", "json", "png"]);
+    expect(Object.keys(stdioProps)).toContain("width");
+    expect(def.inputSchema.properties.format.enum).toEqual(["svg", "txt", "json"]);
+    // Every other argument is the stdio one, in the same order, with the same schema.
+    expect(Object.keys(def.inputSchema.properties)).toEqual(Object.keys(stdioProps).filter((k) => k !== "width"));
+    for (const k of Object.keys(def.inputSchema.properties))
+      if (k !== "format") expect(def.inputSchema.properties[k], k).toEqual(stdioProps[k]);
+    expect(def.description).not.toMatch(/png|image/i);
+    expect(JSON.stringify(def.inputSchema)).not.toMatch(/png|width|image/i);
+    expect(def.description).not.toContain(PNG_HOSTED);
+    // A host that sends png anyway is refused by the schema as a tool error result, never a 5xx.
+    for (const args of [
+      { source: TINY, format: "png" },
+      { source: read("examples/two-storey.arch"), format: "png", level: 1 },
+    ]) {
+      const res = await rpc("tools/call", { name: "compile", arguments: args });
+      expect(res.isError).toBe(true);
+      expect(res.content[0].text).toMatch(/expected one of "svg"\|"txt"\|"json"/);
+    }
+    // The refusal sentence the handler keeps (unreachable through the schema) is still this host's
+    // own, not the catalogue's install advice, which nothing can follow in a Worker.
+    expect(PNG_HOSTED).not.toBe(ERROR_CATALOG.E_PNG_DEPENDENCY!.fix);
   });
 
   it("link mints the same URLs the CLI does (one encoder)", async () => {
@@ -210,6 +219,21 @@ describe("hosted MCP over Streamable HTTP", () => {
     expect(text).toContain("E_RATE_LIMITED");
     expect(text).toContain("stores only the rendered SVG");
     expect(text).not.toMatch(/stores nothing|never changes \(the URL is the plan/);
+  });
+
+  it("read_me tells the assistant to run no shell command, CLI or npx, and offers no png (MCP Directory review)", async () => {
+    const text = (await rpc("tools/call", { name: "read_me", arguments: {} })).content[0].text as string;
+    const runs = (t: string): string[] =>
+      [/\bnpx\b/, /\bshell\b/i, /`(?:archlang|arch|node|npm)\s[^`]*`/, /format "png"/].flatMap((re) => {
+        const m = re.exec(t);
+        return m ? [m[0]] : [];
+      });
+    // The canaries: the lines this replaced.
+    expect(runs("The same tools as the npm server (`npx -y @chanmeng666/archlang-mcp`)")).toHaveLength(1);
+    expect(runs("It answers the JSON `archlang lint <file> --json` prints")).toHaveLength(1);
+    expect(runs("runs against it: `node test/check-set/run.mjs --url x` in the repository")).toHaveLength(1);
+    expect(runs('`compile` with format "png" is not available here')).toHaveLength(1);
+    expect(runs(text)).toEqual([]);
   });
 
   it("is stateless: GET and DELETE are 405, and no session id is issued", async () => {

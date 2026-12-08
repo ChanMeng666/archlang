@@ -97,9 +97,11 @@ export interface ToolOptions {
   /** Load the link minter on first use (never at startup), or say why it cannot load. */
   loadLinks: () => Promise<PlanLinksModule | LinkUnavailable>;
   /**
-   * Set when `png` can never render on this host: `compile`'s description states this sentence,
-   * and a png call returns it as the error and as the `fix` of its `E_PNG_DEPENDENCY` diagnostic.
-   * Unset, png behaves as the npm package / bundle do.
+   * Set when `png` can never render on this host (the hosted Worker). `compile` then offers no png
+   * at all: its `format` enum lacks "png", it has no `width` argument, and its description names
+   * only the formats it draws, so a host never sees an option the server always refuses. A png
+   * call that reaches the handler anyway returns this sentence as the error and as the `fix` of
+   * its `E_PNG_DEPENDENCY` diagnostic. Unset, png behaves as the npm package / bundle do.
    */
   pngUnavailable?: string;
   /** `_meta` merged into `compile`'s tool definition and every `compile` result (a UI link). */
@@ -308,11 +310,13 @@ async function pngResult(
  * The `instructions` every host reads at `initialize`, on every session — so it stays short
  * (a test caps it at 900 characters). It is SKILL.md's loop, condensed: a test holds the
  * commands it names to the CLI manifest and to the order SKILL.md's loop names them in, so the
- * two cannot drift apart silently.
+ * two cannot drift apart silently. It describes only this server's tools and resources: it never
+ * tells the assistant to run a shell command, the CLI or npx (MCP Directory review); how to
+ * install and run the CLI is the public docs' business.
  */
 export const INSTRUCTIONS = [
   "ArchLang compiles `.arch` text to SVG floor plans. Before writing any `.arch`, read the " +
-    "`archlang://spec` resource: the whole language (from a shell: `npx -y @chanmeng666/archlang spec`).",
+    "`archlang://spec` resource: the whole language.",
   "The loop:",
   "1. Write the plan as `.arch` source.",
   "2. `compile` it. Errors are diagnostics, usually with a byte span, often a fix; `fix` applies the " +
@@ -320,9 +324,7 @@ export const INSTRUCTIONS = [
   "3. `describe` it; check rooms, areas and doors against the brief.",
   "4. `validate` with strict:true (parse, resolve, `lint`); fix its next item first, then every warning, then back to 2.",
   "5. `finish` once lint is clean, before export: it adds what the plan lacks and deletes nothing.",
-  "With a shell, the CLI runs the same loop at no context cost: `archlang <cmd>`, " +
-    "or `npx -y @chanmeng666/archlang <cmd>` without a global install.",
-  "Every tool, command, limit and export format: the `archlang://capabilities` resource.",
+  "Every tool, limit and export format: the `archlang://capabilities` resource.",
 ].join("\n");
 
 /** The six `archlang://` context resources: [name, uri, title, description, mimeType]. */
@@ -410,41 +412,60 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       return opts.compileMeta ? { ...result, _meta: opts.compileMeta } : result;
     };
 
+  const compileInput = {
+    source: z.string().optional().describe('ArchLang source (a `plan "…" { … }`). Provide this OR plan_json.'),
+    plan_json: z
+      .record(z.string(), z.any())
+      .optional()
+      .describe("Plan JSON (RPLAN shape) as an alternative to `source`; converted to .arch then compiled."),
+    format: z
+      .enum(["svg", "txt", "json", "png"])
+      .optional()
+      .describe(
+        "svg (default), txt (zero-dependency ASCII), json (Plan JSON, the shape `plan_json` takes) or png (an image; needs the optional renderer).",
+      ),
+    accessible: z.boolean().optional().describe("Emit <title>/<desc>/role/aria accessibility metadata (SVG only)."),
+    overlay: z.enum(["circulation"]).optional().describe("Draw an opt-in circulation overlay (SVG only)."),
+    level: z
+      .number()
+      .int()
+      .optional()
+      .describe("Render only this storey of a multi-storey plan. An undeclared level is an error, not a guess."),
+    width: z
+      .number()
+      .int()
+      .optional()
+      .describe(
+        `png only (any other format refuses it): the image width in pixels, clamped to ${PNG_MIN_WIDTH}-${PNG_MAX_WIDTH}, and narrower for a tall plan so neither side exceeds ${PNG_MAX_WIDTH}; default ${newerCore.PNG_PREVIEW_WIDTH ?? "the core's preview width"}.`,
+      ),
+  };
+  // A host that can never render png offers none: no "png" in `format`, no `width`, and the same
+  // key order otherwise (assigning an existing key keeps its place). Every argument it accepts is
+  // one the full shape accepts, so the handler, typed by the full shape, reads `width` and a png
+  // `format` as absent there.
+  const { width: _pngWidth, ...withoutWidth } = compileInput;
+  const noPngInput = {
+    ...withoutWidth,
+    format: z
+      .enum(["svg", "txt", "json"])
+      .optional()
+      .describe("svg (default), txt (zero-dependency ASCII) or json (Plan JSON, the shape `plan_json` takes)."),
+  };
+  const compileFormats =
+    opts.pngUnavailable === undefined
+      ? 'a plain-text ASCII plan ("txt"), Plan JSON ("json") or an image ("png")'
+      : 'a plain-text ASCII plan ("txt") or Plan JSON ("json")';
+
   server.registerTool(
     "compile",
     {
       title: "Compile a floor plan to a drawing",
       annotations: { ...TOOL_ANNOTATIONS, title: "Compile a floor plan to a drawing" },
       description:
-        'Compile ArchLang `.arch` source (or a Plan-JSON object) to an SVG floor plan, or with `format` to a plain-text ASCII plan ("txt"), Plan JSON ("json") or an image ("png"). Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, unless the plan uses a part of the language Plan JSON does not carry (sheet tables, styles, circular rooms, roofs, storeys, `place`, accessibility metadata). Returns the output plus diagnostics; a diagnostic usually carries a byte span with line/col and an E_/W_ code, and often a fix, sometimes one the `fix` tool can apply. Errors come back as data, never as exceptions: read `diagnostics` and correct the source. A multi-storey plan (`level <n> { … }`) returns the lowest storey in `output` and every storey in `pages[]` ({ level, name, output }); pass `level` to render just one. ' +
-        (opts.pngUnavailable ?? compilePngSentence()),
-      inputSchema: {
-        source: z.string().optional().describe('ArchLang source (a `plan "…" { … }`). Provide this OR plan_json.'),
-        plan_json: z
-          .record(z.string(), z.any())
-          .optional()
-          .describe("Plan JSON (RPLAN shape) as an alternative to `source`; converted to .arch then compiled."),
-        format: z
-          .enum(["svg", "txt", "json", "png"])
-          .optional()
-          .describe(
-            "svg (default), txt (zero-dependency ASCII), json (Plan JSON, the shape `plan_json` takes) or png (an image; needs the optional renderer).",
-          ),
-        accessible: z.boolean().optional().describe("Emit <title>/<desc>/role/aria accessibility metadata (SVG only)."),
-        overlay: z.enum(["circulation"]).optional().describe("Draw an opt-in circulation overlay (SVG only)."),
-        level: z
-          .number()
-          .int()
-          .optional()
-          .describe("Render only this storey of a multi-storey plan. An undeclared level is an error, not a guess."),
-        width: z
-          .number()
-          .int()
-          .optional()
-          .describe(
-            `png only (any other format refuses it): the image width in pixels, clamped to ${PNG_MIN_WIDTH}-${PNG_MAX_WIDTH}, and narrower for a tall plan so neither side exceeds ${PNG_MAX_WIDTH}; default ${newerCore.PNG_PREVIEW_WIDTH ?? "the core's preview width"}.`,
-          ),
-      },
+        `Compile ArchLang \`.arch\` source (or a Plan-JSON object) to an SVG floor plan, or with \`format\` to ${compileFormats}. ` +
+        'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, unless the plan uses a part of the language Plan JSON does not carry (sheet tables, styles, circular rooms, roofs, storeys, `place`, accessibility metadata). Returns the output plus diagnostics; a diagnostic usually carries a byte span with line/col and an E_/W_ code, and often a fix, sometimes one the `fix` tool can apply. Errors come back as data, never as exceptions: read `diagnostics` and correct the source. A multi-storey plan (`level <n> { … }`) returns the lowest storey in `output` and every storey in `pages[]` ({ level, name, output }); pass `level` to render just one.' +
+        (opts.pngUnavailable === undefined ? ` ${compilePngSentence()}` : ""),
+      inputSchema: (opts.pngUnavailable === undefined ? compileInput : noPngInput) as typeof compileInput,
       ...(opts.compileMeta ? { _meta: opts.compileMeta } : {}),
     },
     withCompileMeta(async (a) => {
