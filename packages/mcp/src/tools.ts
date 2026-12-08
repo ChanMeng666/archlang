@@ -97,13 +97,14 @@ export interface ToolOptions {
   /** Load the link minter on first use (never at startup), or say why it cannot load. */
   loadLinks: () => Promise<PlanLinksModule | LinkUnavailable>;
   /**
-   * Set when `png` can never render on this host (the hosted Worker). `compile` then offers no png
-   * at all: its `format` enum lacks "png", it has no `width` argument, and its description names
-   * only the formats it draws, so a host never sees an option the server always refuses. A png
-   * call that reaches the handler anyway returns this sentence as the error and as the `fix` of
-   * its `E_PNG_DEPENDENCY` diagnostic. Unset, png behaves as the npm package / bundle do.
+   * True when `png` can never render on this host (the hosted Worker). `compile` then offers no
+   * png at all: its `format` enum is {@link NO_PNG_FORMATS}, it has no `width` argument, and its
+   * description names only the formats it draws, so a host never sees an option the server always
+   * refuses. The SDK checks every call against that schema before the handler runs: a png call is
+   * refused there as a tool error, and a `width` (not in the schema) is stripped and ignored.
+   * Unset, png behaves as the npm package / bundle do.
    */
-  pngUnavailable?: string;
+  pngUnavailable?: boolean;
   /** `_meta` merged into `compile`'s tool definition and every `compile` result (a UI link). */
   compileMeta?: Record<string, unknown>;
 }
@@ -233,11 +234,7 @@ function resolveSource(input: {
  * response's `error` gives.
  */
 export function pngDependencyDiagnostic(source: string, inBundle: boolean = IN_MCPB_BUNDLE) {
-  return pngRefusalDiagnostic(source, pngUnavailable(inBundle));
-}
-
-/** {@link pngDependencyDiagnostic} for any sentence: a host that cannot render png names its own fix. */
-export function pngRefusalDiagnostic(source: string, sentence: string) {
+  const sentence = pngUnavailable(inBundle);
   const dep: Diagnostic = { severity: "error", code: "E_PNG_DEPENDENCY", message: sentence };
   return { ...diagnosticToJson(source, dep), fix: sentence };
 }
@@ -249,7 +246,6 @@ async function pngResult(
   meta: Record<string, unknown>,
   diagnostics: ReturnType<typeof diagnosticToJson>[],
   requestedWidth: number | undefined,
-  hostSaysNoPng?: string,
 ) {
   // The catalogued code rides INSIDE `diagnostics`, as the CLI reports it; `code` repeats it at
   // the top level for a caller that reads only that.
@@ -257,15 +253,12 @@ async function pngResult(
     json({
       ok: false,
       format: "png",
-      error: hostSaysNoPng ?? pngUnavailable(),
+      error: pngUnavailable(),
       code: "E_PNG_DEPENDENCY",
       ...meta,
-      diagnostics: [
-        ...diagnostics,
-        hostSaysNoPng === undefined ? pngDependencyDiagnostic(source) : pngRefusalDiagnostic(source, hostSaysNoPng),
-      ],
+      diagnostics: [...diagnostics, pngDependencyDiagnostic(source)],
     });
-  if (IN_MCPB_BUNDLE || hostSaysNoPng !== undefined) return unavailable();
+  if (IN_MCPB_BUNDLE) return unavailable();
   const { PNG_PREVIEW_WIDTH, isOptionalDepError } = newerCore;
   if (PNG_PREVIEW_WIDTH === undefined || isOptionalDepError === undefined)
     return json({ ok: false, format: "png", error: PNG_NEEDS_NEWER_CORE, ...meta, diagnostics });
@@ -305,6 +298,11 @@ async function pngResult(
     ],
   };
 }
+
+/** The formats `compile` draws on a host with no png ({@link ToolOptions.pngUnavailable}): its `format` enum there. */
+export const NO_PNG_FORMATS = ["svg", "txt", "json"] as const;
+/** The formats `compile` offers where png can render (the npm server): its `format` enum there. */
+export const COMPILE_FORMATS = [...NO_PNG_FORMATS, "png"] as const;
 
 /**
  * The `instructions` every host reads at `initialize`, on every session — so it stays short
@@ -419,7 +417,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       .optional()
       .describe("Plan JSON (RPLAN shape) as an alternative to `source`; converted to .arch then compiled."),
     format: z
-      .enum(["svg", "txt", "json", "png"])
+      .enum(COMPILE_FORMATS)
       .optional()
       .describe(
         "svg (default), txt (zero-dependency ASCII), json (Plan JSON, the shape `plan_json` takes) or png (an image; needs the optional renderer).",
@@ -442,19 +440,20 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
   // A host that can never render png offers none: no "png" in `format`, no `width`, and the same
   // key order otherwise (assigning an existing key keeps its place). Every argument it accepts is
   // one the full shape accepts, so the handler, typed by the full shape, reads `width` and a png
-  // `format` as absent there.
+  // `format` as absent there: the SDK refuses a png `format` against this schema before the
+  // handler runs, and strips a `width` (an unknown key) so the handler never sees one.
   const { width: _pngWidth, ...withoutWidth } = compileInput;
   const noPngInput = {
     ...withoutWidth,
     format: z
-      .enum(["svg", "txt", "json"])
+      .enum(NO_PNG_FORMATS)
       .optional()
       .describe("svg (default), txt (zero-dependency ASCII) or json (Plan JSON, the shape `plan_json` takes)."),
   };
-  const compileFormats =
-    opts.pngUnavailable === undefined
-      ? 'a plain-text ASCII plan ("txt"), Plan JSON ("json") or an image ("png")'
-      : 'a plain-text ASCII plan ("txt") or Plan JSON ("json")';
+  const noPng = opts.pngUnavailable === true;
+  const compileFormats = noPng
+    ? 'a plain-text ASCII plan ("txt") or Plan JSON ("json")'
+    : 'a plain-text ASCII plan ("txt"), Plan JSON ("json") or an image ("png")';
 
   server.registerTool(
     "compile",
@@ -464,8 +463,8 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       description:
         `Compile ArchLang \`.arch\` source (or a Plan-JSON object) to an SVG floor plan, or with \`format\` to ${compileFormats}. ` +
         'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, unless the plan uses a part of the language Plan JSON does not carry (sheet tables, styles, circular rooms, roofs, storeys, `place`, accessibility metadata). Returns the output plus diagnostics; a diagnostic usually carries a byte span with line/col and an E_/W_ code, and often a fix, sometimes one the `fix` tool can apply. Errors come back as data, never as exceptions: read `diagnostics` and correct the source. A multi-storey plan (`level <n> { … }`) returns the lowest storey in `output` and every storey in `pages[]` ({ level, name, output }); pass `level` to render just one.' +
-        (opts.pngUnavailable === undefined ? ` ${compilePngSentence()}` : ""),
-      inputSchema: (opts.pngUnavailable === undefined ? compileInput : noPngInput) as typeof compileInput,
+        (noPng ? "" : ` ${compilePngSentence()}`),
+      inputSchema: (noPng ? noPngInput : compileInput) as typeof compileInput,
       ...(opts.compileMeta ? { _meta: opts.compileMeta } : {}),
     },
     withCompileMeta(async (a) => {
@@ -473,6 +472,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       if ("diagnostics" in r) return json({ ok: false, diagnostics: r.diagnostics });
       const format = a.format ?? "svg";
       // `width` sizes an image; on any other format it would do nothing, so it is refused, not ignored.
+      // (On a host with no png the schema has no `width`, so the SDK strips one before this runs.)
       if (a.width !== undefined && format !== "png")
         return json({
           ok: false,
@@ -526,15 +526,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         if (!want)
           return json({ ok: false, format, error: `no level ${a.level} in this plan`, levels, diagnostics: diags });
         if (format === "png")
-          return pngResult(
-            r.source,
-            want.scene,
-            want.svg,
-            { level: want.level, levels },
-            diags,
-            a.width,
-            opts.pngUnavailable,
-          );
+          return pngResult(r.source, want.scene, want.svg, { level: want.level, levels }, diags, a.width);
         return json({
           ok: true,
           format,
@@ -548,15 +540,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       }
       // One image per call: a multi-storey plan draws its lowest storey and names the rest.
       if (format === "png")
-        return pngResult(
-          r.source,
-          scene,
-          svg,
-          pages ? { levels: pages.map((p) => p.level) } : {},
-          diags,
-          a.width,
-          opts.pngUnavailable,
-        );
+        return pngResult(r.source, scene, svg, pages ? { levels: pages.map((p) => p.level) } : {}, diags, a.width);
       return json({
         ok: true,
         format,

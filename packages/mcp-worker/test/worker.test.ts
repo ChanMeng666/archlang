@@ -190,9 +190,26 @@ describe("hosted MCP over Streamable HTTP", () => {
       expect(res.isError).toBe(true);
       expect(res.content[0].text).toMatch(/expected one of "svg"\|"txt"\|"json"/);
     }
-    // The refusal sentence the handler keeps (unreachable through the schema) is still this host's
-    // own, not the catalogue's install advice, which nothing can follow in a Worker.
-    expect(PNG_HOSTED).not.toBe(ERROR_CATALOG.E_PNG_DEPENDENCY!.fix);
+  });
+
+  it("a `width` sent to the hosted compile is stripped by the schema and ignored, where stdio refuses it", async () => {
+    // The hosted schema has no `width`; the SDK's object schema strips an unknown key, so the
+    // handler never sees it and the call answers as if it were absent. The stdio server, whose
+    // schema has `width`, refuses it on any format but png.
+    const hosted = toolText(
+      await rpc("tools/call", { name: "compile", arguments: { source: TINY, format: "txt", width: 800 } }),
+    );
+    const plain = toolText(await rpc("tools/call", { name: "compile", arguments: { source: TINY, format: "txt" } }));
+    expect(hosted).toEqual(plain);
+    expect(hosted.ok).toBe(true);
+    const stdio = await (await connect()).callTool({
+      name: "compile",
+      arguments: { source: TINY, format: "txt", width: 800 },
+    });
+    expect(JSON.parse((stdio.content as Array<{ text: string }>)[0]!.text)).toMatchObject({
+      ok: false,
+      error: 'width applies only to format "png"; drop it for format "txt"',
+    });
   });
 
   it("link mints the same URLs the CLI does (one encoder)", async () => {
@@ -234,6 +251,13 @@ describe("hosted MCP over Streamable HTTP", () => {
     expect(runs("runs against it: `node test/check-set/run.mjs --url x` in the repository")).toHaveLength(1);
     expect(runs('`compile` with format "png" is not available here')).toHaveLength(1);
     expect(runs(text)).toEqual([]);
+    // The formats it names are the hosted compile's enum, every one and no other.
+    const def = (await rpc("tools/list")).tools.find((t: { name: string }) => t.name === "compile");
+    const formats: string[] = def.inputSchema.properties.format.enum;
+    const line = text.split("\n").find((l) => l.startsWith("- `compile` draws format "));
+    expect(line, "read_me has no line on compile's formats").toBeDefined();
+    const named = [...line!.slice(0, line!.indexOf(" here")).matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
+    expect(named).toEqual(formats);
   });
 
   it("is stateless: GET and DELETE are 405, and no session id is issued", async () => {

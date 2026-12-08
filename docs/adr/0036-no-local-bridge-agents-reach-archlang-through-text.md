@@ -139,6 +139,9 @@ its own design, not part of this record.
 - `compile`'s `format` is `z.enum(["svg", "txt", "json", "png"])` (`packages/mcp/src/tools.ts`).
   `dxf` and `pdf` appear nowhere in `packages/mcp/src/`. On the hosted server `png` is also refused,
   with `E_PNG_DEPENDENCY` and the sentence `PNG_HOSTED` (`packages/mcp-worker/src/server.ts`).
+  *Amended 2026-12-08 (Anthropic's MCP Directory review of the hosted server):* the hosted
+  `compile`'s `format` now lists only `svg`, `txt` and `json` and has no `width`, so a png call there
+  is refused by the schema check before the handler runs, not with `E_PNG_DEPENDENCY`.
 - `toDxf(scene: Scene): string` (`src/export/dxf.ts`) is pure and sync, imports only core modules
   and uses no Node API; its header says "Pure, synchronous, zero-dep". It is a public export of the
   core (`src/index.ts`): the scene is `compile().scene`, or `pages[i].scene` per storey. It is
