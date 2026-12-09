@@ -3,20 +3,30 @@
 # symbol searches so a search lands on source first. Name a path explicitly to search it anyway
 # (`rg foo CHANGELOG.md`), or pass `--no-ignore-dot`.
 
-# Release history
+# Release history (a line with no `/` matches at every depth: every package's CHANGELOG.md)
 CHANGELOG.md
 
 # Shelved plans: research dumps nothing reads (search noise only)
 docs/plans/drawing-set/research/
 docs/plans/drawing-set/spike/
 
-# Generated artifacts (sources: scripts/generators.ts GENERATORS; regenerate with `npm run gen:*`)
+# Generated artifacts (sources: scripts/generators.ts GENERATORS; regenerate with `npm run gen:*`).
+# Every artifact a generator writes whole is listed (test/ignore-generators.test.ts); a `partial` one
+# stays searchable. Git-ignored output needs no line here: rg already skips it. Three hidden files
+# are written elsewhere (GENERATED_ELSEWHERE in the test): package-lock.json (npm),
+# docs/showcase.json (`npm run sync:showcase`) and examples/clinic.svg (committed, no generator).
 spec.llm.md
 llms-full.txt
 src/context-size.ts
 docs/cli-reference.md
 docs/error-codes.md
 docs/backlog-index.md
+docs/showcase.md
+docs/showcase.json
+src/error-catalog-fixes.ts
+src/error-catalog-fixes-intent.ts
+packages/mcp/capabilities.md
+.claude/hooks/generated-artifacts.json
 test/INDEX.md
 docs/agents/public-surface.md
 docs/agents/module-map.md
@@ -27,33 +37,19 @@ editors/archlang.tmLanguage.json
 playground/src/arch-language.js
 docs-site/.vitepress/theme/arch-highlight.js
 docs-site/public/arch-plan.js
-docs-site/public/arch-plan.standalone.js
+docs-site/public/view/*.svg
 examples/**/*.svg
 plugins/archlang/skills/
 plugins/archlang/plugin.json
+plugins/archlang/mcp.json
+plugins/archlang/assets/
+plugins/archlang/LICENSE.txt
+plugins/archlang/SECURITY.md
 plugins/archlang-cursor/
 .cursor-plugin/
 integrations/
+gemini-extension.json
 package-lock.json
-
-# Docs-site build output and pages copied in by docs-site/sync-docs.mjs
-docs-site/.vitepress/dist/
-docs-site/.vitepress/cache/
-docs-site/public/examples/
-docs-site/public/llms*.txt
-docs-site/public/*.md
-docs-site/public/*.schema.json
-docs-site/public/archlang.gbnf
-docs-site/reference.md
-docs-site/showcase.md
-docs-site/cli.md
-docs-site/furniture.md
-docs-site/analysis.md
-docs-site/axonometric.md
-docs-site/intent.md
-docs-site/errors.md
-docs-site/spec.md
-docs-site/adr/0*.md
 
 # Test snapshots and goldens
 test/__snapshots__/
