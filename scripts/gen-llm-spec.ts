@@ -66,6 +66,7 @@ import { AUTO_SCALE_DENOMINATORS, PAPER_ORIENTATIONS, PAPER_SIZES } from "../src
 import { DOOR_HEAD, MAX_HEIGHT, STOREY_HEIGHT, WINDOW_HEAD, WINDOW_SILL } from "../src/datum.js";
 import { ID_AFTER_KIND_STATEMENTS, ORDER_FREE_STATEMENTS } from "../src/clause-order.js";
 import { COMPASS_DATUM_ALIASES, DATUM_WORDS } from "../src/room-datums.js";
+import { isDirectRun } from "./direct-run.js";
 
 /** The auto-fit scale ladder as the spec prints it (`1:50 / 1:100 / …`). */
 const SCALE_LADDER = AUTO_SCALE_DENOMINATORS.map((d) => `1:${d}`);
@@ -922,9 +923,9 @@ function readExamples(): Record<string, string> {
   return out;
 }
 
-function main(): void {
+export function main(): void {
   writeFileSync(resolve(ROOT, "spec.llm.md"), renderLlmSpec(readExamples()));
   process.stdout.write("✓ generated spec.llm.md from src/grammar/tokens.ts + examples/\n");
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (isDirectRun(import.meta.url)) main();

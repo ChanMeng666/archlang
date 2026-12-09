@@ -23,6 +23,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDirectRun } from "./direct-run.js";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const SYNC = "docs-site/sync-docs.mjs";
@@ -82,7 +83,7 @@ export function renderHeaders(current: string, routes: readonly string[]): strin
   return current.slice(0, start) + renderSection(routes) + current.slice(end + END.length);
 }
 
-function main(): void {
+export function main(): void {
   const routes = markdownRoutes(readFileSync(resolve(ROOT, SYNC), "utf8"));
   const path = resolve(ROOT, HEADERS);
   writeFileSync(path, renderHeaders(readFileSync(path, "utf8"), routes));
@@ -90,4 +91,4 @@ function main(): void {
 }
 
 // Run only when invoked directly (not when imported by the drift test).
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (isDirectRun(import.meta.url)) main();

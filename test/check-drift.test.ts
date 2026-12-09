@@ -1,0 +1,153 @@
+/**
+ * `scripts/check-drift.ts` runs `tsx scripts/gen-*.ts` generators in one process and every later one as a child
+ * once an artifact's bytes change; `scripts/direct-run.ts` runs a generator started directly, through a junction too.
+ * The generators here are fakes in a temporary repository, injected through `regenerate`'s loader and child runner.
+ */
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { inProcessModule, regenerate } from "../scripts/check-drift.js";
+import { isDirectRun } from "../scripts/direct-run.js";
+
+let root = "";
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "check-drift-"));
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+describe("regenerate (scripts/check-drift.ts)", () => {
+  // gen:a and gen:c run in process; gen:b's script is not exactly `tsx scripts/gen-<name>.ts`, so it is a child.
+  const scripts = {
+    "gen:a": "tsx scripts/gen-a.ts",
+    "gen:b": "tsx --tsconfig other.json scripts/gen-b.ts",
+    "gen:c": "tsx scripts/gen-c.ts",
+  };
+  const generators = ["a", "b", "c"].map((x) => ({ script: `gen:${x}`, artifacts: [`out/${x}.txt`] }));
+  /** Each fake generator copies `src/<x>.txt` to its artifact `out/<x>.txt`. */
+  const generate = (x: string) =>
+    writeFileSync(join(root, "out", `${x}.txt`), readFileSync(join(root, "src", `${x}.txt`)));
+
+  /** A committed repository whose artifacts match their sources. */
+  function repo(): void {
+    const git = (...args: string[]) =>
+      execFileSync(
+        "git",
+        [
+          "-c",
+          "user.name=t",
+          "-c",
+          "user.email=t@t",
+          "-c",
+          "core.autocrlf=false",
+          "-c",
+          "commit.gpgsign=false",
+          ...args,
+        ],
+        {
+          cwd: root,
+          stdio: "pipe",
+        },
+      );
+    mkdirSync(join(root, "src"));
+    mkdirSync(join(root, "out"));
+    for (const x of ["a", "b", "c"]) {
+      writeFileSync(join(root, "src", `${x}.txt`), `${x}\n`);
+      writeFileSync(join(root, "out", `${x}.txt`), `${x}\n`);
+    }
+    git("init", "-q");
+    git("add", ".");
+    git("commit", "-q", "-m", "x");
+  }
+
+  async function run() {
+    const ran: string[] = [];
+    const result = await regenerate({
+      root,
+      generators,
+      scripts,
+      load: async (file) => ({
+        main: () => {
+          ran.push(file);
+          generate(/gen-(\w)\.ts$/.exec(file)?.[1] ?? "");
+        },
+      }),
+      runChild: (script) => {
+        ran.push(script);
+        generate(script.slice("gen:".length));
+      },
+      write: () => {},
+    });
+    return { ran, ...result };
+  }
+
+  it("runs every in-process generator in table order, and the others as children", async () => {
+    repo();
+    expect(await run()).toEqual({
+      ran: ["scripts/gen-a.ts", "gen:b", "scripts/gen-c.ts"],
+      drifted: [],
+      inProcess: ["gen:a", "gen:c"],
+      child: ["gen:b"],
+    });
+  });
+
+  it("once an in-process generator changes an artifact, every later one runs as a child", async () => {
+    repo();
+    writeFileSync(join(root, "src", "a.txt"), "a changed\n");
+    expect(await run()).toMatchObject({ drifted: ["out/a.txt"], inProcess: ["gen:a"], child: ["gen:b", "gen:c"] });
+  });
+
+  it("a child generator that changes an artifact switches the rest too", async () => {
+    repo();
+    writeFileSync(join(root, "src", "b.txt"), "b changed\n");
+    expect(await run()).toMatchObject({ drifted: ["out/b.txt"], inProcess: ["gen:a"], child: ["gen:b", "gen:c"] });
+  });
+
+  it("an artifact deleted from the tree and re-created is drift (untracked)", async () => {
+    repo();
+    execFileSync("git", ["rm", "-q", "--cached", "out/c.txt"], { cwd: root, stdio: "pipe" });
+    expect(await run()).toMatchObject({ drifted: ["out/c.txt"] });
+  });
+
+  it("refuses an in-process generator with no main()", async () => {
+    repo();
+    await expect(regenerate({ root, generators, scripts, load: async () => ({}), write: () => {} })).rejects.toThrow(
+      /scripts\/gen-a\.ts must export main\(\)/,
+    );
+  });
+
+  it("reads the in-process module from the exact script form only", () => {
+    expect(inProcessModule("tsx scripts/gen-test-index.ts")).toBe("scripts/gen-test-index.ts");
+    expect(inProcessModule("tsx --tsconfig p.json packages/mcp/scripts/gen-capabilities.ts")).toBeNull();
+    expect(inProcessModule("tsx scripts/gen-a.ts && echo")).toBeNull();
+    expect(inProcessModule(undefined)).toBeNull();
+  });
+});
+
+describe("isDirectRun (scripts/direct-run.ts)", () => {
+  it("is true through a junction, where comparing the paths as written is not", () => {
+    const real = join(root, "real");
+    mkdirSync(real);
+    writeFileSync(join(real, "gen-x.ts"), "");
+    const link = join(root, "link");
+    symlinkSync(real, link, "junction"); // a junction on Windows (no admin rights), a symlink elsewhere
+    const url = pathToFileURL(join(real, "gen-x.ts")).href;
+    const started = join(link, "gen-x.ts");
+    expect(fileURLToPath(url) === resolve(started), "the old guard's comparison").toBe(false);
+    expect(isDirectRun(url, started)).toBe(true);
+  });
+
+  it("is true for `..` segments, false for another file, a missing path or no argv[1]", () => {
+    const real = join(root, "real");
+    mkdirSync(real);
+    writeFileSync(join(real, "gen-x.ts"), "");
+    writeFileSync(join(real, "gen-y.ts"), "");
+    const url = pathToFileURL(join(real, "gen-x.ts")).href;
+    expect(isDirectRun(url, join(real, "..", "real", "gen-x.ts"))).toBe(true);
+    expect(isDirectRun(url, join(real, "gen-y.ts"))).toBe(false);
+    expect(isDirectRun(url, join(real, "gone.ts"))).toBe(false);
+    expect(isDirectRun(url, undefined)).toBe(false);
+  });
+});
