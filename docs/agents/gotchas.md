@@ -167,8 +167,8 @@ repository, in `archlang-lab/agents/local-machine.md`.
   side can silently revert the other's fix with a green suite. Diff the moved body against the newer
   version and run both branches' fixtures together. The same holds for a CALLER: a PR's new rule
   called `doorSwing()` while a parallel PR made it return null for `door … double`; the merge was
-  clean and the rule went silent on double doors. After merging `main` into a PR, red-team the
-  merged head, and grep every caller of a function the other branch changed.
+  clean and the rule went silent on double doors. When the `law 3:` line asks, red-team the
+  merged head and grep every caller of a function the other branch changed.
 - **A train head equal to a member's head** lets the member's ordinary PR run paint `Node 18` / `Node 20` /
   `Windows` green-by-skip on the train PR. The train head is always a fresh merge commit; landing judges
   the train's own run.

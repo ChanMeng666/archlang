@@ -28,7 +28,7 @@ index of what the names and headers don't say.
 - `npm run size:embed` (`scripts/embed-path-size.mjs`) prints the playground's embed, compiler and
   first-use path sizes against their budgets, with the startup-chunks gate's own walk.
 - `npm run sync:main` (`scripts/sync-main.mjs`) and `npm run train` (`scripts/merge-train.mjs`): § Merging
-  a PR. The focus `sync:main` prints says where to look first, never that the review can be skipped.
+  a PR. Their `law 3:` line says whether a merged head is read again; the focus, where to look first.
 - `e2e:playground` / `e2e:docs` run Playwright against the BUILT site. `E2E_BASE_URL=<origin>` drops
   the preview server and drives that origin instead (nightly uses it with `--grep @prod`).
 - `eval:ci` is the offline authorability gate: it compares each golden with `eval/judge-fixture.json`
@@ -103,11 +103,11 @@ job map is `ci.yml` itself: its header and each job's comment.
    `reviewed <sha>` comment (medium and high tier).
 2. CI is the full gate. A narrowing may skip only work that cannot be affected by the change.
 3. A merged head (a PR head after `sync:main`, or a train head) is the one pinned. The red team reads it
-   again only when the two sides could meet: a file both changed, a hand-resolved or import-linked file,
-   a high-tier member, or a high-tier path on the other side (YAML, npm scripts and config link it
-   unseen). A train of low-tier members, or one member whose tree is the train's, needs none. The
-   script says whether (its `law 3:` line); a fact it cannot derive asks for the read. CI on the merged
-   head is never waived. Trade-off: a clean merge with no link can still break a PR; reverse this when a
+   again only when the two sides could meet: a file both changed, a hand edit, an import link, or a link
+   no import shows (a high-tier member or path, a deleted module, JSON; the list and its limits: `law3()`
+   in `scripts/sync-main.mjs`). A train of low-tier members, or one member whose tree is the train's,
+   needs none. The script says whether (its `law 3:` line); a fact it cannot derive asks for the read. CI
+   on the merged head is never waived. Trade-off: a clean merge with no link can still break a PR; reverse this when a
    break reaches `main` that a read of the merged head would have caught.
 
 Code PRs land by merge train (`npm run train`): one full CI run for several reviewed PRs. Before merging
@@ -147,8 +147,8 @@ anything into `main`, check for an open `train/*` PR (`gh pr list --search "head
    or one landing alone while BEHIND: `npm run sync:main -- --push` in the PR's worktree (never
    `gh pr update-branch`: GitHub's textual merge stales generated artifacts). If it stops (exit 2),
    resolve the listed files, then `--continue`. Then, in this order: if its `law 3:` line asks,
-   red-team the merged head (step 4) and post `reviewed <new full sha>`; if not, and the old pin is the
-   newest approval, post the two-line re-pin comment it printed; wait for CI on the new head; board the
+   red-team the merged head (step 4) and post `reviewed <new full sha>`; if not, the coordinator confirms
+   the old pin is the newest approval, then posts the two-line re-pin comment it printed; wait for CI on the new head; board the
    next train, or merge with `--match-head-commit <new full sha>` once the required checks pass.
    A later push voids the pin. Several PRs BEHIND at once board a train, never one sync each.
 4. A re-read of a merged head (law 3) gets in its brief the focus block `sync:main` or the train printed.

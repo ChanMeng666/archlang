@@ -30,14 +30,14 @@
  *      that SHA, read row by row (an empty list is "not yet", never "green"). A run that concluded
  *      `failure` passes only when `Benchmark (informational)` is its only failed job ({@link judgeRun}).
  *   3. The train head is a merged head: landing needs a `reviewed <train head>` comment on the train PR
- *      when the two sides could meet ({@link law3}, imported from `scripts/sync-main.mjs`): for some member
- *      a file both sides changed, a hand-resolved or an import-linked file, the member high tier, or a
- *      high-tier path on its other side. Not for a train of low-tier members only, or one member whose tree
- *      is the train head's. "The other side" is everything else in the train (main since the member's
+ *      when the two sides could meet ({@link law3}, imported from `scripts/sync-main.mjs`, lists when and
+ *      its limits). Not for a train of low-tier members only, or one member whose tree is the train
+ *      head's. "The other side" is everything else in the train (main since the member's
  *      merge base, plus the others). The build and `--land` both derive these facts from git
  *      ({@link trainSides}; the hand-resolved files by re-checking every merge on the train's first-parent
- *      line, {@link trainHand}); a fact `--land` cannot re-derive requires the review. The build prints
- *      each member's re-review focus: the `sync:main` focus against that other side.
+ *      line, {@link trainHand}); a fact `--land` cannot re-derive requires the review. When the review is
+ *      required, the build prints each member's re-review focus (the `sync:main` focus against that other
+ *      side) and the body carries it; otherwise only the verdict.
  *
  * Build: each PR must be open, target `main`, come from this repository, not be a draft or a `train/` PR,
  * have a pinned SHA and a green CI run on it; any refusal stops the build before anything is created
@@ -107,14 +107,13 @@ import {
   changedExports,
   commitImportReader,
   defaultRunGen,
-  diff3EditsBase,
   EXPORT_GLOBS,
   focusFiles,
   focusJson,
   importLinked,
   isRegenerated,
   law3,
-  mergeBlobs,
+  mergeHand,
   reportLines,
   resolveUnmerged,
   scriptableSets,
@@ -347,59 +346,6 @@ export function headIsFresh({ head, base, members }) {
 /** Law 3 ({@link law3} of `scripts/sync-main.mjs`, the one implementation), re-exported for the tests. */
 export { law3 };
 
-const isLowTier = (f) => classify([f]).tier === "low";
-
-/**
- * Whether `merge`'s text of `f`, a file both sides changed, is what git gives without judgement:
- * `git merge-file` of the three texts, clean (`CHANGELOG.md`: the union, with no entry both sides edited,
- * as {@link resolveUnmerged} scripts it). A file one side deleted is a conflict, so never.
- */
-function mergedAsGitWould(io, f, { mb, ours, theirs, merge }) {
-  const [o, t, m] = [ours, theirs, merge].map((rev) => io.show(`${rev}:${f}`));
-  if (o === null || t === null) return o === null && t === null && m === null;
-  if (m === null) return false;
-  const specs = { base: `${mb}:${f}`, ours: `${ours}:${f}`, theirs: `${theirs}:${f}` };
-  if (f === CHANGELOG) {
-    const d3 = mergeBlobs(io, specs, "--diff3");
-    if (d3.status < 0 || d3.status > 127 || diff3EditsBase(d3.stdout.toString("utf8"))) return false;
-  }
-  const r = mergeBlobs(io, specs, f === CHANGELOG ? "--union" : null);
-  return r.status === 0 && Buffer.compare(r.stdout, m) === 0;
-}
-
-/**
- * The files of one member's merge commit that hold hand work, re-derived from git: a file only one side
- * changed must hold that side's text, a file neither changed must be untouched, and a file both changed
- * must be {@link mergedAsGitWould}, unless it is a whole-file artifact of both sides (scripted to the
- * train's side, then regenerated on the tip). Low-tier paths are left out, as in {@link focusFiles}.
- */
-export function mergeHand(io, { merge, ours, theirs }) {
-  const bases = io.git("merge-base", "--all", ours, theirs).split(/\s+/).filter(Boolean);
-  if (bases.length !== 1) throw new Error(`the merge ${merge} has ${bases.length} merge bases`);
-  const mb = bases[0];
-  const diff = (a, b) => new Set(io.names("diff", "--name-only", "--no-renames", a, b));
-  const [inOurs, inTheirs, notOurs, notTheirs] = [
-    diff(mb, ours),
-    diff(mb, theirs),
-    diff(ours, merge),
-    diff(theirs, merge),
-  ];
-  const sets = scriptableSets(io.showText(`${ours}:${ARTIFACTS_JSON}`), io.showText(`${theirs}:${ARTIFACTS_JSON}`));
-  const hand = [];
-  for (const f of [...new Set([...notOurs, ...notTheirs])].sort()) {
-    if (isLowTier(f)) continue;
-    const a = inOurs.has(f);
-    const b = inTheirs.has(f);
-    if (!a && !b) hand.push(f);
-    else if (!a) {
-      if (notTheirs.has(f)) hand.push(f);
-    } else if (!b) {
-      if (notOurs.has(f)) hand.push(f);
-    } else if (!isRegenerated(f, sets) && !mergedAsGitWould(io, f, { mb, ours, theirs, merge })) hand.push(f);
-  }
-  return hand;
-}
-
 /**
  * The hand-resolved files of a train, per member number, re-derived from git (never from the record):
  * the first-parent line from `head` down to `base` is each member's merge commit (its second parent the
@@ -437,7 +383,8 @@ export function trainHand(io, { base, head, members }) {
  * value the other wrote. Per member: its merge base with `base`, `prFiles` (what it changed since), the
  * other side's `otherFiles` (main since that base, plus every other member's files), the {@link focusFiles}
  * overlap and hand-resolved files ({@link trainHand}), the {@link importLinked} files on the head's tree,
- * and `sets` (the artifacts). A hand list that cannot be re-derived sets `error` on every member.
+ * the paths the other side deleted (`otherDeleted`) and `sets` (the artifacts). A hand list that cannot be
+ * re-derived, or a member with several merge bases, sets `error`.
  */
 export function trainSides(io, { base, head, members }) {
   let hand = {};
@@ -449,27 +396,35 @@ export function trainSides(io, { base, head, members }) {
   }
   const importsOf = commitImportReader(io, head);
   const headJson = io.showText(`${head}:${ARTIFACTS_JSON}`);
+  const diff = (a, b, ...more) => io.names("diff", "--name-only", "--no-renames", ...more, a, b);
   const own = new Map();
   for (const m of members) {
-    const mb = io.git("merge-base", m.pinned, base);
-    own.set(m.number, { mb, files: io.names("diff", "--name-only", "--no-renames", mb, m.pinned) });
+    const bases = io.git("merge-base", "--all", m.pinned, base).split(/\s+/).filter(Boolean);
+    const mb = bases[0];
+    own.set(m.number, {
+      mb,
+      bases: bases.length,
+      files: diff(mb, m.pinned),
+      deleted: diff(mb, m.pinned, "--diff-filter=D"),
+    });
   }
   const sides = {};
   for (const m of members) {
-    const { mb, files: prFiles } = own.get(m.number);
-    const otherFiles = [
-      ...io.names("diff", "--name-only", "--no-renames", mb, base),
-      ...members.filter((k) => k.number !== m.number).flatMap((k) => own.get(k.number).files),
-    ];
+    const { mb, bases, files: prFiles } = own.get(m.number);
+    const others = members.filter((k) => k.number !== m.number);
+    const otherFiles = [...diff(mb, base), ...others.flatMap((k) => own.get(k.number).files)];
+    const otherDeleted = [...diff(mb, base, "--diff-filter=D"), ...others.flatMap((k) => own.get(k.number).deleted)];
     const sets = artifactSets([headJson, io.showText(`${m.pinned}:${ARTIFACTS_JSON}`)]);
+    const err = error ?? (bases === 1 ? null : `#${m.number} and the base have ${bases} merge bases`);
     sides[m.number] = {
       mb,
       prFiles,
       otherFiles,
+      otherDeleted,
       sets,
       ...focusFiles({ prFiles, mainFiles: otherFiles, hand: hand[m.number] ?? [], sets }),
       importLinked: importLinked({ prFiles, mainFiles: otherFiles, importsOf, sets }),
-      ...(error ? { error } : {}),
+      ...(err ? { error: err } : {}),
     };
   }
   return sides;
@@ -1179,7 +1134,8 @@ export function main(argv, opts = {}) {
         })),
         dropped,
       };
-      const { body, cut } = renderBody({ rec, law, focusText });
+      // The focus is a red-team brief: carried only when law 3 asks for the read.
+      const { body, cut } = renderBody({ rec, law, focusText: law.required ? focusText : "" });
       const report = { trainPr: null, url: null, dryRun: args.dryRun, rec, regenerated, law, mainRun, focus };
 
       // 7. Push and open the train PR (not with --dry-run).
@@ -1305,8 +1261,10 @@ export function main(argv, opts = {}) {
     out(
       `law 3: ${report.law.required ? `post \`reviewed ${rec.head}\` after the red team reads the head` : "no new review needed"} (${report.law.why})`,
     );
-    out("re-review focus:");
-    for (const l of focusText.split("\n")) out(`  ${l}`);
+    if (report.law.required) {
+      out("re-review focus:");
+      for (const l of focusText.split("\n")) out(`  ${l}`);
+    }
     if (report.dryRun) {
       out("body:");
       for (const l of body.split("\n")) out(`  ${l}`);

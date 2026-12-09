@@ -33,12 +33,15 @@
  *      branch, so it would never see what the merge did; after the commit `origin/main...HEAD` is the same
  *      diff as this one (main's tip is then the merge base). A violation leaves the merge uncommitted, exit 2.
  *   6. `git commit --no-edit` (git's merge message).
- *   7. The re-review focus and law 3 ({@link law3}, the one implementation the merge train imports): the
- *      merged head is red-teamed again when the two sides could meet, that is when (a)–(c) below are not
- *      all empty, the PR is high tier, or main brought a high-tier path; the last line says which, and
- *      without a new review it prints the two-line re-pin comment ({@link law3Lines}). The block says
- *      where to look first: (a) overlap, files both the PR (BASE..OLD_HEAD) and main
- *      (BASE..main) changed ({@link focusFiles}); (b) the conflicts resolved by hand; (c) code main changed
+ *   7. Law 3 ({@link law3}, the one implementation the merge train imports) and the re-review focus: the
+ *      merged head is red-teamed again only when the two sides could meet (its conditions: {@link law3});
+ *      the last line says which, and without a new review the focus block is left out and the two-line
+ *      re-pin comment is printed instead ({@link law3Lines}). The block says where to look first:
+ *      (a) overlap, files both the PR (BASE..OLD_HEAD) and main (BASE..main) changed ({@link focusFiles});
+ *      (b) the files edited by hand in the merge: the recorded conflicts, plus every file of the merge
+ *      commit whose text is not a clean re-merge of its two parents, from git alone ({@link mergeHand},
+ *      whole-file artifacts aside), so an edit staged beside a conflict or a lost record is still seen;
+ *      several merge bases require the review; (c) code main changed
  *      that a PR-changed file imports or is imported by, one level, by the import reading of
  *      `scripts/nearest-tests.mjs` ({@link importLinked}); (d) in `.ts`/`.mjs` files, the export
  *      declarations main's side added or removed, and the exports whose body it changed, read from the
@@ -61,8 +64,8 @@
  * `--json` prints `{ upToDate, head, oldHead, scripted, hand, pushed, focus, law3, repin }` on stdout,
  * `focus` being `{ overlap, hand, importLinked, changedExports, changedExportBodies }`, `law3`
  * `{ required, why }`, `repin` the re-pin comment's text (null when a review is needed); the last three
- * `null` when nothing was merged (`hand`: every conflict resolved by hand; `focus.hand`: those not low
- * tier). A `--continue` without the merge's record cannot waive law 3. Progress goes to stderr.
+ * `null` when nothing was merged (`hand`: every recorded conflict resolved by hand; `focus.hand`: the
+ * files not low tier edited by hand in the merge, step 7 (b)). Progress goes to stderr.
  * Exit codes: 0 done, 2 stopped for an agent, 1 error. Zero dependencies, plain Node.
  */
 import { spawnSync } from "node:child_process";
@@ -294,6 +297,10 @@ export function importLinked({ prFiles, mainFiles, importsOf, sets = {} }) {
 const TIERS = ["low", "medium", "high"];
 const SHA = /^[0-9a-f]{40}$/;
 const HOW = { imports: "imports", "imported by": "is imported by" };
+/** Files the import reading cannot follow: CommonJS, JSON data, and directory indexes (bare-folder imports). */
+const OPAQUE = /\.(cjs|json)$|(^|\/)index\.(mjs|js|ts)$/;
+/** The fields of a member's side that {@link law3} reads; any one missing or not an array fails closed. */
+export const SIDE_FIELDS = ["overlap", "hand", "importLinked", "prFiles", "otherFiles", "otherDeleted"];
 
 /**
  * Law 3 of `docs/agents/commands.md` § Merging a PR, its one implementation (`sync:main` prints it; the
@@ -301,15 +308,21 @@ const HOW = { imports: "imports", "imported by": "is imported by" };
  * `{ required, why }`, `why` naming the deciding fact.
  *
  * `members`: `[{ number?, tier, side }]` (no `number` for `sync:main`'s one PR). `side` holds the member's
- * focus (`overlap`, `hand` from {@link focusFiles}; `importLinked` from {@link importLinked}) and
- * `otherFiles`, every path the other side changed; `null` or `{ error }` when it could not be derived.
- * `headTree`/`memberTree`: the merged head's tree and the one member's reviewed tree. `other` names the
- * other side in `why`.
+ * focus (`overlap`, `hand` from {@link focusFiles}; `importLinked` from {@link importLinked}), its own
+ * `prFiles`, and `otherFiles`/`otherDeleted`, every path the other side changed/deleted; `null`, `{ error }`
+ * or a side missing any {@link SIDE_FIELDS} array when it could not be derived. `headTree`/`memberTree`:
+ * the merged head's tree and the one member's reviewed tree. `other` names the other side in `why`.
  *
  * No new review when every member is low tier, or one member's tree is the head's, or when for every
- * member: nothing shared, hand-resolved or import-linked; the member not high tier; and no high-tier path
- * on the other side (high-tier paths reach the rest through YAML, npm scripts and config, which the import
- * reading cannot see). It is a waiver, so it fails closed: a fact that is missing requires the review.
+ * member: nothing shared, hand-resolved or import-linked; the member not high tier; no high-tier path on
+ * the other side (high-tier paths reach the rest through YAML, npm scripts and config, which the import
+ * reading cannot see); no non-low code file deleted or renamed by the other side (a vanished target
+ * cannot be import-matched); and no `.cjs`, `.json` or directory index changed on either side (read by
+ * `require`, by path or as a folder, which the import reading cannot follow). It is a waiver, so it fails
+ * closed: a fact that is missing requires the review.
+ *
+ * Limits, as limits: the import reading is one level deep (a re-export one hop away is not seen), sees
+ * only static specifiers (a template-literal `import()` is not seen), and reads code files only.
  */
 export function law3({ members, headTree = null, memberTree = null, other = "main" }) {
   const who = (m) => (m.number === undefined ? "the PR" : `#${m.number}`);
@@ -326,23 +339,28 @@ export function law3({ members, headTree = null, memberTree = null, other = "mai
   for (const m of members) {
     const s = m.side;
     const against = m.number === undefined ? "" : ` (the other side of ${who(m)})`;
-    if (!s || s.error || !Array.isArray(s.otherFiles)) {
+    if (!s || s.error || !SIDE_FIELDS.every((k) => Array.isArray(s[k]))) {
       reasons.push(`${who(m)}: the two sides could not be derived${s?.error ? ` (${s.error})` : ""}`);
       continue;
     }
     const otherTier = classify(s.otherFiles);
     if (otherTier.tier !== "low") otherLow = false;
     const highOther = otherTier.reasons.find((r) => r.tier === "high");
-    const link = (s.importLinked ?? [])[0];
+    const link = s.importLinked[0];
+    const gone = s.otherDeleted.find((f) => CODE.test(f) && !isLowTier(f));
+    const opaque = [...s.prFiles, ...s.otherFiles].find((f) => OPAQUE.test(f) && !isLowTier(f));
     if (!TIERS.includes(m.tier)) reasons.push(`${who(m)}'s tier is unknown`);
     else if (m.tier === "high") reasons.push(`${who(m)} is high tier`);
     else if (highOther) reasons.push(`${other} changed high-tier ${highOther.file}${against}`);
-    else if ((s.overlap ?? []).length > 0) reasons.push(`${who(m)} and ${other} both changed ${s.overlap[0]}`);
-    else if ((s.hand ?? []).length > 0) reasons.push(`${who(m)}: ${s.hand[0]} was resolved by hand`);
+    else if (s.overlap.length > 0) reasons.push(`${who(m)} and ${other} both changed ${s.overlap[0]}`);
+    else if (s.hand.length > 0) reasons.push(`${who(m)}: ${s.hand[0]} was edited by hand in the merge`);
     else if (link)
       reasons.push(
         `${other} changed ${link.file}, which ${HOW[link.via[0].how] ?? link.via[0].how} ${link.via[0].file}`,
       );
+    else if (gone) reasons.push(`${other} deleted or renamed ${gone}${against}, which no import scan can match`);
+    else if (opaque)
+      reasons.push(`${opaque} changed${against}: a .cjs, .json or directory index the import scan cannot follow`);
   }
   if (reasons.length > 0) return { required: true, why: reasons.join("; ") };
   return {
@@ -351,6 +369,59 @@ export function law3({ members, headTree = null, memberTree = null, other = "mai
       ? `${other} brought only low-tier files`
       : "no shared, hand-resolved or import-linked file, and no high-tier path on either side",
   };
+}
+
+/**
+ * Whether `merge`'s text of `f`, a file both sides changed, is what git gives without judgement:
+ * `git merge-file` of the three texts, clean (`CHANGELOG.md`: the union, with no entry both sides edited,
+ * as {@link resolveUnmerged} scripts it). A file one side deleted is a conflict, so never.
+ */
+function mergedAsGitWould(io, f, { mb, ours, theirs, merge }) {
+  const [o, t, m] = [ours, theirs, merge].map((rev) => io.show(`${rev}:${f}`));
+  if (o === null || t === null) return o === null && t === null && m === null;
+  if (m === null) return false;
+  const specs = { base: `${mb}:${f}`, ours: `${ours}:${f}`, theirs: `${theirs}:${f}` };
+  if (f === CHANGELOG) {
+    const d3 = mergeBlobs(io, specs, "--diff3");
+    if (d3.status < 0 || d3.status > 127 || diff3EditsBase(d3.stdout.toString("utf8"))) return false;
+  }
+  const r = mergeBlobs(io, specs, f === CHANGELOG ? "--union" : null);
+  return r.status === 0 && Buffer.compare(r.stdout, m) === 0;
+}
+
+/**
+ * The files of a merge commit that hold hand work, re-derived from git alone: a file only one side
+ * changed must hold that side's text, a file neither changed must be untouched, and a file both changed
+ * must be {@link mergedAsGitWould}, unless it is a whole-file artifact of both sides (scripted, then
+ * regenerated). `skip` ({@link artifactSets}) leaves out every whole-file artifact it names: `sync:main`
+ * regenerates inside the merge commit. Low-tier paths are left out, as in {@link focusFiles}. Throws on
+ * several merge bases. The merge train calls it per member merge; `sync:main` on its own merge commit.
+ */
+export function mergeHand(io, { merge, ours, theirs, skip = null }) {
+  const bases = io.git("merge-base", "--all", ours, theirs).split(/\s+/).filter(Boolean);
+  if (bases.length !== 1) throw new Error(`the merge ${merge} has ${bases.length} merge bases`);
+  const mb = bases[0];
+  const diff = (a, b) => new Set(io.names("diff", "--name-only", "--no-renames", a, b));
+  const [inOurs, inTheirs, notOurs, notTheirs] = [
+    diff(mb, ours),
+    diff(mb, theirs),
+    diff(ours, merge),
+    diff(theirs, merge),
+  ];
+  const sets = scriptableSets(io.showText(`${ours}:${ARTIFACTS_JSON}`), io.showText(`${theirs}:${ARTIFACTS_JSON}`));
+  const hand = [];
+  for (const f of [...new Set([...notOurs, ...notTheirs])].sort()) {
+    if (isLowTier(f) || (skip && isRegenerated(f, skip))) continue;
+    const a = inOurs.has(f);
+    const b = inTheirs.has(f);
+    if (!a && !b) hand.push(f);
+    else if (!a) {
+      if (notTheirs.has(f)) hand.push(f);
+    } else if (!b) {
+      if (notOurs.has(f)) hand.push(f);
+    } else if (!isRegenerated(f, sets) && !mergedAsGitWould(io, f, { mb, ours, theirs, merge })) hand.push(f);
+  }
+  return hand;
 }
 
 /**
@@ -505,17 +576,22 @@ export function conflictLines(hand, partial, hint) {
  * The lines of the final report (text mode). `other` names the side merged in (`main` here; the merge
  * train passes "the rest of the train").
  */
-export function reportLines({ head, scripted, regenerated = [], focus, other = "main" }) {
+export function reportLines({ head, scripted, regenerated = [], focus, other = "main", review = true }) {
   const out = [];
   if (scripted.length > 0) out.push(`scripted: ${scripted.join(", ")}`);
   if (regenerated.length > 0) out.push(`regenerated: ${regenerated.join(", ")}`);
+  // Law 3 waived the read: no red-team instruction and no focus block, only the head (the verdict follows).
+  if (!review) {
+    out.push(`head: ${head}`);
+    return out;
+  }
   out.push(`re-review focus (red-team the merged head ${head}; start here):`);
   const section = (title, items) => {
     out.push(`  ${title}:${items.length === 0 ? " none" : ""}`);
     for (const i of items) out.push(`    ${i}`);
   };
   section(`overlap (both the PR and ${other} changed)`, focus.overlap);
-  section("hand-resolved conflicts", focus.hand);
+  section("edited by hand in the merge", focus.hand);
   section(
     `import-linked (${other} changed; one import from a PR file)`,
     focus.importLinked.map(({ file, via }) => `${file} (${via.map((v) => `${v.how} ${v.file}`).join(", ")})`),
@@ -594,6 +670,7 @@ export function main(argv, opts = {}) {
     run,
     git,
     show,
+    showText,
     names,
   };
 
@@ -811,17 +888,32 @@ export function main(argv, opts = {}) {
       ...EXPORT_GLOBS,
     ]).stdout.toString("utf8");
     const exportsChanged = changedExports(exportsDiff, (f) => isRegenerated(f, sets));
+    // The hand-edited files, from git alone; the record only adds to them. Every file of the merge commit
+    // whose text is not what a clean re-merge of its two parents gives, whole-file artifacts aside (they
+    // are regenerated): a record misses an edit staged beside a conflict, and a lost record misses more.
+    const bases = git("merge-base", "--all", state.oldHead, state.mainHead).split(/\s+/).filter(Boolean);
+    let sideError = bases.length === 1 ? null : `the PR and main have ${bases.length} merge bases`;
+    let gitHand = [];
+    if (!sideError) {
+      const skip = artifactSets([
+        showText(`${head}:${ARTIFACTS_JSON}`),
+        showText(`${state.oldHead}:${ARTIFACTS_JSON}`),
+        showText(`${state.mainHead}:${ARTIFACTS_JSON}`),
+      ]);
+      try {
+        gitHand = mergeHand(io, { merge: head, ours: state.oldHead, theirs: state.mainHead, skip });
+      } catch (e) {
+        sideError = `the merge could not be re-checked: ${e.message}`;
+      }
+    }
     const focus = {
-      ...focusFiles({ prFiles, mainFiles, hand: state.hand, sets }),
+      ...focusFiles({ prFiles, mainFiles, hand: [...state.hand, ...gitHand], sets }),
       importLinked: importLinked({ prFiles, mainFiles, importsOf, sets }),
       changedExports: exportsChanged.declarations,
       changedExportBodies: exportsChanged.bodies,
     };
-    // Without the record, a conflict resolved to one side's text is missed: law 3 cannot be waived.
-    const side =
-      state.recorded === false
-        ? { error: `no record of the hand-resolved conflicts in ${STATE}` }
-        : { ...focus, otherFiles: mainFiles };
+    const otherDeleted = names("diff", "--name-only", "--no-renames", "--diff-filter=D", state.base, state.mainHead);
+    const side = sideError ? { error: sideError } : { ...focus, prFiles, otherFiles: mainFiles, otherDeleted };
     const law = law3({ members: [{ tier: classify(prFiles).tier, side }] });
 
     // ---- 8. push, after the focus exists: a failed push still reports it ----
@@ -842,7 +934,8 @@ export function main(argv, opts = {}) {
       );
     } else {
       out(`merged ${REMOTE_MAIN} (${state.mainHead}) into ${state.branch} (was ${state.oldHead})`);
-      for (const l of reportLines({ head, scripted: state.scripted, regenerated, focus })) out(l);
+      const review = law.required;
+      for (const l of reportLines({ head, scripted: state.scripted, regenerated, focus, review })) out(l);
       for (const l of law3Lines({ law, head, oldHead: state.oldHead })) out(l);
     }
     if (args.push && !pushed) {

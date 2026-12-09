@@ -55,7 +55,7 @@ off-site messages) are in `archlang-lab/agents/local-machine.md`.
 
 ## Merging and CI
 
-- **Land reviewed PRs with the train**: `npm run train -- <pr> …`, then the red team on the train head,
+- **Land reviewed PRs with the train**: `npm run train -- <pr> …`, then the red team on the train head if its `law 3:` line asks,
   then `npm run train -- --land <train pr> --wait` (`commands.md` § Merging a PR). One train at a time
   across sessions (check `gh pr list --search "head:train/"` before any merge to `main`): a second train's
   base goes stale when the first lands, and `--land` then says "rebuild". `--land` and `--abandon` remove

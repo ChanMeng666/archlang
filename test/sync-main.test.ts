@@ -180,8 +180,8 @@ describe("pure parts", () => {
     });
   });
 
-  it("the report is a focus block for the red team, never a verdict", () => {
-    const lines = reportLines({
+  it("the report is a focus block for the red team, never a verdict; none at all when law 3 waived the read", () => {
+    const report = {
       head: "f".repeat(40),
       scripted: ["CHANGELOG.md"],
       regenerated: [],
@@ -192,12 +192,14 @@ describe("pure parts", () => {
         changedExports: ["src/dep.ts: f"],
         changedExportBodies: ["src/dep.ts: g"],
       },
-    });
+    };
+    expect(reportLines({ ...report, review: false })).toEqual(["scripted: CHANGELOG.md", `head: ${"f".repeat(40)}`]);
+    const lines = reportLines(report);
     expect(lines).toEqual([
       "scripted: CHANGELOG.md",
       `re-review focus (red-team the merged head ${"f".repeat(40)}; start here):`,
       "  overlap (both the PR and main changed): none",
-      "  hand-resolved conflicts:",
+      "  edited by hand in the merge:",
       "    src/h.ts",
       "  import-linked (main changed; one import from a PR file):",
       "    src/dep.ts (imported by src/pr.ts)",
@@ -439,7 +441,7 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
     expect(again.err.join("\n")).toContain("not pushed (already up to date)");
   });
 
-  it("text mode: the focus block, the new head's full SHA, then law 3 and the re-pin; a failed push still prints it", () => {
+  it("text mode: the new head's full SHA, then law 3 and the re-pin (no focus without a read); a failed push still prints it", () => {
     const r = setup(BASE);
     r.commit(r.work, { "src/a.txt": "A\n" }, "pr");
     r.commit(r.origin, { "src/b.txt": "B\n" }, "main");
@@ -450,12 +452,6 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
     const head = r.git(r.work, "rev-parse", "HEAD");
     const why = "no shared, hand-resolved or import-linked file, and no high-tier path on either side";
     expect(res.out.slice(1)).toEqual([
-      `re-review focus (red-team the merged head ${head}; start here):`,
-      "  overlap (both the PR and main changed): none",
-      "  hand-resolved conflicts: none",
-      "  import-linked (main changed; one import from a PR file): none",
-      "  export declarations main added/removed (grep their callers in the PR): none",
-      "  exports whose body main changed (grep their callers in the PR): none",
       `head: ${head}`,
       `law 3: no new review needed (${why})`,
       `re-pin: if the PR's newest approval is \`reviewed ${oldHead}\`, post this comment, both lines:`,
@@ -496,17 +492,89 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
     });
     r.commit(r.origin, { ".github/workflows/ci.yml": "on: push\n" }, "main: a workflow");
     expect(sync().law3).toEqual({ required: true, why: "main changed high-tier .github/workflows/ci.yml" });
-    // A --continue that lost the merge's record cannot tell every hand-resolved file: no waiver.
+    // A module main deleted cannot be import-matched (src/pr.ts imported it): required.
+    r.git(r.origin, "rm", "-q", "src/dep.ts");
+    r.git(r.origin, "commit", "-q", "-m", "main: delete a module");
+    expect(sync().law3).toEqual({
+      required: true,
+      why: "main deleted or renamed src/dep.ts, which no import scan can match",
+    });
+    // JSON (or .cjs, or a directory index) on either side: read by path, which the scan cannot follow.
+    r.commit(r.origin, { "data/x.json": "{}\n" }, "main: a data file");
+    expect(sync().law3).toEqual({
+      required: true,
+      why: "data/x.json changed: a .cjs, .json or directory index the import scan cannot follow",
+    });
+    r.commit(r.work, { "src/lib/index.ts": "export const i = 1;\n" }, "pr: a directory index");
+    r.commit(r.origin, { "docs/plans/notes.md": "records again\n" }, "main: records");
+    expect(sync().law3).toEqual({
+      required: true,
+      why: "src/lib/index.ts changed: a .cjs, .json or directory index the import scan cannot follow",
+    });
+    // A --continue that lost the merge's record, the conflict resolved to the PR's own text: the record's
+    // fallback misses it, git does not.
     r.commit(r.origin, { "src/a.txt": "main\n" }, "main: a conflict");
     expect(r.run(["--no-gen"]).code).toBe(2);
     rmSync(join(r.work, r.git(r.work, "rev-parse", "--git-path", "sync-main.json")));
-    r.write(r.work, { "src/a.txt": "both\n" });
+    r.write(r.work, { "src/a.txt": "A\n" });
     r.git(r.work, "add", "src/a.txt");
     const lost = r.run(["--continue", "--no-gen", "--json"]);
     expect(lost.code, lost.err.join("\n")).toBe(0);
-    expect(lost.json().law3).toEqual({
+    expect(lost.json()).toMatchObject({
+      hand: [],
+      focus: { hand: ["src/a.txt"] },
+      law3: { required: true, why: "the PR and main both changed src/a.txt" },
+    });
+  });
+
+  it("law 3 re-derives the hand edits from git: an edit staged beside a records conflict is caught", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "docs/plans/notes.md": "pr\n", "src/pr.ts": "export const pr = 2;\n" }, "pr");
+    /** main edits the records file again, the PR too: a low-tier conflict, resolved with `extra` staged. */
+    const conflictWith = (round: number, extra: Files) => {
+      r.commit(r.work, { "docs/plans/notes.md": `pr ${round}\n` }, `pr ${round}`);
+      r.commit(r.origin, { "docs/plans/notes.md": `main ${round}\n` }, `main ${round}`);
+      expect(r.run(["--no-gen"]).code).toBe(2);
+      r.write(r.work, { "docs/plans/notes.md": "both\n", ...extra });
+      r.git(r.work, "add", "docs/plans/notes.md", ...Object.keys(extra));
+      const res = r.run(["--continue", "--no-gen", "--json"]);
+      expect(res.code, res.err.join("\n")).toBe(0);
+      return res.json();
+    };
+    // The reviewer's case: only a records conflict, plus a staged edit of code neither side changed.
+    const code = conflictWith(1, { "src/b.txt": "hand\n" });
+    expect(code).toMatchObject({
+      hand: ["docs/plans/notes.md"],
+      focus: { hand: ["src/b.txt"] },
+      law3: { required: true, why: "the PR: src/b.txt was edited by hand in the merge" },
+      repin: null,
+    });
+    // A generated artifact edited beside it is regenerated, not hand work; a low-tier file stays waivable.
+    for (const [round, extra] of [
+      [2, { "gen/out.txt": "edited\n" }],
+      [3, { "docs/plans/other.md": "more records\n" }],
+    ] as [number, Files][]) {
+      expect(conflictWith(round, extra)).toMatchObject({
+        focus: { hand: [] },
+        law3: { required: false, why: "main brought only low-tier files" },
+      });
+    }
+  });
+
+  it("law 3: several merge bases (a criss-cross) require the review", () => {
+    const r = setup(BASE);
+    r.commit(r.origin, { "src/b.txt": "M1\n" }, "M1");
+    r.git(r.work, "fetch", "-q", "origin", "main");
+    r.commit(r.work, { "src/a.txt": "F1\n" }, "F1");
+    r.git(r.work, "push", "-q", "origin", "feat");
+    r.git(r.origin, "merge", "-q", "--no-ff", "-m", "M2", "feat");
+    r.git(r.work, "merge", "-q", "--no-ff", "-m", "F2", "origin/main");
+    r.commit(r.origin, { "docs/plans/notes.md": "records\n" }, "M3");
+    const res = r.run(["--no-gen", "--json"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    expect(res.json().law3).toEqual({
       required: true,
-      why: "the PR: the two sides could not be derived (no record of the hand-resolved conflicts in sync-main.json)",
+      why: "the PR: the two sides could not be derived (the PR and main have 2 merge bases)",
     });
   });
 
@@ -630,7 +698,8 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
     expect(res.err.join("\n")).toContain("--changelog-exempt");
     expect(r.git(r.work, "rev-parse", "HEAD")).toBe(oldHead);
     expect(r.git(r.work, "rev-parse", "-q", "--verify", "MERGE_HEAD")).toMatch(/^[0-9a-f]{40}$/);
-    // Moving the line under [Unreleased] and continuing commits it; CHANGELOG is records, not a hand conflict.
+    // Moving the line under [Unreleased] and continuing commits it. It was no conflict (`hand` stays empty),
+    // but the merge's CHANGELOG is not git's clean merge any more: a hand edit, so law 3 asks for the read.
     r.write(r.work, {
       "CHANGELOG.md": released.replace("## [Unreleased]\n", "## [Unreleased]\n\n- branch entry\n"),
     });
@@ -640,7 +709,8 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
     expect(done.json()).toMatchObject({
       oldHead,
       hand: [],
-      focus: { overlap: [], hand: [], importLinked: [], changedExports: [], changedExportBodies: [] },
+      focus: { overlap: [], hand: ["CHANGELOG.md"], importLinked: [], changedExports: [], changedExportBodies: [] },
+      law3: { required: true, why: "the PR: CHANGELOG.md was edited by hand in the merge" },
     });
   });
 

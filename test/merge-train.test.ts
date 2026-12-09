@@ -299,7 +299,9 @@ describe("pure cores", () => {
       overlap: [],
       hand: [],
       importLinked: [],
+      prFiles: ["src/a.ts"],
       otherFiles: ["src/m.ts"],
+      otherDeleted: [],
       ...over,
     });
     const pr = (over: Record<string, unknown> = {}, tier = "medium") => ({ tier, side: side(over) });
@@ -320,7 +322,7 @@ describe("pure cores", () => {
       return v.why;
     };
     expect(why([pr({ overlap: ["src/a.ts"] })])).toBe("the PR and main both changed src/a.ts");
-    expect(why([pr({ hand: ["src/a.ts"] })])).toBe("the PR: src/a.ts was resolved by hand");
+    expect(why([pr({ hand: ["src/a.ts"] })])).toBe("the PR: src/a.ts was edited by hand in the merge");
     const link = (how: string) => [{ file: "src/m.ts", via: [{ file: "src/a.ts", how }] }];
     expect(why([pr({ importLinked: link("imports") })])).toBe("main changed src/m.ts, which imports src/a.ts");
     expect(why([pr({ importLinked: link("imported by") })])).toBe(
@@ -337,6 +339,25 @@ describe("pure cores", () => {
       "the PR: the two sides could not be derived (no record)",
     );
     expect(why([pr({}, "unknown")])).toBe("the PR's tier is unknown");
+    // A malformed side fails closed: any field missing or not an array.
+    expect(why([{ tier: "medium", side: { otherFiles: [] } }])).toBe("the PR: the two sides could not be derived");
+    for (const field of ["overlap", "hand", "importLinked", "prFiles", "otherFiles", "otherDeleted"])
+      expect(why([pr({ [field]: undefined })]), field).toBe("the PR: the two sides could not be derived");
+    expect(why([pr({ hand: "src/a.ts" })])).toBe("the PR: the two sides could not be derived");
+    // What the import scan cannot see: a code file the other side deleted or renamed; a .cjs, .json or
+    // directory index on either side. A low-tier deletion or JSON is no such link.
+    expect(why([pr({ otherDeleted: ["src/gone.ts"] })])).toBe(
+      "main deleted or renamed src/gone.ts, which no import scan can match",
+    );
+    expect(verdict([pr({ otherDeleted: ["docs/plans/old.md"] })]).required).toBe(false);
+    for (const [over, file] of [
+      [{ otherFiles: ["data/rooms.json"] }, "data/rooms.json"],
+      [{ prFiles: ["scripts/x.cjs"] }, "scripts/x.cjs"],
+      [{ prFiles: ["src/lib/index.ts"] }, "src/lib/index.ts"],
+      [{ otherFiles: ["packages/p/index.mjs"] }, "packages/p/index.mjs"],
+      [{ otherFiles: ["src/index.js"] }, "src/index.js"],
+    ] as [Record<string, unknown>, string][])
+      expect(why([pr(over)])).toBe(`${file} changed: a .cjs, .json or directory index the import scan cannot follow`);
     // A train: two members that overlap each other; every member is judged, each fact named.
     const member = (number: number, over: Record<string, unknown>, tier = "medium") => ({
       number,
@@ -575,7 +596,14 @@ describe("pure cores", () => {
     expect(lowOnly.ok).toBe(true);
     expect(lowOnly.law.why).toBe("every member is low tier");
     // Waived by the re-derived sides alone; the record's tier never stands in for a missing derivation.
-    const side = { overlap: [], hand: [], importLinked: [], otherFiles: ["src/m.ts"] };
+    const side = {
+      overlap: [],
+      hand: [],
+      importLinked: [],
+      prFiles: ["src/a.ts"],
+      otherFiles: ["src/m.ts"],
+      otherDeleted: [],
+    };
     const apart = refusedBy((f) => {
       f.train.comments = [];
       Object.assign(f.derived[1] as object, { side });
@@ -1203,7 +1231,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     const caught = fakeGh(r, { merge: () => ({ status: 0 }) });
     expect(run(["--land", "99"], caught.gh)).toBe(2);
     expect(err.join("\n")).toContain("law 3: the train PR's newest approval is not");
-    expect(err.join("\n")).toContain("#1: src/evil.ts was resolved by hand");
+    expect(err.join("\n")).toContain("#1: src/evil.ts was edited by hand in the merge");
     expect(caught.calls.filter((c) => c[1] === "merge")).toEqual([]);
 
     // A head whose line is not the members' merges cannot be re-derived: the review is required.
