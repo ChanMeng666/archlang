@@ -13,7 +13,7 @@
  *   npm run train -- --land <train pr> [--wait] [--json]   verify, merge, clean up (the coordinator only)
  *   npm run train -- --abandon <train pr> [--json]         close it; the members are untouched
  *
- * The three laws of `docs/plans/ci-throughput.md` § 2, as a train keeps them:
+ * The three laws of `docs/agents/commands.md` § Merging a PR, as a train keeps them:
  *   1. A member boards at its pinned SHA: its head, approved by the newest `reviewed <full sha>` comment
  *      from the owner or a collaborator ({@link reviewOf}: the comment's FIRST line is exactly that, so a
  *      review asking for fixes, worded otherwise, never pins). A low-tier PR (`classify()` of
