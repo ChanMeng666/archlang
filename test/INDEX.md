@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-617 test files in `test/`, 311 `src` modules, 115 modules no test imports.
+618 test files in `test/`, 311 `src` modules, 115 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -600,6 +600,7 @@ The first sentence of each file's header comment.
 - `test/lsp-diagnostics.test.ts` — LSP diagnostics mapping.
 - `test/lsp-features.test.ts` — T5.3 — full LSP feature core (pure functions over source + offset).
 - `test/main-entrance.test.ts` — PS0.10 — the main entrance.
+- `test/main-red.test.ts` — scripts/main-red.mjs and .claude/hooks/red-main-gate.mjs: no agent merge on a red `main` unless declared the fix.
 - `test/markdown.test.ts` — extractArchBlocks; rewriteMarkdown; CLI — md format handling.
 - `test/material-vocabulary.test.ts` — The material vocabulary is written twice — the core's `FIXTURE_MATERIALS` (what the `rendered` theme tints by, `src/elements/fixtures-glyphs.ts`) and archlang-3d's `MATERIAL_SLOTS` (what the GLB writer and the viewer...
 - `test/merge-train.test.ts` — scripts/merge-train.mjs: land several reviewed PRs with one full CI run, the three laws kept.
