@@ -896,6 +896,10 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 `docs/backlog.md` 公告一节的标题写 2026-10-03 重测 13 条；2026-12-10 的 `npm audit` 给 12 条（3 critical、2 high、7 moderate）；两个 high 之一 `ws` 没有行；`glob`、`minimatch`、`test-exclude`、`tinypool` 没有各自的行。重测，用 audit 自己的输出重写这一节，每行写明为什么留着。
 
+### TR35 · 安装 Chromium 系统依赖的步骤偶发失败（2026-12-10 加，出自 RM-D170） — `todo` · 未估 · sonnet · 依赖无（线下）
+
+`ci.yml` 里名为 `Install Chromium system deps only (cached browser)` 的步骤（`npx playwright install-deps chromium`，3D 作业用 `npx playwright-core install-deps chromium`；三处：`e2e-playground-chromium`、`check-3d-pass`、`e2e-docs-shard`）偶发失败，apt 报 `E: Unable to locate package …`（见过 `libwoff1`、`libx264-165`、`libavif16`、`libavcodec62`）。证据：2026-12-09 最近约 30 次 `ci.yml` 运行里有三次只红在这一步、重跑失败的作业即绿：48392071362、48410449077、48418259001（前两次是代码 PR，第三次是 Dependabot 的工作流升级）；每次多一次红的首轮和一次手工重跑。先从失败日志找原因，再选补救：是对镜像的 `apt-get update` 失败或只更新了一半；还是 `./.github/actions/apt-debs` 的恢复（在这一步之前）留下了过期的包列表。候选补救：有界重试该步（每次之间 `apt-get update`），或缓存里有 deb 时直接装、不碰索引。完成：从一份失败日志里点名原因，三处都换上补救，并写明之后 30 次完整运行里的失败率。
+
 ---
 
 ## 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见 `../ai-first-language/README.md` §7，裁定 RM-D60…D64 见 `rulings.md` §6.27）
