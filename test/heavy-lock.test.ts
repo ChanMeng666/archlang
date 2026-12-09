@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as lock from "../scripts/heavy-lock.mjs";
 
 const SCRIPT = join(__dirname, "..", "scripts", "heavy-lock.mjs");
