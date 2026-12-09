@@ -302,10 +302,7 @@ Found in the review of CG40 (the source-comment ratchet). Three `source` strings
 private lab repository holds, so a public reader of the advice cannot open it. They are shipped output,
 not comments: the ratchet's lab-citation guard reads comments only and leaves them, and CG40 left them
 unchanged so no SVG, `describe()` or `lint()` byte moves.
-**Work:** name the public source instead (the ResPlan dataset's priors, as the criteria's comments now
-say "ResPlan prior, taste notes §4"), or drop the parenthesis. **Done when:** no `source` string in
-`src/` names `design-taste.md`, and the moved output rows are explained field by field in the PR and
-re-measured by the baseline file's rule.
+**Declined (to archive with the lab):** rewording moves 798 taste-digest rows (the advice `source` is hashed); the citation stays.
 
 ## Found by a consumer's bundler (2026-11-28)
 

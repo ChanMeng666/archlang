@@ -410,7 +410,7 @@ describe("planTests: what the gate runs for a change set", () => {
       tracked().filter((f) => /^test\/.*\.test\.ts$/.test(f)),
     );
     const by = (rule: string) => p.extras.filter((e) => e.rule === rule);
-    expect(by("treeGuards").length).toBeLessThanOrEqual(30);
+    expect(by("treeGuards").length).toBeLessThanOrEqual(TREE_MAX_FILES);
     expect(by("namedTests").length).toBeLessThanOrEqual(5);
   });
 
