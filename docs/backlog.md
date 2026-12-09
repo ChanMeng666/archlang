@@ -10,6 +10,7 @@ Every heading here reads ``### <id> · <title> — `<status>` ``, with status on
 `parked`, `deferred`, `decision` (waits on the owner), `note`. `docs/backlog-index.md` lists them all; it is
 generated, so run `npm run gen:backlog-index` after any heading change.
 
+
 It is also the state file for the `/loop` burn-down driver:
 
 ```
