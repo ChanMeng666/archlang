@@ -788,9 +788,9 @@ A.6/A.7（CLI `--accessible --annotate` 与 MCP 对应参数）、A.1（`dims au
 
 (a) `commits/{sha}/pulls` 滞后时，按头分支查找兜底；(b) 守卫测试用子串匹配步骤的 `if`：改为精确白名单，并要求每个非聚合 job 要么是标记 job、要么没有步骤 `if`；(c) 已证明的 push 不会重填 `main` 作用域的 Playwright 缓存——由夜间任务预热；(d) `scripts/release-guard.sh` 只查 10 个必需名里的 7 个（缺 `3D package (check:3d)`）。不许：让证明在存疑时通过（保持 fail-open 即"存疑就全跑"）。
 
-### TR3 · 记录类合并在 `main` 上的判定（2026-11-15 加） — `todo`（低优先） · 未估 · sonnet · 依赖无（线下）
+### TR3 · 记录类合并在 `main` 上的判定（2026-11-15 加） — `doing`（#1329 在途；等所有者裁定，`handoff.md` §4） · 未估 · sonnet · 依赖无（线下）
 
-对 `main` 的 push 加"只含记录"的判定（今天记录类合并会在 `main` 上跑完整套）。列车承载代码 PR 期间价值低；只在记录类合并耽误了要紧的部署时才做。
+对 `main` 的 push 加"只含记录"的判定（今天记录类合并会在 `main` 上跑完整套）。设计：记录类 push 跑完整的 Node 22 套件与 `Node 22 checks`，略去 Node 18、Node 20、Windows 各片、E2E、3D、各工作区构建与 bench；范围判定存疑时回到全跑（fail-open）。选择靠整条腿略去，不靠列出测试名：先前用枚举“读记录的套件”给 `main` 作证的尝试已关闭，两轮评审各找到更多读者。卡在所有者裁定：记录类 push 可否略去平台腿（`REVIEW.md` 把更弱的 CI 当阻断项，除非有裁定；另一选项是保留平台腿，只略去 E2E、构建与 3D）。裁定之后，同一 PR 内修评审余项：(a) `.github/ISSUE_TEMPLATE/**` 的记录 glob 匹配任意扩展名，放在那里的测试文件能让 `check:test-wiring` 被跳过；(b) 重跑 `before` 变红时，较短的记录类运行若绿并关掉 red-main issue，红会被盖住；(c) 文档腿的“所列过滤器匹配某文件”只证明文件存在，不证明 vitest 收得到；(d) `scripts/release-guard.sh` 应要求最新的**完整** push 运行为绿，不是任一绿的 push 运行。
 
 ### TR4 · 守卫（2026-11-15 加） — `todo` · 未估 · sonnet · 依赖无（线下）
 
@@ -829,6 +829,40 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 ### TR15 · 分片平衡的残余（2026-11-19 加，出自 #965 第二轮评审） — `todo` · 未估 · sonnet · 依赖无（线下）
 
 (SF1) `test/gate-select.test.ts` 的 ×1.3 钉只取 {1, 1.3} 两点，而 dataset 与 docs-fences 在 ×1.24–1.27 处不单调；五棵树的期望列表漏了 dataset；中位数刷新后 ×1.3 那行可能变红。(SF2) 低于 1 s 的免费扫描器在 `TREE_MAX_FILES=30` 的上限下能把 ≥1 s 的专门扫描器挤出去（五棵树已有 30 个候选）。(N1) 改 `examples/` 时漏选 `no-duplicate-helpers`，下次刷新表格前一直如此。(N2) 只改测试也会跑 `new-families-byte-identity`（19.7 s）。(N3) `scripts/gen-test-durations.mjs` 对 `--median` 只给一个运行、给父目录、`--drop` 用反斜杠、`-o` 与输入同名、缺一片，都不报错。(N4) 夜间的耗时上传没有 `continue-on-error`，失败会跳过漂移检查。(N5) 表头写 729 个文件，实为 684。(N6) `gate-select.test.ts` 在 describe 时做的工作（16.4 s，对比 8.5 s）。
+
+注：#1328 把 ×1.3 那一组用例改为读冻结的夹具，SF1 里“刷新后那行变红”一项已除；其余仍开着。
+
+- TR16 · `main` 红时拒绝合并（2026-12-10 加） → done (#1326)：列车与 `gh pr merge` 钩子在 `main` 最新一次已完成的 push 运行失败时拒绝合并，须声明覆盖；读不到就放行（fail-open）
+- TR17 · 本地门禁提速与执行者等待协议（2026-12-10 加） → done (#1327)：单进程 `check:drift`、感知测试的 `driftWanted`、`check:quick EXIT=` 行、重锁 5 s 重试、执行者等待协议
+- TR18 · 生成索引稳定化（2026-12-10 加） → done (#1328)：三份生成索引每个输入一行、不含整树计数；`test/gate-select.test.ts` 的冻结夹具用例；刷新时的预算检查（TR19 把它接进 CI）
+
+### TR19 · CI 里的耗时预算检查（2026-12-10 加，出自 #1328） — `todo` · 未估 · sonnet · 依赖无（线下）
+
+在 `Node 22 checks` 里加一步仅供参考的 `node scripts/gen-test-durations.mjs --check`。现在它只在有人用该脚本刷新表格时才跑：两份播种行的文本合并、或没有行的新测试都会绕过它；失败时表格仍被写出。不许：让这一步挡合并。
+
+### TR20 · `gen-test-index.ts` 的 import 扫描（2026-12-10 加，出自 #1328） — `todo` · 未估 · sonnet · 依赖无（线下）
+
+注释/夹具过滤在同一行更早出现任何引号时就跳过匹配，于是 `it("x", async () => { await import("../src/a.js") })`、懒加载 import 的对象字面量、`/* c */ import … from` 会被丢掉。改为仅当更早的引号仍未闭合时才跳过，并在 `test/test-index.test.ts` 钉这三种形状。现有文件没有这些形状。
+
+### TR21 · `gate-select.test.ts` 自带期望（2026-12-10 加，出自 #1328） — `todo` · 未估 · sonnet · 依赖无（线下）
+
+该测试从被测脚本的 `BUDGET_PICKS` 读期望；给测试一份自己的副本，删掉脚本里的一个选择就会使测试变红。
+
+### TR22 · `check-drift` 断言产物是文件（2026-12-10 加，出自 #1327） — `todo` · 未估 · sonnet · 依赖无（线下）
+
+`scripts/check-drift.ts` 按名字精确比较产物；断言每个 `GENERATORS` 的产物都是文件（目录项或大小写之差现在永远不会报成漂移）。
+
+### TR23 · `direct-run.ts` 进 high 层级（2026-12-10 加，出自 #1327） — `todo` · 未估 · sonnet · 依赖无（线下）
+
+`scripts/risk-tier.mjs` 给 `scripts/direct-run.ts` 一条 high 规则：每个生成器的“导入即跑”守卫都靠它，`isDirectRun` 若返回 false，`gen:*` 会无声地什么都不做。改 `RULES` 与 `test/risk-tier.test.ts`。
+
+### TR24 · 脚本注释的纠正（2026-12-10 加，出自 #1327） — `todo` · 未估 · sonnet · 依赖无（线下）
+
+`scripts/gate-select.mjs` 与 `scripts/check-quick.mjs` 的注释把 `gen:test-index`、`gen:surface` 称为读测试代码的生成器；`gen:workspace-seams` 也读 `test/workspace-seams.allow.ts`；`GENERATOR_READS` 还匹配 `.cjs`/`.cts`，没有生成器读它们。只改注释与该匹配。
+
+### TR25 · 吞吐改动之后的复测（2026-12-10 加） — `todo` · 未估 · sonnet · 依赖 TR16–TR24 合并后满七天的合并记录（线下）
+
+对照协调者在这些改动之前取的基线（不在本仓库），读运行，读到之前不下任何结论：产品代码 PR 首次 CI 运行的红率（原 40%）；漂移红的 PR 运行数（原 25 天 32 次，多为 `module-map.md`、`backlog-index.md`、`test/INDEX.md`）；无关 PR 上 `test/gate-select.test.ts` 的红（原 8）；通过的 `check:quick` 的墙钟（中位 181 s；长杆是它的 vitest 一步，不是漂移）与代理对门禁日志的睡眠轮询；每个产品 PR 的与 `main` 同步合并数（原 1.25）；`main` 上红连续的长度（曾一次 13 个 push、19 小时）。验收：数字，读自运行。
 
 ---
 

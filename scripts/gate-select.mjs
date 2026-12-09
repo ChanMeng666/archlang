@@ -1,11 +1,15 @@
 /**
  * What `check:quick` (`scripts/check-quick.mjs`) selects, as pure functions of the changed paths and
  * the tracked files: the directory-scanning guards, the source-tree scanners, the tests named after a
- * changed module, the text guards and the corpus pins, and `planTests`, which orders them under their caps. Zero
- * dependencies; it reads only the files it is handed. `test/gate-select.test.ts` pins it.
+ * changed module, the text guards and the corpus pins, and `planTests`, which orders them under their caps; and
+ * `driftWanted` and `missingBuild` for the drift and typecheck steps. No npm dependencies. Besides the files it is
+ * handed it reads `test/.durations.json`, the root `package.json` (`missingBuild`) and the generated-artifact JSON
+ * through `.claude/hooks/local-gate.mjs` (`generatedArtifacts`: the table is TypeScript, which plain Node cannot
+ * import). `test/gate-select.test.ts` pins it.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
+import { generatedArtifacts as hookArtifacts } from "../.claude/hooks/local-gate.mjs";
 import { CODE, isTest, QUOTED, resolveSpec, SPEC, TEST_DIRS } from "./nearest-tests.mjs";
 
 // ---- the directory-scanning guards -----------------------------------------------------------
@@ -82,7 +86,7 @@ export function scanningGuards(ROOT, dirs, files, scanned = SCANNED_DIRS, durati
 // and collect time (`test/durations-reporter.ts`), most of a scanner's seconds, so a refresh moves a cheap
 // scanner by tenths of a second; free of the budget, that can no longer cut one. The budget covers the
 // costliest set of 1-s-and-over scanners the test-time table's 15 s used to pick, collect included, times 1.3
-// (`test/gate-select.test.ts` pins the picks on the real table and on one 1.3 times costlier).
+// (`BUDGET_PICKS` below, checked at every table refresh).
 export const TREE_ROOTS = ["src", "scripts", "eval", "test", ".claude"];
 export const TREE_MAX_FILES = 36;
 export const TREE_FREE_SECS = 1;
@@ -464,6 +468,131 @@ export function readDurations(ROOT) {
   }
 }
 
+// ---- the budget calibration -------------------------------------------------------------------
+/** The table scales the picks must survive: the table itself, and one as costly as the slowest runner (1.3x). */
+export const BUDGET_SCALES = [1, 1.3];
+/**
+ * The picks the budgets were set for: what the test-time table's 15 / 10 / 5 s picked, the budget-sensitive ones
+ * (a cheaper pick of the same rule rides along). `test/gate-select.test.ts` checks them on a frozen copy of the
+ * table; `scripts/gen-test-durations.mjs` checks them on the real tree whenever it writes `test/.durations.json`,
+ * so a pick a refresh stops fitting is reported to whoever refreshes, as an owner decision on a budget.
+ */
+export const BUDGET_PICKS = {
+  // Each change set's source-tree scanners of 1 s or more that 15 s picked, and `no-replace-chain-escapers`
+  // (0.2 s: cut at 25 s on a run's table before the sub-second rule).
+  scanners: [
+    [
+      "src/",
+      ["src/lint.ts"],
+      [
+        "pure-guard",
+        "core-no-3d",
+        "no-import-side-effects",
+        "sheet-text",
+        "lint-provenance",
+        "dataset",
+        "docs-fences",
+        "no-replace-chain-escapers",
+      ],
+    ],
+    ["test/", ["test/cache.test.ts"], ["no-clock-assertions", "docs-fences", "no-cli-spawn"]],
+    ["eval/", ["eval/l2-run.ts"], ["vocabulary-equivalence", "dataset", "no-replace-chain-escapers"]],
+    [
+      "five-tree",
+      [
+        "src/lint.ts",
+        "test/cache.test.ts",
+        "scripts/gen-module-map.ts",
+        "eval/l2-run.ts",
+        ".claude/hooks/local-gate.mjs",
+      ],
+      [
+        "pure-guard",
+        "core-no-3d",
+        "no-import-side-effects",
+        "sheet-text",
+        "lint-provenance",
+        "vocabulary-equivalence",
+        "no-clock-assertions",
+        "docs-fences",
+        "no-replace-chain-escapers",
+      ],
+    ],
+  ],
+  // A changed module and the costliest of its named tests 10 s picked.
+  named: [
+    ["src/clause-order.ts", "clause-order-byte-identity"],
+    ["src/lint/rules/footprint.ts", "footprint-any-placement"],
+    ["src/elements/opening.ts", "window-opening-fix-charge"],
+    ["src/geometry/joinery.ts", "joinery-pipeline"],
+    ["src/lint/rules/room-contents.ts", "lint-room-contents"],
+  ],
+  // The costliest corpus pins 5 s picked for a change to `pinsFrom`.
+  pinsFrom: "src/lint.ts",
+  pins: [
+    "keep-digests",
+    "nav-grid-residual",
+    "block-stair-frames",
+    "plan-json-dropped",
+    "packages/archlang-3d/test/browser-safety.test.ts",
+  ],
+};
+
+/** A pick's test file: a bare name is `test/<name>.test.ts`, a path is itself. */
+export const pickPath = (n) => (n.includes("/") ? n : `test/${n}.test.ts`);
+
+/** `durations` with every row times `k`, to 0.1 s. */
+export const scaleTable = (durations, k) =>
+  Object.fromEntries(Object.entries(durations).map(([f, s]) => [f, Math.round(s * k * 10) / 10]));
+
+/**
+ * Every `BUDGET_PICKS` pick that no longer fits its budget at a `BUDGET_SCALES` scale, and every sub-second
+ * scanner cut below the ceiling on files, each as one line naming the file, the scale and the budget; [] when
+ * all fit. `related` is the import-distance order from `BUDGET_PICKS.pinsFrom` (`nearestTests`), and
+ * `exampleGuards` the corpus guards (`scanningGuards` over `examples/` by default). A pick the tree no longer
+ * offers (deleted, renamed, no longer a scanner, a named test or a reached pin) is skipped: no budget picks it.
+ */
+export function budgetMisses({ ROOT, files, durations, related, exampleGuards }) {
+  const guards = exampleGuards ?? scanningGuards(ROOT, ["examples"], files, SCANNED_DIRS, durations);
+  const reach = new Set(related);
+  const pinCandidates = new Set(guards.filter((g) => g.pins && reach.has(g.file)).map((g) => g.file));
+  const fileOf = (l) => l.map((g) => g.file);
+  const misses = [];
+  for (const k of BUDGET_SCALES) {
+    const d = scaleTable(durations, k);
+    for (const [name, changed, want] of BUDGET_PICKS.scanners) {
+      const got = fileOf(treeGuards(ROOT, changed, files, TREE_MAX_FILES, TREE_MAX_SECS, d));
+      const all = fileOf(treeGuards(ROOT, changed, files, Infinity, Infinity, d));
+      for (const f of want.map(pickPath))
+        if (all.includes(f) && !got.includes(f))
+          misses.push(
+            `x${k}: ${f}, a scanner the ${name} change set wakes, no longer fits TREE_MAX_SECS (${TREE_MAX_SECS} s) within TREE_MAX_FILES (${TREE_MAX_FILES})`,
+          );
+      const free = fileOf(treeGuards(ROOT, changed, files, Infinity, 0, d));
+      if (free.length <= TREE_MAX_FILES)
+        for (const f of free)
+          if (!got.includes(f)) misses.push(`x${k}: ${f}, a sub-second scanner the ${name} change set wakes, is cut`);
+    }
+    for (const [mod, t] of BUDGET_PICKS.named) {
+      const f = pickPath(t);
+      if (
+        fileOf(namedTests([mod], files, d, Infinity, Infinity)).includes(f) &&
+        !fileOf(namedTests([mod], files, d)).includes(f)
+      )
+        misses.push(
+          `x${k}: ${f}, named after ${mod}, no longer fits NAMED_MAX_SECS (${NAMED_MAX_SECS} s) within NAMED_MAX_FILES (${NAMED_MAX_FILES})`,
+        );
+    }
+    const pins = fileOf(corpusPins(guards, related, PIN_SECS, d));
+    for (const f of BUDGET_PICKS.pins.map(pickPath))
+      if (pinCandidates.has(f) && !pins.includes(f))
+        misses.push(
+          `x${k}: ${f}, a corpus pin a ${BUDGET_PICKS.pinsFrom} change reaches, no longer fits PIN_SECS (${PIN_SECS} s)`,
+        );
+  }
+  return misses;
+}
+
 // ---- the test list ----------------------------------------------------------------------------
 /**
  * What the gate would run, as a pure function of the change set. `related` is the import-distance order
@@ -527,5 +656,42 @@ export function planTests({
 }
 
 // ---- which deterministic CI steps a change set needs -----------------------------------------
-/** `check:drift` runs on every change set that is not only test files (the generators read the whole tree). */
-export const driftWanted = (changed) => !changed.every((f) => TEST_DIRS.test(f));
+/**
+ * The files under a test folder that generators read: code. `gen:test-index` reads every `test/**\/*.ts`
+ * (its `INDEX_PATHSPECS`) and `gen:surface` scans every code file for consumers (its `EXTS`), which
+ * `test/gate-select.test.ts` holds this to, so a test file added, removed, renamed, re-headed or re-imported
+ * moves `test/INDEX.md` (or `public-surface.md`). `gen:module-map` reads no test code.
+ */
+export const GENERATOR_READS = /\.(ts|tsx|mts|cts|js|mjs|cjs|vue)$/;
+
+/**
+ * Every generated artifact: `GENERATORS` (`scripts/generators.ts`) as the local-gate hook reads it, from the
+ * JSON `gen:generated-artifacts` renders for plain Node. Empty when that JSON cannot be read.
+ */
+export const generatedArtifacts = (ROOT) => new Set(Object.keys(hookArtifacts(ROOT)));
+
+/**
+ * Whether `check:drift` runs: unless every changed path (`gone` included) is a test-folder file no generator
+ * reads or writes, such as a fixture, a snapshot or a JSON record. Code under a test folder is an input
+ * (`GENERATOR_READS`); `artifacts` (`generatedArtifacts`) are the outputs, `test/INDEX.md` among them.
+ */
+export const driftWanted = (changed, artifacts = new Set()) =>
+  changed.some((f) => !TEST_DIRS.test(f) || GENERATOR_READS.test(f) || artifacts.has(f));
+
+/**
+ * The type entries of the root `package.json` `exports` (`./dist/*.d.ts`) missing at `ROOT`. The dev
+ * typecheck and each workspace's resolve the core through them, so without `npm run build` tsc fails on
+ * every import of the package. Empty when the manifest cannot be read.
+ */
+export function missingBuild(ROOT) {
+  let pkg;
+  try {
+    pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+  } catch {
+    return [];
+  }
+  const types = Object.values(pkg.exports ?? {})
+    .map((e) => (typeof e === "object" && e !== null ? e.types : undefined))
+    .filter((t) => typeof t === "string");
+  return [...new Set(types)].filter((t) => !existsSync(join(ROOT, t)));
+}

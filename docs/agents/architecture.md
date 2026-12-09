@@ -1,7 +1,7 @@
 # Architecture & conventions
 
-The pipeline and the rules that cross modules. Every module (what it is, what it charges, who
-imports it) is the generated [`module-map.md`](module-map.md) (`npm run gen:module-map`), built from
+The pipeline and the rules that cross modules. Every module (what it is, what it charges) is the
+generated [`module-map.md`](module-map.md) (`npm run gen:module-map`), built from
 each file's own header; the exports of `src/index.ts` are [`public-surface.md`](public-surface.md).
 A fact about one module lives in that module's header, not here. The workspace seam allow-list is
 [`workspace-seams.md`](workspace-seams.md).

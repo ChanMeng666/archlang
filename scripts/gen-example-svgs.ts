@@ -36,6 +36,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compile } from "../src/index.js";
 import type { ViewName } from "../src/index.js";
+import { isDirectRun } from "./direct-run.js";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -171,7 +172,7 @@ export function readExampleSource(name: string): string {
 }
 
 /** Write every curated SVG — the README plans, their drawing-only pictures, then the docs page's two views (CLI entry). */
-function main(): void {
+export function main(): void {
   for (const name of README_SVGS) {
     writeFileSync(resolve(ROOT, svgPath(name)), renderExampleSvg(name, readExampleSource(name)));
   }
@@ -190,4 +191,4 @@ function main(): void {
 }
 
 // Run only when invoked directly (not when imported by the drift test / check-drift).
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (isDirectRun(import.meta.url)) main();

@@ -10,8 +10,8 @@ index of what the names and headers don't say.
   selection rule reads, and the expensive corpus pins (`keep-byte-identity`, `rendered-theme`) and
   `typecheck:all` are CI's, so a quick pass is never merge evidence.
 - `check:drift` reads `git ls-files`: a new file is invisible to `module-map` and `test-index` until it is
-  `git add`ed. CI checks the merge with `main`, so a branch behind `main` can go red on `module-map` with a
-  green local drift. The generator list and its order: `GENERATORS` in `scripts/generators.ts`. Run
+  `git add`ed. CI checks the merge with `main`, so a branch behind `main` can go red on an artifact that
+  carries a whole-file number (`public-surface`, `context-size`) with a green local drift. The generator list and its order: `GENERATORS` in `scripts/generators.ts`. Run
   `gen:example-svgs` after any rendering change.
 - The owner's `npm run check` = `typecheck` + `lint` + `check:test-wiring` + `check:no-npx-in-plugin` +
   `npm test` (`.claude/commands/release-check.md` item 5 names it). `ci.yml` never runs it whole: CI runs
@@ -81,7 +81,12 @@ job map is `ci.yml` itself: its header and each job's comment.
   One run's spread is not a trigger.
 - **A break on a main-only leg** shows in the red push run on `main`, in nightly's pinned issue, and
   blocks a release (`.claude/commands/release-check.md` item 5). Both alarms label their issue `ci-red`:
-  `gh issue list -l ci-red` is the first thing a session checks.
+  `gh issue list -l ci-red` is the first thing a session checks. While `main` is red (its newest decisive
+  `ci.yml` push run failed; `scripts/main-red.mjs`), `npm run train` (build and `--land`) and the hook
+  `.claude/hooks/red-main-gate.mjs` (a `gh pr merge` into this repository) refuse to merge, naming the run.
+  The merge that is the fix declares it: `--fixes-red-main` on the train, the comment `#fixes-red-main` at
+  the end of the `gh pr merge` command line. When `gh` cannot answer, both warn and go on; the hook waits
+  at most 3 s for `gh` plus 2 s for each of its one or two `git remote` reads, the train 5 s.
 - **apt caches.** The E2E legs' system-deps step follows the apt mirror; every apt install sits between
   the `apt-debs` restore and save steps (`.github/actions/apt-debs`; `apt-cache-warm.yml` keeps them warm
   on `main`). To reset a set (the only remedy for a corrupt deb):

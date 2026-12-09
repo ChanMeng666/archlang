@@ -154,8 +154,9 @@ table literal. Record the measured tree and the patch in the baseline's header.
   branches edit a shared literal or predicate — with a control case on the identical geometry, so the
   test can tell "it works" from "the check never ran".
 - **Find the test first, then use the shared helpers.** `test/INDEX.md` (generated; `npm run gen:test-index`) lists,
-  per `src` module, the tests that import it, and per test file its header's first sentence; the last section lists
-  the modules no test imports. A new test file starts with a header comment whose first sentence says what it pins
+  per test file, its header's first sentence and what it imports, and per helper what it imports: search it for a
+  module's path to find its tests (repeat for each helper line); `npm run gen:test-index -- --unimported` prints the
+  modules no test reaches. A new test file starts with a header comment whose first sentence says what it pins
   (the generator fails without one). Do not paste a local copy of what `test/helpers/` provides:
   `corpus.ts` (`corpusFiles()` returns the `.arch` files under `CORPUS_DIRS`; the § 5 sweep adds the Markdown
   fences, via `extractArchBlocks`; `exampleNames()` / `libNames()` the examples, `walkFiles()` the recursive listing), `world.ts` (`worldFor(dir)`, the on-disk World for imports), `digest.ts`
