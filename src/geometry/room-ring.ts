@@ -1,6 +1,5 @@
 /**
- * The room-ring seam: what a room's FLOOR is, read through one place (card ARC2-seam,
- * `archlang-lab/plans/arc2-room-arcs.md`).
+ * The room-ring seam: what a room's FLOOR is, read through one place (card ARC2-seam).
  *
  * A room carries up to three views of one floor (the circle precedent, `resolveCircle` in
  * `src/elements/room.ts`): its exact shape (`circle`, the authored ring), the DISCRETISED ring

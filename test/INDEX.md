@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-614 test files in `test/`, 311 `src` modules, 115 modules no test imports.
+615 test files in `test/`, 311 `src` modules, 115 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -224,6 +224,7 @@ The first sentence of each file's header comment.
 - `test/agent-docs-gate.test.ts` — agent docs name no blocked command.
 - `test/agent-gallery.test.ts` — The agent gallery (`/gallery` on the docs site): plans written by AI agents from a brief.
 - `test/agent-manifests.test.ts` — The agent-directory manifests (`npm run gen:agent-manifests`) are one skill source published in each host's shape.
+- `test/agent-text-hygiene.test.ts` — Agent text and source comments do not regrow history.
 - `test/algebra-leaf.test.ts` — src/algebra/ is a leaf.
 - `test/alias-match.test.ts` — `W_ALIAS_MATCH` — the advisory that a room's use was inferred from an indirect alias, plus the shared `matchVocabulary` / `classifyLabelUses` core it rests on.
 - `test/anchors.test.ts` — source anchors — scene metadata; source anchors — SVG attributes; public API surface.

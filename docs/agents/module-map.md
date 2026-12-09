@@ -289,7 +289,7 @@ Totals: 443 modules in 34 directories.
 | `intent-feasibility.ts` | 388 | 3 | Infeasibility of a brief's stated numbers: the arithmetic that makes "this brief is impossible" checkable, before any plan exists. | none |
 | `intent.ts` | 1819 | 9 | The intent channel — author-time checking of a brief's INTENT against a plan. | none |
 | `ir.ts` | 2180 | 281 | Intermediate representation + `resolve(ast)`. | charges the step meter |
-| `keep.ts` | 1902 | 12 | `keep`: declared invariants, checked by `compile()` and never solved (ADR 0033; plan-soundness PS4.3, design `archlang-lab/plans/plan-soundness/research/2026-10-26-ps43-keep-design.md`). | charges the step meter |
+| `keep.ts` | 1902 | 12 | `keep`: declared invariants, checked by `compile()` and never solved (ADR 0033; plan-soundness PS4.3). | charges the step meter |
 | `label-fit.ts` | 1597 | 8 | A room's label that does not fit shrinks: a **post-pass over the lowered Scene**, after `wrapLabels` and `relocateLabels` (`src/label-placement.ts`) have done what they can at the drawing's label size (#367). | none |
 | `label-placement.ts` | 1127 | 13 | Obstacle-aware relocation of room labels — a **post-pass over the lowered Scene**. | none |
 | `layout.ts` | 318 | 1 | Relational placement (T6.2) — the optional layout seam. | charges the step meter |
@@ -324,7 +324,7 @@ Totals: 443 modules in 34 directories.
 | `segment-select.ts` | 221 | 7 | Segment selectors (plan card PS3.5): `segment north\|south\|east\|west` and `segment containing <room>.<edge>`, written wherever `segment <n>` is. A selector is an ALIAS: it resolves to the one segment index the number would name, and from… | charges the step meter |
 | `share.ts` | 76 | 1 | `@chanmeng666/archlang/share`: the browser-safe half of the playground's `#z=` share link, `#z=<base64url(deflate-raw(utf8))>`, for every consumer with no `zlib` (the playground page and its short-link Worker, the hosted MCP Worker, the… | none |
 | `sheet-tables.ts` | 1405 | 16 | **Sheet tables** — the ROOM SCHEDULE and the derived LEGEND, and beside them the DOOR & WINDOW SCHEDULE (`schedule openings`, rows from `opening-schedule.ts`) and the authored NOTES (`notes "…"`), each drawn only when the plan writes it. | none |
-| `sheet-text.ts` | 167 | 20 | **`sheet text { … }`** — the words a sheet draws, and the decimal mark of its numbers, as the plan writes them (issue #403). The design and what was rejected: `archlang-lab/plans/preview-and-remodel/research/2026-11-02-sheet-text.md`. | none |
+| `sheet-text.ts` | 166 | 20 | **`sheet text { … }`** — the words a sheet draws, and the decimal mark of its numbers, as the plan writes them (issue #403). | none |
 | `sheet.ts` | 610 | 31 | **Paper size + operative drawing scale** — the sheet layer. | none |
 | `site-block.ts` | 15 | 8 | The one `site` block a plan holds, with a `street` (`site`) or without one (`siteWithoutStreet`, RM-D144). A leaf with type-only imports, so the parser, the resolver and every reader of the block's `boundary`/`ground`/`span` share it… | none |
 | `site.ts` | 310 | 13 | The orientation layer: the `site` block's derived direction NAMES, and the one page→compass conversion every consumer of a facing reads. | none |
@@ -506,10 +506,10 @@ Totals: 443 modules in 34 directories.
 | `grid-index.ts` | 247 | 20 | Uniform-grid bucket spatial index over axis-aligned boxes. | none |
 | `intersect.ts` | 341 | 9 | Closed-form intersection and ray-crossing primitives for **wall joinery**. | none |
 | `joinery.ts` | 1251 | 8 | **Wall joinery** — one boundary for a whole set of walls, with no line drawn inside another wall's solid. | none |
-| `min-rect.ts` | 169 | 2 | The exact minimum-area enclosing rectangle of a point set on the 0.001 mm lattice (plan-soundness PS5.1b; design `archlang-lab/plans/plan-soundness/research/2026-10-24-ps5-taste-design.md` §3 R9, R18). | none |
+| `min-rect.ts` | 168 | 2 | The exact minimum-area enclosing rectangle of a point set on the 0.001 mm lattice (plan-soundness PS5.1b; taste criteria R9 and R18). | none |
 | `polygon.ts` | 748 | 83 | Simple-polygon math for **polygonal rooms**. | charges the step meter |
 | `rect.ts` | 502 | 43 | Shared axis-aligned rectangle math for the analysis/repair layer. | none |
-| `room-ring.ts` | 239 | 16 | The room-ring seam: what a room's FLOOR is, read through one place (card ARC2-seam, `archlang-lab/plans/arc2-room-arcs.md`). | none |
+| `room-ring.ts` | 238 | 16 | The room-ring seam: what a room's FLOOR is, read through one place (card ARC2-seam). | none |
 | `union.ts` | 193 | 3 | Boolean of axis-aligned rectangles (union, and difference of "holes") → boundary loops. | none |
 
 ## `src/grammar/`
@@ -559,7 +559,7 @@ Totals: 443 modules in 34 directories.
 | `provenance.ts` | 498 | 7 | Where each lint ruleset number comes from, as data: a table parallel to {@link DEFAULT_RULESET} and {@link LINT_PROFILES}, keyed by profile and ruleset key, with the document, clause, edition and verification grade of every number.… | none |
 | `report.ts` | 108 | 2 | The `arch lint --json` document as a pure function (card CR10): what the CLI's `lint` reports for one source, built here once so the hosted `POST /check` (`packages/mcp-worker`) returns the same document for the same input. `cmdLint`… | none |
 | `rule-ref.ts` | 84 | 15 | Which ruleset number a lint diagnostic was raised against (card RM1.6b), kept BESIDE the diagnostic in a `WeakMap`, never on it: `lint()` returns the same objects, with the same keys, and `JSON.stringify(lint(src))` is unchanged. A rule… | none |
-| `ruleset.ts` | 926 | 30 | The lint ruleset: tunable thresholds, named advisory profiles, and the options type. Split from `lint.ts` so individual rule modules (`./rules/*.ts`) can import the types without a cycle through the `lint()` entry point; `lint.ts`… | none |
+| `ruleset.ts` | 921 | 30 | The lint ruleset: tunable thresholds, named advisory profiles, and the options type. Split from `lint.ts` so individual rule modules (`./rules/*.ts`) can import the types without a cycle through the `lint()` entry point; `lint.ts`… | none |
 | `stair-step-facts.ts` | 100 | 2 | `describe --facts stairs` (borrow plan BW13, issue #1106): the treads and risers each stair on a storey draws, and the riser they climb the storey on, so a downstream reader (a section tool, a stair check) reads them instead of recounting… | none |
 | `storeys.ts` | 120 | 14 | The storeys `lint()` reads and the building fact each is read with: the per-storey {@link BuildingContext} of a multi-storey plan ({@link buildingContexts}) and the plan's dwelling reading (PS2.18). Stated once here so every reader of a… | none |
 | `wc-front-zone.ts` | 80 | 3 | The WC access zone of Approved Document M Vol 1 (2015) M4(2) Diagram 2.5, key "a. WC access zone" [V]: 1100 mm deep in front of the pan, and the 350 mm to the wall side of its centreline, read to both sides (a plan does not say which side… | none |
@@ -618,9 +618,9 @@ Totals: 443 modules in 34 directories.
 
 | Module | Lines | Importers | Summary | Budget |
 | --- | ---: | ---: | --- | --- |
-| `advice.ts` | 169 | 2 | The taste criteria's advice codes, names and sources (ADR 0032). `A_*` codes are advice, not diagnostics: they never enter `lint()`, `describe()` or `src/error-catalog.ts`, and `arch explain` does not know them yet. Every criterion has… | none |
+| `advice.ts` | 168 | 2 | The taste criteria's advice codes, names and sources (ADR 0032). `A_*` codes are advice, not diagnostics: they never enter `lint()`, `describe()` or `src/error-catalog.ts`, and `arch explain` does not know them yet. Every criterion has… | none |
 | `arith.ts` | 76 | 3 | The taste layer's exact arithmetic (ADR 0032; design §2.3). Every value that reaches a pinned byte is decided in integers: counts are plain integers, lengths are lattice integers (the 0.001 mm lattice, below 2³⁶ within `MODEL_RANGE_MM`)… | none |
-| `criteria.ts` | 2613 | 4 | The eleven taste criteria of PS5.1 (R3, R6, R7, R9, R11, R12, R14, R15, R16, R17, R18), as defined in `archlang-lab/plans/plan-soundness/research/2026-10-24-ps5-taste-design.md` §3, and R20 (wet-room stacking, product-roadmap RM1.2b item… | none |
+| `criteria.ts` | 2613 | 4 | The eleven taste criteria of PS5.1 (R3, R6, R7, R9, R11, R12, R14, R15, R16, R17, R18), as defined in the plan-soundness taste design, and R20 (wet-room stacking, product-roadmap RM1.2b item 2), R38 (the entrance room, RM9.20) and R39… | none |
 | `index.ts` | 340 | 5 | `taste(source, { profile?, world? })` — the taste layer (ADR 0032, plan-soundness PS5.1). | none |
 | `profiles.ts` | 51 | 1 | The taste profiles (ADR 0032; plan-soundness PS5.2). A profile is an honestly named bundle of taste numbers (ADR 0005: never a standard's name, never a compliance claim); every number cites its source and how it was checked ([V] read in… | none |
 | `report.ts` | 130 | 4 | The shape of `taste()`'s report (ADR 0032; design §2.2). Key order is part of the contract: the report is built in the order these interfaces list their fields, and pinned by `test/taste-digests.test.ts`. | none |

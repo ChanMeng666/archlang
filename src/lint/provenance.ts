@@ -61,7 +61,7 @@ const conv = (note: string): RuleConvention => ({ verification: "convention", no
 
 // --- the documents, one place each --------------------------------------------------------------
 
-/** GB 50096-2011, read in full in a university-hosted PDF (`archlang-lab` prior-art.md §3.1). */
+/** GB 50096-2011, read in full in a university-hosted PDF. */
 const gb50096 = (clause: string): RuleSource => ({
   document: "GB 50096-2011 住宅设计规范 (Design code for residential buildings)",
   clause,

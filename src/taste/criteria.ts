@@ -1,6 +1,6 @@
 /**
  * The eleven taste criteria of PS5.1 (R3, R6, R7, R9, R11, R12, R14, R15, R16, R17, R18), as
- * defined in `archlang-lab/plans/plan-soundness/research/2026-10-24-ps5-taste-design.md` §3, and
+ * defined in the plan-soundness taste design, and
  * R20 (wet-room stacking, product-roadmap RM1.2b item 2), R38 (the entrance room, RM9.20) and R39
  * (the bedroom hierarchy, RM9.21). Each reads
  * `describe()` facts (what an agent sees) and, where `describe()` rounds or omits, the resolved
