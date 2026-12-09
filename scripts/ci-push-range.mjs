@@ -1,0 +1,127 @@
+#!/usr/bin/env node
+// May this push to `main` be classified by the paths it changed? Run by ci.yml's `changes` job on a
+// push to `refs/heads/main` only. When it says `range=true`, the job runs the PR path's own
+// `dorny/paths-filter` step over `before..sha`, and a push that changed only records then runs the
+// records-only leg, as a records-only PR does (ci.yml header). Zero dependencies; reads the REST API.
+//
+// A usable range iff ALL hold, for the push from `before` to `sha`:
+//   a. `before` is a full, non-zero SHA other than `sha` (a new branch or a missing field is not);
+//   b. the push was not forced (the event's `forced` is the string "false");
+//   c. `before` is a strict ancestor of `sha` (compare API: `ahead`, `behind_by` 0, merge base
+//      `before`) and the comparison changed at least one file;
+//   d. this workflow has at least one push run on `main` for `before`, and every one of them
+//      completed with `success`. A records-only push changes no code, so its short run vouches only
+//      for the records: the code it carries is the code `before`'s green run tested (full, proven,
+//      or itself records-only over an earlier green one). Without this, a docs push on top of a red
+//      `main` would report green, close the main-red issue and deploy.
+// Anything else, including any API error, timeout or unexpected shape, is "not usable": the push then
+// runs in full, exactly as before. It always exits 0.
+//   node scripts/ci-push-range.mjs   (env: GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REPOSITORY, GITHUB_SHA,
+//                                     GITHUB_TOKEN, PUSH_BEFORE, PUSH_FORCED; optional GITHUB_API_URL,
+//                                     GITHUB_OUTPUT, GITHUB_STEP_SUMMARY)
+import { appendFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { isAncestor, restGet } from "./ci-proven.mjs";
+
+const SHA = /^[0-9a-f]{40}$/;
+const ZERO = "0".repeat(40);
+const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const no = (reason) => ({ range: false, reason });
+const message = (e) => (e instanceof Error ? e.message : String(e));
+const repoOf = (r) => r?.full_name ?? (typeof r?.url === "string" ? r.url.replace(/^.*\/repos\//, "") : undefined);
+
+/** Condition d, from a `workflows/ci.yml/runs?head_sha=<before>&event=push&branch=main` response. */
+export function greenBefore(runsResponse, { repo, before }) {
+  if (!isObj(runsResponse) || !Array.isArray(runsResponse.workflow_runs))
+    return { ok: false, reason: "unexpected workflow-runs response" };
+  const all = runsResponse.workflow_runs;
+  if (runsResponse.total_count !== all.length) return { ok: false, reason: "workflow-runs list not on one page" };
+  const mine = all.filter(
+    (r) =>
+      isObj(r) &&
+      r.head_sha === before &&
+      r.event === "push" &&
+      r.head_branch === "main" &&
+      repoOf(r.repository) === repo,
+  );
+  if (mine.length === 0) return { ok: false, reason: `no push run of this workflow on main for ${before}` };
+  const red = mine.find((r) => r.status !== "completed" || r.conclusion !== "success");
+  if (red) return { ok: false, reason: `the push run ${red.id} for ${before} is ${red.status}/${red.conclusion}` };
+  return { ok: true, reason: `the push run for ${before} is green` };
+}
+
+/**
+ * The decision. `get(path)` returns the parsed JSON of a REST GET (it may throw); everything else is
+ * pure. Returns `{ range, reason }`.
+ */
+export async function pushRange(get, { repo, sha, before, forced }) {
+  if (!SHA.test(sha ?? "") || !/^[\w.-]+\/[\w.-]+$/.test(repo ?? "")) return no("missing or malformed run environment");
+  if (!SHA.test(before ?? "") || before === ZERO) return no(`no usable before (${before || "absent"})`);
+  if (before === sha) return no("before is the pushed commit");
+  if (forced !== "false") return no(`a forced push (forced: ${forced || "absent"})`);
+  const compare = await get(`/repos/${repo}/compare/${before}...${sha}?per_page=1`);
+  if (!isAncestor(compare, before)) return no("before is not an ancestor of the pushed commit");
+  if (!Array.isArray(compare.files) || compare.files.length === 0) return no("the push changed no file");
+  const green = greenBefore(
+    await get(`/repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${before}&event=push&branch=main&per_page=100`),
+    { repo, before },
+  );
+  if (!green.ok) return no(green.reason);
+  return { range: true, reason: `${before}..${sha}; ${green.reason}` };
+}
+
+/** `promise`, or `no("timed out")` after `ms`; a rejection is "not usable" too. */
+async function bounded(promise, ms) {
+  let timer;
+  const deadline = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(no("timed out")), ms);
+  });
+  try {
+    return await Promise.race([promise.catch((e) => no(`error: ${message(e)}`)), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Decide, print and write the step output; never throws. `makeGet` and `timeoutMs` are the test's seams. */
+export async function main(env, makeGet = restGet, timeoutMs = 60_000) {
+  let verdict;
+  try {
+    if (env.GITHUB_EVENT_NAME !== "push" || env.GITHUB_REF !== "refs/heads/main") verdict = no("not a push to main");
+    else if (!env.GITHUB_TOKEN) verdict = no("no GITHUB_TOKEN");
+    else {
+      const get = makeGet(env.GITHUB_API_URL || "https://api.github.com", env.GITHUB_TOKEN);
+      const args = {
+        repo: env.GITHUB_REPOSITORY,
+        sha: env.GITHUB_SHA,
+        before: env.PUSH_BEFORE,
+        forced: env.PUSH_FORCED,
+      };
+      verdict = await bounded(pushRange(get, args), timeoutMs);
+    }
+  } catch (e) {
+    verdict = no(`error: ${message(e)}`);
+  }
+  const line = verdict.range
+    ? `Push range usable (${verdict.reason}): its changed paths are classified as a PR's are.`
+    : `Push range not usable (${verdict.reason}): every leg runs in full.`;
+  console.log(line);
+  try {
+    if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);
+    // Written last, once: a failure before this line leaves the output unset (not usable).
+    if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `range=${verdict.range}\n`);
+  } catch (e) {
+    console.log(`::warning::ci-push-range could not write its output: ${message(e)}`);
+  }
+  return verdict;
+}
+
+// Compare real paths: started through a junction or symlink, argv[1] keeps the link path.
+const isEntry = (() => {
+  try {
+    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1] ?? "");
+  } catch {
+    return false;
+  }
+})();
+if (isEntry) await main(process.env);

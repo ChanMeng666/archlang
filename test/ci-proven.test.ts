@@ -505,10 +505,16 @@ describe("ci.yml and the proof agree", () => {
     expect([...named].sort()).toEqual([...(NOTHING_TO_RUN_STEPS as string[])].sort());
   });
 
-  it("every step-guarded leaf guards each step but its markers with the Node 22 checks predicate", () => {
+  it("every step-guarded leaf guards each step but its markers with the Node 22 checks predicate, less a records push", () => {
     const checksIf = inner(jobs.get("node-22-checks")?.jobIf);
     expect(checksIf).toMatch(/^!cancelled\(\) && /);
-    const predicate = (checksIf as string).replace(/^!cancelled\(\) && /, "");
+    const code = "needs.changes.outputs.code != 'false' && ";
+    // Node 22 runs in full on a records-only push; the leaves skip it.
+    expect(checksIf).not.toContain("records_push");
+    const predicate = (checksIf as string)
+      .replace(/^!cancelled\(\) && /, "")
+      .replace(code, `${code}needs.changes.outputs.records_push != 'true' && `);
+    expect(predicate).toContain("records_push != 'true'");
     expect(inner(jobs.get("node-22-tests")?.jobIf)).toBe(checksIf);
     expect(markerJobs.length).toBeGreaterThan(0);
     // A job with a FULL_CI env is a step-guarded leaf, `node-22` aside (its FULL_CI selects the docs leg).
@@ -533,16 +539,21 @@ describe("ci.yml and the proof agree", () => {
     expect(checkNames(jobs.get("bench") as Job)).toEqual(INFORMATIONAL_JOBS);
   });
 
-  it("no gating step is lenient: the only `continue-on-error` steps are the fail-open proof, the bench comment and the durations upload", () => {
+  it("no gating step is lenient: the only `continue-on-error` steps are the fail-open proof and push range, the bench comment and the durations upload", () => {
     const lenientSteps = [...jobs.values()].flatMap((j) =>
       j.steps.filter((s) => s["continue-on-error"] !== undefined).map((s) => `${j.id}: ${s.name ?? s.uses}`),
     );
     expect(lenientSteps.sort()).toEqual([
       "bench: Post benchmark comment",
-      "changes: Check out the proven-run script",
+      "changes: Can the push's changed paths be classified?",
+      "changes: Check out the push scripts",
+      "changes: Classify the changed paths",
       "changes: Did a train PR's full run already prove this commit?",
       "node-22-tests: Upload the shard's per-file durations",
     ]);
+    // The classification is lenient on a push only: a PR's failed classification still fails `changes`.
+    const classify = jobs.get("changes")?.steps.find((s) => s.name === "Classify the changed paths");
+    expect(classify?.["continue-on-error"]).toBe(gh("github.event_name == 'push'"));
   });
 
   it("every reader of `proven` also needs a successful `changes`, and FULL_LEG has one definition", () => {
