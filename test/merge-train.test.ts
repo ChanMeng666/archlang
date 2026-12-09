@@ -320,17 +320,14 @@ describe("pure cores", () => {
     expect(one(records, { error: "2 merge bases" }).why).toBe(
       "one member, but what main brought could not be read (2 merge bases)",
     );
-    for (const bad of [
-      undefined,
-      null,
-      { paths: "docs/plans/x.md" },
-      { paths: [] },
-      { paths: ["docs/plans/x.md", ""] },
-    ]) {
+    for (const bad of [undefined, null, { paths: "docs/plans/x.md" }, { paths: ["docs/plans/x.md", ""] }]) {
       expect(one(bad).required).toBe(true);
       expect(law3({ members: [med], headTree: A, memberTree: B, changed: records, brought: bad }).required).toBe(true);
     }
+    // An empty `changed` for different trees is a broken answer; an empty `brought` is a main that brought
+    // nothing (treeDiff answers `[]` only for equal trees).
     expect(one({ paths: [] }).why).toBe("one member, but no path is listed, yet the trees differ");
+    expect(one(records, { paths: [] }).required).toBe(false);
     // Several members: a review, whatever the paths.
     const two = [med, { number: 2, tier: "medium" }];
     expect(law3({ members: two, headTree: A, memberTree: null, changed: records, brought: records }).required).toBe(
