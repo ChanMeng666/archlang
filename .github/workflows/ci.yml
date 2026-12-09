@@ -355,6 +355,9 @@ jobs:
       - name: Generated artifacts are in sync
         run: npm run check:drift
 
+      - name: No plugin calls npx
+        run: npm run check:no-npx-in-plugin
+
       - name: Authorability eval (offline golden regression guard)
         run: npm run eval:ci
 
