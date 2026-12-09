@@ -242,7 +242,6 @@ describe("partial artifacts in the real generator table", () => {
       "packages/mcp/README.md",
       "editors/vscode/README.md",
       "llms.txt",
-      "docs/says-no.md",
     ]);
   });
 

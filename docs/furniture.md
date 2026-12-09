@@ -666,7 +666,7 @@ shower(6000, 5000)
 Imports need a filesystem, so they work from the CLI and the library but not in the
 browser playground — the flagship `examples/studio.arch` uses inline `furniture` for
 exactly this reason. `examples/furnished-flat.arch` is the worked example: a two-bedroom
-flat furnished with twenty-nine of the thirty-six kinds across all five domains,
+flat furnished with thirty-eight of the hundred and nineteen families across all five domains,
 `archlang validate --strict` clean.
 
 ## Furnishing empty rooms — `archlang finish`
