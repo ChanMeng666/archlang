@@ -68,14 +68,25 @@ describe("test/INDEX.md covers the tree", () => {
     expect(seen).toBeGreaterThan(1000);
   });
 
+  /** The first file whose line names `path` as an import, and that file's text really imports it. */
+  const importerOf = (path: string, lines: string[]): string => {
+    const line = lines.find((l) => named(l).includes(path));
+    expect(line, path).toBeDefined();
+    const file = /^- `([^`]+)`/.exec(line as string)?.[1] as string;
+    const stem = path.replace(/\.ts$/, "").replace(/^test\//, "(?:test/)?");
+    expect(readFileSync(file, "utf8"), file).toMatch(new RegExp(`["'](?:\\.\\.?/)+${stem}(?:\\.js|\\.ts)?["']`));
+    return file;
+  };
+
   it("a module's path finds a test that really imports it", () => {
-    for (const m of ["src/lint.ts", "src/cli/run.ts", "src/analyze.ts"]) {
-      const line = perTest.find((l) => named(l).includes(m));
-      expect(line, m).toBeDefined();
-      const file = /^- `([^`]+)`/.exec(line as string)?.[1] as string;
-      const stem = m.replace(/\.ts$/, "");
-      expect(readFileSync(file, "utf8"), file).toMatch(new RegExp(`["'](?:\\.\\./)+${stem}(?:\\.js|\\.ts)?["']`));
-    }
+    for (const m of ["src/lint.ts", "src/analyze.ts"]) importerOf(m, perTest);
+  });
+
+  it("a module a helper imports is found in two steps: the helper's line, then a test's line naming the helper", () => {
+    // `src/cli/run.ts` reaches most tests through `test/helpers/cli.ts`.
+    const line = helpers.find((l) => l.startsWith("- `test/helpers/cli.ts`"));
+    expect(named(line ?? "")).toContain("src/cli/run.ts");
+    importerOf("test/helpers/cli.ts", perTest);
   });
 });
 
