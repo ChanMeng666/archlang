@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-614 test files in `test/`, 311 `src` modules, 115 modules no test imports.
+615 test files in `test/`, 311 `src` modules, 115 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -74,14 +74,14 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/elements/facets.ts` (1) — `element-facets`
 - `src/elements/fixtures-glyphs.ts` (29) — `catalogue-images`, `cli-manifest`, `docs-furniture-counts`, `drawing-budget`, `equivariance-scene`, `finish-furnish`, `fixture-classifier-drift`, `footprint-any-placement` (+21)
 - `src/elements/furniture.ts` (13) — `furniture-label-fit`, `furniture-relations`, `furniture-rotate`, `glyph-chirality`, `glyph-lib`, `glyphs-kitchen`, `glyphs-living`, `glyphs-misc` (+5)
-- `src/elements/glyph-chirality.ts` (12) — `furniture-mirror`, `glyph-chirality`, `glyph-lib`, `glyphs-bath`, `glyphs-bedroom`, `glyphs-kitchen`, `glyphs-living`, `glyphs-misc` (+4)
+- `src/elements/glyph-chirality.ts` (13) — `docs-furniture-counts`, `furniture-mirror`, `glyph-chirality`, `glyph-lib`, `glyphs-bath`, `glyphs-bedroom`, `glyphs-kitchen`, `glyphs-living` (+5)
 - `src/elements/glyph-lib.ts` (20) — `doors`, `equivariance-scene`, `furniture-mirror`, `glyph-chirality`, `glyph-lib`, `glyphs-batch2`, `glyphs-bath`, `glyphs-bedroom` (+12)
 - `src/elements/glyphs-bath.ts` (1) — `glyphs-bath`
 - `src/elements/glyphs-bedroom.ts` (1) — `glyphs-bedroom`
 - `src/elements/glyphs-kitchen.ts` (3) — `glyphs-kitchen`, `lint-island-fitting`, `lint-seat-drawn-twice`
 - `src/elements/glyphs-living.ts` (5) — `glyphs-living`, `glyphs-misc`, `glyphs-outdoor`, `lint-seat-drawn-twice`, `lint-seat-facing-wall`
 - `src/elements/glyphs-misc.ts` (2) — `glyphs-misc`, `lint-seat-drawn-twice`
-- `src/elements/glyphs-outdoor.ts` (1) — `glyphs-outdoor`
+- `src/elements/glyphs-outdoor.ts` (2) — `docs-furniture-counts`, `glyphs-outdoor`
 - `src/elements/index.ts` (1) — `elements`
 - `src/elements/outdoor.ts` (5) — `export-pdf`, `ground-walkability`, `label-placement-oracle`, `label-placement`, `outdoor`
 - `src/elements/reprint.ts` (1) — `reprint-allowance`
@@ -107,7 +107,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/fix-producers.ts` (2) — `emit-opening-oracle`, `fix-printer`
 - `src/fixable-codes.ts` (1) — `fixable-codes`
 - `src/fixture-orientation.ts` (2) — `fixture-orientation`, `rectilinear-sides`
-- `src/fixtures-catalog.ts` (39) — `catalogue-images`, `clear-of-floor-furniture`, `equivariance-corpus`, `export-dxf-blocks`, `finish-furnish-bounds`, `finish-furnish`, `fixture-classifier-drift`, `fixture-orientation` (+31)
+- `src/fixtures-catalog.ts` (40) — `catalogue-images`, `clear-of-floor-furniture`, `docs-furniture-counts`, `equivariance-corpus`, `export-dxf-blocks`, `finish-furnish-bounds`, `finish-furnish`, `fixture-classifier-drift` (+32)
 - `src/format.ts` (65) — `axes`, `dim-faces`, `fence`, `furniture-against`, `furniture-lint`, `furniture-rotate`, `opening`, `openings-between` (+57)
 - `src/frame.ts` (51) — `compose-assoc`, `d4`, `equivariance-corpus`, `equivariance-fuzz`, `equivariance-scene`, `frame`, `furniture-mirror`, `symmetry` (+43)
 - `src/furnish-table.ts` (2) — `lint-island-fitting`, `lint-label-piece-missing`
@@ -132,12 +132,12 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/impact.ts` (2) — `rectilinear-doors`, `rectilinear-rooms`
 - `src/import.ts` (41) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `block-stair-byte-identity`, `corner-window-byte-identity`, `dim-swap-reprint`, `dim-thickness-callout`, `drawing-budget` (+33)
 - `src/import/limits.ts` (1) — `openplan3d-malformed`
-- `src/index.ts` (462) — `acc-metadata`, `access-graph`, `access-policy`, `accessible-svg`, `af9-byte-identity`, `af9-fixes`, `agent-gallery`, `alias-match` (+454)
+- `src/index.ts` (463) — `acc-metadata`, `access-graph`, `access-policy`, `accessible-svg`, `af9-byte-identity`, `af9-fixes`, `agent-gallery`, `alias-match` (+455)
 - `src/input-limit.ts` (2) — `import-rooted`, `workspace-seams`
 - `src/intent-concepts.ts` (3) — `vocabulary-es-pt`, `vocabulary-living-dining`, `vocabulary-matcher-oracle`
 - `src/intent-feasibility.ts` (1) — `intent-infeasible`
 - `src/intent.ts` (2) — `site-street-optional`, `site`
-- `src/ir.ts` (197) — `access-policy`, `af9-byte-identity`, `af9-fixes`, `annotation-dim-lines`, `arc-openings`, `arc-radius-exact`, `attach`, `axes` (+189)
+- `src/ir.ts` (198) — `access-policy`, `af9-byte-identity`, `af9-fixes`, `annotation-dim-lines`, `arc-openings`, `arc-radius-exact`, `attach`, `axes` (+190)
 - `src/label-fit.ts` (6) — `annotation-dim-lines`, `label-edge-relief`, `label-fit`, `label-leaders`, `label-symbol-ink`, `lint-thickness-unplaced`
 - `src/label-placement.ts` (8) — `label-edge-relief`, `label-fit`, `label-leaders`, `label-placement-oracle`, `label-placement`, `label-symbol-ink`, `label-wrap`, `north-arrow`
 - `src/lexer.ts` (14) — `clause-order-byte-identity`, `diagnostics-volume`, `diagnostics`, `error-value-law`, `expr`, `fmt-lossless`, `imperial-input`, `model-range` (+6)
@@ -172,7 +172,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/opening-junctions.ts` (3) — `af9-byte-identity`, `af9-fixes`, `fixable-codes`
 - `src/opening-relation.ts` (3) — `openings-between`, `rectilinear-doors`, `rectilinear-sides`
 - `src/opening-schedule.ts` (2) — `sheet-annotations`, `window-kinds`
-- `src/parser.ts` (177) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `arc-radius-exact`, `attach`, `axes`, `block-stair-byte-identity`, `block-stair` (+169)
+- `src/parser.ts` (178) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `arc-radius-exact`, `attach`, `axes`, `block-stair-byte-identity`, `block-stair` (+170)
 - `src/pipeline.ts` (2) — `label-leaders`, `work-counts`
 - `src/plan-json.ts` (12) — `datum-ground`, `element-facets`, `format`, `garage`, `plan-json-dropped`, `plan-json-instances`, `polygon-rooms`, `section` (+4)
 - `src/plan-json/room-types.ts` (1) — `vocabulary-es-pt`
@@ -182,9 +182,9 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/reroll.ts` (3) — `keep`, `reroll-findrun-oracle`, `reroll`
 - `src/room-datums.ts` (5) — `openings-between`, `room-datums`, `segment-select`, `shared-grid-byte-identity`, `keep`
 - `src/room-tiling.ts` (7) — `rectilinear-doors`, `rectilinear-rooms-byte-identity`, `rectilinear-rooms`, `rectilinear-sides`, `wall-between-around`, `walls-from-rooms-clauses`, `walls-from-rooms`
-- `src/scene-build.ts` (29) — `annotation-collisions`, `annotation-dim-lines`, `annotation-small-rooms`, `dims-auto-walls`, `equivariance-fuzz`, `export-dxf`, `export-font-cjk`, `export-pdf` (+21)
+- `src/scene-build.ts` (30) — `annotation-collisions`, `annotation-dim-lines`, `annotation-small-rooms`, `dims-auto-walls`, `docs-furniture-counts`, `equivariance-fuzz`, `export-dxf`, `export-font-cjk` (+22)
 - `src/scene-memo.ts` (3) — `annotation-dim-lines`, `drawing-only`, `scene-memo`
-- `src/scene.ts` (74) — `arc-openings`, `arc-radius-exact`, `axes`, `band`, `bbox-derived-position`, `block-stair-winders-walking-arc`, `block-stair`, `corner-window` (+66)
+- `src/scene.ts` (75) — `arc-openings`, `arc-radius-exact`, `axes`, `band`, `bbox-derived-position`, `block-stair-winders-walking-arc`, `block-stair`, `corner-window` (+67)
 - `src/segment-select.ts` (1) — `segment-select`
 - `src/share.ts` (1) — `share-codec`
 - `src/sheet-tables.ts` (6) — `drawing-budget`, `export-pdf`, `schedule`, `sheet-annotations`, `sheet`, `wall-status-drawing`
@@ -198,7 +198,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/taste/index.ts` (3) — `site-street-optional`, `taste-budget`, `taste`
 - `src/text-layout.ts` (13) — `annotation-dim-lines`, `escape-fuzz`, `furniture-label-fit`, `label-fit`, `label-knockout`, `label-leaders`, `label-placement-oracle`, `label-symbol-ink` (+5)
 - `src/text-metrics.ts` (9) — `dim-stagger`, `dim-thickness-callout`, `label-knockout`, `label-placement`, `north-arrow`, `sheet-text`, `text-layout`, `text-metrics` (+1)
-- `src/theme.ts` (26) — `element-facets`, `equivariance-scene`, `export-pdf`, `format`, `furniture-mirror`, `glyph-chirality`, `glyph-dispatch-table`, `glyph-lib` (+18)
+- `src/theme.ts` (27) — `docs-furniture-counts`, `element-facets`, `equivariance-scene`, `export-pdf`, `format`, `furniture-mirror`, `glyph-chirality`, `glyph-dispatch-table` (+19)
 - `src/types.ts` (9) — `datum`, `doors`, `element-cap`, `fixture-orientation`, `furniture-flush`, `furniture-lint`, `garage`, `keep` (+1)
 - `src/vertical.ts` (59) — `block-stair-frames`, `block-stair-shaft`, `block-stair-winders-walking-arc`, `block-stair-winders`, `block-stair`, `circulation-concave`, `circulation-translation`, `element-facets` (+51)
 - `src/view/camera.ts` (5) — `iso-camera`, `iso-mixed-heights`, `iso-painter-order`, `iso-projection`, `iso-sort`
@@ -362,7 +362,7 @@ The first sentence of each file's header comment.
 - `test/docs-facts-text.test.ts` — The docs site states a plan's area by the playground's rule (audit U24): net, labelled, when describe() has it, else centreline, labelled; and its counts agree with their nouns.
 - `test/docs-fences.test.ts` — The live-fence gate — every ```arch block the docs site turns into a running compiler must actually compile.
 - `test/docs-flags.test.ts` — Docs↔manifest flag gate: every `arch <cmd> … --flag` written in a hand-maintained doc must be a flag that command actually DECLARES in `src/manifest.ts`.
-- `test/docs-furniture-counts.test.ts` — The family and word counts `docs/furniture.md` writes out in prose equal the fixture table's.
+- `test/docs-furniture-counts.test.ts` — The counts `docs/furniture.md` writes out in prose equal what the code holds: the families and names of the symbol catalogue, the outdoor families, the handed families, and the families the furnished example uses.
 - `test/docs-headers-drift.test.ts` — The `.md` Content-Type rules in `docs-site/public/_headers` are GENERATED from the PAGES + SITE_PAGES tables (`npm run gen:docs-headers`).
 - `test/docs-hero-source.test.ts` — The landing hero streams a plan WITHOUT its leading comment header, and nothing else about the file changes.
 - `test/docs-home-copy.test.ts` — The docs home page's copy contract (public-surfaces PS-D1, card D2).
