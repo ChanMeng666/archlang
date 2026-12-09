@@ -4,7 +4,8 @@ description: >-
   the cache instead of a slow Ubuntu mirror. `mode: restore` before the install steps pre-fills
   apt's archive directory; `mode: save` after them stores what apt used. The install commands stay
   as they are: apt uses a pre-placed deb whose name (package_version_arch) and size match the index
-  and downloads the rest, so a miss, a partial hit or a stale deb only costs time.
+  and downloads the rest, so a miss, a partial hit or a stale deb only costs time. The restore also
+  checks that the package index resolves an Ubuntu package, and repairs it when it does not.
 
 inputs:
   mode:
@@ -115,6 +116,64 @@ runs:
         echo "APT_DEBS_SET=$SET" >> "$GITHUB_ENV"
         echo "APT_DEBS_KEY=$BASE" >> "$GITHUB_ENV"
         echo "APT_DEBS_MATCHED=${MATCHED:-}" >> "$GITHUB_ENV"
+
+    # The pre-filled debs only spare the download: apt still needs the index to resolve each package
+    # name to the deb it then finds in the archive directory. Some hosted runners boot with an empty
+    # `ubuntu.sources` (actions/runner-images#15501: image 20261207.23.1 on AWS), so `apt-get update`
+    # reads only packages.microsoft.com and every Ubuntu package is "Unable to locate". Every set's
+    # install needs `fonts-unifont` (Playwright's font tools), so the index must offer a candidate
+    # for it. If it does not: print apt's sources, write the stock Ubuntu entry if no Ubuntu source is
+    # configured, and update again, three tries at most with 5 s between them.
+    - name: Make the apt index sound
+      if: inputs.mode == 'restore'
+      shell: bash
+      run: |
+        set -uo pipefail
+        probe=fonts-unifont
+        sources=/etc/apt/sources.list.d/ubuntu.sources
+        candidate() { apt-cache policy "$probe" 2>/dev/null | awk '$1 == "Candidate:" && $2 != "(none)" { print $2; found = 1 } END { exit !found }'; }
+        show() {
+          echo "--- /etc/apt/sources.list"; cat /etc/apt/sources.list 2>&1
+          ls -l /etc/apt/sources.list.d/ 2>&1
+          for f in /etc/apt/sources.list.d/*; do echo "--- $f"; cat "$f" 2>&1; done
+          echo "--- /etc/apt/apt-mirrors.txt"; cat /etc/apt/apt-mirrors.txt 2>&1
+          echo "--- apt-cache policy"; apt-cache policy 2>&1
+          echo "--- apt-cache policy $probe"; apt-cache policy "$probe" 2>&1
+        }
+        sudo apt-get update -qq
+        if c=$(candidate); then
+          echo "apt index: $probe $c is installable ($sources: $(stat -c %s "$sources" 2>/dev/null || echo absent) bytes)"
+          exit 0
+        fi
+        echo "::warning::apt index offers no $probe after apt-get update; apt's sources follow, then the repair"
+        show
+        for attempt in 1 2 3; do
+          if ! grep -qs '^Types:' "$sources" && ! grep -qs '^deb ' /etc/apt/sources.list; then
+            . /etc/os-release
+            if [ -s /etc/apt/apt-mirrors.txt ]; then
+              uris=mirror+file:/etc/apt/apt-mirrors.txt; security=$uris
+            else
+              uris=http://archive.ubuntu.com/ubuntu/; security=http://security.ubuntu.com/ubuntu/
+            fi
+            echo "apt index: no Ubuntu source is configured; writing the stock entry to $sources"
+            printf '%s\n' "Types: deb" "URIs: $uris" \
+              "Suites: $VERSION_CODENAME $VERSION_CODENAME-updates $VERSION_CODENAME-backports" \
+              "Components: main restricted universe multiverse" \
+              "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg" "" \
+              "Types: deb" "URIs: $security" "Suites: $VERSION_CODENAME-security" \
+              "Components: main restricted universe multiverse" \
+              "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg" | sudo tee "$sources" > /dev/null
+          fi
+          sudo apt-get update
+          if c=$(candidate); then
+            echo "::warning::apt index repaired on try $attempt: $probe $c is installable"
+            exit 0
+          fi
+          if [ "$attempt" -lt 3 ]; then sleep 5; fi
+        done
+        show
+        echo "::error::apt index still offers no $probe after 3 tries; the install would fail on every Ubuntu package"
+        exit 1
 
     # Only the debs of packages now installed, at their installed version: a stale version a
     # partial hit restored, or a deb apt fetched for nothing, is not carried forward. When that is
