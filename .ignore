@@ -6,6 +6,10 @@
 # Release history
 CHANGELOG.md
 
+# Shelved plans: research dumps nothing reads (search noise only)
+docs/plans/drawing-set/research/
+docs/plans/drawing-set/spike/
+
 # Generated artifacts (sources: scripts/generators.ts GENERATORS; regenerate with `npm run gen:*`)
 spec.llm.md
 llms-full.txt

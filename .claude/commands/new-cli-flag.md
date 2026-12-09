@@ -1,14 +1,13 @@
 ---
 description: Add a flag to an `arch` command and register it in every place a flag is listed
+disable-model-invocation: true
 ---
 
 # Add a CLI flag
 
 A flag is declared in two tables that a drift test holds equal, read by one command, listed in a third
-table that proves a test exercises it, and echoed in generated docs. The list comes from commit
-`4caf30ed` (`--expected-hash`, five commands) and from `--import-root` (#601, `3731573d`, `12651cb6`).
-Run the tests named below as the quickest way to learn which step you missed; each is cheap.
-The rules for the area: `.claude/rules/cli.md`.
+table that proves a test exercises it, and echoed in generated docs. A step with no failing check is
+a gap: say so in the PR. The rules for the area: `.claude/rules/cli.md`.
 
 ## Steps, in dependency order
 
@@ -38,12 +37,10 @@ The rules for the area: `.claude/rules/cli.md`.
    see `.claude/rules/mcp.md`. No test pairs a flag with a tool argument, so say in the PR that you
    checked. A tool argument is additive and optional (the compat gate reads it).
 7. **Hand-written docs that show the flag**: a doc that carries `arch <command> --flag` must be listed
-   in `DOCS` in `test/docs-flags.test.ts`, or the gate never reads it; every flag it names must be
-   declared. Skills that show the command (`skills/archlang*/SKILL.md`) are generated or gated too
-   (`.claude/rules/generated-artifacts.md`).
+   in `DOCS` in `test/docs-flags.test.ts`, or the gate never reads it.
 8. **Regenerate**: `npm run gen:all` (`docs/cli-reference.md`, `llms-full.txt`, `spec.llm.md`'s CLI
-   block and `src/context-size.ts` all move with a manifest edit); never hand-edit them. Red without it:
-   CI runs `npm run check:drift`. `spec.llm.md` has a 30,000-unit cap (`docs/agents/gotchas.md`).
+   block and `src/context-size.ts` all move with a manifest edit, `gen:llms` before `gen:cli` by the
+   `GENERATORS` order). `spec.llm.md` has a 30,000-unit cap (`docs/agents/gotchas.md`).
 9. **`CHANGELOG.md`**: an `### Added` line under `[Unreleased]`.
 10. **Prove it through the CLI** on a plan that uses the flag and on one that does not (the latter must
     not move), then `npm run check:quick`, push, and read the PR's CI.

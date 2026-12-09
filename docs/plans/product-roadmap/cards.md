@@ -1,8 +1,8 @@
 # 产品规划卡片（RM），v2
 
-规则同 `../drawing-set/cards.md`：选依赖已完成的第一张 `todo` 卡（按阶段的先后排）；同一阶段先做"线"以上的卡。**阶段标题里的日期是参考日期，不是门（RM-D27，所有者 2026-11-11，`README.md` §6.5）：** 卡在真实依赖满足时开工、CI 绿了就合并，不等某个日期或某个阶段"开放"，冻结期也不挡。状态词：`todo`、`doing`、`done`（裁成 id、标题、状态、PR、commit）、`blocked`（等 `README.md` §6 裁定）、`parked`。规模是 AI 协作日，±50%，是估算不是测量；没有估算的写"未估"。"模型"是建议执行者，主会话可改。每张卡都写明不许做什么。
+规则同 `../drawing-set/cards.md`：选依赖已完成的第一张 `todo` 卡（按阶段的先后排）；同一阶段先做"线"以上的卡。**阶段标题里的日期是参考日期，不是门（RM-D27，所有者 2026-11-11，`rulings.md` §6.5）：** 卡在真实依赖满足时开工、CI 绿了就合并，不等某个日期或某个阶段"开放"，冻结期也不挡。状态词：`todo`、`doing`、`done`（裁成 id、标题、状态、PR、commit）、`blocked`（等 `README.md` §6 裁定）、`parked`。规模是 AI 协作日，±50%，是估算不是测量；没有估算的写"未估"。"模型"是建议执行者，主会话可改。每张卡都写明不许做什么。
 
-**状态（2026-11-11 01:18Z → 01:46Z 按 `git` 与 `gh` 读）：** `done` 的有 RM0.3（#689）、RM0.1（#692）、RM8.1 与 RM8.2（#691）、RM0.2（#693，头注释一项拆成 RM0.2b）、RM0.4（三条回复与 #693 的 docs 一行）；做了一部分的有 RM0.5、RM8.4（CLI 一项由 #695 合并，只剩 RM8.4b）、RM1.3a（分支，没有 PR，没绿）；其余全部 `todo`。逐卡的状态行写在各卡下面，恢复点是 `handoff.md`。2026-11-11 新增的卡：RM0.2b、RM1.3c、RM1.4b、RM7.4、RM8.1b、RM8.4b、RM8.10（各在所在阶段）。RM-D9…D16 已由所有者 2026-11-11 批准（`README.md` §6.1），RM-D17…D20 是同日的受托裁定（§6.2）；下面的阶段划分生效。**第 8 轨"视觉质感"（RM8.1…RM8.9，2026-11-11 增补）** 的卡也全部 `todo`：RM-D21 是所有者的方向；RM-D22（第二条车道）与 RM-D23（接触阴影）已由所有者 2026-11-11 批准（`README.md` §6.3）。视觉卡各自放在所在阶段的末尾，排法以 `README.md` §3 为准（两条车道）。估时标"主会话估"的是主会话的估算，±50%。`[语法：词表]` 标记的卡只给已有形式加闭集里的词，不加新子句，但同样依赖 PS7.9、带字节恒等律。
+**状态：** 看各卡标题；顺序以 `v3.md` §3 为准。
 
 **更新（2026-11-11 12:23Z，按 `git` 与 `gh` 读）：** 第二场合并了 #697–#718（`handoff.md` §1.1 有表）：阶段 B 的核心与视觉卡基本完成；1.59.0 的版本号 PR #720 在途；#719（RM8.5）与 #721（RM6.1 第一半）是草稿。**新增高优先卡 RM0.7（编译器路径预算）**，另新增 RM2.1b、RM1.6c、RM8.1e、RM6.1c。
 
@@ -19,7 +19,7 @@
 | 执行者 | 两条车道（RM-D22，所有者 2026-11-11 批准）：一个核心执行者、一个视觉执行者（第 8 轨），外加纯文档卡；每张卡一个 worktree（`docs/agents/orchestration.md`）；一次一个重命令对整台机器生效，重的门禁交给 CI |
 | 每个 PR | 从 `main` 建 worktree，分支 `feat/<card>-<slug>`（文档卡 `docs/<card>-<slug>`）；红队最多两轮；代码 PR 经 `npm run train` 上车，其余按层级直接合并（`docs/agents/commands.md` § Merging a PR） |
 | 规则卡（RM1.2a/b、RM1.7） | 另加：每条规则一对公开夹具（合法图零报、缺陷图必报）进 `test/defect-corpus/`；留出的一对只写进私有 `archlang-lab`，PR 只报它的计数；PR 里写出该规则用 `arch lint --json` 跑过全部 `examples/**` 的报出数 |
-| ~~冻结期 11-24 → 12-01~~ | ~~只合 bug 修复、测量与文档；不发 minor~~ 已由所有者 2026-11-11 取消（RM-D27，`README.md` §6.5）：这一周照常合并，不再是门。仍然成立：Show HN（12-01）之前 `main` 保持绿；任何一次发布（minor 或 patch）都要所有者对那一次的决定 |
+| ~~冻结期 11-24 → 12-01~~ | ~~只合 bug 修复、测量与文档；不发 minor~~ 已由所有者 2026-11-11 取消（RM-D27，`rulings.md` §6.5）：这一周照常合并，不再是门。仍然成立：Show HN（12-01）之前 `main` 保持绿；任何一次发布（minor 或 patch）都要所有者对那一次的决定 |
 | 3D 回放的改动（2026-11-11 加） | 除终帧与海报外，还要比对墙升起过程中的帧（例如回放的 6.75 s、6.80 s 处）。#691 的终帧与海报都对，透缝只在升墙中途出现，是第一轮评审逐帧比对视频时抓到的（`docs/agents/gotchas.md` § PRs & CI） |
 | 执行者的长等待（2026-11-11 加） | 简报写明：可能长时间等待（等资产生成、等机器空闲）之前，先在自己的 scratchpad 写一个状态文件（已做什么、还剩什么），文件按卡命名（例如 `state-rm1.3a.md`，不叫 `state.md`：同一会话的代理共用 scratchpad，2026-11-11 有两个代理互相覆盖过）；机器忙时，小改动先提交，报告写"门禁未跑"，不在长循环里等。两个执行者在长等待中丢过任务卡（`docs/agents/orchestration.md`） |
 
@@ -32,7 +32,7 @@
 
 ## 阶段 A · 立刻（11-10 → 11-12）：发布与对账
 
-执行顺序以 `README.md` §3 的表为准：RM0.3 → RM0.1 → RM0.4 → RM0.5。RM0.4、RM0.5 中的纯文档部分可以由第二个执行者并行。
+执行顺序以 `v3.md` §3 为准：RM0.3 → RM0.1 → RM0.4 → RM0.5。RM0.4、RM0.5 中的纯文档部分可以由第二个执行者并行。
 
 - RM0.3 · 发布 1.58.0 → done (lab)
 - RM0.1 · 记录修正（扩大） → done (lab)
@@ -57,7 +57,6 @@
 
 现象：库的 `explain("constructor")` 抛 `TypeError`（CLI 先拒绝了这个名字，所以只有库露出）。内容：对自有键做守卫。证明：`explain` 对 `constructor`、`__proto__`、`toString` 返回未知码的结果而不抛。不许：改已知码的输出文字。
 
-- RM0.7d · 其他被打包器因不纯而保留的顶层值（2026-11-12 加，出自 #727） → done (lab)
 
 ### RM8.5b · Plan JSON 丢掉用作洞盖的 `outdoor`（2026-11-12 加，出自 #719） — `todo` · 未估 · opus · 依赖无（线下）
 
@@ -81,9 +80,9 @@ run 43015163598（`9a3be392`，11:49:49Z）的 `Deploy mcp (scripted Worker)` sm
 
 - RM0.9 · 兼容检查器把带 `kind` 的联合当作枚举集合（2026-11-12 加，出自 RM-D33 的协调者裁定） → done (lab)
 
-## 阶段 B · 冻结前（11-13 → 约 11-21 切 1.59.0）：~~不加语法~~（RM-D27 作废，`README.md` §6.5：`[语法]` 卡在 PS7.9 合并后就开工，不等阶段）
+## 阶段 B · 冻结前（11-13 → 约 11-21 切 1.59.0）：~~不加语法~~（RM-D27 作废，`rulings.md` §6.5：`[语法]` 卡在 PS7.9 合并后就开工，不等阶段）
 
-执行顺序以 `README.md` §3 的表为准：RM1.3a → RM5.1 → RM1.4 → 发布 1.59.0，线（8 日 = 3 + 2 + 2 + 发布 1，9 个日历日）以下 RM2.1 → RM1.6a → PS7.9。RM0.2 是纯文档卡，也在线上，但由第二个（只做文档的）执行者并行，不计入 8 日。~~切点前合不完的进阶段 D，不挤进冻结期。~~ RM-D27 之后：切点前合不完的卡接着做、绿了就合并，进下一次所有者决定的发布；没有冻结期要躲。
+执行顺序以 `v3.md` §3 为准：RM1.3a → RM5.1 → RM1.4 → 发布 1.59.0，线（8 日 = 3 + 2 + 2 + 发布 1，9 个日历日）以下 RM2.1 → RM1.6a → PS7.9。RM0.2 是纯文档卡，也在线上，但由第二个（只做文档的）执行者并行，不计入 8 日。~~切点前合不完的进阶段 D，不挤进冻结期。~~ RM-D27 之后：切点前合不完的卡接着做、绿了就合并，进下一次所有者决定的发布；没有冻结期要躲。
 
 - RM1.3a · 可达性盲点第一批 → done (lab)
 
@@ -113,7 +112,6 @@ run 43015163598（`9a3be392`，11:49:49Z）的 `Deploy mcp (scripted Worker)` sm
 
 ### ── 线（8 日）──
 
-- RM2.1 · 编辑模型的剩余可见性 → done (lab)
 - RM1.6a · 出处成为数据（#680 前半） → done (lab)
 - PS7.9 · spec 腾空 → done (lab)
 - RM1.4b · 写错大小写的主题名静默无效 → done (lab)
@@ -168,7 +166,7 @@ run 43015163598（`9a3be392`，11:49:49Z）的 `Deploy mcp (scripted Worker)` sm
 
 ## 阶段 C · 原"冻结期"（11-24 → 12-01，日期现为参考）：测量与文档
 
-~~不合任何功能代码。~~ RM-D27（所有者 2026-11-11，`README.md` §6.5）取消了冻结期：本阶段的卡依赖满足就开工，功能代码在这一周也照常合并，只要 `main` 在 Show HN（12-01）之前保持绿。
+~~不合任何功能代码。~~ RM-D27（所有者 2026-11-11，`rulings.md` §6.5）取消了冻结期：本阶段的卡依赖满足就开工，功能代码在这一周也照常合并，只要 `main` 在 Show HN（12-01）之前保持绿。
 
 - RM1.1a · 首次接触复测（第一次） → done (lab)
 
@@ -191,7 +189,7 @@ docs 站一页（名字可改，进 `sync-docs.mjs` 的 PAGES）：一个代理�
 放 `design/`（本目录下；原定冻结期才建，RM-D27 之后提前建了）。每份是对应卡开工前要读的设计，不是实现。**2026-11-11 已写成四份**：`design/schema-policy.md`、`design/walls-facts.md`、`design/slab-and-section.md`、`design/plan-json-scope.md`；各卡的依赖行已注明。原来的要求：
 - `schema-policy.md` → CR11a：`$id` 与变更、弃用政策草案。
 - `walls-facts.md` → RM7.2：字段按 `_derivedWalls` 的真实形状（`points[]`、`closed`、`between` 或 `ring`、厚度、类别、状态，`src/elements/walls-from-rooms.ts`）；按墙 `id`（即 piece 名）与 `heights.walls[]`（`src/describe.ts` 的 `{ id, height }`）、`describe --facts quantities`（`src/analyze/quantities.ts` 按 `id`）对齐；已有的 `describe().derived_walls[].name` 是 spec 名，CR8 切分后一个 spec 对应多个 piece，设计稿要交代新事实与默认 `derived_walls` 的关系；写明"段的粒度在 CRF1 之后才稳定"；新事实进 `engineProbeParts`（`test/helpers/byte-identity-payload.ts`）；消费者一栏照实写。
-- `slab-and-section.md` → RM6.1：DS11 并入时的四件事（拼写取 DS11 的 `section A (x,y)->(x,y)` 还是 #544 的 `from … to …`；进 `describe` 主体还是 opt-in 事实；多层平面上剖切符号画在哪一页；`section` 写进日后 DS5 的 `level a..b` 时 id 怎么不重复，定不下来就保留对 DS5 的依赖）；净高子句的拼写，按 RM-D17（MF-D11 的受托裁定，`README.md` §6.2）。
+- `slab-and-section.md` → RM6.1：DS11 并入时的四件事（拼写取 DS11 的 `section A (x,y)->(x,y)` 还是 #544 的 `from … to …`；进 `describe` 主体还是 opt-in 事实；多层平面上剖切符号画在哪一页；`section` 写进日后 DS5 的 `level a..b` 时 id 怎么不重复，定不下来就保留对 DS5 的依赖）；净高子句的拼写，按 RM-D17（MF-D11 的受托裁定，`rulings.md` §6.2）。
 - `plan-json-scope.md` → RM3.1：范围表，逐个顶层语句对 `src/plan-json*`；列出 J16（每扇窗写 `sill`）与 PS0.18（Hall 往返成 `uses entry`，~~待所有者裁定，未裁则标 `dropped`~~ 设计稿读到它已由 `78e0b7f9` 修掉，`uses` 一行是"往返"；PS0.18 已由 RM-D31 于 2026-11-12 关闭）。RM8.7 的"3D 读 `floor`"在这张表里一起定（`floor` 今天在 `PlanJsonDroppedClause` 里，`src/plan-json/to-json.ts`）。
 - `visual-language.md` → 第 8 轨（RM8.5–RM8.9）。写明：
   - RM8.8：接触阴影与环境遮蔽怎样从几何确定性地烘焙（不用实时阴影图）；帧时间预算的数字与量法（backlog VA.5 的条件；V9 的阴影图实测在 SwiftShader 上多约 55% 帧时间，超过当时约 30% 的预算，`mount.ts` 灯光处的注释）；它进 Mesh3D 与 GLB 还是只在查看器里。
@@ -216,7 +214,7 @@ RM8.1 是查看器缺陷修复，冻结期允许合并；但海报要在 Show HN
 
 ## 阶段 D · 批次 C′（12-02 → 12-16；1.60.0 约 12-21 切）：契约、出处、公开检查集、无损
 
-执行顺序以 `README.md` §3 的表为准：CR11a → RM1.6a（若阶段 B 没做完）→ RM1.6b → CR10 → RM3.1 前半 → 发布 1.60.0，线（12–14.5 日 = 11–13.5 + 发布 1）以下 RM3.1 后半 → PS7.9（若没做完）→ CR11b + RM3.2 → RM4.3。CR9、CR12、RM2.2 在阶段 E 线下。1.60.0 避开 Product Hunt 那一周。RM3.1 按 RM-D10 拆成两半。RM5.4 在线下，~~12-02 之后才开工~~（RM-D27 作废了这个日期；主版本升级仍等所有者）。
+执行顺序以 `v3.md` §3 为准：CR11a → RM1.6a（若阶段 B 没做完）→ RM1.6b → CR10 → RM3.1 前半 → 发布 1.60.0，线（12–14.5 日 = 11–13.5 + 发布 1）以下 RM3.1 后半 → PS7.9（若没做完）→ CR11b + RM3.2 → RM4.3。CR9、CR12、RM2.2 在阶段 E 线下。1.60.0 避开 Product Hunt 那一周。RM3.1 按 RM-D10 拆成两半。RM5.4 在线下，~~12-02 之后才开工~~（RM-D27 作废了这个日期；主版本升级仍等所有者）。
 
 - CR11a · schema `$id` 与变更政策 → done (lab)
 - RM1.6b · 诊断带结构化 `rule`（#680 后半） → done (lab)
@@ -349,7 +347,7 @@ CR11 的其余一半：语言规范独立版本 `lang-1.0`。RM3.2：SBOM（Cycl
 
 ### ST.4 · 块式楼梯可结束在带 `winders` 的四分之一转平台上（2026-11-14 加，RM-D38，#532） — `todo` · 未估 · opus · 依赖无（线下；外部邀请 gerontec，先等他回复）
 
-裁定见 `README.md` §6.12 RM-D38。现象：到 1.61.0，块式楼梯结束在带 `winders` 的平台上仍报 `E_STAIR_PIECES` "must end on a flight"。内容：放宽结尾判定，取最后一级 winder 的后缘作到达边；lint 不需要新概念（`winderGoings` 已把 winder 计为踏步）。若 gerontec 不提 PR，按所有者的话排进下一批，开 PR 时在 #532 贴链接。与 backlog ST.2（行走线画成弦、按弧计）不是同一件事。
+裁定见 `rulings.md` §6.12 RM-D38。现象：到 1.61.0，块式楼梯结束在带 `winders` 的平台上仍报 `E_STAIR_PIECES` "must end on a flight"。内容：放宽结尾判定，取最后一级 winder 的后缘作到达边；lint 不需要新概念（`winderGoings` 已把 winder 计为踏步）。若 gerontec 不提 PR，按所有者的话排进下一批，开 PR 时在 #532 贴链接。与 backlog ST.2（行走线画成弦、按弧计）不是同一件事。
 证明：`haus_winders.arch` 去掉 560 mm 替身梯段后作夹具，编译不再报 `E_STAIR_PIECES`；不用此写法的平面 SVG、`describe()`、`lint()` 逐字节不变（字节恒等律钉值）。
 不许：改 winder 的画法或几何；改 `winderGoings` 的计数。
 
@@ -547,7 +545,7 @@ U.9（净尺寸：房间面对面尺寸作为 `dims auto rooms` 的可选项）�
 
 ### RM3.4 · 英尺英寸显示 — `todo` · 2 日 · opus · 依赖 PS7.9 · `[语法]`
 
-P2-10：`dimension_units standard` 或等价词（由 `gen:*` 的闭集决定），图上尺寸以 `12'-6"` 格式显示；`describe()` 仍是毫米（ADR 0027 口径不动）。英尺英寸**长度字面量**输入已存在（`12ft6in`）；`units ft` 不存在，今天是 `E_PARSE`（证据见 RM9.8 与 [`2026-11-habs-probe.md`](2026-11-habs-probe.md) §9.1）。
+P2-10：`dimension_units standard` 或等价词（由 `gen:*` 的闭集决定），图上尺寸以 `12'-6"` 格式显示；`describe()` 仍是毫米（ADR 0027 口径不动）。英尺英寸**长度字面量**输入已存在（`12ft6in`）；`units ft` 不存在，今天是 `E_PARSE`（证据见 RM9.8 与 `archlang-lab/plans/product-roadmap/evidence/2026-11-habs-probe.md` §9.1）。
 
 证明：不用它的图字节不变；`fmt` 往返；`W_DIM_TEXT_MISMATCH` 仍读得懂。
 
@@ -593,9 +591,9 @@ bobsch-io 在 #362–#370、#405 里明说未做的项（排序依据就是这�
 
 ### 第 8 轨（视觉）· 阶段 G：家具细部与明暗（RM-D94，2026-11-27 加；同日按 #1034 的评审改写）
 
-所有者 2026-11-27 批准（`README.md` §6.40）：把最常见的家具做得更精致，并调整材质与光照。建模思路借鉴 sand3d（Apache-2.0，Python 加 Blender `bpy`）的 `programs/tufted_chair.py`：截面是超椭圆；坐垫由逐层内收的截面放样而成（`upholstered_seat` 的 `crown` 表）；腿有收分。只借思路，不逐行移植代码，不加依赖，也不引入任何第三方模型。ADR 0030 决定 9 的 CC0 资源包现在不做。
+所有者 2026-11-27 批准（`rulings.md` §6.40）：把最常见的家具做得更精致，并调整材质与光照。建模思路借鉴 sand3d（Apache-2.0，Python 加 Blender `bpy`）的 `programs/tufted_chair.py`：截面是超椭圆；坐垫由逐层内收的截面放样而成（`upholstered_seat` 的 `crown` 表）；腿有收分。只借思路，不逐行移植代码，不加依赖，也不引入任何第三方模型。ADR 0030 决定 9 的 CC0 资源包现在不做。
 
-**状态：四张卡都是 `parked`。** 所有者 2026-11-27 的原话是"目前先确保开发计划已经准确完整地落档，暂时不实施"。按本文件的选卡规则，`parked` 的卡不会被挑中。所有者说开工时，协调者把四张卡改回 `todo`，并在 `README.md` §6.40 记下那句原话。
+**状态：四张卡都是 `parked`。** 所有者 2026-11-27 的原话是"目前先确保开发计划已经准确完整地落档，暂时不实施"。按本文件的选卡规则，`parked` 的卡不会被挑中。所有者说开工时，协调者把四张卡改回 `todo`，并在 `rulings.md` §6.40 记下那句原话。
 
 顺序：RM8.11 → RM8.12 → RM8.13 → RM8.14，每张卡依赖前一张，一张卡一个 PR。RM8.12 与 RM8.13 都会移动钉子和关键帧，依次做可以避免两个 PR 互相冲掉对方的重钉。RM8.14 在定下来的几何上调明暗。代码只改 `packages/archlang-3d`。包外会动的只有重生成的资产（`docs-site/public/3d/`），以及 RM8.14 若改 `PREVIEW_LIMITS` 时的各个公开面。不碰 `src/` 或 2D 符号，所以 SVG、`describe()`、`lint()` 逐字节不变。
 
@@ -782,12 +780,6 @@ A.6/A.7（CLI `--accessible --annotate` 与 MCP 对应参数）、A.1（`dims au
 
 只数**合并造成的事故**：重跑能过的、或红在安装步骤（如 apt 的 "Install Chromium system deps"）的不算。基线：2026-11-10 → 11-14 一起（#703 带进 Node 18 上的 `toReversed`，#701、#706 的推送也红在它上面，#705 报警、#708 修复）；同期 11-11 红在 apt 安装步骤上约 7 小时的那次不算。触发（`../ci-throughput-research.md` §10）：连续两周每周超过两起，或一起事故让 `main` 红超过 2 小时。触发前不做；自动回滚只对"上一次绿到这次红之间只有一个合并"的情形。
 
-### TP5 · 复测 — `superseded`（由 TR6 取代，2026-11-15，RM-D48） · 0.5 日 · sonnet · 依赖 TP1、TP2 合并后又过了 7 天的合并
-
-照 `../ci-throughput-research.md` §9 的命令重取 §7 的表，**另加** §10.1 各重开条件要的量：每个合并的 PR 同步几次、P90 开 → 合、job 排队时间中位数、`check-changelog-unreleased` 拒掉 union 合并条目的次数、合并造成的 `main` 事故数（TP4 的数法）、每个 job 的中位时长。写在 §10.2 下面；触发了哪一行就记进本节新的一张卡。
-
-**2026-11-15 之后（RM-D48）：** 合并列车（FT2，#788）、已证明的 push（FT1，#785）与更短的运行（FT3a，#794；FT3c，#798；FT4，#795，列车 #801，`4f432ca1`）已合并；记录在 `../ci-throughput-research.md` §12。下面是它留下的卡，都是线下，一次一张。
-
 ### TR1 · 列车脚本加固（2026-11-15 加） — `todo` · 未估 · sonnet · 依赖无（线下）
 
 `scripts/merge-train.mjs`：(a) 对幂等的读操作有界重试 `gh` 的瞬时错误（HTTP 5xx、超时）——`--land --wait` 曾因一次 502 退出，重跑即过；(b) 更安静的 `--wait`（现在每 30 s 打印所有未完成的检查）；(c) 撤回一个钉的办法（固定首行如 `withdrawn <sha>`，最新的算数）；(d) 在 Linux/macOS 上，工作树状态检查在 `node_modules` 链接被解除之前跑；(e) 一个 run 的 `pull_requests` 为空数组被读成"还没有 run"；(f) 仅低层级豁免是按成员分层，不是按列车自己的 diff；(g) "已评论"标记是纯前缀匹配；(h) `--sync`（把动过的 `main` 合进已有列车）对"放弃再重建"。不许：放宽 `--land` 的任何一项拒绝条件。
@@ -840,7 +832,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 ---
 
-## 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见 `../ai-first-language/README.md` §7，裁定 RM-D60…D64 见 `README.md` §6.27）
+## 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见 `../ai-first-language/README.md` §7，裁定 RM-D60…D64 见 `rulings.md` §6.27）
 
 **已开工（RM-D65，2026-11-18）：** 本轨标着 `todo`（RM-D64 的 blocked 已由 RM-D65 解除）的卡，按 `v3.md` §3 的顺序解锁。下面这句是 RM-D64 原来的范围，留作记录：现在只能做 AF21、AF22（离线测量）、AF26（语法审计，只出文档）、AF9 的设计稿和 AF12 的 ADR 草稿；这两张卡的代码部分，以及其余 `blocked` 的卡，都等所有者一句"开工"。开工之后按下面的顺序做：先 A 波（便宜、纯增量），再做 AF9，然后按 AF21、AF22 的结果定 D 波的形态。这一轨不是新车道：它的卡在核心车道两张卡之间占用核心执行者的位置，一次一张（RM-D22 的两个执行者不变）。
 
@@ -961,7 +953,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 ### RM9.8 · 英尺英寸作为真正的单位（N9；并入 RM3.4；下游请求 5） — `todo`（RM-D64 的 blocked 已由 RM-D65 解除） · 4 日 · opus · 依赖 PS7.9 已做、spec 余量 · `[语法]`
 
-`units ft-in`（或 RM3.4 原定的形式）：内部用 1/16 in 的整数表示，相加精确，尺寸以英尺英寸显示，面积用 sq ft，比例尺（英制/双单位：英尺与米两条刻度，RM9.32 分诊的探针 §3 第 28 条）一并做。公制平面字节不动。做完时 RM3.4 在同一 PR 里裁掉。**证据更新（2026-11-28）：** 第三方实测（[`2026-11-meltflex-review.md`](2026-11-meltflex-review.md) §2.3 第 3 条）把"公制优先，美国用户的平方英尺来自换算"列为局限之一。**证据更新（2026-11-29，RM9.32，`main` `8794a555`）：** `units ft` 今天是 `E_PARSE: Unsupported units "ft" (only "mm" is supported)`；英尺英寸只作长度字面量输入：`size 12ft6in x 10ft` 与 `10ft9.125in` 编译通过，后者存成 3280（3279.775 舍入），输出仍是毫米（[`2026-11-habs-probe.md`](2026-11-habs-probe.md) §9.1）。RM3.4 的"`units ft` 输入已存在"应读作"字面量输入已存在"。不许：把英尺换算成毫米再舍入后存储（这正是今天的缺陷）。
+`units ft-in`（或 RM3.4 原定的形式）：内部用 1/16 in 的整数表示，相加精确，尺寸以英尺英寸显示，面积用 sq ft，比例尺（英制/双单位：英尺与米两条刻度，RM9.32 分诊的探针 §3 第 28 条）一并做。公制平面字节不动。做完时 RM3.4 在同一 PR 里裁掉。**证据更新（2026-11-28）：** 第三方实测（`archlang-lab/plans/product-roadmap/evidence/2026-11-meltflex-review.md` §2.3 第 3 条）把"公制优先，美国用户的平方英尺来自换算"列为局限之一。**证据更新（2026-11-29，RM9.32，`main` `8794a555`）：** `units ft` 今天是 `E_PARSE: Unsupported units "ft" (only "mm" is supported)`；英尺英寸只作长度字面量输入：`size 12ft6in x 10ft` 与 `10ft9.125in` 编译通过，后者存成 3280（3279.775 舍入），输出仍是毫米（`archlang-lab/plans/product-roadmap/evidence/2026-11-habs-probe.md` §9.1）。RM3.4 的"`units ft` 输入已存在"应读作"字面量输入已存在"。不许：把英尺换算成毫米再舍入后存储（这正是今天的缺陷）。
 **待定的设计问题（RM-D149，backlog UF.13，#1273）：** 每个英制字面量各自舍入到整毫米，`12ft` + `12ft` = 7316 而 `24ft` = 7315；改成在 resolve 时只舍入一次（选项 3）会移动每个英制平面的字节、改掉成文的规则，要所有者的 ADR，归本卡一并定；今天只做了诊断提示与文档（RM-D149）。
 
 **路线位置：** 英制输入留在路线上（RM-D160）。做法与门不变：字面量输入已有，缺的是精确的内部表示、英尺英寸显示与 sq ft；UF.13 的一次舍入要所有者的 ADR，归本卡一并定。不许：为这张卡另立第二张英制卡。
@@ -972,6 +964,17 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 - RM9.10 · 层级感知（N3；下游请求 1 与待提的四条） → done (lab)
 - RM9.11 · `repair()` 对家具给出确定的选择（N3；下游请求 3） → done (lab)
+- TP5 · 复测 → done (lab)
+- RM9.19 · brief-to-plan 与 edit-plan 技能在循环干净后跑一次 taste 评审（N3、N8） → done (lab)
+- RM9.20 · 新 taste 准则：入户直通公共房间，没有入口过渡（N3；RM1.2b 同一族） → done (lab)
+- RM9.21 · 新 taste 准则：卧室面积没有层级（N3） → done (lab)
+- RM9.22 · brief-to-plan 的缺项清单：住宅常规项（N3） → done (lab)
+- RM9.24 · 3D 预览的入口写进技能结尾（N4） → done (lab)
+- RM9.26 · 信任信号：provenance 与固定版本写明（对方的局限第 6 条） → done (lab)
+- RM9.28 · HABS 公有领域住宅测绘图覆盖率基准（20 张） → done (lab)
+- RM9.31 · 探针带出的疑似误报：先最小复现，再决定改不改 → done (lab)
+- RM9.32 · 探针缺口清单分诊：对照已有卡去重与核对 → done (lab)
+- RM9.37 · dims auto overall 在近轴斜墙上量出幻影外包（出自 RM9.28） → done (lab)
 
 ### RM9.12 · Plan JSON 带每层的楼梯、洞口、井道占地（N3、N5；下游请求 2） — `todo`（RM-D64 的 blocked 已由 RM-D65 解除） · 2 日 · opus · 依赖 RM3.1 后半
 
@@ -1001,65 +1004,25 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 对 `registerTools`（`packages/mcp/src/tools.ts`）里的每个工具核对：描述是否写明用途、何时用它而不是相邻的工具（例如 `validate` 对 `lint`、`describe` 对 `compile`）、输入输出格式、一个例子；错误结果能否区分"参数错"、"源码有诊断"、"超时或内部失败"和"结果为空"，并说明可否重试。改动只是描述文字与错误结果的结构时，照 `.claude/rules/mcp.md` 的加法约定（模式只增不删）。不许：为此改工具名或删参数。
 
-### 第三方实测（MeltFlex，2026-11-15）带出的卡（2026-11-28 加；证据、核对与读法见 [`2026-11-meltflex-review.md`](2026-11-meltflex-review.md)）
+### 第三方实测（MeltFlex，2026-11-15）带出的卡（2026-11-28 加；证据、核对与读法见 `archlang-lab/plans/product-roadmap/evidence/2026-11-meltflex-review.md`）
 
 对方在 Claude Code 里用 1.62.0 的五个技能端到端跑了一个两室一卫约 80 m² 的 brief：技能被自动选中，验证器抓到门扇碰浴缸（差 25 mm）并被修正，尺寸链闭合；同一 brief 的图像模型方案数字全部不闭合。批评集中在"有效不等于好"：入户直通起居、两卧等大、起居呈带状、没有壁柜与洗衣；另有公制优先、3D 交给了别家、Codex 贵且要开网络、单一维护者宜固定版本。下列卡都是 `todo`，排期由所有者定（审阅稿 §5 有建议的先后）。
-
-### RM9.19 · brief-to-plan 与 edit-plan 技能在循环干净后跑一次 taste 评审（N3、N8） — `done`（#1065） · 0.5 日 · sonnet · 依赖无
-
-`skills/archlang/SKILL.md` 已写"循环干净后跑一次 `archlang score plan.arch --taste generic --json` 与 `archlang preview plan.arch --review -o review.png`，报告分数与 `A_*` 建议，不据此迭代"，但 `skills/archlang-brief-to-plan/SKILL.md` 只有 `preview -o plan.png`，`skills/archlang-edit-plan/SKILL.md` 也要核对。对方的带状起居（10 m × 3.6 m ≈ 2.78:1）按 R9 `A_ROOM_ELONGATED` 的 2:1 门槛会报，但流程没跑到。内容：两个技能在 strict 检查干净之后加这一步，最终报告列出 taste 分数、每条 `A_*` 建议与 review 图，并把"建议不是错误、不据此迭代、由用户决定"写清楚；措辞与 `skills/archlang/SKILL.md` 的那一段一致（读它，不重写）。核对技能文件是否被 `gen:agent-manifests` 复制到 `plugins/`，是则跑生成器。证明：技能相关的现有测试（`npm run check:quick` 选到的）全绿；PR 正文贴一份离线夹具（审阅稿 §6 的同类 brief）按新步骤跑出的 `score --taste` JSON 片段。不许：把 taste 变成门禁或迭代目标；在技能里承诺任何规范合规。
-
-### RM9.20 · 新 taste 准则：入户直通公共房间，没有入口过渡（N3；RM1.2b 同一族） — `done`（#1076，读法见 RM-D106、RM-D107） · 1.5 日 · opus · 依赖 RM1.6a（出处成为数据，已 `done`）
-
-对方第一条批评：入户门直接开进起居室，没有门厅、挂衣处。现有检查都不覆盖：`A_INTIMACY_INVERSION`（R3）查的是公共房间比卧室更深，`W_ENTRANCE_INTO_PRIVATE` 查的是开进私密房间。内容：在 `src/taste/` 加一条 advisory 准则（新的 `A_*` 码与 R 编号，按现有行的格式写 `source`、`verified`、`asks`），判定"住宅的主入口门直接开进 living/dining/kitchen，且门内侧一定深度内没有可读作 entry/foyer/hall 的房间或区域"。入口读法用 `src/analyze/rooms.ts` 已有的 entry/foyer 分类与入口门的选择（`preview --review` 已显示主入口或并列），不另造。出处只取读过的原文（例如 Alexander, A Pattern Language 112 "entrance transition" 或 130 "entrance room"；读不到原文则 `verified` 照实写），阈值（深度）要有出处或写明是 ArchLang 自定并说明理由。只对 `uses` 为住宅的图生效；brief/intent 明说"开门见厅"时不报（读 intent 的方式按现有准则）。证明：§0 规则卡门禁；正反夹具各至少两个（有门厅、门开进走廊、门直开起居、开放式小公寓）；语料上 SVG、`describe()`、`lint()` 字节不变（taste 是 `score` 的输出，不进 `lint`）。不许：做成 W 或进 `lint()`；写"不符合某规范"；按国家猜门厅的默认尺寸。
-
-### RM9.21 · 新 taste 准则：卧室面积没有层级（N3） — `done`（#1085） · 1 日 · opus · 依赖无
-
-对方第二条批评：两间卧室同为轴线 17.6 m²，对次卧太大。内容：一条 advisory `A_*`：住宅里有两间以上卧室、且主卧（或面积最大的卧室）与其余卧室的净面积差在某个比例之内时提示"卧室大小没有分出主次"。比例与"次卧常见面积"要有可读的一手出处（对方引用的 100–144 sq ft 来自他们自己的指南，不能直接用；去找原始来源，读不到就只做"等大"判定、不给推荐面积）。intent 或 brief 明说卧室等大（合租、双主卧）时不报。证明：同 RM9.20 的门禁与字节不变；夹具：等大两卧、主次分明、三卧其中两间等大、intent 声明等大。不许：给出"应缩小到多少"的数值建议；改 `repair` 或 `finish` 去动面积。
-
-### RM9.22 · brief-to-plan 的缺项清单：住宅常规项（N3） — `done`（#1071） · 1 日 · sonnet · 依赖无
-
-对方第四条批评：没有壁柜、没有洗衣，brief 没要技能就没画，"设计师会问"。这是代理层的事，不进语言。内容：在 `skills/archlang-brief-to-plan/SKILL.md` 的"列出 brief 的每一条要求"之后加一步：对住宅 brief，核对一份短清单（入口与挂衣、卧室衣柜、洗衣、储藏、卫生间数量）里 brief 没有提到的项，在写 `.arch` 之前列出来，并对每一项写明采用的假设（画或不画、为什么）或向用户提问；交互不可用时按假设画并在最终报告里列出。清单与"不悄悄改数字"那条规矩并排，口径一致。证明：技能测试全绿；PR 正文附一次离线演练（同类夹具）的报告片段。不许：在技能里写死各国尺寸；把清单变成编译器的诊断。
 
 ### RM9.23 · 图纸表现审计：`finish` 与默认图纸 vs 图像方案的元素（只出设计稿） — `todo` · 1 日 · opus · 依赖无
 
 对方说图像方案"看起来更专业"（家具符号、填充、指北针），读者不核对数字时更有说服力。内容：在 `design/` 下出一份审计：(1) `brief-to-plan` 技能描述说"finishes it as a sheet"，核对它是否总跑 `archlang finish`、跑了之后图纸多了什么；(2) 逐项列出默认图纸已有与没有的表现元素（指北针、比例尺、墙体填充/剖切填充、家具符号、房间名与面积、图框），对照 `docs/agents/iron-laws.md` 的绘图律（绘图改动不移动 `describe()`/`lint()`，字形不得新增手性）判定哪些可以作为默认、哪些只能作为选项；(3) 给出候选改动的清单与各自的字节影响预估。与 RM9.34（探针带出的图纸排版设计稿：两层一张、自由引线、折断线、百叶墙）互相引用，不重复对方的清单。证明：设计稿本身；不改任何源码字节。不许：本卡里改绘图；为了"好看"画出没有依据的东西（虚构家具、虚构门）。
 
-### RM9.24 · 3D 预览的入口写进技能结尾（N4） — `done`（#1068，ZIP 钉住 3D 版本见 RM-D103） · 0.5 日 · sonnet · 依赖无
-
-对方把 ArchLang 的 PNG 交给 MeltFlex 去做 3D，没有发现 ArchLang 自己有 3D 预览（`packages/archlang-3d` 的 GLB、Scene3D JSON、离线 HTML；playground 的 Plan | 3D 切换与 Download GLB）。内容：`archlang-brief-to-plan` 与 `archlang-export` 技能的最终报告加一行 3D 入口：有 MCP 时用 `link` 工具给 playground 链接并说明可切到 3D；只有 CLI 时给出 `archlang-3d` 的命令（先读 `packages/archlang-3d` 的 README，照它写）。措辞用"3D preview"，按 `.claude/rules/archlang-3d.md` 的口径（预览，不是设计或施工文件）。证明：技能测试全绿；在 `.claude/rules/archlang-3d.md` 与 MCP 测试约束下核对文字。不许：改 MCP 工具描述去承诺 3D（测试禁止）；让核心依赖 `archlang-3d`。
-
 ### RM9.25 · Codex 路径：断网可用与上下文成本（N8；与 RM9.17 同一处）（只出设计稿） — `todo` · 1 日 · opus · 依赖无
 
 对方同一 brief 在 Codex 里约 $2.07（Claude Code $0.73），且要先打开网络权限，因为技能经 `npx` 调 CLI。内容：在 `design/` 下出一份调查：(1) Codex 沙箱默认断网时技能的哪一步失败、失败时的报错是否告诉代理怎么办；(2) 断网可用的选项（插件里随带固定版本的 CLI、全局安装的说明、只读 `spec.llm.md` 的降级路径），各自的体积、更新与 provenance 代价（核心零运行时依赖）；(3) 上下文成本：两次运行的差别里哪些可能来自 spec 与技能的长度，与 RM9.17 的逐节判定对齐；只用离线手段（字节数、token 估算），不跑付费评测。证明：设计稿。不许：跑 `eval:live` 等付费评测（所有者专属）；本卡改技能或插件。
-
-### RM9.26 · 信任信号：provenance 与固定版本写明（对方的局限第 6 条） — `done`（#1066） · 0.5 日 · sonnet · 依赖无
-
-npm 已发布 SLSA provenance（`npm view @chanmeng666/archlang@<version> dist.attestations` 有 `https://slsa.dev/provenance/v1`，发布是无令牌 OIDC），README 第 104 行只写了单一维护者那一句。内容：README（与 `skills/*/SKILL.md` 的 `compatibility` 行，按需要）加一两句：发布带 provenance、怎样核对（`npm audit signatures` 或上面的命令）、在技能与 CI 里固定版本的写法（`npx -y @chanmeng666/archlang@<version>`）。版本号不写进文档（AGENTS.md：版本来自 npm/tag），用占位。证明：README 的现有测试与漂移检查全绿；命令在本机跑一次贴出输出。不许：写具体版本号；声称"已审计""安全"之类没有出处的话。
 
 ### RM9.27 · 公开页面引用这篇第三方实测（措辞律之内） — `todo` · 0.5 日 · sonnet · 依赖所有者看过措辞
 
 这是至今第一篇与维护者无关的第三方实测，结论是 ArchLang 画出的平面数字闭合而图像方案不闭合。内容：在 README 或文档首页的合适位置加一行引用与链接，照 `docs/seo.md` §4 的措辞律：写"一篇独立的测试（MeltFlex，2026-11）在同一个 brief 上运行了…"，注明对方销售 3D 工具、与本项目无关；不转述对方的星数与费用；不用"best""first""only"。证明：`test/docs-page-meta.test.ts` 等公开文字守卫全绿；`docs:build`。不许：转载原文段落；把对方的时间与费用写成我们的基准；暗示认证或背书。
 
-### 真实专业平面图复刻探针（HABS，2026-11-28）带出的卡（RM-D96；证据与读法见 [`2026-11-habs-probe.md`](2026-11-habs-probe.md)）
+### 真实专业平面图复刻探针（HABS，2026-11-28）带出的卡（RM-D96；证据与读法见 `archlang-lab/plans/product-roadmap/evidence/2026-11-habs-probe.md`）
 
 一个代理只用公开 spec 与 CLI，约 16 分钟把一张公有领域的 HABS 测绘图（Breuer Exhibition House，1949）写成 `.arch`。11 个房间的净面积与印刷值相差都在 3.1 % 以内，其中 7 个在 0.5 % 以内。缺口集中在三处：墙体（混厚、独立建筑、百叶）、英尺英寸、图纸排版。`E_OPENING_NIB` 拒绝了 8 扇真实存在的贴角门，严格校验对这栋住了七十多年的房子留下 13 条警告。下列卡都是 `todo`，排期按 `handoff.md` §2 与 `v3.md` §3，所有者决定；先后建议：RM9.31 与 RM9.32 是小卡，先做；RM9.28 接着做；RM9.29 依赖 RM9.28；RM9.30 只出设计稿，可与 RM9.28 并行。
-
-### RM9.28 · HABS 公有领域住宅测绘图覆盖率基准（20 张） — `done`（#1075：20 张、20 份夹具与逐张记录在 `habs-benchmark/`，结果见 [`2026-11-habs-benchmark.md`](2026-11-habs-benchmark.md)；20 份都编译通过，4 份严格校验干净；五个缺口、五个疑似误报，新开 RM9.37） · 3 日 · opus · 依赖无（与 RM9.31、RM9.32 的结论互相引用）
-
-**目的：** 量出 ArchLang 能把真实专业平面图表达到哪一步，并收集检查对已建成住宅的全部判断，作为路线图的输入。
-
-**内容：**
-1. 从 HABS（Library of Congress / Wikimedia Commons，许可必须是 "Public domain"）选 20 张住宅平面测绘图：年代、地区、层数、构造各有分散；每张记下出处 URL、调查号、许可。
-2. 每张由代理只用公开 spec 与 CLI 写成 `.arch`；按探针 §3 的三档（能表达 / 近似 / 做不到）逐元素记录；按 §2 的表记录印刷尺寸与 `describe` 净面积的偏差；记录每一条拒绝与警告，读法分三类：真错误 / 规则对真实建筑过严 / 无法判断。
-3. 汇总：每类元素的可表达比例、最常见的五个缺口、最常见的五个疑似误报，写成 `docs/plans/product-roadmap/` 下的一份结果文档，不进任何评测分数。
-
-**证明：** 结果文档加 20 份 `.arch` 与出处表。夹具放在 `eval/`、`examples/` 以外的地方（例如 `eval/coverage-habs/`，由执行者按 `docs/testing.md` 的夹具规则定），不进任何字节同一性定律的语料，不改任何已有分数或基线。
-
-**不许：**
-- 跑付费评测：`eval:live` 等是所有者专属；代理在订阅额度内手写即可。
-- 用 Reddit 或任何许可不明的图；把结果写成"ArchLang 能复刻 N % 的真实平面"之类的对外宣称，除非另有所有者裁定。
-- 为了让夹具通过而改规则（规则改动走 RM9.31）。
 
 ### RM9.29 · 开放数据集转换器 → 带署名发布的 `.arch` 语料（先做 Modified Swiss Dwellings） — `todo` · 4 日 · opus · 依赖 RM9.28（缺口清单决定转换范围）
 
@@ -1096,34 +1059,7 @@ npm 已发布 SLSA provenance（`npm view @chanmeng666/archlang@<version> dist.a
 
 **不许：** 本卡改编译器或规则；为通过而滑动门洞；动 iron law（若设计需要，写成提案交所有者）。
 
-### RM9.31 · 探针带出的疑似误报：先最小复现，再决定改不改 — `done`（#1067；结果在探针 §8） · 1.5 日 · opus · 依赖无
-
-**内容：** 对下列每一条，先写一个最小平面复现：复现不了就关掉并记录原因，复现了就判定是规则缺陷还是建筑本身的问题，再决定修、改文案或保留。
-
-1. `W_BATH_VIA_BEDROOM`：二层卫生间是主卧套卫，一层另有走廊卫生间，仍然报警。核对规则是否按层判断、是否认得套卫。
-2. `W_HOB_UNDER_WINDOW`：声明 1400 mm 窗台后仍然报。核对规则是否读窗台高度。
-3. `W_STAIR_NO_LANDING`：室外楼梯底部落在铺地、顶部落在阳台。核对室外地面与阳台是否算平台。
-4. 一扇窄门同时触发 `W_DOOR_CLEARANCE` 与 `W_PATH_TOO_NARROW`。核对是否应当去重或互相引用。
-5. `north <角度>` 可用而 spec 只列四个方向，且旋转后剖切符号报 `E_SECTION_LOOK`。核对 spec 与行为哪个对。
-
-**证明：** 每条一个先红后绿的测试，或一份"复现不了 / 按设计如此"的说明。任何修复都要证明对示例语料的 `describe()`/`lint()` 影响按 iron laws 列明。
-
-**不许：** 没有复现就改规则；为了让探针平面通过而放宽规则；改动 SYNONYMS_VERSION / JUDGE_VERSION（所有者专属）。
-
-### RM9.32 · 探针缺口清单分诊：对照已有卡去重与核对 — `done`（2026-11-29：31 条分诊，已有卡 9、按设计不做 2、新卡候选 5 条、不值得做 8、无缺口 7；新卡 RM9.33–RM9.36 共 4 张；三项必查见探针 §9） · 0.5 日 · sonnet · 依赖无（只改本目录文档）
-
-**内容：** 把 [`2026-11-habs-probe.md`](2026-11-habs-probe.md) §3 的每一条对照 `cards.md`、`docs/backlog.md` 与 ADR，标成以下四类之一：已有卡（写卡号）/ 新卡候选 / 按设计不做（写 ADR）/ 不值得做。
-
-必查项：
-- **英尺英寸：** RM3.4 写"`units ft` 输入已存在"而探针报告 `units ft` 被拒，在本机用最小平面核对后，在 RM9.8 下补一行证据。
-- **墙体：** 混用外墙厚度、`walls from rooms` 遇到不连通楼面时的报错（一个错误连带 33 个；应直接说明是第二栋）。
-- **图纸排版：** 两层一张图纸、引线标注、折断线、百叶屏风墙。
-
-**证明：** 本目录内的文档改动；`docs:build` 不适用（不是 `docs/*.md` 页面），按本目录惯例提交。
-
-**不许：** 本卡写代码或开新的语言形式（新形式要单独的卡与字节同一性定律）。
-
-下面四张卡出自 RM9.32 的分诊（[`2026-11-habs-probe.md`](2026-11-habs-probe.md) §9），状态都是 `todo`，排期按 `handoff.md` §2，所有者决定。
+下面四张卡出自 RM9.32 的分诊（`archlang-lab/plans/product-roadmap/evidence/2026-11-habs-probe.md` §9），状态都是 `todo`，排期按 `handoff.md` §2，所有者决定。
 
 ### RM9.33 · 探针带出的诊断措辞与 spec 小修（出自 RM9.32） — `todo` · 1 日 · opus · 依赖无
 
@@ -1137,7 +1073,7 @@ npm 已发布 SLSA provenance（`npm view @chanmeng666/archlang@<version> dist.a
 
 ### RM9.34 · 图纸排版设计稿：两层一张、自由引线、图纸级折断线、百叶墙（出自 RM9.32；只出设计稿） — `todo` · 1.5 日 · opus · 依赖无
 
-**内容：** 在 `design/` 下出设计稿，对 [`2026-11-habs-probe.md`](2026-11-habs-probe.md) §3 第 4、9、29、30 条各回答：今天的最近写法（多层每层一页、ADR 0035 只有房名引线、楼梯梯段折断线、`fence panel` 不是墙）、新增什么、是否碰 iron laws 的绘图律（绘图改动不移动 `describe()`/`lint()`，字形不得新增手性）、字节影响预估。与 RM9.23（图纸表现审计）互相引用，不重复它的清单。
+**内容：** 在 `design/` 下出设计稿，对 `archlang-lab/plans/product-roadmap/evidence/2026-11-habs-probe.md` §3 第 4、9、29、30 条各回答：今天的最近写法（多层每层一页、ADR 0035 只有房名引线、楼梯梯段折断线、`fence panel` 不是墙）、新增什么、是否碰 iron laws 的绘图律（绘图改动不移动 `describe()`/`lint()`，字形不得新增手性）、字节影响预估。与 RM9.23（图纸表现审计）互相引用，不重复它的清单。
 
 **证明：** 设计稿本身；不改任何源码字节。
 
@@ -1160,30 +1096,6 @@ npm 已发布 SLSA provenance（`npm view @chanmeng666/archlang@<version> dist.a
 **证明：** 先红后绿的测试；对示例语料 `lint()`/`describe()` 的影响逐个列出（RM9.31 量过为 0 份移动，须重量）。
 
 **不许：** 没有复现就改规则；放宽任何现有检查。
-
-### RM9.37 · dims auto overall 在近轴斜墙上量出幻影外包（出自 RM9.28） — `done`（#1078，RM-D108） · 1.5 日 · opus · 依赖无
-
-**现象：** `dims auto overall` 在一道接近某条轴、但不正好平行于它的墙上，印出比建筑大得多的总尺寸，没有任何诊断，页面也跟着撑大。
-
-- **最小复现：** 一圈 200 mm 的闭合外墙，围着一个转了 1° 的 4 m 方形，`wall exterior thickness 200 { (0,0) (4000,70) (3930,4070) (-70,4000) close }`。它印出 "15500.32"，而 `describe` 的 `bbox_outer` 是 4273.47。
-- **角度扫描**（同一个方形，`8794a555` 的构建）：0° 印 4200，与 `bbox_outer` 相同；0.1° 印 118292.89（`bbox_outer` 4207.35）；0.5° 印 26893.02；1° 印 15497.89 / 15592.03；2° 印 9851.22；5° 印 6625.12；10° 印 5785.18（`bbox_outer` 4865.71）；45° 与 `bbox_outer` 相同。越接近轴，错得越多。
-- **HABS 基准**（[`2026-11-habs-benchmark.md`](2026-11-habs-benchmark.md) §5）：h09 印出 10704.17 x 31541.12，而 `bbox_outer` 是 8864 x 14467；h23 印出 18471，而 `bbox_outer` 是 16983。
-
-**机理**（`src/facade.ts`，RM9.28 评审第 1 轮读出，执行者核过行号）：
-- `probeSide`（第 285–288 行）只接受与该面正好平行的墙段，近轴斜墙因此落空，转到 `outlineOuter`（第 313–322 行）。
-- `outlineOuter` 用 `facadeProfile` 的 `faceOff = (t/2)·√(1+m²)`（第 130 行）。墙越接近垂直于量测方向，斜率 m 越大，偏移就越大，并量到了有限长墙段的端点以外。
-- 由此得出的 lo/hi（第 351–354 行）交给 `scene-build.ts` 第 570 行的总尺寸链。
-
-**内容：** 先把最小平面与角度扫描写成先红后绿的测试。再改成按形状量：外侧位置取墙段面多边形的真实端点（与 `outerFaceBounds` 同一读法，派生位置来自形状），不用斜率外推。
-
-**证明：**
-- 一条跨旋转角度的定律测试：同一个闭合墙环在 0°–90° 的一组角度上（含 0.1°、0.5°、1°、89.9°），印出的总尺寸等于 `describe().bbox_outer` 在该轴上的长度（到 `num-format` 的精度）。
-- 字节同一性扫描（`docs/testing.md` §5，before 侧取 `git archive`，先植入一处改动证明扫描能失败）：只有带近轴斜墙、又写了 `dims auto` 的平面移动，而且只移动 SVG；`describe()`/`lint()` 不动。每个移动的行都用"放回 `main` 的 SVG 复现旧摘要"来证明。
-
-**不许：**
-- 抬高任何绘图或页面预算，或改 `drawCost`，来容纳被撑大的页面。
-- 靠不画、截断、加 `W_*` 警告或对近轴墙不出尺寸链来让数字消失。
-- 改 `describe().bbox_outer` 去迁就尺寸链。
 
 ### 托管导出与公开描述带出的卡（RM-D117、RM-D118，2026-11-30；计划、清点与验收清单见 [`../hosted-export.md`](../hosted-export.md)）
 
@@ -1234,7 +1146,7 @@ npm 已发布 SLSA provenance（`npm view @chanmeng666/archlang@<version> dist.a
 
 **不许：** 把试验构建合进 `main`；在没有通过之前写“托管服务器出 PDF”。
 
-### 竞品试用第 3 轮带出的卡（2026-11-30 加；证据、对照今天代码的核对与读法见 [`2026-11-competitor-trials-cycle3.md`](2026-11-competitor-trials-cycle3.md)）
+### 竞品试用第 3 轮带出的卡（2026-11-30 加；证据、对照今天代码的核对与读法见 `archlang-lab/plans/product-roadmap/evidence/2026-11-competitor-trials-cycle3.md`）
 
 九张卡都是 `todo`，没排期；排期按 `handoff.md` §2 与 `v3.md` §3，所有者决定。"建议优先级"是协调者的建议，不是裁定；需要所有者先定的点列在那份文档的 §5。复现都在 npm 1.69.0 与 `main@30c6019c` 上做过。
 
@@ -1352,7 +1264,7 @@ npm 已发布 SLSA provenance（`npm view @chanmeng666/archlang@<version> dist.a
 
 ### RM9.50 · 托管查看器：拖动不选中文字，连接后按平面 Fit（出自影片制作实测；建议 P1） — `todo` · 0.5 日 · sonnet · 依赖无
 
-**现象（`2026-12-film-production-findings.md` §1 F1）：** claude.ai 里的 "ArchLang · compile" 卡片（`packages/mcp-worker/src/viewer/viewer.html`）拖动平移时会选中图上的文字标注，Fit 之后高亮还在；刷新对话后卡片停在 "Connecting to ArchLang..." 直到滚进视野，加载后显示整张 A3 图幅而不是按平面 Fit。
+**现象（`archlang-lab/plans/product-roadmap/evidence/2026-12-film-production-findings.md` §1 F1）：** claude.ai 里的 "ArchLang · compile" 卡片（`packages/mcp-worker/src/viewer/viewer.html`）拖动平移时会选中图上的文字标注，Fit 之后高亮还在；刷新对话后卡片停在 "Connecting to ArchLang..." 直到滚进视野，加载后显示整张 A3 图幅而不是按平面 Fit。
 
 **内容：** 平移手势期间禁止选中（图形区 `user-select: none`，或在 pointerdown 时阻止默认选择）；首次连接与重新连接后执行一次与 Fit 按钮相同的取景。复制标注文字如果有人要，留一个显式入口，不靠拖选。
 

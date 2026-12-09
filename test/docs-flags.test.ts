@@ -60,7 +60,6 @@ const DOCS = [
   "docs/furniture.md",
   "packages/mcp/README.md",
   ".claude/agents/arch-author.md",
-  ".claude/commands/regen.md",
   ".claude/commands/verify-loop.md",
   ".claude/commands/release-check.md",
   "llms-install.md",
