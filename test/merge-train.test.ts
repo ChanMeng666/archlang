@@ -608,6 +608,10 @@ describe("pure cores", () => {
     expect(() => parseArgs(["--abandon", "1", "--wait"])).toThrow(/--wait/);
     expect(() => parseArgs(["1", "--force"])).toThrow(/unknown argument --force/);
     expect(() => parseArgs(["--land", "1", "--abandon", "2"])).toThrow(/once/);
+    expect(parseArgs(["12"])).toMatchObject({ fixesRedMain: false });
+    expect(parseArgs(["12", "--fixes-red-main"])).toMatchObject({ mode: "build", fixesRedMain: true });
+    expect(parseArgs(["--land", "40", "--fixes-red-main"])).toMatchObject({ mode: "land", fixesRedMain: true });
+    expect(() => parseArgs(["--abandon", "40", "--fixes-red-main"])).toThrow(/--fixes-red-main goes with/);
   });
 });
 
@@ -708,7 +712,7 @@ const GH_SHAPES: RegExp[] = [
 /** A fake `gh` over the PR table: every call recorded, the merge and `main`'s push runs scripted. */
 function fakeGh(
   r: ReturnType<typeof setup>,
-  script: { merge?: () => { status: number; stderr?: string }; mainRuns?: unknown[] } = {},
+  script: { merge?: () => { status: number; stderr?: string }; mainRuns?: unknown[]; noChecks?: boolean } = {},
 ) {
   const calls: string[][] = [];
   const ok = (v: unknown) => ({ status: 0, stdout: typeof v === "string" ? v : JSON.stringify(v), stderr: "" });
@@ -740,6 +744,7 @@ function fakeGh(
         );
       }
       const checks = /commits\/([0-9a-f]{40})\/check-runs/.exec(path);
+      if (checks && script.noChecks) return ok({ total_count: 0, check_runs: [] });
       if (checks)
         return ok({ total_count: 1, check_runs: [{ name: "Node 22", status: "completed", conclusion: "success" }] });
       const commit = /git\/commits\/([0-9a-f]{40})$/.exec(path)?.[1];
@@ -896,6 +901,13 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(runMain(["--land", "99"], red.gh)).toBe(2);
     expect(lines.err.join("\n")).toMatch(/main is red: .*run 7 .*https:\/\/example\.test\/runs\/7.*`--fixes-red-main`/);
     expect(red.calls.filter((c) => c[1] === "merge")).toEqual([]);
+    // With --wait and CI still pending, a red main refuses before the wait, not after it.
+    let slept = 0;
+    const pending = fakeGh(r, { mainRuns: redRuns, noChecks: true });
+    const waitArgs = { sleep: () => slept++, wait: { intervalMs: 0, timeoutMs: 0 } };
+    expect(runMain(["--land", "99", "--wait"], pending.gh, waitArgs)).toBe(2);
+    expect(lines.err.join("\n")).toContain("main is red");
+    expect(slept).toBe(0);
 
     // Land, declared the fix, with the merge failing: refused cleanup, everything still in place.
     const failing = fakeGh(r, { merge: () => ({ status: 1, stderr: "Head branch was modified" }), mainRuns: redRuns });
@@ -1040,6 +1052,37 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(r.git(r.origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/train")).toBe("");
     expect(existsSync(join(r.work, ".claude", "worktrees", "train-20261115-010203"))).toBe(false);
     expect(fake.shapesOk()).toEqual([]);
+  });
+
+  it("stops a build, dry run or not, on a red main unless declared the fix; goes on when it cannot tell", () => {
+    const r = setup();
+    r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
+    const failed = { id: 7, run_number: 2, head_sha: A, status: "completed", conclusion: "failure" };
+    const redRuns = [{ ...failed, html_url: "https://example.test/runs/7" }];
+    const build = (argv: string[], mainRuns: unknown[]) => {
+      const err: string[] = [];
+      const fake = fakeGh(r, { mainRuns });
+      const opts = { cwd: r.work, out: () => {}, err: (l: string) => err.push(l), gh: fake.gh, now: NOW };
+      const code = main(argv, { ...opts, runGen: () => true });
+      return { code, err: err.join("\n"), fake };
+    };
+    for (const argv of [["1"], ["1", "--dry-run"]]) {
+      const red = build(argv, redRuns);
+      expect(red.code, argv.join(" ")).toBe(2);
+      expect(red.err).toMatch(/main is red: ci\.yml push run 7 .*https:\/\/example\.test\/runs\/7.*`--fixes-red-main`/);
+      // Refused before any member is read or anything is created.
+      expect(red.fake.calls.filter((c) => c[0] === "pr")).toEqual([]);
+      expect(existsSync(join(r.work, ".claude", "worktrees"))).toBe(false);
+    }
+    const fix = build(["1", "--dry-run", "--fixes-red-main"], redRuns);
+    expect(fix.code, fix.err).toBe(0);
+    expect(fix.err).toContain("going on, as --fixes-red-main declares");
+    const unknown = build(["1", "--dry-run"], []);
+    expect(unknown.code, unknown.err).toBe(0);
+    expect(unknown.err).toContain(
+      "could not tell whether main is red (no decisive push run among the newest 0); going on",
+    );
+    for (const f of [fix, unknown]) expect(f.fake.shapesOk()).toEqual([]);
   });
 
   it("refuses to build when a member is not ready, and creates nothing", () => {

@@ -17,12 +17,14 @@
 // executor briefs alone: a blocked call is never routed through a wrapper.
 //
 // It also runs for Edit | Write | MultiEdit | NotebookEdit, and holds `RULES`: the recurring
-// mistakes it refuses outright, whatever `#allow-local-heavy` says (see `RULES` below).
+// mistakes it refuses outright, whatever `#allow-local-heavy` says (see `RULES` below). Last, in the
+// same process, a Bash | PowerShell call passes through `red-main-gate.mjs` (no merge onto a red `main`).
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { redMainHook } from "./red-main-gate.mjs";
 
 const HEAVY = [
   [/(?:^|[;&|(]|\bnpx|\bpnpm|\byarn|\bbunx|\.bin[\\/])\s*vitest\b/, "vitest"],
@@ -83,7 +85,7 @@ function repoId(dir) {
 }
 
 /** Heredoc bodies are data, not commands. */
-const dropHeredocs = (command) => command.replace(/<<-?\s*['"]?\w+['"]?[\s\S]*$/, "");
+export const dropHeredocs = (command) => command.replace(/<<-?\s*['"]?\w+['"]?[\s\S]*$/, "");
 /** A quoted string: double quotes (a backslash escapes) or single. */
 const QUOTED = /"(?:\\.|[^"\\])*"|'[^']*'/g;
 
@@ -884,7 +886,8 @@ function main() {
     process.exit(2);
   }
   const reason = verdict(String(input?.tool_input?.command ?? ""), input?.cwd || process.cwd(), hookRepo);
-  if (!reason) process.exit(0);
+  // No heavy call: the red-main gate (`red-main-gate.mjs`) reads the same input in this process.
+  if (!reason) process.exit(SHELLS.includes(input?.tool_name) ? redMainHook(input, hookRepo) : 0);
   process.stderr.write(
     `Blocked by .claude/hooks/local-gate.mjs: ${reason} is CI's job, not a local gate.\n` +
       "Run `npm run check:quick` (+ `npm run docs:build` for docs), push, and read the PR's CI.\n" +

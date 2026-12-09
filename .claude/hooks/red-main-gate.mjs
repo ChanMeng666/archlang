@@ -1,27 +1,29 @@
-#!/usr/bin/env node
-// PreToolUse hook (Bash | PowerShell): no `gh pr merge` into this repository while `main` is red
-// (`scripts/main-red.mjs` defines red). A merge that IS the fix carries the comment token
-// `#fixes-red-main`, a comment in both shells. Only a command that runs `gh pr merge` pays for the
-// check (one `gh api` call, at most `GH_TIMEOUT_MS`); every other command leaves at a text test.
+// The red-main gate, run by `local-gate.mjs` (PreToolUse, Bash | PowerShell) in its own process: no
+// `gh pr merge` into this repository while `main` is red (`scripts/main-red.mjs` defines red). A merge
+// that IS the fix ends its command line with the comment `#fixes-red-main` (a comment in both shells).
+// Only a command that runs `gh pr merge` pays for the check: up to two `git remote` reads (2 s cap each)
+// and one `gh api` call (`GH_TIMEOUT_MS`); every other command leaves at a text test.
 // Fails open: no `gh`, no auth, a rate limit, a timeout or an odd answer lets the merge through with
 // one warning line on stderr.
-// Read: `gh pr merge` as a simple command (after `X=1`, `env`, `timeout <n>`, …) or inside a command
-// another one runs (`bash -c '…'`, `pwsh -Command '…'`: `launched` of local-gate.mjs). Its repository is
-// the `-R`/`--repo` value or a PR URL's, else that of a leading `cd`/`Set-Location`, else the cwd's.
+// Read: `gh pr merge` as a simple command (after `X=1`, `env`, `timeout <n>`, …; flags such as `-R` may
+// stand between `gh`, `pr` and `merge`) or inside a command another one runs (`bash -c '…'`,
+// `pwsh -Command '…'`: `launched` of local-gate.mjs); heredoc bodies are data. Its repository is the
+// `-R`/`--repo` value or a PR URL's, else that of a leading `cd`/`Set-Location`, else the cwd's.
 // NOT read: `gh api …/merge`, and command text built at run time.
+// Accepted misses (fail open): a `GH_REPO=…` prefix, `cd "$VAR" && …`, a fork clone's `upstream` remote.
 import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
-import { basename, dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { basename, resolve } from "node:path";
 import { FIXES_TOKEN, readMainState, redMessage } from "../../scripts/main-red.mjs";
-import { launched, shellCommands } from "./local-gate.mjs";
+import { dropHeredocs, launched, shellCommands } from "./local-gate.mjs";
 
-/** The cheap first test: no match, no parse and no spawn. */
-const MAYBE = /\bgh(?:\.exe)?["']?\s+pr\s+merge\b/i;
+/** The cheap first test (three linear searches): no match, no parse and no spawn. */
+const maybe = (c) => /\bgh\b/i.test(c) && /\bpr\b/.test(c) && /\bmerge\b/.test(c);
 /** Words that may stand before `gh` in its simple command: `X=1`, a prefix command and its options. */
 const PREFIX_WORD = /^(?:[A-Za-z_]\w*=.*|env|time|nohup|command|exec|timeout|\d+(?:\.\d+)?[smhd]?|-\S+)$/;
 const LEAD_DIR =
   /^\s*(?:cd|Set-Location|sl|Push-Location|pushd)\s+(?:-(?:Literal)?Path\s+)?(["']?)([^"'&;|\r\n]+?)\1\s*(?:&&|;)/i;
+/** The fix declared: the token as the command's last word, a trailing comment. */
+const DECLARED = new RegExp(`(?:^|\\s)${FIXES_TOKEN}$`);
 
 /** `owner/name` (lower case) of a `-R` value or a GitHub URL: its last two path segments. */
 const ownerName = (s) => {
@@ -40,28 +42,37 @@ const ownerName = (s) => {
  * PR URL), lower case, else null (the repository of the directory it runs in).
  */
 export function prMerges(command) {
-  if (!MAYBE.test(command)) return [];
+  const text0 = dropHeredocs(command);
+  if (!maybe(text0)) return [];
   const out = [];
-  for (const text of [command, ...launched(command).map((b) => b.body)]) {
+  for (const text of [text0, ...launched(text0).map((b) => b.body)]) {
     for (const { words } of shellCommands(text)) {
       const w = words.map((x) => x.text);
-      let i = 0;
-      while (i < w.length && PREFIX_WORD.test(w[i])) i++;
-      if (
-        !/^gh(?:\.exe)?$/i.test(basename((w[i] ?? "").replace(/\\/g, "/"))) ||
-        w[i + 1] !== "pr" ||
-        w[i + 2] !== "merge"
-      )
-        continue;
+      let j = 0;
+      while (j < w.length && PREFIX_WORD.test(w[j])) j++;
+      if (!/^gh(?:\.exe)?$/i.test(basename((w[j] ?? "").replace(/\\/g, "/")))) continue;
       let repo = null;
-      const args = w.slice(i + 3);
-      for (let j = 0; j < args.length; j++) {
-        const a = args[j];
-        if (a === "-R" || a === "--repo") repo = ownerName(args[++j] ?? "");
-        else if (/^--repo=|^-R./.test(a)) repo = ownerName(a.replace(/^--repo=|^-R/, ""));
-        else if (/^https?:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/\d+/.test(a)) repo ??= ownerName(a);
+      let url = null;
+      /** Reads the flag at `w[j]` (and a `-R`/`--repo` value), moving past it; false for a non-flag. */
+      const flag = () => {
+        const a = w[j] ?? "";
+        if (!a.startsWith("-")) return false;
+        const m = /^(?:-R|--repo)(?:=(.*))?$/.exec(a) ?? /^-R(.+)$/.exec(a);
+        if (m) repo = ownerName(m[1] ?? w[++j] ?? "");
+        j++;
+        return true;
+      };
+      j++;
+      while (flag());
+      if (w[j++] !== "pr") continue;
+      while (flag());
+      if (w[j++] !== "merge") continue;
+      while (j < w.length) {
+        if (flag()) continue;
+        if (/^https?:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/\d+/.test(w[j])) url ??= ownerName(w[j]);
+        j++;
       }
-      out.push({ repo });
+      out.push({ repo: repo ?? url });
     }
   }
   return out;
@@ -88,7 +99,7 @@ function originOf(dir) {
 export function gate(input, { hookRepo, readState = (repo) => readMainState(repo, { cwd: hookRepo }), warn }) {
   const command = String(input?.tool_input?.command ?? "");
   const merges = prMerges(command);
-  if (merges.length === 0 || command.includes(FIXES_TOKEN)) return null;
+  if (merges.length === 0 || DECLARED.test(command.trimEnd())) return null;
   const repo = originOf(hookRepo);
   if (!repo) {
     warn("cannot read this repository's origin; not checking main");
@@ -100,35 +111,19 @@ export function gate(input, { hookRepo, readState = (repo) => readMainState(repo
   if (!here) return null;
   const v = readState(repo);
   if (v.red === null) warn(`could not tell whether main is red (${v.why}); not blocking`);
-  return v.red ? redMessage(v, `the comment token \`${FIXES_TOKEN}\` at the end of the command`) : null;
+  return v.red ? redMessage(v, `the comment \`${FIXES_TOKEN}\` at the end of the command line`) : null;
 }
 
-function main() {
-  let input;
-  try {
-    input = JSON.parse(readFileSync(0, "utf8"));
-  } catch {
-    return;
-  }
+/** The hook's exit code for this input (2 blocks), its messages on stderr. Never throws. */
+export function redMainHook(input, hookRepo) {
   const warn = (l) => process.stderr.write(`red-main-gate.mjs: ${l}\n`);
-  const hookRepo = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
   let reason = null;
   try {
     reason = gate(input, { hookRepo, warn });
   } catch (e) {
     warn(`failed (${e?.message ?? e}); not blocking`);
   }
-  if (!reason) return;
+  if (!reason) return 0;
   process.stderr.write(`Blocked by .claude/hooks/red-main-gate.mjs: ${reason}.\n`);
-  process.exitCode = 2;
+  return 2;
 }
-
-// Compare real paths: started through a junction or symlink, argv[1] keeps the link path.
-const isEntry = (() => {
-  try {
-    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1] ?? "");
-  } catch {
-    return false;
-  }
-})();
-if (isEntry) main();

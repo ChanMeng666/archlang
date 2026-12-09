@@ -13,9 +13,9 @@
  *   npm run train -- --land <train pr> [--wait] [--json]   verify, merge, clean up (the coordinator only)
  *   npm run train -- --abandon <train pr> [--json]         close it; the members are untouched
  *
- * A build, and a landing just before it merges, stop (exit 2) while `main` is red (`scripts/main-red.mjs`:
- * its newest completed CI push run failed), unless `--fixes-red-main` declares the train the fix.
- * When that cannot be read they go on, and say so.
+ * A build, and a landing (before a `--wait` and again just before it merges), stop (exit 2) while `main` is
+ * red (`scripts/main-red.mjs`), unless `--fixes-red-main` declares the train the fix. When that cannot be
+ * read within `MAIN_RED_TIMEOUT_MS` they go on, and say so.
  *
  * The three laws of `docs/agents/commands.md` § Merging a PR, as a train keeps them:
  *   1. A member boards at its pinned SHA: its head, approved by the newest `reviewed <full sha>` comment
@@ -135,6 +135,8 @@ export const MEMBER_POLL = { intervalMs: 10_000, attempts: 18 };
 export const UNKNOWN_POLL = { intervalMs: 5_000, attempts: 3 };
 /** GitHub's BLOCKED lags the last check by seconds: under `--wait`, with CI green, re-read it this often. */
 export const BLOCKED_POLL = { intervalMs: 10_000, attempts: 6 };
+/** The cap on reading `main`'s push runs; slower is "cannot tell", and the train goes on. */
+const MAIN_RED_TIMEOUT_MS = 5_000;
 /** The refusal for a merge state outside MERGEABLE_STATES; {@link onlyBlocked} matches its BLOCKED text. */
 const stateRefusal = (state) => `the train PR's mergeStateStatus is ${state}`;
 const BLOCKED_REFUSAL = stateRefusal("BLOCKED");
@@ -700,23 +702,23 @@ export function main(argv, opts = {}) {
   };
   const ghRun =
     opts.gh ??
-    ((ghArgs, cwd) => {
-      const r = spawnSync("gh", ghArgs, { cwd, maxBuffer: 1 << 28 });
+    ((ghArgs, cwd, timeout) => {
+      const r = spawnSync("gh", ghArgs, { cwd, maxBuffer: 1 << 28, timeout });
       if (r.error) throw new Error(`gh ${ghArgs.join(" ")}: ${r.error.message}`);
       return r;
     });
   let here;
-  const gh = (ghArgs, { ok = [0] } = {}) => {
+  const gh = (ghArgs, { ok = [0], timeout } = {}) => {
     const no = forbidden("gh", ghArgs);
     if (no) throw new Error(`refusing to run gh ${ghArgs.join(" ")}: ${no}`);
-    const r = ghRun(ghArgs, here.root);
+    const r = ghRun(ghArgs, here.root, timeout);
     const status = r.status;
     if (ok !== "any" && !ok.includes(status))
       throw new Error(`gh ${ghArgs.join(" ")} exited ${status}: ${String(r.stderr ?? "").trim()}`);
     return { status, stdout: String(r.stdout ?? ""), stderr: String(r.stderr ?? "") };
   };
-  const ghJson = (ghArgs) => {
-    const text = gh(ghArgs).stdout;
+  const ghJson = (ghArgs, o) => {
+    const text = gh(ghArgs, o).stdout;
     try {
       return JSON.parse(text);
     } catch {
@@ -742,17 +744,18 @@ export function main(argv, opts = {}) {
   };
   /**
    * Stop (exit 2) while `main` is red ({@link judgeMain}), unless `--fixes-red-main` declares this the fix.
-   * Fails open: an unreadable answer is logged and the train goes on. Returns `main`'s newest completed run.
+   * Fails open: an unreadable or slow answer (`MAIN_RED_TIMEOUT_MS`) is logged and the train goes on.
+   * Returns the run that decided.
    */
   const redMainGate = (repo) => {
     let v;
     try {
-      v = judgeMain(ghJson(["api", mainRunsPath(repo)]));
+      v = judgeMain(ghJson(["api", mainRunsPath(repo)], { timeout: MAIN_RED_TIMEOUT_MS }));
     } catch (e) {
       v = { red: null, why: e.message };
     }
     if (v.red === null) log(`could not tell whether ${MAIN} is red (${v.why}); going on`);
-    else if (!v.red) log(`${MAIN}'s newest completed push run ${v.run.id} concluded ${v.run.conclusion}`);
+    else if (!v.red) log(`${MAIN}'s push run ${v.run.id} ${v.run.state}`);
     else if (args.fixesRedMain) log(`${redMessage(v, FIXES_FLAG)}: going on, as ${FIXES_FLAG} declares`);
     else throw new Stop(2, [redMessage(v, `\`${FIXES_FLAG}\``)]);
     return v.run ?? null;
@@ -1253,6 +1256,8 @@ export function main(argv, opts = {}) {
         memberTree: one ? treeOf(rec.members[0].pinned) : null,
       };
     };
+    // A red main refuses before a --wait, not after it; it is read again just before the merge.
+    if (args.wait) redMainGate(repo);
     let facts = read(first);
     let v = landVerdict(facts);
     const deadline = now().getTime() + waitBounds.timeoutMs;
