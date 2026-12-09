@@ -124,8 +124,9 @@ runs:
     # install needs `fonts-unifont` (Playwright's font tools), so a repository must offer it. If
     # `apt-get update` fails or none does: print apt's sources, write the stock Ubuntu entry if no
     # Ubuntu source is configured, and update again, three tries at most with 5 s between them.
-    # Each update is cut at 120 s, so the step takes at most 4 x 120 + 2 x 5 = 490 s. The shell runs
-    # with -e, so every command that may fail is tested; the step fails at its last line only.
+    # Each update is cut at 120 s (killed 10 s later if it ignores the TERM), so the step takes at
+    # most 4 x (120 + 10) + 2 x 5 = 530 s. The shell runs with -e, so every command that may fail is
+    # tested; the step fails at its last line only.
     - name: Make the apt index sound
       if: inputs.mode == 'restore'
       shell: bash
@@ -133,14 +134,16 @@ runs:
         set -euo pipefail
         probe=fonts-unifont
         sources=/etc/apt/sources.list.d/ubuntu.sources
-        update() { sudo timeout 120 apt-get update "$@"; }
+        update() { sudo timeout -k 10 120 apt-get update "$@"; }
         # Prints the probe's candidate version, and succeeds, only if its version table lists the
         # candidate from a repository: /var/lib/dpkg/status alone (a preinstalled package) is no index.
+        # A version line is `<ver> <prio>`, maybe ` (phased N%)` after it, and ` *** ` before it when
+        # installed; an origin line under it is `<prio> <uri|/var/lib/dpkg/status> ...`.
         candidate() {
           LC_ALL=C apt-cache policy "$probe" 2>/dev/null | awk '
             $1 == "Candidate:" { cand = $2; next }
             $1 == "***" { ver = $2; next }
-            NF == 2 && $2 ~ /^-?[0-9]+$/ { ver = $1; next }
+            $1 !~ /^-?[0-9]+$/ && $2 ~ /^-?[0-9]+$/ { ver = $1; next }
             $1 ~ /^-?[0-9]+$/ && ver == cand && $2 != "/var/lib/dpkg/status" { found = 1 }
             END { if (found) print cand; exit !found }'
         }
@@ -189,7 +192,7 @@ runs:
             echo "::warning::apt index repaired on try $attempt: $probe $c is installable"
             exit 0
           fi
-          echo "apt index: try $attempt of 3: apt-get update exited $status (124: cut at 120 s), $probe from a repository: ${c:-none}"
+          echo "apt index: try $attempt of 3: apt-get update exited $status (124: cut at 120 s, 137: killed 10 s later), $probe from a repository: ${c:-none}"
           if [ "$attempt" -lt 3 ]; then sleep 5; fi
         done
         show || true

@@ -251,7 +251,7 @@ describe("the apt-debs cache", () => {
     expect(at("Make the apt index sound")).toBeLessThan(at("Collect the debs apt used"));
     // The probe is a package every set installs, and each update is bounded.
     expect(sound).toContain("probe=fonts-unifont\n");
-    expect(sound).toContain("update() { sudo timeout 120 apt-get update");
+    expect(sound).toContain("update() { sudo timeout -k 10 120 apt-get update");
   });
 
   it("the action restores the newest entry of its key by prefix and saves only a new suffixed one", () => {
