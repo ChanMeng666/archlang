@@ -19,7 +19,7 @@ describe("scripts/risk-tier.mjs", () => {
     expect(tier("packages/mcp/package.json")).toBe("medium");
     expect(tier("README.md")).toBe("medium");
     expect(tier("docs-site/index.md")).toBe("medium");
-    expect(tier("docs/integrations.md")).toBe("medium");
+    expect(tier("docs/overview.md")).toBe("medium");
     expect(tier("docs/adr/0030-3d-as-downstream-package.md")).toBe("medium");
     expect(tier("packages/mcp/README.md")).toBe("medium");
     expect(tier("CHANGELOG.md")).toBe("medium");

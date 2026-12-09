@@ -26,6 +26,7 @@ import { buildManifest } from "../src/manifest.js";
 /** Hand-maintained docs that carry `arch …` invocations. Generated files are covered by `check:drift`. */
 const DOCS = [
   "README.md",
+  "docs/overview.md",
   "llms.txt",
   "skills/archlang/SKILL.md",
   "AGENTS.md",
@@ -143,6 +144,7 @@ describe("agent-facing docs never tell an agent to run a bare `arch` or a prompt
   const AGENT_DOCS = [
     "README.md",
     "llms.txt",
+    "docs/overview.md",
     "docs-site/agents.md",
     "docs-site/guide.md",
     "docs-site/index.md",

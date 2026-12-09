@@ -45,4 +45,5 @@ Moved verbatim to the private sibling repository `archlang-lab` (clone it next t
 | `engineering-health/cards.md`, `public-surfaces/{cards,handoff}.md` | the same names under `archlang-lab/plans/` | cards and resume points of closed programmes |
 | `archlang-3d/amendment-v0.7.md` (the M1 recut) | `archlang-lab/plans/archlang-3d/amendment-v0.7.md` | superseded by the delivered package |
 | `product-roadmap/`: `evidence.md`, `handoff.md` §1.1–§1.2c, §11, §12 and §2's 2026-11-15 lane table, the `done` cards, `README.md` §3 (schedule v2) | `archlang-lab/plans/product-roadmap/` (`evidence.md`, `handoff-history.md`, `cards-done.md`, `schedule-v2.md`) | history; a done card a tracked file cites keeps a one-line tombstone in `cards.md` |
-| `geo-seo/` (GEO/SEO wave 3 cadence) | the private growth repository, `marketing/geo-seo/` | marketing cadence, not a development queue |
+
+The GEO/SEO wave 3 cadence (`geo-seo/`) moved to the private archcanvas-growth repository, `marketing/geo-seo/`; it is a marketing cadence, not a development queue.

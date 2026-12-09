@@ -49,20 +49,22 @@ HTTP, no sign-in), and so does the Claude manifest (`"type": "http"`): both dire
 folder take a remote server and refuse a local one. Copilot CLI gives the portable `plugin.json`
 precedence over the Claude manifest, so Copilot users get the hosted server too. A plan an agent
 passes to a tool is sent to `mcp.archlang.uk`, compiled in memory and not stored
-([privacy](https://archlang.uk/privacy)); the hosted server has no PNG or PDF renderer. To use the
+([privacy](https://archlang.uk/privacy)); it has no PNG or PDF renderer. To use the
 local server instead, add it yourself (`claude mcp add archlang -- npx -y @chanmeng666/archlang-mcp`)
-and disable the plugin's. `plugins/archlang-cursor/mcp.json` declares that local stdio server,
-unpinned, so Cursor users keep PNG output and offline use and the plugin sends nothing.
+and disable the plugin's. `plugins/archlang-cursor/mcp.json` declares that local server,
+unpinned: Cursor users keep PNG output and offline use, and nothing is sent.
 
 ## How a user installs them
 
 - **Codex / ChatGPT:** the Plugins tab, search for ArchLang. Without the directory, copy the folders
   you want from `plugins/archlang/skills/` into the project's `.agents/skills/`.
-- **GitHub Copilot:** `copilot plugin install archlang@awesome-copilot`. Without it, copy the skill
-  folders into `.github/skills/`, and optionally `integrations/copilot/copilot-instructions.md` to
-  `.github/copilot-instructions.md` and `archlang.instructions.md` to `.github/instructions/`.
-- **Cursor:** the Cursor Marketplace. Locally, copy `plugins/archlang-cursor/` to
-  `~/.cursor/plugins/local/archlang` and reload the window.
+- **GitHub Copilot:** the plugin is not listed in Awesome Copilot (closed as not relevant),
+  so copy the skill folders into `.github/skills/`, and optionally
+  `integrations/copilot/copilot-instructions.md` to `.github/copilot-instructions.md` and
+  `archlang.instructions.md` to `.github/instructions/`.
+- **Cursor:** not yet listed in the Cursor Marketplace (awaiting review); once listed,
+  install from there. Locally, copy `plugins/archlang-cursor/` to `~/.cursor/plugins/local/archlang`
+  and reload.
 - **Gemini CLI:** `gemini extensions install https://github.com/ChanMeng666/archlang`.
 - **OpenClaw:** `clawhub install archlang` (<https://clawhub.ai/chanmeng666/skills/archlang>).
 - **Anything else:** `npx skills add ChanMeng666/archlang`. With the GitHub CLI install one skill at a
@@ -132,7 +134,7 @@ it; `npm run prove:openai-plugin` repeats that check on an existing ZIP.
    approved input schemas working until the new definitions are live; one that breaks them is rolled
    back, not left for review.
 
-The hosted tools are all ChatGPT can count on: its sandbox cannot reach the npm registry, so no skill
+The hosted tools are all ChatGPT can count on: its sandbox cannot reach npm, so no skill
 can run the CLI there, and the hosted server has no PDF or PNG renderer. Each starter prompt must
 finish on the hosted tools alone, and `archlang-export` hands PDF, PNG and DXF to the Playground
 through the `link` tool.
@@ -159,5 +161,5 @@ through the `link` tool.
 3. Cursor reviews every plugin and every update by hand before listing it. Follow its submission
    checklist at <https://cursor.com/docs/reference/plugins>.
 
-Listing counts, ratings and install numbers measure usage, not revenue; none is quoted
+Listing counts and install numbers measure usage, not revenue; none is quoted
 in this repository.
