@@ -1,6 +1,6 @@
 # ARC2 · arc edges in `room polygon`: the room-ring seam and the card
 
-Card ARC2 (`modularity-and-flywheel.md` §4, §5; ruling RM-D88, `product-roadmap/README.md` §6.37).
+Card ARC2 (`modularity-and-flywheel.md` §4, §5; ruling RM-D88, `product-roadmap/rulings.md` §6.37).
 This note is the inventory the seam refactor was built from, the seam's API, how each consumer will
 treat an arc edge, and the ARC2 card itself. Line numbers are at `main` 7077fec1, before the seam.
 

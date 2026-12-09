@@ -478,7 +478,7 @@ shard at 6.0). First `main` push run after #755, 43541609209: **12.8 min** (medi
 
 ## 12. 2026-11-15: merge train, proven push, shorter runs
 
-Decided by the coordinator under the owner's words of 2026-11-15 (RM-D48, `product-roadmap/README.md` § 6.18);
+Decided by the coordinator under the owner's words of 2026-11-15 (RM-D48, `product-roadmap/rulings.md` § 6.18);
 the owner can reverse any item in a sentence. Times are UTC. Every number is measured unless marked
 "predicted" or "estimate". The FT ids are this session's work items; their PRs are the record.
 
@@ -586,7 +586,7 @@ fixed by #805 (low tier) and #806 (high tier: `AGENTS.md`, `docs/agents/commands
 landed by train #808.
 
 The items left for the owner were decided by delegation on 2026-11-16 (RM-D49,
-`product-roadmap/README.md` § 6.19; the owner can reverse any item): the #807 sentence in
+`product-roadmap/rulings.md` § 6.19; the owner can reverse any item): the #807 sentence in
 `docs/agents/iron-laws.md` ("set auto-merge" becomes pinned merges and trains) is reworded in #811
 and #807 is closed as superseded by it; in #811 TR9 is done and TR10 in part (`sync:main` allowed, `train`
 not). In the sibling repositories: `archcanvas-growth` PR #85 (merged) mirrors RM-D48 as a dated decision
