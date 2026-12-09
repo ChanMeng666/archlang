@@ -22,6 +22,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDirectRun } from "./direct-run.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = resolve(ROOT, "docs/agents/module-map.md");
@@ -167,8 +168,11 @@ export function renderMap(modules: ReadonlyMap<string, string>): string {
   return out.join("\n");
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** Write the map (`npm run gen:module-map`; `check:drift` calls it in process). */
+export function main(): void {
   const files = moduleFiles();
   writeFileSync(OUT, renderMap(new Map(files.map((f) => [f, readFileSync(resolve(ROOT, f), "utf8")] as const))));
   process.stdout.write(`wrote docs/agents/module-map.md: ${files.length} modules\n`);
 }
+
+if (isDirectRun(import.meta.url)) main();

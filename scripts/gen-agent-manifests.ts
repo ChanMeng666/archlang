@@ -60,6 +60,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFi
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildManifest } from "../src/manifest.js";
+import { isDirectRun } from "./direct-run.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p: string): string => readFileSync(join(ROOT, p), "utf8");
@@ -344,7 +345,8 @@ export function allOutputs(): string[] {
   ];
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** Write every manifest, the icon and the bundled root files (`check:drift` calls it in process). */
+export function main(): void {
   for (const { dest, text } of [...textOutputs(), ...versionedOutputs()]) {
     mkdirSync(dirname(join(ROOT, dest)), { recursive: true });
     writeFileSync(join(ROOT, dest), text);
@@ -358,3 +360,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     }
   process.stdout.write(`gen-agent-manifests: wrote ${allOutputs().length} files\n`);
 }
+
+if (isDirectRun(import.meta.url)) main();

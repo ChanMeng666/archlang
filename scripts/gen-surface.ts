@@ -23,6 +23,7 @@ import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { isDirectRun } from "./direct-run.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = resolve(ROOT, "docs/agents/public-surface.md");
@@ -42,7 +43,8 @@ const SKIP_DIRS = new Set([
 ]);
 /** Exact repo-relative directories skipped (generated or copied-in pages, not sources). */
 const SKIP_PATHS = new Set(["docs-site/public", "docs-site/.vitepress/cache"]);
-const EXTS = new Set([".ts", ".tsx", ".js", ".mjs", ".mts", ".vue"]);
+/** The extensions of the files the consumer scan reads, test folders included (`driftWanted` holds to it). */
+export const EXTS = new Set([".ts", ".tsx", ".js", ".mjs", ".mts", ".vue"]);
 
 const rel = (p: string): string => relative(ROOT, p).split("\\").join("/");
 
@@ -227,7 +229,12 @@ function render(): string {
   return `${lines.join("\n")}`;
 }
 
-const text = render();
-writeFileSync(OUT, text);
-const m = /Totals: (.*)/.exec(text);
-process.stdout.write(`wrote docs/agents/public-surface.md: ${m?.[1] ?? ""}\n`);
+/** Write the map (`npm run gen:surface`; `check:drift` calls it in process). */
+export function main(): void {
+  const text = render();
+  writeFileSync(OUT, text);
+  const m = /Totals: (.*)/.exec(text);
+  process.stdout.write(`wrote docs/agents/public-surface.md: ${m?.[1] ?? ""}\n`);
+}
+
+if (isDirectRun(import.meta.url)) main();

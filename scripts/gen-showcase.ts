@@ -15,6 +15,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDirectRun } from "./direct-run.js";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 
@@ -185,8 +186,11 @@ export function writeShowcasePage(root = ROOT): number {
   return m.sections.reduce((n, s) => n + s.plans.length, 0);
 }
 
-// Run only when invoked directly (not when imported by the sync script or the test).
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+/** Write the page (`npm run gen:showcase`; `check:drift` calls it in process). */
+export function main(): void {
   const n = writeShowcasePage();
   process.stdout.write(`✓ generated ${SHOWCASE_PAGE}: ${n} plans from ${SHOWCASE_MANIFEST}\n`);
 }
+
+// Run only when invoked directly (not when imported by the sync script or the test).
+if (isDirectRun(import.meta.url)) main();

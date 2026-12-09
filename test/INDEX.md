@@ -68,6 +68,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/carve-inward-walk.test.ts` — a far seed past a stair no longer takes the doorway's width (hillside-villa's landing); furniture within R + δ of a doorway's face blocks it: the threshold, fro… Imports `src/analyze/circulation.ts`, `src/index.ts`.
 - `test/catalogue-images.test.ts` — The symbol catalogue's pictures (product-roadmap card RM8.5): every fixture family has its generated image in `docs-site/public/catalogue/` (its 2D symbol and, in the same picture, its 3D preview, by `scripts/specimen... Imports `src/elements/fixtures-glyphs.ts`, `src/fixtures-catalog.ts`, `src/index.ts`.
 - `test/changelog-unreleased.test.ts` — CHANGELOG lines land under Unreleased, no released line is deleted, and a release PR is exempt.
+- `test/check-drift.test.ts` — `scripts/check-drift.ts` runs `tsx scripts/gen-*.ts` generators in one process and every later one as a child once an artifact's bytes change; `scripts/direct-run.ts` runs a generator started directly, through a junct...
 - `test/check-quick-workspaces.test.ts` — `check:quick` and `typecheck:all` name the same workspaces.
 - `test/check-set.test.ts` — public check set: every case judged; each column derived from its sources. Imports `src/index.ts`, `src/lint/provenance.ts`, `src/lint/rule-ref.ts`.
 - `test/chrome-hidden.test.ts` — `north … hidden`, `scale … hidden`, `title hidden` (issue #405): the mark goes, the fact stays. Imports `src/chrome-layout.ts`, `src/index.ts`, `src/parser.ts`, `src/sheet.ts`.
@@ -401,6 +402,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/lsp-diagnostics.test.ts` — LSP diagnostics mapping. Imports `src/index.ts`.
 - `test/lsp-features.test.ts` — T5.3 — full LSP feature core (pure functions over source + offset). Imports `src/elements/fixtures-glyphs.ts`, `src/fixtures-catalog.ts`, `src/index.ts`.
 - `test/main-entrance.test.ts` — PS0.10 — the main entrance. Imports `src/analyze.ts`, `src/analyze/entrance.ts`, `src/index.ts`, `src/ir.ts`, `test/helpers/corpus.ts`.
+- `test/main-red.test.ts` — scripts/main-red.mjs and .claude/hooks/red-main-gate.mjs: no agent merge on a red `main` unless declared the fix. Imports `test/helpers/tmp.ts`.
 - `test/markdown.test.ts` — extractArchBlocks; rewriteMarkdown; CLI — md format handling. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/cli.ts`.
 - `test/material-vocabulary.test.ts` — The material vocabulary is written twice — the core's `FIXTURE_MATERIALS` (what the `rendered` theme tints by, `src/elements/fixtures-glyphs.ts`) and archlang-3d's `MATERIAL_SLOTS` (what the GLB writer and the viewer... Imports `src/elements/fixtures-glyphs.ts`.
 - `test/merge-train.test.ts` — scripts/merge-train.mjs: land several reviewed PRs with one full CI run, the three laws kept. Imports `test/helpers/tmp.ts`.

@@ -31,9 +31,12 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDirectRun } from "./direct-run.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = "test/INDEX.md";
+/** The tracked files the index reads (`driftWanted` in `scripts/gate-select.mjs` holds to it). */
+export const INDEX_PATHSPECS = [":(glob)src/**/*.ts", ":(glob)test/**/*.ts"] as const;
 
 /** The package specifiers `vitest.config.ts` aliases to a `src` file. */
 const ALIAS: Record<string, string> = {
@@ -198,11 +201,15 @@ function gitFiles(...specs: string[]): string[] {
 
 /** The tracked `src/**\/*.ts` and `test/**\/*.ts` files with their text, in a stable order. */
 export function readFiles(): Map<string, string> {
-  const names = gitFiles(":(glob)src/**/*.ts", ":(glob)test/**/*.ts").sort();
+  const names = gitFiles(...INDEX_PATHSPECS).sort();
   return new Map(names.map((f) => [f, readFileSync(resolve(ROOT, f), "utf8")] as const));
 }
 
-function main(argv: readonly string[]): void {
+/**
+ * Write the index (`npm run gen:test-index`; `check:drift` calls it in process, with no arguments). With
+ * `--unimported` it prints the modules no test reaches and writes nothing.
+ */
+export function main(argv: readonly string[] = []): void {
   if (argv.includes("--unimported")) {
     // Stdout only: the index itself carries no whole-tree list, so it cannot go stale on one.
     for (const m of unimportedModules(readFiles())) process.stdout.write(`${m}\n`);
@@ -213,4 +220,4 @@ function main(argv: readonly string[]): void {
   process.stdout.write(`✓ generated ${OUT} (${md.split("\n").length} lines)\n`);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main(process.argv.slice(2));
+if (isDirectRun(import.meta.url)) main(process.argv.slice(2));
