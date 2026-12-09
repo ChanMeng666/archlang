@@ -1,6 +1,7 @@
-/** scripts/ci-push-range.mjs: when a push to `main` may take the records verdict, and every way it fails open. */
+/** scripts/ci-push-range.mjs and ci.yml's Verdict: when a push to `main` takes the records verdict, and every way it fails open. */
 
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -145,5 +146,103 @@ describe("ci-push-range: every doubt fails open (the push runs in full)", () => 
     expect(yml).toContain(
       `PUSH_RECORDS: ${gh("steps.range.outcome == 'success' && steps.range.outputs.range == 'true' && steps.filter.outcome == 'success' && steps.filter.outputs.code == 'false'")}`,
     );
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------
+// ci.yml's Verdict step, executed: its `run:` block is cut from the workflow and run in bash over the
+// event combinations, so reordering its branches or dropping a condition (a proven push keeps
+// code=true; a push reads PUSH_RECORDS, never CODE) fails here rather than on `main`.
+
+/** The Verdict step's `run: |` body, as the runner gets it. */
+function verdictScript(): string {
+  const lines = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8").split(/\r?\n/);
+  const at = lines.indexOf("      - name: Verdict");
+  const run = lines.indexOf("        run: |", at);
+  if (at < 0 || run < 0 || run - at > 20) throw new Error("ci.yml: no `run: |` block in the Verdict step");
+  const body: string[] = [];
+  for (const line of lines.slice(run + 1)) {
+    if (line.trim() !== "" && !line.startsWith(" ".repeat(10))) break;
+    body.push(line.slice(10));
+  }
+  while (body.at(-1) === "") body.pop();
+  return `${body.join("\n")}\n`;
+}
+
+const HAS_BASH = spawnSync("bash", ["--version"], { encoding: "utf8" }).status === 0;
+
+describe.skipIf(!HAS_BASH && !process.env.CI)("ci.yml's Verdict, run in bash", () => {
+  const script = verdictScript();
+  /** The step's outputs and summary for one event; every unset input is empty, as on the runner. */
+  const verdict = (env: Record<string, string>) => {
+    const dir = mkdtempSync(join(tmpdir(), "ci-verdict-"));
+    try {
+      writeFileSync(join(dir, "out"), "");
+      writeFileSync(join(dir, "summary"), "");
+      const inputs = { EVENT: "", CODE: "", HEAD_REF: "", HEAD_REPO: "", PROVEN: "", PROOF: "", PUSH_RECORDS: "" };
+      const r = spawnSync("bash", ["-eo", "pipefail", "-s"], {
+        input: script,
+        cwd: dir,
+        encoding: "utf8",
+        env: { ...process.env, REPO, ...inputs, ...env, GITHUB_OUTPUT: "out", GITHUB_STEP_SUMMARY: "summary" },
+      });
+      expect(r.status, r.stderr).toBe(0);
+      const out: Record<string, string> = Object.fromEntries(
+        readFileSync(join(dir, "out"), "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
+      );
+      return { ...out, summary: readFileSync(join(dir, "summary"), "utf8") };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const pick = (v: Record<string, string>) => [v.code, v.full_leg, v.proven, v.proof ?? "-"].join(" ");
+
+  it.each([
+    ["records-only push", { EVENT: "push", PUSH_RECORDS: "true", PROVEN: "false" }, "false false false -"],
+    ["code push", { EVENT: "push", PUSH_RECORDS: "false", PROVEN: "false" }, "true true false -"],
+    ["push whose classification did not run", { EVENT: "push" }, "true true false -"],
+    ["push: CODE alone is never read", { EVENT: "push", CODE: "false", PUSH_RECORDS: "false" }, "true true false -"],
+    ["proven push", { EVENT: "push", PROVEN: "true", PROOF: "u" }, "true false true u"],
+    [
+      "proven records-only push",
+      { EVENT: "push", PUSH_RECORDS: "true", PROVEN: "true", PROOF: "u" },
+      "true false true u",
+    ],
+    ["proven without a proof URL", { EVENT: "push", PUSH_RECORDS: "true", PROVEN: "true" }, "false false false -"],
+    ["records-only PR", { EVENT: "pull_request", CODE: "false" }, "false false false -"],
+    ["code PR", { EVENT: "pull_request", CODE: "true" }, "true false false -"],
+    ["PR whose classification failed", { EVENT: "pull_request" }, "true false false -"],
+    [
+      "PR: PUSH_RECORDS is never read",
+      { EVENT: "pull_request", CODE: "true", PUSH_RECORDS: "true" },
+      "true false false -",
+    ],
+    [
+      "train PR, code",
+      { EVENT: "pull_request", CODE: "true", HEAD_REPO: REPO, HEAD_REF: "train/x" },
+      "true true false -",
+    ],
+    [
+      "train PR, records",
+      { EVENT: "pull_request", CODE: "false", HEAD_REPO: REPO, HEAD_REF: "train/x" },
+      "false false false -",
+    ],
+    [
+      "a fork's train/ branch",
+      { EVENT: "pull_request", CODE: "true", HEAD_REPO: "fork/repo", HEAD_REF: "train/x" },
+      "true false false -",
+    ],
+    ["merge_group", { EVENT: "merge_group", PUSH_RECORDS: "true", CODE: "false" }, "true true false -"],
+  ] as [string, Record<string, string>, string][])("%s", (_, env, want) => {
+    expect(pick(verdict(env))).toBe(want);
+  });
+
+  it("says which kind of run it is", () => {
+    expect(verdict({ EVENT: "push", PUSH_RECORDS: "true", PROVEN: "false" }).summary).toMatch(/^Record-only push: /);
+    expect(verdict({ EVENT: "push", PUSH_RECORDS: "false" }).summary).toMatch(/^Push: every leg runs in full\./);
+    expect(verdict({ EVENT: "pull_request", CODE: "false" }).summary).toMatch(/^Record-only change: /);
   });
 });

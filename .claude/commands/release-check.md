@@ -93,7 +93,9 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
    `Node 20` and `Windows (tests + drift)` listed; a proven run (its `Changed paths` summary names
    the train PR run that proved it) skips every leaf job's work, so read that train run's jobs
    instead. A records-only push run (its `Changed paths` summary says "Record-only push") tested
-   only the records, and its shards show `skipped`: read the newest push run that is neither.
+   only the records and skips the shards, so read the newest FULL push run; while only records
+   land nothing re-runs the full matrix on `main`, and nightly's `full-matrix` is the backstop for
+   environment drift between full runs.
    Every nightly `Test …` job must be `success` (a red `Secret scan` is not one of these).
    A red one blocks the release until it is fixed on `main`. The bump commit's own push run gates
    the publish: `release.yml`'s guard refuses a tag whose commit lacks green required checks.

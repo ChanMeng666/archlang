@@ -30,11 +30,11 @@ jobs:
   # Record-only PRs skip the heavy work (docs/agents/commands.md § CI).
   #
   # `code` is true when ANY changed path lies outside RECORDS, the negated globs below:
-  # Markdown that nothing publishes and that only the docs leg's checks read. Measured,
-  # not assumed: every `fs` read of the full suite was traced per test file, and the
-  # only suites that read a record are the ones the docs leg runs (`docs-*`, the seven
-  # that compile every `arch` fence of every Markdown page under `docs/` and the root,
-  # and `npm-tarball`, which ships CHANGELOG.md). NOT records: published pages,
+  # Markdown that nothing publishes and that only the docs leg's checks read. The docs
+  # leg's list is a text trace of every test file (and the non-`src` helpers it imports)
+  # for a record path or a walker that reaches one (`git ls-files`, a listing of `docs/`,
+  # `.claude/` or `*SKILL.md`); it is not pinned by a test, so re-trace when adding a
+  # suite that lists files. Each listed suite's reason is beside it below. NOT records: published pages,
   # `docs/adr/` (synced to the site), the README, `spec.llm.md`, skills, package READMEs,
   # `packages/archlang-3d/CHANGELOG.md` (`npm pack` in check:3d's pack.e2e.ts reads it),
   # and every non-Markdown file under `docs/plans/` (the `.arch` plans the suites read
@@ -566,6 +566,17 @@ jobs:
         if: env.FULL_CI != 'true'
         run: npm run check:test-wiring
 
+      # Why each reads a record. `test/docs-` (a path filter, so it also takes
+      # packages/archlang-3d/test/docs-site.test.ts, which reads docs/plans/public-surfaces/3d.md):
+      # docs pages and their fences. step-budget, label-placement-oracle, label-wrap, the two room
+      # oracles and the two vocabulary suites: every `arch` fence of every Markdown page under
+      # `docs/` and the root. label-fit: the fences of `docs/**/*.md` but `docs/plans/`.
+      # new-families- and rm89-families-byte-identity: the text of every file under `docs/` but
+      # `docs/plans/`. npm-tarball: CHANGELOG.md. backlog-index: docs/backlog.md. module-map and
+      # workspace-seams: their generated pages under docs/agents/. agent-docs-gate: docs/agents/,
+      # `.claude/**/*.md`, docs/backlog.md. agent-text-hygiene and instruction-budget: the agent
+      # instruction files' bytes and text. no-control-bytes: every tracked `*.md`. task-skills:
+      # every tracked `*SKILL.md`, `.claude/` included.
       - name: "Docs leg: the suites that read a record"
         if: env.FULL_CI != 'true'
         run: >-
@@ -578,8 +589,18 @@ jobs:
           test/room-overlap-oracle.test.ts
           test/vocabulary-living-dining.test.ts
           test/vocabulary-matcher-oracle.test.ts
+          test/label-fit.test.ts
+          test/new-families-byte-identity.test.ts
+          test/rm89-families-byte-identity.test.ts
           test/npm-tarball.test.ts
           test/backlog-index.test.ts
+          test/module-map.test.ts
+          test/workspace-seams.test.ts
+          test/agent-docs-gate.test.ts
+          test/agent-text-hygiene.test.ts
+          test/instruction-budget.test.ts
+          test/no-control-bytes.test.ts
+          test/task-skills.test.ts
 
       - name: "Docs leg: build the docs site"
         if: env.FULL_CI != 'true'
