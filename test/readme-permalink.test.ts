@@ -65,7 +65,6 @@ const regenerate = (file: string): string =>
  * A permalink in any doc that DOES quote an example belongs in this list.
  */
 const HAND_WRITTEN = [
-  "docs/overview.md",
   "skills/archlang/SKILL.md",
   "docs-site/index.md",
   "docs-site/guide.md",

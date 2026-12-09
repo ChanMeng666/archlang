@@ -19,7 +19,6 @@ small enough for one page is a single file here.
 | `modularity-and-flywheel.md` | Package splits, arc-wall defects, jurisdiction data and a content-free diagnostics flywheel | open: MX1 and MX2 not started, MX3 waits on its condition; other residue is in `docs/backlog.md` |
 | `hosted-export.md` | A hosted DXF download URL, the sweep and wording fix for public descriptions of what the MCP tools return, and a time-boxed PDF test | open: not started; cards RM9.38 to RM9.40 in `product-roadmap/` track 11 (RM-D117, RM-D118, delegated) |
 | `arc2-room-arcs.md` | Arc edges in `room polygon`: the room-ring seam and the ARC2 card | closed: ARC2 shipped, residue ARC2b is in `docs/backlog.md` |
-| `geo-seo/` | GEO/SEO wave 3: authority, agent discovery, internal links, the monthly panel | open as an operating cadence, not a development queue |
 | `ci-throughput.md` | Options to shorten the PR cycle | closed: A–D and G live, E and F declined |
 | `ci-throughput-research.md` | Research follow-up to `ci-throughput.md`: survey, measurements, roadmap | decided: its open TR cards (to TR15) are in `product-roadmap/cards.md` track 9 |
 | `public-surfaces/` | The playground, docs home and README rework so a visitor tries it in a minute | closed: done |
@@ -46,3 +45,4 @@ Moved verbatim to the private sibling repository `archlang-lab` (clone it next t
 | `engineering-health/cards.md`, `public-surfaces/{cards,handoff}.md` | the same names under `archlang-lab/plans/` | cards and resume points of closed programmes |
 | `archlang-3d/amendment-v0.7.md` (the M1 recut) | `archlang-lab/plans/archlang-3d/amendment-v0.7.md` | superseded by the delivered package |
 | `product-roadmap/`: `evidence.md`, `handoff.md` §1.1–§1.2c, §11, §12 and §2's 2026-11-15 lane table, the `done` cards, `README.md` §3 (schedule v2) | `archlang-lab/plans/product-roadmap/` (`evidence.md`, `handoff-history.md`, `cards-done.md`, `schedule-v2.md`) | history; a done card a tracked file cites keeps a one-line tombstone in `cards.md` |
+| `geo-seo/` (GEO/SEO wave 3 cadence) | the private growth repository, `marketing/geo-seo/` | marketing cadence, not a development queue |

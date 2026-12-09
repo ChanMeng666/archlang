@@ -63,7 +63,7 @@ npm run gen:all       # every gen:* generator
 
 `src/index.ts` public surface · `REVIEW.md` bad-diff checklist · `docs/adr/` · `docs/backlog.md` · `docs/plans/` · `.claude/rules/` (path-scoped).
 `docs/agents/`: `architecture.md` · `gotchas.md` (traps; the root `.ignore`) · `iron-laws.md` (owner decisions) ·
-`commands.md` · `orchestration.md` · `cloud.md`. `docs/testing.md`: red guards, golden policy. `docs/seo.md` § 8: listings.
+`commands.md` · `orchestration.md` · `cloud.md`. `docs/testing.md`: red guards, golden policy. `docs/seo.md`: crawler surface.
 Authoring `.arch` (not contributing): `spec.llm.md`, `skills/archlang/SKILL.md`.
 
 Conventional Commits. Sole root instruction file (`CLAUDE.md` just imports it); path rules:

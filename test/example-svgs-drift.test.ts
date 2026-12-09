@@ -32,8 +32,8 @@ import {
   svgPath,
 } from "../scripts/gen-example-svgs.js";
 
-/** The README and the overview: the two pages that embed the curated drawings. */
-const pages = (): string => `${readFileSync("README.md", "utf8")}\n${readFileSync("docs/overview.md", "utf8")}`;
+/** The README: the page that embeds the curated drawings. */
+const pages = (): string => readFileSync("README.md", "utf8");
 
 /**
  * An embed of a curated SVG: an HTML `src=` or `href=` value (either quote, or none) or a Markdown
@@ -54,8 +54,8 @@ const SVG_REF =
 const shown = (text: string): string => codeMask(text);
 
 /**
- * Every curated SVG `text` references as an image or a link outside code: by default the README and
- * the overview (the rest of the curated set is embedded by `docs/overview.md`, as `../examples/<name>.svg`).
+ * Every curated SVG `text` references as an image or a link outside code: by default the README's
+ * (it embeds the drawing-only pictures of the showcase plans).
  */
 function svgReferences(text = pages()): { name: string; drawing: boolean }[] {
   const out: { name: string; drawing: boolean }[] = [];
@@ -121,9 +121,8 @@ describe("the curated list and the README agree in both directions", () => {
   // not embedded is committed and shipped for no reader.
   it("every file the generator writes is embedded, and every curated file embedded is generated", () => {
     expect(embedProblems()).toEqual([]);
-    // Non-vacuity: the pages do embed both kinds, so the check above has something to say.
+    // Non-vacuity: the README does embed drawing-only pictures, so the check above has something to say.
     expect(embeddedFiles().filter((f) => f.endsWith(".drawing.svg")).length).toBeGreaterThan(0);
-    expect(embeddedFiles().filter((f) => !f.endsWith(".drawing.svg")).length).toBeGreaterThan(0);
   });
 
   // The old state (card SR4c.11): each showcase plan's full sheet was generated beside its

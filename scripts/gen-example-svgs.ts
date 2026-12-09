@@ -13,12 +13,13 @@
  *
  * WHY THE LIST IS CURATED. {@link README_SVGS} is not "every example" — committing an SVG
  * per `.arch` would add ~27 large blobs to every diff for no reader. It is exactly the set
- * the README or `docs/overview.md` links as an `<img src="./examples/<name>.svg">`, and
+ * the README links as an `<img src="./examples/<name>.svg">` (none today: the overview page that embedded
+ * the curated sheets is retired), and
  * {@link DRAWING_SVGS} is exactly the set of showcase plans they link as a drawing-only
  * `<name>.drawing.svg`. The gate compares FILES, both ways: a file written here that no page
  * embeds is dead weight (an embed of a plan's `.drawing.svg` does not stand in for its
  * `<name>.svg`), and an embed of a file not written here is ungenerated (and would rot again).
- * So a drawing the README or the overview embeds has to be added here. What the gate does not
+ * So a drawing the README embeds has to be added here. What the gate does not
  * see is a committed SVG that is on neither side: in neither list and embedded by neither page.
  * `examples/clinic.svg` is one today, with no generator (card RM7.4).
  *
@@ -41,37 +42,14 @@ const HERE = fileURLToPath(new URL(".", import.meta.url));
 const ROOT = resolve(HERE, "..");
 
 /**
- * The examples whose rendered SVG, what `arch compile` writes, is committed because the README or
- * the overview embeds it. A showcase plan the README pictures by its drawing only
+ * The examples whose rendered SVG, what `arch compile` writes, is committed because the README
+ * embeds it (none today). A showcase plan the README pictures by its drawing only
  * ({@link DRAWING_SVGS}) is not here: no page embeds its full sheet, so that SVG is not committed.
  *
  * Curated on purpose — see the header. Keep it in step with the README's `<img>` tags;
  * `test/example-svgs-drift.test.ts` fails in BOTH directions if they diverge.
  */
-export const README_SVGS = [
-  "laneway-house",
-  "hillside-villa",
-  "garden-house",
-  "studio",
-  "two-bed",
-  "attached",
-  "courtyard-house",
-  "library",
-  "transit-hall",
-  "hexagon-pavilion",
-  "terrace-row",
-  "townhouse",
-  "two-storey",
-  "tiny-house",
-  "aquarium",
-  "bungalow",
-  "gallery-l",
-  "museum",
-  "materials",
-  "furnished-flat",
-] as const;
-
-export type ReadmeSvgName = (typeof README_SVGS)[number];
+export const README_SVGS: readonly string[] = [];
 
 /**
  * The showcase plans whose README picture is the DRAWING ONLY (card SR4c.6): the same compile with
