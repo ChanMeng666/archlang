@@ -35,8 +35,6 @@ import {
   OPAQUE_GUARD,
   PIN_SECS,
   planTests,
-  readDurations,
-  SCANNED_DIRS,
   scannedTrees,
   scanningGuards,
   TEXT_GUARDS,
@@ -48,8 +46,6 @@ import {
   treeGuards,
   // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 } from "../scripts/gate-select.mjs";
-// @ts-expect-error — a zero-dep .mjs script with no type declarations.
-import { nearestTests } from "../scripts/nearest-tests.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tracked = (): string[] =>
@@ -631,19 +627,177 @@ describe("planTests: what the gate runs for a change set", () => {
 // The table counts each file's import and collect time, so a file costs more seconds than the test-time
 // table gave it, and the next refresh moves every row by run-to-run noise (runners differ by up to 1.3x).
 // The budgets were rescaled so the gate still picks what the test-time table's 15 / 10 / 5 s picked; these
-// pin those picks (the budget-sensitive ones: a cheaper pick of the same rule rides along) on the real table
-// and on one 1.3 times costlier.
-describe("the picks survive a table 1.3 times costlier", () => {
-  const files = tracked();
-  const real = readDurations(ROOT) as Record<string, number>;
+// pin those picks (the budget-sensitive ones: a cheaper pick of the same rule rides along) on a table and
+// on one 1.3 times costlier.
+//
+// The table is a FROZEN copy, not the live tree: every source-tree scanner (its roots and seconds), every
+// test named after the five modules below, and every corpus pin `src/lint.ts` reaches, as
+// `test/.durations.json` and the tree stood on 2026-12-10 (null: not in the record). Read live, these cases
+// failed unrelated PRs that added or re-timed a test, and the local gate never selected them for such a PR.
+// What they pin is the budgets and ranking in `scripts/gate-select.mjs`, which wakes this file. Refresh the
+// copy only together with a deliberate change of a budget.
+const FROZEN_SCANNERS: [string, string[], number | null][] = [
+  ["agent-docs-gate", [".claude"], 0.2],
+  ["algebra-leaf", ["src"], 0.6],
+  ["cli-io-seam", ["src"], 0.1],
+  ["core-no-3d", ["src"], 3.3],
+  ["dataset", ["eval", "src"], 20.2],
+  ["docs-fences", ["scripts", "src", "test"], 1.2],
+  ["docs-flags", [".claude"], 0.6],
+  ["docs-page-meta", ["scripts", "src", "test"], 0.2],
+  ["docs-sync-list", ["scripts", "src"], 0.2],
+  ["explain", ["src"], 0.8],
+  ["fast-check-policy", ["test"], 0.3],
+  ["file-url-paths", ["scripts"], 0.3],
+  ["instruction-budget", [".claude"], 0.1],
+  ["iso-camera", ["src"], 0.1],
+  ["lint-provenance", ["src"], 5],
+  ["meter-headers", ["src"], 0.2],
+  ["module-map", ["src"], 0.4],
+  ["new-families-byte-identity", ["eval", "src", "test"], 19.7],
+  ["no-cli-spawn", ["test"], 0.2],
+  ["no-clock-assertions", ["test"], 1.2],
+  ["no-duplicate-helpers", ["src", "test"], null],
+  ["no-dynamic-code", ["eval", "scripts", "src", "test"], null],
+  ["no-import-side-effects", ["src"], 2.8],
+  ["no-replace-chain-escapers", [".claude", "eval", "scripts", "src"], 0.2],
+  ["no-value-cycles", ["src"], 0.3],
+  ["pure-guard", ["src"], 3.4],
+  ["sequencer", ["test"], 0.7],
+  ["sheet-text", ["src"], 2.8],
+  ["task-skills", [".claude", "scripts", "src"], 0.6],
+  ["test-index", ["scripts", "src", "test"], 0.5],
+  ["vocabulary-equivalence", ["eval"], 3.7],
+];
+const FROZEN_NAMED: [string, number][] = [
+  ["clause-order-byte-identity", 24.3],
+  ["furniture-footprint", 0.9],
+  ["footprint-any-placement", 23],
+  ["emit-opening-oracle", 0.9],
+  ["opening", 1],
+  ["opening-host-on-edge", 4.1],
+  ["opening-tags-corpus", 4.9],
+  ["window-opening-fix-charge", 5.5],
+  ["joinery", 0.3],
+  ["joinery-oracle", 3.1],
+  ["joinery-split-oracle", 3.5],
+  ["joinery-split", 7.2],
+  ["joinery-pipeline", 7.9],
+  ["lint-room-contents", 10.6],
+];
+const FROZEN_PINS: [string, number | null][] = [
+  ["section", 0.9],
+  ["lint-rule-order", 1],
+  ["packages/archlang-3d/test/supersample.test.ts", 1.1],
+  ["packages/archlang-3d/test/glb.test.ts", 1.4],
+  ["block-stair-frames", 2],
+  ["plan-json-dropped", 2],
+  ["packages/archlang-3d/test/browser-safety.test.ts", 2.1],
+  ["keep-digests", 2.3],
+  ["agent-gallery", 2.5],
+  ["block-stair-landing", 2.5],
+  ["nav-grid-residual", 2.5],
+  ["plan-json-roundtrip-law", 2.8],
+  ["sheet-text", 2.8],
+  ["export-dxf", 3.7],
+  ["plan-json", 3.8],
+  ["double-door-byte-identity", 4],
+  ["keep", 4.8],
+  ["circulation-unmeasured", 5],
+  ["corner-window", 5],
+  ["label-symbol-ink", 5],
+  ["plan-json-malformed", 5],
+  ["packages/archlang-3d/test/mesh.test.ts", 6.2],
+  ["label-placement-oracle", 6.4],
+  ["playground/test/glb-export.test.ts", 6.7],
+  ["drawing-only", 6.9],
+  ["cli-theme", 7.3],
+  ["packages/archlang-3d/test/replay.test.ts", 7.6],
+  ["gate-select", 8.5],
+  ["rectilinear-rooms", 8.5],
+  ["describe-facts", 8.9],
+  ["open-crossing", 8.9],
+  ["while-byte-identity", 9],
+  ["equivariance-storeys-scene", 9.2],
+  ["equivariance-fuzz", 9.4],
+  ["block-stair-lint", 9.5],
+  ["silent-accepts", 10.1],
+  ["af9-byte-identity", 10.5],
+  ["import-module-lets", 10.7],
+  ["rectilinear-rooms-byte-identity", 10.7],
+  ["lint-coverage", 10.9],
+  ["cli-preview-review", 11.1],
+  ["datum-ground-byte-identity", 11.2],
+  ["taste", 11.8],
+  ["finish-levels", 12.1],
+  ["export-dxf-blocks", 12.5],
+  ["symmetry", 13.6],
+  ["corner-window-byte-identity", 14.1],
+  ["equivariance-storeys", 14.2],
+  ["block-stair-byte-identity", 14.8],
+  ["height-byte-identity", 15],
+  ["describe-stairs", 15.2],
+  ["shared-grid-byte-identity", 15.9],
+  ["sheet-text-byte-identity", 16],
+  ["label-fit", 16.1],
+  ["rm89-families-byte-identity", 17.3],
+  ["legend-all-byte-identity", 17.4],
+  ["void-rail-byte-identity", 17.4],
+  ["describe-depends", 17.9],
+  ["rectilinear-sides", 17.9],
+  ["equivariance-storeys-scaled", 18],
+  ["window-kinds-byte-identity", 19],
+  ["new-families-byte-identity", 19.7],
+  ["gaps-byte-identity", 20.7],
+  ["equivariance-storeys-head", 21.2],
+  ["clause-order-byte-identity", 24.3],
+  ["lint-summary", 24.8],
+  ["next", 24.9],
+  ["equivariance-scene", 27.8],
+  ["stages", 31.4],
+  ["cli-plan-json-roundtrip", 37.6],
+  ["equivariance-corpus", 39.6],
+  ["keep-byte-identity", 41.6],
+  ["finish", 46.1],
+  ["cli-validate-next", 46.8],
+  ["finish-furnish", 47.7],
+  ["floor-materials-byte-identity", 51.2],
+  ["taste-invisible", 51.4],
+  ["rendered-theme", 51.7],
+  ["taste-digests", 53.8],
+  ["slab-clear-byte-identity", 55.2],
+  ["no-duplicate-helpers", null],
+];
+
+describe("the picks survive a table 1.3 times costlier (a frozen table and file list)", () => {
+  const T = (n: string) => (n.includes("/") ? n : `test/${n}.test.ts`);
+  const frozen: Record<string, number> = {};
+  for (const [n, , s] of FROZEN_SCANNERS) if (s !== null) frozen[T(n)] = s;
+  for (const [n, s] of [...FROZEN_NAMED, ...FROZEN_PINS]) if (s !== null) frozen[T(n)] = s;
   const scaled = (k: number) =>
-    Object.fromEntries(Object.entries(real).map(([f, s]) => [f, Math.round(s * k * 10) / 10])) as Record<
+    Object.fromEntries(Object.entries(frozen).map(([f, s]) => [f, Math.round(s * k * 10) / 10])) as Record<
       string,
       number
     >;
-  const T = (n: string) => (n.includes("/") ? n : `test/${n}.test.ts`);
+  // The scanners as stub test files on a temp tree: each lists and reads exactly its frozen roots.
+  let dir = "";
+  const files = FROZEN_SCANNERS.map(([n]) => T(n));
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "gate-frozen-"));
+    mkdirSync(join(dir, "test"), { recursive: true });
+    for (const [n, roots] of FROZEN_SCANNERS) {
+      const body = roots.map((r) => `readdirSync("${r}").map((f) => readFileSync(f));`).join("\n");
+      writeFileSync(join(dir, T(n)), `import { readdirSync, readFileSync } from "node:fs";\n${body}\n`);
+    }
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
   const scanners = (changed: string[], d: Record<string, number>) =>
-    files_(treeGuards(ROOT, changed, files, TREE_MAX_FILES, TREE_MAX_SECS, d));
+    files_(treeGuards(dir, changed, files, TREE_MAX_FILES, TREE_MAX_SECS, d));
+
+  it("the stubs scan exactly their frozen roots", () => {
+    for (const [n, roots] of FROZEN_SCANNERS)
+      expect([...scannedTrees(readFileSync(join(dir, T(n)), "utf8"), T(n))].sort(), n).toEqual(roots);
+  });
   // Each change set's source-tree scanners of 1 s or more that the test-time table's 15 s picked, and
   // `no-replace-chain-escapers` (0.2 s: cut at 25 s on a run's table before the sub-second rule).
   const SCANNERS: [string, string[], string[]][] = [
@@ -701,7 +855,10 @@ describe("the picks survive a table 1.3 times costlier", () => {
     "plan-json-dropped",
     "packages/archlang-3d/test/browser-safety.test.ts",
   ];
-  const related = nearestTests(ROOT, ["src/lint.ts"]) as string[];
+  const named = FROZEN_NAMED.map(([n]) => T(n));
+  // Every frozen pin pins its output and is reached from `src/lint.ts`: that is how the copy was taken.
+  const pinGuards = FROZEN_PINS.map(([n]) => ({ file: T(n), pins: true }));
+  const related = pinGuards.map((g) => g.file);
 
   for (const k of [1, 1.3]) {
     it(`x${k}: every sub-second scanner, and the 1-s scanners each change set picked`, () => {
@@ -710,15 +867,16 @@ describe("the picks survive a table 1.3 times costlier", () => {
         const got = scanners(changed, d);
         expect(got, name).toEqual(expect.arrayContaining(want.map(T)));
         // Free of the budget: no sub-second scanner is ever cut below the ceiling on files.
-        const all = treeGuards(ROOT, changed, files, 1000, 0, d) as Pick[];
+        const all = treeGuards(dir, changed, files, 1000, 0, d) as Pick[];
+        expect(all.length, name).toBeGreaterThan(0);
         if (all.length <= TREE_MAX_FILES) for (const g of all) expect(got, `${name}: ${g.file}`).toContain(g.file);
       }
     });
 
     it(`x${k}: the named tests and the corpus pins`, () => {
       const d = scaled(k);
-      for (const [mod, test] of NAMED) expect(files_(namedTests([mod], files, d)), mod).toContain(T(test));
-      const pins = files_(corpusPins(scanningGuards(ROOT, ["examples"], files, SCANNED_DIRS, d), related, PIN_SECS, d));
+      for (const [mod, test] of NAMED) expect(files_(namedTests([mod], named, d)), mod).toContain(T(test));
+      const pins = files_(corpusPins(pinGuards, related, PIN_SECS, d));
       expect(pins).toEqual(expect.arrayContaining(PINS.map(T)));
     });
   }

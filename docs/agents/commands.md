@@ -10,8 +10,8 @@ index of what the names and headers don't say.
   selection rule reads, and the expensive corpus pins (`keep-byte-identity`, `rendered-theme`) and
   `typecheck:all` are CI's, so a quick pass is never merge evidence.
 - `check:drift` reads `git ls-files`: a new file is invisible to `module-map` and `test-index` until it is
-  `git add`ed. CI checks the merge with `main`, so a branch behind `main` can go red on `module-map` with a
-  green local drift. The generator list and its order: `GENERATORS` in `scripts/generators.ts`. Run
+  `git add`ed. CI checks the merge with `main`, so a branch behind `main` can go red on an artifact that
+  carries a whole-file number (`public-surface`, `context-size`) with a green local drift. The generator list and its order: `GENERATORS` in `scripts/generators.ts`. Run
   `gen:example-svgs` after any rendering change.
 - The owner's `npm run check` = `typecheck` + `lint` + `check:test-wiring` + `check:no-npx-in-plugin` +
   `npm test` (`.claude/commands/release-check.md` item 5 names it). `ci.yml` never runs it whole: CI runs

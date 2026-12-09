@@ -82,7 +82,7 @@ export function scanningGuards(ROOT, dirs, files, scanned = SCANNED_DIRS, durati
 // and collect time (`test/durations-reporter.ts`), most of a scanner's seconds, so a refresh moves a cheap
 // scanner by tenths of a second; free of the budget, that can no longer cut one. The budget covers the
 // costliest set of 1-s-and-over scanners the test-time table's 15 s used to pick, collect included, times 1.3
-// (`test/gate-select.test.ts` pins the picks on the real table and on one 1.3 times costlier).
+// (`test/gate-select.test.ts` pins the picks on a frozen copy of the table and on one 1.3 times costlier).
 export const TREE_ROOTS = ["src", "scripts", "eval", "test", ".claude"];
 export const TREE_MAX_FILES = 36;
 export const TREE_FREE_SECS = 1;

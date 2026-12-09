@@ -1,5 +1,5 @@
 /**
- * `test/INDEX.md` lists every `src` module and every root test file, and nothing that is not tracked.
+ * `test/INDEX.md` lists every root test file once, names only tracked files, and each line comes from its own file.
  *
  * The expected sets come from an independent `git ls-files` listing here (not from the generator's
  * own reader), so a generator that silently skips a directory fails this test instead of agreeing
@@ -9,14 +9,14 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { buildIndex, headerSentence, readFiles, testsBySrc } from "../scripts/gen-test-index.js";
+import { buildIndex, directImports, headerSentence } from "../scripts/gen-test-index.js";
 
 const ls = (...specs: string[]): string[] =>
   execFileSync("git", ["ls-files", ...specs], { encoding: "utf8" })
     .split("\n")
     .filter(Boolean);
 
-const srcModules = ls(":(glob)src/**/*.ts").filter((f) => !f.endsWith(".d.ts"));
+const tracked = new Set(ls(":(glob)src/**/*.ts", ":(glob)test/**/*.ts"));
 const testFiles = ls(":(glob)test/**/*.test.ts");
 const index = readFileSync("test/INDEX.md", "utf8");
 const section = (title: string): string[] => {
@@ -30,11 +30,15 @@ const paths = (lines: string[], re: RegExp): string[] =>
     const m = re.exec(l);
     return m ? [m[1] as string] : [];
   });
+/** The paths a line's closing imports clause names (a header sentence's own backticked paths are prose, not imports). */
+const named = (line: string): string[] => {
+  const at = Math.max(line.lastIndexOf(" Imports `"), line.lastIndexOf(" — imports `"));
+  return at < 0 ? [] : [...line.slice(at).matchAll(/`((?:src|test)\/[^`]+\.ts)`/g)].map((m) => m[1]!);
+};
 
-describe("test/INDEX.md covers the tree both ways", () => {
-  const byModule = section("`src` module → tests that import it");
+describe("test/INDEX.md covers the tree", () => {
   const perTest = section("Test files");
-  const unimported = section("`src` modules no test imports");
+  const helpers = section("Helpers");
 
   it("every root test file has exactly one line in the test section, and each names a tracked file", () => {
     const listed = paths(perTest, /^- `(test\/[^`]+)`/);
@@ -42,31 +46,35 @@ describe("test/INDEX.md covers the tree both ways", () => {
     expect(new Set(listed).size).toBe(listed.length);
   });
 
-  it("every src module is either in the module section or in the unimported list, never both", () => {
-    const withTests = paths(byModule, /^- `(src\/[^`]+)`/);
-    const without = paths(unimported, /^- `(src\/[^`]+)`/);
-    expect([...withTests, ...without].sort()).toEqual([...srcModules].sort());
-    expect(withTests.filter((m) => without.includes(m))).toEqual([]);
+  it("every helper line is a tracked non-test file under test/, once", () => {
+    const listed = paths(helpers, /^- `(test\/[^`]+)`/);
+    expect(listed.length).toBeGreaterThan(5);
+    expect(listed).toContain("test/helpers/cli.ts");
+    for (const h of listed) {
+      expect(tracked.has(h), h).toBe(true);
+      expect(h.endsWith(".test.ts"), h).toBe(false);
+    }
+    expect(new Set(listed).size).toBe(listed.length);
   });
 
-  it("the unimported list is what the walk finds, and the header counts agree", () => {
-    const by = testsBySrc(readFiles());
-    const none = [...by].filter(([, t]) => t.length === 0).map(([m]) => m);
-    expect(paths(unimported, /^- `(src\/[^`]+)`/).sort()).toEqual(none.sort());
-    expect(index).toContain(
-      `${testFiles.length} test files in \`test/\`, ${srcModules.length} \`src\` modules, ${none.length} modules`,
-    );
+  it("every path a line names is tracked", () => {
+    let seen = 0;
+    for (const line of [...perTest, ...helpers].filter((l) => l.startsWith("- `"))) {
+      for (const p of named(line)) {
+        seen++;
+        expect(tracked.has(p), `${p} in ${line.slice(0, 80)}`).toBe(true);
+      }
+    }
+    expect(seen).toBeGreaterThan(1000);
   });
 
-  it("a module's line names tests that exist and really import it", () => {
-    const files = readFiles();
-    const by = testsBySrc(files);
-    for (const m of ["src/index.ts", "src/lint.ts", "src/cli/run.ts"]) {
-      const line = byModule.find((l) => l.startsWith(`- \`${m}\``));
+  it("a module's path finds a test that really imports it", () => {
+    for (const m of ["src/lint.ts", "src/cli/run.ts", "src/analyze.ts"]) {
+      const line = perTest.find((l) => named(l).includes(m));
       expect(line, m).toBeDefined();
-      const first = by.get(m)?.[0]?.test;
-      expect(first, m).toBeDefined();
-      expect(line).toContain(`\`${(first as string).slice("test/".length).replace(/\.test\.ts$/, "")}\``);
+      const file = /^- `([^`]+)`/.exec(line as string)?.[1] as string;
+      const stem = m.replace(/\.ts$/, "");
+      expect(readFileSync(file, "utf8"), file).toMatch(new RegExp(`["'](?:\\.\\./)+${stem}(?:\\.js|\\.ts)?["']`));
     }
   });
 });
@@ -88,17 +96,42 @@ describe("the generator's contract", () => {
     expect(() => buildIndex({ files })).toThrow(/test\/a\.test\.ts/);
   });
 
-  it("walks through a helper but stops at src (a barrel is not an import of everything)", () => {
-    const files = new Map([
-      ["src/index.ts", 'export * from "./a.js";\n'],
-      ["src/a.ts", "export const a = 1;\n"],
-      ["src/b.ts", "export const b = 1;\n"],
-      ["test/helpers/h.ts", 'import { b } from "../../src/b.js";\nexport { b };\n'],
-      ["test/x.test.ts", '/** X. */\nimport "./helpers/h.js";\nimport "../src/index.js";\n'],
-    ]);
-    const by = testsBySrc(files);
-    expect(by.get("src/b.ts")).toEqual([{ test: "test/x.test.ts", distance: 2 }]);
-    expect(by.get("src/index.ts")).toEqual([{ test: "test/x.test.ts", distance: 1 }]);
-    expect(by.get("src/a.ts")).toEqual([]);
+  const base = new Map([
+    ["src/index.ts", 'export * from "./a.js";\n'],
+    ["src/a.ts", "export const a = 1;\n"],
+    ["src/b.ts", "export const b = 1;\n"],
+    ["test/helpers/h.ts", 'import { b } from "../../src/b.js";\nexport { b };\n'],
+    ["test/helpers/none.ts", "export const n = 1;\n"],
+    ["test/x.test.ts", '/** X. */\nimport "./helpers/h.js";\nimport "archlang";\n'],
+    ["test/y.test.ts", '/** Y. */\nimport { a } from "../src/a.js";\nimport { a as again } from "../src/a";\n'],
+  ]);
+  const lines = (m: Map<string, string>): string[] => buildIndex({ files: m }).split("\n");
+
+  it("lists a file's direct imports only: a helper on its own line, the barrel not followed", () => {
+    expect(directImports("test/x.test.ts", base)).toEqual(["src/index.ts", "test/helpers/h.ts"]);
+    expect(directImports("test/y.test.ts", base)).toEqual(["src/a.ts"]);
+    const out = lines(base);
+    expect(out).toContain("- `test/x.test.ts` — X. Imports `src/index.ts`, `test/helpers/h.ts`.");
+    expect(out).toContain("- `test/helpers/h.ts` — imports `src/b.ts`.");
+    expect(out.some((l) => l.includes("test/helpers/none.ts"))).toBe(false);
+  });
+
+  it("an edit to one file moves only that file's line; a body edit moves nothing", () => {
+    const was = lines(base);
+    const body = new Map(base);
+    body.set("test/y.test.ts", `${base.get("test/y.test.ts")}it("more", () => {});\n`);
+    body.set("src/a.ts", "export const a = 2;\nexport const z = 3;\n");
+    expect(lines(body)).toEqual(was);
+
+    const helper = new Map(base);
+    helper.set("test/helpers/h.ts", 'import { a } from "../../src/a.js";\nexport { a };\n');
+    const now = lines(helper);
+    expect(now).toHaveLength(was.length);
+    expect(now.filter((l, i) => l !== was[i])).toEqual(["- `test/helpers/h.ts` — imports `src/a.ts`."]);
+
+    const added = new Map(base);
+    added.set("test/w.test.ts", '/** W. */\nimport "../src/b.js";\n');
+    expect(lines(added).filter((l) => !was.includes(l))).toEqual(["- `test/w.test.ts` — W. Imports `src/b.ts`."]);
+    expect(lines(added)).toHaveLength(was.length + 1);
   });
 });

@@ -222,7 +222,7 @@ if (steps.some((s) => s.name === "check:drift")) {
   } catch {}
   if (behind > 0) {
     console.log(
-      `  (${behind} commit${behind === 1 ? "" : "s"} behind ${BASE}: CI checks the merge, and module-map counts the whole tree; ` +
+      `  (${behind} commit${behind === 1 ? "" : "s"} behind ${BASE}: CI checks the merge with ${BASE}; ` +
         "`npm run sync:main` if drift is red there)",
     );
   }

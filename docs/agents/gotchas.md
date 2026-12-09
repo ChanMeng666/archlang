@@ -146,8 +146,9 @@ repository, in `archlang-lab/agents/local-machine.md`.
   a fork, so it merges directly once up to date and green. An owner's `CHANGES_REQUESTED` review
   blocks the merge until dismissed (`.../pulls/<n>/reviews/<id>/dismissals`) once its points are met. With
   "allow edits from maintainers" on, rework is pushed to the contributor's branch, which keeps their commits.
-- **`gh pr update-branch` stales the generated artifacts**: GitHub's textual merge of `test/INDEX.md` or
-  `docs/agents/module-map.md` is not the generator's output. Sync with `npm run sync:main -- --push`
+- **`gh pr update-branch` stales the generated artifacts**: GitHub's textual merge of one carrying a
+  whole-file number (`public-surface.md`'s totals, `src/context-size.ts`) is not the generator's output;
+  the per-row indexes (`module-map.md`, `test/INDEX.md`, `backlog-index.md`) are. Sync with `npm run sync:main -- --push`
   (`commands.md` § Merging a PR). Likewise a branch and `main` making the identical edit to a generated
   count line merge cleanly and leave the count wrong: a sync must regenerate.
 - **Two PRs that both move digest tables can each be green and red together**: after the first

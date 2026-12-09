@@ -98,6 +98,14 @@ describe("docs/backlog-index.md", () => {
     expect(new Set(rows.map((r) => r.anchor)).size).toBe(rows.length);
     for (const e of entries) expect(index).toContain(`(backlog.md#${e.anchor})`);
   });
+
+  it("carries no totals: a status change moves that entry's row and nothing else", () => {
+    const src = "# B\n\n## S\n\n### A.1 · One — `todo`\n\n### A.2 · Two — `todo`\n";
+    const was = renderIndex(parseEntries(src)).split("\n");
+    const now = renderIndex(parseEntries(src.replace("Two — `todo`", "Two — `parked`"))).split("\n");
+    expect(now).toHaveLength(was.length);
+    expect(now.filter((l, i) => l !== was[i])).toEqual(["| A.2 | Two | `parked` | S | [↗](backlog.md#a2--two--parked) |"]);
+  });
 });
 
 describe("scripts/backlog-archive.mjs", () => {
