@@ -34,7 +34,7 @@ These programmes moved whole to the private sibling repository `archlang-lab` (c
 The other engineering-health rulings (EH-D2, D5, D6, D9) are in the same lab README. The public-surfaces rulings (PS-D*) are still public, in `public-surfaces/README.md`.
 
 - **ARC2** (arc edges in `room polygon`): `archlang-lab/plans/arc2-room-arcs.md`.
-- **TR1–TR13** (ci-throughput research): `archlang-lab/plans/ci-throughput-research.md`; the open cards are in `product-roadmap/cards.md` track 9.
+- **TR1–TR15** (ci-throughput research): `archlang-lab/plans/ci-throughput-research.md`; the open cards are in `product-roadmap/cards.md` track 9.
 
 ## Cards
 

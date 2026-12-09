@@ -96,6 +96,7 @@
     "cli": "tsx src/cli.ts",
     "bench": "tsx bench/run.ts",
     "bench:json": "tsx bench/run.ts --json",
+    "backlog:archive": "node scripts/backlog-archive.mjs --lab ../archlang-lab",
     "gen:grammars": "tsx scripts/gen-grammars.ts",
     "gen:errors": "tsx scripts/gen-error-codes.ts",
     "gen:cli": "tsx scripts/gen-cli-reference.ts",
