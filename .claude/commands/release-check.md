@@ -25,7 +25,7 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
    The target must be strictly greater than all of them (an npm version is immutable), and its
    semver class must match what changed — read `git log <lasttag>..main` and
    `git diff --stat <lasttag>..main`. New grammar/keyword, `E_*`/`W_*` code or public field ⇒ MINOR
-   at least. Diff that log against `[Unreleased]` so no merged change is missing from the notes.
+   at least. Diff that log against `[Unreleased]`: no merged change may be missing.
 
 2. **Versions consistent.**
    - After the root `package.json` version bump run `npm run release:pin` (`scripts/bump-lockstep.ts`;
@@ -40,17 +40,17 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
      not the judgement about whether the extension needs a rebundle.
    - Root `package.json` `version` matches the newest `CHANGELOG.md` heading.
    - Ask whether the shim changed: `git diff <lasttag>..main -- packages/mcp`. Any mcp-visible
-     change (a tool description, its README, a `server.json` field) needs the shim bump;
-     `release.yml` skips a version already on npm. The shim's baked resources refresh only with a
-     bump, a legitimate reason to bump with an empty diff.
-   - Publish order is core → shim. The shim's `link` tool loads `@chanmeng666/archlang/link`, so the
-     shim must not publish while npm's latest core lacks `./link`; `release.yml` enforces it
-     (`packages/mcp/scripts/check-core-exports.ts`).
+     change (a tool description, its README, a `server.json` field) needs the shim bump; its baked
+     resources refresh only with one.
+   - Publish order is core → shim: the shim must not publish while npm's core lacks a subpath it
+     loads (`release.yml` enforces it: `packages/mcp/scripts/check-core-exports.ts`).
    - The Claude Code plugin manifest, the Gemini CLI manifest and the served `<arch-plan>` carry the
      core's version: after the bumps run `npm run gen:all` and commit them (`check:drift` fails on a
      stale one). The plugin's MCP server is the hosted one (no shim pin: Anthropic's directory
      refuses a local server from an unverified publisher).
    - Same range pin for `editors/vscode` (`editors/vscode/test/lockstep.test.ts`).
+   - Ask whether `packages/web-component` changed (`git diff <lasttag>..main -- packages/web-component`):
+     `@chanmeng666/arch-plan` (`publish-arch-plan`) publishes only a new version: bump it.
    - `packages/web-component`'s peer range on the core is a caret range
      (`packages/web-component/test/peer-range.test.ts`). A core MAJOR fails that test on purpose:
      check that `compile`, `diagnosticToJson` and `THEMES` still exist with the same shapes, then
@@ -72,7 +72,7 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
 3. **CHANGELOG.md has an entry for the new version**, and
    `node scripts/changelog-section.mjs <version>` exits 0 with the section body. A new sheet-level
    statement is called out there: a consumer that strips or owns the sheet layer must learn it
-   (ArchCanvas had to add `notes` to its strip list by hand).
+   (as ArchCanvas did for `notes`).
 
 4. **`package.json` `repository.url` owner is byte-exact `ChanMeng666`** (provenance fails with E422
    otherwise).
@@ -122,8 +122,8 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
    ```
 
    `prove:pack` proves the packed tarball beside a core from npm. Run it with
-   `PLAYWRIGHT_BROWSERS_PATH` at an empty directory too: a machine with a browser can hide that
-   `view --replay` fails without one.
+   `PLAYWRIGHT_BROWSERS_PATH` at an empty directory too (a local browser can hide a failing
+   `view --replay`).
 
 7. **Every package whose version moves has a live trusted publisher on npmjs.** Its package page →
    Settings → Trusted Publisher must not read "Expired" (a "Pending validation" one validates on
@@ -193,12 +193,14 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
      `https://open-vsx.org/api/ChanMeng/archlang`.
   3. An auth failure means redo that store's trusted-publisher registration (the workflow header
      names both), never add a PAT; a re-run skips what each store already holds.
-  4. Fallback when the Marketplace step cannot publish (the owner's go-ahead for this release): build
-     a `.vsix` FROM THE TAG (a worktree at `v<core version>`, root `npm run build`, `npm run package`
-     in `editors/vscode`), check inside it as in step 2, and upload it in the owner's signed-in
-     Chrome at `https://marketplace.visualstudio.com/manage/publishers/ChanMeng` (the ArchLang row's
-     "More Actions..." → Update; locate it with `javascript_tool`, `find` misses it; a sign-in
-     prompt stops you: ask the owner). Then re-dispatch the workflow for Open VSX if it skipped.
+  4. Fallback when the Marketplace step cannot publish, only with the owner's go-ahead for this
+     release (a published version cannot be withdrawn): build a `.vsix` FROM THE TAG (a worktree at
+     `v<core version>`, root `npm run build`, `npm run package` in `editors/vscode`), check inside it
+     as in step 2, and upload the highest un-uploaded `.vsix` only, in the owner's signed-in Chrome
+     at `https://marketplace.visualstudio.com/manage/publishers/ChanMeng` (the ArchLang row's "More
+     Actions..." → Update, located with `javascript_tool` since `find` misses it, then `file_upload`
+     the ABSOLUTE `.vsix` path; a sign-in prompt stops you: ask the owner). Then re-dispatch the
+     workflow for Open VSX if it skipped.
 - **MCPB bundle (automatic).** `release.yml` builds `archlang-mcp-<mcp version>.mcpb` (`npm run
   build:mcpb`, proven with `npm run prove:mcpb`) and attaches it to the GitHub Release, best-effort:
   the Claude Desktop extension. The manifest is generated, never committed.

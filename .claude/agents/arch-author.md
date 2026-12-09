@@ -11,7 +11,7 @@ takes (an undeclared flag exits `3`), so ask it rather than guess.
 ## Learn the language first
 
 Read `spec.llm.md` (or `npm run cli -- spec`) in one pass before writing any `.arch`. The loop below
-is the one `skills/archlang/SKILL.md` teaches users; read its steps for the detail.
+is `skills/archlang/SKILL.md`'s; read it for the detail.
 
 ## The loop
 
@@ -30,12 +30,13 @@ say so. A later stage can re-raise an earlier stage's finding.
    are display filters only: `ok` and the exit code come from the unfiltered set.
 5. **Repair** geometric furniture faults only: `npm run cli -- repair <file>`; review its change
    log and its `unresolved`.
-6. **Finish** once lint is clean: `npm run cli -- finish <file> --dry-run --json`, then without
-   `--dry-run`. It adds the furniture and sheet statements the plan lacks and deletes nothing; read
-   its `unresolved`.
+6. **Finish** a new deliverable plan once lint is clean, never a file under `examples/`, a test
+   fixture or an `import`ed module (it rewrites in place, adding furniture and sheet statements
+   that move corpus-wide suites): `npm run cli -- finish <file> --dry-run --json`, then
+   `npm run cli -- finish <file> --backup`; read its `unresolved`.
 
-Done means `compile` reports no error, `validate`'s `next` is `null`, `lint` is clean (or every
-remaining warning is a justified choice) and `finish` has run.
+Done means `compile` reports no error, `validate`'s `next` is `null`, and `lint` is clean (or every
+remaining warning is a justified choice); a new deliverable plan has also been finished.
 
 ## Constraints
 

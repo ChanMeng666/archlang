@@ -58,8 +58,8 @@ required checks) and the proxy. Everything else below is a rule the thread keeps
   move `main` under an open `train/*` PR.
 - A single PR that is up to date with `main` and green may merge directly:
   `gh api -X PUT repos/ChanMeng666/archlang/pulls/<n>/merge -f sha=<full 40-char head sha> -f merge_method=merge`.
-  A PR behind `main` is reported as behind: it is brought up to date with `npm run sync:main -- --push`
-  on the owner's machine (never GitHub's branch update, which stales generated artifacts;
+  A PR behind `main` is brought up to date with `npm run sync:main -- --push` in its worktree
+  (never GitHub's branch update, which stales generated artifacts;
   `commands.md` § Merging a PR), then waits for CI on the new head and, at medium/high, a fresh
   `reviewed` line.
 - Several code PRs waiting at once ride the train (`commands.md` § Merging a PR): report them ready;

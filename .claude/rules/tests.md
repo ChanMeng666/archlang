@@ -8,7 +8,7 @@ paths:
 
 # Tests, goldens and guards
 - Read a red golden's diff before updating it, and only for a change you can justify byte by byte;
-  the update commands are the owner's (`docs/testing.md` § 3). Never re-bless a lockstep pin,
+  the update commands are the owner's (`docs/testing.md` § 2). Never re-bless a lockstep pin,
   hand-derived number or hardcoded digest.
 - A test outside `vitest.config.ts`'s include globs never runs (`check:test-wiring`).
 - Guards parse the table or anchor on content, never retype a list. A missing optional dep skips

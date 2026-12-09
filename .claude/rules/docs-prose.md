@@ -18,5 +18,6 @@ paths:
   Git Bash; `test/docs-flags.test.ts`).
 - Quote a dimension with its convention (centreline `bbox` vs `bbox_outer`) or a tilde; settle it with
   `arch describe <file> --json --select bbox,bbox_outer`. Deliberately not gated.
+- A docs example never names a new fixture family (`.claude/rules/glyphs.md` § Traps): show it in prose.
 - **`docs-site/sync-docs.mjs` copies `docs/*.md` and root artifacts into the site** (gitignored
   there). Edit the repo-root source, never the copy.
