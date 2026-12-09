@@ -151,11 +151,13 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   glTF-Transform's ~19,900 B), with the numbers in `embedPathBudgetWhy`; the headroom rule alone
   limits little, so the real controls are that precondition and the separate PR. It covers
   `embedPathBudget` only.
-- **Playground path budgets** (delegated ruling RM-D165, not ratified in the owner's words):
-  `compilerPathBudget` and `firstUsePathBudget` follow the embed re-take rule above (own PR,
-  fresh-context review, growth named by its cards, no cheaper cut, no heavyweight marker in the
-  walked path, numbers in `…Why`). A re-take above 372,900 B (compiler) or 490,600 B (first use),
-  110 % of the 2026-12-10 values, goes back to the owner. Not `viewBudget`, `growthBudget`, `gzip`.
+- **Playground path budgets** (delegated ruling RM-D165, *awaiting ratification*):
+  `compilerPathBudget` and `firstUsePathBudget` follow the embed re-take rule above: own PR,
+  fresh-context review, a card that needs the bytes, no cheaper cut, no heavyweight marker in the
+  walked path, numbers in `…Why`; the review must also attribute every byte since the last re-take to
+  named cards (bytes nobody can attribute are a leak hunt, not a re-take). A re-take above 372,900 B
+  (compiler) or 490,600 B (first use), 110 % of the values RM-D165 found, goes back to the owner. Not
+  `viewBudget`, `growthBudget`, `gzip`, `compilerGzip`; `embedPathBudget` keeps its own rule.
 - **Size budgets re-taken DOWN** (owner, in words: "我同意授权"): after a measured cut, the
   coordinator lowers `compilerPathBudget`, `embedPathBudget` or `firstUsePathBudget` in
   `playground/e2e/startup-chunks.baseline.json` by their own rule (measured path × 1.025, rounded up to

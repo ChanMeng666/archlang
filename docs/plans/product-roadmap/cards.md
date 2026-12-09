@@ -790,7 +790,7 @@ A.6/A.7（CLI `--accessible --annotate` 与 MCP 对应参数）、A.1（`dims au
 
 ### TR3 · 记录类合并在 `main` 上的判定（2026-11-15 加） — `doing`（#1329 在途；RM-D164 已裁定） · 未估 · sonnet · 依赖无（线下）
 
-对 `main` 的 push 加"只含记录"的判定（今天记录类合并会在 `main` 上跑完整套）。设计：记录类 push 跑完整的 Node 22 套件与 `Node 22 checks`，略去 Node 18、Node 20、Windows 各片、E2E、3D、各工作区构建与 bench；范围判定存疑时回到全跑（fail-open）。选择靠整条腿略去，不靠列出测试名：先前用枚举“读记录的套件”给 `main` 作证的尝试已关闭，两轮评审各找到更多读者。卡在所有者裁定：记录类 push 可否略去平台腿（`REVIEW.md` 把更弱的 CI 当阻断项，除非有裁定；另一选项是保留平台腿，只略去 E2E、构建与 3D）。裁定之后，同一 PR 内修评审余项：(a) `.github/ISSUE_TEMPLATE/**` 的记录 glob 匹配任意扩展名，放在那里的测试文件能让 `check:test-wiring` 被跳过；(b) 重跑 `before` 变红时，较短的记录类运行若绿并关掉 red-main issue，红会被盖住；(c) 文档腿的“所列过滤器匹配某文件”只证明文件存在，不证明 vitest 收得到；(d) `scripts/release-guard.sh` 应要求最新的**完整** push 运行为绿，不是任一绿的 push 运行。
+对 `main` 的 push 加"只含记录"的判定（今天记录类合并会在 `main` 上跑完整套）。设计：记录类 push 跑完整的 Node 22 套件与 `Node 22 checks`，略去 Node 18、Node 20、Windows 各片、E2E、3D、各工作区构建与 bench；范围判定存疑时回到全跑（fail-open）。选择靠整条腿略去，不靠列出测试名：先前用枚举“读记录的套件”给 `main` 作证的尝试已关闭，两轮评审各找到更多读者。已裁定（RM-D164）：记录类 push 可略去平台腿。本卡的 PR 须满足四个条件才关：(1) 范围判定存疑时回到全跑；(2) Node 22 腿里加可移植路径检查（Windows 合法的名字，没有只差大小写的两条路径）；(3) 发布守卫只认其自身 push 运行为完整运行或列车证明过的提交上的标签；(4) 记录运行所倚靠的 `before` 那次运行变红时，不报绿。同一 PR 内还修评审余项：(a) `.github/ISSUE_TEMPLATE/**` 的记录 glob 匹配任意扩展名，放在那里的测试文件能让 `check:test-wiring` 被跳过；(b) 重跑 `before` 变红时，较短的记录类运行若绿并关掉 red-main issue，红会被盖住；(c) 文档腿的“所列过滤器匹配某文件”只证明文件存在，不证明 vitest 收得到；(d) `scripts/release-guard.sh` 应要求最新的**完整** push 运行为绿，不是任一绿的 push 运行。
 
 ### TR4 · 守卫（2026-11-15 加） — `todo` · 未估 · sonnet · 依赖无（线下）
 
