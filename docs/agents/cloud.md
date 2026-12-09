@@ -84,7 +84,7 @@ required checks) and the proxy. Everything else below is a rule the thread keeps
 ## Usage
 
 Cloud work counts against the plan's model usage. These limits are owner rulings (product-roadmap
-`rulings.md`, cloud-first split; the Opus rule, owner ruling of 2026-12-05):
+`rulings.md`, cloud-first split; the Opus rule, RM-D159):
 
 - At most 3 threads at once unless the owner says otherwise; one thread per card.
 - New work after a thread has sat idle for more than an hour goes to a fresh thread with a short
