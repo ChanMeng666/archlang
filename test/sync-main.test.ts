@@ -1,6 +1,6 @@
 /** scripts/sync-main.mjs: merge origin/main, script the record and generated-artifact conflicts, focus the re-review. */
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,10 +20,13 @@ const {
   diff3EditsBase,
   focusFiles,
   importLinked,
+  lowTierOnly,
   main,
+  nulPaths,
   parseArgs,
   reportLines,
   scriptableSets,
+  treeDiff,
 } = syncMain;
 
 /**
@@ -217,6 +220,20 @@ describe("pure parts", () => {
     expect(lines).toContain("README.md (only its marked region is generated; the rest is hand-written.");
     expect(lines).toContain("git checkout --ours -- <file>");
     expect(lines).toContain(`then \`${hint}\``);
+  });
+
+  it("law 3's test: only low-tier paths pass (classify()'s rules); anything not a path list fails", () => {
+    expect(lowTierOnly([])).toEqual({ ok: true, offending: [] });
+    expect(lowTierOnly(["docs/plans/x/cards.md", ".claude/rules/y.md"])).toEqual({ ok: true, offending: [] });
+    expect(lowTierOnly(["docs/plans/x.md", "src/a.ts", "CHANGELOG.md", "weird/file"])).toEqual({
+      ok: false,
+      offending: ["src/a.ts", "CHANGELOG.md", "weird/file"],
+    });
+    expect(lowTierOnly(["docs/agents/commands.md"]).ok).toBe(false);
+    for (const bad of [null, "docs/plans/x.md", ["docs/plans/x.md", ""], [1]]) expect(lowTierOnly(bad).ok).toBe(false);
+    expect(nulPaths("")).toEqual([]);
+    expect(nulPaths("a\0b c\0")).toEqual(["a", "b c"]);
+    expect(() => nulPaths("a\0b")).toThrow(/cut short/);
   });
 
   it("parses the flags and refuses an unknown one", () => {
@@ -431,6 +448,7 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
       hand: [],
       pushed: false,
       focus: null,
+      law3: null,
     });
     expect(again.err.join("\n")).toContain("not pushed (already up to date)");
   });
@@ -451,6 +469,7 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
       "  export declarations main added/removed (grep their callers in the PR): none",
       "  exports whose body main changed (grep their callers in the PR): none",
       `head: ${head}`,
+      "law 3: new review needed (src/b.txt)",
     ]);
     expect(res.err.join("\n")).toContain("git push failed");
     expect(res.err.join("\n")).toContain(`the merge is committed (${head}) but not pushed`);
@@ -602,5 +621,150 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
     const onMain = r.run(["--no-gen"]);
     expect(onMain.code).toBe(1);
     expect(onMain.err.join("\n")).toContain("refusing: on main");
+  });
+});
+
+/**
+ * Law 3 compares two TREES, the pre-sync head's and the merged head's: no merge base, no record, no import
+ * scan. So a hand edit staged during `--continue` shows up as a path like any other.
+ */
+describe("law 3 on a throwaway repository", { timeout: 60_000 }, () => {
+  const NOT_NEEDED = "law 3: no new review needed (the merged head differs from";
+
+  it("main moved by records only: no new review, and the two-line re-pin comment (text mode)", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "src/a.txt": "A\n" }, "pr (medium tier)");
+    r.commit(r.origin, { "docs/plans/notes.md": ends("one", "FIVE"), "docs/plans/x/cards.md": "card\n" }, "records");
+    const oldHead = r.git(r.work, "rev-parse", "HEAD");
+    const res = r.run(["--no-gen"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    const head = r.git(r.work, "rev-parse", "HEAD");
+    expect(res.out.slice(1)).toEqual([
+      `head: ${head}`,
+      `law 3: no new review needed (the merged head differs from ${oldHead} only in low-tier paths)`,
+      `re-pin (one comment, if \`reviewed ${oldHead}\` is the PR's newest approval):`,
+      `reviewed ${head}`,
+      `re-pinned from reviewed ${oldHead}: the merge with main changed only low-tier paths`,
+    ]);
+  });
+
+  it("main moved by a code file: a new review, no re-pin text, the focus block as before (--json)", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "docs/plans/notes.md": ends("ONE", "five") }, "pr (low tier)");
+    r.commit(r.origin, { "docs/plans/x/cards.md": "card\n", "src/b.txt": "B\n" }, "main");
+    const res = r.run(["--no-gen", "--json"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    expect(res.json().law3).toEqual({ required: true, line: "law 3: new review needed (src/b.txt)", repin: null });
+    expect(res.json().focus).not.toBeNull();
+  });
+
+  it("a hand edit to code staged during --continue asks for the review, whatever the PR's tier", () => {
+    for (const prFiles of [{}, { "src/pr.ts": "export const pr = 2;\n" }] as Files[]) {
+      const r = setup(BASE);
+      r.commit(r.work, { ...prFiles, "docs/plans/notes.md": ends("PR", "five") }, "pr");
+      r.commit(r.origin, { "docs/plans/notes.md": ends("MAIN", "five") }, "records");
+      expect(r.run(["--no-gen"]).code).toBe(2);
+      // The conflict is in a low-tier file; src/a.txt is a code file neither side changed.
+      r.write(r.work, { "docs/plans/notes.md": ends("BOTH", "five"), "src/a.txt": "a hand edit\n" });
+      r.git(r.work, "add", "docs/plans/notes.md", "src/a.txt");
+      const res = r.run(["--continue", "--no-gen", "--json"]);
+      expect(res.code, res.err.join("\n")).toBe(0);
+      expect(res.json().law3).toMatchObject({ required: true, line: "law 3: new review needed (src/a.txt)" });
+    }
+  });
+
+  it("a hand edit to a low-tier file only needs no new review (--json carries the verdict)", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "src/pr.ts": "export const pr = 2;\n", "docs/plans/notes.md": ends("PR", "five") }, "pr");
+    r.commit(r.origin, { "docs/plans/notes.md": ends("MAIN", "five") }, "records");
+    const oldHead = r.git(r.work, "rev-parse", "HEAD");
+    expect(r.run(["--no-gen"]).code).toBe(2);
+    r.write(r.work, { "docs/plans/notes.md": ends("BOTH", "five"), "docs/plans/other.md": "a hand note\n" });
+    r.git(r.work, "add", "docs/plans/notes.md", "docs/plans/other.md");
+    const res = r.run(["--continue", "--no-gen", "--json"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    const j = res.json();
+    expect(j.law3).toEqual({
+      required: false,
+      line: `${NOT_NEEDED} ${oldHead} only in low-tier paths)`,
+      repin: [
+        `reviewed ${j.head}`,
+        `re-pinned from reviewed ${oldHead}: the merge with main changed only low-tier paths`,
+      ],
+    });
+  });
+
+  it("a regenerated artifact asks for the review", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "src/a.txt": "A\n" }, "pr");
+    r.commit(r.origin, { "docs/plans/x/cards.md": "card\n" }, "records");
+    const regen = (root: string) => {
+      writeFileSync(join(root, "gen/out.txt"), "regenerated\n");
+      return true;
+    };
+    const res = r.run(["--json"], regen);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    expect(res.json().law3).toMatchObject({ required: true, line: "law 3: new review needed (gen/out.txt)" });
+  });
+
+  it("treeDiff: a rename lists both names, a deletion, a mode change and an unnamed path are listed; it fails closed", () => {
+    const r = setup(BASE);
+    const gitRaw = (args: string[]) => spawnSync("git", args, { cwd: r.work });
+    const head = () => r.git(r.work, "rev-parse", "HEAD");
+    const step = (change: () => void) => {
+      const from = head();
+      change();
+      r.git(r.work, "commit", "-q", "-m", "step");
+      return treeDiff(gitRaw, from, head());
+    };
+    const renamed = step(() => r.git(r.work, "mv", "src/pr.ts", "docs/plans/pr.md"));
+    expect([...renamed.paths].sort()).toEqual(["docs/plans/pr.md", "src/pr.ts"]);
+    expect(lowTierOnly(renamed.paths).offending).toEqual(["src/pr.ts"]);
+    expect(step(() => r.git(r.work, "rm", "-q", "src/a.txt"))).toEqual({ paths: ["src/a.txt"] });
+    expect(step(() => r.git(r.work, "update-index", "--chmod=+x", "src/b.txt"))).toEqual({ paths: ["src/b.txt"] });
+    r.write(r.work, { "weird/file": "x\n" });
+    const unnamed = step(() => r.git(r.work, "add", "weird/file"));
+    expect(lowTierOnly(unnamed.paths)).toEqual({ ok: false, offending: ["weird/file"] });
+
+    const a = head();
+    const b = r.git(r.work, "rev-parse", "HEAD~1");
+    const missing = "1".repeat(40);
+    expect(treeDiff(gitRaw, missing, a)).toEqual({ error: `commit ${missing} is missing` });
+    expect(treeDiff(gitRaw, a, "HEAD")).toEqual({ error: "commit HEAD is missing" });
+    // A git failure, a throw, a listing cut short, and an empty listing for different trees.
+    const faking = (fake: (args: string[]) => unknown) => (args: string[]) =>
+      args[0] === "diff-tree" ? fake(args) : gitRaw(args);
+    expect(
+      treeDiff(
+        faking(() => ({ status: 128, stdout: Buffer.from("") })),
+        b,
+        a,
+      ),
+    ).toEqual({
+      error: "git diff-tree exited 128",
+    });
+    const thrown = faking(() => {
+      throw new Error("spawn git ENOBUFS");
+    });
+    expect(treeDiff(thrown, b, a)).toEqual({ error: "spawn git ENOBUFS" });
+    expect(
+      treeDiff(
+        faking(() => ({ status: 0, stdout: Buffer.from("src/a.txt\0weird/fi") })),
+        b,
+        a,
+      ),
+    ).toEqual({
+      error: "the path list was cut short",
+    });
+    expect(
+      treeDiff(
+        faking(() => ({ status: 0, stdout: Buffer.from("") })),
+        b,
+        a,
+      ),
+    ).toEqual({
+      error: "no path is listed, yet the trees differ",
+    });
+    expect(treeDiff(gitRaw, a, a)).toEqual({ paths: [] });
   });
 });

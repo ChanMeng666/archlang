@@ -294,6 +294,36 @@ describe("pure cores", () => {
     ).toBe(true);
   });
 
+  it("law 3 is waived for one member whose tree differs from the train's only in low-tier paths", () => {
+    const med = { number: 1, tier: "medium" };
+    const one = (changed: unknown) => law3({ members: [med], headTree: A, memberTree: B, changed });
+    expect(one({ paths: ["docs/plans/x/cards.md", ".claude/rules/y.md"] })).toEqual({
+      required: false,
+      why: "one member, and the train tree differs from its reviewed tree only in low-tier paths (2)",
+    });
+    expect(one({ paths: ["docs/plans/x.md", "src/a.ts"] })).toEqual({
+      required: true,
+      why: "one member, and the train tree differs from its reviewed tree in src/a.ts",
+    });
+    // Fail closed: an unread, broken or empty answer for different trees asks for the review.
+    expect(one({ error: `commit ${C} is missing` }).why).toBe(
+      `one member, and the train tree differs from its reviewed tree; where could not be read (commit ${C} is missing)`,
+    );
+    for (const bad of [
+      undefined,
+      null,
+      { paths: "docs/plans/x.md" },
+      { paths: [] },
+      { paths: ["docs/plans/x.md", ""] },
+    ])
+      expect(one(bad).required).toBe(true);
+    // Several members: a review, whatever the paths.
+    const two = [med, { number: 2, tier: "medium" }];
+    expect(
+      law3({ members: two, headTree: A, memberTree: null, changed: { paths: ["docs/plans/x.md"] } }).required,
+    ).toBe(true);
+  });
+
   it("a dropped PR names what it conflicted with, and the remedy follows", () => {
     expect(conflictedWith(["src/a.ts"], ["src/m.ts"], [{ number: 1, files: ["src/a.ts"] }])).toEqual([1]);
     expect(conflictedWith(["src/a.ts"], ["src/a.ts"], [{ number: 1, files: ["src/b.ts"] }])).toEqual(["main"]);
@@ -399,6 +429,7 @@ describe("pure cores", () => {
     },
     headTree: null as string | null,
     memberTree: null as string | null,
+    changed: null as unknown,
   });
   type Facts = ReturnType<typeof facts>;
   const refusedBy = (change: (f: Facts) => void) => {
@@ -501,6 +532,14 @@ describe("pure cores", () => {
       f.memberTree = A;
     });
     expect(msgs(differs)).toContain("law 3");
+    const lowPaths = refusedBy((f) => {
+      f.rec = { ...rec, members: rec.members.slice(0, 1) };
+      f.train.comments = [];
+      f.headTree = M;
+      f.memberTree = A;
+      f.changed = { paths: ["docs/plans/x/cards.md"] };
+    });
+    expect(lowPaths.ok).toBe(true);
     const lowOnly = refusedBy((f) => {
       f.rec = { ...rec, members: [{ ...rec.members[0], tier: "low" }, rec.members[1]] } as typeof rec;
       f.derived[1] = { tier: "low", contained: true };
@@ -1052,6 +1091,81 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(r.git(r.origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/train")).toBe("");
     expect(existsSync(join(r.work, ".claude", "worktrees", "train-20261115-010203"))).toBe(false);
     expect(fake.shapesOk()).toEqual([]);
+  });
+
+  it("law 3 by tree, at build and again at landing: records-only main waives it; code or a regeneration does not", () => {
+    const build = (r: ReturnType<typeof setup>, argv: string[], runGen = (_wt: string) => true) => {
+      const out: string[] = [];
+      const err: string[] = [];
+      const fake = fakeGh(r);
+      const code = main(argv, {
+        cwd: r.work,
+        out: (l: string) => out.push(l),
+        err: (l: string) => err.push(l),
+        gh: fake.gh,
+        now: NOW,
+        runGen,
+      });
+      expect(code, err.join("\n")).toBe(0);
+      expect(fake.shapesOk()).toEqual([]);
+      return JSON.parse(out.join("\n"));
+    };
+    const land = (r: ReturnType<typeof setup>) => {
+      const err: string[] = [];
+      const fake = fakeGh(r, { merge: () => ({ status: 1, stderr: "scripted: not merged" }) });
+      const code = main(["--land", "99"], {
+        cwd: r.work,
+        out: () => {},
+        err: (l: string) => err.push(l),
+        gh: fake.gh,
+        now: NOW,
+        sleep: () => {},
+      });
+      expect(fake.shapesOk()).toEqual([]);
+      return { code, err: err.join("\n"), merges: fake.calls.filter((c) => c[1] === "merge").length };
+    };
+
+    // main moved by records only: one member, no new review, at build and at landing.
+    const r = setup();
+    r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
+    r.pr(2, "feat/b", { "src/b.ts": "export const b = 2;\n" });
+    r.commit(r.origin, { "docs/plans/x/cards.md": "card\n", "docs/plans/x/handoff.md": "next\n" }, "records");
+    expect(build(r, ["1", "--dry-run", "--json"]).law3).toEqual({
+      required: false,
+      why: "one member, and the train tree differs from its reviewed tree only in low-tier paths (2)",
+    });
+    // Two members: a review, as before.
+    expect(build(r, ["1", "2", "--dry-run", "--json"]).law3).toMatchObject({ required: true });
+    // A regeneration on the tip changes a generated (medium) file: a review.
+    const regen = (wt: string) => {
+      writeFileSync(join(wt, "gen/out.txt"), "regenerated\n");
+      return true;
+    };
+    expect(build(r, ["1", "--dry-run", "--json"], regen).law3).toEqual({
+      required: true,
+      why: "one member, and the train tree differs from its reviewed tree in gen/out.txt",
+    });
+    // Built for real with no review on the train PR: landing re-reads the paths from git, finds no
+    // law-3 refusal and goes as far as the (scripted, failing) merge.
+    build(r, ["1", "--json"]);
+    const landed = land(r);
+    expect(landed.code, landed.err).toBe(1);
+    expect(landed.merges).toBe(1);
+    expect(landed.err).not.toContain("law 3");
+
+    // main moved by a code file: a review, at build and at landing.
+    const c = setup();
+    c.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
+    c.commit(c.origin, { "docs/plans/x/cards.md": "card\n", "src/m.ts": "export const m = 1;\n" }, "code");
+    expect(build(c, ["1", "--json"]).law3).toEqual({
+      required: true,
+      why: "one member, and the train tree differs from its reviewed tree in src/m.ts",
+    });
+    const refused = land(c);
+    expect(refused.code).toBe(2);
+    expect(refused.merges).toBe(0);
+    expect(refused.err).toContain("law 3: the train PR's newest approval is not `reviewed");
+    expect(refused.err).toContain("in src/m.ts");
   });
 
   it("stops a build, dry run or not, on a red main unless declared the fix; goes on when it cannot tell", () => {

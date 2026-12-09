@@ -33,8 +33,11 @@
  *      branch, so it would never see what the merge did; after the commit `origin/main...HEAD` is the same
  *      diff as this one (main's tip is then the merge base). A violation leaves the merge uncommitted, exit 2.
  *   6. `git commit --no-edit` (git's merge message).
- *   7. The re-review focus. The merged head is always red-teamed again: a clean merge with no shared
- *      file can still break the PR (a function main changed, called from a file only the PR touched).
+ *   7. Law 3 ({@link treeDiff}, {@link lowTierOnly}): when the merged head's tree differs from OLD_HEAD's
+ *      only in low-tier paths, no new review is needed: `law 3: no new review needed (…)` and the two-line
+ *      re-pin comment. Otherwise `law 3: new review needed (<paths>)`, a git failure included, and the
+ *      merged head is red-teamed again: a clean merge with no shared file can still break the PR (a
+ *      function main changed, called from a file only the PR touched).
  *      The block says where to look first: (a) overlap, files both the PR (BASE..OLD_HEAD) and main
  *      (BASE..main) changed ({@link focusFiles}); (b) the conflicts resolved by hand; (c) code main changed
  *      that a PR-changed file imports or is imported by, one level, by the import reading of
@@ -56,8 +59,9 @@
  * would miss a conflict resolved to exactly one side's text, so it is recorded where it is known. If the
  * record is gone, `--continue` falls back to that recomputation and says what it can miss.
  *
- * `--json` prints `{ upToDate, head, oldHead, scripted, hand, pushed, focus }` on stdout, `focus` being
- * `{ overlap, hand, importLinked, changedExports, changedExportBodies }`, or `null` when nothing was merged
+ * `--json` prints `{ upToDate, head, oldHead, scripted, hand, pushed, focus, law3 }` on stdout, `focus` being
+ * `{ overlap, hand, importLinked, changedExports, changedExportBodies }` and `law3` `{ required, line, repin }`
+ * (`repin`: the comment's two lines, or null), both `null` when nothing was merged
  * (`hand`: every conflict resolved by hand; `focus.hand`: those not low tier). Progress goes to stderr.
  * Exit codes: 0 done, 2 stopped for an agent, 1 error. Zero dependencies, plain Node.
  */
@@ -166,6 +170,57 @@ const isLowTier = (f) => classify([f]).tier === "low";
 export const isRegenerated = (f, { artifacts = new Set(), partial = new Set() }) => artifacts.has(f) && !partial.has(f);
 
 const split0 = (s) => s.split("\0").filter(Boolean);
+
+/**
+ * Law 3's test (`docs/agents/commands.md` § Merging a PR): whether every path where a merged head's tree
+ * differs from the pinned one is low tier by `classify()`. `offending`: the others; a non-list fails.
+ */
+export function lowTierOnly(paths) {
+  if (!Array.isArray(paths) || !paths.every((p) => typeof p === "string" && p !== ""))
+    return { ok: false, offending: ["(the changed paths are not a list)"] };
+  const offending = classify(paths)
+    .reasons.filter((r) => r.tier !== "low")
+    .map((r) => r.file);
+  return { ok: offending.length === 0, offending };
+}
+
+/** The first few of `paths`, for a one-line verdict. */
+export const fewPaths = (paths) =>
+  `${paths.slice(0, 3).join(", ")}${paths.length > 3 ? `, … (${paths.length} in all)` : ""}`;
+
+/** The paths of a `-z` listing; one that does not end in NUL was cut short, and throws. */
+export function nulPaths(text) {
+  if (text === "") return [];
+  if (!text.endsWith("\0")) throw new Error("the path list was cut short");
+  return text.slice(0, -1).split("\0");
+}
+
+/**
+ * Where the trees of commits `from` and `to` differ, from git alone: `{ paths }`, or `{ error }` when a
+ * commit is missing, git fails, the listing is cut short, or it is empty while the trees differ. Plumbing
+ * (`diff-tree`, no user diff config); `--no-renames` lists both names of a rename, and a mode or type
+ * change lists its path. `gitRaw(args, { ok })` is the caller's spawner (it may throw).
+ */
+export function treeDiff(gitRaw, from, to) {
+  try {
+    const trees = [];
+    for (const c of [from, to]) {
+      const r = /^[0-9a-f]{40}$/.test(c ?? "")
+        ? gitRaw(["rev-parse", "-q", "--verify", `${c}^{commit}^{tree}`], { ok: "any" })
+        : null;
+      const tree = r?.status === 0 ? r.stdout.toString().trim() : "";
+      if (!/^[0-9a-f]{40}$/.test(tree)) return { error: `commit ${c} is missing` };
+      trees.push(tree);
+    }
+    const r = gitRaw(["diff-tree", "-r", "-z", "--name-only", "--no-renames", from, to], { ok: "any" });
+    if (r.status !== 0) return { error: `git diff-tree exited ${r.status}` };
+    const paths = nulPaths(r.stdout.toString("utf8"));
+    if (paths.length === 0 && trees[0] !== trees[1]) return { error: "no path is listed, yet the trees differ" };
+    return { paths };
+  } catch (e) {
+    return { error: e.message };
+  }
+}
 
 /**
  * Run `git merge-file <mode> -p ours base theirs` over the three index stages of `path` (empty when
@@ -526,7 +581,18 @@ export function main(argv, opts = {}) {
           else pushFailed = true;
         }
         if (args.json) {
-          out(JSON.stringify({ upToDate: true, head: oldHead, oldHead, scripted: [], hand: [], pushed, focus: null }));
+          out(
+            JSON.stringify({
+              upToDate: true,
+              head: oldHead,
+              oldHead,
+              scripted: [],
+              hand: [],
+              pushed,
+              focus: null,
+              law3: null,
+            }),
+          );
         } else {
           out(`up to date: ${branch} already contains ${REMOTE_MAIN} (${mainHead})`);
           out(`head: ${oldHead}`);
@@ -694,6 +760,24 @@ export function main(argv, opts = {}) {
       changedExportBodies: exportsChanged.bodies,
     };
 
+    // ---- law 3: the merged head against the pre-sync head, tree to tree ----
+    const treeChange = treeDiff(gitRaw, state.oldHead, head);
+    const low = treeChange.paths ? lowTierOnly(treeChange.paths) : null;
+    const law3 = low?.ok
+      ? {
+          required: false,
+          line: `law 3: no new review needed (the merged head differs from ${state.oldHead} only in low-tier paths)`,
+          repin: [
+            `reviewed ${head}`,
+            `re-pinned from reviewed ${state.oldHead}: the merge with main changed only low-tier paths`,
+          ],
+        }
+      : {
+          required: true,
+          line: `law 3: new review needed (${low ? fewPaths(low.offending) : treeChange.error})`,
+          repin: null,
+        };
+
     // ---- 8. push, after the focus exists: a failed push still reports it ----
     const pushed = args.push ? push() : false;
     if (args.json) {
@@ -706,11 +790,22 @@ export function main(argv, opts = {}) {
           hand: uniqSorted(state.hand),
           pushed,
           focus: focusJson(focus),
+          law3,
         }),
       );
     } else {
       out(`merged ${REMOTE_MAIN} (${state.mainHead}) into ${state.branch} (was ${state.oldHead})`);
-      for (const l of reportLines({ head, scripted: state.scripted, regenerated, focus })) out(l);
+      if (law3.required) for (const l of reportLines({ head, scripted: state.scripted, regenerated, focus })) out(l);
+      else {
+        if (state.scripted.length > 0) out(`scripted: ${state.scripted.join(", ")}`);
+        if (regenerated.length > 0) out(`regenerated: ${regenerated.join(", ")}`);
+        out(`head: ${head}`);
+      }
+      out(law3.line);
+      if (law3.repin) {
+        out(`re-pin (one comment, if \`reviewed ${state.oldHead}\` is the PR's newest approval):`);
+        for (const l of law3.repin) out(l);
+      }
     }
     if (args.push && !pushed) {
       log(`the merge is committed (${head}) but not pushed; push it with \`git push ${REMOTE} ${branch}\``);

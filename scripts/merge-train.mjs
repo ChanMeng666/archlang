@@ -30,8 +30,9 @@
  *      that SHA, read row by row (an empty list is "not yet", never "green"). A run that concluded
  *      `failure` passes only when `Benchmark (informational)` is its only failed job ({@link judgeRun}).
  *   3. The train head is a merged head: landing needs a `reviewed <train head>` comment on the train PR,
- *      except for a train of low-tier members only, or one member whose tree is the train head's
- *      ({@link law3}). The build prints each member's re-review focus: the `sync:main` focus with "the
+ *      except for a train of low-tier members only, or one member whose tree differs from the train
+ *      head's only in low-tier paths ({@link law3}; the paths from git, read at build and again at
+ *      landing, never from the record; any failure to read them asks for the review). The build prints each member's re-review focus: the `sync:main` focus with "the
  *      other side" = everything else in the train (main since the member's merge base, plus the others).
  *
  * Build: each PR must be open, target `main`, come from this repository, not be a draft or a `train/` PR,
@@ -102,15 +103,18 @@ import {
   changedExports,
   defaultRunGen,
   EXPORT_GLOBS,
+  fewPaths,
   focusFiles,
   focusJson,
   importLinked,
   importReader,
   isRegenerated,
+  lowTierOnly,
   reportLines,
   resolveUnmerged,
   scriptableSets,
   stageRegenerated,
+  treeDiff,
 } from "./sync-main.mjs";
 
 export const TRAIN_PREFIX = "train/";
@@ -338,20 +342,24 @@ export function headIsFresh({ head, base, members }) {
 
 /**
  * Law 3: whether landing needs `reviewed <train head>`. Not for a train of low-tier members only (a low
- * PR merged directly needs no review either), nor for one member whose tree is the train head's.
+ * PR merged directly needs no review either), nor for one member whose tree is the train head's or differs
+ * from it only in low-tier paths. `changed` is {@link treeDiff} from the member's pin to the train head
+ * (`{ paths }` or `{ error }`), read from git by the script itself; anything else asks for the review.
  */
-export function law3({ members, headTree, memberTree }) {
+export function law3({ members, headTree, memberTree, changed }) {
   if (members.length > 0 && members.every((m) => m.tier === "low"))
     return { required: false, why: "every member is low tier" };
   if (members.length === 1 && SHA.test(headTree ?? "") && headTree === memberTree)
     return { required: false, why: "one member, and the train tree is its reviewed tree" };
-  return {
-    required: true,
-    why:
-      members.length === 1
-        ? "one member, but the train tree differs from its reviewed tree (main moved, or a regeneration)"
-        : `${members.length} members merged together: the train head is a new merged head`,
-  };
+  if (members.length !== 1)
+    return { required: true, why: `${members.length} members merged together: the train head is a new merged head` };
+  const what = "one member, and the train tree differs from its reviewed tree";
+  if (!Array.isArray(changed?.paths))
+    return { required: true, why: `${what}; where could not be read (${changed?.error ?? "not read"})` };
+  const low = lowTierOnly(changed.paths);
+  if (low.ok && changed.paths.length > 0)
+    return { required: false, why: `${what} only in low-tier paths (${changed.paths.length})` };
+  return { required: true, why: low.ok ? `${what}, yet no path is listed` : `${what} in ${fewPaths(low.offending)}` };
 }
 
 /**
@@ -493,8 +501,8 @@ export function renderBody({ rec, law, focusText, cap = FOCUS_CAP }) {
  * Every refusal and every pending item before landing, from what was read. `f` holds `rec`, the train
  * PR's view (`train`), `mainSha`, the members' views by number (`members`), what was re-derived per member
  * (`derived[n]`: `{ tier, contained }`, the tier from `classify()` and whether the pin is in the train
- * head), `ciRun` and its `jobs`, the check-runs response (`checks`) and the trees for law 3 (`headTree`,
- * `memberTree`). Refusals carry a `kind`: `review` (law 3) is the only one a `--wait` waits through.
+ * head), `ciRun` and its `jobs`, the check-runs response (`checks`) and, for law 3, the trees (`headTree`,
+ * `memberTree`) and git's {@link treeDiff} between them (`changed`). Refusals carry a `kind`: `review` (law 3) is the only one a `--wait` waits through.
  */
 export function landVerdict(f) {
   const { rec, train } = f;
@@ -536,7 +544,7 @@ export function landVerdict(f) {
       refuse("member", `${who}'s newest approval is not \`reviewed ${m.pinned}\` (law 1)`);
     if (d?.contained !== true) refuse("member", `${who}'s pinned ${m.pinned} is not in the train head`);
   }
-  const law = law3({ members: tiered, headTree: f.headTree, memberTree: f.memberTree });
+  const law = law3({ members: tiered, headTree: f.headTree, memberTree: f.memberTree, changed: f.changed });
   if (law.required && !approvedAt(train?.comments, rec.head))
     refuse("review", `law 3: the train PR's newest approval is not \`reviewed ${rec.head}\` (${law.why})`);
   const s = judgeRun(f.ciRun, f.jobs, "the train head");
@@ -1003,6 +1011,7 @@ export function main(argv, opts = {}) {
         members,
         headTree: t.git("rev-parse", `${head}^{tree}`),
         memberTree: members.length === 1 ? t.git("rev-parse", `${members[0].pinned}^{tree}`) : null,
+        changed: members.length === 1 ? treeDiff(t.gitRaw, members[0].pinned, head) : null,
       });
 
       // 6. The re-review focus: per member, the other side is everything else in the train.
@@ -1254,6 +1263,11 @@ export function main(argv, opts = {}) {
         checks: v0(() => ghJson(["api", `repos/${repo}/commits/${rec.head}/check-runs?per_page=100`])),
         headTree: one ? treeOf(rec.head) : null,
         memberTree: one ? treeOf(rec.members[0].pinned) : null,
+        changed: !one
+          ? null
+          : haveHead
+            ? treeDiff(here.gitRaw, rec.members[0].pinned, rec.head)
+            : { error: `the train head ${rec.head} could not be fetched` },
       };
     };
     // A red main refuses before a --wait, not after it; it is read again just before the merge.
