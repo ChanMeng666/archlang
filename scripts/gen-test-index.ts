@@ -7,12 +7,16 @@
  * Every line is a function of ONE file's path and text: its own header and its own direct imports, never
  * a count, a total, an ordering by size or a walk through another file. So an edit changes only that
  * file's line, an edit that keeps the header sentence and the imports changes nothing, and two branches
- * that change different files merge textually into what the generator writes on the merged tree. A
- * test that reaches a module through a helper is found in two steps: the helper's line names the
- * module, the test's line names the helper. A module no line names is imported directly by no test or
- * helper (it may still run through `src/index.ts` or another `src` module). The import resolver is a
- * copy of the one in `scripts/nearest-tests.mjs` (static `from`, `import(...)`, bare `import "x"`; plus
- * the `archlang` package aliases `vitest.config.ts` adds); keep the two in step.
+ * that change different files usually merge textually into what the generator writes on the merged tree
+ * (not always: an import resolves by whether its target file exists). A test that reaches a module
+ * through helpers is found by following the lines back: the helper's line names the module, and a line
+ * naming that helper is a test or another helper; repeat for each helper line. A module no line names is
+ * imported directly by no test or helper (it may still run through `src/index.ts` or another `src`
+ * module); `--unimported` prints the modules no test reaches even through helpers, and writes nothing.
+ * The import resolver is a copy of the one in `scripts/nearest-tests.mjs` (static `from`, `import(...)`,
+ * bare `import "x"`; plus the `archlang` package aliases `vitest.config.ts` adds); keep the two in step.
+ * The scan here also skips a specifier on a comment line or after a quote on its own line (a fixture
+ * string such as `'import { a } from "../src/a.js"'`), which the gate's resolver may still count.
  *
  * Only the root `test/` suite is indexed; the workspaces' tests (`playground/test`, `packages/*\/test`,
  * `editors/vscode/test`) reach the core through the package name and are not listed here.
@@ -99,11 +103,35 @@ export interface IndexInput {
  */
 export function directImports(file: string, files: FileTexts): string[] {
   const out = new Set<string>();
-  for (const m of (files.get(file) ?? "").matchAll(SPEC)) {
+  const text = files.get(file) ?? "";
+  for (const m of text.matchAll(SPEC)) {
+    // A comment line, or a specifier inside a string on its line (a fixture), is not an import.
+    const before = text.slice(text.lastIndexOf("\n", m.index) + 1, m.index);
+    if (/^\s*(?:\/\/|\/\*|\*)|["'`]/.test(before)) continue;
     const r = resolveSpec(file, m[1] as string, files);
     if (r && r !== file && (isSrc(r) || r.startsWith("test/"))) out.add(r);
   }
   return [...out].sort();
+}
+
+/**
+ * The `src` modules no root test reaches, directly or through the `test/` files it imports (the walk stops at
+ * `src`, so the `src/index.ts` barrel does not count as importing everything), sorted. For `--unimported`.
+ */
+export function unimportedModules(files: FileTexts): string[] {
+  const reached = new Set<string>();
+  const seen = new Set<string>();
+  const queue = [...files.keys()].filter(isTest);
+  while (queue.length > 0) {
+    const f = queue.pop() as string;
+    if (seen.has(f)) continue;
+    seen.add(f);
+    for (const dep of directImports(f, files)) {
+      if (isSrc(dep)) reached.add(dep);
+      else queue.push(dep);
+    }
+  }
+  return [...files.keys()].filter((f) => isSrc(f) && !reached.has(f)).sort();
 }
 
 const isHelper = (f: string): boolean => f.startsWith("test/") && f.endsWith(".ts") && !isTest(f);
@@ -174,10 +202,15 @@ export function readFiles(): Map<string, string> {
   return new Map(names.map((f) => [f, readFileSync(resolve(ROOT, f), "utf8")] as const));
 }
 
-function main(): void {
+function main(argv: readonly string[]): void {
+  if (argv.includes("--unimported")) {
+    // Stdout only: the index itself carries no whole-tree list, so it cannot go stale on one.
+    for (const m of unimportedModules(readFiles())) process.stdout.write(`${m}\n`);
+    return;
+  }
   const md = buildIndex({ files: readFiles() });
   writeFileSync(resolve(ROOT, OUT), md);
   process.stdout.write(`✓ generated ${OUT} (${md.split("\n").length} lines)\n`);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main(process.argv.slice(2));

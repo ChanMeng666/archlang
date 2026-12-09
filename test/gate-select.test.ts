@@ -19,6 +19,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  BUDGET_PICKS,
+  BUDGET_SCALES,
+  budgetMisses,
   composesFixText,
   corpusPins,
   DOCS_FLAGS,
@@ -626,16 +629,15 @@ describe("planTests: what the gate runs for a change set", () => {
 
 // The table counts each file's import and collect time, so a file costs more seconds than the test-time
 // table gave it, and the next refresh moves every row by run-to-run noise (runners differ by up to 1.3x).
-// The budgets were rescaled so the gate still picks what the test-time table's 15 / 10 / 5 s picked; these
-// pin those picks (the budget-sensitive ones: a cheaper pick of the same rule rides along) on a table and
-// on one 1.3 times costlier.
+// The budgets were rescaled so the gate still picks what the test-time table's 15 / 10 / 5 s picked
+// (`BUDGET_PICKS`); these pin those picks on a table and on one 1.3 times costlier.
 //
 // The table is a FROZEN copy, not the live tree: every source-tree scanner (its roots and seconds), every
-// test named after the five modules below, and every corpus pin `src/lint.ts` reaches, as
-// `test/.durations.json` and the tree stood on 2026-12-10 (null: not in the record). Read live, these cases
-// failed unrelated PRs that added or re-timed a test, and the local gate never selected them for such a PR.
-// What they pin is the budgets and ranking in `scripts/gate-select.mjs`, which wakes this file. Refresh the
-// copy only together with a deliberate change of a budget.
+// test named after the `BUDGET_PICKS` modules, and every corpus pin `src/lint.ts` reaches, taken from
+// `test/.durations.json` and the tree when the budgets were last set (null: not in the record). Read live,
+// these cases failed unrelated PRs that added or re-timed a test. What they pin is the budgets and ranking in
+// `scripts/gate-select.mjs`, which wakes this file; the real table is checked where it changes, by
+// `scripts/gen-test-durations.mjs` (`budgetMisses`). Refresh the copy only with a deliberate budget change.
 const FROZEN_SCANNERS: [string, string[], number | null][] = [
   ["agent-docs-gate", [".claude"], 0.2],
   ["algebra-leaf", ["src"], 0.6],
@@ -798,69 +800,41 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
     for (const [n, roots] of FROZEN_SCANNERS)
       expect([...scannedTrees(readFileSync(join(dir, T(n)), "utf8"), T(n))].sort(), n).toEqual(roots);
   });
-  // Each change set's source-tree scanners of 1 s or more that the test-time table's 15 s picked, and
-  // `no-replace-chain-escapers` (0.2 s: cut at 25 s on a run's table before the sub-second rule).
-  const SCANNERS: [string, string[], string[]][] = [
-    [
-      "src/",
-      ["src/lint.ts"],
-      [
-        "pure-guard",
-        "core-no-3d",
-        "no-import-side-effects",
-        "sheet-text",
-        "lint-provenance",
-        "dataset",
-        "docs-fences",
-        "no-replace-chain-escapers",
-      ],
-    ],
-    ["test/", ["test/cache.test.ts"], ["no-clock-assertions", "docs-fences", "no-cli-spawn"]],
-    ["eval/", ["eval/l2-run.ts"], ["vocabulary-equivalence", "dataset", "no-replace-chain-escapers"]],
-    [
-      "five trees",
-      [
-        "src/lint.ts",
-        "test/cache.test.ts",
-        "scripts/gen-module-map.ts",
-        "eval/l2-run.ts",
-        ".claude/hooks/local-gate.mjs",
-      ],
-      [
-        "pure-guard",
-        "core-no-3d",
-        "no-import-side-effects",
-        "sheet-text",
-        "lint-provenance",
-        "vocabulary-equivalence",
-        "no-clock-assertions",
-        "docs-fences",
-        "no-replace-chain-escapers",
-      ],
-    ],
-  ];
-  // A changed module and the costliest of its named tests the test-time table's 10 s picked.
-  const NAMED: [string, string][] = [
-    ["src/clause-order.ts", "clause-order-byte-identity"],
-    ["src/lint/rules/footprint.ts", "footprint-any-placement"],
-    ["src/elements/opening.ts", "window-opening-fix-charge"],
-    ["src/geometry/joinery.ts", "joinery-pipeline"],
-    ["src/lint/rules/room-contents.ts", "lint-room-contents"],
-  ];
-  // The costliest corpus pins the test-time table's 5 s picked for a change under src/.
-  const PINS = [
-    "keep-digests",
-    "nav-grid-residual",
-    "block-stair-frames",
-    "plan-json-dropped",
-    "packages/archlang-3d/test/browser-safety.test.ts",
-  ];
+  const SCANNERS = BUDGET_PICKS.scanners as [string, string[], string[]][];
+  const NAMED = BUDGET_PICKS.named as [string, string][];
+  const PINS = BUDGET_PICKS.pins as string[];
   const named = FROZEN_NAMED.map(([n]) => T(n));
   // Every frozen pin pins its output and is reached from `src/lint.ts`: that is how the copy was taken.
   const pinGuards = FROZEN_PINS.map(([n]) => ({ file: T(n), pins: true }));
   const related = pinGuards.map((g) => g.file);
+  const misses = (durations: Record<string, number>): string[] =>
+    budgetMisses({ ROOT: dir, files: [...files, ...named], durations, related, exampleGuards: pinGuards });
 
-  for (const k of [1, 1.3]) {
+  it("budgetMisses (the refresh's live check) finds nothing on the frozen table, at either scale", () => {
+    expect(BUDGET_SCALES).toEqual([1, 1.3]);
+    expect(misses(frozen)).toEqual([]);
+  });
+
+  it("budgetMisses names each pick a costlier table cuts, with its budget, and skips one the tree lacks", () => {
+    const got = misses({ ...frozen, [T("dataset")]: 40, [T("keep-digests")]: 25, [T("lint-room-contents")]: 36 });
+    expect(got).toContain(
+      `x1: test/dataset.test.ts, a scanner the src/ change set wakes, no longer fits TREE_MAX_SECS (${TREE_MAX_SECS} s) within TREE_MAX_FILES (${TREE_MAX_FILES})`,
+    );
+    expect(got).toContain(
+      `x1: test/keep-digests.test.ts, a corpus pin a src/lint.ts change reaches, no longer fits PIN_SECS (${PIN_SECS} s)`,
+    );
+    expect(got.some((m) => m.startsWith("x1.3: test/lint-room-contents.test.ts, named after"))).toBe(true);
+    const gone = budgetMisses({
+      ROOT: dir,
+      files: files.filter((f) => f !== T("dataset")),
+      durations: { ...frozen, [T("dataset")]: 40 },
+      related,
+      exampleGuards: pinGuards,
+    });
+    expect(gone.filter((m) => m.includes("dataset"))).toEqual([]);
+  });
+
+  for (const k of BUDGET_SCALES as number[]) {
     it(`x${k}: every sub-second scanner, and the 1-s scanners each change set picked`, () => {
       const d = scaled(k);
       for (const [name, changed, want] of SCANNERS) {

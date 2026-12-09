@@ -9,7 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { buildIndex, directImports, headerSentence } from "../scripts/gen-test-index.js";
+import { buildIndex, directImports, headerSentence, unimportedModules } from "../scripts/gen-test-index.js";
 
 const ls = (...specs: string[]): string[] =>
   execFileSync("git", ["ls-files", ...specs], { encoding: "utf8" })
@@ -82,7 +82,7 @@ describe("test/INDEX.md covers the tree", () => {
     for (const m of ["src/lint.ts", "src/analyze.ts"]) importerOf(m, perTest);
   });
 
-  it("a module a helper imports is found in two steps: the helper's line, then a test's line naming the helper", () => {
+  it("a module a helper imports is found by following the lines back: the helper's line, then a line naming the helper", () => {
     // `src/cli/run.ts` reaches most tests through `test/helpers/cli.ts`.
     const line = helpers.find((l) => l.startsWith("- `test/helpers/cli.ts`"));
     expect(named(line ?? "")).toContain("src/cli/run.ts");
@@ -125,6 +125,33 @@ describe("the generator's contract", () => {
     expect(out).toContain("- `test/x.test.ts` — X. Imports `src/index.ts`, `test/helpers/h.ts`.");
     expect(out).toContain("- `test/helpers/h.ts` — imports `src/b.ts`.");
     expect(out.some((l) => l.includes("test/helpers/none.ts"))).toBe(false);
+  });
+
+  it("does not count a specifier in a comment line or in a fixture string", () => {
+    const files = new Map([
+      ["src/a.ts", "export const a = 1;\n"],
+      ["src/b.ts", "export const b = 1;\n"],
+      [
+        "test/z.test.ts",
+        '/** Z. */\n// import "../src/a.js";\n * from "../src/a.js"\nconst f = `x\\nimport { b } from "../src/b.js";`;\nconst g = \'import "../src/b.js"\';\nconst h = await import("../src/b.js");\n',
+      ],
+    ]);
+    // Only the real dynamic import on the last line counts.
+    expect(directImports("test/z.test.ts", files)).toEqual(["src/b.ts"]);
+  });
+
+  it("--unimported's list: the modules no test reaches, through any chain of helpers, stopping at src", () => {
+    const files = new Map([
+      ...base,
+      ["src/c.ts", "export const c = 1;\n"],
+      ["test/helpers/deep.ts", 'import { c } from "../../src/c.js";\n'],
+      ["test/helpers/mid.ts", 'import "./deep.js";\n'],
+      ["test/helpers/orphan.ts", 'import "../../src/a.js";\n'],
+    ]);
+    // `src/c.ts` hangs off a helper chain no test imports yet; the orphan helper reaches nothing on its own.
+    expect(unimportedModules(files)).toEqual(["src/c.ts"]);
+    files.set("test/w.test.ts", '/** W. */\nimport "./helpers/mid.js";\n');
+    expect(unimportedModules(files)).toEqual([]);
   });
 
   it("an edit to one file moves only that file's line; a body edit moves nothing", () => {
