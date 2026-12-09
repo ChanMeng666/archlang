@@ -185,7 +185,7 @@ all dev-only:**
 
 | root | sev | why it stays |
 |---|---|---|
-| `@vscode/vsce`, `secretlint`, `globby`, `fast-glob`, `micromatch`, `braces` | high | **Cleared 2026-12-10 by the `@vscode/vsce` 4 bump** (`braces`, `micromatch`, `fast-glob`, `secretlint` are out of the tree; `npm audit --omit=optional` no longer lists them). What remains of the row: `@vscode/vsce` itself, moderate, via its own `minimatch` 10.2.x (GHSA-g3hv-75wg-m249 and a second `minimatch` advisory), dev-only packaging |
+| `@vscode/vsce` (was also `secretlint`, `globby`, `fast-glob`, `micromatch`, `braces`) | moderate | The `braces` advisory (GHSA-vfj7-8cjw-p6xm) was withdrawn upstream on 2026-10-23, and `secretlint`, `globby`, `fast-glob`, `micromatch`, `braces` left the tree with the `@vscode/vsce` 4 bump (2026-12-10). What stays: `@vscode/vsce` via its own `minimatch` (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4); the fix is `minimatch` 11, outside vsce 4.1.1's `^10.2.6`, so it waits for a vsce release |
 | `vitest`, `@vitest/coverage-v8` | critical | needs the `vitest` 5 MAJOR — job (b) |
 | `vite` | high | ditto (via `vitest` 2's `vite ^5.0.0`) |
 | `@vitest/mocker`, `vite-node` | moderate | ditto |
