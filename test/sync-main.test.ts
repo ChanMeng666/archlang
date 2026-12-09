@@ -22,7 +22,9 @@ const {
   importLinked,
   lowTierOnly,
   main,
+  law3Refusal,
   nulPaths,
+  parentsRefusal,
   parseArgs,
   reportLines,
   scriptableSets,
@@ -721,6 +723,78 @@ describe("law 3 on a throwaway repository", { timeout: 60_000 }, () => {
       required: true,
       line: "law 3: new review needed (what main brought could not be read (2 merge bases))",
     });
+  });
+
+  /** A branch `lowbr` off the base adding one record, and main's tip fetched; returns main's tip. */
+  const withLowBranch = (r: ReturnType<typeof setup>) => {
+    r.git(r.work, "checkout", "-q", "-b", "lowbr", "main");
+    r.commit(r.work, { "docs/plans/other.md": "other\n" }, "lowbr");
+    r.git(r.work, "checkout", "-q", "feat");
+    r.git(r.work, "fetch", "-q", "origin");
+    return r.git(r.work, "rev-parse", "origin/main");
+  };
+
+  it("an octopus merge this script did not start (no record) asks for the review", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "src/a.txt": "A\n" }, "pr");
+    r.commit(r.origin, { "src/b.txt": "main's fix\n" }, "main");
+    withLowBranch(r);
+    r.git(r.work, "merge", "-q", "--no-commit", "lowbr", "origin/main");
+    r.git(r.work, "checkout", "HEAD", "--", "src/b.txt");
+    const res = r.run(["--continue", "--no-gen", "--json"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    expect(r.git(r.work, "rev-list", "--parents", "-n", "1", "HEAD").split(" ")).toHaveLength(4);
+    expect(r.git(r.work, "diff", "--name-only", "origin/main", "HEAD", "--", "src/b.txt")).toBe("src/b.txt");
+    expect(res.json().law3).toMatchObject({
+      required: true,
+      line: "law 3: new review needed (no record that this script started the merge (sync-main.json was missing or did not match))",
+    });
+  });
+
+  it("an octopus merge with a matching record asks for the review by its parents, records only", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "src/a.txt": "A\n" }, "pr");
+    r.commit(r.origin, { "docs/plans/x/cards.md": "card\n" }, "records");
+    const oldHead = r.git(r.work, "rev-parse", "HEAD");
+    const mainHead = withLowBranch(r);
+    const low = r.git(r.work, "rev-parse", "lowbr");
+    r.git(r.work, "merge", "-q", "--no-commit", "origin/main", "lowbr");
+    // The record a stopped sync of origin/main would have left: the octopus matches it.
+    const statePath = join(r.work, r.git(r.work, "rev-parse", "--git-path", "sync-main.json"));
+    const base = r.git(r.work, "merge-base", oldHead, mainHead);
+    const record = { branch: "feat", oldHead, base, mainHead, scripted: [], hand: [], recorded: true };
+    writeFileSync(statePath, JSON.stringify(record));
+    const res = r.run(["--continue", "--no-gen", "--json"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    expect(res.json().law3).toMatchObject({
+      required: true,
+      line: `law 3: new review needed (the merged head's parents are ${oldHead} ${mainHead} ${low}, not ${oldHead} ${mainHead})`,
+    });
+  });
+
+  it("parentsRefusal: exactly the pre-sync head and the measured commit, read from a real merge", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "src/a.txt": "A\n" }, "pr");
+    r.commit(r.origin, { "docs/plans/x/cards.md": "card\n" }, "records");
+    const oldHead = r.git(r.work, "rev-parse", "HEAD");
+    const res = r.run(["--no-gen", "--json"]);
+    expect(res.json().law3.required).toBe(false);
+    const head = r.git(r.work, "rev-parse", "HEAD");
+    const measured = r.git(r.work, "rev-parse", "origin/main");
+    const line = r.git(r.work, "rev-list", "--parents", "-n", "1", "HEAD");
+    expect(parentsRefusal(line, { head, oldHead, measured })).toBeNull();
+    // A two-parent merge whose second parent is not the measured commit.
+    const other = r.git(r.work, "rev-parse", "origin/main~1");
+    expect(parentsRefusal(line, { head, oldHead, measured: other })).toBe(
+      `the merged head's parents are ${oldHead} ${measured}, not ${oldHead} ${other}`,
+    );
+    expect(parentsRefusal(line, { head, oldHead: other, measured })).toContain("the merged head's parents are");
+    expect(parentsRefusal("", { head, oldHead, measured })).toBe(`the parents of ${head} could not be read`);
+    expect(parentsRefusal(head, { head, oldHead, measured })).toBe(`the parents of ${head} could not be read`);
+    // A listing that is there but is not a path list says so.
+    expect(law3Refusal({ changed: { paths: [] }, brought: { paths: "src/a.ts" }, side: "main" })).toBe(
+      "what main brought could not be read (not a path list: string)",
+    );
   });
 
   it("sideDiff: zero merge bases, a missing commit, a cut-short listing all fail closed", () => {

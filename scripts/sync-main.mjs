@@ -33,10 +33,11 @@
  *      branch, so it would never see what the merge did; after the commit `origin/main...HEAD` is the same
  *      diff as this one (main's tip is then the merge base). A violation leaves the merge uncommitted, exit 2.
  *   6. `git commit --no-edit` (git's merge message).
- *   7. Law 3 ({@link law3Refusal}): when main brought only low-tier paths (BASE..main, exactly one merge
- *      base) AND the merged head's tree differs from OLD_HEAD's only in low-tier paths, no new review is
- *      needed: `law 3: no new review needed (…)`, the hand-resolved files, and the two-line re-pin
- *      comment. Otherwise `law 3: new review needed (<why>)`, a git failure included, and the merged
+ *   7. Law 3 ({@link law3Refusal}): for a merge this script started (a record in `sync-main.json`) whose
+ *      commit has exactly the parents OLD_HEAD and main's tip ({@link parentsRefusal}), when main brought
+ *      only low-tier paths (BASE..main, exactly one merge base) AND the merged head's tree differs from
+ *      OLD_HEAD's only in low-tier paths, no new review is needed: `law 3: no new review needed (…)`,
+ *      the hand-resolved files, and the two-line re-pin comment. Otherwise `law 3: new review needed (<why>)`, a git failure included, and the merged
  *      head is red-teamed again: a clean merge with no shared file can still break the PR (a function
  *      main changed, called from a file only the PR touched).
  *      The block says where to look first: (a) overlap, files both the PR (BASE..OLD_HEAD) and main
@@ -252,10 +253,30 @@ export function law3Refusal({ changed, brought, side }) {
     [changed, "where the merged tree differs from the pinned one", "the merged tree differs from the pinned one in"],
   ];
   for (const [d, what, says] of checks) {
-    if (!Array.isArray(d?.paths)) return `${what} could not be read (${d?.error ?? "not read"})`;
+    if (!Array.isArray(d?.paths)) {
+      const wrong = d?.error ?? (d?.paths === undefined ? "not read" : `not a path list: ${typeof d.paths}`);
+      return `${what} could not be read (${wrong})`;
+    }
     const low = lowTierOnly(d.paths);
     if (!low.ok) return `${says} ${fewPaths(low.offending)}`;
   }
+  return null;
+}
+
+/**
+ * Why a committed merge's shape rules out law 3's waiver in `sync:main`, or null. `line` is
+ * `git rev-list --parents -n 1 <head>`; the waiver needs exactly two parents, the pre-sync head first and
+ * the commit {@link sideDiff} measured second (an octopus, or a side other than the measured one, could
+ * drop main's code while the measured side looks low tier).
+ */
+export function parentsRefusal(line, { head, oldHead, measured }) {
+  const [self, ...parents] = String(line ?? "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (self !== head || parents.length === 0) return `the parents of ${head} could not be read`;
+  if (parents.length !== 2 || parents[0] !== oldHead || parents[1] !== measured)
+    return `the merged head's parents are ${parents.join(" ")}, not ${oldHead} ${measured}`;
   return null;
 }
 
@@ -797,12 +818,17 @@ export function main(argv, opts = {}) {
       changedExportBodies: exportsChanged.bodies,
     };
 
-    // ---- law 3: what main brought, and the merged head against the pre-sync head, tree to tree ----
-    const refusal = law3Refusal({
-      changed: treeDiff(gitRaw, state.oldHead, head),
-      brought: sideDiff(gitRaw, state.oldHead, state.mainHead),
-      side: MAIN,
-    });
+    // ---- law 3: a merge this script started, of exactly OLD_HEAD and main's tip; what main brought, and
+    // the merged head against the pre-sync head, tree to tree ----
+    const parentsLine = gitRaw(["rev-list", "--parents", "-n", "1", head], { ok: "any" }).stdout.toString();
+    const refusal = !state.recorded
+      ? `no record that this script started the merge (${STATE} was missing or did not match)`
+      : (parentsRefusal(parentsLine, { head, oldHead: state.oldHead, measured: state.mainHead }) ??
+        law3Refusal({
+          changed: treeDiff(gitRaw, state.oldHead, head),
+          brought: sideDiff(gitRaw, state.oldHead, state.mainHead),
+          side: MAIN,
+        }));
     const law3 =
       refusal === null
         ? {
