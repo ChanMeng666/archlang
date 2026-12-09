@@ -876,6 +876,14 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 `iron-laws.md` 的 Dependabot 政策仍要求合并前 `@dependabot rebase`，而现在变基已关、列车在成员上车时同步：让两处一致；`REVIEW.md` 的预算那一句超出折行宽度。
 
+### TR30 · CI 证明与发布守卫脚本的风险层级（2026-12-10 加，出自 #1337） — `todo` · 未估 · sonnet · 依赖无（线下）
+
+`scripts/ci-push-range.mjs`、`scripts/release-ci-run.mjs`、`scripts/docs-leg.mjs`、`scripts/release-guard.sh` 不匹配 `scripts/risk-tier.mjs` 的任何规则，判为 medium，而合并规则把“合并与 CI 证明脚本”算 high：加进 high 规则（连同 `test/risk-tier.test.ts`；`release-guard.sh` 与 TR11 同题，一并判）。同一文件、同一类缺口：`.claude/rules/`、`.claude/commands/`、`.claude/agents/` 下每个文件无论类型都判 low，但 agent 文件配置工具、模型与权限，命令文件能跑 shell 行，那里的 `.mjs` 是代码：判哪些不是“内部散文”并相应升档（定律 3 的免读与低档合并都靠“low”）。高层级 PR。
+
+### TR31 · 定律 3 改动的余项（2026-12-10 加，出自 #1337） — `todo` · 未估 · sonnet · 依赖无（线下）
+
+列车的单成员路径没有测试覆盖“与 `main` 的合并丢了 `main` 的代码”的成员（现靠列车丢弃任何有手工冲突的成员）；`sync:main` 从自己的状态文件读被测的 `main` 提交（由恰好两个父提交的检查把它系到该提交）。
+
 ### TR32 · 迁移 LSP 整组（2026-12-10 加，出自 RM-D169） — `todo` · 未估 · sonnet · 依赖触发（线下）
 
 `vscode-languageclient`、`vscode-languageserver`、`vscode-languageserver-protocol`、`@types/vscode`、`editors/vscode` 的 `engines.vscode` 一起迁（目标 client 12：`engines.vscode ^1.91.0`、协议 3.18.7）；同时去掉 `dependabot.yml` 里对应的忽略。触发（任一）：扩展要用 LSP 3.18 的特性；9.x 线上出了安全公告；编辑器下限因别的原因要抬。先清一个今天就有的不一致：`vscode-languageclient@9.0.1` 自己声明 `engines.vscode ^1.82.0`，扩展声明 `^1.75.0`；没有 CI 作业在真实编辑器宿主里跑扩展，1.75–1.81 能不能用没人验过，迁移前先验或先把下限抬到 1.82。验收：stdio 测试绿，`vsce package` 通过，且两个 `engines` 一致。
