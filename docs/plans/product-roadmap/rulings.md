@@ -151,7 +151,7 @@
 
 | # | 问题 | 裁定（2026-11-14，受托） | 理由 |
 |---|---|---|---|
-| RM-D37 | CI 吞吐研究的 P0–P2 各项，以及 backlog 里一直等所有者的 CI throughput E（merge queue）与 F（changelog 碎片） | **做：** P0-1 同步脚本（TP1，含 P1-4：给重新红队的重点清单）、P0-3 的 Playground 一半与 P1-3 主线三条腿分片（TP2）、P0-4（工作规则，`handoff.md` §5）、P2-3（TP3）。**暂缓：** P2-2 自动回滚（TP4）。**不做：** P0-2 关 strict、E（迁到组织 + merge queue，也不用第三方队列）、F、P2-1、P2-4、`finish.test.ts` 拆分与 Docs E2E 分片（各自的重开条件见 §10）。`ci-throughput.md` §2 的三条律都不变：同步后的头仍然每次重新红队，TP1 只给出重点 | 瓶颈是串行同步，不是 runner：strict 之后每个合并的 PR 平均同步 1.37 次，排队时间最多 10 秒。迁组织会断掉绑在 `ChanMeng666` 上的 MCP registry 名字、npm 可信发布与各处上架；F 的冲突由 TP1 的 union 合并解掉，不必改规则；按文件重叠跳过复审挡不住 `doorSwing()` 那一类事故 |
+| RM-D37 | CI 吞吐研究的 P0–P2 各项，以及 backlog 里一直等所有者的 CI throughput E（merge queue）与 F（changelog 碎片） | **做：** P0-1 同步脚本（TP1，含 P1-4：给重新红队的重点清单）、P0-3 的 Playground 一半与 P1-3 主线三条腿分片（TP2）、P0-4（工作规则，`handoff.md` §5）、P2-3（TP3）。**暂缓：** P2-2 自动回滚（TP4）。**不做：** P0-2 关 strict、E（迁到组织 + merge queue，也不用第三方队列）、F、P2-1、P2-4、`finish.test.ts` 拆分与 Docs E2E 分片（各自的重开条件见 §10）。`archlang-lab/plans/ci-throughput.md` §2 的三条律都不变：同步后的头仍然每次重新红队，TP1 只给出重点 | 瓶颈是串行同步，不是 runner：strict 之后每个合并的 PR 平均同步 1.37 次，排队时间最多 10 秒。迁组织会断掉绑在 `ChanMeng666` 上的 MCP registry 名字、npm 可信发布与各处上架；F 的冲突由 TP1 的 union 合并解掉，不必改规则；按文件重叠跳过复审挡不住 `doorSwing()` 那一类事故 |
 
 ### 6.10 受托裁定（2026-11-14/15，第四场）
 
@@ -228,7 +228,7 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 ### 6.18 受托裁定：合并列车、已证明的 push、更短的运行（RM-D48，2026-11-15）
 
-所有者 2026-11-15：“我希望能够尽可能的提高速度，让我能够更快的发布功能特性…你可以自由使用各种cli、api、mcp server、skills、claude in chrome、联网搜索等等任何手段”，随后：“当前本地计算机也可以分担一些CI/CD的任务…只要能实现开发效率的提高，我都同意的。前提是要留一部分内存给浏览器的运行”。以下由协调者在这些话之下裁定，所有者一句话可推翻。不改任何铁律或 `AGENTS.md` 的硬规则；`ci-throughput.md` §2 的三条律与严格保护、`.claude/settings.json` 对直接推 `main` 的禁止都保留。记录与数字见 `../ci-throughput-research.md` §12。
+所有者 2026-11-15：“我希望能够尽可能的提高速度，让我能够更快的发布功能特性…你可以自由使用各种cli、api、mcp server、skills、claude in chrome、联网搜索等等任何手段”，随后：“当前本地计算机也可以分担一些CI/CD的任务…只要能实现开发效率的提高，我都同意的。前提是要留一部分内存给浏览器的运行”。以下由协调者在这些话之下裁定，所有者一句话可推翻。不改任何铁律或 `AGENTS.md` 的硬规则；`archlang-lab/plans/ci-throughput.md` §2 的三条律与严格保护、`.claude/settings.json` 对直接推 `main` 的禁止都保留。记录与数字见 `../ci-throughput-research.md` §12。
 
 | # | 问题 | 裁定（2026-11-15，受托） | 理由 |
 |---|---|---|---|

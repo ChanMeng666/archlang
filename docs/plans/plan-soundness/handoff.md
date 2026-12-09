@@ -268,7 +268,7 @@ apply. The shape that worked for the 49 programme PRs merged between #195 and #2
    (template below) and dispatches an executor in a worktree branched from `main`.
 2. The executor opens a PR. The coordinator reviews the diff at once (never after CI), with a
    read-only red team in parallel; fixes go back to the executor; at most two rounds.
-3. Auto-merge since option A went live (`docs/plans/ci-throughput.md`): post `reviewed <full sha>`, then
+3. Auto-merge since option A went live (`archlang-lab/plans/ci-throughput.md`): post `reviewed <full sha>`, then
    `gh pr merge <n> --auto --merge --match-head-commit <full sha>`; GitHub merges on the seven required
    checks and deletes the branch, and nothing waits for the `push` run on `main` (superseded: `docs/agents/commands.md` § Merging a PR). A later push voids
    the pin (re-review, re-pin). PRs touching the same records (CHANGELOG `[Unreleased]`, this page,

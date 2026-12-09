@@ -20,7 +20,6 @@ Multi-session plans. Each folder holds a `README.md` (decisions, order of work),
 | `hosted-export.md` | A hosted DXF download URL, wording of public tool descriptions, a time-boxed PDF test | open: not started, cards RM9.38 to RM9.40 |
 | `arc2-room-arcs.md` | Arc edges in `room polygon` | closed: shipped, residue ARC2b is in `docs/backlog.md` |
 | `geo-seo/` | GEO/SEO wave 3: authority, agent discovery, the monthly panel | open as an operating cadence, not a development queue |
-| `ci-throughput.md` | Options to shorten the PR cycle | closed: A–D and G live, E and F declined |
 | `ci-throughput-research.md` | Survey, measurements and roadmap behind it | decided: open TR cards are in `product-roadmap/cards.md` track 9 |
 | `public-surfaces/` | Playground, docs home and README rework | closed: `3d.md` is still read by a test |
 | `engineering-health/` | Guards for "change one, break another" classes | closed: only `closing-audit.md` remains |
@@ -42,3 +41,4 @@ Moved verbatim to the private sibling repository `archlang-lab` (clone it next t
 | `product-roadmap/`: `evidence.md`, handoff history, `done` cards, schedule v2, README §0–§1, six dated findings docs | `archlang-lab/plans/product-roadmap/` (`evidence/` holds the findings) | history; a card a tracked file cites keeps a one-line tombstone in `cards.md` |
 | `showcase-redesign/`: README §5, done § 4a rows, handoff history | `archlang-lab/plans/showcase-redesign/` | dated logs; code-cited ids keep a line in the README |
 | `label-crowding/handoff.md` | `archlang-lab/plans/label-crowding/handoff.md` | a dated log of done cards |
+| `ci-throughput.md` | `archlang-lab/plans/ci-throughput.md` | closed (A–D and G live, E and F declined); its three laws are in `docs/agents/commands.md` § Merging a PR |
