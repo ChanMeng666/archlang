@@ -315,6 +315,13 @@ Two follow-up suggestions from davepoon's review of the ArchLang plugin listing,
 (comment: [issuecomment-7236555341](https://github.com/davepoon/buildwithclaude/pull/871#issuecomment-7236555341)).
 He checked `plugins/archlang` at `50b5ac2`. Neither suggestion blocked the merge.
 
+### 3.23 · `check:no-npx-in-plugin` scanner skips dot-directories and reads binary files — `todo`
+
+Found in review of the CI step that now runs `scripts/check-no-npx-in-plugin.mjs`: (1) the
+scanner skips dot-directories, so an `npx` call under one is never seen; (2) it reads binary
+files as text, so a binary asset can match or hide a match. Decide the walk rule (which
+dot-directories a plugin can ship, an extension allow-list) and pin it with a fixture test.
+
 ### SK.1 · Pin the CLI version in the Claude skills — `todo`
 
 **Observed** ([davepoon's review](https://github.com/davepoon/buildwithclaude/pull/871#issuecomment-7236555341)

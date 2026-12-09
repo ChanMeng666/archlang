@@ -15,8 +15,8 @@ index of what the names and headers don't say.
   `gen:example-svgs` after any rendering change.
 - The owner's `npm run check` = `typecheck` + `lint` + `check:test-wiring` + `check:no-npx-in-plugin` +
   `npm test` (`.claude/commands/release-check.md` item 5 names it). `ci.yml` never runs it whole: CI runs
-  `typecheck`, `lint:ci`, `check:test-wiring` and the vitest shards, and no workflow runs
-  `check:no-npx-in-plugin` (only this script does). Its `typecheck` covers `src/` only; CI's
+  `typecheck`, `lint:ci`, `check:test-wiring`, `check:no-npx-in-plugin` and the vitest shards
+  (`test/ci-runs-check-scripts.test.ts` pins that every chained step runs). Its `typecheck` covers `src/` only; CI's
   `typecheck:all` adds the dev config and every workspace, and needs `dist/` (without it the playground
   resolves the bare `archlang` specifier to the wrong package and reports dozens of spurious "no
   exported member" errors).
