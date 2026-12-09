@@ -23,6 +23,12 @@ updates:
       # copies whose types clash and breaks the extension's stdio test (#102).
       - dependency-name: "vscode-languageserver-protocol"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      # Client, server and protocol move as one set with `engines.vscode`: a lone client major
+      # installs a second protocol copy and declares an editor floor above the extension's.
+      - dependency-name: "vscode-languageclient"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "vscode-languageserver"
+        update-types: ["version-update:semver-major"]
       # Must not run ahead of editors/vscode `engines.vscode` (^1.75.0): `vsce package`
       # refuses @types/vscode newer than the engine, and no CI job runs `vsce package`.
       - dependency-name: "@types/vscode"
