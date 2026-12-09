@@ -18,7 +18,6 @@ Multi-session plans. Each folder holds a `README.md` (decisions, order of work),
 | `borrow-archify-section/` | What to learn from archify and archlang-section (BW cards) | open: BW21 remains, scheduled in `product-roadmap/` |
 | `modularity-and-flywheel.md` | Package splits, arc-wall defects, jurisdiction data, a content-free diagnostics flywheel | open: MX1, MX2 not started, MX3 waits on its condition |
 | `hosted-export.md` | A hosted DXF download URL, wording of public tool descriptions, a time-boxed PDF test | open: not started, cards RM9.38 to RM9.40 |
-| `ci-throughput.md` | Options to shorten the PR cycle | closed: A–D and G live, E and F declined |
 | `public-surfaces/` | Playground, docs home and README rework | closed: `3d.md` is still read by a test |
 | `archlang-3d/` | A pointer to the archived 3D programme | archived: plan and ADR drafts are in the lab |
 | `showcase-redesign/` | Redraw every public example and 3D preview from one showcase set (`examples/showcase/`); product problems found while drawing it (cards SR7.x) | open: SR4, SR5 and SR6 are done; residue cards in § 4a, order in § 4b, resume at `handoff.md` |
@@ -40,5 +39,6 @@ Moved verbatim to the private sibling repository `archlang-lab` (clone it next t
 | `product-roadmap/`: `evidence.md`, handoff history, `done` cards, schedule v2, README §0–§1, six dated findings docs | `archlang-lab/plans/product-roadmap/` (`evidence/` holds the findings) | history; a card a tracked file cites keeps a one-line tombstone in `cards.md` |
 | `showcase-redesign/`: README §5, done § 4a rows, handoff history | `archlang-lab/plans/showcase-redesign/` | dated logs; code-cited ids keep a line in the README |
 | `label-crowding/handoff.md` | `archlang-lab/plans/label-crowding/handoff.md` | a dated log of done cards |
+| `ci-throughput.md` | `archlang-lab/plans/ci-throughput.md` | closed (A–D and G live, E and F declined); its three laws are in `docs/agents/commands.md` § Merging a PR |
 
 The GEO/SEO wave 3 cadence (`geo-seo/`) moved to the private archcanvas-growth repository, `marketing/geo-seo/`; it is a marketing cadence, not a development queue.

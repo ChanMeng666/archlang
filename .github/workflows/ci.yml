@@ -17,7 +17,7 @@ on:
 permissions:
   contents: read
 
-# A new push to a PR cancels that PR's superseded run (B in docs/plans/ci-throughput.md).
+# A new push to a PR cancels that PR's superseded run (docs/agents/commands.md § CI).
 # A push to `main` gets a group of its own (keyed on the commit, not the ref), so a main
 # build is never cancelled, and never left pending behind another one either: GitHub
 # replaces a PENDING run in a group even when cancel-in-progress is false.
@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # Record-only PRs skip the heavy work (C in docs/plans/ci-throughput.md).
+  # Record-only PRs skip the heavy work (docs/agents/commands.md § CI).
   #
   # `code` is true when ANY changed path lies outside RECORDS, the negated globs below:
   # Markdown that nothing publishes and that only the docs leg's checks read. Measured,
@@ -46,7 +46,7 @@ jobs:
   # green, in about a minute. FULL_CI fails OPEN: on a push, on a failed or empty
   # `changes`, or on any non-record path, every leg runs in full (a proven push aside, below).
   #
-  # Code PRs drop the redundant legs (G in docs/plans/ci-throughput.md).
+  # Code PRs drop the redundant legs (docs/agents/commands.md § CI).
   #
   # Node 18, Node 20 and Windows run on FULL_LEG: `changes` failed (the same fail-open as
   # FULL_CI), or its `full_leg` output, which is true on every push and merge_group and on a

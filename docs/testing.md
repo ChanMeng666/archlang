@@ -83,8 +83,8 @@ script itself; it runs its parts, plus `check:drift`, `typecheck:all` and the E2
 gating legs). Node 18, Node 20 and Windows run on train PRs, unproven pushes to `main` and nightly. The PR's CI green is
 the only merge evidence.
 
-**PR** (`ci.yml`, `codeql.yml`) and **nightly** (`nightly.yml`): the job map is in
-[`docs/agents/commands.md`](agents/commands.md). Red in nightly's `e2e-prod` means production is
+**PR** (`ci.yml`, `codeql.yml`) and **nightly** (`nightly.yml`): the job map is the workflow file
+itself (`.github/workflows/ci.yml`, its header and each job's comment). Red in nightly's `e2e-prod` means production is
 broken or stale, not that a PR is bad.
 
 ## 2. Goldens and snapshots
@@ -133,7 +133,8 @@ diff's bounding box lands where the geometry changed.
 **Re-measuring a byte-identity digest.** A prose edit to an example can move its digest without a
 compiler change: a diagnostic's `span` shifts by the bytes added above it. Diff the `lint()` payloads
 field by field — if only `span`s moved, uniformly, and the SVG did not, re-measure and record the
-reason in the baseline file's header. Anything else is a compiler change and must be explained. Copy
+reason in the row's comment and the commit message (`test/byte-identity-baseline.ts` § "The evidence a
+re-measure needs"; the file's header keeps only the rules). Anything else is a compiler change and must be explained. Copy
 the test's own `digest()` body verbatim for the baseline. A new height-authoring example goes in
 `AUTHORS_HEIGHT` only. A drawing change moves only the SVG part of a row: prove it by putting the
 old SVG back into the new payload and reproducing the old digest, then re-measure the row.

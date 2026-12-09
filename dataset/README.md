@@ -30,22 +30,8 @@ model-written `model-authoring` config is described in its own section below):
 This is **not a benchmark** and **not** a held-out set: the project's 26-brief evaluation corpus is
 a public fixture (see the iron law below).
 
-## Module map
-
-| File | Role |
-| --- | --- |
-| `generate.ts` | Entry point (`npm run dataset:gen`). Orchestrates generation, self-verification, dedup, and the report; writes `out/{repair,authoring}.jsonl` + `out/report.json`. |
-| `templates.ts` | Procedural `.arch` plan generator — three template families producing a fully-literal `PlanModel` (no scripting; `repair()` declines scripted sources), asserted strict-clean before use. |
-| `faults.ts` | Deterministic fault injectors — perturb one element's coordinates to seed exactly one (or, for `combined`, two) of the six fault classes, mirroring `eval/faults/*.arch`. |
-| `trajectory.ts` | The repair-trajectory recorder — mirrors `cmdFix` / `eval/l1.ts`'s `l1Pipeline` byte-for-byte and records the intermediate fix/repair steps; sets `fix_kind`. |
-| `briefs.ts` | The authoring split's briefs + intent contracts, both derived from one `PlanModel` so they cannot drift; every row's `validateIntent(source, intent).ok` must hold. |
-| `dedup.ts` | Dual deduplication against the eval corpus (text Jaccard + 8-gram, structural `describe()` fingerprint) — the enforcement arm of the iron law; used at gen time and by the CI guard. |
-| `canary.ts` | The hardcoded canary GUID (`CANARY`) + its first-line source comment (`CANARY_COMMENT`). |
-| `diff.ts` | A tiny zero-dependency line-based unified-diff generator (LCS backtrack + hunk grouping). |
-| `rng.ts` | The seeded, deterministic PRNG (`mulberry32` / `splitmix32`) — the only randomness source; no clock, no entropy. |
-| `model-authoring/` | The `model-authoring` config (see its section below): `briefs.ts` (the `spine` brief family), `manifest.ts` (seeded, deduplicated brief set), `corpora.ts` (the dedup indices), `published.json` (SHA-256 pin of the uploaded splits), `batch.ts` (the Message Batches client, on `fetch`), `prices.ts` (copied list prices, cost estimate), `rows.ts` (row derivation + replay), `reply.ts` (which text of a reply is the plan; `eval/run.ts` imports this one implementation, EV.7), `cli.ts` (the four phases). |
-| `CARD.md` | The Hugging Face consumer README (uploads as the dataset repo's `README.md`). |
-| `out/` | The generated artifacts (`repair.jsonl`, `authoring.jsonl`, `report.json`). **Git-ignored — HF-only.** |
+Each module's header says what it does; `CARD.md` is the Hugging Face consumer README and `out/`
+(`repair.jsonl`, `authoring.jsonl`, `report.json`) is **git-ignored, HF-only**.
 
 ## How to regenerate
 
