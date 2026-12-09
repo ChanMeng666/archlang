@@ -1,6 +1,6 @@
 /** scripts/heavy-lock.mjs: one heavy command at a time; only the holder (or a stale-lock release) frees it. */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -50,6 +50,36 @@ describe("scripts/heavy-lock.mjs", () => {
     );
   });
 
+  it("--stale works on a lock path with a trailing slash (the aside copy is a sibling)", () => {
+    lock.acquire(dir, "A", () => T0);
+    expect(lock.release(`${dir}/`, "B", { stale: true, now: at(lock.STALE_MS + 1) }).ok).toBe(true);
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  it("a lock that changed hands during --stale and cannot be put back throws E_PUT_BACK naming the aside path", () => {
+    lock.acquire(dir, "A", () => T0);
+    let calls = 0;
+    const rename = (from: string, to: string) => {
+      calls++;
+      renameSync(from, to);
+      if (calls === 1) {
+        // Between the read and the move, A's lock was replaced by C's, and D took the path again.
+        writeFileSync(join(to, "owner.txt"), `C ${T0.toISOString()}\n`);
+        lock.acquire(dir, "D", () => T0);
+      }
+    };
+    let thrown: { code?: string; aside?: string; message?: string } = {};
+    try {
+      lock.release(dir, "B", { stale: true, now: at(lock.STALE_MS + 1), rename });
+    } catch (e) {
+      thrown = e as typeof thrown;
+    }
+    expect(thrown.code).toBe("E_PUT_BACK");
+    expect(thrown.message).toContain(thrown.aside);
+    expect(readFileSync(join(thrown.aside as string, "owner.txt"), "utf8")).toMatch(/^C /);
+    expect(lock.holder(dir)).toMatchObject({ card: "D" });
+  });
+
   it("a lock directory without owner.txt is held, fresh for the grace, then stale", () => {
     mkdirSync(dir);
     const h = lock.holder(dir);
@@ -83,6 +113,8 @@ describe("scripts/heavy-lock.mjs", () => {
     expect(run(["acquire", "A"], { ARCHLANG_HEAVY_LOCK: "" })).toBe(3);
     expect(run(["acquire"])).toBe(3);
     expect(run(["acquire", "two words"]), "a card is one word").toBe(3);
+    expect(run(["acquire", "A", "--stale"]), "an unknown flag").toBe(3);
+    expect(run(["release", "A", "--force"]), "an unknown flag").toBe(3);
     writeFileSync(join(scratch, "file"), "");
     expect(run(["acquire", "A"], { ARCHLANG_HEAVY_LOCK: join(scratch, "file", "lock") }), "fs error").toBe(2);
     expect(run(["acquire", "A"])).toBe(0);

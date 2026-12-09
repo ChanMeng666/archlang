@@ -15,12 +15,13 @@
  * reported stale, and a directory with no `owner.txt` (mid-acquire, or left by a killed process) is
  * stale once its mtime is GRACE_MS old. `release <card> --stale` frees a stale lock whoever holds it,
  * once a person or agent has checked that no heavy process runs: it renames the directory aside
- * (atomic), re-reads the owner line there, and puts the lock back if that line changed in between.
- * `<card>` is one word. Zero dependencies. Exit codes: 0 done, 1 held or refused, 2 a file-system
- * error, 3 bad usage.
+ * (atomic), re-reads the owner line there, and puts the lock back if that line changed in between
+ * (when the put-back fails too, it exits 2 and prints where the moved lock is). `<card>` is one
+ * word; an unknown flag is bad usage. Zero dependencies. Exit codes: 0 done, 1 held or refused, 2 a
+ * file-system error, 3 bad usage.
  */
 import { mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** A lock older than this is stale (a heavy gate takes minutes, not tens of them). */
@@ -91,9 +92,13 @@ function remove(dir) {
 
 /**
  * Free the lock for `card`: only while `owner.txt` names `card`, or, with `stale`, when it is stale.
- * `{ ok: true }` (also when it was already free), or `{ ok: false, held }`.
+ * `{ ok: true }` (also when it was already free), or `{ ok: false, held }`. Throws (code
+ * `E_PUT_BACK`, naming the aside path) when a stale lock taken over in between cannot be put back.
+ * `rename` is `fs.renameSync`, replaceable in a test.
  */
-export function release(dir, card, { stale = false, now = new Date() } = {}) {
+export function release(lockDir, card, { stale = false, now = new Date(), rename = renameSync } = {}) {
+  // Resolved, so the aside path is a sibling even for `x/heavy.lock/` (a trailing slash).
+  const dir = resolve(lockDir);
   const h = holder(dir);
   if (h === null) return { ok: true };
   if (h.card === card) {
@@ -104,7 +109,7 @@ export function release(dir, card, { stale = false, now = new Date() } = {}) {
   // Another's stale lock: move it aside first, so a lock taken over in the meantime is not deleted.
   const aside = `${dir}.released-${process.pid}-${now.getTime()}`;
   try {
-    renameSync(dir, aside);
+    rename(dir, aside);
   } catch (e) {
     if (e.code === "ENOENT") return { ok: true };
     throw e;
@@ -112,8 +117,15 @@ export function release(dir, card, { stale = false, now = new Date() } = {}) {
   if (ownerLine(aside) !== h.line) {
     const moved = holder(aside);
     try {
-      renameSync(aside, dir);
-    } catch {}
+      rename(aside, dir);
+    } catch (e) {
+      const err = new Error(
+        `the lock changed hands while being released and could not be put back (${e.code}); it is at ${aside}`,
+      );
+      err.code = "E_PUT_BACK";
+      err.aside = aside;
+      throw err;
+    }
     return { ok: false, held: moved };
   }
   remove(aside);
@@ -127,7 +139,7 @@ const describeHolder = (h, now = new Date()) =>
 
 async function main(argv) {
   const [cmd, card, ...rest] = argv;
-  const dir = process.env.ARCHLANG_HEAVY_LOCK;
+  const dir = process.env.ARCHLANG_HEAVY_LOCK ? resolve(process.env.ARCHLANG_HEAVY_LOCK) : "";
   const usage = (msg) => {
     process.stderr.write(
       `heavy-lock: ${msg}\nusage: node scripts/heavy-lock.mjs acquire|release <card> [--wait|--stale] | status\n`,
@@ -144,6 +156,9 @@ async function main(argv) {
       return usage("bad arguments (the card is one word)");
     }
     const flags = new Set(rest);
+    const known = cmd === "acquire" ? ["--wait"] : ["--stale"];
+    const unknown = rest.filter((f) => !known.includes(f));
+    if (unknown.length > 0) return usage(`unknown flag ${unknown.join(" ")}`);
     if (cmd === "acquire") {
       for (;;) {
         let r;

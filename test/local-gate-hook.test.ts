@@ -48,20 +48,17 @@ describe(".claude/hooks/local-gate.mjs", () => {
     expect(check("npx vitest run x  #allow-local-heavy release gate")).toBeNull();
   });
 
-  it("blocks every run of check:drift, typecheck:all or check:3d, and lets a read that names one through", () => {
-    // Read-only commands that name the script run nothing.
+  it("blocks every run of check:drift, typecheck:all or check:3d, and any unquoted read that names one", () => {
+    // The accepted cost: a read that names the script unquoted is blocked too, since no reader
+    // exemption survived review (sed `e`, awk system(), write-then-run, xargs/read from a file,
+    // PowerShell `npm run (cat f)`). Quote the name to search for it (`grep -n "check:3d" x`).
     const reads = [
       "grep -rn check:3d .github/workflows",
-      "rg -n check:drift docs",
       "git log --oneline -S typecheck:all",
-      "git grep -n check:3d -- .github",
-      "grep -rn check:3d . | head -5",
-      "cat package.json | findstr check:drift",
-      "Select-String -Pattern check:3d -Path package.json",
-      "echo check:drift",
       "for s in check:drift typecheck:all check:3d; do grep -n $s package.json; done",
     ];
-    for (const command of reads) expect(check(command), command).toBeNull();
+    for (const command of reads) expect(check(command), command).not.toBeNull();
+    expect(check('grep -rn "check:3d" .github/workflows'), "a quoted name is data").toBeNull();
     // Each of these runs one (review of CG39: a narrowed pattern let them through).
     const runs = [
       "npm run check:drift",

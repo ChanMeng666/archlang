@@ -283,6 +283,18 @@ Main grew the compiler path from 312,481 B (3.19, #1002) to 320,987 B, the embed
 
 **Done when:** the three paths are measured on `main`, and the budgets are re-taken DOWN by the file's rule (measured × 1.025, rounded up to a thousand), each `…Why` gaining its paragraph, with the headroom under glTF-Transform's ~19,900 B (and, for the first use, under the lint chunk's ~61,335 B). A cut that lowers each budget by 1,000 B needs, at the measure of d26bbeaa: compiler 12 B (to 320,975 B, budget 329,000), embed 379 B (to 306,341 B, budget 314,000), first use 191 B (to 422,439 B, budget 433,000). If main grows first, the cut must be that much larger: measure again on the day, and re-take only what the rule then yields. The raise is the owner's word for RM-D114 only; any later raise needs a new word.
 
+### 3.21 · Local-gate hook: known bypasses and false blocks — `todo`
+
+Found in the review of the CG39 hook change, which reverted to `main`'s matching (no reader exemption
+survived review: sed `e`, awk `system()`, write-then-run, `xargs`/`read` from a file, PowerShell
+`npm run (cat f)`). Measured against `.claude/hooks/local-gate.mjs` `verdict()`:
+(1) **bypasses** of CI's suites: a quoted name (`npm run "check:drift"`, CI's job, returns null);
+the rows for CI's `npm test` and `npm run check` miss `npm -s run check`, `npm run --silent check`,
+`npm.cmd run check` and `npm t` (each returns null); (2) **false blocks** of read-only commands that
+name a script unquoted: `git -C <repo> log -S check:drift`, CI's script read by `npm pkg get scripts.check:3d`,
+`grep -rn check:3d …` (quote the name to search; this is the accepted cost). A fix pins each case in `test/local-gate-hook.test.ts`, blocked or allowed, and
+keeps `test/agent-docs-gate.test.ts` flagging the same doc lines; a reader allow-list is not the fix.
+
 ## Found by a consumer's bundler (2026-11-28)
 
 - BND.1 · The bundled font lookup breaks a consumer's Turbopack dev server — done by #1081 → archived (lab)
