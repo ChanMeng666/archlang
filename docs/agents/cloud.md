@@ -61,7 +61,7 @@ required checks) and the proxy. Everything else below is a rule the thread keeps
   A PR behind `main` is brought up to date with `npm run sync:main -- --push` in its worktree
   (never GitHub's branch update, which stales generated artifacts;
   `commands.md` § Merging a PR), then waits for CI on the new head and, at medium/high, a fresh
-  `reviewed` line.
+  `reviewed` line (or the re-pin its `law 3:` line prints).
 - Several code PRs waiting at once ride the train (`commands.md` § Merging a PR): report them ready;
   the train runs on the owner's machine. Do not rebuild the train in REST.
 - Once a PR merges or closes, stop watching it: a watched PR wakes the thread and spends usage.
