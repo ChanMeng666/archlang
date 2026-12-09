@@ -13,6 +13,10 @@
  *   npm run train -- --land <train pr> [--wait] [--json]   verify, merge, clean up (the coordinator only)
  *   npm run train -- --abandon <train pr> [--json]         close it; the members are untouched
  *
+ * A build, and a landing just before it merges, stop (exit 2) while `main` is red (`scripts/main-red.mjs`:
+ * its newest completed CI push run failed), unless `--fixes-red-main` declares the train the fix.
+ * When that cannot be read they go on, and say so.
+ *
  * The three laws of `docs/agents/commands.md` § Merging a PR, as a train keeps them:
  *   1. A member boards at its pinned SHA: its head, approved by the newest `reviewed <full sha>` comment
  *      from the owner or a collaborator ({@link reviewOf}: the comment's FIRST line is exactly that, so a
@@ -89,6 +93,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { changelogVerdict } from "./check-changelog-unreleased.mjs";
+import { FIXES_FLAG, judgeMain, mainRunsPath, redMessage } from "./main-red.mjs";
 import { classify } from "./risk-tier.mjs";
 import {
   ARTIFACTS_JSON,
@@ -592,7 +597,7 @@ export function cleanupPlan({ merged, members }) {
 
 /** The flags; an unknown one throws. */
 export function parseArgs(argv) {
-  const args = { mode: "build", prs: [], pr: null, wait: false, dryRun: false, json: false };
+  const args = { mode: "build", prs: [], pr: null, wait: false, dryRun: false, json: false, fixesRedMain: false };
   const num = (s) => {
     const m = /^#?(\d+)$/.exec(s ?? "");
     if (!m || Number(m[1]) <= 0) throw new Error(`not a PR number: ${s}`);
@@ -605,6 +610,7 @@ export function parseArgs(argv) {
       args.mode = a.slice(2);
       args.pr = num(argv[++i]);
     } else if (a === "--wait") args.wait = true;
+    else if (a === FIXES_FLAG) args.fixesRedMain = true;
     else if (a === "--dry-run") args.dryRun = true;
     else if (a === "--json") args.json = true;
     else if (a.startsWith("-")) throw new Error(`unknown argument ${a}`);
@@ -618,6 +624,7 @@ export function parseArgs(argv) {
     if (args.prs.length > 0) throw new Error(`--${args.mode} takes the train PR only`);
     if (args.dryRun) throw new Error("--dry-run goes with a build");
     if (args.mode === "abandon" && args.wait) throw new Error("--wait goes with --land");
+    if (args.mode === "abandon" && args.fixesRedMain) throw new Error(`${FIXES_FLAG} goes with a build or --land`);
   }
   return args;
 }
@@ -733,6 +740,23 @@ export function main(argv, opts = {}) {
     const sha = line.split(/\s+/)[0] ?? "";
     return SHA.test(sha) ? sha : null;
   };
+  /**
+   * Stop (exit 2) while `main` is red ({@link judgeMain}), unless `--fixes-red-main` declares this the fix.
+   * Fails open: an unreadable answer is logged and the train goes on. Returns `main`'s newest completed run.
+   */
+  const redMainGate = (repo) => {
+    let v;
+    try {
+      v = judgeMain(ghJson(["api", mainRunsPath(repo)]));
+    } catch (e) {
+      v = { red: null, why: e.message };
+    }
+    if (v.red === null) log(`could not tell whether ${MAIN} is red (${v.why}); going on`);
+    else if (!v.red) log(`${MAIN}'s newest completed push run ${v.run.id} concluded ${v.run.conclusion}`);
+    else if (args.fixesRedMain) log(`${redMessage(v, FIXES_FLAG)}: going on, as ${FIXES_FLAG} declares`);
+    else throw new Stop(2, [redMessage(v, `\`${FIXES_FLAG}\``)]);
+    return v.run ?? null;
+  };
   const deleteRemoteBranch = (branch) => here.git("push", "-q", REMOTE, "--delete", `refs/heads/${branch}`);
   const tierOf = (base, sha) => {
     const mb = here.git("merge-base", base, sha);
@@ -814,19 +838,7 @@ export function main(argv, opts = {}) {
     log(`fetching ${REMOTE} ${MAIN}`);
     here.git("fetch", "-q", REMOTE, MAIN);
     const base = here.git("rev-parse", `refs/remotes/${REMOTE}/${MAIN}`);
-    let mainRun = null;
-    try {
-      const r = ghJson(["api", `repos/${repo}/actions/workflows/ci.yml/runs?branch=${MAIN}&event=push&per_page=1`]);
-      const top = r?.workflow_runs?.[0];
-      if (top) mainRun = { id: top.id, sha: top.head_sha, status: top.status, conclusion: top.conclusion };
-    } catch (e) {
-      log(`could not read ${MAIN}'s last push run: ${e.message}`);
-    }
-    log(
-      mainRun
-        ? `information: ${MAIN}'s last push run ${mainRun.id} (${mainRun.sha}) is ${mainRun.status}${mainRun.conclusion ? `, ${mainRun.conclusion}` : ""}`
-        : `information: no push run of ${MAIN} found`,
-    );
+    const mainRun = redMainGate(repo);
 
     // 1. Preconditions, every PR, before anything is created.
     const candidates = [];
@@ -1273,6 +1285,7 @@ export function main(argv, opts = {}) {
       throw new Stop(2, lines);
     }
     for (const note of v.notes) log(note);
+    redMainGate(repo);
 
     // Information, never a refusal: will the push run for this merge be proven by the train's run (FT1's
     // `scripts/ci-proven.mjs --run`)? A "no" means `main` runs every leg itself.

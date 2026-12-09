@@ -50,6 +50,16 @@
             "command": "node .claude/hooks/local-gate.mjs"
           }
         ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/red-main-gate.mjs",
+            "timeout": 15
+          }
+        ]
       }
     ]
   }

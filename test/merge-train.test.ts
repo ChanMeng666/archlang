@@ -693,7 +693,7 @@ function setup() {
 const GH_SHAPES: RegExp[] = [
   /^repo view --json nameWithOwner$/,
   /^pr view \d+ --json [\w,]+$/,
-  /^api repos\/o\/r\/actions\/workflows\/ci\.yml\/runs\?(branch=main&event=push&per_page=1|head_sha=[0-9a-f]{40}&event=pull_request&per_page=100)$/,
+  /^api repos\/o\/r\/actions\/workflows\/ci\.yml\/runs\?(branch=main&event=push&per_page=10|head_sha=[0-9a-f]{40}&event=pull_request&per_page=100)$/,
   /^api repos\/o\/r\/actions\/runs\/\d+\/jobs\?filter=latest&per_page=100$/,
   /^api repos\/o\/r\/commits\/[0-9a-f]{40}\/check-runs\?per_page=100$/,
   /^api repos\/o\/r\/git\/commits\/[0-9a-f]{40}$/,
@@ -705,8 +705,11 @@ const GH_SHAPES: RegExp[] = [
   /^pr close \d+ --comment .+$/,
 ];
 
-/** A fake `gh` over the PR table: every call recorded, the merge scripted. */
-function fakeGh(r: ReturnType<typeof setup>, script: { merge?: () => { status: number; stderr?: string } } = {}) {
+/** A fake `gh` over the PR table: every call recorded, the merge and `main`'s push runs scripted. */
+function fakeGh(
+  r: ReturnType<typeof setup>,
+  script: { merge?: () => { status: number; stderr?: string }; mainRuns?: unknown[] } = {},
+) {
   const calls: string[][] = [];
   const ok = (v: unknown) => ({ status: 0, stdout: typeof v === "string" ? v : JSON.stringify(v), stderr: "" });
   const prOf = (s: string) => Object.values(r.prs).find((p) => p.headRefOid === s);
@@ -718,7 +721,11 @@ function fakeGh(r: ReturnType<typeof setup>, script: { merge?: () => { status: n
       const path = args[1] ?? "";
       const head = /head_sha=([0-9a-f]{40})/.exec(path)?.[1];
       if (path.includes("branch=main&event=push"))
-        return ok({ workflow_runs: [{ id: 1, head_sha: A, status: "completed", conclusion: "success" }] });
+        return ok({
+          workflow_runs: script.mainRuns ?? [
+            { id: 1, run_number: 1, head_sha: A, status: "completed", conclusion: "success" },
+          ],
+        });
       if (head) {
         const p = prOf(head);
         return ok(
@@ -881,10 +888,18 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     const wt = join(r.work, ".claude", "worktrees", "train-20261115-010203");
     expect(existsSync(wt)).toBe(true);
 
-    // Land, with the merge failing: refused cleanup, everything still in place.
+    // Land while main is red: refused before the merge, naming the run and the override.
     (r.prs[99] as Pr).comments = [owner(`reviewed ${j.head}`)];
-    const failing = fakeGh(r, { merge: () => ({ status: 1, stderr: "Head branch was modified" }) });
-    expect(runMain(["--land", "99"], failing.gh)).toBe(1);
+    const redRun = { id: 7, run_number: 2, head_sha: base, status: "completed", conclusion: "failure" };
+    const redRuns = [{ ...redRun, html_url: "https://example.test/runs/7" }];
+    const red = fakeGh(r, { mainRuns: redRuns });
+    expect(runMain(["--land", "99"], red.gh)).toBe(2);
+    expect(lines.err.join("\n")).toMatch(/main is red: .*run 7 .*https:\/\/example\.test\/runs\/7.*`--fixes-red-main`/);
+    expect(red.calls.filter((c) => c[1] === "merge")).toEqual([]);
+
+    // Land, declared the fix, with the merge failing: refused cleanup, everything still in place.
+    const failing = fakeGh(r, { merge: () => ({ status: 1, stderr: "Head branch was modified" }), mainRuns: redRuns });
+    expect(runMain(["--land", "99", "--fixes-red-main"], failing.gh)).toBe(1);
     expect(lines.err.join("\n")).toContain("nothing was cleaned up");
     // No FT1 script in this repository: the proof is "unknown", printed, and not a refusal.
     expect(lines.err.join("\n")).toContain("proves: unknown (scripts/ci-proven.mjs is not in this checkout");
