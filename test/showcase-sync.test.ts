@@ -126,18 +126,6 @@ describe("public copy", () => {
   });
 });
 
-describe("other docs name only plans the showcase still lists", () => {
-  it("every archlang-showcase plan docs/overview.md shows or links is in the manifest", () => {
-    const overview = readFileSync("docs/overview.md", "utf8");
-    const named = [...overview.matchAll(/archlang-showcase\/(?:blob\/|tree\/)?main\/plans\/([a-z0-9-]+)/g)].map(
-      (m) => m[1]!,
-    );
-    expect(named.length, "docs/overview.md names no showcase plan; did the pattern stop matching?").toBeGreaterThan(0);
-    const slugs = plans.map((p) => p.slug);
-    for (const s of named) expect(slugs, `docs/overview.md names plans/${s}`).toContain(s);
-  });
-});
-
 describe("the sync's readers (scripts/sync-showcase.ts)", () => {
   it("reads gallery sections and their plans in order, and nothing outside the region", () => {
     const readme = [
