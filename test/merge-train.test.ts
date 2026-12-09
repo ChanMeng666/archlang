@@ -1197,7 +1197,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     const record = parseRecord(r.prs[99]?.body);
     Object.assign(r.prs[99] as Pr, {
       headRefOid: evil,
-      body: (r.prs[99]?.body as string).replace(renderRecord(record), renderRecord({ ...record, head: evil })),
+      body: String((r.prs[99] as Pr).body).replace(renderRecord(record), renderRecord({ ...record, head: evil })),
     });
     expect(parseRecord(r.prs[99]?.body).head).toBe(evil);
     const caught = fakeGh(r, { merge: () => ({ status: 0 }) });
