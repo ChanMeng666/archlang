@@ -185,7 +185,7 @@ all dev-only:**
 
 | root | sev | why it stays |
 |---|---|---|
-| `@vscode/vsce`, `secretlint`, `globby`, `fast-glob`, `micromatch`, `braces` | high | `braces` has no fixed release; clears only via the `@vscode/vsce` 4 MAJOR (`editors/vscode` packaging) |
+| `@vscode/vsce`, `secretlint`, `globby`, `fast-glob`, `micromatch`, `braces` | high | **Cleared 2026-12-10 by the `@vscode/vsce` 4 bump** (`braces`, `micromatch`, `fast-glob`, `secretlint` are out of the tree; `npm audit --omit=optional` no longer lists them). What remains of the row: `@vscode/vsce` itself, moderate, via its own `minimatch` 10.2.x (GHSA-g3hv-75wg-m249 and a second `minimatch` advisory), dev-only packaging |
 | `vitest`, `@vitest/coverage-v8` | critical | needs the `vitest` 5 MAJOR — job (b) |
 | `vite` | high | ditto (via `vitest` 2's `vite ^5.0.0`) |
 | `@vitest/mocker`, `vite-node` | moderate | ditto |

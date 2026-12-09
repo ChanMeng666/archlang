@@ -23,8 +23,9 @@ updates:
       # copies whose types clash and breaks the extension's stdio test (#102).
       - dependency-name: "vscode-languageserver-protocol"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      # Client, server and protocol move as one set with `engines.vscode`: a lone client major
-      # installs a second protocol copy and declares an editor floor above the extension's.
+      # Client 10+ declares `engines.vscode ^1.91.0` and brings protocol 3.18, while
+      # `vscode-languageserver@9` pins 3.17.5: client, server and protocol move as one set
+      # (a lone client major installs a second protocol copy).
       - dependency-name: "vscode-languageclient"
         update-types: ["version-update:semver-major"]
       - dependency-name: "vscode-languageserver"
