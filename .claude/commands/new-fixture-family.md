@@ -48,7 +48,11 @@ the new word only: plans that do not stay byte-identical.
    `packages/archlang-3d/test/t0.test.ts` (a catalogued word with no generator is a grey box) and the
    root `test/material-vocabulary.test.ts` (slots equal the core's material vocabulary).
 9. **Words other tools list**: the LSP's list is derived; `finish` furnishes a room only with a
-   family mapped in `src/furnish-table.ts`; hand-written counts of words and families are not derived.
+   family mapped in `src/furnish-table.ts`. `test/docs-furniture-counts.test.ts` holds four sentences of
+   `docs/furniture.md` to the code (the catalogue's families and names, § Outdoor's family count, the
+   handed families' count and list, the families `examples/furnished-flat.arch` uses of the catalogue):
+   when it fails, write the sentence it prints. Unchecked: `docs-site/examples.md`'s furnished-flat
+   counts ("… pieces across … of the 119 catalogued furniture families"); update them by hand.
 10. **`CHANGELOG.md`** (`### Added`), then `npm run gen:all` (`spec.llm.md` lists the words and has a
     30,000-unit cap). Prove it through the CLI (`compile` the new word on a plan, then the examples,
     which must not move), `npm run check:quick`, push, read the PR's CI.
