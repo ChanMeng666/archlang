@@ -39,7 +39,7 @@
  * `arch lint --json` really does get different numbers.
  *
  * So the rule these tables live by needs one clause it did not have. A moved digest is
- * still a finding to explain before it is a diff to bless, but there are now TWO sanctioned
+ * still a finding to explain before it is a diff to bless, but there are now three sanctioned
  * explanations, and they are distinguishable without trusting anybody:
  *
  *   1. the compiler changed — the SVG moves too, or a non-`span` field moves. Investigate.
@@ -64,14 +64,36 @@
  * moves a row here moves those copies for the same reason, and each is re-measured in the same
  * commit with its own digest body.
  *
+ * ## The evidence a re-measure needs
+ *
+ * A re-measure is a finding explained before it is a diff blessed (`docs/testing.md` § 3), and the
+ * explanation is proved, not argued:
+ *
+ *   - Swap-back: put the old part back into the new payload and reproduce every old row. For a
+ *     drawing change, the old SVG into the new payload; for case (3), the old `lint()`; for a
+ *     change confined to `src/`, the change's `src/` files put back to `main` reproduce every old
+ *     row. Only the part the change names may differ.
+ *   - Knock-out sweep: hash each payload part (SVG, `describe()`, `lint()`,
+ *     `compile().diagnostics`) of every corpus plan against a `git archive` of `main`, and list
+ *     every plan whose part moved (`docs/testing.md` § 5). A part the change does not name moves on
+ *     no plan.
+ *
+ * A drawing change moves only the SVG part: it never moves `describe()` or `lint()` over the
+ * corpus, except the drafting-layer lint rules and the sheet-fit verdicts, which read the sheet
+ * (`docs/agents/iron-laws.md`; ADR 0032; owner ruling SR-D10). Cases (2) and (3), and a drawing
+ * change proved by swap-back, are re-measured by the PR that causes them. A case (1) re-measure,
+ * the compiler changing a fact or a verdict on a row, needs an owner decision first.
+ *
  * ## Recording a re-measure
  *
  * A re-measured row keeps a trailing comment naming the change and the old digest prefix
- * (`SR7.37 (was 825ebce1; tag fill)`); the field-by-field explanation of what moved, and which of
- * the cases above it is, goes in the commit message, which `git log -- <this file>` keeps.
- * Row comments and other tests that say "see header" or "see ./byte-identity-baseline.ts § …"
- * cite the per-change log this header carried until it outgrew it; that log, verbatim, is
- * `archlang-lab/plans/byte-identity/remeasure-log.md`.
+ * (`SR7.37 (was 825ebce1; tag fill)`); the field-by-field explanation of what moved, which of the
+ * cases above it is and the swap-back and sweep evidence go in the commit message, which
+ * `git log -- <this file>` keeps; this header keeps only the rules. Row comments and other tests
+ * that say "see header" or "see ./byte-identity-baseline.ts § …" (and ADRs 0008 and 0027) cite the
+ * per-change log this header carried until it outgrew it: verbatim in
+ * `archlang-lab/plans/byte-identity/remeasure-log.md`, and publicly in the last commit that held
+ * it, `git show 3d6d0225:test/byte-identity-baseline.ts`.
  */
 
 /** SHA-256 over every storey's SVG + `describe()` + `lint()`, measured on `f4548db`. */
