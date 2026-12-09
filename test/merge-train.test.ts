@@ -294,20 +294,31 @@ describe("pure cores", () => {
     ).toBe(true);
   });
 
-  it("law 3 is waived for one member whose tree differs from the train's only in low-tier paths", () => {
+  it("law 3 is waived for one member when main brought and the merge changed only low-tier paths", () => {
     const med = { number: 1, tier: "medium" };
-    const one = (changed: unknown) => law3({ members: [med], headTree: A, memberTree: B, changed });
+    const records = { paths: ["docs/plans/x/cards.md"] };
+    const one = (changed: unknown, brought: unknown = records) =>
+      law3({ members: [med], headTree: A, memberTree: B, changed, brought });
     expect(one({ paths: ["docs/plans/x/cards.md", ".claude/rules/y.md"] })).toEqual({
       required: false,
-      why: "one member, and the train tree differs from its reviewed tree only in low-tier paths (2)",
+      why: "one member, main brought only low-tier paths, and the train tree differs from its reviewed tree only in low-tier paths (2)",
     });
     expect(one({ paths: ["docs/plans/x.md", "src/a.ts"] })).toEqual({
       required: true,
-      why: "one member, and the train tree differs from its reviewed tree in src/a.ts",
+      why: "one member, but the merged tree differs from the pinned one in src/a.ts",
     });
-    // Fail closed: an unread, broken or empty answer for different trees asks for the review.
+    // Either condition alone proves nothing: main brought code, the merge changed only records (a
+    // resolution that dropped main's code changes no path against the pin).
+    expect(one(records, { paths: ["docs/plans/x.md", "src/b.ts"] })).toEqual({
+      required: true,
+      why: "one member, but main brought src/b.ts",
+    });
+    // Fail closed: an unread, broken or empty answer on either side asks for the review.
     expect(one({ error: `commit ${C} is missing` }).why).toBe(
-      `one member, and the train tree differs from its reviewed tree; where could not be read (commit ${C} is missing)`,
+      `one member, but where the merged tree differs from the pinned one could not be read (commit ${C} is missing)`,
+    );
+    expect(one(records, { error: "2 merge bases" }).why).toBe(
+      "one member, but what main brought could not be read (2 merge bases)",
     );
     for (const bad of [
       undefined,
@@ -315,13 +326,16 @@ describe("pure cores", () => {
       { paths: "docs/plans/x.md" },
       { paths: [] },
       { paths: ["docs/plans/x.md", ""] },
-    ])
+    ]) {
       expect(one(bad).required).toBe(true);
+      expect(law3({ members: [med], headTree: A, memberTree: B, changed: records, brought: bad }).required).toBe(true);
+    }
+    expect(one({ paths: [] }).why).toBe("one member, but no path is listed, yet the trees differ");
     // Several members: a review, whatever the paths.
     const two = [med, { number: 2, tier: "medium" }];
-    expect(
-      law3({ members: two, headTree: A, memberTree: null, changed: { paths: ["docs/plans/x.md"] } }).required,
-    ).toBe(true);
+    expect(law3({ members: two, headTree: A, memberTree: null, changed: records, brought: records }).required).toBe(
+      true,
+    );
   });
 
   it("a dropped PR names what it conflicted with, and the remedy follows", () => {
@@ -329,8 +343,10 @@ describe("pure cores", () => {
     expect(conflictedWith(["src/a.ts"], ["src/a.ts"], [{ number: 1, files: ["src/b.ts"] }])).toEqual(["main"]);
     expect(conflictedWith(["src/a.ts"], ["src/a.ts"], [{ number: 1, files: ["src/a.ts"] }])).toEqual(["main", 1]);
     expect(conflictedWith(["x"], [], [])).toEqual(["main"]);
-    expect(dropRemedy(["main"])).toBe("`npm run sync:main -- --push` and a new review");
-    expect(dropRemedy([1, 4])).toBe("land after #1, #4, then `npm run sync:main -- --push` and a new review");
+    expect(dropRemedy(["main"])).toBe("`npm run sync:main -- --push`, then what its `law 3:` line says");
+    expect(dropRemedy([1, 4])).toBe(
+      "land after #1, #4, then `npm run sync:main -- --push`, then what its `law 3:` line says",
+    );
   });
 
   const rec = {
@@ -430,6 +446,7 @@ describe("pure cores", () => {
     headTree: null as string | null,
     memberTree: null as string | null,
     changed: null as unknown,
+    brought: null as unknown,
   });
   type Facts = ReturnType<typeof facts>;
   const refusedBy = (change: (f: Facts) => void) => {
@@ -538,8 +555,18 @@ describe("pure cores", () => {
       f.headTree = M;
       f.memberTree = A;
       f.changed = { paths: ["docs/plans/x/cards.md"] };
+      f.brought = { paths: ["docs/plans/y/cards.md"] };
     });
     expect(lowPaths.ok).toBe(true);
+    const codeBrought = refusedBy((f) => {
+      f.rec = { ...rec, members: rec.members.slice(0, 1) };
+      f.train.comments = [];
+      f.headTree = M;
+      f.memberTree = A;
+      f.changed = { paths: ["docs/plans/x/cards.md"] };
+      f.brought = { paths: ["src/b.ts"] };
+    });
+    expect(msgs(codeBrought)).toContain("main brought src/b.ts");
     const lowOnly = refusedBy((f) => {
       f.rec = { ...rec, members: [{ ...rec.members[0], tier: "low" }, rec.members[1]] } as typeof rec;
       f.derived[1] = { tier: "low", contained: true };
@@ -904,7 +931,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
         reason: "hand conflicts with the train",
         files: ["src/a.ts"],
         with: [1],
-        needs: "land after #1, then `npm run sync:main -- --push` and a new review",
+        needs: "land after #1, then `npm run sync:main -- --push`, then what its `law 3:` line says",
       },
     ]);
     expect(j.focus["2"].scripted.sort()).toEqual(["CHANGELOG.md", "gen/out.txt"]);
@@ -1132,7 +1159,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     r.commit(r.origin, { "docs/plans/x/cards.md": "card\n", "docs/plans/x/handoff.md": "next\n" }, "records");
     expect(build(r, ["1", "--dry-run", "--json"]).law3).toEqual({
       required: false,
-      why: "one member, and the train tree differs from its reviewed tree only in low-tier paths (2)",
+      why: "one member, main brought only low-tier paths, and the train tree differs from its reviewed tree only in low-tier paths (2)",
     });
     // Two members: a review, as before.
     expect(build(r, ["1", "2", "--dry-run", "--json"]).law3).toMatchObject({ required: true });
@@ -1143,7 +1170,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     };
     expect(build(r, ["1", "--dry-run", "--json"], regen).law3).toEqual({
       required: true,
-      why: "one member, and the train tree differs from its reviewed tree in gen/out.txt",
+      why: "one member, but the merged tree differs from the pinned one in gen/out.txt",
     });
     // Built for real with no review on the train PR: landing re-reads the paths from git, finds no
     // law-3 refusal and goes as far as the (scripted, failing) merge.
@@ -1153,19 +1180,35 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(landed.merges).toBe(1);
     expect(landed.err).not.toContain("law 3");
 
-    // main moved by a code file: a review, at build and at landing.
+    // main moved by a code file, the merge otherwise clean: a review, at build and at landing (the
+    // waiver is for a main that moved by low-tier paths only).
     const c = setup();
     c.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
     c.commit(c.origin, { "docs/plans/x/cards.md": "card\n", "src/m.ts": "export const m = 1;\n" }, "code");
-    expect(build(c, ["1", "--json"]).law3).toEqual({
-      required: true,
-      why: "one member, and the train tree differs from its reviewed tree in src/m.ts",
-    });
+    expect(build(c, ["1", "--json"]).law3).toEqual({ required: true, why: "one member, but main brought src/m.ts" });
     const refused = land(c);
     expect(refused.code).toBe(2);
     expect(refused.merges).toBe(0);
     expect(refused.err).toContain("law 3: the train PR's newest approval is not `reviewed");
-    expect(refused.err).toContain("in src/m.ts");
+    expect(refused.err).toContain("main brought src/m.ts");
+
+    // Two merge bases between the pin and the train base (a criss-cross), records only: a review.
+    const x = setup();
+    x.pr(1, "feat/a", { "docs/plans/a.md": "a\n", "src/a.ts": "export const a = 2;\n" });
+    const m1 = x.commit(x.origin, { "docs/plans/b.md": "b\n" }, "M1");
+    x.git(x.origin, "merge", "-q", "--no-ff", "-m", "M2: main merges the PR's first commit", "feat/a");
+    x.git(x.work, "fetch", "-q", "origin");
+    x.git(x.work, "merge", "-q", "--no-ff", "-m", "P2: the PR merges M1", m1);
+    // A code commit on top keeps the member medium whichever base `git merge-base` names.
+    const pin = x.commit(x.work, { "src/a.ts": "export const a = 3;\n" }, "P3");
+    x.git(x.work, "push", "-q", "origin", "feat/a:feat/a", "feat/a:refs/pull/1/head");
+    Object.assign(x.prs[1] as Pr, { headRefOid: pin, comments: [owner(`reviewed ${pin}`)] });
+    x.commit(x.origin, { "docs/plans/c.md": "c\n" }, "M3");
+    expect(x.git(x.origin, "merge-base", "--all", pin, "main").split("\n")).toHaveLength(2);
+    expect(build(x, ["1", "--dry-run", "--json"]).law3).toEqual({
+      required: true,
+      why: "one member, but what main brought could not be read (2 merge bases)",
+    });
   });
 
   it("stops a build, dry run or not, on a red main unless declared the fix; goes on when it cannot tell", () => {

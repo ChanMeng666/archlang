@@ -33,11 +33,12 @@
  *      branch, so it would never see what the merge did; after the commit `origin/main...HEAD` is the same
  *      diff as this one (main's tip is then the merge base). A violation leaves the merge uncommitted, exit 2.
  *   6. `git commit --no-edit` (git's merge message).
- *   7. Law 3 ({@link treeDiff}, {@link lowTierOnly}): when the merged head's tree differs from OLD_HEAD's
- *      only in low-tier paths, no new review is needed: `law 3: no new review needed (…)` and the two-line
- *      re-pin comment. Otherwise `law 3: new review needed (<paths>)`, a git failure included, and the
- *      merged head is red-teamed again: a clean merge with no shared file can still break the PR (a
- *      function main changed, called from a file only the PR touched).
+ *   7. Law 3 ({@link law3Refusal}): when main brought only low-tier paths (BASE..main, exactly one merge
+ *      base) AND the merged head's tree differs from OLD_HEAD's only in low-tier paths, no new review is
+ *      needed: `law 3: no new review needed (…)`, the hand-resolved files, and the two-line re-pin
+ *      comment. Otherwise `law 3: new review needed (<why>)`, a git failure included, and the merged
+ *      head is red-teamed again: a clean merge with no shared file can still break the PR (a function
+ *      main changed, called from a file only the PR touched).
  *      The block says where to look first: (a) overlap, files both the PR (BASE..OLD_HEAD) and main
  *      (BASE..main) changed ({@link focusFiles}); (b) the conflicts resolved by hand; (c) code main changed
  *      that a PR-changed file imports or is imported by, one level, by the import reading of
@@ -220,6 +221,42 @@ export function treeDiff(gitRaw, from, to) {
   } catch (e) {
     return { error: e.message };
   }
+}
+
+/**
+ * What the side merged in (`theirs`) brought: {@link treeDiff} from the merge base of `ours` and `theirs`
+ * to `theirs`, or `{ error }` unless `git merge-base --all` names exactly one base.
+ */
+export function sideDiff(gitRaw, ours, theirs) {
+  try {
+    const r = gitRaw(["merge-base", "--all", ours, theirs], { ok: "any" });
+    if (r.status !== 0 && r.status !== 1) return { error: `git merge-base exited ${r.status}` };
+    const bases = r.stdout.toString().split(/\s+/).filter(Boolean);
+    return bases.length === 1 ? treeDiff(gitRaw, bases[0], theirs) : { error: `${bases.length} merge bases` };
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+
+/**
+ * Law 3's waiver needs both: what `side` brought since the merge base (`brought`, {@link sideDiff}) and
+ * where the merged tree differs from the pinned one (`changed`, {@link treeDiff}) are low-tier paths only.
+ * If the other side brought no non-low path, a correct merge's non-low content is exactly the pinned
+ * head's, so `changed` being low-tier only proves the merge is right; either condition alone proves
+ * nothing (a resolution that drops main's code changes no path against the pin). Returns null (waived)
+ * or why not.
+ */
+export function law3Refusal({ changed, brought, side }) {
+  const checks = [
+    [brought, `what ${side} brought`, `${side} brought`],
+    [changed, "where the merged tree differs from the pinned one", "the merged tree differs from the pinned one in"],
+  ];
+  for (const [d, what, says] of checks) {
+    if (!Array.isArray(d?.paths)) return `${what} could not be read (${d?.error ?? "not read"})`;
+    const low = lowTierOnly(d.paths);
+    if (!low.ok) return `${says} ${fewPaths(low.offending)}`;
+  }
+  return null;
 }
 
 /**
@@ -760,23 +797,25 @@ export function main(argv, opts = {}) {
       changedExportBodies: exportsChanged.bodies,
     };
 
-    // ---- law 3: the merged head against the pre-sync head, tree to tree ----
-    const treeChange = treeDiff(gitRaw, state.oldHead, head);
-    const low = treeChange.paths ? lowTierOnly(treeChange.paths) : null;
-    const law3 = low?.ok
-      ? {
-          required: false,
-          line: `law 3: no new review needed (the merged head differs from ${state.oldHead} only in low-tier paths)`,
-          repin: [
-            `reviewed ${head}`,
-            `re-pinned from reviewed ${state.oldHead}: the merge with main changed only low-tier paths`,
-          ],
-        }
-      : {
-          required: true,
-          line: `law 3: new review needed (${low ? fewPaths(low.offending) : treeChange.error})`,
-          repin: null,
-        };
+    // ---- law 3: what main brought, and the merged head against the pre-sync head, tree to tree ----
+    const refusal = law3Refusal({
+      changed: treeDiff(gitRaw, state.oldHead, head),
+      brought: sideDiff(gitRaw, state.oldHead, state.mainHead),
+      side: MAIN,
+    });
+    const law3 =
+      refusal === null
+        ? {
+            required: false,
+            line:
+              `law 3: no new review needed (main brought only low-tier paths, and the merged head differs from ` +
+              `${state.oldHead} only in low-tier paths)`,
+            repin: [
+              `reviewed ${head}`,
+              `re-pinned from reviewed ${state.oldHead}: the merge with main changed only low-tier paths`,
+            ],
+          }
+        : { required: true, line: `law 3: new review needed (${refusal})`, repin: null };
 
     // ---- 8. push, after the focus exists: a failed push still reports it ----
     const pushed = args.push ? push() : false;
@@ -799,6 +838,10 @@ export function main(argv, opts = {}) {
       else {
         if (state.scripted.length > 0) out(`scripted: ${state.scripted.join(", ")}`);
         if (regenerated.length > 0) out(`regenerated: ${regenerated.join(", ")}`);
+        // Low tier by now (both sides changed them, and main brought only low-tier paths): shown, not focused.
+        const hand = uniqSorted(state.hand);
+        out(`hand-resolved conflicts:${hand.length === 0 ? " none" : ""}`);
+        for (const f of hand) out(`  ${f}`);
         out(`head: ${head}`);
       }
       out(law3.line);

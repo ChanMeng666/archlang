@@ -103,10 +103,10 @@ job map is `ci.yml` itself: its header and each job's comment.
    `reviewed <sha>` comment (medium and high tier).
 2. CI is the full gate. A narrowing may skip only work that cannot be affected by the change.
 3. After `main` is merged into a PR, the red team reads the merged head, and that head is the one
-   pinned, unless its tree differs from the pinned tree only in low-tier paths (the scripts' `law 3:`
-   line judges). A train head is a merged head too: `--land` needs `reviewed <train head>`, except for
-   one member (same rule) and a train of low-tier members only. Reverse the exemption if a break
-   reaches `main` that reading the merged head would have caught.
+   pinned, unless `main` brought only low-tier paths and the merged tree differs from the pinned one
+   only in low-tier paths (the scripts' `law 3:` line judges). A train head is a merged head too:
+   `--land` needs `reviewed <train head>`, except for one member (same rule) and a train of low-tier
+   members only. Reverse this if a break reaches `main` that reading the merged head would have caught.
 
 Code PRs land by merge train (`npm run train`): one full CI run for several reviewed PRs. Before merging
 anything into `main`, check for an open `train/*` PR (`gh pr list --search "head:train/"`) and do not move

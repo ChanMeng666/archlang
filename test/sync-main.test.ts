@@ -26,6 +26,7 @@ const {
   parseArgs,
   reportLines,
   scriptableSets,
+  sideDiff,
   treeDiff,
 } = syncMain;
 
@@ -469,7 +470,7 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
       "  export declarations main added/removed (grep their callers in the PR): none",
       "  exports whose body main changed (grep their callers in the PR): none",
       `head: ${head}`,
-      "law 3: new review needed (src/b.txt)",
+      "law 3: new review needed (main brought src/b.txt)",
     ]);
     expect(res.err.join("\n")).toContain("git push failed");
     expect(res.err.join("\n")).toContain(`the merge is committed (${head}) but not pushed`);
@@ -625,37 +626,119 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
 });
 
 /**
- * Law 3 compares two TREES, the pre-sync head's and the merged head's: no merge base, no record, no import
- * scan. So a hand edit staged during `--continue` shows up as a path like any other.
+ * Law 3 compares TREES: what main brought (merge base to main) and the merged head against the pre-sync
+ * head; no record and no import scan. A hand edit staged during `--continue` shows up as a path like any
+ * other, and a resolution that drops main's code shows up as what main brought.
  */
 describe("law 3 on a throwaway repository", { timeout: 60_000 }, () => {
-  const NOT_NEEDED = "law 3: no new review needed (the merged head differs from";
+  const notNeeded = (oldHead: string) =>
+    `law 3: no new review needed (main brought only low-tier paths, and the merged head differs from ${oldHead} only in low-tier paths)`;
 
-  it("main moved by records only: no new review, and the two-line re-pin comment (text mode)", () => {
+  it("main moved by records, a record resolved by hand: no new review, the hand file, the re-pin (text mode)", () => {
     const r = setup(BASE);
-    r.commit(r.work, { "src/a.txt": "A\n" }, "pr (medium tier)");
-    r.commit(r.origin, { "docs/plans/notes.md": ends("one", "FIVE"), "docs/plans/x/cards.md": "card\n" }, "records");
+    r.commit(r.work, { "src/a.txt": "A\n", "docs/plans/notes.md": ends("PR", "five") }, "pr (medium tier)");
+    r.commit(r.origin, { "docs/plans/notes.md": ends("MAIN", "five"), "docs/plans/x/cards.md": "card\n" }, "records");
     const oldHead = r.git(r.work, "rev-parse", "HEAD");
-    const res = r.run(["--no-gen"]);
+    expect(r.run(["--no-gen"]).code).toBe(2);
+    r.write(r.work, { "docs/plans/notes.md": ends("BOTH", "five") });
+    r.git(r.work, "add", "docs/plans/notes.md");
+    const res = r.run(["--continue", "--no-gen"]);
     expect(res.code, res.err.join("\n")).toBe(0);
     const head = r.git(r.work, "rev-parse", "HEAD");
     expect(res.out.slice(1)).toEqual([
+      "hand-resolved conflicts:",
+      "  docs/plans/notes.md",
       `head: ${head}`,
-      `law 3: no new review needed (the merged head differs from ${oldHead} only in low-tier paths)`,
+      notNeeded(oldHead),
       `re-pin (one comment, if \`reviewed ${oldHead}\` is the PR's newest approval):`,
       `reviewed ${head}`,
       `re-pinned from reviewed ${oldHead}: the merge with main changed only low-tier paths`,
     ]);
   });
 
-  it("main moved by a code file: a new review, no re-pin text, the focus block as before (--json)", () => {
+  it("main brought a code file, the merge otherwise clean: a new review, no re-pin, the focus block (--json)", () => {
     const r = setup(BASE);
     r.commit(r.work, { "docs/plans/notes.md": ends("ONE", "five") }, "pr (low tier)");
     r.commit(r.origin, { "docs/plans/x/cards.md": "card\n", "src/b.txt": "B\n" }, "main");
     const res = r.run(["--no-gen", "--json"]);
     expect(res.code, res.err.join("\n")).toBe(0);
-    expect(res.json().law3).toEqual({ required: true, line: "law 3: new review needed (src/b.txt)", repin: null });
+    expect(res.json().law3).toEqual({
+      required: true,
+      line: "law 3: new review needed (main brought src/b.txt)",
+      repin: null,
+    });
     expect(res.json().focus).not.toBeNull();
+  });
+
+  it("a resolution that drops main's code asks for the review (both edit a code file, resolved --ours)", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "src/a.txt": "pr\n" }, "pr");
+    r.commit(r.origin, { "src/a.txt": "main's fix\n" }, "main");
+    expect(r.run(["--no-gen"]).code).toBe(2);
+    r.git(r.work, "checkout", "--ours", "--", "src/a.txt");
+    r.git(r.work, "add", "src/a.txt");
+    const res = r.run(["--continue", "--no-gen"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    // The merged tree equals the pin's, so only what main brought can tell; the focus block names the file.
+    expect(r.git(r.work, "diff", "--name-only", "HEAD^1", "HEAD")).toBe("");
+    expect(res.out).toContain("law 3: new review needed (main brought src/a.txt)");
+    expect(res.out).toContain("    src/a.txt");
+    expect(res.out.join("\n")).not.toContain("re-pin");
+  });
+
+  it("main's code fix reverted while resolving a records conflict asks for the review", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "docs/plans/notes.md": ends("PR", "five"), "src/new.ts": "export const n = 1;\n" }, "pr");
+    r.commit(r.origin, { "docs/plans/notes.md": ends("MAIN", "five"), "src/b.txt": "fixed\n" }, "main");
+    expect(r.run(["--no-gen"]).code).toBe(2);
+    r.write(r.work, { "docs/plans/notes.md": ends("BOTH", "five") });
+    r.git(r.work, "add", "docs/plans/notes.md");
+    r.git(r.work, "checkout", "HEAD", "--", "src/b.txt");
+    const res = r.run(["--continue", "--no-gen", "--json"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    expect(r.git(r.work, "diff", "--name-only", "origin/main", "HEAD", "--", "src/b.txt")).toBe("src/b.txt");
+    expect(res.json().law3).toMatchObject({
+      required: true,
+      line: "law 3: new review needed (main brought src/b.txt)",
+    });
+  });
+
+  it("two merge bases (a criss-cross), records only: a new review", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "docs/plans/a.md": "a\n" }, "P1");
+    r.git(r.work, "push", "-q", "origin", "feat:feat");
+    r.commit(r.origin, { "docs/plans/b.md": "b\n" }, "M1");
+    const m1 = r.git(r.origin, "rev-parse", "HEAD");
+    r.git(r.origin, "merge", "-q", "--no-ff", "-m", "M2: main merges P1", "feat");
+    r.git(r.work, "fetch", "-q", "origin");
+    r.git(r.work, "merge", "-q", "--no-ff", "-m", "P2: the PR merges M1", m1);
+    r.commit(r.origin, { "docs/plans/c.md": "c\n" }, "M3");
+    r.git(r.work, "fetch", "-q", "origin");
+    expect(r.git(r.work, "merge-base", "--all", "HEAD", "origin/main").split("\n")).toHaveLength(2);
+    const res = r.run(["--no-gen", "--json"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    expect(res.json().law3).toMatchObject({
+      required: true,
+      line: "law 3: new review needed (what main brought could not be read (2 merge bases))",
+    });
+  });
+
+  it("sideDiff: zero merge bases, a missing commit, a cut-short listing all fail closed", () => {
+    const r = setup(BASE);
+    const gitRaw = (args: string[]) => spawnSync("git", args, { cwd: r.work });
+    const a = r.git(r.work, "rev-parse", "HEAD");
+    r.git(r.work, "checkout", "-q", "--orphan", "unrelated");
+    r.commit(r.work, { "docs/plans/z.md": "z\n" }, "unrelated root");
+    const z = r.git(r.work, "rev-parse", "HEAD");
+    expect(sideDiff(gitRaw, a, z)).toEqual({ error: "0 merge bases" });
+    expect(sideDiff(gitRaw, a, "1".repeat(40))).toEqual({ error: "git merge-base exited 128" });
+    r.git(r.work, "checkout", "-q", "feat");
+    r.commit(r.work, { "docs/plans/y.md": "y\n" }, "on feat");
+    const y = r.git(r.work, "rev-parse", "HEAD");
+    expect(sideDiff(gitRaw, a, y)).toEqual({ paths: ["docs/plans/y.md"] });
+    const cut = (args: string[]) =>
+      args[0] === "diff-tree" ? { status: 0, stdout: Buffer.from("docs/plans/y") } : gitRaw(args);
+    expect(sideDiff(cut, a, y)).toEqual({ error: "the path list was cut short" });
   });
 
   it("a hand edit to code staged during --continue asks for the review, whatever the PR's tier", () => {
@@ -669,7 +752,10 @@ describe("law 3 on a throwaway repository", { timeout: 60_000 }, () => {
       r.git(r.work, "add", "docs/plans/notes.md", "src/a.txt");
       const res = r.run(["--continue", "--no-gen", "--json"]);
       expect(res.code, res.err.join("\n")).toBe(0);
-      expect(res.json().law3).toMatchObject({ required: true, line: "law 3: new review needed (src/a.txt)" });
+      expect(res.json().law3).toMatchObject({
+        required: true,
+        line: "law 3: new review needed (the merged tree differs from the pinned one in src/a.txt)",
+      });
     }
   });
 
@@ -686,7 +772,7 @@ describe("law 3 on a throwaway repository", { timeout: 60_000 }, () => {
     const j = res.json();
     expect(j.law3).toEqual({
       required: false,
-      line: `${NOT_NEEDED} ${oldHead} only in low-tier paths)`,
+      line: notNeeded(oldHead),
       repin: [
         `reviewed ${j.head}`,
         `re-pinned from reviewed ${oldHead}: the merge with main changed only low-tier paths`,
@@ -704,7 +790,10 @@ describe("law 3 on a throwaway repository", { timeout: 60_000 }, () => {
     };
     const res = r.run(["--json"], regen);
     expect(res.code, res.err.join("\n")).toBe(0);
-    expect(res.json().law3).toMatchObject({ required: true, line: "law 3: new review needed (gen/out.txt)" });
+    expect(res.json().law3).toMatchObject({
+      required: true,
+      line: "law 3: new review needed (the merged tree differs from the pinned one in gen/out.txt)",
+    });
   });
 
   it("treeDiff: a rename lists both names, a deletion, a mode change and an unnamed path are listed; it fails closed", () => {
