@@ -50,7 +50,9 @@ updates:
       # key-frame baseline per Chromium build, so every Playwright version, a patch included, is a planned
       # migration (docs/plans/product-roadmap/cards.md TR33). The two packages move together.
       - dependency-name: "@playwright/test"
+        update-types: ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "playwright-core"
+        update-types: ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: "/"

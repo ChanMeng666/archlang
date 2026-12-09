@@ -890,15 +890,15 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 ### TR33 · 迁移 Playwright（2026-12-10 加，出自 RM-D170） — `todo` · 未估 · sonnet · 依赖触发（线下）
 
-一个改动迁完：每个声明 `@playwright/test`、`playwright-core` 的工作区里两个包一起动，`packages/archlang-3d/package.json` 里的精确钉，`licences.json`（重读新版 `playwright-core` 里各 sidecar 许可证），`npm -w packages/archlang-3d run notices`，以及新 Chromium 的关键帧基线条目，由 CI `3D package suite pass` 作业打印的哈希钉（`packages/archlang-3d/e2e/fixtures/README.md`）。评审要拿新帧与旧 Chromium 的帧对比，不只看哈希。触发（任一）：本仓库需要的 Playwright 修复；安全公告；CI 运行器镜像不再跑被钉的 Chromium。完成后去掉 `dependabot.yml` 里对应的忽略。
+一个改动迁完：每个声明 `@playwright/test`、`playwright-core` 的工作区里两个包一起动，`packages/archlang-3d/package.json` 里的精确钉，`licences.json`（重读新版 `playwright-core` 里各 sidecar 许可证），`npm -w packages/archlang-3d run notices`，以及新 Chromium 的关键帧基线条目，由 CI `3D package suite pass` 作业打印的哈希钉（`packages/archlang-3d/e2e/fixtures/README.md`）。评审要拿新帧与旧 Chromium 的帧对比，不只看哈希。触发（任一）：本仓库需要的 Playwright 修复；安全公告（只有带开发依赖的 `npm audit` 会列出它：Dependabot 警报与安全更新都关着，夜间审计 `--omit=dev` 看不到这两个开发依赖，没有任何自动信号）；CI 运行器镜像不再跑被钉的 Chromium。完成后去掉 `dependabot.yml` 里对应的忽略。
 
 ### TR34 · backlog 的公告一节与 `npm audit` 不一致（2026-12-10 加，出自 RM-D170） — `todo` · 未估 · sonnet · 依赖无（线下）
 
-`docs/backlog.md` 公告一节的标题写 2026-10-03 重测 13 条；2026-12-10 的 `npm audit` 给 12 条（3 critical、2 high、7 moderate）；两个 high 之一 `ws` 没有行；`glob`、`minimatch`、`test-exclude`、`tinypool` 没有各自的行。重测，用 audit 自己的输出重写这一节，每行写明为什么留着。
+`docs/backlog.md` 公告一节的标题写 2026-10-03 重测 13 条；2026-12-10 的 `npm audit` 给 12 条（3 critical、2 high、7 moderate）；两个 high 之一 `ws` 没有行；`glob`、`minimatch`、`test-exclude`、`tinypool` 没有各自的行。重测，用 audit 自己的输出重写这一节，每行写明为什么留着。`vitepress` 的行还在 `docs/backlog.md`，而 `npm audit` 已不再报它，一并清。另定：夜间审计要不要也读在 CI 与发布路径上跑的开发依赖（Playwright、`@vscode/vsce`），因为今天没有任何自动信号覆盖它们；开不开 Dependabot 警报是仓库设置，归所有者。
 
-### TR35 · 安装 Chromium 系统依赖的步骤偶发失败（2026-12-10 加，出自 RM-D170） — `todo` · 未估 · sonnet · 依赖无（线下）
+### TR35 · 安装浏览器系统依赖的步骤偶发失败（2026-12-10 加，出自 RM-D170） — `todo` · 未估 · sonnet · 依赖无（线下）
 
-`ci.yml` 里名为 `Install Chromium system deps only (cached browser)` 的步骤（`npx playwright install-deps chromium`，3D 作业用 `npx playwright-core install-deps chromium`；三处：`e2e-playground-chromium`、`check-3d-pass`、`e2e-docs-shard`）偶发失败，apt 报 `E: Unable to locate package …`（见过 `libwoff1`、`libx264-165`、`libavif16`、`libavcodec62`）。证据：2026-12-09 最近约 30 次 `ci.yml` 运行里有三次只红在这一步、重跑失败的作业即绿：48392071362、48410449077、48418259001（前两次是代码 PR，第三次是 Dependabot 的工作流升级）；每次多一次红的首轮和一次手工重跑。先从失败日志找原因，再选补救：是对镜像的 `apt-get update` 失败或只更新了一半；还是 `./.github/actions/apt-debs` 的恢复（在这一步之前）留下了过期的包列表。候选补救：有界重试该步（每次之间 `apt-get update`），或缓存里有 deb 时直接装、不碰索引。完成：从一份失败日志里点名原因，三处都换上补救，并写明之后 30 次完整运行里的失败率。
+`ci.yml` 里装浏览器系统依赖的步骤偶发失败，apt 报 `E: Unable to locate package …`（见过 `fonts-unifont`、`xfonts-cyrillic`、`fonts-ipafont-gothic`、`libwoff1`、`libx264-165`、`libavif16`、`libavcodec62`）。2026-12-09 的三次运行，按 API 查得的失败步骤：48392071362（PR `ci/tr3-records-push-node22-only`）作业 `3D package frame-budget pass` 的 `Install Chromium system deps only (cached browser)`；48410449077（`chore/vsce-4-and-lsp-majors`）作业 `Playground E2E engines` 的 `Install Firefox and WebKit system deps only (cached browsers)`；48418259001（Dependabot 的 codeql-action 升级）第 1 次尝试的作业 `Playground E2E chromium 2/3` 的 `Install Chromium system deps only (cached browser)`。第三次的第 2 次尝试全绿；前两次只有第 1 次尝试，同一 PR 之后的运行没改这一步就过了。`grep -n "install-deps" .github/workflows/ci.yml` 共 8 行，4 个作业各 `apt-debs` 的 `commands:` 一行加 `run:` 一行：`e2e-playground-chromium`（1059、1074）、engines（1180、1188，firefox webkit）、3D（1332、1342，`playwright-core`，另带 ffmpeg 的 `apt-get update`）、`e2e-docs-shard`（1493、1508）；补救要放进所有这些。原因（读了 48392071362 的失败日志）：`apt-get update` 只取了 `packages.microsoft.com`，一个 Ubuntu 档案库的行都没有（镜像是 Ubuntu 26.04 `resolute`），也没有 `Err:` 行，随后 `fonts-unifont` 等 “Unable to locate”：这些作业里 runner 的 Ubuntu 源缺失或取不到。`.github/actions/apt-debs/action.yml` 只拷 `.deb`、不碰包列表，所以“恢复留下过期列表”被代码排除。候选补救：发现索引里没有 Ubuntu 档案库就修复或刷新源再装；缓存里有 deb 时不经索引直接装；同一 runner 上的普通重试多半同样失败。完成：另一份失败日志印证原因，所有 `install-deps` 步骤都换上补救，并写明之后 30 次完整运行里的失败率。
 
 ---
 
