@@ -884,6 +884,10 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 列车的单成员路径没有测试覆盖“与 `main` 的合并丢了 `main` 的代码”的成员（现靠列车丢弃任何有手工冲突的成员）；`sync:main` 从自己的状态文件读被测的 `main` 提交（由恰好两个父提交的检查把它系到该提交）。
 
+### TR32 · 迁移 LSP 整组（2026-12-10 加，出自 RM-D169） — `todo` · 未估 · sonnet · 依赖触发（线下）
+
+`vscode-languageclient`、`vscode-languageserver`、`vscode-languageserver-protocol`、`@types/vscode`、`editors/vscode` 的 `engines.vscode` 一起迁（目标 client 12：`engines.vscode ^1.91.0`、协议 3.18.7）；同时去掉 `dependabot.yml` 里对应的忽略。触发（任一）：扩展要用 LSP 3.18 的特性；9.x 线上出了安全公告；编辑器下限因别的原因要抬。先清一个今天就有的不一致：`vscode-languageclient@9.0.1` 自己声明 `engines.vscode ^1.82.0`，扩展声明 `^1.75.0`；没有 CI 作业在真实编辑器宿主里跑扩展，1.75–1.81 能不能用没人验过，迁移前先验或先把下限抬到 1.82。验收：stdio 测试绿，`vsce package` 通过，且两个 `engines` 一致。
+
 ---
 
 ## 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见 `../ai-first-language/README.md` §7，裁定 RM-D60…D64 见 `rulings.md` §6.27）
