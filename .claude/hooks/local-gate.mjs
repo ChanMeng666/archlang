@@ -24,6 +24,7 @@ import { homedir } from "node:os";
 import { basename, dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+// biome-ignore format: one row per line, as test/agent-docs-gate.test.ts parses the rows.
 const HEAVY = [
   [/(?:^|[;&|(]|\bnpx|\bpnpm|\byarn|\bbunx|\.bin[\\/])\s*vitest\b/, "vitest"],
   // `(?:--prefix…\s+)?`: `npm --prefix <dir> test` is the same call.

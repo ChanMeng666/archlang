@@ -77,7 +77,9 @@ async function main(argv) {
   const [cmd, card, ...rest] = argv;
   const dir = process.env.ARCHLANG_HEAVY_LOCK;
   const usage = (msg) => {
-    process.stderr.write(`heavy-lock: ${msg}\nusage: node scripts/heavy-lock.mjs acquire|release <card> [--wait|--stale] | status\n`);
+    process.stderr.write(
+      `heavy-lock: ${msg}\nusage: node scripts/heavy-lock.mjs acquire|release <card> [--wait|--stale] | status\n`,
+    );
     return 3;
   };
   if (!dir) return usage("set ARCHLANG_HEAVY_LOCK to the lock directory");
