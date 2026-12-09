@@ -188,6 +188,12 @@ jobs:
               - '!CLAUDE.md'
               - '!CHANGELOG.md'
               - '!editors/vscode/CHANGELOG.md'
+              # THROWAWAY (evidence PR only, never merged): #1329's own files, so this PR is records-only.
+              - '!.github/workflows/ci.yml'
+              - '!scripts/ci-push-range.mjs'
+              - '!test/ci-push-range.test.ts'
+              - '!test/ci-proven.test.ts'
+              - '!test/INDEX.md'
 
       - name: Verdict
         id: verdict
