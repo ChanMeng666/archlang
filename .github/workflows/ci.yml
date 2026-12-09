@@ -43,14 +43,25 @@ jobs:
   #
   # Every gating job below keeps its check NAME (the required checks on `main` are those
   # names) and only guards its steps on FULL_CI, so a record-only PR reports every check,
-  # green, in about a minute. FULL_CI fails OPEN: on a push, on a failed or empty
-  # `changes`, or on any non-record path, every leg runs in full (a proven push aside, below).
+  # green, in about a minute. FULL_CI fails OPEN: on a failed or empty `changes`, or on any
+  # non-record path, every leg runs in full (a proven push aside, below).
+  #
+  # A push to `main` takes the same records verdict, from the same filter step over
+  # `before..sha`, only when `scripts/ci-push-range.mjs` finds the range usable: `before` a full
+  # non-zero SHA, the push not forced, `before` a strict ancestor of the pushed commit, at least
+  # one changed file, and every push run of this workflow for `before` completed `success`. That
+  # last condition is what lets a records-only push run be green: it tested the records only, and
+  # the code it carries is the code `before`'s green run tested, so a docs push on a red `main`
+  # still runs in full (and stays red, keeps the main-red issue open, deploys nothing). Any doubt,
+  # error or failed step: the push runs in full, as before. A records-only push run proves no code
+  # change: ci-proven.mjs reads only `pull_request` runs, and refuses any run with a
+  # "nothing to run on this leg" step.
   #
   # Code PRs drop the redundant legs (docs/agents/commands.md § CI).
   #
   # Node 18, Node 20 and Windows run on FULL_LEG: `changes` failed (the same fail-open as
-  # FULL_CI), or its `full_leg` output, which is true on every push and merge_group and on a
-  # train PR's code run, false on any other PR and on a proven push. A train PR is one whose
+  # FULL_CI), or its `full_leg` output, which is true on every code push and merge_group and on a
+  # train PR's code run, false on any other PR, on a records-only push and on a proven push. A train PR is one whose
   # head branch starts `train/` in this repository (a fork's `train/x` is an ordinary PR). Each runs its suite in
   # five shards (`node-18-tests`, `node-20-tests`, `windows-tests`), skipped at JOB level
   # when FULL_LEG is false, so an ordinary PR starts no runner for them; the last shard also runs
@@ -73,7 +84,7 @@ jobs:
   #
   # Node 22 is an aggregator: its check gates on `node-22-checks` (typecheck, lint, drift,
   # eval) and on the seven `node-22-tests` shards, on PRs and pushes alike, and it also
-  # carries the docs leg. A push therefore still runs the whole suite on Node 22, split
+  # carries the docs leg. A code push therefore still runs the whole suite on Node 22, split
   # across the shards: `vitest --shard` puts every test file in exactly one shard.
   #
   # Playground E2E is an aggregator too, over three Chromium shards and one Firefox+WebKit
@@ -95,11 +106,59 @@ jobs:
       proven: ${{ steps.verdict.outputs.proven }}
       proof: ${{ steps.verdict.outputs.proof }}
     steps:
-      - name: Classify the PR's changed paths
+      # The proven fast path and the push range (header): a push to `main` only. Every push step
+      # fails open: a failed checkout or script leaves its output unset, and the Verdict reads an
+      # output only after a success.
+      - name: Check out the push scripts
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts/ci-proven.mjs
+            scripts/ci-push-range.mjs
+          sparse-checkout-cone-mode: false
+          # Blobless, as a sparse checkout is by default; said here because the push's paths are
+          # classified from trees alone (`git diff --name-status`), so `before` needs no file contents.
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Did a train PR's full run already prove this commit?
+        id: proven
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: node scripts/ci-proven.mjs
+
+      # Fail-open conditions (scripts/ci-push-range.mjs states them): `before` a full non-zero SHA,
+      # not forced, a strict ancestor of the pushed commit, a non-empty diff, and `before`'s own push
+      # run of this workflow green.
+      - name: Can the push's changed paths be classified?
+        id: range
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_FORCED: ${{ github.event.forced }}
+        run: node scripts/ci-push-range.mjs
+
+      # One classification for both events. On a PR it reads the PR's files from the API, as it
+      # always has (`base` and `ref` are empty there). On a push it runs only over a usable range
+      # and diffs `before..sha` in git (two dots, both given as SHAs); a failure there is lenient
+      # and leaves `code` unread, so the push runs in full.
+      - name: Classify the changed paths
         id: filter
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (steps.range.outcome == 'success' && steps.range.outputs.range == 'true')
+        continue-on-error: ${{ github.event_name == 'push' }}
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
+          base: ${{ github.event_name == 'push' && github.event.before || '' }}
+          ref: ${{ github.event_name == 'push' && github.sha || '' }}
           # `every`: a file counts as `code` only if it matches `**` AND none of the
           # negated record globs, i.e. it is not a record.
           predicate-quantifier: every
@@ -121,27 +180,6 @@ jobs:
               - '!CHANGELOG.md'
               - '!editors/vscode/CHANGELOG.md'
 
-      # The proven fast path (header): a push to `main` only. Both steps fail open: a failed
-      # checkout or script leaves `proven` unset, and the Verdict reads it only after a success.
-      - name: Check out the proven-run script
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        continue-on-error: true
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: scripts/ci-proven.mjs
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
-      - name: Did a train PR's full run already prove this commit?
-        id: proven
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        continue-on-error: true
-        timeout-minutes: 2
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          PUSH_BEFORE: ${{ github.event.before }}
-        run: node scripts/ci-proven.mjs
-
       - name: Verdict
         id: verdict
         env:
@@ -152,16 +190,22 @@ jobs:
           REPO: ${{ github.repository }}
           PROVEN: ${{ steps.proven.outcome == 'success' && steps.proven.outputs.proven == 'true' }}
           PROOF: ${{ steps.proven.outputs.proof }}
+          PUSH_RECORDS: ${{ steps.range.outcome == 'success' && steps.range.outputs.range == 'true' && steps.filter.outcome == 'success' && steps.filter.outputs.code == 'false' }}
         run: |
-          if [ "$EVENT" = "pull_request" ] && [ "$CODE" = "false" ]; then code=false; else code=true; fi
+          if [ "$EVENT" = "push" ] && [ "$PROVEN" = "true" ] && [ -n "$PROOF" ]; then proven=true; else proven=false; fi
+          # A proven push keeps code=true, as before: the records verdict applies only to an unproven push.
+          if [ "$EVENT" = "pull_request" ] && [ "$CODE" = "false" ]; then code=false
+          elif [ "$EVENT" = "push" ] && [ "$proven" = "false" ] && [ "$PUSH_RECORDS" = "true" ]; then code=false
+          else code=true
+          fi
           train=false
           if [ "$EVENT" = "pull_request" ] && [ "$HEAD_REPO" = "$REPO" ]; then
             case "$HEAD_REF" in train/*) train=true ;; esac
           fi
-          if [ "$EVENT" = "push" ] && [ "$PROVEN" = "true" ] && [ -n "$PROOF" ]; then proven=true; else proven=false; fi
-          # The main-only legs (Node 18, Node 20, Windows): every push and merge_group, and a train
-          # PR's code run; never an ordinary PR, a records-only one or a proven push.
+          # The main-only legs (Node 18, Node 20, Windows): every code push and merge_group, and a train
+          # PR's code run; never an ordinary PR, a records-only PR or push, or a proven push.
           if [ "$proven" = "true" ]; then full_leg=false
+          elif [ "$code" = "false" ]; then full_leg=false
           elif [ "$EVENT" != "pull_request" ]; then full_leg=true
           elif [ "$train" = "true" ] && [ "$code" = "true" ]; then full_leg=true
           else full_leg=false
@@ -174,6 +218,8 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           if [ "$proven" = "true" ]; then
             echo "Proven by $PROOF: that train PR run tested this commit's tree with every leg; every check here reports green without running." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$code" = "false" ] && [ "$EVENT" = "push" ]; then
+            echo "Record-only push: the gating legs report green without running; Node 22 runs the docs leg. This run tested the records only; the code it carries is the code the green push run of \`before\` tested." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$code" = "false" ]; then
             echo "Record-only change: the gating legs report green without running; Node 22 runs the docs leg." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$train" = "true" ]; then
@@ -187,7 +233,7 @@ jobs:
           fi
 
   # The Node 18 leg, in five shards. Its `if` is FULL_LEG (see the header): true on every
-  # unproven push, merge_group and train PR code run, and on any other PR only if `changes`
+  # unproven code push, merge_group and train PR code run, and on any other PR only if `changes`
   # failed (`!cancelled()` lets it run then), so an ordinary PR skips the whole job and starts
   # no runner. The last shard also runs typecheck, lint, drift and the eval, once for the leg
   # (about 0.6 min), so it is the leg's pole by about that much: test/sequencer.ts balances only
@@ -315,7 +361,7 @@ jobs:
             echo "Node $NODE: proven by $PROOF. Shards: $SHARDS. Expected: skipped." | tee -a "$GITHUB_STEP_SUMMARY"
             want=skipped
           elif [ "$FULL_LEG" != "true" ]; then
-            echo "Node $NODE runs on every push to main, on train PRs and nightly, not on other PRs." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Node $NODE runs on every code push to main, on train PRs and nightly, not on other PRs or a records-only push." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           else
             echo "Node $NODE tests (five shards): $SHARDS. Expected: success." | tee -a "$GITHUB_STEP_SUMMARY"
@@ -728,7 +774,7 @@ jobs:
             echo "Windows: proven by $PROOF. Shards: $SHARDS. Expected: skipped." | tee -a "$GITHUB_STEP_SUMMARY"
             want=skipped
           elif [ "$FULL_LEG" != "true" ]; then
-            echo "Windows runs on every push to main, on train PRs and nightly, not on other PRs." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Windows runs on every code push to main, on train PRs and nightly, not on other PRs or a records-only push." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           else
             echo "Windows tests (five shards): $SHARDS. Expected: success." | tee -a "$GITHUB_STEP_SUMMARY"

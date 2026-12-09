@@ -59,9 +59,11 @@ job map is `ci.yml` itself: its header and each job's comment.
   of its `dorny/paths-filter` step: unpublished Markdown, never a published page, an ADR, the README,
   `spec.llm.md`, a skill, or a non-Markdown file under `docs/plans/`). Every gating job still reports its
   check, green, and Node 22 runs the docs leg instead. A suite that starts reading a record joins the docs
-  leg's list in `ci.yml`, or the record leaves the filter.
+  leg's list in `ci.yml`, or the record leaves the filter. A push to `main` takes the same verdict over
+  `before..sha` when `scripts/ci-push-range.mjs` finds the range usable (not forced, a fast-forward that
+  changed a file, `before`'s push run green); otherwise, or on any error, it runs in full.
 - **Code PRs.** Node 18, Node 20 and Windows report green with a job-summary line and run nothing on an
-  ordinary PR; they run on every unproven push to `main`, on train PRs and in nightly's `full-matrix`.
+  ordinary PR; they run on every unproven code push to `main`, on train PRs and in nightly's `full-matrix`.
   The owner accepted the trade-off: a break only on those legs appears after the merge, and law 2 below
   does not hold for them on an ordinary PR. Node 22 always runs (checks plus seven shards). Reverse if
   a break on a main-only leg sits unseen on `main` past a release, or Node 18/20 breaks cost more than the legs.
