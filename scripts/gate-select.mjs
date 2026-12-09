@@ -1,11 +1,13 @@
 /**
  * What `check:quick` (`scripts/check-quick.mjs`) selects, as pure functions of the changed paths and
  * the tracked files: the directory-scanning guards, the source-tree scanners, the tests named after a
- * changed module, the text guards and the corpus pins, and `planTests`, which orders them under their caps. Zero
- * dependencies; it reads only the files it is handed. `test/gate-select.test.ts` pins it.
+ * changed module, the text guards and the corpus pins, and `planTests`, which orders them under their caps; and
+ * `driftWanted` and `missingBuild` for the drift and typecheck steps. Zero dependencies; it reads only the files
+ * it is handed. `test/gate-select.test.ts` pins it.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
+import { generatedArtifacts as hookArtifacts } from "../.claude/hooks/local-gate.mjs";
 import { CODE, isTest, QUOTED, resolveSpec, SPEC, TEST_DIRS } from "./nearest-tests.mjs";
 
 // ---- the directory-scanning guards -----------------------------------------------------------
@@ -527,5 +529,42 @@ export function planTests({
 }
 
 // ---- which deterministic CI steps a change set needs -----------------------------------------
-/** `check:drift` runs on every change set that is not only test files (the generators read the whole tree). */
-export const driftWanted = (changed) => !changed.every((f) => TEST_DIRS.test(f));
+/**
+ * The files under a test folder that generators read: code. `gen:module-map` counts the imports of every
+ * tracked code file (its `IMPORTER_GLOBS`, which `test/gate-select.test.ts` holds this to), `gen:surface`
+ * scans every code file for consumers and `gen:test-index` reads every `test/**\/*.ts`, so a test file
+ * added, removed, renamed or re-headed moves `module-map.md` or `test/INDEX.md`.
+ */
+export const GENERATOR_READS = /\.(ts|tsx|mts|cts|js|mjs|cjs|vue)$/;
+
+/**
+ * Every generated artifact: `GENERATORS` (`scripts/generators.ts`) as the local-gate hook reads it, from the
+ * JSON `gen:generated-artifacts` renders for plain Node. Empty when that JSON cannot be read.
+ */
+export const generatedArtifacts = (ROOT) => new Set(Object.keys(hookArtifacts(ROOT)));
+
+/**
+ * Whether `check:drift` runs: unless every changed path (`gone` included) is a test-folder file no generator
+ * reads or writes, such as a fixture, a snapshot or a JSON record. Code under a test folder is an input
+ * (`GENERATOR_READS`); `artifacts` (`generatedArtifacts`) are the outputs, `test/INDEX.md` among them.
+ */
+export const driftWanted = (changed, artifacts = new Set()) =>
+  changed.some((f) => !TEST_DIRS.test(f) || GENERATOR_READS.test(f) || artifacts.has(f));
+
+/**
+ * The type entries of the root `package.json` `exports` (`./dist/*.d.ts`) missing at `ROOT`. The dev
+ * typecheck and each workspace's resolve the core through them, so without `npm run build` tsc fails on
+ * every import of the package. Empty when the manifest cannot be read.
+ */
+export function missingBuild(ROOT) {
+  let pkg;
+  try {
+    pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+  } catch {
+    return [];
+  }
+  const types = Object.values(pkg.exports ?? {})
+    .map((e) => (typeof e === "object" && e !== null ? e.types : undefined))
+    .filter((t) => typeof t === "string");
+  return [...new Set(types)].filter((t) => !existsSync(join(ROOT, t)));
+}

@@ -41,7 +41,10 @@ export function renderGeneratedArtifacts(): string {
   return `${JSON.stringify(doc, null, 2)}\n`;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+/** Write the JSON (`npm run gen:generated-artifacts`; `check:drift` calls it in process). */
+export function main(): void {
   writeFileSync(resolve(ROOT, GENERATED_ARTIFACTS_JSON), renderGeneratedArtifacts());
   console.log(`wrote ${GENERATED_ARTIFACTS_JSON}`);
 }
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();

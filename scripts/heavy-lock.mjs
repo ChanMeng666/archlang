@@ -10,7 +10,7 @@
  * machine path lives in this public repository). `acquire` creates it with one `mkdir` (atomic: it
  * fails when the directory exists), then writes `<card> <UTC ISO time>` to `owner.txt` inside it, the
  * time AFTER acquiring, so a lock taken after a long wait does not look stale. `--wait` retries every
- * 60 s (also after a transient EPERM/EBUSY). `release` deletes it only while `owner.txt` still names
+ * RETRY_MS (5 s: a check is one local directory read; also after a transient EPERM/EBUSY). `release` deletes it only while `owner.txt` still names
  * `<card>`, so an executor never frees a lock another took over. A lock older than STALE_MS is
  * reported stale, and a directory with no `owner.txt` (mid-acquire, or left by a killed process) is
  * stale once its mtime is GRACE_MS old. `release <card> --stale` frees a stale lock whoever holds it,
@@ -28,7 +28,8 @@ import { fileURLToPath } from "node:url";
 export const STALE_MS = 40 * 60 * 1000;
 /** A lock directory without `owner.txt` is fresh for this long (an acquire between mkdir and write). */
 export const GRACE_MS = 30 * 1000;
-const RETRY_MS = 60 * 1000;
+/** How often `acquire --wait` checks the lock again. */
+export const RETRY_MS = 5 * 1000;
 const TRANSIENT = new Set(["EPERM", "EBUSY", "EACCES"]);
 
 /** The raw owner line at `dir`, `""` when the directory has no `owner.txt`, or null when it is free. */
@@ -177,7 +178,7 @@ async function main(argv) {
           process.stderr.write(`heavy-lock: ${why}\n`);
           return 1;
         }
-        process.stderr.write(`heavy-lock: ${why}; retrying in 60 s\n`);
+        process.stderr.write(`heavy-lock: ${why}; retrying in ${RETRY_MS / 1000} s\n`);
         await new Promise((done) => setTimeout(done, RETRY_MS));
       }
     }

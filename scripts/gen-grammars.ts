@@ -345,7 +345,7 @@ export function highlightArch(source) {
 }
 
 /** Write all three grammars to disk (CLI entry). */
-function main(): void {
+export function main(): void {
   writeFileSync(resolve(ROOT, "editors/archlang.tmLanguage.json"), renderTmLanguage());
   writeFileSync(resolve(ROOT, "playground/src/arch-language.js"), renderPlayground());
   writeFileSync(resolve(ROOT, "docs-site/.vitepress/theme/arch-highlight.js"), renderHighlighter());

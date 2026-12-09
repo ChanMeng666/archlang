@@ -26,10 +26,12 @@ import {
   driftWanted,
   fingerprintPaths,
   FIX_TEXTS,
+  generatedArtifacts,
   gitleaksExcluded,
   guardImports,
   listedTrees,
   medianSecs,
+  missingBuild,
   NAMED_MAX_SECS,
   namedTests,
   OPAQUE_GUARD,
@@ -48,6 +50,7 @@ import {
   treeGuards,
   // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 } from "../scripts/gate-select.mjs";
+import { IMPORTER_GLOBS } from "../scripts/gen-module-map.js";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import { nearestTests } from "../scripts/nearest-tests.mjs";
 
@@ -61,11 +64,100 @@ type Pick = { file: string; secs?: number; why?: string; rule?: string };
 const files_ = (l: Pick[]): string[] => l.map((g) => g.file);
 
 describe("driftWanted", () => {
-  it("runs for anything but a change set of test files only", () => {
-    expect(driftWanted(["src/lint.ts"])).toBe(true);
-    expect(driftWanted(["docs/analysis.md"])).toBe(true);
-    expect(driftWanted(["test/a.test.ts", "scripts/gen-doors.ts"])).toBe(true);
-    expect(driftWanted(["test/a.test.ts", "packages/mcp/test/b.test.ts"])).toBe(false);
+  const artifacts = generatedArtifacts(ROOT);
+
+  it("runs for any change outside a test folder", () => {
+    expect(driftWanted(["src/lint.ts"], artifacts)).toBe(true);
+    expect(driftWanted(["docs/analysis.md"], artifacts)).toBe(true);
+    expect(driftWanted(["test/fixtures/a.arch", "scripts/gen-doors.ts"], artifacts)).toBe(true);
+  });
+
+  it("runs for code under a test folder: module-map, surface and test-index read it", () => {
+    // A test added or edited (`changed`), removed (`gone`) or renamed (both) moves module-map.md or test/INDEX.md.
+    expect(driftWanted(["test/a.test.ts"], artifacts)).toBe(true);
+    expect(driftWanted(["test/a.test.ts", "packages/mcp/test/b.test.ts"], artifacts)).toBe(true);
+    expect(driftWanted(["test/helpers/corpus.ts"], artifacts)).toBe(true);
+    for (const glob of IMPORTER_GLOBS as readonly string[]) {
+      expect(driftWanted([`test/x${glob.slice(1)}`], artifacts), `${glob}: gen:module-map reads it`).toBe(true);
+    }
+  });
+
+  it("runs for a generated file under a test folder (the hook's table of GENERATORS)", () => {
+    // test/local-gate-hook.test.ts holds that table to GENERATORS.
+    expect(artifacts.size).toBeGreaterThan(20);
+    expect(driftWanted(["test/INDEX.md"], artifacts)).toBe(true);
+    expect(driftWanted(["test/INDEX.md"]), "without the table it is a plain test-folder file").toBe(false);
+  });
+
+  it("skips a change set of test-folder files no generator reads or writes", () => {
+    expect(driftWanted(["test/fixtures/a.arch", "test/__snapshots__/x.test.ts.snap"], artifacts)).toBe(false);
+    expect(driftWanted(["test/.durations.json", "packages/mcp/test/fixtures/b.json"], artifacts)).toBe(false);
+  });
+});
+
+describe("missingBuild", () => {
+  const dir = mkdtempSync(join(tmpdir(), "missing-build-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("names each exported type entry that is not on disk, once", () => {
+    const exports = {
+      ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
+      "./link": { types: "./dist/link.d.ts" },
+      "./again": { types: "./dist/index.d.ts" },
+      "./package.json": "./package.json",
+    };
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ exports }));
+    expect(missingBuild(dir)).toEqual(["./dist/index.d.ts", "./dist/link.d.ts"]);
+    mkdirSync(join(dir, "dist"));
+    writeFileSync(join(dir, "dist", "link.d.ts"), "");
+    expect(missingBuild(dir)).toEqual(["./dist/index.d.ts"]);
+    writeFileSync(join(dir, "dist", "index.d.ts"), "");
+    expect(missingBuild(dir)).toEqual([]);
+  });
+
+  it("reads the repository's own exports, every type entry under dist/", () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
+      exports: Record<string, { types?: string }>;
+    };
+    const types = Object.values(pkg.exports).map((e) => e.types);
+    expect(types.length).toBeGreaterThan(0);
+    for (const t of types) expect(t).toMatch(/^\.\/dist\//);
+    const bare = mkdtempSync(join(dir, "bare-"));
+    writeFileSync(join(bare, "package.json"), JSON.stringify(pkg));
+    expect(missingBuild(bare)).toEqual([...new Set(types)]);
+  });
+
+  it("is empty when the manifest cannot be read", () => {
+    expect(missingBuild(join(dir, "nowhere"))).toEqual([]);
+  });
+});
+
+describe("check-quick.mjs ends every run with `check:quick EXIT=<code>`", () => {
+  const run = (args: string[]) => {
+    try {
+      const stdout = execFileSync(process.execPath, [join(ROOT, "scripts", "check-quick.mjs"), ...args], {
+        cwd: ROOT,
+        encoding: "utf8",
+        stdio: "pipe",
+      });
+      return { status: 0, stdout };
+    } catch (e) {
+      const err = e as { status: number; stdout: string };
+      return { status: err.status, stdout: err.stdout };
+    }
+  };
+  const lastLine = (s: string) => s.trimEnd().split("\n").pop();
+
+  it("on an early failure (no merge base)", () => {
+    const r = run(["--base", "no-such-ref-for-the-exit-line"]);
+    expect(r.status).toBe(2);
+    expect(lastLine(r.stdout)).toBe("check:quick EXIT=2");
+  });
+
+  it("on success (nothing changed against HEAD, or only the plan printed)", () => {
+    const r = run(["--base", "HEAD", "--list", "--no-tests", "--no-drift"]);
+    expect(r.status).toBe(0);
+    expect(lastLine(r.stdout)).toBe("check:quick EXIT=0");
   });
 });
 

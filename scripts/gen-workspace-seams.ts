@@ -34,7 +34,10 @@ ${seamTable()}
 `;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+/** Write the document (`npm run gen:workspace-seams`; `check:drift` calls it in process). */
+export function main(): void {
   writeFileSync(resolve(ROOT, WORKSPACE_SEAMS_DOC), renderWorkspaceSeams());
   console.log(`wrote ${WORKSPACE_SEAMS_DOC}`);
 }
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

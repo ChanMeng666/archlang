@@ -17,9 +17,11 @@ off-site messages) are in `archlang-lab/agents/local-machine.md`.
   (`coord-round<n>-rulings.md`) and resume the executor with a pointer to it, so nothing is lost while it queues.
 - **Name the reading in the brief**: the card lists every doc beyond `AGENTS.md`, `gotchas.md` and the path rule
   that the executor needs (architecture, testing § 2–3, a recipe); the agent definitions only default to the three.
-- **The limits every card repeats**: `npm run check:quick` once, at the end (plus `npm run docs:build`
-  after a published `docs/*.md` edit); heavy commands are CI's (AGENTS.md); heavy local commands go one at
-  a time; never edit `docs/plans/*/cards.md` (adjacent card headings conflict on every merge; the
+- **The limits every card repeats**: `npm run check:quick` once per stable tree, at the end (plus
+  `npm run docs:build` after a published `docs/*.md` edit), started with `run_in_background`; the executor
+  ends the turn, acts on the completion notification and reads the last line, `check:quick EXIT=<code>`,
+  never polling the log with `sleep` loops nor rerunning on an unchanged tree; heavy commands are CI's
+  (AGENTS.md); heavy local commands go one at a time; never edit `docs/plans/*/cards.md` (adjacent card headings conflict on every merge; the
   coordinator records status in a records PR); no push or tag unless the card says so.
 - **A hook's block is final; say so in every brief.** Briefs forbid wrappers, other shells, env vars and
   `#allow-local-heavy` to get past any hook (what the hook cannot see: its header), and reviewers read the

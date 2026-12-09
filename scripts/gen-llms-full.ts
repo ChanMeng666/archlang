@@ -213,7 +213,7 @@ export const CONTEXT_BUNDLE_KB = { ${literal} } as const;
  * written first and the bundle is rendered again by a fresh process that imports it. A rounded
  * size with the same number of digits renders to the same byte length, so the second pass settles.
  */
-function main(): void {
+export function main(): void {
   const bundle = renderLlmsFull(readInputs());
   const sizePath = resolve(ROOT, "src/context-size.ts");
   const size = renderContextSize(bundle);

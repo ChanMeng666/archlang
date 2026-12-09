@@ -54,7 +54,8 @@ export function allPluginSkillFiles(): { dest: string; src: string }[] {
   return SKILLS_DIRS.flatMap((d) => pluginSkillFiles(d));
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** Write every skill copy and the manifest (`npm run gen:plugin`; `check:drift` calls it in process). */
+export function main(): void {
   for (const d of SKILLS_DIRS) rmSync(join(ROOT, d), { recursive: true, force: true });
   for (const { dest, src } of allPluginSkillFiles()) {
     mkdirSync(dirname(join(ROOT, dest)), { recursive: true });
@@ -63,3 +64,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   writeFileSync(join(ROOT, PLUGIN_MANIFEST), pluginManifest());
   process.stdout.write(`gen-plugin: wrote ${pluginSkillFiles().length} skills to each of ${SKILLS_DIRS.join(", ")}\n`);
 }
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

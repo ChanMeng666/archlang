@@ -142,7 +142,7 @@ export function renderIntentCatalogFixes(): string {
   );
 }
 
-function main(): void {
+export function main(): void {
   writeFileSync(resolve(ROOT, "docs/error-codes.md"), renderErrorCodes());
   writeFileSync(resolve(ROOT, CATALOG_FIXES_PATH), renderCatalogFixes());
   writeFileSync(resolve(ROOT, INTENT_CATALOG_FIXES_PATH), renderIntentCatalogFixes());

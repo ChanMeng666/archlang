@@ -108,7 +108,7 @@ export function renderIndex(entries: readonly BacklogEntry[]): string {
   ].join("\n");
 }
 
-function main(): void {
+export function main(): void {
   const entries = parseEntries(readFileSync(resolve(ROOT, BACKLOG), "utf8"));
   writeFileSync(resolve(ROOT, INDEX), renderIndex(entries));
   process.stdout.write(`✓ generated ${entries.length} rows in ${INDEX}\n`);

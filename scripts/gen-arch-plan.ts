@@ -14,6 +14,11 @@ import { buildArchPlan } from "../packages/web-component/scripts/build.js";
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const SERVED_ARCH_PLAN = "docs-site/public/arch-plan.js";
 
-const text = await buildArchPlan("cdn");
-writeFileSync(resolve(ROOT, SERVED_ARCH_PLAN), text);
-process.stdout.write(`✓ generated ${SERVED_ARCH_PLAN} (${Buffer.byteLength(text)} bytes)\n`);
+/** Build and write the served file (`npm run gen:arch-plan`; `check:drift` calls it in process). */
+export async function main(): Promise<void> {
+  const text = await buildArchPlan("cdn");
+  writeFileSync(resolve(ROOT, SERVED_ARCH_PLAN), text);
+  process.stdout.write(`✓ generated ${SERVED_ARCH_PLAN} (${Buffer.byteLength(text)} bytes)\n`);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await main();

@@ -344,7 +344,8 @@ export function allOutputs(): string[] {
   ];
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** Write every manifest, the icon and the bundled root files (`check:drift` calls it in process). */
+export function main(): void {
   for (const { dest, text } of [...textOutputs(), ...versionedOutputs()]) {
     mkdirSync(dirname(join(ROOT, dest)), { recursive: true });
     writeFileSync(join(ROOT, dest), text);
@@ -358,3 +359,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     }
   process.stdout.write(`gen-agent-manifests: wrote ${allOutputs().length} files\n`);
 }
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

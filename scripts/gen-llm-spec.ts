@@ -922,7 +922,7 @@ function readExamples(): Record<string, string> {
   return out;
 }
 
-function main(): void {
+export function main(): void {
   writeFileSync(resolve(ROOT, "spec.llm.md"), renderLlmSpec(readExamples()));
   process.stdout.write("✓ generated spec.llm.md from src/grammar/tokens.ts + examples/\n");
 }

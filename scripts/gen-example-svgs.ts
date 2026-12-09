@@ -171,7 +171,7 @@ export function readExampleSource(name: string): string {
 }
 
 /** Write every curated SVG — the README plans, their drawing-only pictures, then the docs page's two views (CLI entry). */
-function main(): void {
+export function main(): void {
   for (const name of README_SVGS) {
     writeFileSync(resolve(ROOT, svgPath(name)), renderExampleSvg(name, readExampleSource(name)));
   }

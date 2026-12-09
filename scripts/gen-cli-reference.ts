@@ -141,7 +141,7 @@ export function renderCliReference(): string {
   return out.join("\n").replace(/\n+$/, "\n");
 }
 
-function main(): void {
+export function main(): void {
   writeFileSync(resolve(ROOT, "docs/cli-reference.md"), renderCliReference());
   process.stdout.write("✓ generated docs/cli-reference.md from src/manifest.ts\n");
 }

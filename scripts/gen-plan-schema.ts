@@ -19,7 +19,7 @@ export function renderPlanSchema(): string {
   return `${JSON.stringify(PLAN_JSON_SCHEMA, null, 2)}\n`;
 }
 
-function main(): void {
+export function main(): void {
   const here = dirname(fileURLToPath(import.meta.url));
   const out = resolve(here, "..", "schemas", "plan.schema.json");
   mkdirSync(dirname(out), { recursive: true });

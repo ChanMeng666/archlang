@@ -227,7 +227,12 @@ function render(): string {
   return `${lines.join("\n")}`;
 }
 
-const text = render();
-writeFileSync(OUT, text);
-const m = /Totals: (.*)/.exec(text);
-process.stdout.write(`wrote docs/agents/public-surface.md: ${m?.[1] ?? ""}\n`);
+/** Write the map (`npm run gen:surface`; `check:drift` calls it in process). */
+export function main(): void {
+  const text = render();
+  writeFileSync(OUT, text);
+  const m = /Totals: (.*)/.exec(text);
+  process.stdout.write(`wrote docs/agents/public-surface.md: ${m?.[1] ?? ""}\n`);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();

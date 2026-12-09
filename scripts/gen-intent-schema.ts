@@ -18,7 +18,7 @@ export function renderIntentSchema(): string {
   return `${JSON.stringify(INTENT_JSON_SCHEMA, null, 2)}\n`;
 }
 
-function main(): void {
+export function main(): void {
   const here = dirname(fileURLToPath(import.meta.url));
   const out = resolve(here, "..", "schemas", "intent.schema.json");
   mkdirSync(dirname(out), { recursive: true });

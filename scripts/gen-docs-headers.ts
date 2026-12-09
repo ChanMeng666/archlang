@@ -82,7 +82,7 @@ export function renderHeaders(current: string, routes: readonly string[]): strin
   return current.slice(0, start) + renderSection(routes) + current.slice(end + END.length);
 }
 
-function main(): void {
+export function main(): void {
   const routes = markdownRoutes(readFileSync(resolve(ROOT, SYNC), "utf8"));
   const path = resolve(ROOT, HEADERS);
   writeFileSync(path, renderHeaders(readFileSync(path, "utf8"), routes));

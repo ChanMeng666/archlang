@@ -198,7 +198,7 @@ export function readFiles(): Map<string, string> {
   return new Map(names.map((f) => [f, readFileSync(resolve(ROOT, f), "utf8")] as const));
 }
 
-function main(): void {
+export function main(): void {
   const md = buildIndex({ files: readFiles() });
   writeFileSync(resolve(ROOT, OUT), md);
   process.stdout.write(`✓ generated ${OUT} (${md.split("\n").length} lines)\n`);

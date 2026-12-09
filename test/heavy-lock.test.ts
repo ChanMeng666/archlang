@@ -93,6 +93,11 @@ describe("scripts/heavy-lock.mjs", () => {
     expect(existsSync(dir)).toBe(false);
   });
 
+  it("acquire --wait checks again every 5 s, far inside the grace and stale windows", () => {
+    expect(lock.RETRY_MS).toBe(5_000);
+    expect(lock.RETRY_MS).toBeLessThan(lock.GRACE_MS);
+  });
+
   it("an unparsable time is stale", () => {
     mkdirSync(dir);
     writeFileSync(join(dir, "owner.txt"), "A yesterday\n");
