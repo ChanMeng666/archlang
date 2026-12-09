@@ -19,7 +19,8 @@ paths:
   playground needs Vite 8, so a worktree that junctions only the root `node_modules` builds the
   playground with the wrong Vite. Junction `playground/node_modules` to the primary's too, and
   unlink both with `[System.IO.Directory]::Delete` before removing the worktree. When a package is
-  missing from the primary's tree, use `npm ci` in the worktree instead (the `@resvg/resvg-wasm` entry below).
+  missing from the primary's tree (a typecheck missing `@resvg/resvg-wasm`), run `npm ci` in the
+  worktree instead.
 - **Playground e2e: `setEditorSource` (`playground/e2e/fixtures.ts`) waits for the autosave**, so
   typing the document over itself is no edit and never saves. It throws at once when asked to: a
   test that types plans in turn must start with one other than the boot plan (`DEFAULT_EXAMPLE`,
@@ -29,14 +30,10 @@ paths:
   with `countCompiles` (fixtures.ts). Measure main-thread long tasks under CDP CPU throttling, as the
   Hillside typing and knob-drag tests in `editing.spec.ts` and `knobs.spec.ts` do.
   `html[data-compiler]` says whether the worker or the page compiled.
-- **Playwright's WebKit after a refused module chunk** (`route.abort()` or a 503 alike, card
-  MP10's CI runs): the next `import()` of it rejects only after 20–30 s, and a click that starts it
+- **Playwright's WebKit after a refused module chunk** (`route.abort()` or a 503 alike): the next `import()` of it rejects only after 20–30 s, and a click that starts it
   returns then (`test.slow` with the reason, never a project-wide timeout); a page reloaded within a
   second or two of the failure gets it again with no request, and how long the memory cache keeps it
   varies (38 s once), so never assert that a reload recovers in WebKit. WebKit does keep
   a failed module fetch for the document's life (the HTML module map); Chromium and
   Firefox forget it and fetch again in place. Tell the engines apart by documents loaded, never by
   counting the chunk's requests: one boot asks twice (the page and the compile worker).
-- **A worktree's playground typecheck can miss `@resvg/resvg-wasm`** (the primary checkout's
-  `node_modules` lacks it): run `npm ci` in the worktree rather than junctioning.
-- **A new Playwright spec goes in exactly one shard list in `ci.yml`**; `test/e2e-shards.test.ts` fails otherwise.
