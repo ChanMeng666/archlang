@@ -888,6 +888,14 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 `vscode-languageclient`、`vscode-languageserver`、`vscode-languageserver-protocol`、`@types/vscode`、`editors/vscode` 的 `engines.vscode` 一起迁（目标 client 12：`engines.vscode ^1.91.0`、协议 3.18.7）；同时去掉 `dependabot.yml` 里对应的忽略。触发（任一）：扩展要用 LSP 3.18 的特性；9.x 线上出了安全公告；编辑器下限因别的原因要抬。先清一个今天就有的不一致：`vscode-languageclient@9.0.1` 自己声明 `engines.vscode ^1.82.0`，扩展声明 `^1.75.0`；没有 CI 作业在真实编辑器宿主里跑扩展，1.75–1.81 能不能用没人验过，迁移前先验或先把下限抬到 1.82。验收：stdio 测试绿，`vsce package` 通过，且两个 `engines` 一致。
 
+### TR33 · 迁移 Playwright（2026-12-10 加，出自 RM-D170） — `todo` · 未估 · sonnet · 依赖触发（线下）
+
+一个改动迁完：每个声明 `@playwright/test`、`playwright-core` 的工作区里两个包一起动，`packages/archlang-3d/package.json` 里的精确钉，`licences.json`（重读新版 `playwright-core` 里各 sidecar 许可证），`npm -w packages/archlang-3d run notices`，以及新 Chromium 的关键帧基线条目，由 CI `3D package suite pass` 作业打印的哈希钉（`packages/archlang-3d/e2e/fixtures/README.md`）。评审要拿新帧与旧 Chromium 的帧对比，不只看哈希。触发（任一）：本仓库需要的 Playwright 修复；安全公告；CI 运行器镜像不再跑被钉的 Chromium。完成后去掉 `dependabot.yml` 里对应的忽略。
+
+### TR34 · backlog 的公告一节与 `npm audit` 不一致（2026-12-10 加，出自 RM-D170） — `todo` · 未估 · sonnet · 依赖无（线下）
+
+`docs/backlog.md` 公告一节的标题写 2026-10-03 重测 13 条；2026-12-10 的 `npm audit` 给 12 条（3 critical、2 high、7 moderate）；两个 high 之一 `ws` 没有行；`glob`、`minimatch`、`test-exclude`、`tinypool` 没有各自的行。重测，用 audit 自己的输出重写这一节，每行写明为什么留着。
+
 ---
 
 ## 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见 `../ai-first-language/README.md` §7，裁定 RM-D60…D64 见 `rulings.md` §6.27）

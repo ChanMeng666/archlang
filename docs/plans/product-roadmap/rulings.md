@@ -687,3 +687,11 @@ RM-D163 是所有者在对话里亲口答复 RM-D161 留下的问题，不是委
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
 | RM-D169 | #847 `@vscode/vsce` 3→4、#846 `vscode-languageclient` 9→12：合还是不合 | "请你帮我做出最佳决策，然后实施" | **vsce：采纳。** `publish-openvsx.yml` 早已用 `@vscode/vsce@4.1.1` 发布（`vsce publish --oidc` 要 ≥ 4.1.0），却用工作区的开发依赖（锁在 3.9.2）打包，一次发布由两个大版本一前一后经手；4.1.1 要 Node ≥ 22（3.9.2 为 ≥ 20）；没有 CI 作业跑 `vsce package`。证据：同一棵树用 3.9.2 与 4.1.1 各打一次包，14 个条目名单相同，除 `extension/package.json` 里 vsce 那一行（`^3.2.1` → `^4.1.1`，改依赖本身所致）外逐字节相同，`extension.vsixmanifest` 与 `[Content_Types].xml` 也相同。依赖 `^4.1.1`。**LSP：不收单独的 client 大版本。** `vscode-languageclient@12.0.0` 声明 `engines.vscode ^1.91.0` 并依赖协议 3.18.7，扩展声明 `^1.75.0`，`vscode-languageserver@9.0.1` 把协议钉在 3.17.5；client、server、协议、`@types/vscode`、`engines.vscode` 是一组，一起动，所以 `dependabot.yml` 在已忽略协议与 `@types/vscode` 之外再忽略 `vscode-languageclient`、`vscode-languageserver` 的大版本；整组迁移是卡 TR32。**反向条件：** vsce——某次发布，打出的扩展与 3.x 的在用户看得见的地方不同（文件、清单、激活失败）；LSP——TR32 的触发（扩展要用 LSP 3.18 的特性、9.x 线上出了安全公告、编辑器下限因别的原因要抬），或所有者决定抬下限 |
+
+### 6.67 受托决定：Playwright 退出 Dependabot（RM-D170，2026-12-10）
+
+所有者把处理全部开着的 PR 交给协调者；这条收窄“补丁/次版本合并”的既有政策，仅对这两个包，是受托的，未经所有者批准，可一句话推翻。
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| RM-D170 | dev-dependencies 组 PR（#1341，前一组 #1281 同）因 Playwright 1.64.1 → 1.65.2 变红：留在组里、单独成 PR，还是移出 Dependabot | "请你把 https://github.com/ChanMeng666/archlang/pulls 当中的PR全部妥善处理掉，尽量不要拖延"（2026-12-10） | **移出。** `@playwright/test` 与 `playwright-core` 的所有版本（补丁也算）进 `dependabot.yml` 的 `ignore`，改由卡 TR33 迁移；组里其余五个包照常合并。这收窄了“补丁/次版本合并”的既有政策，只对这两个包。事实（CI 运行 48408885551）：`packages/archlang-3d/test/licences.test.ts` 失败，因为 `licences.json` 把 `playwright-core` 允许在恰好 1.64.1（附带源码核查），`packages/archlang-3d/package.json` 也钉 `"playwright-core": "1.64.1"`，`THIRD_PARTY_NOTICES` 由它生成；`e2e/keyframes.e2e.ts` 失败，因为关键帧像素基线按 Chromium 构建钉（`keyframe-baseline.json`），1.65 带的是 Chromium 159.0.8154.6，基线只有 156.0.8078.4。Playwright 版本是计划内的迁移，不是一次升级；它留在组里，每月拖住其余开发依赖。**反向条件：** 某个 Playwright 版本修了一个触及本仓库用法（测试与渲染工具）的安全公告；或 TR33 做出了不必手工重取基线就能升 Playwright 的办法 |
