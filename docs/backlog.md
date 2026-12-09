@@ -56,7 +56,7 @@ at it. Its cards follow the same rules as entries here: stable ids, deleted when
 | Plan soundness (`PS*` cards) | `docs/plans/plan-soundness/` | Professional rules and taste: relation-first authoring, validity checks that read existing facts, a change model (`impact`, `keep`), a taste score. Takes over G.12 as card PS3 |
 | Preview and remodel (A–F cards) | `docs/plans/preview-and-remodel/` | The downstream `packages/archlang-3d` reader of a resolved plan (ADR 0030, plan `docs/plans/archlang-3d/`) and the renovation wedge (wall status, a lock check, quantities, imperial input) |
 | Drawing set (`DS*` cards) | `docs/plans/drawing-set/` | A scheme-stage drawing set from one model: derived indicators, a site layer, sections and elevations in `packages/archlang-3d`, analysis diagrams, a sheet pack |
-| Engineering health (`EH*` cards) | `docs/plans/engineering-health/` | Mechanical guards for every breakage class the 2026-11-09 audits found, CI/release/deploy signal, pure-move splits of the churn hotspots, generated maps, the backlog split |
+| Engineering health (`EH*` cards) | `archlang-lab/plans/engineering-health/` (closed; dormant findings: EH.1) | Mechanical guards for every breakage class the 2026-11-09 audits found, CI/release/deploy signal, pure-move splits of the churn hotspots, generated maps, the backlog split |
 | Math foundations (`MF*` cards) | `docs/plans/math-foundations/` | Exact clear width, walking distance, a footprint × height-interval model (wall-hung, ceiling-hung, curtains; `mount` as pure data in MF12, while 5.5's "above the cut" spelling stays its own question, MF-D3(a)), and the groundwork for drawing-set sections. Takes in M.12 as MF5 and M.16's clear-width item as MF1 |
 | Checker reach (`CR*` cards, follow-ups `CRF*`) | `docs/plans/checker-reach/` | Interop (OpenPlan3D import, later OAS), short share links and preview cards, free 3D orbit, a write guard (`--expected-hash`), a public check suite and a versioned language spec before and after Show HN |
 | Borrow from archify and archlang-section (`BW*` cards) | `docs/plans/borrow-archify-section/` | A one-command delivery with a hashed receipt, version-identity checks, a skill-version check for U.15's `doctor`, and the `describe()` facts a downstream section tool reads (datum, ground, stair risers). Rulings RM-D119…RM-D123 |
@@ -282,6 +282,18 @@ Main grew the compiler path from 312,481 B (3.19, #1002) to 320,987 B, the embed
 **Work:** find code that can leave the compiler chunk, as RM0.7f, EB.2, 3.19 and 3.19b did. Measure first (bundle `dist/index.js` with and without a module, or cut it out of the built chunk), then move what no `compile()`, embed or view-mode render runs behind a chunk of its own. Unmeasured candidates, from the commit log since 3.19: room-ring helpers that only lint and finish read (the ARC2 seam, #1022), diagnostics hint text a compile never prints, and the dims reading added by RM9.37 if a lazy consumer can take it. Not a candidate: `polygonsOverlap` (SR.26), which `src/ir/checks.ts:357` calls on the compile path. The index chunk grew 1,646 B and panels 501 B too (the motion language, the telemetry events), so look there as well.
 
 **Done when:** the three paths are measured on `main`, and the budgets are re-taken DOWN by the file's rule (measured × 1.025, rounded up to a thousand), each `…Why` gaining its paragraph, with the headroom under glTF-Transform's ~19,900 B (and, for the first use, under the lint chunk's ~61,335 B). A cut that lowers each budget by 1,000 B needs, at the measure of d26bbeaa: compiler 12 B (to 320,975 B, budget 329,000), embed 379 B (to 306,341 B, budget 314,000), first use 191 B (to 422,439 B, budget 433,000). If main grows first, the cut must be that much larger: measure again on the day, and re-take only what the rule then yields. The raise is the owner's word for RM-D114 only; any later raise needs a new word.
+
+### 3.21 · Local-gate hook: known bypasses and false blocks — `todo`
+
+Found in the review of the CG39 hook change, which reverted to `main`'s matching (no reader exemption
+survived review: sed `e`, awk `system()`, write-then-run, `xargs`/`read` from a file, PowerShell
+`npm run (cat f)`). Measured against `.claude/hooks/local-gate.mjs` `verdict()`:
+(1) **bypasses** of CI's suites: a quoted name (`npm run "check:drift"`, CI's job, returns null);
+the rows for CI's `npm test` and `npm run check` miss `npm -s run check`, `npm run --silent check`,
+`npm.cmd run check` and `npm t` (each returns null); (2) **false blocks** of read-only commands that
+name a script unquoted: `git -C <repo> log -S check:drift`, CI's script read by `npm pkg get scripts.check:3d`,
+`grep -rn check:3d …` (quote the name to search; this is the accepted cost). A fix pins each case in `test/local-gate-hook.test.ts`, blocked or allowed, and
+keeps `test/agent-docs-gate.test.ts` flagging the same doc lines; a reader allow-list is not the fix.
 
 ## Found by a consumer's bundler (2026-11-28)
 
@@ -1357,7 +1369,7 @@ orientation from the shoelace sign). A curved edge has no such offset in the sam
 `E_ROOF_CURVED` **refuses** rather than approximating, and the author writes `roof polygon …`
 instead. An offset ring that carries arcs is an offset ring whose whole consumer set has to
 learn arcs; the `room polygon` ring learned them through one seam (card ARC2,
-`docs/plans/arc2-room-arcs.md`, `src/geometry/room-ring.ts`), the pattern to follow.
+`archlang-lab/plans/arc2-room-arcs.md`, `src/geometry/room-ring.ts`), the pattern to follow.
 
 **Gate:** the refusal's own test in `test/roof.test.ts` inverts — an arc-bearing ring must produce
 a drawn eaves line at `R ± overhang` on the curved run, and the exact-coordinate assertions on the
@@ -1871,7 +1883,7 @@ and were not re-run when filing.
 ## Registry listings (opened 2026-10-10)
 
 The state of each listing is the table in `docs/seo.md` § 8. These are what is still owed. The
-2026-11-06/07 submissions and deferrals are in `docs/plans/geo-seo/handoff.md`.
+2026-11-06/07 submissions and deferrals are in `archcanvas-growth marketing/geo-seo/handoff.md`.
 
 Readings of the agent-reach E1/E2 metrics must discount the 2026-10-14 burst traffic (the owner's
 own ~1,500 hosted-MCP requests; `docs/seo.md` section 8).
@@ -3067,6 +3079,12 @@ whose one-line probe (`if (sub === "never") return true;` in `subsumes`) cleared
 `test/release-compat.test.ts` reproduces the false positives (a literal union and a tagged union gaining
 `| undefined` as input, and the output mirror) and the fix turns them green, with cases proving
 the two real breaks (an input losing `undefined`, an output gaining it) are still flagged.
+
+## Engineering-health closing audit (2026-11-10)
+
+### EH.1 · Open findings of the engineering-health closing audit, dormant — `note`
+
+The programme is closed (`archlang-lab/plans/engineering-health/closing-audit.md` § 1). Its open findings are kept dormant: carded only when a signal asks for one. They are 02-F10 (Node 18/20/Windows on every main push, no `lcov`); 03-F6 (14 runner installs, 4 builds, no shared dist); 04 `AGENTS.md` cap and "Where to look" omissions; 05-F4 (catalog rides in every browser bundle: 4.4 % of `src` bytes), 05-F7/F8 (count-bounded caches); 06-F3 (`finish` on 1,500 rooms 4.6 s against the Worker's 5 s CPU cap, no per-tool cap), 06-F6 (short links: no TTL); 07-F6 (manual release steps), 07-F10 (both e2e jobs rebuild the core), 07 font-cjk (0 tests, no CI job). 03-F14 is O.20 and 06-F7 is the `npm audit` entry above, so neither is repeated here. Several may be fixed since; re-measure before carding.
 
 ## Test-programme findings (promo-credit programme, 2026-11-16)
 

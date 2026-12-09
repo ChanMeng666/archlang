@@ -509,7 +509,7 @@ Totals: 443 modules in 34 directories.
 | `min-rect.ts` | 169 | 2 | The exact minimum-area enclosing rectangle of a point set on the 0.001 mm lattice (plan-soundness PS5.1b; design `archlang-lab/plans/plan-soundness/research/2026-10-24-ps5-taste-design.md` §3 R9, R18). | none |
 | `polygon.ts` | 748 | 83 | Simple-polygon math for **polygonal rooms**. | charges the step meter |
 | `rect.ts` | 502 | 43 | Shared axis-aligned rectangle math for the analysis/repair layer. | none |
-| `room-ring.ts` | 239 | 16 | The room-ring seam: what a room's FLOOR is, read through one place (card ARC2-seam, `docs/plans/arc2-room-arcs.md`). | none |
+| `room-ring.ts` | 239 | 16 | The room-ring seam: what a room's FLOOR is, read through one place (card ARC2-seam, `archlang-lab/plans/arc2-room-arcs.md`). | none |
 | `union.ts` | 193 | 3 | Boolean of axis-aligned rectangles (union, and difference of "holes") → boundary loops. | none |
 
 ## `src/grammar/`

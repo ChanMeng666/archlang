@@ -78,6 +78,7 @@
     "docs/agents/public-surface.md": "gen:surface",
     "docs/agents/module-map.md": "gen:module-map",
     "docs/showcase.md": "gen:showcase",
+    "docs/agents/workspace-seams.md": "gen:workspace-seams",
     ".claude/hooks/generated-artifacts.json": "gen:generated-artifacts"
   },
   "partial": [

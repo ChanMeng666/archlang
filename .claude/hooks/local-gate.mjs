@@ -51,7 +51,7 @@ const DIR_CHANGE = /(?:^|&&|;|\|\||\||\()\s*(?:cd|chdir|Set-Location|sl|Push-Loc
  * `--prefix`. Counting reads `bare` (quotes stripped), so a commit message never counts;
  * `heavyAt` is where the heavy call starts in `bare`.
  */
-export function targetDir(command, cwd, bare = command, heavyAt = Number.POSITIVE_INFINITY) {
+function targetDir(command, cwd, bare = command, heavyAt = Number.POSITIVE_INFINITY) {
   const lead =
     /^\s*(?:cd|Set-Location|sl|Push-Location|pushd)\s+(?:-(?:Literal)?Path\s+)?(["']?)([^"'&;|\r\n]+?)\1\s*(?:&&|;|$)/i.exec(
       command,
@@ -70,7 +70,7 @@ export function targetDir(command, cwd, bare = command, heavyAt = Number.POSITIV
 }
 
 /** The git common dir (shared by a repository's checkout and all its worktrees), or null. */
-export function repoId(dir) {
+function repoId(dir) {
   try {
     const out = execFileSync("git", ["-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir"], {
       encoding: "utf8",
@@ -470,7 +470,7 @@ const repoIdOf = (dir) => {
  * comment. Redirections (`2>&1`, `> f`) are dropped. A word holding `$` keeps it, so a rule can tell
  * it cannot read the word.
  */
-export function simpleCommands(command, shell) {
+function simpleCommands(command, shell) {
   const esc = shell === "PowerShell" ? "`" : "\\";
   const s = dropHeredocs(command);
   const out = [];
@@ -637,7 +637,7 @@ const selectsPins = (f) => {
 };
 
 /** `{ update, filter, files }` read from vitest's arguments. */
-export function vitestRun(args) {
+function vitestRun(args) {
   const run = { update: false, filter: undefined, files: [] };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -690,7 +690,7 @@ const PS_VALUE = /^-(?:filter|include|exclude|credential|stream)$/i;
  * worktree folder either way) and `[System.IO.Directory]::Delete(<literal>, $true)`. Each is
  * `{ path, base? }`; `base` is a `git -C` folder.
  */
-export function deleteTargets(command, shell) {
+function deleteTargets(command, shell) {
   const targets = [];
   for (const raw of simpleCommands(command, shell)) {
     const start = raw.findIndex((w) => !/^[A-Za-z_]\w*=/.test(w)); // drop `X=1` prefixes
@@ -746,7 +746,7 @@ const LINK_SCAN_DEPTH = 6;
  * breadth-first, so the scan cap is spent on the shallow levels, where a worktree's `node_modules`
  * sits, before a deep tree. On Windows, Node reports a junction as a symbolic link.
  */
-export function linksUnder(path, depth = LINK_SCAN_DEPTH) {
+function linksUnder(path, depth = LINK_SCAN_DEPTH) {
   let st;
   try {
     st = lstatSync(path);
@@ -841,8 +841,8 @@ export const RULES = [
     id: "delete-through-link",
     tools: SHELLS,
     why:
-      "A recursive delete follows a worktree's node_modules junction into the primary checkout " +
-      "(26 orphan worktree husks, 2026-11-09). The PowerShell tool blocks `cmd /c rmdir`.",
+      "A recursive delete follows a worktree's node_modules junction into the primary checkout. " +
+      "The PowerShell tool blocks `cmd /c rmdir`.",
     check: deleteThroughLink,
   },
 ];

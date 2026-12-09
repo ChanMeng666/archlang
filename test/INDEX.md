@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-611 test files in `test/`, 311 `src` modules, 115 modules no test imports.
+613 test files in `test/`, 311 `src` modules, 115 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -487,6 +487,7 @@ The first sentence of each file's header comment.
 - `test/grid-overlap-hint.test.ts` — `W_ROOM_OVERLAP` names the grid when the grid can be the cause (issue #405).
 - `test/gridsnap.test.ts` — grid-snap rounding.
 - `test/ground-walkability.test.ts` — a door onto water is no way in or out; a deck or paving drawn over the water keeps it one (backlog 4.5).
+- `test/heavy-lock.test.ts` — scripts/heavy-lock.mjs: one heavy command at a time; only the holder (or a stale-lock release) frees it.
 - `test/height-byte-identity.test.ts` — The byte-identity law for the **vertical datum layer**.
 - `test/huge-coordinates.test.ts` — huge finite coordinates never throw; the same shapes at the edge of the modelling range are drawn and measured; huge on one axis, thin on the other (nav and occ…
 - `test/impact-contacts.test.ts` — Contact dependency (plan-soundness card PS4.5): an authored wall or a furniture piece written at fixed coordinates that lies ON a rectangular room's edge records that contact in `describe --facts depends` (`elements[]...
@@ -696,7 +697,7 @@ The first sentence of each file's header comment.
 - `test/roof-void-byte-identity.test.ts` — The byte-identity law for `roof` and `void`.
 - `test/roof.test.ts` — `roof` — the eaves projection line.
 - `test/room-adjacency-oracle.test.ts` — `describe`'s room adjacency (`roomAdjacency`, `src/describe.ts`) against the loop it replaced, kept here VERBATIM as the oracle (`docs/backlog.md` M.19).
-- `test/room-arc-edges.test.ts` — `arc` edges inside a `room polygon` ring (card ARC2, `docs/plans/arc2-room-arcs.md` §4).
+- `test/room-arc-edges.test.ts` — `arc` edges inside a `room polygon` ring (card ARC2, `archlang-lab/plans/arc2-room-arcs.md` §4).
 - `test/room-datums.test.ts` — The datum table (ADR 0028 §1, card PS3.2 part A): after every room of a resolution group is placed — relational placement included — and before any wall resolves, the group's room edges, centres and grid axes are froz...
 - `test/room-edge-datums.test.ts` — Room-edge datums (ADR 0028 §2, card PS3.2 part B): a rectangular room `r` exposes `r.top`, `r.bottom`, `r.left`, `r.right`, `r.cx`, `r.cy`, read from the group's frozen datum table (`src/room-datums.ts`) by every stat...
 - `test/room-floor.test.ts` — `room … floor <pattern>` (issue #405): a hatch over a room's floor, and a drawing fact alone.
@@ -821,6 +822,7 @@ The first sentence of each file's header comment.
 - `test/windows-furniture.test.ts` — window — placement & hosting; furniture — rect + label (the uncatalogued fallback).
 - `test/witness-lines.test.ts` — dims auto — witness lines terminate on the facade.
 - `test/work-counts.test.ts` — The work-count golden (engineering-health EH1.6): per plan, the evaluator's steps, the drawing budget's units and the resolved elements, the work counters of one `lint()` run (EH2.10) and of one drawing (EH2.14), as C...
+- `test/workflow-setup-node.test.ts` — Every `actions/setup-node` step in `.github/` carries `check-latest: true`: without it the step takes the runner's tool cache, which lags a Node security release by days (the job log then prints no `Attempting to down...
 - `test/workspace-seams.test.ts` — Boundary: a workspace reaches the core (or another workspace) only through a declared package name, except at the seams listed in ALLOW (`workspace-seams.allow.ts`).
 - `test/world.test.ts` — T4.2 — World seam.
 - `test/wrapped-label-text.test.ts` — A wrapped room name reads as the name (card SR.15): its `<text>` element's text content — what a search, a copy or a schedule check reads from the SVG — is the label, "Entrance Hall", never "EntranceHall".

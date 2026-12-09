@@ -218,7 +218,7 @@ checks; a green run closes the issue with a comment.
 
 What each job runs. The poles: of a PR code run, `3D package frame-budget pass` and a Node 22 shard;
 of a full run, the Windows and Node 18 shards. Wall-clock readings and their runs live in
-`docs/plans/ci-throughput-research.md` § 12.2, not here.
+`archlang-lab/plans/ci-throughput-research.md` § 12.2, not here.
 
 | Job (CI's check name) | Runs |
 |---|---|

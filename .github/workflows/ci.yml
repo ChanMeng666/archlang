@@ -764,6 +764,7 @@ jobs:
           # 22, like every other PR job (the core is zero-dependency and tsx runs src directly, so
           # the Node major only changes the engine's speed; one runtime across the job is simplest).
           node-version: 22
+          check-latest: true
           cache: npm
       - run: npm ci
       - name: Check out the base next to the head

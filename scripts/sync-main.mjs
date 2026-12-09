@@ -5,7 +5,7 @@
  *
  * Why: since required checks became strict (2026-11-10) a PR is synced about 1.4 times before it
  * merges, and half of the hand-resolved merges touched only `CHANGELOG.md` and generated artifacts
- * (`docs/plans/ci-throughput-research.md` § 4.4). `gh pr update-branch` is no answer: GitHub's textual
+ * (`archlang-lab/plans/ci-throughput-research.md` § 4.4). `gh pr update-branch` is no answer: GitHub's textual
  * merge of a generated file is not the generator's output (`docs/agents/gotchas.md` § PRs & CI).
  *
  *   npm run sync:main [-- --push] [--no-gen] [--json] [--changelog-exempt]
