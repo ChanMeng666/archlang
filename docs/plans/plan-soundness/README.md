@@ -37,8 +37,8 @@ catch rates (§7) are the means; this number is the end. It is not yet met: 52 a
 4. You are expected to **think, not just execute**. §8 lists what is still unknown and how to extend
    this plan. If the evidence contradicts a card, correct the card in `cards.md`, say why, and
    carry on.
-5. Usual gates apply: `AGENTS.md`, `CLAUDE.md`, `docs/agents/*`, and the `docs/backlog.md` floor gate
-   and merge protocol.
+5. Usual gates apply: `AGENTS.md`, `CLAUDE.md`, `docs/agents/*`, and the `docs/backlog.md` preamble
+   (check:quick, the merge rule).
 
 ---
 
@@ -566,7 +566,7 @@ warned element ringed and numbered, the access graph, close-ups of flagged openi
 ## 6. Workstreams and cards
 
 Status words: `todo`, `doing`, `done` (at most three lines: id, title, status, PR, commit), `parked`.
-Dependencies are by card id. Each card's gate is the backlog floor gate plus what it lists.
+Dependencies are by card id. Each card's gate is `npm run check:quick` plus what it lists.
 The cards themselves live in `cards.md` (D16); each family below keeps one count line.
 
 ### PS0 · Bugs found by the audit (independent; file and fix first)
