@@ -13,7 +13,7 @@ paths:
   lockstep dep-range pin.
 - Build and package the VS Code extension and the shim in the PRIMARY checkout, after root
   `npm run build`: a worktree bundles the primary's core (`editors/vscode/resolve-core.mjs`
-  refuses). The CI job map is `docs/agents/commands.md`.
+  refuses). The CI job map is `.github/workflows/ci.yml` itself.
 
 ## Traps
 

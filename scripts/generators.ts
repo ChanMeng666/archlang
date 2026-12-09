@@ -46,12 +46,6 @@ export const GENERATORS: readonly {
   { script: "gen:gbnf", artifacts: ["grammars/archlang.gbnf"] },
   { script: "gen:plan-schema", artifacts: ["schemas/plan.schema.json"] },
   { script: "gen:intent-schema", artifacts: ["schemas/intent.schema.json"] },
-  // NOTE: `gen:paper-facts` used to be here, gating `paper/facts.{json,tex}`. The papers
-  // moved to a separate repository on 2026-08-26. The gate went
-  // WITH them — it is `scripts/check-drift.mjs` there, run first by that repo's
-  // `paper:check`, and it still derives every count from this repo's own tables through a
-  // sibling checkout. Dropping the gate in the move would have been the exact defect those
-  // papers document, so it was not dropped.
   // Imported, never retyped: the curated README drawing list lives in the generator, so a
   // name added there is drift-gated here with no second edit (and cannot be forgotten).
   // The drawing-only README pictures (card SR4c.6) are listed from the generator's own list too.

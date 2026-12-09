@@ -166,8 +166,8 @@ the master rather than restoring an archived PNG. The master is the source; a ra
 |---|---|---|
 | README header (dark/light `<picture>`) | `README.md` | `archlang-wordmark.svg`, `-black.svg` |
 | Docs site favicon / nav / OG | `docs-site/.vitepress/config.ts` | `archlang-icon-plum.svg` (favicon + `nav logo`), `archlang-favicon-32.png`, `archlang-apple-touch.png`, `archlang-og.png` |
-| Playground page | `playground/index.html` | `archlang-icon-plum.svg` (favicon), `archlang-apple-touch.png`, `archlang-og.png`, `archlang-icon.svg` (header) |
-| Playground embed viewer | `playground/embed.html` | `archlang-icon-plum.svg` (favicon), `archlang-icon.svg` (header) |
+| Playground page | `playground/index.html` | `archlang-icon-plum.svg` (favicon + header), `archlang-apple-touch.png`, `archlang-og.png` |
+| Playground embed viewer | `playground/embed.html` | `archlang-icon-plum.svg` (favicon), `archlang-icon-black.svg` (header) |
 
 When you change a referenced asset, rebuild both sites (`npm run docs:build`,
 `npm run playground:build`) and confirm they stay clean.
