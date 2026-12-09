@@ -83,8 +83,8 @@ script itself; it runs its parts, plus `check:drift`, `typecheck:all` and the E2
 gating legs). Node 18, Node 20 and Windows run on train PRs, unproven pushes to `main` and nightly. The PR's CI green is
 the only merge evidence.
 
-**PR** (`ci.yml`, `codeql.yml`) and **nightly** (`nightly.yml`): the job map is in
-[`docs/agents/commands.md`](agents/commands.md). Red in nightly's `e2e-prod` means production is
+**PR** (`ci.yml`, `codeql.yml`) and **nightly** (`nightly.yml`): the job map is the workflow file
+itself (`.github/workflows/ci.yml`, its header and each job's comment). Red in nightly's `e2e-prod` means production is
 broken or stale, not that a PR is bad.
 
 ## 2. Goldens and snapshots

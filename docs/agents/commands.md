@@ -13,10 +13,13 @@ index of what the names and headers don't say.
   `git add`ed. CI checks the merge with `main`, so a branch behind `main` can go red on `module-map` with a
   green local drift. The generator list and its order: `GENERATORS` in `scripts/generators.ts`. Run
   `gen:example-svgs` after any rendering change.
-- `npm run check` = `typecheck` + `lint` + `check:test-wiring` + `npm test`; CI runs its parts, never
-  the script. Its `typecheck` covers `src/` only; CI's `typecheck:all` adds the dev config and every
-  workspace, and needs `dist/` (without it the playground resolves the bare `archlang` specifier to the
-  wrong package and reports dozens of spurious "no exported member" errors).
+- The owner's `npm run check` = `typecheck` + `lint` + `check:test-wiring` + `check:no-npx-in-plugin` +
+  `npm test` (`.claude/commands/release-check.md` item 5 names it). `ci.yml` never runs it whole: CI runs
+  `typecheck`, `lint:ci`, `check:test-wiring` and the vitest shards, and no workflow runs
+  `check:no-npx-in-plugin` (only this script does). Its `typecheck` covers `src/` only; CI's
+  `typecheck:all` adds the dev config and every workspace, and needs `dist/` (without it the playground
+  resolves the bare `archlang` specifier to the wrong package and reports dozens of spurious "no
+  exported member" errors).
 - CI runs the vitest include list in `vitest.config.ts` in shards; no `ci.yml` job runs the whole suite
   (nightly's `full-matrix` and the release's `prepublishOnly` do). `check:test-wiring` fails on a test
   outside the list.
@@ -60,7 +63,8 @@ job map is `ci.yml` itself: its header and each job's comment.
 - **Code PRs.** Node 18, Node 20 and Windows report green with a job-summary line and run nothing on an
   ordinary PR; they run on every unproven push to `main`, on train PRs and in nightly's `full-matrix`.
   The owner accepted the trade-off: a break only on those legs appears after the merge, and law 2 below
-  does not hold for them on an ordinary PR. Node 22 always runs (checks plus seven shards).
+  does not hold for them on an ordinary PR. Node 22 always runs (checks plus seven shards). Reverse if
+  a break on a main-only leg sits unseen on `main` past a release, or Node 18/20 breaks cost more than the legs.
 - **Train PRs and the proven push.** A `train/` PR of this repository runs Node 18, Node 20 and Windows
   in full when it is code. A push to `main` whose merge a train PR's full run already proved skips its
   leaf jobs (`scripts/ci-proven.mjs` states the conditions; `node scripts/ci-proven.mjs --run <run id>`
@@ -91,7 +95,7 @@ job map is `ci.yml` itself: its header and each job's comment.
 
 **The laws every merge keeps:**
 1. A merge is pinned to the reviewed commit (`--match-head-commit <full sha>`, never `--auto`), after a
-   `reviewed <sha>` comment.
+   `reviewed <sha>` comment (medium and high tier).
 2. CI is the full gate. A narrowing may skip only work that cannot be affected by the change.
 3. After `main` is merged into a PR, the red team reads the merged head, and that head is the one
    pinned. `sync:main` hands the red team a focus list; it never waives the read. A train head is a
@@ -143,7 +147,8 @@ anything into `main`, check for an open `train/*` PR (`gh pr list --search "head
    block `sync:main` or the train printed.
 5. PRs touching the same records (`CHANGELOG.md` `[Unreleased]`, handoff, cards) board one train, or are
    STACKED: the next branches from the previous PR's head and, once that merges, runs `npm run sync:main
-   -- --push`, then step 4. A stacked PR (base not `main`) cannot board a train.
+   -- --push`, then step 4, then the coordinator re-pins (step 3). A stacked PR (base not `main`) cannot
+   board a train.
 
 ## Release
 
