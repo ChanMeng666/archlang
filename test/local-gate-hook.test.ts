@@ -48,6 +48,25 @@ describe(".claude/hooks/local-gate.mjs", () => {
     expect(check("npx vitest run x  #allow-local-heavy release gate")).toBeNull();
   });
 
+  it("blocks a run of check:drift, typecheck:all or check:3d, never a read that names one", () => {
+    // A read-only loop or grep naming the script runs nothing.
+    expect(check("for s in check:drift typecheck:all check:3d; do grep -n $s package.json; done")).toBeNull();
+    expect(check("grep -rn check:3d .github/workflows")).toBeNull();
+    expect(check("git log --oneline -S typecheck:all")).toBeNull();
+    const blocked: Array<[string, string]> = [
+      ["npm run check:drift", "check:drift (check:quick runs it)"],
+      ["npm run --silent check:drift", "check:drift (check:quick runs it)"],
+      ["npm run-script typecheck:all", "typecheck:all"],
+      ["npm --prefix . run check:3d", "check:3d"],
+      ["npm -w packages/archlang-3d run check:3d", "check:3d"],
+      ["node --run typecheck:all", "typecheck:all"],
+      ["pnpm check:3d", "check:3d"],
+      ["yarn run check:drift", "check:drift (check:quick runs it)"],
+      ["npm run build && npm run typecheck:all", "typecheck:all"],
+    ];
+    for (const [command, label] of blocked) expect(check(command), command).toBe(label);
+  });
+
   it("leaves a command that runs in another repository to that repository", () => {
     expect(check(`cd ${other} && npm run check`)).toBeNull();
     expect(check(`cd "${other}" && npx vitest run`)).toBeNull();

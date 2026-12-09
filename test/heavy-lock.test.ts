@@ -1,0 +1,83 @@
+/** scripts/heavy-lock.mjs: one heavy command at a time; only the holder (or a stale-lock release) frees it. */
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import * as lock from "../scripts/heavy-lock.mjs";
+
+const SCRIPT = join(__dirname, "..", "scripts", "heavy-lock.mjs");
+const T0 = new Date("2030-01-01T00:00:00.000Z");
+const at = (ms: number) => new Date(T0.getTime() + ms);
+
+let scratch = "";
+let dir = "";
+beforeEach(() => {
+  scratch = mkdtempSync(join(tmpdir(), "heavy-lock-"));
+  dir = join(scratch, "heavy.lock");
+});
+afterEach(() => rmSync(scratch, { recursive: true, force: true }));
+
+describe("scripts/heavy-lock.mjs", () => {
+  it("acquire takes a free lock and writes `<card> <UTC>` to owner.txt", () => {
+    expect(lock.acquire(dir, "CG39", () => T0)).toEqual({ ok: true });
+    expect(readFileSync(join(dir, "owner.txt"), "utf8")).toBe("CG39 2030-01-01T00:00:00.000Z\n");
+    expect(lock.holder(dir)).toEqual({ card: "CG39", since: T0 });
+  });
+
+  it("a second acquire is refused and names the holder", () => {
+    lock.acquire(dir, "A", () => T0);
+    expect(lock.acquire(dir, "B", () => T0)).toEqual({ ok: false, held: { card: "A", since: T0 } });
+  });
+
+  it("release frees only the holder's lock", () => {
+    lock.acquire(dir, "A", () => T0);
+    expect(lock.release(dir, "B", { now: at(60_000) })).toEqual({ ok: false, held: { card: "A", since: T0 } });
+    expect(existsSync(dir)).toBe(true);
+    expect(lock.release(dir, "A")).toEqual({ ok: true });
+    expect(existsSync(dir)).toBe(false);
+    expect(lock.release(dir, "A"), "already free").toEqual({ ok: true });
+  });
+
+  it("--stale frees another's lock only once it is stale", () => {
+    lock.acquire(dir, "A", () => T0);
+    expect(lock.release(dir, "B", { stale: true, now: at(lock.STALE_MS) }).ok).toBe(false);
+    expect(lock.release(dir, "B", { stale: true, now: at(lock.STALE_MS + 1) }).ok).toBe(true);
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  it("a lock directory without owner.txt is held, and stale", () => {
+    mkdirSync(dir);
+    const h = lock.holder(dir);
+    expect(h).toEqual({ card: "", since: null });
+    expect(h && lock.isStale(h, T0)).toBe(true);
+    expect(lock.acquire(dir, "A").ok).toBe(false);
+  });
+
+  it("an unparsable time is stale", () => {
+    mkdirSync(dir);
+    writeFileSync(join(dir, "owner.txt"), "A yesterday\n");
+    const h = lock.holder(dir);
+    expect(h).toEqual({ card: "A", since: null });
+    expect(h && lock.isStale(h, T0)).toBe(true);
+  });
+
+  it("the CLI exits 0 / 1 / 3 and needs ARCHLANG_HEAVY_LOCK", () => {
+    const run = (args: string[], env: Record<string, string> = { ARCHLANG_HEAVY_LOCK: dir }) => {
+      try {
+        execFileSync(process.execPath, [SCRIPT, ...args], { env: { ...process.env, ...env }, stdio: "pipe" });
+        return 0;
+      } catch (e) {
+        return (e as { status: number }).status;
+      }
+    };
+    expect(run(["acquire", "A"], { ARCHLANG_HEAVY_LOCK: "" })).toBe(3);
+    expect(run(["acquire"])).toBe(3);
+    expect(run(["acquire", "A"])).toBe(0);
+    expect(run(["acquire", "B"])).toBe(1);
+    expect(run(["release", "B"])).toBe(1);
+    expect(run(["status"])).toBe(0);
+    expect(run(["release", "A"])).toBe(0);
+    expect(existsSync(dir)).toBe(false);
+  });
+});
