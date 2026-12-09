@@ -1364,8 +1364,10 @@ export function main(argv, opts = {}) {
         derived[m.number] = { tier, contained, side: null };
       }
       // Law 3's sides, re-derived from git (the record's head, base and pins; nothing the build wrote).
-      // Missing commits or any git failure leave `side` null, and law 3 then requires the review.
-      if (haveHead && rec.members.every((m) => derived[m.number].tier !== null)) {
+      // Missing commits or any git failure leave `side` null, and law 3 then requires the review. Not
+      // derived when the train head is already approved: the waiver would decide nothing.
+      const waiverMoot = approvedAt(train?.comments, rec.head);
+      if (!waiverMoot && haveHead && rec.members.every((m) => derived[m.number].tier !== null)) {
         const key = [rec.base, rec.head, ...rec.members.map((m) => `${m.number}:${m.pinned}`)].join(" ");
         if (sidesCache.key !== key) {
           let sides = null;
