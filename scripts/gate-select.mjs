@@ -76,8 +76,8 @@ export function scanningGuards(ROOT, dirs, files, scanned = SCANNED_DIRS, durati
 // A guard that lists a SOURCE folder (`src/`, `scripts/`, `eval/`, `test/`, `.claude/`) and asserts over every
 // file it finds: no CLI spawn, no escaper chain, the provenance walk. No import reaches it from the file that
 // broke it, and a folder this wide cannot join `SCANNED_DIRS` (a test that lists `test/fixtures` is not one).
-// They run in addition to the `--max` cap, up to `TREE_MAX_FILES` (36, a safety ceiling the owner raised so the
-// five-tree change set and the next cheap scanner both fit): every one under
+// They run in addition to the `--max` cap, up to `TREE_MAX_FILES` (a safety ceiling with room for the
+// five-tree change set plus a few new sub-second scanners): every one under
 // `TREE_FREE_SECS` recorded seconds, then the others within `TREE_MAX_SECS`. The table counts a file's import
 // and collect time (`test/durations-reporter.ts`), most of a scanner's seconds, so a refresh moves a cheap
 // scanner by tenths of a second; free of the budget, that can no longer cut one. The budget covers the

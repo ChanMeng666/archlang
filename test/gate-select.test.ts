@@ -118,6 +118,10 @@ describe("scannedTrees: a source-tree scanner is a test that lists a source root
 });
 
 describe("treeGuards: the scanners no import reaches", () => {
+  it("pins the ceiling on files: raising it is the owner's call, so a change must be deliberate", () => {
+    expect(TREE_MAX_FILES).toBe(36);
+  });
+
   const files = tracked();
 
   it("a changed test file wakes no-cli-spawn", () => {
