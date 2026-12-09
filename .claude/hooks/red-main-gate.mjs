@@ -20,7 +20,8 @@ import { launched, shellCommands } from "./local-gate.mjs";
 const MAYBE = /\bgh(?:\.exe)?["']?\s+pr\s+merge\b/i;
 /** Words that may stand before `gh` in its simple command: `X=1`, a prefix command and its options. */
 const PREFIX_WORD = /^(?:[A-Za-z_]\w*=.*|env|time|nohup|command|exec|timeout|\d+(?:\.\d+)?[smhd]?|-\S+)$/;
-const LEAD_DIR = /^\s*(?:cd|Set-Location|sl|Push-Location|pushd)\s+(?:-(?:Literal)?Path\s+)?(["']?)([^"'&;|\r\n]+?)\1\s*(?:&&|;)/i;
+const LEAD_DIR =
+  /^\s*(?:cd|Set-Location|sl|Push-Location|pushd)\s+(?:-(?:Literal)?Path\s+)?(["']?)([^"'&;|\r\n]+?)\1\s*(?:&&|;)/i;
 
 /** `owner/name` (lower case) of a `-R` value or a GitHub URL: its last two path segments. */
 const ownerName = (s) => {
@@ -46,7 +47,12 @@ export function prMerges(command) {
       const w = words.map((x) => x.text);
       let i = 0;
       while (i < w.length && PREFIX_WORD.test(w[i])) i++;
-      if (!/^gh(?:\.exe)?$/i.test(basename((w[i] ?? "").replace(/\\/g, "/"))) || w[i + 1] !== "pr" || w[i + 2] !== "merge") continue;
+      if (
+        !/^gh(?:\.exe)?$/i.test(basename((w[i] ?? "").replace(/\\/g, "/"))) ||
+        w[i + 1] !== "pr" ||
+        w[i + 2] !== "merge"
+      )
+        continue;
       let repo = null;
       const args = w.slice(i + 3);
       for (let j = 0; j < args.length; j++) {

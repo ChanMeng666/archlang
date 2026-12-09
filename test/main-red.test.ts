@@ -64,7 +64,10 @@ describe("readMainState: fails open", () => {
     const cases: [object, RegExp][] = [
       [{ error: Object.assign(new Error("spawn gh ENOENT"), { code: "ENOENT" }) }, /ENOENT/],
       [{ error: Object.assign(new Error("t"), { code: "ETIMEDOUT" }), status: null }, /within 3000 ms/],
-      [{ status: 1, stderr: "HTTP 403: API rate limit exceeded\nmore" }, /exited 1: HTTP 403: API rate limit exceeded$/],
+      [
+        { status: 1, stderr: "HTTP 403: API rate limit exceeded\nmore" },
+        /exited 1: HTTP 403: API rate limit exceeded$/,
+      ],
       [{ status: 4, stderr: "gh auth login" }, /exited 4/],
       [{ status: 0, stdout: "<html>" }, /no JSON/],
     ];
@@ -164,7 +167,11 @@ describe("red-main-gate: the decision", () => {
   });
 
   it("lets through: the declared fix, a green main, another repository, a mention; no read for those", () => {
-    expect(decide("gh pr merge 12 --merge #fixes-red-main", redState)).toEqual({ reason: null, seen: [], warnings: [] });
+    expect(decide("gh pr merge 12 --merge #fixes-red-main", redState)).toEqual({
+      reason: null,
+      seen: [],
+      warnings: [],
+    });
     expect(decide("gh pr merge 12", { red: false, run: redState.run, running: 0 }).reason).toBeNull();
     const passes: [string, string][] = [
       ["gh pr merge 12 -R o/elsewhere", repo],
@@ -172,8 +179,7 @@ describe("red-main-gate: the decision", () => {
       [`cd ${other} && gh pr merge 12`, repo],
       ["git log --grep 'gh pr merge'", repo],
     ];
-    for (const [c, cwd] of passes)
-      expect(decide(c, redState, cwd).seen, c).toEqual([]);
+    for (const [c, cwd] of passes) expect(decide(c, redState, cwd).seen, c).toEqual([]);
   });
 
   it("fails open with one warning when main's state cannot be read", () => {

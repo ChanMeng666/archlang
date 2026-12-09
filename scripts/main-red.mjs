@@ -17,8 +17,7 @@ export const FIXES_TOKEN = "#fixes-red-main";
 export const GH_TIMEOUT_MS = 3000;
 
 /** The REST path of `main`'s newest push runs of `ci.yml`, newest first. */
-export const mainRunsPath = (repo) =>
-  `repos/${repo}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=10`;
+export const mainRunsPath = (repo) => `repos/${repo}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=10`;
 
 /**
  * The verdict on a list-workflow-runs response: `{ red: true|false, run, running }` (`run`: the newest
@@ -69,7 +68,10 @@ export function readMainState(repo, { cwd, timeoutMs = GH_TIMEOUT_MS, spawn = sp
     return { red: null, why };
   }
   if (r?.status !== 0) {
-    const line = String(r?.stderr ?? "").trim().split(/\r?\n/)[0] ?? "";
+    const line =
+      String(r?.stderr ?? "")
+        .trim()
+        .split(/\r?\n/)[0] ?? "";
     return { red: null, why: `gh exited ${r?.status}${line ? `: ${line.slice(0, 160)}` : ""}` };
   }
   try {
