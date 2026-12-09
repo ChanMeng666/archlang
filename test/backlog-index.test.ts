@@ -51,6 +51,13 @@ describe("docs/backlog.md", () => {
     expect(parseHeading("### X.2 · A done thing — `done` (doors)").archive).toBe(true);
   });
 
+  it("has no finished entry parked under a kept status", () => {
+    // A finished entry is retitled `— \`done\` by #N` and archived; "waiting to be archived" under `note` is the leak.
+    const stale = (hs: string[]) => hs.filter((h) => /waiting to be archived/i.test(h));
+    expect(stale(headings)).toEqual([]);
+    expect(stale([...headings, "### X.1 · A thing: done by #1, waiting to be archived — `note`"])).toHaveLength(1);
+  });
+
   it("repeats no id", () => {
     expect(() => parseEntries(`${backlog}\n### 3.1 · Again — \`todo\`\n`)).toThrow(/duplicate id 3\.1/);
   });
