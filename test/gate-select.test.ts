@@ -824,7 +824,7 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
       `x1: test/keep-digests.test.ts, a corpus pin a src/lint.ts change reaches, no longer fits PIN_SECS (${PIN_SECS} s)`,
     );
     expect(got.some((m) => m.startsWith("x1.3: test/lint-room-contents.test.ts, named after"))).toBe(true);
-    const gone = budgetMisses({
+    const gone: string[] = budgetMisses({
       ROOT: dir,
       files: files.filter((f) => f !== T("dataset")),
       durations: { ...frozen, [T("dataset")]: 40 },
