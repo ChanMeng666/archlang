@@ -5,13 +5,15 @@
  *
  * Per module: the header's first paragraph (comment markers stripped, newlines joined, capped at
  * `SUMMARY_CAP` characters), the optional header tags `@budget <text>`, `@reads <modules>` and
- * `@readBy <modules>`, and three derived facts: whether the code calls `chargeSteps(` (so it charges
- * the step meter), its line count, and its in-repo importer count. A module with no first paragraph
- * FAILS the generator with its path: give it a one-sentence header.
+ * `@readBy <modules>`, and one derived fact: whether the code calls `chargeSteps(` (so it charges
+ * the step meter). A module with no first paragraph FAILS the generator with its path: give it a
+ * one-sentence header.
  *
- * Importers: distinct tracked source files (including tests and scripts) whose relative `import`,
- * `export ... from`, `import()` or `require()` specifier resolves to the module. A regex scan, so
- * imports through the package name or an alias are not counted.
+ * Every row is a function of its own module's path and text alone, sorted by path, with no totals:
+ * an edit changes only that module's row, an edit that leaves the header and the `chargeSteps(` calls
+ * alone changes nothing, and two branches that change different modules merge textually into what the
+ * generator writes on the merged tree. So no line count, importer count or total: each moved with
+ * edits to other files. {@link renderMap} is pure.
  *
  * Deterministic: sorted, no time, no absolute paths. Derived from `git ls-files`, so a new file
  * appears once it is tracked (`git add`).
@@ -33,7 +35,6 @@ export const MODULE_GLOBS = [
   ":(glob)playground/src/*.ts",
   ":(glob)playground/worker/*.ts",
 ] as const;
-export const IMPORTER_GLOBS = ["*.ts", "*.tsx", "*.mts", "*.mjs", "*.js", "*.vue"] as const;
 
 function lsFiles(globs: readonly string[]): string[] {
   const out = execFileSync("git", ["ls-files", "-z", "--", ...globs], {
@@ -112,49 +113,16 @@ function stripComments(text: string): string {
   return text.replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
 }
 
-const SPEC_RE = /\b(?:from|import|require)\s*\(?\s*["'](\.[^"']*)["']/g;
-
-/** The repo path a relative specifier from `file` names, among `known` files, or null. */
-function resolveSpec(file: string, spec: string, known: ReadonlySet<string>): string | null {
-  const base = posix.normalize(posix.join(posix.dirname(file), spec));
-  const stem = base.replace(/\.(js|mjs|ts|tsx)$/, "");
-  for (const c of [
-    base,
-    `${stem}.ts`,
-    `${stem}.tsx`,
-    `${stem}.mts`,
-    `${stem}.mjs`,
-    `${stem}.js`,
-    `${base}/index.ts`,
-    `${base}/index.js`,
-  ]) {
-    if (known.has(c)) return c;
-  }
-  return null;
-}
-
 /** Table-cell escapes, character by character (no regex replace, so no character is left half-escaped). */
 const CELL_ESC: Record<string, string> = { "|": "\\|", "\\": "\\\\", "\r": " ", "\n": " " };
 const esc = (s: string): string => Array.from(s, (c) => CELL_ESC[c] ?? c).join("");
 
-function render(): { text: string; count: number } {
-  const modules = moduleFiles();
-  const known = new Set(lsFiles(IMPORTER_GLOBS));
-  const importers = new Map<string, Set<string>>();
-  for (const f of known) {
-    if (f.includes("node_modules/")) continue;
-    const text = stripComments(readFileSync(resolve(ROOT, f), "utf8"));
-    for (const m of text.matchAll(SPEC_RE)) {
-      const target = resolveSpec(f, m[1]!, known);
-      if (!target || target === f) continue;
-      (importers.get(target) ?? importers.set(target, new Set()).get(target)!).add(f);
-    }
-  }
-
+/** The whole map from each module's path and text, in any order. Throws when a module has no header paragraph. */
+export function renderMap(modules: ReadonlyMap<string, string>): string {
   const failures: string[] = [];
   const byDir = new Map<string, string[]>();
-  for (const f of modules) {
-    const text = readFileSync(resolve(ROOT, f), "utf8");
+  for (const f of [...modules.keys()].sort()) {
+    const text = modules.get(f)!;
     const h = parseHeader(text);
     if (!h.summary) {
       failures.push(f);
@@ -163,9 +131,8 @@ function render(): { text: string; count: number } {
     const charges = /\bchargeSteps\(/.test(stripComments(text));
     const budget = [charges ? "charges the step meter" : "", h.budget].filter(Boolean).join("; ") || "none";
     const rel = [h.reads ? `reads ${h.reads}` : "", h.readBy ? `read by ${h.readBy}` : ""].filter(Boolean).join("; ");
-    const lines = text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
     const dir = posix.dirname(f);
-    const row = `| \`${posix.basename(f)}\` | ${lines} | ${importers.get(f)?.size ?? 0} | ${esc(h.summary)}${rel ? ` (${esc(rel)})` : ""} | ${esc(budget)} |`;
+    const row = `| \`${posix.basename(f)}\` | ${esc(h.summary)}${rel ? ` (${esc(rel)})` : ""} | ${esc(budget)} |`;
     (byDir.get(dir) ?? byDir.set(dir, []).get(dir)!).push(row);
   }
   if (failures.length) {
@@ -181,42 +148,31 @@ function render(): { text: string; count: number } {
     "",
     "Every source module (`src/`, `packages/<pkg>/src/`, `playground/src/*.ts`, `playground/worker/*.ts`),",
     "one table per directory: the first paragraph of the module's own header comment (cut at 240",
-    "characters), its line count, how many in-repo files import it, and what it charges. To change a",
-    "row, edit the module's header, then run `npm run gen:module-map`; a module with no header fails",
-    "the generator. A header may carry the tags `@budget <text>`, `@reads <modules>` and `@readBy <modules>`.",
+    "characters) and what it charges. To change a row, edit the module's header, then run",
+    "`npm run gen:module-map`; a module with no header fails the generator. A header may carry the tags",
+    "`@budget <text>`, `@reads <modules>` and `@readBy <modules>`.",
     "",
     '"Charges the step meter" is derived from a `chargeSteps(` call in the code, never from the prose.',
-    "Importers are counted by a regex over relative `import` (a type-only `import type` counts),",
-    "`export ... from`, `import()` and `require()` specifiers across tracked sources, tests and scripts,",
-    "with comments removed first; an import through the package name or an alias is not counted, so a",
-    "low count is a hint, not proof a module is unused. A summary is cut at a word boundary; the",
-    "module's remaining facts are in its own header.",
+    "A summary is cut at a word boundary; the module's remaining facts are in its own header. A row comes",
+    "from its own module alone (no sizes, importer counts or totals), so an edit to one module moves only",
+    "its row. To find who imports a module, search the tree for its path.",
     "",
     "[`architecture.md`](architecture.md) holds the pipeline, the conventions and the cross-module",
     "invariants; this file holds every module. The exports of `src/index.ts` are in the sibling",
     "[`public-surface.md`](public-surface.md).",
     "",
-    `Totals: ${modules.length} modules in ${byDir.size} directories.`,
-    "",
   ];
   for (const dir of [...byDir.keys()].sort()) {
-    out.push(
-      `## \`${dir}/\``,
-      "",
-      "| Module | Lines | Importers | Summary | Budget |",
-      "| --- | ---: | ---: | --- | --- |",
-      ...byDir.get(dir)!,
-      "",
-    );
+    out.push(`## \`${dir}/\``, "", "| Module | Summary | Budget |", "| --- | --- | --- |", ...byDir.get(dir)!, "");
   }
-  return { text: out.join("\n"), count: modules.length };
+  return out.join("\n");
 }
 
 /** Write the map (`npm run gen:module-map`; `check:drift` calls it in process). */
 export function main(): void {
-  const { text, count } = render();
-  writeFileSync(OUT, text);
-  process.stdout.write(`wrote docs/agents/module-map.md: ${count} modules\n`);
+  const files = moduleFiles();
+  writeFileSync(OUT, renderMap(new Map(files.map((f) => [f, readFileSync(resolve(ROOT, f), "utf8")] as const))));
+  process.stdout.write(`wrote docs/agents/module-map.md: ${files.length} modules\n`);
 }
 
 if (isDirectRun(import.meta.url)) main();

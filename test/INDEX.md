@@ -2,624 +2,425 @@
 
 # Test index
 
-Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
-fails when it is stale. How to add a test: `docs/testing.md` § 4.
+What each test file is for and what it imports. Generated; `npm run check:drift` fails when it is stale.
+How to add a test: `docs/testing.md` § 4.
 
-619 test files in `test/`, 311 `src` modules, 115 modules no test imports.
-
-## `src` module → tests that import it
-
-A test reaches a module by importing it, or by importing a non-test file under `test/` (a helper, a table, a
-baseline) that does; the walk stops at `src`, so the `src/index.ts` barrel does not count as importing everything.
-Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.test.ts`.
-
-- `src/algebra/d4.ts` (6) — `d4`, `describe-depends`, `drawing-only`, `equivariance-corpus`, `keep`, `symmetry`
-- `src/algebra/paths.ts` (1) — `path-algebra`
-- `src/algebra/semiring.ts` (2) — `path-algebra`, `semiring`
-- `src/analyze.ts` (112) — `access-policy`, `annotation-collisions`, `annotation-dim-lines`, `annotation-small-rooms`, `between-face-probes`, `block-stair-landing`, `block-stair-lint`, `block-stair-shaft` (+104)
-- `src/analyze/circulation-overlay.ts` (50) — `circulation-concave`, `nav-grid-residual`, `block-stair-frames`, `block-stair-landing`, `block-stair-lint`, `circulation-entrances`, `corner-window`, `describe-centreline-at` (+42)
-- `src/analyze/circulation.ts` (61) — `carve-inward-walk`, `circulation-room-bottlenecks`, `circulation-translation`, `equivariance-corpus`, `far-seed-pinch`, `lint-attribution-budget`, `lint-fix-texts`, `lint-space-enclosure` (+53)
-- `src/analyze/contacts.ts` (1) — `impact-contacts`
-- `src/analyze/dwelling.ts` (3) — `lint-dwelling-reading`, `vocabulary-es-pt`, `vocabulary-fallback`
-- `src/analyze/entrance.ts` (2) — `main-entrance`, `reachability-blind-spots`
-- `src/analyze/grid.ts` (1) — `path-algebra`
-- `src/analyze/gross-area.ts` (2) — `brief-bound-caption`, `brief-bound`
-- `src/analyze/net-area-memo.ts` (2) — `net-area-budget`, `room-arc-edges`
-- `src/analyze/net-area.ts` (5) — `describe-quantities`, `net-area-budget`, `net-area-once`, `net-area-oracle-corpus`, `net-area`
-- `src/analyze/occupancy.ts` (2) — `nav-grid-scale`, `polygon-rooms`
-- `src/analyze/quantities.ts` (2) — `describe-quantities`, `net-area-budget`
-- `src/analyze/rooms.ts` (1) — `room-arc-edges`
-- `src/analyze/symmetry.ts` (1) — `rect-ring`
-- `src/analyze/wall-faces.ts` (2) — `lint-space-enclosure`, `wall-status`
-- `src/any-catalog-fix.ts` (1) — `explain`
-- `src/ast.ts` (137) — `annotation-dim-lines`, `arc-openings`, `arc-radius-exact`, `ast-values-frozen`, `band`, `circulation-concave`, `circulation-translation`, `closed-vocabularies` (+129)
-- `src/attach.ts` (1) — `attach`
-- `src/axes.ts` (1) — `axes`
-- `src/backends/ascii.ts` (10) — `axes`, `fence`, `furniture-curves-backends`, `opening`, `outdoor`, `room-floor`, `scene-path-prim`, `schedule` (+2)
-- `src/backends/error-svg.ts` (1) — `error-svg`
-- `src/backends/font.ts` (2) — `export-font-cjk`, `font-url-bundlers`
-- `src/backends/png.ts` (2) — `export-font-cjk`, `wrapped-label-text`
-- `src/backends/svg.ts` (7) — `furniture-curves-backends`, `glyph-lib`, `label-knockout`, `scene-path-prim`, `scene`, `style`, `wrapped-label-text`
-- `src/catalog-fix.ts` (1) — `explain`
-- `src/chrome-layout.ts` (8) — `bbox-derived-position`, `chrome-hidden`, `drawing-only`, `export-pdf`, `finish`, `north-arrow`, `sheet`, `title-block-rows`
-- `src/clause-order.ts` (2) — `clause-order-byte-identity`, `door-enums`
-- `src/cli/commands-analyze.ts` (12) — `cli-narrow`, `describe-clearances`, `keep-impact-depends`, `lint-summary`, `schedule`, `sheet`, `stages`, `cli-validate-next` (+4)
-- `src/cli/commands-author.ts` (2) — `cli-expected-hash`, `keep`
-- `src/cli/commands-meta.ts` (3) — `cli-context`, `context-size`, `context-starter`
-- `src/cli/commands-render.ts` (3) — `keep-impact-depends`, `plan-json-dropped`, `watch-arming`
-- `src/cli/context-starter.ts` (1) — `context-starter`
-- `src/cli/help.ts` (1) — `cli-help`
-- `src/cli/io.ts` (92) — `af9-byte-identity`, `block-stair-byte-identity`, `clause-order-byte-identity`, `cli-contract`, `cli-exit-parse`, `cli-expected-hash`, `cli-flag-matrix`, `cli-help` (+84)
-- `src/cli/link.ts` (1) — `cli-link`
-- `src/cli/review.ts` (1) — `cli-preview-review`
-- `src/cli/run.ts` (55) — `annotation-overprint`, `axes`, `cli-batch`, `cli-commands`, `cli-context`, `cli-contract`, `cli-exit-parse`, `cli-expected-hash` (+47)
-- `src/cli/serialize.ts` (8) — `cli-batch`, `cli-plan-json-roundtrip`, `element-facets`, `plan-json-arcs-paper`, `plan-json-dropped`, `plan-json-instances`, `plan-json-roundtrip-law`, `walls-from-rooms`
-- `src/cli/source-hash.ts` (1) — `cli-expected-hash`
-- `src/cli/summary.ts` (1) — `lint-summary`
-- `src/compile-memo.ts` (1) — `error-svg`
-- `src/compile-work.ts` (3) — `label-edge-relief`, `label-placement-oracle`, `label-wrap`
-- `src/compile.ts` (1) — `cache`
-- `src/context-size.ts` (1) — `context-size`
-- `src/cursor.ts` (3) — `block-stair`, `cursor-exhaustive`, `reroll-findrun-oracle`
-- `src/datum.ts` (11) — `access-policy`, `cursor-exhaustive`, `describe-depends`, `diff-laws`, `emit-opening-oracle`, `equivariance-fuzz`, `fix-printer`, `fuzz` (+3)
-- `src/describe.ts` (57) — `acc-metadata`, `accessible-svg`, `d4`, `describe`, `diff-laws`, `diff`, `room-adjacency-oracle`, `vocabulary-es-pt` (+49)
-- `src/diagnostic-json.ts` (1) — `explain`
-- `src/diagnostics.ts` (65) — `conflict-related-spans`, `diagnostic-json-related`, `diagnostics-volume`, `diagnostics`, `did-you-mean`, `error-catalog-families`, `export-font-cjk`, `expr` (+57)
-- `src/diff.ts` (3) — `diff-fabric`, `diff-laws`, `diff`
-- `src/doc.ts` (2) — `fix-printer`, `format`
-- `src/draw-budget.ts` (5) — `drawing-budget`, `sheet-annotations`, `walls-from-rooms-clauses`, `window-kinds`, `work-counts`
-- `src/elements/defs.ts` (8) — `element-facets`, `element-keyword-drift`, `levels`, `plan-json-dropped`, `plugins`, `showcase-coverage`, `silent-accepts`, `transform-seam`
-- `src/elements/dim.ts` (3) — `annotation-collisions`, `annotation-dim-lines`, `lint-thickness-unplaced`
-- `src/elements/door.ts` (1) — `window-kinds`
-- `src/elements/facets.ts` (1) — `element-facets`
-- `src/elements/fixtures-glyphs.ts` (29) — `catalogue-images`, `cli-manifest`, `docs-furniture-counts`, `drawing-budget`, `equivariance-scene`, `finish-furnish`, `fixture-classifier-drift`, `footprint-any-placement` (+21)
-- `src/elements/furniture.ts` (13) — `furniture-label-fit`, `furniture-relations`, `furniture-rotate`, `glyph-chirality`, `glyph-lib`, `glyphs-kitchen`, `glyphs-living`, `glyphs-misc` (+5)
-- `src/elements/glyph-chirality.ts` (13) — `docs-furniture-counts`, `furniture-mirror`, `glyph-chirality`, `glyph-lib`, `glyphs-bath`, `glyphs-bedroom`, `glyphs-kitchen`, `glyphs-living` (+5)
-- `src/elements/glyph-lib.ts` (20) — `doors`, `equivariance-scene`, `furniture-mirror`, `glyph-chirality`, `glyph-lib`, `glyphs-batch2`, `glyphs-bath`, `glyphs-bedroom` (+12)
-- `src/elements/glyphs-bath.ts` (1) — `glyphs-bath`
-- `src/elements/glyphs-bedroom.ts` (1) — `glyphs-bedroom`
-- `src/elements/glyphs-kitchen.ts` (3) — `glyphs-kitchen`, `lint-island-fitting`, `lint-seat-drawn-twice`
-- `src/elements/glyphs-living.ts` (5) — `glyphs-living`, `glyphs-misc`, `glyphs-outdoor`, `lint-seat-drawn-twice`, `lint-seat-facing-wall`
-- `src/elements/glyphs-misc.ts` (2) — `glyphs-misc`, `lint-seat-drawn-twice`
-- `src/elements/glyphs-outdoor.ts` (2) — `docs-furniture-counts`, `glyphs-outdoor`
-- `src/elements/index.ts` (1) — `elements`
-- `src/elements/outdoor.ts` (5) — `export-pdf`, `ground-walkability`, `label-placement-oracle`, `label-placement`, `outdoor`
-- `src/elements/reprint.ts` (1) — `reprint-allowance`
-- `src/elements/roof.ts` (3) — `label-placement-oracle`, `roof`, `v129-cross`
-- `src/elements/room.ts` (8) — `export-pdf`, `label-leaders`, `label-placement`, `net-area-stamp`, `rect-label-anchor`, `room-arc-edges`, `room-floor`, `room-uses`
-- `src/elements/section.ts` (1) — `section`
-- `src/elements/vertical-glyphs.ts` (5) — `diagnostics-volume`, `drawing-budget`, `export-dxf-blocks`, `model-range`, `vertical`
-- `src/elements/void.ts` (4) — `shaft-circulation`, `v129-cross`, `void-rail`, `void`
-- `src/elements/wall.ts` (1) — `room-datums`
-- `src/elements/window.ts` (2) — `arc-openings`, `corner-window`
-- `src/error-catalog-fixes-intent.ts` (1) — `explain`
-- `src/error-catalog-fixes.ts` (1) — `explain`
-- `src/error-catalog.ts` (20) — `cli-context`, `context-starter`, `element-cap`, `error-catalog-families`, `fix-coverage`, `garage`, `levels`, `lint-rule-order` (+12)
-- `src/evaluator.ts` (1) — `plugins`
-- `src/export/dxf-patterns.ts` (2) — `export-dxf-hatch-patterns`, `export-dxf`
-- `src/export/dxf.ts` (12) — `curves`, `export-dxf-hatch-patterns`, `export-dxf`, `furniture-curves-backends`, `furniture-label-fit`, `label-fit`, `label-wrap`, `opening` (+4)
-- `src/export/pdf.ts` (8) — `export-font-cjk`, `export-pdf`, `furniture-curves-backends`, `label-wrap`, `roof`, `scene-path-prim`, `sheet`, `v129-cross`
-- `src/expr-source.ts` (50) — `emit-opening-oracle`, `finish`, `block-stair-frames`, `block-stair-landing`, `block-stair-lint`, `circulation-entrances`, `corner-window`, `describe-centreline-at` (+42)
-- `src/expr.ts` (66) — `block-stair`, `cursor-exhaustive`, `did-you-mean`, `error-value`, `expr`, `furniture-relations`, `import-module-lets`, `keep` (+58)
-- `src/facade.ts` (3) — `dims-auto-walls`, `dims-overall-skew`, `equivariance-corpus`
-- `src/finish.ts` (7) — `finish-landing-wc-zone`, `finish-levels`, `finish-sheet-degrade`, `finish`, `keep`, `lint-dwelling-reading`, `lint-furniture-on-stair`
-- `src/fix-apply.ts` (1) — `fix-apply`
-- `src/fix-producers.ts` (2) — `emit-opening-oracle`, `fix-printer`
-- `src/fixable-codes.ts` (1) — `fixable-codes`
-- `src/fixture-orientation.ts` (2) — `fixture-orientation`, `rectilinear-sides`
-- `src/fixtures-catalog.ts` (40) — `catalogue-images`, `clear-of-floor-furniture`, `docs-furniture-counts`, `equivariance-corpus`, `export-dxf-blocks`, `finish-furnish-bounds`, `finish-furnish`, `fixture-classifier-drift` (+32)
-- `src/format.ts` (65) — `axes`, `dim-faces`, `fence`, `furniture-against`, `furniture-lint`, `furniture-rotate`, `opening`, `openings-between` (+57)
-- `src/frame.ts` (51) — `compose-assoc`, `d4`, `equivariance-corpus`, `equivariance-fuzz`, `equivariance-scene`, `frame`, `furniture-mirror`, `symmetry` (+43)
-- `src/furnish-table.ts` (2) — `lint-island-fitting`, `lint-label-piece-missing`
-- `src/furnish.ts` (14) — `finish-furnish-bounds`, `finish-furnish-laws`, `finish-landing-wc-zone`, `finish-levels`, `finish-sheet-degrade`, `fuzz`, `keep`, `lint-furniture-on-stair` (+6)
-- `src/furniture-relation.ts` (2) — `furniture-relations`, `rect-ring`
-- `src/geometry.ts` (32) — `arc-openings`, `band`, `circle-enclosure`, `curves`, `dim-thickness-callout`, `doors`, `double-door-byte-identity`, `equivariance-corpus` (+24)
-- `src/geometry/arc-band.ts` (1) — `furniture-lint`
-- `src/geometry/arc.ts` (19) — `arc-openings`, `arc-radius-exact`, `arc-tessellation-error`, `band`, `circle-enclosure`, `curves`, `frame`, `furniture-lint` (+11)
-- `src/geometry/backend.ts` (1) — `joinery-oracle`
-- `src/geometry/band.ts` (16) — `arc-openings`, `band`, `describe-quantities`, `interner-oracle`, `joinery-oracle`, `joinery-split-oracle`, `joinery-split`, `joinery` (+8)
-- `src/geometry/clipper.ts` (1) — `joinery-oracle`
-- `src/geometry/grid-index.ts` (3) — `grid-index`, `huge-coordinates`, `room-overlap-oracle`
-- `src/geometry/intersect.ts` (5) — `band`, `intersect`, `joinery-oracle`, `joinery-split-oracle`, `joinery-pipeline`
-- `src/geometry/joinery.ts` (4) — `joinery-oracle`, `joinery-split-oracle`, `joinery-split`, `joinery`
-- `src/geometry/min-rect.ts` (1) — `min-rect`
-- `src/geometry/polygon.ts` (24) — `circulation-concave`, `dim-thickness-callout`, `furniture-label-fit`, `label-knockout`, `label-leaders`, `label-placement-oracle`, `label-placement`, `label-symbol-ink` (+16)
-- `src/geometry/rect.ts` (10) — `between-face-probes`, `block-stair-winders`, `finish-furnish-laws`, `finish-levels`, `label-placement-oracle`, `label-wrap`, `lint-clearances-kitchen-doors`, `lint-measure` (+2)
-- `src/geometry/room-ring.ts` (2) — `room-arc-edges`, `room-ring`
-- `src/geometry/union.ts` (3) — `band`, `joinery-oracle`, `union`
-- `src/grammar/tokens.ts` (40) — `arc-openings`, `arch-highlight`, `block-stair-lint`, `clause-order-byte-identity`, `closed-vocabularies`, `corner-window`, `did-you-mean`, `door-enums` (+32)
-- `src/hatches.ts` (11) — `export-dxf-hatch-patterns`, `export-pdf`, `floor-materials-byte-identity`, `joinery-split-oracle`, `joinery-split`, `model-range`, `outdoor`, `room-floor` (+3)
-- `src/impact.ts` (2) — `rectilinear-doors`, `rectilinear-rooms`
-- `src/import.ts` (41) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `block-stair-byte-identity`, `corner-window-byte-identity`, `dim-swap-reprint`, `dim-thickness-callout`, `drawing-budget` (+33)
-- `src/import/limits.ts` (1) — `openplan3d-malformed`
-- `src/index.ts` (463) — `acc-metadata`, `access-graph`, `access-policy`, `accessible-svg`, `af9-byte-identity`, `af9-fixes`, `agent-gallery`, `alias-match` (+455)
-- `src/input-limit.ts` (2) — `import-rooted`, `workspace-seams`
-- `src/intent-concepts.ts` (3) — `vocabulary-es-pt`, `vocabulary-living-dining`, `vocabulary-matcher-oracle`
-- `src/intent-feasibility.ts` (1) — `intent-infeasible`
-- `src/intent.ts` (2) — `site-street-optional`, `site`
-- `src/ir.ts` (198) — `access-policy`, `af9-byte-identity`, `af9-fixes`, `annotation-dim-lines`, `arc-openings`, `arc-radius-exact`, `attach`, `axes` (+190)
-- `src/label-fit.ts` (6) — `annotation-dim-lines`, `label-edge-relief`, `label-fit`, `label-leaders`, `label-symbol-ink`, `lint-thickness-unplaced`
-- `src/label-placement.ts` (8) — `label-edge-relief`, `label-fit`, `label-leaders`, `label-placement-oracle`, `label-placement`, `label-symbol-ink`, `label-wrap`, `north-arrow`
-- `src/lexer.ts` (14) — `clause-order-byte-identity`, `diagnostics-volume`, `diagnostics`, `error-value-law`, `expr`, `fmt-lossless`, `imperial-input`, `model-range` (+6)
-- `src/lint.ts` (62) — `annotation-collisions`, `annotation-small-rooms`, `block-stair-shaft`, `block-stair`, `equivariance-corpus`, `finish-furnish-bounds`, `lint-coverage`, `lint-fix-texts` (+54)
-- `src/lint/clearance-measure.ts` (4) — `finish-landing-wc-zone`, `lint-clearances-kitchen-doors`, `lint-island-fitting`, `repair-no-worse`
-- `src/lint/context.ts` (58) — `block-stair-landing`, `block-stair-lint`, `block-stair-shaft`, `block-stair`, `finish-landing-wc-zone`, `lint-clearances-kitchen-doors`, `lint-clearances-wc-window`, `lint-exterior-ring` (+50)
-- `src/lint/coverage.ts` (6) — `annotation-collisions`, `error-catalog-families`, `lint-coverage`, `lint-dwelling-reading`, `lint-rule-order`, `site-street-optional`
-- `src/lint/defining.ts` (3) — `finish-landing-wc-zone`, `lint-hint-paste`, `lint-room-contents`
-- `src/lint/fixture-paste.ts` (1) — `lint-clearances-wc-window`
-- `src/lint/measure.ts` (1) — `lint-measure`
-- `src/lint/provenance.ts` (4) — `check-set`, `lint-provenance`, `lint-stair-riser-too-high`, `schema-ids`
-- `src/lint/rule-ref.ts` (2) — `check-set`, `lint-hob-no-landing`
-- `src/lint/rules/annotations.ts` (2) — `annotation-collisions`, `annotation-dim-lines`
-- `src/lint/rules/circulation-facts.ts` (1) — `lint-attribution-budget`
-- `src/lint/rules/clearances.ts` (1) — `lint-accessible-wc-side-wall`
-- `src/lint/rules/dims.ts` (1) — `dim-text-mismatch`
-- `src/lint/rules/doors.ts` (2) — `lint-index-superset`, `swing-exact`
-- `src/lint/rules/enclosure.ts` (3) — `lint-exterior-ring`, `lint-index-superset`, `wall-closure-measure`
-- `src/lint/rules/index.ts` (13) — `block-stair-landing`, `block-stair-lint`, `error-catalog-families`, `finish-landing-wc-zone`, `lint-back-to-room-side-on`, `lint-clearances-kitchen-doors`, `lint-clearances-wc-window`, `lint-exterior-ring` (+5)
-- `src/lint/rules/per-room.ts` (3) — `fixture-classifier-drift`, `lint-fix-texts`, `lint-hob-no-landing`
-- `src/lint/rules/room-contents.ts` (2) — `lint-label-piece-missing`, `lint-table-no-seat`
-- `src/lint/rules/stairs.ts` (8) — `block-stair-landing`, `block-stair-lint`, `block-stair-winders-walking-arc`, `describe-stairs`, `lint-stair-no-void`, `lint-stair-riser-too-high`, `lint-stairs`, `repair-no-worse`
-- `src/lint/ruleset.ts` (21) — `block-stair-landing`, `block-stair-lint`, `block-stair-shaft`, `block-stair`, `circle-enclosure`, `finish-landing-wc-zone`, `lint-clearances-kitchen-doors`, `lint-clearances-wc-window` (+13)
-- `src/lint/storeys.ts` (52) — `block-stair-landing`, `block-stair-lint`, `block-stair-shaft`, `block-stair`, `lint-index-superset`, `lint-stair-no-void`, `lint-table-no-seat`, `block-stair-frames` (+44)
-- `src/lint/wc-front-zone.ts` (1) — `finish-landing-wc-zone`
-- `src/lsp.ts` (2) — `block-stair-lint`, `lsp-codeactions`
-- `src/manifest.ts` (9) — `cli-context`, `cli-manifest`, `cli-storey-names`, `context-starter`, `describe-depends`, `docs-flags`, `llms-full-drift`, `site-doors` (+1)
-- `src/markdown.ts` (7) — `label-fit`, `label-placement-oracle`, `label-wrap`, `room-adjacency-oracle`, `room-overlap-oracle`, `step-budget`, `vocabulary-matcher-oracle`
-- `src/naming.ts` (3) — `grid-index`, `lint-messages-id-free`, `room-overlap-oracle`
-- `src/next.ts` (3) — `cli-validate-next`, `next`, `silent-accepts`
-- `src/num-format.ts` (21) — `annotation-collisions`, `annotation-dim-lines`, `dim-thickness-callout`, `dims-overall-skew`, `emit-opening-oracle`, `export-dxf-hatch-patterns`, `export-dxf`, `fmt-lossless` (+13)
-- `src/opening-junctions.ts` (3) — `af9-byte-identity`, `af9-fixes`, `fixable-codes`
-- `src/opening-relation.ts` (3) — `openings-between`, `rectilinear-doors`, `rectilinear-sides`
-- `src/opening-schedule.ts` (2) — `sheet-annotations`, `window-kinds`
-- `src/parser.ts` (178) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `arc-radius-exact`, `attach`, `axes`, `block-stair-byte-identity`, `block-stair` (+170)
-- `src/pipeline.ts` (2) — `label-leaders`, `work-counts`
-- `src/plan-json.ts` (12) — `datum-ground`, `element-facets`, `format`, `garage`, `plan-json-dropped`, `plan-json-instances`, `polygon-rooms`, `section` (+4)
-- `src/plan-json/room-types.ts` (1) — `vocabulary-es-pt`
-- `src/plan-json/to-json.ts` (1) — `rect-ring`
-- `src/registry.ts` (66) — `af9-byte-identity`, `af9-fixes`, `annotation-collisions`, `arc-openings`, `block-stair-byte-identity`, `block-stair-winders-walking-arc`, `block-stair`, `corner-window-byte-identity` (+58)
-- `src/repair.ts` (3) — `clear-of-floor-furniture`, `finish-furnish-laws`, `finish-never-worse`
-- `src/reroll.ts` (3) — `keep`, `reroll-findrun-oracle`, `reroll`
-- `src/room-datums.ts` (5) — `openings-between`, `room-datums`, `segment-select`, `shared-grid-byte-identity`, `keep`
-- `src/room-tiling.ts` (7) — `rectilinear-doors`, `rectilinear-rooms-byte-identity`, `rectilinear-rooms`, `rectilinear-sides`, `wall-between-around`, `walls-from-rooms-clauses`, `walls-from-rooms`
-- `src/scene-build.ts` (30) — `annotation-collisions`, `annotation-dim-lines`, `annotation-small-rooms`, `dims-auto-walls`, `docs-furniture-counts`, `equivariance-fuzz`, `export-dxf`, `export-font-cjk` (+22)
-- `src/scene-memo.ts` (3) — `annotation-dim-lines`, `drawing-only`, `scene-memo`
-- `src/scene.ts` (75) — `arc-openings`, `arc-radius-exact`, `axes`, `band`, `bbox-derived-position`, `block-stair-winders-walking-arc`, `block-stair`, `corner-window` (+67)
-- `src/segment-select.ts` (1) — `segment-select`
-- `src/share.ts` (1) — `share-codec`
-- `src/sheet-tables.ts` (6) — `drawing-budget`, `export-pdf`, `schedule`, `sheet-annotations`, `sheet`, `wall-status-drawing`
-- `src/sheet-text.ts` (3) — `parse-expected`, `sheet-text`, `title-block-rows`
-- `src/sheet.ts` (12) — `chrome-hidden`, `closed-vocabularies`, `dim-stagger`, `dim-thickness-callout`, `dims-ground`, `export-dxf-hatch-patterns`, `finish`, `label-fit` (+4)
-- `src/site.ts` (3) — `site-street-optional`, `site`, `wall-face-probe`
-- `src/statement-print.ts` (3) — `dim-swap-reprint`, `fix-printer`, `keep`
-- `src/suggest.ts` (1) — `suggest`
-- `src/taste/arith.ts` (1) — `taste`
-- `src/taste/criteria.ts` (2) — `taste-separation`, `taste`
-- `src/taste/index.ts` (3) — `site-street-optional`, `taste-budget`, `taste`
-- `src/text-layout.ts` (13) — `annotation-dim-lines`, `escape-fuzz`, `furniture-label-fit`, `label-fit`, `label-knockout`, `label-leaders`, `label-placement-oracle`, `label-symbol-ink` (+5)
-- `src/text-metrics.ts` (9) — `dim-stagger`, `dim-thickness-callout`, `label-knockout`, `label-placement`, `north-arrow`, `sheet-text`, `text-layout`, `text-metrics` (+1)
-- `src/theme.ts` (27) — `docs-furniture-counts`, `element-facets`, `equivariance-scene`, `export-pdf`, `format`, `furniture-mirror`, `glyph-chirality`, `glyph-dispatch-table` (+19)
-- `src/types.ts` (9) — `datum`, `doors`, `element-cap`, `fixture-orientation`, `furniture-flush`, `furniture-lint`, `garage`, `keep` (+1)
-- `src/vertical.ts` (59) — `block-stair-frames`, `block-stair-shaft`, `block-stair-winders-walking-arc`, `block-stair-winders`, `block-stair`, `circulation-concave`, `circulation-translation`, `element-facets` (+51)
-- `src/view/camera.ts` (5) — `iso-camera`, `iso-mixed-heights`, `iso-painter-order`, `iso-projection`, `iso-sort`
-- `src/view/extrude.ts` (4) — `iso-mixed-heights`, `iso-painter-order`, `iso-projection`, `iso-sort`
-- `src/view/paint.ts` (4) — `iso-cli`, `iso-mixed-heights`, `iso-painter-order`, `iso-sort`
-- `src/vocabulary.ts` (9) — `alias-match`, `garage`, `grid-index`, `lint-label-piece-missing`, `room-overlap-oracle`, `vocabulary-es-pt`, `vocabulary-fallback`, `vocabulary-living-dining` (+1)
-- `src/wall-lowering.ts` (2) — `joinery-split`, `open-crossing`
-- `src/wall-ref.ts` (2) — `rectilinear-rooms`, `walls-from-rooms`
-- `src/while-fix.ts` (2) — `fixable-codes`, `while-fix`
-- `src/world.ts` (146) — `af9-byte-identity`, `af9-fixes`, `arc-openings`, `block-stair-byte-identity`, `circulation-unmeasured`, `clause-order-byte-identity`, `corner-window-byte-identity`, `corner-window` (+138)
+To find the tests of a `src` module, search this file for its path (`src/lint.ts`): a test line names the
+tests that import it directly, a helper line names a helper, and that helper's path, searched in turn, names
+the tests that reach the module through it. A module no line names is imported directly by no test or helper
+(it may still run through `src/index.ts` or another `src` module). Each line comes from its own file alone
+(no counts or totals), so an edit to one file moves only its line.
 
 ## Test files
 
-The first sentence of each file's header comment.
+The first sentence of each file's header comment, then the `src` modules and `test/` files it imports.
 
-- `test/acc-metadata.test.ts` — T4.1b — parsing accTitle/accDescr; T4.1b — accessible override; T4.1b — default-output invariant; T4.1b — describe() surfaces the explicit values; T4.1b — arch…
-- `test/access-graph.test.ts` — door access graph.
-- `test/access-policy.test.ts` — one access policy: every surface agrees on reachability; one access policy across storeys: a shaft relays only from a reachable room.
-- `test/accessible-svg.test.ts` — Cases: default output carries no accessibility metadata (byte-identical); accessible:true emits <title>, <desc>, role and aria-labelledby; the <desc> text is ex…
+- `test/acc-metadata.test.ts` — T4.1b — parsing accTitle/accDescr; T4.1b — accessible override; T4.1b — default-output invariant; T4.1b — describe() surfaces the explicit values; T4.1b — arch… Imports `src/describe.ts`, `src/index.ts`.
+- `test/access-graph.test.ts` — door access graph. Imports `src/index.ts`.
+- `test/access-policy.test.ts` — one access policy: every surface agrees on reachability; one access policy across storeys: a shaft relays only from a reachable room. Imports `src/analyze.ts`, `src/index.ts`, `src/ir.ts`, `test/helpers/arbitrary-plan.ts`, `test/helpers/corpus.ts`, `test/setup/fast-check.ts`.
+- `test/accessible-svg.test.ts` — Cases: default output carries no accessibility metadata (byte-identical); accessible:true emits <title>, <desc>, role and aria-labelledby; the <desc> text is ex… Imports `src/describe.ts`, `src/index.ts`.
 - `test/adr-public-copy.test.ts` — The published ADRs carry no private-repo path, no PR or issue number and no internal card id.
-- `test/af9-byte-identity.test.ts` — Card AF9 (moves and skeletons for refused openings and blocked doorways): the byte-identity law.
-- `test/af9-fixes.test.ts` — Card AF9 (phase A, ruling RM-D70): moves and skeletons for refused relational openings and blocked doorways (`docs/plans/ai-first-language/af9-design.md`).
+- `test/af9-byte-identity.test.ts` — Card AF9 (moves and skeletons for refused openings and blocked doorways): the byte-identity law. Imports `src/cli/io.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/block-stair-law.ts`, `test/helpers/opening-moves.ts`, `test/helpers/rectilinear-rooms-law.ts`.
+- `test/af9-fixes.test.ts` — Card AF9 (phase A, ruling RM-D70): moves and skeletons for refused relational openings and blocked doorways (`docs/plans/ai-first-language/af9-design.md`). Imports `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/import-walk.ts`, `test/helpers/opening-moves.ts`, `test/setup/fast-check.ts`.
 - `test/agent-docs-gate.test.ts` — agent docs name no blocked command.
-- `test/agent-gallery.test.ts` — The agent gallery (`/gallery` on the docs site): plans written by AI agents from a brief.
+- `test/agent-gallery.test.ts` — The agent gallery (`/gallery` on the docs site): plans written by AI agents from a brief. Imports `src/index.ts`.
 - `test/agent-manifests.test.ts` — The agent-directory manifests (`npm run gen:agent-manifests`) are one skill source published in each host's shape.
 - `test/agent-text-hygiene.test.ts` — Agent text and source comments do not regrow history.
 - `test/algebra-leaf.test.ts` — src/algebra/ is a leaf.
-- `test/alias-match.test.ts` — `W_ALIAS_MATCH` — the advisory that a room's use was inferred from an indirect alias, plus the shared `matchVocabulary` / `classifyLabelUses` core it rests on.
-- `test/anchors.test.ts` — source anchors — scene metadata; source anchors — SVG attributes; public API surface.
-- `test/annotate.test.ts` — annotate (opt-in data-span).
-- `test/annotation-collisions.test.ts` — Plan-soundness PS2.12: `W_ANNOTATION_OVERLAP` and `W_TITLE_OVERFLOW` (`src/lint/rules/annotations.ts`).
-- `test/annotation-dim-lines.test.ts` — Card SR7.74: `W_ANNOTATION_OVERLAP` reads a `dims auto` chain span's dimension line, and the tick at each end of it, as well as its figure.
-- `test/annotation-marks-ground.test.ts` — Card SR7.71: `W_ANNOTATION_OVERLAP` reports a `dims auto` number printed over a section mark (a stroke crosses its box, or it is over the mark's name) or over an `outdoor` surface's label.
-- `test/annotation-overprint.test.ts` — Card AL6: `W_ANNOTATION_OVERLAP` says, as data beside the warning, which text is printed over what (`diagnosticOverprint`, `src/lint/overprint-ref.ts`).
-- `test/annotation-small-rooms.test.ts` — #367: a room label in a small room.
+- `test/alias-match.test.ts` — `W_ALIAS_MATCH` — the advisory that a room's use was inferred from an indirect alias, plus the shared `matchVocabulary` / `classifyLabelUses` core it rests on. Imports `src/index.ts`, `src/vocabulary.ts`.
+- `test/anchors.test.ts` — source anchors — scene metadata; source anchors — SVG attributes; public API surface. Imports `src/index.ts`.
+- `test/annotate.test.ts` — annotate (opt-in data-span). Imports `src/index.ts`.
+- `test/annotation-collisions.test.ts` — Plan-soundness PS2.12: `W_ANNOTATION_OVERLAP` and `W_TITLE_OVERFLOW` (`src/lint/rules/annotations.ts`). Imports `src/analyze.ts`, `src/elements/dim.ts`, `src/index.ts`, `src/lint.ts`, `src/lint/coverage.ts`, `src/lint/rules/annotations.ts`, `src/num-format.ts`, `src/registry.ts`, `src/scene-build.ts`.
+- `test/annotation-dim-lines.test.ts` — Card SR7.74: `W_ANNOTATION_OVERLAP` reads a `dims auto` chain span's dimension line, and the tick at each end of it, as well as its figure. Imports `src/analyze.ts`, `src/ast.ts`, `src/elements/dim.ts`, `src/index.ts`, `src/ir.ts`, `src/label-fit.ts`, `src/lint/rules/annotations.ts`, `src/num-format.ts`, `src/scene-build.ts`, `src/scene-memo.ts`, `src/text-layout.ts`.
+- `test/annotation-marks-ground.test.ts` — Card SR7.71: `W_ANNOTATION_OVERLAP` reports a `dims auto` number printed over a section mark (a stroke crosses its box, or it is over the mark's name) or over an `outdoor` surface's label. Imports `src/index.ts`.
+- `test/annotation-overprint.test.ts` — Card AL6: `W_ANNOTATION_OVERLAP` says, as data beside the warning, which text is printed over what (`diagnosticOverprint`, `src/lint/overprint-ref.ts`). Imports `src/index.ts`, `test/helpers/cli.ts`.
+- `test/annotation-small-rooms.test.ts` — #367: a room label in a small room. Imports `src/analyze.ts`, `src/index.ts`, `src/lint.ts`, `src/scene-build.ts`.
 - `test/apt-debs-cache.test.ts` — Every apt install in ci.yml and nightly.yml runs inside an `apt-debs` restore/save pair, and the warm-up workflow installs each set the way its jobs do.
-- `test/arc-openings.test.ts` — Doors, windows and openings on a curved wall are drawn on the curve, and on a straight wall exactly as before (card ARC-W1).
-- `test/arc-radius-exact.test.ts` — arc radius — exact semicircle on a Pythagorean chord; arc radius — the exact tie is built as the exact semicircle, whichever way hypot rounds; arc radius — the…
-- `test/arc-tessellation-error.test.ts` — arc tessellation error statements.
-- `test/arc-window-attribution.test.ts` — PS0.12 — a window on an arc edge is attributed from the shape.
-- `test/arch-highlight.test.ts` — The docs site's ArchLang highlighter — the vocabulary weld and the three properties that make it safe to render through `v-html`.
-- `test/ascii.test.ts` — ascii backend — golden text plans; ascii backend — determinism & invariants; ascii backend — degenerate scenes.
-- `test/ast-values-frozen.test.ts` — the tables ast.ts exports are deep-frozen: they are public values, so no consumer can edit them for everyone.
-- `test/attach.test.ts` — T1a — opening attachment; T1b — swing into / hinge near; S.2 — an attachment position is an expression; S.2 — every refusal in the slot is coded; PS0.19 — `at <…
-- `test/axes.test.ts` — axes — GB/T 50001 numbering (derived, never authored); axes — parsing; axes — render pass; axes — the `dims auto` middle chain becomes the axis chain; axes — de…
+- `test/arc-openings.test.ts` — Doors, windows and openings on a curved wall are drawn on the curve, and on a straight wall exactly as before (card ARC-W1). Imports `src/ast.ts`, `src/elements/window.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/grammar/tokens.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/scene.ts`, `src/world.ts`, `test/helpers/arc-openings-law.ts`, `test/helpers/digest.ts`, `test/helpers/world.ts`, `test/tables/arc-openings-plans.ts`.
+- `test/arc-radius-exact.test.ts` — arc radius — exact semicircle on a Pythagorean chord; arc radius — the exact tie is built as the exact semicircle, whichever way hypot rounds; arc radius — the… Imports `src/ast.ts`, `src/geometry/arc.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene.ts`, `test/helpers/path-prim.ts`.
+- `test/arc-tessellation-error.test.ts` — arc tessellation error statements. Imports `src/geometry/arc.ts`.
+- `test/arc-window-attribution.test.ts` — PS0.12 — a window on an arc edge is attributed from the shape. Imports `src/index.ts`.
+- `test/arch-highlight.test.ts` — The docs site's ArchLang highlighter — the vocabulary weld and the three properties that make it safe to render through `v-html`. Imports `src/grammar/tokens.ts`, `test/helpers/tmp.ts`.
+- `test/ascii.test.ts` — ascii backend — golden text plans; ascii backend — determinism & invariants; ascii backend — degenerate scenes. Imports `src/index.ts`.
+- `test/ast-values-frozen.test.ts` — the tables ast.ts exports are deep-frozen: they are public values, so no consumer can edit them for everyone. Imports `src/ast.ts`.
+- `test/attach.test.ts` — T1a — opening attachment; T1b — swing into / hinge near; S.2 — an attachment position is an expression; S.2 — every refusal in the slot is coded; PS0.19 — `at <… Imports `src/attach.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
+- `test/axes.test.ts` — axes — GB/T 50001 numbering (derived, never authored); axes — parsing; axes — render pass; axes — the `dims auto` middle chain becomes the axis chain; axes — de… Imports `src/axes.ts`, `src/backends/ascii.ts`, `src/format.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene.ts`, `test/helpers/cli.ts`.
 - `test/backlog-index.test.ts` — The backlog holds open work only, and `docs/backlog-index.md` lists exactly its entries (card EH3.2).
-- `test/band.test.ts` — `src/geometry/band.ts` — a wall's two faces, its mitred corners and its caps, as exact edge loops.
-- `test/bbox-derived-position.test.ts` — door `swing into <room>` asks the room's floor, not its bounding box; `furniture … against wall <w> in <room>` probes the floor, not the bounding box; dimReach'…
+- `test/band.test.ts` — `src/geometry/band.ts` — a wall's two faces, its mitred corners and its caps, as exact edge loops. Imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/intersect.ts`, `src/geometry/union.ts`, `src/scene.ts`.
+- `test/bbox-derived-position.test.ts` — door `swing into <room>` asks the room's floor, not its bounding box; `furniture … against wall <w> in <room>` probes the floor, not the bounding box; dimReach'… Imports `src/chrome-layout.ts`, `src/index.ts`, `src/scene.ts`.
 - `test/bench-compare.test.ts` — bench/compare.mjs.
-- `test/between-face-probes.test.ts` — between is read off the host wall's faces.
-- `test/biome-steps.test.ts` — `check:quick`'s biome steps go on when biome is handed only paths it skips (backlog SR.8, RM0.11 (2)).
-- `test/block-stair-byte-identity.test.ts` — Block stairs (issue #362, card S1): the byte-identity law.
-- `test/block-stair-frames.test.ts` — A block stair under the whole group D4 (issue #362, card S1).
-- `test/block-stair-landing.test.ts` — A block stair's landings between its flights, and a rising block read to the height asked (issue #362, card S4, `archlang-lab/plans/preview-and-remodel/research/2026-11-02-j11-stairs-s4.md`).
-- `test/block-stair-lint.test.ts` — What lint and `describe` say of a block stair on one storey (issue #362).
-- `test/block-stair-shaft.test.ts` — A block stair across storeys (issue #362): one id is one shaft, the same block on both stops, and the head a flight from below arrives at is that flight's, read on its own footprint.
-- `test/block-stair-winders-byte-identity.test.ts` — Winders on a block stair: the byte-identity law.
-- `test/block-stair-winders-walking-arc.test.ts` — The walking line over a winder landing is the arc lint credits (backlog ST.2).
-- `test/block-stair-winders.test.ts` — Winders on a block stair: `landing … winders <n>` divides a quarter-turn landing, `width` × `width`, into `n` tapered steps fanning from its inner corner.
-- `test/block-stair.test.ts` — One stair of several pieces (issue #362, card S1): `stair id=s dir up width 1000 { flight … landing … flight … }`.
+- `test/between-face-probes.test.ts` — between is read off the host wall's faces. Imports `src/analyze.ts`, `src/geometry/rect.ts`, `src/index.ts`, `src/ir.ts`.
+- `test/biome-steps.test.ts` — `check:quick`'s biome steps go on when biome is handed only paths it skips (backlog SR.8, RM0.11 (2)). Imports `test/helpers/tmp.ts`.
+- `test/block-stair-byte-identity.test.ts` — Block stairs (issue #362, card S1): the byte-identity law. Imports `src/cli/io.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/af7-notes.ts`, `test/helpers/block-stair-law.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/tables/block-stair-plans.ts`.
+- `test/block-stair-frames.test.ts` — A block stair under the whole group D4 (issue #362, card S1). Imports `src/index.ts`, `src/ir.ts`, `src/vertical.ts`, `test/helpers/d4-oracle.ts`, `test/tables/block-stair-plans.ts`.
+- `test/block-stair-landing.test.ts` — A block stair's landings between its flights, and a rising block read to the height asked (issue #362, card S4, `archlang-lab/plans/preview-and-remodel/research/2026-11-02-j11-stairs-s4.md`). Imports `src/analyze.ts`, `src/index.ts`, `src/lint/context.ts`, `src/lint/rules/index.ts`, `src/lint/rules/stairs.ts`, `src/lint/ruleset.ts`, `src/lint/storeys.ts`, `test/helpers/d4-oracle.ts`, `test/tables/block-stair-plans.ts`.
+- `test/block-stair-lint.test.ts` — What lint and `describe` say of a block stair on one storey (issue #362). Imports `src/analyze.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/lint/context.ts`, `src/lint/rules/index.ts`, `src/lint/rules/stairs.ts`, `src/lint/ruleset.ts`, `src/lint/storeys.ts`, `src/lsp.ts`, `test/helpers/d4-oracle.ts`, `test/tables/block-stair-plans.ts`.
+- `test/block-stair-shaft.test.ts` — A block stair across storeys (issue #362): one id is one shaft, the same block on both stops, and the head a flight from below arrives at is that flight's, read on its own footprint. Imports `src/analyze.ts`, `src/index.ts`, `src/lint.ts`, `src/lint/context.ts`, `src/lint/ruleset.ts`, `src/lint/storeys.ts`, `src/vertical.ts`, `test/tables/block-stair-plans.ts`.
+- `test/block-stair-winders-byte-identity.test.ts` — Winders on a block stair: the byte-identity law. Imports `src/index.ts`, `test/helpers/block-stair-winders-law.ts`, `test/helpers/byte-identity-digest.ts`.
+- `test/block-stair-winders-walking-arc.test.ts` — The walking line over a winder landing is the arc lint credits (backlog ST.2). Imports `src/analyze.ts`, `src/index.ts`, `src/lint/rules/stairs.ts`, `src/registry.ts`, `src/scene.ts`, `src/vertical.ts`, `test/helpers/block-stair-winders-drawn.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/block-stair-plans.ts`.
+- `test/block-stair-winders.test.ts` — Winders on a block stair: `landing … winders <n>` divides a quarter-turn landing, `width` × `width`, into `n` tapered steps fanning from its inner corner. Imports `src/analyze.ts`, `src/geometry/rect.ts`, `src/index.ts`, `src/ir.ts`, `src/vertical.ts`, `test/tables/block-stair-plans.ts`.
+- `test/block-stair.test.ts` — One stair of several pieces (issue #362, card S1): `stair id=s dir up width 1000 { flight … landing … flight … }`. Imports `src/analyze.ts`, `src/cursor.ts`, `src/expr.ts`, `src/index.ts`, `src/ir.ts`, `src/lint.ts`, `src/lint/context.ts`, `src/lint/ruleset.ts`, `src/lint/storeys.ts`, `src/parser.ts`, `src/registry.ts`, `src/scene.ts`, `src/vertical.ts`, `test/tables/block-stair-plans.ts`.
 - `test/brand-assets.test.ts` — Brand-asset copy-fidelity gate.
-- `test/brief-bound-caption.test.ts` — PS4.4: the gross internal area is never computed inside `compile()`.
-- `test/brief-bound.test.ts` — PS4.4 — brief-bound dimensions: the gross internal area fact (`describe().totals`) and the intent assertions that bind a brief's stated sizes (`grossInternalAreaM2`, `roomDimensions`).
-- `test/bump-lockstep.test.ts` — `scripts/bump-lockstep.ts` rewrites exactly the pinned release fields and nothing else: run on a tmp copy of the manifests and the lock, undo exactly the expected edits, compare every byte.
-- `test/cache.test.ts` — compile cache — hits & eviction.
-- `test/carve-inward-walk.test.ts` — a far seed past a stair no longer takes the doorway's width (hillside-villa's landing); furniture within R + δ of a doorway's face blocks it: the threshold, fro…
-- `test/catalogue-images.test.ts` — The symbol catalogue's pictures (product-roadmap card RM8.5): every fixture family has its generated image in `docs-site/public/catalogue/` (its 2D symbol and, in the same picture, its 3D preview, by `scripts/specimen...
+- `test/brief-bound-caption.test.ts` — PS4.4: the gross internal area is never computed inside `compile()`. Imports `src/analyze/gross-area.ts`, `src/index.ts`.
+- `test/brief-bound.test.ts` — PS4.4 — brief-bound dimensions: the gross internal area fact (`describe().totals`) and the intent assertions that bind a brief's stated sizes (`grossInternalAreaM2`, `roomDimensions`). Imports `src/analyze/gross-area.ts`, `src/index.ts`.
+- `test/bump-lockstep.test.ts` — `scripts/bump-lockstep.ts` rewrites exactly the pinned release fields and nothing else: run on a tmp copy of the manifests and the lock, undo exactly the expected edits, compare every byte. Imports `test/helpers/tmp.ts`.
+- `test/cache.test.ts` — compile cache — hits & eviction. Imports `src/compile.ts`, `src/index.ts`.
+- `test/carve-inward-walk.test.ts` — a far seed past a stair no longer takes the doorway's width (hillside-villa's landing); furniture within R + δ of a doorway's face blocks it: the threshold, fro… Imports `src/analyze/circulation.ts`, `src/index.ts`.
+- `test/catalogue-images.test.ts` — The symbol catalogue's pictures (product-roadmap card RM8.5): every fixture family has its generated image in `docs-site/public/catalogue/` (its 2D symbol and, in the same picture, its 3D preview, by `scripts/specimen... Imports `src/elements/fixtures-glyphs.ts`, `src/fixtures-catalog.ts`, `src/index.ts`.
 - `test/changelog-unreleased.test.ts` — CHANGELOG lines land under Unreleased, no released line is deleted, and a release PR is exempt.
 - `test/check-drift.test.ts` — `scripts/check-drift.ts` runs `tsx scripts/gen-*.ts` generators in one process and every later one as a child once an artifact's bytes change; `scripts/direct-run.ts` runs a generator started directly, through a junct...
 - `test/check-quick-workspaces.test.ts` — `check:quick` and `typecheck:all` name the same workspaces.
-- `test/check-set.test.ts` — public check set: every case judged; each column derived from its sources.
-- `test/chrome-hidden.test.ts` — `north … hidden`, `scale … hidden`, `title hidden` (issue #405): the mark goes, the fact stays.
+- `test/check-set.test.ts` — public check set: every case judged; each column derived from its sources. Imports `src/index.ts`, `src/lint/provenance.ts`, `src/lint/rule-ref.ts`.
+- `test/chrome-hidden.test.ts` — `north … hidden`, `scale … hidden`, `title hidden` (issue #405): the mark goes, the fact stays. Imports `src/chrome-layout.ts`, `src/index.ts`, `src/parser.ts`, `src/sheet.ts`.
 - `test/ci-proven.test.ts` — scripts/ci-proven.mjs: when a push to `main` is proven by a train PR's full CI run.
 - `test/ci-runs-check-scripts.test.ts` — `npm run check` is a local chain that CI never runs as a whole.
-- `test/circle-enclosure.test.ts` — W_ROOM_NOT_ENCLOSED on a circle room enclosed by arc walls; straight walls never back a circle room (documented); the verdict is D4-equivariant under `place`.
-- `test/circulation-concave.test.ts` — circulation — a concave room's routing anchor is on the room, not on its notch lip.
-- `test/circulation-entrances.test.ts` — each room walks from its nearest entrance; two entrances that seed one cell (the fuzz gate's seed 1438601647).
-- `test/circulation-hand-derived.test.ts` — G.11 — a curved walk, derived by hand: the drum; G.11 — a second shape class: an open arc with a free end.
-- `test/circulation-lint.test.ts` — circulation lint.
-- `test/circulation-room-bottlenecks.test.ts` — roomBottlenecks reads exactly what computeCirculation measures.
-- `test/circulation-translation.test.ts` — circulation is invariant under a non-integer translation of the resolved plan.
-- `test/circulation-unmeasured.test.ts` — G.5 — circulation reports every room it cannot measure; G.5 — a curved wall obstructs the arc it is drawn as.
-- `test/circulation.test.ts` — circulation — facts on the nav grid.
+- `test/circle-enclosure.test.ts` — W_ROOM_NOT_ENCLOSED on a circle room enclosed by arc walls; straight walls never back a circle room (documented); the verdict is D4-equivariant under `place`. Imports `src/analyze.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/index.ts`, `src/ir.ts`, `src/lint/ruleset.ts`, `src/parser.ts`.
+- `test/circulation-concave.test.ts` — circulation — a concave room's routing anchor is on the room, not on its notch lip. Imports `src/analyze.ts`, `src/analyze/circulation-overlay.ts`, `src/ast.ts`, `src/geometry/polygon.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/vertical.ts`.
+- `test/circulation-entrances.test.ts` — each room walks from its nearest entrance; two entrances that seed one cell (the fuzz gate's seed 1438601647). Imports `src/index.ts`, `test/helpers/corpus.ts`, `test/helpers/d4-oracle.ts`.
+- `test/circulation-hand-derived.test.ts` — G.11 — a curved walk, derived by hand: the drum; G.11 — a second shape class: an open arc with a free end. Imports `src/index.ts`.
+- `test/circulation-lint.test.ts` — circulation lint. Imports `src/index.ts`.
+- `test/circulation-room-bottlenecks.test.ts` — roomBottlenecks reads exactly what computeCirculation measures. Imports `src/analyze/circulation.ts`, `src/index.ts`, `test/helpers/world.ts`.
+- `test/circulation-translation.test.ts` — circulation is invariant under a non-integer translation of the resolved plan. Imports `src/analyze.ts`, `src/analyze/circulation.ts`, `src/ast.ts`, `src/ir.ts`, `src/vertical.ts`.
+- `test/circulation-unmeasured.test.ts` — G.5 — circulation reports every room it cannot measure; G.5 — a curved wall obstructs the arc it is drawn as. Imports `src/index.ts`, `src/world.ts`, `test/helpers/corpus.ts`.
+- `test/circulation.test.ts` — circulation — facts on the nav grid. Imports `src/index.ts`.
 - `test/claude-plugin.test.ts` — The Claude Code plugin is a slim, self-contained folder, `plugins/archlang/`: the plugin directory rejects any plugin folder holding a file over 5 MiB, and the repo root carries an 11 MB font.
-- `test/clause-order-byte-identity.test.ts` — Order-free trailing clauses (`src/clause-order.ts`): the byte-identity law, the reordered forms, the duplicate diagnostic `E_DUP_CLAUSE`, and a permutation property over the examples.
-- `test/clear-of-floor-furniture.test.ts` — `FixtureSpec.clearOfFloor`, `FixtureSpec.low` and `FixtureSpec.carries` — a wall-hung TV over a low unit (showcase-redesign SR7.4).
-- `test/cli-batch.test.ts` — CLI — batch; runPool — bounded concurrency; aggregateExit — one code for many files; perFileJson — the agent-facing per-file shape.
-- `test/cli-commands.test.ts` — CLI — fmt; CLI — watch; CLI — manifest / capabilities.
-- `test/cli-context.test.ts` — `arch context --section` — bounded agent context.
-- `test/cli-contract.test.ts` — the contract table covers the manifest.
-- `test/cli-exit-parse.test.ts` — impact and fmt exit 2 on a plan that does not parse; fmt returns it verbatim and says it refused (EH1.18, AF6).
-- `test/cli-expected-hash.test.ts` — --expected-hash: a stale read refuses before anything is computed or written; --expected-hash: a matching read writes, and reports the revisions; --expected-has…
-- `test/cli-finish.test.ts` — arch finish — the write boundary; arch finish — exit codes; arch finish — a plan with `level` blocks.
-- `test/cli-fix-backup.test.ts` — arch fix — safe retries (--backup / diff preview).
-- `test/cli-fix-suggest.test.ts` — arch fix; arch suggest.
-- `test/cli-flag-matrix.test.ts` — the flag matrix — every (command, flag) has an exercising test; import; batch; compile; md; preview; new; spec; fix and repair.
+- `test/clause-order-byte-identity.test.ts` — Order-free trailing clauses (`src/clause-order.ts`): the byte-identity law, the reordered forms, the duplicate diagnostic `E_DUP_CLAUSE`, and a permutation property over the examples. Imports `src/clause-order.ts`, `src/cli/io.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/lexer.ts`, `src/parser.ts`, `src/world.ts`, `test/helpers/clause-order-law.ts`.
+- `test/clear-of-floor-furniture.test.ts` — `FixtureSpec.clearOfFloor`, `FixtureSpec.low` and `FixtureSpec.carries` — a wall-hung TV over a low unit (showcase-redesign SR7.4). Imports `src/fixtures-catalog.ts`, `src/index.ts`, `src/repair.ts`.
+- `test/cli-batch.test.ts` — CLI — batch; runPool — bounded concurrency; aggregateExit — one code for many files; perFileJson — the agent-facing per-file shape. Imports `src/cli/serialize.ts`, `src/index.ts`, `test/helpers/cli.ts`.
+- `test/cli-commands.test.ts` — CLI — fmt; CLI — watch; CLI — manifest / capabilities. Imports `src/index.ts`, `test/helpers/cli.ts`.
+- `test/cli-context.test.ts` — `arch context --section` — bounded agent context. Imports `src/cli/commands-meta.ts`, `src/error-catalog.ts`, `src/manifest.ts`, `test/helpers/cli.ts`.
+- `test/cli-contract.test.ts` — the contract table covers the manifest. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/tmp.ts`, `test/tables/cli-contract-cases.ts`.
+- `test/cli-exit-parse.test.ts` — impact and fmt exit 2 on a plan that does not parse; fmt returns it verbatim and says it refused (EH1.18, AF6). Imports `src/cli/io.ts`, `test/helpers/cli.ts`.
+- `test/cli-expected-hash.test.ts` — --expected-hash: a stale read refuses before anything is computed or written; --expected-hash: a matching read writes, and reports the revisions; --expected-has… Imports `src/cli/commands-author.ts`, `src/cli/io.ts`, `src/cli/source-hash.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/digest.ts`.
+- `test/cli-finish.test.ts` — arch finish — the write boundary; arch finish — exit codes; arch finish — a plan with `level` blocks. Imports `test/helpers/cli.ts`, `test/helpers/tmp.ts`.
+- `test/cli-fix-backup.test.ts` — arch fix — safe retries (--backup / diff preview). Imports `test/helpers/cli.ts`.
+- `test/cli-fix-suggest.test.ts` — arch fix; arch suggest. Imports `test/helpers/cli.ts`.
+- `test/cli-flag-matrix.test.ts` — the flag matrix — every (command, flag) has an exercising test; import; batch; compile; md; preview; new; spec; fix and repair. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/tables/cli-flags-exercised.ts`.
 - `test/cli-flush.test.ts` — CLI — stdout is flushed before the process exits.
-- `test/cli-fmt-write-failure.test.ts` — `fmt --write` on a read-only target reports an `ok:false` CLI error with exit 1 and leaves the file untouched.
-- `test/cli-help.test.ts` — FLAG_KEYS — no drift vs the manifest; help renderers (pure); CLI — help & version; CLI — unknown command / unknown flag; CLI — `-o -` conflicts with --json.
-- `test/cli-human-fix.test.ts` — CLI — human-mode diagnostics carry the catalog fix.
-- `test/cli-intent.test.ts` — arch validate --intent; arch score; arch validate --intent: brief-bound measures (PS4.4); arch validate --intent: every storey.
+- `test/cli-fmt-write-failure.test.ts` — `fmt --write` on a read-only target reports an `ok:false` CLI error with exit 1 and leaves the file untouched. Imports `test/helpers/cli.ts`.
+- `test/cli-help.test.ts` — FLAG_KEYS — no drift vs the manifest; help renderers (pure); CLI — help & version; CLI — unknown command / unknown flag; CLI — `-o -` conflicts with --json. Imports `src/cli/help.ts`, `src/cli/io.ts`, `src/index.ts`, `test/helpers/cli.ts`.
+- `test/cli-human-fix.test.ts` — CLI — human-mode diagnostics carry the catalog fix. Imports `src/index.ts`, `test/helpers/cli.ts`.
+- `test/cli-intent.test.ts` — arch validate --intent; arch score; arch validate --intent: brief-bound measures (PS4.4); arch validate --intent: every storey. Imports `test/helpers/cli.ts`.
 - `test/cli-io-seam.test.ts` — the CLI writes through CliIo.
-- `test/cli-levels.test.ts` — v1.21 CLI — compile writes one file per storey; v1.21 CLI — describe --level is a display filter; v1.21 CLI — the level-free path is unchanged.
-- `test/cli-link.test.ts` — `archlang link` — a URL that opens a plan in the hosted playground, for handing to a person.
-- `test/cli-manifest.test.ts` — manifest — no drift vs the CLI dispatch; package.json bins; manifest — content; manifest — examples; manifest — fixture categories match the glyph renderer.
-- `test/cli-narrow.test.ts` — DESCRIBE_KEYS — no drift vs the real describe() result; describe --facts; describe --select; describe --room; lint/validate --code, --severity — display filters…
-- `test/cli-output-format.test.ts` — `compile -o plan.<ext>` with no `-f` writes what the extension says.
-- `test/cli-output-paths.test.ts` — Where `-o` writes (checker-reach CR2 group A).
-- `test/cli-plan-json-roundtrip.test.ts` — compile -f json → compile --from-json (the whole corpus); compile -f json writes the existing projection; the stdin pipe (the real binary) and the refusals.
-- `test/cli-preview-review.test.ts` — preview --review: the fixture's five warnings; preview --review: clean plans, storeys and the corpus; preview --review: one mark per warning, and no ring on a g…
-- `test/cli-preview.test.ts` — CLI — preview (PNG you can look at).
-- `test/cli-storey-names.test.ts` — The two small CLI items of issue #405: `{level}` in `-o` and `--flag=value`.
-- `test/cli-structured.test.ts` — arch ast; arch compile --from-json; arch validate --graph; arch complete.
-- `test/cli-theme.test.ts` — **`--theme <name>` on the CLI** (RM8.4, backlog VA.4): the `rendered` theme (and every other named theme) reachable without writing `theme <name>` into the source.
-- `test/cli-validate-next.test.ts` — validate --json · next is purely additive; validate · next tiers through the CLI.
-- `test/cli.test.ts` — CLI — agent contract; CLI — compile file-writing side effects.
-- `test/closed-vocabularies.test.ts` — Every CLOSED value set in the language must be highlightable.
-- `test/compile-path-intent.test.ts` — Card NR.10's premise, pinned: `compile()` never raises an intent violation (`E_INTENT_*`, only `validateIntent` does), so the compile path's fix column (`src/error-catalog-fixes.ts`) leaves those rows out and `compile...
-- `test/compile.test.ts` — compile — valid studio; compile — determinism; compile — grid snap; compile — string escaping; compile — error cases.
-- `test/compose-assoc.test.ts` — `place` composes ASSOCIATIVELY: every level reaches into its own descendants the way the root does, and none reaches out (ADR 0016 §3, backlog E.16).
-- `test/conflict-related-spans.test.ts` — Card AF7: a conflict names the statements behind it.
-- `test/context-size.test.ts` — Every stated size of the agent bundle (`llms-full.txt`, what `archlang context` prints) is true.
-- `test/context-starter.test.ts` — `archlang context --level starter` (PS7.2): one screen for a weak model, with the same truth as the full context.
-- `test/core-no-3d.test.ts` — Boundary: 3D lives only in `packages/archlang-3d`, never a core dependency (AGENTS.md hard rules).
-- `test/corner-window-byte-identity.test.ts` — The corner window and the position on an open boundary (issue #401): the byte-identity law.
-- `test/corner-window.test.ts` — A window round a corner, and a position on an open boundary (issue #401, points 4 and 2).
-- `test/cursor-exhaustive.test.ts` — `cursor.ts`'s `statementExprs` is a compiler-enforced mapped type (`STATEMENT_EXPRS`): adding a `Statement` kind now fails typecheck until it is handled.
-- `test/curves.test.ts` — arcFromChord — the closed-form centre solve; the tessellator — one fixed angular step, integer vertex count; closed-form arc queries (never sampled from the tes…
-- `test/d4.test.ts` — D4 — the group; D4 — faithful actions agree with the matrix; D4 — the normal form is frame.ts's; D4 — the degree helpers keep their exact arithmetic; D4 — insta…
+- `test/cli-levels.test.ts` — v1.21 CLI — compile writes one file per storey; v1.21 CLI — describe --level is a display filter; v1.21 CLI — the level-free path is unchanged. Imports `src/index.ts`, `test/helpers/cli.ts`.
+- `test/cli-link.test.ts` — `archlang link` — a URL that opens a plan in the hosted playground, for handing to a person. Imports `src/cli/link.ts`, `test/helpers/cli.ts`, `test/helpers/corpus.ts`, `test/helpers/tmp.ts`.
+- `test/cli-manifest.test.ts` — manifest — no drift vs the CLI dispatch; package.json bins; manifest — content; manifest — examples; manifest — fixture categories match the glyph renderer. Imports `src/elements/fixtures-glyphs.ts`, `src/index.ts`, `src/manifest.ts`.
+- `test/cli-narrow.test.ts` — DESCRIBE_KEYS — no drift vs the real describe() result; describe --facts; describe --select; describe --room; lint/validate --code, --severity — display filters… Imports `src/cli/commands-analyze.ts`, `src/index.ts`, `test/helpers/cli.ts`.
+- `test/cli-output-format.test.ts` — `compile -o plan.<ext>` with no `-f` writes what the extension says. Imports `src/cli/io.ts`, `test/helpers/cli.ts`.
+- `test/cli-output-paths.test.ts` — Where `-o` writes (checker-reach CR2 group A). Imports `test/helpers/cli.ts`.
+- `test/cli-plan-json-roundtrip.test.ts` — compile -f json → compile --from-json (the whole corpus); compile -f json writes the existing projection; the stdin pipe (the real binary) and the refusals. Imports `src/cli/io.ts`, `src/cli/serialize.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/corpus.ts`, `test/tables/plan-json-gaps.ts`.
+- `test/cli-preview-review.test.ts` — preview --review: the fixture's five warnings; preview --review: clean plans, storeys and the corpus; preview --review: one mark per warning, and no ring on a g… Imports `src/cli/review.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/corpus.ts`, `test/helpers/digest.ts`.
+- `test/cli-preview.test.ts` — CLI — preview (PNG you can look at). Imports `src/index.ts`, `test/helpers/cli.ts`.
+- `test/cli-storey-names.test.ts` — The two small CLI items of issue #405: `{level}` in `-o` and `--flag=value`. Imports `src/cli/io.ts`, `src/manifest.ts`, `test/helpers/cli.ts`.
+- `test/cli-structured.test.ts` — arch ast; arch compile --from-json; arch validate --graph; arch complete. Imports `test/helpers/cli.ts`.
+- `test/cli-theme.test.ts` — **`--theme <name>` on the CLI** (RM8.4, backlog VA.4): the `rendered` theme (and every other named theme) reachable without writing `theme <name>` into the source. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/corpus.ts`, `test/helpers/digest.ts`.
+- `test/cli-validate-next.test.ts` — validate --json · next is purely additive; validate · next tiers through the CLI. Imports `src/next.ts`, `test/helpers/cli.ts`, `test/helpers/validate-json-run.ts`.
+- `test/cli.test.ts` — CLI — agent contract; CLI — compile file-writing side effects. Imports `src/index.ts`, `test/helpers/cli.ts`.
+- `test/closed-vocabularies.test.ts` — Every CLOSED value set in the language must be highlightable. Imports `src/ast.ts`, `src/grammar/tokens.ts`, `src/sheet.ts`.
+- `test/compile-path-intent.test.ts` — Card NR.10's premise, pinned: `compile()` never raises an intent violation (`E_INTENT_*`, only `validateIntent` does), so the compile path's fix column (`src/error-catalog-fixes.ts`) leaves those rows out and `compile... Imports `src/index.ts`, `test/helpers/import-walk.ts`.
+- `test/compile.test.ts` — compile — valid studio; compile — determinism; compile — grid snap; compile — string escaping; compile — error cases. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
+- `test/compose-assoc.test.ts` — `place` composes ASSOCIATIVELY: every level reaches into its own descendants the way the root does, and none reaches out (ADR 0016 §3, backlog E.16). Imports `src/analyze.ts`, `src/frame.ts`, `src/index.ts`, `src/ir.ts`.
+- `test/conflict-related-spans.test.ts` — Card AF7: a conflict names the statements behind it. Imports `src/diagnostics.ts`, `src/index.ts`.
+- `test/context-size.test.ts` — Every stated size of the agent bundle (`llms-full.txt`, what `archlang context` prints) is true. Imports `src/cli/commands-meta.ts`, `src/context-size.ts`.
+- `test/context-starter.test.ts` — `archlang context --level starter` (PS7.2): one screen for a weak model, with the same truth as the full context. Imports `src/cli/commands-meta.ts`, `src/cli/context-starter.ts`, `src/error-catalog.ts`, `src/index.ts`, `src/manifest.ts`, `test/helpers/cli.ts`.
+- `test/core-no-3d.test.ts` — Boundary: 3D lives only in `packages/archlang-3d`, never a core dependency (AGENTS.md hard rules). Imports `test/helpers/imports.ts`.
+- `test/corner-window-byte-identity.test.ts` — The corner window and the position on an open boundary (issue #401): the byte-identity law. Imports `src/cli/io.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/af7-notes.ts`, `test/helpers/block-stair-law.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/tables/corner-window-plans.ts`.
+- `test/corner-window.test.ts` — A window round a corner, and a position on an open boundary (issue #401, points 4 and 2). Imports `src/ast.ts`, `src/elements/window.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/scene.ts`, `src/world.ts`, `test/helpers/d4-oracle.ts`, `test/helpers/dxf.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/tables/corner-window-plans.ts`.
+- `test/cursor-exhaustive.test.ts` — `cursor.ts`'s `statementExprs` is a compiler-enforced mapped type (`STATEMENT_EXPRS`): adding a `Statement` kind now fails typecheck until it is handled. Imports `src/ast.ts`, `src/cursor.ts`, `src/expr.ts`, `src/parser.ts`, `test/helpers/arbitrary-plan.ts`, `test/helpers/corpus.ts`, `test/setup/fast-check.ts`.
+- `test/curves.test.ts` — arcFromChord — the closed-form centre solve; the tessellator — one fixed angular step, integer vertex count; closed-form arc queries (never sampled from the tes… Imports `src/export/dxf.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `test/helpers/cli.ts`, `test/helpers/path-prim.ts`.
+- `test/d4.test.ts` — D4 — the group; D4 — faithful actions agree with the matrix; D4 — the normal form is frame.ts's; D4 — the degree helpers keep their exact arithmetic; D4 — insta… Imports `src/algebra/d4.ts`, `src/ast.ts`, `src/describe.ts`, `src/frame.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
 - `test/dataset-model-authoring.test.ts` — The model-authoring dataset config, offline: the Message Batches client against a mocked fetch (request shape, cache_control, refusals, resume) and `build` on fixture results (deterministic, replayed from its JSONL, c...
-- `test/dataset.test.ts` — Cases: emits the requested rows; no row's brief or source contains any holdout prompt's normalized 8-gram; no row source contains a holdout golden source (white…
-- `test/datum-ground-byte-identity.test.ts` — `datum level <n>` and `site { … ground <mm> }` (borrow plan BW11, issue #1106): the byte-identity law.
-- `test/datum-ground.test.ts` — `datum level <n>` and `site { … ground <mm> }` (borrow plan BW11, issue #1106): what each storey's `describe().heights` reports, that nothing else moves (the drawing, the 3D-feeding `--view`, `lint()`), the refusals,...
-- `test/datum.test.ts` — The **vertical datum layer** — heights, sills and heads.
-- `test/defect-corpus.test.ts` — defect corpus: shape.
-- `test/describe-centreline-at.test.ts` — `describe()`'s `centreline_at` (issue #401): where a `between` door or cased opening landed.
-- `test/describe-clearances.test.ts` — Plan-soundness PS2.72: `describe --facts clearances`, what each clearance rule measured.
-- `test/describe-depends.test.ts` — `describe --facts depends` (plan-soundness card PS4.1, `src/analyze/depends.ts`).
-- `test/describe-facts.test.ts` — The `facts` gate of `describe()` — the byte-identity law for the opt-in derived facts.
-- `test/describe-level.test.ts` — `describeLevel(summary, n)` — the core narrowing that reads ONE storey of a multi-storey summary.
+- `test/dataset.test.ts` — Cases: emits the requested rows; no row's brief or source contains any holdout prompt's normalized 8-gram; no row source contains a holdout golden source (white… Imports `src/index.ts`.
+- `test/datum-ground-byte-identity.test.ts` — `datum level <n>` and `site { … ground <mm> }` (borrow plan BW11, issue #1106): the byte-identity law. Imports `src/index.ts`, `src/parser.ts`, `src/registry.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/datum-ground-plans.ts`.
+- `test/datum-ground.test.ts` — `datum level <n>` and `site { … ground <mm> }` (borrow plan BW11, issue #1106): what each storey's `describe().heights` reports, that nothing else moves (the drawing, the 3D-feeding `--view`, `lint()`), the refusals,... Imports `src/index.ts`, `src/parser.ts`, `src/plan-json.ts`, `src/registry.ts`, `test/helpers/rectilinear-rooms-law.ts`.
+- `test/datum.test.ts` — The **vertical datum layer** — heights, sills and heads. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `test/helpers/diag.ts`.
+- `test/defect-corpus.test.ts` — defect corpus: shape. Imports `src/index.ts`.
+- `test/describe-centreline-at.test.ts` — `describe()`'s `centreline_at` (issue #401): where a `between` door or cased opening landed. Imports `src/analyze.ts`, `src/index.ts`, `test/helpers/d4-oracle.ts`.
+- `test/describe-clearances.test.ts` — Plan-soundness PS2.72: `describe --facts clearances`, what each clearance rule measured. Imports `src/cli/commands-analyze.ts`, `src/cli/io.ts`, `src/index.ts`, `test/helpers/d4-oracle.ts`.
+- `test/describe-depends.test.ts` — `describe --facts depends` (plan-soundness card PS4.1, `src/analyze/depends.ts`). Imports `src/algebra/d4.ts`, `src/index.ts`, `src/manifest.ts`, `test/helpers/arbitrary-plan.ts`, `test/helpers/d4-oracle.ts`, `test/setup/fast-check.ts`.
+- `test/describe-facts.test.ts` — The `facts` gate of `describe()` — the byte-identity law for the opt-in derived facts. Imports `src/index.ts`, `test/helpers/d4-oracle.ts`.
+- `test/describe-level.test.ts` — `describeLevel(summary, n)` — the core narrowing that reads ONE storey of a multi-storey summary. Imports `src/index.ts`.
 - `test/describe-overlay-blind.test.ts` — **`describe()` never reads the circulation overlay.** The overlay is the opt-in render of the walking model (`--overlay circulation`): polylines for a picture, never a measured fact.
-- `test/describe-quantities.test.ts` — `describe --facts quantities` and `arch takeoff` (preview-and-remodel B4, D9): geometric quantities, held to figures computed BY HAND from the source coordinates, not copied from a run.
-- `test/describe-stairs.test.ts` — `describe --facts stairs` (borrow plan BW13, issue #1106): each stair's drawn treads and risers, per flight and per landing, a winder's going on the walking line, and the riser on the storey height where the plan auth...
-- `test/describe.test.ts` — describe — semantic facts; describe — window facing is read against the plan's `north`; describe — freedom (degrees-of-freedom placement report); describe — err…
-- `test/diagnostic-json-related.test.ts` — Card AF1: a diagnostic's related spans, `instance` and `component` reach the JSON projection (`diagnosticToJson`, which the CLI's `--json`, both MCP hosts and the playground share).
-- `test/diagnostic-json.test.ts` — diagnosticToJson.
-- `test/diagnostics-volume.test.ts` — offsetToLineCol — line-start table agrees with the scan; diagnostics are capped at MAX_DIAGNOSTICS, then one E_DIAGNOSTIC_LIMIT (EH-D8).
-- `test/diagnostics.test.ts` — lexer — byte-offset spans; offsetToLineCol; formatDiagnostic — codespan frames; parser — error recovery + multi-error collection; compile — warnings never block…
-- `test/did-you-mean.test.ts` — AF2: one did-you-mean producer (`spelling`, `src/expr.ts`; `spellingFix`, `src/fix-producers.ts`), after TypeScript's `getSpellingSuggestion` and its one spelling codefix.
-- `test/diff-fabric.test.ts` — PS0.4 (plan-soundness): three `diffPlans` defects found by `research/associativity.md` §1.2, fixed additively in `src/diff.ts`.
-- `test/diff-laws.test.ts` — Laws `diffPlans` (`src/diff.ts`) must hold regardless of which side is "before": - **Reflexivity.** `diffPlans(A, A)` reports no change of any kind.
-- `test/diff.test.ts` — diffPlans — structural; diffPlans — summary & circulation; diffPlans — circulation deltas (entrance-bearing fixtures); diffPlans — auto-id rooms pair by unique…
-- `test/digest-preview.test.ts` — `npm run digest:preview` (card TR12): the file selection, the vitest stand-in it loads them with, and the runner end to end on a tiny synthetic tree.
-- `test/dim-faces.test.ts` — `dim faces` / `dim clear` — endpoint projection onto the wall faces; W_DIM_INSIDE — a hand dim whose line reads inside the building; W_DIM_OVERLAP — two hand di…
-- `test/dim-stagger.test.ts` — dims auto — number staggering on a crowded chain; text width — one estimate, one place; chain geometry constants stay welded to the drawing.
-- `test/dim-swap-reprint.test.ts` — RR.24: a dim carries its endpoint-swapped statement for `W_DIM_INSIDE`'s fix, printed whether or not the warning fires and as long as the statement's source.
-- `test/dim-text-mismatch.test.ts` — readDimText — what reads as a length; W_DIM_TEXT_MISMATCH — the rounding rule; W_DIM_TEXT_MISMATCH — the fix and the hint; W_DIM_TEXT_MISMATCH — red-team round…
-- `test/dim-thickness-callout.test.ts` — wall-thickness call-outs are never drawn in the poché; wall-thickness call-outs stay off doorways and fixtures.
-- `test/dims-auto-walls.test.ts` — `dims auto walls` draws a walls chain along each facade: both faces of every wall that meets it, read off the facade's own outline.
-- `test/dims-ground.test.ts` — `dims auto` chains measure and stand off the building: `outdoor` ground moves neither what they say nor where they sit.
-- `test/dims-overall-skew.test.ts` — `dims auto overall` on a facade with no axis-parallel wall (RM9.37): the overall chain measures the DRAWN outer outline, at every rotation.
+- `test/describe-quantities.test.ts` — `describe --facts quantities` and `arch takeoff` (preview-and-remodel B4, D9): geometric quantities, held to figures computed BY HAND from the source coordinates, not copied from a run. Imports `src/analyze.ts`, `src/analyze/net-area.ts`, `src/analyze/quantities.ts`, `src/geometry/band.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/d4-oracle.ts`.
+- `test/describe-stairs.test.ts` — `describe --facts stairs` (borrow plan BW13, issue #1106): each stair's drawn treads and risers, per flight and per landing, a winder's going on the walking line, and the riser on the storey height where the plan auth... Imports `src/analyze.ts`, `src/index.ts`, `src/ir.ts`, `src/lint/rules/stairs.ts`, `test/helpers/block-stair-winders-law.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/d4-oracle.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/tables/block-stair-plans.ts`.
+- `test/describe.test.ts` — describe — semantic facts; describe — window facing is read against the plan's `north`; describe — freedom (degrees-of-freedom placement report); describe — err… Imports `src/describe.ts`, `src/index.ts`.
+- `test/diagnostic-json-related.test.ts` — Card AF1: a diagnostic's related spans, `instance` and `component` reach the JSON projection (`diagnosticToJson`, which the CLI's `--json`, both MCP hosts and the playground share). Imports `src/diagnostics.ts`, `src/index.ts`, `test/helpers/cli.ts`.
+- `test/diagnostic-json.test.ts` — diagnosticToJson. Imports `src/index.ts`.
+- `test/diagnostics-volume.test.ts` — offsetToLineCol — line-start table agrees with the scan; diagnostics are capped at MAX_DIAGNOSTICS, then one E_DIAGNOSTIC_LIMIT (EH-D8). Imports `src/diagnostics.ts`, `src/elements/vertical-glyphs.ts`, `src/index.ts`, `src/lexer.ts`, `src/parser.ts`, `test/setup/fast-check.ts`.
+- `test/diagnostics.test.ts` — lexer — byte-offset spans; offsetToLineCol; formatDiagnostic — codespan frames; parser — error recovery + multi-error collection; compile — warnings never block… Imports `src/diagnostics.ts`, `src/index.ts`, `src/lexer.ts`.
+- `test/did-you-mean.test.ts` — AF2: one did-you-mean producer (`spelling`, `src/expr.ts`; `spellingFix`, `src/fix-producers.ts`), after TypeScript's `getSpellingSuggestion` and its one spelling codefix. Imports `src/ast.ts`, `src/diagnostics.ts`, `src/expr.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/world.ts`, `test/helpers/cli.ts`.
+- `test/diff-fabric.test.ts` — PS0.4 (plan-soundness): three `diffPlans` defects found by `research/associativity.md` §1.2, fixed additively in `src/diff.ts`. Imports `src/diff.ts`.
+- `test/diff-laws.test.ts` — Laws `diffPlans` (`src/diff.ts`) must hold regardless of which side is "before": - **Reflexivity.** `diffPlans(A, A)` reports no change of any kind. Imports `src/describe.ts`, `src/diff.ts`, `test/helpers/arbitrary-plan.ts`, `test/setup/fast-check.ts`.
+- `test/diff.test.ts` — diffPlans — structural; diffPlans — summary & circulation; diffPlans — circulation deltas (entrance-bearing fixtures); diffPlans — auto-id rooms pair by unique… Imports `src/describe.ts`, `src/diff.ts`.
+- `test/digest-preview.test.ts` — `npm run digest:preview` (card TR12): the file selection, the vitest stand-in it loads them with, and the runner end to end on a tiny synthetic tree. Imports `test/helpers/digest.ts`.
+- `test/dim-faces.test.ts` — `dim faces` / `dim clear` — endpoint projection onto the wall faces; W_DIM_INSIDE — a hand dim whose line reads inside the building; W_DIM_OVERLAP — two hand di… Imports `src/format.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
+- `test/dim-stagger.test.ts` — dims auto — number staggering on a crowded chain; text width — one estimate, one place; chain geometry constants stay welded to the drawing. Imports `src/index.ts`, `src/scene.ts`, `src/sheet.ts`, `src/text-metrics.ts`.
+- `test/dim-swap-reprint.test.ts` — RR.24: a dim carries its endpoint-swapped statement for `W_DIM_INSIDE`'s fix, printed whether or not the warning fires and as long as the statement's source. Imports `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/statement-print.ts`.
+- `test/dim-text-mismatch.test.ts` — readDimText — what reads as a length; W_DIM_TEXT_MISMATCH — the rounding rule; W_DIM_TEXT_MISMATCH — the fix and the hint; W_DIM_TEXT_MISMATCH — red-team round… Imports `src/index.ts`, `src/lint/rules/dims.ts`.
+- `test/dim-thickness-callout.test.ts` — wall-thickness call-outs are never drawn in the poché; wall-thickness call-outs stay off doorways and fixtures. Imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/polygon.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/num-format.ts`, `src/parser.ts`, `src/registry.ts`, `src/scene.ts`, `src/sheet.ts`, `src/text-metrics.ts`, `src/world.ts`, `test/helpers/corpus.ts`.
+- `test/dims-auto-walls.test.ts` — `dims auto walls` draws a walls chain along each facade: both faces of every wall that meets it, read off the facade's own outline. Imports `src/facade.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/scene-build.ts`, `src/scene.ts`.
+- `test/dims-ground.test.ts` — `dims auto` chains measure and stand off the building: `outdoor` ground moves neither what they say nor where they sit. Imports `src/index.ts`, `src/scene.ts`, `src/sheet.ts`.
+- `test/dims-overall-skew.test.ts` — `dims auto overall` on a facade with no axis-parallel wall (RM9.37): the overall chain measures the DRAWN outer outline, at every rotation. Imports `src/analyze.ts`, `src/facade.ts`, `src/index.ts`, `src/num-format.ts`, `src/scene.ts`.
 - `test/docs-3d.test.ts` — The docs site's 3D preview (public-surfaces card X6): the home band, the gallery cards' 2D/3D swap and the `/3d` page.
-- `test/docs-examples-figures.test.ts` — The Examples-page gate — every claim on `/examples` that a machine can answer is re-derived from the plan the section is about.
-- `test/docs-facts-text.test.ts` — The docs site states a plan's area by the playground's rule (audit U24): net, labelled, when describe() has it, else centreline, labelled; and its counts agree with their nouns.
-- `test/docs-fences.test.ts` — The live-fence gate — every ```arch block the docs site turns into a running compiler must actually compile.
-- `test/docs-flags.test.ts` — Docs↔manifest flag gate: every `arch <cmd> … --flag` written in a hand-maintained doc must be a flag that command actually DECLARES in `src/manifest.ts`.
-- `test/docs-furniture-counts.test.ts` — The counts `docs/furniture.md` writes out in prose equal what the code holds: the families and names of the symbol catalogue, the outdoor families, the handed families, and the families the furnished example uses.
+- `test/docs-examples-figures.test.ts` — The Examples-page gate — every claim on `/examples` that a machine can answer is re-derived from the plan the section is about. Imports `src/index.ts`.
+- `test/docs-facts-text.test.ts` — The docs site states a plan's area by the playground's rule (audit U24): net, labelled, when describe() has it, else centreline, labelled; and its counts agree with their nouns. Imports `src/index.ts`.
+- `test/docs-fences.test.ts` — The live-fence gate — every ```arch block the docs site turns into a running compiler must actually compile. Imports `src/index.ts`.
+- `test/docs-flags.test.ts` — Docs↔manifest flag gate: every `arch <cmd> … --flag` written in a hand-maintained doc must be a flag that command actually DECLARES in `src/manifest.ts`. Imports `src/manifest.ts`.
+- `test/docs-furniture-counts.test.ts` — The counts `docs/furniture.md` writes out in prose equal what the code holds: the families and names of the symbol catalogue, the outdoor families, the handed families, and the families the furnished example uses. Imports `src/elements/fixtures-glyphs.ts`, `src/elements/glyph-chirality.ts`, `src/elements/glyphs-outdoor.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`, `src/scene.ts`, `src/theme.ts`.
 - `test/docs-headers-drift.test.ts` — The `.md` Content-Type rules in `docs-site/public/_headers` are GENERATED from the PAGES + SITE_PAGES tables (`npm run gen:docs-headers`).
-- `test/docs-hero-source.test.ts` — The landing hero streams a plan WITHOUT its leading comment header, and nothing else about the file changes.
-- `test/docs-home-copy.test.ts` — The docs home page's copy contract (public-surfaces PS-D1, card D2).
+- `test/docs-hero-source.test.ts` — The landing hero streams a plan WITHOUT its leading comment header, and nothing else about the file changes. Imports `src/index.ts`.
+- `test/docs-home-copy.test.ts` — The docs home page's copy contract (public-surfaces PS-D1, card D2). Imports `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/docs-indented-code.test.ts` — An indented code block on a published page renders as the site's fenced block (card SR6.2).
-- `test/docs-level-svgs.test.ts` — The docs gallery's PER-STOREY file names must be the CLI's file names.
+- `test/docs-level-svgs.test.ts` — The docs gallery's PER-STOREY file names must be the CLI's file names. Imports `src/cli/io.ts`, `test/helpers/tmp.ts`.
 - `test/docs-page-meta.test.ts` — The docs site's PER-PAGE METADATA gate.
-- `test/docs-says-no.test.ts` — `docs/says-no.md` shows the compiler's real answers to small wrong plans.
+- `test/docs-says-no.test.ts` — `docs/says-no.md` shows the compiler's real answers to small wrong plans. Imports `src/index.ts`.
 - `test/docs-site-links.test.ts` — The site copies of the canonical docs (PAGES + docs/adr/*.md) must not carry repo-relative links: `../CHANGELOG.md` or `README.md` resolve on GitHub and 404 on archlang.uk (GSC "Not found", 2026-11-09).
-- `test/docs-sync-list.test.ts` — Docs-site sync gate — the two things about `docs-site/sync-docs.mjs` that no build step checks: what it deliberately leaves OUT, and what it writes that git must never hold.
+- `test/docs-sync-list.test.ts` — Docs-site sync gate — the two things about `docs-site/sync-docs.mjs` that no build step checks: what it deliberately leaves OUT, and what it writes that git must never hold. Imports `test/helpers/corpus.ts`.
 - `test/docs-table-pipes.test.ts` — The bare-`|`-inside-inline-code gate — the one Markdown fault that has actually taken the docs deploy down.
 - `test/docs-topics.test.ts` — The five topic pages stay linked (public-surfaces PS-D6).
-- `test/door-corner.test.ts` — `W_DOOR_NEAR_CORNER` — a door jamb leaving less wall between it and a corner than the wall is thick.
-- `test/door-enums.test.ts` — The door `hinge` / `swing` value sets have ONE source — `DOOR_ENUMS` in `src/grammar/tokens.ts` — and this file is what keeps it that way.
-- `test/door-residue-hints.test.ts` — Two things a door was told that it could not use.
-- `test/doors.test.ts` — The door vocabulary — four kinds beside `hinged`, `slide`, `open`, and the `W_POCKET_RUN` soundness rule.
-- `test/double-door-byte-identity.test.ts` — The `double` door kind (plan-soundness PS2.11e): its byte-identity law, its printer and Plan JSON round trips, and what it draws and refuses.
-- `test/drawing-budget.test.ts` — The drawing budget (`MAX_DRAW_UNITS`, `src/draw-budget.ts`): before anything is drawn, `compile()` estimates the primitives every storey will draw, kind by kind, and a plan past the budget is ONE `E_DRAWING_LIMIT` at...
-- `test/drawing-only.test.ts` — `compile(src, { drawingOnly: true })` (showcase-redesign card SR2b, owner ruling SR-D6): the plan without its sheet furniture, for a picture shown beside something else (the 3D preview's plan image, `packages/archlang...
-- `test/drawing-overflow.test.ts` — `sheet.drawing_fits` and `W_DRAWING_OVERFLOW`.
-- `test/dxf-pin-projection.test.ts` — The DXF pins that moved with card RM4.3f moved by its one byte-level change and nothing else: the reserved blocks' BLOCK and ENDBLK went from layer `A-WALL-EXTR` to the format's own layer `0`.
+- `test/door-corner.test.ts` — `W_DOOR_NEAR_CORNER` — a door jamb leaving less wall between it and a corner than the wall is thick. Imports `src/index.ts`.
+- `test/door-enums.test.ts` — The door `hinge` / `swing` value sets have ONE source — `DOOR_ENUMS` in `src/grammar/tokens.ts` — and this file is what keeps it that way. Imports `src/clause-order.ts`, `src/grammar/tokens.ts`, `src/index.ts`.
+- `test/door-residue-hints.test.ts` — Two things a door was told that it could not use. Imports `src/index.ts`.
+- `test/doors.test.ts` — The door vocabulary — four kinds beside `hinged`, `slide`, `open`, and the `W_POCKET_RUN` soundness rule. Imports `src/elements/glyph-lib.ts`, `src/geometry.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene.ts`, `test/helpers/diag.ts`.
+- `test/double-door-byte-identity.test.ts` — The `double` door kind (plan-soundness PS2.11e): its byte-identity law, its printer and Plan JSON round trips, and what it draws and refuses. Imports `src/geometry.ts`, `src/index.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/digest.ts`.
+- `test/drawing-budget.test.ts` — The drawing budget (`MAX_DRAW_UNITS`, `src/draw-budget.ts`): before anything is drawn, `compile()` estimates the primitives every storey will draw, kind by kind, and a plan past the budget is ONE `E_DRAWING_LIMIT` at... Imports `src/draw-budget.ts`, `src/elements/fixtures-glyphs.ts`, `src/elements/vertical-glyphs.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/sheet-tables.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
+- `test/drawing-only.test.ts` — `compile(src, { drawingOnly: true })` (showcase-redesign card SR2b, owner ruling SR-D6): the plan without its sheet furniture, for a picture shown beside something else (the 3D preview's plan image, `packages/archlang... Imports `src/algebra/d4.ts`, `src/analyze.ts`, `src/chrome-layout.ts`, `src/index.ts`, `src/scene-memo.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
+- `test/drawing-overflow.test.ts` — `sheet.drawing_fits` and `W_DRAWING_OVERFLOW`. Imports `src/index.ts`, `src/world.ts`, `test/helpers/world.ts`.
+- `test/dxf-pin-projection.test.ts` — The DXF pins that moved with card RM4.3f moved by its one byte-level change and nothing else: the reserved blocks' BLOCK and ENDBLK went from layer `A-WALL-EXTR` to the format's own layer `0`. Imports `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/scene.ts`, `src/world.ts`, `test/helpers/arc-openings-law.ts`, `test/helpers/digest.ts`, `test/helpers/dxf-projection.ts`, `test/tables/arc-openings-plans.ts`.
 - `test/e2e-shards.test.ts` — ci.yml's Playwright shard jobs name every spec of their site exactly once, by explicit lists.
-- `test/element-cap.test.ts` — element budget (E_ELEMENT_LIMIT); 1000 identical rooms; huge finite coordinates.
-- `test/element-facets.test.ts` — Every built-in element kind answers every hand-written kind set explicitly (EH1.2).
-- `test/element-keyword-drift.test.ts` — Drift guard for the weakest joint in the "adding an element = one module" story: `KEYWORDS.element` (src/grammar/tokens.ts — feeds the parser's statement-start set, the editor grammars and the LLM spec) and `BUILTIN_D...
-- `test/elements.test.ts` — element registry; column — extensibility proof; computed dimensions (T3.6); render passes — global draw order is independent of source order.
-- `test/emit-opening-oracle.test.ts` — Byte-identity oracle for W4b: `emitOpening` (`src/fix-producers.ts`) was rewritten to print through the shared printer (`printDoc(statementText(...))`) instead of a second, hand-written enumeration of clauses — the ol...
-- `test/equivariance-corpus.test.ts` — The D4 ⋉ Z² equivariance oracle over the shipped examples — tiers T0, T1 and T2 — and the `STILL …` witness of every pinned class.
-- `test/equivariance-fuzz.test.ts` — The D4 ⋉ Z² equivariance oracle over RANDOM plans (`test/helpers/arbitrary-plan.ts`).
-- `test/equivariance-scene.test.ts` — Tier T3 of the D4 ⋉ Z² equivariance oracle: the DRAWING.
-- `test/equivariance-storeys-head.test.ts` — `test/equivariance-storeys.test.ts`'s tiers T0, T1 and T2 over the 220 mm shells whose stair head meets something — the shell 300 mm off the flight and the red team's p3 cases (`P3`, `test/helpers/shaft-equivariance-m...
-- `test/equivariance-storeys-scaled.test.ts` — `test/equivariance-storeys.test.ts`'s tiers T0, T1 and T2 over the SCALED shaft models — the scaled layouts and the plain 179/220 mm shells.
-- `test/equivariance-storeys-scene.test.ts` — Tier T3 of the D4 ⋉ Z² equivariance oracle for MULTI-STOREY plans: each storey's DRAWN SCENE under the group (backlog M.5), and T0 for the drawing.
-- `test/equivariance-storeys.test.ts` — The D4 ⋉ Z² equivariance oracle for MULTI-STOREY plans — tiers T0, T1 and T2, storey by storey (backlog M.5).
-- `test/error-catalog-examples.test.ts` — The EXECUTABLE half of the error catalog — every `example` that claims to raise a code is run, and must raise it.
-- `test/error-catalog-families.test.ts` — The error catalogue is written by family (`src/error-catalog/<family>.ts`, one `defineEntries({...})` each) and merged by `mergeFamilies` in `src/error-catalog.ts`.
-- `test/error-catalog-order.test.ts` — `ERROR_CODES` order is a law of the source, not of the host: errors first, then warnings, and within each group by UTF-16 code unit.
-- `test/error-svg.test.ts` — onError: 'svg' (opt-in error card).
-- `test/error-value-law.test.ts` — The AF3 laws: the error value (`POISON`, `src/expr.ts`) is held only by a plan that already fails, and when it is, its root errors are the plan's only new diagnostics.
-- `test/error-value.test.ts` — An unknown name evaluates to the error value (AF3, TypeScript's error type): its `E_UNKNOWN_REF`, hint included, is the one diagnostic of that root cause, and the element that read it is dropped rather than drawn from...
-- `test/escape-fuzz.test.ts` — escaping fuzz — SVG; escaping fuzz — error-card SVG; escaping fuzz — ASCII plan; escaping fuzz — DXF export; escaping fuzz — shrunk regressions.
+- `test/element-cap.test.ts` — element budget (E_ELEMENT_LIMIT); 1000 identical rooms; huge finite coordinates. Imports `src/error-catalog.ts`, `src/index.ts`, `src/ir.ts`, `test/helpers/diag.ts`.
+- `test/element-facets.test.ts` — Every built-in element kind answers every hand-written kind set explicitly (EH1.2). Imports `src/cli/serialize.ts`, `src/elements/defs.ts`, `src/elements/facets.ts`, `src/grammar/tokens.ts`, `src/plan-json.ts`, `src/theme.ts`, `src/vertical.ts`.
+- `test/element-keyword-drift.test.ts` — Drift guard for the weakest joint in the "adding an element = one module" story: `KEYWORDS.element` (src/grammar/tokens.ts — feeds the parser's statement-start set, the editor grammars and the LLM spec) and `BUILTIN_D... Imports `src/elements/defs.ts`, `src/grammar/tokens.ts`.
+- `test/elements.test.ts` — element registry; column — extensibility proof; computed dimensions (T3.6); render passes — global draw order is independent of source order. Imports `src/elements/index.ts`, `src/grammar/tokens.ts`, `src/index.ts`.
+- `test/emit-opening-oracle.test.ts` — Byte-identity oracle for W4b: `emitOpening` (`src/fix-producers.ts`) was rewritten to print through the shared printer (`printDoc(statementText(...))`) instead of a second, hand-written enumeration of clauses — the ol... Imports `src/ast.ts`, `src/expr-source.ts`, `src/fix-producers.ts`, `src/grammar/tokens.ts`, `src/num-format.ts`, `src/parser.ts`, `test/helpers/arbitrary-plan.ts`, `test/helpers/corpus.ts`, `test/setup/fast-check.ts`.
+- `test/equivariance-corpus.test.ts` — The D4 ⋉ Z² equivariance oracle over the shipped examples — tiers T0, T1 and T2 — and the `STILL …` witness of every pinned class. Imports `src/algebra/d4.ts`, `src/analyze.ts`, `src/analyze/circulation.ts`, `src/facade.ts`, `src/fixtures-catalog.ts`, `src/frame.ts`, `src/geometry.ts`, `src/index.ts`, `src/ir.ts`, `src/lint.ts`, `src/vertical.ts`, `src/world.ts`, `test/helpers/d4-oracle.ts`, `test/tables/equivariance-known.ts`, `test/tables/equivariance-storeys-cases.ts`.
+- `test/equivariance-fuzz.test.ts` — The D4 ⋉ Z² equivariance oracle over RANDOM plans (`test/helpers/arbitrary-plan.ts`). Imports `src/analyze.ts`, `src/ast.ts`, `src/frame.ts`, `src/index.ts`, `src/scene-build.ts`, `test/helpers/arbitrary-plan.ts`, `test/helpers/d4-oracle.ts`, `test/setup/fast-check.ts`, `test/tables/equivariance-known.ts`.
+- `test/equivariance-scene.test.ts` — Tier T3 of the D4 ⋉ Z² equivariance oracle: the DRAWING. Imports `src/elements/fixtures-glyphs.ts`, `src/elements/glyph-lib.ts`, `src/frame.ts`, `src/scene.ts`, `src/theme.ts`, `test/helpers/d4-oracle.ts`, `test/tables/equivariance-known.ts`.
+- `test/equivariance-storeys-head.test.ts` — `test/equivariance-storeys.test.ts`'s tiers T0, T1 and T2 over the 220 mm shells whose stair head meets something — the shell 300 mm off the flight and the red team's p3 cases (`P3`, `test/helpers/shaft-equivariance-m... Imports `test/tables/equivariance-storeys-cases.ts`.
+- `test/equivariance-storeys-scaled.test.ts` — `test/equivariance-storeys.test.ts`'s tiers T0, T1 and T2 over the SCALED shaft models — the scaled layouts and the plain 179/220 mm shells. Imports `test/tables/equivariance-storeys-cases.ts`.
+- `test/equivariance-storeys-scene.test.ts` — Tier T3 of the D4 ⋉ Z² equivariance oracle for MULTI-STOREY plans: each storey's DRAWN SCENE under the group (backlog M.5), and T0 for the drawing. Imports `src/parser.ts`, `test/helpers/d4-oracle.ts`, `test/tables/equivariance-known.ts`, `test/tables/equivariance-storeys-cases.ts`.
+- `test/equivariance-storeys.test.ts` — The D4 ⋉ Z² equivariance oracle for MULTI-STOREY plans — tiers T0, T1 and T2, storey by storey (backlog M.5). Imports `src/index.ts`, `src/parser.ts`, `test/helpers/d4-oracle.ts`, `test/helpers/shaft-equivariance-models.ts`, `test/tables/equivariance-known.ts`, `test/tables/equivariance-storeys-cases.ts`.
+- `test/error-catalog-examples.test.ts` — The EXECUTABLE half of the error catalog — every `example` that claims to raise a code is run, and must raise it. Imports `src/index.ts`.
+- `test/error-catalog-families.test.ts` — The error catalogue is written by family (`src/error-catalog/<family>.ts`, one `defineEntries({...})` each) and merged by `mergeFamilies` in `src/error-catalog.ts`. Imports `src/diagnostics.ts`, `src/error-catalog.ts`, `src/lint/coverage.ts`, `src/lint/rules/index.ts`.
+- `test/error-catalog-order.test.ts` — `ERROR_CODES` order is a law of the source, not of the host: errors first, then warnings, and within each group by UTF-16 code unit. Imports `src/index.ts`.
+- `test/error-svg.test.ts` — onError: 'svg' (opt-in error card). Imports `src/backends/error-svg.ts`, `src/compile-memo.ts`, `src/index.ts`.
+- `test/error-value-law.test.ts` — The AF3 laws: the error value (`POISON`, `src/expr.ts`) is held only by a plan that already fails, and when it is, its root errors are the plan's only new diagnostics. Imports `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/lexer.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
+- `test/error-value.test.ts` — An unknown name evaluates to the error value (AF3, TypeScript's error type): its `E_UNKNOWN_REF`, hint included, is the one diagnostic of that root cause, and the element that read it is dropped rather than drawn from... Imports `src/expr.ts`, `src/index.ts`, `src/parser.ts`.
+- `test/escape-fuzz.test.ts` — escaping fuzz — SVG; escaping fuzz — error-card SVG; escaping fuzz — ASCII plan; escaping fuzz — DXF export; escaping fuzz — shrunk regressions. Imports `src/index.ts`, `src/text-layout.ts`, `test/setup/fast-check.ts`.
 - `test/eval-fidelity-live.test.ts` — The fidelity slice's live path (`eval/fidelity-live.ts`), offline: fetch is mocked, no key, no network.
-- `test/eval-fidelity.test.ts` — fidelity corpus — shape and brief-groundedness; infeasibility is DERIVED, never asserted in prose; the detector discriminates — faithful clean, laundered caught…
+- `test/eval-fidelity.test.ts` — fidelity corpus — shape and brief-groundedness; infeasibility is DERIVED, never asserted in prose; the detector discriminates — faithful clean, laundered caught… Imports `src/index.ts`.
 - `test/eval-fixture.test.ts` — judge fixture — byte-equivalence proof across the intent lift.
 - `test/eval-live-harness.test.ts` — Live-eval harness, offline: price table, stop/finish-reason capture (fetch mocked, no network).
 - `test/eval-live-sources.test.ts` — Live-run plan sources (EV.2, product-roadmap RM-D53), offline: fetch mocked, no network.
-- `test/eval-offline.test.ts` — eval — committed goldens still author correctly; L1 deterministic-dividend overlay.
-- `test/eval-stats.test.ts` — wilson95; live report intervals.
-- `test/example-svgs-drift.test.ts` — Drift guard for the committed `examples/*.svg` drawings the README embeds.
-- `test/explain.test.ts` — T5.5 — error-code catalog + diagnostic enrichment.
-- `test/export-dxf-blocks.test.ts` — the Scene is the Scene it was; a Scene with no parts is the flat file; over the corpus; a block; a dimension; the drawing budget; the wiring.
-- `test/export-dxf-hatch-patterns.test.ts` — DXF pattern hatches (cards RM4.3b, RM4.3e, RM4.3f).
-- `test/export-dxf.test.ts` — DXF export; AIA CAD layers; DXF units and wall layers; DXF text placement and encoding.
-- `test/export-font-cjk.test.ts` — CJK text in the Node-only backends.
-- `test/export-pdf.test.ts` — The PDF export backend (`src/export/pdf.ts`) — a PUBLISHED output format (`arch compile -f pdf`), and until now 294 lines behind four assertions on one rectangle.
-- `test/expr.test.ts` — expressions; Value coercions (errors-as-data, never thrown); expression grammar (T2.2).
-- `test/far-seed-pinch.test.ts` — a doorway's far seed keeps the room's own clearance (the route reads min(door, pinch)); a door a walk never uses cannot cap it (no far-seed stamp); a room is re…
-- `test/fast-check-policy.test.ts` — The fast-check run policy (docs/testing.md § 3, "Property tests without a seed").
-- `test/fault-injection.test.ts` — fault-injection gate — the L1 deterministic pipeline heals seeded defects; fault-injection gate — a clean plan is untouched.
-- `test/fence.test.ts` — The `fence` element.
+- `test/eval-offline.test.ts` — eval — committed goldens still author correctly; L1 deterministic-dividend overlay. Imports `src/index.ts`.
+- `test/eval-stats.test.ts` — wilson95; live report intervals. Imports `test/helpers/digest.ts`.
+- `test/example-svgs-drift.test.ts` — Drift guard for the committed `examples/*.svg` drawings the README embeds. Imports `src/index.ts`, `test/helpers/readme-plan-cells.ts`.
+- `test/explain.test.ts` — T5.5 — error-code catalog + diagnostic enrichment. Imports `src/any-catalog-fix.ts`, `src/catalog-fix.ts`, `src/diagnostic-json.ts`, `src/error-catalog-fixes-intent.ts`, `src/error-catalog-fixes.ts`, `src/index.ts`.
+- `test/export-dxf-blocks.test.ts` — the Scene is the Scene it was; a Scene with no parts is the flat file; over the corpus; a block; a dimension; the drawing budget; the wiring. Imports `src/cli/io.ts`, `src/elements/vertical-glyphs.ts`, `src/fixtures-catalog.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/dxf.ts`, `test/tables/sheet-text-plans.ts`.
+- `test/export-dxf-hatch-patterns.test.ts` — DXF pattern hatches (cards RM4.3b, RM4.3e, RM4.3f). Imports `src/ast.ts`, `src/export/dxf-patterns.ts`, `src/export/dxf.ts`, `src/hatches.ts`, `src/index.ts`, `src/num-format.ts`, `src/scene.ts`, `src/sheet.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/dxf.ts`, `test/helpers/showcase-plans.ts`, `test/helpers/world.ts`.
+- `test/export-dxf.test.ts` — DXF export; AIA CAD layers; DXF units and wall layers; DXF text placement and encoding. Imports `src/export/dxf-patterns.ts`, `src/export/dxf.ts`, `src/index.ts`, `src/ir.ts`, `src/num-format.ts`, `src/parser.ts`, `src/scene-build.ts`, `src/scene.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/dxf.ts`.
+- `test/export-font-cjk.test.ts` — CJK text in the Node-only backends. Imports `src/backends/font.ts`, `src/backends/png.ts`, `src/diagnostics.ts`, `src/export/pdf.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`, `test/helpers/digest.ts`.
+- `test/export-pdf.test.ts` — The PDF export backend (`src/export/pdf.ts`) — a PUBLISHED output format (`arch compile -f pdf`), and until now 294 lines behind four assertions on one rectangle. Imports `src/ast.ts`, `src/chrome-layout.ts`, `src/elements/outdoor.ts`, `src/elements/room.ts`, `src/export/pdf.ts`, `src/hatches.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`, `src/scene.ts`, `src/sheet-tables.ts`, `src/theme.ts`.
+- `test/expr.test.ts` — expressions; Value coercions (errors-as-data, never thrown); expression grammar (T2.2). Imports `src/diagnostics.ts`, `src/expr.ts`, `src/index.ts`, `src/ir.ts`, `src/lexer.ts`, `src/parser.ts`.
+- `test/far-seed-pinch.test.ts` — a doorway's far seed keeps the room's own clearance (the route reads min(door, pinch)); a door a walk never uses cannot cap it (no far-seed stamp); a room is re… Imports `src/analyze/circulation.ts`, `src/index.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
+- `test/fast-check-policy.test.ts` — The fast-check run policy (docs/testing.md § 3, "Property tests without a seed"). Imports `test/setup/fast-check.ts`.
+- `test/fault-injection.test.ts` — fault-injection gate — the L1 deterministic pipeline heals seeded defects; fault-injection gate — a clean plan is untouched. Imports `src/index.ts`.
+- `test/fence.test.ts` — The `fence` element. Imports `src/ast.ts`, `src/backends/ascii.ts`, `src/format.ts`, `src/index.ts`.
 - `test/file-url-paths.test.ts` — No tracked script derives a filesystem path from a file URL by hand.
-- `test/finish-corpus-laws.test.ts` — finish — the corpus is not empty; finish law 1 — fixpoint; finish law 3 — an already-sheeted plan is a byte no-op; finish law 5 — a sheet finish wrote holds the drawing.
-- `test/finish-furnish-bounds.test.ts` — furnish laws — bounded, generated rows of rooms, the table and the docs, the profiles, relational rooms, wall runs, smaller placement rules, wet rooms (PS2.45).
-- `test/finish-furnish-laws.test.ts` — furnish laws — never worse, pure insertion, scope, named (issue #370), several uses, the default run furnishes first.
-- `test/finish-furnish.test.ts` — furnish — the corpus is not empty; placement is relative; fill only (a room that holds furniture, a partly furnished room).
-- `test/finish-landing-wc-zone.test.ts` — Card CV-F1: `finish` and the defining-piece hints keep two sourced clearances, ahead of the rules of product roadmap RM9.6 coverage classes CV11 and CV10: - a hob between two landing worktops: NKBA Kitchen Planning Gu...
-- `test/finish-levels.test.ts` — finish on `level` blocks — the issue's plans; finish on `level` blocks — the floor a piece stands on; finish on `level` blocks — the same id on several levels;…
-- `test/finish-never-worse.test.ts` — finish law 2 — never worse: no error and no new diagnostic code, also under every lint profile.
-- `test/finish-sheet-degrade.test.ts` — finish — the sheet stage degrades instead of giving up.
-- `test/finish.test.ts` — finish law 4 — no core path moved; finish law 6 — a source that does not compile is returned untouched; finish — fill only what is missing; choosing the sheet; an authored sheet is kept; stages; edge layouts; the titl...
-- `test/fix-apply.test.ts` — Data (piece table); applyFixes.
-- `test/fix-commute.test.ts` — Property-based laws over `applyFixes` (`src/fix-apply.ts`), generalising the example-based cases already pinned in `test/fix-apply.test.ts` to fast-check permutations/ranges: - **Disjoint admissible fixes commute**: h...
-- `test/fix-coverage.test.ts` — How many catalogued codes can carry a machine fix (a span edit, `Diagnostic.fixes`), read from the source by `scripts/fix-coverage.ts` (card U.17).
-- `test/fix-printer.test.ts` — `emitOpening` (W4b) rebuilds a whole door/window/opening statement through the shared printer (`printDoc(statementText(...))`) instead of a second, hand-written enumeration of clauses, precisely so a rebuild never sil...
-- `test/fix-producers.test.ts` — off-wall opening fix (W_*_OFF_WALL → attachment form); opening width fix (E_*_WIDTH → has-placeholders); attach-position clamp fix (E_ATTACH_POS_RANGE → machine…
-- `test/fix-pullback.test.ts` — Lint fixes pulled back through the instance frame (backlog E.1, `fix-pullback`).
-- `test/fixable-codes.test.ts` — `FIX_PRODUCERS` (`src/fixable-codes.ts`, card AF8), a table of the fix producers, held to their source and to what they emit.
-- `test/fixture-byte-identity.test.ts` — Full-SVG pins for the fixture-symbol layer.
-- `test/fixture-classifier-drift.test.ts` — Drift guards for the fixture classifier lists.
-- `test/fixture-orientation.test.ts` — the shared back-edge ⇄ quarter-turn mapping; backingWallForRoomEdge / wallBackedEdges; backCandidateEdges — the footprint's aspect constrains the back; derived…
-- `test/floor-materials-byte-identity.test.ts` — The floor words `timber`, `carpeting`, `stone` (`room … floor <word>`) and the `outdoor` kinds `sand`, `soil` (card RM8.7, design `docs/plans/product-roadmap/design/visual-language.md` §3): the byte-identity law, one...
-- `test/fmt-lossless.test.ts` — M.8 / AF6 — `arch fmt` prints every number literal losslessly: the text reads back as the same double, so a formatted plan compiles to the same drawing, facts and findings, and `fmt` stays a fixed point.
-- `test/font-cjk-pins.test.ts` — the CJK font package's version, its exact pin in the core, its files and its recorded SHA-256 are pinned on every PR (release.yml only checked the version at tag time)
-- `test/font-url-bundlers.test.ts` — The bundled-font lookup is opaque to a consumer's bundler, in the form that ships (backlog BND.1).
-- `test/footprint-any-placement.test.ts` — A catalogued footprint under every placement (card CO-2): `furniture wc in bath anchor right` and `furniture wc at (x,y)` may leave `size` out, as `against` always could, and a kind with no footprint is `E_FURN_SIZE`...
-- `test/format.test.ts` — T5.2 — `arch fmt` formatter.
-- `test/frame.test.ts` — frame algebra — signed permutation + translation; tp — mapping a point local → global; transformRect — a top-left + size box; transformDeg — carrying a fixture'…
-- `test/furniture-against.test.ts` — furniture against wall.
-- `test/furniture-curves-backends.test.ts` — Do all four backends actually DRAW a curve that lands on the `furniture` pass?
-- `test/furniture-flush.test.ts` — innerFaceOfRoomEdge — the geometry `flush` measures from; flush arithmetic — the four edge anchors; flush arithmetic — corners apply the rule per edge; flush an…
-- `test/furniture-footprint.test.ts` — catalogued default footprints.
-- `test/furniture-label-fit.test.ts` — Card AL4: an uncatalogued piece's label is drawn upright when it fits its rectangle, turned along a tall piece when only that fits, and not drawn when it fits neither way (ruling AL-D2: never below the furniture-label...
-- `test/furniture-lint.test.ts` — furniture lint; furniture `in <room>` ownership; furniture `in <room>` ownership is measured by FOOTPRINT, not centre; furniture-vs-wall collision lint; furnitu…
-- `test/furniture-mirror.test.ts` — `furniture … mirror` (issue #405): one piece's left and right swap, and its back stays.
-- `test/furniture-place.test.ts` — T1c — furniture in <room> centered; T1c — furniture in <room> anchor.
-- `test/furniture-relations-digests.test.ts` — The furniture-relation digest table (ADR 0029; card PS3.7): SHA-256 over SVG, `describe()`, `lint()` and `compile().diagnostics` of every storey of each plan in `test/tables/furniture-relations-plans.ts`, pinned in it...
-- `test/furniture-relations.test.ts` — Furniture relations (ADR 0029, plan-soundness card PS3.7): `facing <id>`, `against <room>.<edge>` and `clear front|sides <mm>`.
-- `test/furniture-rotate.test.ts` — furniture rotate; rotateNode — the curved primitives.
-- `test/fuzz.test.ts` — compile — hostile input; the grammar-aware arbitrary is honest about what it emits; compile — determinism on rendering plans; byte-identity under an unrelated a…
+- `test/finish-corpus-laws.test.ts` — finish — the corpus is not empty; finish law 1 — fixpoint; finish law 3 — an already-sheeted plan is a byte no-op; finish law 5 — a sheet finish wrote holds the drawing. Imports `src/index.ts`, `test/helpers/finish-shared.ts`.
+- `test/finish-furnish-bounds.test.ts` — furnish laws — bounded, generated rows of rooms, the table and the docs, the profiles, relational rooms, wall runs, smaller placement rules, wet rooms (PS2.45). Imports `src/ast.ts`, `src/fixtures-catalog.ts`, `src/furnish.ts`, `src/index.ts`, `src/lint.ts`, `src/world.ts`, `test/helpers/finish-furnish-shared.ts`, `test/setup/fast-check.ts`.
+- `test/finish-furnish-laws.test.ts` — furnish laws — never worse, pure insertion, scope, named (issue #370), several uses, the default run furnishes first. Imports `src/analyze.ts`, `src/ast.ts`, `src/furnish.ts`, `src/geometry/rect.ts`, `src/index.ts`, `src/ir.ts`, `src/repair.ts`, `test/helpers/finish-furnish-shared.ts`.
+- `test/finish-furnish.test.ts` — furnish — the corpus is not empty; placement is relative; fill only (a room that holds furniture, a partly furnished room). Imports `src/elements/fixtures-glyphs.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `test/helpers/finish-digest.ts`, `test/helpers/finish-furnish-shared.ts`.
+- `test/finish-landing-wc-zone.test.ts` — Card CV-F1: `finish` and the defining-piece hints keep two sourced clearances, ahead of the rules of product roadmap RM9.6 coverage classes CV11 and CV10: - a hob between two landing worktops: NKBA Kitchen Planning Gu... Imports `src/analyze.ts`, `src/finish.ts`, `src/furnish.ts`, `src/index.ts`, `src/ir.ts`, `src/lint/clearance-measure.ts`, `src/lint/context.ts`, `src/lint/defining.ts`, `src/lint/rules/index.ts`, `src/lint/ruleset.ts`, `src/lint/wc-front-zone.ts`.
+- `test/finish-levels.test.ts` — finish on `level` blocks — the issue's plans; finish on `level` blocks — the floor a piece stands on; finish on `level` blocks — the same id on several levels;… Imports `src/analyze.ts`, `src/ast.ts`, `src/finish.ts`, `src/furnish.ts`, `src/geometry/rect.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/finish-furnish-shared.ts`, `test/setup/fast-check.ts`.
+- `test/finish-never-worse.test.ts` — finish law 2 — never worse: no error and no new diagnostic code, also under every lint profile. Imports `src/index.ts`, `src/repair.ts`, `test/helpers/finish-shared.ts`.
+- `test/finish-sheet-degrade.test.ts` — finish — the sheet stage degrades instead of giving up. Imports `src/finish.ts`, `src/furnish.ts`, `src/index.ts`, `test/helpers/finish-shared.ts`.
+- `test/finish.test.ts` — finish law 4 — no core path moved; finish law 6 — a source that does not compile is returned untouched; finish — fill only what is missing; choosing the sheet; an authored sheet is kept; stages; edge layouts; the titl... Imports `src/chrome-layout.ts`, `src/expr-source.ts`, `src/finish.ts`, `src/index.ts`, `src/parser.ts`, `src/sheet.ts`, `test/byte-identity-baseline.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/finish-shared.ts`, `test/helpers/height-free-source.ts`, `test/setup/fast-check.ts`.
+- `test/fix-apply.test.ts` — Data (piece table); applyFixes. Imports `src/fix-apply.ts`, `src/index.ts`.
+- `test/fix-commute.test.ts` — Property-based laws over `applyFixes` (`src/fix-apply.ts`), generalising the example-based cases already pinned in `test/fix-apply.test.ts` to fast-check permutations/ranges: - **Disjoint admissible fixes commute**: h... Imports `src/index.ts`, `test/setup/fast-check.ts`.
+- `test/fix-coverage.test.ts` — How many catalogued codes can carry a machine fix (a span edit, `Diagnostic.fixes`), read from the source by `scripts/fix-coverage.ts` (card U.17). Imports `src/error-catalog.ts`.
+- `test/fix-printer.test.ts` — `emitOpening` (W4b) rebuilds a whole door/window/opening statement through the shared printer (`printDoc(statementText(...))`) instead of a second, hand-written enumeration of clauses, precisely so a rebuild never sil... Imports `src/ast.ts`, `src/doc.ts`, `src/fix-producers.ts`, `src/index.ts`, `src/parser.ts`, `src/statement-print.ts`, `test/helpers/arbitrary-plan.ts`, `test/setup/fast-check.ts`.
+- `test/fix-producers.test.ts` — off-wall opening fix (W_*_OFF_WALL → attachment form); opening width fix (E_*_WIDTH → has-placeholders); attach-position clamp fix (E_ATTACH_POS_RANGE → machine… Imports `src/index.ts`.
+- `test/fix-pullback.test.ts` — Lint fixes pulled back through the instance frame (backlog E.1, `fix-pullback`). Imports `src/diagnostics.ts`, `src/index.ts`.
+- `test/fixable-codes.test.ts` — `FIX_PRODUCERS` (`src/fixable-codes.ts`, card AF8), a table of the fix producers, held to their source and to what they emit. Imports `src/fixable-codes.ts`, `src/index.ts`, `src/while-fix.ts`, `test/helpers/corpus.ts`, `test/helpers/fixable-codes-check.ts`, `test/helpers/opening-moves.ts`, `test/helpers/world.ts`.
+- `test/fixture-byte-identity.test.ts` — Full-SVG pins for the fixture-symbol layer. Imports `src/index.ts`.
+- `test/fixture-classifier-drift.test.ts` — Drift guards for the fixture classifier lists. Imports `src/elements/fixtures-glyphs.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/ir.ts`, `src/lint/rules/per-room.ts`, `src/parser.ts`.
+- `test/fixture-orientation.test.ts` — the shared back-edge ⇄ quarter-turn mapping; backingWallForRoomEdge / wallBackedEdges; backCandidateEdges — the footprint's aspect constrains the back; derived… Imports `src/analyze.ts`, `src/fixture-orientation.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `test/helpers/diag.ts`.
+- `test/floor-materials-byte-identity.test.ts` — The floor words `timber`, `carpeting`, `stone` (`room … floor <word>`) and the `outdoor` kinds `sand`, `soil` (card RM8.7, design `docs/plans/product-roadmap/design/visual-language.md` §3): the byte-identity law, one... Imports `src/ast.ts`, `src/cli/io.ts`, `src/hatches.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/af7-notes.ts`, `test/helpers/block-stair-law.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/tables/floor-materials-plans.ts`.
+- `test/fmt-lossless.test.ts` — M.8 / AF6 — `arch fmt` prints every number literal losslessly: the text reads back as the same double, so a formatted plan compiles to the same drawing, facts and findings, and `fmt` stays a fixed point. Imports `src/index.ts`, `src/lexer.ts`, `src/num-format.ts`.
+- `test/font-cjk-pins.test.ts` — the CJK font package's version, its exact pin in the core, its files and its recorded SHA-256 are pinned on every PR (release.yml only checked the version at tag time) Imports `test/helpers/digest.ts`.
+- `test/font-url-bundlers.test.ts` — The bundled-font lookup is opaque to a consumer's bundler, in the form that ships (backlog BND.1). Imports `src/backends/font.ts`.
+- `test/footprint-any-placement.test.ts` — A catalogued footprint under every placement (card CO-2): `furniture wc in bath anchor right` and `furniture wc at (x,y)` may leave `size` out, as `against` always could, and a kind with no footprint is `E_FURN_SIZE`... Imports `src/cli/io.ts`, `src/elements/fixtures-glyphs.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `test/helpers/clause-order-law.ts`.
+- `test/format.test.ts` — T5.2 — `arch fmt` formatter. Imports `src/doc.ts`, `src/index.ts`, `src/parser.ts`, `src/plan-json.ts`, `src/theme.ts`, `test/helpers/corpus.ts`.
+- `test/frame.test.ts` — frame algebra — signed permutation + translation; tp — mapping a point local → global; transformRect — a top-left + size box; transformDeg — carrying a fixture'… Imports `src/ast.ts`, `src/frame.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/index.ts`, `src/ir.ts`, `test/helpers/path-prim.ts`, `test/setup/fast-check.ts`.
+- `test/furniture-against.test.ts` — furniture against wall. Imports `src/format.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
+- `test/furniture-curves-backends.test.ts` — Do all four backends actually DRAW a curve that lands on the `furniture` pass? Imports `src/backends/ascii.ts`, `src/backends/svg.ts`, `src/export/dxf.ts`, `src/export/pdf.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`, `src/scene.ts`, `test/helpers/dxf.ts`.
+- `test/furniture-flush.test.ts` — innerFaceOfRoomEdge — the geometry `flush` measures from; flush arithmetic — the four edge anchors; flush arithmetic — corners apply the rule per edge; flush an… Imports `src/analyze.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `test/helpers/diag.ts`.
+- `test/furniture-footprint.test.ts` — catalogued default footprints. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
+- `test/furniture-label-fit.test.ts` — Card AL4: an uncatalogued piece's label is drawn upright when it fits its rectangle, turned along a tall piece when only that fits, and not drawn when it fits neither way (ruling AL-D2: never below the furniture-label... Imports `src/elements/furniture.ts`, `src/export/dxf.ts`, `src/geometry/polygon.ts`, `src/index.ts`, `src/scene.ts`, `src/text-layout.ts`.
+- `test/furniture-lint.test.ts` — furniture lint; furniture `in <room>` ownership; furniture `in <room>` ownership is measured by FOOTPRINT, not centre; furniture-vs-wall collision lint; furnitu… Imports `src/format.ts`, `src/geometry/arc-band.ts`, `src/geometry/arc.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/diag.ts`.
+- `test/furniture-mirror.test.ts` — `furniture … mirror` (issue #405): one piece's left and right swap, and its back stays. Imports `src/elements/fixtures-glyphs.ts`, `src/elements/glyph-chirality.ts`, `src/elements/glyph-lib.ts`, `src/fixtures-catalog.ts`, `src/frame.ts`, `src/index.ts`, `src/parser.ts`, `src/scene.ts`, `src/theme.ts`, `test/helpers/d4-oracle.ts`.
+- `test/furniture-place.test.ts` — T1c — furniture in <room> centered; T1c — furniture in <room> anchor. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
+- `test/furniture-relations-digests.test.ts` — The furniture-relation digest table (ADR 0029; card PS3.7): SHA-256 over SVG, `describe()`, `lint()` and `compile().diagnostics` of every storey of each plan in `test/tables/furniture-relations-plans.ts`, pinned in it... Imports `src/index.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/furniture-relations-plans.ts`.
+- `test/furniture-relations.test.ts` — Furniture relations (ADR 0029, plan-soundness card PS3.7): `facing <id>`, `against <room>.<edge>` and `clear front|sides <mm>`. Imports `src/elements/furniture.ts`, `src/expr.ts`, `src/furniture-relation.ts`, `src/geometry.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`.
+- `test/furniture-rotate.test.ts` — furniture rotate; rotateNode — the curved primitives. Imports `src/elements/furniture.ts`, `src/format.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`, `src/scene.ts`, `test/helpers/glyph-extent.ts`.
+- `test/fuzz.test.ts` — compile — hostile input; the grammar-aware arbitrary is honest about what it emits; compile — determinism on rendering plans; byte-identity under an unrelated a… Imports `src/analyze.ts`, `src/ast.ts`, `src/furnish.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/ir.ts`, `test/helpers/arbitrary-plan.ts`, `test/helpers/finish-furnish-shared.ts`, `test/setup/fast-check.ts`.
 - `test/g1.test.ts` — G1 generate — the user prompt is the brief verbatim; G1 generate — oracle isolation of the system prompt; G1 generate — extractJson; G1 generate — the worked ex…
-- `test/gaps-byte-identity.test.ts` — `hidden`, a piece's `mirror` and a room's `floor` (issue #405): the byte-identity law.
-- `test/garage-byte-identity.test.ts` — The byte-identity law for the outdoor tranche: **a plan that uses none of it renders, describes and lints exactly as it did before it existed.** Every new language form ships with this law, and the form it takes here...
-- `test/garage.test.ts` — `uses garage` — the thirteenth room use, its label vocabulary, and the one advisory rule that reads it.
+- `test/gaps-byte-identity.test.ts` — `hidden`, a piece's `mirror` and a room's `floor` (issue #405): the byte-identity law. Imports `src/cli/io.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/af7-notes.ts`, `test/helpers/block-stair-law.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/tables/gaps-plans.ts`, `test/tables/sheet-text-plans.ts`.
+- `test/garage-byte-identity.test.ts` — The byte-identity law for the outdoor tranche: **a plan that uses none of it renders, describes and lints exactly as it did before it existed.** Every new language form ships with this law, and the form it takes here... Imports `src/index.ts`, `test/helpers/byte-identity-digest.ts`.
+- `test/garage.test.ts` — `uses garage` — the thirteenth room use, its label vocabulary, and the one advisory rule that reads it. Imports `src/ast.ts`, `src/error-catalog.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/plan-json.ts`, `src/vocabulary.ts`, `test/helpers/diag.ts`.
 - `test/gate-select.test.ts` — `scripts/gate-select.mjs`: what `check:quick` selects beyond the import graph, and how it caps it.
-- `test/gbnf-drift.test.ts` — Drift + acceptance/rejection gate for the generated GBNF grammar (`grammars/archlang.gbnf`, produced by `scripts/gen-gbnf.ts`).
+- `test/gbnf-drift.test.ts` — Drift + acceptance/rejection gate for the generated GBNF grammar (`grammars/archlang.gbnf`, produced by `scripts/gen-gbnf.ts`). Imports `src/index.ts`.
 - `test/gen-test-durations.test.ts` — scripts/gen-test-durations.mjs: merging and median-of-runs into the duration table, and what it refuses.
-- `test/geometry-hostinfo.test.ts` — hostInfoForWalls — equivalence with the original two functions; WallGrid — equivalence with brute-force hostInfoForWalls (T3.7).
-- `test/glyph-chirality.test.ts` — A mirrored `place` draws the mirror-image SYMBOL.
-- `test/glyph-dispatch-table.test.ts` — fixture glyph dispatch is by family.
-- `test/glyph-lib.test.ts` — `src/elements/glyph-lib.ts` — the drawing vocabulary the fixture symbols are built from.
-- `test/glyphs-batch2.test.ts` — The second furniture tranche — `rug`, `sofa_l`, `piano`, `sun_lounger` — and the one piece of catalog semantics that came with them, `FixtureSpec.underlay`.
-- `test/glyphs-bath.test.ts` — `src/elements/glyphs-bath.ts` — the bathroom plan symbols.
-- `test/glyphs-bedroom.test.ts` — `src/elements/glyphs-bedroom.ts` — the bed, the nightstand and the wardrobe.
-- `test/glyphs-kitchen.test.ts` — `src/elements/glyphs-kitchen.ts` — the kitchen and utility plan symbols.
-- `test/glyphs-living.test.ts` — `src/elements/glyphs-living.ts` — the living- and dining-room plan symbols.
-- `test/glyphs-misc.test.ts` — `src/elements/glyphs-misc.ts` — the office/misc plan symbols: desk, office chair, bookshelf, plant, car, and the office & commercial families.
-- `test/glyphs-new-families.test.ts` — The twenty fixture families of the visual-assets tranche (card V8): `floor_lamp`, `side_table`, `console_table`, `ottoman`, `bean_bag` (glyphs-living), `pantry` (glyphs-kitchen), `towel_rail` (glyphs-bath), `palm`, `f...
-- `test/glyphs-outdoor.test.ts` — `src/elements/glyphs-outdoor.ts` — the twenty-one site symbols: planting, garden furniture, parked things, and the small standing objects.
-- `test/glyphs-rm89-families.test.ts` — The sixteen fixture families of the new-families batch (product-roadmap card RM8.9): `wall_ac`, `condenser`, `chest_freezer`, `wine_fridge` (glyphs-kitchen), `display_cabinet`, `folding_screen`, `daybed`, `wall_art` (...
-- `test/grammar-drift.test.ts` — T5.4 — one grammar source of truth: drift guard.
+- `test/geometry-hostinfo.test.ts` — hostInfoForWalls — equivalence with the original two functions; WallGrid — equivalence with brute-force hostInfoForWalls (T3.7). Imports `src/geometry.ts`, `test/setup/fast-check.ts`.
+- `test/glyph-chirality.test.ts` — A mirrored `place` draws the mirror-image SYMBOL. Imports `src/elements/fixtures-glyphs.ts`, `src/elements/furniture.ts`, `src/elements/glyph-chirality.ts`, `src/elements/glyph-lib.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`, `src/scene.ts`, `src/theme.ts`, `test/handedness-grid-baseline.ts`, `test/helpers/glyph-extent.ts`, `test/helpers/handedness-survey.ts`.
+- `test/glyph-dispatch-table.test.ts` — fixture glyph dispatch is by family. Imports `src/elements/fixtures-glyphs.ts`, `src/theme.ts`, `test/helpers/digest.ts`.
+- `test/glyph-lib.test.ts` — `src/elements/glyph-lib.ts` — the drawing vocabulary the fixture symbols are built from. Imports `src/ast.ts`, `src/backends/svg.ts`, `src/elements/fixtures-glyphs.ts`, `src/elements/furniture.ts`, `src/elements/glyph-chirality.ts`, `src/elements/glyph-lib.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`, `src/scene.ts`, `src/theme.ts`, `test/helpers/glyph-extent.ts`.
+- `test/glyphs-batch2.test.ts` — The second furniture tranche — `rug`, `sofa_l`, `piano`, `sun_lounger` — and the one piece of catalog semantics that came with them, `FixtureSpec.underlay`. Imports `src/ast.ts`, `src/elements/fixtures-glyphs.ts`, `src/elements/glyph-lib.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`, `src/scene.ts`, `src/theme.ts`, `test/helpers/glyph-extent.ts`.
+- `test/glyphs-bath.test.ts` — `src/elements/glyphs-bath.ts` — the bathroom plan symbols. Imports `src/elements/glyph-chirality.ts`, `src/elements/glyph-lib.ts`, `src/elements/glyphs-bath.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`, `src/scene.ts`, `test/helpers/glyph-extent.ts`.
+- `test/glyphs-bedroom.test.ts` — `src/elements/glyphs-bedroom.ts` — the bed, the nightstand and the wardrobe. Imports `src/elements/fixtures-glyphs.ts`, `src/elements/glyph-chirality.ts`, `src/elements/glyph-lib.ts`, `src/elements/glyphs-bedroom.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`, `src/scene.ts`, `src/theme.ts`, `test/helpers/glyph-extent.ts`.
+- `test/glyphs-kitchen.test.ts` — `src/elements/glyphs-kitchen.ts` — the kitchen and utility plan symbols. Imports `src/ast.ts`, `src/elements/furniture.ts`, `src/elements/glyph-chirality.ts`, `src/elements/glyph-lib.ts`, `src/elements/glyphs-kitchen.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`, `src/scene.ts`, `test/helpers/glyph-extent.ts`.
+- `test/glyphs-living.test.ts` — `src/elements/glyphs-living.ts` — the living- and dining-room plan symbols. Imports `src/ast.ts`, `src/elements/fixtures-glyphs.ts`, `src/elements/furniture.ts`, `src/elements/glyph-chirality.ts`, `src/elements/glyph-lib.ts`, `src/elements/glyphs-living.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`, `src/scene.ts`, `src/theme.ts`, `test/helpers/glyph-extent.ts`.
+- `test/glyphs-misc.test.ts` — `src/elements/glyphs-misc.ts` — the office/misc plan symbols: desk, office chair, bookshelf, plant, car, and the office & commercial families. Imports `src/ast.ts`, `src/elements/fixtures-glyphs.ts`, `src/elements/furniture.ts`, `src/elements/glyph-chirality.ts`, `src/elements/glyph-lib.ts`, `src/elements/glyphs-living.ts`, `src/elements/glyphs-misc.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`, `src/scene.ts`, `test/helpers/glyph-extent.ts`.
+- `test/glyphs-new-families.test.ts` — The twenty fixture families of the visual-assets tranche (card V8): `floor_lamp`, `side_table`, `console_table`, `ottoman`, `bean_bag` (glyphs-living), `pantry` (glyphs-kitchen), `towel_rail` (glyphs-bath), `palm`, `f... Imports `src/ast.ts`, `src/elements/fixtures-glyphs.ts`, `src/elements/furniture.ts`, `src/elements/glyph-chirality.ts`, `src/elements/glyph-lib.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/scene.ts`, `src/theme.ts`, `test/helpers/glyph-extent.ts`.
+- `test/glyphs-outdoor.test.ts` — `src/elements/glyphs-outdoor.ts` — the twenty-one site symbols: planting, garden furniture, parked things, and the small standing objects. Imports `src/ast.ts`, `src/elements/fixtures-glyphs.ts`, `src/elements/furniture.ts`, `src/elements/glyph-chirality.ts`, `src/elements/glyph-lib.ts`, `src/elements/glyphs-living.ts`, `src/elements/glyphs-outdoor.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`, `src/scene.ts`, `test/helpers/glyph-extent.ts`.
+- `test/glyphs-rm89-families.test.ts` — The sixteen fixture families of the new-families batch (product-roadmap card RM8.9): `wall_ac`, `condenser`, `chest_freezer`, `wine_fridge` (glyphs-kitchen), `display_cabinet`, `folding_screen`, `daybed`, `wall_art` (... Imports `src/ast.ts`, `src/elements/fixtures-glyphs.ts`, `src/elements/furniture.ts`, `src/elements/glyph-chirality.ts`, `src/elements/glyph-lib.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/scene.ts`, `src/theme.ts`, `test/helpers/glyph-extent.ts`.
+- `test/grammar-drift.test.ts` — T5.4 — one grammar source of truth: drift guard. Imports `src/grammar/tokens.ts`.
 - `test/grammar.test.ts` — tmLanguage grammar highlights .arch.
-- `test/graph-check.test.ts` — checkGraph.
-- `test/grid-index.test.ts` — GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents; overlapIndex ≡ a full scan.
-- `test/grid-overlap-hint.test.ts` — `W_ROOM_OVERLAP` names the grid when the grid can be the cause (issue #405).
-- `test/gridsnap.test.ts` — grid-snap rounding.
-- `test/ground-walkability.test.ts` — a door onto water is no way in or out; a deck or paving drawn over the water keeps it one (backlog 4.5).
+- `test/graph-check.test.ts` — checkGraph. Imports `src/index.ts`.
+- `test/grid-index.test.ts` — GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents; overlapIndex ≡ a full scan. Imports `src/analyze.ts`, `src/geometry/grid-index.ts`, `src/index.ts`, `src/ir.ts`, `src/naming.ts`, `src/vocabulary.ts`, `test/setup/fast-check.ts`.
+- `test/grid-overlap-hint.test.ts` — `W_ROOM_OVERLAP` names the grid when the grid can be the cause (issue #405). Imports `src/index.ts`.
+- `test/gridsnap.test.ts` — grid-snap rounding. Imports `src/ir.ts`, `src/parser.ts`.
+- `test/ground-walkability.test.ts` — a door onto water is no way in or out; a deck or paving drawn over the water keeps it one (backlog 4.5). Imports `src/ast.ts`, `src/elements/outdoor.ts`, `src/index.ts`.
 - `test/heavy-lock.test.ts` — scripts/heavy-lock.mjs: one heavy command at a time; only the holder (or a stale-lock release) frees it.
-- `test/height-byte-identity.test.ts` — The byte-identity law for the **vertical datum layer**.
-- `test/huge-coordinates.test.ts` — huge finite coordinates never throw; the same shapes at the edge of the modelling range are drawn and measured; huge on one axis, thin on the other (nav and occ…
+- `test/height-byte-identity.test.ts` — The byte-identity law for the **vertical datum layer**. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `test/byte-identity-baseline.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/corpus.ts`, `test/helpers/height-free-source.ts`, `test/helpers/world.ts`.
+- `test/huge-coordinates.test.ts` — huge finite coordinates never throw; the same shapes at the edge of the modelling range are drawn and measured; huge on one axis, thin on the other (nav and occ… Imports `src/geometry/grid-index.ts`, `src/index.ts`.
 - `test/ignore-generators.test.ts` — The root `.ignore` hides every whole-file generated artifact from search, and none of its lines is dead.
-- `test/impact-contacts.test.ts` — Contact dependency (plan-soundness card PS4.5): an authored wall or a furniture piece written at fixed coordinates that lies ON a rectangular room's edge records that contact in `describe --facts depends` (`elements[]...
-- `test/impact.test.ts` — `impact()` and `arch impact` (plan-soundness PS4.2): what changed and why, what held, what broke or healed, when one number changes.
-- `test/imperial-input.test.ts` — Imperial input literals (preview-and-remodel card B5, decision D8): `12ft`, `6in` and `12ft6in` are length literals, converted exactly (1 in = 25.4 mm) and rounded half away from zero to a whole millimetre PER LITERAL...
-- `test/import-module-lets.test.ts` — An imported component sees its OWN module's plan-level `let`s (backlog M.5, owner decision: the old `E_UNKNOWN_REF` was a defect).
-- `test/import-openplan3d.test.ts` — `openPlan3dToArch` (`arch import --from openplan3d`): an OpenPlan3D plan in, ArchLang source and a report out.
-- `test/import-rooted.test.ts` — a module outside the import root is refused, never read; only `.arch`, only up to the cap; what the root allows; the CLI: default root is the working directory;…
-- `test/import-world-fuzz.test.ts` — S-FZ-2 — hostile import specs against a rooted Node World.
-- `test/import.test.ts` — T4.3 — import in a virtual-FS (browser-like) World; T4.3 — import in a Node (real-fs) World; T4.3 — diagnostics.
-- `test/index-values.test.ts` — every value the package root declares is defined at runtime (`export type *` once hid ast.ts's constants).
+- `test/impact-contacts.test.ts` — Contact dependency (plan-soundness card PS4.5): an authored wall or a furniture piece written at fixed coordinates that lies ON a rectangular room's edge records that contact in `describe --facts depends` (`elements[]... Imports `src/analyze/contacts.ts`, `src/index.ts`.
+- `test/impact.test.ts` — `impact()` and `arch impact` (plan-soundness PS4.2): what changed and why, what held, what broke or healed, when one number changes. Imports `src/index.ts`, `test/helpers/cli.ts`.
+- `test/imperial-input.test.ts` — Imperial input literals (preview-and-remodel card B5, decision D8): `12ft`, `6in` and `12ft6in` are length literals, converted exactly (1 in = 25.4 mm) and rounded half away from zero to a whole millimetre PER LITERAL... Imports `src/import.ts`, `src/index.ts`, `src/lexer.ts`, `src/num-format.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`.
+- `test/import-module-lets.test.ts` — An imported component sees its OWN module's plan-level `let`s (backlog M.5, owner decision: the old `E_UNKNOWN_REF` was a defect). Imports `src/expr.ts`, `src/index.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/world.ts`.
+- `test/import-openplan3d.test.ts` — `openPlan3dToArch` (`arch import --from openplan3d`): an OpenPlan3D plan in, ArchLang source and a report out. Imports `src/index.ts`, `src/ir.ts`, `src/vertical.ts`.
+- `test/import-rooted.test.ts` — a module outside the import root is refused, never read; only `.arch`, only up to the cap; what the root allows; the CLI: default root is the working directory;… Imports `src/cli/io.ts`, `src/index.ts`, `src/input-limit.ts`, `test/helpers/cli.ts`.
+- `test/import-world-fuzz.test.ts` — S-FZ-2 — hostile import specs against a rooted Node World. Imports `src/cli/io.ts`, `src/index.ts`, `test/setup/fast-check.ts`.
+- `test/import.test.ts` — T4.3 — import in a virtual-FS (browser-like) World; T4.3 — import in a Node (real-fs) World; T4.3 — diagnostics. Imports `src/index.ts`.
+- `test/index-values.test.ts` — every value the package root declares is defined at runtime (`export type *` once hid ast.ts's constants). Imports `src/index.ts`.
 - `test/indexnow-script.test.ts` — `scripts/indexnow.mjs` — the post-deploy IndexNow ping.
-- `test/input-limit.test.ts` — `inputTooLarge()` and `rateLimited()` — a host's refusals as catalogued diagnostics.
+- `test/input-limit.test.ts` — `inputTooLarge()` and `rateLimited()` — a host's refusals as catalogued diagnostics. Imports `src/index.ts`.
 - `test/instruction-budget.test.ts` — the instruction files stay inside their byte budget (EH3.9).
-- `test/intent-all-storeys.test.ts` — Issue #365: on a plan with `level` blocks the intent's `rooms`, `roomsInclude` and `totalAreaM2` read the whole building, as `grossInternalAreaM2` and `roomDimensions` always did.
-- `test/intent-infeasible.test.ts` — RM9.3 — an impossible brief is reported as impossible, with its arithmetic: proveInfeasible's sound rules, E_INTENT_INFEASIBLE first…
+- `test/intent-all-storeys.test.ts` — Issue #365: on a plan with `level` blocks the intent's `rooms`, `roomsInclude` and `totalAreaM2` read the whole building, as `grossInternalAreaM2` and `roomDimensions` always did. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/digest.ts`.
+- `test/intent-infeasible.test.ts` — RM9.3 — an impossible brief is reported as impossible, with its arithmetic: proveInfeasible's sound rules, E_INTENT_INFEASIBLE first… Imports `src/index.ts`, `src/intent-feasibility.ts`, `test/helpers/cli.ts`, `test/setup/fast-check.ts`.
 - `test/intent-schema-drift.test.ts` — intent.schema.json drift.
-- `test/intent.test.ts` — validateIntent — corpus round-trip (goldens satisfy their own intent); validateIntent — determinism; validateIntent — per-kind gating; validateIntent — window f…
-- `test/interner-oracle.test.ts` — `PointInterner` against a brute-force reference of its documented contract.
-- `test/intersect.test.ts` — `src/geometry/intersect.ts` — the closed-form meeting and ray-crossing primitives the wall-joinery layer is built on.
-- `test/iso-byte-identity.test.ts` — **The byte-identity law for the axonometric view.** Every new form ships with one: a plan that does not use it renders, describes and lints exactly as before.
-- `test/iso-camera.test.ts` — **No trigonometry under `src/view/`** — the one structural guard the axonometric layer has, and the reason its constants are square roots.
-- `test/iso-cli.test.ts` — **`--view iso|axon` on the CLI** — where it works, where it REFUSES, and what it changes about the shape of a render.
-- `test/iso-describe-blind.test.ts` — **`describe()` and `lint()` never learn the view exists.** The one permanent constraint on this feature, and the reason it is a picture rather than a surface.
-- `test/iso-determinism.test.ts` — **The view is deterministic** — the same claim `compile()` has always made, extended to the one path in the compiler whose output order is computed rather than authored.
-- `test/iso-mixed-heights.test.ts` — **The view never throws on a wall set its openings consume.** `extrude.ts` joins the walls of one storey per resolved height and extrudes each joined outline.
-- `test/iso-painter-order.test.ts` — **The painter's order is checked against the GEOMETRY, not against itself.** Every other law about this ordering compares the sort to a perturbation of its own input: `iso-sort.test.ts` reverses and shuffles the face...
-- `test/iso-projection.test.ts` — **The projection, derived by hand.** One wall, one window, and the exact screen coordinates four of its corners must land on — worked out on paper from the camera's closed form and written here as literals, so the tes...
-- `test/iso-snapshot.test.ts` — **Snapshots of the axonometric**, in both presets, over four plans chosen for what each one reaches: - `studio` — the lint-clean, import-free flagship: one storey, straight walls, doors and windows.
-- `test/iso-sort.test.ts` — **The painter's order is total, and the culling sign is measured rather than assumed.** Two claims, and they fail in different ways.
-- `test/joinery-oracle.test.ts` — Property tests for `src/geometry/joinery.ts`, against two ORACLES and four intrinsic laws.
-- `test/joinery-pipeline.test.ts` — The joinery, as it reaches a drawing — over every shipped example.
-- `test/joinery-split-oracle.test.ts` — The joinery's speed-ups (`docs/backlog.md` 4.1) against the forms they replaced, kept here VERBATIM as the oracles, compared BIT FOR BIT.
-- `test/joinery-split.test.ts` — Laws of the joinery's SPLIT mode (`joinWalls(…, faces)`, `JoinerySplit` in `src/geometry/joinery.ts`) — what lets the DXF file exterior and interior walls on separate layers without a second ownership authority.
-- `test/joinery.test.ts` — `src/geometry/joinery.ts` — one boundary for a set of walls, with nothing drawn inside another wall's solid.
-- `test/keep-byte-identity.test.ts` — The `keep` byte-identity law (ADR 0033 decision 7; PS4.3 design §7).
-- `test/keep-digests.test.ts` — K3 of the `keep` byte-identity law (ADR 0033 decision 7; PS4.3 design §7): SHA-256 over each keep-corpus plan's keep rows in every surface that carries them — `describe().keeps`, `compile().diagnostics` and `validate...
-- `test/keep-impact-depends.test.ts` — PS4.3b (ADR 0033; design `archlang-lab/plans/plan-soundness/research/2026-10-26-ps43-keep-design.md` §5, §6, §9, R15, R16; card PS4.11): `arch impact`'s `keeps` section, `describe --facts depends`' `depends.keeps[]`,...
-- `test/keep.test.ts` — `keep` (ADR 0033; plan-soundness PS4.3a; design `archlang-lab/plans/plan-soundness/research/2026-10-26-ps43-keep-design.md`): the worked widening drill of design §9 reproduced through the CLI, each form's holds ⇔ resi...
+- `test/intent.test.ts` — validateIntent — corpus round-trip (goldens satisfy their own intent); validateIntent — determinism; validateIntent — per-kind gating; validateIntent — window f… Imports `src/index.ts`.
+- `test/interner-oracle.test.ts` — `PointInterner` against a brute-force reference of its documented contract. Imports `src/ast.ts`, `src/geometry/band.ts`, `test/setup/fast-check.ts`.
+- `test/intersect.test.ts` — `src/geometry/intersect.ts` — the closed-form meeting and ray-crossing primitives the wall-joinery layer is built on. Imports `src/geometry/arc.ts`, `src/geometry/intersect.ts`.
+- `test/iso-byte-identity.test.ts` — **The byte-identity law for the axonometric view.** Every new form ships with one: a plan that does not use it renders, describes and lints exactly as before. Imports `src/index.ts`, `src/world.ts`, `test/byte-identity-baseline.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/height-free-source.ts`.
+- `test/iso-camera.test.ts` — **No trigonometry under `src/view/`** — the one structural guard the axonometric layer has, and the reason its constants are square roots. Imports `src/view/camera.ts`.
+- `test/iso-cli.test.ts` — **`--view iso|axon` on the CLI** — where it works, where it REFUSES, and what it changes about the shape of a render. Imports `src/view/paint.ts`, `test/helpers/cli.ts`, `test/helpers/dxf.ts`.
+- `test/iso-describe-blind.test.ts` — **`describe()` and `lint()` never learn the view exists.** The one permanent constraint on this feature, and the reason it is a picture rather than a surface. Imports `src/index.ts`.
+- `test/iso-determinism.test.ts` — **The view is deterministic** — the same claim `compile()` has always made, extended to the one path in the compiler whose output order is computed rather than authored. Imports `src/index.ts`, `src/world.ts`, `test/helpers/arbitrary-plan.ts`, `test/helpers/corpus.ts`, `test/setup/fast-check.ts`.
+- `test/iso-mixed-heights.test.ts` — **The view never throws on a wall set its openings consume.** `extrude.ts` joins the walls of one storey per resolved height and extrudes each joined outline. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/view/camera.ts`, `src/view/extrude.ts`, `src/view/paint.ts`, `test/setup/fast-check.ts`.
+- `test/iso-painter-order.test.ts` — **The painter's order is checked against the GEOMETRY, not against itself.** Every other law about this ordering compares the sort to a perturbation of its own input: `iso-sort.test.ts` reverses and shuffles the face... Imports `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/view/camera.ts`, `src/view/extrude.ts`, `src/view/paint.ts`, `src/world.ts`, `test/helpers/corpus.ts`.
+- `test/iso-projection.test.ts` — **The projection, derived by hand.** One wall, one window, and the exact screen coordinates four of its corners must land on — worked out on paper from the camera's closed form and written here as literals, so the tes... Imports `src/ir.ts`, `src/parser.ts`, `src/view/camera.ts`, `src/view/extrude.ts`.
+- `test/iso-snapshot.test.ts` — **Snapshots of the axonometric**, in both presets, over four plans chosen for what each one reaches: - `studio` — the lint-clean, import-free flagship: one storey, straight walls, doors and windows. Imports `src/index.ts`, `src/world.ts`.
+- `test/iso-sort.test.ts` — **The painter's order is total, and the culling sign is measured rather than assumed.** Two claims, and they fail in different ways. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/view/camera.ts`, `src/view/extrude.ts`, `src/view/paint.ts`.
+- `test/joinery-oracle.test.ts` — Property tests for `src/geometry/joinery.ts`, against two ORACLES and four intrinsic laws. Imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/backend.ts`, `src/geometry/band.ts`, `src/geometry/clipper.ts`, `src/geometry/intersect.ts`, `src/geometry/joinery.ts`, `src/geometry/union.ts`, `test/helpers/arbitrary-joinery.ts`, `test/helpers/joinery-laws.ts`.
+- `test/joinery-pipeline.test.ts` — The joinery, as it reaches a drawing — over every shipped example. Imports `src/index.ts`, `src/scene.ts`, `test/helpers/corpus.ts`, `test/helpers/joinery-laws.ts`.
+- `test/joinery-split-oracle.test.ts` — The joinery's speed-ups (`docs/backlog.md` 4.1) against the forms they replaced, kept here VERBATIM as the oracles, compared BIT FOR BIT. Imports `src/ast.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/intersect.ts`, `src/geometry/joinery.ts`, `src/hatches.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `test/helpers/arbitrary-joinery.ts`, `test/setup/fast-check.ts`.
+- `test/joinery-split.test.ts` — Laws of the joinery's SPLIT mode (`joinWalls(…, faces)`, `JoinerySplit` in `src/geometry/joinery.ts`) — what lets the DXF file exterior and interior walls on separate layers without a second ownership authority. Imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/joinery.ts`, `src/hatches.ts`, `src/index.ts`, `src/scene.ts`, `src/wall-lowering.ts`, `src/world.ts`, `test/helpers/arbitrary-joinery.ts`, `test/helpers/corpus.ts`.
+- `test/joinery.test.ts` — `src/geometry/joinery.ts` — one boundary for a set of walls, with nothing drawn inside another wall's solid. Imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/joinery.ts`.
+- `test/keep-byte-identity.test.ts` — The `keep` byte-identity law (ADR 0033 decision 7; PS4.3 design §7). Imports `src/index.ts`, `test/helpers/keep-harness.ts`, `test/helpers/keep-weak-law.ts`, `test/keep-byte-identity-baseline.ts`.
+- `test/keep-digests.test.ts` — K3 of the `keep` byte-identity law (ADR 0033 decision 7; PS4.3 design §7): SHA-256 over each keep-corpus plan's keep rows in every surface that carries them — `describe().keeps`, `compile().diagnostics` and `validate... Imports `test/helpers/keep-harness.ts`.
+- `test/keep-impact-depends.test.ts` — PS4.3b (ADR 0033; design `archlang-lab/plans/plan-soundness/research/2026-10-26-ps43-keep-design.md` §5, §6, §9, R15, R16; card PS4.11): `arch impact`'s `keeps` section, `describe --facts depends`' `depends.keeps[]`,... Imports `src/cli/commands-analyze.ts`, `src/cli/commands-render.ts`, `src/cli/io.ts`, `src/index.ts`, `test/helpers/keep-harness.ts`.
+- `test/keep.test.ts` — `keep` (ADR 0033; plan-soundness PS4.3a; design `archlang-lab/plans/plan-soundness/research/2026-10-26-ps43-keep-design.md`): the worked widening drill of design §9 reproduced through the CLI, each form's holds ⇔ resi... Imports `src/algebra/d4.ts`, `src/ast.ts`, `src/cli/commands-author.ts`, `src/cli/io.ts`, `src/expr.ts`, `src/finish.ts`, `src/furnish.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/num-format.ts`, `src/parser.ts`, `src/registry.ts`, `src/reroll.ts`, `src/statement-print.ts`, `src/world.ts`, `test/helpers/diag.ts`, `test/helpers/keep-d4.ts`, `test/helpers/keep-harness.ts`, `test/helpers/validate-json-run.ts`.
 - `test/l2-run.test.ts` — The L2 live harness (`eval/l2-run.ts`), offline: the T3 bounds preflight, the provider adapters, retries, partial briefs, the JSON record and the scorecard (fetch mocked, no network, no key).
 - `test/l2.test.ts` — runLoopArm — the diagnostic feedback loop; runControlArm — equal-budget i.i.d.
-- `test/label-edge-relief.test.ts` — The label placer's own-edge relief (card SR7.74k) and the grid its line reads go through (card SR7.74i), each pinned on its own, not only through the corpus.
-- `test/label-fit.test.ts` — A room's label that does not fit shrinks (`fitLabels`, `src/label-fit.ts`).
-- `test/label-knockout.test.ts` — The knock-out of a floor or ground hatch under a label (card SR7.37) masks that hatch alone, inside its own ring, and never strokes over a wall.
-- `test/label-leaders.test.ts` — Card AL3b (label-crowding; ADR 0035): a room's label that the fit (`fitLabels`, `src/label-fit.ts`) leaves over a symbol, a wall, a door's swing or a piece's label, or off its floor, is placed once more on a lattice a...
-- `test/label-placement-oracle.test.ts` — The label-relocation pass (`relocateLabels`, `src/label-placement.ts`) against the form it replaced, kept here VERBATIM as the oracle and compared BIT FOR BIT (`docs/backlog.md` M.19, M.15).
-- `test/label-placement.test.ts` — label placement — a clear label never moves; label placement — a buried label moves; label placement — what it is not allowed to touch; label placement — an `ou…
-- `test/label-symbol-ink.test.ts` — Card AL3w (label-crowding): a room's name or area figure is read against a symbol, and against a piece's own label, at the wider of the shared estimate and the width it draws (`symbolExtent`, `src/text-layout.ts`), in...
-- `test/label-wrap.test.ts` — A room name too wide for its room on one line is drawn on several (`wrapLabels`, `src/label-placement.ts`) — and nothing else about any drawing moves.
-- `test/lang.test.ts` — let bindings; components; control flow (T2.3); scope chain (T2.4); value-functions / closures (T2.5); built-ins (T2.6); set rules (T2.7); string-interpolated la…
-- `test/legend-all-byte-identity.test.ts` — `legend all` (card SR7.34): the byte-identity law.
-- `test/level-aware.test.ts` — Product roadmap RM9.10: level awareness on a plan of `level` blocks, the five places the card names.
-- `test/level-filename-lockstep.test.ts` — ONE per-storey file-naming scheme, two implementations — welded here.
-- `test/levels.test.ts` — Multi-storey `level` blocks: one drawing per storey.
-- `test/lint-accessible-wc-side-wall.test.ts` — `W_ACCESSIBLE_WC_SIDE_WALL` (plan-soundness PS2.74, `src/lint/rules/clearances.ts`): a WC in a room whose label says accessible, with its centreline farther than `wcAccessibleSideWallMaxMm` (500 mm, Approved Document...
-- `test/lint-attribution-budget.test.ts` — W_PATH_TOO_NARROW's door attribution spends a bounded COUNT of re-measures.
-- `test/lint-back-to-room-side-on.test.ts` — Plan-soundness PS2.50: a piece side-on or end-on to a wall is not "back to the room".
-- `test/lint-bed-undersized.test.ts` — Plan-soundness PS2.67 (`W_BED_UNDERSIZED`): a `bed`, `double_bed` or `bunk_bed` drawn under the smallest standard UK bed (1900 × 750 mm, Which?
-- `test/lint-circulation-privacy.test.ts` — The circulation-and-privacy lint rules (plan-soundness PS2.5–PS2.7, `src/lint/rules/privacy.ts`): `W_ROOM_VIA_PRIVATE`, `W_WET_ROOM_DOOR` and `W_ENTRANCE_INTO_PRIVATE`.
-- `test/lint-clearances-kitchen-doors.test.ts` — Plan-soundness PS2.11e (the kitchen and door half) and PS2.46, PS2.54: `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, `W_LEAF_TOO_WIDE`, `W_DOORWAY_BLOCKED` read for a leaf-less opening, and the one datum for a doorway's a...
-- `test/lint-clearances-transposed-leaf.test.ts` — Plan-soundness PS2.11c (`W_FOOTPRINT_TRANSPOSED`) and PS2.11d (`W_LEAF_ACROSS_DOORWAY`): what each fires on, what it must not fire on, its boundaries, its fix, its words, and that a `place` turn or mirror moves neithe...
-- `test/lint-clearances-wc-window.test.ts` — The clearance family of plan-soundness PS2.11a/b: `W_WC_SIDE_CLEARANCE` and `W_FURNITURE_OVER_WINDOW` (`src/lint/rules/clearances.ts`, measures in `src/lint/clearance-measure.ts`), and the placement check every quoted...
-- `test/lint-corridor-drawn-inside.test.ts` — Product roadmap RM9.6, coverage class CV16 (plan-soundness PS2.42): `W_CORRIDOR_DRAWN_INSIDE`, the building's common corridor drawn as a room inside the dwelling's exterior walls (or the dwelling's own entrance with i...
-- `test/lint-coverage.test.ts` — lint coverage: beside lint(), never inside it; lint coverage: the seam; lint coverage: the skips rules declare; lint coverage: review round 1 (the reviewer's re…
-- `test/lint-deficits.test.ts` — W_SWING_OBSTRUCTED states the measured deficit; W_SWING_OBSTRUCTED on a double door (backlog 6.8); W_SWING_OBSTRUCTED's hinge-flip fix; W_DOORWAY_BLOCKED / W_FU…
-- `test/lint-dwelling-reading.test.ts` — dwellingReading; W_WET_ROOM_DOOR on a plan that reads as non-residential; W_HABITABLE_NO_WINDOW's kitchen arm; W_ENTRANCE_INTO_PRIVATE; the non-dwelling reason;…
-- `test/lint-exterior-door-onto-roof.test.ts` — Product roadmap RM9.10 (ruling RM-D72, second revision): `W_EXTERIOR_DOOR_ONTO_ROOF`.
-- `test/lint-exterior-ring.test.ts` — `W_EXTERIOR_RING_OPEN` (issues #346 and #370): exterior walls that should enclose a room and do not, read end by end (`src/analyze/open-shell.ts`), so a ring closing elsewhere hides nothing.
-- `test/lint-file-provenance.test.ts` — Lint-raised fixes must carry the FILE their spans are measured in.
-- `test/lint-fix-texts.test.ts` — W_ROOM_NO_FIXTURE — the hint's statement compiles, clears it, and raises nothing new; W_FIXTURE_BACK_TO_ROOM — the size's aspect decides the wall; the hint swap…
-- `test/lint-floor-unassigned-standable.test.ts` — W_FLOOR_UNASSIGNED by standing room: a connected piece of empty floor that holds a 600 mm circle and 0.5 m² is reported whatever the face's cover share (ARC3).
-- `test/lint-furniture-on-stair.test.ts` — Issue #364, part 1 (`W_FURNITURE_ON_STAIR`, G9): a piece on a flight's footprint or on a landing the flight owes, and `finish`'s furnish stage keeping off both.
-- `test/lint-furniture-on-void.test.ts` — CR2 group D: `W_FURNITURE_ON_VOID`, a piece standing on a void, a lift shaft or an escalator of its own storey, and `finish` keeping a single-storey plan's pieces off a void (it used to read voids only on a plan of `l...
-- `test/lint-hint-paste.test.ts` — A quoted fixture hint never warns when pasted (plan-soundness PS2.17, PR #216 review rounds 2 and 3).
-- `test/lint-hob-no-landing.test.ts` — Product roadmap RM9.6, coverage class CV11: `W_HOB_NO_LANDING`, a cooking surface without the worktop NKBA Kitchen Planning Guidelines guideline 17 asks beside it (12 in, 305 mm, on one side and 15 in, 381 mm, on the...
-- `test/lint-index-superset.test.ts` — The lint rules' spatial filters drop nothing a full scan would measure (engineering-health EH2.10).
-- `test/lint-island-fitting.test.ts` — Showcase card SR7.35: an `island` draws a hob (a long island) or a sink (a compact one) into its top, and `W_ROOM_MISSING_DEFINING` credits the one it draws, read off the drawing's own predicate (`islandFitting`), so...
-- `test/lint-label-piece-missing.test.ts` — Product roadmap RM1.2c (ruling RM-D35): `W_LABEL_PIECE_MISSING`, a room whose label names a catalogued piece it does not hold ("Desk Nook" with no desk).
-- `test/lint-layers.test.ts` — Every lint rule declares its soundness LAYER and the codes it may emit (ADR 0032).
-- `test/lint-measure.test.ts` — mm — millimetre rounding into diagnostic prose; shortfall — how far `required` exceeds `available`; deficitMm — a requirement, an availability and a shortfall t…
-- `test/lint-messages-id-free.test.ts` — no message over the corpus quotes an internal id (PS2.22, PS2.29); makeNaming — what an unlabelled room is called (src/naming.ts); the storey is named only on a…
-- `test/lint-openings.test.ts` — W_OPENING_AT_JUNCTION; W_OPENING_OVERLAP; W_CONNECTOR_AMBIGUOUS.
-- `test/lint-profiles-residential.test.ts` — the residential-advisory profiles; the catalog example; single or double: read from the bed, never the label (ADR 0005); areas are net floor under every residen…
-- `test/lint-profiles.test.ts` — lint profiles.
-- `test/lint-provenance.test.ts` — rule provenance — every ruleset key has a row, grades match the source tags; lint --rules exports the effective ruleset; off the compile path; a diagnostic's rule (RM1.6b).
-- `test/lint-report.test.ts` — lintReport is `arch lint --json`, byte for byte.
-- `test/lint-room-contents.test.ts` — W_HABITABLE_NO_WINDOW; W_ROOM_MISSING_DEFINING; finish with the room-contents rule: the review's probes; PS2.17: a kitchen's worktop, written by finish.
-- `test/lint-rule-order.test.ts` — a lint rule is registered in every place a rule is listed.
-- `test/lint-ruleset-values.test.ts` — A lint ruleset value that is not a finite number within the modelling range (or `null` where the field allows it) is refused with `E_RULESET_VALUE` before any rule runs (engineering-health EH2.12).
-- `test/lint-seat-drawn-twice.test.ts` — Showcase card SR7.8: `W_SEAT_DRAWN_TWICE`, a separate chair or stool on a seat that another piece's symbol already draws (a `dining_table`'s chairs, a `bar_counter`'s stools).
-- `test/lint-seat-facing-wall.test.ts` — Product roadmap RM9.6, coverage class CV08 (plan-soundness PS2.32): `W_SEAT_FACING_WALL`, a sofa, L-sofa, loveseat or armchair whose drawn front is against a wall face, with no floor between.
-- `test/lint-space-enclosure.test.ts` — W_BOUNDARY_NO_WALL; W_FLOOR_UNASSIGNED; W_ROOM_OUTSIDE_SHELL; circulation-reachable implies access-reachable, on the corpus; review round 1 — W_BOUNDARY_NO_WALL…
-- `test/lint-stair-no-void.test.ts` — Product roadmap RM9.6, coverage class CV14: `W_STAIR_NO_VOID`, a flight that climbs from the storey below to a storey whose floor covers it at its head: no `void` across the head of the flight, over its whole width (t...
-- `test/lint-stair-riser-too-high.test.ts` — Product roadmap RM1.2a (backlog ST.1): `W_STAIR_RISER_TOO_HIGH`, the riser a stair's drawn treads climb its storey on.
-- `test/lint-stairs.test.ts` — Plan-soundness PS2.11e (the stair bullets), PS2.34 and PS2.15: the six stair-safety codes.
-- `test/lint-storey-way-in.test.ts` — `W_NO_ENTRANCE` on a multi-storey plan (#404): each storey it fires on is told which storey it is and what is missing there, because the building may have a front door on another floor.
-- `test/lint-summary.test.ts` — diagnosticsSummary; the diagnostics are what lint() returns; a wide summary and a failing later tier; the text report opens with the line; withoutSummary (the d…
-- `test/lint-table-no-seat.test.ts` — Product roadmap RM9.6, coverage class CV13 (plan-soundness PS2.31): `W_TABLE_NO_SEAT`, a dining table in a home's living room, dining room or kitchen that holds no seat.
-- `test/lint-thickness-unplaced.test.ts` — Card AL5: a `dims auto` wall-thickness figure printed over a room's label moves to a place clear of everything drawn, or is not drawn and `W_DIM_THICKNESS_UNPLACED` says so.
-- `test/lint.test.ts` — lint — clean plans; lint — rules fire on the right violation; lint — architectural-soundness rules (v1.1); lint — configurable ruleset; lint — W_NO_ENTRANCE ask…
-- `test/llm-spec-drift.test.ts` — Drift guard for `spec.llm.md` (the one-prompt agent spec).
-- `test/llms-full-drift.test.ts` — Drift guard for `llms-full.txt` (the bundled full agent context).
+- `test/label-edge-relief.test.ts` — The label placer's own-edge relief (card SR7.74k) and the grid its line reads go through (card SR7.74i), each pinned on its own, not only through the corpus. Imports `src/ast.ts`, `src/compile-work.ts`, `src/ir.ts`, `src/label-fit.ts`, `src/label-placement.ts`, `src/scene.ts`.
+- `test/label-fit.test.ts` — A room's label that does not fit shrinks (`fitLabels`, `src/label-fit.ts`). Imports `src/analyze.ts`, `src/export/dxf.ts`, `src/index.ts`, `src/ir.ts`, `src/label-fit.ts`, `src/label-placement.ts`, `src/markdown.ts`, `src/scene-build.ts`, `src/scene.ts`, `src/sheet.ts`, `src/text-layout.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`, `test/setup/fast-check.ts`, `test/tables/openings-between-plans.ts`.
+- `test/label-knockout.test.ts` — The knock-out of a floor or ground hatch under a label (card SR7.37) masks that hatch alone, inside its own ring, and never strokes over a wall. Imports `src/backends/svg.ts`, `src/geometry/polygon.ts`, `src/index.ts`, `src/scene.ts`, `src/text-layout.ts`, `src/text-metrics.ts`, `src/theme.ts`.
+- `test/label-leaders.test.ts` — Card AL3b (label-crowding; ADR 0035): a room's label that the fit (`fitLabels`, `src/label-fit.ts`) leaves over a symbol, a wall, a door's swing or a piece's label, or off its floor, is placed once more on a lattice a... Imports `src/analyze.ts`, `src/ast.ts`, `src/elements/room.ts`, `src/geometry/polygon.ts`, `src/index.ts`, `src/ir.ts`, `src/label-fit.ts`, `src/label-placement.ts`, `src/pipeline.ts`, `src/scene-build.ts`, `src/scene.ts`, `src/text-layout.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`, `test/setup/fast-check.ts`.
+- `test/label-placement-oracle.test.ts` — The label-relocation pass (`relocateLabels`, `src/label-placement.ts`) against the form it replaced, kept here VERBATIM as the oracle and compared BIT FOR BIT (`docs/backlog.md` M.19, M.15). Imports `src/ast.ts`, `src/compile-work.ts`, `src/elements/outdoor.ts`, `src/elements/roof.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/polygon.ts`, `src/geometry/rect.ts`, `src/index.ts`, `src/ir.ts`, `src/label-placement.ts`, `src/markdown.ts`, `src/scene.ts`, `src/text-layout.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`, `test/setup/fast-check.ts`.
+- `test/label-placement.test.ts` — label placement — a clear label never moves; label placement — a buried label moves; label placement — what it is not allowed to touch; label placement — an `ou… Imports `src/elements/outdoor.ts`, `src/elements/room.ts`, `src/geometry/polygon.ts`, `src/index.ts`, `src/ir.ts`, `src/label-placement.ts`, `src/parser.ts`, `src/scene.ts`, `src/text-metrics.ts`.
+- `test/label-symbol-ink.test.ts` — Card AL3w (label-crowding): a room's name or area figure is read against a symbol, and against a piece's own label, at the wider of the shared estimate and the width it draws (`symbolExtent`, `src/text-layout.ts`), in... Imports `src/analyze.ts`, `src/geometry/polygon.ts`, `src/index.ts`, `src/ir.ts`, `src/label-fit.ts`, `src/label-placement.ts`, `src/scene-build.ts`, `src/scene.ts`, `src/text-layout.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
+- `test/label-wrap.test.ts` — A room name too wide for its room on one line is drawn on several (`wrapLabels`, `src/label-placement.ts`) — and nothing else about any drawing moves. Imports `src/compile-work.ts`, `src/export/dxf.ts`, `src/export/pdf.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/polygon.ts`, `src/geometry/rect.ts`, `src/index.ts`, `src/ir.ts`, `src/label-placement.ts`, `src/markdown.ts`, `src/scene.ts`, `src/text-layout.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/dxf.ts`, `test/helpers/world.ts`, `test/setup/fast-check.ts`.
+- `test/lang.test.ts` — let bindings; components; control flow (T2.3); scope chain (T2.4); value-functions / closures (T2.5); built-ins (T2.6); set rules (T2.7); string-interpolated la… Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
+- `test/legend-all-byte-identity.test.ts` — `legend all` (card SR7.34): the byte-identity law. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/digest.ts`, `test/helpers/legend-all-law.ts`, `test/helpers/rectilinear-rooms-law.ts`.
+- `test/level-aware.test.ts` — Product roadmap RM9.10: level awareness on a plan of `level` blocks, the five places the card names. Imports `src/index.ts`.
+- `test/level-filename-lockstep.test.ts` — ONE per-storey file-naming scheme, two implementations — welded here. Imports `src/cli/io.ts`.
+- `test/levels.test.ts` — Multi-storey `level` blocks: one drawing per storey. Imports `src/ast.ts`, `src/elements/defs.ts`, `src/error-catalog.ts`, `src/index.ts`, `src/parser.ts`, `test/helpers/cli.ts`, `test/helpers/corpus.ts`.
+- `test/lint-accessible-wc-side-wall.test.ts` — `W_ACCESSIBLE_WC_SIDE_WALL` (plan-soundness PS2.74, `src/lint/rules/clearances.ts`): a WC in a room whose label says accessible, with its centreline farther than `wcAccessibleSideWallMaxMm` (500 mm, Approved Document... Imports `src/index.ts`, `src/lint/rules/clearances.ts`, `test/helpers/corpus.ts`.
+- `test/lint-attribution-budget.test.ts` — W_PATH_TOO_NARROW's door attribution spends a bounded COUNT of re-measures. Imports `src/analyze/circulation.ts`, `src/index.ts`, `src/lint/rules/circulation-facts.ts`.
+- `test/lint-back-to-room-side-on.test.ts` — Plan-soundness PS2.50: a piece side-on or end-on to a wall is not "back to the room". Imports `src/index.ts`, `src/lint/rules/index.ts`.
+- `test/lint-bed-undersized.test.ts` — Plan-soundness PS2.67 (`W_BED_UNDERSIZED`): a `bed`, `double_bed` or `bunk_bed` drawn under the smallest standard UK bed (1900 × 750 mm, Which? Imports `src/index.ts`, `test/helpers/d4-oracle.ts`.
+- `test/lint-circulation-privacy.test.ts` — The circulation-and-privacy lint rules (plan-soundness PS2.5–PS2.7, `src/lint/rules/privacy.ts`): `W_ROOM_VIA_PRIVATE`, `W_WET_ROOM_DOOR` and `W_ENTRANCE_INTO_PRIVATE`. Imports `src/index.ts`, `test/helpers/world.ts`.
+- `test/lint-clearances-kitchen-doors.test.ts` — Plan-soundness PS2.11e (the kitchen and door half) and PS2.46, PS2.54: `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, `W_LEAF_TOO_WIDE`, `W_DOORWAY_BLOCKED` read for a leaf-less opening, and the one datum for a doorway's a... Imports `src/analyze.ts`, `src/geometry/rect.ts`, `src/index.ts`, `src/ir.ts`, `src/lint/clearance-measure.ts`, `src/lint/context.ts`, `src/lint/rules/index.ts`, `src/lint/ruleset.ts`.
+- `test/lint-clearances-transposed-leaf.test.ts` — Plan-soundness PS2.11c (`W_FOOTPRINT_TRANSPOSED`) and PS2.11d (`W_LEAF_ACROSS_DOORWAY`): what each fires on, what it must not fire on, its boundaries, its fix, its words, and that a `place` turn or mirror moves neithe... Imports `src/fixtures-catalog.ts`, `src/index.ts`.
+- `test/lint-clearances-wc-window.test.ts` — The clearance family of plan-soundness PS2.11a/b: `W_WC_SIDE_CLEARANCE` and `W_FURNITURE_OVER_WINDOW` (`src/lint/rules/clearances.ts`, measures in `src/lint/clearance-measure.ts`), and the placement check every quoted... Imports `src/analyze.ts`, `src/index.ts`, `src/lint/context.ts`, `src/lint/fixture-paste.ts`, `src/lint/rules/index.ts`, `src/lint/ruleset.ts`.
+- `test/lint-corridor-drawn-inside.test.ts` — Product roadmap RM9.6, coverage class CV16 (plan-soundness PS2.42): `W_CORRIDOR_DRAWN_INSIDE`, the building's common corridor drawn as a room inside the dwelling's exterior walls (or the dwelling's own entrance with i... Imports `src/index.ts`, `src/lint/ruleset.ts`, `test/helpers/d4-oracle.ts`.
+- `test/lint-coverage.test.ts` — lint coverage: beside lint(), never inside it; lint coverage: the seam; lint coverage: the skips rules declare; lint coverage: review round 1 (the reviewer's re… Imports `src/index.ts`, `src/lint.ts`, `src/lint/coverage.ts`, `test/helpers/cli.ts`, `test/helpers/corpus.ts`.
+- `test/lint-deficits.test.ts` — W_SWING_OBSTRUCTED states the measured deficit; W_SWING_OBSTRUCTED on a double door (backlog 6.8); W_SWING_OBSTRUCTED's hinge-flip fix; W_DOORWAY_BLOCKED / W_FU… Imports `src/index.ts`, `test/helpers/corpus.ts`.
+- `test/lint-dwelling-reading.test.ts` — dwellingReading; W_WET_ROOM_DOOR on a plan that reads as non-residential; W_HABITABLE_NO_WINDOW's kitchen arm; W_ENTRANCE_INTO_PRIVATE; the non-dwelling reason;… Imports `src/analyze/dwelling.ts`, `src/ast.ts`, `src/finish.ts`, `src/index.ts`, `src/lint/coverage.ts`, `test/helpers/cli.ts`.
+- `test/lint-exterior-door-onto-roof.test.ts` — Product roadmap RM9.10 (ruling RM-D72, second revision): `W_EXTERIOR_DOOR_ONTO_ROOF`. Imports `src/index.ts`, `test/helpers/d4-oracle.ts`.
+- `test/lint-exterior-ring.test.ts` — `W_EXTERIOR_RING_OPEN` (issues #346 and #370): exterior walls that should enclose a room and do not, read end by end (`src/analyze/open-shell.ts`), so a ring closing elsewhere hides nothing. Imports `src/analyze.ts`, `src/index.ts`, `src/lint/context.ts`, `src/lint/rules/enclosure.ts`, `src/lint/rules/index.ts`, `src/lint/ruleset.ts`.
+- `test/lint-file-provenance.test.ts` — Lint-raised fixes must carry the FILE their spans are measured in. Imports `src/diagnostics.ts`, `src/index.ts`, `test/helpers/cli.ts`.
+- `test/lint-fix-texts.test.ts` — W_ROOM_NO_FIXTURE — the hint's statement compiles, clears it, and raises nothing new; W_FIXTURE_BACK_TO_ROOM — the size's aspect decides the wall; the hint swap… Imports `src/analyze.ts`, `src/analyze/circulation.ts`, `src/index.ts`, `src/lint.ts`, `src/lint/context.ts`, `src/lint/rules/index.ts`, `src/lint/rules/per-room.ts`, `src/world.ts`, `test/helpers/world.ts`.
+- `test/lint-floor-unassigned-standable.test.ts` — W_FLOOR_UNASSIGNED by standing room: a connected piece of empty floor that holds a 600 mm circle and 0.5 m² is reported whatever the face's cover share (ARC3). Imports `src/index.ts`, `src/lint/ruleset.ts`.
+- `test/lint-furniture-on-stair.test.ts` — Issue #364, part 1 (`W_FURNITURE_ON_STAIR`, G9): a piece on a flight's footprint or on a landing the flight owes, and `finish`'s furnish stage keeping off both. Imports `src/analyze.ts`, `src/finish.ts`, `src/furnish.ts`, `src/index.ts`, `src/ir.ts`, `test/helpers/taste-sources.ts`.
+- `test/lint-furniture-on-void.test.ts` — CR2 group D: `W_FURNITURE_ON_VOID`, a piece standing on a void, a lift shaft or an escalator of its own storey, and `finish` keeping a single-storey plan's pieces off a void (it used to read voids only on a plan of `l... Imports `src/index.ts`, `src/lint/rules/index.ts`.
+- `test/lint-hint-paste.test.ts` — A quoted fixture hint never warns when pasted (plan-soundness PS2.17, PR #216 review rounds 2 and 3). Imports `src/analyze.ts`, `src/fixtures-catalog.ts`, `src/furnish.ts`, `src/index.ts`, `src/ir.ts`, `src/lint/context.ts`, `src/lint/defining.ts`, `src/lint/rules/index.ts`, `src/lint/ruleset.ts`.
+- `test/lint-hob-no-landing.test.ts` — Product roadmap RM9.6, coverage class CV11: `W_HOB_NO_LANDING`, a cooking surface without the worktop NKBA Kitchen Planning Guidelines guideline 17 asks beside it (12 in, 305 mm, on one side and 15 in, 381 mm, on the... Imports `src/index.ts`, `src/lint/context.ts`, `src/lint/rule-ref.ts`, `src/lint/rules/per-room.ts`, `src/lint/ruleset.ts`, `test/helpers/d4-oracle.ts`.
+- `test/lint-index-superset.test.ts` — The lint rules' spatial filters drop nothing a full scan would measure (engineering-health EH2.10). Imports `src/analyze.ts`, `src/geometry.ts`, `src/lint/context.ts`, `src/lint/rules/doors.ts`, `src/lint/rules/enclosure.ts`, `src/lint/rules/index.ts`, `src/lint/ruleset.ts`, `src/lint/storeys.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
+- `test/lint-island-fitting.test.ts` — Showcase card SR7.35: an `island` draws a hob (a long island) or a sink (a compact one) into its top, and `W_ROOM_MISSING_DEFINING` credits the one it draws, read off the drawing's own predicate (`islandFitting`), so... Imports `src/elements/fixtures-glyphs.ts`, `src/elements/furniture.ts`, `src/elements/glyph-lib.ts`, `src/elements/glyphs-kitchen.ts`, `src/furnish-table.ts`, `src/index.ts`, `src/ir.ts`, `src/lint/clearance-measure.ts`, `src/registry.ts`, `src/sheet.ts`, `src/theme.ts`, `test/helpers/glyph-extent.ts`.
+- `test/lint-label-piece-missing.test.ts` — Product roadmap RM1.2c (ruling RM-D35): `W_LABEL_PIECE_MISSING`, a room whose label names a catalogued piece it does not hold ("Desk Nook" with no desk). Imports `src/elements/fixtures-glyphs.ts`, `src/fixtures-catalog.ts`, `src/furnish-table.ts`, `src/index.ts`, `src/lint/rules/room-contents.ts`, `src/vocabulary.ts`.
+- `test/lint-layers.test.ts` — Every lint rule declares its soundness LAYER and the codes it may emit (ADR 0032). Imports `src/analyze.ts`, `src/lint.ts`, `test/helpers/d4-oracle.ts`.
+- `test/lint-measure.test.ts` — mm — millimetre rounding into diagnostic prose; shortfall — how far `required` exceeds `available`; deficitMm — a requirement, an availability and a shortfall t… Imports `src/analyze.ts`, `src/geometry/rect.ts`, `src/lint/measure.ts`, `test/setup/fast-check.ts`.
+- `test/lint-messages-id-free.test.ts` — no message over the corpus quotes an internal id (PS2.22, PS2.29); makeNaming — what an unlabelled room is called (src/naming.ts); the storey is named only on a… Imports `src/analyze.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/ir.ts`, `src/naming.ts`, `test/helpers/d4-oracle.ts`.
+- `test/lint-openings.test.ts` — W_OPENING_AT_JUNCTION; W_OPENING_OVERLAP; W_CONNECTOR_AMBIGUOUS. Imports `src/index.ts`, `src/lint.ts`.
+- `test/lint-profiles-residential.test.ts` — the residential-advisory profiles; the catalog example; single or double: read from the bed, never the label (ADR 0005); areas are net floor under every residen… Imports `src/index.ts`, `src/lint/ruleset.ts`, `test/helpers/taste-sources.ts`.
+- `test/lint-profiles.test.ts` — lint profiles. Imports `src/index.ts`.
+- `test/lint-provenance.test.ts` — rule provenance — every ruleset key has a row, grades match the source tags; lint --rules exports the effective ruleset; off the compile path; a diagnostic's rule (RM1.6b). Imports `src/index.ts`, `src/lint/provenance.ts`, `src/lint/ruleset.ts`, `test/helpers/cli.ts`, `test/helpers/world.ts`.
+- `test/lint-report.test.ts` — lintReport is `arch lint --json`, byte for byte. Imports `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/world.ts`.
+- `test/lint-room-contents.test.ts` — W_HABITABLE_NO_WINDOW; W_ROOM_MISSING_DEFINING; finish with the room-contents rule: the review's probes; PS2.17: a kitchen's worktop, written by finish. Imports `src/ast.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/lint/defining.ts`, `test/helpers/world.ts`.
+- `test/lint-rule-order.test.ts` — a lint rule is registered in every place a rule is listed. Imports `src/error-catalog.ts`, `src/lint/coverage.ts`, `src/lint/rules/index.ts`, `test/helpers/d4-oracle.ts`, `test/tables/stage-decisions.ts`.
+- `test/lint-ruleset-values.test.ts` — A lint ruleset value that is not a finite number within the modelling range (or `null` where the field allows it) is refused with `E_RULESET_VALUE` before any rule runs (engineering-health EH2.12). Imports `src/diagnostics.ts`, `src/index.ts`, `src/lint/ruleset.ts`, `src/num-format.ts`.
+- `test/lint-seat-drawn-twice.test.ts` — Showcase card SR7.8: `W_SEAT_DRAWN_TWICE`, a separate chair or stool on a seat that another piece's symbol already draws (a `dining_table`'s chairs, a `bar_counter`'s stools). Imports `src/elements/fixtures-glyphs.ts`, `src/elements/glyph-lib.ts`, `src/elements/glyphs-kitchen.ts`, `src/elements/glyphs-living.ts`, `src/elements/glyphs-misc.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/theme.ts`.
+- `test/lint-seat-facing-wall.test.ts` — Product roadmap RM9.6, coverage class CV08 (plan-soundness PS2.32): `W_SEAT_FACING_WALL`, a sofa, L-sofa, loveseat or armchair whose drawn front is against a wall face, with no floor between. Imports `src/elements/glyphs-living.ts`, `src/index.ts`, `src/lint.ts`, `test/helpers/d4-oracle.ts`.
+- `test/lint-space-enclosure.test.ts` — W_BOUNDARY_NO_WALL; W_FLOOR_UNASSIGNED; W_ROOM_OUTSIDE_SHELL; circulation-reachable implies access-reachable, on the corpus; review round 1 — W_BOUNDARY_NO_WALL… Imports `src/analyze.ts`, `src/analyze/circulation.ts`, `src/analyze/wall-faces.ts`, `src/index.ts`, `src/ir.ts`, `src/lint.ts`, `src/vertical.ts`, `src/world.ts`, `test/helpers/world.ts`.
+- `test/lint-stair-no-void.test.ts` — Product roadmap RM9.6, coverage class CV14: `W_STAIR_NO_VOID`, a flight that climbs from the storey below to a storey whose floor covers it at its head: no `void` across the head of the flight, over its whole width (t... Imports `src/index.ts`, `src/lint.ts`, `src/lint/context.ts`, `src/lint/rules/stairs.ts`, `src/lint/ruleset.ts`, `src/lint/storeys.ts`, `test/helpers/d4-oracle.ts`.
+- `test/lint-stair-riser-too-high.test.ts` — Product roadmap RM1.2a (backlog ST.1): `W_STAIR_RISER_TOO_HIGH`, the riser a stair's drawn treads climb its storey on. Imports `src/analyze.ts`, `src/index.ts`, `src/ir.ts`, `src/lint.ts`, `src/lint/provenance.ts`, `src/lint/rules/stairs.ts`, `src/lint/ruleset.ts`, `test/helpers/block-stair-winders-law.ts`, `test/helpers/d4-oracle.ts`, `test/helpers/rectilinear-rooms-law.ts`.
+- `test/lint-stairs.test.ts` — Plan-soundness PS2.11e (the stair bullets), PS2.34 and PS2.15: the six stair-safety codes. Imports `src/index.ts`, `src/lint.ts`, `src/lint/rules/stairs.ts`, `src/lint/ruleset.ts`.
+- `test/lint-storey-way-in.test.ts` — `W_NO_ENTRANCE` on a multi-storey plan (#404): each storey it fires on is told which storey it is and what is missing there, because the building may have a front door on another floor. Imports `src/index.ts`.
+- `test/lint-summary.test.ts` — diagnosticsSummary; the diagnostics are what lint() returns; a wide summary and a failing later tier; the text report opens with the line; withoutSummary (the d… Imports `src/cli/commands-analyze.ts`, `src/cli/io.ts`, `src/cli/summary.ts`, `src/error-catalog.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/validate-json-run.ts`.
+- `test/lint-table-no-seat.test.ts` — Product roadmap RM9.6, coverage class CV13 (plan-soundness PS2.31): `W_TABLE_NO_SEAT`, a dining table in a home's living room, dining room or kitchen that holds no seat. Imports `src/fixtures-catalog.ts`, `src/index.ts`, `src/lint.ts`, `src/lint/context.ts`, `src/lint/rules/room-contents.ts`, `src/lint/ruleset.ts`, `src/lint/storeys.ts`, `test/helpers/d4-oracle.ts`.
+- `test/lint-thickness-unplaced.test.ts` — Card AL5: a `dims auto` wall-thickness figure printed over a room's label moves to a place clear of everything drawn, or is not drawn and `W_DIM_THICKNESS_UNPLACED` says so. Imports `src/analyze.ts`, `src/elements/dim.ts`, `src/furnish.ts`, `src/geometry.ts`, `src/geometry/polygon.ts`, `src/index.ts`, `src/ir.ts`, `src/label-fit.ts`, `src/lint.ts`, `src/num-format.ts`, `src/registry.ts`, `src/scene-build.ts`, `src/scene.ts`, `src/text-layout.ts`.
+- `test/lint.test.ts` — lint — clean plans; lint — rules fire on the right violation; lint — architectural-soundness rules (v1.1); lint — configurable ruleset; lint — W_NO_ENTRANCE ask… Imports `src/index.ts`.
+- `test/llm-spec-drift.test.ts` — Drift guard for `spec.llm.md` (the one-prompt agent spec). Imports `src/grammar/tokens.ts`.
+- `test/llms-full-drift.test.ts` — Drift guard for `llms-full.txt` (the bundled full agent context). Imports `src/error-catalog.ts`, `src/manifest.ts`.
 - `test/local-gate-hook.test.ts` — .claude/hooks/local-gate.mjs; .claude/hooks/local-gate.mjs RULES.
-- `test/lock.test.ts` — The lock check (preview-and-remodel card B1, decision D6): `impact(before, after, { lock })` and `arch impact --against old.arch --lock <id,…>`.
-- `test/lsp-codeactions.test.ts` — codeActions.
-- `test/lsp-diagnostics.test.ts` — LSP diagnostics mapping.
-- `test/lsp-features.test.ts` — T5.3 — full LSP feature core (pure functions over source + offset).
-- `test/main-entrance.test.ts` — PS0.10 — the main entrance.
-- `test/main-red.test.ts` — scripts/main-red.mjs and .claude/hooks/red-main-gate.mjs: no agent merge on a red `main` unless declared the fix.
-- `test/markdown.test.ts` — extractArchBlocks; rewriteMarkdown; CLI — md format handling.
-- `test/material-vocabulary.test.ts` — The material vocabulary is written twice — the core's `FIXTURE_MATERIALS` (what the `rendered` theme tints by, `src/elements/fixtures-glyphs.ts`) and archlang-3d's `MATERIAL_SLOTS` (what the GLB writer and the viewer...
-- `test/merge-train.test.ts` — scripts/merge-train.mjs: land several reviewed PRs with one full CI run, the three laws kept.
+- `test/lock.test.ts` — The lock check (preview-and-remodel card B1, decision D6): `impact(before, after, { lock })` and `arch impact --against old.arch --lock <id,…>`. Imports `src/index.ts`, `test/helpers/cli.ts`.
+- `test/lsp-codeactions.test.ts` — codeActions. Imports `src/lsp.ts`.
+- `test/lsp-diagnostics.test.ts` — LSP diagnostics mapping. Imports `src/index.ts`.
+- `test/lsp-features.test.ts` — T5.3 — full LSP feature core (pure functions over source + offset). Imports `src/elements/fixtures-glyphs.ts`, `src/fixtures-catalog.ts`, `src/index.ts`.
+- `test/main-entrance.test.ts` — PS0.10 — the main entrance. Imports `src/analyze.ts`, `src/analyze/entrance.ts`, `src/index.ts`, `src/ir.ts`, `test/helpers/corpus.ts`.
+- `test/main-red.test.ts` — scripts/main-red.mjs and .claude/hooks/red-main-gate.mjs: no agent merge on a red `main` unless declared the fix. Imports `test/helpers/tmp.ts`.
+- `test/markdown.test.ts` — extractArchBlocks; rewriteMarkdown; CLI — md format handling. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/cli.ts`.
+- `test/material-vocabulary.test.ts` — The material vocabulary is written twice — the core's `FIXTURE_MATERIALS` (what the `rendered` theme tints by, `src/elements/fixtures-glyphs.ts`) and archlang-3d's `MATERIAL_SLOTS` (what the GLB writer and the viewer... Imports `src/elements/fixtures-glyphs.ts`.
+- `test/merge-train.test.ts` — scripts/merge-train.mjs: land several reviewed PRs with one full CI run, the three laws kept. Imports `test/helpers/tmp.ts`.
 - `test/meter-headers.test.ts` — Every `src/` module that charges the evaluation-step meter says so in its header comment (engineering-health A-F13, cards EH2.2/EH2.7).
-- `test/min-rect.test.ts` — The law of `src/geometry/min-rect.ts` (plan-soundness PS5.1b): the exact minimum-area enclosing rectangle against a brute-force ROTATION ORACLE that lives here only.
-- `test/miter-limit.test.ts` — acute wall joints — the mitre cap.
-- `test/model-range.test.ts` — The modelling range: every resolved coordinate and length lies within ±2^25 mm (`MODEL_RANGE_MM`, the bound under which ADR 0020 measured plain-double `orient2d` exact).
+- `test/min-rect.test.ts` — The law of `src/geometry/min-rect.ts` (plan-soundness PS5.1b): the exact minimum-area enclosing rectangle against a brute-force ROTATION ORACLE that lives here only. Imports `src/geometry/min-rect.ts`.
+- `test/miter-limit.test.ts` — acute wall joints — the mitre cap. Imports `src/index.ts`, `src/scene.ts`.
+- `test/model-range.test.ts` — The modelling range: every resolved coordinate and length lies within ±2^25 mm (`MODEL_RANGE_MM`, the bound under which ADR 0020 measured plain-double `orient2d` exact). Imports `src/elements/vertical-glyphs.ts`, `src/hatches.ts`, `src/index.ts`, `src/lexer.ts`, `src/num-format.ts`, `src/sheet.ts`, `test/setup/fast-check.ts`.
 - `test/module-map.test.ts` — `docs/agents/module-map.md` names every source module (engineering-health EH3.1).
 - `test/mutants-sampler.test.ts` — The nightly mutant sampler (`scripts/mutants.mjs`, nightly.yml `mutants`, report-only): each operator rewrites a synthetic source the way its header says, the PRNG and the sample are fixed by the seed, the allow-list...
-- `test/nav-grid-residual.test.ts` — G.11 — the nav grid's walls agree with the drawn walls; C.1 — a wall thinner than a cell still blocks (the centreline cover).
-- `test/nav-grid-scale.test.ts` — nav-grid resolution scales with plan area; a large plan can tell a narrow route from a wide one; a fixture across part of a wide threshold narrows it, never sea…
-- `test/net-area-budget.test.ts` — U.22 / PS0.15: net internal area is held to a total per storey read (`MAX_NET_PLAN_WORK`, `src/analyze/net-area-memo.ts`), not only to a per-room cap.
-- `test/net-area-once.test.ts` — net internal area — once per room per compile on a `schedule rooms` plan.
-- `test/net-area-oracle-corpus.test.ts` — NET internal area over the whole corpus (examples, fixtures, recovery plans, eval goldens, fidelity plans and faults; the docs gallery is left out, `agent-gallery.test.ts` owns it): the closed-form figure agrees with...
-- `test/net-area-stamp.test.ts` — `schedule rooms net`: the room stamp prints the schedule's NET AREA figure, named.
-- `test/net-area.test.ts` — NET internal area (`describe().rooms[].net_area_m2`, `totals.net_floor_area_m2`; the rule: `docs/adr/0027-net-internal-area.md`, the code: `src/analyze/net-area.ts`): the room's own area less every part of it a wall's...
-- `test/new-families-byte-identity.test.ts` — The byte-identity law for the visual-assets families (card V8): **a plan that names none of the twenty new fixture families renders, describes, lints and diagnoses exactly as before they existed** — under the default...
-- `test/next.test.ts` — `nextDiagnostic()` (plan-soundness PS5.3): the one item to fix first, by fixed precedence — error → compile warning → validity → drafting → intent (gating, graph, advisory) → profile → taste — and, within a tier, emis...
+- `test/nav-grid-residual.test.ts` — G.11 — the nav grid's walls agree with the drawn walls; C.1 — a wall thinner than a cell still blocks (the centreline cover). Imports `src/analyze.ts`, `src/analyze/circulation-overlay.ts`, `src/index.ts`, `src/ir.ts`, `test/helpers/wall-solid.ts`.
+- `test/nav-grid-scale.test.ts` — nav-grid resolution scales with plan area; a large plan can tell a narrow route from a wide one; a fixture across part of a wide threshold narrows it, never sea… Imports `src/analyze.ts`, `src/analyze/circulation.ts`, `src/analyze/occupancy.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
+- `test/net-area-budget.test.ts` — U.22 / PS0.15: net internal area is held to a total per storey read (`MAX_NET_PLAN_WORK`, `src/analyze/net-area-memo.ts`), not only to a per-room cap. Imports `src/analyze.ts`, `src/analyze/net-area-memo.ts`, `src/analyze/net-area.ts`, `src/analyze/quantities.ts`, `src/index.ts`, `src/ir.ts`, `src/scene.ts`.
+- `test/net-area-once.test.ts` — net internal area — once per room per compile on a `schedule rooms` plan. Imports `src/analyze/net-area.ts`, `src/index.ts`.
+- `test/net-area-oracle-corpus.test.ts` — NET internal area over the whole corpus (examples, fixtures, recovery plans, eval goldens, fidelity plans and faults; the docs gallery is left out, `agent-gallery.test.ts` owns it): the closed-form figure agrees with... Imports `src/analyze.ts`, `src/analyze/net-area.ts`, `src/ir.ts`, `test/helpers/corpus.ts`, `test/helpers/net-area-oracle.ts`, `test/helpers/world.ts`.
+- `test/net-area-stamp.test.ts` — `schedule rooms net`: the room stamp prints the schedule's NET AREA figure, named. Imports `src/elements/room.ts`, `src/index.ts`, `src/ir.ts`, `src/num-format.ts`, `src/sheet.ts`, `src/theme.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/net-area-stamp-fixtures.ts`.
+- `test/net-area.test.ts` — NET internal area (`describe().rooms[].net_area_m2`, `totals.net_floor_area_m2`; the rule: `docs/adr/0027-net-internal-area.md`, the code: `src/analyze/net-area.ts`): the room's own area less every part of it a wall's... Imports `src/analyze.ts`, `src/analyze/net-area.ts`, `src/geometry/polygon.ts`, `src/index.ts`, `src/ir.ts`, `test/helpers/net-area-oracle.ts`, `test/setup/fast-check.ts`.
+- `test/new-families-byte-identity.test.ts` — The byte-identity law for the visual-assets families (card V8): **a plan that names none of the twenty new fixture families renders, describes, lints and diagnoses exactly as before they existed** — under the default... Imports `src/cli/io.ts`, `src/elements/fixtures-glyphs.ts`, `src/index.ts`, `src/theme.ts`, `src/world.ts`, `test/helpers/new-families-law.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/helpers/shipped-sources.ts`, `test/helpers/showcase-plans.ts`.
+- `test/next.test.ts` — `nextDiagnostic()` (plan-soundness PS5.3): the one item to fix first, by fixed precedence — error → compile warning → validity → drafting → intent (gating, graph, advisory) → profile → taste — and, within a tier, emis... Imports `src/index.ts`, `src/lint.ts`, `src/next.ts`, `test/byte-identity-baseline.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/height-free-source.ts`, `test/helpers/taste-sources.ts`.
 - `test/no-cli-spawn.test.ts` — no test spawns the CLI unless it is about the process.
 - `test/no-clock-assertions.test.ts` — Counts, not clocks (AGENTS.md: "budgets are counts, never time").
 - `test/no-control-bytes.test.ts` — No tracked Markdown file contains a stray control byte.
@@ -628,329 +429,278 @@ The first sentence of each file's header comment.
 - `test/no-import-side-effects.test.ts` — importing a src module has no side effect beyond the known ones.
 - `test/no-replace-chain-escapers.test.ts` — Guard: no `String.replace` escaper chains in tooling or source (CodeQL js/incomplete-sanitization).
 - `test/no-value-cycles.test.ts` — No runtime import cycles in `src/`.
-- `test/non-finite.test.ts` — The number domain is closed and nesting is bounded: no non-finite value and no deep nesting can make `compile()` / `describe()` / `lint()` throw.
-- `test/north-arrow.test.ts` — The north arrow keeps off the dimension and axis bands on every corpus page (card AL1).
+- `test/non-finite.test.ts` — The number domain is closed and nesting is bounded: no non-finite value and no deep nesting can make `compile()` / `describe()` / `lint()` throw. Imports `src/expr.ts`, `src/index.ts`, `src/num-format.ts`, `test/setup/fast-check.ts`.
+- `test/north-arrow.test.ts` — The north arrow keeps off the dimension and axis bands on every corpus page (card AL1). Imports `src/chrome-layout.ts`, `src/index.ts`, `src/label-placement.ts`, `src/scene.ts`, `src/text-metrics.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
 - `test/npm-tarball.test.ts` — What `npm publish` actually ships — asked of npm itself, not of `package.json`.
-- `test/opaque-literal-guard.test.ts` — A CONTENT guard for the files whose secret-scanner findings are excluded.
-- `test/open-boundary-junctions.test.ts` — An `open between` boundary and the openings beside it (issue #368, part 2): voided over its whole clear span, a boundary has nothing built on it for a jamb to meet, so it stops counting as a meeting wall for `E_OPENIN...
-- `test/open-crossing.test.ts` — `open between` boundaries at one crossing (issue #368): the block left where they meet is removed from the drawing, whole where every run is open, all but the wall left where one stands, and nothing else moves.
+- `test/opaque-literal-guard.test.ts` — A CONTENT guard for the files whose secret-scanner findings are excluded. Imports `src/error-catalog.ts`.
+- `test/open-boundary-junctions.test.ts` — An `open between` boundary and the openings beside it (issue #368, part 2): voided over its whole clear span, a boundary has nothing built on it for a jamb to meet, so it stops counting as a meeting wall for `E_OPENIN... Imports `src/index.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/open-crossing-plans.ts`.
+- `test/open-crossing.test.ts` — `open between` boundaries at one crossing (issue #368): the block left where they meet is removed from the drawing, whole where every run is open, all but the wall left where one stands, and nothing else moves. Imports `src/geometry/band.ts`, `src/index.ts`, `src/wall-lowering.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/digest.ts`, `test/tables/open-crossing-plans.ts`.
 - `test/openai-plugin-zip.test.ts` — The OpenAI plugin directory ZIP (`npm run build:openai-plugin`).
-- `test/opening-host-on-edge.test.ts` — `door|window|opening … on <room>.<edge>` on an edge that carries several walls (issue #401; ADR 0028 §5 as amended 2026-11-02).
-- `test/opening-tags-corpus.test.ts` — The corpus guard for `schedule openings` tags: inject the statement into every shipped example that has a door or a window, draw every storey, and look at what each tag's frame covers.
-- `test/opening.test.ts` — opening element; cased opening rendering — never repaint the void the wall union opened; interior doorway rendering — the same white-band fix.
-- `test/openings-between-digests.test.ts` — The relational-opening digest table (ADR 0028 §5; card PS3.4): SHA-256 over SVG, `describe()`, `lint()` and `compile().diagnostics` of every storey of each plan in `test/tables/openings-between-plans.ts`, pinned in it...
-- `test/openings-between.test.ts` — Openings by relation (ADR 0028 §5; card PS3.4): - `door|opening … between <A> and <B> [at <pos>]` and `door|window|opening … on <room>.<edge> [at <pos>]`, with `<pos>` one of `center`, `<mm> from start|end`, `<mm> fro...
-- `test/openplan3d-malformed.test.ts` — malformed OpenPlan3D input.
-- `test/outdoor-byte-identity.test.ts` — The byte-identity law for `outdoor`, `fence` and `site { boundary … }`.
-- `test/outdoor.test.ts` — The `outdoor` ground-surface layer.
-- `test/overhead-furniture.test.ts` — `FixtureSpec.overhead` — the piece that hangs ABOVE the plane a floor plan is cut at.
-- `test/overlay.test.ts` — circulation overlay (opt-in render); circulation overlay — drawn on the grid the facts were measured on (backlog C.2).
-- `test/parse-expected-oracle.test.ts` — AF4 (fix rounds 1 and 2 of #987): a parse error's `expected` lists exactly the tokens the parser accepts at the position it stopped at.
-- `test/parse-expected.test.ts` — AF4: an `E_PARSE` carries `expected`, what the parser would have read at the token it stopped at (after rustc's "expected one of"): the position's own alternatives, read from the token table (`TOKEN_TEXT`, `src/gramma...
-- `test/parse-hints.test.ts` — Parse hints (issue #370): three inputs that gave a bare `E_PARSE` now carry a `= help:` line.
-- `test/parser-recovery-metric.test.ts` — The parser's error-recovery METRIC, pinned as floors over a FROZEN corpus.
-- `test/parser-recovery.test.ts` — T5.1 — lossless + error-recovering parse tree.
-- `test/parser-trailing-content.test.ts` — Trailing content after the plan's closing `}`.
-- `test/path-algebra.test.ts` — bestPaths equals brute force on random digraphs; neighbours4 lists W, E, N, S and stays in bounds; the nav-grid searches equal the engine on random grids up to…
-- `test/path-monotonic.test.ts` — W_PATH_TOO_NARROW is monotone in an obstacle's depth; the reported clear width is the width a body passes through; a blocked room is a claim about FURNITURE, an…
-- `test/place.test.ts` — Component v2 — `place <component>(…) as <name> at (x,y) [rotate] [mirror]`.
-- `test/plan-a11y.test.ts` — data-arch-label (annotate); data-arch-primary (annotate); accessible + annotate — the element roles; accessible idPrefix — the <title>/<desc> ids.
-- `test/plan-constructs.test.ts` — "What this plan uses" on the playground's static example pages (`playground/scripts/plan-constructs.mjs`): every anchor it links is a real heading of the language reference, and every row is read off the parse tree of...
-- `test/plan-json-arcs-paper.test.ts` — Cases: writes the arc on the point it arrives at, and the paper beside the scale; comes back byte for byte, `bbox_outer` and `sheet` included; does the same thr…
-- `test/plan-json-dropped.test.ts` — every clause is reported on the plan that has it, and alone; a multi-storey plan answers for the export in hand; the keep path is the same path, and unchanged;…
-- `test/plan-json-instances.test.ts` — PS3.9 — Plan JSON for a component that derives its walls.
-- `test/plan-json-malformed.test.ts` — malformed Plan JSON.
-- `test/plan-json-projector-leaf.test.ts` — **The Plan JSON projector is a leaf.** `to-json.ts` turns a resolved plan into Plan JSON; it must not load the validator (`from-json.ts`), which it reads nothing from.
-- `test/plan-json-roundtrip-law.test.ts` — RM3.1: the Plan JSON round-trip law (`-f json` → `--from-json` → SVG + describe() + lint()) over every in-scope example and the ground/floor/sill fixtures; the scope table held to `dropped`.
-- `test/plan-json-uses-roundtrip.test.ts` — A room's uses survive a Plan JSON round trip (checker-reach CR2 group B).
-- `test/plan-json.test.ts` — plan-json — round-trip byte-identity (SVG); plan-json — derived furniture positions; plan-json — planToJson projection & enrichments; plan-json — `dims auto` is…
+- `test/opening-host-on-edge.test.ts` — `door|window|opening … on <room>.<edge>` on an edge that carries several walls (issue #401; ADR 0028 §5 as amended 2026-11-02). Imports `src/analyze.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `test/helpers/d4-oracle.ts`.
+- `test/opening-tags-corpus.test.ts` — The corpus guard for `schedule openings` tags: inject the statement into every shipped example that has a door or a window, draw every storey, and look at what each tag's frame covers. Imports `src/ast.ts`, `src/index.ts`, `src/scene.ts`, `test/helpers/corpus.ts`.
+- `test/opening.test.ts` — opening element; cased opening rendering — never repaint the void the wall union opened; interior doorway rendering — the same white-band fix. Imports `src/backends/ascii.ts`, `src/export/dxf.ts`, `src/format.ts`, `src/index.ts`, `src/scene.ts`, `test/helpers/path-prim.ts`.
+- `test/openings-between-digests.test.ts` — The relational-opening digest table (ADR 0028 §5; card PS3.4): SHA-256 over SVG, `describe()`, `lint()` and `compile().diagnostics` of every storey of each plan in `test/tables/openings-between-plans.ts`, pinned in it... Imports `src/index.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/openings-between-plans.ts`.
+- `test/openings-between.test.ts` — Openings by relation (ADR 0028 §5; card PS3.4): - `door|opening … between <A> and <B> [at <pos>]` and `door|window|opening … on <room>.<edge> [at <pos>]`, with `<pos>` one of `center`, `<mm> from start|end`, `<mm> fro... Imports `src/analyze.ts`, `src/error-catalog.ts`, `src/expr.ts`, `src/format.ts`, `src/index.ts`, `src/ir.ts`, `src/opening-relation.ts`, `src/room-datums.ts`.
+- `test/openplan3d-malformed.test.ts` — malformed OpenPlan3D input. Imports `src/error-catalog.ts`, `src/import/limits.ts`, `src/index.ts`, `test/helpers/json-mutate.ts`, `test/setup/fast-check.ts`.
+- `test/outdoor-byte-identity.test.ts` — The byte-identity law for `outdoor`, `fence` and `site { boundary … }`. Imports `src/index.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/digest.ts`.
+- `test/outdoor.test.ts` — The `outdoor` ground-surface layer. Imports `src/ast.ts`, `src/backends/ascii.ts`, `src/elements/outdoor.ts`, `src/format.ts`, `src/geometry/polygon.ts`, `src/hatches.ts`, `src/index.ts`, `src/scene.ts`, `src/theme.ts`.
+- `test/overhead-furniture.test.ts` — `FixtureSpec.overhead` — the piece that hangs ABOVE the plane a floor plan is cut at. Imports `src/fixtures-catalog.ts`, `src/index.ts`.
+- `test/overlay.test.ts` — circulation overlay (opt-in render); circulation overlay — drawn on the grid the facts were measured on (backlog C.2). Imports `src/index.ts`.
+- `test/parse-expected-oracle.test.ts` — AF4 (fix rounds 1 and 2 of #987): a parse error's `expected` lists exactly the tokens the parser accepts at the position it stopped at. Imports `test/helpers/expected-oracle.ts`.
+- `test/parse-expected.test.ts` — AF4: an `E_PARSE` carries `expected`, what the parser would have read at the token it stopped at (after rustc's "expected one of"): the position's own alternatives, read from the token table (`TOKEN_TEXT`, `src/gramma... Imports `src/ast.ts`, `src/diagnostics.ts`, `src/expr.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/lexer.ts`, `src/parser.ts`, `src/registry.ts`, `src/sheet-text.ts`.
+- `test/parse-hints.test.ts` — Parse hints (issue #370): three inputs that gave a bare `E_PARSE` now carry a `= help:` line. Imports `src/index.ts`.
+- `test/parser-recovery-metric.test.ts` — The parser's error-recovery METRIC, pinned as floors over a FROZEN corpus. Imports `src/index.ts`, `src/lexer.ts`, `src/parser.ts`, `test/helpers/recovery-metric.ts`.
+- `test/parser-recovery.test.ts` — T5.1 — lossless + error-recovering parse tree. Imports `src/index.ts`, `src/parser.ts`.
+- `test/parser-trailing-content.test.ts` — Trailing content after the plan's closing `}`. Imports `src/index.ts`.
+- `test/path-algebra.test.ts` — bestPaths equals brute force on random digraphs; neighbours4 lists W, E, N, S and stays in bounds; the nav-grid searches equal the engine on random grids up to… Imports `src/algebra/paths.ts`, `src/algebra/semiring.ts`, `src/analyze/circulation.ts`, `src/analyze/grid.ts`, `test/setup/fast-check.ts`.
+- `test/path-monotonic.test.ts` — W_PATH_TOO_NARROW is monotone in an obstacle's depth; the reported clear width is the width a body passes through; a blocked room is a claim about FURNITURE, an… Imports `src/analyze/circulation.ts`, `src/index.ts`.
+- `test/place.test.ts` — Component v2 — `place <component>(…) as <name> at (x,y) [rotate] [mirror]`. Imports `src/index.ts`, `test/helpers/d4-oracle.ts`.
+- `test/plan-a11y.test.ts` — data-arch-label (annotate); data-arch-primary (annotate); accessible + annotate — the element roles; accessible idPrefix — the <title>/<desc> ids. Imports `src/index.ts`.
+- `test/plan-constructs.test.ts` — "What this plan uses" on the playground's static example pages (`playground/scripts/plan-constructs.mjs`): every anchor it links is a real heading of the language reference, and every row is read off the parse tree of... Imports `src/index.ts`, `test/helpers/tmp.ts`.
+- `test/plan-json-arcs-paper.test.ts` — Cases: writes the arc on the point it arrives at, and the paper beside the scale; comes back byte for byte, `bbox_outer` and `sheet` included; does the same thr… Imports `src/cli/io.ts`, `src/cli/serialize.ts`, `src/index.ts`, `test/helpers/corpus.ts`.
+- `test/plan-json-dropped.test.ts` — every clause is reported on the plan that has it, and alone; a multi-storey plan answers for the export in hand; the keep path is the same path, and unchanged;… Imports `src/cli/commands-render.ts`, `src/cli/io.ts`, `src/cli/serialize.ts`, `src/elements/defs.ts`, `src/index.ts`, `src/plan-json.ts`, `test/helpers/corpus.ts`, `test/tables/plan-json-gaps.ts`.
+- `test/plan-json-instances.test.ts` — PS3.9 — Plan JSON for a component that derives its walls. Imports `src/analyze.ts`, `src/cli/serialize.ts`, `src/index.ts`, `src/plan-json.ts`, `src/world.ts`, `test/helpers/digest.ts`.
+- `test/plan-json-malformed.test.ts` — malformed Plan JSON. Imports `src/error-catalog.ts`, `src/index.ts`, `test/helpers/corpus.ts`, `test/helpers/json-mutate.ts`, `test/setup/fast-check.ts`, `test/tables/plan-json-gaps.ts`.
+- `test/plan-json-projector-leaf.test.ts` — **The Plan JSON projector is a leaf.** `to-json.ts` turns a resolved plan into Plan JSON; it must not load the validator (`from-json.ts`), which it reads nothing from. Imports `test/helpers/imports.ts`.
+- `test/plan-json-roundtrip-law.test.ts` — RM3.1: the Plan JSON round-trip law (`-f json` → `--from-json` → SVG + describe() + lint()) over every in-scope example and the ground/floor/sill fixtures; the scope table held to `dropped`. Imports `src/cli/io.ts`, `src/cli/serialize.ts`, `src/index.ts`, `test/helpers/corpus.ts`, `test/tables/plan-json-gaps.ts`, `test/tables/plan-json-scope.ts`.
+- `test/plan-json-uses-roundtrip.test.ts` — A room's uses survive a Plan JSON round trip (checker-reach CR2 group B). Imports `src/cli/io.ts`, `src/index.ts`.
+- `test/plan-json.test.ts` — plan-json — round-trip byte-identity (SVG); plan-json — derived furniture positions; plan-json — planToJson projection & enrichments; plan-json — `dims auto` is… Imports `src/ast.ts`, `src/index.ts`, `test/helpers/corpus.ts`, `test/tables/plan-json-gaps.ts`, `test/tables/walls-from-rooms-plans.ts`.
 - `test/plan-schema-drift.test.ts` — plan.schema.json drift.
-- `test/playground-example-image.test.ts` — The playground's Embed → Markdown snippet points an unedited example at the docs gallery's drawing: `https://archlang.uk/examples/<name>.svg`, or one storey's `<name>.L<n>.svg`.
-- `test/playground-examples-rows.test.ts` — The playground's example table — welded to `examples/` in BOTH directions.
+- `test/playground-example-image.test.ts` — The playground's Embed → Markdown snippet points an unedited example at the docs gallery's drawing: `https://archlang.uk/examples/<name>.svg`, or one storey's `<name>.L<n>.svg`. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/corpus.ts`.
+- `test/playground-examples-rows.test.ts` — The playground's example table — welded to `examples/` in BOTH directions. Imports `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/playwright-flaky.test.ts` — findFlaky; main.
-- `test/plugins.test.ts` — T4.1 — cache key reflects plugin identity.
-- `test/png.test.ts` — PNG backend (T6.3).
-- `test/polygon-overlap-flush.test.ts` — `polygonsOverlap` (`src/geometry/polygon.ts`) on rings whose every vertex and edge midpoint lies on the other's boundary (backlog SR.26).
-- `test/polygon-overlap-oracle.test.ts` — `polygonsOverlap` (`src/geometry/polygon.ts`) against the form it replaced, kept here VERBATIM as the oracle (`docs/backlog.md` M.19): every edge pair, then every vertex and midpoint against the whole other ring.
-- `test/polygon-rooms.test.ts` — polygon rooms — parsing and shape; polygon rooms — exact area (shoelace); polygon rooms — rejected rings; polygon rooms — label placement; polygon rooms — the l…
-- `test/print-roundtrip.test.ts` — The central law motivating this task: **a printer is a section of the parser**.
-- `test/public-surface.test.ts` — the public type surface is closed; resolvePlan from the package root keeps linked content; DIM_TICK is the drawn tick.
+- `test/plugins.test.ts` — T4.1 — cache key reflects plugin identity. Imports `src/elements/defs.ts`, `src/evaluator.ts`, `src/index.ts`.
+- `test/png.test.ts` — PNG backend (T6.3). Imports `src/index.ts`.
+- `test/polygon-overlap-flush.test.ts` — `polygonsOverlap` (`src/geometry/polygon.ts`) on rings whose every vertex and edge midpoint lies on the other's boundary (backlog SR.26). Imports `src/ast.ts`, `src/geometry/polygon.ts`, `src/index.ts`, `test/helpers/interiors-meet.ts`.
+- `test/polygon-overlap-oracle.test.ts` — `polygonsOverlap` (`src/geometry/polygon.ts`) against the form it replaced, kept here VERBATIM as the oracle (`docs/backlog.md` M.19): every edge pair, then every vertex and midpoint against the whole other ring. Imports `src/ast.ts`, `src/geometry/polygon.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/interiors-meet.ts`, `test/setup/fast-check.ts`.
+- `test/polygon-rooms.test.ts` — polygon rooms — parsing and shape; polygon rooms — exact area (shoelace); polygon rooms — rejected rings; polygon rooms — label placement; polygon rooms — the l… Imports `src/analyze/occupancy.ts`, `src/geometry/polygon.ts`, `src/index.ts`, `src/ir.ts`, `src/num-format.ts`, `src/parser.ts`, `src/plan-json.ts`, `test/helpers/diag.ts`.
+- `test/print-roundtrip.test.ts` — The central law motivating this task: **a printer is a section of the parser**. Imports `src/format.ts`, `src/parser.ts`, `test/helpers/arbitrary-plan.ts`, `test/helpers/corpus.ts`, `test/setup/fast-check.ts`.
+- `test/public-surface.test.ts` — the public type surface is closed; resolvePlan from the package root keeps linked content; DIM_TICK is the drawn tick. Imports `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/pure-guard.test.ts` — `pure()` (src/pure.ts): every call is marked, takes an arrow, and the arrow has no outside effect (card RM0.7e).
-- `test/rank-fixes.test.ts` — rankFixes; cmdFix pick-one reduction (rankFixes + applyFixes); L1's pick (l1Fixes).
-- `test/reachability-blind-spots.test.ts` — RM1.3a — where a person ARRIVES on a storey: a stair-reached upper storey's rooms are reachable (PS0.3), an upper storey's balcony door is no way in (PS0.3), and a balcony door is no arrival for a room a door from the...
+- `test/rank-fixes.test.ts` — rankFixes; cmdFix pick-one reduction (rankFixes + applyFixes); L1's pick (l1Fixes). Imports `src/index.ts`.
+- `test/reachability-blind-spots.test.ts` — RM1.3a — where a person ARRIVES on a storey: a stair-reached upper storey's rooms are reachable (PS0.3), an upper storey's balcony door is no way in (PS0.3), and a balcony door is no arrival for a room a door from the... Imports `src/analyze.ts`, `src/analyze/entrance.ts`, `src/index.ts`, `src/ir.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
 - `test/readme-3d.test.ts` — The 3D preview on the READMEs (public-surfaces card X7): the PS-D12 line and the limits line are carried verbatim, the page they point at is linked, every poster image is a shipped asset the manifest lists, each 3D li...
-- `test/readme-permalink.test.ts` — Drift guard for the playground permalinks in the docs: the `gen:doors` surfaces and the hand-written docs.
-- `test/rect-label-anchor.test.ts` — A RECTANGULAR room's `label "…" at (x,y)` — the explicit label/area anchor.
-- `test/rect-ring.test.ts` — `rectRing` and every alias (`rectPoly`, `rectCorners`, `boxRing`, `rectPolygon`) equal a hand-written TL→TR→BR→BL ring over a grid of sizes.
-- `test/rectilinear-doors.test.ts` — `door|opening between` on a rectilinear `room polygon` (issue #363, card L2; ADR 0028 §5 as amended).
-- `test/rectilinear-rooms-byte-identity.test.ts` — Rectilinear rooms in `walls from rooms` and `door|opening between` (issue #363, cards L1, L2): the byte-identity law.
-- `test/rectilinear-rooms.test.ts` — A rectilinear `room polygon` inside `walls from rooms` (issue #363, card L1; ADR 0028 §3 as amended).
-- `test/rectilinear-sides.test.ts` — The sides of a rectilinear `room polygon` (issue #363, cards L3 and L4; the G10 addendum of 2026-11-02): `right-of` and friends, the edge datums and everything that reads one, anchored furniture, and `finish`.
-- `test/relational-readers.test.ts` — Backlog PS0.5: an element that READS a relationally placed room — `furniture … against wall … in <room>` (side inference), `furniture … in <room> centered|anchor`, a door's `swing into <room>` and a garage door's floo...
-- `test/relational.test.ts` — relational placement — equivalence with manual coords; relational placement — determinism; relational placement — diagnostics; relational placement — the align/…
-- `test/release-compat.test.ts` — Release compatibility: this checkout against the LAST PUBLISHED `@chanmeng666/archlang` and `@chanmeng666/archlang-mcp`, additive-only, over the four surfaces downstream code is keyed on (public types, MCP tool input...
-- `test/rendered-theme.test.ts` — The `rendered` theme (visual-assets card V4; ADR 0023, the 2026-11-04 amendment).
-- `test/repair-circulation.test.ts` — repair — circulation guard.
-- `test/repair-coverage.test.ts` — repair — scripted statements are reported, not skipped; repair — a single resolved instance is rewritten however it is nested; repair — `in <room>` placements;…
-- `test/repair-no-worse.test.ts` — repair — the villa witness; repair — the no-worse law; repair — order dependence, stated rather than hidden.
-- `test/repair.test.ts` — arch repair.
-- `test/reprint-allowance.test.ts` — RR.9: a statement reprint (a door, window or opening fix, the door's flip text, a dim's swap text) is free only for a statement of at most `REPRINT_FREE_BYTES` bytes, so a component's long statement placed by many sto...
-- `test/reroll-findrun-oracle.test.ts` — `findRun` (`src/reroll.ts`) went from a shrinking search — try every length from the maximal same-kind window down to 3, re-running `collectSlots` over the whole prefix each time, cubic on a long NON-progression windo...
-- `test/reroll.test.ts` — reroll — the flat parametric row; reroll — nested statement lists; reroll — loop-variable collision; reroll — world passthrough (a plan with imports); reroll —…
-- `test/resolve-order-byte-identity.test.ts` — The byte-identity law for the resolve order (ADR 0028 §1, card PS3.2): `resolve()` places every room first, freezes a datum table, then resolves walls, then openings — and a plan that uses no new form resolves, draws,...
+- `test/readme-permalink.test.ts` — Drift guard for the playground permalinks in the docs: the `gen:doors` surfaces and the hand-written docs. Imports `src/index.ts`, `test/helpers/readme-plan-cells.ts`.
+- `test/rect-label-anchor.test.ts` — A RECTANGULAR room's `label "…" at (x,y)` — the explicit label/area anchor. Imports `src/ast.ts`, `src/elements/room.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene.ts`.
+- `test/rect-ring.test.ts` — `rectRing` and every alias (`rectPoly`, `rectCorners`, `boxRing`, `rectPolygon`) equal a hand-written TL→TR→BR→BL ring over a grid of sizes. Imports `src/analyze/symmetry.ts`, `src/elements/glyph-lib.ts`, `src/furniture-relation.ts`, `src/geometry.ts`, `src/geometry/polygon.ts`, `src/plan-json/to-json.ts`.
+- `test/rectilinear-doors.test.ts` — `door|opening between` on a rectilinear `room polygon` (issue #363, card L2; ADR 0028 §5 as amended). Imports `src/error-catalog.ts`, `src/impact.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/opening-relation.ts`, `src/parser.ts`, `src/registry.ts`, `src/room-tiling.ts`, `src/world.ts`, `test/tables/rectilinear-rooms-plans.ts`.
+- `test/rectilinear-rooms-byte-identity.test.ts` — Rectilinear rooms in `walls from rooms` and `door|opening between` (issue #363, cards L1, L2): the byte-identity law. Imports `src/cli/io.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/room-tiling.ts`, `src/world.ts`, `test/helpers/af7-notes.ts`, `test/helpers/rectilinear-rooms-law.ts`.
+- `test/rectilinear-rooms.test.ts` — A rectilinear `room polygon` inside `walls from rooms` (issue #363, card L1; ADR 0028 §3 as amended). Imports `src/ast.ts`, `src/error-catalog.ts`, `src/geometry/band.ts`, `src/impact.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/room-tiling.ts`, `src/wall-ref.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/d4-oracle.ts`, `test/tables/rectilinear-rooms-plans.ts`.
+- `test/rectilinear-sides.test.ts` — The sides of a rectilinear `room polygon` (issue #363, cards L3 and L4; the G10 addendum of 2026-11-02): `right-of` and friends, the edge datums and everything that reads one, anchored furniture, and `finish`. Imports `src/ast.ts`, `src/fixture-orientation.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/opening-relation.ts`, `src/parser.ts`, `src/registry.ts`, `src/room-tiling.ts`, `src/world.ts`, `test/helpers/d4-oracle.ts`, `test/tables/rectilinear-rooms-plans.ts`.
+- `test/relational-readers.test.ts` — Backlog PS0.5: an element that READS a relationally placed room — `furniture … against wall … in <room>` (side inference), `furniture … in <room> centered|anchor`, a door's `swing into <room>` and a garage door's floo... Imports `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`.
+- `test/relational.test.ts` — relational placement — equivalence with manual coords; relational placement — determinism; relational placement — diagnostics; relational placement — the align/… Imports `src/index.ts`.
+- `test/release-compat.test.ts` — Release compatibility: this checkout against the LAST PUBLISHED `@chanmeng666/archlang` and `@chanmeng666/archlang-mcp`, additive-only, over the four surfaces downstream code is keyed on (public types, MCP tool input... Imports `src/error-catalog.ts`.
+- `test/rendered-theme.test.ts` — The `rendered` theme (visual-assets card V4; ADR 0023, the 2026-11-04 amendment). Imports `src/cli/io.ts`, `src/elements/fixtures-glyphs.ts`, `src/elements/glyph-lib.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/scene.ts`, `src/theme.ts`, `src/world.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/helpers/rendered-theme-law.ts`.
+- `test/repair-circulation.test.ts` — repair — circulation guard. Imports `src/index.ts`.
+- `test/repair-coverage.test.ts` — repair — scripted statements are reported, not skipped; repair — a single resolved instance is rewritten however it is nested; repair — `in <room>` placements;… Imports `src/index.ts`.
+- `test/repair-no-worse.test.ts` — repair — the villa witness; repair — the no-worse law; repair — order dependence, stated rather than hidden. Imports `src/index.ts`, `test/helpers/arbitrary-plan.ts`, `test/helpers/corpus.ts`, `test/helpers/repair-conflicts.ts`, `test/setup/fast-check.ts`.
+- `test/repair.test.ts` — arch repair. Imports `src/analyze.ts`, `src/index.ts`, `src/ir.ts`.
+- `test/reprint-allowance.test.ts` — RR.9: a statement reprint (a door, window or opening fix, the door's flip text, a dim's swap text) is free only for a statement of at most `REPRINT_FREE_BYTES` bytes, so a component's long statement placed by many sto... Imports `src/elements/reprint.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`.
+- `test/reroll-findrun-oracle.test.ts` — `findRun` (`src/reroll.ts`) went from a shrinking search — try every length from the maximal same-kind window down to 3, re-running `collectSlots` over the whole prefix each time, cubic on a long NON-progression windo... Imports `src/ast.ts`, `src/cursor.ts`, `src/index.ts`, `src/parser.ts`, `src/reroll.ts`, `test/setup/fast-check.ts`.
+- `test/reroll.test.ts` — reroll — the flat parametric row; reroll — nested statement lists; reroll — loop-variable collision; reroll — world passthrough (a plan with imports); reroll —… Imports `src/index.ts`, `src/reroll.ts`, `test/helpers/cli.ts`.
+- `test/resolve-order-byte-identity.test.ts` — The byte-identity law for the resolve order (ADR 0028 §1, card PS3.2): `resolve()` places every room first, freezes a datum table, then resolves walls, then openings — and a plan that uses no new form resolves, draws,... Imports `src/index.ts`, `test/helpers/af7-notes.ts`, `test/helpers/byte-identity-digest.ts`.
 - `test/risk-tier.test.ts` — scripts/risk-tier.mjs.
-- `test/rm89-families-byte-identity.test.ts` — The byte-identity law for the new-families batch (product-roadmap card RM8.9): **a plan that names none of the sixteen new fixture families renders, describes, lints and diagnoses exactly as before they existed** — un...
-- `test/roof-void-byte-identity.test.ts` — The byte-identity law for `roof` and `void`.
-- `test/roof.test.ts` — `roof` — the eaves projection line.
-- `test/room-adjacency-oracle.test.ts` — `describe`'s room adjacency (`roomAdjacency`, `src/describe.ts`) against the loop it replaced, kept here VERBATIM as the oracle (`docs/backlog.md` M.19).
-- `test/room-arc-edges.test.ts` — `arc` edges inside a `room polygon` ring (card ARC2, `archlang-lab/plans/arc2-room-arcs.md` §4).
-- `test/room-datums.test.ts` — The datum table (ADR 0028 §1, card PS3.2 part A): after every room of a resolution group is placed — relational placement included — and before any wall resolves, the group's room edges, centres and grid axes are froz...
-- `test/room-edge-datums.test.ts` — Room-edge datums (ADR 0028 §2, card PS3.2 part B): a rectangular room `r` exposes `r.top`, `r.bottom`, `r.left`, `r.right`, `r.cx`, `r.cy`, read from the group's frozen datum table (`src/room-datums.ts`) by every stat...
-- `test/room-floor.test.ts` — `room … floor <pattern>` (issue #405): a hatch over a room's floor, and a drawing fact alone.
-- `test/room-overlap-oracle.test.ts` — `W_ROOM_OVERLAP` (`checkRoomOverlaps`, `src/ir/checks.ts`) against the two forms it replaced, kept here VERBATIM as the oracles (`docs/backlog.md` M.19): - **The double loop** over every pair `a < b`, the rule's first...
-- `test/room-ring.test.ts` — The room-ring seam (`src/geometry/room-ring.ts`, card ARC2-seam): over every room of the shipped examples, its exact boundary, area, extent and edge count agree with each other and with the discretised ring the grid l...
-- `test/room-too-small-by-use.test.ts` — W_ROOM_TOO_SMALL — the floor follows the room's use.
-- `test/room-uses.test.ts` — room uses.
-- `test/rooms-tiling-probe.test.ts` — The `walls from rooms` tiling-precondition probe (ADR 0028 Acceptance, plan card PS3.0 part A).
-- `test/root-cause-first.test.ts` — Card RM9.4: when one error causes a chain of diagnostics, the root is listed first and every diagnostic that follows from it names it (`Diagnostic.cause`, `cause` in the JSON); numbers in messages print through `src/n...
-- `test/route-source-floor.test.ts` — a key route is capped by the door it crosses, whatever the source order or frame.
-- `test/sanitize.test.ts` — T4.5 — sanitizeConfig utility; T4.5 — sanitization routed through the compiler.
-- `test/scene-memo.test.ts` — The Scene memo (`src/scene-memo.ts`, engineering-health EH2.6): `lint()`'s `annotation-overlap` reads the annotated Scene the compile already drew, and nothing a caller does to `compile().scene` can reach lint through...
-- `test/scene-path-prim.test.ts` — The `path` Scene primitive reaches every backend.
-- `test/scene.test.ts` — Scene IR.
-- `test/schedule.test.ts` — sheet tables — a plan that opts out is byte-identical; schedule — derived rows (numbering, names, areas); legend — derived closed-form from what the drawing pai…
-- `test/schema-ids.test.ts` — Every published JSON schema file carries a well-formed `$id` (GOVERNANCE.md: Compatibility and deprecation).
-- `test/section.test.ts` — `section <id|int> (x,y)->(x,y) look <compass>` (RM6.1, design `slab-and-section.md` §2): what `describe().sections` reports and where the mark draws, the four refusals, the words as names, the printer, and Plan JSON's...
-- `test/security.test.ts` — SVG output is XSS-safe.
-- `test/segment-select-digests.test.ts` — The segment-selector digest table (plan card PS3.5): SHA-256 over SVG, `describe()`, `lint()` and `compile().diagnostics` of every storey of each plan in `test/tables/segment-select-plans.ts`, pinned in its own commit...
-- `test/segment-select.test.ts` — Segment selectors (plan card PS3.5): `segment north|south|east|west` and `segment containing <room>.<edge>` alias `segment <n>`.
-- `test/semiring.test.ts` — shortest-widest is NOT isotone, so bestPaths must not be used for it; lexicographic: a pair whose first component is zero is no path.
-- `test/sequencer.test.ts` — test/sequencer.ts: LPT shard balancing with a per-file overhead, and its stability property.
-- `test/setting-repeated-byte-identity.test.ts` — `W_SETTING_REPEATED` (card BW20, ruling RM-D145): the byte-identity law.
-- `test/setting-repeated.test.ts` — `W_SETTING_REPEATED` (card BW20, ruling RM-D145): a single-value setting written twice is flagged on the later statement, which still wins, with the earlier one in `relatedSpans`.
-- `test/shaft-circulation.test.ts` — Circulation on a storey reached only by a shaft (ADR 0008, `computeCirculation`'s `arrivals`).
-- `test/shaft-equivariance.test.ts` — The multi-storey equivariance law for circulation on storeys reached only by a shaft.
+- `test/rm89-families-byte-identity.test.ts` — The byte-identity law for the new-families batch (product-roadmap card RM8.9): **a plan that names none of the sixteen new fixture families renders, describes, lints and diagnoses exactly as before they existed** — un... Imports `src/cli/io.ts`, `src/elements/fixtures-glyphs.ts`, `src/index.ts`, `src/theme.ts`, `src/world.ts`, `test/helpers/families-law-rm89.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/helpers/shipped-sources.ts`, `test/helpers/showcase-plans.ts`.
+- `test/roof-void-byte-identity.test.ts` — The byte-identity law for `roof` and `void`. Imports `src/index.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/digest.ts`.
+- `test/roof.test.ts` — `roof` — the eaves projection line. Imports `src/ast.ts`, `src/elements/roof.ts`, `src/export/pdf.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`.
+- `test/room-adjacency-oracle.test.ts` — `describe`'s room adjacency (`roomAdjacency`, `src/describe.ts`) against the loop it replaced, kept here VERBATIM as the oracle (`docs/backlog.md` M.19). Imports `src/analyze.ts`, `src/ast.ts`, `src/describe.ts`, `src/import.ts`, `src/ir.ts`, `src/markdown.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`, `test/setup/fast-check.ts`.
+- `test/room-arc-edges.test.ts` — `arc` edges inside a `room polygon` ring (card ARC2, `archlang-lab/plans/arc2-room-arcs.md` §4). Imports `src/analyze/net-area-memo.ts`, `src/analyze/rooms.ts`, `src/elements/room.ts`, `src/geometry/band.ts`, `src/geometry/polygon.ts`, `src/geometry/room-ring.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`.
+- `test/room-datums.test.ts` — The datum table (ADR 0028 §1, card PS3.2 part A): after every room of a resolution group is placed — relational placement included — and before any wall resolves, the group's room edges, centres and grid axes are froz... Imports `src/elements/wall.ts`, `src/expr.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/room-datums.ts`, `src/world.ts`.
+- `test/room-edge-datums.test.ts` — Room-edge datums (ADR 0028 §2, card PS3.2 part B): a rectangular room `r` exposes `r.top`, `r.bottom`, `r.left`, `r.right`, `r.cx`, `r.cy`, read from the group's frozen datum table (`src/room-datums.ts`) by every stat... Imports `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/byte-identity-payload.ts`.
+- `test/room-floor.test.ts` — `room … floor <pattern>` (issue #405): a hatch over a room's floor, and a drawing fact alone. Imports `src/backends/ascii.ts`, `src/elements/glyph-lib.ts`, `src/elements/room.ts`, `src/export/dxf.ts`, `src/hatches.ts`, `src/index.ts`, `src/ir.ts`, `src/scene.ts`, `src/theme.ts`.
+- `test/room-overlap-oracle.test.ts` — `W_ROOM_OVERLAP` (`checkRoomOverlaps`, `src/ir/checks.ts`) against the two forms it replaced, kept here VERBATIM as the oracles (`docs/backlog.md` M.19): - **The double loop** over every pair `a < b`, the rule's first... Imports `src/ast.ts`, `src/diagnostics.ts`, `src/geometry/grid-index.ts`, `src/geometry/polygon.ts`, `src/geometry/rect.ts`, `src/import.ts`, `src/ir.ts`, `src/markdown.ts`, `src/naming.ts`, `src/parser.ts`, `src/registry.ts`, `src/vocabulary.ts`, `src/world.ts`, `test/helpers/af7-notes.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`, `test/setup/fast-check.ts`.
+- `test/room-ring.test.ts` — The room-ring seam (`src/geometry/room-ring.ts`, card ARC2-seam): over every room of the shipped examples, its exact boundary, area, extent and edge count agree with each other and with the discretised ring the grid l... Imports `src/analyze.ts`, `src/geometry/band.ts`, `src/geometry/polygon.ts`, `src/geometry/room-ring.ts`, `src/ir.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
+- `test/room-too-small-by-use.test.ts` — W_ROOM_TOO_SMALL — the floor follows the room's use. Imports `src/index.ts`.
+- `test/room-uses.test.ts` — room uses. Imports `src/elements/room.ts`, `src/format.ts`, `src/index.ts`, `src/lexer.ts`, `src/parser.ts`.
+- `test/rooms-tiling-probe.test.ts` — The `walls from rooms` tiling-precondition probe (ADR 0028 Acceptance, plan card PS3.0 part A). Imports `src/analyze.ts`, `src/cli/io.ts`.
+- `test/root-cause-first.test.ts` — Card RM9.4: when one error causes a chain of diagnostics, the root is listed first and every diagnostic that follows from it names it (`Diagnostic.cause`, `cause` in the JSON); numbers in messages print through `src/n... Imports `src/diagnostics.ts`, `src/index.ts`, `src/num-format.ts`, `test/helpers/cli.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
+- `test/route-source-floor.test.ts` — a key route is capped by the door it crosses, whatever the source order or frame. Imports `src/index.ts`.
+- `test/sanitize.test.ts` — T4.5 — sanitizeConfig utility; T4.5 — sanitization routed through the compiler. Imports `src/index.ts`.
+- `test/scene-memo.test.ts` — The Scene memo (`src/scene-memo.ts`, engineering-health EH2.6): `lint()`'s `annotation-overlap` reads the annotated Scene the compile already drew, and nothing a caller does to `compile().scene` can reach lint through... Imports `src/analyze.ts`, `src/index.ts`, `src/ir.ts`, `src/registry.ts`, `src/scene-build.ts`, `src/scene-memo.ts`, `src/scene.ts`.
+- `test/scene-path-prim.test.ts` — The `path` Scene primitive reaches every backend. Imports `src/backends/ascii.ts`, `src/backends/svg.ts`, `src/elements/furniture.ts`, `src/export/dxf.ts`, `src/export/pdf.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`, `src/scene.ts`, `test/helpers/dxf.ts`.
+- `test/scene.test.ts` — Scene IR. Imports `src/backends/svg.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/scene-build.ts`.
+- `test/schedule.test.ts` — sheet tables — a plan that opts out is byte-identical; schedule — derived rows (numbering, names, areas); legend — derived closed-form from what the drawing pai… Imports `src/backends/ascii.ts`, `src/cli/commands-analyze.ts`, `src/format.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene.ts`, `src/sheet-tables.ts`.
+- `test/schema-ids.test.ts` — Every published JSON schema file carries a well-formed `$id` (GOVERNANCE.md: Compatibility and deprecation). Imports `src/lint/provenance.ts`.
+- `test/section.test.ts` — `section <id|int> (x,y)->(x,y) look <compass>` (RM6.1, design `slab-and-section.md` §2): what `describe().sections` reports and where the mark draws, the four refusals, the words as names, the printer, and Plan JSON's... Imports `src/analyze.ts`, `src/ast.ts`, `src/diagnostics.ts`, `src/elements/section.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/plan-json.ts`, `src/registry.ts`, `test/helpers/rectilinear-rooms-law.ts`.
+- `test/security.test.ts` — SVG output is XSS-safe. Imports `src/index.ts`.
+- `test/segment-select-digests.test.ts` — The segment-selector digest table (plan card PS3.5): SHA-256 over SVG, `describe()`, `lint()` and `compile().diagnostics` of every storey of each plan in `test/tables/segment-select-plans.ts`, pinned in its own commit... Imports `src/index.ts`, `test/helpers/af7-notes.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/segment-select-plans.ts`.
+- `test/segment-select.test.ts` — Segment selectors (plan card PS3.5): `segment north|south|east|west` and `segment containing <room>.<edge>` alias `segment <n>`. Imports `src/expr.ts`, `src/index.ts`, `src/ir.ts`, `src/room-datums.ts`, `src/segment-select.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/segment-select-plans.ts`.
+- `test/semiring.test.ts` — shortest-widest is NOT isotone, so bestPaths must not be used for it; lexicographic: a pair whose first component is zero is no path. Imports `src/algebra/semiring.ts`, `test/setup/fast-check.ts`.
+- `test/sequencer.test.ts` — test/sequencer.ts: LPT shard balancing with a per-file overhead, and its stability property. Imports `test/durations-reporter.ts`, `test/sequencer.ts`.
+- `test/setting-repeated-byte-identity.test.ts` — `W_SETTING_REPEATED` (card BW20, ruling RM-D145): the byte-identity law. Imports `src/index.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/setting-repeated-plans.ts`.
+- `test/setting-repeated.test.ts` — `W_SETTING_REPEATED` (card BW20, ruling RM-D145): a single-value setting written twice is flagged on the later statement, which still wins, with the earlier one in `relatedSpans`. Imports `src/ast.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/parser.ts`, `src/registry.ts`, `test/tables/setting-repeats.ts`.
+- `test/shaft-circulation.test.ts` — Circulation on a storey reached only by a shaft (ADR 0008, `computeCirculation`'s `arrivals`). Imports `src/analyze.ts`, `src/analyze/circulation.ts`, `src/elements/void.ts`, `src/index.ts`, `src/ir.ts`, `src/vertical.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
+- `test/shaft-equivariance.test.ts` — The multi-storey equivariance law for circulation on storeys reached only by a shaft. Imports `src/analyze/circulation.ts`, `src/index.ts`, `test/helpers/shaft-equivariance-models.ts`.
 - `test/share-browser-safe.test.ts` — The `./share` import graph holds no Node built-in and no CLI I/O module (browser-safe).
-- `test/share-codec-web.test.ts` — The two `#z=` decoders agree: `share-codec.mjs` (Node `zlib`, the one encoder `archlang link` and the MCP `link` tool mint with) and `share-codec.web.mjs` (`DecompressionStream`, what the hosted MCP Worker's `GET /svg...
-- `test/share-codec.test.ts` — `#z=` share-codec lockstep gate — three encoders, one decoder, one scheme.
-- `test/shared-grid-byte-identity.test.ts` — The shared grid (issue #345): the byte-identity law.
-- `test/shared-grid.test.ts` — The shared grid (issue #345): `axis.3` and `axis.B` read a positioning axis as a coordinate, on every storey; `keep on axis` holds a column as well as a wall; and `W_AXES_DIFFER` says when the one block came out as tw...
-- `test/sheet-annotations.test.ts` — The issued-sheet statements: `notes "…"`, the title block's `number`/`revision` fields, and `schedule openings` (door/window tags + the DOOR & WINDOW SCHEDULE).
-- `test/sheet-text-byte-identity.test.ts` — `sheet text { … }` (issue #403): the byte-identity law.
-- `test/sheet-text.test.ts` — `sheet text { … }` (issue #403): what the block changes, and what it never reaches.
-- `test/sheet.test.ts` — The sheet layer — `paper <size> [orientation]` + the OPERATIVE drawing scale.
-- `test/showcase-coverage.test.ts` — The showcase set covers the language (showcase-redesign ruling SR-D3, card SR2).
-- `test/showcase-sync.test.ts` — The `/showcase` page, its pictures and its playground links agree with `docs/showcase.json`, the manifest `npm run sync:showcase` writes from a checkout of the archlang-showcase repository (card SR5d).
-- `test/silent-accepts.test.ts` — Silent accepts made audible (product-roadmap RM1.4 and RM1.4b, then AF10 step 2): six warnings, never errors, for what the compiler used to take without a word.
-- `test/site-boundary.test.ts` — The `site { … boundary … }` lot line.
-- `test/site-doors.test.ts` — `site-shared/doors.json` is the single source of every door (ChatGPT, claude.ai connector, coding agent, VS Code, playground).
+- `test/share-codec-web.test.ts` — The two `#z=` decoders agree: `share-codec.mjs` (Node `zlib`, the one encoder `archlang link` and the MCP `link` tool mint with) and `share-codec.web.mjs` (`DecompressionStream`, what the hosted MCP Worker's `GET /svg... Imports `test/helpers/corpus.ts`.
+- `test/share-codec.test.ts` — `#z=` share-codec lockstep gate — three encoders, one decoder, one scheme. Imports `src/share.ts`, `test/helpers/corpus.ts`, `test/helpers/tmp.ts`.
+- `test/shared-grid-byte-identity.test.ts` — The shared grid (issue #345): the byte-identity law. Imports `src/cli/io.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/room-datums.ts`, `src/world.ts`, `test/helpers/af7-notes.ts`, `test/helpers/block-stair-law.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/tables/shared-grid-plans.ts`.
+- `test/shared-grid.test.ts` — The shared grid (issue #345): `axis.3` and `axis.B` read a positioning axis as a coordinate, on every storey; `keep on axis` holds a column as well as a wall; and `W_AXES_DIFFER` says when the one block came out as tw... Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`.
+- `test/sheet-annotations.test.ts` — The issued-sheet statements: `notes "…"`, the title block's `number`/`revision` fields, and `schedule openings` (door/window tags + the DOOR & WINDOW SCHEDULE). Imports `src/draw-budget.ts`, `src/format.ts`, `src/geometry.ts`, `src/index.ts`, `src/ir.ts`, `src/num-format.ts`, `src/opening-schedule.ts`, `src/parser.ts`, `src/plan-json.ts`, `src/registry.ts`, `src/scene.ts`, `src/sheet-tables.ts`.
+- `test/sheet-text-byte-identity.test.ts` — `sheet text { … }` (issue #403): the byte-identity law. Imports `src/cli/io.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/af7-notes.ts`, `test/helpers/block-stair-law.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/tables/sheet-text-plans.ts`.
+- `test/sheet-text.test.ts` — `sheet text { … }` (issue #403): what the block changes, and what it never reaches. Imports `src/elements/fixtures-glyphs.ts`, `src/grammar/tokens.ts`, `src/hatches.ts`, `src/index.ts`, `src/num-format.ts`, `src/sheet-text.ts`, `src/text-metrics.ts`, `test/tables/sheet-text-plans.ts`.
+- `test/sheet.test.ts` — The sheet layer — `paper <size> [orientation]` + the OPERATIVE drawing scale. Imports `src/chrome-layout.ts`, `src/cli/commands-analyze.ts`, `src/export/pdf.ts`, `src/format.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/sheet-tables.ts`, `src/sheet.ts`.
+- `test/showcase-coverage.test.ts` — The showcase set covers the language (showcase-redesign ruling SR-D3, card SR2). Imports `src/ast.ts`, `src/cli/io.ts`, `src/elements/defs.ts`, `src/elements/fixtures-glyphs.ts`, `src/grammar/tokens.ts`, `src/hatches.ts`, `src/index.ts`, `src/parser.ts`, `src/theme.ts`, `test/helpers/corpus.ts`.
+- `test/showcase-sync.test.ts` — The `/showcase` page, its pictures and its playground links agree with `docs/showcase.json`, the manifest `npm run sync:showcase` writes from a checkout of the archlang-showcase repository (card SR5d). Imports `test/helpers/digest.ts`.
+- `test/silent-accepts.test.ts` — Silent accepts made audible (product-roadmap RM1.4 and RM1.4b, then AF10 step 2): six warnings, never errors, for what the compiler used to take without a word. Imports `src/cli/io.ts`, `src/elements/defs.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/next.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/cli.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
+- `test/site-boundary.test.ts` — The `site { … boundary … }` lot line. Imports `src/format.ts`, `src/index.ts`.
+- `test/site-doors.test.ts` — `site-shared/doors.json` is the single source of every door (ChatGPT, claude.ai connector, coding agent, VS Code, playground). Imports `src/manifest.ts`.
 - `test/site-lockstep.test.ts` — Site lockstep gate — the "change one, change the other" laws for the two sites.
-- `test/site-markdown.test.ts` — The raw-markdown copies of the hand-written docs pages (`/<route>.md`) are produced by `docs-site/site-markdown.mjs`.
-- `test/site-street-optional-byte-identity.test.ts` — `site` without `street` (card BW19, ruling RM-D144 as amended): the byte-identity law.
-- `test/site-street-optional.test.ts` — `site` may leave out `street` (card BW19, ruling RM-D144 as amended): any one of `street`, `hemisphere`, `boundary` and `ground` makes a site; only an empty `site { }` is `E_SITE_NO_STREET`.
-- `test/site.test.ts` — The site & orientation layer — `site { street … [hemisphere …] }`, its five derived direction NAMES, the one lint rule that reads them, and the intent channel's symbolic `windows.facing`.
-- `test/slab-clear-byte-identity.test.ts` — `level … slab <mm>`, `level … clear <mm>`, `height <mm> clear <mm>` (RM6.1: MF-D1, RM-D17) and the `section <name> (x,y)->(x,y) look <compass>` mark (RM6.1, design `slab-and-section.md` §2): the byte-identity law, one...
-- `test/slab-clear.test.ts` — `level … slab <mm>`, `level … clear <mm>` and `height <mm> clear <mm>` (RM6.1: MF-D1, RM-D17): what each storey's `describe().heights` reports, the refusals and the warning, the words as names, the printer, and Plan J...
-- `test/snapshot.test.ts` — golden SVG snapshots.
-- `test/spec-forms.test.ts` — The EXECUTABLE-SPEC gate — every form `spec.llm.md` teaches must actually compile, and every illegality it names must actually be refused.
-- `test/stage-cache.test.ts` — T4.5 — stage memo: lex; T4.5 — stage memo: parse; T4.5 — stage memo: resolve; T4.5 — memos are transparent (determinism intact).
-- `test/stages.test.ts` — the stage ladder and the per-rule table; a keep's stage is the stage of its measure; validate --json without --stage: one stage key per diagnostic, last; valida…
-- `test/stair-bounds.test.ts` — A stair's `bounds()` covers its ink (D27).
-- `test/step-budget.test.ts` — The evaluation-step budget (`MAX_EVAL_STEPS`, `src/expr.ts`): one deterministic counter across a whole resolution, every storey, instance, call and loop iteration.
-- `test/stepped-facade-dims.test.ts` — `dims auto all` on a STEPPED facade: no opening may drop out of the chains without a diagnostic.
-- `test/strip.test.ts` — T1e — room strip.
-- `test/style-keys-draw.test.ts` — Every accepted `style <kind> { <attr> … }` key moves its own kind's ink and nothing else (WS.5).
-- `test/style-reference-section.test.ts` — The language reference's "Per-element styles — `style`" section agrees with `STYLE_KEYS` (WS.6).
-- `test/style.test.ts` — Scene style metadata (T3.1); AIA layers (T3.2); openings void walls (T3.3).
-- `test/suggest.test.ts` — suggestTopology; suggestTopology — W_NO_ENTRANCE; suggestTopology — W_BATH_VIA_BEDROOM; suggestTopology — W_BATH_VIA_BEDROOM spares an en-suite beside a bathroo…
-- `test/swing-building-digests.test.ts` — The building-relative swing digest table (card PS3.8): SHA-256 over SVG, `describe()`, `lint()` and `compile().diagnostics` of every storey of each plan in `test/tables/swing-building-plans.ts`, pinned in its own comm...
-- `test/swing-building.test.ts` — Building-relative swing (plan-soundness card PS3.8): `swing inward|outward`.
-- `test/swing-exact.test.ts` — 6.12 — an overlap with no sampled point in it collides; a separating gap is never contact; the superset law: every collision the old sampler found is still a co…
-- `test/swing.test.ts` — doorSwing; sectorIntersectsRect; swingsCollide; largestPerimeterGap.
-- `test/symmetry.test.ts` — `describe(src, { facts: ["symmetry"] })` — the plan's symmetry group per layer, and its repeated rooms.
-- `test/sync-main.test.ts` — scripts/sync-main.mjs: merge origin/main, script the record and generated-artifact conflicts, focus the re-review.
-- `test/syntax.test.ts` — `describe(src, { facts: ["syntax"] })` — space syntax (Hillier & Hanson 1984) on the access graph.
+- `test/site-markdown.test.ts` — The raw-markdown copies of the hand-written docs pages (`/<route>.md`) are produced by `docs-site/site-markdown.mjs`. Imports `src/index.ts`.
+- `test/site-street-optional-byte-identity.test.ts` — `site` without `street` (card BW19, ruling RM-D144 as amended): the byte-identity law. Imports `src/index.ts`, `src/parser.ts`, `src/registry.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/site-street-optional-plans.ts`.
+- `test/site-street-optional.test.ts` — `site` may leave out `street` (card BW19, ruling RM-D144 as amended): any one of `street`, `hemisphere`, `boundary` and `ground` makes a site; only an empty `site { }` is `E_SITE_NO_STREET`. Imports `src/index.ts`, `src/intent.ts`, `src/lint/coverage.ts`, `src/parser.ts`, `src/registry.ts`, `src/site.ts`, `src/taste/index.ts`.
+- `test/site.test.ts` — The site & orientation layer — `site { street … [hemisphere …] }`, its five derived direction NAMES, the one lint rule that reads them, and the intent channel's symbolic `windows.facing`. Imports `src/ast.ts`, `src/backends/ascii.ts`, `src/export/dxf.ts`, `src/format.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/intent.ts`, `src/parser.ts`, `src/plan-json.ts`, `src/site.ts`.
+- `test/slab-clear-byte-identity.test.ts` — `level … slab <mm>`, `level … clear <mm>`, `height <mm> clear <mm>` (RM6.1: MF-D1, RM-D17) and the `section <name> (x,y)->(x,y) look <compass>` mark (RM6.1, design `slab-and-section.md` §2): the byte-identity law, one... Imports `src/cli/io.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/af7-notes.ts`, `test/helpers/block-stair-law.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/tables/slab-clear-plans.ts`.
+- `test/slab-clear.test.ts` — `level … slab <mm>`, `level … clear <mm>` and `height <mm> clear <mm>` (RM6.1: MF-D1, RM-D17): what each storey's `describe().heights` reports, the refusals and the warning, the words as names, the printer, and Plan J... Imports `src/index.ts`, `src/plan-json.ts`, `test/helpers/rectilinear-rooms-law.ts`.
+- `test/snapshot.test.ts` — golden SVG snapshots. Imports `src/index.ts`.
+- `test/spec-forms.test.ts` — The EXECUTABLE-SPEC gate — every form `spec.llm.md` teaches must actually compile, and every illegality it names must actually be refused. Imports `src/analyze.ts`, `src/ast.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/vertical.ts`.
+- `test/stage-cache.test.ts` — T4.5 — stage memo: lex; T4.5 — stage memo: parse; T4.5 — stage memo: resolve; T4.5 — memos are transparent (determinism intact). Imports `src/index.ts`, `src/ir.ts`, `src/lexer.ts`, `src/parser.ts`.
+- `test/stages.test.ts` — the stage ladder and the per-rule table; a keep's stage is the stage of its measure; validate --json without --stage: one stage key per diagnostic, last; valida… Imports `src/ast.ts`, `src/cli/commands-analyze.ts`, `src/cli/io.ts`, `src/index.ts`, `src/lint.ts`, `src/parser.ts`, `test/helpers/corpus.ts`, `test/helpers/validate-json-run.ts`, `test/tables/stage-decisions.ts`.
+- `test/stair-bounds.test.ts` — A stair's `bounds()` covers its ink (D27). Imports `src/ast.ts`, `src/index.ts`, `src/ir.ts`, `src/num-format.ts`, `src/parser.ts`, `src/registry.ts`, `src/scene.ts`.
+- `test/step-budget.test.ts` — The evaluation-step budget (`MAX_EVAL_STEPS`, `src/expr.ts`): one deterministic counter across a whole resolution, every storey, instance, call and loop iteration. Imports `src/expr.ts`, `src/geometry/polygon.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/markdown.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
+- `test/stepped-facade-dims.test.ts` — `dims auto all` on a STEPPED facade: no opening may drop out of the chains without a diagnostic. Imports `src/index.ts`, `src/scene.ts`.
+- `test/strip.test.ts` — T1e — room strip. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
+- `test/style-keys-draw.test.ts` — Every accepted `style <kind> { <attr> … }` key moves its own kind's ink and nothing else (WS.5). Imports `src/index.ts`, `src/theme.ts`, `test/helpers/corpus.ts`.
+- `test/style-reference-section.test.ts` — The language reference's "Per-element styles — `style`" section agrees with `STYLE_KEYS` (WS.6). Imports `src/grammar/tokens.ts`, `src/theme.ts`.
+- `test/style.test.ts` — Scene style metadata (T3.1); AIA layers (T3.2); openings void walls (T3.3). Imports `src/backends/svg.ts`, `src/export/dxf.ts`, `src/index.ts`, `src/scene.ts`, `test/helpers/dxf.ts`.
+- `test/suggest.test.ts` — suggestTopology; suggestTopology — W_NO_ENTRANCE; suggestTopology — W_BATH_VIA_BEDROOM; suggestTopology — W_BATH_VIA_BEDROOM spares an en-suite beside a bathroo… Imports `src/analyze.ts`, `src/index.ts`, `src/ir.ts`, `src/suggest.ts`, `test/helpers/corpus.ts`.
+- `test/swing-building-digests.test.ts` — The building-relative swing digest table (card PS3.8): SHA-256 over SVG, `describe()`, `lint()` and `compile().diagnostics` of every storey of each plan in `test/tables/swing-building-plans.ts`, pinned in its own comm... Imports `src/index.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/swing-building-plans.ts`.
+- `test/swing-building.test.ts` — Building-relative swing (plan-soundness card PS3.8): `swing inward|outward`. Imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/polygon.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/tables/swing-building-plans.ts`.
+- `test/swing-exact.test.ts` — 6.12 — an overlap with no sampled point in it collides; a separating gap is never contact; the superset law: every collision the old sampler found is still a co… Imports `src/ast.ts`, `src/geometry.ts`, `src/index.ts`, `src/lint/rules/doors.ts`, `test/helpers/swing-predicate-v1.ts`, `test/setup/fast-check.ts`.
+- `test/swing.test.ts` — doorSwing; sectorIntersectsRect; swingsCollide; largestPerimeterGap. Imports `src/analyze.ts`, `src/geometry.ts`.
+- `test/symmetry.test.ts` — `describe(src, { facts: ["symmetry"] })` — the plan's symmetry group per layer, and its repeated rooms. Imports `src/algebra/d4.ts`, `src/frame.ts`, `src/index.ts`, `test/helpers/d4-oracle.ts`, `test/tables/equivariance-known.ts`.
+- `test/sync-main.test.ts` — scripts/sync-main.mjs: merge origin/main, script the record and generated-artifact conflicts, focus the re-review. Imports `test/helpers/self-read-artifacts.ts`, `test/helpers/tmp.ts`.
+- `test/syntax.test.ts` — `describe(src, { facts: ["syntax"] })` — space syntax (Hillier & Hanson 1984) on the access graph. Imports `src/index.ts`, `test/helpers/d4-oracle.ts`.
 - `test/t3-analysis.test.ts` — eval/t3-analysis.ts — the pre-registered T3 analysis, on synthetic records built here with the harness's own `buildRecord`, so the record shape and `summary.net.intent` are the harness's.
-- `test/task-skills.test.ts` — The skills under `skills/<name>/SKILL.md`: the umbrella skill `archlang` and the task skills beside it.
-- `test/taste-budget.test.ts` — The taste budget is a COUNT set by measurement (ADR 0032; design §2.4), the way the step budget was (ADR 0022, second addendum §3): `TASTE_BUDGET` is at least 1,000 times the largest charge one `taste()` call makes ov...
-- `test/taste-digests.test.ts` — The taste digest table (ADR 0032; design §4): SHA-256 of `JSON.stringify(taste(src, { profile }))` for every shipped example, every defect-corpus file and every taste-corpus file, under every profile, pinned below.
-- `test/taste-equivariance.test.ts` — The taste equivariance law (ADR 0032; design §4): `taste()` is INVARIANT under a pure translation and under every proper D4 rotation applied with `north` carried along; under a D4 frame with `north` FIXED, every crite...
-- `test/taste-invisible.test.ts` — Laws L1 and L2 of the taste layer (ADR 0032; design §5): **taste is invisible** and **taste draws nothing**.
-- `test/taste-separation.test.ts` — The row-5 law (plan-soundness §7 row 5; ADR 0032; design §4): the taste score separates the corpus's known-bad from its known-good plans MONOTONICALLY — on the comparisons the corpus knows, never as a ranking of unrel...
-- `test/taste.test.ts` — `taste()` and `arch score --taste` (ADR 0032, plan-soundness PS5.1a): the exact arithmetic, the report's shape and key order, the advice table, the validity cap and its layers, the counted budget, each criterion's acc...
-- `test/test-index.test.ts` — `test/INDEX.md` lists every `src` module and every root test file, and nothing that is not tracked.
-- `test/text-layout.test.ts` — The line breaker a room name wraps with (`src/text-layout.ts`): where it may break, how many lines it takes, and which of the equal-count breaks it picks.
-- `test/text-metrics.test.ts` — `inkWidth` (`src/text-metrics.ts`) against the two faces it says it reads.
-- `test/theme-cascade.test.ts` — T4.4 — named theme bases; T4.4 — per-element style overrides; T4.4 — opt-in poché derivation (`theme from`); T4.4 — registered themes.
-- `test/theme.test.ts` — theme directive; CompileOptions.theme.
-- `test/title-block-rows.test.ts` — Card SR7.74d: a title block's caption and value do not print over each other for a value the block accepts, when each character draws no wider than the stacking test prices it.
-- `test/tmp-helper.test.ts` — `test/helpers/tmp.ts` hands out temp directories in their long, canonical form, and `importSource` loads a module from any of them under Vite.
-- `test/tools-mask-to-plan.test.ts` — The mask-to-plan recipe (card G3, `docs/import.md`), held without Python: the committed outputs of `tools/mask-to-plan/` on its worked example.
-- `test/tools-plan-to-geojson.test.ts` — The converter recipe (`tools/plan-to-geojson/`, language reference § Convert Plan JSON to another format): the committed example is what the two commands write, the output keeps the rules of RFC 7946, and the script's...
-- `test/transform-seam.test.ts` — ElementDef.transform — the seam.
-- `test/unified-diff.test.ts` — unifiedDiff.
-- `test/union.test.ts` — rectUnionOutline; wall rendering — clean joins; wall materials; hatch as data (T3.5); wall joinery — no geometry engine is consulted; wall joinery — a registere…
-- `test/unit-suffix.test.ts` — Optional metric unit suffixes on numeric literals (Tranche 6 Track B): `3m`→3000, `3.5m`→3500, `3cm`→30, `3mm`→3 (a no-op), folded at lex time into millimetres by exact decimal-point shifting (never float multiply).
-- `test/v129-cross.test.ts` — The roof/void CROSS-FEATURE gate — the two tracks that shipped together, exercised TOGETHER rather than each against its own fixtures.
-- `test/v131-cross.test.ts` — The outdoor/garage CROSS-FEATURE gate — the cases neither track could produce on its own.
-- `test/validate-north-hint.test.ts` — Product roadmap RM1.2a item 1, as ruled on 2026-11-12: under `validate --stage drafting` only, a plan that writes no `north` statement gets one `info` item in `next` saying the sheet's arrow assumes page-up is north.
+- `test/task-skills.test.ts` — The skills under `skills/<name>/SKILL.md`: the umbrella skill `archlang` and the task skills beside it. Imports `src/manifest.ts`.
+- `test/taste-budget.test.ts` — The taste budget is a COUNT set by measurement (ADR 0032; design §2.4), the way the step budget was (ADR 0022, second addendum §3): `TASTE_BUDGET` is at least 1,000 times the largest charge one `taste()` call makes ov... Imports `src/index.ts`, `src/taste/index.ts`, `test/helpers/taste-sources.ts`.
+- `test/taste-digests.test.ts` — The taste digest table (ADR 0032; design §4): SHA-256 of `JSON.stringify(taste(src, { profile }))` for every shipped example, every defect-corpus file and every taste-corpus file, under every profile, pinned below. Imports `src/index.ts`, `test/helpers/taste-sources.ts`.
+- `test/taste-equivariance.test.ts` — The taste equivariance law (ADR 0032; design §4): `taste()` is INVARIANT under a pure translation and under every proper D4 rotation applied with `north` carried along; under a D4 frame with `north` FIXED, every crite... Imports `src/index.ts`, `test/helpers/d4-oracle.ts`.
+- `test/taste-invisible.test.ts` — Laws L1 and L2 of the taste layer (ADR 0032; design §5): **taste is invisible** and **taste draws nothing**. Imports `src/index.ts`, `test/byte-identity-baseline.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/height-free-source.ts`, `test/helpers/taste-sources.ts`.
+- `test/taste-separation.test.ts` — The row-5 law (plan-soundness §7 row 5; ADR 0032; design §4): the taste score separates the corpus's known-bad from its known-good plans MONOTONICALLY — on the comparisons the corpus knows, never as a ranking of unrel... Imports `src/index.ts`, `src/taste/criteria.ts`, `test/helpers/taste-sources.ts`.
+- `test/taste.test.ts` — `taste()` and `arch score --taste` (ADR 0032, plan-soundness PS5.1a): the exact arithmetic, the report's shape and key order, the advice table, the validity cap and its layers, the counted budget, each criterion's acc... Imports `src/error-catalog.ts`, `src/index.ts`, `src/num-format.ts`, `src/taste/arith.ts`, `src/taste/criteria.ts`, `src/taste/index.ts`, `test/helpers/cli.ts`, `test/helpers/taste-sources.ts`.
+- `test/test-index.test.ts` — `test/INDEX.md` lists every root test file once, names only tracked files, and each line comes from its own file.
+- `test/text-layout.test.ts` — The line breaker a room name wraps with (`src/text-layout.ts`): where it may break, how many lines it takes, and which of the equal-count breaks it picks. Imports `src/scene.ts`, `src/text-layout.ts`, `src/text-metrics.ts`, `test/setup/fast-check.ts`.
+- `test/text-metrics.test.ts` — `inkWidth` (`src/text-metrics.ts`) against the two faces it says it reads. Imports `src/scene.ts`, `src/text-layout.ts`, `src/text-metrics.ts`.
+- `test/theme-cascade.test.ts` — T4.4 — named theme bases; T4.4 — per-element style overrides; T4.4 — opt-in poché derivation (`theme from`); T4.4 — registered themes. Imports `src/index.ts`.
+- `test/theme.test.ts` — theme directive; CompileOptions.theme. Imports `src/index.ts`.
+- `test/title-block-rows.test.ts` — Card SR7.74d: a title block's caption and value do not print over each other for a value the block accepts, when each character draws no wider than the stacking test prices it. Imports `src/ast.ts`, `src/chrome-layout.ts`, `src/index.ts`, `src/sheet-text.ts`, `src/text-metrics.ts`.
+- `test/tmp-helper.test.ts` — `test/helpers/tmp.ts` hands out temp directories in their long, canonical form, and `importSource` loads a module from any of them under Vite. Imports `test/helpers/tmp.ts`.
+- `test/tools-mask-to-plan.test.ts` — The mask-to-plan recipe (card G3, `docs/import.md`), held without Python: the committed outputs of `tools/mask-to-plan/` on its worked example. Imports `src/index.ts`.
+- `test/tools-plan-to-geojson.test.ts` — The converter recipe (`tools/plan-to-geojson/`, language reference § Convert Plan JSON to another format): the committed example is what the two commands write, the output keeps the rules of RFC 7946, and the script's... Imports `src/geometry/arc.ts`, `src/index.ts`.
+- `test/transform-seam.test.ts` — ElementDef.transform — the seam. Imports `src/elements/defs.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
+- `test/unified-diff.test.ts` — unifiedDiff. Imports `src/index.ts`.
+- `test/union.test.ts` — rectUnionOutline; wall rendering — clean joins; wall materials; hatch as data (T3.5); wall joinery — no geometry engine is consulted; wall joinery — a registere… Imports `src/geometry/union.ts`, `src/index.ts`.
+- `test/unit-suffix.test.ts` — Optional metric unit suffixes on numeric literals (Tranche 6 Track B): `3m`→3000, `3.5m`→3500, `3cm`→30, `3mm`→3 (a no-op), folded at lex time into millimetres by exact decimal-point shifting (never float multiply). Imports `src/index.ts`, `src/lexer.ts`.
+- `test/v129-cross.test.ts` — The roof/void CROSS-FEATURE gate — the two tracks that shipped together, exercised TOGETHER rather than each against its own fixtures. Imports `src/elements/roof.ts`, `src/elements/void.ts`, `src/export/pdf.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`.
+- `test/v131-cross.test.ts` — The outdoor/garage CROSS-FEATURE gate — the cases neither track could produce on its own. Imports `src/backends/ascii.ts`, `src/index.ts`.
+- `test/validate-north-hint.test.ts` — Product roadmap RM1.2a item 1, as ruled on 2026-11-12: under `validate --stage drafting` only, a plan that writes no `north` statement gets one `info` item in `next` saying the sheet's arrow assumes page-up is north. Imports `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/validate-json-run.ts`.
 - `test/version-identity.test.ts` — Version identity (BW8): the lock mirrors every workspace manifest; one off-by-one version turns it red.
-- `test/vertical-frames.test.ts` — `stair`, `escalator` and `elevator` under the whole group D4: a placed run is entered from the IMAGE of its authored entry edge, and its symbol is the image of its drawing.
-- `test/vertical-room-shape.test.ts` — **A stair, lift or escalator belongs to the room whose FLOOR holds its footprint centre.** `roomOfVertical` (what `describe().verticals[].room` and the shaft graph's per-storey `stops[].room` report) used to test the...
-- `test/vertical.test.ts` — Vertical circulation: `stair`, `elevator`, `escalator`.
-- `test/visual.test.ts` — visual regression — golden PNG pixel-diff.
-- `test/vocabulary-equivalence.test.ts` — Equivalence pin for the room-label → `uses` / `room_type` classifier.
-- `test/vocabulary-es-pt.test.ts` — Spanish and Portuguese room words in the use classifier (backlog NR.16, product-roadmap RM-D68): `USE_VOCABULARY` / `FALLBACK_USE_VOCABULARY` (`src/vocabulary.ts`) read a small, closed set of es/pt words, and `classif...
-- `test/vocabulary-fallback.test.ts` — The fallback use vocabulary (plan-soundness PS2.19): storage, office, utility, a nursery and a water closet, read only for a label the primary vocabulary leaves with no use at all.
-- `test/vocabulary-living-dining.test.ts` — The label classifier emits `living` and `dining` (plan-soundness PS0.7).
-- `test/vocabulary-matcher-oracle.test.ts` — The label classifier (`src/vocabulary.ts`) against the form it replaced, kept here VERBATIM as the oracle (`docs/backlog.md` M.19).
-- `test/void-rail-byte-identity.test.ts` — `void … polygon` and `void … rail` (issue #405, plan decision CR-D8): the byte-identity law.
-- `test/void-rail.test.ts` — `void … polygon` and `void … rail` (issue #405, plan decision CR-D8): what the forms draw, report and refuse.
-- `test/void.test.ts` — `void` — a hole in this storey's floor plate.
-- `test/wall-between-around-digests.test.ts` — The pairwise-wall digest table (ADR 0028 §4; card PS3.3): SHA-256 over SVG, `describe()`, `lint()` and `compile().diagnostics` of every storey of each plan in `test/tables/wall-between-around-plans.ts`, pinned in its...
-- `test/wall-between-around.test.ts` — The pairwise wall forms (ADR 0028 §4; card PS3.3): wall id=p partition thickness 100 between <A> and <B> wall id=e exterior thickness 200 around [<A> <B> <C>] - the swap-back law: a pairwise wall draws and lints byte...
-- `test/wall-closure-measure.test.ts` — Issue #346, card G5 (wall closure, measured first).
-- `test/wall-face-probe.test.ts` — **The wall-face probe is one helper, and it probes along the TANGENT.** "Which side of this wall has floor?" is answered by probing one wall thickness off each face and asking which probe lands on a room — the shape's...
-- `test/wall-status-byte-identity.test.ts` — Wall `status` (preview-and-remodel B3a): the byte-identity law.
-- `test/wall-status-drawing.test.ts` — Wall `status` drawn (preview-and-remodel B3b).
-- `test/wall-status.test.ts` — Wall `status existing|demolish|new` (preview-and-remodel B3a): the semantics.
-- `test/walls-from-rooms-clauses.test.ts` — The pair clauses of `walls from rooms` (ADR 0028 §3; card PS3.0 part C): `open [id=] between A and B [width]` and `between A and B thickness t`.
-- `test/walls-from-rooms-digests.test.ts` — The `walls from rooms` digest table (ADR 0028 §3; card PS3.0 part B): SHA-256 over SVG, `describe()`, `lint()` and `compile().diagnostics` of every storey of each plan in `test/tables/walls-from-rooms-plans.ts`, pinne...
-- `test/walls-from-rooms.test.ts` — `walls from rooms` (ADR 0028 §3, plan decision D5; card PS3.0 part B).
-- `test/watch-arming.test.ts` — `arch watch` must arm its watcher BEFORE it announces itself.
-- `test/while-byte-identity.test.ts` — M3 of the W7 red-team verdict: the byte-identity law for **`compile().diagnostics` itself**, over every shipped example (every storey) plus every `test/fixtures/*.arch`.
-- `test/while-deprecation.test.ts` — W7 — `W_WHILE_DEPRECATED` / `W_REASSIGN_DEPRECATED` (`src/while-deprecation.ts`).
-- `test/while-fix.test.ts` — W7's machine-applicable `while`→`for` fix (`src/while-fix.ts`'s `proveWhileFixes`), proved and attached ENTIRELY OUTSIDE `compile()` — see that module's header.
-- `test/window-facing-probe.test.ts` — Cases: a courtyard window with no host room faces the courtyard, not the plan centre; a window on a re-entrant polygon room's courtyard wall faces the courtyard…
-- `test/window-kinds-byte-identity.test.ts` — Window kinds and the glazed sliding door (issue #369): the byte-identity law.
-- `test/window-kinds.test.ts` — Window kinds and the glazed sliding door (issue #369): what each form draws, states and refuses.
-- `test/window-opening-fix-charge.test.ts` — RR.10: a window's or opening's fix re-prints the whole statement, so it is memoised per parse node and charged to the step meter after a node's first build, as RR.1 (#855) did for doors (`src/elements/reprint.ts`; the...
-- `test/windows-furniture.test.ts` — window — placement & hosting; furniture — rect + label (the uncatalogued fallback).
-- `test/witness-lines.test.ts` — dims auto — witness lines terminate on the facade.
-- `test/work-counts.test.ts` — The work-count golden (engineering-health EH1.6): per plan, the evaluator's steps, the drawing budget's units and the resolved elements, the work counters of one `lint()` run (EH2.10) and of one drawing (EH2.14), as C...
+- `test/vertical-frames.test.ts` — `stair`, `escalator` and `elevator` under the whole group D4: a placed run is entered from the IMAGE of its authored entry edge, and its symbol is the image of its drawing. Imports `src/frame.ts`, `src/ir.ts`, `src/vertical.ts`, `test/helpers/d4-oracle.ts`.
+- `test/vertical-room-shape.test.ts` — **A stair, lift or escalator belongs to the room whose FLOOR holds its footprint centre.** `roomOfVertical` (what `describe().verticals[].room` and the shaft graph's per-storey `stops[].room` report) used to test the... Imports `src/index.ts`.
+- `test/vertical.test.ts` — Vertical circulation: `stair`, `elevator`, `escalator`. Imports `src/analyze.ts`, `src/elements/glyph-lib.ts`, `src/elements/vertical-glyphs.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/theme.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/setup/fast-check.ts`.
+- `test/visual.test.ts` — visual regression — golden PNG pixel-diff. Imports `src/index.ts`.
+- `test/vocabulary-equivalence.test.ts` — Equivalence pin for the room-label → `uses` / `room_type` classifier. Imports `src/index.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
+- `test/vocabulary-es-pt.test.ts` — Spanish and Portuguese room words in the use classifier (backlog NR.16, product-roadmap RM-D68): `USE_VOCABULARY` / `FALLBACK_USE_VOCABULARY` (`src/vocabulary.ts`) read a small, closed set of es/pt words, and `classif... Imports `src/analyze/dwelling.ts`, `src/describe.ts`, `src/intent-concepts.ts`, `src/plan-json/room-types.ts`, `src/vocabulary.ts`.
+- `test/vocabulary-fallback.test.ts` — The fallback use vocabulary (plan-soundness PS2.19): storage, office, utility, a nursery and a water closet, read only for a label the primary vocabulary leaves with no use at all. Imports `src/analyze/dwelling.ts`, `src/index.ts`, `src/vocabulary.ts`.
+- `test/vocabulary-living-dining.test.ts` — The label classifier emits `living` and `dining` (plan-soundness PS0.7). Imports `src/index.ts`, `src/intent-concepts.ts`, `src/vocabulary.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
+- `test/vocabulary-matcher-oracle.test.ts` — The label classifier (`src/vocabulary.ts`) against the form it replaced, kept here VERBATIM as the oracle (`docs/backlog.md` M.19). Imports `src/ast.ts`, `src/import.ts`, `src/intent-concepts.ts`, `src/ir.ts`, `src/markdown.ts`, `src/parser.ts`, `src/registry.ts`, `src/vocabulary.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`, `test/setup/fast-check.ts`.
+- `test/void-rail-byte-identity.test.ts` — `void … polygon` and `void … rail` (issue #405, plan decision CR-D8): the byte-identity law. Imports `src/cli/io.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/af7-notes.ts`, `test/helpers/block-stair-law.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/tables/gaps-plans.ts`, `test/tables/sheet-text-plans.ts`, `test/tables/void-rail-plans.ts`.
+- `test/void-rail.test.ts` — `void … polygon` and `void … rail` (issue #405, plan decision CR-D8): what the forms draw, report and refuse. Imports `src/elements/void.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `test/helpers/d4-oracle.ts`.
+- `test/void.test.ts` — `void` — a hole in this storey's floor plate. Imports `src/elements/void.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`.
+- `test/wall-between-around-digests.test.ts` — The pairwise-wall digest table (ADR 0028 §4; card PS3.3): SHA-256 over SVG, `describe()`, `lint()` and `compile().diagnostics` of every storey of each plan in `test/tables/wall-between-around-plans.ts`, pinned in its... Imports `src/index.ts`, `test/helpers/af7-notes.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/wall-between-around-plans.ts`.
+- `test/wall-between-around.test.ts` — The pairwise wall forms (ADR 0028 §4; card PS3.3): wall id=p partition thickness 100 between <A> and <B> wall id=e exterior thickness 200 around [<A> <B> <C>] - the swap-back law: a pairwise wall draws and lints byte... Imports `src/analyze.ts`, `src/error-catalog.ts`, `src/expr.ts`, `src/format.ts`, `src/index.ts`, `src/ir.ts`, `src/room-tiling.ts`.
+- `test/wall-closure-measure.test.ts` — Issue #346, card G5 (wall closure, measured first). Imports `src/index.ts`, `src/lint/rules/enclosure.ts`.
+- `test/wall-face-probe.test.ts` — **The wall-face probe is one helper, and it probes along the TANGENT.** "Which side of this wall has floor?" is answered by probing one wall thickness off each face and asking which probe lands on a room — the shape's... Imports `src/analyze.ts`, `src/ast.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/polygon.ts`, `src/ir.ts`, `src/site.ts`.
+- `test/wall-status-byte-identity.test.ts` — Wall `status` (preview-and-remodel B3a): the byte-identity law. Imports `src/index.ts`, `test/helpers/byte-identity-digest.ts`.
+- `test/wall-status-drawing.test.ts` — Wall `status` drawn (preview-and-remodel B3b). Imports `src/analyze.ts`, `src/hatches.ts`, `src/index.ts`, `src/ir.ts`, `src/scene.ts`, `src/sheet-tables.ts`, `test/helpers/digest.ts`, `test/helpers/dxf.ts`.
+- `test/wall-status.test.ts` — Wall `status existing|demolish|new` (preview-and-remodel B3a): the semantics. Imports `src/analyze.ts`, `src/analyze/wall-faces.ts`, `src/expr.ts`, `src/index.ts`, `src/ir.ts`, `src/plan-json.ts`, `src/scene.ts`, `test/helpers/corpus.ts`.
+- `test/walls-from-rooms-clauses.test.ts` — The pair clauses of `walls from rooms` (ADR 0028 §3; card PS3.0 part C): `open [id=] between A and B [width]` and `between A and B thickness t`. Imports `src/analyze.ts`, `src/draw-budget.ts`, `src/error-catalog.ts`, `src/expr.ts`, `src/index.ts`, `src/ir.ts`, `src/registry.ts`, `src/room-tiling.ts`.
+- `test/walls-from-rooms-digests.test.ts` — The `walls from rooms` digest table (ADR 0028 §3; card PS3.0 part B): SHA-256 over SVG, `describe()`, `lint()` and `compile().diagnostics` of every storey of each plan in `test/tables/walls-from-rooms-plans.ts`, pinne... Imports `src/index.ts`, `test/helpers/af7-notes.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/walls-from-rooms-plans.ts`.
+- `test/walls-from-rooms.test.ts` — `walls from rooms` (ADR 0028 §3, plan decision D5; card PS3.0 part B). Imports `src/analyze.ts`, `src/cli/io.ts`, `src/cli/serialize.ts`, `src/expr.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/room-tiling.ts`, `src/wall-ref.ts`, `src/world.ts`.
+- `test/watch-arming.test.ts` — `arch watch` must arm its watcher BEFORE it announces itself. Imports `src/cli/commands-render.ts`.
+- `test/while-byte-identity.test.ts` — M3 of the W7 red-team verdict: the byte-identity law for **`compile().diagnostics` itself**, over every shipped example (every storey) plus every `test/fixtures/*.arch`. Imports `src/index.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`, `test/while-byte-identity-baseline.ts`.
+- `test/while-deprecation.test.ts` — W7 — `W_WHILE_DEPRECATED` / `W_REASSIGN_DEPRECATED` (`src/while-deprecation.ts`). Imports `src/index.ts`, `src/world.ts`.
+- `test/while-fix.test.ts` — W7's machine-applicable `while`→`for` fix (`src/while-fix.ts`'s `proveWhileFixes`), proved and attached ENTIRELY OUTSIDE `compile()` — see that module's header. Imports `src/diagnostics.ts`, `src/index.ts`, `src/while-fix.ts`, `src/world.ts`, `test/helpers/cli.ts`.
+- `test/window-facing-probe.test.ts` — Cases: a courtyard window with no host room faces the courtyard, not the plan centre; a window on a re-entrant polygon room's courtyard wall faces the courtyard… Imports `src/describe.ts`, `src/index.ts`, `src/scene.ts`.
+- `test/window-kinds-byte-identity.test.ts` — Window kinds and the glazed sliding door (issue #369): the byte-identity law. Imports `src/cli/io.ts`, `src/grammar/tokens.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/af7-notes.ts`, `test/helpers/block-stair-law.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/tables/window-kinds-plans.ts`.
+- `test/window-kinds.test.ts` — Window kinds and the glazed sliding door (issue #369): what each form draws, states and refuses. Imports `src/draw-budget.ts`, `src/elements/door.ts`, `src/elements/glyph-chirality.ts`, `src/geometry.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/ir.ts`, `src/opening-schedule.ts`, `src/parser.ts`, `src/registry.ts`, `src/scene.ts`, `test/helpers/d4-oracle.ts`.
+- `test/window-opening-fix-charge.test.ts` — RR.10: a window's or opening's fix re-prints the whole statement, so it is memoised per parse node and charged to the step meter after a node's first build, as RR.1 (#855) did for doors (`src/elements/reprint.ts`; the... Imports `src/index.ts`.
+- `test/windows-furniture.test.ts` — window — placement & hosting; furniture — rect + label (the uncatalogued fallback). Imports `src/index.ts`.
+- `test/witness-lines.test.ts` — dims auto — witness lines terminate on the facade. Imports `src/ast.ts`, `src/geometry.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene.ts`.
+- `test/work-counts.test.ts` — The work-count golden (engineering-health EH1.6): per plan, the evaluator's steps, the drawing budget's units and the resolved elements, the work counters of one `lint()` run (EH2.10) and of one drawing (EH2.14), as C... Imports `src/pipeline.ts`, `test/helpers/work-counts.ts`.
 - `test/workflow-setup-node.test.ts` — Every `actions/setup-node` step in `.github/` carries `check-latest: true`: without it the step takes the runner's tool cache, which lags a Node security release by days (the job log then prints no `Attempting to down...
-- `test/workspace-seams.test.ts` — Boundary: a workspace reaches the core (or another workspace) only through a declared package name, except at the seams listed in ALLOW (`workspace-seams.allow.ts`).
-- `test/world.test.ts` — T4.2 — World seam.
-- `test/wrapped-label-text.test.ts` — A wrapped room name reads as the name (card SR.15): its `<text>` element's text content — what a search, a copy or a schedule check reads from the SVG — is the label, "Entrance Hall", never "EntranceHall".
-- `test/zones.test.ts` — zone — byte identity (a zone draws nothing and moves nothing); zone — declared membership and nesting paths; zone — inside `level` blocks; zone — the grouped RO…
+- `test/workspace-seams.test.ts` — Boundary: a workspace reaches the core (or another workspace) only through a declared package name, except at the seams listed in ALLOW (`workspace-seams.allow.ts`). Imports `src/cli/io.ts`, `src/index.ts`, `src/input-limit.ts`, `test/workspace-seams.allow.ts`.
+- `test/world.test.ts` — T4.2 — World seam. Imports `src/index.ts`.
+- `test/wrapped-label-text.test.ts` — A wrapped room name reads as the name (card SR.15): its `<text>` element's text content — what a search, a copy or a schedule check reads from the SVG — is the label, "Entrance Hall", never "EntranceHall". Imports `src/backends/png.ts`, `src/backends/svg.ts`, `src/index.ts`, `src/scene.ts`, `src/text-layout.ts`.
+- `test/zones.test.ts` — zone — byte identity (a zone draws nothing and moves nothing); zone — declared membership and nesting paths; zone — inside `level` blocks; zone — the grouped RO… Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `test/helpers/cli.ts`.
 
-## `src` modules no test imports
+## Helpers
 
-Imported directly by no test of the root `test/` suite (it may still run through `src/index.ts` or another `src`
-module); adding a test that imports it removes it from this list.
+Every other `.ts` file under `test/` (a helper, a table, a baseline) that imports a `src` module or a `test/` file.
 
-- `src/actions-path.ts`
-- `src/analyze/connectors.ts`
-- `src/analyze/depends.ts`
-- `src/analyze/keep-facts.ts`
-- `src/analyze/nav-grid.ts`
-- `src/analyze/open-shell.ts`
-- `src/analyze/syntax.ts`
-- `src/analyze/takeoff.ts`
-- `src/analyze/unassigned-pieces.ts`
-- `src/backends/error-svg-public.ts`
-- `src/backends/png-defaults.ts`
-- `src/builtins.ts`
-- `src/cli.ts`
-- `src/cli/commands-import.ts`
-- `src/cli/commands-share.ts`
-- `src/command-name.ts`
-- `src/compile-path.ts`
-- `src/compile-uncached.ts`
-- `src/context-levels.ts`
-- `src/describe/adjacency.ts`
-- `src/describe/fabric.ts`
-- `src/describe/furniture.ts`
-- `src/describe/openings.ts`
-- `src/describe/rooms.ts`
-- `src/describe/shared.ts`
-- `src/describe/types.ts`
-- `src/describe/verticals.ts`
-- `src/elements/column.ts`
-- `src/elements/door-panels.ts`
-- `src/elements/elevator.ts`
-- `src/elements/escalator.ts`
-- `src/elements/fence.ts`
-- `src/elements/opening.ts`
-- `src/elements/stair.ts`
-- `src/elements/walls-from-rooms.ts`
-- `src/error-catalog/circulation.ts`
-- `src/error-catalog/drafting.ts`
-- `src/error-catalog/entry.ts`
-- `src/error-catalog/furniture-checks.ts`
-- `src/error-catalog/furniture.ts`
-- `src/error-catalog/import.ts`
-- `src/error-catalog/intent.ts`
-- `src/error-catalog/interchange.ts`
-- `src/error-catalog/language.ts`
-- `src/error-catalog/layout.ts`
-- `src/error-catalog/limits.ts`
-- `src/error-catalog/openings.ts`
-- `src/error-catalog/rooms.ts`
-- `src/error-catalog/site.ts`
-- `src/error-catalog/vertical.ts`
-- `src/error-catalog/walls.ts`
-- `src/first-use-path.ts`
-- `src/hash.ts`
-- `src/id-spans.ts`
-- `src/identity.ts`
-- `src/import/openplan3d-catalog.ts`
-- `src/import/openplan3d-model.ts`
-- `src/import/openplan3d-rooms.ts`
-- `src/import/openplan3d.ts`
-- `src/ir/checks.ts`
-- `src/ir/expand.ts`
-- `src/ir/groups.ts`
-- `src/ir/sheet.ts`
-- `src/ir/side-tables.ts`
-- `src/ir/silent-accepts.ts`
-- `src/ir/types.ts`
-- `src/keep.ts`
-- `src/layout.ts`
-- `src/level-mix-fix.ts`
-- `src/lint-path.ts`
-- `src/lint/clearance-facts.ts`
-- `src/lint/corner-nib.ts`
-- `src/lint/doorway-move.ts`
-- `src/lint/element-phrases.ts`
-- `src/lint/hob-landing.ts`
-- `src/lint/overprint-ref.ts`
-- `src/lint/report.ts`
-- `src/lint/rules/alias-match.ts`
-- `src/lint/rules/circulation.ts`
-- `src/lint/rules/doorway.ts`
-- `src/lint/rules/entrance.ts`
-- `src/lint/rules/floor-gaps.ts`
-- `src/lint/rules/footprint.ts`
-- `src/lint/rules/furniture-relations.ts`
-- `src/lint/rules/furniture.ts`
-- `src/lint/rules/openings.ts`
-- `src/lint/rules/outdoor.ts`
-- `src/lint/rules/privacy.ts`
-- `src/lint/rules/reachability.ts`
-- `src/lint/rules/site.ts`
-- `src/lint/rules/vertical.ts`
-- `src/lint/stair-step-facts.ts`
-- `src/lint/work.ts`
-- `src/lock.ts`
-- `src/lot-line.ts`
-- `src/overlays/circulation.ts`
-- `src/plan-json/ast-json.ts`
-- `src/plan-json/check-graph.ts`
-- `src/plan-json/emit.ts`
-- `src/plan-json/from-json.ts`
-- `src/plan-json/schema.ts`
-- `src/plan-json/source-tokens.ts`
-- `src/plan-json/types.ts`
-- `src/pure.ts`
-- `src/sanitize.ts`
-- `src/site-block.ts`
-- `src/stages.ts`
-- `src/taste/advice.ts`
-- `src/taste/profiles.ts`
-- `src/taste/report.ts`
-- `src/text-safe.ts`
-- `src/unified-diff.ts`
-- `src/view/iso.ts`
-- `src/wall-relation.ts`
-- `src/while-deprecation.ts`
+- `test/cli-envelopes-gen.ts` — imports `src/cli/io.ts`, `src/cli/run.ts`, `src/index.ts`, `test/tables/cli-contract-cases.ts`.
+- `test/durations-reporter.ts` — imports `test/sequencer.ts`.
+- `test/helpers/arbitrary-joinery.ts` — imports `src/ast.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/joinery.ts`.
+- `test/helpers/arbitrary-plan.ts` — imports `src/ast.ts`, `src/datum.ts`, `src/fixtures-catalog.ts`, `src/grammar/tokens.ts`.
+- `test/helpers/arc-openings-law.ts` — imports `src/scene.ts`, `test/helpers/digest.ts`, `test/helpers/law-digest.ts`.
+- `test/helpers/block-stair-law.ts` — imports `src/world.ts`, `test/helpers/digest.ts`, `test/helpers/rectilinear-rooms-law.ts`.
+- `test/helpers/block-stair-winders-drawn.ts` — imports `test/tables/block-stair-plans.ts`.
+- `test/helpers/block-stair-winders-law.ts` — imports `test/tables/block-stair-plans.ts`.
+- `test/helpers/byte-identity-digest.ts` — imports `test/helpers/byte-identity-payload.ts`.
+- `test/helpers/byte-identity-payload.ts` — imports `src/index.ts`, `src/world.ts`.
+- `test/helpers/clause-order-law.ts` — imports `src/world.ts`, `test/helpers/byte-identity-digest.ts`.
+- `test/helpers/cli.ts` — imports `src/cli/io.ts`, `src/cli/run.ts`.
+- `test/helpers/d4-oracle.ts` — imports `src/analyze.ts`, `src/analyze/circulation-overlay.ts`, `src/analyze/circulation.ts`, `src/ast.ts`, `src/describe.ts`, `src/diagnostics.ts`, `src/expr-source.ts`, `src/expr.ts`, `src/format.ts`, `src/frame.ts`, `src/index.ts`, `src/ir.ts`, `src/lint.ts`, `src/lint/context.ts`, `src/lint/storeys.ts`, `src/parser.ts`, `src/vertical.ts`, `test/helpers/corpus.ts`.
+- `test/helpers/diag.ts` — imports `src/index.ts`, `src/types.ts`.
+- `test/helpers/digest.ts` — imports `test/helpers/byte-identity-digest.ts`.
+- `test/helpers/dxf-projection.ts` — imports `test/helpers/dxf.ts`.
+- `test/helpers/expected-oracle.ts` — imports `src/diagnostics.ts`, `src/grammar/tokens.ts`, `src/lexer.ts`, `src/parser.ts`, `src/registry.ts`.
+- `test/helpers/families-law-rm89.ts` — imports `test/helpers/new-families-law.ts`.
+- `test/helpers/finish-digest.ts` — imports `src/index.ts`, `src/world.ts`, `test/helpers/digest.ts`.
+- `test/helpers/finish-furnish-shared.ts` — imports `src/furnish.ts`, `src/index.ts`, `src/world.ts`, `test/helpers/corpus.ts`.
+- `test/helpers/finish-shared.ts` — imports `src/furnish.ts`, `src/index.ts`, `src/world.ts`, `test/helpers/corpus.ts`.
+- `test/helpers/fixable-codes-check.ts` — imports `src/fixable-codes.ts`.
+- `test/helpers/glyph-extent.ts` — imports `src/ast.ts`, `src/scene.ts`.
+- `test/helpers/handedness-survey.ts` — imports `src/scene.ts`, `src/theme.ts`.
+- `test/helpers/interiors-meet.ts` — imports `src/ast.ts`.
+- `test/helpers/joinery-laws.ts` — imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/intersect.ts`, `src/scene.ts`.
+- `test/helpers/keep-d4.ts` — imports `src/algebra/d4.ts`, `src/ast.ts`, `src/expr.ts`, `src/room-datums.ts`.
+- `test/helpers/keep-harness.ts` — imports `src/ast.ts`, `src/index.ts`, `src/parser.ts`, `test/helpers/af7-notes.ts`, `test/helpers/digest.ts`, `test/helpers/keep-weak-law.ts`, `test/helpers/validate-json-run.ts`.
+- `test/helpers/keep-weak-law.ts` — imports `src/cli/commands-analyze.ts`, `src/cli/io.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/digest.ts`, `test/helpers/validate-json-run.ts`.
+- `test/helpers/law-digest.ts` — imports `src/world.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/digest.ts`.
+- `test/helpers/legend-all-law.ts` — imports `src/world.ts`, `test/helpers/digest.ts`.
+- `test/helpers/net-area-oracle.ts` — imports `src/ast.ts`, `src/geometry/band.ts`, `src/geometry/polygon.ts`, `src/ir.ts`.
+- `test/helpers/new-families-law.ts` — imports `src/theme.ts`, `src/world.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/digest.ts`.
+- `test/helpers/opening-moves.ts` — imports `src/analyze.ts`, `src/geometry.ts`, `src/index.ts`, `src/ir.ts`, `src/opening-junctions.ts`.
+- `test/helpers/path-prim.ts` — imports `src/ast.ts`, `src/scene.ts`.
+- `test/helpers/recovery-metric.ts` — imports `src/ast.ts`, `src/lexer.ts`, `src/parser.ts`.
+- `test/helpers/rectilinear-rooms-law.ts` — imports `test/helpers/law-digest.ts`, `test/tables/walls-from-rooms-plans.ts`.
+- `test/helpers/rendered-theme-law.ts` — imports `src/theme.ts`, `src/world.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/digest.ts`.
+- `test/helpers/repair-conflicts.ts` — imports `src/analyze.ts`, `src/fixtures-catalog.ts`, `src/geometry.ts`, `src/geometry/rect.ts`, `src/ir.ts`, `src/lint.ts`, `src/lint/clearance-measure.ts`, `src/lint/context.ts`, `src/lint/rules/stairs.ts`, `src/lint/storeys.ts`.
+- `test/helpers/showcase-plans.ts` — imports `test/helpers/corpus.ts`.
+- `test/helpers/swing-predicate-v1.ts` — imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/polygon.ts`.
+- `test/helpers/taste-sources.ts` — imports `src/index.ts`, `test/helpers/d4-oracle.ts`, `test/helpers/digest.ts`.
+- `test/helpers/validate-json-run.ts` — imports `src/cli/commands-analyze.ts`, `src/cli/io.ts`, `test/helpers/corpus.ts`.
+- `test/helpers/wall-solid.ts` — imports `src/analyze.ts`, `src/analyze/circulation.ts`, `src/ast.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/ir.ts`, `src/scene.ts`, `src/world.ts`, `test/helpers/corpus.ts`.
+- `test/helpers/work-counts.ts` — imports `src/draw-budget.ts`, `src/import.ts`, `src/ir.ts`, `src/lint.ts`, `src/parser.ts`, `src/pipeline.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/world.ts`.
+- `test/helpers/world.ts` — imports `src/world.ts`.
+- `test/keep-weak-law-gen.ts` — imports `test/helpers/keep-weak-law.ts`.
+- `test/tables/arc-openings-plans.ts` — imports `test/helpers/law-digest.ts`.
+- `test/tables/cli-contract-cases.ts` — imports `src/cli/io.ts`.
+- `test/tables/corner-window-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
+- `test/tables/datum-ground-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
+- `test/tables/equivariance-known.ts` — imports `test/helpers/d4-oracle.ts`.
+- `test/tables/equivariance-storeys-cases.ts` — imports `src/index.ts`, `src/parser.ts`, `test/helpers/d4-oracle.ts`, `test/helpers/shaft-equivariance-models.ts`, `test/tables/equivariance-known.ts`.
+- `test/tables/floor-materials-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
+- `test/tables/gaps-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
+- `test/tables/setting-repeated-plans.ts` — imports `test/helpers/law-digest.ts`.
+- `test/tables/setting-repeats.ts` — imports `src/grammar/tokens.ts`.
+- `test/tables/shared-grid-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
+- `test/tables/sheet-text-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
+- `test/tables/site-street-optional-plans.ts` — imports `test/helpers/law-digest.ts`.
+- `test/tables/slab-clear-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
+- `test/tables/stage-decisions.ts` — imports `src/index.ts`.
+- `test/tables/void-rail-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
+- `test/tables/window-kinds-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
+- `test/work-counts-gen.ts` — imports `test/helpers/work-counts.ts`.

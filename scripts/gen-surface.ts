@@ -43,7 +43,8 @@ const SKIP_DIRS = new Set([
 ]);
 /** Exact repo-relative directories skipped (generated or copied-in pages, not sources). */
 const SKIP_PATHS = new Set(["docs-site/public", "docs-site/.vitepress/cache"]);
-const EXTS = new Set([".ts", ".tsx", ".js", ".mjs", ".mts", ".vue"]);
+/** The extensions of the files the consumer scan reads, test folders included (`driftWanted` holds to it). */
+export const EXTS = new Set([".ts", ".tsx", ".js", ".mjs", ".mts", ".vue"]);
 
 const rel = (p: string): string => relative(ROOT, p).split("\\").join("/");
 

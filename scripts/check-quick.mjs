@@ -12,7 +12,7 @@
  *      core through `dist/`: without it the gate stops at once and says to run `npm run build` (it never
  *      builds by itself).
  *   3. `check:drift`, unless every change is a test-folder file no generator reads or writes
- *      (`driftWanted`: test code is an input of `module-map.md` and `test/INDEX.md`).
+ *      (`driftWanted`: test code is an input of `test/INDEX.md` and `public-surface.md`).
  *   4. The nearest tests: the changed test files, then the tests that import a changed file (or
  *      open a changed doc or data file by name; a `README.md` or `CHANGELOG.md` only by a path
  *      that resolves to it), nearest first by import distance, up to `--max` files (default 20).
@@ -242,7 +242,7 @@ if (steps.some((s) => s.name === "check:drift")) {
   } catch {}
   if (behind > 0) {
     console.log(
-      `  (${behind} commit${behind === 1 ? "" : "s"} behind ${BASE}: CI checks the merge, and module-map counts the whole tree; ` +
+      `  (${behind} commit${behind === 1 ? "" : "s"} behind ${BASE}: CI checks the merge with ${BASE}; ` +
         "`npm run sync:main` if drift is red there)",
     );
   }
