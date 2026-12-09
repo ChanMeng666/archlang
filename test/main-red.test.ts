@@ -61,6 +61,28 @@ describe("judgeMain: the newest decisive push run decides", () => {
     expect(judge(run(6, "completed", "cancelled"), run(5, "completed", "success")).red).toBe(false);
   });
 
+  it("a green run does not cover an older run re-run after it was created, red or still running", () => {
+    // A records-only push run (6) went green over a green full run (5); then 5 was re-run and failed.
+    const at = (r: Run, created_at: string, run_started_at: string) => ({ ...r, created_at, run_started_at });
+    const green6 = at(run(6, "completed", "success"), "2026-12-10T10:00:00Z", "2026-12-10T10:00:00Z");
+    const later = "2026-12-10T11:00:00Z";
+    expect(judge(green6, at(run(5, "completed", "failure", 2), "2026-12-10T09:00:00Z", later))).toMatchObject({
+      red: true,
+      run: { id: 105, state: "concluded failure on attempt 2, a re-run started after run 106", rerun: false },
+    });
+    expect(judge(green6, at(run(5, "in_progress", null, 2), "2026-12-10T09:00:00Z", later))).toMatchObject({
+      red: true,
+      run: { id: 105, rerun: true },
+    });
+    // Re-run BEFORE the green run was created: the green run read it at its start, so it still decides.
+    const earlier = "2026-12-10T09:30:00Z";
+    expect(judge(green6, at(run(5, "completed", "failure", 2), "2026-12-10T09:00:00Z", earlier)).red).toBe(false);
+    // A later re-run that went green, or a first attempt, changes nothing; an unreadable time counts as later.
+    expect(judge(green6, at(run(5, "completed", "success", 2), "2026-12-10T09:00:00Z", later)).red).toBe(false);
+    expect(judge(green6, at(run(5, "completed", "failure"), "2026-12-10T09:00:00Z", later)).red).toBe(false);
+    expect(judge(green6, run(5, "completed", "failure", 2)).red).toBe(true);
+  });
+
   it("cannot tell from an odd or empty response", () => {
     for (const r of [
       null,

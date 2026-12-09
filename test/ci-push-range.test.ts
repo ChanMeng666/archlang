@@ -1,4 +1,4 @@
-/** scripts/ci-push-range.mjs and ci.yml's Verdict: when a push to `main` takes the records verdict, and every way it fails open. */
+/** scripts/ci-push-range.mjs and ci.yml's Verdict: when a push to `main` takes the records verdict, how its start fails open and its end-of-run re-read fails closed; the record globs; the docs leg's collection check. */
 
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -9,8 +9,10 @@ import { describe, expect, it } from "vitest";
 import * as ciProven from "../scripts/ci-proven.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as ciPushRange from "../scripts/ci-push-range.mjs";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import { collectedFiles, uncollected } from "../scripts/docs-leg.mjs";
 
-const { main, pushRange } = ciPushRange;
+const { main, pushRange, recheck, recheckMain } = ciPushRange;
 const { FULL_RUN_JOBS, fullRun, isTrainRun, NOTHING_TO_RUN_STEPS } = ciProven;
 
 type Verdict = { range: boolean; reason: string };
@@ -149,6 +151,161 @@ describe("ci-push-range: every doubt fails open (the push runs in full)", () => 
     expect(yml).toContain(
       `PUSH_RECORDS: ${gh("steps.range.outcome == 'success' && steps.range.outputs.range == 'true' && steps.filter.outcome == 'success' && steps.filter.outputs.code == 'false'")}`,
     );
+  });
+});
+
+describe("ci-push-range --recheck: the end-of-run read fails closed", () => {
+  const env = { GITHUB_REPOSITORY: REPO, GITHUB_TOKEN: "t", PUSH_BEFORE: BEFORE };
+  const quiet = async (f: () => Promise<number>) => {
+    const log = console.log;
+    const lines: string[] = [];
+    console.log = (s: string) => lines.push(s);
+    try {
+      return { code: await f(), text: lines.join("\n") };
+    } finally {
+      console.log = log;
+    }
+  };
+
+  it("passes only while before's run, newest attempt, is still green", async () => {
+    expect((await recheck(api(), { repo: REPO, before: BEFORE })).ok).toBe(true);
+    expect((await quiet(() => recheckMain(env, () => api()))).code).toBe(0);
+  });
+
+  it("fails, naming the run, when a re-run of before's run is running or red", async () => {
+    for (const r of [
+      run({ status: "in_progress", conclusion: null, run_attempt: 2, html_url: "https://x/runs/41" }),
+      run({ conclusion: "failure", run_attempt: 2, html_url: "https://x/runs/41" }),
+    ]) {
+      const { code, text } = await quiet(() => recheckMain(env, () => api({ [runsPath]: runs(r) })));
+      expect(code).toBe(1);
+      expect(text).toMatch(/^::error::before's push run https:\/\/x\/runs\/41 is no longer green \(.*attempt 2\)/);
+    }
+  });
+
+  it("fails on anything unreadable, where the start fails open", async () => {
+    const failing = () => async () => {
+      throw new Error("HTTP 502");
+    };
+    const hanging = () => () => new Promise(() => {});
+    for (const [e, get, ms] of [
+      [env, failing, 60_000],
+      [env, hanging, 20],
+      [env, () => api({ [runsPath]: { workflow_runs: "nope" } }), 60_000],
+      [env, () => api({ [runsPath]: runs() }), 60_000],
+      [{ ...env, GITHUB_TOKEN: "" }, () => api(), 60_000],
+      [{ ...env, PUSH_BEFORE: h("0") }, () => api(), 60_000],
+    ] as [Json, () => unknown, number][]) {
+      const { code, text } = await quiet(() => recheckMain(e, get, ms));
+      expect(code, text).toBe(1);
+      expect(text).toMatch(/^::error::Cannot read the push run of before .*Re-run this job when GitHub answers\.$/);
+    }
+    // The same unreadable answers leave the start's verdict "not usable", i.e. a full run.
+    expect(
+      (
+        (await main(
+          { ...env, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main", GITHUB_SHA: SHA, PUSH_FORCED: "false" },
+          failing,
+        )) as Verdict
+      ).range,
+    ).toBe(false);
+  });
+
+  it("ci.yml runs it at the end of a records-only push, in the required Node 22 aggregator", () => {
+    const yml = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+    const job = yml.slice(yml.indexOf("\n  node-22:\n"), yml.indexOf("\n  builds:\n"));
+    expect(job).toContain("needs: [changes, node-22-checks, node-22-tests, changelog]");
+    expect(job).toContain("actions: read");
+    const step = job.slice(job.indexOf("- name: Is before's push run still green?"));
+    expect(step).toMatch(/^- name: .*\n {8}if: needs\.changes\.outputs\.records_push == 'true'\n/);
+    expect(step).toContain("run: node scripts/ci-push-range.mjs --recheck");
+    expect(step.slice(0, step.indexOf("run:"))).not.toContain("continue-on-error");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------
+// The records filter: no code can ever be a record.
+
+describe("ci.yml's record globs", () => {
+  /** The `code` filter's negated globs, cut from the Classify step. */
+  const recordGlobs = () => {
+    const lines = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8").split(/\r?\n/);
+    const at = lines.indexOf("      - name: Classify the changed paths");
+    const end = lines.indexOf("      - name: Verdict", at);
+    return lines
+      .slice(at, end)
+      .map((l) => /^ {14}- '!(.+)'$/.exec(l)?.[1])
+      .filter((g): g is string => g !== undefined);
+  };
+  /**
+   * Globs that could match a path not ending in `.md`. A glob whose last three characters are the
+   * literal `.md` matches only such paths (a glob matches the whole path), whatever comes before.
+   */
+  const unsafe = (globs: string[]) => globs.filter((g) => !g.endsWith(".md"));
+
+  it("reads the list", () => {
+    expect(recordGlobs()).toContain("docs/backlog.md");
+    expect(recordGlobs().length).toBeGreaterThan(10);
+  });
+
+  it("every record glob ends in a literal .md, so no .ts .mts .cts .js .mjs .cjs .json or .arch file is a record", () => {
+    expect(unsafe(recordGlobs())).toEqual([]);
+  });
+
+  it("positive control: a glob that can match another extension is refused", () => {
+    expect(
+      unsafe([".github/ISSUE_TEMPLATE/**", "docs/*", "docs/*.m*", "docs/x.md*", "docs/*.{md,json}", "docs/[a].md"]),
+    ).toEqual([".github/ISSUE_TEMPLATE/**", "docs/*", "docs/*.m*", "docs/x.md*", "docs/*.{md,json}"]);
+    expect(unsafe(["docs/plans/**/*.md", "AGENTS.md", ".claude/**/*.md"])).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------
+// The docs leg's collection check (scripts/docs-leg.mjs).
+
+describe("docs-leg: vitest collects every listed suite", () => {
+  const tracked = [
+    "test/docs-a.test.ts",
+    "test/docs-b.test.ts",
+    "test/helpers/x.ts",
+    "test/x.test.ts",
+    "eval/y.test.ts",
+  ];
+
+  it("passes when vitest's list holds every tracked test file the suites name", () => {
+    const listed = ["test/docs-a.test.ts", "test/docs-b.test.ts", "test/x.test.ts", "packages/p/test/docs-c.test.ts"];
+    expect(uncollected(["test/docs-", "test/x.test.ts"], tracked, listed)).toEqual({
+      problems: [],
+      matched: ["test/docs-a.test.ts", "test/docs-b.test.ts", "test/x.test.ts"],
+    });
+  });
+
+  it("fails on a suite outside test.include (tracked, not collected) and on a suite that names nothing", () => {
+    const { problems } = uncollected(["test/docs-", "eval/y.test.ts", "test/gone.test.ts"], tracked, [
+      "test/docs-a.test.ts",
+    ]);
+    expect(problems).toEqual([
+      "'test/docs-b.test.ts' (listed as 'test/docs-') is tracked but vitest does not collect it.",
+      "'eval/y.test.ts' (listed as 'eval/y.test.ts') is tracked but vitest does not collect it.",
+      "'test/gone.test.ts' names no tracked test file; update the list in ci.yml.",
+    ]);
+  });
+
+  it("reads vitest's JSON file list as repo-relative paths", () => {
+    const root = join(tmpdir(), "repo");
+    expect(collectedFiles([{ file: join(root, "test", "a.test.ts") }], root)).toEqual(["test/a.test.ts"]);
+  });
+
+  it("ci.yml lists the files with vitest, checks them, then runs them", () => {
+    const yml = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+    const step = yml.slice(yml.indexOf('- name: "Docs leg: the suites that read a record"'));
+    const list = step.indexOf('npx vitest list --filesOnly --json="$RUNNER_TEMP/docs-leg.json" $suites');
+    const check = step.indexOf('node scripts/docs-leg.mjs "$RUNNER_TEMP/docs-leg.json" $suites');
+    const runAt = step.indexOf("npx vitest run $suites");
+    expect(list).toBeGreaterThan(0);
+    expect(check).toBeGreaterThan(list);
+    expect(runAt).toBeGreaterThan(check);
+    expect(step.slice(0, runAt)).toContain("test/no-control-bytes.test.ts");
   });
 });
 

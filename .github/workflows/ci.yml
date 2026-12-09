@@ -46,23 +46,27 @@ jobs:
   # a records change against the whole suite.
   #
   # A records-only push to `main` (`records_push`) runs the whole Node 22 leg: `node-22-checks`
-  # (typecheck, lint, check:drift, eval) and all seven `node-22-tests` shards, exactly as a
-  # code push does, so no list of test names decides what checks a record on `main`. It skips
-  # only the legs a records-only tree cannot change: Node 18, Node 20 and Windows (the same
-  # suite on other platforms; accepted, nightly's `full-matrix` is the backstop), `builds`,
-  # both E2E legs and the 3D package (they build and drive the sites, the MCP shim, the
-  # VS Code extension and the 3D package, and none reads a record: docs-site/sync-docs.mjs
-  # publishes only its `PAGES`, `SITE_PAGES` and `docs/adr/`, no record among them;
-  # check:test-wiring reads only vitest.config.ts and the tracked `*.test.ts` list), and
-  # `bench` (PRs only). The CHANGELOG job is a PR-diff check that the records PR ran, and a
-  # code push does not run it either. The push takes the verdict from the same filter step
-  # over `before..sha`, only when `scripts/ci-push-range.mjs` finds the range usable:
-  # `before` a full non-zero SHA, the push not forced, `before` a strict ancestor of the pushed
-  # commit, at least one changed file, and every push run of this workflow for `before`
-  # completed `success` (so a docs push onto a red `main` runs in full, stays red, keeps the
-  # main-red issue open and deploys nothing). Any doubt, error or failed step: the push runs
-  # in full, as before. A records push run proves nothing for ci-proven.mjs: it reads only
-  # `pull_request` runs, and its skipped leaves run a "nothing to run on this leg" step.
+  # (typecheck, lint, check:drift, check:test-wiring, eval) and all seven `node-22-tests`
+  # shards, exactly as a code push does, so no list of test names decides what checks a record
+  # on `main`. It skips only the legs a records-only tree cannot change: Node 18, Node 20 and
+  # Windows (the same suite on other platforms; accepted, on three conditions: the portable-path
+  # check in test/no-control-bytes.test.ts runs in every Node 22 shard set, the release guard
+  # refuses a tag whose push run was records-only, and nightly's `full-matrix` is the backstop),
+  # `builds`, both E2E legs and the 3D package (they build and drive the sites, the MCP shim,
+  # the VS Code extension and the 3D package, and none reads a record: docs-site/sync-docs.mjs
+  # publishes only its `PAGES`, `SITE_PAGES` and `docs/adr/`, no record among them; the wiring
+  # check those legs also run is in `node-22-checks`), and `bench` (PRs only). The CHANGELOG
+  # job is a PR-diff check that the records PR ran, and a code push does not run it either.
+  # The push takes the verdict from the same filter step over `before..sha`, only when
+  # `scripts/ci-push-range.mjs` finds the range usable: `before` a full non-zero SHA, the push
+  # not forced, `before` a strict ancestor of the pushed commit, at least one changed file, and
+  # every push run of this workflow for `before` completed `success` (so a docs push onto a red
+  # `main` runs in full, stays red, keeps the main-red issue open and deploys nothing). Any
+  # doubt, error or failed step: the push runs in full, as before. At its end the `Node 22`
+  # aggregator reads `before`'s run again (its newest attempt), and that read fails CLOSED: a
+  # re-run started meanwhile, a red one, or no answer fails the records run. A records push run
+  # proves nothing for ci-proven.mjs: it reads only `pull_request` runs, and its skipped leaves
+  # run a "nothing to run on this leg" step.
   #
   # Code PRs drop the redundant legs (docs/agents/commands.md § CI).
   #
@@ -169,7 +173,9 @@ jobs:
           base: ${{ github.event_name == 'push' && github.event.before || '' }}
           ref: ${{ github.event_name == 'push' && github.sha || '' }}
           # `every`: a file counts as `code` only if it matches `**` AND none of the
-          # negated record globs, i.e. it is not a record.
+          # negated record globs, i.e. it is not a record. Every record glob ends in a literal
+          # `.md`, so no code, test, JSON or `.arch` file can ever be a record
+          # (test/ci-push-range.test.ts reads this list).
           predicate-quantifier: every
           filters: |
             code:
@@ -183,7 +189,7 @@ jobs:
               - '!docs/npm-oidc-publishing-playbook.md'
               - '!eval/README.md'
               - '!.claude/**/*.md'
-              - '!.github/ISSUE_TEMPLATE/**'
+              - '!.github/ISSUE_TEMPLATE/*.md'
               - '!AGENTS.md'
               - '!CLAUDE.md'
               - '!CHANGELOG.md'
@@ -413,6 +419,10 @@ jobs:
       - name: No plugin calls npx
         run: npm run check:no-npx-in-plugin
 
+      # Also in `builds`; here too (about a second) so a records-only push, which skips `builds`, runs it.
+      - name: Every test file is wired into the suite
+        run: npm run check:test-wiring
+
       - name: Authorability eval (offline golden regression guard)
         run: npm run eval:ci
 
@@ -521,6 +531,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [changes, node-22-checks, node-22-tests, changelog]
     if: ${{ always() }}
+    permissions:
+      contents: read
+      actions: read # a records-only push re-reads `before`'s push run at its end
     env:
       FULL_CI: ${{ needs.changes.outputs.code != 'false' }}
       PROVEN: ${{ needs.changes.result == 'success' && needs.changes.outputs.proven == 'true' }}
@@ -548,6 +561,29 @@ jobs:
             echo "::error::The CHANGELOG check did not give the expected result ($changelog_want)."
             exit 1
           fi
+
+      # The end of a records-only push run (header): every Node 22 job is done, so `before`'s push
+      # run is read once more, its newest attempt. A failure fails this required check and with it
+      # the run, which deploy.yml and main-red.yml read. The start's read (`changes`) fails open, since
+      # doubt there still runs every leg; this one fails closed, since the platform legs were already
+      # skipped on `before`'s word.
+      - name: Check out the push scripts
+        if: needs.changes.outputs.records_push == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts/ci-proven.mjs
+            scripts/ci-push-range.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Is before's push run still green?
+        if: needs.changes.outputs.records_push == 'true'
+        timeout-minutes: 2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: node scripts/ci-push-range.mjs --recheck
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.FULL_CI != 'true'
@@ -577,9 +613,9 @@ jobs:
 
       # A best-effort early catch for a record-only PR, never proof: these are the suites known to
       # read a record, and more keep turning up. The push run on `main` runs the whole Node 22
-      # suite over the same change (header). A listed path or prefix that matches no tracked file
-      # fails the step, so a renamed suite cannot drop out silently (vitest fails only when no
-      # filter matches at all).
+      # suite over the same change (header). vitest fails only when no filter matches at all, so
+      # scripts/docs-leg.mjs compares vitest's own file list with the tracked test files the list
+      # names: a renamed suite, or one outside `test.include`, fails the step instead of dropping out.
       # Why each reads a record. `test/docs-` (a path filter, so it also takes
       # packages/archlang-3d/test/docs-site.test.ts, which reads docs/plans/public-surfaces/3d.md):
       # docs pages and their fences. step-budget, label-placement-oracle, label-wrap, the two room
@@ -589,7 +625,8 @@ jobs:
       # `docs/plans/`. npm-tarball: CHANGELOG.md. backlog-index: docs/backlog.md. module-map and
       # workspace-seams: their generated pages under docs/agents/. agent-docs-gate: docs/agents/,
       # `.claude/**/*.md`, docs/backlog.md. agent-text-hygiene and instruction-budget: the agent
-      # instruction files' bytes and text. no-control-bytes: every tracked `*.md`. task-skills:
+      # instruction files' bytes and text. no-control-bytes: every tracked `*.md`, and every tracked
+      # path's name (the portable-path check, which runs here, in every Node 22 shard set). task-skills:
       # every tracked `*SKILL.md`, `.claude/` included. ignore-generators: the folders under
       # docs/plans/. release-compat: CHANGELOG.md (scripts/compat-check.mjs).
       # workflow-setup-node: .github/ISSUE_TEMPLATE/.
@@ -621,13 +658,11 @@ jobs:
             test/release-compat.test.ts
             test/workflow-setup-node.test.ts
           "
-          for s in $suites; do
-            if [ -z "$(git ls-files -- "$s*")" ]; then
-              echo "::error::Docs leg: '$s' matches no tracked file; update the list in ci.yml."
-              exit 1
-            fi
-          done
           # shellcheck disable=SC2086 # one argument per suite
+          npx vitest list --filesOnly --json="$RUNNER_TEMP/docs-leg.json" $suites
+          # shellcheck disable=SC2086
+          node scripts/docs-leg.mjs "$RUNNER_TEMP/docs-leg.json" $suites
+          # shellcheck disable=SC2086
           npx vitest run $suites
 
       - name: "Docs leg: build the docs site"

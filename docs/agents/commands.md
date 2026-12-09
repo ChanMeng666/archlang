@@ -62,12 +62,17 @@ job map is `ci.yml` itself: its header and each job's comment.
   never proof. A records-only push to `main` (the same verdict over `before..sha`, when
   `scripts/ci-push-range.mjs` finds the range usable: not forced, a fast-forward that changed a file,
   `before`'s push run green) runs the whole Node 22 leg and skips only the platform, build, E2E and 3D
-  legs (`ci.yml` header says why each is safe); otherwise, or on any error, it runs in full.
+  legs (`ci.yml` header says why each is safe); otherwise, or on any error, it runs in full. At its end
+  the `Node 22` check reads `before`'s run again and fails the run unless it is still green, or when
+  GitHub cannot answer. Every record glob ends in `.md`, so no code file is ever a record.
 - **Code PRs.** Node 18, Node 20 and Windows report green with a job-summary line and run nothing on an
-  ordinary PR; they run on every unproven code push to `main`, on train PRs and in nightly's `full-matrix`.
-  The owner accepted the trade-off: a break only on those legs appears after the merge, and law 2 below
-  does not hold for them on an ordinary PR. Node 22 always runs (checks plus seven shards). Reverse if
-  a break on a main-only leg sits unseen on `main` past a release, or Node 18/20 breaks cost more than the legs.
+  ordinary PR. The owner accepted the trade-off: the platform legs run on every unproven code push to
+  `main`, on train PRs and in nightly's `full-matrix`; a records push runs Node 22 only, covered by the
+  portable-path check (`test/no-control-bytes.test.ts`, in every Node 22 run), the release guard and
+  nightly. A break only on those legs appears after the merge, and law 2 below does not hold for them on
+  an ordinary PR. Node 22 always runs (checks plus seven shards). Reverse if a platform break caused by a
+  records change reaches a release tag or sits on `main` unseen for more than a day, if a break on a
+  main-only leg sits unseen on `main` past a release, or if Node 18/20 breaks cost more than the legs.
 - **Train PRs and the proven push.** A `train/` PR of this repository runs Node 18, Node 20 and Windows
   in full when it is code. A push to `main` whose merge a train PR's full run already proved skips its
   leaf jobs (`scripts/ci-proven.mjs` states the conditions; `node scripts/ci-proven.mjs --run <run id>`
@@ -79,10 +84,13 @@ job map is `ci.yml` itself: its header and each job's comment.
   `node scripts/gen-test-durations.mjs -o test/.durations.json --median <dir1> <dir2> <dir3>`
   (`test/.durations.README.md`), when the same shard index is the slowest in three runs, or about monthly.
   One run's spread is not a trigger.
-- **A break on a main-only leg** shows in the red push run on `main`, in nightly's pinned issue, and
-  blocks a release (`.claude/commands/release-check.md` item 5). Both alarms label their issue `ci-red`:
+- **A break on a main-only leg** shows in the red push run of the code push that caused it (a records
+  push skips those legs, so a platform break a record causes shows first in nightly), in nightly's
+  pinned issue, and blocks a release (`.claude/commands/release-check.md` item 5; `release.yml`'s guard
+  also refuses a tag whose own push run was records-only). Both alarms label their issue `ci-red`:
   `gh issue list -l ci-red` is the first thing a session checks. While `main` is red (its newest decisive
-  `ci.yml` push run failed; `scripts/main-red.mjs`), `npm run train` (build and `--land`) and the hook
+  `ci.yml` push run failed, or an older run re-run after it is red or running; `scripts/main-red.mjs`),
+  `npm run train` (build and `--land`) and the hook
   `.claude/hooks/red-main-gate.mjs` (a `gh pr merge` into this repository) refuse to merge, naming the run.
   The merge that is the fix declares it: `--fixes-red-main` on the train, the comment `#fixes-red-main` at
   the end of the `gh pr merge` command line. When `gh` cannot answer, both warn and go on; the hook waits

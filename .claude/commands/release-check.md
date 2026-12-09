@@ -98,7 +98,11 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
    environment drift between full runs.
    Every nightly `Test …` job must be `success` (a red `Secret scan` is not one of these).
    A red one blocks the release until it is fixed on `main`. The bump commit's own push run gates
-   the publish: `release.yml`'s guard refuses a tag whose commit lacks green required checks.
+   the publish: `release.yml`'s guard (`scripts/release-guard.sh`) refuses a tag whose commit lacks
+   green required checks, and one whose own push run was not full (every job, Node 18, Node 20 and
+   Windows shards included, concluded `success` with no "nothing to run" step) or proven by a train
+   PR's full run (`scripts/release-ci-run.mjs`). A records-only push run is neither, so tag a commit
+   whose push run ran in full; the bump commit changes `package.json`, so its run is never records-only.
 
    The version-bump PR lands directly (one up-to-date green PR) or as a one-member train
    (`npm run train -- <pr>`); tag the resulting `main` commit when its push run is green.

@@ -9,7 +9,12 @@
  * decisive and red: its earlier attempt ended and is being repeated. A completed run is decisive: red on
  * `failure`, `startup_failure` or `timed_out`; any other conclusion is green, `success` included (a
  * records-only push, or a proven push whose legs skipped). A red run under a newer decisive green does
- * not count. Anything unreadable is `red: null`, and both callers then go on (fail open) with one warning.
+ * not count, unless it was re-run after that green run was created and the re-run is red or still
+ * running: then it decides. A records-only push run is green only while its `before`'s run is
+ * (scripts/ci-push-range.mjs reads it at the start and again at the end), so a green records-only run
+ * over a red full run can arise only from such a later re-run, and this rule reads it as red; it applies
+ * to any green run because the list does not say which kind a run was. Anything unreadable is
+ * `red: null`, and both callers then go on (fail open) with one warning.
  */
 import { spawnSync } from "node:child_process";
 
@@ -34,15 +39,33 @@ export function judgeMain(response) {
   if (!Array.isArray(runs)) return { red: null, why: "the response holds no workflow_runs list" };
   const newest = runs.filter((r) => Number.isInteger(r?.run_number)).sort((a, b) => b.run_number - a.run_number);
   let running = 0;
-  for (const r of newest) {
+  for (const [i, r] of newest.entries()) {
     const rerun = r.status !== "completed" && Number(r.run_attempt) > 1;
     if (r.status !== "completed" && !rerun) running++;
     if ((r.status !== "completed" && !rerun) || r.conclusion === "cancelled") continue;
-    const state = rerun ? `is ${r.status} on attempt ${r.run_attempt}, a re-run` : `concluded ${r.conclusion}`;
-    const run = { id: r.id, url: r.html_url, sha: r.head_sha, state, rerun };
-    return { red: rerun || RED.has(r.conclusion), run, running };
+    const red = rerun || RED.has(r.conclusion);
+    // A green run vouches for nothing re-run after it was created (header): the newest such older
+    // run, red or still re-running, decides instead.
+    const later = red ? undefined : newest.slice(i + 1).find((o) => reranRedAfter(o, r));
+    const d = later ?? r;
+    const dRerun = d.status !== "completed";
+    const state = dRerun
+      ? `is ${d.status} on attempt ${d.run_attempt}, a re-run`
+      : `concluded ${d.conclusion}${later ? ` on attempt ${d.run_attempt}, a re-run started after run ${r.id}` : ""}`;
+    const run = { id: d.id, url: d.html_url, sha: d.head_sha, state, rerun: dRerun };
+    return { red: red || later !== undefined, run, running };
   }
   return { red: null, why: `no decisive push run among the newest ${runs.length}` };
+}
+
+/**
+ * Whether the older run `o` was re-run (attempt > 1) after the newer green run `g` was created, and
+ * that attempt is red or not completed. An unreadable time counts as after: it cannot be shown earlier.
+ */
+function reranRedAfter(o, g) {
+  if (!(Number(o?.run_attempt) > 1)) return false;
+  const notGreen = o.status !== "completed" || RED.has(o.conclusion);
+  return notGreen && !(Date.parse(o.run_started_at) < Date.parse(g.created_at));
 }
 
 /** The refusal for a red verdict; `override` is how the caller declares the fix. */

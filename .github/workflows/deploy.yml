@@ -25,10 +25,11 @@ name: Deploy (Cloudflare)
 # Then push to main (or run this workflow manually) to deploy.
 
 # Deploys wait for CI: the trigger is the completed CI run on a push to main, and a red CI
-# deploys nothing (Node 18, Node 20 and Windows run on main pushes and train PRs, not on an
+# deploys nothing (Node 18, Node 20 and Windows run on main code pushes and train PRs, not on an
 # ordinary PR, so before this a red there still deployed). A proven push run (it skips them:
-# the train PR ran them) is a green run too. A manual run still deploys the ref it is
-# dispatched from.
+# the train PR ran them) is a green run too, and so is a records-only push run (it runs Node 22
+# only, and only after `before`'s push run was green, read again at its end: its code is the code
+# that run tested). A manual run still deploys the ref it is dispatched from.
 on:
   workflow_run:
     workflows: ["CI"]

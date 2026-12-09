@@ -2,8 +2,11 @@ name: Main red alarm
 
 # Post-merge detection. Branch protection is strict (a PR must contain main's tip), so what this
 # catches is a break on a main-only leg (Node 18, Node 20, Windows: an ordinary PR skips them, a
-# train PR runs them) or a flake, on the push run. CI re-runs on every push to main; this
-# turns a red run there into one pinned issue, and closes it on the next green run.
+# train PR runs them) or a flake, on the push run of a code push. A records-only push runs Node 22
+# only (ci.yml header), so a platform break a record causes shows first in nightly's issue; such a
+# run is green only while the push run of its `before` is (it fails when that run is no longer
+# green at its end), so its green never closes the issue over a red code run. CI re-runs on every
+# push to main; this turns a red run there into one pinned issue, and closes it on the next green run.
 
 on:
   workflow_run:

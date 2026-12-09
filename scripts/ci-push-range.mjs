@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // May this push to `main` be classified by the paths it changed? Run by ci.yml's `changes` job on a
 // push to `refs/heads/main` only. When it says `range=true`, the job runs the PR path's own
-// `dorny/paths-filter` step over `before..sha`, and a push that changed only records then runs the
-// records-only leg, as a records-only PR does (ci.yml header). Zero dependencies; reads the REST API.
+// `dorny/paths-filter` step over `before..sha`, and a push that changed only records then runs Node 22
+// in full and skips the other legs (ci.yml header). Zero dependencies; reads the REST API.
 //
 // A usable range iff ALL hold, for the push from `before` to `sha`:
 //   a. `before` is a full, non-zero SHA other than `sha` (a new branch or a missing field is not);
@@ -19,6 +19,10 @@
 //   node scripts/ci-push-range.mjs   (env: GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REPOSITORY, GITHUB_SHA,
 //                                     GITHUB_TOKEN, PUSH_BEFORE, PUSH_FORCED; optional GITHUB_API_URL,
 //                                     GITHUB_OUTPUT, GITHUB_STEP_SUMMARY)
+//
+// At the end of a records-only run, condition d once more, failing CLOSED (`recheckMain` says why):
+//   node scripts/ci-push-range.mjs --recheck   (env: GITHUB_REPOSITORY, GITHUB_TOKEN, PUSH_BEFORE;
+//                                     optional GITHUB_API_URL, GITHUB_STEP_SUMMARY) exit 0 green, 1 not
 import { appendFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { isAncestor, restGet } from "./ci-proven.mjs";
@@ -46,8 +50,71 @@ export function greenBefore(runsResponse, { repo, before }) {
   );
   if (mine.length === 0) return { ok: false, reason: `no push run of this workflow on main for ${before}` };
   const red = mine.find((r) => r.status !== "completed" || r.conclusion !== "success");
-  if (red) return { ok: false, reason: `the push run ${red.id} for ${before} is ${red.status}/${red.conclusion}` };
+  if (red)
+    return {
+      ok: false,
+      reason: `the push run ${red.id} for ${before} is ${red.status}/${red.conclusion} (attempt ${red.run_attempt ?? "?"})`,
+      run: red,
+    };
   return { ok: true, reason: `the push run for ${before} is green` };
+}
+
+/**
+ * The end-of-run re-read (`--recheck`), run by ci.yml's `Node 22` aggregator once a records-only
+ * push run's work is done: condition d again, over the newest attempt of `before`'s run (the
+ * list-runs API returns each run as its latest attempt), so a re-run started meanwhile, still in
+ * progress or red, is not green. Returns `{ ok, reason, run? }`; `run` is set when a run is read
+ * and not green.
+ */
+export async function recheck(get, { repo, before }) {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? "") || !SHA.test(before ?? "") || before === ZERO)
+    return { ok: false, reason: "missing or malformed run environment" };
+  return greenBefore(
+    await get(`/repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${before}&event=push&branch=main&per_page=100`),
+    { repo, before },
+  );
+}
+
+/**
+ * `--recheck`: print the verdict and return the exit code, 0 only when `before`'s run is still green.
+ * The start (`main`) fails OPEN because doubt there still runs every leg; this read comes after the
+ * platform legs were skipped on `before`'s word, so doubt can only fail CLOSED.
+ */
+export async function recheckMain(env, makeGet = restGet, timeoutMs = 60_000) {
+  let verdict;
+  try {
+    if (!env.GITHUB_TOKEN) verdict = { ok: false, reason: "no GITHUB_TOKEN" };
+    else {
+      const get = makeGet(env.GITHUB_API_URL || "https://api.github.com", env.GITHUB_TOKEN);
+      const failed = (reason) => ({ ok: false, reason });
+      verdict = await bounded(
+        recheck(get, { repo: env.GITHUB_REPOSITORY, before: env.PUSH_BEFORE }),
+        timeoutMs,
+        failed,
+      );
+    }
+  } catch (e) {
+    verdict = { ok: false, reason: `error: ${message(e)}` };
+  }
+  const before = env.PUSH_BEFORE || "absent";
+  let line;
+  if (verdict.ok) line = `before (${before}) is still green at the end of this records-only run: ${verdict.reason}.`;
+  else if (verdict.run)
+    line =
+      `::error::before's push run ${verdict.run.html_url ?? verdict.run.id} is no longer green ` +
+      `(${verdict.reason}). This records-only run skipped Node 18, Node 20 and Windows on that run's word, ` +
+      "so it fails; re-run it once that run is green again.";
+  else
+    line =
+      `::error::Cannot read the push run of before (${before}): ${verdict.reason}. ` +
+      "Re-run this job when GitHub answers.";
+  console.log(line);
+  try {
+    if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line.replace(/^::error::/, "")}\n`);
+  } catch (e) {
+    console.log(`::warning::ci-push-range could not write its summary: ${message(e)}`);
+  }
+  return verdict.ok ? 0 : 1;
 }
 
 /**
@@ -70,14 +137,14 @@ export async function pushRange(get, { repo, sha, before, forced }) {
   return { range: true, reason: `${before}..${sha}; ${green.reason}` };
 }
 
-/** `promise`, or `no("timed out")` after `ms`; a rejection is "not usable" too. */
-async function bounded(promise, ms) {
+/** `promise`, or `fail("timed out")` after `ms`; a rejection is `fail` too ("not usable" by default). */
+async function bounded(promise, ms, fail = no) {
   let timer;
   const deadline = new Promise((resolve) => {
-    timer = setTimeout(() => resolve(no("timed out")), ms);
+    timer = setTimeout(() => resolve(fail("timed out")), ms);
   });
   try {
-    return await Promise.race([promise.catch((e) => no(`error: ${message(e)}`)), deadline]);
+    return await Promise.race([promise.catch((e) => fail(`error: ${message(e)}`)), deadline]);
   } finally {
     clearTimeout(timer);
   }
@@ -124,4 +191,7 @@ const isEntry = (() => {
     return false;
   }
 })();
-if (isEntry) await main(process.env);
+if (isEntry) {
+  if (process.argv.includes("--recheck")) process.exitCode = await recheckMain(process.env);
+  else await main(process.env);
+}
