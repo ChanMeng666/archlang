@@ -79,6 +79,7 @@
     "docs/agents/module-map.md": "gen:module-map",
     "docs/showcase.md": "gen:showcase",
     "docs/agents/workspace-seams.md": "gen:workspace-seams",
+    "docs/says-no.md": "gen:says-no",
     ".claude/hooks/generated-artifacts.json": "gen:generated-artifacts"
   },
   "partial": [
@@ -87,6 +88,7 @@
     "README.md",
     "packages/mcp/README.md",
     "editors/vscode/README.md",
-    "llms.txt"
+    "llms.txt",
+    "docs/says-no.md"
   ]
 }

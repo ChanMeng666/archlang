@@ -5,7 +5,7 @@
 Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`
 fails when it is stale. How to add a test: `docs/testing.md` § 4.
 
-613 test files in `test/`, 311 `src` modules, 115 modules no test imports.
+614 test files in `test/`, 311 `src` modules, 115 modules no test imports.
 
 ## `src` module → tests that import it
 
@@ -72,7 +72,7 @@ Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.tes
 - `src/elements/dim.ts` (3) — `annotation-collisions`, `annotation-dim-lines`, `lint-thickness-unplaced`
 - `src/elements/door.ts` (1) — `window-kinds`
 - `src/elements/facets.ts` (1) — `element-facets`
-- `src/elements/fixtures-glyphs.ts` (28) — `catalogue-images`, `cli-manifest`, `drawing-budget`, `equivariance-scene`, `finish-furnish`, `fixture-classifier-drift`, `footprint-any-placement`, `furniture-mirror` (+20)
+- `src/elements/fixtures-glyphs.ts` (29) — `catalogue-images`, `cli-manifest`, `docs-furniture-counts`, `drawing-budget`, `equivariance-scene`, `finish-furnish`, `fixture-classifier-drift`, `footprint-any-placement` (+21)
 - `src/elements/furniture.ts` (13) — `furniture-label-fit`, `furniture-relations`, `furniture-rotate`, `glyph-chirality`, `glyph-lib`, `glyphs-kitchen`, `glyphs-living`, `glyphs-misc` (+5)
 - `src/elements/glyph-chirality.ts` (12) — `furniture-mirror`, `glyph-chirality`, `glyph-lib`, `glyphs-bath`, `glyphs-bedroom`, `glyphs-kitchen`, `glyphs-living`, `glyphs-misc` (+4)
 - `src/elements/glyph-lib.ts` (20) — `doors`, `equivariance-scene`, `furniture-mirror`, `glyph-chirality`, `glyph-lib`, `glyphs-batch2`, `glyphs-bath`, `glyphs-bedroom` (+12)
@@ -362,6 +362,7 @@ The first sentence of each file's header comment.
 - `test/docs-facts-text.test.ts` — The docs site states a plan's area by the playground's rule (audit U24): net, labelled, when describe() has it, else centreline, labelled; and its counts agree with their nouns.
 - `test/docs-fences.test.ts` — The live-fence gate — every ```arch block the docs site turns into a running compiler must actually compile.
 - `test/docs-flags.test.ts` — Docs↔manifest flag gate: every `arch <cmd> … --flag` written in a hand-maintained doc must be a flag that command actually DECLARES in `src/manifest.ts`.
+- `test/docs-furniture-counts.test.ts` — The family and word counts `docs/furniture.md` writes out in prose equal the fixture table's.
 - `test/docs-headers-drift.test.ts` — The `.md` Content-Type rules in `docs-site/public/_headers` are GENERATED from the PAGES + SITE_PAGES tables (`npm run gen:docs-headers`).
 - `test/docs-hero-source.test.ts` — The landing hero streams a plan WITHOUT its leading comment header, and nothing else about the file changes.
 - `test/docs-home-copy.test.ts` — The docs home page's copy contract (public-surfaces PS-D1, card D2).

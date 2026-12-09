@@ -89,6 +89,9 @@ export const GENERATORS: readonly {
   { script: "gen:showcase", artifacts: ["docs/showcase.md"] },
   // The workspace seam table, from `ALLOW` in test/workspace-seams.allow.ts.
   { script: "gen:workspace-seams", artifacts: ["docs/agents/workspace-seams.md"] },
+  // The compiler's answers `docs/says-no.md` shows and its profile table, rewritten between the page's
+  // markers and fences by `scripts/says-no.ts`; the prose around them is hand-written.
+  { script: "gen:says-no", artifacts: ["docs/says-no.md"], partial: true },
   // This table itself, as JSON for the local-gate hook's generated-file rule (it lists its own path).
   { script: "gen:generated-artifacts", artifacts: [GENERATED_ARTIFACTS_JSON] },
 ];

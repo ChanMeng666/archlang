@@ -17,7 +17,7 @@
  * retyped: {@link PROFILE_ROWS} names the ruleset field of each row.
  *
  *   npx tsx scripts/says-no.ts            check: print a diff summary, exit 1 when the page is stale
- *   npx tsx scripts/says-no.ts --write    rewrite the generated parts of docs/says-no.md
+ *   npx tsx scripts/says-no.ts --write    rewrite the generated parts of docs/says-no.md (`npm run gen:says-no`)
  */
 
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
