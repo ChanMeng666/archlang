@@ -105,10 +105,8 @@ export interface LintRuleset {
    * junctionNibThicknessRatio)`. Default 100.
    *
    * **Source.** 100 mm is the low end of the trade practice (100-150 mm) for the return a
-   * frame and architrave or a lining need beside a jamb, recorded with its source in
-   * `archlang-lab/plans/plan-soundness/research/associativity.md` (the door-nib row, BuildHub
-   * "architrave offset", a forum thread [S]) and `research/prior-art.md` (T5: an opening's span stays clear of
-   * wall junctions by at least a nib).
+   * frame and architrave or a lining need beside a jamb (BuildHub "architrave offset", a forum
+   * thread [S]); an opening's span stays clear of wall junctions by at least a nib.
    */
   minJunctionNibMm: number;
   /**
@@ -120,8 +118,8 @@ export interface LintRuleset {
    * the corner's CENTRELINE point; the meeting wall's face stands half its thickness short of
    * that point, so for two walls of one thickness the same requirement read at the face is
    * half the thickness. The plan-soundness audit proposed the same `max(100, H.thickness/2)`
-   * at the face (`archlang-lab/plans/plan-soundness/audits/showcase-and-examples.md`, proposed check
-   * 1) and found no false positive on its corpus.
+   * at the face (its showcase-and-examples audit, proposed check 1) and found no false positive on
+   * its corpus.
    *
    * **Measured against the plan's first reading, a full thickness (ratio 1.0).** The PS2.1
    * card states `max(100 mm, host thickness)`. Read at the face, that raised 38 more
@@ -135,7 +133,7 @@ export interface LintRuleset {
    * The thinnest pier of wall that may separate two openings on one run — a mullion.
    * `W_OPENING_OVERLAP` fires when two openings' along-run spans intersect, or leave less
    * than this between them. Default 100: the mullion width the plan-soundness audit used
-   * (`archlang-lab/plans/plan-soundness/audits/archcanvas-public-examples.md`, proposed check 1),
+   * (its ArchCanvas public-examples audit, proposed check 1),
    * the same 100 mm as {@link minJunctionNibMm}'s first limb, since either side of the pier
    * has a frame to carry.
    */
@@ -164,8 +162,8 @@ export interface LintRuleset {
    * whole mm; the door warns when the fixture is nearer than this. Default 1500.
    *
    * **Why 1500.** It is the clear width GB 50096-2011 5.3.5 gives a kitchen with one row of
-   * fixtures (at least 1.50 m, cited as advice; `archlang-lab/plans/plan-soundness/research/
-   * design-taste.md` R23, read in the full text's third-party copy, `prior-art.md` §3.1 [S-full]): the band a kitchen run needs in front of it. A door inside that band
+   * fixtures (at least 1.50 m, cited as advice; taste criterion R23, read in the full text's
+   * third-party copy [S-full]): the band a kitchen run needs in front of it. A door inside that band
    * opens into the kitchen itself; one beyond it opens into the living or dining end of the
    * room, which the taste layer grades and no rule warns.
    */
@@ -227,8 +225,8 @@ export interface LintRuleset {
    *  - `storage`, `utility`, `hall`, `circulation`, `entry` exempt: the standard sets no area
    *    for a store, a laundry or a lobby, and a cupboard is a room. A passage is judged by its
    *    width (`W_PATH_TOO_NARROW`), never its area.
-   * Clauses as read in `archlang-lab/plans/plan-soundness/research/prior-art.md` §3.1 (full text
-   * extracted from a third-party copy), applied as advice, never as compliance (ADR 0005).
+   * Clauses as read in the standard's full text (extracted from a third-party copy), applied as
+   * advice, never as compliance (ADR 0005).
    *
    * Merged PER USE ({@link resolveRuleset}): a profile or a caller that sets `{ wc: 1.5 }` changes
    * the WC's floor and keeps every other default, exemptions included.
@@ -334,8 +332,7 @@ export interface LintRuleset {
    * gives for an accessible-and-adaptable dwelling's WC centreline to the adjacent wall (M4(2);
    * read in the gov.uk PDF, "all dimensions are minimum except where noted" [V]; it superseded
    * Lifetime Homes criterion 10's same 400–500), between the US code minimum of 15 in (381 mm, IRC P2705.1)
-   * and the NKBA's recommended 18 in (457 mm) [S] (`archlang-lab/plans/plan-soundness/research/
-   * prior-art.md` §3.3, `design-taste.md` R10). The `us`, `uk` and accessibility profiles set
+   * and the NKBA's recommended 18 in (457 mm) [S] (taste criterion R10). The `us`, `uk` and accessibility profiles set
    * their own figures; `cn` keeps this one, since GB 50096-2011 gives none.
    */
   wcSideClearanceMm: number | null;
@@ -349,7 +346,7 @@ export interface LintRuleset {
    * **Default 500, in every profile:** the high end of the 400–500 mm WC centreline to the
    * adjacent wall of Approved Document M Vol 1 (2015) M4(2) Diagram 2.5 and of the 450–500 mm of
    * its M4(3) Diagrams 3.11 and 3.16 (2016 corrections) [V] (the figures
-   * {@link wcSideClearanceMm} already cites, `research/2026-10-25-ps211ab-as-built.md`); the ADA
+   * {@link wcSideClearanceMm} already cites, the PS2.11a/b as-built research); the ADA
    * 2010 Standards 604.2's 16–18 in (406–457 mm) lies inside it [S].
    */
   wcAccessibleSideWallMaxMm: number | null;
@@ -444,7 +441,7 @@ export interface LintRuleset {
    * Council, *Parking guidance for new developments* (2022) §8 Table 9, a car parking space 5.0
    * × 2.8 m [V]; Monmouthshire County Council, *SPG Domestic Garages* (2013) ¶21, a car port's
    * roof at least 5.0 m long [V]. A garage shallower than a bay cannot hold a car at all
-   * (`archlang-lab/plans/plan-soundness/research/2026-10-27-ps267-271-sources.md` § PS2.70).
+   * (plan-soundness PS2.70).
    */
   garageDepthMm: number | null;
   /**
@@ -458,8 +455,7 @@ export interface LintRuleset {
    * of each exterior door", not less than the door's width and "not less than 36 inches (914 mm)
    * measured in the direction of travel" (2012 and 2021 text, read verbatim in two independent
    * state copies [S], Indiana DHS and Montana DLI's 2021 IRC means-of-egress training: the ICC
-   * viewer was not readable, `archlang-lab/plans/plan-soundness/research/2026-10-27-ps267-271-sources.md`
-   * § PS2.69; ratified under plan-soundness D27). Its exception, an exterior balcony under 60 sq ft
+   * viewer was not readable; plan-soundness PS2.69, ratified under plan-soundness D27). Its exception, an exterior balcony under 60 sq ft
    * reached only through a door, matches the rule's skip of every `outdoor balcony` door. The
    * International Building Code's 1010.1.6 asks 1118 mm outside dwellings; not applied.
    */
@@ -479,7 +475,7 @@ export interface LintRuleset {
    * single 90 × 190, small double 120 × 190, double 135 × 190): Which?, *UK mattress sizes: bed and
    * mattress size guide* (8 May 2026), table "Standard UK bed and mattress sizes" [M: a consumer
    * magazine, not a standard]. A mattress size, so the drawn frame of a real bed is at least that
-   * (`archlang-lab/plans/plan-soundness/research/2026-10-27-ps267-271-sources.md` § PS2.67).
+   * (plan-soundness PS2.67).
    */
   bedMinLengthMm: number | null;
   /**
@@ -503,8 +499,7 @@ export interface LintRuleset {
 
 /**
  * A bed wider than this (mm, its footprint's shorter side) sleeps two: a double. The lead's
- * ruling for plan-soundness PS5.2 (`archlang-lab/plans/plan-soundness/research/2026-10-24-ps5-taste-design.md`
- * §5): a single bed is 900–1000 mm wide and a small double from about 1200 mm, so 1200 separates
+ * ruling for plan-soundness PS5.2: a single bed is 900–1000 mm wide and a small double from about 1200 mm, so 1200 separates
  * them. Read only by the double-bedroom thresholds, which no default sets.
  */
 export const DOUBLE_BED_MIN_WIDTH_MM = 1200;
@@ -607,7 +602,7 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
    * Room sizes and passage widths read from China's residential design code, as ADVICE (ADR
    * 0005: the name is not the standard's, and passing is not compliance). Source: GB 50096-2011
    * 住宅设计规范, full text read in a third-party copy, a university-hosted PDF
-   * (`archlang-lab/plans/plan-soundness/research/prior-art.md` §3.1) [S-full].
+   * [S-full].
    * Areas are net floor (使用面积, the clauses' measure; {@link LintRuleset.roomAreaMeasure}), and
    * widths are clear, between wall faces (净宽). GB 50096-2011 gives no WC side clearance, so R10
    * keeps the default {@link LintRuleset.wcSideClearanceMm}; and no number for R37 (escape window).
@@ -635,7 +630,7 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
   /**
    * Room sizes and hall widths read from England's space standard and access guidance, as
    * ADVICE (ADR 0005). Bedrooms: the Nationally Described Space Standard (2015) 10(c)–(e), read
-   * in full (`prior-art.md` §3.3) [V]. NDSS measures finished internal dimensions, so areas are
+   * in full (prior-art survey §3.3) [V]. NDSS measures finished internal dimensions, so areas are
    * net floor and widths clear, between wall faces. Halls: Approved Document M4(2), second-hand
    * [S]. The one-main-double arm (2750 mm) is judged PER STOREY, every bedroom on it read as one
    * home: on a single-storey plan holding several homes (`terrace-row`) one wide enough double in
@@ -651,7 +646,7 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
     minDoubleBedroomAreaM2: 11.5, // NDSS 10(d): a double (or twin) bedroom at least 11.5 m² [V]
     minRoomShortSideByUseMm: {
       bedroom: 2150, // NDSS 10(c): a single bedroom at least 2.15 m wide, which every bedroom meets [V]
-      hall: 900, // Approved Document M4(2): a hall at least 900 mm clear [S, prior-art.md §3.3]
+      hall: 900, // Approved Document M4(2): a hall at least 900 mm clear [S, prior-art survey §3.3]
       circulation: 900, // Approved Document M4(2), as `hall` [S]
       entry: 900, // Approved Document M4(2), as `hall`: an entrance hall is a hall [S]
     },
@@ -667,7 +662,7 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
    * Room sizes and hallway widths read from the US model residential code, as ADVICE (ADR
    * 0005). Source: IRC (2021), second-hand: the primary text was not reachable and the figures
    * come from jurisdiction handouts, trade articles, state training copies and, for R304, a forum
-   * quote of the 2012 text (`prior-art.md` §3.2, `design-taste.md` §2.5) [S]. "Habitable" is the IRC's own
+   * quote of the 2012 text (prior-art survey §3.2, taste notes §2.5) [S]. "Habitable" is the IRC's own
    * definition (living, sleeping, eating or cooking), so `living`, `dining` and `bedroom`: the
    * kitchen is excepted from both R304 limits and keeps the default floor, and an `office` is
    * not in the definition and is not asked. R10's side clearance is `W_WC_SIDE_CLEARANCE`'s
@@ -689,7 +684,7 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
       circulation: 914, // IRC R311.6 [S]
       entry: 914, // IRC R311.6: an entry foyer is walked as a hallway [S]
     },
-    wcSideClearanceMm: 381, // IRC P2705.1: a water closet's centreline at least 15 in (381 mm) from a side wall or obstruction [S, prior-art.md §3.3]
+    wcSideClearanceMm: 381, // IRC P2705.1: a water closet's centreline at least 15 in (381 mm) from a side wall or obstruction [S, prior-art survey §3.3]
     stairMaxRiseMm: 196.85, // IRC R311.7.5.1: a riser at most 7¾ in (196.85 mm) [S, jurisdiction handouts, e.g. Placer County "Residential Stairs"]
     stairMinGoingMm: 254, // IRC R311.7.5.2: a tread depth at least 10 in (254 mm) [S, same]
     exitApproachMm: 914, // IRC R311.3: a landing inside an exterior door at least 36 in (914 mm) deep, the door's width wide [S, two state copies of the code text]
@@ -701,16 +696,16 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
  * sources are not lost (plan-soundness PS5.2, 2026-10-24). Nothing reads them: R10's front
  * clearance and R37 (PS2.16's escape-window rule) each move their numbers into the profile as
  * ruleset fields when their rule lands, as R10's side clearance did (`wcSideClearanceMm`,
- * PS2.11a). Design: `archlang-lab/plans/plan-soundness/research/2026-10-24-ps5-taste-design.md` §5.
+ * PS2.11a).
  */
 export const DEFERRED_PROFILE_NUMBERS = /* @__PURE__ */ Object.freeze({
-  /** R10, `us`: 21 in (533 mm) clear in front of a WC (IRC R307.1) [S, `prior-art.md` §3.3; clause
+  /** R10, `us`: 21 in (533 mm) clear in front of a WC (IRC R307.1) [S, prior-art survey §3.3; clause
    *  number from the design's §5 table]. Its side figure, 15 in (381 mm, P2705.1), is
    *  `us-residential-advisory`'s `wcSideClearanceMm`. */
   usWc: /* @__PURE__ */ Object.freeze({ clearInFrontMm: 533 }),
   /** R37, `us`: an emergency escape and rescue opening at least 20 in (508 mm) clear wide and
    *  24 in (610 mm) clear high, its sill at most 44 in (1118 mm) above the floor, and at least
-   *  5.7 ft² (0.53 m²) net clear, or 5.0 ft² (0.46 m²) at grade (IRC R310) [S, `prior-art.md`
+   *  5.7 ft² (0.53 m²) net clear, or 5.0 ft² (0.46 m²) at grade (IRC R310) [S, prior-art survey
    *  §3.2]. A failure only, never a pass. */
   usEscape: /* @__PURE__ */ Object.freeze({
     minClearWidthMm: 508,
@@ -720,7 +715,7 @@ export const DEFERRED_PROFILE_NUMBERS = /* @__PURE__ */ Object.freeze({
     minNetClearAtGradeM2: 0.46,
   }),
   /** R37, `uk`: an escape window at least 0.33 m² clear and 450 × 450 mm, its openable part at
-   *  most 1100 mm above the floor (Approved Document B 2.10) [S, `prior-art.md` §3.3]. */
+   *  most 1100 mm above the floor (Approved Document B 2.10) [S, prior-art survey §3.3]. */
   ukEscape: /* @__PURE__ */ Object.freeze({ minClearM2: 0.33, minClearSideMm: 450, maxOpenableHeightMm: 1100 }),
 });
 

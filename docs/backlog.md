@@ -295,6 +295,18 @@ name a script unquoted: `git -C <repo> log -S check:drift`, CI's script read by 
 `grep -rn check:3d …` (quote the name to search; this is the accepted cost). A fix pins each case in `test/local-gate-hook.test.ts`, blocked or allowed, and
 keeps `test/agent-docs-gate.test.ts` flagging the same doc lines; a reader allow-list is not the fix.
 
+### 3.22 · Taste advice cites a lab-only file in its shipped `source` text — `todo`
+
+Found in the review of CG40 (the source-comment ratchet). Three `source` strings in `src/taste/advice.ts`
+(R9 aspect, R16 corner doors, R18 rectangularity) end with `(design-taste.md §4)`, a file only the
+private lab repository holds, so a public reader of the advice cannot open it. They are shipped output,
+not comments: the ratchet's lab-citation guard reads comments only and leaves them, and CG40 left them
+unchanged so no SVG, `describe()` or `lint()` byte moves.
+**Work:** name the public source instead (the ResPlan dataset's priors, as the criteria's comments now
+say "ResPlan prior, taste notes §4"), or drop the parenthesis. **Done when:** no `source` string in
+`src/` names `design-taste.md`, and the moved output rows are explained field by field in the PR and
+re-measured by the baseline file's rule.
+
 ## Found by a consumer's bundler (2026-11-28)
 
 - BND.1 · The bundled font lookup breaks a consumer's Turbopack dev server — done by #1081 → archived (lab)

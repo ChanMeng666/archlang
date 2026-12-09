@@ -61,7 +61,7 @@ const conv = (note: string): RuleConvention => ({ verification: "convention", no
 
 // --- the documents, one place each --------------------------------------------------------------
 
-/** GB 50096-2011, read in full in a university-hosted PDF (`archlang-lab` prior-art.md §3.1). */
+/** GB 50096-2011, read in full in a university-hosted PDF. */
 const gb50096 = (clause: string): RuleSource => ({
   document: "GB 50096-2011 住宅设计规范 (Design code for residential buildings)",
   clause,
@@ -98,7 +98,7 @@ const adk = (clause: string): RuleSource => ({
   edition: "2013",
   verification: "V",
 });
-/** The IRC: the ICC text was not readable (`prior-art.md` §3.2); each row's note says what was read instead. */
+/** The IRC: the ICC text was not readable (prior-art survey §3.2); each row's note says what was read instead. */
 const irc = (clause: string, note: string, edition = "2021"): RuleSource => ({
   document: "International Residential Code",
   clause,
@@ -141,7 +141,7 @@ const NO_PASSAGE_AREA = /* @__PURE__ */ pure(() =>
   conv("exempt, no floor: a passage is judged by its width, never its area"),
 );
 const OFF = /* @__PURE__ */ pure(() => conv("off by default; a profile sets it"));
-/** IRC R304, as read: a forum quote of the 2012 text (`prior-art.md` §3.2, `design-taste.md` §2.5). */
+/** IRC R304, as read: a forum quote of the 2012 text (prior-art survey §3.2, taste notes §2.5). */
 const R304_NOTE = "second-hand: a forum quote of the 2012 text (thebuildingcodeforum.com); the 2021 text was not read";
 const R311_6_NOTE = "second-hand, the source not named in the research record; the ICC text was not read";
 const R311_3_NOTE = "read verbatim in two state training copies (Indiana DHS, Montana DLI), not the ICC text";

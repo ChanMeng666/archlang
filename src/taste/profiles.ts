@@ -11,7 +11,7 @@
 
 import type { TasteProfile } from "./criteria.js";
 
-/** IRC R303.1: glazing at least 8 % of the floor area of a habitable room [S, `prior-art.md` §3.2]. */
+/** IRC R303.1: glazing at least 8 % of the floor area of a habitable room [S, prior-art survey §3.2]. */
 const IRC_R303_1 = { num: 8n, den: 100n } as const;
 
 export const TASTE_PROFILES: Readonly<Record<string, TasteProfile>> = Object.freeze({
@@ -20,7 +20,7 @@ export const TASTE_PROFILES: Readonly<Record<string, TasteProfile>> = Object.fre
   },
   "cn-residential-advisory": {
     // GB 50096-2011 7.1.5: a window-to-floor area ratio of at least 1/7 for bedrooms, living
-    // rooms and kitchens [V, `archlang-lab/plans/plan-soundness/research/prior-art.md` §3.1].
+    // rooms and kitchens [V].
     daylightTarget: { num: 1n, den: 7n },
   },
   "uk-residential-advisory": {
@@ -29,7 +29,7 @@ export const TASTE_PROFILES: Readonly<Record<string, TasteProfile>> = Object.fre
     daylightTarget: IRC_R303_1,
   },
   "us-residential-advisory": {
-    // IRC R303.1: glazing at least 8 % of a habitable room's floor area [S, `prior-art.md` §3.2].
+    // IRC R303.1: glazing at least 8 % of a habitable room's floor area [S, prior-art survey §3.2].
     daylightTarget: IRC_R303_1,
   },
 });
