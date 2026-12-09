@@ -1,8 +1,8 @@
 # CI throughput: options for the owner
 
 Status: A, B, C, D live 2026-10-27 (B/C/D by PR #290); G approved by the owner 2026-10-31 (PR #385).
-Follow-up research, 2026-11-12: `ci-throughput-research.md` (measured cost of the strict up-to-date rule and the conflict hot spots). Its § 10 (RM-D37, 2026-11-14) declines E and F: CI on the merged tree stays strict's job, and TP1's `sync:main` resolves the CHANGELOG conflicts F was for. The three laws in § 2 are unchanged.
-Option E's goal, CI on the merged tree without serial syncing, is met by the in-repo merge train (`npm run train`, 2026-11-15); details in `ci-throughput-research.md` § 12.
+Follow-up research, 2026-11-12: `archlang-lab/plans/ci-throughput-research.md` (measured cost of the strict up-to-date rule and the conflict hot spots). Its § 10 (RM-D37, 2026-11-14) declines E and F: CI on the merged tree stays strict's job, and TP1's `sync:main` resolves the CHANGELOG conflicts F was for. The three laws in § 2 are unchanged.
+Option E's goal, CI on the merged tree without serial syncing, is met by the in-repo merge train (`npm run train`, 2026-11-15); details in `archlang-lab/plans/ci-throughput-research.md` § 12.
 Every option changes a workflow or a repository setting, and the owner decides which to take. Job map and per-job minutes: `docs/agents/commands.md` § CI.
 
 ## 1. What is measured
@@ -125,7 +125,7 @@ triggers. Queued PRs are merged in order, each tested on top of the one before.
 Approved 2026-10-31, measured then at 14–19 min for each Node leg and about 22 for Windows, each
 running the full suite on every code PR.
 
-- As built at #385 (superseded: the current layout is in the `*Status:*` note below and `ci-throughput-research.md` § 12), `pull_request` only: Node 18, Node 20 and `Windows (tests + drift)` keep their
+- As built at #385 (superseded: the current layout is in the `*Status:*` note below and `archlang-lab/plans/ci-throughput-research.md` § 12), `pull_request` only: Node 18, Node 20 and `Windows (tests + drift)` keep their
   check names and report green with a job-summary line, guarded steps as in C. `Node 22` is an
   aggregator over `Node 22 checks` (typecheck, lint, drift, eval) and `Node 22 tests 1/3` to `3/3`
   (`vitest run --shard=N/3`). It needs no branch-protection edit. It runs under `always()`, because
@@ -153,7 +153,7 @@ running the full suite on every code PR.
   is untouched: it reads `test.include`, and a shard narrows after that.
 
   *Status:* now 7 Node 22 shards and 5 per main-only leg, assigned by recorded duration
-  (`ci-throughput-research.md` § 12).
+  (`archlang-lab/plans/ci-throughput-research.md` § 12).
 - Record set: `editors/vscode/CHANGELOG.md` joined it. An `fs` trace of every node process in
   CI (`--require`, run 41158755763, every suite plus `builds`, `check:3d` and both E2E legs) shows only
   `docs-table-pipes` reads it, on the docs leg. `packages/archlang-3d/CHANGELOG.md` stays out:

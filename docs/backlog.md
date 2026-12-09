@@ -56,7 +56,7 @@ at it. Its cards follow the same rules as entries here: stable ids, deleted when
 | Plan soundness (`PS*` cards) | `docs/plans/plan-soundness/` | Professional rules and taste: relation-first authoring, validity checks that read existing facts, a change model (`impact`, `keep`), a taste score. Takes over G.12 as card PS3 |
 | Preview and remodel (A–F cards) | `docs/plans/preview-and-remodel/` | The downstream `packages/archlang-3d` reader of a resolved plan (ADR 0030, plan `docs/plans/archlang-3d/`) and the renovation wedge (wall status, a lock check, quantities, imperial input) |
 | Drawing set (`DS*` cards) | `docs/plans/drawing-set/` | A scheme-stage drawing set from one model: derived indicators, a site layer, sections and elevations in `packages/archlang-3d`, analysis diagrams, a sheet pack |
-| Engineering health (`EH*` cards) | `docs/plans/engineering-health/` | Mechanical guards for every breakage class the 2026-11-09 audits found, CI/release/deploy signal, pure-move splits of the churn hotspots, generated maps, the backlog split |
+| Engineering health (`EH*` cards) | `archlang-lab/plans/engineering-health/` (closed; dormant findings: EH.1) | Mechanical guards for every breakage class the 2026-11-09 audits found, CI/release/deploy signal, pure-move splits of the churn hotspots, generated maps, the backlog split |
 | Math foundations (`MF*` cards) | `docs/plans/math-foundations/` | Exact clear width, walking distance, a footprint × height-interval model (wall-hung, ceiling-hung, curtains; `mount` as pure data in MF12, while 5.5's "above the cut" spelling stays its own question, MF-D3(a)), and the groundwork for drawing-set sections. Takes in M.12 as MF5 and M.16's clear-width item as MF1 |
 | Checker reach (`CR*` cards, follow-ups `CRF*`) | `docs/plans/checker-reach/` | Interop (OpenPlan3D import, later OAS), short share links and preview cards, free 3D orbit, a write guard (`--expected-hash`), a public check suite and a versioned language spec before and after Show HN |
 | Borrow from archify and archlang-section (`BW*` cards) | `docs/plans/borrow-archify-section/` | A one-command delivery with a hashed receipt, version-identity checks, a skill-version check for U.15's `doctor`, and the `describe()` facts a downstream section tool reads (datum, ground, stair risers). Rulings RM-D119…RM-D123 |
@@ -1357,7 +1357,7 @@ orientation from the shoelace sign). A curved edge has no such offset in the sam
 `E_ROOF_CURVED` **refuses** rather than approximating, and the author writes `roof polygon …`
 instead. An offset ring that carries arcs is an offset ring whose whole consumer set has to
 learn arcs; the `room polygon` ring learned them through one seam (card ARC2,
-`docs/plans/arc2-room-arcs.md`, `src/geometry/room-ring.ts`), the pattern to follow.
+`archlang-lab/plans/arc2-room-arcs.md`, `src/geometry/room-ring.ts`), the pattern to follow.
 
 **Gate:** the refusal's own test in `test/roof.test.ts` inverts — an arc-bearing ring must produce
 a drawn eaves line at `R ± overhang` on the curved run, and the exact-coordinate assertions on the
@@ -1871,7 +1871,7 @@ and were not re-run when filing.
 ## Registry listings (opened 2026-10-10)
 
 The state of each listing is the table in `docs/seo.md` § 8. These are what is still owed. The
-2026-11-06/07 submissions and deferrals are in `docs/plans/geo-seo/handoff.md`.
+2026-11-06/07 submissions and deferrals are in `archcanvas-growth marketing/geo-seo/handoff.md`.
 
 Readings of the agent-reach E1/E2 metrics must discount the 2026-10-14 burst traffic (the owner's
 own ~1,500 hosted-MCP requests; `docs/seo.md` section 8).
@@ -3067,6 +3067,12 @@ whose one-line probe (`if (sub === "never") return true;` in `subsumes`) cleared
 `test/release-compat.test.ts` reproduces the false positives (a literal union and a tagged union gaining
 `| undefined` as input, and the output mirror) and the fix turns them green, with cases proving
 the two real breaks (an input losing `undefined`, an output gaining it) are still flagged.
+
+## Engineering-health closing audit (2026-11-10)
+
+### EH.1 · Open findings of the engineering-health closing audit, dormant — `note`
+
+The programme is closed (`archlang-lab/plans/engineering-health/closing-audit.md` § 1). Its open findings are kept dormant: carded only when a signal asks for one. They are 02-F10 (Node 18/20/Windows on every main push, no `lcov`); 03-F6 (14 runner installs, 4 builds, no shared dist); 04 `AGENTS.md` cap and "Where to look" omissions; 05-F4 (catalog rides in every browser bundle: 4.4 % of `src` bytes), 05-F7/F8 (count-bounded caches); 06-F3 (`finish` on 1,500 rooms 4.6 s against the Worker's 5 s CPU cap, no per-tool cap), 06-F6 (short links: no TTL); 07-F6 (manual release steps), 07-F10 (both e2e jobs rebuild the core), 07 font-cjk (0 tests, no CI job). 03-F14 is O.20 and 06-F7 is the `npm audit` entry above, so neither is repeated here. Several may be fixed since; re-measure before carding.
 
 ## Test-programme findings (promo-credit programme, 2026-11-16)
 
