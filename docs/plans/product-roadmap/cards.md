@@ -788,7 +788,7 @@ A.6/A.7（CLI `--accessible --annotate` 与 MCP 对应参数）、A.1（`dims au
 
 (a) `commits/{sha}/pulls` 滞后时，按头分支查找兜底；(b) 守卫测试用子串匹配步骤的 `if`：改为精确白名单，并要求每个非聚合 job 要么是标记 job、要么没有步骤 `if`；(c) 已证明的 push 不会重填 `main` 作用域的 Playwright 缓存——由夜间任务预热；(d) `scripts/release-guard.sh` 只查 10 个必需名里的 7 个（缺 `3D package (check:3d)`）。不许：让证明在存疑时通过（保持 fail-open 即"存疑就全跑"）。
 
-### TR3 · 记录类合并在 `main` 上的判定（2026-11-15 加） — `doing`（#1329 在途；等所有者裁定，`handoff.md` §4） · 未估 · sonnet · 依赖无（线下）
+### TR3 · 记录类合并在 `main` 上的判定（2026-11-15 加） — `doing`（#1329 在途；RM-D164 已裁定） · 未估 · sonnet · 依赖无（线下）
 
 对 `main` 的 push 加"只含记录"的判定（今天记录类合并会在 `main` 上跑完整套）。设计：记录类 push 跑完整的 Node 22 套件与 `Node 22 checks`，略去 Node 18、Node 20、Windows 各片、E2E、3D、各工作区构建与 bench；范围判定存疑时回到全跑（fail-open）。选择靠整条腿略去，不靠列出测试名：先前用枚举“读记录的套件”给 `main` 作证的尝试已关闭，两轮评审各找到更多读者。卡在所有者裁定：记录类 push 可否略去平台腿（`REVIEW.md` 把更弱的 CI 当阻断项，除非有裁定；另一选项是保留平台腿，只略去 E2E、构建与 3D）。裁定之后，同一 PR 内修评审余项：(a) `.github/ISSUE_TEMPLATE/**` 的记录 glob 匹配任意扩展名，放在那里的测试文件能让 `check:test-wiring` 被跳过；(b) 重跑 `before` 变红时，较短的记录类运行若绿并关掉 red-main issue，红会被盖住；(c) 文档腿的“所列过滤器匹配某文件”只证明文件存在，不证明 vitest 收得到；(d) `scripts/release-guard.sh` 应要求最新的**完整** push 运行为绿，不是任一绿的 push 运行。
 
@@ -862,7 +862,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 ### TR25 · 吞吐改动之后的复测（2026-12-10 加） — `todo` · 未估 · sonnet · 依赖 TR16–TR24 合并后满七天的合并记录（线下）
 
-对照协调者在这些改动之前取的基线（不在本仓库），读运行，读到之前不下任何结论：产品代码 PR 首次 CI 运行的红率（原 40%）；漂移红的 PR 运行数（原 25 天 32 次，多为 `module-map.md`、`backlog-index.md`、`test/INDEX.md`）；无关 PR 上 `test/gate-select.test.ts` 的红（原 8）；通过的 `check:quick` 的墙钟（中位 181 s；长杆是它的 vitest 一步，不是漂移）与代理对门禁日志的睡眠轮询；每个产品 PR 的与 `main` 同步合并数（原 1.25）；`main` 上红连续的长度（曾一次 13 个 push、19 小时）。验收：数字，读自运行。
+对照协调者在这些改动之前取的基线（不在本仓库），读运行，读到之前不下任何结论：产品代码 PR 首次 CI 运行的红率（原 40%）；漂移红的 PR 运行数（原 25 天 32 次，多为 `module-map.md`、`backlog-index.md`、`test/INDEX.md`）；无关 PR 上 `test/gate-select.test.ts` 的红（原 8）；通过的 `check:quick` 的墙钟（中位 181 s；长杆是它的 vitest 一步，不是漂移）与代理对门禁日志的睡眠轮询；每个产品 PR 的与 `main` 同步合并数（原 1.25）；`main` 上红连续的长度（曾一次 13 个 push、19 小时）。RM-D167 的触发数也在这里读：每个产品 PR 的同步仍多于一次，或有列车因记录合并挪了 `main` 而重建。验收：数字，读自运行。
 
 ---
 

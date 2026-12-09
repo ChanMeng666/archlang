@@ -3,7 +3,9 @@ updates:
   - package-ecosystem: npm
     directory: "/"
     schedule:
-      interval: weekly
+      interval: monthly
+    # Every move of `main` re-ran CI on every open PR; the merge train syncs a PR when it boards.
+    rebase-strategy: disabled
     cooldown:
       default-days: 7
     groups:
@@ -29,11 +31,18 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@vitest/coverage-v8"
         update-types: ["version-update:semver-major"]
+      # A major is a migration card; these two failed every CI run for weeks and `@types/node`
+      # follows the repo's Node. Named, not "*": an ignore also holds back security updates.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
-      interval: weekly
+      interval: monthly
+    rebase-strategy: disabled
     cooldown:
       default-days: 7
     groups:

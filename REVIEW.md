@@ -24,7 +24,7 @@ intent and its evidence, not every line. Cite file and line for each finding.
 - **A generated file edited by hand**, or a generator template that retypes a fact.
 - **CI or a check got weaker.** A skipped or deleted assertion, a narrowed test glob, a relaxed
   workflow, a lowered budget or cap, a widened `.gitleaksignore`. Blocker unless the owner approved it,
-  except the re-take-down rule in `docs/agents/iron-laws.md` § Owner policies (the coordinator's, never
+  except the re-take rules (down; up for the embed and path budgets) in `docs/agents/iron-laws.md` § Owner policies (the coordinator's, never
   an executor's alone).
 - **A secret, a dark-mode site style, or a changed byte** in `brand/archlang-logo-master.svg`.
 - **A public claim the code does not back** (README, docs, `spec.llm.md`, a package README):
