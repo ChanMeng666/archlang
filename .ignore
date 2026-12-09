@@ -12,7 +12,9 @@ docs/plans/drawing-set/spike/
 
 # Generated artifacts (sources: scripts/generators.ts GENERATORS; regenerate with `npm run gen:*`).
 # Every artifact a generator writes whole is listed (test/ignore-generators.test.ts); a `partial` one
-# stays searchable. Git-ignored output needs no line here: rg already skips it.
+# stays searchable. Git-ignored output needs no line here: rg already skips it. Three hidden files
+# are written elsewhere (GENERATED_ELSEWHERE in the test): package-lock.json (npm),
+# docs/showcase.json (`npm run sync:showcase`) and examples/clinic.svg (committed, no generator).
 spec.llm.md
 llms-full.txt
 src/context-size.ts

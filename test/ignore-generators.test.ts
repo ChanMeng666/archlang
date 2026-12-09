@@ -1,7 +1,6 @@
 /** The root `.ignore` hides every whole-file generated artifact from search, and none of its lines is dead. */
 
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -9,12 +8,42 @@ import { GENERATORS } from "../scripts/generators.js";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The `.ignore` patterns: every line that is neither blank nor a comment. */
-function ignorePatterns(): string[] {
-  return readFileSync(join(repo, ".ignore"), "utf8")
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l !== "" && !l.startsWith("#"));
+/**
+ * Files the "Generated artifacts" block hides that no GENERATORS row writes, each with its reason.
+ * Every other file a pattern of that block matches must be a GENERATORS artifact.
+ */
+const GENERATED_ELSEWHERE: Readonly<Record<string, string>> = {
+  "package-lock.json": "written by npm",
+  "docs/showcase.json": "written by `npm run sync:showcase` from an archlang-showcase checkout",
+  "examples/clinic.svg": "a committed SVG no generator writes (scripts/gen-example-svgs.ts header)",
+};
+
+interface Pattern {
+  line: string;
+  block: string;
+  re: RegExp;
+}
+
+/** The `.ignore` patterns (every line that is neither blank nor a comment), with the `# ` heading above each. */
+function ignorePatterns(): Pattern[] {
+  const out: Pattern[] = [];
+  let block = "";
+  let lastWasComment = false;
+  for (const raw of readFileSync(join(repo, ".ignore"), "utf8").split(/\r?\n/)) {
+    const l = raw.trim();
+    if (l === "") {
+      lastWasComment = false;
+      continue;
+    }
+    if (l.startsWith("#")) {
+      if (!lastWasComment) block = l;
+      lastWasComment = true;
+      continue;
+    }
+    lastWasComment = false;
+    out.push({ line: l, block, re: patternToRegExp(l) });
+  }
+  return out;
 }
 
 /**
@@ -25,13 +54,13 @@ function ignorePatterns(): string[] {
 function patternToRegExp(line: string): RegExp {
   const dirOnly = line.endsWith("/");
   const body = line.replace(/^\//, "").replace(/\/$/, "");
-  const anchored = line.replace(/\/$/, "").includes("/");
+  const anchored = body.includes("/");
   let out = "";
   for (let i = 0; i < body.length; i++) {
     const c = body.charAt(i);
-    if (c === "*" && body[i + 1] === "*") {
+    if (c === "*" && body.charAt(i + 1) === "*") {
       i++;
-      if (body[i + 1] === "/") {
+      if (body.charAt(i + 1) === "/") {
         i++;
         out += "(?:[^/]+/)*";
       } else {
@@ -50,51 +79,84 @@ function patternToRegExp(line: string): RegExp {
   return new RegExp(prefix + out + suffix);
 }
 
-function trackedFiles(): string[] {
-  return execFileSync("git", ["ls-files", "-z"], { cwd: repo, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
-    .split("\0")
-    .filter(Boolean)
-    .map((p) => p.replace(/\\/g, "/"));
+/** The directory a pattern cannot reach outside of: its segments before the first wildcard. */
+function literalBase(line: string): string {
+  const segs = line.replace(/^\//, "").replace(/\/$/, "").split("/");
+  const lit: string[] = [];
+  for (const s of segs) {
+    if (/[*?[]/.test(s)) break;
+    lit.push(s);
+  }
+  return lit.join("/");
 }
 
-/** Every artifact a generator writes whole (a `partial` one is partly hand-written, so it stays searchable). */
-function wholeArtifacts(): string[] {
+/** Every file at or under `rel` (repo-relative), or `[]` when it does not exist. */
+function filesUnder(rel: string): string[] {
+  const abs = join(repo, rel);
+  if (!existsSync(abs)) return [];
+  if (!statSync(abs).isDirectory()) return [rel];
   const out: string[] = [];
-  for (const g of GENERATORS) {
-    for (const a of g.artifacts) {
-      const partial = g.partial === true || (Array.isArray(g.partial) && g.partial.includes(a));
-      if (!partial) out.push(a);
+  const walk = (dir: string, prefix: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = `${prefix}/${e.name}`;
+      if (e.isDirectory()) walk(join(dir, e.name), p);
+      else out.push(p);
     }
-  }
+  };
+  walk(abs, rel);
   return out;
 }
 
-describe(".ignore", () => {
-  const patterns = ignorePatterns().map((line) => ({ line, re: patternToRegExp(line) }));
+function isPartial(g: (typeof GENERATORS)[number], a: string): boolean {
+  return g.partial === true || (Array.isArray(g.partial) && g.partial.includes(a));
+}
 
-  it("uses only the pattern subset this test reads (no negation)", () => {
+const WHOLE = GENERATORS.flatMap((g) => g.artifacts.filter((a) => !isPartial(g, a)));
+const PARTIAL = GENERATORS.flatMap((g) => g.artifacts.filter((a) => isPartial(g, a)));
+
+describe(".ignore", () => {
+  const patterns = ignorePatterns();
+  const generatedBlock = patterns.filter((p) => p.block.startsWith("# Generated artifacts"));
+
+  it("uses only the pattern subset this test reads (no negation), and has a Generated artifacts block", () => {
     expect(patterns.filter((p) => p.line.startsWith("!")).map((p) => p.line)).toEqual([]);
+    expect(generatedBlock.length).toBeGreaterThan(10);
   });
 
   it("hides every whole-file GENERATORS artifact", () => {
-    const missing = wholeArtifacts().filter((a) => !patterns.some((p) => p.re.test(a)));
+    const missing = WHOLE.filter((a) => !patterns.some((p) => p.re.test(a)));
     expect(missing, "add these to the Generated artifacts block of .ignore").toEqual([]);
   });
 
   it("keeps searchable every partial GENERATORS artifact (its hand-written part)", () => {
-    const partial = GENERATORS.flatMap((g) =>
-      g.artifacts.filter((a) => g.partial === true || (Array.isArray(g.partial) && g.partial.includes(a))),
-    );
-    expect(partial.length).toBeGreaterThan(0);
-    const hidden = partial.filter((a) => patterns.some((p) => p.re.test(a)));
-    expect(hidden).toEqual([]);
+    expect(PARTIAL.length).toBeGreaterThan(0);
+    expect(PARTIAL.filter((a) => patterns.some((p) => p.re.test(a)))).toEqual([]);
   });
 
-  it("has no dead line: each pattern matches a tracked file (git-ignored output needs no line here)", () => {
-    const files = trackedFiles();
-    expect(files.length).toBeGreaterThan(100);
-    const dead = patterns.filter((p) => !files.some((f) => p.re.test(f))).map((p) => p.line);
+  it("hides nothing in the Generated artifacts block but generated files", () => {
+    const known = new Set([...WHOLE, ...Object.keys(GENERATED_ELSEWHERE)]);
+    const stray: string[] = [];
+    for (const p of generatedBlock) {
+      for (const f of filesUnder(literalBase(p.line))) if (p.re.test(f) && !known.has(f)) stray.push(f);
+    }
+    expect(stray, "a generated file belongs in GENERATORS or GENERATED_ELSEWHERE; a hand-written one not here").toEqual(
+      [],
+    );
+  });
+
+  it("has no dead line: each pattern matches a file (git-ignored output needs no line here)", () => {
+    const dead = patterns.filter((p) => !filesUnder(literalBase(p.line)).some((f) => p.re.test(f))).map((p) => p.line);
     expect(dead).toEqual([]);
+  });
+
+  it("lists every GENERATED_ELSEWHERE file, and each exists", () => {
+    for (const f of Object.keys(GENERATED_ELSEWHERE)) {
+      expect(existsSync(join(repo, f)), f).toBe(true);
+      expect(
+        generatedBlock.some((p) => p.re.test(f)),
+        f,
+      ).toBe(true);
+    }
   });
 
   it("matches the gitignore semantics it claims", () => {
@@ -106,5 +168,7 @@ describe(".ignore", () => {
     expect(re("integrations/").test("integrations/copilot/x.md")).toBe(true);
     expect(re("integrations/").test("integrations")).toBe(false);
     expect(re("docs/showcase.md").test("docs-site/docs/showcase.md")).toBe(false);
+    expect(literalBase("examples/**/*.svg")).toBe("examples");
+    expect(literalBase("CHANGELOG.md")).toBe("CHANGELOG.md");
   });
 });

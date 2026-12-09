@@ -150,9 +150,10 @@ npm run eval:l2 -- --yes …   # T3 harness — paid; its ONE owner-ratified run
 - **Live** asks a model to author each plan. It is **guarded**: without `--yes` (or
   `ARCHLANG_EVAL_CONFIRM=1`) it prints the plan (provider, model, brief count) and exits `3` **without
   calling any API**. `--max <n>` caps briefs; `--budget <n>tok|<n>usd` is a cumulative-usage circuit
-  breaker (a skipped brief is excluded from every denominator); `--l1` adds the deterministic
+  breaker (the unit suffix is required; a skipped brief is excluded from every denominator); `--l1` adds the deterministic
   overlay. Output goes to `eval/results.live.md` (git-ignored, ephemeral), ending with a "Delta vs
-  baseline" section against `live-baseline.json`; a malformed baseline stops the run before any call. Each scored brief's plan source goes to `eval/results.live-sources/<id>.arch`
+  baseline" section: the delta against `live-baseline.json` when that file exists, else only the run's
+  prompt hashes; a malformed baseline stops the run before any call. Each scored brief's plan source goes to `eval/results.live-sources/<id>.arch`
   (git-ignored; `writeLiveSources`) only when the fence body is exactly the text scored; otherwise
   `<id>.not-extracted.txt` holds a one-line reason and no reply text, so the model's prose stays
   unpublished (product-roadmap RM-D53). The workflow uploads both as the `eval-results-live` artifact.
@@ -177,16 +178,18 @@ explicit `ARCHLANG_EVAL_PROVIDER`, else OpenAI when only its key is present, els
 
 Spent; its record is the T3 result in `eval/live-runs/`, its bounds are in `docs/agents/iron-laws.md`,
 and the commands that ran are the pre-registration's § 2. The harness runs **locally**, one model
-per process. Its preflight (the dry run's too) exits `3` before any call unless
+per process. Its preflight (the dry run's too, so a dry run also needs the pre-registration) exits `3` before any call unless
 `ARCHLANG_EVAL_PROVIDER=anthropic` is explicit, `ARCHLANG_EVAL_MODEL` is `claude-sonnet-5-5` or
-`claude-haiku-5-5`, the pre-registration file exists, and no results file for that model exists (a
+`claude-haiku-5-5`, the pre-registration file exists (its content and whether it is committed are
+not checked), and no results file for that model exists (a
 result is never overwritten). The key is read from the user variable `ANTHROPIC_API_KEY_PROMO` for
 that one process only, never written or printed. Without `--yes` it prints the plan and calls nothing.
 
 `--budget` is checked at each brief's start, so in-flight briefs finish. Output, git-ignored:
 `eval/results.l2.<model>.json`, rewritten after every brief (per call the raw reply, stop reason,
 token split and retries; `meta` holds `git rev-parse HEAD` and the sha256 of `spec.llm.md` and the
-system prompt), then `eval/results.l2.<model>.md`. A brief whose call fails after the retries is
+system prompt), then `eval/results.l2.<model>.md`. A brief whose call fails after the retries (honouring
+`retry-after`, exponential, at most ~5 min of waiting per call) keeps its completed trials and is
 marked `partial`; partial and budget-skipped briefs are excluded from the rates.
 
 The pre-registered analysis (§ 4–6) is `npm run eval:t3 -- <haiku.json[.gz]|none> <sonnet.json[.gz]|none>`
