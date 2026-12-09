@@ -1,6 +1,6 @@
 # 设计稿：剖切符号、楼板 datum 与净高子句（RM6.1）
 
-**状态：** 草案，2026-11-11 写成，基线 `main@6059e52a`。对应卡 RM6.1（`../cards.md` 阶段 F 首位，依赖 PS7.9 与本稿）。它定下 DS11 并入时的四件事，和 RM-D17（MF-D11 的受托裁定，`../README.md` §6.2）留给本稿的净高子句拼写。本稿只写设计，不改代码；`file:line` 在基线上读过，动手前重新确认。按 `../handoff.md` §8 的承诺，本稿写成后在 #544 贴链接，请 gerontec 看形状是否合 `archlang-section` 用。
+**状态：** 草案，2026-11-11 写成，基线 `main@6059e52a`。对应卡 RM6.1（`../cards.md` 阶段 F 首位，依赖 PS7.9 与本稿）。它定下 DS11 并入时的四件事，和 RM-D17（MF-D11 的受托裁定，`../rulings.md` §6.2）留给本稿的净高子句拼写。本稿只写设计，不改代码；`file:line` 在基线上读过，动手前重新确认。按 `../handoff.md` §8 的承诺，本稿写成后在 #544 贴链接，请 gerontec 看形状是否合 `archlang-section` 用。
 
 **一句话：** `section A (x,y)->(x,y) look east` 是一条写在 plan 层的平面语句，画在最低层那一页（首层平面），`describe()` 在它出现时多一个 `sections` 键；`level` 的头部加 `slab <mm>` 与 `clear <mm>` 两个子句，单层平面在 `height` 那行加 `clear <mm>`，三者只进 `describe().heights`，核心一笔不画。
 
