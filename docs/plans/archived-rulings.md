@@ -25,13 +25,21 @@ These programmes moved whole to the private sibling repository `archlang-lab` (c
 - **V-D5** · Pins move only with the card's reason in the commit and the test comment (laneway Mesh3D and GLB SHA-256, key-frame baseline per `e2e/fixtures/README.md`), as card A2b did. (`archlang-lab/plans/visual-assets/README.md`)
 - **V-D6** · A new 2D family ships its 3D generator in the same card, so the two never fall out of step again. (`archlang-lab/plans/visual-assets/README.md`)
 - **V-D7** · No core drawing change beyond `rendered` and the new families: over the corpus `describe()`, `lint()` and diagnostics stay byte-identical; a new family is appended at the END of `FIXTURE_FAMILIES` (the legend order). (`archlang-lab/plans/visual-assets/README.md`)
+- **EH-D1** · How many executors at once?: Two, each running `check:quick` once with 2 vitest workers. The 2026-11-03 freeze was one executor plus the main session running heavy commands; audits with no heavy commands ran seven at once without incident. (`archlang-lab/plans/engineering-health/README.md`)
+- **EH-D3** · `.claude/settings.local.json` turns the repo recipes off: Treat as deliberate (the list turns off every skill). Docs refer to recipes as files to read (`.claude/commands/x.md`), never as `/x`. (`archlang-lab/plans/engineering-health/README.md`)
+- **EH-D4** · Where closed backlog entries go: `archlang-lab/backlog-archive.md`, as the backlog header already states. (`archlang-lab/plans/engineering-health/README.md`)
+- **EH-D7** · CLI `import` containment (S-F2): Resolve with `realpath`; allow files under the process's working directory (not only the entry file's directory, so a shared library beside the plan still imports); `--import-root <dir>` widens it; `.arch` only; the parse error of an imported file reports line:col, never the token. (`archlang-lab/plans/engineering-health/README.md`)
+- **EH-D8** · Diagnostic cap (S-F1): 500 diagnostics per compile, then one limit. Sub-cap output is byte-identical (pinned). Amended at the #597 review: severity follows the list, `E_DIAGNOSTIC_LIMIT` when any diagnostic of the full uncapped list is an error or the parser's dropped-error flag is set, else `W_DIAGNOSTIC_LIMIT` (the plan still renders, lints and describes). Budget and cap codes (`LIMIT_CODES`, `src/diagnostics.ts`) are never dropped; the 500 counts the others. (`archlang-lab/plans/engineering-health/README.md`)
 
-The engineering-health rulings (EH-D*) and the public-surfaces rulings (PS-D*) are still public, in `engineering-health/README.md` and `public-surfaces/README.md`.
+The other engineering-health rulings (EH-D2, D5, D6, D9) are in the same lab README. The public-surfaces rulings (PS-D*) are still public, in `public-surfaces/README.md`.
+
+- **ARC2** (arc edges in `room polygon`): `archlang-lab/plans/arc2-room-arcs.md`.
+- **TR1–TR13** (ci-throughput research): `archlang-lab/plans/ci-throughput-research.md`; the open cards are in `product-roadmap/cards.md` track 9.
 
 ## Cards
 
 - **PG1–PG5** (playground-minimal): the card table in `archlang-lab/plans/playground-minimal/README.md`.
 - **MP1–MP10** (playground-mobile-perf; MP4 is split into MP4a and MP4b, and MP7 is deferred): the card table in `archlang-lab/plans/playground-mobile-perf/README.md`.
 - **V1–V9** (visual-assets): `archlang-lab/plans/visual-assets/cards.md`.
-- **EH0.1–EH0.10, EH1.1–EH1.24, EH2.1–EH2.14, EH3.1–EH3.10** (engineering-health): `archlang-lab/plans/engineering-health/cards.md`. Its README and `closing-audit.md` are still here.
+- **EH0.1–EH0.10, EH1.1–EH1.24, EH2.1–EH2.14, EH3.1–EH3.10** (engineering-health): `archlang-lab/plans/engineering-health/cards.md`. Its README, `closing-audit.md` and `handoff.md` are in `archlang-lab/plans/engineering-health/` too.
 - **S1, S2, C1, D1–D4, O1–O8, P1–P6, R1, V1** (public-surfaces; this V1 is not visual-assets V1): `archlang-lab/plans/public-surfaces/cards.md`. The X cards are still here, in `public-surfaces/3d.md`.

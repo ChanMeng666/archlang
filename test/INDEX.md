@@ -696,7 +696,7 @@ The first sentence of each file's header comment.
 - `test/roof-void-byte-identity.test.ts` — The byte-identity law for `roof` and `void`.
 - `test/roof.test.ts` — `roof` — the eaves projection line.
 - `test/room-adjacency-oracle.test.ts` — `describe`'s room adjacency (`roomAdjacency`, `src/describe.ts`) against the loop it replaced, kept here VERBATIM as the oracle (`docs/backlog.md` M.19).
-- `test/room-arc-edges.test.ts` — `arc` edges inside a `room polygon` ring (card ARC2, `docs/plans/arc2-room-arcs.md` §4).
+- `test/room-arc-edges.test.ts` — `arc` edges inside a `room polygon` ring (card ARC2, `archlang-lab/plans/arc2-room-arcs.md` §4).
 - `test/room-datums.test.ts` — The datum table (ADR 0028 §1, card PS3.2 part A): after every room of a resolution group is placed — relational placement included — and before any wall resolves, the group's room edges, centres and grid axes are froz...
 - `test/room-edge-datums.test.ts` — Room-edge datums (ADR 0028 §2, card PS3.2 part B): a rectangular room `r` exposes `r.top`, `r.bottom`, `r.left`, `r.right`, `r.cx`, `r.cy`, read from the group's frozen datum table (`src/room-datums.ts`) by every stat...
 - `test/room-floor.test.ts` — `room … floor <pattern>` (issue #405): a hatch over a room's floor, and a drawing fact alone.
