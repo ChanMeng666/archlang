@@ -3,7 +3,11 @@ updates:
   - package-ecosystem: npm
     directory: "/"
     schedule:
-      interval: weekly
+      interval: monthly
+    # Every move of `main` re-ran CI on every open PR; the merge train syncs a PR when it boards.
+    # Costs: security-update PRs are not rebased either, and a PR whose lockfile conflicts with `main`
+    # is never refreshed: comment `@dependabot recreate` on it (the train drops a conflicting member).
+    rebase-strategy: disabled
     cooldown:
       default-days: 7
     groups:
@@ -29,11 +33,19 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@vitest/coverage-v8"
         update-types: ["version-update:semver-major"]
+      # These two majors failed every CI run for weeks and are migrations; `@types/node` follows the
+      # repo's Node. Named, never "*": no other dependency's updates depend on how `ignore` treats security.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
-      interval: weekly
+      interval: monthly
+    # Same costs and remedy as the npm entry: `@dependabot recreate` on a conflicting PR.
+    rebase-strategy: disabled
     cooldown:
       default-days: 7
     groups:

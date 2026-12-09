@@ -135,6 +135,9 @@ anything into `main`, check for an open `train/*` PR (`gh pr list --search "head
    manifests, deploy config): also one fresh-context review, and the coordinator's own judgement that
    the diff is safe (the owner's standing approval: "判断是否能够合并，如果能，那就自动合并"). An executor
    never merges its own PR. The decision to release, paid eval and the npmjs account stay owner-only.
+   Green Dependabot patch/minor PRs board the session's train by tier (a workflow bump is high tier: its
+   review checks the pinned commit against the upstream tag); a major waits for the owner; one red on two
+   runs is closed with a card.
 1. Review the diff as soon as the PR opens, never after CI; post `reviewed <full sha>` on the PR.
    That comment means "approved to merge at this SHA", and `npm run train` reads it as a gate: its
    FIRST line is exactly `reviewed <full sha>` (further lines may follow), posted by the owner or a
