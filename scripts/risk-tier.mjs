@@ -19,7 +19,7 @@ export const RULES = [
   ["high", /^(package\.json|vitest\.config\.ts|scripts\/check-[^/]+)$/, "what CI runs and checks"],
   [
     "high",
-    /^scripts\/(ci-proven|merge-train|sync-main|gate-select|nearest-tests|workspaces|biome-steps)\.mjs$/,
+    /^scripts\/(ci-proven|merge-train|main-red|sync-main|gate-select|nearest-tests|workspaces|biome-steps)\.mjs$/,
     "merge machinery",
   ],
   ["high", /^test\/sequencer\.ts$/, "merge machinery: which shard runs each test file"],

@@ -47,6 +47,7 @@ describe("scripts/risk-tier.mjs", () => {
   it("rates the merge machinery high, but not its tests or the shard-balance table", () => {
     expect(tier("scripts/ci-proven.mjs")).toBe("high");
     expect(tier("scripts/merge-train.mjs")).toBe("high");
+    expect(tier("scripts/main-red.mjs")).toBe("high");
     expect(tier("scripts/sync-main.mjs")).toBe("high");
     expect(tier("scripts/gate-select.mjs")).toBe("high");
     expect(tier("scripts/nearest-tests.mjs")).toBe("high");
