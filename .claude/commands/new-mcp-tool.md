@@ -1,13 +1,12 @@
 ---
 description: Add a tool to the ArchLang MCP server (stdio shim and hosted Worker) and register it in every place a tool is listed
+disable-model-invocation: true
 ---
 
 # Add an MCP tool
 
-A tool is one `server.registerTool` call plus the lists that name it. The list comes from commits
-`b4874d9c` (`link`) and `6ccc282a` (`finish`, shim 0.2.23; the registry has since moved from
-`server.ts` to `tools.ts`, `10253d7a`) and from the hosted Worker's `KNOWN_TOOLS` pin. The rules for the
-area: `.claude/rules/mcp.md`. The shim ships through a version bump; the core change it wraps, if any,
+A tool is one `server.registerTool` call plus the lists that name it. The rules for the area:
+`.claude/rules/mcp.md`. The shim ships through a version bump; the core change it wraps, if any,
 lands first (`.claude/commands/release-check.md`).
 
 ## Steps, in dependency order
@@ -39,13 +38,10 @@ lands first (`.claude/commands/release-check.md`).
 7. **Compatibility**: the tool's `inputSchema`/`outputSchema` are compared with the last published shim
    (`scripts/compat-check.mjs`, `test/release-compat.test.ts`, additive-only). A new tool passes; later,
    arguments are only added, optional. CI runs it with the registry reachable.
-8. **The release fields**: `packages/mcp` changes ship only with a version bump in `package.json` AND
-   both `server.json` version fields; `npm run release:pin` moves the range and the three fields
-   together (`scripts/bump-lockstep.ts`) in the release PR. Never hand-bump on a feature PR: `gen:plugin`
-   would pin the plugin to a shim version npm does not have yet, and plugin installs fail until the
-   release. `packages/mcp/test/lockstep.test.ts` checks the fields agree, not that they moved.
-9. **`CHANGELOG.md`**: an `### Added` line under `[Unreleased]`; regenerate with `npm run gen:all`
-   if a generated block names the tool list (CI runs `npm run check:drift`).
+8. **No version bump on the feature PR**: the release PR's `npm run release:pin` bumps the shim
+   (`.claude/rules/mcp.md` § Lockstep).
+9. **`CHANGELOG.md`**: an `### Added` line under `[Unreleased]`; `npm run gen:all` if a generated
+   block names the tool list.
 10. **Prove it**: call the tool through the in-memory `Client` (the `tools.test.ts` case), then
     `npm run check:quick`, push, and read the PR's CI. The hosted Worker's behaviour is exercised by
     its own suite and by `scripts/smoke.mjs --site mcp` after a deploy.

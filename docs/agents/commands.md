@@ -369,13 +369,9 @@ local, on the Anthropic provider; `docs/agents/iron-laws.md`).
 
 ## Release
 
-`.claude/commands/release-check.md` is the checklist and holds the human steps.
-Two things it pins:
+`.claude/commands/release-check.md` is the checklist, the gate order (its items 5 and 6) and the
+human steps. One thing it pins:
 
-- **Gate order in the PRIMARY checkout**: `npm run build`, `npm run mcp:build:only`,
-  `npm run vscode:build:only`, then `npm run check` (the owner-sanctioned release gate, with `#allow-local-heavy`). `check` runs
-  `editors/vscode/test/stdio.test.ts`, which compares the bundled server's stamped core version with
-  the workspace version, so a stale `editors/vscode/dist/server.js` fails it after a version bump.
 - **npm shows a just-published version only about 3 minutes after `npm publish` returns.** The
   shim's core-exports check (`VIEW_ATTEMPTS`, `VIEW_INTERVAL_MS` in
   `packages/mcp/scripts/check-core-exports.ts`) can trip on it. The MCP-registry publish validates
