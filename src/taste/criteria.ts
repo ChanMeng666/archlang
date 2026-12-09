@@ -795,7 +795,7 @@ const minRectCriterionCost =
  * Piombino Dese", Nexus Network Journal 6(2), 2004,
  * https://www.maths.tcd.ie/EMIS/journals/NNJ/Mitrovic.html [S]; the anchors
  * are ResPlan priors, "Aspect ratio (min rotated rectangle) p50/p95 bedroom 1.19/1.57; kitchen
- * 1.29/1.90; bath 1.58/2.24; living 1.32/2.26" [ResPlan prior, design-taste.md §4]: the habitable
+ * 1.29/1.90; bath 1.58/2.24; living 1.32/2.26" [ResPlan prior, taste notes §4]: the habitable
  * `one` at 2 sits above every habitable p95 but living's (2.26), the bath `one` at 2.5 above the
  * bath p95 (2.24); each `zero` is one unit further out.
  */
@@ -869,7 +869,7 @@ const R9: TasteCriterionDef = {
  *
  * Source: Alexander, A Pattern Language, 191 (the shape of indoor space) [V]; the anchors are
  * ResPlan priors, "Rectangularity p10 bedroom 0.83, bath 0.98, kitchen 0.93" [ResPlan prior,
- * design-taste.md §4]: the `one` at 0.9 sits between the bedroom and kitchen p10s, the `zero` at
+ * taste notes §4]: the `one` at 0.9 sits between the bedroom and kitchen p10s, the `zero` at
  * 0.75 is an L that has lost a quarter of its rectangle.
  */
 const R18: TasteCriterionDef = {
@@ -945,7 +945,7 @@ const R18: TasteCriterionDef = {
  * names, `examples/corner-cafe.arch`).
  *
  * Sources: Alexander, A Pattern Language, 139 (farmhouse kitchen) [V]; "Kitchen ↔ living 99 %
- * touch, 79 % open plan" [ResPlan prior, design-taste.md §4].
+ * touch, 79 % open plan" [ResPlan prior, taste notes §4].
  */
 const R11: TasteCriterionDef = {
   id: "R11",
@@ -1026,7 +1026,7 @@ const R11: TasteCriterionDef = {
  *
  * Source: London Plan Policy D6 and the London Plan Guidance on housing design (C4.1: dual
  * aspect; single-aspect homes facing north avoided) [S]. "Windows on ≥ 2 sides bedroom 18 %,
- * living 41 %, kitchen 19 %" [ResPlan prior, design-taste.md §4], per room; this criterion asks
+ * living 41 %, kitchen 19 %" [ResPlan prior, taste notes §4], per room; this criterion asks
  * it of the dwelling.
  */
 const R12: TasteCriterionDef = {
@@ -1133,7 +1133,7 @@ function componentsOf(
  * joined pairs; ramp 0 → 1. Needs two bedrooms joined. Upper storeys skip until PS0.3.
  *
  * Sources: 动静分区 (the practice of keeping the night zone apart from the day zone);
- * Alexander, A Pattern Language, 136 (couple's realm) [V]. Redefined from `design-taste.md` R15,
+ * Alexander, A Pattern Language, 136 (couple's realm) [V]. Redefined from taste criterion R15,
  * which rewarded a bedroom-to-bedroom door (design §0.5).
  */
 const R15: TasteCriterionDef = {
@@ -1258,7 +1258,7 @@ const R16_CORNER = /* @__PURE__ */ lattice(600);
  *
  * Sources: Alexander, A Pattern Language, 196 (corner doors) [V]; "Door jamb to nearest room
  * corner p50/p75 bedroom 0.09/0.81 m; bath 0.04/0.12 m; living 0.19/0.74 m" [ResPlan prior,
- * design-taste.md §4]: 600 mm passes every p50 and fails the bedroom p75.
+ * taste notes §4]: 600 mm passes every p50 and fails the bedroom p75.
  */
 const R16: TasteCriterionDef = {
   id: "R16",
@@ -1416,7 +1416,7 @@ const R17_MIN_ROOMS = 4;
  * "Principles" (the datum) [M] not shipped: the primary text was not read, only catalogue tables
  * of contents and lecture notes, so the criterion's shipped `source` does not cite it; "Distinct wall axes per plan p50/p95 15/23 (axes per non-hall room 2.33/3.0).
  * ArchLang's counting differs (room centrelines), so calibrate on the corpus: examples run
- * 0.7–2.0" [ResPlan prior, design-taste.md §4]: `one` at 1.5 and `zero` at 2.5 bracket that.
+ * 0.7–2.0" [ResPlan prior, taste notes §4]: `one` at 1.5 and `zero` at 2.5 bracket that.
  */
 const R17: TasteCriterionDef = {
   id: "R17",
@@ -1670,7 +1670,7 @@ const floorReads = (n: number, kind: "rect" | "circle" | "polygon"): number =>
 const piecePairReads = (a: number, b: number): number => 18 * a * b;
 
 /**
- * R20 · wet-room stacking (the stacking half of the design catalogue's R20, `design-taste.md`
+ * R20 · wet-room stacking (the stacking half of the design catalogue's R20, taste notes
  * §5.2). On a plan of two or more storeys that hold a bath or a WC, each such room is stacked when
  * its floor overlaps, in plan, the floor of one on the nearest storey above or below that holds one.
  * Decided exactly on the 0.001 mm lattice, from the SHAPE (a polygon's ring, a circle's tessellation,

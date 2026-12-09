@@ -72,7 +72,7 @@ export const stairUnmatched: LintRule = {
  * Identity joins storeys (above); nothing compared where the two runs stand. A same-id run whose
  * footprint on the stop below barely overlaps (or misses) its footprint here is an inconsistent
  * drawing: the flight you climb on one page lands somewhere else on the next. No clause is needed
- * to call it a defect (`research/2026-10-18-furniture-and-multistorey.md` B6, which cites UK
+ * to call it a defect (the furniture-and-multistorey research, B6, which cites UK
  * Approved Document B 2.5a for a protected stair continuous "at all storeys" [V]).
  *
  * The test, per pair of neighbouring stops, reported on the UPPER one: a lift car must stand in

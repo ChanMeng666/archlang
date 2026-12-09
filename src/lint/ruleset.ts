@@ -346,7 +346,7 @@ export interface LintRuleset {
    * **Default 500, in every profile:** the high end of the 400–500 mm WC centreline to the
    * adjacent wall of Approved Document M Vol 1 (2015) M4(2) Diagram 2.5 and of the 450–500 mm of
    * its M4(3) Diagrams 3.11 and 3.16 (2016 corrections) [V] (the figures
-   * {@link wcSideClearanceMm} already cites, `research/2026-10-25-ps211ab-as-built.md`); the ADA
+   * {@link wcSideClearanceMm} already cites, the PS2.11a/b as-built research); the ADA
    * 2010 Standards 604.2's 16–18 in (406–457 mm) lies inside it [S].
    */
   wcAccessibleSideWallMaxMm: number | null;
@@ -630,7 +630,7 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
   /**
    * Room sizes and hall widths read from England's space standard and access guidance, as
    * ADVICE (ADR 0005). Bedrooms: the Nationally Described Space Standard (2015) 10(c)–(e), read
-   * in full (`prior-art.md` §3.3) [V]. NDSS measures finished internal dimensions, so areas are
+   * in full (prior-art survey §3.3) [V]. NDSS measures finished internal dimensions, so areas are
    * net floor and widths clear, between wall faces. Halls: Approved Document M4(2), second-hand
    * [S]. The one-main-double arm (2750 mm) is judged PER STOREY, every bedroom on it read as one
    * home: on a single-storey plan holding several homes (`terrace-row`) one wide enough double in
@@ -646,7 +646,7 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
     minDoubleBedroomAreaM2: 11.5, // NDSS 10(d): a double (or twin) bedroom at least 11.5 m² [V]
     minRoomShortSideByUseMm: {
       bedroom: 2150, // NDSS 10(c): a single bedroom at least 2.15 m wide, which every bedroom meets [V]
-      hall: 900, // Approved Document M4(2): a hall at least 900 mm clear [S, prior-art.md §3.3]
+      hall: 900, // Approved Document M4(2): a hall at least 900 mm clear [S, prior-art survey §3.3]
       circulation: 900, // Approved Document M4(2), as `hall` [S]
       entry: 900, // Approved Document M4(2), as `hall`: an entrance hall is a hall [S]
     },
@@ -662,7 +662,7 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
    * Room sizes and hallway widths read from the US model residential code, as ADVICE (ADR
    * 0005). Source: IRC (2021), second-hand: the primary text was not reachable and the figures
    * come from jurisdiction handouts, trade articles, state training copies and, for R304, a forum
-   * quote of the 2012 text (`prior-art.md` §3.2, `design-taste.md` §2.5) [S]. "Habitable" is the IRC's own
+   * quote of the 2012 text (prior-art survey §3.2, taste notes §2.5) [S]. "Habitable" is the IRC's own
    * definition (living, sleeping, eating or cooking), so `living`, `dining` and `bedroom`: the
    * kitchen is excepted from both R304 limits and keeps the default floor, and an `office` is
    * not in the definition and is not asked. R10's side clearance is `W_WC_SIDE_CLEARANCE`'s
@@ -684,7 +684,7 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
       circulation: 914, // IRC R311.6 [S]
       entry: 914, // IRC R311.6: an entry foyer is walked as a hallway [S]
     },
-    wcSideClearanceMm: 381, // IRC P2705.1: a water closet's centreline at least 15 in (381 mm) from a side wall or obstruction [S, prior-art.md §3.3]
+    wcSideClearanceMm: 381, // IRC P2705.1: a water closet's centreline at least 15 in (381 mm) from a side wall or obstruction [S, prior-art survey §3.3]
     stairMaxRiseMm: 196.85, // IRC R311.7.5.1: a riser at most 7¾ in (196.85 mm) [S, jurisdiction handouts, e.g. Placer County "Residential Stairs"]
     stairMinGoingMm: 254, // IRC R311.7.5.2: a tread depth at least 10 in (254 mm) [S, same]
     exitApproachMm: 914, // IRC R311.3: a landing inside an exterior door at least 36 in (914 mm) deep, the door's width wide [S, two state copies of the code text]
@@ -699,13 +699,13 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
  * PS2.11a).
  */
 export const DEFERRED_PROFILE_NUMBERS = /* @__PURE__ */ Object.freeze({
-  /** R10, `us`: 21 in (533 mm) clear in front of a WC (IRC R307.1) [S, `prior-art.md` §3.3; clause
+  /** R10, `us`: 21 in (533 mm) clear in front of a WC (IRC R307.1) [S, prior-art survey §3.3; clause
    *  number from the design's §5 table]. Its side figure, 15 in (381 mm, P2705.1), is
    *  `us-residential-advisory`'s `wcSideClearanceMm`. */
   usWc: /* @__PURE__ */ Object.freeze({ clearInFrontMm: 533 }),
   /** R37, `us`: an emergency escape and rescue opening at least 20 in (508 mm) clear wide and
    *  24 in (610 mm) clear high, its sill at most 44 in (1118 mm) above the floor, and at least
-   *  5.7 ft² (0.53 m²) net clear, or 5.0 ft² (0.46 m²) at grade (IRC R310) [S, `prior-art.md`
+   *  5.7 ft² (0.53 m²) net clear, or 5.0 ft² (0.46 m²) at grade (IRC R310) [S, prior-art survey
    *  §3.2]. A failure only, never a pass. */
   usEscape: /* @__PURE__ */ Object.freeze({
     minClearWidthMm: 508,
@@ -715,7 +715,7 @@ export const DEFERRED_PROFILE_NUMBERS = /* @__PURE__ */ Object.freeze({
     minNetClearAtGradeM2: 0.46,
   }),
   /** R37, `uk`: an escape window at least 0.33 m² clear and 450 × 450 mm, its openable part at
-   *  most 1100 mm above the floor (Approved Document B 2.10) [S, `prior-art.md` §3.3]. */
+   *  most 1100 mm above the floor (Approved Document B 2.10) [S, prior-art survey §3.3]. */
   ukEscape: /* @__PURE__ */ Object.freeze({ minClearM2: 0.33, minClearSideMm: 450, maxOpenableHeightMm: 1100 }),
 });
 
