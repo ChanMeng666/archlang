@@ -12,15 +12,18 @@
 //   d. this workflow has at least one push run on `main` for `before`, and every one of them
 //      completed with `success`. A records-only push changes no code, so its short run vouches only
 //      for the records: the code it carries is the code `before`'s green run tested (full, proven,
-//      or itself records-only over an earlier green one). Without this, a docs push on top of a red
-//      `main` would report green, close the main-red issue and deploy.
+//      or itself records-only over a `before` that was green while it ran). Without this, a docs push on top of a red
+//      `before` would report green, close the main-red issue and deploy. Only the direct `before`'s
+//      run is read, never the chain of records runs behind it back to the last full run.
 // Anything else, including any API error, timeout or unexpected shape, is "not usable": the push then
 // runs in full, exactly as before. It always exits 0.
 //   node scripts/ci-push-range.mjs   (env: GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REPOSITORY, GITHUB_SHA,
 //                                     GITHUB_TOKEN, PUSH_BEFORE, PUSH_FORCED; optional GITHUB_API_URL,
 //                                     GITHUB_OUTPUT, GITHUB_STEP_SUMMARY)
 //
-// At the end of a records-only run, condition d once more, failing CLOSED (`recheckMain` says why):
+// At the end of a records-only run, condition d once more, failing CLOSED (`recheckMain` says why).
+// It reads the direct `before`'s run only: a full run re-run to red after a records run leaned on it
+// is seen by that re-run's own red result and by nightly's `full-matrix`, not by later records runs.
 //   node scripts/ci-push-range.mjs --recheck   (env: GITHUB_REPOSITORY, GITHUB_TOKEN, PUSH_BEFORE;
 //                                     optional GITHUB_API_URL, GITHUB_STEP_SUMMARY) exit 0 green, 1 not
 import { appendFileSync, realpathSync } from "node:fs";
@@ -61,9 +64,9 @@ export function greenBefore(runsResponse, { repo, before }) {
 
 /**
  * The end-of-run re-read (`--recheck`), run by ci.yml's `Node 22` aggregator once a records-only
- * push run's work is done: condition d again, over the newest attempt of `before`'s run (the
- * list-runs API returns each run as its latest attempt), so a re-run started meanwhile, still in
- * progress or red, is not green. Returns `{ ok, reason, run? }`; `run` is set when a run is read
+ * push run's work is done: condition d again, over the newest attempt of the direct `before`'s run
+ * (the list-runs API returns each run as its latest attempt), so a re-run of that run, still in
+ * progress or red, is not green. Runs further back are not read. Returns `{ ok, reason, run? }`; `run` is set when a run is read
  * and not green.
  */
 export async function recheck(get, { repo, before }) {

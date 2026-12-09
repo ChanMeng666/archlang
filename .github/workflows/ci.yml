@@ -60,11 +60,14 @@ jobs:
   # The push takes the verdict from the same filter step over `before..sha`, only when
   # `scripts/ci-push-range.mjs` finds the range usable: `before` a full non-zero SHA, the push
   # not forced, `before` a strict ancestor of the pushed commit, at least one changed file, and
-  # every push run of this workflow for `before` completed `success` (so a docs push onto a red
-  # `main` runs in full, stays red, keeps the main-red issue open and deploys nothing). Any
-  # doubt, error or failed step: the push runs in full, as before. At its end the `Node 22`
-  # aggregator reads `before`'s run again (its newest attempt), and that read fails CLOSED: a
-  # re-run started meanwhile, a red one, or no answer fails the records run. A records push run
+  # every push run of this workflow for `before` completed `success` (so a docs push onto a
+  # `before` whose run is red runs in full, stays red and deploys nothing). Any doubt, error or
+  # failed step: the push runs in full, as before. A records run re-reads the run of its direct
+  # `before` when it ends (the `Node 22` aggregator, newest attempt) and fails if that run has been
+  # re-run and is red or still running, or if GitHub gives no answer. It does not follow a chain
+  # of records runs back to the last full run: a full run re-run to red after a records run leaned
+  # on it is seen by that re-run's own red result and by nightly's `full-matrix`, not by later
+  # records runs. A records push run
   # proves nothing for ci-proven.mjs: it reads only `pull_request` runs, and its skipped leaves
   # run a "nothing to run on this leg" step.
   #
@@ -562,9 +565,10 @@ jobs:
             exit 1
           fi
 
-      # The end of a records-only push run (header): every Node 22 job is done, so `before`'s push
-      # run is read once more, its newest attempt. A failure fails this required check and with it
-      # the run, which deploy.yml and main-red.yml read. The start's read (`changes`) fails open, since
+      # The end of a records-only push run (header): every Node 22 job is done, so the push run of
+      # the direct `before` is read once more, its newest attempt (no further back: an earlier full
+      # run re-run to red is not seen here). A failure fails this required check and with it the
+      # run, which deploy.yml and main-red.yml read. The start's read (`changes`) fails open, since
       # doubt there still runs every leg; this one fails closed, since the platform legs were already
       # skipped on `before`'s word.
       - name: Check out the push scripts

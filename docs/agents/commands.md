@@ -62,9 +62,13 @@ job map is `ci.yml` itself: its header and each job's comment.
   never proof. A records-only push to `main` (the same verdict over `before..sha`, when
   `scripts/ci-push-range.mjs` finds the range usable: not forced, a fast-forward that changed a file,
   `before`'s push run green) runs the whole Node 22 leg and skips only the platform, build, E2E and 3D
-  legs (`ci.yml` header says why each is safe); otherwise, or on any error, it runs in full. At its end
-  the `Node 22` check reads `before`'s run again and fails the run unless it is still green, or when
-  GitHub cannot answer. Every record glob ends in `.md`, so no code file is ever a record.
+  legs (`ci.yml` header says why each is safe); otherwise, or on any error, it runs in full. A records
+  run re-reads the run of its direct `before` when it ends and fails if that run has been re-run and is
+  red or still running, or if GitHub cannot answer. It does not follow a chain of records runs back to
+  the last full run: a full run re-run to red after a records run leaned on it is seen by that re-run's
+  own red result (`main-red.yml` opens or updates its issue for any push run that concludes `failure`,
+  and the next green push run closes it) and by nightly's `full-matrix`, not by later records runs.
+  Every record glob ends in `.md`, so no code file is ever a record.
 - **Code PRs.** Node 18, Node 20 and Windows report green with a job-summary line and run nothing on an
   ordinary PR. The owner accepted the trade-off: the platform legs run on every unproven code push to
   `main`, on train PRs and in nightly's `full-matrix`; a records push runs Node 22 only, covered by the
@@ -89,8 +93,7 @@ job map is `ci.yml` itself: its header and each job's comment.
   pinned issue, and blocks a release (`.claude/commands/release-check.md` item 5; `release.yml`'s guard
   also refuses a tag whose own push run was records-only). Both alarms label their issue `ci-red`:
   `gh issue list -l ci-red` is the first thing a session checks. While `main` is red (its newest decisive
-  `ci.yml` push run failed, or an older run re-run after it is red or running; `scripts/main-red.mjs`),
-  `npm run train` (build and `--land`) and the hook
+  `ci.yml` push run failed; `scripts/main-red.mjs`), `npm run train` (build and `--land`) and the hook
   `.claude/hooks/red-main-gate.mjs` (a `gh pr merge` into this repository) refuse to merge, naming the run.
   The merge that is the fix declares it: `--fixes-red-main` on the train, the comment `#fixes-red-main` at
   the end of the `gh pr merge` command line. When `gh` cannot answer, both warn and go on; the hook waits
