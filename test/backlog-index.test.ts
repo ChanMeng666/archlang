@@ -104,7 +104,9 @@ describe("docs/backlog-index.md", () => {
     const was = renderIndex(parseEntries(src)).split("\n");
     const now = renderIndex(parseEntries(src.replace("Two — `todo`", "Two — `parked`"))).split("\n");
     expect(now).toHaveLength(was.length);
-    expect(now.filter((l, i) => l !== was[i])).toEqual(["| A.2 | Two | `parked` | S | [↗](backlog.md#a2--two--parked) |"]);
+    expect(now.filter((l, i) => l !== was[i])).toEqual([
+      "| A.2 | Two | `parked` | S | [↗](backlog.md#a2--two--parked) |",
+    ]);
   });
 });
 
