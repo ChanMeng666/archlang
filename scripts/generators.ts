@@ -64,7 +64,7 @@ export const GENERATORS: readonly {
   { script: "gen:docs-headers", artifacts: ["docs-site/public/_headers"], partial: true },
   // The topmost-`todo` finder for the /loop driver, derived from the `### ` headings of docs/backlog.md.
   { script: "gen:backlog-index", artifacts: ["docs/backlog-index.md"] },
-  // Which tests import each src module and what each test file is for, derived from the imports and the test headers.
+  // What each test file is for and what each test file and helper imports, from the test headers and imports.
   { script: "gen:test-index", artifacts: ["test/INDEX.md"] },
   { script: "gen:agent-manifests", artifacts: allOutputs() },
   // The `<arch-plan>` element the docs site serves, built by packages/web-component/scripts/build.ts.
@@ -75,7 +75,7 @@ export const GENERATORS: readonly {
   { script: "gen:mcp-capabilities", artifacts: ["packages/mcp/capabilities.md"] },
   // The public-surface map: every export of `src/index.ts`, its declaring module and in-repo consumers.
   { script: "gen:surface", artifacts: ["docs/agents/public-surface.md"] },
-  // The module map: every source module's header summary, budget and importer count, from the tracked tree.
+  // The module map: every source module's header summary and budget, from the tracked tree.
   { script: "gen:module-map", artifacts: ["docs/agents/module-map.md"] },
   // The /showcase page, from the manifest `npm run sync:showcase` writes out of an archlang-showcase
   // checkout (CI has none, so the sync is not a row; `test/showcase-sync.test.ts` holds the pictures

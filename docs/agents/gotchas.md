@@ -121,11 +121,10 @@ repository, in `archlang-lab/agents/local-machine.md`.
 - **A 3D replay change can be right in the final frame and the posters and wrong mid-rise.** The replay
   raises each wall on its own, so a face two walls share can be missing while one is up and the other is
   not. Compare frames taken during the rise, not only the last one.
-- **A new test file with no `test/.durations.json` row can turn `test/gate-select.test.ts` red**: a file that
-  reads the corpus is a corpus pin priced at `UNKNOWN_SECS` (3 s) with no row, so it displaces a real pin.
-  After the PR's first CI run, seed only your new files' rows from that run's `test-durations-*`
-  artifacts: a map of just those files into `node scripts/gen-test-durations.mjs -o test/.durations.json <map>`
-  (it keeps every other row). Never type a number.
+- **A new test file with no `test/.durations.json` row can displace a real corpus pin** in `check:quick`: it is
+  priced at `UNKNOWN_SECS` (3 s). After the PR's first CI run, seed only your new files' rows from that run's
+  `test-durations-*` artifacts: a map of just those files into `node scripts/gen-test-durations.mjs -o test/.durations.json <map>`
+  (it keeps every other row, then exits 1 naming any budget pick that no longer fits). Never type a number.
 - **Node 18, Node 20 and Windows do not run on an ordinary PR** (a `train/*` PR runs them in full), so a
   green ordinary PR proves only Node 22 on Linux; a break on the others shows in the train's run or in
   `main`'s push run, which you read after every merge. Suspect them for a `node:` API newer than Node 18
@@ -146,8 +145,10 @@ repository, in `archlang-lab/agents/local-machine.md`.
   a fork, so it merges directly once up to date and green. An owner's `CHANGES_REQUESTED` review
   blocks the merge until dismissed (`.../pulls/<n>/reviews/<id>/dismissals`) once its points are met. With
   "allow edits from maintainers" on, rework is pushed to the contributor's branch, which keeps their commits.
-- **`gh pr update-branch` stales the generated artifacts**: GitHub's textual merge of `test/INDEX.md` or
-  `docs/agents/module-map.md` is not the generator's output. Sync with `npm run sync:main -- --push`
+- **`gh pr update-branch` stales the generated artifacts**: GitHub's textual merge of one carrying a
+  whole-file number (`public-surface.md`'s totals, `src/context-size.ts`) is not the generator's output; the
+  per-row indexes (`module-map.md`, `test/INDEX.md`, `backlog-index.md`) usually are, not always (adjacent rows
+  conflict; an import resolves by whether its target exists). Sync with `npm run sync:main -- --push`
   (`commands.md` § Merging a PR). Likewise a branch and `main` making the identical edit to a generated
   count line merge cleanly and leave the count wrong: a sync must regenerate.
 - **Two PRs that both move digest tables can each be green and red together**: after the first
