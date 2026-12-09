@@ -147,7 +147,7 @@
 
 ### 6.9 受托裁定：CI 吞吐（RM-D37，2026-11-14）
 
-所有者 2026-11-14 就 `../ci-throughput-research.md` 说"里面每一项都要你来定，或者排进路线图"。只对这份研究、这一次；所有者一句话可推翻。不改任何铁律，也不改 AGENTS.md 的硬规则。逐项裁定、理由与重开条件在 `../ci-throughput-research.md` §10。
+所有者 2026-11-14 就 `archlang-lab/plans/ci-throughput-research.md` 说"里面每一项都要你来定，或者排进路线图"。只对这份研究、这一次；所有者一句话可推翻。不改任何铁律，也不改 AGENTS.md 的硬规则。逐项裁定、理由与重开条件在 `archlang-lab/plans/ci-throughput-research.md` §10。
 
 | # | 问题 | 裁定（2026-11-14，受托） | 理由 |
 |---|---|---|---|
@@ -228,7 +228,7 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 ### 6.18 受托裁定：合并列车、已证明的 push、更短的运行（RM-D48，2026-11-15）
 
-所有者 2026-11-15：“我希望能够尽可能的提高速度，让我能够更快的发布功能特性…你可以自由使用各种cli、api、mcp server、skills、claude in chrome、联网搜索等等任何手段”，随后：“当前本地计算机也可以分担一些CI/CD的任务…只要能实现开发效率的提高，我都同意的。前提是要留一部分内存给浏览器的运行”。以下由协调者在这些话之下裁定，所有者一句话可推翻。不改任何铁律或 `AGENTS.md` 的硬规则；`archlang-lab/plans/ci-throughput.md` §2 的三条律与严格保护、`.claude/settings.json` 对直接推 `main` 的禁止都保留。记录与数字见 `../ci-throughput-research.md` §12。
+所有者 2026-11-15：“我希望能够尽可能的提高速度，让我能够更快的发布功能特性…你可以自由使用各种cli、api、mcp server、skills、claude in chrome、联网搜索等等任何手段”，随后：“当前本地计算机也可以分担一些CI/CD的任务…只要能实现开发效率的提高，我都同意的。前提是要留一部分内存给浏览器的运行”。以下由协调者在这些话之下裁定，所有者一句话可推翻。不改任何铁律或 `AGENTS.md` 的硬规则；`archlang-lab/plans/ci-throughput.md` §2 的三条律与严格保护、`.claude/settings.json` 对直接推 `main` 的禁止都保留。记录与数字见 `archlang-lab/plans/ci-throughput-research.md` §12。
 
 | # | 问题 | 裁定（2026-11-15，受托） | 理由 |
 |---|---|---|---|

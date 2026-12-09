@@ -4,7 +4,7 @@
  *
  * Why: `main`'s required checks are strict, so PRs merge one at a time, each synced with `main`, each sync
  * re-running CI and re-read by the red team, then `main` runs the full suite again
- * (`docs/plans/ci-throughput-research.md`). GitHub's merge queue needs an organization-owned repo. A train
+ * (`archlang-lab/plans/ci-throughput-research.md`). GitHub's merge queue needs an organization-owned repo. A train
  * cuts `train/<UTC stamp>` from `origin/main`'s tip, merges each member PR's reviewed head into it and opens
  * one ordinary PR against `main` (the train PR). CI runs every leg on a `train/` PR, and the push run for
  * the train's merge commit skips its work when that PR run proved the identical tree (`scripts/ci-proven.mjs`).

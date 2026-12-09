@@ -1,5 +1,5 @@
 /**
- * `arc` edges inside a `room polygon` ring (card ARC2, `docs/plans/arc2-room-arcs.md` §4).
+ * `arc` edges inside a `room polygon` ring (card ARC2, `archlang-lab/plans/arc2-room-arcs.md` §4).
  *
  * ## The byte-identity law
  *

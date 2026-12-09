@@ -915,7 +915,7 @@ function edgeLoopBounds(edges: EdgeLoop): { x: number; y: number; w: number; h: 
 }
 
 /**
- * A `room polygon` ring with `arc` edges (card ARC2, `docs/plans/arc2-room-arcs.md` §4): its exact
+ * A `room polygon` ring with `arc` edges (card ARC2, `archlang-lab/plans/arc2-room-arcs.md` §4): its exact
  * boundary `edges` (one per edge, closing edge last) and its discretised ring `poly` (every vertex
  * plus each arc's canonical interior points, `ringOfEdges` in `src/geometry/room-ring.ts`: at the
  * absolute angles k·7.5° about its centre, so rooms sharing a curve share its vertices), or
