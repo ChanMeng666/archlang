@@ -29,10 +29,15 @@
  *      train branch, the head SHA, the run's `pull_requests` naming the train PR), then every check-run on
  *      that SHA, read row by row (an empty list is "not yet", never "green"). A run that concluded
  *      `failure` passes only when `Benchmark (informational)` is its only failed job ({@link judgeRun}).
- *   3. The train head is a merged head: landing needs a `reviewed <train head>` comment on the train PR,
- *      except for a train of low-tier members only, or one member whose tree is the train head's
- *      ({@link law3}). The build prints each member's re-review focus: the `sync:main` focus with "the
- *      other side" = everything else in the train (main since the member's merge base, plus the others).
+ *   3. The train head is a merged head: landing needs a `reviewed <train head>` comment on the train PR
+ *      when the two sides could meet ({@link law3}, imported from `scripts/sync-main.mjs`): for some member
+ *      a file both sides changed, a hand-resolved or an import-linked file, the member high tier, or a
+ *      high-tier path on its other side. Not for a train of low-tier members only, or one member whose tree
+ *      is the train head's. "The other side" is everything else in the train (main since the member's
+ *      merge base, plus the others). The build and `--land` both derive these facts from git
+ *      ({@link trainSides}; the hand-resolved files by re-checking every merge on the train's first-parent
+ *      line, {@link trainHand}); a fact `--land` cannot re-derive requires the review. The build prints
+ *      each member's re-review focus: the `sync:main` focus against that other side.
  *
  * Build: each PR must be open, target `main`, come from this repository, not be a draft or a `train/` PR,
  * have a pinned SHA and a green CI run on it; any refusal stops the build before anything is created
@@ -100,13 +105,16 @@ import {
   artifactSets,
   CHANGELOG,
   changedExports,
+  commitImportReader,
   defaultRunGen,
+  diff3EditsBase,
   EXPORT_GLOBS,
   focusFiles,
   focusJson,
   importLinked,
-  importReader,
   isRegenerated,
+  law3,
+  mergeBlobs,
   reportLines,
   resolveUnmerged,
   scriptableSets,
@@ -336,22 +344,135 @@ export function headIsFresh({ head, base, members }) {
   return same ? `the train head ${head} is also member #${same.number}'s head: it must be a fresh merge commit` : null;
 }
 
+/** Law 3 ({@link law3} of `scripts/sync-main.mjs`, the one implementation), re-exported for the tests. */
+export { law3 };
+
+const isLowTier = (f) => classify([f]).tier === "low";
+
 /**
- * Law 3: whether landing needs `reviewed <train head>`. Not for a train of low-tier members only (a low
- * PR merged directly needs no review either), nor for one member whose tree is the train head's.
+ * Whether `merge`'s text of `f`, a file both sides changed, is what git gives without judgement:
+ * `git merge-file` of the three texts, clean (`CHANGELOG.md`: the union, with no entry both sides edited,
+ * as {@link resolveUnmerged} scripts it). A file one side deleted is a conflict, so never.
  */
-export function law3({ members, headTree, memberTree }) {
-  if (members.length > 0 && members.every((m) => m.tier === "low"))
-    return { required: false, why: "every member is low tier" };
-  if (members.length === 1 && SHA.test(headTree ?? "") && headTree === memberTree)
-    return { required: false, why: "one member, and the train tree is its reviewed tree" };
-  return {
-    required: true,
-    why:
-      members.length === 1
-        ? "one member, but the train tree differs from its reviewed tree (main moved, or a regeneration)"
-        : `${members.length} members merged together: the train head is a new merged head`,
-  };
+function mergedAsGitWould(io, f, { mb, ours, theirs, merge }) {
+  const [o, t, m] = [ours, theirs, merge].map((rev) => io.show(`${rev}:${f}`));
+  if (o === null || t === null) return o === null && t === null && m === null;
+  if (m === null) return false;
+  const specs = { base: `${mb}:${f}`, ours: `${ours}:${f}`, theirs: `${theirs}:${f}` };
+  if (f === CHANGELOG) {
+    const d3 = mergeBlobs(io, specs, "--diff3");
+    if (d3.status < 0 || d3.status > 127 || diff3EditsBase(d3.stdout.toString("utf8"))) return false;
+  }
+  const r = mergeBlobs(io, specs, f === CHANGELOG ? "--union" : null);
+  return r.status === 0 && Buffer.compare(r.stdout, m) === 0;
+}
+
+/**
+ * The files of one member's merge commit that hold hand work, re-derived from git: a file only one side
+ * changed must hold that side's text, a file neither changed must be untouched, and a file both changed
+ * must be {@link mergedAsGitWould}, unless it is a whole-file artifact of both sides (scripted to the
+ * train's side, then regenerated on the tip). Low-tier paths are left out, as in {@link focusFiles}.
+ */
+export function mergeHand(io, { merge, ours, theirs }) {
+  const bases = io.git("merge-base", "--all", ours, theirs).split(/\s+/).filter(Boolean);
+  if (bases.length !== 1) throw new Error(`the merge ${merge} has ${bases.length} merge bases`);
+  const mb = bases[0];
+  const diff = (a, b) => new Set(io.names("diff", "--name-only", "--no-renames", a, b));
+  const [inOurs, inTheirs, notOurs, notTheirs] = [
+    diff(mb, ours),
+    diff(mb, theirs),
+    diff(ours, merge),
+    diff(theirs, merge),
+  ];
+  const sets = scriptableSets(io.showText(`${ours}:${ARTIFACTS_JSON}`), io.showText(`${theirs}:${ARTIFACTS_JSON}`));
+  const hand = [];
+  for (const f of [...new Set([...notOurs, ...notTheirs])].sort()) {
+    if (isLowTier(f)) continue;
+    const a = inOurs.has(f);
+    const b = inTheirs.has(f);
+    if (!a && !b) hand.push(f);
+    else if (!a) {
+      if (notTheirs.has(f)) hand.push(f);
+    } else if (!b) {
+      if (notOurs.has(f)) hand.push(f);
+    } else if (!isRegenerated(f, sets) && !mergedAsGitWould(io, f, { mb, ours, theirs, merge })) hand.push(f);
+  }
+  return hand;
+}
+
+/**
+ * The hand-resolved files of a train, per member number, re-derived from git (never from the record):
+ * the first-parent line from `head` down to `base` is each member's merge commit (its second parent the
+ * member's pinned SHA, once) and, on top only, the regeneration commit (whole-file artifacts only). A
+ * member with no merge commit of its own (contained in an earlier one) has none. Throws on any other shape.
+ */
+export function trainHand(io, { base, head, members }) {
+  const byPin = new Map(members.map((m) => [m.pinned, m.number]));
+  const hand = {};
+  let sha = head;
+  for (let step = 0; sha !== base; step++) {
+    if (step > members.length)
+      throw new Error(`the first-parent line from ${head} does not reach the base ${base} through the members' merges`);
+    const parents = io.git("rev-list", "--parents", "-n", "1", sha).split(/\s+/).slice(1);
+    if (parents.length === 1 && step === 0) {
+      const sets = artifactSets([
+        io.showText(`${sha}:${ARTIFACTS_JSON}`),
+        io.showText(`${parents[0]}:${ARTIFACTS_JSON}`),
+      ]);
+      const other = io
+        .names("diff", "--name-only", "--no-renames", parents[0], sha)
+        .filter((f) => !isRegenerated(f, sets));
+      if (other.length > 0)
+        throw new Error(`the top commit ${sha} changes files no generator owns: ${other.join(", ")}`);
+    } else if (parents.length === 2 && byPin.has(parents[1]) && !(byPin.get(parents[1]) in hand)) {
+      hand[byPin.get(parents[1])] = mergeHand(io, { merge: sha, ours: parents[0], theirs: parents[1] });
+    } else throw new Error(`the commit ${sha} is neither a member's merge nor the regeneration on top`);
+    sha = parents[0];
+  }
+  return hand;
+}
+
+/**
+ * Law 3's facts for every member, from git alone; the build and `--land` both call it, so neither reads a
+ * value the other wrote. Per member: its merge base with `base`, `prFiles` (what it changed since), the
+ * other side's `otherFiles` (main since that base, plus every other member's files), the {@link focusFiles}
+ * overlap and hand-resolved files ({@link trainHand}), the {@link importLinked} files on the head's tree,
+ * and `sets` (the artifacts). A hand list that cannot be re-derived sets `error` on every member.
+ */
+export function trainSides(io, { base, head, members }) {
+  let hand = {};
+  let error = null;
+  try {
+    hand = trainHand(io, { base, head, members });
+  } catch (e) {
+    error = `the train's merges could not be re-derived: ${e.message}`;
+  }
+  const importsOf = commitImportReader(io, head);
+  const headJson = io.showText(`${head}:${ARTIFACTS_JSON}`);
+  const own = new Map();
+  for (const m of members) {
+    const mb = io.git("merge-base", m.pinned, base);
+    own.set(m.number, { mb, files: io.names("diff", "--name-only", "--no-renames", mb, m.pinned) });
+  }
+  const sides = {};
+  for (const m of members) {
+    const { mb, files: prFiles } = own.get(m.number);
+    const otherFiles = [
+      ...io.names("diff", "--name-only", "--no-renames", mb, base),
+      ...members.filter((k) => k.number !== m.number).flatMap((k) => own.get(k.number).files),
+    ];
+    const sets = artifactSets([headJson, io.showText(`${m.pinned}:${ARTIFACTS_JSON}`)]);
+    sides[m.number] = {
+      mb,
+      prFiles,
+      otherFiles,
+      sets,
+      ...focusFiles({ prFiles, mainFiles: otherFiles, hand: hand[m.number] ?? [], sets }),
+      importLinked: importLinked({ prFiles, mainFiles: otherFiles, importsOf, sets }),
+      ...(error ? { error } : {}),
+    };
+  }
+  return sides;
 }
 
 /**
@@ -492,9 +613,11 @@ export function renderBody({ rec, law, focusText, cap = FOCUS_CAP }) {
 /**
  * Every refusal and every pending item before landing, from what was read. `f` holds `rec`, the train
  * PR's view (`train`), `mainSha`, the members' views by number (`members`), what was re-derived per member
- * (`derived[n]`: `{ tier, contained }`, the tier from `classify()` and whether the pin is in the train
- * head), `ciRun` and its `jobs`, the check-runs response (`checks`) and the trees for law 3 (`headTree`,
- * `memberTree`). Refusals carry a `kind`: `review` (law 3) is the only one a `--wait` waits through.
+ * (`derived[n]`: `{ tier, contained, side }`, the tier from `classify()`, whether the pin is in the train
+ * head, and law 3's facts from {@link trainSides}), `ciRun` and its `jobs`, the check-runs response
+ * (`checks`) and the trees for law 3 (`headTree`, `memberTree`). Law 3 reads only the re-derived tier and
+ * side; a missing one requires the review. Refusals carry a `kind`: `review` (law 3) is the only one a
+ * `--wait` waits through.
  */
 export function landVerdict(f) {
   const { rec, train } = f;
@@ -519,7 +642,8 @@ export function landVerdict(f) {
     const v = f.members?.[m.number];
     const d = f.derived?.[m.number];
     const who = `member #${m.number}`;
-    tiered.push({ ...m, tier: d?.tier ?? m.tier });
+    // Law 3 reads only re-derived facts: the recomputed tier and the sides; without them it fails closed.
+    tiered.push({ number: m.number, tier: d?.tier ?? null, side: d?.side ?? null });
     if (v?.state !== "OPEN") {
       refuse("member", `${who} is ${v?.state}, not OPEN: abandon and rebuild`);
       continue;
@@ -536,7 +660,7 @@ export function landVerdict(f) {
       refuse("member", `${who}'s newest approval is not \`reviewed ${m.pinned}\` (law 1)`);
     if (d?.contained !== true) refuse("member", `${who}'s pinned ${m.pinned} is not in the train head`);
   }
-  const law = law3({ members: tiered, headTree: f.headTree, memberTree: f.memberTree });
+  const law = law3({ members: tiered, headTree: f.headTree, memberTree: f.memberTree, other: OTHER_SIDE });
   if (law.required && !approvedAt(train?.comments, rec.head))
     refuse("review", `law 3: the train PR's newest approval is not \`reviewed ${rec.head}\` (${law.why})`);
   const s = judgeRun(f.ciRun, f.jobs, "the train head");
@@ -999,35 +1123,32 @@ export function main(argv, opts = {}) {
       // already contained; checked anyway, before anything is pushed.
       const stale = headIsFresh({ head, base, members });
       if (stale) throw new Stop(2, [`${stale}; nothing was pushed`]);
+      // 6. Law 3 and the re-review focus, from git alone, as `--land` re-derives them: per member, the
+      // other side is everything else in the train.
+      const sides = trainSides(t, { base, head, members });
       const law = law3({
-        members,
+        members: members.map((m) => ({ number: m.number, tier: m.tier, side: sides[m.number] })),
         headTree: t.git("rev-parse", `${head}^{tree}`),
         memberTree: members.length === 1 ? t.git("rev-parse", `${members[0].pinned}^{tree}`) : null,
+        other: OTHER_SIDE,
       });
-
-      // 6. The re-review focus: per member, the other side is everything else in the train.
-      const importsOf = importReader(wt);
       const exportsDiff = (from, to) =>
         t
           .gitRaw(["diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0", from, to, "--", ...EXPORT_GLOBS])
           .stdout.toString("utf8");
       const focus = {};
       for (const m of members) {
-        const { mb, files: prFiles } = own.get(m.number);
+        const s = sides[m.number];
         const others = members.filter((k) => k.number !== m.number);
-        const otherFiles = [
-          ...t.names("diff", "--name-only", "--no-renames", mb, base),
-          ...others.flatMap((k) => own.get(k.number).files),
-        ];
-        const diffs = [exportsDiff(mb, base), ...others.map((k) => exportsDiff(own.get(k.number).mb, k.pinned))].join(
+        const diffs = [exportsDiff(s.mb, base), ...others.map((k) => exportsDiff(sides[k.number].mb, k.pinned))].join(
           "\n",
         );
-        const fsets = artifactSets([t.showText(`HEAD:${ARTIFACTS_JSON}`), t.showText(`${m.pinned}:${ARTIFACTS_JSON}`)]);
-        const ex = changedExports(diffs, (file) => isRegenerated(file, fsets));
+        const ex = changedExports(diffs, (file) => isRegenerated(file, s.sets));
         focus[m.number] = {
           scripted: m.scripted,
-          ...focusFiles({ prFiles, mainFiles: otherFiles, hand: [], sets: fsets }),
-          importLinked: importLinked({ prFiles, mainFiles: otherFiles, importsOf, sets: fsets }),
+          overlap: s.overlap,
+          hand: s.hand,
+          importLinked: s.importLinked,
           changedExports: ex.declarations,
           changedExportBodies: ex.bodies,
         };
@@ -1223,6 +1344,8 @@ export function main(argv, opts = {}) {
       return cleanup(rec, mergeSha, parents, "proves: unknown (resumed after the merge)");
     }
 
+    // The sides depend only on the record's SHAs: computed once per record across `--wait`'s re-reads.
+    let sidesCache = { key: null, sides: null };
     const read = (train) => {
       const rec = recordOf(train);
       here.git("fetch", "-q", REMOTE, MAIN);
@@ -1238,7 +1361,22 @@ export function main(argv, opts = {}) {
           contained = here.gitOk("merge-base", "--is-ancestor", m.pinned, rec.head);
           tier = tierOf(rec.base, m.pinned);
         }
-        derived[m.number] = { tier, contained };
+        derived[m.number] = { tier, contained, side: null };
+      }
+      // Law 3's sides, re-derived from git (the record's head, base and pins; nothing the build wrote).
+      // Missing commits or any git failure leave `side` null, and law 3 then requires the review.
+      if (haveHead && rec.members.every((m) => derived[m.number].tier !== null)) {
+        const key = [rec.base, rec.head, ...rec.members.map((m) => `${m.number}:${m.pinned}`)].join(" ");
+        if (sidesCache.key !== key) {
+          let sides = null;
+          try {
+            sides = trainSides(here, { base: rec.base, head: rec.head, members: rec.members });
+          } catch (e) {
+            log(`law 3: the two sides could not be re-derived (${e.message})`);
+          }
+          sidesCache = { key, sides };
+        }
+        for (const m of rec.members) derived[m.number].side = sidesCache.sides?.[m.number] ?? null;
       }
       const one = rec.members.length === 1;
       const treeOf = (sha) => ghJson(["api", `repos/${repo}/git/commits/${sha}`])?.tree?.sha ?? null;

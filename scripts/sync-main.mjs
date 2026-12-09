@@ -33,9 +33,11 @@
  *      branch, so it would never see what the merge did; after the commit `origin/main...HEAD` is the same
  *      diff as this one (main's tip is then the merge base). A violation leaves the merge uncommitted, exit 2.
  *   6. `git commit --no-edit` (git's merge message).
- *   7. The re-review focus. The merged head is always red-teamed again: a clean merge with no shared
- *      file can still break the PR (a function main changed, called from a file only the PR touched).
- *      The block says where to look first: (a) overlap, files both the PR (BASE..OLD_HEAD) and main
+ *   7. The re-review focus and law 3 ({@link law3}, the one implementation the merge train imports): the
+ *      merged head is red-teamed again when the two sides could meet, that is when (a)–(c) below are not
+ *      all empty, the PR is high tier, or main brought a high-tier path; the last line says which, and
+ *      without a new review it prints the two-line re-pin comment ({@link law3Lines}). The block says
+ *      where to look first: (a) overlap, files both the PR (BASE..OLD_HEAD) and main
  *      (BASE..main) changed ({@link focusFiles}); (b) the conflicts resolved by hand; (c) code main changed
  *      that a PR-changed file imports or is imported by, one level, by the import reading of
  *      `scripts/nearest-tests.mjs` ({@link importLinked}); (d) in `.ts`/`.mjs` files, the export
@@ -56,9 +58,11 @@
  * would miss a conflict resolved to exactly one side's text, so it is recorded where it is known. If the
  * record is gone, `--continue` falls back to that recomputation and says what it can miss.
  *
- * `--json` prints `{ upToDate, head, oldHead, scripted, hand, pushed, focus }` on stdout, `focus` being
- * `{ overlap, hand, importLinked, changedExports, changedExportBodies }`, or `null` when nothing was merged
- * (`hand`: every conflict resolved by hand; `focus.hand`: those not low tier). Progress goes to stderr.
+ * `--json` prints `{ upToDate, head, oldHead, scripted, hand, pushed, focus, law3, repin }` on stdout,
+ * `focus` being `{ overlap, hand, importLinked, changedExports, changedExportBodies }`, `law3`
+ * `{ required, why }`, `repin` the re-pin comment's text (null when a review is needed); the last three
+ * `null` when nothing was merged (`hand`: every conflict resolved by hand; `focus.hand`: those not low
+ * tier). A `--continue` without the merge's record cannot waive law 3. Progress goes to stderr.
  * Exit codes: 0 done, 2 stopped for an agent, 1 error. Zero dependencies, plain Node.
  */
 import { spawnSync } from "node:child_process";
@@ -173,22 +177,26 @@ const split0 = (s) => s.split("\0").filter(Boolean);
  * is `git show` as a Buffer or null.
  */
 export function mergeStages(io, path, mode) {
+  const r = mergeBlobs(io, { base: `:1:${path}`, ours: `:2:${path}`, theirs: `:3:${path}` }, mode);
+  if (r.status < 0 || r.status > 127) throw new Error(`git merge-file ${mode} failed: ${r.stderr.toString()}`);
+  return r.stdout;
+}
+
+/**
+ * `git merge-file [mode] -p ours base theirs` over three `git show` specs (an absent one is empty); the
+ * spawn result: `status` is the number of conflicts, or above 127 on an error (a binary file).
+ */
+export function mergeBlobs(io, specs, mode = null) {
   const { root, run, show } = io;
   const dir = mkdtempSync(join(tmpdir(), "sync-main-"));
   try {
     const files = {};
-    for (const [name, stage] of [
-      ["base", 1],
-      ["ours", 2],
-      ["theirs", 3],
-    ]) {
+    for (const name of ["base", "ours", "theirs"]) {
       files[name] = join(dir, name);
-      writeFileSync(files[name], show(`:${stage}:${path}`) ?? Buffer.alloc(0));
+      writeFileSync(files[name], show(specs[name]) ?? Buffer.alloc(0));
     }
-    // The exit code is the number of conflicts (or 255 on an error, which `ok` refuses).
-    const r = run("git", ["merge-file", mode, "-p", files.ours, files.base, files.theirs], { cwd: root, ok: "any" });
-    if (r.status < 0 || r.status > 127) throw new Error(`git merge-file ${mode} failed: ${r.stderr.toString()}`);
-    return r.stdout;
+    const flags = mode ? [mode, "-p"] : ["-p"];
+    return run("git", ["merge-file", ...flags, files.ours, files.base, files.theirs], { cwd: root, ok: "any" });
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
   }
@@ -283,6 +291,88 @@ export function importLinked({ prFiles, mainFiles, importsOf, sets = {} }) {
   return linked;
 }
 
+const TIERS = ["low", "medium", "high"];
+const SHA = /^[0-9a-f]{40}$/;
+const HOW = { imports: "imports", "imported by": "is imported by" };
+
+/**
+ * Law 3 of `docs/agents/commands.md` § Merging a PR, its one implementation (`sync:main` prints it; the
+ * merge train builds and lands by it): whether a merged head needs a new `reviewed <sha>`. Returns
+ * `{ required, why }`, `why` naming the deciding fact.
+ *
+ * `members`: `[{ number?, tier, side }]` (no `number` for `sync:main`'s one PR). `side` holds the member's
+ * focus (`overlap`, `hand` from {@link focusFiles}; `importLinked` from {@link importLinked}) and
+ * `otherFiles`, every path the other side changed; `null` or `{ error }` when it could not be derived.
+ * `headTree`/`memberTree`: the merged head's tree and the one member's reviewed tree. `other` names the
+ * other side in `why`.
+ *
+ * No new review when every member is low tier, or one member's tree is the head's, or when for every
+ * member: nothing shared, hand-resolved or import-linked; the member not high tier; and no high-tier path
+ * on the other side (high-tier paths reach the rest through YAML, npm scripts and config, which the import
+ * reading cannot see). It is a waiver, so it fails closed: a fact that is missing requires the review.
+ */
+export function law3({ members, headTree = null, memberTree = null, other = "main" }) {
+  const who = (m) => (m.number === undefined ? "the PR" : `#${m.number}`);
+  if (members.length > 0 && members.every((m) => m.tier === "low"))
+    return {
+      required: false,
+      why: members.length === 1 && members[0].number === undefined ? "the PR is low tier" : "every member is low tier",
+    };
+  if (members.length === 1 && SHA.test(headTree ?? "") && headTree === memberTree)
+    return { required: false, why: "one member, and the train tree is its reviewed tree" };
+  if (members.length === 0) return { required: true, why: "no member" };
+  const reasons = [];
+  let otherLow = true;
+  for (const m of members) {
+    const s = m.side;
+    const against = m.number === undefined ? "" : ` (the other side of ${who(m)})`;
+    if (!s || s.error || !Array.isArray(s.otherFiles)) {
+      reasons.push(`${who(m)}: the two sides could not be derived${s?.error ? ` (${s.error})` : ""}`);
+      continue;
+    }
+    const otherTier = classify(s.otherFiles);
+    if (otherTier.tier !== "low") otherLow = false;
+    const highOther = otherTier.reasons.find((r) => r.tier === "high");
+    const link = (s.importLinked ?? [])[0];
+    if (!TIERS.includes(m.tier)) reasons.push(`${who(m)}'s tier is unknown`);
+    else if (m.tier === "high") reasons.push(`${who(m)} is high tier`);
+    else if (highOther) reasons.push(`${other} changed high-tier ${highOther.file}${against}`);
+    else if ((s.overlap ?? []).length > 0) reasons.push(`${who(m)} and ${other} both changed ${s.overlap[0]}`);
+    else if ((s.hand ?? []).length > 0) reasons.push(`${who(m)}: ${s.hand[0]} was resolved by hand`);
+    else if (link)
+      reasons.push(
+        `${other} changed ${link.file}, which ${HOW[link.via[0].how] ?? link.via[0].how} ${link.via[0].file}`,
+      );
+  }
+  if (reasons.length > 0) return { required: true, why: reasons.join("; ") };
+  return {
+    required: false,
+    why: otherLow
+      ? `${other} brought only low-tier files`
+      : "no shared, hand-resolved or import-linked file, and no high-tier path on either side",
+  };
+}
+
+/**
+ * The lines `sync:main` prints for law 3: the verdict, and with no new review needed the comment that
+ * re-pins the PR, its second line citing the old pin. It is posted only while that old pin is the PR's
+ * newest approval: the waiver carries a review of `oldHead`, never of anything else.
+ */
+export function law3Lines({ law, head, oldHead }) {
+  if (law.required) return [`law 3: new review needed (${law.why})`];
+  return [
+    `law 3: no new review needed (${law.why})`,
+    `re-pin: if the PR's newest approval is \`reviewed ${oldHead}\`, post this comment, both lines:`,
+    ...repinComment({ law, head, oldHead }),
+  ];
+}
+
+/** The two-line re-pin comment: `reviewed <head>`, then the old pin and why law 3 waives the read. */
+export const repinComment = ({ law, head, oldHead }) => [
+  `reviewed ${head}`,
+  `re-pinned from reviewed ${oldHead}: sync:main merged main, law 3 needs no new review (${law.why})`,
+];
+
 /**
  * `importsOf(file)` for {@link importLinked}: the repository paths a code file imports, read from the
  * working tree at `root` (the merged head, just committed) by the import reading of
@@ -297,6 +387,28 @@ export function importReader(root) {
       if (CODE.test(file) && existsSync(abs)) {
         const text = readFileSync(abs, "utf8");
         found = [...text.matchAll(SPEC)].map((m) => resolveSpec(root, file, m[1])).filter((p) => p !== null);
+      }
+      importCache.set(file, found);
+    }
+    return importCache.get(file);
+  };
+}
+
+/**
+ * {@link importReader} on a commit instead of a working tree: the texts and the file list of `rev`, read
+ * through `io` (`names`, `showText`), so the merge train's build and `--land` read the same head alike.
+ */
+export function commitImportReader(io, rev) {
+  const files = new Set(io.names("ls-tree", "-r", "--name-only", rev));
+  const importCache = new Map();
+  return (file) => {
+    if (!importCache.has(file)) {
+      let found = [];
+      if (CODE.test(file) && files.has(file)) {
+        const text = io.showText(`${rev}:${file}`) ?? "";
+        found = [...text.matchAll(SPEC)]
+          .map((m) => resolveSpec("", file, m[1], (cand) => files.has(cand)))
+          .filter((p) => p !== null);
       }
       importCache.set(file, found);
     }
@@ -526,7 +638,19 @@ export function main(argv, opts = {}) {
           else pushFailed = true;
         }
         if (args.json) {
-          out(JSON.stringify({ upToDate: true, head: oldHead, oldHead, scripted: [], hand: [], pushed, focus: null }));
+          out(
+            JSON.stringify({
+              upToDate: true,
+              head: oldHead,
+              oldHead,
+              scripted: [],
+              hand: [],
+              pushed,
+              focus: null,
+              law3: null,
+              repin: null,
+            }),
+          );
         } else {
           out(`up to date: ${branch} already contains ${REMOTE_MAIN} (${mainHead})`);
           out(`head: ${oldHead}`);
@@ -693,6 +817,12 @@ export function main(argv, opts = {}) {
       changedExports: exportsChanged.declarations,
       changedExportBodies: exportsChanged.bodies,
     };
+    // Without the record, a conflict resolved to one side's text is missed: law 3 cannot be waived.
+    const side =
+      state.recorded === false
+        ? { error: `no record of the hand-resolved conflicts in ${STATE}` }
+        : { ...focus, otherFiles: mainFiles };
+    const law = law3({ members: [{ tier: classify(prFiles).tier, side }] });
 
     // ---- 8. push, after the focus exists: a failed push still reports it ----
     const pushed = args.push ? push() : false;
@@ -706,11 +836,14 @@ export function main(argv, opts = {}) {
           hand: uniqSorted(state.hand),
           pushed,
           focus: focusJson(focus),
+          law3: law,
+          repin: law.required ? null : repinComment({ law, head, oldHead: state.oldHead }).join("\n"),
         }),
       );
     } else {
       out(`merged ${REMOTE_MAIN} (${state.mainHead}) into ${state.branch} (was ${state.oldHead})`);
       for (const l of reportLines({ head, scripted: state.scripted, regenerated, focus })) out(l);
+      for (const l of law3Lines({ law, head, oldHead: state.oldHead })) out(l);
     }
     if (args.push && !pushed) {
       log(`the merge is committed (${head}) but not pushed; push it with \`git push ${REMOTE} ${branch}\``);

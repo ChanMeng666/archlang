@@ -31,7 +31,11 @@ const ALIAS = {
 };
 export const SPEC = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']([^"']+)["']/g;
 
-export function resolveSpec(ROOT, fromFile, spec) {
+/**
+ * The repository path an import `spec` in `fromFile` names, or null. `exists(path)` says whether a
+ * candidate path exists (default: on disk under `ROOT`; `sync-main.mjs` passes a commit's file list).
+ */
+export function resolveSpec(ROOT, fromFile, spec, exists = (cand) => existsSync(join(ROOT, cand))) {
   if (ALIAS[spec]) return ALIAS[spec];
   if (!spec.startsWith(".")) return null;
   const base = posix.normalize(posix.join(posix.dirname(fromFile), spec));
@@ -45,7 +49,7 @@ export function resolveSpec(ROOT, fromFile, spec) {
     `${stem}.js`,
     `${base}/index.ts`,
   ]) {
-    if (existsSync(join(ROOT, cand))) return cand;
+    if (exists(cand)) return cand;
   }
   return null;
 }

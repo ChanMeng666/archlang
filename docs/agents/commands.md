@@ -102,10 +102,13 @@ job map is `ci.yml` itself: its header and each job's comment.
 1. A merge is pinned to the reviewed commit (`--match-head-commit <full sha>`, never `--auto`), after a
    `reviewed <sha>` comment (medium and high tier).
 2. CI is the full gate. A narrowing may skip only work that cannot be affected by the change.
-3. After `main` is merged into a PR, the red team reads the merged head, and that head is the one
-   pinned. `sync:main` hands the red team a focus list; it never waives the read. A train head is a
-   merged head too: `--land` needs `reviewed <train head>`, except for one member whose tree is the
-   train's, and for a train of low-tier members only.
+3. A merged head (a PR head after `sync:main`, or a train head) is the one pinned. The red team reads it
+   again only when the two sides could meet: a file both changed, a hand-resolved or import-linked file,
+   a high-tier member, or a high-tier path on the other side (YAML, npm scripts and config link it
+   unseen). A train of low-tier members, or one member whose tree is the train's, needs none. The
+   script says whether (its `law 3:` line); a fact it cannot derive asks for the read. CI on the merged
+   head is never waived. Trade-off: a clean merge with no link can still break a PR; reverse this when a
+   break reaches `main` that a read of the merged head would have caught.
 
 Code PRs land by merge train (`npm run train`): one full CI run for several reviewed PRs. Before merging
 anything into `main`, check for an open `train/*` PR (`gh pr list --search "head:train/"`) and do not move
@@ -130,8 +133,8 @@ anything into `main`, check for an open `train/*` PR (`gh pr list --search "head
    40-character sha>`, a merge commit, since a squash or rebase re-creates allowlisted gitleaks lines.)
    1. `npm run train -- <pr> [<pr>…]` (`--dry-run` first if in doubt). What it refuses, merges, drops
       and prints: the header of `scripts/merge-train.mjs`.
-   2. While CI runs: red-team the train head with the printed focus block (step 4) and post `reviewed
-      <train head>` on the train PR, unless the script says it is not needed.
+   2. While CI runs, if its `law 3:` line asks: red-team the train head with the printed focus block
+      (step 4) and post `reviewed <train head>` on the train PR.
    3. The coordinator, never an executor that authored a member, runs `npm run train -- --land <train
       pr> --wait` with the train PR number the build printed. It re-derives every member fact from
       GitHub and git, refuses unless every pin, review and check-run still holds, merges with
@@ -139,20 +142,19 @@ anything into `main`, check for an open `train/*` PR (`gh pr list --search "head
    - **Red train:** read the failing job (`gh run view <id> --log-failed`). If one member is clearly the
      cause, `npm run train -- --abandon <train pr>` and build again without it; if not, halve. `main`
      moved before landing (`--land` says "rebuild"): abandon and build again; the members' reviews hold,
-     the new train head needs its own.
+     and the new build's `law 3:` line says whether its head needs one.
 3. **A PR dropped from a train** (if it conflicted with an earlier member, first let that member land),
    or one landing alone while BEHIND: `npm run sync:main -- --push` in the PR's worktree (never
    `gh pr update-branch`: GitHub's textual merge stales generated artifacts). If it stops (exit 2),
-   resolve the listed files, then `--continue`. Then, in this order: wait for CI on the new head;
-   red-team the merged head with the focus block it printed (step 4); post `reviewed <new full sha>`;
-   board the next train, or merge with `--match-head-commit <new full sha>` once the required checks pass.
+   resolve the listed files, then `--continue`. Then, in this order: if its `law 3:` line asks,
+   red-team the merged head (step 4) and post `reviewed <new full sha>`; if not, and the old pin is the
+   newest approval, post the two-line re-pin comment it printed; wait for CI on the new head; board the
+   next train, or merge with `--match-head-commit <new full sha>` once the required checks pass.
    A later push voids the pin. Several PRs BEHIND at once board a train, never one sync each.
-4. A PR that merged `main` after its review is red-teamed again on the merged head, every time, and so
-   is a train head: a clean merge with no shared file can still break it. The brief includes the focus
-   block `sync:main` or the train printed.
+4. A re-read of a merged head (law 3) gets in its brief the focus block `sync:main` or the train printed.
 5. PRs touching the same records (`CHANGELOG.md` `[Unreleased]`, handoff, cards) board one train, or are
    STACKED: the next branches from the previous PR's head and, once that merges, runs `npm run sync:main
-   -- --push`, then step 4, then the coordinator re-pins (step 3). A stacked PR (base not `main`) cannot
+   -- --push`, then follows step 3's order. A stacked PR (base not `main`) cannot
    board a train.
 
 ## Release

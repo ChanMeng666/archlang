@@ -407,6 +407,8 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
         importLinked: ["src/dep.ts"],
         changedExports: ["src/dep.ts: fresh", "src/dep.ts: old"],
       },
+      law3: { required: true, why: "the PR and main both changed src/shared.txt" },
+      repin: null,
     });
     expect(j).not.toHaveProperty("reviewCarries");
     expect([...j.scripted].sort()).toEqual(["CHANGELOG.md", "gen/out.txt"]);
@@ -431,18 +433,22 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
       hand: [],
       pushed: false,
       focus: null,
+      law3: null,
+      repin: null,
     });
     expect(again.err.join("\n")).toContain("not pushed (already up to date)");
   });
 
-  it("text mode ends with the focus block and the new head's full SHA; a failed push still prints it", () => {
+  it("text mode: the focus block, the new head's full SHA, then law 3 and the re-pin; a failed push still prints it", () => {
     const r = setup(BASE);
     r.commit(r.work, { "src/a.txt": "A\n" }, "pr");
     r.commit(r.origin, { "src/b.txt": "B\n" }, "main");
+    const oldHead = r.git(r.work, "rev-parse", "HEAD");
     r.git(r.work, "remote", "set-url", "--push", "origin", join(r.root, "no-such-remote"));
     const res = r.run(["--no-gen", "--push"]);
     expect(res.code).toBe(1);
     const head = r.git(r.work, "rev-parse", "HEAD");
+    const why = "no shared, hand-resolved or import-linked file, and no high-tier path on either side";
     expect(res.out.slice(1)).toEqual([
       `re-review focus (red-team the merged head ${head}; start here):`,
       "  overlap (both the PR and main changed): none",
@@ -451,9 +457,57 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
       "  export declarations main added/removed (grep their callers in the PR): none",
       "  exports whose body main changed (grep their callers in the PR): none",
       `head: ${head}`,
+      `law 3: no new review needed (${why})`,
+      `re-pin: if the PR's newest approval is \`reviewed ${oldHead}\`, post this comment, both lines:`,
+      `reviewed ${head}`,
+      `re-pinned from reviewed ${oldHead}: sync:main merged main, law 3 needs no new review (${why})`,
     ]);
     expect(res.err.join("\n")).toContain("git push failed");
     expect(res.err.join("\n")).toContain(`the merge is committed (${head}) but not pushed`);
+  });
+
+  it("law 3: waived when main brought only records; required for a link, a high-tier path, no record", () => {
+    const r = setup(BASE);
+    r.commit(
+      r.work,
+      {
+        "src/pr.ts": 'import { old } from "./dep.js";\nexport const pr = old;\nexport const two = 2;\n',
+        "src/a.txt": "A\n",
+      },
+      "pr",
+    );
+    const sync = () => {
+      const oldHead = r.git(r.work, "rev-parse", "HEAD");
+      const res = r.run(["--no-gen", "--json"]);
+      expect(res.code, res.err.join("\n")).toBe(0);
+      return { ...res.json(), was: oldHead };
+    };
+    r.commit(r.origin, { "docs/plans/notes.md": "records only\n" }, "main: records");
+    const records = sync();
+    expect(records.law3).toEqual({ required: false, why: "main brought only low-tier files" });
+    expect(records.repin).toBe(
+      `reviewed ${records.head}\nre-pinned from reviewed ${records.was}: sync:main merged main, ` +
+        "law 3 needs no new review (main brought only low-tier files)",
+    );
+    r.commit(r.origin, { "src/dep.ts": "export function old() {\n  return 3;\n}\n" }, "main: a module the PR imports");
+    expect(sync()).toMatchObject({
+      law3: { required: true, why: "main changed src/dep.ts, which is imported by src/pr.ts" },
+      repin: null,
+    });
+    r.commit(r.origin, { ".github/workflows/ci.yml": "on: push\n" }, "main: a workflow");
+    expect(sync().law3).toEqual({ required: true, why: "main changed high-tier .github/workflows/ci.yml" });
+    // A --continue that lost the merge's record cannot tell every hand-resolved file: no waiver.
+    r.commit(r.origin, { "src/a.txt": "main\n" }, "main: a conflict");
+    expect(r.run(["--no-gen"]).code).toBe(2);
+    rmSync(join(r.work, r.git(r.work, "rev-parse", "--git-path", "sync-main.json")));
+    r.write(r.work, { "src/a.txt": "both\n" });
+    r.git(r.work, "add", "src/a.txt");
+    const lost = r.run(["--continue", "--no-gen", "--json"]);
+    expect(lost.code, lost.err.join("\n")).toBe(0);
+    expect(lost.json().law3).toEqual({
+      required: true,
+      why: "the PR: the two sides could not be derived (no record of the hand-resolved conflicts in sync-main.json)",
+    });
   });
 
   it("a rename counts both paths (--no-renames): main's edit of the old path overlaps the PR", () => {

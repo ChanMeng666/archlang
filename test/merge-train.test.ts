@@ -294,6 +294,72 @@ describe("pure cores", () => {
     ).toBe(true);
   });
 
+  it("law 3 asks for a new review only when the two sides meet: the truth table", () => {
+    const side = (over: Record<string, unknown> = {}) => ({
+      overlap: [],
+      hand: [],
+      importLinked: [],
+      otherFiles: ["src/m.ts"],
+      ...over,
+    });
+    const pr = (over: Record<string, unknown> = {}, tier = "medium") => ({ tier, side: side(over) });
+    const verdict = (members: unknown[], other?: string) => law3({ members, headTree: A, memberTree: B, other });
+    // Waived: main brought only low-tier files; main brought code with no link to the PR.
+    expect(verdict([pr({ otherFiles: ["docs/plans/x/cards.md", "docs/agents/gotchas.md"] })])).toEqual({
+      required: false,
+      why: "main brought only low-tier files",
+    });
+    expect(verdict([pr()])).toEqual({
+      required: false,
+      why: "no shared, hand-resolved or import-linked file, and no high-tier path on either side",
+    });
+    // Required: each way the two sides can meet, named.
+    const why = (members: unknown[]) => {
+      const v = verdict(members);
+      expect(v.required).toBe(true);
+      return v.why;
+    };
+    expect(why([pr({ overlap: ["src/a.ts"] })])).toBe("the PR and main both changed src/a.ts");
+    expect(why([pr({ hand: ["src/a.ts"] })])).toBe("the PR: src/a.ts was resolved by hand");
+    const link = (how: string) => [{ file: "src/m.ts", via: [{ file: "src/a.ts", how }] }];
+    expect(why([pr({ importLinked: link("imports") })])).toBe("main changed src/m.ts, which imports src/a.ts");
+    expect(why([pr({ importLinked: link("imported by") })])).toBe(
+      "main changed src/m.ts, which is imported by src/a.ts",
+    );
+    expect(why([pr({}, "high")])).toBe("the PR is high tier");
+    expect(why([pr({ otherFiles: ["docs/plans/x.md", ".github/workflows/ci.yml"] })])).toBe(
+      "main changed high-tier .github/workflows/ci.yml",
+    );
+    expect(why([pr({ otherFiles: ["package.json"] })])).toBe("main changed high-tier package.json");
+    // Underivable: no side, a side with an error, or an unknown tier.
+    expect(why([{ tier: "medium", side: null }])).toBe("the PR: the two sides could not be derived");
+    expect(why([{ tier: "medium", side: { error: "no record" } }])).toBe(
+      "the PR: the two sides could not be derived (no record)",
+    );
+    expect(why([pr({}, "unknown")])).toBe("the PR's tier is unknown");
+    // A train: two members that overlap each other; every member is judged, each fact named.
+    const member = (number: number, over: Record<string, unknown>, tier = "medium") => ({
+      number,
+      tier,
+      side: side(over),
+    });
+    const both = verdict(
+      [member(1, { overlap: ["src/x.ts"] }), member(2, { overlap: ["src/x.ts"] })],
+      "the rest of the train",
+    );
+    expect(both).toEqual({
+      required: true,
+      why: "#1 and the rest of the train both changed src/x.ts; #2 and the rest of the train both changed src/x.ts",
+    });
+    expect(
+      verdict([member(1, {}), member(2, { otherFiles: ["scripts/merge-train.mjs"] })], "the rest of the train").why,
+    ).toBe("the rest of the train changed high-tier scripts/merge-train.mjs (the other side of #2)");
+    expect(verdict([member(1, {}), member(2, {}, "low")], "the rest of the train").required).toBe(false);
+    // The exemptions come first: every member low tier, whatever the sides; one member whose tree is the head's.
+    expect(law3({ members: [{ tier: "low", side: null }] })).toEqual({ required: false, why: "the PR is low tier" });
+    expect(law3({ members: [member(1, { overlap: ["src/a.ts"] })], headTree: A, memberTree: A }).required).toBe(false);
+  });
+
   it("a dropped PR names what it conflicted with, and the remedy follows", () => {
     expect(conflictedWith(["src/a.ts"], ["src/m.ts"], [{ number: 1, files: ["src/a.ts"] }])).toEqual([1]);
     expect(conflictedWith(["src/a.ts"], ["src/a.ts"], [{ number: 1, files: ["src/b.ts"] }])).toEqual(["main"]);
@@ -508,6 +574,33 @@ describe("pure cores", () => {
     });
     expect(lowOnly.ok).toBe(true);
     expect(lowOnly.law.why).toBe("every member is low tier");
+    // Waived by the re-derived sides alone; the record's tier never stands in for a missing derivation.
+    const side = { overlap: [], hand: [], importLinked: [], otherFiles: ["src/m.ts"] };
+    const apart = refusedBy((f) => {
+      f.train.comments = [];
+      Object.assign(f.derived[1] as object, { side });
+      Object.assign(f.derived[2] as object, { side });
+    });
+    expect(apart.ok).toBe(true);
+    expect(apart.law.why).toBe("no shared, hand-resolved or import-linked file, and no high-tier path on either side");
+    const underived = refusedBy((f) => {
+      f.train.comments = [];
+      Object.assign(f.derived[1] as object, { side });
+    });
+    expect(msgs(underived)).toContain("law 3: the train PR's newest approval is not");
+    expect(msgs(underived)).toContain("#2: the two sides could not be derived");
+    const meet = refusedBy((f) => {
+      f.train.comments = [];
+      Object.assign(f.derived[1] as object, { side: { ...side, overlap: ["src/a.ts"] } });
+      Object.assign(f.derived[2] as object, { side });
+    });
+    expect(msgs(meet)).toContain("#1 and the rest of the train both changed src/a.ts");
+    const lowByRecordOnly = refusedBy((f) => {
+      f.rec = { ...rec, members: rec.members.slice(1) };
+      f.train.comments = [];
+      delete f.derived[2];
+    });
+    expect(msgs(lowByRecordOnly)).toContain("#2: the two sides could not be derived");
   });
 
   it("a Benchmark-only failure lands, with the note; CI still running is pending, never green", () => {
@@ -1052,6 +1145,83 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(r.git(r.origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/train")).toBe("");
     expect(existsSync(join(r.work, ".claude", "worktrees", "train-20261115-010203"))).toBe(false);
     expect(fake.shapesOk()).toEqual([]);
+  });
+
+  it("law 3 from git: waived when the sides do not meet; a merge holding hand work the record hides is caught", () => {
+    const r = setup();
+    r.pr(1, "feat/b", { "src/b.ts": "export const b = 1;\n" });
+    r.pr(2, "feat/c", { "src/c.ts": "export const c = 1;\n" });
+    const base = r.commit(r.origin, { "docs/plans/n.md": "notes\n" }, "main moves: records only");
+    r.git(r.work, "checkout", "-q", "--detach");
+    const out: string[] = [];
+    const err: string[] = [];
+    const run = (argv: string[], gh: (a: string[]) => unknown) => {
+      out.length = 0;
+      err.length = 0;
+      return main(argv, {
+        cwd: r.work,
+        out: (l: string) => out.push(l),
+        err: (l: string) => err.push(l),
+        gh,
+        now: NOW,
+        sleep: () => {},
+        runGen: () => true,
+      });
+    };
+    const fake = fakeGh(r);
+    expect(run(["1", "2", "--json"], fake.gh), err.join("\n")).toBe(0);
+    const j = JSON.parse(out.join("\n"));
+    expect(j.base).toBe(base);
+    expect(j.law3).toEqual({
+      required: false,
+      why: "no shared, hand-resolved or import-linked file, and no high-tier path on either side",
+    });
+    expect(r.prs[99]?.body).toContain("no new review is needed to land");
+
+    // Landing re-derives the same verdict from git: no `reviewed <train head>` needed, so it merges.
+    const merging = fakeGh(r, { merge: () => ({ status: 1, stderr: "stop here" }) });
+    expect(run(["--land", "99"], merging.gh)).toBe(1);
+    expect(merging.calls.filter((c) => c[1] === "merge")).toHaveLength(1);
+
+    // A hand-built head whose first merge also adds a file neither side wrote; the record is rewritten to
+    // match it, and its body still says no review is needed. `--land` re-derives the merges and refuses.
+    const pins = [r.prs[1]?.headRefOid as string, r.prs[2]?.headRefOid as string];
+    r.git(r.work, "checkout", "-q", "--detach", base);
+    r.git(r.work, "merge", "-q", "--no-ff", "--no-commit", pins[0] as string);
+    writeFileSync(join(r.work, "src/evil.ts"), "export const evil = 1;\n");
+    r.git(r.work, "add", "src/evil.ts");
+    r.git(r.work, "commit", "-q", "-m", "Merge pull request #1 from o/feat/b");
+    r.git(r.work, "merge", "-q", "--no-ff", "-m", "Merge pull request #2 from o/feat/c", pins[1] as string);
+    const evil = r.git(r.work, "rev-parse", "HEAD");
+    r.git(r.work, "push", "-q", "origin", `+HEAD:refs/heads/${BRANCH}`);
+    const record = parseRecord(r.prs[99]?.body);
+    Object.assign(r.prs[99] as Pr, {
+      headRefOid: evil,
+      body: (r.prs[99]?.body as string).replace(renderRecord(record), renderRecord({ ...record, head: evil })),
+    });
+    expect(parseRecord(r.prs[99]?.body).head).toBe(evil);
+    const caught = fakeGh(r, { merge: () => ({ status: 0 }) });
+    expect(run(["--land", "99"], caught.gh)).toBe(2);
+    expect(err.join("\n")).toContain("law 3: the train PR's newest approval is not");
+    expect(err.join("\n")).toContain("#1: src/evil.ts was resolved by hand");
+    expect(caught.calls.filter((c) => c[1] === "merge")).toEqual([]);
+
+    // A head whose line is not the members' merges cannot be re-derived: the review is required.
+    // (`git add` by name: the train's worktree sits untracked inside this checkout.)
+    writeFileSync(join(r.work, "src/late.ts"), "export const late = 1;\n");
+    r.git(r.work, "add", "src/late.ts");
+    r.git(r.work, "commit", "-q", "-m", "a commit on top");
+    const late = r.git(r.work, "rev-parse", "HEAD");
+    r.git(r.work, "push", "-q", "origin", `+HEAD:refs/heads/${BRANCH}`);
+    Object.assign(r.prs[99] as Pr, {
+      headRefOid: late,
+      body: renderRecord({ ...record, head: late }),
+    });
+    expect(run(["--land", "99"], caught.gh)).toBe(2);
+    expect(err.join("\n")).toContain("the train's merges could not be re-derived");
+    expect(err.join("\n")).toContain("changes files no generator owns: src/late.ts");
+    expect(caught.calls.filter((c) => c[1] === "merge")).toEqual([]);
+    for (const f of [fake, merging, caught]) expect(f.shapesOk()).toEqual([]);
   });
 
   it("stops a build, dry run or not, on a red main unless declared the fix; goes on when it cannot tell", () => {
