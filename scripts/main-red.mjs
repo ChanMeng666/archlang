@@ -26,7 +26,7 @@ const RED = new Set(["failure", "startup_failure", "timed_out"]);
 
 /**
  * The verdict on a list-workflow-runs response: `{ red: true|false, run, running }` (`run`: the decisive
- * run, `{ id, url, sha, state }`; `running`: how many newer first attempts have not completed), or
+ * run, `{ id, url, sha, state, rerun }`; `running`: how many newer first attempts have not completed), or
  * `{ red: null, why }` when the response cannot tell.
  */
 export function judgeMain(response) {
@@ -39,7 +39,7 @@ export function judgeMain(response) {
     if (r.status !== "completed" && !rerun) running++;
     if ((r.status !== "completed" && !rerun) || r.conclusion === "cancelled") continue;
     const state = rerun ? `is ${r.status} on attempt ${r.run_attempt}, a re-run` : `concluded ${r.conclusion}`;
-    const run = { id: r.id, url: r.html_url, sha: r.head_sha, state };
+    const run = { id: r.id, url: r.html_url, sha: r.head_sha, state, rerun };
     return { red: rerun || RED.has(r.conclusion), run, running };
   }
   return { red: null, why: `no decisive push run among the newest ${runs.length}` };
@@ -48,6 +48,12 @@ export function judgeMain(response) {
 /** The refusal for a red verdict; `override` is how the caller declares the fix. */
 export function redMessage(v, override) {
   const newer = v.running > 0 ? ` (${v.running} newer run(s) still running; wait for them)` : "";
+  // A re-run's earlier attempt is not read (no second call), so it may have been green: say only what is known.
+  if (v.run.rerun)
+    return (
+      `main's CI is being re-run: ci.yml push run ${v.run.id} on ${String(v.run.sha).slice(0, 12)} ${v.run.state}, ` +
+      `${v.run.url}${newer}. Wait for it to finish; if this merge IS the fix, declare it with ${override}`
+    );
   return (
     `main is red: ci.yml push run ${v.run.id} on ${String(v.run.sha).slice(0, 12)} ${v.run.state}, ` +
     `${v.run.url}${newer}. Fix main first; a merge that IS the fix declares it with ${override}`

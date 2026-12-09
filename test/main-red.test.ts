@@ -1,14 +1,18 @@
 /** scripts/main-red.mjs and .claude/hooks/red-main-gate.mjs: no agent merge on a red `main` unless declared the fix. */
 
-import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+// @ts-expect-error — a zero-dep .mjs hook with no type declarations.
+import { redMainExit } from "../.claude/hooks/local-gate.mjs";
 // @ts-expect-error — a zero-dep .mjs hook with no type declarations.
 import { gate, prMerges } from "../.claude/hooks/red-main-gate.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import { judgeMain, mainRunsPath, readMainState, redMessage } from "../scripts/main-red.mjs";
 import { mkTmp } from "./helpers/tmp.js";
+
+const ROOT = resolve(__dirname, "..");
 
 type Run = { id: number; run_number: number; status: string; conclusion: string | null; run_attempt?: number };
 const run = (n: number, status: string, conclusion: string | null = null, run_attempt = 1): Run => ({
@@ -75,6 +79,11 @@ describe("judgeMain: the newest decisive push run decides", () => {
     expect(redMessage({ ...v, running: 1 }, "`--fixes-red-main`")).toMatch(
       /run 9 on a{12} concluded failure, https:\/\/x\/runs\/9 \(1 newer run\(s\) still running.*`--fixes-red-main`$/,
     );
+    // A re-run's earlier attempt is unknown: the message says to wait, not that main is broken.
+    const rerun = judge(run(6, "in_progress", null, 2));
+    const text = redMessage(rerun, "`--fixes-red-main`");
+    expect(text).toMatch(/^main's CI is being re-run: ci\.yml push run 106 .*Wait for it to finish; if this merge IS/);
+    expect(text).not.toContain("main is red");
   });
 });
 
@@ -126,18 +135,18 @@ describe("red-main-gate: which commands it reads", () => {
       'bash -c "gh pr merge 12 --merge"',
       "pwsh -Command 'gh pr merge 12'",
     ])
-      expect(prMerges(c), c).toEqual([{ repo: null }]);
+      expect(prMerges(c), c).toMatchObject([{ repo: null }]);
   });
 
   it("reads the target repository from -R, --repo and a PR URL, before or after merge", () => {
-    expect(prMerges("gh pr merge 3 -R Other/Repo")).toEqual([{ repo: "other/repo" }]);
-    expect(prMerges("gh pr merge 3 --repo=github.com/o/r")).toEqual([{ repo: "o/r" }]);
-    expect(prMerges("gh pr merge 3 -R=o/r")).toEqual([{ repo: "o/r" }]);
-    expect(prMerges("gh pr merge 3 -Ro/r")).toEqual([{ repo: "o/r" }]);
-    expect(prMerges("gh pr -R o/r merge 3")).toEqual([{ repo: "o/r" }]);
-    expect(prMerges("gh pr --repo o/r merge 3 --merge")).toEqual([{ repo: "o/r" }]);
-    expect(prMerges("gh pr merge https://github.com/O/R/pull/3 --merge")).toEqual([{ repo: "o/r" }]);
-    expect(prMerges("gh pr merge https://github.com/a/b/pull/3 -R o/r")).toEqual([{ repo: "o/r" }]);
+    expect(prMerges("gh pr merge 3 -R Other/Repo")).toMatchObject([{ repo: "other/repo" }]);
+    expect(prMerges("gh pr merge 3 --repo=github.com/o/r")).toMatchObject([{ repo: "o/r" }]);
+    expect(prMerges("gh pr merge 3 -R=o/r")).toMatchObject([{ repo: "o/r" }]);
+    expect(prMerges("gh pr merge 3 -Ro/r")).toMatchObject([{ repo: "o/r" }]);
+    expect(prMerges("gh pr -R o/r merge 3")).toMatchObject([{ repo: "o/r" }]);
+    expect(prMerges("gh pr --repo o/r merge 3 --merge")).toMatchObject([{ repo: "o/r" }]);
+    expect(prMerges("gh pr merge https://github.com/O/R/pull/3 --merge")).toMatchObject([{ repo: "o/r" }]);
+    expect(prMerges("gh pr merge https://github.com/a/b/pull/3 -R o/r")).toMatchObject([{ repo: "o/r" }]);
   });
 
   it("ignores mentions, heredoc bodies and other gh commands", () => {
@@ -153,6 +162,18 @@ describe("red-main-gate: which commands it reads", () => {
       "git commit -m @'\ngh pr merge 12\n'@",
     ])
       expect(prMerges(c), c).toEqual([]);
+  });
+
+  it("a token declares only the merge whose own segment it ends, as a comment", () => {
+    const declared = (c: string) => prMerges(c).map((m: { declared: boolean }) => m.declared);
+    expect(declared("gh pr merge 1 --merge #fixes-red-main")).toEqual([true]);
+    expect(declared("gh pr merge 1 --merge #fixes-red-main ")).toEqual([true]);
+    expect(declared("gh pr merge 1; gh pr merge 2 #fixes-red-main")).toEqual([false, true]);
+    expect(declared("gh pr merge 1 #fixes-red-main\ngh pr merge 2")).toEqual([true, false]);
+    expect(declared("gh pr merge 1\n#fixes-red-main")).toEqual([false]);
+    expect(declared("gh pr merge 1 --body x\\ #fixes-red-main")).toEqual([false]);
+    expect(declared("gh pr merge 1 --body 'see #fixes-red-main'")).toEqual([false]);
+    expect(declared("gh pr merge 1 #fixes-red-main-ish")).toEqual([false]);
   });
 });
 
@@ -207,6 +228,17 @@ describe("red-main-gate: the decision", () => {
     // The token counts only as the command's trailing comment.
     expect(decide("gh pr merge 12 --body 'see #fixes-red-main policy'", redState).reason).not.toBeNull();
     expect(decide("gh pr merge 12 #fixes-red-main-ish", redState).reason).not.toBeNull();
+    expect(decide("gh pr merge 1 #fixes-red-main\ngh pr merge 2", redState).reason).not.toBeNull();
+  });
+
+  it("reads a leading cd's directory: a Git Bash drive path, and an unreadable one counts as this repository", () => {
+    // `/d/x` is Git Bash's `D:/x`; elsewhere the plain path stands in for it.
+    const bash = (p: string) =>
+      process.platform === "win32" ? `/${p[0]?.toLowerCase()}${p.slice(2).replace(/\\/g, "/")}` : p;
+    expect(decide(`cd ${bash(repo)} && gh pr merge 12`, redState, other).reason).not.toBeNull();
+    expect(decide(`cd ${bash(other)} && gh pr merge 12`, redState, repo).seen).toEqual([]);
+    for (const lead of ["~/somewhere", join(repo, "..", "missing"), "$HOME/x"])
+      expect(decide(`cd ${lead} && gh pr merge 12`, redState, other).reason, lead).not.toBeNull();
   });
 
   it("lets through: the declared fix, a green main, another repository, a mention; no read for those", () => {
@@ -229,5 +261,45 @@ describe("red-main-gate: the decision", () => {
     const d = decide("gh pr merge 12", { red: null, why: "gh gave no answer within 3000 ms" });
     expect(d.reason).toBeNull();
     expect(d.warnings).toEqual(["could not tell whether main is red (gh gave no answer within 3000 ms); not blocking"]);
+  });
+});
+
+describe("local-gate.mjs loads the red-main gate only for a merge, and survives it not loading", () => {
+  it("loads it only for a shell call that may merge", async () => {
+    let loaded = 0;
+    const load = async () => {
+      loaded++;
+      return { redMainHook: () => 2 };
+    };
+    const call = (tool_name: string, command: string) =>
+      redMainExit({ tool_name, tool_input: { command } }, ROOT, load);
+    expect(await call("Bash", "git status")).toBe(0);
+    expect(await call("Edit", "gh pr merge 5")).toBe(0);
+    expect(loaded).toBe(0);
+    expect(await call("PowerShell", "gh pr merge 5")).toBe(2);
+    expect(loaded).toBe(1);
+  });
+
+  it("with a broken red-main-gate.mjs, local-gate's own blocks hold and the merge runs with a warning", () => {
+    const dir = mkTmp("local-gate-broken-");
+    try {
+      const hooks = join(dir, ".claude", "hooks");
+      mkdirSync(hooks, { recursive: true });
+      copyFileSync(join(ROOT, ".claude", "hooks", "local-gate.mjs"), join(hooks, "local-gate.mjs"));
+      writeFileSync(join(hooks, "red-main-gate.mjs"), "<<<<<<< HEAD\nexport const x = 1;\n");
+      const hook = (command: string) =>
+        spawnSync(process.execPath, [join(hooks, "local-gate.mjs")], {
+          input: JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: dir }),
+          encoding: "utf8",
+        });
+      const heavy = hook("npx vitest run");
+      expect(heavy.status, heavy.stderr).toBe(2);
+      expect(heavy.stderr).toContain("vitest is CI's job");
+      const merge = hook("gh pr merge 5 --merge");
+      expect(merge.status, merge.stderr).toBe(0);
+      expect(merge.stderr).toContain("the red-main gate did not load");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

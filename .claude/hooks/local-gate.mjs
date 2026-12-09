@@ -18,13 +18,13 @@
 //
 // It also runs for Edit | Write | MultiEdit | NotebookEdit, and holds `RULES`: the recurring
 // mistakes it refuses outright, whatever `#allow-local-heavy` says (see `RULES` below). Last, in the
-// same process, a Bash | PowerShell call passes through `red-main-gate.mjs` (no merge onto a red `main`).
+// same process, a Bash | PowerShell call that may run `gh pr merge` passes through `red-main-gate.mjs`
+// (no merge onto a red `main`), loaded only then and failing open (`redMainExit`).
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { redMainHook } from "./red-main-gate.mjs";
 
 const HEAVY = [
   [/(?:^|[;&|(]|\bnpx|\bpnpm|\byarn|\bbunx|\.bin[\\/])\s*vitest\b/, "vitest"],
@@ -39,7 +39,7 @@ const HEAVY = [
 ];
 
 /** Git Bash writes `/d/x`; Node on Windows wants `D:/x`. */
-function nativePath(p) {
+export function nativePath(p) {
   const m = /^\/([a-zA-Z])(\/.*)?$/.exec(p);
   return process.platform === "win32" && m ? `${m[1].toUpperCase()}:${m[2] ?? "/"}` : p;
 }
@@ -866,7 +866,23 @@ export function decide(input, hookRepo, env = process.env) {
   return null;
 }
 
-function main() {
+/**
+ * The red-main gate's exit code (2 blocks) for a shell call that may run `gh pr merge`. The gate is
+ * loaded only then, and guarded: one that cannot load (a syntax error or a conflict marker mid-merge)
+ * warns and lets the call run, and never costs the rules above. `load` replaces the import in tests.
+ */
+export async function redMainExit(input, hookRepo, load = () => import("./red-main-gate.mjs")) {
+  const command = String(input?.tool_input?.command ?? "");
+  if (!SHELLS.includes(input?.tool_name) || !/\bgh\b/i.test(command) || !/\bmerge\b/.test(command)) return 0;
+  try {
+    return (await load()).redMainHook(input, hookRepo);
+  } catch (e) {
+    process.stderr.write(`local-gate.mjs: the red-main gate did not load (${e?.message ?? e}); not checking main.\n`);
+    return 0;
+  }
+}
+
+async function main() {
   let input;
   try {
     input = JSON.parse(readFileSync(0, "utf8"));
@@ -887,7 +903,7 @@ function main() {
   }
   const reason = verdict(String(input?.tool_input?.command ?? ""), input?.cwd || process.cwd(), hookRepo);
   // No heavy call: the red-main gate (`red-main-gate.mjs`) reads the same input in this process.
-  if (!reason) process.exit(SHELLS.includes(input?.tool_name) ? redMainHook(input, hookRepo) : 0);
+  if (!reason) process.exit(await redMainExit(input, hookRepo));
   process.stderr.write(
     `Blocked by .claude/hooks/local-gate.mjs: ${reason} is CI's job, not a local gate.\n` +
       "Run `npm run check:quick` (+ `npm run docs:build` for docs), push, and read the PR's CI.\n" +
