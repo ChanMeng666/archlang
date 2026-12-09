@@ -20,7 +20,7 @@ then report the diff and the gate output to me and STOP for approval. Do not com
 push, do not start a second item in the same tick.
 ```
 
-Gates and merging: `AGENTS.md` (local gate is `check:quick`, CI is the full gate) and `docs/agents/gotchas.md` § PRs & CI (a clean auto-merge of a moved function is not evidence). Items list only what they add on top.
+Gates and merging: `AGENTS.md` (local gate is `check:quick`, CI is the full gate) and `docs/agents/gotchas.md` § Tooling & process (a clean auto-merge of a moved function is not evidence). One worktree per item; never two concurrent items on the same file. Items list only what they add on top.
 
 **Read an entry's observations as evidence and its diagnosis as a hypothesis.** Symptoms here have
 been reliable; stated causes have been wrong about as often as right. Check the arithmetic of a
@@ -41,6 +41,7 @@ is to be started until its question is answered; the entry named holds the evide
 | M.9 | Should grid snap and `fmt2` round half away from zero, so a mirror image snaps alike? It moves output. |
 | M.14 | Should a roof's acute corner be bevelled or miter-limited, and at what limit? |
 | D.7 | One hairline for the whole sheet? The title block's rules would move in every example. |
+| SR.45 | Export `evaluateIn` from the public surface, so a third-party element reading `ctx.evaluate` can apply the wrapper rule? It changes the public surface (ADR 0018). |
 | FS.4 | At an L corner or wall-end junction of unequal walls, who owns the step: should the thicker wall's cap stop at the thinner wall's face? It moves `materials`; decide after FS.1 lands. |
 
 ---
@@ -2980,6 +2981,8 @@ is `basin`; h11, h17, h22 wrote it wrongly). Each becomes a card only after a mi
 The comments claim more than the code does at `src/registry.ts:86-88`, `src/ir.ts:1037-1038` and
 `test/plugins.test.ts:173-175`; and the null / non-function wording at `src/evaluator.ts:63-64` is off.
 **Done when:** each comment states only the cases the code covers.
+
+Carried from SR.30 and SR.31 (archived, done by #1087 and #1088), still open: (a) `evaluateIn` is not exported, so a third-party element reading `ctx.evaluate` cannot apply the wrapper rule; exporting it needs an ADR 0018 decision (listed above); (b) a temp path containing `#` or `?` still fails to import in `test/helpers/tmp.ts`, because vite-node cuts a module id there; today's temp dirs and prefixes contain neither.
 
 ## Review residue of the 2026-12-02 session (PRs #1107–#1110)
 
