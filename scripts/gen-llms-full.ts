@@ -24,6 +24,7 @@ import type { CatalogEntry } from "../src/error-catalog.js";
 import { ERROR_CATALOG, ERROR_CODES } from "../src/error-catalog.js";
 import type { Manifest, ManifestCommand, ManifestFlag } from "../src/manifest.js";
 import { buildManifest, CLI_NAME } from "../src/manifest.js";
+import { isDirectRun } from "./direct-run.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -233,4 +234,4 @@ export function main(): void {
   process.stdout.write(`✓ generated llms-full.txt from spec.llm.md + ${SKILL_SOURCE} + manifest + error catalog\n`);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (isDirectRun(import.meta.url)) main();

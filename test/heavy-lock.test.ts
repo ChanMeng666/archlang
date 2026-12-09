@@ -98,6 +98,23 @@ describe("scripts/heavy-lock.mjs", () => {
     expect(lock.RETRY_MS).toBeLessThan(lock.GRACE_MS);
   });
 
+  it("acquire --wait prints on the first wait, on a new holder, and else once a minute", () => {
+    // An hour behind one holder at 5 s a check: 720 checks, 60 lines, not 720.
+    let last: unknown = null;
+    let lines = 0;
+    for (let t = 0; t < 3_600_000; t += lock.RETRY_MS) {
+      const n = lock.waitNotice(last, "held by A since x", t);
+      last = n.last;
+      if (n.print) lines++;
+    }
+    expect(lines).toBe(3_600_000 / lock.REPORT_MS);
+    const first = lock.waitNotice(null, "held by A", 0);
+    expect(first.print).toBe(true);
+    expect(lock.waitNotice(first.last, "held by A", lock.RETRY_MS).print).toBe(false);
+    expect(lock.waitNotice(first.last, "held by B", lock.RETRY_MS).print, "a new holder").toBe(true);
+    expect(lock.waitNotice(first.last, "held by A", lock.REPORT_MS).print, "a minute on").toBe(true);
+  });
+
   it("an unparsable time is stale", () => {
     mkdirSync(dir);
     writeFileSync(join(dir, "owner.txt"), "A yesterday\n");

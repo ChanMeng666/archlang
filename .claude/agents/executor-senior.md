@@ -13,10 +13,12 @@ Preamble, every time:
 - A worktree agent starts at `main`, whatever branch the commander is on. The brief names the
   integration branch (default `main`); first `git fetch` and re-point your branch to it.
 - Run `npm run check:quick` once per stable tree, at the end (plus `npm run docs:build` after a
-  published `docs/*.md` edit): start it with `run_in_background`, end the turn, act on the harness's
-  completion notification and read the last line, `check:quick EXIT=<code>`. Never poll its log with
-  `sleep` loops; never rerun it on an unchanged tree. The full suite, vitest, e2e and bench are CI's:
-  the local-gate hook blocks them, and a blocked call is never routed through a wrapper.
+  published `docs/*.md` edit): start it with `run_in_background` and end the turn with a one-line
+  interim note saying what you wait for; the completion notification wakes you (no state file for this
+  wait). Find the `check:quick EXIT=<code>` line (none: the run failed or was killed) and report only
+  after it. Never poll its log with `sleep` loops; never rerun it on an unchanged tree. The full suite,
+  vitest, e2e and bench are CI's: the local-gate hook blocks them, and a blocked call is never routed
+  through a wrapper.
 - Never edit `docs/plans/*/cards.md`; the commander owns the cards.
 - Never name a branch `train/…`: that prefix runs the full matrix and cannot board a train.
 

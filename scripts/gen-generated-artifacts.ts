@@ -10,6 +10,7 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GENERATED_ARTIFACTS_JSON, GENERATORS } from "./generators.js";
+import { isDirectRun } from "./direct-run.js";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 
@@ -47,4 +48,4 @@ export function main(): void {
   console.log(`wrote ${GENERATED_ARTIFACTS_JSON}`);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (isDirectRun(import.meta.url)) main();

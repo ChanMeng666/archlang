@@ -24,6 +24,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDirectRun } from "./direct-run.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = "test/INDEX.md";
@@ -204,4 +205,4 @@ export function main(): void {
   process.stdout.write(`✓ generated ${OUT} (${md.split("\n").length} lines)\n`);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (isDirectRun(import.meta.url)) main();

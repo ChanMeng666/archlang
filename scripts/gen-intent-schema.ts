@@ -10,8 +10,9 @@
 
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { INTENT_JSON_SCHEMA } from "../src/intent.js";
+import { isDirectRun } from "./direct-run.js";
 
 /** The exact bytes the drift test compares against (2-space indent + trailing newline). */
 export function renderIntentSchema(): string {
@@ -28,9 +29,4 @@ export function main(): void {
 }
 
 // Only write when run directly (the drift test imports `renderIntentSchema`).
-if (
-  (process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) ||
-  process.argv[1]?.endsWith("gen-intent-schema.ts")
-) {
-  main();
-}
+if (isDirectRun(import.meta.url)) main();

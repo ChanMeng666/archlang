@@ -10,6 +10,7 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildArchPlan } from "../packages/web-component/scripts/build.js";
+import { isDirectRun } from "./direct-run.js";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const SERVED_ARCH_PLAN = "docs-site/public/arch-plan.js";
@@ -21,4 +22,4 @@ export async function main(): Promise<void> {
   process.stdout.write(`✓ generated ${SERVED_ARCH_PLAN} (${Buffer.byteLength(text)} bytes)\n`);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await main();
+if (isDirectRun(import.meta.url)) await main();

@@ -39,8 +39,9 @@
  * `npm run digest:preview`: the 64-hex digest pins of the tests under `test/`, without vitest; snapshot laws
  * are not covered; minutes, not seconds; card TR12), `--list` (print the plan, run nothing). Without
  * `--digests`, a change under `src/` prints the line that names it. One child process at a time. Exit code
- * is the first failing step's. Every exit, a crash included, ends with the one line `check:quick EXIT=<code>`,
- * so a run in the background is read from its last line.
+ * is the first failing step's. Every exit from the moment the script runs ends with `check:quick EXIT=<code>`
+ * after all it printed, a thrown error's trace included (`EXIT=1`). A run killed by a signal (Ctrl+C, a
+ * timeout) or one whose imports fail to load prints no such line: read that as a failed run.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { biomeSteps } from "./biome-steps.mjs";
@@ -57,7 +58,12 @@ import {
 import { CODE, nearestTests as nearestTestsOf } from "./nearest-tests.mjs";
 import { checkQuickWorkspaces } from "./workspaces.mjs";
 
-// The last line of every run, written synchronously so it follows everything a step printed.
+// The last line of every run, written synchronously so it follows everything a step printed. A thrown error
+// prints its trace first (Node's own report would come after the exit handlers).
+process.on("uncaughtException", (e) => {
+  writeSync(2, `${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`);
+  process.exit(1);
+});
 process.on("exit", (code) => writeSync(1, `check:quick EXIT=${code}\n`));
 
 // fileURLToPath decodes %20 etc., so a checkout under a path with spaces resolves correctly.

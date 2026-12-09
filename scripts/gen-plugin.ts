@@ -20,6 +20,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CURSOR_ROOT, HOSTED_MCP_URL } from "./gen-agent-manifests.js";
+import { isDirectRun } from "./direct-run.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const PLUGIN_SKILLS_DIR = "plugins/archlang/skills";
@@ -65,4 +66,4 @@ export function main(): void {
   process.stdout.write(`gen-plugin: wrote ${pluginSkillFiles().length} skills to each of ${SKILLS_DIRS.join(", ")}\n`);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (isDirectRun(import.meta.url)) main();

@@ -18,10 +18,12 @@ off-site messages) are in `archlang-lab/agents/local-machine.md`.
 - **Name the reading in the brief**: the card lists every doc beyond `AGENTS.md`, `gotchas.md` and the path rule
   that the executor needs (architecture, testing § 2–3, a recipe); the agent definitions only default to the three.
 - **The limits every card repeats**: `npm run check:quick` once per stable tree, at the end (plus
-  `npm run docs:build` after a published `docs/*.md` edit), started with `run_in_background`; the executor
-  ends the turn, acts on the completion notification and reads the last line, `check:quick EXIT=<code>`,
-  never polling the log with `sleep` loops nor rerunning on an unchanged tree; heavy commands are CI's
-  (AGENTS.md); heavy local commands go one at a time; never edit `docs/plans/*/cards.md` (adjacent card
+  `npm run docs:build` after a published `docs/*.md` edit), started with `run_in_background`. The executor
+  ends its turn with an interim note naming what it waits for (not its report), is woken by the completion
+  notification, finds the `check:quick EXIT=<code>` line (none: the run failed or was killed) and only then
+  reports; it never polls the log with `sleep` loops nor reruns on an unchanged tree. An interim note with
+  no report after it: resume the executor with `SendMessage`. Heavy commands are CI's (AGENTS.md); heavy
+  local commands go one at a time; never edit `docs/plans/*/cards.md` (adjacent card
   headings conflict on every merge; the coordinator records status in a records PR); no push or tag unless
   the card says so.
 - **A hook's block is final; say so in every brief.** Briefs forbid wrappers, other shells, env vars and
@@ -32,7 +34,8 @@ off-site messages) are in `archlang-lab/agents/local-machine.md`.
   base and on its branch, and to put both embed-path totals in the PR body; no scratch copy of the walk.
   Two such cards compete for the same few hundred bytes under the embed, compiler and first-use ceilings:
   each stops at a ceiling (a raise is the owner's, and an embed raise is its own re-take PR: `iron-laws.md`).
-- **An executor that may wait long writes a state file first** (what is done, what remains). When one
+- **An executor that may wait long writes a state file first** (what is done, what remains): a CI-length
+  wait, not a `check:quick` run, which takes minutes and from which the harness wakes it. When one
   says so, or stops at a usage limit, or comes back after its context compacted, resume it with
   `SendMessage`, restate the card, the branch, the PR and what is left, and take over from raw `git`, not
   its judgement. Name every scratchpad file after the card or agent (`state-rm1.3a.md`, never

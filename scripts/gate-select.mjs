@@ -2,8 +2,10 @@
  * What `check:quick` (`scripts/check-quick.mjs`) selects, as pure functions of the changed paths and
  * the tracked files: the directory-scanning guards, the source-tree scanners, the tests named after a
  * changed module, the text guards and the corpus pins, and `planTests`, which orders them under their caps; and
- * `driftWanted` and `missingBuild` for the drift and typecheck steps. Zero dependencies; it reads only the files
- * it is handed. `test/gate-select.test.ts` pins it.
+ * `driftWanted` and `missingBuild` for the drift and typecheck steps. No npm dependencies. Besides the files it is
+ * handed it reads `test/.durations.json`, the root `package.json` (`missingBuild`) and the generated-artifact JSON
+ * through `.claude/hooks/local-gate.mjs` (`generatedArtifacts`: the table is TypeScript, which plain Node cannot
+ * import). `test/gate-select.test.ts` pins it.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";

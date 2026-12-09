@@ -16,6 +16,7 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { buildManifest, CLI_NAME, type ManifestExample, type ManifestFlag } from "../src/manifest.js";
+import { isDirectRun } from "./direct-run.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -146,4 +147,4 @@ export function main(): void {
   process.stdout.write("✓ generated docs/cli-reference.md from src/manifest.ts\n");
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (isDirectRun(import.meta.url)) main();

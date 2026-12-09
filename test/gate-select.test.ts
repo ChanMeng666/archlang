@@ -3,11 +3,14 @@
  * real-tree cases pin the scanners that CI has failed on (`no-cli-spawn`, `lint-provenance`,
  * `no-replace-chain-escapers`) staying selected; the temp-tree cases pin the caps.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
+  closeSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -152,6 +155,44 @@ describe("check-quick.mjs ends every run with `check:quick EXIT=<code>`", () => 
     const r = run(["--base", "no-such-ref-for-the-exit-line"]);
     expect(r.status).toBe(2);
     expect(lastLine(r.stdout)).toBe("check:quick EXIT=2");
+  });
+
+  it("after a thrown error's trace (a copy in a repository with no package.json)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "check-quick-crash-"));
+    try {
+      for (const f of [
+        "scripts/check-quick.mjs",
+        "scripts/biome-steps.mjs",
+        "scripts/gate-select.mjs",
+        "scripts/nearest-tests.mjs",
+        "scripts/workspaces.mjs",
+        ".claude/hooks/local-gate.mjs",
+      ]) {
+        mkdirSync(dirname(join(dir, f)), { recursive: true });
+        copyFileSync(join(ROOT, f), join(dir, f));
+      }
+      const git = (...args: string[]) =>
+        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
+          cwd: dir,
+          stdio: "pipe",
+        });
+      git("init", "-q");
+      git("commit", "-q", "--allow-empty", "-m", "x");
+      // Both streams into one file, so the order of the trace and the EXIT line is the order they were written.
+      const log = join(dir, "out.log");
+      const fd = openSync(log, "w");
+      const r = spawnSync(process.execPath, [join(dir, "scripts", "check-quick.mjs"), "--base", "HEAD"], {
+        cwd: dir,
+        stdio: ["ignore", fd, fd],
+      });
+      closeSync(fd);
+      const lines = readFileSync(log, "utf8").trimEnd().split(/\r?\n/);
+      expect(r.status).toBe(1);
+      expect(lines.at(-1)).toBe("check:quick EXIT=1");
+      expect(lines.slice(0, -1).join("\n"), "the trace comes first").toMatch(/ENOENT[^\n]*package\.json/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("on success (nothing changed against HEAD, or only the plan printed)", () => {
