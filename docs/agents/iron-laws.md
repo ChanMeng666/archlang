@@ -151,12 +151,19 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   glTF-Transform's ~19,900 B), with the numbers in `embedPathBudgetWhy`; the headroom rule alone
   limits little, so the real controls are that precondition and the separate PR. It covers
   `embedPathBudget` only.
+- **Playground path budgets** (delegated ruling RM-D165, *awaiting ratification*):
+  `compilerPathBudget` and `firstUsePathBudget` follow the embed re-take rule above: own PR,
+  fresh-context review, a card that needs the bytes, no cheaper cut, no heavyweight marker in the
+  walked path, numbers in `…Why`; the review must also attribute the growth since the last re-take from
+  the before/after path bytes the cards' PRs stated; the unstated remainder is hunted, not re-taken. A re-take above 372,900 B
+  (compiler) or 490,600 B (first use), 110 % of the values RM-D165 found, goes back to the owner. Not
+  `viewBudget`, `growthBudget`, `gzip`, `compilerGzip`; `embedPathBudget` keeps its own rule.
 - **Size budgets re-taken DOWN** (owner, in words: "我同意授权"): after a measured cut, the
   coordinator lowers `compilerPathBudget`, `embedPathBudget` or `firstUsePathBudget` in
   `playground/e2e/startup-chunks.baseline.json` by their own rule (measured path × 1.025, rounded up to
   a thousand) without asking, with the numbers in the budget's `…Why` field and the PR. It does not
   cover `viewBudget`, `growthBudget` (a delta) or the `gzip` baselines. A raise of any budget, or a
-  re-take not by that rule, stays the owner's (the embed exception above aside).
+  re-take not by that rule, stays the owner's (the embed and path-budget exceptions above aside).
 - **High-tier merges** (owner, in words): the coordinator judges whether a high-tier PR (workflows,
   root config, hooks, owner rules, policy files) can merge and merges it after a fresh-context review
   and green CI, without asking per PR. Still owner-only: the decision to release, `eval:live`,

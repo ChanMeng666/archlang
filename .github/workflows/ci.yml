@@ -30,27 +30,52 @@ jobs:
   # Record-only PRs skip the heavy work (docs/agents/commands.md § CI).
   #
   # `code` is true when ANY changed path lies outside RECORDS, the negated globs below:
-  # Markdown that nothing publishes and that only the docs leg's checks read. Measured,
-  # not assumed: every `fs` read of the full suite was traced per test file, and the
-  # only suites that read a record are the ones the docs leg runs (`docs-*`, the seven
-  # that compile every `arch` fence of every Markdown page under `docs/` and the root,
-  # and `npm-tarball`, which ships CHANGELOG.md). NOT records: published pages,
-  # `docs/adr/` (synced to the site), the README, `spec.llm.md`, skills, package READMEs,
+  # Markdown that nothing publishes. NOT records: published pages, `docs/adr/` (synced to
+  # the site), the README, `spec.llm.md`, skills, package READMEs,
   # `packages/archlang-3d/CHANGELOG.md` (`npm pack` in check:3d's pack.e2e.ts reads it),
   # and every non-Markdown file under `docs/plans/` (the `.arch` plans the suites read
-  # live in `test/plans/`). A suite that starts reading a record joins
-  # the docs leg's list below, or the record leaves this list.
+  # live in `test/plans/`).
   #
   # Every gating job below keeps its check NAME (the required checks on `main` are those
   # names) and only guards its steps on FULL_CI, so a record-only PR reports every check,
-  # green, in about a minute. FULL_CI fails OPEN: on a push, on a failed or empty
-  # `changes`, or on any non-record path, every leg runs in full (a proven push aside, below).
+  # green. FULL_CI fails OPEN: on a failed or empty `changes`, or on any non-record path,
+  # every leg runs in full (a proven push aside, below). On a record-only PR, Node 22 runs
+  # the docs leg instead of its suite: a hand-kept list of suites known to read a record, a
+  # best-effort early catch for the PR, never proof. Suites that read records keep turning
+  # up, so the list is not complete; the push run on `main` (next paragraph) is what checks
+  # a records change against the whole suite.
+  #
+  # A records-only push to `main` (`records_push`) runs the whole Node 22 leg: `node-22-checks`
+  # (typecheck, lint, check:drift, check:test-wiring, eval) and all seven `node-22-tests`
+  # shards, exactly as a code push does, so no list of test names decides what checks a record
+  # on `main`. It skips only the legs a records-only tree cannot change: Node 18, Node 20 and
+  # Windows (the same suite on other platforms; accepted, on three conditions: the portable-path
+  # check in test/no-control-bytes.test.ts runs in every Node 22 shard set, the release guard
+  # refuses a tag whose push run was records-only, and nightly's `full-matrix` is the backstop),
+  # `builds`, both E2E legs and the 3D package (they build and drive the sites, the MCP shim,
+  # the VS Code extension and the 3D package, and none reads a record: docs-site/sync-docs.mjs
+  # publishes only its `PAGES`, `SITE_PAGES` and `docs/adr/`, no record among them; the wiring
+  # check those legs also run is in `node-22-checks`), and `bench` (PRs only). The CHANGELOG
+  # job is a PR-diff check that the records PR ran, and a code push does not run it either.
+  # The push takes the verdict from the same filter step over `before..sha`, only when
+  # `scripts/ci-push-range.mjs` finds the range usable: `before` a full non-zero SHA, the push
+  # not forced, `before` a strict ancestor of the pushed commit, at least one changed file, and
+  # every push run of this workflow for `before` completed `success` (so a docs push onto a
+  # `before` whose run is red runs in full, stays red and deploys nothing). Any doubt, error or
+  # failed step: the push runs in full, as before. A records run re-reads the run of its direct
+  # `before` when it ends (the `Node 22` aggregator, newest attempt) and fails if that run has been
+  # re-run and is red or still running, or if GitHub gives no answer. It does not follow a chain
+  # of records runs back to the last full run: a full run re-run to red after a records run leaned
+  # on it is seen by that re-run's own red result and by nightly's `full-matrix`, not by later
+  # records runs. A records push run
+  # proves nothing for ci-proven.mjs: it reads only `pull_request` runs, and its skipped leaves
+  # run a "nothing to run on this leg" step.
   #
   # Code PRs drop the redundant legs (docs/agents/commands.md § CI).
   #
   # Node 18, Node 20 and Windows run on FULL_LEG: `changes` failed (the same fail-open as
-  # FULL_CI), or its `full_leg` output, which is true on every push and merge_group and on a
-  # train PR's code run, false on any other PR and on a proven push. A train PR is one whose
+  # FULL_CI), or its `full_leg` output, which is true on every code push and merge_group and on a
+  # train PR's code run, false on any other PR, on a records-only push and on a proven push. A train PR is one whose
   # head branch starts `train/` in this repository (a fork's `train/x` is an ordinary PR). Each runs its suite in
   # five shards (`node-18-tests`, `node-20-tests`, `windows-tests`), skipped at JOB level
   # when FULL_LEG is false, so an ordinary PR starts no runner for them; the last shard also runs
@@ -73,14 +98,15 @@ jobs:
   #
   # Node 22 is an aggregator: its check gates on `node-22-checks` (typecheck, lint, drift,
   # eval) and on the seven `node-22-tests` shards, on PRs and pushes alike, and it also
-  # carries the docs leg. A push therefore still runs the whole suite on Node 22, split
+  # carries the docs leg. A code or records push therefore still runs the whole suite on Node 22, split
   # across the shards: `vitest --shard` puts every test file in exactly one shard.
   #
   # Playground E2E is an aggregator too, over three Chromium shards and one Firefox+WebKit
   # job (`e2e-playground-chromium`, `e2e-playground-engines`); so are Docs site E2E (three
   # Playwright shards, `e2e-docs-shard`) and 3D package (check:3d) (its two vitest passes,
   # `check-3d-pass`). The leaves keep the FULL_CI step guards of every other gating job, so a
-  # record-only PR reports them green, unrun.
+  # record-only PR or push reports them green, unrun: their FULL_CI is Node 22's predicate
+  # plus `records_push != 'true'` (test/ci-proven.test.ts pins both).
   # ---------------------------------------------------------------------------
   changes:
     name: Changed paths
@@ -94,14 +120,65 @@ jobs:
       full_leg: ${{ steps.verdict.outputs.full_leg }}
       proven: ${{ steps.verdict.outputs.proven }}
       proof: ${{ steps.verdict.outputs.proof }}
+      records_push: ${{ steps.verdict.outputs.records_push }}
     steps:
-      - name: Classify the PR's changed paths
+      # The proven fast path and the push range (header): a push to `main` only. Every push step
+      # fails open: a failed checkout or script leaves its output unset, and the Verdict reads an
+      # output only after a success.
+      - name: Check out the push scripts
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts/ci-proven.mjs
+            scripts/ci-push-range.mjs
+          sparse-checkout-cone-mode: false
+          # Blobless, as a sparse checkout is by default; said here because the push's paths are
+          # classified from trees alone (`git diff --name-status`), so `before` needs no file contents.
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Did a train PR's full run already prove this commit?
+        id: proven
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: node scripts/ci-proven.mjs
+
+      # Fail-open conditions (scripts/ci-push-range.mjs states them): `before` a full non-zero SHA,
+      # not forced, a strict ancestor of the pushed commit, a non-empty diff, and `before`'s own push
+      # run of this workflow green.
+      - name: Can the push's changed paths be classified?
+        id: range
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_FORCED: ${{ github.event.forced }}
+        run: node scripts/ci-push-range.mjs
+
+      # One classification for both events. On a PR it reads the PR's files from the API, as it
+      # always has (`base` and `ref` are empty there). On a push it runs only over a usable range
+      # and diffs `before..sha` in git (two dots, both given as SHAs); a failure there is lenient
+      # and leaves `code` unread, so the push runs in full.
+      - name: Classify the changed paths
         id: filter
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (steps.range.outcome == 'success' && steps.range.outputs.range == 'true')
+        continue-on-error: ${{ github.event_name == 'push' }}
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
+          base: ${{ github.event_name == 'push' && github.event.before || '' }}
+          ref: ${{ github.event_name == 'push' && github.sha || '' }}
           # `every`: a file counts as `code` only if it matches `**` AND none of the
-          # negated record globs, i.e. it is not a record.
+          # negated record globs, i.e. it is not a record. Every record glob ends in a literal
+          # `.md`, so no code, test, JSON or `.arch` file can ever be a record
+          # (test/ci-push-range.test.ts reads this list).
           predicate-quantifier: every
           filters: |
             code:
@@ -115,32 +192,11 @@ jobs:
               - '!docs/npm-oidc-publishing-playbook.md'
               - '!eval/README.md'
               - '!.claude/**/*.md'
-              - '!.github/ISSUE_TEMPLATE/**'
+              - '!.github/ISSUE_TEMPLATE/*.md'
               - '!AGENTS.md'
               - '!CLAUDE.md'
               - '!CHANGELOG.md'
               - '!editors/vscode/CHANGELOG.md'
-
-      # The proven fast path (header): a push to `main` only. Both steps fail open: a failed
-      # checkout or script leaves `proven` unset, and the Verdict reads it only after a success.
-      - name: Check out the proven-run script
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        continue-on-error: true
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: scripts/ci-proven.mjs
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
-      - name: Did a train PR's full run already prove this commit?
-        id: proven
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        continue-on-error: true
-        timeout-minutes: 2
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          PUSH_BEFORE: ${{ github.event.before }}
-        run: node scripts/ci-proven.mjs
 
       - name: Verdict
         id: verdict
@@ -152,16 +208,21 @@ jobs:
           REPO: ${{ github.repository }}
           PROVEN: ${{ steps.proven.outcome == 'success' && steps.proven.outputs.proven == 'true' }}
           PROOF: ${{ steps.proven.outputs.proof }}
+          PUSH_RECORDS: ${{ steps.range.outcome == 'success' && steps.range.outputs.range == 'true' && steps.filter.outcome == 'success' && steps.filter.outputs.code == 'false' }}
         run: |
           if [ "$EVENT" = "pull_request" ] && [ "$CODE" = "false" ]; then code=false; else code=true; fi
+          if [ "$EVENT" = "push" ] && [ "$PROVEN" = "true" ] && [ -n "$PROOF" ]; then proven=true; else proven=false; fi
+          # A records-only push runs the whole Node 22 leg (code stays true) and skips the rest
+          # (header). A proven push wins: it is proven, not records.
+          if [ "$EVENT" = "push" ] && [ "$proven" = "false" ] && [ "$PUSH_RECORDS" = "true" ]; then records_push=true; else records_push=false; fi
           train=false
           if [ "$EVENT" = "pull_request" ] && [ "$HEAD_REPO" = "$REPO" ]; then
             case "$HEAD_REF" in train/*) train=true ;; esac
           fi
-          if [ "$EVENT" = "push" ] && [ "$PROVEN" = "true" ] && [ -n "$PROOF" ]; then proven=true; else proven=false; fi
-          # The main-only legs (Node 18, Node 20, Windows): every push and merge_group, and a train
-          # PR's code run; never an ordinary PR, a records-only one or a proven push.
+          # The main-only legs (Node 18, Node 20, Windows): every code push and merge_group, and a train
+          # PR's code run; never an ordinary PR, a records-only PR or push, or a proven push.
           if [ "$proven" = "true" ]; then full_leg=false
+          elif [ "$records_push" = "true" ]; then full_leg=false
           elif [ "$EVENT" != "pull_request" ]; then full_leg=true
           elif [ "$train" = "true" ] && [ "$code" = "true" ]; then full_leg=true
           else full_leg=false
@@ -170,10 +231,13 @@ jobs:
             echo "code=$code"
             echo "full_leg=$full_leg"
             echo "proven=$proven"
+            echo "records_push=$records_push"
             if [ "$proven" = "true" ]; then echo "proof=$PROOF"; fi
           } >> "$GITHUB_OUTPUT"
           if [ "$proven" = "true" ]; then
             echo "Proven by $PROOF: that train PR run tested this commit's tree with every leg; every check here reports green without running." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$records_push" = "true" ]; then
+            echo "Record-only push: Node 22 runs in full (checks and all seven shards); Node 18, Node 20, Windows, the builds, the E2E legs and the 3D package report green without running (nightly's full-matrix is their backstop). The code this push carries is the code the green push run of \`before\` tested." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$code" = "false" ]; then
             echo "Record-only change: the gating legs report green without running; Node 22 runs the docs leg." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$train" = "true" ]; then
@@ -187,7 +251,7 @@ jobs:
           fi
 
   # The Node 18 leg, in five shards. Its `if` is FULL_LEG (see the header): true on every
-  # unproven push, merge_group and train PR code run, and on any other PR only if `changes`
+  # unproven code push, merge_group and train PR code run, and on any other PR only if `changes`
   # failed (`!cancelled()` lets it run then), so an ordinary PR skips the whole job and starts
   # no runner. The last shard also runs typecheck, lint, drift and the eval, once for the leg
   # (about 0.6 min), so it is the leg's pole by about that much: test/sequencer.ts balances only
@@ -315,7 +379,7 @@ jobs:
             echo "Node $NODE: proven by $PROOF. Shards: $SHARDS. Expected: skipped." | tee -a "$GITHUB_STEP_SUMMARY"
             want=skipped
           elif [ "$FULL_LEG" != "true" ]; then
-            echo "Node $NODE runs on every push to main, on train PRs and nightly, not on other PRs." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Node $NODE runs on every code push to main, on train PRs and nightly, not on other PRs or a records-only push." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           else
             echo "Node $NODE tests (five shards): $SHARDS. Expected: success." | tee -a "$GITHUB_STEP_SUMMARY"
@@ -357,6 +421,10 @@ jobs:
 
       - name: No plugin calls npx
         run: npm run check:no-npx-in-plugin
+
+      # Also in `builds`; here too (about a second) so a records-only push, which skips `builds`, runs it.
+      - name: Every test file is wired into the suite
+        run: npm run check:test-wiring
 
       - name: Authorability eval (offline golden regression guard)
         run: npm run eval:ci
@@ -466,6 +534,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [changes, node-22-checks, node-22-tests, changelog]
     if: ${{ always() }}
+    permissions:
+      contents: read
+      actions: read # a records-only push re-reads `before`'s push run at its end
     env:
       FULL_CI: ${{ needs.changes.outputs.code != 'false' }}
       PROVEN: ${{ needs.changes.result == 'success' && needs.changes.outputs.proven == 'true' }}
@@ -494,6 +565,30 @@ jobs:
             exit 1
           fi
 
+      # The end of a records-only push run (header): every Node 22 job is done, so the push run of
+      # the direct `before` is read once more, its newest attempt (no further back: an earlier full
+      # run re-run to red is not seen here). A failure fails this required check and with it the
+      # run, which deploy.yml and main-red.yml read. The start's read (`changes`) fails open, since
+      # doubt there still runs every leg; this one fails closed, since the platform legs were already
+      # skipped on `before`'s word.
+      - name: Check out the push scripts
+        if: needs.changes.outputs.records_push == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts/ci-proven.mjs
+            scripts/ci-push-range.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Is before's push run still green?
+        if: needs.changes.outputs.records_push == 'true'
+        timeout-minutes: 2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: node scripts/ci-push-range.mjs --recheck
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.FULL_CI != 'true'
 
@@ -520,20 +615,59 @@ jobs:
         if: env.FULL_CI != 'true'
         run: npm run check:test-wiring
 
+      # A best-effort early catch for a record-only PR, never proof: these are the suites known to
+      # read a record, and more keep turning up. The push run on `main` runs the whole Node 22
+      # suite over the same change (header). vitest fails only when no filter matches at all, so
+      # scripts/docs-leg.mjs compares vitest's own file list with the tracked test files the list
+      # names: a renamed suite, or one outside `test.include`, fails the step instead of dropping out.
+      # Why each reads a record. `test/docs-` (a path filter, so it also takes
+      # packages/archlang-3d/test/docs-site.test.ts, which reads docs/plans/public-surfaces/3d.md):
+      # docs pages and their fences. step-budget, label-placement-oracle, label-wrap, the two room
+      # oracles and the two vocabulary suites: every `arch` fence of every Markdown page under
+      # `docs/` and the root. label-fit: the fences of `docs/**/*.md` but `docs/plans/`.
+      # new-families- and rm89-families-byte-identity: the text of every file under `docs/` but
+      # `docs/plans/`. npm-tarball: CHANGELOG.md. backlog-index: docs/backlog.md. module-map and
+      # workspace-seams: their generated pages under docs/agents/. agent-docs-gate: docs/agents/,
+      # `.claude/**/*.md`, docs/backlog.md. agent-text-hygiene and instruction-budget: the agent
+      # instruction files' bytes and text. no-control-bytes: every tracked `*.md`, and every tracked
+      # path's name (the portable-path check, which runs here, in every Node 22 shard set). task-skills:
+      # every tracked `*SKILL.md`, `.claude/` included. ignore-generators: the folders under
+      # docs/plans/. release-compat: CHANGELOG.md (scripts/compat-check.mjs).
+      # workflow-setup-node: .github/ISSUE_TEMPLATE/.
       - name: "Docs leg: the suites that read a record"
         if: env.FULL_CI != 'true'
-        run: >-
-          npx vitest run
-          test/docs-
-          test/step-budget.test.ts
-          test/label-placement-oracle.test.ts
-          test/label-wrap.test.ts
-          test/room-adjacency-oracle.test.ts
-          test/room-overlap-oracle.test.ts
-          test/vocabulary-living-dining.test.ts
-          test/vocabulary-matcher-oracle.test.ts
-          test/npm-tarball.test.ts
-          test/backlog-index.test.ts
+        run: |
+          suites="
+            test/docs-
+            test/step-budget.test.ts
+            test/label-placement-oracle.test.ts
+            test/label-wrap.test.ts
+            test/room-adjacency-oracle.test.ts
+            test/room-overlap-oracle.test.ts
+            test/vocabulary-living-dining.test.ts
+            test/vocabulary-matcher-oracle.test.ts
+            test/label-fit.test.ts
+            test/new-families-byte-identity.test.ts
+            test/rm89-families-byte-identity.test.ts
+            test/npm-tarball.test.ts
+            test/backlog-index.test.ts
+            test/module-map.test.ts
+            test/workspace-seams.test.ts
+            test/agent-docs-gate.test.ts
+            test/agent-text-hygiene.test.ts
+            test/instruction-budget.test.ts
+            test/no-control-bytes.test.ts
+            test/task-skills.test.ts
+            test/ignore-generators.test.ts
+            test/release-compat.test.ts
+            test/workflow-setup-node.test.ts
+          "
+          # shellcheck disable=SC2086 # one argument per suite
+          npx vitest list --filesOnly --json="$RUNNER_TEMP/docs-leg.json" $suites
+          # shellcheck disable=SC2086
+          node scripts/docs-leg.mjs "$RUNNER_TEMP/docs-leg.json" $suites
+          # shellcheck disable=SC2086
+          npx vitest run $suites
 
       - name: "Docs leg: build the docs site"
         if: env.FULL_CI != 'true'
@@ -545,8 +679,8 @@ jobs:
     needs: changes
     if: ${{ !cancelled() }}
     env:
-      # FULL_CI here means "run the steps": a code change that no train PR run proved.
-      FULL_CI: ${{ needs.changes.outputs.code != 'false' && (needs.changes.result != 'success' || needs.changes.outputs.proven != 'true') }}
+      # FULL_CI here means "run the steps": a code change, not records-only, that no train PR run proved.
+      FULL_CI: ${{ needs.changes.outputs.code != 'false' && needs.changes.outputs.records_push != 'true' && (needs.changes.result != 'success' || needs.changes.outputs.proven != 'true') }}
       PROVEN: ${{ needs.changes.result == 'success' && needs.changes.outputs.proven == 'true' }}
       PROOF: ${{ needs.changes.outputs.proof }}
     # The core suite never compiles the downstream workspaces, so a change that
@@ -555,7 +689,7 @@ jobs:
     steps:
       - name: Record-only change, nothing to run on this leg
         if: env.FULL_CI != 'true' && env.PROVEN != 'true'
-        run: echo "Record-only change; see the Node 22 docs leg."
+        run: echo "Record-only change; Node 22 runs its docs leg (PR) or its whole suite (push)."
 
       - name: Proven by a train PR run, nothing to run on this leg
         if: env.PROVEN == 'true'
@@ -728,7 +862,7 @@ jobs:
             echo "Windows: proven by $PROOF. Shards: $SHARDS. Expected: skipped." | tee -a "$GITHUB_STEP_SUMMARY"
             want=skipped
           elif [ "$FULL_LEG" != "true" ]; then
-            echo "Windows runs on every push to main, on train PRs and nightly, not on other PRs." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Windows runs on every code push to main, on train PRs and nightly, not on other PRs or a records-only push." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           else
             echo "Windows tests (five shards): $SHARDS. Expected: success." | tee -a "$GITHUB_STEP_SUMMARY"
@@ -826,8 +960,8 @@ jobs:
     if: ${{ !cancelled() }}
     timeout-minutes: 20
     env:
-      # FULL_CI here means "run the steps": a code change that no train PR run proved.
-      FULL_CI: ${{ needs.changes.outputs.code != 'false' && (needs.changes.result != 'success' || needs.changes.outputs.proven != 'true') }}
+      # FULL_CI here means "run the steps": a code change, not records-only, that no train PR run proved.
+      FULL_CI: ${{ needs.changes.outputs.code != 'false' && needs.changes.outputs.records_push != 'true' && (needs.changes.result != 'success' || needs.changes.outputs.proven != 'true') }}
       PROVEN: ${{ needs.changes.result == 'success' && needs.changes.outputs.proven == 'true' }}
       PROOF: ${{ needs.changes.outputs.proof }}
     strategy:
@@ -858,7 +992,7 @@ jobs:
     steps:
       - name: Record-only change, nothing to run on this leg
         if: env.FULL_CI != 'true' && env.PROVEN != 'true'
-        run: echo "Record-only change; see the Node 22 docs leg."
+        run: echo "Record-only change; Node 22 runs its docs leg (PR) or its whole suite (push)."
 
       - name: Proven by a train PR run, nothing to run on this leg
         if: env.PROVEN == 'true'
@@ -979,14 +1113,14 @@ jobs:
     if: ${{ !cancelled() }}
     timeout-minutes: 20
     env:
-      # FULL_CI here means "run the steps": a code change that no train PR run proved.
-      FULL_CI: ${{ needs.changes.outputs.code != 'false' && (needs.changes.result != 'success' || needs.changes.outputs.proven != 'true') }}
+      # FULL_CI here means "run the steps": a code change, not records-only, that no train PR run proved.
+      FULL_CI: ${{ needs.changes.outputs.code != 'false' && needs.changes.outputs.records_push != 'true' && (needs.changes.result != 'success' || needs.changes.outputs.proven != 'true') }}
       PROVEN: ${{ needs.changes.result == 'success' && needs.changes.outputs.proven == 'true' }}
       PROOF: ${{ needs.changes.outputs.proof }}
     steps:
       - name: Record-only change, nothing to run on this leg
         if: env.FULL_CI != 'true' && env.PROVEN != 'true'
-        run: echo "Record-only change; see the Node 22 docs leg."
+        run: echo "Record-only change; Node 22 runs its docs leg (PR) or its whole suite (push)."
 
       - name: Proven by a train PR run, nothing to run on this leg
         if: env.PROVEN == 'true'
@@ -1129,8 +1263,8 @@ jobs:
       matrix:
         pass: [suite, frame-budget]
     env:
-      # FULL_CI here means "run the steps": a code change that no train PR run proved.
-      FULL_CI: ${{ needs.changes.outputs.code != 'false' && (needs.changes.result != 'success' || needs.changes.outputs.proven != 'true') }}
+      # FULL_CI here means "run the steps": a code change, not records-only, that no train PR run proved.
+      FULL_CI: ${{ needs.changes.outputs.code != 'false' && needs.changes.outputs.records_push != 'true' && (needs.changes.result != 'success' || needs.changes.outputs.proven != 'true') }}
       PROVEN: ${{ needs.changes.result == 'success' && needs.changes.outputs.proven == 'true' }}
       PROOF: ${{ needs.changes.outputs.proof }}
       # The browsers live in the workspace, where the cache step below finds them.
@@ -1144,7 +1278,7 @@ jobs:
     steps:
       - name: Record-only change, nothing to run on this leg
         if: env.FULL_CI != 'true' && env.PROVEN != 'true'
-        run: echo "Record-only change; see the Node 22 docs leg."
+        run: echo "Record-only change; Node 22 runs its docs leg (PR) or its whole suite (push)."
 
       - name: Proven by a train PR run, nothing to run on this leg
         if: env.PROVEN == 'true'
@@ -1269,8 +1403,8 @@ jobs:
           - shard: 3
             specs: e2e/homepage-links.spec.ts e2e/routes.spec.ts e2e/three-d.spec.ts
     env:
-      # FULL_CI here means "run the steps": a code change that no train PR run proved.
-      FULL_CI: ${{ needs.changes.outputs.code != 'false' && (needs.changes.result != 'success' || needs.changes.outputs.proven != 'true') }}
+      # FULL_CI here means "run the steps": a code change, not records-only, that no train PR run proved.
+      FULL_CI: ${{ needs.changes.outputs.code != 'false' && needs.changes.outputs.records_push != 'true' && (needs.changes.result != 'success' || needs.changes.outputs.proven != 'true') }}
       PROVEN: ${{ needs.changes.result == 'success' && needs.changes.outputs.proven == 'true' }}
       PROOF: ${{ needs.changes.outputs.proof }}
     # `builds` proves the docs site COMPILES and `scripts/smoke.mjs` proves its routes
@@ -1294,7 +1428,7 @@ jobs:
     steps:
       - name: Record-only change, nothing to run on this leg
         if: env.FULL_CI != 'true' && env.PROVEN != 'true'
-        run: echo "Record-only change; see the Node 22 docs leg."
+        run: echo "Record-only change; Node 22 runs its docs leg (PR) or its whole suite (push)."
 
       - name: Proven by a train PR run, nothing to run on this leg
         if: env.PROVEN == 'true'

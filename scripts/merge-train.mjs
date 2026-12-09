@@ -30,8 +30,10 @@
  *      that SHA, read row by row (an empty list is "not yet", never "green"). A run that concluded
  *      `failure` passes only when `Benchmark (informational)` is its only failed job ({@link judgeRun}).
  *   3. The train head is a merged head: landing needs a `reviewed <train head>` comment on the train PR,
- *      except for a train of low-tier members only, or one member whose tree is the train head's
- *      ({@link law3}). The build prints each member's re-review focus: the `sync:main` focus with "the
+ *      except for a train of low-tier members only, or one member whose tree is the train head's, or one
+ *      member when main brought only low-tier paths and the train tree differs from the member's only in
+ *      low-tier paths ({@link law3}; the paths from git, read at build and again at landing, never from
+ *      the record; any failure to read them asks for the review). The build prints each member's re-review focus: the `sync:main` focus with "the
  *      other side" = everything else in the train (main since the member's merge base, plus the others).
  *
  * Build: each PR must be open, target `main`, come from this repository, not be a draft or a `train/` PR,
@@ -107,10 +109,13 @@ import {
   importLinked,
   importReader,
   isRegenerated,
+  law3Refusal,
   reportLines,
   resolveUnmerged,
   scriptableSets,
+  sideDiff,
   stageRegenerated,
+  treeDiff,
 } from "./sync-main.mjs";
 
 export const TRAIN_PREFIX = "train/";
@@ -338,20 +343,27 @@ export function headIsFresh({ head, base, members }) {
 
 /**
  * Law 3: whether landing needs `reviewed <train head>`. Not for a train of low-tier members only (a low
- * PR merged directly needs no review either), nor for one member whose tree is the train head's.
+ * PR merged directly needs no review either), nor for one member whose tree is the train head's, nor for
+ * one member when main brought only low-tier paths and the train tree differs from the member's only in
+ * low-tier paths ({@link law3Refusal}: if main brought no non-low path, the correct merge's non-low content
+ * is exactly the pin's, so the second proves the merge right; either alone proves nothing). `brought`
+ * ({@link sideDiff}, pin and train base) and `changed` ({@link treeDiff}, pin to train head) are read from
+ * git by the script itself, `{ paths }` or `{ error }`; anything else asks for the review.
  */
-export function law3({ members, headTree, memberTree }) {
+export function law3({ members, headTree, memberTree, changed, brought }) {
   if (members.length > 0 && members.every((m) => m.tier === "low"))
     return { required: false, why: "every member is low tier" };
   if (members.length === 1 && SHA.test(headTree ?? "") && headTree === memberTree)
     return { required: false, why: "one member, and the train tree is its reviewed tree" };
-  return {
-    required: true,
-    why:
-      members.length === 1
-        ? "one member, but the train tree differs from its reviewed tree (main moved, or a regeneration)"
-        : `${members.length} members merged together: the train head is a new merged head`,
-  };
+  if (members.length !== 1)
+    return { required: true, why: `${members.length} members merged together: the train head is a new merged head` };
+  const no = law3Refusal({ changed, brought, side: MAIN });
+  if (no === null && changed.paths.length > 0)
+    return {
+      required: false,
+      why: `one member, main brought only low-tier paths, and the train tree differs from its reviewed tree only in low-tier paths (${changed.paths.length})`,
+    };
+  return { required: true, why: `one member, but ${no ?? "no path is listed, yet the trees differ"}` };
 }
 
 /**
@@ -372,7 +384,7 @@ export function dropRemedy(withList) {
   const members = (withList ?? []).filter((w) => w !== "main");
   const parts = [];
   if (members.length > 0) parts.push(`land after ${members.map((k) => `#${k}`).join(", ")}, then`);
-  parts.push("`npm run sync:main -- --push` and a new review");
+  parts.push("`npm run sync:main -- --push`, then what its `law 3:` line says");
   return parts.join(" ");
 }
 
@@ -493,8 +505,8 @@ export function renderBody({ rec, law, focusText, cap = FOCUS_CAP }) {
  * Every refusal and every pending item before landing, from what was read. `f` holds `rec`, the train
  * PR's view (`train`), `mainSha`, the members' views by number (`members`), what was re-derived per member
  * (`derived[n]`: `{ tier, contained }`, the tier from `classify()` and whether the pin is in the train
- * head), `ciRun` and its `jobs`, the check-runs response (`checks`) and the trees for law 3 (`headTree`,
- * `memberTree`). Refusals carry a `kind`: `review` (law 3) is the only one a `--wait` waits through.
+ * head), `ciRun` and its `jobs`, the check-runs response (`checks`) and, for law 3, the trees (`headTree`,
+ * `memberTree`), git's {@link treeDiff} between them (`changed`) and what main brought (`brought`). Refusals carry a `kind`: `review` (law 3) is the only one a `--wait` waits through.
  */
 export function landVerdict(f) {
   const { rec, train } = f;
@@ -536,7 +548,13 @@ export function landVerdict(f) {
       refuse("member", `${who}'s newest approval is not \`reviewed ${m.pinned}\` (law 1)`);
     if (d?.contained !== true) refuse("member", `${who}'s pinned ${m.pinned} is not in the train head`);
   }
-  const law = law3({ members: tiered, headTree: f.headTree, memberTree: f.memberTree });
+  const law = law3({
+    members: tiered,
+    headTree: f.headTree,
+    memberTree: f.memberTree,
+    changed: f.changed,
+    brought: f.brought,
+  });
   if (law.required && !approvedAt(train?.comments, rec.head))
     refuse("review", `law 3: the train PR's newest approval is not \`reviewed ${rec.head}\` (${law.why})`);
   const s = judgeRun(f.ciRun, f.jobs, "the train head");
@@ -1003,6 +1021,8 @@ export function main(argv, opts = {}) {
         members,
         headTree: t.git("rev-parse", `${head}^{tree}`),
         memberTree: members.length === 1 ? t.git("rev-parse", `${members[0].pinned}^{tree}`) : null,
+        changed: members.length === 1 ? treeDiff(t.gitRaw, members[0].pinned, head) : null,
+        brought: members.length === 1 ? sideDiff(t.gitRaw, members[0].pinned, base) : null,
       });
 
       // 6. The re-review focus: per member, the other side is everything else in the train.
@@ -1254,6 +1274,12 @@ export function main(argv, opts = {}) {
         checks: v0(() => ghJson(["api", `repos/${repo}/commits/${rec.head}/check-runs?per_page=100`])),
         headTree: one ? treeOf(rec.head) : null,
         memberTree: one ? treeOf(rec.members[0].pinned) : null,
+        changed: !one
+          ? null
+          : haveHead
+            ? treeDiff(here.gitRaw, rec.members[0].pinned, rec.head)
+            : { error: `the train head ${rec.head} could not be fetched` },
+        brought: one ? sideDiff(here.gitRaw, rec.members[0].pinned, rec.base) : null,
       };
     };
     // A red main refuses before a --wait, not after it; it is read again just before the merge.

@@ -58,13 +58,25 @@ job map is `ci.yml` itself: its header and each job's comment.
 - **Record-only PRs.** `changes` sets `code=false` when every changed path is a record (the negated globs
   of its `dorny/paths-filter` step: unpublished Markdown, never a published page, an ADR, the README,
   `spec.llm.md`, a skill, or a non-Markdown file under `docs/plans/`). Every gating job still reports its
-  check, green, and Node 22 runs the docs leg instead. A suite that starts reading a record joins the docs
-  leg's list in `ci.yml`, or the record leaves the filter.
+  check, green, and Node 22 runs the docs leg instead: a best-effort list of suites known to read a record,
+  never proof. A records-only push to `main` (the same verdict over `before..sha`, when
+  `scripts/ci-push-range.mjs` finds the range usable: not forced, a fast-forward that changed a file,
+  `before`'s push run green) runs the whole Node 22 leg and skips only the platform, build, E2E and 3D
+  legs (`ci.yml` header says why each is safe); otherwise, or on any error, it runs in full. A records
+  run re-reads the run of its direct `before` when it ends and fails if that run has been re-run and is
+  red or still running, or if GitHub cannot answer. It does not follow a chain of records runs back to
+  the last full run: a full run re-run to red after a records run leaned on it is seen by that re-run's
+  own red result (`main-red.yml` opens or updates its issue for any push run that concludes `failure`,
+  and the next green push run closes it) and by nightly's `full-matrix`, not by later records runs.
+  Every record glob ends in `.md`, so no code file is ever a record.
 - **Code PRs.** Node 18, Node 20 and Windows report green with a job-summary line and run nothing on an
-  ordinary PR; they run on every unproven push to `main`, on train PRs and in nightly's `full-matrix`.
-  The owner accepted the trade-off: a break only on those legs appears after the merge, and law 2 below
-  does not hold for them on an ordinary PR. Node 22 always runs (checks plus seven shards). Reverse if
-  a break on a main-only leg sits unseen on `main` past a release, or Node 18/20 breaks cost more than the legs.
+  ordinary PR. The owner accepted the trade-off: the platform legs run on every unproven code push to
+  `main`, on train PRs and in nightly's `full-matrix`; a records push runs Node 22 only, covered by the
+  portable-path check (`test/no-control-bytes.test.ts`, in every Node 22 run), the release guard and
+  nightly. A break only on those legs appears after the merge, and law 2 below does not hold for them on
+  an ordinary PR. Node 22 always runs (checks plus seven shards). Reverse if a platform break caused by a
+  records change reaches a release tag or sits on `main` unseen for more than a day, if a break on a
+  main-only leg sits unseen on `main` past a release, or if Node 18/20 breaks cost more than the legs.
 - **Train PRs and the proven push.** A `train/` PR of this repository runs Node 18, Node 20 and Windows
   in full when it is code. A push to `main` whose merge a train PR's full run already proved skips its
   leaf jobs (`scripts/ci-proven.mjs` states the conditions; `node scripts/ci-proven.mjs --run <run id>`
@@ -76,8 +88,10 @@ job map is `ci.yml` itself: its header and each job's comment.
   `node scripts/gen-test-durations.mjs -o test/.durations.json --median <dir1> <dir2> <dir3>`
   (`test/.durations.README.md`), when the same shard index is the slowest in three runs, or about monthly.
   One run's spread is not a trigger.
-- **A break on a main-only leg** shows in the red push run on `main`, in nightly's pinned issue, and
-  blocks a release (`.claude/commands/release-check.md` item 5). Both alarms label their issue `ci-red`:
+- **A break on a main-only leg** shows in the red push run of the code push that caused it (a records
+  push skips those legs, so a platform break a record causes shows first in nightly), in nightly's
+  pinned issue, and blocks a release (`.claude/commands/release-check.md` item 5; `release.yml`'s guard
+  also refuses a tag whose own push run was records-only). Both alarms label their issue `ci-red`:
   `gh issue list -l ci-red` is the first thing a session checks. While `main` is red (its newest decisive
   `ci.yml` push run failed; `scripts/main-red.mjs`), `npm run train` (build and `--land`) and the hook
   `.claude/hooks/red-main-gate.mjs` (a `gh pr merge` into this repository) refuse to merge, naming the run.
@@ -103,9 +117,10 @@ job map is `ci.yml` itself: its header and each job's comment.
    `reviewed <sha>` comment (medium and high tier).
 2. CI is the full gate. A narrowing may skip only work that cannot be affected by the change.
 3. After `main` is merged into a PR, the red team reads the merged head, and that head is the one
-   pinned. `sync:main` hands the red team a focus list; it never waives the read. A train head is a
-   merged head too: `--land` needs `reviewed <train head>`, except for one member whose tree is the
-   train's, and for a train of low-tier members only.
+   pinned, unless `main` brought only low-tier paths and the merged tree differs from the pinned one
+   only in low-tier paths (the scripts' `law 3:` line judges). A train head is a merged head too:
+   `--land` needs `reviewed <train head>`, except for one member (same rule) and a train of low-tier
+   members only. Reverse this if a break reaches `main` that reading the merged head would have caught.
 
 Code PRs land by merge train (`npm run train`): one full CI run for several reviewed PRs. Before merging
 anything into `main`, check for an open `train/*` PR (`gh pr list --search "head:train/"`) and do not move
@@ -120,6 +135,9 @@ anything into `main`, check for an open `train/*` PR (`gh pr list --search "head
    manifests, deploy config): also one fresh-context review, and the coordinator's own judgement that
    the diff is safe (the owner's standing approval: "判断是否能够合并，如果能，那就自动合并"). An executor
    never merges its own PR. The decision to release, paid eval and the npmjs account stay owner-only.
+   Green Dependabot patch/minor PRs board the session's train by tier (a workflow bump is high tier: its
+   review checks the pinned commit against the upstream tag); a major waits for the owner; one red on two
+   runs is closed with a card.
 1. Review the diff as soon as the PR opens, never after CI; post `reviewed <full sha>` on the PR.
    That comment means "approved to merge at this SHA", and `npm run train` reads it as a gate: its
    FIRST line is exactly `reviewed <full sha>` (further lines may follow), posted by the owner or a
@@ -131,7 +149,7 @@ anything into `main`, check for an open `train/*` PR (`gh pr list --search "head
    1. `npm run train -- <pr> [<pr>…]` (`--dry-run` first if in doubt). What it refuses, merges, drops
       and prints: the header of `scripts/merge-train.mjs`.
    2. While CI runs: red-team the train head with the printed focus block (step 4) and post `reviewed
-      <train head>` on the train PR, unless the script says it is not needed.
+      <train head>` on the train PR, unless its `law 3:` line says none is needed.
    3. The coordinator, never an executor that authored a member, runs `npm run train -- --land <train
       pr> --wait` with the train PR number the build printed. It re-derives every member fact from
       GitHub and git, refuses unless every pin, review and check-run still holds, merges with
@@ -139,17 +157,19 @@ anything into `main`, check for an open `train/*` PR (`gh pr list --search "head
    - **Red train:** read the failing job (`gh run view <id> --log-failed`). If one member is clearly the
      cause, `npm run train -- --abandon <train pr>` and build again without it; if not, halve. `main`
      moved before landing (`--land` says "rebuild"): abandon and build again; the members' reviews hold,
-     the new train head needs its own.
+     the new train head needs its own unless `law 3:` says not.
 3. **A PR dropped from a train** (if it conflicted with an earlier member, first let that member land),
    or one landing alone while BEHIND: `npm run sync:main -- --push` in the PR's worktree (never
    `gh pr update-branch`: GitHub's textual merge stales generated artifacts). If it stops (exit 2),
    resolve the listed files, then `--continue`. Then, in this order: wait for CI on the new head;
-   red-team the merged head with the focus block it printed (step 4); post `reviewed <new full sha>`;
-   board the next train, or merge with `--match-head-commit <new full sha>` once the required checks pass.
+   red-team the merged head with the focus block it printed (step 4); post `reviewed <new full sha>`
+   (if `law 3:` says no review, the coordinator instead confirms `reviewed <pre-sync head>` is the
+   newest approval and posts the printed re-pin); board the next train, or merge with
+   `--match-head-commit <new full sha>` once the required checks pass.
    A later push voids the pin. Several PRs BEHIND at once board a train, never one sync each.
-4. A PR that merged `main` after its review is red-teamed again on the merged head, every time, and so
-   is a train head: a clean merge with no shared file can still break it. The brief includes the focus
-   block `sync:main` or the train printed.
+4. A PR that merged `main` after its review is red-teamed again on the merged head, and so is a train
+   head, unless law 3 exempts it: a clean merge with no shared file can still break it. The brief
+   includes the focus block `sync:main` or the train printed.
 5. PRs touching the same records (`CHANGELOG.md` `[Unreleased]`, handoff, cards) board one train, or are
    STACKED: the next branches from the previous PR's head and, once that merges, runs `npm run sync:main
    -- --push`, then step 4, then the coordinator re-pins (step 3). A stacked PR (base not `main`) cannot

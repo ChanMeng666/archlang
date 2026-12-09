@@ -67,11 +67,14 @@ jobs:
       id-token: write # OIDC token exchange for npm trusted publishing + mcp-publisher
       contents: write # create the GitHub Release for the pushed v* tag
       checks: read # the guard reads the tagged commit's CI check-runs
+      actions: read # ... and its CI push run's jobs (scripts/release-ci-run.mjs)
+      pull-requests: read # ... and, for a proven push run, the train PR (scripts/ci-proven.mjs)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Nothing below runs unless this is a vX.Y.Z tag equal to the core version, documented in
-      # CHANGELOG.md, on main, with every required CI check green on that exact commit.
+      # CHANGELOG.md, on main, with every required CI check green on that exact commit, in a push
+      # run that ran every leg or was proven by a train PR's full run (never a records-only run).
       - name: Guard the release
         env:
           GH_TOKEN: ${{ github.token }}
