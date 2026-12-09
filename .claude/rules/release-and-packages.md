@@ -17,9 +17,6 @@ paths:
 
 ## Traps
 
-- **`actions/setup-node` takes the runner's tool cache, which lags a Node security release by
-  days**; every setup-node step carries `check-latest: true`, so a new one must too (the job log
-  prints `Attempting to download` when it bites).
 - **vsce rejects an SVG image from a host outside its badge allow-list** (raw.githubusercontent.com
   included): the VS Code README uses PNGs.
 - **A version bump reddens CI's vitest shards until `editors/vscode/dist/server.js` is rebuilt**:

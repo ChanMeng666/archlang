@@ -48,6 +48,43 @@ describe(".claude/hooks/local-gate.mjs", () => {
     expect(check("npx vitest run x  #allow-local-heavy release gate")).toBeNull();
   });
 
+  it("blocks every run of check:drift, typecheck:all or check:3d, and any unquoted read that names one", () => {
+    // The accepted cost: a read that names the script unquoted is blocked too, since no reader
+    // exemption survived review (sed `e`, awk system(), write-then-run, xargs/read from a file,
+    // PowerShell `npm run (cat f)`). Quote the name to search for it (`grep -n "check:3d" x`).
+    const reads = [
+      "grep -rn check:3d .github/workflows",
+      "git log --oneline -S typecheck:all",
+      "for s in check:drift typecheck:all check:3d; do grep -n $s package.json; done",
+    ];
+    for (const command of reads) expect(check(command), command).not.toBeNull();
+    expect(check('grep -rn "check:3d" .github/workflows'), "a quoted name is data").toBeNull();
+    // Each of these runs one (review of CG39: a narrowed pattern let them through).
+    const runs = [
+      "npm run check:drift",
+      "for s in check:drift typecheck:all; do npm run $s; done",
+      "for s in check:3d; do grep -n $s package.json; npm run $s; done",
+      "s=check:drift; npm run $s",
+      "echo typecheck:all | xargs npm run",
+      "echo check:3d | bash",
+      "npm --silent run check:drift",
+      "npm -s run check:drift",
+      "npm --loglevel=error run typecheck:all",
+      "npm run --silent --if-present check:3d",
+      "npm run -w . check:3d",
+      "npm run --workspace=. check:3d",
+      "npm.cmd run check:drift",
+      "npm rum check:drift",
+      "npm run \\\ncheck:drift",
+      "npm run $(echo check:drift)",
+      "git -c alias.x=!npm x run check:3d",
+      "node --run typecheck:all",
+      "pnpm check:3d",
+      "grep -c x f && npm run typecheck:all",
+    ];
+    for (const command of runs) expect(check(command), command).not.toBeNull();
+  });
+
   it("leaves a command that runs in another repository to that repository", () => {
     expect(check(`cd ${other} && npm run check`)).toBeNull();
     expect(check(`cd "${other}" && npx vitest run`)).toBeNull();
