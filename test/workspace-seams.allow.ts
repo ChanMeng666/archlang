@@ -3,8 +3,6 @@
  * `docs/agents/workspace-seams.md` carries (the test parses the doc table back and compares row by row;
  * `npm run gen:workspace-seams` writes the doc, `scripts/gen-workspace-seams.ts`).
  */
-import { fileURLToPath } from "node:url";
-
 export interface Seam {
   /** Repo-relative, forward slashes. */
   file: string;
@@ -328,5 +326,3 @@ export function seamTable(rows: readonly Seam[] = ALLOW): string {
     ...rows.map((s) => `| \`${s.file}\` | \`${s.specifier}\` | ${s.why} |`),
   ].join("\n");
 }
-
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) console.log(seamTable());

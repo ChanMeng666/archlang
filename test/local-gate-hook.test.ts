@@ -48,23 +48,44 @@ describe(".claude/hooks/local-gate.mjs", () => {
     expect(check("npx vitest run x  #allow-local-heavy release gate")).toBeNull();
   });
 
-  it("blocks a run of check:drift, typecheck:all or check:3d, never a read that names one", () => {
-    // A read-only loop or grep naming the script runs nothing.
-    expect(check("for s in check:drift typecheck:all check:3d; do grep -n $s package.json; done")).toBeNull();
-    expect(check("grep -rn check:3d .github/workflows")).toBeNull();
-    expect(check("git log --oneline -S typecheck:all")).toBeNull();
-    const blocked: Array<[string, string]> = [
-      ["npm run check:drift", "check:drift (check:quick runs it)"],
-      ["npm run --silent check:drift", "check:drift (check:quick runs it)"],
-      ["npm run-script typecheck:all", "typecheck:all"],
-      ["npm --prefix . run check:3d", "check:3d"],
-      ["npm -w packages/archlang-3d run check:3d", "check:3d"],
-      ["node --run typecheck:all", "typecheck:all"],
-      ["pnpm check:3d", "check:3d"],
-      ["yarn run check:drift", "check:drift (check:quick runs it)"],
-      ["npm run build && npm run typecheck:all", "typecheck:all"],
+  it("blocks every run of check:drift, typecheck:all or check:3d, and lets a read that names one through", () => {
+    // Read-only commands that name the script run nothing.
+    const reads = [
+      "grep -rn check:3d .github/workflows",
+      "rg -n check:drift docs",
+      "git log --oneline -S typecheck:all",
+      "git grep -n check:3d -- .github",
+      "grep -rn check:3d . | head -5",
+      "cat package.json | findstr check:drift",
+      "Select-String -Pattern check:3d -Path package.json",
+      "echo check:drift",
+      "for s in check:drift typecheck:all check:3d; do grep -n $s package.json; done",
     ];
-    for (const [command, label] of blocked) expect(check(command), command).toBe(label);
+    for (const command of reads) expect(check(command), command).toBeNull();
+    // Each of these runs one (review of CG39: a narrowed pattern let them through).
+    const runs = [
+      "npm run check:drift",
+      "for s in check:drift typecheck:all; do npm run $s; done",
+      "for s in check:3d; do grep -n $s package.json; npm run $s; done",
+      "s=check:drift; npm run $s",
+      "echo typecheck:all | xargs npm run",
+      "echo check:3d | bash",
+      "npm --silent run check:drift",
+      "npm -s run check:drift",
+      "npm --loglevel=error run typecheck:all",
+      "npm run --silent --if-present check:3d",
+      "npm run -w . check:3d",
+      "npm run --workspace=. check:3d",
+      "npm.cmd run check:drift",
+      "npm rum check:drift",
+      "npm run \\\ncheck:drift",
+      "npm run $(echo check:drift)",
+      "git -c alias.x=!npm x run check:3d",
+      "node --run typecheck:all",
+      "pnpm check:3d",
+      "grep -c x f && npm run typecheck:all",
+    ];
+    for (const command of runs) expect(check(command), command).not.toBeNull();
   });
 
   it("leaves a command that runs in another repository to that repository", () => {

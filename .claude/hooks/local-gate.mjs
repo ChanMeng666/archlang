@@ -24,16 +24,16 @@ import { homedir } from "node:os";
 import { basename, dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// biome-ignore format: one row per line, as test/agent-docs-gate.test.ts parses the rows.
 const HEAVY = [
   [/(?:^|[;&|(]|\bnpx|\bpnpm|\byarn|\bbunx|\.bin[\\/])\s*vitest\b/, "vitest"],
   // `(?:--prefix…\s+)?`: `npm --prefix <dir> test` is the same call.
   [/\bnpm\s+(?:--prefix[=\s]+\S+\s+)?(?:run\s+)?test\b/, "npm test"],
   [/\bnpm\s+(?:--prefix[=\s]+\S+\s+)?run\s+check(?![\w:-])/, "npm run check"],
-  // A script RUN, not a mention: `for s in check:3d; do grep -n $s x; done` reads, it does not run.
-  [/\b(?:npm\s+(?:(?:--prefix|-w|--workspace)[=\s]+\S+\s+)?run(?:-script)?|node\s+--run|pnpm(?:\s+run)?|yarn(?:\s+run)?|bun\s+run)\s+(?:--?[\w-]+\s+)?check:drift\b/, "check:drift (check:quick runs it)"],
-  [/\b(?:npm\s+(?:(?:--prefix|-w|--workspace)[=\s]+\S+\s+)?run(?:-script)?|node\s+--run|pnpm(?:\s+run)?|yarn(?:\s+run)?|bun\s+run)\s+(?:--?[\w-]+\s+)?typecheck:all\b/, "typecheck:all"],
-  [/\b(?:npm\s+(?:(?:--prefix|-w|--workspace)[=\s]+\S+\s+)?run(?:-script)?|node\s+--run|pnpm(?:\s+run)?|yarn(?:\s+run)?|bun\s+run)\s+(?:--?[\w-]+\s+)?check:3d\b/, "check:3d"],
+  // Any unquoted mention of these three blocks (`npm.cmd`, `npm rum`, `npm -s run`, `s=x; npm run $s`
+  // all run them), except a command that only READS the name (`readsOnly`).
+  [/\bcheck:drift\b/, "check:drift (check:quick runs it)"],
+  [/\btypecheck:all\b/, "typecheck:all"],
+  [/\bcheck:3d\b/, "check:3d"],
   // `(?:-w|--workspace)…`: `npm -w <ws> run e2e` (ci.yml's check:3d passes) is the same call.
   [/\bnpm\s+(?:(?:-w|--workspace)[=\s]+\S+\s+)?run\s+(?:e2e|bench)\b|\bplaywright\s+test\b/, "e2e / bench"],
 ];
@@ -406,6 +406,47 @@ export function launched(command) {
   return out;
 }
 
+/** The `HEAVY` rows that match a bare name, so a command that only reads the name can pass. */
+const NAMED = new Set(["check:drift (check:quick runs it)", "typecheck:all", "check:3d"]);
+const NAMES = /\b(?:check:drift|typecheck:all|check:3d)\b/;
+/** Commands that read text and run nothing; `git` only with a read subcommand. */
+const READERS = new Set(["grep", "rg", "cat", "sed", "awk", "findstr", "select-string", "sls", "echo", "git"]);
+/** What a reader may pipe into. */
+const SINKS = new Set(["head", "tail", "wc", "sort", "uniq", "cut", "less", "more", "select-object", "measure-object"]);
+const GIT_READS = new Set(["log", "grep", "show", "diff", "blame"]);
+const KEYWORDS = new Set(["do", "then", "else", "elif", "!"]);
+
+/**
+ * Whether `command` names `check:drift`, `typecheck:all` or `check:3d` only to read it: every simple
+ * command that names one is a reader (`grep`, `rg`, `git log|grep|show|diff|blame`, `cat`, `sed`,
+ * `awk`, `findstr`, `Select-String`, `echo`), or a `for` list whose every command is one. A pipe makes
+ * every command count (a reader may pipe only into `head`, `wc`, `sort` and the like, never a shell,
+ * `xargs` or `npm`), and a command substitution or a backtick exempts nothing.
+ */
+function readsOnly(command, bare) {
+  if (/\$\(|`|<\(/.test(bare)) return false;
+  const kinds = shellCommands(dropHereStrings(dropHeredocs(command))).map(({ words }) => {
+    let w = words;
+    while (w.length > 0 && KEYWORDS.has(w[0]?.text ?? "")) w = w.slice(1);
+    const first = (w[0]?.text ?? "").replace(/^.*[\\/]/, "").toLowerCase();
+    const names = w.some((x) => !x.quoted && NAMES.test(x.text));
+    let kind = "other";
+    if (w.length === 0 || first === "done" || first === "fi") kind = "empty";
+    else if (first === "for") kind = "for";
+    else if (SINKS.has(first)) kind = "sink";
+    else if (READERS.has(first)) {
+      const sub = w.slice(1).find((x) => !x.text.startsWith("-"))?.text;
+      const gitOk = w.slice(1).every((x) => x.text !== "-c") && GIT_READS.has(sub ?? "");
+      kind = first === "git" && !gitOk ? "other" : "reader";
+    }
+    return { kind, names };
+  });
+  const safe = ({ kind }) => kind !== "other";
+  if (/\|/.test(bare.replace(/\|\|/g, "")) && !kinds.every(safe)) return false;
+  if (kinds.some(({ kind, names }) => kind === "for" && names) && !kinds.every(safe)) return false;
+  return kinds.every(({ kind, names }) => !names || kind === "reader" || kind === "for");
+}
+
 /**
  * The heavy suite `command` runs in this repository (its `HEAVY` label), or null. A command that
  * names a heavy call only inside a quoted string (a commit message, a search pattern) runs none,
@@ -417,7 +458,8 @@ export function verdict(command, cwd, hookRepo, depth = 0) {
   if (!command || command.includes("#allow-local-heavy")) return null;
   // Match invocations, not mentions: drop heredoc bodies and quoted strings first.
   const bare = bareOf(command);
-  const hit = HEAVY.find(([re]) => re.test(bare));
+  const hits = HEAVY.filter(([re]) => re.test(bare));
+  const hit = hits.every(([, label]) => NAMED.has(label)) && readsOnly(command, bare) ? undefined : hits[0];
   if (hit) {
     const heavyAt = Math.min(...HEAVY.map(([re]) => bare.search(re)).filter((i) => i >= 0));
     const dir = targetDir(command, cwd, bare, heavyAt);
