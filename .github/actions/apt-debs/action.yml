@@ -121,58 +121,79 @@ runs:
     # name to the deb it then finds in the archive directory. Some hosted runners boot with an empty
     # `ubuntu.sources` (actions/runner-images#15501: image 20261207.23.1 on AWS), so `apt-get update`
     # reads only packages.microsoft.com and every Ubuntu package is "Unable to locate". Every set's
-    # install needs `fonts-unifont` (Playwright's font tools), so the index must offer a candidate
-    # for it. If it does not: print apt's sources, write the stock Ubuntu entry if no Ubuntu source is
-    # configured, and update again, three tries at most with 5 s between them.
+    # install needs `fonts-unifont` (Playwright's font tools), so a repository must offer it. If
+    # `apt-get update` fails or none does: print apt's sources, write the stock Ubuntu entry if no
+    # Ubuntu source is configured, and update again, three tries at most with 5 s between them.
+    # Each update is cut at 120 s, so the step takes at most 4 x 120 + 2 x 5 = 490 s. The shell runs
+    # with -e, so every command that may fail is tested; the step fails at its last line only.
     - name: Make the apt index sound
       if: inputs.mode == 'restore'
       shell: bash
       run: |
-        set -uo pipefail
+        set -euo pipefail
         probe=fonts-unifont
         sources=/etc/apt/sources.list.d/ubuntu.sources
-        candidate() { apt-cache policy "$probe" 2>/dev/null | awk '$1 == "Candidate:" && $2 != "(none)" { print $2; found = 1 } END { exit !found }'; }
-        show() {
-          echo "--- /etc/apt/sources.list"; cat /etc/apt/sources.list 2>&1
-          ls -l /etc/apt/sources.list.d/ 2>&1
-          for f in /etc/apt/sources.list.d/*; do echo "--- $f"; cat "$f" 2>&1; done
-          echo "--- /etc/apt/apt-mirrors.txt"; cat /etc/apt/apt-mirrors.txt 2>&1
-          echo "--- apt-cache policy"; apt-cache policy 2>&1
-          echo "--- apt-cache policy $probe"; apt-cache policy "$probe" 2>&1
+        update() { sudo timeout 120 apt-get update "$@"; }
+        # Prints the probe's candidate version, and succeeds, only if its version table lists the
+        # candidate from a repository: /var/lib/dpkg/status alone (a preinstalled package) is no index.
+        candidate() {
+          LC_ALL=C apt-cache policy "$probe" 2>/dev/null | awk '
+            $1 == "Candidate:" { cand = $2; next }
+            $1 == "***" { ver = $2; next }
+            NF == 2 && $2 ~ /^-?[0-9]+$/ { ver = $1; next }
+            $1 ~ /^-?[0-9]+$/ && ver == cand && $2 != "/var/lib/dpkg/status" { found = 1 }
+            END { if (found) print cand; exit !found }'
         }
-        sudo apt-get update -qq
-        if c=$(candidate); then
+        # Diagnostics only: nothing here may fail the step.
+        show() {
+          ls -la /etc/apt/sources.list.d/ 2>&1 || true
+          for f in /etc/apt/sources.list /etc/apt/sources.list.d/* /etc/apt/apt-mirrors.txt; do
+            if [ -f "$f" ]; then echo "--- $f ($(stat -c %s "$f" 2>/dev/null || echo '?') bytes)"; cat -- "$f" 2>&1 || true
+            else echo "--- $f (missing)"; fi
+          done
+          echo "--- apt-cache policy"; LC_ALL=C apt-cache policy 2>&1 || true
+          echo "--- apt-cache policy $probe"; LC_ALL=C apt-cache policy "$probe" 2>&1 || true
+        }
+        status=0
+        update -qq || status=$?
+        if [ "$status" -eq 0 ] && c=$(candidate); then
           echo "apt index: $probe $c is installable ($sources: $(stat -c %s "$sources" 2>/dev/null || echo absent) bytes)"
           exit 0
         fi
-        echo "::warning::apt index offers no $probe after apt-get update; apt's sources follow, then the repair"
-        show
+        echo "::warning::apt index unsound (apt-get update exited $status, $probe from a repository: ${c:-none}); apt's sources follow, then the repair"
+        show || true
         for attempt in 1 2 3; do
-          if ! grep -qs '^Types:' "$sources" && ! grep -qs '^deb ' /etc/apt/sources.list; then
-            . /etc/os-release
+          codename=$( (. /etc/os-release && echo "${VERSION_CODENAME:-}") 2>/dev/null || true)
+          if [ -z "$codename" ]; then
+            echo "apt index: /etc/os-release names no VERSION_CODENAME; not writing $sources"
+          elif ! grep -qs '^Types:' "$sources" && ! grep -qs '^deb ' /etc/apt/sources.list; then
             if [ -s /etc/apt/apt-mirrors.txt ]; then
               uris=mirror+file:/etc/apt/apt-mirrors.txt; security=$uris
             else
               uris=http://archive.ubuntu.com/ubuntu/; security=http://security.ubuntu.com/ubuntu/
             fi
             echo "apt index: no Ubuntu source is configured; writing the stock entry to $sources"
-            printf '%s\n' "Types: deb" "URIs: $uris" \
-              "Suites: $VERSION_CODENAME $VERSION_CODENAME-updates $VERSION_CODENAME-backports" \
+            if ! printf '%s\n' "Types: deb" "URIs: $uris" \
+              "Suites: $codename $codename-updates $codename-backports" \
               "Components: main restricted universe multiverse" \
               "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg" "" \
-              "Types: deb" "URIs: $security" "Suites: $VERSION_CODENAME-security" \
+              "Types: deb" "URIs: $security" "Suites: $codename-security" \
               "Components: main restricted universe multiverse" \
-              "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg" | sudo tee "$sources" > /dev/null
+              "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg" | sudo tee "$sources" > /dev/null; then
+              echo "apt index: could not write $sources"
+            fi
           fi
-          sudo apt-get update
-          if c=$(candidate); then
+          status=0
+          update || status=$?
+          if [ "$status" -eq 0 ] && c=$(candidate); then
             echo "::warning::apt index repaired on try $attempt: $probe $c is installable"
             exit 0
           fi
+          echo "apt index: try $attempt of 3: apt-get update exited $status (124: cut at 120 s), $probe from a repository: ${c:-none}"
           if [ "$attempt" -lt 3 ]; then sleep 5; fi
         done
-        show
-        echo "::error::apt index still offers no $probe after 3 tries; the install would fail on every Ubuntu package"
+        show || true
+        echo "::error::apt index still offers no $probe from a repository after 3 tries; the install would fail on every Ubuntu package"
         exit 1
 
     # Only the debs of packages now installed, at their installed version: a stale version a
