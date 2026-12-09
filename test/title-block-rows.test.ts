@@ -14,7 +14,7 @@
  *
  * The fault it fixes: the HABS benchmark plans write `drawn_by "ArchLang RM9.28 benchmark"`, 25
  * characters, within the 25 the row holds by the shared estimate, and its value was drawn over its
- * "DRAWN BY" caption (h15, `docs/plans/product-roadmap/habs-benchmark/`).
+ * "DRAWN BY" caption (h15, `test/title-block/`).
  */
 
 import { readFileSync } from "node:fs";
@@ -33,7 +33,7 @@ import { compile, lint } from "../src/index.js";
 import { sheetText } from "../src/sheet-text.js";
 import { inkWidth } from "../src/text-metrics.js";
 
-const H15 = "docs/plans/product-roadmap/habs-benchmark/h15-215-west-gwinnett.arch";
+const H15 = "test/title-block/h15-215-west-gwinnett.arch";
 
 /** A `title { … }` with these rows. */
 const title = (rows: Omit<TitleNode, "line">): TitleNode => ({ line: 1, ...rows });
