@@ -11,6 +11,7 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { ERROR_CATALOG, ERROR_CODES } from "../src/error-catalog.js";
+import { isDirectRun } from "./direct-run.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -142,7 +143,7 @@ export function renderIntentCatalogFixes(): string {
   );
 }
 
-function main(): void {
+export function main(): void {
   writeFileSync(resolve(ROOT, "docs/error-codes.md"), renderErrorCodes());
   writeFileSync(resolve(ROOT, CATALOG_FIXES_PATH), renderCatalogFixes());
   writeFileSync(resolve(ROOT, INTENT_CATALOG_FIXES_PATH), renderIntentCatalogFixes());
@@ -151,4 +152,4 @@ function main(): void {
   );
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (isDirectRun(import.meta.url)) main();

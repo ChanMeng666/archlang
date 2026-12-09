@@ -20,6 +20,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDirectRun } from "./direct-run.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = resolve(ROOT, "docs/agents/module-map.md");
@@ -32,7 +33,7 @@ export const MODULE_GLOBS = [
   ":(glob)playground/src/*.ts",
   ":(glob)playground/worker/*.ts",
 ] as const;
-const IMPORTER_GLOBS = ["*.ts", "*.tsx", "*.mts", "*.mjs", "*.js", "*.vue"] as const;
+export const IMPORTER_GLOBS = ["*.ts", "*.tsx", "*.mts", "*.mjs", "*.js", "*.vue"] as const;
 
 function lsFiles(globs: readonly string[]): string[] {
   const out = execFileSync("git", ["ls-files", "-z", "--", ...globs], {
@@ -211,8 +212,11 @@ function render(): { text: string; count: number } {
   return { text: out.join("\n"), count: modules.length };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** Write the map (`npm run gen:module-map`; `check:drift` calls it in process). */
+export function main(): void {
   const { text, count } = render();
   writeFileSync(OUT, text);
   process.stdout.write(`wrote docs/agents/module-map.md: ${count} modules\n`);
 }
+
+if (isDirectRun(import.meta.url)) main();

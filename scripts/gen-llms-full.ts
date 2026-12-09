@@ -24,6 +24,7 @@ import type { CatalogEntry } from "../src/error-catalog.js";
 import { ERROR_CATALOG, ERROR_CODES } from "../src/error-catalog.js";
 import type { Manifest, ManifestCommand, ManifestFlag } from "../src/manifest.js";
 import { buildManifest, CLI_NAME } from "../src/manifest.js";
+import { isDirectRun } from "./direct-run.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -213,7 +214,7 @@ export const CONTEXT_BUNDLE_KB = { ${literal} } as const;
  * written first and the bundle is rendered again by a fresh process that imports it. A rounded
  * size with the same number of digits renders to the same byte length, so the second pass settles.
  */
-function main(): void {
+export function main(): void {
   const bundle = renderLlmsFull(readInputs());
   const sizePath = resolve(ROOT, "src/context-size.ts");
   const size = renderContextSize(bundle);
@@ -233,4 +234,4 @@ function main(): void {
   process.stdout.write(`✓ generated llms-full.txt from spec.llm.md + ${SKILL_SOURCE} + manifest + error catalog\n`);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (isDirectRun(import.meta.url)) main();

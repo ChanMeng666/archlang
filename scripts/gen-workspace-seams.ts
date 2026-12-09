@@ -8,6 +8,7 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { seamTable } from "../test/workspace-seams.allow.js";
+import { isDirectRun } from "./direct-run.js";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 export const WORKSPACE_SEAMS_DOC = "docs/agents/workspace-seams.md";
@@ -34,7 +35,10 @@ ${seamTable()}
 `;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+/** Write the document (`npm run gen:workspace-seams`; `check:drift` calls it in process). */
+export function main(): void {
   writeFileSync(resolve(ROOT, WORKSPACE_SEAMS_DOC), renderWorkspaceSeams());
   console.log(`wrote ${WORKSPACE_SEAMS_DOC}`);
 }
+
+if (isDirectRun(import.meta.url)) main();

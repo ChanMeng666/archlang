@@ -13,6 +13,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDirectRun } from "./direct-run.js";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const BACKLOG = "docs/backlog.md";
@@ -108,11 +109,11 @@ export function renderIndex(entries: readonly BacklogEntry[]): string {
   ].join("\n");
 }
 
-function main(): void {
+export function main(): void {
   const entries = parseEntries(readFileSync(resolve(ROOT, BACKLOG), "utf8"));
   writeFileSync(resolve(ROOT, INDEX), renderIndex(entries));
   process.stdout.write(`✓ generated ${entries.length} rows in ${INDEX}\n`);
 }
 
 // Run only when invoked directly (not when imported by the test).
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (isDirectRun(import.meta.url)) main();

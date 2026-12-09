@@ -17,6 +17,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { linkableExamples, refreshPermalinks } from "./readme-permalinks.js";
+import { isDirectRun } from "./direct-run.js";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 
@@ -152,7 +153,7 @@ export function applyDoors(text: string, block: string, anchor: string): string 
   return `${text.slice(0, at + 1)}${b}${eol}${text.slice(at)}`;
 }
 
-function main(): void {
+export function main(): void {
   const d = loadDoors();
   const examples = linkableExamples(ROOT);
   for (const s of SURFACES) {
@@ -163,4 +164,4 @@ function main(): void {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (isDirectRun(import.meta.url)) main();

@@ -11,15 +11,16 @@
 
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { PLAN_JSON_SCHEMA } from "../src/plan-json.js";
+import { isDirectRun } from "./direct-run.js";
 
 /** The exact bytes the drift test compares against (2-space indent + trailing newline). */
 export function renderPlanSchema(): string {
   return `${JSON.stringify(PLAN_JSON_SCHEMA, null, 2)}\n`;
 }
 
-function main(): void {
+export function main(): void {
   const here = dirname(fileURLToPath(import.meta.url));
   const out = resolve(here, "..", "schemas", "plan.schema.json");
   mkdirSync(dirname(out), { recursive: true });
@@ -29,9 +30,4 @@ function main(): void {
 }
 
 // Only write when run directly (the drift test imports `renderPlanSchema`).
-if (
-  (process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) ||
-  process.argv[1]?.endsWith("gen-plan-schema.ts")
-) {
-  main();
-}
+if (isDirectRun(import.meta.url)) main();
