@@ -81,7 +81,11 @@ describe("agent instruction files hold no history", () => {
       "- since 2026-11-30",
       "- the rule, in the present tense",
     ];
-    expect(historyHits("x.md", planted.join("\n")).map((h) => h.split(" ")[1])).toEqual(["drive", "PR", "date"]);
+    expect(historyHits("x.md", planted.join("\n")).map((h) => /^\S+ (\w+)/.exec(h)?.[1])).toEqual([
+      "drive",
+      "PR",
+      "date",
+    ]);
   });
 });
 
