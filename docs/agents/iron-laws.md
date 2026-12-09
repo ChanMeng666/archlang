@@ -1,8 +1,9 @@
 # Standing decisions & iron laws (never re-litigate)
 
-Owner decisions and laws no test fully states (the hard rules are `AGENTS.md`'s). A change is proposed
-in a PR, recorded with its reverse-if in the owning programme's README § 3, and marked *awaiting
-ratification* until the owner ratifies it in words.
+Owner decisions and laws no test fully states (the hard rules are `AGENTS.md`'s). Do not contradict them
+or re-open them outside this process: a change is proposed in a PR, recorded with its reverse-if in the
+owning programme's README § 3, marked *awaiting ratification* until the owner ratifies it in words, and
+listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
 
 ## Eval & dataset
 
@@ -15,13 +16,14 @@ ratification* until the owner ratifies it in words.
   - the analysis and decision rule were pre-registered in `eval/live-runs/2026-11-t3-preregistration.md`;
   - the result is published in `eval/live-runs/` whatever it shows;
   - the dataset gains no multi-turn model-repair trajectories;
-  - the seed-`20260712` dataset bytes stay untouched;
-  - and the eval line of `AGENTS.md`'s hard rules (no loop-gain claim, public fixture, canary).
+  - no loop-gain claim and no claim of its absence beyond the published record (`AGENTS.md`);
+  - unchanged: the eval corpus is a public fixture, never held-out; the dataset canary is never
+    regenerated; the seed-`20260712` dataset bytes stay untouched.
 
   Outside that one run nothing reopens. Never re-propose a second T3 run, a re-run or another model.
   L3–L5 stay unbuilt permanently, and the intent channel's adjacency/reachability assertions stay
-  advisory (`gate: false`) permanently: the T4 gating-promotion hook stays closed. `eval/l2*.ts` is
-  reference only.
+  advisory (`gate: false`) permanently: the T4 gating-promotion hook stays closed. Never re-propose
+  either. `eval/l2*.ts` is reference only.
 - **T6 (area-syntax sugar) is parked**: no `area` token and no `m2` unit suffix unless one of the
   frozen G2 reversal triggers fires (archived as `research/2026-07-g2-verdict.md` in the
   archcanvas-growth docs archive). Area ships only as an intent-channel assertion.
@@ -32,7 +34,8 @@ ratification* until the owner ratifies it in words.
   change. Regenerate `eval/judge-fixture.json` only for an approved bump, never to green a suite.
   A lint PR whose new rule fires on an eval golden bumps only its `lintWarnings` count, with a per-row
   reason in the PR body. A
-  judgment field moves only under a ratified decision named in the row's fixture `notes`. The offline
+  judgment field moves only under a ratified decision named in the row's fixture `notes` (D25: three
+  goldens recorded as failing). The offline
   `eval:ci` gate compares every golden with the fixture, never requires all to pass, and prints how
   many are recorded as failing (`fixtureVerdict`, `eval/run.ts`).
 - **`eval/rubric.md` is frozen.** The fidelity run's and the dataset config's bounds are owner rulings in
@@ -40,8 +43,8 @@ ratification* until the owner ratifies it in words.
 - **Uploads to the HF dataset repo `ChanMeng666/archlang-repair-trajectories` are the agent's** (owner,
   in words): it uploads with the owner's logged-in `hf` CLI and verifies by SHA-256 (a mismatch stops
   and is reported), stopping for a login, 2FA, token or any other owner-only step, which it guides
-  the owner through. Replacing a published data file (a regeneration, new rows) needs an owner ruling
-  first; no token in the repo or chat.
+  the owner through. Unchanged: replacing a published data file (a regeneration, new rows) needs an
+  owner ruling first (RM-D47), the seed-`20260712` bytes stay as published, and no token in the repo or chat.
 
 ## Releases
 
@@ -81,11 +84,12 @@ ratification* until the owner ratifies it in words.
 - **The modelling range is 2^25 mm** (ADR 0022): never widen it to suit an input.
 - **Ring work is charged** (`polygonSelfIntersects`, `polygonsOverlap`), after a 376 s measurement.
   The label-placement residual stays kept.
-- **No structural attribute on walls and no load-bearing check**, with one exception the owner
-  approved in person: an annotation-only `load_bearing` marker on a wall. It affects only the drawing, the legend
-  and optionally a DXF layer; the compiler infers nothing from it, and every wording calls it an
-  annotation, not a structural verification. `shear` and `fire-rated` stay out. Cross-storey wall checks go through `keep stacked`,
-  geometry only.
+- **No structural attribute on walls and no load-bearing check** (D25), with one exception the owner
+  approved in person: an annotation-only `load_bearing` marker on a wall. The marker affects only how
+  the wall is drawn, the legend and, optionally, a separate DXF layer. The compiler infers nothing from
+  it and claims nothing about structure. Docs and any output wording say it is an annotation, not a
+  structural verification. `shear` and `fire-rated` stay out. Cross-storey wall checks go through
+  `keep stacked`, geometry only.
 - **Not built yet, and open on their merit**: names for a polygon's notch edges, winders, `shape`
   shortcuts, an `entry` clause, `locale`. A German profile waits until its rules are read from the
   source.
@@ -113,15 +117,16 @@ ratification* until the owner ratifies it in words.
   (`src/lint/rules/annotations.ts`) read the drawn sheet, because the defect they report (text printed
   over a symbol, a wall, a door swing or a label, or off its room; a title value wider than its row)
   exists only there: they build the storey's Scene and read where labels and `dims auto` numbers
-  landed, so a renderer change can move them. A PR that does so lists each corpus plan whose drafting-layer lint moved,
+  landed. So a renderer change that moves a label, a `dims auto` number, a symbol's drawn shape or the
+  title block can move them. A PR that does so lists each corpus plan whose drafting-layer lint moved,
   says whether the plan or the renderer was wrong, and proves nothing else moved (the swap-back law in
   `test/byte-identity-baseline.ts`'s header). Every other rule still reads only the plan's facts.
   Drafting-layer codes are also excepted from `finish`'s never-worse law (`NOT_GATED_DRAFTING`, read
   from `LINT_CODE_LAYERS`; ADR 0024 §6, ADR 0025 §7). One validity code is named instead (owner
-  ruling): `finish` may leave `W_HOB_NO_LANDING` only in a room whose `unresolved` note names it,
+  ruling RM-D150): `finish` may leave `W_HOB_NO_LANDING` only in a room whose `unresolved` note names it,
   after every layout it tries fails to land the hob (`NAMED_NOT_GATED`, `src/furnish.ts`; the
   amendments to ADR 0024 §6 and ADR 0025 §7).
-- **The sheet-fit verdicts are excepted the same way** (owner ruling; `planTableRows`,
+- **The sheet-fit verdicts are excepted the same way** (owner ruling SR-D10; `planTableRows`,
   `src/sheet-tables.ts`): a drawing change that changes what the sheet draws (a table's or the legend's rows) may move `describe().sheet`'s
   `fits`, `drawing_fits` and `scale_denominator` when `scale_auto` is true (and so the top-level
   `scale`), and `W_SCALE_OVERFLOW` / `W_DRAWING_OVERFLOW`. `scale_auto` itself, `paper`, `orientation`
@@ -136,9 +141,9 @@ ratification* until the owner ratifies it in words.
 
 ## Owner policies
 
-- **The playground embed ceiling** (a delegated ruling; its re-take rule owner-ratified):
+- **The playground embed ceiling** (delegated ruling RM-D57; its re-take rule owner-ratified):
   `embedPathBudget` in `playground/e2e/startup-chunks.baseline.json` is not raised. A PR that touches
-  the compiler path states the embed path's before and after gzip bytes (`npm run size:embed`). A raise
+  the compiler path states the embed path's before and after gzip bytes. A raise
   outside the rule below is the owner's (`REVIEW.md`: a relaxed cap). **Ratified by the owner in
   words** ("我授权你自动实施合并"): a raise merges on the coordinator's judgement after a fresh-context
   review when it is its own re-take PR, for a card that needs the bytes and has shown no cheaper cut,
