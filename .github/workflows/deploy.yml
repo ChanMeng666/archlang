@@ -116,7 +116,7 @@ jobs:
           if [ "$age_h" -ge 6 ]; then echo "::error::$msg Has the v$version tag been pushed, and did its release publish?"; exit 1; fi
           echo "::warning::$msg"
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.npm.outputs.run == 'true'
         with:
           node-version: 22
@@ -246,7 +246,7 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"; echo "nothing the hosted MCP server bundles changed: skipping"
           fi
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.changed.outputs.run == 'true'
         with:
           node-version: 22
