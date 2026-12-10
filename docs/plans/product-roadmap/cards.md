@@ -1094,7 +1094,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 ### RM9.17 · `spec.llm.md` 作为上下文的审计（N8；RM-D95） — `done`（2026-12-10，只出文档） · 1 日 · opus · 依赖无
 
-The [spec audit](design/spec-context-audit.md) measured a baseline of 29,995 UTF-16 units and identified 347 units of duplicate text. RM9.69 applied the cuts and restored 57 units of furniture guidance in #1369.
+逐节判定、基线计量和保留入口见[设计稿](design/spec-context-audit.md)。基线为 29,995 个 UTF-16 码元，首批两处重复可省 347 个。RM9.69 已在 #1369 删掉，评审后补回 57 个码元的家具放置建议。
 
 ### RM9.18 · MCP 工具描述与错误按工具设计清单过一遍（N8；RM-D95） — `todo` · 每个工具 0.5 日 · sonnet · 依赖无（与 AF25 同一处，先后都可）
 
@@ -1531,7 +1531,7 @@ The [spec audit](design/spec-context-audit.md) measured a baseline of 29,995 UTF
 
 ### RM9.68 · 按实尺画地板纵缝，穿过洞口对缝（#1323，RM-D180） — `todo` · 3–5 日 · opus（独立评审） · `[语法]` · 依赖贡献者确认放线并提供两房夹具、PS7.9（已完成）、RM9.69 腾出 spec 余量（已满足）
 
-[Floor-board design and questions for the contributor](design/floor-boards.md)
+[地板设计稿与给贡献者的问题](design/floor-boards.md)（英文，给 #1323 的贡献者读）
 
 **贡献者 PR 驱动，中档。** 开工前请确认原点在板中心、240 mm 板宽另加 1 mm 缝，请给出含 1800 mm 洞口的两房小图，并说明原生 PDF 是否必须印缝线。欢迎从 fork 提交，来稿时评审，不占 v3 §3 已排卡的位置。
 
