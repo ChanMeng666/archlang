@@ -41,6 +41,57 @@ const { readExampleRows } = (await import(/* @vite-ignore */ EXAMPLE_ROWS)) as {
 };
 const EXAMPLE_COUNT = readExampleRows(process.cwd()).length;
 
+suite("furnished flat community comparison", () => {
+  const svg = readFileSync("docs-site/public/community/furnished-flat-mep.svg", "utf8");
+
+  it.each(["README.md", "docs-site/.vitepress/theme/IsIsntTable.vue", "docs-site/extend.md", "playground/index.html"])(
+    "%s credits the package and states its limits in the image alt text",
+    (path) => {
+      const page = readFileSync(path, "utf8");
+      const img = [...page.matchAll(/<img\b[^>]*>/g)].find(([tag]) =>
+        /src="[^"]*\/furnished-flat-mep\.(svg|webp)"/.test(tag),
+      );
+      const alt = img
+        ? /alt="([^"]+)"/.exec(img[0])?.[1]
+        : /!\[([^\]]+)\]\(\/community\/furnished-flat-mep\.svg\)/.exec(page)?.[1];
+      for (const phrase of [
+        "archlang-mep",
+        "bytesCaleb",
+        "independent community package",
+        "not reviewed by ArchLang's maintainers",
+        "not a compliance check",
+      ]) {
+        expect(alt).toContain(phrase);
+      }
+    },
+  );
+
+  it("prints the service sheet credit and limits inside the SVG", () => {
+    const text = [...svg.matchAll(/<text\b[^>]*>([^\n]*)<\/text>/g)].map(([, body]) =>
+      body!.replace(/<\/?tspan\b[^>]*>/g, ""),
+    );
+    expect(text).toContain("Electrical (preliminary) — archlang-mep");
+    expect(text).toContain("Plumbing (preliminary) — archlang-mep");
+    expect(text).toContain(
+      "Electrical and plumbing sheets drawn by archlang-mep 0.2.0 (bytesCaleb, MIT), an independent community package. Not reviewed by ArchLang's maintainers. Not a compliance check. Preliminary, for discussion only.",
+    );
+    expect(svg).not.toMatch(/DRAWN BY|ROOM SCHEDULE|Circuit schedule|Fixtures connected/);
+  });
+
+  it("embeds the current ArchLang floor plan", async () => {
+    const tool = "../tools/compose-mep-example.mjs";
+    const { composePanel } = (await import(/* @vite-ignore */ tool)) as {
+      composePanel: (sheet: string, index: number) => string;
+    };
+    const result = compile(readFileSync("examples/furnished-flat.arch", "utf8"));
+    expect(result.errors).toEqual([]);
+    const panel = composePanel(result.svg, 0);
+    expect(svg, "Rerun tools/compose-mep-example.mjs to refresh the ArchLang panel.").toContain(
+      `<!-- ArchLang panel -->\n${panel}\n<!-- End ArchLang panel -->`,
+    );
+  });
+});
+
 /**
  * The home hero sync-docs would inject. The real one is an agent-gallery pair, which no test may
  * read (test/agent-gallery.test.ts's isolation law), so this is a stand-in of the same shape on an
@@ -131,6 +182,9 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(md).toContain("| Room | Use | Area | Adj. |");
     expect(md).toContain("**Limits.** Plan drawings only");
+    expect(md).toMatch(
+      /\[!\[[^\]]*independent community package[^\]]*\]\(\/community\/furnished-flat-mep\.svg\)\]\(\/extend#community-packages\)/,
+    );
     expect(md).toMatch(
       /Draw \[stairs\]\([^)]+\) across \[several floors\]\([^)]+\) and enter lengths in \[feet and inches\]\([^)]+\)\./,
     );
