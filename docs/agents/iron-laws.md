@@ -151,7 +151,7 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   glTF-Transform's ~19,900 B), with the numbers in `embedPathBudgetWhy`; the headroom rule alone
   limits little, so the real controls are that precondition and the separate PR. It covers
   `embedPathBudget` only.
-- **Playground path budgets** (delegated ruling RM-D165, *awaiting ratification*):
+- **Playground path budgets** (delegated ruling RM-D165, ratified by the owner):
   `compilerPathBudget` and `firstUsePathBudget` follow the embed re-take rule above: own PR,
   fresh-context review, a card that needs the bytes, no cheaper cut, no heavyweight marker in the
   walked path, numbers in `…Why`; the review must also attribute the growth since the last re-take from
