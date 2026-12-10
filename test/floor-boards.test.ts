@@ -207,3 +207,28 @@ suite("floor boards — a field too dense for one hatch", () => {
     expect(codes(oneRoom("floor boards 0.1x7000"))).toEqual([]);
   });
 });
+
+suite("floor boards — inside a placed component", () => {
+  const placed = `plan "placed" {
+  units mm
+  component bay() {
+    room id=r at (0,0) size 3000x2000 label "Bay" uses office floor boards 240x4000 joint 1 along 30 origin (500,700)
+  }
+  place bay() as p1 at (0,5000)
+  place bay() as p2 at (7000,5000) mirror x
+  place bay() as p3 at (10000,5000) rotate 90
+}
+`;
+
+  it("moves the origin and turns and mirrors the direction with the frame", () => {
+    const ids = [...boardPatterns(compile(placed, { noCache: true }).svg).keys()].sort();
+    expect(ids).toEqual([
+      // rotate 90: (500,700) to (10000 - 700, 5000 + 500), 30 degrees to 120.
+      "boards-w240-j1-a120-x9300-y5500",
+      // mirror x: x to 7000 - 500, 30 degrees to 150.
+      "boards-w240-j1-a150-x6500-y5700",
+      // plain: moved only.
+      "boards-w240-j1-a30-x500-y5700",
+    ]);
+  });
+});

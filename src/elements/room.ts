@@ -520,6 +520,23 @@ function boardsWithinBound(room: RRoom, n: RoomNode, ctx: ResolveCtx): RRoom {
   return room;
 }
 
+/**
+ * A board direction (degrees clockwise from +x, y down) carried through a frame: the frame's linear
+ * part read off two unit steps (a frame is an integer isometry, so they are exact), the direction's
+ * cosine and sine exact on the quarter turns, and the image back in [0, 180).
+ */
+function boardsAngleThrough(angle: number, t: TransformCtx): number {
+  const o = t.point({ x: 0, y: 0 });
+  const ex = t.point({ x: 1, y: 0 });
+  const ey = t.point({ x: 0, y: 1 });
+  const q = ((angle % 360) + 360) % 360;
+  const [c, s] = q === 0 ? [1, 0] : q === 90 ? [0, 1] : [Math.cos((q * Math.PI) / 180), Math.sin((q * Math.PI) / 180)];
+  const dx = c * (ex.x - o.x) + s * (ey.x - o.x);
+  const dy = c * (ex.y - o.y) + s * (ey.y - o.y);
+  const deg = dy === 0 ? 0 : dx === 0 ? 90 : (Math.atan2(dy, dx) * 180) / Math.PI;
+  return ((deg % 180) + 180) % 180;
+}
+
 /** The finest pitch a DXF pattern prints (four decimals) as more than 0. */
 const MIN_BOARDS_PITCH_MM = 0.0001;
 
@@ -965,6 +982,12 @@ export const room: ElementDef = {
     // the radius carries over untouched and the area stays EXACTLY πR².
     if (el.circle) out.circle = { c: t.point(el.circle.c), r: el.circle.r };
     if (el.labelAt) out.labelAt = t.point(el.labelAt);
+    // A board field's origin goes where its point goes, and its direction turns and mirrors with the
+    // frame (issue #1323), so a placed component's seams are its own seams, moved.
+    if (el.boards) {
+      const o = el.boards.origin;
+      out.boards = { ...el.boards, origin: t.point(o), angle: boardsAngleThrough(el.boards.angle, t) };
+    }
     // The relational constraint is DISCHARGED by the instance's own placement pass
     // (which ran in the local frame, where `right-of` means the component's right).
     // Keeping it would let the plan-level pass re-place the room in global terms.
