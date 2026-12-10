@@ -199,7 +199,7 @@ docs 站一页（名字可改，进 `sync-docs.mjs` 的 PAGES）：一个代理�
   - RM8.5：展示示例怎样合法进入 `test/new-families-byte-identity.test.ts` 扫描的语料（它扫描所有已发布平面与 `docs/` 的 Markdown 围栏）：一份带理由的名单，法则本身不放宽；新示例对其他字节恒等律语料的影响。
 
 - RM1.8 · GB 55038-2025 sources → done (#684 answered and closed). [MOHURD repeal notice](https://www.mohurd.gov.cn/gongkai/zc/wjk/art/2025/art_66adac27fa2144bb86f98fe4c297efd6.html), [GB 55038-2025 §4.1.6, p. 12](https://zjj.pingliang.gov.cn/cms_files/filemanager/1987368902/attach/20253/06629d2ef6434202ae298af85e382441.pdf#page=12), [GB 50096-2011 §5.4.2 mirror](https://gf.cabr-fire.com/m/article-7232.htm).
-- RM1.8b · Bathroom citations and Chinese residential advisory thresholds → done (#684, RM-D181).
+- RM1.8b · Bathroom citations and Chinese residential advisory thresholds → done in #1368 (train #1371, issue #684, RM-D181).
 
 **Open separately.** GB 55038-2025 §4.1.1(2) gives 9 m² for a bedroom that doubles as a living room. The profile still applies the 10 m² living-room floor to `uses bedroom living`.
 
@@ -1094,7 +1094,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 ### RM9.17 · `spec.llm.md` 作为上下文的审计（N8；RM-D95） — `done`（2026-12-10，只出文档） · 1 日 · opus · 依赖无
 
-逐节判定、基线计量和保留入口见[设计稿](design/spec-context-audit.md)。基线为 29,995 个 UTF-16 码元，首批两处重复可省 347 个。`spec.llm.md` 与生成器交由 RM9.69 实施。
+逐节判定、基线计量和保留入口见[设计稿](design/spec-context-audit.md)。基线为 29,995 个 UTF-16 码元，首批两处重复可省 347 个。RM9.69 已在 #1369 删掉，评审后补回 57 个码元的家具放置建议。
 
 ### RM9.18 · MCP 工具描述与错误按工具设计清单过一遍（N8；RM-D95） — `todo` · 每个工具 0.5 日 · sonnet · 依赖无（与 AF25 同一处，先后都可）
 
@@ -1531,6 +1531,8 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 ### RM9.68 · 按实尺画地板纵缝，穿过洞口对缝（#1323，RM-D180） — `todo` · 3–5 日 · opus（独立评审） · `[语法]` · 依赖贡献者确认放线并提供两房夹具、PS7.9（已完成）、RM9.69 腾出 spec 余量（已满足）
 
+[地板设计稿与给贡献者的问题](design/floor-boards.md)（英文，给 #1323 的贡献者读）
+
 **贡献者 PR 驱动，中档。** 开工前请确认原点在板中心、240 mm 板宽另加 1 mm 缝，请给出含 1800 mm 洞口的两房小图，并说明原生 PDF 是否必须印缝线。欢迎从 fork 提交，来稿时评审，不占 v3 §3 已排卡的位置。
 
 沿用 `floor boards <w>x<l> [joint <mm>] [along x|y|<deg>] [origin (x,y)]`。节距为板宽加缝宽，每条纵缝画一条线。长度只作图例的备料长度，端缝与错缝留到后续卡。两房规格与原点相同即对缝。SVG/PNG 按模型尺寸铺纹；DXF 原生 `HATCH` 用 `LINE` 写节距、角度与基点，过密时报带源码区间的诊断，不抽稀。原生 PDF 平涂，3D 用木地板饰面。
@@ -1546,7 +1548,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 - 扩展 `src/statement-print.ts`（现在只输出 `floor.word`），用 `arch fmt` 往返验证保留 `boards` 及各参数。用 Plan JSON 导出、读回并重新编译，验证地板参数与放线相同。
 - 用关闭图例、有无 `boards` 的同图验证 `describe()`、`lint()` 字节相同。图例新增行时，按 SR-D10 核对 `describe().sheet` 与图纸适配判定允许的变化。对没有新写法的示例钉住 SVG、`describe()`、`lint()` 的 SHA-256 字节恒等律。
 
-### RM9.69 · 先删 spec 里的两处重复，为 RM9.68 留余量 — `done`（2026-12-10） · 0.5 日 · sonnet · 依赖 RM9.17（已完成）
+### RM9.69 · 先删 spec 里的两处重复，为 RM9.68 留余量 — `done`（2026-12-10, #1369, train #1371） · 0.5 日 · sonnet · 依赖 RM9.17（已完成）
 
 生成器删去 `Common mistakes` 整节和重复的 `suggest` 命令表行。评审发现，只读取 spec 的读者少了优先使用房间锚点的建议。协调者在 `Elements` 的家具行补回短句，提醒读者不要猜 `at` 坐标或按墙厚算 `inset`。CLI 和两套 MCP 服务仍提供家具工作流和 `suggest` 的完整参考。
 
