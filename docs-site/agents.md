@@ -44,7 +44,7 @@ To see what an agent produced from one-paragraph briefs, open the [agent gallery
 
 Then ask in plain language; the agent writes the `.arch`, compiles it, and checks it with `lint` and `describe`:
 
-- *"Design a one-bedroom flat of about 54 m²: a 32 m² living/kitchen, a 10 m² bedroom and a 10 m² bathroom, with the front door on the north wall."*
+- *"Design a one-bedroom flat with 52 m² of room area measured to wall centrelines: a 32 m² living/kitchen, a 10 m² bedroom and a 10 m² bathroom, with the front door on the north wall."*
 - *"Draw a two-storey, two-bedroom house, 8 m × 6 m, with a stair linking the floors, and give me one SVG per storey."*
 - *"Export that plan as DXF."*
 

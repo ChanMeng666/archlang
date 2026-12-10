@@ -33,7 +33,6 @@ import {
   roomUses,
   roomAreaMm2,
   buildDoorAccessGraph,
-  EXTERIOR_NODE,
   DEFAULT_TOL,
   type AccessGraph,
   type AnalyzeOptions,
@@ -71,6 +70,7 @@ import type {
   PlanJson,
 } from "./types.js";
 import { num, q } from "./source-tokens.js";
+import { buildInputGraph } from "./input-graph.js";
 import { siteBlock } from "../site-block.js";
 
 /** The pair clauses of a `walls from rooms` statement, as Plan JSON (absent when none). */
@@ -108,38 +108,6 @@ function arcJson(a: Arc): WallArcJson {
 /** The sheet as {@link PaperJson}. */
 function paperJson(s: ResolvedSheet): PaperJson {
   return { size: s.size, orientation: s.orientation, ...(s.auto ? { scale_auto: true } : {}) };
-}
-
-/**
- * The interior-door adjacency dict (`input_graph`): every room id → the ids of
- * rooms it shares a door / cased opening with (exterior entrances excluded). Keys
- * are in room source order; each neighbour list is sorted by room source order, so
- * the result is deterministic. Shared by {@link planToJson}, {@link checkGraph}, and
- * `describe()`. A caller already holding the plan's access graph passes it as `access`.
- */
-export function buildInputGraph(
-  rooms: RRoom[],
-  doors: RDoor[],
-  openings: ROpening[],
-  tol: number = DEFAULT_TOL,
-  access: AccessGraph = buildDoorAccessGraph(rooms, doors, tol, undefined, openings),
-): Record<string, string[]> {
-  const order = rooms.map((r) => r.id);
-  const rank = new Map<string, number>(order.map((id, i) => [id, i]));
-  const adj = new Map<string, Set<string>>(order.map((id) => [id, new Set<string>()]));
-  for (const e of access.edges) {
-    if (e.ambiguous) continue;
-    const [a, b] = e.between;
-    if (a === EXTERIOR_NODE || b === EXTERIOR_NODE || a === "" || b === "") continue;
-    if (!adj.has(a) || !adj.has(b)) continue;
-    adj.get(a)!.add(b);
-    adj.get(b)!.add(a);
-  }
-  const out: Record<string, string[]> = {};
-  for (const id of order) {
-    out[id] = [...adj.get(id)!].sort((x, y) => (rank.get(x) ?? 0) - (rank.get(y) ?? 0));
-  }
-  return out;
 }
 
 /** Project the modeled access graph to output-only connector {@link EdgeJson}s. */

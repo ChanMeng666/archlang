@@ -12,7 +12,7 @@ import { resolvePlan, roomUses, buildDoorAccessGraph, DEFAULT_TOL, type AnalyzeO
 import { roomToward, verticalConnections } from "../vertical.js";
 import { openRunsOf } from "../analyze.js";
 import { roomTypeForUses } from "./room-types.js";
-import { buildInputGraph } from "./to-json.js";
+import { buildInputGraph } from "./input-graph.js";
 
 /** The result of comparing an intended adjacency graph against a compiled plan. */
 export interface GraphCheck {

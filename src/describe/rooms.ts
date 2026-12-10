@@ -10,7 +10,7 @@ import { roomCorners } from "../geometry/room-ring.js";
 import { memoRoomNetAreaMm2 } from "../analyze/net-area-memo.js";
 import type { NetAreaBand } from "../analyze/net-area.js";
 import { roomAreaMm2, roomUses, type RoomBox } from "../analyze.js";
-import { roomTypeForUses } from "../plan-json.js";
+import { roomTypeForUses } from "../plan-json/room-types.js";
 import type { EdgeLoop } from "../geometry/band.js";
 import type { FloorArcSummary, RoomSummary } from "./types.js";
 import { instanceOf, r2 } from "./shared.js";
