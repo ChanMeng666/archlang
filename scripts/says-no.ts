@@ -14,7 +14,8 @@
  *
  * Between `<!-- says-no:profiles:start -->` and `<!-- says-no:profiles:end -->` the page carries a
  * table of numbers read from `LINT_PROFILES` and `DEFAULT_RULESET` (`src/lint/ruleset.ts`), never
- * retyped: {@link PROFILE_ROWS} names the ruleset field of each row.
+ * retyped: {@link PROFILE_ROWS} names the ruleset field of each row. The prose above it explains
+ * how the settings fall back and how `residential-basic` treats plans.
  *
  *   npx tsx scripts/says-no.ts            check: print a diff summary, exit 1 when the page is stale
  *   npx tsx scripts/says-no.ts --write    rewrite the generated parts of docs/says-no.md
@@ -251,7 +252,16 @@ export async function renderSaysNo(md: string): Promise<{ text: string; demos: D
   // Apply from the bottom up so earlier indexes stay valid.
   for (const e of edits.sort((a, b) => b.from - a.from)) lines.splice(e.from, e.to - e.from, ...e.replacement);
   let text = lines.join("\n");
-  text = fill(text, PROFILES_START, PROFILES_END, renderProfileTable());
+  const profiles = [
+    "These settings come from `src/lint/ruleset.ts`. A dash means the ruleset gives no specific value",
+    "for that setting and falls back to the generic floor where one exists. For example, default",
+    `kitchens use the generic ${DEFAULT_RULESET.minRoomAreaM2} m² floor.`,
+    "The `residential-basic` profile uses the default numbers and treats every plan as a dwelling.",
+    "The warning above comes from the double-bedroom area row.",
+    "",
+    renderProfileTable(),
+  ].join("\n");
+  text = fill(text, PROFILES_START, PROFILES_END, profiles);
   text = fill(text, STUDIO_START, STUDIO_END, await renderStudioByProfile());
   return { text, demos };
 }

@@ -19,8 +19,8 @@ export const TASTE_PROFILES: Readonly<Record<string, TasteProfile>> = Object.fre
     daylightTarget: IRC_R303_1,
   },
   "cn-residential-advisory": {
-    // GB 50096-2011 7.1.5: a window-to-floor area ratio of at least 1/7 for bedrooms, living
-    // rooms and kitchens [V].
+    // GB 50096-2011 §7.1.5 [V] gives bedrooms, living rooms and kitchens a window-to-floor
+    // area ratio of at least 1/7. Verified in the ministry text published by the Jinan housing authority.
     daylightTarget: { num: 1n, den: 7n },
   },
   "uk-residential-advisory": {

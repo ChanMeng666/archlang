@@ -35,7 +35,7 @@ const found = (src: string, profile?: string): string[] =>
   lint(src, profile ? { profile } : {})
     .filter((d) => PROFILE_CODES.has(d.code ?? ""))
     .map((d) => `${d.code} ${d.message}`);
-const skipsOf = (src: string, profile: string, family = "rooms"): string[] =>
+const skipsOf = (src: string, profile?: string, family = "rooms"): string[] =>
   (lintCoverage(src, { profile })?.families ?? [])
     .filter((f) => f.family === family)
     .flatMap((f) => (f.skipped ?? []).map((s) => s.reason));
@@ -233,6 +233,19 @@ describe("cn-residential-advisory (GB 55038-2025 and GB 50096-2011)", () => {
       'W_ROOM_TOO_NARROW Room "Room" is 1799 mm wide between its wall faces, under the 1800 mm the profile asks of a bedroom — 1 mm short.',
     ]);
     expect(found(walledRoom(1900, 4000, "bedroom"), CN)).toEqual([]);
+  });
+
+  it.each([
+    ["polygon", "polygon (0,0) (1700,0) (1700,2000) (1500,2000) (1500,4000) (0,4000)"],
+    ["circle", "circle at (1500,1500) radius 1400"],
+  ])("files a short-side coverage skip for a %s bedroom", (_shape, geometry) => {
+    const source = `plan "P" {
+  units mm
+  room id=r ${geometry} label "Bedroom" uses bedroom
+}`;
+    expect(found(source, CN)).toEqual([]);
+    expect(skipsOf(source, CN)).toContain("non-rectangular-room");
+    expect(skipsOf(source)).not.toContain("non-rectangular-room");
   });
 
   it("4.1.4 asks for 3.5 m² of usable kitchen area", () => {

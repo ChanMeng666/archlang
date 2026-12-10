@@ -485,10 +485,13 @@ A profile is advice built from the numbers it names. It does not say a design me
 run under one profile says nothing about another, and no run says anything about the local rules
 that apply to a real site.
 
-These settings come from `src/lint/ruleset.ts`. A dash means the ruleset has no minimum for
-that setting. The warning above comes from the double-bedroom area row.
-
 <!-- says-no:profiles:start -->
+
+These settings come from `src/lint/ruleset.ts`. A dash means the ruleset gives no specific value
+for that setting and falls back to the generic floor where one exists. For example, default
+kitchens use the generic 4 m² floor.
+The `residential-basic` profile uses the default numbers and treats every plan as a dwelling.
+The warning above comes from the double-bedroom area row.
 
 | Setting | default | `residential-basic` | `accessibility-advisory` | `cn-residential-advisory` | `uk-residential-advisory` | `us-residential-advisory` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

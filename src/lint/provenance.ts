@@ -70,7 +70,7 @@ const gb50096 = (clause: string): RuleSource => ({
   note: "Full text read in a university-hosted copy. GB 55038-2025 partly supersedes this standard.",
 });
 const gb55038 = (clause: string): RuleSource => ({
-  document: "GB 55038-2025 住宅项目规范",
+  document: "GB 55038-2025 住宅项目规范 (Residential project code)",
   clause,
   edition: "2025",
   verification: "V",
