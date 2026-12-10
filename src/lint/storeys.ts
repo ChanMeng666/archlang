@@ -18,7 +18,7 @@ import {
   verticalsOf,
 } from "../vertical.js";
 import { type BuildingContext, NO_BUILDING, type ShaftNeighbours } from "./context.js";
-import { MAX_ATTRIBUTION_MEASURES } from "./rules/circulation-facts.js";
+import { MAX_ATTRIBUTION_MEASURES } from "./work.js";
 
 /** One storey `lint()` folds its rules over: its resolved plan, its level (absent for a
  *  single-storey plan) and the building context it is read with (`undefined`: the inert one). */
