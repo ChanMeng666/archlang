@@ -1608,10 +1608,10 @@ context the rule needs. Verified 2026-09-20 — a full-history scan of this bran
 (`no leaks found`, 708 commits) while a filesystem scan of the same tree reports these four.
 
 The reason to leave them is the cost of excluding them. `CHANGELOG.md` and `docs/backlog.md` are
-long-lived prose files that a real token could plausibly land in one day, and gitleaks cannot scope
-an allowlist to a path AND a shape (see `.gitleaks.toml`'s header: `matchCondition` is ignored on a
-top-level allowlist and the conditions OR together). Excluding these two paths would therefore
-switch the rule off for two files that must keep it. A finding that CI never sees is not worth that.
+long-lived prose files that a real token could plausibly land in one day. (gitleaks can scope an
+allowlist to a path AND a shape with `condition = "AND"`; the 2026-09-20 attempt wrote `matchCondition`,
+a key gitleaks ignores, and got OR.) A path-only exclusion would switch the rule off for two files
+that must keep it. A finding that CI never sees is not worth that.
 
 If a future filesystem-mode scan is wanted as a gate, the answer is a per-finding fingerprint in
 `.gitleaksignore`, not a path in `.gitleaks.toml`.

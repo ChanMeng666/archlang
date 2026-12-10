@@ -5,6 +5,12 @@
 # finding — not even a real secret on the next line of the same file. That is the only form
 # an entry may take: never a path glob, never a bare rule name, never a regex allowlist.
 #
+# A MEASURED DIGEST ROW needs no entry here any more: `["<corpus plan holding "accessible">",
+# "<64 lowercase hex>"]` in a top-level `test/*.ts` file is allowed by the one AND-scoped
+# exception in `.gitleaks.toml`, in every commit of the history. The digest-row fingerprints
+# below predate it and are kept (now redundant): `test/opaque-literal-guard.test.ts` derives
+# its guarded files from them. Anything else still gets a fingerprint.
+#
 # Two rules have produced entries here, and both match a bare hex run in a context that
 # looks like an assignment:
 #
@@ -105,11 +111,12 @@ ba3bbc4c98f4a7be21139a3963e4dcd34c6476f4:paper/experiments/ecosystem/results-202
 #           not rotate it as if it had leaked.
 #
 # A `.gitleaks.toml` was tried for these first and REVERTED, because it became the hole this
-# file's header exists to prevent: gitleaks 8.30.1 silently ignores `matchCondition` on a
-# top-level `[[allowlists]]` block and ORs the conditions, so an entry scoped to a path AND
-# a secret shape exempted that shape in EVERY file. Measured on this tree — no allowlist, 6
-# findings (these 5 plus a planted probe); path+regex+AND, 0; the probe was swallowed. A
-# fingerprint cannot fail that way, which is the argument for the rule above. See CHANGELOG.
+# file's header exists to prevent: it spelt the condition key `matchCondition`, which gitleaks
+# does not read (the key is `condition`), so the unknown key was ignored and the conditions
+# ORed, and an entry scoped to a path AND a secret shape exempted that shape in EVERY file.
+# Measured on this tree — no allowlist, 6 findings (these 5 plus a planted probe);
+# path+regex+`matchCondition`, 0; the probe was swallowed. The `.gitleaks.toml` in use today
+# spells it `condition`, and planted probes prove the AND holds. See CHANGELOG.
 # ---------------------------------------------------------------------------------------
 
 a5e4be08f691200488704e1ebab3dae0c0d84655:test/byte-identity-baseline.ts:generic-api-key:20

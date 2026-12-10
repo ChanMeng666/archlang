@@ -24,7 +24,7 @@ export const RULES = [
   ],
   ["high", /^test\/sequencer\.ts$/, "merge machinery: which shard runs each test file"],
   ["high", /(^|\/)[^/]*baseline[^/]*\.json$/, "a pinned baseline"],
-  ["high", /^\.(gitleaksignore|gitattributes)$/, "secret scan or byte handling"],
+  ["high", /^\.(gitleaksignore|gitleaks\.toml|gitattributes)$/, "secret scan or byte handling"],
   ["high", /^\.claude\/(settings\.json|hooks\/)/, "agent permissions or hooks"],
   ["high", /^(AGENTS\.md|CLAUDE\.md|docs\/agents\/iron-laws\.md)$/, "owner rules"],
   ["high", /^brand\/archlang-logo-master\.svg$/, "byte-sacred logo master"],

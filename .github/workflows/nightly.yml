@@ -130,10 +130,11 @@ jobs:
           # Free for individual accounts and public repos; a GITLEAKS_LICENSE is only
           # required for repos owned by a GitHub *organization*. Left unset on purpose.
           #
-          # There is deliberately NO config file: verified false positives are excluded one
-          # fingerprint at a time in `.gitleaksignore`, which gitleaks reads by default, so a
-          # bare `gitleaks detect` on a laptop and this job see exactly the same exclusions.
-          # Read that file's header before adding to it.
+          # No config is passed: gitleaks reads `.gitleaks.toml` (the default rules plus one
+          # exception for measured digest rows) and `.gitleaksignore` (single verified false
+          # positives, one fingerprint each) from the checkout by default, so a bare
+          # `gitleaks detect` on a laptop and this job see exactly the same exclusions.
+          # Read both files' headers before adding to either.
 
   # ---------------------------------------------------------------------------
   # Deliberately redundant with ci.yml's push run on `main`. Node 18, Node 20 and Windows

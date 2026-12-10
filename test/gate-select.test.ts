@@ -620,6 +620,7 @@ describe("planTests: what the gate runs for a change set", () => {
 
     it("opaque-literal-guard: .gitleaksignore and every path it names, inside test/ or not", () => {
       expect(guards([".gitleaksignore"])).toEqual([OPAQUE_GUARD]);
+      expect(whys([".gitleaks.toml"])).toEqual([[OPAQUE_GUARD, "the gitleaks config changed (.gitleaks.toml)"]]);
       const excluded = [...(gitleaksExcluded(ROOT) as Set<string>)];
       const inTest = excluded.find((f) => f.startsWith("test/") && f.endsWith(".test.ts"));
       const outside = excluded.find((f) => !f.startsWith("test/"));

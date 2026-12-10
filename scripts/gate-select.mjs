@@ -392,6 +392,7 @@ export function textGuardTrigger(guard, f, ctx) {
   }
   if (guard === OPAQUE_GUARD) {
     if (f === ".gitleaksignore") return "the gitleaks allowlist";
+    if (f === ".gitleaks.toml") return "the gitleaks config";
     if (ctx.excluded.has(f)) return "a file .gitleaksignore names";
     if (isIndexNowKey(f)) return "the published IndexNow key";
     if (isErrorCatalogue(f)) return "the error catalogue";
@@ -404,7 +405,7 @@ export function textGuardTrigger(guard, f, ctx) {
 /**
  * The text guards a change set wakes, each by its own inputs: `lint-fix-texts` by the error catalogue,
  * the fix producers and a module whose own source composes fix text (`composesFixText`); `opaque-literal-guard` by `.gitleaksignore`,
- * the files it names, the published IndexNow key and the catalogue; `docs-flags` by the pages it reads,
+ * `.gitleaks.toml`, the files the former names, the published IndexNow key and the catalogue; `docs-flags` by the pages it reads,
  * a deleted or renamed-away one too (`gone`); those two also by a module they import directly. Each is
  * `{ file, why }`, the why naming the trigger.
  */
