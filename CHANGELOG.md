@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The nightly report shows whether the independent `archlang-mep` package can produce SVG and DXF sheets with the current ArchLang checkout. The result is advisory.
 - The README, docs home, extensions page and playground now show a furnished flat beside preliminary electrical and plumbing sheets from `archlang-mep` by bytesCaleb (MIT), an independent community package not reviewed by ArchLang's maintainers. The sheets are not a compliance check.
 - **VS Code extension (next)** (`editors/vscode/CHANGELOG.md`): Format Document formats `.arch` files with the same formatter as `archlang fmt` and preserves LF and CRLF line endings.
 - The README, docs home and playground link to the new [extensions page](https://archlang.uk/extend), which lists `archlang-mep`, an independent community package for preliminary electrical and plumbing sheets. ArchLang's maintainers have not reviewed it. Its sheets are not a compliance check. The README and docs home also link to stairs, levels and imperial input. The playground and editable embeds now say when a source error leaves the previous drawing on screen.

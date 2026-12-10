@@ -104,8 +104,8 @@ job map is `ci.yml` itself: its header and each job's comment.
   `gh cache list --key apt-debs-<set>- --json key -q '.[].key' | xargs -n1 gh cache delete`.
 - Other workflows: `codeql.yml` (gating; its `prune-overlay-cache` job keeps the newest two overlay
   caches); `nightly.yml` (prod smoke, audit, gitleaks over full history, `full-matrix`, report-only
-  coverage and mutants, advisory `digest:engines`, the `@prod` e2e subset, and `report`, the pinned
-  issue's single writer); `deploy.yml` (both sites after a green push run, the docs site only once npm has
+  coverage and mutants, advisory `digest:engines` and `community-canary`, the `@prod` e2e subset,
+  and `report`, the pinned issue's single writer); `deploy.yml` (both sites after a green push run, the docs site only once npm has
   the core version); `main-red.yml` (a red run on `main` → one pinned issue); `release.yml` (a `v*`
   tag); `publish-openvsx.yml` (dispatched on the release tag). The `eval-*.yml` workflows are manual
   and owner-only; never dispatch `eval-l2.yml`.

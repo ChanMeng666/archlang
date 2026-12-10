@@ -1558,9 +1558,11 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 ### RM9.70 · CP.5 · archlang-mep 兼容哨兵（RM-D186） — `done` · 0.5 日
 
-夜间 CI 的 `community-canary` 作业用当天从检出构建的核心运行固定版本的独立包 `archlang-mep`（命令行），对三份平面检查 SVG、DXF 图纸、清单和放线点；本地可用 `npm run canary:community`。[发布检查](../../../.claude/commands/release-check.md)读取最近的结果并写明变红时怎么办。
-`test/community-canary` 留在 npm workspaces 和 Dependabot 根分组之外；锁文件只手动升级，过七天冷却期并经评审。
-每段连续变红的起始日期记在本卡。红超过 30 天，或作者放弃维护，即触发所有者复核是否接管（`rulings.md` §6.75）。本卡不派生包。
+The nightly report shows whether the independent `archlang-mep` CLI works with the checkout. The result is advisory. The [release check](../../../.claude/commands/release-check.md) uses the newest completed nightly on `main`.
+
+Before counting a failure streak, compare `npm view archlang-mep version` with the tested pin. If npm has a newer release, discard the old streak. Wait seven days from publication, re-read the published package bytes and follow the [manual pin update](../../../test/community-canary/README.md).
+
+Record the newest version here with the date its current streak of confirmed compatibility failures began. A passing run ends the streak. If the streak exceeds 30 days or the author abandons the package, the owner reviews whether to take it over (RM-D186).
 
 ---
 

@@ -1,9 +1,9 @@
 // Run via npm run canary:community so the tarball contains a fresh core build.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -28,13 +28,26 @@ try {
     },
   ).trim();
   const core = "node_modules/@chanmeng666/archlang";
-  mkdirSync(join(run, core), { recursive: true });
+  mkdirSync(dirname(join(run, core)), { recursive: true });
+  // Exclusive creation fails if npm installed a registry peer at the target.
+  mkdirSync(join(run, core));
   // GNU tar treats an archive path with a Windows drive letter as a remote host.
   execFileSync("tar", ["-xzf", tarball, "--strip-components", "1", "-C", core], { cwd: run });
+  const extracted = JSON.parse(readFileSync(join(run, core, "package.json"), "utf8"));
+  const checkout = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  assert.equal(extracted.version, checkout.version, "packed core version differs from checkout");
   const mep = join(run, "node_modules", "archlang-mep");
   const pkg = JSON.parse(readFileSync(join(mep, "package.json"), "utf8"));
   const cli = join(mep, pkg.bin["archlang-mep"]);
-  console.log(`archlang-mep@${pkg.version} with checkout tarball ${tarball}`);
+  // The core exposes an ESM import, and its package.json is private. Resolve
+  // the public entry with the same import conditions and search path as the CLI.
+  const entry = execFileSync(
+    process.execPath,
+    ["--input-type=module", "--eval", 'console.log(import.meta.resolve("@chanmeng666/archlang"))'],
+    { cwd: dirname(cli), encoding: "utf8" },
+  ).trim();
+  assert.equal(realpathSync(fileURLToPath(entry)), realpathSync(join(run, core, checkout.exports["."].import)));
+  console.log(`archlang-mep@${pkg.version} resolves checkout core@${extracted.version} to ${entry}`);
 
   const sheets = ["electrical", "plumbing", "electrical-setout", "plumbing-setout"];
   const files = [
@@ -44,7 +57,7 @@ try {
   ];
   for (const plan of ["furnished-flat", "two-bed", "tiny-house"]) {
     const output = join(run, plan);
-    const input = join(root, "examples", `${plan}.arch`);
+    const input = join(fixture, "plans", `${plan}.arch`);
     const stdout = execFileSync(process.execPath, [cli, input, "-f", "svg,dxf", "-o", output], {
       cwd: run,
       encoding: "utf8",

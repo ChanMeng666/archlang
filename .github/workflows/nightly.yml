@@ -51,10 +51,17 @@ jobs:
       - name: Playground
         run: node scripts/smoke.mjs --site playground --base https://playground.archlang.uk
 
+  # ---------------------------------------------------------------------------
+  # Community package compatibility (advisory, RM-D186). This runs third-party
+  # code against the checkout. A break alerts the owner for release review.
+  # ---------------------------------------------------------------------------
   community-canary:
     name: Community canary (archlang-mep)
     runs-on: ubuntu-latest
+    continue-on-error: true
     timeout-minutes: 15
+    outputs:
+      result: ${{ steps.canary.outcome }}
     permissions:
       contents: read
     steps:
@@ -67,8 +74,9 @@ jobs:
           node-version: 22
           package-manager-cache: false
 
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run canary:community
+      - run: npm ci --ignore-scripts && npm rebuild esbuild
+      - id: canary
+        run: npm run canary:community
 
   # ---------------------------------------------------------------------------
   # Dependency advisories + registry signatures. Report-only by design: an advisory
@@ -301,7 +309,7 @@ jobs:
 
       - name: Coverage summary
         run: |
-          node --input-type=commonjs -e '
+          node --input-type=commonjs >> "$GITHUB_STEP_SUMMARY" <<'NODE'
           const t = JSON.parse(require("node:fs").readFileSync("coverage/coverage-summary.json", "utf8")).total;
           const rows = ["lines", "statements", "functions", "branches"].map(
             (k) => "| " + k + " | " + t[k].pct + "% | " + t[k].covered + " / " + t[k].total + " |",
@@ -315,7 +323,7 @@ jobs:
               ...rows,
             ].join("\n"),
           );
-          ' >> "$GITHUB_STEP_SUMMARY"
+          NODE
 
       # The totals above cannot show a module that fell to ZERO — it is one row among 111
       # in the `text` reporter and invisible in a four-line total. This names them. It is
@@ -619,7 +627,7 @@ jobs:
             const { owner, repo } = context.repo;
 
             const failed = Object.entries(needs)
-              .filter(([name, job]) => name !== 'cross-engine' && job.result !== 'success' && job.result !== 'skipped')
+              .filter(([name, job]) => !['cross-engine', 'community-canary'].includes(name) && job.result !== 'success' && job.result !== 'skipped')
               .map(([name, job]) => `- \`${name}\` — **${job.result}**`);
             const advisories = needs.audit?.outputs?.status === 'advisories';
             // ADVISORY signal, treated like the audit's: a divergence writes/updates the issue but
@@ -628,12 +636,16 @@ jobs:
             // show in the body when the issue is written anyway.
             const engines = needs['cross-engine']?.outputs?.status || 'unknown';
             const diverged = engines === 'diverged';
+            const canary = needs['community-canary'].outputs?.result || 'incomplete';
+            const canaryHeading = 'Community package canary (advisory)';
+            await core.summary.addHeading(canaryHeading, 2).addRaw(canary, true).write();
+            const ciRed = failed.length > 0 || advisories || diverged;
             const run = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
 
             // A fully green night (no failed job, no advisory, no divergence) closes the open
             // issue, so it never outlives the problem it reported. The next bad night opens a
             // fresh one through the path below, which this branch never reaches.
-            if (failed.length === 0 && !advisories && !diverged) {
+            if (!ciRed && canary === 'success') {
               const open = (
                 await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', per_page: 100 })
               ).find((i) => !i.pull_request && (i.body ?? '').includes(marker));
@@ -663,13 +675,15 @@ jobs:
               marker,
               `_Updated by the [nightly workflow](${run}) — ${new Date().toISOString()}._`,
               '',
-              failed.length > 0 ? `## Failed jobs\n\n${failed.join('\n')}` : '## Failed jobs\n\nNone — every job passed.',
+              failed.length > 0 ? `## Failed jobs\n\n${failed.join('\n')}` : '## Failed jobs\n\nNone.',
               '',
               advisories
                 ? `## Dependency advisories\n\n${needs.audit.outputs.report}`
                 : '## Dependency advisories\n\nNone at `--audit-level=high` for production dependencies.',
               '',
               '## Cross-engine determinism (advisory)\n\n`' + engines + '` — see the `engine-digests-report` artifact of [this run](' + run + '). A divergence (not `incomplete`) opens or updates this issue; it never fails the night.',
+              '',
+              `## ${canaryHeading}\n\n${canary}`,
               '',
               'Advisories alone never fail the workflow; a failed job does. Close this issue once triaged — the next bad night opens a fresh one.',
             ].join('\n');
@@ -684,16 +698,20 @@ jobs:
 
             // `ci-red` is what a session checks first (`gh issue list -l ci-red`). Editing the body
             // notifies nobody, so every red night also posts a comment.
-            await github.rest.issues.createLabel({ owner, repo, name: 'ci-red', color: 'b60205', description: 'CI or nightly is red' }).catch(() => {});
+            if (ciRed) await github.rest.issues.createLabel({ owner, repo, name: 'ci-red', color: 'b60205', description: 'CI or nightly is red' }).catch(() => {});
             const names = failed.length > 0 ? failed.map((f) => f.split('`')[1]).join(', ') : 'none (advisory only)';
-            const comment = `Red nightly: ${run}\nFailed jobs: ${names}`;
+            const comment = ciRed ? `Red nightly: ${run}\nFailed jobs: ${names}` : `${canaryHeading}: ${canary}. ${run}`;
             if (existing) {
               await github.rest.issues.update({ owner, repo, issue_number: existing.number, title, body });
-              await github.rest.issues.addLabels({ owner, repo, issue_number: existing.number, labels: ['ci-red'] });
+              if (ciRed) {
+                await github.rest.issues.addLabels({ owner, repo, issue_number: existing.number, labels: ['ci-red'] });
+              } else if (existing.labels.some(label => label.name === 'ci-red')) {
+                await github.rest.issues.removeLabel({ owner, repo, issue_number: existing.number, name: 'ci-red' });
+              }
               await github.rest.issues.createComment({ owner, repo, issue_number: existing.number, body: comment });
               core.info(`updated #${existing.number}`);
             } else {
-              const { data } = await github.rest.issues.create({ owner, repo, title, body, labels: ['ci-red'] });
+              const { data } = await github.rest.issues.create({ owner, repo, title, body, labels: ciRed ? ['ci-red'] : [] });
               await github.rest.issues.createComment({ owner, repo, issue_number: data.number, body: comment });
               core.info(`created #${data.number}`);
             }
