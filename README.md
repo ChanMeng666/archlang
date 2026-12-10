@@ -13,7 +13,7 @@ ArchLang is an open-source (MIT) DSL for floor plans that compiles `.arch` sourc
 
 </div>
 
-<a href="https://playground.archlang.uk"><img src="./.github/readme/card.svg" width="100%" alt="A brief given to a coding agent, and the ArchLang it wrote compiling into a dimensioned plan of 3 rooms and 31.97 m² net. Then one number changes and the plan redraws, and a lint finding is raised and cleared. Output: SVG, PDF, DXF, PNG."></a>
+<a href="https://playground.archlang.uk"><img src="./.github/readme/card.svg" width="100%" alt="A coding agent writes ArchLang source from a brief. ArchLang compiles it into a dimensioned three-room studio plan and shows the room areas. Preliminary electrical and plumbing sheets come from archlang-mep by bytesCaleb (MIT), an independent community package. ArchLang's maintainers have not reviewed the package. The sheets are not a compliance check. One dimension changes, the plan redraws and a lint finding appears and clears. The studio rises and turns a full circle in the 3D preview."></a>
 
 <!-- doors:start -->
 ## Try it
