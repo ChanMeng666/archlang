@@ -1,9 +1,7 @@
 /**
  * The walk-through landing rule, `W_DOORWAY_BLOCKED` (`doorwayBlocked`), and the move it offers as a
- * fix (card AF9, `src/lint/doorway-move.ts`). It stands apart from the other door rules
- * (`./doors.ts`) because those are on `describe()`'s path (`src/lint/clearance-facts.ts` reads
- * `blockedApproach`), and the move search, which reuses the opening rules' own, must stay off the
- * compiler's chunk. Moved from `./doors.ts` unchanged but for the fix.
+ * fix (card AF9, `src/lint/doorway-move.ts`). It shares its approach measurement with `describe --facts clearances`.
+ * The move search reuses the opening rules' own.
  */
 
 import { rectOf } from "../../analyze.js";
@@ -12,13 +10,12 @@ import type { Diagnostic } from "../../diagnostics.js";
 import { fixesFrom } from "../../fix-producers.js";
 import { DOORWAY_WIDTH_MM, openingBlock } from "../../geometry/rect.js";
 import type { RFurniture, ROpening } from "../../ir.js";
-import { isServiceCounter } from "../clearance-measure.js";
+import { blockedApproach, isServiceCounter } from "../clearance-measure.js";
 import type { LintContext, LintRule } from "../context.js";
 import { doorwayMoveFix, doorwayMoves } from "../doorway-move.js";
 import { openingName } from "../element-phrases.js";
 import { mm, shortfall } from "../measure.js";
 import { cite } from "../rule-ref.js";
-import { blockedApproach } from "./doors.js";
 
 /**
  * Furniture parked in a doorway's straight approach (the clear landing on each side of the

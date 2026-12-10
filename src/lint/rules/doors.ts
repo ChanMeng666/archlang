@@ -33,7 +33,7 @@ import {
 } from "../../geometry.js";
 import { type GridBox, overlapIndex } from "../../geometry/grid-index.js";
 import { type BBox, DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectsOverlap } from "../../geometry/rect.js";
-import type { RDoor, RFurniture, ROpening } from "../../ir.js";
+import type { RDoor } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
 import { entranceInputs, entranceWays } from "../../analyze/entrance.js";
 import { solidFurniture } from "../../fixtures-catalog.js";
@@ -219,35 +219,6 @@ export function widestClearingWidth(
     else hi = mid - 1;
   }
   return lo * step;
-}
-
-/** What stands in a doorway's approach: the first piece whose footprint overlaps the landing,
- *  the clear depth it leaves (from the wall's face on its side) and the shortfall; `null` when
- *  the approach is clear or not measured (the skip is filed then). */
-export function blockedApproach(
-  d: RDoor | ROpening,
-  { furniture, rules, skip }: LintContext,
-  counts: (f: RFurniture) => boolean = () => true,
-): { blocker: RFurniture; depth: number; gap: number; short: number } | null {
-  const depth = rules.doorwayLandingMm;
-  const landing = doorLandingRect(d, depth);
-  if (!landing) {
-    // No host (`W_DOOR_OFF_WALL`'s or `W_OPENING_OFF_WALL`'s report), or an angled or curved
-    // host: not measured.
-    if (d.host) skip("unsupported-host-geometry");
-    return null;
-  }
-  const blocker = furniture.find((f) => counts(f) && rectsOverlap(landing, rectOf(f)));
-  if (!blocker) return null;
-  const br = rectOf(blocker);
-  // The host is orthogonal (a landing exists at all only then — see `doorLandingRect`), so the
-  // approach runs across the wall on one axis, measured from the face on the blocker's side.
-  const horiz = d.host!.a.y === d.host!.b.y;
-  const half = d.host!.thickness / 2;
-  const gap = horiz
-    ? approachGapMm(d.at.y, half, br.y, br.y + br.h, depth)
-    : approachGapMm(d.at.x, half, br.x, br.x + br.w, depth);
-  return { blocker, depth, gap, short: shortfall(depth, gap) };
 }
 
 /**
