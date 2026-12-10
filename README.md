@@ -40,6 +40,8 @@ Or add the MCP server: `claude mcp add --transport http archlang https://mcp.arc
 - **Playground, in the browser:** https://playground.archlang.uk
 <!-- doors:end -->
 
+[Follow the beginner tutorial on YouTube](https://youtu.be/29oJ8GRLVBQ). Pick the chapter for the AI tool you use, then try drawing your first room.
+
 ## What you get
 
 Each drawing is compiled from a file in [`examples/showcase/`](examples/showcase). Click a plan to open its source in the playground, then change a number and watch it redraw; click a 3D preview to open it on the 3D view.

@@ -16,6 +16,12 @@
 - 独立社区包 `archlang-mep` 的静态样图已上 README、文档首页、扩展页与 playground（#1373，RM-D184）。夜间兼容哨兵已落地（#1374，RM9.70、RM-D186）。发布检查读取提示性结果。只按包的最新发布版计算连续不兼容，超过 30 天或作者放弃维护时按 RM-D186 派生接管。
 - #1323 已[跟进](https://github.com/ChanMeng666/archlang/issues/1323#issuecomment-7582664802)。#1369 为 RM9.68 在 spec 留了 150 个 UTF-16 码元，测试守住余量。跟进回复链接了[地板纵缝设计稿](design/floor-boards.md)，下一步等贡献者。
 
+**首次使用与交付。** 按 [v3 §3](v3.md) 的阶段 0 记录一次从示例到第一次成功修改的路径。图纸辨识度并入 RM9.23 的设计稿，Codex 和聊天客户端的入口并入 RM9.25 的设计稿。实现仍按各卡在阶段 1b 和视觉轨的位置。核对新 issue 时先检查是否来自同一项目，再决定是否满足独立来源触发条件。
+
+**从实测住宅接手一次修改。** 按 [v3 §3](v3.md) 的既有顺序，在 [RM9.65、RM9.66、AF13](cards.md) 分别验收卷尺净尺寸、房间实际使用和受保护元素；测量师 DXF 的读入留在 [BW16](../borrow-archify-section/README.md) 设计稿，依赖 BW15。各卡写有输入、反例和可观察结果。
+
+**追溯研究依据。** 有内部研究库权限的接手者可在 archcanvas-growth 的 `repo-index.json` 查“general agents”（最初十二项）与“Mermaid”（追加十四项）。开发顺序以 [v3 §3](v3.md) 为准，哪些建议已经获准以 [所有者裁定](rulings.md) 为准。
+
 **2026-12-10：吞吐与线束一轮（`cards.md` 的 TR 卡）。** 测得的结论：单次 CI 运行不长，贵的是每个改动要过几遍门。当天的裁定在 `rulings.md` §6.65–§6.71（RM-D164…RM-D178）；哪些是所有者亲口、哪些是受托，以本文件 § 4 为准，这里不重复。**下一步是 TR25：** 等合并记录覆盖满七天（约 2026-12-17）后复测，读运行再下结论；它还要按生成索引分别报漂移红的 PR 运行数（RM-D172 的反向条件），并按风险层级报评审产出（RM-D177 的反向条件）。**开着的余项（以 `cards.md` 为准）：** TR26、TR27、TR29–TR34、TR36–TR41；TR32、TR33 的依赖是触发条件，其余都写“依赖无（线下）”。**提议改 CI 或合并规则之前**，先读 `cards.md` 里 TR16 起的各卡，和私有记录 archlang-lab/plans/harness-and-throughput-2026-12-10.md：它列出了已按证据否决的方案与测得的数字。**协调者的建议，不是裁定：** TR25 报告之前不再开新一轮 CI 改动。
 
 **DXF 交付（2026-12-06 加，12-07 更新）：** RM4.3（图层线宽）、RM4.3d、RM4.3b、RM4.3c 都已合并。实测发现 main 的 DXF 头写 AC1015 但正文是 R12 写法，AutoCAD（TrueView 自带的内核 `accoreconsole`）、ODA 与 Autodesk Viewer 整份拒读；RM4.3d（#1223）写成完整的 R2000 文件，RM4.3b（#1227）给图案填充写定义线（AutoCAD 与 ODA 此前默默丢掉它们），RM4.3c（#1222）把 ezdxf 读回放进 CI（`check:dxf`），ODA 往返与 AutoCAD 内核打开/打印只在本地跑（许可未确认；PyMuPDF 渲染也只在本地，AGPL）。现在全部示例 AutoCAD 内核能打开、ODA 往返完整。所有者 2026-12-07 在 DWG TrueView 屏幕上看过 studio：墙是粗线、墙内有斜线。2026-12-07：RM4.3e（#1248，train #1253）与 RM4.3f（#1250，train #1255）都已合并。RM4.3e：Viewer 实测单块图案填充约 10 万段（只算画出的短线）时被静默丢掉，上限取一半 5 万，超过时比例放大到最小整数倍（示例里只有 ferry-terminal 两层木地板与 health-centre 沙地 ×2）；卡里写的"Design is empty"没能复现。RM4.3f：结构律查指针类型、保留块改到 0 层（摘要钉移动由入库的撤销投影证明）、deck/paving 对齐 SVG、concrete 的 DXF 线宽改 hairline（所有者：只改 DXF）、PyMuPDF 不进 CI（所有者）。DXF 交付的卡已做完。实测证据、Viewer 截图、AutoCAD 打印件与二分用的脚本在 archlang-lab 的 `plans/product-roadmap/evidence/2026-12-06-cad-interop/`；RM4.3e 的 Viewer 密度实测（方法、各档段数、人工一轮截图、比对脚本）在同目录旁的 `2026-12-07-rm43e/`。DWG TrueView 2027（含可脚本化的 `accoreconsole`）、ODA File Converter、LibreCAD 与一套按 `e2e/requirements*.txt` 锁定版本的 ezdxf 环境已装在所有者的机器上；路径、版本、许可、重装方法与本地跑全量 `check:dxf` 的命令在 archlang-lab 的 `tools/cad-readers.md`（本仓公开文档不写本机路径）。ArchLang 1.71.1 及更早版本写出的 DXF AutoCAD 打不开；这些修复已随 1.72.0 发布，到 ArchCanvas 仍等所有者决定升级，archcanvas `docs/TODO.md` 已写明在那之前不给 CAD 试用者发 DXF。
@@ -40,7 +46,7 @@
 
 | issue | 卡 | 状态与关闭条件 |
 |---|---|---|
-| #1370 坡屋顶与斜顶棚 | — | 新报，待分流 |
+| [#1370 坡屋顶下的净高与可用面积](https://github.com/ChanMeng666/archlang/issues/1370) | DS13、DS15、3D.4 的阶段 4 设计稿；与坡地车库来自同一住宅 | 把屋面外观、剖面净高线、房间按净高分段的面积分开验收。能看见坡顶只回答第一项。老虎窗、交谷和法定面积口径保留为未解决的要求；以实测剖面和明确的测量口径检验。 |
 | #1323 实尺地板纵缝 | RM9.68（RM-D180），贡献者 PR 驱动 | 已跟进。等贡献者确认原点在板中心、241 mm 节距，给含 1800 mm 洞口的两房小图，并说明原生 PDF 是否必须印缝线 |
 | #1106 坡地车库（gerontec） | BW11、BW13（已做）、BW19、BW20（已做）；BW15 地形与挡土墙、BW16 DXF 场地导入（设计稿，阶段 4 之后） | 第一步已交付并在 issue 上说明；BW15/BW16 落地或明确不做时关 |
 | #681 `walls from rooms` 的墙段 | CRF1 → RM7.2（阶段 4） | RM7.2 合并时关 |
