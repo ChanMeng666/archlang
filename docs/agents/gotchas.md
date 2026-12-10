@@ -196,8 +196,9 @@ repository, in `archlang-lab/agents/local-machine.md`.
 - **A root `.ignore` hides `CHANGELOG`, generated files and goldens from ripgrep** (and the Grep tool);
   name the path to search them.
 - **A new `.gitleaksignore` fingerprint on a live file needs a rule in `test/opaque-literal-guard.test.ts`.**
-  A digest row `["<plan holding accessible>", "<64 hex>"]` in a top-level `test/*.ts` file needs none:
-  `.gitleaks.toml`'s one AND-scoped exception allows it. Any other finding: allowlist the exact fingerprint
+  A line that is only a digest row `["<access* plan>", "<64 hex>"],` in a top-level `test/*.ts` file needs
+  none: `.gitleaks.toml`'s one AND-scoped exception allows it. A trailing comment voids that form, so put a
+  re-pin note for such a row on the line above. Any other finding: allowlist the exact fingerprint
   per `.gitleaksignore`'s header, never a glob, and land by a merge commit (a squash or rebase re-creates the
   line in a new commit and the nightly full-history scan flags it again).
 - **The nightly gitleaks job scans every ref, PR branches included, with `main`'s `.gitleaks.toml` and

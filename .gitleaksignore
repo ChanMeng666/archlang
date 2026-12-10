@@ -3,13 +3,13 @@
 # Read this before adding a line. A fingerprint is `<commit>:<path>:<ruleID>:<line>` and is
 # pinned to ONE line of ONE blob in ONE commit, so an entry here cannot suppress a future
 # finding — not even a real secret on the next line of the same file. That is the only form
-# an entry may take: never a path glob, never a bare rule name, never a regex allowlist.
+# an entry IN THIS FILE may take: never a path glob, never a bare rule name, never a regex.
 #
-# A MEASURED DIGEST ROW needs no entry here any more: `["<corpus plan holding "accessible">",
-# "<64 lowercase hex>"]` in a top-level `test/*.ts` file is allowed by the one AND-scoped
-# exception in `.gitleaks.toml`, in every commit of the history. The digest-row fingerprints
-# below predate it and are kept (now redundant): `test/opaque-literal-guard.test.ts` derives
-# its guarded files from them. Anything else still gets a fingerprint.
+# The repository's one shape exception is not here: it lives in `.gitleaks.toml` (a line that
+# is nothing but a digest table row keyed by an `access*` corpus plan, in a top-level `test/*.ts`
+# file), is pinned by `test/opaque-literal-guard.test.ts`, and is probed by the nightly's
+# self-test (`scripts/gitleaks-selftest.sh`) before each scan. Unlike a fingerprint, it hides
+# FUTURE findings of that shape. The digest-row fingerprints below predate it and stay.
 #
 # Two rules have produced entries here, and both match a bare hex run in a context that
 # looks like an assignment:

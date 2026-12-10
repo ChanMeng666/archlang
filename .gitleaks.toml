@@ -5,20 +5,25 @@
 # Single findings that are not digest rows stay in `.gitleaksignore`, one fingerprint each.
 #
 # THE CLASS IT COVERS. A byte-identity law pins each corpus plan to the SHA-256 of its public output
-# in a row `["examples/accessible.arch", "<64 lowercase hex>"],` (`test/helpers/byte-identity-digest.ts`).
-# The rule `generic-api-key` reads such a row as a key and its value whenever the plan's name holds
-# one of its key-ish words, and `accessible` holds "access". Every re-measured row is a new line in a
-# new commit, so allowlisting by fingerprint kept the nightly red, row after row.
+# in a table row `["examples/accessible.arch", "<64 lowercase hex>"],`
+# (`test/helpers/byte-identity-digest.ts`). The rule `generic-api-key` reads such a row as a key and
+# its value whenever the plan's name holds its key-ish word "access". Every re-measured row is a new
+# line in a new commit, so allowlisting by fingerprint alone kept the nightly red, row after row.
 #
-# WHY IT IS NOT A HOLE. The exception applies only to that one rule, and only when ALL of these hold
-# (`condition = "AND"`; the key is `condition`, not `matchCondition`: gitleaks ignores an unknown key
-# and falls back to OR, which is how an earlier attempt here exempted the shape in every file):
+# WHAT IT HIDES: future findings of that one shape. It applies to that one rule, and only when BOTH
+# of these hold (`condition = "AND"`; the key is `condition`, not `matchCondition`: gitleaks ignores
+# an unknown key and falls back to OR, which is how an earlier attempt here exempted the shape in
+# every file):
 #   - the file is a TOP-LEVEL `test/*.ts` file, where the byte-identity laws live;
-#   - the text the rule matched is exactly `<name>", "<64 lowercase hex>"`, where `<name>` is a
-#     kebab-case corpus name holding the word `accessible`, with an optional `.arch`.
-# A value that is not 64 lowercase hex, a different key name, the same row anywhere else, and any
-# other finding on the same line (a credential in a trailing comment) are still reported.
-# `test/opaque-literal-guard.test.ts` pins this form; never widen it to paths or regexes alone.
+#   - the whole LINE is one table row and nothing else: indent, `["<plan>", "<64 lowercase hex>"]`,
+#     an optional `,`. `<plan>` is a lowercase name that starts with `access` (every such corpus
+#     plan does: `accessible`, `accessible-bath`, `access-exit-approach`, …), optionally under
+#     `examples/` or `eval/goldens/`, optionally ending `.arch`. gitleaks 8.24.3's "line" is the matched line
+#     without its patch `+`, starting at the previous line's newline and keeping a CRLF's `\r`,
+#     hence the `\n?` and `\r?`.
+# Anything else on the line (a trailing comment included), another value or key shape, and the same
+# row in any other file are still reported. `test/opaque-literal-guard.test.ts` probes this by
+# behaviour, and the nightly runs `scripts/gitleaks-selftest.sh` before the scan.
 
 title = "ArchLang: gitleaks defaults plus one exception for measured digest rows"
 
@@ -29,8 +34,8 @@ useDefault = true
 id = "generic-api-key"
 
 [[rules.allowlists]]
-description = "A measured SHA-256 byte-identity row keyed by an accessible corpus plan, in a top-level test file"
+description = "A measured SHA-256 byte-identity table row keyed by a corpus plan, alone on its line, in a top-level test file"
 condition = "AND"
 paths = ['''^test/[\w.-]+\.ts$''']
-regexTarget = "match"
-regexes = ['''^(?:[a-z0-9]+-)*accessible(?:-[a-z0-9]+)*(?:\.arch)?", "[0-9a-f]{64}"$''']
+regexTarget = "line"
+regexes = ['''^\n?[ \t]*\["(?:examples/|eval/goldens/)?access[a-z0-9-]*(?:\.arch)?", "[0-9a-f]{64}"\],?\r?$''']
