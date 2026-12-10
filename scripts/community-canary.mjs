@@ -46,7 +46,11 @@ try {
     ["--input-type=module", "--eval", 'console.log(import.meta.resolve("@chanmeng666/archlang"))'],
     { cwd: dirname(cli), encoding: "utf8" },
   ).trim();
-  assert.equal(realpathSync(fileURLToPath(entry)), realpathSync(join(run, core, checkout.exports["."].import)), "archlang-mep did not load the core packed from this checkout");
+  assert.equal(
+    realpathSync(fileURLToPath(entry)),
+    realpathSync(join(run, core, checkout.exports["."].import)),
+    "archlang-mep did not load the core packed from this checkout",
+  );
   console.log(`archlang-mep@${pkg.version} resolves checkout core@${extracted.version} to ${entry}`);
 
   const sheets = ["electrical", "plumbing", "electrical-setout", "plumbing-setout"];
