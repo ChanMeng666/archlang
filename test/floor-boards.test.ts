@@ -11,6 +11,7 @@
 
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, format, lint } from "../src/index.js";
+import { toDxf } from "../src/export/dxf.js";
 import { TWO_ROOMS } from "./tables/floor-boards-plans.js";
 
 const BOARDS = "floor boards 240x7000 joint 1 along y origin (1845,0)";
@@ -145,5 +146,64 @@ suite("floor boards — drawing only", () => {
   it("moves neither describe() nor lint()", () => {
     expect(describe(boarded())).toEqual(describe(TWO_ROOMS));
     expect(lint(boarded())).toEqual(lint(TWO_ROOMS));
+  });
+});
+
+/** The `floor boards` HATCH entities of a DXF, each as its group codes in order. */
+function boardsHatches(dxf: string): [string, string][][] {
+  const lines = dxf.split("\n").map((l) => l.trim());
+  const out: [string, string][][] = [];
+  for (let i = 0; i + 1 < lines.length; i += 2) {
+    if (lines[i] !== "0" || lines[i + 1] !== "HATCH") continue;
+    const groups: [string, string][] = [];
+    for (let j = i + 2; j + 1 < lines.length && lines[j] !== "0"; j += 2) groups.push([lines[j]!, lines[j + 1]!]);
+    if (groups.some(([c, v]) => c === "2" && v === "LINE") && groups.some(([c]) => c === "53")) out.push(groups);
+  }
+  return out;
+}
+const group = (h: [string, string][], code: string): string[] => h.filter(([c]) => c === code).map(([, v]) => v);
+
+suite("floor boards — the DXF HATCH", () => {
+  it("writes each boarded room as a LINE hatch at the board pitch, laid from a seam", () => {
+    const hatches = boardsHatches(toDxf(compile(boarded(), { noCache: true }).scene!));
+    expect(hatches).toHaveLength(2);
+    for (const h of hatches) {
+      // Seams along y: 270 degrees in the file's y-up frame.
+      expect(group(h, "52")).toEqual(["270"]);
+      expect(group(h, "53")).toEqual(["270"]);
+      // One family 241 apart, through x = 1724.5 (y is the file's, flipped).
+      expect(group(h, "43")).toEqual(["1724.5"]);
+      expect(group(h, "45").map(Number)).toEqual([241]);
+      expect(group(h, "46").map(Number)).toEqual([0]);
+      // The scale makes the LINE definition's 3.175 mm spacing the pitch.
+      expect(Number(group(h, "41")[0]) * 3.175).toBeCloseTo(241, 3);
+    }
+  });
+
+  it("lays boards along x from a seam half a pitch off the origin across y", () => {
+    const [h] = boardsHatches(
+      toDxf(compile(oneRoom("floor boards 240x7000 joint 1 along x origin (0,1000)"), { noCache: true }).scene!),
+    );
+    expect(group(h!, "53")).toEqual(["0"]);
+    // y down 1000 + 120.5, in the file's y-up frame.
+    expect(group(h!, "44").map(Number)).toEqual([-1120.5]);
+  });
+});
+
+suite("floor boards — a field too dense for one hatch", () => {
+  it("is refused with E_FLOOR_BOARDS at the size, never thinned", () => {
+    // 3000 mm across at a 0.05 mm pitch: 60,000 seams, past the 50,000 one hatch may hold.
+    const src = oneRoom("floor boards 0.05x7000");
+    const out = compile(src, { noCache: true });
+    expect(out.diagnostics.map((x) => x.code)).toEqual(["E_FLOOR_BOARDS"]);
+    const d = out.diagnostics[0]!;
+    expect(src.slice(d.span!.start, d.span!.end)).toBe("0.05x7000");
+    expect(d.message).toContain("50000");
+    expect(boardPatterns(out.svg).size).toBe(0);
+  });
+
+  it("keeps a fine field that stays within the bound", () => {
+    // 3000 mm across at a 0.1 mm pitch: 30,000 seams.
+    expect(codes(oneRoom("floor boards 0.1x7000"))).toEqual([]);
   });
 });

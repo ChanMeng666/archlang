@@ -259,6 +259,22 @@ export function dxfPatternPhase(
   return { x: u * c - v * s, y: u * s + v * c };
 }
 
+/** The predefined pattern a `floor boards` field is written with: one family of continuous lines. */
+export const BOARDS_DXF_PATTERN = "LINE";
+
+/**
+ * The DXF pattern scale of a `floor boards` field: its pitch in plan mm over the `LINE` definition's
+ * own spacing, so the family repeats at the board pitch (never at the sheet's hatch module).
+ */
+export function boardsDxfScale(pitch: number): number {
+  return pitch / patternSpacing(ACAD_ISO_PATTERNS[BOARDS_DXF_PATTERN]!);
+}
+
+/** The `LINE` definition of a `floor boards` field as a HATCH holds it ({@link dxfPatternLines}). */
+export function boardsDxfLines(scale: number, turn: number): DxfPatternLine[] {
+  return definitionLines(ACAD_ISO_PATTERNS[BOARDS_DXF_PATTERN]!, scale, turn);
+}
+
 /** One line of a pattern definition as a HATCH entity holds it: drawing units, y up, turned and scaled. */
 export interface DxfPatternLine {
   /** Line angle in degrees, counter-clockwise, in [0, 360). */
@@ -292,8 +308,13 @@ function cosSin(deg: number): readonly [number, number] {
  * taken in the drawing's axes. Empty for the solid fill.
  */
 export function dxfPatternLines(material: string, scale: number, turn: number): DxfPatternLine[] {
+  return definitionLines(dxfPatternDef(material), scale, turn);
+}
+
+/** {@link dxfPatternLines} of a definition itself. */
+function definitionLines(def: readonly PatternLine[], scale: number, turn: number): DxfPatternLine[] {
   const [c, s] = cosSin(turn);
-  return dxfPatternDef(material).map(([a, x, y, dx, dy, ...dashes]) => {
+  return def.map(([a, x, y, dx, dy, ...dashes]) => {
     const angle = turnOf(a! + turn);
     const [ca, sa] = cosSin(angle);
     return {

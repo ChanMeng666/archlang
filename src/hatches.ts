@@ -878,6 +878,24 @@ export function boardsPatternId(b: BoardsField): string {
   return `boards-w${tag(b.width)}-j${tag(b.joint)}-a${tag(b.angle)}-x${tag(b.origin.x)}-y${tag(b.origin.y)}`;
 }
 
+/**
+ * About how many seams a board field draws over a floor ring: the ring's extent across the boards
+ * over the pitch. The count a DXF reader makes of the field's HATCH (`hatchSegments`,
+ * `src/export/dxf-patterns.ts`, for one continuous line family), position-free.
+ */
+export function boardsSeamCount(b: Pick<BoardsField, "width" | "joint" | "angle">, ring: readonly Point[]): number {
+  const r = (b.angle * Math.PI) / 180;
+  const [c, s] = [Math.cos(r), Math.sin(r)];
+  let lo = Number.POSITIVE_INFINITY;
+  let hi = Number.NEGATIVE_INFINITY;
+  for (const p of ring) {
+    const n = -p.x * s + p.y * c;
+    lo = Math.min(lo, n);
+    hi = Math.max(hi, n);
+  }
+  return ring.length === 0 ? 0 : (hi - lo) / (b.width + b.joint);
+}
+
 /** The distinct board fields of a set of rooms, in first-appearance order. */
 export function boardsFieldsUsed(rooms: readonly { boards?: BoardsField }[]): BoardsField[] {
   const out = new Map<string, BoardsField>();

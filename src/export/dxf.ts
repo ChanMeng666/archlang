@@ -67,8 +67,19 @@ import { sizesAtScale } from "../sheet.js";
 import { VIEW_LAYER_NAMES } from "../view/paint.js";
 import { VOID_RAIL_LAYER } from "../elements/void.js";
 import { minorArcDegrees } from "../geometry.js";
-import { DEFAULT_MATERIAL, dxfPatternName, type HatchSpec, isSolidFill, NEW_WORK_FILL } from "../hatches.js";
 import {
+  type BoardsField,
+  DEFAULT_MATERIAL,
+  dxfPatternName,
+  type HatchSpec,
+  hatchHairlineMm,
+  isSolidFill,
+  NEW_WORK_FILL,
+} from "../hatches.js";
+import {
+  BOARDS_DXF_PATTERN,
+  boardsDxfLines,
+  boardsDxfScale,
   dxfHatchPenMm,
   dxfPatternLines,
   dxfPatternPhase,
@@ -138,7 +149,11 @@ const intoFrame = (deg: number, turn: CadTurn): number => (((deg - turn) % 360) 
  * What a HATCH fills with: a hatch spec, and for a legend swatch the re-framed tile (`origin`,
  * `zoom`; `src/scene.ts`), which the DXF honours as the SVG does.
  */
-type DxfFill = Pick<HatchSpec, "material" | "scale" | "angle"> & { origin?: Point; zoom?: number };
+type DxfFill = Pick<HatchSpec, "material" | "scale" | "angle"> & {
+  origin?: Point;
+  zoom?: number;
+  boards?: BoardsField;
+};
 
 class DxfBuilder {
   private out: string[] = [];
@@ -318,6 +333,10 @@ class DxfBuilder {
    * Hatch style 75=0 (odd-parity) so multi-loop regions render holes correctly.
    */
   hatch(layer: string, loops: Point[][], fill: DxfFill): void {
+    if (fill.boards) {
+      this.boardsHatch(layer, loops, fill.boards);
+      return;
+    }
     const solid = isSolidFill(fill.material);
     this.begin(
       "HATCH",
@@ -402,6 +421,64 @@ class DxfBuilder {
       }
     }
     this.pair(98, 0); // seed points
+  }
+
+  /**
+   * A `floor boards` field (issue #1323) as a native HATCH: the `LINE` pattern, one definition line
+   * whose family repeats at the board pitch, turned to the seams' direction and laid from a seam, so
+   * the file's seams fall where the SVG's do. The SVG's angle is clockwise on a y-down page; the
+   * file's y is up, so the seams run at minus that angle, into a block's frame like every angle. A
+   * seam lies half a pitch across the boards from the origin, which is on a board's centre line. The
+   * resolver refuses a field too dense for `MAX_HATCH_SEGMENTS` (`E_FLOOR_BOARDS`), so the
+   * pitch is never thinned here.
+   */
+  private boardsHatch(layer: string, loops: Point[][], b: BoardsField): void {
+    const pitch = b.width + b.joint;
+    this.begin("HATCH", layer, undefined, dxfLineweight(hatchHairlineMm(PAPER_PENS.thin)));
+    this.pair(100, "AcDbHatch");
+    this.pair(10, 0);
+    this.pair(20, 0);
+    this.pair(30, 0);
+    this.pair(210, 0);
+    this.pair(220, 0);
+    this.pair(230, 1);
+    this.pair(2, BOARDS_DXF_PATTERN);
+    this.pair(70, 0);
+    this.pair(71, 0);
+    this.pair(91, loops.length);
+    for (const loop of loops) {
+      this.pair(92, 2);
+      this.pair(72, 0);
+      this.pair(73, 1);
+      this.pair(93, loop.length);
+      for (const p of loop) this.point(10, p);
+      this.pair(97, 0);
+    }
+    this.pair(75, 0);
+    this.pair(76, 1);
+    const turn = this.deg(((-b.angle % 360) + 360) % 360);
+    const scale = boardsDxfScale(pitch);
+    // Half a pitch across the boards from the origin, on the y-down page: the normal of the direction.
+    const r = (b.angle * Math.PI) / 180;
+    const seam = this.xy({ x: b.origin.x - (Math.sin(r) * pitch) / 2, y: b.origin.y + (Math.cos(r) * pitch) / 2 });
+    const lines = boardsDxfLines(scale, turn).map((l) => ({
+      ...l,
+      base: [seam.x + l.base[0], seam.y + l.base[1]] as const,
+    }));
+    this.pair(52, num(turn));
+    this.pair(41, num(scale));
+    this.pair(77, 0);
+    this.pair(78, lines.length);
+    for (const l of lines) {
+      this.pair(53, num(l.angle));
+      this.pair(43, num(l.base[0]));
+      this.pair(44, num(l.base[1]));
+      this.pair(45, num(l.offset[0]));
+      this.pair(46, num(l.offset[1]));
+      this.pair(79, l.dashes.length);
+      for (const d of l.dashes) this.pair(49, num(d));
+    }
+    this.pair(98, 0);
   }
 
   toString(): string {

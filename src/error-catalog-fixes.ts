@@ -49,7 +49,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_FACING_TIE: "Move the piece off its target so that one side faces it.",
   E_FACING_TRANSPOSED: "Swap the `size` (the message gives it), so that the footprint's long side runs across the direction the piece faces.",
   E_FENCE_CURVED: "Approximate the curve with short straight runs, which is what a fence built on a curve actually is.",
-  E_FLOOR_BOARDS: "Give the boards a positive `<width>x<length>`, a `joint` of 0 or more and `along x`, `along y` or an angle in degrees.",
+  E_FLOOR_BOARDS: "Give the boards a positive `<width>x<length>`, a `joint` of 0 or more, `along x`, `along y` or an angle in degrees, and a width in millimetres.",
   E_FURN_AGAINST: "Name an existing wall id, add `segment <n>` for multi-segment walls, give `side left|right`, keep the segment axis-aligned, and drop any explicit `rotate`. With `against <room>.<edge>`, keep the offset on the edge and move the piece to a span one wall covers, or place it `at (x,y)`.",
   E_FURN_AGAINST_DEMOLISHED_WALL: "Back the piece onto a wall that stays (`against wall <id>` naming it), place it `at (x,y)` or `in <room> anchor <edge>`, or keep the wall: `status existing` (or no `status` at all).",
   E_FURN_CLEAR: "Write one positive depth per zone, e.g. `clear front 600`, or drop the clause.",

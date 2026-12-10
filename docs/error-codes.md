@@ -45,7 +45,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_FACING_TIE`](#e_facing_tie) | error | Two fronts of the piece point at its `facing` target equally near. |
 | [`E_FACING_TRANSPOSED`](#e_facing_transposed) | error | Facing the target would put the piece's back on its short side. |
 | [`E_FENCE_CURVED`](#e_fence_curved) | error | A fence cannot have a curved (`arc`) edge. |
-| [`E_FLOOR_BOARDS`](#e_floor_boards) | error | Floor boards need a positive size, a joint of zero or more and a finite direction. |
+| [`E_FLOOR_BOARDS`](#e_floor_boards) | error | Floor boards need a positive size, a joint of zero or more, a finite direction and a pitch the drawing can hold. |
 | [`E_FURN_AGAINST`](#e_furn_against) | error | Invalid `against wall` or `against <room>.<edge>` fixture placement. |
 | [`E_FURN_AGAINST_DEMOLISHED_WALL`](#e_furn_against_demolished_wall) | error | A piece of furniture backs onto a wall marked `status demolish`. |
 | [`E_FURN_CLEAR`](#e_furn_clear) | error | Invalid `clear` depth. |
@@ -963,11 +963,11 @@ fence picket { (0,0) (1000,300) (2000,1000) (2700,2000) (3000,3000) }   # fixed:
 
 ## E_FLOOR_BOARDS
 
-*error* — Floor boards need a positive size, a joint of zero or more and a finite direction.
+*error* — Floor boards need a positive size, a joint of zero or more, a finite direction and a pitch the drawing can hold.
 
-**Cause.** A `floor boards <width>x<length>` measure evaluated out of its domain: a width or length of zero or less, a negative `joint`, or an `along` angle that is not a finite number. The room draws no boards.
+**Cause.** A `floor boards <width>x<length>` measure evaluated out of its domain: a width or length of zero or less, a negative `joint`, or an `along` angle that is not a finite number; or the pitch (width plus joint) is so fine that the room would draw more seams than one DXF hatch holds (50,000). The room draws no boards: a field is refused, never thinned.
 
-**Fix.** Give the boards a positive `<width>x<length>`, a `joint` of 0 or more and `along x`, `along y` or an angle in degrees.
+**Fix.** Give the boards a positive `<width>x<length>`, a `joint` of 0 or more, `along x`, `along y` or an angle in degrees, and a width in millimetres.
 
 ```arch static
 room at (0,0) size 4000x3000 floor boards 0x7000   # error: width is 0

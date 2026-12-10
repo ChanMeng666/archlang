@@ -60,6 +60,7 @@ import {
   roomRing,
 } from "../geometry/room-ring.js";
 import { ROOM_CONTAINMENT_SLACK_MM } from "../analyze/rooms.js";
+import { MAX_HATCH_SEGMENTS } from "../export/dxf-patterns.js";
 import { readArcClause } from "./wall.js";
 import {
   effectiveVertices,
@@ -73,6 +74,7 @@ import { noteMetres, noteSnap, noteSquare, roomSizeLooksMetric } from "../ir/sil
 import {
   BOARDS_MATERIAL,
   boardsPatternId,
+  boardsSeamCount,
   FLOOR_MATERIALS,
   type FloorMaterial,
   floorHatch,
@@ -495,6 +497,32 @@ function boardsOf(b: FloorBoards, ctx: ResolveCtx): RBoards | undefined {
   return { width, length, joint, angle, origin };
 }
 
+/**
+ * A board field that would draw more seams over its room than a DXF reader takes in one HATCH
+ * (`MAX_HATCH_SEGMENTS`) is refused, `E_FLOOR_BOARDS` at its size, never thinned: the room then draws
+ * no boards. The count is the ring's extent across the boards over the pitch, so a relational room,
+ * whose corner is not yet known, is counted the same. A pitch the file's four decimals print as 0
+ * is refused the same way. Returns the room it was given.
+ */
+function boardsWithinBound(room: RRoom, n: RoomNode, ctx: ResolveCtx): RRoom {
+  const b = room.boards;
+  if (b === undefined) return room;
+  const pitch = b.width + b.joint;
+  const seams = boardsSeamCount(b, roomRing(room));
+  if (pitch >= MIN_BOARDS_PITCH_MM && seams <= MAX_HATCH_SEGMENTS) return room;
+  ctx.diag({
+    severity: "error",
+    code: "E_FLOOR_BOARDS",
+    message: `Floor boards: a pitch of ${fmtMessage(pitch)} mm draws about ${fmtMessage(Math.ceil(seams))} seams over room "${room.id}", more than the ${MAX_HATCH_SEGMENTS} one hatch may hold`,
+    span: n.floor?.boards?.sizeSpan ?? n.span,
+  });
+  delete room.boards;
+  return room;
+}
+
+/** The finest pitch a DXF pattern prints (four decimals) as more than 0. */
+const MIN_BOARDS_PITCH_MM = 0.0001;
+
 /** A room's resolved relational clause, its reference id's span kept beside it (AF2), so the
  *  resolved room (and `resolve()`'s output) carries no new key. */
 function relConstraint(rel: NonNullable<RoomNode["rel"]>, gap: number, span: Span | undefined): RelConstraint {
@@ -686,6 +714,7 @@ export const room: ElementDef = {
         ...floorOf(n, ctx),
         span: n.span,
       };
+      boardsWithinBound(room, n, ctx);
       // The floor is known right here, so the advisory is raised at resolve like the
       // other two shapes' — and, being a resolve diagnostic, it gets `file` provenance.
       const outside = rectLabelOutsideDiag(room);
@@ -759,18 +788,22 @@ export const room: ElementDef = {
     // once it has computed this room's real `at`, which is why `_labelAtSpan` travels
     // with it (a diagnostic raised there must still blame the `at (x,y)` clause).
     const labelAt = n.labelAt ? ctx.snapPt(ctx.evalPt(n.labelAt)) : undefined;
-    return {
-      kind: "room",
-      id,
-      at: { x: 0, y: 0 },
-      size,
-      ...(labelAt ? { labelAt, _labelAtSpan: n.labelAtSpan } : {}),
-      label: n.label !== undefined ? ctx.evalStr(n.label) : undefined,
-      ...(n.uses ? { uses: n.uses } : {}),
-      ...floorOf(n, ctx),
-      span: n.span,
-      _rel: relConstraint(rel, gap, n.span),
-    };
+    return boardsWithinBound(
+      {
+        kind: "room",
+        id,
+        at: { x: 0, y: 0 },
+        size,
+        ...(labelAt ? { labelAt, _labelAtSpan: n.labelAtSpan } : {}),
+        label: n.label !== undefined ? ctx.evalStr(n.label) : undefined,
+        ...(n.uses ? { uses: n.uses } : {}),
+        ...floorOf(n, ctx),
+        span: n.span,
+        _rel: relConstraint(rel, gap, n.span),
+      },
+      n,
+      ctx,
+    );
   },
 
   bounds(resolved): Point[] {
@@ -973,20 +1006,24 @@ function resolveCircle(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
   if (labelAt && rr > 0 && Math.hypot(labelAt.x - c.x, labelAt.y - c.y) > rr) {
     ctx.diag(labelOutsideDiag(id, labelAt, n.labelAtSpan ?? n.span));
   }
-  return {
-    kind: "room",
-    id,
-    at: { x: c.x - rr, y: c.y - rr },
-    size: { w: 2 * rr, h: 2 * rr },
-    circle: { c, r: rr },
-    // Its 48-gon from the ring seam, the points an arc-edged room along the same circle stands on.
-    poly: ringOfCircle(c, rr),
-    ...(labelAt ? { labelAt } : {}),
-    label,
-    ...(n.uses ? { uses: n.uses } : {}),
-    ...floorOf(n, ctx),
-    span: n.span,
-  };
+  return boardsWithinBound(
+    {
+      kind: "room",
+      id,
+      at: { x: c.x - rr, y: c.y - rr },
+      size: { w: 2 * rr, h: 2 * rr },
+      circle: { c, r: rr },
+      // Its 48-gon from the ring seam, the points an arc-edged room along the same circle stands on.
+      poly: ringOfCircle(c, rr),
+      ...(labelAt ? { labelAt } : {}),
+      label,
+      ...(n.uses ? { uses: n.uses } : {}),
+      ...floorOf(n, ctx),
+      span: n.span,
+    },
+    n,
+    ctx,
+  );
 }
 
 /**
@@ -1032,20 +1069,24 @@ function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
   if (labelAt && effective.length >= 3 && !pointInPolygon(labelAt.x, labelAt.y, effective)) {
     ctx.diag(labelOutsideDiag(id, labelAt, n.labelAtSpan ?? n.span));
   }
-  return {
-    kind: "room",
-    id,
-    at: { x: bbox.x, y: bbox.y },
-    size: { w: bbox.w, h: bbox.h },
-    poly,
-    ...(curved ? { edges: curved.edges } : {}),
-    ...(ringRefused ? { _ringRefused: true as const } : {}),
-    ...(labelAt ? { labelAt } : {}),
-    label,
-    ...(n.uses ? { uses: n.uses } : {}),
-    ...floorOf(n, ctx),
-    span: n.span,
-  };
+  return boardsWithinBound(
+    {
+      kind: "room",
+      id,
+      at: { x: bbox.x, y: bbox.y },
+      size: { w: bbox.w, h: bbox.h },
+      poly,
+      ...(curved ? { edges: curved.edges } : {}),
+      ...(ringRefused ? { _ringRefused: true as const } : {}),
+      ...(labelAt ? { labelAt } : {}),
+      label,
+      ...(n.uses ? { uses: n.uses } : {}),
+      ...floorOf(n, ctx),
+      span: n.span,
+    },
+    n,
+    ctx,
+  );
 }
 
 /** The `{x, y, w, h}` box of an exact boundary (`loopBBox`: a bulge's closed-form extremes). */
