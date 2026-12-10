@@ -116,7 +116,8 @@ what it left behind is the allow-everything crawler policy of § 3 and the guard
 
 Third-party mentions correlate with being cited by an answer engine far more strongly than backlinks do, so off-site work belongs to
 this surface. The per-listing state (every list, directory and registry entry, with dates) is the growth repository's `ops/listings-record.md`;
-drafts are in its `marketing/offsite/`. The policy, stated once (owner, 2026-10-14):
+drafts are in its `marketing/offsite/`. For evidence of third-party coverage and downstream use, start with the growth repository's
+`research/REACH-HANDOFF.md` and its machine-readable companion `research/reach-state.json`. The policy, stated once (owner, 2026-10-14):
 
 - **No post or outreach is published to a third party by an agent**; the owner posts. An agent never opens a pull request or issue on a list that forbids
   AI-authored submissions (`travisvn/awesome-claude-skills`, `hesreallyhim/awesome-claude-code`).
