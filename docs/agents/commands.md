@@ -140,7 +140,7 @@ anything into `main`, check for an open `train/*` PR (`gh pr list --search "head
    runs is closed with a card.
 1. Review the diff as soon as the PR opens, never after CI; post `reviewed <full sha>` on the PR.
    That comment means "approved to merge at this SHA", and `npm run train` reads it as a gate: its
-   FIRST line is exactly `reviewed <full sha>` (further lines may follow), posted by the owner or a
+   FIRST line is exactly `reviewed <full sha>` (further lines may follow; a second line names the reviewing model), posted by the owner or a
    collaborator, and the newest such comment is the one in force. A review that asks for fixes is
    worded otherwise, never `reviewed <sha>: …`.
 2. **The train**, for several PRs that are reviewed and green, or any PR that is BEHIND. (A single

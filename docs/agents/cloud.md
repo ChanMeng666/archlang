@@ -48,10 +48,11 @@ required checks) and the proxy. Everything else below is a rule the thread keeps
 ## Merging
 
 - Tier with `node scripts/risk-tier.mjs`. Low: merge on green CI. Medium/high: one fresh red-team
-  review first (`redteam`, never Fable, on the cheapest model that really does the review: below),
-  at most 2 rounds; leftover findings become backlog cards.
+  review first (`redteam`, model per Usage below), at most 2 rounds; leftover findings become
+  backlog cards.
   Then approve at the reviewed head, as `commands.md` § Merging a PR asks, over REST:
   `gh api repos/ChanMeng666/archlang/issues/<n>/comments -f body="reviewed <full 40-char head sha>"`.
+  The first line stays exactly that; a second line names the reviewing model.
   The train refuses a medium or high PR without it.
 - Read a PR with `gh api repos/ChanMeng666/archlang/pulls/<n>` (`head.sha`, `mergeable_state`) and
   its CI with `gh api repos/ChanMeng666/archlang/commits/<sha>/check-runs`.
