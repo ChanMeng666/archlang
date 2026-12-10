@@ -94,6 +94,7 @@ your own parameters.
   graph, and the soundness rules — the channel an AI agent uses to verify a plan.
 - The [error catalog](/errors) documents every diagnostic with a cause and a fix.
 - [Examples](/examples) shows complete plans and their rendered output.
+- The VS Code extension's **Format Document** command formats `.arch` files like `archlang fmt`.
 - [The MCP server](/mcp) connects ArchLang to Claude, Cursor, VS Code and other MCP hosts.
 - [ArchLang vs Mermaid](/vs-mermaid) compares the two text-diagram languages and says when to
   use which.

@@ -63,6 +63,7 @@ function stubCore(over: Partial<CoreLsp>): CoreLsp {
     completion: nope("completion"),
     definition: nope("definition"),
     rename: nope("rename"),
+    format: nope("format"),
     signatureHelp: nope("signatureHelp"),
     codeActions: nope("codeActions"),
     refactorActions: nope("refactorActions"),
@@ -78,9 +79,34 @@ describe("capabilities", () => {
     expect(c.hoverProvider).toBe(true);
     expect(c.definitionProvider).toBe(true);
     expect(c.renameProvider).toBe(true);
+    expect(c.documentFormattingProvider).toBe(true);
     expect(c.completionProvider?.triggerCharacters).toEqual([" "]);
     expect(c.signatureHelpProvider?.triggerCharacters).toEqual(["(", ","]);
     expect(c.codeActionProvider).toEqual({ codeActionKinds: ["quickfix"] });
+  });
+});
+
+// ------------------------------------------------------------------ formatting
+
+describe("formatting", () => {
+  it.each(["\n", "\r\n", "\r"])("replaces the whole document with line ending %j", (eol) => {
+    const text = ['plan "房" {', "units mm", "} # 🏠"].join(eol);
+    expect(h.formatting(text)).toEqual([
+      {
+        range: { start: { line: 0, character: 0 }, end: { line: 2, character: 6 } },
+        newText: archlang.format(text),
+      },
+    ]);
+  });
+
+  it("returns no edits for an already formatted document", () => {
+    expect(h.formatting(archlang.format(SRC))).toEqual([]);
+  });
+
+  it("leaves an incomplete document for diagnostics", () => {
+    const text = 'plan "P" {\nunits mm';
+    expect(h.formatting(text)).toEqual([]);
+    expect(h.diagnostics(text).some((d) => d.severity === DiagnosticSeverity.Error)).toBe(true);
   });
 });
 
