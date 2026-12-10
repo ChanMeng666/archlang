@@ -913,13 +913,20 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 ### TR39 · 密钥扫描形状例外（RM-D176）的后续（2026-12-10 加，出自 #1356 的第二次评审） — `todo` · 小 · sonnet · 依赖无（线下）
 
 (a) `test/opaque-literal-guard.test.ts` 在键类被放宽（如 `access[\w.-]*`、`access[^"]*`、`acc[a-z0-9-]*`）、缩进或行尾变松时不会红，而第 213 行附近的注释说会红：补让这些变红的探针（在二进制上第一种还会藏住 `access_token` 行），并改正注释。
-(b) `.gitleaks.toml` 第 21–22 行附近的注释说错了 gitleaks 的“行”从哪里开始：没有结尾换行的文件末行从字节 0 开始，会被报出（偏向报出）：改注释；`.gitleaksignore` 头部（第 8–9 行附近）的残余同样说轻了，改成与 RM-D176 一行相同的测得残余。
+(b) `.gitleaks.toml` 第 21–22 行附近的注释说错了 gitleaks 的“行”从哪里开始：没有结尾换行的文件末行从字节 0 开始，会被报出（偏向报出）：改注释；`.gitleaksignore` 头部（第 8–9 行附近）的残余同样说轻了，改成与 RM-D176 一行相同的测得残余；下次改这个头时，也写明该例外已由所有者批准（RM-D178）（现在写的是在受托下采纳）。
 (c) `scripts/risk-tier.mjs` 把 `scripts/gitleaks-selftest.sh` 归为 medium，但它守的是高层级例外：改为 high，并补层级测试。
 (d) 已完成：夜间自测步骤合并时还没在 Linux CI 上跑过（下载、校验和、解包）；合并后在 `main` 的 db975776c7 上手动触发一次夜间运行（48449002254）：作业“Secret scan (gitleaks)”里的“Self-test the digest-row exception”成功，其后的 gitleaks 扫描步骤也成功（步骤结论读自 API；该运行的其余作业当时仍在跑）。完成条件只含 (a)–(c)。
 
 ### TR40 · 2026-12-10 线束审计的余项（2026-12-10 加，出自 RM-D177） — `todo` · 小 · sonnet · 依赖无（线下）
 
 留给下一轮清理，免得重推：近 30 天对话记录里没用过也不需要的两处。命令 `.claude/commands/verify-loop.md`（0 次调用，`.claude/commands` 之外没有文件引用：`git grep -l -F verify-loop -- AGENTS.md docs .claude ':!.claude/commands'` 核实）；代理 `.claude/agents/verifier.md`（窗口里 0 次派发，只有 `.claude/commands/release-check.md` 点名：`git grep -l verifier -- AGENTS.md docs/agents .claude` 核实），要删只能连同改发布检查，而每次打标签前都按那份检查走。**不是候选**，虽然审计的原始计数列了它们：`release-check`（AGENTS.md 要求打标签前走它，是读，不是调用）；`new-cli-flag`、`new-element`、`new-fixture-family`（少见工作的清单，窗口里没有这类工作）；npm 脚本 `prepublishOnly`（`npm publish` 跑的生命周期脚本）；`test:watch`、`bench:json`、`build:workspaces`（便利脚本，没有代理成本）。验收：两个候选删除，或带理由保留，在一个层级对的 PR 里。
+
+### TR41 · 2026-12-10 测量的余项（2026-12-10 加） — `todo` · 小 · sonnet · 依赖无（线下）
+
+测得的数字记在这里，免得重测。
+(a) 工作开始前的固定提示（30 天对话记录，第一次 API 调用的提示，中位数；主会话样本小，n=14）：主会话约 46k token；executor-senior 约 33k，executor-mechanical 约 37k，general-purpose 约 36k，redteam 约 16k。本仓库里一个新的无头会话，按 CLI 自己的上下文报告逐项：27.1k = 系统提示 4.1k + 内置工具定义 13.9k + 指令与记忆文件 7.9k（代理记忆索引 4.4k、`AGENTS.md` 2.1k、用户级指令文件 1.3k）+ 技能 0.7k + 自定义代理 0.4k；技能、插件、代理列表加起来不到 3 %。窗口内每次调用都重读的固定前缀，估计占缓存读取 token 的 14–15 %，其余是对话内容。
+(b) 由此得出的试验：执行者声明“所有工具”，每次调用比 `redteam`（四个工具）多付约 17–20k token。给 `executor-mechanical` 一个明确的工具列表（一张卡所需：读、写、改、搜索、shell，以及它的后台门禁协议用到的），跑三张真实的卡，比较第一次调用的提示与结果；没有东西坏才扩到 `executor-senior`。验收：前后数字写进本卡。它改 `.claude/agents/`，所以是该文件所在层级的独立 PR。
+(c) 本仓库的 CodeQL，同一窗口：2,219 次运行（其中 1,702 次在 PR 上），按 60 次运行的样本约 139 个运行器小时；历来 38 个不同的警报（16 个已修，22 个按测试代码关闭），`src/` 里没有，近 30 天没有新建，没有开着的。维持现状：它不在 PR 的关键路径上。只有作业并发成了瓶颈才重看。
 
 ---
 
