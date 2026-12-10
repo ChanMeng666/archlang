@@ -1,0 +1,10 @@
+# The twin of cn-bedroom-narrow.arch. Widening the room by 50 mm gives 1800 mm between wall faces.
+plan "Bedroom wide enough" {
+  units mm
+  grid 50
+  wall id=shell exterior thickness 200 { (0,0) (2000,0) (2000,3400) (0,3400) close }
+  room id=r_bed at (0,0) size 2000x3400 label "Bedroom" uses bedroom
+  door id=d_entry at (1000,3400) width 900 wall shell
+  window at (1000,0) width 1200 wall shell
+  furniture id=f_bed bed at (200,400) size 900x2000
+}

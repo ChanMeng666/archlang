@@ -485,12 +485,13 @@ A profile is advice built from the numbers it names. It does not say a design me
 run under one profile says nothing about another, and no run says anything about the local rules
 that apply to a real site.
 
-The numbers each profile sets for a few settings, read from the ruleset in `src/lint/ruleset.ts`
-(`—` means that profile sets no number for that row; the generic floor above it then applies, and
-`residential-basic` changes how a plan is classified, not these numbers). The warning above comes
-from the double-bedroom row, not the bedroom row:
-
 <!-- says-no:profiles:start -->
+
+These settings come from `src/lint/ruleset.ts`. A dash means the ruleset gives no specific value
+for that setting and falls back to the generic floor where one exists. For example, default
+kitchens use the generic 4 m² floor.
+The `residential-basic` profile uses the default numbers and treats every plan as a dwelling.
+The warning above comes from the double-bedroom area row.
 
 | Setting | default | `residential-basic` | `accessibility-advisory` | `cn-residential-advisory` | `uk-residential-advisory` | `us-residential-advisory` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -498,6 +499,8 @@ from the double-bedroom row, not the bedroom row:
 | Least room area, generic floor (m²) | 4 | 4 | 5 | 4 | 4 | 4 |
 | Least bedroom area, set per use (m²) | — | — | — | 5 | 7.5 | 6.5 |
 | Least double-bedroom area (m²) | — | — | — | 9 | 11.5 | — |
+| Least clear bedroom short side (mm) | — | — | — | 1800 | 2150 | 2134 |
+| Least kitchen area, set per use (m²) | — | — | — | 3.5 | — | — |
 | Stair riser, at most (mm) | 220 | 220 | 220 | 200 | 220 | 196.85 |
 | Stair going, at least (mm) | 220 | 220 | 220 | 220 | 220 | 254 |
 | WC centre to side wall, at least (mm) | 400 | 400 | 450 | 400 | 400 | 381 |

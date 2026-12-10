@@ -451,6 +451,15 @@
       "twin": "cross-jurisdiction/access-wc-side-clearance.clean.arch"
     },
     {
+      "id": "cross-jurisdiction/cn-bedroom-narrow",
+      "column": "cross-jurisdiction",
+      "profile": "cn-residential-advisory",
+      "rule": "minRoomShortSideByUseMm.bedroom",
+      "expect": "W_ROOM_TOO_NARROW",
+      "plan": "cross-jurisdiction/cn-bedroom-narrow.arch",
+      "twin": "cross-jurisdiction/cn-bedroom-narrow.clean.arch"
+    },
+    {
       "id": "cross-jurisdiction/cn-double-bedroom-small",
       "column": "cross-jurisdiction",
       "profile": "cn-residential-advisory",
@@ -467,6 +476,15 @@
       "rule": "minEntryPassageWidthMm",
       "plan": "cross-jurisdiction/cn-entry-passage-narrow.arch",
       "twin": "cross-jurisdiction/cn-entry-passage-narrow.clean.arch"
+    },
+    {
+      "id": "cross-jurisdiction/cn-kitchen-small",
+      "column": "cross-jurisdiction",
+      "profile": "cn-residential-advisory",
+      "rule": "minRoomAreaByUseM2.kitchen",
+      "expect": "W_ROOM_TOO_SMALL",
+      "plan": "cross-jurisdiction/cn-kitchen-small.arch",
+      "twin": "cross-jurisdiction/cn-kitchen-small.clean.arch"
     },
     {
       "id": "cross-jurisdiction/cn-living-room-small",
