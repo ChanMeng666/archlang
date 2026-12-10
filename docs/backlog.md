@@ -274,7 +274,7 @@ Non-blockers from the second review of #968:
 - 3.18 · The playground's first-use bundle has about 1.9 KB of headroom left — done by #976 → archived (lab)
 - 3.19 · The compiler path has about 0.7 KB of headroom left — done by #1002 → archived (lab)
 - 3.19b · The first use has about 1.3 KB of headroom left after 3.19 — done by #1005 → archived (lab)
-- 3.20 · Reclaim the compiler chunk after the RM-D114 re-take UP — done by dc9069276
+- 3.20 · Reclaim the compiler chunk after the RM-D114 re-take UP — done by #1385
 
 ### 3.21 · Local-gate hook: known bypasses and false blocks — `todo`
 

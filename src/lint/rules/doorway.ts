@@ -1,7 +1,7 @@
 /**
  * The walk-through landing rule (`W_DOORWAY_BLOCKED`) and its move fix.
  * The move search must stay off the compiler chunk. On the describe() path, clearance-facts.ts
- * must not import doorway.ts. It reads the shared blockedApproach measure from clearance-measure.ts.
+ * must not import doorway.ts; both modules read the shared blockedApproach measure from clearance-measure.ts.
  */
 
 import { rectOf } from "../../analyze.js";
