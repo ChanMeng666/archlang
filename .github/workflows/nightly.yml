@@ -72,6 +72,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+          check-latest: true
           package-manager-cache: false
 
       - run: npm ci --ignore-scripts && npm rebuild esbuild
@@ -642,7 +643,7 @@ jobs:
             const ciRed = failed.length > 0 || advisories || diverged;
             const run = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
 
-            // A fully green night (no failed job, no advisory, no divergence) closes the open
+            // A fully green night (no failed job, no advisory, no divergence, canary green) closes the open
             // issue, so it never outlives the problem it reported. The next bad night opens a
             // fresh one through the path below, which this branch never reaches.
             if (!ciRed && canary === 'success') {
@@ -685,7 +686,7 @@ jobs:
               '',
               `## ${canaryHeading}\n\n${canary}`,
               '',
-              'Advisories alone never fail the workflow; a failed job does. Close this issue once triaged — the next bad night opens a fresh one.',
+              'Advisories and the community package canary never fail the workflow; any other failed job does. A canary result other than success (including skipped or incomplete) keeps this issue open: check its job log. Close this issue once triaged — the next bad night opens a fresh one.',
             ].join('\n');
 
             const issues = await github.paginate(github.rest.issues.listForRepo, {

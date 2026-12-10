@@ -1558,11 +1558,11 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 ### RM9.70 · CP.5 · archlang-mep 兼容哨兵（RM-D186） — `done` · 0.5 日
 
-The nightly report shows whether the independent `archlang-mep` CLI works with the checkout. The result is advisory. The [release check](../../../.claude/commands/release-check.md) uses the newest completed nightly on `main`.
+夜间报告给出独立包 `archlang-mep` 的命令行能否在检出的核心上运行；结果只作提示，不让夜间变红。[发布检查](../../../.claude/commands/release-check.md)读 `main` 上最近一次完成的夜间运行。
 
-Before counting a failure streak, compare `npm view archlang-mep version` with the tested pin. If npm has a newer release, discard the old streak. Wait seven days from publication, re-read the published package bytes and follow the [manual pin update](../../../test/community-canary/README.md).
+计算连续失败之前，先用 `npm view archlang-mep version` 对照所测的固定版本：npm 上有更新的版本，旧的连续记录作废；等新版发布满七天，重读发布的包内容，再按[手动升级固定版本](../../../test/community-canary/README.md)的步骤升级。
 
-Record the newest version here with the date its current streak of confirmed compatibility failures began. A passing run ends the streak. If the streak exceeds 30 days or the author abandons the package, the owner reviews whether to take it over (RM-D186).
+在此记下最新版本，以及它这一段确认不兼容的连续失败从哪天开始；通过一次即中断。连续超过 30 天，或作者放弃维护，由所有者复核是否接管（RM-D186）。
 
 ---
 
