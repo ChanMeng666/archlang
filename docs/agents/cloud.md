@@ -48,9 +48,11 @@ required checks) and the proxy. Everything else below is a rule the thread keeps
 ## Merging
 
 - Tier with `node scripts/risk-tier.mjs`. Low: merge on green CI. Medium/high: one fresh red-team
-  review first (`redteam`, model opus), at most 2 rounds; leftover findings become backlog cards.
+  review first (`redteam`, model per Usage below), at most 2 rounds; leftover findings become
+  backlog cards.
   Then approve at the reviewed head, as `commands.md` § Merging a PR asks, over REST:
   `gh api repos/ChanMeng666/archlang/issues/<n>/comments -f body="reviewed <full 40-char head sha>"`.
+  The first line stays exactly that; a second line names the reviewing model.
   The train refuses a medium or high PR without it.
 - Read a PR with `gh api repos/ChanMeng666/archlang/pulls/<n>` (`head.sha`, `mergeable_state`) and
   its CI with `gh api repos/ChanMeng666/archlang/commits/<sha>/check-runs`.
@@ -84,11 +86,13 @@ required checks) and the proxy. Everything else below is a rule the thread keeps
 ## Usage
 
 Cloud work counts against the plan's model usage. These limits are owner rulings (product-roadmap
-`rulings.md`, cloud-first split; the Opus rule, RM-D159):
+`rulings.md`, cloud-first split; the review-model rule, RM-D171):
 
 - At most 3 threads at once unless the owner says otherwise; one thread per card.
 - New work after a thread has sat idle for more than an hour goes to a fresh thread with a short
   handoff: resuming an old thread re-reads its whole conversation.
 - Attach only this repo to the project. Every attached repo's `CLAUDE.md`, rules, skills and agents
   load into every thread; a thread that needs a private repo adds it to itself.
-- Review and red-team subagents run on Opus, never Fable.
+- Review and red-team subagents never run on Fable: they run on the cheapest model that really does
+  the review. How the coordinator applies it: Sonnet for mechanical checks (a train head equals its
+  reviewed members; a lockfile-only patch bump; a records diff), Opus for judgement.

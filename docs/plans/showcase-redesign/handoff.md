@@ -48,7 +48,7 @@ README 的 5 张展示图换成只画图本身的版本，`llms.txt` 第 45 行�
 ## 4. 做法（这个计划里验证过的）
 
 - **一张卡一个执行者、一个 PR。** 执行者（`executor-senior` 子代理，模型 Opus）在独立工作树里做；协调者不写代码，只看图、派评审、合并。执行者可以并行，前提是内存安全：派新执行者前空闲内存至少 4 GB，低于 2.5 GB 不再派；改同一批文件或要重钉同一批 golden 的卡（绘图改动）仍然串行；重任务（`check:quick`、`docs:build`、构建、渲染）跨执行者一次一个，走重任务锁（`docs/agents/orchestration.md` § Heavy lock）。（所有者 2026-12-06 撤下了"一次只开一个执行者"。）每个通知一到就推进下一步，不空等。协调者自己只改规划文档和第二轮评审之后的一两行文字修正。
-- **评审用 Opus，不用 Fable**（所有者 2026-12-05：Fable 太贵；`.claude/agents/redteam.md` 已改成 `model: opus`，派的时候仍可显式传 `model: "opus"`）。每个代码 PR 一次全新上下文的红队评审，最多两轮；第二轮之后的修改由协调者用评审者的探针亲自核对，余项开卡。
+- **评审不用 Fable（模型按 RM-D171）**（所有者 2026-12-05：Fable 太贵；`.claude/agents/redteam.md` 已改成 `model: opus`，派的时候仍可显式传 `model: "opus"`）。每个代码 PR 一次全新上下文的红队评审，最多两轮；第二轮之后的修改由协调者用评审者的探针亲自核对，余项开卡。
 - **绘图改动的证据：** 全语料对比（先植入一个已知改动证明对比会失败）、换回证明（swap-back）、每一行重新取的钉子都在旁边写理由；不为变绿去认可 golden。图纸适配的结论（`sheet.fits`、自动比例、`W_SCALE_OVERFLOW`、`W_DRAWING_OVERFLOW`）可以随绘图改动而动，PR 逐条列出（SR-D10）。
 - **本地只跑 `npm run check:quick`（加文档时 `npm run docs:build`）。** 钩子挡住 vitest；逐字节律的钉子用 `npm run digest:preview` 看。工作树里 `test/npm-tarball.test.ts` 会因链接式 `node_modules` 报 `edgesOut`，CI 里是绿的。
 - **PR 的 CI 只跑 Node 22。** Node 18、Node 20、Windows 只在 `main` 的推送运行里跑：合并后看一眼 `main` 的推送运行（#1159 就是这样漏掉了 Node 18 的 Web Crypto）。
