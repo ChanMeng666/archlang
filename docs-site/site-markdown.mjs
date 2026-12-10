@@ -388,6 +388,7 @@ export function siteMarkdown(src, deps) {
     if (!/<p class="tagline">\{\{ canonicalLine \}\}<\/p>/.test(vue)) {
       throw new Error("site-markdown: CompileSeam's lede is no longer doors.json's canonicalLine");
     }
+    const free = plain(pull(vue, /<p class="free">([\s\S]*?)<\/p>/, "CompileSeam's free line")[1]);
     const primaries = [...vue.matchAll(/<span class="primary__title">([^<]+)<\/span>/g)].map((m) => plain(m[1]));
     if (primaries.length !== 2)
       throw new Error(`site-markdown: found ${primaries.length} of 2 hero primaries in CompileSeam.vue`);
@@ -408,6 +409,7 @@ export function siteMarkdown(src, deps) {
       `# ${title}`,
       sub,
       doorsFile.canonicalLine,
+      free,
       `- **${primaries[0]}:** [${doorsFile.doors.chatgpt.label}](${doorsFile.doors.chatgpt.url}) (${doorsFile.doors.chatgpt.note})`,
       `**${primaries[1]}:**\n\n${textFence(doorsFile.agentPrompt.join("\n"))}`,
       `Or open a plan in the [${doorsFile.doors.playground.label}](${doorsFile.doors.playground.url}). New here? [Get a floor plan from your AI](/start).`,

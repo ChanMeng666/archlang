@@ -66,6 +66,13 @@ describe("the hero", () => {
     );
   });
 
+  // Owner, 2026-12-11: the price is on the first screen, not only in the is/isn't table and the
+  // structured data. The hero states it, and the raw /index.md carries the same line.
+  it("says on the first screen that it is free, and what needs no account", () => {
+    expect(seam).toContain('<p class="free">Free and open source (MIT). No account needed for the playground.</p>');
+    expect(read("docs-site/site-markdown.mjs")).toMatch(/<p class="free">/);
+  });
+
   it("offers the two primaries at equal weight: ChatGPT and the agent prompt", () => {
     const titles = [...seam.matchAll(/<span class="primary__title">([^<]+)<\/span>/g)].map((m) => m[1]);
     expect(titles).toEqual(["Use it in ChatGPT", "Copy the prompt for your agent"]);
