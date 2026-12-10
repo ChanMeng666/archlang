@@ -1568,7 +1568,7 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 | 组件接缝单一所有者规则 | 两个 `place` 实例在共享边上对门洞冲突的真实用例 |
 | 占用分类、喷淋、地理锚点等建筑标志 | 非住宅疏散或室内地图的外部请求；届时单独提所有者裁定（`README.md` §4，挂起） |
 | 电气布置 overlay | 2027-01-31 前 Floorcraft 的电气功能显出用户反响（`README.md` §4）；#1263 的社区包已覆盖初步电气布置，后续先核对尚缺的用例。MEP 留在核心之外（RM-D147、RM-D179） |
-| 文档里的社区包列表，先链 #1263 的 MEP 叠加包 | 已触发并完成（RM-D179）：`archlang-mep` 已在 npm 发布，语言参考 § Community packages 已收录。列表进 `main` 后回复并关闭 #1263 |
+| 文档里的社区包列表，先链 #1263 的 MEP 叠加包 | 已完成（RM-D179）：文档站 [/extend](../../../docs-site/extend.md#community-packages) 收录已在 npm 发布的 `archlang-mep`。语言参考 § Community packages 保留收录条件和列表链接。 |
 | PS0.16 升 E、无宿主门洞升 E | 2.0 major（与 V.5、V.6、6.7 同桶；RM-D16） |
 | CRF9 预览图 CJK 字体 | parked（Worker 体积，ADR 0034 的已知缺口） |
 | RM8.1 后的同类位置（楼梯梯段与平台、地面在门洞下的交界） | RM8.1 合并后仍有人指出 3D 的线或缝（`README.md` §5） |

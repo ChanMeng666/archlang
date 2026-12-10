@@ -91,6 +91,7 @@ const SITE_PAGES = [
   ["docs-site/floor-plan-dsl.md", "floor-plan-dsl.md"],
   ["docs-site/mcp.md", "mcp.md"],
   ["docs-site/javascript.md", "javascript.md"],
+  ["docs-site/extend.md", "extend.md"],
   ["docs-site/vs-mermaid.md", "vs-mermaid.md"],
   ["docs-site/floor-plan-tools-for-ai-agents.md", "floor-plan-tools-for-ai-agents.md"],
   ["docs-site/floor-plan-with-a-coding-agent.md", "floor-plan-with-a-coding-agent.md"],

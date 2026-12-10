@@ -67,6 +67,15 @@ const LIMITS = {
         <a href="/edit-one-room">Change one room, keep the rest</a> ·
         <a href="/vs-mermaid">How it compares with Mermaid</a>
       </p>
+      <p class="isisnt__links">
+        Draw <a href="/reference#vertical-circulation-—-stair-elevator-escalator-v1-21">stairs</a> across
+        <a href="/reference#levels-—-a-multi-storey-building-v1-21">several floors</a> and enter lengths in
+        <a href="/reference#imperial-input">feet and inches</a>.
+      </p>
+      <p class="isisnt__links">
+        <a href="/extend#community-packages">Preliminary electrical and plumbing sheets from an independent community package</a>.
+        ArchLang's maintainers have not reviewed it. Its sheets are not a compliance check.
+      </p>
     </div>
   </section>
 </template>

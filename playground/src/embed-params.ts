@@ -8,6 +8,7 @@
  * the compile-options builder, and the last-good-render rule.
  */
 import { THEMES, type CompileOptions } from "archlang";
+import { compileErrorStatus } from "./notice-core.js";
 
 /**
  * Read a param from an embed URL hash.
@@ -68,7 +69,7 @@ export interface RenderDecision {
 export function renderDecision(hasGoodRender: boolean, errors: readonly { message: string }[]): RenderDecision {
   if (errors.length) {
     return {
-      error: `${errors.length} error${errors.length > 1 ? "s" : ""}: ${errors[0].message}`,
+      error: compileErrorStatus(errors.length, hasGoodRender, errors[0].message),
       showSvg: !hasGoodRender,
       hasGoodRender,
     };

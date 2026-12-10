@@ -142,6 +142,7 @@ test.describe("one view switch (PG-D3)", () => {
       "npm ↗",
       "GitHub ↗",
       "ArchCanvas, the AI architectural designer ↗",
+      "Electrical and plumbing sheets: independent community package, not reviewed by us, not a compliance check ↗",
     ]);
     // One behaviour per mark (audit U14): every link off the playground opens a new tab and says
     // so with ↗; the playground's own /examples/ stays in this tab, unmarked.
@@ -384,9 +385,11 @@ test.describe("one view switch (PG-D3)", () => {
     await setEditorSource(page, BROKEN_PLAN);
     await expect(status).toHaveClass(/\bshow\b/);
     await expect(status).toBeVisible();
-    await expect(page.locator("#statusText")).toHaveText(/^\d+ errors?$/);
+    await expect(page.locator("#statusText")).toHaveText(/^\d+ errors?\.\s+Showing the previous plan\.$/);
     // In edit mode the drawer is beside it: no action.
     await expect(page.locator("#statusAction")).toBeHidden();
+    await setEditorSource(page, SIMPLE_PLAN);
+    await expect(page.locator("#statusText")).toHaveText(/^(ready|\d+ warnings?)$/);
   });
 
   test("a broken plan's Show in source opens the editor with the caret on its first error", async ({ page }) => {

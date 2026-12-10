@@ -82,7 +82,7 @@ test.describe("embed page", () => {
     await page.locator("#embedSrc").fill(BROKEN_PLAN);
     // The error strip appears…
     await expect(page.locator("#embedErr")).toBeVisible();
-    await expect(page.locator("#embedErr")).toContainText(/error/i);
+    await expect(page.locator("#embedErr")).toHaveText(/^\d+ errors?: .+Showing the previous plan\.$/s);
     // …but the plan that already rendered stays on screen (the last-good latch).
     expect(await page.locator(".pz-stage svg").getAttribute("viewBox")).toBe(good);
   });
@@ -93,6 +93,7 @@ test.describe("embed page", () => {
     await page.goto(`/embed.html${await embedHash(BROKEN_PLAN)}`);
     // No good render to keep, so `onError: "svg"` renders the card instead of a blank box.
     await expect(page.locator("#embedErr")).toBeVisible();
+    await expect(page.locator("#embedErr")).not.toContainText("Showing the previous plan.");
     await expect(page.locator(".pz-stage svg")).toBeVisible();
     await expect(page.locator(".pz-stage svg")).toContainText(/error/i);
   });

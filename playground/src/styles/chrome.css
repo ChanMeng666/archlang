@@ -296,6 +296,10 @@ header {
 .tools-links a:hover {
   color: var(--src-fg);
 }
+.tools-links .community-link {
+  flex-basis: 100%;
+  border-top: 1px solid var(--src-border);
+}
 /* More's summary is the ⋯ glyph alone (its name is "More"): a square control. */
 #more > summary {
   min-width: 34px;
@@ -652,6 +656,9 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   border-color: var(--redline);
   color: var(--redline-ink);
 }
+.stage-status.err #statusText {
+  white-space: pre-line;
+}
 .stage-status:not(.show) {
   opacity: 0;
   visibility: hidden;
@@ -664,8 +671,9 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
 }
 @media (min-width: 900.02px) {
   html[data-mode="edit"] .stage-status {
+    --output-width: calc(100% - var(--split, 50%));
     left: calc(var(--split, 50%) + (100% - var(--split, 50%)) / 2);
-    max-width: min(460px, calc(100% - var(--split, 50%) - 300px));
+    max-width: clamp(min(220px, var(--output-width) - 16px), var(--output-width) - 300px, 460px);
   }
 }
 /* The notice's one action (Show in source, Undo, Copy, Make your own): a text button in its colour. */
