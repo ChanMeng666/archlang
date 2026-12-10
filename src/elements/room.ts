@@ -60,7 +60,6 @@ import {
   roomRing,
 } from "../geometry/room-ring.js";
 import { ROOM_CONTAINMENT_SLACK_MM } from "../analyze/rooms.js";
-import { MAX_HATCH_SEGMENTS } from "../export/dxf-patterns.js";
 import { readArcClause } from "./wall.js";
 import {
   effectiveVertices,
@@ -80,6 +79,7 @@ import {
   floorHatch,
   hatchId,
   isFloorMaterial,
+  MAX_HATCH_SEGMENTS,
 } from "../hatches.js";
 import { LABEL_AREA_DROP, LABEL_NAME_RISE } from "../text-layout.js";
 import type { Theme } from "../theme.js";

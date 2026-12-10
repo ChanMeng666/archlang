@@ -1089,3 +1089,15 @@ export function groundSwatchFrame(
     zoom: f.zoom,
   };
 }
+
+/**
+ * The most short lines one pattern HATCH may draw ({@link hatchSegments}): half the fewest at which
+ * Autodesk Viewer was seen to drop a hatch, rounded down. Its translator leaves out, without a word,
+ * a hatch denser than it takes, though AutoCAD opens and plots it.
+ *
+ * Measured 2026-12-07 (card RM4.3e): one `AR-RSHKE` floor hatch in a 10 m room, its definition scaled
+ * down step by step, each step uploaded on its own. Drawn at 24,088 and 96,351; left out at 104,999,
+ * 114,999, 135,999, 192,651 and 385,405 (the rest of the page drawn). Two such hatches of 59,997 in
+ * one file were both drawn, so the limit is per hatch. Half of 104,999, rounded down to 50,000.
+ */
+export const MAX_HATCH_SEGMENTS = 50_000;
