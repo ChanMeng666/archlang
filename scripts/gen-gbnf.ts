@@ -540,7 +540,12 @@ function rules(): [string, string][] {
     ["rel-dir", `"right-of" | "left-of" | "below" | "above"`],
     ["room-label", `"label" ws string ( ws "at" ws point )?`],
     ["room-uses", `"uses" rws use-kind ( rws use-kind )*`],
-    ["room-floor", `"floor" rws ( ${FLOOR_MATERIALS.map((m) => `"${m}"`).join(" | ")} )`],
+    // `floor boards <w>x<l>` and its clauses in any order (issue #1323), beside the pattern words.
+    [
+      "room-floor",
+      `"floor" rws ( ${FLOOR_MATERIALS.map((m) => `"${m}"`).join(" | ")} | "boards" rws dims ( rws boards-clause )* )`,
+    ],
+    ["boards-clause", `"joint" ws expr | "along" rws ( "x" | "y" | expr ) | "origin" ws point`],
     ["use-kind", useKind],
     // The KIND word leads, after any `id=` (and an `id=` may follow it) — the shipped
     // `room polygon` / `room circle` / `dim faces` shape. Its alternation is INJECTED from

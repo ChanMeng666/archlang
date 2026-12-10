@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A room's floor can be straight timber boards set out in real millimetres: `floor boards 240x7000 joint 1 along y origin (1845,0)` (#1323). One seam is drawn per joint, a board centred on the origin, at every paper scale; two rooms with the same field carry the seams on through an opening between them. The SVG and PNG draw the seams, the DXF writes a native `HATCH` with the `LINE` pattern at the board pitch, the native PDF and the 3D preview show the floor as timber, and the legend gets one row per board size, joint and direction. Inside a `place`d component the origin and direction turn and mirror with it. Plan JSON carries the field as the optional `floor_boards`. A measure out of its domain, or a field too fine for one DXF hatch, is the new error `E_FLOOR_BOARDS`. Plans that do not write the form compile, describe and lint byte for byte as before.
 - The nightly report shows whether the independent `archlang-mep` package can produce SVG and DXF sheets with the current ArchLang checkout. The result is advisory.
 
 ### Changed
