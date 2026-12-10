@@ -896,9 +896,15 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 `docs/backlog.md` 公告一节的标题写 2026-10-03 重测 13 条；2026-12-10 的 `npm audit` 给 12 条（3 critical、2 high、7 moderate）；两个 high 之一 `ws` 没有行；`glob`、`minimatch`、`test-exclude`、`tinypool` 没有各自的行。重测，用 audit 自己的输出重写这一节，每行写明为什么留着。`vitepress` 的行还在 `docs/backlog.md`，而 `npm audit` 已不再报它，一并清。另定：夜间审计要不要也读在 CI 与发布路径上跑的开发依赖（Playwright、`@vscode/vsce`），因为今天没有任何自动信号覆盖它们；开不开 Dependabot 警报是仓库设置，归所有者。
 
-### TR35 · 安装浏览器系统依赖的步骤偶发失败（2026-12-10 加，出自 RM-D170） — `todo` · 未估 · sonnet · 依赖无（线下）
+- TR35 · 安装浏览器系统依赖的步骤偶发失败（2026-12-10 加，出自 RM-D170） → done (#1351，列车 #1353，`b464a60b`)：原因是 AWS 托管运行器镜像 20261207.23.1 没有生效的 Ubuntu 源，`apt-get update` 只取了 `packages.microsoft.com`（上游 actions/runner-images#15501 仍开着，截至 2026-12-10 无维护者回复）；补救是 `.github/actions/apt-debs/action.yml` 恢复模式里的“Make the apt index sound”步骤：探测 `fonts-unifont` 是否有来自仓库的候选，否则打印源、没有生效源就写入标准 deb822 条目，最多再 `update` 3 次（健康路径约 4 秒，最坏 530 秒）。**余项：** (a) 修复路径只在一次性的 `ubuntu:26.04` 容器里跑过，没在坏运行器上跑过：第一个打印该步骤 `::warning::` 的作业才是证明，读它的日志；(b) `test/apt-debs-cache.test.ts` 的文本守卫发现不了 `exit 1` 变成 `exit 0` 或探测被改；(c) 原“完成”条件要的之后 30 次完整运行的失败率仍欠：数 b464a60b 之后在安装步骤失败的运行。
 
-`ci.yml` 里装浏览器系统依赖的步骤偶发失败，apt 报 `E: Unable to locate package …`（见过 `fonts-unifont`、`xfonts-cyrillic`、`fonts-ipafont-gothic`、`libwoff1`、`libx264-165`、`libavif16`、`libavcodec62`）。2026-12-09 的三次运行，按 API 查得的失败步骤：48392071362（PR `ci/tr3-records-push-node22-only`）作业 `3D package frame-budget pass` 的 `Install Chromium system deps only (cached browser)`；48410449077（`chore/vsce-4-and-lsp-majors`）作业 `Playground E2E engines` 的 `Install Firefox and WebKit system deps only (cached browsers)`；48418259001（Dependabot 的 codeql-action 升级）第 1 次尝试的作业 `Playground E2E chromium 2/3` 的 `Install Chromium system deps only (cached browser)`。第三次的第 2 次尝试全绿；前两次只有第 1 次尝试，同一 PR 之后的运行没改这一步就过了。`grep -n "install-deps" .github/workflows/ci.yml` 共 8 行，4 个作业各 `apt-debs` 的 `commands:` 一行加 `run:` 一行：`e2e-playground-chromium`（1059、1074）、engines（1180、1188，firefox webkit）、3D（1332、1342，`playwright-core`，另带 ffmpeg 的 `apt-get update`）、`e2e-docs-shard`（1493、1508）；补救要放进所有这些。原因（读了 48392071362 的失败日志）：`apt-get update` 只取了 `packages.microsoft.com`，一个 Ubuntu 档案库的行都没有（镜像是 Ubuntu 26.04 `resolute`），也没有 `Err:` 行，随后 `fonts-unifont` 等 “Unable to locate”：这些作业里 runner 的 Ubuntu 源缺失或取不到。`.github/actions/apt-debs/action.yml` 只拷 `.deb`、不碰包列表，所以“恢复留下过期列表”被代码排除。候选补救：发现索引里没有 Ubuntu 档案库就修复或刷新源再装；缓存里有 deb 时不经索引直接装；同一 runner 上的普通重试多半同样失败。完成：另一份失败日志印证原因，所有 `install-deps` 步骤都换上补救，并写明之后 30 次完整运行里的失败率。
+### TR36 · biome 2.6.9 升级后的新警告与过期 schema（2026-12-10 加，出自 #1349） — `todo` · 未估 · sonnet · 依赖无（线下）
+
+升到 biome 2.6.9 后新增 18 条 `noDescendingSpecificity` 警告（lint 警告由 31 条变 49 条；文件 `playground/src/styles/chrome.css`、`panels.css`、`docs-site/public/arch-plan-demo.html`），而 `biome.jsonc` 的 `$schema` 仍指 2.6.4，biome 打印“schema version does not match”：跑 `biome migrate`，再修这些警告或写明为何留着；警告没有棘轮，定要不要加一个。
+
+### TR37 · `release.yml` 里过期的版本注释（2026-12-10 加） — `todo` · 小 · sonnet · 依赖无（线下）
+
+`.github/workflows/release.yml` 第 49 行附近的注释仍写 `actions/setup-node@v7.0.0`，而该文件每处使用都钉在 v7.2.0：改注释，最好写成不带版本。工作流文件是高层级：随下一次工作流改动一起走，不单独发。
 
 ---
 
