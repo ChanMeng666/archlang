@@ -198,7 +198,7 @@ docs 站一页（名字可改，进 `sync-docs.mjs` 的 PAGES）：一个代理�
   - RM8.9：新家族清单、canonical 名与别名（避开 `test/helpers/new-families-law.ts` 的 `NEAR_WORDS`：`rack`、`lamp`、`table_lamp`、`stand`、`trunk`、`planter_box`、`stone`；`screen` 已是材质名；"院门"与 `fence` 头注释按名字推迟的 gate 怎样不冲突）；哪些有目录占地（决定 spec 成本）；挂墙物的默认挂高。
   - RM8.5：展示示例怎样合法进入 `test/new-families-byte-identity.test.ts` 扫描的语料（它扫描所有已发布平面与 `docs/` 的 Markdown 围栏）：一份带理由的名单，法则本身不放宽；新示例对其他字节恒等律语料的影响。
 
-### RM1.8 · 读 GB 55038-2025 原文（#684） — `done`（研究） · sonnet · 依赖无
+### RM1.8 · 读 GB 55038-2025 原文（#684） — `doing`（研究已完，待回复 #684） · sonnet · 依赖无
 
 **2026-12-10 研究完成（RM-D181），待在 #684 回答后关闭。** [住建部公告第 39 号](https://www.mohurd.gov.cn/gongkai/zc/wjk/art/2025/art_66adac27fa2144bb86f98fe4c297efd6.html)（V）废止旧规 §5.4.4，保留 §§5.4.1–5.4.2；[GB 55038-2025 §4.1.6 原文，第 12 页](https://zjj.pingliang.gov.cn/cms_files/filemanager/1987368902/attach/20253/06629d2ef6434202ae298af85e382441.pdf#page=12)（V）给三件同室 2.5 m²，未给单件或两件另定面积；[旧规 §5.4.2 全文副本](https://gf.cabr-fire.com/m/article-7232.htm)（S-full）仍是两项默认值的出处。
 
@@ -208,7 +208,7 @@ docs 站一页（名字可改，进 `sync-docs.mjs` 的 PAGES）：一个代理�
 
 只在 `cn-residential-advisory` 调整卧室和厨房：卧室 5 m² 改引 GB 55038-2025 §4.1.1(1)，按 §4.1.1(3) 加卧室净短边 1800 mm，按 §4.1.4 将厨房使用面积从 4 改为 3.5 m²。这三条均为 [V]。
 
-**证明：** 用刚低于和恰好等于 1800 mm、3.5 m² 的夹具核对诊断；核对默认卫浴数值与两处出处。对外措辞为 “advisory, never compliance”。
+**证明：** 用刚低于和恰好等于 1800 mm、3.5 m² 的夹具核对诊断；核对默认卫浴数值与两处出处。扫完整个示例语料库，逐图说明 `test/taste-digests.test.ts` 中每个变化的 `cn-residential-advisory` 摘要及其成因，有解释才更新对应基线。用 `gen:*` 从规则源重新生成 `docs/says-no.md` 与 `docs/analysis.md` 的相关表格。对外措辞为 “advisory, never compliance”。
 
 **另案待定：** §4.1.1(2) 给卧室兼起居室 9 m²，今天 `uses bedroom living` 取起居室的 10 m²。改变多用途房间如何取阈值要单独改规则。
 
@@ -469,7 +469,7 @@ agent-reach 读数（01-09，窗口到 01-05）与 RM-D2 读数（01-31，窗口
 opt-in 的 `describe --facts walls`（加进 `DESCRIBE_FACTS`，`src/describe.ts`）：输出 `walls from rooms` 推导的墙段。字段按 `_derivedWalls` 的真实形状：`points[]`、`closed`、`between` 或 `ring`（外圈只带 `ring`）、厚度、类别、状态；按墙 `id`（即 piece 名）与 `heights.walls[]`、`describe --facts quantities` 对齐。已有的 `describe().derived_walls[].name` 是 spec 名，一个 spec 对应多个 piece，两者不是一一对应；新事实与默认 `derived_walls` 的关系按设计稿写明。算第 7 轨（RM-D12，所有者 2026-11-11 批准；这样归类会让它不受 RM-D2 收缩的约束）。
 
 - 设计时的读者：`archlang-section` 自己从 `walls_from_rooms` 的厚度重建墙，是可能的读者；此卡是 IFC 下游包的前置。
-- **2026-12-10 证据（#1263，RM-D179）：** 第二个用途是 MEP 叠加包沿墙布管线，可从墙段事实取路径。记录需求，排期照旧。
+- **2026-12-10 证据（#1263，RM-D179）：** 仍没有具名读者。#1263 的 MEP 包现在从 `resolvePlan` 取得数据来布管线，issue 未请求墙段事实。沿墙布管线是推测的第二个用途，排期照旧。
 - 新事实进 `engineProbeParts`（`test/helpers/byte-identity-payload.ts`），让跨引擎探针读到它。
 - 工程量已有 `describe --facts quantities` 与 `arch takeoff`（`src/analyze/quantities.ts`），本卡不重复它们。
 - PR 动 `src/` 超过约 500 行就停下，回到主会话重划范围（growth 决策的规模门）。
@@ -1538,18 +1538,22 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 **不许：** 在 minor 版本里把重叠改成默认错误；改单个房间的面积定义；把重叠写成合规问题。
 
-### RM9.68 · 按实尺画地板纵缝，穿过洞口对缝（#1323，RM-D180） — `todo` · 3–5 日 · opus（独立评审） · 依赖贡献者确认放线并提供两房夹具
+### RM9.68 · 按实尺画地板纵缝，穿过洞口对缝（#1323，RM-D180） — `todo` · 3–5 日 · opus（独立评审） · `[语法]` · 依赖贡献者确认放线并提供两房夹具、PS7.9（已完成）、RM9.17 的删减方案腾出 spec 余量
 
 **贡献者 PR 驱动，中档。** 开工前请确认原点在板中心、240 mm 板宽另加 1 mm 缝，请给出含 1800 mm 洞口的两房小图，并说明原生 PDF 是否必须印缝线。欢迎从 fork 提交，来稿时评审，不占 v3 §3 已排卡的位置。
 
 沿用 `floor boards <w>x<l> [joint <mm>] [along x|y|<deg>] [origin (x,y)]`。节距为板宽加缝宽，每条纵缝画一条线。长度只作图例的备料长度，端缝与错缝留到后续卡。两房规格与原点相同即对缝。SVG/PNG 按模型尺寸铺纹；DXF 原生 `HATCH` 用 `LINE` 写节距、角度与基点，过密时报带源码区间的诊断，不抽稀。原生 PDF 平涂，3D 用木地板饰面。
 
+`spec.llm.md` 的房间行 `floor` 列表新增 `boards …` 形式，距 30,000 个 UTF-16 码元上限约 5 个（`test/llm-spec-drift.test.ts`），须先按 RM9.17 的设计删减以腾出这段语法所需的余量（RM-D124），仍不足则逐项列出新语法的码元成本，由所有者决定是否提高上限。
+
 **证明：**
 
 - 用两房夹具验证 1800 mm 洞口两侧对缝。沿 y 铺设时，原点 x = 1845 mm，节距 241 mm，两侧纵缝在 x = 1724.5 与 1965.5 mm。换出图比例，实距不变。
 - 读回 DXF 的图案定义，按模型坐标比对缝线基点、角度与节距。用过密夹具核对拒绝位置。
-- 用旋转和镜像的 `place` 验证 `transform` 同时变换原点和方向。
-- 用有无 `boards` 的同图验证 `describe()`、`lint()` 字节相同；对没有新写法的示例钉住 SVG、`describe()`、`lint()` 的 SHA-256 字节恒等律。
+- 用旋转和镜像的 `place` 验证 `transform` 同时变换原点和方向。在输入和变换后都核对 `origin` 的两个坐标受 `MODEL_RANGE_MM` 限制，越界返回带源码区间的 `E_OUT_OF_RANGE`。只供绘图的坐标纳入 `measures()`。
+- 在新增求值和分配前先向步数计量器记账，验证 `drawCost` 覆盖新增的全部绘制工作。
+- 扩展 `src/statement-print.ts`（现在只输出 `floor.word`），用 `arch fmt` 往返验证保留 `boards` 及各参数。用 Plan JSON 导出、读回并重新编译，验证地板参数与放线相同。
+- 用关闭图例、有无 `boards` 的同图验证 `describe()`、`lint()` 字节相同。图例新增行时，按 SR-D10 核对 `describe().sheet` 与图纸适配判定允许的变化。对没有新写法的示例钉住 SVG、`describe()`、`lint()` 的 SHA-256 字节恒等律。
 
 ---
 

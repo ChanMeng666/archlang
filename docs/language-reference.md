@@ -4904,14 +4904,17 @@ replacement whose `resolve` returns a different shape must provide its own
 ### Community packages
 
 Other authors build packages on ArchLang's public extension API. This list helps readers find them.
+Not part of ArchLang, not reviewed by its maintainers, and not a compliance check.
+Listing is not an endorsement.
 A package must be published on npm. It must use an OSI-approved licence. Any ArchLang imports
 must use the package root or a documented subpath export. Its README must say that the package is independent
 of ArchLang and that ArchLang's maintainers have not reviewed it. For rules or standards, the README
-must also say that the package does not check compliance. Listing a package does not endorse it.
+must also say that the package does not check compliance.
 We remove entries that stop meeting these conditions.
 
 - [archlang-mep](https://www.npmjs.com/package/archlang-mep) produces preliminary electrical and
-  plumbing sheets, setting-out schedules and a material take-off for discussion with the trades.
-  Run its own CLI with `npx archlang-mep plan.arch`. The author lists four rule sets (`nz`, `au`,
-  `us`, `cn`) and says the output is neither a design nor a compliance check.
+  plumbing sheets for discussion with the trades. Setting-out schedules and a material take-off
+  are available only with the `nz` rules. The other rule sets are `au`, `us`, and `cn`.
+  It requires Node.js 20 or later. Run its CLI with `npx archlang-mep plan.arch`.
+  Not part of ArchLang, not reviewed by its maintainers, and not a compliance check.
   [Source and MIT licence](https://github.com/bytesCaleb/archlang-mep)
