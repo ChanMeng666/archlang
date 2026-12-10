@@ -24,7 +24,7 @@
 
 **从实测住宅接手一次修改。** 按 [v3 §3](v3.md) 的既有顺序，在 [RM9.65、RM9.66、AF13](cards.md) 分别验收卷尺净尺寸、房间实际使用和受保护元素；测量师 DXF 的读入留在 [BW16](../borrow-archify-section/README.md) 设计稿，依赖 BW15。各卡写有输入、反例和可观察结果。
 
-**追溯研究依据。** 有内部研究库权限的接手者可在 archcanvas-growth 的 `repo-index.json` 查“general agents”（最初十二项）与“Mermaid”（追加十四项）。开发顺序以 [v3 §3](v3.md) 为准，哪些建议已经获准以 [所有者裁定](rulings.md) 为准。
+**追溯研究依据。** 有内部研究库权限的接手者可在 archcanvas-growth 的 `repo-index.json` 查“general agents”（最初十二项）与“Mermaid”（追加十四项）。日本黑客松及社交平台竞品的实测、受阻项目和待裁定候选，见同一仓库的 `research/HANDOFF.md` 与 `research/research-state.json`。开发顺序以 [v3 §3](v3.md) 为准，哪些建议已经获准以 [所有者裁定](rulings.md) 为准。
 
 **2026-12-10：吞吐与线束一轮（`cards.md` 的 TR 卡）。** 测得的结论：单次 CI 运行不长，贵的是每个改动要过几遍门。当天的裁定在 `rulings.md` §6.65–§6.71（RM-D164…RM-D178）；哪些是所有者亲口、哪些是受托，以本文件 § 4 为准，这里不重复。**下一步是 TR25：** 等合并记录覆盖满七天（约 2026-12-17）后复测，读运行再下结论；它还要按生成索引分别报漂移红的 PR 运行数（RM-D172 的反向条件），并按风险层级报评审产出（RM-D177 的反向条件）。**开着的余项（以 `cards.md` 为准）：** TR26、TR27、TR29–TR34、TR36–TR41；TR32、TR33 的依赖是触发条件，其余都写“依赖无（线下）”。**提议改 CI 或合并规则之前**，先读 `cards.md` 里 TR16 起的各卡，和私有记录 archlang-lab/plans/harness-and-throughput-2026-12-10.md：它列出了已按证据否决的方案与测得的数字。**协调者的建议，不是裁定：** TR25 报告之前不再开新一轮 CI 改动。
 
