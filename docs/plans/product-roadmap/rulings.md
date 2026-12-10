@@ -641,7 +641,7 @@ RM-D153…RM-D155 与 RM-D158 是所有者在对话里的话（原话照录在�
 | RM-D156 | “请你帮我做出最佳决策”（`v*` tag 规则集） | **不加。** `scripts/release-guard.sh` 只接受与 `package.json` 一致、且所有必需检查为绿的提交上的 tag，误打的 tag 发不出新东西；云端 thread 用所有者的 GitHub 身份，规则集分不出两者，不留豁免就得每次发版手动开关；剩下的窗口（发版 PR 已合并、tag 未打）由“云端不合并发版 PR”堵上（`docs/agents/cloud.md` § Releases） |
 | RM-D157 | “帮我妥善处理。”（4 个旧定时任务） | 删除 archcanvas 的 4 个云端定时任务（7 月建、一直停用、从未运行，指令会直接推 archcanvas-growth 的 `main`）。删除前备份了提示词与配置，现存 archcanvas-growth `ops/email-newsletter-stack.md` |
 | RM-D158 | 所有者转来 Anthropic MCP 目录的两封邮件（“社区连接器”，附两条建议） | 两条都照做（#1291）：服务器说明只讲 MCP 工具与创作循环，不叫助手跑 `npx` 或 CLI；托管版 `compile` 不再提供 `png` 与 `width`，npm 版保留。线上读回核对过；OpenAI 门户 Rescan 后缓存的定义也已更新（O.11 关闭）。`spec.llm.md` 里的 shell 指引另立 HX.5。不回邮件 |
-| RM-D159 | 所有者要把开发放到云端、本地尽量不开（并已自己开了桌面 App 的 Remote Control） | 云端为主、本地为辅：日常卡在云端 thread 做；发版、合并列车、要登录或 2FA 的门户、Claude in Chrome 的事在所有者机器上的 thread 做。云端缺的护栏写成规则，见 `docs/agents/cloud.md`；项目只挂本仓库，私有仓库按需加到单个 thread。用量约束（所有者要求防止隐性消耗时定下）：同时最多 3 个 thread；一张卡一个 thread，PR 合并或关闭后不再盯；闲置超过一小时的新任务开新 thread；审查子代理用 Opus（所有者 2026-12-05 的裁定） |
+| RM-D159 | 所有者要把开发放到云端、本地尽量不开（并已自己开了桌面 App 的 Remote Control） | 云端为主、本地为辅：日常卡在云端 thread 做；发版、合并列车、要登录或 2FA 的门户、Claude in Chrome 的事在所有者机器上的 thread 做。云端缺的护栏写成规则，见 `docs/agents/cloud.md`；项目只挂本仓库，私有仓库按需加到单个 thread。用量约束（所有者要求防止隐性消耗时定下）：同时最多 3 个 thread；一张卡一个 thread，PR 合并或关闭后不再盯；闲置超过一小时的新任务开新 thread；审查子代理用 Opus（所有者 2026-12-05 的裁定）（“用 Opus”一句已被 RM-D171 取代：只是不用 Fable，其余按最便宜且真能审的模型） |
 
 ### 6.62 所有者裁定：竞品对照后的五项进路线；承重墙只出设计稿，铁律 D25 不动（RM-D160、RM-D161）
 
@@ -682,7 +682,7 @@ RM-D163 是所有者在对话里亲口答复 RM-D161 留下的问题，不是委
 
 ### 6.66 受托决定：Dependabot 的两个大版本（RM-D169，2026-12-10）
 
-所有者把 #846、#847 两个大版本 PR 的决定交给协调者；`iron-laws.md` “大版本等所有者”的政策不变，这条是所有者对这两个的委托答复，可一句话推翻。
+（RM-D169 适用既有的“大版本等所有者”与“迁移走卡”的规则，不需要所有者另行批准，见 RM-D175。）所有者把 #846、#847 两个大版本 PR 的决定交给协调者；`iron-laws.md` “大版本等所有者”的政策不变，这条是所有者对这两个的委托答复，可一句话推翻。
 
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
@@ -690,8 +690,20 @@ RM-D163 是所有者在对话里亲口答复 RM-D161 留下的问题，不是委
 
 ### 6.67 受托决定：Playwright 退出 Dependabot（RM-D170，2026-12-10）
 
-所有者把处理全部开着的 PR 交给协调者；这条是 `commands.md` 既有规则的一次适用，不改 `iron-laws.md`；是受托的，未经所有者批准，可一句话推翻。
+所有者把处理全部开着的 PR 交给协调者；这条是 `commands.md` 既有规则的一次适用，不改 `iron-laws.md`；是受托的，可一句话推翻；它只是适用既有规则，不需要所有者另行批准（RM-D175）。
 
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
-| RM-D170 | dev-dependencies 组 PR（#1341，前一组 #1281 同）因 Playwright 1.64.1 → 1.65.2 变红：留在组里、单独成 PR，还是移出 Dependabot | "请你把 https://github.com/ChanMeng666/archlang/pulls 当中的PR全部妥善处理掉，尽量不要拖延"（2026-12-10） | **移出。** `@playwright/test` 与 `playwright-core` 的所有版本（补丁也算）进 `dependabot.yml` 的 `ignore`，改由卡 TR33 迁移；组里其余五个包照常合并。这是在用 `commands.md` 已有的规则：“one red on two runs is closed with a card”（`docs/agents/commands.md` § Merging a PR 里“一次红两次运行就用一张卡关掉”的那一句）；该组在 #1281 与 #1341 上都因这一对而红，`ignore` 条目让同一个红 PR 不再每月重开。事实（CI 运行 48408885551）：`packages/archlang-3d/test/licences.test.ts` 失败，因为 `licences.json` 把 `playwright-core` 允许在恰好 1.64.1（附带源码核查），`packages/archlang-3d/package.json` 也钉 `"playwright-core": "1.64.1"`，`THIRD_PARTY_NOTICES` 由它生成；`e2e/keyframes.e2e.ts` 失败，因为关键帧像素基线按 Chromium 构建钉（`keyframe-baseline.json`），1.65 带的是 Chromium 159.0.8154.6，基线只有 156.0.8078.4；补丁版本也可能换 Chromium（1.65.0 → 1.65.1 换过）。此外本仓库的 Dependabot 警报关着（API 回 403 “Dependabot alerts are disabled”），安全更新（`dependabot_security_updates`）为 `disabled`，夜间审计跑 `npm audit --omit=dev`（`nightly.yml`），而这两个包在 lockfile 里都是 `"dev": true`，所以没有任何自动信号会报 Playwright 的公告。受托，未经所有者批准。**反向条件：** 带开发依赖的 `npm audit` 列出 `playwright`、`playwright-core` 或 `@playwright/test`（在重测公告一节时跑，卡 TR34，并在每次发布前跑）；或卡 TR33 做出了不必手工重取基线就能升 Playwright 的办法 |
+| RM-D170 | dev-dependencies 组 PR（#1341，前一组 #1281 同）因 Playwright 1.64.1 → 1.65.2 变红：留在组里、单独成 PR，还是移出 Dependabot | "请你把 https://github.com/ChanMeng666/archlang/pulls 当中的PR全部妥善处理掉，尽量不要拖延"（2026-12-10） | **移出。** `@playwright/test` 与 `playwright-core` 的所有版本（补丁也算）进 `dependabot.yml` 的 `ignore`，改由卡 TR33 迁移；组里其余五个包照常合并。这是在用 `commands.md` 已有的规则：“one red on two runs is closed with a card”（`docs/agents/commands.md` § Merging a PR 里“一次红两次运行就用一张卡关掉”的那一句）；该组在 #1281 与 #1341 上都因这一对而红，`ignore` 条目让同一个红 PR 不再每月重开。事实（CI 运行 48408885551）：`packages/archlang-3d/test/licences.test.ts` 失败，因为 `licences.json` 把 `playwright-core` 允许在恰好 1.64.1（附带源码核查），`packages/archlang-3d/package.json` 也钉 `"playwright-core": "1.64.1"`，`THIRD_PARTY_NOTICES` 由它生成；`e2e/keyframes.e2e.ts` 失败，因为关键帧像素基线按 Chromium 构建钉（`keyframe-baseline.json`），1.65 带的是 Chromium 159.0.8154.6，基线只有 156.0.8078.4；补丁版本也可能换 Chromium（1.65.0 → 1.65.1 换过）。此外夜间审计跑 `npm audit --omit=dev`（`nightly.yml`），而这两个包在 lockfile 里都是 `"dev": true`，所以审计不会报它们的公告；当时 Dependabot 警报关着（API 回 403），2026-12-10 已由 RM-D173 打开，警报成了自动信号（安全更新 PR 仍关）。受托，未经所有者批准。**反向条件：** 带开发依赖的 `npm audit` 列出 `playwright`、`playwright-core` 或 `@playwright/test`（在重测公告一节时跑，卡 TR34，并在每次发布前跑）；或卡 TR33 做出了不必手工重取基线就能升 Playwright 的办法 |
+
+### 6.68 所有者的澄清与受托决定：红队模型；三个生成索引；Dependabot 警报；子代理派发；批准（RM-D171…RM-D175，2026-12-10）
+
+RM-D171 是所有者自己的话（W1），不是受托；RM-D172…RM-D175 是所有者对“请你帮我做出最佳决策”的委托（W2），可一句话推翻。本地设置的两件事不是仓库改动：Context7 在开发者本机的 Claude Code 设置里对本项目关了；`audio-hooks` 保持原样。
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| RM-D171 | 红队与审查子代理的模型：RM-D159 里“用 Opus”是什么意思（**所有者的裁定，不是受托**） | W1："关于"红队用 Opus"的规则，我当时是想要将红队改为除了Fable之外的其他便宜模型，不一定非要是opus模型，只要能够让红队真正满足需求，调用比opus模型更便宜的其他模型是没问题的。" | **审查与红队子代理不用 Fable；用最便宜且真能把审查做好的模型。** 取代 RM-D159 里“审查子代理用 Opus”一句。协调者的适用（受托，可逆）：机械核对用 Sonnet（列车头等于其已评审的成员、只动 lockfile 的补丁升级、记录的 diff）；对代码、工作流、合并与 CI 证明脚本、规则改动的对抗式评审，以及便宜评审漏过东西之后的第二轮，用 Opus。**反向条件：** 一个 Sonnet 读过却漏掉的缺陷进了 `main`：那一类评审回到 Opus |
+| RM-D172 | 三个生成索引（`docs/agents/module-map.md`、`test/INDEX.md`、`docs/backlog-index.md`）每次改动都让 `check:drift` 红，留不留 | W2："请你帮我做出最佳决策。" | **留在仓库里，现在不改。** 2026-12-10 的审计：基线窗口里 32 个 PR 首次运行因 `check:drift` 红，被点名的正是这三个（15、12、11 次）；它们只有代理在读；没有找到一例它们的漂移抓到过缺陷；稳定索引的改动当天才落地，效果还没量。留在仓库因为云端 thread 或新 worktree 读它们不需要 `node_modules`；现在不动，好让稳定索引的效果可量。TR25 复测时，若这三个仍让首次运行变红，则它们在 PR 上改为不挡合并，由列车的 `gen:all` 在落地时刷新（那是另一个 PR，高档）。**反向条件 / 触发：** TR25 报的这个数 |
+| RM-D173 | Dependabot 警报与安全更新 | W2 | **警报打开，安全更新 PR 仍关。** 2026-12-10 在本仓库设置里打开警报（核实：`vulnerability-alerts` 回 204；`dependabot_security_updates` 为 `disabled`）。安全更新 PR 会在月更节奏与 7 天冷却之外开 PR，所以不开。这给 RM-D170 的反向条件与卡 TR33、TR34 一个自动信号（夜间审计仍不含开发依赖）。**反向条件：** 所有者不想要的警报噪音（一个设置） |
+| RM-D174 | 子代理派发要不要设门槛 | W2 | **不设门槛；所有者的规则“主会话规划与评审，子代理执行”不变。** 实情：2026-12-10 一个 9 行的记录 PR 花了执行者约 57k 个 token、7 分钟，但绝大部分分钟是新 worktree 里的 `npm ci`、`npm run build` 与两遍 `check:quick`，协调者自己做也要付；模型之间的 token 价比没有测。补救是卡 TR38，不是门槛 |
+| RM-D175 | RM-D165、RM-D166、RM-D169、RM-D170 的批准 | W2 | **四条都按原文继续有效；协调者建议各自批准。** 批准是所有者自己的一句话，而 W2 委托的是决定，不是那句话：改所有者规则的 RM-D165（iron-laws 预算规则）与 RM-D166（合并定律 3）仍标“待批准”，在所有者写出那句话之前不作先例；RM-D169、RM-D170 适用既有规则，不需要批准（各自一节里已写明）。RM-D166 第一天的证据：`law 3:` 行免读两次（只带来记录的同步；`main` 没动的单成员列车），要读四次（两个多成员列车；`main` 带来工作流与 lockfile 路径之后的两个单成员列车）；四次要读的都没读出问题 |
