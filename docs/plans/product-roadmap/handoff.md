@@ -11,6 +11,8 @@
 
 ## 2. 下一步（按车道）
 
+**从实测住宅接手一次修改。** 按 [v3 §3](v3.md) 的既有顺序，在 [RM9.65、RM9.66、AF13](cards.md) 分别验收卷尺净尺寸、房间实际使用和受保护元素；测量师 DXF 的读入留在 [BW16](../borrow-archify-section/README.md) 设计稿，依赖 BW15。各卡写有输入、反例和可观察结果。需要核对这些建议的来源和触发条件时，有内部研究库权限的接手者可在 archcanvas-growth 的 `repo-index.json` 查“general agents”。
+
 **2026-12-10：issue 与反馈分流（已落地）。** train #1371（`62b9a67da`）合并了 #1366（VS Code 格式化文档，CP.4）、#1367（社区包在 README、文档首页、/extend 与 playground 的链接，及 playground 的旧图提示；RM-D183）、#1368（中国住宅建议档按 GB 55038-2025 更新，RM1.8b）、#1369（spec 删减，RM9.69）。RM9.68 等 #1323 贡献者回复再动；spec 已为它留出 150 个 UTF-16 码元（测试守着），设计稿在 `design/floor-boards.md`。裁定见 `rulings.md` §6.72–§6.73。
 
 私有证据包：archlang-lab 的 `plans/product-roadmap/evidence/2026-12-10-issue-feedback-triage/`（含 `findings.json`）。
