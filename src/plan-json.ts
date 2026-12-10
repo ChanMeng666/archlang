@@ -67,7 +67,8 @@ export type {
   PlanJson,
 } from "./plan-json/types.js";
 export type { PlanJsonDroppedClause, PlanJsonDropped, PlanJsonPage, CarriedInstances } from "./plan-json/to-json.js";
-export { buildInputGraph, resolvedToJson, UNPROJECTED_KINDS, planToJson } from "./plan-json/to-json.js";
+export { buildInputGraph } from "./plan-json/input-graph.js";
+export { resolvedToJson, UNPROJECTED_KINDS, planToJson } from "./plan-json/to-json.js";
 export { planJsonToArch, planFromJson } from "./plan-json/emit.js";
 export { astToJson } from "./plan-json/ast-json.js";
 export type { GraphCheck } from "./plan-json/check-graph.js";

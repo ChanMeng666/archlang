@@ -54,6 +54,7 @@ import { openingName } from "../element-phrases.js";
 import type { LintContext, LintRule } from "../context.js";
 import { openingClauseById } from "../../wall-ref.js";
 import { mm, shortfall } from "../measure.js";
+import { MAX_ATTRIBUTION_MEASURES } from "../work.js";
 import { passableDoorWidthMm } from "./doors.js";
 import { cite } from "../rule-ref.js";
 
@@ -513,15 +514,6 @@ function endConnectorsAt(ctx: LintContext, roomId: string, width: number): Acces
   if (Math.round(Math.max(...mine.map((e) => e.estimatedClearWidth))) !== width) return null;
   return mine.filter((e) => Math.round(e.estimatedClearWidth) === width);
 }
-
-/**
- * How many re-measures (room readings on a plan variant, {@link roomBottlenecks}) one `lint()`
- * run may build to verify door attributions — union and exact alike, all storeys together
- * (`BuildingContext.attributionMeasures`); a count, never a time. A room still unverified when it is spent gets the unattributed hints. Small on purpose:
- * the playground lints on every keystroke, and on a tree-shaped door graph the first union
- * settles every room by itself.
- */
-export const MAX_ATTRIBUTION_MEASURES = 2;
 
 /** One candidate set's identity: its connector ids, sorted. The ONE key this module uses. */
 const setKey = (set: readonly AccessEdge[]): string =>
