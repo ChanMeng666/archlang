@@ -1914,17 +1914,22 @@ test.describe("startup chunks", () => {
     expect(imports(embedChunk, DYNAMIC), "the embed imports error-card.js dynamically").toContain(errorCard);
     expect(embedPath, "the error card is not on the embed path").not.toContain(errorCard);
     const cardReach = reach([errorCard]);
-    const CARD: [string, string, readonly string[]][] = [
-      ["src/backends/error-svg.ts", "could not render", [...compilerPath, ...embedPath, ...firstUsePath]],
-      ["src/error-catalog-fixes.ts", "alongside `units`/`north`", [...compilerPath, ...embedPath]],
+    const firstUseAndEmbed = [...firstUseOrBooted, ...embedPath];
+    // Check each string on the path that uses it too, so removing or renaming a marker fails.
+    const sentinels: [string, string, readonly string[], readonly string[]][] = [
+      ["src/backends/error-svg.ts", "could not render", cardReach, firstUseAndEmbed],
+      ["src/error-catalog-fixes.ts", "alongside `units`/`north`", cardReach, [...compilerPath, ...embedPath]],
+      ["src/lint/rules/circulation-facts.ts", "the bottleneck is the", lintReach, firstUseAndEmbed],
+      ["src/lint/rules/doors.ts", "Pocket door has nowhere to slide", lintReach, firstUseAndEmbed],
+      ["src/plan-json/to-json.ts", "Plan JSON carries one body per component", reach([lazy3d]), firstUseAndEmbed],
     ];
-    for (const [src, sentinel, kept] of CARD) {
+    for (const [src, sentinel, consumer, kept] of sentinels) {
       expect(
         readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", src), "utf8"),
         `the sentinel "${sentinel}" is in ${src}`,
       ).toContain(sentinel);
       const holds = (file: string) => readFileSync(join(DIST, file), "utf8").includes(sentinel);
-      expect(cardReach.filter(holds), `error-card.js reaches ${src}'s code`).not.toEqual([]);
+      expect(consumer.some(holds), `the lazy consumer reaches ${src}'s code`).toBe(true);
       for (const file of new Set(kept))
         expect(holds(file), `${file} carries ${src}'s code ("${sentinel}")`).toBe(false);
     }

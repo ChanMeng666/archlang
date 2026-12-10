@@ -868,6 +868,12 @@ Totals: 670 exports (233 values, 437 types), 427 flagged (76 values).
 | `planFromJson` | value | `packages/mcp`, `src/cli`, `test` |
 | `planJsonToArch` | value | `test`, `tools` |
 
+## `src/plan-json/input-graph.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `buildInputGraph` | value | none |
+
 ## `src/plan-json/room-types.ts`
 
 | Export | Kind | In-repo consumers |
@@ -892,7 +898,6 @@ Totals: 670 exports (233 values, 437 types), 427 flagged (76 values).
 | `PlanJsonDropped` | type | `src/cli`, `test` |
 | `PlanJsonDroppedClause` | type | `src/cli`, `test` |
 | `PlanJsonPage` | type | none |
-| `buildInputGraph` | value | none |
 | `planToJson` | value | `packages/mcp`, `src/cli`, `test` |
 | `resolvedToJson` | value | none |
 
