@@ -1,0 +1,7 @@
+{
+  "name": "archlang-community-canary",
+  "private": true,
+  "dependencies": {
+    "archlang-mep": "0.2.0"
+  }
+}
