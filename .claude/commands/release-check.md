@@ -152,7 +152,9 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
    date on card RM9.70. Discard the old pin's streak. A passing run ends the streak.
    Before tagging, document the break in `CHANGELOG.md` or get the owner's approval and open an
    issue on the package's repository with the failing example and error. Under RM-D186, a failure
-   lasting more than 30 days or the author abandoning the package triggers an owner review for takeover.
+   lasting more than 30 days or the author abandoning the package triggers the takeover: fork it under
+   `@chanmeng666` with MIT attribution (the new package's first publish and trusted-publisher
+   registration are the owner's).
 
 ## After the tag (human / external steps)
 
