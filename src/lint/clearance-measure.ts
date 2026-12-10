@@ -1,9 +1,8 @@
 /**
- * The measures behind the clearance family of plan-soundness PS2.11 (`rules/clearances.ts`):
- * a WC's two side strips, and the band a window's span makes on its host wall. Stated once here
- * so the rules and the placement check every quoted position passes (`placementClear`,
- * `fixture-paste.ts`) read the same geometry: a hint never quotes a WC into a corner or a fridge
- * in front of a window that the rule would then report.
+ * Shared clearance measures for WC side strips, window spans and doorway approaches.
+ * The clearance rules and placementClear use the same WC and window geometry to check a proposed
+ * fixture position. blockedApproach measures a doorway's clear landing depth for W_DOORWAY_BLOCKED
+ * and `describe --facts clearances`.
  *
  * Shapes, never bounding boxes: a piece's footprint is a quarter-turned rectangle, so its
  * rectangle is its shape; a wall is its straight body; a window is its span on its host.
@@ -26,12 +25,41 @@ import {
 } from "../furniture-relation.js";
 import type { WallSegment } from "../geometry.js";
 import { type Arc, arcContainsRay, distPointToArc } from "../geometry/arc.js";
-import type { BBox } from "../geometry/rect.js";
+import { type BBox, doorLandingRect, rectsOverlap } from "../geometry/rect.js";
 import { pointInRoomBox, rectOf } from "../analyze.js";
-import type { RFurniture, RRoom, RWindow } from "../ir.js";
+import type { RDoor, RFurniture, ROpening, RRoom, RWindow } from "../ir.js";
 import type { LintContext } from "./context.js";
-import { WALL_COLLISION_SLACK_MM } from "./measure.js";
+import { approachGapMm, shortfall, WALL_COLLISION_SLACK_MM } from "./measure.js";
 import { rectRing } from "../geometry/polygon.js";
+
+/** What stands in a doorway's approach: the first piece whose footprint overlaps the landing,
+ *  the clear depth it leaves (from the wall's face on its side) and the shortfall; `null` when
+ *  the approach is clear or not measured (the skip is filed then). */
+export function blockedApproach(
+  d: RDoor | ROpening,
+  { furniture, rules, skip }: LintContext,
+  counts: (f: RFurniture) => boolean = () => true,
+): { blocker: RFurniture; depth: number; gap: number; short: number } | null {
+  const depth = rules.doorwayLandingMm;
+  const landing = doorLandingRect(d, depth);
+  if (!landing) {
+    // No host (`W_DOOR_OFF_WALL`'s or `W_OPENING_OFF_WALL`'s report), or an angled or curved
+    // host: not measured.
+    if (d.host) skip("unsupported-host-geometry");
+    return null;
+  }
+  const blocker = furniture.find((f) => counts(f) && rectsOverlap(landing, rectOf(f)));
+  if (!blocker) return null;
+  const br = rectOf(blocker);
+  // The host is orthogonal (a landing exists at all only then — see `doorLandingRect`), so the
+  // approach runs across the wall on one axis, measured from the face on the blocker's side.
+  const horiz = d.host!.a.y === d.host!.b.y;
+  const half = d.host!.thickness / 2;
+  const gap = horiz
+    ? approachGapMm(d.at.y, half, br.y, br.y + br.h, depth)
+    : approachGapMm(d.at.x, half, br.x, br.x + br.w, depth);
+  return { blocker, depth, gap, short: shortfall(depth, gap) };
+}
 
 /** Is this category a WC (the `wc` family: `wc`, `toilet`)? */
 export const isWc = (category: string): boolean => canonicalFixture(category) === "wc";

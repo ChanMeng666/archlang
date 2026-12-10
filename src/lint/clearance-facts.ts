@@ -22,6 +22,7 @@ import type { Obstacle } from "../furniture-relation.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../geometry/rect.js";
 import type { ResolvedLevel, ResolvedPlan, RDoor, RFurniture, ROpening } from "../ir.js";
 import {
+  blockedApproach,
   cooksOn,
   curvedNear,
   hobNearHost,
@@ -41,7 +42,6 @@ import {
 } from "./clearance-measure.js";
 import { buildLintContext, type LintContext, type LintRule } from "./context.js";
 import { deficitMm, mm } from "./measure.js";
-import { blockedApproach } from "./rules/doors.js";
 import { landingGoings, leastRun, minimumRun, runLength, storeyStairs } from "./rules/stairs.js";
 import { resolveRuleset } from "./ruleset.js";
 import { lintStoreys } from "./storeys.js";
