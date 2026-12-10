@@ -15,8 +15,6 @@ ArchLang is an open-source (MIT) DSL for floor plans that compiles `.arch` sourc
 
 <a href="https://playground.archlang.uk"><img src="./.github/readme/card.svg" width="100%" alt="A brief given to a coding agent, and the ArchLang it wrote compiling into a dimensioned plan of 3 rooms and 31.97 m² net. Then one number changes and the plan redraws, and a lint finding is raised and cleared. Output: SVG, PDF, DXF, PNG."></a>
 
-Want to follow along? [Watch the beginner tutorial](https://youtu.be/29oJ8GRLVBQ). Pick the chapter for the AI tool you use and ask it to draw your first room.
-
 <!-- doors:start -->
 ## Try it
 
@@ -41,6 +39,8 @@ Or add the MCP server: `claude mcp add --transport http archlang https://mcp.arc
 - **VS Code:** [Marketplace](https://marketplace.visualstudio.com/items?itemName=ChanMeng.archlang) or [Open VSX](https://open-vsx.org/extension/ChanMeng/archlang)
 - **Playground, in the browser:** https://playground.archlang.uk
 <!-- doors:end -->
+
+[Follow the beginner tutorial on YouTube](https://youtu.be/29oJ8GRLVBQ). Pick the chapter for the AI tool you use, then try drawing your first room.
 
 ## What you get
 
