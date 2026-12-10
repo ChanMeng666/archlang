@@ -43,6 +43,7 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
       "`inset` (default 0) pulls it in from that edge, measured from the room rectangle (a wall CENTERLINE)",
     );
     expect(furniture).toContain("`flush` measures from the backing wall's inner FACE");
+    expect(furniture).toContain("Prefer anchors to guessed `at` or wall-thickness insets.");
 
     const lead = spec.split("\n```arch\n")[1]!.split("\n```")[0];
     expect(lead).toContain('plan "Room graph"');
@@ -95,6 +96,8 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     // headroom it bought is spent by the queued syntax: five `[语法]` forms and two
     // vocabulary cards (`docs/plans/product-roadmap/cards.md`), so the next form still pays by
     // cuts or names its cost in a raise.
+    // RM9.69 (29,995 → 29,705) folded the placement advice into Elements and removed
+    // the duplicate `suggest` row, freeing room for RM9.68.
     //
     // The cap is asserted on the in-memory render, in UTF-16 code units, so neither a CRLF
     // checkout nor multi-byte characters count against it. Headroom came from trimming
@@ -103,5 +106,12 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     // shows (derived), the CLI/settings blocks lost their alignment padding, and a few
     // sentences that restated another line were folded into it.
     expect(spec.length).toBeLessThan(30_000);
+  });
+
+  it("reserves at least 150 UTF-16 units for RM9.68", () => {
+    const spec = renderLlmSpec(exampleSources());
+    // RM9.68 (`floor boards`, #1323, RM-D180) owns this reserve. Only RM9.68 may lift
+    // this tighter bound. The strict 30,000-unit cap above still applies.
+    expect(spec.length).toBeLessThanOrEqual(30_000 - 1 - 150);
   });
 });

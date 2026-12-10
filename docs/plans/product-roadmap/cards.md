@@ -1538,13 +1538,13 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 **不许：** 在 minor 版本里把重叠改成默认错误；改单个房间的面积定义；把重叠写成合规问题。
 
-### RM9.68 · 按实尺画地板纵缝，穿过洞口对缝（#1323，RM-D180） — `todo` · 3–5 日 · opus（独立评审） · `[语法]` · 依赖贡献者确认放线并提供两房夹具、PS7.9（已完成）、RM9.69 腾出 spec 余量（met）
+### RM9.68 · 按实尺画地板纵缝，穿过洞口对缝（#1323，RM-D180） — `todo` · 3–5 日 · opus（独立评审） · `[语法]` · 依赖贡献者确认放线并提供两房夹具、PS7.9（已完成）、RM9.69 腾出 spec 余量（已满足）
 
 **贡献者 PR 驱动，中档。** 开工前请确认原点在板中心、240 mm 板宽另加 1 mm 缝，请给出含 1800 mm 洞口的两房小图，并说明原生 PDF 是否必须印缝线。欢迎从 fork 提交，来稿时评审，不占 v3 §3 已排卡的位置。
 
 沿用 `floor boards <w>x<l> [joint <mm>] [along x|y|<deg>] [origin (x,y)]`。节距为板宽加缝宽，每条纵缝画一条线。长度只作图例的备料长度，端缝与错缝留到后续卡。两房规格与原点相同即对缝。SVG/PNG 按模型尺寸铺纹；DXF 原生 `HATCH` 用 `LINE` 写节距、角度与基点，过密时报带源码区间的诊断，不抽稀。原生 PDF 平涂，3D 用木地板饰面。
 
-`spec.llm.md` 的房间行 `floor` 列表新增 `boards …` 形式。合并后以 `test/llm-spec-drift.test.ts` 的口径重测。若按 RM-D124 先删可证明的重复后仍不足，逐项列出新语法的码元成本，由所有者决定是否提高上限。
+`spec.llm.md` 的房间行 `floor` 列表新增 `boards …` 形式。需要至少 150 个 UTF-16 码元的可用余量，已由 RM9.69 腾出，并由 `test/llm-spec-drift.test.ts` 守住。合并后按该测试的口径重测。若按 RM-D124 先删可证明的重复后仍不足，逐项列出新语法的码元成本，由所有者决定是否提高上限。
 
 **证明：**
 
@@ -1557,9 +1557,11 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 ### RM9.69 · 先删 spec 里的两处重复，为 RM9.68 留余量 — `done`（2026-12-10） · 0.5 日 · sonnet · 依赖 RM9.17（已完成）
 
-The generator now omits the `Common mistakes` section and the duplicate `suggest` row. The spec fell from 29,995 to 29,648 UTF-16 units. Of the 351 units available, 150 are reserved for RM9.68 and 201 remain. The CLI and both MCP servers still provide the furniture workflow and the full `suggest` reference. Measure the rendered spec again after merging other changes. See the [audit, section 3](design/spec-context-audit.md).
+生成器删去 `Common mistakes` 整节和重复的 `suggest` 命令表行。评审发现，只读取 spec 的读者少了优先使用房间锚点的建议。协调者在 `Elements` 的家具行补回短句，提醒读者不要猜 `at` 坐标或按墙厚算 `inset`。CLI 和两套 MCP 服务仍提供家具工作流和 `suggest` 的完整参考。
 
-The eval prompt hash changed. Comparing scores requires an owner-approved remeasurement under the [prompt drift rule](../../../eval/README.md).
+spec 从 29,995 降至 29,705 个 UTF-16 码元，严格上限内还可写 294 个。其中 150 个由测试守住，留给 RM9.68，其余可用 144 个。合并其他改动后重测。详见[审计第 3 节](design/spec-context-audit.md)。
+
+RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完成，免得贡献者的 PR 等余量。评测提示的哈希已变，质量影响由所有者决定是否付费重测。分数比较遵循[提示漂移规则](../../../eval/README.md)。
 
 ---
 
