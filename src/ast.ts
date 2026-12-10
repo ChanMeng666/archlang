@@ -326,7 +326,7 @@ export interface RoomRel {
 export interface FloorClause {
   word: string;
   span: Span;
-  /** `floor boards <w>x<l> …` (issue #1323): the board field's measures, as written. */
+  /** `floor boards <w>x<l> …`: the board field's measures, as written. */
   boards?: FloorBoards;
 }
 

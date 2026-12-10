@@ -178,6 +178,14 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "room",
+    note: "floor boards with every clause: joint, along by axis and by angle, origin",
+    src: plan(
+      `  room id=a at (0,0) size 4000x3000 floor boards 240x7000 joint 1 along y origin (1845,0)\n` +
+        `  room id=b at (4000,0) size 3000x3000 floor boards 180x2000 along 30`,
+    ),
+  },
+  {
+    keyword: "room",
     note: "relational: the other three directions and the other four alignments",
     src: plan(
       `  room id=a at (4000,4000) size 3000x3000\n  room id=b left-of a align bottom size 2000x2000\n` +

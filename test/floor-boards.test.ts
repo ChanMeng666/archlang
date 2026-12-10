@@ -1,5 +1,5 @@
 /**
- * `floor boards <width>x<length> [joint <gap>] [along x|y|<degrees>] [origin (x,y)]` (issue #1323,
+ * `floor boards <width>x<length> [joint <gap>] [along x|y|<degrees>] [origin (x,y)]` (
  * `docs/plans/product-roadmap/design/floor-boards.md`): reading, printing, the measures' domains and
  * the seams the SVG draws. The byte-identity law for plans without the form is
  * `test/floor-boards-byte-identity.test.ts`.

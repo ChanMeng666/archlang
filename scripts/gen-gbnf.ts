@@ -540,7 +540,7 @@ function rules(): [string, string][] {
     ["rel-dir", `"right-of" | "left-of" | "below" | "above"`],
     ["room-label", `"label" ws string ( ws "at" ws point )?`],
     ["room-uses", `"uses" rws use-kind ( rws use-kind )*`],
-    // `floor boards <w>x<l>` and its clauses in any order (issue #1323), beside the pattern words.
+    // `floor boards <w>x<l>` and its clauses in any order, beside the pattern words.
     [
       "room-floor",
       `"floor" rws ( ${FLOOR_MATERIALS.map((m) => `"${m}"`).join(" | ")} | "boards" rws dims ( rws boards-clause )* )`,

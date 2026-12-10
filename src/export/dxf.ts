@@ -79,6 +79,7 @@ import {
 import {
   BOARDS_DXF_PATTERN,
   boardsDxfLines,
+  boardsSeamPoint,
   boardsDxfScale,
   dxfHatchPenMm,
   dxfPatternLines,
@@ -424,7 +425,7 @@ class DxfBuilder {
   }
 
   /**
-   * A `floor boards` field (issue #1323) as a native HATCH: the `LINE` pattern, one definition line
+   * A `floor boards` field as a native HATCH: the `LINE` pattern, one definition line
    * whose family repeats at the board pitch, turned to the seams' direction and laid from a seam, so
    * the file's seams fall where the SVG's do. The SVG's angle is clockwise on a y-down page; the
    * file's y is up, so the seams run at minus that angle, into a block's frame like every angle. A
@@ -458,9 +459,7 @@ class DxfBuilder {
     this.pair(76, 1);
     const turn = this.deg(((-b.angle % 360) + 360) % 360);
     const scale = boardsDxfScale(pitch);
-    // Half a pitch across the boards from the origin, on the y-down page: the normal of the direction.
-    const r = (b.angle * Math.PI) / 180;
-    const seam = this.xy({ x: b.origin.x - (Math.sin(r) * pitch) / 2, y: b.origin.y + (Math.cos(r) * pitch) / 2 });
+    const seam = this.xy(boardsSeamPoint(b, pitch));
     const lines = boardsDxfLines(scale, turn).map((l) => ({
       ...l,
       base: [seam.x + l.base[0], seam.y + l.base[1]] as const,

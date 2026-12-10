@@ -120,7 +120,7 @@ export interface RoomJson extends InstanceMark {
   /** `floor <pattern>` as written (RM3.1): the hatch the room's floor is drawn with. Emitted only
    *  when the source writes one, so every other payload is unchanged; honoured on input. */
   floor?: FloorMaterial;
-  /** `floor boards …` (issue #1323): the board field, as resolved (plan frame, the direction in
+  /** `floor boards …`: the board field, as resolved (plan frame, the direction in
    *  [0, 180)). Emitted only on a room that writes one; honoured on input. Never beside `floor`. */
   floor_boards?: FloorBoardsJson;
   /** Output-only: floor area in m² (2 dp) — exact (shoelace) for a polygon. Ignored on input. */

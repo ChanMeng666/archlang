@@ -121,7 +121,7 @@ function floorOf(r: RRoom, tol: number): Floor {
     polygon: polygon(outer),
     ...(r.uses?.length ? { uses: [...r.uses] } : {}),
     // The author's `floor` word (card RM8.7): a public, non-underscore field of `RRoom` (ADR 0031).
-    // `floor boards` (core issue #1323) is timber laid straight: the preview lays the timber finish;
+    // `floor boards` is timber laid straight: the preview lays the timber finish;
     // the board layout stays the plan drawing's.
     ...(r.floor !== undefined ? { pattern: r.floor } : r.boards !== undefined ? { pattern: "timber" } : {}),
   };

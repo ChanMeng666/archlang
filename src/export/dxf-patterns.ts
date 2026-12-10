@@ -270,6 +270,15 @@ export function boardsDxfScale(pitch: number): number {
   return pitch / patternSpacing(ACAD_ISO_PATTERNS[BOARDS_DXF_PATTERN]!);
 }
 
+/**
+ * A seam of a `floor boards` field on the y-down page: half a pitch from the origin (a board's
+ * centre line) along the normal of the boards' direction, where the HATCH's lines are based.
+ */
+export function boardsSeamPoint(b: { angle: number; origin: { x: number; y: number } }, pitch: number) {
+  const r = (b.angle * Math.PI) / 180;
+  return { x: b.origin.x - (Math.sin(r) * pitch) / 2, y: b.origin.y + (Math.cos(r) * pitch) / 2 };
+}
+
 /** The `LINE` definition of a `floor boards` field as a HATCH holds it ({@link dxfPatternLines}). */
 export function boardsDxfLines(scale: number, turn: number): DxfPatternLine[] {
   return definitionLines(ACAD_ISO_PATTERNS[BOARDS_DXF_PATTERN]!, scale, turn);

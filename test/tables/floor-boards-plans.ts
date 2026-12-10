@@ -1,5 +1,5 @@
 /**
- * The inline plans of the `floor boards` byte law (issue #1323), importable without vitest, so the
+ * The inline plans of the `floor boards` byte law, importable without vitest, so the
  * baseline was measured against an older `src/` by this very list. None writes the form: each sits
  * on a path the form forks from (a room's `floor` clause on a rectangle, a strip room and a placed
  * component, the older floor words, and `floor boards` as the bare unknown word it always was).
@@ -7,7 +7,7 @@
 
 import type { LawRow } from "../helpers/law-digest.js";
 
-/** The two-room plan of issue #1323 (an 1800 mm archway), with no floor clause. */
+/** The two-room plan of the floor boards issue (an 1800 mm archway), with no floor clause. */
 export const TWO_ROOMS = `plan "Boards through an archway" {
   units mm
   scale 1:50

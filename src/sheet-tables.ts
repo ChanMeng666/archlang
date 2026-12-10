@@ -286,7 +286,7 @@ export interface LegendEntry {
   name: string;
   /** The hatch to fill the swatch with (`material` entries only). */
   hatch?: HatchSpec;
-  /** The board field whose seams fill the swatch (`boards` entries only, issue #1323). */
+  /** The board field whose seams fill the swatch (`boards` entries only). */
   boards?: BoardsLegendField;
   /** The fixture category whose glyph fills the swatch (`fixture` entries only). */
   category?: string;
@@ -371,7 +371,7 @@ export function legendEntries(
   for (const h of hatches) {
     out.push({ kind: "material", key: hatchId(h), name: hatchName(h, text), hatch: h });
   }
-  // After the patterns: one row per board size, joint and direction (issue #1323).
+  // After the patterns: one row per board size, joint and direction.
   for (const b of boards) {
     const { width, joint, angle } = b.field;
     out.push({

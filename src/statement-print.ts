@@ -57,7 +57,7 @@ function sizeStr(size: { w: Expr; h: Expr }): string {
 
 /**
  * A room's `floor` clause with its leading space, or nothing: the word, and for `floor boards` its
- * measures in the canonical order `<w>x<l> joint along origin` (issue #1323).
+ * measures in the canonical order `<w>x<l> joint along origin`.
  */
 function floorStr(f: FloorClause | undefined): string {
   if (f === undefined) return "";

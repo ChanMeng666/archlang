@@ -456,7 +456,7 @@ function validateRoom(r: unknown, path: string, val: Validator): void {
   if (r.floor !== undefined && !(isStr(r.floor) && (FLOOR_MATERIALS as readonly string[]).includes(r.floor)))
     val.err(`${path}/floor`, `expected ${enumList(FLOOR_MATERIALS)}`);
   // Printed as `floor boards <w>x<l> joint <j> along <a> origin (x,y)`: every number checked, the
-  // magnitudes held to their domains, so the emitted clause always reads back (issue #1323).
+  // magnitudes held to their domains, so the emitted clause always reads back.
   if (r.floor_boards !== undefined) {
     const b = r.floor_boards;
     const at = `${path}/floor_boards`;

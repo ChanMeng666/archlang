@@ -852,7 +852,7 @@ const META: Record<string, HatchMeta> = {
 };
 
 /**
- * A `floor boards` field as the drawing needs it (issue #1323): the seams of straight boards in plan
+ * A `floor boards` field as the drawing needs it: the seams of straight boards in plan
  * millimetres, never the sheet's hatch module. The seams run in direction `angle` (degrees clockwise
  * from +x, y down) and lie half a pitch either side of every board centre line through `origin`.
  * Two rooms with the same field share one `<pattern>`, which is what carries the seams on through
@@ -917,7 +917,7 @@ export interface BoardsLegendField {
 
 /**
  * The legend rows the board fields of a set of rooms take, in first-appearance order: one per
- * width, length, joint and direction, whatever the origins (issue #1323), each with the first such
+ * width, length, joint and direction, whatever the origins, each with the first such
  * room's field, whose `<pattern>` the swatch re-frames.
  */
 export function boardsLegendFields(

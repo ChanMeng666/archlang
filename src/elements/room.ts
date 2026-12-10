@@ -888,7 +888,7 @@ export const room: ElementDef = {
         paint: { fill: `url(#${hatchId(spec)})`, fillRule: "nonzero" },
       });
     }
-    // `floor boards …` (issue #1323): the seams, from the same ring, in a pattern laid in plan mm.
+    // `floor boards …`: the seams, from the same ring, in a pattern laid in plan mm.
     if (r.boards) {
       const { width, joint, angle, origin } = r.boards;
       const boards = { width, joint, angle, origin: { x: origin.x, y: origin.y } };
@@ -983,7 +983,7 @@ export const room: ElementDef = {
     if (el.circle) out.circle = { c: t.point(el.circle.c), r: el.circle.r };
     if (el.labelAt) out.labelAt = t.point(el.labelAt);
     // A board field's origin goes where its point goes, and its direction turns and mirrors with the
-    // frame (issue #1323), so a placed component's seams are its own seams, moved.
+    // frame, so a placed component's seams are its own seams, moved.
     if (el.boards) {
       const o = el.boards.origin;
       out.boards = { ...el.boards, origin: t.point(o), angle: boardsAngleThrough(el.boards.angle, t) };

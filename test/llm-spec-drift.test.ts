@@ -98,7 +98,7 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     // cuts or names its cost in a raise.
     // RM9.69 (29,995 → 29,705) folded the placement advice into Elements and removed
     // the duplicate `suggest` row, freeing room for RM9.68, which spent it on the room line's
-    // `floor boards` form (#1323) and lifted the reserve it held.
+    // `floor boards` form and lifted the reserve it held.
     //
     // The cap is asserted on the in-memory render, in UTF-16 code units, so neither a CRLF
     // checkout nor multi-byte characters count against it. Headroom came from trimming

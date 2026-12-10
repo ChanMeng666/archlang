@@ -1,5 +1,5 @@
 /**
- * `floor boards` (issue #1323, `docs/plans/product-roadmap/design/floor-boards.md`): the
+ * `floor boards` (`docs/plans/product-roadmap/design/floor-boards.md`): the
  * byte-identity law.
  *
  * A plan that writes no `floor boards <w>x<l> …` parses, resolves, draws, describes and lints exactly

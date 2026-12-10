@@ -335,7 +335,7 @@ export interface RRoom extends RBase {
   kind: "room";
   /** `floor <pattern>`, read only by the drawing and the legend. Never reaches `describe()` or `lint()`. */
   floor?: FloorMaterial;
-  /** `floor boards …` (issue #1323), read only by the drawing and the legend, as {@link RRoom.floor}. */
+  /** `floor boards …`, read only by the drawing and the legend, as {@link RRoom.floor}. */
   boards?: RBoards;
   /** Top-left of the room. For a {@link RRoom.poly} room this is the ring's BOUNDING
    *  BOX corner, so a rect-shaped consumer still reads a truthful extent. */

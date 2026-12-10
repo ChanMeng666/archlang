@@ -1549,7 +1549,7 @@ function drawStorey(
     floorMaterialsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room")),
     wallInk,
   );
-  // `floor boards` fields (issue #1323): their patterns are laid in plan mm, apart from `hatches`.
+  // `floor boards` fields: their patterns are laid in plan mm, apart from `hatches`.
   const boardFields = boardsFieldsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room"));
   for (const pushed of lowerWallSet(demolished, [], ctxFor("wall"), "dashed", work)) {
     nodes.push({ ...pushed, layer: "wallFill" });
