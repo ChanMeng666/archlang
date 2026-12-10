@@ -261,3 +261,27 @@ suite("floor boards — Plan JSON", () => {
     expect(msgs.some((m) => m.includes("/rooms/1/floor_boards") && m.includes("not both"))).toBe(true);
   });
 });
+
+suite("floor boards — the legend", () => {
+  const withLegend = (src: string): string => src.replace("  north up\n", "  north up\n  legend\n");
+  const rows = (svg: string): string[] => [...svg.matchAll(/>(boards [^<]*)</g)].map((m) => m[1]!);
+
+  it("gives boards of one size, joint and direction one row, whatever their origins", () => {
+    const src = withLegend(boarded()).replace(
+      /(label "Wohnzimmer" uses living floor boards 240x7000 joint 1 along y origin )\(1845,0\)/,
+      "$1(1900,0)",
+    );
+    expect(rows(compile(src, { noCache: true }).svg)).toEqual(["boards 240x7000, joint 1, along y"]);
+  });
+
+  it("gives a different joint its own row, and leaves a zero joint out of the name", () => {
+    const src = withLegend(boarded()).replace(
+      'label "Wohnzimmer" uses living floor boards 240x7000 joint 1 along y origin (1845,0)',
+      'label "Wohnzimmer" uses living floor boards 240x7000 along 30',
+    );
+    expect(rows(compile(src, { noCache: true }).svg)).toEqual([
+      "boards 240x7000, joint 1, along y",
+      "boards 240x7000, along 30°",
+    ]);
+  });
+});

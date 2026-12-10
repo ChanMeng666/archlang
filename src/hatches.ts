@@ -909,6 +909,30 @@ export function boardsFieldsUsed(rooms: readonly { boards?: BoardsField }[]): Bo
   return [...out.values()];
 }
 
+/** A board field's legend row: the field one of its rooms draws with, and its stock length. */
+export interface BoardsLegendField {
+  field: BoardsField;
+  length: number;
+}
+
+/**
+ * The legend rows the board fields of a set of rooms take, in first-appearance order: one per
+ * width, length, joint and direction, whatever the origins (issue #1323), each with the first such
+ * room's field, whose `<pattern>` the swatch re-frames.
+ */
+export function boardsLegendFields(
+  rooms: readonly { boards?: BoardsField & { length: number } }[],
+): BoardsLegendField[] {
+  const out = new Map<string, BoardsLegendField>();
+  for (const r of rooms) {
+    if (r.boards === undefined) continue;
+    const { width, joint, angle, origin, length } = r.boards;
+    const key = `${width}|${length}|${joint}|${angle}`;
+    if (!out.has(key)) out.set(key, { field: { width, joint, angle, origin: { x: origin.x, y: origin.y } }, length });
+  }
+  return [...out.values()];
+}
+
 /**
  * A board field's `<pattern>`: one tile a pitch wide, its seam a hairline at half a pitch, in plan
  * millimetres (`userSpaceOnUse`, no hatch module, so the pitch holds at every paper scale). The tile
