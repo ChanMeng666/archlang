@@ -127,6 +127,7 @@
     "check:drift": "tsx scripts/check-drift.ts",
     "check:no-npx-in-plugin": "node scripts/check-no-npx-in-plugin.mjs",
     "check:quick": "node scripts/check-quick.mjs",
+    "canary:community": "npm run build && node scripts/community-canary.mjs",
     "digest:engines": "tsx scripts/engine-digests.ts",
     "digest:preview": "tsx scripts/digest-preview.ts",
     "check:test-wiring": "node scripts/check-test-wiring.mjs",

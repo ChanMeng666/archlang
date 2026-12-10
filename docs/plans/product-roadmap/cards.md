@@ -1556,9 +1556,11 @@ spec 从 29,995 降至 29,705 个 UTF-16 码元，严格上限内还可写 294 �
 
 RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完成，免得贡献者的 PR 等余量。评测提示的哈希已变，质量影响由所有者决定是否付费重测。分数比较遵循[提示漂移规则](../../../eval/README.md)。
 
-### RM9.70 · CP.5 · archlang-mep 兼容哨兵（RM-D186） — `doing` · 未估
+### RM9.70 · CP.5 · archlang-mep 兼容哨兵（RM-D186） — `done` · 0.5 日
 
-单独提 PR。夜间 CI 用当天构建的核心运行固定版本的 archlang-mep；发布检查读取最近的结果。验收时须能分辨成功和不兼容，并能查到连续失败的起始日期。接管条件见 `rulings.md` §6.75；本卡不派生包。
+夜间 CI 的 `community-canary` 作业用当天从检出构建的核心运行固定版本的独立包 `archlang-mep`（命令行），对三份平面检查 SVG、DXF 图纸、清单和放线点；本地可用 `npm run canary:community`。[发布检查](../../../.claude/commands/release-check.md)读取最近的结果并写明变红时怎么办。
+`test/community-canary` 留在 npm workspaces 和 Dependabot 根分组之外；锁文件只手动升级，过七天冷却期并经评审。
+每段连续变红的起始日期记在本卡。红超过 30 天，或作者放弃维护，即触发所有者复核是否接管（`rulings.md` §6.75）。本卡不派生包。
 
 ---
 

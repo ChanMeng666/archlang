@@ -142,6 +142,13 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
    owner's sign-in and security key: delete the expired entry, add a new one (`ChanMeng666` /
    `archlang` / `release.yml`, no environment, "Allow npm publish"), then rerun.
 
+8. **Check community package compatibility.** Read the newest completed nightly on `main` for the
+   `Community canary (archlang-mep)` job, or run `npm run canary:community` on the release checkout.
+   If it fails, record the date of the first failure in the current streak on card RM9.70.
+   Before tagging, document the break in `CHANGELOG.md` or get the owner's approval and open an
+   issue on the package's repository with the failing example and error. Under RM-D186, a failure
+   lasting more than 30 days or the author abandoning the package triggers an owner review for takeover.
+
 ## After the tag (human / external steps)
 
 - **Tag the moment the bump commit's CI is green, then prove the embed URL.** A tag pushed earlier
