@@ -47,7 +47,8 @@ describe("doors.json", () => {
     expect(claudeai.steps.join(" ")).toContain("No sign-in");
     // One Continue, as the page has it: after the URL; the sign-in method is then chosen on the same form.
     expect(claudeai.steps.join(" ").match(/\bContinue\b/g)).toHaveLength(1);
-    expect(claudeai.steps.at(-1)).toMatch(/\bAdd\b/);
+    expect(claudeai.steps.join(" ")).toContain("Sign-in method");
+    expect(claudeai.steps.at(-1)).toMatch(/^Click Add\.?$/);
     expect(claudeai.stepsSource).toMatch(/^https:\/\/support\.claude\.com\//);
     // The steps are the Pro and Max ones; the note says so and names where Team and Enterprise differ.
     expect(claudeai.plansNote).toMatch(/Pro and Max/);
