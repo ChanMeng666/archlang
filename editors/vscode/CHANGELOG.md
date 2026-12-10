@@ -14,6 +14,8 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-10
+
 ### Added
 
 - **Format Document** runs the same formatter as `archlang fmt`. Files with syntax errors stay as written and show the error in the Problems panel.
