@@ -218,15 +218,16 @@ export interface LintRuleset {
    * be the size of a kitchen; repairing against it, an author inflated a café's staff WC to
    * 1.6 × 3.4 m and deleted a house's linen store (plan-soundness audit, first contact,
    * "repair pressure"). The defaults:
-   *  - `wc` 1.1: GB 50096-2011 5.4.2 item 5, a room with a WC alone, at least 1.10 m² [S-full].
-   *  - `bath` 2.0: GB 50096-2011 5.4.2 items 2 and 3, the smallest combinations with a
-   *    shower or bath (WC + shower, basin + shower), at least 2.00 m² [S-full]. A three-fixture
-   *    bathroom wants 2.50 m² (5.4.1); the rule does not count fixtures, so it asks the lower.
+   *  - `wc` 1.1: GB 50096-2011 §5.4.2(5) [S-full] gives 1.10 m² usable area for a toilet alone.
+   *  - `bath` 2.0: GB 50096-2011 §5.4.2(2)–(3) [S-full] gives 2.00 m² usable area for a
+   *    bathing fixture paired with either a toilet or a washbasin. GB 55038-2025 §4.1.6 [V] gives
+   *    2.50 m² when all three share a room, as does GB 50096-2011 §5.4.1 [S-full]. This rule
+   *    uses the two-fixture floor for the bath use.
    *  - `storage`, `utility`, `hall`, `circulation`, `entry` exempt: the standard sets no area
    *    for a store, a laundry or a lobby, and a cupboard is a room. A passage is judged by its
    *    width (`W_PATH_TOO_NARROW`), never its area.
-   * Clauses as read in the standard's full text (extracted from a third-party copy), applied as
-   * advice, never as compliance (ADR 0005).
+   * MOHURD Announcement 2025 No. 39 [V] repealed GB 50096-2011 §5.4.4 and left §§5.4.1–5.4.2
+   * in place. Advisory, never compliance (ADR 0005).
    *
    * Merged PER USE ({@link resolveRuleset}): a profile or a caller that sets `{ wc: 1.5 }` changes
    * the WC's floor and keeps every other default, exemptions included.
@@ -599,22 +600,22 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
     exitApproachPullMm: 1525,
   },
   /**
-   * Room sizes and passage widths read from China's residential design code, as ADVICE (ADR
-   * 0005: the name is not the standard's, and passing is not compliance). Source: GB 50096-2011
-   * 住宅设计规范, full text read in a third-party copy, a university-hosted PDF
-   * [S-full].
-   * Areas are net floor (使用面积, the clauses' measure; {@link LintRuleset.roomAreaMeasure}), and
-   * widths are clear, between wall faces (净宽). GB 50096-2011 gives no WC side clearance, so R10
+   * Chinese residential thresholds from GB 55038-2025 [V] and GB 50096-2011 [S-full].
+   * Advisory, never compliance (ADR 0005). Room areas use usable floor area (使用面积).
+   * Widths are clear, between wall faces (净宽). GB 50096-2011 gives no WC side clearance, so R10
    * keeps the default {@link LintRuleset.wcSideClearanceMm}; and no number for R37 (escape window).
    */
   "cn-residential-advisory": {
-    roomAreaMeasure: "net", // GB 50096-2011 5.2–5.4 give room areas as 使用面积, the usable floor inside the walls [S-full]
+    roomAreaMeasure: "net", // GB 55038-2025 §§4.1.1, 4.1.4 and 4.1.6 [V] and GB 50096-2011 §§5.2–5.4 [S-full] give usable floor area.
     minRoomAreaByUseM2: {
-      bedroom: 5, // GB 50096-2011 5.2.1: a single bedroom at least 5 m², which every bedroom meets [S-full]
-      living: 10, // GB 50096-2011 5.2.2: a living room (起居室) at least 10 m² [S-full]
-      kitchen: 4, // GB 50096-2011 5.3.1: a kitchen at least 4.0 m² (3.5 in the smallest dwelling type, not modelled) [S-full]
+      bedroom: 5, // GB 55038-2025 §4.1.1(1) [V] gives a 5 m² minimum usable area for a bedroom.
+      living: 10, // GB 50096-2011 §5.2.2 [S-full] gives 10 m² usable area for a standalone living room.
+      kitchen: 3.5, // GB 55038-2025 §4.1.4 [V] gives a 3.5 m² minimum usable kitchen area.
     },
-    minDoubleBedroomAreaM2: 9, // GB 50096-2011 5.2.1: a double bedroom at least 9 m² [S-full]
+    minRoomShortSideByUseMm: {
+      bedroom: 1800, // GB 55038-2025 §4.1.1(3) [V] gives a 1.80 m minimum clear bedroom short side.
+    },
+    minDoubleBedroomAreaM2: 9, // GB 50096-2011 §5.2.1(1) [S-full] gives 9 m² usable area for a double bedroom.
     minEntryPassageWidthMm: 1200, // GB 50096-2011 5.7.1: the entry passage 宜 (should) be at least 1.20 m clear [S-full]
     minPathClearWidthByUseMm: {
       bedroom: 1000, // GB 50096-2011 5.7.1: a passage to a bedroom or living room at least 1.00 m clear [S-full]

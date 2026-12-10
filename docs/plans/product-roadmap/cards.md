@@ -198,19 +198,10 @@ docs 站一页（名字可改，进 `sync-docs.mjs` 的 PAGES）：一个代理�
   - RM8.9：新家族清单、canonical 名与别名（避开 `test/helpers/new-families-law.ts` 的 `NEAR_WORDS`：`rack`、`lamp`、`table_lamp`、`stand`、`trunk`、`planter_box`、`stone`；`screen` 已是材质名；"院门"与 `fence` 头注释按名字推迟的 gate 怎样不冲突）；哪些有目录占地（决定 spec 成本）；挂墙物的默认挂高。
   - RM8.5：展示示例怎样合法进入 `test/new-families-byte-identity.test.ts` 扫描的语料（它扫描所有已发布平面与 `docs/` 的 Markdown 围栏）：一份带理由的名单，法则本身不放宽；新示例对其他字节恒等律语料的影响。
 
-### RM1.8 · 读 GB 55038-2025 原文（#684） — `doing`（研究已完，待回复 #684） · sonnet · 依赖无
+- RM1.8 · GB 55038-2025 sources → done (#684 answered and closed). [MOHURD repeal notice](https://www.mohurd.gov.cn/gongkai/zc/wjk/art/2025/art_66adac27fa2144bb86f98fe4c297efd6.html), [GB 55038-2025 §4.1.6, p. 12](https://zjj.pingliang.gov.cn/cms_files/filemanager/1987368902/attach/20253/06629d2ef6434202ae298af85e382441.pdf#page=12), [GB 50096-2011 §5.4.2 mirror](https://gf.cabr-fire.com/m/article-7232.htm).
+- RM1.8b · Bathroom citations and Chinese residential advisory thresholds → done (#684, RM-D181).
 
-**2026-12-10 研究完成（RM-D181），待在 #684 回答后关闭。** [住建部公告第 39 号](https://www.mohurd.gov.cn/gongkai/zc/wjk/art/2025/art_66adac27fa2144bb86f98fe4c297efd6.html)（V）废止旧规 §5.4.4，保留 §§5.4.1–5.4.2；[GB 55038-2025 §4.1.6 原文，第 12 页](https://zjj.pingliang.gov.cn/cms_files/filemanager/1987368902/attach/20253/06629d2ef6434202ae298af85e382441.pdf#page=12)（V）给三件同室 2.5 m²，未给单件或两件另定面积；[旧规 §5.4.2 全文副本](https://gf.cabr-fire.com/m/article-7232.htm)（S-full）仍是两项默认值的出处。
-
-### RM1.8b · 校正卫浴引文与中国住宅建议阈值（#684，RM-D181） — `todo` · 1 日 · sonnet · 依赖 RM1.8（研究已完）
-
-在 `src/lint/ruleset.ts` 和 `src/lint/provenance.ts` 同步出处。默认 WC 1.1 m²（单便器）与卫浴 2.0 m²（洗浴器配便器或洗面器）引 GB 50096-2011 §5.4.2 [S]，数值照旧。三件同室的 2.5 m² 单列出处 GB 55038-2025 §4.1.6 [V]。
-
-只在 `cn-residential-advisory` 调整卧室和厨房：卧室 5 m² 改引 GB 55038-2025 §4.1.1(1)，按 §4.1.1(3) 加卧室净短边 1800 mm，按 §4.1.4 将厨房使用面积从 4 改为 3.5 m²。这三条均为 [V]。
-
-**证明：** 用刚低于和恰好等于 1800 mm、3.5 m² 的夹具核对诊断；核对默认卫浴数值与两处出处。扫完整个示例语料库，逐图说明 `test/taste-digests.test.ts` 中每个变化的 `cn-residential-advisory` 摘要及其成因，有解释才更新对应基线。用 `gen:*` 从规则源重新生成 `docs/says-no.md` 与 `docs/analysis.md` 的相关表格。对外措辞为 “advisory, never compliance”。
-
-**另案待定：** §4.1.1(2) 给卧室兼起居室 9 m²，今天 `uses bedroom living` 取起居室的 10 m²。改变多用途房间如何取阈值要单独改规则。
+**Open separately.** GB 55038-2025 §4.1.1(2) gives 9 m² for a bedroom that doubles as a living room. The profile still applies the 10 m² living-room floor to `uses bedroom living`.
 
 ### 第 8 轨（视觉）· 冻结期
 

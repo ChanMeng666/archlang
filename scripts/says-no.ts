@@ -60,6 +60,16 @@ export const PROFILE_ROWS: readonly Row[] = [
     field: "minDoubleBedroomAreaM2",
     read: (r) => r.minDoubleBedroomAreaM2,
   },
+  {
+    label: "Least clear bedroom short side (mm)",
+    field: "minRoomShortSideByUseMm.bedroom",
+    read: (r) => r.minRoomShortSideByUseMm.bedroom,
+  },
+  {
+    label: "Least kitchen area, set per use (m²)",
+    field: "minRoomAreaByUseM2.kitchen",
+    read: (r) => r.minRoomAreaByUseM2.kitchen,
+  },
   { label: "Stair riser, at most (mm)", field: "stairMaxRiseMm", read: (r) => r.stairMaxRiseMm },
   { label: "Stair going, at least (mm)", field: "stairMinGoingMm", read: (r) => r.stairMinGoingMm },
   { label: "WC centre to side wall, at least (mm)", field: "wcSideClearanceMm", read: (r) => r.wcSideClearanceMm },

@@ -66,7 +66,7 @@ describe("the residential-advisory profiles", () => {
     const text = readFileSync("src/lint/ruleset.ts", "utf8");
     const block = text.slice(text.indexOf(`"${CN}": {`), text.indexOf("export const DEFERRED_PROFILE_NUMBERS"));
     const numbered = block.split("\n").filter((l) => /:\s*\d/.test(l) && !l.trim().startsWith("*"));
-    expect(numbered.length).toBe(39); // cn 13, uk 13, us 13 (the stair figures: PS2.11e; uk's garage depth: PS2.70; us's exit approach: PS2.69)
+    expect(numbered.length).toBe(40); // cn 14, uk 13, us 13 (the stair figures: PS2.11e; uk's garage depth: PS2.70; us's exit approach: PS2.69)
     for (const l of numbered) {
       // A literature mark: `[V]`, `[S-full]` (the full text in a third-party copy) or `[S]` (RM1.6a's grades).
       expect(l, l).toMatch(/\/\/ .*\[(V|S-full|S)[\],]/);
@@ -80,7 +80,8 @@ describe("the residential-advisory profiles", () => {
   it("pin the sourced numbers", () => {
     expect(LINT_PROFILES[CN]).toEqual({
       roomAreaMeasure: "net",
-      minRoomAreaByUseM2: { bedroom: 5, living: 10, kitchen: 4 },
+      minRoomAreaByUseM2: { bedroom: 5, living: 10, kitchen: 3.5 },
+      minRoomShortSideByUseMm: { bedroom: 1800 },
       minDoubleBedroomAreaM2: 9,
       minEntryPassageWidthMm: 1200,
       minPathClearWidthByUseMm: { bedroom: 1000, living: 1000, kitchen: 900, bath: 900, wc: 900, storage: 900 },
@@ -199,8 +200,8 @@ describe("areas are net floor under every residential profile (ADR 0027)", () =>
   });
 });
 
-describe("cn-residential-advisory (GB 50096-2011)", () => {
-  it("5.2.1: a single bedroom 5 m², a double 9 m²", () => {
+describe("cn-residential-advisory (GB 55038-2025 and GB 50096-2011)", () => {
+  it("4.1.1(1) gives a bedroom 5 m² and the supplementary double-bedroom floor is 9 m²", () => {
     expect(found(room(2500, 2000, "bedroom", bed(900)), CN)).toEqual([]);
     expect(found(room(2500, 1980, "bedroom", bed(900)), CN)).toEqual([
       'W_ROOM_TOO_SMALL Room "Room" is only 4.95 m² of net floor (under 5 m², the floor for a bedroom).',
@@ -211,15 +212,34 @@ describe("cn-residential-advisory (GB 50096-2011)", () => {
     ]);
   });
 
-  it("5.2.2: a living room 10 m²; 5.3.1: a kitchen 4 m²", () => {
+  it("GB 50096-2011 5.2.2 gives a living room 10 m²", () => {
     expect(found(room(4000, 2500, "living"), CN)).toEqual([]);
     expect(found(room(4000, 2490, "living"), CN)).toEqual([
       'W_ROOM_TOO_SMALL Room "Room" is only 9.96 m² of net floor (under 10 m², the floor for a living room).',
     ]);
-    expect(found(room(2000, 2000, "kitchen"), CN)).toEqual([]);
-    expect(found(room(2000, 1990, "kitchen"), CN)).toEqual([
-      'W_ROOM_TOO_SMALL Room "Room" is only 3.98 m² of net floor (under 4 m², the floor for a kitchen).',
+  });
+
+  // A 100 mm shell puts each inner face 50 mm inside the drawn room.
+  const walledRoom = (width: number, depth: number, use: string): string =>
+    room(
+      width,
+      depth,
+      use,
+      `wall id=shell exterior thickness 100 { (0,0) (${width},0) (${width},${depth}) (0,${depth}) close }`,
+    );
+
+  it("4.1.1(3) asks for a bedroom short side of 1800 mm between wall faces", () => {
+    expect(found(walledRoom(1899, 4000, "bedroom"), CN)).toEqual([
+      'W_ROOM_TOO_NARROW Room "Room" is 1799 mm wide between its wall faces, under the 1800 mm the profile asks of a bedroom — 1 mm short.',
     ]);
+    expect(found(walledRoom(1900, 4000, "bedroom"), CN)).toEqual([]);
+  });
+
+  it("4.1.4 asks for 3.5 m² of usable kitchen area", () => {
+    expect(found(walledRoom(2100, 1845, "kitchen"), CN)).toEqual([
+      'W_ROOM_TOO_SMALL Room "Room" is only 3.49 m² of net floor (under 3.5 m², the floor for a kitchen).',
+    ]);
+    expect(found(walledRoom(2100, 1850, "kitchen"), CN)).toEqual([]);
   });
 });
 

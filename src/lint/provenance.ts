@@ -67,8 +67,16 @@ const gb50096 = (clause: string): RuleSource => ({
   clause,
   edition: "2011",
   verification: "S-full",
-  note: "full text read in a third-party copy, not the publisher's; partly superseded by GB 55038-2025, not yet read",
+  note: "Full text read in a university-hosted copy. GB 55038-2025 partly supersedes this standard.",
 });
+const gb55038 = (clause: string): RuleSource => ({
+  document: "GB 55038-2025 住宅项目规范",
+  clause,
+  edition: "2025",
+  verification: "V",
+  note: "Ministry text republished by the Pingliang housing bureau, PDF p. 12.",
+});
+const gbBathRepeal = "MOHURD Announcement 2025 No. 39 [V] repealed §5.4.4 and left §§5.4.1–5.4.2 in place.";
 /** GB 50096-2011 5.7.4, read only in an article quoting it. */
 const gb50096Stair = (clause: string): RuleSource => ({
   ...gb50096(clause),
@@ -180,8 +188,14 @@ const DEFAULTS: Readonly<Record<string, RuleProvenance>> = /* @__PURE__ */ pure(
     "A standing person's footprint as a circle 600 mm across; ArchLang's own figure, read from no source.",
   ),
   minOutsideShellM2: CONVENTION,
-  "minRoomAreaByUseM2.wc": gb50096("5.4.2 item 5"),
-  "minRoomAreaByUseM2.bath": gb50096("5.4.2 items 2 and 3"),
+  "minRoomAreaByUseM2.wc": {
+    ...gb50096("5.4.2(5)"),
+    note: `A toilet alone. ${gbBathRepeal}`,
+  },
+  "minRoomAreaByUseM2.bath": {
+    ...gb50096("5.4.2(2)–(3)"),
+    note: `A bathing fixture paired with a toilet or washbasin. GB 55038-2025 §4.1.6 [V] gives 2.50 m² when all three share a room, as does GB 50096-2011 §5.4.1 [S-full]. ${gbBathRepeal}`,
+  },
   "minRoomAreaByUseM2.storage": NO_STORE_AREA,
   "minRoomAreaByUseM2.utility": NO_STORE_AREA,
   "minRoomAreaByUseM2.hall": NO_PASSAGE_AREA,
@@ -266,11 +280,12 @@ const PROFILES: Readonly<Record<string, Readonly<Record<string, RuleProvenance>>
     ),
   },
   "cn-residential-advisory": {
-    roomAreaMeasure: gb50096("5.2-5.4 (使用面积)"),
-    "minRoomAreaByUseM2.bedroom": gb50096("5.2.1"),
+    roomAreaMeasure: { ...gb55038("4.1.1, 4.1.4, 4.1.6 (使用面积)"), also: [gb50096("5.2–5.4 (使用面积)")] },
+    "minRoomAreaByUseM2.bedroom": gb55038("4.1.1(1)"),
     "minRoomAreaByUseM2.living": gb50096("5.2.2"),
-    "minRoomAreaByUseM2.kitchen": gb50096("5.3.1"),
-    minDoubleBedroomAreaM2: gb50096("5.2.1"),
+    "minRoomAreaByUseM2.kitchen": gb55038("4.1.4"),
+    "minRoomShortSideByUseMm.bedroom": gb55038("4.1.1(3)"),
+    minDoubleBedroomAreaM2: gb50096("5.2.1(1)"),
     minEntryPassageWidthMm: gb50096("5.7.1"),
     "minPathClearWidthByUseMm.bedroom": gb50096("5.7.1"),
     "minPathClearWidthByUseMm.living": gb50096("5.7.1"),
