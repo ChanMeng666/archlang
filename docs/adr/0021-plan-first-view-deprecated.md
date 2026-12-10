@@ -38,8 +38,7 @@ height datum (backlog P3-2).
    **stderr**; stdout, `--json` output and the rendered bytes are untouched. The landing page,
    sidebar and the agent skill stop promoting it.
 4. **The height datum is kept.** Heights stay authored, validated (`E_HEIGHT_RANGE`) and reported
-   by `describe()`; they still draw nothing on a plan. They become the input of a future data
-   export rather than of a picture.
+   by `describe()`. The amendment below governs their use on a plan.
 5. **3D goes through data export** (IFC, backlog P3-2), not through a drawing backend.
 
 ## Consequences
@@ -47,8 +46,7 @@ height datum (backlog P3-2).
 - Nothing breaks in 1.x. A caller that never passes `view` sees no change in SVG, `describe()`
   or `lint()`.
 - The four open view findings are frozen as won't-fix; they close when the code is deleted.
-- At 2.0 the datum has no drawing consumer until the data export lands. That is accepted: the
-  datum's value is in `describe()`, which needs no view.
+- The datum remains available in `describe()` after the view is removed.
 - A reader who wants a picture of the building has to use a tool that consumes the export.
 
 ## Phase B: the 2.0 removal checklist
@@ -67,7 +65,17 @@ Tracked in `docs/backlog.md`. Prove the removal with a SHA-256 byte-identity swe
   `docs-site/public/view/*.svg`.
 - Delete `docs/axonometric.md`, its line in `docs-site/sync-docs.mjs` and its `docs-site/.gitignore`
   entry.
-- The `AGENTS.md` rule becomes "Heights draw nothing."; drop the view lines in
+- Preserve the amended height rule in `AGENTS.md`. Drop the view lines in
   `docs/agents/architecture.md`; rewrite the backlog note "The datum now has ONE consumer — the
   axonometric".
 - Note for the sweep: ripgrep treats `src/plan-json.ts` as binary, so use `grep -a` there.
+
+## Amendment (owner, 2026-12-11)
+
+Under the owner ruling, 2026-12-11, heights remain data. On explicit request a floor plan may
+draw labelled boundaries between selected clear-height bands. Measure vertical clearance from
+the finished floor to the finished ceiling on that storey. A separately selected room schedule
+may print the horizontal area in each band and a named measurement profile's counted area.
+Both outputs use the same surfaces, so one edit updates the lines and the figures together.
+Both selections default to off and preserve the existing output bytes when off. Drawing options
+never change analytical facts. Sections, elevations, roof views and 3D meshes stay downstream.

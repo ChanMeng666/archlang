@@ -763,3 +763,17 @@ RM-D171 与 RM-D175 是所有者自己的话（W1、W3），不是受托；RM-D1
 | RM-D186 | 核心更新后，怎样发现社区包不兼容？何时接管？ | “为什么不把独立社区包直接吸纳进archlang名下，或者我自己弄一个完全掌握在我手中的类似的独立包？…万一我更新了archlang，而这些第三方包并没有及时跟上archlang的更新节奏，那该怎么办？” 选择 “Canary + takeover trigger”。 | 每晚 CI 用刚构建的核心运行固定版本的 archlang-mep。发布检查读取提示性结果（CP.5 / RM9.70，#1374）。若不兼容持续超过 30 天（只按包的最新发布版计算），或作者放弃维护，则保留 MIT 署名，派生到 `@chanmeng666` 名下，像 archlang-3d 一样随核心同步维护。新 npm 包的首次发布与 trusted publisher 注册仍由所有者操作。 |
 
 未选立即吸纳或派生，也未选从头重写。bytesCaleb 是 ArchLang 的外部贡献者，仍在积极维护该包。现在接手会把不同司法辖区的电气和给排水规则放在所有者名下。按 RM-D147，这些专业规则留在核心之外。
+
+### 6.77 所有者裁定（亲口，选项）：坡屋顶下净高分界线与分段面积（#1370，RM-D188，2026-12-11）
+
+**问题。** Issue #1370 (pitched roofs): the reporter's top request is dashed 1.0 m / 2.0 m clear-height lines drawn ON the floor plan (German attic-plan convention). ArchLang's iron law says 'plan-first: 2D plans only; heights are data, never a drawing', so drawing these lines needs your ruling. … How should the lines be handled?
+
+**所有者选择 “Narrow amendment, opt-in”。** 所选选项原文：
+
+> Heights stay data. Only on explicit request, a floor plan may draw labelled 2D boundaries between chosen clear-height bands (e.g. 1.00/2.00 m), derived from finished floor and ceiling surfaces; a selected room schedule may print band areas and a named profile's counted area (WoFlV). Off by default: everything else byte-identical. Sections, elevations, roof views, 3D stay downstream. One roof edit moves line and number together.
+
+**决定。** 高度仍是数据。显式请求时，核心可在平面图上绘制所选净高区间之间的二维分界线并标注净高。依据是该层的完成地面与顶棚完成面。显式选用的房间表可列出相应区间的水平投影面积，以及具名测量规则的计入面积。授权限于这些线、标注和表格单元。剖面、立面、屋顶视图和三维网格留在下游。两项均关闭时沿用原高度出图规则，默认输出逐字节恒等。出图选项永不改变分析事实。
+
+> Heights remain data. On explicit request, a core floor plan may draw labelled 2D boundaries between selected clear-height bands, derived from finished floor and ceiling surfaces on that storey. An explicitly selected room schedule may print the corresponding horizontal areas and a named measurement profile’s counted area. These permissions apply to those contours, labels and cells. Sections, elevations, roof views and 3D meshes remain downstream. Without either selection the existing height drawing law holds. Draw options do not change analytical facts.
+
+本次在根指令、铁律和 ADR 0021 记下已批准的例外。RM9.74 将这项修订落实到出图规则，实施卡须同时提交对应的字节恒等测试；RM9.75 对表格单元另作同样的证明。[测量口径与验收样例](design/sloped-ceilings.md)
