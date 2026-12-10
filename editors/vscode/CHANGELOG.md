@@ -14,9 +14,22 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-11
+
 ### Added
 
-- **Format Document** runs the same formatter as `archlang fmt`. Files with syntax errors stay as written and show the error in the Problems panel.
+- **Format Document** runs the same formatter as `archlang fmt` and preserves LF and CRLF
+  line endings. Files with syntax errors stay as written and show the error in the Problems panel.
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.73.0`**. The core adds
+  `W_HOB_NO_LANDING` for hobs with too little worktop beside them and improves how `finish`
+  places worktop on both sides. The Chinese residential advisory profile requires a clear
+  bedroom short side of at least 1800 mm and sets the minimum usable kitchen area to 3.5 m².
+  The core's `E_OPENING_NO_SHARED_WALL` hint explains how rounding imperial lengths can make a
+  door miss its wall and suggests how to align them. The extension's refactor checks use the
+  bundled core's lint rules.
 
 ## [0.58.1] - 2026-12-08
 
