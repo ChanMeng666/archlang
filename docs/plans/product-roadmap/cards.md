@@ -910,6 +910,13 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 新的执行者 worktree 既没有 `node_modules` 也没有 `dist/`，每个执行者都要在 `check:quick` 之前付 `npm ci` 与 `npm run build`（近 30 天的对话记录里，命令文本匹配：`npm ci` 131、`npm run build` 595、`check:quick` 2,049）。做一个引导，让新 worktree 在安全时几秒就能过门：只有该 worktree 的 `package-lock.json` 哈希与已构建的输入都与主检出一致时才复用其安装与构建，否则退回今天的路径；用了目录连接（junction）的，删 worktree 之前必须先解除连接（仓库的删除规则）；worktree 绝不能写进主检出的安装或构建（复制，或没有东西会穿过去写的链接），复用的 `dist/` 在第一次改 `src/` 之后重新构建。在一个记录 PR 与一个代码 PR 上量前后的秒数。验收：数字写进本卡。
 
+### TR39 · 密钥扫描形状例外（RM-D176）的后续（2026-12-10 加，出自 #1356 的第二次评审） — `todo` · 小 · sonnet · 依赖无（线下）
+
+(a) `test/opaque-literal-guard.test.ts` 在键类被放宽（如 `access[\w.-]*`、`access[^"]*`、`acc[a-z0-9-]*`）、缩进或行尾变松时不会红，而第 213 行附近的注释说会红：补让这些变红的探针（在二进制上第一种还会藏住 `access_token` 行），并改正注释。
+(b) `.gitleaks.toml` 第 21–22 行附近的注释说错了 gitleaks 的“行”从哪里开始：没有结尾换行的文件末行从字节 0 开始，会被报出（偏向报出）：改注释；`.gitleaksignore` 头部（第 8–9 行附近）的残余同样说轻了，改成与 RM-D176 一行相同的测得残余。
+(c) `scripts/risk-tier.mjs` 把 `scripts/gitleaks-selftest.sh` 归为 medium，但它守的是高层级例外：改为 high，并补层级测试。
+(d) 已完成：夜间自测步骤合并时还没在 Linux CI 上跑过（下载、校验和、解包）；合并后在 `main` 的 db975776c7 上手动触发一次夜间运行（48449002254）：作业“Secret scan (gitleaks)”里的“Self-test the digest-row exception”成功，其后的 gitleaks 扫描步骤也成功（步骤结论读自 API；该运行的其余作业当时仍在跑）。完成条件只含 (a)–(c)。
+
 ---
 
 ## 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见 `../ai-first-language/README.md` §7，裁定 RM-D60…D64 见 `rulings.md` §6.27）
