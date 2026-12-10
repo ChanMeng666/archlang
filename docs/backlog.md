@@ -642,14 +642,7 @@ comment on one named room's net area and a read-only check that prints the recor
 **Open.** On a real edit, is the comment easier to review than a small `describe` diff?
 [PlanDL measurement check](https://github.com/plandl/plandl/blob/97a594ab9e86aa2275a00ee1906fdf47bebd8e64/modules/core/src/analyze.ts#L554-L585)
 
-### CP.4 · Expose the CLI formatter in VS Code — `todo`
-
-**Observed.** PlanDL's comparison lists formatting in the ArchLang VS Code extension.
-**Checked.** `archlang fmt` exists. The capabilities in `editors/vscode/src/handlers.ts` omit
-document formatting, and the extension registers no provider. **First idea.** Register LSP
-`textDocument/formatting` and reuse the CLI's formatter on the open document.
-**Open.** How should Format Document explain a refusal when the current edit cannot be parsed?
-[PlanDL comparison](https://github.com/plandl/plandl/blob/97a594ab9e86aa2275a00ee1906fdf47bebd8e64/docs/content/docs/comparison.md#L57)
+- CP.4 · Expose the CLI formatter in VS Code — done by #1366 → archived (lab)
 
 ## Found in issues (2026-12-10)
 

@@ -18,6 +18,6 @@
   },
   "vscode": {
     "heading": "Write it in VS Code",
-    "body": "The extension highlights .arch files, shows the compiler's errors and warnings as you type, offers its quick fixes, and draws an arch fence in the Markdown preview."
+    "body": "The extension highlights .arch files, shows the compiler's errors and warnings as you type, offers quick fixes, formats documents, and draws arch fences in the Markdown preview."
   }
 }

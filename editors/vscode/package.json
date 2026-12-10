@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.58.1",
   "displayName": "ArchLang",
-  "description": "Syntax highlighting plus full language support — live diagnostics, hover, completion, go-to-definition, rename, and signature help — for ArchLang (.arch) floor-plan source.",
+  "description": "Syntax highlighting plus live diagnostics, hover, completion, go-to-definition, rename, document formatting, and signature help for ArchLang (.arch) floor-plan source.",
   "license": "MIT",
   "icon": "images/icon.png",
   "galleryBanner": {
