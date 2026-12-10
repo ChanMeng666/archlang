@@ -159,7 +159,8 @@ pre-JS h1 and lede; the shared-plan attribution strip; `/s/<id>` and its PNG pre
   with the real compiler, and every typed line real.
   - It opens on a checkable figure (rooms and m², exact area) and keeps the lint ring raised and
     cleared.
-  - Budget: ≤ 220 KB, ≤ 24 s, a static last frame, reduced motion honoured.
+  - Budget: ~~≤ 220 KB, ≤ 24 s~~[（RM-D187 取消）](../product-roadmap/rulings.md#rm-d187).
+    The profile card's 619 KiB ceiling applies. Keep the static last frame and honour reduced motion.
   - The same card serves the owner's profile README.
 - **PS-D9 · Laws hold.**
   - Light only (ADR 0014).
@@ -315,7 +316,8 @@ Starting from a photo or PDF? → /from-an-image · Change one room only? → /e
   - The nav has 5 slots and the topic pages stay linked.
   - No caption is over 20 words.
   - The h1 sub-line is pinned.
-- **README.** It reaches Try it within one screen at GitHub's 1012 px column; the card is ≤ 220 KB;
-  npm matches after the patch release.
+- **README.** It reaches Try it within one screen at GitHub's 1012 px column. The card stays within
+  the profile card's 619 KiB ceiling ([RM-D187](../product-roadmap/rulings.md#rm-d187)). npm matches
+  after the patch release.
 - **All surfaces.** Every door string equals `doors.json`; one canonical line; no guardrail word; no
   stale version in owner-controlled copy.

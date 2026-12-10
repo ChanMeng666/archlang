@@ -764,6 +764,14 @@ RM-D171 与 RM-D175 是所有者自己的话（W1、W3），不是受托；RM-D1
 
 未选立即吸纳或派生，也未选从头重写。bytesCaleb 是 ArchLang 的外部贡献者，仍在积极维护该包。现在接手会把不同司法辖区的电气和给排水规则放在所有者名下。按 RM-D147，这些专业规则留在核心之外。
 
+<a name="rm-d187"></a>
+
+### 6.76 所有者裁定（亲口）：README 首图换成主页同款动图（RM-D187，2026-12-11）
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| RM-D187 | README 首图是否换成主页同款动图？ | “我发现 @README.md 当中的SVG宣传图还是旧版，完全没有像上述新构建的SVG宣传图（展示在我个人数据库ChanMeng666项目的README当中）那样丰富的内容，请你替换archlang本项目仓库中README里的SVG动图。” | `.github/readme/card.svg` 逐字节复制个人主页的 ArchLang 卡片。该版本为 630,082 字节，每轮 43 秒。社区电气和给排水场景的替代文本注明 `archlang-mep` 由 bytesCaleb 开发（MIT），是独立社区包，未经 ArchLang 维护者审查，图纸不作合规检查。所有者取消 PS-D8 对这张卡的 220 KB 和 24 秒限制。主页卡片在 GitHub 上验证过的 619 KiB 上限仍适用。 |
+
 ### 6.77 所有者裁定（亲口，选项）：坡屋顶下净高分界线与分段面积（#1370，RM-D188，2026-12-11）
 
 **问题。** Issue #1370 (pitched roofs): the reporter's top request is dashed 1.0 m / 2.0 m clear-height lines drawn ON the floor plan (German attic-plan convention). ArchLang's iron law says 'plan-first: 2D plans only; heights are data, never a drawing', so drawing these lines needs your ruling. … How should the lines be handled?

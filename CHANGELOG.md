@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The nightly report shows whether the independent `archlang-mep` package can produce SVG and DXF sheets with the current ArchLang checkout. The result is advisory.
 
+### Changed
+
+- The README's animated card now matches the profile card and shows room areas, preliminary electrical and plumbing sheets from the independent `archlang-mep` package, and a turning 3D preview.
+
 ## [1.73.0] - 2026-12-11
 
 This is a minor release for the new lint warning `W_HOB_NO_LANDING`, which brings the diagnostic catalogue from 284 to 285 codes, and for the optional `imperial` field on `PlanNode` and `ResolveCtx`. `node scripts/compat-check.mjs` against 1.72.1 reports additive changes across its four checks. TypeScript callers that construct a full `LintRuleset` object must now supply `hobLandingLongMm` (`number | null`). Partial lint overrides can still omit it.
