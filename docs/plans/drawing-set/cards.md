@@ -200,6 +200,8 @@ D9 已批准。改写“高度不产生几何”时须保留 RM-D188（所有者
 
 `src/elements/route.ts`，照 `fence`。类别是数据：`ped|veh|fire|service`。默认不画；未选中的 route 不进 `drawingBounds`。箭头方向取折线段。扫一遍对 `ir.elements` 通用遍历的 lint 规则。
 
+DS16 的首片由 RM9.79（#1382）交付。DS17 在 `diagram` 内复用 `show route <kind>`。
+
 ### DS17 · `diagram` 语句 — `todo` · 5 日 · opus · 依赖 DS16
 
 `diagram fire "消防分析" { show route fire  mute rooms  step "车道" { … } }`，`CompileOptions.diagram?: string`。在 `src/scene-build.ts:1072` 同一阶段追加，不动页面。图例同时进 `planTableRows`。全局语义色表，冲突报诊断。先验证 SVG、PDF、DXF 的底图降调；DXF 无透明，要定降级方案。

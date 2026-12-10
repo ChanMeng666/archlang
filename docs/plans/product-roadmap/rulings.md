@@ -791,3 +791,13 @@ RM-D171 与 RM-D175 是所有者自己的话（W1、W3），不是受托；RM-D1
 **所有者原话（2026-12-11，对话）：** “One decision is yours before RM9.75 starts: does the WoFlV counted area come from describe(), behind an analysis option, or only from the schedule? I recommend describe(), because the law says a drawing option must not change analytical results.”按照你的推荐进行落档。
 
 **决定。** 各净高区间面积与具名计量规则（首个为 WoFlV）的计入面积，都是 `describe()` 在显式分析选项下给出的事实；房间表只打印这些值，自己不计算。分析选项不改变图面；画图选项（RM-D188 的净高线和房间表单元）不改变分析事实。未选分析选项时 `describe()` 输出逐字节不变。RM9.75 按此实施，本条解决 RM9.75 开工前的待裁定问题。
+
+### 6.79 受托裁定：#1382 平面路线、#1383 室外面积表与 #1323 洞口铺板（RM-D190…RM-D192，2026-12-11）
+
+本轮 issue 分诊的三条决定由协调者代理受托裁定，所有者一句话即可推翻。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| RM-D190 | #1382 怎样在普通平面图画出场地管线沟？ | **RM9.79 交付 DS16 首片。** `route` 默认不画，平面级 `show route <kind>` 按种类显示，DS17 在 `diagram` 内复用同一写法。`service` 用虚线且无箭头，其余按 DS16 画箭头。标签沿最长段，等长取第一段。每种单列图例与 DXF 图层。显示开关只影响图纸，路线事实由 `describe()` 始终提供。不从路线推断地役权、容量等事实。 |
+| RM-D191 | #1383 怎样把分区的室外面积交给下游？ | **RM9.80 加独立的 `schedule outdoor`。** 列有作者所写 id 或标签的室外面，按最内层作者声明的区分组并小计，末尾列总计。室外表能与房间表和开口表共存，不计入楼面总面积，也不推断停车位。RM9.80b 先设计分区着色再单独交 PR。#1382、#1383 和 #1106 来自同一位报告人、同一巴伐利亚三栋住宅地块，不能计作第二个独立来源。 |
+| RM-D192 | #1323 的两房木板怎样跨洞口续缝？ | **两侧房间的 `floor boards` 规格完全相同（尺寸、缝宽、方向和原点）时，洞口门槛条也铺板。** 其余情况沿用原画法。贡献者已确认放线、提供两房样图，并接受 SVG、DXF 出缝线和原生 PDF 平涂。验收见[地板纵缝设计稿](design/floor-boards.md)。 |
