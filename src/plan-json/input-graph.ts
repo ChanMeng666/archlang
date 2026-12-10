@@ -1,4 +1,4 @@
-/** Interior-door adjacency shared by describe() and the Plan JSON reader and writer. */
+/** Interior-door adjacency shared by describe(), planToJson() and checkGraph(). */
 import { buildDoorAccessGraph, DEFAULT_TOL, EXTERIOR_NODE, type AccessGraph } from "../analyze.js";
 import type { RDoor, ROpening, RRoom } from "../ir.js";
 

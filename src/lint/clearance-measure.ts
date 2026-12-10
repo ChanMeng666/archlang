@@ -1,9 +1,8 @@
 /**
- * The measures behind the clearance family of plan-soundness PS2.11 (`rules/clearances.ts`):
- * a WC's two side strips, and the band a window's span makes on its host wall. Stated once here
- * so the rules and the placement check every quoted position passes (`placementClear`,
- * `fixture-paste.ts`) read the same geometry: a hint never quotes a WC into a corner or a fridge
- * in front of a window that the rule would then report.
+ * Shared clearance measures for WC side strips, window spans and doorway approaches.
+ * The clearance rules and placementClear use the same WC and window geometry to check a proposed
+ * fixture position. blockedApproach measures a doorway's clear landing depth for W_DOORWAY_BLOCKED
+ * and `describe --facts clearances`.
  *
  * Shapes, never bounding boxes: a piece's footprint is a quarter-turned rectangle, so its
  * rectangle is its shape; a wall is its straight body; a window is its span on its host.

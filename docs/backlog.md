@@ -274,12 +274,7 @@ Non-blockers from the second review of #968:
 - 3.18 · The playground's first-use bundle has about 1.9 KB of headroom left — done by #976 → archived (lab)
 - 3.19 · The compiler path has about 0.7 KB of headroom left — done by #1002 → archived (lab)
 - 3.19b · The first use has about 1.3 KB of headroom left after 3.19 — done by #1005 → archived (lab)
-
-### 3.20 · Reclaim the compiler chunk after the RM-D114 re-take UP — `note`
-
-**Done in dc9069276.** The compiler now reads the shared doorway clearance, circulation work limit, room types and input graph directly. Door and circulation rule diagnostics load with lint. The Plan JSON exporter loads with its lazy consumers, including the 3D preview. The room-ring helpers and overall dimension extents still serve the drawing and its facts.
-
-Measured with `npm run size:embed` on 54be27b8f and dc9069276 (gzip bytes). The compiler chunk fell from 310,248 to 295,727 B. The compiler path fell from 333,610 to 319,079 B, the embed path from 319,648 to 305,127 B, and first use from 438,247 to 423,739 B. At measured size × 1.025 rounded up to the next thousand, their budgets fall from 339,000 to 328,000 B, 324,000 to 313,000 B, and 446,000 to 435,000 B respectively. The remaining headroom on each path is below glTF-Transform's ~19,900 B.
+- 3.20 · Reclaim the compiler chunk after the RM-D114 re-take UP — done by dc9069276
 
 ### 3.21 · Local-gate hook: known bypasses and false blocks — `todo`
 

@@ -76,11 +76,14 @@ const TYPE_ONLY_VIEW_REFERENCE = new Map<string, string[]>([["src/scene.ts", ['i
 const VIEW_IMPORT = /from\s+["'][^"']*\bview\/[^"']*["']|import\s*\(\s*["'][^"']*\bview\/[^"']*["']/g;
 
 suite("describe()/lint() are blind to the axonometric", () => {
-  it("the walk reaches the shared input graph and room types without loading the Plan JSON exporter", () => {
+  it("the walk reaches the shared input graph and room types", () => {
     expect(SUMMARY_MODULES.length).toBeGreaterThan(OLD_LIST_LENGTH);
     expect(SUMMARY_MODULES).toContain("src/plan-json/input-graph.ts");
     expect(SUMMARY_MODULES).toContain("src/plan-json/room-types.ts");
-    expect(SUMMARY_MODULES).not.toContain("src/plan-json/to-json.ts");
+  });
+
+  it("the walk follows runtime re-exports from the Plan JSON entry point", () => {
+    expect(closure([resolvePath("src/plan-json.ts")])).toContain(resolvePath("src/plan-json/to-json.ts"));
   });
 
   it("the module list is real — a grep over missing files passes vacuously", () => {

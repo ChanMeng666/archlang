@@ -1,7 +1,7 @@
 /**
- * The walk-through landing rule, `W_DOORWAY_BLOCKED` (`doorwayBlocked`), and the move it offers as a
- * fix (card AF9, `src/lint/doorway-move.ts`). It shares its approach measurement with `describe --facts clearances`.
- * The move search reuses the opening rules' own.
+ * The walk-through landing rule (`W_DOORWAY_BLOCKED`) and its move fix.
+ * The move search must stay off the compiler chunk. On the describe() path, clearance-facts.ts
+ * must not import doorway.ts. It reads the shared blockedApproach measure from clearance-measure.ts.
  */
 
 import { rectOf } from "../../analyze.js";
