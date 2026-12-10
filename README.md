@@ -73,7 +73,7 @@ Draw [stairs](https://archlang.uk/reference#vertical-circulation-—-stair-eleva
 
 [archlang-mep](https://archlang.uk/extend#community-packages) by bytesCaleb (MIT) draws the preliminary electrical and plumbing sheets shown here. It is an independent community package. ArchLang's maintainers have not reviewed it. Its sheets are not a compliance check.
 
-<a href="https://archlang.uk/extend#community-packages"><img src="./docs-site/public/community/furnished-flat-mep.svg" width="100%" alt="The furnished ArchLang flat beside electrical and plumbing sheets from archlang-mep, an independent community package." /></a>
+<a href="https://archlang.uk/extend#community-packages"><img src="./docs-site/public/community/furnished-flat-mep.svg" width="100%" alt="The furnished ArchLang flat beside preliminary electrical and plumbing sheets from archlang-mep, an independent community package by bytesCaleb (not reviewed by ArchLang's maintainers). The sheets are not a compliance check." /></a>
 
 Starting from a photo? [archlang.uk/from-an-image](https://archlang.uk/from-an-image) · Change one room? [archlang.uk/edit-one-room](https://archlang.uk/edit-one-room)
 

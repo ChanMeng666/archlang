@@ -23,6 +23,6 @@ The independent community package `archlang-mep` by bytesCaleb (MIT) drew the tw
 ArchLang's maintainers have not reviewed the package.
 Its sheets are not a compliance check. See the [community listing criteria](/reference#community-packages).
 
-[![The furnished ArchLang flat beside electrical and plumbing sheets from archlang-mep, an independent community package.](/community/furnished-flat-mep.svg)](/community/furnished-flat-mep.svg)
+[![The furnished ArchLang flat beside preliminary electrical and plumbing sheets from archlang-mep, an independent community package by bytesCaleb (not reviewed by ArchLang's maintainers). The sheets are not a compliance check.](/community/furnished-flat-mep.svg)](/community/furnished-flat-mep.svg)
 
 With Node.js 20 or later, run `npx archlang-mep plan.arch`. [Source and MIT licence](https://github.com/bytesCaleb/archlang-mep)

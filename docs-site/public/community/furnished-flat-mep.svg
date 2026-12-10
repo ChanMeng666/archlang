@@ -1,7 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="1080" height="582" viewBox="0 0 1080 582" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="1080" height="648" viewBox="0 0 1080 648" font-family="Helvetica, Arial, sans-serif">
 <title>Furnished flat with electrical and plumbing sheets by archlang-mep</title>
-<rect width="1080" height="582" fill="white"/>
-<text x="180" y="35" text-anchor="middle" font-size="24" font-weight="600" fill="#212733">ArchLang floor plan</text>
+<rect width="1080" height="648" fill="white"/>
+<!-- ArchLang panel -->
+<text x="180" y="35" text-anchor="middle" font-size="18" font-weight="600" fill="#212733">ArchLang floor plan</text>
 <svg x="0" y="46" width="360" height="445" viewBox="-1100 -1350 10800 13350" overflow="hidden">
 <defs><pattern id="panel0-poche" patternUnits="userSpaceOnUse" width="60" height="60" patternTransform="rotate(45)"><rect width="60" height="60" fill="#e9e4db"/><line x1="0" y1="0" x2="0" y2="60" stroke="#b9b1a4" stroke-width="6.3"/></pattern></defs>
 <rect x="-3431.25" y="-3333.75" width="14850" height="21000" fill="#ffffff"/>
@@ -453,62 +454,10 @@
 <line x1="-842.43" y1="10942.43" x2="-757.57" y2="10857.57" stroke="#0E5484" stroke-width="9"/>
 <text x="-887.5" y="5400" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(90 -887.5 5400)">11000</text>
 </g>
-<g id="panel0-A-ANNO" inkscape:groupmode="layer" inkscape:label="A-ANNO">
-<polygon points="-100,13232.5 2975,13232.5 2975,14932.5 -100,14932.5" fill="none" stroke="#333333" stroke-width="9"/>
-<text x="-64" y="13317.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central" font-weight="600">ROOM SCHEDULE</text>
-<line x1="-100" y1="13402.5" x2="2975" y2="13402.5" stroke="#333333" stroke-width="9"/>
-<text x="37.5" y="13487.5" font-size="76" fill="#888888" text-anchor="middle" dominant-baseline="central" font-weight="600">NO.</text>
-<text x="211" y="13487.5" font-size="76" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">NAME</text>
-<line x1="175" y1="13402.5" x2="175" y2="14762.5" stroke="#333333" stroke-width="6.5"/>
-<text x="2239" y="13487.5" font-size="76" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">AREA (CENTRELINE, m²)</text>
-<line x1="1175" y1="13402.5" x2="1175" y2="14932.5" stroke="#333333" stroke-width="6.5"/>
-<text x="2939" y="13487.5" font-size="76" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">NET AREA (m²)</text>
-<line x1="2275" y1="13402.5" x2="2275" y2="14932.5" stroke="#333333" stroke-width="6.5"/>
-<line x1="-100" y1="13572.5" x2="2975" y2="13572.5" stroke="#333333" stroke-width="9"/>
-<text x="37.5" y="13657.5" font-size="95" fill="#333333" text-anchor="middle" dominant-baseline="central">01</text>
-<text x="211" y="13657.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">Living / Dining</text>
-<text x="2239" y="13657.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">28.00</text>
-<text x="2939" y="13657.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">26.43</text>
-<text x="37.5" y="13827.5" font-size="95" fill="#333333" text-anchor="middle" dominant-baseline="central">02</text>
-<text x="211" y="13827.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">Kitchen</text>
-<text x="2239" y="13827.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">12.92</text>
-<text x="2939" y="13827.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">11.86</text>
-<line x1="-100" y1="13742.5" x2="2975" y2="13742.5" stroke="#333333" stroke-width="6.5"/>
-<text x="37.5" y="13997.5" font-size="95" fill="#333333" text-anchor="middle" dominant-baseline="central">03</text>
-<text x="211" y="13997.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">Utility</text>
-<text x="2239" y="13997.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">6.12</text>
-<text x="2939" y="13997.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">5.53</text>
-<line x1="-100" y1="13912.5" x2="2975" y2="13912.5" stroke="#333333" stroke-width="6.5"/>
-<text x="37.5" y="14167.5" font-size="95" fill="#333333" text-anchor="middle" dominant-baseline="central">04</text>
-<text x="211" y="14167.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">Hall</text>
-<text x="2239" y="14167.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">10.08</text>
-<text x="2939" y="14167.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">9.02</text>
-<line x1="-100" y1="14082.5" x2="2975" y2="14082.5" stroke="#333333" stroke-width="6.5"/>
-<text x="37.5" y="14337.5" font-size="95" fill="#333333" text-anchor="middle" dominant-baseline="central">05</text>
-<text x="211" y="14337.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">Bedroom 1</text>
-<text x="2239" y="14337.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">14.40</text>
-<text x="2939" y="14337.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">13.28</text>
-<line x1="-100" y1="14252.5" x2="2975" y2="14252.5" stroke="#333333" stroke-width="6.5"/>
-<text x="37.5" y="14507.5" font-size="95" fill="#333333" text-anchor="middle" dominant-baseline="central">06</text>
-<text x="211" y="14507.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">Bedroom 2</text>
-<text x="2239" y="14507.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">11.20</text>
-<text x="2939" y="14507.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">10.40</text>
-<line x1="-100" y1="14422.5" x2="2975" y2="14422.5" stroke="#333333" stroke-width="6.5"/>
-<text x="37.5" y="14677.5" font-size="95" fill="#333333" text-anchor="middle" dominant-baseline="central">07</text>
-<text x="211" y="14677.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central">Bath</text>
-<text x="2239" y="14677.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">8.00</text>
-<text x="2939" y="14677.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">7.12</text>
-<line x1="-100" y1="14592.5" x2="2975" y2="14592.5" stroke="#333333" stroke-width="6.5"/>
-<line x1="-100" y1="14762.5" x2="2975" y2="14762.5" stroke="#333333" stroke-width="9"/>
-<text x="-64" y="14847.5" font-size="95" fill="#333333" text-anchor="start" dominant-baseline="central" font-weight="600">TOTAL</text>
-<text x="2239" y="14847.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central" font-weight="600">90.72</text>
-<text x="2939" y="14847.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central" font-weight="600">83.64</text>
-</g>
 <g><polygon points="8275,-737.5 8162.5,-377.5 8275,-456.25 8387.5,-377.5" fill="#333333" transform="rotate(0 8275 -512.5)"/><text x="8275" y="-841.5" font-size="130" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
-<g><rect x="-100" y="12062.5" width="500" height="70" fill="#333333"/><rect x="400" y="12062.5" width="500" height="70" fill="none" stroke="#333333" stroke-width="9"/><text x="-100" y="12232.5" font-size="100" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="900" y="12232.5" font-size="100" fill="#333333" text-anchor="middle" dominant-baseline="central">1 m</text></g>
-<g><rect x="6800" y="12062.5" width="1700" height="920" fill="none" stroke="#333333" stroke-width="9"/><text x="6885" y="12177.5" font-size="76" fill="#888888" dominant-baseline="central">PROJECT</text><text x="8415" y="12177.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">Furnished Flat</text><text x="6885" y="12407.5" font-size="76" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="8415" y="12407.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="6800" y1="12292.5" x2="8500" y2="12292.5" stroke="#333333" stroke-width="4.5"/><text x="6885" y="12637.5" font-size="76" fill="#888888" dominant-baseline="central">DATE</text><text x="8415" y="12637.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-26</text><line x1="6800" y1="12522.5" x2="8500" y2="12522.5" stroke="#333333" stroke-width="4.5"/><text x="6885" y="12867.5" font-size="76" fill="#888888" dominant-baseline="central">SCALE</text><text x="8415" y="12867.5" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1:50</text><line x1="6800" y1="12752.5" x2="8500" y2="12752.5" stroke="#333333" stroke-width="4.5"/></g>
 </svg>
-<text x="540" y="35" text-anchor="middle" font-size="24" font-weight="600" fill="#212733">Electrical</text>
+<!-- End ArchLang panel -->
+<text x="540" y="35" text-anchor="middle" font-size="18" font-weight="600" fill="#212733">Electrical (preliminary) — archlang-mep</text>
 <svg x="360" y="46" width="360" height="445" viewBox="-1100 -1350 10800 13350" overflow="hidden">
 <defs><pattern id="panel1-poche" patternUnits="userSpaceOnUse" width="60" height="60" patternTransform="rotate(45)"><rect width="60" height="60" fill="#efedea"/><line x1="0" y1="0" x2="0" y2="60" stroke="#d6d2cc" stroke-width="6.3"/></pattern></defs>
 <rect x="-940" y="-5075" width="28090" height="21000" fill="#ffffff"/>
@@ -945,32 +894,6 @@
 <text x="5840" y="8357.5" font-size="125" fill="#a3a3a3" text-anchor="middle" dominant-baseline="central">11.2 m²</text>
 <text x="7400" y="8765" font-size="175" fill="#555555" text-anchor="middle" dominant-baseline="central" font-weight="600">Bath</text>
 <text x="7400" y="8957.5" font-size="125" fill="#a3a3a3" text-anchor="middle" dominant-baseline="central">8.0 m²</text>
-<text x="10500" y="-100" font-size="119" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="700">ELECTRICAL PLAN  (preliminary)</text>
-<text x="11227.25" y="956" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Ceiling light</text>
-<text x="11227.25" y="1616" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">LED downlight</text>
-<text x="11227.25" y="2276" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Exterior wall light</text>
-<text x="11227.25" y="2936" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Light switch</text>
-<text x="11227.25" y="3596" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Extractor fan / rangehood</text>
-<text x="11227.25" y="4256" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Double power point</text>
-<text x="11227.25" y="4916" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Dedicated point / isolator</text>
-<text x="11227.25" y="5576" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Smoke alarm (photoelectric)</text>
-<text x="11227.25" y="6236" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Heat pump, indoor unit</text>
-<text x="11227.25" y="6896" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Heat pump, outdoor unit</text>
-<text x="11227.25" y="7556" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Switchboard</text>
-<text x="11227.25" y="8216" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Meter box (exterior)</text>
-<text x="11227.25" y="8876" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Switching link</text>
-<text x="11227.25" y="9536" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Heat pump pipe run</text>
-<text x="18500" y="956" font-size="119" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="700">Circuit schedule (indicative)</text>
-<text x="18500" y="1814" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">L1  Lighting, living areas + outside  (16)</text>
-<text x="18500" y="2474" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">L2  Lighting, bedrooms, bath, hall, alarms  (12)</text>
-<text x="18500" y="3134" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">P1  Power, kitchen bench  (6)</text>
-<text x="18500" y="3794" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">P2  Power, living, entry, hall, bath  (8)</text>
-<text x="18500" y="4454" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">P3  Power, bedrooms  (6)</text>
-<text x="18500" y="5114" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">C1  Oven / hob (isolator)  (1)</text>
-<text x="18500" y="5774" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">C3  Heat pump  (1)</text>
-<text x="18500" y="7094" font-size="98.18" fill="#b91c1c" text-anchor="start" dominant-baseline="central" font-weight="400">For discussion only. Final design, circuits and</text>
-<text x="18500" y="7754" font-size="98.18" fill="#b91c1c" text-anchor="start" dominant-baseline="central" font-weight="400">certification by a registered electrician (AS/NZS 3000).</text>
-<text x="18500" y="8414" font-size="98.18" fill="#b91c1c" text-anchor="start" dominant-baseline="central" font-weight="400">Rules: NZ common practice, not yet checked against the standards.</text>
 </g>
 <g id="panel1-E-LITE" inkscape:groupmode="layer" inkscape:label="E-LITE">
 <circle cx="4750" cy="5430" r="29.75" fill="#b45309" stroke="#b45309" stroke-width="11.7"/>
@@ -1066,17 +989,6 @@
 <line x1="7321.13" y1="9521.13" x2="7478.87" y2="9678.87" stroke="#b45309" stroke-width="11.7"/>
 <line x1="7321.13" y1="9678.87" x2="7478.87" y2="9521.13" stroke="#b45309" stroke-width="11.7"/>
 <line x1="7400" y1="9600" x2="6900" y2="8150" stroke="#b45309" stroke-width="8.1" stroke-dasharray="81 54"/>
-<circle cx="10900" cy="956" r="111.56" fill="none" stroke="#b45309" stroke-width="11.7"/>
-<line x1="10821.13" y1="877.13" x2="10978.87" y2="1034.87" stroke="#b45309" stroke-width="11.7"/>
-<line x1="10821.13" y1="1034.87" x2="10978.87" y2="877.13" stroke="#b45309" stroke-width="11.7"/>
-<circle cx="10900" cy="1616" r="66.94" fill="none" stroke="#b45309" stroke-width="11.7"/>
-<circle cx="10900" cy="1616" r="23.8" fill="#b45309" stroke="#b45309" stroke-width="11.7"/>
-<polygon points="10810.75,2244.76 10989.25,2244.76 10989.25,2276 10810.75,2276" fill="#b45309" stroke="#b45309" stroke-width="11.7"/>
-<circle cx="10900" cy="2325.09" r="44.63" fill="none" stroke="#b45309" stroke-width="11.7"/>
-<circle cx="10900" cy="2936" r="29.75" fill="#b45309" stroke="#b45309" stroke-width="11.7"/>
-<line x1="10900" y1="2936" x2="10981.81" y2="3017.81" stroke="#b45309" stroke-width="11.7"/>
-<line x1="10981.81" y1="3017.81" x2="11016.03" y2="2989.55" stroke="#b45309" stroke-width="11.7"/>
-<line x1="10766.13" y1="8876" x2="11033.88" y2="8876" stroke="#b45309" stroke-width="8.1" stroke-dasharray="81 54"/>
 </g>
 <g id="panel1-M-HVAC" inkscape:groupmode="layer" inkscape:label="M-HVAC">
 <polygon points="6810.75,8060.75 6989.25,8060.75 6989.25,8239.25 6810.75,8239.25" fill="none" stroke="#0369a1" stroke-width="11.7"/>
@@ -1091,14 +1003,6 @@
 <circle cx="5750" cy="520" r="66.94" fill="none" stroke="#0369a1" stroke-width="11.7"/>
 <text x="5750" y="520" font-size="66.94" fill="#0369a1" text-anchor="middle" dominant-baseline="central" font-weight="700">F</text>
 <text x="5750" y="691.06" font-size="68.43" fill="#0369a1" text-anchor="middle" dominant-baseline="central" font-weight="600">RH</text>
-<polygon points="10810.75,3506.75 10989.25,3506.75 10989.25,3685.25 10810.75,3685.25" fill="none" stroke="#0369a1" stroke-width="11.7"/>
-<circle cx="10900" cy="3596" r="66.94" fill="none" stroke="#0369a1" stroke-width="11.7"/>
-<text x="10900" y="3596" font-size="66.94" fill="#0369a1" text-anchor="middle" dominant-baseline="central" font-weight="700">F</text>
-<polygon points="10662,6176.5 11138,6176.5 11138,6295.5 10662,6295.5" fill="none" stroke="#0369a1" stroke-width="11.7"/>
-<text x="10900" y="6236" font-size="74.38" fill="#0369a1" text-anchor="middle" dominant-baseline="central" font-weight="700">HP</text>
-<polygon points="10721.5,6806.75 11078.5,6806.75 11078.5,6985.25 10721.5,6985.25" fill="none" stroke="#0369a1" stroke-width="11.7"/>
-<text x="10900" y="6896" font-size="74.38" fill="#0369a1" text-anchor="middle" dominant-baseline="central" font-weight="700">HP</text>
-<line x1="10766.13" y1="9536" x2="11033.88" y2="9536" stroke="#0369a1" stroke-width="8.1" stroke-dasharray="54 54"/>
 </g>
 <g id="panel1-E-POWR" inkscape:groupmode="layer" inkscape:label="E-POWR">
 <polygon points="2325.63,-564.87 2328.16,-545.63 2335.59,-527.69 2347.41,-512.28 2362.81,-500.46 2380.75,-493.03 2400,-490.5 2419.25,-493.03 2437.19,-500.46 2452.59,-512.28 2464.41,-527.69 2471.84,-545.63 2474.38,-564.87" fill="#0f766e" stroke="#0f766e" stroke-width="11.7"/>
@@ -1166,14 +1070,6 @@
 <text x="7550" y="5760" font-size="62.47" fill="#ffffff" text-anchor="middle" dominant-baseline="central" font-weight="700">SB</text>
 <polygon points="8615.38,7669 8615.38,7431 8704.63,7431 8704.63,7669" fill="#ffffff" stroke="#111827" stroke-width="11.7"/>
 <text x="8660" y="7550" font-size="62.47" fill="#111827" text-anchor="middle" dominant-baseline="central" font-weight="700">MB</text>
-<polygon points="10825.63,4241.13 10828.16,4260.37 10835.59,4278.31 10847.41,4293.72 10862.81,4305.54 10880.75,4312.97 10900,4315.5 10919.25,4312.97 10937.19,4305.54 10952.59,4293.72 10964.41,4278.31 10971.84,4260.37 10974.38,4241.13" fill="none" stroke="#0f766e" stroke-width="11.7"/>
-<line x1="10876.2" y1="4254.51" x2="10876.2" y2="4287.24" stroke="#0f766e" stroke-width="11.7"/>
-<line x1="10923.8" y1="4254.51" x2="10923.8" y2="4287.24" stroke="#0f766e" stroke-width="11.7"/>
-<polygon points="10825.63,4901.13 10828.16,4920.37 10835.59,4938.31 10847.41,4953.72 10862.81,4965.54 10880.75,4972.97 10900,4975.5 10919.25,4972.97 10937.19,4965.54 10952.59,4953.72 10964.41,4938.31 10971.84,4920.37 10974.38,4901.13" fill="#0f766e" stroke="#0f766e" stroke-width="11.7"/>
-<polygon points="10781,7511.38 11019,7511.38 11019,7600.63 10781,7600.63" fill="#111827" stroke="#111827" stroke-width="11.7"/>
-<text x="10900" y="7556" font-size="62.47" fill="#ffffff" text-anchor="middle" dominant-baseline="central" font-weight="700">SB</text>
-<polygon points="10781,8171.38 11019,8171.38 11019,8260.63 10781,8260.63" fill="#ffffff" stroke="#111827" stroke-width="11.7"/>
-<text x="10900" y="8216" font-size="62.47" fill="#111827" text-anchor="middle" dominant-baseline="central" font-weight="700">MB</text>
 </g>
 <g id="panel1-E-FIRE" inkscape:groupmode="layer" inkscape:label="E-FIRE">
 <circle cx="3333" cy="4667" r="92.23" fill="none" stroke="#dc2626" stroke-width="11.7"/>
@@ -1186,14 +1082,9 @@
 <text x="2520" y="6200" font-size="89.25" fill="#dc2626" text-anchor="middle" dominant-baseline="central" font-weight="700">S</text>
 <circle cx="7820" cy="6200" r="92.23" fill="none" stroke="#dc2626" stroke-width="11.7"/>
 <text x="7820" y="6200" font-size="89.25" fill="#dc2626" text-anchor="middle" dominant-baseline="central" font-weight="700">S</text>
-<circle cx="10900" cy="5576" r="92.23" fill="none" stroke="#dc2626" stroke-width="11.7"/>
-<text x="10900" y="5576" font-size="89.25" fill="#dc2626" text-anchor="middle" dominant-baseline="central" font-weight="700">S</text>
 </g>
-<g><polygon points="26175,-1587.5 26062.5,-1227.5 26175,-1306.25 26287.5,-1227.5" fill="#333333" transform="rotate(0 26175 -1362.5)"/><text x="26175" y="-1691.5" font-size="130" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
-<g><rect x="-190" y="14025" width="500" height="70" fill="#333333"/><rect x="310" y="14025" width="500" height="70" fill="none" stroke="#333333" stroke-width="9"/><text x="-190" y="14195" font-size="100" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="810" y="14195" font-size="100" fill="#333333" text-anchor="middle" dominant-baseline="central">1 m</text></g>
-<g><rect x="24700" y="14025" width="1700" height="1150" fill="none" stroke="#333333" stroke-width="9"/><text x="24785" y="14140" font-size="76" fill="#888888" dominant-baseline="central">PROJECT</text><text x="26315" y="14140" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">Furnished Flat</text><text x="24785" y="14370" font-size="76" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="26315" y="14370" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="24700" y1="14255" x2="26400" y2="14255" stroke="#333333" stroke-width="4.5"/><text x="24785" y="14600" font-size="76" fill="#888888" dominant-baseline="central">DATE</text><text x="26315" y="14600" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-26</text><line x1="24700" y1="14485" x2="26400" y2="14485" stroke="#333333" stroke-width="4.5"/><text x="24785" y="14830" font-size="76" fill="#888888" dominant-baseline="central">DRAWING NO.</text><text x="26315" y="14830" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">E-01</text><line x1="24700" y1="14715" x2="26400" y2="14715" stroke="#333333" stroke-width="4.5"/><text x="24785" y="15060" font-size="76" fill="#888888" dominant-baseline="central">SCALE</text><text x="26315" y="15060" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1:50</text><line x1="24700" y1="14945" x2="26400" y2="14945" stroke="#333333" stroke-width="4.5"/></g>
 </svg>
-<text x="900" y="35" text-anchor="middle" font-size="24" font-weight="600" fill="#212733">Plumbing</text>
+<text x="900" y="35" text-anchor="middle" font-size="18" font-weight="600" fill="#212733">Plumbing (preliminary) — archlang-mep</text>
 <svg x="720" y="46" width="360" height="528.3333333333334" viewBox="-1100 -1350 10800 15850" overflow="hidden">
 <defs><pattern id="panel2-poche" patternUnits="userSpaceOnUse" width="60" height="60" patternTransform="rotate(45)"><rect width="60" height="60" fill="#efedea"/><line x1="0" y1="0" x2="0" y2="60" stroke="#d6d2cc" stroke-width="6.3"/></pattern></defs>
 <rect x="-850" y="-3101" width="27800" height="21000" fill="#ffffff"/>
@@ -1630,41 +1521,6 @@
 <text x="5840" y="8357.5" font-size="125" fill="#a3a3a3" text-anchor="middle" dominant-baseline="central">11.2 m²</text>
 <text x="7400" y="8765" font-size="175" fill="#555555" text-anchor="middle" dominant-baseline="central" font-weight="600">Bath</text>
 <text x="7400" y="8957.5" font-size="125" fill="#a3a3a3" text-anchor="middle" dominant-baseline="central">8.0 m²</text>
-<text x="10500" y="-100" font-size="119" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="700">PLUMBING + DRAINAGE PLAN  (preliminary)</text>
-<text x="11227.25" y="956" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Water toby / meter at boundary</text>
-<text x="11227.25" y="1616" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Main isolating valve</text>
-<text x="11227.25" y="2276" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Cold water point</text>
-<text x="11227.25" y="2936" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Hot water point</text>
-<text x="11227.25" y="3596" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Gully trap</text>
-<text x="11227.25" y="4256" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Overflow relief gully</text>
-<text x="11227.25" y="4916" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Inspection opening</text>
-<text x="11227.25" y="5576" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Vent pipe, size in mm beside it</text>
-<text x="11227.25" y="6236" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Sewer connection at boundary</text>
-<text x="11227.25" y="6896" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Cold water supply</text>
-<text x="11227.25" y="7556" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Hot water supply (untempered)</text>
-<text x="11227.25" y="8216" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Waste pipe to gully</text>
-<text x="11227.25" y="8876" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">WC discharge pipe</text>
-<text x="11227.25" y="9536" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Sanitary drain</text>
-<text x="18500" y="956" font-size="119" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="700">Fixtures connected</text>
-<text x="18500" y="1814" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">1 x kitchen sink, 3 DU</text>
-<text x="18500" y="2474" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">1 x dishwasher, 3 DU</text>
-<text x="18500" y="3134" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">1 x washing machine, 5 DU</text>
-<text x="18500" y="3794" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">1 x laundry tub, 5 DU</text>
-<text x="18500" y="4454" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">1 x vanity, 1 DU</text>
-<text x="18500" y="5114" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">1 x shower, 2 DU</text>
-<text x="18500" y="5774" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">1 x basin, 1 DU</text>
-<text x="18500" y="6434" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">1 x WC, 4 DU</text>
-<text x="18500" y="7094" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">1 x bath, 4 DU</text>
-<text x="18500" y="7754" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">1 x bidet, 1 DU</text>
-<text x="18500" y="8810" font-size="119" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="700">Drainage (G13/AS1, AS2)</text>
-<text x="18500" y="9668" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">29 discharge units, drain 100 mm at 1:60</text>
-<text x="18500" y="10328" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Invert 0.60 m deep at the head, 0.95 m at the boundary</text>
-<text x="18500" y="10988" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">ORG dish 150 mm below the lowest fixture overflow</text>
-<text x="18500" y="11648" font-size="98.18" fill="#1f2937" text-anchor="start" dominant-baseline="central" font-weight="400">Unless marked: waste 40 @ 1:40, WC 100 @ 1:40, drain 100 @ 1:60</text>
-<text x="18500" y="12968" font-size="98.18" fill="#b91c1c" text-anchor="start" dominant-baseline="central" font-weight="400">For discussion only. Depths assume level ground: confirm the</text>
-<text x="18500" y="13628" font-size="98.18" fill="#b91c1c" text-anchor="start" dominant-baseline="central" font-weight="400">council connection depth before setting levels. A certifying</text>
-<text x="18500" y="14288" font-size="98.18" fill="#b91c1c" text-anchor="start" dominant-baseline="central" font-weight="400">plumber and drainlayer confirm sizes, falls and vents, and the</text>
-<text x="18500" y="14948" font-size="98.18" fill="#b91c1c" text-anchor="start" dominant-baseline="central" font-weight="400">work needs building consent (NZBC G12/G13).</text>
 </g>
 <g id="panel2-P-DOMW" inkscape:groupmode="layer" inkscape:label="P-DOMW">
 <polygon points="6983.19,14018.19 7146.81,14018.19 7146.81,14181.81 6983.19,14181.81" fill="none" stroke="#2563eb" stroke-width="11.7"/>
@@ -1745,14 +1601,6 @@
 <text x="7808.94" y="8570" font-size="68.43" fill="#dc2626" text-anchor="middle" dominant-baseline="central" font-weight="600">10</text>
 <polygon points="7017.4,11187.53 7112.6,11187.53 7065,11250" fill="#ffffff" stroke="#2563eb" stroke-width="11.7"/>
 <polygon points="7017.4,11312.48 7112.6,11312.48 7065,11250" fill="#ffffff" stroke="#2563eb" stroke-width="11.7"/>
-<polygon points="10818.19,874.19 10981.81,874.19 10981.81,1037.81 10818.19,1037.81" fill="none" stroke="#2563eb" stroke-width="11.7"/>
-<text x="10900" y="956" font-size="81.81" fill="#2563eb" text-anchor="middle" dominant-baseline="central" font-weight="700">T</text>
-<polygon points="10852.4,1553.53 10947.6,1553.53 10900,1616" fill="#ffffff" stroke="#2563eb" stroke-width="11.7"/>
-<polygon points="10852.4,1678.48 10947.6,1678.48 10900,1616" fill="#ffffff" stroke="#2563eb" stroke-width="11.7"/>
-<circle cx="10900" cy="2276" r="35.7" fill="#2563eb" stroke="#2563eb" stroke-width="11.7"/>
-<circle cx="10900" cy="2936" r="35.7" fill="#dc2626" stroke="#dc2626" stroke-width="11.7"/>
-<line x1="10766.13" y1="6896" x2="11033.88" y2="6896" stroke="#2563eb" stroke-width="14.4"/>
-<line x1="10766.13" y1="7556" x2="11033.88" y2="7556" stroke="#dc2626" stroke-width="14.4"/>
 </g>
 <g id="panel2-P-SANR" inkscape:groupmode="layer" inkscape:label="P-SANR">
 <line x1="6800" y1="250" x2="6800" y2="-900" stroke="#92400e" stroke-width="12.6" stroke-dasharray="108 54"/>
@@ -1815,21 +1663,7 @@
 <circle cx="5565" cy="14100" r="92.23" fill="none" stroke="#78350f" stroke-width="11.7"/>
 <circle cx="5565" cy="14100" r="37.19" fill="#78350f" stroke="#78350f" stroke-width="11.7"/>
 <text x="5565" y="14271.06" font-size="68.43" fill="#78350f" text-anchor="middle" dominant-baseline="central" font-weight="600">0.95 m deep</text>
-<circle cx="10900" cy="3596" r="92.23" fill="none" stroke="#78350f" stroke-width="11.7"/>
-<text x="10900" y="3596" font-size="66.94" fill="#78350f" text-anchor="middle" dominant-baseline="central" font-weight="700">GT</text>
-<circle cx="10900" cy="4256" r="119" fill="#ffffff" stroke="#78350f" stroke-width="11.7"/>
-<text x="10900" y="4256" font-size="56.53" fill="#78350f" text-anchor="middle" dominant-baseline="central" font-weight="700">ORG</text>
-<polygon points="10855.38,4871.38 10944.63,4871.38 10944.63,4960.63 10855.38,4960.63" fill="#78350f" stroke="#78350f" stroke-width="11.7"/>
-<circle cx="10900" cy="5576" r="66.94" fill="none" stroke="#78350f" stroke-width="11.7"/>
-<text x="10900" y="5576" font-size="66.94" fill="#78350f" text-anchor="middle" dominant-baseline="central" font-weight="700">V</text>
-<circle cx="10900" cy="6236" r="92.23" fill="none" stroke="#78350f" stroke-width="11.7"/>
-<circle cx="10900" cy="6236" r="37.19" fill="#78350f" stroke="#78350f" stroke-width="11.7"/>
-<line x1="10766.13" y1="8216" x2="11033.88" y2="8216" stroke="#92400e" stroke-width="12.6" stroke-dasharray="108 54"/>
-<line x1="10766.13" y1="8876" x2="11033.88" y2="8876" stroke="#78350f" stroke-width="19.8" stroke-dasharray="162 54"/>
-<line x1="10766.13" y1="9536" x2="11033.88" y2="9536" stroke="#78350f" stroke-width="23.4" stroke-dasharray="216 81"/>
 </g>
-<g><polygon points="25975,-1937.5 25862.5,-1577.5 25975,-1656.25 26087.5,-1577.5" fill="#333333" transform="rotate(0 25975 -1712.5)"/><text x="25975" y="-2041.5" font-size="130" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
-<g><rect x="-100" y="15448" width="500" height="70" fill="#333333"/><rect x="400" y="15448" width="500" height="70" fill="none" stroke="#333333" stroke-width="9"/><text x="-100" y="15618" font-size="100" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="900" y="15618" font-size="100" fill="#333333" text-anchor="middle" dominant-baseline="central">1 m</text></g>
-<g><rect x="24500" y="15448" width="1700" height="1150" fill="none" stroke="#333333" stroke-width="9"/><text x="24585" y="15563" font-size="76" fill="#888888" dominant-baseline="central">PROJECT</text><text x="26115" y="15563" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">Furnished Flat</text><text x="24585" y="15793" font-size="76" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="26115" y="15793" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="24500" y1="15678" x2="26200" y2="15678" stroke="#333333" stroke-width="4.5"/><text x="24585" y="16023" font-size="76" fill="#888888" dominant-baseline="central">DATE</text><text x="26115" y="16023" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-26</text><line x1="24500" y1="15908" x2="26200" y2="15908" stroke="#333333" stroke-width="4.5"/><text x="24585" y="16253" font-size="76" fill="#888888" dominant-baseline="central">DRAWING NO.</text><text x="26115" y="16253" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">P-01</text><line x1="24500" y1="16138" x2="26200" y2="16138" stroke="#333333" stroke-width="4.5"/><text x="24585" y="16483" font-size="76" fill="#888888" dominant-baseline="central">SCALE</text><text x="26115" y="16483" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1:50</text><line x1="24500" y1="16368" x2="26200" y2="16368" stroke="#333333" stroke-width="4.5"/></g>
 </svg>
+<text x="540" y="606" text-anchor="middle" font-size="18" fill="#212733"><tspan>Electrical and plumbing sheets drawn by archlang-mep 0.2.0 (bytesCaleb, MIT), an independent community package.</tspan> <tspan x="540" dy="25">Not reviewed by ArchLang's maintainers. Not a compliance check. Preliminary, for discussion only.</tspan></text>
 </svg>

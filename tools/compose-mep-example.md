@@ -6,20 +6,21 @@ The input was `examples/furnished-flat.arch` at ArchLang commit
 `c300c86b7a44e3483b2188192ce319fa592391bb`. The comparison was made on 2026-12-10.
 
 To reproduce it, set `REPO` to the absolute path of the built ArchLang checkout.
-Use a separate working directory for the community package. With the sample and
-compiler from the recorded commit, run these commands in that directory.
+Use a separate working directory for the pinned community package. Run these
+commands there. For a refresh, compile the floor plan with the current checkout.
 
 ```sh
 npm install --no-save archlang-mep@0.2.0 @chanmeng666/archlang@1.72.1
 plan="$REPO/examples/furnished-flat.arch"
 node "$REPO/dist/cli.js" compile "$plan" -o plan.svg --json
 npx --no-install archlang-mep "$plan" -o mep -f svg,png
-node "$REPO/tools/compose-mep-example.mjs" plan.svg mep/electrical.svg mep/plumbing.svg furnished-flat-mep.svg
+node "$REPO/tools/compose-mep-example.mjs" plan.svg mep/electrical.svg mep/plumbing.svg "$REPO/docs-site/public/community/furnished-flat-mep.svg"
 ```
 
-The composition script crops the three SVG viewports at the same scale and adds
-a caption above each one. The plumbing crop extends to the connections outside
-the flat. The sheet margins, schedules and legends fall outside the crops.
+The composition script keeps the panels at the same scale. It removes marks
+outside each crop, including the legends, schedules and title blocks. The
+plumbing crop includes the connections outside the flat. The image labels each
+panel and credits the community package in its footer.
 
 The playground thumbnail is a 720-pixel-wide raster of the complete comparison.
 Set `OUT` to the working directory used for the sheets above. From the repository

@@ -74,7 +74,7 @@ const LIMITS = {
       </p>
       <p class="isisnt__links">
         <a href="/extend#community-packages">
-          <img src="/community/furnished-flat-mep.svg" alt="The furnished ArchLang flat beside electrical and plumbing sheets from archlang-mep, an independent community package." width="540" height="291" loading="lazy" />
+          <img src="/community/furnished-flat-mep.svg" alt="The furnished ArchLang flat beside preliminary electrical and plumbing sheets from archlang-mep, an independent community package by bytesCaleb (not reviewed by ArchLang's maintainers). The sheets are not a compliance check." width="540" height="324" loading="lazy" />
         </a>
       </p>
       <p class="isisnt__links">
