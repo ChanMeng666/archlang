@@ -70,7 +70,15 @@ import {
 } from "../geometry/polygon.js";
 import { fmt3, fmtMessage, fmtTenthsOf2dp, MODEL_RANGE_MM } from "../num-format.js";
 import { noteMetres, noteSnap, noteSquare, roomSizeLooksMetric } from "../ir/silent-accepts.js";
-import { FLOOR_MATERIALS, type FloorMaterial, floorHatch, hatchId, isFloorMaterial } from "../hatches.js";
+import {
+  BOARDS_MATERIAL,
+  boardsPatternId,
+  FLOOR_MATERIALS,
+  type FloorMaterial,
+  floorHatch,
+  hatchId,
+  isFloorMaterial,
+} from "../hatches.js";
 import { LABEL_AREA_DROP, LABEL_NAME_RISE } from "../text-layout.js";
 import type { Theme } from "../theme.js";
 import type { FixtureMaterial } from "./fixtures-glyphs.js";
@@ -792,7 +800,7 @@ export const room: ElementDef = {
   drawCost: (resolved) => {
     const r = resolved as RRoom;
     const leader = r.label && r.labelAt === undefined ? 2 : 0;
-    return (r.floor ? 4 : 3) + leader;
+    return (r.floor || r.boards ? 4 : 3) + leader;
   },
 
   render(resolved, ctx: RenderCtx): SceneNode[] {
@@ -828,6 +836,23 @@ export const room: ElementDef = {
         layer: "floor",
         prim: { t: "hatch", region: [ring.map((p) => ({ ...p }))], material: spec.material, scale: 1, angle: 0 },
         paint: { fill: `url(#${hatchId(spec)})`, fillRule: "nonzero" },
+      });
+    }
+    // `floor boards …` (issue #1323): the seams, from the same ring, in a pattern laid in plan mm.
+    if (r.boards) {
+      const { width, joint, angle, origin } = r.boards;
+      const boards = { width, joint, angle, origin: { x: origin.x, y: origin.y } };
+      nodes.push({
+        layer: "floor",
+        prim: {
+          t: "hatch",
+          region: [roomRing(r).map((p) => ({ ...p }))],
+          material: BOARDS_MATERIAL,
+          scale: 1,
+          angle,
+          boards,
+        },
+        paint: { fill: `url(#${boardsPatternId(boards)})`, fillRule: "nonzero" },
       });
     }
 

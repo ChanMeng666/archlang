@@ -33,7 +33,7 @@ import type { Bounds, Vec, WallSegment } from "./geometry.js";
 import { add, mul, normal, segmentsOfWall, sub, tangentDoorLeaves, unit } from "./geometry.js";
 import type { Point } from "./ast.js";
 import { facetsOf } from "./elements/facets.js";
-import { floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
+import { boardsFieldsUsed, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
 import { openBoundaryIds } from "./opening-junctions.js";
 import type { FacadeOpening, Side, SideGeom } from "./facade.js";
@@ -1549,6 +1549,8 @@ function drawStorey(
     floorMaterialsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room")),
     wallInk,
   );
+  // `floor boards` fields (issue #1323): their patterns are laid in plan mm, apart from `hatches`.
+  const boardFields = boardsFieldsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room"));
   for (const pushed of lowerWallSet(demolished, [], ctxFor("wall"), "dashed", work)) {
     nodes.push({ ...pushed, layer: "wallFill" });
   }
@@ -1844,6 +1846,7 @@ function drawStorey(
     title: ir.title,
     name: ir.name,
     hatches,
+    ...(boardFields.length > 0 ? { boards: boardFields } : {}),
     chrome,
     ...(sheet ? { sheet } : {}),
     // Opt-in accessibility metadata (ADR 0007 pattern): carry the accessible

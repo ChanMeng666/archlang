@@ -26,7 +26,7 @@ import type { NorthDir, Point, TitleNode } from "./ast.js";
 import type { ChromeLayout } from "./chrome-layout.js";
 import type { Span } from "./diagnostics.js";
 import type { Bounds } from "./geometry.js";
-import type { HatchSpec } from "./hatches.js";
+import type { BoardsField, HatchSpec } from "./hatches.js";
 import type { ResolvedSheet } from "./sheet.js";
 import type { Theme } from "./theme.js";
 
@@ -249,7 +249,17 @@ export type ScenePrim =
    * one shared `<pattern>` for a single region (a legend swatch) without a second pattern —
    * and a node that sets neither draws exactly as it always has.
    */
-  | { t: "hatch"; region: Point[][]; material: string; scale: number; angle: number; origin?: Point; zoom?: number }
+  | {
+      t: "hatch";
+      region: Point[][];
+      material: string;
+      scale: number;
+      angle: number;
+      origin?: Point;
+      zoom?: number;
+      /** A `floor boards` field (material `boards`): its seams in plan mm. */
+      boards?: BoardsField;
+    }
   /** A text label. `value` is the raw (unescaped) string; backends escape on emit. */
   | {
       t: "text";
@@ -411,6 +421,8 @@ export interface Scene {
   caption?: string;
   /** Distinct hatch specs in use (stable order), so the SVG backend can emit a `<pattern>` per spec. */
   hatches: HatchSpec[];
+  /** Distinct `floor boards` fields in use (first appearance), one `<pattern>` each. Absent when none. */
+  boards?: BoardsField[];
   /**
    * Page-chrome layout computed by `toScene` (the margins already shape
    * `width`/`height`). Backends use it when present instead of re-running

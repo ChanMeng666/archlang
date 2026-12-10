@@ -15,6 +15,7 @@
  * the unparameterised hatch.
  */
 
+import type { Point } from "./ast.js";
 import { EXTRA_THIN_RATIO } from "./scene.js";
 
 export interface HatchCtx {
@@ -849,6 +850,63 @@ const META: Record<string, HatchMeta> = {
     },
   },
 };
+
+/**
+ * A `floor boards` field as the drawing needs it (issue #1323): the seams of straight boards in plan
+ * millimetres, never the sheet's hatch module. The seams run in direction `angle` (degrees clockwise
+ * from +x, y down) and lie half a pitch either side of every board centre line through `origin`.
+ * Two rooms with the same field share one `<pattern>`, which is what carries the seams on through
+ * an opening between them.
+ */
+export interface BoardsField {
+  /** Board face width, mm. */
+  width: number;
+  /** Clear gap between long edges, mm: the pitch is `width + joint`. */
+  joint: number;
+  /** Board direction, degrees in [0, 180). */
+  angle: number;
+  /** A point on a board's centre line. */
+  origin: Point;
+}
+
+/** The material word a board field's hatch primitive carries. */
+export const BOARDS_MATERIAL = "boards";
+
+/** The `<pattern>` id of a board field: every measure in it, so equal fields share one pattern. */
+export function boardsPatternId(b: BoardsField): string {
+  const tag = (n: number): string => String(n).replace(/-/g, "n").replace(/\./g, "_");
+  return `boards-w${tag(b.width)}-j${tag(b.joint)}-a${tag(b.angle)}-x${tag(b.origin.x)}-y${tag(b.origin.y)}`;
+}
+
+/** The distinct board fields of a set of rooms, in first-appearance order. */
+export function boardsFieldsUsed(rooms: readonly { boards?: BoardsField }[]): BoardsField[] {
+  const out = new Map<string, BoardsField>();
+  for (const r of rooms) {
+    if (r.boards === undefined) continue;
+    const { width, joint, angle, origin } = r.boards;
+    const f = { width, joint, angle, origin: { x: origin.x, y: origin.y } };
+    const id = boardsPatternId(f);
+    if (!out.has(id)) out.set(id, f);
+  }
+  return [...out.values()];
+}
+
+/**
+ * A board field's `<pattern>`: one tile a pitch wide, its seam a hairline at half a pitch, in plan
+ * millimetres (`userSpaceOnUse`, no hatch module, so the pitch holds at every paper scale). The tile
+ * is laid out for boards along y and turned to the field's `angle` about its `origin`, which puts a
+ * board centre line on the origin and the seams at `origin ± pitch * (k + 1/2)` across the boards.
+ */
+export function boardsPattern(b: BoardsField, c: Pick<HatchCtx, "fmt" | "thin" | "line">): string {
+  const pitch = b.width + b.joint;
+  const turn = b.angle - 90;
+  const xf = `translate(${c.fmt(b.origin.x)} ${c.fmt(b.origin.y)})` + (turn === 0 ? "" : ` rotate(${c.fmt(turn)})`);
+  return (
+    `<pattern id="${boardsPatternId(b)}" patternUnits="userSpaceOnUse" width="${c.fmt(pitch)}" height="${c.fmt(pitch)}" patternTransform="${xf}">` +
+    `<line x1="${c.fmt(pitch / 2)}" y1="0" x2="${c.fmt(pitch / 2)}" y2="${c.fmt(pitch)}" stroke="${c.line}" stroke-width="${c.fmt(hairline(c.thin))}"/>` +
+    `</pattern>`
+  );
+}
 
 /** Is `name` one of the patterns a room's `floor` takes? */
 export function isFloorMaterial(name: string): name is FloorMaterial {

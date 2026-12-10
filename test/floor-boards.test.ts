@@ -1,0 +1,149 @@
+/**
+ * `floor boards <width>x<length> [joint <gap>] [along x|y|<degrees>] [origin (x,y)]` (issue #1323,
+ * `docs/plans/product-roadmap/design/floor-boards.md`): reading, printing, the measures' domains and
+ * the seams the SVG draws. The byte-identity law for plans without the form is
+ * `test/floor-boards-byte-identity.test.ts`.
+ *
+ * The set-out the issue asks for: boards 240 wide with a 1 mm joint, so a 241 mm pitch, along y,
+ * a board centred on the archway's axis x = 1845. The seams either side of the axis then lie at
+ * x = 1724.5 and 1965.5, in both rooms, so the field runs on through the 1800 mm opening.
+ */
+
+import { describe as suite, expect, it } from "vitest";
+import { compile, describe, format, lint } from "../src/index.js";
+import { TWO_ROOMS } from "./tables/floor-boards-plans.js";
+
+const BOARDS = "floor boards 240x7000 joint 1 along y origin (1845,0)";
+
+/** The issue's two-room plan with both rooms boarded by `clause`, at `scale`. */
+function boarded(clause = BOARDS, scale = "1:50"): string {
+  return TWO_ROOMS.replace('label "Stube" uses living', `label "Stube" uses living ${clause}`)
+    .replace('label "Wohnzimmer" uses living', `label "Wohnzimmer" uses living ${clause}`)
+    .replace("scale 1:50", `scale ${scale}`);
+}
+
+/** A one-room plan whose room line ends in `tail`. */
+const oneRoom = (tail: string): string =>
+  `plan "p" {\n  units mm\n  room id=a at (0,0) size 4000x3000 label "A" uses living ${tail}\n}\n`;
+
+const codes = (src: string): (string | undefined)[] => compile(src, { noCache: true }).diagnostics.map((d) => d.code);
+
+/** The `<pattern>` elements a board field draws with, by id. */
+function boardPatterns(svg: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of svg.matchAll(/<pattern id="(boards-[^"]*)"[^>]*>.*?<\/pattern>/g)) out.set(m[1]!, m[0]);
+  return out;
+}
+
+/** The seams a board pattern draws across the boards, from its tile and its transform. */
+function seamsOf(pattern: string): { pitch: number; first: number; turn: number } {
+  const pitch = Number(/ width="([^"]+)"/.exec(pattern)![1]);
+  const tx = Number(/translate\(([^ )]+)/.exec(pattern)![1]);
+  const x1 = Number(/<line x1="([^"]+)"/.exec(pattern)![1]);
+  const turn = Number(/rotate\(([^)]+)\)/.exec(pattern)?.[1] ?? 0);
+  return { pitch, first: tx + x1, turn };
+}
+
+suite("floor boards — reading and printing", () => {
+  it("compiles the issue's plan with no diagnostic", () => {
+    expect(codes(boarded())).toEqual([]);
+  });
+
+  it("takes the clauses after the size in any order, and prints them in one order", () => {
+    const a = format(oneRoom("floor boards 240x7000 origin (1845, 0) along y joint 1"));
+    const b = format(oneRoom("floor boards 240x7000 joint 1 along y origin (1845,0)"));
+    expect(a).toBe(b);
+    expect(a).toContain("floor boards 240x7000 joint 1 along y origin (1845, 0)");
+    expect(format(a)).toBe(a);
+  });
+
+  it("keeps a size written as expressions and an angle", () => {
+    const src = `plan "p" {\n  units mm\n  let BW = 240\n  room id=a at (0,0) size 4000x3000 floor boards BW x 7000 along 30\n}\n`;
+    expect(codes(src)).toEqual([]);
+    expect(format(src)).toContain("floor boards BW x 7000 along 30");
+  });
+
+  it("leaves a bare `floor boards` the unknown floor word it always was", () => {
+    expect(codes(oneRoom("floor boards"))).toEqual(["W_UNKNOWN_MATERIAL"]);
+  });
+
+  it("refuses a clause written twice", () => {
+    expect(codes(oneRoom("floor boards 240x7000 joint 1 joint 2"))).toContain("E_DUP_CLAUSE");
+  });
+});
+
+suite("floor boards — the measures' domains", () => {
+  it.each([
+    ["a zero width", "floor boards 0x7000"],
+    ["a negative length", "floor boards 240 x -1"],
+    ["a negative joint", "floor boards 240x7000 joint -1"],
+  ])("%s is E_FLOOR_BOARDS and draws no boards", (_what, tail) => {
+    const out = compile(oneRoom(tail), { noCache: true });
+    expect(out.diagnostics.map((d) => d.code)).toEqual(["E_FLOOR_BOARDS"]);
+    expect(boardPatterns(out.svg).size).toBe(0);
+  });
+
+  it("holds the origin to the modelling range", () => {
+    expect(codes(oneRoom("floor boards 240x7000 origin (100000000, 0)"))).toContain("E_OUT_OF_RANGE");
+  });
+
+  it("puts the diagnostic on the measure that is out of its domain", () => {
+    const src = oneRoom("floor boards 240x7000 joint -1");
+    const d = compile(src, { noCache: true }).diagnostics[0]!;
+    expect(src.slice(d.span!.start, d.span!.end)).toBe("-1");
+  });
+});
+
+suite("floor boards — the seams in the SVG", () => {
+  it.each(["1:50", "1:100"])("at %s: one pattern for both rooms, a board centred on x = 1845", (scale) => {
+    const svg = compile(boarded(BOARDS, scale), { noCache: true }).svg;
+    const patterns = boardPatterns(svg);
+    expect(patterns.size).toBe(1);
+    const [id, pattern] = [...patterns][0]!;
+    // Both rooms fill with the one pattern, so the seams run on through the opening.
+    expect(svg.split(`url(#${id})`).length - 1).toBe(2);
+    expect(pattern).toContain('patternUnits="userSpaceOnUse"');
+    const { pitch, first, turn } = seamsOf(pattern);
+    expect(pitch).toBe(241);
+    expect(turn).toBe(0);
+    // Seams at first + k * pitch: the two either side of the axis.
+    expect(first).toBe(1965.5);
+    expect(first - pitch).toBe(1724.5);
+  });
+
+  it("keeps the pitch in plan millimetres whatever the paper scale", () => {
+    const at = (scale: string) =>
+      [...boardPatterns(compile(boarded(BOARDS, scale), { noCache: true }).svg).values()][0]!;
+    expect(seamsOf(at("1:20"))).toEqual(seamsOf(at("1:100")));
+  });
+
+  it("turns the tile to the board direction", () => {
+    const turn = (along: string) =>
+      seamsOf(
+        [
+          ...boardPatterns(compile(oneRoom(`floor boards 240x7000 along ${along}`), { noCache: true }).svg).values(),
+        ][0]!,
+      ).turn;
+    expect(turn("x")).toBe(-90);
+    expect(turn("y")).toBe(0);
+    expect(turn("30")).toBe(-60);
+    // A half-turn draws the same lines.
+    expect(turn("210")).toBe(-60);
+    expect(turn("-90")).toBe(0);
+  });
+
+  it("gives rooms with different origins their own patterns", () => {
+    const src = boarded().replace(
+      /(label "Wohnzimmer" uses living floor boards 240x7000 joint 1 along y origin )\(1845,0\)/,
+      "$1(1900,0)",
+    );
+    expect(boardPatterns(compile(src, { noCache: true }).svg).size).toBe(2);
+  });
+});
+
+suite("floor boards — drawing only", () => {
+  it("moves neither describe() nor lint()", () => {
+    expect(describe(boarded())).toEqual(describe(TWO_ROOMS));
+    expect(lint(boarded())).toEqual(lint(TWO_ROOMS));
+  });
+});

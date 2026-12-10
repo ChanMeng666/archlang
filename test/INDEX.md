@@ -247,6 +247,8 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/fixture-byte-identity.test.ts` — Full-SVG pins for the fixture-symbol layer. Imports `src/index.ts`.
 - `test/fixture-classifier-drift.test.ts` — Drift guards for the fixture classifier lists. Imports `src/elements/fixtures-glyphs.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/ir.ts`, `src/lint/rules/per-room.ts`, `src/parser.ts`.
 - `test/fixture-orientation.test.ts` — the shared back-edge ⇄ quarter-turn mapping; backingWallForRoomEdge / wallBackedEdges; backCandidateEdges — the footprint's aspect constrains the back; derived… Imports `src/analyze.ts`, `src/fixture-orientation.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `test/helpers/diag.ts`.
+- `test/floor-boards-byte-identity.test.ts` — `floor boards` (issue #1323, `docs/plans/product-roadmap/design/floor-boards.md`): the byte-identity law. Imports `src/cli/io.ts`, `src/index.ts`, `src/parser.ts`, `src/registry.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/floor-boards-law.ts`.
+- `test/floor-boards.test.ts` — `floor boards <width>x<length> [joint <gap>] [along x|y|<degrees>] [origin (x,y)]` (issue #1323, `docs/plans/product-roadmap/design/floor-boards.md`): reading, printing, the measures' domains and the seams the SVG draws. Imports `src/index.ts`, `test/tables/floor-boards-plans.ts`.
 - `test/floor-materials-byte-identity.test.ts` — The floor words `timber`, `carpeting`, `stone` (`room … floor <word>`) and the `outdoor` kinds `sand`, `soil` (card RM8.7, design `docs/plans/product-roadmap/design/visual-language.md` §3): the byte-identity law, one... Imports `src/ast.ts`, `src/cli/io.ts`, `src/hatches.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/af7-notes.ts`, `test/helpers/block-stair-law.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/tables/floor-materials-plans.ts`.
 - `test/fmt-lossless.test.ts` — M.8 / AF6 — `arch fmt` prints every number literal losslessly: the text reads back as the same double, so a formatted plan compiles to the same drawing, facts and findings, and `fmt` stays a fixed point. Imports `src/index.ts`, `src/lexer.ts`, `src/num-format.ts`.
 - `test/font-cjk-pins.test.ts` — the CJK font package's version, its exact pin in the core, its files and its recorded SHA-256 are pinned on every PR (release.yml only checked the version at tag time) Imports `test/helpers/digest.ts`.
@@ -663,6 +665,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/finish-furnish-shared.ts` — imports `src/furnish.ts`, `src/index.ts`, `src/world.ts`, `test/helpers/corpus.ts`.
 - `test/helpers/finish-shared.ts` — imports `src/furnish.ts`, `src/index.ts`, `src/world.ts`, `test/helpers/corpus.ts`.
 - `test/helpers/fixable-codes-check.ts` — imports `src/fixable-codes.ts`.
+- `test/helpers/floor-boards-law.ts` — imports `test/helpers/law-digest.ts`, `test/tables/floor-boards-plans.ts`.
 - `test/helpers/glyph-extent.ts` — imports `src/ast.ts`, `src/scene.ts`.
 - `test/helpers/handedness-survey.ts` — imports `src/scene.ts`, `src/theme.ts`.
 - `test/helpers/interiors-meet.ts` — imports `src/ast.ts`.
@@ -694,6 +697,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/tables/datum-ground-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
 - `test/tables/equivariance-known.ts` — imports `test/helpers/d4-oracle.ts`.
 - `test/tables/equivariance-storeys-cases.ts` — imports `src/index.ts`, `src/parser.ts`, `test/helpers/d4-oracle.ts`, `test/helpers/shaft-equivariance-models.ts`, `test/tables/equivariance-known.ts`.
+- `test/tables/floor-boards-plans.ts` — imports `test/helpers/law-digest.ts`.
 - `test/tables/floor-materials-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
 - `test/tables/gaps-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
 - `test/tables/setting-repeated-plans.ts` — imports `test/helpers/law-digest.ts`.
