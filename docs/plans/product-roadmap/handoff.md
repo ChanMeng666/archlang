@@ -11,13 +11,14 @@
 
 ## 2. 下一步（按车道）
 
-**2026-12-10：issue 与反馈分流（已落地）。** train #1371（`62b9a67da`）合并了 #1366（VS Code 格式化文档，CP.4）、#1367（社区包在 README、文档首页、/extend 与 playground 的链接，及 playground 的旧图提示；RM-D183）、#1368（中国住宅建议档按 GB 55038-2025 更新，RM1.8b）、#1369（spec 删减，RM9.69）。RM9.68 等 #1323 贡献者回复再动；spec 已为它留出 150 个 UTF-16 码元（测试守着），设计稿在 `design/floor-boards.md`。裁定见 `rulings.md` §6.72–§6.73。
+**2026-12-10/11 恢复点。** 1.73.0 已发布（§3）。下次发布等所有者另行决定。eval 暂不复测（RM-D185），ArchCanvas 的核心升级仍由所有者暂缓。
 
-私有证据包：archlang-lab 的 `plans/product-roadmap/evidence/2026-12-10-issue-feedback-triage/`（含 `findings.json`）。
+- 独立社区包 `archlang-mep` 的静态样图已上 README、文档首页、扩展页与 playground（#1373，RM-D184）。夜间兼容哨兵已落地（#1374，RM9.70、RM-D186）。发布检查读取提示性结果。只按包的最新发布版计算连续不兼容，超过 30 天或作者放弃维护时按 RM-D186 派生接管。
+- #1323 已[跟进](https://github.com/ChanMeng666/archlang/issues/1323#issuecomment-7582664802)。#1369 为 RM9.68 在 spec 留了 150 个 UTF-16 码元，测试守住余量。跟进回复链接了[地板纵缝设计稿](design/floor-boards.md)，下一步等贡献者。
 
 **2026-12-10：吞吐与线束一轮（`cards.md` 的 TR 卡）。** 测得的结论：单次 CI 运行不长，贵的是每个改动要过几遍门。当天的裁定在 `rulings.md` §6.65–§6.71（RM-D164…RM-D178）；哪些是所有者亲口、哪些是受托，以本文件 § 4 为准，这里不重复。**下一步是 TR25：** 等合并记录覆盖满七天（约 2026-12-17）后复测，读运行再下结论；它还要按生成索引分别报漂移红的 PR 运行数（RM-D172 的反向条件），并按风险层级报评审产出（RM-D177 的反向条件）。**开着的余项（以 `cards.md` 为准）：** TR26、TR27、TR29–TR34、TR36–TR41；TR32、TR33 的依赖是触发条件，其余都写“依赖无（线下）”。**提议改 CI 或合并规则之前**，先读 `cards.md` 里 TR16 起的各卡，和私有记录 archlang-lab/plans/harness-and-throughput-2026-12-10.md：它列出了已按证据否决的方案与测得的数字。**协调者的建议，不是裁定：** TR25 报告之前不再开新一轮 CI 改动。
 
-**DXF 交付（2026-12-06 加，12-07 更新）：** RM4.3（图层线宽）、RM4.3d、RM4.3b、RM4.3c 都已合并。实测发现 main 的 DXF 头写 AC1015 但正文是 R12 写法，AutoCAD（TrueView 自带的内核 `accoreconsole`）、ODA 与 Autodesk Viewer 整份拒读；RM4.3d（#1223）写成完整的 R2000 文件，RM4.3b（#1227）给图案填充写定义线（AutoCAD 与 ODA 此前默默丢掉它们），RM4.3c（#1222）把 ezdxf 读回放进 CI（`check:dxf`），ODA 往返与 AutoCAD 内核打开/打印只在本地跑（许可未确认；PyMuPDF 渲染也只在本地，AGPL）。现在全部示例 AutoCAD 内核能打开、ODA 往返完整。所有者 2026-12-07 在 DWG TrueView 屏幕上看过 studio：墙是粗线、墙内有斜线。2026-12-07：RM4.3e（#1248，train #1253）与 RM4.3f（#1250，train #1255）都已合并。RM4.3e：Viewer 实测单块图案填充约 10 万段（只算画出的短线）时被静默丢掉，上限取一半 5 万，超过时比例放大到最小整数倍（示例里只有 ferry-terminal 两层木地板与 health-centre 沙地 ×2）；卡里写的"Design is empty"没能复现。RM4.3f：结构律查指针类型、保留块改到 0 层（摘要钉移动由入库的撤销投影证明）、deck/paving 对齐 SVG、concrete 的 DXF 线宽改 hairline（所有者：只改 DXF）、PyMuPDF 不进 CI（所有者）。DXF 交付的卡已做完；这些修复同样要等下一次发版。实测证据、Viewer 截图、AutoCAD 打印件与二分用的脚本在 archlang-lab 的 `plans/product-roadmap/evidence/2026-12-06-cad-interop/`；RM4.3e 的 Viewer 密度实测（方法、各档段数、人工一轮截图、比对脚本）在同目录旁的 `2026-12-07-rm43e/`。DWG TrueView 2027（含可脚本化的 `accoreconsole`）、ODA File Converter、LibreCAD 与一套按 `e2e/requirements*.txt` 锁定版本的 ezdxf 环境已装在所有者的机器上；路径、版本、许可、重装方法与本地跑全量 `check:dxf` 的命令在 archlang-lab 的 `tools/cad-readers.md`（本仓公开文档不写本机路径）。ArchLang 1.71.1 及更早版本写出的 DXF AutoCAD 打不开；这些修复要等下一次发版（每次发版所有者单独决定）和 ArchCanvas 升级（所有者暂缓）才到 ArchCanvas，archcanvas `docs/TODO.md` 已写明在那之前不给 CAD 试用者发 DXF。
+**DXF 交付（2026-12-06 加，12-07 更新）：** RM4.3（图层线宽）、RM4.3d、RM4.3b、RM4.3c 都已合并。实测发现 main 的 DXF 头写 AC1015 但正文是 R12 写法，AutoCAD（TrueView 自带的内核 `accoreconsole`）、ODA 与 Autodesk Viewer 整份拒读；RM4.3d（#1223）写成完整的 R2000 文件，RM4.3b（#1227）给图案填充写定义线（AutoCAD 与 ODA 此前默默丢掉它们），RM4.3c（#1222）把 ezdxf 读回放进 CI（`check:dxf`），ODA 往返与 AutoCAD 内核打开/打印只在本地跑（许可未确认；PyMuPDF 渲染也只在本地，AGPL）。现在全部示例 AutoCAD 内核能打开、ODA 往返完整。所有者 2026-12-07 在 DWG TrueView 屏幕上看过 studio：墙是粗线、墙内有斜线。2026-12-07：RM4.3e（#1248，train #1253）与 RM4.3f（#1250，train #1255）都已合并。RM4.3e：Viewer 实测单块图案填充约 10 万段（只算画出的短线）时被静默丢掉，上限取一半 5 万，超过时比例放大到最小整数倍（示例里只有 ferry-terminal 两层木地板与 health-centre 沙地 ×2）；卡里写的"Design is empty"没能复现。RM4.3f：结构律查指针类型、保留块改到 0 层（摘要钉移动由入库的撤销投影证明）、deck/paving 对齐 SVG、concrete 的 DXF 线宽改 hairline（所有者：只改 DXF）、PyMuPDF 不进 CI（所有者）。DXF 交付的卡已做完。实测证据、Viewer 截图、AutoCAD 打印件与二分用的脚本在 archlang-lab 的 `plans/product-roadmap/evidence/2026-12-06-cad-interop/`；RM4.3e 的 Viewer 密度实测（方法、各档段数、人工一轮截图、比对脚本）在同目录旁的 `2026-12-07-rm43e/`。DWG TrueView 2027（含可脚本化的 `accoreconsole`）、ODA File Converter、LibreCAD 与一套按 `e2e/requirements*.txt` 锁定版本的 ezdxf 环境已装在所有者的机器上；路径、版本、许可、重装方法与本地跑全量 `check:dxf` 的命令在 archlang-lab 的 `tools/cad-readers.md`（本仓公开文档不写本机路径）。ArchLang 1.71.1 及更早版本写出的 DXF AutoCAD 打不开；这些修复已随 1.72.0 发布，到 ArchCanvas 仍等所有者决定升级，archcanvas `docs/TODO.md` 已写明在那之前不给 CAD 试用者发 DXF。
 
 **承重墙：所有者亲口批准纯标注的标记。** 所有者在对话里答“我选择批准”（`rulings.md` §6.64，RM-D163），答复了 RM-D161 留给所有者的问题。铁律 D25 改为：墙仍然没有结构属性、不做承重检查，唯一例外是墙上的纯标注 `load_bearing` 标记，只影响画法、图例和可选的 DXF 图层；编译器不从它推断、也不声称任何结构含义；文档和输出写明它是标注，不是结构校核；`shear`、`fire-rated` 仍然不做。`README.md` §4 的“不做”行相应收窄。RM9.63 从设计稿升为可排期的卡，在 `v3.md` §3 阶段 4，验收在 `cards.md`。只改了文档，没有改代码、spec 或 lint。发版和下游应用升级编译器的付费评测仍由所有者对每一次单独决定。
 
@@ -25,7 +26,7 @@
 
 **竞品对照后补进路线的五项。** 所有者答“要进路线图”（`rulings.md` §6.62，RM-D160）：承重墙 RM9.63（当时只出设计稿；后来所有者亲口批准纯标注的标记，见上一段）、英制输入归已有的 RM9.8、光标高亮 RM9.64（backlog UF.2）、净尺寸写房间 RM9.65（UF.5，先设计稿）、按房间类型的检查 RM9.66（先审计）。排期在 `v3.md` §3 的阶段 0、2、4、5。没有改任何代码、spec 或 lint。
 
-**2026-12-08（另一场）：开发搬到云端；目录与商店的发布路径收口。** 所有者把开发放到 Claude Projects（云端 thread）上，本地只留发版和要登录的事：规则在 `docs/agents/cloud.md`（云端缺什么、所有者专属的事、没有钩子时的本地门、REST 合并、云端准备发版 PR 而由所有者机器上的 thread 发版、用量约束；为什么不加 `v*` tag 规则集），裁定 RM-D153…RM-D159（`rulings.md` §6.61）。已合并：#1289（VS Code Marketplace 改 Trusted Publishing：一次 `gh workflow run publish-openvsx.yml --ref v<core>` 无 token 发 Marketplace 与 Open VSX，Chrome 上传只作后备；Marketplace 侧的策略已由协调者建好、状态 Active；下一次发版才是第一次真跑）；#1290（`docs/integrations.md` 的 OpenAI 第 6 步：发布后 OpenAI 自己重扫托管服务器，部署改了工具或说明后在门户按 Rescan）；#1291（Anthropic MCP 目录审核意见：服务器说明不再叫助手跑 `npx` 或 CLI；托管版 `compile` 去掉 `png` 与 `width`，npm 版保留；部署后从线上读回核对过，OpenAI 门户已 Rescan，O.11 因此关闭）。Claude 连接器目录已上线（https://claude.ai/directory/archlang，社区连接器）。Claude 插件目录仍未上线：申诉 CASE-E4AEBBE0 已发，约 2026-12-22 无回复就撤回重交（所有者已同意，§3）。新卡：HX.5（`spec.llm.md` 仍叫读者在 shell 里跑 `npx`，审核员可能再提）、O.20（`publish-openvsx.yml` 拉发布工具时开着安装脚本）。archcanvas 的 4 个停用云端定时任务已删除，提示词备份在 archcanvas-growth `ops/email-newsletter-stack.md`。目录与商店的现状以 `docs/seo.md` § 8 为准。
+**2026-12-08（另一场）：开发搬到云端；目录与商店的发布路径收口。** 所有者把开发放到 Claude Projects（云端 thread）上，本地只留发版和要登录的事：规则在 `docs/agents/cloud.md`（云端缺什么、所有者专属的事、没有钩子时的本地门、REST 合并、云端准备发版 PR 而由所有者机器上的 thread 发版、用量约束；为什么不加 `v*` tag 规则集），裁定 RM-D153…RM-D159（`rulings.md` §6.61）。已合并：#1289（VS Code Marketplace 改 Trusted Publishing：一次 `gh workflow run publish-openvsx.yml --ref v<core>` 无 token 发 Marketplace 与 Open VSX，Chrome 上传只作后备；Marketplace 侧的策略已由协调者建好、状态 Active）；#1290（`docs/integrations.md` 的 OpenAI 第 6 步：发布后 OpenAI 自己重扫托管服务器，部署改了工具或说明后在门户按 Rescan）；#1291（Anthropic MCP 目录审核意见：服务器说明不再叫助手跑 `npx` 或 CLI；托管版 `compile` 去掉 `png` 与 `width`，npm 版保留；部署后从线上读回核对过，OpenAI 门户已 Rescan，O.11 因此关闭）。Claude 连接器目录已上线（https://claude.ai/directory/archlang，社区连接器）。Claude 插件目录仍未上线：申诉 CASE-E4AEBBE0 已发，约 2026-12-22 无回复就撤回重交（所有者已同意，§3）。新卡：HX.5（`spec.llm.md` 仍叫读者在 shell 里跑 `npx`，审核员可能再提）、O.20（`publish-openvsx.yml` 拉发布工具时开着安装脚本）。archcanvas 的 4 个停用云端定时任务已删除，提示词备份在 archcanvas-growth `ops/email-newsletter-stack.md`。目录与商店的现状以 `docs/seo.md` § 8 为准。
 
 **2026-12-08：CV11 做完，UF.13 诊断，docs 站点等 npm。** `v3.md` §3 阶段 1b 核心车道第 0 项 CV11 已做：规则 `W_HOB_NO_LANDING`（#1092，`finish` 的点名例外是所有者裁定 RM-D150）与示例第二步（#1279，RM-D151）。issue #1273（backlog UF.13，英制字面量逐个舍入）按 RM-D149 只做诊断与文档（#1277），改语义挂在 RM9.8 下等所有者的 ADR。nightly #1282 的两个红：secrets 是 #1092 分支新提交的摘要行误报（指纹随 #1092 进了 `main`），e2e-prod 是 1.72.1 发布的时间差；后者由 #1284 根治（RM-D152）。三者经 train #1286 合并；合并后手动跑的 nightly（run 47840489322）全绿，#1282 已由它的报告任务关闭。教训写进了 `docs/agents/gotchas.md`（nightly 的 gitleaks 扫所有分支）与 `.claude/rules/docs-prose.md`（ADR 不写裁定号）。核心车道下一项是 backlog 3.20。
 
@@ -35,14 +36,13 @@
 
 **2026-12-02 3D 接缝一场：** 3D 预览里同饰面地板之间的接缝线、接缝处漏出的侧面、地板被洞口切开后的内部线已修（#1114，关键帧按 CI 重钉）；余项记为 backlog FS.1–FS.3（#1115）。FS.1（厚墙端头凸出薄墙外侧，平面与 3D 都有）由受托裁定 RM-D143 定为要改（`rulings.md` §6.56），范围限定为 T 形（端头落在另一道墙连续段内部），排在 `v3.md` §3 阶段 1b 的核心车道、1.70.0 之后；L 角与多墙汇交处的同类凸出另记 FS.4（`decision`，FS.1 落地后再定）；FS.2、FS.3 是 `todo`，未排期。
 
-**开着的 issue 与它们的卡（2026-12-10 读，以 `gh issue list` 为准）：** 关 issue 的做法：issue 要的东西全部合并进 `main`（或明确不做并说明理由）时，在 issue 上留一条交付说明再关；只做了一部分就留言说明、保持开着；PR 写 `Closes #n` 的，合并时自动关。
+**开着的 issue 与它们的卡（2026-12-11 读，以 `gh issue list` 为准）。** 本轮无 issue 解决或关闭。请求全部合并进 `main` 或明确不做并说明理由后，留言再关。部分交付时留言并保持开着。PR 写 `Closes #n` 的，合并时自动关。
 
 | issue | 卡 | 状态与关闭条件 |
 |---|---|---|
+| #1370 坡屋顶与斜顶棚 | — | 新报，待分流 |
+| #1323 实尺地板纵缝 | RM9.68（RM-D180），贡献者 PR 驱动 | 已跟进。等贡献者确认原点在板中心、241 mm 节距，给含 1800 mm 洞口的两房小图，并说明原生 PDF 是否必须印缝线 |
 | #1106 坡地车库（gerontec） | BW11、BW13（已做）、BW19、BW20（已做）；BW15 地形与挡土墙、BW16 DXF 场地导入（设计稿，阶段 4 之后） | 第一步已交付并在 issue 上说明；BW15/BW16 落地或明确不做时关 |
-| #1263 MEP 社区包 | RM-D179、RM-D183、RM-D184 | 已关。README、文档首页、[独立社区包列表](../../../docs-site/extend.md#community-packages)和 playground 展示同一套示例图。RM-D184 修订 RM-D183 的“playground 只链接到列表”，允许展示静态样图。RM-D148 继续禁止加载或运行第三方代码。 |
-| #1323 实尺地板纵缝 | RM9.68（RM-D180），贡献者 PR 驱动 | 开着。等贡献者确认放线（原点在板中心、241 mm 节距）、给含 1800 mm 洞口的两房小图、说明原生 PDF 是否必须印缝线。#1369 已留 150 个 UTF-16 码元；设计稿 `design/floor-boards.md`。 |
-| #684 GB 55038-2025 | RM1.8、RM1.8b（RM-D181） | 已答复并关闭。#1368 更新了引文与中国住宅建议档的阈值。 |
 | #681 `walls from rooms` 的墙段 | CRF1 → RM7.2（阶段 4） | RM7.2 合并时关 |
 | #405 德国图纸的缺口 | RM4.4（按触发） | 清单其余项做完或逐项说明不做时关；按 Daniel 规则不再追问 |
 | #344 从图片/PDF/分割图导入 | 阶段 5 的 RM3.3（按触发：第二个独立来源带样本来问） | 实验性导入的文档与工具已有；触发前保持开着 |
@@ -60,9 +60,9 @@
 
 | 日期 | 事 | 规则 |
 |---|---|---|
-
+| 2026-12-11 | [1.73.0 已发布](https://github.com/ChanMeng666/archlang/releases/tag/v1.73.0)（`v1.73.0` → `276d07dc5`） | 核心 1.73.0、MCP 0.2.60、VS Code 0.59.0（Marketplace 与 Open VSX）。`archlang-3d` 0.11.1、`arch-plan` 0.1.3、`archlang-font-cjk` 1.0.1 沿用 |
 | 约 2026-12-22 | Claude 插件目录申诉 CASE-E4AEBBE0 的期限 | 先在 Chrome 里读案件页；仍无回复就撤回提交（Settings → Withdraw，会关闭申诉）并用同一仓库、路径 `plugins/archlang` 重交（RM-D154，所有者已同意） |
-| 参考：之后 | 1.72.1 之后的下一个版本 | 要所有者对那一次的决定；ArchCanvas 升级由所有者暂缓 |
+| 待定 | 1.73.0 之后的下一个版本 | 由所有者对那一次另行决定 |
 
 | 2027-01-06 → 01-08 | RM1.1b 首次接触复测（第二次） | 版本照 `cards.md` RM1.1b（在别的版本上量要写明）；离线的部分（brief、计数、审计）代理可做；**付费的运行归所有者**（`eval:live` 等，iron-laws）；数字附在 01-09 的 agent-reach 读数里，结果记在 §6 |
 | 2027-01-09 | agent-reach 读数（窗口到 01-05） | 附 RM7.3 的三项自检 |
@@ -70,15 +70,12 @@
 
 ## 4. 只有所有者能做的事，与仍等所有者的裁定
 
-- **2026-12-10 所有者亲口裁定（RM-D183，`rulings.md` §6.73）：** README、文档站首页与 playground 均链接社区包列表，并明示包独立于 ArchLang、未经维护者审查、不作合规检查。
-- **2026-12-10 所有者亲口裁定（RM-D184，`rulings.md` §6.74）：** “必须在各个公共页面中展示示例设计图。” README、文档首页、扩展页与 playground 均展示静态样图，在图旁署名社区包及作者，保留 RM-D183 的三项说明。playground 不运行第三方代码。
-- **2026-12-10 所有者亲口裁定（RM-D185，`rulings.md` §6.74）：** RM9.69 后“暂不重新测试”，何时复测 eval 由所有者决定。本次发布“现在就可以发版”。
-- **2026-12-10 所有者亲口选择 “Canary + takeover trigger”（RM-D186，`rulings.md` §6.75）：** CP.5 / RM9.70 单独提 PR，每晚用新构建的核心运行固定版本的 archlang-mep，发布检查读取结果。不兼容持续超过 30 天或作者放弃维护时，保留 MIT 署名，派生到 `@chanmeng666`，像 archlang-3d 一样与核心同步维护。
+- **2026-12-10 所有者裁定：** 社区包展示、eval 与本次发布、兼容哨兵与接管条件见 `rulings.md` §6.73–§6.75（RM-D183…RM-D186）。
 - 决定下一次发布是否、何时发（1.65.0 已由 RM-D67 决定并发布，见 §1.2c 末行；1.66.0 由所有者 2026-11-21 交协调者判断，RM-D76，§6.33；1.67.0 由所有者 2026-11-22 交协调者判断，RM-D84，§6.36）；#603：RM-D43（2026-11-15）之后由 RM5.4（#781）迁移完，#603 已关（原 RM-D34 的"Show HN 之后"作废）。决定之后 tag 与发布链由代理跑，只在 OTP/2FA、登录、账号或令牌的创建、条款与声明的确认、本机文件选择器处停下。
 
 - **登录、2FA、站点权限授予、新账号、条款：** VS Code Marketplace 与 OpenAI 目录的发布已由 RM-D41 交给代理（含以后的版本），代理只在这些处停下；**新的或改变的声明先交所有者**。Cloudflare 控制台的改动（`docs/seo.md` § 8）。
 
-- **仍是所有者的（2026-11-22 UTC 更新）：** 1.67.0 之后下一次发布的决定；放宽检查或往上抬体积上限（每个 PR 各问一次；只有三条路径上限按规则往下重取已由 RM-D83 交给协调者，`viewBudget`、`growthBudget` 不在内）；RM1.1b（2027-01-06 → 01-08）里付费的运行；NR.16 概念表那一半要的 `SYNONYMS_VERSION` bump（backlog M.20a）；AF9 的阶段 B（RM-D70）；2026-12-01 Show HN；登录/2FA/条款（见上）；Docker 的 docker/mcp-registry#6704 等 Docker 合并；关 #544（代理也可以关，那是所有者在 #532 的线程）。
+- **仍是所有者的（2026-11-22 UTC 更新）：** 下一次发布的决定（§3）；放宽检查或往上抬体积上限（每个 PR 各问一次；只有三条路径上限按规则往下重取已由 RM-D83 交给协调者，`viewBudget`、`growthBudget` 不在内）；RM1.1b（2027-01-06 → 01-08）里付费的运行；NR.16 概念表那一半要的 `SYNONYMS_VERSION` bump（backlog M.20a）；AF9 的阶段 B（RM-D70）；2026-12-01 Show HN；登录/2FA/条款（见上）；Docker 的 docker/mcp-registry#6704 等 Docker 合并；关 #544（代理也可以关，那是所有者在 #532 的线程）。
 
 - **2026-12-02 的受托裁定（RM-D125…RM-D139，`rulings.md` §6.53、§6.54；所有者请协调者对“需要我亲自做判断的”各项做最佳决策并排期，只对那些件，可一句话推翻）：** 所有者同日裁定（§6.55）：1.70.0 在 P1 四张合并后发（RM-D140），RM9.27 措辞已定（RM-D141），花钱与登录的事搁置（RM-D142）。仍是所有者的：1.70.0 之后的下一次发版、RM1.1b 付费的部分。
 - **2026-11-30 的受托裁定（RM-D117、RM-D118，`rulings.md` §6.49；所有者说“请你帮我做出最佳决策，然后记录下来，本次对话不做具体的开发，仅做开发规划。”，只对这两件，可一句话推翻；协调者代记）：** HX.1 做托管服务器的 DXF 下载地址 `GET /dxf/<payload>`（仿 `/svg/`，只出 DXF）；HX.4 的公开描述先改措辞，不等 HX.1。卡在第 11 轨，都是 `todo`、没排日期，顺序就是门（RM-D27）：RM9.38（HX.4 第一步，纯文档，0.5 日）→ RM9.39（HX.1，约 3 日）→ RM9.40（HX.2 的限时试验，0.5 日，时限 1 日，停止条件在计划 § 6）；HX.3 仍 `parked`。ADR 0036（`docs/adr/0036-no-local-bridge-agents-reach-archlang-through-text.md`，Proposed）的第 1 至 3 条仍是所有者没有裁定的提案；第 4 条按上面的裁定走，ADR 末尾有补记。计划全文在 `docs/plans/hosted-export.md`，backlog 条目是 HX.1 至 HX.4。仍是所有者的：发布（HX.4 第二步的 `server.json` 随下一次发布，经 `release:pin`）、DNS 与 Workers 计划、平台测量若要求改 `cpu_ms` 或体积上限、以及上面任何一条的推翻。
