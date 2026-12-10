@@ -61,8 +61,9 @@ source (.arch)
   theme draws outlines only, and its bytes never move with the tints.
 - **Opt-in output leaves the default byte-identical** (`annotate`, `accessible`, `--error-svg`,
   heights, `--view`); never emit annotation unconditionally.
-- **Heights draw nothing** (`src/datum.ts`): `describe()` and Plan JSON report them only when the
-  source authored one, gated by the single whole-plan flag `ResolvedPlan._heightsAuthored`.
+- **Heights draw nothing by default** (`src/datum.ts`). RM-D188 permits opt-in clear-height contours,
+  their labels and selected room schedule cells. `describe()` and Plan JSON report heights only when
+  the source authored one, gated by the single whole-plan flag `ResolvedPlan._heightsAuthored`.
   Elevation accumulates the storeys below. **The view measures nothing**: `describe()` never
   imports `src/view/`, and `src/view/` uses no `Math.cos/sin/tan/atan` (not exactly rounded across
   platforms). A view refuses (exit 3) rather than falling back to the plan.

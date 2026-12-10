@@ -1,6 +1,6 @@
 # 21. Plan-first: the axonometric view is deprecated
 
-- **Status:** Accepted
+- **Status:** Accepted — Amended 2026-12-11
 - **Date:** 2026-09
 - **Scope:** `compile(src, { view })`, the CLI `--view` flag and `src/view/`. The height datum
   (`height`, `sill`, `head`, `describe().heights`, the Plan JSON height fields) is unchanged.
@@ -71,3 +71,17 @@ Tracked in `docs/backlog.md`. Prove the removal with a SHA-256 byte-identity swe
   `docs/agents/architecture.md`; rewrite the backlog note "The datum now has ONE consumer — the
   axonometric".
 - Note for the sweep: ripgrep treats `src/plan-json.ts` as binary, so use `grep -a` there.
+
+## Amendment (owner ruling, 2026-12-11)
+
+Heights remain data. On explicit request a floor plan may draw labelled 2D boundaries between
+chosen clear-height bands. Measure vertical clearance from the finished floor to the finished
+ceiling on that storey. A separately selected room schedule may print the horizontal area in
+each band and a named measurement profile's counted area. Both outputs use the same surfaces,
+so one edit updates the lines and figures together.
+
+Both selections default to off and preserve the existing output bytes. With either option on,
+only the selected contours, their labels and the selected schedule cells may change. Everything
+else stays byte-identical. Drawing options never change analytical facts. When the view is
+removed, keep this exception in the height rule. Sections, elevations, roof views and 3D meshes
+stay downstream.

@@ -954,9 +954,10 @@ with the removal of `while`/reassignment (its own checklist: 6.7), delete:
 - [ ] `VIEW_SVGS` in `scripts/gen-example-svgs.ts`, its `scripts/check-drift.ts` entries and
       `docs-site/public/view/*.svg`.
 - [ ] `docs/axonometric.md`, its `docs-site/sync-docs.mjs` line and its `docs-site/.gitignore` entry.
-- [ ] the `AGENTS.md` rule becomes "Heights draw nothing."; drop the view lines in
-      `docs/agents/architecture.md`; rewrite the P3-2 note "The datum now has ONE consumer — the
-      axonometric" below.
+- [ ] rebase the prepared `feat/remove-view` branch’s `AGENTS.md` line onto the amended height rule.
+      Remove the view clause and keep the RM-D188 exception for opt-in contours, their labels and
+      selected room schedule cells. Drop the view lines in `docs/agents/architecture.md` and rewrite
+      the P3-2 note "The datum now has ONE consumer — the axonometric" below.
 - [ ] prove it with a SHA-256 byte-identity sweep of `compile`, `describe` and `lint` over every example.
 
 The deletion is already prepared and red-teamed on branch `origin/feat/remove-view` (branched from
@@ -1293,6 +1294,7 @@ Recorded with reasons in ADR 0022; none was built this round.
 - **A daylight-ratio fact**: glazing over floor area from the height datum already authored.
 - **Roof ridges from the straight skeleton**: exact on ½ℤ for an integer rectilinear outline,
   but a roof plan is another drawing and a new language form.
+  The [sloped-ceiling cards](plans/product-roadmap/design/sloped-ceilings.md) use authored roof planes and can proceed independently of M.16.
 - **Dimension completeness** (P2-8): which plan lengths no `dim` fixes; a set difference.
 - **A deterministic `ownerOf`** for playground drag-to-edit: which literal owns a coordinate.
 - **Small-scope parameter enumeration**: compile a component over a small parameter grid and
@@ -2374,6 +2376,7 @@ rejects an unchecked detector. **Trigger:** the first example page whose plan wr
 A plan's roof becomes a hidden 150 mm flat slab (`roof-flat-150`); every surface says "no pitched
 roofs yet". **Gate:** a design note (which roof forms the core states, how the replay shows them)
 before any code; the laneway GLB pin moves only with its reason.
+See [RM9.72 and RM9.77](plans/product-roadmap/design/sloped-ceilings.md) for the authored planes, pitched preview and gable tops requested in #1370.
 
 ### 3D.5 · MP4 replays and byte ranges (measure) — `todo`
 

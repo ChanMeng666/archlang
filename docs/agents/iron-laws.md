@@ -106,7 +106,12 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
 - **ArchLang is plan-first: it draws 2D plans only** (ADR 0021). The axonometric view (`src/view/`,
   `--view`) is deprecated: fix nothing in it, promote it nowhere. It is deleted at the next major
   together with `while`/reassignment, and that deletion is already prepared (`docs/backlog.md`) —
-  rebase it, don't redo it. Heights are data, never a drawing.
+  rebase it, don't redo it. Heights are data. RM-D188 permits two explicit selections. A floor plan
+  may label and draw boundaries between chosen clear-height bands from that storey's finished floor
+  and ceiling. A selected room schedule may print band areas and a named profile's counted area.
+  Both are off by default, preserving the existing bytes. With either option on, only the selected
+  contours, their labels and the selected schedule cells may change. Everything else stays
+  byte-identical. Drawing options never change analytical facts. Sections, elevations, roof views and 3D meshes stay downstream.
 - **Generators**: derive templates from `KEYWORDS`/`RULES`/`buildManifest()`, and give each generator a
   guard that fails when a source-of-truth entry has no rendering.
 - **The byte-identity law's proof** is a SHA-256 sweep whose payload is SVG + `describe()` + `lint()`
