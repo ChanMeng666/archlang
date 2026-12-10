@@ -198,13 +198,19 @@ docs 站一页（名字可改，进 `sync-docs.mjs` 的 PAGES）：一个代理�
   - RM8.9：新家族清单、canonical 名与别名（避开 `test/helpers/new-families-law.ts` 的 `NEAR_WORDS`：`rack`、`lamp`、`table_lamp`、`stand`、`trunk`、`planter_box`、`stone`；`screen` 已是材质名；"院门"与 `fence` 头注释按名字推迟的 gate 怎样不冲突）；哪些有目录占地（决定 spec 成本）；挂墙物的默认挂高。
   - RM8.5：展示示例怎样合法进入 `test/new-families-byte-identity.test.ts` 扫描的语料（它扫描所有已发布平面与 `docs/` 的 Markdown 围栏）：一份带理由的名单，法则本身不放宽；新示例对其他字节恒等律语料的影响。
 
-### RM1.8 · 读 GB 55038-2025 原文（#684） — `todo` · 未估 · sonnet · 依赖无
+### RM1.8 · 读 GB 55038-2025 原文（#684） — `done`（研究） · sonnet · 依赖无
 
-读 GB 55038-2025 的官方原文（drawing-set D13：先取官方免费文本，取不到再请所有者手动打开；第三方镜像只能当 `S-full` 或 `S-secondary`）。回答 #684：它是否取代 GB 50096-2011 5.4.2 的 WC 1.1 m²、卫浴 2.0 m²；4.1.1、4.1.4 的下限与 `cn-residential-advisory` 现有值的关系。结论写回 #684，并按 §0 的五值标出读到的等级。注意这两个数在 `DEFAULT_RULESET` 里，动它们影响每张图，不只 cn。
+**2026-12-10 研究完成（RM-D181），待在 #684 回答后关闭。** [住建部公告第 39 号](https://www.mohurd.gov.cn/gongkai/zc/wjk/art/2025/art_66adac27fa2144bb86f98fe4c297efd6.html)（V）废止旧规 §5.4.4，保留 §§5.4.1–5.4.2；[GB 55038-2025 §4.1.6 原文，第 12 页](https://zjj.pingliang.gov.cn/cms_files/filemanager/1987368902/attach/20253/06629d2ef6434202ae298af85e382441.pdf#page=12)（V）给三件同室 2.5 m²，未给单件或两件另定面积；[旧规 §5.4.2 全文副本](https://gf.cabr-fire.com/m/article-7232.htm)（S-full）仍是两项默认值的出处。
 
-证明：#684 下的评论引条文号、版本与读到的文本来源；本卡不改代码。
+### RM1.8b · 校正卫浴引文与中国住宅建议阈值（#684，RM-D181） — `todo` · 1 日 · sonnet · 依赖 RM1.8（研究已完）
 
-不许：在本卡里改任何规则数字（动默认规则集的两个数另开卡，带语料扫描与字节变化说明）；把镜像标成 `V`；写"合规"。
+在 `src/lint/ruleset.ts` 和 `src/lint/provenance.ts` 同步出处。默认 WC 1.1 m²（单便器）与卫浴 2.0 m²（洗浴器配便器或洗面器）引 GB 50096-2011 §5.4.2 [S]，数值照旧。三件同室的 2.5 m² 单列出处 GB 55038-2025 §4.1.6 [V]。
+
+只在 `cn-residential-advisory` 调整卧室和厨房：卧室 5 m² 改引 GB 55038-2025 §4.1.1(1)，按 §4.1.1(3) 加卧室净短边 1800 mm，按 §4.1.4 将厨房使用面积从 4 改为 3.5 m²。这三条均为 [V]。
+
+**证明：** 用刚低于和恰好等于 1800 mm、3.5 m² 的夹具核对诊断；核对默认卫浴数值与两处出处。对外措辞为 “advisory, never compliance”。
+
+**另案待定：** §4.1.1(2) 给卧室兼起居室 9 m²，今天 `uses bedroom living` 取起居室的 10 m²。改变多用途房间如何取阈值要单独改规则。
 
 ### 第 8 轨（视觉）· 冻结期
 
@@ -462,7 +468,8 @@ agent-reach 读数（01-09，窗口到 01-05）与 RM-D2 读数（01-31，窗口
 
 opt-in 的 `describe --facts walls`（加进 `DESCRIBE_FACTS`，`src/describe.ts`）：输出 `walls from rooms` 推导的墙段。字段按 `_derivedWalls` 的真实形状：`points[]`、`closed`、`between` 或 `ring`（外圈只带 `ring`）、厚度、类别、状态；按墙 `id`（即 piece 名）与 `heights.walls[]`、`describe --facts quantities` 对齐。已有的 `describe().derived_walls[].name` 是 spec 名，一个 spec 对应多个 piece，两者不是一一对应；新事实与默认 `derived_walls` 的关系按设计稿写明。算第 7 轨（RM-D12，所有者 2026-11-11 批准；这样归类会让它不受 RM-D2 收缩的约束）。
 
-- 消费者照实写：没有具名读者；`archlang-section` 自己从 `walls_from_rooms` 的厚度重建墙，是**可能的读者**；排进来是因为 growth 2026-11-10 决策把它定为 IFC 下游包的前置。
+- 设计时的读者：`archlang-section` 自己从 `walls_from_rooms` 的厚度重建墙，是可能的读者；此卡是 IFC 下游包的前置。
+- **2026-12-10 证据（#1263，RM-D179）：** 第二个用途是 MEP 叠加包沿墙布管线，可从墙段事实取路径。记录需求，排期照旧。
 - 新事实进 `engineProbeParts`（`test/helpers/byte-identity-payload.ts`），让跨引擎探针读到它。
 - 工程量已有 `describe --facts quantities` 与 `arch takeoff`（`src/analyze/quantities.ts`），本卡不重复它们。
 - PR 动 `src/` 超过约 500 行就停下，回到主会话重划范围（growth 决策的规模门）。
@@ -1531,6 +1538,19 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 **不许：** 在 minor 版本里把重叠改成默认错误；改单个房间的面积定义；把重叠写成合规问题。
 
+### RM9.68 · 按实尺画地板纵缝，穿过洞口对缝（#1323，RM-D180） — `todo` · 3–5 日 · opus（独立评审） · 依赖贡献者确认放线并提供两房夹具
+
+**贡献者 PR 驱动，中档。** 开工前请确认原点在板中心、240 mm 板宽另加 1 mm 缝，请给出含 1800 mm 洞口的两房小图，并说明原生 PDF 是否必须印缝线。欢迎从 fork 提交，来稿时评审，不占 v3 §3 已排卡的位置。
+
+沿用 `floor boards <w>x<l> [joint <mm>] [along x|y|<deg>] [origin (x,y)]`。节距为板宽加缝宽，每条纵缝画一条线。长度只作图例的备料长度，端缝与错缝留到后续卡。两房规格与原点相同即对缝。SVG/PNG 按模型尺寸铺纹；DXF 原生 `HATCH` 用 `LINE` 写节距、角度与基点，过密时报带源码区间的诊断，不抽稀。原生 PDF 平涂，3D 用木地板饰面。
+
+**证明：**
+
+- 用两房夹具验证 1800 mm 洞口两侧对缝。沿 y 铺设时，原点 x = 1845 mm，节距 241 mm，两侧纵缝在 x = 1724.5 与 1965.5 mm。换出图比例，实距不变。
+- 读回 DXF 的图案定义，按模型坐标比对缝线基点、角度与节距。用过密夹具核对拒绝位置。
+- 用旋转和镜像的 `place` 验证 `transform` 同时变换原点和方向。
+- 用有无 `boards` 的同图验证 `describe()`、`lint()` 字节相同；对没有新写法的示例钉住 SVG、`describe()`、`lint()` 的 SHA-256 字节恒等律。
+
 ---
 
 ## 等待触发（不排期）
@@ -1544,8 +1564,8 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 | NZ/AU profile、`lint --brief`、FLOORA、MCP 工具分组 | 阶段 F 候选；不等 Show HN（RM-D43），评论与读数只给没开工的重排 |
 | 组件接缝单一所有者规则 | 两个 `place` 实例在共享边上对门洞冲突的真实用例 |
 | 占用分类、喷淋、地理锚点等建筑标志 | 非住宅疏散或室内地图的外部请求；届时单独提所有者裁定（`README.md` §4，挂起） |
-| 电气布置 overlay | 2027-01-31 前 Floorcraft 的电气功能显出用户反响（`README.md` §4）；只能是核心之外的包，开工前先看 #1263 的社区包是否已覆盖（RM-D147） |
-| 文档里的社区包列表，先链 #1263 的 MEP 叠加包 | 该包上了 npm（贡献者在 #1263 里给出包名）；注明不属于 ArchLang、未经审查、不做合规检查（RM-D147） |
+| 电气布置 overlay | 2027-01-31 前 Floorcraft 的电气功能显出用户反响（`README.md` §4）；#1263 的社区包已覆盖初步电气布置，后续先核对尚缺的用例。MEP 留在核心之外（RM-D147、RM-D179） |
+| 文档里的社区包列表，先链 #1263 的 MEP 叠加包 | 已触发并完成（RM-D179）：`archlang-mep` 已在 npm 发布，语言参考 § Community packages 已收录。列表进 `main` 后回复并关闭 #1263 |
 | PS0.16 升 E、无宿主门洞升 E | 2.0 major（与 V.5、V.6、6.7 同桶；RM-D16） |
 | CRF9 预览图 CJK 字体 | parked（Worker 体积，ADR 0034 的已知缺口） |
 | RM8.1 后的同类位置（楼梯梯段与平台、地面在门洞下的交界） | RM8.1 合并后仍有人指出 3D 的线或缝（`README.md` §5） |

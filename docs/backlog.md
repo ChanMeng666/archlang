@@ -482,6 +482,12 @@ rooms` and with walls of two thicknesses; reconciling inconsistent measurements 
 **Scheduled:** card RM9.65 in `docs/plans/product-roadmap/v3.md` §3 (a design draft first).
 Sources: https://news.ycombinator.com/item?id=50747519, https://news.ycombinator.com/item?id=50747352
 
+**Evidence (2026-12-10).** Survey-network adjustment is a closer analogue than SLAM for reconciling tape measurements
+([QGIS Survey Adjustment](https://plugins.qgis.org/plugins/survey_adjustment/) fits distances with uncertainties by least squares with robust weights,
+and [Survex](https://survex.com/) adjusts survey loops), while [magicplan](https://help.magicplan.app/magicplan-diagonal-measurements)
+and [Leica DISTO Plan](https://shop.leica-geosystems.com/lat/measurement-tools/disto/leica-disto-plan-app) capture diagonals,
+so a docs recipe could start with face-to-face lengths, a diagonal, a shared datum and a repeat measurement, leaving automatic fitting out of scope.
+
 ### UF.6 · A layout solver from a room programme — `decision`
 
 Two readers expected to list rooms, sizes and needs (a window or not, daily routes) and get a plan.
@@ -495,8 +501,9 @@ Asked for by two readers, including stud framing at US spacings and penetrations
 draws a plan only, with no structural or MEP model. **MEP ruled (RM-D147):** electrical, plumbing and HVAC
 stay out of the core, drawn by packages outside it through the public extension surface; a community
 package may be linked from the docs once it is on npm, marked as not part of ArchLang, not reviewed and
-not a compliance check. The CLI gains no `--plugin` loader for now (RM-D148). Issue #1263 proposes such a
-package: when it is published, add the link. Structural framing is still the owner's call.
+not a compliance check. The CLI gains no `--plugin` loader for now (RM-D148).
+The [Community packages](language-reference.md#community-packages) list opens with `archlang-mep` from #1263 (RM-D179).
+Structural framing is still the owner's call.
 **Load-bearing walls:** the owner approved, in person, an annotation-only `load_bearing` marker on walls, iron law D25's one exception (rendering, the legend and optionally a DXF layer; no structural inference or claim). Card RM9.63 in `docs/plans/product-roadmap/v3.md` §3 is the schedulable card. Structural checks, `shear` and `fire-rated` stay out.
 Sources: https://news.ycombinator.com/item?id=50747091, https://news.ycombinator.com/item?id=50754154
 
@@ -582,6 +589,78 @@ loses the hint (accepted; reference § Imperial input). **Waits on the owner:** 
 semantics (keep exact values until resolve, round once) moves every imperial plan's bytes and the
 documented rule, so it needs an owner ADR; it is an open question under RM9.8.
 Sources: https://github.com/ChanMeng666/archlang/issues/1273
+
+### UF.14 · Bind a floor plan to Home Assistant entities — `todo`
+
+A reader drew dashboard buttons by hand for different lighting states. The ha-floorplan card looks up SVG
+`id` values. ArchLang's `annotate` option repeats a logical `data-arch-id` across several SVG primitives.
+Write a docs example that exports an annotated plan through the library, gives one target per entity a
+unique SVG ID, and maps a light to that ID in YAML. Show the target change when the light turns on.
+[Reader's dashboard](https://news.ycombinator.com/item?id=50751369) · [ha-floorplan lookup](https://github.com/ExperienceLovelace/ha-floorplan/blob/56b969418215e99081650534194990d061cdf35a/src/components/floorplan/floorplan-element.ts#L1322-L1400)
+
+### UF.15 · Turn plan quantities into a build list — `decision`
+
+A reader asked for a list down to each piece of wood and nail, with assembly instructions.
+`archlang takeoff` already reports wall lengths, room perimeters, floor areas and opening counts.
+A piece list needs stock sizes, framing and fastening details. Assembly steps also need a construction
+sequence. The plan lacks those inputs. A tool that takes them alongside the take-off belongs downstream.
+[Build-list request](https://news.ycombinator.com/item?id=50754154) · [Take-off discussion](https://news.ycombinator.com/item?id=50757084)
+
+### UF.16 · Third-party 3D furniture assets — `note`
+
+A reader suggested placing furniture from an asset library in a walkthrough. RM-D182 declines an asset
+pack for both the core and `packages/archlang-3d`. The roadmap excludes walkthroughs, PBR materials
+and bitmap textures. A downstream viewer can supply its own furniture.
+[Furniture request](https://news.ycombinator.com/item?id=50749323) · [Asset discussion](https://news.ycombinator.com/item?id=50753980)
+
+## Found in a competitor read (2026-12-10): PlanDL
+
+### CP.1 · Say when the canvas still shows the previous plan — `todo`
+
+**Observed.** PlanDL tells the reader when an error leaves the previous drawing on screen.
+**Checked.** The ArchLang playground keeps the last drawing, dims it and shows an error count.
+**First idea.** Add “Showing the previous drawing” to the error status when a drawing already exists.
+Clear the message on the next successful draw. **Open.** Should an embedded plan show the same message?
+[PlanDL playground](https://github.com/plandl/plandl/blob/97a594ab9e86aa2275a00ee1906fdf47bebd8e64/modules/playground/src/index.ts#L62-L82)
+
+### CP.2 · Teach one plan through saved edits and checker output — `todo`
+
+**Observed.** PlanDL's tutorial follows one house through seven saved stages. The shell raises entrance
+and window warnings. The furnished house checks clean. **Checked.** ArchLang's guide introduces a
+working room. Its editing and diagnostic examples live on separate pages. **First idea.** Follow one
+small plan through three saved edits. Generate the diff, drawing and lint output from each file, and
+check the expected warning codes so the lesson tracks the compiler. **Open.** Which warning should
+one edit introduce and the next resolve?
+[PlanDL tutorial](https://github.com/plandl/plandl/blob/97a594ab9e86aa2275a00ee1906fdf47bebd8e64/docs/content/examples/step-by-step.md#L26-L70)
+
+### CP.3 · Check a measurement recorded beside the source for drift — `decision`
+
+**Observed.** Changing a recorded room area from 30.81 to 1 m² made PlanDL report `INFER_MISMATCH`.
+The geometry still measured 30.81 m². **Checked.** ArchLang already measures rooms with `describe`,
+checks declared invariants with `keep` and compares edits with `impact`. **First idea.** Try an opt-in
+comment on one named room's net area and a read-only check that prints the recorded and measured values.
+**Open.** On a real edit, is the comment easier to review than a small `describe` diff?
+[PlanDL measurement check](https://github.com/plandl/plandl/blob/97a594ab9e86aa2275a00ee1906fdf47bebd8e64/modules/core/src/analyze.ts#L554-L585)
+
+### CP.4 · Expose the CLI formatter in VS Code — `todo`
+
+**Observed.** PlanDL's comparison lists formatting in the ArchLang VS Code extension.
+**Checked.** `archlang fmt` exists. The capabilities in `editors/vscode/src/handlers.ts` omit
+document formatting, and the extension registers no provider. **First idea.** Register LSP
+`textDocument/formatting` and reuse the CLI's formatter on the open document.
+**Open.** How should Format Document explain a refusal when the current edit cannot be parsed?
+[PlanDL comparison](https://github.com/plandl/plandl/blob/97a594ab9e86aa2275a00ee1906fdf47bebd8e64/docs/content/docs/comparison.md#L57)
+
+## Found in issues (2026-12-10)
+
+### FB.1 · Floor boards in real millimetres (#1323) — `todo`
+
+A contributor needs board joints to line up through an 1800 mm opening. RM-D180 accepts a room
+finish with board width, stock length, joint width, direction and an origin on a board centreline.
+Matching specs and origins carry the longitudinal seams across rooms. SVG, PNG and DXF show the
+measured spacing. Native PDF uses a flat tint and the 3D preview uses timber. End joints and
+staggering are deferred. RM9.68 in the [roadmap cards](plans/product-roadmap/cards.md) sets the
+acceptance tests for a contributor PR. [Floor-board request](https://github.com/ChanMeng666/archlang/issues/1323)
 
 ## Found while landing 1.68.0 (arc openings, arc rooms, telemetry; 2026-11-23)
 
@@ -3273,6 +3352,10 @@ proven by a SHA-256 sweep over the shipped examples), and a corpus entry in the 
 | P2-2 | Room-relative door hand | `todo` | **Behaviour change for every plan with a reversed wall — must be staged.** (a) an advisory `W_*` naming the doors whose hand would move, zero geometry change; (b) the flip behind a release boundary, goldens re-blessed after review. Check the `place … mirror` goldens specifically: `frame.ts`'s `det < 0` handedness flip must compose with the new rule, not fight it |
 
 **P2-10 evidence (2026-12-04):** readers ask for feet and inches on the drawing, not only as input: [Discussion #1137](https://github.com/ChanMeng666/archlang/discussions/1137) ("It looks like you can specify units in imperial in the code, but the rendered output is all in metric"; US lumber and drywall come in imperial sizes), and on the Show HN thread [bklyn11201](https://news.ycombinator.com/item?id=50749302) ("USA friendly (e.g., measurements …)") and [Hasz](https://news.ycombinator.com/item?id=50747091) ("units :)"). Still to learn from them: which outputs need imperial first (dimension strings, the schedule, areas in sq ft, DXF units).
+
+**P2-10 evidence (2026-12-10).** In PlanDL 0.7.0, `check --units us` printed the living room as
+12′ 10″ × 25′ 11″ and 332 ft². The model keeps metric measurements internally, the display-only
+change proposed in P2-10. [PlanDL unit formatters](https://github.com/plandl/plandl/blob/97a594ab9e86aa2275a00ee1906fdf47bebd8e64/modules/core/src/units.ts#L1-L16)
 
 ### 4.5 · Deferred by name in v1.31.0 — `todo`
 
