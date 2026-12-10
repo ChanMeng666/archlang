@@ -240,6 +240,20 @@ describe("the apt-debs cache", () => {
     expect(new Set(nightly)).toEqual(ci);
   });
 
+  it("the restore checks the apt index before any install: its last step, in restore mode only", () => {
+    const yml = read(ACTION_PATH);
+    const sound = actionStep("Make the apt index sound");
+    expect(sound).toContain("      if: inputs.mode == 'restore'\n");
+    // After the pre-fill, before the save's first step: the last thing a restore does, so it runs
+    // after the cache and before every install the restore precedes.
+    const at = (name: string) => yml.indexOf(`\n    - name: ${name}\n`);
+    expect(at("Pre-fill apt's archive directory")).toBeLessThan(at("Make the apt index sound"));
+    expect(at("Make the apt index sound")).toBeLessThan(at("Collect the debs apt used"));
+    // The probe is a package every set installs, and each update is bounded.
+    expect(sound).toContain("probe=fonts-unifont\n");
+    expect(sound).toContain("update() { sudo timeout -k 10 120 apt-get update");
+  });
+
   it("the action restores the newest entry of its key by prefix and saves only a new suffixed one", () => {
     const key = actionStep("Keep apt's downloads, and build the key");
     expect(key).toContain(`hash=$(printf '%s' "$COMMANDS" | sha256sum | cut -c1-12)`);
