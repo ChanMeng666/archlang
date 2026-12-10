@@ -1203,7 +1203,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 所有者 2026-11-30 说“请你帮我做出最佳决策，然后记录下来，本次对话不做具体的开发，仅做开发规划。”，协调者据此受托裁定两件事，每条可一句话推翻：托管服务器出 DXF 下载地址（HX.1），公开描述先改成真话（HX.4）。三张卡都是 `todo`，没排日期，顺序就是门（RM-D27）；ADR 0036 的第 1 至 3 条仍是所有者没有裁定的提案。
 
-### RM9.38 · 公开描述先改成真话：不钉版本的几处（HX.4 第一步；RM-D118） — `todo` · 0.5 日 · sonnet · 依赖无（只出文档）
+### RM9.38 · 公开描述先改成真话：不钉版本的几处（HX.4 第一步；RM-D118） — `done` · 0.5 日 · sonnet · 依赖无（只出文档）
 
 **现象：** 几处公开描述读起来像是 MCP 工具能出 DXF 和 PDF，而两个 MCP 服务器的 `compile` 只出 `svg`、`txt`、`json`，本地的还有 `png`（2026-11-30，核心 1.69.0）。逐处清单（行号、原句、判定）在 `docs/plans/hosted-export.md` § 4.1：`packages/mcp/server.json:5`、`docs-site/mcp.md:3-5`、`.claude-plugin/marketplace.json:12`、`llms-install.md:3-4` 读起来像是；`plugins/archlang/README.md:3-4` 与 `docs-site/floor-plan-tools-for-ai-agents.md:19` 准确但含糊。
 
@@ -1374,7 +1374,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 **不许：** 改编译输出；去掉滚轮缩放或拖动。
 
-### RM9.51 · 文档漂移一扫（出自影片制作实测；建议 P1） — `todo` · 0.5 日 · sonnet · 依赖无（纯文档）
+### RM9.51 · 文档漂移一扫（出自影片制作实测；建议 P1） — `done`（2026-12-11） · 0.5 日 · sonnet · 依赖无（纯文档）
 
 **内容（证据文档 §3）：** `docs/overview.md:33` 与 `docs-site/agents.md:47` 的示例 brief 改为 52 m²（或写明约 54 m² 是外轮廓）；`docs/seo.md` §8 的插件版本按市场现读（今天 0.56.3）；`docs-site/guide.md:69` 的 "20 commands" 改成从 `manifest` 来的数，或去掉数字；`site-shared/doors.json` 的 claude.ai 步骤先对照 Anthropic 帮助中心的当前文字（所有者账户的入口叫 "Plugins"），有出入再改；`playground/README.md:78` 的主题数；`docs/whats-new.md` 补到 1.69；`docs/integrations.md` 的 Codex 一段写明 Codex 已在 ChatGPT 桌面应用里、仍未实测；`docs/seo.md:316` 的插件目录状态现读；`editors/vscode/README.md:5` 的 "25 rooms" 重测并避免与 25 条警告混读。
 
