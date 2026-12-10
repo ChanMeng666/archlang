@@ -198,19 +198,10 @@ docs 站一页（名字可改，进 `sync-docs.mjs` 的 PAGES）：一个代理�
   - RM8.9：新家族清单、canonical 名与别名（避开 `test/helpers/new-families-law.ts` 的 `NEAR_WORDS`：`rack`、`lamp`、`table_lamp`、`stand`、`trunk`、`planter_box`、`stone`；`screen` 已是材质名；"院门"与 `fence` 头注释按名字推迟的 gate 怎样不冲突）；哪些有目录占地（决定 spec 成本）；挂墙物的默认挂高。
   - RM8.5：展示示例怎样合法进入 `test/new-families-byte-identity.test.ts` 扫描的语料（它扫描所有已发布平面与 `docs/` 的 Markdown 围栏）：一份带理由的名单，法则本身不放宽；新示例对其他字节恒等律语料的影响。
 
-### RM1.8 · 读 GB 55038-2025 原文（#684） — `doing`（研究已完，待回复 #684） · sonnet · 依赖无
+- RM1.8 · GB 55038-2025 sources → done (#684 answered and closed). [MOHURD repeal notice](https://www.mohurd.gov.cn/gongkai/zc/wjk/art/2025/art_66adac27fa2144bb86f98fe4c297efd6.html), [GB 55038-2025 §4.1.6, p. 12](https://zjj.pingliang.gov.cn/cms_files/filemanager/1987368902/attach/20253/06629d2ef6434202ae298af85e382441.pdf#page=12), [GB 50096-2011 §5.4.2 mirror](https://gf.cabr-fire.com/m/article-7232.htm).
+- RM1.8b · Bathroom citations and Chinese residential advisory thresholds → done (#684, RM-D181).
 
-**2026-12-10 研究完成（RM-D181），待在 #684 回答后关闭。** [住建部公告第 39 号](https://www.mohurd.gov.cn/gongkai/zc/wjk/art/2025/art_66adac27fa2144bb86f98fe4c297efd6.html)（V）废止旧规 §5.4.4，保留 §§5.4.1–5.4.2；[GB 55038-2025 §4.1.6 原文，第 12 页](https://zjj.pingliang.gov.cn/cms_files/filemanager/1987368902/attach/20253/06629d2ef6434202ae298af85e382441.pdf#page=12)（V）给三件同室 2.5 m²，未给单件或两件另定面积；[旧规 §5.4.2 全文副本](https://gf.cabr-fire.com/m/article-7232.htm)（S-full）仍是两项默认值的出处。
-
-### RM1.8b · 校正卫浴引文与中国住宅建议阈值（#684，RM-D181） — `todo` · 1 日 · sonnet · 依赖 RM1.8（研究已完）
-
-在 `src/lint/ruleset.ts` 和 `src/lint/provenance.ts` 同步出处。默认 WC 1.1 m²（单便器）与卫浴 2.0 m²（洗浴器配便器或洗面器）引 GB 50096-2011 §5.4.2 [S]，数值照旧。三件同室的 2.5 m² 单列出处 GB 55038-2025 §4.1.6 [V]。
-
-只在 `cn-residential-advisory` 调整卧室和厨房：卧室 5 m² 改引 GB 55038-2025 §4.1.1(1)，按 §4.1.1(3) 加卧室净短边 1800 mm，按 §4.1.4 将厨房使用面积从 4 改为 3.5 m²。这三条均为 [V]。
-
-**证明：** 用刚低于和恰好等于 1800 mm、3.5 m² 的夹具核对诊断；核对默认卫浴数值与两处出处。扫完整个示例语料库，逐图说明 `test/taste-digests.test.ts` 中每个变化的 `cn-residential-advisory` 摘要及其成因，有解释才更新对应基线。用 `gen:*` 从规则源重新生成 `docs/says-no.md` 与 `docs/analysis.md` 的相关表格。对外措辞为 “advisory, never compliance”。
-
-**另案待定：** §4.1.1(2) 给卧室兼起居室 9 m²，今天 `uses bedroom living` 取起居室的 10 m²。改变多用途房间如何取阈值要单独改规则。
+**Open separately.** GB 55038-2025 §4.1.1(2) gives 9 m² for a bedroom that doubles as a living room. The profile still applies the 10 m² living-room floor to `uses bedroom living`.
 
 ### 第 8 轨（视觉）· 冻结期
 
@@ -1538,13 +1529,13 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 **不许：** 在 minor 版本里把重叠改成默认错误；改单个房间的面积定义；把重叠写成合规问题。
 
-### RM9.68 · 按实尺画地板纵缝，穿过洞口对缝（#1323，RM-D180） — `todo` · 3–5 日 · opus（独立评审） · `[语法]` · 依赖贡献者确认放线并提供两房夹具、PS7.9（已完成）、RM9.69 腾出 spec 余量
+### RM9.68 · 按实尺画地板纵缝，穿过洞口对缝（#1323，RM-D180） — `todo` · 3–5 日 · opus（独立评审） · `[语法]` · 依赖贡献者确认放线并提供两房夹具、PS7.9（已完成）、RM9.69 腾出 spec 余量（已满足）
 
 **贡献者 PR 驱动，中档。** 开工前请确认原点在板中心、240 mm 板宽另加 1 mm 缝，请给出含 1800 mm 洞口的两房小图，并说明原生 PDF 是否必须印缝线。欢迎从 fork 提交，来稿时评审，不占 v3 §3 已排卡的位置。
 
 沿用 `floor boards <w>x<l> [joint <mm>] [along x|y|<deg>] [origin (x,y)]`。节距为板宽加缝宽，每条纵缝画一条线。长度只作图例的备料长度，端缝与错缝留到后续卡。两房规格与原点相同即对缝。SVG/PNG 按模型尺寸铺纹；DXF 原生 `HATCH` 用 `LINE` 写节距、角度与基点，过密时报带源码区间的诊断，不抽稀。原生 PDF 平涂，3D 用木地板饰面。
 
-`spec.llm.md` 的房间行 `floor` 列表新增 `boards …` 形式。先由 RM9.69 腾出至少 150 个可用的 UTF-16 码元及余量。合并后以 `test/llm-spec-drift.test.ts` 的口径重测。若按 RM-D124 先删可证明的重复后仍不足，逐项列出新语法的码元成本，由所有者决定是否提高上限。
+`spec.llm.md` 的房间行 `floor` 列表新增 `boards …` 形式。需要至少 150 个 UTF-16 码元的可用余量，已由 RM9.69 腾出，并由 `test/llm-spec-drift.test.ts` 守住。合并后按该测试的口径重测。若按 RM-D124 先删可证明的重复后仍不足，逐项列出新语法的码元成本，由所有者决定是否提高上限。
 
 **证明：**
 
@@ -1555,9 +1546,13 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 - 扩展 `src/statement-print.ts`（现在只输出 `floor.word`），用 `arch fmt` 往返验证保留 `boards` 及各参数。用 Plan JSON 导出、读回并重新编译，验证地板参数与放线相同。
 - 用关闭图例、有无 `boards` 的同图验证 `describe()`、`lint()` 字节相同。图例新增行时，按 SR-D10 核对 `describe().sheet` 与图纸适配判定允许的变化。对没有新写法的示例钉住 SVG、`describe()`、`lint()` 的 SHA-256 字节恒等律。
 
-### RM9.69 · 先删 spec 里的两处重复，为 RM9.68 留余量 — `todo` · 0.5 日 · sonnet · 依赖 RM9.17（已完成）
+### RM9.69 · 先删 spec 里的两处重复，为 RM9.68 留余量 — `done`（2026-12-10） · 0.5 日 · sonnet · 依赖 RM9.17（已完成）
 
-按[设计稿](design/spec-context-audit.md) §3 从生成器去掉 `Common mistakes` 整节与 CLI 表中的 `suggest` 摘要。在基线省 347 个 UTF-16 码元，严格上限内剩 351 个，其中 150 个留给 RM9.68。保留工作流的家具落位说明、manifest 派生的 `suggest` 摘要与现行资源入口。重生成并验证 spec、CLI 按需节与两种 MCP 传输均保留对应事实。合并其他变更后按内存生成结果重测。上限、评测夹具和工具响应保持原样。
+生成器删去 `Common mistakes` 整节和重复的 `suggest` 命令表行。评审发现，只读取 spec 的读者少了优先使用房间锚点的建议。协调者在 `Elements` 的家具行补回短句，提醒读者不要猜 `at` 坐标或按墙厚算 `inset`。CLI 和两套 MCP 服务仍提供家具工作流和 `suggest` 的完整参考。
+
+spec 从 29,995 降至 29,705 个 UTF-16 码元，严格上限内还可写 294 个。其中 150 个由测试守住，留给 RM9.68，其余可用 144 个。合并其他改动后重测。详见[审计第 3 节](design/spec-context-audit.md)。
+
+RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完成，免得贡献者的 PR 等余量。评测提示的哈希已变，质量影响由所有者决定是否付费重测。分数比较遵循[提示漂移规则](../../../eval/README.md)。
 
 ---
 
@@ -1573,7 +1568,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 | 组件接缝单一所有者规则 | 两个 `place` 实例在共享边上对门洞冲突的真实用例 |
 | 占用分类、喷淋、地理锚点等建筑标志 | 非住宅疏散或室内地图的外部请求；届时单独提所有者裁定（`README.md` §4，挂起） |
 | 电气布置 overlay | 2027-01-31 前 Floorcraft 的电气功能显出用户反响（`README.md` §4）；#1263 的社区包已覆盖初步电气布置，后续先核对尚缺的用例。MEP 留在核心之外（RM-D147、RM-D179） |
-| 文档里的社区包列表，先链 #1263 的 MEP 叠加包 | 已触发并完成（RM-D179）：`archlang-mep` 已在 npm 发布，语言参考 § Community packages 已收录。列表进 `main` 后回复并关闭 #1263 |
+| 文档里的社区包列表，先链 #1263 的 MEP 叠加包 | 已完成（RM-D179）：文档站 [/extend](../../../docs-site/extend.md#community-packages) 收录已在 npm 发布的 `archlang-mep`。语言参考 § Community packages 保留收录条件和列表链接。 |
 | PS0.16 升 E、无宿主门洞升 E | 2.0 major（与 V.5、V.6、6.7 同桶；RM-D16） |
 | CRF9 预览图 CJK 字体 | parked（Worker 体积，ADR 0034 的已知缺口） |
 | RM8.1 后的同类位置（楼梯梯段与平台、地面在门洞下的交界） | RM8.1 合并后仍有人指出 3D 的线或缝（`README.md` §5） |

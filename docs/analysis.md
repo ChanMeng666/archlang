@@ -1517,24 +1517,26 @@ A **profile** is a named bundle of thresholds, applied with `--profile` (CLI) or
 | *(default, no profile)* | doors ≥ 700 mm, rooms ≥ 4 m², walk clear ≥ 700 mm, detour ≤ 3.0×, no swing-clearance buffer; the home-only checks skip a plan that reads as non-residential (`non-dwelling`) |
 | `residential-basic` | the default's thresholds, with every plan judged as a dwelling |
 | `accessibility-advisory` | doors ≥ 850 mm, rooms ≥ 5 m², walk clear ≥ 900 mm, detour ≤ 3.0×, 150 mm swing clearance, WC centreline ≥ 450 mm from a side wall or fixture |
-| `cn-residential-advisory` | the default's, plus room areas and passage widths read from China's residential design code (table below) |
+| `cn-residential-advisory` | the default's, plus room areas, bedroom widths and passage widths from the Chinese residential standards (table below) |
 | `uk-residential-advisory` | the default's, plus bedroom areas and widths from England's space standard, hall widths and a garage's depth (table below) |
 | `us-residential-advisory` | the default's, plus habitable-room areas and widths and hallway widths from the US model residential code (table below) |
 
-The three residential-advisory profiles add room sizes by use. Each number is read from the
-source it cites, marked [V] (read in the source) or [S] (second-hand: the primary text was not
-reachable); nothing remembered ships:
+The three residential profiles give room sizes by use. Their thresholds are advisory, never compliance.
+[V] marks an official text. [S] marks a third-party copy or a secondary source. The CLI gives the
+verification grade for each lint threshold in `archlang lint --rules --json`.
 
 | Check | `cn-residential-advisory` | `uk-residential-advisory` | `us-residential-advisory` |
 |---|---|---|---|
-| Bedroom area (`W_ROOM_TOO_SMALL`) | single 5 m², double 9 m² (GB 50096-2011 5.2.1 [V]) | single 7.5 m², double 11.5 m² (NDSS 10(c), 10(d) [V]) | 6.5 m² (IRC R304.1 [S]) |
-| Living / dining area | living 10 m² (GB 5.2.2 [V]) | — | 6.5 m² each (IRC R304.1 [S]) |
-| Kitchen area | 4.0 m² (GB 5.3.1 [V]) | — | excepted: the default 4 m² |
-| Room width (`W_ROOM_TOO_NARROW`) | — | bedroom 2150 mm (NDSS 10(c) [V]); double 2550 mm, one double per home 2750 mm (NDSS 10(e) [V]) | living, dining, bedroom 2134 mm (IRC R304.2 [S]) |
-| Passage width (`W_ROOM_TOO_NARROW`) | entry passage 1200 mm (宜, should); to a bedroom or living room 1000 mm; to a kitchen, bath, WC or store 900 mm (GB 5.7.1 [V]) | hall, circulation, entry 900 mm (Approved Document M4(2) [S]) | hall, circulation, entry 914 mm (IRC R311.6 [S]) |
-| Daylight target (taste R7) | 1/7 (GB 7.1.5 [V]) | 8 %, the generic target (no English figure read) | 8 % (IRC R303.1 [S]) |
+| Bedroom area (`W_ROOM_TOO_SMALL`) | 5 m² (GB 55038-2025 §4.1.1(1) [V]), double 9 m² (GB 50096-2011 §5.2.1(1) [S]) | single 7.5 m², double 11.5 m² (NDSS 10(c), 10(d) [V]) | 6.5 m² (IRC R304.1 [S]) |
+| Living / dining area | living 10 m² (GB 50096-2011 §5.2.2 [S]) | — | 6.5 m² each (IRC R304.1 [S]) |
+| Kitchen area | 3.5 m² (GB 55038-2025 §4.1.4 [V]) | — | excepted: the default 4 m² |
+| Room width (`W_ROOM_TOO_NARROW`) | bedroom 1800 mm clear (GB 55038-2025 §4.1.1(3) [V]) | bedroom 2150 mm (NDSS 10(c) [V]); double 2550 mm, one double per home 2750 mm (NDSS 10(e) [V]) | living, dining, bedroom 2134 mm (IRC R304.2 [S]) |
+| Passage width (`W_ROOM_TOO_NARROW`) | entry passage 1200 mm (宜, should); to a bedroom or living room 1000 mm; to a kitchen, bath, WC or store 900 mm (GB 50096-2011 §5.7.1 [S]) | hall, circulation, entry 900 mm (Approved Document M4(2) [S]) | hall, circulation, entry 914 mm (IRC R311.6 [S]) |
+| Daylight target (taste R7) | 1/7 ([GB 50096-2011 §7.1.5][gb50096-daylight] [V]) | 8 %, the generic target (no English figure read) | 8 % (IRC R303.1 [S]) |
 | WC centreline to a side wall or fixture (`W_WC_SIDE_CLEARANCE`) | 400 mm, the default (GB 50096-2011 gives none) | 400 mm (Approved Document M4(2) Diagram 2.5, 400–500 mm [V]) | 381 mm, 15 in (IRC P2705.1 [S]) |
 | Garage clear depth along its vehicle door (`W_GARAGE_TOO_NARROW`) | 5000 mm, the default (a parking bay: Buckinghamshire Table 9 [V]) | 6000 mm (Monmouthshire SPG Domestic Garages 2013 ¶12, citing Manual for Streets; Buckinghamshire Table 11 [V]) | 5000 mm, the default (no figure read) |
+
+[gb50096-daylight]: https://jncc.jinan.gov.cn/cms_files/jcms1/web19/site/attach/0/e4bd3cadbc3e4f608adead73c619c55d.pdf?fileName=e4bd3cadbc3e4f608adead73c619c55d.pdf
 
 How they measure:
 
@@ -1622,7 +1624,7 @@ ramp anchor.
 |---|---|---|---|---|
 | R3 intimacy gradient | zoning | the share of (living/dining/kitchen, bedroom) pairs where the public room is no deeper from the entrance | 0 → 1 | Alexander, *A Pattern Language*, 127 [V] |
 | R6 furniture–use match | furnishing | the share of plumbing fixtures, kitchen fittings and beds standing in a room of their use (a counter or worktop is not judged; homes only) | 0 → 1 | the fixture catalogue's zones and a bedroom's defining piece |
-| R7 daylight ratio | light | glazing (width × (head − sill)) over net floor area, per habitable room; target 8 % (`generic`, `uk-` and `us-residential-advisory`), 1/7 (`cn-residential-advisory`) | 0 → the target | IRC R303.1 [S]; GB 50096-2011 7.1.5 [V] for `cn` |
+| R7 daylight ratio | light | glazing (width × (head − sill)) over net floor area, per habitable room; target 8 % (`generic`, `uk-` and `us-residential-advisory`), 1/7 (`cn-residential-advisory`) | 0 → the target | IRC R303.1 [S]; [GB 50096-2011 §7.1.5][gb50096-daylight] [V] for `cn` |
 | R9 proportion | geometry | per habitable, bath or WC room, long ÷ short side of the minimum-area rectangle enclosing its floor (from the shape, never the bounding box; a circle reads 1) | habitable 3 → 2, bath or WC 3.5 → 2.5 | Palladio, *I Quattro Libri* I.xxi (preferred room shapes, the longest 2:1), as read in Mitrović, "Andrea Palladio's Villa Cornaro in Piombino Dese", *Nexus Network Journal* 6(2), 2004 [S]; ResPlan aspect p95 [prior] |
 | R11 kitchen–dining link | zoning | the share of kitchens with a living or dining use, or a door or opening to such a room (homes only) | 0 → 1 | Alexander 139 [V]; ResPlan 99 % [prior] |
 | R12 dwelling aspect | light | the number of compass sides the habitable windows face: none 0, one 0.5 (0 if it is the pole side of a `site`), two or more 1 (homes only) | — | London Plan D6, LPG C4.1 [S] |

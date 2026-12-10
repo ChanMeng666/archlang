@@ -64,9 +64,11 @@ print('After the proposed cut', spec.replace(suggest, '').replace(mistakes, ''))
 
 ## 3. 首批删减（RM9.69，0.5 日）
 
-1. **删第 182–187 行整节，省 263 码元 / 265 字节。** `Elements` 第 82 行保留九点 anchor、`against wall`、`inset` 与 `flush` 的中心线和内墙面区别。第 38 行保留实写的床。原建议在 `skills/archlang/SKILL.md` 的 “Place furniture by anchor” 和 “Add `flush` and never compute half a wall thickness” 两段均可读，从 `archlang context --section workflow` 或 `archlang://context` 的工作流节取得。语言参考的家具小节也保留示例。无需新增提示行，spec 第 180 行已有工作流入口。
+1. **删第 182–187 行整节，省 263 码元 / 265 字节。** `Elements` 第 82 行保留九点 anchor、`against wall`、`inset` 与 `flush` 的中心线和内墙面区别。第 38 行保留实写的床。原建议在 `skills/archlang/SKILL.md` 的 “Place furniture by anchor” 和 “Add `flush` and never compute half a wall thickness” 两段均可读，从 `archlang context --section workflow` 或 `archlang://context` 的工作流节取得。语言参考的家具小节也保留示例。
 2. **只删第 149 行 `suggest` 的命令表摘要，省 84 码元 / 84 字节。** 第 173–180 行保留 `archlang suggest --json` 的触发码、用法与候选如何插入的说明。原摘要由 `buildManifest()` 继续生成到 `archlang context --section cli`、`llms-full.txt` 的 CLI 参考和网站 CLI 参考。`llms.txt` 仍列可运行的命令。MCP 的 `archlang://capabilities` 有 `suggest` 条目，工具描述保留可粘贴建议和适用情形。
 
-**价格。** 29,995 → **29,648 码元**，30,301 → **29,952 字节**。严格上限内可再写 **351 码元**。先给 RM9.68 留 **150 码元**，可用余量还剩 **201 码元**。仅把 RM-D180 的 `boards` 形式加为现有 `floor` 列表的一个选项，示意增量为 61 码元。合并时逐项实测最终语法与说明，按 RM-D124 先删可证明的重复。若仍放不下，带每项成本请所有者裁定上限。
+**评审修正。** 评审发现，只读取 spec 的下游应用、L0 评测和 `archlang://spec` 客户端少了优先使用房间锚点的建议。协调者在 `Elements` 的家具行补回短句，提醒读者不要猜 `at` 坐标或按墙厚算 `inset`。短句连前导空格增加 57 码元 / 57 字节，漂移测试核对它仍在该行。
+
+**价格。** 29,995 → **29,705 码元**，30,301 → **30,009 字节**。严格上限内可再写 **294 码元**。测试守住 RM9.68 的 **150 码元**预留，其余可用 **144 码元**。仅把 RM-D180 的 `boards` 形式加为现有 `floor` 列表的一个选项，示意增量为 61 码元。合并时逐项实测最终语法与说明，按 RM-D124 先删可证明的重复。若仍放不下，带每项成本请所有者裁定上限。
 
 **证明。** 修改生成器并重生成 spec 及其派生物。保留 `test/llm-spec-drift.test.ts` 的同字、语法覆盖和严格上限断言。加一条针对这两处的回归证明。从生成文本的 `Elements` 和首个围栏核对家具签名、九个锚点、墙面口径和实写例。用 `test/cli-context.test.ts` 现有的分节路径核对工作流的两条家具建议、CLI 节的 manifest `suggest` 摘要，及 spec 中保留的四个拓扑触发码和示例命令。延用 `packages/mcp/test/resources.test.ts` 的 stdio 字节比对，给 `packages/mcp-worker/test/worker.test.ts` 加 HTTP 对应断言，核对 spec、context 和 capabilities 的正文与 `suggest` 条目。让每条断言在移除它保护的剩余内容时变红。合并并行改动后重新查保留文本与实际余量。验证使用公开示例和生成文本，评测夹具及付费跑分按 §1 的规定处理。

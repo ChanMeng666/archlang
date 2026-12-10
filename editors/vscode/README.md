@@ -34,6 +34,7 @@ Same source, plan and 3D preview. The 3D preview is extruded from the same .arch
 - **Completion**: context-aware suggestions.
 - **Go to definition**: jump to where an id, binding or component is defined.
 - **Rename**: rename an id across the document.
+- **Formatting**: Format Document formats `.arch` files the same way as `archlang fmt`. Enable `editor.formatOnSave` to format when you save.
 - **Signature help**: parameter hints for functions and components.
 - **Quick fixes**: apply a diagnostic's suggested fix with one action.
 

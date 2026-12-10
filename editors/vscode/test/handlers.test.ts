@@ -63,6 +63,7 @@ function stubCore(over: Partial<CoreLsp>): CoreLsp {
     completion: nope("completion"),
     definition: nope("definition"),
     rename: nope("rename"),
+    format: nope("format"),
     signatureHelp: nope("signatureHelp"),
     codeActions: nope("codeActions"),
     refactorActions: nope("refactorActions"),
@@ -78,9 +79,36 @@ describe("capabilities", () => {
     expect(c.hoverProvider).toBe(true);
     expect(c.definitionProvider).toBe(true);
     expect(c.renameProvider).toBe(true);
+    expect(c.documentFormattingProvider).toBe(true);
     expect(c.completionProvider?.triggerCharacters).toEqual([" "]);
     expect(c.signatureHelpProvider?.triggerCharacters).toEqual(["(", ","]);
     expect(c.codeActionProvider).toEqual({ codeActionKinds: ["quickfix"] });
+  });
+});
+
+// ------------------------------------------------------------------ formatting
+
+describe("formatting", () => {
+  const lines = ['plan "房" {', "units mm", "} # 🏠"];
+
+  it.each(["\n", "\r\n"])("replaces the whole document with line ending %j", (eol) => {
+    const text = lines.join(eol);
+    expect(h.formatting(text)).toEqual([
+      {
+        range: { start: { line: 0, character: 0 }, end: { line: 2, character: 6 } },
+        newText: archlang.format(lines.join("\n")).split("\n").join(eol),
+      },
+    ]);
+  });
+
+  it.each(["\n", "\r\n"])("returns no edits for an already formatted document with line ending %j", (eol) => {
+    expect(h.formatting(archlang.format(SRC).split("\n").join(eol))).toEqual([]);
+  });
+
+  it.each(["\n", "\r\n"])("leaves an incomplete document with line ending %j for diagnostics", (eol) => {
+    const text = ['plan "P" {', "units mm"].join(eol);
+    expect(h.formatting(text)).toEqual([]);
+    expect(h.diagnostics(text).some((d) => d.severity === DiagnosticSeverity.Error)).toBe(true);
   });
 });
 

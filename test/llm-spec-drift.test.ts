@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderLlmSpec, SPEC_EXAMPLES } from "../scripts/gen-llm-spec.js";
+import { FURNITURE_ANCHORS } from "../src/ast.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";
 
 function exampleSources(): Record<string, string> {
@@ -29,6 +30,24 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
   it("documents every built-in element", () => {
     const spec = renderLlmSpec(exampleSources());
     for (const el of KEYWORDS.element) expect(spec).toMatch(new RegExp(`^${el} `, "m"));
+  });
+
+  it("teaches anchored furniture in Elements and shows it in the lead example", () => {
+    const spec = renderLlmSpec(exampleSources());
+    const elements = spec.split("\n## Elements\n")[1]!.split("\n## ")[0]!;
+    const furniture = elements.split("\n").find((line) => line.startsWith("furniture [id="));
+    expect(furniture).toContain("against wall <id|category>");
+    expect(furniture).toContain("in <roomId> (centered | anchor <a> [flush] [inset <mm>])");
+    expect(furniture).toContain(`\`anchor <a>\` is ${FURNITURE_ANCHORS.join("|")}`);
+    expect(furniture).toContain(
+      "`inset` (default 0) pulls it in from that edge, measured from the room rectangle (a wall CENTERLINE)",
+    );
+    expect(furniture).toContain("`flush` measures from the backing wall's inner FACE");
+    expect(furniture).toContain("Prefer anchors to guessed `at` or wall-thickness insets.");
+
+    const lead = spec.split("\n```arch\n")[1]!.split("\n```")[0];
+    expect(lead).toContain('plan "Room graph"');
+    expect(lead).toContain("furniture bed in bedroom anchor bottom-right flush size 1500x2000");
   });
 
   it("documents every statement keyword that draws something", () => {
@@ -77,6 +96,8 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     // headroom it bought is spent by the queued syntax: five `[语法]` forms and two
     // vocabulary cards (`docs/plans/product-roadmap/cards.md`), so the next form still pays by
     // cuts or names its cost in a raise.
+    // RM9.69 (29,995 → 29,705) folded the placement advice into Elements and removed
+    // the duplicate `suggest` row, freeing room for RM9.68.
     //
     // The cap is asserted on the in-memory render, in UTF-16 code units, so neither a CRLF
     // checkout nor multi-byte characters count against it. Headroom came from trimming
@@ -85,5 +106,12 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     // shows (derived), the CLI/settings blocks lost their alignment padding, and a few
     // sentences that restated another line were folded into it.
     expect(spec.length).toBeLessThan(30_000);
+  });
+
+  it("reserves at least 150 UTF-16 units for RM9.68", () => {
+    const spec = renderLlmSpec(exampleSources());
+    // RM9.68 (`floor boards`, #1323, RM-D180) owns this reserve. Only RM9.68 may lift
+    // this tighter bound. The strict 30,000-unit cap above still applies.
+    expect(spec.length).toBeLessThanOrEqual(30_000 - 1 - 150);
   });
 });

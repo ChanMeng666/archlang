@@ -4,7 +4,19 @@
  * and U20 (only Finish said how to undo).
  */
 import { describe, expect, it } from "vitest";
-import { noticeMs, undoChord, withUndo } from "../src/notice-core.js";
+import { compileErrorStatus, noticeMs, undoChord, withUndo } from "../src/notice-core.js";
+
+describe("compileErrorStatus", () => {
+  it("shows just the count until there is a drawing to keep", () => {
+    expect(compileErrorStatus(1, false)).toBe("1 error");
+    expect(compileErrorStatus(2, false)).toBe("2 errors");
+    expect(compileErrorStatus(2, true)).toBe("2 errors.\nShowing the previous plan.");
+  });
+
+  it("follows the embed diagnostic with a separate sentence", () => {
+    expect(compileErrorStatus(1, true, "Unknown room.")).toBe("1 error: Unknown room. Showing the previous plan.");
+  });
+});
 
 describe("noticeMs: a notice's life follows its length", () => {
   it("gives a short message the floor, 1.8 s", () => {

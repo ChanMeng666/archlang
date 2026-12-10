@@ -1,6 +1,6 @@
 /**
  * ArchLang language server (LSP). Publishes diagnostics and provides hover,
- * completion, go-to-definition, rename, and signature help for open .arch
+ * completion, go-to-definition, rename, formatting, and signature help for open .arch
  * documents. Runs as a separate Node process spawned by the extension client
  * (node-IPC), and also speaks `--stdio` — `createConnection` picks the transport
  * off argv, which is what lets an integration test drive the real bundle.
@@ -74,6 +74,8 @@ connection.onDefinition((p) =>
 connection.onRenameRequest((p) =>
   withDoc(p.textDocument.uri, null, (h, t) => h.rename(t, p.textDocument.uri, p.position, p.newName)),
 );
+
+connection.onDocumentFormatting((p) => withDoc(p.textDocument.uri, [], (h, t) => h.formatting(t)));
 
 connection.onCodeAction((p) =>
   withDoc(p.textDocument.uri, [], (h, t) =>

@@ -323,8 +323,7 @@ describe("lint --rules", () => {
     expect(doc.advisory).toMatch(/not compliance/);
   });
 
-  // One row pinned per ruleset, so a reader can see the shape; the values are read from the
-  // ruleset objects above, these pins only say which source each one cites.
+  // Pin the effective values together with the sources printed by the CLI.
   const PINS: [profile: string | undefined, row: Record<string, unknown>][] = [
     [
       undefined,
@@ -334,8 +333,22 @@ describe("lint --rules", () => {
         units: "m2",
         from: "default",
         verification: "S-full",
-        clause: "5.4.2 item 5",
+        document: expect.stringContaining("GB 50096-2011"),
+        clause: "5.4.2(5)",
+        note: expect.stringContaining("§§5.4.1–5.4.2"),
         edition: "2011",
+      },
+    ],
+    [
+      undefined,
+      {
+        key: "minRoomAreaByUseM2.bath",
+        value: 2,
+        from: "default",
+        verification: "S-full",
+        document: expect.stringContaining("GB 50096-2011"),
+        clause: "5.4.2(2)–(3)",
+        note: expect.stringContaining("GB 55038-2025 §4.1.6 [V] gives 2.50 m²"),
       },
     ],
     ["residential-basic", { key: "assumeDwelling", value: true, units: null, verification: "convention" }],
@@ -347,9 +360,19 @@ describe("lint --rules", () => {
         value: 9,
         from: "cn-residential-advisory",
         verification: "S-full",
-        clause: "5.2.1",
+        clause: "5.2.1(1)",
       },
     ],
+    ...(
+      [
+        ["minRoomAreaByUseM2.bedroom", 5, "4.1.1(1)"],
+        ["minRoomShortSideByUseMm.bedroom", 1800, "4.1.1(3)"],
+        ["minRoomAreaByUseM2.kitchen", 3.5, "4.1.4"],
+      ] as const
+    ).map(([key, value, clause]): [string, Record<string, unknown>] => [
+      "cn-residential-advisory",
+      { key, value, clause, document: expect.stringContaining("GB 55038-2025"), edition: "2025", verification: "V" },
+    ]),
     [
       "uk-residential-advisory",
       {

@@ -502,7 +502,7 @@ draws a plan only, with no structural or MEP model. **MEP ruled (RM-D147):** ele
 stay out of the core, drawn by packages outside it through the public extension surface; a community
 package may be linked from the docs once it is on npm, marked as not part of ArchLang, not reviewed and
 not a compliance check. The CLI gains no `--plugin` loader for now (RM-D148).
-The [Community packages](language-reference.md#community-packages) list opens with `archlang-mep` from #1263 (RM-D179).
+The [Community packages](../docs-site/extend.md#community-packages) list opens with `archlang-mep` from #1263 (RM-D179).
 Structural framing is still the owner's call.
 **Load-bearing walls:** the owner approved, in person, an annotation-only `load_bearing` marker on walls, iron law D25's one exception (rendering, the legend and optionally a DXF layer; no structural inference or claim). Card RM9.63 in `docs/plans/product-roadmap/v3.md` §3 is the schedulable card. Structural checks, `shear` and `fire-rated` stay out.
 Sources: https://news.ycombinator.com/item?id=50747091, https://news.ycombinator.com/item?id=50754154
@@ -546,17 +546,7 @@ https://news.ycombinator.com/item?id=50748467, https://news.ycombinator.com/item
 https://news.ycombinator.com/item?id=50748647, https://news.ycombinator.com/item?id=50747095,
 https://news.ycombinator.com/item?id=50749323, https://news.ycombinator.com/item?id=50754154
 
-### UF.12 · Readers asked for stairs, several floors and imperial input, which exist — `todo`
-
-**Observed:** three readers asked for things the language has: stairs (reference § Vertical
-circulation, v1.21), several floors (§ Levels, v1.21) and feet-and-inch input (§ Imperial input).
-Another reader answered the stairs question with the reference link. **Checked:** the landing page
-(`docs-site/index.md`) and `README.md` mention stairs only in the 3D line, and neither mentions levels
-or imperial input. **First idea:** one line each on the landing page and in the README, linking the
-reference sections. **Open:** wording, and whether the playground's sample list should open on a
-multi-level plan.
-Sources: https://news.ycombinator.com/item?id=50746548, https://news.ycombinator.com/item?id=50746870,
-https://news.ycombinator.com/item?id=50747091
+- UF.12 · Readers asked for stairs, several floors and imperial input, which exist — done by #1367 → archived (lab)
 
 ### UF.13 · Imperial literals round one by one, so `12ft` + `12ft` misses a `24ft` wall — `decision`
 
@@ -615,13 +605,7 @@ and bitmap textures. A downstream viewer can supply its own furniture.
 
 ## Found in a competitor read (2026-12-10): PlanDL
 
-### CP.1 · Say when the canvas still shows the previous plan — `todo`
-
-**Observed.** PlanDL tells the reader when an error leaves the previous drawing on screen.
-**Checked.** The ArchLang playground keeps the last drawing, dims it and shows an error count.
-**First idea.** Add “Showing the previous drawing” to the error status when a drawing already exists.
-Clear the message on the next successful draw. **Open.** Should an embedded plan show the same message?
-[PlanDL playground](https://github.com/plandl/plandl/blob/97a594ab9e86aa2275a00ee1906fdf47bebd8e64/modules/playground/src/index.ts#L62-L82)
+- CP.1 · Say when the canvas still shows the previous plan — done by #1367 → archived (lab)
 
 ### CP.2 · Teach one plan through saved edits and checker output — `todo`
 
@@ -642,14 +626,7 @@ comment on one named room's net area and a read-only check that prints the recor
 **Open.** On a real edit, is the comment easier to review than a small `describe` diff?
 [PlanDL measurement check](https://github.com/plandl/plandl/blob/97a594ab9e86aa2275a00ee1906fdf47bebd8e64/modules/core/src/analyze.ts#L554-L585)
 
-### CP.4 · Expose the CLI formatter in VS Code — `todo`
-
-**Observed.** PlanDL's comparison lists formatting in the ArchLang VS Code extension.
-**Checked.** `archlang fmt` exists. The capabilities in `editors/vscode/src/handlers.ts` omit
-document formatting, and the extension registers no provider. **First idea.** Register LSP
-`textDocument/formatting` and reuse the CLI's formatter on the open document.
-**Open.** How should Format Document explain a refusal when the current edit cannot be parsed?
-[PlanDL comparison](https://github.com/plandl/plandl/blob/97a594ab9e86aa2275a00ee1906fdf47bebd8e64/docs/content/docs/comparison.md#L57)
+- CP.4 · Expose the CLI formatter in VS Code — done by #1366 → archived (lab)
 
 ## Found in issues (2026-12-10)
 

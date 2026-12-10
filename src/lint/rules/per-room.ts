@@ -435,8 +435,8 @@ function mainDoubleOf(ctx: LintContext, beds: ReadonlyMap<string, BedReading>): 
 /** The source line of a per-use floor's hint, for the floors `DEFAULT_RULESET` sets. A floor a
  *  profile or ruleset sets has no source the rule can name, and gets none. */
 const USE_FLOOR_SOURCE: Partial<Record<UseKind, string>> = {
-  wc: "GB 50096-2011 5.4.2 (read as advice) asks at least 1.10 m² for a room with a WC alone.",
-  bath: "GB 50096-2011 5.4.2 (read as advice) asks at least 2.00 m² for a WC or a basin with a shower or bath, and 5.4.1 asks 2.50 m² for all three.",
+  wc: "GB 50096-2011 §5.4.2(5) (read as advice) asks at least 1.10 m² for a room with a WC alone.",
+  bath: "GB 50096-2011 §5.4.2(2)–(3) (read as advice) gives 2.00 m² for a bathing fixture with a toilet or washbasin. GB 55038-2025 §4.1.6 gives 2.50 m² when all three share a room.",
 };
 
 /**
