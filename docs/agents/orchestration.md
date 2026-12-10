@@ -29,6 +29,10 @@ off-site messages) are in `archlang-lab/agents/local-machine.md`.
 - **A hook's block is final; say so in every brief.** Briefs forbid wrappers, other shells, env vars and
   `#allow-local-heavy` to get past any hook (what the hook cannot see: its header), and reviewers read the
   executor's wrapper scripts and logs.
+- **A change that moves a boundary** (a hook, a scan or allowlist config, a merge or CI-proof script)
+  puts the adversarial case table in the brief as a done-criterion: the executor runs every case through
+  the old and the new version and reports each verdict that became more permissive as intended or as a
+  defect; a review starts from that table instead of rebuilding it.
 - **A card that touches the compiler path** (the core the playground's compiler or embed chunk
   bundles) tells the executor to run `npm run size:embed` (`commands.md` § Non-obvious scripts) on its
   base and on its branch, and to put both embed-path totals in the PR body; no scratch copy of the walk.
