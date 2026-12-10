@@ -274,7 +274,7 @@ Non-blockers from the second review of #968:
 - 3.18 · The playground's first-use bundle has about 1.9 KB of headroom left — done by #976 → archived (lab)
 - 3.19 · The compiler path has about 0.7 KB of headroom left — done by #1002 → archived (lab)
 - 3.19b · The first use has about 1.3 KB of headroom left after 3.19 — done by #1005 → archived (lab)
-- 3.20 · Reclaim the compiler chunk after the RM-D114 re-take UP — done by #1385
+- 3.20 · Reclaim the compiler chunk after the RM-D114 re-take UP — done by #1385 → archived (lab)
 
 ### 3.21 · Local-gate hook: known bypasses and false blocks — `todo`
 
@@ -895,7 +895,7 @@ width — a measured change for every oblique or curved doorway.
 
 A door is named only after a re-measure shows widening it clears the room, and one `lint()` run
 may spend `MAX_ATTRIBUTION_MEASURES` (2) re-measures, storeys together
-(`src/lint/rules/circulation-facts.ts`). The union-per-tier and door-graph proofs settle every
+(`src/lint/work.ts`). The union-per-tier and door-graph proofs settle every
 tree-shaped plan with one re-measure (`test/lint-attribution-budget.test.ts`), but a door graph
 with cycles can need more. Measured over `examples/`, `test/fixtures/` and `eval/` under
 `accessibility-advisory`: of the walk warnings that named a door before any verification existed,
