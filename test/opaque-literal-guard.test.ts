@@ -36,7 +36,7 @@
  * comment on it. Add the rule; do not delete the assertion.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
@@ -202,5 +202,123 @@ describe("every gitleaks-excluded file is guarded for what it may CONTAIN", () =
       "the key in the test is not the one published at the domain root",
     ).toBe(true);
     expect(read(published).trim()).toBe(key);
+  });
+});
+
+/**
+ * `.gitleaks.toml` holds one exception, for measured digest rows, and its safety is that every
+ * condition must hold at once: one rule, one place, one whole-line shape. These read the pattern and
+ * the path out of the file and probe them BY BEHAVIOUR, so a widened value class, a lost anchor, a
+ * looser key, paths or regexes alone, OR (an unknown key such as `matchCondition` falls back to it),
+ * a global allowlist or a weakened rule fails here, in seconds on the PR, not a night later.
+ */
+type TomlValue = string | boolean | string[];
+function parseGitleaksToml(text: string): { section: string; keys: Record<string, TomlValue> }[] {
+  // The subset the file uses, and nothing more: a line this cannot read is a failure, never skipped.
+  const out = [{ section: "", keys: {} as Record<string, TomlValue> }];
+  for (const raw of text.replace(/\r\n/g, "\n").split("\n")) {
+    const line = raw.trim();
+    if (line === "" || line.startsWith("#")) continue;
+    const header = /^\[\[?([a-z.]+)\]\]?$/.exec(line);
+    if (header) {
+      out.push({ section: line.startsWith("[[") ? `[[${header[1]}]]` : `[${header[1]}]`, keys: {} });
+      continue;
+    }
+    const kv = /^([A-Za-z]+) = (.+)$/.exec(line);
+    if (!kv) throw new Error(`.gitleaks.toml: a line this guard cannot read: ${line}`);
+    const v = kv[2]!;
+    let value: TomlValue;
+    if (v === "true" || v === "false") value = v === "true";
+    else if (/^"[^"]*"$/.test(v)) value = v.slice(1, -1);
+    else if (/^\['''[^']*'''\]$/.test(v)) value = [v.slice(4, -4)];
+    else throw new Error(`.gitleaks.toml: a value this guard cannot read: ${line}`);
+    out.at(-1)!.keys[kv[1]!] = value;
+  }
+  return out;
+}
+
+describe(".gitleaks.toml: one exception, for digest rows, scoped by rule AND place AND whole line", () => {
+  const sections = parseGitleaksToml(read(".gitleaks.toml"));
+
+  it("keeps every default rule, adds none, and holds no global allowlist", () => {
+    expect(sections.map((s) => s.section)).toEqual(["", "[extend]", "[[rules]]", "[[rules.allowlists]]"]);
+    expect(Object.keys(sections[0]!.keys)).toEqual(["title"]);
+    expect(sections[1]!.keys).toEqual({ useDefault: true });
+    // An id only: the rule is the default one, regex, entropy and keywords untouched.
+    expect(sections[2]!.keys).toEqual({ id: "generic-api-key" });
+  });
+
+  const allow = sections[3]!.keys;
+  it("its allowlist needs a path AND a line, and nothing else can satisfy it", () => {
+    expect(Object.keys(allow).sort()).toEqual(["condition", "description", "paths", "regexTarget", "regexes"]);
+    expect(allow.condition).toBe("AND");
+    expect(allow.regexTarget).toBe("line");
+    expect(allow.paths).toHaveLength(1);
+    expect(allow.regexes).toHaveLength(1);
+  });
+
+  // Both patterns use only syntax RE2 and JavaScript read alike, so the JS reading below is gitleaks'.
+  const place = new RegExp((allow.paths as string[])[0]!);
+  const line = new RegExp((allow.regexes as string[])[0]!);
+  // gitleaks 8.24.3's "line" starts at the previous line's newline (none on a fragment's first line)
+  // and keeps a CRLF's `\r`; a git patch line arrives without its `+`. Every value is built here, so
+  // this file holds no digest-shaped literal.
+  const hex = "ab".repeat(32);
+  const forms = (row: string) => [row, `\n${row}`, `\n  ${row}`, `\n  ${row},`, `\n\t${row},\r`];
+  const exempt = (path: string, text: string) => place.test(path) && line.test(text);
+
+  it("exempts the corpus's own row forms in a top-level test file", () => {
+    for (const key of [
+      "accessible",
+      "examples/accessible.arch",
+      "eval/goldens/accessible-bath.arch",
+      "access-exit-approach",
+    ]) {
+      for (const text of forms(`["${key}", "${hex}"]`)) {
+        expect(exempt("test/a-law.test.ts", text), JSON.stringify(text)).toBe(true);
+      }
+    }
+  });
+
+  it("reports everything else: other values, keys, surroundings and places", () => {
+    const row = (key: string, value: string) => `\n  ["${key}", "${value}"],`;
+    const lines = [
+      row("accessible", hex.toUpperCase()),
+      row("accessible", hex.slice(1)),
+      row("accessible", `${hex}a`),
+      row("accessible", `${hex.slice(1)}z`), // 64 of [0-9a-z], a letter past f
+      row("examples/studio.arch", hex), // a key without `access`
+      row("x-accessible-token", hex), // `access` not at the start of the name
+      row("lint/accessible.arch", hex), // a prefix other than examples/ or eval/goldens/
+      `\n  x = ["accessible", "${hex}"],`, // something before the `[`
+      `\n  ["accessible", "${hex}"], // a note`, // something after the `]`
+      `\n  ["accessible", "${hex}"]],`,
+      `\n  fetch(u, { headers: ["accessible", "${hex}"] });`, // a pair inside a call
+      `\nconst accessible = "${hex}";`,
+      `\n  ["accessible", "${hex}"],\n  ["accessible", "${hex}"],`, // two lines are not one row
+    ];
+    for (const text of lines) expect(exempt("test/a-law.test.ts", text), JSON.stringify(text)).toBe(false);
+    for (const path of ["test/sub/x.ts", "src/x.ts", "scripts/x.mjs", "docs/x.md", "test/x.json", "x/test/y.ts"]) {
+      expect(exempt(path, row("accessible", hex)), path).toBe(false);
+    }
+  });
+
+  it("every row the exception admits in a top-level test file names a corpus plan that exists", () => {
+    // The scanner cannot know which names are plans; the repository can. A row it admits must key a
+    // real plan, so a credential spelt as a digest row under an invented name fails here.
+    let admitted = 0;
+    for (const f of readdirSync(resolve(ROOT, "test")).filter((n) => place.test(`test/${n}`))) {
+      for (const text of read(`test/${f}`).split("\n")) {
+        if (!line.test(`\n${text}`)) continue;
+        admitted++;
+        const name = /\["([^"]+)"/.exec(text)![1]!;
+        const plans = name.endsWith(".arch") ? [name] : [`examples/${name}.arch`, `eval/goldens/${name}.arch`];
+        expect(
+          plans.some((p) => existsSync(resolve(ROOT, p))),
+          `test/${f}: ${name}`,
+        ).toBe(true);
+      }
+    }
+    expect(admitted).toBeGreaterThan(0);
   });
 });

@@ -119,10 +119,28 @@ jobs:
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
+    env:
+      # The action's own default, written out so its scan and the self-test below run one version.
+      GITLEAKS_VERSION: "8.24.3"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+
+      # `.gitleaks.toml`'s one exception must still hide a digest row and nothing else under this
+      # gitleaks: planted probes, values made at run time. A red here means delete the exception
+      # and return to fingerprints only, not widen it.
+      - name: Self-test the digest-row exception
+        run: |
+          d="$RUNNER_TEMP/gitleaks-bin"
+          mkdir -p "$d"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 3 -o "$d/$tarball" "$base/$tarball"
+          curl -fsSL --retry 3 -o "$d/checksums.txt" "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          (cd "$d" && grep " ${tarball}\$" checksums.txt | sha256sum -c -)
+          tar -xzf "$d/$tarball" -C "$d" gitleaks
+          bash scripts/gitleaks-selftest.sh "$d/gitleaks" .gitleaks.toml
 
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
@@ -130,10 +148,11 @@ jobs:
           # Free for individual accounts and public repos; a GITLEAKS_LICENSE is only
           # required for repos owned by a GitHub *organization*. Left unset on purpose.
           #
-          # There is deliberately NO config file: verified false positives are excluded one
-          # fingerprint at a time in `.gitleaksignore`, which gitleaks reads by default, so a
-          # bare `gitleaks detect` on a laptop and this job see exactly the same exclusions.
-          # Read that file's header before adding to it.
+          # No config is passed: gitleaks reads `.gitleaks.toml` (the default rules plus one
+          # exception for measured digest rows) and `.gitleaksignore` (single verified false
+          # positives, one fingerprint each) from the checkout by default, so a bare
+          # `gitleaks detect` on a laptop and this job see exactly the same exclusions.
+          # Read both files' headers before adding to either.
 
   # ---------------------------------------------------------------------------
   # Deliberately redundant with ci.yml's push run on `main`. Node 18, Node 20 and Windows

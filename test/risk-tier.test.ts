@@ -42,6 +42,7 @@ describe("scripts/risk-tier.mjs", () => {
     expect(tier("bench/baseline.json")).toBe("high");
     expect(tier("playground/e2e/startup-chunks.baseline.json")).toBe("high");
     expect(tier(".gitleaksignore")).toBe("high");
+    expect(tier(".gitleaks.toml")).toBe("high");
   });
 
   it("rates the merge machinery high, but not its tests or the shard-balance table", () => {

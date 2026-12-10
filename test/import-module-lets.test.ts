@@ -620,8 +620,10 @@ const BASELINE: [string, string][] = [
   // Re-measured 2026-10-18 (PS0.7): a copy of `examples/themed.arch`, the same cause and value.
   ["test/recovery-corpus/themed.arch", "ad274a10c13b1aa035e3e32fed8b6aecc0b0d6a1b2e5112008a647f5fde638e3"], // PS2.11e, see header
   ["test/recovery-corpus/two-storey.arch", "8065e049121b8421fd8886c0f8c2a6666979b1eb616580c7f9e6a37e866a7586"], // re-measured for S2 (#362): `W_STAIR_TOO_STEEP`'s hint reworded, nothing else; was 2102a710477b9a23e3eb5a99256840119629b128297515d9603ec459c800ff99; RM1.3a, see ./byte-identity-baseline.ts; RM1.2a review, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was ea270416); CV-F1 (was 98124d8d): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-  ["eval/goldens/accessible-bath.arch", "65ab7f1b60afe22072fb82f01f1a35bb5cae1e184a3324eddbdc5d52d796fadc"], // CV11 (was d92fb8bf): W_HOB_NO_LANDING registered
-  ["eval/goldens/accessible-flat.arch", "3880d5c2996307b631468bd62d8d5f497bae635d2c3a36313871092033045173"], // CV11 (was 3809f585): W_HOB_NO_LANDING registered
+  // CV11 (was d92fb8bf and 3809f585): W_HOB_NO_LANDING registered. The note sits above these two rows so each
+  // stays a bare table row, the one form the secret scan admits for a plan named access* (`.gitleaks.toml`).
+  ["eval/goldens/accessible-bath.arch", "65ab7f1b60afe22072fb82f01f1a35bb5cae1e184a3324eddbdc5d52d796fadc"],
+  ["eval/goldens/accessible-flat.arch", "3880d5c2996307b631468bd62d8d5f497bae635d2c3a36313871092033045173"],
   ["eval/goldens/against-wall-bath.arch", "731d8f1fc40ba19a5f431d54a643f236d70e4ae92aca19368cea2a38f29d734e"], // PS2.11e, see header
   ["eval/goldens/anchor-furniture.arch", "3c33e40ffc675247a37cae711308c5484cf740b171f76b5fba2b5b2c137c8a96"], // RM9.6 CV13 (was 9be77fd0): W_TABLE_NO_SEAT reports its table (a table in a home's day room with nothing to sit on); with the rule taken out the old digest returns
   ["eval/goldens/attach-openings.arch", "658dd5a6589283292b8269548c0f38d01e57503ed244e40cd1084add86c290c1"], // PS2.11e, see header
