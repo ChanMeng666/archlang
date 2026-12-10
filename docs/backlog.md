@@ -275,13 +275,11 @@ Non-blockers from the second review of #968:
 - 3.19 · The compiler path has about 0.7 KB of headroom left — done by #1002 → archived (lab)
 - 3.19b · The first use has about 1.3 KB of headroom left after 3.19 — done by #1005 → archived (lab)
 
-### 3.20 · Reclaim the compiler chunk after the RM-D114 re-take UP — `todo`
+### 3.20 · Reclaim the compiler chunk after the RM-D114 re-take UP — `note`
 
-Main grew the compiler path from 312,481 B (3.19, #1002) to 320,987 B, the embed path from 299,840 B to 306,720 B and the first use from 411,888 B (3.19b, #1005) to 422,630 B, which left 13 B, 1,280 B and 370 B under their old budgets (#1092 was blocked by the compiler path). The owner authorised one raise by the baseline file's rule (RM-D114, 2026-11-29): `compilerPathBudget` 330,000 B, `embedPathBudget` 315,000 B, `firstUsePathBudget` 434,000 B. The compiler chunk is 298,866 B of the three paths (+6,359 B since 3.19).
+**Done in dc9069276.** The compiler now reads the shared doorway clearance, circulation work limit, room types and input graph directly. Door and circulation rule diagnostics load with lint. The Plan JSON exporter loads with its lazy consumers, including the 3D preview. The room-ring helpers and overall dimension extents still serve the drawing and its facts.
 
-**Work:** find code that can leave the compiler chunk, as RM0.7f, EB.2, 3.19 and 3.19b did. Measure first (bundle `dist/index.js` with and without a module, or cut it out of the built chunk), then move what no `compile()`, embed or view-mode render runs behind a chunk of its own. Unmeasured candidates, from the commit log since 3.19: room-ring helpers that only lint and finish read (the ARC2 seam, #1022), diagnostics hint text a compile never prints, and the dims reading added by RM9.37 if a lazy consumer can take it. Not a candidate: `polygonsOverlap` (SR.26), which `src/ir/checks.ts:357` calls on the compile path. The index chunk grew 1,646 B and panels 501 B too (the motion language, the telemetry events), so look there as well.
-
-**Done when:** the three paths are measured on `main`, and the budgets are re-taken DOWN by the file's rule (measured × 1.025, rounded up to a thousand), each `…Why` gaining its paragraph, with the headroom under glTF-Transform's ~19,900 B (and, for the first use, under the lint chunk's ~61,335 B). A cut that lowers each budget by 1,000 B needs, at the measure of d26bbeaa: compiler 12 B (to 320,975 B, budget 329,000), embed 379 B (to 306,341 B, budget 314,000), first use 191 B (to 422,439 B, budget 433,000). If main grows first, the cut must be that much larger: measure again on the day, and re-take only what the rule then yields. The raise is the owner's word for RM-D114 only; any later raise needs a new word.
+Measured with `npm run size:embed` on 54be27b8f and dc9069276 (gzip bytes). The compiler chunk fell from 310,248 to 295,727 B. The compiler path fell from 333,610 to 319,079 B, the embed path from 319,648 to 305,127 B, and first use from 438,247 to 423,739 B. At measured size × 1.025 rounded up to the next thousand, their budgets fall from 339,000 to 328,000 B, 324,000 to 313,000 B, and 446,000 to 435,000 B respectively. The remaining headroom on each path is below glTF-Transform's ~19,900 B.
 
 ### 3.21 · Local-gate hook: known bypasses and false blocks — `todo`
 
