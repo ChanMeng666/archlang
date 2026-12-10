@@ -13,7 +13,9 @@
 
 **首次使用与交付。** 按 [v3 §3](v3.md) 的阶段 0 记录一次从示例到第一次成功修改的路径。图纸辨识度并入 RM9.23 的设计稿，Codex 和聊天客户端的入口并入 RM9.25 的设计稿。实现仍按各卡在阶段 1b 和视觉轨的位置。核对新 issue 时先检查是否来自同一项目，再决定是否满足独立来源触发条件。
 
-**从实测住宅接手一次修改。** 按 [v3 §3](v3.md) 的既有顺序，在 [RM9.65、RM9.66、AF13](cards.md) 分别验收卷尺净尺寸、房间实际使用和受保护元素；测量师 DXF 的读入留在 [BW16](../borrow-archify-section/README.md) 设计稿，依赖 BW15。各卡写有输入、反例和可观察结果。需要核对这些建议的来源和触发条件时，有内部研究库权限的接手者可在 archcanvas-growth 的 `repo-index.json` 查“general agents”。
+**从实测住宅接手一次修改。** 按 [v3 §3](v3.md) 的既有顺序，在 [RM9.65、RM9.66、AF13](cards.md) 分别验收卷尺净尺寸、房间实际使用和受保护元素；测量师 DXF 的读入留在 [BW16](../borrow-archify-section/README.md) 设计稿，依赖 BW15。各卡写有输入、反例和可观察结果。
+
+**追溯研究依据。** 有内部研究库权限的接手者可在 archcanvas-growth 的 `repo-index.json` 查“general agents”（最初十二项）与“Mermaid”（追加十四项）。开发顺序以 [v3 §3](v3.md) 为准，哪些建议已经获准以 [所有者裁定](rulings.md) 为准。
 
 **2026-12-10：issue 与反馈分流（已落地）。** train #1371（`62b9a67da`）合并了 #1366（VS Code 格式化文档，CP.4）、#1367（社区包在 README、文档首页、/extend 与 playground 的链接，及 playground 的旧图提示；RM-D183）、#1368（中国住宅建议档按 GB 55038-2025 更新，RM1.8b）、#1369（spec 删减，RM9.69）。RM9.68 等 #1323 贡献者回复再动；spec 已为它留出 150 个 UTF-16 码元（测试守着），设计稿在 `design/floor-boards.md`。裁定见 `rulings.md` §6.72–§6.73。
 
