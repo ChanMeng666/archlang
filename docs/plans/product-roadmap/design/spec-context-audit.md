@@ -1,6 +1,6 @@
 # 设计稿：`spec.llm.md` 作为代理上下文（RM9.17）
 
-**状态。** 2026-12-10 写成，基线 `9dcaed5b5`。本稿是 RM9.17 的交付。首批删减另开 RM9.69（[`cards.md`](../cards.md)），先于 RM9.68 的房间行改动。行号和价格以基线为准，合并别的卡后重测。
+**Status (2026-12-10).** RM9.17 audited the spec at `9dcaed5b5`. Line numbers and cost estimates below use that baseline. RM9.69 merged in #1369 via train #1371. Section 3 records the final size and the space reserved for RM9.68. Recheck the size after other spec changes. [Roadmap cards](../cards.md)
 
 ## 1. 谁读这份文本
 

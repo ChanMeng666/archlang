@@ -11,7 +11,9 @@
 
 ## 2. 下一步（按车道）
 
-**2026-12-10：issue 与反馈分流。** 社区包列表收录 #1263；#1323 接受实尺地板写法，等贡献者 fork PR；#684 原文已核对，回复后关闭，规则后续见 RM1.8b。Show HN 与 PlanDL 的余项记入 backlog，未排期。四条受托裁定见 `rulings.md` §6.72。
+**2026-12-10 triage.** Train #1371 merged VS Code Format Document (#1366), community package links and the stale-drawing notice (#1367), the Chinese residential advisory profile update (#1368), and the spec trim (#1369). Resume RM9.68 when the #1323 contributor replies. The spec has room for the proposed clause.
+
+Private evidence pack: 2026-12-10-issue-feedback-triage
 
 **2026-12-10：吞吐与线束一轮（`cards.md` 的 TR 卡）。** 测得的结论：单次 CI 运行不长，贵的是每个改动要过几遍门。当天的裁定在 `rulings.md` §6.65–§6.71（RM-D164…RM-D178）；哪些是所有者亲口、哪些是受托，以本文件 § 4 为准，这里不重复。**下一步是 TR25：** 等合并记录覆盖满七天（约 2026-12-17）后复测，读运行再下结论；它还要按生成索引分别报漂移红的 PR 运行数（RM-D172 的反向条件），并按风险层级报评审产出（RM-D177 的反向条件）。**开着的余项（以 `cards.md` 为准）：** TR26、TR27、TR29–TR34、TR36–TR41；TR32、TR33 的依赖是触发条件，其余都写“依赖无（线下）”。**提议改 CI 或合并规则之前**，先读 `cards.md` 里 TR16 起的各卡，和私有记录 archlang-lab/plans/harness-and-throughput-2026-12-10.md：它列出了已按证据否决的方案与测得的数字。**协调者的建议，不是裁定：** TR25 报告之前不再开新一轮 CI 改动。
 
@@ -33,14 +35,14 @@
 
 **2026-12-02 3D 接缝一场：** 3D 预览里同饰面地板之间的接缝线、接缝处漏出的侧面、地板被洞口切开后的内部线已修（#1114，关键帧按 CI 重钉）；余项记为 backlog FS.1–FS.3（#1115）。FS.1（厚墙端头凸出薄墙外侧，平面与 3D 都有）由受托裁定 RM-D143 定为要改（`rulings.md` §6.56），范围限定为 T 形（端头落在另一道墙连续段内部），排在 `v3.md` §3 阶段 1b 的核心车道、1.70.0 之后；L 角与多墙汇交处的同类凸出另记 FS.4（`decision`，FS.1 落地后再定）；FS.2、FS.3 是 `todo`，未排期。
 
-**开着的 issue 与它们的卡（2026-12-05 读，以 `gh issue list` 为准）：** 关 issue 的做法：issue 要的东西全部合并进 `main`（或明确不做并说明理由）时，在 issue 上留一条交付说明再关；只做了一部分就留言说明、保持开着；PR 写 `Closes #n` 的，合并时自动关。
+**Issues and cards (2026-12-10).** Close an issue with a delivery note when its requests have landed or the decision to decline them is documented. Keep partial deliveries open. A merged PR with `Closes #n` closes the issue automatically.
 
 | issue | 卡 | 状态与关闭条件 |
 |---|---|---|
 | #1106 坡地车库（gerontec） | BW11、BW13（已做）、BW19、BW20（已做）；BW15 地形与挡土墙、BW16 DXF 场地导入（设计稿，阶段 4 之后） | 第一步已交付并在 issue 上说明；BW15/BW16 落地或明确不做时关 |
-| #1263 MEP 社区包 | RM-D179、RM-D183，列表在文档站 [/extend](../../../docs-site/extend.md#community-packages) | issue 已贴的语言参考 § Community packages 链接保留包名、收录条件和新列表入口。playground 沿用 RM-D148，只给链接。 |
-| #1323 实尺地板纵缝 | RM9.68（RM-D180），贡献者 PR 驱动 | 待回复：请确认原点在板中心、240 + 1 = 241 mm 的放线，提供含 1800 mm 洞口的两房小图，并说明原生 PDF 是否必须印缝线 |
-| #684 GB 55038-2025 | RM1.8 研究已完，待回复 #684（RM-D181）；后续 RM1.8b | 待引用原文说明三件同室 2.5 m² 与现有默认值的适用范围，回答后关闭；引文与建议阈值另在 RM1.8b 修改 |
+| #1263 Community MEP package | RM-D179, RM-D183 | Closed. The README, docs home and playground link to the [independent package listing](../../../docs-site/extend.md#community-packages) (#1367). |
+| #1323 Floor boards | RM9.68 (RM-D180) | Open. Awaiting the contributor's set-out confirmation, two-room plan and native PDF requirement. #1369 reserved 150 UTF-16 units for the room clause. |
+| #684 GB 55038-2025 | RM1.8, RM1.8b (RM-D181) | Answered and closed. #1368 updated the citations and Chinese residential advisory thresholds. |
 | #681 `walls from rooms` 的墙段 | CRF1 → RM7.2（阶段 4） | RM7.2 合并时关 |
 | #405 德国图纸的缺口 | RM4.4（按触发） | 清单其余项做完或逐项说明不做时关；按 Daniel 规则不再追问 |
 | #344 从图片/PDF/分割图导入 | 阶段 5 的 RM3.3（按触发：第二个独立来源带样本来问） | 实验性导入的文档与工具已有；触发前保持开着 |
