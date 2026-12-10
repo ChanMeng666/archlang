@@ -785,3 +785,9 @@ RM-D171 与 RM-D175 是所有者自己的话（W1、W3），不是受托；RM-D1
 > Heights remain data. On explicit request, a core floor plan may draw labelled 2D boundaries between selected clear-height bands, derived from finished floor and ceiling surfaces on that storey. An explicitly selected room schedule may print the corresponding horizontal areas and a named measurement profile’s counted area. These permissions apply only to those contours, their labels and the selected schedule cells. Everything else stays byte-identical. Sections, elevations, roof views and 3D meshes remain downstream. Without either selection the existing height drawing law holds. Draw options do not change analytical facts.
 
 本次在根指令、铁律和 ADR 0021 记下已批准的例外。RM9.74 将这项修订落实到出图规则，实施卡须同时提交对应的字节恒等测试；RM9.75 对表格单元另作同样的证明。[测量口径与验收样例](design/sloped-ceilings.md)
+
+### 6.78 所有者裁定（亲口）：WoFlV 计入面积由 `describe()` 提供（RM-D189，2026-12-11）
+
+**所有者原话（2026-12-11，对话）：** “One decision is yours before RM9.75 starts: does the WoFlV counted area come from describe(), behind an analysis option, or only from the schedule? I recommend describe(), because the law says a drawing option must not change analytical results.”按照你的推荐进行落档。
+
+**决定。** 各净高区间面积与具名计量规则（首个为 WoFlV）的计入面积，都是 `describe()` 在显式分析选项下给出的事实；房间表只打印这些值，自己不计算。分析选项不改变图面；画图选项（RM-D188 的净高线和房间表单元）不改变分析事实。未选分析选项时 `describe()` 输出逐字节不变。RM9.75 按此实施，本条解决 RM9.75 开工前的待裁定问题。
