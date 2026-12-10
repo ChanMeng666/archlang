@@ -219,8 +219,8 @@ const PAGE_META = [
   ],
   [
     "/whats-new",
-    "What is new in 1.44 to 1.59",
-    "The features added in ArchLang 1.44 to 1.59, each with an example: quantities and takeoff, locked elements, stacked storeys, L-shaped rooms, winders and rule sources.",
+    "What is new in 1.44 to 1.73",
+    "See what changed in ArchLang 1.44 to 1.73, from quantity takeoff and stacked storeys to rooms with arc edges, DXF layer lineweights and hob landing checks.",
   ],
   [
     "/spec",
