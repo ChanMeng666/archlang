@@ -80,6 +80,20 @@ export interface InstanceMark {
   instance?: string;
 }
 
+/** A room's `floor boards <width>x<length> joint <j> along <deg> origin (x,y)` field. */
+export interface FloorBoardsJson {
+  /** Board face width, mm (> 0). */
+  width: number;
+  /** Stock length, mm (> 0). */
+  length: number;
+  /** Clear gap between long edges, mm (>= 0). */
+  joint: number;
+  /** Board direction, degrees clockwise from +x (y down). */
+  along: number;
+  /** A point on a board's centre line. */
+  origin: PointJson;
+}
+
 export interface RoomJson extends InstanceMark {
   id?: string;
   label?: string;
@@ -106,6 +120,9 @@ export interface RoomJson extends InstanceMark {
   /** `floor <pattern>` as written (RM3.1): the hatch the room's floor is drawn with. Emitted only
    *  when the source writes one, so every other payload is unchanged; honoured on input. */
   floor?: FloorMaterial;
+  /** `floor boards …` (issue #1323): the board field, as resolved (plan frame, the direction in
+   *  [0, 180)). Emitted only on a room that writes one; honoured on input. Never beside `floor`. */
+  floor_boards?: FloorBoardsJson;
   /** Output-only: floor area in m² (2 dp) — exact (shoelace) for a polygon. Ignored on input. */
   area?: number;
   /** Output-only: the room's floor ring — the rectangle's four corners, or the polygon. */

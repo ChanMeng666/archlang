@@ -187,6 +187,17 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
       // As written (RM3.1): the key exists only on a room that writes `floor`, so every other
       // payload is unchanged.
       ...(r.floor !== undefined ? { floor: r.floor } : {}),
+      ...(r.boards
+        ? {
+            floor_boards: {
+              width: r.boards.width,
+              length: r.boards.length,
+              joint: r.boards.joint,
+              along: r.boards.angle,
+              origin: { x: r.boards.origin.x, y: r.boards.origin.y },
+            },
+          }
+        : {}),
       x: r.at.x,
       y: r.at.y,
       width: r.size.w,

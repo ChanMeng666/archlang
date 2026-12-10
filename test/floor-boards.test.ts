@@ -10,7 +10,7 @@
  */
 
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, format, lint } from "../src/index.js";
+import { compile, describe, format, lint, planFromJson, planToJson } from "../src/index.js";
 import { toDxf } from "../src/export/dxf.js";
 import { TWO_ROOMS } from "./tables/floor-boards-plans.js";
 
@@ -230,5 +230,34 @@ suite("floor boards — inside a placed component", () => {
       // plain: moved only.
       "boards-w240-j1-a30-x500-y5700",
     ]);
+  });
+});
+
+suite("floor boards — Plan JSON", () => {
+  /** The issue's plan without its storey, which Plan JSON does not carry. */
+  const flat = boarded().replace('  level 0 "EG" {\n', "").replace("\n  }\n}\n", "\n}\n");
+
+  it("carries the field, reports nothing dropped, and compiles back to the same SVG", () => {
+    const out = planToJson(flat);
+    // Only the ids the windows and the door did not write: nothing of the boards.
+    expect(out.dropped?.map((d) => d.clause)).toEqual(["auto id"]);
+    expect(out.json?.rooms.map((r) => r.floor_boards)).toEqual([
+      { width: 240, length: 7000, joint: 1, along: 90, origin: { x: 1845, y: 0 } },
+      { width: 240, length: 7000, joint: 1, along: 90, origin: { x: 1845, y: 0 } },
+    ]);
+    const back = planFromJson(out.json);
+    expect(back.source).toContain("floor boards 240x7000 joint 1 along 90 origin (1845,0)");
+    expect(compile(back.source!).svg).toBe(compile(flat).svg);
+  });
+
+  it("refuses a field out of its domain with its path, and one beside `floor`", () => {
+    const json = planToJson(flat).json!;
+    const bad = structuredClone(json);
+    bad.rooms[0]!.floor_boards = { width: 0, length: 7000, joint: -1, along: 90, origin: { x: 0, y: 0 } };
+    bad.rooms[1]!.floor = "timber";
+    const msgs = planFromJson(bad).diagnostics.map((d) => d.message);
+    expect(msgs.some((m) => m.includes("/rooms/0/floor_boards/width"))).toBe(true);
+    expect(msgs.some((m) => m.includes("/rooms/0/floor_boards/joint"))).toBe(true);
+    expect(msgs.some((m) => m.includes("/rooms/1/floor_boards") && m.includes("not both"))).toBe(true);
   });
 });
