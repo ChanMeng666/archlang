@@ -15,6 +15,10 @@
 
 - 独立社区包 `archlang-mep` 的静态样图已上 README、文档首页、扩展页与 playground（#1373，RM-D184）。夜间兼容哨兵已落地（#1374，RM9.70、RM-D186）。发布检查读取提示性结果。只按包的最新发布版计算连续不兼容，超过 30 天或作者放弃维护时按 RM-D186 派生接管。
 - #1323 已[跟进](https://github.com/ChanMeng666/archlang/issues/1323#issuecomment-7582664802)。#1369 为 RM9.68 在 spec 留了 150 个 UTF-16 码元，测试守住余量。跟进回复链接了[地板纵缝设计稿](design/floor-boards.md)，下一步等贡献者。
+- README 首图已换成主页同款动图（#1378，RM-D187），文件与 ChanMeng666 的 `public/cards/archlang.svg` 逐字节相同。主页卡片重新生成后，须把新文件复制到 `.github/readme/card.svg`，并同步 README 的 alt 文字。PS-D8 的 220 KB / 24 s 预算对这张图已取消，主页卡片自己的 619 KiB 上限仍然有效。
+- #1370 坡屋顶已分诊（#1379、#1380、#1386）。所有者裁定 RM-D188 收窄修订了铁律：平面上的净高分界线和房间表的分段面积只在显式选用时出现，默认输出逐字节不变；RM-D189 定了 WoFlV 计入面积的来源。开发卡是 RM9.71–RM9.78，从 RM9.71 实测剖面开始，等报告人回复。
+- `AGENTS.md` 与 `CLAUDE.md` 合计正好 5,000 字节，已到上限。以后加任何字，都要先删去同样多的字，并且不能删掉硬规则里的实义。
+- 夜间兼容哨兵已跑绿两次：手动触发的 48551608315 和定时的 48606144847。
 
 **首次使用与交付。** 按 [v3 §3](v3.md) 的阶段 0 记录一次从示例到第一次成功修改的路径。图纸辨识度并入 RM9.23 的设计稿，Codex 和聊天客户端的入口并入 RM9.25 的设计稿。实现仍按各卡在阶段 1b 和视觉轨的位置。核对新 issue 时先检查是否来自同一项目，再决定是否满足独立来源触发条件。
 
@@ -46,7 +50,7 @@
 
 | issue | 卡 | 状态与关闭条件 |
 |---|---|---|
-| [#1370 坡屋顶下的净高与可用面积](https://github.com/ChanMeng666/archlang/issues/1370) | 已分诊，RM-D188，RM9.71–RM9.78；[英文设计稿](design/sloped-ceilings.md)、[DS13](../drawing-set/cards.md#ds13--band-envelopearchlang3d-sectionelevation--todo--68-日--opus--依赖-ds12)、[DS15](../drawing-set/cards.md#ds15--楼梯进剖面--todo--45-日--opus--依赖-ds12ds13)、[3D.4](../../backlog.md#3d4--pitched-roofs-in-the-3d-preview-design-first--todo) | 本次 PR 合并时，协调者在 #1370 请报告人提供同一房间改造前后的实测剖面。先在上层和阁楼平面画 1 m、2 m 净高分界线，再按房间列分段面积和 WoFlV 计入面积。RM9.74 和 RM9.75 交付且报告人的实测样例通过验收后关闭。 |
+| [#1370 坡屋顶下的净高与可用面积](https://github.com/ChanMeng666/archlang/issues/1370) | 已分诊，RM-D188，RM9.71–RM9.78；[英文设计稿](design/sloped-ceilings.md)、[DS13](../drawing-set/cards.md#ds13--band-envelopearchlang3d-sectionelevation--todo--68-日--opus--依赖-ds12)、[DS15](../drawing-set/cards.md#ds15--楼梯进剖面--todo--45-日--opus--依赖-ds12ds13)、[3D.4](../../backlog.md#3d4--pitched-roofs-in-the-3d-preview-design-first--todo) | 已[回复](https://github.com/ChanMeng666/archlang/issues/1370#issuecomment-7589043361)报告人，请他提供同一房间改造前后的实测剖面，现在等报告人。WoFlV 计入面积由分析选项下的 `describe()` 提供（RM-D189）。先在上层和阁楼平面画 1 m、2 m 净高分界线，再按房间列分段面积和 WoFlV 计入面积。RM9.74 和 RM9.75 交付且报告人的实测样例通过验收后关闭。 |
 | #1323 实尺地板纵缝 | RM9.68（RM-D180），贡献者 PR 驱动 | 已跟进。等贡献者确认原点在板中心、241 mm 节距，给含 1800 mm 洞口的两房小图，并说明原生 PDF 是否必须印缝线 |
 | #1106 坡地车库（gerontec） | BW11、BW13（已做）、BW19、BW20（已做）；BW15 地形与挡土墙、BW16 DXF 场地导入（设计稿，阶段 4 之后） | 第一步已交付并在 issue 上说明；BW15/BW16 落地或明确不做时关 |
 | #681 `walls from rooms` 的墙段 | CRF1 → RM7.2（阶段 4） | RM7.2 合并时关 |
