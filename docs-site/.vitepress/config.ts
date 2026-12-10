@@ -248,6 +248,11 @@ const PAGE_META = [
     "ArchLang is a parametric floor plan library for JavaScript: install it from npm, generate .arch source from your own parameters, and compile it to SVG or DXF.",
   ],
   [
+    "/extend",
+    "Extensions and community packages",
+    "Find ArchLang packages, build an element for your own compiler call, or use a community package for preliminary electrical and plumbing sheets.",
+  ],
+  [
     "/vs-mermaid",
     "Mermaid for floor plans? ArchLang vs Mermaid",
     "Mermaid has no floor plan diagram type. ArchLang is a separate text language for floor plans, and this page compares the two and says when to use each one.",
@@ -897,6 +902,7 @@ export default defineConfig({
               { text: "The intent contract", link: "/intent" },
               { text: "Embed in a web page", link: "/embed" },
               { text: "JavaScript library", link: "/javascript" },
+              { text: "Packages built on ArchLang", link: "/extend" },
               { text: "Import from a mask (experimental)", link: "/import" },
             ],
           },
@@ -931,6 +937,7 @@ export default defineConfig({
           { text: "Plans written by an agent", link: "/gallery" },
           { text: "Embed in a web page", link: "/embed" },
           { text: "JavaScript library", link: "/javascript" },
+          { text: "Packages built on ArchLang", link: "/extend" },
           { text: "Draw a plan from an image or PDF", link: "/from-an-image" },
           { text: "Change one room without moving the others", link: "/edit-one-room" },
           { text: "Common mistakes", link: "/common-mistakes" },

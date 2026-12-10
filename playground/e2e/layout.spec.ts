@@ -485,7 +485,7 @@ test.describe("phone layout", () => {
       });
     expect(await rendered()).toBe("rendered");
     await setEditorSource(page, BROKEN_PLAN);
-    await expect(live).toHaveText(/^\d+ errors?$/);
+    await expect(live).toHaveText(/^\d+ errors? · Showing the last drawing that compiled$/);
     expect(await rendered(), "still drawn while it speaks").toBe("rendered");
     // It mirrors the stage's notice word for word.
     await expect(page.locator("#statusText")).toHaveText((await live.textContent()) ?? "");

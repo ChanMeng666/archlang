@@ -384,9 +384,11 @@ test.describe("one view switch (PG-D3)", () => {
     await setEditorSource(page, BROKEN_PLAN);
     await expect(status).toHaveClass(/\bshow\b/);
     await expect(status).toBeVisible();
-    await expect(page.locator("#statusText")).toHaveText(/^\d+ errors?$/);
+    await expect(page.locator("#statusText")).toHaveText(/^\d+ errors? · Showing the last drawing that compiled$/);
     // In edit mode the drawer is beside it: no action.
     await expect(page.locator("#statusAction")).toBeHidden();
+    await setEditorSource(page, SIMPLE_PLAN);
+    await expect(page.locator("#statusText")).toHaveText(/^(ready|\d+ warnings?)$/);
   });
 
   test("a broken plan's Show in source opens the editor with the caret on its first error", async ({ page }) => {

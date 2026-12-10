@@ -65,7 +65,11 @@ const LIMITS = {
       <p class="isisnt__links">
         <a href="/from-an-image">Starting from a photo or a PDF</a> ·
         <a href="/edit-one-room">Change one room, keep the rest</a> ·
-        <a href="/vs-mermaid">How it compares with Mermaid</a>
+        <a href="/vs-mermaid">How it compares with Mermaid</a> ·
+        <a href="/extend#community-packages">Electrical and plumbing sheets from a community package</a><br />
+        Draw <a href="/reference#vertical-circulation-—-stair-elevator-escalator-v1-21">stairs</a> across
+        <a href="/reference#levels-—-a-multi-storey-building-v1-21">several floors</a> and enter lengths in
+        <a href="/reference#imperial-input">feet and inches</a>.
       </p>
     </div>
   </section>

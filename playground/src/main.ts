@@ -53,7 +53,7 @@ import {
 import { createSharedNotice, shouldShowSharedNotice } from "./shared-notice.js";
 import { mountGallery } from "./gallery.js";
 import { mountNudge } from "./nudge.js";
-import { failedToLoad, type FlashOpts, type NoticeAction, noticeMs } from "./notice-core.js";
+import { compileErrorStatus, failedToLoad, type FlashOpts, type NoticeAction, noticeMs } from "./notice-core.js";
 import { mountShell } from "./shell.js";
 import { fillGlbNote } from "./glb-note.js";
 import { sparesData } from "./save-data.js";
@@ -1052,14 +1052,14 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
     );
   clearTimeout(busyTimer);
   if (!ok) {
-    const n = errors.length;
     // In view mode the diagnostics are out of sight: the notice's "Show in source" goes to them.
     firstErrorAt = diagnostics.find((d) => d.severity === "error")?.span?.start;
-    setStatus("err", `${n} error${n > 1 ? "s" : ""}`, true);
+    const hasDrawing = adoptedBuiltIn || lastGood !== null;
+    setStatus("err", compileErrorStatus(errors.length, hasDrawing), true);
     knobsPanel.refresh(); // a document that does not compile has no knobs to move
     // The drawing on screen is the last good plan's: it dims (`data-stale`, after a moment, so a
     // half-typed statement does not flicker it), and so does a Checks list of it.
-    root.dataset.stale = "";
+    if (hasDrawing) root.dataset.stale = "";
     checks?.broken();
     return false; // keep last good preview
   }
