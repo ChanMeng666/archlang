@@ -359,7 +359,11 @@ export function siteMarkdown(src, deps) {
     if (rows.length === 0) throw new Error("site-markdown: parsed no IsIsntTable rows — the ROWS table changed shape");
     const limits = pull(vue, /before: "([^"]+)",\s*link: "([^"]+)",\s*after: "([^"]+)",/, "IsIsntTable's LIMITS");
     const paragraphs = [...vue.matchAll(/<p class="isisnt__links">([\s\S]*?)<\/p>/g)].map(([, body]) =>
-      plain(body.replace(/<a href="([^"]+)">([^<]+)<\/a>/g, "[$2]($1)")),
+      plain(
+        body
+          .replace(/<img src="([^"]+)" alt="([^"]+)"[^>]*\/>/g, "![$2]($1)")
+          .replace(/<a href="([^"]+)">([^<]+)<\/a>/g, (_, href, label) => `[${label.trim()}](${href})`),
+      ),
     );
     if (!paragraphs.length) throw new Error("site-markdown: cannot find IsIsntTable's links");
     return (

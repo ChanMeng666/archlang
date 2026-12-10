@@ -297,8 +297,16 @@ header {
   color: var(--src-fg);
 }
 .tools-links .community-link {
+  display: grid;
+  gap: 4px;
   flex-basis: 100%;
+  min-width: 0;
+  padding-block: 8px;
   border-top: 1px solid var(--src-border);
+}
+.community-link img {
+  width: min(100%, 360px);
+  height: auto;
 }
 /* More's summary is the ⋯ glyph alone (its name is "More"): a square control. */
 #more > summary {

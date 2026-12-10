@@ -132,6 +132,9 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect(md).toContain("| Room | Use | Area | Adj. |");
     expect(md).toContain("**Limits.** Plan drawings only");
     expect(md).toMatch(
+      /\[!\[[^\]]*independent community package[^\]]*\]\(\/community\/furnished-flat-mep\.svg\)\]\(\/extend#community-packages\)/,
+    );
+    expect(md).toMatch(
       /Draw \[stairs\]\([^)]+\) across \[several floors\]\([^)]+\) and enter lengths in \[feet and inches\]\([^)]+\)\./,
     );
     // The gallery's cards carry 3D posters, so its section ends on the 3D limits line (HomeGallery.vue).

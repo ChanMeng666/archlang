@@ -73,7 +73,12 @@ const LIMITS = {
         <a href="/reference#imperial-input">feet and inches</a>.
       </p>
       <p class="isisnt__links">
-        <a href="/extend#community-packages">Preliminary electrical and plumbing sheets from an independent community package</a>.
+        <a href="/extend#community-packages">
+          <img src="/community/furnished-flat-mep.svg" alt="The furnished ArchLang flat beside electrical and plumbing sheets from archlang-mep, an independent community package." width="540" height="291" loading="lazy" />
+        </a>
+      </p>
+      <p class="isisnt__links">
+        <a href="/extend#community-packages">Electrical and plumbing sheets</a> from archlang-mep by bytesCaleb (MIT), an independent community package.
         ArchLang's maintainers have not reviewed it. Its sheets are not a compliance check.
       </p>
     </div>
@@ -139,6 +144,10 @@ const LIMITS = {
 .isisnt__links {
   margin: 8px 0 0;
   font-size: 14px;
+}
+.isisnt__links img {
+  max-width: 100%;
+  height: auto;
 }
 @media (max-width: 640px) {
   .isisnt__table th,

@@ -256,6 +256,13 @@ test.describe("phone layout", () => {
       await page.locator(`${id} > summary`).tap();
       await expect(page.locator(`${id} .tools-panel`)).toBeVisible();
       expect(await tooSmall(), `view mode, ${id} open`).toEqual([]);
+      if (id === "#more") {
+        const preview = page.locator("#more .community-link img");
+        await preview.scrollIntoViewIfNeeded();
+        await expect(preview).toBeInViewport({ ratio: 1 });
+        const panel = page.locator("#more .tools-panel");
+        expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      }
       await page.locator(`${id} > summary`).tap();
       await expect(page.locator(`${id} .tools-panel`)).toBeHidden();
     }

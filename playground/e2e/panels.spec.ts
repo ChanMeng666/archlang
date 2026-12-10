@@ -142,8 +142,18 @@ test.describe("one view switch (PG-D3)", () => {
       "npm ↗",
       "GitHub ↗",
       "ArchCanvas, the AI architectural designer ↗",
-      "Electrical and plumbing sheets: independent community package, not reviewed by us, not a compliance check ↗",
+      "Electrical and plumbing sheets by archlang-mep ↗",
     ]);
+    const community = panel.locator(".community-link");
+    await expect(community).toHaveAttribute("href", "https://archlang.uk/extend#community-packages");
+    const sheets = community.getByRole("img", {
+      name: /electrical and plumbing sheets from archlang-mep, an independent community package/i,
+    });
+    await sheets.scrollIntoViewIfNeeded();
+    await expect.poll(() => sheets.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(panel.locator(".community-link + p")).toHaveText(
+      "By bytesCaleb (MIT). An independent community package. ArchLang's maintainers have not reviewed it. Its sheets are not a compliance check.",
+    );
     // One behaviour per mark (audit U14): every link off the playground opens a new tab and says
     // so with ↗; the playground's own /examples/ stays in this tab, unmarked.
     for (const a of await panel.locator("a").all()) {
