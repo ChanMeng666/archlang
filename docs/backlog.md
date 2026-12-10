@@ -437,6 +437,24 @@ each page. **Open:** is that the default (it moves every multi-level example's S
 playground's level switcher keep the view across the switch.
 Sources: https://news.ycombinator.com/item?id=50748973
 
+**Re-checked 2026-12-10** on `main` (`fdefb79b`). The offset is still there, and it grew. The two storeys' outlines are the same in the
+plan's own coordinates: `describe()` gives both storeys the same `bbox` 14400 × 8000 and `bbox_outer`
+14700 × 8300, and the outer wall faces in both compiled SVGs span x -150…14550, y -150…8150. So the
+example's coordinates are not the cause; the sheet placement is. Each storey's page is an A3 sheet of
+29700 × 42000 plan mm centred on that storey's own content box (`src/scene-build.ts`, the page
+rectangle; `src/backends/svg.ts` writes it as the viewBox), and L1's content box also holds the site
+(garden, terraces, pool, river). Page viewBoxes now: L1 `-7650 -10390 29700 42000`, L2
+`-7762.5 -12850 29700 42000`. Measured from each page's top-left corner, the building's outer-wall
+corner (-150, -150) sits at (7500, 10240) on L1 and (7612.5, 12700) on L2: L2 is 112.5 mm to the right
+and 2460 mm lower (1.1 mm and 24.6 mm on paper at 1:100), against the 910 mm vertical shift recorded
+above. The live playground (playground.archlang.uk, prerendered L1 sheet) has the same L1 viewBox. The
+playground's storey switcher keeps the current pan and zoom on purpose, with the comment that "the
+storeys of one building share a page box" (`playground/src/main.ts`); they share the page size, not the
+page origin, so the switch shows the shift. **Suggested next step:** give every storey of a plan one
+page origin in plan coordinates (the union of the storeys' content boxes), so the building keeps its
+sheet position across storeys, and correct the playground comment; whether that is the default stays the
+open question above, because it moves the SVG of every multi-level example.
+
 ### UF.2 · A caret in the source should highlight what that statement drew — `todo`
 
 **Observed** (three readers): placing the cursor on a statement, for example a `furniture sofa …` line,
