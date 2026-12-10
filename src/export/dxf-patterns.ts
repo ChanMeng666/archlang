@@ -375,7 +375,9 @@ export function hatchSegments(lines: readonly DxfPatternLine[], loops: readonly 
 
 // The bound lives beside the hatch table so the resolver can read it without pulling the DXF
 // pattern definitions into the compiler (the DXF backend loads on first export).
-export { MAX_HATCH_SEGMENTS } from "../hatches.js";
+import { MAX_HATCH_SEGMENTS } from "../hatches.js";
+
+export { MAX_HATCH_SEGMENTS };
 
 /**
  * The whole number the DXF scales a pattern by so it draws at most {@link MAX_HATCH_SEGMENTS}: the
