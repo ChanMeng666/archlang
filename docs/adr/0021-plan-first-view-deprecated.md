@@ -38,7 +38,7 @@ height datum (backlog P3-2).
    **stderr**; stdout, `--json` output and the rendered bytes are untouched. The landing page,
    sidebar and the agent skill stop promoting it.
 4. **The height datum is kept.** Heights stay authored, validated (`E_HEIGHT_RANGE`) and reported
-   by `describe()`; they still draw nothing on a plan. They become the input of a future data
+   by `describe()`; they still draw nothing on a plan. *(amended below)* They become the input of a future data
    export rather than of a picture.
 5. **3D goes through data export** (IFC, backlog P3-2), not through a drawing backend.
 
@@ -67,7 +67,7 @@ Tracked in `docs/backlog.md`. Prove the removal with a SHA-256 byte-identity swe
   `docs-site/public/view/*.svg`.
 - Delete `docs/axonometric.md`, its line in `docs-site/sync-docs.mjs` and its `docs-site/.gitignore`
   entry.
-- The `AGENTS.md` rule becomes "Heights draw nothing."; drop the view lines in
+- The `AGENTS.md` rule becomes "Heights draw nothing." *(amended below: keep the exception)*; drop the view lines in
   `docs/agents/architecture.md`; rewrite the backlog note "The datum now has ONE consumer — the
   axonometric".
 - Note for the sweep: ripgrep treats `src/plan-json.ts` as binary, so use `grep -a` there.
