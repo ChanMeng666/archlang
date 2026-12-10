@@ -954,9 +954,10 @@ with the removal of `while`/reassignment (its own checklist: 6.7), delete:
 - [ ] `VIEW_SVGS` in `scripts/gen-example-svgs.ts`, its `scripts/check-drift.ts` entries and
       `docs-site/public/view/*.svg`.
 - [ ] `docs/axonometric.md`, its `docs-site/sync-docs.mjs` line and its `docs-site/.gitignore` entry.
-- [ ] the `AGENTS.md` rule becomes "Heights draw nothing."; drop the view lines in
-      `docs/agents/architecture.md`; rewrite the P3-2 note "The datum now has ONE consumer — the
-      axonometric" below.
+- [ ] rebase the prepared `feat/remove-view` branch’s `AGENTS.md` line onto the amended height rule.
+      Remove the view clause and keep the RM-D188 exception for opt-in contours, their labels and
+      selected room schedule cells. Drop the view lines in `docs/agents/architecture.md` and rewrite
+      the P3-2 note "The datum now has ONE consumer — the axonometric" below.
 - [ ] prove it with a SHA-256 byte-identity sweep of `compile`, `describe` and `lint` over every example.
 
 The deletion is already prepared and red-teamed on branch `origin/feat/remove-view` (branched from

@@ -184,7 +184,7 @@ opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `descri
 
 ### DS14 · 打印派生高度 — `todo` · 2 日 · opus · 依赖 DS7、DS8
 
-D9 已批准。`schedule indicators` 和 `building` 标注加层数、高度；同一 PR 改 `AGENTS.md`（注意字节上限）、`docs/agents/iron-laws.md`、新 ADR，并给 `test/height-byte-identity.test.ts` 加例外：只有用到这些表或标注时才变，几何不变。高度算法读 GB 55037-2022 后确定，不是 `storeys × height`。验收：16 层宿舍是否跨 50 m。
+D9 已批准。改写“高度不产生几何”时须保留 RM-D188（所有者裁定，2026-12-11）允许的显式净高分界线及其标注和房间表单元格。`schedule indicators` 和 `building` 标注加层数、高度；同一 PR 改 `AGENTS.md`（注意字节上限）、`docs/agents/iron-laws.md`、新 ADR，并给 `test/height-byte-identity.test.ts` 加例外：只有用到这些表或标注时才变，几何不变。高度算法读 GB 55037-2022 后确定，不是 `storeys × height`。验收：16 层宿舍是否跨 50 m。
 
 ### DS15 · 楼梯进剖面 — `todo` · 4–5 日 · opus · 依赖 DS12、DS13
 

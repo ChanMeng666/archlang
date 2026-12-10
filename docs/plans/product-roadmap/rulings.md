@@ -782,6 +782,6 @@ RM-D171 与 RM-D175 是所有者自己的话（W1、W3），不是受托；RM-D1
 
 **决定。** 高度仍是数据。显式请求时，核心可在平面图上绘制所选净高区间之间的二维分界线并标注净高。依据是该层的完成地面与顶棚完成面。显式选用的房间表可列出相应区间的水平投影面积，以及具名测量规则的计入面积。授权限于这些线、标注和表格单元。剖面、立面、屋顶视图和三维网格留在下游。两项均关闭时沿用原高度出图规则，默认输出逐字节恒等。出图选项永不改变分析事实。
 
-> Heights remain data. On explicit request, a core floor plan may draw labelled 2D boundaries between selected clear-height bands, derived from finished floor and ceiling surfaces on that storey. An explicitly selected room schedule may print the corresponding horizontal areas and a named measurement profile’s counted area. These permissions apply to those contours, labels and cells. Sections, elevations, roof views and 3D meshes remain downstream. Without either selection the existing height drawing law holds. Draw options do not change analytical facts.
+> Heights remain data. On explicit request, a core floor plan may draw labelled 2D boundaries between selected clear-height bands, derived from finished floor and ceiling surfaces on that storey. An explicitly selected room schedule may print the corresponding horizontal areas and a named measurement profile’s counted area. These permissions apply only to those contours, their labels and the selected schedule cells. Everything else stays byte-identical. Sections, elevations, roof views and 3D meshes remain downstream. Without either selection the existing height drawing law holds. Draw options do not change analytical facts.
 
 本次在根指令、铁律和 ADR 0021 记下已批准的例外。RM9.74 将这项修订落实到出图规则，实施卡须同时提交对应的字节恒等测试；RM9.75 对表格单元另作同样的证明。[测量口径与验收样例](design/sloped-ceilings.md)

@@ -46,11 +46,11 @@
 
 | issue | 卡 | 状态与关闭条件 |
 |---|---|---|
-| [#1370 坡屋顶下的净高与可用面积](https://github.com/ChanMeng666/archlang/issues/1370) | 已分诊，RM-D188，RM9.71–RM9.78；[英文设计稿](design/sloped-ceilings.md) | 等报告人提供同一房间改造前后的实测剖面。先在上层和阁楼平面画 1 m、2 m 净高分界线，再按房间列分段面积和 WoFlV 计入面积。 |
+| [#1370 坡屋顶下的净高与可用面积](https://github.com/ChanMeng666/archlang/issues/1370) | 已分诊，RM-D188，RM9.71–RM9.78；[英文设计稿](design/sloped-ceilings.md)、[DS13](../drawing-set/cards.md#ds13--band-envelopearchlang3d-sectionelevation--todo--68-日--opus--依赖-ds12)、[DS15](../drawing-set/cards.md#ds15--楼梯进剖面--todo--45-日--opus--依赖-ds12ds13)、[3D.4](../../backlog.md#3d4--pitched-roofs-in-the-3d-preview-design-first--todo) | 本次 PR 合并时，协调者在 #1370 请报告人提供同一房间改造前后的实测剖面。先在上层和阁楼平面画 1 m、2 m 净高分界线，再按房间列分段面积和 WoFlV 计入面积。RM9.74 和 RM9.75 交付且报告人的实测样例通过验收后关闭。 |
 | #1323 实尺地板纵缝 | RM9.68（RM-D180），贡献者 PR 驱动 | 已跟进。等贡献者确认原点在板中心、241 mm 节距，给含 1800 mm 洞口的两房小图，并说明原生 PDF 是否必须印缝线 |
 | #1106 坡地车库（gerontec） | BW11、BW13（已做）、BW19、BW20（已做）；BW15 地形与挡土墙、BW16 DXF 场地导入（设计稿，阶段 4 之后） | 第一步已交付并在 issue 上说明；BW15/BW16 落地或明确不做时关 |
 | #681 `walls from rooms` 的墙段 | CRF1 → RM7.2（阶段 4） | RM7.2 合并时关 |
-| #405 德国图纸的缺口 | RM4.4（按触发） | 清单其余项做完或逐项说明不做时关；按 Daniel 规则不再追问 |
+| #405 德国图纸的缺口 | RM4.4（按触发），天窗见 RM9.78 | 清单其余项做完或逐项说明不做时关；按 Daniel 规则不再追问 |
 | #344 从图片/PDF/分割图导入 | 阶段 5 的 RM3.3（按触发：第二个独立来源带样本来问） | 实验性导入的文档与工具已有；触发前保持开着 |
 
 - 每次合并之前先看 `main` 最新一次 push 的运行：普通 PR 不跑 Windows、Node 18、Node 20，这几条腿只在 push 上才跑（#1045 之后 Windows 腿红了而没人看见）。

@@ -11,7 +11,8 @@ intent and its evidence, not every line. Cite file and line for each finding.
   that skips the `World` seam, a number formatted outside `src/num-format.ts`, a mutated parse-stage
   `PlanNode`, a runtime dependency added to the core, or `packages/archlang-3d` imported by it.
 - **An element added outside the pattern** (hard rule: AGENTS.md § Hard rules): a switch instead of one
-  registered module; a new language form with no byte-identity test; a height that draws.
+  registered module; a new language form with no byte-identity test; a height that draws outside the RM-D188 opt-in
+  contours, their labels or the selected schedule cells.
 - **A golden, digest or baseline moved without a byte-level reason.** Any change under
   `test/__goldens__/`, `test/__snapshots__/`, a digest table or a lockstep pin must be explained in the
   PR. A re-bless that makes a suite green is the bug.

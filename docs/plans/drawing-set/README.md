@@ -84,7 +84,7 @@ D1–D8、D11–D13 是程序决定，除非所有者反对即有效。D9、D10 
 | D6 | `uses classroom` 只进 `USE_KINDS`，不进标签词表和 `intent-concepts.ts`；画像叫 `cn-school-advisory` 并进 `ADVISORY_CODE_PROFILES` | 有数据证明标签分类值得移动语料 |
 | D7 | 分析图用 `diagram` + `route`，语义取 D2 的 scenario/step，类别词取深度规定 2.3.1-7。一张全局语义色表，冲突报诊断 | 红队证明半透明底图无法跨后端表达 |
 | D8 | `pack()` 进核心，形态同 `finish()`；I/O 在 `src/cli/`；`compile()` 不动；不开新包 | 依赖或包体预算迫使拆包 |
-| D9 | **已批准（2026-11-02）：** “Heights draw nothing”改为“高度不产生几何；总平面和指标表可打印派生的层数与高度数字”。理由：深度规定 2.3.1-5 要求标层数高度；手写标注正是视频里疑似出错的地方。在 DS14 落地，同一 PR 改 `AGENTS.md`、`docs/agents/iron-laws.md`、`docs/adr/` 和 `test/height-byte-identity.test.ts`；此前法则照旧 | 所有者否决：表格只列面积和比值，高度只在 `describe` |
+| D9 | **已批准（2026-11-02）：** “Heights draw nothing”改为“高度不产生几何；总平面和指标表可打印派生的层数与高度数字”。理由：深度规定 2.3.1-5 要求标层数高度；手写标注正是视频里疑似出错的地方。在 DS14 落地，同一 PR 改 `AGENTS.md`、`docs/agents/iron-laws.md`、`docs/adr/` 和 `test/height-byte-identity.test.ts`；DS14 交付前沿用现行法则。改写时须保留 RM-D188（所有者裁定，2026-12-11）允许的显式净高分界线及其标注和房间表单元格 | 所有者否决：表格只列面积和比值，高度只在 `describe` |
 | D10 | **已批准（2026-11-02）：** `archlang3d section/elevation` 的输出在图框内固定写“示意，非施工图”，不提供关闭选项 | 所有者否决或改措辞 |
 | D11 | 冻结：沿用 D23，2026-11-24 起到 Show HN 跑完，核心不进新语言形式。排不下的卡顺延，首先砍 `building polygon` | 所有者调整 |
 | D13 | **标准文本（2026-11-02）：** 不为本计划购买标准，也不让所有者预先收集。每张需要标准的卡开工时，由代理先取官方免费文本；取不到再请所有者手动打开。全文读过第三方副本的条文标 `[S]` 并注明副本来源，可以进 advisory 画像，有先例（`us-residential-advisory`）；只读过转述的不进规则。消防规则必须先读 GB 55037-2022，日照规则必须先读 GB 7793-2025 | 所有者提供官方文本后，逐行改标 `[V]` |
