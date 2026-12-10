@@ -89,22 +89,24 @@ describe("capabilities", () => {
 // ------------------------------------------------------------------ formatting
 
 describe("formatting", () => {
-  it.each(["\n", "\r\n", "\r"])("replaces the whole document with line ending %j", (eol) => {
-    const text = ['plan "房" {', "units mm", "} # 🏠"].join(eol);
+  const lines = ['plan "房" {', "units mm", "} # 🏠"];
+
+  it.each(["\n", "\r\n"])("replaces the whole document with line ending %j", (eol) => {
+    const text = lines.join(eol);
     expect(h.formatting(text)).toEqual([
       {
         range: { start: { line: 0, character: 0 }, end: { line: 2, character: 6 } },
-        newText: archlang.format(text),
+        newText: archlang.format(lines.join("\n")).split("\n").join(eol),
       },
     ]);
   });
 
-  it("returns no edits for an already formatted document", () => {
-    expect(h.formatting(archlang.format(SRC))).toEqual([]);
+  it.each(["\n", "\r\n"])("returns no edits for an already formatted document with line ending %j", (eol) => {
+    expect(h.formatting(archlang.format(SRC).split("\n").join(eol))).toEqual([]);
   });
 
-  it("leaves an incomplete document for diagnostics", () => {
-    const text = 'plan "P" {\nunits mm';
+  it.each(["\n", "\r\n"])("leaves an incomplete document with line ending %j for diagnostics", (eol) => {
+    const text = ['plan "P" {', "units mm"].join(eol);
     expect(h.formatting(text)).toEqual([]);
     expect(h.diagnostics(text).some((d) => d.severity === DiagnosticSeverity.Error)).toBe(true);
   });

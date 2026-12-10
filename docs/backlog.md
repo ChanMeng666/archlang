@@ -642,7 +642,7 @@ comment on one named room's net area and a read-only check that prints the recor
 **Open.** On a real edit, is the comment easier to review than a small `describe` diff?
 [PlanDL measurement check](https://github.com/plandl/plandl/blob/97a594ab9e86aa2275a00ee1906fdf47bebd8e64/modules/core/src/analyze.ts#L554-L585)
 
-- CP.4 · Expose the CLI formatter in VS Code — done
+- CP.4 · Expose the CLI formatter in VS Code — done by #1366 → archived (lab)
 
 ## Found in issues (2026-12-10)
 

@@ -219,8 +219,10 @@ export function createHandlers(core: CoreLsp): Handlers {
     },
 
     formatting(text) {
-      const newText = core.format(text);
+      const formatted = core.format(text);
       // The formatter returns invalid source verbatim. Diagnostics already explain the error.
+      if (formatted === text) return [];
+      const newText = text.includes("\r\n") ? formatted.replace(/\n/g, "\r\n") : formatted;
       if (newText === text) return [];
       const end = TextDocument.create("", "arch", 0, text).positionAt(text.length);
       return [{ range: { start: { line: 0, character: 0 }, end }, newText }];
