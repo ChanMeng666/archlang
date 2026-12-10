@@ -11,6 +11,8 @@ the ArchLang, and the compiler draws a dimensioned plan and tells your AI what i
 
 <StartDoors />
 
+[Follow the beginner tutorial on YouTube](https://youtu.be/29oJ8GRLVBQ). Pick your tool in the chapter list and pause when you want to try a step.
+
 ## Watch the film
 
 <FilmFacade poster="/examples/laneway-house.svg" />
@@ -21,6 +23,7 @@ the ArchLang, and the compiler draws a dimensioned plan and tells your AI what i
 - [Starting from a photo or a PDF](/from-an-image): your AI reads the image; ArchLang does not.
 - [Change one room without moving the others](/edit-one-room): `impact --lock` checks an edit.
 - [The guide](/guide): what the language looks like, one statement at a time.
+- [Report a problem with a plan](https://github.com/ChanMeng666/archlang/issues/new/choose). Say what you tried and what you expected. The report is public, so leave out addresses and private plans.
 
 ## Who maintains it
 
