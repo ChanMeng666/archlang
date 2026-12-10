@@ -78,6 +78,13 @@ export const ROOMS_ENTRIES = defineEntries({
     "room at (0,0) size 0x4000   # error: width is 0",
     "room at (0,0) size 3000x4000   # fixed: a positive width",
   ),
+  E_FLOOR_BOARDS: e(
+    "Floor boards need a positive size, a joint of zero or more and a finite direction.",
+    "A `floor boards <width>x<length>` measure evaluated out of its domain: a width or length of zero or less, a negative `joint`, or an `along` angle that is not a finite number. The room draws no boards.",
+    "Give the boards a positive `<width>x<length>`, a `joint` of 0 or more and `along x`, `along y` or an angle in degrees.",
+    "room at (0,0) size 4000x3000 floor boards 0x7000   # error: width is 0",
+    "room at (0,0) size 4000x3000 floor boards 240x7000 joint 1 along y   # fixed: a positive width",
+  ),
   W_ROOM_OVERLAP: w(
     "Rooms overlap.",
     "Two room rectangles intersect. At most the first 200 overlapping pairs are listed; one final warning counts the rest (`…and N more room pairs overlap`).",

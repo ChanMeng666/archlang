@@ -326,6 +326,29 @@ export interface RoomRel {
 export interface FloorClause {
   word: string;
   span: Span;
+  /** `floor boards <w>x<l> …` (issue #1323): the board field's measures, as written. */
+  boards?: FloorBoards;
+}
+
+/**
+ * `floor boards <width>x<length> [joint <gap>] [along x|y|<degrees>] [origin (x,y)]`: straight
+ * boards set out in plan millimetres, one seam line per joint
+ * (`docs/plans/product-roadmap/design/floor-boards.md`). The clauses after the size come in any
+ * order, each once.
+ */
+export interface FloorBoards {
+  /** Board face width x stock length, mm. */
+  size: { w: Expr; h: Expr };
+  sizeSpan: Span;
+  /** Clear gap between long edges, mm (default 0). */
+  joint?: Expr;
+  jointSpan?: Span;
+  /** The board direction: an axis, or degrees clockwise from +x (default x). */
+  along?: "x" | "y" | Expr;
+  alongSpan?: Span;
+  /** A point on a board's centre line (default (0,0)). */
+  origin?: ExprPoint;
+  originSpan?: Span;
 }
 
 export interface RoomNode extends NodeBase {

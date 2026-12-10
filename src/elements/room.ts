@@ -10,7 +10,17 @@
  *  carries its exact edges beside its tessellation, whose vertices it charges to the step meter
  *  (one step each) before it builds them. */
 
-import type { ExprPoint, FloorClause, Point, RelAlign, RelDir, RoomNode, UseKind, WallArcNode } from "../ast.js";
+import type {
+  ExprPoint,
+  FloorBoards,
+  FloorClause,
+  Point,
+  RelAlign,
+  RelDir,
+  RoomNode,
+  UseKind,
+  WallArcNode,
+} from "../ast.js";
 import {
   AXIS_ALIGNS,
   REL_ALIGNS,
@@ -27,7 +37,7 @@ import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "
 import { failExpected, failNear, missingClause, readClauses, type TailClause } from "../clause-order.js";
 import { PLAIN_SHEET_TEXT } from "../sheet-text.js";
 import type { SceneNode } from "../scene.js";
-import type { RelConstraint, RRoom } from "../ir.js";
+import type { RBoards, RelConstraint, RRoom } from "../ir.js";
 import { chargeSteps, closest } from "../expr.js";
 import { fixesFrom, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
 import { recordWordSpan, wordSpanOf } from "../id-spans.js";
@@ -58,7 +68,7 @@ import {
   polygonLabelPoint,
   polygonSelfIntersects,
 } from "../geometry/polygon.js";
-import { fmt3, fmtMessage, fmtTenthsOf2dp } from "../num-format.js";
+import { fmt3, fmtMessage, fmtTenthsOf2dp, MODEL_RANGE_MM } from "../num-format.js";
 import { noteMetres, noteSnap, noteSquare, roomSizeLooksMetric } from "../ir/silent-accepts.js";
 import { FLOOR_MATERIALS, type FloorMaterial, floorHatch, hatchId, isFloorMaterial } from "../hatches.js";
 import { LABEL_AREA_DROP, LABEL_NAME_RISE } from "../text-layout.js";
@@ -333,9 +343,75 @@ export function floorClause(ctx: ParseCtx, rank: number, node: { floor?: FloorCl
     read(keep) {
       ctx.next();
       const value = ctx.next();
-      if (keep) node.floor = { word: value.value, span: { start: value.start, end: value.end } };
+      const boards = value.value === "boards" && boardsSizeAt(ctx, value.line) ? readBoards(ctx) : undefined;
+      if (keep)
+        node.floor = { word: value.value, span: { start: value.start, end: value.end }, ...(boards ? { boards } : {}) };
     },
   };
+}
+
+/** The words a room line goes on with after its `floor` clause: never a board size. */
+const ROOM_TAIL_WORDS: ReadonlySet<string> = new Set(["label", "uses", "size", "floor"]);
+/** The clauses of `floor boards <w>x<l> …`, in any order, each once. */
+const BOARDS_WORDS = ["joint", "along", "origin"] as const;
+
+/**
+ * `floor boards` goes on with a board size on its own line: a number, a `WxL` literal, a
+ * parenthesised or negated expression, or a name that is no clause word. Anything else leaves
+ * `boards` the bare word it always was (an unknown floor, `W_UNKNOWN_MATERIAL`).
+ */
+function boardsSizeAt(ctx: ParseCtx, line: number): boolean {
+  const t = ctx.peek();
+  if (t.line !== line) return false;
+  if (t.type === "number" || t.type === "dimension" || t.type === "lparen" || t.type === "minus") return true;
+  return t.type === "ident" && !ROOM_TAIL_WORDS.has(t.value) && !(BOARDS_WORDS as readonly string[]).includes(t.value);
+}
+
+/** `<w>x<l> [joint <gap>] [along x|y|<degrees>] [origin (x,y)]`, the cursor on the size. */
+function readBoards(ctx: ParseCtx): FloorBoards {
+  const sizeStart = ctx.peek().start;
+  const size = ctx.parseDimensions();
+  const out: FloorBoards = { size, sizeSpan: ctx.spanFrom(sizeStart) };
+  const first = new Map<string, Span>();
+  for (;;) {
+    const kw = ctx.peek();
+    const word = BOARDS_WORDS.find((w) => ctx.isKeyword(w));
+    if (word === undefined) return out;
+    ctx.next();
+    const valueStart = ctx.peek().start;
+    let along: FloorBoards["along"];
+    let joint: Expr | undefined;
+    let origin: ExprPoint | undefined;
+    if (word === "joint") joint = ctx.parseExpr();
+    else if (word === "origin") origin = ctx.parsePoint();
+    else if (ctx.isKeyword("x") || ctx.isKeyword("y")) along = ctx.next().value as "x" | "y";
+    else along = ctx.parseExpr();
+    const valueSpan = ctx.spanFrom(valueStart);
+    const span = { start: kw.start, end: ctx.peek(-1).end };
+    const firstSpan = first.get(word);
+    if (firstSpan !== undefined) {
+      ctx.diag({
+        severity: "error",
+        code: "E_DUP_CLAUSE",
+        message: `\`${word}\` is written twice on this floor: each clause is written once`,
+        span,
+        relatedSpans: [{ span: firstSpan, message: `\`${word}\` first written here` }],
+        hints: ["delete one of the two"],
+      });
+      continue;
+    }
+    first.set(word, span);
+    if (joint !== undefined) {
+      out.joint = joint;
+      out.jointSpan = valueSpan;
+    } else if (origin !== undefined) {
+      out.origin = origin;
+      out.originSpan = valueSpan;
+    } else if (along !== undefined) {
+      out.along = along;
+      out.alongSpan = valueSpan;
+    }
+  }
 }
 
 /**
@@ -360,8 +436,12 @@ function noteRoomSize(
 }
 
 /** A room's `floor` word held to the patterns; another is `W_UNKNOWN_MATERIAL` and draws none. */
-function floorOf(n: RoomNode, ctx: ResolveCtx): Pick<RRoom, "floor"> {
+function floorOf(n: RoomNode, ctx: ResolveCtx): Pick<RRoom, "floor" | "boards"> {
   if (n.floor === undefined) return {};
+  if (n.floor.boards !== undefined) {
+    const boards = boardsOf(n.floor.boards, ctx);
+    return boards ? { boards } : {};
+  }
   if (isFloorMaterial(n.floor.word)) return { floor: n.floor.word };
   const hint = closest(n.floor.word, [...FLOOR_MATERIALS]);
   ctx.diag({
@@ -372,6 +452,39 @@ function floorOf(n: RoomNode, ctx: ResolveCtx): Pick<RRoom, "floor"> {
     ...(hint ? { hints: [`Did you mean "${hint}"?`] } : {}),
   });
   return {};
+}
+
+/**
+ * A `floor boards` field's measures, evaluated and held to their domains: a positive width and
+ * length, a joint of zero or more, a finite direction. A measure out of its domain is
+ * `E_FLOOR_BOARDS` at its own span, and the room then draws no boards. The origin's range is
+ * the room's {@link RoomDef.measures}, so `checkNumberDomain` holds it with every other point.
+ */
+function boardsOf(b: FloorBoards, ctx: ResolveCtx): RBoards | undefined {
+  const width = ctx.evaluate(b.size.w);
+  const length = ctx.evaluate(b.size.h);
+  const joint = b.joint === undefined ? 0 : ctx.evaluate(b.joint);
+  const along = b.along === undefined ? 0 : b.along === "x" ? 0 : b.along === "y" ? 90 : ctx.evaluate(b.along);
+  const origin = b.origin === undefined ? { x: 0, y: 0 } : ctx.evalPt(b.origin);
+  const bad = (what: string, value: number, span: Span): undefined => {
+    ctx.diag({
+      severity: "error",
+      code: "E_FLOOR_BOARDS",
+      message: `Floor boards: ${what} is ${fmtMessage(value)}`,
+      span,
+    });
+    return undefined;
+  };
+  const limit = MODEL_RANGE_MM;
+  if (!(width > 0 && width <= limit)) return bad("the board width, which must be positive,", width, b.sizeSpan);
+  if (!(length > 0 && length <= limit)) return bad("the board length, which must be positive,", length, b.sizeSpan);
+  if (!(joint >= 0 && joint <= limit))
+    return bad("the joint, which must be zero or more,", joint, b.jointSpan ?? b.sizeSpan);
+  if (!Number.isFinite(along))
+    return bad("the direction, which must be a finite angle,", along, b.alongSpan ?? b.sizeSpan);
+  // A half-turn draws the same parallel lines: one angle in [0, 180).
+  const angle = ((along % 180) + 180) % 180;
+  return { width, length, joint, angle, origin };
 }
 
 /** A room's resolved relational clause, its reference id's span kept beside it (AF2), so the
@@ -659,12 +772,14 @@ export const room: ElementDef = {
     return roomRing(r);
   },
 
-  /** Its authored label anchor, the one coordinate a room carries outside its floor, and each
-   *  arc edge's centre and radius, which no drawn point carries. */
+  /** Its authored label anchor, the one coordinate a room carries outside its floor, each arc
+   *  edge's centre and radius, which no drawn point carries, and a board field's origin and pitch. */
   measures(resolved): number[] {
     const r = resolved as RRoom;
     const out = r.labelAt ? [r.labelAt.x, r.labelAt.y] : [];
     for (const e of r.edges ?? []) if (e.t === "arc") out.push(e.arc.center.x, e.arc.center.y, e.arc.r);
+    // A board field's origin need not lie on the floor, and its pitch is a length no point carries.
+    if (r.boards) out.push(r.boards.origin.x, r.boards.origin.y, r.boards.width + r.boards.joint);
     return out;
   },
 
