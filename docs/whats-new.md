@@ -51,7 +51,7 @@ for diagnostics. The full list of changes, version by version, is in
 | Lint diagnostics cite the ruleset figures they used | 1.61.0 | [Changelog](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md#1610---2026-11-14) |
 | Ground and room floor finishes in Plan JSON | 1.62.0 | [Changelog](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md#1620---2026-11-15) |
 | Room facts from the playground keyboard controls | 1.63.0 | [Changelog](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md#1630---2026-11-17) |
-| Floor-area bands in a checked brief | 1.64.0 | [Changelog](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md#1640---2026-11-18) |
+| Floor-area bands judged on exact area | 1.64.0 | [Changelog](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md#1640---2026-11-18) |
 | Details of text collisions in lint reports | 1.65.0 | [Changelog](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md#1650---2026-11-19) |
 | Diagnostic explanations through MCP | 1.66.0 | [Changelog](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md#1660---2026-11-21) |
 | Advice on stacking wet rooms across storeys | 1.67.0 | [Changelog](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md#1670---2026-11-22) |
@@ -61,19 +61,6 @@ for diagnostics. The full list of changes, version by version, is in
 | Tread and riser counts from `describe` | 1.71.0 | [Changelog](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md#1710---2026-12-05) |
 | Lineweights by layer in DXF | 1.72.0 | [Changelog](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md#1720---2026-12-07) |
 | Worktop space beside a hob | 1.73.0 | [Hob landing space](#hob-landing-space) |
-
-## Hob landing space
-
-Save this as `hob.arch` and run `archlang lint hob.arch --json`. Look for
-`W_HOB_NO_LANDING`. Add a counter against each side of the stove to clear that warning.
-
-```arch
-plan "Hob landing space" {
-  units mm
-  room id=k at (0,0) size 4000x2400 label "Kitchen" uses kitchen
-  furniture stove at (1600,100) size 600x600
-}
-```
 
 ## Quantities and takeoff
 
@@ -750,3 +737,29 @@ A sixth resource, `archlang://capabilities`, lists every tool the two servers se
 ## Outdoor in 3D
 
 The 3D preview builds a plan's `outdoor` surfaces and `fence`s: each surface a thin slab at its storey's floor level in a colour from the core's theme, each fence style its own posts, rails and pickets, on a ground plane that is a backdrop and not part of the building. A balcony's railing is not built yet; the limits line under every 3D preview says so. The core's drawings, `describe()` and `lint()` are unchanged.
+
+## Hob landing space
+
+Save this as `hob.arch` and run `archlang lint hob.arch --json`. The stove has no
+worktop touching either side, so lint reports `W_HOB_NO_LANDING`.
+
+```arch
+plan "Hob landing space" {
+  units mm
+  room id=k at (0,0) size 4000x2400 label "Kitchen" uses kitchen
+  walls from rooms exterior 200 partition 100
+  door on k.bottom at 800 from start width 900 swing inward
+  window on k.right width 1200
+  furniture kitchen_sink against k.top offset 600 size 800x600
+  furniture counter against k.top offset 3300 size 600x600
+  furniture stove against k.top offset 1900 size 600x600
+}
+```
+
+Add these two counters inside the plan. Each touches one side of the stove with
+no gap. Run lint again and it reports no warnings.
+
+```arch static
+furniture counter against k.top offset 1300 size 600x600
+furniture counter against k.top offset 2500 size 600x600
+```

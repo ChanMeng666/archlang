@@ -1378,6 +1378,8 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 **内容（证据文档 §3）：** `docs/overview.md:33` 与 `docs-site/agents.md:47` 的示例 brief 改为 52 m²（或写明约 54 m² 是外轮廓）；`docs/seo.md` §8 的插件版本按市场现读（今天 0.56.3）；`docs-site/guide.md:69` 的 "20 commands" 改成从 `manifest` 来的数，或去掉数字；`site-shared/doors.json` 的 claude.ai 步骤先对照 Anthropic 帮助中心的当前文字（所有者账户的入口叫 "Plugins"），有出入再改；`playground/README.md:78` 的主题数；`docs/whats-new.md` 补到 1.69；`docs/integrations.md` 的 Codex 一段写明 Codex 已在 ChatGPT 桌面应用里、仍未实测；`docs/seo.md:316` 的插件目录状态现读；`editors/vscode/README.md:5` 的 "25 rooms" 重测并避免与 25 条警告混读。
 
+**结果：** 已修正 `agents.md` 的示例面积、`guide.md` 的命令数、`doors.json` 的 claude.ai 步骤、Playground README 的主题数、`whats-new.md` 的版本范围和示例、`integrations.md` 的 Codex 段；`overview.md` 的示例 brief、`seo.md` §8 的版本表和插件目录状态行、VS Code README 的 “25 rooms” 在 `main` 上均已移除。
+
 **证明：** `npm run docs:build`；版本与数字都写读取的来源与日期，不凭记忆。
 
 **不许：** 写 "first"/"only"；在本卡里改代码。
