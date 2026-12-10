@@ -30,7 +30,9 @@ export const NOTICE_ACTION_MS = 6000;
 /** Keep the error count and, in an embed, the diagnostic beside the drawing it describes. */
 export function compileErrorStatus(count: number, hasDrawing: boolean, detail?: string): string {
   const error = `${count} error${count > 1 ? "s" : ""}${detail ? `: ${detail}` : ""}`;
-  return hasDrawing ? `${error} · Showing the last drawing that compiled` : error;
+  if (!hasDrawing) return error;
+  const stop = /[.!?…]$/.test(error) ? "" : ".";
+  return `${error}${stop}${detail ? " " : "\n"}Showing the previous plan.`;
 }
 
 /**

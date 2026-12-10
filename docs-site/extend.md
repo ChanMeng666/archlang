@@ -17,7 +17,8 @@ The ArchLang CLI, MCP servers and playground do not load third-party code.
 [`archlang-mep`](https://www.npmjs.com/package/archlang-mep) by bytesCaleb produces preliminary
 electrical and plumbing sheets for discussion with the trades. It includes `nz`, `au`, `us` and `cn`
 rules. Setting-out schedules and a material take-off are available only with the `nz` rules.
-With Node.js 20 or later, run `npx archlang-mep plan.arch`. [Source and MIT licence](https://github.com/bytesCaleb/archlang-mep)
 
 This package is independent of ArchLang. ArchLang's maintainers have not reviewed it.
 Its sheets are not a compliance check. See the [community listing criteria](/reference#community-packages).
+
+With Node.js 20 or later, run `npx archlang-mep plan.arch`. [Source and MIT licence](https://github.com/bytesCaleb/archlang-mep)

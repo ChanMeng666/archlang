@@ -546,7 +546,7 @@ https://news.ycombinator.com/item?id=50748467, https://news.ycombinator.com/item
 https://news.ycombinator.com/item?id=50748647, https://news.ycombinator.com/item?id=50747095,
 https://news.ycombinator.com/item?id=50749323, https://news.ycombinator.com/item?id=50754154
 
-- UF.12 · Readers asked for stairs, several floors and imperial input — done. The README and landing page link to all three reference sections.
+- UF.12 · Readers asked for stairs, several floors and imperial input, which exist — done by #1367 → archived (lab)
 
 ### UF.13 · Imperial literals round one by one, so `12ft` + `12ft` misses a `24ft` wall — `decision`
 
@@ -605,7 +605,7 @@ and bitmap textures. A downstream viewer can supply its own furniture.
 
 ## Found in a competitor read (2026-12-10): PlanDL
 
-- CP.1 · Say when the canvas still shows the previous plan — done. The playground and editable embeds identify the retained drawing after an error.
+- CP.1 · Say when the canvas still shows the previous plan — done by #1367 → archived (lab)
 
 ### CP.2 · Teach one plan through saved edits and checker output — `todo`
 

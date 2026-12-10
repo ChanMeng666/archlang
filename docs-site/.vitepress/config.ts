@@ -250,7 +250,7 @@ const PAGE_META = [
   [
     "/extend",
     "Extensions and community packages",
-    "Find ArchLang packages, build an element for your own compiler call, or use a community package for preliminary electrical and plumbing sheets.",
+    "The independent community package archlang-mep draws electrical and plumbing sheets. ArchLang's maintainers have not reviewed it. Its sheets are not a compliance check.",
   ],
   [
     "/vs-mermaid",

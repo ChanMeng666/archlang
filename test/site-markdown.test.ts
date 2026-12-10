@@ -131,6 +131,9 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(md).toContain("| Room | Use | Area | Adj. |");
     expect(md).toContain("**Limits.** Plan drawings only");
+    expect(md).toMatch(
+      /Draw \[stairs\]\([^)]+\) across \[several floors\]\([^)]+\) and enter lengths in \[feet and inches\]\([^)]+\)\./,
+    );
     // The gallery's cards carry 3D posters, so its section ends on the 3D limits line (HomeGallery.vue).
     const gallery = md.slice(
       md.indexOf("## Plans written in ArchLang"),

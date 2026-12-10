@@ -4903,7 +4903,7 @@ replacement whose `resolve` returns a different shape must provide its own
 
 ### Community packages
 
-See [Community packages](../docs-site/extend.md#community-packages) for tools built by other authors.
+The [community package list](../docs-site/extend.md#community-packages) includes `archlang-mep`, an independent package for preliminary electrical and plumbing sheets. ArchLang's maintainers have not reviewed it. Its sheets are not a compliance check.
 Listing is not an endorsement.
 A package must be published on npm. It must use an OSI-approved licence. Any ArchLang imports
 must use the package root or a documented subpath export. Its README must say that the package is independent

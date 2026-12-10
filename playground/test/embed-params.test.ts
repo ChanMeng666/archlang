@@ -123,7 +123,7 @@ describe("renderDecision", () => {
   it("keeps the last good render once one exists — a malformed edit never blanks the plan", () => {
     const d = renderDecision(true, [err("unexpected token")]);
     expect(d.showSvg).toBe(false);
-    expect(d.error).toBe("1 error: unexpected token · Showing the last drawing that compiled");
+    expect(d.error).toBe("1 error: unexpected token. Showing the previous plan.");
     expect(d.hasGoodRender).toBe(true);
     expect(renderDecision(d.hasGoodRender, []).error).toBeNull();
   });

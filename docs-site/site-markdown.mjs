@@ -358,17 +358,16 @@ export function siteMarkdown(src, deps) {
     const rows = [...vue.matchAll(/is: "([^"]+)",\s*isnt: "([^"]+)",/g)];
     if (rows.length === 0) throw new Error("site-markdown: parsed no IsIsntTable rows — the ROWS table changed shape");
     const limits = pull(vue, /before: "([^"]+)",\s*link: "([^"]+)",\s*after: "([^"]+)",/, "IsIsntTable's LIMITS");
-    const links = [
-      ...pull(vue, /<p class="isisnt__links">([\s\S]*?)<\/p>/, "IsIsntTable's links")[1].matchAll(
-        /<a href="([^"]+)">([^<]+)<\/a>/g,
-      ),
-    ];
+    const paragraphs = [...vue.matchAll(/<p class="isisnt__links">([\s\S]*?)<\/p>/g)].map(([, body]) =>
+      plain(body.replace(/<a href="([^"]+)">([^<]+)<\/a>/g, "[$2]($1)")),
+    );
+    if (!paragraphs.length) throw new Error("site-markdown: cannot find IsIsntTable's links");
     return (
       [
         `## ${heading}`,
         ["| What it is | What it isn't |", "|---|---|", ...rows.map(([, a, b]) => `| ${a} | ${b} |`)].join("\n"),
         `**Limits.** ${limits[1]}[${limits[2]}](${limits[2]})${limits[3]}`,
-        links.map(([, href, label]) => `[${label}](${href})`).join(" · "),
+        ...paragraphs,
       ].join("\n\n") + "\n\n"
     );
   });

@@ -71,7 +71,7 @@ Limits: plan drawings in the core; no BIM or IFC, not permit drawings; it does n
 
 Draw [stairs](https://archlang.uk/reference#vertical-circulation-—-stair-elevator-escalator-v1-21) across [several floors](https://archlang.uk/reference#levels-—-a-multi-storey-building-v1-21) and enter lengths in [feet and inches](https://archlang.uk/reference#imperial-input).
 
-Preliminary electrical and plumbing sheets come from an [independent community package](https://archlang.uk/extend#community-packages).
+[archlang-mep](https://archlang.uk/extend#community-packages) draws preliminary electrical and plumbing sheets. It is an independent community package. ArchLang's maintainers have not reviewed it. Its sheets are not a compliance check.
 
 Starting from a photo? [archlang.uk/from-an-image](https://archlang.uk/from-an-image) · Change one room? [archlang.uk/edit-one-room](https://archlang.uk/edit-one-room)
 
