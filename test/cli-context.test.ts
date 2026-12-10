@@ -77,6 +77,35 @@ describe("splitContext is welded to the generator", () => {
 });
 
 describe("CLI — `arch context --section`", () => {
+  it("keeps the topology recipe in spec and the placement and command details on demand", async () => {
+    const spec = await run(["context", "--section", "spec"]);
+    expect(spec.status).toBe(0);
+    const recipe = spec.stdout.split("**Fix topology from facts, not guesses.**")[1]!.split("\n\n")[0]!;
+    for (const code of ["W_ROOM_UNREACHABLE", "W_NO_ENTRANCE", "W_BEDROOM_NO_WINDOW", "W_BATH_VIA_BEDROOM"]) {
+      expect(recipe).toContain(`\`${code}\``);
+    }
+    expect(recipe).toContain("`arch suggest --json` — ready to paste");
+    expect(recipe).toContain("`archlang context --section workflow`");
+
+    const workflow = await run(["context", "--section", "workflow"]);
+    expect(workflow.status).toBe(0);
+    const anchor = workflow.stdout.split("**Place furniture by anchor.**")[1]!.split("\n- **")[0];
+    expect(anchor).toContain("in <room> anchor <9-point anchor> [flush] [inset <mm>]");
+    expect(anchor).toContain("`against wall <id>`");
+    const flush = workflow.stdout
+      .split("**Add `flush` and never compute half a wall thickness.**")[1]!
+      .split("\n- **")[0];
+    expect(flush).toContain("*centerlines*");
+    expect(flush).toContain("`anchor bottom flush` measures from the backing wall's inner **face**");
+    expect(flush).toContain("`flush inset 50` from 50 mm off it");
+
+    const cli = await run(["context", "--section", "cli"]);
+    expect(cli.status).toBe(0);
+    const suggest = buildManifest("0.0.0").commands.find((cmd) => cmd.name === "suggest")!;
+    expect(suggest.summary.trim()).not.toBe("");
+    expect(cli.stdout).toContain(`**\`archlang suggest\`** — ${suggest.summary}`);
+  });
+
   it("prints only the diagnostic catalog for --section errors", async () => {
     const r = await run(["context", "--section", "errors"]);
     expect(r.status).toBe(0);

@@ -727,16 +727,17 @@ export function renderLlmSpec(examples: Record<string, string>): string {
     );
   }
 
-  // The CLI verb list is rendered from the manifest — the same source `arch manifest
-  // --json` serves — so a new command cannot be missing from the spec.
+  // The CLI table follows the manifest. The topology recipe below already explains suggest.
   // Only `commands` + `exitCodes` are read, and the spec never emits a version — pass a
   // constant so this stays pure (no package.json read) for the in-memory drift test.
   const manifest = buildManifest("0.0.0");
   // First sentence only: the spec has a hard size budget (it goes in a system prompt),
   // so a long manifest summary must not silently eat into it.
   const brief = (s: string): string => s.split(". ")[0]!.replace(/\.$/, "");
-  const cliLines =
-    "```text\n" + manifest.commands.map((c) => `arch ${c.name}  # ${brief(c.summary)}`).join("\n") + "\n```";
+  const cliRows = manifest.commands
+    .filter((c) => c.name !== "suggest")
+    .map((c) => `arch ${c.name}  # ${brief(c.summary)}`);
+  const cliLines = "```text\n" + cliRows.join("\n") + "\n```";
   const exitLines = Object.entries(manifest.exitCodes)
     .map(([code, meaning]) => `\`${code}\` ${meaning}`)
     .join(" · ");
@@ -851,12 +852,6 @@ each with a rationale. If nothing fits, read
 min/max of room boxes) and attach the opening yourself — an exterior entrance into a cut-off living
 space beats routing a bath through a bedroom — then re-\`repair\`. Full recipe:
 \`archlang context --section workflow\`.
-
-## Common mistakes
-
-| Mistake | Fix |
-| --- | --- |
-| Furniture floated at a guessed \`at\`, or an \`inset\` hand-computed from a wall thickness | Place it \`in <room> anchor <9-point> [flush] [inset]\` or \`against wall <id>\` — closed-form, never names a thickness. |
 
 ## Worked examples
 

@@ -146,7 +146,6 @@ arch fix  # apply the machine-applicable fix suggestions on a plan's diagnostics
 arch finish  # furnish the rooms that hold no furniture, then add the sheet statements a plan lacks (paper, scale, dims auto, title, schedule rooms, legend); deletes nothing
 arch reroll  # offer a proven-equivalent `for` loop for a repeated statement run
 arch impact  # change one number: what moved and why, what held, what broke
-arch suggest  # advisory door/window statements for unreachable or windowless rooms
 arch manifest  # this document: the whole CLI API as structured data
 arch spec  # print the one-prompt language spec (spec.llm.md)
 arch context  # print the full bundled agent context (spec + workflow + CLI + errors)
@@ -178,12 +177,6 @@ each with a rationale. If nothing fits, read
 min/max of room boxes) and attach the opening yourself — an exterior entrance into a cut-off living
 space beats routing a bath through a bedroom — then re-`repair`. Full recipe:
 `archlang context --section workflow`.
-
-## Common mistakes
-
-| Mistake | Fix |
-| --- | --- |
-| Furniture floated at a guessed `at`, or an `inset` hand-computed from a wall thickness | Place it `in <room> anchor <9-point> [flush] [inset]` or `against wall <id>` — closed-form, never names a thickness. |
 
 ## Worked examples
 

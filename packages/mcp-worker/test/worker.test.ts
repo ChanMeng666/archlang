@@ -166,6 +166,19 @@ describe("hosted MCP over Streamable HTTP", () => {
     expect(Object.keys(paths).sort()).toEqual(RESOURCE_DEFS.map(([n]) => n).sort());
   });
 
+  it("serves the same authoring resources as stdio and lists suggest in capabilities", async () => {
+    const stdio = await connect();
+    const suggest = (await stdio.listTools()).tools.find((t) => t.name === "suggest")!;
+    for (const uri of ["archlang://spec", "archlang://context", "archlang://capabilities"]) {
+      const hosted = await rpc("resources/read", { uri });
+      expect(hosted.contents).toEqual((await stdio.readResource({ uri })).contents);
+      if (uri === "archlang://capabilities") {
+        expect(hosted.contents[0].text.split(/\r?\n/)).toContain(`- \`suggest\`: ${suggest.title}`);
+      }
+    }
+    await stdio.close();
+  });
+
   it('compile offers no "png" and no `width` here, and names no png; the stdio schema keeps both', async () => {
     // MCP Directory review: a schema option the server always refuses is not offered at all.
     const def = (await rpc("tools/list")).tools.find((t: { name: string }) => t.name === "compile");

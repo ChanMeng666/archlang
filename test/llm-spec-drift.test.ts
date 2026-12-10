@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderLlmSpec, SPEC_EXAMPLES } from "../scripts/gen-llm-spec.js";
+import { FURNITURE_ANCHORS } from "../src/ast.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";
 
 function exampleSources(): Record<string, string> {
@@ -29,6 +30,23 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
   it("documents every built-in element", () => {
     const spec = renderLlmSpec(exampleSources());
     for (const el of KEYWORDS.element) expect(spec).toMatch(new RegExp(`^${el} `, "m"));
+  });
+
+  it("teaches anchored furniture in Elements and shows it in the lead example", () => {
+    const spec = renderLlmSpec(exampleSources());
+    const elements = spec.split("\n## Elements\n")[1]!.split("\n## ")[0]!;
+    const furniture = elements.split("\n").find((line) => line.startsWith("furniture [id="));
+    expect(furniture).toContain("against wall <id|category>");
+    expect(furniture).toContain("in <roomId> (centered | anchor <a> [flush] [inset <mm>])");
+    expect(furniture).toContain(`\`anchor <a>\` is ${FURNITURE_ANCHORS.join("|")}`);
+    expect(furniture).toContain(
+      "`inset` (default 0) pulls it in from that edge, measured from the room rectangle (a wall CENTERLINE)",
+    );
+    expect(furniture).toContain("`flush` measures from the backing wall's inner FACE");
+
+    const lead = spec.split("\n```arch\n")[1]!.split("\n```")[0];
+    expect(lead).toContain('plan "Room graph"');
+    expect(lead).toContain("furniture bed in bedroom anchor bottom-right flush size 1500x2000");
   });
 
   it("documents every statement keyword that draws something", () => {

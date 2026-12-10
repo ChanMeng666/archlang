@@ -1538,13 +1538,13 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 **不许：** 在 minor 版本里把重叠改成默认错误；改单个房间的面积定义；把重叠写成合规问题。
 
-### RM9.68 · 按实尺画地板纵缝，穿过洞口对缝（#1323，RM-D180） — `todo` · 3–5 日 · opus（独立评审） · `[语法]` · 依赖贡献者确认放线并提供两房夹具、PS7.9（已完成）、RM9.69 腾出 spec 余量
+### RM9.68 · 按实尺画地板纵缝，穿过洞口对缝（#1323，RM-D180） — `todo` · 3–5 日 · opus（独立评审） · `[语法]` · 依赖贡献者确认放线并提供两房夹具、PS7.9（已完成）、RM9.69 腾出 spec 余量（met）
 
 **贡献者 PR 驱动，中档。** 开工前请确认原点在板中心、240 mm 板宽另加 1 mm 缝，请给出含 1800 mm 洞口的两房小图，并说明原生 PDF 是否必须印缝线。欢迎从 fork 提交，来稿时评审，不占 v3 §3 已排卡的位置。
 
 沿用 `floor boards <w>x<l> [joint <mm>] [along x|y|<deg>] [origin (x,y)]`。节距为板宽加缝宽，每条纵缝画一条线。长度只作图例的备料长度，端缝与错缝留到后续卡。两房规格与原点相同即对缝。SVG/PNG 按模型尺寸铺纹；DXF 原生 `HATCH` 用 `LINE` 写节距、角度与基点，过密时报带源码区间的诊断，不抽稀。原生 PDF 平涂，3D 用木地板饰面。
 
-`spec.llm.md` 的房间行 `floor` 列表新增 `boards …` 形式。先由 RM9.69 腾出至少 150 个可用的 UTF-16 码元及余量。合并后以 `test/llm-spec-drift.test.ts` 的口径重测。若按 RM-D124 先删可证明的重复后仍不足，逐项列出新语法的码元成本，由所有者决定是否提高上限。
+`spec.llm.md` 的房间行 `floor` 列表新增 `boards …` 形式。合并后以 `test/llm-spec-drift.test.ts` 的口径重测。若按 RM-D124 先删可证明的重复后仍不足，逐项列出新语法的码元成本，由所有者决定是否提高上限。
 
 **证明：**
 
@@ -1555,9 +1555,11 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 - 扩展 `src/statement-print.ts`（现在只输出 `floor.word`），用 `arch fmt` 往返验证保留 `boards` 及各参数。用 Plan JSON 导出、读回并重新编译，验证地板参数与放线相同。
 - 用关闭图例、有无 `boards` 的同图验证 `describe()`、`lint()` 字节相同。图例新增行时，按 SR-D10 核对 `describe().sheet` 与图纸适配判定允许的变化。对没有新写法的示例钉住 SVG、`describe()`、`lint()` 的 SHA-256 字节恒等律。
 
-### RM9.69 · 先删 spec 里的两处重复，为 RM9.68 留余量 — `todo` · 0.5 日 · sonnet · 依赖 RM9.17（已完成）
+### RM9.69 · 先删 spec 里的两处重复，为 RM9.68 留余量 — `done`（2026-12-10） · 0.5 日 · sonnet · 依赖 RM9.17（已完成）
 
-按[设计稿](design/spec-context-audit.md) §3 从生成器去掉 `Common mistakes` 整节与 CLI 表中的 `suggest` 摘要。在基线省 347 个 UTF-16 码元，严格上限内剩 351 个，其中 150 个留给 RM9.68。保留工作流的家具落位说明、manifest 派生的 `suggest` 摘要与现行资源入口。重生成并验证 spec、CLI 按需节与两种 MCP 传输均保留对应事实。合并其他变更后按内存生成结果重测。上限、评测夹具和工具响应保持原样。
+The generator now omits the `Common mistakes` section and the duplicate `suggest` row. The spec fell from 29,995 to 29,648 UTF-16 units. Of the 351 units available, 150 are reserved for RM9.68 and 201 remain. The CLI and both MCP servers still provide the furniture workflow and the full `suggest` reference. Measure the rendered spec again after merging other changes. See the [audit, section 3](design/spec-context-audit.md).
+
+The eval prompt hash changed. Comparing scores requires an owner-approved remeasurement under the [prompt drift rule](../../../eval/README.md).
 
 ---
 
