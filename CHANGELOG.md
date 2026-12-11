@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `schedule openings sizes` adds the width in centimetres to each door and window tag, for example `D01 90` and `W01 151`.
 
 - A plan that declares `scale` without `paper` now prints `NOT TO SCALE` in its title block. Lint reports `W_SCALE_WITHOUT_PAPER`, and `compile --json` reports whether the scale is physical in `summary.scale_true`.
+- The MCP `describe` tool's failure (a plan with error diagnostics) carries `error_kind: "source"` after `ok:false`, and its description says when to use `compile`, `lint` or `validate` instead, what an empty plan returns, and gives an example call (card RM9.18).
 - The failures the MCP `compile` tool returns carry `error_kind` (`source`, `arguments`, `environment` or `internal`) after `ok:false`, so a caller can tell what to change before calling again (card RM9.18). A call with neither `source` nor `plan_json` now says so in `error`. A plan with a placed component whose derived walls Plan JSON refuses (`format:"json"`) now returns its `E_JSON_DERIVED_IN_INSTANCE` diagnostic, as `compile -f json` does, instead of a bare "Plan JSON projection failed". An exception inside the tool comes back as an `internal` failure flagged `isError`. Its description says when to use `describe` or `validate` instead, and gives an example call.
 - The nightly report shows whether the independent `archlang-mep` package can produce SVG and DXF sheets with the current ArchLang checkout. The result is advisory.
 
