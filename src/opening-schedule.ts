@@ -42,7 +42,8 @@
  * other tag — which may be over other ink — and only when none is, its first choice. So a tag
  * moves off ink only to a place free of everything, and off another tag to a place free of
  * tags. The work is bounded (a grid of obstacles, a capped probe per candidate), so it is
- * linear in the tags. The resolver meters its sheet-fit placement as the grids are used.
+ * linear in the tags. The resolver uses the evaluation step meter to prepay each grid
+ * insertion, query footprint and entry probe during sheet-fit placement.
  * The scene uses the drawing budget for the obstacles it draws.
  *
  * What it does not do: step past a room's name (the label pass moves the name instead, once
