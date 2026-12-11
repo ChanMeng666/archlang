@@ -124,3 +124,32 @@ window at (0,2000) width 1200 wall exterior`;
   expect(selected.status).toBe(0);
   expect(JSON.parse(selected.stdout)).toMatchObject({ written: false, diagnostics: [] });
 });
+
+it("promotes the room overlap in strict compile and validate before any write", async () => {
+  const cwd = workspace();
+  const input = `plan "Overlap" {
+    wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+    room id=a at (0,0) size 7000x8000
+    room id=b at (6000,0) size 6000x8000
+  }`;
+  for (const command of ["compile", "validate"]) {
+    const r = await runArch([command, "-", "--strict", "--json", ...(command === "compile" ? ["-o", "out.svg"] : [])], {
+      cwd,
+      input,
+    });
+    expect(r.status).toBe(2);
+    expect(JSON.parse(r.stdout).diagnostics).toContainEqual(
+      expect.objectContaining({ code: "W_ROOM_OVERLAP", severity: "error" }),
+    );
+    expect(readdirSync(cwd)).toEqual([]);
+  }
+  const summary = await runArch(["describe", "-", "--json"], { cwd, input });
+  expect(summary.status).toBe(0);
+  expect(JSON.parse(summary.stdout).totals.floor_area_m2).toBe(96);
+  const drawn = await runArch(["compile", "-", "--json"], { cwd, input });
+  expect(drawn.status).toBe(0);
+  expect(JSON.parse(drawn.stdout)).toMatchObject({
+    summary: { totals: { floor_area_m2: 96, net_floor_area_m2: 92.04 } },
+    diagnostics: expect.arrayContaining([expect.objectContaining({ code: "W_ROOM_OVERLAP", severity: "warning" })]),
+  });
+});

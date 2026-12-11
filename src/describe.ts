@@ -70,7 +70,8 @@ import { syntaxFacts } from "./analyze/syntax.js";
 import { dependsFacts, indexStatements, type StatementIndex } from "./analyze/depends.js";
 import { keepFacts } from "./analyze/keep-facts.js";
 import { buildInputGraph } from "./plan-json/input-graph.js";
-import { roomSchedule } from "./sheet-tables.js";
+import { inZone } from "./analyze/room-union.js";
+import { measureRoomAreas, roomScheduleFromAreas } from "./sheet-tables.js";
 // The page→compass conversion and the `site` derivation live in ONE module: the site
 // layer's lint rule asks the same question of the same windows, and a second place to
 // apply the north rotation is a second place to get it wrong.
@@ -465,8 +466,7 @@ export function levelCaptions(
 type CaptionSource = Pick<SceneSummary, "plan" | "rooms" | "totals" | "access">;
 
 /**
- * The building's floor area: the storeys' `floor_area_m2` (each its rooms' rounded figures
- * summed) summed lowest first and rounded, as an intent's printed total is (`src/intent.ts`).
+ * The building's floor area: sum the printed storey totals, lowest first, and round once.
  */
 const buildingFloorArea = (storeys: readonly CaptionSource[]): number =>
   r2(storeys.reduce((n, s) => n + s.totals.floor_area_m2, 0));
@@ -848,7 +848,8 @@ function summarizeStorey(
   const ob = outerFaceBounds(ir.walls, [...roomRects.values()]);
   const bbox_outer = Number.isFinite(ob.minX) ? { w: ob.maxX - ob.minX, h: ob.maxY - ob.minY } : { w: 0, h: 0 };
 
-  const floorArea = r2(rooms.reduce((s, r) => s + r.area_m2, 0));
+  const union = ir._roomUnions;
+  const floorArea = union?.all.outline ?? r2(rooms.reduce((s, r) => s + r.area_m2, 0));
   // Skipped on the accessible-caption path (`captionForPlan`, inside `compile()`): the caption
   // never reads it, so `compile()` does none of this unbudgeted work.
   const gia = withGrossArea ? grossInternalArea(ir.walls) : null;
@@ -876,18 +877,15 @@ function summarizeStorey(
         : { gross_internal_area_omitted: gia.reason }),
     ...(leavesOut.length > 0 ? { gross_internal_area_leaves_out: leavesOut } : {}),
     // Never a sum over a subset: one omitted room omits the total.
-    ...(rooms.every((r) => r.net_area_m2 !== undefined)
-      ? { net_floor_area_m2: r2(rooms.reduce((s, r) => s + (r.net_area_m2 ?? 0), 0)) }
+    ...((!union || union.all.net !== undefined) && rooms.every((r) => r.net_area_m2 !== undefined)
+      ? { net_floor_area_m2: union?.all.net ?? r2(rooms.reduce((s, r) => s + (r.net_area_m2 ?? 0), 0)) }
       : {}),
-    // Summed from the same already-rounded per-surface numbers the rows report, the way
-    // `floor_area_m2` is summed from the rooms — so the total and the list can never
-    // disagree by a rounding step. Spread, so a plan with no ground has no key at all.
+    // Outdoor area keeps the sum of the rounded surface rows. Spread, so a plan with no ground has no key at all.
     ...(outdoor.length > 0 ? { outdoor_area_m2: r2(outdoor.reduce((s, o) => s + o.area_m2, 0)) } : {}),
   };
 
   // Declared zones. Membership ROLLS UP through nesting (`west` contains everything in
-  // `west.galleries`), and each area is summed from the same rounded per-room number
-  // `totals.floor_area_m2` uses, so a zone's figure and the room list can never disagree.
+  // `west.galleries`). Each zone measures the union on the same basis as the storey.
   const areaOf = new Map<string, number>(rooms.map((r) => [r.id, r.area_m2]));
   const zones: ZoneSummary[] | undefined =
     ir.zones && ir.zones.length > 0
@@ -900,7 +898,8 @@ function summarizeStorey(
             ...(ir.level !== undefined ? { level: ir.level } : {}),
             rooms: members,
             room_count: members.length,
-            floor_area_m2: r2(members.reduce((s, id) => s + (areaOf.get(id) ?? 0), 0)),
+            floor_area_m2:
+              union?.zones.get(z.path)?.outline ?? r2(members.reduce((s, id) => s + (areaOf.get(id) ?? 0), 0)),
           };
         })
       : undefined;
@@ -1000,7 +999,9 @@ function summarizeStorey(
     // and this JSON never disagree, a figure omitted past the total included. Opt-in only.
     // `ir.zones` is passed for exactly the same reason: the rows here must be the rows drawn,
     // grouping included.
-    ...(ir.schedule === "rooms" ? { schedule: roomSchedule(roomEls, ir.zones, ir.walls).rows } : {}),
+    ...(ir.schedule === "rooms"
+      ? { schedule: roomScheduleFromAreas(roomEls, ir.zones, measureRoomAreas(roomEls, ir.walls), union).rows }
+      : {}),
     ...(zones ? { zones } : {}),
     // Opt-in derived facts: computed and present ONLY when requested, so the default
     // summary is byte-identical. The logic lives in `analyze/symmetry.ts`/`analyze/syntax.ts`.
@@ -1008,15 +1009,6 @@ function summarizeStorey(
     ...(facts.includes("syntax") ? { syntax: syntaxFacts(access) } : {}),
     ...(facts.includes("depends") && statements ? { depends: dependsFacts(ir, statements) } : {}),
   };
-}
-
-/**
- * Does an element declared in zone `member` belong to the zone at `path`? True for the
- * zone itself and for anything nested inside it — membership rolls up, and the test is on
- * whole dotted segments, so `west` never captures `westwing`.
- */
-function inZone(member: string | undefined, path: string): boolean {
-  return member !== undefined && (member === path || member.startsWith(`${path}.`));
 }
 
 /**

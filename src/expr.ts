@@ -828,6 +828,14 @@ export class StepLimitSignal {
   constructor(readonly at: StepSite) {}
 }
 
+/** An optional measurement may omit its figure before doing work it cannot afford. */
+export function tryChargeSteps(n: number): boolean {
+  if (!meter) return true;
+  if (n > meter.limit - meter.used) return false;
+  meter.used += n;
+  return true;
+}
+
 /** Charge `n` steps to the active meter; past its limit, unwind with a {@link StepLimitSignal}. */
 export function chargeSteps(n: number): void {
   if (meter === null) return;

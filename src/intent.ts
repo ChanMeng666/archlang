@@ -543,6 +543,9 @@ function exactRoomArea(r: RoomSummary): number {
 /** The plan's exact total floor area in m²: every room's exact area summed, then rounded once to
  *  a whole mm²; or {@link totalFloorArea} when any figure is not reproduced (never a mix). */
 function exactTotalFloorArea(summary: SceneSummary): number {
+  // A union can round to the same hundredth as the sum. Recovering its area
+  // from separate rooms would count the intersection a second time.
+  if (summary.diagnostics.some((d) => d.code === "W_ROOM_OVERLAP")) return totalFloorArea(summary);
   let mm2 = 0;
   for (const s of storeysOf(summary)) {
     // `describe()` prints a storey's total as its rooms' printed areas summed, in this order.

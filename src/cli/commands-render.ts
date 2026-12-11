@@ -34,6 +34,7 @@ import {
   emitJson,
   endsInSeparator,
   hasErrors,
+  strictDiagnostics,
   ioError,
   storeyTarget,
   makeNodeWorld,
@@ -206,7 +207,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   }
 
   if (bytes === undefined) {
-    const diagnostics = r.diagnostics;
+    const diagnostics = strictDiagnostics(r.diagnostics, args.strict);
     if (args.json) {
       const options = args.strict ? { rule: diagnosticRule } : undefined;
       emitJson(io, {

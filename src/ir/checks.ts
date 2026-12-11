@@ -296,7 +296,10 @@ export function checkRoomOverlaps(
   diagnostics: Diagnostic[],
   level?: number,
   grid = 0,
-): void {
+): boolean {
+  // Positive box intersection is enough to require a measurement, even below the
+  // diagnostic's 1 mm drawing tolerance. The exact boundaries decide its area.
+  let mayOverlap = false;
   // A room left unplaced carries a (0,0) placeholder, not geometry: testing it would
   // report phantom overlaps (quadratic in a chain) on top of the layout error.
   const rooms = elements.filter((e): e is RRoom => e.kind === "room" && !e._unplaced);
@@ -346,6 +349,7 @@ export function checkRoomOverlaps(
     // A polygon room is tested EXACTLY (its own ring against the other's), never by
     // its bounding box — an L and the room tucked into its notch have overlapping
     // boxes and disjoint floors, and a bbox answer there would be a plain lie.
+    mayOverlap ||= b1.x < b2.x + b2.w && b2.x < b1.x + b1.w && b1.y < b2.y + b2.h && b2.y < b1.y + b1.h;
     if (!(r1.poly || r2.poly)) return rectsOverlap(b1, b2);
     if (!rectsOverlap(b1, b2)) return false;
     // A budget crossed here is reported at this pair, never at whichever room came last.
@@ -429,7 +433,7 @@ export function checkRoomOverlaps(
     for (let k = 0; k < bs.length && k < need; k++) report(rooms[a]!, rooms[bs[k]!]!);
     listed += Math.min(bs.length, need);
   }
-  if (listed < MAX_OVERLAP_PAIRS_LISTED) return;
+  if (listed < MAX_OVERLAP_PAIRS_LISTED) return mayOverlap;
 
   // The count: every class pair once, rectangle pairs by sorting.
   const sizeOf = (c: number): number => members[c]!.length;
@@ -454,6 +458,7 @@ export function checkRoomOverlaps(
       code: "W_ROOM_OVERLAP",
     });
   }
+  return mayOverlap;
 }
 
 const BITS = new Float64Array(1);

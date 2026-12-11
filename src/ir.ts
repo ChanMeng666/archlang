@@ -77,7 +77,7 @@ import {
   STOREY_HEIGHT,
 } from "./datum.js";
 import { StampAreaPlan, type StampAreas, stampAreasOf } from "./analyze/stamp-areas.js";
-import { planTableRows } from "./sheet-tables.js";
+import { measureRoomUnions, planTableRows } from "./sheet-tables.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
 import { idSpanOf } from "./id-spans.js";
@@ -255,6 +255,8 @@ interface ResolveExtras {
    * where the one below it stopped. Absent = 0, the single-storey plan and the lowest storey.
    */
   stepsBefore?: number;
+  /** Floor-union measurement already spent by lower storeys (ADR 0027). */
+  unionStepsBefore?: number;
   /**
    * The `keep` seam (ADR 0033). `probe`: this is a `paper` plan's geometry probe, so its keeps
    * are expanded but never measured (R11). `keepsBefore`/`keepsLimited`: the keeps the storeys
@@ -286,8 +288,11 @@ function extrasKey(extras: ResolveExtras | undefined): string {
   // part of what the resolution is a function of.
   // The keep seam: absent on a plan with no keep, so its keys are what they were.
   const k = `${extras.probe ? "|P" : ""}${extras.keepsBefore ? `|K${extras.keepsBefore}${extras.keepsLimited ? "!" : ""}` : ""}${extras.rootKeeps ? `|R${extras.rootKeeps.length}` : ""}${extras.keepAuthored ? "|A" : ""}`;
-  return `${l}|${s}|${h}|T${extras.stepsBefore ?? 0}${k}`;
+  return `${l}|${s}|${h}|T${extras.stepsBefore ?? 0}${extras.unionStepsBefore ? `|U${extras.unionStepsBefore}` : ""}${k}`;
 }
+
+/** Cumulative counted floor-union work, replayed also on a storey memo hit. */
+const unionStepsOf = new WeakMap<ResolvedPlan, number>();
 
 export function resolve(
   ast: PlanNode,
@@ -587,6 +592,7 @@ function resolveLevelsImpl(
   // the one below it stopped, and once a storey crosses it the storeys above are not
   // evaluated at all (they resolve to no elements and raise nothing).
   let steps = probeSteps;
+  let unionSteps = 0;
   let stopped = false;
   let keeps: KeepState | undefined;
   // A report about a root keep is the plan's, not the storey's that happened to expand it.
@@ -601,11 +607,13 @@ function resolveLevelsImpl(
       elevation: elevationOf(heightsBelow),
       heightsAuthored,
       stepsBefore: steps,
+      unionStepsBefore: unionSteps,
       ...keepsBeforeOf(keeps),
       ...(rootStacked.length > 0 ? { keepAuthored: true } : {}),
       ...(rootStacked.length > 0 && i === blocks.length - 1 ? { rootKeeps: rootStacked } : {}),
     };
     const { ir, diagnostics } = resolveStorey(storeyPlan(ast, b, false, registry), registry, world, extras);
+    unionSteps = unionStepsOf.get(ir) ?? unionSteps;
     const read = stampReads[i] ?? stampPlan?.register(ir.elements, ir.walls);
     if (read) stampAreasOf.set(ir, read);
     const spent = stepsOf(ir);
@@ -2029,7 +2037,12 @@ function resolveBody(
   // A plan left empty because a loop or condition read the error value (AF3) is that error's.
   if (!errorValue.skipped) checkPlanDrawable(resolvedElements, diagnostics);
   const siteBeforeOverlaps = currentStepSite();
-  checkRoomOverlaps(elements, diagnostics, (extras?.storeyCount ?? 1) > 1 ? extras?.level?.level : undefined, ast.grid);
+  const mayOverlap = checkRoomOverlaps(
+    elements,
+    diagnostics,
+    (extras?.storeyCount ?? 1) > 1 ? extras?.level?.level : undefined,
+    ast.grid,
+  );
   stepSite(siteBeforeOverlaps?.span, siteBeforeOverlaps?.file, siteBeforeOverlaps?.frame);
   checkFurnitureRooms(resolvedElements, diagnostics);
 
@@ -2174,6 +2187,22 @@ function resolveBody(
     ...afterDemolition(elements, walls, rehosted),
     ...(instances.length > 0 ? { instances } : {}),
   };
+  if (mayOverlap && !extras.probe) {
+    // Like net-area measurement, one counted allowance across the building, independent
+    // of authoring/evaluation work. All groups share it; a refusal is the existing
+    // E_STEP_LIMIT path, before any drawing or measurement is emitted.
+    const union = withStepMeter(extras.unionStepsBefore ?? 0, () => {
+      chargeSteps(ir.elements.length);
+      return measureRoomUnions(
+        ir.elements.filter((e): e is RRoom => e.kind === "room"),
+        ir.zones,
+        ir.walls,
+      );
+    });
+    if ("signal" in union) throw union.signal;
+    unionStepsOf.set(ir, union.used);
+    if (union.value) ir._roomUnions = union.value;
+  }
   if (paper && "stampAreas" in paper && paper.stampAreas) stampAreasOf.set(ir, paper.stampAreas);
   datumTablesOfIr.set(ir, datumTables);
   if (instanceBodies.size > 0) instanceBodiesOfIr.set(ir, instanceBodies);

@@ -301,7 +301,9 @@ export function quantityFacts(ir: ResolvedPlan, wastePct?: number): QuantityFact
     };
   });
   const floor = rooms.every((r) => r.area_net_m2 !== undefined)
-    ? r2(rooms.reduce((s, r) => s + (r.area_net_m2 ?? 0), 0))
+    ? ir._roomUnions
+      ? ir._roomUnions.all.net
+      : r2(rooms.reduce((s, r) => s + (r.area_net_m2 ?? 0), 0))
     : undefined;
 
   // Openings: doors by kind and width, windows by width.

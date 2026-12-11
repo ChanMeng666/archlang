@@ -532,6 +532,11 @@ export function emitDiagnosticsHuman(io: CliIo, source: string, diags: Diagnosti
   for (const d of diags) io.stderr.write(`${formatDiagnostic(source, d)}${catalogFixLine(d)}\n\n`);
 }
 
+/** Stage A keeps the overlap code and promotes its severity only on strict CLI output. */
+export function strictDiagnostics(diags: Diagnostic[], strict?: boolean): Diagnostic[] {
+  return strict ? diags.map((d) => (d.code === "W_ROOM_OVERLAP" ? { ...d, severity: "error" } : d)) : diags;
+}
+
 export const hasErrors = (diags: Diagnostic[]): boolean => diags.some((d) => d.severity === "error");
 
 /** A plain (non-array) object — used to sniff the `--graph` / Plan-JSON shapes. */

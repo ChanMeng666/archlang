@@ -160,3 +160,30 @@ Room labels on plan sheets now use the net floor area defined above. The area is
 A deducted figure is rounded to two decimals as in the schedule, then rounded half up to one decimal for the stamp. A room without a deduction keeps its original outline stamp. An explicit `schedule rooms net` retains its named net stamps. The schedule still includes the centreline column, `takeoff` still reports `area_centreline_m2`, and `describe().rooms[].area_m2` still measures the outline. The model has no finish layers.
 
 Without a room schedule, stamp measurement shares 350,000 work units across the plan, ascending by level and in room source order. It charges wall-band setup, the room boundary and candidate scan, then the split pairs and boundary probes before doing that work. The first refused charge closes the allowance. That room and subsequent rooms print starred outlines. Sheet fit and drawing read the same decisions.
+
+## Overlapping rooms in totals
+
+The centreline total in the caption, `totals.floor_area_m2`, zones, Plan JSON and the
+schedule's centreline column measures the union of the room outlines on one storey.
+The net total in `describe()`, takeoff and the schedule measures that union less the
+standing wall bands defined above. An overlapping set rounds once, after measurement.
+Disjoint sets keep the sum of the rounded room rows. The building total adds its
+storeys' printed outline totals. Each schedule group measures its own members, so
+two groups covering the same floor can have subtotals whose sum exceeds the total.
+
+A horizontal sweep splits the floor at vertex heights, arc extrema and boundary
+intersections. Within each strip the crossings keep their order. The winding of each
+room and each wall band determines which intervals are floor. A straight boundary
+contributes a trapezoid; a curved boundary adds its signed circular segment in closed
+form. This measures circles and arc-edged rings on their actual curves. For axis-aligned
+layouts every crossing is already at a vertex height. Shared edges have zero area.
+
+All union measurements across the building, including zone and schedule subsets,
+share a counted step allowance. Where a net union cannot be measured within it,
+the JSON field is absent and the schedule prints a dash, as when a room's own net
+measurement is absent. Exhausting the allowance on a required outline measurement
+produces `E_STEP_LIMIT` before a drawing is emitted.
+
+The default overlap diagnostic stays a warning. Strict CLI compile and validate retain
+its stable code, source locations and repair guidance, promote its severity to error
+and exit 2. The check concerns two rooms claiming the same floor.

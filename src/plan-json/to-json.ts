@@ -365,7 +365,7 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
 
   const roomTypes: RoomType[] = [];
   for (const rm of rooms) if (!roomTypes.includes(rm.room_type)) roomTypes.push(rm.room_type);
-  const totalArea = r2(rooms.reduce((s, rm) => s + (rm.area ?? 0), 0));
+  const totalArea = ir._roomUnions?.all.outline ?? r2(rooms.reduce((s, rm) => s + (rm.area ?? 0), 0));
   const access = buildDoorAccessGraph(roomEls, doorEls, tol, undefined, openingEls, openRunsOf(ir, tol));
 
   const out: PlanJson = {

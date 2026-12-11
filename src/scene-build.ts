@@ -1729,7 +1729,7 @@ export function drawScene(
     title: furnished ? ir.title : undefined,
     scale: furnished ? ir.scale : undefined,
     hasPaper: !!ir.sheet,
-    schedule: furnished && areas ? roomScheduleFromAreas(rooms, ir.zones, areas) : null,
+    schedule: furnished && areas ? roomScheduleFromAreas(rooms, ir.zones, areas, plan._roomUnions) : null,
     legend: legendData,
     ...(furnished && ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
     ...(furnished && ir.notes ? { notes: ir.notes } : {}),

@@ -40,7 +40,7 @@ import {
   NOTE_LINE_CHARS,
   noteLineCount,
   notesRowCount,
-  roomSchedule,
+  roomScheduleFromAreas,
 } from "./sheet-tables.js";
 import { openingCount, TAG_PRIMITIVES } from "./opening-schedule.js";
 import { siteBoundaryNodes } from "./site.js";
@@ -123,7 +123,7 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
   if (ir.schedule) {
     // Rows only (no walls passed, so no net area is measured here), then the net-area work
     // the drawn table will do, charged as a count BEFORE any of it runs.
-    const s = roomSchedule(rooms, ir.zones);
+    const s = roomScheduleFromAreas(rooms, ir.zones, new Map());
     n += 16 + 5 * s.rows.length + 9 * s.groups.length;
     n += netAreaWorkUnits(rooms, ir.walls);
   }

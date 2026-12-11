@@ -298,7 +298,7 @@ function paramOn(c: Curve, p: Point): number | null {
 }
 
 /** Record every crossing of curves `i` and `j` on both curves' split lists. */
-function cross(ci: Curve, cj: Curve, ti: Split[], tj: Split[]): void {
+export function curveCrossings(ci: Curve, cj: Curve, ti: Split[], tj: Split[], coincidentMm = ON_MM): void {
   if (ci.t === "line" && cj.t === "line") {
     const d = { x: ci.b.x - ci.a.x, y: ci.b.y - ci.a.y };
     const e = { x: cj.b.x - cj.a.x, y: cj.b.y - cj.a.y };
@@ -320,7 +320,10 @@ function cross(ci: Curve, cj: Curve, ti: Split[], tj: Split[]): void {
   if (ci.t === "arc" && cj.t === "arc") {
     const a = ci.arc;
     const b = cj.arc;
-    if (Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) <= ON_MM && Math.abs(a.r - b.r) <= ON_MM) {
+    if (
+      Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) <= coincidentMm &&
+      Math.abs(a.r - b.r) <= coincidentMm
+    ) {
       overlapEnds(ci, cj, ti, tj);
       return;
     }
@@ -351,7 +354,7 @@ function cross(ci: Curve, cj: Curve, ti: Split[], tj: Split[]): void {
 export function shellCrossings(run: Curve, outline: readonly Curve[]): number[] {
   const hits: Split[] = [];
   for (const edge of outline) {
-    if (boxesMeet(run.box, edge.box, ON_MM)) cross(run, edge, hits, []);
+    if (boxesMeet(run.box, edge.box, ON_MM)) curveCrossings(run, edge, hits, []);
   }
   return [0, ...hits.map((s) => s.t).sort((a, b) => a - b), 1];
 }
@@ -471,7 +474,7 @@ export function splitCurves(curves: readonly Curve[]): Split[][] {
   for (let i = 0; i < curves.length; i++) {
     for (let j = i + 1; j < curves.length; j++) {
       if (!boxesMeet(curves[i]!.box, curves[j]!.box, ON_MM)) continue;
-      cross(curves[i]!, curves[j]!, splits[i]!, splits[j]!);
+      curveCrossings(curves[i]!, curves[j]!, splits[i]!, splits[j]!);
     }
   }
   return splits;
