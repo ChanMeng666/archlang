@@ -393,14 +393,15 @@ suite("W_UNKNOWN_FURNITURE (U.3)", () => {
   });
 
   it("`arch lint --strict` fails on it as it does on W_ALIAS_MATCH (a lint rule)", async () => {
-    // The studio lints clean, so each one-word edit leaves its finding the only one: the exit is
-    // that finding's alone (the edits are the same length, a word and its padding).
     const run = async (src: string): Promise<{ codes: string[]; status: number | null }> => {
       const r = await runArch(["lint", "-", "--strict", "--json"], { input: src });
       const codes = (JSON.parse(r.stdout) as { diagnostics: { code: string }[] }).diagnostics.map((d) => d.code);
       return { codes, status: r.status };
     };
-    const studio = read("examples/studio.arch");
+    const shipped = read("examples/studio.arch");
+    expect(await run(shipped)).toEqual({ codes: ["W_SCALE_WITHOUT_PAPER"], status: EXIT.USER });
+    // Drop the scale in the test input so each one-word edit accounts for the strict exit on its own.
+    const studio = shipped.replace("  scale 1:50", "");
     const alias = studio.replace('label "Bath"             uses bath', 'label "Powder"                     ');
     const piece = studio.replace("furniture fridge       at", "furniture fridges      at");
     expect(alias).not.toBe(studio);

@@ -187,10 +187,14 @@ test.describe("storey switcher", () => {
     await expect(page.locator('[role="tablist"] > [role="tab"]')).toHaveCount(4);
     await expect(levelButtons(page)).toHaveCount(0);
 
-    // And the panels are the whole-plan read: no narrowing marker anywhere, and the
-    // full whole-building tick, which is only sayable when nothing is hidden.
+    // Studio's whole-plan read includes its sheet warning, with no storey filter.
     await page.locator("#tab-checks").click();
     await expect(page.locator("#lintOutput .lint-narrowed")).toHaveCount(0);
+    await expect(page.locator("#lintOutput .lintrow > code")).toHaveText(["W_SCALE_WITHOUT_PAPER"]);
+
+    // A clean single-storey plan still gets the full whole-building verdict.
+    await pickPlan(page, "One room");
+    await page.locator("#tab-checks").click();
     await expect(page.locator("#lintOutput .ok")).toContainText("every room is reachable");
   });
 

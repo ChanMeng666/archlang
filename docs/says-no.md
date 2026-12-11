@@ -422,11 +422,10 @@ archlang validate plan.arch --strict --json
 `lint` takes the same flag. To fail on an advisory profile's warnings, add `--profile` (next
 section).
 
-## A plan clean under the defaults can be flagged under a profile
+## How a profile changes the studio's warnings {#a-plan-clean-under-the-defaults-can-be-flagged-under-a-profile}
 
-Without a profile, `lint` uses the default thresholds. A profile swaps in another set, each number
-read from the source its comment in `src/lint/ruleset.ts` names, so the same plan can be clean under
-one set and flagged under another. Here is `examples/studio.arch` under the defaults:
+Studio declares a scale without a paper size, so every profile reports a drafting warning.
+Here is `examples/studio.arch` under the default thresholds:
 
 ```bash
 archlang lint examples/studio.arch --json
@@ -435,14 +434,21 @@ archlang lint examples/studio.arch --json
 
 ```json
 {
-  "summary": "no warnings",
+  "summary": "1 warning in 1 code: W_SCALE_WITHOUT_PAPER ×1",
   "ok": true,
   "strict": false,
-  "diagnostics": []
+  "diagnostics": [
+    {
+      "code": "W_SCALE_WITHOUT_PAPER",
+      "message": "The plan declares scale 1:50 without paper. The drawing does not print at that scale.",
+      "line": 10,
+      "col": 3
+    }
+  ]
 }
 ```
 
-And under `uk-residential-advisory`:
+The `uk-residential-advisory` profile also checks the net floor area of the double bedroom:
 
 ```bash
 archlang lint examples/studio.arch --profile uk-residential-advisory --json
@@ -451,7 +457,7 @@ archlang lint examples/studio.arch --profile uk-residential-advisory --json
 
 ```json
 {
-  "summary": "1 warning in 1 code: W_ROOM_TOO_SMALL ×1",
+  "summary": "2 warnings in 2 codes: W_ROOM_TOO_SMALL ×1, W_SCALE_WITHOUT_PAPER ×1",
   "ok": true,
   "strict": false,
   "diagnostics": [
@@ -460,24 +466,29 @@ archlang lint examples/studio.arch --profile uk-residential-advisory --json
       "message": "Room \"Bedroom\" is only 8.12 m² of net floor (under 11.5 m², the floor for a double bedroom).",
       "line": 21,
       "col": 3
+    },
+    {
+      "code": "W_SCALE_WITHOUT_PAPER",
+      "message": "The plan declares scale 1:50 without paper. The drawing does not print at that scale.",
+      "line": 10,
+      "col": 3
     }
   ]
 }
 ```
 
-The message is the compiler's own. Nothing in the plan changed between the two runs; the thresholds
-did. The same plan under every profile the repository ships:
+The same plan under every profile the repository ships:
 
 <!-- says-no:studio:start -->
 
 | Profile | What `lint` reports |
 | --- | --- |
-| default (no profile) | no warnings |
-| `residential-basic` | no warnings |
-| `accessibility-advisory` | 6 warnings in 3 codes: W_DOOR_CLEARANCE ×2, W_PATH_TOO_NARROW ×2, W_ROOM_TOO_SMALL ×2 |
-| `cn-residential-advisory` | 1 warning in 1 code: W_ROOM_TOO_SMALL ×1 |
-| `uk-residential-advisory` | 1 warning in 1 code: W_ROOM_TOO_SMALL ×1 |
-| `us-residential-advisory` | no warnings |
+| default (no profile) | 1 warning in 1 code: W_SCALE_WITHOUT_PAPER ×1 |
+| `residential-basic` | 1 warning in 1 code: W_SCALE_WITHOUT_PAPER ×1 |
+| `accessibility-advisory` | 7 warnings in 4 codes: W_DOOR_CLEARANCE ×2, W_PATH_TOO_NARROW ×2, W_ROOM_TOO_SMALL ×2, W_SCALE_WITHOUT_PAPER ×1 |
+| `cn-residential-advisory` | 2 warnings in 2 codes: W_ROOM_TOO_SMALL ×1, W_SCALE_WITHOUT_PAPER ×1 |
+| `uk-residential-advisory` | 2 warnings in 2 codes: W_ROOM_TOO_SMALL ×1, W_SCALE_WITHOUT_PAPER ×1 |
+| `us-residential-advisory` | 1 warning in 1 code: W_SCALE_WITHOUT_PAPER ×1 |
 
 <!-- says-no:studio:end -->
 
@@ -491,7 +502,7 @@ These settings come from `src/lint/ruleset.ts`. A dash means the ruleset gives n
 for that setting and falls back to the generic floor where one exists. For example, default
 kitchens use the generic 4 m² floor.
 The `residential-basic` profile uses the default numbers and treats every plan as a dwelling.
-The warning above comes from the double-bedroom area row.
+The UK profile's bedroom warning comes from the double-bedroom area row.
 
 | Setting | default | `residential-basic` | `accessibility-advisory` | `cn-residential-advisory` | `uk-residential-advisory` | `us-residential-advisory` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
