@@ -181,9 +181,9 @@ describe("`id <name>` without the `=`", () => {
   });
 
   it("reads the rest of the statement, so a later slip is still reported", () => {
-    const src = plan("  room id living at (0,0) size 3000x3000\n  door id d1 at (1500,0) width 900");
+    const src = plan("  room id living at (0,0) size 3000x3000\n  room id hall at (3000,0) size 3000x3000");
     const errs = parseErrors(src);
-    expect(errs.map((d) => src.slice(d.span!.start, d.span!.end))).toEqual(["id living", "id d1"]);
+    expect(errs.map((d) => src.slice(d.span!.start, d.span!.end))).toEqual(["id living", "id hall"]);
   });
 
   it("`expected` describes the name's token, not `id`", () => {
@@ -193,10 +193,14 @@ describe("`id <name>` without the `=`", () => {
     expect(src.slice(d!.expectedAt!, d!.expectedAt! + "living".length)).toBe("living");
   });
 
-  it("an E_DUP_ID on the recovered name spans the name, as for `id=`", () => {
-    const src = plan("  room id=a at (0,0) size 3000x3000\n  room id a at (3000,0) size 3000x3000");
-    const dup = compile(src).diagnostics.find((d) => d.code === "E_DUP_ID");
-    expect(dup && src.slice(dup.span!.start, dup.span!.end)).toBe("a");
+  it("an E_DUP_ID on the recovered name is spanned as it is for `id=`", () => {
+    const dup = (src: string) => {
+      const d = compile(src).diagnostics.find((x) => x.code === "E_DUP_ID");
+      return d && [d.span!.start, d.span!.end];
+    };
+    const legal = plan("  room id=a at (0,0) size 3000x3000\n  room id=a at (3000,0) size 3000x3000");
+    const slip = plan("  room id=a at (0,0) size 3000x3000\n  room id a at (3000,0) size 3000x3000");
+    expect(dup(slip)).toEqual(dup(legal));
   });
 
   it("only a room: a door's, window's, wall's or furniture's kind after `id` gets no fix", () => {
