@@ -413,10 +413,18 @@ describe("finish tool", () => {
 
   it("a plan that does not compile comes back untouched with `ok:false`", async () => {
     const broken = 'plan "X" {\n  room at (0,0) size\n}\n';
-    const out = await call(await connect(), "finish", { source: broken });
+    const client = await connect();
+    const out = await call(client, "finish", { source: broken });
     expect(out.ok).toBe(false);
+    expect(out.error_kind).toBe("source"); // RM9.18: with its errors, for a hand edit
+    expect(codes(out).length).toBeGreaterThan(0);
     expect(out.changed).toBe(false);
     expect(out.source).toBe(broken);
+    const example = /Example: (\{.*?\})\. /.exec(
+      (await client.listTools()).tools.find((t) => t.name === "finish")?.description ?? "",
+    )?.[1];
+    expect(example, "finish's description carries an example call").toBeDefined();
+    expect(await call(client, "finish", JSON.parse(example as string))).toMatchObject({ ok: true, changed: true });
   });
 });
 

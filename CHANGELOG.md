@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The MCP `finish` tool's `ok:false` (a plan that does not compile) carries `error_kind: "source"` and the errors in `diagnostics`. Its description says when to use `repair` or `compile` instead and gives an example call (card RM9.18).
 - The MCP `fix` tool's `ok:false` (errors remain after its passes) carries `error_kind: "source"` and the remaining errors in `diagnostics`, beside the edited `source`. Its description says when to use `repair` or `suggest` instead and gives an example call (card RM9.18).
 - The MCP `repair` tool returns a plan that does not compile as `ok:false` with `error_kind: "source"` and its error diagnostics, instead of `ok:true` with only an `unresolved` note. Its description says when to use `fix` or `finish` instead and gives an example call (card RM9.18).
 - The MCP `score` tool marks a malformed brief with `error_kind: "arguments"`, and its description says when to use `validate` instead and gives an example call (card RM9.18).

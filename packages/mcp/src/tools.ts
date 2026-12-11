@@ -910,7 +910,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Finish the drawing",
       annotations: { ...TOOL_ANNOTATIONS, title: "Finish the drawing" },
       description:
-        "Complete a plan for export by adding what it lacks; run it once `lint` is clean. Two stages. `furnish` puts furniture, by room use, in each rectangular room that holds none, on every storey (a furnished room is never touched, and one that lacks a piece its use requires is named in `unresolved` with the missing pieces, not filled; placement is `against wall` / `in <room> anchor`, never absolute). `sheet` adds the sheet statements the plan lacks (`paper`, `scale`, `dims auto`, `title`, `schedule rooms`, `legend`), choosing the finest standard scale on the smallest sheet that holds the drawing. It fills only what is missing and deletes nothing; `only` runs one stage; `reissue:true` may replace `paper`/`scale` (only those) when the drawing does not fit them. Returns { ok, changed, changes, unresolved, source }; a plan that does not compile comes back untouched with `ok:false`, and every room left empty (its use has no furniture row or is unknown, or furnishing it would raise a new diagnostic) and every sheet statement left out is named in `unresolved` with the reason; a note with `scope` set (`outside-table`) asks nothing of you unless that room should hold furniture.",
+        "Complete a plan for export by adding what it lacks; run it once `lint` is clean. Two stages. `furnish` puts furniture, by room use, in each rectangular room that holds none, on every storey (a furnished room is never touched, and one that lacks a piece its use requires is named in `unresolved` with the missing pieces, not filled; placement is `against wall` / `in <room> anchor`, never absolute). `sheet` adds the sheet statements the plan lacks (`paper`, `scale`, `dims auto`, `title`, `schedule rooms`, `legend`), choosing the finest standard scale on the smallest sheet that holds the drawing. It fills only what is missing and deletes nothing; `only` runs one stage; `reissue:true` may replace `paper`/`scale` (only those) when the drawing does not fit them. Returns { ok, changed, changes, unresolved, source }; a plan that does not compile comes back untouched with `ok:false`, and every room left empty (its use has no furniture row or is unknown, or furnishing it would raise a new diagnostic) and every sheet statement left out is named in `unresolved` with the reason; a note with `scope` set (`outside-table`) asks nothing of you unless that room should hold furniture. " +
+        "Use it last, once `validate` passes; `repair` corrects furniture already placed, and `compile` draws the result. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" uses living }", "only": "sheet" }. ' +
+        '`changed:false` with an empty `unresolved` means nothing was missing. A plan that does not compile is `ok:false` with `error_kind` "source" and its errors in `diagnostics`. The same call returns the same result.',
       inputSchema: {
         source: z.string().describe("ArchLang source to finish."),
         only: z
@@ -923,10 +926,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           .describe("Allow `paper` and `scale` to be replaced when the drawing does not fit the authored sheet."),
       },
     },
-    hashingSource(async ({ source, only, reissue }) => {
+    hashingGuarded(async ({ source, only, reissue }) => {
       const r = finish(source, { ...(only ? { only } : {}), ...(reissue ? { reissue: true } : {}) });
-      const ok = errorCount(compile(source, { noCache: true }).diagnostics) === 0;
-      return json({ ok, changed: r.changed, changes: r.changes, unresolved: r.unresolved, source: r.source });
+      const fields = { changed: r.changed, changes: r.changes, unresolved: r.unresolved, source: r.source };
+      const errors = compile(source, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
+      if (errors.length > 0) return failed("source", { ...fields, diagnostics: toJson(source, errors) });
+      return json({ ok: true, ...fields });
     }),
   );
 
