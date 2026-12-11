@@ -69,6 +69,8 @@ More plans from `examples/showcase/`:
 
 **What writing it as a language gives you.** Rooms, walls, doors and windows have names, so the compiler can measure each room and check how the rooms connect; some mistakes come back as a message with a code that points at the exact place in the text, often with a fix (other checks are advisory); the same text gives the same bytes every time, and `impact` shows which parts of the drawing a change moved. [More →](https://archlang.uk/#what-a-language-gives)
 
+An independent test by MeltFlex (November 2026) ran the same brief through ArchLang; its author sells a 3D design tool and is not affiliated with this project. [The test →](https://www.meltflexai.com/blog/claude-floor-plan-skill)
+
 Limits: plan drawings in the core; no BIM or IFC, not permit drawings; it does not read images; clearances are advisory. The 3D preview's limits, as the line under the plan pairs above says: "3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours; the ground is the viewer's, not part of the building and not in the file; no pitched roofs or balcony railings yet, and no sections, elevations or BIM."
 
 Draw [stairs](https://archlang.uk/reference#vertical-circulation-—-stair-elevator-escalator-v1-21) across [several floors](https://archlang.uk/reference#levels-—-a-multi-storey-building-v1-21) and enter lengths in [feet and inches](https://archlang.uk/reference#imperial-input).

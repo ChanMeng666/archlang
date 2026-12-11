@@ -147,7 +147,7 @@ keep (align <d>… | equal width|depth <id>… | offset <d|id> from <d> <mm> | m
 
 Every command takes `--json` (structured result on **stdout**, human messages on **stderr**) and
 reads source from a file or stdin (`-`). Exit codes: `0` ok · `1` internal / IO error · `2` user-source error (deterministic — fix it, don't blindly retry) · `3` bad usage · `4` stale source: the file is not the revision --expected-hash names (re-read it, redo the edit).
-In a shell, every `arch` in this spec means `archlang` (or `npx -y @chanmeng666/archlang`): coreutils owns `arch` on Linux, macOS and Git Bash.
+Every `arch` in this spec means the `archlang` CLI: coreutils owns `arch` on Linux, macOS and Git Bash.
 
 ```text
 arch compile  # render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
@@ -179,7 +179,7 @@ arch explain  # look up an error code (cause / fix / example / fixed)
 
 The flags that matter:
 
-```bash
+```text
 arch compile plan.arch -o out.svg --json  # JSON: { ok, diagnostics, summary }. -f txt = zero-dep ASCII plan, dxf = blocks
 arch validate plan.arch --strict --json  # ship-gate: --strict fails on warnings too
 arch fix plan.arch --dry-run --json  # preview
@@ -194,12 +194,12 @@ Then `describe --json` to confirm intent without rendering an image (floor area:
 
 **Fix topology from facts, not guesses.** `arch repair` never adds a door or
 window. When lint reports `W_ROOM_UNREACHABLE`, `W_NO_ENTRANCE`,
-`W_BEDROOM_NO_WINDOW`, or `W_BATH_VIA_BEDROOM`, run `arch suggest --json` — ready to paste,
-each with a rationale. If nothing fits, read
+`W_BEDROOM_NO_WINDOW`, or `W_BATH_VIA_BEDROOM`, `suggest` (`arch suggest --json`, or the MCP tool)
+proposes openings, ready to paste, each with a rationale. If nothing fits, read
 `describe --json` (`access.rooms[].reachable`, room `bbox`/`adjacent`, building extent =
 min/max of room boxes) and attach the opening yourself — an exterior entrance into a cut-off living
-space beats routing a bath through a bedroom — then re-`repair`. Full recipe:
-`archlang context --section workflow`.
+space beats routing a bath through a bedroom — then re-`repair`. Full recipe: the
+`workflow` section of `archlang context` (MCP: `archlang://context`).
 
 ## Worked examples
 
@@ -281,9 +281,14 @@ agents: deterministic, self-correcting (errors carry a machine code, a prose `fi
   authored ids (`id=`) it does not name. `archlang impact plan.arch --set W=3600 --lock bedroom`
   previews a change to a `let` and writes nothing; `archlang impact new.arch --against plan.arch
   --lock bedroom` checks an edited copy. Exit `2` is `E_LOCKED_ELEMENT_CHANGED` (change the edit, not
-  the lock) or `E_LOCK_UNNAMED` (the lock names no authored id, or one only above the lowest storey,
+  the lock; if no edit keeps the locks still, the request contradicts the plan, below) or `E_LOCK_UNNAMED` (the lock names no authored id, or one only above the lowest storey,
   which locks do not compare yet). Put sizes a brief may change in `let`s inside `plan`, so a resize
   is one `--set`, not a coordinate hunt.
+- **A request that contradicts the plan changes nothing.** When the numbers do not add up (a 6 m
+  and a 7 m room in a 12 m outline, on centrelines), a room would leave the outline or a door does
+  not fit its wall, undo any edit already made, then name the two numbers and the gap and offer the
+  choices. Change nothing until the user picks one; if they skip or do not answer, the file stays as
+  it was and you report the contradiction as open. Do not pick a default for them.
 - **A number the brief fixes is a `keep`** (`keep min clear living 3800`): it moves nothing, and a
   broken one is `W_KEEP_VIOLATED` with a signed residual, failing `validate --strict`.
 - **A straight `stair` is entered at one end:** with `dir up` the end of its long axis with the

@@ -14,6 +14,14 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- **The README's feature list now says what the language server does today**: lint warnings
+  are not in the Problems panel yet (run `npx -y @chanmeng666/archlang lint`, or use the playground's checks panel);
+  `import` is not resolved in the editor; completion, go to definition and rename work on `let`
+  names, parameters, loop variables and components declared in the file, not on room or wall ids;
+  renaming a component does not yet follow its `place` uses.
+
 ## [0.59.0] - 2026-12-11
 
 ### Added
