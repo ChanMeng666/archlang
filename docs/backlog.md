@@ -627,8 +627,8 @@ comment on one named room's net area and a read-only check that prints the recor
 
 **Observed.** On `examples/clinic.arch`, `rename` on `component consult` returns one edit, the
 declaration; the six `place consult(…)` statements keep the old name and become
-`E_UNKNOWN_COMPONENT`. Direct `consult(…)` calls are renamed. **Cause.** `collectRefs` in `src/lsp.ts`
-counts `instance` calls and `call` expressions as uses, not `place` statements. **Fix.** Count a
+`E_UNKNOWN_COMPONENT` (with knock-on `E_PLACE_REF` and `W_DIM_NO_WALL`). Direct `consult(…)`
+calls are renamed. **Cause.** `collectRefs` in `src/lsp.ts` counts `instance` calls and `call` expressions as uses, not `place` statements. **Fix.** Count a
 `place` statement's component name as a use; pin it with a rename test over clinic. The README says
 so today (#1403); change that line with the fix.
 
@@ -646,15 +646,18 @@ folder. **Open.** How to keep the quickfix guard (`foreignDiagnostics` in
 
 **Observed** (skills.sh Snyk page, analysed 2026-12-10): W012, "Unverifiable external dependency":
 the skill points a local model at the GBNF grammar on archlang.uk to constrain decoding, with no
-digest or signature. The other four skills pass. **First idea.** Point at the grammar the CLI or the
-npm package ships (a command that prints it), or give its SHA-256 beside the URL. Do not drop the
+digest or signature. The other four skills pass. **First idea.** Ship the grammar in the core npm package
+with a command that prints it (today only the MCP package serves it, as a resource), or give its
+SHA-256 beside the URL. Do not drop the
 grammar to raise the score.
 
 ### SK.4 · `archlang-brief-to-plan` does not say what to do when the user does not answer — `todo`
 
 Its step 2 stops on two requirements that cannot both hold, but says nothing about a skipped or
 unanswered question. RM9.44 (#1405) gave the edit skill and the umbrella that rule: change nothing,
-report it open, never pick a default. Bring the brief skill into line.
+report it open, never pick a default. Bring step 2's contradiction stop into line. **Open.** Step 3
+lets the agent follow a stated assumption when it cannot ask; keep that for items the brief does
+not mention, and decide whether a contradiction between stated numbers may ever be assumed away.
 
 ## Found in issues (2026-12-10)
 
