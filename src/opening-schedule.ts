@@ -596,8 +596,12 @@ export function openingTagFrames(
     const at = circle ? place(o, () => r, r, r) : place(o, (u) => Math.abs(u.x) * hw + Math.abs(u.y) * hh, hw, hh);
     out.push({ at, value, hw: circle ? r : hw, hh: circle ? r : hh, circle });
   };
-  doors.forEach((d, i) => addFrame(d, tagOf("D", i, doors.length)));
-  windows.forEach((w, i) => addFrame(w, tagOf("W", i, windows.length)));
+  doors.forEach((d, i) => {
+    addFrame(d, tagOf("D", i, doors.length));
+  });
+  windows.forEach((w, i) => {
+    addFrame(w, tagOf("W", i, windows.length));
+  });
   return out;
 }
 
