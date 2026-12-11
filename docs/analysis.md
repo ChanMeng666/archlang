@@ -1328,7 +1328,7 @@ What it cannot tell you:
 | Family | Example codes |
 |--------|---------------|
 | Room | `W_ROOM_TOO_SMALL`, `W_ROOM_DISCONNECTED`, `W_BEDROOM_NO_WINDOW`, `W_HABITABLE_NO_WINDOW`, `W_ROOM_MISSING_DEFINING`, `W_LABEL_PIECE_MISSING`, `W_TABLE_NO_SEAT`, `W_ROOM_OVERLAP`, `W_ROOM_NOT_EQUATOR_FACING` |
-| Placement | `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL`, `W_OPENING_OFF_WALL` |
+| Placement | `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL`, `W_OPENING_OFF_WALL`, `W_OPENING_LONGER_THAN_WALL` |
 | Door / circulation | `W_DOOR_CLEARANCE`, `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED`, `W_LEAF_ACROSS_DOORWAY`, `W_LEAF_TOO_WIDE`, `W_NO_ENTRANCE` |
 | Reachability | `W_ROOM_UNREACHABLE`, `W_BATH_VIA_BEDROOM`, `W_EXTERIOR_DOOR_ONTO_ROOF` |
 | Wet rooms | `W_ROOM_NOT_ENCLOSED`, `W_ROOM_NO_FIXTURE` |
@@ -1337,7 +1337,7 @@ What it cannot tell you:
 | Furniture / fixtures | `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`, `W_FIXTURE_WRONG_ROOM`, `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_WC_SIDE_CLEARANCE`, `W_ACCESSIBLE_WC_SIDE_WALL`, `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, `W_HOB_NO_LANDING`, `W_FOOTPRINT_TRANSPOSED`, `W_BED_UNDERSIZED`, `W_FURNITURE_ON_STAIR`, `W_FURNITURE_ON_VOID`, `W_SEAT_FACING_WALL`, `W_SEAT_DRAWN_TWICE` |
 | Circulation quality | `W_ROOM_NO_CLEAR_PATH`, `W_PATH_TOO_NARROW`, `W_CIRCUITOUS_PATH` |
 | Circulation and privacy | `W_ROOM_VIA_PRIVATE`, `W_WET_ROOM_DOOR`, `W_ENTRANCE_INTO_PRIVATE`, `W_CORRIDOR_DRAWN_INSIDE` |
-| Enclosure | `W_BOUNDARY_NO_WALL`, `W_FLOOR_UNASSIGNED`, `W_ROOM_OUTSIDE_SHELL` |
+| Enclosure | `W_BOUNDARY_NO_WALL`, `W_FLOOR_UNASSIGNED`, `W_ROOM_OUTSIDE_SHELL`, `W_WALL_OUTSIDE_SHELL` |
 | Annotation | `W_DIM_INSIDE`, `W_DIM_OVERLAP`, `W_DIM_TEXT_MISMATCH`, `W_OPENING_NOT_DIMENSIONED`, `W_DIM_THICKNESS_UNPLACED`, `W_SCALE_WITHOUT_PAPER` |
 
 Every code is documented — with cause, fix, and example — in the
@@ -1381,6 +1381,13 @@ the boundary between two rooms when its body stands on their shared edge, not me
 it. `W_ROOM_OUTSIDE_SHELL` fires when part of a room lies outside every wall, and only for a
 room most of whose floor is inside walls: with no closed shell around it, it says nothing. All three measure the shapes themselves, so curved walls and circular rooms are
 measured exactly.
+
+`W_WALL_OUTSIDE_SHELL` measures a partition or interior wall against the outer face of the
+closed exterior shell on its storey. A section standing on an explicit outdoor surface or
+on a room enclosed by mixed wall categories can belong to a deck or a screened wing.
+`W_OPENING_LONGER_THAN_WALL` compares the width of a door, window or cased opening with
+its host segment, measured along the arc for a curved wall. It gives the maximum width
+at the drawn centre under the jamb rules used by `E_OPENING_NIB`.
 
 Two clearance rules read furniture against its surroundings, from the drawn shapes.
 `W_WC_SIDE_CLEARANCE` fires when a WC's centreline is nearer than the ruleset's

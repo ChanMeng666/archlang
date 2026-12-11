@@ -167,6 +167,27 @@ function buildExteriorTree(walls: readonly RWall[]): ExteriorTree | "too-much-wo
   return { shell, outline, signed, boxes, parent, children, edges };
 }
 
+/** Outer faces of closed buildings, including the faces looking into a courtyard.
+ * A detached run encloses nothing. A pavilion nested in a court is a building again. */
+export function buildingOutlines(walls: readonly RWall[]): EdgeLoop[] {
+  const tree = exteriorTree(walls);
+  if (!tree || tree === "too-much-work") return [];
+  const { outline, parent, children } = tree;
+  const buildings = outline.flatMap((_, i) => (parent[i] === -1 ? [i] : []));
+  const loops: EdgeLoop[] = [];
+  for (const building of buildings) {
+    if (!children[building]!.length) continue;
+    loops.push(outline[building]!);
+    for (const floor of children[building]!)
+      for (const island of children[floor]!)
+        for (const court of children[island]!) {
+          loops.push(outline[court]!);
+          for (const nested of children[court]!) buildings.push(nested);
+        }
+  }
+  return loops;
+}
+
 /** The gross internal area of one storey's walls (see the module header). */
 export function grossInternalArea(walls: readonly RWall[]): GrossArea {
   const tree = exteriorTree(walls);

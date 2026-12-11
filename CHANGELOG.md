@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lint measures how far an interior wall extends beyond the building shell (`W_WALL_OUTSIDE_SHELL`). When a door, window or cased opening exceeds its host segment, `W_OPENING_LONGER_THAN_WALL` gives the drawn width, segment length and widest opening that fits at its centre.
+
 - `schedule openings sizes` adds the width in centimetres to each door and window tag, for example `D01 90` and `W01 151`.
 
 - A plan that declares `scale` without `paper` now prints `NOT TO SCALE` in its title block. Lint reports `W_SCALE_WITHOUT_PAPER`, and `compile --json` reports whether the scale is physical in `summary.scale_true`.

@@ -169,4 +169,11 @@ export const WALLS_ENTRIES = defineEntries({
     'wall exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nroom at (4000,0) size 4600x5000 label "Bedroom" uses bedroom   # lint: 600 mm past the east wall',
     'wall exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nroom at (4000,0) size 4000x5000 label "Bedroom" uses bedroom   # fixed: inside the east wall',
   ),
+  W_WALL_OUTSIDE_SHELL: w(
+    "An interior wall extends outside the building shell.",
+    "Part of a partition or interior wall's centreline lies beyond the outer face of a closed exterior shell. The distance is measured to the nearest shell face. Outdoor surfaces, fences, site boundaries and garden walls are outside this check.",
+    "Move the wall inside the shell or extend the shell to enclose it. Use a garden wall category or a fence for an intentional site boundary.",
+    "wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }\nwall partition thickness 100 { (-4000,0) (-4000,8000) }",
+    "wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }\nwall partition thickness 100 { (4500,0) (4500,8000) }",
+  ),
 });

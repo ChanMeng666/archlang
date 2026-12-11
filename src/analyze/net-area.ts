@@ -347,6 +347,15 @@ function cross(ci: Curve, cj: Curve, ti: Split[], tj: Split[]): void {
   }
 }
 
+/** Split one wall centreline only where it intersects the finite shell edges. */
+export function shellCrossings(run: Curve, outline: readonly Curve[]): number[] {
+  const hits: Split[] = [];
+  for (const edge of outline) {
+    if (boxesMeet(run.box, edge.box, ON_MM)) cross(run, edge, hits, []);
+  }
+  return [0, ...hits.map((s) => s.t).sort((a, b) => a - b), 1];
+}
+
 /** Two curves on one line or one circle: each is split where the other ends. */
 function overlapEnds(ci: Curve, cj: Curve, ti: Split[], tj: Split[]): void {
   for (const p of ends(cj)) {

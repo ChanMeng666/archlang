@@ -50,6 +50,7 @@ import {
 } from "../../analyze.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
+import { fmt3 } from "../../num-format.js";
 import { doorSwing, isDoubleDoorPair, segmentLength, segmentPointAlong, type WallSegment } from "../../geometry.js";
 import { arcOpeningVoid } from "../../geometry/arc-band.js";
 import type { LintContext, LintRule } from "../context.js";
@@ -63,6 +64,7 @@ import {
   MEET_TOL_MM,
   openBoundaryIds,
   PARALLEL_SIN,
+  requiredOpeningNib,
   sameSeg,
   standingJunctionSpans,
 } from "../../opening-junctions.js";
@@ -127,6 +129,69 @@ export function openingsOnRuns(ctx: LintContext): OnRun[] {
   });
   return out;
 }
+
+/** Widest writable width at the existing centre. E_OPENING_NIB permits a cased jamb
+ * flush to a face. Start inside all faces, then visit the farthest first: narrowing
+ * to keep one nib can put a nearer face's formerly flush jamb inside its nib. */
+function widestAtCentre(o: OnRun, length: number, junctions: readonly JunctionSpan[], grid: number): number {
+  const centre = (o.lo + o.hi) / 2;
+  const faces = junctions.map((j) => Math.max(0, j.lo - centre, centre - j.hi)).sort((a, b) => b - a);
+  const need = requiredOpeningNib(o.seg.thickness);
+  // The resolver retains a positive written width when snapping would round it to zero.
+  const snapWidthDown = (w: number): number => {
+    const step = grid > 0 ? grid : 0.001;
+    const snapped = Math.floor((w + EPS) / step) * step;
+    if (snapped > 0 || grid <= 0) return Math.max(0, snapped);
+    return Math.max(0, Math.min(Math.floor((w + EPS) * 1000), Math.ceil(grid * 500) - 1)) / 1000;
+  };
+  let width = snapWidthDown(2 * Math.min(centre, length - centre, faces.at(-1) ?? Infinity));
+  for (const distance of faces) {
+    const nib = distance - width / 2;
+    if (nib < need - EPS && !(o.el.kind === "opening" && nib <= FLUSH_MM)) width = snapWidthDown(2 * (distance - need));
+  }
+  return width;
+}
+
+export const openingLongerThanWall: LintRule = {
+  name: "opening-longer-than-wall",
+  family: "openings",
+  layer: "validity",
+  stage: "openings",
+  codes: ["W_OPENING_LONGER_THAN_WALL"],
+  check(ctx) {
+    const out: Diagnostic[] = [];
+    let open: ReadonlySet<string> | undefined;
+    for (const [i, el] of ctx.ir.elements.entries()) {
+      if ((el.kind !== "door" && el.kind !== "window" && el.kind !== "opening") || !el.host) continue;
+      const length = segmentLength(el.host);
+      if (el.width <= length + EPS) continue;
+      const o = onRun(el, i);
+      if (!o) continue;
+      // A nearest segment may have been assigned even beyond its end (W_*_OFF_WALL).
+      const centre = (o.lo + o.hi) / 2;
+      if (centre < -EPS || centre > length + EPS) continue;
+      open ??= openBoundaryIds(ctx.ir.walls);
+      const js = standingJunctionSpans(o.seg, ctx.wallSegs, open);
+      const max = widestAtCentre(o, length, js, ctx.ir.grid);
+      const remedy =
+        max > 0
+          ? `At this centre the widest opening that fits with its jambs is ${fmt3(max)} mm.`
+          : "No positive width fits at this centre with its jambs.";
+      out.push({
+        severity: "warning",
+        code: "W_OPENING_LONGER_THAN_WALL",
+        ...ctx.at(o.el),
+        message: `The ${KIND_WORD[o.el.kind]} is ${fmt3(o.el.width)} mm wide, longer than its ${fmt3(length)} mm host wall segment. ${remedy}`,
+        hints: [
+          max > 0
+            ? `Use width ${fmt3(max)} here, or choose a longer clear wall segment.`
+            : "Move the opening to a clear stretch of wall.",
+        ],
+      });
+    }
+    return out;
+  },
+};
 
 /** The host end a meeting wall touches, when that end is a corner of the host's run. */
 function cornerEnd(host: WallSegment, s: WallSegment, all: readonly WallSegment[]): "a" | "b" | null {
