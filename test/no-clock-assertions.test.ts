@@ -114,6 +114,8 @@ const SLOW_ALLOWED: Record<string, string> = {
   "test/cli-validate-next.test.ts":
     "every example x variant through the CLI validate path, output compared with and without `next`",
   "test/drawing-budget.test.ts": "corpus sweep: drawn units against the drawing budget for every example",
+  "test/repair-fix-corpus.test.ts":
+    "every example through the CLI repair and fix paths, both streams in human and JSON mode, digested",
   "test/finish-furnish-bounds.test.ts":
     "a generated-rows property plus the wet-room sweep (its counts), each candidate compile-checked",
   "test/finish-levels.test.ts":
