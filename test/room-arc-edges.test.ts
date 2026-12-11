@@ -77,7 +77,7 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
  */
 const PLAN_JSON_PIN = "9d3161b4b9811e0c95e4a7a969c6c9599740456df001424b4e436095a5dbc024";
 // RM9.45: the Bay Bungalow sheet gained one area-basis note (was 6d9f136e; dxf-pin-projection.test.ts).
-const DXF_PIN = "dc5e751f83f2469f4a68af1ca05eb109a7aea20666aea0c940b3ae99da2da68f";
+const DXF_PIN = "34709126a7860b704a539984eb6b8e0f371154e87a1ef9f9583bfd4d017a1e36";
 
 /** An `arc` clause inside a `room … polygon` statement (one line, as every corpus room is written). */
 const ARC_IN_RING = /\broom\b[^\n]*\bpolygon\b[^\n]*\barc\s*\(/;
