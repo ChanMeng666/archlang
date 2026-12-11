@@ -15,6 +15,15 @@ import { describe, expect, it } from "vitest";
 import { ERROR_CODES } from "../src/index.js";
 import { reach } from "./helpers/import-walk.js";
 
+describe("Plan JSON export stays off the compiler path", () => {
+  it.each(["src/describe.ts", "src/compile-path.ts"])("%s keeps the exporter and schema unloaded", (entry) => {
+    const files = reach(entry);
+    for (const forbidden of ["src/plan-json/to-json.ts", "src/plan-json/schema.ts"]) {
+      expect(files.includes(forbidden), `${entry} statically reaches ${forbidden}`).toBe(false);
+    }
+  });
+});
+
 describe("NR.10: the compile path raises no intent violation", () => {
   const compilePath = reach("src/compile-path.ts");
   /** What either reaches: `compile()` with its card, and the compiler chunk's entry. */
