@@ -106,7 +106,7 @@ this card.
 | C1 | Furnish a kitchen under `walls from rooms` by writing `against <room>.<edge> offset <mm>` when the wall behind has no id | `finish` | 0 | 0 | moves for plans with an unfurnished kitchen beside derived walls | **Default.** Checked by hand: four kitchen pieces written as `against r_living.left offset …` compile with no diagnostic on `bare.arch`, and `describe --select furniture` reports `relation: "against r_living.left offset 7400"`. The form landed in #1301, after ADR 0025 chose `against wall … offset`; the ADR's rule 5 needs an amendment. |
 | C2 | Add an `entry` row to the furnish table (`coat_rack`, `shoe_cabinet`) | `finish` | 0 | 0 | moves for plans with an empty `entry` room | **Default, after the owner reads it.** It answers the review's "no place for coats". ADR 0025 rule 4 keeps the table to dwelling rooms; an entry is one. `docs/furniture.md` prints the table and a test holds the two together. |
 | C3 | Add a `utility` row (washer) | `finish` | 0 | 0 | — | **No.** ADR 0025 rule 4: "`utility` has no row: the tag does not say laundry, and a plant room carries it too." The skill's step 3 already asks the model to place laundry or report it. |
-| C4 | A sheet frame line when `paper` is written | drawing | moves every file with `paper` (45 of 62) if default | 0 (no fit verdict changes: the frame is the sheet edge) | 0 | **Option only.** As a default it re-baselines 45 goldens. As an opt-in (for example a `frame` word after `paper`) it is a new form with its own byte-identity law, and costs spec bytes (`spec.llm.md` is near its 30,000-unit cap; RM9.17). |
+| C4 | A sheet frame line when `paper` is written | drawing | moves every file with `paper` (45 of 62) if default | 0 (no fit verdict changes: the frame is the sheet edge) | 0 | **Option only; already carded as DS18** (`docs/plans/drawing-set/cards.md`: `frame`, opt-in, because a default moves every `paper` golden; GB/T 50001 figures read before they are written). As a default it re-baselines 45 goldens. As an opt-in it is a new form with its own byte-identity law and costs spec bytes (`spec.llm.md` is near its 30,000-unit cap; RM9.17). |
 | C5 | Default floor hatch by use (tile in `bath`/`wc`, for example) | drawing | moves every file with a wet room and no `floor` | 0 | 0 | **No.** A use does not say the finish; drawing one invents a material. `floor` stays authored, and `legend` lists it. |
 | C6 | `finish` writes `floor` by use | `finish` | 0 | 0 | moves | **No**, for the same reason as C5. |
 | C7 | `legend all` (with fixtures) instead of `legend` from `finish` | `finish` | 0 | 0 | moves every plan `finish` gives a legend | **Not now.** It lengthens the legend on every sheet; nothing in the review asks for fixture names. |
@@ -123,7 +123,7 @@ the room as `outside-table` and leaves it empty.
    `finish` test on a `walls from rooms` kitchen, the finish laws over the corpus, and corpus
    SVG, `describe()` and `lint()` hashes unchanged.
 2. Put C2 to the owner with C1's PR, because it edits the public furnish table.
-3. Keep C4 as a backlog option, and record C3, C5 and C6 as "not drawn without a source".
+3. Leave C4 to DS18, and record C3, C5 and C6 as "not drawn without a source".
 
 ## Cross-references
 
