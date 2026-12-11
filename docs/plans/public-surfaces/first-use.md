@@ -273,3 +273,8 @@ Keep one anonymous row per attempt, including stops, device, starting URL and
 edit route. Never treat missing observations as zero failures. Revisit only the
 affected page when a visitor's first misunderstanding demonstrably blocks that
 task. Repeat the same route and check the rest of the flow before claiming a gain.
+
+After the timed task, ask what changed, what stayed the same and how the visitor
+can tell. Record their answer separately. Distinguish finding the control and
+reading the label from interpreting the area, identifying an adjacent change
+or noticing a new check. A successful scripted edit cannot answer those questions.
