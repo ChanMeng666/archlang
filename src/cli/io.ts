@@ -120,6 +120,8 @@ export interface Args {
   overlay?: string;
   /** `--error-svg`: on a broken plan, still emit a self-describing error-card image. */
   errorSvg?: boolean;
+  /** `--keep-source`: (md) keep each rendered block's source after its image, folded. */
+  keepSource?: boolean;
   /** `--accessible`: emit <title>/<desc>/role/aria accessibility metadata into the SVG. */
   accessible?: boolean;
   /** `--acc-id-prefix <p>`: with `--accessible`, the `<title>`/`<desc>` id prefix. */
@@ -275,6 +277,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "-q": { key: "quiet", kind: "boolean" },
   "--force": { key: "force", kind: "boolean" },
   "--error-svg": { key: "errorSvg", kind: "boolean" },
+  "--keep-source": { key: "keepSource", kind: "boolean" },
   "--accessible": { key: "accessible", kind: "boolean" },
   "--acc-id-prefix": { key: "accIdPrefix", kind: "string" },
   "--strict": { key: "strict", kind: "boolean" },

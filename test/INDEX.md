@@ -299,7 +299,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/huge-coordinates.test.ts` — huge finite coordinates never throw; the same shapes at the edge of the modelling range are drawn and measured; huge on one axis, thin on the other (nav and occ… Imports `src/geometry/grid-index.ts`, `src/index.ts`.
 - `test/ignore-generators.test.ts` — The root `.ignore` hides every whole-file generated artifact from search, and none of its lines is dead.
 - `test/impact-contacts.test.ts` — Contact dependency (plan-soundness card PS4.5): an authored wall or a furniture piece written at fixed coordinates that lies ON a rectangular room's edge records that contact in `describe --facts depends` (`elements[]... Imports `src/analyze/contacts.ts`, `src/index.ts`.
-- `test/impact.test.ts` — `impact()` and `arch impact` (plan-soundness PS4.2): what changed and why, what held, what broke or healed, when one number changes. Imports `src/index.ts`, `test/helpers/cli.ts`.
+- `test/impact.test.ts` — `impact()` and `arch impact` (plan-soundness PS4.2): what changed and why, what held, what broke or healed, when one number changes. Imports `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/keep-weak-law.ts`.
 - `test/imperial-input.test.ts` — Imperial input literals (preview-and-remodel card B5, decision D8): `12ft`, `6in` and `12ft6in` are length literals, converted exactly (1 in = 25.4 mm) and rounded half away from zero to a whole millimetre PER LITERAL... Imports `src/import.ts`, `src/index.ts`, `src/lexer.ts`, `src/num-format.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`.
 - `test/import-module-lets.test.ts` — An imported component sees its OWN module's plan-level `let`s (backlog M.5, owner decision: the old `E_UNKNOWN_REF` was a defect). Imports `src/expr.ts`, `src/index.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/world.ts`.
 - `test/import-openplan3d.test.ts` — `openPlan3dToArch` (`arch import --from openplan3d`): an OpenPlan3D plan in, ArchLang source and a report out. Imports `src/index.ts`, `src/ir.ts`, `src/vertical.ts`.
@@ -402,11 +402,12 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/local-gate-hook.test.ts` — .claude/hooks/local-gate.mjs; .claude/hooks/local-gate.mjs RULES.
 - `test/lock.test.ts` — The lock check (preview-and-remodel card B1, decision D6): `impact(before, after, { lock })` and `arch impact --against old.arch --lock <id,…>`. Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/lsp-codeactions.test.ts` — codeActions. Imports `src/lsp.ts`.
-- `test/lsp-diagnostics.test.ts` — LSP diagnostics mapping. Imports `src/index.ts`.
+- `test/lsp-diagnostics.test.ts` — LSP diagnostics mapping. Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/lsp-features.test.ts` — T5.3 — full LSP feature core (pure functions over source + offset). Imports `src/elements/fixtures-glyphs.ts`, `src/fixtures-catalog.ts`, `src/index.ts`.
+- `test/lsp-ref-completion.test.ts` — RM9.53 step 2 — completion offers this file's room and wall ids where a reference goes. Imports `src/index.ts`.
 - `test/main-entrance.test.ts` — PS0.10 — the main entrance. Imports `src/analyze.ts`, `src/analyze/entrance.ts`, `src/index.ts`, `src/ir.ts`, `test/helpers/corpus.ts`.
 - `test/main-red.test.ts` — scripts/main-red.mjs and .claude/hooks/red-main-gate.mjs: no agent merge on a red `main` unless declared the fix. Imports `test/helpers/tmp.ts`.
-- `test/markdown.test.ts` — extractArchBlocks; rewriteMarkdown; CLI — md format handling. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/cli.ts`.
+- `test/markdown.test.ts` — extractArchBlocks; rewriteMarkdown; CLI — md format handling and --keep-source. Imports `src/cli/io.ts`, `src/index.ts`, `src/markdown.ts`, `test/helpers/cli.ts`.
 - `test/material-vocabulary.test.ts` — The material vocabulary is written twice — the core's `FIXTURE_MATERIALS` (what the `rendered` theme tints by, `src/elements/fixtures-glyphs.ts`) and archlang-3d's `MATERIAL_SLOTS` (what the GLB writer and the viewer... Imports `src/elements/fixtures-glyphs.ts`.
 - `test/merge-train.test.ts` — scripts/merge-train.mjs: land several reviewed PRs with one full CI run, the three laws kept. Imports `test/helpers/tmp.ts`.
 - `test/meter-headers.test.ts` — Every `src/` module that charges the evaluation-step meter says so in its header comment (engineering-health A-F13, cards EH2.2/EH2.7).

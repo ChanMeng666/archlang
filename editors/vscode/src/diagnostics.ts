@@ -49,6 +49,21 @@ export interface LspDiagnostic {
  */
 export type CompileFn = typeof import("@chanmeng666/archlang", { with: { "resolution-mode": "import" }}).compile;
 
+/**
+ * The core's `lint`, typed from its declarations like {@link CompileFn}: the default ruleset's
+ * warnings, the second half of what `archlang validate` reports (RM9.53).
+ */
+export type LintFn = typeof import("@chanmeng666/archlang", { with: { "resolution-mode": "import" }}).lint;
+
+/**
+ * A diagnostic's message as the editor shows it: the message, then each hint on its own line,
+ * `help: <hint>`, the words `archlang validate` prints after `= ` (`formatDiagnostic`), so an
+ * `E_UNKNOWN_REF` carries the CLI's "did you mean" (RM9.53).
+ */
+export function messageWithHints(d: { message: string; hints?: readonly string[] }): string {
+  return [d.message, ...(d.hints ?? []).map((h) => `help: ${h}`)].join("\n");
+}
+
 /** 0-based line/character for a source offset. */
 export function offsetToPosition(text: string, offset: number): LspPosition {
   const clamped = Math.max(0, Math.min(offset, text.length));
@@ -92,16 +107,19 @@ function visibleRange(text: string, span: { start: number; end: number } | undef
 
 /**
  * Compile `text` and return its diagnostics in LSP shape. With the document's `uri`, a diagnostic's
- * related spans become `relatedInformation` (card AF1); without it there is no location to name,
- * and the result is what it always was.
+ * related spans become `relatedInformation` (card AF1); without it there is no location to name.
+ * With `lint`, the default ruleset's warnings follow the compile's, in the order `archlang
+ * validate` lists them (compile, then lint); `lint()` is silent on a plan that does not resolve, as
+ * there. Each message carries its hints ({@link messageWithHints}).
  */
-export function lspDiagnostics(compile: CompileFn, text: string, uri?: string): LspDiagnostic[] {
+export function lspDiagnostics(compile: CompileFn, text: string, uri?: string, lint?: LintFn): LspDiagnostic[] {
   const { diagnostics } = compile(text, { noCache: true });
-  return diagnostics.map((d) => {
+  const all = lint ? [...diagnostics, ...lint(text)] : diagnostics;
+  return all.map((d) => {
     const out: LspDiagnostic = {
       range: visibleRange(text, d.span),
       severity: d.severity === "error" ? Severity.Error : Severity.Warning,
-      message: d.message,
+      message: messageWithHints(d),
       code: d.code,
       source: "archlang",
     };

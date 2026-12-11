@@ -47,6 +47,7 @@ export const EXERCISED: Record<string, string> = {
   "batch --theme": "test/cli-theme.test.ts",
   "md --out": "test/cli-flag-matrix.test.ts",
   "md --format": "test/cli-flag-matrix.test.ts",
+  "md --keep-source": "test/markdown.test.ts",
   "md --width": "TODO: no test passes this flag to this command and asserts its effect",
   "md --scale": "TODO: no test passes this flag to this command and asserts its effect",
   "md --overlay": "TODO: no test passes this flag to this command and asserts its effect",

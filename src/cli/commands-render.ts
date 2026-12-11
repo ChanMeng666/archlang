@@ -18,6 +18,7 @@ import {
   rewriteMarkdown,
 } from "../index.js";
 import type { Diagnostic, PlanJsonDropped } from "../index.js";
+import { keepSourceReplacement } from "../markdown.js";
 import {
   type Args,
   type CliIo,
@@ -941,7 +942,8 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
       diagnostics: r.diagnostics,
       source: b.source,
     });
-    replacements[b.index] = `![${blockAlt(b.index)}](${imgName})`;
+    const image = `![${blockAlt(b.index)}](${imgName})`;
+    replacements[b.index] = args.keepSource ? keepSourceReplacement(md, b, image) : image;
   }
 
   const rewritten = rewriteMarkdown(md, blocks, replacements);
