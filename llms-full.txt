@@ -179,7 +179,7 @@ arch explain  # look up an error code (cause / fix / example / fixed)
 
 The flags that matter:
 
-```bash
+```text
 arch compile plan.arch -o out.svg --json  # JSON: { ok, diagnostics, summary }. -f txt = zero-dep ASCII plan, dxf = blocks
 arch validate plan.arch --strict --json  # ship-gate: --strict fails on warnings too
 arch fix plan.arch --dry-run --json  # preview
@@ -198,8 +198,8 @@ window. When lint reports `W_ROOM_UNREACHABLE`, `W_NO_ENTRANCE`,
 proposes openings, ready to paste, each with a rationale. If nothing fits, read
 `describe --json` (`access.rooms[].reachable`, room `bbox`/`adjacent`, building extent =
 min/max of room boxes) and attach the opening yourself — an exterior entrance into a cut-off living
-space beats routing a bath through a bedroom — then re-`repair`. Full recipe:
-`archlang context --section workflow`.
+space beats routing a bath through a bedroom — then re-`repair`. Full recipe: the
+`workflow` section of `archlang context` (MCP: `archlang://context`).
 
 ## Worked examples
 
