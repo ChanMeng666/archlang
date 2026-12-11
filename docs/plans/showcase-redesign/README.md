@@ -201,7 +201,7 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 | SR7.62 | 库加载期间用户又改了源码的竞态（`compile-worker.ts` 的 `req.seq < latest` 丢弃）没有单测 | `playground/src/compile-worker.ts` | #1131 评审 | 评审者读码 | P3 |
 | SR7.64 | 文字底衬按标签的锚点选地面图案：锚点落在哪个房间（或室外地面）的环内，就只挖那一块的图案。所以被 `label-fit` 引线引到别的房间的标签，挖的是邻居的图案；反过来，名字比房间宽、伸进邻居的标签，伸出去的那段不挖邻居的图案 | `src/backends/svg.ts` 的 `knockoutMasks`；700×700 的房间写 "Store cupboard"（约 800 mm 宽，伸出房间），挨着 `floor timber` 的 Hall：遮罩只挂在 Hall 的图案上，只有 Hall 自己两行字的两个洞 | SR7.37 执行者 | 执行者跑过 | P3 |
 | SR7.65 | 文字底衬只挖地面图案，轴线画在图案之上，所以轴线仍从房间名与面积中间穿过（lint 不报是 SR7.20） | `studio-office` 的 IT 间（轴 3） | SR7.37 执行者 | 执行者读码 | P3 |
-| SR7.66 | 填充图案的 id 每张图都一样（`poche`、`hatch-timber` 等，`src/hatches.ts` 的 `patternId`）：同一 HTML 页面内联几张图时，`url(#…)` 指向页面里第一个同名的 `<pattern>`，后面的图会用前一张图的填充（格距与颜色随它）。底衬遮罩的 id 已按图区分（SR7.37）；图案 id 一改就动全部语料的 SVG，另开卡 | `docs-site/examples.md` 的 15 个 ArchLive 小部件（v-html）；`patternId` | #1135 第 1 轮评审 | 评审者在 Chromium 复现了遮罩同类问题；图案 id 为执行者读码 | P2 |
+| <a id="sr7-66"></a>SR7.66 | 同树内联的两张 SVG 可共用错误的 `poche` 或 `hatch-*` 图案。颜色与格距随前图变化。先查实际宿主，见[隔离验收](#svg-isolation) | `ArchLive.vue` 的普通图与配色图分查，见 `src/hatches.ts` | 同页组合 | Chromium 最小样例已复现。公开页面影响待测 | P2，公开样例可见则 P1 |
 | SR7.67 | 墙的连接计算（joinery）不受绘图预算与步数预算约束：基线上 400 道墙的星形要 40 秒，2,000 道墙的网格内存耗尽；SR7.32 的 `remodelJoints` 在新墙与现有墙之间也是逐对比较 | 评审在 #1136 测得（基线 `660e48c4`） | #1136 评审 | 评审者测过 | P2 |
 | SR7.68 | 新墙接到弧形墙上时，填充总面积比不写 `status` 的同一方案小（672484.090 对 675178.874 mm²），外轮廓不变；原因未查 | #1136 评审的弧墙探针 | #1136 评审 | 评审者测过 | P3（先查原因） |
 | SR7.69 | Playground E2E 的 "the worker draws what the page draws" 与 180 ms 的 `pg-fade-in` 类竞态，偶发失败 | #1135 的 CI | #1135 | 看到 | P3 |
@@ -319,6 +319,16 @@ SR3 的 13 个作者各自报告了写方案时撞上的问题。协调者合并
 - 图纸自动排版在图下留白，归 RM9.34 的图纸排版设计稿，这里不重复。
 
 **已做的卡（原行在 `archlang-lab/plans/showcase-redesign/README-history.md`，这些号在代码或测试里仍被引用）：** SR4b /gallery 的 11 个方案重写（#1175）；SR4c playground 默认方案与首页卡片换成展示集（#1159、#1171）；SR6.2 缩进代码块转围栏与侧滑巡检（#1187）；SR6.5、SR6.6、SR6.14、SR6.15 站点 CSS 包（#1192）；SR7.1 dims auto 的四种模式（all、overall、；SR7.2 多层方案的上层图纸沿用底层的场地框：虚线框里什么也没有，；SR7.32 status new 的墙在 SVG 里和现有墙画得一样；SR7.37 地面图案压在房间名、面积、门窗编号上，文字没有底衬。mo；SR7.34 legend 把用到的每一种家具都列进去（约 40 行）；SR7.38 dims auto 把 200 mm 的墙厚尺寸写在房间；SR7.35 island 自己画一个水槽（短岛台）或灶台（长度 ≥ ；SR7.8 带座位的家族自己画椅子或凳子：dining_table、；SR7.4 挂墙的 tv 装在 tv_unit 上方，报 W_FUR；SR7.71 尺寸链贴着房子画以后，会压到剖切符号和室外地面的标签，W；SR7.71a W_ANNOTATION_OVERLAP 目录里的 Fi；SR7.71c Fix 文字与逐条提示都说"把室外标签改短"，但 dim；SR7.71b SR7.71 的小余项：提示里"把剖切线两端移开这个数字；SR7.73 sun_lounger 写成长×窄（如 size 190；SR7.74 W_ANNOTATION_OVERLAP 只查尺寸数字压；SR7.74a 把 garden-house、garden-courty；SR7.74h SR7.74a 之后两处布置偏挤：garden-hous；SR7.74b 阳台的标签压在尺寸链线上：新报的 20 条里 11 条是；SR7.74i 工作量计数没算进 SR7.74b 新加的找位：src/c；SR7.74j 链间空隙的找位用地面的外包矩形而不是轮廓（注释却说"轮廓；SR7.74k 地面自己的边线仍会碰到它的标签：1-apartment ；SR7.74c h23-pearlman-cabin 的 R 标注线穿过；SR7.74d h15 标题栏里 "DRAWN BY" 标题压在值上；SR7.74e 尺寸链线正好贴着物件的边走时，报不报取决于四分点（0.2；SR7.74f 没有测试覆盖只有端头短斜线穿过的情况，也没有测试覆盖新加；SR7.74g 新的链线配对与原有检查共用一层的 MAX_ANNOTAT；SR7.1a 展示集改回 dims auto（§4b 第 8 行的收尾；SR7.1b 图纸适配把 dims auto 的尺寸带扣了两次：有画出；SR7.1c dims auto walls 的质量：没有总尺寸链；在；SR7.1d README 的 playground #z= 链接由 ；SR7.1e 适配规则扣的边距比版面实际用的多（版面每边取 max(边；SR7.1h 超页警告的提示文字过时：W_DRAWING_OVERFL；SR7.1i 轴线设在图外时页面悄悄变大不报：dims auto ov；SR7.1k 没有建筑的方案（只有一大块地面）报 W_DRAWING_；SR7.1n walls 链跳过内部弧墙所跨位置上的隔墙：facade；SR7.1o E.18 的两个测试里，"平移后 lint 相同"那个在；SR7.1q cafe-bakery 的注释与说明里的方位词和它声明的；SR7.1g gen:doors 链接生成的余项：手改 README ；SR7.78 本地闸门钩子看不见包在脚本里的 vitest：执行者用 ；SR6.1c 链接守卫只扫 Markdown，不扫 HTML 与 Vu；SR6.2f 侧滑巡检给 /examples 每次 settle 限 ；SR6.1i 同页死链报错的新说法（#1219）说"列表项里的标题不算；SR7.76 岛台的灶台符号画在离岛台端头约 6 % 长度处（src/；SR7.76b 刚过 305 mm 门槛时灶板几乎居中（866×371：。
+
+<a id="svg-isolation"></a>
+
+### SR7.66 的宿主核查与隔离验收
+
+1. **先查展示方式。** 从 `docs-site/examples.md` 的 ArchLive 开始，区分普通图的 `v-html`、配色图的 `img` 和保留的上次成功图。记录同一文档树里实际共存的图、定义和引用。另以独立 `img` 和 `arch-plan` 的 Shadow DOM 作对照。若受支持的宿主都已隔离，记录外部内联注意事项和复现用例即可，不扩展核心。
+2. **证明串用。** 固定目标图位置和尺寸，比较单独显示与前置另一张图。用 `two-bed.arch` 与 `studio.arch` 互换顺序，再用两份同一平面指定不同的墙填充色。即使分别传入 `accessible.idPrefix` 也要核对 `url(#poche)` 实际引用的图案、格距和颜色。补同图重复、移除首图与主题切换。允许栅格化噪声，不以固定像素差数作金样。
+3. **修复范围。** 优先在宿主隔离，验证无脚本首图、交互、读名、键盘和打印不退化。必须保留同树内联且宿主无法隔离时，才评估显式、可重复的实例前缀。逐项核对图案、遮罩、图层选择与可访问名称的定义和引用。不得全局替换 `id`、误改 `data-arch-id`、`data-span` 或用户文字。不得放宽净化。默认单图 SVG、`describe()`、`lint()` 与编译诊断逐字节不动。
+
+优先级与进入条件见 [v3 §3](../product-roadmap/v3.md#svg-work)。同一问题只在 SR7.66 验收。
 
 ## 4b. 排期
 

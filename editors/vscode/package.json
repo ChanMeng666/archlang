@@ -40,6 +40,16 @@
         "configuration": "./language-configuration.json"
       }
     ],
+    "configuration": {
+      "title": "ArchLang",
+      "properties": {
+        "archlang.lint.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the lint warnings `archlang validate` reports (the default ruleset) in Problems, beside the compiler's errors and warnings."
+        }
+      }
+    },
     "markdown": {
       "markdownItPlugins": true,
       "previewStyles": [

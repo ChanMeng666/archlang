@@ -76,10 +76,12 @@ ends included) the MCP hash and the CLI's agree.
 A failure a tool returns is `ok:false` with `error_kind`, which says what to change before calling
 again: `source` (the plan has error diagnostics), `arguments` (a call argument is wrong),
 `environment` (this server cannot produce that output) or `internal` (a bug in the tool; an exception
-the tool caught is also flagged `isError`). The tools are deterministic, so the same call fails the
+that escapes a tool's own code is flagged `isError` as well). The tools are deterministic, so the same call fails the
 same way. Two refusals come before any tool runs and carry no `error_kind`: an argument the tool's
 schema refuses (`isError` text), and on the hosted server `E_INPUT_TOO_LARGE` or `E_RATE_LIMITED`.
-`compile` carries it now; the other tools follow (card RM9.18).
+A verdict is not a failure: `validate`'s failed gate, `score`'s missed assertion and `link`'s
+`errors` are `ok:false` without `error_kind`. Every tool's description says which of these it
+returns, what an empty answer means, and gives an example call.
 
 | Tool | What it does |
 |------|--------------|

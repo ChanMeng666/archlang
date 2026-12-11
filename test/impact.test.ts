@@ -12,8 +12,9 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { applyLetOverride, ERROR_CATALOG, impact, MAX_WHY_DEPTH, type ImpactReport } from "../src/index.js";
+import { applyLetOverride, describe, ERROR_CATALOG, impact, MAX_WHY_DEPTH, type ImpactReport } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
+import { withoutImpactAreas } from "./helpers/keep-weak-law.js";
 
 const REPRO = "test/plans/plan-soundness/repro";
 const read = (p: string): string => readFileSync(p, "utf8");
@@ -108,6 +109,9 @@ suite("PS4.2 — the widening drill (§7 row 4 acceptance)", () => {
           detail: "resized (20 m² → 22.5 m²; right edge +500 mm)",
           why: [{ via: "param", name: "AW", change: "4000 → 4500" }],
           root: "let",
+          // RM9.46: `describe()`'s area and net area on each side.
+          area_m2: { before: 20, after: 22.5, delta: 2.5 },
+          net_area_m2: { before: 18.48, after: 20.64, delta: 2.16 },
         },
         {
           name: "b",
@@ -120,6 +124,9 @@ suite("PS4.2 — the widening drill (§7 row 4 acceptance)", () => {
             { via: "param", name: "AW", change: "4000 → 4500" },
           ],
           root: "let",
+          // A move keeps the gross area; the net one reads the walls it now meets.
+          area_m2: { before: 20, after: 20, delta: 0 },
+          net_area_m2: { before: 18.48, after: 18.32, delta: -0.16 },
         },
         {
           name: "door_2",
@@ -176,6 +183,10 @@ suite("PS4.2 — the widening drill (§7 row 4 acceptance)", () => {
         ],
         healed: [],
         unchanged_count: 1,
+      },
+      totals: {
+        area_m2: { before: 40, after: 42.5, delta: 2.5 },
+        net_area_m2: { before: 36.96, after: 38.96, delta: 2 },
       },
     });
   });
@@ -285,6 +296,8 @@ suite("PS4.2 — the studio widening drill (`--against`)", () => {
           detail: "resized (24 m² → 27 m²; right edge +500 mm)",
           why: [],
           root: "edited",
+          area_m2: { before: 24, after: 27, delta: 3 },
+          net_area_m2: { before: 22.33, after: 24.85, delta: 2.52 },
         },
       ],
       held: [
@@ -302,6 +315,10 @@ suite("PS4.2 — the studio widening drill (`--against`)", () => {
           ],
         },
       ],
+      totals: {
+        area_m2: { before: 42, after: 45, delta: 3 },
+        net_area_m2: { before: 38.29, after: 40.81, delta: 2.52 },
+      },
     });
     expect(diagnostics.healed).toEqual([]);
     expect(diagnostics.unchanged_count).toBe(1);
@@ -739,5 +756,164 @@ suite("PS4.2 — a wider door does not change its wall (red team B1)", () => {
       root: "let",
     });
     expect(r.changed.filter((c) => c.root === "unexplained")).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+// RM9.46: a changed room's area and net area, before/after/delta, and the plan's totals, as data.
+
+suite("RM9.46 — the areas behind `impact --json`", () => {
+  // The P1 probe: the bedroom 36 → 48 m², the living room 60 → 56 m², the shell widened to fit.
+  const box = (w: number) => `  wall id=shell exterior thickness 200 { (0,0) (${w},0) (${w},4000) (0,4000) close }`;
+  const before = plan(
+    [
+      box(24000),
+      '  room id=r_living at (0,0) size 15000x4000 label "Living" uses living',
+      '  room id=r_bed right-of r_living size 9000x4000 label "Bedroom" uses bedroom',
+    ].join("\n"),
+  );
+  const after = plan(
+    [
+      box(26000),
+      '  room id=r_living at (0,0) size 14000x4000 label "Living" uses living',
+      '  room id=r_bed right-of r_living size 12000x4000 label "Bedroom" uses bedroom',
+    ].join("\n"),
+  );
+
+  it("each changed room carries area_m2 and net_area_m2 { before, after, delta }", () => {
+    const r = impact(before, after);
+    expect(changed(r, "r_bed")!.area_m2).toEqual({ before: 36, after: 48, delta: 12 });
+    expect(changed(r, "r_living")!.area_m2).toEqual({ before: 60, after: 56, delta: -4 });
+    // Net areas are `describe()`'s own on each side, never recomputed here.
+    for (const id of ["r_bed", "r_living"]) {
+      const net = changed(r, id)!.net_area_m2!;
+      const [a, b] = [describe(before), describe(after)].map((s) => s.rooms.find((x) => x.id === id)!.net_area_m2);
+      expect(net).toEqual({ before: a, after: b, delta: Math.round((b! - a!) * 100) / 100 });
+    }
+    // Only rooms: the shell changed too and carries neither.
+    expect(changed(r, "shell")).not.toHaveProperty("area_m2");
+    expect(changed(r, "shell")).not.toHaveProperty("net_area_m2");
+  });
+
+  it("totals: the plan's floor area and net floor area on each side", () => {
+    const r = impact(before, after);
+    const [a, b] = [describe(before).totals, describe(after).totals];
+    expect(r.totals).toEqual({
+      area_m2: { before: 96, after: 104, delta: 8 },
+      net_area_m2: {
+        before: a.net_floor_area_m2,
+        after: b.net_floor_area_m2,
+        delta: Math.round((b.net_floor_area_m2! - a.net_floor_area_m2!) * 100) / 100,
+      },
+    });
+  });
+
+  it("an added or removed room has the one side it is on, and delta from 0", () => {
+    const one = plan([box(24000), "  room id=a at (0,0) size 15000x4000"].join("\n"));
+    const two = plan(
+      [box(24000), "  room id=a at (0,0) size 15000x4000", "  room id=b right-of a size 9000x4000"].join("\n"),
+    );
+    expect(changed(impact(one, two), "b")!.area_m2).toEqual({ after: 36, delta: 36 });
+    expect(changed(impact(two, one), "b")!.area_m2).toEqual({ before: 36, delta: -36 });
+  });
+
+  it("appends: every earlier key keeps its place, and the text report is unchanged", async () => {
+    const r = impact(before, after);
+    expect(Object.keys(changed(r, "r_bed")!)).toEqual([
+      "name",
+      "id",
+      "kind",
+      "change",
+      "detail",
+      "why",
+      "root",
+      "area_m2",
+      "net_area_m2",
+    ]);
+    expect(Object.keys(r)).toEqual(["ok", "lets", "changed", "held", "diagnostics", "totals", "summary"]);
+    expect(r.summary).toEqual([
+      "Changed (3):",
+      "  room r_bed resized (36 m² → 48 m²; left edge -1000 mm, right edge +2000 mm)",
+      "    why: its own statement was edited",
+      "  room r_living resized (60 m² → 56 m²; right edge -1000 mm)",
+      "    why: its own statement was edited",
+      "  wall shell resized (56000 mm → 60000 mm long)",
+      "    why: its own statement was edited",
+      "Held (0): none",
+      "Broke (0): none",
+      "Healed (0): none",
+      "Unchanged diagnostics: 6",
+    ]);
+  });
+
+  it("an assigned id that names another room after the edit never borrows that room's area (red team S1)", () => {
+    // `room_1` is the Hall before and the Kitchen after: a removed room has no after, and each
+    // figure is that room's own.
+    const two = plan(
+      [
+        box(7000),
+        '  room at (0,0) size 3000x3000 label "Hall"',
+        '  room at (3000,0) size 4000x4000 label "Kitchen"',
+      ].join("\n"),
+    );
+    const one = plan([box(7000), '  room at (3000,0) size 4000x4000 label "Kitchen"'].join("\n"));
+    const rows = impact(two, one).changed.filter((c) => c.kind === "room");
+    for (const c of rows.filter((x) => x.change === "removed")) expect(c.area_m2, c.name).not.toHaveProperty("after");
+    for (const c of rows)
+      for (const v of [c.area_m2?.before, c.area_m2?.after]) expect([undefined, 9, 16]).toContain(v);
+  });
+
+  it("a row the diff paired reads the two rooms its detail describes, however ids shifted (red team round 2)", () => {
+    // A room inserted first shifts every assigned id: before `room_3` is the Study, after it is
+    // the Kitchen, which the diff pairs with the Kitchen before (9 → 12 m²).
+    const shell = "  wall id=shell exterior thickness 200 { (0,0) (20000,0) (20000,8000) (0,8000) close }";
+    const hall = '  room at (0,0) size 3000x3000 label "Hall"';
+    const study = '  room at (6000,0) size 5000x5000 label "Study"';
+    const before = plan([shell, hall, '  room at (3000,0) size 3000x3000 label "Kitchen"', study].join("\n"));
+    const bath = '  room at (15000,0) size 2000x2000 label "Bath"';
+    const resized = plan([shell, bath, hall, '  room at (3000,0) size 3000x4000 label "Kitchen"', study].join("\n"));
+    const kitchen = changed(impact(before, resized), "room_3")!;
+    expect(kitchen.detail).toBe("resized (9 m² → 12 m²; bottom edge +1000 mm)");
+    expect(kitchen.area_m2).toEqual({ before: 9, after: 12, delta: 3 });
+    const moved = plan([shell, bath, hall, '  room at (3000,1000) size 3000x3000 label "Kitchen"', study].join("\n"));
+    const m = changed(impact(before, moved), "room_3")!;
+    expect(m.change).toBe("moved");
+    expect(m.area_m2).toEqual({ before: 9, after: 9, delta: 0 });
+  });
+
+  it("totals read the lowest storey, as `changed[]` does: an upper storey's edit leaves them still", () => {
+    const src = read("examples/two-storey.arch");
+    const grown = src.replace(
+      "room id=bed2 at (2200,3600) size 5800x3400",
+      "room id=bed2 at (2200,3600) size 5800x5400",
+    );
+    expect(grown).not.toBe(src);
+    const r = impact(src, grown);
+    const lowest = describe(src).totals;
+    expect(r.totals).toEqual({
+      area_m2: { before: lowest.floor_area_m2, after: lowest.floor_area_m2, delta: 0 },
+      net_area_m2: { before: lowest.net_floor_area_m2, after: lowest.net_floor_area_m2, delta: 0 },
+    });
+  });
+
+  it("the keep law's strip removes exactly the areas, and nothing when there are none", () => {
+    const out = `exit 0\n${JSON.stringify(impact(before, after), null, 2)}\n`;
+    const stripped = withoutImpactAreas(out);
+    expect(stripped).not.toBe(out);
+    expect(stripped).not.toMatch(/area_m2|"totals"/);
+    const j = JSON.parse(out.slice(out.indexOf("\n") + 1));
+    delete j.totals;
+    for (const c of j.changed) {
+      delete c.area_m2;
+      delete c.net_area_m2;
+    }
+    expect(stripped).toBe(`exit 0\n${JSON.stringify(j, null, 2)}\n`);
+    expect(withoutImpactAreas(stripped)).toBe(stripped);
+  });
+
+  it("no totals when a side does not resolve", () => {
+    const r = impact(before, plan("  room id=a right-of nowhere size 3000x3000"));
+    expect(r.ok).toBe(false);
+    expect(r).not.toHaveProperty("totals");
   });
 });
