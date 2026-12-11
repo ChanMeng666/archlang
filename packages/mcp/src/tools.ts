@@ -833,12 +833,19 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Repair furniture placement",
       annotations: { ...TOOL_ANNOTATIONS, title: "Repair furniture placement" },
       description:
-        "Correct furniture placement and return the corrected `.arch` source with a change log. It pushes furniture out of walls, doorways and door swings, separates overlapping pieces, moves fixtures that sit in the wrong room, and snaps floating pieces to walls. A piece it may not rewrite is listed in `unresolved` with the reason. It never adds doors or windows (that is a design choice); use `suggest` for those.",
+        "Correct furniture placement and return the corrected `.arch` source with a change log. It pushes furniture out of walls, doorways and door swings, separates overlapping pieces, moves fixtures that sit in the wrong room, and snaps floating pieces to walls. A piece it may not rewrite is listed in `unresolved` with the reason. It never adds doors or windows (that is a design choice); use `suggest` for those. " +
+        "For a diagnostic's own fix (an opening off its wall, a value out of range) use `fix`; to add the furniture and sheet a plan lacks, `finish`. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
+        'Returns { ok, changed, changes, unresolved, source }; `changed:false` with empty lists means nothing needed moving. A plan that does not resolve comes back untouched as `ok:false` with `error_kind` "source" and its `diagnostics`: fix those first. The same call returns the same result.',
       inputSchema: { source: z.string().describe("ArchLang source to correct.") },
     },
-    hashingSource(async ({ source }) => {
+    hashingGuarded(async ({ source }) => {
       const r = repair(source);
-      return json({ ok: true, changed: r.changed, changes: r.changes, unresolved: r.unresolved, source: r.source });
+      const fields = { changed: r.changed, changes: r.changes, unresolved: r.unresolved, source: r.source };
+      // `repair()` declines a plan that does not resolve (named in `unresolved`); say why, as data.
+      const errors = resolvePlan(source).diagnostics.filter((d) => d.severity === "error");
+      if (errors.length > 0) return failed("source", { ...fields, diagnostics: toJson(source, errors) });
+      return json({ ok: true, ...fields });
     }),
   );
 
