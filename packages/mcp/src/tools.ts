@@ -745,7 +745,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           error: `unknown taste profile "${echoName(tasteProfile)}" (available: ${TASTE_PROFILE_NAMES.join(", ")})`,
           diagnostics: [],
         });
-      const { diagnostics } = compile(source, { noCache: true });
+      const compiled = compile(source, { noCache: true });
+      const diagnostics = strict
+        ? compiled.diagnostics.map((d) => (d.code === "W_ROOM_OVERLAP" ? { ...d, severity: "error" as const } : d))
+        : compiled.diagnostics;
       const lintDiags = lint(source);
       // As the CLI does: under `profile` its warnings are the ones reported; the default run still ranks `next`.
       const profileLint = profile !== undefined ? lint(source, { profile }) : undefined;
@@ -754,7 +757,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       const warns = all.length - errs;
       // A plan with compile errors is never scored.
       const tasteReport =
-        tasteProfile !== undefined && errorCount(diagnostics) === 0
+        tasteProfile !== undefined && errorCount(compiled.diagnostics) === 0
           ? taste(source, { profile: tasteProfile })
           : undefined;
       const nextInput: NextInput = {

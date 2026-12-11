@@ -903,7 +903,7 @@ export function cmdValidate(args: Args, io: CliIo): number {
     const diags = [...diagnostics, ...(profileLint ?? lintDiags)];
     // `--taste` feeds `next` its taste tier only; a plan with compile errors is never scored.
     const tasteReport =
-      args.taste !== undefined && !diagnostics.some((d) => d.severity === "error")
+      args.taste !== undefined && !resolved.diagnostics.some((d) => d.severity === "error")
         ? taste(source, { profile: args.taste, world })
         : undefined;
     const nextInput: NextInput = {

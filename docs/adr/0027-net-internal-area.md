@@ -113,8 +113,8 @@ is given the walls; without them its rows carry no net figure at all, never one 
 
 - `describe().rooms[].net_area_m2`: 2 dp, `<= area_m2`, equal to it when no wall touches the
   room. Absent when omitted.
-- `describe().totals.net_floor_area_m2`: the sum of the rooms' rounded figures, the way
-  `floor_area_m2` sums theirs. Absent when any room's is.
+- `describe().totals.net_floor_area_m2`: net floor covered by the rooms, using the overlap and rounding
+  rules below. Absent when a contributing net measurement is unavailable.
 - `describe().schedule[].net_area_m2` on a `schedule rooms` plan.
 - The drawn ROOM SCHEDULE's NET AREA column, with its subtotals and TOTAL. The centreline
   column is labelled `AREA (CENTRELINE, m²)` and the new one `NET AREA (m²)`. These are the
@@ -178,11 +178,17 @@ contributes a trapezoid; a curved boundary adds its signed circular segment in c
 form. This measures circles and arc-edged rings on their actual curves. For axis-aligned
 layouts every crossing is already at a vertex height. Shared edges have zero area.
 
-All union measurements across the building, including zone and schedule subsets,
-share a counted step allowance. Where a net union cannot be measured within it,
-the JSON field is absent and the schedule prints a dash, as when a room's own net
-measurement is absent. Exhausting the allowance on a required outline measurement
-produces `E_STEP_LIMIT` before a drawing is emitted.
+The pairs accepted by the existing overlap diagnostic form a graph. Each connected
+component contributes one rounded measurement. Rooms sharing only an edge, and
+pairs below the check's tolerance, keep their rounded rows. Each zone or schedule
+group uses the induced graph of its own rooms.
+
+The outline and net sweeps have separate counted allowances divided among storeys.
+Work is charged before it runs. A component whose outline cannot be measured within
+the allowance contributes its original rounded row sums, including its net rows
+when available. The plan still compiles and carries its overlap warning. When an
+outline is measured but its net sweep exceeds the net allowance, the net total is
+omitted and the schedule prints a dash.
 
 The default overlap diagnostic stays a warning. Strict CLI compile and validate retain
 its stable code, source locations and repair guidance, promote its severity to error

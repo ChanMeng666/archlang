@@ -70,7 +70,7 @@ import { syntaxFacts } from "./analyze/syntax.js";
 import { dependsFacts, indexStatements, type StatementIndex } from "./analyze/depends.js";
 import { keepFacts } from "./analyze/keep-facts.js";
 import { buildInputGraph } from "./plan-json/input-graph.js";
-import { inZone } from "./analyze/room-union.js";
+import { inZone, netRoomTotal, outlineRoomTotal } from "./analyze/room-union.js";
 import { measureRoomAreas, roomScheduleFromAreas } from "./sheet-tables.js";
 // The page→compass conversion and the `site` derivation live in ONE module: the site
 // layer's lint rule asks the same question of the same windows, and a second place to
@@ -849,7 +849,8 @@ function summarizeStorey(
   const bbox_outer = Number.isFinite(ob.minX) ? { w: ob.maxX - ob.minX, h: ob.maxY - ob.minY } : { w: 0, h: 0 };
 
   const union = ir._roomUnions;
-  const floorArea = union?.all.outline ?? r2(rooms.reduce((s, r) => s + r.area_m2, 0));
+  const netFloor = netRoomTotal(rooms, (r) => r.net_area_m2, union?.all);
+  const floorArea = outlineRoomTotal(rooms, (r) => r.area_m2, union?.all);
   // Skipped on the accessible-caption path (`captionForPlan`, inside `compile()`): the caption
   // never reads it, so `compile()` does none of this unbudgeted work.
   const gia = withGrossArea ? grossInternalArea(ir.walls) : null;
@@ -877,9 +878,7 @@ function summarizeStorey(
         : { gross_internal_area_omitted: gia.reason }),
     ...(leavesOut.length > 0 ? { gross_internal_area_leaves_out: leavesOut } : {}),
     // Never a sum over a subset: one omitted room omits the total.
-    ...((!union || union.all.net !== undefined) && rooms.every((r) => r.net_area_m2 !== undefined)
-      ? { net_floor_area_m2: union?.all.net ?? r2(rooms.reduce((s, r) => s + (r.net_area_m2 ?? 0), 0)) }
-      : {}),
+    ...(netFloor !== undefined ? { net_floor_area_m2: netFloor } : {}),
     // Outdoor area keeps the sum of the rounded surface rows. Spread, so a plan with no ground has no key at all.
     ...(outdoor.length > 0 ? { outdoor_area_m2: r2(outdoor.reduce((s, o) => s + o.area_m2, 0)) } : {}),
   };
@@ -890,16 +889,15 @@ function summarizeStorey(
   const zones: ZoneSummary[] | undefined =
     ir.zones && ir.zones.length > 0
       ? ir.zones.map((z) => {
-          const members = roomEls.filter((r) => inZone(r._zone, z.path)).map((r) => r.id);
+          const members = roomEls.filter((r) => inZone(r._zone, z.path));
           return {
             id: z.id,
             ...(z.label !== undefined ? { label: z.label } : {}),
             path: z.path,
             ...(ir.level !== undefined ? { level: ir.level } : {}),
-            rooms: members,
+            rooms: members.map((r) => r.id),
             room_count: members.length,
-            floor_area_m2:
-              union?.zones.get(z.path)?.outline ?? r2(members.reduce((s, id) => s + (areaOf.get(id) ?? 0), 0)),
+            floor_area_m2: outlineRoomTotal(members, (r) => areaOf.get(r.id) ?? 0, union?.zones.get(z.path)),
           };
         })
       : undefined;

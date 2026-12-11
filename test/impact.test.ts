@@ -316,8 +316,9 @@ suite("PS4.2 — the studio widening drill (`--against`)", () => {
         },
       ],
       totals: {
-        area_m2: { before: 42, after: 45, delta: 3 },
-        net_area_m2: { before: 38.29, after: 40.81, delta: 2.52 },
+        // The widened strip overlaps the three neighbouring rooms inside the same shell.
+        area_m2: { before: 42, after: 42, delta: 0 },
+        net_area_m2: { before: 38.29, after: 38.29, delta: 0 },
       },
     });
     expect(diagnostics.healed).toEqual([]);

@@ -7,6 +7,7 @@
  * nothing to the step meter itself; the resolve it calls (`resolvePlan`) does.
  */
 
+import { outlineRoomTotal } from "../analyze/room-union.js";
 import type { NorthDir, TitleNode } from "../ast.js";
 import { TITLE_FIELD_KEY } from "../ast.js";
 import type {
@@ -142,7 +143,7 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
   const dimEls = ir.elements.filter((e): e is RDim => e.kind === "dim");
   const columnEls = ir.elements.filter((e): e is RColumn => e.kind === "column");
 
-  const rooms: RoomJson[] = roomEls.map((r) => {
+  const rooms = roomEls.map((r): RoomJson & { id: string } => {
     const uses = [...roomUses(r)];
     const area = r2(roomAreaMm2(r) / 1_000_000);
     return {
@@ -365,7 +366,7 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
 
   const roomTypes: RoomType[] = [];
   for (const rm of rooms) if (!roomTypes.includes(rm.room_type)) roomTypes.push(rm.room_type);
-  const totalArea = ir._roomUnions?.all.outline ?? r2(rooms.reduce((s, rm) => s + (rm.area ?? 0), 0));
+  const totalArea = outlineRoomTotal(rooms, (rm) => rm.area ?? 0, ir._roomUnions?.all);
   const access = buildDoorAccessGraph(roomEls, doorEls, tol, undefined, openingEls, openRunsOf(ir, tol));
 
   const out: PlanJson = {

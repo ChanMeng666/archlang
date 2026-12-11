@@ -349,7 +349,7 @@ suite("zone — the grouped ROOM SCHEDULE", () => {
     expect(svg).not.toBe(compile(SCHED_PLAIN).svg);
   });
 
-  it("partitions the rooms — the subtotals add up to the TOTAL", () => {
+  it("partitions these disjoint rooms into subtotals that add up to the TOTAL", () => {
     const { ir } = resolve(parse(WINGS).plan!);
     // Re-derive through the same helper describe() and the renderer both use.
     const s = describe(WINGS);

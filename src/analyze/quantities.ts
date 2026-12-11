@@ -31,6 +31,7 @@
  * synchronous, deterministic; reads only.
  */
 
+import { netRoomTotal } from "./room-union.js";
 import type { Point } from "../ast.js";
 import { arcLength } from "../geometry/arc.js";
 import { type EdgeLoop, loopBBox, loopsContain, PointInterner, wallBand } from "../geometry/band.js";
@@ -300,11 +301,7 @@ export function quantityFacts(ir: ResolvedPlan, wastePct?: number): QuantityFact
       ...(net !== undefined ? { area_net_m2: r2(net / 1_000_000) } : {}),
     };
   });
-  const floor = rooms.every((r) => r.area_net_m2 !== undefined)
-    ? ir._roomUnions
-      ? ir._roomUnions.all.net
-      : r2(rooms.reduce((s, r) => s + (r.area_net_m2 ?? 0), 0))
-    : undefined;
+  const floor = netRoomTotal(rooms, (r) => r.area_net_m2, ir._roomUnions?.all);
 
   // Openings: doors by kind and width, windows by width.
   const doorRows = new Map<string, DoorQuantity>();

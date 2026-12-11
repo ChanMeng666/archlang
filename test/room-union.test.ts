@@ -79,17 +79,18 @@ it("measures the lens of two circles in either order", () => {
   }
 });
 
-it("measures even a 1 mm floor overlap below the warning tolerance", () => {
+it("keeps the row sum for a 1 mm overlap below the pair checker’s tolerance", () => {
   const s = describe(plan("room id=a at (0,0) size 5000x10000\nroom id=b at (4999,0) size 5000x10000"));
   expect(s.diagnostics.map((d) => d.code)).not.toContain("W_ROOM_OVERLAP");
-  expect(s.totals.floor_area_m2).toBe(99.99);
+  expect(s.totals).toMatchObject({ floor_area_m2: 100, net_floor_area_m2: 100 });
 });
 
-it("retains both sides of a polygon thinner than the drawing's point-joining tolerance", () => {
+it("keeps both rounded rows when the overlap check rejects a sub-tolerance polygon pair", () => {
   const strip = (x: number) => `polygon (${x},0) (${x + 20_000_000},0) (${x + 20_000_000},0.001) (${x},0.001)`;
   const s = describe(plan(`room id=a ${strip(0)}\nroom id=b ${strip(10_000_000)}`));
   expect(s.ok).toBe(true);
-  expect(s.totals).toMatchObject({ floor_area_m2: 0.03, net_floor_area_m2: 0.03 });
+  expect(s.diagnostics.map((d) => d.code)).not.toContain("W_ROOM_OVERLAP");
+  expect(s.totals).toMatchObject({ floor_area_m2: 0.04, net_floor_area_m2: 0.04 });
 });
 
 it("bounds dense distinct overlaps and measures coincident rooms once", () => {
@@ -104,6 +105,8 @@ it("bounds dense distinct overlaps and measures coincident rooms once", () => {
   expect(same.ok).toBe(true);
   expect(same.totals.floor_area_m2).toBe(12);
   const distinct = compile(pile(true));
-  expect(distinct.svg).toBe("");
-  expect(distinct.diagnostics.filter((d) => d.severity === "error").map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
+  expect(distinct.svg).not.toBe("");
+  expect(distinct.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  expect(distinct.diagnostics.map((d) => d.code)).toContain("W_ROOM_OVERLAP");
+  expect(describe(pile(true)).totals).toMatchObject({ floor_area_m2: 7800, net_floor_area_m2: 7800 });
 });
