@@ -3208,7 +3208,7 @@ exports[`golden SVG snapshots > renders courtyard-house.arch deterministically 1
 <text x="2750" y="9930" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Bedroom 1</text>
 <text x="2750" y="10315" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">14.6 m²</text>
 <text x="8250" y="9930" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Bedroom 2</text>
-<text x="8250" y="10315" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">14.9 m²</text>
+<text x="8250" y="10315" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">14.8 m²</text>
 <text x="12750" y="9930" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Bedroom 3</text>
 <text x="12750" y="10315" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">13.2 m²</text>
 <text x="1750" y="5930" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Study</text>
@@ -4271,7 +4271,7 @@ exports[`golden SVG snapshots > renders gallery-l.arch deterministically 1`] = `
 <text x="5181.82" y="5839.09" font-size="350" fill="#2b2b2b" text-anchor="middle" dominant-baseline="central" font-weight="600">Gallery</text>
 <text x="5181.82" y="6224.09" font-size="250" fill="#8a7f70" text-anchor="middle" dominant-baseline="central">124.9 m²</text>
 <text x="8200" y="10130" font-size="350" fill="#2b2b2b" text-anchor="middle" dominant-baseline="central" font-weight="600">Lobby</text>
-<text x="8200" y="10515" font-size="250" fill="#8a7f70" text-anchor="middle" dominant-baseline="central">18.5 m²</text>
+<text x="8200" y="10515" font-size="250" fill="#8a7f70" text-anchor="middle" dominant-baseline="central">18.6 m²</text>
 </g>
 <g id="A-ANNO-DIMS" inkscape:groupmode="layer" inkscape:label="A-ANNO-DIMS">
 <line x1="8231.78" y1="12140.18" x2="9768.22" y2="10859.82" stroke="#3c6b8a" stroke-width="19.8"/>
@@ -9093,19 +9093,19 @@ exports[`golden SVG snapshots > renders museum.arch deterministically 1`] = `
 <text x="89000" y="6860" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Store</text>
 <text x="89000" y="7630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">299.1 m²</text>
 <text x="89000" y="19860" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Offices</text>
-<text x="89000" y="20630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">256.7 m²</text>
+<text x="89000" y="20630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">256.6 m²</text>
 <text x="50000" y="28860" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Concourse</text>
 <text x="50000" y="29630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">578.3 m²</text>
 <text x="15000" y="45860" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Gallery 4</text>
 <text x="15000" y="46630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">825.6 m²</text>
 <text x="39000" y="45860" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Entrance Hall</text>
-<text x="39000" y="46630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">494.0 m²</text>
+<text x="39000" y="46630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">493.9 m²</text>
 <text x="59000" y="45860" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Gallery 5</text>
 <text x="59000" y="46630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">605.0 m²</text>
 <text x="73000" y="44360" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Lobby</text>
 <text x="73000" y="45130" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">143.8 m²</text>
 <text x="73000" y="58360" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Accessible WC</text>
-<text x="73000" y="59130" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">16.0 m²</text>
+<text x="73000" y="59130" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">15.9 m²</text>
 <text x="81000" y="36860" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">WC Women</text>
 <text x="81000" y="37630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">96.0 m²</text>
 <text x="81000" y="46860" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">WC Men</text>
@@ -12310,7 +12310,7 @@ exports[`golden SVG snapshots > renders terrace-row.arch deterministically 1`] =
 <text x="1400" y="1265.3" font-size="673.5" fill="#eaf2fb" text-anchor="middle" dominant-baseline="central" font-weight="600">Bed</text>
 <text x="1400" y="2006.15" font-size="493.9" fill="#a9c6e8" text-anchor="middle" dominant-baseline="central">11.6 m²</text>
 <text x="4300" y="2565.3" font-size="673.5" fill="#eaf2fb" text-anchor="middle" dominant-baseline="central" font-weight="600">Bath</text>
-<text x="4300" y="3306.15" font-size="493.9" fill="#a9c6e8" text-anchor="middle" dominant-baseline="central">7.7 m²</text>
+<text x="4300" y="3306.15" font-size="493.9" fill="#a9c6e8" text-anchor="middle" dominant-baseline="central">7.8 m²</text>
 <text x="2700" y="5095.3" font-size="673.5" fill="#eaf2fb" text-anchor="middle" dominant-baseline="central" font-weight="600">Hall</text>
 <text x="2700" y="5836.15" font-size="493.9" fill="#a9c6e8" text-anchor="middle" dominant-baseline="central">8.8 m²</text>
 <text x="2700" y="7365.3" font-size="673.5" fill="#eaf2fb" text-anchor="middle" dominant-baseline="central" font-weight="600">Living</text>
@@ -12318,7 +12318,7 @@ exports[`golden SVG snapshots > renders terrace-row.arch deterministically 1`] =
 <text x="9400" y="665.3" font-size="673.5" fill="#eaf2fb" text-anchor="middle" dominant-baseline="central" font-weight="600">Bed</text>
 <text x="9400" y="1406.15" font-size="493.9" fill="#a9c6e8" text-anchor="middle" dominant-baseline="central">11.6 m²</text>
 <text x="6500" y="1965.3" font-size="673.5" fill="#eaf2fb" text-anchor="middle" dominant-baseline="central" font-weight="600">Bath</text>
-<text x="6500" y="2706.15" font-size="493.9" fill="#a9c6e8" text-anchor="middle" dominant-baseline="central">7.7 m²</text>
+<text x="6500" y="2706.15" font-size="493.9" fill="#a9c6e8" text-anchor="middle" dominant-baseline="central">7.8 m²</text>
 <text x="8100" y="4495.3" font-size="673.5" fill="#eaf2fb" text-anchor="middle" dominant-baseline="central" font-weight="600">Hall</text>
 <text x="8100" y="5236.15" font-size="493.9" fill="#a9c6e8" text-anchor="middle" dominant-baseline="central">8.8 m²</text>
 <text x="8100" y="6765.3" font-size="673.5" fill="#eaf2fb" text-anchor="middle" dominant-baseline="central" font-weight="600">Living</text>
@@ -12326,7 +12326,7 @@ exports[`golden SVG snapshots > renders terrace-row.arch deterministically 1`] =
 <text x="12200" y="1265.3" font-size="673.5" fill="#eaf2fb" text-anchor="middle" dominant-baseline="central" font-weight="600">Bed</text>
 <text x="12200" y="2006.15" font-size="493.9" fill="#a9c6e8" text-anchor="middle" dominant-baseline="central">13.9 m²</text>
 <text x="15700" y="2565.3" font-size="673.5" fill="#eaf2fb" text-anchor="middle" dominant-baseline="central" font-weight="600">Bath</text>
-<text x="15700" y="3306.15" font-size="493.9" fill="#a9c6e8" text-anchor="middle" dominant-baseline="central">7.7 m²</text>
+<text x="15700" y="3306.15" font-size="493.9" fill="#a9c6e8" text-anchor="middle" dominant-baseline="central">7.8 m²</text>
 <text x="13800" y="5095.3" font-size="673.5" fill="#eaf2fb" text-anchor="middle" dominant-baseline="central" font-weight="600">Hall</text>
 <text x="13800" y="5836.15" font-size="493.9" fill="#a9c6e8" text-anchor="middle" dominant-baseline="central">9.8 m²</text>
 <text x="13800" y="7365.3" font-size="673.5" fill="#eaf2fb" text-anchor="middle" dominant-baseline="central" font-weight="600">Living</text>
@@ -12334,7 +12334,7 @@ exports[`golden SVG snapshots > renders terrace-row.arch deterministically 1`] =
 <text x="20800" y="665.3" font-size="673.5" fill="#eaf2fb" text-anchor="middle" dominant-baseline="central" font-weight="600">Bed</text>
 <text x="20800" y="1406.15" font-size="493.9" fill="#a9c6e8" text-anchor="middle" dominant-baseline="central">11.6 m²</text>
 <text x="17900" y="1965.3" font-size="673.5" fill="#eaf2fb" text-anchor="middle" dominant-baseline="central" font-weight="600">Bath</text>
-<text x="17900" y="2706.15" font-size="493.9" fill="#a9c6e8" text-anchor="middle" dominant-baseline="central">7.7 m²</text>
+<text x="17900" y="2706.15" font-size="493.9" fill="#a9c6e8" text-anchor="middle" dominant-baseline="central">7.8 m²</text>
 <text x="19500" y="4495.3" font-size="673.5" fill="#eaf2fb" text-anchor="middle" dominant-baseline="central" font-weight="600">Hall</text>
 <text x="19500" y="5236.15" font-size="493.9" fill="#a9c6e8" text-anchor="middle" dominant-baseline="central">8.8 m²</text>
 <text x="19500" y="6765.3" font-size="673.5" fill="#eaf2fb" text-anchor="middle" dominant-baseline="central" font-weight="600">Living</text>
