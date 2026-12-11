@@ -10,6 +10,7 @@
  * it goes stale.
  */
 export const INTENT_CATALOG_FIXES: Readonly<Record<string, string>> = {
+  E_INTENT_FIXTURE_COUNT: "Add or remove `furniture` pieces of that category in the concept's room(s) until the count is in the band. Gating tier: this failure fails `validateIntent`'s `ok`. Assert a count only where the brief states one; lint never judges how many fixtures a room holds.",
   E_INTENT_GROSS_AREA: "Grow or shrink the shell so the enclosed floor lands in the band; partitions inside the shell do not change the figure. Gating tier: this failure fails `validateIntent`'s `ok`. Assert a band only where the brief states a number.",
   E_INTENT_INFEASIBLE: "Relax one of the numbers the message names (ask whoever wrote the brief which one gives); no edit to the plan clears it. Gating tier: listed first, and the plan already fails `validateIntent`'s `ok`.",
   E_INTENT_NOT_ADJACENT: "Add a `door` (or `opening`) on the wall the two rooms share so they are directly connected. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.",

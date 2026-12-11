@@ -719,10 +719,13 @@ function subsumes(sub, sup, extraOk) {
 }
 
 function arraySubsumes(sub, sup, extraOk) {
-  const el = (s) => /^(readonly )?(?:\((.+)\)|([^\s|()]+))\[\]$/.exec(s);
+  // An element is parenthesised, one bare word, or an inline object type (`{a: T;}[]`, which the
+  // checker prints without parentheses), so a member added to an array's object element is judged
+  // field by field like any object, in the same variance.
+  const el = (s) => /^(readonly )?(?:\((.+)\)|([^\s|()]+)|(\{.*\}))\[\]$/.exec(s);
   const a = el(sub);
   const b = el(sup);
-  return !!a && !!b && (a[1] ?? "") === (b[1] ?? "") && subsumes(a[2] ?? a[3], b[2] ?? b[3], extraOk);
+  return !!a && !!b && (a[1] ?? "") === (b[1] ?? "") && subsumes(a[2] ?? a[3] ?? a[4], b[2] ?? b[3] ?? b[4], extraOk);
 }
 
 function objectFields(s) {
