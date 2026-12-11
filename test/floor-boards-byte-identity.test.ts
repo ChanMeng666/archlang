@@ -11,9 +11,11 @@
  * `floor boards` as the bare word it has always been (an unknown floor, `W_UNKNOWN_MATERIAL`).
  *
  * Each digest is {@link allStoreysDigestWithDiagnostics} (every storey's SVG, `describe()`,
- * `lint()` and `compile().diagnostics`), **measured against `src/` at `a894e896`** (`main` before
- * the form), that tree's compiler handed this suite's own digest body and these very rows
- * (`test/helpers/floor-boards-law.ts`).
+ * `lint()` and `compile().diagnostics`), **measured against `src/` at `8b1d5259`** (`main` before
+ * the form, when `main` was merged in), that tree's compiler handed this suite's own digest body and
+ * these very rows (`test/helpers/floor-boards-law.ts`). First measured at `a894e896`; every row moved
+ * between the two `main`s (and `examples/sheet-notes.arch` changed its own text), and the same body
+ * reproduces the older table there.
  *
  * Proved able to fail: with a bare `floor boards` planted to resolve as a default board field,
  * `inline:bare-boards-word` went red and the other 42 rows stayed green.
@@ -34,50 +36,50 @@ import { floorBoardsLawRows } from "./helpers/floor-boards-law.js";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const API: CompilerApi = { compile, describe: describePlan, lint };
 
-/** Measured at `a894e896` (see the header): `[digest, row]`. */
+/** Measured at `8b1d5259` (see the header): `[digest, row]`. */
 const BASELINE: [string, string][] = [
-  ["5f69fe78d45db6b096e3e7f4c44bfcdb537c4201d06fee8780e813112869f20c", "examples/accessible.arch"],
-  ["0d4ae229f5ad16397ba93dc0aa90d6fb0a7eab0cec0253bd43e619c3292e08b2", "examples/aquarium.arch"],
-  ["07995653257dff5785f4fe210e3c4f6f9d6fc35165be2e5ae34df364079029dc", "examples/attached.arch"],
-  ["852b984b3529a954fac698b22d66e70309182f98bc6ece734dfa91e1d31afd59", "examples/bungalow.arch"],
-  ["aea6fc4e8e7c69c56c38c7994422a859d3acb3ad66eba885a0a3684698aace96", "examples/classroom-block.arch"],
-  ["2a9eaea40616d99a71edc74ac5e3c5c4fce7409215299aa28ef2b06bf88cd5b7", "examples/clinic.arch"],
-  ["e9cd949298b818eb91313d283d80691e1f6d9fda4fd8250af0737e126794bb1a", "examples/corner-cafe.arch"],
-  ["501313705907b9180cabd8eb1663fc738ab660a03471979d58a9f1a90a2442d8", "examples/courtyard-family.arch"],
-  ["764dd817c315d3a0907d6b7c66d64dafcca0cc24e1cdadac424b772a359ce197", "examples/courtyard-house.arch"],
-  ["4a8ce457e99e684bea8e6aa9f8e5aabf58236bfa324d26aaec88bad75eee62bd", "examples/furnished-flat.arch"],
-  ["f3d86da1d7aed260f386efa6ca98b440c89ee7b2b84b0d0937401c72d7bb113e", "examples/gallery-l.arch"],
-  ["1314f10ef759a854c55bee02e731f042284e9fdcc5fab051a480f7e18673308b", "examples/garden-house.arch"],
-  ["1fb5f10231e52641cec1db55060bd1de78c286dd93625b25cdda82b6697e2ba2", "examples/garden-loft.arch"],
-  ["752b391b72fa247a99b979b8e1f4fc6f7a6783316cd29ad0bea4447245b0e311", "examples/hexagon-pavilion.arch"],
-  ["90afea4acc2adb67cee66ef8399f994e6bf58cd933a7132b4e8bbf5a0f8875f3", "examples/hillside-villa.arch"],
-  ["c6d20a240cb743fce6469aa6f2ac474345aaa8d07ab64b5e07b65e7f528eb838", "examples/imports.arch"],
-  ["8d632bdf6842f39ba4b4a83c1f842fae1425b33bee154ca1d80e81da5de70c13", "examples/knob-flat.arch"],
-  ["967ae840baad704b82377f7b9df43f6213843946b4e80b024523b594db1c028c", "examples/laneway-house.arch"],
-  ["1715ba3d752193969f90fa80889c1096dfdd2867041ce8938cfdcfb77e85f601", "examples/library.arch"],
-  ["1c5101454d0b44dd5f7e6ca1ce948dafb90d31924dfd0cb4ba90ca69f5872f50", "examples/materials.arch"],
-  ["add9b13a425ec75dd2b88c4eba087465228822c37321b3d1952db6f0795ef6c7", "examples/museum-wing.arch"],
-  ["4acccb8ead0234e18186574c23a4c795d32c6a8f819fc67a983cebea337b8b29", "examples/museum-wings.arch"],
-  ["bf1d425c9bf21d6ddb3e4757f53a1820f186cca67c3300c0a6ce8eb6b4e73713", "examples/museum.arch"],
-  ["8c47e263f778993d69c2f85d07a24b3a62c0b96d9f17ccb5cd9ebf2af6fa0120", "examples/one-room.arch"],
-  ["7cceeb1be4622a8b84e1625a124d31f44fdfc15cd5362c4f4f25fa67f5560989", "examples/parametric.arch"],
-  ["c6d08be2802b2b9b4b43b78c44c0b4770f7a2904b2fb6839f241292f4ea5b072", "examples/practice-office.arch"],
-  ["d5d56386669d0b113e260c6ba4f6e52da71c60aec342b5f32b3589595994f3eb", "examples/relational.arch"],
-  ["b0917a9c19d4c5348e8e6cd3186dd8a5313a6ad2106de487e2b0141dda88da0f", "examples/remodel.arch"],
-  ["a269821bf0a7a5da04e17b1294235417eaac4c9f5102beb2aee8e5e816bf6acb", "examples/sheet-notes.arch"],
-  ["7a79226db298159035ea1ffb8786cc61f76eec040e3ae8683afd85d6b47c9163", "examples/studio.arch"],
-  ["fa5792f32b7fce327dca317c0d470b52bc6f084a9e5f68905f73561b7079ce16", "examples/terrace-row.arch"],
-  ["edd65eb6b725687bb30a7c956132e01bc2b9c57d772afaa9c234745af332f8bf", "examples/themed.arch"],
-  ["23afd6e93616ad749ebb5684eca931c5e739df5b826865ecc3f6c2e0ec6387a0", "examples/tiny-house.arch"],
-  ["1de04443ea0bf0a5d0c931f9266cd7eda397b69a2d51b6ada26a5a5416769c82", "examples/townhouse.arch"],
-  ["649e39d370d434467bee6f23ad8c7fc0bef578d44081f18d96ec82ed2532c5be", "examples/transit-hall.arch"],
-  ["547f1250d36f3a1cc96a0a50d6ae54f42cd5de602c3f99c71492ebd7c849ec6c", "examples/turning-stair.arch"],
-  ["23d96d5229601fc7407f83fab1e9850bad6d9833b5ed39047adf9dfae1af69a4", "examples/two-bed.arch"],
-  ["9eb43412365c3a3871cb9ed9f86f0b790ff8f2f6bd59e9c98963f3df1d486f40", "examples/two-storey.arch"],
-  ["d0627acc8fae94fa8030fc477ac5c3607356e911d27a90f3c155c142bc9ec2bb", "inline:two-rooms"],
-  ["c864343f8c94050299815c104342dc971d911b6dac2cfc8b94989622265f2aae", "inline:older-floor-words"],
-  ["f7a6171dbcef694e41ff6dc79672fc0c0cc71068c4d4d13ecb44cfd20ced5b0f", "inline:bare-boards-word"],
-  ["22057390141537194bb8cee5cb0054f22a7e1cf68359fd1d7d7f6496e4c6cce0", "inline:strip-and-component"],
+  ["90db6dadceeb4c8ebda69435201a449aedb02e64e060f3a18b7c80b3b4cd9789", "examples/accessible.arch"],
+  ["8e8dd80882545c2d777c7dcbc00566e0507fd34142072d75917a60043ee14301", "examples/aquarium.arch"],
+  ["d337c30863b6fa49153709bd8040af20ae9c909454d99f27a3466440d57c505d", "examples/attached.arch"],
+  ["53c2ffed366332f69c35ab73885e48153140e87ffd92bb8355e76999e5f68955", "examples/bungalow.arch"],
+  ["99d88f74540cba67bbc81b2a83c1583ea776eddfc8fdf94ef695ffbe836d536c", "examples/classroom-block.arch"],
+  ["f1544fcb815d57b85c8f9d3152404b636cf60bc0787e703d5b4eb1b2f724496e", "examples/clinic.arch"],
+  ["d740f0f9e85fc3b2f0fb70d3a272f0024c4a9c1c2aa177b2670fa740886bcca5", "examples/corner-cafe.arch"],
+  ["0710ea72a064a70ac63f44676b95e8e3d929ab318fa75c5b57a105699fa03698", "examples/courtyard-family.arch"],
+  ["889ec701d81f90d3fad9089c7377599cd7ececf05dc69c370b524a52a7775bd4", "examples/courtyard-house.arch"],
+  ["18632c5a7219450529ac019c69a41506f081a57982810797bc63a3a96c411e0c", "examples/furnished-flat.arch"],
+  ["18a96064fb9da89162e146ddd18b316cb6db1b548a6eff89f186ba4ae1037bfa", "examples/gallery-l.arch"],
+  ["d8193e1c037103a715c35cb7aaacd975b34f90425c7a5dacad6198c0788fc411", "examples/garden-house.arch"],
+  ["0e156cc7ab88b8f6b0643e0dae1b7370dd2fc5eb7241ed361b3a088ca57a2507", "examples/garden-loft.arch"],
+  ["5e14cae9d49296087e534749c1c5af2058ab88f0e5807c9837a508f2c0955112", "examples/hexagon-pavilion.arch"],
+  ["bc081e81d20e024212d58801a2f53f6234771cb06ede97aa14b0b1fb683c21cc", "examples/hillside-villa.arch"],
+  ["949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa", "examples/imports.arch"],
+  ["78121ce7f68f9a8fff844f0c369160855971c9e9dec82f60d8195f6ccac71658", "examples/knob-flat.arch"],
+  ["559e9ffd8a3c9003ad6a9e422039d1daf55a4d1b02736288bff05ec743cbcadf", "examples/laneway-house.arch"],
+  ["9814b7cb482b99dd793435a825d88a11aebb5f92070a24827a0220335454d5a9", "examples/library.arch"],
+  ["576019fb694e0f1179d86e7df05040471fe1d5b69063690a9b4c546ebc52245e", "examples/materials.arch"],
+  ["4533ff6cff3dab15d558c785314f3b72bccc72a9f49e37b5dcaab815ce5ce6b6", "examples/museum-wing.arch"],
+  ["6ba8e1e8ad2ef611284a39f7948f23ec877b64d7281c7b5a52c7032eef3c6820", "examples/museum-wings.arch"],
+  ["65efe54e8fc184e91b697802cfcb2e493e8af25f78002ee8449dcc2eb3af16b3", "examples/museum.arch"],
+  ["3cb63c1c69dace44f28f1ebe13d7e334743be2234ef787cf2e831a1469cd67a5", "examples/one-room.arch"],
+  ["9d5cc323a40d0deb9ca0c5e5b34d6f83e3aee372d43d564f04ebe25faeb5aaa0", "examples/parametric.arch"],
+  ["1d1514958941fa6f43cf4b963bf34a4f6d4a111eb64563d2049d221f2f8b1a9b", "examples/practice-office.arch"],
+  ["10e13b286448968092a9b5d55407c40026b9c1c2eb0365d875818d9442bb4d1b", "examples/relational.arch"],
+  ["793b30901ac8d35a4aea4be5db314ae59e55dc8ee97badf0b36e657f0ff37263", "examples/remodel.arch"],
+  ["4b57206ddc28314545753b20e4a1b560f48de9d4d613d29a90de924b66b34f7f", "examples/sheet-notes.arch"],
+  ["596c87df4052fe0519e99e4ec105ccc0ef61f2be285ce72784e1682bd29c8880", "examples/studio.arch"],
+  ["84613296fca0f75f043bb610ed8f976dc75b6ba8269570b93a74409b5ce92122", "examples/terrace-row.arch"],
+  ["b560bb35c21655923abdad5a3425836533c0341919ed3a1939bc538f9ebb60d1", "examples/themed.arch"],
+  ["e3b75eb111d8187b085840c8188e5170f07dcc0a339af2da92bff5fd14990fdf", "examples/tiny-house.arch"],
+  ["a8048bf0fa3e83c4f95c7272d106d2a80ed72610ac6b1da4ff9be2e58d10078d", "examples/townhouse.arch"],
+  ["c806b489447742f5b23c275f574cb3517bf03f9e19a81cedd53f554e50c786de", "examples/transit-hall.arch"],
+  ["96bc8c1a796d342ba4815ffec3efe494ac9bef300ccfa4f80a2815d994ebe4af", "examples/turning-stair.arch"],
+  ["faa904f4f51d7e3ffe0e29e3d4fa8a01cd613a77c7e7966d6fe7a1447014ae8e", "examples/two-bed.arch"],
+  ["b021c696cf39acdfaac49040d3144fd084f046d9424446d28725e80e2a6dc766", "examples/two-storey.arch"],
+  ["e5413e84aa63c666a9a421ea15243601d87c41670692837c15aea2c5c0f99c94", "inline:two-rooms"],
+  ["d63af7d699b1fd987cc43d1771c8a4a0ac8770b18caaf28348150fee3306e81f", "inline:older-floor-words"],
+  ["a23bc33cffc4a97ada56a9487bf85009a013c5b080ae322b22fb8ab80016e711", "inline:bare-boards-word"],
+  ["61b275264f748c98b69b361f718e82403e02d1851d002e55352fd4a5b5a5539a", "inline:strip-and-component"],
 ];
 
 /** Does any room of the plan, at any depth, write `floor boards <w>x<l> …`? */
