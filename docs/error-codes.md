@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**172 errors** · **116 warnings**
+**173 errors** · **116 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -69,6 +69,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_INDEX`](#e_index) | error | Array index out of range. |
 | [`E_INPUT_TOO_LARGE`](#e_input_too_large) | error | The source is larger than this host accepts. |
 | [`E_INSTANCE_NO_TRANSFORM`](#e_instance_no_transform) | error | A plugin element inside a `place`d component has no `transform()`. |
+| [`E_INTENT_FIXTURE_COUNT`](#e_intent_fixture_count) | error | A room the brief counts fixtures in holds too many or too few. |
 | [`E_INTENT_GROSS_AREA`](#e_intent_gross_area) | error | The plan's gross internal area is outside the brief's band. |
 | [`E_INTENT_INFEASIBLE`](#e_intent_infeasible) | error | The brief's numbers cannot all hold, whatever the plan. |
 | [`E_INTENT_NOT_ADJACENT`](#e_intent_not_adjacent) | error | Two rooms the brief wants adjacent share no interior door. |
@@ -1316,6 +1317,20 @@ tools/call compile { source: <more bytes than the host's cap> }   # error on the
 ```arch static
 component c() { gazebo at (0,0) }   # `gazebo` is a plugin kind with no transform()
 place c() as g at (5000,0)   # error: cannot be placed
+```
+
+## E_INTENT_FIXTURE_COUNT
+
+*error* — A room the brief counts fixtures in holds too many or too few.
+
+**Cause.** An intent `roomsInclude[].fixtures` entry gives a count band for a furniture category in a concept's room(s) (e.g. "a bathroom with one WC"), and the plan's pieces of that category's family (`wc` counts a `toilet` too) in the rooms credited to the concept fall outside it. A piece counts in the room it is declared `in`, else in the room whose floor holds its footprint's centre. How many fixtures a room should hold is the brief's to say: lint never reports it.
+
+**Fix.** Add or remove `furniture` pieces of that category in the concept's room(s) until the count is in the band. Gating tier: this failure fails `validateIntent`'s `ok`. Assert a count only where the brief states one; lint never judges how many fixtures a room holds.
+
+```arch static
+# brief: "a bathroom with one WC"; the bathroom draws two
+furniture wc against r_bath.top offset 600 in r_bath
+furniture wc against r_bath.top offset 1400 in r_bath
 ```
 
 ## E_INTENT_GROSS_AREA

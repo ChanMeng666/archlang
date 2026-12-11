@@ -310,6 +310,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/input-limit.test.ts` — `inputTooLarge()` and `rateLimited()` — a host's refusals as catalogued diagnostics. Imports `src/index.ts`.
 - `test/instruction-budget.test.ts` — the instruction files stay inside their byte budget (EH3.9).
 - `test/intent-all-storeys.test.ts` — Issue #365: on a plan with `level` blocks the intent's `rooms`, `roomsInclude` and `totalAreaM2` read the whole building, as `grossInternalAreaM2` and `roomDimensions` always did. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/digest.ts`.
+- `test/intent-fixtures.test.ts` — Intent `roomsInclude[].fixtures` (RM9.90): fixture counts per room concept — two WCs against "one", families, containment, storeys, the JSON contract. Imports `src/index.ts`.
 - `test/intent-infeasible.test.ts` — RM9.3 — an impossible brief is reported as impossible, with its arithmetic: proveInfeasible's sound rules, E_INTENT_INFEASIBLE first… Imports `src/index.ts`, `src/intent-feasibility.ts`, `test/helpers/cli.ts`, `test/setup/fast-check.ts`.
 - `test/intent-schema-drift.test.ts` — intent.schema.json drift.
 - `test/intent.test.ts` — validateIntent — corpus round-trip (goldens satisfy their own intent); validateIntent — determinism; validateIntent — per-kind gating; validateIntent — window f… Imports `src/index.ts`.

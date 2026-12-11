@@ -20,7 +20,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 670 exports (233 values, 437 types), 427 flagged (76 values).
+Totals: 670 exports (233 values, 437 types), 426 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -631,7 +631,7 @@ Totals: 670 exports (233 values, 437 types), 427 flagged (76 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `AssertionResult` | type | none |
-| `INTENT_JSON_SCHEMA` | value | none |
+| `INTENT_JSON_SCHEMA` | value | `test` |
 | `Intent` | type | `dataset`, `src/cli`, `test` |
 | `IntentCheckResult` | type | `packages/mcp`, `playground`, `src/cli`, `test` |
 | `IntentCode` | type | none |
