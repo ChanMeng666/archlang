@@ -208,7 +208,7 @@ describe("archlang mcp server", () => {
     const out = payload(
       await client.callTool({ name: "validate", arguments: { source: TINY, intent: { rooms: 2.5 } } }),
     );
-    expect(out.ok).toBe(false);
+    expect(out).toMatchObject({ ok: false, error_kind: "arguments" });
     expect((out.intentErrors as unknown[]).length).toBeGreaterThan(0);
     expect(out.intent).toBeUndefined();
   });
