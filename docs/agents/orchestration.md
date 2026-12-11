@@ -51,6 +51,17 @@ off-site messages) are in `archlang-lab/agents/local-machine.md`.
   `SendMessage`, restate the card, the branch, the PR and what is left, and take over from raw `git`, not
   its judgement. Name every scratchpad file after the card or agent (`state-rm1.3a.md`, never
   `state.md`): parallel agents share the scratchpad and have overwritten each other's files.
+- **A fix round may rewrite a pinned law to match its own code.** Its brief asks for every pre-existing
+  assertion it changed (old value, new value, why), and the coordinator's mechanical check lists the removed
+  `expect(` lines of the whole PR against `main`, not only the round's delta. A law pinned on `main` comes back
+  verbatim unless an owner ruling changes it; a test the same PR added may change with the design.
+- **A corpus proof covers every plan the tests compile**: the tracked `.arch` files and the inline sources in
+  `test/tables/*.ts` and test helpers. `check:quick` runs only the nearest tests, so law tables and source-text
+  guards (a test that reads a comment in `src/`) may first go red in CI; read that run's failures before a fix round.
+- **Snapshots and PNG goldens a drawing change moves**: the executor lists the entries and leaves them. When the
+  owner has sanctioned it for that change, the coordinator runs the scoped update (`vitest run -u` naming the
+  snapshot files, unfiltered; `UPDATE_GOLDENS=1` for `test/visual.test.ts`), reads every changed line, and commits
+  it separately with what moved and why.
 - **Run cards whose files are disjoint in parallel**; cards that re-pin the same goldens stay serial.
 - **How a day's work continues**: take the first `todo` card of the lowest open wave, honour
   `depends`, dispatch one executor into a worktree from `main` with the card text plus the finding's
