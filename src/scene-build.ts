@@ -97,6 +97,7 @@ import {
   drawnLegend,
   legendEntries,
   measureRoomAreas,
+  stampNeedsBasis,
   roomScheduleFromAreas,
   sheetTableNodes,
 } from "./sheet-tables.js";
@@ -1380,6 +1381,7 @@ function drawStorey(
   // budget. Stamps and schedule cells round the same exact measurement independently.
   const rooms = plan.elements.filter((e): e is RRoom => e.kind === "room");
   const areas = measureRoomAreas(rooms, plan.walls);
+  let stampNeedsNote = false;
   const roomsById = new Map(rooms.map((r) => [r.id, r]));
   const baseCtx: RenderCtx = {
     theme,
@@ -1396,6 +1398,7 @@ function drawStorey(
     areaSuffixOf(id) {
       const room = roomsById.get(id);
       const mm2 = room && areas.get(room);
+      stampNeedsNote ||= !room || stampNeedsBasis(room, mm2);
       if (!room || mm2 === undefined) return "*";
       // The explicit schedule names a deduction when its two displayed cells differ.
       const named = ir.scheduleNet && r2(mm2 / 1_000_000) !== r2(roomAreaMm2(room) / 1_000_000);
@@ -1700,6 +1703,7 @@ function drawStorey(
   // storey stamp, the tables and notes and the paper page are all left out, so the page is the
   // content box a plan without `paper` gets; absent, every expression below is what it was.
   const furnished = opts.drawingOnly !== true;
+  const areaNote = furnished && stampNeedsNote;
   // The `demolished` and `new` swatches are walls as drawn: in a `style wall { stroke }` pen, in
   // that pen (`ctxFor("wall")`). With no such style no entry carries a pen, so its bytes are unchanged.
   const wallPen = styledByKind.get("wall")?.wallStroke;
@@ -1733,7 +1737,7 @@ function drawStorey(
     bounds: b,
     refDim,
     baseMargin: sizes.margin,
-    areaNote: furnished && rooms.length > 0,
+    areaNote,
     nodes,
     title: furnished ? ir.title : undefined,
     scale: furnished ? ir.scale : undefined,
@@ -1850,7 +1854,7 @@ function drawStorey(
     height: sheet ? sheet.page.h : content.h,
     bounds: b,
     nodes,
-    ...(furnished && rooms.length ? { [AREA_BASIS_NOTE]: wording.word("area_basis") } : {}),
+    ...(areaNote ? { [AREA_BASIS_NOTE]: wording.word("area_basis") } : {}),
     theme,
     sizes,
     north: ir.north,

@@ -30,7 +30,8 @@ import { sheetText } from "../sheet-text.js";
 import { dimStrokes, dimTextPrim, synthCurveDims } from "../elements/dim.js";
 import { chargeOpeningTagSetup, openingTagFrames, type PaperOpeningTags } from "../opening-schedule.js";
 import { chargeSteps } from "../expr.js";
-import { planTableRows } from "../sheet-tables.js";
+import { withNetAreaBudget } from "../analyze/net-area-memo.js";
+import { measureRoomAreas, planTableRows, stampNeedsBasis } from "../sheet-tables.js";
 import { axisPrims, NO_REACH } from "../axes.js";
 import type { RAxis, RDim, RZone, RWall, RRoom, RFurniture, ROutdoor, ResolvedElement, ResolvedPlan } from "./types.js";
 
@@ -63,9 +64,8 @@ export function sheetExtents(
   axes: readonly RAxis[] | undefined,
   openingScheduleSizes?: true,
 ) {
-  const rects = elements
-    .filter((e): e is RRoom => e.kind === "room")
-    .map((r) => ({ x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h }));
+  const rooms = elements.filter((e): e is RRoom => e.kind === "room");
+  const rects = rooms.map((r) => ({ x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h }));
   const ob = outerFaceBounds(walls, rects);
   const building = Number.isFinite(ob.minX) ? { w: ob.maxX - ob.minX, h: ob.maxY - ob.minY } : { w: 0, h: 0 };
 
@@ -111,7 +111,9 @@ export function sheetExtents(
     }
     return cachedTags;
   };
-  const pins = elements.filter((el): el is RRoom => el.kind === "room" && el.labelAt !== undefined);
+  const pins = rooms.filter((room) => room.labelAt !== undefined);
+  // Only an outlying pin can make sheet fit depend on the note. Reuse this decision at every scale.
+  let areaNote: boolean | undefined;
   const drawn = (denom: number): DrawnExtent => {
     const b = { ...db };
     const sizes = sizesAtScale(denom, 1);
@@ -119,6 +121,11 @@ export function sheetExtents(
     for (const room of pins) {
       const drop = room.label ? sizes.roomFont * LABEL_AREA_DROP : 0;
       labelBottom = Math.max(labelBottom, room.labelAt!.y + drop + sizes.areaFont / 2);
+    }
+    if (labelBottom > db.maxY && areaNote === undefined) {
+      const standing = walls.filter((wall) => wall.status !== "demolish");
+      const areas = withNetAreaBudget(() => measureRoomAreas(rooms, standing));
+      areaNote = rooms.some((room) => stampNeedsBasis(room, areas.get(room)));
     }
     const ext = (x: number, y: number): void => extendBounds(b, x, y);
     for (const dm of dims) {
@@ -155,7 +162,7 @@ export function sheetExtents(
     // NaN, and the drawn extent is 0 × 0, which no area overruns.
     return {
       ...(Number.isFinite(b.minX) ? { w: b.maxX - b.minX, h: b.maxY - b.minY } : { w: 0, h: 0 }),
-      ...(labelBottom > db.maxY ? { footerReach: labelBottom - db.maxY } : {}),
+      ...(areaNote && labelBottom > db.maxY ? { footerReach: labelBottom - db.maxY } : {}),
       beyond: { top: ob.minY - db.minY, right: db.maxX - ob.maxX, bottom: db.maxY - ob.maxY, left: ob.minX - db.minX },
       ink: {
         top: db.minY - inked.minY,

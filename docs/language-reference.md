@@ -3311,7 +3311,7 @@ The keyword takes a subject — `rooms` or `openings` — and an unknown one is 
 with a did-you-mean, never a silently ignored word. The two subjects compose: write both
 and both tables draw.
 
-Room labels show the net floor area by default, even without a schedule. The label rounds the exact measurement once to one decimal (9.45 prints as 9.5). The schedule and `describe().rooms[].net_area_m2` round it separately to two decimals. The calculation deducts walls standing on the floor and follows the room outline along open edges. When the net figure is unavailable, the schedule shows `-` and the label prints the outline area with an asterisk. One note on each sheet explains the basis and the asterisk.
+Room labels show the net floor area by default, even without a schedule. The label rounds the exact measurement once to one decimal (9.45 prints as 9.5). The schedule and `describe().rooms[].net_area_m2` round it separately to two decimals. The calculation deducts walls standing on the floor and follows the room outline along open edges. When the net figure is unavailable, the schedule shows `-` and the label prints the outline area with an asterisk. The sheet states the basis whenever a wall deduction changes a printed figure or an outline figure is marked. The note also explains the asterisk.
 
 **`schedule rooms net`** adds the translated word `net` where the reported figures differ, for example `10.4 m² net`. Both forms of the schedule retain the centreline and net columns.
 
@@ -3493,7 +3493,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 | `opening_schedule` `tag` `rooms` `width` `type` `hand` | `DOOR & WINDOW SCHEDULE` `TAG` `ROOM(S)` `WIDTH` `TYPE` `HAND` | The door and window schedule's caption and headings |
 | `left` `right` `exterior` `window` | `left` `right` `exterior` `window` | Its cells: a hand, the outside, a window with no kind |
 | `legend` `demolished` `new` `floor` `notes` | `LEGEND` `demolished` `new` `floor` `NOTES` | The legend's and the notes' captions, the rows of a demolished and a new wall, and the word after a `tile` or `concrete` floor's row |
-| `area_basis` | `Room areas net of walls (* room outline)` | One note on every sheet with room stamps, including DXF. An asterisk identifies an outline measurement where exact net area is unavailable |
+| `area_basis` | `Room areas net of walls (* room outline)` | One note per sheet, including DXF, when a wall deduction changes a printed figure or a stamp carries an asterisk. An asterisk identifies an outline measurement where exact net area is unavailable |
 | `net` `up` `down` `north` | `net` `UP` `DN` `N` | In the drawing: the net stamp's word, a stair's or escalator's word, the north arrow's letter |
 
 The door and window tags (`D01`, `W01`), the axis bubbles and `m²` are handles and units, and have

@@ -80,7 +80,7 @@ const inPlan = (body: string): string => `plan "T" {\n  units mm\n${body}\n}\n`;
 
 suite("sheet text: the keys", () => {
   it("translating the basis note replaces exactly one SVG text and one CAD note", () => {
-    const room = "room at (0,0) size 3000x3000";
+    const room = "wall partition thickness 200 { (0,0) (900,0) } room at (0,0) size 3000x3000";
     const plain = inPlan(room);
     const translated = inPlan(`${block('area_basis "Room outlines"')}\n${room}`);
     expect(dxfWords(translated)).toContain("Room outlines");

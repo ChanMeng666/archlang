@@ -163,7 +163,7 @@ const BASELINE: [string, string][] = [
   ["fb956bae4327a4700c90365a4a3d0a157521e018be0f841c4c488d85d54e2b3f", "test/fixtures/schedule-sheet.arch"], // net room stamps and basis note (was a79a5b2d); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 2a9bdda5)
   ["4d7cb4fcc705ddc25cb7eab122e88b9b37c5c0cf4e22e63444fe3a2d9d3ebc49", "test/fixtures/star30.arch"], // net room stamps and basis note (was 6ceeddc6)
   ["1084132bd66146e1ce7fe2649c6a4ac17df74a7a0a58000aeec6908d3ce4e1d8", "test/fixtures/storeys-eaves-overflow.arch"], // net room stamps and basis note (was a6aa1d11); RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM1.2a review, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; SR7.1b/SR7.1e (was 143ddd7b): the fixture now carries 3000 mm eaves, since eaves out to 2000 mm fit once the sheet fit reserves only what the layout places around the drawing; its source and upper storey moved with them, and its `W_DRAWING_OVERFLOW` now quotes 14200×13200 mm against 20025×12150 mm, 1050 mm down, as much as its upper page grows; with main's fixture (1000 mm eaves) put back, this branch gives ce1a0f0c, in which neither storey warns; SR7.1h (was 85737b29): the `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first); its numbers, SVG and lint() unchanged; CV11 (was 028d99d6): W_HOB_NO_LANDING registered
-  ["006f3321965b9249dbb6e080683e764b4b388c265c6330733b8924ab0bd639be", "test/fixtures/zones-levels.arch"], // net room stamps and basis note (was 5febcfb9); RM9.2, see ./byte-identity-baseline.ts
+  ["5febcfb91b9a3e7bc23705df313a0ac218fb64f35aae5a19b607b313ddca79fb", "test/fixtures/zones-levels.arch"], // RM9.2, see ./byte-identity-baseline.ts
   ["4592bd8d670003f53185fda5fd9c5eeaf4cf707b5487684a38ad1998f2e08a52", "test/fixtures/zones-wings.arch"], // net room stamps and basis note (was ee9f057b)
   ["21acf53f19b999c464de15639d652ceb08ac194b1c662a9d44677212e7ff6e44", "test/walls-from-rooms/relational.arch"], // net room stamps and basis note (was f4434d35); AF9 (was edc62a57): under `accessibility-advisory` (a 450 mm landing) `W_DOORWAY_BLOCKED` gains a maybe-incorrect move of the door; SVG, describe(), the diagnostics, the default lint() and the steps are unchanged, and with that fix taken out the old digest returns; CV11-examples (was 61565f38): example source edited (hob landings added)
   ["63266c3e5191c5260bd6665a8e81574d71c804e275aed265ff7d3d80ef57ce7d", "test/walls-from-rooms/studio.arch"], // net room stamps and basis note (was dcd7f821); CV11-examples (was beff13e3): example source edited (hob landings added)
@@ -291,7 +291,7 @@ const BASELINE: [string, string][] = [
   ["8f36ee9b8a5e5ed5933e06fcd4f8f833548f9abda99b981163ae49ea23ddb293", "inline:sheet-macro"], // net room stamps and basis note (was 6b7f2d2d); AF7 (RM-D69): only added related notes (was 77ecc92e, AF7_MAIN)
   ["4b59a1cfbdd2c3537e7fa3bde32ef4cb77dcdb2ec3440e6cfb84ccabb8129b5f", "inline:every-table"], // net room stamps and basis note (was e6def61a); SR7.74b (was 082c0a3b): the label placer moves the lawn's label off the 9301 chain's line, so the drawing (SVG, Scene, overlay) and lint() (one W_ANNOTATION_OVERLAP report fewer) move; describe(), the diagnostics and the steps are unchanged, and with the base build's drawing and lint() put back the old digest returns; SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 09bc7adf); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6a28a319); SR7.1+SR7.38 (was b07b9ac3; chains off the ground; thickness figure outside); SR7.37 (was 3a10016b; tag fill and label mask); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 9d996ce4)
   ["1dc65d9c4397f6c658a4077d93579ee9acf7f7bc42b03ab2d948ffb27949d22c", "inline:fractional-sites"], // net room stamps and basis note (was bde3783a); SR7.38 (was c3bd0b21; thickness figure outside its unchained wall)
-  ["99f9fa465f4261ba689820b96eb122ec9e9c0beaa4c1c20824680140473a066f", "inline:curve-call-outs"], // net room stamps and basis note (was 4df881b9)
+  ["4df881b97667921f10ebabdc0ef5a593c8f5fbc8724a8fba1bd396d9554b8d05", "inline:curve-call-outs"],
   ["0b8eca736d1f78e7fde5515fd5263cc03166fadb9615dd96571ae14d3627b3f0", "inline:sheet-near-miss-0"], // AF4 (was 1f92cd16): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 1f92cd16
   ["0b8eca736d1f78e7fde5515fd5263cc03166fadb9615dd96571ae14d3627b3f0", "inline:sheet-near-miss-1"], // AF4 (was 1f92cd16): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 1f92cd16
   ["0b8eca736d1f78e7fde5515fd5263cc03166fadb9615dd96571ae14d3627b3f0", "inline:sheet-near-miss-2"], // AF4 (was 1f92cd16): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 1f92cd16
@@ -318,8 +318,8 @@ const BASELINE: [string, string][] = [
   ["8301043495aca97ea5fcc9e23acb2a2f875b79cf8913c6fc1412692bcc83f721", "inline:floor-on-the-next-line"], // net room stamps and basis note (was 3b98a4cd)
   ["ca2f11f54cbe3911ae422771a72a7267daf4824a02af4f35f41547a04a951915", "inline:floor-macro"],
   ["e12aa02730aa0001ac2b5123c20e964043a10718451ac390ddd5a9ba6819b05a", "inline:hatch-list"], // net room stamps and basis note (was 7de9d7af)
-  ["d43e5450ed25f78de9101c4c397dc209b285ec9da30d93e201f2e97bc39f004a", "inline:overlap-past-the-grid"], // net room stamps and basis note (was 76d15f0a); AF7 (RM-D69): only added related notes (was d351b7c1, AF7_MAIN)
-  ["75692a3a45dd27c2e8ae022dfeaabc811ff9d028937c44bde8e192dc39d6c346", "inline:overlap-no-grid"], // net room stamps and basis note (was 6dce1e46); AF7 (RM-D69): only added related notes (was 5c4c306e, AF7_MAIN)
+  ["76d15f0a1569f84c861aa8ed01f5ae66421adb7c6d6f11d84011855cab3759cb", "inline:overlap-past-the-grid"], // AF7 (RM-D69): only added related notes (was d351b7c1, AF7_MAIN)
+  ["6dce1e461226e6bf0eb533e5f8959e30d6259a8c5d225e006a649aaeabab908e", "inline:overlap-no-grid"], // AF7 (RM-D69): only added related notes (was 5c4c306e, AF7_MAIN)
 ];
 
 /** AF7 (RM-D69): `main`'s digest of each row AF7 re-measured. The law's own digest body, with AF7's
@@ -328,8 +328,8 @@ const AF7_MAIN: [string, string][] = [
   ["plans:refused", "f48b445c3d8f3499ece29b70d20c50207c34adc80e430edccc3d9f6cd36eb114"],
   ["inline:sheet-word-as-names", "a4746332df60fddf09dd89445585407020c33cb484ff0e2398c6ee40c7c6f275"], // net room stamps and basis note (was 4ee5b0cc)
   ["inline:sheet-macro", "b4b8e8e2644d9288d07f2803f5e3a000b4cd8fbf4d982adfe272ff062aba624a"], // net room stamps and basis note (was 77ecc92e)
-  ["inline:overlap-past-the-grid", "787e53d4a6c1277cc1fe4da3eceaf0c2f94733b897a94ca8cf116924d46135ab"], // net room stamps and basis note (was d351b7c1)
-  ["inline:overlap-no-grid", "096d422b5c173e6a8c58f5d2e678bb5d2a1413f511f0bff4d158e97ab69101f5"], // net room stamps and basis note (was 5c4c306e)
+  ["inline:overlap-past-the-grid", "d351b7c1dfda4e1507d1a093def7de5609c3ee1793b457d8b72d702ede7f1415"],
+  ["inline:overlap-no-grid", "5c4c306eedf487223c5312a498a898c752023c994920234b90c60c9e7705fc22"],
 ];
 
 suite("hidden, mirror and floor: the byte-identity law", () => {

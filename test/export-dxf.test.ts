@@ -88,8 +88,8 @@ describe("DXF export", () => {
       readFileSync(join(__dirname, "..", "examples", name + ".arch"), "utf8"),
     );
     plans.push(
-      'plan "Small" { room at (0,0) size 900x900 label "Bath" }',
-      'plan "Pinned" { room at (0,0) size 900x900 label "Bath" at (140,955) }',
+      'plan "Small" { wall partition thickness 200 { (0,0) (900,0) } room at (0,0) size 900x900 label "Bath" }',
+      'plan "Pinned" { wall partition thickness 200 { (0,0) (900,0) } room at (0,0) size 900x900 label "Bath" at (140,955) }',
     );
     for (const src of plans) {
       const translated = src.replace(/(plan "[^"]+" \{)/, `$1\n sheet text { area_basis "${note}" }\n`);
@@ -100,7 +100,9 @@ describe("DXF export", () => {
   });
 
   it("reserves a footer inside the declared CAD extents when authored labels fill both margins", () => {
-    const scene = compile('plan "P" { room at (0,0) size 900x900 label "Room" }').scene!;
+    const scene = compile(
+      'plan "P" { wall partition thickness 200 { (0,0) (900,0) } room at (0,0) size 900x900 label "Room" }',
+    ).scene!;
     const prim = scene.nodes.find((n) => n.prim.t === "text")!.prim;
     if (prim.t !== "text") throw new Error("missing room label");
     const crowded: Scene = {

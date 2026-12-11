@@ -8,7 +8,7 @@
 // Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { describe as suite, expect, it } from "vitest";
 import { room } from "../src/elements/room.js";
-import { compile, describe as describePlan, format, lint, planToJson } from "../src/index.js";
+import { compile, describe as describePlan, format, lint, planToJson, toDxf } from "../src/index.js";
 import { areaNoteFooter } from "../src/chrome-layout.js";
 import { inkExtent, textBox } from "../src/text-layout.js";
 import { fmtAreaTenths } from "../src/num-format.js";
@@ -84,7 +84,9 @@ suite("schedule rooms net: the byte law", () => {
     const paper = source.replace("wall exterior", "paper A4 landscape scale 1:30 wall exterior");
     const overflow = (src: string) => compile(src).diagnostics.some((d) => d.code === "W_DRAWING_OVERFLOW");
     expect(overflow(paper)).toBe(false);
-    expect(overflow(paper.replace("4850", "7500"))).toBe(true);
+    const outlying = paper.replace("4850", "7500");
+    expect(overflow(outlying)).toBe(true);
+    expect(overflow(outlying.replace("thickness 200", "thickness 200 status demolish"))).toBe(false);
   });
 
   it("the pin can fail: the word moves the digest", () => {
@@ -178,6 +180,21 @@ suite("schedule rooms net: what the stamp claims", () => {
 
   it("a room nothing was deducted from keeps the bare stamp", () => {
     expect(stamps(compile(NO_WALLS).svg).slice(0, 2)).toEqual(["12.0 m²", "12.0 m²"]);
+  });
+
+  it("omits the basis note in SVG and DXF when every stamp prints its outline figure", () => {
+    for (const wall of [
+      "",
+      "wall partition thickness 100 { (9000,0) (9000,3000) }",
+      "wall partition thickness 10 { (0,0) (0,1000) }",
+    ]) {
+      const source = `plan "P" { ${wall} room at (0,0) size 3000x3000 }`;
+      const result = compile(source);
+      expect(stamps(result.svg)).toEqual(["9.0 m²"]);
+      expect(result.svg).not.toContain("Room areas net of walls");
+      expect(areaNoteFooter(result.scene!)).toBeUndefined();
+      expect(toDxf(result.scene!)).not.toContain("Room areas net of walls");
+    }
   });
 
   it("Plan JSON says it left the word out", () => {

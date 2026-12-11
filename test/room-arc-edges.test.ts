@@ -174,7 +174,7 @@ const BASELINE: [string, string][] = [
   ], // net room stamps and basis note (was 2c2f8ffe)
   ["test/fixtures/wall-closure/open-ring.arch", "374e2a82ba103c693877d8a07105888032a228901993004b01709efa65764785"], // net room stamps and basis note (was ebbd2dcc)
   ["test/fixtures/window-kinds/window-kinds.arch", "3aed9e3916d60de103a6f4f9ff67640683ae4538d674b5ee05e84545ab6c8547"], // net room stamps and basis note (was 966eed64); SR7.37 (was b9512ce7; tag fill)
-  ["test/fixtures/zones-levels.arch", "4be6fb1b3ce0d145a200477d2c5cd7e4be889430139a25b57eb6059bd423229a"], // net room stamps and basis note (was 21c4b504)
+  ["test/fixtures/zones-levels.arch", "21c4b504af358718519aea5578a13c3a441ea218c01732f688c8cafff5059d1c"],
   ["test/fixtures/zones-wings.arch", "765e742eb1654f83f553e480944b676eca5a4ca9e758d683bdeb68deb125a2ed"], // net room stamps and basis note (was 392675a2)
 ];
 
