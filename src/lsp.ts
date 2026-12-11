@@ -607,7 +607,8 @@ function referenceItems(source: string, tokens: Token[], anchor: number, offset:
   const { names, scope } = declaredNames(tokens, offset);
   // `room id=study right-of ▸`: the room being declared is not its own neighbour.
   const relational = ["right-of", "left-of", "below", "above"].includes(tokens[anchor]!.value);
-  const own = relational ? names.filter((d) => d.what === "room" && d.at < anchor).pop() : undefined;
+  const statement = lineHead(tokens, anchor);
+  const own = relational ? names.find((d) => d.what === "room" && d.at === statement) : undefined;
   const visible = names.filter((d) => d.scope === scope && !(d.what === "room" && d.name === own?.name));
   const of = (what: Declared["what"]): CompletionItem[] =>
     visible

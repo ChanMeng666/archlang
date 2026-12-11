@@ -104,6 +104,9 @@ describe("RM9.53 — reference completion", () => {
     expect(labelsAfter("  wall exterior thickness 200 around ")).toEqual(ROOMS);
     // The room being declared is not offered as its own neighbour.
     expect(labelsAfter("  room id=study right-of ")).toEqual(ROOMS);
+    // An id-less relational room declares no name to leave out: every room is offered.
+    expect(labelsAfter("  room right-of ")).toEqual(ROOMS);
+    expect(labelsAfter("  room size 3000x3000 right-of ")).toEqual(ROOMS);
     expect(labelsAfter("  room id=study right-of ", `${HEAD}\n  room id=study at (0,0) size 1x1`)).toEqual(ROOMS);
   });
 
