@@ -86,14 +86,14 @@ describe("the shim on a core older than its release", () => {
 
   it("png says it needs a newer core, as data, and names no version", async () => {
     const out = await call(await connect(), "compile", { source: TWO_ROOMS, format: "png" });
-    expect(out).toMatchObject({ ok: false, format: "png", error: PNG_NEEDS_NEWER_CORE });
+    expect(out).toMatchObject({ ok: false, error_kind: "environment", format: "png", error: PNG_NEEDS_NEWER_CORE });
     expect(PNG_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
   });
 
   it("json refuses a multi-storey projection as data; a single storey is unaffected", async () => {
     const client = await connect();
     const multi = await call(client, "compile", { source: TWO_STOREY, format: "json" });
-    expect(multi).toMatchObject({ ok: false, error: JSON_PAGES_NEED_NEWER_CORE });
+    expect(multi).toMatchObject({ ok: false, error_kind: "environment", error: JSON_PAGES_NEED_NEWER_CORE });
     expect(JSON_PAGES_NEED_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
     expect((await call(client, "compile", { source: TWO_ROOMS, format: "json" })).ok).toBe(true);
   });
