@@ -1,5 +1,5 @@
 {
-  "_reason": "AF6: fmt refuses a plan that does not parse out loud: parsed (both rows) and diagnostics (fmt user) added",
+  "_reason": "RM9.54 (#1419): fix --json reports warnings it left unfixed as unfixedWarnings",
   "rows": {
     "compile ok": ["bytes", "diagnostics", "format", "ok", "output", "summary"],
     "compile user": ["diagnostics", "format", "ok"],
@@ -77,7 +77,18 @@
     "fmt user": ["changed", "diagnostics", "formatted", "ok", "output_hash", "parsed", "source_hash"],
     "repair ok": ["changed", "changes", "ok", "output_hash", "source", "source_hash", "unresolved"],
     "repair user": ["changed", "changes", "ok", "output_hash", "source", "source_hash", "unresolved"],
-    "fix ok": ["applied", "ok", "output_hash", "passes", "skipped", "source_hash", "target", "unresolved", "wrote"],
+    "fix ok": [
+      "applied",
+      "ok",
+      "output_hash",
+      "passes",
+      "skipped",
+      "source_hash",
+      "target",
+      "unfixedWarnings",
+      "unresolved",
+      "wrote"
+    ],
     "fix user": ["applied", "ok", "output_hash", "passes", "skipped", "source_hash", "target", "unresolved", "wrote"],
     "finish ok": [
       "changed",
