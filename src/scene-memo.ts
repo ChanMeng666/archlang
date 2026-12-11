@@ -40,7 +40,7 @@
 import type { ResolvedPlan } from "./ir.js";
 import type { Registry, Runtime } from "./registry.js";
 import { BUILTIN_RUNTIME } from "./registry.js";
-import type { Scene } from "./scene.js";
+import { AREA_BASIS_NOTE, type Scene } from "./scene.js";
 import { carryDrawnAutoDims, carryDrawnLeaders, toScene } from "./scene-build.js";
 import type { CompileOptions } from "./types.js";
 
@@ -148,8 +148,9 @@ export function offerScene(ir: ResolvedPlan, opts: CompileOptions, runtime: Runt
  */
 function copyScene(scene: Scene): SharedScene {
   const data = scene as unknown as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
+  const out: Record<PropertyKey, unknown> = {};
   for (const k of Object.keys(data)) if (k !== "walls") out[k] = copyData(data[k]);
+  if (scene[AREA_BASIS_NOTE] !== undefined) out[AREA_BASIS_NOTE] = scene[AREA_BASIS_NOTE];
   carryDrawnAutoDims(scene, out, copyData);
   carryDrawnLeaders(scene, out, copyData);
   return out as unknown as SharedScene;

@@ -374,6 +374,9 @@ export function layerOf(node: SceneNode): string {
   return node.layerName ?? aiaLayer(node.layer);
 }
 
+/** Sheet export metadata: a spread keeps it, while the serialized drawing stays byte-identical. */
+export const AREA_BASIS_NOTE = Symbol("area basis note");
+
 /**
  * A complete, backend-neutral drawing. `nodes` is the geometry; the remaining
  * fields are the page-level context backends need (viewBox sizing, theme colours
@@ -381,6 +384,8 @@ export function layerOf(node: SceneNode): string {
  * into node paint already — it is carried here only for the page chrome.
  */
 export interface Scene {
+  /** One translated DXF note for this storey's unmarked room areas. */
+  [AREA_BASIS_NOTE]?: string;
   /** Padded page width/height in mm (drawing extent + annotation margin — or the
    *  sheet, when {@link sheet} is set). */
   width: number;

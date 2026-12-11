@@ -79,14 +79,19 @@ const API: ArcOpeningsLawApi = {
 // and ASCII are unchanged.
 // Re-taken by card RM4.3f: the reserved blocks' BLOCK and ENDBLK moved from `A-WALL-EXTR` to layer `0`. With that
 // undone all four previous pins reproduce (416e2ecf…, 464d18af…, d28a2228…, bf0c0532…; `test/dxf-pin-projection.test.ts`).
+// dxf-pin-projection.test.ts strips the sheet note to reproduce each pre-RM9.45 digest.
 const PINS: ReadonlyArray<readonly [string, string]> = [
-  ["7eea3c863ea8fed3928fd443f3116d3e8ad97627f83c79e0e3704041eed90bb4", "inline:every-window-kind-straight"],
-  ["dd3c62b22b358cf79b4cacd9d6eee00832a811df5727cc41be1ce18ef9b6643d", "inline:oblique-wall"],
-  ["d5065369fbd25a54806aec9be6a370d8a37649fbc9bf70ab8938521383e1edbc", "inline:corner-window"],
+  // RM9.45: one DXF room-area note (was 7eea3c86).
+  ["2738c0e8609ef05f3645aa5bbd1cda892b34a683ec9e47a1d1787e088ff15373", "inline:every-window-kind-straight"],
+  // RM9.45: one DXF room-area note (was dd3c62b2).
+  ["a20604d7e38320c2ef54697cc82d9cdd2feab6ba87e17188550f771e0b5142fd", "inline:oblique-wall"],
+  // RM9.45: one DXF room-area note (was d5065369).
+  ["6d7adf504129f0475cb76f75159e5ca3f295694614024e1eb4c80ac49031819e", "inline:corner-window"],
   // Re-taken by card ARC3 (#1020): this plan's living room is a rectangle on the chord of the shell's
   // `arc … radius 1900 cw`, so the 1.13 m² bay is standable floor in no room and `lint()` now carries one
   // W_FLOOR_UNASSIGNED for it. Its SVG, describe(), diagnostics and scene are unchanged; was 3129dce9….
-  ["3ed1c9ef525162741f7615044430bb47aa544c25398f956692afb1b0304121e5", "inline:straight-runs-of-a-curved-wall"],
+  // RM9.45: one DXF room-area note (was 3ed1c9ef).
+  ["3d5461ede0645e95c96ae23d23e731051cae3b88e0dd6567f479f04d943e7c20", "inline:straight-runs-of-a-curved-wall"],
 ];
 
 type Hosted = RDoor | RWindow | ROpening;

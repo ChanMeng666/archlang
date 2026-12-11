@@ -358,6 +358,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
 
   return withSource(io, args, (source, input) => {
     const full = describe(source, {
+      captionAreaBasis: args.json,
       world: makeNodeWorld(baseDirOf(io, input)),
       ...(facts.length > 0 ? { facts: facts as DescribeFact[] } : {}),
       ...(args.waste !== undefined ? { wastePct: args.waste } : {}),
@@ -594,13 +595,13 @@ export function cmdTakeoff(args: Args, io: CliIo): number {
       }
       return EXIT.USER;
     }
-    const storeys = takeoffStoreys(s);
     if (args.json) {
+      const storeys = takeoffStoreys(s);
       emitJson(io, {
         ok: true,
         plan: s.plan,
         units: s.units,
-        quantities: s.quantities,
+        quantities: storeys[0]!.q,
         ...(s.levels
           ? {
               levels: storeys.map((st) => ({
@@ -618,7 +619,7 @@ export function cmdTakeoff(args: Args, io: CliIo): number {
       io.stdout.write(
         takeoffMd(
           s.plan,
-          storeys.map((st) => ({
+          takeoffStoreys(s).map((st) => ({
             ...(st.level !== undefined ? { title: `Level ${st.level}${st.name ? ` (${st.name})` : ""}` } : {}),
             q: st.q,
           })),

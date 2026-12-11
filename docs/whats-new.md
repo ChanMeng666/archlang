@@ -69,7 +69,7 @@ net area, the storey's net floor area, and door and window counts by width. Each
 convention in its name (`length_centreline_mm` against `length_face_mm`, `area_net_m2`), so a number
 read from a spreadsheet says what it measures. `--format` picks `csv` (one figure per row) or `md`
 (tables, the default); `--waste <pct>` adds a floor area with the allowance you chose, and no
-allowance is ever assumed. The same figures are `describe --facts quantities`, and the Playground's
+allowance is ever assumed. The room row also carries `area_centreline_m2` from `describe`’s room outline area. The other figures come from `describe --facts quantities`, and the Playground's
 Facts tab (its Takeoff section) shows them for the storey on screen, with a box for your waste percentage that starts
 blank and a CSV of the whole plan in the same bytes as `--format csv`.
 
@@ -85,6 +85,7 @@ level,section,item,width_mm,field,value
 ,rooms,main,,perimeter_centreline_mm,13412
 ,rooms,main,,perimeter_net_mm,12612
 ,rooms,main,,area_net_m2,9.85
+,rooms,main,,area_centreline_m2,11.15
 ,floor,storey,,floor_area_net_m2,9.85
 ,floor,storey,,waste_pct,10
 ,floor,storey,,floor_area_with_waste_m2,10.84

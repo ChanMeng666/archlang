@@ -23,7 +23,7 @@ import {
   sceneMemoStats,
 } from "../src/scene-memo.js";
 import { toScene } from "../src/scene-build.js";
-import type { Scene } from "../src/scene.js";
+import { AREA_BASIS_NOTE, type Scene } from "../src/scene.js";
 
 const read = (p: string): string => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 /** 31 `W_ANNOTATION_OVERLAP` findings, so lint's answer depends on the Scene it reads. */
@@ -63,6 +63,18 @@ suite("lint reuses the compile's Scene", () => {
     const before = hits();
     lint(STOREYS);
     expect(hits()).toBe(before + pages.length);
+  });
+
+  it("a memo copy and a flat scene spread carry the same translated sheet note as a miss", () => {
+    const src = 'plan "P" { sheet text { area_basis "Room outlines" } room at (0,0) size 3000x3000 }';
+    const miss = memoScene(resolvePlan(variant(src, "miss")).ir!, ANNOTATED);
+    expect(miss[AREA_BASIS_NOTE]).toBe("Room outlines");
+    const offered = compile(src, ANNOTATED).scene!;
+    expect({ ...offered }[AREA_BASIS_NOTE]).toBe(miss[AREA_BASIS_NOTE]);
+    const before = hits();
+    const hit = memoScene(resolvePlan(src).ir!, ANNOTATED);
+    expect(hits()).toBe(before + 1);
+    expect(hit[AREA_BASIS_NOTE]).toBe(miss[AREA_BASIS_NOTE]);
   });
 
   it("a hit is the Scene a miss draws, field for field, on every example", () => {
