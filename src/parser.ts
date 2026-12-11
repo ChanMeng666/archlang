@@ -1747,7 +1747,11 @@ class Parser {
   /** Optional `id=<ident>` prefix; returns "" when absent. */
   private parseIdOpt(): string {
     if (this.isKeyword("id")) {
-      if (this.missingIdEquals()) return this.declName(this.next());
+      if (this.missingIdEquals()) {
+        const t = this.next();
+        this.lastIdSpan = { start: t.start, end: t.end };
+        return this.declName(t);
+      }
       this.next();
       this.eat("equals");
       const t = this.eatIdent();
@@ -1758,17 +1762,23 @@ class Parser {
   }
   /**
    * RM9.59: `room id living at …`, the `=` left out of `id=living`, a slip agents keep making.
-   * With the cursor on `id`, fires only when a name and then a word follow it (`id living at`,
-   * `id d1 on`); anything else (`id at (0,0)`, `id = x`) is left to {@link parseIdOpt}'s own
-   * `E_PARSE`. It reports an `E_PARSE` whose fix writes `id=<name>`, consumes `id`, and leaves the
-   * name at the cursor, so the statement parses on as if the `=` were there: one error, never a
-   * legal form. A statement or clause word in the name's place (`id at right-of …`) means the
-   * name, not the `=`, was left out: no hint then.
+   * With the cursor on a `room`'s `id`, fires only when a name and then a word follow it on its
+   * line (`id living at`), the word beginning no statement. Only a `room`: a door's, window's,
+   * wall's or furniture's next word after `id` may be its kind (`door id sliding on …`), where the
+   * name, not the `=`, was left out, and a fix to `id=sliding` would compile into a hinged door
+   * named `sliding`. Anything else (`id at (0,0)`, `id = x`) is left to {@link parseIdOpt}'s own
+   * `E_PARSE`, as is a statement or clause word in the name's place (`id at right-of …`). It
+   * reports an `E_PARSE` whose fix writes `id=<name>`, consumes `id`, and leaves the name at the
+   * cursor, so the statement parses on as if the `=` were there: one error, never a legal form.
    */
   private missingIdEquals(): boolean {
     const id = this.peek();
     const name = this.peek(1);
-    if (name.type !== "ident" || this.peek(2).type !== "ident") return false;
+    const after = this.peek(2);
+    const kw = this.toks[this.pos - 1];
+    if (kw?.type !== "ident" || kw.value !== "room") return false;
+    if (name.type !== "ident" || after.type !== "ident" || after.line !== name.line) return false;
+    if (this.statementStarts.has(after.value)) return false;
     const w = name.value;
     // `id at right-of …`: the name is what was left out, not the `=`.
     if (
@@ -1788,6 +1798,7 @@ class Parser {
       // word of the one form the position reads, so machine-applicable.
       ...fixesFrom(spellingFix({ start: id.start, end: name.start }, { word: "id=", unique: true }, true)),
       expected: ["="],
+      expectedAt: name.start,
     });
     return true;
   }
