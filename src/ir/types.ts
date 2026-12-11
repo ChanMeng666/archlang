@@ -43,6 +43,7 @@ import type { Arc } from "../geometry/arc.js";
 import type { EdgeLoop } from "../geometry/band.js";
 import type { Side } from "../algebra/d4.js";
 import type { ResolvedSheet } from "../sheet.js";
+import type { PaperOpeningTags } from "../opening-schedule.js";
 import type { FloorMaterial } from "../hatches.js";
 import type { ChromeHide } from "../ast.js";
 
@@ -950,6 +951,8 @@ export interface ResolvedPlan {
    * {@link sheet} report. Without `paper` it is the authored value (annotation only).
    */
   scale?: string;
+  /** Source of an explicit scale without paper, for the drafting diagnostic. */
+  scaleSpan?: Span;
   /**
    * The resolved sheet (`paper …` + the operative scale denominator), or absent when
    * the plan declares no `paper`. Computed once here so scene-build, `describe()` and
@@ -993,11 +996,15 @@ export interface ResolvedPlan {
    * copied straight from the AST, never derived, and absent unless the plan opts in.
    */
   schedule?: "rooms";
-  /** `schedule rooms net` — the room stamp reads the schedule's net area. Copied from the AST. */
+  /** `schedule rooms net` — name the net area on the room stamp. Copied from the AST. */
   scheduleNet?: boolean;
   /** `schedule openings` — draw the door/window tags and the DOOR & WINDOW SCHEDULE.
    *  Presentation only, copied from the AST, absent unless the plan opts in. */
   openingSchedule?: boolean;
+  /** Show the width in centimetres on the opening tags. */
+  openingScheduleSizes?: true;
+  /** The storey's sized frames as measured for its issued paper sheet. */
+  _openingTags?: PaperOpeningTags;
   /** `legend` — draw the derived legend (hatches, wall status, opening kinds). Presentation only. */
   legend?: boolean;
   /** `legend all` — the legend also lists the fixture symbols. Presentation only, copied from the AST. */
@@ -1036,6 +1043,8 @@ export interface ResolvedPlan {
    * {@link RBase._zone}; nothing here has geometric meaning.
    */
   zones?: RZone[];
+  /** Rounded area unions for overlapping room sets, measured after demolition. */
+  _roomUnions?: import("../analyze/room-union.js").StoreyRoomUnions;
   /**
    * This storey's floor-to-floor height, in mm — always resolved: the `level`'s
    * own `height`, else the plan's, else {@link import("./datum.js").STOREY_HEIGHT}. It is

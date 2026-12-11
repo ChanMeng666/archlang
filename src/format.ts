@@ -353,7 +353,7 @@ export function formatPlan(plan: PlanNode, source: string): string {
   if (site) settings.push(siteDoc(site));
   if (plan.autoDims) settings.push(`dims auto ${plan.autoDims}`);
   if (plan.schedule) settings.push(`schedule ${plan.schedule}${plan.scheduleNet ? " net" : ""}`);
-  if (plan.openingSchedule) settings.push("schedule openings");
+  if (plan.openingSchedule) settings.push(plan.openingScheduleSizes ? "schedule openings sizes" : "schedule openings");
   if (plan.legend) settings.push(plan.legendAll ? "legend all" : "legend");
   if (hide?.title) settings.push("title hidden");
   // One `notes` line per note, in source order — repeated statements append, so this is a

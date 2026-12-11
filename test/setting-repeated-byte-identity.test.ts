@@ -22,6 +22,7 @@
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { type CompilerApi, allStoreysDigestWithDiagnostics } from "./helpers/byte-identity-digest.js";
@@ -31,8 +32,8 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
 
 /** Measured at `ade29bac` (see the header). */
 const BASELINE: [string, string][] = [
-  ["inline:every-setting-once", "31bccbaaefa81c368e9643c58a986ba657b5dbd2705e352f385e766dcd52ecd2"],
-  ["inline:datum-and-theme-from-once", "0869f297f459c916615faaf8f538a2fb9e71362ed3fc79239a711c3648a28964"],
+  ["inline:every-setting-once", "70496488c3153bd5982e9be5770077e4b146b760676c63302e9bf01cea4ec705"],
+  ["inline:datum-and-theme-from-once", "ffd6838397e46cf3c96b41cb00a4fc55f9d3839b9f962646bb3e41b219b5e799"],
 ];
 
 suite("`W_SETTING_REPEATED` — the byte-identity law", () => {

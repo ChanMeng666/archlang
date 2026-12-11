@@ -177,21 +177,21 @@
 </g>
 <g id="A-ANNO-TEXT" inkscape:groupmode="layer" inkscape:label="A-ANNO-TEXT">
 <text x="3000" y="3770" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Living / Dining</text>
-<text x="3000" y="4155" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">28.8 m²</text>
+<text x="3000" y="4155" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">27.2 m²</text>
 <text x="7500" y="890" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Bedroom 1</text>
-<text x="7500" y="1275" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">14.4 m²</text>
+<text x="7500" y="1275" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">13.5 m²</text>
 <text x="10500" y="890" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Bedroom 2</text>
-<text x="10500" y="1275" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">14.4 m²</text>
+<text x="10500" y="1275" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">13.3 m²</text>
 <text x="1500" y="6580" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Kitchen</text>
-<text x="1500" y="6965" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">11.1 m²</text>
+<text x="1500" y="6965" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">10.1 m²</text>
 <text x="6150" y="5480" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Hall</text>
-<text x="6150" y="5865" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">13.5 m²</text>
+<text x="6150" y="5865" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">12.4 m²</text>
 <text x="3980" y="6670" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Bath</text>
-<text x="3980" y="7055" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">6.2 m²</text>
+<text x="3980" y="7055" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">5.5 m²</text>
 <text x="6900" y="7000" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Laundry</text>
-<text x="6900" y="7385" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">4.8 m²</text>
+<text x="6900" y="7385" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">4.3 m²</text>
 <text x="10000" y="6670" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Entry</text>
-<text x="10000" y="7055" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">8.8 m²</text>
+<text x="10000" y="7055" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">7.9 m²</text>
 </g>
 <g id="A-ANNO-DIMS" inkscape:groupmode="layer" inkscape:label="A-ANNO-DIMS">
 <line x1="-100" y1="8600" x2="-100" y2="8900" stroke="#0E5484" stroke-width="12.6"/>
@@ -529,4 +529,5 @@
 <g><polygon points="14650,-3145 14425,-2425 14650,-2582.5 14875,-2425" fill="#333333" transform="rotate(0 14650 -2695)"/><text x="14650" y="-3353" font-size="260" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
 <g><rect x="-700" y="10925" width="1000" height="140" fill="#333333"/><rect x="300" y="10925" width="1000" height="140" fill="none" stroke="#333333" stroke-width="18"/><text x="-700" y="11265" font-size="200" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="1300" y="11265" font-size="200" fill="#333333" text-anchor="middle" dominant-baseline="central">2 m</text></g>
 <g><rect x="9300" y="10925" width="3400" height="1840" fill="none" stroke="#333333" stroke-width="18"/><text x="9470" y="11155" font-size="152" fill="#888888" dominant-baseline="central">PROJECT</text><text x="12530" y="11155" font-size="190" fill="#333333" text-anchor="end" dominant-baseline="central">Suburban Bungalow</text><text x="9470" y="11615" font-size="152" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="12530" y="11615" font-size="190" fill="#333333" text-anchor="end" dominant-baseline="central">ArchCanvas</text><line x1="9300" y1="11385" x2="12700" y2="11385" stroke="#333333" stroke-width="9"/><text x="9470" y="12075" font-size="152" fill="#888888" dominant-baseline="central">DATE</text><text x="12530" y="12075" font-size="190" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-13</text><line x1="9300" y1="11845" x2="12700" y2="11845" stroke="#333333" stroke-width="9"/><text x="9470" y="12535" font-size="152" fill="#888888" dominant-baseline="central">SCALE</text><text x="12530" y="12535" font-size="190" fill="#333333" text-anchor="end" dominant-baseline="central">1:100</text><line x1="9300" y1="12305" x2="12700" y2="12305" stroke="#333333" stroke-width="9"/></g>
+<text x="-14500" y="22140" font-size="250" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
 </svg>

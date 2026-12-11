@@ -6,7 +6,7 @@
 
 import type { LintRule } from "../context.js";
 import { aliasMatch } from "./alias-match.js";
-import { annotationOverlap, thicknessUnplaced, titleOverflow } from "./annotations.js";
+import { annotationOverlap, scaleWithoutPaper, thicknessUnplaced, titleOverflow } from "./annotations.js";
 import { roomNoClearPath } from "./circulation.js";
 import { dimInside, dimOverlap, dimTextMismatch, openingNotDimensioned } from "./dims.js";
 import { circuitousPath, pathTooNarrow } from "./circulation-facts.js";
@@ -38,10 +38,17 @@ import {
   furnitureOverlap,
   furnitureWallCollision,
 } from "./furniture.js";
-import { boundaryNoWall, exteriorRingOpen, floorUnassigned, roomOutsideShell, wallEndShort } from "./enclosure.js";
+import {
+  boundaryNoWall,
+  exteriorRingOpen,
+  floorUnassigned,
+  roomOutsideShell,
+  wallEndShort,
+  wallOutsideShell,
+} from "./enclosure.js";
 import { furnitureOnVoid } from "./floor-gaps.js";
 import { furnClearDeclared, seatDrawnTwice, seatFacingAway, seatFacingWall } from "./furniture-relations.js";
-import { connectorAmbiguous, openingAtJunction, openingOverlap } from "./openings.js";
+import { connectorAmbiguous, openingAtJunction, openingLongerThanWall, openingOverlap } from "./openings.js";
 import { perRoomRules } from "./per-room.js";
 import { corridorDrawnInside, entranceIntoPrivate, roomViaPrivate, wetRoomDoor } from "./privacy.js";
 import { reachability } from "./reachability.js";
@@ -235,6 +242,9 @@ export const LINT_RULES: readonly LintRule[] = [
   // A hob without the worktop NKBA guideline 17 asks either side of it (product roadmap RM9.6,
   // coverage class CV11). Appended LAST, so no existing diagnostic moves within the array.
   hobNoLanding,
+  scaleWithoutPaper,
+  wallOutsideShell,
+  openingLongerThanWall,
 ];
 
 export type { LintContext, LintRule } from "../context.js";

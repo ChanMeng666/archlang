@@ -12,6 +12,7 @@
  * A moved digest below is a finding to explain (`docs/testing.md` §3), never a re-pin.
  */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, joinWallSet, lint, planJsonToArch, planToJson, resolvePlan } from "../src/index.js";
 import type { Point } from "../src/ast.js";
@@ -923,24 +924,24 @@ suite("Plan JSON", () => {
 
 /** Measured on this branch, with `test/tables/rectilinear-rooms-plans.ts` as it stands. */
 const DIGESTS: [string, string][] = [
-  ["5f2d0bbf572d77201d96558db8174abb57341f30f79bffbf477b9a3f3c24c03a", "issue"],
-  ["0e3c48a4d685c6528428b2e24859d2761c73794f5ede7e0dc122a7a3d391a330", "issue-tiled"],
-  ["88304076db719661a617f19eefc870818c664fbe50be9a10eab8240b2115d218", "notch-outside"],
-  ["797dbf8bc7ee7dc3c65c0afe8b53b2e9d2889136f7bb597e08ea1d1f81688b03", "u"],
-  ["e8cc696a1cfce3a19fe9cda22fa1b6b7e4b46a59ec7a3449e0e19464b15e3dd0", "comb"],
-  ["62946cee4d634ec28de0b975fa1a0610634029612e151b469f4caffd4ee3392a", "interlocked"],
-  ["3a73d8934de7a406b294b8ca2fb4e6550f23cc80e17572e82c169cfe2dac1460", "two-runs-one-line"],
-  ["95511dfdb74dc7929b0556b5ff322cdb68738fa44cc176dd31bc4375aa213d9e", "courtyard"],
-  ["de0183f0f84df5287765e25512f2cee4336568ee2830e9e5d76c1749f6607ed0", "coexist-second-run"],
-  ["818566c77994d02cd63c9800e0578057d8f56872472e6ca086a9fbedbdeb0715", "open-one-run"],
-  ["8cf9a11afd539f57a930e4c42b38350ff1162617ba969e9233b9cb2c0310cde1", "door-at"],
-  ["70d9682e468ac43fa00fc25ba7cf6e4c4f7bd6bbb9110a586f062a8c3ad500cb", "placed"],
-  ["0f051e46f0c99c26ef0c0c3509426d96ea8d84f64fcc95d035c29a45a44f88b9", "doors-both-runs"], // `centreline_at`, see ./byte-identity-baseline.ts
-  ["4fcb697a9ca1bba1bcbcb0dbf13b8408a036eac7d7cf11a3b49f893f60858533", "door-u"], // `centreline_at`, see ./byte-identity-baseline.ts
-  ["7f8fd6e2ab3e0d3e05cc6654f5d18fa1d28e16e19b612f82d05d3aa42240d957", "door-one-run"], // `centreline_at`, see ./byte-identity-baseline.ts
-  ["39215ac149ddd3cb84ca0b8211d54b2d5385e2b51bcb319636a9966f2e8ad82d", "sides"],
-  ["8b299f20bcb8620df36e3d3fc35092136b12ca99f4c884742f97cfb521a74268", "issue-whole"], // RM9.6 CV08 (was 816e177d): lint() gains W_SEAT_FACING_WALL (its sofa, `anchor bottom-left flush` at rotate 0)
-  ["46f0683fb76364297815f3e2830e4d9814db366bcecb577be04eec9c0f59f351", "doors-placed"], // `centreline_at`, see ./byte-identity-baseline.ts
+  ["b022b21048e56b8de7e49f0482b051f1361763a61e23a05be570265e9c8c3b02", "issue"], // net room stamps and basis note (was 5f2d0bbf)
+  ["d323196be6030a93395a8cce964ce95f7960f705d14400fbff0b2bf081544258", "issue-tiled"], // net room stamps and basis note (was 0e3c48a4)
+  ["871ef7c50078f983ae4e062e3f6115eba21efbb4e8e4001516dfbcd1cd9aedf2", "notch-outside"], // net room stamps and basis note (was 88304076)
+  ["b623ece8b2ca1e495c79dd5289d9b080cb91fba7ffc603140f2d609731a8e0af", "u"], // net room stamps and basis note (was 797dbf8b)
+  ["b3673593302c05e9ade8c6e4cd0b00563334b5ce48bbbce775218f9354ab0ba3", "comb"], // net room stamps and basis note (was e8cc696a)
+  ["b229bafbf59ca1fb429b448f0c313e3bc4808cc1ba1a3cb186a504814a913f29", "interlocked"], // net room stamps and basis note (was 62946cee)
+  ["0584db965c549a34be56449a3e1d6e54998a3136709d61b2e6c0f8cf78b37115", "two-runs-one-line"], // net room stamps and basis note (was 3a73d893)
+  ["a991e5e39886fa73f387777c5dbbc6afe2c2281982e178c1b7a4dd00aa8de6a8", "courtyard"], // net room stamps and basis note (was 95511dfd)
+  ["9fbfaa6bf5824ffe443c21c8613dade5768ffcde2913a058e2673c11c9fb38c2", "coexist-second-run"], // net room stamps and basis note (was de0183f0)
+  ["1f96bdf04bb7acec002f3bf23fcd67fcd07f43fcdd0eb5b7c1686f79ef3afb18", "open-one-run"], // net room stamps and basis note (was 818566c7)
+  ["c47717416d0954cf16695be25f768d4e9d6220cc142c33bf62b6e20b408a30eb", "door-at"], // net room stamps and basis note (was 8cf9a11a)
+  ["66e6d9cee8eb634ae69cbf03a0d57350f74027fcd655011288a76919779808fe", "placed"], // net room stamps and basis note (was 70d9682e)
+  ["2d9267520b700e62da1ffa63c00a852ac940023f643fe711ad42ff552abf54a4", "doors-both-runs"], // net room stamps and basis note (was 0f051e46); `centreline_at`, see ./byte-identity-baseline.ts
+  ["6b47e52878435a1a25fadf9f6b5f9ac57f65feca6d9d1abc2d1fa756dc9cd351", "door-u"], // net room stamps and basis note (was 4fcb697a); `centreline_at`, see ./byte-identity-baseline.ts
+  ["019ccebb2d4684de2ddaeede8579428d6fc1d644a0d5c6ed2297b06424db1cdc", "door-one-run"], // net room stamps and basis note (was 7f8fd6e2); `centreline_at`, see ./byte-identity-baseline.ts
+  ["5fd35cfc83882b2ffd16eefdc7bf001826f2c2059acee393c818de82d4a691f8", "sides"], // net room stamps and basis note (was 39215ac1)
+  ["a11a43b6519fd0688b40f1b6aa4b2ce3ba292c77e35ae341811a24e8e706154c", "issue-whole"], // net room stamps and basis note (was 8b299f20); RM9.6 CV08 (was 816e177d): lint() gains W_SEAT_FACING_WALL (its sofa, `anchor bottom-left flush` at rotate 0)
+  ["25f8cf57005e99c18df0bf56cb7c448cdeeb47cb29976c3ec539e39770a3ca46", "doors-placed"], // net room stamps and basis note (was 46f0683f); `centreline_at`, see ./byte-identity-baseline.ts
 ];
 
 suite("the digest table", () => {

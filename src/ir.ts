@@ -63,8 +63,8 @@ import type { WallSegment } from "./geometry.js";
 import { hostInfoForWalls, WallGrid } from "./geometry.js";
 import type { LevelStamp } from "./chrome-layout.js";
 import { titleRows } from "./chrome-layout.js";
-import type { DrawnAt, DrawnExtent, ResolvedSheet, SheetFitInput } from "./sheet.js";
-import { resolveSheetDrawn } from "./sheet.js";
+import type { DrawnAt, ResolvedSheet, SheetFitInput } from "./sheet.js";
+import { resolveSheetDrawn, resolveSheetScale } from "./sheet.js";
 import {
   type CeilingFacts,
   deriveCeilings,
@@ -76,7 +76,8 @@ import {
   resolveCeiling,
   STOREY_HEIGHT,
 } from "./datum.js";
-import { planTableRows } from "./sheet-tables.js";
+import { StampAreaPlan, type StampAreas, stampAreasOf } from "./analyze/stamp-areas.js";
+import { measureRoomUnions, planTableRows } from "./sheet-tables.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
 import { idSpanOf } from "./id-spans.js";
@@ -234,6 +235,7 @@ interface ResolveExtras {
   storeyCount?: number;
   /** A pre-resolved sheet to adopt verbatim (skips deriving one + its overflow warning). */
   sheet?: ResolvedSheet;
+  openingTags?: ResolvedPlan["_openingTags"];
   /**
    * This storey's floor level above the building's lowest, in mm — the sum of the
    * heights of the storeys BELOW it, which only the multi-storey caller can know because
@@ -285,7 +287,7 @@ function extrasKey(extras: ResolveExtras | undefined): string {
   // part of what the resolution is a function of.
   // The keep seam: absent on a plan with no keep, so its keys are what they were.
   const k = `${extras.probe ? "|P" : ""}${extras.keepsBefore ? `|K${extras.keepsBefore}${extras.keepsLimited ? "!" : ""}` : ""}${extras.rootKeeps ? `|R${extras.rootKeeps.length}` : ""}${extras.keepAuthored ? "|A" : ""}`;
-  return `${l}|${s}|${h}|T${extras.stepsBefore ?? 0}${k}`;
+  return `${l}|${s}|${h}|T${extras.stepsBefore ?? 0}${extras.storeyCount ? `|N${extras.storeyCount}` : ""}${k}`;
 }
 
 export function resolve(
@@ -334,6 +336,13 @@ export function resolveAll(
   return out;
 }
 
+/** Resolve a throwaway parsed plan without inserting it or its storeys into any stage memo. */
+export function resolveAllUnmemoised(ast: PlanNode, registry: Registry, world: World): PlanResolution {
+  const blocks = levelBlocks(ast);
+  if (blocks.length) return resolveLevelsImpl(ast, blocks, registry, world, resolveImpl, makeLevelPlan);
+  return { ...resolveImpl(ast, registry, world), levels: [] };
+}
+
 /**
  * The plan's `level` blocks in DRAWING order — ascending by level number, and with a
  * duplicate number kept only once (the first block wins; the parser already reported
@@ -367,6 +376,13 @@ function levelPlanFor(ast: PlanNode, block: LevelNode, dropPaper: boolean, regis
   const key = `${idToken(ast)}:${block.level}:${dropPaper ? 1 : 0}`;
   const hit = levelPlanCache.get(key);
   if (hit) return hit;
+  const plan = makeLevelPlan(ast, block, dropPaper, registry);
+  if (levelPlanCache.size >= RESOLVE_CACHE_MAX * 4) levelPlanCache.clear();
+  levelPlanCache.set(key, plan);
+  return plan;
+}
+
+function makeLevelPlan(ast: PlanNode, block: LevelNode, dropPaper: boolean, registry: Registry): PlanNode {
   // A root `keep` is the plan's, never copied into every storey (R12): `resolveLevelsImpl` reads it.
   // A plan-level-only statement (`ElementDef.planLevelOnly`, the `section` mark) is the lowest
   // storey's alone: that is the page it draws on.
@@ -381,7 +397,7 @@ function levelPlanFor(ast: PlanNode, block: LevelNode, dropPaper: boolean, regis
       s.kind !== "keep" &&
       (registry.byKind.get(s.kind)?.planLevelOnly === undefined || isLowest()),
   );
-  const plan: PlanNode = {
+  return {
     ...ast,
     ...(dropPaper ? { paper: undefined } : {}),
     // `level <n> height <h>` folds into the synthetic plan's own `height`, so the
@@ -402,9 +418,6 @@ function levelPlanFor(ast: PlanNode, block: LevelNode, dropPaper: boolean, regis
       : {}),
     body: [...shared, ...block.body],
   };
-  if (levelPlanCache.size >= RESOLVE_CACHE_MAX * 4) levelPlanCache.clear();
-  levelPlanCache.set(key, plan);
-  return plan;
 }
 
 /** The margin-table row count one resolved storey will draw — the second thing (after the
@@ -431,6 +444,7 @@ function outerExtent(
   ir: ResolvedPlan,
   registry: Registry,
   diagnostics: readonly Diagnostic[],
+  stampAreas?: StampAreas,
 ): ReturnType<typeof sheetExtents> {
   const d = drawnView(ir);
   return sheetExtents(
@@ -441,6 +455,8 @@ function outerExtent(
     d.sheetText,
     d.autoDims,
     axesMeasured(d.axes, diagnostics),
+    d.openingScheduleSizes,
+    stampAreas,
   );
 }
 
@@ -454,12 +470,24 @@ function outerExtent(
  * `W_SCALE_OVERFLOW` that goes with it is raised ONCE, for the building, rather than once
  * per page — hence it carries no `level`.
  */
-function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registry, world: World): PlanResolution {
+function resolveLevelsImpl(
+  ast: PlanNode,
+  blocks: LevelNode[],
+  registry: Registry,
+  world: World,
+  resolveStorey = resolveCached,
+  storeyPlan = levelPlanFor,
+): PlanResolution {
   const stampOf = (b: LevelNode): LevelStamp => ({ level: b.level, ...(b.name !== undefined ? { name: b.name } : {}) });
   const shared: Diagnostic[] = [];
   const { stacked: rootStacked, spans: rootKeepSpans } = rootKeepsOf(ast, blocks.length, shared);
 
+  const stampPlan = ast.schedule ? undefined : new StampAreaPlan();
+  const stampReads: (StampAreas | undefined)[] = [];
   let sheet: ResolvedSheet | undefined;
+  // Keep each storey's own drawn extent and measured tag frames. The shared fit
+  // checks each page separately, including its share of the auto-dimension band.
+  const extents: ReturnType<typeof sheetExtents>[] = [];
   // The step budget is one counter for the whole compile, so on a `paper` plan the geometry
   // probes below and the drawn pass that follows count into the same total: the probes
   // evaluate every storey once and the drawn pass a second time, and the drawn pass starts
@@ -469,11 +497,6 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
   if (ast.paper) {
     let w = 0;
     let h = 0;
-    // The DRAWN extent is kept per storey: a ground-floor terrace and a second-floor balcony
-    // each must fit the shared page, and each storey's ground holds its own share of the
-    // `dims auto` band (`drawingOverrun`, `src/sheet.ts`), so the storeys are tested one by one
-    // rather than through a maximum that would pair one storey's size with another's ground.
-    const drawn: ((denom: number) => DrawnExtent)[] = [];
     // The tables are per-STOREY (each page draws its own rooms), but the sheet is shared —
     // so the band reserved is the DEEPEST any page will draw, exactly as the extent is the
     // largest any page occupies. Reserving the ground floor's would let a taller schedule
@@ -484,7 +507,7 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
     // which needs every storey, is never derived), rather than evaluated again.
     const probes: { b: LevelNode; ir: ResolvedPlan; diagnostics: Diagnostic[] }[] = [];
     for (const b of blocks) {
-      const probe = resolveCached(levelPlanFor(ast, b, true, registry), registry, world, {
+      const probe = resolveStorey(storeyPlan(ast, b, true, registry), registry, world, {
         level: stampOf(b),
         storeyCount: blocks.length,
         stepsBefore: probeSteps,
@@ -496,10 +519,12 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       const spent = stepsOf(probe.ir);
       if (spent.exhausted) return stoppedLevels(ast, blocks, probes, stampOf, registry);
       probeSteps = spent.used;
-      const e = outerExtent(probe.ir, registry, probe.diagnostics);
+      const read = stampPlan?.register(probe.ir.elements, probe.ir.walls);
+      stampReads.push(read);
+      const e = outerExtent(probe.ir, registry, probe.diagnostics, read);
       w = Math.max(w, e.building.w);
       h = Math.max(h, e.building.h);
-      drawn.push(e.drawn);
+      extents.push(e);
       tableRows = Math.max(tableRows, tableRowsOf(probe.ir));
     }
     const fit: SheetFitInput = {
@@ -513,8 +538,34 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       ...axesDrawn(probes.flatMap((p) => p.ir.axes ?? [])),
       tableRows,
     };
-    const at: DrawnAt = (denom) => drawn.map((d) => d(denom));
-    sheet = resolveSheetDrawn(ast.paper, scaleInRange(ast, shared), fit, at);
+    const at: DrawnAt = (denom) => extents.map((e) => e.drawn(denom));
+    const scale = resolveSheetScale(ast.paper, scaleInRange(ast, shared), fit);
+    // The geometry probes have finished. Reserve each page's frames at the shared
+    // denominator on the same building-wide meter, even when the building overflows.
+    if (ast.openingScheduleSizes) {
+      for (const [i, extent] of extents.entries()) {
+        const run = withStepMeter(probeSteps, () => {
+          stepSite(ast.paperSpan);
+          return extent.tagsAt(scale.denom);
+        });
+        probeSteps = run.used;
+        if ("signal" in run) {
+          // Geometry diagnostics already exist for every storey, but none can
+          // receive a finished sheet. Keep the cached probe results untouched.
+          const stopped = probes.map(({ b, diagnostics }) => ({
+            b,
+            ir: unresolvedLevel(ast, b, stampOf(b), registry).ir,
+            diagnostics,
+          }));
+          const crossing = stopped[i]!;
+          stepsSpent.set(crossing.ir, { used: run.used, exhausted: true });
+          crossing.diagnostics = [...crossing.diagnostics, stepLimitDiagnostic(run.signal)];
+          const resolution = stoppedLevels(ast, blocks, stopped, stampOf, registry);
+          return { ...resolution, diagnostics: [...shared, ...resolution.diagnostics] };
+        }
+      }
+    }
+    sheet = resolveSheetDrawn(scale, fit, at);
     if (!sheet.fits) shared.push(scaleOverflowDiagnostic(ast, sheet, fit));
     else if (!sheet.drawingFits) shared.push(drawingOverflowDiagnostic(ast, sheet, fit, at));
   }
@@ -547,7 +598,7 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
     const extras: ResolveExtras = {
       level: stampOf(b),
       storeyCount: blocks.length,
-      ...(sheet ? { sheet } : {}),
+      ...(sheet ? { sheet, openingTags: extents[i]!.tagsAt(sheet.denom) } : {}),
       elevation: elevationOf(heightsBelow),
       heightsAuthored,
       stepsBefore: steps,
@@ -555,7 +606,9 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       ...(rootStacked.length > 0 ? { keepAuthored: true } : {}),
       ...(rootStacked.length > 0 && i === blocks.length - 1 ? { rootKeeps: rootStacked } : {}),
     };
-    const { ir, diagnostics } = resolveCached(levelPlanFor(ast, b, false, registry), registry, world, extras);
+    const { ir, diagnostics } = resolveStorey(storeyPlan(ast, b, false, registry), registry, world, extras);
+    const read = stampReads[i] ?? stampPlan?.register(ir.elements, ir.walls);
+    if (read) stampAreasOf.set(ir, read);
     const spent = stepsOf(ir);
     steps = spent.used;
     stopped = spent.exhausted;
@@ -642,7 +695,7 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       planKeeps.push(stepLimitDiagnostic(run.signal));
       stopped = true;
       for (let i = 0; i < levels.length; i++) {
-        const ir = unresolvedPlan(levelPlanFor(ast, blocks[i]!, false, registry), { level: stampOf(blocks[i]!) });
+        const ir = unresolvedPlan(storeyPlan(ast, blocks[i]!, false, registry), { level: stampOf(blocks[i]!) });
         stepsSpent.set(ir, { used: run.used, exhausted: true });
         levels[i] = { ...levels[i]!, ir };
       }
@@ -788,7 +841,7 @@ function unresolvedLevel(ast: PlanNode, b: LevelNode, stamp: LevelStamp, registr
   return {
     level: b.level,
     ...(b.name !== undefined ? { name: b.name } : {}),
-    ir: unresolvedPlan(levelPlanFor(ast, b, false, registry), { level: stamp }),
+    ir: unresolvedPlan(makeLevelPlan(ast, b, false, registry), { level: stamp }),
     diagnostics: [],
   };
 }
@@ -1977,7 +2030,12 @@ function resolveBody(
   // A plan left empty because a loop or condition read the error value (AF3) is that error's.
   if (!errorValue.skipped) checkPlanDrawable(resolvedElements, diagnostics);
   const siteBeforeOverlaps = currentStepSite();
-  checkRoomOverlaps(elements, diagnostics, (extras?.storeyCount ?? 1) > 1 ? extras?.level?.level : undefined, ast.grid);
+  const components = checkRoomOverlaps(
+    elements,
+    diagnostics,
+    (extras?.storeyCount ?? 1) > 1 ? extras?.level?.level : undefined,
+    ast.grid,
+  );
   stepSite(siteBeforeOverlaps?.span, siteBeforeOverlaps?.file, siteBeforeOverlaps?.frame);
   checkFurnitureRooms(resolvedElements, diagnostics);
 
@@ -2038,18 +2096,19 @@ function resolveBody(
   //    A multi-storey plan hands one shared sheet in instead (`extras.sheet`), measured
   //    on the whole BUILDING, so every page is issued at the same scale and the overflow
   //    warning is raised once by the caller rather than once per storey.
-  const sheet =
-    extras.sheet ??
-    resolveSheet(
-      ast,
-      elements,
-      walls,
-      diagnostics,
-      zoneFrame.declared.size > 0 ? [...zoneFrame.declared.values()] : undefined,
-      siteBoundary,
-      registry,
-      axes,
-    );
+  const paper = extras.sheet
+    ? extras
+    : resolveSheet(
+        ast,
+        elements,
+        walls,
+        diagnostics,
+        zoneFrame.declared.size > 0 ? [...zoneFrame.declared.values()] : undefined,
+        siteBoundary,
+        registry,
+        axes,
+      );
+  const sheet = paper?.sheet;
 
   // 7. The drawn sizes the plan's own settings scale: a wall's hatch tile and the heaviest
   //    pen, measured on THIS drawing (it needs the sheet, so it runs last).
@@ -2069,6 +2128,7 @@ function resolveBody(
     // wrote none), so the title block, the scale bar and describe() all quote the scale
     // the drawing was actually made at.
     scale: sheet ? `1:${fmtDenom(sheet.denom)}` : ast.scale,
+    ...(!ast.paper && ast.scaleSpan ? { scaleSpan: ast.scaleSpan } : {}),
     ...(sheet ? { sheet } : {}),
     north: ast.north,
     ...(ast.hide ? { hide: ast.hide } : {}),
@@ -2083,6 +2143,8 @@ function resolveBody(
     ...(ast.schedule ? { schedule: ast.schedule } : {}),
     ...(ast.scheduleNet ? { scheduleNet: true } : {}),
     ...(ast.openingSchedule ? { openingSchedule: true } : {}),
+    ...(ast.openingScheduleSizes ? { openingScheduleSizes: true } : {}),
+    ...(paper?.openingTags ? { _openingTags: paper.openingTags } : {}),
     ...(ast.legend ? { legend: true } : {}),
     ...(ast.legend && ast.legendAll ? { legendAll: true } : {}),
     ...(ast.notes && ast.notes.length > 0 ? { notes: ast.notes } : {}),
@@ -2118,6 +2180,11 @@ function resolveBody(
     ...afterDemolition(elements, walls, rehosted),
     ...(instances.length > 0 ? { instances } : {}),
   };
+  if (components && !extras.probe) {
+    const union = measureRoomUnions(ir.elements, ir.zones, ir.walls, extras.storeyCount ?? 1, () => components);
+    if (union) ir._roomUnions = union;
+  }
+  if (paper && "stampAreas" in paper && paper.stampAreas) stampAreasOf.set(ir, paper.stampAreas);
   datumTablesOfIr.set(ir, datumTables);
   if (instanceBodies.size > 0) instanceBodiesOfIr.set(ir, instanceBodies);
   // Only on a storey the AF3 sweep dropped something from, so every other IR is the one it was.

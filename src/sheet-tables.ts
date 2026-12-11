@@ -2,6 +2,7 @@
  * **Sheet tables** — the ROOM SCHEDULE and the derived LEGEND, and beside them the DOOR &
  * WINDOW SCHEDULE (`schedule openings`, rows from `opening-schedule.ts`) and the authored
  * NOTES (`notes "…"`), each drawn only when the plan writes it.
+ * The step meter bounds the room union and zone membership work for schedule totals.
  *
  * A professional floor-plan sheet is not just the drawing: it carries tabular blocks in
  * the margin that let a reader audit the plan without measuring it. GB/T 50104 sheets
@@ -29,9 +30,21 @@
  * bundled Roboto that carries no CJK, the same portability constraint that keeps the axis
  * bubbles off `①`/`Ⓐ` — unless the plan's `sheet text` writes its own words
  * (`src/sheet-text.ts`). Those reach the drawing here, in layout and lowering, never in
- * {@link roomSchedule}, which `describe()` also reads: the rows stay the plan's facts.
+ * {@link roomScheduleFromAreas}, which `describe()` also reads: the rows stay the plan's facts.
  */
 
+import { MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
+import {
+  inZone,
+  netRoomTotal,
+  outlineRoomTotal,
+  roomUnion,
+  unionBands,
+  type MeasuredRooms,
+  type StoreyRoomUnions,
+  type UnionArea,
+} from "./analyze/room-union.js";
+import type { ResolvedElement } from "./ir/types.js";
 import type { Point } from "./ast.js";
 import type { Bounds } from "./geometry.js";
 import type { BandWall } from "./geometry/band.js";
@@ -60,13 +73,11 @@ import { FIXTURE_CATEGORIES, fixtureGlyph, hasFixtureGlyph } from "./elements/fi
 import { fmt2 } from "./num-format.js";
 import { roomAreaMm2 } from "./analyze/rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.js";
+import { r2 } from "./describe/shared.js";
 import { openingCount, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { inkWidth, textWidth } from "./text-metrics.js";
 import { rectRing } from "./geometry/polygon.js";
-
-/** Round to 2 decimals, deterministically — the same rounding `describe()` applies. */
-const r2 = (n: number): number => Math.round(n * 100) / 100;
 
 // ---- schedule data -----------------------------------------------------------
 
@@ -103,7 +114,7 @@ export interface ScheduleRow {
  * that share an innermost zone, plus the subtotal row that closes it.
  *
  * Groups **partition** the rooms — every room is in exactly one, keyed on its innermost
- * zone — so the subtotals add up to the table's TOTAL. (`describe().zones` is the other
+ * zone. Floor shared across groups counts once in the TOTAL. (`describe().zones` is the other
  * view: a rollup where a nested zone's rooms count toward its ancestors too.)
  */
 export interface ScheduleGroup {
@@ -113,9 +124,9 @@ export interface ScheduleGroup {
   name: string;
   /** How many consecutive rows belong to it (they start where the previous group ended). */
   count: number;
-  /** Sum of this group's rounded areas, rounded the same way {@link RoomSchedule.total_m2} is. */
+  /** Union on the same outline basis as {@link RoomSchedule.total_m2}. */
   subtotal_m2: number;
-  /** Sum of this group's rounded NET areas, rounded the same way; absent when any row's is. */
+  /** Group net floor, absent when a net measurement is omitted. */
   net_subtotal_m2?: number;
 }
 
@@ -123,13 +134,13 @@ export interface ScheduleGroup {
 export interface RoomSchedule {
   rows: ScheduleRow[];
   /**
-   * Sum of the rows' (already-rounded) areas, re-rounded — computed exactly the way
+   * Outline area covered once, with row rounding for disjoint rooms, just as
    * `describe().totals.floor_area_m2` is, so the drawn TOTAL and the JSON total can
-   * never disagree by a rounding step.
+   * agree. A component past the measurement allowance contributes its rounded rows.
    */
   total_m2: number;
   /**
-   * Sum of the rows' rounded NET areas, re-rounded — `describe().totals.net_floor_area_m2`.
+   * Net floor covered once, as in `describe().totals.net_floor_area_m2`.
    * Absent when any row's net area is, never a sum over a subset.
    */
   net_total_m2?: number;
@@ -140,39 +151,92 @@ export interface RoomSchedule {
   groups: ScheduleGroup[];
 }
 
-/**
- * Derive the room schedule from the resolved rooms. Pure tallying: area is the room's own
- * area in m² and the net area that shape less what the bands of `walls` (the storey's walls)
- * cover, the same two expressions `describe()` uses, so the table and the semantic summary
- * are one set of numbers.
- *
- * **Without zones** the rows are the rooms in **source order** — unchanged, byte for byte.
- *
- * **With zones** (`zones` given and some room declared inside one) the rows are grouped:
- * one block per innermost zone in the plan's zone-declaration order, then a trailing block
- * of un-zoned rooms. `no` is then the row's position in the TABLE (which is what the
- * number labels), not in the source. A zone that owns no room directly gets no block — a
- * heading with nothing under it would be a lie about the drawing.
- */
-export function roomSchedule(
+/** Each storey receives its share of the building allowance. Net sweeps
+ * spend a separate share so they cannot displace an outline or zone. */
+export function measureRoomUnions(
+  elements: readonly ResolvedElement[],
+  zones: readonly ZoneRef[] | undefined,
+  walls: readonly BandWall[],
+  storeys: number,
+  graphOf: (rooms: readonly RRoom[]) => ((subset: readonly RRoom[]) => RRoom[][]) | undefined,
+): StoreyRoomUnions | undefined {
+  const limit = Math.floor(MAX_EVAL_STEPS / storeys);
+  const measured = withStepMeter(MAX_EVAL_STEPS - limit, () => {
+    if (!tryChargeSteps(elements.length)) return undefined;
+    const rooms = elements.filter((r): r is RRoom => r.kind === "room");
+    const clusters = graphOf(rooms);
+    if (!clusters) return undefined;
+    let netLeft = limit;
+    const admitNet = (n: number) => {
+      if (n > netLeft) return false;
+      netLeft -= n;
+      return true;
+    };
+    const bands = unionBands(walls, admitNet);
+    const byComponent = new Map<string, UnionArea | undefined>();
+    const result: StoreyRoomUnions = { zones: new Map(), groups: new Map() };
+    // Only graph components can change a row sum. A zone may remove the
+    // room connecting two others, so find components again on each subset.
+    const add = (cluster: readonly RRoom[], total?: MeasuredRooms) => {
+      if (!tryChargeSteps(3 * cluster.length)) return total;
+      const key = JSON.stringify(cluster.map((r) => r.id));
+      if (!byComponent.has(key)) byComponent.set(key, roomUnion(cluster, bands, admitNet));
+      const area = byComponent.get(key);
+      if (!area) return total;
+      total ??= { outline: 0, net: 0, covered: new Set() };
+      total.outline += area.outline;
+      total.net = total.net !== undefined && area.net !== undefined ? total.net + area.net : undefined;
+      for (const r of cluster) total.covered.add(r.id);
+      return total;
+    };
+    for (const cluster of clusters(rooms)) {
+      result.all = add(cluster, result.all);
+      if (!zones?.length || !tryChargeSteps(2 * zones.length * (1 + cluster.length) + 3 * cluster.length)) continue;
+      function addSubset<K>(map: Map<K, MeasuredRooms>, key: K, members: readonly RRoom[]) {
+        if (members.length < 2) return;
+        const parts = members.length === cluster.length ? [cluster] : clusters!(members);
+        let total = map.get(key);
+        for (const part of parts) total = add(part, total);
+        if (total) map.set(key, total);
+      }
+      for (const zone of zones) {
+        addSubset(
+          result.zones,
+          zone.path,
+          cluster.filter((r) => inZone(r._zone, zone.path)),
+        );
+      }
+      // Instance-only and unzoned clusters still belong to the table's loose group.
+      const groups = groupRoomsByZone(cluster, zones);
+      if (groups) {
+        for (const group of groups) addSubset(result.groups, group.path, group.rooms);
+      } else addSubset(result.groups, undefined, cluster);
+    }
+    return result.all || result.zones.size || result.groups.size ? result : undefined;
+  });
+  return "value" in measured ? measured.value : undefined;
+}
+
+/** Exact mm² in source order, shared by stamps and schedule cells under the storey's meter. */
+export function measureRoomAreas(rooms: readonly RRoom[], walls?: readonly BandWall[]): Map<RRoom, number | undefined> {
+  const bands = walls && rooms.length ? storeyNetAreaBands(walls) : null;
+  // Measured in element order, before the zones reorder the rows: under a per-call net-area total
+  // (U.22, `net-area-memo.ts`) the rooms are charged in the order `describe().rooms[]` reads them.
+  return new Map(bands ? rooms.map((r) => [r, memoRoomNetAreaMm2(r, bands)]) : []);
+}
+
+/** Render the table from the storey's exact areas (mm²), rounding only its own cells. */
+export function roomScheduleFromAreas(
   rooms: readonly RRoom[],
-  zones?: readonly ZoneRef[],
-  // Optional because this is public API that predates net area. Without the walls nothing
-  // is known about what stands on the floor, so no row carries `net_area_m2` and there is
-  // no net total — omitted, never assumed equal to `area_m2`. Every caller that draws or
-  // reports the figures passes the storey's walls; the sheet fit's row count (`planTableRows`)
-  // passes none, since no net area changes how many rows the table has.
-  walls?: readonly BandWall[],
+  zones: readonly ZoneRef[] | undefined,
+  areas: ReadonlyMap<RRoom, number | undefined>,
+  unions?: StoreyRoomUnions,
 ): RoomSchedule {
   const grouped = groupRoomsByZone(rooms, zones);
   const ordered = grouped ? grouped.flatMap((g) => g.rooms) : rooms;
   const width = Math.max(2, String(ordered.length).length);
-  const bands = walls ? storeyNetAreaBands(walls) : null;
-  // Measured in element order, before the zones reorder the rows: under a per-call net-area total
-  // (U.22, `net-area-memo.ts`) the rooms are charged in the order `describe().rooms[]` reads them.
-  const netOf = new Map<RRoom, number | undefined>(bands ? rooms.map((r) => [r, memoRoomNetAreaMm2(r, bands)]) : []);
   const rows: ScheduleRow[] = ordered.map((r, i) => {
-    const net = netOf.get(r);
+    const net = areas.get(r);
     return {
       no: String(i + 1).padStart(width, "0"),
       id: r.id,
@@ -182,36 +246,40 @@ export function roomSchedule(
       ...(r._zone !== undefined ? { zone: r._zone } : {}),
     };
   });
-  const total_m2 = r2(rows.reduce((s, r) => s + r.area_m2, 0));
-  const net = netSum(rows);
+  const total_m2 = outlineRoomTotal(rows, (r) => r.area_m2, unions?.all);
+  const net = netSum(rows, unions?.all);
   if (!grouped) return { rows, total_m2, ...net.total, groups: [] };
 
   const groups: ScheduleGroup[] = [];
   let at = 0;
   for (const g of grouped) {
     const slice = rows.slice(at, at + g.rooms.length);
+    const union = unions?.groups.get(g.path);
+    const net = netSum(slice, union);
     groups.push({
       ...(g.path !== undefined ? { path: g.path } : {}),
       name: g.name,
       count: slice.length,
-      subtotal_m2: r2(slice.reduce((s, r) => s + r.area_m2, 0)),
-      ...(netSum(slice).sum !== undefined ? { net_subtotal_m2: netSum(slice).sum } : {}),
+      subtotal_m2: outlineRoomTotal(slice, (r) => r.area_m2, union),
+      ...(net.sum !== undefined ? { net_subtotal_m2: net.sum } : {}),
     });
     at += g.rooms.length;
   }
   return { rows, total_m2, ...net.total, groups };
 }
 
-/** The rounded sum of the rows' net areas, or none when any row's is omitted. */
-function netSum(rows: readonly ScheduleRow[]): { sum?: number; total: { net_total_m2?: number } } {
-  if (!rows.every((r) => r.net_area_m2 !== undefined)) return { total: {} };
-  const sum = r2(rows.reduce((s, r) => s + (r.net_area_m2 ?? 0), 0));
-  return { sum, total: { net_total_m2: sum } };
+/** Net floor covered by the group, omitted if any contributing measurement is unavailable. */
+function netSum(
+  rows: readonly ScheduleRow[],
+  union?: MeasuredRooms,
+): { sum?: number; total: { net_total_m2?: number } } {
+  const sum = netRoomTotal(rows, (r) => r.net_area_m2, union);
+  return sum === undefined ? { total: {} } : { sum, total: { net_total_m2: sum } };
 }
 
 /** The zone facts the schedule needs — structurally `RZone` from the IR, restated here so
  *  this module keeps depending only on data it actually reads. */
-interface ZoneRef {
+export interface ZoneRef {
   path: string;
   label?: string;
   /** A `place`d instance's implicit namespace, not an author-written `zone` block. */
@@ -790,7 +858,7 @@ export function planTableRows(input: {
 }): number {
   // The schedule's rows, counted without measuring a net area (no walls): the row count never
   // depended on one, and the sheet fit runs in `resolve()`, under no net-area total (U.22).
-  const schedule = input.schedule === "rooms" ? roomSchedule(input.rooms, input.zones) : null;
+  const schedule = input.schedule === "rooms" ? roomScheduleFromAreas(input.rooms, input.zones, new Map()) : null;
   const legend = input.legend ? planLegend(input) : null;
   const openings = input.openingSchedule ? openingRowCount(openingCount(input.elements ?? [])) : 0;
   const notes = input.notes && input.notes.length > 0 ? notesRowCount(input.notes) : 0;
@@ -1186,7 +1254,7 @@ function scheduleNodes(t: ScheduleTableBox, theme: Theme, sizes: RenderSizes, te
  * merged heading row and closed by a SUBTOTAL row, before the TOTAL that closes the table.
  *
  * The subtotals **partition** the rooms (each room sits under its innermost zone exactly
- * once), so they add up to the TOTAL — a reader can audit the wing without re-measuring.
+ * once). Floor shared across wings counts once in the TOTAL.
  * Column rules are drawn per data block rather than full height, so no merged cell (the
  * caption, a group heading, a subtotal label) is ever cut in half.
  */
@@ -1263,7 +1331,7 @@ function groupedScheduleNodes(
   }
 
   // TOTAL closes the table — the same numbers as `describe().totals.floor_area_m2` and
-  // `.net_floor_area_m2`, and the sums of the subtotals above them.
+  // `.net_floor_area_m2`, including floor shared between different groups.
   const totalTop = y0 + h - rowH;
   d.rule({ x: x0, y: totalTop }, { x: x0 + w, y: totalTop });
   d.text({ x: x0 + pad, y: totalTop + rowH / 2 }, text.word("total"), fs, "start", { weight: BOLD });

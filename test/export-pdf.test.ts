@@ -65,6 +65,7 @@
  */
 
 import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { inflateSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { historicalNorth, layoutChrome } from "../src/chrome-layout.js";
@@ -80,6 +81,8 @@ import { FLOOR_TINT_MATERIAL, roomFloorFill } from "../src/elements/room.js";
 import { groundMaterial, groundTintUnder, isGroundSurfacePattern } from "../src/elements/outdoor.js";
 import { tintUnderPattern } from "../src/sheet-tables.js";
 import { DEFAULT_THEME, mergeTheme, THEMES, type Theme } from "../src/theme.js";
+import { examples } from "./helpers/corpus.js";
+import { worldFor } from "./helpers/world.js";
 
 async function hasPdfkit(): Promise<boolean> {
   try {
@@ -110,27 +113,20 @@ function planOf(src: string) {
 function inflatedStreams(pdf: Uint8Array): string[] {
   const buf = Buffer.from(pdf);
   const out: string[] = [];
-  let i = 0;
-  for (;;) {
-    const s = buf.indexOf("stream", i);
-    if (s < 0) break;
-    if (buf.subarray(s - 3, s).toString("latin1") === "end") {
-      i = s + 6; // an `endstream` keyword, not the opening one
-      continue;
-    }
-    let p = s + 6;
-    if (buf[p] === 0x0d) p++;
-    if (buf[p] === 0x0a) p++;
-    const e = buf.indexOf("endstream", p);
-    if (e < 0) break;
-    let end = e;
-    while (end > p && (buf[end - 1] === 0x0a || buf[end - 1] === 0x0d)) end--;
+  const bytes = buf.toString("latin1");
+  // PDFKit writes a direct /Length on every stream. A compressed payload may itself
+  // end in CR or LF (or contain "endstream"), so only that byte count delimits it.
+  const header = /\/Length\s+(\d+)\b[^<>]*>>\r?\nstream\r?\n/g;
+  for (let m = header.exec(bytes); m; m = header.exec(bytes)) {
+    const start = header.lastIndex;
+    const end = start + Number(m[1]);
+    if (!/^\r?\nendstream\b/.test(bytes.slice(end, end + 12))) throw new Error("invalid PDF stream length");
+    header.lastIndex = end;
     try {
-      out.push(inflateSync(buf.subarray(p, end)).toString("latin1"));
+      out.push(inflateSync(buf.subarray(start, end)).toString("latin1"));
     } catch {
-      /* a font file or an uncompressed stream — not the page content */
+      /* an uncompressed stream */
     }
-    i = e + 9;
   }
   return out;
 }
@@ -168,8 +164,9 @@ function toUnicodeMap(pdf: Uint8Array): Map<number, string> {
       const body = block[1]!;
       for (const m of body.matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*\[([\s\S]*?)\]/g)) {
         const lo = Number.parseInt(m[1]!, 16);
-        [...m[3]!.matchAll(/<([0-9a-fA-F]+)>/g)].forEach((x, i) => {
-          map.set(lo + i, uni(x[1]!));
+        // A glyph may map to several Unicode code units (e.g. the fi ligature).
+        [...m[3]!.matchAll(/<([0-9a-fA-F\s]+)>/g)].forEach((x, i) => {
+          map.set(lo + i, uni(x[1]!.replace(/\s/g, "")));
         });
       }
       const scalar = body.replace(/\[[\s\S]*?\]/g, "");
@@ -302,6 +299,31 @@ describe("PDF export", () => {
   }
 
   const scene = sceneOf(ROOM);
+
+  for (const file of examples()) {
+    const source = readFileSync(file, "utf8");
+    const plan = parse(source).plan;
+    if (!plan?.scale) continue;
+    const scale = plan.scale;
+    it(`prints an accurate scale on every page of ${file}`, async () => {
+      const result = compile(source, { world: worldFor(dirname(file)) });
+      expect(result.errors).toEqual([]);
+      for (const page of result.pages?.map((p) => p.scene) ?? [result.scene!]) {
+        const pdf = await toPdf(page);
+        const strings = pdfStrings(pdf);
+        const row = strings.indexOf("SCALE");
+        expect(row).toBeGreaterThanOrEqual(0);
+        expect(strings[row + 1]).toBe(plan.paper ? scale : "NOT TO SCALE");
+        if (plan.paper) {
+          const [width, height] = mediaBox(pdf);
+          const pointsPerMm = 72 / 25.4 / Number(scale.split(":")[1]);
+          for (const measured of [width / page.width, height / page.height]) {
+            expect(Math.abs(measured / pointsPerMm - 1)).toBeLessThanOrEqual(0.001);
+          }
+        }
+      }
+    });
+  }
 
   it("produces a valid PDF (magic header + EOF trailer)", async () => {
     const pdf = await toPdf(scene);
@@ -563,6 +585,7 @@ describe("PDF export", () => {
         nodes: s.nodes,
         title: s.title,
         scale: s.scale,
+        hasPaper: !!s.sheet,
       });
       // Same content, wrong place — which is exactly what makes it easy to miss.
       expect(fallback.titleBlock?.rows).toEqual(stored.titleBlock?.rows);

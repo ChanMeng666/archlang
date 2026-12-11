@@ -76,7 +76,7 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
         "baseline": "central",
         "size": 158.39999999999998,
         "t": "text",
-        "value": "24.0 m²",
+        "value": "22.3 m²",
       },
     },
     {
@@ -138,7 +138,7 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
         "baseline": "central",
         "size": 158.39999999999998,
         "t": "text",
-        "value": "9.0 m²",
+        "value": "8.1 m²",
       },
     },
     {
@@ -200,7 +200,7 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
         "baseline": "central",
         "size": 158.39999999999998,
         "t": "text",
-        "value": "4.2 m²",
+        "value": "3.7 m²",
       },
     },
     {
@@ -262,7 +262,7 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
         "baseline": "central",
         "size": 158.39999999999998,
         "t": "text",
-        "value": "4.8 m²",
+        "value": "4.1 m²",
       },
     },
     {

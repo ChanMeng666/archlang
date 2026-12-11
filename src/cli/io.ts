@@ -120,6 +120,8 @@ export interface Args {
   overlay?: string;
   /** `--error-svg`: on a broken plan, still emit a self-describing error-card image. */
   errorSvg?: boolean;
+  /** `--keep-source`: (md) keep each rendered block's source after its image, folded. */
+  keepSource?: boolean;
   /** `--accessible`: emit <title>/<desc>/role/aria accessibility metadata into the SVG. */
   accessible?: boolean;
   /** `--acc-id-prefix <p>`: with `--accessible`, the `<title>`/`<desc>` id prefix. */
@@ -275,6 +277,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "-q": { key: "quiet", kind: "boolean" },
   "--force": { key: "force", kind: "boolean" },
   "--error-svg": { key: "errorSvg", kind: "boolean" },
+  "--keep-source": { key: "keepSource", kind: "boolean" },
   "--accessible": { key: "accessible", kind: "boolean" },
   "--acc-id-prefix": { key: "accIdPrefix", kind: "string" },
   "--strict": { key: "strict", kind: "boolean" },
@@ -527,6 +530,11 @@ function catalogFixLine(d: Diagnostic): string {
 export function emitDiagnosticsHuman(io: CliIo, source: string, diags: Diagnostic[], quiet?: boolean): void {
   if (quiet) return;
   for (const d of diags) io.stderr.write(`${formatDiagnostic(source, d)}${catalogFixLine(d)}\n\n`);
+}
+
+/** Stage A keeps the overlap code and promotes its severity only on strict CLI output. */
+export function strictDiagnostics(diags: Diagnostic[], strict?: boolean): Diagnostic[] {
+  return strict ? diags.map((d) => (d.code === "W_ROOM_OVERLAP" ? { ...d, severity: "error" } : d)) : diags;
 }
 
 export const hasErrors = (diags: Diagnostic[]): boolean => diags.some((d) => d.severity === "error");

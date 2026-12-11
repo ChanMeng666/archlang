@@ -6,7 +6,7 @@
  *
  * Invariant: arithmetic over the resolved extent, never a rendering, so `describe()` and
  * `toScene()` read one answer; the sheet changes annotation sizes, never geometry.
- * Step meter: nothing here calls `chargeSteps`.
+ * The sized opening-tag reservation charges the resolver on a placement cache miss.
  */
 
 import type { AutoDimsMode, PlanNode, Point, SheetTextNode } from "../ast.js";
@@ -14,12 +14,26 @@ import type { Diagnostic } from "../diagnostics.js";
 import { fmt3, MODEL_RANGE_MM, maxScaleDenominator, outOfRangeDiagnostic } from "../num-format.js";
 import type { Registry } from "../registry.js";
 import { extendBounds, outerFaceBounds } from "../geometry.js";
+import { LABEL_AREA_DROP } from "../text-layout.js";
 import { reachPoints, titleRows } from "../chrome-layout.js";
 import type { DrawnAt, DrawnExtent, ResolvedSheet, SheetFitInput } from "../sheet.js";
-import { drawingOverrun, paperMm, resolveSheetDrawn, scaleDenominator, sizesAtScale, usablePlanMm } from "../sheet.js";
+import {
+  drawingOverrun,
+  paperMm,
+  resolveSheetDrawn,
+  resolveSheetScale,
+  scaleDenominator,
+  sizesAtScale,
+  usablePlanMm,
+} from "../sheet.js";
 import { sheetText } from "../sheet-text.js";
 import { dimStrokes, dimTextPrim, synthCurveDims } from "../elements/dim.js";
-import { planTableRows } from "../sheet-tables.js";
+import { chargeOpeningTagSetup, openingTagFrames, type PaperOpeningTags } from "../opening-schedule.js";
+import { chargeSteps } from "../expr.js";
+import { stampNeedsBasis } from "../room-stamp.js";
+import { type StampAreas, StampAreaPlan } from "../analyze/stamp-areas.js";
+import { withNetAreaBudget } from "../analyze/net-area-memo.js";
+import { measureRoomAreas, planTableRows } from "../sheet-tables.js";
 import { axisPrims, NO_REACH } from "../axes.js";
 import type { RAxis, RDim, RZone, RWall, RRoom, RFurniture, ROutdoor, ResolvedElement, ResolvedPlan } from "./types.js";
 
@@ -50,10 +64,11 @@ export function sheetExtents(
   text: SheetTextNode | undefined,
   autoDims: AutoDimsMode | undefined,
   axes: readonly RAxis[] | undefined,
-): { building: { w: number; h: number }; drawn: (denom: number) => DrawnExtent } {
-  const rects = elements
-    .filter((e): e is RRoom => e.kind === "room")
-    .map((r) => ({ x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h }));
+  openingScheduleSizes?: true,
+  stampAreas?: StampAreas,
+) {
+  const rooms = elements.filter((e): e is RRoom => e.kind === "room");
+  const rects = rooms.map((r) => ({ x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h }));
   const ob = outerFaceBounds(walls, rects);
   const building = Number.isFinite(ob.minX) ? { w: ob.maxX - ob.minX, h: ob.maxY - ob.minY } : { w: 0, h: 0 };
 
@@ -76,10 +91,50 @@ export function sheetExtents(
   // curve is drawn the same way, from the arc's centre, which can stand well past the building.
   const dims = elements.filter((e): e is RDim => e.kind === "dim");
   if (autoDims && autoDims !== "walls") synthCurveDims({ walls, elements, sheetText: text }, dims);
-  const fmt = sheetText(text?.entries).mm;
+  const wording = sheetText(text?.entries);
+  const fmt = wording.mm;
+  // Fit, its overflow diagnostic and the issued page all read this storey's placement
+  // at the chosen denominator. A finish pass may also measure other denominators.
+  let cachedTags: (PaperOpeningTags & { denom: number }) | undefined;
+  const tagsAt = (denom: number): PaperOpeningTags | undefined => {
+    if (!openingScheduleSizes || !Number.isFinite(db.minX)) return undefined;
+    if (cachedTags?.denom !== denom) {
+      chargeOpeningTagSetup(elements, walls);
+      cachedTags = {
+        denom,
+        bounds: Number.isFinite(ob.minX) ? ob : db,
+        frames: openingTagFrames(
+          elements,
+          sizesAtScale(denom, 1),
+          (e) => registry.byKind.get(e.kind)?.yieldsWalls?.(e),
+          wording,
+          { work: { charge: chargeSteps } },
+        ),
+      };
+    }
+    return cachedTags;
+  };
+  const pins = rooms.filter((room) => room.labelAt !== undefined);
+  // Only an outlying pin can make sheet fit depend on the note. Reuse this decision at every scale.
+  let areaNote: boolean | undefined;
   const drawn = (denom: number): DrawnExtent => {
     const b = { ...db };
     const sizes = sizesAtScale(denom, 1);
+    let labelBottom = db.maxY;
+    for (const room of pins) {
+      const drop = room.label ? sizes.roomFont * LABEL_AREA_DROP : 0;
+      labelBottom = Math.max(labelBottom, room.labelAt!.y + drop + sizes.areaFont / 2);
+    }
+    if (labelBottom > db.maxY && areaNote === undefined) {
+      if (stampAreas) {
+        const areas = stampAreas();
+        areaNote = rooms.some((room) => stampNeedsBasis(room, areas.get(room.id)));
+      } else {
+        const standing = walls.filter((wall) => wall.status !== "demolish");
+        const areas = withNetAreaBudget(() => measureRoomAreas(rooms, standing));
+        areaNote = rooms.some((room) => stampNeedsBasis(room, areas.get(room)));
+      }
+    }
     const ext = (x: number, y: number): void => extendBounds(b, x, y);
     for (const dm of dims) {
       const s = dimStrokes(dm, sizes);
@@ -96,6 +151,11 @@ export function sheetExtents(
     // extent here describes.
     const inked = { ...b };
     const a = { ...db };
+    // Like an axis across its direction, a tag can reach beyond the drawing but never pushes a bubble out.
+    for (const { at, hw, hh } of tagsAt(denom)?.frames ?? []) {
+      extendBounds(a, at.x - hw, at.y - hh);
+      extendBounds(a, at.x + hw, at.y + hh);
+    }
     if (Number.isFinite(db.minX)) {
       for (const ax of axes ?? [])
         for (const p of axisPrims(ax, db, sizes.dimFont, NO_REACH))
@@ -110,6 +170,7 @@ export function sheetExtents(
     // NaN, and the drawn extent is 0 × 0, which no area overruns.
     return {
       ...(Number.isFinite(b.minX) ? { w: b.maxX - b.minX, h: b.maxY - b.minY } : { w: 0, h: 0 }),
+      ...(areaNote && labelBottom > db.maxY ? { footerReach: labelBottom - db.maxY } : {}),
       beyond: { top: ob.minY - db.minY, right: db.maxX - ob.maxX, bottom: db.maxY - ob.maxY, left: ob.minX - db.minX },
       ink: {
         top: db.minY - inked.minY,
@@ -120,7 +181,7 @@ export function sheetExtents(
       across: { top: db.minY - a.minY, right: a.maxX - db.maxX, bottom: a.maxY - db.maxY, left: db.minX - a.minX },
     };
   };
-  return { building, drawn };
+  return { building, drawn, tagsAt };
 }
 
 /**
@@ -184,10 +245,15 @@ export function resolveSheet(
   siteBoundary: readonly Point[] | undefined,
   registry: Registry,
   axes: readonly RAxis[] | undefined,
-): ResolvedSheet | undefined {
+) {
   if (!ast.paper) return undefined;
+  const stampAreas = ast.schedule ? undefined : new StampAreaPlan().register(elements, walls);
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
-  const { building: extent, drawn } = sheetExtents(
+  const {
+    building: extent,
+    drawn,
+    tagsAt,
+  } = sheetExtents(
     elements,
     walls,
     siteBoundary,
@@ -195,6 +261,8 @@ export function resolveSheet(
     ast.sheetText,
     ast.autoDims,
     axesMeasured(axes, diagnostics),
+    ast.openingScheduleSizes,
+    stampAreas,
   );
   const at: DrawnAt = (denom) => [drawn(denom)];
   // A sheet always carries a SCALE row (the effective scale is stamped in below), so the
@@ -223,7 +291,7 @@ export function resolveSheet(
       notes: ast.notes,
     }),
   };
-  const sheet = resolveSheetDrawn(ast.paper, scaleInRange(ast, diagnostics), fit, at);
+  const sheet = resolveSheetDrawn(resolveSheetScale(ast.paper, scaleInRange(ast, diagnostics), fit), fit, at);
   // Exactly one of the two, never both. The drawn extent CONTAINS the building, so
   // `fits === false` implies `drawingFits === false`, and the second warning would repeat
   // the first on every plan it already covers — noise, and `W_SCALE_OVERFLOW` already names
@@ -231,7 +299,7 @@ export function resolveSheet(
   // see: the building fits and the drawing still does not.
   if (!sheet.fits) diagnostics.push(scaleOverflowDiagnostic(ast, sheet, fit));
   else if (!sheet.drawingFits) diagnostics.push(drawingOverflowDiagnostic(ast, sheet, fit, at));
-  return sheet;
+  return { sheet, openingTags: tagsAt(sheet.denom), stampAreas };
 }
 
 /**

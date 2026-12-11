@@ -39,7 +39,8 @@ import type {
 } from "./ir.js";
 import type { PlanNode, Point } from "./ast.js";
 import type { CeilingFacts } from "./datum.js";
-import { polygonArea, polygonBounds } from "./geometry/polygon.js";
+import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
+import { polygonArea, polygonBounds, VERTEX_EPS } from "./geometry/polygon.js";
 import { voidPieces } from "./elements/void.js";
 import { storeyNetAreaBands, withNetAreaBudget } from "./analyze/net-area-memo.js";
 import { grossInternalArea } from "./analyze/gross-area.js";
@@ -55,6 +56,7 @@ import {
   buildDoorAccessGraph,
   buildingGround,
   outdoorsOf,
+  largestPerimeterGapEdges,
   DEFAULT_TOL,
   separateBalconies,
   type AnalyzeOptions,
@@ -67,8 +69,9 @@ import { symmetryFacts } from "./analyze/symmetry.js";
 import { syntaxFacts } from "./analyze/syntax.js";
 import { dependsFacts, indexStatements, type StatementIndex } from "./analyze/depends.js";
 import { keepFacts } from "./analyze/keep-facts.js";
-import { buildInputGraph } from "./plan-json.js";
-import { roomSchedule } from "./sheet-tables.js";
+import { buildInputGraph } from "./plan-json/input-graph.js";
+import { inZone, netRoomTotal, outlineRoomTotal } from "./analyze/room-union.js";
+import { measureRoomAreas, roomScheduleFromAreas } from "./sheet-tables.js";
 // The page→compass conversion and the `site` derivation live in ONE module: the site
 // layer's lint rule asks the same question of the same windows, and a second place to
 // apply the north rotation is a second place to get it wrong.
@@ -217,6 +220,8 @@ export type { DiffWallFact, DiffHostFact, DiffFabric } from "./describe/fabric.j
 
 /** Options for {@link describe}; the shared analysis options plus an adjacency tolerance. */
 export interface DescribeOptions extends AnalyzeOptions {
+  /** Report net room figures in captions and qualify outline figures and totals. Default false. */
+  captionAreaBasis?: boolean;
   /**
    * How close (in mm) two room edges may be and still count as adjacent, and how
    * close an opening must be to a room edge to count as serving it. Defaults to
@@ -319,10 +324,37 @@ export { northQuarterTurns };
 /** How many rooms to name in a caption before collapsing the rest to "and N more". */
 const CAPTION_ROOM_CAP = 8;
 
+interface CaptionAreaBasis {
+  walled: Set<string>;
+  allWalled: boolean;
+}
+
+/** A wall-backed outline may be named more precisely. On large inputs the general
+ * outline wording is always true, even when checking every edge would cost too much. */
+function captionBasis(ir: ResolvedPlan): CaptionAreaBasis {
+  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+  const segments = ir.walls.flatMap((w) => segmentsOfWall(w));
+  const straight = segments.filter((s) => !s.arc);
+  const walled = new Set<string>();
+  let remaining = 100_000;
+  for (const r of rooms) {
+    remaining -= roomCurveCount(r) * segments.length;
+    if (!segments.length || remaining < 0) break;
+    if (
+      roomEdges(r).every(
+        (edge) => largestPerimeterGapEdges([edge], edge.t === "arc" ? segments : straight, VERTEX_EPS) <= VERTEX_EPS,
+      )
+    ) {
+      walled.add(r.id);
+    }
+  }
+  return { walled, allWalled: rooms.length > 0 && rooms.every((r) => walled.has(r.id)) };
+}
+
 /** The minimal slice of a summary the caption is composed from. */
 interface CaptionInput {
   plan: string;
-  rooms: Pick<RoomSummary, "id" | "label" | "area_m2">[];
+  rooms: Pick<RoomSummary, "id" | "label" | "area_m2" | "net_area_m2">[];
   totals: SceneSummary["totals"];
   /** Door/opening ids that connect the exterior to a room (from the access graph). */
   entrances: string[];
@@ -358,12 +390,20 @@ const roomsText = (n: number): string => `${n} room${n === 1 ? "" : "s"}`;
  * 7 rooms, 112 m² total; level 1 "Ground" (3 rooms, 56 m², 3 doors, 2 windows; entrance via
  * front): Hall (15.4 m²), …`. Nothing after the opening clause is the building's.
  */
-export function buildCaption(s: CaptionInput): string {
+export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, buildingWalled = basis?.allWalled): string {
+  const area = (m2: number, walled = basis?.allWalled, rooms = s.totals.rooms): string =>
+    `${fmt2(m2)} m²${basis && rooms > 0 ? (walled ? " to wall centrelines" : " on room outlines") : ""}`;
   const named = s.plan ? `"${s.plan}" — a` : "A";
   let list = "";
   if (s.rooms.length > 0) {
     const shown = s.rooms.slice(0, CAPTION_ROOM_CAP);
-    const parts = shown.map((r) => `${r.label ?? r.id} (${fmt2(r.area_m2)} m²)`);
+    const parts = shown.map((r) => {
+      const figure =
+        basis && r.net_area_m2 !== undefined
+          ? `${fmt2(r.net_area_m2)} m²${r.net_area_m2 === r.area_m2 ? "" : " net"}`
+          : area(r.area_m2, basis?.walled.has(r.id));
+      return `${r.label ?? r.id} (${figure})`;
+    });
     const more = s.rooms.length - shown.length;
     list = `: ${parts.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
   }
@@ -382,12 +422,12 @@ export function buildCaption(s: CaptionInput): string {
 
   const b = s.building;
   if (b) {
-    const facts = [roomsText(s.totals.rooms), `${fmt2(s.totals.floor_area_m2)} m²`, ...counts].join(", ");
+    const facts = [roomsText(s.totals.rooms), area(s.totals.floor_area_m2), ...counts].join(", ");
     const level = `level ${b.level}${b.name !== undefined ? ` "${b.name}"` : ""}`;
-    return `${named} ${b.levels}-level floor plan, ${roomsText(b.rooms)}, ${fmt2(b.floor_area_m2)} m² total; ${level} (${facts}${entrance ? `; ${entrance}` : ""})${list}.`;
+    return `${named} ${b.levels}-level floor plan, ${roomsText(b.rooms)}, ${area(b.floor_area_m2, buildingWalled, b.rooms)} total; ${level} (${facts}${entrance ? `; ${entrance}` : ""})${list}.`;
   }
 
-  let out = `${named} ${s.totals.rooms}-room floor plan, ${fmt2(s.totals.floor_area_m2)} m² total${list}`;
+  let out = `${named} ${s.totals.rooms}-room floor plan, ${area(s.totals.floor_area_m2)} total${list}`;
   if (counts.length > 0) out += `; ${counts.join(", ")}`;
   if (entrance) out += `${counts.length > 0 ? ", " : "; "}${entrance}`;
   return `${out}.`;
@@ -396,12 +436,11 @@ export function buildCaption(s: CaptionInput): string {
 /**
  * The caption for an already-resolved plan (the {@link compile} path, which has the
  * IR but not a {@link SceneSummary}). Reuses the real {@link summarize} so it stays
- * byte-identical to `describe(source).caption`; no re-parse. See ADR 0007's opt-in
+ * byte-identical to the area-qualified `describe` caption; no re-parse. See ADR 0007's opt-in
  * pattern — this only runs in accessible mode.
  */
 export function captionForPlan(ir: ResolvedPlan, tol: number = DEFAULT_TOL): string {
-  const s = summarize(ir, tol, [], [], false, undefined, false);
-  return buildCaption({ plan: s.plan, rooms: s.rooms, totals: s.totals, entrances: s.access.entrances });
+  return summarize(ir, tol, [], [], false, undefined, false, [], NO_DOORS, captionBasis(ir)).caption;
 }
 
 /**
@@ -414,7 +453,12 @@ export function levelCaptions(
   tol = DEFAULT_TOL,
 ): string[] {
   return storeyCaptions(
-    levels.map((l) => ({ level: l.level, name: l.name, s: summarize(l.ir, tol, [], [], false, undefined, false) })),
+    levels.map((l) => ({
+      level: l.level,
+      name: l.name,
+      basis: captionBasis(l.ir),
+      s: summarize(l.ir, tol, [], [], false, undefined, false),
+    })),
   );
 }
 
@@ -422,28 +466,34 @@ export function levelCaptions(
 type CaptionSource = Pick<SceneSummary, "plan" | "rooms" | "totals" | "access">;
 
 /**
- * The building's floor area: the storeys' `floor_area_m2` (each its rooms' rounded figures
- * summed) summed lowest first and rounded, as an intent's printed total is (`src/intent.ts`).
+ * The building's floor area: sum the printed storey totals, lowest first, and round once.
  */
 const buildingFloorArea = (storeys: readonly CaptionSource[]): number =>
   r2(storeys.reduce((n, s) => n + s.totals.floor_area_m2, 0));
 
 /** Each storey's {@link buildCaption}, led by the building's figures. */
-function storeyCaptions(storeys: readonly { level: number; name?: string; s: CaptionSource }[]): string[] {
+function storeyCaptions(
+  storeys: readonly { level: number; name?: string; s: CaptionSource; basis?: CaptionAreaBasis }[],
+): string[] {
   const all = storeys.map((x) => x.s);
   const building = {
     levels: storeys.length,
     rooms: all.reduce((n, s) => n + s.totals.rooms, 0),
     floor_area_m2: buildingFloorArea(all),
   };
-  return storeys.map(({ level, name, s }) =>
-    buildCaption({
-      plan: s.plan,
-      rooms: s.rooms,
-      totals: s.totals,
-      entrances: s.access.entrances,
-      building: { ...building, level, ...(name !== undefined ? { name } : {}) },
-    }),
+  const buildingWalled = building.rooms > 0 && storeys.every((st) => st.s.rooms.length === 0 || st.basis?.allWalled);
+  return storeys.map(({ level, name, s, basis }) =>
+    buildCaption(
+      {
+        plan: s.plan,
+        rooms: s.rooms,
+        totals: s.totals,
+        entrances: s.access.entrances,
+        building: { ...building, level, ...(name !== undefined ? { name } : {}) },
+      },
+      basis,
+      buildingWalled,
+    ),
   );
 }
 
@@ -562,6 +612,7 @@ function summarizeStorey(
   /** The storey's doors over a lower storey's footprint that are no way in (RM9.10,
    *  `buildingGround().notWayIn`): `access` counts no room from them. */
   notWayIn: ReadonlyMap<string, number> = NO_DOORS,
+  basis?: CaptionAreaBasis,
 ): Omit<SceneSummary, "ok" | "diagnostics"> {
   const roomEls = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const doorEls = ir.elements.filter((e): e is RDoor => e.kind === "door");
@@ -797,7 +848,9 @@ function summarizeStorey(
   const ob = outerFaceBounds(ir.walls, [...roomRects.values()]);
   const bbox_outer = Number.isFinite(ob.minX) ? { w: ob.maxX - ob.minX, h: ob.maxY - ob.minY } : { w: 0, h: 0 };
 
-  const floorArea = r2(rooms.reduce((s, r) => s + r.area_m2, 0));
+  const union = ir._roomUnions;
+  const netFloor = netRoomTotal(rooms, (r) => r.net_area_m2, union?.all);
+  const floorArea = outlineRoomTotal(rooms, (r) => r.area_m2, union?.all);
   // Skipped on the accessible-caption path (`captionForPlan`, inside `compile()`): the caption
   // never reads it, so `compile()` does none of this unbudgeted work.
   const gia = withGrossArea ? grossInternalArea(ir.walls) : null;
@@ -825,38 +878,33 @@ function summarizeStorey(
         : { gross_internal_area_omitted: gia.reason }),
     ...(leavesOut.length > 0 ? { gross_internal_area_leaves_out: leavesOut } : {}),
     // Never a sum over a subset: one omitted room omits the total.
-    ...(rooms.every((r) => r.net_area_m2 !== undefined)
-      ? { net_floor_area_m2: r2(rooms.reduce((s, r) => s + (r.net_area_m2 ?? 0), 0)) }
-      : {}),
-    // Summed from the same already-rounded per-surface numbers the rows report, the way
-    // `floor_area_m2` is summed from the rooms — so the total and the list can never
-    // disagree by a rounding step. Spread, so a plan with no ground has no key at all.
+    ...(netFloor !== undefined ? { net_floor_area_m2: netFloor } : {}),
+    // Outdoor area keeps the sum of the rounded surface rows. Spread, so a plan with no ground has no key at all.
     ...(outdoor.length > 0 ? { outdoor_area_m2: r2(outdoor.reduce((s, o) => s + o.area_m2, 0)) } : {}),
   };
 
   // Declared zones. Membership ROLLS UP through nesting (`west` contains everything in
-  // `west.galleries`), and each area is summed from the same rounded per-room number
-  // `totals.floor_area_m2` uses, so a zone's figure and the room list can never disagree.
+  // `west.galleries`). Each zone measures the union on the same basis as the storey.
   const areaOf = new Map<string, number>(rooms.map((r) => [r.id, r.area_m2]));
   const zones: ZoneSummary[] | undefined =
     ir.zones && ir.zones.length > 0
       ? ir.zones.map((z) => {
-          const members = roomEls.filter((r) => inZone(r._zone, z.path)).map((r) => r.id);
+          const members = roomEls.filter((r) => inZone(r._zone, z.path));
           return {
             id: z.id,
             ...(z.label !== undefined ? { label: z.label } : {}),
             path: z.path,
             ...(ir.level !== undefined ? { level: ir.level } : {}),
-            rooms: members,
+            rooms: members.map((r) => r.id),
             room_count: members.length,
-            floor_area_m2: r2(members.reduce((s, id) => s + (areaOf.get(id) ?? 0), 0)),
+            floor_area_m2: outlineRoomTotal(members, (r) => areaOf.get(r.id) ?? 0, union?.zones.get(z.path)),
           };
         })
       : undefined;
 
   return {
     plan: ir.name,
-    caption: buildCaption({ plan: ir.name, rooms, totals, entrances: access.entrances }),
+    caption: buildCaption({ plan: ir.name, rooms, totals, entrances: access.entrances }, basis),
     ...(ir.accTitle !== undefined ? { accTitle: ir.accTitle } : {}),
     ...(ir.accDescr !== undefined ? { accDescr: ir.accDescr } : {}),
     units: ir.units,
@@ -949,7 +997,9 @@ function summarizeStorey(
     // and this JSON never disagree, a figure omitted past the total included. Opt-in only.
     // `ir.zones` is passed for exactly the same reason: the rows here must be the rows drawn,
     // grouping included.
-    ...(ir.schedule === "rooms" ? { schedule: roomSchedule(roomEls, ir.zones, ir.walls).rows } : {}),
+    ...(ir.schedule === "rooms"
+      ? { schedule: roomScheduleFromAreas(roomEls, ir.zones, measureRoomAreas(roomEls, ir.walls), union).rows }
+      : {}),
     ...(zones ? { zones } : {}),
     // Opt-in derived facts: computed and present ONLY when requested, so the default
     // summary is byte-identical. The logic lives in `analyze/symmetry.ts`/`analyze/syntax.ts`.
@@ -957,15 +1007,6 @@ function summarizeStorey(
     ...(facts.includes("syntax") ? { syntax: syntaxFacts(access) } : {}),
     ...(facts.includes("depends") && statements ? { depends: dependsFacts(ir, statements) } : {}),
   };
-}
-
-/**
- * Does an element declared in zone `member` belong to the zone at `path`? True for the
- * zone itself and for anything nested inside it — membership rolls up, and the test is on
- * whole dotted segments, so `west` never captures `westwing`.
- */
-function inZone(member: string | undefined, path: string): boolean {
-  return member !== undefined && (member === path || member.startsWith(`${path}.`));
 }
 
 /**
@@ -1057,9 +1098,11 @@ function summarizeResolved(
   // Multi-storey: the top-level facts are the LOWEST storey (`levels[0].ir === ir`), and
   // `levels` adds one same-shaped summary per storey. `summarize` is reused verbatim per
   // level, so a storey's facts can never be computed a second, different way.
+  const basisOf = (plan: ResolvedPlan) => (opts.captionAreaBasis ? captionBasis(plan) : undefined);
+  const bases = levels.map((l) => basisOf(l.ir));
   const perLevel: LevelSummary[] | undefined =
     levels.length > 0
-      ? levels.map((l) => {
+      ? levels.map((l, i) => {
           // The section marks are the plan's (RM6.1): the top-level summary carries them, no storey.
           const { sections: _plans, ...facts } = summarize(
             l.ir,
@@ -1071,6 +1114,7 @@ function summarizeResolved(
             true,
             arrivalRoomsOn(l.level),
             notWayInOn(l.level),
+            bases[i],
           );
           return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), ...facts };
         })
@@ -1087,12 +1131,13 @@ function summarizeResolved(
     true,
     levels.length > 0 ? arrivalRoomsOn(levels[0]!.level) : [],
     levels.length > 0 ? notWayInOn(levels[0]!.level) : NO_DOORS,
+    levels.length ? bases[0] : basisOf(ir),
   );
   // RM9.2: on two or more storeys every caption leads with the building's figures; the top level
   // repeats the lowest storey's, as every top-level fact does. Assigned in place, so the key keeps
   // its position.
   if (perLevel && perLevel.length > 1) {
-    const caps = storeyCaptions(perLevel.map((l) => ({ level: l.level, name: l.name, s: l })));
+    const caps = storeyCaptions(perLevel.map((l, i) => ({ level: l.level, name: l.name, s: l, basis: bases[i] })));
     perLevel.forEach((l, i) => {
       l.caption = caps[i]!;
     });

@@ -32,7 +32,7 @@ vi.mock("../src/analyze/circulation.js", async (importOriginal) => {
 });
 
 const { lint } = await import("../src/index.js");
-const { MAX_ATTRIBUTION_MEASURES } = await import("../src/lint/rules/circulation-facts.js");
+const { MAX_ATTRIBUTION_MEASURES } = await import("../src/lint/work.js");
 
 const fixture = (name: string) => readFileSync(join(__dirname, "fixtures", name), "utf8");
 

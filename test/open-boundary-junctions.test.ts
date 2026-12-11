@@ -14,6 +14,7 @@
  * against it. A moved row is a finding to explain (`docs/testing.md` section 3), never a re-pin.
  */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import type { Diagnostic } from "../src/index.js";
@@ -32,8 +33,8 @@ const REFUSED = ["E_OPENING_NIB"];
 const TODAY: [string, string, string][] = [
   ["a narrower opening", NIB.narrower, "23f56a8d98643ccd2f4cac2f5cfa1dfa09fb8c84cd8eea177f42ba37cf968293"], // still refused, and `W_SWING_ROOM_NOT_ADJACENT` no longer follows the refusal (#401 residue); AF9 (was 894a64b8): the refusal gains a maybe-incorrect move fix, `at 1632.5 from start`; with it taken out the old digest returns
   ["no clause", NIB.closed, "7f10eb9d7f700523b46a683ed2952666a829249373a244f2abe038d2562a1a9f"], // still refused, and `W_SWING_ROOM_NOT_ADJACENT` no longer follows the refusal (#401 residue); AF9 (was ac0fea08): the refusal gains a maybe-incorrect move fix, `at 1632.5 from start`; with it taken out the old digest returns
-  ["by point, narrower", NIB.byPointNarrower, "f5a70b89aeeb392e320e87d42716d699f46eb48f8983cc683ab585269a97a62f"],
-  ["across, narrower", NIB.acrossLineNarrower, "a80f92c33ea8b4ee1ba96ca145ccc78ee995a31392a35ac8d5965d68d10d6b5c"],
+  ["by point, narrower", NIB.byPointNarrower, "27c2b55b86cf688774bf00ccb2604672b9967b38391741dfc3088e6678c4c586"], // net room stamps and basis note (was f5a70b89)
+  ["across, narrower", NIB.acrossLineNarrower, "59fb6044cb3eac9bb693d559e898295bc4152411166be7dce86b6ee5366b8c9c"], // net room stamps and basis note (was a80f92c3)
   ["under, narrower", NIB_HOSTS.underNarrower, "d11c86aac016c9ff1613fc2a243d94e7dcaa42596de926db1987d87941aa2109"], // still refused, and `W_SWING_ROOM_NOT_ADJACENT` no longer follows the refusal (#401 residue); AF9 (was 67631e9c): the refusal gains a maybe-incorrect move fix, `at 1850 from start`; with it taken out the old digest returns
 ];
 

@@ -43,6 +43,8 @@
  */
 
 import type { Point } from "../../ast.js";
+import { buildingOutlines, MAX_GROSS_AREA_TESTS } from "../../analyze/gross-area.js";
+import { arcCurve, curvesOfLoop, lineBox, shellCrossings } from "../../analyze/net-area.js";
 import {
   type AccessConnector,
   edgeWallCover,
@@ -53,8 +55,10 @@ import {
   roomUses,
 } from "../../analyze.js";
 import {
+  END_STATIONS,
   endsOfWall,
   inDrawnWall,
+  isFreeWallEnd,
   isStraightRun,
   openShells,
   type ShellEnd,
@@ -73,9 +77,18 @@ import {
 } from "../../analyze/wall-faces.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { MAX_EVAL_STEPS } from "../../expr.js";
-import { distPointToWallSegment, type WallSegment, wallFaceProbes } from "../../geometry.js";
+import {
+  distPointToSegment,
+  distPointToWallSegment,
+  segmentLength,
+  segmentPointAlong,
+  segmentsOfWall,
+  type WallSegment,
+  wallFaceProbes,
+} from "../../geometry.js";
 import { arcContainsRay, arcSteps, distPointToArc } from "../../geometry/arc.js";
-import { edgeMid, edgeTangentAt } from "../../geometry/band.js";
+import { type EdgeLoop, edgeMid, edgeTangentAt, loopsContain, loopWinding, SNAP_MM } from "../../geometry/band.js";
+import { roomEdges } from "../../geometry/room-ring.js";
 import { type GridBox, overlapIndex } from "../../geometry/grid-index.js";
 import { collinearOverlapLength, rectRing } from "../../geometry/polygon.js";
 import type { RDoor, ROpening, ResolvedPlan, RRoom, RWall } from "../../ir.js";
@@ -592,13 +605,16 @@ const FACES = new WeakMap<ResolvedPlan, WallFaces | WallFacesRefused | null>();
  * ({@link WallFacesRefused}: past `MAX_FACE_WALL_SEGMENTS` or `MAX_ENCLOSURE_FACES`), in which
  * case both face rules are silent on the storey.
  */
-const facesOf = (ctx: LintContext): WallFaces | null => {
+const facesOf = (ctx: LintContext, requireFloor = false): WallFaces | null => {
   const ir = ctx.ir;
   // The budget is charged against everything the two rules will measure: the cover each face is
   // measured against (rooms, surfaces, voids, runs) and the rooms measured against the faces.
   if (!FACES.has(ir)) FACES.set(ir, wallFaces(ir.walls, [...ctx.rooms, ...nonRoomCover(ctx)], ctx.rooms));
   const wf = FACES.get(ir) ?? null;
-  if (wf === null) return null;
+  if (wf === null) {
+    if (requireFloor) ctx.skip("unmeasured-floor");
+    return null;
+  }
   if ("refused" in wf) {
     // Over a counted budget: the rule asking judges nothing on this storey, and says so in the
     // coverage report (filed under its own family by the fold).
@@ -902,6 +918,138 @@ export const roomOutsideShell: LintRule = {
           ],
         }),
       );
+    }
+    return out;
+  },
+};
+
+/** An annex closed by a porch screen can have real floor beyond the exterior-only
+ * rings. A room corroborates that floor when the walls enclose it in full. */
+function supportedFloors(ctx: LintContext): EdgeLoop[] | null {
+  const out = ctx.ir.elements.flatMap((e) => (e.kind === "outdoor" ? [roomEdges(e)] : []));
+  if (!ctx.rooms.length) return out;
+  const faces = facesOf(ctx, true);
+  if (!faces) return null;
+  for (const room of ctx.rooms) {
+    const floor = roomOutside(faces, room);
+    if (!floor) {
+      ctx.skip("unmeasured-floor", room);
+      return null;
+    }
+    if (floor.inFaces > 0 && floor.area <= EPS) out.push(roomEdges(room));
+  }
+  return out;
+}
+
+function distanceToLoop(p: Point, loop: EdgeLoop): number {
+  let nearest = Infinity;
+  for (const e of loop)
+    nearest = Math.min(nearest, e.t === "line" ? distPointToSegment(p, e.a, e.b) : distPointToArc(p, e.arc));
+  return nearest;
+}
+
+/** Containment is constant between crossings. An endpoint or an interval midpoint
+ * witnesses the reported distance, which need not be the mathematical maximum. */
+function witnessedDepth(seg: WallSegment, cuts: number[], distance: (p: Point) => number): number {
+  let depth = Math.max(distance(seg.a), distance(seg.b));
+  const length = segmentLength(seg);
+  for (let i = 1; i < cuts.length; i++) {
+    const left = cuts[i - 1]!;
+    const right = cuts[i]!;
+    if (right > left) depth = Math.max(depth, distance(segmentPointAlong(seg, (length * (left + right)) / 2)));
+  }
+  return depth;
+}
+
+/** Check declared indoor walls. Other category names are author-defined: a garden wall
+ * can host a real gate. Fences and site boundaries never enter ir.walls. */
+export const wallOutsideShell: LintRule = {
+  name: "wall-outside-shell",
+  family: "enclosure",
+  layer: "validity",
+  stage: "walls",
+  codes: ["W_WALL_OUTSIDE_SHELL"],
+  check(ctx) {
+    const walls = ctx.ir.walls.filter((w) => w.category === "partition" || w.category === "interior");
+    if (!walls.length) return [];
+    const loops = buildingOutlines(ctx.ir.walls);
+    if (loops === "too-much-work") {
+      ctx.skip("enclosure-budget");
+      return [];
+    }
+    let budget = MAX_GROSS_AREA_TESTS;
+    const overBudget = () => {
+      ctx.skip("enclosure-budget", undefined, "point-tests");
+      return [];
+    };
+    // A closed loop can have open arms. No face bounds the floor those arms could serve.
+    for (const wall of ctx.ir.walls) {
+      if (wall.category !== "exterior" || wall.thickness <= 0) continue;
+      for (const end of endsOfWall(wall)) {
+        budget -= END_STATIONS * ctx.wallSegs.length;
+        if (budget < 0) return overBudget();
+        if (isFreeWallEnd(ctx.wallSegs, wall, end)) {
+          ctx.skip("open-exterior-run");
+          return [];
+        }
+      }
+    }
+    if (!loops.length) return [];
+    const edges = loops.flatMap(curvesOfLoop);
+    const gap = (p: Point) => (loopsContain(loops, p) ? 0 : Math.min(...loops.map((l) => distanceToLoop(p, l))));
+    // A storey whose partitions all stand inside the shell never needs the floor reading.
+    let floors: EdgeLoop[] = [];
+    let floorEdges: ReturnType<typeof curvesOfLoop> | undefined;
+    const outside = (p: Point) =>
+      floors.some((l) => loopWinding(l, p) !== 0 || distanceToLoop(p, l) <= SNAP_MM) ? 0 : gap(p);
+    const out: Diagnostic[] = [];
+    for (const wall of walls) {
+      let depth = 0;
+      // Within half its own thickness of the shell, a partition can still make a join.
+      const clear = wall.thickness / 2 + SNAP_MM;
+      for (const seg of segmentsOfWall(wall)) {
+        if (!segmentLength(seg)) continue;
+        budget -= edges.length;
+        if (budget < 0) return overBudget();
+        const run = seg.arc
+          ? arcCurve(seg.arc)
+          : { t: "line" as const, a: seg.a, b: seg.b, box: lineBox(seg.a, seg.b) };
+        const shellCuts = shellCrossings(run, edges);
+        budget -= 2 * (shellCuts.length + 1) * edges.length;
+        if (budget < 0) return overBudget();
+        let beyond = witnessedDepth(seg, shellCuts, gap);
+        if (beyond <= clear) continue;
+        if (!floorEdges) {
+          const supported = supportedFloors(ctx);
+          if (!supported) return [];
+          floors = supported;
+          floorEdges = floors.flatMap(curvesOfLoop);
+        }
+        if (floorEdges.length) {
+          budget -= floorEdges.length;
+          if (budget < 0) return overBudget();
+          const cuts = shellCuts.concat(shellCrossings(run, floorEdges)).sort((a, b) => a - b);
+          budget -= 2 * (cuts.length + 1) * (edges.length + floorEdges.length);
+          if (budget < 0) return overBudget();
+          beyond = witnessedDepth(seg, cuts, outside);
+        }
+        depth = Math.max(depth, beyond);
+      }
+      if (depth <= clear) continue;
+      budget -= 2 * wall.openings.length * (edges.length + (floorEdges?.length ?? 0));
+      if (budget < 0) return overBudget();
+      const hints = ["Move the wall inside the shell, or change the shell to enclose it."];
+      for (const op of wall.openings) {
+        if (op.ownerId && op.kind && outside(op.at) > clear)
+          hints.push(`The ${op.kind} "${op.ownerId}" on this wall is also outside the shell.`);
+      }
+      out.push({
+        severity: "warning",
+        code: "W_WALL_OUTSIDE_SHELL",
+        ...ctx.at(wall),
+        message: `The ${wallKindWords(wall.category)} extends outside the building. A point on its centreline is ${fmt2(depth)} mm beyond the shell's outer face.`,
+        hints,
+      });
     }
     return out;
   },

@@ -115,6 +115,46 @@
                 "description": "TRUE COMPASS direction the window's wall faces, read against the plan's `north` setting. Under the default `north up` the page's top is north, so a top-edge window faces N, bottom S, left W, right E; under e.g. `north right` a right-edge window faces N instead. Restricts the count to windows facing this way. Assert ONLY when the brief states an orientation. The five NAMES (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) are the same assertion written against the plan's `site` block, which resolves each to a letter — asserting one against a plan with no `site` is E_INTENT_NO_SITE, not a silent miss. NOTE: `equator_side`/`sunrise_side`/`sunset_side` are a DRAFTING HEURISTIC for an aspect, NOT a measured daylight outcome — ArchLang has no sun model, latitude or date, so `equator_side` asserts \"a window on the equator-facing facade\" and nothing more. Prefer them only where the brief itself speaks in those terms."
               }
             }
+          },
+          "fixtures": {
+            "type": "array",
+            "description": "How many pieces of a furniture or fixture category the brief asks for in this concept's room(s) (GATING): \"a bathroom with one WC\", \"a kitchen with two sinks\". Summed over the rooms credited to the concept. A category stands for its family, so `wc` also counts a `toilet`. A piece counts in the room it is declared `in`, else in the room whose floor holds its footprint's centre. Assert only a number the brief states; a count is the brief's, so lint never judges it.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "category"
+              ],
+              "anyOf": [
+                {
+                  "required": [
+                    "min"
+                  ]
+                },
+                {
+                  "required": [
+                    "max"
+                  ]
+                }
+              ],
+              "properties": {
+                "category": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "A furniture category, as a `furniture` statement writes it (e.g. \"wc\", \"basin\", \"shower\"). Any word the language accepts; a category no piece of the plan uses counts 0."
+                },
+                "min": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Minimum pieces of the category (default 0)."
+                },
+                "max": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Maximum pieces of the category."
+                }
+              }
+            }
           }
         }
       }

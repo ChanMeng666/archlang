@@ -77,6 +77,7 @@ import {
   KEEP_WORDS,
   KEYWORDS,
   STATEMENT_STARTS,
+  SCHEDULE_MODIFIERS,
   TITLE_FIELDS,
   TOKEN_TEXT,
   type TitleField,
@@ -1469,13 +1470,22 @@ class Parser {
         { expected: SCHEDULE_SUBJECTS },
       );
     }
-    if ((subject as ScheduleSubject) === "openings") plan.openingSchedule = true;
-    else {
+    if ((subject as ScheduleSubject) === "openings") {
+      plan.openingSchedule = true;
+      if (
+        this.isKeyword(SCHEDULE_MODIFIERS.openings) &&
+        this.peek(1).type !== "lparen" &&
+        this.peek(1).type !== "equals"
+      ) {
+        this.next();
+        plan.openingScheduleSizes = true;
+      }
+    } else {
       plan.schedule = "rooms";
       // `net` rides on `rooms` only. A word on the next line can also start a statement: an inline
       // macro call of a component named `net` (`net()`), as `dims auto` guards `walls` above. So `net`
       // is taken only when no `(` follows it.
-      if (this.isKeyword("net") && this.peek(1).type !== "lparen") {
+      if (this.isKeyword(SCHEDULE_MODIFIERS.rooms) && this.peek(1).type !== "lparen") {
         this.next();
         plan.scheduleNet = true;
       }
@@ -1737,6 +1747,11 @@ class Parser {
   /** Optional `id=<ident>` prefix; returns "" when absent. */
   private parseIdOpt(): string {
     if (this.isKeyword("id")) {
+      if (this.missingIdEquals()) {
+        const t = this.next();
+        this.lastIdSpan = { start: t.start, end: t.end };
+        return this.declName(t);
+      }
       this.next();
       this.eat("equals");
       const t = this.eatIdent();
@@ -1744,6 +1759,50 @@ class Parser {
       return this.declName(t);
     }
     return "";
+  }
+  /**
+   * RM9.59: `room id living at …`, the `=` left out of `id=living`, a slip agents keep making.
+   * With the cursor on a `room`'s `id`, fires only when a name and then a word follow it on its
+   * line (`id living at`), the word beginning no statement. Only a `room`: a door's, window's,
+   * wall's or furniture's next word after `id` may be its kind (`door id sliding on …`), where the
+   * name, not the `=`, was left out, and a fix to `id=sliding` would compile into a hinged door
+   * named `sliding`. Anything else (`id at (0,0)`, `id = x`) is left to {@link parseIdOpt}'s own
+   * `E_PARSE`, as is a statement or clause word in the name's place (`id at right-of …`). It
+   * reports an `E_PARSE` whose fix writes `id=<name>`, consumes `id`, and leaves the name at the
+   * cursor, so the statement parses on as if the `=` were there: one error, never a legal form.
+   */
+  private missingIdEquals(): boolean {
+    const id = this.peek();
+    const name = this.peek(1);
+    const after = this.peek(2);
+    const kw = this.toks[this.pos - 1];
+    if (kw?.type !== "ident" || kw.value !== "room") return false;
+    // One line (comments run to the line's end, so none stands between): the fix rewrites `id ` alone.
+    if (name.type !== "ident" || name.line !== id.line) return false;
+    if (after.type !== "ident" || after.line !== name.line) return false;
+    if (this.statementStarts.has(after.value)) return false;
+    const w = name.value;
+    // `id at right-of …`: the name is what was left out, not the `=`.
+    if (
+      this.statementStarts.has(w) ||
+      (ATTRIBUTE_KEYWORDS as readonly string[]).includes(w) ||
+      (REL_DIRS as readonly string[]).includes(w)
+    )
+      return false;
+    this.next();
+    this.report({
+      severity: "error",
+      code: "E_PARSE",
+      message: `Expected "=" after \`id\` but found "${w}": a name is declared \`id=${w}\``,
+      span: { start: id.start, end: name.end },
+      hints: [`write \`id=${w}\`, not \`id ${w}\``],
+      // The `spelling` producer's own edit (`src/fixable-codes.ts`): `id ` is rewritten `id=`, one
+      // word of the one form the position reads, so machine-applicable.
+      ...fixesFrom(spellingFix({ start: id.start, end: name.start }, { word: "id=", unique: true }, true)),
+      expected: ["="],
+      expectedAt: name.start,
+    });
+    return true;
   }
   /** The span of the last `id=` name {@link parseIdOpt} read (see {@link idSpanOf}). */
   private lastIdSpan: Span | undefined;

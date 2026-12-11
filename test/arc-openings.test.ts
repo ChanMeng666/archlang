@@ -18,6 +18,7 @@
  * planted change to a straight window's glazing gap moved all four, so the law can fail.
  */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe as suite, expect, it } from "vitest";
@@ -79,14 +80,19 @@ const API: ArcOpeningsLawApi = {
 // and ASCII are unchanged.
 // Re-taken by card RM4.3f: the reserved blocks' BLOCK and ENDBLK moved from `A-WALL-EXTR` to layer `0`. With that
 // undone all four previous pins reproduce (416e2ecf…, 464d18af…, d28a2228…, bf0c0532…; `test/dxf-pin-projection.test.ts`).
+// dxf-pin-projection.test.ts strips the sheet note to reproduce each pre-RM9.45 digest.
 const PINS: ReadonlyArray<readonly [string, string]> = [
-  ["7eea3c863ea8fed3928fd443f3116d3e8ad97627f83c79e0e3704041eed90bb4", "inline:every-window-kind-straight"],
-  ["dd3c62b22b358cf79b4cacd9d6eee00832a811df5727cc41be1ce18ef9b6643d", "inline:oblique-wall"],
-  ["d5065369fbd25a54806aec9be6a370d8a37649fbc9bf70ab8938521383e1edbc", "inline:corner-window"],
+  // RM9.45: net stamps and updated note (was 2738c0e8); one DXF room-area note (was 7eea3c86).
+  ["fe66f4b2c3991f2704c1959d1bad291d2d5e08237f044d7cb6227464c5a036c4", "inline:every-window-kind-straight"], // net room stamps and basis note (was 2738c0e8)
+  // RM9.45: net stamps and updated note (was a20604d7); one DXF room-area note (was dd3c62b2).
+  ["ee2f9b1520ea036cf2e49366cc697a97929ff9da4425e8ff45b5ad062fb8f06d", "inline:oblique-wall"], // net room stamps and basis note (was a20604d7)
+  // RM9.45: net stamps and updated note (was 6d7adf50); one DXF room-area note (was d5065369).
+  ["f99c1f2827606d4788dca2c3bda5f721a5e7e483a98537b0251979fb16e315ab", "inline:corner-window"], // net room stamps and basis note (was 6d7adf50)
   // Re-taken by card ARC3 (#1020): this plan's living room is a rectangle on the chord of the shell's
   // `arc … radius 1900 cw`, so the 1.13 m² bay is standable floor in no room and `lint()` now carries one
   // W_FLOOR_UNASSIGNED for it. Its SVG, describe(), diagnostics and scene are unchanged; was 3129dce9….
-  ["3ed1c9ef525162741f7615044430bb47aa544c25398f956692afb1b0304121e5", "inline:straight-runs-of-a-curved-wall"],
+  // RM9.45: net stamps and updated note (was 3d5461ed); one DXF room-area note (was 3ed1c9ef).
+  ["422cb988bd37f0a690d8dd232465611f1235c868acda18bf5689b04219fb414c", "inline:straight-runs-of-a-curved-wall"], // net room stamps and basis note (was 3d5461ed)
 ];
 
 type Hosted = RDoor | RWindow | ROpening;
@@ -272,7 +278,7 @@ suite("the annotation passes read main's footprint of a curved opening (card ARC
   it("a window's opening tag stands where main put it", () => {
     expect(texts(drum("  schedule openings\n  window id=w on drum at 3% width 800"))).toEqual([
       ["Drum", 3000, 2962.5],
-      ["28.3 m²", 3000, 3168.75],
+      ["26.0 m²", 3000, 3168.75],
       ["W01", 5210.882504364418, 2587.801566982905],
     ]);
   });
@@ -280,7 +286,7 @@ suite("the annotation passes read main's footprint of a curved opening (card ARC
   it("the room's name stands where main put it beside a door on a small drum", () => {
     expect(texts(drum("  door id=d on drum at 24% width 1100 hinge right swing out", "", 200, 900))).toEqual([
       ["Drum", 900, 1158],
-      ["2.5 m²", 900, 1224],
+      ["2.0 m²", 900, 1224],
     ]);
   });
 
@@ -519,7 +525,7 @@ suite("Ruling B: the thickness figures read the tangent leaves too (review round
 `;
   it("its SVG is main's, byte for byte", () => {
     expect(sha256(compile(CE1, { noCache: true }).svg)).toBe(
-      "601e400caa5e41c3ead375aeab30274fab7e0d6459fdde8b49fa7a5198544a7c", // SR7.38 review M1 (was 94d5368d, the plan without its north window): main's SVG of this plan
+      "ed30c8187c2b8c0ef876553dab676a417a8cf72f6a075e078e2db7c8fa6e2842", // net room stamps and basis note (was 601e400c); SR7.38 review M1 (was 94d5368d, the plan without its north window): main's SVG of this plan
     );
   });
 

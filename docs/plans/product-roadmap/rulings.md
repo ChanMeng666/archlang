@@ -785,3 +785,79 @@ RM-D171 与 RM-D175 是所有者自己的话（W1、W3），不是受托；RM-D1
 > Heights remain data. On explicit request, a core floor plan may draw labelled 2D boundaries between selected clear-height bands, derived from finished floor and ceiling surfaces on that storey. An explicitly selected room schedule may print the corresponding horizontal areas and a named measurement profile’s counted area. These permissions apply only to those contours, their labels and the selected schedule cells. Everything else stays byte-identical. Sections, elevations, roof views and 3D meshes remain downstream. Without either selection the existing height drawing law holds. Draw options do not change analytical facts.
 
 本次在根指令、铁律和 ADR 0021 记下已批准的例外。RM9.74 将这项修订落实到出图规则，实施卡须同时提交对应的字节恒等测试；RM9.75 对表格单元另作同样的证明。[测量口径与验收样例](design/sloped-ceilings.md)
+
+### 6.78 所有者裁定（亲口）：WoFlV 计入面积由 `describe()` 提供（RM-D189，2026-12-11）
+
+**所有者原话（2026-12-11，对话）：** “One decision is yours before RM9.75 starts: does the WoFlV counted area come from describe(), behind an analysis option, or only from the schedule? I recommend describe(), because the law says a drawing option must not change analytical results.”按照你的推荐进行落档。
+
+**决定。** 各净高区间面积与具名计量规则（首个为 WoFlV）的计入面积，都是 `describe()` 在显式分析选项下给出的事实；房间表只打印这些值，自己不计算。分析选项不改变图面；画图选项（RM-D188 的净高线和房间表单元）不改变分析事实。未选分析选项时 `describe()` 输出逐字节不变。RM9.75 按此实施，本条解决 RM9.75 开工前的待裁定问题。
+
+### 6.79 受托裁定：#1382 平面路线、#1383 室外面积表与 #1323 洞口铺板（RM-D190…RM-D192，2026-12-11）
+
+本轮 issue 分诊的三条决定由协调者代理受托裁定，所有者一句话即可推翻。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| RM-D190 | #1382 怎样在普通平面图画出场地管线沟？ | **RM9.79 交付 DS16 首片。** `route` 默认不画，平面级 `show route <kind>` 按种类显示，DS17 在 `diagram` 内复用同一写法。`service` 用虚线且无箭头，其余按 DS16 画箭头。标签沿最长段，等长取第一段。每种单列图例与 DXF 图层。显示开关只影响图纸，路线事实由 `describe()` 始终提供。不从路线推断地役权、容量等事实。 |
+| RM-D191 | #1383 怎样把分区的室外面积交给下游？ | **RM9.80 加独立的 `schedule outdoor`。** 列有作者所写 id 或标签的室外面，按最内层作者声明的区分组并小计，末尾列总计。室外表能与房间表和开口表共存，不计入楼面总面积，也不推断停车位。RM9.80b 先设计分区着色再单独交 PR。#1382、#1383 和 #1106 来自同一位报告人、同一巴伐利亚三栋住宅地块，不能计作第二个独立来源。 |
+| RM-D192 | #1323 的两房木板怎样跨洞口续缝？ | **两侧房间的 `floor boards` 规格完全相同（尺寸、缝宽、方向和原点）时，洞口门槛条也铺板。** 其余情况沿用原画法。贡献者已确认放线、提供两房样图，并接受 SVG、DXF 出缝线和原生 PDF 平涂。验收见[地板纵缝设计稿](design/floor-boards.md)。 |
+
+### 6.80 受托裁定：claude.ai 连接器步骤跟随帮助中心现行文字（RM-D193，2026-12-11）
+
+所有者说“请你帮我做出最佳决策”，协调者受托裁定，所有者一句话即可推翻。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| RM-D193 | `test/site-doors.test.ts` 钉着两次 Continue 和 "No sign in"，而 Anthropic 帮助中心现行的 Pro/Max 步骤只有一次 Continue（填入 URL 之后），无认证选项写作 "No sign-in"，名称由 Claude 自动填入。`site-shared/doors.json` 为了过测试写了含糊的步骤。 | **测试跟随来源页面改钉，不算放宽检查。** 步骤按帮助中心现行顺序重写（URL → Continue → 核对自动填入的名称并在 Sign-in method 选 No sign-in → Add）；测试仍钉来源页面的确切拼写与 Continue 的确切次数（改为 1），并新增“最后一步是 Add”。检查的对象与严格度不变，变的只是被检查的事实。理由：这条测试的本意是“步骤与帮助页一致”，页面改版后旧钉子反而迫使公开文字偏离来源。**反向条件：** 帮助页再改版时照同样做法改钉，不放宽为模糊匹配。 |
+
+### 6.81 所有者裁定（亲口）：云端与本地分工，多排卡并行（RM-D194，2026-12-11）
+
+所有者原话：“请你合理规划，后续的开发任务有些如果能够直接在claude project云端开发的，那就在云端开发……有些需要在计算机本地开发的，那就在计算机本地开发（claude code opus5.5指挥codex进行开发）。多安排一些任务卡片，提高项目开发的效率。”
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| RM-D194 | 阶段 1b 写着“同时至多两个执行者”（RM-D139），能否多开？ | **本地与云端分开计。** 本地机器：Opus 协调，Codex 实施，同时至多两个 Codex 执行者，重命令一次一个（RM-D22 不变）。云端：Claude Project 的 thread 在各自的 VM 上跑，不占本机内存，同时至多 3 个（`docs/agents/cloud.md` 的用量约束）。两边合计不超过 5 个执行者。两边都不改同一个文件：派工表按文件划车道（handoff §2），跨车道的改动先合并的一方为准，后者同步。云端做不了的留本地：列车、发版、登录与 Chrome、私有仓库、fork PR 的处理。 |
+
+<a id="rm-d195"></a>
+
+### 6.82 受托裁定 · SVG 组合与改图解释（RM-D195）
+
+所有者委托整合调研、去重并决定优先级与验收条件。本条只决定开发规划，可由所有者修订。执行顺序见 [v3 §3](v3.md#svg-work)。
+
+| 问题 | 决定 | 何时改变决定 |
+|---|---|---|
+| 同页多图相互影响 | 归 SR7.66。把宿主实例、模型对象、跨版本配对分开处理。优先隔离宿主，保持默认单图与自动编号不变（RM-D62） | 真实使用必须在同树内联且宿主隔离失败，才评估可选的资源命名方案 |
+| 修改后如何知道什么跟着变了 | RM9.46 供数，RM9.49 先显示口径明确的读数。RM9.56、AF14、RM2.2、RM2.3 分担配对与定位。复用 PS-F1、PS-F2 验证理解与可读性 | 能读数仍误判时才触发 RM9.49a。先比较静态方案，按正确性、漏警、定位耗时与恢复能力决定是否保留 |
+| 是否把宣传动画移进语言和交付文件 | 真实编译状态、完整静止态、嵌入与减少运动检查可以复用。通用动画语法、特效框架、自动回放、独立分享卡与教学动画不排期。检查局部沿用 Checks 和 `preview --review` | 有独立任务证据再评。宣传卡的 RM-D187 不扩大到图纸，BW17 仍撤销，BW18 仍依 RM-D120 暂缓 |
+
+### 6.83 受托裁定：RM9.8 英尺英寸、3D.4 坡屋顶预览、RM9.30 竣工记录、RM9.23 C2 门厅家具不加、RM9.53 改名不碰标签（RM-D196…RM-D200，2026-12-11）
+
+所有者原话（2026-12-11，对协调者“有几项决定等你有空时定，不急。”）：“请你帮我做出最佳决策。”五条都是受托，所有者一句话即可推翻。没有一条改铁律、抬预算（spec 的 30,000 上限与 RM9.68 的 150 码元预留、`size:embed` 预算都不动）或要付费评测与发版；碰到这些的地方写成“停下回报”。（RM-D195 已由 #1446 占用，本节从 RM-D196 起编。）
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| RM-D196 | RM9.8 草拟 ADR（[`design/adr-draft-feet-and-inches.md`](design/adr-draft-feet-and-inches.md)）的 D0–D7：精确做法要把平面单位定为 1/16 in，估 10–15 天，卡上写 4 天；做不做，怎么做？ | **D0 选 (a)，按草案拆成两张卡。** 英制已由所有者留在路线上（RM-D160），卡又禁止“换算成毫米再舍入后存储”，设计稿 §2.1 证明毫米模型做不到相加精确，所以没有更便宜而精确的做法；(b) 只是把 UF.13 的缺陷永久化。**RM9.8a：** 只做接缝，不加语法（测试用的单位因子，公制语料逐字节不变，静态门，并先完成设计稿 §9 的第 1、2、5 项：几何路径上的数值字面量清单、1/1024 格点上 `orient2d` 的精确性、逐处证明接缝调用落在现有预算内）。**RM9.8b：** 语法与显示，依赖 RM9.8a。排期不变（`v3.md` §3 阶段 4），不插队。**D1–D7 全按草案推荐：** D1 `units imperial`；D2 先 (a)（拒绝整槽或整坐标的裸非零字面量并给修复），AF10 落地后改 (b)；D3 整平方英尺，合计先不舍入、最后舍入一次；D4 `describe()`、Plan JSON、lint 仍报毫米与 m²，英制平面只加一个 `display_units` 键，`units: "mm"` 及其 schema `const` 不动；D5 自动比例用 1:48、1:96、1:192，印作 `1/4" = 1'-0"`；D6 `units mm` 平面里的英制字面量保持逐个舍入，RM-D149 的提示加“或写 `units imperial`”；D7 模块的 `units` 与根不同时报一次，按根读。实施 PR 把草案转为正式 ADR（去掉卡号、裁定号与私有路径）。**停下回报：** RM9.8a 的字面量清单显示总量明显超过 15 天；`size:embed` 要抬预算；spec 在 RM9.8b 与 RM9.86 中后落地的一方先做删减卡（RM-D124）后仍放不下；或模型范围要放宽（铁律：2^25 mm 不为输入放宽）。理由：一致满足 RM-D160 与卡的禁令，同时把最大的风险（漏掉的常数差 1.5875 倍）放到没有语法、可用公制语料逐字节验证的第一步里 |
+| RM-D197 | 3D.4 坡屋顶预览（[`design/pitched-roofs-3d-preview.md`](design/pitched-roofs-3d-preview.md) §9）的 R1–R4 | **R1 否：** 3D 不设自己的坡度参数，只读核心声明的屋面（一个屋顶真相；否则 RM-D188 的净高线、计入面积与 3D 会各说各的，且无人报告）。**R2 选 (A)：** 坡屋顶像今天的平屋顶一样默认隐藏，工具栏加一个默认关闭的 “Roof” 开关；结束帧与 laneway 的全部钉子不动，开关关闭时相机取景与 `__frameHash` 不变。**R3：** 措辞要点定为“只在平面声明屋面处出现坡屋顶，形式为双坡与单坡”，并保留“3D preview”的叫法（`docs/plans/public-surfaces/3d.md`）；最终句子由 RM9.77 的 PR 按该文件起草，因是公开文字，合并前交所有者过目一句；所有生成副本经生成器改。**R4 否（第一步）：** 室内斜顶棚不进 3D，留给净高线与剖面。另记：`RRoof.surfaces` 的导出应写进 RM9.72 卡（由下一次 `cards.md` 记录 PR 补），RM9.77 在导出存在前不开工。理由：(A) 不改公开的结束帧、不动现有钉子，且预览的用途是看清平面，屋顶盖住的正是平面内容 |
+| RM-D198 | 竣工记录读法（[`design/as-built-reading.md`](design/as-built-reading.md) §6）：要不要 `record as-built` 语言形式？§1 的观察/完整性划分对不对？记录里 `E_OPENING_NIB` 是否降级？ | **1. 采纳 `record as-built [surveyed "<text>"]` 作为目标形式**（平面级、至多一次；只把 §1 观察列里的发现标 `"reading": "as-built"` 并让 `--strict` 不因它们失败；`describe()` 只在写了该语句时加 `record` 键；只在写了 `title` 时标题栏加一行）。它是唯一能让“这是记录”随文件走的形状。实施卡需 ADR 与新形式的字节恒等律，**等两件事：** 一张按 RM-D124 的删减卡腾出约 150 码元（RM9.17 已完成且只出文档，不再是余量来源，`cards.md` 的 spec 余量段；今天 RM9.68 预留之外只剩约 91，其它 `[语法]` 卡也在排队），以及 RM9.29 转换器作为第一个使用者；不抬上限。**2. §1 的划分照原文接受**（含 `W_PATH_TOO_NARROW`：每处收窄都是画出的门洞时算观察，家具造成时算完整性；`W_OPENING_OVERLAP`：薄墩算观察，跨度重叠算完整性）；未列的代码不变，日后在规则表的一列里逐条复审。**3. `E_OPENING_NIB` 在记录里仍是拒绝**，不取 §4 的降级选项：手放形式（`door at (x,y) … wall <id\|category>`）已只报 `W_OPENING_AT_JUNCTION`，`compile()` 不读任何设置来分支，ADR 0028 §5 不改。**反向条件：** RM9.29 的真实语料显示手放写法成为负担时，再议降级 |
+| RM-D199 | RM9.23 C2（[`design/drawing-presentation-audit.md`](design/drawing-presentation-audit.md) §4）：`finish` 的家具表加不加 `entry` 行（`shoe_cabinet`、`coat_rack`）？ | **不加，`entry` 仍无行。** 审计稿说“门厅是住宅房间”，但 ADR 0025 第 4 条把表限于住宅房间，并因“标签不说是洗衣房，机房也用它”而不给 `utility` 行；`entry` 同理：语料里诊所、事务所、教学楼、健康中心、工作室把接待/入口标成 `entry`（`examples/clinic.arch`、`practice-office.arch`、`classroom-block.arch`、`showcase/health-centre.arch`、`showcase/studio-office.arch`），`library`、`museum`、`aquarium` 的入口超过 100 m²。加行会让 `finish` 往诊所接待处放鞋柜，并把这些大入口从带范围的 `outside-table` 说明改成不带范围的“大于 100 m²”说明，消费者会把已完成的平面读成仍有活。另外，全可选的行在放不下时不留任何说明，违背 ADR 0025 §3 与 Named 定律（Opus 复核核实，`src/furnish.ts` 只对必需件记缺失）。“没地方放外套”仍由作者自己写 `coat_rack`/`shoe_cabinet` 解决，门厅照旧报为 `outside-table`。**反向条件：** 语言有了区分住宅平面的办法（平面级的建筑类型或住宅专用的入口用途）时再议，届时那张卡须带：只对住宅生效、放不下时留说明的红转绿测试、逐条说明移动的 `FINISH_DIGESTS` 行。C1 不受影响，照审计稿做 |
+| RM-D200 | RM9.53 第三步（[`design/rm9.53-id-navigation.md`](design/rm9.53-id-navigation.md) §6）：房间/墙 id 改名时，要不要连 `label "…"` 字符串和注释里提到的 id 一起改？ | **不改。** 改名只改解析器引用索引记录下来的引用；`label`、`notes`、`title` 等字符串与注释是画出的文字或说明，不是引用，原样保留，也不在改名结果里列出。理由：只改有解析依据的位置，改名才可证明（设计稿 §4 的语料改名律）；对自由文本做文字替换会误改恰好同名的词（如 id `hall` 与标签 “Hall cupboard”）。**反向条件：** 有用户报告需要时，另开卡以“列出疑似出现处、由用户确认”的方式做，不自动替换 |
+
+### 6.84 所有者裁定 · 分发轨：让图出现在别人写文档的地方（RM-D201，2026-12-11）
+
+所有者原话（2026-12-11，对协调者的分发分析）：“我同意，请你妥善记录到开发规划文档中，进行排期。”这是所有者本人的决定。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| RM-D201 | 是否把"宿主嵌入"作为一条开发线：README 自动生成 SVG 的 GitHub Action、Markdown 站点插件、Obsidian 社区插件、分享图带署名与"打开编辑"？ | **是，排为分发轨四张卡，顺序 EMB.4 → EMB.1 → EMB.2 → EMB.3**（[`v3.md`](v3.md) §3 分发轨，[`cards.md`](cards.md#emb)），放在云 A 文档车道当前卡之后，不挤占核心车道。都不改 `compile()` 输出、不加语法；CLI、库、PDF、DXF 的默认输出不加品牌。**判据：** 到 2027-03-11 至少一个与本项目无关的公开仓库或笔记库用上其中一个入口，并在下一个版本发布后仍在用；达不到就停在已做的卡。**仍要所有者逐次决定：** 新建公开仓库、向 GitHub Marketplace 或 Obsidian 插件目录提交、发布新的 npm 包。分析与证据在内部研究库（archcanvas-growth 的 12-11 采用研究，Mermaid 源码审计一节）。 |
+
+### 6.85 所有者裁定（亲口）：#1399 只标宽度；房间标签默认印净面积（RM-D202、RM-D203，2026-12-11）
+
+两条都是所有者本人的决定。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| RM-D202 | 外部贡献 #1399（门窗编号旁的尺寸标注）标什么？ | **只标宽度。** 所有者在协调者的选择题里选了“Width only (Recommended)”。高度留给日后有来源时另议；随 RM9.81（#1417）合并，贡献者的提交保留署名。 |
+| RM-D203 | RM9.45 第 4 项：图上房间标签印哪种面积？ | **选 (d)，对齐量测惯例：默认印净面积（墙面之间），图上写明口径。** 所有者原话（2026-12-11，对协调者的 (d) 方案）：“我同意，请你自动实施。”DIN 277 的 NRF、RICS IPMS 3、ANSI/BOMA 都量到墙的内表面，并要求写明口径。做法：标签印 `net_area_m2`；当扣墙改变了印出的数字或有 `*`（净面积无法精确时印外廓数并加星号）时，图纸加一行可翻译的说明；中心线面积仍在房间表、`takeoff` 与 `describe().rooms[].area_m2`；不声称符合任何标准。随 #1454、#1456 合并，ADR 0027 有对应修订。“请你自动实施”也覆盖了随之而来的快照与 PNG 金样的限定范围更新（逐份读过差异）。 |
+
+另：所有者 2026-12-12 确认，ADR 0025 的修订（#1451）写的“所有者裁定、已接受”是本人批准的。
+

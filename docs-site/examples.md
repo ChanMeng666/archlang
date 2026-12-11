@@ -1,5 +1,5 @@
 <script setup>
-import { EXAMPLES } from "./.vitepress/theme/examples-data.js";
+import { EXAMPLES } from "./.vitepress/theme/examples-sources.js";
 </script>
 
 # Examples
@@ -276,8 +276,8 @@ constraint that shaped it: three rooms, so the derived table fits in a band besi
 drawing, but a real fit-out behind each one — a kitchen run with a wall behind it, a bath
 with three fixtures, a door into every room.
 
-There is no `paper` block here, so `scale 1:50` is *annotation*: the title block says 1:50
-and the SVG scales to whatever box it is dropped into. That is what a web page wants; a
+There is no `paper` block here. The title block says `NOT TO SCALE`, and the SVG scales
+to whatever box it is dropped into. That is what a web page wants; a
 building issued to a builder wants the [sheet](/reference#paper-and-scale-the-sheet)
 instead, which several examples below declare.
 
@@ -312,10 +312,9 @@ _A compact one-bedroom flat, and a tour of the everyday statements._
 The long-standing flagship: **4 rooms, 42 m², 3 doors, 3 windows**, `scale 1:50`. A tour
 of rooms tagged with **`uses`**, a cased [`opening`](/reference#opening-v1-3) linking the
 living space to the hall, real [fixture symbols](/furniture) (sink, counter, stove,
-fridge, shower, basin, WC), and doors whose swings stay clear of the furniture. It is
-**lint-clean** under the default profile and import-free — a single file with no `import`
-and no World seam — which is why the test suite uses it as the plan that must always
-compile from nothing. Run `archlang describe` / `archlang lint` on it to see the
+fridge, shower, basin, WC), and doors whose swings stay clear of the furniture.
+`archlang lint` raises one warning, `W_SCALE_WITHOUT_PAPER`, because the plan declares a
+scale without a sheet size. This single file compiles without imports. Run `archlang describe` / `archlang lint` on it to see the
 [analysis](/analysis) layer in action.
 
 <ArchLive :src="EXAMPLES['studio']" page="studio" :rows="24" />

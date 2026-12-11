@@ -55,8 +55,10 @@
  * the diagnostics and the steps did not move.
  */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { describeWithRowSums } from "./helpers/room-union-law.js";
 import { af7StrippedApi } from "./helpers/af7-notes.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
@@ -99,188 +101,188 @@ const writesTheBlock = (src: string): boolean => parse(src, BUILTIN_REGISTRY).pl
 
 /** Measured at `3f3060a3` (see the header): `[digest, row]`. */
 const BASELINE: [string, string][] = [
-  ["e33e9923337208c91bf7093a0fa63040f132db455f3e3e85d584740a18a8f611", "examples/accessible.arch"],
-  ["bd2c1700c1e9cb50319e4a48b4de1f4003feca5e70bcd99635a2f72dbf6ad332", "examples/aquarium.arch"],
-  ["90680592ce7aef9b99598ec8e547044bedf53cebf2edbf890d7fac8db64763ef", "examples/attached.arch"],
-  ["2fd62cb9b95c814f329039b70b92343c166f07333bdff9a4ad1e1efc2c305cee", "examples/bungalow.arch"], // CV13 (was 6f42bf9e): example source edited (chairs added); CV11-examples (was 199a5fd1): example source edited (hob landings added)
-  ["6cfa5af4ce73c91aa6493cdcf2285582959a4a028b48ff16c31225eced6bbec1", "examples/classroom-block.arch"], // SR7.37 (was d49a6cfc; tag fill)
-  ["cd9455d9dbe7491a96d74cf113b56ca81196fbec51137b6015c961a148ee0419", "examples/clinic.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was c442a6f4)
-  ["876745428a4c477be741d36c83aa76526826ae24be16081a16d7f07ded12558c", "examples/corner-cafe.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 5b236fa2); CV11-examples (was eaa167d4): example source edited (hob landings added)
-  ["92bc95358f36904967cc269830d58fbffa2851e8a39fb15f475e2fb0c8795d64", "examples/courtyard-family.arch"], // SR7.74h: courtyard-family's patio 500 mm deeper, pergola 2800x2000, fire pit and chairs moved west (was f7ee8f5b); SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 50face33); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 87c48c37); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was ef2bc67a); SR7.1 (was a6525197; chains stand off the building, not the ground); SR7.37 (was aed4e016; label mask); new example (RM8.5, the courtyard-family showcase); CO.1: the example writes its snapped `against` size out (+14 bytes), so only spans and the steps of the written clauses (+2) moved; see the header (was 64e5593c); CV11-examples (was c6b64e3f): example source edited (hob landings added)
-  ["f68c4e2b2a2ef97b49221994c09bdd73350c59e13398d19db33dbe8be17dd7df", "examples/courtyard-house.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 75edf172); CV13 (was e9866c6c): example source edited (chairs added); CV11-examples (was 5f557f7a): example source edited (hob landings added)
-  ["2a18fd8fee921f8c9fa84e8fb6aad5d0e6e45e178ad6660ca8949da0a1e26663", "examples/furnished-flat.arch"], // CV11-examples (was fcb5a98c): example source edited (hob landings added)
-  ["5ebdd5ec17e7e29eeab8413c31506ebca7b1afc26168d4455e29ddf45d4f65a5", "examples/gallery-l.arch"],
-  ["6c1dd2dde4ef16e1e70ebb9d465564c4349e9b272df290484ca65a811d794154", "examples/garden-house.arch"], // SR7.74h: garden-house's patio table and umbrella moved 500 mm east and 400 mm north (was bb2174f0); SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was 79005c03); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was a8957711); SR7.73: lounger drawn along its length (was 045e5c19); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was da281983); SR7.2: level 2 draws only a balcony, no ground, so it drops the lot line and its frame (was 6478076c); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 8150c03a); SR7.1 (was 821d7a84; chains stand off the building, not the ground); SR7.37 (was 8ac4c45a; label mask); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; CO.1: the example writes its 2 snapped `against` sizes out (+26 bytes), so only spans and the steps of the written clauses (+8) moved; see the header (was dd673d71); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 6d595522); CV11-examples (was 6b0d83c3): example source edited (hob landings added)
-  ["c7bbda1aa13e8301714aa253b9f3ace7ac5c5f2268a1cf9f36fa8875cb01befc", "examples/garden-loft.arch"], // CV13 (was e9080ba7): example source edited (chairs added); CV11-examples (was 8be510d3): example source edited (hob landings added)
-  ["a2205a1c25e2672c70547350b948efd67b2fbf8e23df25958fc41ce842b5b18e", "examples/hexagon-pavilion.arch"], // CV13 (was 6544b4c8): example source edited (chairs added)
-  ["9a79dc5963b56bd404badad04f50ef52abd090250965f91f26d5dbfa28eb7649", "examples/hillside-villa.arch"], // SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 0bade3f4); SR7.73: lounger drawn along its length (was 02886ed9); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f7b5023); SR7.1 (was 17c592eb; chains stand off the building, not the ground); SR7.37 (was b82eb6d4; label mask); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; CO.1: the example writes its 3 snapped `against` sizes out (+40 bytes), so only spans and the steps of the written clauses (+12) moved; see the header (was 6a0a3529); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was c9f89e9a); CV11-examples (was 2ddd96e7): example source edited (hob landings added)
-  ["8a13444a321178cdd681ba00565ea228fef501ac51642e996f3e5a0fa8ec793f", "examples/imports.arch"], // CV11-examples (was 943cb8db): example source edited (hob landings added)
-  ["ba3a52a960349cf2979160f9d53388c71a1e211258b1f230cd65a93016f6375e", "examples/knob-flat.arch"], // new example (P4, the knobs example), as in ./block-stair-byte-identity.test.ts; CV11-examples (was 5ab98e5e): example source edited (hob landings added)
-  ["7bcd17e5336f038cc19981cd97a5699b28d4271897012bf395c201d17abcc2bd", "examples/laneway-house.arch"], // CV13 (was 9613d624): example source edited (chairs added); CV11-examples (was d454b143): example source edited (hob landings added)
-  ["337ecd1a27a22de6d035454bd34ff4f1b2f89cc8709bea627745e8a489c76b31", "examples/library.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was afb8fe77); CV11-examples (was 9cb4907a): example source edited (hob landings added)
-  ["d3c100ef660dd109c14f27bdc846aa40cf0ea2917e5122de8dd290b172b62b2e", "examples/materials.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was cff60bd4)
-  ["289fb16b2c4e880275b772afb4a730decc12702d72cb286b0fcd7ac97579be97", "examples/museum-wing.arch"],
-  ["e19d0a54eaff1473ea28e9df9fb6cf32702ab4db9246f8e038b08de75664eded", "examples/museum-wings.arch"],
-  ["0f549bd3d2930499c44d51e69f59c3eb20b22b37beda342703d91b6962d81e74", "examples/museum.arch"], // CO.1: the example writes its 5 snapped `against` sizes out (+65 bytes), so only spans and the steps of the written clauses (+10) moved; see the header (was 8acbd708)
-  ["232be7cd74316c370773ffc6c75d17076cbffdd4ba37df3a9b3c3cf3c3b9a6c2", "examples/one-room.arch"],
-  ["3db8c2ad95fdbed22f538d47519d500e27e08e5a600dfbe18292ed99ff24b169", "examples/parametric.arch"],
-  ["b106a03993ce977c26ec3aad7ab3fefea7d9765bb1525da9df8bce1664a28925", "examples/practice-office.arch"], // SR7.37 (was 904fb51c; tag fill); CV11-examples (was a599080f): example source edited (hob landings added)
-  ["ba4e73a75aed3ee7e84e29de073831d8ed75f9e1c6c4a3a5b79ada7efaa635a6", "examples/relational.arch"], // CV11-examples (was 02918cde): example source edited (hob landings added)
-  ["152403fa2d3b2a24f36982b85713fbc92b95c8c47c42c8e5e8910590f6da65eb", "examples/remodel.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 5602f0aa); SR7.32 (was 603bf89e); SR.15 (was 478656af); CO.1: the example writes its snapped `against` size out (+13 bytes), so only spans and the steps of the written clauses (+2) moved; see the header (was a4a2014e); CV13 (was 0e04f3b7): example source edited (chairs added); CV11-examples (was b21d357f): example source edited (hob landings added)
-  ["43c61dc1549afd3d1d0569dc2975f88c554ae4d31478c5291fa41d556773e469", "examples/sheet-notes.arch"], // SR7.37 (was 76ddb8d1; tag fill)
-  ["869fe72e744c2fee641bb8690a2bd1eba1971ed4d97c7fda473fef01abcb2969", "examples/studio.arch"], // CV11-examples (was f6a6a81f): example source edited (hob landings added)
-  ["5a6702b77b60024cc1b647f79be33fb49d5d7117618bb6fb5c70c93ae4ea472b", "examples/terrace-row.arch"], // CV08 (was bd6056a8): example source edited (sofa turned to face the room); CV11-examples (was 4cf26b4a): example source edited (hob landings added)
-  ["503b89ecf0ca78f6c1100f1fd059c0b63080a9bdb3b9401c675c74971816cd21", "examples/themed.arch"],
-  ["d0ad42cc2286044ffe0daa7ba2d9019adc405d8dd9baea4f1f1f107a85463e37", "examples/tiny-house.arch"], // CV11-examples (was 1a78c553): example source edited (hob landings added)
-  ["1d5f94ff7dc0293322038f6c8a39b3e4848376381f4354a8b5b45ca539cb4a06", "examples/townhouse.arch"], // SR7.38 (was f9e48eb8; thickness figure outside its unchained wall); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV13 (was efcb311a): example source edited (chairs added); CV08 (was 8643a4e3): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was b217f543); CV11-examples (was a45a94df): example source edited (hob landings added)
-  ["0fd9ba46a50b7e9438b7f3be5472c52c44a58219a29f22b493f3bd653766a971", "examples/transit-hall.arch"],
-  ["80ae1ebdab566974d887bec390c200d087d57447aa0e9cf0f2983db505bb773c", "examples/two-bed.arch"], // CO.1: the example writes its snapped `against` size out (+13 bytes), so only spans and the steps of the written clauses (+2) moved; see the header (was f220acec); CV13 (was ea10c4f2): example source edited (chairs added); CV11-examples (was 6fa4bd1d): example source edited (hob landings added)
-  ["3360d2ba08c193a8e0a8984e228fe479812edb33d4586c2d28425c4d22977366", "examples/two-storey.arch"], // RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV11-examples (was 9c3489d3): example source edited (hob landings added)
-  ["429d048d147ff95c56bf15fe655fb6a2e7870b21b111d82109e7d9fbc25a8655", "test/fixtures/axes-grid.arch"],
-  ["8b201a108d4f8cf901579b200c92b809000d77b9550cda3e092994c09fbba1d5", "test/fixtures/chain30.arch"],
-  ["c08051d0ac804cb6ddbc6d6a073934ce248aab2951f1b3bcbb05e242ec1f4c22", "test/fixtures/dense-bays.arch"],
-  ["f7474de37c85dfa69779fe745cadd685935892795c2df976b268df8a97558080", "test/fixtures/dense-office.arch"], // SR.15 (was de027848); AL6: a new row; E.18 (was d3a5dfbb), see ./byte-identity-baseline.ts
-  ["b9215930403c72e737b6486d949354fc8162cf96ec5d53897edfab5f21835e4f", "test/fixtures/diff-a.arch"],
-  ["cc20d6821e47c1a45a5c0b94d86a15eda2e2e684a66c096c06ef8071b21bf20b", "test/fixtures/diff-b.arch"],
-  ["035414348be6c178ae7688e584bf7e8ff4e43461e2d70c40894682db0347acd2", "test/fixtures/diff-circ-a.arch"],
-  ["f10e71740b3325be957d2e1c2bc467796b6a2ea700533714fba2e8c5539421f3", "test/fixtures/diff-circ-b.arch"],
-  ["d2e33f0f08e06930824942bb36faf1a439459483a3335cd78063e3ef51b021b6", "test/fixtures/lock-before.arch"],
-  ["a5b010590ff37b31382b353c37001f3541ef26e5f9c8bd531f2121dd1a9d4fa2", "test/fixtures/lock-partition-moved.arch"],
-  ["bfe79454671a15f63522c0a770453a819328df15f90b01154d028f5161350046", "test/fixtures/lock-window-moved.arch"],
-  ["c80e318bf3434440c98e5c1053396ec945bd717a91c54a79497954cd03f2d820", "test/fixtures/off-path-bypass.arch"], // RM1.4: the unknown-furniture search is charged to the step meter (+29 steps: `cabinet`, 234 -> 263) (was ff686ab3); AF9 (was d340196f): `W_DOORWAY_BLOCKED` on d_d gains a maybe-incorrect move to `at 1570` (its position alone) in lint() (both profiles); SVG, describe(), the diagnostics and the steps are unchanged, and with that fix taken out the old digest returns
-  ["a79a5b2d7fde67fe5354b75edfe137540e1b23c3467e47d5c45b36a8ee65f8ce", "test/fixtures/schedule-sheet.arch"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 2a9bdda5)
-  ["6ceeddc6c2b105eaa5ad2b2ffb00b9ce37e4ed5d341534f427fd3019a56a7169", "test/fixtures/star30.arch"],
-  ["a6aa1d11d4ebadd48bd15e67ecda94d93834a87f0530f0c2fe808e15b7bc92b6", "test/fixtures/storeys-eaves-overflow.arch"], // RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM1.2a review, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; SR7.1b/SR7.1e (was 143ddd7b): the fixture now carries 3000 mm eaves, since eaves out to 2000 mm fit once the sheet fit reserves only what the layout places around the drawing; its source and upper storey moved with them, and its `W_DRAWING_OVERFLOW` now quotes 14200×13200 mm against 20025×12150 mm, 1050 mm down, as much as its upper page grows; with main's fixture (1000 mm eaves) put back, this branch gives ce1a0f0c, in which neither storey warns; SR7.1h (was 85737b29): the `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first); its numbers, SVG and lint() unchanged; CV11 (was 028d99d6): W_HOB_NO_LANDING registered
+  ["c5fcd91119181ed55f7bde038430193ebb05b4d3d43e6d487c0c935ffb5f2549", "examples/accessible.arch"], // net room stamps and basis note (was e33e9923)
+  ["2cbb7a53fb99b918911b858e33c8b6c24ac86771cb3c95f11bb8d0507eb88d37", "examples/aquarium.arch"], // Net stamp precision (was 2cbb7a53). net room stamps and basis note (was bd2c1700). RM9.45 round 4: half-up net rounding (was 8f2c02fb)
+  ["d04f08347a425787c36d2927c09f0bb6b3f734f3ce7297c972873615f4490ccc", "examples/attached.arch"], // net room stamps and basis note (was 90680592)
+  ["8ad33840abbc77650a61f613c57be1b80a5b2d3378af166d448bf1c837e6eb67", "examples/bungalow.arch"], // net room stamps and basis note (was 2fd62cb9); CV13 (was 6f42bf9e): example source edited (chairs added); CV11-examples (was 199a5fd1): example source edited (hob landings added)
+  ["6ad5390e9eed0db91347ded0a4ee7619feef783082860b6123fe071343e2db31", "examples/classroom-block.arch"], // net room stamps and basis note (was 6cfa5af4); SR7.37 (was d49a6cfc; tag fill)
+  ["d2f6a63012bdfb00b5c0a3ce5a13d1306c5453099b4da0e8d8cf23e66dd53bed", "examples/clinic.arch"], // single rounding of room stamps (was d2f6a630); net room stamps and basis note (was cd9455d9); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was c442a6f4). RM9.45 round 4: half-up net rounding (was 9529f166)
+  ["ed1a091ac0a37ecaecd9f65bf1c02f0e64f9290af3d2c0c769ebb2b4eefa37b0", "examples/corner-cafe.arch"], // net room stamps and basis note (was 87674542); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 5b236fa2); CV11-examples (was eaa167d4): example source edited (hob landings added)
+  ["6d1574ec22d5aedbc98ead19a90557080cecb53a0eeac78b6a72f559a06c3175", "examples/courtyard-family.arch"], // net room stamps and basis note (was 92bc9535); SR7.74h: courtyard-family's patio 500 mm deeper, pergola 2800x2000, fire pit and chairs moved west (was f7ee8f5b); SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 50face33); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 87c48c37); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was ef2bc67a); SR7.1 (was a6525197; chains stand off the building, not the ground); SR7.37 (was aed4e016; label mask); new example (RM8.5, the courtyard-family showcase); CO.1: the example writes its snapped `against` size out (+14 bytes), so only spans and the steps of the written clauses (+2) moved; see the header (was 64e5593c); CV11-examples (was c6b64e3f): example source edited (hob landings added)
+  ["209c04d910beed05619184ac8d6cc7f40c8f9761712ee58fea8e6063f82a2b97", "examples/courtyard-house.arch"], // Net stamp precision (was 209c04d9). net room stamps and basis note (was f68c4e2b); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 75edf172); CV13 (was e9866c6c): example source edited (chairs added); CV11-examples (was 5f557f7a): example source edited (hob landings added). RM9.45 round 4: half-up net rounding (was 6933e576)
+  ["cd85abeadb4f5ffe73c58e90f1b08ff55a8757fbd169d3dc9037d1a8f5b46c4d", "examples/furnished-flat.arch"], // net room stamps and basis note (was 2a18fd8f); CV11-examples (was fcb5a98c): example source edited (hob landings added)
+  ["02b150b79d23e2032da397f4183aa52f5758555c3000f0ec59af311fcf87eb35", "examples/gallery-l.arch"], // Net stamp precision (was a1fac46e). single rounding of room stamps (was 02b150b7); net room stamps and basis note (was 5ebdd5ec)
+  ["737576c1c3156834f142b18d5765fa084e2cd998900e9afc65082c64431beb32", "examples/garden-house.arch"], // single rounding of room stamps (was 737576c1); net room stamps and basis note (was 6c1dd2dd); SR7.74h: garden-house's patio table and umbrella moved 500 mm east and 400 mm north (was bb2174f0); SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was 79005c03); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was a8957711); SR7.73: lounger drawn along its length (was 045e5c19); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was da281983); SR7.2: level 2 draws only a balcony, no ground, so it drops the lot line and its frame (was 6478076c); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 8150c03a); SR7.1 (was 821d7a84; chains stand off the building, not the ground); SR7.37 (was 8ac4c45a; label mask); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; CO.1: the example writes its 2 snapped `against` sizes out (+26 bytes), so only spans and the steps of the written clauses (+8) moved; see the header (was dd673d71); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 6d595522); CV11-examples (was 6b0d83c3): example source edited (hob landings added). RM9.45 round 4: half-up net rounding (was db9b12fd)
+  ["91c7668a0107f4074fc253711397b2bc822d57fb579bf5fbec0293ec42b99962", "examples/garden-loft.arch"], // net room stamps and basis note (was d6729d14); CV13 (was e9080ba7): example source edited (chairs added); CV11-examples (was 8be510d3): example source edited (hob landings added)
+  ["caabe59cee07042f018027ec97b8e2e23a759fc0ddb24b49cf2fcd7d5821f7bf", "examples/hexagon-pavilion.arch"], // net room stamps and basis note (was bf0f2343); CV13 (was 6544b4c8): example source edited (chairs added)
+  ["d9ba58694e044f6ef2118f55752aebba30fcf49e2d1e818780b4a6961cb930c9", "examples/hillside-villa.arch"], // net room stamps and basis note (was 9a79dc59); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 0bade3f4); SR7.73: lounger drawn along its length (was 02886ed9); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f7b5023); SR7.1 (was 17c592eb; chains stand off the building, not the ground); SR7.37 (was b82eb6d4; label mask); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; CO.1: the example writes its 3 snapped `against` sizes out (+40 bytes), so only spans and the steps of the written clauses (+12) moved; see the header (was 6a0a3529); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was c9f89e9a); CV11-examples (was 2ddd96e7): example source edited (hob landings added)
+  ["1b98f00a63e281d87c2b39ababeddd5c68278e3f04743750fef8478616c5f90c", "examples/imports.arch"], // net room stamps and basis note (was 8fa9d598); CV11-examples (was 943cb8db): example source edited (hob landings added)
+  ["a468a4e15f0b153628e13a01b9d6b20c35d9baf776a664b5c58ebb298e7c7a4c", "examples/knob-flat.arch"], // net room stamps and basis note (was ba3a52a9); new example (P4, the knobs example), as in ./block-stair-byte-identity.test.ts; CV11-examples (was 5ab98e5e): example source edited (hob landings added)
+  ["3a5e3427d0d3ce12d1f1beb3333be9275a743c8dcec6d5e32a164c5a4562f3f1", "examples/laneway-house.arch"], // net room stamps and basis note (was 7bcd17e5); CV13 (was 9613d624): example source edited (chairs added); CV11-examples (was d454b143): example source edited (hob landings added)
+  ["88428b3f1c79ace392f1c47a6132c428c5429652bbc1c09ad08bf1f869e12b18", "examples/library.arch"], // net room stamps and basis note (was 337ecd1a); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was afb8fe77); CV11-examples (was 9cb4907a): example source edited (hob landings added)
+  ["6c7b24d428677dcf72dfbf2a6863e148fde17d0e56910d8f0723f74c04db5ad1", "examples/materials.arch"], // net room stamps and basis note (was d3c100ef); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was cff60bd4)
+  ["9d2bb4b6a359bce7ef6ffbd3930182d72deddd5d5b534017f461f734f2e22002", "examples/museum-wing.arch"], // net room stamps and basis note (was 289fb16b)
+  ["7166f761f621591560fd5433744e2a960444ddf60d87da903fd58861ef7168d2", "examples/museum-wings.arch"], // net room stamps and basis note (was e19d0a54)
+  ["e6d0fbe11d880d6d21b6a4986be3270df72dfafda4665e12ce04b0d95d04ea2e", "examples/museum.arch"], // Net stamp precision (was e6d0fbe1). net room stamps and basis note (was 0f549bd3); CO.1: the example writes its 5 snapped `against` sizes out (+65 bytes), so only spans and the steps of the written clauses (+10) moved; see the header (was 8acbd708). RM9.45 round 4: half-up net rounding (was 7ac27bb8)
+  ["95c1f6c016813355870be88093805fdfa87b491205a6d98ce71db27d89241d2f", "examples/one-room.arch"], // net room stamps and basis note (was 232be7cd)
+  ["5b51d5a39ce960d08c0947240d92650add5c4ff939b3b5501585c11e16102cef", "examples/parametric.arch"], // net room stamps and basis note (was a1ced0fb)
+  ["f5e68e79f422dfbe0ce36652397d693ae3d2e2ee93555ed99a4d401892762b3d", "examples/practice-office.arch"], // single rounding of room stamps (was f5e68e79); net room stamps and basis note (was b106a039); SR7.37 (was 904fb51c; tag fill); CV11-examples (was a599080f): example source edited (hob landings added). RM9.45 round 4: half-up net rounding (was e56a5b1b)
+  ["d2b4275aee2a2de8f079eb49354e2a6f05db7ea6f864fa0e93938942a86680ef", "examples/relational.arch"], // net room stamps and basis note (was 43ac28b2); CV11-examples (was 02918cde): example source edited (hob landings added)
+  ["50c9ad39412a1eb3eb91448bc47616d109840c2106c780e4310e129266b0f4ac", "examples/remodel.arch"], // net room stamps and basis note (was 3f0e4c35); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 5602f0aa); SR7.32 (was 603bf89e); SR.15 (was 478656af); CO.1: the example writes its snapped `against` size out (+13 bytes), so only spans and the steps of the written clauses (+2) moved; see the header (was a4a2014e); CV13 (was 0e04f3b7): example source edited (chairs added); CV11-examples (was b21d357f): example source edited (hob landings added)
+  ["a93e91bcd9d1e038e2b8bc80c122e1614cdb374d18a2dc1dc93a69f523769933", "examples/sheet-notes.arch"], // issued sheet note (was c7627dfe); net room stamps and basis note (was 43c61dc1); SR7.37 (was 76ddb8d1; tag fill)
+  ["7359251f324a01a91d75e6225074ec2fa215a86f866e9b54d8fb359340f24bba", "examples/studio.arch"], // net room stamps and basis note (was c17a9171); CV11-examples (was f6a6a81f): example source edited (hob landings added)
+  ["20556d683e2ddf5e5bb2d7a8bcb19bc3fe8ef85dc51c5c6a31cb63391184e7d9", "examples/terrace-row.arch"], // Net stamp precision (was 9b357ee5). single rounding of room stamps (was 20556d68); net room stamps and basis note (was 5a6702b7); CV08 (was bd6056a8): example source edited (sofa turned to face the room); CV11-examples (was 4cf26b4a): example source edited (hob landings added)
+  ["52ec13a331464dc6998f68d97bec08734472fcd1fa683eb2cd348133eebee685", "examples/themed.arch"], // net room stamps and basis note (was 267462f9)
+  ["2a4d40767188413798a210546b40ed76437b4d973143f13b3b0f43263672c12c", "examples/tiny-house.arch"], // net room stamps and basis note (was d0ad42cc); CV11-examples (was 1a78c553): example source edited (hob landings added)
+  ["ecbc5cdc3fedd70ec4d63bd50c20ba16f130dcb58370a2c7d39327bfc35f37f5", "examples/townhouse.arch"], // net room stamps and basis note (was 1d5f94ff); SR7.38 (was f9e48eb8; thickness figure outside its unchained wall); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV13 (was efcb311a): example source edited (chairs added); CV08 (was 8643a4e3): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was b217f543); CV11-examples (was a45a94df): example source edited (hob landings added)
+  ["b751895951ebaebac4c21ca797440eeb062fc08865c49d12b3b29d265d04cc43", "examples/transit-hall.arch"], // net room stamps and basis note (was 0fd9ba46)
+  ["d8d59647aa1f2affd2f015b46c2ed71aa63975951ced4f8228d2ebe5d417486f", "examples/two-bed.arch"], // net room stamps and basis note (was 47b3d123); CO.1: the example writes its snapped `against` size out (+13 bytes), so only spans and the steps of the written clauses (+2) moved; see the header (was f220acec); CV13 (was ea10c4f2): example source edited (chairs added); CV11-examples (was 6fa4bd1d): example source edited (hob landings added)
+  ["a54c3c03ac0dd32ba8af04fc7941381d48128581095a52b3a4a5d518650b9874", "examples/two-storey.arch"], // net room stamps and basis note (was 3360d2ba); RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV11-examples (was 9c3489d3): example source edited (hob landings added)
+  ["ad992d7eb3dfdc3c744a86bf1ffa0cb6002f769b4aded17b30a3fd381d0c431c", "test/fixtures/axes-grid.arch"], // net room stamps and basis note (was 429d048d)
+  ["484f29490a0578de66b58f15917dc04db0c1b0cf3658f5b9af628536278238dc", "test/fixtures/chain30.arch"], // net room stamps and basis note (was 8b201a10)
+  ["2e5eee6bab23f2d6e4d9719af5516e7cbf29359e7477b9c7d019052d5a8b5711", "test/fixtures/dense-bays.arch"], // net room stamps and basis note (was c08051d0)
+  ["ad03c1bd624a8defada6218a4a8a6cd1cbca68809a08fe73a87c357d41da6a70", "test/fixtures/dense-office.arch"], // Net stamp precision (was 0f23e119). single rounding of room stamps (was ad03c1bd); net room stamps and basis note (was f7474de3); SR.15 (was de027848); AL6: a new row; E.18 (was d3a5dfbb), see ./byte-identity-baseline.ts
+  ["972d331e72d6c2d860db4a519d653396f11f52bd134ce013674a36999efed0c2", "test/fixtures/diff-a.arch"], // net room stamps and basis note (was b9215930)
+  ["60edbae2901950bc3787c30e1340fe1d74a1371e8fa8c36ca86245feb897a29a", "test/fixtures/diff-b.arch"], // net room stamps and basis note (was cc20d682)
+  ["2b8add2eddfe5f2af9882d6f1d819aa1fdce9319d7296c92c2f4688372fa2041", "test/fixtures/diff-circ-a.arch"], // net room stamps and basis note (was 03541434)
+  ["f4e29623718178c37201e966745cb260a8737de83cbf9df53b0c1c182a2fb8b4", "test/fixtures/diff-circ-b.arch"], // net room stamps and basis note (was f10e7174)
+  ["1ccb861b0aa677ae1b2e0bd3a31f6d538eceb30516ee3497dc008ebd1751bbb1", "test/fixtures/lock-before.arch"], // net room stamps and basis note (was d2e33f0f)
+  ["82b97e4b7279f36a99fdce7d0452b20d55acae32ce1a5334ec2aa4b9d00ac6aa", "test/fixtures/lock-partition-moved.arch"], // net room stamps and basis note (was a5b01059)
+  ["1b81feb25e81f16636739b79f02e61aa619c050f2f6fea74e59d94d6f899b33b", "test/fixtures/lock-window-moved.arch"], // net room stamps and basis note (was bfe79454)
+  ["6bd1d2e3ca8b43d7348ff16dc38775da7b01fe7dbbb0ed4724ba67b30c369f8c", "test/fixtures/off-path-bypass.arch"], // net room stamps and basis note (was c80e318b); RM1.4: the unknown-furniture search is charged to the step meter (+29 steps: `cabinet`, 234 -> 263) (was ff686ab3); AF9 (was d340196f): `W_DOORWAY_BLOCKED` on d_d gains a maybe-incorrect move to `at 1570` (its position alone) in lint() (both profiles); SVG, describe(), the diagnostics and the steps are unchanged, and with that fix taken out the old digest returns
+  ["fb956bae4327a4700c90365a4a3d0a157521e018be0f841c4c488d85d54e2b3f", "test/fixtures/schedule-sheet.arch"], // net room stamps and basis note (was a79a5b2d); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 2a9bdda5)
+  ["4d7cb4fcc705ddc25cb7eab122e88b9b37c5c0cf4e22e63444fe3a2d9d3ebc49", "test/fixtures/star30.arch"], // net room stamps and basis note (was 6ceeddc6)
+  ["1084132bd66146e1ce7fe2649c6a4ac17df74a7a0a58000aeec6908d3ce4e1d8", "test/fixtures/storeys-eaves-overflow.arch"], // net room stamps and basis note (was a6aa1d11); RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM1.2a review, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; SR7.1b/SR7.1e (was 143ddd7b): the fixture now carries 3000 mm eaves, since eaves out to 2000 mm fit once the sheet fit reserves only what the layout places around the drawing; its source and upper storey moved with them, and its `W_DRAWING_OVERFLOW` now quotes 14200×13200 mm against 20025×12150 mm, 1050 mm down, as much as its upper page grows; with main's fixture (1000 mm eaves) put back, this branch gives ce1a0f0c, in which neither storey warns; SR7.1h (was 85737b29): the `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first); its numbers, SVG and lint() unchanged; CV11 (was 028d99d6): W_HOB_NO_LANDING registered
   // was 3d10dfea. D27, the digest every law on `main` pins: this plan's stair stands in no wall, so `bounds()`
   // reaching its break line widens the drawing 156 mm. No `sheet text` moved it: the form's rows stay as measured.
   ["5febcfb91b9a3e7bc23705df313a0ac218fb64f35aae5a19b607b313ddca79fb", "test/fixtures/zones-levels.arch"], // RM9.2, see ./byte-identity-baseline.ts
-  ["ee9f057b82b717e4b7c0753daef62a2baa9b3df5c5d8aa617079c3dedce0081e", "test/fixtures/zones-wings.arch"],
-  ["236e07d521ebf554b6114ee1ecd09336f79487a3f6c3c172899d2f5221102986", "test/walls-from-rooms/relational.arch"], // AF9 (was edc62a57): under `accessibility-advisory` (a 450 mm landing) `W_DOORWAY_BLOCKED` gains a maybe-incorrect move of the door; SVG, describe(), the diagnostics, the default lint() and the steps are unchanged, and with that fix taken out the old digest returns; CV11-examples (was 61565f38): example source edited (hob landings added)
-  ["56d53b16758f1e7c2d07a24327602b5ef945a7277f7c650e0b697fadc58b4a53", "test/walls-from-rooms/studio.arch"], // CV11-examples (was beff13e3): example source edited (hob landings added)
-  ["1d1edd28366bbd3f0ba1bec22e65ab8c2f3210ffb71f5b4744129f87a5876373", "test/walls-from-rooms/two-bed.arch"], // RM1.4: snapping is now reported (this test plan's 850x2000 sofa and 450x600 basin under grid 100 raise W_GRID_SNAPPED; steps 629 -> 757, +128 = two DIAGNOSTIC_STEPS) (was 73d42f0e); CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header (was cd33c0b4); CV13 (was 4a1ab38e): twin source edited (the two chairs examples/two-bed gained); CV11-examples (was ede95165): example source edited (hob landings added)
+  ["4592bd8d670003f53185fda5fd9c5eeaf4cf707b5487684a38ad1998f2e08a52", "test/fixtures/zones-wings.arch"], // net room stamps and basis note (was ee9f057b)
+  ["21acf53f19b999c464de15639d652ceb08ac194b1c662a9d44677212e7ff6e44", "test/walls-from-rooms/relational.arch"], // net room stamps and basis note (was f4434d35); AF9 (was edc62a57): under `accessibility-advisory` (a 450 mm landing) `W_DOORWAY_BLOCKED` gains a maybe-incorrect move of the door; SVG, describe(), the diagnostics, the default lint() and the steps are unchanged, and with that fix taken out the old digest returns; CV11-examples (was 61565f38): example source edited (hob landings added)
+  ["63266c3e5191c5260bd6665a8e81574d71c804e275aed265ff7d3d80ef57ce7d", "test/walls-from-rooms/studio.arch"], // net room stamps and basis note (was dcd7f821); CV11-examples (was beff13e3): example source edited (hob landings added)
+  ["fbd89ca474da21904ecbbd868b442bb965c99e799fa2b4575532c15b2d4006bb", "test/walls-from-rooms/two-bed.arch"], // net room stamps and basis note (was f904d9fa); RM1.4: snapping is now reported (this test plan's 850x2000 sofa and 450x600 basin under grid 100 raise W_GRID_SNAPPED; steps 629 -> 757, +128 = two DIAGNOSTIC_STEPS) (was 73d42f0e); CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header (was cd33c0b4); CV13 (was 4a1ab38e): twin source edited (the two chairs examples/two-bed gained); CV11-examples (was ede95165): example source edited (hob landings added)
   [
-    "ef6b4cf52454c07cdd3c22449f6545da111fb35e7f1085d1ec15cd8c94903e4b",
+    "87cfb281d3239b9bf6497bc56157a193a5d257f8c196a25628cb21102b39f8b2", // net room stamps and basis note (was ef6b4cf5)
     "test/walls-from-rooms/widen-after-authored.arch",
   ],
-  ["218c72e6d0d121539ce5514c3cd77c9c27e13f0cbaf3a6d9b49ca20c8d502e62", "test/walls-from-rooms/widen.arch"],
-  ["56d53b16758f1e7c2d07a24327602b5ef945a7277f7c650e0b697fadc58b4a53", "plans:studio-twin"], // CV11-examples (was beff13e3): example source edited (hob landings added)
-  ["1d1edd28366bbd3f0ba1bec22e65ab8c2f3210ffb71f5b4744129f87a5876373", "plans:two-bed-twin"], // RM1.4: snapping is now reported (this test plan's 850x2000 sofa and 450x600 basin under grid 100 raise W_GRID_SNAPPED; steps 629 -> 757, +128 = two DIAGNOSTIC_STEPS) (was 73d42f0e); CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header (was cd33c0b4); CV13 (was 4a1ab38e): twin source edited (the two chairs examples/two-bed gained); CV11-examples (was ede95165): example source edited (hob landings added)
-  ["218c72e6d0d121539ce5514c3cd77c9c27e13f0cbaf3a6d9b49ca20c8d502e62", "plans:widen-4000"],
-  ["f472897ea01f13b118a0efeb189ffce7083a9629f880d9a6b9b267ad7becb10e", "plans:widen-4500"],
-  ["0270eae7294f61262470f88366e57420055d7cb5f46397d4f736042c67798b2b", "plans:courtyard"], // CV-F1 (was ebc0bb54): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-  ["cfff7f7e24a981f69e4f81deed91901bc68410ef8ecd52668c4bef65e64dda10", "plans:void-hole"], // CV-F1 (was bc452991): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-  ["01402210432235dd8c87a3b8f9ffff66d1839272a5fb649b181c91d9ea87cf5b", "plans:instances"],
-  ["27fd4888416deb84501c64dc2d2ebad10776ac3f5c53e780e5eea8f2f0a4f05c", "plans:coexist"],
+  ["45bd75bcbe01752b8700914848d864571485c6441b8762e50790b5ee33e5e234", "test/walls-from-rooms/widen.arch"], // net room stamps and basis note (was 218c72e6)
+  ["63266c3e5191c5260bd6665a8e81574d71c804e275aed265ff7d3d80ef57ce7d", "plans:studio-twin"], // net room stamps and basis note (was dcd7f821); CV11-examples (was beff13e3): example source edited (hob landings added)
+  ["fbd89ca474da21904ecbbd868b442bb965c99e799fa2b4575532c15b2d4006bb", "plans:two-bed-twin"], // net room stamps and basis note (was f904d9fa); RM1.4: snapping is now reported (this test plan's 850x2000 sofa and 450x600 basin under grid 100 raise W_GRID_SNAPPED; steps 629 -> 757, +128 = two DIAGNOSTIC_STEPS) (was 73d42f0e); CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header (was cd33c0b4); CV13 (was 4a1ab38e): twin source edited (the two chairs examples/two-bed gained); CV11-examples (was ede95165): example source edited (hob landings added)
+  ["45bd75bcbe01752b8700914848d864571485c6441b8762e50790b5ee33e5e234", "plans:widen-4000"], // net room stamps and basis note (was 218c72e6)
+  ["0d58002348205dd1eb46b080d7d7ebc52ee898faaf1722a09b3c836c3abcadbf", "plans:widen-4500"], // net room stamps and basis note (was f472897e)
+  ["117d128afd99bd70a3db686d3e71e0f63a6af1c2cf187316a54fc914c8a76554", "plans:courtyard"], // net room stamps and basis note (was 0270eae7); CV-F1 (was ebc0bb54): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["b0ac65fd7b38431d787c0898fa41867691c8c277e2760f4601861c1a292f910c", "plans:void-hole"], // net room stamps and basis note (was cfff7f7e); CV-F1 (was bc452991): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["d9207297063971502576c2960bfe1bd67c2498e53f140fb46c2633fb75118ce4", "plans:instances"], // net room stamps and basis note (was 01402210)
+  ["26f560b6dbd1ba222126af864802f2c45a0f36c6a6f55223a131a076579613ac", "plans:coexist"], // net room stamps and basis note (was 27fd4888)
   ["7be9dcaea4b587b54406854ef539cadc05716ccb4433818abac8a9b4ba18815d", "plans:refused"], // AF7 (RM-D69): only added related notes (was f48b445c, AF7_MAIN)
-  ["51afd9a7c89e95bb7d1e7b770f697505d260d14f0dcf7f08e367ca49adcd2942", "plans:open-plan"], // SR7.1c (was 3aaa811b; SVG only: the 100 thickness figure leaves the boundary `open between a and b` voids whole, which the drawing does not show, for the drawn b|c wall; with that fix off the old digest returns); SR7.38 (was af558fd3; thickness figure outside its unchained wall); SR7.37 (was 3eb57e6f; tag fill); CV-F1 (was 3242407c): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-  ["fa33d4d5fff38e0fe5aef36b6c362f73983b0ae5f2c8e588172b8e292744469e", "plans:open-width"], // CV-F1 (was 51d28947): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-  ["04225c599f8bf21f09f83ce7b3204549f0b44776553ec6c7f41ac247ce68b8f7", "plans:open-instances"], // CV-F1 (was fc878a60): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["50da7255f2ee1077e761237daf0fe2db0b5895f06c9e4cdc1eb5f16e9b3c9094", "plans:open-plan"], // net room stamps and basis note (was 51afd9a7); SR7.1c (was 3aaa811b; SVG only: the 100 thickness figure leaves the boundary `open between a and b` voids whole, which the drawing does not show, for the drawn b|c wall; with that fix off the old digest returns); SR7.38 (was af558fd3; thickness figure outside its unchained wall); SR7.37 (was 3eb57e6f; tag fill); CV-F1 (was 3242407c): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["e68e9eb5d2ac77b637ce4fde5701a5b8f9f2d105bacbf5f7b1e14dc6b2f4486b", "plans:open-width"], // net room stamps and basis note (was fa33d4d5); CV-F1 (was 51d28947): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["adfe00b84d2356bc52d9f682fb768df6c4fc43e1471fd3466478401eb15a6a8b", "plans:open-instances"], // net room stamps and basis note (was 04225c59); CV-F1 (was fc878a60): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["5c13261d26b3e823caca5be0039c06c3b20432086d11afc430f89fc1e2cd2fc4", "plans:clauses-refused"],
-  ["f3b8b7573cd4fcbdd03d921ba487613cc43b5b203923d4301cc0be5d4a8d88d2", "inline:issue-hybrid"],
-  ["fe5d6778a14fabccdaff0138b49e0c7fe9b8850007ca1ed6f4f0d7629abc1e5e", "inline:typed-walls"],
-  ["e140a63b3c5a19f2abfaf470afccbdbdbdf1acccea6da3f7cf0ea52e86d0aacc", "inline:except-slanted"],
-  ["726bee423cd006254a03632f9ed1a851d6dba09974c5c55c5a929558b2249ed8", "inline:clauses"], // CV-F1 (was 6e436733): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-  ["ffcbcbe475c12edbcf2713a4449a06d4eed619f415d3d08ea57428e3cea4bca9", "inline:door-beside-excepted-L"],
-  ["9a461091afe9fe608b6f1ad40d02a6a366df5884bf1af8b178b1d03c4011b40b", "inline:door-positions"],
+  ["a38511f03dea537d4677dab15c1a9a0efcfca2de1844710651838778e8c3e1ee", "inline:issue-hybrid"], // net room stamps and basis note (was f3b8b757)
+  ["d9f67885df96b5fd60695e68fb53bd9ecefd88b67c6f5f43bb176d0df310c6ca", "inline:typed-walls"], // net room stamps and basis note (was fe5d6778)
+  ["d4e08e4273934c2d1300162ec2d45ddb7446a6e6bef0b0b7c435aca39c3dfe61", "inline:except-slanted"], // net room stamps and basis note (was e140a63b)
+  ["0fb6ebc0cd8acfe4815c6b70aee278affd92acc8e7712d0bbba7eb17e5208bf6", "inline:clauses"], // net room stamps and basis note (was 726bee42); CV-F1 (was 6e436733): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["33a2c2190e8e6afdb639030c393a393338283a8496d33654a7fdc42af4ade06c", "inline:door-beside-excepted-L"], // net room stamps and basis note (was ffcbcbe4)
+  ["661c63e76f6704a949e4a7d78bda2be2cb7b7b2a39b5d6f818c4b8bfbabdf113", "inline:door-positions"], // net room stamps and basis note (was 9a461091)
   ["b5fc44cd1e1965550c229a17a86e73cbd08d8e1fabf53659616c7a5b1ef7eacd", "inline:door-refusals"], // AF2 (was b699986d): `E_LAYOUT_REF` on room e is spanned on its unknown id `nowhere`, not the statement, and the search for a near room id charges 8 steps (1027 -> 1035); SVG, lint() and every other diagnostic are unchanged, and main's span and steps put back give b699986d; AF9 (was 49ed81b6): `E_OPENING_DATUM` on d4 (no position) and d5 (`at 800`, no datum) gains a has-placeholders fix and `E_OPENING_NIB` on d7 a maybe-incorrect move to `at 600 from start`, in `compile().diagnostics` and `describe().diagnostics`, and the refusal paths' search charges 49 steps (1035 -> 1084); SVG, lint(), every message and hint are unchanged, and with those fixes taken out and main's steps put back the old digest returns
   [
-    "c393511a4734b76c5a878d1666ab6e36e638b84abcc963a6e01c97a2bbe1b97e",
+    "3b6e06286e41408591e89a03c10473862aa06476cb343bec7863c0fa496c5b4a", // net room stamps and basis note (was c393511a)
     "test/defect-corpus/stair-safety/door-onto-flank.arch",
   ],
   [
-    "d64569da6d1db9f929e9a2164d34dbb736834618f7015e133e7a43c382efa0b3",
+    "d6a66586ebc7fdb4a2b9dc9b070f48e64a190e05c37a4b6945131c97bc07641d", // net room stamps and basis note (was d64569da)
     "test/defect-corpus/stair-safety/door-onto-flank.clean.arch",
   ],
   [
-    "b49e58a3092725aa80cf671745015ede1f89b50385746ea9f802088db8ad178b",
+    "a9ec90e8c1feb65151e2ca5af715441254d9d914a15eace5a02124999fd0f289", // net room stamps and basis note (was b49e58a3)
     "test/defect-corpus/stair-safety/foot-against-partition.arch",
   ],
   [
-    "8c03e89267d1e817ce5fc03f39e165b19e98047928ae9acb9fd0f0aba58a67e7",
+    "b85f26830adc37b40fc92b489b9aa1eb7c9de3f57e177b6b02deca2eaa460e99", // net room stamps and basis note (was 8c03e892)
     "test/defect-corpus/stair-safety/foot-against-partition.clean.arch",
   ],
   [
-    "eb907cc8fc65e290cf295b2ab564a75a4f306aa906b9c59bf6e0605b3c7b96e3",
+    "d52316ba33bf1ef0c0c31aaefc9dd5d5fac2c04cdcfe965a0932bb12c32767b8", // net room stamps and basis note (was eb907cc8)
     "test/defect-corpus/stair-safety/furniture-on-flight.arch",
   ],
   [
-    "3da79477b1e625bd59f30ae59161e47fa8b8bc14f52038c4c71695678168a339",
+    "ab07102216010136ffa3d0a92cd8419fc6b5c2e617d6cdda855a26963acea0d2", // net room stamps and basis note (was 3da79477)
     "test/defect-corpus/stair-safety/furniture-on-flight.clean.arch",
   ],
   [
-    "4984bbc69c19fa28b5014aafb541adea69473a5116322bbb4fe27de63618adec",
+    "bd9542a3e9f14a0b166dca369e6b75a14220798e182270b6e9d7e0e6bf71a4d0", // net room stamps and basis note (was 4984bbc6)
     "test/defect-corpus/stair-safety/furniture-on-landing.arch",
   ],
   [
-    "892e49d33f5b0767a0b82a82bae643359c61f2edcf3cae8e4e2ecf56941fb583",
+    "c9ec6c6af8b905a549f39f83ff433c2630c35aea71cd16def4954c12a5710f99", // net room stamps and basis note (was 892e49d3)
     "test/defect-corpus/stair-safety/furniture-on-landing.clean.arch",
   ],
   [
-    "684112f5fbdd7d76fa8d49d582afc896b190fbeb2e2789f86741d04d59805e12", // RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was a823dc72)
+    "7f1a3224a269dd2e77be8e2209024cf94037eb97dd29c956dec5d9c4a846ee0c", // net room stamps and basis note (was 684112f5); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was a823dc72)
     "test/defect-corpus/stair-safety/head-against-wall.arch",
   ],
   [
-    "cdb6141343bd6772db5b3f10704d68a96fe0e211dc96a3b6be88b5dbed74f539", // RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 7f034ceb)
+    "ddc14db77ae347ea4efa41bd39fb9b1a5739b2b67c805826c326fa2a70ef1826", // net room stamps and basis note (was cdb61413); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 7f034ceb)
     "test/defect-corpus/stair-safety/head-against-wall.clean.arch",
   ],
   [
-    "62fd398e42233b810b79c42cf5b89b18077112dcf2f8f02dccc6e79f36bde2a1", // RM1.2a, see ./byte-identity-baseline.ts; RM1.2a review, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 353f6241)
+    "c0047dddd7923f1d870f659c222753e8a45ec562efdbafa3ac247b9a432aa27e", // net room stamps and basis note (was 62fd398e); RM1.2a, see ./byte-identity-baseline.ts; RM1.2a review, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 353f6241)
     "test/defect-corpus/stair-safety/riser-too-high.arch",
   ],
   [
-    "7ed8985efc55a72d7f84f4c79ca0dc80a2469233247681627542a663749278ef", // RM1.2a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 1fe18c7d)
+    "124139a013288b8d4c769bf49625cc0887a0f25c28d2c958178d5792dec0a93d", // net room stamps and basis note (was 7ed8985e); RM1.2a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 1fe18c7d)
     "test/defect-corpus/stair-safety/riser-too-high.clean.arch",
   ],
   [
-    "93b8b328d4e5e97d6beef8c89335ef863c22c7b757d9d2a632740c96b4141087", // RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 4c04ddec)
+    "f73ae7077d75d21a40146270e703cb6e3e2b02b9d91394e1ff98bf08497dfe8f", // net room stamps and basis note (was 93b8b328); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 4c04ddec)
     "test/defect-corpus/stair-safety/shaft-footprint-mismatch.arch",
   ],
   [
-    "8169fd8dffb63bdd46daa0a42ca76646b2920720aed4c1698a167d109ecac598", // RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was ef8de37a)
+    "0c7ee1b246c086d32c6b535d8368a3f9d185fd27e1fc22066f25afbb512075ef", // net room stamps and basis note (was 8169fd8d); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was ef8de37a)
     "test/defect-corpus/stair-safety/shaft-footprint-mismatch.clean.arch",
   ],
   [
-    "548d00e050ad8c906e80de160526a664ba99dc11cb7a59994ac12cac3be715d6", // RM1.3a, see ./byte-identity-baseline.ts; RM1.2a review, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 0f46a66f)
+    "57574818acee92d6b6abba06f722074cddba4b1a8b26f96a3c39492cfb49d175", // net room stamps and basis note (was 548d00e0); RM1.3a, see ./byte-identity-baseline.ts; RM1.2a review, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 0f46a66f)
     "test/defect-corpus/stair-safety/stair-too-steep.arch",
   ],
   [
-    "5d44365d2a3611fa8ba680986e126dbb11542b2d7d794ebb68aa8c8f58e8babf", // RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 7c6caa77)
+    "c7b0953b5859c893a2bef7f77238dc76eb47d8d7560f10dfa093af4b134e1360", // net room stamps and basis note (was 5d44365d); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 7c6caa77)
     "test/defect-corpus/stair-safety/stair-too-steep.clean.arch",
   ],
   [
-    "8f2476a7993174cdcffb0e09e6b48f3250a1f623b5b5e1ffebb78db2c107fdc7",
+    "8e570be00c4e646bfca76dc464a9fdf2a2b021e946b3f71e6960b1ee63d8c934", // net room stamps and basis note (was 8f2476a7)
     "test/defect-corpus/stair-safety/swing-at-stair-foot.arch",
   ],
   [
-    "735dbe2437261f0e5cc0601a2659aa71ea24456de46ff0c6f789625ae797d832",
+    "55eaab5ed5dc7be3515cd7c22f648bddbc03f1daa9d3635e0963e757091a11bd", // net room stamps and basis note (was 735dbe24)
     "test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch",
   ],
   [
-    "c3caa0da7fc722d0c89e4dc8efce209f2d7fd1601b5fe699583160476dbada74",
+    "98aa570b74b84039d399117f9f03602936b0700bec7f2c48818701ab09341d83", // net room stamps and basis note (was c3caa0da)
     "test/defect-corpus/stair-safety/swing-over-stair.arch",
   ],
   [
-    "c287517c9bf8141d08555ff1e4c1534fa43e00aa640948501dc2fffe41fe5e58",
+    "9b900c5d02b50d5fe1db976f3e6590698ab9cc3cda7a3ff326297f2b3c89441d", // net room stamps and basis note (was c287517c)
     "test/defect-corpus/stair-safety/swing-over-stair.clean.arch",
   ],
   [
-    "d290dcee45f5619daca37dd791816d20dd904917fecf53f180846674437c3b4b", // RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 444444d9)
+    "a6fb64c2c62b93ed13f5b15671d0d35dc89c98a4b5ac32889bc0ccea1368ba17", // net room stamps and basis note (was d290dcee); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 444444d9)
     "test/defect-corpus/stair-safety/void-at-stair-head.arch",
   ],
   [
-    "ef258a64d1873a3e60e30b7b93389fd745854adc657e00b2fd33705863c5e55a", // RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: the twin draws its void as the stairwell (was 4d4bfb32)
+    "42cc422613651bb2b1f2259290c5cdccb0a75c41aed54eafd2fed8ccb04cbbe3", // net room stamps and basis note (was ef258a64); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: the twin draws its void as the stairwell (was 4d4bfb32)
     "test/defect-corpus/stair-safety/void-at-stair-head.clean.arch",
   ],
-  ["803382568b44d2abe330873b5b788636b5dae38beea8416ea9da39a9fb3a12ab", "inline:stair-words-as-names"],
-  ["f1497554533ffa39becdfaf8494d14a9d2aa84d8eee0455a4eaf4feffa213aba", "inline:stair-square-and-narrow"],
-  ["0ba9460627a738d65c7d5235e533ad8410bf7a548bfedc69dca44f987793ee91", "inline:stair-placed"],
-  ["0bb5e184479ce8d3c1ed547081de20a2deebc8d30eb3c256d450097dc14a7136", "inline:stair-arrival"], // RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM1.2a review, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 802586e9); ARC2c: its stair messages name the storey once (was 68d65af3)
+  ["138b1424dd114d97559f8e5411116135b36771e1cb69d9ff851ffb6fed548379", "inline:stair-words-as-names"], // net room stamps and basis note (was 80338256)
+  ["59b967d7a5281e4e5faaf9e88c5bb2360aa843a6028c783683350db33970d2a7", "inline:stair-square-and-narrow"], // net room stamps and basis note (was f1497554)
+  ["d6da2b3d7ce87c801644b003642e0f631c490637ce9ed6199454a84362e7ed7d", "inline:stair-placed"], // net room stamps and basis note (was 0ba94606)
+  ["baa2327fe827270304683340318ad820386a06329a0cfe75378806d65a5bb3ba", "inline:stair-arrival"], // net room stamps and basis note (was 0bb5e184); RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM1.2a review, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 802586e9); ARC2c: its stair messages name the storey once (was 68d65af3)
   ["e6eed958e1d4cea68f7981fce9964af4b5a26fa3d09ad3eafebb0992ce5cb727", "inline:stair-refusals"],
   ["1e9d114fa6522be3335f490693d677a052fc7363fd0bbc2b07b2f0849fe16494", "inline:stair-parse-refusals"], // AF4 (was 57879436): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 57879436
-  ["b26bc512b18857358f1d63dd780c04f84af6923145c4407d45d541b087fff4a4", "inline:sheet-word-as-names"], // AF7 (RM-D69): only added related notes (was 4ee5b0cc, AF7_MAIN)
-  ["6b7f2d2d8e83f91900c427ab93ec4a8c0b78741d18f5e0040f2a7eac5d39e4cc", "inline:sheet-macro"], // AF7 (RM-D69): only added related notes (was 77ecc92e, AF7_MAIN)
-  ["9e2b689bb0963f8468e311e6c21cebfb1f5d5b5b3be248472014888b76de9baa", "inline:every-table"], // SR7.74b (was 082c0a3b): the label placer moves the lawn's label off the 9301 chain's line, so the drawing (SVG, Scene, overlay) and lint() (one W_ANNOTATION_OVERLAP report fewer) move; describe(), the diagnostics and the steps are unchanged, and with the base build's drawing and lint() put back the old digest returns; SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 09bc7adf); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6a28a319); SR7.1+SR7.38 (was b07b9ac3; chains off the ground; thickness figure outside); SR7.37 (was 3a10016b; tag fill and label mask); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 9d996ce4)
-  ["bde3783a67e620ea2dbdefec5dd1dc31d97919bdc90e42ace64c9431115c3e62", "inline:fractional-sites"], // SR7.38 (was c3bd0b21; thickness figure outside its unchained wall)
+  ["c7c00c1ce471bdf37cb4b080392d0536b616dc1436a107bbdd4abfeb8a0ffc55", "inline:sheet-word-as-names"], // net room stamps and basis note (was b26bc512); AF7 (RM-D69): only added related notes (was 4ee5b0cc, AF7_MAIN) · RM9.67: overlapping rooms counted once in totals (was 28c7d3bc)
+  ["761b33233d4e50ffa85e65f8626a87b9dfa4b540a7517ab2b53c8bb505a25d42", "inline:sheet-macro"], // net room stamps and basis note (was 6b7f2d2d); AF7 (RM-D69): only added related notes (was 77ecc92e, AF7_MAIN) · RM9.67: overlapping rooms counted once in totals (was 8f36ee9b)
+  ["4b59a1cfbdd2c3537e7fa3bde32ef4cb77dcdb2ec3440e6cfb84ccabb8129b5f", "inline:every-table"], // net room stamps and basis note (was e6def61a); SR7.74b (was 082c0a3b): the label placer moves the lawn's label off the 9301 chain's line, so the drawing (SVG, Scene, overlay) and lint() (one W_ANNOTATION_OVERLAP report fewer) move; describe(), the diagnostics and the steps are unchanged, and with the base build's drawing and lint() put back the old digest returns; SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 09bc7adf); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6a28a319); SR7.1+SR7.38 (was b07b9ac3; chains off the ground; thickness figure outside); SR7.37 (was 3a10016b; tag fill and label mask); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 9d996ce4)
+  ["1dc65d9c4397f6c658a4077d93579ee9acf7f7bc42b03ab2d948ffb27949d22c", "inline:fractional-sites"], // net room stamps and basis note (was bde3783a); SR7.38 (was c3bd0b21; thickness figure outside its unchained wall)
   ["4df881b97667921f10ebabdc0ef5a593c8f5fbc8724a8fba1bd396d9554b8d05", "inline:curve-call-outs"],
   ["0b8eca736d1f78e7fde5515fd5263cc03166fadb9615dd96571ae14d3627b3f0", "inline:sheet-near-miss-0"], // AF4 (was 1f92cd16): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 1f92cd16
   ["0b8eca736d1f78e7fde5515fd5263cc03166fadb9615dd96571ae14d3627b3f0", "inline:sheet-near-miss-1"], // AF4 (was 1f92cd16): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 1f92cd16
@@ -294,10 +296,18 @@ const BASELINE: [string, string][] = [
 
 /** AF7 (RM-D69): `main`'s digest of each row AF7 re-measured. The law's own digest body, with AF7's
  *  related notes taken out of `compile().diagnostics` and `describe()`, gives it back. */
-const AF7_MAIN: [string, string][] = [
+const AF7_MAIN: [string, string, string?][] = [
   ["plans:refused", "f48b445c3d8f3499ece29b70d20c50207c34adc80e430edccc3d9f6cd36eb114"],
-  ["inline:sheet-word-as-names", "4ee5b0cc65a55f8a21b0dfdbac7c3d3a513cd912f2a54693ad59a1fba85435b2"],
-  ["inline:sheet-macro", "77ecc92eac7412e138fc1a1fd3d3541e26b27d9a9497c7d9bb1c7a1b679bdf07"],
+  [
+    "inline:sheet-word-as-names",
+    "bc4535021f89268c7ce96eb9eb2f5a867629f5d79285ed7fbc2570e794497e6e",
+    "a4746332df60fddf09dd89445585407020c33cb484ff0e2398c6ee40c7c6f275",
+  ], // net room stamps and basis note (was 4ee5b0cc) · RM9.67: overlapping rooms counted once in totals (was a4746332)
+  [
+    "inline:sheet-macro",
+    "1a15942f3614ff82df0e278c817596e088733925e4c31104a8301f049ce1bb6e",
+    "b4b8e8e2644d9288d07f2803f5e3a000b4cd8fbf4d982adfe272ff062aba624a",
+  ], // net room stamps and basis note (was 77ecc92e) · RM9.67: overlapping rooms counted once in totals (was b4b8e8e2)
 ];
 
 suite("sheet text: the byte-identity law", () => {
@@ -320,9 +330,13 @@ suite("sheet text: the byte-identity law", () => {
   });
 
   it("AF7: each re-measured row moved by its added related notes alone (strip==old)", () => {
-    for (const [name, digest] of AF7_MAIN) {
+    for (const [name, digest, beforeUnion] of AF7_MAIN) {
       const row = ROWS.find((r) => r.name === name)!;
       expect(stairLawDigest(af7StrippedApi(API), row.src, worldOf(row.dir)), name).toBe(digest);
+      if (beforeUnion) {
+        const historical = af7StrippedApi({ ...API, describe: describeWithRowSums });
+        expect(stairLawDigest(historical, row.src, worldOf(row.dir)), name).toBe(beforeUnion);
+      }
     }
   });
 

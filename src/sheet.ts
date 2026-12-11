@@ -279,11 +279,13 @@ export interface DrawnExtent {
   h: number;
   /** How far the drawing reaches past each outer face of the building (hand-dimension ink aside). */
   beyond: DrawnBeyond;
+  /** Lowest pinned room stamp past the drawing. The area note needs the bottom gap under it. */
+  footerReach?: number;
   /** How far hand-written `dim` ink (line, ticks, number) reaches past the rest of the drawing. */
   ink: DrawnBeyond;
   /**
-   * How far the positioning axes reach past the rest of the drawing (hand-dimension ink aside)
-   * ACROSS their own direction: an `x` axis's line, bubble and label to the left and right, a `y`
+   * Independent reach past the rest of the drawing: sized opening frames and the positioning axes
+   * ACROSS their own direction. For the axes this counts an `x` axis's line, bubble and label to the left and right, a `y`
    * axis's above and below. An axis set past the building stands there, and the page grows to
    * hold it, so it is part of `w`/`h`, and {@link drawingOverrun} gives it back as it does the
    * ink. Along an axis the line's lead and the bubble are reserved instead ({@link axisReach}),
@@ -409,7 +411,10 @@ function drawingArea(
     h:
       heightMm * denom -
       (side(hi, b.top, i.top, c.top, 0, x ? ax.lead : 0, gap) +
-        side(lo, b.bottom, i.bottom, c.bottom, x ? ax.tag : 0, 0, below)),
+        Math.max(
+          side(lo, b.bottom, i.bottom, c.bottom, x ? ax.tag : 0, 0, below),
+          d.footerReach === undefined ? 0 : d.footerReach + 1.5 * gap - Math.max(i.bottom, c.bottom),
+        )),
   };
 }
 
@@ -498,34 +503,39 @@ export function resolveSheetSpec(
   input: SheetFitInput,
   drawn: { w: number; h: number },
 ): ResolvedSheet {
-  return resolveSheetDrawn(paper, scale, input, () => [
+  return resolveSheetDrawn(resolveSheetScale(paper, scale, input), input, () => [
     { w: drawn.w, h: drawn.h, beyond: NOTHING_BEYOND, ink: NOTHING_BEYOND, across: NOTHING_BEYOND },
   ]);
 }
 
-/**
- * {@link resolveSheetSpec} on every storey's {@link DrawnExtent} at the denominator chosen: `drawingFits` asks
- * {@link drawingOverrun}, which reserves the `dims auto` band only where a storey's
- * drawing does not already hold it. Every other field is decided exactly as before, on
- * `input.extent` alone.
- */
-export function resolveSheetDrawn(
+/** Decide the building's paper scale before measuring scale-dependent ink on its pages. */
+export function resolveSheetScale(
   paper: PaperSpec,
   scale: string | undefined,
   input: SheetFitInput,
-  drawnAt: DrawnAt,
-): ResolvedSheet {
+): Omit<ResolvedSheet, "drawingFits"> {
   const { w: widthMm, h: heightMm } = paperMm(paper.size, paper.orientation);
   const declared = scaleDenominator(scale);
   const { denom, fits } =
     declared !== null
       ? { denom: declared, fits: fitsOnSheet(widthMm, heightMm, declared, input) }
       : chooseScaleDenominator(widthMm, heightMm, input);
+  return { ...paper, widthMm, heightMm, denom, auto: declared === null, fits };
+}
+
+/** Measure each storey's drawn reach at the chosen scale, giving back the auto-dimension
+ * band where the drawing already holds it. */
+export function resolveSheetDrawn(
+  sheet: Omit<ResolvedSheet, "drawingFits">,
+  input: SheetFitInput,
+  drawnAt: DrawnAt,
+): ResolvedSheet {
+  const { fits, widthMm, heightMm, denom } = sheet;
   // `fits &&` states the invariant rather than leaning on float rounding: the drawn extent
   // contains the building and the band given back is never more than the drawing holds, so
   // a building that does not fit is a drawing that does not.
   const drawingFits = fits && !drawingOverrun(widthMm, heightMm, denom, input, drawnAt(denom));
-  return { ...paper, widthMm, heightMm, denom, auto: declared === null, fits, drawingFits };
+  return { ...sheet, drawingFits };
 }
 
 /**

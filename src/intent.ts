@@ -31,6 +31,10 @@ import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
 import { fmt2, plainDigits } from "./num-format.js";
 import { pure } from "./pure.js";
 import { parse } from "./parser.js";
+import { resolvePlan } from "./analyze.js";
+import { pointInRoomBox, rectOf, roomBox } from "./analyze/rooms.js";
+import { canonicalFixture } from "./elements/fixtures-glyphs.js";
+import type { ResolvedPlan, RFurniture, RRoom } from "./ir/types.js";
 import { type CompassLetter, type SiteFacts, SYMBOLIC_FACINGS, type SymbolicFacing } from "./site.js";
 
 /** Bump when predicate kinds or their *corpus judgments* change (pinned by a test).
@@ -110,6 +114,11 @@ export interface Intent {
      *  ({@link IntentFacing}); a symbolic name against a plan with no `site` is
      *  `E_INTENT_NO_SITE`. */
     windows?: { min?: number; max?: number; facing?: IntentFacing };
+    /** How many pieces of a furniture or fixture category the brief asks for in this concept's
+     *  room(s), summed over the rooms credited to the concept (gating). A category stands for its
+     *  family: `wc` counts a `toilet` too. A piece counts in the room it is declared `in`, else in
+     *  the room whose floor holds its footprint's centre. Assert only a number the brief states. */
+    fixtures?: IntentFixtureCount[];
   }[];
   /** Total floor-area band, summed over every storey — only where the brief states a number.
    *  At least one bound; an open top ("at least N m²") sets `min` alone. */
@@ -134,6 +143,13 @@ export interface Intent {
    * circular room has no single width and is refused, never approximated. Gating.
    */
   roomDimensions?: RoomDimensionIntent[];
+}
+
+/** One `roomsInclude[].fixtures` entry: a category and at least one bound. */
+export interface IntentFixtureCount {
+  category: string;
+  min?: number;
+  max?: number;
 }
 
 /** One {@link Intent.roomDimensions} entry: at least one of the three measures. */
@@ -194,6 +210,7 @@ export type Predicate =
   | { kind: "adjacent"; a: string; b: string; source: string; gate: false }
   | { kind: "reachable"; gate: false }
   | { kind: "room-windows"; concept: string; min: number; max?: number; facing?: IntentFacing; gate: true }
+  | { kind: "room-fixtures"; concept: string; category: string; min: number; max?: number; gate: true }
   | { kind: "gross-area"; minM2: number; maxM2: number; source: string; gate: true }
   | {
       kind: "room-dimension";
@@ -231,7 +248,7 @@ export interface Subscores {
   adjacency: number | null;
 }
 
-/** The thirteen catalogued blame codes {@link validateIntent} emits. */
+/** The fourteen catalogued blame codes {@link validateIntent} emits. */
 export type IntentCode =
   | "E_INTENT_INFEASIBLE"
   | "E_INTENT_ROOM_MISSING"
@@ -242,6 +259,7 @@ export type IntentCode =
   | "E_INTENT_NO_DOOR"
   | "E_INTENT_UNREACHABLE"
   | "E_INTENT_NO_WINDOW"
+  | "E_INTENT_FIXTURE_COUNT"
   | "E_INTENT_NO_SITE"
   | "E_INTENT_GROSS_AREA"
   | "E_INTENT_ROOM_DIMENSION"
@@ -347,6 +365,19 @@ function compileWithPaths(e: Intent): { predicates: Predicate[]; paths: string[]
         `/roomsInclude/${i}/windows`,
       );
     }
+    (inc.fixtures ?? []).forEach((f, j) => {
+      push(
+        {
+          kind: "room-fixtures",
+          concept: inc.concept,
+          category: f.category,
+          min: f.min ?? 0,
+          ...(f.max !== undefined ? { max: f.max } : {}),
+          gate: true,
+        },
+        `/roomsInclude/${i}/fixtures/${j}`,
+      );
+    });
   });
 
   if (e.totalAreaM2) {
@@ -512,6 +543,9 @@ function exactRoomArea(r: RoomSummary): number {
 /** The plan's exact total floor area in m²: every room's exact area summed, then rounded once to
  *  a whole mm²; or {@link totalFloorArea} when any figure is not reproduced (never a mix). */
 function exactTotalFloorArea(summary: SceneSummary): number {
+  // A union can round to the same hundredth as the sum. Recovering its area
+  // from separate rooms would count the intersection a second time.
+  if (summary.diagnostics.some((d) => d.code === "W_ROOM_OVERLAP")) return totalFloorArea(summary);
   let mm2 = 0;
   for (const s of storeysOf(summary)) {
     // `describe()` prints a storey's total as its rooms' printed areas summed, in this order.
@@ -546,9 +580,9 @@ function conceptsAdjacent(a: string, b: string, summary: SceneSummary): boolean 
 }
 
 /** Check one predicate that does NOT participate in the room assignment pool.
- *  (`room-exists`/`room-area`/`room-windows` are handled by their own checkers.) */
+ *  (`room-exists`/`room-area`/`room-windows`/`room-fixtures` are handled by their own checkers.) */
 function checkOne(
-  p: Exclude<Predicate, { kind: "room-exists" | "room-area" | "room-windows" | BriefMeasureKind }>,
+  p: Exclude<Predicate, { kind: "room-exists" | "room-area" | "room-windows" | "room-fixtures" | BriefMeasureKind }>,
   summary: SceneSummary,
 ): AssertionResult {
   switch (p.kind) {
@@ -852,6 +886,74 @@ function checkRoomWindows(
   return { predicate: p, pass, detail };
 }
 
+/**
+ * Each storey's furniture as a fixture count reads it, in {@link storeysOf}'s order: the piece's
+ * family (`canonicalFixture`, so `toilet` is `wc`) and the id of the room it counts in, or `null`
+ * when it stands in none. Built by {@link validateIntent} from the same resolve `describe()` read.
+ */
+export type StoreyPieces = readonly (readonly { family: string; room: string | null }[])[];
+
+/** A category's family: its canonical fixture name, or the category itself outside the families. */
+const familyOf = (category: string): string => canonicalFixture(category) ?? category;
+
+/** One storey's pieces: a piece declared `in` a room of this storey counts there; any other
+ *  counts in the first room, in element order, whose floor holds its footprint's centre, read off
+ *  the room's own shape (`roomBox`, the ring lint's `roomOf` reads: an arc edge's curve, not
+ *  its chord), never its bounding box. */
+function piecesOfStorey(ir: ResolvedPlan): { family: string; room: string | null }[] {
+  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+  const boxes = rooms.map((r) => [r.id, roomBox(r)] as const);
+  const ids = new Set(rooms.map((r) => r.id));
+  return ir.elements
+    .filter((e): e is RFurniture => e.kind === "furniture")
+    .map((f) => {
+      if (f.room !== undefined && ids.has(f.room)) return { family: familyOf(f.category), room: f.room };
+      const b = rectOf(f);
+      const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+      return { family: familyOf(f.category), room: boxes.find(([, box]) => pointInRoomBox(c, box))?.[0] ?? null };
+    });
+}
+
+/** The plan's {@link StoreyPieces}. `resolvePlan` hits the resolve cache `describe()` filled,
+ *  except for a plan with an `import`, whose link builds a new plan and so resolves once more
+ *  (deterministic, and bounded like any resolve). Storey `k` is `levels[k]`, the storey
+ *  `describe()`'s `levels[k]` summarises, so {@link storeysOf} lines up with it. */
+function storeyPieces(source: string, opts: DescribeOptions): StoreyPieces {
+  const { ir, levels } = resolvePlan(source, opts);
+  const irs = levels.length > 0 ? levels.map((l) => l.ir) : ir ? [ir] : [];
+  return irs.map(piecesOfStorey);
+}
+
+/** A `room-fixtures` check over a concept's ASSIGNED rooms (same claim pool as `room-windows`):
+ *  count the pieces of the category's family that stand in one of them, on each storey; pass
+ *  when the count is within `[min, max ?? ∞]`. With no pieces given (a caller of
+ *  {@link checkPredicates} that has no source) it fails and says it could not count. */
+function checkRoomFixtures(
+  p: Extract<Predicate, { kind: "room-fixtures" }>,
+  summary: SceneSummary,
+  claims: Map<string, RoomSummary[]>,
+  pieces: StoreyPieces | undefined,
+): AssertionResult {
+  if (pieces === undefined)
+    return {
+      predicate: p,
+      pass: false,
+      detail: `fixtures: "${p.category}" in room(s) matching "${p.concept}" not counted: no pieces were given`,
+    };
+  const assigned = new Set(claims.get(p.concept) ?? roomsMatchingConcept(p.concept, allRooms(summary)));
+  const family = familyOf(p.category);
+  const count = storeysOf(summary).reduce((n, storey, k) => {
+    const ids = new Set(storey.rooms.filter((r) => assigned.has(r)).map((r) => r.id));
+    return n + (pieces[k] ?? []).filter((x) => x.family === family && x.room !== null && ids.has(x.room)).length;
+  }, 0);
+  const pass = count >= p.min && (p.max === undefined || count <= p.max);
+  const want = p.max === undefined ? `at least ${p.min}` : p.max === p.min ? `${p.min}` : `${p.min}–${p.max}`;
+  const detail = pass
+    ? `fixtures: concept "${p.concept}" ok (found ${count} "${p.category}")`
+    : `fixtures: ${count} "${p.category}" in room(s) matching "${p.concept}" (needed ${want})`;
+  return { predicate: p, pass, detail };
+}
+
 // ---------------------------------------------------------------------------
 // Brief-bound measures (PS4.4): the gross internal area, a room's width/depth/exact size.
 // ---------------------------------------------------------------------------
@@ -1098,7 +1200,7 @@ function checkRoomSize(
 export function checkPredicates(
   preds: Predicate[],
   summary: SceneSummary,
-  plan: { siteWithoutStreet?: boolean } = {},
+  plan: { siteWithoutStreet?: boolean; pieces?: StoreyPieces } = {},
 ): AssertionResult[] {
   const assignment = assignRooms(preds, summary);
   const claims = new Map<string, RoomSummary[]>();
@@ -1113,6 +1215,7 @@ export function checkPredicates(
     if (p.kind === "room-exists") return checkRoomExists(p, assignment.get(i) ?? [], claims);
     if (p.kind === "room-area") return checkRoomArea(p, summary, claims);
     if (p.kind === "room-windows") return checkRoomWindows(p, summary, claims, plan.siteWithoutStreet === true);
+    if (p.kind === "room-fixtures") return checkRoomFixtures(p, summary, claims, plan.pieces);
     if (p.kind === "gross-area") return checkGrossArea(p, summary);
     if (p.kind === "room-dimension") return checkRoomDimension(p, summary, index);
     if (p.kind === "room-size") return checkRoomSize(p, summary, index);
@@ -1133,7 +1236,7 @@ export function projectSubscores(results: AssertionResult[]): Subscores {
   const of = (k: Predicate["kind"]): AssertionResult[] => results.filter((r) => r.predicate.kind === k);
 
   const roomCount = of("room-count")[0];
-  const labelRs = [...of("room-exists"), ...of("room-windows")];
+  const labelRs = [...of("room-exists"), ...of("room-windows"), ...of("room-fixtures")];
   const areaRs = [
     ...of("room-area"),
     ...of("total-area"),
@@ -1157,7 +1260,7 @@ export function projectSubscores(results: AssertionResult[]): Subscores {
 
 /** Strip the dimension prefix (`rooms:`/`label:`/`area:`/…) from an assertion detail so
  *  it reads as a bare measured fact inside a blame message. */
-const DIMENSION_PREFIX = /^(?:rooms|label|area|adjacency|reachable|windows|size): /;
+const DIMENSION_PREFIX = /^(?:rooms|label|area|adjacency|reachable|windows|fixtures|size): /;
 const factOf = (detail: string): string => detail.replace(DIMENSION_PREFIX, "");
 
 /** Blame a failed assertion to a typed, catalogued {@link IntentViolation}. `reachable`
@@ -1186,6 +1289,8 @@ function makeViolation(a: AssertionResult, path: string, summary: SceneSummary):
       return predicate.facing !== undefined && facingLetter(predicate.facing, summary.site) === null
         ? { code: "E_INTENT_NO_SITE", message, gate, predicate }
         : { code: "E_INTENT_NO_WINDOW", message, gate, predicate };
+    case "room-fixtures":
+      return { code: "E_INTENT_FIXTURE_COUNT", message, gate, predicate };
     case "reachable":
       return summary.access.hasEntrance
         ? { code: "E_INTENT_UNREACHABLE", message, gate, predicate }
@@ -1312,7 +1417,12 @@ export function validateIntent(source: string, intent: Intent, opts: DescribeOpt
   // A `site` with no `street` (RM-D144) names no direction, which its own wording says; read off the
   // memoised parse `describe()` just used.
   const siteWithoutStreet = parse(source).plan?.siteWithoutStreet !== undefined;
-  const assertions = checkPredicates(predicates, summary, siteWithoutStreet ? { siteWithoutStreet } : {});
+  // Pieces are read only when the intent counts them, from the same memoised resolve.
+  const pieces = predicates.some((p) => p.kind === "room-fixtures") ? storeyPieces(source, opts) : undefined;
+  const assertions = checkPredicates(predicates, summary, {
+    ...(siteWithoutStreet ? { siteWithoutStreet } : {}),
+    ...(pieces ? { pieces } : {}),
+  });
   const subscores = projectSubscores(assertions);
 
   const violations: IntentViolation[] = infeasible ? [infeasible] : [];
@@ -1380,6 +1490,11 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
       const concept = p.kind === "room-windows" ? p.concept : "";
       const facing = p.kind === "room-windows" && p.facing !== undefined ? ` facing ${p.facing}` : "";
       return `Add a window${facing} to the "${concept}" room — e.g. \`window on <wall> at <pos>\` (${fact}).`;
+    }
+    case "E_INTENT_FIXTURE_COUNT": {
+      const concept = p.kind === "room-fixtures" ? p.concept : "";
+      const category = p.kind === "room-fixtures" ? p.category : "";
+      return `Add or remove \`furniture ${category}\` pieces in the "${concept}" room(s) to match the brief's count (${fact}).`;
     }
     case "E_INTENT_NO_SITE": {
       const facing = p.kind === "room-windows" && p.facing !== undefined ? p.facing : "";
@@ -1471,7 +1586,7 @@ function checkBand(
 const FACING_VALUES: readonly string[] = ["N", "S", "E", "W", ...SYMBOLIC_FACINGS];
 const FACINGS = new Set(FACING_VALUES);
 
-const ROOMS_INCLUDE_KEYS = new Set(["concept", "count", "areaM2", "windows"]);
+const ROOMS_INCLUDE_KEYS = new Set(["concept", "count", "areaM2", "windows", "fixtures"]);
 /** `$schema`/`$id` are accepted (as strings) so an intent file can point an editor at
  *  `schemas/intent.schema.json`; they carry no meaning for the check. */
 const INTENT_KEYS = new Set([
@@ -1536,6 +1651,23 @@ export function intentFromJson(value: unknown): { intent: Intent | null; errors:
           if (isObj(inc.windows) && inc.windows.facing !== undefined) {
             if (!isStr(inc.windows.facing) || !FACINGS.has(inc.windows.facing))
               errs.push(`${path}/windows/facing`, `expected one of ${FACING_VALUES.map((v) => `"${v}"`).join(", ")}`);
+          }
+        }
+        if (inc.fixtures !== undefined) {
+          if (!Array.isArray(inc.fixtures)) {
+            errs.push(`${path}/fixtures`, "expected an array");
+          } else {
+            inc.fixtures.forEach((f, j) => {
+              const fp = `${path}/fixtures/${j}`;
+              checkBand(f, fp, errs, {
+                integer: true,
+                requireSource: false,
+                requireOne: true,
+                extraKeys: ["category"],
+              });
+              if (isObj(f) && (!isStr(f.category) || f.category === ""))
+                errs.push(`${fp}/category`, 'expected a furniture category (e.g. "wc", "basin", "shower")');
+            });
           }
         }
       });
@@ -1706,6 +1838,27 @@ export const INTENT_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
                 enum: [...FACING_VALUES],
                 description:
                   "TRUE COMPASS direction the window's wall faces, read against the plan's `north` setting. Under the default `north up` the page's top is north, so a top-edge window faces N, bottom S, left W, right E; under e.g. `north right` a right-edge window faces N instead. Restricts the count to windows facing this way. Assert ONLY when the brief states an orientation. The five NAMES (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) are the same assertion written against the plan's `site` block, which resolves each to a letter — asserting one against a plan with no `site` is E_INTENT_NO_SITE, not a silent miss. NOTE: `equator_side`/`sunrise_side`/`sunset_side` are a DRAFTING HEURISTIC for an aspect, NOT a measured daylight outcome — ArchLang has no sun model, latitude or date, so `equator_side` asserts \"a window on the equator-facing facade\" and nothing more. Prefer them only where the brief itself speaks in those terms.",
+              },
+            },
+          },
+          fixtures: {
+            type: "array",
+            description:
+              'How many pieces of a furniture or fixture category the brief asks for in this concept\'s room(s) (GATING): "a bathroom with one WC", "a kitchen with two sinks". Summed over the rooms credited to the concept. A category stands for its family, so `wc` also counts a `toilet`. A piece counts in the room it is declared `in`, else in the room whose floor holds its footprint\'s centre. Assert only a number the brief states; a count is the brief\'s, so lint never judges it.',
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["category"],
+              anyOf: [{ required: ["min"] }, { required: ["max"] }],
+              properties: {
+                category: {
+                  type: "string",
+                  minLength: 1,
+                  description:
+                    'A furniture category, as a `furniture` statement writes it (e.g. "wc", "basin", "shower"). Any word the language accepts; a category no piece of the plan uses counts 0.',
+                },
+                min: { type: "integer", minimum: 0, description: "Minimum pieces of the category (default 0)." },
+                max: { type: "integer", minimum: 0, description: "Maximum pieces of the category." },
               },
             },
           },

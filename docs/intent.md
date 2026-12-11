@@ -18,7 +18,7 @@ an image**.
 
 An `Intent` is a brief's checkable expectations, as structured data. Every field is
 **brief-grounded** — derived from the prompt's words, not from any one reference drawing's
-labels or geometry. You give it room concepts, optional count/area/window bands, and
+labels or geometry. You give it room concepts, optional count/area/window/fixture bands, and
 optional adjacency/reachability, and the checker lowers that to a flat list of
 predicates, evaluates each against `describe()`'s facts, and returns typed, catalogued
 violations.
@@ -68,7 +68,8 @@ representative, annotated example:
 | `roomsInclude[].count` | how many rooms of the concept (`{ min, max }`; default at least 1), over every storey |
 | `roomsInclude[].areaM2` | a per-room floor-area band, with a `source` quote from the brief that licensed the number |
 | `roomsInclude[].windows` | a required window count for the concept's rooms; optional `facing` (`N`/`S`/`E`/`W`) restricts the count to windows whose host wall faces that **true compass** direction (`describe().windows[].facing` — the page direction read against the plan's [`north`](language-reference.md#plan-level-settings), so `facing: "S"` means compass south, not "toward the bottom of the page"). `facing` also accepts the five **names** a plan's [`site` block](language-reference.md#site-and-orientation) derives — `street`, `back`, `equator_side`, `sunrise_side`, `sunset_side` — each of which resolves to one of those letters through that plan's own site; see [Symbolic facings](#symbolic-facings-naming-a-direction-instead-of-a-letter) |
-| `totalAreaM2` | a total floor-area band, again with a `source` quote; on a plan with `level` blocks, the sum over every storey. The band is checked against the **exact** floor area, the rooms' areas read back from their unrounded `floor_polygon` (or `floor_circle`, πR²), summed, and rounded once to a whole mm², so a summary read back from JSON is judged the same way. `describe().totals.floor_area_m2` prints the sum of the rounded room areas ([Analysis](analysis.md)), which can differ from it by up to 0.005 m² per room, so the verdict can differ from the printed figure either way: rooms of exactly 40.000 m² print 40.01 and pass a `max` of 40, and a room of 4040 x 9901 mm (40.00004 m²) prints 40 and fails it. When the printed figure alone would contradict the verdict, the assertion's detail prints the exact one in full ("total 40.00004 m² outside [0, 40]"). `roomsInclude[].areaM2` is judged on each room's exact area the same way. A room whose exact area does not round to its `area_m2`, or a storey total that is not its rooms' printed sum, was changed by a caller and is judged as printed. `grossInternalAreaM2` is judged on its printed 2 dp figure: the summary has no unrounded source for it |
+| `roomsInclude[].fixtures[]` | how many pieces of a furniture category the brief asks for in the concept's rooms, `{ category, min?, max? }` with at least one bound, summed over the rooms credited to the concept on every storey. A category stands for its family (`wc` counts a `toilet` too). A piece counts in the room it is declared `in`, else in the room whose floor holds its footprint's centre. How many fixtures a room holds is the brief's to say, so lint never reports it: "a bathroom with one WC" is `{ "category": "wc", "min": 1, "max": 1 }`. See [Fixture counts](#fixture-counts) |
+| `totalAreaM2` | a total floor-area band, again with a `source` quote; on a plan with `level` blocks, the sum over every storey. The band is checked against the **exact** floor area, the rooms' areas read back from their unrounded `floor_polygon` (or `floor_circle`, πR²), summed, and rounded once to a whole mm², so a summary read back from JSON is judged the same way. For disjoint rooms, `describe().totals.floor_area_m2` prints the sum of the rounded room areas ([Analysis](analysis.md)), which can differ from it by up to 0.005 m² per room, so the verdict can differ from the printed figure either way: rooms of exactly 40.000 m² print 40.01 and pass a `max` of 40, and a room of 4040 x 9901 mm (40.00004 m²) prints 40 and fails it. When the printed figure alone would contradict the verdict, the assertion's detail prints the exact one in full ("total 40.00004 m² outside [0, 40]"). `roomsInclude[].areaM2` is judged on each room's exact area the same way. On a plan with a reported room overlap the band uses the printed building or storey union. A room whose exact area does not round to its `area_m2`, or a storey total that differs from its rooms' printed sum, is also judged as printed. `grossInternalAreaM2` is judged on its printed 2 dp figure: the summary has no unrounded source for it |
 | `adjacency` | interior-door adjacency the brief licenses, `{ conceptA: [conceptB, …] }`, on any one storey — **advisory** |
 | `grossInternalAreaM2` | a band on the plan's **gross internal area** — the floor inside the exterior walls' inner faces (`describe().totals.gross_internal_area_m2`), which is what a client's "about 70 m²" means; `totalAreaM2` runs to wall centrelines and reads several per cent larger. On a plan with `level` blocks it binds the building: the sum over every storey (`totals.gross_internal_area_all_levels_m2`). Same band rules and `source` |
 | `roomDimensions[]` | sizes the brief **states**, each bound to one room on any storey by `room` (its id, or its exact label): `widthMm`/`depthMm` bands on its centreline extent along x/y, or an exact `sizeMm` `{ w, h, tolerance? }` in either orientation. See [Brief-bound sizes](#brief-bound-sizes) |
@@ -106,6 +107,28 @@ refused, as is a selector that names no room or more than one (an id and a label
 different rooms included). An upper-storey room is found, and its message names the storey. A plan with no closed exterior
 wall ring has no gross internal area (`totals.gross_internal_area_omitted` says why). Each of
 these is `E_INTENT_UNMEASURED`: a refusal, never a silent pass.
+
+### Fixture counts
+
+A brief that says "one bathroom with a WC, a basin and a shower" fixes the bathroom's pieces as
+well as the room. A count is the brief's: a public toilet holds several pans, so lint never judges
+how many a room should have. Write it on the concept:
+
+```json
+{
+  "concept": "bathroom",
+  "count": { "min": 1, "max": 1 },
+  "fixtures": [
+    { "category": "wc", "min": 1, "max": 1 },
+    { "category": "basin", "min": 1 },
+    { "category": "shower", "min": 1 }
+  ]
+}
+```
+
+Each entry is one gating assertion: a bathroom drawn with two WCs fails it as
+`E_INTENT_FIXTURE_COUNT`, with the count in the message. An intent with no `fixtures` checks
+what it always did.
 
 ### Symbolic facings: naming a direction instead of a letter
 
@@ -215,6 +238,7 @@ resolve on their own.
 | `E_INTENT_GROSS_AREA` | the gross internal area is outside its band |
 | `E_INTENT_ROOM_DIMENSION` | a bound room's width, depth or exact size misses what the brief states (the residual is in the message) |
 | `E_INTENT_UNMEASURED` | a brief-bound measure has no value on the plan: no room or two rooms match the selector, the room is not a rectangle, or the plan has no gross internal area. A **refusal**, like `E_INTENT_NO_SITE` |
+| `E_INTENT_FIXTURE_COUNT` | a concept's rooms hold more or fewer pieces of a category than its `fixtures` entry allows |
 | `E_INTENT_NO_WINDOW` | a room the brief said needs a window (optionally facing a direction) doesn't have one |
 | `E_INTENT_NO_SITE` | a `facing` names a [site-derived direction](#symbolic-facings-naming-a-direction-instead-of-a-letter) but the plan declares no `site` block. A **refusal**, not a miss: the assertion could not be evaluated at all, and reporting it as an absent window would answer a question that was never askable. Declare `site`, or assert a compass letter |
 

@@ -13,7 +13,7 @@
 import type { PlanNode, Point } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { fmt3, MODEL_RANGE_MM, outOfRangeDiagnostic } from "../num-format.js";
-import { stepSite } from "../expr.js";
+import { tryChargeSteps, stepSite } from "../expr.js";
 import type { Registry } from "../registry.js";
 import type { ResolvedSheet } from "../sheet.js";
 import { drawingBounds, renderSizes } from "../sheet.js";
@@ -292,11 +292,11 @@ export const MAX_OVERLAP_PAIRS_LISTED = 200;
  *  cell are n² distinct exact tests, each charged to the step meter by `polygonsOverlap`, with
  *  the pair it is testing as the step site. Rooms reaching this check are finite (`checkNumberDomain` drops the rest first). */
 export function checkRoomOverlaps(
-  elements: ResolvedElement[],
+  elements: readonly ResolvedElement[],
   diagnostics: Diagnostic[],
   level?: number,
   grid = 0,
-): void {
+): ((subset: readonly RRoom[]) => RRoom[][]) | undefined {
   // A room left unplaced carries a (0,0) placeholder, not geometry: testing it would
   // report phantom overlaps (quadratic in a chain) on top of the layout error.
   const rooms = elements.filter((e): e is RRoom => e.kind === "room" && !e._unplaced);
@@ -368,7 +368,7 @@ export function checkRoomOverlaps(
    *  another), ascending; computed once per class. Both tests are symmetric in their
    *  arguments, so a class pair's answer does not depend on which side asked. */
   const partnerClasses: (number[] | undefined)[] = [];
-  const partnersOf = (c: number): number[] => {
+  const partnersOf = (c: number, completing = false): number[] => {
     let list = partnerClasses[c];
     if (!list) {
       list = cgrid
@@ -376,7 +376,7 @@ export function checkRoomOverlaps(
         .filter((d) => {
           // A class of one has no pair inside it; a lower class already listed has the answer.
           if (d === c) return members[c]!.length > 1 && overlapping(rep(c), rep(c));
-          const known = d < c ? partnerClasses[d] : undefined;
+          const known = d < c || completing ? partnerClasses[d] : undefined;
           return known ? includesSorted(known, c) : overlapping(rep(Math.min(c, d)), rep(Math.max(c, d)));
         })
         .sort((p, q) => p - q);
@@ -429,7 +429,55 @@ export function checkRoomOverlaps(
     for (let k = 0; k < bs.length && k < need; k++) report(rooms[a]!, rooms[bs[k]!]!);
     listed += Math.min(bs.length, need);
   }
-  if (listed < MAX_OVERLAP_PAIRS_LISTED) return;
+  if (!listed) return undefined;
+
+  // The diagnostic cap can leave rectangle classes unvisited. Complete those
+  // lists lazily under the separate union allowance, using the same pair test.
+  let classByRoom: Map<RRoom, number> | undefined;
+  const components = (subset: readonly RRoom[]): RRoom[][] => {
+    if (!tryChargeSteps(4 * subset.length)) return [];
+    if (!classByRoom) {
+      if (!tryChargeSteps(rooms.length)) return [];
+      classByRoom = new Map(rooms.map((r, i) => [r, classOf[i]!]));
+    }
+    const active = new Map<number, RRoom[]>();
+    for (const room of subset) {
+      const c = classByRoom.get(room);
+      if (c === undefined) continue;
+      const group = active.get(c);
+      if (group) group.push(room);
+      else active.set(c, [room]);
+    }
+    const result: RRoom[][] = [];
+    const visited = new Set<number>();
+    for (const c of active.keys()) {
+      if (visited.has(c)) continue;
+      const component: RRoom[] = [];
+      const stack = [c];
+      visited.add(c);
+      while (stack.length) {
+        const next = stack.pop()!;
+        if (!partnerClasses[next] && !tryChargeSteps(members.length * (2 + Math.ceil(Math.log2(members.length)))))
+          return result;
+        const links = partnersOf(next, true);
+        if (!tryChargeSteps(links.length)) return result;
+        const group = active.get(next)!;
+        // Coincident members are separate rooms; only a positive self-pair
+        // joins them in a component without a neighbouring class.
+        if (links.some((d) => active.has(d) && (d !== next || group.length > 1))) {
+          for (const room of group) component.push(room);
+        }
+        for (const d of links) {
+          if (!active.has(d) || visited.has(d)) continue;
+          visited.add(d);
+          stack.push(d);
+        }
+      }
+      if (component.length > 1) result.push(component);
+    }
+    return result;
+  };
+  if (listed < MAX_OVERLAP_PAIRS_LISTED) return components;
 
   // The count: every class pair once, rectangle pairs by sorting.
   const sizeOf = (c: number): number => members[c]!.length;
@@ -454,6 +502,7 @@ export function checkRoomOverlaps(
       code: "W_ROOM_OVERLAP",
     });
   }
+  return components;
 }
 
 const BITS = new Float64Array(1);

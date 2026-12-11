@@ -61,7 +61,7 @@ Under the owner's narrow opt-in amendment (RM-D188), an explicit plan-output sel
 
 Engineering estimates, dependencies and tiers are in the [roadmap cards](../cards.md).
 
-Before RM9.75 starts, decide who computes the WoFlV counted area. Does `describe()` expose it under an analysis option, or does the schedule compute it? Drawing options never change analytical facts. The recommendation is to expose both the band areas and the named profile’s counted area through `describe()` under an analysis option. The schedule would only print those values.
+The owner decided (2026-12-11) who computes the WoFlV counted area. `describe()` exposes the band areas and the named profile’s counted area under an explicit analysis option, and the schedule only prints those values. Without that option, `describe()` output is byte-identical. Drawing options never change analytical facts.
 
 ## Acceptance and budgets
 

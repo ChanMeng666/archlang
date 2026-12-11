@@ -90,6 +90,9 @@ const EXPECTED_ORDER = [
   "corridor-drawn-inside",
   "seat-drawn-twice",
   "hob-no-landing",
+  "scale-without-paper",
+  "wall-outside-shell",
+  "opening-longer-than-wall",
 ];
 
 const decidedCodes = new Set(Object.values(DECIDED).flat());

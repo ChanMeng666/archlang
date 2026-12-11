@@ -29,6 +29,14 @@ paths:
 - The 3D pictures on the sites (`docs-site/public/3d/`) come only from `npm run gen:3d-assets`;
   they change only when what they show changes (`packages/archlang-3d/DEVELOPMENT.md`).
 
+## Docs loading and first use
+
+- Derive example data and links together in `sync-docs.mjs`. Keep real SSR links and Markdown.
+  Static imports download even with deferred hydration. Count preload and prefetch through first
+  edit and restore. Check cold and warm mobile `/javascript` paint and `/examples` interaction.
+- See `docs/plans/public-surfaces/` for visitor tasks and the sibling archlang-lab index for
+  measurement records. An automated walkthrough cannot establish unaided comprehension.
+
 ## Traps
 
 - **VitePress `.vp-doc a:hover` (0,2,1) outranks a two-class rule (0,2,0).** A control whose colour

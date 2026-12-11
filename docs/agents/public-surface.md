@@ -20,7 +20,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 671 exports (233 values, 438 types), 428 flagged (76 values).
+Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -39,7 +39,8 @@ Totals: 671 exports (233 values, 438 types), 428 flagged (76 values).
 | `AnalyzeOptions` | type | none |
 | `MainEntranceBasis` | type | none |
 | `MainEntranceFact` | type | none |
-| `resolvePlan` | value | `packages/archlang-3d`, `test` |
+| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `test` |
+| `roomSchedule` | value | `test` |
 
 ## `src/analyze/circulation.ts`
 
@@ -114,7 +115,7 @@ Totals: 671 exports (233 values, 438 types), 428 flagged (76 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `takeoffCsv` | value | `playground` |
+| `takeoffCsv` | value | `playground`, `test` |
 
 ## `src/ast.ts`
 
@@ -568,6 +569,7 @@ Totals: 671 exports (233 values, 438 types), 428 flagged (76 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
+| `ImpactAreaDelta` | type | none |
 | `ImpactChange` | type | none |
 | `ImpactContact` | type | none |
 | `ImpactDiagnostic` | type | none |
@@ -577,6 +579,7 @@ Totals: 671 exports (233 values, 438 types), 428 flagged (76 values).
 | `ImpactOptions` | type | none |
 | `ImpactReport` | type | `test` |
 | `ImpactStep` | type | none |
+| `ImpactTotals` | type | none |
 | `KeepImpact` | type | `test` |
 | `LetOverride` | type | none |
 | `MAX_WHY_DEPTH` | value | `test` |
@@ -632,7 +635,7 @@ Totals: 671 exports (233 values, 438 types), 428 flagged (76 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `AssertionResult` | type | none |
-| `INTENT_JSON_SCHEMA` | value | none |
+| `INTENT_JSON_SCHEMA` | value | `test` |
 | `Intent` | type | `dataset`, `src/cli`, `test` |
 | `IntentCheckResult` | type | `packages/mcp`, `playground`, `src/cli`, `test` |
 | `IntentCode` | type | none |
@@ -706,7 +709,7 @@ Totals: 671 exports (233 values, 438 types), 428 flagged (76 values).
 | --- | --- | --- |
 | `LINT_CODE_LAYERS` | value | `test` |
 | `LINT_CODE_STAGES` | value | `test` |
-| `lint` | value | `dataset`, `eval`, `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test` |
+| `lint` | value | `dataset`, `editors`, `eval`, `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test` |
 | `lintCoverage` | value | `test` |
 | `lintWithCoverage` | value | `test` |
 
@@ -757,7 +760,7 @@ Totals: 671 exports (233 values, 438 types), 428 flagged (76 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `diagnosticRule` | value | `test` |
+| `diagnosticRule` | value | `src/cli`, `test` |
 
 ## `src/lint/report.ts`
 
@@ -869,6 +872,12 @@ Totals: 671 exports (233 values, 438 types), 428 flagged (76 values).
 | `planFromJson` | value | `packages/mcp`, `src/cli`, `test` |
 | `planJsonToArch` | value | `test`, `tools` |
 
+## `src/plan-json/input-graph.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `buildInputGraph` | value | none |
+
 ## `src/plan-json/room-types.ts`
 
 | Export | Kind | In-repo consumers |
@@ -893,7 +902,6 @@ Totals: 671 exports (233 values, 438 types), 428 flagged (76 values).
 | `PlanJsonDropped` | type | `src/cli`, `test` |
 | `PlanJsonDroppedClause` | type | `src/cli`, `test` |
 | `PlanJsonPage` | type | none |
-| `buildInputGraph` | value | none |
 | `planToJson` | value | `packages/mcp`, `src/cli`, `test` |
 | `resolvedToJson` | value | none |
 
@@ -1000,7 +1008,6 @@ Totals: 671 exports (233 values, 438 types), 428 flagged (76 values).
 | `ScheduleGroup` | type | none |
 | `ScheduleRow` | type | none |
 | `legendEntries` | value | `test` |
-| `roomSchedule` | value | `test` |
 
 ## `src/sheet-text.ts`
 

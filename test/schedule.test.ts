@@ -203,7 +203,8 @@ describe("schedule — derived rows (numbering, names, areas)", () => {
     expect(sched.rows.map((r) => r.net_area_m2)).toEqual(summary.rooms.map((r) => r.net_area_m2));
     expect(sched.net_total_m2).toBe(summary.totals.net_floor_area_m2);
     // A wall on the fixture's edges really is inset: the two columns are not one number.
-    expect(sched.net_total_m2).toBeLessThan(sched.total_m2);
+    expect(sched.total_m2).toBeDefined();
+    expect(sched.net_total_m2).toBeLessThan(sched.total_m2!);
   });
 
   it("draws the caption, headings, every row and a TOTAL row", () => {

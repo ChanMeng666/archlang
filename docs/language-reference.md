@@ -52,7 +52,7 @@ plan "My Home" {
 | `units mm` | Measurement unit (only `mm` in v0.1). | `mm` |
 | `grid <n>` | Snap module in mm. All *built* coordinates round to the nearest multiple (a `dim`'s endpoints do not — a dimension measures, it is not built). `0` disables. | `0` |
 | `paper A4\|A3\|A2\|A1\|A0 [landscape\|portrait]` | The sheet the drawing is issued on. Declaring it makes `scale` **operative** — every annotation size becomes a fixed number of millimetres on that sheet (see [Paper and scale](#paper-and-scale-the-sheet)). Orientation defaults to `landscape`. | none |
-| `scale 1:50 [hidden]` | Drawing scale. On its own, annotation only (a title-block row). **With `paper`, it is the operative scale** every size derives from; omit it and the sheet auto-fits one. `hidden` draws no scale bar: see [Hiding the sheet marks](#hiding-the-sheet-marks). | none |
+| `scale 1:50 [hidden]` | Drawing scale. On its own, the title block reads `NOT TO SCALE`. **With `paper`, it is the operative scale** every size derives from; omit it and the sheet auto-fits one. `hidden` draws no scale bar: see [Hiding the sheet marks](#hiding-the-sheet-marks). | none |
 | `north up\|down\|left\|right\|<deg> [hidden]` | North direction — where compass north points on the page. Draws the north arrow, and orients the **compass facing** [`describe()` reports for every window](analysis.md#describe--the-semantic-summary) (and therefore what an intent `windows.facing` assertion means): with `north right`, a window on the page's right edge faces `N`. A `<deg>` bearing (clockwise from the top of the page) snaps to the nearest cardinal for that facing — an exact 45° tie rounds clockwise — while the arrow is drawn at the exact bearing. `hidden` draws no arrow and keeps the bearing: see [Hiding the sheet marks](#hiding-the-sheet-marks). | `up` |
 | `site { [street north\|south\|east\|west] [hemisphere north\|south] [boundary …] [ground <mm>] }` | Where the building sits relative to its **street**, so a brief can name a direction instead of a letter. Draws nothing and moves nothing: it gives five directions a name (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) that `describe()`, `lint` and an intent's `windows.facing` can all use. Any one field makes a site. Without a `street` it names no direction (no `describe().site`, no intent name); a `hemisphere` alone still orients `W_ROOM_NOT_EQUATOR_FACING` and the taste aspect criterion. See [Site and orientation](#site-and-orientation). | none |
 | `dims auto [overall\|rooms\|walls\|all]` | Auto-draw dimension **chains** without hand-placing each `dim`, in the GB/T 50104 exterior convention — every chain outside the building, measured from the outer wall faces (see [Automatic dimension chains](#automatic-dimension-chains)): `overall` (one outer-face-to-outer-face span per dimensioned facade), `rooms` (the room/partition axis chain), `walls` (a walls chain on each facade, ticking both faces of every wall that meets it, plus a thickness call-out for each distinct wall thickness no walls chain states), or `all` (the openings chain + the axis chain + the overall span, and the default when no scope is given). | off |
@@ -80,8 +80,8 @@ move such a clause onto it. Lists that append
 `scale` has two quite different jobs, and which one it does depends entirely on whether
 the plan also declares `paper`.
 
-**Without `paper`, `scale` is annotation only.** It prints a `SCALE` row in the title
-block and changes nothing else. Every drawn size — room label height, wall line weight,
+**Without `paper`, a declared `scale` prints `NOT TO SCALE`.** Lint reports
+`W_SCALE_WITHOUT_PAPER`. The scale bar still measures model distances. Every drawn size — room label height, wall line weight,
 hatch pitch, page margin — is a fraction of the drawing's own *reference dimension*
 (the larger of its width and height). That is self-similar, so a small dwelling looks
 right at any zoom; but it does not scale to a large building. A 100 m museum gets 3 m
@@ -163,8 +163,8 @@ and letting auto-fit choose.
 - **`describe()`** — gains a [`sheet`](analysis.md#the-sheet) block. It is absent for a
   plan with no `paper`.
 
-A plan that declares no `paper` renders **byte-for-byte** as it did before this feature
-existed, `scale` included.
+Without `paper`, the SVG takes its displayed size from its container and the PDF uses the
+padded drawing extent. Add `paper` to give either export a physical scale.
 
 ### Site and orientation
 
@@ -293,7 +293,7 @@ plan "Flat 2B" {
 They exist for the accessible SVG (`compile(src, { accessible: true })` /
 `archlang compile --accessible` — see [Compilation result](#compilation-result)): in that
 mode `accTitle` overrides the plan name in the SVG `<title>`, and `accDescr` overrides the
-auto-derived one-sentence caption (`describe().caption`, see [Analysis](analysis.md)) in the
+auto-derived one-sentence caption (`describe(src, { captionAreaBasis: true }).caption`, see [Analysis](analysis.md)) in the
 SVG `<desc>`. **They have no effect on the default (non-accessible) output** — it stays
 byte-identical whether or not they are present; this is metadata only, never geometry.
 
@@ -3311,7 +3311,9 @@ The keyword takes a subject — `rooms` or `openings` — and an unknown one is 
 with a did-you-mean, never a silently ignored word. The two subjects compose: write both
 and both tables draw.
 
-**`schedule rooms net`** also changes the room stamp. Each room is stamped with the NET AREA column's figure, to one decimal, followed by `net`: `10.4 m² net`. It is the figure `describe()` reports as `rooms[].net_area_m2`, read from the same rows as the table, so the stamp and the table cannot disagree. A room with no net figure (the table shows `-`) keeps its centreline stamp, with no `net`, and so does a room no wall touches (nothing was deducted, so `net` would claim too much). The one decimal is rounded from the table's two, a tie up: 9.45 stamps `9.5`. Without the word the stamp is the centreline area, as before. `net` belongs to `rooms` only. `describe()` does not change; the longer stamp is placed and shrunk like any label, and `W_ANNOTATION_OVERLAP` reports one that cannot be cleared.
+Room labels show the net floor area by default, even without a schedule. When a wall covers part of the room, the label rounds the schedule’s two-decimal net figure half up to one decimal (9.45 prints as 9.5). With no deduction it keeps the original outline figure. The calculation deducts walls standing on the floor and follows the room outline along open edges. When the net figure is unavailable, the schedule shows `-` and the label prints the outline area with an asterisk. The sheet states the basis whenever a wall deduction changes a printed figure or an outline figure is marked. The note also explains the asterisk.
+
+**`schedule rooms net`** adds the translated word `net` where the reported figures differ, for example `10.4 m² net`. Both forms of the schedule retain the centreline and net columns.
 
 ```arch
 plan "Net stamp" {
@@ -3335,6 +3337,15 @@ plan "Net stamp" {
 | `WIDTH` | The nominal width in mm. |
 | `TYPE` | A door's kind (`hinged`, `sliding`, …); a window's kind, or `window` for a window with none. |
 | `HAND` | A hinged door's hand, by the EN 12519 / DIN 107 convention: stand on the side it opens into (the pull side), face it, and the hinge is on your `left` or `right`. North American (ANSI/BHMA) handing is read from the other side, so an inswing door reads the other way there. Read off the drawn leaf, so it does not depend on which way the wall's points run; `-` for anything else. |
+
+`schedule openings sizes` adds the width in centimetres to each tag, for example `D01 90`
+and `W01 151`. Both use shallow rectangular frames. The table uses the short IDs and lists
+widths in mm. The tag converts the resolved width to cm and rounds the binary value to
+at most two decimal places, dropping trailing zeros. An exact half rounds up (1001.25 mm
+prints `100.13`), while 1001.05 mm falls just below the half and prints `100.1`.
+Imperial lengths resolve to whole millimetres first, so `3ft` becomes 914 mm and prints
+`91.4`, or `91,4` on a sheet with `decimal ","`. On paper, the fit reserves the frame at its
+wall-relative position. A tag can move around other ink within the same outward reach.
 
 A tag's position comes from the opening's own wall: a window's first place is just inside,
 off the face that has floor (so clear of the dimension chains outside); a door's sits beside
@@ -3476,11 +3487,13 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 |---|---|---|
 | `project` `drawn_by` `date` `number` `revision` | `PROJECT` `DRAWN BY` `DATE` `DRAWING NO.` `REVISION` | Title block captions |
 | `scale` `level` | `SCALE` `LEVEL` | Title block captions the sheet stamps itself |
+| `not_to_scale` | `NOT TO SCALE` | Scale value without `paper` |
 | `room_schedule` `no` `name` `area` `net_area` | `ROOM SCHEDULE` `NO.` `NAME` `AREA (CENTRELINE, m²)` `NET AREA (m²)` | The room schedule's caption and headings |
 | `subtotal` `total` `no_zone` | `SUBTOTAL` `TOTAL` `(no zone)` | Its closing rows, and the heading over rooms in no `zone` |
 | `opening_schedule` `tag` `rooms` `width` `type` `hand` | `DOOR & WINDOW SCHEDULE` `TAG` `ROOM(S)` `WIDTH` `TYPE` `HAND` | The door and window schedule's caption and headings |
 | `left` `right` `exterior` `window` | `left` `right` `exterior` `window` | Its cells: a hand, the outside, a window with no kind |
 | `legend` `demolished` `new` `floor` `notes` | `LEGEND` `demolished` `new` `floor` `NOTES` | The legend's and the notes' captions, the rows of a demolished and a new wall, and the word after a `tile` or `concrete` floor's row |
+| `area_basis` | `Room areas net of walls (* room outline)` | One note per sheet, including DXF, when a wall deduction changes a printed figure or a stamp carries an asterisk. An asterisk identifies an outline measurement where exact net area is unavailable |
 | `net` `up` `down` `north` | `net` `UP` `DN` `N` | In the drawing: the net stamp's word, a stair's or escalator's word, the north arrow's letter |
 
 The door and window tags (`D01`, `W01`), the axis bubbles and `m²` are handles and units, and have
@@ -4031,8 +4044,8 @@ look sound.
 
 **With `schedule rooms`,** the drawn table groups its rows by zone — a heading row per
 zone, a `SUBTOTAL` closing each group, and the usual `TOTAL` closing the table. The schedule
-groups on the **innermost** zone, so every room appears exactly once and the subtotals add
-up to the total (unlike `describe().zones`, which rolls up). Rooms outside every zone get a
+groups on the **innermost** zone, so every room appears exactly once. Each subtotal counts
+the group's floor once. The total also counts floor shared by different groups once. Rooms outside every zone get a
 trailing `(no zone)` group. A plan with no zones draws the flat table, byte for byte as
 before.
 
@@ -4345,6 +4358,9 @@ The sheet stage fills only what is missing and deletes nothing:
 | `legend` | the plan has no `legend` and has a material, a wall status or a window kind to list | `legend` |
 | `title` | the plan has no `title` and has a name | `title { project "<the plan's name>" }`, with no date and no author; a name wider than the title block's row (`W_TITLE_OVERFLOW`) is cut at a word, with `…` after it |
 
+`finish` adds plain `schedule rooms` because room stamps already show net area and the sheet
+states the basis whenever a deduction changes a printed figure.
+
 An authored `dim`, `axes`, `north` or title block is never rewritten. The fit is the compiler's
 own rule (the one behind `describe().sheet.fits`), measured on the largest storey of a
 multi-storey plan. Comments and formatting survive, because the statements are inserted into
@@ -4565,7 +4581,8 @@ sensible on-screen width (~1600 px) instead of the high-resolution native size �
 where the optional renderer is absent it reports the catalogued `E_PNG_DEPENDENCY`
 (with a `fix`), or fetches it with `--install`. Render many files at once with
 `archlang batch …`, and embed plans in Markdown with `archlang md doc.md` (renders each
-fenced `arch` block to an image link). `archlang manifest --json` prints this whole CLI
+fenced `arch` block to an image link; `--keep-source` keeps each block's source after its
+image, folded). `archlang manifest --json` prints this whole CLI
 surface — commands, flags, formats, lint profiles, error codes — as structured data.
 
 To read that surface rather than parse it: `archlang help` lists every command,
@@ -4660,8 +4677,9 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
 - `accessible` — emit a self-describing SVG for assistive tech and machine consumers: the
   `<svg>` gains `role="img"` + `aria-labelledby` and a `<title>`/`<desc>` pair. The title is
   the plan name (or [`accTitle`](#accessible-metadata-acctitle-accdescr) when declared) and
-  the description is a derived one-sentence caption (`describe().caption` — the same sentence,
-  or [`accDescr`](#accessible-metadata-acctitle-accdescr) when declared). Also via
+  the description uses the CLI and MCP caption, also available as
+  `describe(source, { captionAreaBasis: true }).caption`. An authored
+  [`accDescr`](#accessible-metadata-acctitle-accdescr) overrides it. Also via
   `archlang compile --accessible`. **Default output is byte-identical** without it (see
   [ADR 0009](adr/0009-ai-first-context-and-distribution.md)). Pass an object,
   `{ idPrefix: "plan-7" }`, to name the `<title>`/`<desc>` ids `plan-7-title`/`plan-7-desc`

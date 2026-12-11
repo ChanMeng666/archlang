@@ -33,6 +33,62 @@ const WARN =
   'plan "W" { units mm wall exterior thickness 200 { (0,0) (2000,0) (2000,2000) (0,2000) close } room id=r at (0,0) size 2000x2000 label "R" }';
 
 describe("CLI — agent contract", () => {
+  it("compile --json qualifies the area in the caption on every storey", async () => {
+    const room =
+      'wall exterior thickness 200 { (0,0) (4500,0) (4500,8000) (0,8000) close } room at (0,0) size 4500x8000 label "Bedroom (2 m²)"';
+    for (const body of [room, `level 1 { ${room} } level 2 { ${room} }`]) {
+      const r = await run(["compile", "-", "--json"], `plan "P" { ${body} }`);
+      expect(r.status).toBe(0);
+      const { summary } = JSON.parse(r.stdout);
+      for (const s of [summary, ...(summary.levels ?? [])]) {
+        expect(s.caption).toContain("Bedroom (2 m²) (33.54 m² net)");
+        expect(s.caption).toContain(`${summary.levels ? 72 : 36} m² to wall centrelines total`);
+      }
+    }
+  });
+
+  it("names room outlines when an edge has no wall, including on a partly walled plan", async () => {
+    for (const wall of ["", "wall exterior thickness 200 { (0,0) (4000,0) }"]) {
+      const src = `plan "P" { ${wall} room at (0,0) size 4000x3000 label "Room" }`;
+      const summary = JSON.parse((await run(["compile", "-", "--json"], src)).stdout).summary;
+      expect(summary.caption).toContain("12 m² on room outlines total");
+      // A wall-free stamp and its caption omit the qualifier (net default, owner ruling 2026-12-11).
+      expect(summary.caption).toContain(wall ? "Room (11.6 m² net)" : "Room (12 m²)");
+      expect(JSON.parse((await run(["describe", "-", "--json"], src)).stdout).caption).toBe(summary.caption);
+    }
+  });
+
+  it("reports the accessible SVG's actual description, including an authored one", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "arch-caption-"));
+    for (const declaration of ["", 'accDescr "Owner description"']) {
+      const output = join(dir, "page.svg");
+      const r = await run(
+        ["compile", "-", "--accessible", "--json", "-o", output],
+        VALID.replace("units mm", declaration),
+      );
+      expect(r.status).toBe(0);
+      const desc = readFileSync(output, "utf8")
+        .match(/<desc\b[^>]*>([^<]*)<\/desc>/)![1]!
+        .replaceAll("&quot;", '"');
+      expect(JSON.parse(r.stdout).summary.caption).toBe(desc);
+    }
+  });
+
+  it("selecting an accessible upper storey keeps the lowest storey's top-level caption", async () => {
+    const src = `plan "P" {
+      accDescr "Owner description"
+      level 0 { room at (0,0) size 4000x3000 label "Hall" }
+      level 2 { room at (0,0) size 3000x3000 label "Study" }
+    }`;
+    const r = await run(["compile", "-", "--accessible", "--level", "2", "--json"], src);
+    expect(r.status).toBe(0);
+    const { summary } = JSON.parse(r.stdout);
+    expect(summary.caption).toBe(summary.levels[0].caption);
+    expect(summary.caption).toContain("Hall");
+    expect(summary.levels[1].caption).toBe("Owner description");
+    expect(summary.levels[1].caption).not.toBe(summary.caption);
+  });
+
   it("`spec` prints the one-prompt spec, exit 0", async () => {
     const r = await run(["spec"]);
     expect(r.status).toBe(0);

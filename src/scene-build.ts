@@ -28,7 +28,14 @@ import {
 } from "./ir.js";
 import type { RenderCtx, Registry, Runtime } from "./registry.js";
 import { BUILTIN_RUNTIME } from "./registry.js";
-import type { RenderSizes, Scene, SceneNode, ScenePart, SceneSheet } from "./scene.js";
+import {
+  AREA_BASIS_NOTE,
+  type RenderSizes,
+  type Scene,
+  type SceneNode,
+  type ScenePart,
+  type SceneSheet,
+} from "./scene.js";
 import type { Bounds, Vec, WallSegment } from "./geometry.js";
 import { add, mul, normal, segmentsOfWall, sub, tangentDoorLeaves, unit } from "./geometry.js";
 import type { Point } from "./ast.js";
@@ -65,7 +72,7 @@ import { roomLabelAnchor } from "./elements/room.js";
 import { isUnderlay } from "./fixtures-catalog.js";
 import { type ArrivingRun, isVertical } from "./vertical.js";
 import { clippedArea, rectRing } from "./geometry/polygon.js";
-import { roomCorners, roomRing } from "./geometry/room-ring.js";
+import { roomAreaMm2, roomCorners, roomRing } from "./geometry/room-ring.js";
 import { CHAIN_BASE, CHAIN_STEP, DIM_TEXT_GAP, drawingBounds, renderSizes } from "./sheet.js";
 import { textWidth } from "./text-metrics.js";
 import { type Box, boxesMeet, type TextBox, textBox } from "./text-layout.js";
@@ -86,13 +93,22 @@ import {
 import { COLLIDE_MIN, meanExtent, relocateLabels, underLabels, wallBands, wrapLabels } from "./label-placement.js";
 import { GridIndex } from "./geometry/grid-index.js";
 import type { BBox } from "./geometry/rect.js";
-import { drawnLegend, legendEntries, roomSchedule, sheetTableNodes } from "./sheet-tables.js";
+import {
+  drawnLegend,
+  legendEntries,
+  measureRoomAreas,
+  roomScheduleFromAreas,
+  sheetTableNodes,
+} from "./sheet-tables.js";
 import { openingRows, openingTagNodes } from "./opening-schedule.js";
 import { circulationOverlayNodes } from "./overlays/circulation.js";
 import { captionForPlan } from "./describe.js";
 import type { RoomBox } from "./analyze.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
+import { stampNeedsBasis } from "./room-stamp.js";
+import { storeyStampAreas } from "./analyze/stamp-areas.js";
 import { withNetAreaBudget } from "./analyze/net-area-memo.js";
+import { r2 } from "./describe/shared.js";
 import { DEFAULT_THEME, THEMES, mergeTheme, sanitizeTheme, derivePoche } from "./theme.js";
 import type { Theme } from "./theme.js";
 
@@ -1283,21 +1299,6 @@ export function drawScene(
    *  building (`levelCaptions`, RM9.2); absent, the storey's own caption. */
   caption?: string,
 ): Scene {
-  // One net-area total per storey drawn (U.22, `src/analyze/net-area-memo.ts`), fresh whoever
-  // draws it: a Scene is a function of its storey alone, so the Scene memo `lint()` reads can
-  // never hold a schedule other than the one a fresh drawing would.
-  return withNetAreaBudget(() => drawStorey(plan, opts, runtime, work, arrivals, caption));
-}
-
-/** {@link drawScene} under its net-area total. */
-function drawStorey(
-  plan: ResolvedPlan,
-  opts: CompileOptions,
-  runtime: Runtime,
-  work: CompileWork | undefined,
-  arrivals: readonly ArrivingRun[],
-  caption: string | undefined,
-): Scene {
   // The storey as drawn (B3a): every wall, a `status demolish` one included, which is lowered in
   // a call of its own and drawn dashed (B3b). What the sheet MEASURES (the room schedule's net
   // area, the circulation overlay) reads `plan`, the plan after the demolition, as describe() does.
@@ -1362,23 +1363,13 @@ function drawStorey(
     .filter((el): el is RRoom | RVoid => el.kind === "room" || el.kind === "void")
     .map(roomBox);
   const floorAt = (p: Point): boolean => floorBoxes.some((r) => pointInRoomBox(p, r));
-  // The schedule measures the plan after the demolition (`plan`, B3b), so its NET AREA and
-  // TOTAL are `describe().schedule`'s; with no demolished wall `plan` is `ir`'s very arrays.
-  // Derived before the elements are drawn because `schedule rooms net` stamps its figure.
-  const scheduleData =
-    ir.schedule === "rooms"
-      ? roomSchedule(
-          plan.elements.filter((e): e is RRoom => e.kind === "room"),
-          ir.zones,
-          plan.walls,
-        )
-      : null;
-  // A room whose net figure equals its centreline figure had nothing deducted (no wall on or in
-  // it): ` net` would claim a deduction that did not happen, so it keeps the bare stamp.
-  const netById =
-    ir.scheduleNet && scheduleData
-      ? new Map(scheduleData.rows.map((r) => [r.id, r.net_area_m2 === r.area_m2 ? undefined : r.net_area_m2]))
-      : null;
+  // Scheduled stamps reuse the table figures. Only additional stamp work uses the building-wide total.
+  const rooms = plan.elements.filter((e): e is RRoom => e.kind === "room");
+  const areas = plan.schedule ? withNetAreaBudget(() => measureRoomAreas(rooms, plan.walls)) : undefined;
+  const stampAreas = areas ? undefined : storeyStampAreas(plan)();
+  const netMm2 = (room: RRoom) => (areas ? areas.get(room) : stampAreas?.get(room.id));
+  let stampNeedsNote = false;
+  const roomsById = new Map(rooms.map((r) => [r.id, r]));
   const baseCtx: RenderCtx = {
     theme,
     sizes,
@@ -1386,7 +1377,20 @@ function drawStorey(
     fmt: wording.mm,
     openingsVoided: true,
     floorAt,
-    ...(netById ? { netAreaOf: (id: string) => netById.get(id) } : {}),
+    netAreaOf(id) {
+      const room = roomsById.get(id);
+      const mm2 = room && netMm2(room);
+      return mm2 === undefined ? undefined : mm2 / 1_000_000;
+    },
+    areaSuffixOf(id) {
+      const room = roomsById.get(id);
+      const mm2 = room && netMm2(room);
+      stampNeedsNote ||= !room || stampNeedsBasis(room, mm2);
+      if (!room || mm2 === undefined) return "*";
+      // The explicit schedule names a deduction when its two displayed cells differ.
+      const named = ir.scheduleNet && r2(mm2 / 1_000_000) !== r2(roomAreaMm2(room) / 1_000_000);
+      return named ? ` ${wording.word("net")}` : "";
+    },
     ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),
   };
   const ctxFor = (kind: string): RenderCtx => {
@@ -1611,6 +1615,8 @@ function drawStorey(
         nodes,
         (e) => runtime.registry.byKind.get(e.kind)?.yieldsWalls?.(e),
         pinnedLabelNodes(nodes, labelGroups),
+        ir.openingScheduleSizes ? wording : undefined,
+        ir.sheet && ir.openingScheduleSizes ? (ir._openingTags ?? { bounds: b }) : undefined,
       ),
     );
 
@@ -1682,11 +1688,11 @@ function drawStorey(
   // (see `sheet-tables.ts`). Computed before chrome layout because the table heights are
   // what grow the bottom margin; a plan that opts into neither passes null and every
   // margin below reduces to the previous arithmetic, so its bytes are unchanged.
-  // (`scheduleData` itself is derived above, before the elements are drawn.)
   // `drawingOnly` (CompileOptions): the drawing without its sheet furniture. The title block, the
   // storey stamp, the tables and notes and the paper page are all left out, so the page is the
   // content box a plan without `paper` gets; absent, every expression below is what it was.
   const furnished = opts.drawingOnly !== true;
+  const areaNote = furnished && stampNeedsNote;
   // The `demolished` and `new` swatches are walls as drawn: in a `style wall { stroke }` pen, in
   // that pen (`ctxFor("wall")`). With no such style no entry carries a pen, so its bytes are unchanged.
   const wallPen = styledByKind.get("wall")?.wallStroke;
@@ -1721,10 +1727,12 @@ function drawStorey(
     bounds: b,
     refDim,
     baseMargin: sizes.margin,
+    areaNote,
     nodes,
     title: furnished ? ir.title : undefined,
     scale: furnished ? ir.scale : undefined,
-    schedule: furnished ? scheduleData : null,
+    hasPaper: !!ir.sheet,
+    schedule: furnished && areas ? roomScheduleFromAreas(rooms, ir.zones, areas, plan._roomUnions) : null,
     legend: legendData,
     ...(furnished && ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
     ...(furnished && ir.notes ? { notes: ir.notes } : {}),
@@ -1836,6 +1844,7 @@ function drawStorey(
     height: sheet ? sheet.page.h : content.h,
     bounds: b,
     nodes,
+    ...(areaNote ? { [AREA_BASIS_NOTE]: wording.word("area_basis") } : {}),
     theme,
     sizes,
     north: ir.north,
@@ -1855,7 +1864,9 @@ function drawStorey(
     // them. An explicit `accTitle`/`accDescr` (plan-level keywords) overrides the
     // derived pair — the plan name for the title, the deterministic describe() caption
     // for the desc. Off by default → the Scene is byte-identical. Never read by geometry.
-    ...(opts.accessible ? { name: ir.accTitle ?? ir.name, caption: ir.accDescr ?? caption ?? captionForPlan(ir) } : {}),
+    ...(opts.accessible
+      ? { name: ir.accTitle ?? ir.name, caption: ir.accDescr ?? caption ?? captionForPlan(plan) }
+      : {}),
   };
   // Export metadata for the DXF wall-layer split (`Scene.walls`): the walls each lowering call
   // above was handed, in its order (the standing walls, then the demolished ones), projected

@@ -167,21 +167,21 @@
 </g>
 <g id="A-ANNO-TEXT" inkscape:groupmode="layer" inkscape:label="A-ANNO-TEXT">
 <text x="30000" y="16860" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Ocean Rotunda</text>
-<text x="30000" y="17630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">201.1 m²</text>
+<text x="30000" y="17630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">196.1 m²</text>
 <text x="10500" y="10860" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Reef Gallery</text>
-<text x="10500" y="11630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">462.0 m²</text>
+<text x="10500" y="11630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">451.3 m²</text>
 <text x="49500" y="10860" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Kelp Forest</text>
-<text x="49500" y="11630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">462.0 m²</text>
+<text x="49500" y="11630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">451.3 m²</text>
 <text x="30000" y="2860" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Filtration</text>
-<text x="30000" y="3630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">108.0 m²</text>
+<text x="30000" y="3630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">102.4 m²</text>
 <text x="30000" y="25760" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Concourse</text>
-<text x="30000" y="26530" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">564.6 m²</text>
+<text x="30000" y="26530" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">544.7 m²</text>
 <text x="30000" y="34860" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Entrance Foyer</text>
-<text x="30000" y="35630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">200.0 m²</text>
+<text x="30000" y="35630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">193.1 m²</text>
 <text x="10000" y="34860" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Shop</text>
-<text x="10000" y="35630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">200.0 m²</text>
+<text x="10000" y="35630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">192.6 m²</text>
 <text x="48620.14" y="34420.06" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Cafe</text>
-<text x="48620.14" y="35190.06" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">168.0 m²</text>
+<text x="48620.14" y="35190.06" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">162.6 m²</text>
 </g>
 <g id="A-ANNO-DIMS" inkscape:groupmode="layer" inkscape:label="A-ANNO-DIMS">
 <line x1="59149.42" y1="32437.38" x2="59731.07" y2="30526.25" stroke="#0E5484" stroke-width="36"/>
@@ -464,4 +464,5 @@
 <g><polygon points="65250,-6240 64800,-4800 65250,-5115 65700,-4800" fill="#333333" transform="rotate(0 65250 -5340)"/><text x="65250" y="-6656" font-size="520" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
 <g><rect x="-150" y="46400" width="2500" height="280" fill="#333333"/><rect x="2350" y="46400" width="2500" height="280" fill="none" stroke="#333333" stroke-width="36"/><text x="-150" y="47080" font-size="400" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="4850" y="47080" font-size="400" fill="#333333" text-anchor="middle" dominant-baseline="central">5 m</text></g>
 <g><rect x="53350" y="46400" width="6800" height="920" fill="none" stroke="#333333" stroke-width="36"/><text x="53690" y="46860" font-size="304" fill="#888888" dominant-baseline="central">SCALE</text><text x="59810" y="46860" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">1:200</text></g>
+<text x="-29200" y="67500" font-size="500" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
 </svg>

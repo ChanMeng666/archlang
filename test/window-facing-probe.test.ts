@@ -1,8 +1,7 @@
 /** Cases: a courtyard window with no host room faces the courtyard, not the plan centre; a window on a re-entrant polygon room's courtyard wall faces the courtyard… */
 
 import { describe as vDescribe, expect, it } from "vitest";
-import { describe } from "../src/describe.js";
-import { compile } from "../src/index.js";
+import { compile, describe } from "../src/index.js";
 import type { SceneNode } from "../src/scene.js";
 
 /**
@@ -23,7 +22,7 @@ import type { SceneNode } from "../src/scene.js";
 
 /** The single window's page-relative facing (these fixtures declare no `north`). */
 function facing(src: string): string {
-  const s = describe(src);
+  const s = describe(src, { captionAreaBasis: true });
   expect(s.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
   return s.windows[0]?.facing ?? "?";
 }
@@ -72,7 +71,7 @@ vDescribe("window facing: the outward side is probed locally", () => {
   });
 
   it("the probe decides the PAGE direction; `north` still turns it afterwards", () => {
-    const s = describe(HOSTLESS.replace("units mm", "units mm\n  north right"));
+    const s = describe(HOSTLESS.replace("units mm", "units mm\n  north right"), { captionAreaBasis: true });
     // `north right` = one clockwise quarter-turn, so page-S is compass E.
     expect(s.windows[0]?.facingPage).toBe("S");
     expect(s.windows[0]?.facing).toBe("E");
@@ -128,7 +127,7 @@ vDescribe("window facing: the host-room rule is untouched", () => {
   window id=w_n at (3000,0)    width 1200 wall exterior
   window id=w_s at (3000,6000) width 1200 wall exterior
 }`;
-    const s = describe(src);
+    const s = describe(src, { captionAreaBasis: true });
     expect(s.windows.map((w) => `${w.id}:${w.facing}`)).toEqual(["w_w:W", "w_e:E", "w_n:N", "w_s:S"]);
   });
 });

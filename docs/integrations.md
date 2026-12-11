@@ -56,8 +56,10 @@ unpinned: Cursor users keep PNG output and offline use, and nothing is sent.
 
 ## How a user installs them
 
-- **Codex / ChatGPT:** the Plugins tab, search for ArchLang. Without the directory, copy the folders
-  you want from `plugins/archlang/skills/` into the project's `.agents/skills/`.
+- **Codex / ChatGPT:** Codex is available in the [ChatGPT desktop app](https://help.openai.com/en/articles/20001275-chatgpt-work-and-codex).
+  Search for ArchLang in the Plugins tab. To install the skills manually, copy the folders you want
+  from `plugins/archlang/skills/` into the project's `.agents/skills/`. The ArchLang integration
+  in Codex is still untested end to end.
 - **GitHub Copilot:** the plugin is not listed in Awesome Copilot (closed as not relevant),
   so copy the skill folders into `.github/skills/`, and optionally
   `integrations/copilot/copilot-instructions.md` to `.github/copilot-instructions.md` and

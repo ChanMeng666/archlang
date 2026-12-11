@@ -236,7 +236,7 @@ suite("what the block does not accept keeps its place", () => {
     const tb = blockFor({ project: "P" });
     expect(tb.rows).toEqual([
       { k: "PROJECT", v: "P" },
-      { k: "SCALE", v: "1:100" },
+      { k: "SCALE", v: "NOT TO SCALE" },
     ]);
   });
 });

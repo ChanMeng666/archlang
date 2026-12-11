@@ -7,6 +7,15 @@
  * turns that table red. Budgets are counts, never time.
  */
 
+/**
+ * How many re-measures (room readings on a plan variant, `roomBottlenecks`) one `lint()`
+ * run may build to verify door attributions — union and exact alike, all storeys together
+ * (`BuildingContext.attributionMeasures`); a count, never a time. A room still unverified when it is spent gets the unattributed hints. Small on purpose:
+ * the playground lints on every keystroke, and on a tree-shaped door graph the first union
+ * settles every room by itself.
+ */
+export const MAX_ATTRIBUTION_MEASURES = 2;
+
 /** The counters, one field per measured kind of work; every field starts at 0. */
 export interface LintWork {
   /**

@@ -164,6 +164,9 @@ export const ATTRIBUTE_KEYWORDS = [
   "ground",
 ] as const;
 
+/** Each schedule subject's optional modifier, shared by the parser, grammar and completion. */
+export const SCHEDULE_MODIFIERS = { rooms: "net", openings: "sizes" } as const;
+
 /** Keyword categories, by highlighting role. Order within each is stable. */
 export const KEYWORDS = {
   /** Statement / declaration keywords → TextMate `keyword.control`, CM `keyword`. */
@@ -264,8 +267,7 @@ export const KEYWORDS = {
     "openings",
     // `dims auto all`, and `legend all`: the legend lists the fixture symbols too.
     "all",
-    // `schedule rooms net`: the stamp reads the schedule's net area.
-    "net",
+    ...Object.values(SCHEDULE_MODIFIERS),
     "cw",
     "ccw",
     "major",

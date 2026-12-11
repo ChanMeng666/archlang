@@ -55,7 +55,7 @@ interface ListedTool {
   title?: string;
   description?: string;
   annotations?: { readOnlyHint?: boolean; openWorldHint?: boolean; destructiveHint?: boolean };
-  inputSchema: { properties?: Record<string, { enum?: unknown[] }> };
+  inputSchema: { properties?: Record<string, { enum?: unknown[]; description?: string }> };
 }
 
 /** `tools/list` of a server, as a host sees it. */
@@ -178,6 +178,9 @@ export async function renderCapabilities(): Promise<string> {
   if (viaCompile.length === 0) throw new Error("compile declares no format enum");
   // The hosted server's `compile` offers only what it can draw: read its own enum, never assume it.
   const hostedCompile = hosted.find((t) => t.name === "compile");
+  const strict = compile?.inputSchema.properties?.strict?.description;
+  if (!strict || hostedCompile?.inputSchema.properties?.strict?.description !== strict)
+    throw new Error("both compile tools must describe their strict argument");
   const viaHosted = (hostedCompile?.inputSchema.properties?.format?.enum ?? []).map(String);
   if (viaHosted.length === 0) throw new Error("the hosted compile declares no format enum");
   const npmOnly = viaCompile.filter((id) => !viaHosted.includes(id));
@@ -255,6 +258,8 @@ export async function renderCapabilities(): Promise<string> {
     npmOnly.length === 0
       ? `\`compile\` returns ${ids(viaCompile)}${viaCompile.includes("png") ? " (`png` only where its optional renderer is installed)" : ""}.`
       : `\`compile\` returns ${ids(viaCompile)} on the npm server (\`png\` only where its optional renderer is installed), and ${ids(viaHosted)} on the hosted server.`,
+    "",
+    `\`compile\` also accepts \`strict\`. ${strict}`,
     "",
     "## What it does not do",
     "",

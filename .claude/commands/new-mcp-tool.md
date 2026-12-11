@@ -15,7 +15,8 @@ lands first (`.claude/commands/release-check.md`).
    inputSchema }, handler)` in `registerTools` (`packages/mcp/src/tools.ts`), next to its siblings. Wrap
    a handler that takes a plan in `hashingSource` (it reports `source_hash`), compile with
    `compile(source, { noCache: true })`, return `json({ ok, … })`, and make bad arguments an error
-   result, never a throw. Arguments are zod, described, and optional unless the tool cannot run
+   result, never a throw: `failed(kind, { … })` (`ErrorKind`: `arguments`, `source`, `environment`,
+   `internal`), and wrap the handler in `guarded` so an exception is an `internal` failure. Arguments are zod, described, and optional unless the tool cannot run
    without them. The stdio shim and the Worker both call `registerTools`, so there is no second
    registration. Red without a description: `packages/mcp/test/instructions.test.ts` (no ADR numbers, no
    repo file names, no bare `arch <cmd>` in a description).

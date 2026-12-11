@@ -105,10 +105,7 @@ noise and nothing else: the corpus test reads the unclamped figure and finds it 
 
 **3. Implementation.** `src/analyze/net-area.ts` (`netAreaBands`, `roomNetAreaMm2`,
 `netAreaDetail`), re-exported from `src/analyze.ts` beside `roomAreaMm2`. `describe()` builds
-a storey's bands once and measures every room against them. Inside `compile()`, a
-`schedule rooms` plan measures the same rooms for its table. The drawing budget is charged
-first (`src/draw-budget.ts`) with a count that builds no band: each room's edges times the
-wall segments whose box meets it. The public `roomSchedule()` measures net area only when it
+a storey's bands once and measures every room against them. A drawn room schedule and its stamps share those figures. The drawing budget charges scheduled plans before drawing, counting each room's edges times the wall segments whose box meets it, without building a band. Stamps on unscheduled plans use the separate whole-plan allowance described below. The public `roomSchedule()` measures net area only when it
 is given the walls; without them its rows carry no net figure at all, never one equal to
 `area_m2`.
 
@@ -116,8 +113,8 @@ is given the walls; without them its rows carry no net figure at all, never one 
 
 - `describe().rooms[].net_area_m2`: 2 dp, `<= area_m2`, equal to it when no wall touches the
   room. Absent when omitted.
-- `describe().totals.net_floor_area_m2`: the sum of the rooms' rounded figures, the way
-  `floor_area_m2` sums theirs. Absent when any room's is.
+- `describe().totals.net_floor_area_m2`: net floor covered by the rooms, using the overlap and rounding
+  rules below. Absent when a contributing net measurement is unavailable.
 - `describe().schedule[].net_area_m2` on a `schedule rooms` plan.
 - The drawn ROOM SCHEDULE's NET AREA column, with its subtotals and TOTAL. The centreline
   column is labelled `AREA (CENTRELINE, m²)` and the new one `NET AREA (m²)`. These are the
@@ -154,7 +151,45 @@ moves. Zones, the caption and Plan JSON are unchanged.
   hexagon-pavilion, so an intrusion like that one cannot hide again.
 - The D4 equivariance oracle (`test/helpers/d4-oracle.ts`) holds net area invariant under every turn
   and mirror of a placed plan.
-- The measurement is quadratic in the band edges near one room. It is capped per room by
-  `MAX_NET_CURVES` and, inside `compile()`, charged to the drawing budget before it runs.
-  `describe()` has no budget, so there the cost is that cap times the number of rooms; compile
-  charges it only under `schedule rooms`, and in practice the hosted Worker's CPU cap bounds it.
+- The integral is bounded by per-room curve and probe caps. Summary and schedule reads charge pair tests and probes to a 40-million-unit meter per storey. A refused measurement omits the net figure.
+
+## Amendment (owner ruling, 2026-12-11)
+
+Room labels on plan sheets now use the net floor area defined above. The area is measured after demolition, with or without a room schedule. A wall-free edge follows the room outline. A curved room uses its exact result when available. If the calculation omits net area, the stamp prints the outline area with an asterisk. The sheet states the basis when a deduction changes a printed figure or an outline figure is marked. A single translatable note explains both readings across SVG, PDF, PNG and DXF.
+
+A deducted figure is rounded to two decimals as in the schedule, then rounded half up to one decimal for the stamp. A room without a deduction keeps its original outline stamp. An explicit `schedule rooms net` retains its named net stamps. The schedule still includes the centreline column, `takeoff` still reports `area_centreline_m2`, and `describe().rooms[].area_m2` still measures the outline. The model has no finish layers.
+
+Without a room schedule, stamp measurement shares 350,000 work units across the plan, ascending by level and in room source order. It charges wall-band setup, the room boundary and candidate scan, then the split pairs and boundary probes before doing that work. The first refused charge closes the allowance. That room and subsequent rooms print starred outlines. Sheet fit and drawing read the same decisions.
+
+## Overlapping rooms in totals
+
+The centreline total in the caption, `totals.floor_area_m2`, zones, Plan JSON and the
+schedule's centreline column measures the union of the room outlines on one storey.
+The net total in `describe()`, takeoff and the schedule measures that union less the
+standing wall bands defined above. An overlapping set rounds once, after measurement.
+Disjoint sets keep the sum of the rounded room rows. The building total adds its
+storeys' printed outline totals. Each schedule group measures its own members, so
+two groups covering the same floor can have subtotals whose sum exceeds the total.
+
+A horizontal sweep splits the floor at vertex heights, arc extrema and boundary
+intersections. Within each strip the crossings keep their order. The winding of each
+room and each wall band determines which intervals are floor. A straight boundary
+contributes a trapezoid; a curved boundary adds its signed circular segment in closed
+form. This measures circles and arc-edged rings on their actual curves. For axis-aligned
+layouts every crossing is already at a vertex height. Shared edges have zero area.
+
+The pairs accepted by the existing overlap diagnostic form a graph. Each connected
+component contributes one rounded measurement. Rooms sharing only an edge, and
+pairs below the check's tolerance, keep their rounded rows. Each zone or schedule
+group uses the induced graph of its own rooms.
+
+The outline and net sweeps have separate counted allowances divided among storeys.
+Work is charged before it runs. A component whose outline cannot be measured within
+the allowance contributes its original rounded row sums, including its net rows
+when available. The plan still compiles and carries its overlap warning. When an
+outline is measured but its net sweep exceeds the net allowance, the net total is
+omitted and the schedule prints a dash.
+
+The default overlap diagnostic stays a warning. Strict CLI compile and validate retain
+its stable code, source locations and repair guidance, promote its severity to error
+and exit 2. The check concerns two rooms claiming the same floor.

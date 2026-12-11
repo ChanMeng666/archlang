@@ -196,7 +196,7 @@ suite("the fabric kinds: a wall, a door's swing, the floor's edge", () => {
     // The message joins the two texts; the detail parts them: the area figure is the one over the
     // wall, and the name the one over the swing.
     expect(d!.message).toContain(
-      'The name "Abstellraum" and the area figure (1.1 m²) are printed over a wall and the swing',
+      'The name "Abstellraum" and the area figure (0.7 m²) are printed over a wall and the swing',
     );
     expect(diagnosticOverprint(d!)).toEqual({
       subject: { kind: "room-label", room: "abst", text: "Abstellraum" },
@@ -256,7 +256,7 @@ suite("`parts`: which of a room label's texts each thing is under", () => {
   it("the area figure alone: the subject is still the room's label, named by its name", () => {
     const [d, ...rest] = overlaps(store(UNDER_AREA));
     expect(rest).toEqual([]);
-    expect(d!.message.startsWith('The area figure (12.0 m²) of "Store" is printed over the shelf')).toBe(true);
+    expect(d!.message.startsWith('The area figure (10.6 m²) of "Store" is printed over the shelf')).toBe(true);
     expect(diagnosticOverprint(d!)).toEqual({
       subject: { kind: "room-label", room: "r_store", text: "Store" },
       over: [{ kind: "symbol", id: "s_area", parts: ["area"] }],
@@ -267,7 +267,7 @@ suite("`parts`: which of a room label's texts each thing is under", () => {
     const [d, ...rest] = overlaps(store(`${UNDER_NAME}\n${UNDER_AREA}`));
     expect(rest).toEqual([]);
     // The message reads as if both texts were over one shelf; the detail does not copy that.
-    const opening = 'The name "Store" and the area figure (12.0 m²) are printed over the shelf,';
+    const opening = 'The name "Store" and the area figure (10.6 m²) are printed over the shelf,';
     expect(d!.message.startsWith(opening)).toBe(true);
     expect(diagnosticOverprint(d!)).toEqual({
       subject: { kind: "room-label", room: "r_store", text: "Store" },
@@ -311,7 +311,7 @@ suite("a figure's report says where the pieces under it are, and only the pieces
   it("a piece and the labels of the figure's own room: the room after the whole list, as before", () => {
     const d = figureOf(pavilion("(3000,1500)", TABLE));
     expect(d.message).toBe(
-      `${RADIUS} the table, the name "Pavilion" and the area figure (28.3 m²) of "Pavilion" in "Pavilion", ${TWO}`,
+      `${RADIUS} the table, the name "Pavilion" and the area figure (26.4 m²) of "Pavilion" in "Pavilion", ${TWO}`,
     );
     expect(diagnosticOverprint(d)).toEqual({
       subject: { kind: "dim-radius", room: "r_pav", text: "R3000" },
@@ -341,7 +341,7 @@ suite("a figure's report says where the pieces under it are, and only the pieces
   it("the labels of two rooms and no piece: no room, each label names its own", () => {
     const d = figureOf(pavilion("(3000,1350)", annex("(3000,1700)")));
     expect(d.message).toBe(
-      `${RADIUS} the name "Pavilion", the area figure (28.3 m²) of "Pavilion" and the name "Annex", ${TWO}`,
+      `${RADIUS} the name "Pavilion", the area figure (26.4 m²) of "Pavilion" and the name "Annex", ${TWO}`,
     );
     // One entry per room; the annex's area figure is clear of the call-out.
     expect(diagnosticOverprint(d)).toEqual({

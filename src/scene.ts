@@ -326,6 +326,8 @@ export function aiaLayer(pass: RenderPass): string {
  * layer (AIA) the node belongs to. All are additive: a node that sets none
  * renders exactly as before. */
 export interface SceneNode {
+  /** This opening tag frame contributes to page-margin reach. */
+  sizedTagFrame?: true;
   layer: RenderPass;
   prim: ScenePrim;
   paint: Paint;
@@ -382,6 +384,9 @@ export function layerOf(node: SceneNode): string {
   return node.layerName ?? aiaLayer(node.layer);
 }
 
+/** Sheet export metadata: a spread keeps it, while the serialized drawing stays byte-identical. */
+export const AREA_BASIS_NOTE = Symbol("area basis note");
+
 /**
  * A complete, backend-neutral drawing. `nodes` is the geometry; the remaining
  * fields are the page-level context backends need (viewBox sizing, theme colours
@@ -389,6 +394,8 @@ export function layerOf(node: SceneNode): string {
  * into node paint already — it is carried here only for the page chrome.
  */
 export interface Scene {
+  /** Translated basis for the room stamps on this storey. */
+  [AREA_BASIS_NOTE]?: string;
   /** Padded page width/height in mm (drawing extent + annotation margin — or the
    *  sheet, when {@link sheet} is set). */
   width: number;

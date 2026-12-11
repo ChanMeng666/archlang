@@ -145,6 +145,7 @@ export const INTENT_CODE_STAGES: Readonly<Record<string, AuthoringStage>> = /* @
   E_INTENT_UNREACHABLE: "openings",
   E_INTENT_NO_WINDOW: "openings",
   E_INTENT_NO_SITE: "openings",
+  E_INTENT_FIXTURE_COUNT: "fixtures",
 });
 
 /**
@@ -197,6 +198,8 @@ export function predicateStage(p: Predicate): AuthoringStage {
     case "reachable":
     case "room-windows":
       return "openings";
+    case "room-fixtures":
+      return "fixtures";
   }
 }
 

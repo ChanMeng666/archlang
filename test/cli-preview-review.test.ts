@@ -1,5 +1,6 @@
 /** preview --review: the fixture's five warnings; preview --review: clean plans, storeys and the corpus; preview --review: one mark per warning, and no ring on a g… */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { exampleNames } from "./helpers/corpus.js";
 import { sha256 as sha } from "./helpers/digest.js";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
@@ -24,8 +25,8 @@ function run(args: string[], input?: string): Promise<{ status: number | null; s
 }
 
 /**
- * Since fix/examples-sound (2026-10-27) every shipped example is warning-free, so the warned
- * sheets are read off examples AS THEY WERE: the current source with the lines that fix
+ * To exercise the warnings fixed by fix/examples-sound (2026-10-27), read the examples
+ * AS THEY WERE: the current source with the lines that fix
  * changed put back, each found exactly once. Of those, only `hillside-villa` still overflows its
  * sheet (card SR7.1e: the fit no longer reserves the sheet margin under the chains and the title
  * block that stand in it), so `materials` is read on an A4 its building overflows.
@@ -114,7 +115,7 @@ describe("preview --review: the fixture's five warnings", () => {
   it("the sheet's SVG is pinned (a drawing test: re-pin only with a stated reason)", () => {
     // Re-pinned for PS2.66: the fixture gained a basin in its bath (a bath with a WC and no basin is now
     // a sixth warning, W_ROOM_MISSING_DEFINING), so the drawing holds one more piece; the five marks are unchanged.
-    expect(sha(sheet.svg)).toBe("2ed289fa692891fa2c9f0f62fbb3d36998d92bbf09968e34c729b5a5120d4b3c");
+    expect(sha(sheet.svg)).toBe("7eb6263e5098c5ccc4ad3009e910d0435492cb9b4d6ab2c27212e0871ad9962f");
     // Deterministic: a second build is the same bytes.
     expect(sheetOf(source).svg).toBe(sheet.svg);
   });
@@ -135,7 +136,9 @@ describe("preview --review: the fixture's five warnings", () => {
 
 describe("preview --review: clean plans, storeys and the corpus", () => {
   it("a clean plan rings nothing and draws no close-up strip", () => {
-    const sheet = sheetOf(readFileSync("examples/studio.arch", "utf8"));
+    const studio = readFileSync("examples/studio.arch", "utf8");
+    expect(sheetOf(studio).marks.map((m) => m.code)).toEqual(["W_SCALE_WITHOUT_PAPER"]);
+    const sheet = sheetOf(studio.replace("  scale 1:50", ""));
     expect(sheet.marks).toEqual([]);
     expect(sheet.crops).toEqual([]);
     expect(sheet.svg).toContain("No warnings: nothing is ringed.");
@@ -172,7 +175,12 @@ describe("preview --review: clean plans, storeys and the corpus", () => {
     }
     expect(ringed).toBeGreaterThan(0);
     // Whole-plan and sheet-level warnings: no element statement contains their span.
-    expect([...unringed].sort()).toEqual(["W_DRAWING_OVERFLOW", "W_NO_ENTRANCE", "W_SCALE_OVERFLOW"]);
+    expect([...unringed].sort()).toEqual([
+      "W_DRAWING_OVERFLOW",
+      "W_NO_ENTRANCE",
+      "W_SCALE_OVERFLOW",
+      "W_SCALE_WITHOUT_PAPER",
+    ]);
   }, 120000);
 });
 

@@ -104,11 +104,13 @@ function tick(now: number) {
     crossed = lineEnds[nextLineEnd]!;
     nextLineEnd++;
   }
-  if (crossed >= 0) compileAt(crossed);
+  // The last tick displays finalSvg immediately. Compiling its prefix here would
+  // only assign a drawing that finish() replaces before Vue can paint it.
   if (charIndex >= raw.length) {
     finish();
     return;
   }
+  if (crossed >= 0) compileAt(crossed);
   rafId = requestAnimationFrame(tick);
 }
 
@@ -198,6 +200,11 @@ onBeforeUnmount(() => {
           </h1>
 
           <p class="tagline">{{ canonicalLine }}</p>
+
+          <!-- What it costs, on the first screen (owner, 2026-12-11): a Product Hunt reader asked for
+               pricing up front. The playground needs no account; the ChatGPT and claude.ai hosts do,
+               so this never says "no signup" (test/docs-home-copy.test.ts). -->
+          <p class="free">Free and open source (MIT). No account needed for the playground.</p>
 
           <!-- The two ways to get a plan now, at equal weight (PS-D2, docs home). -->
           <div class="primaries">
@@ -351,6 +358,15 @@ onBeforeUnmount(() => {
   font-family: var(--font-body);
   font-size: 1.08rem;
   line-height: 1.55;
+  color: var(--src-fg);
+}
+
+.free {
+  margin: 10px 0 0;
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.5;
   color: var(--src-fg);
 }
 

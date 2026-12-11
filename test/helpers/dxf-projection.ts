@@ -7,6 +7,7 @@
  */
 
 import { type DxfRecord, dxfPairs, dxfRecords, groupOf } from "./dxf.js";
+import { SHEET_WORDS } from "../../src/sheet-text.js";
 
 /** One edit to undo: the records it touched, and what they held before. */
 export interface DxfUndo {
@@ -56,3 +57,19 @@ export function isReservedBlockRecord(r: DxfRecord, i: number, all: readonly Dxf
 export const UNDO_RESERVED_BLOCKS_ON_LAYER_0: readonly DxfUndo[] = [
   { pick: isReservedBlockRecord, set: [[8, "A-WALL-EXTR", "0"]] },
 ];
+
+/** Undo the single English sheet note in the RM9.45 fixtures. Its handle was allocated
+ * last, so only the note record and the next-free handle in HEADER can differ. */
+export function withoutAreaBasis(dxf: string, note: string = SHEET_WORDS.area_basis): string {
+  const records = dxfRecords(dxfPairs(dxf));
+  const at = records.findIndex((r) => r.type === "TEXT" && groupOf(r, 1) === note);
+  if (at < 0 || records[at + 1]?.type !== "ENDSEC") throw new Error("expected the closing area basis note");
+  const handle = groupOf(records[at]!, 5)!;
+  const seed = (parseInt(handle, 16) + 1).toString(16).toUpperCase();
+  const header = records[0]!.pairs;
+  const next = header[header.findIndex(([c, v]) => c === 9 && v === "$HANDSEED") + 1];
+  if (next?.[0] !== 5 || next[1] !== seed) throw new Error("the note did not receive the last handle");
+  next[1] = handle;
+  records.splice(at, 1);
+  return records.flatMap((r) => ["0", r.type, ...r.pairs.flat()]).join("\n") + "\n";
+}

@@ -2,10 +2,10 @@
 
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { cmdLint, cmdValidate } from "../src/cli/commands-analyze.js";
-import { type CliIo, nodeIo, parseArgs } from "../src/cli/io.js";
+import { type CliIo, makeNodeWorld, nodeIo, parseArgs } from "../src/cli/io.js";
 import { diagnosticsSummary, validateSummary } from "../src/cli/summary.js";
 import { ERROR_CODES } from "../src/error-catalog.js";
 import { diagnosticOverprint, diagnosticRule, diagnosticToJson, isAuthoringStage, lint } from "../src/index.js";
@@ -146,7 +146,7 @@ describe("the diagnostics are what lint() returns", () => {
       // A plan that does not compile reports its errors instead; the library's lint() is silent.
       if (j.diagnostics.some((d) => d.severity === "error")) continue;
       const src = readFileSync(f, "utf8");
-      const ds = lint(src);
+      const ds = lint(src, { world: makeNodeWorld(dirname(f)) });
       expect(JSON.stringify(j.diagnostics), f).toBe(JSON.stringify(ds.map((d) => diagnosticToJson(src, d, WITH))));
       const without = (j.diagnostics as unknown as Array<Record<string, unknown>>).map(
         ({ rule: _r, overprint: _o, ...rest }) => rest,
@@ -178,7 +178,7 @@ describe("the diagnostics are what lint() returns", () => {
       const j = JSON.parse(runIn(cmdValidate, [f, "--json"]).stdout) as { diagnostics: Record<string, unknown>[] };
       if (j.diagnostics.some((d) => d.severity === "error")) continue;
       const src = readFileSync(f, "utf8");
-      const ds = lint(src);
+      const ds = lint(src, { world: makeNodeWorld(dirname(f)) });
       expect(j.diagnostics.length, f).toBeGreaterThanOrEqual(ds.length);
       for (const d of j.diagnostics) {
         expect(Object.keys(d).at(-1), f).toBe("stage");
@@ -227,7 +227,7 @@ describe("a wide summary and a failing later tier", () => {
     try {
       const graph = join(dir, "g.json");
       writeFileSync(graph, JSON.stringify({ "no-such-room": ["hall"] }));
-      const r = runIn(cmdValidate, ["examples/two-bed.arch", "--json", "--graph", graph]);
+      const r = runIn(cmdValidate, ["examples/one-room.arch", "--json", "--graph", graph]);
       const j = JSON.parse(r.stdout) as { summary: string; ok: boolean; diagnostics: unknown[] };
       expect(r.exit).toBe(2);
       expect(j.ok).toBe(false);
@@ -275,7 +275,7 @@ describe("the text report opens with the line", () => {
 
   it("--quiet drops it, and a clean plan prints no summary line (the ok line says it)", async () => {
     expect((await cli(["lint", "-", "--quiet"], WARN)).stderr).toBe("");
-    const clean = await cli(["lint", "examples/two-bed.arch"]);
+    const clean = await cli(["lint", "examples/one-room.arch"]);
     expect(clean.stderr).not.toMatch(/warning/);
     expect(clean.stdout).toBe("✓ ok\n");
   }, 60_000);

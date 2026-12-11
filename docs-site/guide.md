@@ -66,7 +66,7 @@ archlang fix plan.arch --dry-run                     # preview the machine-appli
 archlang fmt plan.arch --write                       # format in place
 ```
 
-That is a slice — the CLI has 20 commands. Ask it about any one of them with **`archlang <cmd> --help`**
+Use **`archlang <cmd> --help`** for any command
 (flags and worked examples for that command); `archlang help` lists them all and `archlang --version` prints
 the version. The full, always-current list (every flag, format and exit code) is the
 **[CLI reference](/cli)**, generated from the same manifest that `archlang manifest --json` serves — the

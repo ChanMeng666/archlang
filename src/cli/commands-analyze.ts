@@ -98,6 +98,7 @@ import {
   makeNodeWorld,
   readInput,
   usageError,
+  strictDiagnostics,
   usageErrorFor,
   withSource,
 } from "./io.js";
@@ -358,6 +359,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
 
   return withSource(io, args, (source, input) => {
     const full = describe(source, {
+      captionAreaBasis: args.json,
       world: makeNodeWorld(baseDirOf(io, input)),
       ...(facts.length > 0 ? { facts: facts as DescribeFact[] } : {}),
       ...(args.waste !== undefined ? { wastePct: args.waste } : {}),
@@ -594,13 +596,13 @@ export function cmdTakeoff(args: Args, io: CliIo): number {
       }
       return EXIT.USER;
     }
-    const storeys = takeoffStoreys(s);
     if (args.json) {
+      const storeys = takeoffStoreys(s);
       emitJson(io, {
         ok: true,
         plan: s.plan,
         units: s.units,
-        quantities: s.quantities,
+        quantities: storeys[0]!.q,
         ...(s.levels
           ? {
               levels: storeys.map((st) => ({
@@ -618,7 +620,7 @@ export function cmdTakeoff(args: Args, io: CliIo): number {
       io.stdout.write(
         takeoffMd(
           s.plan,
-          storeys.map((st) => ({
+          takeoffStoreys(s).map((st) => ({
             ...(st.level !== undefined ? { title: `Level ${st.level}${st.name ? ` (${st.name})` : ""}` } : {}),
             q: st.q,
           })),
@@ -891,7 +893,7 @@ export function cmdValidate(args: Args, io: CliIo): number {
     const resolved = resolvePlan(source, { world });
     const { ir, levels } = resolved;
     // RM1.4b: `W_UNKNOWN_THEME` is compile()'s, and the CLI registers no theme, so it is THEMES's.
-    const diagnostics = withThemeWord(source, resolved.diagnostics);
+    const diagnostics = strictDiagnostics(withThemeWord(source, resolved.diagnostics), args.strict);
     // ADR 0033: the plan's keeps, measured by the same resolve (absent when it declares none).
     const keeps = ir ? keepResultsOf(ir, levels) : undefined;
     const lintDiags = lint(source, { world });
@@ -901,7 +903,7 @@ export function cmdValidate(args: Args, io: CliIo): number {
     const diags = [...diagnostics, ...(profileLint ?? lintDiags)];
     // `--taste` feeds `next` its taste tier only; a plan with compile errors is never scored.
     const tasteReport =
-      args.taste !== undefined && !diagnostics.some((d) => d.severity === "error")
+      args.taste !== undefined && !resolved.diagnostics.some((d) => d.severity === "error")
         ? taste(source, { profile: args.taste, world })
         : undefined;
     const nextInput: NextInput = {

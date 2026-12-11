@@ -647,13 +647,13 @@ describe("a neighbour's label that does not fit", () => {
     const { texts, sizes } = drawn(plan(` label "NEWSROOM"`), "r2");
     expect(texts.map((t) => [t.value, t.size, t.at])).toEqual([
       ["GYM", 300, { x: 4075, y: 1015 }],
-      ["3.1 m²", 250, { x: 4075, y: 1345 }],
+      ["2.6 m²", 250, { x: 4075, y: 1345 }],
     ]);
     // With no name next door it is drawn at the full size, at the room's anchor.
     const alone = drawn(plan(""), "r2").texts;
     expect(alone.map((t) => [t.value, t.size, t.at])).toEqual([
       ["GYM", sizes.roomFont, { x: 4075, y: 1005 }],
-      ["3.1 m²", 250, { x: 4075, y: 1390 }],
+      ["2.6 m²", 250, { x: 4075, y: 1390 }],
     ]);
   });
 });
@@ -673,7 +673,7 @@ describe("an area figure drawn alone", () => {
       expect(
         texts.map((t) => t.value),
         id,
-      ).toEqual(["20.0 m²"]);
+      ).toEqual(["18.5 m²"]);
       const { w, h } = inkExtent(texts[0]!);
       return { x: texts[0]!.at.x - w / 2, y: texts[0]!.at.y - h / 2, w, h };
     };

@@ -16,10 +16,11 @@
       "steps": [
         "In claude.ai, open Customize > Connectors.",
         "Click + Add, then Add custom connector.",
-        "Name it ArchLang, paste the server URL and click Continue.",
-        "Review the authentication settings, click Continue, choose No sign in, then click Add."
+        "Paste the server URL and click Continue.",
+        "Check the name Claude filled in, and under Sign-in method choose No sign-in.",
+        "Click Add."
       ],
-      "plansNote": "These are the steps on Pro and Max. On Team or Enterprise, an Owner adds it under Organization settings > Connectors (see the help page).",
+      "plansNote": "These are the steps on Pro and Max. On Team or Enterprise, an Owner or Primary Owner adds it under Organization settings > Connectors (see the help page).",
       "stepsSource": "https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp"
     },
     "agent": {

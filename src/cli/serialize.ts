@@ -11,6 +11,7 @@ import { resolve as resolvePath } from "node:path";
 import { spawnSync } from "node:child_process";
 import {
   compile,
+  lint,
   renderPng,
   renderPngFromSvg,
   renderAscii,
@@ -288,6 +289,7 @@ export function planJsonArtifact(
 
 /** One serialized page of a multi-storey plan (`level <n> { … }`). */
 export interface RenderedPage {
+  caption?: string;
   level: number;
   name?: string;
   bytes: string | Uint8Array;
@@ -295,6 +297,8 @@ export interface RenderedPage {
 
 /** A single rendered artifact (or a failure), the shared core of compile/batch/md/preview. */
 export interface Rendered {
+  /** The accessible description of the selected drawing. */
+  caption?: string;
   /**
    * The artifact, when the call renders ONE: a single-storey plan, or a multi-storey plan
    * narrowed to a storey (`page: {level}` / `"first"`). Undefined with `page: "all"` on a
@@ -309,6 +313,8 @@ export interface Rendered {
   /** The caller asked for a `--level` this plan does not declare — a usage error (exit 3),
    *  raised by the command so the message can name the command. */
   badLevel?: boolean;
+  /** A compile output target that cannot name the requested sheet(s). */
+  badTarget?: "multiPageStdout" | "singlePageTemplate";
   diagnostics: Diagnostic[];
   /** Serialize/dependency error message (compile errors are in `diagnostics`). */
   error?: string;
@@ -374,12 +380,27 @@ export async function renderArtifact(
     ...(args.theme !== undefined && Object.hasOwn(THEMES, args.theme) ? { theme: THEMES[args.theme]! } : {}),
   });
   const levels = pages?.map((p) => p.level) ?? [];
-  if (hasErrors(diagnostics) || !scene) {
+  const errored = hasErrors(diagnostics);
+  if (!errored && scene && typeof page === "object" && !levels.includes(page.level))
+    return { diagnostics, levels, badLevel: true };
+  // Only compile (and watch) asks for "all". Once the sheet count is known, reject a
+  // target that cannot name it before strict lint or a renderer can mask the usage error.
+  const errorCard = !args.strict && args.errorSvg && svg && (format === "svg" || format === "png");
+  if (page === "all" && ((!errored && scene) || errorCard)) {
+    if (levels.length && args.o === "-") return { diagnostics, levels, badTarget: "multiPageStdout" };
+    if (!levels.length && args.o?.includes("{level}")) return { diagnostics, levels, badTarget: "singlePageTemplate" };
+  }
+  // Gate the whole plan before projecting Plan JSON or loading a renderer.
+  if (args.strict) {
+    const checked = errored ? diagnostics : [...diagnostics, ...lint(source, { world })];
+    if (checked.length) return { diagnostics: checked, levels };
+  }
+  if (errored || !scene) {
     // A broken plan. With `--error-svg`, `svg` holds the error card — serialize it
     // (as SVG, or rasterized to PNG) so the caller still gets an image; the
     // diagnostics ride along, so the exit code stays a user-source error. Only SVG
     // and PNG cards are meaningful (DXF/PDF error cards are not).
-    if (args.errorSvg && svg && (format === "svg" || format === "png")) {
+    if (errorCard) {
       try {
         const bytes =
           format === "png"
@@ -417,6 +438,7 @@ export async function renderArtifact(
           out.push({
             level: p.level,
             ...(p.name !== undefined ? { name: p.name } : {}),
+            caption: p.scene.caption,
             bytes: await serialize(io, p.scene, p.svg, format, args, warnings),
           });
         }
@@ -425,12 +447,12 @@ export async function renderArtifact(
       const want = page === "first" ? pages[0]! : pages.find((p) => p.level === page.level);
       if (!want) return { diagnostics, levels, badLevel: true };
       const bytes = await serialize(io, want.scene, want.svg, format, args, warnings);
-      return { bytes, levels, diagnostics: withWarnings() };
+      return { bytes, caption: want.scene.caption, levels, diagnostics: withWarnings() };
     }
     // A `--level` on a single-storey plan is a usage error, not a silently ignored flag.
     if (typeof page === "object") return { diagnostics, levels, badLevel: true };
     const bytes = await serialize(io, scene, svg, format, args, warnings);
-    return { bytes, levels, diagnostics: withWarnings() };
+    return { bytes, caption: scene.caption, levels, diagnostics: withWarnings() };
   } catch (e) {
     const message = (e as Error).message;
     if (isOptionalDepError(e)) {

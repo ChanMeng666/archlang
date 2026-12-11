@@ -274,14 +274,7 @@ Non-blockers from the second review of #968:
 - 3.18 · The playground's first-use bundle has about 1.9 KB of headroom left — done by #976 → archived (lab)
 - 3.19 · The compiler path has about 0.7 KB of headroom left — done by #1002 → archived (lab)
 - 3.19b · The first use has about 1.3 KB of headroom left after 3.19 — done by #1005 → archived (lab)
-
-### 3.20 · Reclaim the compiler chunk after the RM-D114 re-take UP — `todo`
-
-Main grew the compiler path from 312,481 B (3.19, #1002) to 320,987 B, the embed path from 299,840 B to 306,720 B and the first use from 411,888 B (3.19b, #1005) to 422,630 B, which left 13 B, 1,280 B and 370 B under their old budgets (#1092 was blocked by the compiler path). The owner authorised one raise by the baseline file's rule (RM-D114, 2026-11-29): `compilerPathBudget` 330,000 B, `embedPathBudget` 315,000 B, `firstUsePathBudget` 434,000 B. The compiler chunk is 298,866 B of the three paths (+6,359 B since 3.19).
-
-**Work:** find code that can leave the compiler chunk, as RM0.7f, EB.2, 3.19 and 3.19b did. Measure first (bundle `dist/index.js` with and without a module, or cut it out of the built chunk), then move what no `compile()`, embed or view-mode render runs behind a chunk of its own. Unmeasured candidates, from the commit log since 3.19: room-ring helpers that only lint and finish read (the ARC2 seam, #1022), diagnostics hint text a compile never prints, and the dims reading added by RM9.37 if a lazy consumer can take it. Not a candidate: `polygonsOverlap` (SR.26), which `src/ir/checks.ts:357` calls on the compile path. The index chunk grew 1,646 B and panels 501 B too (the motion language, the telemetry events), so look there as well.
-
-**Done when:** the three paths are measured on `main`, and the budgets are re-taken DOWN by the file's rule (measured × 1.025, rounded up to a thousand), each `…Why` gaining its paragraph, with the headroom under glTF-Transform's ~19,900 B (and, for the first use, under the lint chunk's ~61,335 B). A cut that lowers each budget by 1,000 B needs, at the measure of d26bbeaa: compiler 12 B (to 320,975 B, budget 329,000), embed 379 B (to 306,341 B, budget 314,000), first use 191 B (to 422,439 B, budget 433,000). If main grows first, the cut must be that much larger: measure again on the day, and re-take only what the rule then yields. The raise is the owner's word for RM-D114 only; any later raise needs a new word.
+- 3.20 · Reclaim the compiler chunk after the RM-D114 re-take UP — done by #1385 → archived (lab)
 
 ### 3.21 · Local-gate hook: known bypasses and false blocks — `todo`
 
@@ -628,6 +621,44 @@ comment on one named room's net area and a read-only check that prints the recor
 
 - CP.4 · Expose the CLI formatter in VS Code — done by #1366 → archived (lab)
 
+## Found in cloud lane A (2026-12-11)
+
+### LS.1 · Renaming a component in VS Code leaves its `place` uses on the old name — `todo`
+
+**Observed.** On `examples/clinic.arch`, `rename` on `component consult` returns one edit, the
+declaration; the six `place consult(…)` statements keep the old name and become
+`E_UNKNOWN_COMPONENT` (with knock-on `E_PLACE_REF` and `W_DIM_NO_WALL`). Direct `consult(…)`
+calls are renamed. **Cause.** `collectRefs` in `src/lsp.ts` counts `instance` calls and `call` expressions as uses, not `place` statements. **Fix.** Count a
+`place` statement's component name as a use; pin it with a rename test over clinic. The README says
+so today (#1403); change that line with the fix.
+
+### LS.2 · The editor does not resolve `import` — `todo`
+
+**Observed.** The language server compiles with no `World`, so `examples/imports.arch` shows
+`E_IMPORT_NOT_FOUND` and `E_UNKNOWN_COMPONENT` in the editor while `archlang compile` is clean;
+`examples/museum-wings.arch` also shows door warnings that follow from the missing component, and
+diagnostics inside an imported file never appear. Completion, definition and signature help do not
+see imported components. **First idea.** Give the server a read-only `World` over the workspace
+folder. **Open.** How to keep the quickfix guard (`foreignDiagnostics` in
+`editors/vscode/src/handlers.ts`) right once foreign spans can arrive.
+
+### SK.3 · Snyk rates the `archlang` skill MEDIUM for the GBNF grammar URL — `todo`
+
+**Observed** (skills.sh Snyk page, analysed 2026-12-10): W012, "Unverifiable external dependency":
+the skill points a local model at the GBNF grammar on archlang.uk to constrain decoding, with no
+digest or signature. The other four skills pass. **First idea.** Ship the grammar in the core npm package
+with a command that prints it (today only the MCP package serves it, as a resource), or give its
+SHA-256 beside the URL. Do not drop the
+grammar to raise the score.
+
+### SK.4 · `archlang-brief-to-plan` does not say what to do when the user does not answer — `todo`
+
+Its step 2 stops on two requirements that cannot both hold, but says nothing about a skipped or
+unanswered question. RM9.44 (#1405) gave the edit skill and the umbrella that rule: change nothing,
+report it open, never pick a default. Bring step 2's contradiction stop into line. **Open.** Step 3
+lets the agent follow a stated assumption when it cannot ask; keep that for items the brief does
+not mention, and decide whether a contradiction between stated numbers may ever be assumed away.
+
 ## Found in issues (2026-12-10)
 
 ### FB.1 · Floor boards in real millimetres (#1323) — `todo`
@@ -902,7 +933,7 @@ width — a measured change for every oblique or curved doorway.
 
 A door is named only after a re-measure shows widening it clears the room, and one `lint()` run
 may spend `MAX_ATTRIBUTION_MEASURES` (2) re-measures, storeys together
-(`src/lint/rules/circulation-facts.ts`). The union-per-tier and door-graph proofs settle every
+(`src/lint/work.ts`). The union-per-tier and door-graph proofs settle every
 tree-shaped plan with one re-measure (`test/lint-attribution-budget.test.ts`), but a door graph
 with cycles can need more. Measured over `examples/`, `test/fixtures/` and `eval/` under
 `accessibility-advisory`: of the walk warnings that named a door before any verification existed,

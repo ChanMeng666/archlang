@@ -24,7 +24,7 @@ looking at an image**.
 
 ## `describe` — the semantic summary
 
-`archlang describe plan.arch --json` returns a `SceneSummary`. For
+`describe(source)` returns a `SceneSummary`. For
 [`examples/studio.arch`](../examples/studio.arch) (abridged to the shapes that
 matter — run it yourself for the full object):
 
@@ -97,7 +97,7 @@ matter — run it yourself for the full object):
 | `voids` | the holes in this storey's floor plate — one `{ id, at, size, room }` per [`void`](language-reference.md#void--a-hole-in-the-floor-v1-29). **Present only when the storey declares one.** `room` is the room whose FLOOR contains the opening's centre (`null` when none does — a void in the notch of a U-shaped room belongs to no room, even though it is inside that room's `bbox`). The room's `area_m2` is **not** reduced by it: subtract `size.w × size.h` yourself if you need the net. A `polygon` void adds its ring as `polygon` and its exact `area_m2` (its `at`/`size` are then the ring's bounding box), and its `room` is read at the centre of its largest rectangle. A void with a `rail` clause reports `rail`: the railed sides of a rectangle, or a ring's railed edge numbers (`[]` for `rail none`) |
 | `outdoor` | the [ground surfaces](language-reference.md#outdoor--ground-outside-the-building-v1-31) outside the building — one `{ id, kind, label?, area_m2, bbox, rail? }` per `outdoor`. **Present only when the storey declares one.** `area_m2` is the exact **shoelace** area for the `polygon` spelling, never the `bbox`. `rail` is present on a `balcony` and absent on every other kind — an empty array there means "no railing", which is a different fact from the key being missing. **None of this is floor area:** a ground surface appears in no other part of the summary, and its area is totalled separately (below) |
 | `fences` | the [fence runs](language-reference.md#fence--a-boundary-line-on-the-ground-v1-31) — one `{ id, style, length_mm, closed }` each. **Present only when the storey declares one.** A fence is not a wall: it is absent from `walls`, from `access` and from `input_graph`, and it hosts no opening |
-| `totals` | room / door / window counts and total floor area: `floor_area_m2` sums the rooms' `area_m2`, `net_floor_area_m2` their `net_area_m2` (absent when any room's net area is). **Each total is the sum of the rounded per-room figures, not the exact floor area rounded**, so it always equals the sum of the listed rooms (and the drawn ROOM SCHEDULE's TOTAL), but it can differ from the exact area by up to 0.005 m² per room: five rooms of exactly 6.675, 6.65, 6.675, 13.75 and 6.25 m² (40.000 m²) list as 6.68, 6.65, 6.68, 13.75 and 6.25 and total **40.01**. The same holds for `zones[].floor_area_m2`, `totals.outdoor_area_m2`, `totals.gross_internal_area_all_levels_m2` (a sum of the rounded storey figures) and the caption's "m² total". This is a display convention: an intent's floor-area bands are judged on the exact areas, read back from the rooms' geometry, not on these figures ([Intent](intent.md)) |
+| `totals` | Room, door and window counts and floor area. `floor_area_m2` measures the union of the room outlines on this storey. `net_floor_area_m2` measures that floor after the standing wall bands are removed. Each connected group of rooms flagged by the overlap check contributes one union rounded to 2 dp. A group that exceeds the outline allowance contributes its original rounded row sums and retains its overlap warning. Net work has a separate allowance. Disjoint rooms, including rooms sharing an edge, retain the sum of their rounded rows (five disjoint rooms of exactly 40.000 m² can therefore display 40.01 m²). A missing net measurement omits the net total. The caption and Plan JSON use the outline total. The drawn room schedule reports both. See [ADR 0027](adr/0027-net-internal-area.md) for curved boundaries and the measurement limits. |
 | `totals.gross_internal_area_m2` | **gross internal area** of THIS storey in m², 2 dp: the floor inside the inner faces of the storey's `exterior` walls (authored, or the ring `walls from rooms` derives), joined as the drawing joins them with openings left uncut. It counts the partitions and any floor no room covers, and excludes the shell and a courtyard ring's court; a court bounded only by partitions is counted as floor. Separate buildings on one storey sum. Exact from each loop's closed-form area, never a bbox. Like every total here the top-level figure is the LOWEST storey's, and each `levels[i].totals` carries its own storey's. **Absent** when the storey has none, and then `totals.gross_internal_area_omitted` names why: `no-closed-exterior-ring`, `exterior-ring-subdivided` (an exterior wall divides the shell), `nested-exterior-rings`, `too-much-work` or `inconsistent`. Every resolving summary carries exactly one of the two |
 | `totals.gross_internal_area_leaves_out` | what that figure leaves out, present only when it does: the ids of the rooms with floor outside every exterior ring, measured from the room's shape, on a storey where a ring closes and an open shell stands beside it or off it (the shell `W_EXTERIOR_RING_OPEN` reads, slits included). A closed porch built off an open shell gives the porch's figure, and this names the rooms behind the gap. A ring over part of a room puts that part in the figure and lists the room, since the rest is left out; the list says what is short, not how much. A closed core standing inside a room encloses the core, so the room is listed. A room with no `uses` whose label or id ends in a word for a place outdoors is not listed. Absent on every other storey, and past that reading's counted cap. `totals.gross_internal_area_all_levels_leaves_out` is the same for the building's figure, as `[{ level?, rooms }]`, top level only |
 | `totals.gross_internal_area_all_levels_m2` | the BUILDING's gross internal area: the sum of every storey's figure (equal to it on a single-storey plan); top-level `totals` only, never in `levels[i]` or a summary narrowed with `--level`. This, not the centreline `floor_area_m2`, is the "about N m²" a brief means, and the figure an intent's `grossInternalAreaM2` binds to on a plan with `level` blocks. **Absent** when any storey's figure is, and then `totals.gross_internal_area_all_levels_omitted` is `{ level?, reason }` for the first such storey (`level` only on a plan with `level` blocks) |
@@ -125,13 +125,16 @@ archlang describe plan.arch --select rooms,totals --json
 archlang describe plan.arch --room r_bath,r_hall --json
 ```
 
-The **`caption`** is the same sentence the accessible SVG puts in its `<desc>`
-(`compile(src, { accessible: true })` — see the
-[language reference](language-reference.md#accessible-metadata-acctitle-accdescr)); it is
-computed here, from facts, so the two can never disagree. When the source declares
-`accDescr`, that authored string overrides the derived caption in the SVG `<desc>` — but
-`describe().caption` always reports the *derived* sentence, and the declared strings are
-surfaced separately as `accTitle` / `accDescr`.
+The accessible SVG uses the area-qualified caption for its `<desc>`. An authored
+`accDescr` overrides it on the sheet. The library reports the derived caption and
+exposes authored text separately in `accTitle` and `accDescr`.
+
+Set `DescribeOptions.captionAreaBasis` to `true` to name the basis after each area. The default
+is `false`. CLI `describe --json`, MCP `describe` and the regular `compile --json` summary use
+this option. Each room names its net area whenever it is available. An outline figure names wall
+centrelines when the whole perimeter is verified against walls, or the room outline otherwise.
+Totals continue to report outline area on the same basis. With `compile --accessible --json`
+the summary uses the description printed on the corresponding SVG page, including an authored override.
 
 ### Polygon rooms: what is exact, and what is measured (v1.23)
 
@@ -517,7 +520,7 @@ the rows **group by zone**: they are ordered wing by wing, each row carries the 
 of its innermost zone, and `no` becomes the row's position in the **table** (which is what
 the drawn number labels) rather than in the source. The drawn table gains a heading row and
 a `SUBTOTAL` row per group. Grouping is on the *innermost* zone, so every room appears
-exactly once and the subtotals add up to the `TOTAL`.
+exactly once. Each group measures the union of its own rooms. The `TOTAL` counts floor shared across groups once.
 
 ```json
 "schedule": [
@@ -552,7 +555,7 @@ when the plan declares no zone, so an existing summary is unchanged.
   `west` and `west.galleries` both count `gal_a`, so **summing `floor_area_m2` across
   `zones` double-counts** and is not the plan total. `totals.floor_area_m2` stays the one
   whole-plan figure. (The drawn schedule takes the other view — it partitions on the
-  innermost zone, so *its* subtotals do add up.)
+  innermost zone. Floor shared across groups counts once in the schedule total.)
 - **`level`** is present on a multi-storey plan: a zone belongs to the storey it was written
   on, so the same zone id on two floors is two entries. Top-level `zones` is the lowest
   storey's, like every other top-level fact; `levels[i].zones` is that storey's.
@@ -1191,11 +1194,12 @@ caps has no `perimeter_net_mm`. Both are charged to the storey's net-area total 
 `perimeter_net_mm` and the storey reports `faces_omitted: "plan-budget"`, so the walls never take
 a room's share. No shipped plan comes near either.
 
-`archlang takeoff plan.arch --format csv|md [--waste <pct>]` writes the same block as a table
-(Markdown by default). The CSV has one figure per row,
-`level,section,item,width_mm,field,value`, with `field` named as in `describe`; a multi-storey
+`archlang takeoff plan.arch --format csv|md [--waste <pct>]` adds `area_centreline_m2` to each quantity room, from the same storey’s `rooms[].area_m2`, and writes the result as a table (Markdown by default). The CSV has one row per figure with columns
+`level,section,item,width_mm,field,value`. A multi-storey
 plan is taken off storey by storey (`level` set, the top-level repeat left out). `--json`
-prints the block instead.
+reports the same room fields in `quantities.rooms[]` and in each `levels[].quantities.rooms[]`.
+The library’s `takeoffCsv` reads `rooms` alongside `quantities` for a single storey. Passing
+only the quantity block as `{ quantities }` leaves the centreline value empty when the block lacks it.
 
 ```bash
 archlang describe plan.arch --facts quantities --waste 10 --json --select quantities
@@ -1328,7 +1332,7 @@ What it cannot tell you:
 | Family | Example codes |
 |--------|---------------|
 | Room | `W_ROOM_TOO_SMALL`, `W_ROOM_DISCONNECTED`, `W_BEDROOM_NO_WINDOW`, `W_HABITABLE_NO_WINDOW`, `W_ROOM_MISSING_DEFINING`, `W_LABEL_PIECE_MISSING`, `W_TABLE_NO_SEAT`, `W_ROOM_OVERLAP`, `W_ROOM_NOT_EQUATOR_FACING` |
-| Placement | `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL`, `W_OPENING_OFF_WALL` |
+| Placement | `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL`, `W_OPENING_OFF_WALL`, `W_OPENING_LONGER_THAN_WALL` |
 | Door / circulation | `W_DOOR_CLEARANCE`, `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED`, `W_LEAF_ACROSS_DOORWAY`, `W_LEAF_TOO_WIDE`, `W_NO_ENTRANCE` |
 | Reachability | `W_ROOM_UNREACHABLE`, `W_BATH_VIA_BEDROOM`, `W_EXTERIOR_DOOR_ONTO_ROOF` |
 | Wet rooms | `W_ROOM_NOT_ENCLOSED`, `W_ROOM_NO_FIXTURE` |
@@ -1337,8 +1341,8 @@ What it cannot tell you:
 | Furniture / fixtures | `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`, `W_FIXTURE_WRONG_ROOM`, `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_WC_SIDE_CLEARANCE`, `W_ACCESSIBLE_WC_SIDE_WALL`, `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, `W_HOB_NO_LANDING`, `W_FOOTPRINT_TRANSPOSED`, `W_BED_UNDERSIZED`, `W_FURNITURE_ON_STAIR`, `W_FURNITURE_ON_VOID`, `W_SEAT_FACING_WALL`, `W_SEAT_DRAWN_TWICE` |
 | Circulation quality | `W_ROOM_NO_CLEAR_PATH`, `W_PATH_TOO_NARROW`, `W_CIRCUITOUS_PATH` |
 | Circulation and privacy | `W_ROOM_VIA_PRIVATE`, `W_WET_ROOM_DOOR`, `W_ENTRANCE_INTO_PRIVATE`, `W_CORRIDOR_DRAWN_INSIDE` |
-| Enclosure | `W_BOUNDARY_NO_WALL`, `W_FLOOR_UNASSIGNED`, `W_ROOM_OUTSIDE_SHELL` |
-| Annotation | `W_DIM_INSIDE`, `W_DIM_OVERLAP`, `W_DIM_TEXT_MISMATCH`, `W_OPENING_NOT_DIMENSIONED`, `W_DIM_THICKNESS_UNPLACED` |
+| Enclosure | `W_BOUNDARY_NO_WALL`, `W_FLOOR_UNASSIGNED`, `W_ROOM_OUTSIDE_SHELL`, `W_WALL_OUTSIDE_SHELL` |
+| Annotation | `W_DIM_INSIDE`, `W_DIM_OVERLAP`, `W_DIM_TEXT_MISMATCH`, `W_OPENING_NOT_DIMENSIONED`, `W_DIM_THICKNESS_UNPLACED`, `W_SCALE_WITHOUT_PAPER` |
 
 Every code is documented — with cause, fix, and example — in the
 [error catalog](error-codes.md), or run `archlang explain W_SWING_OBSTRUCTED`. (In human
@@ -1381,6 +1385,19 @@ the boundary between two rooms when its body stands on their shared edge, not me
 it. `W_ROOM_OUTSIDE_SHELL` fires when part of a room lies outside every wall, and only for a
 room most of whose floor is inside walls: with no closed shell around it, it says nothing. All three measure the shapes themselves, so curved walls and circular rooms are
 measured exactly.
+
+`W_WALL_OUTSIDE_SHELL` measures a partition or interior wall against the outer face of the
+closed exterior shell on its storey. If either drawn end of any standing exterior wall meets
+no wall, the rule skips the whole storey with the public `LintSkipReason` value
+`open-exterior-run`. This includes an open carport attached to a closed house and a
+detached exterior wall. A wall of any category can close an end. Sections on explicit
+outdoor surfaces and fully enclosed room floors are exempt. If the rule needs to check
+the supporting floor and cannot measure it, it records `unmeasured-floor`; a counted
+work limit records `enclosure-budget`.
+`W_OPENING_LONGER_THAN_WALL` compares the width of a door, window or cased opening with
+its continuous straight wall run, or the length along its host arc. It gives the maximum
+width at the drawn centre, allowing for the jamb clearance `E_OPENING_NIB` requires at
+meeting walls. An opening can reach a free end.
 
 Two clearance rules read furniture against its surroundings, from the drawn shapes.
 `W_WC_SIDE_CLEARANCE` fires when a WC's centreline is nearer than the ruleset's

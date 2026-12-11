@@ -38,8 +38,16 @@
  * a number over an `outdoor` surface's name (alone or with its area figure) and over its area figure alone. The
  * warning (code, span, message, hints) and every keep row are unchanged; with the SR7.71a Fix text back both rows
  * give their old digests. K3b did not move.
+ *
+ * Re-measured for RM9.42, `min-clear-t45`: partition `o` ends at y = 9000, 900 mm beyond the
+ * shell's outer face at y = 8100. The min-clear keep skips this oblique wall and still measures
+ * 4800 mm. Removing just `W_WALL_OUTSIDE_SHELL` from the K3 validate view, with the same
+ * `describe().keeps`, `compile().diagnostics` and exit code, gives main's old digest
+ * `da04ce990baae33b4b2fd03d392030fdfbf90c9e425fefe45620ca2d7a46cc8d`. There is no
+ * `AF7_MAIN` row for this plan, and its K3b digest still matches.
  */
 
+// The min-clear-joins drafting warning now quotes the net stamp (5.9 m², previously 6.0 m²).
 import { describe as suite, expect, it } from "vitest";
 import { k3bDigestOf, k3DigestOf, keepCorpus } from "./helpers/keep-harness.js";
 
@@ -50,10 +58,10 @@ const K3_DIGESTS: [string, string][] = [
   ["loops", "9e6d4833ecd871d814eb1555d848f54a3ad90957a018c54795141cf061eb9dec"],
   ["min-clear-arcbbox", "0c2e5d959babb03fa8a41b522c68646e3dbe69d270d319b0d6a518f246c899eb"], // #367, see the header
   ["min-clear-derived", "50217fb42eed03770f6adab3455b56d8f160d25a845872f6499006a3b56ef192"],
-  ["min-clear-joins", "27c1b91ad0d9fb4f7c0368fb8831fda06c2e99dfdb6c6d7f557bb190a1721ea3"], // round 2: the `skipped` reasons; #367 and AL3b, see the header // AF7 (RM-D69): only added related notes (was b3c96b56, AF7_MAIN); SR7.71a: catalogue Fix text for W_ANNOTATION_OVERLAP reworded; lint verdicts unchanged (was 4b5fb812); SR7.71c: the same Fix text gives the remedies for a number over the outdoor name (alone or with the area figure) and over the area figure alone apart; lint verdicts unchanged (was f558bdfa)
+  ["min-clear-joins", "52c4fe0a1eeb591fda17359ec89681687fe5c3b2fd63afa2eae20063a9b697da"], // overlap warning quotes the net stamp (was 27c1b91a); round 2: the `skipped` reasons; #367 and AL3b, see the header // AF7 (RM-D69): only added related notes (was b3c96b56, AF7_MAIN); SR7.71a: catalogue Fix text for W_ANNOTATION_OVERLAP reworded; lint verdicts unchanged (was 4b5fb812); SR7.71c: the same Fix text gives the remedies for a number over the outdoor name (alone or with the area figure) and over the area figure alone apart; lint verdicts unchanged (was f558bdfa)
   ["min-clear-lining300", "1a329c0703b658bb4e2f7c5cfd5b83e29bb8f946dbfb684945119ca5327b9f83"], // AF7 (RM-D69): only added related notes (was 6e792240, AF7_MAIN)
   ["min-clear-nib100", "d608f87f1e5714bcf85eea6539857d4d10fb49a4c579d1f44a4421e3cd5b9bdf"], // AF7 (RM-D69): only added related notes (was 4db5ed0e, AF7_MAIN)
-  ["min-clear-t45", "da04ce990baae33b4b2fd03d392030fdfbf90c9e425fefe45620ca2d7a46cc8d"],
+  ["min-clear-t45", "ba59d9df18d1acd9be9599080f037b4d3c8ba9ac0677db9c067745086251cb67"],
   ["min-clear-thick2face", "7c3bc7cfb07f92a2a2819275f8f8e17b52b906b0b924d1b516fbee79c0fa5e61"], // AF7 (RM-D69): only added related notes (was a27d860c, AF7_MAIN)
   ["min-clear-thick2full", "7c3bc7cfb07f92a2a2819275f8f8e17b52b906b0b924d1b516fbee79c0fa5e61"], // AF7 (RM-D69): only added related notes (was a27d860c, AF7_MAIN)
   ["min-clear-thick4b", "a675bb5727c99cab6f817a8b87f70dc323b8917094a891ed884a79c84d4defdd"], // AF7 (RM-D69): only added related notes (was 9a2208ab, AF7_MAIN)
@@ -75,7 +83,7 @@ const AF7_MAIN: [string, string][] = [
   ["align-equal", "55af8ab086b4e78bb06062cd549ff704d3a94728a8e06e04a3b70c63bbeb2b52"],
   ["grid50-cx", "e795fbb0dda8d8a957c8e5668a2773a84793e5ca30bb3a9daa708342e8e8a637"],
   ["instance", "90cc05d69bd661d54820ff53d76aa86ea7ec739de0bcdbd7de1f1d239186fc07"],
-  ["min-clear-joins", "668999c14891fe329d3c7b7bd06433c0488b9ab909e1ba23f63480aa867750b5"], // SR7.71a: catalogue Fix text for W_ANNOTATION_OVERLAP reworded; lint verdicts unchanged (was b3c96b56); SR7.71c: the same Fix text gives the remedies for a number over the outdoor name (alone or with the area figure) and over the area figure alone apart; lint verdicts unchanged (was f50e0565)
+  ["min-clear-joins", "beca1b6061da40f199c0cb534211f476ace8c3011df218ac7c4f74256ab81366"], // overlap warning quotes the net stamp (was 668999c1); SR7.71a: catalogue Fix text for W_ANNOTATION_OVERLAP reworded; lint verdicts unchanged (was b3c96b56); SR7.71c: the same Fix text gives the remedies for a number over the outdoor name (alone or with the area figure) and over the area figure alone apart; lint verdicts unchanged (was f50e0565)
   ["min-clear-lining300", "6e792240271d43879ea9fe432c93a1c26390a664cc89317caa7c3b6ca6c10902"],
   ["min-clear-nib100", "4db5ed0e35604fca30f61b4adb18aed1f9e0230df3d6e63264772b9479bbe9c7"],
   ["min-clear-thick2face", "a27d860cc0c4905d0a25759634c5a6eb4cf4bcbac66711f875996e7833b5ee5d"],

@@ -28,11 +28,12 @@ import type { ReplayFacts } from "../replay/strip.js";
 import { type ReplayView, storeysOf, timeline, viewLabel, viewMesh } from "../replay/timeline.js";
 import { PLAYWRIGHT_MISSING } from "../replay/chromium.js";
 import { type KeyFrame, renderReplay, type VideoReport } from "../replay/video.js";
+import { ARCHLANG_3D_VERSION } from "../scene3d/build.js";
 import { doorPose, HANDLERS, parseFlags, Usage } from "./commands.js";
 
 export const VIEW_USAGE =
   "usage: archlang3d view <plan.arch|-> --replay -o <out.html> [--video <out.mp4>] [--seconds <n>] [--fps <n>] [--size <W>x<H>] [--theme light|dark] [--storey <n>|all] [--curve-tol <mm>] [--doors closed|plan] [--json]";
-const USAGE = `usage: archlang3d <build|check|view|manifest|schema|doctor> … (archlang3d manifest --json lists every flag)\n${VIEW_USAGE}`;
+const USAGE = `usage: archlang3d <build|check|view|manifest|schema|doctor> … (archlang3d manifest --json lists every flag)\n${VIEW_USAGE}\n       archlang3d --version | -V`;
 
 interface Args {
   input: string;
@@ -105,6 +106,12 @@ function parse(argv: string[]): Args {
 /** The command, without exiting: resolves to its exit code (`main.ts` runs it). */
 export async function main(argv: string[]): Promise<number> {
   const [cmd, ...rest] = argv;
+  // `--version` (`-V`): the package version alone on stdout, as the core CLI prints its own. It is
+  // not a command, so the manifest lists no entry for it (the core's rule, `src/cli/run.ts`).
+  if (cmd === "--version" || cmd === "-V") {
+    process.stdout.write(`${ARCHLANG_3D_VERSION}\n`);
+    return 0;
+  }
   const handler = cmd !== undefined && cmd !== "view" ? HANDLERS[cmd] : undefined;
   try {
     if (handler) return await handler(parseFlags(cmd as string, rest));
