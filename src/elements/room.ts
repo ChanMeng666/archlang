@@ -71,7 +71,9 @@ import {
 import { fmt3, fmtMessage, fmtTenthsOf2dp, MODEL_RANGE_MM } from "../num-format.js";
 import { noteMetres, noteSnap, noteSquare, roomSizeLooksMetric } from "../ir/silent-accepts.js";
 import {
+  BOARDS_CLAUSE_WORDS,
   BOARDS_MATERIAL,
+  BOARDS_SIZE_STOP_WORDS,
   boardsPatternId,
   boardsSeamCount,
   FLOOR_MATERIALS,
@@ -360,21 +362,22 @@ export function floorClause(ctx: ParseCtx, rank: number, node: { floor?: FloorCl
   };
 }
 
-/** The words a room line goes on with after its `floor` clause: never a board size. */
-const ROOM_TAIL_WORDS: ReadonlySet<string> = new Set(["label", "uses", "size", "floor"]);
-/** The clauses of `floor boards <w>x<l> …`, in any order, each once. */
-const BOARDS_WORDS = ["joint", "along", "origin"] as const;
-
 /**
  * `floor boards` goes on with a board size on its own line: a number, a `WxL` literal, a
- * parenthesised or negated expression, or a name that is no clause word. Anything else leaves
- * `boards` the bare word it always was (an unknown floor, `W_UNKNOWN_MATERIAL`).
+ * parenthesised or negated expression, or a name that is no clause word, no statement keyword and
+ * not the start of an assignment. Anything else leaves `boards` the bare word it always was (an
+ * unknown floor, `W_UNKNOWN_MATERIAL`), so `… floor boards room id=b …` still reads two rooms.
  */
 function boardsSizeAt(ctx: ParseCtx, line: number): boolean {
   const t = ctx.peek();
   if (t.line !== line) return false;
   if (t.type === "number" || t.type === "dimension" || t.type === "lparen" || t.type === "minus") return true;
-  return t.type === "ident" && !ROOM_TAIL_WORDS.has(t.value) && !(BOARDS_WORDS as readonly string[]).includes(t.value);
+  return (
+    t.type === "ident" &&
+    !BOARDS_SIZE_STOP_WORDS.has(t.value) &&
+    !ctx.isStatementStart(t.value) &&
+    ctx.peek(1).type !== "equals"
+  );
 }
 
 /** `<w>x<l> [joint <gap>] [along x|y|<degrees>] [origin (x,y)]`, the cursor on the size. */
@@ -385,7 +388,7 @@ function readBoards(ctx: ParseCtx): FloorBoards {
   const first = new Map<string, Span>();
   for (;;) {
     const kw = ctx.peek();
-    const word = BOARDS_WORDS.find((w) => ctx.isKeyword(w));
+    const word = BOARDS_CLAUSE_WORDS.find((w) => ctx.isKeyword(w));
     if (word === undefined) return out;
     ctx.next();
     const valueStart = ctx.peek().start;

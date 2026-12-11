@@ -68,6 +68,26 @@ suite("floor boards — reading and printing", () => {
     expect(codes(oneRoom("floor boards"))).toEqual(["W_UNKNOWN_MATERIAL"]);
   });
 
+  it("leaves `floor boards` before the next statement on the same line the unknown floor word", () => {
+    const src = `plan "p" {\n  units mm\n  room id=a at (0,0) size 4000x3000 floor boards room id=b at (4000,0) size 3000x3000\n}\n`;
+    expect(codes(src)).toEqual(["W_UNKNOWN_MATERIAL"]);
+    expect(describe(src).rooms.map((r) => r.id)).toEqual(["a", "b"]);
+  });
+
+  it("leaves `floor boards` before an assignment on the same line the unknown floor word", () => {
+    const src = `plan "p" {\n  units mm\n  room id=a at (0,0) size 4000x3000 floor boards BW = 240\n}\n`;
+    expect(codes(src)).toEqual(["W_REASSIGN_DEPRECATED", "E_ASSIGN_UNDEF", "W_UNKNOWN_MATERIAL"]);
+  });
+
+  it("keeps the parentheses around a width named like a clause word", () => {
+    const src = `plan "p" {\n  units mm\n  let joint = 240\n  room id=a at (0,0) size 4000x3000 floor boards (joint) x 7000\n}\n`;
+    expect(codes(src)).toEqual([]);
+    const out = format(src);
+    expect(out).toContain("floor boards (joint) x 7000");
+    expect(codes(out)).toEqual([]);
+    expect(compile(out, { noCache: true }).svg).toBe(compile(src, { noCache: true }).svg);
+  });
+
   it("refuses a clause written twice", () => {
     expect(codes(oneRoom("floor boards 240x7000 joint 1 joint 2"))).toContain("E_DUP_CLAUSE");
   });

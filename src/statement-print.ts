@@ -31,6 +31,7 @@ import type {
 import type { Expr } from "./expr.js";
 import { concat, type Doc, group, hardline, indent, join, line } from "./doc.js";
 import { segmentExprText, segmentSelectText } from "./segment-select.js";
+import { BOARDS_SIZE_STOP_WORDS } from "./hatches.js";
 // Expression re-emission lives in one place (shared with the fix producers) so
 // the formatter and `arch fix` render an expression byte-identically. A bare number
 // prints through the same literal printer (`fmtSource`, lossless inside `arch fmt`).
@@ -56,6 +57,16 @@ function sizeStr(size: { w: Expr; h: Expr }): string {
 }
 
 /**
+ * A board size, with a width whose first word the parser would read as a room or board clause
+ * (`floor boards (joint) x 7000`) kept in parentheses, so the printed size reads back as the size.
+ */
+function boardsSizeStr(size: { w: Expr; h: Expr }): string {
+  const lead = /^[A-Za-z_]\w*/.exec(exprStr(size.w))?.[0];
+  if (lead === undefined || !BOARDS_SIZE_STOP_WORDS.has(lead)) return sizeStr(size);
+  return `(${exprStr(size.w)}) x ${exprStr(size.h)}`;
+}
+
+/**
  * A room's `floor` clause with its leading space, or nothing: the word, and for `floor boards` its
  * measures in the canonical order `<w>x<l> joint along origin`.
  */
@@ -63,7 +74,7 @@ function floorStr(f: FloorClause | undefined): string {
   if (f === undefined) return "";
   const b = f.boards;
   if (b === undefined) return ` floor ${f.word}`;
-  let out = ` floor ${f.word} ${sizeStr(b.size)}`;
+  let out = ` floor ${f.word} ${boardsSizeStr(b.size)}`;
   if (b.joint !== undefined) out += ` joint ${exprStr(b.joint)}`;
   if (b.along !== undefined) out += ` along ${typeof b.along === "string" ? b.along : exprStr(b.along)}`;
   if (b.origin !== undefined) out += ` origin ${ptStr(b.origin)}`;

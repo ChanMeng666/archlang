@@ -872,6 +872,25 @@ export interface BoardsField {
 /** The material word a board field's hatch primitive carries. */
 export const BOARDS_MATERIAL = "boards";
 
+/**
+ * The clauses of `floor boards <w>x<l> …`, in canonical order. The parser, the printer and the GBNF
+ * generator read this one list.
+ */
+export const BOARDS_CLAUSE_WORDS = ["joint", "along", "origin"] as const;
+
+/**
+ * The words that never begin a board size after `floor boards`: the room clauses a room line goes on
+ * with after its `floor` clause, and the board clauses. A size whose first word is one of these is
+ * printed in parentheses, so it reads back as the size.
+ */
+export const BOARDS_SIZE_STOP_WORDS: ReadonlySet<string> = new Set<string>([
+  "label",
+  "uses",
+  "size",
+  "floor",
+  ...BOARDS_CLAUSE_WORDS,
+]);
+
 /** The `<pattern>` id of a board field: every measure in it, so equal fields share one pattern. */
 export function boardsPatternId(b: BoardsField): string {
   const tag = (n: number): string => String(n).replace(/-/g, "n").replace(/\./g, "_");
