@@ -261,3 +261,16 @@ cb89e1d902c5547b8f32fa1a4d149d95cc620a3e:test/room-arc-edges.test.ts:generic-api
 # The same two rows re-pinned once more for RM9.6 CV11 round 2 by d3532db8 on the branch of PR #1092 (the `eval/goldens/accessible-bath.arch` and `accessible-flat.arch` rows of the module-`let`s law, `["eval/goldens/accessible-bath.arch", "65ab7f1b…<56 more hex>"]` and its kin); recomputable, grant access to nothing; `gitleaks git --log-opts=origin/main..HEAD` 8.30.1 on the branch reported exactly these two.
 d3532db8f9ac7cb1baa119d9917bc70b8ce9645c:test/import-module-lets.test.ts:generic-api-key:623
 d3532db8f9ac7cb1baa119d9917bc70b8ce9645c:test/import-module-lets.test.ts:generic-api-key:624
+# Twelve byte-identity rows re-pinned by be14306c ("bound net measurements separately and reserve the sheet footer"), each keyed by an `access*` corpus plan, `["examples/accessible.arch", "<64 hex>"], // net room stamps and basis note (was …)`. The trailing comment puts them outside `.gitleaks.toml`'s one-row-alone exception; recomputable, grant access to nothing; flagged by the nightly gitleaks run 48852752490 (issue #1459), and `gitleaks git --log-opts=--all` 8.30.1 reported exactly these twelve.
+be14306cad314032282f970f1595a51c16f75d79:test/datum-ground-byte-identity.test.ts:generic-api-key:61
+be14306cad314032282f970f1595a51c16f75d79:test/byte-identity-baseline.ts:generic-api-key:106
+be14306cad314032282f970f1595a51c16f75d79:test/double-door-byte-identity.test.ts:generic-api-key:82
+be14306cad314032282f970f1595a51c16f75d79:test/import-module-lets.test.ts:generic-api-key:539
+be14306cad314032282f970f1595a51c16f75d79:test/import-module-lets.test.ts:generic-api-key:626
+be14306cad314032282f970f1595a51c16f75d79:test/import-module-lets.test.ts:generic-api-key:627
+be14306cad314032282f970f1595a51c16f75d79:test/open-crossing.test.ts:generic-api-key:200
+be14306cad314032282f970f1595a51c16f75d79:test/room-arc-edges.test.ts:generic-api-key:88
+be14306cad314032282f970f1595a51c16f75d79:test/silent-accepts.test.ts:generic-api-key:618
+be14306cad314032282f970f1595a51c16f75d79:test/site-street-optional-byte-identity.test.ts:generic-api-key:56
+be14306cad314032282f970f1595a51c16f75d79:test/wall-status-byte-identity.test.ts:generic-api-key:49
+be14306cad314032282f970f1595a51c16f75d79:test/while-byte-identity-baseline.ts:generic-api-key:369
