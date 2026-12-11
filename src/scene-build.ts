@@ -97,7 +97,6 @@ import {
   drawnLegend,
   legendEntries,
   measureRoomAreas,
-  stampNeedsBasis,
   roomScheduleFromAreas,
   sheetTableNodes,
 } from "./sheet-tables.js";
@@ -106,6 +105,8 @@ import { circulationOverlayNodes } from "./overlays/circulation.js";
 import { captionForPlan } from "./describe.js";
 import type { RoomBox } from "./analyze.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
+import { stampNeedsBasis } from "./room-stamp.js";
+import { storeyStampAreas } from "./analyze/stamp-areas.js";
 import { withNetAreaBudget } from "./analyze/net-area-memo.js";
 import { r2 } from "./describe/shared.js";
 import { DEFAULT_THEME, THEMES, mergeTheme, sanitizeTheme, derivePoche } from "./theme.js";
@@ -1298,21 +1299,6 @@ export function drawScene(
    *  building (`levelCaptions`, RM9.2); absent, the storey's own caption. */
   caption?: string,
 ): Scene {
-  // One net-area total per storey drawn (U.22, `src/analyze/net-area-memo.ts`), fresh whoever
-  // draws it: a Scene is a function of its storey alone, so the Scene memo `lint()` reads can
-  // never hold a schedule other than the one a fresh drawing would.
-  return withNetAreaBudget(() => drawStorey(plan, opts, runtime, work, arrivals, caption));
-}
-
-/** {@link drawScene} under its net-area total. */
-function drawStorey(
-  plan: ResolvedPlan,
-  opts: CompileOptions,
-  runtime: Runtime,
-  work: CompileWork | undefined,
-  arrivals: readonly ArrivingRun[],
-  caption: string | undefined,
-): Scene {
   // The storey as drawn (B3a): every wall, a `status demolish` one included, which is lowered in
   // a call of its own and drawn dashed (B3b). What the sheet MEASURES (the room schedule's net
   // area, the circulation overlay) reads `plan`, the plan after the demolition, as describe() does.
@@ -1377,10 +1363,11 @@ function drawStorey(
     .filter((el): el is RRoom | RVoid => el.kind === "room" || el.kind === "void")
     .map(roomBox);
   const floorAt = (p: Point): boolean => floorBoxes.some((r) => pointInRoomBox(p, r));
-  // Measure the floor after demolition once, in source order under the storey's net-area
-  // budget. Stamps and schedule cells round the same exact measurement independently.
+  // Scheduled stamps reuse the table figures. Only additional stamp work uses the building-wide total.
   const rooms = plan.elements.filter((e): e is RRoom => e.kind === "room");
-  const areas = measureRoomAreas(rooms, plan.walls);
+  const areas = plan.schedule ? withNetAreaBudget(() => measureRoomAreas(rooms, plan.walls)) : undefined;
+  const stampAreas = areas ? undefined : storeyStampAreas(plan)();
+  const netMm2 = (room: RRoom) => (areas ? areas.get(room) : stampAreas?.get(room.id));
   let stampNeedsNote = false;
   const roomsById = new Map(rooms.map((r) => [r.id, r]));
   const baseCtx: RenderCtx = {
@@ -1392,12 +1379,12 @@ function drawStorey(
     floorAt,
     netAreaOf(id) {
       const room = roomsById.get(id);
-      const mm2 = room && areas.get(room);
+      const mm2 = room && netMm2(room);
       return mm2 === undefined ? undefined : mm2 / 1_000_000;
     },
     areaSuffixOf(id) {
       const room = roomsById.get(id);
-      const mm2 = room && areas.get(room);
+      const mm2 = room && netMm2(room);
       stampNeedsNote ||= !room || stampNeedsBasis(room, mm2);
       if (!room || mm2 === undefined) return "*";
       // The explicit schedule names a deduction when its two displayed cells differ.
@@ -1742,7 +1729,7 @@ function drawStorey(
     title: furnished ? ir.title : undefined,
     scale: furnished ? ir.scale : undefined,
     hasPaper: !!ir.sheet,
-    schedule: furnished && ir.schedule === "rooms" ? roomScheduleFromAreas(rooms, ir.zones, areas) : null,
+    schedule: furnished && areas ? roomScheduleFromAreas(rooms, ir.zones, areas) : null,
     legend: legendData,
     ...(furnished && ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
     ...(furnished && ir.notes ? { notes: ir.notes } : {}),

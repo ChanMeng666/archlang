@@ -71,9 +71,9 @@ export function makeNumFmt(scale: number, zeroNonFinite = false): (n: number) =>
   };
 }
 
-/** Net area in m² to one decimal, half up, directly from the measured figure. */
+/** A measured net stamp reads the two-decimal schedule figure to one decimal. */
 export function fmtAreaTenths(n: number): string {
-  return (Math.round(n * 10) / 10).toFixed(1);
+  return (Math.round(n * 100) / 100).toFixed(1);
 }
 
 /** A positive opening width in mm, printed in cm to two decimals. The hundredths

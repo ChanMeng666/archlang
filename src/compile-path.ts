@@ -28,6 +28,6 @@
  * `import`s one of them compiles there (`playground/src/libs.ts`). It adds no code to `compile()`.
  */
 export { compileWithoutErrorCard } from "./compile-memo.js";
-export { describeForLibrary as describe, describeLevel } from "./describe.js";
+export { describe, describeLevel } from "./describe.js";
 export { THEMES } from "./theme.js";
 export { makeVirtualWorld } from "./world.js";

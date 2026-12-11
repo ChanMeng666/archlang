@@ -98,7 +98,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/axes-grid.arch", "a5707603286515132e9d1bdc2fd68d8e371a79cc3886324c4eb08fbb107bd0d3"], // net room stamps and basis note (was 32dad3e2)
   ["test/fixtures/chain30.arch", "1fcb35a67ad17035f6b2f02b2fe4508af217fde6dcc08bc04a9d5bfd69bc94f5"], // net room stamps and basis note (was ce81264e); #367, see test/byte-identity-baseline.ts
   ["test/fixtures/dense-bays.arch", "a4a7b007c232ef42667a781ebf313e013320275a4757a757b45c1bc520afa173"], // net room stamps and basis note (was 9f4ad453)
-  ["test/fixtures/dense-office.arch", "7691c3fa2bed7d0b49de6f34c9c5c7dbf1176a9ecccaee2ea813e6b824231e22"], // single rounding of room stamps (was 25edd3ce); net room stamps and basis note (was 1601b5f0); SR.15 (was 344ce7a8); AL6: a new row; E.18 (was 46d130d3), see ./byte-identity-baseline.ts
+  ["test/fixtures/dense-office.arch", "25edd3ce98c1826d5aafda9bb1175f54355bea4ad66efb31ec7da63e377d0399"], // Net stamp precision (was 7691c3fa). single rounding of room stamps (was 25edd3ce); net room stamps and basis note (was 1601b5f0); SR.15 (was 344ce7a8); AL6: a new row; E.18 (was 46d130d3), see ./byte-identity-baseline.ts
   ["test/fixtures/diff-a.arch", "4fe9279ce5da8a45169e71793bfb6c14068dafca84e41bed7d95321cb2f6f702"], // net room stamps and basis note (was 33a377ed)
   ["test/fixtures/diff-b.arch", "8b352d9814ec1434d329b6d8c5dc1a5882c3bef22180bbca9975c8a44fc049e6"], // net room stamps and basis note (was 1d4aaeba)
   ["test/fixtures/diff-circ-a.arch", "bc43392433c02b2d05e3b50f423a493071bd0f8c1788bd19ca10d8d897bc2ef3"], // net room stamps and basis note (was e5bebcb2)
@@ -169,7 +169,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
   ],
   [
     "examples/courtyard-house.arch",
-    "fd11f154ec1ba1b350e7b153fa4d1a50fd7f3a7ae790cba5ce0343e51a70fc9a", // net room stamps and basis note (was 67e96843); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 9dc281ff); CV13 (was 657cad4c): example source edited (chairs added)
+    "d60addb8f8250f95217d2f242215362542d770566ba370d526a96231cf4c653d", // Net stamp precision (was fd11f154). net room stamps and basis note (was 67e96843); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 9dc281ff); CV13 (was 657cad4c): example source edited (chairs added)
     "b38deef72b83dee87b8dec17a3788f9a3a2ce11b57d6ad4c1dcbf1b96d086d5b", // CV13 (was 0bc00da7): example source edited (chairs added)
     [
       // CV11-examples: undo the hob-landing edits first, so the rows below rebuild the same source.
@@ -380,7 +380,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
   ],
   [
     "examples/terrace-row.arch",
-    "21d1178db5565711652650343f7ec85dc088716484348d2860e7da560b0320c0", // single rounding of room stamps (was 51539b06); net room stamps and basis note (was 682a2584); CV08 (was 5b45dd46): example source edited (sofa turned to face the room)
+    "51539b06707ca407d3368eff5f4748af88faa5239f34c025a4ed3090449dc218", // Net stamp precision (was 21d1178d). single rounding of room stamps (was 51539b06); net room stamps and basis note (was 682a2584); CV08 (was 5b45dd46): example source edited (sofa turned to face the room)
     "c4385d43d9030ec79ae4779b307dabf19d43cbe3c4660e43c74c27de44fc41c9", // CV08 (was ce926d75): example source edited (sofa turned to face the room)
     [
       // CV11-examples: undo the hob-landing edits first, so the rows below rebuild the same source.

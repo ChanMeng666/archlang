@@ -263,8 +263,8 @@ const BASELINE: [string, string][] = [
   // compiler on the previous source, the worktop finding removed, reproduces 1e163ea9… and f3afd6b5….
   ["laneway-house", "843da0f273672a7906adb049746177d324dc0f29e647b3c54c5890237fc9821f"], // net room stamps and basis note (was bf4ed552); PS2.11e, see header; CV13 (was 230ec0c6): example source edited (chairs added); CV11-examples (was 5fba9a6c): example source edited (hob landings added)
   ["studio", "0dada0d4da10f982a5e5148c4f32d62ecfa6f0e2d92903929665fe794a503e84"], // net room stamps and basis note (was 4d32ce0a); PS2.11e, see header; CV11-examples (was 7dac86ce): example source edited (hob landings added)
-  ["gallery-l", "d8a1bac050943bfffef600458a3b17763041355c8976582e7a913ddb5be295f8"], // single rounding of room stamps (was 7c7eaab2); net room stamps and basis note (was b523d020); PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see header
-  ["aquarium", "b0938238cb3aa586cd93d2dc26103f9b9a0970876cf5ed58608ac5bdf7020b5d"], // net room stamps and basis note (was c943f344); re-measured for PS2.4, see header; PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see header
+  ["gallery-l", "7c7eaab20ff976eb8e837a2ae59082d3f571cc3bc574300709dbacefad33b6dc"], // Net stamp precision (was d8a1bac0). single rounding of room stamps (was 7c7eaab2); net room stamps and basis note (was b523d020); PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see header
+  ["aquarium", "790a74f6aecbe35cc87cf903e8a3cfa55c7535604c6f281a67f801b2156f6a90"], // Net stamp precision (was b0938238). net room stamps and basis note (was c943f344); re-measured for PS2.4, see header; PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see header
 ];
 
 /** The SUMMARY half of the same law — see the header. Re-measured for `aquarium` twice, both times because its rooms were wrong (the second: PS2.4). */

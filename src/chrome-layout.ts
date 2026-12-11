@@ -334,12 +334,12 @@ export function reachPoints(p: SceneNode["prim"], ext: (x: number, y: number) =>
 }
 
 /** The bottom gutter below the plan sheet's scale, title and tables. */
-export function areaNoteFooter(scene: Scene) {
+export function areaNoteFooter(scene: Scene, margin = scene.chrome?.margin) {
   const value = scene[AREA_BASIS_NOTE];
   if (!value) return undefined;
   const page = scene.sheet?.page ?? {
-    x: scene.bounds.minX - (scene.chrome?.margin.left ?? scene.sizes.margin),
-    y: scene.bounds.minY - (scene.chrome?.margin.top ?? scene.sizes.margin),
+    x: scene.bounds.minX - (margin?.left ?? scene.sizes.margin),
+    y: scene.bounds.minY - (margin?.top ?? scene.sizes.margin),
     w: scene.width,
     h: scene.height,
   };

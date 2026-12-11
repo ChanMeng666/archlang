@@ -244,6 +244,30 @@ suite("net area: one total per storey read (U.22, PS0.15)", () => {
     expect(takeNetAreaUses()).toEqual([{ used, closed: true }]);
   });
 
+  it("unscheduled stamps spend one building allowance even when each storey alone fits", () => {
+    const source = readFileSync("test/fixtures/star30.arch", "utf8");
+    const body = source.slice(source.indexOf("units mm") + "units mm".length, source.lastIndexOf("}"));
+    const upperBody = `room at (-5000,0) size 1000x1000 label "Entry"\n${body}`;
+    const stacked = `plan "Stack" { level 2 { ${upperBody} } level 1 { ${body} } }`;
+    const stamps = (s: Scene) =>
+      s.nodes.flatMap(({ layer, prim }) =>
+        layer === "labels" && prim.t === "text" && prim.value.includes("m²") ? [prim.value] : [],
+      );
+    const expected = stamps(compile(source).scene!);
+    const pages = compile(stacked, { noCache: true }).pages!;
+    expect(expected).toHaveLength(31);
+    expect(stamps(pages[0]!.scene)).toEqual(expected);
+    const upper = stamps(pages[1]!.scene);
+    const firstOmitted = upper.findIndex((text) => text.endsWith("*"));
+    expect(firstOmitted).toBe(1);
+    expect(upper).toHaveLength(expected.length + 1);
+    expect(upper.slice(0, firstOmitted)).toEqual(["1.0 m²"]);
+    expect(upper.slice(firstOmitted).every((text) => text.endsWith("*"))).toBe(true);
+    expect(compile(stacked, { noCache: true }).pages!.map((p) => stamps(p.scene))).toEqual(
+      pages.map((p) => stamps(p.scene)),
+    );
+  });
+
   it("the corpus's heaviest plans stay far inside the total (counts pinned when written)", () => {
     // `test/fixtures/star30.arch` is the corpus maximum over every corpus directory (measured
     // when written, examples through eval plans and the defect corpus): 272,216 units.

@@ -46,7 +46,6 @@ import {
   ringArcVertexCount,
   ringOfCircle,
   ringOfEdges,
-  roomAreaMm2,
   roomRing,
 } from "../geometry/room-ring.js";
 import { ROOM_CONTAINMENT_SLACK_MM } from "../analyze/rooms.js";
@@ -58,7 +57,8 @@ import {
   polygonLabelPoint,
   polygonSelfIntersects,
 } from "../geometry/polygon.js";
-import { fmt3, fmtMessage, fmtAreaTenths } from "../num-format.js";
+import { roomStamp } from "../room-stamp.js";
+import { fmt3, fmtMessage } from "../num-format.js";
 import { noteMetres, noteSnap, noteSquare, roomSizeLooksMetric } from "../ir/silent-accepts.js";
 import { FLOOR_MATERIALS, type FloorMaterial, floorHatch, hatchId, isFloorMaterial } from "../hatches.js";
 import { LABEL_AREA_DROP, LABEL_NAME_RISE } from "../text-layout.js";
@@ -724,18 +724,10 @@ export const room: ElementDef = {
     const centre = roomLabelAnchor(r);
     const cx = centre.x;
     const cy = centre.y;
-    // The rectangle keeps its OWN expression, written out rather than routed through one
-    // helper: its `(w/1000)*(h/1000)` differs from an `area/1e6` rewrite by an ulp, and an
-    // ulp at a `.x5` boundary flips `toFixed(1)` — so a "tidier" single expression would
-    // silently move an existing drawing's bytes. A circle is πR², exact — never the 48-gon
-    // the grid layer uses (0.29% short). A circle and a polygon (its shoelace) were always
-    // `area/1e6`, so they read the exact area through the room-ring seam (`roomAreaMm2`).
-    const areaM2 =
-      r.circle || r.poly ? (roomAreaMm2(r) / 1_000_000).toFixed(1) : ((r.size.w / 1000) * (r.size.h / 1000)).toFixed(1);
     const net = ctx.netAreaOf?.(r.id);
     const text = ctx.text ?? PLAIN_SHEET_TEXT;
     const suffix = ctx.areaSuffixOf?.(r.id) ?? (net === undefined ? "" : ` ${text.word("net")}`);
-    const stamp = `${text.num(net === undefined ? areaM2 : fmtAreaTenths(net))} m²${suffix}`;
+    const stamp = `${text.num(roomStamp(r, net))} m²${suffix}`;
     // The name, then the area figure: `wrapLabels` (`src/label-placement.ts`) reads a
     // room's two text nodes in this order when the name is too wide for one line.
     if (r.label) {

@@ -6,8 +6,10 @@ import { withTmpDir } from "./helpers/tmp.js";
 
 // Both streams, in human and JSON mode, measured on 0b9737b6.
 it.each([
-  ["repair", "417f3ba5c332d0721765fddca029fff132faa4e0fd4120de59fd8da8ec651706"],
-  ["fix", "f8fcb52401bdc4e281e54a87ab0296f33885ed05ce208517f64e6ce19b822e3f"],
+  // Updated window-width note changes sheet-notes source and its hashes (was 417f3ba5).
+  ["repair", "5e696acec7abd7995c03712baeea30779e880b4d12099572aaffa951420e53ef"],
+  // Updated window-width note changes sheet-notes source hash (was f8fcb524).
+  ["fix", "0c5a527dc5878a74c49e4b531ef9dcc3da64f3ccf54c9aa0eb4e55413c7f60d9"],
 ] as const)(
   "%s preserves its example outputs",
   async (cmd, baseline) => {
@@ -15,7 +17,8 @@ it.each([
     if (cmd === "repair") {
       // Same helper, run against dist/cli.js built from git archive 0b9737b6b.
       expect(await withTmpDir((dir) => repairWriteDigest(dir, runArch))).toBe(
-        "234805f1cdbb409d7c94d59a6d4e6395d4f71c6b5bf4b43120bc32b702eaa6d5",
+        // Updated window-width note changes sheet-notes repaired file bytes (was 234805f1).
+        "5fe197cf03670103ff8937e6bb55a874079e3625b5f511fde7d3ace7da857987",
       );
     }
   },

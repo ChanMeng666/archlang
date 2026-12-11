@@ -18,10 +18,6 @@
  * only when its label is led off its floor; the owner approved 4.25 on 2026-11-19. A looser
  * over-estimate never lets a drawing past the budget: it only refuses a plan earlier.
  *
- * Net-area pair tests and boundary probes have their own meter before each storey's stamps
- * are drawn (withNetAreaBudget). A room costs at least three drawing units, so at most
- * 300,000 / 3 = 100,000 storeys with rooms can reach that meter in one drawing.
- *
  * Only `compile()` draws, so only `compile()` checks it (`src/pipeline.ts`); `describe()` and
  * `lint()` draw nothing and are unaffected.
  */
@@ -48,6 +44,7 @@ import {
 } from "./sheet-tables.js";
 import { openingCount, TAG_PRIMITIVES } from "./opening-schedule.js";
 import { siteBoundaryNodes } from "./site.js";
+import { netAreaWorkUnits } from "./analyze/net-area.js";
 import { floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { PLAIN_SHEET_TEXT } from "./sheet-text.js";
 import { groundMaterialsUsed } from "./elements/outdoor.js";
@@ -122,10 +119,13 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
     n += siteBoundaryNodes(ir.siteBoundary, DEFAULT_THEME, renderSizes(ir.sheet, 1000, 1000, 1)).length;
     n += ir.siteBoundary.length;
   }
+  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   if (ir.schedule) {
-    const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+    // Rows only (no walls passed, so no net area is measured here), then the net-area work
+    // the drawn table will do, charged as a count BEFORE any of it runs.
     const s = roomSchedule(rooms, ir.zones);
     n += 16 + 5 * s.rows.length + 9 * s.groups.length;
+    n += netAreaWorkUnits(rooms, ir.walls);
   }
   if (ir.legend) {
     const outdoors = ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor");
@@ -208,7 +208,7 @@ export function drawBudgetDiagnostic(
   return {
     severity: "error",
     message:
-      `The drawing is estimated at ${fmt3(total)} drawing units, past the budget of ${MAX_DRAW_UNITS} a plan may draw ` +
+      `The drawing is estimated at ${fmt3(total)} primitives, past the budget of ${MAX_DRAW_UNITS} a plan may draw ` +
       `(crossed at ${at}); a drawing this large would exhaust memory — split it into separate plans, ` +
       "or draw fewer or shorter runs",
     code: "E_DRAWING_LIMIT",

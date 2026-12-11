@@ -61,7 +61,7 @@ import type { Diagnostic, Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import { compileUncached } from "./compile-uncached.js";
 import type { CompileOptions, CompileResult } from "./types.js";
-import { describeForLibrary as describe, type SceneSummary } from "./describe.js";
+import { describe, type SceneSummary } from "./describe.js";
 import { lint } from "./lint.js";
 import { statementBodies } from "./cursor.js";
 import { concat, type Doc, hardline, indent, printDoc } from "./doc.js";

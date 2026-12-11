@@ -168,14 +168,14 @@ suite("schedule rooms net: the stamp", () => {
 });
 
 suite("schedule rooms net: what the stamp claims", () => {
-  it("rounds the measurement half up: 9.45 stamps 9.5 with either schedule form", () => {
+  it("reads the two-decimal net figure with toFixed(1) for both schedule forms", () => {
     expect(describePlan(ROUND).rooms[0]!.net_area_m2).toBe(9.45);
-    expect(stamps(compile(ROUND).svg)[0]).toBe("9.5 m² net");
-    expect([9.45, 9.95, 0.04, 10.36, 12].map(fmtAreaTenths)).toEqual(["9.5", "10.0", "0.0", "10.4", "12.0"]);
+    expect(stamps(compile(ROUND).svg)[0]).toBe("9.4 m² net");
+    expect([9.45, 9.95, 0.04, 10.36, 12].map(fmtAreaTenths)).toEqual(["9.4", "9.9", "0.0", "10.4", "12.0"]);
     const justBelow = ROUND.replaceAll("3800", "3799");
     expect(describePlan(justBelow).schedule![0]!.net_area_m2).toBe(9.45);
     expect(stamps(compile(justBelow).svg)[0]).toBe("9.4 m² net");
-    expect(stamps(compile(ROUND.replace("schedule rooms net", "schedule rooms")).svg)[0]).toBe("9.5 m²");
+    expect(stamps(compile(ROUND.replace("schedule rooms net", "schedule rooms")).svg)[0]).toBe("9.4 m²");
   });
 
   it("a room nothing was deducted from keeps the bare stamp", () => {

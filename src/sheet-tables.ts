@@ -47,7 +47,7 @@ import { weightWidth } from "./scene.js";
 import type { RenderSizes, SceneNode } from "./scene.js";
 import type { Theme } from "./theme.js";
 import { FIXTURE_CATEGORIES, fixtureGlyph, hasFixtureGlyph } from "./elements/fixtures-glyphs.js";
-import { fmt2, fmtAreaTenths } from "./num-format.js";
+import { fmt2 } from "./num-format.js";
 import { roomAreaMm2 } from "./analyze/rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.js";
 import { r2 } from "./describe/shared.js";
@@ -55,8 +55,6 @@ import { openingCount, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { inkWidth, textWidth } from "./text-metrics.js";
 import { rectRing } from "./geometry/polygon.js";
-
-/** Round to 2 decimals, deterministically — the same rounding `describe()` applies. */
 
 // ---- schedule data -----------------------------------------------------------
 
@@ -163,11 +161,6 @@ export function measureRoomAreas(rooms: readonly RRoom[], walls?: readonly BandW
   // Measured in element order, before the zones reorder the rows: under a per-call net-area total
   // (U.22, `net-area-memo.ts`) the rooms are charged in the order `describe().rooms[]` reads them.
   return new Map(bands ? rooms.map((r) => [r, memoRoomNetAreaMm2(r, bands)]) : []);
-}
-
-/** A starred outline or a deduction visible at the stamp's precision needs the sheet legend. */
-export function stampNeedsBasis(room: RRoom, netMm2: number | undefined): boolean {
-  return netMm2 === undefined || fmtAreaTenths(netMm2 / 1_000_000) !== fmtAreaTenths(roomAreaMm2(room) / 1_000_000);
 }
 
 /** Render the table from the storey's exact areas (mm²), rounding only its own cells. */

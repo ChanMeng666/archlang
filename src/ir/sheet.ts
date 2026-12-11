@@ -30,8 +30,10 @@ import { sheetText } from "../sheet-text.js";
 import { dimStrokes, dimTextPrim, synthCurveDims } from "../elements/dim.js";
 import { chargeOpeningTagSetup, openingTagFrames, type PaperOpeningTags } from "../opening-schedule.js";
 import { chargeSteps } from "../expr.js";
+import { stampNeedsBasis } from "../room-stamp.js";
+import { type StampAreas, StampAreaPlan } from "../analyze/stamp-areas.js";
 import { withNetAreaBudget } from "../analyze/net-area-memo.js";
-import { measureRoomAreas, planTableRows, stampNeedsBasis } from "../sheet-tables.js";
+import { measureRoomAreas, planTableRows } from "../sheet-tables.js";
 import { axisPrims, NO_REACH } from "../axes.js";
 import type { RAxis, RDim, RZone, RWall, RRoom, RFurniture, ROutdoor, ResolvedElement, ResolvedPlan } from "./types.js";
 
@@ -63,6 +65,7 @@ export function sheetExtents(
   autoDims: AutoDimsMode | undefined,
   axes: readonly RAxis[] | undefined,
   openingScheduleSizes?: true,
+  stampAreas?: StampAreas,
 ) {
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
   const rects = rooms.map((r) => ({ x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h }));
@@ -123,9 +126,14 @@ export function sheetExtents(
       labelBottom = Math.max(labelBottom, room.labelAt!.y + drop + sizes.areaFont / 2);
     }
     if (labelBottom > db.maxY && areaNote === undefined) {
-      const standing = walls.filter((wall) => wall.status !== "demolish");
-      const areas = withNetAreaBudget(() => measureRoomAreas(rooms, standing));
-      areaNote = rooms.some((room) => stampNeedsBasis(room, areas.get(room)));
+      if (stampAreas) {
+        const areas = stampAreas();
+        areaNote = rooms.some((room) => stampNeedsBasis(room, areas.get(room.id)));
+      } else {
+        const standing = walls.filter((wall) => wall.status !== "demolish");
+        const areas = withNetAreaBudget(() => measureRoomAreas(rooms, standing));
+        areaNote = rooms.some((room) => stampNeedsBasis(room, areas.get(room)));
+      }
     }
     const ext = (x: number, y: number): void => extendBounds(b, x, y);
     for (const dm of dims) {
@@ -239,6 +247,7 @@ export function resolveSheet(
   axes: readonly RAxis[] | undefined,
 ) {
   if (!ast.paper) return undefined;
+  const stampAreas = ast.schedule ? undefined : new StampAreaPlan().register(elements, walls);
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
   const {
     building: extent,
@@ -253,6 +262,7 @@ export function resolveSheet(
     ast.autoDims,
     axesMeasured(axes, diagnostics),
     ast.openingScheduleSizes,
+    stampAreas,
   );
   const at: DrawnAt = (denom) => [drawn(denom)];
   // A sheet always carries a SCALE row (the effective scale is stamped in below), so the
@@ -289,7 +299,7 @@ export function resolveSheet(
   // see: the building fits and the drawing still does not.
   if (!sheet.fits) diagnostics.push(scaleOverflowDiagnostic(ast, sheet, fit));
   else if (!sheet.drawingFits) diagnostics.push(drawingOverflowDiagnostic(ast, sheet, fit, at));
-  return { sheet, openingTags: tagsAt(sheet.denom) };
+  return { sheet, openingTags: tagsAt(sheet.denom), stampAreas };
 }
 
 /**

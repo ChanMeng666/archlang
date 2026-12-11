@@ -390,8 +390,8 @@ const roomsText = (n: number): string => `${n} room${n === 1 ? "" : "s"}`;
  * front): Hall (15.4 m²), …`. Nothing after the opening clause is the building's.
  */
 export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, buildingWalled = basis?.allWalled): string {
-  const area = (m2: number, walled = basis?.allWalled): string =>
-    `${fmt2(m2)} m²${basis ? (walled ? " to wall centrelines" : " on room outlines") : ""}`;
+  const area = (m2: number, walled = basis?.allWalled, rooms = s.totals.rooms): string =>
+    `${fmt2(m2)} m²${basis && rooms > 0 ? (walled ? " to wall centrelines" : " on room outlines") : ""}`;
   const named = s.plan ? `"${s.plan}" — a` : "A";
   let list = "";
   if (s.rooms.length > 0) {
@@ -423,7 +423,7 @@ export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, building
   if (b) {
     const facts = [roomsText(s.totals.rooms), area(s.totals.floor_area_m2), ...counts].join(", ");
     const level = `level ${b.level}${b.name !== undefined ? ` "${b.name}"` : ""}`;
-    return `${named} ${b.levels}-level floor plan, ${roomsText(b.rooms)}, ${area(b.floor_area_m2, buildingWalled)} total; ${level} (${facts}${entrance ? `; ${entrance}` : ""})${list}.`;
+    return `${named} ${b.levels}-level floor plan, ${roomsText(b.rooms)}, ${area(b.floor_area_m2, buildingWalled, b.rooms)} total; ${level} (${facts}${entrance ? `; ${entrance}` : ""})${list}.`;
   }
 
   let out = `${named} ${s.totals.rooms}-room floor plan, ${area(s.totals.floor_area_m2)} total${list}`;
@@ -1029,11 +1029,6 @@ function inZone(member: string | undefined, path: string): boolean {
  * s.totals.floor_area_m2; // 12
  */
 export function describe(source: string, opts: DescribeOptions = {}): SceneSummary {
-  return describeForLibrary(source, { captionAreaBasis: true, ...opts });
-}
-
-/** The public library keeps its original caption unless the caller requests the sheet's area basis. */
-export function describeForLibrary(source: string, opts: DescribeOptions = {}): SceneSummary {
   const w = opts.wastePct;
   if (w !== undefined && !(Number.isFinite(w) && w >= 0 && w <= MAX_WASTE_PCT))
     throw new RangeError(`describe: wastePct must be a number from 0 to ${MAX_WASTE_PCT}, got ${String(w)}`);

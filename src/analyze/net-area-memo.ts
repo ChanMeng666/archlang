@@ -31,7 +31,7 @@
  * The meter is per storey, and every reader opens one per storey and asks the rooms in element
  * order first: `describe()` per storey summary (`summarize`, so the top level repeating the lowest
  * storey decides alike) and per storey's quantities (areas first, then the net perimeters), `lint()`
- * per storey (`lintStorey`), and `compile()` per storey drawn (`drawScene`). The quantities read
+ * per storey (`lintStorey`), and `compile()` per drawn room schedule. Unscheduled stamps share a separate building-wide count (`stamp-areas.ts`). The quantities read
  * charges the storey's wall face lengths to the same meter, after every room's figures, so the walls
  * can never take a room's share ({@link storeyFigureAdmit}, RM1.3d). So a storey's
  * `describe()` figures, its drawn ROOM SCHEDULE and lint's net reading omit the same rooms, on a

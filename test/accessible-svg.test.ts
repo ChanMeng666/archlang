@@ -4,8 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe as vitestDescribe, expect, it } from "vitest";
-import { compile } from "../src/index.js";
-import { describe } from "../src/describe.js";
+import { compile, describe } from "../src/index.js";
 
 /**
  * `accessible` — opt-in <title>/<desc>/role/aria SVG metadata (ADR 0007 pattern,
@@ -73,7 +72,7 @@ vitestDescribe("accessible (opt-in <title>/<desc>/aria)", () => {
   });
 
   it("caption is a sensible sentence composed from describe() facts", () => {
-    const s = describe(SRC);
+    const s = describe(SRC, { captionAreaBasis: true });
     // The displayed caption names the deducted area (net default, owner ruling 2026-12-11).
     expect(s.caption).toBe(
       `"T" — a 1-room floor plan, 12 m² to wall centrelines total: Room (10.64 m² net); 1 door, entrance via ${s.doors[0]!.id}.`,

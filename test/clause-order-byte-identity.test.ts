@@ -106,7 +106,7 @@ const BASELINE: [string, string, string][] = [
     "examples/accessible.arch",
   ],
   [
-    "8e8dd80882545c2d777c7dcbc00566e0507fd34142072d75917a60043ee14301", // net room stamps and basis note (was 0d4ae229)
+    "b9a763ab81715b5f1ebbcbf971dbe4f723033289eacea0eb41aeb09b107c8279", // Net stamp precision (was 8e8dd808). net room stamps and basis note (was 0d4ae229)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 295d276e)
     "8ed143c564a6a56e077dd4ca1ba3e87bc0e9164525b125e3d0e0950f884db2cd",
     "examples/aquarium.arch",
@@ -149,7 +149,7 @@ const BASELINE: [string, string, string][] = [
     "examples/courtyard-family.arch",
   ],
   [
-    "889ec701d81f90d3fad9089c7377599cd7ececf05dc69c370b524a52a7775bd4", // net room stamps and basis note (was 764dd817); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 127d39a3); CV13 (was 0f6dddac): example source edited (chairs added); CV11-examples (was 3ce3c72f): example source edited (hob landings added)
+    "c4e54189cb1e40cd679370eeaafca724ff73bea521ee9006820f4996c700293b", // Net stamp precision (was 889ec701). net room stamps and basis note (was 764dd817); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 127d39a3); CV13 (was 0f6dddac): example source edited (chairs added); CV11-examples (was 3ce3c72f): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 25a92395)
     "9fc57f410cca8885082d4d70fe41521eda88e6b3d36b3c76fe7cb016c5da69aa", // CV13 (was c6d8fe29): example source edited (chairs added); CV11-examples (was 689a6f05): example source edited (hob landings added)
     "examples/courtyard-house.arch",
@@ -161,7 +161,7 @@ const BASELINE: [string, string, string][] = [
     "examples/furnished-flat.arch",
   ],
   [
-    "cd26884b86bc412cc6667383014b7d34919fbaa6b43ae13b1ae22bc4b342692e", // single rounding of room stamps (was 18a96064); net room stamps and basis note (was f3d86da1)
+    "18a96064fb9da89162e146ddd18b316cb6db1b548a6eff89f186ba4ae1037bfa", // Net stamp precision (was cd26884b). single rounding of room stamps (was 18a96064); net room stamps and basis note (was f3d86da1)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 1f836a0a)
     "3a198fce335394ccecdd77e17656095a1f821b22ac1ae3fca184b029b0db1e56",
     "examples/gallery-l.arch",
@@ -248,7 +248,7 @@ const BASELINE: [string, string, string][] = [
     "examples/museum-wings.arch",
   ],
   [
-    "65efe54e8fc184e91b697802cfcb2e493e8af25f78002ee8449dcc2eb3af16b3", // net room stamps and basis note (was bf1d425c)
+    "04de0961146db4d561957216b22cbfbfde051b2c91c68cf05e4d4c007ebd0264", // Net stamp precision (was 65efe54e). net room stamps and basis note (was bf1d425c)
     // CO.1: the parse holds the 5 `size` clauses the example now writes; without them, offsets mapped back, it is the parse pinned here (was 939b54bd)
     "b03609154b4439003583696a97f6728d05ecdf87f269125deb6190c2bb949dd1",
     "examples/museum.arch",
@@ -290,13 +290,13 @@ const BASELINE: [string, string, string][] = [
     "examples/sheet-notes.arch",
   ],
   [
-    "fa34161fe761a6a0b1e942a8301d5f50b8b182b8154ba3423d40f21381b99a30", // net room stamps and basis note (was dae2e3af); SR7.1a: `dims auto rooms` replaces the hand dims but the shopfront's; the west overall dim moved to the outer slot (was 21b0447e); SR7.37 (was 615cc422; tag fill and label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): the stove to the free west end of the oven bank, between two 400 mm counters (was 6b7465f7)
+    "bc9c97124f087fa9d8d55e19cab163721a384e934c4466c999c4e2066c089606", // Net stamp precision (was fa34161f). net room stamps and basis note (was dae2e3af); SR7.1a: `dims auto rooms` replaces the hand dims but the shopfront's; the west overall dim moved to the outer slot (was 21b0447e); SR7.37 (was 615cc422; tag fill and label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): the stove to the free west end of the oven bank, between two 400 mm counters (was 6b7465f7)
     "3b1e19aa5844371a6f504e83571a55241927381a4a34aff2be1a978237e19b02", // SR7.1q (was f74c6640): example comments reworded at the same byte length, the AST digest only; SR7.1a: `dims auto rooms` replaces the hand dims but the shopfront's; the west overall dim moved to the outer slot (was 1cbc4c44); CV11 examples step 2 (hob landings): the stove to the free west end of the oven bank, between two 400 mm counters (was 339b519f); review of #1279 (MINOR-1): a blank line and a comment before the landing counter(s) written last, so the AST spans after them shift (the parse digest only; SVG, describe and lint byte-identical) (was 0ceac945)
     "examples/showcase/cafe-bakery.arch",
   ],
   [
     // folding_screen footprint was transposed (SR2b review): `rotate 90` added (was 6875ae3c)
-    "ce3110e0e7ecf9203d1200c1a2d1bfe62b64ebe1671bef90363dd5e7f8705328", // net room stamps and basis note (was f71e0122); SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 1c8ee8e3); SR7.37 (was c2d865d0; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): a 400 mm counter between the stove and the oven; the oven and microwave 400 mm along the run (was 23ac1b97)
+    "91c698024962beb5c9cbe5f9c7c198bd325f5a7792d41caaae0349885c2b9ef1", // Net stamp precision (was ce3110e0). net room stamps and basis note (was f71e0122); SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 1c8ee8e3); SR7.37 (was c2d865d0; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): a 400 mm counter between the stove and the oven; the oven and microwave 400 mm along the run (was 23ac1b97)
     // folding_screen footprint was transposed (SR2b review): `rotate 90` added (was a0939d8c)
     "7d437fb17061c0763ebc93614de7d25921968516d554f3acf341b45b31b92f64", // SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 0b6972b7); CV11 examples step 2 (hob landings): a 400 mm counter between the stove and the oven; the oven and microwave 400 mm along the run (was 9942236e); review of #1279 (MINOR-1): a blank line and a comment before the landing counter(s) written last, so the AST spans after them shift (the parse digest only; SVG, describe and lint byte-identical) (was edf96cc2)
     "examples/showcase/city-apartment.arch",
@@ -322,7 +322,7 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/drafting-sheets.dark.arch",
   ],
   [
-    "6fa2e562a87275fe61ace08f84b31ef19f814c7e068a5e4236369d313c9f88a8", // net room stamps and basis note (was bcb4553f); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 57b5800e); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 2bb6eb0c); SR7.73: lounger drawn along its length (was a5f4d0e3); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 196e86df); SR7.37 (was a6150940; tag fill and label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was d87474ee)
+    "d0715b5bfe50ac4f7b0c7428b45ebdb7f94164552207ac572cda44882ea4eb62", // Net stamp precision (was 6fa2e562). net room stamps and basis note (was bcb4553f); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 57b5800e); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 2bb6eb0c); SR7.73: lounger drawn along its length (was a5f4d0e3); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 196e86df); SR7.37 (was a6150940; tag fill and label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was d87474ee)
     "f03b6927c816327329533003e8bd6adbef1056c8cc94e27c37e3593b1cea5831", // SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was bf94308d); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was c4f11e22); SR7.73: lounger drawn along its length (was f7ae3734); CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was e6d73765)
     "examples/showcase/drafting-sheets.materials.arch",
   ],
@@ -379,12 +379,12 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/health-centre.arch",
   ],
   [
-    "6799f296528fc43cca9b93619b9bbee47a46aad28252b2ee6a183a28461a7b4d", // single rounding of room stamps (was a84c5015); net room stamps and basis note (was 043613a0); SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 20efc1a2); SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree
+    "f9989af03e05d986a3f9a513fe3f4e5ecec65a5b140fd9338a643ba541ebba11", // Net stamp precision (was 6799f296). single rounding of room stamps (was a84c5015); net room stamps and basis note (was 043613a0); SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 20efc1a2); SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree
     "5fd8ea576b4ab0250a9217b12a060789364878d6af3de8345fe47a1605284eaa", // SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 6a0bd017)
     "examples/showcase/kit-of-parts.arch",
   ],
   [
-    "6799f296528fc43cca9b93619b9bbee47a46aad28252b2ee6a183a28461a7b4d", // single rounding of room stamps (was a84c5015); net room stamps and basis note (was 043613a0); SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 20efc1a2); SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree
+    "f9989af03e05d986a3f9a513fe3f4e5ecec65a5b140fd9338a643ba541ebba11", // Net stamp precision (was 6799f296). single rounding of room stamps (was a84c5015); net room stamps and basis note (was 043613a0); SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 20efc1a2); SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree
     "7083b6b561b2c325e80bd98d03034611d776378abc3d255d362b2f9931ab1fbe", // SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was b1d1c2a2)
     "examples/showcase/kit-of-parts.inline.arch",
   ],
@@ -404,7 +404,7 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/lib/kitchens.arch",
   ],
   [
-    "68dd897417f83132de9dc15d2af2c3a0558f7dc4d5c5314398bf159976ff8ed9", // single rounding of room stamps (was ab9bf8a5); net room stamps and basis note (was bb81252a); SR7.1a: `dims auto all` replaces the hand dims; section A lengthened; three chairs a reading table; the room label placed (was 33ab4ccb); SR7.2: upper storey drops the lot line and its frame (was 02a33d4c); SR7.37 (was 757767d0; label mask); SR2: new showcase file, measured on this tree
+    "b8b0bc4859930b89e9717914762e945759c8e83ec6283d7656791604362dde1d", // Net stamp precision (was 68dd8974). single rounding of room stamps (was ab9bf8a5); net room stamps and basis note (was bb81252a); SR7.1a: `dims auto all` replaces the hand dims; section A lengthened; three chairs a reading table; the room label placed (was 33ab4ccb); SR7.2: upper storey drops the lot line and its frame (was 02a33d4c); SR7.37 (was 757767d0; label mask); SR2: new showcase file, measured on this tree
     "60b1adc3da7b343ce2243c0bd71e3676f5671f9670c42328d49e4297c6f6d98e", // SR7.1a review of the dims auto showcase: the reading-room comment says what the R4500 call-out crosses, two lines longer, so the AST's byte spans after it shift (the parse digest only; the surface digest is unchanged) (was 9efcfdd0); SR7.1a: `dims auto all` replaces the hand dims; section A lengthened; three chairs a reading table; the room label placed (was 4d22d065); review of #1152: the void comment states when 3D cuts a void as one hole (was 01bf7950); comment corrected: a polygon void in a round room cuts true in 3D since SR8.1 (was 9e88899f)
     "examples/showcase/library-pavilion.arch",
   ],
@@ -436,7 +436,7 @@ const BASELINE: [string, string, string][] = [
     "examples/studio.arch",
   ],
   [
-    "5d42ac0c8f0055d5759e717a0f31abb19fdae9833d23de971c0a55b0df657329", // single rounding of room stamps (was 84613296); net room stamps and basis note (was fa5792f3); CV08 (was 6667da00): example source edited (sofa turned to face the room); CV11-examples (was 3e8d6696): example source edited (hob landings added)
+    "84613296fca0f75f043bb610ed8f976dc75b6ba8269570b93a74409b5ce92122", // Net stamp precision (was 5d42ac0c). single rounding of room stamps (was 84613296); net room stamps and basis note (was fa5792f3); CV08 (was 6667da00): example source edited (sofa turned to face the room); CV11-examples (was 3e8d6696): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 3d73f2d0)
     "47f52f88fca5c36e2b5b3db62967bacd8e710fc83c2bb414bfa7de5e753e4c38", // CV08 (was 4833269d): example source edited (sofa turned to face the room); CV11-examples (was 293020ff): example source edited (hob landings added)
     "examples/terrace-row.arch",

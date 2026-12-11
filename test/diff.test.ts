@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { diffPlans } from "../src/diff.js";
-import { describe as describePlan } from "../src/describe.js";
+import { describe as describePlan } from "../src/index.js";
 
 const fx = (name: string) => readFileSync(join(__dirname, "fixtures", name), "utf8");
 const A = fx("diff-a.arch");
@@ -253,7 +253,7 @@ suite("diffPlans — auto-id rooms pair by unique label", () => {
     const plain = lines.join("\n");
     const swapped = swappedLines.join("\n");
     expect(swapped).not.toBe(plain);
-    expect(describePlan(plain).circulation).not.toBeNull();
+    expect(describePlan(plain, { captionAreaBasis: true }).circulation).not.toBeNull();
     const d = diffPlans(plain, swapped);
     expect(d.ok).toBe(true);
     expect(d.rooms).toEqual([]);
@@ -274,7 +274,7 @@ suite("diffPlans — rooms that become blocked or unmeasured", () => {
   const blocked = circA.replace(/\n}\s*$/, "\n  furniture wardrobe at (4050,400) size 600x1200 in bed\n}\n");
 
   it("precondition: the wardrobe blocks bed", () => {
-    const c = describePlan(blocked).circulation!;
+    const c = describePlan(blocked, { captionAreaBasis: true }).circulation!;
     expect(c.blocked?.map((b) => b.roomId)).toEqual(["bed"]);
     expect(c.rooms.map((r) => r.roomId)).not.toContain("bed");
   });
@@ -295,7 +295,9 @@ suite("diffPlans — rooms that become blocked or unmeasured", () => {
   it("measured → unmeasured names the model's reason, and so does the reverse", () => {
     // Remove the interior door: bed has no door route at all.
     const noDoor = circA.replace(/^\s*door id=d_int .*$/m, "");
-    expect(describePlan(noDoor).circulation!.unmeasured).toEqual([{ roomId: "bed", reason: "no_door_route" }]);
+    expect(describePlan(noDoor, { captionAreaBasis: true }).circulation!.unmeasured).toEqual([
+      { roomId: "bed", reason: "no_door_route" },
+    ]);
     expect(diffPlans(circA, noDoor).summary).toContain(
       "Walk to bed: 8000 mm (pinch 740 mm) → unmeasured (no_door_route)",
     );
@@ -308,8 +310,12 @@ suite("diffPlans — rooms that become blocked or unmeasured", () => {
   it("M.7: blocked on both sides with a different widest way in is reported", () => {
     // Shifted 250 mm into bed, the wardrobe still seals the doorway but leaves a 200 mm way in.
     const wider = circA.replace(/\n}\s*$/, "\n  furniture wardrobe at (4300,400) size 600x1200 in bed\n}\n");
-    expect(describePlan(wider).circulation!.blocked).toEqual([{ roomId: "bed", widestWayInMm: 200 }]);
-    expect(describePlan(blocked).circulation!.blocked).toEqual([{ roomId: "bed", widestWayInMm: 0 }]);
+    expect(describePlan(wider, { captionAreaBasis: true }).circulation!.blocked).toEqual([
+      { roomId: "bed", widestWayInMm: 200 },
+    ]);
+    expect(describePlan(blocked, { captionAreaBasis: true }).circulation!.blocked).toEqual([
+      { roomId: "bed", widestWayInMm: 0 },
+    ]);
     const fwd = diffPlans(blocked, wider);
     expect(fwd.ok).toBe(true);
     expect(fwd.rooms).toEqual([]);
@@ -323,7 +329,7 @@ suite("diffPlans — rooms that become blocked or unmeasured", () => {
 
   it("M.7: an entrance added or removed reports each matched room's walk against no model", () => {
     const noEntrance = circA.replace(/^\s*door id=d_main .*$/m, "");
-    expect(describePlan(noEntrance).circulation).toBeNull();
+    expect(describePlan(noEntrance, { captionAreaBasis: true }).circulation).toBeNull();
     const fwd = diffPlans(circA, noEntrance);
     expect(fwd.ok).toBe(true);
     expect(fwd.circulation).toEqual([]);

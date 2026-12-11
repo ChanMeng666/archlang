@@ -21,7 +21,7 @@
  */
 
 import type { Diagnostic } from "./diagnostics.js";
-import { describeForLibrary as describe } from "./describe.js";
+import { describe } from "./describe.js";
 import type { DescribeOptions, RoomSummary, SceneSummary, WindowSummary } from "./describe.js";
 import type { GrossAreaReason } from "./analyze/gross-area.js";
 import { polygonLabelPoint, ringWithArcs } from "./geometry/polygon.js";

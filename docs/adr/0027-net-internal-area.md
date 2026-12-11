@@ -105,10 +105,7 @@ noise and nothing else: the corpus test reads the unclamped figure and finds it 
 
 **3. Implementation.** `src/analyze/net-area.ts` (`netAreaBands`, `roomNetAreaMm2`,
 `netAreaDetail`), re-exported from `src/analyze.ts` beside `roomAreaMm2`. `describe()` builds
-a storey's bands once and measures every room against them. Inside `compile()`, a
-`schedule rooms` plan measures the same rooms for its table. The drawing budget is charged
-first (`src/draw-budget.ts`) with a count that builds no band: each room's edges times the
-wall segments whose box meets it. The public `roomSchedule()` measures net area only when it
+a storey's bands once and measures every room against them. A drawn room schedule and its stamps share those figures. The drawing budget charges scheduled plans before drawing, counting each room's edges times the wall segments whose box meets it, without building a band. Stamps on unscheduled plans use the separate whole-plan allowance described below. The public `roomSchedule()` measures net area only when it
 is given the walls; without them its rows carry no net figure at all, never one equal to
 `area_m2`.
 
@@ -154,15 +151,12 @@ moves. Zones, the caption and Plan JSON are unchanged.
   hexagon-pavilion, so an intrusion like that one cannot hide again.
 - The D4 equivariance oracle (`test/helpers/d4-oracle.ts`) holds net area invariant under every turn
   and mirror of a placed plan.
-- The measurement is quadratic in the band edges near one room. It is capped per room by
-  `MAX_NET_CURVES` and, inside `compile()`, charged to the drawing budget before it runs.
-  `describe()` has no budget, so there the cost is that cap times the number of rooms; compile
-  charges it only under `schedule rooms`, and in practice the hosted Worker's CPU cap bounds it.
+- The integral is bounded by per-room curve and probe caps. Summary and schedule reads charge pair tests and probes to a 40-million-unit meter per storey. A refused measurement omits the net figure.
 
 ## Amendment (owner ruling, 2026-12-11)
 
-Room labels on plan sheets now use the net floor area defined above. The area is measured after demolition, with or without a room schedule. A wall-free edge follows the room outline. A curved room uses its exact result when available. If the calculation omits net area, the stamp prints the outline area with an asterisk. The sheet states the basis whenever a wall has been deducted from a printed figure or an outline figure is marked. A single translatable note explains both readings across SVG, PDF, PNG and DXF.
+Room labels on plan sheets now use the net floor area defined above. The area is measured after demolition, with or without a room schedule. A wall-free edge follows the room outline. A curved room uses its exact result when available. If the calculation omits net area, the stamp prints the outline area with an asterisk. The sheet states the basis when a deduction changes a printed figure or an outline figure is marked. A single translatable note explains both readings across SVG, PDF, PNG and DXF.
 
-The label rounds the exact net area to one decimal, with ties up. An explicit `schedule rooms net` retains its named net stamps. The schedule still includes the centreline column, `takeoff` still reports `area_centreline_m2`, and `describe().rooms[].area_m2` still measures the outline. The model has no finish layers.
+A deducted figure is rounded to two decimals as in the schedule, then printed with one decimal. A room without a deduction keeps its original outline stamp. An explicit `schedule rooms net` retains its named net stamps. The schedule still includes the centreline column, `takeoff` still reports `area_centreline_m2`, and `describe().rooms[].area_m2` still measures the outline. The model has no finish layers.
 
-The drawing and the summary each meter the pair tests and boundary probes before they run, in source order, up to 40 million units per storey read. The drawing budget counts the primitives and outline points separately.
+Without a room schedule, stamp measurement shares 350,000 work units across the plan, ascending by level and in room source order. It charges wall-band setup, the room boundary and candidate scan, then the split pairs and boundary probes before doing that work. The first refused charge closes the allowance. That room and subsequent rooms print starred outlines. Sheet fit and drawing read the same decisions.

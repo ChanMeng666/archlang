@@ -1,5 +1,5 @@
 {
-  "_reason": "Room measurements use their own per-storey meter. Removed the geometry charge from drawing units (90c02707d).",
+  "_reason": "RM9.6 CV11 (PR #1092) on the merge of origin/main d4c0e2fc8: new column hobLandingTests, and with the rule unregistered no other count moves; one cell differs from main's table that the rule does not move: examples/courtyard-family labelChainReads 70 -> 63, stale on main (SR7.74h edited that example after the table was taken) and 63 with hobNoLanding taken out of LINT_RULES too",
   "_tolerance": 0.1,
   "_totalTolerance": 0.03,
   "_floor": 8,
@@ -22,7 +22,7 @@
     },
     "examples/aquarium.arch": {
       "steps": 3350,
-      "drawUnits": 860,
+      "drawUnits": 1752,
       "elements": 46,
       "leafDoorPairs": 0,
       "boundaryRunTests": 41,
@@ -54,7 +54,7 @@
     },
     "examples/bungalow.arch": {
       "steps": 947,
-      "drawUnits": 814,
+      "drawUnits": 966,
       "elements": 50,
       "leafDoorPairs": 0,
       "boundaryRunTests": 91,
@@ -70,7 +70,7 @@
     },
     "examples/classroom-block.arch": {
       "steps": 2413,
-      "drawUnits": 1383,
+      "drawUnits": 1579,
       "elements": 90,
       "leafDoorPairs": 0,
       "boundaryRunTests": 57,
@@ -86,7 +86,7 @@
     },
     "examples/clinic.arch": {
       "steps": 2066,
-      "drawUnits": 1365,
+      "drawUnits": 1725,
       "elements": 96,
       "leafDoorPairs": 0,
       "boundaryRunTests": 152,
@@ -102,7 +102,7 @@
     },
     "examples/corner-cafe.arch": {
       "steps": 1408,
-      "drawUnits": 900,
+      "drawUnits": 1012,
       "elements": 66,
       "leafDoorPairs": 0,
       "boundaryRunTests": 54,
@@ -118,7 +118,7 @@
     },
     "examples/courtyard-family.arch": {
       "steps": 9450,
-      "drawUnits": 1193,
+      "drawUnits": 1737,
       "elements": 91,
       "leafDoorPairs": 0,
       "boundaryRunTests": 141,
@@ -134,7 +134,7 @@
     },
     "examples/courtyard-house.arch": {
       "steps": 1701,
-      "drawUnits": 1259,
+      "drawUnits": 1563,
       "elements": 79,
       "leafDoorPairs": 0,
       "boundaryRunTests": 112,
@@ -150,7 +150,7 @@
     },
     "examples/furnished-flat.arch": {
       "steps": 997,
-      "drawUnits": 805,
+      "drawUnits": 933,
       "elements": 71,
       "leafDoorPairs": 0,
       "boundaryRunTests": 70,
@@ -182,7 +182,7 @@
     },
     "examples/garden-house.arch": {
       "steps": 3948,
-      "drawUnits": 1523,
+      "drawUnits": 1731,
       "elements": 117,
       "leafDoorPairs": 0,
       "boundaryRunTests": 68,
@@ -230,7 +230,7 @@
     },
     "examples/hillside-villa.arch": {
       "steps": 5404,
-      "drawUnits": 2494,
+      "drawUnits": 3135,
       "elements": 155,
       "leafDoorPairs": 0,
       "boundaryRunTests": 238,
@@ -294,7 +294,7 @@
     },
     "examples/library.arch": {
       "steps": 2719,
-      "drawUnits": 2220,
+      "drawUnits": 2773,
       "elements": 135,
       "leafDoorPairs": 0,
       "boundaryRunTests": 142,
@@ -310,7 +310,7 @@
     },
     "examples/materials.arch": {
       "steps": 687,
-      "drawUnits": 729,
+      "drawUnits": 825,
       "elements": 38,
       "leafDoorPairs": 0,
       "boundaryRunTests": 44,
@@ -342,7 +342,7 @@
     },
     "examples/museum-wings.arch": {
       "steps": 781,
-      "drawUnits": 748,
+      "drawUnits": 948,
       "elements": 42,
       "leafDoorPairs": 0,
       "boundaryRunTests": 42,
@@ -406,7 +406,7 @@
     },
     "examples/practice-office.arch": {
       "steps": 1013,
-      "drawUnits": 1192,
+      "drawUnits": 1360,
       "elements": 56,
       "leafDoorPairs": 0,
       "boundaryRunTests": 78,
@@ -438,7 +438,7 @@
     },
     "examples/remodel.arch": {
       "steps": 1456,
-      "drawUnits": 399,
+      "drawUnits": 519,
       "elements": 40,
       "leafDoorPairs": 1,
       "boundaryRunTests": 50,
@@ -454,7 +454,7 @@
     },
     "examples/sheet-notes.arch": {
       "steps": 192,
-      "drawUnits": 405,
+      "drawUnits": 457,
       "elements": 12,
       "leafDoorPairs": 0,
       "boundaryRunTests": 11,
@@ -550,7 +550,7 @@
     },
     "examples/transit-hall.arch": {
       "steps": 2678,
-      "drawUnits": 1766,
+      "drawUnits": 1998,
       "elements": 116,
       "leafDoorPairs": 0,
       "boundaryRunTests": 125,
