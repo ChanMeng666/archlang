@@ -234,7 +234,7 @@ interface ResolveExtras {
   storeyCount?: number;
   /** A pre-resolved sheet to adopt verbatim (skips deriving one + its overflow warning). */
   sheet?: ResolvedSheet;
-  openingTags?: ResolvedPlan["openingTags"];
+  openingTags?: ResolvedPlan["_openingTags"];
   /**
    * This storey's floor level above the building's lowest, in mm — the sum of the
    * heights of the storeys BELOW it, which only the multi-storey caller can know because
@@ -2090,7 +2090,7 @@ function resolveBody(
     ...(ast.scheduleNet ? { scheduleNet: true } : {}),
     ...(ast.openingSchedule ? { openingSchedule: true } : {}),
     ...(ast.openingScheduleSizes ? { openingScheduleSizes: true } : {}),
-    ...(paper?.openingTags ? { openingTags: paper.openingTags } : {}),
+    ...(paper?.openingTags ? { _openingTags: paper.openingTags } : {}),
     ...(ast.legend ? { legend: true } : {}),
     ...(ast.legend && ast.legendAll ? { legendAll: true } : {}),
     ...(ast.notes && ast.notes.length > 0 ? { notes: ast.notes } : {}),

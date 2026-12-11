@@ -982,7 +982,7 @@ export interface ResolvedPlan {
   /** Show the width in centimetres on the opening tags. */
   openingScheduleSizes?: true;
   /** The storey's sized frames as measured for its issued paper sheet. */
-  openingTags?: PaperOpeningTags;
+  _openingTags?: PaperOpeningTags;
   /** `legend` — draw the derived legend (hatches, wall status, opening kinds). Presentation only. */
   legend?: boolean;
   /** `legend all` — the legend also lists the fixture symbols. Presentation only, copied from the AST. */

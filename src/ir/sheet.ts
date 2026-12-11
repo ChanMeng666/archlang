@@ -84,7 +84,7 @@ export function sheetExtents(
   // at the chosen denominator. A finish pass may also measure other denominators.
   let cachedTags: (PaperOpeningTags & { denom: number }) | undefined;
   const tagsAt = (denom: number): PaperOpeningTags | undefined => {
-    if (!openingScheduleSizes) return undefined;
+    if (!openingScheduleSizes || !Number.isFinite(db.minX)) return undefined;
     if (cachedTags?.denom !== denom) {
       cachedTags = {
         denom,

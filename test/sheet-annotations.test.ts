@@ -237,7 +237,7 @@ describe("schedule openings sizes", () => {
       expect(result.errors).toEqual([]);
       const resolved = resolveAll(parse(src).plan!);
       const ir = shared ? resolved.levels[1]!.ir : resolved.ir;
-      return { scene: shared ? result.pages![1]!.scene : result.scene!, reserved: ir.openingTags! };
+      return { scene: shared ? result.pages![1]!.scene : result.scene!, reserved: ir._openingTags! };
     };
     const frame = (scene: Scene) => {
       const polygon = scene.nodes.find((n) => n.sizedTagFrame)!.prim;
