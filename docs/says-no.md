@@ -1,7 +1,7 @@
 # When the compiler says no, and why
 
 ArchLang reads the plan you wrote and measures it. When something is wrong it says what, where and
-what to change, in text a person or an agent can act on. This page shows seven small plans the
+what to change, in text a person or an agent can act on. This page shows eight small plans the
 checks flag, each with the command and its real output.
 
 Two kinds of answer come back. An error (`E_*`) makes the command fail with exit code `2`: in
@@ -63,6 +63,48 @@ The bedroom door needs 800 mm of clear radius to swing and the bed stands 700 mm
 the swing check reads the leaf as reaching it. The fixes it offers are to hang the leaf on the other
 jamb, open it the other way, or move the bed.
 The code is [`W_SWING_OBSTRUCTED`](error-codes.md#w_swing_obstructed).
+
+## A misplaced partition and an overlong opening
+
+```arch static
+plan "Partition off the building" {
+  units mm
+  wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+  wall partition id=divider thickness 100 { (-4000,0) (-4000,8000) }
+  opening on divider at 4000 width 20000
+}
+```
+
+```bash
+archlang lint plan.arch --json
+# exit 0
+```
+
+```json
+{
+  "summary": "2 warnings in 2 codes: W_OPENING_LONGER_THAN_WALL ×1, W_WALL_OUTSIDE_SHELL ×1",
+  "ok": true,
+  "strict": false,
+  "diagnostics": [
+    {
+      "code": "W_WALL_OUTSIDE_SHELL",
+      "message": "The partition extends outside the building. A point on its centreline is 3900 mm beyond the shell's outer face.",
+      "line": 4,
+      "col": 3
+    },
+    {
+      "code": "W_OPENING_LONGER_THAN_WALL",
+      "message": "The opening is 20000 mm wide, longer than its 8000 mm host wall run. At this centre the widest opening that fits is 8000 mm.",
+      "line": 5,
+      "col": 3
+    }
+  ]
+}
+```
+
+The 200 mm exterior wall puts its outer face 100 mm from its centreline. The partition
+therefore stands 3900 mm beyond that face. The opening has a host, and its centre is on
+that host. Its width is the dimension that exceeds the available wall.
 
 ## A room nobody can reach
 
