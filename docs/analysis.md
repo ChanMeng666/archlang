@@ -1383,9 +1383,13 @@ room most of whose floor is inside walls: with no closed shell around it, it say
 measured exactly.
 
 `W_WALL_OUTSIDE_SHELL` measures a partition or interior wall against the outer face of the
-closed exterior shell on its storey. An open exterior run leaves that storey's shell
-incomplete, so the rule records a coverage skip. A section standing on an explicit outdoor surface or
-on a room enclosed by mixed wall categories can belong to a deck or a screened wing.
+closed exterior shell on its storey. If either drawn end of any standing exterior wall meets
+no wall, the rule skips the whole storey with the public `LintSkipReason` value
+`open-exterior-run`. This includes an open carport attached to a closed house and a
+detached exterior wall. A wall of any category can close an end. Sections on explicit
+outdoor surfaces and fully enclosed room floors are exempt. If the rule needs to check
+the supporting floor and cannot measure it, it records `unmeasured-floor`; a counted
+work limit records `enclosure-budget`.
 `W_OPENING_LONGER_THAN_WALL` compares the width of a door, window or cased opening with
 its continuous straight wall run, or the length along its host arc. It gives the maximum
 width at the drawn centre, allowing for the jamb clearance `E_OPENING_NIB` requires at

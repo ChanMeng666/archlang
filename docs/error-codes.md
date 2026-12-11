@@ -5616,7 +5616,7 @@ wall id=p partition thickness 100 { (4000,0) (4000,5000) }   # fixed: it meets t
 
 *warning* — An interior wall extends outside the building shell.
 
-**Cause.** Part of a partition or interior wall's centreline lies beyond the outer face of a closed exterior shell. The distance is measured to the nearest shell face. A storey with an open exterior run has an incomplete shell and is skipped. Outdoor surfaces, fences, site boundaries and garden walls are outside this check.
+**Cause.** Part of a partition or interior wall's centreline lies beyond the outer face of a closed exterior shell. The distance is measured to the nearest shell face. If either drawn end of any standing exterior wall meets no wall, the rule skips the whole storey, even when another part closes. Sections on outdoor surfaces or fully enclosed room floors are exempt. Fences, site boundaries and garden walls are outside this check.
 
 **Fix.** Move the wall inside the shell or extend the shell to enclose it. Use a garden wall category or a fence for an intentional site boundary.
 

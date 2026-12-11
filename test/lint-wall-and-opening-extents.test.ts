@@ -80,12 +80,20 @@ describe("wall and opening extents", () => {
     const draw = (width: number) => plan(`${arc}\nwindow on curve at 50% width ${width}`);
     expect(warnings(draw(8000), openingCode)).toEqual([]);
     expect(warnings(draw(12000), openingCode)[0]!.message).toContain("9424.778 mm host wall segment");
+    expect(warnings(draw(12000), openingCode)[0]!.hints![0]).toContain("longer clear wall segment");
   });
 
   const splitShell = shell.replace("wall exterior", "wall id=s exterior").replace("(0,0)", "(0,0) (3000,0)");
   const splitWindow = (at: number, width: number) => plan(`${splitShell}\nwindow on s at ${at} width ${width}`);
   it.each([2900, 3000])("allows 4000 mm of glazing across the in-line vertex from %i", (at) => {
     expect(warnings(splitWindow(at, 4000), openingCode)).toEqual([]);
+  });
+
+  it.each([0.5, 1, 5])("checks the run's far end with the wall meeting tolerance (%s mm offset)", (offset) => {
+    const src = splitWindow(3000, 4000).replace("(12000,0)", `(12000,${offset})`);
+    const ds = warnings(src, openingCode);
+    if (offset <= 1) expect(ds).toEqual([]);
+    else expect(ds[0]!.message).toContain("3000 mm host wall run");
   });
 
   it("measures to the ends of the straight run and quotes a usable maximum", () => {
@@ -163,6 +171,10 @@ opening on divider at 4000 width 20000`);
   ])("leaves deliberate exterior work alone: %s", (outside) => {
     expect(warnings(plan(`${shell}\n${outside}`), wallCode)).toEqual([]);
     expect(warnings(plan(`${shell}\n${outside}\n${partition(4500)}`), wallCode)).toEqual([]);
+    const work = `${shell}\n${outside}\n${partition(-5000)}`;
+    expect(warnings(plan(`${work}\noutdoor paving at (-6000,0) size 2000x8000`), wallCode)).toEqual([]);
+    const bare = plan(work);
+    expect(warnings(bare, wallCode).map((d) => bare.slice(d.span!.start, d.span!.end))).toEqual([partition(-5000)]);
   });
 
   it.each([
@@ -195,6 +207,27 @@ wall exterior thickness 200 { (0,4000) (0,8000) }`,
     expect(warnings(src, wallCode)).toEqual([]);
     const family = lintWithCoverage(src).coverage!.families.find((f) => f.family === "enclosure");
     expect(family?.skipped).toContainEqual(expect.objectContaining({ reason: "open-exterior-run" }));
+  });
+
+  it("records a storey skip even when the free exterior ends are on a distant detached wall", () => {
+    const src = plan(`${shell}\n${partition(-4000)}\nwall exterior thickness 200 { (-20000,0) (-20000,8000) }`);
+    expect(warnings(src, wallCode)).toEqual([]);
+    const enclosure = lintWithCoverage(src).coverage!.families.find((f) => f.family === "enclosure");
+    expect(enclosure?.skipped).toContainEqual(expect.objectContaining({ reason: "open-exterior-run" }));
+  });
+
+  it("detects free exterior ends on a closed house and accepts ends meeting a partition", () => {
+    const arms = `wall exterior thickness 200 { (12000,0) (18000,0) }
+wall exterior thickness 200 { (12000,8000) (18000,8000) }`;
+    const carport = `${shell}\n${arms}\nwall partition thickness 100 { (15000,0) (15000,3000) }
+room at (12000,0) size 6000x8000 label "Carport" uses garage`;
+    const open = plan(carport);
+    expect(warnings(open, wallCode)).toEqual([]);
+    expect(warnings(open, "W_EXTERIOR_RING_OPEN")).toHaveLength(1);
+    const skips = lintWithCoverage(open).coverage!.families.find((f) => f.family === "enclosure")?.skipped;
+    expect(skips).toContainEqual(expect.objectContaining({ reason: "open-exterior-run" }));
+    const closed = plan(`${carport}\nwall partition thickness 100 { (18000,0) (18000,8000) }\n${partition(-4000)}`);
+    expect(warnings(closed, wallCode).map((d) => closed.slice(d.span!.start, d.span!.end))).toEqual([partition(-4000)]);
   });
 
   it.each(["exterior", "partition"])(

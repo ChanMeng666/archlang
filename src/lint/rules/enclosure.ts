@@ -43,7 +43,7 @@
  */
 
 import type { Point } from "../../ast.js";
-import { buildingOutlines, exteriorRuns, MAX_GROSS_AREA_TESTS } from "../../analyze/gross-area.js";
+import { buildingOutlines, MAX_GROSS_AREA_TESTS } from "../../analyze/gross-area.js";
 import { arcCurve, curvesOfLoop, lineBox, shellCrossings } from "../../analyze/net-area.js";
 import {
   type AccessConnector,
@@ -55,8 +55,10 @@ import {
   roomUses,
 } from "../../analyze.js";
 import {
+  END_STATIONS,
   endsOfWall,
   inDrawnWall,
+  isFreeWallEnd,
   isStraightRun,
   openShells,
   type ShellEnd,
@@ -970,18 +972,28 @@ export const wallOutsideShell: LintRule = {
   check(ctx) {
     const walls = ctx.ir.walls.filter((w) => w.category === "partition" || w.category === "interior");
     if (!walls.length) return [];
-    const exterior = exteriorRuns(ctx.ir.walls);
-    if (exterior === "too-much-work") {
+    const loops = buildingOutlines(ctx.ir.walls);
+    if (loops === "too-much-work") {
       ctx.skip("enclosure-budget");
       return [];
     }
-    // A closed loop can be a different building. An open run gives no outer
-    // face against which to measure the partitions belonging to that building.
-    if (exterior.runs.some((r) => !r.closes)) {
-      ctx.skip("open-exterior-run");
+    let budget = MAX_GROSS_AREA_TESTS;
+    const overBudget = () => {
+      ctx.skip("enclosure-budget", undefined, "point-tests");
       return [];
+    };
+    // A closed loop can have open arms. No face bounds the floor those arms could serve.
+    for (const wall of ctx.ir.walls) {
+      if (wall.category !== "exterior" || wall.thickness <= 0) continue;
+      for (const end of endsOfWall(wall)) {
+        budget -= END_STATIONS * ctx.wallSegs.length;
+        if (budget < 0) return overBudget();
+        if (isFreeWallEnd(ctx.wallSegs, wall, end)) {
+          ctx.skip("open-exterior-run");
+          return [];
+        }
+      }
     }
-    const loops = buildingOutlines(ctx.ir.walls);
     if (!loops.length) return [];
     const edges = loops.flatMap(curvesOfLoop);
     const gap = (p: Point) => (loopsContain(loops, p) ? 0 : Math.min(...loops.map((l) => distanceToLoop(p, l))));
@@ -990,11 +1002,6 @@ export const wallOutsideShell: LintRule = {
     let floorEdges: ReturnType<typeof curvesOfLoop> | undefined;
     const outside = (p: Point) =>
       floors.some((l) => loopWinding(l, p) !== 0 || distanceToLoop(p, l) <= SNAP_MM) ? 0 : gap(p);
-    let budget = MAX_GROSS_AREA_TESTS;
-    const overBudget = () => {
-      ctx.skip("enclosure-budget", undefined, "point-tests");
-      return [];
-    };
     const out: Diagnostic[] = [];
     for (const wall of walls) {
       let depth = 0;

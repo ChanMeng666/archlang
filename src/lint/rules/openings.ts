@@ -150,7 +150,7 @@ function fullHostRun(host: WallSegment, all: readonly WallSegment[], cache: Map<
       const i = (seg.index + step + wall.length) % wall.length;
       const next = wall[i];
       if (!next || members.has(i) || seg[end].x !== next[start].x || seg[end].y !== next[start].y) break;
-      if (!sameRun(host, next) || Math.abs(cross(u, sub(next[end], host.a))) > EPS) break;
+      if (!sameRun(host, next) || Math.abs(cross(u, sub(next[end], host.a))) > MEET_TOL_MM) break;
       if (dot(u, sub(next.b, next.a)) <= 0) break;
       members.add(i);
       seg = next;
@@ -213,6 +213,7 @@ export const openingLongerThanWall: LintRule = {
         junctions.set(run, js);
       }
       const max = widestAtCentre(o, length, js, ctx.ir.grid);
+      const hostKind = run.arc ? "segment" : "run";
       const remedy =
         max > 0
           ? `At this centre the widest opening that fits is ${fmt3(max)} mm.`
@@ -221,10 +222,10 @@ export const openingLongerThanWall: LintRule = {
         severity: "warning",
         code: "W_OPENING_LONGER_THAN_WALL",
         ...ctx.at(o.el),
-        message: `The ${KIND_WORD[o.el.kind]} is ${fmt3(o.el.width)} mm wide, longer than its ${fmt3(length)} mm host wall ${run.arc ? "segment" : "run"}. ${remedy}`,
+        message: `The ${KIND_WORD[o.el.kind]} is ${fmt3(o.el.width)} mm wide, longer than its ${fmt3(length)} mm host wall ${hostKind}. ${remedy}`,
         hints: [
           max > 0
-            ? `Use width ${fmt3(max)} here, or choose a longer clear wall run.`
+            ? `Use width ${fmt3(max)} here, or choose a longer clear wall ${hostKind}.`
             : "Move the opening to a clear stretch of wall.",
         ],
       });

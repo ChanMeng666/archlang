@@ -169,9 +169,10 @@ function buildExteriorTree(walls: readonly RWall[]): ExteriorTree | "too-much-wo
 
 /** Outer faces of closed buildings, including the faces looking into a courtyard.
  * A detached run encloses nothing. A pavilion nested in a court is a building again. */
-export function buildingOutlines(walls: readonly RWall[]): EdgeLoop[] {
+export function buildingOutlines(walls: readonly RWall[]): EdgeLoop[] | "too-much-work" {
   const tree = exteriorTree(walls);
-  if (!tree || tree === "too-much-work") return [];
+  if (tree === "too-much-work") return tree;
+  if (!tree) return [];
   const { outline, parent, children } = tree;
   const buildings = outline.flatMap((_, i) => (parent[i] === -1 ? [i] : []));
   const loops: EdgeLoop[] = [];
