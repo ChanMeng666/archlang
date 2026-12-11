@@ -14,6 +14,13 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- **The README's feature list now says what the language server does today**: lint warnings
+  are not in the Problems panel yet (run `archlang lint`, or use the playground's checks panel);
+  completion, go to definition and rename work on `let` names, components, parameters and loop
+  variables, not on room or wall ids; rename does not yet follow a component's `place` uses.
+
 ## [0.59.0] - 2026-12-11
 
 ### Added

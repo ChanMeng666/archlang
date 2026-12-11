@@ -29,11 +29,11 @@ Same source, plan and 3D preview. The 3D preview is extruded from the same .arch
 ## Features
 
 - **Syntax highlighting** for `.arch` files, including metric unit suffixes such as `4m`, `40cm` and `20mm`.
-- **Live diagnostics**: compiler errors and warnings appear as squiggles and in the Problems panel as you type.
+- **Live diagnostics**: the compiler's errors and warnings (what `archlang compile` reports) appear as squiggles and in the Problems panel as you type. Lint warnings, the checks `archlang lint` and `archlang validate` add on top (for example `W_ROOM_DISCONNECTED`, a room no door reaches), do not appear there yet: run `archlang lint plan.arch`, or open the plan in the [playground](https://playground.archlang.uk), whose checks panel lists them. For a misspelt room id (`E_UNKNOWN_REF`), `archlang compile --json` adds a "did you mean" suggestion that the editor does not show yet.
 - **Hover**: documentation for the element or keyword under the cursor.
-- **Completion**: context-aware suggestions.
-- **Go to definition**: jump to where an id, binding or component is defined.
-- **Rename**: rename an id across the document.
+- **Completion**: keywords, elements, built-in functions and the `let` names, components, parameters and loop variables in scope; fixture categories after `furniture`; `flight` and `landing` inside a block `stair`. Room and wall ids are not offered yet, for example after `door between`.
+- **Go to definition**: jump from a use of a `let` name, component, component parameter or loop variable to where it is declared. Room and wall ids are not followed.
+- **Rename**: rename a `let` name, component parameter or loop variable together with every use of it in the document. Room and wall ids and component names are not renamed across their uses; change those by hand.
 - **Formatting**: Format Document formats `.arch` files the same way as `archlang fmt`. Enable `editor.formatOnSave` to format when you save.
 - **Signature help**: parameter hints for functions and components.
 - **Quick fixes**: apply a diagnostic's suggested fix with one action.
