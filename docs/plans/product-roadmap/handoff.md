@@ -14,7 +14,7 @@
 **2026-12-10/11 恢复点。** 1.73.0 已发布（§3）。下次发布等所有者另行决定。eval 暂不复测（RM-D185），ArchCanvas 的核心升级仍由所有者暂缓。
 
 - 独立社区包 `archlang-mep` 的静态样图已上 README、文档首页、扩展页与 playground（#1373，RM-D184）。夜间兼容哨兵已落地（#1374，RM9.70、RM-D186）。发布检查读取提示性结果。只按包的最新发布版计算连续不兼容，超过 30 天或作者放弃维护时按 RM-D186 派生接管。
-- #1323 的贡献者已确认放线、提供两房样图并接受原生 PDF 平涂。RM-D192 定了洞口铺板条件，见[地板纵缝设计稿](design/floor-boards.md)。#1369 为 RM9.68 在 spec 留了 150 个 UTF-16 码元，测试守住余量。贡献者开始向 `main` 提交 PR，来稿后在阶段 1b 空档评审。
+- #1323 的贡献者已确认放线、提供两房样图并接受原生 PDF 平涂。RM-D192 定了洞口铺板条件，见[地板纵缝设计稿](design/floor-boards.md)。#1369 为 RM9.68 在 spec 留了 150 个 UTF-16 码元，测试守住余量。贡献者的实现是 [PR #1381](https://github.com/ChanMeng666/archlang/pull/1381)（fork，可由维护者推送）。独立复核后已[要求修改](https://github.com/ChanMeng666/archlang/pull/1381#pullrequestreview-6290402345)六项：同一行两条语句的解析回退与 `fmt` 往返、原点和派生基点超出 `MODEL_RANGE_MM`、按各后端打印精度为零的节距、密度扫描未计步、DXF 图例样块可能无缝线、发布的 schema 未写 `floor` 与 `floor_boards` 互斥。洞口做法被接受：各房间铺满自己的轴线框，相同铺法在墙轴处相接，与所有地面填充现状一致。等贡献者推送后再复核；合并前在 fork 分支上同步 `main`。
 - README 首图已换成主页同款动图（#1378，RM-D187），文件与 ChanMeng666 的 `public/cards/archlang.svg` 逐字节相同。主页卡片重新生成后，须把新文件复制到 `.github/readme/card.svg`，并同步 README 的 alt 文字。PS-D8 的 220 KB / 24 s 预算对这张图已取消，主页卡片自己的 619 KiB 上限仍然有效。
 - #1370 坡屋顶已分诊（#1379、#1380、#1386）。所有者裁定 RM-D188 收窄修订了铁律：平面上的净高分界线和房间表的分段面积只在显式选用时出现，默认输出逐字节不变；RM-D189 定了 WoFlV 计入面积的来源。开发卡是 RM9.71–RM9.78，从 RM9.71 实测剖面开始，等报告人回复。
 - `AGENTS.md` 与 `CLAUDE.md` 合计正好 5,000 字节，已到上限。以后加任何字，都要先删去同样多的字，并且不能删掉硬规则里的实义。
@@ -54,7 +54,7 @@
 | [#1370 坡屋顶下的净高与可用面积](https://github.com/ChanMeng666/archlang/issues/1370) | 已分诊，RM-D188，RM9.71–RM9.78；[英文设计稿](design/sloped-ceilings.md)、[DS13](../drawing-set/cards.md#ds13--band-envelopearchlang3d-sectionelevation--todo--68-日--opus--依赖-ds12)、[DS15](../drawing-set/cards.md#ds15--楼梯进剖面--todo--45-日--opus--依赖-ds12ds13)、[3D.4](../../backlog.md#3d4--pitched-roofs-in-the-3d-preview-design-first--todo) | 已[回复](https://github.com/ChanMeng666/archlang/issues/1370#issuecomment-7589043361)报告人，请他提供同一房间改造前后的实测剖面，现在等报告人。WoFlV 计入面积由分析选项下的 `describe()` 提供（RM-D189）。先在上层和阁楼平面画 1 m、2 m 净高分界线，再按房间列分段面积和 WoFlV 计入面积。RM9.74 和 RM9.75 交付且报告人的实测样例通过验收后关闭。 |
 | [#1382 平面图显示路线](https://github.com/ChanMeng666/archlang/issues/1382) | RM9.79（RM-D190，DS16 首片） | 欢迎 PR。卡合并且报告人的管线沟样例通过验收后关闭。 |
 | [#1383 按区列室外面积](https://github.com/ChanMeng666/archlang/issues/1383) | RM9.80（RM-D191），着色另见 RM9.80b | 欢迎 PR。RM9.80 合并且报告人的停车区与车道样例通过验收后关闭。 |
-| #1323 实尺地板纵缝 | RM9.68（RM-D180、RM-D192），贡献者 PR 驱动 | [三个问题已答复](https://github.com/ChanMeng666/archlang/issues/1323#issuecomment-7592200475)。贡献者开始向 `main` 提交 PR，来稿后在阶段 1b 空档评审。 |
+| #1323 实尺地板纵缝 | RM9.68（RM-D180、RM-D192），贡献者 PR 驱动 | [PR #1381](https://github.com/ChanMeng666/archlang/pull/1381) 已要求修改六项，等贡献者推送后复核。PR 合并（`Closes #1323`）时关闭。 |
 | #1106 坡地车库（gerontec） | BW11、BW13（已做）、BW19、BW20（已做）；BW15 地形与挡土墙、BW16 DXF 场地导入（设计稿，阶段 4 之后） | 第一步已交付并在 issue 上说明；BW15/BW16 落地或明确不做时关 |
 | #681 `walls from rooms` 的墙段 | CRF1 → RM7.2（阶段 4） | RM7.2 合并时关 |
 | #405 德国图纸的缺口 | RM4.4（按触发），天窗见 RM9.78 | 清单其余项做完或逐项说明不做时关；按 Daniel 规则不再追问 |

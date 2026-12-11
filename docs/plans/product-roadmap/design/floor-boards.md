@@ -30,7 +30,10 @@ The pitch is 240 + 1 = **241 mm**. The nearest seams lie half a pitch away,
 at **x = 1724.5 mm and x = 1965.5 mm**. Each room clips the same set of parallel lines to its
 own floor. The opening's threshold strip carries the boards when the rooms on both sides
 declare an identical `floor boards` spec (same size, joint, direction and origin). The strip
-draws as it does today in every other case.
+draws as it does today in every other case. Each room fills its own wall-centreline box, so
+under an opening the two floors meet at the wall axis, as every floor hatch does. A room drawn
+to the wall faces leaves the threshold blank; that limit is shared by all floor hatches and is
+not part of this change.
 
 ## Output
 
