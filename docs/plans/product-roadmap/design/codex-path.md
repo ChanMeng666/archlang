@@ -53,15 +53,13 @@ For each completed path, we saved both drawings and compared the full bathroom r
 
 ## Standalone chat on claude.ai
 
-**Host and version.**
+**Host and version.** claude.ai in Chrome, with the ArchLang custom connector to the hosted server above. The model picker showed the account's default small model; it was not chosen for this record. The chat UI shows no server or core version. The operator's first message carried a stray skill prefix left in the composer. Claude said it was skipping that skill, so it did not change the run.
 
-**Drawing and diagnostics.**
+**Drawing and diagnostics.** Turn 1 read the spec resource and compiled a first draft with no diagnostics. Strict validation then reported the bed in the bedroom doorway, the shower in the bathroom doorway, the fridge against the kitchen window, and a kitchen without a sink or stove. A second strict round asked for two fixtures to be rotated 180° and flagged the front door's leaf blocking the bathroom door. Claude made the bathroom door sliding. The third strict validation was clean. The final compile rendered in the inline viewer card, A3 landscape at 1:50, about 9.2 × 6.2 m outside. Claude modelled the kitchen as a separate 12.0 m² room, not along one wall of the living room as the brief asked.
 
-**Protected edit.**
+**Protected edit.** The bedroom went from 4,000 to 4,600 mm (14.4 → 16.56 m²). Its window and bed moved, and the outside grew to about 9.8 × 6.2 m. Claude said this exceeds the brief and offered to narrow the living room instead. It said the bathroom's position, size, door and fixtures were unchanged, and that the bathroom's right wall is now exterior because the bedroom no longer runs past it. That claim was read from the source. No `describe` comparison or impact check was made, so on this path preservation was asserted, not measured.
 
-**Failures, retries and time.**
-
-To be filled by the coordinator's claude.ai run.
+**Failures, retries and time.** No tool errors. Two strict-validation rounds failed on turn 1 and each was followed by edits. Turn 1 took about 9 minutes; turn 2 about 2 minutes with one strict validation. Screenshots of the viewer and the turn-2 summary are kept in the private lab.
 
 ## Offline delivery options
 
