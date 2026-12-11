@@ -89,6 +89,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/clear-of-floor-furniture.test.ts` — `FixtureSpec.clearOfFloor`, `FixtureSpec.low` and `FixtureSpec.carries` — a wall-hung TV over a low unit (showcase-redesign SR7.4). Imports `src/fixtures-catalog.ts`, `src/index.ts`, `src/repair.ts`.
 - `test/cli-batch.test.ts` — CLI — batch; runPool — bounded concurrency; aggregateExit — one code for many files; perFileJson — the agent-facing per-file shape. Imports `src/cli/serialize.ts`, `src/index.ts`, `test/helpers/cli.ts`.
 - `test/cli-commands.test.ts` — CLI — fmt; CLI — watch; CLI — manifest / capabilities. Imports `src/index.ts`, `test/helpers/cli.ts`.
+- `test/cli-compile-strict.test.ts` — Strict compile withholds every artifact on warnings and preserves clean output byte for byte. Imports `src/manifest.ts`, `test/helpers/cli.ts`.
 - `test/cli-context.test.ts` — `arch context --section` — bounded agent context. Imports `src/cli/commands-meta.ts`, `src/error-catalog.ts`, `src/manifest.ts`, `test/helpers/cli.ts`.
 - `test/cli-contract.test.ts` — the contract table covers the manifest. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/tmp.ts`, `test/tables/cli-contract-cases.ts`.
 - `test/cli-exit-parse.test.ts` — impact and fmt exit 2 on a plan that does not parse; fmt returns it verbatim and says it refused (EH1.18, AF6). Imports `src/cli/io.ts`, `test/helpers/cli.ts`.

@@ -25,6 +25,7 @@ export const EXERCISED: Record<string, string> = {
   "compile --json": "test/cli-output-paths.test.ts",
   "compile --quiet": "test/cli-human-fix.test.ts",
   "compile --view": "test/cli-plan-json-roundtrip.test.ts",
+  "compile --strict": "test/cli-compile-strict.test.ts",
   "compile --theme": "test/cli-theme.test.ts",
   "batch --out": "test/cli-flag-matrix.test.ts",
   "batch --format": "test/cli-flag-matrix.test.ts",
