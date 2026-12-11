@@ -48,6 +48,7 @@ import {
   KEEP_GRADES,
   KEEP_WORDS,
   KEYWORDS,
+  SCHEDULE_MODIFIERS,
   TITLE_FIELDS,
   WALL_STATUSES,
   WINDOW_KINDS,
@@ -188,7 +189,7 @@ export const STATEMENT_GRAMMAR: Record<string, string> = {
     'level <int> ["Name"] [height <mm>] [slab <mm>] [clear <mm>] { … }   # ONE STOREY = one whole drawing. `height` in the body: E_LEVEL_MIX; `heights.elevation` ACCUMULATES heights (NOT level × height) up from ±0 = the lowest storey or plan-level `datum level <n>`. `slab`: floor build-up UNDER this storey; `clear`: its clear height. Neither draws; `heights` adds `slab`, `clear_height` (the `clear`, else height − slab above) or `clear_height_omitted`; W_CLEAR_HEIGHT_MISMATCH. A plan is single-storey or ALL levels (a drawable statement beside them = E_LEVEL_MIX); settings/`component`/`import`/plan-global `let`/`set` stay OUTSIDE, applying to every level. Integers, unique, 0/negative legal, ASCENDING — lowest = page 1. Ids unique WITHIN a level (see `stair`). `arch compile` writes plan.L<n>.svg (`--level <n>` = one); `describe --json` adds `levels[]`. Plan-level only',
   strip: `strip <${STRIP_DIRS.join("|")}> at (x,y) gap <mm> [height|width <mm>] { room [id=…] size <main>[x<cross>] [label "…"] [uses …] … }   # a row/column of rooms laid end to end: each room's offset is the running sum of the previous extents + gap, and the shared cross dimension is the strip's height (right/left) or width (down/up). Pure sugar — expands to absolute rooms. Plan-level block only`,
   zone: 'zone <id> ["Label"] { … }   # a WING/DEPARTMENT grouping, pure metadata: every statement inside resolves as if the wrapper were deleted. Membership is DECLARED, never inferred from position. Nests (`zone west { zone galleries { … } }` → path `west.galleries`, innermost wins) and is legal wherever a statement is, incl. inside `level`. `describe --json` adds `zones[]` (path/rooms/floor_area_m2; nested rooms roll UP, so summing zones double-counts) + `describe --zone <path>` to read one wing',
-  schedule: `schedule ${SCHEDULE_SUBJECTS.join("|")}   # DERIVED tables, either or both. \`rooms [net]\`: each room's NAME (label, else id), AREA, NET AREA + TOTALs = \`describe --json\`'s \`schedule[]\`, grouped by \`zone\` with SUBTOTALs; \`net\` also stamps each room. \`openings\`: D01…/W01… tags + a DOOR & WINDOW SCHEDULE`,
+  schedule: `schedule ${SCHEDULE_SUBJECTS.join("|")}   # DERIVED tables, either or both. \`rooms [${SCHEDULE_MODIFIERS.rooms}]\`: each room's NAME (label, else id), AREA, NET AREA + TOTALs = \`describe --json\`'s \`schedule[]\`, grouped by \`zone\` with SUBTOTALs; \`net\` also stamps each room. \`openings [${SCHEDULE_MODIFIERS.openings}]\`: D01…/W01… tags (sizes adds width in cm) + a DOOR & WINDOW SCHEDULE`,
   legend: "legend [all]   # LEGEND: hatches, status, window kinds (`all`: + fixtures)",
   notes:
     'notes "…" ["…" …]   # a numbered NOTES table; repeats append. Drawing-only, like `legend` and title `number`/`revision`',
@@ -679,6 +680,8 @@ export function renderLlmSpec(examples: Record<string, string>): string {
   assertVocabRendered(el("fence"), "fence style", FENCE_STYLES);
   assertVocabRendered(st("strip"), "strip direction", STRIP_DIRS);
   assertVocabRendered(st("schedule"), "schedule subject", SCHEDULE_SUBJECTS);
+  for (const s of SCHEDULE_SUBJECTS)
+    assertVocabRendered(st("schedule"), "schedule modifier", [`${s} [${SCHEDULE_MODIFIERS[s]}]`]);
   // The setting lines' own closed sets. `paper`/`north` were previously asserted against
   // the whole document, which was true but imprecise — the assertion should name the line
   // that must carry the set, so a future edit that moves the words elsewhere still fails.

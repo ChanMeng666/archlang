@@ -43,6 +43,7 @@ import type { Arc } from "../geometry/arc.js";
 import type { EdgeLoop } from "../geometry/band.js";
 import type { Side } from "../algebra/d4.js";
 import type { ResolvedSheet } from "../sheet.js";
+import type { PaperOpeningTags } from "../opening-schedule.js";
 import type { FloorMaterial } from "../hatches.js";
 import type { ChromeHide } from "../ast.js";
 
@@ -980,6 +981,10 @@ export interface ResolvedPlan {
   /** `schedule openings` — draw the door/window tags and the DOOR & WINDOW SCHEDULE.
    *  Presentation only, copied from the AST, absent unless the plan opts in. */
   openingSchedule?: boolean;
+  /** Show the width in centimetres on the opening tags. */
+  openingScheduleSizes?: true;
+  /** The storey's sized frames as measured for its issued paper sheet. */
+  _openingTags?: PaperOpeningTags;
   /** `legend` — draw the derived legend (hatches, wall status, opening kinds). Presentation only. */
   legend?: boolean;
   /** `legend all` — the legend also lists the fixture symbols. Presentation only, copied from the AST. */

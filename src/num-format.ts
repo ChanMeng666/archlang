@@ -80,6 +80,14 @@ export function fmtTenthsOf2dp(n: number): string {
   return `${Math.floor(tenths / 10)}.${tenths % 10}`;
 }
 
+/** A positive opening width in mm, printed in cm to two decimals. The hundredths
+ * digit of the mm value decides the tie before unit conversion or rounding. */
+export function fmtWidthCm(mm: number): string {
+  const [whole, fraction = ""] = plainDigits(mm).split(".");
+  const tenths = Number(whole) * 10 + Number(fraction[0] ?? 0);
+  return String((tenths + Number((fraction[1] ?? "0") >= "5")) / 100);
+}
+
 /**
  * The decimal mark a DRAWN number is printed with: `.` unless the plan's `sheet text` says `decimal ","`.
  * It comes from the source, never from the host: no `Intl`, no `toLocaleString`.
