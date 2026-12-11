@@ -28,6 +28,7 @@ import {
   type SceneSummary,
 } from "./describe.js";
 import type { Diagnostic } from "./diagnostics.js";
+import { r2 } from "./describe/shared.js";
 
 type Pt = { x: number; y: number };
 
@@ -520,11 +521,52 @@ export function diffPlans(sourceA: string, sourceB: string, opts: DescribeOption
   return diffSides(sourceA, sourceB, opts, opts);
 }
 
+/** A room's (or the plan's) area and net area on one side, as `describe()` gives them (m²). */
+export interface AreaFact {
+  area_m2: number;
+  net_area_m2?: number;
+}
+
+/**
+ * @internal The areas behind a diff (RM9.46), for `impact --json`, all `describe()`'s own figures
+ * (rounded to 0.01 m²) off the lowest storey, as `changed[]` reads it:
+ * - `pairs`: for each {@link RoomChange} this diff reports (by the object itself), the two rooms
+ *   {@link matchRooms} paired for it. A room row `impact` takes from the diff reads these, so its
+ *   areas are the very rooms its `detail` describes, however assigned ids shifted.
+ * - `rooms`: each side's rooms by id (the first of a repeated id, as `impact` reads elements), for
+ *   a room row `impact` classifies itself (added or removed by id, or changed in another field).
+ * - `totals`: each side's floor area and net floor area.
+ */
+export interface DiffAreas {
+  pairs: Map<RoomChange, { before?: AreaFact; after?: AreaFact }>;
+  rooms: { before: Map<string, AreaFact>; after: Map<string, AreaFact> };
+  totals: { before: AreaFact; after: AreaFact };
+}
+
+const roomArea = (r: RoomSummary): AreaFact => ({
+  area_m2: r.area_m2,
+  ...(r.net_area_m2 !== undefined ? { net_area_m2: r.net_area_m2 } : {}),
+});
+const totalArea = (s: SceneSummary): AreaFact => ({
+  area_m2: s.totals?.floor_area_m2 ?? 0,
+  ...(s.totals?.net_floor_area_m2 !== undefined ? { net_area_m2: s.totals.net_floor_area_m2 } : {}),
+});
+
+/** `after − before`, rounded as `describe()` rounds an area, so `0.1 + 0.2` reads `0.3`. */
+export const areaDelta = (before: number, after: number): number => r2(after - before);
+
 /**
  * @internal {@link diffPlans} with each side read under its own options: `arch impact --against`
- * resolves each file's `import`s against its own directory. Not public API.
+ * resolves each file's `import`s against its own directory. With `areas`, also fills in the
+ * areas behind the diff ({@link DiffAreas}) when both sides resolve. Not public API.
  */
-export function diffSides(sourceA: string, sourceB: string, optsA: DescribeOptions, optsB: DescribeOptions): PlanDiff {
+export function diffSides(
+  sourceA: string,
+  sourceB: string,
+  optsA: DescribeOptions,
+  optsB: DescribeOptions,
+  areas?: DiffAreas,
+): PlanDiff {
   const { summary: before, autoRoomIds: autoBefore, fabric: fabricBefore } = describeWithAutoIds(sourceA, optsA);
   const { summary: after, autoRoomIds: autoAfter, fabric: fabricAfter } = describeWithAutoIds(sourceB, optsB);
   const base: PlanDiff = {
@@ -546,7 +588,24 @@ export function diffSides(sourceA: string, sourceB: string, optsA: DescribeOptio
   if (!base.ok) return base;
 
   const pairs = matchRooms(before.rooms, after.rooms, autoBefore, autoAfter);
+  if (areas) {
+    areas.totals = { before: totalArea(before), after: totalArea(after) };
+    for (const [side, rooms] of [
+      [areas.rooms.before, before.rooms],
+      [areas.rooms.after, after.rooms],
+    ] as const)
+      for (const r of rooms) if (!side.has(r.id)) side.set(r.id, roomArea(r));
+  }
   for (const [a, b] of pairs) {
+    const pushed = base.rooms.length;
+    pushRoomChange(a, b);
+    if (areas && base.rooms.length > pushed)
+      areas.pairs.set(base.rooms[pushed]!, {
+        ...(a ? { before: roomArea(a) } : {}),
+        ...(b ? { after: roomArea(b) } : {}),
+      });
+  }
+  function pushRoomChange(a: RoomSummary | null, b: RoomSummary | null): void {
     if (a && !b) base.rooms.push({ id: a.id, label: a.label, change: "removed", areaBeforeM2: a.area_m2 });
     else if (!a && b) base.rooms.push({ id: b.id, label: b.label, change: "added", areaAfterM2: b.area_m2 });
     else if (a && b) {

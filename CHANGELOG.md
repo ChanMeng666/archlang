@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When `arch fix` applies no fixes and warnings remain, `--json` includes `unfixedWarnings` with the reason for each warning instance.
 - `schedule openings sizes` adds the width in centimetres to each door and window tag, for example `D01 90` and `W01 151`.
 - `room id living …`, with the `=` of `id=living` left out, now reports an `E_PARSE` that names the slip and carries a machine-applicable fix to `id=living`. The form is still refused.
+- `arch impact --json` gives each changed room `area_m2` and `net_area_m2` as `{ before, after, delta }`, and the floor area and net floor area as `totals` (the lowest storey, as `changed[]`). The figures are `describe`'s own. The text report is unchanged.
 
 - A plan that declares `scale` without `paper` now prints `NOT TO SCALE` in its title block. Lint reports `W_SCALE_WITHOUT_PAPER`, and `compile --json` reports whether the scale is physical in `summary.scale_true`.
 - The MCP `link` tool's answer where the installed core cannot make links carries `error_kind: "environment"`, and its description says when to use `compile` instead, that `ok:false` with `errors` still links, and gives an example call (card RM9.18).
