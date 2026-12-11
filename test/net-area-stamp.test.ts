@@ -11,7 +11,7 @@ import { room } from "../src/elements/room.js";
 import { compile, describe as describePlan, format, lint, planToJson, toDxf } from "../src/index.js";
 import { areaNoteFooter } from "../src/chrome-layout.js";
 import { inkExtent, textBox } from "../src/text-layout.js";
-import { fmtAreaTenths } from "../src/num-format.js";
+import { fmtTenthsOf2dp } from "../src/num-format.js";
 import type { RRoom } from "../src/ir.js";
 import { renderSizes } from "../src/sheet.js";
 import { DEFAULT_THEME } from "../src/theme.js";
@@ -125,7 +125,7 @@ suite("schedule rooms net: the stamp", () => {
     for (const r of rooms) {
       expect(r.net_area_m2).toBeDefined();
       expect(printed).toContain(
-        r.net_area_m2 === r.area_m2 ? `${r.area_m2.toFixed(1)} m²` : `${fmtAreaTenths(r.net_area_m2!)} m² net`,
+        r.net_area_m2 === r.area_m2 ? `${r.area_m2.toFixed(1)} m²` : `${fmtTenthsOf2dp(r.net_area_m2!)} m² net`,
       );
     }
   });
@@ -168,14 +168,15 @@ suite("schedule rooms net: the stamp", () => {
 });
 
 suite("schedule rooms net: what the stamp claims", () => {
-  it("reads the two-decimal net figure with toFixed(1) for both schedule forms", () => {
+  it("rounds the table's two decimals half up: 9.45 stamps 9.5, and the centreline stamp keeps toFixed", () => {
     expect(describePlan(ROUND).rooms[0]!.net_area_m2).toBe(9.45);
-    expect(stamps(compile(ROUND).svg)[0]).toBe("9.4 m² net");
-    expect([9.45, 9.95, 0.04, 10.36, 12].map(fmtAreaTenths)).toEqual(["9.4", "9.9", "0.0", "10.4", "12.0"]);
+    expect(stamps(compile(ROUND).svg)[0]).toBe("9.5 m² net");
+    expect([9.45, 9.95, 0.04, 10.36, 12].map(fmtTenthsOf2dp)).toEqual(["9.5", "10.0", "0.0", "10.4", "12.0"]);
     const justBelow = ROUND.replaceAll("3800", "3799");
     expect(describePlan(justBelow).schedule![0]!.net_area_m2).toBe(9.45);
-    expect(stamps(compile(justBelow).svg)[0]).toBe("9.4 m² net");
-    expect(stamps(compile(ROUND.replace("schedule rooms net", "schedule rooms")).svg)[0]).toBe("9.4 m²");
+    expect(stamps(compile(justBelow).svg)[0]).toBe("9.5 m² net");
+    // Owner ruling 2026-12-11: the default stamp is the net figure too (it was the centreline "11.4 m²"), rounded the same way.
+    expect(stamps(compile(ROUND.replace("schedule rooms net", "schedule rooms")).svg)[0]).toBe("9.5 m²");
   });
 
   it("a room nothing was deducted from keeps the bare stamp", () => {
