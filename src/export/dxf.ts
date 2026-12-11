@@ -1435,7 +1435,6 @@ export function toDxf(scene: Scene): string {
   const b = new DxfBuilder(new Set<string>(), undefined, scene.sizes.hatchGap);
   const refiled = wallRefiling(scene);
   const blocks = new BlockTable();
-  let note: string | undefined;
   const partAt = new Map((scene.parts ?? []).map((p) => [p.from, p]));
   b.pair(0, "SECTION");
   b.pair(2, "ENTITIES");
@@ -1449,10 +1448,7 @@ export function toDxf(scene: Scene): string {
     const node = scene.nodes[i]!;
     const write = refiled.get(node);
     if (write) write(b);
-    else {
-      emit(b, node);
-      note ??= node[AREA_BASIS_NOTE];
-    }
+    else emit(b, node);
   }
   // The tables are built after the entities so the LAYER table can declare exactly the
   // conditional layers they referenced, and the tables exactly the blocks they made. Handles
@@ -1479,6 +1475,7 @@ export function toDxf(scene: Scene): string {
   const tables = tablesSection(ids, { layers, ltypes, records, ...(dimStyle ? { dimStyle } : {}) });
   // Allocate the optional note last, so existing entity and table handles keep their identities.
   const footer = new DxfBuilder(b.used, undefined, scene.sizes.hatchGap);
+  const note = scene[AREA_BASIS_NOTE];
   const sheet = note ? writeAreaNote(footer, scene, note) : undefined;
   footer.pair(0, "ENDSEC");
   const endEntities = placeEntities(footer.toString(), ids.modelRecord, h);

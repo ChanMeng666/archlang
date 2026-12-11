@@ -72,6 +72,21 @@ describe("CLI — agent contract", () => {
     }
   });
 
+  it("selecting an accessible upper storey keeps the lowest storey's top-level caption", async () => {
+    const src = `plan "P" {
+      accDescr "Owner description"
+      level 0 { room at (0,0) size 4000x3000 label "Hall" }
+      level 2 { room at (0,0) size 3000x3000 label "Study" }
+    }`;
+    const r = await run(["compile", "-", "--accessible", "--level", "2", "--json"], src);
+    expect(r.status).toBe(0);
+    const { summary } = JSON.parse(r.stdout);
+    expect(summary.caption).toBe(summary.levels[0].caption);
+    expect(summary.caption).toContain("Hall");
+    expect(summary.levels[1].caption).toBe("Owner description");
+    expect(summary.levels[1].caption).not.toBe(summary.caption);
+  });
+
   it("`spec` prints the one-prompt spec, exit 0", async () => {
     const r = await run(["spec"]);
     expect(r.status).toBe(0);

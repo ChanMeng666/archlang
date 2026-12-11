@@ -79,14 +79,18 @@ const API: ArcOpeningsLawApi = {
 // and ASCII are unchanged.
 // Re-taken by card RM4.3f: the reserved blocks' BLOCK and ENDBLK moved from `A-WALL-EXTR` to layer `0`. With that
 // undone all four previous pins reproduce (416e2ecf…, 464d18af…, d28a2228…, bf0c0532…; `test/dxf-pin-projection.test.ts`).
-// RM9.45 adds one DXF sheet note for the room-area basis. dxf-pin-projection.test.ts recovers each prior pin.
+// dxf-pin-projection.test.ts strips the sheet note to reproduce each pre-RM9.45 digest.
 const PINS: ReadonlyArray<readonly [string, string]> = [
+  // RM9.45: one DXF room-area note (was 7eea3c86).
   ["ac4dfc7e6ec86f8519b9e28fa04190e950efcf49ab3e89dfa0ead0499030175c", "inline:every-window-kind-straight"],
+  // RM9.45: one DXF room-area note (was dd3c62b2).
   ["d820448bc5d03b0962897f618958ee108ac8635ebd1ae70c6fd6f282d4d01cf1", "inline:oblique-wall"],
+  // RM9.45: one DXF room-area note (was d5065369).
   ["68f5872f58fd73ffc305dcdde5c80dd92ee5ef00b0c9c761c584260c0ad7a41b", "inline:corner-window"],
   // Re-taken by card ARC3 (#1020): this plan's living room is a rectangle on the chord of the shell's
   // `arc … radius 1900 cw`, so the 1.13 m² bay is standable floor in no room and `lint()` now carries one
   // W_FLOOR_UNASSIGNED for it. Its SVG, describe(), diagnostics and scene are unchanged; was 3129dce9….
+  // RM9.45: one DXF room-area note (was 3ed1c9ef).
   ["ed11b716c7f458816d7956e5d8e0c6eeab995eb0967377ced197468cc2c2f276", "inline:straight-runs-of-a-curved-wall"],
 ];
 

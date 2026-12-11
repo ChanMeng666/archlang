@@ -290,9 +290,9 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
     const s = describe(source, { world: makeNodeWorld(baseDirOf(io, input)), captionAreaBasis: !args.accessible });
     const { ok: _ok, diagnostics: _d, ...summary } = s;
     if (r.caption !== undefined) {
-      summary.caption = r.caption;
       const selected = summary.levels?.find((l) => l.level === args.level);
       if (selected) selected.caption = r.caption;
+      if (selected === summary.levels?.[0]) summary.caption = r.caption;
     }
     emitJson(io, {
       ok: true,
