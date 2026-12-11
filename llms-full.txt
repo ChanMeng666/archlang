@@ -832,12 +832,12 @@ from a file or stdin (`-`). This CLI is the primary agent interface; an optional
   - example: `archlang fmt plan.arch --json` — canonical source plus a `changed` flag, nothing written
 
 **`archlang repair`** — explicit source-to-source corrector (furniture out of walls) + change log
-  - input: <file.arch|-> → output: corrected source + change log on stderr; exits 0 on a plan that does not parse (nothing is changed; the reason is in `unresolved[]` of --json)
+  - input: <file.arch|-> → output: compilable source + change log on stderr; exits 2 without writing source if it cannot compile at the destination. --json reports the original source and unresolved reasons on an unparseable input (exit 0)
   - flags: `--out|-o <file|->` output file for the corrected source, or '-' for stdout (default: stdout) · `--expected-hash <sha256>` refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock · `--json` structured result on stdout, messages on stderr · `--quiet|-q` suppress human messages on stderr
   - example: `archlang repair plan.arch --json` — the geometric corrector: `source` + a `changes[]` log of every furniture move
 
 **`archlang fix`** — apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fixpoint)
-  - input: <file.arch|-> → output: fixed source (to the input file or -o) + a unified diff and change log on stderr
+  - input: <file.arch|-> → output: fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json)
   - flags: `--out|-o <file|->` output file for the fixed source, or '-' for stdout (default: rewrite the input file in place) · `--unsafe` also apply `maybe-incorrect` fixes (default: machine-applicable only) · `--dry-run` compute the result but do not write it (the diff preview still prints) · `--backup` before rewriting a file in place, save the original bytes to <file>.bak · `--force` keep a pass even if it raises the error count · `--expected-hash <sha256>` refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock · `--import-root <dir>` read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read · `--json` structured result on stdout, messages on stderr · `--quiet|-q` suppress human messages on stderr
   - example: `archlang fix plan.arch --dry-run` — preview the exact unified diff `fix` would write, changing nothing on disk
 

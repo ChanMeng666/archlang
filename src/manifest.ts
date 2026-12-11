@@ -906,7 +906,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "corrected source + change log on stderr; exits 0 on a plan that does not parse (nothing is changed; the reason is in `unresolved[]` of --json)",
+      "compilable source + change log on stderr; exits 2 without writing source if it cannot compile at the destination. --json reports the original source and unresolved reasons on an unparseable input (exit 0)",
     examples: [
       {
         cmd: "archlang repair plan.arch --json",
@@ -936,7 +936,8 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       QUIET_FLAG,
     ],
     input: "<file.arch|->",
-    output: "fixed source (to the input file or -o) + a unified diff and change log on stderr",
+    output:
+      "fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json)",
     examples: [
       {
         cmd: "archlang fix plan.arch --dry-run",

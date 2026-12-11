@@ -1,7 +1,10 @@
 /** arch fix; arch suggest. */
 
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runArch } from "./helpers/cli.js";
+import { withTmpDir } from "./helpers/tmp.js";
 
 /**
  * CLI integration for `arch fix` (T2d) and `arch suggest` (T2f). Runs the CLI
@@ -52,6 +55,21 @@ const NO_ENTRANCE = `plan "NoEntrance" {
 }`;
 
 describe("arch fix", () => {
+  it("explains each warning instance when no fix applies", async () => {
+    const linted = JSON.parse((await run(["lint", "-", "--json"], WORKSHOP)).stdout).diagnostics;
+    const report = JSON.parse((await run(["fix", "-", "--dry-run", "--json"], WORKSHOP)).stdout);
+    expect(report.applied).toEqual([]);
+    expect(report.unfixedWarnings.map((w: { message: string }) => w.message)).toEqual(
+      linted.map((w: { message: string }) => w.message),
+    );
+    expect(report.unfixedWarnings.filter((w: { code: string }) => w.code === "W_FURNITURE_OVERLAP")).toHaveLength(2);
+    const human = await run(["fix", "-", "--dry-run"], WORKSHOP);
+    for (const w of report.unfixedWarnings) {
+      expect(w.reason).toMatch(/hint only|needs an author decision/);
+      expect(human.stderr).toContain(`[${w.code}] ${w.message} — ${w.reason}`);
+    }
+  });
+
   it("`fix - --dry-run --json` reports the applied fixes and streams to stdout, exit 0", async () => {
     const r = await run(["fix", "-", "--dry-run", "--json"], OFF_WALL);
     expect(r.status).toBe(0);
@@ -61,6 +79,7 @@ describe("arch fix", () => {
     expect(j.applied).toHaveLength(1);
     expect(j.applied[0].code).toBe("W_DOOR_OFF_WALL");
     expect(j.applied[0].applicability).toBe("machine-applicable");
+    expect(j).not.toHaveProperty("unfixedWarnings");
   }, 30000);
 
   it("`fix - -o -` emits the corrected source with the door attached", async () => {
@@ -77,6 +96,73 @@ describe("arch fix", () => {
     expect(j.passes).toBe(0);
     expect(j.applied).toHaveLength(0);
   }, 30000);
+});
+
+const WORKSHOP = `plan "Workshop" {
+  units mm
+  room id=main at (0,0) size 6000x4000
+  room id=store at (6000,0) size 2000x4000
+  wall id=rail partition thickness 100 { (6000,0) (6000,4000) }
+  furniture desk id=desk at (2000,1200) size 1000x1400
+  furniture table id=bench at (2600,1500) size 600x600
+  furniture chair id=reader at (2600,3000) size 400x400 facing bench
+  furniture chest id=box at (5400,700) size 400x700
+  furniture shelf id=shelf against wall rail offset 1000 side left size 800x400
+}`;
+
+describe("arch repair output", () => {
+  it("reports a stationary dependent of a safe move and identifies a room-edge anchor", async () => {
+    const source = WORKSHOP.replace("2600,3000", "2850,3000").replace(
+      "against wall rail offset 1000 side left",
+      "against main.right offset 1000",
+    );
+    const report = JSON.parse((await run(["repair", "-", "--json"], source)).stdout);
+    expect(report.changes.map((c: { id: string }) => c.id)).toEqual(["bench"]);
+    expect(report.unresolved).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "reader", reason: expect.stringContaining('target "bench" moved') }),
+        expect.objectContaining({ id: "shelf", reason: expect.stringContaining("against main.right") }),
+      ]),
+    );
+    expect((await run(["compile", "-", "--json"], report.source)).status).toBe(0);
+  });
+
+  it("keeps a facing target in place, reports its dependent and wall anchor, and commits independent moves", async () => {
+    const source = WORKSHOP.replace("\n}", "\n  furniture stool id=spare at (2050,1150) size 300x300\n}");
+    await withTmpDir(async (dir) => {
+      const target = join(dir, "output.arch");
+      expect((await run(["compile", "-", "--json"], source)).status).toBe(0);
+      const r = await run(["repair", "-", "-o", target], source);
+      expect(r.status).toBe(0);
+      expect(r.stderr).toMatch(/bench: .*E_FACING_MISS.*reader/);
+      expect(r.stderr).toMatch(/shelf: .*against wall rail/);
+      expect(r.stderr).toContain("moved spare");
+      expect((await run(["compile", target, "--json"])).status).toBe(0);
+      const output = readFileSync(target, "utf8");
+      expect(output).toContain("facing bench");
+      expect(output).toContain("against wall rail");
+      expect(output.match(/\bfurniture\b/g)).toHaveLength(6);
+      expect(output.match(/\broom id=/g)).toHaveLength(2);
+      expect((await run(["repair", "-"], output)).stdout).toBe(output);
+    });
+  });
+
+  it("refuses invalid source on stdout and leaves absent and existing destinations alone", async () => {
+    const invalid = WORKSHOP.replace("facing bench", "facing missing");
+    await withTmpDir(async (dir) => {
+      const target = join(dir, "output.arch");
+      const refused = await run(["repair", "-", "-o", target], invalid);
+      expect(refused.status).toBe(2);
+      expect(refused.stderr).toContain("E_FACING_TARGET");
+      expect(existsSync(target)).toBe(false);
+      writeFileSync(target, "original bytes");
+      expect((await run(["repair", "-", "-o", target], invalid)).status).toBe(2);
+      expect(readFileSync(target, "utf8")).toBe("original bytes");
+      const stream = await run(["repair", "-"], invalid);
+      expect(stream.status).toBe(2);
+      expect(stream.stdout).toBe("");
+    });
+  });
 });
 
 describe("arch suggest", () => {

@@ -524,7 +524,7 @@ $ archlang fmt plan.arch --write
 
 explicit source-to-source corrector (furniture out of walls) + change log
 
-**Input:** `<file.arch|->` · **Output:** corrected source + change log on stderr; exits 0 on a plan that does not parse (nothing is changed; the reason is in `unresolved[]` of --json)
+**Input:** `<file.arch|->` · **Output:** compilable source + change log on stderr; exits 2 without writing source if it cannot compile at the destination. --json reports the original source and unresolved reasons on an unparseable input (exit 0)
 
 | Flag | Does |
 | --- | --- |
@@ -547,7 +547,7 @@ $ archlang repair plan.arch -o repaired.arch
 
 apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fixpoint)
 
-**Input:** `<file.arch|->` · **Output:** fixed source (to the input file or -o) + a unified diff and change log on stderr
+**Input:** `<file.arch|->` · **Output:** fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json)
 
 | Flag | Does |
 | --- | --- |

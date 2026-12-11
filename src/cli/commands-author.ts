@@ -186,6 +186,15 @@ export function cmdRepair(args: Args, io: CliIo): number {
       return EXIT.OK;
     }
     const target = args.o;
+    // Compile in the output file's import context: relocating even an unchanged
+    // plan can break a relative import. JSON above is a report and writes no plan.
+    const world = makeNodeWorld(baseDirOf(io, target && target !== "-" ? target : input));
+    const errors = compile(r.source, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
+    if (errors.length) {
+      if (!args.quiet) io.stderr.write("  repair could not compile the output; nothing written\n");
+      emitDiagnosticsHuman(io, r.source, errors, args.quiet);
+      return EXIT.USER;
+    }
     if (target && target !== "-") {
       const w = writeBack({ io, args, read, target, bytes: r.source });
       if ("code" in w) return w.code;
@@ -281,9 +290,12 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   let current = source;
   let passes = 0;
   let stopReason: string | undefined;
+  let lastDiags: Diagnostic[] = [];
+  const declined = new Map<FixSuggestion, string>();
 
   for (let pass = 0; pass < MAX_PASSES; pass++) {
     const diagnostics = diagsOf(current);
+    lastDiags = diagnostics;
     const fixes: FixSuggestion[] = [];
     const codeOf = new Map<FixSuggestion, string | undefined>();
     for (const d of diagnostics) {
@@ -302,7 +314,10 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     // A pass where every fix is skipped is precisely the case an author most needs the
     // reason for — "this fix belongs to imported module X, edit that file" — and reporting
     // it only on a productive pass swallowed it exactly then.
-    for (const s of report.skipped) skipped.push({ code: codeOf.get(s.suggestion), reason: s.reason });
+    for (const s of report.skipped) {
+      skipped.push({ code: codeOf.get(s.suggestion), reason: s.reason });
+      declined.set(s.suggestion, s.reason);
+    }
     if (report.applied.length === 0) break; // zero progress (all skipped/placeholders)
 
     const errBefore = diagnostics.filter((d) => d.severity === "error").length;
@@ -329,7 +344,27 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
 
   // Residue: distinct codes of remaining problems the loop could not clear (errors,
   // or diagnostics that still carry a fix it declined to auto-apply).
-  const finalDiags = diagsOf(current);
+  const finalDiags = applied.length ? diagsOf(current) : lastDiags;
+  const unfixedWarnings = applied.length
+    ? []
+    : finalDiags
+        .filter((d) => d.severity === "warning")
+        .map((d) => {
+          const [fix] = rankFixes(d.fixes ?? []);
+          let reason: string;
+          if (!fix)
+            reason = d.hints?.length
+              ? `hint only: ${d.hints.join(" ")}`
+              : "no automatic edit; needs an author decision";
+          else if (declined.has(fix)) reason = declined.get(fix)!;
+          else if (fix.applicability === "maybe-incorrect" && !args.unsafe)
+            reason = `needs review (--unsafe): ${fix.title}`;
+          else if (fix.applicability === "has-placeholders") reason = `needs values from the author: ${fix.title}`;
+          else if (fix.applicability === "unspecified")
+            reason = `needs review (unspecified applicability): ${fix.title}`;
+          else reason = stopReason ?? "no automatic edit";
+          return { code: d.code, message: d.message, span: d.span, file: d.file, level: d.level, reason };
+        });
   const unresolved = [
     ...new Set(
       finalDiags.filter((d) => d.severity === "error" || d.fixes?.length).flatMap((d) => (d.code ? [d.code] : [])),
@@ -368,6 +403,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     if (wrote && target !== "-") out.written_hash = sha256Hex(current);
     // The fixed text's own revision (what `diff` produces): `written_hash` when it was written here.
     out.output_hash = sha256Hex(current);
+    if (unfixedWarnings.length) out.unfixedWarnings = unfixedWarnings;
     emitJson(io, out);
   } else {
     if (target === "-" && !args.dryRun) io.stdout.write(current);
@@ -377,8 +413,11 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
       for (const s of skipped) io.stderr.write(`  skipped${s.code ? ` [${s.code}]` : ""}: ${s.reason}\n`);
       if (stopReason) io.stderr.write(`  ⚠ ${stopReason}\n`);
       if (backup) io.stderr.write(`  backup: ${backup}\n`);
-      if (applied.length === 0) io.stderr.write("  (no fixes applied)\n");
-      else if (args.dryRun) io.stderr.write("  (dry run — nothing written)\n");
+      if (applied.length === 0) {
+        io.stderr.write("  (no fixes applied)\n");
+        for (const w of unfixedWarnings)
+          io.stderr.write(`  [${w.code}] ${w.file ? w.file + ": " : ""}${w.message} — ${w.reason}\n`);
+      } else if (args.dryRun) io.stderr.write("  (dry run — nothing written)\n");
       else if (wrote && target !== "-")
         io.stderr.write(
           `✓ ${input} → ${target} (${applied.length} fix${applied.length === 1 ? "" : "es"}, ${passes} pass${passes === 1 ? "" : "es"})\n`,
