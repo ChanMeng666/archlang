@@ -91,19 +91,20 @@ reported; its pieces are never scattered round the other uses.
 > corner (`top` and `bottom` from `left`, `left` and `right` from `top`) to the piece's centre.
 > The amendment:
 >
-> - **A run may be written on a room edge.** When the wall behind a use's run has no id a
->   statement can name, the stage writes every wall piece of that use as
->   `furniture <kind> against <room>.<edge> offset <mm> in <room>`: the piece at the head of the
->   run (the kitchen's sink), each piece that follows it (stove, fridge), and its worktops,
->   a worktop spilled onto another wall and the hob's landing worktops included. `<room>` is the
->   room being furnished, the edge the one the wall stands on. The pieces take the positions they
->   would take on a named wall; only the numbers change, because an edge's offsets run left to
->   right or top to bottom whichever way the wall was drawn.
+> - **A run may be written on a room edge.** For a use that has a run (today the kitchen), when
+>   the wall behind one of its wall pieces has no id a statement can name, the stage writes that
+>   piece as `furniture <kind> against <room>.<edge> offset <mm> in <room>`: whichever piece the
+>   layout places first (the sink in the usual order, a worktop when the hob's run is laid first),
+>   each piece that follows it, its worktops (a worktop spilled onto another wall and the hob's
+>   landing worktops included), and a piece offered where it touches a piece already placed.
+>   `<room>` is the room being furnished, the edge the one the wall stands on. The statement names
+>   the edge instead of the wall, has no `side`, and counts its offset from the edge's start
+>   corner, whichever way the wall was drawn; the piece stands where it would on a named wall.
 > - **Only on a walled span.** The stage offers an edge position only where walls of one
 >   thickness standing on the edge line cover the piece's whole span (one wall or several in line),
->   and none of that span is declared `open between`. The form also accepts a piece on an edge with no wall, backing onto
->   the line; the stage does not write that, because a kitchen run belongs against a wall. Any
->   other case the form refuses (an `E_FURN_AGAINST*` code) is not offered. A kitchen whose run
+>   and none of that span is declared `open between`. The form also accepts a piece on an edge with
+>   no wall, backing onto the line; the stage does not write that, because a kitchen run belongs
+>   against a wall. Any other case the form refuses (an `E_FURN_AGAINST*` code) is not offered. A kitchen whose run
 >   finds no such span is left out and reported as today. An edge of an orthogonal polygon room is
 >   tried only where `<room>.<edge>` names one run. On a plan with `level` blocks the form is
 >   written inside that storey's block, where `<room>` is that storey's room.
@@ -112,15 +113,18 @@ reported; its pieces are never scattered round the other uses.
 >   bath), with no id behind it, keeps the anchored form decision 5 gives it. A wall that has an id
 >   is still written `against wall <id>`. The furnish table is unchanged, and so is what
 >   `against <room>.<edge>` means.
-> - **Laws.** "Relative" reads: every statement written is `against wall`,
->   `against <room>.<edge>` or `in <room> anchor`, never `at (x,y)`. "Run" reads: a use's wall
->   fixtures sit on one wall or one room edge, each touching the next. The compile-check bound is
->   unchanged. Where this decision or its amendments say "the two forms" or "both forms", read the
->   three forms above once this amendment is accepted.
+> - **Laws.** In "Relative", the forms written are `against wall`, `against <room>.<edge>` and
+>   `in <room> anchor`, never `at (x,y)`. In "Run", a room edge stands where a wall does; the law
+>   is otherwise unchanged. The compile-check bound is unchanged. Where this decision or its
+>   amendments say "the two forms" or "both forms", read the three forms above once this amendment
+>   is accepted.
 >
-> What it moves: only `finish()`'s result, for a room whose kitchen use the stage left out because
-> the wall behind its run has no id. Such a room gains the run where the gate takes it; in a room
-> with several uses the kitchen, placed first (decision 3), can move the other uses' pieces. The
+> What it moves: only `finish()`'s result, and only for a kitchen use in a room with a wall that
+> has no id. A kitchen the stage leaves out today for that reason gains its run where the gate
+> takes it; in a room with several uses the kitchen, placed first (decision 3), can move the other
+> uses' pieces. A kitchen furnished today with a piece on such a wall (a sink in the anchored form
+> beside a run on a named wall) has that piece written in the edge form, and its run may now take
+> a wall it could not before, since the stove can follow a piece written on an edge. The
 > implementation lists every such room it moves. `compile()`, `describe()` and `lint()` of every
 > example do not move. Checked before drafting, on `main` at 2026-12-11: a two-room
 > `walls from rooms` plan with an empty kitchen comes back from
