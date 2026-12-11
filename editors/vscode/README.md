@@ -29,13 +29,13 @@ Same source, plan and 3D preview. The 3D preview is extruded from the same .arch
 ## Features
 
 - **Syntax highlighting** for `.arch` files, including metric unit suffixes such as `4m`, `40cm` and `20mm`.
-- **Live diagnostics**: compiler errors and warnings appear as squiggles and in the Problems panel as you type.
+- **Live diagnostics**: the compiler's errors and warnings appear as squiggles and in the Problems panel as you type. Lint warnings, the checks `archlang lint` and `archlang validate` add on top (for example `W_ROOM_DISCONNECTED`, a room with no door or opening), do not appear there yet: run `npx -y @chanmeng666/archlang lint plan.arch`, or open the plan in the [playground](https://playground.archlang.uk), whose checks panel lists them. The `help` lines `archlang compile` prints under a diagnostic, such as the "did you mean" for a misspelt name, are not shown in the editor yet. The editor does not resolve `import`, so a plan that imports another file shows unresolved-import and unknown-component errors, and warnings that follow from them, that `archlang compile` does not, and none of the diagnostics inside the imported file.
 - **Hover**: documentation for the element or keyword under the cursor.
-- **Completion**: context-aware suggestions.
-- **Go to definition**: jump to where an id, binding or component is defined.
-- **Rename**: rename an id across the document.
+- **Completion**: keywords, elements, built-in functions and the `let` names, parameters, loop variables and components declared in this file that are in scope; fixture categories after `furniture`; `flight` and `landing` inside a block `stair`. Room and wall ids are not offered yet, for example after `door between`.
+- **Go to definition**: jump from a use of a `let` name, component parameter, loop variable or component declared in this file to where it is declared. Room and wall ids are not followed.
+- **Rename**: rename a `let` name, component parameter or loop variable together with every use of it in the document. Renaming a component changes its declaration and its direct calls but not its `place` uses; fix those by hand. Room and wall ids are not renamed.
 - **Formatting**: Format Document formats `.arch` files the same way as `archlang fmt`. Enable `editor.formatOnSave` to format when you save.
-- **Signature help**: parameter hints for functions and components.
+- **Signature help**: parameter hints for functions and for components declared in this file.
 - **Quick fixes**: apply a diagnostic's suggested fix with one action.
 
 ## Floor plans in Markdown preview
