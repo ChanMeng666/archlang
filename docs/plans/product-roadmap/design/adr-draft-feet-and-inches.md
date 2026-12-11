@@ -1,6 +1,6 @@
 # Draft ADR: feet and inches as a plan unit
 
-- **Status:** Draft, **awaiting the owner**. Nothing here is decided. Once the owner rules, the
+- **Status:** Draft. D0–D7 decided by owner-delegated ruling RM-D196 (`../rulings.md` §6.83): D0 (a), split into a seams-first card and a syntax-and-display card; D1–D7 as recommended. The
   implementing PR turns this into `docs/adr/00NN-…`. That PR removes the card and ruling ids and the
   private paths, because an ADR is public copy (`test/adr-public-copy.test.ts`).
 - **Card:** RM9.8. Design: [`feet-and-inches.md`](feet-and-inches.md).
