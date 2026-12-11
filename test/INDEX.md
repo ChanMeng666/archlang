@@ -404,7 +404,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/lsp-features.test.ts` — T5.3 — full LSP feature core (pure functions over source + offset). Imports `src/elements/fixtures-glyphs.ts`, `src/fixtures-catalog.ts`, `src/index.ts`.
 - `test/main-entrance.test.ts` — PS0.10 — the main entrance. Imports `src/analyze.ts`, `src/analyze/entrance.ts`, `src/index.ts`, `src/ir.ts`, `test/helpers/corpus.ts`.
 - `test/main-red.test.ts` — scripts/main-red.mjs and .claude/hooks/red-main-gate.mjs: no agent merge on a red `main` unless declared the fix. Imports `test/helpers/tmp.ts`.
-- `test/markdown.test.ts` — extractArchBlocks; rewriteMarkdown; CLI — md format handling. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/cli.ts`.
+- `test/markdown.test.ts` — extractArchBlocks; rewriteMarkdown; CLI — md format handling and --keep-source. Imports `src/cli/io.ts`, `src/index.ts`, `src/markdown.ts`, `test/helpers/cli.ts`.
 - `test/material-vocabulary.test.ts` — The material vocabulary is written twice — the core's `FIXTURE_MATERIALS` (what the `rendered` theme tints by, `src/elements/fixtures-glyphs.ts`) and archlang-3d's `MATERIAL_SLOTS` (what the GLB writer and the viewer... Imports `src/elements/fixtures-glyphs.ts`.
 - `test/merge-train.test.ts` — scripts/merge-train.mjs: land several reviewed PRs with one full CI run, the three laws kept. Imports `test/helpers/tmp.ts`.
 - `test/meter-headers.test.ts` — Every `src/` module that charges the evaluation-step meter says so in its header comment (engineering-health A-F13, cards EH2.2/EH2.7).

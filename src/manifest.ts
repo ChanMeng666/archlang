@@ -537,6 +537,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         description: "rewritten Markdown file, or '-' for stdout (default: <name>.out.md)",
       },
       { flag: "--format", alias: "-f", arg: "<svg|png>", description: "image format for the blocks (default svg)" },
+      {
+        flag: "--keep-source",
+        description: "keep each rendered block's source after its image, folded in a <details> element",
+      },
       WIDTH_FLAG,
       SCALE_FLAG,
       OVERLAY_FLAG,
@@ -559,6 +563,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang md doc.md -f png --error-svg --json",
         note: "PNG images; a broken block still yields an error card",
+      },
+      {
+        cmd: "archlang md doc.md --keep-source",
+        note: "each image followed by its source, folded, so readers can copy the plan",
       },
     ],
   },

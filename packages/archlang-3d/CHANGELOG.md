@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- `archlang3d --version` (and `-V`) prints the package version, in the same format as `archlang --version`
+  (card RM9.60).
+
 ## [0.11.1] - 2026-12-05
 
 The core peer range stays `^1.61.0` (`MIN_CORE`): nothing below reads a core export that 1.61.0 lacks.

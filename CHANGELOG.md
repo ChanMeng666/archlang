@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `arch repair --import-root <dir>` sets the root for resolving imports.
+- `archlang md --keep-source` keeps each rendered block's source after its image, folded in a `<details>` element. Without the flag the output is unchanged.
+- `archlang3d --version` prints the 3D preview package's version.
 - When `arch fix` applies no fixes and warnings remain, `--json` includes `unfixedWarnings` with the reason for each warning instance.
 - `schedule openings sizes` adds the width in centimetres to each door and window tag, for example `D01 90` and `W01 151`.
 

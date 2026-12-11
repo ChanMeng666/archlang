@@ -104,3 +104,14 @@ export function rewriteMarkdown(
   }
   return out;
 }
+
+/**
+ * The replacement `archlang md --keep-source` writes for a rendered block: the image first, then
+ * the block's own text (its fences, info string and indentation verbatim) folded in a `<details>`
+ * element, so the rendered document shows the plan and keeps the source a reader can copy. Blank
+ * lines around the fence let a Markdown renderer read it as a code block inside the HTML element.
+ */
+export function keepSourceReplacement(md: string, block: ArchBlock, image: string): string {
+  const fence = md.slice(block.range[0], block.range[1]);
+  return `${image}\n\n<details>\n<summary>ArchLang source</summary>\n\n${fence}\n\n</details>`;
+}

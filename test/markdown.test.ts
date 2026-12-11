@@ -1,4 +1,4 @@
-/** extractArchBlocks; rewriteMarkdown; CLI — md format handling. */
+/** extractArchBlocks; rewriteMarkdown; CLI — md format handling and --keep-source. */
 
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FORMAT_LIST } from "../src/cli/io.js";
 import { extractArchBlocks, rewriteMarkdown } from "../src/index.js";
+import { keepSourceReplacement } from "../src/markdown.js";
 import { runArch } from "./helpers/cli.js";
 
 /**
@@ -132,4 +133,46 @@ describe("CLI — md format handling", () => {
     expect(r.status).toBe(3);
     expect(r.stderr.trim()).toBe(`error: unknown format "bogus" (use ${FORMAT_LIST})`);
   }, 60000);
+});
+
+/**
+ * RM9.60: `archlang md --keep-source` keeps each rendered block's source after its image, folded
+ * in a `<details>` element; without the flag the output is byte-for-byte what it was.
+ */
+describe("CLI — md --keep-source (RM9.60)", () => {
+  const FENCE = '```arch\nplan "P" { units mm room at (0,0) size 3000x3000 label "Hall" }\n```';
+
+  it("without the flag, the rewritten Markdown is exactly the image link (the default is unchanged)", async () => {
+    const { dir, doc } = writeDoc();
+    const out = join(dir, "doc.out.md");
+    expect((await run(["md", doc, "-o", out, "--quiet"])).status).toBe(0);
+    expect(readFileSync(out, "utf8")).toBe("# doc\n\n![Floor plan 1](doc.out-1.svg)\n");
+  }, 60000);
+
+  it("with the flag, the image comes first and the fenced source follows, folded", async () => {
+    const { dir, doc } = writeDoc();
+    const out = join(dir, "doc.out.md");
+    expect((await run(["md", doc, "-o", out, "--keep-source", "--quiet"])).status).toBe(0);
+    expect(readFileSync(out, "utf8")).toBe(
+      `# doc\n\n![Floor plan 1](doc.out-1.svg)\n\n<details>\n<summary>ArchLang source</summary>\n\n${FENCE}\n\n</details>\n`,
+    );
+  }, 60000);
+
+  it("a block that fails to render stays as written, once", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "arch-md-"));
+    const doc = join(dir, "bad.md");
+    const bad = "```arch\nplan {\n```\n";
+    writeFileSync(doc, bad, "utf8");
+    const out = join(dir, "bad.out.md");
+    expect((await run(["md", doc, "-o", out, "--keep-source", "--quiet"])).status).toBe(2);
+    expect(readFileSync(out, "utf8")).toBe(bad);
+  }, 60000);
+
+  it("the pure splice: keepSourceReplacement puts the image first and the block verbatim after", () => {
+    const md = "x\n\n  ~~~arch title=a\n  plan x\n  ~~~\n";
+    const [b] = extractArchBlocks(md);
+    expect(keepSourceReplacement(md, b!, "![p](p.svg)")).toBe(
+      "![p](p.svg)\n\n<details>\n<summary>ArchLang source</summary>\n\n  ~~~arch title=a\n  plan x\n  ~~~\n\n</details>",
+    );
+  });
 });

@@ -161,6 +161,7 @@ render every ```arch block in a Markdown file and rewrite to image links
 | --- | --- |
 | `--out, -o <out.md\|->` | rewritten Markdown file, or '-' for stdout (default: &lt;name&gt;.out.md) |
 | `--format, -f <svg\|png>` | image format for the blocks (default svg) |
+| `--keep-source` | keep each rendered block's source after its image, folded in a &lt;details&gt; element |
 | `--width, -w <px>` | page width hint in pixels |
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |
 | `--overlay <circulation>` | draw an opt-in diagnostic overlay (circulation walks + bottleneck markers); default output is unchanged |
@@ -181,6 +182,9 @@ $ archlang md README.md -o README.out.md --json
 
 # PNG images; a broken block still yields an error card
 $ archlang md doc.md -f png --error-svg --json
+
+# each image followed by its source, folded, so readers can copy the plan
+$ archlang md doc.md --keep-source
 ```
 
 ### `archlang preview`
