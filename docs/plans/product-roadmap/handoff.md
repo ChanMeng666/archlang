@@ -13,6 +13,8 @@
 
 首次使用走查从 [PS-F1](cards.md#ps-f1) 开始。把页面实测、代理走查和真人观察分栏记录，先核实第一次操作的阻塞，再按 [PS-F2](cards.md#ps-f2) 逐页复测。排期见 [v3](v3.md) §3。
 
+**SVG 与改图解释（[RM-D195](rulings.md#rm-d195)）。** 下一步在原走查完成后问读者如何判断连带变化，并按 [SR7.66](../showcase-redesign/README.md#svg-isolation) 核对 ArchLive 普通图、配色图和旧图的实际隔离。先记录受影响的宿主，别从合成样例推断线上受影响。按 [v3 §3](v3.md#svg-work) 取卡。RM9.46 提供面积字段后做 [RM9.49](cards.md#rm9-49)，不等通用差异命令。调序、换铰侧、移门和吸附的反例归 RM2.2。[RM9.49a](cards.md#rm9-49a) 仍需读者误判的证据。
+
 **2026-12-10/11 恢复点。** 1.73.0 已发布（§3）。下次发布等所有者另行决定。eval 暂不复测（RM-D185），ArchCanvas 的核心升级仍由所有者暂缓。
 
 - 独立社区包 `archlang-mep` 的静态样图已上 README、文档首页、扩展页与 playground（#1373，RM-D184）。夜间兼容哨兵已落地（#1374，RM9.70、RM-D186）。发布检查读取提示性结果。只按包的最新发布版计算连续不兼容，超过 30 天或作者放弃维护时按 RM-D186 派生接管。
@@ -34,11 +36,11 @@
 | 本地核心 | 本机，Codex 执行者 1 | RM9.41 → RM9.54 → RM9.42 → RM9.43 → RM9.45 → RM9.62(1) → RM9.67 阶段 A | `src/` | 列车 |
 | 本地第二 | 本机，Codex 执行者 2 | RM9.81（外部 PR #1399）→ 余项（`describe()` 不载入 Plan JSON 导出器的 vitest 反向断言；`test/tables/equivariance-known.ts` 的过期行号）→ RM9.25（要用 Chrome 跑独立对话） | fork PR、`test/` | 列车或单独合并 |
 
-**Cloud lane B result (2026-12-11).** All five cards landed as design notes, no source byte changed: RM9.23 [drawing-presentation-audit.md](design/drawing-presentation-audit.md) (#1404), RM9.30 [as-built-reading.md](design/as-built-reading.md) (#1407), RM9.34 [sheet-layout.md](design/sheet-layout.md) (#1410), RM9.65 [clear-dimensions.md](design/clear-dimensions.md) (#1412), RM9.66 audit [room-type-checks.md](design/room-type-checks.md) (#1415). Owner decisions they raise: a `record as-built` language form and whether `E_OPENING_NIB` stays a refusal in a record (RM9.30 §6); an `entry` row in the furnish table (RM9.23 C2). Next cards they propose, not yet filed: `finish` furnishes a kitchen under `walls from rooms` with `against <room>.<edge>` (RM9.23 C1, needs an ADR 0025 amendment); the four opt-in sheet forms in RM9.34 §5, after RM9.17 frees spec room; `clear <W>x<D>` rooms (RM9.65); the five RM9.66 follow-ups (dishwasher door vs what stands opposite, NKBA aisle grading, an intent `fixtures` count, door swing into fixture clearance in the accessibility profile, NDSS storage).
+**Cloud lane B result (2026-12-11).** All five cards landed as design notes, no source byte changed: RM9.23 [drawing-presentation-audit.md](design/drawing-presentation-audit.md) (#1404), RM9.30 [as-built-reading.md](design/as-built-reading.md) (#1407), RM9.34 [sheet-layout.md](design/sheet-layout.md) (#1410), RM9.65 [clear-dimensions.md](design/clear-dimensions.md) (#1412), RM9.66 audit [room-type-checks.md](design/room-type-checks.md) (#1415). Owner decisions they raise: a `record as-built` language form and whether `E_OPENING_NIB` stays a refusal in a record (RM9.30 §6); an `entry` row in the furnish table (RM9.23 C2). The follow-ups are tracked in RM9.82–RM9.92. The kitchen case belongs to RM9.82 and still requires the ADR 0025 amendment. The cards’ proposed positions do not set the order in v3.
 
 本地协调者另管：替云端跑列车（云端不能跑 `npm run train`）；约 2026-12-17 的 TR25 复测；约 2026-12-22 用 Chrome 检查插件申诉 CASE-E4AEBBE0。RM9.68（#1381）由另一场会话评审，不在本表。
 
-**首次使用与交付。** 按 [v3 §3](v3.md) 的阶段 0 记录一次从示例到第一次成功修改的路径。图纸辨识度并入 RM9.23 的设计稿，Codex 和聊天客户端的入口并入 RM9.25 的设计稿。实现仍按各卡在阶段 1b 和视觉轨的位置。核对新 issue 时先检查是否来自同一项目，再决定是否满足独立来源触发条件。
+**首次使用与交付。** 按 [v3 §3](v3.md) 的阶段 0 记录一次从示例到第一次成功修改的路径。图纸辨识度查 RM9.23 已完成的审计，厨房缺件查 RM9.82，Codex 和聊天客户端的入口并入 RM9.25 的设计稿。实现仍按各卡在阶段 1b 和视觉轨的位置。核对新 issue 时先检查是否来自同一项目，再决定是否满足独立来源触发条件。
 
 **从实测住宅接手一次修改。** 按 [v3 §3](v3.md) 的既有顺序，在 [RM9.65、RM9.66、AF13](cards.md) 分别验收卷尺净尺寸、房间实际使用和受保护元素；测量师 DXF 的读入留在 [BW16](../borrow-archify-section/README.md) 设计稿，依赖 BW15。各卡写有输入、反例和可观察结果。
 
