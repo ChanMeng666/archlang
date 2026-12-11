@@ -1023,6 +1023,8 @@ export interface ResolvedPlan {
    * {@link RBase._zone}; nothing here has geometric meaning.
    */
   zones?: RZone[];
+  /** Rounded area unions for overlapping room sets, measured after demolition. */
+  _roomUnions?: import("../analyze/room-union.js").StoreyRoomUnions;
   /**
    * This storey's floor-to-floor height, in mm — always resolved: the `level`'s
    * own `height`, else the plan's, else {@link import("./datum.js").STOREY_HEIGHT}. It is

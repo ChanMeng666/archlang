@@ -40,6 +40,7 @@ Totals: 672 exports (233 values, 439 types), 428 flagged (75 values).
 | `MainEntranceBasis` | type | none |
 | `MainEntranceFact` | type | none |
 | `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `test` |
+| `roomSchedule` | value | `test` |
 
 ## `src/analyze/circulation.ts`
 
@@ -1006,7 +1007,6 @@ Totals: 672 exports (233 values, 439 types), 428 flagged (75 values).
 | `ScheduleGroup` | type | none |
 | `ScheduleRow` | type | none |
 | `legendEntries` | value | `test` |
-| `roomSchedule` | value | `test` |
 
 ## `src/sheet-text.ts`
 

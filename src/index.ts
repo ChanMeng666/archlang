@@ -684,7 +684,8 @@ export type { PaperOrientation, PaperSize, PaperSpec, ResolvedSheet, SheetFitInp
 // Sheet tables: the `schedule rooms` room schedule and the `legend` derived from
 // the plan's hatches + fixture symbols. Exposed so a tool can render or audit the same
 // rows the drawing prints (`describe().schedule` is the schedule half as data).
-export { roomSchedule, legendEntries } from "./sheet-tables.js";
+export { roomSchedule } from "./analyze.js";
+export { legendEntries } from "./sheet-tables.js";
 export type { RoomSchedule, ScheduleGroup, LegendEntry } from "./sheet-tables.js";
 export { toDxf } from "./export/dxf.js";
 export { toPdf } from "./export/pdf.js";

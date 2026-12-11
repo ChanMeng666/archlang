@@ -4044,8 +4044,8 @@ look sound.
 
 **With `schedule rooms`,** the drawn table groups its rows by zone — a heading row per
 zone, a `SUBTOTAL` closing each group, and the usual `TOTAL` closing the table. The schedule
-groups on the **innermost** zone, so every room appears exactly once and the subtotals add
-up to the total (unlike `describe().zones`, which rolls up). Rooms outside every zone get a
+groups on the **innermost** zone, so every room appears exactly once. Each subtotal counts
+the group's floor once. The total also counts floor shared by different groups once. Rooms outside every zone get a
 trailing `(no zone)` group. A plan with no zones draws the flat table, byte for byte as
 before.
 

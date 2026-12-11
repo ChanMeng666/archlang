@@ -602,7 +602,7 @@ export interface SheetSummary {
  * **summing `floor_area_m2` over `zones` double-counts** whenever zones nest, and it is
  * not the plan total. `totals.floor_area_m2` remains the one whole-plan figure. (The
  * drawn ROOM SCHEDULE groups by the *innermost* zone instead, so its subtotals do
- * partition the rooms and do add up to its TOTAL.)
+ * partition the rooms; floor shared by groups counts once in its TOTAL.)
  */
 export interface ZoneSummary {
   /** The zone's own id — the last segment of {@link path}. */
@@ -617,7 +617,7 @@ export interface ZoneSummary {
   /** Member room ids in source order — the zone's own rooms and every nested zone's. */
   rooms: string[];
   room_count: number;
-  /** Sum of the member rooms' (rounded) areas, in m². See the rollup caveat above. */
+  /** Outline area covered by the members, in m². See the rollup caveat above. */
   floor_area_m2: number;
 }
 
@@ -868,10 +868,8 @@ export interface SceneSummary {
      */
     floor_area_all_levels_m2?: number;
     /**
-     * Sum of the rooms' {@link RoomSummary.net_area_m2}, rounded to 2 decimals — summed from
-     * the same rounded per-room figures, the way `floor_area_m2` is, so the total and the
-     * list never disagree by a rounding step. ABSENT when any room's net area is omitted:
-     * never a sum over a subset of the rooms.
+     * Net floor covered once. Disjoint rooms retain the sum of rounded rows.
+     * Absent when a net room or union measurement is omitted.
      */
     net_floor_area_m2?: number;
     /**

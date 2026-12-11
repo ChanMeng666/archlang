@@ -113,8 +113,8 @@ is given the walls; without them its rows carry no net figure at all, never one 
 
 - `describe().rooms[].net_area_m2`: 2 dp, `<= area_m2`, equal to it when no wall touches the
   room. Absent when omitted.
-- `describe().totals.net_floor_area_m2`: the sum of the rooms' rounded figures, the way
-  `floor_area_m2` sums theirs. Absent when any room's is.
+- `describe().totals.net_floor_area_m2`: net floor covered by the rooms, using the overlap and rounding
+  rules below. Absent when a contributing net measurement is unavailable.
 - `describe().schedule[].net_area_m2` on a `schedule rooms` plan.
 - The drawn ROOM SCHEDULE's NET AREA column, with its subtotals and TOTAL. The centreline
   column is labelled `AREA (CENTRELINE, m²)` and the new one `NET AREA (m²)`. These are the
@@ -160,3 +160,36 @@ Room labels on plan sheets now use the net floor area defined above. The area is
 A deducted figure is rounded to two decimals as in the schedule, then rounded half up to one decimal for the stamp. A room without a deduction keeps its original outline stamp. An explicit `schedule rooms net` retains its named net stamps. The schedule still includes the centreline column, `takeoff` still reports `area_centreline_m2`, and `describe().rooms[].area_m2` still measures the outline. The model has no finish layers.
 
 Without a room schedule, stamp measurement shares 350,000 work units across the plan, ascending by level and in room source order. It charges wall-band setup, the room boundary and candidate scan, then the split pairs and boundary probes before doing that work. The first refused charge closes the allowance. That room and subsequent rooms print starred outlines. Sheet fit and drawing read the same decisions.
+
+## Overlapping rooms in totals
+
+The centreline total in the caption, `totals.floor_area_m2`, zones, Plan JSON and the
+schedule's centreline column measures the union of the room outlines on one storey.
+The net total in `describe()`, takeoff and the schedule measures that union less the
+standing wall bands defined above. An overlapping set rounds once, after measurement.
+Disjoint sets keep the sum of the rounded room rows. The building total adds its
+storeys' printed outline totals. Each schedule group measures its own members, so
+two groups covering the same floor can have subtotals whose sum exceeds the total.
+
+A horizontal sweep splits the floor at vertex heights, arc extrema and boundary
+intersections. Within each strip the crossings keep their order. The winding of each
+room and each wall band determines which intervals are floor. A straight boundary
+contributes a trapezoid; a curved boundary adds its signed circular segment in closed
+form. This measures circles and arc-edged rings on their actual curves. For axis-aligned
+layouts every crossing is already at a vertex height. Shared edges have zero area.
+
+The pairs accepted by the existing overlap diagnostic form a graph. Each connected
+component contributes one rounded measurement. Rooms sharing only an edge, and
+pairs below the check's tolerance, keep their rounded rows. Each zone or schedule
+group uses the induced graph of its own rooms.
+
+The outline and net sweeps have separate counted allowances divided among storeys.
+Work is charged before it runs. A component whose outline cannot be measured within
+the allowance contributes its original rounded row sums, including its net rows
+when available. The plan still compiles and carries its overlap warning. When an
+outline is measured but its net sweep exceeds the net allowance, the net total is
+omitted and the schedule prints a dash.
+
+The default overlap diagnostic stays a warning. Strict CLI compile and validate retain
+its stable code, source locations and repair guidance, promote its severity to error
+and exit 2. The check concerns two rooms claiming the same floor.

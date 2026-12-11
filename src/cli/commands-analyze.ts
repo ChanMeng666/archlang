@@ -98,6 +98,7 @@ import {
   makeNodeWorld,
   readInput,
   usageError,
+  strictDiagnostics,
   usageErrorFor,
   withSource,
 } from "./io.js";
@@ -892,7 +893,7 @@ export function cmdValidate(args: Args, io: CliIo): number {
     const resolved = resolvePlan(source, { world });
     const { ir, levels } = resolved;
     // RM1.4b: `W_UNKNOWN_THEME` is compile()'s, and the CLI registers no theme, so it is THEMES's.
-    const diagnostics = withThemeWord(source, resolved.diagnostics);
+    const diagnostics = strictDiagnostics(withThemeWord(source, resolved.diagnostics), args.strict);
     // ADR 0033: the plan's keeps, measured by the same resolve (absent when it declares none).
     const keeps = ir ? keepResultsOf(ir, levels) : undefined;
     const lintDiags = lint(source, { world });
@@ -902,7 +903,7 @@ export function cmdValidate(args: Args, io: CliIo): number {
     const diags = [...diagnostics, ...(profileLint ?? lintDiags)];
     // `--taste` feeds `next` its taste tier only; a plan with compile errors is never scored.
     const tasteReport =
-      args.taste !== undefined && !diagnostics.some((d) => d.severity === "error")
+      args.taste !== undefined && !resolved.diagnostics.some((d) => d.severity === "error")
         ? taste(source, { profile: args.taste, world })
         : undefined;
     const nextInput: NextInput = {

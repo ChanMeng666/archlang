@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Overlapping rooms count once in floor-area totals. The caption, room schedule, building total, Plan JSON and takeoff keep their respective outline and net bases. `compile --strict` and `validate --strict` report `W_ROOM_OVERLAP` as an error and exit 2. Default compilation keeps the warning. A cluster past its measurement allowance contributes its rounded row sums.
+
 - **Behaviour change.** Room labels now show net area by default on SVG, PDF, PNG and DXF sheets. The default room stamp rounds its two-decimal net figure half up, as the explicit net stamp already did. The sheet explains the basis when a wall deduction changes a printed figure or a stamp carries an asterisk. An asterisk marks an outline measurement when exact net area is unavailable. The room schedule and takeoff retain both figures.
 
 ### Added

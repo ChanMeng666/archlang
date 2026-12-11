@@ -58,6 +58,7 @@
 // Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { describeWithRowSums } from "./helpers/room-union-law.js";
 import { af7StrippedApi } from "./helpers/af7-notes.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
@@ -278,8 +279,8 @@ const BASELINE: [string, string][] = [
   ["baa2327fe827270304683340318ad820386a06329a0cfe75378806d65a5bb3ba", "inline:stair-arrival"], // net room stamps and basis note (was 0bb5e184); RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM1.2a review, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 802586e9); ARC2c: its stair messages name the storey once (was 68d65af3)
   ["e6eed958e1d4cea68f7981fce9964af4b5a26fa3d09ad3eafebb0992ce5cb727", "inline:stair-refusals"],
   ["1e9d114fa6522be3335f490693d677a052fc7363fd0bbc2b07b2f0849fe16494", "inline:stair-parse-refusals"], // AF4 (was 57879436): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 57879436
-  ["28c7d3bce8f643b8a9ea5aab8efbee430daf01456b150056ab7d884e8acf9f00", "inline:sheet-word-as-names"], // net room stamps and basis note (was b26bc512); AF7 (RM-D69): only added related notes (was 4ee5b0cc, AF7_MAIN)
-  ["8f36ee9b8a5e5ed5933e06fcd4f8f833548f9abda99b981163ae49ea23ddb293", "inline:sheet-macro"], // net room stamps and basis note (was 6b7f2d2d); AF7 (RM-D69): only added related notes (was 77ecc92e, AF7_MAIN)
+  ["c7c00c1ce471bdf37cb4b080392d0536b616dc1436a107bbdd4abfeb8a0ffc55", "inline:sheet-word-as-names"], // net room stamps and basis note (was b26bc512); AF7 (RM-D69): only added related notes (was 4ee5b0cc, AF7_MAIN) · RM9.67: overlapping rooms counted once in totals (was 28c7d3bc)
+  ["761b33233d4e50ffa85e65f8626a87b9dfa4b540a7517ab2b53c8bb505a25d42", "inline:sheet-macro"], // net room stamps and basis note (was 6b7f2d2d); AF7 (RM-D69): only added related notes (was 77ecc92e, AF7_MAIN) · RM9.67: overlapping rooms counted once in totals (was 8f36ee9b)
   ["4b59a1cfbdd2c3537e7fa3bde32ef4cb77dcdb2ec3440e6cfb84ccabb8129b5f", "inline:every-table"], // net room stamps and basis note (was e6def61a); SR7.74b (was 082c0a3b): the label placer moves the lawn's label off the 9301 chain's line, so the drawing (SVG, Scene, overlay) and lint() (one W_ANNOTATION_OVERLAP report fewer) move; describe(), the diagnostics and the steps are unchanged, and with the base build's drawing and lint() put back the old digest returns; SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 09bc7adf); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6a28a319); SR7.1+SR7.38 (was b07b9ac3; chains off the ground; thickness figure outside); SR7.37 (was 3a10016b; tag fill and label mask); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 9d996ce4)
   ["1dc65d9c4397f6c658a4077d93579ee9acf7f7bc42b03ab2d948ffb27949d22c", "inline:fractional-sites"], // net room stamps and basis note (was bde3783a); SR7.38 (was c3bd0b21; thickness figure outside its unchained wall)
   ["4df881b97667921f10ebabdc0ef5a593c8f5fbc8724a8fba1bd396d9554b8d05", "inline:curve-call-outs"],
@@ -295,10 +296,18 @@ const BASELINE: [string, string][] = [
 
 /** AF7 (RM-D69): `main`'s digest of each row AF7 re-measured. The law's own digest body, with AF7's
  *  related notes taken out of `compile().diagnostics` and `describe()`, gives it back. */
-const AF7_MAIN: [string, string][] = [
+const AF7_MAIN: [string, string, string?][] = [
   ["plans:refused", "f48b445c3d8f3499ece29b70d20c50207c34adc80e430edccc3d9f6cd36eb114"],
-  ["inline:sheet-word-as-names", "a4746332df60fddf09dd89445585407020c33cb484ff0e2398c6ee40c7c6f275"], // net room stamps and basis note (was 4ee5b0cc)
-  ["inline:sheet-macro", "b4b8e8e2644d9288d07f2803f5e3a000b4cd8fbf4d982adfe272ff062aba624a"], // net room stamps and basis note (was 77ecc92e)
+  [
+    "inline:sheet-word-as-names",
+    "bc4535021f89268c7ce96eb9eb2f5a867629f5d79285ed7fbc2570e794497e6e",
+    "a4746332df60fddf09dd89445585407020c33cb484ff0e2398c6ee40c7c6f275",
+  ], // net room stamps and basis note (was 4ee5b0cc) · RM9.67: overlapping rooms counted once in totals (was a4746332)
+  [
+    "inline:sheet-macro",
+    "1a15942f3614ff82df0e278c817596e088733925e4c31104a8301f049ce1bb6e",
+    "b4b8e8e2644d9288d07f2803f5e3a000b4cd8fbf4d982adfe272ff062aba624a",
+  ], // net room stamps and basis note (was 77ecc92e) · RM9.67: overlapping rooms counted once in totals (was b4b8e8e2)
 ];
 
 suite("sheet text: the byte-identity law", () => {
@@ -321,9 +330,13 @@ suite("sheet text: the byte-identity law", () => {
   });
 
   it("AF7: each re-measured row moved by its added related notes alone (strip==old)", () => {
-    for (const [name, digest] of AF7_MAIN) {
+    for (const [name, digest, beforeUnion] of AF7_MAIN) {
       const row = ROWS.find((r) => r.name === name)!;
       expect(stairLawDigest(af7StrippedApi(API), row.src, worldOf(row.dir)), name).toBe(digest);
+      if (beforeUnion) {
+        const historical = af7StrippedApi({ ...API, describe: describeWithRowSums });
+        expect(stairLawDigest(historical, row.src, worldOf(row.dir)), name).toBe(beforeUnion);
+      }
     }
   });
 
