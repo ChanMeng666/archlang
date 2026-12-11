@@ -25,7 +25,7 @@ import { compile, describe as describePlan, lint } from "../src/index.js";
 import { completion } from "../src/lsp.js";
 import { format } from "../src/format.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
+import { evaluationSteps, resolve, resolveAll } from "../src/ir.js";
 import type { RDoor, ResolvedElement } from "../src/ir.js";
 import { doorHand, openingRows } from "../src/opening-schedule.js";
 import { doorSwing, segmentDirAt } from "../src/geometry.js";
@@ -145,6 +145,27 @@ describe("schedule openings sizes", () => {
     expect(compile(taller).svg).toBe(compile(source).svg);
   });
 
+  it.each([false, true])("prepays the sized paper tag grids and both candidate searches (shared: %s)", (shared) => {
+    const floor = `wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+      room at (0,0) size 6000x4000
+      ${openings}
+      opening on w at 9000 width 800`;
+    const src = `plan "Meter" { paper A3 schedule openings
+      ${shared ? `level 1 { ${floor} } level 2 { room at (0,0) size 2000x2000 }` : floor}
+    }`;
+    const steps = (source: string) => {
+      const result = resolveAll(parse(source).plan!);
+      expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      return evaluationSteps(result);
+    };
+    // Four wall segments, three opening obstacles, and each of the two frames in both grids.
+    const insertions = 4 + 3 + 2 * 2;
+    const queries = 2 * 7 * 2;
+    expect(steps(src.replace("schedule openings", "schedule openings sizes")) - steps(src)).toBeGreaterThanOrEqual(
+      insertions * 256 + queries * 4096,
+    );
+  });
+
   it("reports the authored schedule clause in Plan JSON", () => {
     const plain = box("  schedule openings\n" + openings);
     expect(planToJson(plain).dropped).toContainEqual({ clause: "schedule openings", count: 1 });
@@ -200,12 +221,78 @@ describe("schedule openings sizes", () => {
     expect(scene.width - 297 * 50).toBeCloseTo(8.125);
   });
 
+  it.each([false, true])("keeps a displaced door tag inside the paper fit (shared sheet: %s)", (shared) => {
+    const page = (pin: string) => {
+      const floor = `wall exterior thickness 100 { (0,0) (12900,0) }
+        wall exterior thickness 100 { (0,4000) (12900,4000) }
+        wall id=w partition thickness 100 { (0,2000) (12900,2000) }
+        room id=r at (0,0) size 12900x4000 label "Hall" ${pin}
+        door on w at 12399 width 1001.25 hinge left`;
+      const src = `plan "Reach" { paper A4 landscape scale 1:50
+        north hidden title hidden scale hidden
+        schedule openings sizes
+        ${shared ? `level 0 { room at (0,0) size 3000x3000 } level 1 { ${floor} }` : floor}
+      }`;
+      const result = compile(src);
+      expect(result.errors).toEqual([]);
+      const resolved = resolveAll(parse(src).plan!);
+      const ir = shared ? resolved.levels[1]!.ir : resolved.ir;
+      return { scene: shared ? result.pages![1]!.scene : result.scene!, reserved: ir.openingTags! };
+    };
+    const frame = (scene: Scene) => {
+      const polygon = scene.nodes.find((n) => n.sizedTagFrame)!.prim;
+      if (polygon.t !== "polygon") throw new Error("missing sized door frame");
+      return polygon.pts;
+    };
+    const nominal = page("");
+    const tag = nominal.scene.nodes.find((n) => n.prim.t === "text" && n.prim.value === "D01 100.13")!.prim;
+    if (tag.t !== "text") throw new Error("missing sized door text");
+    expect(nominal.reserved.frames).toMatchObject([{ at: tag.at, value: tag.value }]);
+    const moved = page(`at (${tag.at.x},${tag.at.y})`);
+    expect(moved.reserved).toEqual(nominal.reserved);
+    expect(frame(moved.scene)).not.toEqual(frame(nominal.scene));
+    expect(moved.scene.sheet!.drawingFits).toBe(true);
+    expect(moved.scene.sheet!.grown).toBe(!moved.scene.sheet!.drawingFits);
+    // The measured first choice is wholly inside the building, so all four reserved reaches are zero.
+    for (const p of [...frame(nominal.scene), ...frame(moved.scene)]) {
+      expect(p.x).toBeGreaterThanOrEqual(nominal.reserved.bounds.minX);
+      expect(p.x).toBeLessThanOrEqual(nominal.reserved.bounds.maxX);
+      expect(p.y).toBeGreaterThanOrEqual(nominal.reserved.bounds.minY);
+      expect(p.y).toBeLessThanOrEqual(nominal.reserved.bounds.maxY);
+    }
+  });
+
   it("keeps the opt-in when formatting and accepts repeated schedules", () => {
     const src = box("  schedule openings sizes\n  schedule openings\n" + openings);
     const formatted = format(src);
     expect(formatted).toContain("schedule openings sizes");
     expect(format(formatted)).toBe(formatted);
     expect(texts(sceneOf(formatted).nodes)).toContain("W01 151");
+  });
+
+  it("moves an unhosted sized tag off a pinned name within the room on paper", () => {
+    const plan = (pin: string) => `plan "Room only" {
+      paper A4 landscape scale 1:50
+      room at (0,0) size 6000x4000 label "Hall" ${pin}
+      door at (3000,1000) width 900
+      schedule openings sizes
+    }`;
+    const anchor = { x: 3000, y: 1000 };
+    const at = (scene: Scene) =>
+      scene.nodes.flatMap((n) => (n.prim.t === "text" && n.prim.value === "D01 90" ? [n.prim.at] : []));
+    expect(at(sceneOf(plan("")))).toEqual([anchor]);
+    const moved = sceneOf(plan("at (3000,1000)"));
+    expect(at(moved)).toHaveLength(1);
+    expect(at(moved)[0]).not.toEqual(anchor);
+    const frame = moved.nodes.find((n) => n.sizedTagFrame)!.prim;
+    if (frame.t !== "polygon") throw new Error("missing sized door frame");
+    for (const p of frame.pts) {
+      expect(p.x).toBeGreaterThanOrEqual(0);
+      expect(p.x).toBeLessThanOrEqual(6000);
+      expect(p.y).toBeGreaterThanOrEqual(0);
+      expect(p.y).toBeLessThanOrEqual(4000);
+    }
+    expect(moved.sheet).toMatchObject({ drawingFits: true, grown: false });
   });
 });
 

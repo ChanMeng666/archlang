@@ -63,7 +63,7 @@ import type { WallSegment } from "./geometry.js";
 import { hostInfoForWalls, WallGrid } from "./geometry.js";
 import type { LevelStamp } from "./chrome-layout.js";
 import { titleRows } from "./chrome-layout.js";
-import type { DrawnAt, DrawnExtent, ResolvedSheet, SheetFitInput } from "./sheet.js";
+import type { DrawnAt, ResolvedSheet, SheetFitInput } from "./sheet.js";
 import { resolveSheetDrawn } from "./sheet.js";
 import {
   type CeilingFacts,
@@ -77,6 +77,7 @@ import {
   STOREY_HEIGHT,
 } from "./datum.js";
 import { planTableRows } from "./sheet-tables.js";
+import { chargeOpeningTagPlacement } from "./opening-schedule.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
 import { idSpanOf } from "./id-spans.js";
@@ -233,6 +234,7 @@ interface ResolveExtras {
   storeyCount?: number;
   /** A pre-resolved sheet to adopt verbatim (skips deriving one + its overflow warning). */
   sheet?: ResolvedSheet;
+  openingTags?: ResolvedPlan["openingTags"];
   /**
    * This storey's floor level above the building's lowest, in mm — the sum of the
    * heights of the storeys BELOW it, which only the multi-storey caller can know because
@@ -460,6 +462,9 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
   const { stacked: rootStacked, spans: rootKeepSpans } = rootKeepsOf(ast, blocks.length, shared);
 
   let sheet: ResolvedSheet | undefined;
+  // Keep each storey's own drawn extent and measured tag frames. The shared fit
+  // checks each page separately, including its share of the auto-dimension band.
+  const extents: ReturnType<typeof sheetExtents>[] = [];
   // The step budget is one counter for the whole compile, so on a `paper` plan the geometry
   // probes below and the drawn pass that follows count into the same total: the probes
   // evaluate every storey once and the drawn pass a second time, and the drawn pass starts
@@ -469,11 +474,6 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
   if (ast.paper) {
     let w = 0;
     let h = 0;
-    // The DRAWN extent is kept per storey: a ground-floor terrace and a second-floor balcony
-    // each must fit the shared page, and each storey's ground holds its own share of the
-    // `dims auto` band (`drawingOverrun`, `src/sheet.ts`), so the storeys are tested one by one
-    // rather than through a maximum that would pair one storey's size with another's ground.
-    const drawn: ((denom: number) => DrawnExtent)[] = [];
     // The tables are per-STOREY (each page draws its own rooms), but the sheet is shared —
     // so the band reserved is the DEEPEST any page will draw, exactly as the extent is the
     // largest any page occupies. Reserving the ground floor's would let a taller schedule
@@ -499,7 +499,7 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       const e = outerExtent(probe.ir, registry, probe.diagnostics);
       w = Math.max(w, e.building.w);
       h = Math.max(h, e.building.h);
-      drawn.push(e.drawn);
+      extents.push(e);
       tableRows = Math.max(tableRows, tableRowsOf(probe.ir));
     }
     const fit: SheetFitInput = {
@@ -513,7 +513,7 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       ...axesDrawn(probes.flatMap((p) => p.ir.axes ?? [])),
       tableRows,
     };
-    const at: DrawnAt = (denom) => drawn.map((d) => d(denom));
+    const at: DrawnAt = (denom) => extents.map((e) => e.drawn(denom));
     sheet = resolveSheetDrawn(ast.paper, scaleInRange(ast, shared), fit, at);
     if (!sheet.fits) shared.push(scaleOverflowDiagnostic(ast, sheet, fit));
     else if (!sheet.drawingFits) shared.push(drawingOverflowDiagnostic(ast, sheet, fit, at));
@@ -547,7 +547,7 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
     const extras: ResolveExtras = {
       level: stampOf(b),
       storeyCount: blocks.length,
-      ...(sheet ? { sheet } : {}),
+      ...(sheet ? { sheet, openingTags: extents[i]!.tagsAt(sheet.denom) } : {}),
       elevation: elevationOf(heightsBelow),
       heightsAuthored,
       stepsBefore: steps,
@@ -2038,32 +2038,24 @@ function resolveBody(
   //    A multi-storey plan hands one shared sheet in instead (`extras.sheet`), measured
   //    on the whole BUILDING, so every page is issued at the same scale and the overflow
   //    warning is raised once by the caller rather than once per storey.
-  // A paper fit places sized frames against walls and openings before the drawing budget.
-  // Prepay the wall segments and up to four floor probes per opening (over the actual ring
-  // sizes). A multi-storey fit runs outside the per-storey meter, so charge its geometry probe.
+  // A shared paper's size is decided after its geometry probes return. Prepay
+  // their placement here, inside the same step meter as a single storey's fit.
   if (ast.openingScheduleSizes && (extras.probe || (ast.paper && !extras.sheet))) {
-    chargeSteps(elements.length);
-    let floorEdges = 0;
-    let openings = 0;
-    for (const e of elements) {
-      if (e.kind === "room" || e.kind === "void") floorEdges += e.poly?.length ?? 4;
-      if (e.kind === "door" || e.kind === "window") openings++;
-    }
-    for (const w of walls) chargeSteps(w.points.length);
-    chargeSteps(openings * (1 + 4 * floorEdges));
+    chargeOpeningTagPlacement(elements, walls);
   }
-  const sheet =
-    extras.sheet ??
-    resolveSheet(
-      ast,
-      elements,
-      walls,
-      diagnostics,
-      zoneFrame.declared.size > 0 ? [...zoneFrame.declared.values()] : undefined,
-      siteBoundary,
-      registry,
-      axes,
-    );
+  const paper = extras.sheet
+    ? extras
+    : resolveSheet(
+        ast,
+        elements,
+        walls,
+        diagnostics,
+        zoneFrame.declared.size > 0 ? [...zoneFrame.declared.values()] : undefined,
+        siteBoundary,
+        registry,
+        axes,
+      );
+  const sheet = paper?.sheet;
 
   // 7. The drawn sizes the plan's own settings scale: a wall's hatch tile and the heaviest
   //    pen, measured on THIS drawing (it needs the sheet, so it runs last).
@@ -2098,6 +2090,7 @@ function resolveBody(
     ...(ast.scheduleNet ? { scheduleNet: true } : {}),
     ...(ast.openingSchedule ? { openingSchedule: true } : {}),
     ...(ast.openingScheduleSizes ? { openingScheduleSizes: true } : {}),
+    ...(paper?.openingTags ? { openingTags: paper.openingTags } : {}),
     ...(ast.legend ? { legend: true } : {}),
     ...(ast.legend && ast.legendAll ? { legendAll: true } : {}),
     ...(ast.notes && ast.notes.length > 0 ? { notes: ast.notes } : {}),

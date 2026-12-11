@@ -1610,7 +1610,7 @@ function drawStorey(
         (e) => runtime.registry.byKind.get(e.kind)?.yieldsWalls?.(e),
         pinnedLabelNodes(nodes, labelGroups),
         ir.openingScheduleSizes ? wording : undefined,
-        ir.sheet ? ir.walls : undefined,
+        ir.sheet && ir.openingScheduleSizes ? (ir.openingTags ?? { bounds: b }) : undefined,
       ),
     );
 
