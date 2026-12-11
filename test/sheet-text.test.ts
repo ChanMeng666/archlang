@@ -400,14 +400,13 @@ suite("sheet text: what it never reaches", () => {
   it("lint messages stay English, and every code holds on this plan", () => {
     const strip = (src: string) => lint(src).map(({ span: _span, fixes: _fixes, ...d }) => d);
     expect(JSON.stringify(strip(FIXTURE))).toBe(JSON.stringify(strip(TWIN)));
-    // The fixture lints clean, so that line compares nothing. With its stair in the doors' way this
-    // plan has warnings to compare, and none of them reads the sheet.
+    // Move the stair into the doorway to compare geometry warnings alongside the paperless scale.
     const warned = stairAt("at (3500,500) size 1000x2400");
     expect(
       strip(warned)
         .map((d) => d.code)
         .sort(),
-    ).toEqual(["W_STAIR_NO_LANDING", "W_STAIR_SIDE_ENTRY", "W_SWING_OVER_STAIR"]);
+    ).toEqual(["W_SCALE_WITHOUT_PAPER", "W_STAIR_NO_LANDING", "W_STAIR_SIDE_ENTRY", "W_SWING_OVER_STAIR"]);
     expect(JSON.stringify(strip(warned))).toBe(JSON.stringify(strip(withoutBlock(warned))));
   });
 

@@ -171,8 +171,9 @@ function toUnicodeMap(pdf: Uint8Array): Map<number, string> {
       const body = block[1]!;
       for (const m of body.matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*\[([\s\S]*?)\]/g)) {
         const lo = Number.parseInt(m[1]!, 16);
-        [...m[3]!.matchAll(/<([0-9a-fA-F]+)>/g)].forEach((x, i) => {
-          map.set(lo + i, uni(x[1]!));
+        // A glyph may map to several Unicode code units (e.g. the fi ligature).
+        [...m[3]!.matchAll(/<([0-9a-fA-F\s]+)>/g)].forEach((x, i) => {
+          map.set(lo + i, uni(x[1]!.replace(/\s/g, "")));
         });
       }
       const scalar = body.replace(/\[[\s\S]*?\]/g, "");
@@ -591,6 +592,7 @@ describe("PDF export", () => {
         nodes: s.nodes,
         title: s.title,
         scale: s.scale,
+        hasPaper: !!s.sheet,
       });
       // Same content, wrong place — which is exactly what makes it easy to miss.
       expect(fallback.titleBlock?.rows).toEqual(stored.titleBlock?.rows);
