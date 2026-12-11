@@ -46,8 +46,8 @@
         "width": 1600,
         "height": 1694,
         "sheet": false,
-        "sha256": "e9c0d82bdc9db1c3b6d200700e0f1d1942b1d4161664277b92750948832e8e9b",
-        "pixelsSha256": "7abce0b2e3b771270e2c885d1c72b99246e677309ae7d51ef605737e723d251c"
+        "sha256": "3f191d8e86af4c90dff675f7a00684b3d1f68952ff83f6c9b9147cadd371c63e",
+        "pixelsSha256": "35b2414484988e1fd799046d64b275f412bac21ab6e0f349b69e990e78e675bb"
       },
       "files": [
         {
@@ -76,7 +76,7 @@
         },
         {
           "path": "studio.plan.png",
-          "bytes": 236344,
+          "bytes": 242221,
           "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
@@ -127,8 +127,8 @@
         "width": 1600,
         "height": 2263,
         "sheet": true,
-        "sha256": "fd0ac0de48b9510535061cff67776d1d5a3307ddfa37856c85d824603e8936ff",
-        "pixelsSha256": "1cd9866db613456685b1fec5600602a5f7392ca111d6101c272ce3e2952a1dd4"
+        "sha256": "da4c16a267008cd3426bb2f8833159c703f7c583aa5e30748318a9e578fcbcd1",
+        "pixelsSha256": "396b083844f8464d4c83c3a70ba77a623b7f99fac71fa20c3fa735cb87bc1ff1"
       },
       "files": [
         {
@@ -157,9 +157,9 @@
         },
         {
           "path": "furnished-flat.plan.png",
-          "bytes": 245060,
-          "archlang": "1.69.0",
-          "archlang3d": "0.10.0"
+          "bytes": 247825,
+          "archlang": "1.73.0",
+          "archlang3d": "0.11.1"
         }
       ]
     },
@@ -208,8 +208,8 @@
         "width": 1600,
         "height": 1667,
         "sheet": false,
-        "sha256": "a41e14d4a177754aea1c063b12d26dbff1bb542fc334356bf7e1692ef7dc014b",
-        "pixelsSha256": "bd4033d4171124879e6b43a6b765bd41729c83a20d4769908e7a219be4527d40"
+        "sha256": "26de6cab358f02310f0b991fbed34e2803ea0dc1be896df8de52073ca0067461",
+        "pixelsSha256": "7ef1df16cbbbe6b1cf97c26fd8003fbf62170e5f141025a5fed455e925959fcf"
       },
       "files": [
         {
@@ -238,9 +238,9 @@
         },
         {
           "path": "laneway-house.plan.png",
-          "bytes": 189690,
-          "archlang": "1.69.0",
-          "archlang3d": "0.10.0"
+          "bytes": 194868,
+          "archlang": "1.73.0",
+          "archlang3d": "0.11.1"
         }
       ]
     },
@@ -289,8 +289,8 @@
         "width": 1600,
         "height": 1807,
         "sheet": false,
-        "sha256": "96d7f264322c32c8eec957e89cc14552f16c4304b9a75a19d28506d0ecdd90ad",
-        "pixelsSha256": "3fd5d4811d8a8ed7cb4b4b1524714b895c5b0b438eceb7a071fcf8ade5fbff97"
+        "sha256": "550d4eb5116751e177b15cdf9223cac7c145cb8ce77d8370388c81d21f692b23",
+        "pixelsSha256": "efb477ba4448e7fd2ea8b57fa2153762d73e65676e7210098fd27e50a1f31c0b"
       },
       "files": [
         {
@@ -319,9 +319,9 @@
         },
         {
           "path": "knob-flat.plan.png",
-          "bytes": 172546,
-          "archlang": "1.69.0",
-          "archlang3d": "0.10.0"
+          "bytes": 178331,
+          "archlang": "1.73.0",
+          "archlang3d": "0.11.1"
         }
       ]
     },
@@ -387,8 +387,8 @@
         "height": 1131,
         "level": 1,
         "sheet": true,
-        "sha256": "131d0b18f69c7da80ea8a10b1b0b33d8645578882013216230d43fdf56f106e8",
-        "pixelsSha256": "2570b6fa4cb577593b00eb69621452d202b1c109d7e5b5e1161fc80406946f44"
+        "sha256": "551e26775131a62fea526b5be9f64b78489d686352d858c9e8adbbbe338da291",
+        "pixelsSha256": "26c9c58ebf60330b4bde734b4031f5edcd17a79d7c267265bf259bb2fc122cab"
       },
       "files": [
         {
@@ -429,9 +429,9 @@
         },
         {
           "path": "two-storey.plan.png",
-          "bytes": 144918,
-          "archlang": "1.69.0",
-          "archlang3d": "0.10.0"
+          "bytes": 146669,
+          "archlang": "1.73.0",
+          "archlang3d": "0.11.1"
         }
       ]
     },
@@ -497,8 +497,8 @@
         "height": 1131,
         "level": 1,
         "sheet": true,
-        "sha256": "27a51cc65a786bca2870a4cafaee48d9114c0bbd754a10de51c1c09c6c3e36d9",
-        "pixelsSha256": "c653918382a6c4f8872a46bb60c357bf620c75c4e66df291528fd0db2193f01d"
+        "sha256": "75a5a6fb2463c561c8e7db363d30453d0323610fc920eec87ffeb3e0e01a53f5",
+        "pixelsSha256": "5652138b5761fbbb9c0d8928ac38c0e91f182dba149b569abc17c3ef8883f53c"
       },
       "files": [
         {
@@ -539,9 +539,9 @@
         },
         {
           "path": "turning-stair.plan.png",
-          "bytes": 92561,
-          "archlang": "1.70.0",
-          "archlang3d": "0.11.0"
+          "bytes": 94443,
+          "archlang": "1.73.0",
+          "archlang3d": "0.11.1"
         }
       ]
     },
@@ -582,8 +582,8 @@
         "width": 1600,
         "height": 1131,
         "sheet": true,
-        "sha256": "472b6d9ca456fe3a8e9bf6cdbffa9e85010662b38556439182bcda3fe1d5de40",
-        "pixelsSha256": "1736ed876a41902780c32bb72672eeb290e6e94661c17f77736b9187a16632fb"
+        "sha256": "1fa5947dad9e03bfedb5e9a157700364cb702f1185faf1115da27995b447332f",
+        "pixelsSha256": "3b616e72e38f741183ba1978c1e7db716682c944150cc13c1f8fbf2b4dea98c9"
       },
       "files": [
         {
@@ -606,9 +606,9 @@
         },
         {
           "path": "bungalow.plan.png",
-          "bytes": 121070,
-          "archlang": "1.69.0",
-          "archlang3d": "0.10.0"
+          "bytes": 122857,
+          "archlang": "1.73.0",
+          "archlang3d": "0.11.1"
         }
       ]
     },
@@ -649,8 +649,8 @@
         "width": 1600,
         "height": 1131,
         "sheet": true,
-        "sha256": "acf8e401ea67812cb43e3e94b03d039fbbc8e66a9c1a94668f14771cc7ec4b8b",
-        "pixelsSha256": "593b6872739334a837bd09f11397d4fad46e9450d4b60c6b75cda1d850a788b4"
+        "sha256": "0f03c5b6d2cfe1ccfacf4ba6b4d3036c81e21acbcda152fee9e7110e64cda9eb",
+        "pixelsSha256": "19d71b2e8d3ffdccb2e2adc25126deacfdc522dcb42f07b05a0156cab7354564"
       },
       "files": [
         {
@@ -673,9 +673,9 @@
         },
         {
           "path": "courtyard-house.plan.png",
-          "bytes": 199989,
-          "archlang": "1.70.0",
-          "archlang3d": "0.11.0"
+          "bytes": 201577,
+          "archlang": "1.73.0",
+          "archlang3d": "0.11.1"
         }
       ]
     },
@@ -733,8 +733,8 @@
         "height": 1130,
         "level": 1,
         "sheet": true,
-        "sha256": "edc6844a4ed71aa46053cf5db6e30afdeb09239077f3f2b85c76248cc1497559",
-        "pixelsSha256": "9abbc100016abe5e895c61c8268afa29f8afe68ea42dabc5c8c3fdb1a9fab48b"
+        "sha256": "4a3709ec3d51410b59ed6f0d354f42d958463aa3cccb88d8cf6045d66a36dadb",
+        "pixelsSha256": "c70758fce55afc12c3f05c03b95ad98a1586f5e0aff0ed0c29668114534a1774"
       },
       "files": [
         {
@@ -769,8 +769,8 @@
         },
         {
           "path": "hillside-villa.plan.png",
-          "bytes": 116774,
-          "archlang": "1.71.1",
+          "bytes": 117430,
+          "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
       ]
@@ -812,8 +812,8 @@
         "width": 1600,
         "height": 1131,
         "sheet": true,
-        "sha256": "b189292b4b9cc9b0e9722fea30bea56f9f02ddb9dbc0d2fc7f5d3931310ed663",
-        "pixelsSha256": "90671a89132c6bd32b0c1de9e7f907e769210bb835dcb336d93027aa20c42921"
+        "sha256": "8767c0d5598dea72cac8c51d0b0c9328bcf4d6e115f1e1b22b5a44322622562d",
+        "pixelsSha256": "cc867078bb78f1cd0105df5509c3f5bcf0eefd79f2df01bb21d4504548dbabd5"
       },
       "files": [
         {
@@ -836,9 +836,9 @@
         },
         {
           "path": "corner-cafe.plan.png",
-          "bytes": 117807,
-          "archlang": "1.70.0",
-          "archlang3d": "0.11.0"
+          "bytes": 119562,
+          "archlang": "1.73.0",
+          "archlang3d": "0.11.1"
         }
       ]
     },
@@ -879,8 +879,8 @@
         "width": 1600,
         "height": 1131,
         "sheet": true,
-        "sha256": "7c78c4f6dc2561a387421aeeb41f9301e0e64dd53ff320783edd89a3be5f3432",
-        "pixelsSha256": "5ae928ae083bf3290c7f04bee196caa9c5fe29c5ad2c2ba98549b7e8067ebafa"
+        "sha256": "10a2d518f7038dd68c1093d990995b00580a5514e67790bd55e4512326d2c370",
+        "pixelsSha256": "0bcac7de6950cb502f37b7ee289b68b134db85e13bc6d51fad2532abe77bf849"
       },
       "files": [
         {
@@ -903,9 +903,9 @@
         },
         {
           "path": "library.plan.png",
-          "bytes": 159093,
-          "archlang": "1.70.0",
-          "archlang3d": "0.11.0"
+          "bytes": 160076,
+          "archlang": "1.73.0",
+          "archlang3d": "0.11.1"
         }
       ]
     },
@@ -972,8 +972,8 @@
         "level": 1,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "55be39d8940fe691edfe28991a72752fa4747fef655125fcb3fc69c668d42da0",
-        "pixelsSha256": "79913e59e0277d108af5fe54484ef5468d4fc7ff9de6412813b17a294ba424f2"
+        "sha256": "782dc7991c661f3f0b5339cb4fbf5ae964abb683189a5eff718dee229e404812",
+        "pixelsSha256": "5ae3d774438572884f12885b3f7dbacd794b0f7298d8c4bcd8f60af9cbdd7a8c"
       },
       "files": [
         {
@@ -1014,8 +1014,8 @@
         },
         {
           "path": "riverside-house.plan.png",
-          "bytes": 631170,
-          "archlang": "1.71.1",
+          "bytes": 631123,
+          "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
       ]
@@ -1067,8 +1067,8 @@
         "level": 4,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "a7ee80137a771c0897acc71f552f768d2a866932c203bd3367b4157400d73669",
-        "pixelsSha256": "a8e81e3a778349211a26b19b5b1626062d8df368a35764b48dc574cc7fe834ba"
+        "sha256": "69cc06b4e3a32de29729cfca1f942f8a75efc5a12ab3f934cb1a36b720896aae",
+        "pixelsSha256": "60e2683a618bc077f7aea71b7b2a3ec9f724218501f60c15e54bd372960ed666"
       },
       "files": [
         {
@@ -1097,8 +1097,8 @@
         },
         {
           "path": "city-apartment.plan.png",
-          "bytes": 884844,
-          "archlang": "1.72.0",
+          "bytes": 884760,
+          "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
       ]
@@ -1142,8 +1142,8 @@
         "level": 1,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "c8faa7a52790dd44bff7142f78b5a208dc7e90b713ad6d481ae4544029790c70",
-        "pixelsSha256": "4f98f1105f95db3732ab01af41993f971745dc7c71f373cf5dbe33851eee69dc"
+        "sha256": "663342dd4bd3fad59358352e47ec20eff0e234bc1b477c36b3345083ad227c39",
+        "pixelsSha256": "88f6581164c0002333a96a1329d349c6aec33dbc3143a12593838ccbd7e878de"
       },
       "files": [
         {
@@ -1166,8 +1166,8 @@
         },
         {
           "path": "courtyard-home.plan.png",
-          "bytes": 875873,
-          "archlang": "1.71.1",
+          "bytes": 875988,
+          "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
       ]
@@ -1211,8 +1211,8 @@
         "level": 1,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "1046558198fd7cd7aaa7a1aafee6204da23c537045d710419aa3768259f2aeb3",
-        "pixelsSha256": "fc7b05e5918e942467d0e5a09e78acd795d33d11fd949f2fc7d9a92f3dcbea60"
+        "sha256": "7adb7a937bad6d662753ebe460663ab865f617c0ea1deda2f85c1b8c62c7d486",
+        "pixelsSha256": "3c545f9e3babb191d66e24cf70dcbb169a323eaa297a6dbf02d29e859ab176ec"
       },
       "files": [
         {
@@ -1235,8 +1235,8 @@
         },
         {
           "path": "garden-cottage.plan.png",
-          "bytes": 794928,
-          "archlang": "1.72.0",
+          "bytes": 795215,
+          "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
       ]
@@ -1279,8 +1279,8 @@
         "height": 1071,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "4a61cb53e9db475112984247aebd5e8adbeeb74ed088e52b666ba2abb4c33274",
-        "pixelsSha256": "d4292a9801c62579bb26a130a90344bac0066c4273490262922e35e91215402b"
+        "sha256": "33d770602ce6d5b71e2eee1521dafba9ec6a12277caeacc62a76710857ae8ff2",
+        "pixelsSha256": "25980823b76f243252f149f9660eb56feaf3eeaa91be371a5816fd6dc1598a15"
       },
       "files": [
         {
@@ -1303,8 +1303,8 @@
         },
         {
           "path": "studio-office.plan.png",
-          "bytes": 404756,
-          "archlang": "1.71.1",
+          "bytes": 404576,
+          "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
       ]
@@ -1347,8 +1347,8 @@
         "height": 1348,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "d81eed5bf4428c2b64cbc3eef904f92b210bc5fde077cd47dc8a39ebb474c5fc",
-        "pixelsSha256": "32513820556296b97b659eae5e3af84e65a217617a9487cda2bb17b9e5523544"
+        "sha256": "1e3c4775b4c989e96afb87f1fe5076fc949c2c87939c1fa3b45782e0a3bf6012",
+        "pixelsSha256": "a259d7c5a00c169e1c228f1de3cc2d779ddf8cc67bc4287bbd0f9809be4898a8"
       },
       "files": [
         {
@@ -1371,8 +1371,8 @@
         },
         {
           "path": "cafe-bakery.plan.png",
-          "bytes": 895599,
-          "archlang": "1.72.0",
+          "bytes": 895498,
+          "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
       ]
@@ -1415,8 +1415,8 @@
         "height": 1118,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "bbdc66edbc800ae9f6108e83e9507ca406c98209f7bf3e123196d0639c8c70ce",
-        "pixelsSha256": "c5dd813a05f84fbfa190d4463c74dd763e66908bfdbd058ef7eabb0877e5708c"
+        "sha256": "0dbcf56bd305ea88f30ed5dd21dd825fd2e3cd4d15a8f82e8536e1e13f95f10c",
+        "pixelsSha256": "792166b23bca1ecfed4e5fbf45df7da6f42b83715d0654781a4d0d7e3bd35e18"
       },
       "files": [
         {
@@ -1439,8 +1439,8 @@
         },
         {
           "path": "health-centre.plan.png",
-          "bytes": 1030119,
-          "archlang": "1.71.1",
+          "bytes": 1030168,
+          "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
       ]
@@ -1500,8 +1500,8 @@
         "level": 1,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "7acb07882f76983810bcbccb689ddf5bdb441527a2b858b7c2ae1a587822e6bc",
-        "pixelsSha256": "12fef4b5af736503bc50b570a3038216cd5c1afa4bf3b4fc2748b81f0cd9b5ee"
+        "sha256": "16acf34473c1f4f670f6d9cffd8b136cd866576fb4ac69bf6d5603294649e7ef",
+        "pixelsSha256": "13fcf1ff4a0c5bb444adf77aae9f4fef5ace886e225da42a1d724e92e1f36dbf"
       },
       "files": [
         {
@@ -1536,8 +1536,8 @@
         },
         {
           "path": "row-houses.plan.png",
-          "bytes": 930719,
-          "archlang": "1.71.1",
+          "bytes": 930810,
+          "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
       ]
@@ -1581,8 +1581,8 @@
         "level": 4,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "d988889853c19df73c1e3d2b23de9b4717cb668206b8b962b73b537121433bc0",
-        "pixelsSha256": "b1de02ad0992eb0428d0ad98c3e8496e5fce1feba3922d772256addbc9dc74b8"
+        "sha256": "7130760c0c035e15bc05ee7c7581984ec429971018010a6093c21b2f34cbc306",
+        "pixelsSha256": "77445b6b5c97e56d4908b6f744b0311f8e6abe2f01292e62691741584ccf4412"
       },
       "files": [
         {
@@ -1605,8 +1605,8 @@
         },
         {
           "path": "renovation.plan.png",
-          "bytes": 955215,
-          "archlang": "1.72.0",
+          "bytes": 955166,
+          "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
       ]
@@ -1649,8 +1649,8 @@
         "height": 1073,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "27cefaebf43fbfb0e9cf51bbb552fb7550d0a4ec03e57940f765e6da195dd786",
-        "pixelsSha256": "22e0619118f7f70ac83955d34fea0972254e7aaea26def34ee7a83bbfe622db8"
+        "sha256": "b8d30f560a3b2564585e770f72aaf37d45bf8fde73e7604394cf1cfbdbedc284",
+        "pixelsSha256": "138bae62dfa0e94dcdfe11fbfbeb8c7c04f56bfd049f6f3141b19647302fee7b"
       },
       "files": [
         {
@@ -1673,8 +1673,8 @@
         },
         {
           "path": "drafting-sheets.plan.png",
-          "bytes": 570885,
-          "archlang": "1.72.0",
+          "bytes": 570804,
+          "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
       ]
@@ -1732,8 +1732,8 @@
         "level": 3,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "b2a0a9d16970907849509f0838c8cef287b2562cf7f065eae8971c839bea96fa",
-        "pixelsSha256": "0f4431cc7cf9bf90035e5adc1a569f21a8360fe75dfdfe16559feac77c8c7924"
+        "sha256": "3a70786201826f591d57b820b70979eebe30157d29d90615115f124ca8729c8c",
+        "pixelsSha256": "8c775334a7c03de9d39b6bc0aba235354c56ed5a36b57e1cf1eb9d745d13054f"
       },
       "files": [
         {
@@ -1756,8 +1756,8 @@
         },
         {
           "path": "kit-of-parts.plan.png",
-          "bytes": 1238405,
-          "archlang": "1.71.1",
+          "bytes": 1237935,
+          "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
       ]
@@ -1800,8 +1800,8 @@
         "height": 1524,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "fc1a0271d74162dbb009615adee41cbe687c8fffc2972252156134569b0a3a1c",
-        "pixelsSha256": "a260232bfc05b52cb7cfeff1e4683e7a4122e45da0b45d2c7ded22b9a3c9b0a4"
+        "sha256": "7132611d78d505e4c9ba3eadd936e25c49d13a5594910423f91ec1dbb9b921dc",
+        "pixelsSha256": "3e1fb8c9ea06d1d22e2549b05b4753bf2dc767453cab9bc6ceb987cca31aea7e"
       },
       "files": [
         {
@@ -1824,9 +1824,9 @@
         },
         {
           "path": "first-room.plan.png",
-          "bytes": 118700,
-          "archlang": "1.70.0",
-          "archlang3d": "0.11.0"
+          "bytes": 118933,
+          "archlang": "1.73.0",
+          "archlang3d": "0.11.1"
         }
       ]
     },
@@ -1885,8 +1885,8 @@
         "level": 1,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "a7db38dc372d65cba472d48c06fe746ab2d7f96ead0d7b4b8b8857d4d700cd09",
-        "pixelsSha256": "ccfc49a2674d5c36ee95d063694175047bb7a721079b36660453cecfba28b414"
+        "sha256": "6e2e082bc35ba42b28d5146e694d1f804686a62bc78b04563753574248d5d249",
+        "pixelsSha256": "acd30ddf2cfaf17b3a1ae0a0efc6bc7e566b2ffdd348c8eda125785e0d205833"
       },
       "files": [
         {
@@ -1921,8 +1921,8 @@
         },
         {
           "path": "library-pavilion.plan.png",
-          "bytes": 697506,
-          "archlang": "1.71.1",
+          "bytes": 697416,
+          "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
       ]
