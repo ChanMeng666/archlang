@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `arch repair --import-root <dir>` sets the root for resolving imports.
 - When `arch fix` applies no fixes and warnings remain, `--json` includes `unfixedWarnings` with the reason for each warning instance.
 - `schedule openings sizes` adds the width in centimetres to each door and window tag, for example `D01 90` and `W01 151`.
+- `room id living …`, with the `=` of `id=living` left out, now reports an `E_PARSE` that names the slip and carries a machine-applicable fix to `id=living`. The form is still refused.
 
 - A plan that declares `scale` without `paper` now prints `NOT TO SCALE` in its title block. Lint reports `W_SCALE_WITHOUT_PAPER`, and `compile --json` reports whether the scale is physical in `summary.scale_true`.
 - The nightly report shows whether the independent `archlang-mep` package can produce SVG and DXF sheets with the current ArchLang checkout. The result is advisory.
