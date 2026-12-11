@@ -20,6 +20,10 @@ function startClient(context: ExtensionContext): void {
   };
   const clientOptions: LanguageClientOptions = {
     documentSelector: [{ scheme: "file", language: "arch" }],
+    // `archlang.lint.enabled` (RM9.53): read once for the handshake, then every change is
+    // pushed to the server as `didChangeConfiguration` with the whole `archlang` section.
+    initializationOptions: { lint: workspace.getConfiguration("archlang").get<boolean>("lint.enabled", true) },
+    synchronize: { configurationSection: "archlang" },
   };
   client = new LanguageClient("archlang", "ArchLang Language Server", serverOptions, clientOptions);
   void client.start();

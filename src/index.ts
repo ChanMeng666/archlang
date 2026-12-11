@@ -399,6 +399,7 @@ export { unifiedDiff } from "./unified-diff.js";
 // dependency changed, and the diagnostics that broke or healed. `arch impact` prints it.
 export { impact, applyLetOverride, MAX_WHY_DEPTH } from "./impact.js";
 export type {
+  ImpactAreaDelta,
   ImpactChange,
   ImpactContact,
   ImpactDiagnostic,
@@ -408,6 +409,7 @@ export type {
   ImpactOptions,
   ImpactReport,
   ImpactStep,
+  ImpactTotals,
   KeepImpact,
   LetOverride,
 } from "./impact.js";
