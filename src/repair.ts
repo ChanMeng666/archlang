@@ -69,7 +69,7 @@ import { isServiceCounter } from "./lint/clearance-measure.js";
 import { wallPhraseOf, wallRef } from "./wall-ref.js";
 import { CLI_NAME } from "./command-name.js";
 import { parse } from "./parser.js";
-import { compileWithoutErrorCard } from "./compile-memo.js";
+import { repairErrors } from "./repair-check.js";
 import { formatPlan } from "./format.js";
 import { fmt3 as numStr } from "./num-format.js";
 import {
@@ -1935,40 +1935,71 @@ function repairPass(
 
   if (!edits.length) return { source, changes: [], unresolved, changed: false };
   const out = formatPlan(plan, source);
-  const errorsOf = (s: string) => compileWithoutErrorCard(s).diagnostics.filter((d) => d.severity === "error");
-  if (!errorsOf(out).length)
-    return { source: out, changes: edits.flatMap((e) => e.changes), unresolved, changed: true };
+  const proposed = repairErrors(out);
+  // The input resolved above. Its only possible errors are the plan-wide drawing
+  // limit and its diagnostics-cap marker, each a singleton regardless of span.
+  const existing = new Set(proposed.length ? repairErrors(source).map((d) => d.code) : []);
+  const newErrors = (ds: typeof proposed) => ds.filter((d) => !existing.has(d.code));
+  const failures = newErrors(proposed);
+  if (!failures.length) return { source: out, changes: edits.flatMap((e) => e.changes), unresolved, changed: true };
 
-  // A move can invalidate a different statement (for example a chair facing the moved
-  // table). Replay only a failed batch, committing one furniture statement at a time.
-  // A move and the rotation it requires belong to the same edit.
   for (let i = edits.length - 1; i >= 0; i--) Object.assign(edits[i]!.node, edits[i]!.before);
-  const formattingErrors = errorsOf(formatPlan(plan, source));
+  const formattingErrors = newErrors(repairErrors(formatPlan(plan, source)));
   if (formattingErrors.length) {
     for (const d of formattingErrors)
       note("plan", `reprinting the plan before any move produces ${d.code} — ${d.message}`);
     return { source, changes: [], unresolved, changed: false };
   }
+
+  // Bisect in source order: a failing span can name a stationary dependent, or
+  // even the plan header. Each half is tried on top of the edits accepted so far.
+  // For N edits and F refused leaves, there are at most 1 + 2 F ceil(log2 N)
+  // range checks (at most 2N-1), plus the input and bare reprint on failure.
+  // Every failed internal range has a refused descendant: accepting both halves
+  // would reproduce the same failed candidate. With P distinct pinnable pieces,
+  // R = MAX_ROUNDS and N >= 1 the maximum edits/pass, the whole repair uses at
+  // most R² (P+1) (2N+1) checker calls (two orbits, at most P pin additions).
   let accepted = source;
   const changes: RepairChange[] = [];
-  for (const edit of edits) {
-    const before = placementOf(edit.node);
-    Object.assign(edit.node, edit.after);
-    const candidate = formatPlan(plan, source);
-    const errors = errorsOf(candidate);
-    if (!errors.length) {
-      accepted = candidate;
-      changes.push(...edit.changes);
-      continue;
+  const trialNoteCount = unresolved.length;
+  const refused = new Set<string>();
+  function replay(lo: number, hi: number, knownErrors?: typeof failures): void {
+    let errors = knownErrors;
+    if (!errors) {
+      const prior = [];
+      for (let i = lo; i < hi; i++) {
+        const edit = edits[i]!;
+        prior.push(placementOf(edit.node));
+        Object.assign(edit.node, edit.after);
+      }
+      const candidate = formatPlan(plan, source);
+      errors = newErrors(repairErrors(candidate));
+      if (!errors.length) {
+        accepted = candidate;
+        for (let i = lo; i < hi; i++) changes.push(...edits[i]!.changes);
+        return;
+      }
+      for (let i = hi - 1; i >= lo; i--) Object.assign(edits[i]!.node, prior[i - lo]);
     }
-    Object.assign(edit.node, before);
-    const { id, span, level } = edit.changes[0]!;
-    // A cycle note from the proposed arrangement can say this piece was parked at
-    // a position we just refused. Report what actually happened to it.
-    for (let i = unresolved.length - 1; i >= 0; i--)
-      if (unresolved[i]!.id === id && unresolved[i]!.level === level) unresolved.splice(i, 1);
-    for (const d of errors) note(id, `left in place: this edit would produce ${d.code} — ${d.message}`, span, level);
+    if (hi - lo === 1) {
+      const edit = edits[lo]!;
+      const { id, span, level } = edit.changes[0]!;
+      refused.add(`${level ?? ""}|${id}`);
+      for (const c of edit.changes)
+        note(id, `proposed ${c.kind === "moved" ? "move" : "turn"}: ${c.reason}`, span, level);
+      for (const d of errors)
+        note(id, `left in place: moving ${id} would produce ${d.code} — ${d.message}`, span, level);
+      return;
+    }
+    const mid = lo + Math.floor((hi - lo) / 2);
+    replay(lo, mid);
+    replay(mid, hi);
   }
+  replay(0, edits.length, failures);
+  // A cycle note can describe where the trial parked a piece. Keep its original
+  // fault, but make clear that position belonged to the discarded arrangement.
+  for (const u of unresolved.slice(0, trialNoteCount))
+    if (refused.has(`${u.level ?? ""}|${u.id}`)) u.reason = `during the proposed edit: ${u.reason}`;
   return { source: accepted, changes, unresolved, changed: accepted !== source };
 }
 

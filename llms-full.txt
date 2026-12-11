@@ -832,8 +832,8 @@ from a file or stdin (`-`). This CLI is the primary agent interface; an optional
   - example: `archlang fmt plan.arch --json` — canonical source plus a `changed` flag, nothing written
 
 **`archlang repair`** — explicit source-to-source corrector (furniture out of walls) + change log
-  - input: <file.arch|-> → output: compilable source + change log on stderr; exits 2 without writing source if it cannot compile at the destination. --json reports the original source and unresolved reasons on an unparseable input (exit 0)
-  - flags: `--out|-o <file|->` output file for the corrected source, or '-' for stdout (default: stdout) · `--expected-hash <sha256>` refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock · `--json` structured result on stdout, messages on stderr · `--quiet|-q` suppress human messages on stderr
+  - input: <file.arch|-> → output: corrected source + change log on stderr. If compilation fails at the destination, exits 2 and leaves the output file untouched, or echoes the original source on stdout. While isolating a failed batch, repair can leave moves that only work together in place. A stationary piece facing a moved target is reported even when its direction still works. --json reports the original source and unresolved reasons on an unparseable input (exit 0)
+  - flags: `--out|-o <file|->` output file for the corrected source, or '-' for stdout (default: stdout) · `--expected-hash <sha256>` refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock · `--import-root <dir>` read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read · `--json` structured result on stdout, messages on stderr · `--quiet|-q` suppress human messages on stderr
   - example: `archlang repair plan.arch --json` — the geometric corrector: `source` + a `changes[]` log of every furniture move
 
 **`archlang fix`** — apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fixpoint)
@@ -873,7 +873,7 @@ from a file or stdin (`-`). This CLI is the primary agent interface; an optional
 
 **`archlang context`** — print the full bundled agent context (spec + workflow + CLI + errors)
   - input: none → output: the full agent context (llms-full.txt), one --section of it, or the one-screen --level starter
-  - flags: `--level <starter|full>` starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 186 KB bundle (default, unchanged) · `--section <spec|workflow|cli|errors>` print only one section of the bundle instead of all 186 KB of it (spec = the language, 30 KB; workflow = the agent loop, 36 KB; cli = every command, 38 KB; errors = the diagnostic catalog, 81 KB) · `--json` structured result on stdout, messages on stderr
+  - flags: `--level <starter|full>` starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 186 KB bundle (default, unchanged) · `--section <spec|workflow|cli|errors>` print only one section of the bundle instead of all 186 KB of it (spec = the language, 30 KB; workflow = the agent loop, 36 KB; cli = every command, 39 KB; errors = the diagnostic catalog, 81 KB) · `--json` structured result on stdout, messages on stderr
   - example: `archlang context` — the cold-start bundle: spec + workflow + CLI reference + every diagnostic
 
 **`archlang new`** (aliases: `init`) — scaffold a starter .arch

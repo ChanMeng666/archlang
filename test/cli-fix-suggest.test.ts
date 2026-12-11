@@ -1,8 +1,11 @@
 /** arch fix; arch suggest. */
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { repair } from "../src/repair.js";
+import * as checker from "../src/repair-check.js";
+import * as core from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
 import { withTmpDir } from "./helpers/tmp.js";
 
@@ -55,6 +58,47 @@ const NO_ENTRANCE = `plan "NoEntrance" {
 }`;
 
 describe("arch fix", () => {
+  it("explains the author values required by a placeholder warning even under --unsafe", async () => {
+    // Built-in placeholder producers currently report errors. Supply a warning at
+    // the lint boundary to exercise the CLI's warning-only contract for this tier.
+    const lint = vi.spyOn(core, "lint").mockReturnValueOnce([
+      {
+        severity: "warning",
+        code: "W_DIM_INSIDE",
+        message: "Choose an offset",
+        fixes: [{ title: "set offset <mm>", applicability: "has-placeholders", edits: [] }],
+      },
+    ]);
+    try {
+      const source = 'plan "P" { room at (0,0) size 3000x2000 }';
+      const report = JSON.parse((await run(["fix", "-", "--json", "--unsafe"], source)).stdout);
+      expect(report.applied).toEqual([]);
+      expect(report.unfixedWarnings).toEqual([
+        {
+          code: "W_DIM_INSIDE",
+          message: "Choose an offset",
+          reason: "needs values from the author: set offset <mm>",
+        },
+      ]);
+    } finally {
+      lint.mockRestore();
+    }
+  });
+  it("identifies the warning edit that needs --unsafe review", async () => {
+    const source = `plan "Tie" {
+      wall id=a partition thickness 100 { (0,0) (1000,0) }
+      wall id=b partition thickness 100 { (1000,0) (1000,800) }
+      door id=d at (600,400) width 900
+    }`;
+    const report = JSON.parse((await run(["fix", "-", "--json"], source)).stdout);
+    expect(report.applied).toEqual([]);
+    expect(report.unfixedWarnings).toContainEqual(
+      expect.objectContaining({
+        code: "W_DOOR_OFF_WALL",
+        reason: expect.stringContaining("needs review (--unsafe)"),
+      }),
+    );
+  });
   it("explains each warning instance when no fix applies", async () => {
     const linted = JSON.parse((await run(["lint", "-", "--json"], WORKSHOP)).stdout).diagnostics;
     const report = JSON.parse((await run(["fix", "-", "--dry-run", "--json"], WORKSHOP)).stdout);
@@ -111,6 +155,77 @@ const WORKSHOP = `plan "Workshop" {
 }`;
 
 describe("arch repair output", () => {
+  it("isolates one facing break among 128 independent overlap repairs with logarithmically many checks", () => {
+    const pairs = 128;
+    const pieces = Array.from({ length: pairs }, (_, i) => {
+      const x = 2000 + (i % 16) * 3500;
+      const y = 1200 + Math.floor(i / 16) * 4500;
+      return `furniture desk id=d${i} at (${x},${y}) size 1000x1400
+      furniture table id=t${i} at (${x + 600},${y + 300}) size 600x600`;
+    });
+    const source = `plan "Tables" {
+      room id=main at (0,0) size 60000x40000
+      ${pieces.join("\n")}
+      furniture chair id=reader at (2600,3000) size 400x400 facing t0
+    }`;
+    const checks = vi.spyOn(checker, "repairErrors");
+    try {
+      const r = repair(source);
+      expect(r.changes.map((c) => c.id)).toEqual(Array.from({ length: pairs - 1 }, (_, i) => `t${i + 1}`));
+      expect(r.unresolved).toContainEqual(
+        expect.objectContaining({ id: "t0", reason: expect.stringContaining("E_FACING_MISS") }),
+      );
+      // One failed batch and the final pass retrying the single refused move.
+      expect(checks.mock.calls.length).toBeGreaterThan(0);
+      expect(checks.mock.calls.length).toBeLessThanOrEqual(3 + 2 * Math.ceil(Math.log2(pairs)) + 3);
+    } finally {
+      checks.mockRestore();
+    }
+  });
+
+  it("retains a safe core move on an input already over the drawing limit and explains the CLI refusal", async () => {
+    const source = WORKSHOP.replace("2600,3000", "2850,3000").replace(
+      "units mm",
+      `units mm\n  notes "${"y".repeat(20_000)}"`,
+    );
+    const r = repair(source);
+    expect(r.changes.map((c) => c.id)).toEqual(["bench"]);
+    expect(r.unresolved.some((u) => u.reason.includes("reprinting"))).toBe(false);
+    for (const src of [source, r.source]) {
+      const result = await run(["compile", "-", "--json"], src);
+      expect(result.status).toBe(2);
+      expect(result.stdout).toContain("E_DRAWING_LIMIT");
+    }
+    const stream = await run(["repair", "-"], source);
+    expect(stream.status).toBe(2);
+    expect(stream.stdout).toBe(source);
+    expect(stream.stderr).toContain("the input does not compile: E_DRAWING_LIMIT");
+    expect(stream.stderr).toContain("shelf:");
+  });
+
+  it("resolves ../shared/x.arch under --import-root and identifies a broken destination import", async () => {
+    await withTmpDir(async (dir) => {
+      const plans = join(dir, "plans");
+      const shared = join(dir, "shared");
+      mkdirSync(plans);
+      mkdirSync(shared);
+      writeFileSync(join(shared, "x.arch"), 'plan "X" { component box() { room at (0,0) size 3000x3000 } }');
+      const source = 'plan "P" {\n  import "../shared/x.arch": box\n  box()\n}';
+      const input = join(plans, "main.arch");
+      const target = join(plans, "out.arch");
+      writeFileSync(input, source);
+      const refused = await run(["repair", input, "-o", target]);
+      expect(refused.status).toBe(2);
+      expect(refused.stderr).toContain("the input does not compile: E_IMPORT_OUTSIDE_ROOT");
+      expect(existsSync(target)).toBe(false);
+      expect((await run(["repair", input, "-o", target, "--import-root", dir])).status).toBe(0);
+      expect(readFileSync(target, "utf8")).toBe(source);
+      expect((await run(["compile", target, "--json", "--import-root", dir])).status).toBe(0);
+      const relocated = await run(["repair", input, "-o", join(dir, "out.arch"), "--import-root", dir]);
+      expect(relocated.status).toBe(2);
+      expect(relocated.stderr).toContain("writing at the destination would produce E_IMPORT_");
+    });
+  });
   it("reports a stationary dependent of a safe move and identifies a room-edge anchor", async () => {
     const source = WORKSHOP.replace("2600,3000", "2850,3000").replace(
       "against wall rail offset 1000 side left",
@@ -135,6 +250,7 @@ describe("arch repair output", () => {
       const r = await run(["repair", "-", "-o", target], source);
       expect(r.status).toBe(0);
       expect(r.stderr).toMatch(/bench: .*E_FACING_MISS.*reader/);
+      expect(r.stderr).toContain("bench: proposed move: separated from an overlapping piece");
       expect(r.stderr).toMatch(/shelf: .*against wall rail/);
       expect(r.stderr).toContain("moved spare");
       expect((await run(["compile", target, "--json"])).status).toBe(0);
@@ -153,14 +269,16 @@ describe("arch repair output", () => {
       const target = join(dir, "output.arch");
       const refused = await run(["repair", "-", "-o", target], invalid);
       expect(refused.status).toBe(2);
-      expect(refused.stderr).toContain("E_FACING_TARGET");
+      expect(refused.stderr).toContain("the input does not compile: E_FACING_TARGET");
+      expect(refused.stderr).toContain("the plan does not resolve");
       expect(existsSync(target)).toBe(false);
       writeFileSync(target, "original bytes");
       expect((await run(["repair", "-", "-o", target], invalid)).status).toBe(2);
       expect(readFileSync(target, "utf8")).toBe("original bytes");
       const stream = await run(["repair", "-"], invalid);
       expect(stream.status).toBe(2);
-      expect(stream.stdout).toBe("");
+      // Coordinator ruling: match fmt so a redirected refusal preserves every input byte.
+      expect(stream.stdout).toBe(invalid);
     });
   });
 });

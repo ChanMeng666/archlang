@@ -95,7 +95,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/cli-expected-hash.test.ts` — --expected-hash: a stale read refuses before anything is computed or written; --expected-hash: a matching read writes, and reports the revisions; --expected-has… Imports `src/cli/commands-author.ts`, `src/cli/io.ts`, `src/cli/source-hash.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/digest.ts`.
 - `test/cli-finish.test.ts` — arch finish — the write boundary; arch finish — exit codes; arch finish — a plan with `level` blocks. Imports `test/helpers/cli.ts`, `test/helpers/tmp.ts`.
 - `test/cli-fix-backup.test.ts` — arch fix — safe retries (--backup / diff preview). Imports `test/helpers/cli.ts`.
-- `test/cli-fix-suggest.test.ts` — arch fix; arch suggest. Imports `test/helpers/cli.ts`, `test/helpers/tmp.ts`.
+- `test/cli-fix-suggest.test.ts` — arch fix; arch suggest. Imports `src/index.ts`, `src/repair-check.ts`, `src/repair.ts`, `test/helpers/cli.ts`, `test/helpers/tmp.ts`.
 - `test/cli-flag-matrix.test.ts` — the flag matrix — every (command, flag) has an exercising test; import; batch; compile; md; preview; new; spec; fix and repair. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/tables/cli-flags-exercised.ts`.
 - `test/cli-flush.test.ts` — CLI — stdout is flushed before the process exits.
 - `test/cli-fmt-write-failure.test.ts` — `fmt --write` on a read-only target reports an `ok:false` CLI error with exit 1 and leaves the file untouched. Imports `test/helpers/cli.ts`.
@@ -495,7 +495,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/rendered-theme.test.ts` — The `rendered` theme (visual-assets card V4; ADR 0023, the 2026-11-04 amendment). Imports `src/cli/io.ts`, `src/elements/fixtures-glyphs.ts`, `src/elements/glyph-lib.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/scene.ts`, `src/theme.ts`, `src/world.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/helpers/rendered-theme-law.ts`.
 - `test/repair-circulation.test.ts` — repair — circulation guard. Imports `src/index.ts`.
 - `test/repair-coverage.test.ts` — repair — scripted statements are reported, not skipped; repair — a single resolved instance is rewritten however it is nested; repair — `in <room>` placements;… Imports `src/index.ts`.
-- `test/repair-fix-corpus.test.ts` — Repair and fix CLI output over the example corpus. Imports `test/helpers/cli.ts`, `test/helpers/repair-fix-corpus.ts`.
+- `test/repair-fix-corpus.test.ts` — Repair and fix CLI output over the example corpus. Imports `test/helpers/cli.ts`, `test/helpers/repair-fix-corpus.ts`, `test/helpers/tmp.ts`.
 - `test/repair-no-worse.test.ts` — repair — the villa witness; repair — the no-worse law; repair — order dependence, stated rather than hidden. Imports `src/index.ts`, `test/helpers/arbitrary-plan.ts`, `test/helpers/corpus.ts`, `test/helpers/repair-conflicts.ts`, `test/setup/fast-check.ts`.
 - `test/repair.test.ts` — arch repair. Imports `src/analyze.ts`, `src/index.ts`, `src/ir.ts`.
 - `test/reprint-allowance.test.ts` — RR.9: a statement reprint (a door, window or opening fix, the door's flip text, a dim's swap text) is free only for a statement of at most `REPRINT_FREE_BYTES` bytes, so a component's long statement placed by many sto... Imports `src/elements/reprint.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`.

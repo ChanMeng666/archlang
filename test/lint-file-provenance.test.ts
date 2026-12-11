@@ -261,6 +261,13 @@ describe("`arch fix` on an importer declines, explains, and writes nothing", () 
     expect(j.skipped).toEqual([
       { code: "W_DIM_INSIDE", reason: 'fix belongs to imported module "lib.arch" — edit that file' },
     ]);
+    expect(j.unfixedWarnings).toContainEqual(
+      expect.objectContaining({
+        code: "W_DIM_INSIDE",
+        file: "lib.arch",
+        reason: j.skipped[0].reason,
+      }),
+    );
     expect(readFileSync(main, "utf8")).toBe(DIM_MAIN);
   }, 60000);
 

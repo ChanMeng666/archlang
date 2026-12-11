@@ -29,6 +29,7 @@ import { parse } from "../parser.js";
 // `fmt` needs to know when the formatter refused a source (AF6); `format()` on the public
 // surface returns the text alone, so the CLI reaches for the checked form directly.
 import { formatChecked } from "../format.js";
+import { repairErrors } from "../repair-check.js";
 // The W7 `while`→`for` fix is proved OUTSIDE `compile()` (see `src/while-fix.ts`'s
 // header) — `arch fix` is its one caller, on the public surface or not.
 import { proveWhileFixes } from "../while-fix.js";
@@ -188,14 +189,30 @@ export function cmdRepair(args: Args, io: CliIo): number {
     const target = args.o;
     // Compile in the output file's import context: relocating even an unchanged
     // plan can break a relative import. JSON above is a report and writes no plan.
-    const world = makeNodeWorld(baseDirOf(io, target && target !== "-" ? target : input));
+    const fileOutput = target && target !== "-";
+    const inputDir = baseDirOf(io, input);
+    const outputDir = fileOutput ? baseDirOf(io, target) : inputDir;
+    const world = makeNodeWorld(outputDir);
     const errors = compile(r.source, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
     if (errors.length) {
-      if (!args.quiet) io.stderr.write("  repair could not compile the output; nothing written\n");
-      emitDiagnosticsHuman(io, r.source, errors, args.quiet);
+      if (!fileOutput) io.stdout.write(source);
+      if (!args.quiet) {
+        const inputErrors =
+          !r.changed && inputDir === outputDir ? errors : repairErrors(source, makeNodeWorld(inputDir));
+        const inputError = inputErrors[0];
+        if (inputError) {
+          io.stderr.write(`  the input does not compile: ${inputError.code} — ${inputError.message}\n`);
+        } else {
+          const step =
+            inputDir !== outputDir ? "writing at the destination" : `moving ${r.changes.map((c) => c.id).join(", ")}`;
+          io.stderr.write(`  ${step} would produce ${errors[0]!.code} — ${errors[0]!.message}\n`);
+        }
+        emitDiagnosticsHuman(io, r.source, errors, args.quiet);
+        for (const u of r.unresolved) io.stderr.write(`  ⚠ ${u.id}: ${u.reason}\n`);
+      }
       return EXIT.USER;
     }
-    if (target && target !== "-") {
+    if (fileOutput) {
       const w = writeBack({ io, args, read, target, bytes: r.source });
       if ("code" in w) return w.code;
       if (!args.quiet)

@@ -1,4 +1,5 @@
-import { readdirSync } from "node:fs";
+import { cpSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { sha256 } from "./digest.js";
 import type { CliRun } from "./cli.js";
 
@@ -29,6 +30,20 @@ export async function authoringDigest(
       json.stdout = JSON.stringify(legacy, null, 2) + "\n";
     }
     for (const r of [human, json]) rows.push(JSON.stringify([file, r.status, r.stdout, r.stderr]));
+  }
+  return sha256(rows.join(""));
+}
+
+/** Keep the examples' relative import layout around a fresh destination for every write. */
+export async function repairWriteDigest(dir: string, run: (args: string[]) => Promise<CliRun>): Promise<string> {
+  cpSync("examples", dir, { recursive: true, filter: (p) => p.endsWith(".arch") || statSync(p).isDirectory() });
+  const rows: string[] = [];
+  for (const file of readdirSync("examples")
+    .filter((f) => f.endsWith(".arch"))
+    .sort()) {
+    const target = join(dir, `repaired-${file}`);
+    const { status } = await run(["repair", `examples/${file}`, "-o", target]);
+    rows.push(JSON.stringify([file, status, sha256(readFileSync(target))]));
   }
   return sha256(rows.join(""));
 }
