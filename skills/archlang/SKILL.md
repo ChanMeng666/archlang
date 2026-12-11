@@ -28,7 +28,9 @@ agents: deterministic, self-correcting (errors carry a machine code, a prose `fi
   --lock bedroom` checks an edited copy. Exit `2` is `E_LOCKED_ELEMENT_CHANGED` (change the edit, not
   the lock; if no edit keeps the locks still, the request contradicts the plan, below) or `E_LOCK_UNNAMED` (the lock names no authored id, or one only above the lowest storey,
   which locks do not compare yet). Put sizes a brief may change in `let`s inside `plan`, so a resize
-  is one `--set`, not a coordinate hunt.
+  is one `--set`, not a coordinate hunt. If `diagnostics.broke` shows a new validity warning, follow
+  the edit-plan skill: keep the copy separate, report which element failed, by how much and the
+  nearest valid change, and wait for the user's choice.
 - **A request that contradicts the plan changes nothing.** When the numbers do not add up (a 6 m
   and a 7 m room in a 12 m outline, on centrelines), a room would leave the outline or a door does
   not fit its wall, undo any edit already made, then name the two numbers and the gap and offer the
@@ -138,7 +140,8 @@ Never run a bare `arch`: on Linux, macOS and Git Bash coreutils owns that name, 
    them. `archlang impact plan.arch --set NAME=value --lock <ids>` is the pre-edit check (it writes
    nothing); `archlang impact new.arch --against plan.arch --lock <ids>` is the post-edit check on
    an edited copy. Exit `2` (`E_LOCKED_ELEMENT_CHANGED`) means the edit moves something it should
-   not: change the edit, not the lock. Then make the edit and run steps 3 to 7 on the result.
+   not: change the edit, not the lock. Run steps 3 to 7 on the copy and repeat the comparison
+   before writing it back. A new validity warning in `diagnostics.broke` stops the edit as described above.
 8. **Check the plan against the brief.** Write the user's brief as an `intent.json` — its checkable
    expectations as data (room count, per-room concepts with area/window bands, total area, optional
    adjacency/reachability). A stated size binds: "about 70 m²" → `grossInternalAreaM2` (inside the

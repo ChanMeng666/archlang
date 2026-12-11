@@ -130,8 +130,9 @@ Each line is a public statement of what lint will not judge, in the RM9.6 style:
 
 1. Dishwasher door against what stands opposite (NKBA 1.4), with unknown door depth reported as
    unknown.
-2. Grade NKBA 1.6 and 1.7 before any aisle-width rule.
+2. Grade NKBA 1.6 and 1.7 before any aisle-width rule. Graded in `nkba-aisle-grading.md`.
 3. A `fixtures` count in the intent schema, for the two-WC case.
 4. Door swing into fixture clearance, accessibility profile only (ADA §603.2.3 and its
    single-user exception).
-5. Read NDSS Table 1 storage and bed-side space sources; add or record "not checked".
+5. Read NDSS Table 1 storage and bed-side space sources; add or record "not checked". Read in
+   `ndss-storage-bedside-grading.md`.

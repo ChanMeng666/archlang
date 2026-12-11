@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `archlang compile --strict` checks compile and lint warnings across the whole plan and export warnings on the storeys it renders. A warning exits 2 before any file is written. Strict JSON failures include `strict: true` and lint diagnostics carry their rule provenance when available. MCP `compile` accepts `strict: true` and returns the diagnostics with `error_kind: "source"` on a warning. The edit skill checks the edited copy for new validity warnings and gives the user the measured gap and the nearest valid change before writing back.
+
 - Lint measures how far an interior wall extends beyond the building shell (`W_WALL_OUTSIDE_SHELL`). Two new public `LintSkipReason` values explain skipped measurements. If either drawn end of any standing exterior wall meets no wall, `open-exterior-run` skips the whole storey, even when another part closes. `unmeasured-floor` records an unavailable supporting-floor measurement. When a door, window or cased opening exceeds its straight wall run or host arc, `W_OPENING_LONGER_THAN_WALL` gives the drawn width, host length and widest opening that fits at its centre.
 
 - `arch repair --import-root <dir>` sets the root for resolving imports.

@@ -74,7 +74,7 @@ value given (`E_STALE_SOURCE`): write the returned `source` to the file, then pa
 ends included) the MCP hash and the CLI's agree.
 
 A failure a tool returns is `ok:false` with `error_kind`, which says what to change before calling
-again: `source` (the plan has error diagnostics), `arguments` (a call argument is wrong),
+again: `source` (the plan has error diagnostics, or `compile` found a warning with `strict:true`), `arguments` (a call argument is wrong),
 `environment` (this server cannot produce that output) or `internal` (a bug in the tool; an exception
 that escapes a tool's own code is flagged `isError` as well). The tools are deterministic, so the same call fails the
 same way. Two refusals come before any tool runs and carry no `error_kind`: an argument the tool's
@@ -85,7 +85,7 @@ returns, what an empty answer means, and gives an example call.
 
 | Tool | What it does |
 |------|--------------|
-| `compile` | Render source (or `plan_json`) to SVG, or to zero-dep ASCII (`format:"txt"`), Plan JSON as an object (`format:"json"`, the shape `plan_json` takes) or a PNG image (`format:"png"`, at `archlang preview`'s width unless `width` overrides it, within a clamped range; needs the optional `@resvg/resvg-js`, which the `.mcpb` bundle leaves out). `accessible`, `overlay:"circulation"` opt-ins. Returns output + diagnostics. A multi-storey plan returns every storey in `pages[]`; `level` renders one. |
+| `compile` | Render source (or `plan_json`) to SVG, or to zero-dep ASCII (`format:"txt"`), Plan JSON as an object (`format:"json"`, the shape `plan_json` takes) or a PNG image (`format:"png"`, at `archlang preview`'s width unless `width` overrides it, within a clamped range; needs the optional `@resvg/resvg-js`, which the `.mcpb` bundle leaves out). `accessible`, `overlay:"circulation"` opt-ins. Returns output + diagnostics. With `strict:true`, a compile, lint or PNG warning returns `ok:false`, `error_kind:"source"` and diagnostics without a drawing. A multi-storey plan returns every storey in `pages[]`; `level` renders one. |
 | `describe` | Semantic facts (rooms, areas, adjacency, doors, circulation, zones, storeys, the exact `floor_polygon`/`floor_circle` shape, and a `freedom` report of which positions are hand-authored vs resolver-derived) — verify intent without an image. |
 | `lint` | Advisory `W_*` soundness warnings (may include the fix-carrying `W_ALIAS_MATCH` for a room use inferred from an indirect label alias); `profile` selects a ruleset. |
 | `validate` | Parse + resolve + lint, the ship gate. `strict` fails on warnings; `graph` checks interior-door adjacency against an intended room graph; `intent` gates on a brief's contract (per `archlang://intent-schema`); `profile` and `taste` add a lint ruleset and a taste score; `next` names the one item to fix first. |

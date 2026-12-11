@@ -265,7 +265,11 @@ describe("a request that contradicts the plan (RM9.44)", () => {
       "If the user skips the question, does not pick or does not answer, `plan.arch` stays as it was at step 1: list the contradiction as open in your report.",
     );
     expect(body).toContain(
-      "If you have already edited, first restore `plan.arch` to the text you kept at step 1 (not the `.bak`, which already holds your edit), so the file is unchanged while you ask.",
+      "If you have already edited `new.arch`, leave `plan.arch` at its step-1 text while you ask. Discard the proposed edit. The backup `new.arch.bak` belongs to the working copy and may already contain the edit.",
+    );
+    // Once the copy was written back (a second pass from step 10), the step-1 text is still what is restored.
+    expect(body).toContain(
+      "If you have already written to `plan.arch` (a second pass from step 10, for example), first restore `plan.arch` to the text you kept at step 1 (not a `.bak`, which may already hold your edit), so the file is unchanged while you ask.",
     );
     // The earlier steps hand a contradiction to that section instead of resolving it.
     expect(body).toContain("If no edit does what was asked with the locks still, the request contradicts the plan");
@@ -287,4 +291,35 @@ describe("a request that contradicts the plan (RM9.44)", () => {
     expect(body).toContain("if no edit keeps the locks still, the request contradicts the plan");
     expect(body).toContain("Do not pick a default for them.");
   });
+});
+
+it("checks new validity warnings on the copy before writing the edit (RM9.43)", () => {
+  const body = frontmatter(read("archlang-edit-plan")).body;
+  const beforeWrite = body
+    .slice(body.indexOf("2. **Choose the locks"), body.indexOf("8. **Verify"))
+    .replace(/\s+/g, " ");
+  for (const code of [
+    "W_ROOM_UNREACHABLE",
+    "W_ROOM_OUTSIDE_SHELL",
+    "W_WALL_OUTSIDE_SHELL",
+    "W_OPENING_LONGER_THAN_WALL",
+    "W_FLOOR_UNASSIGNED",
+  ]) {
+    expect(beforeWrite).toContain(code);
+  }
+  expect(beforeWrite).toContain("If `diagnostics.broke` contains a validity warning introduced by this edit");
+  expect(beforeWrite).toContain("Do not write the copy back to `plan.arch`.");
+  expect(beforeWrite).toContain("name the affected element, give the measured gap and the nearest valid change");
+  expect(beforeWrite).toContain("Wait for the user to decide.");
+  expect(beforeWrite).toContain("Keep `new.arch` next to `plan.arch` so relative imports resolve");
+  expect(beforeWrite).toContain("`archlang compile new.arch --json`");
+  expect(beforeWrite).not.toContain("plan.svg");
+  const writeBack = body.slice(body.indexOf("8. **Verify"), body.indexOf("9. **Refresh")).replace(/\s+/g, " ");
+  expect(writeBack).toContain(
+    "After writing the checked copy back to `plan.arch`, run `archlang compile plan.arch -o plan.svg`",
+  );
+  const umbrella = frontmatter(read(UMBRELLA)).body.replace(/\s+/g, " ");
+  expect(umbrella).toContain(
+    "If `diagnostics.broke` shows a new validity warning, follow the edit-plan skill: keep the copy separate",
+  );
 });
