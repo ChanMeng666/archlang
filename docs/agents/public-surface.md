@@ -39,7 +39,7 @@ Totals: 670 exports (233 values, 437 types), 427 flagged (76 values).
 | `AnalyzeOptions` | type | none |
 | `MainEntranceBasis` | type | none |
 | `MainEntranceFact` | type | none |
-| `resolvePlan` | value | `packages/archlang-3d`, `test` |
+| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `test` |
 
 ## `src/analyze/circulation.ts`
 
