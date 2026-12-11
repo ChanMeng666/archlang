@@ -820,6 +820,8 @@ describe("compile tool: what a failure says (RM9.18)", () => {
     const out = await call(client, "compile", { source, format: "json" });
     expect(out).toMatchObject({ ok: false, error_kind: "source", format: "json" });
     expect(codes(out)).toEqual(["E_JSON_DERIVED_IN_INSTANCE"]);
+    // Located in the caller's source: the derived-walls line of the inner component.
+    expect((out.diagnostics as Array<Record<string, unknown>>)[0]).toMatchObject({ line: 5, col: 5 });
     expect(out.error).toBeUndefined();
   });
 

@@ -203,7 +203,7 @@ export const RESULT_TOOLS: ReadonlySet<string> = new Set(["compile", "describe",
 /** The most codes one result point holds. */
 export const MAX_RESULT_CODES = 20;
 
-/** How a diagnosing call ended: it ran clean or with warnings, it found an error, or it never ran. */
+/** How a diagnosing call ended: it ran clean or with warnings, it found an error, or it was refused (it never ran, or a fault the tool caught). */
 export type ResultOutcome = "ok" | "error" | "refused";
 
 /**

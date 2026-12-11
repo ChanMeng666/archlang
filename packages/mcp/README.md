@@ -75,9 +75,11 @@ ends included) the MCP hash and the CLI's agree.
 
 A failure a tool returns is `ok:false` with `error_kind`, which says what to change before calling
 again: `source` (the plan has error diagnostics), `arguments` (a call argument is wrong),
-`environment` (this server cannot produce that output) or `internal` (a bug in the tool, flagged
-`isError`). The tools are deterministic, so the same call fails the same way. `compile` carries it
-now; the other tools follow (card RM9.18).
+`environment` (this server cannot produce that output) or `internal` (a bug in the tool; an exception
+the tool caught is also flagged `isError`). The tools are deterministic, so the same call fails the
+same way. Two refusals come before any tool runs and carry no `error_kind`: an argument the tool's
+schema refuses (`isError` text), and on the hosted server `E_INPUT_TOO_LARGE` or `E_RATE_LIMITED`.
+`compile` carries it now; the other tools follow (card RM9.18).
 
 | Tool | What it does |
 |------|--------------|

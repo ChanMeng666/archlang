@@ -123,8 +123,9 @@ function json(obj: unknown) {
  * caller can tell what to change before it calls again:
  *   - `arguments`: a call argument is wrong or missing (an undeclared `level`, `width` off png);
  *     change the call.
- *   - `source`: the plan has error diagnostics (`diagnostics` lists them), or a fact the asked-for
- *     output cannot carry; edit the plan or ask for another output.
+ *   - `source`: the plan has error diagnostics (`diagnostics` lists them), or the asked-for output
+ *     refuses a part of it with a catalogued diagnostic (`E_JSON_DERIVED_IN_INSTANCE`); edit the plan
+ *     or ask for another output.
  *   - `environment`: this server's install cannot do it (no png renderer, a core older than the
  *     shim); ask for another output, or call again once the install changes.
  *   - `internal`: the tool failed on input it should have handled; a bug to report.
@@ -511,7 +512,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
         'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, unless the plan uses a part of the language Plan JSON does not carry (sheet tables, styles, circular rooms, roofs, storeys, `place`, accessibility metadata). Returns the output plus diagnostics; a diagnostic usually carries a byte span with line/col and an E_/W_ code, and often a fix, sometimes one the `fix` tool can apply. Errors come back as data, never as exceptions: read `diagnostics` and correct the source. A multi-storey plan (`level <n> { … }`) returns the lowest storey in `output` and every storey in `pages[]` ({ level, name, output }); pass `level` to render just one. A plan with nothing in it still compiles: `ok:true` with a `W_EMPTY_PLAN` warning.' +
         (noPng ? "" : ` ${compilePngSentence()}`) +
-        ' A failure this tool returns is `ok:false` with `error_kind`: "source" (the plan has error diagnostics, or holds what the asked-for format cannot carry), "arguments" (a call argument is wrong, such as a `level` the plan lacks), "environment" (this server cannot produce that format) or "internal" (a bug in the tool). The same call fails the same way, so change the plan or the call before calling again.',
+        ' A failure this tool returns is `ok:false` with `error_kind`: "source" (the plan has error diagnostics, or a placed component whose derived walls Plan JSON refuses, `E_JSON_DERIVED_IN_INSTANCE`), "arguments" (a call argument is wrong, such as a `level` the plan lacks), "environment" (this server cannot produce that format) or "internal" (a bug in the tool). The same call fails the same way, so change the plan or the call before calling again.',
       inputSchema: (noPng ? noPngInput : compileInput) as typeof compileInput,
       ...(opts.compileMeta ? { _meta: opts.compileMeta } : {}),
     },
