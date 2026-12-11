@@ -42,7 +42,7 @@
  * other tag — which may be over other ink — and only when none is, its first choice. So a tag
  * moves off ink only to a place free of everything, and off another tag to a place free of
  * tags. The work is bounded (a grid of obstacles, a capped probe per candidate), so it is
- * linear in the tags. The resolver prepays its sheet-fit placement on the evaluation step meter.
+ * linear in the tags. The resolver meters its sheet-fit placement as the grids are used.
  * The scene uses the drawing budget for the obstacles it draws.
  *
  * What it does not do: step past a room's name (the label pass moves the name instead, once
@@ -199,10 +199,10 @@ const sizedTag = (id: string, width: number, wording: SheetText): string => `${i
 
 /** The tag frame's half-extents: a door's circle radius / a window's box half-width and
  *  half-height, sized to the text so it never crosses it. */
-function tagFrame(value: string, fs: number, circle: boolean): Omit<TagFrame, "at"> {
+function tagFrame(id: string, value: string, fs: number, circle: boolean): Omit<TagFrame, "at"> {
   const half = textWidth(value, fs) / 2 + fs * 0.35;
   const hw = circle ? Math.max(half, fs * 0.9) : half;
-  return { value, hw, hh: circle ? hw : fs * 0.8, circle };
+  return { id, value, hw, hh: circle ? hw : fs * 0.8, circle };
 }
 
 /**
@@ -326,41 +326,43 @@ function covers(c: Point, ext: (u: Point) => number, radius: number, o: Obstacle
 const MAX_CELLS = 256;
 const MAX_PROBE = 4096;
 
-/** Prepay the resolver's nominal placement before it allocates either obstacle grid.
- * A geometry probe pays here while its storey's step meter is still active. */
-export function chargeOpeningTagPlacement(elements: readonly ResolvedElement[], walls: readonly RWall[]): void {
+/** Prepay the scans, wall segments, floor probes and frames for one nominal placement. */
+export function chargeOpeningTagSetup(elements: readonly ResolvedElement[], walls: readonly RWall[]): void {
   chargeSteps(elements.length + walls.length);
   let floorEdges = 0;
   let tags = 0;
-  let openingObstacles = 0;
   for (const e of elements) {
     if (e.kind === "room" || e.kind === "void") floorEdges += e.poly?.length ?? 4;
     if (e.kind === "door" || e.kind === "window") tags++;
-    if (e.kind === "door" || e.kind === "window" || e.kind === "opening") openingObstacles++;
   }
   chargeSteps(2 * elements.length); // taggable scans once for doors and once for windows
   if (!tags) return;
   let wallPoints = 0;
   for (const w of walls) wallPoints += w.points.length;
-  // At most one obstacle per wall point (including the closing segment) and per
-  // opening. Each placed frame enters both grids. Each of seven sites can search
-  // both grids, visiting capped cells and entries (including the stopping entry).
-  const inserts = wallPoints + openingObstacles + 2 * tags;
-  const searches = tags * 7 * 2;
-  chargeSteps(
-    3 * elements.length +
-      wallPoints +
-      tags * (1 + 4 * floorEdges) +
-      inserts * MAX_CELLS +
-      searches * (MAX_CELLS + MAX_PROBE + 1),
-  );
+  chargeSteps(3 * elements.length + wallPoints + tags * (1 + 4 * floorEdges));
+}
+
+interface GridWork {
+  charge: (steps: number) => void;
+  /** Optional instrumentation of actual loop visits, independent of prepaid bounds. */
+  visits?: { cells: number; entries: number };
+}
+
+function cellCount(x0: number, x1: number, y0: number, y1: number): number {
+  // A grid loop must be able to advance its integer index by one.
+  if (!Number.isSafeInteger(x0) || !Number.isSafeInteger(x1) || !Number.isSafeInteger(y0) || !Number.isSafeInteger(y1))
+    return Infinity;
+  return (x1 - x0 + 1) * (y1 - y0 + 1);
 }
 
 class ObstacleGrid {
   private readonly cells = new Map<number, Map<number, Obstacle[]>>();
   private readonly wide: Obstacle[] = [];
   private stamp = 0;
-  constructor(private readonly cell: number) {}
+  constructor(
+    private readonly cell: number,
+    private readonly work?: GridWork,
+  ) {}
   private at(v: number): number {
     return Math.floor(v / this.cell);
   }
@@ -371,10 +373,14 @@ class ObstacleGrid {
     const y0 = this.at(b.minY);
     const y1 = this.at(b.maxY);
     if (!(Number.isFinite(x0) && Number.isFinite(x1) && Number.isFinite(y0) && Number.isFinite(y1))) return;
-    if (!((x1 - x0 + 1) * (y1 - y0 + 1) <= MAX_CELLS)) {
+    const count = cellCount(x0, x1, y0, y1);
+    if (count > MAX_CELLS) {
+      this.work?.charge(1);
+      if (this.work?.visits) this.work.visits.entries++;
       this.wide.push(o);
       return;
     }
+    this.work?.charge(count);
     for (let cx = x0; cx <= x1; cx++) {
       let col = this.cells.get(cx);
       if (!col) {
@@ -382,6 +388,7 @@ class ObstacleGrid {
         this.cells.set(cx, col);
       }
       for (let cy = y0; cy <= y1; cy++) {
+        if (this.work?.visits) this.work.visits.cells++;
         const list = col.get(cy);
         if (list) list.push(o);
         else col.set(cy, [o]);
@@ -397,23 +404,32 @@ class ObstacleGrid {
       o.seen = stamp;
       return covers(c, ext, radius, o);
     };
-    for (const o of this.wide) {
-      if (++probes > MAX_PROBE) return false;
-      if (hit(o)) return false;
-    }
+    const blocked = (list: readonly Obstacle[]): boolean => {
+      for (let i = 0; i < list.length; i++) {
+        this.work?.charge(1);
+        if (this.work?.visits) this.work.visits.entries++;
+        if (++probes > MAX_PROBE || hit(list[i]!)) return true;
+      }
+      return false;
+    };
+    if (blocked(this.wide)) return false;
     const x0 = this.at(c.x - halfX);
     const x1 = this.at(c.x + halfX);
     const y0 = this.at(c.y - halfY);
     const y1 = this.at(c.y + halfY);
-    if ((x1 - x0 + 1) * (y1 - y0 + 1) > MAX_CELLS) return false;
+    const count = cellCount(x0, x1, y0, y1);
+    if (count > MAX_CELLS) return false;
+    this.work?.charge(count);
     for (let cx = x0; cx <= x1; cx++) {
       const col = this.cells.get(cx);
-      if (!col) continue;
+      if (!col) {
+        if (this.work?.visits) this.work.visits.cells++;
+        continue;
+      }
       for (let cy = y0; cy <= y1; cy++) {
-        for (const o of col.get(cy) ?? []) {
-          if (++probes > MAX_PROBE) return false;
-          if (hit(o)) return false;
-        }
+        if (this.work?.visits) this.work.visits.cells++;
+        const list = col.get(cy);
+        if (list && blocked(list)) return false;
       }
     }
     return true;
@@ -491,6 +507,7 @@ function tagCandidates(o: RDoor | RWindow, boxes: readonly RoomBox[], ext: (u: P
 }
 
 interface TagFrame {
+  id: string;
   at: Point;
   value: string;
   hw: number;
@@ -530,9 +547,17 @@ export function openingTagFrames(
   sizes: RenderSizes,
   derivedWallsOf: DerivedWalls,
   widthText?: SheetText,
-  drawn: readonly SceneNode[] = [],
-  pinned: ReadonlySet<SceneNode> = new Set(),
-  sheet?: PaperOpeningTags,
+  {
+    drawn = [],
+    pinned,
+    sheet,
+    work,
+  }: {
+    drawn?: readonly SceneNode[];
+    pinned?: ReadonlySet<SceneNode>;
+    sheet?: PaperOpeningTags;
+    work?: GridWork;
+  } = {},
 ): TagFrame[] {
   const { doors, windows } = taggable(elements);
   if (doors.length + windows.length === 0) return [];
@@ -542,8 +567,8 @@ export function openingTagFrames(
   const out: TagFrame[] = [];
 
   // The storey's obstacles, in one grid whose cell is a few tags wide.
-  const grid = new ObstacleGrid(fs * 6);
-  const tags = new ObstacleGrid(fs * 6);
+  const grid = new ObstacleGrid(fs * 6, work);
+  const tags = new ObstacleGrid(fs * 6, work);
   for (const e of elements) {
     // A wall-deriving statement's walls (`walls from rooms`) are walls here too (never elements).
     const walls = e.kind === "wall" ? [e as RWall] : (derivedWallsOf(e) ?? []);
@@ -577,7 +602,7 @@ export function openingTagFrames(
   // author pinned it with `label … at`, which the label pass will not move.
   for (const n of drawn) {
     if (n.layer === "floor" || n.layer === "wallFill" || n.layer === "wallFace") continue;
-    if (n.layer === "labels" && !pinned.has(n)) continue;
+    if (n.layer === "labels" && !pinned?.has(n)) continue;
     // The annotations pass holds only the lot line here (the tables come after the tags).
     if (n.layer === "annotations") continue;
     if (n.layerName === ROOF_LAYER) continue;
@@ -602,10 +627,15 @@ export function openingTagFrames(
     });
   }
 
-  const place = (o: RDoor | RWindow, ext: (u: Point) => number, halfX: number, halfY: number): Point => {
+  const place = (
+    o: RDoor | RWindow,
+    ext: (u: Point) => number,
+    halfX: number,
+    halfY: number,
+    nominal?: TagFrame,
+  ): Point => {
     const radius = Math.hypot(halfX, halfY);
     const sites = tagCandidates(o, boxes, ext, gap);
-    const nominal = sheet?.frames[out.length];
     // With no host there is no jamb to try. Keep the authored point first, then
     // try one frame depth above or below it if the page's ink covers that point.
     if (nominal && !o.host) {
@@ -636,12 +666,18 @@ export function openingTagFrames(
     return c;
   };
 
-  const addFrame = (o: RDoor | RWindow, id: string): void => {
+  let nominalFrames = sheet?.frames;
+  const addFrame = (o: RDoor | RWindow, tag: string): void => {
+    // A nominal position depends on earlier tags. Rebuild the storey's reservations
+    // once if the drawing's opening order differs from the geometry probe's.
+    if (sheet && nominalFrames?.[out.length]?.id !== o.id)
+      nominalFrames = openingTagFrames(elements, sizes, derivedWallsOf, widthText);
+    const nominal = nominalFrames?.[out.length];
     const frame =
-      sheet?.frames[out.length] ??
-      tagFrame(widthText ? sizedTag(id, o.width, widthText) : id, fs, o.kind === "door" && !widthText);
+      nominal ??
+      tagFrame(o.id, widthText ? sizedTag(tag, o.width, widthText) : tag, fs, o.kind === "door" && !widthText);
     const { hw, hh } = frame;
-    const at = place(o, frame.circle ? () => hw : (u) => Math.abs(u.x) * hw + Math.abs(u.y) * hh, hw, hh);
+    const at = place(o, frame.circle ? () => hw : (u) => Math.abs(u.x) * hw + Math.abs(u.y) * hh, hw, hh, nominal);
     out.push({ ...frame, at });
   };
   doors.forEach((d, i) => {
@@ -669,7 +705,7 @@ export function openingTagNodes(
     widthText && paper
       ? { bounds: paper.bounds, frames: paper.frames ?? openingTagFrames(elements, sizes, derivedWallsOf, widthText) }
       : undefined;
-  const frames = openingTagFrames(elements, sizes, derivedWallsOf, widthText, drawn, pinned, sheet);
+  const frames = openingTagFrames(elements, sizes, derivedWallsOf, widthText, { drawn, pinned, sheet });
   const out: SceneNode[] = [];
   for (const { at, hw, hh, value, circle } of frames) {
     out.push({

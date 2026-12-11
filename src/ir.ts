@@ -64,7 +64,7 @@ import { hostInfoForWalls, WallGrid } from "./geometry.js";
 import type { LevelStamp } from "./chrome-layout.js";
 import { titleRows } from "./chrome-layout.js";
 import type { DrawnAt, ResolvedSheet, SheetFitInput } from "./sheet.js";
-import { resolveSheetDrawn } from "./sheet.js";
+import { resolveSheetDrawn, resolveSheetScale } from "./sheet.js";
 import {
   type CeilingFacts,
   deriveCeilings,
@@ -77,7 +77,6 @@ import {
   STOREY_HEIGHT,
 } from "./datum.js";
 import { planTableRows } from "./sheet-tables.js";
-import { chargeOpeningTagPlacement } from "./opening-schedule.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
 import { idSpanOf } from "./id-spans.js";
@@ -514,7 +513,33 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       tableRows,
     };
     const at: DrawnAt = (denom) => extents.map((e) => e.drawn(denom));
-    sheet = resolveSheetDrawn(ast.paper, scaleInRange(ast, shared), fit, at);
+    const scale = resolveSheetScale(ast.paper, scaleInRange(ast, shared), fit);
+    // The geometry probes have finished. Reserve each page's frames at the shared
+    // denominator on the same building-wide meter, even when the building overflows.
+    if (ast.openingScheduleSizes) {
+      for (const [i, extent] of extents.entries()) {
+        const run = withStepMeter(probeSteps, () => {
+          stepSite(ast.paperSpan);
+          return extent.tagsAt(scale.denom);
+        });
+        probeSteps = run.used;
+        if ("signal" in run) {
+          // Geometry diagnostics already exist for every storey, but none can
+          // receive a finished sheet. Keep the cached probe results untouched.
+          const stopped = probes.map(({ b, diagnostics }) => ({
+            b,
+            ir: unresolvedLevel(ast, b, stampOf(b), registry).ir,
+            diagnostics,
+          }));
+          const crossing = stopped[i]!;
+          stepsSpent.set(crossing.ir, { used: run.used, exhausted: true });
+          crossing.diagnostics = [...crossing.diagnostics, stepLimitDiagnostic(run.signal)];
+          const resolution = stoppedLevels(ast, blocks, stopped, stampOf, registry);
+          return { ...resolution, diagnostics: [...shared, ...resolution.diagnostics] };
+        }
+      }
+    }
+    sheet = resolveSheetDrawn(scale, fit, at);
     if (!sheet.fits) shared.push(scaleOverflowDiagnostic(ast, sheet, fit));
     else if (!sheet.drawingFits) shared.push(drawingOverflowDiagnostic(ast, sheet, fit, at));
   }
@@ -2038,11 +2063,6 @@ function resolveBody(
   //    A multi-storey plan hands one shared sheet in instead (`extras.sheet`), measured
   //    on the whole BUILDING, so every page is issued at the same scale and the overflow
   //    warning is raised once by the caller rather than once per storey.
-  // A shared paper's size is decided after its geometry probes return. Prepay
-  // their placement here, inside the same step meter as a single storey's fit.
-  if (ast.openingScheduleSizes && (extras.probe || (ast.paper && !extras.sheet))) {
-    chargeOpeningTagPlacement(elements, walls);
-  }
   const paper = extras.sheet
     ? extras
     : resolveSheet(

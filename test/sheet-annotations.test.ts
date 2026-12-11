@@ -27,7 +27,10 @@ import { format } from "../src/format.js";
 import { parse } from "../src/parser.js";
 import { evaluationSteps, resolve, resolveAll } from "../src/ir.js";
 import type { RDoor, ResolvedElement } from "../src/ir.js";
-import { doorHand, openingRows } from "../src/opening-schedule.js";
+import { doorHand, openingRows, openingTagFrames } from "../src/opening-schedule.js";
+import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { sizesAtScale } from "../src/sheet.js";
+import { PLAIN_SHEET_TEXT } from "../src/sheet-text.js";
 import { doorSwing, segmentDirAt } from "../src/geometry.js";
 import { planFromJson, planToJson } from "../src/plan-json.js";
 import { drawBudgetDiagnostic, storeyPassUnits } from "../src/draw-budget.js";
@@ -145,27 +148,85 @@ describe("schedule openings sizes", () => {
     expect(compile(taller).svg).toBe(compile(source).svg);
   });
 
-  it.each([false, true])("prepays the sized paper tag grids and both candidate searches (shared: %s)", (shared) => {
-    const floor = `wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
-      room at (0,0) size 6000x4000
-      ${openings}
-      opening on w at 9000 width 800`;
-    const src = `plan "Meter" { paper A3 schedule openings
-      ${shared ? `level 1 { ${floor} } level 2 { room at (0,0) size 2000x2000 }` : floor}
-    }`;
-    const steps = (source: string) => {
-      const result = resolveAll(parse(source).plan!);
-      expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-      return evaluationSteps(result);
-    };
-    // Four wall segments, three opening obstacles, and each of the two frames in both grids.
-    const insertions = 4 + 3 + 2 * 2;
-    const queries = 2 * 7 * 2;
-    // Each search can visit 256 cells and read the entry that trips its 4096-entry cap.
-    const perQuery = 256 + 4096 + 1;
-    expect(steps(src.replace("schedule openings", "schedule openings sizes")) - steps(src)).toBeGreaterThanOrEqual(
-      insertions * 256 + queries * perQuery,
+  it.each([
+    [6, 14],
+    [1, 85],
+  ])("meters real grid visits for %i storeys with %i windows each", (levels, windows) => {
+    // Space the 85 windows around the perimeter, clear of the corners.
+    const positions: number[] = [];
+    if (windows === 14) {
+      for (let i = 0; i < windows; i++) positions.push(1000 + 1600 * i);
+    } else {
+      let offset = 0;
+      for (const [length, n] of [
+        [24000, 28],
+        [12000, 14],
+        [24000, 29],
+        [12000, 14],
+      ] as const) {
+        for (let i = 0; i < n; i++) positions.push(offset + Math.floor(((i + 0.5) * length) / n));
+        offset += length;
+      }
+    }
+    const floor = `wall id=w exterior thickness 200 { (0,0) (24000,0) (24000,12000) (0,12000) close }
+      room id=r at (0,0) size 24000x12000
+      ${positions.map((at) => `window on w at ${at} width 600`).join("\n")}`;
+    const body =
+      levels === 1 ? floor : Array.from({ length: levels }, (_, i) => `level ${i + 1} { ${floor} }`).join("\n");
+    // Put the switch last so even the source spans of lint diagnostics must match.
+    const plain = `plan "Meter" { paper A1 landscape\n${body}\nschedule openings\n}`;
+    const sized = plain.replace("schedule openings", "schedule openings sizes");
+    for (const source of [plain, sized]) expect(compile(source).errors).toEqual([]);
+    expect(describePlan(sized).ok).toBe(true);
+    expect(describePlan(sized)).toEqual(describePlan(plain));
+    expect(lint(sized)).toEqual(lint(plain));
+
+    const resolved = resolveAll(parse(sized).plan!);
+    const baseline = resolveAll(parse(plain).plan!);
+    for (const r of [baseline, resolved]) expect(r.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const storeys = resolved.levels.length ? resolved.levels.map((l) => l.ir) : [resolved.ir];
+    expect(storeys).toHaveLength(levels);
+    let gridSteps = 0;
+    for (const ir of storeys) {
+      const visits = { cells: 0, entries: 0 };
+      const run = withStepMeter(0, () =>
+        openingTagFrames(ir.elements, sizesAtScale(ir.sheet!.denom, 1), () => undefined, PLAIN_SHEET_TEXT, {
+          work: { charge: chargeSteps, visits },
+        }),
+      );
+      if (!("value" in run)) throw new Error("nominal placement exhausted the meter");
+      expect(run.value).toHaveLength(windows);
+      expect(run.value).toEqual(ir._openingTags!.frames);
+      expect(visits.cells).toBeGreaterThan(0);
+      expect(visits.entries).toBeGreaterThan(0);
+      expect(run.used).toBeGreaterThanOrEqual(visits.cells + visits.entries);
+      gridSteps += run.used;
+    }
+    expect(evaluationSteps(resolved) - evaluationSteps(baseline)).toBeGreaterThanOrEqual(gridSteps);
+  });
+
+  it("recomputes the paper frames when a slot belongs to a different opening", () => {
+    const ir = resolve(parse(box(openings + "  schedule openings sizes\n")).plan!).ir;
+    const sheet = ir._openingTags!;
+    const sizes = sizesAtScale(ir.sheet!.denom, 1);
+    const place = (frames: typeof sheet.frames) =>
+      openingTagFrames(ir.elements, sizes, () => undefined, PLAIN_SHEET_TEXT, { sheet: { ...sheet, frames } });
+    expect(sheet.frames.map((f) => f.id)).toEqual(
+      ir.elements.filter((e) => e.kind === "door" || e.kind === "window").map((e) => e.id),
     );
+    expect(place([...sheet.frames].reverse())).toEqual(place(sheet.frames));
+  });
+
+  it("stops before the first grid insertion when the meter has no steps left", () => {
+    const elements = elementsOf(box(openings));
+    const visits = { cells: 0, entries: 0 };
+    const run = withStepMeter(MAX_EVAL_STEPS, () =>
+      openingTagFrames(elements, sizesAtScale(50, 1), () => undefined, PLAIN_SHEET_TEXT, {
+        work: { charge: chargeSteps, visits },
+      }),
+    );
+    expect(run).toHaveProperty("signal");
+    expect(visits).toEqual({ cells: 0, entries: 0 });
   });
 
   it("reports the authored schedule clause in Plan JSON", () => {

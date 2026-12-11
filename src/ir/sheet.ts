@@ -6,7 +6,7 @@
  *
  * Invariant: arithmetic over the resolved extent, never a rendering, so `describe()` and
  * `toScene()` read one answer; the sheet changes annotation sizes, never geometry.
- * Step meter: nothing here calls `chargeSteps`.
+ * The sized opening-tag reservation charges the resolver on a placement cache miss.
  */
 
 import type { AutoDimsMode, PlanNode, Point, SheetTextNode } from "../ast.js";
@@ -16,10 +16,19 @@ import type { Registry } from "../registry.js";
 import { extendBounds, outerFaceBounds } from "../geometry.js";
 import { reachPoints, titleRows } from "../chrome-layout.js";
 import type { DrawnAt, DrawnExtent, ResolvedSheet, SheetFitInput } from "../sheet.js";
-import { drawingOverrun, paperMm, resolveSheetDrawn, scaleDenominator, sizesAtScale, usablePlanMm } from "../sheet.js";
+import {
+  drawingOverrun,
+  paperMm,
+  resolveSheetDrawn,
+  resolveSheetScale,
+  scaleDenominator,
+  sizesAtScale,
+  usablePlanMm,
+} from "../sheet.js";
 import { sheetText } from "../sheet-text.js";
 import { dimStrokes, dimTextPrim, synthCurveDims } from "../elements/dim.js";
-import { openingTagFrames, type PaperOpeningTags } from "../opening-schedule.js";
+import { chargeOpeningTagSetup, openingTagFrames, type PaperOpeningTags } from "../opening-schedule.js";
+import { chargeSteps } from "../expr.js";
 import { planTableRows } from "../sheet-tables.js";
 import { axisPrims, NO_REACH } from "../axes.js";
 import type { RAxis, RDim, RZone, RWall, RRoom, RFurniture, ROutdoor, ResolvedElement, ResolvedPlan } from "./types.js";
@@ -86,6 +95,7 @@ export function sheetExtents(
   const tagsAt = (denom: number): PaperOpeningTags | undefined => {
     if (!openingScheduleSizes || !Number.isFinite(db.minX)) return undefined;
     if (cachedTags?.denom !== denom) {
+      chargeOpeningTagSetup(elements, walls);
       cachedTags = {
         denom,
         bounds: Number.isFinite(ob.minX) ? ob : db,
@@ -94,6 +104,7 @@ export function sheetExtents(
           sizesAtScale(denom, 1),
           (e) => registry.byKind.get(e.kind)?.yieldsWalls?.(e),
           wording,
+          { work: { charge: chargeSteps } },
         ),
       };
     }
@@ -255,7 +266,7 @@ export function resolveSheet(
       notes: ast.notes,
     }),
   };
-  const sheet = resolveSheetDrawn(ast.paper, scaleInRange(ast, diagnostics), fit, at);
+  const sheet = resolveSheetDrawn(resolveSheetScale(ast.paper, scaleInRange(ast, diagnostics), fit), fit, at);
   // Exactly one of the two, never both. The drawn extent CONTAINS the building, so
   // `fits === false` implies `drawingFits === false`, and the second warning would repeat
   // the first on every plan it already covers — noise, and `W_SCALE_OVERFLOW` already names
