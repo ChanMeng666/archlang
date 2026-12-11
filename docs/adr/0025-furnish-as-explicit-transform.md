@@ -7,6 +7,9 @@
 - **Relates to:** [ADR 0006](0006-solver-as-explicit-transform.md) (an arranger exists only as
   an explicit command that returns new source and a change log),
   [ADR 0024](0024-finish-as-explicit-transform.md) (`finish` and its stages)
+- **Amended (owner ruling, 2026-12-11):** decision 5, a kitchen's wall run beside walls that have
+  no id. Accepted, not built yet: until the stage implements it, `finish` behaves as decision 5's
+  own text says.
 - **Scope:** the `furnish` stage of `finish()` / `arch finish`. No language syntax, no change to
   `compile()`, `describe()` or `lint()`, no new fixture category and no new symbol.
 
@@ -77,6 +80,59 @@ the stove, on the same wall, and the sink is placed only where the stove can fol
 `against wall … offset` can say "next to it", so a kitchen whose walls have no id is not given
 a run. When a use's required pieces cannot be placed together, that use is left out whole and
 reported; its pieces are never scattered round the other uses.
+
+> *Amended 2026-12-11 (owner ruling). Accepted; not built yet.* Under
+> `walls from rooms`, the recommended way to write a plan, no derived wall has an id, so the
+> paragraph above gives no kitchen a run there: a room whose only use is a kitchen is left empty,
+> and a room with several uses (`uses kitchen living`) gets its other pieces with the kitchen left
+> out, both named in `unresolved`. The language can now say "next to it" without a wall id:
+> `against <room>.<edge> offset <mm>` backs a piece onto that room edge, on the room-side face of
+> the wall standing on it (a derived wall included), with `offset` measured from the edge's start
+> corner (`top` and `bottom` from `left`, `left` and `right` from `top`) to the piece's centre.
+> The amendment:
+>
+> - **A run may be written on a room edge.** For a use that has a run (today the kitchen), when
+>   the wall behind one of its wall pieces has no id a statement can name, the stage writes that
+>   piece as `furniture <kind> against <room>.<edge> offset <mm> in <room>`: whichever piece the
+>   layout places first (the sink in the usual order, a worktop when the hob's run is laid first),
+>   each piece that follows it, its worktops (a worktop spilled onto another wall and the hob's
+>   landing worktops included), and a piece offered where it touches a piece already placed.
+>   `<room>` is the room being furnished, the edge the one the wall stands on. The statement names
+>   the edge instead of the wall, has no `side`, and counts its offset from the edge's start
+>   corner, whichever way the wall was drawn; the piece stands where it would on a named wall.
+> - **Only on a walled span.** The stage offers an edge position only where walls of one
+>   thickness standing on the edge line cover the piece's whole span (one wall or several in line),
+>   and none of that span is declared `open between`. The form also accepts a piece on an edge with
+>   no wall, backing onto the line; the stage does not write that, because a kitchen run belongs
+>   against a wall. Any other case the form refuses (an `E_FURN_AGAINST*` code) is not offered. A kitchen whose run
+>   finds no such span is left out and reported as today. An edge of an orthogonal polygon room is
+>   tried only where `<room>.<edge>` names one run. On a plan with `level` blocks the form is
+>   written inside that storey's block, where `<room>` is that storey's room.
+> - **Nothing else moves.** The candidate order (decision 6), "fill only" (decision 2) and "never
+>   worse" (decision 7) are unchanged. A wall fixture of a use with no run (a WC, a basin, a
+>   bath), with no id behind it, keeps the anchored form decision 5 gives it. A wall that has an id
+>   is still written `against wall <id>`. The furnish table is unchanged, and so is what
+>   `against <room>.<edge>` means.
+> - **Laws.** In "Relative", the forms written are `against wall`, `against <room>.<edge>` and
+>   `in <room> anchor`, never `at (x,y)`. In "Run", a room edge stands where a wall does; the law
+>   is otherwise unchanged. The compile-check bound is unchanged. Where this decision or its
+>   amendments say "the two forms" or "both forms", read the three forms above once this amendment
+>   is built.
+>
+> What it moves: only `finish()`'s result, and only for a kitchen use in a room with a wall that
+> has no id. A kitchen the stage leaves out today for that reason gains its run where the gate
+> takes it; in a room with several uses the kitchen, placed first (decision 3), can move the other
+> uses' pieces. A kitchen furnished today with a piece on such a wall (a sink in the anchored form
+> beside a run on a named wall) has that piece written in the edge form, and its run may now take
+> a wall it could not before, since the stove can follow a piece written on an edge. The
+> implementation lists every such room it moves. `compile()`, `describe()` and `lint()` of every
+> example do not move. Checked before drafting, on `main` at 2026-12-11: a two-room
+> `walls from rooms` plan with an empty kitchen comes back from
+> `archlang finish --only furnish --json` with the kitchen in `unresolved` ("the kitchen run stands
+> its pieces side by side, which only `against wall … offset` can write"), and the same kitchen
+> with `kitchen_sink`, `stove` and `fridge` written `against r_kit.bottom offset … in r_kit`
+> compiles with no diagnostic, and `archlang describe --json --select furniture` reports each as
+> `relation: "against r_kit.bottom offset …"`.
 
 **6. The candidate order is fixed and the work is bounded.** Walls are tried in the order: no
 door, then no window, then longest, then top, right, bottom, left. On a wall the corners come
