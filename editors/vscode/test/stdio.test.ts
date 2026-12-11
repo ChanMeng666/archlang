@@ -244,6 +244,7 @@ describe("LSP server bundle — lint, hints and reference completion (RM9.53)", 
         textDocument: { uri: DOC_URI, languageId: "arch", version: 1, text: UNREACHED },
       });
       const off = await next();
+      expect(off.uri).toBe(DOC_URI);
       expect(codes(off)).toEqual(["E_UNKNOWN_REF"]);
       expect(off.diagnostics[0]!.message).toContain('\nhelp: did you mean "living"?');
 
@@ -259,6 +260,7 @@ describe("LSP server bundle — lint, hints and reference completion (RM9.53)", 
         textDocument: { uri: `${DOC_URI}.fixed.arch`, languageId: "arch", version: 1, text: fixed },
       });
       const linted = await next();
+      expect(linted.uri).toBe(`${DOC_URI}.fixed.arch`);
       expect(linted.diagnostics.length).toBeGreaterThan(0);
       expect(codes(linted).every((c) => c.startsWith("W_"))).toBe(true);
       expect(codes(linted)).toContain("W_NO_ENTRANCE");

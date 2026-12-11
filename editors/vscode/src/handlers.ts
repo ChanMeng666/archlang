@@ -34,7 +34,7 @@ import {
   type WorkspaceEdit,
 } from "vscode-languageserver-protocol";
 import { TextDocument } from "vscode-languageserver-textdocument";
-import { lspDiagnostics, positionToOffset, spanToRange } from "./diagnostics.js";
+import { lspDiagnostics, messageWithHints, positionToOffset, spanToRange } from "./diagnostics.js";
 
 // Type-only references into the (ESM) core from this CJS module. The adapter's view of the core
 // is DERIVED from the core's own declarations, never retyped: `CoreLsp` here and `CompileFn` in
@@ -270,7 +270,8 @@ export function createHandlers(core: CoreLsp): Handlers {
               ? [
                   {
                     range: spanToRange(text, { start: a.diagnostic.span[0], end: a.diagnostic.span[1] }),
-                    message: a.diagnostic.message,
+                    // As published (`lspDiagnostics`), so a client tying the fix to its marker by message still can.
+                    message: messageWithHints(a.diagnostic),
                     code: a.diagnostic.code,
                     severity: a.diagnostic.severity === "error" ? 1 : 2,
                   },

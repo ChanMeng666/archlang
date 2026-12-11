@@ -71,7 +71,9 @@ documents.onDidChangeContent((e) => {
 
 connection.onDidChangeConfiguration((change) => {
   const settings = change.settings as { archlang?: { lint?: { enabled?: unknown } } } | undefined;
-  const next = lintSetting(settings?.archlang?.lint?.enabled);
+  // A notification without the section says nothing about it: keep the setting as it is.
+  if (settings?.archlang === undefined) return;
+  const next = lintSetting(settings.archlang.lint?.enabled);
   if (next === lintEnabled) return;
   lintEnabled = next;
   for (const doc of documents.all()) void publish(doc);

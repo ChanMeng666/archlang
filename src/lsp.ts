@@ -464,13 +464,64 @@ function stairBlockPlace(tokens: Token[], offset: number): "piece" | "clause" | 
 
 // ---- reference slots: the room and wall ids a position names (RM9.53) ----
 
-/** An authored `room id=<name>` / `wall id=<name>` declaration, read off the tokens. */
-interface DeclaredId {
+/** An authored room or wall id, or a wall category word, read off the tokens. */
+interface Declared {
   name: string;
-  what: "room" | "wall";
+  what: "room" | "wall" | "category";
   line: number;
-  /** Index of the `{` opening the component body it is declared in; -1 at plan level. */
+  /** Index of the `{` opening the `component` or `level` body it is declared in; -1 at plan level. */
   scope: number;
+}
+
+/** `id = <name>` starting at `tokens[i]`: the name token's index, or -1. */
+const idAt = (tokens: Token[], i: number): number =>
+  isIdentTok(tokens[i], "id") && tokens[i + 1]?.type === "equals" && isIdentTok(tokens[i + 2]) ? i + 2 : -1;
+
+/** The categories `walls from rooms` gives the walls it derives. */
+const DERIVED_WALL_CATEGORIES = ["exterior", "partition"] as const;
+
+/**
+ * Every authored room and wall id and every wall category word in `tokens`, with the body it is
+ * visible in, and the body enclosing `offset`. Read off the TOKENS, not the AST: completion runs on
+ * the source being typed, which mostly does not parse. A `component` body and a `level` body are
+ * each their own id space (a `{` whose statement starts with that word, on its line or, for a `{`
+ * opening a line, the line before). One pass, carrying the head token of the current line and of
+ * the line before, so the cost is linear in the tokens.
+ */
+function declaredNames(tokens: Token[], offset: number): { names: Declared[]; scope: number } {
+  const names: Declared[] = [];
+  const stack: number[] = []; // per open `{`: the body it belongs to, or -1
+  let scope = -1;
+  let head = 0;
+  let prevHead = -1;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]!;
+    if (t.type === "eof") break;
+    if (i > 0 && t.line !== tokens[i - 1]!.line) [prevHead, head] = [head, i];
+    const current = stack[stack.length - 1] ?? -1;
+    if (t.type === "lcurly") {
+      const owner = head === i ? prevHead : head;
+      const opens = owner >= 0 && (isIdentTok(tokens[owner], "component") || isIdentTok(tokens[owner], "level"));
+      stack.push(opens ? i : current);
+    } else if (t.type === "rcurly") stack.pop();
+    else if (
+      (isIdentTok(t, "room") || isIdentTok(t, "wall")) &&
+      (head === i || tokens[i - 1]?.type === "lcurly" || tokens[i - 1]?.type === "rcurly")
+    ) {
+      // `room id=a …`, `wall id=w …`, `wall exterior id=w …` (an id may follow a wall's category).
+      const lead = idAt(tokens, i + 1);
+      const what = t.value as "room" | "wall";
+      const cat = what === "wall" ? (lead >= 0 ? lead + 1 : i + 1) : -1;
+      const id = lead >= 0 ? lead : cat >= 0 ? idAt(tokens, cat + 1) : -1;
+      if (id >= 0) names.push({ name: tokens[id]!.value, what, line: t.line, scope: current });
+      const word = tokens[cat];
+      if (cat >= 0 && isIdentTok(word) && !["id", "between", "around", "thickness"].includes(word!.value))
+        names.push({ name: word!.value, what: "category", line: t.line, scope: current });
+    } else if (isIdentTok(t, "walls") && isIdentTok(tokens[i + 1], "from") && isIdentTok(tokens[i + 2], "rooms"))
+      for (const c of DERIVED_WALL_CATEGORIES) names.push({ name: c, what: "category", line: t.line, scope: current });
+    if (t.end <= offset) scope = stack[stack.length - 1] ?? -1;
+  }
+  return { names, scope };
 }
 
 /** Index of the first token on the line of `tokens[i]`: the statement's head word. */
@@ -481,80 +532,78 @@ function lineHead(tokens: Token[], i: number): number {
 }
 
 /**
- * Every authored room and wall id in `tokens`, with the component body it is visible in, and the
- * component body enclosing `offset`. Read off the TOKENS, not the AST: completion runs on the source
- * being typed, which mostly does not parse. One pass; a component body is a `{` whose line starts
- * with `component`.
- */
-function declaredIds(tokens: Token[], offset: number): { ids: DeclaredId[]; scope: number } {
-  const ids: DeclaredId[] = [];
-  const stack: number[] = []; // per open `{`: the component body it belongs to, or -1
-  let scope = -1;
-  for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i]!;
-    if (t.type === "eof") break;
-    const current = stack[stack.length - 1] ?? -1;
-    if (t.type === "lcurly")
-      stack.push(current >= 0 ? current : isIdentTok(tokens[lineHead(tokens, i)], "component") ? i : -1);
-    else if (t.type === "rcurly") stack.pop();
-    else if (
-      (isIdentTok(t, "room") || isIdentTok(t, "wall")) &&
-      !isIdentTok(tokens[i - 1], "set") &&
-      isIdentTok(tokens[i + 1], "id") &&
-      tokens[i + 2]?.type === "equals" &&
-      isIdentTok(tokens[i + 3])
-    )
-      ids.push({ name: tokens[i + 3]!.value, what: t.value as "room" | "wall", line: t.line, scope: current });
-    if (t.end <= offset) scope = stack[stack.length - 1] ?? -1;
-  }
-  return { ids, scope };
-}
-
-/**
  * What the word at `offset` names when it is a reference to a room or a wall of this file, or null:
- * `rooms`, `walls`, both (`on`: a wall, or a room for `<room>.<edge>`), or `against` (the `wall`
- * keyword, then the rooms). `anchor` is the last token closed before the cursor.
+ * `rooms`; `walls` (a wall id or a category, the `wall <id|category>` clause); `on` (a wall, or a
+ * room for `<room>.<edge>`); or `against` (the `wall` keyword, then the rooms). `anchor` is the last
+ * token closed before the cursor, which must stand on the cursor's line: a word that ended the
+ * line before is a finished statement, not a slot.
  */
-function referenceSlot(tokens: Token[], anchor: number): "rooms" | "walls" | "on" | "against" | null {
+function referenceSlot(
+  source: string,
+  tokens: Token[],
+  anchor: number,
+  offset: number,
+): "rooms" | "walls" | "on" | "against" | null {
   const t = tokens[anchor];
-  if (!t || t.type !== "ident") return null;
+  if (!t || t.type !== "ident" || source.slice(t.end, offset).includes("\n")) return null;
   const head = tokens[lineHead(tokens, anchor)]!;
   const opening = isIdentTok(head, "door") || isIdentTok(head, "window") || isIdentTok(head, "opening");
   const furniture = isIdentTok(head, "furniture");
-  if (t.value === "between") return "rooms";
-  if (t.value === "and") return isIdentTok(tokens[anchor - 2], "between") ? "rooms" : null;
-  if (t.value === "into") return isIdentTok(tokens[anchor - 1], "swing") ? "rooms" : null;
-  if (t.value === "except") return "rooms";
-  if (t.value === "on") return opening ? "on" : null;
-  if (t.value === "wall") return isIdentTok(tokens[anchor - 1], "against") || (opening && anchor > 0) ? "walls" : null;
-  if (t.value === "in") return furniture ? "rooms" : null;
-  if (t.value === "against") return furniture ? "against" : null;
-  if (["right-of", "left-of", "below", "above"].includes(t.value)) return isIdentTok(head, "room") ? "rooms" : null;
-  return null;
+  switch (t.value) {
+    case "between":
+    case "except":
+    case "around":
+      return "rooms";
+    case "and":
+      return isIdentTok(tokens[anchor - 2], "between") ? "rooms" : null;
+    case "into":
+      return isIdentTok(tokens[anchor - 1], "swing") ? "rooms" : null;
+    case "on":
+      return opening ? "on" : null;
+    case "wall":
+      return isIdentTok(tokens[anchor - 1], "against") || (opening && head !== t) ? "walls" : null;
+    case "in":
+      return furniture ? "rooms" : null;
+    case "against":
+      return furniture ? "against" : null;
+    case "right-of":
+    case "left-of":
+    case "below":
+    case "above":
+      return isIdentTok(head, "room") ? "rooms" : null;
+    default:
+      return null;
+  }
 }
 
 /**
- * The completion list of a reference slot (see {@link referenceSlot}): this file's room and wall
- * ids visible where the cursor is (a component body sees its own, the plan its own), wall ids first
- * after `on`; a room being declared on the cursor's line is not its own neighbour. `variable` is the
- * kind: an id is a name the plan binds, and a new {@link COMPLETION_KINDS} member is a public-surface
- * commitment bought for an icon.
+ * The completion list of a reference slot (see {@link referenceSlot}): the room and wall ids this
+ * file declares where the cursor can see them (a `component` or `level` body its own, the plan its
+ * own), wall ids first after `on`, and after a `wall` clause the wall categories the file uses; a
+ * room being declared on the cursor's line is not its own neighbour. An id is a `variable` (a name
+ * the plan binds) and a category an `enum` (a word from a vocabulary): a new {@link COMPLETION_KINDS}
+ * member is a public-surface commitment bought for an icon.
  */
-function referenceItems(tokens: Token[], anchor: number, offset: number): CompletionItem[] | null {
-  const slot = referenceSlot(tokens, anchor);
+function referenceItems(source: string, tokens: Token[], anchor: number, offset: number): CompletionItem[] | null {
+  const slot = referenceSlot(source, tokens, anchor, offset);
   if (slot === null) return null;
-  const { ids, scope } = declaredIds(tokens, offset);
-  const own = new Set(ids.filter((d) => d.line === tokens[anchor]!.line).map((d) => d.name));
-  const visible = ids.filter((d) => d.scope === scope && !own.has(d.name));
-  const of = (what: "room" | "wall"): CompletionItem[] =>
+  const { names, scope } = declaredNames(tokens, offset);
+  const line = tokens[anchor]!.line;
+  const own = new Set(names.filter((d) => d.line === line && d.what === "room").map((d) => d.name));
+  const visible = names.filter((d) => d.scope === scope && !own.has(d.name));
+  const of = (what: Declared["what"]): CompletionItem[] =>
     visible
       .filter((d) => d.what === what)
-      .map((d) => ({ label: d.name, kind: "variable" as const, detail: `${what} · line ${d.line}` }));
+      .map((d) =>
+        what === "category"
+          ? { label: d.name, kind: "enum" as const, detail: "wall category" }
+          : { label: d.name, kind: "variable" as const, detail: `${what} · line ${d.line}` },
+      );
   const items =
     slot === "rooms"
       ? of("room")
       : slot === "walls"
-        ? of("wall")
+        ? [...of("wall"), ...of("category")]
         : slot === "on"
           ? [...of("wall"), ...of("room")]
           : [
@@ -587,7 +636,7 @@ export function completion(source: string, offset: number, registry: Registry = 
   if (closesFurniturePrefix(tokens, anchor)) return fixtureCategoryItems();
   const place = stairBlockPlace(tokens, offset);
   if (place === "piece") return [...STAIR_PIECE_ITEMS];
-  const refs = referenceItems(tokens, anchor, offset);
+  const refs = referenceItems(source, tokens, anchor, offset);
   if (refs !== null) return refs;
 
   const items: CompletionItem[] = [];

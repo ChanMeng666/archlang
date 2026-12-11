@@ -46,19 +46,49 @@ describe("RM9.53 — reference completion", () => {
     expect(labelsAfter("  door between living and hall at center width 800 swing into ")).toEqual(ROOMS);
   });
 
-  it("`door … wall ` (the host clause) offers the wall ids", () => {
-    expect(labelsAfter("  door at (100, 6000) width 800 wall ")).toEqual(["w_south"]);
+  it("`door … wall ` (the host clause) offers the wall ids, then the categories the file uses", () => {
+    expect(labelsAfter("  door at (100, 6000) width 800 wall ")).toEqual(["w_south", "exterior"]);
+    const derived = 'plan "D" {\n  room id=a at (0,0) size 3000x3000\n  walls from rooms exterior 200 partition 100';
+    expect(labelsAfter("  door at (0, 0) width 800 wall ", derived)).toEqual(["exterior", "partition"]);
+  });
+
+  it("an id written after a wall's category is a wall id too", () => {
+    const head =
+      'plan "W" {\n  room id=a at (0,0) size 3000x3000\n  wall interior id=w1 thickness 100 { (0,0) (3000,0) }';
+    expect(labelsAfter("  window on ", head)).toEqual(["w1", "a"]);
+  });
+
+  it("each level is its own id space, and a `{` on its own line still opens a component", () => {
+    const levels = [
+      'plan "L" {',
+      "  level 0 {",
+      "    room id=ground at (0,0) size 3000x3000",
+      "  }",
+      "  level 1 {",
+      "    room id=upper at (0,0) size 3000x3000",
+      "    door between ",
+    ].join("\n");
+    expect(completion(levels, levels.length).map((i) => i.label)).toEqual(["upper"]);
+    const own =
+      'plan "C" {\n  room id=outer at (0,0) size 1x1\n  component wing()\n  {\n    room id=inner at (0,0) size 1x1\n    door between ';
+    expect(completion(own, own.length).map((i) => i.label)).toEqual(["inner"]);
+  });
+
+  it("a slot word that ended the line before is not a slot: a new statement starts here", () => {
+    expect(labelsAfter("  door between\n  ")).toContain("room");
+    expect(labelsAfter("  door between\n  ")).not.toContain("living");
   });
 
   it("`furniture … in ` offers the room ids; `against ` adds `wall`; `against wall ` the wall ids", () => {
     expect(labelsAfter("  furniture bed in ")).toEqual(ROOMS);
     expect(labelsAfter("  furniture sofa against ")).toEqual(["wall", ...ROOMS]);
-    expect(labelsAfter("  furniture sofa against wall ")).toEqual(["w_south"]);
+    expect(labelsAfter("  furniture sofa against wall ")).toEqual(["w_south", "exterior"]);
   });
 
   it("`wall between `, `walls from rooms … open between ` and a relational room offer room ids", () => {
     expect(labelsAfter("  wall partition thickness 100 between ")).toEqual(ROOMS);
     expect(labelsAfter("  walls from rooms exterior 200 partition 100 { open between ")).toEqual(ROOMS);
+    expect(labelsAfter("  wall exterior thickness 200 around ")).toEqual(ROOMS);
     // The room being declared is not offered as its own neighbour.
     expect(labelsAfter("  room id=study right-of ")).toEqual(ROOMS);
     expect(labelsAfter("  room id=study right-of ", `${HEAD}\n  room id=study at (0,0) size 1x1`)).toEqual(ROOMS);

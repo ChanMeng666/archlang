@@ -17,23 +17,20 @@ are documented here. The format is based on
 ### Added
 
 - **Lint warnings in the Problems panel**: the warnings `archlang validate` adds to the compiler's,
-  such as `W_ROOM_DISCONNECTED`, appear as you type once the plan has no errors. The
+  such as `W_ROOM_DISCONNECTED`, appear as you type once the plan resolves without errors. The
   `archlang.lint.enabled` setting turns them off.
 - **Room and wall id completion**: after `door between`, `window on`, `swing into`,
-  `against wall` and similar clauses, completion lists the room and wall ids declared in the file.
+  `against wall` and similar clauses, completion lists the room and wall ids declared in the file
+  (in a `component` or `level`, its own), and after a `wall` clause the wall categories it uses.
 
 ### Changed
 
 - A diagnostic's `help` lines follow its message, as `archlang validate` prints them, so an
   `E_UNKNOWN_REF` shows the same "did you mean" as the CLI.
-
-### Changed
-
-- **The README's feature list now says what the language server does today**: lint warnings
-  are not in the Problems panel yet (run `npx -y @chanmeng666/archlang lint`, or use the playground's checks panel);
-  `import` is not resolved in the editor; completion, go to definition and rename work on `let`
-  names, parameters, loop variables and components declared in the file, not on room or wall ids;
-  renaming a component does not yet follow its `place` uses.
+- **The README's feature list now says what the language server does today**: `import` is not
+  resolved in the editor; go to definition and rename work on `let` names, parameters, loop
+  variables and components declared in the file, not on room or wall ids; renaming a component
+  does not yet follow its `place` uses.
 
 ## [0.59.0] - 2026-12-11
 
