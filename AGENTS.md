@@ -1,8 +1,7 @@
 # AGENTS.md
 
-ArchLang: a declarative language (`.arch`) that compiles to SVG floor plans. TypeScript, Node 18+,
-npm-workspaces monorepo; the core (repo root, `@chanmeng666/archlang`) also runs in the browser.
-Code and tests are the documentation; this file holds only what they cannot say.
+ArchLang compiles declarative `.arch` to SVG floor plans. TypeScript, Node 18+, npm workspaces.
+The root core (`@chanmeng666/archlang`) also runs in browsers. See code and tests for behaviour.
 
 ```bash
 npm run build         # core + CLI → dist/ (before typecheck:all, e2e)
@@ -54,7 +53,7 @@ npm run gen:all       # every gen:* generator
   claim needs an owner decision. `eval:live`, `eval:fidelity-live` and
   `dataset:model-authoring -- submit` are paid, owner-only; the eval corpus is a public fixture,
   never a holdout; dataset canary never regenerated.
-- Sites are light-only (no dark mode); `brand/archlang-logo-master.svg` is byte-sacred.
+- Sites are light-only. Keep `brand/archlang-logo-master.svg` byte-identical. For docs loading and first use, read `.claude/rules/sites.md`.
 - No secrets in this public repo. Versions come from npm/tags/`gh release`, never a doc; release
   narrative lives only in `CHANGELOG.md`.
 

@@ -1,5 +1,5 @@
 <script setup>
-import { EXAMPLES } from "./.vitepress/theme/examples-data.js";
+import { EXAMPLES } from "./.vitepress/theme/examples-sources.js";
 </script>
 
 # Examples

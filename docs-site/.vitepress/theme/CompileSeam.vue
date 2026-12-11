@@ -104,11 +104,13 @@ function tick(now: number) {
     crossed = lineEnds[nextLineEnd]!;
     nextLineEnd++;
   }
-  if (crossed >= 0) compileAt(crossed);
+  // The last tick displays finalSvg immediately. Compiling its prefix here would
+  // only assign a drawing that finish() replaces before Vue can paint it.
   if (charIndex >= raw.length) {
     finish();
     return;
   }
+  if (crossed >= 0) compileAt(crossed);
   rafId = requestAnimationFrame(tick);
 }
 
