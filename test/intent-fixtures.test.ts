@@ -82,29 +82,43 @@ describe("intent fixtures: what counts", () => {
     expect(validateIntent(bedWc, wants(1, undefined)).ok).toBe(false);
   });
 
-  it("a plan with `level` blocks counts each storey's pieces in that storey's rooms", () => {
-    const storey = (n: number, pieces: string): string => `  level ${n} {
-    wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
-    wall partition thickness 100 { (3000,0) (3000,4000) }
-    room id=r_bed at (0,0) size 3000x4000 label "Bedroom" uses bedroom
-    room id=r_bath at (3000,0) size 3000x4000 label "Bathroom" uses bath
-    door at (1500,4000) width 900 wall exterior hinge left swing in
-    door at (3000,2000) width 800 wall partition hinge left swing in
-${pieces}
-  }`;
+  it("a plan with `level` blocks counts each storey's pieces in that storey's own rooms", () => {
+    // The ids swap roles between storeys and the levels are written top first, so pairing a
+    // storey's pieces with another storey's rooms would count 1, not 2.
     const two = `plan "L" {
   units mm
-${storey(0, "    furniture wc at (3400,300) size 400x700 in r_bath")}
-${storey(1, "    furniture wc at (3400,300) size 400x700 in r_bath\n    furniture wc at (4200,300) size 400x700 in r_bath")}
+  level 1 {
+    room id=x at (0,0) size 3000x4000 label "Bathroom" uses bath
+    room id=b at (3000,0) size 3000x4000 label "Bedroom" uses bedroom
+    furniture wc at (3400,300) size 400x700
+  }
+  level 0 {
+    room id=b at (0,0) size 3000x4000 label "Bathroom" uses bath
+    room id=x at (3000,0) size 3000x4000 label "Bedroom" uses bedroom
+    furniture wc at (400,300) size 400x700
+    furniture wc at (1400,300) size 400x700
+  }
 }`;
-    const intent: Intent = {
-      roomsInclude: [{ concept: "bathroom", count: { min: 2 }, fixtures: [{ category: "wc", min: 3, max: 3 }] }],
-    };
-    expect(validateIntent(two, intent).ok).toBe(true);
-    const fewer: Intent = {
-      roomsInclude: [{ concept: "bathroom", count: { min: 2 }, fixtures: [{ category: "wc", max: 2 }] }],
-    };
-    expect(validateIntent(two, fewer).violations.map((v) => v.code)).toEqual(["E_INTENT_FIXTURE_COUNT"]);
+    const exactly = (n: number): Intent => ({
+      roomsInclude: [{ concept: "bathroom", count: { min: 2 }, fixtures: [{ category: "wc", min: n, max: n }] }],
+    });
+    expect(validateIntent(two, exactly(2)).ok).toBe(true);
+    expect(validateIntent(two, exactly(1)).violations.map((v) => v.code)).toEqual(["E_INTENT_FIXTURE_COUNT"]);
+  });
+
+  it("a room's floor is its shape: a piece in an arc edge's bulge counts, though the chord would leave it out", () => {
+    const arc = `plan "Arc" {
+  units mm
+  room id=r_bath polygon (0,0) (4000,0) (4000,3000) arc (0,3000) radius 2500 cw label "Bathroom" uses bath
+  furniture wc at (1800,3300) size 400x600
+}`;
+    expect(validateIntent(arc, wants(1, 1)).ok).toBe(true);
+  });
+
+  it("a piece straddling a partition counts in the room that holds its centre, once", () => {
+    // Centre at (3100, 650): inside the bathroom (x ≥ 3000), its left edge over the bedroom.
+    const straddle = plan("", "  furniture wc at (2900,300) size 400x700");
+    expect(validateIntent(straddle, wants(1, 1)).ok).toBe(true);
   });
 });
 
@@ -139,12 +153,14 @@ describe("intent fixtures: the JSON contract", () => {
     expect(intent).not.toBeNull();
   });
 
-  it("refuses an unknown category, a missing bound, a reversed band and unknown keys", () => {
+  it("refuses an empty category, a missing bound, a reversed band and unknown keys", () => {
     const err = (fixtures: unknown): string[] =>
       intentFromJson({ roomsInclude: [{ concept: "bathroom", fixtures }] }).errors;
-    expect(err([{ category: "wcc", max: 1 }])).toEqual([
+    expect(err([{ category: "", max: 1 }])).toEqual([
       '/roomsInclude/0/fixtures/0/category: expected a furniture category (e.g. "wc", "basin", "shower")',
     ]);
+    // Any word the language accepts as a furniture category, catalogued or not.
+    expect(err([{ category: "sauna_heater", max: 1 }])).toEqual([]);
     expect(err([{ category: "wc" }]).join("\n")).toContain("/roomsInclude/0/fixtures/0");
     expect(err([{ category: "wc", min: 2, max: 1 }]).join("\n")).toContain("/roomsInclude/0/fixtures/0");
     expect(err([{ category: "wc", max: 1, colour: "white" }])).toContain(

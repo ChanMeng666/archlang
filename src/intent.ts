@@ -32,11 +32,9 @@ import { fmt2, plainDigits } from "./num-format.js";
 import { pure } from "./pure.js";
 import { parse } from "./parser.js";
 import { resolvePlan } from "./analyze.js";
-import { rectOf } from "./analyze/rooms.js";
-import { pointInPolygon } from "./geometry/polygon.js";
-import { canonicalFixture, FIXTURE_CATEGORIES } from "./elements/fixtures-glyphs.js";
-import { CATALOG_CATEGORIES } from "./fixtures-catalog.js";
-import type { ResolvedPlan, RFurniture } from "./ir/types.js";
+import { pointInRoomBox, rectOf, roomBox } from "./analyze/rooms.js";
+import { canonicalFixture } from "./elements/fixtures-glyphs.js";
+import type { ResolvedPlan, RFurniture, RRoom } from "./ir/types.js";
 import { type CompassLetter, type SiteFacts, SYMBOLIC_FACINGS, type SymbolicFacing } from "./site.js";
 
 /** Bump when predicate kinds or their *corpus judgments* change (pinned by a test).
@@ -895,41 +893,32 @@ export type StoreyPieces = readonly (readonly { family: string; room: string | n
 /** A category's family: its canonical fixture name, or the category itself outside the families. */
 const familyOf = (category: string): string => canonicalFixture(category) ?? category;
 
-/** Does a room's floor hold the point? Read from the room's own shape (a circle by its radius, any
- *  other room by its floor ring), never its bounding box. */
-function floorHolds(r: RoomSummary, x: number, y: number): boolean {
-  if (r.floor_circle) {
-    const dx = x - r.floor_circle.cx;
-    const dy = y - r.floor_circle.cy;
-    return dx * dx + dy * dy <= r.floor_circle.r * r.floor_circle.r;
-  }
-  return r.floor_polygon.length >= 3 && pointInPolygon(x, y, r.floor_polygon);
-}
-
 /** One storey's pieces: a piece declared `in` a room of this storey counts there; any other
- *  counts in the first room, in source order, whose floor holds its footprint's centre. */
-function piecesOfStorey(ir: ResolvedPlan, rooms: readonly RoomSummary[]): { family: string; room: string | null }[] {
+ *  counts in the first room, in element order, whose floor holds its footprint's centre, read off
+ *  the room's own shape (`roomBox`, the ring lint's `roomOf` reads: an arc edge's curve, not
+ *  its chord), never its bounding box. */
+function piecesOfStorey(ir: ResolvedPlan): { family: string; room: string | null }[] {
+  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+  const boxes = rooms.map((r) => [r.id, roomBox(r)] as const);
   const ids = new Set(rooms.map((r) => r.id));
   return ir.elements
     .filter((e): e is RFurniture => e.kind === "furniture")
     .map((f) => {
       if (f.room !== undefined && ids.has(f.room)) return { family: familyOf(f.category), room: f.room };
       const b = rectOf(f);
-      const cx = b.x + b.w / 2;
-      const cy = b.y + b.h / 2;
-      return { family: familyOf(f.category), room: rooms.find((r) => floorHolds(r, cx, cy))?.id ?? null };
+      const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+      return { family: familyOf(f.category), room: boxes.find(([, box]) => pointInRoomBox(c, box))?.[0] ?? null };
     });
 }
 
-/** The plan's {@link StoreyPieces}, from the memoised resolve `describe()` already ran. */
-function storeyPieces(source: string, summary: SceneSummary, opts: DescribeOptions): StoreyPieces {
+/** The plan's {@link StoreyPieces}. `resolvePlan` hits the resolve cache `describe()` filled,
+ *  except for a plan with an `import`, whose link builds a new plan and so resolves once more
+ *  (deterministic, and bounded like any resolve). Storey `k` is `levels[k]`, the storey
+ *  `describe()`'s `levels[k]` summarises, so {@link storeysOf} lines up with it. */
+function storeyPieces(source: string, opts: DescribeOptions): StoreyPieces {
   const { ir, levels } = resolvePlan(source, opts);
-  const storeys = storeysOf(summary);
   const irs = levels.length > 0 ? levels.map((l) => l.ir) : ir ? [ir] : [];
-  return storeys.map((s, k) => {
-    const sir = irs[k];
-    return sir ? piecesOfStorey(sir, s.rooms) : [];
-  });
+  return irs.map(piecesOfStorey);
 }
 
 /** A `room-fixtures` check over a concept's ASSIGNED rooms (same claim pool as `room-windows`):
@@ -1426,7 +1415,7 @@ export function validateIntent(source: string, intent: Intent, opts: DescribeOpt
   // memoised parse `describe()` just used.
   const siteWithoutStreet = parse(source).plan?.siteWithoutStreet !== undefined;
   // Pieces are read only when the intent counts them, from the same memoised resolve.
-  const pieces = predicates.some((p) => p.kind === "room-fixtures") ? storeyPieces(source, summary, opts) : undefined;
+  const pieces = predicates.some((p) => p.kind === "room-fixtures") ? storeyPieces(source, opts) : undefined;
   const assertions = checkPredicates(predicates, summary, {
     ...(siteWithoutStreet ? { siteWithoutStreet } : {}),
     ...(pieces ? { pieces } : {}),
@@ -1595,10 +1584,6 @@ const FACING_VALUES: readonly string[] = ["N", "S", "E", "W", ...SYMBOLIC_FACING
 const FACINGS = new Set(FACING_VALUES);
 
 const ROOMS_INCLUDE_KEYS = new Set(["concept", "count", "areaM2", "windows", "fixtures"]);
-/** Every furniture category a `fixtures` entry may name: the drawn families and the catalogue. */
-const KNOWN_PIECES: ReadonlySet<string> = /* @__PURE__ */ pure(
-  () => new Set([...FIXTURE_CATEGORIES, ...CATALOG_CATEGORIES]),
-);
 /** `$schema`/`$id` are accepted (as strings) so an intent file can point an editor at
  *  `schemas/intent.schema.json`; they carry no meaning for the check. */
 const INTENT_KEYS = new Set([
@@ -1677,7 +1662,7 @@ export function intentFromJson(value: unknown): { intent: Intent | null; errors:
                 requireOne: true,
                 extraKeys: ["category"],
               });
-              if (isObj(f) && (!isStr(f.category) || !KNOWN_PIECES.has(f.category)))
+              if (isObj(f) && (!isStr(f.category) || f.category === ""))
                 errs.push(`${fp}/category`, 'expected a furniture category (e.g. "wc", "basin", "shower")');
             });
           }
@@ -1865,8 +1850,9 @@ export const INTENT_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
               properties: {
                 category: {
                   type: "string",
+                  minLength: 1,
                   description:
-                    'A furniture category, as a `furniture` statement writes it (e.g. "wc", "basin", "shower").',
+                    'A furniture category, as a `furniture` statement writes it (e.g. "wc", "basin", "shower"). Any word the language accepts; a category no piece of the plan uses counts 0.',
                 },
                 min: { type: "integer", minimum: 0, description: "Minimum pieces of the category (default 0)." },
                 max: { type: "integer", minimum: 0, description: "Maximum pieces of the category." },
