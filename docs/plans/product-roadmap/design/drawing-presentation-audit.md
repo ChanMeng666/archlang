@@ -122,7 +122,9 @@ the room as `outside-table` and leaves it empty.
    recommended authoring path produces an unfurnished kitchen. Proof: a red-then-green
    `finish` test on a `walls from rooms` kitchen, the finish laws over the corpus, and corpus
    SVG, `describe()` and `lint()` hashes unchanged.
-2. Put C2 to the owner with C1's PR, because it edits the public furnish table.
+2. C2: decided by owner-delegated ruling RM-D199 (`../rulings.md` §6.83): no `entry` row: the corpus
+   tags clinic, office and school entrances `entry`, so the tag does not say dwelling (ADR 0025
+   rule 4, as for `utility`).
 3. Leave C4 to DS18, and record C3, C5 and C6 as "not drawn without a source".
 
 ## Cross-references

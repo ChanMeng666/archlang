@@ -129,5 +129,7 @@ Ids are scoped:
 
 ## 6. Open question for the owner
 
+Decided by owner-delegated ruling RM-D200 (`../rulings.md` §6.83): no.
+
 Should a rename also rewrite ids that are quoted in comments and in `label "…"` strings? The
 recommendation is no: a label is drawn text, not a reference.
