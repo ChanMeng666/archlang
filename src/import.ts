@@ -177,6 +177,7 @@ function loadModule(
   atSpan: Span | undefined,
   stack: Set<string>,
   cache: Map<string, Module | null>,
+  parseModule: typeof parse,
 ): Module | null {
   const cached = cache.get(path);
   if (cached !== undefined) return cached;
@@ -208,7 +209,7 @@ function loadModule(
     return null;
   }
   stack.add(path);
-  const { plan, diagnostics: pdiags } = parse(src, registry);
+  const { plan, diagnostics: pdiags } = parseModule(src, registry);
   // Module spans don't map onto the importing source, so surface parse *errors* at the
   // import site as the module's own code and `<path>:<line>:<col>`. Never the module's
   // message: a parse message quotes the offending token, and a file the import reached is
@@ -250,7 +251,8 @@ function loadModule(
     comps.set(k, linked);
   }
   if (plan) {
-    for (const imp of plan.imports) mergeImport(comps, imp, dirOf(path), world, registry, diagnostics, stack, cache);
+    for (const imp of plan.imports)
+      mergeImport(comps, imp, dirOf(path), world, registry, diagnostics, stack, cache, parseModule);
   }
   stack.delete(path);
   const mod: Module = { comps, body: plan ? plan.body : [], ...(plan?.imperial ? { imperial: plan.imperial } : {}) };
@@ -268,13 +270,14 @@ function mergeImport(
   diagnostics: Diagnostic[],
   stack: Set<string>,
   cache: Map<string, Module | null>,
+  parseModule: typeof parse,
 ): void {
   const r = resolveSpec(imp.spec, baseDir);
   if ("error" in r) {
     diagnostics.push({ severity: "error", code: "E_IMPORT_BAD_SPEC", message: r.error, span: imp.span });
     return;
   }
-  const mod = loadModule(r.path, world, registry, diagnostics, imp.span, stack, cache);
+  const mod = loadModule(r.path, world, registry, diagnostics, imp.span, stack, cache, parseModule);
   if (!mod) return;
 
   // `import "<path>" as <name>` — the whole file becomes one component (see
@@ -337,7 +340,12 @@ function mergeImport(
  * with the imported ones. A no-import plan is returned **unchanged** (same
  * reference), guaranteeing byte-identical output for every import-free source.
  */
-export function link(plan: PlanNode, world: World, registry: Registry): { plan: PlanNode; diagnostics: Diagnostic[] } {
+export function link(
+  plan: PlanNode,
+  world: World,
+  registry: Registry,
+  parseModule = parse,
+): { plan: PlanNode; diagnostics: Diagnostic[] } {
   const diagnostics: Diagnostic[] = [];
   if (plan.imports.length === 0) return { plan, diagnostics };
 
@@ -345,7 +353,7 @@ export function link(plan: PlanNode, world: World, registry: Registry): { plan: 
   const merged: CompMap = new Map(plan.components);
   const stack = new Set<string>();
   const cache = new Map<string, Module | null>();
-  for (const imp of plan.imports) mergeImport(merged, imp, "", world, registry, diagnostics, stack, cache);
+  for (const imp of plan.imports) mergeImport(merged, imp, "", world, registry, diagnostics, stack, cache, parseModule);
 
   // The imperial literals of every module loaded count with the plan's own (UF.13).
   let imperial = plan.imperial ?? 0;

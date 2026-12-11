@@ -621,6 +621,44 @@ comment on one named room's net area and a read-only check that prints the recor
 
 - CP.4 · Expose the CLI formatter in VS Code — done by #1366 → archived (lab)
 
+## Found in cloud lane A (2026-12-11)
+
+### LS.1 · Renaming a component in VS Code leaves its `place` uses on the old name — `todo`
+
+**Observed.** On `examples/clinic.arch`, `rename` on `component consult` returns one edit, the
+declaration; the six `place consult(…)` statements keep the old name and become
+`E_UNKNOWN_COMPONENT` (with knock-on `E_PLACE_REF` and `W_DIM_NO_WALL`). Direct `consult(…)`
+calls are renamed. **Cause.** `collectRefs` in `src/lsp.ts` counts `instance` calls and `call` expressions as uses, not `place` statements. **Fix.** Count a
+`place` statement's component name as a use; pin it with a rename test over clinic. The README says
+so today (#1403); change that line with the fix.
+
+### LS.2 · The editor does not resolve `import` — `todo`
+
+**Observed.** The language server compiles with no `World`, so `examples/imports.arch` shows
+`E_IMPORT_NOT_FOUND` and `E_UNKNOWN_COMPONENT` in the editor while `archlang compile` is clean;
+`examples/museum-wings.arch` also shows door warnings that follow from the missing component, and
+diagnostics inside an imported file never appear. Completion, definition and signature help do not
+see imported components. **First idea.** Give the server a read-only `World` over the workspace
+folder. **Open.** How to keep the quickfix guard (`foreignDiagnostics` in
+`editors/vscode/src/handlers.ts`) right once foreign spans can arrive.
+
+### SK.3 · Snyk rates the `archlang` skill MEDIUM for the GBNF grammar URL — `todo`
+
+**Observed** (skills.sh Snyk page, analysed 2026-12-10): W012, "Unverifiable external dependency":
+the skill points a local model at the GBNF grammar on archlang.uk to constrain decoding, with no
+digest or signature. The other four skills pass. **First idea.** Ship the grammar in the core npm package
+with a command that prints it (today only the MCP package serves it, as a resource), or give its
+SHA-256 beside the URL. Do not drop the
+grammar to raise the score.
+
+### SK.4 · `archlang-brief-to-plan` does not say what to do when the user does not answer — `todo`
+
+Its step 2 stops on two requirements that cannot both hold, but says nothing about a skipped or
+unanswered question. RM9.44 (#1405) gave the edit skill and the umbrella that rule: change nothing,
+report it open, never pick a default. Bring step 2's contradiction stop into line. **Open.** Step 3
+lets the agent follow a stated assumption when it cannot ask; keep that for items the brief does
+not mention, and decide whether a contradiction between stated numbers may ever be assumed away.
+
 ## Found in issues (2026-12-10)
 
 ### FB.1 · Floor boards in real millimetres (#1323) — `todo`

@@ -95,7 +95,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/cli-expected-hash.test.ts` — --expected-hash: a stale read refuses before anything is computed or written; --expected-hash: a matching read writes, and reports the revisions; --expected-has… Imports `src/cli/commands-author.ts`, `src/cli/io.ts`, `src/cli/source-hash.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/digest.ts`.
 - `test/cli-finish.test.ts` — arch finish — the write boundary; arch finish — exit codes; arch finish — a plan with `level` blocks. Imports `test/helpers/cli.ts`, `test/helpers/tmp.ts`.
 - `test/cli-fix-backup.test.ts` — arch fix — safe retries (--backup / diff preview). Imports `test/helpers/cli.ts`.
-- `test/cli-fix-suggest.test.ts` — arch fix; arch suggest. Imports `test/helpers/cli.ts`.
+- `test/cli-fix-suggest.test.ts` — arch fix; arch suggest. Imports `src/index.ts`, `src/repair-check.ts`, `src/repair.ts`, `test/helpers/cli.ts`, `test/helpers/tmp.ts`.
 - `test/cli-flag-matrix.test.ts` — the flag matrix — every (command, flag) has an exercising test; import; batch; compile; md; preview; new; spec; fix and repair. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/tables/cli-flags-exercised.ts`.
 - `test/cli-flush.test.ts` — CLI — stdout is flushed before the process exits.
 - `test/cli-fmt-write-failure.test.ts` — `fmt --write` on a read-only target reports an `ok:false` CLI error with exit 1 and leaves the file untouched. Imports `test/helpers/cli.ts`.
@@ -497,6 +497,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/rendered-theme.test.ts` — The `rendered` theme (visual-assets card V4; ADR 0023, the 2026-11-04 amendment). Imports `src/cli/io.ts`, `src/elements/fixtures-glyphs.ts`, `src/elements/glyph-lib.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/scene.ts`, `src/theme.ts`, `src/world.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/helpers/rendered-theme-law.ts`.
 - `test/repair-circulation.test.ts` — repair — circulation guard. Imports `src/index.ts`.
 - `test/repair-coverage.test.ts` — repair — scripted statements are reported, not skipped; repair — a single resolved instance is rewritten however it is nested; repair — `in <room>` placements;… Imports `src/index.ts`.
+- `test/repair-fix-corpus.test.ts` — Repair and fix CLI output over the example corpus. Imports `test/helpers/cli.ts`, `test/helpers/repair-fix-corpus.ts`, `test/helpers/tmp.ts`.
 - `test/repair-no-worse.test.ts` — repair — the villa witness; repair — the no-worse law; repair — order dependence, stated rather than hidden. Imports `src/index.ts`, `test/helpers/arbitrary-plan.ts`, `test/helpers/corpus.ts`, `test/helpers/repair-conflicts.ts`, `test/setup/fast-check.ts`.
 - `test/repair.test.ts` — arch repair. Imports `src/analyze.ts`, `src/index.ts`, `src/ir.ts`.
 - `test/reprint-allowance.test.ts` — RR.9: a statement reprint (a door, window or opening fix, the door's flip text, a dim's swap text) is free only for a statement of at most `REPRINT_FREE_BYTES` bytes, so a component's long statement placed by many sto... Imports `src/elements/reprint.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`.
@@ -558,7 +559,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/slab-clear.test.ts` — `level … slab <mm>`, `level … clear <mm>` and `height <mm> clear <mm>` (RM6.1: MF-D1, RM-D17): what each storey's `describe().heights` reports, the refusals and the warning, the words as names, the printer, and Plan J... Imports `src/index.ts`, `src/plan-json.ts`, `test/helpers/rectilinear-rooms-law.ts`.
 - `test/snapshot.test.ts` — golden SVG snapshots. Imports `src/index.ts`.
 - `test/spec-forms.test.ts` — The EXECUTABLE-SPEC gate — every form `spec.llm.md` teaches must actually compile, and every illegality it names must actually be refused. Imports `src/analyze.ts`, `src/ast.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/vertical.ts`.
-- `test/stage-cache.test.ts` — T4.5 — stage memo: lex; T4.5 — stage memo: parse; T4.5 — stage memo: resolve; T4.5 — memos are transparent (determinism intact). Imports `src/index.ts`, `src/ir.ts`, `src/lexer.ts`, `src/parser.ts`.
+- `test/stage-cache.test.ts` — T4.5 — stage memo: lex; T4.5 — stage memo: parse; T4.5 — stage memo: resolve; T4.5 — memos are transparent (determinism intact). Imports `src/index.ts`, `src/ir.ts`, `src/lexer.ts`, `src/parser.ts`, `src/repair-check.ts`.
 - `test/stages.test.ts` — the stage ladder and the per-rule table; a keep's stage is the stage of its measure; validate --json without --stage: one stage key per diagnostic, last; valida… Imports `src/ast.ts`, `src/cli/commands-analyze.ts`, `src/cli/io.ts`, `src/index.ts`, `src/lint.ts`, `src/parser.ts`, `test/helpers/corpus.ts`, `test/helpers/validate-json-run.ts`, `test/tables/stage-decisions.ts`.
 - `test/stair-bounds.test.ts` — A stair's `bounds()` covers its ink (D27). Imports `src/ast.ts`, `src/index.ts`, `src/ir.ts`, `src/num-format.ts`, `src/parser.ts`, `src/registry.ts`, `src/scene.ts`.
 - `test/step-budget.test.ts` — The evaluation-step budget (`MAX_EVAL_STEPS`, `src/expr.ts`): one deterministic counter across a whole resolution, every storey, instance, call and loop iteration. Imports `src/expr.ts`, `src/geometry/polygon.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/markdown.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
@@ -682,6 +683,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/rectilinear-rooms-law.ts` — imports `test/helpers/law-digest.ts`, `test/tables/walls-from-rooms-plans.ts`.
 - `test/helpers/rendered-theme-law.ts` — imports `src/theme.ts`, `src/world.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/digest.ts`.
 - `test/helpers/repair-conflicts.ts` — imports `src/analyze.ts`, `src/fixtures-catalog.ts`, `src/geometry.ts`, `src/geometry/rect.ts`, `src/ir.ts`, `src/lint.ts`, `src/lint/clearance-measure.ts`, `src/lint/context.ts`, `src/lint/rules/stairs.ts`, `src/lint/storeys.ts`.
+- `test/helpers/repair-fix-corpus.ts` — imports `test/helpers/cli.ts`, `test/helpers/digest.ts`.
 - `test/helpers/showcase-plans.ts` — imports `test/helpers/corpus.ts`.
 - `test/helpers/swing-predicate-v1.ts` — imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/polygon.ts`.
 - `test/helpers/taste-sources.ts` — imports `src/index.ts`, `test/helpers/d4-oracle.ts`, `test/helpers/digest.ts`.

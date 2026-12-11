@@ -19,6 +19,18 @@
 #   VSCE_PAT or OVSX_PAT secret. `vsce publish --oidc` needs @vscode/vsce >= 4.1.0 (4.0.0 fails the
 #   token exchange) and Node 22; it never falls back to a PAT.
 #
+# PUBLISHERS COME FROM LOCKFILES, INSTALL SCRIPTS OFF (backlog O.20)
+#   The job can mint an OIDC token, so nothing it runs is resolved at publish time and no package runs
+#   an install script, except esbuild, rebuilt by name for the build. `npx` would fetch a publisher with
+#   its scripts on and resolve its transitive ranges afresh on every dispatch. vsce is editors/vscode's
+#   devDependency (root package-lock.json, floor ^4.1.1, the binary the packaging step already runs;
+#   Dependabot's dev group moves it, and the root lock stays medium tier); ovsx comes from
+#   .github/publish-tools/ (its own package.json and lock, exact version; a change there is high tier,
+#   like this file). Publishing needs no install script: the only one among either publisher's
+#   dependencies, @vscode/vsce-sign's postinstall, sets up a signing binary that only `--sign-tool` (or
+#   a `vsce.signTool` manifest key), or `--manifestPath` with `--signaturePath`, would call, and this
+#   workflow passes none of them.
+#
 # House style mirrors release.yml (pinned action SHAs, Node 22, npm ci).
 
 name: Publish VS Code extension (Marketplace + Open VSX via OIDC)
@@ -34,8 +46,6 @@ jobs:
   publish:
     name: Publish to the Marketplace and Open VSX
     runs-on: ubuntu-latest
-    env:
-      VSCE: "@vscode/vsce@4.1.1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -57,6 +67,10 @@ jobs:
 
       - name: Install dependencies
         run: npm ci --ignore-scripts && npm rebuild esbuild
+
+      # Locked, scripts off (header): the Open VSX publisher and its tree.
+      - name: Install the Open VSX publisher
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix .github/publish-tools
 
       # The Marketplace's public gallery answers 200 for a version it has and 404 otherwise
       # (the same vspackage URL release-check reads after an upload). Open VSX's API likewise.
@@ -84,7 +98,7 @@ jobs:
 
       - name: Publish to the VS Code Marketplace
         if: steps.check.outputs.marketplace == 'true'
-        run: npx -y "$VSCE" publish --oidc --skip-duplicate --packagePath "editors/vscode/archlang-${{ steps.check.outputs.version }}.vsix"
+        run: ./node_modules/.bin/vsce publish --oidc --skip-duplicate --packagePath "editors/vscode/archlang-${{ steps.check.outputs.version }}.vsix"
 
       # `--skip-duplicate`: a re-run while the gallery still verifies a version it already holds must not
       # fail. `vsce publish` can also report success on a gallery 404 (microsoft/vscode-vsce#1354), so read the
@@ -103,4 +117,4 @@ jobs:
       # Open VSX does not depend on the Marketplace: it still runs when a Marketplace step failed.
       - name: Publish to Open VSX
         if: ${{ !cancelled() && steps.check.outputs.openvsx == 'true' }}
-        run: npx -y ovsx@1.3.0 publish "editors/vscode/archlang-${{ steps.check.outputs.version }}.vsix" --trusted-publishing
+        run: .github/publish-tools/node_modules/.bin/ovsx publish "editors/vscode/archlang-${{ steps.check.outputs.version }}.vsix" --trusted-publishing

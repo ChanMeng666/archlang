@@ -334,6 +334,13 @@ export function resolveAll(
   return out;
 }
 
+/** Resolve a throwaway parsed plan without inserting it or its storeys into any stage memo. */
+export function resolveAllUnmemoised(ast: PlanNode, registry: Registry, world: World): PlanResolution {
+  const blocks = levelBlocks(ast);
+  if (blocks.length) return resolveLevelsImpl(ast, blocks, registry, world, resolveImpl, makeLevelPlan);
+  return { ...resolveImpl(ast, registry, world), levels: [] };
+}
+
 /**
  * The plan's `level` blocks in DRAWING order — ascending by level number, and with a
  * duplicate number kept only once (the first block wins; the parser already reported
@@ -367,6 +374,13 @@ function levelPlanFor(ast: PlanNode, block: LevelNode, dropPaper: boolean, regis
   const key = `${idToken(ast)}:${block.level}:${dropPaper ? 1 : 0}`;
   const hit = levelPlanCache.get(key);
   if (hit) return hit;
+  const plan = makeLevelPlan(ast, block, dropPaper, registry);
+  if (levelPlanCache.size >= RESOLVE_CACHE_MAX * 4) levelPlanCache.clear();
+  levelPlanCache.set(key, plan);
+  return plan;
+}
+
+function makeLevelPlan(ast: PlanNode, block: LevelNode, dropPaper: boolean, registry: Registry): PlanNode {
   // A root `keep` is the plan's, never copied into every storey (R12): `resolveLevelsImpl` reads it.
   // A plan-level-only statement (`ElementDef.planLevelOnly`, the `section` mark) is the lowest
   // storey's alone: that is the page it draws on.
@@ -381,7 +395,7 @@ function levelPlanFor(ast: PlanNode, block: LevelNode, dropPaper: boolean, regis
       s.kind !== "keep" &&
       (registry.byKind.get(s.kind)?.planLevelOnly === undefined || isLowest()),
   );
-  const plan: PlanNode = {
+  return {
     ...ast,
     ...(dropPaper ? { paper: undefined } : {}),
     // `level <n> height <h>` folds into the synthetic plan's own `height`, so the
@@ -402,9 +416,6 @@ function levelPlanFor(ast: PlanNode, block: LevelNode, dropPaper: boolean, regis
       : {}),
     body: [...shared, ...block.body],
   };
-  if (levelPlanCache.size >= RESOLVE_CACHE_MAX * 4) levelPlanCache.clear();
-  levelPlanCache.set(key, plan);
-  return plan;
 }
 
 /** The margin-table row count one resolved storey will draw — the second thing (after the
@@ -455,7 +466,14 @@ function outerExtent(
  * `W_SCALE_OVERFLOW` that goes with it is raised ONCE, for the building, rather than once
  * per page — hence it carries no `level`.
  */
-function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registry, world: World): PlanResolution {
+function resolveLevelsImpl(
+  ast: PlanNode,
+  blocks: LevelNode[],
+  registry: Registry,
+  world: World,
+  resolveStorey = resolveCached,
+  storeyPlan = levelPlanFor,
+): PlanResolution {
   const stampOf = (b: LevelNode): LevelStamp => ({ level: b.level, ...(b.name !== undefined ? { name: b.name } : {}) });
   const shared: Diagnostic[] = [];
   const { stacked: rootStacked, spans: rootKeepSpans } = rootKeepsOf(ast, blocks.length, shared);
@@ -483,7 +501,7 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
     // which needs every storey, is never derived), rather than evaluated again.
     const probes: { b: LevelNode; ir: ResolvedPlan; diagnostics: Diagnostic[] }[] = [];
     for (const b of blocks) {
-      const probe = resolveCached(levelPlanFor(ast, b, true, registry), registry, world, {
+      const probe = resolveStorey(storeyPlan(ast, b, true, registry), registry, world, {
         level: stampOf(b),
         storeyCount: blocks.length,
         stepsBefore: probeSteps,
@@ -580,7 +598,7 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       ...(rootStacked.length > 0 ? { keepAuthored: true } : {}),
       ...(rootStacked.length > 0 && i === blocks.length - 1 ? { rootKeeps: rootStacked } : {}),
     };
-    const { ir, diagnostics } = resolveCached(levelPlanFor(ast, b, false, registry), registry, world, extras);
+    const { ir, diagnostics } = resolveStorey(storeyPlan(ast, b, false, registry), registry, world, extras);
     const spent = stepsOf(ir);
     steps = spent.used;
     stopped = spent.exhausted;
@@ -667,7 +685,7 @@ function resolveLevelsImpl(ast: PlanNode, blocks: LevelNode[], registry: Registr
       planKeeps.push(stepLimitDiagnostic(run.signal));
       stopped = true;
       for (let i = 0; i < levels.length; i++) {
-        const ir = unresolvedPlan(levelPlanFor(ast, blocks[i]!, false, registry), { level: stampOf(blocks[i]!) });
+        const ir = unresolvedPlan(storeyPlan(ast, blocks[i]!, false, registry), { level: stampOf(blocks[i]!) });
         stepsSpent.set(ir, { used: run.used, exhausted: true });
         levels[i] = { ...levels[i]!, ir };
       }
@@ -813,7 +831,7 @@ function unresolvedLevel(ast: PlanNode, b: LevelNode, stamp: LevelStamp, registr
   return {
     level: b.level,
     ...(b.name !== undefined ? { name: b.name } : {}),
-    ir: unresolvedPlan(levelPlanFor(ast, b, false, registry), { level: stamp }),
+    ir: unresolvedPlan(makeLevelPlan(ast, b, false, registry), { level: stamp }),
     diagnostics: [],
   };
 }
