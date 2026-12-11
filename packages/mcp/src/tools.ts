@@ -211,6 +211,10 @@ const hashingSource =
     return typeof a.source === "string" ? withHashFields(result, a.source) : result;
   };
 
+/** {@link hashingSource} around {@link guarded}: `source_hash` on every result, a fault as `internal`. */
+const hashingGuarded = <A extends { source?: string }, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
+  hashingSource(guarded(handler));
+
 /** The longest refused name echoed back in an error: a stray paste stays a short message. */
 export const ECHO_NAME_MAX = 200;
 /** A caller's unknown name as an error quotes it, cut at {@link ECHO_NAME_MAX} characters. */
@@ -680,7 +684,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Validate (parse + resolve + lint)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Validate (parse + resolve + lint)" },
       description:
-        "Check a plan in one pass without returning a drawing (parse, resolve and lint): the gate a plan passes before it ships. `strict:true` makes advisory warnings fail too. Optional `graph` checks the plan's interior-door adjacency against an intended room graph (`{ room: [neighbours] }`); a mismatch fails. Optional `intent` (a brief's expectations, shaped as the `archlang://intent-schema` resource describes) is checked against the plan: a missed gating assertion (room count, existence, area, total area, windows) fails, while adjacency and reachability are advisory and only score. `profile` lints under a named ruleset as well, and its warnings are the ones reported; `taste` scores the plan under a taste profile, which never fails it. `next` is the one item to fix first, chosen in a fixed order (an error, a compile warning, a validity warning, a drafting warning, the brief and the graph, a profile-only warning, then the lowest taste score), or null when nothing is left; a broken `soft` keep is not weighed here yet, so where the CLI's `validate` names it this returns a later item, or null. A malformed intent returns `{ ok:false, intentErrors }` and an unknown profile `{ ok:false, error }` as data, never an exception. Returns { ok, diagnostics, graph?, intent?, next }.",
+        "Check a plan in one pass without returning a drawing (parse, resolve and lint): the gate a plan passes before it ships. `strict:true` makes advisory warnings fail too. Optional `graph` checks the plan's interior-door adjacency against an intended room graph (`{ room: [neighbours] }`); a mismatch fails. Optional `intent` (a brief's expectations, shaped as the `archlang://intent-schema` resource describes) is checked against the plan: a missed gating assertion (room count, existence, area, total area, windows) fails, while adjacency and reachability are advisory and only score. `profile` lints under a named ruleset as well, and its warnings are the ones reported; `taste` scores the plan under a taste profile, which never fails it. `next` is the one item to fix first, chosen in a fixed order (an error, a compile warning, a validity warning, a drafting warning, the brief and the graph, a profile-only warning, then the lowest taste score), or null when nothing is left; a broken `soft` keep is not weighed here yet, so where the CLI's `validate` names it this returns a later item, or null. Returns { ok, diagnostics, graph?, intent?, next }. " +
+        "Use it as the gate before export; `lint` lists the warnings alone, `describe` the facts, and `score` measures a brief without failing. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }", "strict": true }. ' +
+        '`ok:false` without `error_kind` is the verdict: the plan does not pass, and `next` names what to fix first. `ok:false` with `error_kind` "arguments" means the call was wrong and no verdict is given: a malformed intent (`intentErrors`) or an unknown profile or taste (`error`, with the real names). The same call returns the same result, so change the plan or the call before calling again.',
       inputSchema: {
         source: z.string().describe("ArchLang source."),
         strict: z.boolean().optional().describe("Advisory warnings fail too."),
@@ -704,17 +711,17 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           .describe('Taste profile that ranks `next`\'s taste tier (for example "generic"); it never fails the plan.'),
       },
     },
-    hashingSource(async ({ source, strict, graph, intent, profile, taste: tasteProfile }) => {
+    hashingGuarded(async ({ source, strict, graph, intent, profile, taste: tasteProfile }) => {
       // Unknown names are refused before any work, as the CLI's `validate --profile/--taste` refuses them.
       if (profile !== undefined && !LINT_PROFILE_NAMES.includes(profile))
-        return json({
-          ok: false,
+        return failed("arguments", {
           error: `unknown lint profile "${echoName(profile)}" (available: ${LINT_PROFILE_NAMES.join(", ")})`,
+          diagnostics: [],
         });
       if (tasteProfile !== undefined && !TASTE_PROFILE_NAMES.includes(tasteProfile))
-        return json({
-          ok: false,
+        return failed("arguments", {
           error: `unknown taste profile "${echoName(tasteProfile)}" (available: ${TASTE_PROFILE_NAMES.join(", ")})`,
+          diagnostics: [],
         });
       const { diagnostics } = compile(source, { noCache: true });
       const lintDiags = lint(source);
@@ -770,7 +777,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         }
       }
       const ok = errs === 0 && (!strict || warns === 0) && graphOk && intentOk;
-      if (intentErrors) return json({ ok: false, strict: strict ?? false, intentErrors });
+      if (intentErrors) return failed("arguments", { strict: strict ?? false, intentErrors, diagnostics: [] });
       return json({
         ok,
         strict: strict ?? false,
