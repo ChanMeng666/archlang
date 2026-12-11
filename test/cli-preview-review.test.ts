@@ -24,8 +24,8 @@ function run(args: string[], input?: string): Promise<{ status: number | null; s
 }
 
 /**
- * Since fix/examples-sound (2026-10-27) every shipped example is warning-free, so the warned
- * sheets are read off examples AS THEY WERE: the current source with the lines that fix
+ * To exercise the warnings fixed by fix/examples-sound (2026-10-27), read the examples
+ * AS THEY WERE: the current source with the lines that fix
  * changed put back, each found exactly once. Of those, only `hillside-villa` still overflows its
  * sheet (card SR7.1e: the fit no longer reserves the sheet margin under the chains and the title
  * block that stand in it), so `materials` is read on an A4 its building overflows.
@@ -135,7 +135,9 @@ describe("preview --review: the fixture's five warnings", () => {
 
 describe("preview --review: clean plans, storeys and the corpus", () => {
   it("a clean plan rings nothing and draws no close-up strip", () => {
-    const sheet = sheetOf(readFileSync("examples/studio.arch", "utf8"));
+    const studio = readFileSync("examples/studio.arch", "utf8");
+    expect(sheetOf(studio).marks.map((m) => m.code)).toEqual(["W_SCALE_WITHOUT_PAPER"]);
+    const sheet = sheetOf(studio.replace("  scale 1:50", ""));
     expect(sheet.marks).toEqual([]);
     expect(sheet.crops).toEqual([]);
     expect(sheet.svg).toContain("No warnings: nothing is ringed.");
@@ -172,7 +174,12 @@ describe("preview --review: clean plans, storeys and the corpus", () => {
     }
     expect(ringed).toBeGreaterThan(0);
     // Whole-plan and sheet-level warnings: no element statement contains their span.
-    expect([...unringed].sort()).toEqual(["W_DRAWING_OVERFLOW", "W_NO_ENTRANCE", "W_SCALE_OVERFLOW"]);
+    expect([...unringed].sort()).toEqual([
+      "W_DRAWING_OVERFLOW",
+      "W_NO_ENTRANCE",
+      "W_SCALE_OVERFLOW",
+      "W_SCALE_WITHOUT_PAPER",
+    ]);
   }, 120000);
 });
 

@@ -213,6 +213,8 @@ export interface ChromeInput {
   nodes: readonly SceneNode[];
   title?: TitleNode;
   scale?: string;
+  /** Only a physical sheet makes its scale printable. */
+  hasPaper?: boolean;
   /** Room-schedule rows when the plan set `schedule rooms` (see `sheet-tables.ts`). */
   schedule?: RoomSchedule | null;
   /** Derived legend rows when the plan set `legend`. */
@@ -252,6 +254,7 @@ export function titleRows(
   scale: string | undefined,
   level?: LevelStamp,
   text: SheetText = PLAIN_SHEET_TEXT,
+  hasPaper = false,
 ): TitleRow[] {
   const rows: TitleRow[] = [];
   if (title?.project) rows.push({ k: text.word("project"), v: title.project });
@@ -260,7 +263,7 @@ export function titleRows(
   // The drawing's identity on a set: its number and revision, each a row only when written.
   if (title?.number) rows.push({ k: text.word("number"), v: title.number });
   if (title?.revision) rows.push({ k: text.word("revision"), v: title.revision });
-  if (scale) rows.push({ k: text.word("scale"), v: text.num(scale) });
+  if (scale) rows.push({ k: text.word("scale"), v: hasPaper ? text.num(scale) : text.word("not_to_scale") });
   if (level) {
     const stamp = text.num(String(level.level));
     rows.push({ k: text.word("level"), v: level.name ? `${stamp} — ${level.name}` : stamp });
@@ -353,10 +356,13 @@ export function layoutChrome(input: ChromeInput): ChromeLayout {
   if (input.hide?.scale) scaleBar.hidden = true;
   const scaleBottom = input.hide?.scale ? bandTop : bandTop + sHgt + sFs * SCALEBAR_LABEL_F;
 
-  const drawnRows = input.hide?.title ? [] : titleRows(input.title, input.scale, input.level, text);
+  const drawnRows = input.hide?.title ? [] : titleRows(input.title, input.scale, input.level, text, input.hasPaper);
   // A row whose caption and value would print over each other is stacked (card SR7.74d); the
   // others, as every row before, are the very objects `titleRows` made.
-  const english = text === PLAIN_SHEET_TEXT ? drawnRows : titleRows(input.title, input.scale, input.level);
+  const english =
+    text === PLAIN_SHEET_TEXT
+      ? drawnRows
+      : titleRows(input.title, input.scale, input.level, PLAIN_SHEET_TEXT, input.hasPaper);
   const authored = titleRows(input.title, undefined).length;
   const rows = drawnRows.map(
     (r, i): TitleRow => (titleRowStacks(r, english[i]!.k, i < authored) ? { ...r, stacked: true } : r),

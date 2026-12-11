@@ -518,6 +518,7 @@ export const RULE_CLASS: Readonly<Record<string, RuleClass>> = {
   // RM9.6 (CV11): a hob's side landings, counters abutting its side faces read off the footprints and
   // the straight wall bodies turned or mirrored together; no compass, no sheet.
   "hob-no-landing": "invariant",
+  "scale-without-paper": "invariant",
 };
 
 /**

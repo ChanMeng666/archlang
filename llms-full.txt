@@ -85,7 +85,7 @@ plan "Title" {
 }
 ```
 
-**`paper` is what makes `scale` real.** Without it `scale` is just a title-block row and every
+**`paper` is what makes `scale` real.** Without it `scale` prints NOT TO SCALE and every
 drawn size grows with the building. With `paper`, every annotation is a fixed number of
 millimetres ON THE SHEET × the scale denominator. Write `paper` and omit `scale` to auto-fit the
 finest of 1:50 / 1:100 / 1:200 / 1:500 that fits; declare both and a plan too big for the sheet
@@ -427,6 +427,7 @@ Never run a bare `arch`: on Linux, macOS and Git Bash coreutils owns that name, 
    furniture, so `changed: false` with only such notes means the plan is finished (`--only
    furnish`/`--only sheet` runs one step;
    `--reissue` lets it replace a `paper`/`scale` the drawing does not fit).
+   Without `paper`, a declared `scale` prints NOT TO SCALE on the drawing.
 11. **Show the user:** `archlang preview plan.arch -o plan.png` renders a PNG (`--install` fetches the
    optional renderer if missing). To hand the user the plan itself, rendered and with nothing to
    install, run `archlang link plan.arch`: it prints a playground URL that opens the plan; `--json` adds the embed URL.
@@ -762,7 +763,7 @@ from a file or stdin (`-`). This CLI is the primary agent interface; an optional
 ### Commands
 
 **`archlang compile`** — render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
-  - input: <file.arch|-> (Plan JSON with --from-json) → output: file (or stdout with -o -) — with --json and no -o nothing is written
+  - input: <file.arch|-> (Plan JSON with --from-json) → output: file (or stdout with -o -) — with --json and no -o nothing is written. summary.scale_true says whether the plan has a physical sheet scale
   - flags: `--out|-o <file|->` output file, or '-' for stdout; a missing directory is created (default: the input path with the format's extension) · `--format|-f <svg|dxf|txt|json|pdf|png>` output format (default: the -o extension, else svg); json writes the Plan JSON that --from-json reads · `--level <n>` render only this storey of a multi-storey plan (level blocks) to the plain -o target, instead of one <stem>.L<level>.<ext> file per level; {level} in -o names each storey's file (no `level` blocks: exit 3) · `--width|-w <px>` page width hint in pixels · `--scale|-s <n>` raster scale for the PNG backend (ignored by the non-raster formats) · `--cols <n>` text renderer (-f txt / preview --ascii) grid width in characters (default 80) · `--charset <unicode|ascii>` text renderer glyph set (default unicode) · `--overlay <circulation>` draw an opt-in diagnostic overlay (circulation walks + bottleneck markers); default output is unchanged · `--theme <blueprint|mono|dark|presentation|rendered>` draw with this named colour theme instead of the plan's own: it wins over the source's `theme` statement, `theme from`, `style` blocks and a single `furniture` colour (which `rendered` replaces with its material tints) for every key it sets, and a key it leaves unset (a `lineWeight`, a `font`) keeps the source's value; default: the plan's theme, else the built-in one. Refused (exit 3) with -f json, -f txt and -f dxf, which carry no theme colours · `--error-svg` on a broken plan, still emit a self-describing error-card image listing the diagnostics (exit code stays 2); it is an output like any other, so with --json and no -o nothing is written and the card is not in the payload — pass -o <file> to get the image · `--accessible` emit <title>/<desc>/role/aria accessibility metadata (the describe() caption) into the SVG; default output is unchanged · `--acc-id-prefix <prefix>` with --accessible, prefix the <title>/<desc> element ids (default arch, giving arch-title/arch-desc) so several plans inlined in one HTML page do not share them; ignored without --accessible · `--from-json` read the input as Plan JSON (RPLAN shape) instead of .arch, convert it, then compile · `--install` auto-install the optional dep for the chosen format if missing (PNG/PDF) · `--import-root <dir>` read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read · `--json` structured result on stdout, messages on stderr · `--quiet|-q` suppress human messages on stderr · `--view <iso|axon>` DEPRECATED (removed in 2.0; ArchLang draws plans) — render an illustrative axonometric of the building instead of the plan (iso = true isometric, axon = the 30/60 plan oblique) — a picture, never a measured drawing: no scale, no title block, no dimensions, and `describe`/`lint` are unaffected
   - example: `archlang compile plan.arch -o plan.svg --json` — render to the named file; structured result on stdout
 
@@ -896,7 +897,7 @@ from a file or stdin (`-`). This CLI is the primary agent interface; an optional
 ## 4. Diagnostic catalog
 
 Every diagnostic carries a stable code and a `fix`. Look one up with `archlang explain <CODE>`.
-**172 errors** (abort rendering) · **113 warnings** (advisory; `validate --strict` fails on them too).
+**172 errors** (abort rendering) · **114 warnings** (advisory; `validate --strict` fails on them too).
 
 ### Errors
 
@@ -1160,6 +1161,7 @@ Every diagnostic carries a stable code and a `fix`. Look one up with `archlang e
 - `W_ROOM_VIA_PRIVATE` — Every route to a room passes through one particular bedroom, bathroom or WC. **Fix:** Give the room a route that passes no private room. The hints list each room reached without one that shares a door-wide edge with it, measured as the longest single straight run on centrelines against a door-width floor (900 mm into a bedroom or living space, 800 into a kitchen, 700 into a bath or WC, plus a 100 mm nib each side), with the depth a door there gives, and, for a room that is not private, its run of exterior wall. When no room qualifies, move partitions so a hall or corridor at least 900 mm clear reaches it. Never shrink, delete or relabel a room to silence this. There is no machine fix: a door is a geometric decision (ADR 0005). Accept it when the route is deliberate: a dressing room, nursery or study in a main bedroom's suite, or a railroad flat.
 - `W_SANITIZED_CONFIG` — A disallowed config value was stripped. **Fix:** Use a plain colour/string value (no `<`, `>`, or `url(data:…)`).
 - `W_SCALE_OVERFLOW` — The drawing does not fit the declared paper at the declared scale. **Fix:** Pick a coarser scale (a larger denominator draws the building smaller), move up a paper size, drop a margin table you can do without, or drop the `scale` line and let the sheet auto-fit choose the finest scale from 1:50 / 1:100 / 1:200 / 1:500.
+- `W_SCALE_WITHOUT_PAPER` — The declared scale has no paper size. **Fix:** Add `paper A3` to print at the declared scale, or use `archlang finish` to choose a sheet.
 - `W_SEAT_DRAWN_TWICE` — A chair or stool stands on a seat another piece already draws. **Fix:** Delete the separate seat (the fix does, when its statement places that one piece and nothing names it: no authored id, no piece `facing` it), or keep the seats and draw the place with a piece that draws none of its own: a `table` for a dining or meeting table, a `desk` for a workstation, a `counter` for a bar counter. The fix is `maybe-incorrect`: which of the two is meant is the author's call.
 - `W_SEAT_FACING_AWAY` — A chair at a table faces away from it. **Fix:** Add `facing <table id>` to the chair (the hint names the nearest table and the turn it derives), or give it the `rotate` that turns its front to the table.
 - `W_SEAT_FACING_WALL` — A sofa or armchair has its front against a wall. **Fix:** Turn the seat so its back is on that wall (the hint gives the `rotate`), or move it into the room. There is no machine fix.

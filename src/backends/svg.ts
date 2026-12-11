@@ -438,6 +438,7 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
       nodes: scene.nodes,
       title: scene.title,
       scale: scene.scale,
+      hasPaper: !!scene.sheet,
     });
   const m = chrome.margin;
   // The viewBox is always the PAGE in plan mm. Without a sheet that is the drawing plus

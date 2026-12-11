@@ -397,13 +397,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was a68e8620)
   ["4fe76eedb1f742ac9aeef282cd08f924ce82b3de6961b8f84a1fca6e23631c32", "generic", "examples/garden-house.arch"], // SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was 4f5322cb); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 4fe76eed); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 4f5322cb); SR7.1 (was 4fe76eed; chains stand off the building, not the ground)
   // RM9.21 (was d4a2e590)
-  ["11e119d3fb8bfe823483730a0a4369a4df7296ad4cb6c6f9d70427dbf395c712", "generic", "examples/garden-loft.arch"],
+  ["6e6656b4270723c9e58244e94febf10e2959888f66b9993b89baf761d3221952", "generic", "examples/garden-loft.arch"],
   // RM9.21 (was c5be8c8f)
-  ["4177b95847141f524fd44905eb8b43b386800de34a81022474378344d485078d", "generic", "examples/hexagon-pavilion.arch"],
+  ["11e16cdb7f4d85079013653615f7feb67201ff5157b69fc071735766550b0fa1", "generic", "examples/hexagon-pavilion.arch"],
   // RM9.21 (was bf52c1d6)
   ["fb3170cbf65deb2993e819f2ddf5c8d99188dc08631c650e661c20e4cdc2cea8", "generic", "examples/hillside-villa.arch"],
   // RM9.21 (was c3ef0fdc)
-  ["d1e9e2aede448f41f8e1a4ef2acfdbaa35244c5eca61805e7f3e68d68537b06f", "generic", "examples/imports.arch"],
+  ["d525950a34a14c27adb4f040e340d555ba81863b9d8dc95079ec0cdd10319213", "generic", "examples/imports.arch"],
   // RM9.21 (was 6773eab8)
   ["e1ac652c1ed4605eb9d4d3b14bd1c5917f14687706ffbfaf242ce496e0f8dbb7", "generic", "examples/knob-flat.arch"],
   // RM9.21 (was c523d09f)
@@ -421,21 +421,21 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was 40d6ca43)
   ["9374a97402624f6dce7b6255fe4fc7fab8803839c17015e3a3fee2c30ff6af47", "generic", "examples/one-room.arch"],
   // RM9.21 (was 8df92ca4)
-  ["9ef5d7772ebbb14bf47105fc552e6ba8b70b4daf66178785be3c0bcde23338bd", "generic", "examples/parametric.arch"],
+  ["b7592fc1eb0e1a77d12616b618b58cf1b0a47ef3f9efa872bc3644ea9c03a247", "generic", "examples/parametric.arch"],
   // RM9.21 (was d97f27e0)
   ["9d10fc25f84e7cfee68429cc4febf57c86709c2967bd4a53eb1c5703fc3bc8bf", "generic", "examples/practice-office.arch"],
   // RM9.21 (was d1802018)
-  ["e026137bf53cb9704da503e7efebe1a711d1217b4a38218f0cffae3b7874aa5d", "generic", "examples/relational.arch"],
+  ["46570fce3aac01222496f56e127c2ea572150c063ecc838228bccf50abcedca6", "generic", "examples/relational.arch"],
   // RM9.21 (was 71d768f5)
-  ["f49ddf8f2536d24ba2a62ddc8a718de5e44d6bc1d9b4fad9c53a8753c2328d51", "generic", "examples/remodel.arch"],
+  ["b9cc2970f4a7093943f03c13b6d4fa200cf2c0d159b1663faaad5ddc82183193", "generic", "examples/remodel.arch"],
   // RM9.21 (was 34a0e504)
   ["fc7f1e8b6ad081d99a15906851bc7b35d161f24f6262f4b6d2dcc098c7eb3fa9", "generic", "examples/sheet-notes.arch"],
   // RM9.21 (was 72e115c8)
-  ["1bb2e70ea75dceb78a2016293b0ecadef562a1e2a17787eb21a63217340a337b", "generic", "examples/studio.arch"],
+  ["1c93cd6e33e796bb8e00ed7fcc4007df53e1280666d95c5357cce3e85e8db08d", "generic", "examples/studio.arch"],
   // RM9.21 (was c38f8ffd)
   ["886c96e8c5095db9ea7827d1e89a6cacaa1bf93b2803db9055c7bcf6e43adc8b", "generic", "examples/terrace-row.arch"],
   // RM9.21 (was 03ec1281)
-  ["39b2c11abea9bcd2377c2c525ac2503337a4f732c93fffd2809e6e76429ee0d8", "generic", "examples/themed.arch"],
+  ["cb81408a855cebad626d18d0ef8c7d50de21af65ffaeb8d55a3c63f4873a5036", "generic", "examples/themed.arch"],
   // RM9.21 (was bdafc35d)
   ["629852ced132fa5e9c190ce463f2d71343ffbcfa97fbb69fb508c66cc70fdda3", "generic", "examples/tiny-house.arch"],
   // RM9.21 (was 5bf67724)
@@ -445,7 +445,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was 3ebe7fa8)
   ["afb803e8ebeea8b4a8199e0bff6bae7566dc7956da45f1ac97817150ce859589", "generic", "examples/turning-stair.arch"],
   // RM9.21 (was d3820350)
-  ["6cedfc13c5f54ff41db6686229c41a1e61b8cc59ac004142d89386a752c8146e", "generic", "examples/two-bed.arch"],
+  ["516a7e0e30607b4ad2d6ccd8b3b91df2cfed3f7724d3949200877925981bc0a6", "generic", "examples/two-bed.arch"],
   // RM9.21 (was 0dbc6947)
   ["85204f2506cb1848ea6407bc19824931cdcc9ad87c3735b648e1e7a1d4d065b0", "generic", "examples/two-storey.arch"],
   // RM9.21 (was 31a8c7d9)
@@ -1890,13 +1890,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was e81c5691)
   [
-    "97d75063af3b6983e03de1999be5431d227148a7ea84cc8fac8f8da1bbe9285c",
+    "b19886ecf981e1622a32143f884d517f0ab69d2a95346a028187cde3a12705ea",
     "cn-residential-advisory",
     "examples/garden-loft.arch",
   ],
   // RM9.21 (was 15bef8cf)
   [
-    "780145f67d72cd5f543ae1c9575027933db7b9113320be9a04f4378579c2bd32",
+    "b98bfd2267af1af16d3f103f609cda212d014ddb8a81faf9d5b27abaccb9f194",
     "cn-residential-advisory",
     "examples/hexagon-pavilion.arch",
   ],
@@ -1908,7 +1908,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was b192f29b)
   [
-    "19b05a9b9109001c27fbb1e4fa013ba38021e4a6bfce8d039c0443168c9f1e2e",
+    "8e4e1bb8b009537fdd9b826044319f4da081ecf4b9fad9c71f797cdfebc1129c",
     "cn-residential-advisory",
     "examples/imports.arch",
   ],
@@ -1962,7 +1962,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 0eef3566)
   [
-    "75ebe1ac1b71b4db847e2f2066b45c8a34fd063aeab932ed7e7e664e38d4a4a6",
+    "d976f4aa0517e8257a20ddf16ab364113c58352e5ec373b46b206203fd006170",
     "cn-residential-advisory",
     "examples/parametric.arch",
   ],
@@ -1974,13 +1974,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 5a4ebfc6)
   [
-    "83cf61004cae622a8dc58fc2c8e8bcb1d1d9721409b9dae0f2b4bdd59d61694c",
+    "f65d69f2c1bbab15e2bcaba17f011b1dafb0a95468d86493670a172e8917e677",
     "cn-residential-advisory",
     "examples/relational.arch",
   ],
   // RM9.21 (was 6394b2c1)
   [
-    "5c0226d5510f5ea5719c8be0ff7ddc521feed97dd787a05cb4dd0deac48bc26a",
+    "60b935dcb3ba3ee15326b706d34165568bddd22efd793e520080af9475842bc7",
     "cn-residential-advisory",
     "examples/remodel.arch",
   ],
@@ -1992,7 +1992,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was c76c8b9b)
   [
-    "391fadbd8cb89224d4a63f05731cc7de8d178510ed4ad9cd3ca84a403bb58e2c",
+    "7ad08d16695638e85f58349c11d4441f1d8f948c33dc9dc5839aaff7fcb37d11",
     "cn-residential-advisory",
     "examples/studio.arch",
   ],
@@ -2004,7 +2004,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 8b8eebe5)
   [
-    "8a9e8b6c56ca74a55d67765c5770d51003f8ab3b31c2c531111765c3d9e95ea9",
+    "1442e6bb7fc2431d17594ddb60ed457532d9db7e096e1ad5cbfd07240e184ccc",
     "cn-residential-advisory",
     "examples/themed.arch",
   ],
@@ -2034,7 +2034,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was f6d70f74)
   [
-    "426f74e26279b04a3afe291f516678457d87d25dc86ff1b1ec3399467ce8a540",
+    "97afd44a5cfee1db5c1b4370e68e5df977e2fc25848faf583e0427048cfb2a86",
     "cn-residential-advisory",
     "examples/two-bed.arch",
   ],
@@ -3486,13 +3486,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 5f34f864)
   [
-    "f566834a358c44564411ee622888d086fd2b9f17fd23c7c2fe623e35bb0a7420",
+    "a563739de90e8408c59dd41f00b6446c073586137eecebeccabb8160ca7d6fc7",
     "us-residential-advisory",
     "examples/garden-loft.arch",
   ],
   // RM9.21 (was 79092026)
   [
-    "530a830d3ed8fbe731d2f8877633ddbac7d3bea0706d981c14ad6644b882cccd",
+    "941474d242be1c77cf31525ff208e06206eb97b40e071b4c0989c5c8d41ea196",
     "us-residential-advisory",
     "examples/hexagon-pavilion.arch",
   ],
@@ -3504,7 +3504,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 654d7819)
   [
-    "21e5d6d235a674e000a2d2e9be83dabe95cb39dc9a4f9a13bb62ead60a099654",
+    "ebcaf93dadaa432f430c2f23a0126473d6aee8f6dfa7e4c149ab6c419a431255",
     "us-residential-advisory",
     "examples/imports.arch",
   ],
@@ -3558,7 +3558,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 77b7eb09)
   [
-    "a813a81b75e75c3bbfb4cee5ae4e98d2049a5ab37c41bf1a0793cf7881abddf4",
+    "d99da656025b5dfdeeeb9e5194a133bea4e87cfb6a96d0dde64d97543550ccda",
     "us-residential-advisory",
     "examples/parametric.arch",
   ],
@@ -3570,13 +3570,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was c5f97696)
   [
-    "57afdb11f8f8d535055fa4da5e414491ff7b9307e8b9698be991744bedab1e07",
+    "a5f11fe0e73a6a5fe55579c36c6fef0650f56465c08ba9adefe5424fb0d9f9b1",
     "us-residential-advisory",
     "examples/relational.arch",
   ],
   // RM9.21 (was ebec5ed9)
   [
-    "e2362abc2119ee6942aa7b16b9b46254911e0f21e0fc2565f8d8b8974ad8eaf5",
+    "1553efc8c82b985945e255991ce578be7ff7e49bef6c33317c3546acd9bdd5e8",
     "us-residential-advisory",
     "examples/remodel.arch",
   ],
@@ -3588,7 +3588,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 89968279)
   [
-    "68fee999959b5bbce00fc098d7444a7bea29d41c85d37b64cd9b1ab9603edafe",
+    "3fc243d040f36f6913cb051f05b2cd5812414a3c58fc2cef09a1cea6de91266b",
     "us-residential-advisory",
     "examples/studio.arch",
   ],
@@ -3600,7 +3600,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 8bfa7af5)
   [
-    "05405eb03499884866c2c783fb303c194cc89e4c77393c2c6167b7f77387431e",
+    "c726b5792288bc048c5620d92a91a1cf0f48143b52e8f9bfde8c41a2f2e4185c",
     "us-residential-advisory",
     "examples/themed.arch",
   ],
@@ -3630,7 +3630,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was e27e1feb)
   [
-    "378d228bf8ef8bca0e5536d68f54363d9355ce10e7685f5f3463355287451c4a",
+    "9eaf5b7b827c1f3cb260aa6064cf21001b26a34a32060965bc8c0f5c8f7af635",
     "us-residential-advisory",
     "examples/two-bed.arch",
   ],

@@ -11,6 +11,8 @@
 
 ## 2. 下一步（按车道）
 
+首次使用走查从 [PS-F1](cards.md#ps-f1) 开始。把页面实测、代理走查和真人观察分栏记录，先核实第一次操作的阻塞，再按 [PS-F2](cards.md#ps-f2) 逐页复测。排期见 [v3](v3.md) §3。
+
 **2026-12-10/11 恢复点。** 1.73.0 已发布（§3）。下次发布等所有者另行决定。eval 暂不复测（RM-D185），ArchCanvas 的核心升级仍由所有者暂缓。
 
 - 独立社区包 `archlang-mep` 的静态样图已上 README、文档首页、扩展页与 playground（#1373，RM-D184）。夜间兼容哨兵已落地（#1374，RM9.70、RM-D186）。发布检查读取提示性结果。只按包的最新发布版计算连续不兼容，超过 30 天或作者放弃维护时按 RM-D186 派生接管。
@@ -30,6 +32,8 @@
 | 云 C 小卡与安全 | 云端 thread | O.20（high，评审后交本地列车）→ HX.5（先出两个方案给所有者选）→ RM9.18（每个工具一张 PR） | `.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | high 交本地列车 |
 | 本地核心 | 本机，Codex 执行者 1 | RM9.41 → RM9.54 → RM9.42 → RM9.43 → RM9.45 → RM9.62(1) → RM9.67 阶段 A | `src/` | 列车 |
 | 本地第二 | 本机，Codex 执行者 2 | RM9.81（外部 PR #1399）→ 余项（`describe()` 不载入 Plan JSON 导出器的 vitest 反向断言；`test/tables/equivariance-known.ts` 的过期行号）→ RM9.25（要用 Chrome 跑独立对话） | fork PR、`test/` | 列车或单独合并 |
+
+**Cloud lane B result (2026-12-11).** All five cards landed as design notes, no source byte changed: RM9.23 [drawing-presentation-audit.md](design/drawing-presentation-audit.md) (#1404), RM9.30 [as-built-reading.md](design/as-built-reading.md) (#1407), RM9.34 [sheet-layout.md](design/sheet-layout.md) (#1410), RM9.65 [clear-dimensions.md](design/clear-dimensions.md) (#1412), RM9.66 audit [room-type-checks.md](design/room-type-checks.md) (#1415). Owner decisions they raise: a `record as-built` language form and whether `E_OPENING_NIB` stays a refusal in a record (RM9.30 §6); an `entry` row in the furnish table (RM9.23 C2). Next cards they propose, not yet filed: `finish` furnishes a kitchen under `walls from rooms` with `against <room>.<edge>` (RM9.23 C1, needs an ADR 0025 amendment); the four opt-in sheet forms in RM9.34 §5, after RM9.17 frees spec room; `clear <W>x<D>` rooms (RM9.65); the five RM9.66 follow-ups (dishwasher door vs what stands opposite, NKBA aisle grading, an intent `fixtures` count, door swing into fixture clearance in the accessibility profile, NDSS storage).
 
 本地协调者另管：替云端跑列车（云端不能跑 `npm run train`）；约 2026-12-17 的 TR25 复测；约 2026-12-22 用 Chrome 检查插件申诉 CASE-E4AEBBE0。RM9.68（#1381）由另一场会话评审，不在本表。
 

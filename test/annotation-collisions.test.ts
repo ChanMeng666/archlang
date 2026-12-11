@@ -24,6 +24,24 @@ const OVERLAP = "W_ANNOTATION_OVERLAP";
 const TITLE = "W_TITLE_OVERFLOW";
 const of = (src: string, code: string) => lint(src).filter((d) => d.code === code);
 
+it("reports a paperless scale at its declaration, once for the drawing set", () => {
+  const code = "W_SCALE_WITHOUT_PAPER";
+  const source = (settings: string) => `plan "T" {
+    ${settings}
+    level 1 { room at (0,0) size 4000x3000 }
+    level 2 { room at (0,0) size 4000x3000 }
+  }`;
+  const input = source("scale 1:50");
+  const findings = of(input, code);
+  expect(findings).toHaveLength(1);
+  const [warning] = findings;
+  expect(warning).toMatchObject({ severity: "warning", level: 1 });
+  expect(input.slice(warning!.span!.start, warning!.span!.end)).toBe("scale 1:50");
+  for (const settings of ["scale hidden", "", "paper A3", "scale 1:50\npaper A3"]) {
+    expect(of(source(settings), code)).toEqual([]);
+  }
+});
+
 const bedroom = (bed: string, label = 'label "Bedroom 4"') => `plan "b" {
   units mm
   grid 50

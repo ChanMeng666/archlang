@@ -793,7 +793,7 @@ ${settingLines}
 }
 \`\`\`
 
-**\`paper\` is what makes \`scale\` real.** Without it \`scale\` is just a title-block row and every
+**\`paper\` is what makes \`scale\` real.** Without it \`scale\` prints NOT TO SCALE and every
 drawn size grows with the building. With \`paper\`, every annotation is a fixed number of
 millimetres ON THE SHEET × the scale denominator. Write \`paper\` and omit \`scale\` to auto-fit the
 finest of ${SCALE_LADDER.join(" / ")} that fits; declare both and a plan too big for the sheet

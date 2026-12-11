@@ -52,7 +52,7 @@ plan "My Home" {
 | `units mm` | Measurement unit (only `mm` in v0.1). | `mm` |
 | `grid <n>` | Snap module in mm. All *built* coordinates round to the nearest multiple (a `dim`'s endpoints do not — a dimension measures, it is not built). `0` disables. | `0` |
 | `paper A4\|A3\|A2\|A1\|A0 [landscape\|portrait]` | The sheet the drawing is issued on. Declaring it makes `scale` **operative** — every annotation size becomes a fixed number of millimetres on that sheet (see [Paper and scale](#paper-and-scale-the-sheet)). Orientation defaults to `landscape`. | none |
-| `scale 1:50 [hidden]` | Drawing scale. On its own, annotation only (a title-block row). **With `paper`, it is the operative scale** every size derives from; omit it and the sheet auto-fits one. `hidden` draws no scale bar: see [Hiding the sheet marks](#hiding-the-sheet-marks). | none |
+| `scale 1:50 [hidden]` | Drawing scale. On its own, the title block reads `NOT TO SCALE`. **With `paper`, it is the operative scale** every size derives from; omit it and the sheet auto-fits one. `hidden` draws no scale bar: see [Hiding the sheet marks](#hiding-the-sheet-marks). | none |
 | `north up\|down\|left\|right\|<deg> [hidden]` | North direction — where compass north points on the page. Draws the north arrow, and orients the **compass facing** [`describe()` reports for every window](analysis.md#describe--the-semantic-summary) (and therefore what an intent `windows.facing` assertion means): with `north right`, a window on the page's right edge faces `N`. A `<deg>` bearing (clockwise from the top of the page) snaps to the nearest cardinal for that facing — an exact 45° tie rounds clockwise — while the arrow is drawn at the exact bearing. `hidden` draws no arrow and keeps the bearing: see [Hiding the sheet marks](#hiding-the-sheet-marks). | `up` |
 | `site { [street north\|south\|east\|west] [hemisphere north\|south] [boundary …] [ground <mm>] }` | Where the building sits relative to its **street**, so a brief can name a direction instead of a letter. Draws nothing and moves nothing: it gives five directions a name (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) that `describe()`, `lint` and an intent's `windows.facing` can all use. Any one field makes a site. Without a `street` it names no direction (no `describe().site`, no intent name); a `hemisphere` alone still orients `W_ROOM_NOT_EQUATOR_FACING` and the taste aspect criterion. See [Site and orientation](#site-and-orientation). | none |
 | `dims auto [overall\|rooms\|walls\|all]` | Auto-draw dimension **chains** without hand-placing each `dim`, in the GB/T 50104 exterior convention — every chain outside the building, measured from the outer wall faces (see [Automatic dimension chains](#automatic-dimension-chains)): `overall` (one outer-face-to-outer-face span per dimensioned facade), `rooms` (the room/partition axis chain), `walls` (a walls chain on each facade, ticking both faces of every wall that meets it, plus a thickness call-out for each distinct wall thickness no walls chain states), or `all` (the openings chain + the axis chain + the overall span, and the default when no scope is given). | off |
@@ -80,8 +80,8 @@ move such a clause onto it. Lists that append
 `scale` has two quite different jobs, and which one it does depends entirely on whether
 the plan also declares `paper`.
 
-**Without `paper`, `scale` is annotation only.** It prints a `SCALE` row in the title
-block and changes nothing else. Every drawn size — room label height, wall line weight,
+**Without `paper`, a declared `scale` prints `NOT TO SCALE`.** Lint reports
+`W_SCALE_WITHOUT_PAPER`. The scale bar still measures model distances. Every drawn size — room label height, wall line weight,
 hatch pitch, page margin — is a fraction of the drawing's own *reference dimension*
 (the larger of its width and height). That is self-similar, so a small dwelling looks
 right at any zoom; but it does not scale to a large building. A 100 m museum gets 3 m
@@ -163,8 +163,8 @@ and letting auto-fit choose.
 - **`describe()`** — gains a [`sheet`](analysis.md#the-sheet) block. It is absent for a
   plan with no `paper`.
 
-A plan that declares no `paper` renders **byte-for-byte** as it did before this feature
-existed, `scale` included.
+Without `paper`, the SVG takes its displayed size from its container and the PDF uses the
+padded drawing extent. Add `paper` to give either export a physical scale.
 
 ### Site and orientation
 
@@ -3485,6 +3485,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 |---|---|---|
 | `project` `drawn_by` `date` `number` `revision` | `PROJECT` `DRAWN BY` `DATE` `DRAWING NO.` `REVISION` | Title block captions |
 | `scale` `level` | `SCALE` `LEVEL` | Title block captions the sheet stamps itself |
+| `not_to_scale` | `NOT TO SCALE` | Scale value without `paper` |
 | `room_schedule` `no` `name` `area` `net_area` | `ROOM SCHEDULE` `NO.` `NAME` `AREA (CENTRELINE, m²)` `NET AREA (m²)` | The room schedule's caption and headings |
 | `subtotal` `total` `no_zone` | `SUBTOTAL` `TOTAL` `(no zone)` | Its closing rows, and the heading over rooms in no `zone` |
 | `opening_schedule` `tag` `rooms` `width` `type` `hand` | `DOOR & WINDOW SCHEDULE` `TAG` `ROOM(S)` `WIDTH` `TYPE` `HAND` | The door and window schedule's caption and headings |

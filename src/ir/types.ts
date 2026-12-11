@@ -931,6 +931,8 @@ export interface ResolvedPlan {
    * {@link sheet} report. Without `paper` it is the authored value (annotation only).
    */
   scale?: string;
+  /** Source of an explicit scale without paper, for the drafting diagnostic. */
+  scaleSpan?: Span;
   /**
    * The resolved sheet (`paper …` + the operative scale denominator), or absent when
    * the plan declares no `paper`. Computed once here so scene-build, `describe()` and

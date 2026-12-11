@@ -2095,6 +2095,7 @@ function resolveBody(
     // wrote none), so the title block, the scale bar and describe() all quote the scale
     // the drawing was actually made at.
     scale: sheet ? `1:${fmtDenom(sheet.denom)}` : ast.scale,
+    ...(!ast.paper && ast.scaleSpan ? { scaleSpan: ast.scaleSpan } : {}),
     ...(sheet ? { sheet } : {}),
     north: ast.north,
     ...(ast.hide ? { hide: ast.hide } : {}),
