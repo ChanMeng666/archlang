@@ -279,6 +279,7 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
       nodes: scene.nodes,
       title: scene.title,
       scale: scene.scale,
+      hasPaper: !!scene.sheet,
     })
   ).margin;
   const page = scene.sheet?.page;
@@ -400,6 +401,7 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
       nodes: scene.nodes,
       title: scene.title,
       scale: scene.scale,
+      hasPaper: !!scene.sheet,
     });
 
   // North arrow (triangle rotated by bearing; "N" stays upright), where `toScene` placed it

@@ -268,8 +268,8 @@ describe("lint — W_NO_ENTRANCE asks the geometric question, not the wall's cat
 });
 
 describe("lint — shipped examples", () => {
-  it("the canonical studio has no default-profile warnings", () => {
-    expect(lint(example("studio.arch"))).toEqual([]);
+  it("the canonical studio warns only about its paperless scale", () => {
+    expect(codes(example("studio.arch"))).toEqual(["W_SCALE_WITHOUT_PAPER"]);
   });
 
   /**

@@ -100,7 +100,9 @@ suite("sheet — no `paper` is byte-for-byte the historical path", () => {
     expect(withScale.scene!.sizes).toEqual(noScale.scene!.sizes);
     expect(withScale.scene!.width).toBe(noScale.scene!.width);
     // …and the drawing is untouched: the only delta is the SCALE row.
-    expect(withScale.svg).toContain("1:50");
+    expect(withScale.svg).toContain(">NOT TO SCALE</text>");
+    expect(withScale.svg).not.toContain("1:50");
+    expect(noScale.svg).not.toContain("NOT TO SCALE");
     expect(noScale.svg).not.toContain("1:50");
   });
 

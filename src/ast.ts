@@ -1695,7 +1695,7 @@ export interface PlanNode {
   /** Byte span of the `paper` statement, for the sheet diagnostics. */
   paperSpan?: Span;
   /**
-   * e.g. "1:50". Annotation-only (a title-block row) on its own; with {@link paper} it
+   * e.g. "1:50". Without paper the title block reads NOT TO SCALE; with {@link paper} it
    * is the operative drawing scale every size is derived from.
    */
   scale?: string;

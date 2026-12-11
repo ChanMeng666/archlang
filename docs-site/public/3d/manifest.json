@@ -46,8 +46,8 @@
         "width": 1600,
         "height": 1694,
         "sheet": false,
-        "sha256": "b8ecdbcb98aa202935cfcd08f466c892012316a8f4e4333d729d03cd3d880f11",
-        "pixelsSha256": "4f879ee1544bb03223cc16db606c35fe15e261d7026fb96a9a9faf17a3a80f4f"
+        "sha256": "e9c0d82bdc9db1c3b6d200700e0f1d1942b1d4161664277b92750948832e8e9b",
+        "pixelsSha256": "7abce0b2e3b771270e2c885d1c72b99246e677309ae7d51ef605737e723d251c"
       },
       "files": [
         {
@@ -76,9 +76,9 @@
         },
         {
           "path": "studio.plan.png",
-          "bytes": 234817,
-          "archlang": "1.69.0",
-          "archlang3d": "0.10.0"
+          "bytes": 236344,
+          "archlang": "1.73.0",
+          "archlang3d": "0.11.1"
         }
       ]
     },

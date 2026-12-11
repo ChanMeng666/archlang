@@ -615,7 +615,8 @@ describe("diagnostic rule (RM1.6b)", () => {
       const ruled = diagnosticToJson(twoBed, d, { rule: diagnosticRule });
       expect(plain).not.toHaveProperty("rule");
       expect(diagnosticToJson(twoBed, d, {})).toEqual(plain);
-      expect(Object.keys(ruled)).toEqual([...Object.keys(plain), "rule"]);
+      if (d.code === "W_SCALE_WITHOUT_PAPER") expect(ruled).toEqual(plain);
+      else expect(Object.keys(ruled)).toEqual([...Object.keys(plain), "rule"]);
     }
   });
 
