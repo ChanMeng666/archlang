@@ -69,6 +69,45 @@ async function decode(href: string | null): Promise<string | null> {
   return s === null ? null : s.replace(/\r\n/g, "\n");
 }
 
+// Check the production graph, including modulepreloads, rather than the name or size of
+// one chunk. A reader on /start must not pay for the full gallery's plan fragments.
+// Only links already needed by shared cards are allowed. A leaner theme can ship none.
+test("a plain page does not preload the galleries' unrelated permalinks", async ({ request }) => {
+  async function body(path: string) {
+    // This checks the decoded content. Avoid making the preview server compress large assets on demand.
+    const response = await request.get(path, { headers: { "Accept-Encoding": "identity" } });
+    expect(response.ok(), path).toBe(true);
+    return response.text();
+  }
+  const fragments = (text: string) => new Set(text.match(/#z=[\w-]{50,}/g) ?? []);
+  const examples = await body("/examples");
+  const allowed = fragments((await body("/")) + examples);
+  expect(allowed.size).toBeGreaterThan(GALLERY_PLANS.length);
+  const gallery = fragments(await body("/gallery"));
+  expect([...gallery].some((token) => !allowed.has(token))).toBe(true);
+
+  async function initialScripts(html: string) {
+    const head = html.split("</head>")[0];
+    const paths = [...head.matchAll(/(?:src|href)="(\/assets\/[^"]+\.js)"/g)].map((m) => m[1]!);
+    expect(paths.length).toBeGreaterThan(0);
+    return Promise.all(paths.map(async (path) => ({ path, text: await body(path) })));
+  }
+
+  // Plain source can leak without any permalinks. Use a long line from a real
+  // gallery-only plan, with a positive control that it survived bundling.
+  const marker = exampleSource("aquarium")
+    .split("\n")
+    .find((line) => line.length > 45 && !/["\\]/.test(line))!;
+  expect(marker).toBeTruthy();
+  expect((await initialScripts(examples)).some(({ text }) => text.includes(marker))).toBe(true);
+  const start = await body("/start");
+  for (const { path, text } of await initialScripts(start)) {
+    expect(text.includes(marker), path).toBe(false);
+    const tokens = fragments(text);
+    expect([...tokens].filter((token) => !allowed.has(token)).length, path).toBe(0);
+  }
+});
+
 test.describe("every home-page drawing opens its own plan in the playground", () => {
   test("the derived tables are real", () => {
     expect(GALLERY_PLANS.length).toBeGreaterThanOrEqual(6);

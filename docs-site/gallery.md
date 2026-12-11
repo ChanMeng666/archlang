@@ -1,3 +1,7 @@
+<script setup>
+import AgentPlan from "./.vitepress/theme/components/AgentPlan.vue";
+</script>
+
 # Floor plans written by an AI agent
 
 Eleven floor plans, each written by one AI agent from the one-paragraph brief shown above it,
