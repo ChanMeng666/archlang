@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The MCP `repair` tool returns a plan that does not compile as `ok:false` with `error_kind: "source"` and its error diagnostics, instead of `ok:true` with only an `unresolved` note. Its description says when to use `fix` or `finish` instead and gives an example call (card RM9.18).
 - The MCP `score` tool marks a malformed brief with `error_kind: "arguments"`, and its description says when to use `validate` instead and gives an example call (card RM9.18).
 - The MCP `lint` tool refuses an unknown `profile` (`error_kind: "arguments"`, with the real names), as the CLI's `lint --profile` does, instead of falling back to the default ruleset. A plan that does not compile returns its errors (`error_kind: "source"`), as `arch lint` does, instead of an empty all-clear. Its description says when to use `validate` or `suggest` instead and gives an example call (card RM9.18).
 - `arch repair` checks that its output compiles at the destination before a non-`--json` write. On refusal it exits 2, explains the cause on stderr and leaves the `-o` file untouched. In human stdout mode it echoes the original source unchanged. Core and MCP `repair` can hold back a furniture move that would introduce an error and report the piece and cause in `unresolved`.
