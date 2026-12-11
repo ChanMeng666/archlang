@@ -845,6 +845,40 @@ suite("RM9.46 — the areas behind `impact --json`", () => {
     ]);
   });
 
+  it("an assigned id that names another room after the edit never borrows that room's area (red team S1)", () => {
+    // `room_1` is the Hall before and the Kitchen after: the report keeps each figure to its own side.
+    const two = plan(
+      [
+        box(7000),
+        '  room at (0,0) size 3000x3000 label "Hall"',
+        '  room at (3000,0) size 4000x4000 label "Kitchen"',
+      ].join("\n"),
+    );
+    const one = plan([box(7000), '  room at (3000,0) size 4000x4000 label "Kitchen"'].join("\n"));
+    const r = impact(two, one);
+    const [a, b] = [describe(two).rooms, describe(one).rooms];
+    for (const c of r.changed.filter((x) => x.kind === "room")) {
+      const before = c.change === "added" ? undefined : a.find((x) => x.id === c.id)?.area_m2;
+      const after = c.change === "removed" ? undefined : b.find((x) => x.id === c.id)?.area_m2;
+      expect(c.area_m2, c.name).toEqual({
+        ...(before !== undefined ? { before } : {}),
+        ...(after !== undefined ? { after } : {}),
+        delta: Math.round(((after ?? 0) - (before ?? 0)) * 100) / 100,
+      });
+      if (c.change === "removed") expect(c.area_m2, c.name).not.toHaveProperty("after");
+    }
+  });
+
+  it("totals read the lowest storey, as `changed[]` does", () => {
+    const src = read("examples/two-storey.arch");
+    const r = impact(src, src);
+    expect(r.totals!.area_m2).toEqual({
+      before: describe(src).totals.floor_area_m2,
+      after: describe(src).totals.floor_area_m2,
+      delta: 0,
+    });
+  });
+
   it("no totals when a side does not resolve", () => {
     const r = impact(before, plan("  room id=a right-of nowhere size 3000x3000"));
     expect(r.ok).toBe(false);

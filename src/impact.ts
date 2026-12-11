@@ -205,8 +205,8 @@ export interface ImpactAreaDelta {
   delta: number;
 }
 
-/** `ImpactReport.totals` (RM9.46): the plan's floor area, and its net floor area when
- *  `describe()` gives one on both sides. */
+/** `ImpactReport.totals` (RM9.46): the lowest storey's floor area (the storey `changed[]` reads),
+ *  and its net floor area when `describe()` gives one on both sides. */
 export interface ImpactTotals {
   area_m2: ImpactAreaDelta;
   net_area_m2?: ImpactAreaDelta;
@@ -293,7 +293,8 @@ export interface ImpactReport {
   keeps?: ImpactKeeps;
   /** The lock check, present only when {@link ImpactOptions.lock} was given (`src/lock.ts`). */
   lock?: ImpactLock;
-  /** The plan's areas before and after (RM9.46, appended); present only when both sides resolve. */
+  /** The lowest storey's floor areas before and after, the storey `changed[]` reads (RM9.46,
+   *  appended); present only when both sides resolve. */
   totals?: ImpactTotals;
   /** The report as human lines (sections Lets / Changed / Held / Broke / Healed, then the
    *  keeps' when present). */
@@ -725,7 +726,10 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
     summary: [],
   };
   // The areas behind the diff (RM9.46), filled by `diffSides` when both sides resolve.
-  const areas: DiffAreas = { rooms: new Map(), totals: { before: { area_m2: 0 }, after: { area_m2: 0 } } };
+  const areas: DiffAreas = {
+    rooms: { before: new Map(), after: new Map() },
+    totals: { before: { area_m2: 0 }, after: { area_m2: 0 } },
+  };
   let totals: Pick<ImpactReport, "totals"> = {};
   if (ok) {
     // `diffPlans`, with each side read in its own environment.
@@ -762,16 +766,24 @@ function areaDeltaOf(before: number | undefined, after: number | undefined): Imp
   };
 }
 
-/** A changed room's `area_m2` and `net_area_m2` (RM9.46); net only when every side it is on has one. */
+/**
+ * A changed room's `area_m2` and `net_area_m2` (RM9.46), read by its id on each side it is on, as
+ * its `change` says: an added room has no before, a removed one no after (even when an assigned id
+ * now names another room). Net only when every side it is on has one.
+ */
 function roomAreas(
-  row: { before?: AreaFact; after?: AreaFact } | undefined,
+  id: string,
+  change: ImpactChange["change"],
+  areas: DiffAreas,
 ): Pick<ImpactChange, "area_m2" | "net_area_m2"> {
-  if (!row) return {};
-  const sides = [row.before, row.after].filter((f): f is AreaFact => f !== undefined);
+  const before = change === "added" ? undefined : areas.rooms.before.get(id);
+  const after = change === "removed" ? undefined : areas.rooms.after.get(id);
+  if (!before && !after) return {};
+  const sides = [before, after].filter((f): f is AreaFact => f !== undefined);
   const net = sides.every((f) => f.net_area_m2 !== undefined);
   return {
-    area_m2: areaDeltaOf(row.before?.area_m2, row.after?.area_m2),
-    ...(net ? { net_area_m2: areaDeltaOf(row.before?.net_area_m2, row.after?.net_area_m2) } : {}),
+    area_m2: areaDeltaOf(before?.area_m2, after?.area_m2),
+    ...(net ? { net_area_m2: areaDeltaOf(before?.net_area_m2, after?.net_area_m2) } : {}),
   };
 }
 
@@ -1014,7 +1026,7 @@ function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport, ar
       root,
       ...(truncated ? { truncated: true as const } : {}),
       // A room's areas (RM9.46), appended after every earlier key.
-      ...(kind === "room" ? roomAreas(areas.rooms.get(id)) : {}),
+      ...(kind === "room" ? roomAreas(id, n.change, areas) : {}),
     });
   }
 

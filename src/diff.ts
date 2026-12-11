@@ -528,13 +528,14 @@ export interface AreaFact {
 }
 
 /**
- * @internal The areas behind a diff (RM9.46), for `impact --json`: each room of either side by the
- * id its {@link RoomChange} would carry (the after side's when the two sides pair), with the side(s)
- * it is on, and the plan's totals on each side. Every figure is `describe()`'s own (rounded to
- * 0.01 m²), so the report never disagrees with `describe` on either side.
+ * @internal The areas behind a diff (RM9.46), for `impact --json`: each side's rooms by id (the
+ * first of a repeated id, as `impact` reads elements) and each side's totals, all `describe()`'s own
+ * figures (rounded to 0.01 m²), read off the lowest storey as `changed[]` is. Kept per side, never
+ * per {@link matchRooms} pair: an assigned id can name one room before and another after, and a
+ * pair's id is not the element id `impact` reports.
  */
 export interface DiffAreas {
-  rooms: Map<string, { before?: AreaFact; after?: AreaFact }>;
+  rooms: { before: Map<string, AreaFact>; after: Map<string, AreaFact> };
   totals: { before: AreaFact; after: AreaFact };
 }
 
@@ -585,13 +586,11 @@ export function diffSides(
   const pairs = matchRooms(before.rooms, after.rooms, autoBefore, autoAfter);
   if (areas) {
     areas.totals = { before: totalArea(before), after: totalArea(after) };
-    for (const [a, b] of pairs) {
-      const key = (b ?? a)!.id;
-      const row = areas.rooms.get(key) ?? {};
-      if (a) row.before = roomArea(a);
-      if (b) row.after = roomArea(b);
-      areas.rooms.set(key, row);
-    }
+    for (const [side, rooms] of [
+      [areas.rooms.before, before.rooms],
+      [areas.rooms.after, after.rooms],
+    ] as const)
+      for (const r of rooms) if (!side.has(r.id)) side.set(r.id, roomArea(r));
   }
   for (const [a, b] of pairs) {
     if (a && !b) base.rooms.push({ id: a.id, label: a.label, change: "removed", areaBeforeM2: a.area_m2 });

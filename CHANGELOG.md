@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `arch repair --import-root <dir>` sets the root for resolving imports.
 - When `arch fix` applies no fixes and warnings remain, `--json` includes `unfixedWarnings` with the reason for each warning instance.
 - `schedule openings sizes` adds the width in centimetres to each door and window tag, for example `D01 90` and `W01 151`.
-- `arch impact --json` gives each changed room `area_m2` and `net_area_m2` as `{ before, after, delta }`, and the plan's area and net area as `totals`. The figures are `describe`'s own. The text report is unchanged.
+- `arch impact --json` gives each changed room `area_m2` and `net_area_m2` as `{ before, after, delta }`, and the floor area and net floor area as `totals` (the lowest storey, as `changed[]`). The figures are `describe`'s own. The text report is unchanged.
 
 - A plan that declares `scale` without `paper` now prints `NOT TO SCALE` in its title block. Lint reports `W_SCALE_WITHOUT_PAPER`, and `compile --json` reports whether the scale is physical in `summary.scale_true`.
 - The nightly report shows whether the independent `archlang-mep` package can produce SVG and DXF sheets with the current ArchLang checkout. The result is advisory.
