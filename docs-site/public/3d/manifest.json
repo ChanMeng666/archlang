@@ -649,8 +649,8 @@
         "width": 1600,
         "height": 1131,
         "sheet": true,
-        "sha256": "0f03c5b6d2cfe1ccfacf4ba6b4d3036c81e21acbcda152fee9e7110e64cda9eb",
-        "pixelsSha256": "19d71b2e8d3ffdccb2e2adc25126deacfdc522dcb42f07b05a0156cab7354564"
+        "sha256": "8e8fcb2b479905c7fd08615d0555ef7fada9bfbc7336bf0260c90651ebbb8787",
+        "pixelsSha256": "74a6509e42f5e9e17952b069c4c68323d43b6790b7413a1909a936a5e2f46fd9"
       },
       "files": [
         {
@@ -673,7 +673,7 @@
         },
         {
           "path": "courtyard-house.plan.png",
-          "bytes": 201577,
+          "bytes": 201556,
           "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
@@ -1067,8 +1067,8 @@
         "level": 4,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "69cc06b4e3a32de29729cfca1f942f8a75efc5a12ab3f934cb1a36b720896aae",
-        "pixelsSha256": "60e2683a618bc077f7aea71b7b2a3ec9f724218501f60c15e54bd372960ed666"
+        "sha256": "502211ad0c66b058eb728bd732f085ccb44fe3cd88ac174505fabf84b1ee0d73",
+        "pixelsSha256": "c020e9a0887ddc2cd35a42cc0a6120e488acf8c8cdf0a2a03b13156939c55be0"
       },
       "files": [
         {
@@ -1097,7 +1097,7 @@
         },
         {
           "path": "city-apartment.plan.png",
-          "bytes": 884760,
+          "bytes": 884741,
           "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
@@ -1347,8 +1347,8 @@
         "height": 1348,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "1e3c4775b4c989e96afb87f1fe5076fc949c2c87939c1fa3b45782e0a3bf6012",
-        "pixelsSha256": "a259d7c5a00c169e1c228f1de3cc2d779ddf8cc67bc4287bbd0f9809be4898a8"
+        "sha256": "3ce78c7949595989218fd48c84aed5ee46a1ce3523d314dcbe877c3444f1ae0f",
+        "pixelsSha256": "f0522d76d3c211371afbba4a7de2ec122fd2aea76df33991dfff15e02f83c7eb"
       },
       "files": [
         {
@@ -1371,7 +1371,7 @@
         },
         {
           "path": "cafe-bakery.plan.png",
-          "bytes": 895498,
+          "bytes": 895393,
           "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
@@ -1732,8 +1732,8 @@
         "level": 3,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "3a70786201826f591d57b820b70979eebe30157d29d90615115f124ca8729c8c",
-        "pixelsSha256": "8c775334a7c03de9d39b6bc0aba235354c56ed5a36b57e1cf1eb9d745d13054f"
+        "sha256": "0afb0c61ac83e182ae2907d5e9aacdda42aec6839b4d63c748009d181f04f761",
+        "pixelsSha256": "c43bd2f85ed670c6994b3e7a6241a5ca2c4e0961497e7d394dc173cc7225b7d6"
       },
       "files": [
         {
@@ -1756,7 +1756,7 @@
         },
         {
           "path": "kit-of-parts.plan.png",
-          "bytes": 1237935,
+          "bytes": 1237956,
           "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
@@ -1885,8 +1885,8 @@
         "level": 1,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "6e2e082bc35ba42b28d5146e694d1f804686a62bc78b04563753574248d5d249",
-        "pixelsSha256": "acd30ddf2cfaf17b3a1ae0a0efc6bc7e566b2ffdd348c8eda125785e0d205833"
+        "sha256": "632d0b1d1bfcafcb09691172bd097713425db65832e8e976f27b2c218d3ad34a",
+        "pixelsSha256": "6e474abceee76b36eb3d52fb9e44b1eaa020b9a9e6e306dc6ca215f20be90eb5"
       },
       "files": [
         {
@@ -1921,7 +1921,7 @@
         },
         {
           "path": "library-pavilion.plan.png",
-          "bytes": 697416,
+          "bytes": 697410,
           "archlang": "1.73.0",
           "archlang3d": "0.11.1"
         }
