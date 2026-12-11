@@ -11,6 +11,29 @@
  * reason recorded below and the moved files listed in that commit's message.
  *
  * Taken: Room stamps read the two-decimal net figure and retain unchanged outline bytes (f273759c8).
+ * Re-measured on 8fffbe022 against 8b25831f1. The generator records row history here:
+ * examples/aquarium.arch — RM9.45 round 4: half-up net rounding (was 8e2a9782).
+ * examples/clinic.arch — RM9.45 round 4: half-up net rounding (was 934fa02f).
+ * examples/courtyard-house.arch — RM9.45 round 4: half-up net rounding (was f4779945).
+ * examples/garden-house.arch — RM9.45 round 4: half-up net rounding (was d83084a4).
+ * examples/museum.arch — RM9.45 round 4: half-up net rounding (was 4a8fc6f4).
+ * examples/practice-office.arch — RM9.45 round 4: half-up net rounding (was f66384ee).
+ * eval/goldens/compact-studio.arch — RM9.45 round 4: half-up net rounding (was 24a0f37b).
+ * test/defect-corpus/circulation-privacy/bath-door-off-kitchen.arch — RM9.45 round 4: half-up net rounding (was c10cb126).
+ * test/defect-corpus/circulation-privacy/bath-door-off-kitchen.clean.arch — RM9.45 round 4: half-up net rounding (was 5f00f2e3).
+ * test/defect-corpus/circulation-privacy/wc-off-dining.arch — RM9.45 round 4: half-up net rounding (was 3633061d).
+ * test/defect-corpus/circulation-privacy/wc-off-dining.clean.arch — RM9.45 round 4: half-up net rounding (was 0f98dc70).
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/3-studio.arch — RM9.45 round 4: half-up net rounding (was 72667ece).
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/5-townhouse.arch — RM9.45 round 4: half-up net rounding (was cb8988ee).
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/4-cafe.arch — RM9.45 round 4: half-up net rounding (was 048e7c1e).
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/1-apartment.arch — RM9.45 round 4: half-up net rounding (was 46067fcf).
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/3-studio.arch — RM9.45 round 4: half-up net rounding (was 9a5d2386).
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/4-cafe.arch — RM9.45 round 4: half-up net rounding (was 689337ab).
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/5-townhouse.arch — RM9.45 round 4: half-up net rounding (was 5b421418).
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/4-cafe.arch — RM9.45 round 4: half-up net rounding (was 81e81134).
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/1-apartment.arch — RM9.45 round 4: half-up net rounding (was cdeae6da).
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/1-apartment.arch — RM9.45 round 4: half-up net rounding (was 9b8e2df3).
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/3-studio.arch — RM9.45 round 4: half-up net rounding (was 590c2382).
  */
 
 /** `[path from the repository root, SHA-256 of the payload, evaluation steps]`, sorted by root. */
@@ -23,7 +46,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/aquarium.arch",
-    "8e2a9782b5b8c57c6d98ccd03625f176662005ad7a0ef7c9675897dd5ba60320",
+    "093b79188f2b64ba2d472c76de582ec62db932d4ccf30c9d77e35f40a0188edc",
     3350,
   ],
   [
@@ -43,7 +66,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/clinic.arch",
-    "934fa02fde3b4f58f6dc6c2a4e5ae5c297e0f8721665bad17619d91a85a9d0f4",
+    "92b3573fb655c43c5c6a848ff1dd93614bbf814687c7251983a74e21ca5811b4",
     2066,
   ],
   [
@@ -58,7 +81,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/courtyard-house.arch",
-    "f4779945e52ec833f98ebdaf92c8c2f0ce1f140fa6128e7ff15adf92df0f7de5",
+    "cf413737cbf5d345fe0ed4a568311d7148a11cfd8cf80fa2bbed5bfb09c34d20",
     1701,
   ],
   [
@@ -73,7 +96,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "d83084a4872e760bcdbec250445d99315bd79010e2d1559af6c0b6d595f757e5",
+    "f829e4a88b6517ea5521f72304f3176c589e0d05d599d8b2b96f72bc25d0007e",
     3948,
   ],
   [
@@ -128,7 +151,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/museum.arch",
-    "4a8fc6f4b2a5e5b96e17139b91f9c855f2772015d9993280f047db54afff0ac6",
+    "a127a2eda21d6144c6a41dfcf23c05f925dcd187cbc1a65f5a0375f3112fa633",
     1878,
   ],
   [
@@ -143,7 +166,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/practice-office.arch",
-    "f66384ee6be9f79bce34486266f0c9be56303758d795a97af0301f6eeb7f7b42",
+    "53b1a51a75b458610f5892219c037248bffe9a15ef11288510ae20aa71737b5e",
     1013,
   ],
   [
@@ -238,7 +261,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/compact-studio.arch",
-    "24a0f37b646e7948f79635c9e7ed817f596718fc065adc33c4c02716ce83881d",
+    "b6e900a2c9b119abe1dedee7db8635dd23148c05e7960ec435c60f2a7f6f4c14",
     312,
   ],
   [
@@ -403,12 +426,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/circulation-privacy/bath-door-off-kitchen.arch",
-    "c10cb12663bedd691f2c52a93b63dd644e60978d45b9d8f42c396a3f86f1d706",
+    "0b10552e42a69a458f66b005cab7b52b7513f31e03d6ffd36e6cb5fdf0f4ca28",
     170,
   ],
   [
     "test/defect-corpus/circulation-privacy/bath-door-off-kitchen.clean.arch",
-    "5f00f2e377a6e9913d0f874bcea19c099b4fd792c70eb4fb295e281f8e21731a",
+    "41a6bca20475a3a21e16c40b373627367b2e17ae3b7867babea6fbc847e0b5e8",
     170,
   ],
   [
@@ -513,12 +536,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/circulation-privacy/wc-off-dining.arch",
-    "3633061dde03bd2a57f49ee0513376ed7e63e10c3db863f72b516845f7b9f867",
+    "0f49564b6fd0e3129ceda4e60df0ddb7f632dd14e108990840034db29928fcca",
     189,
   ],
   [
     "test/defect-corpus/circulation-privacy/wc-off-dining.clean.arch",
-    "0f98dc70f49dbba694b9b52e25a135765790661fcfa64d5e81602c3f654beed2",
+    "c8b3176f008cf77209d7e4123d1a4b0e35802d1751e5c178bc5ba1040f0826e2",
     189,
   ],
   [
@@ -1523,7 +1546,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/3-studio.arch",
-    "72667ecee469fd766930abf5d199875c7c554e3cb0c7781f6ab251121c30237e",
+    "48376c23b304a7e28a0795b50d70552dc111efc64d2b095dbc299dc9c494cfed",
     757,
   ],
   [
@@ -1533,7 +1556,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/5-townhouse.arch",
-    "cb8988ee187d10e558d4fe6efeb9c7233aa08cbb9ae6cf143d7b4aa7c103c8eb",
+    "35081099738ddbb353f9268f8e49a7d2507098a56c49b50b44c6fda2490e57f9",
     6228,
   ],
   [
@@ -1558,7 +1581,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/4-cafe.arch",
-    "048e7c1e31fc3648add6e806f6cbfdadebe2d905e6fb7ce7e372e4738c5e90f8",
+    "8b384822ea936459128c0ddf427f94918863bb101aa13a4f4ea3f63c73f43d7d",
     4314,
   ],
   [
@@ -1573,7 +1596,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/1-apartment.arch",
-    "46067fcf82fa9cbbfc9e5aa9a2c8a1060420ed537cebbe41eab0e91c18f8190d",
+    "fbf4898720a04db7602a8e471f303ed8b89d2a4d6fb53e215725fe410f2beff1",
     1901,
   ],
   [
@@ -1583,17 +1606,17 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/3-studio.arch",
-    "9a5d2386a193d3d27df5dff72b207c4d9a609568bf83541a27ec461fd5035de6",
+    "5fd2fb607a87946e95ddd6a241e8888e06f6fa2c329f50448f5dcb3ebf94e64e",
     945,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/4-cafe.arch",
-    "689337ab59328b26d0e19b885eaf9a0a61a58394033e9fa2ba33be0c867cc782",
+    "572f71acf25f184c65e952fe314c07b9f8e1e152828602c4dc6903da38ff4d0a",
     2260,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/5-townhouse.arch",
-    "5b421418100d9cbed49baec4407657d9a73b0e79f3fc279027c53f3218d4360d",
+    "1067df63c7a0755f6968ef243887beaf7b8112562b7e9e29df9f6ae1b1f281ec",
     5106,
   ],
   [
@@ -1618,7 +1641,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/4-cafe.arch",
-    "81e8113412fc87bc07b14f23465cc1e914dce557a6d05cbb7f14d44d75708881",
+    "712455c411ba0fe63963157d7a991961af6b3a0b3ae97ceb7df72753df515a9a",
     4558,
   ],
   [
@@ -1633,7 +1656,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/1-apartment.arch",
-    "cdeae6da553adf6c95fb6b2a7762bcda145c35cd2687e719ecb95b29be2f5d31",
+    "299ece87f76cb96433d04ee140093e5ab0a92f4d6ffbee382525aff3ca08e4f5",
     784,
   ],
   [
@@ -1663,7 +1686,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/1-apartment.arch",
-    "9b8e2df3fbfc22aadac8883eb8173dfd0e69d52ae15d138b556af5071abac4c7",
+    "d8af0ba1aea8b6450655f7caa5e10d9ca994bb50e233b9ddc5c42fc59b42d239",
     1890,
   ],
   [
@@ -1673,7 +1696,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/3-studio.arch",
-    "590c23826f02acff04a79d607a90e07622c39bb835dae3c4fc51a3b92c83ceb5",
+    "44fdab6fe4160b3dfbf65010340e9354e40060c68f912c1746b13734575c9d67",
     1122,
   ],
   [
