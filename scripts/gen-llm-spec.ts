@@ -824,7 +824,7 @@ ${CONTROL_MARK}${ENUMS_MARK}
 
 Every command takes \`--json\` (structured result on **stdout**, human messages on **stderr**) and
 reads source from a file or stdin (\`-\`). Exit codes: ${exitLines}.
-In a shell, every \`arch\` in this spec means \`archlang\` (or \`npx -y @chanmeng666/archlang\`): coreutils owns \`arch\` on Linux, macOS and Git Bash.
+Every \`arch\` in this spec means the \`archlang\` CLI: coreutils owns \`arch\` on Linux, macOS and Git Bash.
 
 ${cliLines}
 
@@ -845,8 +845,8 @@ Then \`describe --json\` to confirm intent without rendering an image (floor are
 
 **Fix topology from facts, not guesses.** \`arch repair\` never adds a door or
 window. When lint reports \`W_ROOM_UNREACHABLE\`, \`W_NO_ENTRANCE\`,
-\`W_BEDROOM_NO_WINDOW\`, or \`W_BATH_VIA_BEDROOM\`, run \`arch suggest --json\` — ready to paste,
-each with a rationale. If nothing fits, read
+\`W_BEDROOM_NO_WINDOW\`, or \`W_BATH_VIA_BEDROOM\`, \`suggest\` (\`arch suggest --json\`, or the MCP tool)
+proposes openings, ready to paste, each with a rationale. If nothing fits, read
 \`describe --json\` (\`access.rooms[].reachable\`, room \`bbox\`/\`adjacent\`, building extent =
 min/max of room boxes) and attach the opening yourself — an exterior entrance into a cut-off living
 space beats routing a bath through a bedroom — then re-\`repair\`. Full recipe:
