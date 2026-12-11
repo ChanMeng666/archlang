@@ -780,7 +780,7 @@ describe("compile tool", () => {
     const client = await connect();
     for (const format of ["svg", "txt", "json"]) {
       const out = await call(client, "compile", { source: TWO_ROOMS, format, width: 800 });
-      expect(out, format).toMatchObject({ ok: false, format });
+      expect(out, format).toMatchObject({ ok: false, error_kind: "arguments", format });
       expect(out.error as string).toContain('width applies only to format "png"');
       expect(out.output).toBeUndefined();
     }
@@ -788,7 +788,36 @@ describe("compile tool", () => {
   it.runIf(!HAS_RESVG)("[renderer absent] png is refused as data: the CI install must have it", async () => {
     expect(process.env.CI, "@resvg/resvg-js is missing under CI").toBeFalsy();
     const out = await call(await connect(), "compile", { source: TWO_ROOMS, format: "png" });
-    expect(out).toMatchObject({ ok: false, format: "png", code: "E_PNG_DEPENDENCY" });
+    expect(out).toMatchObject({ ok: false, error_kind: "environment", format: "png", code: "E_PNG_DEPENDENCY" });
+  });
+});
+
+describe("compile tool: what a failure says (RM9.18)", () => {
+  it("names the kind of failure: source, arguments, never a bare ok:false", async () => {
+    const client = await connect();
+    const broken = await call(client, "compile", { source: 'plan "Bad" { room at (0,0) size 0x0 }' });
+    expect(broken).toMatchObject({ ok: false, error_kind: "source" });
+    expect(codes(broken).length).toBeGreaterThan(0);
+    const badJson = await call(client, "compile", {
+      plan_json: { plan: "Bad", rooms: [{ x: 0, y: 0 }], walls: [], openings: [], furniture: [] },
+    });
+    expect(badJson).toMatchObject({ ok: false, error_kind: "source" });
+    expect(codes(badJson)).toContain("E_JSON_SCHEMA");
+    const nothing = await call(client, "compile", {});
+    expect(nothing).toMatchObject({ ok: false, error_kind: "arguments", diagnostics: [] });
+    expect(nothing.error as string).toContain("`source`");
+    const noLevel = await call(client, "compile", { source: TWO_STOREY, level: 7 });
+    expect(noLevel).toMatchObject({ ok: false, error_kind: "arguments", levels: [1, 2] });
+  });
+
+  it("the example in its description compiles", async () => {
+    const client = await connect();
+    const { tools } = await client.listTools();
+    const description = tools.find((t) => t.name === "compile")?.description ?? "";
+    const example = /Example: (\{.*?\})\. /.exec(description)?.[1];
+    expect(example, "compile's description carries an example call").toBeDefined();
+    const out = await call(client, "compile", JSON.parse(example as string));
+    expect(out).toMatchObject({ ok: true, format: "svg" });
   });
 });
 
