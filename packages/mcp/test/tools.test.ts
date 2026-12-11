@@ -305,6 +305,19 @@ describe("repair tool", () => {
     expect(out.unresolved).toEqual([]);
   });
 
+  it("a plan that does not compile is a source failure, untouched, with its errors (RM9.18)", async () => {
+    const client = await connect();
+    const bad = 'plan "Bad" { room at (0,0) size 0x0 }';
+    const out = await call(client, "repair", { source: bad });
+    expect(out).toMatchObject({ ok: false, error_kind: "source", changed: false, changes: [], source: bad });
+    expect(codes(out)).toEqual(["E_ROOM_SIZE"]);
+    const example = /Example: (\{.*?\})\. /.exec(
+      (await client.listTools()).tools.find((t) => t.name === "repair")?.description ?? "",
+    )?.[1];
+    expect(example, "repair's description carries an example call").toBeDefined();
+    expect(await call(client, "repair", JSON.parse(example as string))).toMatchObject({ ok: true, changed: false });
+  });
+
   it("leaves a sound plan untouched (`changed:false`, byte-identical source)", async () => {
     const out = await call(await connect(), "repair", { source: CLEAN });
     expect(out.changed).toBe(false);
