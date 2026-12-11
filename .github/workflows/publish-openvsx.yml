@@ -20,14 +20,15 @@
 #   token exchange) and Node 22; it never falls back to a PAT.
 #
 # PUBLISHERS COME FROM LOCKFILES, INSTALL SCRIPTS OFF (backlog O.20)
-#   The job can mint an OIDC token, so nothing it runs is resolved at publish time and no package
-#   runs an install script, except esbuild, rebuilt by name for the build. `npx` would fetch a
-#   publisher with its scripts on and resolve its transitive ranges afresh on every dispatch. vsce is
-#   editors/vscode's devDependency (root package-lock.json, floor ^4.1.1, the binary the packaging step
-#   already runs); ovsx comes from .github/publish-tools/ (its own package.json and lock, exact
-#   version; a change there is high tier, like this file). Publishing needs no install script: the
-#   only one among either publisher's dependencies, @vscode/vsce-sign's postinstall, sets up a signing
-#   binary that only `--signTool`, or `--manifestPath` with `--signaturePath`, would call, and this
+#   The job can mint an OIDC token, so nothing it runs is resolved at publish time and no package runs
+#   an install script, except esbuild, rebuilt by name for the build. `npx` would fetch a publisher with
+#   its scripts on and resolve its transitive ranges afresh on every dispatch. vsce is editors/vscode's
+#   devDependency (root package-lock.json, floor ^4.1.1, the binary the packaging step already runs;
+#   Dependabot's dev group moves it, and the root lock stays medium tier); ovsx comes from
+#   .github/publish-tools/ (its own package.json and lock, exact version; a change there is high tier,
+#   like this file). Publishing needs no install script: the only one among either publisher's
+#   dependencies, @vscode/vsce-sign's postinstall, sets up a signing binary that only `--sign-tool` (or
+#   a `vsce.signTool` manifest key), or `--manifestPath` with `--signaturePath`, would call, and this
 #   workflow passes none of them.
 #
 # House style mirrors release.yml (pinned action SHAs, Node 22, npm ci).
