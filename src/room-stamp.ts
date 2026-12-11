@@ -4,7 +4,13 @@ import type { RRoom } from "./ir/types.js";
 import { fmtTenthsOf2dp } from "./num-format.js";
 import { roomAreaMm2 } from "./analyze/rooms.js";
 
-/** Preserve the original rectangle expression at half-tenths, including its floating-point order. */
+/**
+ * The outline figure. The rectangle keeps its OWN expression, written out rather than routed through one
+ * helper: its `(w/1000)*(h/1000)` differs from an `area/1e6` rewrite by an ulp, and an ulp at a `.x5`
+ * boundary flips `toFixed(1)`, so a "tidier" single expression would silently move an existing drawing's
+ * bytes. A circle is πR², exact, never the 48-gon the grid layer uses. A circle and a polygon (its
+ * shoelace) read the exact area through the room-ring seam (`roomAreaMm2`).
+ */
 export function outlineStamp(room: RRoom): string {
   return room.circle || room.poly
     ? (roomAreaMm2(room) / 1_000_000).toFixed(1)

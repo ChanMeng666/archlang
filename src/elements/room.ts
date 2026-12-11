@@ -727,6 +727,8 @@ export const room: ElementDef = {
     const net = ctx.netAreaOf?.(r.id);
     const text = ctx.text ?? PLAIN_SHEET_TEXT;
     const suffix = ctx.areaSuffixOf?.(r.id) ?? (net === undefined ? "" : ` ${text.word("net")}`);
+    // The figure is `roomStamp` (`src/room-stamp.ts`): net where a wall was deducted, else the outline. A
+    // circle's outline is πR², exact, never the 48-gon the grid layer uses (0.29% short).
     const stamp = `${text.num(roomStamp(r, net))} m²${suffix}`;
     // The name, then the area figure: `wrapLabels` (`src/label-placement.ts`) reads a
     // room's two text nodes in this order when the name is too wide for one line.
