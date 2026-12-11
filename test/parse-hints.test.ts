@@ -147,3 +147,100 @@ describe("parse hints", () => {
     }
   });
 });
+
+// RM9.59: `room id living …`, the `=` of `id=living` left out (seen three times in one agent run).
+describe("`id <name>` without the `=`", () => {
+  const fixed = (
+    src: string,
+    d: { fixes?: { edits: { span: { start: number; end: number }; newText: string }[] }[] },
+  ) => {
+    const e = d.fixes![0]!.edits[0]!;
+    return src.slice(0, e.span.start) + e.newText + src.slice(e.span.end);
+  };
+
+  it("names the slip, spans `id <name>`, and fixes it to `id=<name>`", () => {
+    const src = plan("  room id living at (0,0) size 3000x3000 uses living");
+    const errs = parseErrors(src);
+    expect(errs).toHaveLength(1);
+    const [d] = errs;
+    expect(d!.message).toBe('Expected "=" after `id` but found "living": a name is declared `id=living`');
+    expect(src.slice(d!.span!.start, d!.span!.end)).toBe("id living");
+    expect(d!.hints).toEqual(["write `id=living`, not `id living`"]);
+    expect(d!.fixes).toHaveLength(1);
+    expect(d!.fixes![0]!.applicability).toBe("machine-applicable");
+    expect(d!.fixes![0]!.fixId).toBe("spelling");
+    const after = fixed(src, d!);
+    expect(after).toBe(plan("  room id=living at (0,0) size 3000x3000 uses living"));
+    expect(compile(after).diagnostics.filter((x) => x.severity === "error")).toEqual([]);
+  });
+
+  it("is never accepted: the plan does not compile", () => {
+    const out = compile(plan("  room id living at (0,0) size 3000x3000"));
+    expect(out.diagnostics.some((d) => d.severity === "error")).toBe(true);
+    expect(out.svg).toBe("");
+  });
+
+  it("reads the rest of the statement, so a later slip is still reported", () => {
+    const src = plan("  room id living at (0,0) size 3000x3000\n  room id hall at (3000,0) size 3000x3000");
+    const errs = parseErrors(src);
+    expect(errs.map((d) => src.slice(d.span!.start, d.span!.end))).toEqual(["id living", "id hall"]);
+  });
+
+  it("`expected` describes the name's token, not `id`", () => {
+    const src = plan("  room id living at (0,0) size 3000x3000");
+    const [d] = parseErrors(src);
+    expect(d!.expected).toEqual(["="]);
+    expect(src.slice(d!.expectedAt!, d!.expectedAt! + "living".length)).toBe("living");
+  });
+
+  it("the recovered plan resolves as the `id=` form does (its E_DUP_ID, spanned alike)", () => {
+    const dup = (src: string) => {
+      const d = compile(src).diagnostics.find((x) => x.code === "E_DUP_ID");
+      return d && [d.span!.start, d.span!.end];
+    };
+    const legal = plan("  room id=a at (0,0) size 3000x3000\n  room id=a at (3000,0) size 3000x3000");
+    const slip = plan("  room id=a at (0,0) size 3000x3000\n  room id a at (3000,0) size 3000x3000");
+    expect(dup(slip)).toEqual(dup(legal));
+  });
+
+  it("only a room: a door's, window's, wall's or furniture's kind after `id` gets no fix", () => {
+    // `door id=sliding` compiles into a hinged door named `sliding`: never offered.
+    for (const body of [
+      "  wall id=w1 exterior thickness 200 { (0,0) (6000,0) }\n  door id sliding on w1 at 50% width 900",
+      "  wall id=w1 exterior thickness 200 { (0,0) (6000,0) }\n  window id casement on w1 at 30% width 900",
+      "  wall id exterior thickness 200 { (0,0) (6000,0) }",
+      "  room id=r at (0,0) size 3000x3000\n  furniture id bed in r anchor top",
+    ]) {
+      const errs = parseErrors(plan(body));
+      expect(errs.length, body).toBeGreaterThan(0);
+      for (const d of errs) {
+        expect(d.message, body).not.toContain("after `id`");
+        expect(d.fixes ?? [], body).toEqual([]);
+      }
+    }
+  });
+
+  it("looks no further than its line, nor past a statement word", () => {
+    for (const body of [
+      "  room id living\n  room id=k at (0,0) size 3000x3000", // the next line's `room`
+      "  room id living\n    at (0,0) size 3000x3000", // the word after the name is on the next line
+      "  room id # note\n    living at (0,0) size 3000x3000", // the fix would delete the comment
+      "  room id living room id=k at (0,0) size 3000x3000", // a statement word after the name
+    ]) {
+      for (const d of parseErrors(plan(body))) expect(d.message, body).not.toContain("after `id`");
+    }
+  });
+
+  it("leaves a missing name to the plain `E_PARSE`", () => {
+    for (const body of [
+      "  room id at (0,0) size 3000x3000", // `(` after the word: no name was written
+      "  room id at right-of a size 3000x3000", // a clause word where the name goes
+      "  room id right-of a size 3000x3000", // a relational direction where the name goes
+      "  room id wall at (0,0) size 3000x3000", // a statement word where the name goes
+    ]) {
+      const errs = parseErrors(plan(body));
+      expect(errs.length, body).toBeGreaterThan(0);
+      for (const d of errs) expect(d.message, body).not.toContain("after `id`");
+    }
+  });
+});
