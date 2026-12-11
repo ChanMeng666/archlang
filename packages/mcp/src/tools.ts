@@ -623,13 +623,22 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Describe a plan (facts, no render)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Describe a plan (facts, no render)" },
       description:
-        "Report a plan's facts without rendering, so you can check it against the brief without looking at an image. Returns rooms (`area_m2`, measured on the wall centrelines; `net_area_m2`, the floor no wall stands on, absent when it cannot be computed exactly; bbox, adjacency, use, and the exact shape: `floor_polygon` for a `room polygon`, `floor_circle` for a `room circle`, whose area is exactly πR²), doors (what each connects), windows, circulation (walk distance, bottleneck width, detour), zones, storeys (`levels[i]` carries the same facts per floor) with the shafts that join them and which storeys stay reachable (`vertical`), the drawing extent (`bbox`, `bbox_outer`), `freedom` (which positions are hand-authored and which are derived), and totals (`floor_area_m2` on centrelines, `net_floor_area_m2` beside it, absent when any room's net area is).",
+        "Report a plan's facts without rendering, so you can check it against the brief without looking at an image. Returns rooms (`area_m2`, measured on the wall centrelines; `net_area_m2`, the floor no wall stands on, absent when it cannot be computed exactly; bbox, adjacency, use, and the exact shape: `floor_polygon` for a `room polygon`, `floor_circle` for a `room circle`, whose area is exactly πR²), doors (what each connects), windows, circulation (walk distance, bottleneck width, detour), zones, storeys (`levels[i]` carries the same facts per floor) with the shafts that join them and which storeys stay reachable (`vertical`), the drawing extent (`bbox`, `bbox_outer`), `freedom` (which positions are hand-authored and which are derived), and totals (`floor_area_m2` on centrelines, `net_floor_area_m2` beside it, absent when any room's net area is). " +
+        "Use it to confirm a plan says what the brief asks; for the drawing use `compile`, for soundness warnings `lint`, and for the pass/fail gate `validate`. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
+        'A plan with nothing in it is `ok:true` with empty lists. A plan with error diagnostics is `ok:false` with `error_kind` "source" and empty facts: fix `diagnostics` first. The same call returns the same result, so change the plan before calling again.',
       inputSchema: { source: z.string().describe("ArchLang source.") },
     },
-    hashingSource(async ({ source }) => {
-      const s = describe(source);
-      return json({ ...s, diagnostics: toJson(source, s.diagnostics) });
-    }),
+    hashingSource(
+      guarded(async ({ source }) => {
+        const s = describe(source);
+        const diagnostics = toJson(source, s.diagnostics);
+        // A failure: `error_kind` right after `ok`, then the empty facts, as before.
+        if (s.ok) return json({ ...s, diagnostics });
+        const { ok: _ok, ...facts } = s;
+        return failed("source", { ...facts, diagnostics });
+      }),
+    ),
   );
 
   server.registerTool(
