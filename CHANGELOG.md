@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `arch repair --import-root <dir>` sets the root for resolving imports.
 - `completion()` lists the room and wall ids the file declares where a clause names one, such as after `door between`, `window on`, `swing into` or `against wall`. The VS Code extension and the playground editor use it.
+- `archlang md --keep-source` keeps each rendered block's source after its image, folded in a `<details>` element. Without the flag the output is unchanged.
 - When `arch fix` applies no fixes and warnings remain, `--json` includes `unfixedWarnings` with the reason for each warning instance.
 - `schedule openings sizes` adds the width in centimetres to each door and window tag, for example `D01 90` and `W01 151`.
 - `room id living …`, with the `=` of `id=living` left out, now reports an `E_PARSE` that names the slip and carries a machine-applicable fix to `id=living`. The form is still refused.
