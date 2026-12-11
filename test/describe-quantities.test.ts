@@ -15,7 +15,7 @@ import { resolvePlan } from "../src/analyze.js";
 import { curvesOfLoop } from "../src/analyze/net-area.js";
 import { MAX_FACE_CURVES } from "../src/analyze/quantities.js";
 import { PointInterner, wallBand } from "../src/geometry/band.js";
-import { describe, type QuantityFacts, type SceneSummary } from "../src/index.js";
+import { describe, takeoffCsv, type QuantityFacts, type SceneSummary } from "../src/index.js";
 import { EXAMPLE_FILES, EXAMPLES_WORLD, SHIPPED_EXAMPLES } from "./helpers/d4-oracle.js";
 import { runArch } from "./helpers/cli.js";
 
@@ -342,10 +342,29 @@ suite("arch takeoff", () => {
     expect(r.stdout).not.toMatch(/cost|stud|code/i);
   });
 
+  it("accepts both published CSV inputs and marks an unavailable outline area with an empty field", () => {
+    const { rooms, quantities } = describe(src("laneway-house.arch"), { facts: ["quantities"] });
+    const full = takeoffCsv({ rooms, quantities });
+    const projected = takeoffCsv({ quantities });
+    expect(projected).toContain(",rooms,r_live,,area_centreline_m2,\n");
+    expect(projected).toBe(full.replace(/(,area_centreline_m2,)[\d.]+/g, "$1"));
+  });
+
   it("--json carries the describe block", async () => {
     const r = await cli(["takeoff", "examples/laneway-house.arch", "--json", "--waste", "10"]);
     expect(r.status).toBe(0);
-    expect(JSON.parse(r.stdout).quantities).toEqual(LANEWAY);
+    expect(JSON.parse(r.stdout).quantities).toEqual({
+      ...LANEWAY,
+      rooms: LANEWAY.rooms.map((room, i) => ({ ...room, area_centreline_m2: [27.3, 8.25, 13.2][i] })),
+    });
+    const multi = JSON.parse((await cli(["takeoff", "examples/two-storey.arch", "--json"])).stdout);
+    expect(multi.quantities).toEqual(multi.levels[0].quantities);
+    const summary = describe(src("two-storey.arch"));
+    for (const [i, level] of summary.levels!.entries()) {
+      expect(multi.levels[i].quantities.rooms.map((r: { area_centreline_m2: number }) => r.area_centreline_m2)).toEqual(
+        level.rooms.map((r) => r.area_m2),
+      );
+    }
   });
 
   it("exit codes: 3 for a bad flag value, 2 for a plan that does not resolve", async () => {

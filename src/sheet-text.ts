@@ -62,6 +62,7 @@ export const SHEET_WORDS = {
   new: "new",
   floor: "floor",
   notes: "NOTES",
+  area_basis: "Unmarked room areas use centreline basis",
   net: "net",
   up: "UP",
   down: "DN",

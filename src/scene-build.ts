@@ -1861,14 +1861,6 @@ function drawStorey(
   // lazily. No backend draws it.
   attachSceneWalls(scene, demolished.length > 0 ? [...standing, ...demolished] : ir.walls);
   attachSceneParts(scene, drawnElements, autoDims, registry);
-  // room.render writes the stamp last in its range. Mark its final node after label fitting
-  // (which can replace it), so CAD can name its basis without interpreting any authored text.
-  for (const { el, from, to } of drawnElements) {
-    if (el.kind === "room" && to > from && netById?.get(el.id) === undefined) {
-      const stamp = nodes[to - 1]!;
-      if (stamp.prim.t === "text") Object.defineProperty(stamp, "centrelineArea", { value: true });
-    }
-  }
   DRAWN_AUTO_DIMS.set(scene, { dims: autoDims.map((e) => e.el as RDim), unplaced: unplacedThickness });
   DRAWN_LEADERS.set(scene, leaders);
   return scene;

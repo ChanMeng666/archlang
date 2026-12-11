@@ -24,7 +24,7 @@ looking at an image**.
 
 ## `describe` — the semantic summary
 
-`archlang describe plan.arch --json` returns a `SceneSummary`. For
+`describe(source)` returns a `SceneSummary`. For
 [`examples/studio.arch`](../examples/studio.arch) (abridged to the shapes that
 matter — run it yourself for the full object):
 
@@ -125,13 +125,19 @@ archlang describe plan.arch --select rooms,totals --json
 archlang describe plan.arch --room r_bath,r_hall --json
 ```
 
-The **`caption`** is the same sentence the accessible SVG puts in its `<desc>`
+The default library **`caption`** is the same sentence the accessible SVG puts in its `<desc>`
 (`compile(src, { accessible: true })` — see the
 [language reference](language-reference.md#accessible-metadata-acctitle-accdescr)); it is
 computed here, from facts, so the two can never disagree. When the source declares
 `accDescr`, that authored string overrides the derived caption in the SVG `<desc>` — but
 `describe().caption` always reports the *derived* sentence, and the declared strings are
 surfaced separately as `accTitle` / `accDescr`.
+
+Set `DescribeOptions.captionAreaBasis` to `true` to name the basis after each area. The default
+is `false`. CLI `describe --json`, MCP `describe` and the regular `compile --json` summary use
+this option. A room whose entire outline is verified against walls says “to wall centrelines”. Other
+rooms say “on room outlines”, as do totals that include them. With `compile --accessible --json`
+the summary uses the description printed on the corresponding SVG page, including an authored override.
 
 ### Polygon rooms: what is exact, and what is measured (v1.23)
 
@@ -1191,11 +1197,12 @@ caps has no `perimeter_net_mm`. Both are charged to the storey's net-area total 
 `perimeter_net_mm` and the storey reports `faces_omitted: "plan-budget"`, so the walls never take
 a room's share. No shipped plan comes near either.
 
-`archlang takeoff plan.arch --format csv|md [--waste <pct>]` writes the same block as a table
-(Markdown by default). The CSV has one figure per row,
-`level,section,item,width_mm,field,value`, with `field` named as in `describe`; a multi-storey
+`archlang takeoff plan.arch --format csv|md [--waste <pct>]` adds `area_centreline_m2` to each quantity room, from the same storey’s `rooms[].area_m2`, and writes the result as a table (Markdown by default). The CSV has one row per figure with columns
+`level,section,item,width_mm,field,value`. A multi-storey
 plan is taken off storey by storey (`level` set, the top-level repeat left out). `--json`
-prints the block instead.
+reports the same room fields in `quantities.rooms[]` and in each `levels[].quantities.rooms[]`.
+The library’s `takeoffCsv` reads `rooms` alongside `quantities` for a single storey. Passing
+only the quantity block as `{ quantities }` leaves the centreline value empty when the block lacks it.
 
 ```bash
 archlang describe plan.arch --facts quantities --waste 10 --json --select quantities

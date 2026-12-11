@@ -62,7 +62,7 @@
 
 import type { Point } from "../ast.js";
 import type { LineType, LineWeight, PathLoop, CadTurn, Scene, SceneNode, ScenePart, SceneWall } from "../scene.js";
-import { DIM_TICK, doorLeafPen, layerOf, weightWidth } from "../scene.js";
+import { AREA_BASIS_NOTE, DIM_TICK, doorLeafPen, layerOf, weightWidth } from "../scene.js";
 import { sizesAtScale } from "../sheet.js";
 import { VIEW_LAYER_NAMES } from "../view/paint.js";
 import { VOID_RAIL_LAYER } from "../elements/void.js";
@@ -79,7 +79,8 @@ import {
 // Deterministic number formatting (round to 4dp, no -0).
 import { MODEL_RANGE_MM, fmt4 as num } from "../num-format.js";
 import { plainText } from "../text-safe.js";
-import { textLines } from "../text-layout.js";
+import { inkWidth } from "../text-metrics.js";
+import { type Box, inkExtent, textBox, textLines } from "../text-layout.js";
 import { type ClassedWallSet, classifyWallSet } from "../wall-lowering.js";
 
 /** Cap height of the drawing sans (Arial 0.716 em, Roboto 0.711 em), as a fraction of its font size. */
@@ -869,7 +870,7 @@ function objectsSection(ids: FixedHandles): string {
   return out.join("\n") + "\n";
 }
 
-function headerSection(seed: string, dimStyle: DimStyleSizes | undefined): string {
+function headerSection(seed: string, dimStyle: DimStyleSizes | undefined, sheet?: Box): string {
   const h: string[] = [];
   const p = pairsInto(h);
   // The HEADER of an AutoCAD 2000 (AC1015) file — the HATCH entity needs > R12. `$HANDSEED` is
@@ -880,6 +881,18 @@ function headerSection(seed: string, dimStyle: DimStyleSizes | undefined): strin
   p(1, "AC1015");
   p(9, "$HANDSEED");
   p(5, seed);
+  if (sheet) {
+    // The CAD sheet's reserved footer when authored ink filled the original margins (CAD y is up).
+    for (const [name, x, y] of [
+      ["$EXTMIN", sheet.minX, -sheet.maxY],
+      ["$EXTMAX", sheet.maxX, -sheet.minY],
+    ] as const) {
+      p(9, name);
+      p(10, num(x));
+      p(20, num(y));
+      p(30, 0);
+    }
+  }
   // Drawing units. Every coordinate is millimetres (`num-format`'s model unit), and a file
   // that does not say so is opened "unitless": inserted into a metre or inch drawing it
   // lands 1000x or 25.4x off. `$INSUNITS` 4 = millimetres; `$MEASUREMENT` 1 = metric (the
@@ -1357,11 +1370,64 @@ function emit(b: DxfBuilder, node: SceneNode): void {
       // A TEXT entity is one line, so a wrapped name is one entity per line, at the
       // positions every backend reads from `textLines`.
       for (const line of textLines(prim)) {
-        const value = node.centrelineArea ? `${line.value} centreline` : line.value;
-        b.text(layer, line.at, prim.size, value, prim, lt);
+        b.text(layer, line.at, prim.size, line.value, prim, lt);
       }
       break;
   }
+}
+
+/** The CAD file leaves the scale bar to the plotted sheet, so its band normally holds the note.
+ * A pinned label or a rotated dimension may reach into that band. In that case fit the note
+ * into the free horizontal space between the actual text boxes in either sheet margin. */
+function writeAreaNote(out: DxfBuilder, scene: Scene, note: string): Box | undefined {
+  const { bounds, sizes, chrome } = scene;
+  const page = scene.sheet?.page ?? {
+    x: bounds.minX - (chrome?.margin.left ?? sizes.margin),
+    y: bounds.minY - (chrome?.margin.top ?? sizes.margin),
+    w: scene.width,
+    h: scene.height,
+  };
+  const right = page.x + page.w;
+  const bottom = page.y + page.h;
+  const inset = Math.max(page.x, Math.min(chrome?.scaleBar.x0 ?? bounds.minX, page.x + page.w / 2));
+  const width = inkWidth(note, 1, 1);
+  const fs = Math.min(sizes.areaFont, (right - inset) / width, page.h / 4);
+  const band = chrome ? chrome.scaleBar.y0 + chrome.scaleBar.hgt : bottom - fs;
+  const row = Math.max(page.y + fs, Math.min(bottom - fs, band));
+  const boxes = scene.nodes.flatMap(({ prim }) => (prim.t === "text" ? [textBox(prim, inkExtent(prim).w).box] : []));
+  const spans = boxes.sort((a, b) => a.minX - b.minX);
+  let best = { x: inset, y: row, size: 0 };
+  // Each tested row is outside the plan, or in the band the chrome reserved below the dimensions.
+  for (const y of [row, bottom - fs, page.y + fs]) {
+    let left = y === row ? inset : page.x;
+    const fitGap = (end: number) => {
+      const size = Math.min(fs, (Math.min(right, end) - left) / width);
+      if (size > best.size) best = { x: left, y, size };
+    };
+    for (const box of spans) {
+      if (box.maxY < y - fs || box.minY > y + fs) continue;
+      fitGap(box.minX - fs / 4);
+      left = Math.max(left, box.maxX + fs / 4);
+    }
+    fitGap(right);
+    if (best.size >= fs) break;
+  }
+  let sheet: Box | undefined;
+  if (best.size === 0) {
+    // A plan may pin arbitrary labels across every margin. Reserve a CAD-only footer below
+    // their ink, as the sheet layout grows for a table, and declare the resulting extents.
+    sheet = { minX: page.x, minY: page.y, maxX: right, maxY: bottom };
+    for (const box of boxes) {
+      sheet.minX = Math.min(sheet.minX, box.minX);
+      sheet.minY = Math.min(sheet.minY, box.minY);
+      sheet.maxX = Math.max(sheet.maxX, box.maxX);
+      sheet.maxY = Math.max(sheet.maxY, box.maxY);
+    }
+    best = { x: inset, y: sheet.maxY + fs, size: fs };
+    sheet.maxY += 2 * fs;
+  }
+  out.text("A-ANNO-TEXT", best, best.size, note, { anchor: "start" });
+  return sheet;
 }
 
 /** Render a {@link Scene} as an ASCII DXF document string. */
@@ -1369,6 +1435,7 @@ export function toDxf(scene: Scene): string {
   const b = new DxfBuilder(new Set<string>(), undefined, scene.sizes.hatchGap);
   const refiled = wallRefiling(scene);
   const blocks = new BlockTable();
+  let note: string | undefined;
   const partAt = new Map((scene.parts ?? []).map((p) => [p.from, p]));
   b.pair(0, "SECTION");
   b.pair(2, "ENTITIES");
@@ -1382,9 +1449,11 @@ export function toDxf(scene: Scene): string {
     const node = scene.nodes[i]!;
     const write = refiled.get(node);
     if (write) write(b);
-    else emit(b, node);
+    else {
+      emit(b, node);
+      note ??= node[AREA_BASIS_NOTE];
+    }
   }
-  b.pair(0, "ENDSEC");
   // The tables are built after the entities so the LAYER table can declare exactly the
   // conditional layers they referenced, and the tables exactly the blocks they made. Handles
   // follow one fixed order: the objects every file holds and the linetypes, the block records,
@@ -1408,6 +1477,20 @@ export function toDxf(scene: Scene): string {
   const dimStyle = dimSizes ? { sizes: dimSizes, handle: h.next() } : undefined;
   const layers = layerRows(b.used).map((layer) => ({ layer, handle: h.next() }));
   const tables = tablesSection(ids, { layers, ltypes, records, ...(dimStyle ? { dimStyle } : {}) });
+  // Allocate the optional note last, so existing entity and table handles keep their identities.
+  const footer = new DxfBuilder(b.used, undefined, scene.sizes.hatchGap);
+  const sheet = note ? writeAreaNote(footer, scene, note) : undefined;
+  footer.pair(0, "ENDSEC");
+  const endEntities = placeEntities(footer.toString(), ids.modelRecord, h);
   const objects = objectsSection(ids);
-  return headerSection(h.seed, dimSizes) + classesSection() + tables + blockSection + entities + objects + "0\nEOF\n";
+  return (
+    headerSection(h.seed, dimSizes, sheet) +
+    classesSection() +
+    tables +
+    blockSection +
+    entities +
+    endEntities +
+    objects +
+    "0\nEOF\n"
+  );
 }

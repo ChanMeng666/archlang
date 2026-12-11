@@ -9,6 +9,10 @@ import { parse } from "../src/parser.js";
 import { resolve } from "../src/ir.js";
 import { toScene } from "../src/scene-build.js";
 import { DXF_LINEWEIGHTS, type LayerPen, dxfLineweight, layerPenMm, toDxf } from "../src/export/dxf.js";
+import { boxesMeet, inkExtent, textBox } from "../src/text-layout.js";
+import { inkWidth } from "../src/text-metrics.js";
+import { SHEET_WORDS } from "../src/sheet-text.js";
+import type { Scene } from "../src/scene.js";
 import { compile } from "../src/index.js";
 import { dxfPatternScale } from "../src/export/dxf-patterns.js";
 import { fmt4 } from "../src/num-format.js";
@@ -36,6 +40,35 @@ function dxfOf(src: string): string {
   return toDxf(toScene(resolve(plan!).ir));
 }
 
+/** Measure the issued TEXT from its DXF alignment point and cap height against the
+ * page and the fitted scene labels (including dimensions subsequently put in blocks). */
+function checkAreaNote(
+  scene: Scene,
+  dxf: string,
+  value: string,
+  page = scene.sheet?.page ?? {
+    x: scene.bounds.minX - scene.chrome!.margin.left,
+    y: scene.bounds.minY - scene.chrome!.margin.top,
+    w: scene.width,
+    h: scene.height,
+  },
+): void {
+  const notes = dxfRecords(dxfSection(dxf, "ENTITIES")).filter((r) => r.type === "TEXT" && groupOf(r, 1) === value);
+  expect(notes).toHaveLength(1);
+  const get = (code: number) => Number(groupOf(notes[0]!, code));
+  expect(get(72)).toBe(0);
+  const fs = get(40) / 0.716;
+  const box = { minX: get(11), minY: -get(21) - fs / 2, maxX: get(11) + inkWidth(value, fs), maxY: -get(21) + fs / 2 };
+  // DXF coordinates and cap heights are printed to four decimal places.
+  expect(box.minX).toBeGreaterThanOrEqual(page.x - 0.01);
+  expect(box.minY).toBeGreaterThanOrEqual(page.y - 0.01);
+  expect(box.maxX).toBeLessThanOrEqual(page.x + page.w + 0.01);
+  expect(box.maxY).toBeLessThanOrEqual(page.y + page.h + 0.01);
+  for (const { prim } of scene.nodes) {
+    if (prim.t === "text") expect(boxesMeet(box, textBox(prim, inkExtent(prim).w).box), prim.value).toBe(false);
+  }
+}
+
 describe("DXF export", () => {
   it("qualifies only centreline stamps, even when the room name looks like an area", () => {
     const room = 'room at (0,0) size 4500x8000 label "36.0 m²"';
@@ -45,8 +78,66 @@ describe("DXF export", () => {
         .filter((e) => e.type === "TEXT" && e.layer === "A-ANNO-TEXT")
         .flatMap((e) => e.body.filter(([code]) => code === 1).map(([, value]) => value));
     const area = "36.0 m\\U+00B2";
-    expect(texts("")).toEqual([area, `${area} centreline`]);
+    expect(texts("")).toEqual([area, area, "Unmarked room areas use centreline basis"]);
     expect(texts("schedule rooms net")).toEqual([area, "33.5 m\\U+00B2 net"]);
+  });
+
+  it("keeps one translated note inside the sheet and clear of fitted labels, dimensions and tables", () => {
+    const note = "W".repeat(40);
+    const plans = ["terrace-row", "classroom-block"].map((name) =>
+      readFileSync(join(__dirname, "..", "examples", name + ".arch"), "utf8"),
+    );
+    plans.push(
+      'plan "Small" { room at (0,0) size 900x900 label "Bath" }',
+      'plan "Pinned" { room at (0,0) size 900x900 label "Bath" at (140,955) }',
+    );
+    for (const src of plans) {
+      const translated = src.replace(/(plan "[^"]+" \{)/, `$1\n sheet text { area_basis "${note}" }\n`);
+      const c = compile(translated);
+      expect(c.errors).toEqual([]);
+      for (const { scene } of c.pages ?? [c]) checkAreaNote(scene!, toDxf(scene!), note);
+    }
+  });
+
+  it("reserves a footer inside the declared CAD extents when authored labels fill both margins", () => {
+    const scene = compile('plan "P" { room at (0,0) size 900x900 label "Room" }').scene!;
+    const prim = scene.nodes.find((n) => n.prim.t === "text")!.prim;
+    if (prim.t !== "text") throw new Error("missing room label");
+    const crowded: Scene = {
+      ...scene,
+      nodes: [
+        ...scene.nodes,
+        {
+          layer: "labels",
+          prim: { ...prim, value: "Pinned", size: 4 * scene.height },
+          paint: {},
+        },
+      ],
+    };
+    const dxf = toDxf(crowded);
+    const header = dxfSection(dxf, "HEADER");
+    const corner = (key: string) => {
+      const at = header.findIndex(([code, value]) => code === 9 && value === key);
+      expect(at).toBeGreaterThan(0);
+      return { x: Number(header[at + 1]![1]), y: -Number(header[at + 2]![1]) };
+    };
+    const lower = corner("$EXTMIN"),
+      upper = corner("$EXTMAX");
+    checkAreaNote(crowded, dxf, SHEET_WORDS.area_basis, {
+      x: lower.x,
+      y: upper.y,
+      w: upper.x - lower.x,
+      h: lower.y - upper.y,
+    });
+  });
+
+  it("only unmarked stamps require the note on a mixed net sheet", () => {
+    const dxf = dxfOf(
+      'plan "P" { schedule rooms net wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room at (0,0) size 4000x3000 room at (6000,0) size 900x900 }',
+    );
+    expect(dxf).toContain(" net\n");
+    expect(dxf.split(SHEET_WORDS.area_basis)).toHaveLength(2);
+    expect(dxfOf('plan "Empty" { }')).not.toContain(SHEET_WORDS.area_basis);
   });
 
   it("emits a well-formed ASCII DXF document", () => {

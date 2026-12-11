@@ -289,6 +289,7 @@ export function planJsonArtifact(
 
 /** One serialized page of a multi-storey plan (`level <n> { … }`). */
 export interface RenderedPage {
+  caption?: string;
   level: number;
   name?: string;
   bytes: string | Uint8Array;
@@ -296,6 +297,8 @@ export interface RenderedPage {
 
 /** A single rendered artifact (or a failure), the shared core of compile/batch/md/preview. */
 export interface Rendered {
+  /** The accessible description of the selected drawing. */
+  caption?: string;
   /**
    * The artifact, when the call renders ONE: a single-storey plan, or a multi-storey plan
    * narrowed to a storey (`page: {level}` / `"first"`). Undefined with `page: "all"` on a
@@ -435,6 +438,7 @@ export async function renderArtifact(
           out.push({
             level: p.level,
             ...(p.name !== undefined ? { name: p.name } : {}),
+            caption: p.scene.caption,
             bytes: await serialize(io, p.scene, p.svg, format, args, warnings),
           });
         }
@@ -443,12 +447,12 @@ export async function renderArtifact(
       const want = page === "first" ? pages[0]! : pages.find((p) => p.level === page.level);
       if (!want) return { diagnostics, levels, badLevel: true };
       const bytes = await serialize(io, want.scene, want.svg, format, args, warnings);
-      return { bytes, levels, diagnostics: withWarnings() };
+      return { bytes, caption: want.scene.caption, levels, diagnostics: withWarnings() };
     }
     // A `--level` on a single-storey plan is a usage error, not a silently ignored flag.
     if (typeof page === "object") return { diagnostics, levels, badLevel: true };
     const bytes = await serialize(io, scene, svg, format, args, warnings);
-    return { bytes, levels, diagnostics: withWarnings() };
+    return { bytes, caption: scene.caption, levels, diagnostics: withWarnings() };
   } catch (e) {
     const message = (e as Error).message;
     if (isOptionalDepError(e)) {

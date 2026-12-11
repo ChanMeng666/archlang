@@ -26,7 +26,7 @@ import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import { failExpected, failNear, missingClause, readClauses, type TailClause } from "../clause-order.js";
 import { PLAIN_SHEET_TEXT } from "../sheet-text.js";
-import type { SceneNode } from "../scene.js";
+import { AREA_BASIS_NOTE, type SceneNode } from "../scene.js";
 import type { RelConstraint, RRoom } from "../ir.js";
 import { chargeSteps, closest } from "../expr.js";
 import { fixesFrom, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
@@ -757,6 +757,7 @@ export const room: ElementDef = {
       });
     }
     nodes.push({
+      ...(net === undefined ? { [AREA_BASIS_NOTE]: text.word("area_basis") } : {}),
       layer: "labels",
       prim: {
         t: "text",

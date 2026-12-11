@@ -308,6 +308,9 @@ export function aiaLayer(pass: RenderPass): string {
   }
 }
 
+/** Export-only stamp metadata. Node spreads preserve it through label fitting and JSON omits it. */
+export const AREA_BASIS_NOTE = Symbol("area basis note");
+
 /** One drawable: a primitive on a layer, with paint and an optional source span.
  *
  * `lineWeight`/`lineType`/`layerName` are optional *semantic* style metadata.
@@ -316,8 +319,7 @@ export function aiaLayer(pass: RenderPass): string {
  * layer (AIA) the node belongs to. All are additive: a node that sets none
  * renders exactly as before. */
 export interface SceneNode {
-  /** DXF export metadata on a room's centreline area text, non-enumerable like Scene.parts. */
-  centrelineArea?: true;
+  [AREA_BASIS_NOTE]?: string;
   /** This opening tag frame contributes to page-margin reach. */
   sizedTagFrame?: true;
   layer: RenderPass;

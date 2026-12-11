@@ -388,7 +388,7 @@ $ archlang describe house.arch --facts stairs --json --select stairs
 
 quantities as csv or md
 
-**Input:** `<file.arch|->` · **Output:** the table on stdout, or with --json { ok, plan, units, quantities, levels?: [{ level, name?, quantities }], diagnostics } (exit 2 when the plan does not resolve)
+**Input:** `<file.arch|->` · **Output:** the table on stdout, or with --json { ok, plan, units, quantities, levels?: [{ level, name?, quantities }], diagnostics }. All formats add area_centreline_m2 to the quantity room rows (exit 2 when the plan does not resolve)
 
 | Flag | Does |
 | --- | --- |

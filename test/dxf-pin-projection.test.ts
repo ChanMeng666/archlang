@@ -19,13 +19,10 @@ import { NULL_WORLD } from "../src/world.js";
 import type { Scene } from "../src/scene.js";
 import { type ArcOpeningsLawApi, arcOpeningsLawDigest } from "./helpers/arc-openings-law.js";
 import { sha256 } from "./helpers/digest.js";
-import { UNDO_RESERVED_BLOCKS_ON_LAYER_0, undoDxf } from "./helpers/dxf-projection.js";
+import { UNDO_RESERVED_BLOCKS_ON_LAYER_0, undoDxf, withoutAreaBasis } from "./helpers/dxf-projection.js";
 import { STRAIGHT_ROWS } from "./tables/arc-openings-plans.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-
-/** Remove just RM9.45's ASCII suffix from these fixtures' numeric group-1 area values. */
-const withoutAreaBasis = (dxf: string): string => dxf.replace(/(\n1\n[\d.]+ m\\U\+00B2) centreline\n/g, "$1\n");
 
 /** Restore the DXF from before RM9.45 and RM4.3f to check the older pins. */
 function undone(dxf: string): string {
@@ -65,7 +62,7 @@ const arcApi = (dxf: (s: Scene) => string): ArcOpeningsLawApi => ({
 const remodel = (): Scene =>
   compile(readFileSync(join(ROOT, "examples/remodel.arch"), "utf8"), { noCache: true }).scene!;
 
-describe("RM9.45: only the DXF room-area suffix moved", () => {
+describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
   it("stripping it recovers the remodel files and Bay Bungalow byte for byte", () => {
     const scene = remodel();
     const bay = compile(readFileSync(join(ROOT, "test/floor-unassigned/bay-bungalow-arc-living.arch"), "utf8")).scene!;
