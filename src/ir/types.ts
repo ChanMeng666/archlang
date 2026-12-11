@@ -978,6 +978,8 @@ export interface ResolvedPlan {
   /** `schedule openings` — draw the door/window tags and the DOOR & WINDOW SCHEDULE.
    *  Presentation only, copied from the AST, absent unless the plan opts in. */
   openingSchedule?: boolean;
+  /** Show width/height in centimetres on the opening tags. */
+  openingScheduleSizes?: true;
   /** `legend` — draw the derived legend (hatches, wall status, opening kinds). Presentation only. */
   legend?: boolean;
   /** `legend all` — the legend also lists the fixture symbols. Presentation only, copied from the AST. */

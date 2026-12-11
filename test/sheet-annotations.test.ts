@@ -102,6 +102,32 @@ describe("parsing — the three forms", () => {
   });
 });
 
+describe("schedule openings sizes", () => {
+  const openings =
+    "  door on w at 1000 width 900 head 2050\n" + "  window on w at 3500 width 1510 sill 900 head 2135\n";
+
+  it("adds width/height in centimetres without renaming schedule rows", () => {
+    const plain = box("  schedule openings\n" + openings);
+    const sized = plain.replace("schedule openings", "schedule openings sizes");
+    const labels = texts(sceneOf(sized).nodes);
+    expect(labels).toContain("D01 90/205");
+    expect(labels).toContain("W01 151/123.5");
+    expect(labels).toContain("D01");
+    expect(labels).toContain("W01");
+    expect(texts(sceneOf(plain).nodes)).not.toContain("W01 151/123.5");
+    expect(describePlan(sized)).toEqual(describePlan(plain));
+    expect(lint(sized)).toEqual(lint(plain));
+  });
+
+  it("keeps the opt-in when formatting and accepts repeated schedules", () => {
+    const src = box("  schedule openings sizes\n  schedule openings\n" + openings);
+    const formatted = format(src);
+    expect(formatted).toContain("schedule openings sizes");
+    expect(format(formatted)).toBe(formatted);
+    expect(texts(sceneOf(formatted).nodes)).toContain("W01 151/123.5");
+  });
+});
+
 describe("the byte-identity law — the forms draw, and only draw", () => {
   it("the example's describe(), lint() and diagnostics equal the same plan without the forms", () => {
     const bare = withoutSheetAnnotations(EXAMPLE);

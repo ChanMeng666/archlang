@@ -3336,6 +3336,10 @@ plan "Net stamp" {
 | `TYPE` | A door's kind (`hinged`, `sliding`, …); a window's kind, or `window` for a window with none. |
 | `HAND` | A hinged door's hand, by the EN 12519 / DIN 107 convention: stand on the side it opens into (the pull side), face it, and the hinge is on your `left` or `right`. North American (ANSI/BHMA) handing is read from the other side, so an inswing door reads the other way there. Read off the drawn leaf, so it does not depend on which way the wall's points run; `-` for anything else. |
 
+`schedule openings sizes` appends width/height in centimetres to each tag (for example,
+`W01 151/123.5`). A door's height is its head above the floor; a window's is its
+head minus its sill. The schedule still uses the short tag IDs and lists widths in mm.
+
 A tag's position comes from the opening's own wall: a window's first place is just inside,
 off the face that has floor (so clear of the dimension chains outside); a door's sits beside
 the doorway, past the hinge jamb (or, for a sliding kind, the jamb opposite where the

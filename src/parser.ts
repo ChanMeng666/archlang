@@ -1469,8 +1469,13 @@ class Parser {
         { expected: SCHEDULE_SUBJECTS },
       );
     }
-    if ((subject as ScheduleSubject) === "openings") plan.openingSchedule = true;
-    else {
+    if ((subject as ScheduleSubject) === "openings") {
+      plan.openingSchedule = true;
+      if (this.isKeyword("sizes") && this.peek(1).type !== "lparen" && this.peek(1).type !== "equals") {
+        this.next();
+        plan.openingScheduleSizes = true;
+      }
+    } else {
       plan.schedule = "rooms";
       // `net` rides on `rooms` only. A word on the next line can also start a statement: an inline
       // macro call of a component named `net` (`net()`), as `dims auto` guards `walls` above. So `net`

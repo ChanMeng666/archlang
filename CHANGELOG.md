@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `schedule openings sizes` adds opening width/height in centimetres to door and window tags (for example, `W01 151/123.5`). Plain `schedule openings` is unchanged.
+
 - The nightly report shows whether the independent `archlang-mep` package can produce SVG and DXF sheets with the current ArchLang checkout. The result is advisory.
 
 ### Changed

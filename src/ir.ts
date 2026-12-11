@@ -2082,6 +2082,7 @@ function resolveBody(
     ...(ast.schedule ? { schedule: ast.schedule } : {}),
     ...(ast.scheduleNet ? { scheduleNet: true } : {}),
     ...(ast.openingSchedule ? { openingSchedule: true } : {}),
+    ...(ast.openingScheduleSizes ? { openingScheduleSizes: true } : {}),
     ...(ast.legend ? { legend: true } : {}),
     ...(ast.legend && ast.legendAll ? { legendAll: true } : {}),
     ...(ast.notes && ast.notes.length > 0 ? { notes: ast.notes } : {}),

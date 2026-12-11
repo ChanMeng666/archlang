@@ -455,7 +455,7 @@ function tagCandidates(o: RDoor | RWindow, boxes: readonly RoomBox[], ext: (u: P
 
 /**
  * The tags' Scene primitives for one storey, on the `annotations` pass: per door a circle
- * and its tag, per window a box and its tag — {@link TAG_PRIMITIVES} each, which is what the
+ * and its tag, per window a box and its tag (both use boxes when sizes are shown) — {@link TAG_PRIMITIVES} each, which is what the
  * drawing budget counts.
  *
  * Each tag takes its FIRST candidate (see {@link tagCandidates}) when that is clear of every
@@ -476,6 +476,7 @@ export function openingTagNodes(
   /** Room-name nodes an authored `label "…" at (x,y)` pinned: the label pass never moves
    *  them, so a tag must keep off them as it does off furniture. */
   pinned: ReadonlySet<SceneNode> = new Set(),
+  showSizes = false,
 ): SceneNode[] {
   const { doors, windows } = taggable(elements);
   const boxes = floorBoxes(elements);
@@ -578,22 +579,11 @@ export function openingTagNodes(
     prim: { t: "text", at, value, size: fs, anchor: "middle", baseline: "central" },
     paint: { fill: ink },
   });
-  doors.forEach((d, i) => {
-    const tag = tagOf("D", i, doors.length);
-    const { r } = tagFrame(tag, fs);
-    const c = place(d, () => r, r, r);
-    out.push({
-      layer: "annotations",
-      prim: { t: "circle", center: c, r },
-      paint: { fill: knockout, stroke: ink, width: sizes.thin },
-      lineWeight: "thin",
-    });
-    out.push(text(c, tag));
-  });
-  windows.forEach((w, i) => {
-    const tag = tagOf("W", i, windows.length);
+  const boxTag = (o: RDoor | RWindow, id: string): void => {
+    const height = o.head - (o.kind === "window" ? o.sill : 0);
+    const tag = showSizes ? id + " " + fmt2(o.width / 10) + "/" + fmt2(height / 10) : id;
     const { hw, hh } = tagFrame(tag, fs);
-    const c = place(w, (u) => Math.abs(u.x) * hw + Math.abs(u.y) * hh, hw, hh);
+    const c = place(o, (u) => Math.abs(u.x) * hw + Math.abs(u.y) * hh, hw, hh);
     out.push({
       layer: "annotations",
       prim: {
@@ -609,6 +599,26 @@ export function openingTagNodes(
       lineWeight: "thin",
     });
     out.push(text(c, tag));
+  };
+  doors.forEach((d, i) => {
+    const tag = tagOf("D", i, doors.length);
+    if (showSizes) {
+      // A wide tag can stay shallow without extending a circle into the doorway.
+      boxTag(d, tag);
+      return;
+    }
+    const { r } = tagFrame(tag, fs);
+    const c = place(d, () => r, r, r);
+    out.push({
+      layer: "annotations",
+      prim: { t: "circle", center: c, r },
+      paint: { fill: knockout, stroke: ink, width: sizes.thin },
+      lineWeight: "thin",
+    });
+    out.push(text(c, tag));
+  });
+  windows.forEach((w, i) => {
+    boxTag(w, tagOf("W", i, windows.length));
   });
   return out;
 }
