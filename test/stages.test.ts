@@ -91,7 +91,7 @@ describe("the stage ladder and the per-rule table", () => {
     // `W_SEAT_FACING_WALL` at fixtures, as `W_SEAT_FACING_AWAY`; its `W_CORRIDOR_DRAWN_INSIDE` at openings,
     // as `W_ENTRANCE_INTO_PRIVATE`; SR7.8's `W_SEAT_DRAWN_TWICE` at fixtures, as `W_SEAT_FACING_AWAY`;
     // RM9.6's `W_HOB_NO_LANDING` at fixtures, as `W_HOB_FRIDGE_GAP`.
-    expect(counts).toEqual({ brief: 0, rooms: 10, walls: 7, openings: 28, fixtures: 28, drafting: 7 });
+    expect(counts).toEqual({ brief: 0, rooms: 10, walls: 7, openings: 28, fixtures: 28, drafting: 8 });
   });
 
   it("the drafting layer is exactly the drafting stage, and no lint code is a brief finding", () => {

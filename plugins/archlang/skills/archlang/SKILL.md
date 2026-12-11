@@ -172,6 +172,7 @@ Never run a bare `arch`: on Linux, macOS and Git Bash coreutils owns that name, 
    furniture, so `changed: false` with only such notes means the plan is finished (`--only
    furnish`/`--only sheet` runs one step;
    `--reissue` lets it replace a `paper`/`scale` the drawing does not fit).
+   Without `paper`, a declared `scale` prints NOT TO SCALE on the drawing.
 11. **Show the user:** `archlang preview plan.arch -o plan.png` renders a PNG (`--install` fetches the
    optional renderer if missing). To hand the user the plan itself, rendered and with nothing to
    install, run `archlang link plan.arch`: it prints a playground URL that opens the plan; `--json` adds the embed URL.

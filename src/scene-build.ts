@@ -1721,6 +1721,7 @@ function drawStorey(
     nodes,
     title: furnished ? ir.title : undefined,
     scale: furnished ? ir.scale : undefined,
+    hasPaper: !!ir.sheet,
     schedule: furnished ? scheduleData : null,
     legend: legendData,
     ...(furnished && ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),

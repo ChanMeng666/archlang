@@ -234,7 +234,7 @@ suite("PS4.2 — the studio widening drill (`--against`)", () => {
     //   living↔hall opening no longer joins living, and the entrance d_main opens into
     //   living); W_CONNECTOR_AMBIGUOUS on o_living (one side spans living and hall) and on
     //   d_bath (at x 4600 ± 400 its 4200–4500 stretch now borders living on both faces).
-    // - Healed: none; unchanged: 0 (studio lints clean).
+    // - Healed: none. Both versions declare a scale without paper.
     const r = impact(before, after);
     const msg = (code: string, el: string) =>
       r.diagnostics.broke.find((d) => d.code === code && d.element === el)?.message;
@@ -256,7 +256,7 @@ suite("PS4.2 — the studio widening drill (`--against`)", () => {
       '  W_ROOM_OVERLAP on r_hall: Rooms "Living / Kitchen" and "Hall" overlap',
       '  W_ROOM_UNREACHABLE on r_hall: Room "Hall" can\'t be reached from the entrance.',
       "Healed (0): none",
-      "Unchanged diagnostics: 0",
+      "Unchanged diagnostics: 1",
     ]);
     expect(msg("W_CONNECTOR_AMBIGUOUS", "d_bath")).toContain('one side spans "Living / Kitchen" (250 mm) and "Hall"');
     expect(msg("W_CONNECTOR_AMBIGUOUS", "o_living")).toContain('the other side opens into "Living / Kitchen"');
@@ -304,7 +304,7 @@ suite("PS4.2 — the studio widening drill (`--against`)", () => {
       ],
     });
     expect(diagnostics.healed).toEqual([]);
-    expect(diagnostics.unchanged_count).toBe(0);
+    expect(diagnostics.unchanged_count).toBe(1);
     expect(diagnostics.broke.map((d) => [d.code, d.element, d.severity, d.channel])).toEqual([
       ["W_CONNECTOR_AMBIGUOUS", "d_bath", "warning", "lint"],
       ["W_CONNECTOR_AMBIGUOUS", "o_living", "warning", "lint"],
@@ -642,7 +642,7 @@ suite("PS4.2 — a wider door does not change its wall (red team B1)", () => {
       "Held (0): none",
       "Broke (0): none",
       "Healed (0): none",
-      "Unchanged diagnostics: 0",
+      "Unchanged diagnostics: 1",
     ]);
   });
 

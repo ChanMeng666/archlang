@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**172 errors** · **113 warnings**
+**172 errors** · **114 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -266,6 +266,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_ROOM_VIA_PRIVATE`](#w_room_via_private) | warning | Every route to a room passes through one particular bedroom, bathroom or WC. |
 | [`W_SANITIZED_CONFIG`](#w_sanitized_config) | warning | A disallowed config value was stripped. |
 | [`W_SCALE_OVERFLOW`](#w_scale_overflow) | warning | The drawing does not fit the declared paper at the declared scale. |
+| [`W_SCALE_WITHOUT_PAPER`](#w_scale_without_paper) | warning | The declared scale has no paper size. |
 | [`W_SEAT_DRAWN_TWICE`](#w_seat_drawn_twice) | warning | A chair or stool stands on a seat another piece already draws. |
 | [`W_SEAT_FACING_AWAY`](#w_seat_facing_away) | warning | A chair at a table faces away from it. |
 | [`W_SEAT_FACING_WALL`](#w_seat_facing_wall) | warning | A sofa or armchair has its front against a wall. |
@@ -5075,6 +5076,27 @@ theme { wall: "#333333" }   # fixed: a colour
 ```arch static
 paper A4 landscape
 scale 1:50   # warning on a 20 m building: 1:100 or `paper A2` fits, or omit `scale` to auto-fit
+```
+
+## W_SCALE_WITHOUT_PAPER
+
+*warning* — The declared scale has no paper size.
+
+**Cause.** Without a paper size the page follows the drawing's extent. The title block reads NOT TO SCALE and the scale bar still measures model distances.
+
+**Fix.** Add `paper A3` to print at the declared scale, or use `archlang finish` to choose a sheet.
+
+```arch static
+scale 1:50
+room at (0,0) size 4000x3000
+```
+
+**Fixed.**
+
+```arch static
+paper A3
+scale 1:50
+room at (0,0) size 4000x3000
 ```
 
 ## W_SEAT_DRAWN_TWICE

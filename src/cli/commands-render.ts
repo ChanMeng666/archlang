@@ -287,7 +287,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
       bytes: byteLen(bytes),
       diagnostics: warnings.map((d) => diagnosticToJson(source, d)),
       ...(r.dropped ? { dropped: r.dropped } : {}),
-      summary,
+      summary: { ...summary, scale_true: !!summary.sheet },
     });
   } else {
     emitDiagnosticsHuman(io, source, warnings, args.quiet);
@@ -355,7 +355,7 @@ function writePages(
       pages: written,
       diagnostics: warnings.map((d) => diagnosticToJson(source, d)),
       ...(dropped ? { dropped } : {}),
-      summary,
+      summary: { ...summary, scale_true: !!summary.sheet },
     });
   } else {
     emitDiagnosticsHuman(io, source, warnings, args.quiet);

@@ -56,7 +56,7 @@ A flag that takes a value takes it either way: `--level 2` or `--level=2`.
 
 render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
 
-**Input:** `<file.arch|-> (Plan JSON with --from-json)` · **Output:** file (or stdout with -o -) — with --json and no -o nothing is written
+**Input:** `<file.arch|-> (Plan JSON with --from-json)` · **Output:** file (or stdout with -o -) — with --json and no -o nothing is written. summary.scale_true says whether the plan has a physical sheet scale
 
 | Flag | Does |
 | --- | --- |
