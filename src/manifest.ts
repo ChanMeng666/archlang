@@ -442,7 +442,8 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     summary: "render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON",
     flags: COMPILE_ONLY_FLAGS,
     input: "<file.arch|-> (Plan JSON with --from-json)",
-    output: "file (or stdout with -o -) — with --json and no -o nothing is written",
+    output:
+      "file (or stdout with -o -) — with --json and no -o nothing is written. summary.scale_true says whether the plan has a physical sheet scale",
     examples: [
       {
         cmd: "archlang compile plan.arch -o plan.svg --json",

@@ -1,9 +1,8 @@
 /**
  * Playground-only sample plans: plans the gallery offers that are NOT shipped examples.
  *
- * Every file in `examples/` stays warning-free (fix/examples-sound, 2026-10-27: a warned plan is a
- * test fixture, never a shipped example), so the plan that demonstrates Checks, which has to raise
- * a finding, lives here instead, beside the edit-one-room plan. They are offered in the gallery
+ * The plan that demonstrates Checks has a bedroom with a missing window. It lives here
+ * beside the edit-one-room plan. They are offered in the gallery
  * under their own group ("Try Checks"), as buttons, never as links: not in the static example pages
  * or the sitemap (those are `EXAMPLE_ROWS`'), and the Checks panel points at the Checks one when
  * the plan on screen has nothing to ring.
@@ -73,7 +72,6 @@ const EDIT_ONE_ROOM = `# Edit one room, keep the rest. Move the split knob (or c
 plan "Edit one room" {
   units mm
   grid 100
-  scale 1:50
   north up
 
   let w = 5400

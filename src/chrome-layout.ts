@@ -213,6 +213,8 @@ export interface ChromeInput {
   nodes: readonly SceneNode[];
   title?: TitleNode;
   scale?: string;
+  /** Only a physical sheet makes its scale printable. */
+  hasPaper?: boolean;
   /** Room-schedule rows when the plan set `schedule rooms` (see `sheet-tables.ts`). */
   schedule?: RoomSchedule | null;
   /** Derived legend rows when the plan set `legend`. */
@@ -252,6 +254,7 @@ export function titleRows(
   scale: string | undefined,
   level?: LevelStamp,
   text: SheetText = PLAIN_SHEET_TEXT,
+  hasPaper = false,
 ): TitleRow[] {
   const rows: TitleRow[] = [];
   if (title?.project) rows.push({ k: text.word("project"), v: title.project });
@@ -260,7 +263,7 @@ export function titleRows(
   // The drawing's identity on a set: its number and revision, each a row only when written.
   if (title?.number) rows.push({ k: text.word("number"), v: title.number });
   if (title?.revision) rows.push({ k: text.word("revision"), v: title.revision });
-  if (scale) rows.push({ k: text.word("scale"), v: text.num(scale) });
+  if (scale) rows.push({ k: text.word("scale"), v: hasPaper ? text.num(scale) : text.word("not_to_scale") });
   if (level) {
     const stamp = text.num(String(level.level));
     rows.push({ k: text.word("level"), v: level.name ? `${stamp} — ${level.name}` : stamp });
@@ -281,14 +284,14 @@ export function titleRows(
  * that live outside the building — dimensions and the positioning-axis lines/bubbles
  * — so an axis tag grows the page exactly like a dimension does. Pass a narrower set
  * to measure one band on its own (`toScene` measures just `dims` to decide where the
- * axis bubbles go, before those bubbles exist).
+ * axis bubbles go, before those bubbles exist). The full page also measures sized tag frames.
  */
 const REACH_LAYERS: readonly SceneNode["layer"][] = ["dims", "axes"];
 
 export function dimReach(
   bounds: Bounds,
   nodes: readonly SceneNode[],
-  layers: readonly SceneNode["layer"][] = REACH_LAYERS,
+  layers?: readonly SceneNode["layer"][],
 ): PageMargins {
   let top = 0;
   let right = 0;
@@ -300,7 +303,11 @@ export function dimReach(
     bottom = Math.max(bottom, y - bounds.maxY);
     left = Math.max(left, bounds.minX - x);
   };
-  for (const n of nodes) if (layers.includes(n.layer)) reachPoints(n.prim, ext);
+  for (const n of nodes) {
+    if (!layers && n.sizedTagFrame && n.prim.t === "polygon") {
+      for (const p of n.prim.pts) ext(p.x, p.y);
+    } else if ((layers ?? REACH_LAYERS).includes(n.layer)) reachPoints(n.prim, ext);
+  }
   return { top: Math.max(0, top), right: Math.max(0, right), bottom: Math.max(0, bottom), left: Math.max(0, left) };
 }
 
@@ -349,10 +356,13 @@ export function layoutChrome(input: ChromeInput): ChromeLayout {
   if (input.hide?.scale) scaleBar.hidden = true;
   const scaleBottom = input.hide?.scale ? bandTop : bandTop + sHgt + sFs * SCALEBAR_LABEL_F;
 
-  const drawnRows = input.hide?.title ? [] : titleRows(input.title, input.scale, input.level, text);
+  const drawnRows = input.hide?.title ? [] : titleRows(input.title, input.scale, input.level, text, input.hasPaper);
   // A row whose caption and value would print over each other is stacked (card SR7.74d); the
   // others, as every row before, are the very objects `titleRows` made.
-  const english = text === PLAIN_SHEET_TEXT ? drawnRows : titleRows(input.title, input.scale, input.level);
+  const english =
+    text === PLAIN_SHEET_TEXT
+      ? drawnRows
+      : titleRows(input.title, input.scale, input.level, PLAIN_SHEET_TEXT, input.hasPaper);
   const authored = titleRows(input.title, undefined).length;
   const rows = drawnRows.map(
     (r, i): TitleRow => (titleRowStacks(r, english[i]!.k, i < authored) ? { ...r, stacked: true } : r),
@@ -663,7 +673,7 @@ export function northArrowBox(input: NorthPlacementInput): { north: NorthArrowBo
   const historical = at(h.cx, h.cy, "historical");
   const clearOf = (box: BBox, layers: readonly SceneNode["layer"][] | null): boolean => {
     for (const n of nodes) {
-      if (layers && !layers.includes(n.layer)) continue;
+      if (layers && !layers.includes(n.layer) && !n.sizedTagFrame) continue;
       if (primInkInside(n.prim, box)) return false;
     }
     return true;

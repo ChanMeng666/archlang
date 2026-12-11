@@ -595,7 +595,13 @@ function droppedFromPlan(ir: ResolvedPlan): PlanJsonDropped[] {
       count: 1,
       ...(ir.scheduleNet ? { text: "schedule rooms net" } : {}),
     });
-  if (ir.openingSchedule) rows.push({ clause: "schedule openings", count: 1 });
+  if (ir.openingSchedule) {
+    rows.push({
+      clause: "schedule openings",
+      count: 1,
+      ...(ir.openingScheduleSizes ? { text: "schedule openings sizes" } : {}),
+    });
+  }
   if (ir.legend) rows.push({ clause: "legend", count: 1, ...(ir.legendAll ? { text: "legend all" } : {}) });
   const marks = Object.keys(ir.hide ?? {});
   if (marks.length > 0) rows.push({ clause: "hidden", count: marks.length, ids: marks });

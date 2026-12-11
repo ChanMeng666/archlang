@@ -360,6 +360,7 @@ function measure(plans: ResolvedPlan[], multiStorey: boolean, registry: Registry
       ir.sheetText,
       ir.autoDims ?? "all",
       ir.axes,
+      ir.openingScheduleSizes,
     );
     building.w = Math.max(building.w, e.building.w);
     building.h = Math.max(building.h, e.building.h);

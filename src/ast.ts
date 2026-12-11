@@ -1695,7 +1695,7 @@ export interface PlanNode {
   /** Byte span of the `paper` statement, for the sheet diagnostics. */
   paperSpan?: Span;
   /**
-   * e.g. "1:50". Annotation-only (a title-block row) on its own; with {@link paper} it
+   * e.g. "1:50". Without paper the title block reads NOT TO SCALE; with {@link paper} it
    * is the operative drawing scale every size is derived from.
    */
   scale?: string;
@@ -1779,6 +1779,8 @@ export interface PlanNode {
    * unless the plan opts in, so an existing drawing is byte-identical.
    */
   openingSchedule?: boolean;
+  /** Show the width in centimetres on the opening tags. */
+  openingScheduleSizes?: true;
   /**
    * `legend` — draw the LEGEND table, derived closed-form from the plan: the conventions the
    * drawing needs explained (its hatches, the `status` walls, the window kinds and a

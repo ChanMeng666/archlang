@@ -94,6 +94,7 @@ export const DECIDED: Record<AuthoringStage, string[]> = {
     "W_DIM_TEXT_MISMATCH",
     "W_DIM_THICKNESS_UNPLACED",
     "W_OPENING_NOT_DIMENSIONED",
+    "W_SCALE_WITHOUT_PAPER",
     "W_TITLE_OVERFLOW",
   ],
 };

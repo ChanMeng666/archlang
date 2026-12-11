@@ -1609,6 +1609,8 @@ function drawStorey(
         nodes,
         (e) => runtime.registry.byKind.get(e.kind)?.yieldsWalls?.(e),
         pinnedLabelNodes(nodes, labelGroups),
+        ir.openingScheduleSizes ? wording : undefined,
+        ir.sheet && ir.openingScheduleSizes ? (ir._openingTags ?? { bounds: b }) : undefined,
       ),
     );
 
@@ -1721,6 +1723,7 @@ function drawStorey(
     nodes,
     title: furnished ? ir.title : undefined,
     scale: furnished ? ir.scale : undefined,
+    hasPaper: !!ir.sheet,
     schedule: furnished ? scheduleData : null,
     legend: legendData,
     ...(furnished && ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),

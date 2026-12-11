@@ -383,6 +383,10 @@ const P = (body: string): string =>
  * balance is asserted below so the suite cannot pass by being all-positive.
  */
 const AGREEMENT: [string, string][] = [
+  ["opening tag widths", P("schedule openings sizes")],
+  ["net room stamp", P("schedule rooms net")],
+  ["sizes on rooms", P("schedule rooms sizes")],
+  ["net on openings", P("schedule openings net")],
   // —— openings: the `wall` clause is `at`-form-only (a defect the grammar once had) ————
   ["door at + wall clause", P(`  door at (2500,0) width 900 wall w1`)],
   ["door on + wall clause", P(`  door on w1 at 50% width 900 wall w1`)],

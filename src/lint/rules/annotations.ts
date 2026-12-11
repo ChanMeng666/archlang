@@ -1128,8 +1128,8 @@ export const titleOverflow: LintRule = {
     if (!block) return out;
     const { level, levelName, scale } = ctx.ir;
     const stamp = level !== undefined ? { level, ...(levelName !== undefined ? { name: levelName } : {}) } : undefined;
-    const english = titleRows(title, scale, stamp);
-    titleRows(title, scale, stamp, sheetText(block.entries)).forEach((row, i) => {
+    const english = titleRows(title, scale, stamp, undefined, !!ctx.ir.sheet);
+    titleRows(title, scale, stamp, sheetText(block.entries), !!ctx.ir.sheet).forEach((row, i) => {
       const caption = english[i]!.k;
       if (row.k === caption || overflowing.has(caption)) return;
       if (titleRowFits(row.k, row.v)) return;
@@ -1329,6 +1329,26 @@ const pointInRoomFloor = (p: Point, room: RRoom): boolean =>
       : room.poly
         ? pointInPolygon(p.x, p.y, room.poly)
         : pointInRoomBox(p, roomBox(room));
+
+/** Report the plan-level scale declaration once, even for a set of storeys. */
+export const scaleWithoutPaper: LintRule = {
+  name: "scale-without-paper",
+  family: "annotation",
+  layer: "drafting",
+  stage: "drafting",
+  codes: ["W_SCALE_WITHOUT_PAPER"],
+  check({ ir, building, at }) {
+    if (!ir.scaleSpan || (building.multiStorey && !building.lowestStorey)) return [];
+    return [
+      {
+        severity: "warning",
+        code: "W_SCALE_WITHOUT_PAPER",
+        ...at({ span: ir.scaleSpan }),
+        message: `The plan declares scale ${ir.scale} without paper. The drawing does not print at that scale.`,
+      },
+    ];
+  },
+};
 
 /** "a", "a and b", "a, b and c" — first-hit order, duplicates dropped. */
 function listOf(words: readonly string[]): string {
