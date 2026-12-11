@@ -26,6 +26,13 @@ off-site messages) are in `archlang-lab/agents/local-machine.md`.
   local commands go one at a time; never edit `docs/plans/*/cards.md` (adjacent card
   headings conflict on every merge; the coordinator records status in a records PR); no push or tag unless
   the card says so.
+- **A non-Claude executor (the Codex CLI) loads no `.claude/` hook, rule or agent definition.** Its brief
+  carries what those would enforce: the local gate is only `npm run check:quick` (plus the build it needs and
+  `npm run docs:build`); vitest, e2e and `npm run check` are CI's; no assertion is deleted or weakened to follow a
+  move (re-point a positive control instead, and say so); scratch goes only to the named directory, nowhere else;
+  it does not edit `cards.md`; a docs page edit checks the page's meta in `docs-site/.vitepress/config.ts`.
+  Its branch gets the same fresh-context Claude review as any executor's. Invocation and model choice:
+  `archlang-lab/agents/local-machine.md`.
 - **A hook's block is final; say so in every brief.** Briefs forbid wrappers, other shells, env vars and
   `#allow-local-heavy` to get past any hook (what the hook cannot see: its header), and reviewers read the
   executor's wrapper scripts and logs.
