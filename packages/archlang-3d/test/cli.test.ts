@@ -105,6 +105,17 @@ describe("archlang3d manifest", () => {
     expect(r.err).toMatch(/both write stdout/);
   });
 
+  it("--version (and -V) prints the package version alone, as the core CLI does (RM9.60)", async () => {
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+    for (const flag of ["--version", "-V"]) {
+      const r = await cli([flag]);
+      expect(r.code, flag).toBe(0);
+      expect(r.out).toBe(`${pkg.version}\n`);
+      expect(r.err).toBe("");
+    }
+    expect(buildManifest().version).toBe(pkg.version);
+  });
+
   it("schema prints Scene3D's JSON Schema", async () => {
     const r = await cli(["schema", "scene3d"]);
     expect(r.code).toBe(0);

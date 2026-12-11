@@ -102,7 +102,16 @@ import type { DependsEntry, DerivedWallDepends } from "./analyze/depends.js";
 import { dependsFacts, indexStatements } from "./analyze/depends.js";
 import { resolvePlan } from "./analyze.js";
 import type { Diagnostic, Severity } from "./diagnostics.js";
-import { diffSides, type OpeningChange, type PlanDiff, type RoomChange, type WallChange } from "./diff.js";
+import {
+  type AreaFact,
+  areaDelta,
+  type DiffAreas,
+  diffSides,
+  type OpeningChange,
+  type PlanDiff,
+  type RoomChange,
+  type WallChange,
+} from "./diff.js";
 import { closest, type Expr } from "./expr.js";
 import type { ResolvedElement, ResolvedPlan, RFurniture, ROpening, RRoom, RWall } from "./ir.js";
 import { lex } from "./lexer.js";
@@ -179,6 +188,28 @@ export interface ImpactChange {
   root: "let" | "edited" | "axis" | "unexplained";
   /** Present when the chain hit {@link MAX_WHY_DEPTH}. */
   truncated?: true;
+  /** A room only (RM9.46, appended): its area on each side it is on, `describe()`'s figure. */
+  area_m2?: ImpactAreaDelta;
+  /** A room only, when `describe()` gives its net area on each side it is on (RM9.46, appended). */
+  net_area_m2?: ImpactAreaDelta;
+}
+
+/**
+ * An area before and after an edit, in m² as `describe()` rounds it (RM9.46). `before` is absent
+ * for a room the edit added and `after` for one it removed; `delta` is `after − before` with an
+ * absent side read as 0, rounded to 0.01 m².
+ */
+export interface ImpactAreaDelta {
+  before?: number;
+  after?: number;
+  delta: number;
+}
+
+/** `ImpactReport.totals` (RM9.46): the lowest storey's floor area (the storey `changed[]` reads),
+ *  and its net floor area when `describe()` gives one on both sides. */
+export interface ImpactTotals {
+  area_m2: ImpactAreaDelta;
+  net_area_m2?: ImpactAreaDelta;
 }
 
 /** One element that stayed put although a dependency changed. */
@@ -262,6 +293,9 @@ export interface ImpactReport {
   keeps?: ImpactKeeps;
   /** The lock check, present only when {@link ImpactOptions.lock} was given (`src/lock.ts`). */
   lock?: ImpactLock;
+  /** The lowest storey's floor areas before and after, the storey `changed[]` reads (RM9.46,
+   *  appended); present only when both sides resolve. */
+  totals?: ImpactTotals;
   /** The report as human lines (sections Lets / Changed / Held / Broke / Healed, then the
    *  keeps' when present). */
   summary: string[];
@@ -691,6 +725,13 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
     ...(ok && (A.keeps || B.keeps) ? { keeps: keepDelta(A, B) } : {}),
     summary: [],
   };
+  // The areas behind the diff (RM9.46), filled by `diffSides` when both sides resolve.
+  const areas: DiffAreas = {
+    pairs: new Map(),
+    rooms: { before: new Map(), after: new Map() },
+    totals: { before: { area_m2: 0 }, after: { area_m2: 0 } },
+  };
+  let totals: Pick<ImpactReport, "totals"> = {};
   if (ok) {
     // `diffPlans`, with each side read in its own environment.
     const diff = diffSides(
@@ -698,19 +739,69 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
       after,
       { world: beforeOpts.world, plugins: opts.plugins },
       { world: opts.world, plugins: opts.plugins },
+      areas,
     );
-    buildChanges(A, B, diff, report);
+    buildChanges(A, B, diff, report, areas);
+    if (diff.ok) totals = { totals: totalsOf(areas) };
   }
-  // After `keeps`, before `summary`, as the JSON prints it.
+  // After `keeps`, before `summary`, as the JSON prints it; then `totals` (RM9.46, appended).
   const { summary: _summary, ...head } = report;
   const out: ImpactReport = opts.lock
-    ? { ...head, lock: checkLocks(opts.lock, ok ? A.lock : null, ok ? B.lock : null, report.changed), summary: [] }
-    : report;
+    ? {
+        ...head,
+        lock: checkLocks(opts.lock, ok ? A.lock : null, ok ? B.lock : null, report.changed),
+        ...totals,
+        summary: [],
+      }
+    : { ...head, ...totals, summary: [] };
   out.summary = summaryOf(out);
   return out;
 }
 
-function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport): void {
+/** An {@link ImpactAreaDelta} between two sides' figures (either absent: a room on one side only). */
+function areaDeltaOf(before: number | undefined, after: number | undefined): ImpactAreaDelta {
+  return {
+    ...(before !== undefined ? { before } : {}),
+    ...(after !== undefined ? { after } : {}),
+    delta: areaDelta(before ?? 0, after ?? 0),
+  };
+}
+
+/**
+ * A changed room's `area_m2` and `net_area_m2` (RM9.46). A row the diff reported reads the two
+ * rooms the diff paired for it (`pair`), so the figures are those its `detail` describes; a row
+ * `impact` classified itself reads its id on each side, as its `change` says (an added room has no
+ * before, a removed one no after). Net only when every side it is on has one.
+ */
+function roomAreas(
+  id: string,
+  change: ImpactChange["change"],
+  pair: { before?: AreaFact; after?: AreaFact } | undefined,
+  areas: DiffAreas,
+): Pick<ImpactChange, "area_m2" | "net_area_m2"> {
+  const before = pair ? pair.before : change === "added" ? undefined : areas.rooms.before.get(id);
+  const after = pair ? pair.after : change === "removed" ? undefined : areas.rooms.after.get(id);
+  if (!before && !after) return {};
+  const sides = [before, after].filter((f): f is AreaFact => f !== undefined);
+  const net = sides.every((f) => f.net_area_m2 !== undefined);
+  return {
+    area_m2: areaDeltaOf(before?.area_m2, after?.area_m2),
+    ...(net ? { net_area_m2: areaDeltaOf(before?.net_area_m2, after?.net_area_m2) } : {}),
+  };
+}
+
+/** `ImpactReport.totals` (RM9.46): net only when both sides give a net floor area. */
+function totalsOf(areas: DiffAreas): ImpactTotals {
+  const { before, after } = areas.totals;
+  return {
+    area_m2: areaDeltaOf(before.area_m2, after.area_m2),
+    ...(before.net_area_m2 !== undefined && after.net_area_m2 !== undefined
+      ? { net_area_m2: areaDeltaOf(before.net_area_m2, after.net_area_m2) }
+      : {}),
+  };
+}
+
+function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport, areas: DiffAreas): void {
   // 1. Bound names: a changed binding, then (at most one pass per name) any name whose
   // bindings read a changed one. `before`/`after` are the `let` text as written, when there is
   // one in the compiled source.
@@ -739,6 +830,11 @@ function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport): v
   const nodes = new Map<string, Node>();
   const detail = new Map<string, string>();
   const roomById = new Map(diff.rooms.map((r) => [r.id, r]));
+  // The rooms the diff paired for a room row it reported (RM9.46): the row's own two rooms.
+  const pairOf = (id: string) => {
+    const r = roomById.get(id);
+    return r ? areas.pairs.get(r) : undefined;
+  };
   const openingById = new Map(diff.openings.map((o) => [`${o.kind}\u0000${o.id}`, o]));
   const wallByKey = new Map<string, WallChange>();
   for (const w of diff.walls) wallByKey.set(w.id ?? `\u0000${w.name}`, w);
@@ -926,16 +1022,19 @@ function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport): v
       cur = next.key;
     }
     const derived = B.derived.has(id) || (!B.kind.has(id) && A.derived.has(id));
+    const kind = B.kind.get(id) ?? A.kind.get(id)!;
     report.changed.push({
       name: nameOfId(id),
       ...(derived ? {} : { id }),
-      kind: B.kind.get(id) ?? A.kind.get(id)!,
+      kind,
       ...(derived ? { derived: true as const } : {}),
       change: n.change,
       detail: detail.get(id)!,
       why,
       root,
       ...(truncated ? { truncated: true as const } : {}),
+      // A room's areas (RM9.46), appended after every earlier key.
+      ...(kind === "room" ? roomAreas(id, n.change, pairOf(id), areas) : {}),
     });
   }
 

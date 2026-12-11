@@ -4575,7 +4575,8 @@ sensible on-screen width (~1600 px) instead of the high-resolution native size �
 where the optional renderer is absent it reports the catalogued `E_PNG_DEPENDENCY`
 (with a `fix`), or fetches it with `--install`. Render many files at once with
 `archlang batch …`, and embed plans in Markdown with `archlang md doc.md` (renders each
-fenced `arch` block to an image link). `archlang manifest --json` prints this whole CLI
+fenced `arch` block to an image link; `--keep-source` keeps each block's source after its
+image, folded). `archlang manifest --json` prints this whole CLI
 surface — commands, flags, formats, lint profiles, error codes — as structured data.
 
 To read that surface rather than parse it: `archlang help` lists every command,
