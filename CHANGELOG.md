@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The MCP `score` tool marks a malformed brief with `error_kind: "arguments"`, and its description says when to use `validate` instead and gives an example call (card RM9.18).
 - The MCP `validate` tool marks a wrong call (a malformed intent, an unknown profile or taste) with `error_kind: "arguments"`; a failed gate stays a verdict without it, with `next` naming what to fix first. Its description says when to use `lint`, `describe` or `score` instead and gives an example call (card RM9.18).
 - The MCP `lint` tool refuses an unknown `profile` (`error_kind: "arguments"`, with the real names), as the CLI's `lint --profile` does, instead of falling back to the default ruleset. A plan that does not compile returns its errors (`error_kind: "source"`), as `arch lint` does, instead of an empty all-clear. Its description says when to use `validate` or `suggest` instead and gives an example call (card RM9.18).
 - The MCP `describe` tool's failure (a plan with error diagnostics) carries `error_kind: "source"` after `ok:false`, and its description says when to use `compile`, `lint` or `validate` instead, what an empty plan returns, and gives an example call (card RM9.18).

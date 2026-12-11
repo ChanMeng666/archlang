@@ -796,7 +796,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Score a plan against a brief (intent meter)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Score a plan against a brief (intent meter)" },
       description:
-        "Measure how much of a brief's intent JSON a plan satisfies, without gating. Returns { ok, satisfied, total, score, subscores, violations }, where `score` is satisfied/total in [0,1] (an empty intent scores 1); call it across edits to watch a plan approach the brief. The intent's shape is the `archlang://intent-schema` resource. A malformed intent returns `{ ok:false, intentErrors }` as data, never an exception.",
+        "Measure how much of a brief's intent JSON a plan satisfies, without gating. Returns { ok, satisfied, total, score, subscores, violations }, where `score` is satisfied/total in [0,1] (an empty intent scores 1); call it across edits to watch a plan approach the brief. The intent's shape is the `archlang://intent-schema` resource. " +
+        "Use it to measure progress; `validate` with `intent` is the gate that fails a plan on a missed assertion. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }", "brief": { "rooms": 1 } }. ' +
+        '`ok` is whether every gating assertion holds, a verdict. A malformed brief is `ok:false` with `error_kind` "arguments" and `intentErrors`, and a plan that does not resolve `ok:false` with `error_kind` "source" and its errors in `diagnostics`; neither is scored. The same call returns the same result, so change the plan or the brief before calling again.',
       inputSchema: {
         source: z.string().describe("ArchLang source."),
         brief: z
@@ -804,9 +807,13 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           .describe("A brief's intent JSON (shape: the archlang://intent-schema resource) to measure against."),
       },
     },
-    hashingSource(async ({ source, brief }) => {
+    hashingGuarded(async ({ source, brief }) => {
       const checked = checkIntent(source, brief);
-      if ("intentErrors" in checked) return json({ ok: false, intentErrors: checked.intentErrors });
+      if ("intentErrors" in checked) return failed("arguments", { intentErrors: checked.intentErrors });
+      // A plan that does not resolve is not scored: its rooms read as none, which would pass for a missed
+      // assertion. Say why, as data.
+      const errors = resolvePlan(source).diagnostics.filter((d) => d.severity === "error");
+      if (errors.length > 0) return failed("source", { diagnostics: toJson(source, errors) });
       const { result } = checked;
       const score = result.total === 0 ? 1 : Math.round((result.satisfied / result.total) * 10000) / 10000;
       return json({

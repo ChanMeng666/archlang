@@ -227,8 +227,28 @@ describe("archlang mcp server", () => {
   it("score returns intentErrors (data) for a malformed brief", async () => {
     const client = await connect();
     const out = payload(await client.callTool({ name: "score", arguments: { source: TINY, brief: { rooms: 2.5 } } }));
-    expect(out.ok).toBe(false);
+    expect(out).toMatchObject({ ok: false, error_kind: "arguments" });
+    expect(out.score).toBeUndefined();
     expect((out.intentErrors as unknown[]).length).toBeGreaterThan(0);
+  });
+
+  it("score's description example scores a one-room plan against a one-room brief (RM9.18)", async () => {
+    const client = await connect();
+    const example = /Example: (\{.*?\})\. /.exec(
+      (await client.listTools()).tools.find((t) => t.name === "score")?.description ?? "",
+    )?.[1];
+    expect(example, "score's description carries an example call").toBeDefined();
+    const out = payload(await client.callTool({ name: "score", arguments: JSON.parse(example as string) }));
+    expect(out).toMatchObject({ ok: true, satisfied: 1, total: 1, score: 1 });
+  });
+
+  it("score refuses a plan that does not resolve as a source failure, not a missed assertion (RM9.18)", async () => {
+    const client = await connect();
+    const bad = 'plan "Bad" { room at (0,0) size 0x0 }';
+    const out = payload(await client.callTool({ name: "score", arguments: { source: bad, brief: { rooms: 1 } } }));
+    expect(out).toMatchObject({ ok: false, error_kind: "source" });
+    expect((out.diagnostics as Array<{ code: string }>).map((d) => d.code)).toEqual(["E_ROOM_SIZE"]);
+    expect(out.score).toBeUndefined();
   });
 
   it("serves the language spec resource", async () => {
