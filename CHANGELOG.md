@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The MCP `link` tool's answer where the installed core cannot make links carries `error_kind: "environment"`, and its description says when to use `compile` instead, that `ok:false` with `errors` still links, and gives an example call (card RM9.18).
 - The MCP `explain` tool's answer for an unknown code carries `error_kind: "arguments"`, and its description says when to use `fix` instead and gives an example call (card RM9.18).
 - The MCP `complete` tool's description says when to read the spec or `compile` instead, what an empty list and an offset past the end mean, and gives an example call (card RM9.18).
 - The MCP `suggest` tool returns a plan that does not compile as `ok:false` with `error_kind: "source"` and its errors, instead of an empty list that read as nothing to suggest. Its description says when to use it rather than `repair` and gives an example call (card RM9.18).
