@@ -63,6 +63,26 @@ const remodel = (): Scene =>
   compile(readFileSync(join(ROOT, "examples/remodel.arch"), "utf8"), { noCache: true }).scene!;
 
 describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
+  it("restoring only the English TEXT value recovers all seven round-one pins", () => {
+    const original = (scene: Scene) =>
+      toDxf(scene).replace(
+        "\n1\nUnmarked room areas follow room outlines\n",
+        "\n1\nUnmarked room areas use centreline basis\n",
+      );
+    const scene = remodel();
+    const bay = compile(readFileSync(join(ROOT, "test/floor-unassigned/bay-bungalow-arc-living.arch"), "utf8")).scene!;
+    expect(sha256(original(scene))).toBe("9080d0f6a711cae1c25861c3fff46ed31c4be42cbec46361bc5b8cf37351581b");
+    expect(sha256(original({ ...scene }))).toBe("eef4badc9a234ab63f861d7c8376df85b5cdab9848b9094b99560b62727487f0");
+    expect(sha256(original(bay))).toBe("dc5e751f83f2469f4a68af1ca05eb109a7aea20666aea0c940b3ae99da2da68f");
+    const api = arcApi(original);
+    expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
+      "ac4dfc7e6ec86f8519b9e28fa04190e950efcf49ab3e89dfa0ead0499030175c",
+      "d820448bc5d03b0962897f618958ee108ac8635ebd1ae70c6fd6f282d4d01cf1",
+      "68f5872f58fd73ffc305dcdde5c80dd92ee5ef00b0c9c761c584260c0ad7a41b",
+      "ed11b716c7f458816d7956e5d8e0c6eeab995eb0967377ced197468cc2c2f276",
+    ]);
+  });
+
   it("stripping it recovers the remodel files and Bay Bungalow byte for byte", () => {
     const scene = remodel();
     const bay = compile(readFileSync(join(ROOT, "test/floor-unassigned/bay-bungalow-arc-living.arch"), "utf8")).scene!;

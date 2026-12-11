@@ -7,6 +7,7 @@
  */
 
 import { type DxfRecord, dxfPairs, dxfRecords, groupOf } from "./dxf.js";
+import { SHEET_WORDS } from "../../src/sheet-text.js";
 
 /** One edit to undo: the records it touched, and what they held before. */
 export interface DxfUndo {
@@ -61,9 +62,7 @@ export const UNDO_RESERVED_BLOCKS_ON_LAYER_0: readonly DxfUndo[] = [
  * last, so only the note record and the next-free handle in HEADER can differ. */
 export function withoutAreaBasis(dxf: string): string {
   const records = dxfRecords(dxfPairs(dxf));
-  const at = records.findIndex(
-    (r) => r.type === "TEXT" && groupOf(r, 1) === "Unmarked room areas use centreline basis",
-  );
+  const at = records.findIndex((r) => r.type === "TEXT" && groupOf(r, 1) === SHEET_WORDS.area_basis);
   if (at < 0 || records[at + 1]?.type !== "ENDSEC") throw new Error("expected the closing area basis note");
   const handle = groupOf(records[at]!, 5)!;
   const seed = (parseInt(handle, 16) + 1).toString(16).toUpperCase();

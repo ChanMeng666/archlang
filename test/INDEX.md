@@ -661,7 +661,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/d4-oracle.ts` — imports `src/analyze.ts`, `src/analyze/circulation-overlay.ts`, `src/analyze/circulation.ts`, `src/ast.ts`, `src/describe.ts`, `src/diagnostics.ts`, `src/expr-source.ts`, `src/expr.ts`, `src/format.ts`, `src/frame.ts`, `src/index.ts`, `src/ir.ts`, `src/lint.ts`, `src/lint/context.ts`, `src/lint/storeys.ts`, `src/parser.ts`, `src/vertical.ts`, `test/helpers/corpus.ts`.
 - `test/helpers/diag.ts` — imports `src/index.ts`, `src/types.ts`.
 - `test/helpers/digest.ts` — imports `test/helpers/byte-identity-digest.ts`.
-- `test/helpers/dxf-projection.ts` — imports `test/helpers/dxf.ts`.
+- `test/helpers/dxf-projection.ts` — imports `src/sheet-text.ts`, `test/helpers/dxf.ts`.
 - `test/helpers/expected-oracle.ts` — imports `src/diagnostics.ts`, `src/grammar/tokens.ts`, `src/lexer.ts`, `src/parser.ts`, `src/registry.ts`.
 - `test/helpers/families-law-rm89.ts` — imports `test/helpers/new-families-law.ts`.
 - `test/helpers/finish-digest.ts` — imports `src/index.ts`, `src/world.ts`, `test/helpers/digest.ts`.

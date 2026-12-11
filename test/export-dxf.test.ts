@@ -78,7 +78,7 @@ describe("DXF export", () => {
         .filter((e) => e.type === "TEXT" && e.layer === "A-ANNO-TEXT")
         .flatMap((e) => e.body.filter(([code]) => code === 1).map(([, value]) => value));
     const area = "36.0 m\\U+00B2";
-    expect(texts("")).toEqual([area, area, "Unmarked room areas use centreline basis"]);
+    expect(texts("")).toEqual([area, area, "Unmarked room areas follow room outlines"]);
     expect(texts("schedule rooms net")).toEqual([area, "33.5 m\\U+00B2 net"]);
   });
 
