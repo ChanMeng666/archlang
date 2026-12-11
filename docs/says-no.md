@@ -253,7 +253,6 @@ that holds the living room's bottom edge at y 3000. The edit makes the entry dee
 plan "Sketch Studio" {
   units mm
   grid 100
-  scale 1:50
   north up
 
   let w = 5400
