@@ -440,6 +440,7 @@ function outerExtent(
     d.sheetText,
     d.autoDims,
     axesMeasured(d.axes, diagnostics),
+    d.openingScheduleSizes,
   );
 }
 
@@ -2037,6 +2038,20 @@ function resolveBody(
   //    A multi-storey plan hands one shared sheet in instead (`extras.sheet`), measured
   //    on the whole BUILDING, so every page is issued at the same scale and the overflow
   //    warning is raised once by the caller rather than once per storey.
+  // A paper fit places sized frames against walls and openings before the drawing budget.
+  // Prepay the wall segments and up to four floor probes per opening (over the actual ring
+  // sizes). A multi-storey fit runs outside the per-storey meter, so charge its geometry probe.
+  if (ast.openingScheduleSizes && (extras.probe || (ast.paper && !extras.sheet))) {
+    chargeSteps(elements.length);
+    let floorEdges = 0;
+    let openings = 0;
+    for (const e of elements) {
+      if (e.kind === "room" || e.kind === "void") floorEdges += e.poly?.length ?? 4;
+      if (e.kind === "door" || e.kind === "window") openings++;
+    }
+    for (const w of walls) chargeSteps(w.points.length);
+    chargeSteps(openings * (1 + 4 * floorEdges));
+  }
   const sheet =
     extras.sheet ??
     resolveSheet(

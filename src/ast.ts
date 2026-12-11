@@ -1779,7 +1779,7 @@ export interface PlanNode {
    * unless the plan opts in, so an existing drawing is byte-identical.
    */
   openingSchedule?: boolean;
-  /** Show width/height in centimetres on the opening tags. */
+  /** Show the width in centimetres on the opening tags. */
   openingScheduleSizes?: true;
   /**
    * `legend` — draw the LEGEND table, derived closed-form from the plan: the conventions the

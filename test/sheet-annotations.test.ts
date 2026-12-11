@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, lint } from "../src/index.js";
+import { completion } from "../src/lsp.js";
 import { format } from "../src/format.js";
 import { parse } from "../src/parser.js";
 import { resolve } from "../src/ir.js";
@@ -106,17 +107,93 @@ describe("schedule openings sizes", () => {
   const openings =
     "  door on w at 1000 width 900 head 2050\n" + "  window on w at 3500 width 1510 sill 900 head 2135\n";
 
-  it("adds width/height in centimetres without renaming schedule rows", () => {
+  it("adds width in centimetres without renaming schedule rows", () => {
     const plain = box("  schedule openings\n" + openings);
     const sized = plain.replace("schedule openings", "schedule openings sizes");
     const labels = texts(sceneOf(sized).nodes);
-    expect(labels).toContain("D01 90/205");
-    expect(labels).toContain("W01 151/123.5");
+    expect(labels).toContain("D01 90");
+    expect(labels).toContain("W01 151");
     expect(labels).toContain("D01");
     expect(labels).toContain("W01");
-    expect(texts(sceneOf(plain).nodes)).not.toContain("W01 151/123.5");
+    expect(texts(sceneOf(plain).nodes)).not.toContain("W01 151");
     expect(describePlan(sized)).toEqual(describePlan(plain));
     expect(lint(sized)).toEqual(lint(plain));
+  });
+
+  it("formats the resolved width in cm with the sheet decimal mark", () => {
+    const source = box('  sheet text { decimal "," }\n  schedule openings sizes\n' + openings);
+    expect(
+      texts(sceneOf(source.replace('decimal ","', 'decimal "."').replace("width 900", "width 3ft")).nodes),
+    ).toContain("D01 91.4");
+    for (const [width, cm] of [
+      ["3ft", "91,4"],
+      ["1001.25", "100,13"],
+      ["1001.05", "100,1"],
+    ]) {
+      expect(texts(sceneOf(source.replace("width 900", `width ${width}`)).nodes)).toContain(`D01 ${cm}`);
+    }
+  });
+
+  it("keeps every tag byte when head and sill change", () => {
+    const source = box("  schedule openings sizes\n" + openings);
+    const taller = source.replace("2050", "2250").replace("2135", "2300").replace("sill 900", "sill 800");
+    expect(sceneOf(taller).nodes).toEqual(sceneOf(source).nodes);
+    expect(compile(taller).svg).toBe(compile(source).svg);
+  });
+
+  it("reports the authored schedule clause in Plan JSON", () => {
+    const plain = box("  schedule openings\n" + openings);
+    expect(planToJson(plain).dropped).toContainEqual({ clause: "schedule openings", count: 1 });
+    expect(planToJson(plain.replace("schedule openings", "schedule openings sizes")).dropped).toContainEqual({
+      clause: "schedule openings",
+      count: 1,
+      text: "schedule openings sizes",
+    });
+  });
+
+  it("keeps a following sizes() call or sizes assignment as a statement", () => {
+    for (const [decl, statement] of [
+      ["component sizes() {}", "sizes()"],
+      ["let sizes = 1", "sizes = 2"],
+    ]) {
+      const parsed = parse(box(`${decl}\nschedule openings\n${statement}\n`));
+      expect(parsed.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      expect(parsed.plan!.openingScheduleSizes).toBeUndefined();
+    }
+    expect(parse(box("schedule openings\nschedule openings sizes\n")).plan!.openingScheduleSizes).toBe(true);
+  });
+
+  it("completes the modifier for its subject, including a partially typed word", () => {
+    for (const [subject, prefix, modifier] of [
+      ["openings", "", "sizes"],
+      ["openings", "si", "sizes"],
+      ["rooms", "", "net"],
+    ] as const) {
+      const before = `plan "P" { schedule ${subject} ${prefix}`;
+      const items = completion(before + " }", before.length).map((item) => item.label);
+      expect(items).toContain(modifier);
+      expect(items).not.toContain(modifier === "sizes" ? "net" : "sizes");
+    }
+  });
+
+  it("reserves the protruding frame in both the paper verdict and the left page margin", () => {
+    const plain = `plan "Edge" { paper A4 landscape scale 1:50
+      north hidden title hidden scale hidden
+      wall id=w exterior thickness 200 { (0,0) (12850,0) }
+      door on w at 505 width 1001.25 hinge left
+      schedule openings
+    }`;
+    const sized = compile(plain.replace("schedule openings", "schedule openings sizes"));
+    const scene = sized.scene!;
+    expect(sceneOf(plain).sheet).toMatchObject({ fits: true, drawingFits: true, grown: false });
+    expect(scene.sheet).toMatchObject({ fits: true, drawingFits: false, grown: true });
+    expect(sized.diagnostics.map((d) => d.code)).toContain("W_DRAWING_OVERFLOW");
+    const frame = scene.nodes.find((n) => n.sizedTagFrame)!.prim;
+    if (frame.t !== "polygon") throw new Error("missing rectangular opening tag");
+    const left = Math.min(...frame.pts.map((p) => p.x));
+    expect(scene.chrome!.margin.left).toBeGreaterThan(scene.sizes.margin);
+    expect(scene.sheet!.page.x).toBeLessThan(left);
+    expect(scene.width - 297 * 50).toBeCloseTo(8.125);
   });
 
   it("keeps the opt-in when formatting and accepts repeated schedules", () => {
@@ -124,7 +201,7 @@ describe("schedule openings sizes", () => {
     const formatted = format(src);
     expect(formatted).toContain("schedule openings sizes");
     expect(format(formatted)).toBe(formatted);
-    expect(texts(sceneOf(formatted).nodes)).toContain("W01 151/123.5");
+    expect(texts(sceneOf(formatted).nodes)).toContain("W01 151");
   });
 });
 

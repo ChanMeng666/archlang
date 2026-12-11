@@ -316,6 +316,8 @@ export function aiaLayer(pass: RenderPass): string {
  * layer (AIA) the node belongs to. All are additive: a node that sets none
  * renders exactly as before. */
 export interface SceneNode {
+  /** This opening tag frame contributes to page-margin reach. */
+  sizedTagFrame?: true;
   layer: RenderPass;
   prim: ScenePrim;
   paint: Paint;

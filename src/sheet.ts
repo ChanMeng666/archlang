@@ -282,8 +282,8 @@ export interface DrawnExtent {
   /** How far hand-written `dim` ink (line, ticks, number) reaches past the rest of the drawing. */
   ink: DrawnBeyond;
   /**
-   * How far the positioning axes reach past the rest of the drawing (hand-dimension ink aside)
-   * ACROSS their own direction: an `x` axis's line, bubble and label to the left and right, a `y`
+   * Independent reach past the rest of the drawing: sized opening frames and the positioning axes
+   * ACROSS their own direction. For the axes this counts an `x` axis's line, bubble and label to the left and right, a `y`
    * axis's above and below. An axis set past the building stands there, and the page grows to
    * hold it, so it is part of `w`/`h`, and {@link drawingOverrun} gives it back as it does the
    * ink. Along an axis the line's lead and the bubble are reserved instead ({@link axisReach}),

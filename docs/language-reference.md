@@ -3336,9 +3336,14 @@ plan "Net stamp" {
 | `TYPE` | A door's kind (`hinged`, `sliding`, …); a window's kind, or `window` for a window with none. |
 | `HAND` | A hinged door's hand, by the EN 12519 / DIN 107 convention: stand on the side it opens into (the pull side), face it, and the hinge is on your `left` or `right`. North American (ANSI/BHMA) handing is read from the other side, so an inswing door reads the other way there. Read off the drawn leaf, so it does not depend on which way the wall's points run; `-` for anything else. |
 
-`schedule openings sizes` appends width/height in centimetres to each tag (for example,
-`W01 151/123.5`). A door's height is its head above the floor; a window's is its
-head minus its sill. The schedule still uses the short tag IDs and lists widths in mm.
+`schedule openings sizes` adds the width in centimetres to each tag, for example `D01 90`
+and `W01 151`. Both use shallow rectangular frames. The table uses the short IDs and lists
+widths in mm. The tag converts the resolved width to cm and rounds the binary value to
+at most two decimal places, dropping trailing zeros. An exact half rounds up (1001.25 mm
+prints `100.13`), while 1001.05 mm falls just below the half and prints `100.1`.
+Imperial lengths resolve to whole millimetres first, so `3ft` becomes 914 mm and prints
+`91.4`, or `91,4` on a sheet with `decimal ","`. On paper, the fit reserves the frame at its
+wall-relative position. A tag can move around other ink within the same outward reach.
 
 A tag's position comes from the opening's own wall: a window's first place is just inside,
 off the face that has floor (so clear of the dimension chains outside); a door's sits beside

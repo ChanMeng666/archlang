@@ -281,14 +281,14 @@ export function titleRows(
  * that live outside the building — dimensions and the positioning-axis lines/bubbles
  * — so an axis tag grows the page exactly like a dimension does. Pass a narrower set
  * to measure one band on its own (`toScene` measures just `dims` to decide where the
- * axis bubbles go, before those bubbles exist).
+ * axis bubbles go, before those bubbles exist). The full page also measures sized tag frames.
  */
 const REACH_LAYERS: readonly SceneNode["layer"][] = ["dims", "axes"];
 
 export function dimReach(
   bounds: Bounds,
   nodes: readonly SceneNode[],
-  layers: readonly SceneNode["layer"][] = REACH_LAYERS,
+  layers?: readonly SceneNode["layer"][],
 ): PageMargins {
   let top = 0;
   let right = 0;
@@ -300,7 +300,11 @@ export function dimReach(
     bottom = Math.max(bottom, y - bounds.maxY);
     left = Math.max(left, bounds.minX - x);
   };
-  for (const n of nodes) if (layers.includes(n.layer)) reachPoints(n.prim, ext);
+  for (const n of nodes) {
+    if (!layers && n.sizedTagFrame && n.prim.t === "polygon") {
+      for (const p of n.prim.pts) ext(p.x, p.y);
+    } else if ((layers ?? REACH_LAYERS).includes(n.layer)) reachPoints(n.prim, ext);
+  }
   return { top: Math.max(0, top), right: Math.max(0, right), bottom: Math.max(0, bottom), left: Math.max(0, left) };
 }
 
@@ -663,7 +667,7 @@ export function northArrowBox(input: NorthPlacementInput): { north: NorthArrowBo
   const historical = at(h.cx, h.cy, "historical");
   const clearOf = (box: BBox, layers: readonly SceneNode["layer"][] | null): boolean => {
     for (const n of nodes) {
-      if (layers && !layers.includes(n.layer)) continue;
+      if (layers && !layers.includes(n.layer) && !n.sizedTagFrame) continue;
       if (primInkInside(n.prim, box)) return false;
     }
     return true;

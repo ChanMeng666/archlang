@@ -19,6 +19,7 @@ import type { DrawnAt, DrawnExtent, ResolvedSheet, SheetFitInput } from "../shee
 import { drawingOverrun, paperMm, resolveSheetDrawn, scaleDenominator, sizesAtScale, usablePlanMm } from "../sheet.js";
 import { sheetText } from "../sheet-text.js";
 import { dimStrokes, dimTextPrim, synthCurveDims } from "../elements/dim.js";
+import { openingTagFrames } from "../opening-schedule.js";
 import { planTableRows } from "../sheet-tables.js";
 import { axisPrims, NO_REACH } from "../axes.js";
 import type { RAxis, RDim, RZone, RWall, RRoom, RFurniture, ROutdoor, ResolvedElement, ResolvedPlan } from "./types.js";
@@ -50,6 +51,7 @@ export function sheetExtents(
   text: SheetTextNode | undefined,
   autoDims: AutoDimsMode | undefined,
   axes: readonly RAxis[] | undefined,
+  openingScheduleSizes?: true,
 ): { building: { w: number; h: number }; drawn: (denom: number) => DrawnExtent } {
   const rects = elements
     .filter((e): e is RRoom => e.kind === "room")
@@ -76,7 +78,8 @@ export function sheetExtents(
   // curve is drawn the same way, from the arc's centre, which can stand well past the building.
   const dims = elements.filter((e): e is RDim => e.kind === "dim");
   if (autoDims && autoDims !== "walls") synthCurveDims({ walls, elements, sheetText: text }, dims);
-  const fmt = sheetText(text?.entries).mm;
+  const wording = sheetText(text?.entries);
+  const fmt = wording.mm;
   const drawn = (denom: number): DrawnExtent => {
     const b = { ...db };
     const sizes = sizesAtScale(denom, 1);
@@ -96,6 +99,14 @@ export function sheetExtents(
     // extent here describes.
     const inked = { ...b };
     const a = { ...db };
+    // Like an axis across its direction, a tag can reach beyond the drawing but never pushes a bubble out.
+    if (openingScheduleSizes) {
+      const frames = openingTagFrames(elements, sizes, (e) => registry.byKind.get(e.kind)?.yieldsWalls?.(e), wording);
+      for (const { at, hw, hh } of frames) {
+        extendBounds(a, at.x - hw, at.y - hh);
+        extendBounds(a, at.x + hw, at.y + hh);
+      }
+    }
     if (Number.isFinite(db.minX)) {
       for (const ax of axes ?? [])
         for (const p of axisPrims(ax, db, sizes.dimFont, NO_REACH))
@@ -195,6 +206,7 @@ export function resolveSheet(
     ast.sheetText,
     ast.autoDims,
     axesMeasured(axes, diagnostics),
+    ast.openingScheduleSizes,
   );
   const at: DrawnAt = (denom) => [drawn(denom)];
   // A sheet always carries a SCALE row (the effective scale is stamped in below), so the
