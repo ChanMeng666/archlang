@@ -1768,9 +1768,7 @@ export interface PlanNode {
    */
   schedule?: "rooms";
   /**
-   * `schedule rooms net` — the room stamp prints the schedule's NET AREA figure (suffixed
-   * `net`) instead of the centreline area. Only ever set together with {@link PlanNode.schedule};
-   * absent unless written, so an existing drawing is byte-identical.
+   * `schedule rooms net` — name the measured net figure on the room stamp. Only set with {@link PlanNode.schedule}.
    */
   scheduleNet?: boolean;
   /**

@@ -158,3 +158,9 @@ moves. Zones, the caption and Plan JSON are unchanged.
   `MAX_NET_CURVES` and, inside `compile()`, charged to the drawing budget before it runs.
   `describe()` has no budget, so there the cost is that cap times the number of rooms; compile
   charges it only under `schedule rooms`, and in practice the hosted Worker's CPU cap bounds it.
+
+## Amendment (owner ruling, 2026-12-11)
+
+Room labels on plan sheets now use the net floor area defined above. The area is measured after demolition, with or without a room schedule. A wall-free edge follows the room outline. A curved room uses its exact result when available. If the calculation omits net area, the stamp prints the outline area with an asterisk. A single translatable sheet note explains both readings.
+
+The label rounds the reported net area to one decimal, with ties up. An explicit `schedule rooms net` retains its named net stamps. The schedule still includes the centreline column, `takeoff` still reports `area_centreline_m2`, and `describe().rooms[].area_m2` still measures the outline. The model has no finish layers.

@@ -9,6 +9,7 @@
  * `AF7_MAIN` test below, through `test/helpers/af7-notes.ts`).
  */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
 import { af7StrippedApi } from "./helpers/af7-notes.js";
@@ -19,10 +20,10 @@ const API: CompilerApi = { compile, describe, lint };
 
 const DIGESTS: [string, string][] = [
   // PS4.4: every row whose plan resolves re-measured once for the new totals key (gross internal area); see test/byte-identity-baseline.ts.
-  ["ring", "b0e71529ada672dc0f5d35b78566b86fbcb5a523cd8157b5aad1651651b15d5b"], // PS2.29: message text only, same code, same span
-  ["open", "1f3887ca145238a1bbf08e60fe13b2cdbf514f93903085fa051a3c0489f55b1e"], // H1: lint() gains W_EXTERIOR_RING_OPEN, true of this plan (an L on two of the room's four sides closes nothing); take that one diagnostic out and the digest is the old b084b3a9…; SVG, describe() and compile().diagnostics did not move. PS2.29: message text only, same code, same span
-  ["derived", "0e9ba98a14acd1b134b0a7c40a08d4099d98b7f1be73c44dc15ee4b9bfaf289d"], // PS2.29: message text only, same code, same span
-  ["frames", "fa90e92405b3198a736d6f7c9da05847bd679947c95e7b16b8da63be94a03822"], // PS2.29: message text only, same code, same span
+  ["ring", "f9511d53104e4783997f4e03db2e2f9c6800d329444a4cfe4db4697f7d407109"], // PS2.29: message text only, same code, same span
+  ["open", "95bc7ec52d5f6995e860a4b31542a9cd5df5d76a60b89338378d818306d6e4f5"], // H1: lint() gains W_EXTERIOR_RING_OPEN, true of this plan (an L on two of the room's four sides closes nothing); take that one diagnostic out and the digest is the old b084b3a9…; SVG, describe() and compile().diagnostics did not move. PS2.29: message text only, same code, same span
+  ["derived", "a71971af60f942c362a99e5e4f9d1b72215023aa8a94774a804a5f7b0d30ecf3"], // PS2.29: message text only, same code, same span
+  ["frames", "9f94f33a0c92def567773ba6f9457662b40fe8e9b2815c709fe9057a3f8f7ad7"], // PS2.29: message text only, same code, same span
   // A slanted polygon's datum refusal now reads "rectangular or rectilinear": message text only. With the old
   // words put back this plan's payload hashes to the digest before it, 81a19f28.
   ["refused", "6018d8a035d705bb75fcc144f5aa378b64074eefe2f9c9e11e98389eca14ecee"], // AF7 (RM-D69): only added related notes (was 67352892, AF7_MAIN)

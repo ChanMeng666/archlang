@@ -1369,23 +1369,11 @@ function drawStorey(
     .filter((el): el is RRoom | RVoid => el.kind === "room" || el.kind === "void")
     .map(roomBox);
   const floorAt = (p: Point): boolean => floorBoxes.some((r) => pointInRoomBox(p, r));
-  // The schedule measures the plan after the demolition (`plan`, B3b), so its NET AREA and
-  // TOTAL are `describe().schedule`'s; with no demolished wall `plan` is `ir`'s very arrays.
-  // Derived before the elements are drawn because `schedule rooms net` stamps its figure.
-  const scheduleData =
-    ir.schedule === "rooms"
-      ? roomSchedule(
-          plan.elements.filter((e): e is RRoom => e.kind === "room"),
-          ir.zones,
-          plan.walls,
-        )
-      : null;
-  // A room whose net figure equals its centreline figure had nothing deducted (no wall on or in
-  // it): ` net` would claim a deduction that did not happen, so it keeps the bare stamp.
-  const netById =
-    ir.scheduleNet && scheduleData
-      ? new Map(scheduleData.rows.map((r) => [r.id, r.net_area_m2 === r.area_m2 ? undefined : r.net_area_m2]))
-      : null;
+  // Measure the floor after demolition once, in source order under the storey's net-area
+  // budget. The optional schedule and the stamps read the very same rows.
+  const rooms = plan.elements.filter((e): e is RRoom => e.kind === "room");
+  const scheduleData = roomSchedule(rooms, ir.schedule ? ir.zones : undefined, rooms.length ? plan.walls : undefined);
+  const rowsById = new Map(scheduleData.rows.map((row) => [row.id, row]));
   const baseCtx: RenderCtx = {
     theme,
     sizes,
@@ -1393,7 +1381,15 @@ function drawStorey(
     fmt: wording.mm,
     openingsVoided: true,
     floorAt,
-    ...(netById ? { netAreaOf: (id: string) => netById.get(id) } : {}),
+    netAreaOf(id) {
+      const row = rowsById.get(id);
+      return ir.scheduleNet && row?.net_area_m2 === row?.area_m2 ? undefined : row?.net_area_m2;
+    },
+    areaSuffixOf(id) {
+      const row = rowsById.get(id);
+      if (row?.net_area_m2 === undefined) return "*";
+      return ir.scheduleNet && row.net_area_m2 !== row.area_m2 ? ` ${wording.word("net")}` : "";
+    },
     ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),
   };
   const ctxFor = (kind: string): RenderCtx => {
@@ -1731,7 +1727,7 @@ function drawStorey(
     title: furnished ? ir.title : undefined,
     scale: furnished ? ir.scale : undefined,
     hasPaper: !!ir.sheet,
-    schedule: furnished ? scheduleData : null,
+    schedule: furnished && ir.schedule === "rooms" ? scheduleData : null,
     legend: legendData,
     ...(furnished && ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
     ...(furnished && ir.notes ? { notes: ir.notes } : {}),
@@ -1843,9 +1839,7 @@ function drawStorey(
     height: sheet ? sheet.page.h : content.h,
     bounds: b,
     nodes,
-    ...(drawnElements.some(({ el }) => el.kind === "room" && netById?.get(el.id) === undefined)
-      ? { [AREA_BASIS_NOTE]: wording.word("area_basis") }
-      : {}),
+    ...(drawnElements.some(({ el }) => el.kind === "room") ? { [AREA_BASIS_NOTE]: wording.word("area_basis") } : {}),
     theme,
     sizes,
     north: ir.north,
@@ -1864,7 +1858,9 @@ function drawStorey(
     // them. An explicit `accTitle`/`accDescr` (plan-level keywords) overrides the
     // derived pair — the plan name for the title, the deterministic describe() caption
     // for the desc. Off by default → the Scene is byte-identical. Never read by geometry.
-    ...(opts.accessible ? { name: ir.accTitle ?? ir.name, caption: ir.accDescr ?? caption ?? captionForPlan(ir) } : {}),
+    ...(opts.accessible
+      ? { name: ir.accTitle ?? ir.name, caption: ir.accDescr ?? caption ?? captionForPlan(plan) }
+      : {}),
   };
   // Export metadata for the DXF wall-layer split (`Scene.walls`): the walls each lowering call
   // above was handed, in its order (the standing walls, then the demolished ones), projected

@@ -16,19 +16,47 @@ import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { NULL_WORLD } from "../src/world.js";
-import type { Scene } from "../src/scene.js";
+import { AREA_BASIS_NOTE, type Scene } from "../src/scene.js";
+import { renderSvg } from "../src/backends/svg.js";
+import { fmtTenthsOf2dp } from "../src/num-format.js";
+import { SHEET_WORDS } from "../src/sheet-text.js";
 import { type ArcOpeningsLawApi, arcOpeningsLawDigest } from "./helpers/arc-openings-law.js";
 import { sha256 } from "./helpers/digest.js";
 import { UNDO_RESERVED_BLOCKS_ON_LAYER_0, undoDxf, withoutAreaBasis } from "./helpers/dxf-projection.js";
 import { STRAIGHT_ROWS } from "./tables/arc-openings-plans.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const OLD_NOTE = "Unmarked room areas follow room outlines";
+
+/** Undo just the default net stamps and the sheet note on these single-storey English fixtures.
+ * Annotated room ids identify stamps independently of room names and of coincident numbers.
+ * Serialize the restored scene so the hatch knock-outs and CAD text placement are checked too. */
+const beforeNetLabels: typeof compile = (src, opts) => {
+  const out = compile(src, opts);
+  const scene = out.scene!;
+  const annotated = compile(src, { ...opts, annotate: true }).scene!;
+  const rooms = new Map(describePlan(src).rooms.map((r) => [r.id, r]));
+  expect(scene[AREA_BASIS_NOTE]).toBe(SHEET_WORDS.area_basis);
+  const nodes = scene.nodes.map((n, i) => {
+    const owner = annotated.nodes[i]!;
+    const room = owner.elementKind === "room" && owner.elementId ? rooms.get(owner.elementId) : undefined;
+    if (!room || n.prim.t !== "text" || !/^\d+\.\d m²$/.test(n.prim.value)) return n;
+    expect(n.prim.value).toBe(`${fmtTenthsOf2dp(room.net_area_m2!)} m²`);
+    return { ...n, prim: { ...n.prim, value: `${room.area_m2.toFixed(1)} m²` } };
+  });
+  const prior: Scene = Object.create(Object.getPrototypeOf(scene), Object.getOwnPropertyDescriptors(scene));
+  prior.nodes = nodes;
+  delete prior[AREA_BASIS_NOTE];
+  const svg = renderSvg(prior, opts);
+  prior[AREA_BASIS_NOTE] = OLD_NOTE;
+  return { ...out, svg, scene: prior };
+};
 
 /** Restore the DXF from before RM9.45 and RM4.3f to check the older pins. */
 function undone(dxf: string): string {
   // The rebuild from records gives this very file back, so the hash below compares only the undo.
   expect(undoDxf(dxf, []).text).toBe(dxf);
-  return undoDxf(withoutAreaBasis(dxf), UNDO_RESERVED_BLOCKS_ON_LAYER_0).text;
+  return undoDxf(withoutAreaBasis(dxf, OLD_NOTE), UNDO_RESERVED_BLOCKS_ON_LAYER_0).text;
 }
 
 /** The digests pinned before RM4.3f, in `test/wall-status-drawing.test.ts`, `test/room-arc-edges.test.ts`
@@ -46,7 +74,7 @@ const BEFORE = {
 };
 
 const arcApi = (dxf: (s: Scene) => string): ArcOpeningsLawApi => ({
-  compile,
+  compile: beforeNetLabels,
   describe: describePlan,
   lint,
   stepsOf(src) {
@@ -60,9 +88,26 @@ const arcApi = (dxf: (s: Scene) => string): ArcOpeningsLawApi => ({
 });
 
 const remodel = (): Scene =>
-  compile(readFileSync(join(ROOT, "examples/remodel.arch"), "utf8"), { noCache: true }).scene!;
+  beforeNetLabels(readFileSync(join(ROOT, "examples/remodel.arch"), "utf8"), { noCache: true }).scene!;
 
 describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
+  it("restoring outline stamps and the previous sheet note recovers all seven preceding pins", () => {
+    const scene = remodel();
+    const bay = beforeNetLabels(readFileSync(join(ROOT, "test/floor-unassigned/bay-bungalow-arc-living.arch"), "utf8"))
+      .scene!;
+    expect([scene, { ...scene }, bay].map((s) => sha256(toDxf(s)))).toEqual([
+      "9916cc7327c36c38eca24e6b6cf1ddbb9f2a75afa8137229c146c202128bebf4",
+      "694adcf06da8d5c21864707876dd86f9626eacbb7a756064f6c8c6afa6694bef",
+      "34709126a7860b704a539984eb6b8e0f371154e87a1ef9f9583bfd4d017a1e36",
+    ]);
+    expect(STRAIGHT_ROWS.map(({ src }) => arcOpeningsLawDigest(arcApi(toDxf), src))).toEqual([
+      "2738c0e8609ef05f3645aa5bbd1cda892b34a683ec9e47a1d1787e088ff15373",
+      "a20604d7e38320c2ef54697cc82d9cdd2feab6ba87e17188550f771e0b5142fd",
+      "6d7adf504129f0475cb76f75159e5ca3f295694614024e1eb4c80ac49031819e",
+      "3d5461ede0645e95c96ae23d23e731051cae3b88e0dd6567f479f04d943e7c20",
+    ]);
+  });
+
   it("restoring only the English TEXT value recovers all seven round-one pins", () => {
     const original = (scene: Scene) =>
       toDxf(scene).replace(
@@ -70,7 +115,8 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
         "\n1\nUnmarked room areas use centreline basis\n",
       );
     const scene = remodel();
-    const bay = compile(readFileSync(join(ROOT, "test/floor-unassigned/bay-bungalow-arc-living.arch"), "utf8")).scene!;
+    const bay = beforeNetLabels(readFileSync(join(ROOT, "test/floor-unassigned/bay-bungalow-arc-living.arch"), "utf8"))
+      .scene!;
     expect(sha256(original(scene))).toBe("9080d0f6a711cae1c25861c3fff46ed31c4be42cbec46361bc5b8cf37351581b");
     expect(sha256(original({ ...scene }))).toBe("eef4badc9a234ab63f861d7c8376df85b5cdab9848b9094b99560b62727487f0");
     expect(sha256(original(bay))).toBe("dc5e751f83f2469f4a68af1ca05eb109a7aea20666aea0c940b3ae99da2da68f");
@@ -85,20 +131,21 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
 
   it("stripping it recovers the remodel files and Bay Bungalow byte for byte", () => {
     const scene = remodel();
-    const bay = compile(readFileSync(join(ROOT, "test/floor-unassigned/bay-bungalow-arc-living.arch"), "utf8")).scene!;
-    expect(sha256(withoutAreaBasis(toDxf(scene)))).toBe(
+    const bay = beforeNetLabels(readFileSync(join(ROOT, "test/floor-unassigned/bay-bungalow-arc-living.arch"), "utf8"))
+      .scene!;
+    expect(sha256(withoutAreaBasis(toDxf(scene), OLD_NOTE))).toBe(
       "9f2cbeae73c2d1661911a76451af2e5b3dc54a76dcb66d9ac8781ef5e718f241",
     );
-    expect(sha256(withoutAreaBasis(toDxf({ ...scene })))).toBe(
+    expect(sha256(withoutAreaBasis(toDxf({ ...scene }), OLD_NOTE))).toBe(
       "71eb6ba3ddfb7ac646304dc6cb95740d8d5bb7ccfc7ec36e35d568fa6f4946c5",
     );
-    expect(sha256(withoutAreaBasis(toDxf(bay)))).toBe(
+    expect(sha256(withoutAreaBasis(toDxf(bay), OLD_NOTE))).toBe(
       "6d9f136e9c8a51f8a55919edb411e332a2ad1746b716b1282bc704c9374857dc",
     );
   });
 
   it("stripping it recovers every pre-RM9.45 arc-openings law digest", () => {
-    const api = arcApi((scene) => withoutAreaBasis(toDxf(scene)));
+    const api = arcApi((scene) => withoutAreaBasis(toDxf(scene), OLD_NOTE));
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
       "7eea3c863ea8fed3928fd443f3116d3e8ad97627f83c79e0e3704041eed90bb4",
       "dd3c62b22b358cf79b4cacd9d6eee00832a811df5727cc41be1ce18ef9b6643d",
@@ -125,7 +172,7 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
 
   it("the Bay Bungalow's DXF is the pinned file with the layer undone", () => {
     const fx = readFileSync(join(ROOT, "test/floor-unassigned/bay-bungalow-arc-living.arch"), "utf8");
-    expect(sha256(undone(toDxf(compile(fx).scene!)))).toBe(BEFORE.bayDxf);
+    expect(sha256(undone(toDxf(beforeNetLabels(fx).scene!)))).toBe(BEFORE.bayDxf);
   });
 
   it("the arc-openings straight-host law: every row's digest is the pinned one with the layer undone", () => {

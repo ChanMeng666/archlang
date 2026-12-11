@@ -41,7 +41,7 @@ describe("CLI — agent contract", () => {
       expect(r.status).toBe(0);
       const { summary } = JSON.parse(r.stdout);
       for (const s of [summary, ...(summary.levels ?? [])]) {
-        expect(s.caption).toContain("Bedroom (2 m²) (36 m² to wall centrelines)");
+        expect(s.caption).toContain("Bedroom (2 m²) (33.54 m² net)");
         expect(s.caption).toContain(`${summary.levels ? 72 : 36} m² to wall centrelines total`);
       }
     }
@@ -51,7 +51,8 @@ describe("CLI — agent contract", () => {
     for (const wall of ["", "wall exterior thickness 200 { (0,0) (4000,0) }"]) {
       const src = `plan "P" { ${wall} room at (0,0) size 4000x3000 label "Room" }`;
       const summary = JSON.parse((await run(["compile", "-", "--json"], src)).stdout).summary;
-      expect(summary.caption).toContain("Room (12 m² on room outlines)");
+      expect(summary.caption).toContain("12 m² on room outlines total");
+      expect(summary.caption).toContain(wall ? "Room (11.6 m² net)" : "Room (12 m² net)");
       expect(JSON.parse((await run(["describe", "-", "--json"], src)).stdout).caption).toBe(summary.caption);
     }
   });

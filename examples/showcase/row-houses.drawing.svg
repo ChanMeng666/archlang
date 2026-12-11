@@ -1075,25 +1075,25 @@
 </g>
 <g id="A-ANNO-TEXT" inkscape:groupmode="layer" inkscape:label="A-ANNO-TEXT">
 <text x="1600" y="1480" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Hall</text>
-<text x="1600" y="1865" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">7.0 m²</text>
+<text x="1600" y="1865" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">6.1 m²</text>
 <text x="3358.03" y="4025.72" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Living / kitchen</text>
-<text x="3358.03" y="4410.72" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">37.4 m²</text>
+<text x="3358.03" y="4410.72" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">34.5 m²</text>
 <text x="10400" y="1480" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Hall</text>
-<text x="10400" y="1865" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">7.0 m²</text>
+<text x="10400" y="1865" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">6.1 m²</text>
 <text x="8641.97" y="4025.72" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Living / kitchen</text>
-<text x="8641.97" y="4410.72" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">37.4 m²</text>
+<text x="8641.97" y="4410.72" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">34.5 m²</text>
 <text x="13600" y="1480" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Hall</text>
-<text x="13600" y="1865" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">7.0 m²</text>
+<text x="13600" y="1865" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">6.1 m²</text>
 <text x="15358.03" y="4025.72" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Living / kitchen</text>
-<text x="15358.03" y="4410.72" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">37.4 m²</text>
+<text x="15358.03" y="4410.72" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">34.5 m²</text>
 <text x="22400" y="1480" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Hall</text>
-<text x="22400" y="1865" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">7.0 m²</text>
+<text x="22400" y="1865" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">6.1 m²</text>
 <text x="20641.97" y="4025.72" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Living / kitchen</text>
-<text x="20641.97" y="4410.72" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">37.4 m²</text>
+<text x="20641.97" y="4410.72" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">34.5 m²</text>
 <text x="25600" y="1480" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Hall</text>
-<text x="25600" y="1865" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">7.0 m²</text>
+<text x="25600" y="1865" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">6.1 m²</text>
 <text x="27358.03" y="4025.72" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Living / kitchen</text>
-<text x="27358.03" y="4410.72" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">37.4 m²</text>
+<text x="27358.03" y="4410.72" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">34.5 m²</text>
 </g>
 <g id="A-ANNO-DIMS" inkscape:groupmode="layer" inkscape:label="A-ANNO-DIMS">
 <line x1="-125" y1="7525" x2="-125" y2="7825" stroke="#0E5484" stroke-width="12.6"/>
@@ -1626,4 +1626,5 @@
 </g>
 <g><polygon points="32050,-4775 31825,-4055 32050,-4212.5 32275,-4055" fill="#333333" transform="rotate(0 32050 -4325)"/><text x="32050" y="-4983" font-size="260" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
 <g><rect x="-2500" y="12400" width="1000" height="140" fill="#333333"/><rect x="-1500" y="12400" width="1000" height="140" fill="none" stroke="#333333" stroke-width="18"/><text x="-2500" y="12740" font-size="200" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="-500" y="12740" font-size="200" fill="#333333" text-anchor="middle" dominant-baseline="central">2 m</text></g>
+<text x="-3500" y="13150" font-size="250" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
 </svg>

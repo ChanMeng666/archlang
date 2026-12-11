@@ -46,9 +46,9 @@ vitestDescribe("accessible (opt-in <title>/<desc>/aria)", () => {
     expect(svg).toContain('<desc id="arch-desc">');
   });
 
-  it("the <desc> text is exactly describe().caption (xml-escaped for the SVG)", () => {
+  it("the <desc> text is exactly the area-qualified describe() caption (xml-escaped for the SVG)", () => {
     const { svg } = compile(SRC, { accessible: true, noCache: true });
-    const caption = describe(SRC).caption;
+    const caption = describe(SRC, { captionAreaBasis: true }).caption;
     expect(caption).not.toBe("");
     // The backend xml-escapes on emit; the <desc> content decodes back to the caption.
     const escaped = caption.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

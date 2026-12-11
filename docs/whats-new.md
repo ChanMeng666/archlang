@@ -458,7 +458,7 @@ Widths are now read character by character, in place of one figure for every let
 
 ## Net area in the stamp
 
-The room stamp shows the centreline area, and the schedule lists both that and the net area. Write `schedule rooms net` and the stamp shows the net figure, named: `10.4 m² net`.
+Room stamps now show net area by default. Write `schedule rooms net` to name the figure on the stamp, as in `10.4 m² net`.
 
 ```arch
 plan "Net stamp" {
@@ -472,7 +472,7 @@ plan "Net stamp" {
 }
 ```
 
-The figure is the NET AREA column's, which is `describe()`'s `rooms[].net_area_m2`: one calculation, read twice. A room the schedule cannot measure shows `-` there and keeps its centreline stamp without `net`, and so does a room no wall touches. Without the word nothing changes. The longer stamp is fitted like any label, so it can shrink in a narrow room. This is a drawing choice, no standard's rule.
+A room the schedule cannot measure shows `-` in its NET AREA column. Its stamp prints the outline area with an asterisk, explained in the sheet note.
 
 ## Corner windows
 

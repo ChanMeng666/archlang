@@ -121,12 +121,11 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
   }
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   if (ir.schedule) {
-    // Rows only (no walls passed, so no net area is measured here), then the net-area work
-    // the drawn table will do, charged as a count BEFORE any of it runs.
+    // Table primitives only. The room stamps below share their net-area work with the table.
     const s = roomSchedule(rooms, ir.zones);
     n += 16 + 5 * s.rows.length + 9 * s.groups.length;
-    n += netAreaWorkUnits(rooms, ir.walls);
   }
+  if (rooms.length) n += netAreaWorkUnits(rooms, ir.walls);
   if (ir.legend) {
     const outdoors = ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor");
     const furniture = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");

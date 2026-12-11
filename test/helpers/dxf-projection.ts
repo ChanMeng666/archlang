@@ -60,9 +60,9 @@ export const UNDO_RESERVED_BLOCKS_ON_LAYER_0: readonly DxfUndo[] = [
 
 /** Undo the single English sheet note in the RM9.45 fixtures. Its handle was allocated
  * last, so only the note record and the next-free handle in HEADER can differ. */
-export function withoutAreaBasis(dxf: string): string {
+export function withoutAreaBasis(dxf: string, note: string = SHEET_WORDS.area_basis): string {
   const records = dxfRecords(dxfPairs(dxf));
-  const at = records.findIndex((r) => r.type === "TEXT" && groupOf(r, 1) === SHEET_WORDS.area_basis);
+  const at = records.findIndex((r) => r.type === "TEXT" && groupOf(r, 1) === note);
   if (at < 0 || records[at + 1]?.type !== "ENDSEC") throw new Error("expected the closing area basis note");
   const handle = groupOf(records[at]!, 5)!;
   const seed = (parseInt(handle, 16) + 1).toString(16).toUpperCase();

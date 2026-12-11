@@ -98,7 +98,8 @@ Never run a bare `arch`: on Linux, macOS and Git Bash coreutils owns that name, 
    Each room reports two areas: `area_m2` on wall centrelines and `net_area_m2`, the floor no wall
    stands on (the room less every wall band inside it, computed exactly, or absent when it cannot
    be, and then so is the net total); `totals` sums both. Quote `net_area_m2` as floor area, and name
-   which figure you report.
+   which figure you report. The sheet labels rooms with net area. A starred label gives the room
+   outline area where the net measurement is unavailable.
 7. **Gate on soundness — don't ship a flagged plan.** `archlang validate plan.arch --strict --json`
    (parse + resolve + lint). `--strict` makes **every advisory warning fail** (exit `2`) — the gate a
    generation pipeline runs before it ships. Add `--graph g.json` to also assert the intended

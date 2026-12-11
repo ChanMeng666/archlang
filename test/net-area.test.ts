@@ -306,6 +306,12 @@ suite("net area — omitted, never approximated", () => {
     expect(netAreaDetail(big2, netAreaBands(ir!.walls))).toMatchObject({ ok: false, reason: "too-many-edges" });
     expect(MAX_NET_CURVES).toBe(2000);
     expect(compile(src, { noCache: true }).svg).toContain(">-<");
+    for (const source of [src, src.replace("schedule rooms", "")]) {
+      const svg = compile(source, { noCache: true }).svg;
+      expect(svg).toContain(">20.0 m²*</text>");
+      expect(svg).toContain(">2.0 m²</text>");
+      expect(svg.split("Room areas net of walls (* room outline)")).toHaveLength(2);
+    }
   });
 
   it("roomSchedule() without walls reports no net area at all, never one equal to area_m2", () => {

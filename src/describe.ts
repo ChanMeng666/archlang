@@ -219,7 +219,7 @@ export type { DiffWallFact, DiffHostFact, DiffFabric } from "./describe/fabric.j
 
 /** Options for {@link describe}; the shared analysis options plus an adjacency tolerance. */
 export interface DescribeOptions extends AnalyzeOptions {
-  /** Name the area basis in captions, using room outlines for edges without a wall. Default false. */
+  /** Report net room figures in captions and qualify outline figures and totals. Default false. */
   captionAreaBasis?: boolean;
   /**
    * How close (in mm) two room edges may be and still count as adjacent, and how
@@ -353,7 +353,7 @@ function captionBasis(ir: ResolvedPlan): CaptionAreaBasis {
 /** The minimal slice of a summary the caption is composed from. */
 interface CaptionInput {
   plan: string;
-  rooms: Pick<RoomSummary, "id" | "label" | "area_m2">[];
+  rooms: Pick<RoomSummary, "id" | "label" | "area_m2" | "net_area_m2">[];
   totals: SceneSummary["totals"];
   /** Door/opening ids that connect the exterior to a room (from the access graph). */
   entrances: string[];
@@ -396,7 +396,13 @@ export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, building
   let list = "";
   if (s.rooms.length > 0) {
     const shown = s.rooms.slice(0, CAPTION_ROOM_CAP);
-    const parts = shown.map((r) => `${r.label ?? r.id} (${area(r.area_m2, basis?.walled.has(r.id))})`);
+    const parts = shown.map((r) => {
+      const figure =
+        basis && r.net_area_m2 !== undefined
+          ? `${fmt2(r.net_area_m2)} m² net`
+          : area(r.area_m2, basis?.walled.has(r.id));
+      return `${r.label ?? r.id} (${figure})`;
+    });
     const more = s.rooms.length - shown.length;
     list = `: ${parts.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
   }
@@ -429,12 +435,15 @@ export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, building
 /**
  * The caption for an already-resolved plan (the {@link compile} path, which has the
  * IR but not a {@link SceneSummary}). Reuses the real {@link summarize} so it stays
- * byte-identical to `describe(source).caption`; no re-parse. See ADR 0007's opt-in
+ * byte-identical to the area-qualified `describe` caption; no re-parse. See ADR 0007's opt-in
  * pattern — this only runs in accessible mode.
  */
 export function captionForPlan(ir: ResolvedPlan, tol: number = DEFAULT_TOL): string {
   const s = summarize(ir, tol, [], [], false, undefined, false);
-  return buildCaption({ plan: s.plan, rooms: s.rooms, totals: s.totals, entrances: s.access.entrances });
+  return buildCaption(
+    { plan: s.plan, rooms: s.rooms, totals: s.totals, entrances: s.access.entrances },
+    captionBasis(ir),
+  );
 }
 
 /**
@@ -447,7 +456,12 @@ export function levelCaptions(
   tol = DEFAULT_TOL,
 ): string[] {
   return storeyCaptions(
-    levels.map((l) => ({ level: l.level, name: l.name, s: summarize(l.ir, tol, [], [], false, undefined, false) })),
+    levels.map((l) => ({
+      level: l.level,
+      name: l.name,
+      basis: captionBasis(l.ir),
+      s: summarize(l.ir, tol, [], [], false, undefined, false),
+    })),
   );
 }
 

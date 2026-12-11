@@ -125,18 +125,15 @@ archlang describe plan.arch --select rooms,totals --json
 archlang describe plan.arch --room r_bath,r_hall --json
 ```
 
-The default library **`caption`** is the same sentence the accessible SVG puts in its `<desc>`
-(`compile(src, { accessible: true })` — see the
-[language reference](language-reference.md#accessible-metadata-acctitle-accdescr)); it is
-computed here, from facts, so the two can never disagree. When the source declares
-`accDescr`, that authored string overrides the derived caption in the SVG `<desc>` — but
-`describe().caption` always reports the *derived* sentence, and the declared strings are
-surfaced separately as `accTitle` / `accDescr`.
+The accessible SVG uses the area-qualified caption for its `<desc>`. An authored
+`accDescr` overrides it on the sheet. The library reports the derived caption and
+exposes authored text separately in `accTitle` and `accDescr`.
 
 Set `DescribeOptions.captionAreaBasis` to `true` to name the basis after each area. The default
 is `false`. CLI `describe --json`, MCP `describe` and the regular `compile --json` summary use
-this option. A room whose entire outline is verified against walls says “to wall centrelines”. Other
-rooms say “on room outlines”, as do totals that include them. With `compile --accessible --json`
+this option. Each room names its net area whenever it is available. An outline figure names wall
+centrelines when the whole perimeter is verified against walls, or the room outline otherwise.
+Totals continue to report outline area on the same basis. With `compile --accessible --json`
 the summary uses the description printed on the corresponding SVG page, including an authored override.
 
 ### Polygon rooms: what is exact, and what is measured (v1.23)

@@ -7,6 +7,7 @@
  * (`docs/testing.md` §3), never a re-pin.
  */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
 import { allStoreysDigestWithDiagnostics, type CompilerApi } from "./helpers/byte-identity-digest.js";
@@ -16,11 +17,11 @@ const API: CompilerApi = { compile, describe, lint };
 
 const DIGESTS: [string, string][] = [
   // PS4.4: every row whose plan resolves re-measured once for the new totals key (gross internal area); see test/byte-identity-baseline.ts.
-  ["k1-west-to-east", "db09ae897832301b114bc8ff586e44a794385a2b4c495a518d374d66b199d61c"], // PS2.29: message text only, same code, same span
-  ["k1-east-to-west", "a04b716939992b6d37d522cf7d310dfae38aac880f235f9f63359abcfa10ae6f"], // PS2.29: message text only, same code, same span
-  ["loop", "6a6e5e95567e7221eaf50b064a79d525f4cb2eca871290a95c0538afaacf6522"], // PS2.29: message text only, same code, same span
-  ["ring", "116b5a92202bf7fe47a3bd38eaec2fdf852ccb4b631f5c87ce25abdecfcdbccc"], // `centreline_at`, see ./byte-identity-baseline.ts
-  ["frames", "b48f0f6b9a305509561acf859c8643cb33c0681e3efe60a0fbd6e82a7a470abf"], // PS2.29: message text only, same code, same span
+  ["k1-west-to-east", "96b2a18dc12769130e33a0855b192125c18492ceaa39328dd823970b8892728b"], // PS2.29: message text only, same code, same span
+  ["k1-east-to-west", "068dbff2b254a7ef274b2d1e1873055b8df390c5fab75d6380c681551a104b8e"], // PS2.29: message text only, same code, same span
+  ["loop", "23816bbd8d527c6b7a93e654eb3be4519ecef9be4af4f3813d168bcb867efddc"], // PS2.29: message text only, same code, same span
+  ["ring", "d34aaae101a5d8580a39da1b98284b935634ec7a741343f3201d6028f2a85770"], // `centreline_at`, see ./byte-identity-baseline.ts
+  ["frames", "a14230c50f68d18b48bbfd7da23af589cd7bee8ca38babb2c7c6b0102716fea2"], // PS2.29: message text only, same code, same span
   // Moved once, by review round 1 (N1): the "both faces" message dropped "(it stands between two
   // rooms)", which was false for a wall free-standing inside one room. Message text only.
   // PS2.11e: the pocket door's `E_DOOR_KIND_CLAUSE` hint lists the kinds that take `swing`, now `double` too

@@ -1,14 +1,11 @@
 /**
  * `schedule rooms net`: the room stamp prints the schedule's NET AREA figure, named.
  *
- * The byte law: a plan that does not write the word renders, describes, lints and reports exactly as
- * it did before it existed. The pins below were measured at `90cee401` by running
- * `allStoreysDigestWithDiagnostics` (the SAME body, `test/helpers/byte-identity-digest.ts`) against a
- * `git archive` of that commit's `src/`, over the fixtures of `test/helpers/net-area-stamp-fixtures.ts`.
- * The shipped examples are held by their own laws; the sweep that crossed them with the word
- * is in the design note.
+ * The default stamp uses the same measured net area. The explicit form keeps the named
+ * stamp for a deduction. Both forms retain the schedule's separate outline and net figures.
  */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { describe as suite, expect, it } from "vitest";
 import { room } from "../src/elements/room.js";
 import { compile, describe as describePlan, format, lint, planToJson } from "../src/index.js";
@@ -37,23 +34,36 @@ const stamps = (svg: string): string[] => [...svg.matchAll(/>([\d.]+ m²(?: net)
 const unstamped = (svg: string): string => svg.replace(/[\d.]+ m²(?: net)?</g, "A<");
 
 suite("schedule rooms net: the byte law", () => {
-  it("a plan without the word is unchanged (pins taken at 90cee401)", () => {
+  it("the default net stamps are pinned with and without a schedule", () => {
     expect(allStoreysDigestWithDiagnostics(api, TWIN)).toBe(
-      "2659dfbcfb98f15817612dd0e9412a246a6000177e6707e6b4a236e067d60303",
+      "8feeff6315baa82d39eb4d93b5e54addc4237a9cfff0029ea81296f4efe0ca18",
     );
     expect(allStoreysDigestWithDiagnostics(api, NO_SCHEDULE)).toBe(
-      "06f1784142de860335f614f7fd42aa26a02166346f96bbaa8fec745d769d4070",
+      "8600d0f36973c31deff003d3748aacc523a947932486c70de366a49c2430e5d1",
     );
     expect(allStoreysDigestWithDiagnostics(api, SHAPES_TWIN)).toBe(
-      "ccd9f3ad5eef76bd6f726ab9f5e8f102ebb7df250b0fe79e4c792f614ff08600",
+      "1d69c73dbdb9dd61bcdeb20bad1f7619c5af122d14e188972301f712bfafb350",
     );
   });
 
   it("a macro call named net on the line after the schedule still parses (pin taken at e338eeac)", () => {
     expect(compile(MACRO, { noCache: true }).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     expect(allStoreysDigestWithDiagnostics(api, MACRO)).toBe(
-      "d5666dc1a73feab167da3505a729144bcce9e23a13cfd5fa9417f50af3c91fc6",
+      "4486d12d62a6d27cbc13b1459aad4cf7816ab5b70d2de7e865f11731e89e772d",
     );
+  });
+
+  it("uses the bedroom's net figure on a 12 × 8 m plan and states the basis once", () => {
+    const source = `plan "Two rooms" {
+      wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+      wall partition thickness 100 { (4500,0) (4500,8000) }
+      room id=bed at (0,0) size 4500x8000 label "Bedroom"
+      room id=live at (4500,0) size 7500x8000 label "Living"
+    }`;
+    const { svg } = compile(source);
+    expect(describePlan(source).rooms[0]).toMatchObject({ area_m2: 36, net_area_m2: 33.93 });
+    expect(stamps(svg)[0]).toBe("33.9 m²");
+    expect(svg.split("Room areas net of walls (* room outline)")).toHaveLength(2);
   });
 
   it("the pin can fail: the word moves the digest", () => {
@@ -78,8 +88,9 @@ suite("schedule rooms net: the byte law", () => {
 });
 
 suite("schedule rooms net: the stamp", () => {
-  it("the default stamp is the centreline area; the word swaps in the schedule's own figure", () => {
-    expect(stamps(compile(TWIN).svg).slice(0, 2)).toEqual(["12.0 m²", "12.0 m²"]);
+  it("the default stamp shows the schedule's net area and the word names it", () => {
+    for (const source of [TWIN, NO_SCHEDULE])
+      expect(stamps(compile(source).svg).slice(0, 2)).toEqual(["10.4 m²", "10.4 m²"]);
     const rooms = describePlan(NET).rooms;
     expect(rooms.map((r) => r.net_area_m2)).toEqual([10.36, 10.36]);
     expect(stamps(compile(NET).svg).slice(0, 2)).toEqual(["10.4 m² net", "10.4 m² net"]);
@@ -96,7 +107,7 @@ suite("schedule rooms net: the stamp", () => {
     }
   });
 
-  it("a room with no net figure keeps the centreline stamp, unsuffixed", () => {
+  it("a direct element renderer can supply its own measurement without a sheet legend", () => {
     // `netAreaOf` answers undefined for a room the schedule could not measure (too many edges,
     // too much probe work, or an integral out of range): the element must then draw its own figure.
     const el = { kind: "room", id: "a", at: { x: 0, y: 0 }, size: { w: 3000, h: 4000 }, label: "Living" } as RRoom;
@@ -128,17 +139,17 @@ suite("schedule rooms net: the stamp", () => {
       Number(new RegExp(`font-size="([\\d.]+)"[^>]*>${text}</text>`).exec(svg)![1]);
     const plain = compile(hall("schedule rooms"), { noCache: true });
     const net = compile(hall("schedule rooms net"), { noCache: true });
-    expect(size(net.svg, "2.0 m² net")).toBeLessThan(size(plain.svg, "2.4 m²"));
+    expect(size(net.svg, "2.0 m² net")).toBeLessThan(size(plain.svg, "2.0 m²"));
     expect(lint(hall("schedule rooms net")).filter((d) => d.code === "W_ANNOTATION_OVERLAP")).toEqual([]);
   });
 });
 
 suite("schedule rooms net: what the stamp claims", () => {
-  it("rounds the table's two decimals half up: 9.45 stamps 9.5, and the centreline stamp keeps toFixed", () => {
+  it("rounds the table's two decimals half up: 9.45 stamps 9.5 with either schedule form", () => {
     expect(describePlan(ROUND).rooms[0]!.net_area_m2).toBe(9.45);
     expect(stamps(compile(ROUND).svg)[0]).toBe("9.5 m² net");
     expect([9.45, 9.95, 0.04, 10.36, 12].map(fmtTenthsOf2dp)).toEqual(["9.5", "10.0", "0.0", "10.4", "12.0"]);
-    expect(stamps(compile(ROUND.replace("schedule rooms net", "schedule rooms")).svg)[0]).toBe("11.4 m²");
+    expect(stamps(compile(ROUND.replace("schedule rooms net", "schedule rooms")).svg)[0]).toBe("9.5 m²");
   });
 
   it("a room nothing was deducted from keeps the bare stamp", () => {

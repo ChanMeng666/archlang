@@ -287,7 +287,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
 
   const warnings = diagnostics.filter((d) => d.severity === "warning");
   if (args.json) {
-    const s = describe(source, { world: makeNodeWorld(baseDirOf(io, input)), captionAreaBasis: !args.accessible });
+    const s = describe(source, { world: makeNodeWorld(baseDirOf(io, input)), captionAreaBasis: true });
     const { ok: _ok, diagnostics: _d, ...summary } = s;
     if (r.caption !== undefined) {
       const selected = summary.levels?.find((l) => l.level === args.level);
@@ -360,7 +360,7 @@ function writePages(
   // set exactly once — a page is not a separate compile.
   const warnings = diagnostics.filter((d) => d.severity === "warning");
   if (args.json) {
-    const s = describe(source, { world: makeNodeWorld(baseDirOf(io, input)), captionAreaBasis: !args.accessible });
+    const s = describe(source, { world: makeNodeWorld(baseDirOf(io, input)), captionAreaBasis: true });
     const { ok: _ok, diagnostics: _d, ...summary } = s;
     for (const [i, page] of pages.entries()) {
       if (page.caption === undefined) continue;

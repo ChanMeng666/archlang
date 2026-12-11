@@ -79,13 +79,15 @@ const parseErrors = (src: string) => compile(src, { noCache: true }).diagnostics
 const inPlan = (body: string): string => `plan "T" {\n  units mm\n${body}\n}\n`;
 
 suite("sheet text: the keys", () => {
-  it("translating the DXF area note preserves every SVG byte", () => {
+  it("translating the basis note replaces exactly one SVG text and one CAD note", () => {
     const room = "room at (0,0) size 3000x3000";
     const plain = inPlan(room);
     const translated = inPlan(`${block('area_basis "Room outlines"')}\n${room}`);
     expect(dxfWords(translated)).toContain("Room outlines");
     expect(dxfWords(plain)).toContain(SHEET_WORDS.area_basis);
-    expect(compile(translated).svg).toBe(compile(plain).svg);
+    expect(compile(translated).svg.replace(">Room outlines</text>", `>${SHEET_WORDS.area_basis}</text>`)).toBe(
+      compile(plain).svg,
+    );
   });
 
   it("every fixed word draws: a key that drew nothing would be a promise the sheet breaks", () => {
@@ -138,7 +140,7 @@ suite("sheet text: the keys", () => {
       ...dxfWords(everyWord("").replace("schedule rooms net", "schedule rooms")),
     ];
     expect(cad.filter(unknown)).toEqual([]);
-    const area = cad.find((t) => /^\d+\.\d m²$/.test(t))!;
+    const area = dxfWords(inPlan("room at (0,0) size 900x900")).find((t) => /^\d+\.\d m²$/.test(t))!;
     expect(area).toBeDefined();
     expect([`${area} centreline`].filter(unknown)).toEqual([`${area} centreline`]);
     // Put the old suffix back into an actual room TEXT entity, then read the file through the same guard.

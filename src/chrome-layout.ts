@@ -15,7 +15,7 @@ import type { ChromeHide, Point, TitleNode } from "./ast.js";
 import type { Bounds } from "./geometry.js";
 import type { BBox } from "./geometry/rect.js";
 import { primBBox } from "./label-placement.js";
-import type { SceneNode } from "./scene.js";
+import { AREA_BASIS_NOTE, type Scene, type SceneNode } from "./scene.js";
 import type { LegendEntry, RoomSchedule, SheetTables } from "./sheet-tables.js";
 import { layoutSheetTables, tableRowsHeight, translateSheetTables } from "./sheet-tables.js";
 import type { OpeningRow } from "./opening-schedule.js";
@@ -328,6 +328,21 @@ export function reachPoints(p: SceneNode["prim"], ext: (x: number, y: number) =>
     ext(p.center.x - p.r, p.center.y - p.r);
     ext(p.center.x + p.r, p.center.y + p.r);
   }
+}
+
+/** The bottom gutter below the plan sheet's scale, title and tables. */
+export function areaNoteFooter(scene: Scene) {
+  const value = scene[AREA_BASIS_NOTE];
+  if (!value) return undefined;
+  const page = scene.sheet?.page ?? {
+    x: scene.bounds.minX - (scene.chrome?.margin.left ?? scene.sizes.margin),
+    y: scene.bounds.minY - (scene.chrome?.margin.top ?? scene.sizes.margin),
+    w: scene.width,
+    h: scene.height,
+  };
+  const gap = Math.min(scene.sizes.refDim * GAP_F, page.w / 4, page.h / 4);
+  const size = Math.min(scene.sizes.areaFont, gap / 2, (page.w - 2 * gap) / inkWidth(value, 1, 1));
+  return { value, size, x: page.x + gap, y: page.y + page.h - gap / 2 };
 }
 
 /**

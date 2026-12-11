@@ -16,6 +16,7 @@ import { RENDER_PASSES, layerOf, weightWidth } from "../scene.js";
 import { hatchPattern } from "../hatches.js";
 import type { Theme } from "../theme.js";
 import {
+  areaNoteFooter,
   historicalNorth,
   layoutChrome,
   type ScaleBarBox,
@@ -593,6 +594,12 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
     if (!chrome.scaleBar.hidden) out.push(scaleBar(chrome.scaleBar, thin, THEME));
     const tb = titleBlock(chrome.titleBlock, thin, THEME);
     if (tb) out.push(tb);
+    const note = areaNoteFooter(scene);
+    if (note) {
+      out.push(
+        `<text x="${fmt(note.x)}" y="${fmt(note.y)}" font-size="${fmt(note.size)}" fill="${THEME.annotation}" dominant-baseline="central">${xml(note.value)}</text>`,
+      );
+    }
   }
 
   out.push("</svg>");

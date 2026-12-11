@@ -73,6 +73,7 @@
  * `chrome.north`, and this body reproduces every old digest; the new ones are this body on the branch.
  */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -184,11 +185,11 @@ const ROOT = join(HERE, "..");
 // Re-measured 2026-10-26 (PS2.11e/PS2.46, BASELINE only): all five examples fixed for a hob under a window or beside a fridge, furniture moved along its run (and studio's stove and counter swapped); SEMANTIC_BASELINE did not move (`describe()` carries no furniture coordinate and `lint()` was clean before and after); why, in `test/byte-identity-baseline.ts`'s header.
 const BASELINE: Readonly<Record<string, string>> = {
   // PS4.4: every row whose plan resolves re-measured once for the new totals key (gross internal area); see test/byte-identity-baseline.ts.
-  "studio.arch": "47a9cb184c25758cc756adce0d6ca7f205ccc6db387b2864f1b927c734a5223f", // CV11-examples (was c1b79a49): example source edited (hob landings added)
+  "studio.arch": "6801857b9a0d50acd158eb8a7098556593a4200cd998b45ec904530011b3d580", // CV11-examples (was c1b79a49): example source edited (hob landings added)
   // laneway-house, bungalow and two-bed re-measured 2026-10-20 (PS2.17), a worktop in each kitchen;
   // see `byte-identity-baseline.ts`, "a worktop in every example kitchen", for the swap-back proof.
-  "laneway-house.arch": "50a5c5f01c9a51932d89e66b56ca4d66e59ede9367bff3c3aaeda274f6934f1a", // CV13 (was 8ede769d): example source edited (chairs added); CV11-examples (was eb03b3f2): example source edited (hob landings added)
-  "bungalow.arch": "92c55f5e21bef163554462a7590908ef3d26f34a85ad53c26d778de30f3c60b2", // CV13 (was ee5c6944): example source edited (chairs added); CV11-examples (was 4fd27a7c): example source edited (hob landings added)
+  "laneway-house.arch": "a75d19458acdd08d907cf95472345ddd2baa3fc0a043877dddae7101347e086f", // CV13 (was 8ede769d): example source edited (chairs added); CV11-examples (was eb03b3f2): example source edited (hob landings added)
+  "bungalow.arch": "87ffab36e936899425f560affa904a89d5857dda174b57f6dcf4e0901406fb57", // CV13 (was ee5c6944): example source edited (chairs added); CV11-examples (was 4fd27a7c): example source edited (hob landings added)
   // Re-measured for the `overhead` flag. Its SOURCE gained two statements —
   // a `range_hood` over the stove and a `mirror` over the basin, the two correct drawings
   // the missing flag had kept out of the flagship — so this plan is a different building
@@ -198,12 +199,12 @@ const BASELINE: Readonly<Record<string, string>> = {
   // 50 mm nib beside the partition, so only the SVG moved; the previous SVG with the new
   // describe() + lint() reproduces the previous row (./byte-identity-baseline.ts, "Six examples").
   // Re-measured 2026-10-20 (PS2.19): "Utility" now classifies as `utility`; see `byte-identity-baseline.ts`.
-  "furnished-flat.arch": "5417f38afd929ffa2a8105bc6734f10d18025def82944a4c8616b2e728513c04", // CV11-examples (was 52b8bee1): example source edited (hob landings added)
+  "furnished-flat.arch": "39dbfdb7144f395df02f73c9581869570409a826d58a9f9f089417d877ae82b6", // CV11-examples (was 52b8bee1): example source edited (hob landings added)
   // Re-measured 2026-10-18 (PS0.7): "Kitchen / Living" now classifies as `kitchen living`, so
   // `describe()` moves (uses + room_type) and nothing else; see ./byte-identity-baseline.ts,
   // "the label classifier emits living", for the swap-back proof. Re-measured again the same day
   // (PS2.5): `lint()` gains three W_ROOM_VIA_PRIVATE; see "the circulation-and-privacy rules".
-  "two-bed.arch": "572b427b66a15fb701b63efbf11b69b5896e12aa7f00cc67572993797e7c0285", // PS3.6 source rewrite, see ./byte-identity-baseline.ts; `centreline_at`, see ./byte-identity-baseline.ts; CV13 (was 21101fea): example source edited (chairs added); CV11-examples (was 4235a55f): example source edited (hob landings added)
+  "two-bed.arch": "f3582aed621d60f5121b476d16a97e27e292b6fc2e2bc5405b91371b5928beea", // PS3.6 source rewrite, see ./byte-identity-baseline.ts; `centreline_at`, see ./byte-identity-baseline.ts; CV13 (was 21101fea): example source edited (chairs added); CV11-examples (was 4235a55f): example source edited (hob landings added)
 };
 
 /**

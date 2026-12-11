@@ -1,12 +1,12 @@
 {
-  "_reason": "RM9.6 CV11 (PR #1092) on the merge of origin/main d4c0e2fc8: new column hobLandingTests, and with the rule unregistered no other count moves; one cell differs from main's table that the rule does not move: examples/courtyard-family labelChainReads 70 -> 63, stale on main (SR7.74h edited that example after the table was taken) and 63 with hobNoLanding taken out of LINT_RULES too",
+  "_reason": "Net-area work is charged on unscheduled room stamps too (2293033a5).",
   "_tolerance": 0.1,
   "_totalTolerance": 0.03,
   "_floor": 8,
   "rows": {
     "examples/accessible.arch": {
       "steps": 221,
-      "drawUnits": 125,
+      "drawUnits": 157,
       "elements": 14,
       "leafDoorPairs": 0,
       "boundaryRunTests": 4,
@@ -38,7 +38,7 @@
     },
     "examples/attached.arch": {
       "steps": 264,
-      "drawUnits": 114,
+      "drawUnits": 146,
       "elements": 13,
       "leafDoorPairs": 0,
       "boundaryRunTests": 4,
@@ -166,7 +166,7 @@
     },
     "examples/gallery-l.arch": {
       "steps": 294,
-      "drawUnits": 267,
+      "drawUnits": 329,
       "elements": 15,
       "leafDoorPairs": 0,
       "boundaryRunTests": 8,
@@ -198,7 +198,7 @@
     },
     "examples/garden-loft.arch": {
       "steps": 580,
-      "drawUnits": 457,
+      "drawUnits": 509,
       "elements": 30,
       "leafDoorPairs": 0,
       "boundaryRunTests": 17,
@@ -214,7 +214,7 @@
     },
     "examples/hexagon-pavilion.arch": {
       "steps": 1009,
-      "drawUnits": 371,
+      "drawUnits": 549,
       "elements": 40,
       "leafDoorPairs": 0,
       "boundaryRunTests": 25,
@@ -246,7 +246,7 @@
     },
     "examples/imports.arch": {
       "steps": 335,
-      "drawUnits": 102,
+      "drawUnits": 118,
       "elements": 10,
       "leafDoorPairs": 0,
       "boundaryRunTests": 0,
@@ -262,7 +262,7 @@
     },
     "examples/knob-flat.arch": {
       "steps": 1002,
-      "drawUnits": 389,
+      "drawUnits": 485,
       "elements": 21,
       "leafDoorPairs": 0,
       "boundaryRunTests": 34,
@@ -278,7 +278,7 @@
     },
     "examples/laneway-house.arch": {
       "steps": 675,
-      "drawUnits": 550,
+      "drawUnits": 602,
       "elements": 32,
       "leafDoorPairs": 0,
       "boundaryRunTests": 17,
@@ -326,7 +326,7 @@
     },
     "examples/museum-wing.arch": {
       "steps": 291,
-      "drawUnits": 312,
+      "drawUnits": 384,
       "elements": 17,
       "leafDoorPairs": 0,
       "boundaryRunTests": 12,
@@ -358,7 +358,7 @@
     },
     "examples/museum.arch": {
       "steps": 1878,
-      "drawUnits": 1329,
+      "drawUnits": 1629,
       "elements": 105,
       "leafDoorPairs": 0,
       "boundaryRunTests": 130,
@@ -374,7 +374,7 @@
     },
     "examples/one-room.arch": {
       "steps": 63,
-      "drawUnits": 54,
+      "drawUnits": 70,
       "elements": 4,
       "leafDoorPairs": 0,
       "boundaryRunTests": 0,
@@ -390,7 +390,7 @@
     },
     "examples/parametric.arch": {
       "steps": 1015,
-      "drawUnits": 181,
+      "drawUnits": 277,
       "elements": 20,
       "leafDoorPairs": 0,
       "boundaryRunTests": 12,
@@ -422,7 +422,7 @@
     },
     "examples/relational.arch": {
       "steps": 1056,
-      "drawUnits": 305,
+      "drawUnits": 417,
       "elements": 28,
       "leafDoorPairs": 0,
       "boundaryRunTests": 42,
@@ -470,7 +470,7 @@
     },
     "examples/studio.arch": {
       "steps": 498,
-      "drawUnits": 254,
+      "drawUnits": 326,
       "elements": 29,
       "leafDoorPairs": 0,
       "boundaryRunTests": 28,
@@ -486,7 +486,7 @@
     },
     "examples/terrace-row.arch": {
       "steps": 5482,
-      "drawUnits": 1032,
+      "drawUnits": 1448,
       "elements": 118,
       "leafDoorPairs": 0,
       "boundaryRunTests": 456,
@@ -502,7 +502,7 @@
     },
     "examples/themed.arch": {
       "steps": 256,
-      "drawUnits": 122,
+      "drawUnits": 154,
       "elements": 13,
       "leafDoorPairs": 0,
       "boundaryRunTests": 4,
@@ -518,7 +518,7 @@
     },
     "examples/tiny-house.arch": {
       "steps": 519,
-      "drawUnits": 290,
+      "drawUnits": 330,
       "elements": 31,
       "leafDoorPairs": 0,
       "boundaryRunTests": 7,
@@ -534,7 +534,7 @@
     },
     "examples/townhouse.arch": {
       "steps": 4226,
-      "drawUnits": 1282,
+      "drawUnits": 1498,
       "elements": 78,
       "leafDoorPairs": 0,
       "boundaryRunTests": 69,
@@ -566,7 +566,7 @@
     },
     "examples/turning-stair.arch": {
       "steps": 1434,
-      "drawUnits": 503,
+      "drawUnits": 567,
       "elements": 17,
       "leafDoorPairs": 0,
       "boundaryRunTests": 8,
@@ -582,7 +582,7 @@
     },
     "examples/two-bed.arch": {
       "steps": 1458,
-      "drawUnits": 369,
+      "drawUnits": 497,
       "elements": 35,
       "leafDoorPairs": 0,
       "boundaryRunTests": 59,
@@ -598,7 +598,7 @@
     },
     "examples/two-storey.arch": {
       "steps": 1858,
-      "drawUnits": 775,
+      "drawUnits": 899,
       "elements": 40,
       "leafDoorPairs": 0,
       "boundaryRunTests": 30,

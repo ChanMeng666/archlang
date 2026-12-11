@@ -1,5 +1,6 @@
 /** preview --review: the fixture's five warnings; preview --review: clean plans, storeys and the corpus; preview --review: one mark per warning, and no ring on a g… */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { exampleNames } from "./helpers/corpus.js";
 import { sha256 as sha } from "./helpers/digest.js";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
@@ -114,7 +115,7 @@ describe("preview --review: the fixture's five warnings", () => {
   it("the sheet's SVG is pinned (a drawing test: re-pin only with a stated reason)", () => {
     // Re-pinned for PS2.66: the fixture gained a basin in its bath (a bath with a WC and no basin is now
     // a sixth warning, W_ROOM_MISSING_DEFINING), so the drawing holds one more piece; the five marks are unchanged.
-    expect(sha(sheet.svg)).toBe("2ed289fa692891fa2c9f0f62fbb3d36998d92bbf09968e34c729b5a5120d4b3c");
+    expect(sha(sheet.svg)).toBe("7eb6263e5098c5ccc4ad3009e910d0435492cb9b4d6ab2c27212e0871ad9962f");
     // Deterministic: a second build is the same bytes.
     expect(sheetOf(source).svg).toBe(sheet.svg);
   });
