@@ -21,6 +21,18 @@
 - 夜间兼容哨兵已跑绿两次：手动触发的 48551608315 和定时的 48606144847。
 - 阶段 1b 两条车道各前进一张（train #1393 → `e8b245904`）：文档车道 RM9.51（#1384；RM9.38 已由早先提交落地，卡已标 `done`），下一张 RM9.53 第一步；核心车道 backlog 3.20（#1385）编译器块减约 14.5 KB gzip，三条路径上限按文件规则往下重取为 328,000 / 313,000 / 435,000 B，下一张 RM9.41。余项：claude.ai 连接器步骤已按帮助中心现行文字改钉（RM-D193）；`describe()` 不载入 Plan JSON 导出器目前只由 playground e2e 守住，可补一条 vitest 级的反向断言；`test/tables/equivariance-known.ts` 引用的 `doors.ts` 行号已过期。
 
+**派工表（RM-D194，云端与本地并行）。** 每条车道按顺序取卡，做完一张再取下一张；卡的验收以 `cards.md` 为准，开工前用 `gh pr list` 与 `git log origin/main` 核对是否已有人做。车道之间不碰同一个文件。
+
+| 车道 | 在哪做 | 卡（按顺序） | 主要文件 | 合并 |
+|---|---|---|---|---|
+| 云 A 文档 | 云端 thread | RM9.53 第一步 → RM9.52 → RM9.44 → RM9.27 | `editors/vscode/README.md`、`skills/`、公开文档 | low 绿即合；medium 先评审，再按 `cloud.md` 用 REST 合 |
+| 云 B 设计稿 | 云端 thread | RM9.23 → RM9.30 → RM9.34 → RM9.65 设计稿 → RM9.66 审计 | `docs/plans/**/design/` | 同上 |
+| 云 C 小卡与安全 | 云端 thread | O.20（high，评审后交本地列车）→ HX.5（先出两个方案给所有者选）→ RM9.18（每个工具一张 PR） | `.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | high 交本地列车 |
+| 本地核心 | 本机，Codex 执行者 1 | RM9.41 → RM9.54 → RM9.42 → RM9.43 → RM9.45 → RM9.62(1) → RM9.67 阶段 A | `src/` | 列车 |
+| 本地第二 | 本机，Codex 执行者 2 | RM9.81（外部 PR #1399）→ 余项（`describe()` 不载入 Plan JSON 导出器的 vitest 反向断言；`test/tables/equivariance-known.ts` 的过期行号）→ RM9.25（要用 Chrome 跑独立对话） | fork PR、`test/` | 列车或单独合并 |
+
+本地协调者另管：替云端跑列车（云端不能跑 `npm run train`）；约 2026-12-17 的 TR25 复测；约 2026-12-22 用 Chrome 检查插件申诉 CASE-E4AEBBE0。RM9.68（#1381）由另一场会话评审，不在本表。
+
 **首次使用与交付。** 按 [v3 §3](v3.md) 的阶段 0 记录一次从示例到第一次成功修改的路径。图纸辨识度并入 RM9.23 的设计稿，Codex 和聊天客户端的入口并入 RM9.25 的设计稿。实现仍按各卡在阶段 1b 和视觉轨的位置。核对新 issue 时先检查是否来自同一项目，再决定是否满足独立来源触发条件。
 
 **从实测住宅接手一次修改。** 按 [v3 §3](v3.md) 的既有顺序，在 [RM9.65、RM9.66、AF13](cards.md) 分别验收卷尺净尺寸、房间实际使用和受保护元素；测量师 DXF 的读入留在 [BW16](../borrow-archify-section/README.md) 设计稿，依赖 BW15。各卡写有输入、反例和可观察结果。
