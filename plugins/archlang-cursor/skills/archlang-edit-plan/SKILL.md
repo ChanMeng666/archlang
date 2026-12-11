@@ -76,6 +76,15 @@ This skill is a workflow, not a language reference. Run `archlang spec` for the 
     may predate your edit: do not iterate on it and do not make edits the user did not ask for to
     raise the score. Report it; the user decides.
 
+## When the request contradicts the plan
+
+If the request cannot hold with the plan (the numbers do not add up, a room would leave the
+outline, a door does not fit its wall), stop before you edit. Tell the user which two numbers
+clash and by how much, for example "a 6 m and a 7 m room do not fit a 12 m outline: 1 m short",
+and offer the choices (shrink one room, enlarge the outline, drop a room). Change nothing until
+the user picks one. If the user skips the question, does not pick or does not answer, leave the
+file as it is and list the contradiction as open in your report. Do not pick a default for them.
+
 ## When another agent may edit the same file
 
 Pass the file's current revision as `--expected-hash <hash>`, as in
@@ -95,6 +104,7 @@ clash; it is not a lock.
 - The statements you changed, as a short diff.
 - Before and after for the facts the request is about (for example the room's area).
 - Any new warning, and whether the request causes it.
+- Any contradiction the user has not settled, with the two numbers and the gap.
 - The taste score from step 10 with the weight it judged (`coverage.weight`, as "judged 11/12 of
   the weight") and, if it is capped, the warnings that cap it; or that nothing could be judged
   (`score` is `null`). Each `A_*` advice code with its criterion's `message`, and `plan.review.png`.
