@@ -13,6 +13,11 @@ import { describe as suite, expect, it } from "vitest";
 import { compile, describe, format, lint, planFromJson, planToJson } from "../src/index.js";
 import { toDxf } from "../src/export/dxf.js";
 import { TWO_ROOMS } from "./tables/floor-boards-plans.js";
+import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
+import { link } from "../src/import.js";
+import { parse } from "../src/parser.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { NULL_WORLD } from "../src/world.js";
 
 const BOARDS = "floor boards 240x7000 joint 1 along y origin (1845,0)";
 
@@ -249,6 +254,24 @@ suite("floor boards — a field too dense for one hatch", () => {
     expect(src.slice(d.span!.start, d.span!.end)).toBe("0.05x7000");
     expect(d.message).toContain("50000");
     expect(boardPatterns(out.svg).size).toBe(0);
+  });
+
+  it("charges the seam count's scan of the ring to the step meter", () => {
+    // A staircase of 24 vertices: the boards' scan reads each one, so it spends at least 24 steps
+    // more than the same room with no floor (2 without the charge, 26 with it).
+    const pts: string[] = [];
+    for (let i = 0; i < 6; i++) pts.push(`(${i * 1000},${i * 500})`, `(${(i + 1) * 1000},${i * 500})`);
+    for (let i = 5; i >= 0; i--)
+      pts.push(`(${(i + 1) * 1000},${(i + 1) * 500 + 3000})`, `(${i * 1000},${(i + 1) * 500 + 3000})`);
+    const plan = (floor: string): string =>
+      `plan "p" {\n  units mm\n  room id=a polygon ${pts.join(" ")} ${floor}\n}\n`;
+    const steps = (src: string): number => {
+      clearResolveCache();
+      const { plan: ast } = parse(src, BUILTIN_REGISTRY);
+      return evaluationSteps(resolveAll(link(ast!, NULL_WORLD, BUILTIN_REGISTRY).plan, BUILTIN_REGISTRY, NULL_WORLD));
+    };
+    expect(codes(plan("floor boards 240x7000"))).toEqual([]);
+    expect(steps(plan("floor boards 240x7000")) - steps(plan(""))).toBeGreaterThanOrEqual(24);
   });
 
   it("keeps a fine field that stays within the bound", () => {

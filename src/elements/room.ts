@@ -530,7 +530,10 @@ function boardsWithinBound(room: RRoom, n: RoomNode, ctx: ResolveCtx): RRoom {
   const b = room.boards;
   if (b === undefined) return room;
   const pitch = b.width + b.joint;
-  const seams = boardsSeamCount(b, roomRing(room));
+  const ring = roomRing(room);
+  // The count reads every vertex of the ring: charged to the step meter before it runs.
+  chargeSteps(ring.length);
+  const seams = boardsSeamCount(b, ring);
   if (seams <= MAX_HATCH_SEGMENTS) return room;
   ctx.diag({
     severity: "error",
