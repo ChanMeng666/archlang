@@ -60,6 +60,7 @@ const compat = compatModule as {
   compareJsonSchemas: (o: unknown, n: unknown, opts: { surface: string; name: string; path?: string }) => Finding[];
   compareErrorCodes: (o: readonly string[], n: readonly string[]) => Finding[];
   unwrapParens: (s: string) => string;
+  compatible: (oldT: string, newT: string, role: "input" | "output") => boolean;
 };
 
 const TIMEOUT = 180_000;
@@ -142,6 +143,21 @@ describe("release compatibility (against the last published release)", () => {
 });
 
 describe("release compatibility: the comparisons are not vacuous", () => {
+  it("an array of inline objects is compared member by member, as an object outside an array is", () => {
+    // `{…}[]` prints without parentheses; read as one opaque string, an optional member added to the
+    // element (an intent's `roomsInclude[].fixtures`) was reported as a narrowed input.
+    const old = "undefined | {concept: string; windows?: undefined | {min?: number | undefined;};}[]";
+    const added =
+      "undefined | {concept: string; windows?: undefined | {min?: number | undefined;}; fixtures?: Fx[] | undefined;}[]";
+    expect(compat.compatible(old, added, "input")).toBe(true);
+    expect(compat.compatible("{a: string;}", "{a: string; b?: number | undefined;}", "input")).toBe(true);
+    // Not vacuous: a member made required, retyped, or dropped from an output still fails.
+    expect(compat.compatible("{a: string;}[]", "{a: string; b: number;}[]", "input")).toBe(false);
+    expect(compat.compatible("{a: string;}[]", "{a: number;}[]", "input")).toBe(false);
+    expect(compat.compatible("readonly {a: string;}[]", "{a: string;}[]", "input")).toBe(false);
+    expect(compat.compatible("{a: string; b: number;}[]", "{a: string;}[]", "output")).toBe(false);
+  });
+
   const dir = mkdtempSync(join(tmpdir(), "archlang-compat-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
