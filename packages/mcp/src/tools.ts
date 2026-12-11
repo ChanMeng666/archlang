@@ -119,6 +119,50 @@ function json(obj: unknown) {
 }
 
 /**
+ * Why a call failed (card RM9.18), carried as `error_kind` on a tool's `ok:false` result, so a
+ * caller can tell what to change before it calls again:
+ *   - `arguments`: a call argument is wrong or missing (an undeclared `level`, `width` off png);
+ *     change the call.
+ *   - `source`: the plan has error diagnostics (`diagnostics` lists them), or the asked-for output
+ *     refuses a part of it with a catalogued diagnostic (`E_JSON_DERIVED_IN_INSTANCE`); edit the plan
+ *     or ask for another output.
+ *   - `environment`: this server's install cannot do it (no png renderer, a core older than the
+ *     shim); ask for another output, or call again once the install changes.
+ *   - `internal`: the tool failed on input it should have handled; a bug to report.
+ * Every tool is deterministic, so on an unchanged server the same call fails the same way: retrying
+ * it unchanged never helps. Two failures never reach a handler and carry no `error_kind`: a call the
+ * input schema refuses (the host gets the SDK's `isError` text naming the argument), and the hosted
+ * server's own refusals (`E_INPUT_TOO_LARGE`, `E_RATE_LIMITED`, in `packages/mcp-worker`). An empty
+ * answer is not a failure: it is `ok:true` with an empty list, and each tool's description says so.
+ */
+export type ErrorKind = "arguments" | "source" | "environment" | "internal";
+
+/**
+ * An `ok:false` result: `error_kind` right after `ok`, then the tool's own fields. A tool whose
+ * results carry `diagnostics` passes them (`[]` when there are none), so a failure has the shape of
+ * that tool's other results.
+ */
+function failed(kind: ErrorKind, fields: Record<string, unknown>) {
+  return json({ ok: false, error_kind: kind, ...fields });
+}
+
+/**
+ * A handler whose exception comes back as an `internal` failure with the message, flagged
+ * `isError`, rather than as the SDK's bare error text: `compile()` returns a user-source fault as a
+ * diagnostic and never throws on one, so whatever escapes is the tool's fault, not the plan's.
+ */
+const guarded =
+  <A, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
+  async (a: A): Promise<R | (ReturnType<typeof json> & { isError: true })> => {
+    try {
+      return await handler(a);
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      return { ...failed("internal", { error, diagnostics: [] }), isError: true };
+    }
+  };
+
+/**
  * SHA-256 of `text`'s UTF-8 encoding, as lowercase hex: the `source_hash` every result of a call
  * that passed `source` carries. These tools never write a file, so there is nothing to guard here;
  * the field is the revision an agent hands to the CLI's `--expected-hash` (`src/cli/source-hash.ts`
@@ -250,8 +294,7 @@ async function pngResult(
   // The catalogued code rides INSIDE `diagnostics`, as the CLI reports it; `code` repeats it at
   // the top level for a caller that reads only that.
   const unavailable = () =>
-    json({
-      ok: false,
+    failed("environment", {
       format: "png",
       error: pngUnavailable(),
       code: "E_PNG_DEPENDENCY",
@@ -261,7 +304,7 @@ async function pngResult(
   if (IN_MCPB_BUNDLE) return unavailable();
   const { PNG_PREVIEW_WIDTH, isOptionalDepError } = newerCore;
   if (PNG_PREVIEW_WIDTH === undefined || isOptionalDepError === undefined)
-    return json({ ok: false, format: "png", error: PNG_NEEDS_NEWER_CORE, ...meta, diagnostics });
+    return failed("environment", { format: "png", error: PNG_NEEDS_NEWER_CORE, ...meta, diagnostics });
   // A model's vision input and a host's tool-result cap both bound an image; the native render
   // is thousands of pixels wide, so png renders at the preview width unless `width` says
   // otherwise, and a tall page renders narrower so its height is bounded too.
@@ -272,7 +315,7 @@ async function pngResult(
     bytes = await renderPng(pageScene, { width, scale: 1, onDiagnostic: (d) => warnings.push(d) });
   } catch (e) {
     if (isOptionalDepError(e)) return unavailable();
-    return json({ ok: false, format: "png", error: (e as Error).message ?? String(e), ...meta, diagnostics });
+    return failed("internal", { format: "png", error: (e as Error).message ?? String(e), ...meta, diagnostics });
   }
   // The size the image actually has, read from its IHDR chunk rather than restated.
   const png = Buffer.from(bytes);
@@ -402,11 +445,14 @@ export const TOOL_ANNOTATIONS = {
 
 /** Register every ArchLang tool on `server`. */
 export function registerTools(server: McpServer, opts: ToolOptions): void {
-  /** `compile`'s handler with `source_hash` ({@link hashingSource}) and, when set, `opts.compileMeta` on every result. */
+  /**
+   * `compile`'s handler, {@link guarded}, with `source_hash` ({@link hashingSource}) and, when set,
+   * `opts.compileMeta` on every result.
+   */
   const withCompileMeta =
     <A extends { source?: string }, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
-    async (a: A): Promise<R> => {
-      const result = await hashingSource(handler)(a);
+    async (a: A) => {
+      const result = await hashingSource(guarded(handler))(a);
       return opts.compileMeta ? { ...result, _meta: opts.compileMeta } : result;
     };
 
@@ -462,20 +508,24 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       annotations: { ...TOOL_ANNOTATIONS, title: "Compile a floor plan to a drawing" },
       description:
         `Compile ArchLang \`.arch\` source (or a Plan-JSON object) to an SVG floor plan, or with \`format\` to ${compileFormats}. ` +
-        'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, unless the plan uses a part of the language Plan JSON does not carry (sheet tables, styles, circular rooms, roofs, storeys, `place`, accessibility metadata). Returns the output plus diagnostics; a diagnostic usually carries a byte span with line/col and an E_/W_ code, and often a fix, sometimes one the `fix` tool can apply. Errors come back as data, never as exceptions: read `diagnostics` and correct the source. A multi-storey plan (`level <n> { … }`) returns the lowest storey in `output` and every storey in `pages[]` ({ level, name, output }); pass `level` to render just one.' +
-        (noPng ? "" : ` ${compilePngSentence()}`),
+        "Use it for the drawing; to check a plan's facts without one, use `describe`, and to gate a plan before it ships, `validate`. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
+        'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, unless the plan uses a part of the language Plan JSON does not carry (sheet tables, styles, circular rooms, roofs, storeys, `place`, accessibility metadata). Returns the output plus diagnostics; a diagnostic usually carries a byte span with line/col and an E_/W_ code, and often a fix, sometimes one the `fix` tool can apply. Errors come back as data, never as exceptions: read `diagnostics` and correct the source. A multi-storey plan (`level <n> { … }`) returns the lowest storey in `output` and every storey in `pages[]` ({ level, name, output }); pass `level` to render just one. A plan with nothing in it still compiles: `ok:true` with a `W_EMPTY_PLAN` warning.' +
+        (noPng ? "" : ` ${compilePngSentence()}`) +
+        ' A failure this tool returns is `ok:false` with `error_kind`: "source" (the plan has error diagnostics, or a placed component whose derived walls Plan JSON refuses, `E_JSON_DERIVED_IN_INSTANCE`), "arguments" (a call argument is wrong, such as a `level` the plan lacks), "environment" (this server cannot produce that format) or "internal" (a bug in the tool). The same call fails the same way, so change the plan or the call before calling again.',
       inputSchema: (noPng ? noPngInput : compileInput) as typeof compileInput,
       ...(opts.compileMeta ? { _meta: opts.compileMeta } : {}),
     },
     withCompileMeta(async (a) => {
+      if (a.source === undefined && a.plan_json === undefined)
+        return failed("arguments", { error: "pass `source` (ArchLang text) or `plan_json`", diagnostics: [] });
       const r = resolveSource(a);
-      if ("diagnostics" in r) return json({ ok: false, diagnostics: r.diagnostics });
+      if ("diagnostics" in r) return failed("source", { diagnostics: r.diagnostics });
       const format = a.format ?? "svg";
       // `width` sizes an image; on any other format it would do nothing, so it is refused, not ignored.
       // (On a host with no png the schema has no `width`, so the SDK strips one before this runs.)
       if (a.width !== undefined && format !== "png")
-        return json({
-          ok: false,
+        return failed("arguments", {
           format,
           error: `width applies only to format "png"; drop it for format "${format}"`,
           diagnostics: [],
@@ -487,17 +537,22 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         ...(format === "txt" ? { annotate: true } : {}),
       });
       const diags = toJson(r.source, diagnostics);
-      if (errorCount(diagnostics) > 0 || !scene) return json({ ok: false, format, diagnostics: diags });
+      if (errorCount(diagnostics) > 0 || !scene) return failed("source", { format, diagnostics: diags });
       // `json` is the plan's model, not a drawing of the Scene: the same projection `plan_json`
       // reads back, one document per storey exactly as the drawing formats have one page each.
       const projection = format === "json" ? planToJson(r.source) : undefined;
-      if (projection && !projection.json)
-        return json({ ok: false, format, error: "Plan JSON projection failed", diagnostics: diags });
+      // After a clean compile only a refused projection gets here, `E_JSON_DERIVED_IN_INSTANCE`: a fact
+      // of the plan that Plan JSON cannot carry, reported as the CLI's `compile -f json` reports it.
+      if (projection && !projection.json) {
+        const refused = projection.diagnostics.filter((d) => d.code === "E_JSON_DERIVED_IN_INSTANCE");
+        if (refused.length > 0)
+          return failed("source", { format, diagnostics: [...diags, ...toJson(r.source, refused)] });
+        return failed("internal", { format, error: "Plan JSON projection failed", diagnostics: diags });
+      }
       // A core older than this shim projects only the lowest storey (no `pages`): say so as data
       // rather than hand back the ground floor once per storey.
       if (projection && pages && !projection.pages)
-        return json({
-          ok: false,
+        return failed("environment", {
           format,
           error: JSON_PAGES_NEED_NEWER_CORE,
           diagnostics: diags,
@@ -524,7 +579,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         const levels = pages?.map((p) => p.level) ?? [];
         const want = pages?.find((p) => p.level === a.level);
         if (!want)
-          return json({ ok: false, format, error: `no level ${a.level} in this plan`, levels, diagnostics: diags });
+          return failed("arguments", { format, error: `no level ${a.level} in this plan`, levels, diagnostics: diags });
         if (format === "png")
           return pngResult(r.source, want.scene, want.svg, { level: want.level, levels }, diags, a.width);
         return json({

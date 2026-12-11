@@ -203,7 +203,7 @@ export const RESULT_TOOLS: ReadonlySet<string> = new Set(["compile", "describe",
 /** The most codes one result point holds. */
 export const MAX_RESULT_CODES = 20;
 
-/** How a diagnosing call ended: it ran clean or with warnings, it found an error, or it never ran. */
+/** How a diagnosing call ended: it ran clean or with warnings, it found an error, or it was refused (it never ran, or a fault the tool caught). */
 export type ResultOutcome = "ok" | "error" | "refused";
 
 /**
@@ -222,7 +222,8 @@ export function resultCodes(diagnostics: unknown): string[] {
 
 /**
  * A JSON-RPC reply to a diagnosing call, read as its outcome and codes: a protocol error, or a
- * result the SDK marked `isError` (arguments the tool's schema refused), never ran; otherwise the
+ * result marked `isError` (arguments the tool's schema refused, or since RM9.18 a fault `guarded`
+ * caught, whose payload says `error_kind: "internal"`), counts as refused; otherwise the
  * JSON payload's `ok: false`, or an error-severity diagnostic in it, is an error.
  */
 export function readResult(reply: unknown): { outcome: ResultOutcome; codes: string[] } {
