@@ -72,7 +72,7 @@ import { roomLabelAnchor } from "./elements/room.js";
 import { isUnderlay } from "./fixtures-catalog.js";
 import { type ArrivingRun, isVertical } from "./vertical.js";
 import { clippedArea, rectRing } from "./geometry/polygon.js";
-import { roomCorners, roomRing } from "./geometry/room-ring.js";
+import { roomAreaMm2, roomCorners, roomRing } from "./geometry/room-ring.js";
 import { CHAIN_BASE, CHAIN_STEP, DIM_TEXT_GAP, drawingBounds, renderSizes } from "./sheet.js";
 import { textWidth } from "./text-metrics.js";
 import { type Box, boxesMeet, type TextBox, textBox } from "./text-layout.js";
@@ -93,13 +93,20 @@ import {
 import { COLLIDE_MIN, meanExtent, relocateLabels, underLabels, wallBands, wrapLabels } from "./label-placement.js";
 import { GridIndex } from "./geometry/grid-index.js";
 import type { BBox } from "./geometry/rect.js";
-import { drawnLegend, legendEntries, roomSchedule, sheetTableNodes } from "./sheet-tables.js";
+import {
+  drawnLegend,
+  legendEntries,
+  measureRoomAreas,
+  roomScheduleFromAreas,
+  sheetTableNodes,
+} from "./sheet-tables.js";
 import { openingRows, openingTagNodes } from "./opening-schedule.js";
 import { circulationOverlayNodes } from "./overlays/circulation.js";
 import { captionForPlan } from "./describe.js";
 import type { RoomBox } from "./analyze.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
 import { withNetAreaBudget } from "./analyze/net-area-memo.js";
+import { r2 } from "./describe/shared.js";
 import { DEFAULT_THEME, THEMES, mergeTheme, sanitizeTheme, derivePoche } from "./theme.js";
 import type { Theme } from "./theme.js";
 
@@ -1370,10 +1377,10 @@ function drawStorey(
     .map(roomBox);
   const floorAt = (p: Point): boolean => floorBoxes.some((r) => pointInRoomBox(p, r));
   // Measure the floor after demolition once, in source order under the storey's net-area
-  // budget. The optional schedule and the stamps read the very same rows.
+  // budget. Stamps and schedule cells round the same exact measurement independently.
   const rooms = plan.elements.filter((e): e is RRoom => e.kind === "room");
-  const scheduleData = roomSchedule(rooms, ir.schedule ? ir.zones : undefined, rooms.length ? plan.walls : undefined);
-  const rowsById = new Map(scheduleData.rows.map((row) => [row.id, row]));
+  const areas = measureRoomAreas(rooms, plan.walls);
+  const roomsById = new Map(rooms.map((r) => [r.id, r]));
   const baseCtx: RenderCtx = {
     theme,
     sizes,
@@ -1382,13 +1389,17 @@ function drawStorey(
     openingsVoided: true,
     floorAt,
     netAreaOf(id) {
-      const row = rowsById.get(id);
-      return ir.scheduleNet && row?.net_area_m2 === row?.area_m2 ? undefined : row?.net_area_m2;
+      const room = roomsById.get(id);
+      const mm2 = room && areas.get(room);
+      return mm2 === undefined ? undefined : mm2 / 1_000_000;
     },
     areaSuffixOf(id) {
-      const row = rowsById.get(id);
-      if (row?.net_area_m2 === undefined) return "*";
-      return ir.scheduleNet && row.net_area_m2 !== row.area_m2 ? ` ${wording.word("net")}` : "";
+      const room = roomsById.get(id);
+      const mm2 = room && areas.get(room);
+      if (!room || mm2 === undefined) return "*";
+      // The explicit schedule names a deduction when its two displayed cells differ.
+      const named = ir.scheduleNet && r2(mm2 / 1_000_000) !== r2(roomAreaMm2(room) / 1_000_000);
+      return named ? ` ${wording.word("net")}` : "";
     },
     ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),
   };
@@ -1685,7 +1696,6 @@ function drawStorey(
   // (see `sheet-tables.ts`). Computed before chrome layout because the table heights are
   // what grow the bottom margin; a plan that opts into neither passes null and every
   // margin below reduces to the previous arithmetic, so its bytes are unchanged.
-  // (`scheduleData` itself is derived above, before the elements are drawn.)
   // `drawingOnly` (CompileOptions): the drawing without its sheet furniture. The title block, the
   // storey stamp, the tables and notes and the paper page are all left out, so the page is the
   // content box a plan without `paper` gets; absent, every expression below is what it was.
@@ -1723,11 +1733,12 @@ function drawStorey(
     bounds: b,
     refDim,
     baseMargin: sizes.margin,
+    areaNote: furnished && rooms.length > 0,
     nodes,
     title: furnished ? ir.title : undefined,
     scale: furnished ? ir.scale : undefined,
     hasPaper: !!ir.sheet,
-    schedule: furnished && ir.schedule === "rooms" ? scheduleData : null,
+    schedule: furnished && ir.schedule === "rooms" ? roomScheduleFromAreas(rooms, ir.zones, areas) : null,
     legend: legendData,
     ...(furnished && ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
     ...(furnished && ir.notes ? { notes: ir.notes } : {}),
@@ -1839,7 +1850,7 @@ function drawStorey(
     height: sheet ? sheet.page.h : content.h,
     bounds: b,
     nodes,
-    ...(drawnElements.some(({ el }) => el.kind === "room") ? { [AREA_BASIS_NOTE]: wording.word("area_basis") } : {}),
+    ...(furnished && rooms.length ? { [AREA_BASIS_NOTE]: wording.word("area_basis") } : {}),
     theme,
     sizes,
     north: ir.north,

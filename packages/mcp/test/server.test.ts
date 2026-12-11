@@ -94,7 +94,8 @@ describe("archlang mcp server", () => {
     expect(room?.net_area_m2).toBeLessThan(room?.area_m2 ?? 0);
     expect(out.caption).toContain("Room (10.64 m² net)");
     const outline = payload(await client.callTool({ name: "describe", arguments: { source: TINY } }));
-    expect(outline.caption).toContain("Room (12 m² net)");
+    // The wall-free room has no deduction (net default, owner ruling 2026-12-11).
+    expect(outline.caption).toContain("Room (12 m²)");
   });
 
   it("compile returns SVG + diagnostics for a valid plan", async () => {

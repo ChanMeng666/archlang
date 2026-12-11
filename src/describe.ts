@@ -399,7 +399,7 @@ export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, building
     const parts = shown.map((r) => {
       const figure =
         basis && r.net_area_m2 !== undefined
-          ? `${fmt2(r.net_area_m2)} m² net`
+          ? `${fmt2(r.net_area_m2)} m²${r.net_area_m2 === r.area_m2 ? "" : " net"}`
           : area(r.area_m2, basis?.walled.has(r.id));
       return `${r.label ?? r.id} (${figure})`;
     });
@@ -439,11 +439,7 @@ export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, building
  * pattern — this only runs in accessible mode.
  */
 export function captionForPlan(ir: ResolvedPlan, tol: number = DEFAULT_TOL): string {
-  const s = summarize(ir, tol, [], [], false, undefined, false);
-  return buildCaption(
-    { plan: s.plan, rooms: s.rooms, totals: s.totals, entrances: s.access.entrances },
-    captionBasis(ir),
-  );
+  return summarize(ir, tol, [], [], false, undefined, false, [], NO_DOORS, captionBasis(ir)).caption;
 }
 
 /**
@@ -1033,6 +1029,11 @@ function inZone(member: string | undefined, path: string): boolean {
  * s.totals.floor_area_m2; // 12
  */
 export function describe(source: string, opts: DescribeOptions = {}): SceneSummary {
+  return describeForLibrary(source, { captionAreaBasis: true, ...opts });
+}
+
+/** The public library keeps its original caption unless the caller requests the sheet's area basis. */
+export function describeForLibrary(source: string, opts: DescribeOptions = {}): SceneSummary {
   const w = opts.wastePct;
   if (w !== undefined && !(Number.isFinite(w) && w >= 0 && w <= MAX_WASTE_PCT))
     throw new RangeError(`describe: wastePct must be a number from 0 to ${MAX_WASTE_PCT}, got ${String(w)}`);

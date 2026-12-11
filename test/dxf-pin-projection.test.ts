@@ -18,7 +18,7 @@ import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { NULL_WORLD } from "../src/world.js";
 import { AREA_BASIS_NOTE, type Scene } from "../src/scene.js";
 import { renderSvg } from "../src/backends/svg.js";
-import { fmtTenthsOf2dp } from "../src/num-format.js";
+import { fmtAreaTenths } from "../src/num-format.js";
 import { SHEET_WORDS } from "../src/sheet-text.js";
 import { type ArcOpeningsLawApi, arcOpeningsLawDigest } from "./helpers/arc-openings-law.js";
 import { sha256 } from "./helpers/digest.js";
@@ -41,7 +41,7 @@ const beforeNetLabels: typeof compile = (src, opts) => {
     const owner = annotated.nodes[i]!;
     const room = owner.elementKind === "room" && owner.elementId ? rooms.get(owner.elementId) : undefined;
     if (!room || n.prim.t !== "text" || !/^\d+\.\d m²$/.test(n.prim.value)) return n;
-    expect(n.prim.value).toBe(`${fmtTenthsOf2dp(room.net_area_m2!)} m²`);
+    expect(n.prim.value).toBe(`${fmtAreaTenths(room.net_area_m2!)} m²`);
     return { ...n, prim: { ...n.prim, value: `${room.area_m2.toFixed(1)} m²` } };
   });
   const prior: Scene = Object.create(Object.getPrototypeOf(scene), Object.getOwnPropertyDescriptors(scene));

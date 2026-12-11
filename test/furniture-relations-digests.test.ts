@@ -27,9 +27,9 @@ const DIGESTS: [string, string][] = [
   // `dining_table`, whose symbol draws its own four (relations: one chair; frames: two in each of the
   // eight instances, sixteen). SVG, `describe()` and diagnostics unchanged; with the rule taken out of
   // `LINT_RULES` the branch gives the old rows again (relations dceaf3d1, frames f3805544).
-  ["relations", "cfd8b96d1bdba81800f1ca402c46698e0fbb7fe7e5488c3cecc4dc1e7e36c4a5"], // `centreline_at`, see ./byte-identity-baseline.ts; `W_SWING_OBSTRUCTED`'s hints name no `<wall>` on a derived wall (#401 residue): lint text only
-  ["frames", "4e4a06a1e7a0027ac900ef92ec041d554f8ed3ff3d6514c9503d8b1e1748e7cc"], // PS2.29: message text only, same code, same span; SR7.8 (was f3805544), above
-  ["seats", "71e57f41005df9efcc9fe08a65801dd59b3b8545e573795ca7a725ad8c1bd403"], // seat hint reworded (red team round 1),; `centreline_at`, see ./byte-identity-baseline.ts
+  ["relations", "cfd8b96d1bdba81800f1ca402c46698e0fbb7fe7e5488c3cecc4dc1e7e36c4a5"], // net room stamps and basis note (was 996428ef); `centreline_at`, see ./byte-identity-baseline.ts; `W_SWING_OBSTRUCTED`'s hints name no `<wall>` on a derived wall (#401 residue): lint text only
+  ["frames", "4e4a06a1e7a0027ac900ef92ec041d554f8ed3ff3d6514c9503d8b1e1748e7cc"], // net room stamps and basis note (was 43c846c8); PS2.29: message text only, same code, same span; SR7.8 (was f3805544), above
+  ["seats", "71e57f41005df9efcc9fe08a65801dd59b3b8545e573795ca7a725ad8c1bd403"], // net room stamps and basis note (was bf2afb0a); seat hint reworded (red team round 1),; `centreline_at`, see ./byte-identity-baseline.ts
   ["refused", "77a135b355d61ee48ed2f265c7dbb99da75edcb9ab381ead6c615e4cf8facd39"],
 ];
 

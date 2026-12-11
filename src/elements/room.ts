@@ -58,7 +58,7 @@ import {
   polygonLabelPoint,
   polygonSelfIntersects,
 } from "../geometry/polygon.js";
-import { fmt3, fmtMessage, fmtTenthsOf2dp } from "../num-format.js";
+import { fmt3, fmtMessage, fmtAreaTenths } from "../num-format.js";
 import { noteMetres, noteSnap, noteSquare, roomSizeLooksMetric } from "../ir/silent-accepts.js";
 import { FLOOR_MATERIALS, type FloorMaterial, floorHatch, hatchId, isFloorMaterial } from "../hatches.js";
 import { LABEL_AREA_DROP, LABEL_NAME_RISE } from "../text-layout.js";
@@ -735,7 +735,7 @@ export const room: ElementDef = {
     const net = ctx.netAreaOf?.(r.id);
     const text = ctx.text ?? PLAIN_SHEET_TEXT;
     const suffix = ctx.areaSuffixOf?.(r.id) ?? (net === undefined ? "" : ` ${text.word("net")}`);
-    const stamp = `${text.num(net === undefined ? areaM2 : fmtTenthsOf2dp(net))} m²${suffix}`;
+    const stamp = `${text.num(net === undefined ? areaM2 : fmtAreaTenths(net))} m²${suffix}`;
     // The name, then the area figure: `wrapLabels` (`src/label-placement.ts`) reads a
     // room's two text nodes in this order when the name is too wide for one line.
     if (r.label) {

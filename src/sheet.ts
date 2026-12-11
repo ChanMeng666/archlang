@@ -279,6 +279,8 @@ export interface DrawnExtent {
   h: number;
   /** How far the drawing reaches past each outer face of the building (hand-dimension ink aside). */
   beyond: DrawnBeyond;
+  /** Lowest pinned room stamp past the drawing. The area note needs the bottom gap under it. */
+  footerReach?: number;
   /** How far hand-written `dim` ink (line, ticks, number) reaches past the rest of the drawing. */
   ink: DrawnBeyond;
   /**
@@ -409,7 +411,10 @@ function drawingArea(
     h:
       heightMm * denom -
       (side(hi, b.top, i.top, c.top, 0, x ? ax.lead : 0, gap) +
-        side(lo, b.bottom, i.bottom, c.bottom, x ? ax.tag : 0, 0, below)),
+        Math.max(
+          side(lo, b.bottom, i.bottom, c.bottom, x ? ax.tag : 0, 0, below),
+          d.footerReach === undefined ? 0 : d.footerReach + 1.5 * gap - Math.max(i.bottom, c.bottom),
+        )),
   };
 }
 

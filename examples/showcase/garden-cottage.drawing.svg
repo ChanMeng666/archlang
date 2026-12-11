@@ -1341,5 +1341,4 @@
 </g>
 <g><polygon points="17550,-5275 17325,-4555 17550,-4712.5 17775,-4555" fill="#333333" transform="rotate(0 17550 -4825)"/><text x="17550" y="-5483" font-size="260" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
 <g><rect x="-8000" y="24500" width="1000" height="140" fill="#333333"/><rect x="-7000" y="24500" width="1000" height="140" fill="none" stroke="#333333" stroke-width="18"/><text x="-8000" y="24840" font-size="200" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="-6000" y="24840" font-size="200" fill="#333333" text-anchor="middle" dominant-baseline="central">2 m</text></g>
-<text x="-9000" y="25250" font-size="250" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
 </svg>

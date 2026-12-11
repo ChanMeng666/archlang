@@ -250,7 +250,7 @@ export interface RenderCtx {
    * nothing that depends on the answer.
    */
   floorAt?(p: Point): boolean;
-  /** Net room area (m², two decimals). Without a measurement the room draws its own outline area. */
+  /** Net room area (m², before display rounding). Without a measurement the room draws its own outline area. */
   netAreaOf?(id: string): number | undefined;
   /** The stamp's qualifier, including its spacing. An explicit net schedule retains its named stamps. */
   areaSuffixOf?(id: string): string;

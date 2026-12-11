@@ -57,7 +57,7 @@ import {
 import type { GridBox } from "../geometry/grid-index.js";
 import { circleCircle, lineCircleParams, lineLineParams, meetLines } from "../geometry/intersect.js";
 import { polygonInsideTest } from "../geometry/polygon.js";
-import { roomAreaMm2, roomCurveCount, roomEdges, roomExtent, roomRing } from "../geometry/room-ring.js";
+import { roomAreaMm2, roomEdges, roomExtent, roomRing } from "../geometry/room-ring.js";
 
 /**
  * The most room-and-band edges one room's measurement may read. Past it the pair loop
@@ -101,56 +101,6 @@ export function netAreaBands(walls: readonly BandWall[]): NetAreaBand[] {
     });
   }
   return out;
-}
-
-/**
- * What measuring every room's net area costs, as a COUNT and without building a band: for
- * each room, its edges times the wall segments whose box (grown by half the wall's thickness,
- * and by the radius for an arc) meets the room's box. `compile()` charges it to the drawing
- * budget before a `schedule rooms` table is measured (`src/draw-budget.ts`); the pair loop
- * per room is in addition held under {@link MAX_NET_CURVES}.
- */
-export function netAreaWorkUnits(
-  rooms: readonly NetAreaRoom[],
-  walls: readonly {
-    thickness: number;
-    points: readonly Point[];
-    arcs?: ReadonlyArray<Arc | undefined>;
-    closed: boolean;
-  }[],
-): number {
-  const segBoxes: GridBox[] = [];
-  for (const w of walls) {
-    const h = w.thickness / 2;
-    const n = w.points.length;
-    const segs = w.closed && n > 2 ? n : n - 1;
-    for (let k = 0; k < segs; k++) {
-      const a = w.points[k]!;
-      const b = w.points[(k + 1) % n]!;
-      const arc = w.arcs?.[k];
-      const g = arc ? arc.r + h : h;
-      const c = arc ? arc.center : null;
-      segBoxes.push(
-        c
-          ? { minX: c.x - g, minY: c.y - g, maxX: c.x + g, maxY: c.y + g }
-          : {
-              minX: Math.min(a.x, b.x) - g,
-              minY: Math.min(a.y, b.y) - g,
-              maxX: Math.max(a.x, b.x) + g,
-              maxY: Math.max(a.y, b.y) + g,
-            },
-      );
-    }
-  }
-  let units = 0;
-  for (const r of rooms) {
-    const box = roomExtent(r);
-    const edges = roomCurveCount(r);
-    let near = 0;
-    for (const b of segBoxes) if (boxesMeet(b, box, 0)) near++;
-    units += edges * near;
-  }
-  return units;
 }
 
 /** The measurement behind {@link roomNetAreaMm2}, unclamped, for callers that must see it. */

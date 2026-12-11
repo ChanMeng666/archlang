@@ -52,7 +52,8 @@ describe("CLI — agent contract", () => {
       const src = `plan "P" { ${wall} room at (0,0) size 4000x3000 label "Room" }`;
       const summary = JSON.parse((await run(["compile", "-", "--json"], src)).stdout).summary;
       expect(summary.caption).toContain("12 m² on room outlines total");
-      expect(summary.caption).toContain(wall ? "Room (11.6 m² net)" : "Room (12 m² net)");
+      // A wall-free stamp and its caption omit the qualifier (net default, owner ruling 2026-12-11).
+      expect(summary.caption).toContain(wall ? "Room (11.6 m² net)" : "Room (12 m²)");
       expect(JSON.parse((await run(["describe", "-", "--json"], src)).stdout).caption).toBe(summary.caption);
     }
   });

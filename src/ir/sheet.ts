@@ -14,6 +14,7 @@ import type { Diagnostic } from "../diagnostics.js";
 import { fmt3, MODEL_RANGE_MM, maxScaleDenominator, outOfRangeDiagnostic } from "../num-format.js";
 import type { Registry } from "../registry.js";
 import { extendBounds, outerFaceBounds } from "../geometry.js";
+import { LABEL_AREA_DROP } from "../text-layout.js";
 import { reachPoints, titleRows } from "../chrome-layout.js";
 import type { DrawnAt, DrawnExtent, ResolvedSheet, SheetFitInput } from "../sheet.js";
 import {
@@ -110,9 +111,15 @@ export function sheetExtents(
     }
     return cachedTags;
   };
+  const pins = elements.filter((el): el is RRoom => el.kind === "room" && el.labelAt !== undefined);
   const drawn = (denom: number): DrawnExtent => {
     const b = { ...db };
     const sizes = sizesAtScale(denom, 1);
+    let labelBottom = db.maxY;
+    for (const room of pins) {
+      const drop = room.label ? sizes.roomFont * LABEL_AREA_DROP : 0;
+      labelBottom = Math.max(labelBottom, room.labelAt!.y + drop + sizes.areaFont / 2);
+    }
     const ext = (x: number, y: number): void => extendBounds(b, x, y);
     for (const dm of dims) {
       const s = dimStrokes(dm, sizes);
@@ -148,6 +155,7 @@ export function sheetExtents(
     // NaN, and the drawn extent is 0 × 0, which no area overruns.
     return {
       ...(Number.isFinite(b.minX) ? { w: b.maxX - b.minX, h: b.maxY - b.minY } : { w: 0, h: 0 }),
+      ...(labelBottom > db.maxY ? { footerReach: labelBottom - db.maxY } : {}),
       beyond: { top: ob.minY - db.minY, right: db.maxX - ob.maxX, bottom: db.maxY - ob.maxY, left: ob.minX - db.minX },
       ink: {
         top: db.minY - inked.minY,

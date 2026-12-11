@@ -132,6 +132,13 @@ suite("net area: one total per storey read (U.22, PS0.15)", () => {
       "Comb 2": "-",
       "Comb 3": "-",
     });
+    const labels = compile(src).scene!.nodes.filter((n) => n.layer === "labels" && n.prim.t === "text");
+    expect(labels.flatMap(({ prim }) => (prim.t === "text" && prim.value.includes("m²") ? [prim.value] : []))).toEqual([
+      "25.0 m²",
+      "25.0 m²",
+      "26.7 m²*",
+      "26.7 m²*",
+    ]);
     // Lint reads net floor where describe() reports it, and the drawn area, saying why, elsewhere.
     const small = lint(src, { ruleset: NET_RULES }).filter((d) => d.code === "W_ROOM_TOO_SMALL");
     expect(small.map((d) => d.message.includes("of net floor"))).toEqual([true, true, false, false]);

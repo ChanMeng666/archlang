@@ -163,4 +163,6 @@ moves. Zones, the caption and Plan JSON are unchanged.
 
 Room labels on plan sheets now use the net floor area defined above. The area is measured after demolition, with or without a room schedule. A wall-free edge follows the room outline. A curved room uses its exact result when available. If the calculation omits net area, the stamp prints the outline area with an asterisk. A single translatable sheet note explains both readings.
 
-The label rounds the reported net area to one decimal, with ties up. An explicit `schedule rooms net` retains its named net stamps. The schedule still includes the centreline column, `takeoff` still reports `area_centreline_m2`, and `describe().rooms[].area_m2` still measures the outline. The model has no finish layers.
+The label rounds the exact net area to one decimal, with ties up. An explicit `schedule rooms net` retains its named net stamps. The schedule still includes the centreline column, `takeoff` still reports `area_centreline_m2`, and `describe().rooms[].area_m2` still measures the outline. The model has no finish layers.
+
+The drawing and the summary each meter the pair tests and boundary probes before they run, in source order, up to 40 million units per storey read. The drawing budget counts the primitives and outline points separately.

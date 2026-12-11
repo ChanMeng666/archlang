@@ -239,67 +239,67 @@ describe("the walking line turns over winders on the arc lint credits", () => {
 const LAW: [string, string, string][] = [
   [
     "64e5b8eae585a1f351c0f5bd055d7110ff52e93ea3678b0f026662b584902d45",
-    "9849da4088a7ac924d2989c16e6c9a385d682b94cd764c97aa618c61110558e0",
+    "9849da4088a7ac924d2989c16e6c9a385d682b94cd764c97aa618c61110558e0", // net room stamps and basis note (was 7060bc12)
     "quarter-turn winders 2 dir up",
   ],
   [
     "e7174732a2093d7636e62996f5b9a48cee7b17fb966fbc7a1969ad7621fd8618",
-    "f29e101753a061c6ebbd4d4cc3cd5d3e31f71a5238f7cd98a96ee78dd1a54dc2",
+    "f29e101753a061c6ebbd4d4cc3cd5d3e31f71a5238f7cd98a96ee78dd1a54dc2", // net room stamps and basis note (was bf9b930f)
     "quarter-turn winders 3 dir up",
   ],
   [
     "e88f8d1a3d335f93e3446e049f58d097b5c086bc940668c519ebfe16c3a4b253",
-    "3e29f171f45aad6694eb61fe77964f73c21bc505bbb0be1c5ede037da663762d",
+    "3e29f171f45aad6694eb61fe77964f73c21bc505bbb0be1c5ede037da663762d", // net room stamps and basis note (was aa6a4038)
     "quarter-turn winders 4 dir up",
   ],
   [
     "963c939341c125f11add24f3c676d2e80fae6d17549d0eaf6a32778683a1143f",
-    "f2920fa9a1193fba271d89eee69ea40a715e3324e9bd6584157674cdfde69544",
+    "f2920fa9a1193fba271d89eee69ea40a715e3324e9bd6584157674cdfde69544", // net room stamps and basis note (was a22660a6)
     "quarter-turn winders 6 dir up",
   ],
   [
     "9775fee719cff9325f345a72063d88dbeb55821f0b930381061aa1e943bcc06f",
-    "ecb242c80ffc97da55ab106a2857a27a66eec7e92562192920b82e32d46339f4",
+    "ecb242c80ffc97da55ab106a2857a27a66eec7e92562192920b82e32d46339f4", // net room stamps and basis note (was 5f83d96b)
     "quarter-turn winders 8 dir up",
   ],
   [
     "8540e527425019600f3903ec7a44d24441411c6a5e7c40eacd56f6e474932ed1",
-    "2f441c96715e78143e10e085c5e8e8bfb14ea5dd512a2b32d30eeab39d0699d7",
+    "2f441c96715e78143e10e085c5e8e8bfb14ea5dd512a2b32d30eeab39d0699d7", // net room stamps and basis note (was 8c5c3956)
     "quarter-turn winders 4 dir down",
   ],
   [
     "6acdd19842cfba717431d5054cd4713f406d09d4298d6d84d0e7cb2c69a6fef8",
-    "a929757c3ea70013bd680ab2211eedd571bc1100c0274a1c76a79302a7892cf3",
+    "a929757c3ea70013bd680ab2211eedd571bc1100c0274a1c76a79302a7892cf3", // net room stamps and basis note (was 74feebbd)
     "quarter-turn winders 4 dir up, height 3300",
   ],
   [
     "ce5943b7b3e43b97326e1f2f31bced81888f1a2aa0c76b1c89e9b08d8b3f57fe",
-    "443dc344faf34f68a9601a5de81343df73303d419c8c953f11a8097590d35b8d",
+    "443dc344faf34f68a9601a5de81343df73303d419c8c953f11a8097590d35b8d", // net room stamps and basis note (was 8d0b0d93)
     "three flights winders 3 and 3 dir up",
   ],
   [
     "a375a7a4564a2d2e2d5c4b98662a79a90791cf770d95dff630c85e718eadd7eb",
-    "4eec6654891040bbdf07ec56b03d6f69455ae0959cd962f0bb3075099e4a3e8a",
+    "4eec6654891040bbdf07ec56b03d6f69455ae0959cd962f0bb3075099e4a3e8a", // net room stamps and basis note (was ef3708d8)
     "three flights winders 3 and 3 dir down",
   ],
   [
     "98c71907e26136ccb9fcddf13e20083031706a2dd85484699b1476f7e475daf4",
-    "65db04675dc9b96fddb99ae98c5bc14caa7e03962ac686062e57fcf5a30e522d",
+    "65db04675dc9b96fddb99ae98c5bc14caa7e03962ac686062e57fcf5a30e522d", // net room stamps and basis note (was f338461e)
     "three flights winders 3 then level dir up",
   ],
   [
     "dc9455b0d013713d0e747f483c091052fb89a3761d8566017a7f58055d76fea8",
-    "587b83156cf67058b90401cb472e8002b48c3711120999d981eeac091c0daed6",
+    "587b83156cf67058b90401cb472e8002b48c3711120999d981eeac091c0daed6", // net room stamps and basis note (was 8f1462ad)
     "quarter-turn winders 4 placed mirror x",
   ],
   [
     "7a52f23f67d5478198c7f45cd5d66a05073800c7be46646d329e55fc0a65540e",
-    "3810150ec86c0cecbabb75b7342570ff019aad343616e70d6502a387286daffa",
+    "3810150ec86c0cecbabb75b7342570ff019aad343616e70d6502a387286daffa", // net room stamps and basis note (was e513ae9e)
     "quarter-turn winders 4 placed rotate 90",
   ],
   [
     "12473f94cdf3160bc5627616f3f2d364aba9cb072ad7034d664d61eb2f324298", // RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was bd9dd9bc)
-    "a8df104898c068cfb13958995b01404c2f71da7c50efd159f129901fe19cf699", // RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was abf61c08)
+    "a8df104898c068cfb13958995b01404c2f71da7c50efd159f129901fe19cf699", // net room stamps and basis note (was 9eeca3bb); RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was abf61c08)
     "shaft winders 4, up below and down above",
   ],
 ];

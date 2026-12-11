@@ -53,7 +53,7 @@ import type { AnalyzeOptions } from "./analyze.js";
 import { whileSpanKey } from "./ir.js";
 import { compile } from "./index.js";
 import type { CompileResult } from "./types.js";
-import { describe as describePlan } from "./describe.js";
+import { describeForLibrary as describePlan } from "./describe.js";
 import { lint as lintPlan } from "./lint.js";
 
 /** Deep structural search: does `node` (an AST subtree, arbitrarily nested) contain a

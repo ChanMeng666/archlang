@@ -63,7 +63,7 @@ export interface CompileOptions {
   overlays?: readonly "circulation"[];
   /**
    * Draw the plan without its sheet furniture: no paper sheet (border and page), no title block,
-   * no room or opening schedule, no legend and no notes. What is left is the drawing itself (walls,
+   * no room or opening schedule, no legend, no notes table and no area-basis note. What is left is the drawing itself (walls,
    * rooms, openings, fixtures, labels, dimensions, opening tags, the scale bar and the north arrow)
    * on the page a plan without `paper` gets: the drawing and its margins. Sizes stay the plan's own,
    * so a plan on `paper` keeps its sheet's text and pen sizes: the same drawing, without the sheet

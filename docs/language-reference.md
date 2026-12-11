@@ -3311,7 +3311,7 @@ The keyword takes a subject — `rooms` or `openings` — and an unknown one is 
 with a did-you-mean, never a silently ignored word. The two subjects compose: write both
 and both tables draw.
 
-Room labels show the net floor area by default, even without a schedule. This is `describe().rooms[].net_area_m2`, rounded from the schedule's two decimals to one (9.45 prints as 9.5). The calculation deducts walls standing on the floor and follows the room outline along open edges. When the net figure is unavailable, the schedule shows `-` and the label prints the outline area with an asterisk. One note on each sheet explains the basis and the asterisk.
+Room labels show the net floor area by default, even without a schedule. The label rounds the exact measurement once to one decimal (9.45 prints as 9.5). The schedule and `describe().rooms[].net_area_m2` round it separately to two decimals. The calculation deducts walls standing on the floor and follows the room outline along open edges. When the net figure is unavailable, the schedule shows `-` and the label prints the outline area with an asterisk. One note on each sheet explains the basis and the asterisk.
 
 **`schedule rooms net`** adds the translated word `net` where the reported figures differ, for example `10.4 m² net`. Both forms of the schedule retain the centreline and net columns.
 
@@ -4674,8 +4674,9 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
 - `accessible` — emit a self-describing SVG for assistive tech and machine consumers: the
   `<svg>` gains `role="img"` + `aria-labelledby` and a `<title>`/`<desc>` pair. The title is
   the plan name (or [`accTitle`](#accessible-metadata-acctitle-accdescr) when declared) and
-  the description is a derived one-sentence caption (`describe().caption` — the same sentence,
-  or [`accDescr`](#accessible-metadata-acctitle-accdescr) when declared). Also via
+  the description uses the CLI and MCP caption, also available as
+  `describe(source, { captionAreaBasis: true }).caption`. An authored
+  [`accDescr`](#accessible-metadata-acctitle-accdescr) overrides it. Also via
   `archlang compile --accessible`. **Default output is byte-identical** without it (see
   [ADR 0009](adr/0009-ai-first-context-and-distribution.md)). Pass an object,
   `{ idPrefix: "plan-7" }`, to name the `<title>`/`<desc>` ids `plan-7-title`/`plan-7-desc`

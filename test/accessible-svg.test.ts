@@ -74,8 +74,9 @@ vitestDescribe("accessible (opt-in <title>/<desc>/aria)", () => {
 
   it("caption is a sensible sentence composed from describe() facts", () => {
     const s = describe(SRC);
+    // The displayed caption names the deducted area (net default, owner ruling 2026-12-11).
     expect(s.caption).toBe(
-      `"T" — a 1-room floor plan, 12 m² total: Room (12 m²); 1 door, entrance via ${s.doors[0]!.id}.`,
+      `"T" — a 1-room floor plan, 12 m² to wall centrelines total: Room (10.64 m² net); 1 door, entrance via ${s.doors[0]!.id}.`,
     );
   });
 
