@@ -1,8 +1,9 @@
 /** LSP diagnostics mapping. */
 
 import { describe, expect, it } from "vitest";
-import { compile } from "../src/index.js";
+import { compile, lint } from "../src/index.js";
 import { lspDiagnostics, offsetToPosition, Severity } from "../editors/vscode/src/diagnostics.js";
+import { runArch } from "./helpers/cli.js";
 
 describe("LSP diagnostics mapping", () => {
   it("maps an error diagnostic to LSP shape with a range and code", () => {
@@ -68,5 +69,47 @@ describe("LSP diagnostics mapping", () => {
   it("returns no diagnostics for valid source", () => {
     const src = `plan "OK" { room id=r at (0,0) size 1000x1000 label "R" }`;
     expect(lspDiagnostics(compile, src)).toEqual([]);
+  });
+});
+
+/**
+ * RM9.53: what the editor's Problems panel lists is what `archlang validate` lists, read off the CLI
+ * itself (`validate - --json`, in-process), not off the core functions both call: the codes in
+ * order, and each message with its hints as `help:` lines.
+ */
+describe("LSP diagnostics = `archlang validate` (RM9.53)", () => {
+  const PLAN = [
+    'plan "L" {',
+    "  room id=living at (0,0) size 4000x3000",
+    "  room id=hall at (4000,0) size 2000x3000",
+    "  walls from rooms exterior 200 partition 100",
+    "}",
+  ].join("\n");
+  const TYPO = PLAN.replace("}", "  door between livng and hall at center width 800\n}");
+
+  const validate = async (src: string) => {
+    const run = await runArch(["validate", "-", "--json"], { input: src });
+    return (JSON.parse(run.stdout) as { diagnostics: { code: string; message: string; hints?: string[] }[] })
+      .diagnostics;
+  };
+  const asEditor = (d: { message: string; hints?: string[] }): string =>
+    [d.message, ...(d.hints ?? []).map((h) => `help: ${h}`)].join("\n");
+
+  it("lint warnings: the same codes and messages, in validate's order", async () => {
+    const cli = await validate(PLAN);
+    expect(cli.some((d) => d.code.startsWith("W_"))).toBe(true);
+    const lsp = lspDiagnostics(compile, PLAN, undefined, lint);
+    expect(lsp.map((d) => d.code)).toEqual(cli.map((d) => d.code));
+    expect(lsp.map((d) => d.message)).toEqual(cli.map(asEditor));
+    // Without the lint function (the setting off) only the compile's are left: here, none.
+    expect(lspDiagnostics(compile, PLAN)).toEqual([]);
+  });
+
+  it("E_UNKNOWN_REF: the CLI's did-you-mean, word for word", async () => {
+    const cli = (await validate(TYPO)).find((d) => d.code === "E_UNKNOWN_REF");
+    expect(cli?.hints).toEqual(['did you mean "living"?']);
+    const lsp = lspDiagnostics(compile, TYPO, undefined, lint).find((d) => d.code === "E_UNKNOWN_REF");
+    expect(lsp?.message).toBe(asEditor(cli!));
+    expect(lsp?.message).toContain('help: did you mean "living"?');
   });
 });

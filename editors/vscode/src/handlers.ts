@@ -61,6 +61,7 @@ export type CoreLsp = Pick<
   | "signatureHelp"
   | "codeActions"
   | "refactorActions"
+  | "lint"
 >;
 /** A core quickfix code action (what the core `codeActions` returns). */
 export type CoreCodeAction = ReturnType<CoreLsp["codeActions"]>[number];
@@ -165,8 +166,12 @@ function wantsRefactor(only: readonly string[] | undefined, triggerKind: number 
 export interface Handlers {
   /** Advertised in the `initialize` response. */
   capabilities: ServerCapabilities;
-  /** With the document's `uri`, related spans come back as `relatedInformation` in that document. */
-  diagnostics(text: string, uri?: string): Diagnostic[];
+  /**
+   * With the document's `uri`, related spans come back as `relatedInformation` in that document.
+   * `lint` (default true: the `archlang.lint.enabled` setting) adds the default ruleset's warnings,
+   * so Problems lists what `archlang validate` lists.
+   */
+  diagnostics(text: string, uri?: string, opts?: { lint?: boolean }): Diagnostic[];
   hover(text: string, position: Position): Hover | null;
   completion(text: string, position: Position): CompletionItem[];
   definition(text: string, uri: string, position: Position): Definition | null;
@@ -181,10 +186,10 @@ export function createHandlers(core: CoreLsp): Handlers {
   return {
     capabilities: SERVER_CAPABILITIES,
 
-    diagnostics(text, uri) {
+    diagnostics(text, uri, opts) {
       // lspDiagnostics returns LSP-shaped diagnostics (range/severity/message/code/source, and
       // relatedInformation when the uri is known).
-      return lspDiagnostics(core.compile, text, uri);
+      return lspDiagnostics(core.compile, text, uri, opts?.lint === false ? undefined : core.lint);
     },
 
     hover(text, position) {

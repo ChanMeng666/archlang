@@ -29,6 +29,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  CompletionRequest,
+  DidChangeConfigurationNotification,
   DidOpenTextDocumentNotification,
   ExitNotification,
   HoverRequest,
@@ -171,6 +173,116 @@ describe("LSP server bundle — stdio round trip", () => {
       connection.sendNotification(ExitNotification.type);
       const code = await new Promise<number | null>((resolve) => child.once("exit", resolve));
       expect(code).toBe(0);
+    } finally {
+      connection.dispose();
+      if (child.exitCode === null) child.kill();
+    }
+  }, 30_000);
+});
+
+/**
+ * RM9.53 step 2 over the wire: a plan with lint warnings publishes them as `W_*` diagnostics, the
+ * `archlang.lint.enabled` setting (`initializationOptions.lint`, then `didChangeConfiguration`)
+ * turns them off and on, an `E_UNKNOWN_REF` carries the did-you-mean, and completion after
+ * `door between ` lists the file's room ids.
+ */
+const UNREACHED = [
+  'plan "L" {',
+  "  room id=living at (0,0) size 4000x3000",
+  "  room id=hall at (4000,0) size 2000x3000",
+  "  walls from rooms exterior 200 partition 100",
+  "  door between livng and hall at center width 800",
+  "}",
+].join("\n");
+
+describe("LSP server bundle — lint, hints and reference completion (RM9.53)", () => {
+  if (gated()) return;
+
+  it("publishes lint warnings unless the setting is off, and completes room ids", async () => {
+    const child = spawn(process.execPath, [SERVER_BUNDLE, "--stdio"], { stdio: ["pipe", "pipe", "pipe"] });
+    const stderr: string[] = [];
+    child.stderr.on("data", (b: Buffer) => stderr.push(b.toString()));
+    const connection = createProtocolConnection(
+      new StreamMessageReader(child.stdout),
+      new StreamMessageWriter(child.stdin),
+    );
+    const died = new Promise<never>((_, reject) =>
+      child.once("exit", (code) => reject(new Error(`server exited early (${code}): ${stderr.join("")}`))),
+    );
+    const queue: PublishDiagnosticsParams[] = [];
+    const waiters: ((p: PublishDiagnosticsParams) => void)[] = [];
+    const next = (): Promise<PublishDiagnosticsParams> =>
+      Promise.race([
+        new Promise<PublishDiagnosticsParams>((resolve) => {
+          const p = queue.shift();
+          if (p) resolve(p);
+          else waiters.push(resolve);
+        }),
+        died,
+      ]);
+    const codes = (p: PublishDiagnosticsParams): string[] => p.diagnostics.map((d) => String(d.code));
+
+    try {
+      connection.onNotification(PublishDiagnosticsNotification.type, (p) => {
+        const w = waiters.shift();
+        if (w) w(p);
+        else queue.push(p);
+      });
+      connection.listen();
+      // The setting starts OFF: only the compile's diagnostics are published.
+      await Promise.race([
+        connection.sendRequest(InitializeRequest.type, {
+          processId: process.pid,
+          rootUri: null,
+          capabilities: {},
+          initializationOptions: { lint: false },
+        }),
+        died,
+      ]);
+      connection.sendNotification(InitializedNotification.type, {});
+      connection.sendNotification(DidOpenTextDocumentNotification.type, {
+        textDocument: { uri: DOC_URI, languageId: "arch", version: 1, text: UNREACHED },
+      });
+      const off = await next();
+      expect(codes(off)).toEqual(["E_UNKNOWN_REF"]);
+      expect(off.diagnostics[0]!.message).toContain('\nhelp: did you mean "living"?');
+
+      // Turned on: the open document is published again, with lint's warnings after the compile's.
+      connection.sendNotification(DidChangeConfigurationNotification.type, {
+        settings: { archlang: { lint: { enabled: true } } },
+      });
+      const on = await next();
+      // lint() is silent on a plan that does not resolve, as `validate` is: fix the typo first.
+      expect(codes(on)).toEqual(["E_UNKNOWN_REF"]);
+      const fixed = UNREACHED.replace("  door between livng and hall at center width 800\n", "");
+      connection.sendNotification(DidOpenTextDocumentNotification.type, {
+        textDocument: { uri: `${DOC_URI}.fixed.arch`, languageId: "arch", version: 1, text: fixed },
+      });
+      const linted = await next();
+      expect(linted.diagnostics.length).toBeGreaterThan(0);
+      expect(codes(linted).every((c) => c.startsWith("W_"))).toBe(true);
+      expect(codes(linted)).toContain("W_NO_ENTRANCE");
+
+      // Completion after `door between ` lists the rooms this file declares.
+      const typed = `${fixed.slice(0, fixed.lastIndexOf("}"))}  door between `;
+      connection.sendNotification(DidOpenTextDocumentNotification.type, {
+        textDocument: { uri: `${DOC_URI}.typed.arch`, languageId: "arch", version: 1, text: typed },
+      });
+      await next();
+      const lines = typed.split("\n");
+      const items = await Promise.race([
+        connection.sendRequest(CompletionRequest.type, {
+          textDocument: { uri: `${DOC_URI}.typed.arch` },
+          position: { line: lines.length - 1, character: lines[lines.length - 1]!.length },
+        }),
+        died,
+      ]);
+      const labels = (Array.isArray(items) ? items : (items?.items ?? [])).map((i) => i.label);
+      expect(labels).toEqual(["living", "hall"]);
+
+      await Promise.race([connection.sendRequest(ShutdownRequest.type, undefined), died]);
+      connection.sendNotification(ExitNotification.type);
+      await new Promise<number | null>((resolve) => child.once("exit", resolve));
     } finally {
       connection.dispose();
       if (child.exitCode === null) child.kill();

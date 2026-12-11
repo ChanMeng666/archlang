@@ -67,6 +67,7 @@ function stubCore(over: Partial<CoreLsp>): CoreLsp {
     signatureHelp: nope("signatureHelp"),
     codeActions: nope("codeActions"),
     refactorActions: nope("refactorActions"),
+    lint: nope("lint"),
     ...over,
   } as CoreLsp;
 }
@@ -657,5 +658,50 @@ describe("positions are line/character, not offsets", () => {
     expect(hov).not.toBeNull();
     expect(hov!.range!.start).toEqual({ line: 2, character: col });
     expect(line.slice(hov!.range!.start.character, hov!.range!.end.character)).toBe("W");
+  });
+});
+
+// ---------------------------------------------------------------- RM9.53: lint, hints, references
+
+describe("RM9.53 — Problems lists what `archlang validate` lists", () => {
+  // Two rooms, a ring of walls, no door: lint's warnings, and no compile warning at all.
+  const UNREACHED = [
+    'plan "L" {',
+    "  room id=living at (0,0) size 4000x3000",
+    "  room id=hall at (4000,0) size 2000x3000",
+    "  walls from rooms exterior 200 partition 100",
+    "}",
+  ].join("\n");
+
+  it("publishes the default ruleset's W_* warnings after the compile's, as validate orders them", () => {
+    expect(archlang.compile(UNREACHED).diagnostics).toEqual([]);
+    const lint = archlang.lint(UNREACHED);
+    expect(lint.length).toBeGreaterThan(0);
+    const got = h.diagnostics(UNREACHED);
+    expect(got.map((d) => d.code)).toEqual(lint.map((d) => d.code));
+    expect(got.every((d) => d.severity === DiagnosticSeverity.Warning && String(d.code).startsWith("W_"))).toBe(true);
+  });
+
+  it("`lint: false` (the setting off) leaves only the compile's diagnostics", () => {
+    expect(h.diagnostics(UNREACHED, undefined, { lint: false })).toEqual([]);
+    const lint = (() => {
+      throw new Error("lint ran although the setting is off");
+    }) as unknown as CoreLsp["lint"];
+    expect(createHandlers(stubCore({ lint })).diagnostics("x", undefined, { lint: false })).toEqual([]);
+  });
+
+  it("an E_UNKNOWN_REF carries the CLI's did-you-mean, one `help:` line per hint", () => {
+    const src = UNREACHED.replace("}", "  door between livng and hall at center width 800\n}");
+    const core = archlang.compile(src).diagnostics.find((d) => d.code === "E_UNKNOWN_REF");
+    expect(core?.hints).toEqual(['did you mean "living"?']);
+    const err = h.diagnostics(src).find((d) => d.code === "E_UNKNOWN_REF");
+    expect(err?.message).toBe(`${core!.message}\nhelp: did you mean "living"?`);
+  });
+
+  it("completion after `door between ` lists the file's room ids", () => {
+    const src = UNREACHED.replace("}", "  door between ");
+    const items = h.completion(src, pos(src, src.length));
+    expect(items.map((i) => i.label)).toEqual(["living", "hall"]);
+    expect(items[0]!.kind).toBe(CompletionItemKind.Variable);
   });
 });

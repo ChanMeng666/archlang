@@ -14,6 +14,19 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **Lint warnings in the Problems panel**: the warnings `archlang validate` adds to the compiler's,
+  such as `W_ROOM_DISCONNECTED`, appear as you type once the plan has no errors. The
+  `archlang.lint.enabled` setting turns them off.
+- **Room and wall id completion**: after `door between`, `window on`, `swing into`,
+  `against wall` and similar clauses, completion lists the room and wall ids declared in the file.
+
+### Changed
+
+- A diagnostic's `help` lines follow its message, as `archlang validate` prints them, so an
+  `E_UNKNOWN_REF` shows the same "did you mean" as the CLI.
+
 ### Changed
 
 - **The README's feature list now says what the language server does today**: lint warnings

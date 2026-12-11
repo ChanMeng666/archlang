@@ -400,8 +400,9 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/local-gate-hook.test.ts` — .claude/hooks/local-gate.mjs; .claude/hooks/local-gate.mjs RULES.
 - `test/lock.test.ts` — The lock check (preview-and-remodel card B1, decision D6): `impact(before, after, { lock })` and `arch impact --against old.arch --lock <id,…>`. Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/lsp-codeactions.test.ts` — codeActions. Imports `src/lsp.ts`.
-- `test/lsp-diagnostics.test.ts` — LSP diagnostics mapping. Imports `src/index.ts`.
+- `test/lsp-diagnostics.test.ts` — LSP diagnostics mapping. Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/lsp-features.test.ts` — T5.3 — full LSP feature core (pure functions over source + offset). Imports `src/elements/fixtures-glyphs.ts`, `src/fixtures-catalog.ts`, `src/index.ts`.
+- `test/lsp-ref-completion.test.ts` — RM9.53 step 2 — completion offers this file's room and wall ids where a reference goes. Imports `src/index.ts`.
 - `test/main-entrance.test.ts` — PS0.10 — the main entrance. Imports `src/analyze.ts`, `src/analyze/entrance.ts`, `src/index.ts`, `src/ir.ts`, `test/helpers/corpus.ts`.
 - `test/main-red.test.ts` — scripts/main-red.mjs and .claude/hooks/red-main-gate.mjs: no agent merge on a red `main` unless declared the fix. Imports `test/helpers/tmp.ts`.
 - `test/markdown.test.ts` — extractArchBlocks; rewriteMarkdown; CLI — md format handling. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/cli.ts`.
