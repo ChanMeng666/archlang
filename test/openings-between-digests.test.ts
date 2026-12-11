@@ -8,6 +8,7 @@
  * finding to explain (`docs/testing.md` §3), never a re-pin.
  */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
 import { allStoreysDigestWithDiagnostics, type CompilerApi } from "./helpers/byte-identity-digest.js";
@@ -17,11 +18,11 @@ const API: CompilerApi = { compile, describe, lint };
 
 const DIGESTS: [string, string][] = [
   // PS4.4: every row whose plan resolves re-measured once for the new totals key (gross internal area); see test/byte-identity-baseline.ts.
-  ["relational-forms", "d7d72933de585adc081be67bc34e06207e2f46bf6bf431d9464972ac6f3aa8bb"], // `centreline_at`, see ./byte-identity-baseline.ts
-  ["hosted-datums", "ed32136bcef7682f957e05a5c5c44aa6c731c54b56baae7c9fe9b212b832e666"],
-  ["frames", "d0465c153512aa5150b0ec944bf5f0fb6e6d875e94901e1876b3d26acce37cc8"], // PS2.29: message text only, same code, same span; `centreline_at`, see ./byte-identity-baseline.ts; AL3a: SVG only, see ./byte-identity-baseline.ts
-  ["widen-4000", "ac27ff053cfb837ae4fc316afc384ea897760bfa49fbedd691f0e8e81a003f31"], // `centreline_at`, see ./byte-identity-baseline.ts
-  ["widen-4500", "a0ad0823865adef94aad0633cc8e5614b4d7cba015dbaaf26a1f3de2645bccfa"], // `centreline_at`, see ./byte-identity-baseline.ts
+  ["relational-forms", "aaf83a11d0810b9a0bbd3d6541534beb16299b72e91a74faacbfc8f364c5e1fb"], // net room stamps and basis note (was d7d72933); `centreline_at`, see ./byte-identity-baseline.ts
+  ["hosted-datums", "41c48aa4bcc4b1f20e1dda4dae0984af00445c498fce6364f5d798a2f1a54f71"], // net room stamps and basis note (was ed32136b)
+  ["frames", "1950813ad5caae9b1b7c570c0932da158a195716d348ff7db32c143ea6c68d93"], // net room stamps and basis note (was d0465c15); PS2.29: message text only, same code, same span; `centreline_at`, see ./byte-identity-baseline.ts; AL3a: SVG only, see ./byte-identity-baseline.ts
+  ["widen-4000", "fc34cc55838967e0e99c39f8e25b2052d8da695850210f45a59f9a38cd2b8637"], // net room stamps and basis note (was ac27ff05); `centreline_at`, see ./byte-identity-baseline.ts
+  ["widen-4500", "85cfe7180801a1199ea45ec90201e3351ab322c4e806a2f27df83c3a1b75c465"], // net room stamps and basis note (was a0ad0823); `centreline_at`, see ./byte-identity-baseline.ts
   ["refused", "6c8ac9bf441b747bfc7f34df2b3e60b0f3ff3b56f13115d5dee3a663b9eabb3b"], // AF9 (was 8f8d8a2c): the no-position `E_OPENING_DATUM` gains a placeholder fix, `E_OPENING_NIB` a maybe-incorrect move to `at 650 from start`, and the window's `E_OPENING_NO_SHARED_WALL` a placeholder fix and a hint that no longer offers `between` (which a window cannot take); with those fixes taken out and main's hints put back the old digest returns
 ];
 

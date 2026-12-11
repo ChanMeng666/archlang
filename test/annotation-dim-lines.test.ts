@@ -145,7 +145,7 @@ suite("a curve call-out's line through a room's label (card SR7.74c)", () => {
   it("reports the R leader through the pinned label, beside the figure's own report, naming both texts", () => {
     const ds = calloutReports(pinned);
     expect(ds.map((d) => d.message)).toEqual([
-      'The line of the radius call-out R3000 that `dims auto overall` draws from the arc\'s centre runs through the name "Pavilion" and the area figure (28.3 m²) of "Pavilion", so they overprint each other on the drawing.',
+      'The line of the radius call-out R3000 that `dims auto overall` draws from the arc\'s centre runs through the name "Pavilion" and the area figure (26.4 m²) of "Pavilion", so they overprint each other on the drawing.',
     ]);
     expect(ds[0]!.hints).toEqual([
       "The `R` call-out's line runs from the arc's centre to the arc's midpoint. Move the `label \"Pavilion\" at (x,y)` point of room `r_pav` clear of it.",

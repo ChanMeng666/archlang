@@ -79,6 +79,7 @@
  * (substitution check reproduces the old digests).
  */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { sha256 } from "./helpers/digest.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -222,10 +223,10 @@ const BASELINE: [string, string][] = [
   // PS4.4: every row whose plan resolves re-measured once for the new totals key (gross internal area); see test/byte-identity-baseline.ts.
   // Both laneway-house rows re-measured 2026-10-20 (PS2.17): its kitchen gained a worktop; the new
   // compiler on the previous source, the worktop finding removed, reproduces 1e163ea9… and f3afd6b5….
-  ["laneway-house", "bf4ed552123ddede2582f867b563f11494c7c86a84d15c30912fb28852b96c9a"], // PS2.11e, see header; CV13 (was 230ec0c6): example source edited (chairs added); CV11-examples (was 5fba9a6c): example source edited (hob landings added)
-  ["studio", "4d32ce0a19687354d47dd81601ee067fbf2414671423ba181fabc79fbec5cc53"], // PS2.11e, see header; CV11-examples (was 7dac86ce): example source edited (hob landings added)
-  ["gallery-l", "b523d020cbb5eaacceefae1ef43b427ba21572b918fb3886552b6adaa458a8ec"], // PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see header
-  ["aquarium", "c943f344ccfef3f0ab217a4c5d946c455f89a6d3d47141a2b23c307b1255ed9d"], // re-measured for PS2.4, see header; PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see header
+  ["laneway-house", "843da0f273672a7906adb049746177d324dc0f29e647b3c54c5890237fc9821f"], // net room stamps and basis note (was bf4ed552); PS2.11e, see header; CV13 (was 230ec0c6): example source edited (chairs added); CV11-examples (was 5fba9a6c): example source edited (hob landings added)
+  ["studio", "0dada0d4da10f982a5e5148c4f32d62ecfa6f0e2d92903929665fe794a503e84"], // net room stamps and basis note (was 4d32ce0a); PS2.11e, see header; CV11-examples (was 7dac86ce): example source edited (hob landings added)
+  ["gallery-l", "7c7eaab20ff976eb8e837a2ae59082d3f571cc3bc574300709dbacefad33b6dc"], // Net stamp precision (was d8a1bac0). single rounding of room stamps (was 7c7eaab2); net room stamps and basis note (was b523d020); PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see header
+  ["aquarium", "b0938238cb3aa586cd93d2dc26103f9b9a0970876cf5ed58608ac5bdf7020b5d"], // Net stamp precision (was b0938238). net room stamps and basis note (was c943f344); re-measured for PS2.4, see header; PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see header. RM9.45 round 4: half-up net rounding (was 790a74f6)
 ];
 
 /** The SUMMARY half of the same law — see the header. Re-measured for `aquarium` twice, both times because its rooms were wrong (the second: PS2.4). */

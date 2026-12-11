@@ -50,13 +50,11 @@ import { FIXTURE_CATEGORIES, fixtureGlyph, hasFixtureGlyph } from "./elements/fi
 import { fmt2 } from "./num-format.js";
 import { roomAreaMm2 } from "./analyze/rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.js";
+import { r2 } from "./describe/shared.js";
 import { openingCount, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { inkWidth, textWidth } from "./text-metrics.js";
 import { rectRing } from "./geometry/polygon.js";
-
-/** Round to 2 decimals, deterministically — the same rounding `describe()` applies. */
-const r2 = (n: number): number => Math.round(n * 100) / 100;
 
 // ---- schedule data -----------------------------------------------------------
 
@@ -154,15 +152,28 @@ export function roomSchedule(
   // passes none, since no net area changes how many rows the table has.
   walls?: readonly BandWall[],
 ): RoomSchedule {
+  return roomScheduleFromAreas(rooms, zones, measureRoomAreas(rooms, walls));
+}
+
+/** Exact mm² in source order, shared by stamps and schedule cells under the storey's meter. */
+export function measureRoomAreas(rooms: readonly RRoom[], walls?: readonly BandWall[]): Map<RRoom, number | undefined> {
+  const bands = walls && rooms.length ? storeyNetAreaBands(walls) : null;
+  // Measured in element order, before the zones reorder the rows: under a per-call net-area total
+  // (U.22, `net-area-memo.ts`) the rooms are charged in the order `describe().rooms[]` reads them.
+  return new Map(bands ? rooms.map((r) => [r, memoRoomNetAreaMm2(r, bands)]) : []);
+}
+
+/** Render the table from the storey's exact areas (mm²), rounding only its own cells. */
+export function roomScheduleFromAreas(
+  rooms: readonly RRoom[],
+  zones: readonly ZoneRef[] | undefined,
+  areas: ReadonlyMap<RRoom, number | undefined>,
+): RoomSchedule {
   const grouped = groupRoomsByZone(rooms, zones);
   const ordered = grouped ? grouped.flatMap((g) => g.rooms) : rooms;
   const width = Math.max(2, String(ordered.length).length);
-  const bands = walls ? storeyNetAreaBands(walls) : null;
-  // Measured in element order, before the zones reorder the rows: under a per-call net-area total
-  // (U.22, `net-area-memo.ts`) the rooms are charged in the order `describe().rooms[]` reads them.
-  const netOf = new Map<RRoom, number | undefined>(bands ? rooms.map((r) => [r, memoRoomNetAreaMm2(r, bands)]) : []);
   const rows: ScheduleRow[] = ordered.map((r, i) => {
-    const net = netOf.get(r);
+    const net = areas.get(r);
     return {
       no: String(i + 1).padStart(width, "0"),
       id: r.id,

@@ -113,27 +113,20 @@ function planOf(src: string) {
 function inflatedStreams(pdf: Uint8Array): string[] {
   const buf = Buffer.from(pdf);
   const out: string[] = [];
-  let i = 0;
-  for (;;) {
-    const s = buf.indexOf("stream", i);
-    if (s < 0) break;
-    if (buf.subarray(s - 3, s).toString("latin1") === "end") {
-      i = s + 6; // an `endstream` keyword, not the opening one
-      continue;
-    }
-    let p = s + 6;
-    if (buf[p] === 0x0d) p++;
-    if (buf[p] === 0x0a) p++;
-    const e = buf.indexOf("endstream", p);
-    if (e < 0) break;
-    let end = e;
-    while (end > p && (buf[end - 1] === 0x0a || buf[end - 1] === 0x0d)) end--;
+  const bytes = buf.toString("latin1");
+  // PDFKit writes a direct /Length on every stream. A compressed payload may itself
+  // end in CR or LF (or contain "endstream"), so only that byte count delimits it.
+  const header = /\/Length\s+(\d+)\b[^<>]*>>\r?\nstream\r?\n/g;
+  for (let m = header.exec(bytes); m; m = header.exec(bytes)) {
+    const start = header.lastIndex;
+    const end = start + Number(m[1]);
+    if (!/^\r?\nendstream\b/.test(bytes.slice(end, end + 12))) throw new Error("invalid PDF stream length");
+    header.lastIndex = end;
     try {
-      out.push(inflateSync(buf.subarray(p, end)).toString("latin1"));
+      out.push(inflateSync(buf.subarray(start, end)).toString("latin1"));
     } catch {
-      /* a font file or an uncompressed stream — not the page content */
+      /* an uncompressed stream */
     }
-    i = e + 9;
   }
   return out;
 }

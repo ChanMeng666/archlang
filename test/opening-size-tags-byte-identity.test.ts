@@ -3,6 +3,7 @@
  * against git archive 61072a221 (before the contributor's feature), with imports rooted
  * at each example. Each row covers every page, describe, lint and compile diagnostics.
  */
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
@@ -11,92 +12,92 @@ import { legendLawRows } from "./helpers/legend-all-law.js";
 import { ROOT } from "./helpers/rectilinear-rooms-law.js";
 
 const pins = [
-  ["examples/accessible.arch", "5f69fe78d45db6b096e3e7f4c44bfcdb537c4201d06fee8780e813112869f20c"],
-  ["examples/aquarium.arch", "0d4ae229f5ad16397ba93dc0aa90d6fb0a7eab0cec0253bd43e619c3292e08b2"],
-  ["examples/attached.arch", "07995653257dff5785f4fe210e3c4f6f9d6fc35165be2e5ae34df364079029dc"],
-  ["examples/bungalow.arch", "852b984b3529a954fac698b22d66e70309182f98bc6ece734dfa91e1d31afd59"],
-  ["examples/classroom-block.arch", "aea6fc4e8e7c69c56c38c7994422a859d3acb3ad66eba885a0a3684698aace96"],
-  ["examples/clinic.arch", "2a9eaea40616d99a71edc74ac5e3c5c4fce7409215299aa28ef2b06bf88cd5b7"],
-  ["examples/corner-cafe.arch", "e9cd949298b818eb91313d283d80691e1f6d9fda4fd8250af0737e126794bb1a"],
-  ["examples/courtyard-family.arch", "501313705907b9180cabd8eb1663fc738ab660a03471979d58a9f1a90a2442d8"],
-  ["examples/courtyard-house.arch", "764dd817c315d3a0907d6b7c66d64dafcca0cc24e1cdadac424b772a359ce197"],
-  ["examples/furnished-flat.arch", "4a8ce457e99e684bea8e6aa9f8e5aabf58236bfa324d26aaec88bad75eee62bd"],
-  ["examples/gallery-l.arch", "f3d86da1d7aed260f386efa6ca98b440c89ee7b2b84b0d0937401c72d7bb113e"],
-  ["examples/garden-house.arch", "1314f10ef759a854c55bee02e731f042284e9fdcc5fab051a480f7e18673308b"],
-  ["examples/garden-loft.arch", "3e3be92482637bf2568d5c6986e992601a05532ae0aaa2962aff494343cf8a44"],
-  ["examples/hexagon-pavilion.arch", "710beb6b4ec6ee8b1f816dc9aa0e11d2d5748ee2ea3d5e7ec4f5cf8863d2b2fc"],
-  ["examples/hillside-villa.arch", "90afea4acc2adb67cee66ef8399f994e6bf58cd933a7132b4e8bbf5a0f8875f3"],
-  ["examples/imports.arch", "5a91a38272c39323c0677c610e301c16e7c353a3aa746acfb4dbf2662f4b61fc"],
-  ["examples/knob-flat.arch", "8d632bdf6842f39ba4b4a83c1f842fae1425b33bee154ca1d80e81da5de70c13"],
-  ["examples/laneway-house.arch", "967ae840baad704b82377f7b9df43f6213843946b4e80b024523b594db1c028c"],
+  ["examples/accessible.arch", "90db6dadceeb4c8ebda69435201a449aedb02e64e060f3a18b7c80b3b4cd9789"],
+  ["examples/aquarium.arch", "8e8dd80882545c2d777c7dcbc00566e0507fd34142072d75917a60043ee14301"], // Net stamp precision (was 8e8dd808). RM9.45 round 4: half-up net rounding (was b9a763ab)
+  ["examples/attached.arch", "d337c30863b6fa49153709bd8040af20ae9c909454d99f27a3466440d57c505d"],
+  ["examples/bungalow.arch", "53c2ffed366332f69c35ab73885e48153140e87ffd92bb8355e76999e5f68955"],
+  ["examples/classroom-block.arch", "99d88f74540cba67bbc81b2a83c1583ea776eddfc8fdf94ef695ffbe836d536c"],
+  ["examples/clinic.arch", "f1544fcb815d57b85c8f9d3152404b636cf60bc0787e703d5b4eb1b2f724496e"], // RM9.45 round 4: half-up net rounding (was 6b6fb44e)
+  ["examples/corner-cafe.arch", "d740f0f9e85fc3b2f0fb70d3a272f0024c4a9c1c2aa177b2670fa740886bcca5"],
+  ["examples/courtyard-family.arch", "0710ea72a064a70ac63f44676b95e8e3d929ab318fa75c5b57a105699fa03698"],
+  ["examples/courtyard-house.arch", "889ec701d81f90d3fad9089c7377599cd7ececf05dc69c370b524a52a7775bd4"], // Net stamp precision (was 889ec701). RM9.45 round 4: half-up net rounding (was c4e54189)
+  ["examples/furnished-flat.arch", "18632c5a7219450529ac019c69a41506f081a57982810797bc63a3a96c411e0c"],
+  ["examples/gallery-l.arch", "18a96064fb9da89162e146ddd18b316cb6db1b548a6eff89f186ba4ae1037bfa"], // Net stamp precision (was cd26884b).
+  ["examples/garden-house.arch", "d8193e1c037103a715c35cb7aaacd975b34f90425c7a5dacad6198c0788fc411"], // RM9.45 round 4: half-up net rounding (was 654b6d96)
+  ["examples/garden-loft.arch", "0e156cc7ab88b8f6b0643e0dae1b7370dd2fc5eb7241ed361b3a088ca57a2507"],
+  ["examples/hexagon-pavilion.arch", "5e14cae9d49296087e534749c1c5af2058ab88f0e5807c9837a508f2c0955112"],
+  ["examples/hillside-villa.arch", "bc081e81d20e024212d58801a2f53f6234771cb06ede97aa14b0b1fb683c21cc"],
+  ["examples/imports.arch", "949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa"],
+  ["examples/knob-flat.arch", "78121ce7f68f9a8fff844f0c369160855971c9e9dec82f60d8195f6ccac71658"],
+  ["examples/laneway-house.arch", "559e9ffd8a3c9003ad6a9e422039d1daf55a4d1b02736288bff05ec743cbcadf"],
   ["examples/lib/doors.arch", "f57eaea084d2e6e62b85b8450ef96675e9f1466bea9aff24e2869f2d6f0c9804"],
   ["examples/lib/fixtures.arch", "57d6c78e2eea8451a9b32a5828f3babb24b0251cc5c3b72675b431be22b3f310"],
   ["examples/lib/furniture.arch", "adf16d60e17d76d76f092f95fb24dab4b7ba5ebaa977ed32bcc3a8eaddc7e05b"],
-  ["examples/library.arch", "1715ba3d752193969f90fa80889c1096dfdd2867041ce8938cfdcfb77e85f601"],
-  ["examples/materials.arch", "1c5101454d0b44dd5f7e6ca1ce948dafb90d31924dfd0cb4ba90ca69f5872f50"],
-  ["examples/museum-wing.arch", "add9b13a425ec75dd2b88c4eba087465228822c37321b3d1952db6f0795ef6c7"],
-  ["examples/museum-wings.arch", "4acccb8ead0234e18186574c23a4c795d32c6a8f819fc67a983cebea337b8b29"],
-  ["examples/museum.arch", "bf1d425c9bf21d6ddb3e4757f53a1820f186cca67c3300c0a6ce8eb6b4e73713"],
-  ["examples/one-room.arch", "8c47e263f778993d69c2f85d07a24b3a62c0b96d9f17ccb5cd9ebf2af6fa0120"],
-  ["examples/parametric.arch", "8fe64d766bd54fe07f8d70616d90323ad82e0cb7e48c58fcb72c32ab7f35ccaf"],
-  ["examples/practice-office.arch", "c6d08be2802b2b9b4b43b78c44c0b4770f7a2904b2fb6839f241292f4ea5b072"],
-  ["examples/relational.arch", "28d82677ca80c63c5c886ed7f4f24405fa89c5aec6b602b0b1390e6b5d7781e8"],
-  ["examples/remodel.arch", "42e944e1ecaaa4904cb3c2ce87c148ff84c3bb8f4c338d8de9fa4c7e66279b96"],
-  ["examples/sheet-notes.arch", "a269821bf0a7a5da04e17b1294235417eaac4c9f5102beb2aee8e5e816bf6acb"],
-  ["examples/showcase/cafe-bakery.arch", "dae2e3af20812a89450e16c39609cc977675b5f7f8080bef14ff9d633fd6ed88"],
-  ["examples/showcase/city-apartment.arch", "f71e0122a35abbb6441ee5b4b59d15910e1a577ba4f3aba90970f6908f712194"],
-  ["examples/showcase/courtyard-home.arch", "3ba4f14fe5f057133b65e4195966a99738646b745ca2ab681befb8ea8af6817a"],
-  ["examples/showcase/drafting-sheets.arch", "0a602fe6bf1e868b39a2c300bf62e4c8c00e7b9c3197581b06a8e6dff7e32232"],
+  ["examples/library.arch", "9814b7cb482b99dd793435a825d88a11aebb5f92070a24827a0220335454d5a9"],
+  ["examples/materials.arch", "576019fb694e0f1179d86e7df05040471fe1d5b69063690a9b4c546ebc52245e"],
+  ["examples/museum-wing.arch", "4533ff6cff3dab15d558c785314f3b72bccc72a9f49e37b5dcaab815ce5ce6b6"],
+  ["examples/museum-wings.arch", "6ba8e1e8ad2ef611284a39f7948f23ec877b64d7281c7b5a52c7032eef3c6820"],
+  ["examples/museum.arch", "65efe54e8fc184e91b697802cfcb2e493e8af25f78002ee8449dcc2eb3af16b3"], // Net stamp precision (was 65efe54e). RM9.45 round 4: half-up net rounding (was 04de0961)
+  ["examples/one-room.arch", "3cb63c1c69dace44f28f1ebe13d7e334743be2234ef787cf2e831a1469cd67a5"],
+  ["examples/parametric.arch", "9d5cc323a40d0deb9ca0c5e5b34d6f83e3aee372d43d564f04ebe25faeb5aaa0"],
+  ["examples/practice-office.arch", "1d1514958941fa6f43cf4b963bf34a4f6d4a111eb64563d2049d221f2f8b1a9b"], // RM9.45 round 4: half-up net rounding (was 9152d151)
+  ["examples/relational.arch", "10e13b286448968092a9b5d55407c40026b9c1c2eb0365d875818d9442bb4d1b"],
+  ["examples/remodel.arch", "793b30901ac8d35a4aea4be5db314ae59e55dc8ee97badf0b36e657f0ff37263"],
+  ["examples/sheet-notes.arch", "4b57206ddc28314545753b20e4a1b560f48de9d4d613d29a90de924b66b34f7f"],
+  ["examples/showcase/cafe-bakery.arch", "fa34161fe761a6a0b1e942a8301d5f50b8b182b8154ba3423d40f21381b99a30"], // Net stamp precision (was fa34161f). RM9.45 round 4: half-up net rounding (was bc9c9712)
+  ["examples/showcase/city-apartment.arch", "ce3110e0e7ecf9203d1200c1a2d1bfe62b64ebe1671bef90363dd5e7f8705328"], // Net stamp precision (was ce3110e0). RM9.45 round 4: half-up net rounding (was 91c69802)
+  ["examples/showcase/courtyard-home.arch", "310ea14886b6979f8457d33be7aab67fb7830125bd572470266b98b21f819e9c"],
+  ["examples/showcase/drafting-sheets.arch", "91c3a002f4b6042b31c5bb58267716e4bda0465b80c053bb73b5021ac6baeff6"],
   [
     "examples/showcase/drafting-sheets.blueprint.arch",
-    "1f4a71b32736406715614f7e80a899de2563aa66c0a665ffe2e393c3f899e946",
+    "cd4f536220d6be290724d20a5b7ff775fb2590471ad02dc9fc62288180ba97ee",
   ],
-  ["examples/showcase/drafting-sheets.dark.arch", "d916c49f0a43afb38af38bf3efcd7a2d2eb940c52f95c9d49afa365652931706"],
+  ["examples/showcase/drafting-sheets.dark.arch", "fce3b93f7bd94fd6612cc9187f2ac9e98fc1f374ced0ee7e4e6dd37643e751c1"],
   [
     "examples/showcase/drafting-sheets.materials.arch",
-    "bcb4553f5c0903d5555bdd52233f2e647a82ddbcad6054d369fd85eeff13cccf",
+    "6fa2e562a87275fe61ace08f84b31ef19f814c7e068a5e4236369d313c9f88a8", // Net stamp precision (was 6fa2e562). RM9.45 round 4: half-up net rounding (was d0715b5b)
   ],
-  ["examples/showcase/drafting-sheets.mono.arch", "37ad37e0edf594f794cf462edbdb0e0e4425a0dbb474521ce65e4ac8d957b3ae"],
+  ["examples/showcase/drafting-sheets.mono.arch", "4678d85d12454567991bdc1b416b25e26c9b2d5f76ab12bf8beb223434c6c5b0"],
   [
     "examples/showcase/drafting-sheets.presentation.arch",
-    "e3190045b252d2413a6c424ecc4530dffab9fcd14e1c59541c8a09ff0c0cacc6",
+    "16efdcc42a66197d967b4ad4d0ae99212385850b204f9950b6b9c659444a74f3",
   ],
   [
     "examples/showcase/drafting-sheets.rendered.arch",
-    "07ff37d4e1679193f97c4efc40365b66971cc16048b35df5701ce0f40a47f890",
+    "6aba76a8083c6d77d3980c16c0f2eaeec6a30f859127a64e1972e92778e09de7",
   ],
   [
     "examples/showcase/drafting-sheets.theme-from.arch",
-    "2db768ab6175c1590117e5d0f73b1a9825c0b8191fe8601435f5dfb687362a92",
+    "a749d4c01a35b65e2747faa582b7059f4034ef33542258890513d6477b8faef3",
   ],
   [
     "examples/showcase/drafting-sheets.theme-override.arch",
-    "aa1655d8d26cd73a8efcb870b75c961eeda8f6f39aa688667188ccc712bee85c",
+    "b24128d3093a0ed5ba3cea10ea7f1dadeecbbced0cb5f9129ace6d887643518e",
   ],
-  ["examples/showcase/ferry-terminal.arch", "4907f8d67dae0f58d1e441fcca521cf00ffc0d56cb6098ef574a8dbcfd5dd7e0"],
-  ["examples/showcase/first-room.arch", "848f4163ab9c5f0cf3cd8b66f0a038004ce8fbb1c5e3c0d1d8df89a25e1661c1"],
-  ["examples/showcase/garden-cottage.arch", "cc477f1c264a50f84c6b4584fef224c58e8d0bdc04b2f5c4ffa8b70a2ddbc575"],
-  ["examples/showcase/garden-courtyard.arch", "1907b70bc719cc56f7ec83f4d3ee10a721cbe7a9dfc0014e09428da5de4cb0f5"],
-  ["examples/showcase/health-centre.arch", "85f3462404eef98bde8f7f60e99383260b5b90c751c799fe3442bef0f7c14212"],
-  ["examples/showcase/kit-of-parts.arch", "043613a09b88f3350929eb94ca94ac5992a049ed4e1fc6edf6329c563c5371b6"],
-  ["examples/showcase/kit-of-parts.inline.arch", "043613a09b88f3350929eb94ca94ac5992a049ed4e1fc6edf6329c563c5371b6"],
+  ["examples/showcase/ferry-terminal.arch", "ae036a3e96bee6a530dceb73e810b288977ea9bb255dfbe660f26f6f9c66e24a"],
+  ["examples/showcase/first-room.arch", "bbf1c984ff87b61236077b584152d045d54400aed0187bc237b2159056811613"],
+  ["examples/showcase/garden-cottage.arch", "835da8c926c1e2d96fb0fba8be12be3dc25625c1315991f41f6675c17d85a850"],
+  ["examples/showcase/garden-courtyard.arch", "8a2d4f86fdf14e43f5c6158502290eceade68e45e4f94b7dc12144b6563eabd5"],
+  ["examples/showcase/health-centre.arch", "a334e747f58093c1a23fe6cb05f7914d5040a0a2cf81289ef4c18ecb9693377b"],
+  ["examples/showcase/kit-of-parts.arch", "a84c50157b4a3dd328af562d77f5a50c8af9d2f74d010c71b47ec703058adf43"], // Net stamp precision (was 6799f296). RM9.45 round 4: half-up net rounding (was f9989af0)
+  ["examples/showcase/kit-of-parts.inline.arch", "a84c50157b4a3dd328af562d77f5a50c8af9d2f74d010c71b47ec703058adf43"], // Net stamp precision (was 6799f296). RM9.45 round 4: half-up net rounding (was f9989af0)
   ["examples/showcase/lib/bathrooms.arch", "3a82849517b2be87feaacf26f839adb6cc2a4ce37dc5ce0f48b50fc5be1b2dab"],
   ["examples/showcase/lib/furniture-sets.arch", "55be5f354a09b0b6515210be793da674401a7937cf007072e502e61516a5e0f6"],
   ["examples/showcase/lib/kitchens.arch", "5e2a982bff2bf07b886814c479afddd7eca4ad23d2b138b0381a55bf12ca9165"],
-  ["examples/showcase/library-pavilion.arch", "bb81252a3d1e7a3e2e1a505f1982d4d83655240e70b06000a108332480a6fd01"],
-  ["examples/showcase/renovation.arch", "a907341f53fc4ab0066ea35e151bc271c23085424def8fae8b31061a13a62878"],
-  ["examples/showcase/riverside-house.arch", "fa8e125971881dc594cb7a7770da9983ead82832777588689722fadddf792c18"],
-  ["examples/showcase/row-houses.arch", "be73bb4f03c380d97226f3b92248dbeb4cd48ff3053e93263176afb4652db659"],
-  ["examples/showcase/studio-office.arch", "40aac189913bdb4f2b0c4d1d3d06e1571a9772b100b6cb991579d82329924d09"],
-  ["examples/studio.arch", "92e5f9d00f7be49783216559e7eeab5afcfa45a7e9ff627536d1165032fb0dfd"],
-  ["examples/terrace-row.arch", "fa5792f32b7fce327dca317c0d470b52bc6f084a9e5f68905f73561b7079ce16"],
-  ["examples/themed.arch", "cd70df9bc17b3e5a9e40cf8fad8379242677ce17b162cc409cdb5a017423c42b"],
-  ["examples/tiny-house.arch", "23afd6e93616ad749ebb5684eca931c5e739df5b826865ecc3f6c2e0ec6387a0"],
-  ["examples/townhouse.arch", "1de04443ea0bf0a5d0c931f9266cd7eda397b69a2d51b6ada26a5a5416769c82"],
-  ["examples/transit-hall.arch", "649e39d370d434467bee6f23ad8c7fc0bef578d44081f18d96ec82ed2532c5be"],
-  ["examples/turning-stair.arch", "547f1250d36f3a1cc96a0a50d6ae54f42cd5de602c3f99c71492ebd7c849ec6c"],
-  ["examples/two-bed.arch", "9c7b7d3e2d472ba4a06b09b7f3c30a44f60155bfe40a741fd835ecaeafb18d0f"],
-  ["examples/two-storey.arch", "9eb43412365c3a3871cb9ed9f86f0b790ff8f2f6bd59e9c98963f3df1d486f40"],
+  ["examples/showcase/library-pavilion.arch", "ab9bf8a5d79e959f65a2224ad821cf3c091d743c903f57f834e62ce2637b3977"], // Net stamp precision (was 68dd8974). RM9.45 round 4: half-up net rounding (was b8b0bc48)
+  ["examples/showcase/renovation.arch", "df63aca9a68d82c3c8fe38b70129ff51336426377c257d35db6e6caaea983921"],
+  ["examples/showcase/riverside-house.arch", "27899b44490e45b1bfcd3c72c5032f3454b788dfd53c60bae6ef52c0ed905730"],
+  ["examples/showcase/row-houses.arch", "70350e50d5641664f120b187cf65876a20effd9810c198f4024bef99bdbb9cb7"],
+  ["examples/showcase/studio-office.arch", "fc7069f8493409826108d44bbf527f0e1d33c8269bd96a2ed81c564e75246ab2"],
+  ["examples/studio.arch", "596c87df4052fe0519e99e4ec105ccc0ef61f2be285ce72784e1682bd29c8880"],
+  ["examples/terrace-row.arch", "84613296fca0f75f043bb610ed8f976dc75b6ba8269570b93a74409b5ce92122"], // Net stamp precision (was 5d42ac0c).
+  ["examples/themed.arch", "b560bb35c21655923abdad5a3425836533c0341919ed3a1939bc538f9ebb60d1"],
+  ["examples/tiny-house.arch", "e3b75eb111d8187b085840c8188e5170f07dcc0a339af2da92bff5fd14990fdf"],
+  ["examples/townhouse.arch", "a8048bf0fa3e83c4f95c7272d106d2a80ed72610ac6b1da4ff9be2e58d10078d"],
+  ["examples/transit-hall.arch", "c806b489447742f5b23c275f574cb3517bf03f9e19a81cedd53f554e50c786de"],
+  ["examples/turning-stair.arch", "96bc8c1a796d342ba4815ffec3efe494ac9bef300ccfa4f80a2815d994ebe4af"],
+  ["examples/two-bed.arch", "faa904f4f51d7e3ffe0e29e3d4fa8a01cd613a77c7e7966d6fe7a1447014ae8e"],
+  ["examples/two-storey.arch", "b021c696cf39acdfaac49040d3144fd084f046d9424446d28725e80e2a6dc766"],
 ] as const;
 
 const rows = legendLawRows(ROOT);

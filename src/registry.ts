@@ -250,13 +250,10 @@ export interface RenderCtx {
    * nothing that depends on the answer.
    */
   floorAt?(p: Point): boolean;
-  /**
-   * `schedule rooms net`: the area figure a room's stamp prints, as the room schedule's NET AREA
-   * column holds it (m², two decimals), or `undefined` for a room with no net figure. Absent
-   * (every plan without the word) means the stamp is the centreline area, as it always was.
-   * Optional because this interface is append-only.
-   */
+  /** Net room area (m², before display rounding). Without a measurement the room draws its own outline area. */
   netAreaOf?(id: string): number | undefined;
+  /** The stamp's qualifier, including its spacing. An explicit net schedule retains its named stamps. */
+  areaSuffixOf?(id: string): string;
   /**
    * The plan's `sheet text`: the words and the decimal mark an element's drawn text takes. Absent
    * (a hand-built context) means the English, as `fmt` above carries the mark for a measured

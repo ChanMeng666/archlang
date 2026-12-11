@@ -76,6 +76,7 @@ import {
   resolveCeiling,
   STOREY_HEIGHT,
 } from "./datum.js";
+import { StampAreaPlan, type StampAreas, stampAreasOf } from "./analyze/stamp-areas.js";
 import { planTableRows } from "./sheet-tables.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
@@ -442,6 +443,7 @@ function outerExtent(
   ir: ResolvedPlan,
   registry: Registry,
   diagnostics: readonly Diagnostic[],
+  stampAreas?: StampAreas,
 ): ReturnType<typeof sheetExtents> {
   const d = drawnView(ir);
   return sheetExtents(
@@ -453,6 +455,7 @@ function outerExtent(
     d.autoDims,
     axesMeasured(d.axes, diagnostics),
     d.openingScheduleSizes,
+    stampAreas,
   );
 }
 
@@ -478,6 +481,8 @@ function resolveLevelsImpl(
   const shared: Diagnostic[] = [];
   const { stacked: rootStacked, spans: rootKeepSpans } = rootKeepsOf(ast, blocks.length, shared);
 
+  const stampPlan = ast.schedule ? undefined : new StampAreaPlan();
+  const stampReads: (StampAreas | undefined)[] = [];
   let sheet: ResolvedSheet | undefined;
   // Keep each storey's own drawn extent and measured tag frames. The shared fit
   // checks each page separately, including its share of the auto-dimension band.
@@ -513,7 +518,9 @@ function resolveLevelsImpl(
       const spent = stepsOf(probe.ir);
       if (spent.exhausted) return stoppedLevels(ast, blocks, probes, stampOf, registry);
       probeSteps = spent.used;
-      const e = outerExtent(probe.ir, registry, probe.diagnostics);
+      const read = stampPlan?.register(probe.ir.elements, probe.ir.walls);
+      stampReads.push(read);
+      const e = outerExtent(probe.ir, registry, probe.diagnostics, read);
       w = Math.max(w, e.building.w);
       h = Math.max(h, e.building.h);
       extents.push(e);
@@ -599,6 +606,8 @@ function resolveLevelsImpl(
       ...(rootStacked.length > 0 && i === blocks.length - 1 ? { rootKeeps: rootStacked } : {}),
     };
     const { ir, diagnostics } = resolveStorey(storeyPlan(ast, b, false, registry), registry, world, extras);
+    const read = stampReads[i] ?? stampPlan?.register(ir.elements, ir.walls);
+    if (read) stampAreasOf.set(ir, read);
     const spent = stepsOf(ir);
     steps = spent.used;
     stopped = spent.exhausted;
@@ -2165,6 +2174,7 @@ function resolveBody(
     ...afterDemolition(elements, walls, rehosted),
     ...(instances.length > 0 ? { instances } : {}),
   };
+  if (paper && "stampAreas" in paper && paper.stampAreas) stampAreasOf.set(ir, paper.stampAreas);
   datumTablesOfIr.set(ir, datumTables);
   if (instanceBodies.size > 0) instanceBodiesOfIr.set(ir, instanceBodies);
   // Only on a storey the AF3 sweep dropped something from, so every other IR is the one it was.

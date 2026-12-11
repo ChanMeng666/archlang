@@ -19,6 +19,7 @@
  * every existing digest suite run unchanged against this branch.
  */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, makeVirtualWorld } from "../src/index.js";
 import { link } from "../src/import.js";
@@ -419,10 +420,10 @@ suite("a function body has no room of its own", () => {
  */
 const DIGESTS: [string, string][] = [
   // PS4.4: every row whose plan resolves re-measured once for the new totals key (gross internal area); see test/byte-identity-baseline.ts.
-  ["plain", "d715b3b0c20822545b511049a4edc5f59a57d883f1f73246491df4c9874e9cfd"],
-  ["frames", "8f91d2eae69c96262dd74c35f8fca1e2dd1786290a71c765661918993e032ffb"],
-  ["compass", "b1fc05ae2b823375fdeaba01ec043a2927b666d5fe0ae07ee2f72c78579fc640"],
-  ["half-grid", "496a205d32b5691ffaa7ea6f439a04a189df9c215bb86cb3619b4be1d80c6a91"],
+  ["plain", "bf4ec026e434a89c2be176ae8804621ab852770bb61212799711fd0424efd38a"],
+  ["frames", "6d4253e3406b68e8c6156ecbdd324da4849ac0034dac5edd892d5556eac5fdb5"],
+  ["compass", "191ab353c23a79afc4140e86b389c3e30e86c66e525525f10a3d79e908eabdac"],
+  ["half-grid", "4909a420c01abe135e079c76b785d0f7ba290b635de6e19b34577ce8e688ee7b"],
 ];
 
 suite("datum plans: digest table", () => {

@@ -103,13 +103,15 @@ describe("rect `label … at` — the anchor is honoured in the drawing", () => 
 
   it("the AREA text travels with it — `room.ts` emits both off one anchor", () => {
     const scene = sceneOf(plan(`room id=r at (0,0) size 5000x4000 label "Hall" at (1000,3000)`));
-    expect(textAt(scene, "20.0 m²")).toEqual({ x: 1000, y: 3000 + scene.sizes.roomFont * 0.9 });
+    // The room stamp defaults to net area (owner ruling, 2026-12-11).
+    expect(textAt(scene, "18.2 m²")).toEqual({ x: 1000, y: 3000 + scene.sizes.roomFont * 0.9 });
   });
 
   it("an UNLABELLED room's area text moves too — the anchor is not about the name", () => {
     const scene = sceneOf(plan(`room id=r at (0,0) size 5000x4000 label "" at (1000,3000)`));
     // An empty label emits no name node, so the area text sits ON the anchor.
-    expect(textAt(scene, "20.0 m²")).toEqual({ x: 1000, y: 3000 });
+    // The room stamp defaults to net area (owner ruling, 2026-12-11).
+    expect(textAt(scene, "18.2 m²")).toEqual({ x: 1000, y: 3000 });
   });
 
   it("a RELATIONAL rect room honours it too — the pin is a plan coordinate, not an offset", () => {

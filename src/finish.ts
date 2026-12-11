@@ -77,6 +77,7 @@ import {
   paperMm,
   scaleDenominator,
 } from "./sheet.js";
+import { storeyStampAreas } from "./analyze/stamp-areas.js";
 import { planLegend, planTableRows } from "./sheet-tables.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
 
@@ -350,7 +351,7 @@ function measure(plans: ResolvedPlan[], multiStorey: boolean, registry: Registry
   const storeys = plans.map(drawnView);
   const building = { w: 0, h: 0 };
   const drawn: ((denom: number) => DrawnExtent)[] = [];
-  for (const ir of storeys) {
+  for (const [i, ir] of storeys.entries()) {
     // A `dims auto` this stage may add draws the curves' call-outs too: measured as if it did.
     const e = sheetExtents(
       ir.elements,
@@ -361,6 +362,7 @@ function measure(plans: ResolvedPlan[], multiStorey: boolean, registry: Registry
       ir.autoDims ?? "all",
       ir.axes,
       ir.openingScheduleSizes,
+      ir.schedule ? undefined : storeyStampAreas(plans[i]!),
     );
     building.w = Math.max(building.w, e.building.w);
     building.h = Math.max(building.h, e.building.h);

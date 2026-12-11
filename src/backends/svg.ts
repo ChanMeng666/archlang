@@ -12,10 +12,11 @@
 import type { NorthDir, Point } from "../ast.js";
 import type { CompileOptions } from "../types.js";
 import type { LineType, Paint, PathLoop, RenderSizes, Scene, SceneNode } from "../scene.js";
-import { RENDER_PASSES, layerOf, weightWidth } from "../scene.js";
+import { AREA_BASIS_NOTE, RENDER_PASSES, layerOf, weightWidth } from "../scene.js";
 import { hatchPattern } from "../hatches.js";
 import type { Theme } from "../theme.js";
 import {
+  areaNoteFooter,
   historicalNorth,
   layoutChrome,
   type ScaleBarBox,
@@ -439,6 +440,7 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
       title: scene.title,
       scale: scene.scale,
       hasPaper: !!scene.sheet,
+      areaNote: scene[AREA_BASIS_NOTE] !== undefined,
     });
   const m = chrome.margin;
   // The viewBox is always the PAGE in plan mm. Without a sheet that is the drawing plus
@@ -593,6 +595,12 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
     if (!chrome.scaleBar.hidden) out.push(scaleBar(chrome.scaleBar, thin, THEME));
     const tb = titleBlock(chrome.titleBlock, thin, THEME);
     if (tb) out.push(tb);
+    const note = areaNoteFooter(scene, m);
+    if (note) {
+      out.push(
+        `<text x="${fmt(note.x)}" y="${fmt(note.y)}" font-size="${fmt(note.size)}" fill="${THEME.annotation}" dominant-baseline="central">${xml(note.value)}</text>`,
+      );
+    }
   }
 
   out.push("</svg>");

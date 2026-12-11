@@ -70,7 +70,7 @@ function checkAreaNote(
 }
 
 describe("DXF export", () => {
-  it("qualifies only centreline stamps, even when the room name looks like an area", () => {
+  it("labels the room stamp, even when the room name looks like an area", () => {
     const room = 'room at (0,0) size 4500x8000 label "36.0 m²"';
     const shell = "wall exterior thickness 200 { (0,0) (4500,0) (4500,8000) (0,8000) close }";
     const texts = (settings: string) =>
@@ -78,8 +78,8 @@ describe("DXF export", () => {
         .filter((e) => e.type === "TEXT" && e.layer === "A-ANNO-TEXT")
         .flatMap((e) => e.body.filter(([code]) => code === 1).map(([, value]) => value));
     const area = "36.0 m\\U+00B2";
-    expect(texts("")).toEqual([area, area, "Unmarked room areas follow room outlines"]);
-    expect(texts("schedule rooms net")).toEqual([area, "33.5 m\\U+00B2 net"]);
+    expect(texts("")).toEqual([area, "33.5 m\\U+00B2", SHEET_WORDS.area_basis]);
+    expect(texts("schedule rooms net")).toEqual([area, "33.5 m\\U+00B2 net", SHEET_WORDS.area_basis]);
   });
 
   it("keeps one translated note inside the sheet and clear of fitted labels, dimensions and tables", () => {
@@ -88,8 +88,8 @@ describe("DXF export", () => {
       readFileSync(join(__dirname, "..", "examples", name + ".arch"), "utf8"),
     );
     plans.push(
-      'plan "Small" { room at (0,0) size 900x900 label "Bath" }',
-      'plan "Pinned" { room at (0,0) size 900x900 label "Bath" at (140,955) }',
+      'plan "Small" { wall partition thickness 200 { (0,0) (900,0) } room at (0,0) size 900x900 label "Bath" }',
+      'plan "Pinned" { wall partition thickness 200 { (0,0) (900,0) } room at (0,0) size 900x900 label "Bath" at (140,955) }',
     );
     for (const src of plans) {
       const translated = src.replace(/(plan "[^"]+" \{)/, `$1\n sheet text { area_basis "${note}" }\n`);
@@ -100,7 +100,9 @@ describe("DXF export", () => {
   });
 
   it("reserves a footer inside the declared CAD extents when authored labels fill both margins", () => {
-    const scene = compile('plan "P" { room at (0,0) size 900x900 label "Room" }').scene!;
+    const scene = compile(
+      'plan "P" { wall partition thickness 200 { (0,0) (900,0) } room at (0,0) size 900x900 label "Room" }',
+    ).scene!;
     const prim = scene.nodes.find((n) => n.prim.t === "text")!.prim;
     if (prim.t !== "text") throw new Error("missing room label");
     const crowded: Scene = {
@@ -131,7 +133,7 @@ describe("DXF export", () => {
     });
   });
 
-  it("only unmarked stamps require the note on a mixed net sheet", () => {
+  it("a mixed sheet with explicit net stamps carries just one note", () => {
     const dxf = dxfOf(
       'plan "P" { schedule rooms net wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room at (0,0) size 4000x3000 room at (6000,0) size 900x900 }',
     );

@@ -47,9 +47,16 @@
 
 import type { Point } from "../ast.js";
 import type { Paint, PathLoop, Scene, SceneNode } from "../scene.js";
-import { RENDER_PASSES } from "../scene.js";
+import { AREA_BASIS_NOTE, RENDER_PASSES } from "../scene.js";
 import type { Theme } from "../theme.js";
-import { historicalNorth, layoutChrome, scaleBarLabel, type TitleRow, titleRowLines } from "../chrome-layout.js";
+import {
+  areaNoteFooter,
+  historicalNorth,
+  layoutChrome,
+  scaleBarLabel,
+  type TitleRow,
+  titleRowLines,
+} from "../chrome-layout.js";
 import { plainText } from "../text-safe.js";
 import { textLines } from "../text-layout.js";
 import { northBearingDeg } from "../algebra/d4.js";
@@ -280,6 +287,7 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
       title: scene.title,
       scale: scene.scale,
       hasPaper: !!scene.sheet,
+      areaNote: scene[AREA_BASIS_NOTE] !== undefined,
     })
   ).margin;
   const page = scene.sheet?.page;
@@ -402,6 +410,7 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
       title: scene.title,
       scale: scene.scale,
       hasPaper: !!scene.sheet,
+      areaNote: scene[AREA_BASIS_NOTE] !== undefined,
     });
 
   // North arrow (triangle rotated by bearing; "N" stays upright), where `toScene` placed it
@@ -432,6 +441,9 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
     drawText(doc, ctx, { x: x0, y: y0 + hgt + fs }, "0", fs, "start", undefined, theme.annotation);
     drawText(doc, ctx, { x: x0 + barLen, y: y0 + hgt + fs }, label, fs, "middle", undefined, theme.annotation);
   }
+
+  const note = areaNoteFooter(scene, chrome.margin);
+  if (note) drawText(doc, ctx, note, note.value, note.size, "start", undefined, theme.annotation);
 
   // Title block (framed metadata rows).
   if (chrome.titleBlock) {

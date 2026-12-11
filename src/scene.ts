@@ -384,7 +384,7 @@ export const AREA_BASIS_NOTE = Symbol("area basis note");
  * into node paint already — it is carried here only for the page chrome.
  */
 export interface Scene {
-  /** One translated DXF note for this storey's unmarked room areas. */
+  /** Translated basis for the room stamps on this storey. */
   [AREA_BASIS_NOTE]?: string;
   /** Padded page width/height in mm (drawing extent + annotation margin — or the
    *  sheet, when {@link sheet} is set). */

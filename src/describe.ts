@@ -219,7 +219,7 @@ export type { DiffWallFact, DiffHostFact, DiffFabric } from "./describe/fabric.j
 
 /** Options for {@link describe}; the shared analysis options plus an adjacency tolerance. */
 export interface DescribeOptions extends AnalyzeOptions {
-  /** Name the area basis in captions, using room outlines for edges without a wall. Default false. */
+  /** Report net room figures in captions and qualify outline figures and totals. Default false. */
   captionAreaBasis?: boolean;
   /**
    * How close (in mm) two room edges may be and still count as adjacent, and how
@@ -353,7 +353,7 @@ function captionBasis(ir: ResolvedPlan): CaptionAreaBasis {
 /** The minimal slice of a summary the caption is composed from. */
 interface CaptionInput {
   plan: string;
-  rooms: Pick<RoomSummary, "id" | "label" | "area_m2">[];
+  rooms: Pick<RoomSummary, "id" | "label" | "area_m2" | "net_area_m2">[];
   totals: SceneSummary["totals"];
   /** Door/opening ids that connect the exterior to a room (from the access graph). */
   entrances: string[];
@@ -390,13 +390,19 @@ const roomsText = (n: number): string => `${n} room${n === 1 ? "" : "s"}`;
  * front): Hall (15.4 m²), …`. Nothing after the opening clause is the building's.
  */
 export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, buildingWalled = basis?.allWalled): string {
-  const area = (m2: number, walled = basis?.allWalled): string =>
-    `${fmt2(m2)} m²${basis ? (walled ? " to wall centrelines" : " on room outlines") : ""}`;
+  const area = (m2: number, walled = basis?.allWalled, rooms = s.totals.rooms): string =>
+    `${fmt2(m2)} m²${basis && rooms > 0 ? (walled ? " to wall centrelines" : " on room outlines") : ""}`;
   const named = s.plan ? `"${s.plan}" — a` : "A";
   let list = "";
   if (s.rooms.length > 0) {
     const shown = s.rooms.slice(0, CAPTION_ROOM_CAP);
-    const parts = shown.map((r) => `${r.label ?? r.id} (${area(r.area_m2, basis?.walled.has(r.id))})`);
+    const parts = shown.map((r) => {
+      const figure =
+        basis && r.net_area_m2 !== undefined
+          ? `${fmt2(r.net_area_m2)} m²${r.net_area_m2 === r.area_m2 ? "" : " net"}`
+          : area(r.area_m2, basis?.walled.has(r.id));
+      return `${r.label ?? r.id} (${figure})`;
+    });
     const more = s.rooms.length - shown.length;
     list = `: ${parts.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
   }
@@ -417,7 +423,7 @@ export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, building
   if (b) {
     const facts = [roomsText(s.totals.rooms), area(s.totals.floor_area_m2), ...counts].join(", ");
     const level = `level ${b.level}${b.name !== undefined ? ` "${b.name}"` : ""}`;
-    return `${named} ${b.levels}-level floor plan, ${roomsText(b.rooms)}, ${area(b.floor_area_m2, buildingWalled)} total; ${level} (${facts}${entrance ? `; ${entrance}` : ""})${list}.`;
+    return `${named} ${b.levels}-level floor plan, ${roomsText(b.rooms)}, ${area(b.floor_area_m2, buildingWalled, b.rooms)} total; ${level} (${facts}${entrance ? `; ${entrance}` : ""})${list}.`;
   }
 
   let out = `${named} ${s.totals.rooms}-room floor plan, ${area(s.totals.floor_area_m2)} total${list}`;
@@ -429,12 +435,11 @@ export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, building
 /**
  * The caption for an already-resolved plan (the {@link compile} path, which has the
  * IR but not a {@link SceneSummary}). Reuses the real {@link summarize} so it stays
- * byte-identical to `describe(source).caption`; no re-parse. See ADR 0007's opt-in
+ * byte-identical to the area-qualified `describe` caption; no re-parse. See ADR 0007's opt-in
  * pattern — this only runs in accessible mode.
  */
 export function captionForPlan(ir: ResolvedPlan, tol: number = DEFAULT_TOL): string {
-  const s = summarize(ir, tol, [], [], false, undefined, false);
-  return buildCaption({ plan: s.plan, rooms: s.rooms, totals: s.totals, entrances: s.access.entrances });
+  return summarize(ir, tol, [], [], false, undefined, false, [], NO_DOORS, captionBasis(ir)).caption;
 }
 
 /**
@@ -447,7 +452,12 @@ export function levelCaptions(
   tol = DEFAULT_TOL,
 ): string[] {
   return storeyCaptions(
-    levels.map((l) => ({ level: l.level, name: l.name, s: summarize(l.ir, tol, [], [], false, undefined, false) })),
+    levels.map((l) => ({
+      level: l.level,
+      name: l.name,
+      basis: captionBasis(l.ir),
+      s: summarize(l.ir, tol, [], [], false, undefined, false),
+    })),
   );
 }
 

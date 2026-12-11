@@ -23,7 +23,7 @@ import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import fc from "fast-check";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe as describePlan, roomSchedule } from "../src/index.js";
+import { compile, describe as describePlan, roomSchedule, toDxf } from "../src/index.js";
 import { resolvePlan } from "../src/analyze.js";
 import { MAX_NET_CURVES, MAX_NET_PROBE_WORK, netAreaBands, netAreaDetail } from "../src/analyze/net-area.js";
 import { pointInPolygon, polygonInsideTest, VERTEX_EPS } from "../src/geometry/polygon.js";
@@ -306,6 +306,13 @@ suite("net area — omitted, never approximated", () => {
     expect(netAreaDetail(big2, netAreaBands(ir!.walls))).toMatchObject({ ok: false, reason: "too-many-edges" });
     expect(MAX_NET_CURVES).toBe(2000);
     expect(compile(src, { noCache: true }).svg).toContain(">-<");
+    for (const source of [src, src.replace("schedule rooms", "")]) {
+      const { svg, scene } = compile(source, { noCache: true });
+      expect(toDxf(scene!).split("Room areas net of walls (* room outline)")).toHaveLength(2);
+      expect(svg).toContain(">20.0 m²*</text>");
+      expect(svg).toContain(">2.0 m²</text>");
+      expect(svg.split("Room areas net of walls (* room outline)")).toHaveLength(2);
+    }
   });
 
   it("roomSchedule() without walls reports no net area at all, never one equal to area_m2", () => {

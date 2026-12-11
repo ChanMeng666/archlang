@@ -492,6 +492,7 @@ export const annotationOverlap: LintRule = {
       if (wording === PLAIN_SHEET_TEXT) return drawn;
       const end = drawn.indexOf(" m²");
       const stamp = `${wording.plain(drawn.slice(0, end))} m²`;
+      if (drawn.endsWith(" m²*")) return `${stamp}*`;
       return drawn.length > end + " m²".length ? `${stamp} ${PLAIN_SHEET_TEXT.word("net")}` : stamp;
     };
     // The `dims auto` numbers, as drawn: laid out with the labels' boxes, so a thickness figure the

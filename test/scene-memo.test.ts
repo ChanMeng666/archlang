@@ -66,7 +66,8 @@ suite("lint reuses the compile's Scene", () => {
   });
 
   it("a memo copy and a flat scene spread carry the same translated sheet note as a miss", () => {
-    const src = 'plan "P" { sheet text { area_basis "Room outlines" } room at (0,0) size 3000x3000 }';
+    const src =
+      'plan "P" { sheet text { area_basis "Room outlines" } wall partition thickness 200 { (0,0) (900,0) } room at (0,0) size 3000x3000 }';
     const miss = memoScene(resolvePlan(variant(src, "miss")).ir!, ANNOTATED);
     expect(miss[AREA_BASIS_NOTE]).toBe("Room outlines");
     const offered = compile(src, ANNOTATED).scene!;

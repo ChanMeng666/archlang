@@ -23,6 +23,7 @@
  * the warning fires on, are named in the PR with their swap-back.
  */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
@@ -82,15 +83,15 @@ const RAISING: [string, string[]][] = [
 
 /** Measured at `4e514311` with this body: `[digest, row]`. */
 const BASELINE: [string, string][] = [
-  ["a8cd9062264562607dbd89f2e1f319c0feeb4c9104e72f17ea07fe52263b91cb", "inline:af9-nib-exact"],
-  ["791717ace074556a8b0de475e78ba5b251ffb485ec5ffebce176f5837d88c01e", "inline:af9-flush-jamb"],
-  ["a5ac641afca09acb5c05dedaa45def68fc96f36db89315a5c903cc3ed8c33552", "inline:af9-tee-bays"],
-  ["59bec29a731ac63f2f4cdf5549381e06c794ccd81b82425d1fddff355d05bd54", "inline:af9-edge-two-walls"],
-  ["a120412a63ec9e235d5cf07a4da7493d81237d456580f39fb68f95bb7a9a13c9", "inline:af9-edge-exterior"],
-  ["8d61ce9462e4d4f465ddfc38d125346eb3c1b03312b7ff3beb57c695f3a8b0fe", "inline:af9-datum-through-end"],
-  ["ac3b1222f54cd05d262f64d09788647782c30d7488814b74738c814deb21d865", "inline:af9-one-exterior-edge"],
-  ["de8f693d53f03410722ce55f6b160f222369aad19d03f72e63d479abc148db74", "inline:af9-doorway-clear"],
-  ["19636d7e16779777775685077d0be4980c66ac24a2e4d559ac1169937298aa76", "inline:af9-placed-relational"],
+  ["0055b3db0eae04a158fa042dd0b79e8535fc80bc39657044a0ba17d50be94296", "inline:af9-nib-exact"],
+  ["8ba988b79ce3ada1e4f4d543d35273ea5edcac41a906bbd6ba5344196277229a", "inline:af9-flush-jamb"],
+  ["561e8848a8da4eb84ba181e8b2bae8349b3acd5dfd7a300d9d0e6c8172d04d69", "inline:af9-tee-bays"],
+  ["0213e2ca2996c8929559d6d1da0b2c981397fccc5cfc67078efbb0d8c9ea50d8", "inline:af9-edge-two-walls"],
+  ["b4b65d912eccff3a41a2c7a6c6131b83929dd73f0fe339c43b94b1757f847977", "inline:af9-edge-exterior"],
+  ["9f764bb379ed37d097257b44ef1cd07dcf4d36f6766523defd86a379cec070a2", "inline:af9-datum-through-end"],
+  ["1c64135d994348595828b6ab010463045a65cb4f87aaf4811c91ffabc81a6aad", "inline:af9-one-exterior-edge"],
+  ["6637eb2399a85225cf370ea060f8e47ebc4ae3942f38103bdbabbe7e2995ea1b", "inline:af9-doorway-clear"],
+  ["2ed75e5a63f9566a9024df4167bc76f505aa08ce94518ce48475b15687ffcd4e", "inline:af9-placed-relational"],
 ];
 
 const worldOf = (dir: string | undefined): World | undefined => (dir ? makeNodeWorld(dir) : undefined);

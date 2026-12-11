@@ -15,11 +15,12 @@ import type { ChromeHide, Point, TitleNode } from "./ast.js";
 import type { Bounds } from "./geometry.js";
 import type { BBox } from "./geometry/rect.js";
 import { primBBox } from "./label-placement.js";
-import type { SceneNode } from "./scene.js";
+import { AREA_BASIS_NOTE, type Scene, type SceneNode } from "./scene.js";
 import type { LegendEntry, RoomSchedule, SheetTables } from "./sheet-tables.js";
 import { layoutSheetTables, tableRowsHeight, translateSheetTables } from "./sheet-tables.js";
 import type { OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
+import { inkExtent, textBox } from "./text-layout.js";
 import { inkWidth, textWidth } from "./text-metrics.js";
 
 /**
@@ -210,6 +211,8 @@ export interface ChromeInput {
   refDim: number;
   /** The symmetric page margin (`sizes.margin`); the bottom may grow beyond it. */
   baseMargin: number;
+  /** Reserve the bottom gutter below every text on a sheet with a room area note. */
+  areaNote?: boolean;
   nodes: readonly SceneNode[];
   title?: TitleNode;
   scale?: string;
@@ -330,6 +333,21 @@ export function reachPoints(p: SceneNode["prim"], ext: (x: number, y: number) =>
   }
 }
 
+/** The bottom gutter below the plan sheet's scale, title and tables. */
+export function areaNoteFooter(scene: Scene, margin = scene.chrome?.margin) {
+  const value = scene[AREA_BASIS_NOTE];
+  if (!value) return undefined;
+  const page = scene.sheet?.page ?? {
+    x: scene.bounds.minX - (margin?.left ?? scene.sizes.margin),
+    y: scene.bounds.minY - (margin?.top ?? scene.sizes.margin),
+    w: scene.width,
+    h: scene.height,
+  };
+  const gap = Math.min(scene.sizes.refDim * GAP_F, page.w / 4, page.h / 4);
+  const size = Math.min(scene.sizes.areaFont, gap / 2, (page.w - 2 * gap) / inkWidth(value, 1, 1));
+  return { value, size, x: page.x + gap, y: page.y + page.h - gap / 2 };
+}
+
 /**
  * Lay out the bottom chrome. The scale bar (bottom-left) and title block
  * (bottom-right) share a band that starts just below the deepest bottom dimension,
@@ -401,10 +419,22 @@ export function layoutChrome(input: ChromeInput): ChromeLayout {
     text,
   });
 
+  // Keep the note in the existing bottom gap. A label can be pinned anywhere, even
+  // below the building or its tables. Reserve the same gap below its actual ink.
+  const chromeBottom = tables ? tables.bottom : bandBottom;
+  let footerTop = chromeBottom;
+  if (input.areaNote) {
+    for (const { prim } of nodes) {
+      if (prim.t === "text") {
+        const bottom = textBox(prim, inkExtent(prim).w).box.maxY;
+        if (bottom > chromeBottom) footerTop = Math.max(footerTop, bottom + gap / 2);
+      }
+    }
+  }
   const margin: PageMargins = {
     top: Math.max(baseMargin, reach.top + gap),
     right: Math.max(baseMargin, Math.max(reach.right, tables ? tables.right - b.maxX : 0) + gap),
-    bottom: Math.max(baseMargin, Math.max(bandBottom, tables ? tables.bottom : bandBottom) - b.maxY + gap),
+    bottom: Math.max(baseMargin, footerTop - b.maxY + gap),
     left: Math.max(baseMargin, reach.left + gap),
   };
   return { margin, scaleBar, titleBlock, ...(tables ? { tables } : {}) };

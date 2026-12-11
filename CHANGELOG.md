@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Behaviour change.** Room labels now show net area by default on SVG, PDF, PNG and DXF sheets. The default room stamp rounds its two-decimal net figure half up, as the explicit net stamp already did. The sheet explains the basis when a wall deduction changes a printed figure or a stamp carries an asterisk. An asterisk marks an outline measurement when exact net area is unavailable. The room schedule and takeoff retain both figures.
+
 ### Added
 
-- `takeoff` reports centreline and net room areas together in CSV, Markdown and JSON. CLI and MCP report captions name the basis of room areas. DXF sheets explain unmarked room areas in one note, translatable with `sheet text { area_basis "…" }`.
+- `takeoff` reports centreline and net room areas together in CSV, Markdown and JSON. CLI and MCP report captions name the basis of room areas. Sheets explain the room area basis in one note, translatable with `sheet text { area_basis "…" }`.
 - `archlang compile --strict` checks compile and lint warnings across the whole plan and export warnings on the storeys it renders. A warning exits 2 before any file is written. Strict JSON failures include `strict: true` and lint diagnostics carry their rule provenance when available. MCP `compile` accepts `strict: true` and returns the diagnostics with `error_kind: "source"` on a warning. The edit skill checks the edited copy for new validity warnings and gives the user the measured gap and the nearest valid change before writing back.
 
 - Lint measures how far an interior wall extends beyond the building shell (`W_WALL_OUTSIDE_SHELL`). Two new public `LintSkipReason` values explain skipped measurements. If either drawn end of any standing exterior wall meets no wall, `open-exterior-run` skips the whole storey, even when another part closes. `unmeasured-floor` records an unavailable supporting-floor measurement. When a door, window or cased opening exceeds its straight wall run or host arc, `W_OPENING_LONGER_THAN_WALL` gives the drawn width, host length and widest opening that fits at its centre.
