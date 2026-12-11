@@ -69,7 +69,7 @@ import { isServiceCounter } from "./lint/clearance-measure.js";
 import { wallPhraseOf, wallRef } from "./wall-ref.js";
 import { CLI_NAME } from "./command-name.js";
 import { parse } from "./parser.js";
-import { repairErrors } from "./repair-check.js";
+import { repairErrors, resolvedRepairErrors } from "./repair-check.js";
 import { formatPlan } from "./format.js";
 import { fmt3 as numStr } from "./num-format.js";
 import {
@@ -134,7 +134,7 @@ import type {
   Point,
   Statement,
 } from "./ast.js";
-import type { Span } from "./diagnostics.js";
+import type { Diagnostic, Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import { openRunsOf } from "./analyze.js";
 import { voidPieces } from "./elements/void.js";
@@ -1525,6 +1525,9 @@ function leftHomeOf(before: Homes, after: Homes): Map<string, string> {
  * The cap only bounds a pathological plan, and reaching it is reported rather than hidden.
  */
 const MAX_ROUNDS = 24;
+/** Full parse/resolve checks for the proposal, bare reprint and all subset trials combined. For P pinnable pieces
+ * the two bounded orbits and growing pin set cost at most MAX_ROUNDS² (P+1) times this per repair. */
+const MAX_REPAIR_CHECKS_PER_PASS = 16;
 
 /**
  * Byte spans of the **original** source's furniture statements, keyed `${level}|${id}`.
@@ -1884,7 +1887,8 @@ function repairPass(
   // second repair() of the same source read the already-moved cached AST and reported
   // zero changes (same input, history-dependent output: an ADR 0006 violation).
   const plan = structuredClone(parsed.plan);
-  const { ir, levels } = resolvePlan(source);
+  const input = resolvePlan(source);
+  const { ir, levels } = input;
   if (!ir) {
     // No resolved geometry ⇒ no positions to reason about. Say so: a plan that does not
     // resolve is exactly the case where a silent `changed: false` reads as "all clear".
@@ -1934,68 +1938,106 @@ function repairPass(
   }
 
   if (!edits.length) return { source, changes: [], unresolved, changed: false };
+  let checks = 0;
+  function check(candidate: string) {
+    checks++;
+    return repairErrors(candidate);
+  }
   const out = formatPlan(plan, source);
-  const proposed = repairErrors(out);
+  const proposed = check(out);
   // The input resolved above. Its only possible errors are the plan-wide drawing
   // limit and its diagnostics-cap marker, each a singleton regardless of span.
-  const existing = new Set(proposed.length ? repairErrors(source).map((d) => d.code) : []);
-  const newErrors = (ds: typeof proposed) => ds.filter((d) => !existing.has(d.code));
-  const failures = newErrors(proposed);
+  const existing = new Set(proposed.errors.length ? resolvedRepairErrors(source, input).map((d) => d.code) : []);
+  const newErrors = (ds: Diagnostic[]) => ds.filter((d) => !existing.has(d.code));
+  const failures = newErrors(proposed.errors);
   if (!failures.length) return { source: out, changes: edits.flatMap((e) => e.changes), unresolved, changed: true };
 
   for (let i = edits.length - 1; i >= 0; i--) Object.assign(edits[i]!.node, edits[i]!.before);
-  const formattingErrors = newErrors(repairErrors(formatPlan(plan, source)));
+  const bare = formatPlan(plan, source);
+  const formattingErrors = bare === source ? [] : newErrors(check(bare).errors);
   if (formattingErrors.length) {
     for (const d of formattingErrors)
       note("plan", `reprinting the plan before any move produces ${d.code} — ${d.message}`);
     return { source, changes: [], unresolved, changed: false };
   }
 
-  // Bisect in source order: a failing span can name a stationary dependent, or
-  // even the plan header. Each half is tried on top of the edits accepted so far.
-  // For N edits and F refused leaves, there are at most 1 + 2 F ceil(log2 N)
-  // range checks (at most 2N-1), plus the input and bare reprint on failure.
-  // Every failed internal range has a refused descendant: accepting both halves
-  // would reproduce the same failed candidate. With P distinct pinnable pieces,
-  // R = MAX_ROUNDS and N >= 1 the maximum edits/pass, the whole repair uses at
-  // most R² (P+1) (2N+1) checker calls (two orbits, at most P pin additions).
+  const attribute = editAttribution(plan, storeys, edits);
   let accepted = source;
   const changes: RepairChange[] = [];
   const trialNoteCount = unresolved.length;
   const refused = new Set<string>();
-  function replay(lo: number, hi: number, knownErrors?: typeof failures): void {
-    let errors = knownErrors;
-    if (!errors) {
-      const prior = [];
-      for (let i = lo; i < hi; i++) {
-        const edit = edits[i]!;
-        prior.push(placementOf(edit.node));
-        Object.assign(edit.node, edit.after);
-      }
-      const candidate = formatPlan(plan, source);
-      errors = newErrors(repairErrors(candidate));
-      if (!errors.length) {
-        accepted = candidate;
-        for (let i = lo; i < hi; i++) changes.push(...edits[i]!.changes);
-        return;
-      }
-      for (let i = hi - 1; i >= lo; i--) Object.assign(edits[i]!.node, prior[i - lo]);
-    }
-    if (hi - lo === 1) {
-      const edit = edits[lo]!;
-      const { id, span, level } = edit.changes[0]!;
-      refused.add(`${level ?? ""}|${id}`);
-      for (const c of edit.changes)
-        note(id, `proposed ${c.kind === "moved" ? "move" : "turn"}: ${c.reason}`, span, level);
+  function refuse(edit: FurnitureEdit, errors: Diagnostic[], budget = false): void {
+    const { id, span, level } = edit.changes[0]!;
+    refused.add(`${level ?? ""}|${id}`);
+    for (const c of edit.changes)
+      note(id, `proposed ${c.kind === "moved" ? "move" : "turn"}: ${c.reason}`, span, level);
+    if (budget) {
+      note(
+        id,
+        `left in place: the batch produced ${errors[0]!.code} and reached the ${MAX_REPAIR_CHECKS_PER_PASS}-check limit`,
+        span,
+        level,
+      );
+    } else {
       for (const d of errors)
         note(id, `left in place: moving ${id} would produce ${d.code} — ${d.message}`, span, level);
-      return;
     }
-    const mid = lo + Math.floor((hi - lo) / 2);
-    replay(lo, mid);
-    replay(mid, hi);
   }
-  replay(0, edits.length, failures);
+
+  // The AST starts and ends each trial with exactly the accepted edits applied.
+  // A known failure belongs to this exact candidate; its spans address its own reprint.
+  type Failure = { errors: Diagnostic[]; plan?: PlanNode };
+  function replay(batch: FurnitureEdit[], parentErrors: Diagnostic[], known?: Failure): boolean {
+    let failure = known;
+    if (!failure) {
+      if (checks >= MAX_REPAIR_CHECKS_PER_PASS) {
+        for (const edit of batch) refuse(edit, parentErrors, true);
+        return false;
+      }
+      const prior = batch.map((edit) => {
+        const placement = placementOf(edit.node);
+        Object.assign(edit.node, edit.after);
+        return placement;
+      });
+      const candidate = formatPlan(plan, source);
+      const trial = check(candidate);
+      const errors = newErrors(trial.errors);
+      if (!errors.length) {
+        accepted = candidate;
+        for (const edit of batch) changes.push(...edit.changes);
+        return true;
+      }
+      for (let i = batch.length - 1; i >= 0; i--) Object.assign(batch[i]!.node, prior[i]);
+      failure = { errors, plan: trial.plan };
+    }
+    const { errors } = failure;
+    if (batch.length === 1) {
+      refuse(batch[0]!, errors);
+      return false;
+    }
+    const attributed = attribute(failure.plan, errors, new Set(batch));
+    if (attributed.size) {
+      const remaining = [];
+      for (const edit of batch) {
+        const causes = attributed.get(edit);
+        if (causes) refuse(edit, causes);
+        else remaining.push(edit);
+      }
+      // An empty remainder is the already checked baseline. Otherwise confirm it once;
+      // the diagnostic cap can expose more culprits after the first ones are removed.
+      if (remaining.length) replay(remaining, errors);
+      return false;
+    }
+    if (checks >= MAX_REPAIR_CHECKS_PER_PASS) {
+      for (const edit of batch) refuse(edit, errors, true);
+      return false;
+    }
+    const mid = Math.floor(batch.length / 2);
+    const leftAccepted = replay(batch.slice(0, mid), errors);
+    replay(batch.slice(mid), errors, leftAccepted ? failure : undefined);
+    return false;
+  }
+  replay(edits, failures, { errors: failures, plan: proposed.plan });
   // A cycle note can describe where the trial parked a piece. Keep its original
   // fault, but make clear that position belonged to the discarded arrangement.
   for (const u of unresolved.slice(0, trialNoteCount))
@@ -2013,6 +2055,60 @@ interface FurnitureEdit {
   before: ReturnType<typeof placementOf>;
   after: ReturnType<typeof placementOf>;
   changes: RepairChange[];
+}
+
+/** Match candidate statement spans to the input's resolved pieces. Formatting preserves the
+ * furniture-site traversal, but rewrites offsets. Level and instance distinguish repeated
+ * source, and the resolved facing id includes any component namespace. */
+function editAttribution(plan: PlanNode, storeys: { level?: number; ir: ResolvedPlan }[], edits: FurnitureEdit[]) {
+  const sites = collectSites(plan);
+  const key = (level: number | undefined, span: Span | undefined, instance = "") =>
+    `${level ?? ""}|${spanKey(span)}|${instance}`;
+  const edited = new Map(edits.map((e) => [key(e.changes[0]!.level, e.node.span), e]));
+  type Binding = { own?: FurnitureEdit; target?: FurnitureEdit };
+  const bindings = new Map<string, Binding | null>();
+  for (const { ir, level } of storeys) {
+    const pieces = ir.elements.filter((e): e is RFurniture => e.kind === "furniture" && !e._file);
+    const byId = new Map(pieces.map((f) => [f.id, edited.get(key(level, f.span))]));
+    for (const f of pieces) {
+      const k = key(level, f.span, f._instance);
+      // Several expanded pieces at the same source location cannot be told apart by span.
+      bindings.set(
+        k,
+        bindings.has(k) ? null : { own: byId.get(f.id), target: f._facing ? byId.get(f._facing) : undefined },
+      );
+    }
+  }
+  return (trial: PlanNode | undefined, errors: Diagnostic[], pending: Set<FurnitureEdit>) => {
+    const attributed = new Map<FurnitureEdit, Diagnostic[]>();
+    if (!trial) return attributed;
+    const printed = collectSites(trial);
+    if (printed.length !== sites.length) return attributed;
+    const spans = printed
+      .map(({ f, id }, i) => ({
+        printed: f.span,
+        original: sites[i]!.id === id && sites[i]!.f.category === f.category ? sites[i]!.f.span : undefined,
+      }))
+      .filter((s): s is { printed: Span; original: Span } => !!s.printed && !!s.original)
+      .sort((a, b) => a.printed.start - b.printed.start);
+    // Disjoint furniture statements: sweep once even if every move broke a facing ray.
+    let i = 0;
+    for (const d of errors.filter((d) => !d.file && d.span).sort((a, b) => a.span!.start - b.span!.start)) {
+      while (i < spans.length && spans[i]!.printed.end <= d.span!.start) i++;
+      const site = spans[i];
+      if (!site || site.printed.start > d.span!.start || site.printed.end < d.span!.end) continue;
+      const binding = bindings.get(key(d.level, site.original, d.instance));
+      if (!binding) continue;
+      let edit = binding.own;
+      if ((!edit || !pending.has(edit)) && d.code === "E_FACING_MISS") edit = binding.target;
+      if (edit && pending.has(edit)) {
+        const ds = attributed.get(edit);
+        if (ds) ds.push(d);
+        else attributed.set(edit, [d]);
+      }
+    }
+    return attributed;
+  };
 }
 
 /**

@@ -5,7 +5,8 @@ import { compile, clearCache, createRegistry, BUILTIN_REGISTRY, registerElement 
 import type { ElementDef } from "../src/index.js";
 import { lex } from "../src/lexer.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
+import { repairErrors } from "../src/repair-check.js";
+import { resolve, resolveAll } from "../src/ir.js";
 
 const SRC = `plan "P" { units mm grid 50 room id=r at (0,0) size 4000x3000 label "R" }`;
 
@@ -64,6 +65,27 @@ describe("T4.5 — stage memo: resolve", () => {
 });
 
 describe("T4.5 — memos are transparent (determinism intact)", () => {
+  it("repair trials preserve cached tokens, parses and both kinds of resolution", () => {
+    clearCache();
+    const multi = 'plan "Floors" { paper A3 level 0 { room at (0,0) size 4000x3000 } }';
+    const tokens = lex(SRC);
+    const parsed = parse(SRC);
+    const single = resolve(parsed.plan!);
+    const floors = parse(multi);
+    const building = resolveAll(floors.plan!);
+    for (let i = 0; i < 40; i++) {
+      expect(repairErrors(SRC.replace('"P"', `"P${i}"`)).errors).toEqual([]);
+      const trial = multi.replace('"Floors" {', `"Floors${i}" { import "lib.arch": box`);
+      const world = { read: () => `plan "Lib${i}" { component box() { room at (0,0) size 4000x3000 } }` };
+      expect(repairErrors(trial, world).errors).toEqual([]);
+    }
+    expect(lex(SRC)).toBe(tokens);
+    expect(parse(SRC)).toBe(parsed);
+    expect(resolve(parsed.plan!)).toBe(single);
+    expect(parse(multi)).toBe(floors);
+    expect(resolveAll(floors.plan!)).toBe(building);
+  });
+
   it("compile output is byte-identical with memos warm", () => {
     clearCache();
     const a = compile(SRC, { noCache: true });

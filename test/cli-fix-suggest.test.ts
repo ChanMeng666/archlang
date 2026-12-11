@@ -154,6 +154,19 @@ const WORKSHOP = `plan "Workshop" {
   furniture shelf id=shelf against wall rail offset 1000 side left size 800x400
 }`;
 
+function tableGroups(count: number, facesTable: (i: number) => boolean): string {
+  const pieces = Array.from({ length: count }, (_, i) => {
+    const x = 2000 + (i % 32) * 3500;
+    const y = 1200 + Math.floor(i / 32) * 4500;
+    return `furniture desk id=d${i} at (${x},${y}) size 1000x1400
+      furniture table id=t${i} at (${x + 600},${y + 300}) size 600x600
+      ${facesTable(i) ? `furniture chair id=c${i} at (${x + 600},${y + 1800}) size 400x400 facing t${i}` : ""}`;
+  });
+  return `plan "Tables" { room id=main at (0,0) size 116000x${3200 + Math.ceil(count / 32) * 4500}
+    ${pieces.join("\n")}
+  }`;
+}
+
 describe("arch repair output", () => {
   it("isolates one facing break among 128 independent overlap repairs with logarithmically many checks", () => {
     const pairs = 128;
@@ -178,6 +191,81 @@ describe("arch repair output", () => {
       // One failed batch and the final pass retrying the single refused move.
       expect(checks.mock.calls.length).toBeGreaterThan(0);
       expect(checks.mock.calls.length).toBeLessThanOrEqual(3 + 2 * Math.ceil(Math.log2(pairs)) + 3);
+    } finally {
+      checks.mockRestore();
+    }
+  });
+
+  it("attributes 300 independent facing misses in a constant number of full-plan checks", () => {
+    const source = tableGroups(300, () => true);
+    const checks = vi.spyOn(checker, "repairErrors");
+    try {
+      const r = repair(source);
+      expect(r.source).toBe(source);
+      expect(r.changes).toEqual([]);
+      expect(r.unresolved.filter((u) => u.reason.includes("E_FACING_MISS")).map((u) => u.id)).toEqual(
+        Array.from({ length: 300 }, (_, i) => `t${i}`),
+      );
+      // All errors fit in one diagnostics list. The proposal and bare reprint suffice, independent of G.
+      expect(checks.mock.calls.length).toBeGreaterThan(0);
+      expect(checks.mock.calls.length).toBeLessThanOrEqual(2);
+    } finally {
+      checks.mockRestore();
+    }
+  });
+
+  it("confirms the 150 independent moves left in a mixed batch together", () => {
+    const checks = vi.spyOn(checker, "repairErrors");
+    try {
+      const r = repair(tableGroups(300, (i) => i % 2 === 0));
+      expect(r.changes.map((c) => c.id)).toEqual(Array.from({ length: 150 }, (_, i) => `t${2 * i + 1}`));
+      expect(r.unresolved.filter((u) => u.reason.includes("E_FACING_MISS")).map((u) => u.id)).toEqual(
+        Array.from({ length: 150 }, (_, i) => `t${2 * i}`),
+      );
+      expect(checks.mock.calls.length).toBeGreaterThan(0);
+      expect(checks.mock.calls.length).toBeLessThanOrEqual(4);
+      expect(core.compile(r.source).errors).toEqual([]);
+    } finally {
+      checks.mockRestore();
+    }
+  });
+
+  it("attributes a moving chair's own facing clause on its storey after reprinting", () => {
+    const floor = `room id=main at (0,0) size 6000x4000
+      furniture desk id=desk at (2000,1200) size 1000x1400
+      furniture chair id=reader at (2600,1500) size 600x600 facing bench
+      furniture table id=bench at (2600,3000) size 400x400`;
+    const r = repair(`plan "二层" {
+      level 0 { ${floor} }
+      level 1 { ${floor.replace(" facing bench", "")} }
+    }`);
+    expect(r.changes.map((c) => [c.level, c.id])).toEqual([[1, "reader"]]);
+    expect(r.unresolved.filter((u) => u.reason.includes("E_FACING_MISS")).map((u) => [u.level, u.id])).toEqual([
+      [0, "reader"],
+    ]);
+    expect(core.compile(r.source).errors).toEqual([]);
+  });
+
+  it("bounds unlocated failures and reuses a failed parent when the left half is safe", () => {
+    const check = checker.repairErrors;
+    // Model a plan-wide diagnostic with no attributable span. Keep the real failing
+    // candidates so that a mistaken acceptance still fails the final compile.
+    const checks = vi.spyOn(checker, "repairErrors").mockImplementation((source) => {
+      const result = check(source);
+      return { ...result, errors: result.errors.map((d) => ({ ...d, span: undefined })) };
+    });
+    try {
+      const source = tableGroups(64, (i) => i >= 32);
+      const r = repair(source);
+      expect(r.changes.map((c) => c.id)).toEqual(Array.from({ length: 32 }, (_, i) => `t${i}`));
+      expect(r.unresolved.some((u) => u.reason.includes("16-check limit"))).toBe(true);
+      // The second pass retries the 32 refused moves on top of the 32 accepted ones.
+      // Each pass starts at the same full proposal and may check it only once.
+      const sources = checks.mock.calls.map(([s]) => s);
+      expect(sources.slice(0, 16).filter((s) => s === sources[0])).toHaveLength(1);
+      expect(sources.filter((s) => s === sources[0])).toHaveLength(2);
+      expect(sources.length).toBeLessThanOrEqual(2 * 16);
+      expect(core.compile(r.source).errors).toEqual([]);
     } finally {
       checks.mockRestore();
     }
@@ -277,7 +365,7 @@ describe("arch repair output", () => {
       expect(readFileSync(target, "utf8")).toBe("original bytes");
       const stream = await run(["repair", "-"], invalid);
       expect(stream.status).toBe(2);
-      // Coordinator ruling: match fmt so a redirected refusal preserves every input byte.
+      // Match fmt: a redirected refusal preserves the UTF-8-decoded source.
       expect(stream.stdout).toBe(invalid);
     });
   });

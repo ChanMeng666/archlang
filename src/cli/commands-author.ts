@@ -198,7 +198,7 @@ export function cmdRepair(args: Args, io: CliIo): number {
       if (!fileOutput) io.stdout.write(source);
       if (!args.quiet) {
         const inputErrors =
-          !r.changed && inputDir === outputDir ? errors : repairErrors(source, makeNodeWorld(inputDir));
+          !r.changed && inputDir === outputDir ? errors : repairErrors(source, makeNodeWorld(inputDir)).errors;
         const inputError = inputErrors[0];
         if (inputError) {
           io.stderr.write(`  the input does not compile: ${inputError.code} — ${inputError.message}\n`);
