@@ -1394,7 +1394,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 **不许：** 为了评分删掉技能的有效能力；在任何文档里否认评分存在。
 
-**结果（2026-12-11，云 A）：** #1361（2026-12-10 合并）按 Snyk 的 E004 理由改了 `archlang-export` 第 2 步（先预览、问过再写副本）。skills.sh 的 Snyk 页 2026-12-10 15:46 复扫：`archlang-export`、`archlang-edit-plan`、`archlang-brief-to-plan` 为 Pass / LOW（"No issues detected"）；`archlang` 仍是 Warn / MEDIUM，理由换成 W012（技能叫本地模型用 archlang.uk 上的 GBNF 文法约束解码，该 URL 无摘要或签名），另记 backlog SK.3。
+**结果（2026-12-11，云 A）：** #1361（2026-12-10 合并）按 Snyk 的 E004 理由改了 `archlang-export` 第 2 步（先预览、问过再写副本）。skills.sh 的 Snyk 页（页面显示 "Dec 10, 2026, 03:46 PM"，未注时区）复扫：`archlang-export`、`archlang-edit-plan`、`archlang-brief-to-plan` 为 Pass / LOW（"No issues detected"），`archlang-review-plan` 为 Pass（12-03）；`archlang` 仍是 Warn / MEDIUM，理由是 W012（#1361 之前已是）（技能叫本地模型用 archlang.uk 上的 GBNF 文法约束解码，该 URL 无摘要或签名），另记 backlog SK.3。卡里要的“重跑 `skills add` 贴前后评分”以 skills.sh 的 Snyk 页代替，“前”取本卡现象段。
 
 ### RM9.53 · VS Code 插件：README 与实测对齐，再补两项（出自影片制作实测；建议 P1） — 第一步 `done`（2026-12-11，#1403），第二、三步 `todo` · 1.5 日 · opus · 依赖无
 
