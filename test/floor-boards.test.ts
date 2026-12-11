@@ -12,6 +12,7 @@
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, format, lint, planFromJson, planToJson } from "../src/index.js";
 import { toDxf } from "../src/export/dxf.js";
+import { PLAN_JSON_SCHEMA } from "../src/plan-json/schema.js";
 import { TWO_ROOMS } from "./tables/floor-boards-plans.js";
 import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
 import { link } from "../src/import.js";
@@ -346,6 +347,20 @@ suite("floor boards — Plan JSON", () => {
     expect(msgs.some((m) => m.includes("/rooms/0/floor_boards/width"))).toBe(true);
     expect(msgs.some((m) => m.includes("/rooms/0/floor_boards/joint"))).toBe(true);
     expect(msgs.some((m) => m.includes("/rooms/1/floor_boards") && m.includes("not both"))).toBe(true);
+  });
+
+  it("publishes `floor` and `floor_boards` as exclusive in the schema, as `--from-json` holds them", () => {
+    type RoomItems = { properties: { rooms: { items: { not?: { required: string[] } } } } };
+    const not = (PLAN_JSON_SCHEMA as unknown as RoomItems).properties.rooms.items.not;
+    expect(not).toEqual({ required: ["floor", "floor_boards"] });
+    const refused = (room: object): boolean => not!.required.every((k) => k in room);
+    const json = planToJson(flat).json!;
+    // What planToJson writes the schema takes; a boarded room given `floor` too it refuses, as the reader does.
+    expect(json.rooms.some(refused)).toBe(false);
+    const both = structuredClone(json);
+    both.rooms[0]!.floor = "timber";
+    expect(refused(both.rooms[0]!)).toBe(true);
+    expect(planFromJson(both).diagnostics.some((d) => d.code === "E_JSON_SCHEMA")).toBe(true);
   });
 });
 

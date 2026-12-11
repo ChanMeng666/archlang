@@ -181,6 +181,12 @@
             ]
           }
         ],
+        "not": {
+          "required": [
+            "floor",
+            "floor_boards"
+          ]
+        },
         "properties": {
           "instance": {
             "type": "string",

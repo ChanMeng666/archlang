@@ -154,6 +154,8 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
         type: "object",
         additionalProperties: false,
         anyOf: [{ required: ["x", "y", "width", "height"] }, { required: ["polygon"] }],
+        // A room has one floor: a pattern or boards, never both (`compile --from-json` refuses both).
+        not: { required: ["floor", "floor_boards"] },
         properties: {
           instance: INSTANCE_MARKER,
           id: { type: "string", description: "Unique room id (referenced by furniture/openings)." },
