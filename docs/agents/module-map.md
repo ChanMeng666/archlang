@@ -374,7 +374,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `rooms.ts` | Room geometry leaves of the analysis layer: a room's box and ring, its area, the point-in-room and edge-touch tests, and the room-use predicates. | none |
 | `symmetry.ts` | The plan's SYMMETRY GROUP and its REPETITION, as facts — `describe(src, { facts: ["symmetry"] })`. Opt-in: nothing here runs unless a caller asks for it. | none |
 | `syntax.ts` | SPACE SYNTAX on the access graph — `describe(src, { facts: ["syntax"] })`. Opt-in. | none |
-| `takeoff.ts` | The long form of a takeoff: every figure of `describe --facts quantities`, one row each, and the CSV `arch takeoff --format csv` and the Playground's Takeoff tab both write from it. Pure, so the two cannot disagree. | none |
+| `takeoff.ts` | Takeoff adds each room’s drawn outline area to its storey’s quantity facts for JSON and both tables. The CLI and the Playground's Takeoff tab share the same long-form CSV, one row per figure. | none |
 | `unassigned-pieces.ts` | **The pieces of a walled face's unassigned floor**, and whether a person could stand in one (`W_FLOOR_UNASSIGNED`, `src/lint/rules/enclosure.ts`). | none |
 | `wall-faces.ts` | **Walled faces** — the closed regions of floor a storey's wall bodies enclose, and how much of each one the rooms cover (plan-soundness PS2.4: `W_FLOOR_UNASSIGNED`, `W_ROOM_OUTSIDE_SHELL`). | none |
 

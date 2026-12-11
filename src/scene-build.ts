@@ -28,7 +28,14 @@ import {
 } from "./ir.js";
 import type { RenderCtx, Registry, Runtime } from "./registry.js";
 import { BUILTIN_RUNTIME } from "./registry.js";
-import type { RenderSizes, Scene, SceneNode, ScenePart, SceneSheet } from "./scene.js";
+import {
+  AREA_BASIS_NOTE,
+  type RenderSizes,
+  type Scene,
+  type SceneNode,
+  type ScenePart,
+  type SceneSheet,
+} from "./scene.js";
 import type { Bounds, Vec, WallSegment } from "./geometry.js";
 import { add, mul, normal, segmentsOfWall, sub, tangentDoorLeaves, unit } from "./geometry.js";
 import type { Point } from "./ast.js";
@@ -1836,6 +1843,9 @@ function drawStorey(
     height: sheet ? sheet.page.h : content.h,
     bounds: b,
     nodes,
+    ...(drawnElements.some(({ el }) => el.kind === "room" && netById?.get(el.id) === undefined)
+      ? { [AREA_BASIS_NOTE]: wording.word("area_basis") }
+      : {}),
     theme,
     sizes,
     north: ir.north,

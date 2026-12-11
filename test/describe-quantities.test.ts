@@ -15,7 +15,7 @@ import { resolvePlan } from "../src/analyze.js";
 import { curvesOfLoop } from "../src/analyze/net-area.js";
 import { MAX_FACE_CURVES } from "../src/analyze/quantities.js";
 import { PointInterner, wallBand } from "../src/geometry/band.js";
-import { describe, type QuantityFacts, type SceneSummary } from "../src/index.js";
+import { describe, takeoffCsv, type QuantityFacts, type SceneSummary } from "../src/index.js";
 import { EXAMPLE_FILES, EXAMPLES_WORLD, SHIPPED_EXAMPLES } from "./helpers/d4-oracle.js";
 import { runArch } from "./helpers/cli.js";
 
@@ -278,6 +278,22 @@ function cli(args: string[]): Promise<{ status: number | null; stdout: string; s
 }
 
 suite("arch takeoff", () => {
+  it("prints the drawing's centreline area beside the net area in both tables", async () => {
+    const input = `plan "Area basis" {
+      wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+      wall partition thickness 100 { (4500,0) (4500,8000) }
+      room id=r_bed at (0,0) size 4500x8000 label "Bedroom"
+      room id=r_live at (4500,0) size 7500x8000 label "Living"
+    }`;
+    const csv = await runArch(["takeoff", "-", "--format", "csv"], { input });
+    expect(csv.status).toBe(0);
+    expect(csv.stdout).toContain(",rooms,r_bed,,area_net_m2,33.93\n,rooms,r_bed,,area_centreline_m2,36\n");
+    const md = await runArch(["takeoff", "-", "--format", "md"], { input });
+    expect(md.status).toBe(0);
+    expect(md.stdout).toContain("| area_net_m2 | area_centreline_m2 |");
+    expect(md.stdout).toContain("| r_bed | 25000 | 24300 | 33.93 | 36 |");
+  });
+
   it("laneway-house as CSV: the hand-computed table, one figure per row", async () => {
     const r = await cli(["takeoff", "examples/laneway-house.arch", "--format", "csv", "--waste", "10"]);
     expect(r.status).toBe(0);
@@ -293,12 +309,15 @@ suite("arch takeoff", () => {
         ",rooms,r_live,,perimeter_centreline_mm,21400",
         ",rooms,r_live,,perimeter_net_mm,20700",
         ",rooms,r_live,,area_net_m2,25.52",
+        ",rooms,r_live,,area_centreline_m2,27.3",
         ",rooms,r_bath,,perimeter_centreline_mm,11600",
         ",rooms,r_bath,,perimeter_net_mm,11000",
         ",rooms,r_bath,,area_net_m2,7.4",
+        ",rooms,r_bath,,area_centreline_m2,8.25",
         ",rooms,r_bed,,perimeter_centreline_mm,14600",
         ",rooms,r_bed,,perimeter_net_mm,14000",
         ",rooms,r_bed,,area_net_m2,12.13",
+        ",rooms,r_bed,,area_centreline_m2,13.2",
         ",floor,storey,,floor_area_net_m2,45.05",
         ",floor,storey,,waste_pct,10",
         ",floor,storey,,floor_area_with_waste_m2,49.56",
@@ -323,10 +342,29 @@ suite("arch takeoff", () => {
     expect(r.stdout).not.toMatch(/cost|stud|code/i);
   });
 
+  it("accepts both published CSV inputs and marks an unavailable outline area with an empty field", () => {
+    const { rooms, quantities } = describe(src("laneway-house.arch"), { facts: ["quantities"] });
+    const full = takeoffCsv({ rooms, quantities });
+    const projected = takeoffCsv({ quantities });
+    expect(projected).toContain(",rooms,r_live,,area_centreline_m2,\n");
+    expect(projected).toBe(full.replace(/(,area_centreline_m2,)[\d.]+/g, "$1"));
+  });
+
   it("--json carries the describe block", async () => {
     const r = await cli(["takeoff", "examples/laneway-house.arch", "--json", "--waste", "10"]);
     expect(r.status).toBe(0);
-    expect(JSON.parse(r.stdout).quantities).toEqual(LANEWAY);
+    expect(JSON.parse(r.stdout).quantities).toEqual({
+      ...LANEWAY,
+      rooms: LANEWAY.rooms.map((room, i) => ({ ...room, area_centreline_m2: [27.3, 8.25, 13.2][i] })),
+    });
+    const multi = JSON.parse((await cli(["takeoff", "examples/two-storey.arch", "--json"])).stdout);
+    expect(multi.quantities).toEqual(multi.levels[0].quantities);
+    const summary = describe(src("two-storey.arch"));
+    for (const [i, level] of summary.levels!.entries()) {
+      expect(multi.levels[i].quantities.rooms.map((r: { area_centreline_m2: number }) => r.area_centreline_m2)).toEqual(
+        level.rooms.map((r) => r.area_m2),
+      );
+    }
   });
 
   it("exit codes: 3 for a bad flag value, 2 for a plan that does not resolve", async () => {

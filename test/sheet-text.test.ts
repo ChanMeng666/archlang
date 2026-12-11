@@ -25,6 +25,7 @@ import { FLOOR_PATTERNS, GROUND_MATERIALS, KNOWN_MATERIALS } from "../src/hatche
 import { fmt2, drawnDecimal, plainDecimal } from "../src/num-format.js";
 import { MAX_SHEET_WORD, PLAIN_SHEET_TEXT, SHEET_WORDS, sheetText, sheetTextKeys } from "../src/sheet-text.js";
 import { inkWidth } from "../src/text-metrics.js";
+import { dxfPairs, dxfRecords, groupOf } from "./helpers/dxf.js";
 import { everyWord } from "./tables/sheet-text-plans.js";
 
 const FIXTURE = readFileSync("test/fixtures/sheet-text/sheet-text.arch", "utf8");
@@ -47,6 +48,18 @@ function drawn(src: string): string[] {
   );
 }
 
+/** Read every TEXT record, including the labels inside CAD blocks. */
+function dxfWords(src: string, render: (scene: Scene) => string = toDxf): string[] {
+  const c = compile(src, { noCache: true });
+  return (c.pages ?? [c]).flatMap((p) =>
+    dxfRecords(dxfPairs(render(p.scene!)))
+      .filter((r) => r.type === "TEXT")
+      .map((r) =>
+        groupOf(r, 1)!.replace(/\\U\+([0-9A-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))),
+      ),
+  );
+}
+
 /** A plan's SVGs with every text's content taken out, so only geometry and paint are left. */
 function emptied(src: string): string {
   const o = compile(src, { noCache: true });
@@ -66,6 +79,15 @@ const parseErrors = (src: string) => compile(src, { noCache: true }).diagnostics
 const inPlan = (body: string): string => `plan "T" {\n  units mm\n${body}\n}\n`;
 
 suite("sheet text: the keys", () => {
+  it("translating the DXF area note preserves every SVG byte", () => {
+    const room = "room at (0,0) size 3000x3000";
+    const plain = inPlan(room);
+    const translated = inPlan(`${block('area_basis "Room outlines"')}\n${room}`);
+    expect(dxfWords(translated)).toContain("Room outlines");
+    expect(dxfWords(plain)).toContain(SHEET_WORDS.area_basis);
+    expect(compile(translated).svg).toBe(compile(plain).svg);
+  });
+
   it("every fixed word draws: a key that drew nothing would be a promise the sheet breaks", () => {
     // `floor` and `new` are the words no row of `everyWord` reaches: that plan is pinned by two byte
     // laws. A tile floor draws `floor`; a `status new` wall draws the legend's `new` row (SR7.32).
@@ -73,10 +95,13 @@ suite("sheet text: the keys", () => {
       everyWord(head)
         .replace('label "Living"', 'label "Living" floor tile')
         .replace("wall id=pa partition thickness 100 {", "wall id=pa partition thickness 100 status new {");
-    const english = drawn(every(""));
+    const svgEnglish = drawn(every(""));
     for (const [key, word] of Object.entries(SHEET_WORDS)) {
       const sentinel = "Q@Q";
-      const texts = drawn(every(block(`${key} "${sentinel}"`)));
+      const source = every(block(`${key} "${sentinel}"`));
+      const cad = (s: string) => dxfWords(s.replace("schedule rooms net", "schedule rooms"));
+      const texts = key === "area_basis" ? cad(source) : drawn(source);
+      const english = key === "area_basis" ? cad(every("")) : svgEnglish;
       expect(
         texts.some((t) => t.includes(sentinel)),
         key,
@@ -107,6 +132,20 @@ suite("sheet text: the keys", () => {
     const number = /^(?:[A-Z]\d+|\d+\.|\d+(?:\.\d+)?(?: m²(?: net)?| m)?|1:[\d.]+)$/;
     const rest = words.filter((t) => !authored.has(t) && !keyed.has(t) && !number.test(t));
     expect(rest).toEqual(["brick x1.5 @22.5°", "casement window"]);
+    const unknown = (t: string) => !authored.has(t) && !keyed.has(t) && !number.test(t) && !rest.includes(t);
+    const cad = [
+      ...dxfWords(everyWord("")),
+      ...dxfWords(everyWord("").replace("schedule rooms net", "schedule rooms")),
+    ];
+    expect(cad.filter(unknown)).toEqual([]);
+    const area = cad.find((t) => /^\d+\.\d m²$/.test(t))!;
+    expect(area).toBeDefined();
+    expect([`${area} centreline`].filter(unknown)).toEqual([`${area} centreline`]);
+    // Put the old suffix back into an actual room TEXT entity, then read the file through the same guard.
+    const old = dxfWords(inPlan("  room at (0,0) size 900x900"), (scene) =>
+      toDxf(scene).replace("\n1\n0.8 m\\U+00B2\n", "\n1\n0.8 m\\U+00B2 centreline\n"),
+    );
+    expect(old.filter(unknown)).toEqual(["0.8 m² centreline"]);
   });
 
   it("each kind, material and fixture category is its own key", () => {

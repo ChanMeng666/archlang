@@ -76,7 +76,8 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
  * with that undone it reproduces the previous pin `90e952c9…` (`test/dxf-pin-projection.test.ts`).
  */
 const PLAN_JSON_PIN = "9d3161b4b9811e0c95e4a7a969c6c9599740456df001424b4e436095a5dbc024";
-const DXF_PIN = "6d9f136e9c8a51f8a55919edb411e332a2ad1746b716b1282bc704c9374857dc";
+// RM9.45: the Bay Bungalow sheet gained one area-basis note (was 6d9f136e; dxf-pin-projection.test.ts).
+const DXF_PIN = "34709126a7860b704a539984eb6b8e0f371154e87a1ef9f9583bfd4d017a1e36";
 
 /** An `arc` clause inside a `room … polygon` statement (one line, as every corpus room is written). */
 const ARC_IN_RING = /\broom\b[^\n]*\bpolygon\b[^\n]*\barc\s*\(/;

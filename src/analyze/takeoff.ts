@@ -1,7 +1,6 @@
 /**
- * The long form of a takeoff: every figure of `describe --facts quantities`, one row each, and the
- * CSV `arch takeoff --format csv` and the Playground's Takeoff tab both write from it. Pure, so the
- * two cannot disagree.
+ * Takeoff adds each room’s drawn outline area to its storey’s quantity facts for JSON and both tables.
+ * The CLI and the Playground's Takeoff tab share the same long-form CSV, one row per figure.
  */
 
 import type { SceneSummary } from "../describe.js";
@@ -44,18 +43,33 @@ export const cell = (v: number | string | undefined): string =>
 /** RFC 4180: quote a field holding a comma, a quote or a line break. */
 const csvField = (s: string): string => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
-/** The storeys of a summary read with the `quantities` fact, lowest first; one with no `level`. */
-export function takeoffStoreys(
-  s: Pick<SceneSummary, "quantities" | "levels">,
-): Array<{ level: number | undefined; name: string | undefined; q: QuantityFacts }> {
-  // A multi-storey plan is taken off storey by storey; the top-level block repeats the lowest.
-  return s.levels
-    ? s.levels.map((l) => ({ level: l.level, name: l.name, q: l.quantities! }))
-    : [{ level: undefined, name: undefined, q: s.quantities! }];
+/** Join the drawing's already-rounded areas to the quantities on the same storey. */
+function tableQuantities(
+  storey: Pick<SceneSummary, "quantities"> & Partial<Pick<SceneSummary, "rooms">>,
+): QuantityFacts {
+  const q = storey.quantities!;
+  const areas = new Map(storey.rooms?.map((r) => [r.id, r.area_m2]));
+  const rooms = q.rooms.map((r) => {
+    const area = areas.get(r.id);
+    return area === undefined && "area_centreline_m2" in r ? r : { ...r, area_centreline_m2: area ?? "" };
+  });
+  return { ...q, rooms };
 }
 
-/** The whole plan as `arch takeoff --format csv` writes it, from a summary read with `quantities`. */
-export function takeoffCsv(s: Pick<SceneSummary, "quantities" | "levels">): string {
+/** The storeys of a summary read with the `quantities` fact, lowest first; one with no `level`. */
+export function takeoffStoreys(
+  s: Pick<SceneSummary, "quantities" | "levels"> & Partial<Pick<SceneSummary, "rooms">>,
+): Array<{ level: number | undefined; name: string | undefined; q: QuantityFacts }> {
+  return s.levels
+    ? s.levels.map((l) => ({ level: l.level, name: l.name, q: tableQuantities(l) }))
+    : [{ level: undefined, name: undefined, q: tableQuantities(s) }];
+}
+
+/** CSV from a summary with `quantities`. A quantities-only projection from older callers
+ * keeps its room rows, with an empty centreline field where the outline area is unavailable. */
+export function takeoffCsv(
+  s: Pick<SceneSummary, "quantities" | "levels"> | Pick<SceneSummary, "rooms" | "quantities" | "levels">,
+): string {
   const rows = takeoffStoreys(s).flatMap((st) => takeoffRows(st.q, st.level));
   const lines = ["level,section,item,width_mm,field,value"];
   for (const r of rows)
