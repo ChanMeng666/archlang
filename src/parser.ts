@@ -77,6 +77,7 @@ import {
   KEEP_WORDS,
   KEYWORDS,
   STATEMENT_STARTS,
+  SCHEDULE_MODIFIERS,
   TITLE_FIELDS,
   TOKEN_TEXT,
   type TitleField,
@@ -1471,7 +1472,11 @@ class Parser {
     }
     if ((subject as ScheduleSubject) === "openings") {
       plan.openingSchedule = true;
-      if (this.isKeyword("sizes") && this.peek(1).type !== "lparen" && this.peek(1).type !== "equals") {
+      if (
+        this.isKeyword(SCHEDULE_MODIFIERS.openings) &&
+        this.peek(1).type !== "lparen" &&
+        this.peek(1).type !== "equals"
+      ) {
         this.next();
         plan.openingScheduleSizes = true;
       }
@@ -1480,7 +1485,7 @@ class Parser {
       // `net` rides on `rooms` only. A word on the next line can also start a statement: an inline
       // macro call of a component named `net` (`net()`), as `dims auto` guards `walls` above. So `net`
       // is taken only when no `(` follows it.
-      if (this.isKeyword("net") && this.peek(1).type !== "lparen") {
+      if (this.isKeyword(SCHEDULE_MODIFIERS.rooms) && this.peek(1).type !== "lparen") {
         this.next();
         plan.scheduleNet = true;
       }

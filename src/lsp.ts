@@ -31,7 +31,7 @@ import { defaultFootprint, fixtureSpec } from "./fixtures-catalog.js";
 // proving a candidate the request doesn't even overlap would be wasted work
 // on a large plan (library.arch, museum.arch).
 import { rerollInRange, type RerollOptions } from "./reroll.js";
-import { TITLE_FIELDS } from "./grammar/tokens.js";
+import { SCHEDULE_MODIFIERS, TITLE_FIELDS } from "./grammar/tokens.js";
 
 // ---- keyword catalog (one place; T5.4 will source this from grammar/tokens) ----
 
@@ -328,9 +328,8 @@ function closesFurniturePrefix(tokens: Token[], j: number): boolean {
   );
 }
 
-/** Is `offset` in a `furniture` statement's category slot — just after the prefix, or inside
- *  the partially-typed word that follows it? */
-function inFixtureCategorySlot(tokens: Token[], offset: number): boolean {
+/** Last completed token before the word being typed, for contextual completions. */
+function completionAnchor(tokens: Token[], offset: number): number {
   // The last token that CLOSED before the cursor. A token the cursor sits inside (or at either
   // end of) is the word being TYPED: it stops the scan without ever becoming the anchor, which
   // is what separates `furniture be|d` (the slot) from `furniture bed |` (the `at` after it).
@@ -341,7 +340,7 @@ function inFixtureCategorySlot(tokens: Token[], offset: number): boolean {
     if (inTok(t, offset)) break;
     anchor = i;
   }
-  return closesFurniturePrefix(tokens, anchor);
+  return anchor;
 }
 
 /** `1700 × 700 mm`, or null when the family has no conventional footprint. */
@@ -466,8 +465,8 @@ function stairBlockPlace(tokens: Token[], offset: number): "piece" | "clause" | 
 /**
  * Completion items in scope at `offset`.
  *
- * Context-free everywhere except two places. In a `furniture` statement's category slot it
- * returns the fixture vocabulary and nothing else (see {@link inFixtureCategorySlot}), and in a
+ * A schedule subject offers its optional modifier alongside the next statement. In a `furniture` category slot it
+ * returns the fixture vocabulary and nothing else (see {@link closesFurniturePrefix}), and in a
  * block `stair` its two pieces, or inside a piece the words of an expression, and no statement
  * (see {@link stairBlockPlace}). The full set is returned mid-word too — both shipped clients
  * filter by the typed prefix themselves (VS Code's handler maps items 1:1 with no `filterText`,
@@ -475,15 +474,18 @@ function stairBlockPlace(tokens: Token[], offset: number): "piece" | "clause" | 
  * `validFor` pattern), so narrowing here would only fight them.
  */
 export function completion(source: string, offset: number, registry: Registry = BUILTIN_REGISTRY): CompletionItem[] {
-  // The position-sensitive branches. The first two return EARLY and completely, which is what
-  // keeps the law below them true: everywhere that is not one of these places, this function
-  // still builds exactly the context-free list it always has.
+  // Fixture and stair slots replace the general list. A schedule modifier is optional, so it adds one item.
   const { tokens } = lex(source);
-  if (inFixtureCategorySlot(tokens, offset)) return fixtureCategoryItems();
+  const anchor = completionAnchor(tokens, offset);
+  if (closesFurniturePrefix(tokens, anchor)) return fixtureCategoryItems();
   const place = stairBlockPlace(tokens, offset);
   if (place === "piece") return [...STAIR_PIECE_ITEMS];
 
   const items: CompletionItem[] = [];
+  if (isIdentTok(tokens[anchor - 1], "schedule")) {
+    for (const [subject, label] of Object.entries(SCHEDULE_MODIFIERS))
+      if (isIdentTok(tokens[anchor], subject)) items.push({ label, kind: "keyword" });
+  }
   for (const kw of Object.keys(SETTING_KW)) items.push({ label: kw, kind: "keyword", doc: SETTING_KW[kw] });
   for (const kw of Object.keys(CONTROL_KW)) items.push({ label: kw, kind: "keyword", doc: CONTROL_KW[kw] });
   for (const def of registry.order)

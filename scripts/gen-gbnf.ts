@@ -60,6 +60,7 @@ import {
   KEEP_GRADES,
   KEEP_WORDS,
   KEYWORDS,
+  SCHEDULE_MODIFIERS,
   OPERATORS,
   TITLE_FIELDS,
   WALL_STATUSES,
@@ -394,9 +395,8 @@ function rules(): [string, string][] {
     ["dims-mode", `"overall" | "rooms" | "walls" | "all"`],
     // Sheet tables: `schedule <subject>` (subjects injected from SCHEDULE_SUBJECTS, the
     // parser's own closed list) and the `legend` flag, whose `all` adds the fixture symbols.
-    // `net` rides on `rooms` only; the grammar over-accepts it after `openings` (the parser refuses).
-    ["schedule-stmt", `"schedule" rws schedule-subject ( rws "net" )?`],
-    ["schedule-subject", litAlt(SCHEDULE_SUBJECTS)],
+    ["schedule-stmt", `"schedule" rws schedule-subject`],
+    ["schedule-subject", SCHEDULE_SUBJECTS.map((s) => `${lit(s)} ( rws ${lit(SCHEDULE_MODIFIERS[s])} )?`).join(" | ")],
     ["legend-stmt", `"legend" ( rws "all" )?`],
     // `notes "…" ["…" …]` — one or more note strings for the sheet's NOTES table.
     ["notes-stmt", `"notes" ( rws string )+`],
