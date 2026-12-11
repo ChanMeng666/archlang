@@ -140,7 +140,8 @@
               "properties": {
                 "category": {
                   "type": "string",
-                  "description": "A furniture category, as a `furniture` statement writes it (e.g. \"wc\", \"basin\", \"shower\")."
+                  "minLength": 1,
+                  "description": "A furniture category, as a `furniture` statement writes it (e.g. \"wc\", \"basin\", \"shower\"). Any word the language accepts; a category no piece of the plan uses counts 0."
                 },
                 "min": {
                   "type": "integer",
