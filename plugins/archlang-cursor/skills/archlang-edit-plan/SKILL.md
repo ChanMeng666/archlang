@@ -96,7 +96,9 @@ This skill is a workflow, not a language reference. Run `archlang spec` for the 
 If the request cannot hold with the plan (the numbers do not add up, a room would leave the
 outline, a door does not fit its wall), stop before you edit. If you have already edited `new.arch`,
 leave `plan.arch` at its step-1 text while you ask. Discard the proposed edit. The backup `new.arch.bak`
-belongs to the working copy and may already contain the edit. Tell the user which two numbers clash and by how
+belongs to the working copy and may already contain the edit. If you have already written to
+`plan.arch` (a second pass from step 10, for example), first restore `plan.arch` to the text you kept at
+step 1 (not a `.bak`, which may already hold your edit), so the file is unchanged while you ask. Tell the user which two numbers clash and by how
 much, for example "a 6 m and a 7 m room do not fit a 12 m outline (on centrelines): 1 m short",
 and offer the choices, for example shrink one room, enlarge the outline or drop a room; for a door,
 a narrower door or another wall. Change nothing until the user picks one. If the user skips the

@@ -267,6 +267,10 @@ describe("a request that contradicts the plan (RM9.44)", () => {
     expect(body).toContain(
       "If you have already edited `new.arch`, leave `plan.arch` at its step-1 text while you ask. Discard the proposed edit. The backup `new.arch.bak` belongs to the working copy and may already contain the edit.",
     );
+    // Once the copy was written back (a second pass from step 10), the step-1 text is still what is restored.
+    expect(body).toContain(
+      "If you have already written to `plan.arch` (a second pass from step 10, for example), first restore `plan.arch` to the text you kept at step 1 (not a `.bak`, which may already hold your edit), so the file is unchanged while you ask.",
+    );
     // The earlier steps hand a contradiction to that section instead of resolving it.
     expect(body).toContain("If no edit does what was asked with the locks still, the request contradicts the plan");
     expect(body).toContain('is a contradiction: see "When the request contradicts the plan"');
