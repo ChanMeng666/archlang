@@ -25,9 +25,10 @@
 #   publisher with its scripts on and resolve its transitive ranges afresh on every dispatch. vsce is
 #   editors/vscode's devDependency (root package-lock.json, floor ^4.1.1, the binary the packaging step
 #   already runs); ovsx comes from .github/publish-tools/ (its own package.json and lock, exact
-#   version). Publishing needs no install script: the only one in either tree, @vscode/vsce-sign's
-#   postinstall, sets up a signing binary that only `--signTool`, `--manifestPath` or `--sigzipPath`
-#   would call, and this workflow passes none of them.
+#   version; a change there is high tier, like this file). Publishing needs no install script: the
+#   only one among either publisher's dependencies, @vscode/vsce-sign's postinstall, sets up a signing
+#   binary that only `--signTool`, or `--manifestPath` with `--signaturePath`, would call, and this
+#   workflow passes none of them.
 #
 # House style mirrors release.yml (pinned action SHAs, Node 22, npm ci).
 
