@@ -92,6 +92,7 @@ describe("archlang mcp server", () => {
     expect(out.totals).toHaveProperty("floor_area_m2");
     expect(out.totals).toHaveProperty("net_floor_area_m2");
     expect(room?.net_area_m2).toBeLessThan(room?.area_m2 ?? 0);
+    expect(out.caption).toContain("Room (12 m² to wall centrelines)");
   });
 
   it("compile returns SVG + diagnostics for a valid plan", async () => {

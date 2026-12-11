@@ -217,6 +217,8 @@ export type { DiffWallFact, DiffHostFact, DiffFabric } from "./describe/fabric.j
 
 /** Options for {@link describe}; the shared analysis options plus an adjacency tolerance. */
 export interface DescribeOptions extends AnalyzeOptions {
+  /** Name the wall-centreline basis after each measured area in report captions. */
+  captionAreaBasis?: boolean;
   /**
    * How close (in mm) two room edges may be and still count as adjacent, and how
    * close an opening must be to a room edge to count as serving it. Defaults to
@@ -358,12 +360,13 @@ const roomsText = (n: number): string => `${n} room${n === 1 ? "" : "s"}`;
  * 7 rooms, 112 m² total; level 1 "Ground" (3 rooms, 56 m², 3 doors, 2 windows; entrance via
  * front): Hall (15.4 m²), …`. Nothing after the opening clause is the building's.
  */
-export function buildCaption(s: CaptionInput): string {
+export function buildCaption(s: CaptionInput, nameAreaBasis = false): string {
+  const area = (m2: number): string => `${fmt2(m2)} m²${nameAreaBasis ? " to wall centrelines" : ""}`;
   const named = s.plan ? `"${s.plan}" — a` : "A";
   let list = "";
   if (s.rooms.length > 0) {
     const shown = s.rooms.slice(0, CAPTION_ROOM_CAP);
-    const parts = shown.map((r) => `${r.label ?? r.id} (${fmt2(r.area_m2)} m²)`);
+    const parts = shown.map((r) => `${r.label ?? r.id} (${area(r.area_m2)})`);
     const more = s.rooms.length - shown.length;
     list = `: ${parts.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
   }
@@ -382,12 +385,12 @@ export function buildCaption(s: CaptionInput): string {
 
   const b = s.building;
   if (b) {
-    const facts = [roomsText(s.totals.rooms), `${fmt2(s.totals.floor_area_m2)} m²`, ...counts].join(", ");
+    const facts = [roomsText(s.totals.rooms), area(s.totals.floor_area_m2), ...counts].join(", ");
     const level = `level ${b.level}${b.name !== undefined ? ` "${b.name}"` : ""}`;
-    return `${named} ${b.levels}-level floor plan, ${roomsText(b.rooms)}, ${fmt2(b.floor_area_m2)} m² total; ${level} (${facts}${entrance ? `; ${entrance}` : ""})${list}.`;
+    return `${named} ${b.levels}-level floor plan, ${roomsText(b.rooms)}, ${area(b.floor_area_m2)} total; ${level} (${facts}${entrance ? `; ${entrance}` : ""})${list}.`;
   }
 
-  let out = `${named} ${s.totals.rooms}-room floor plan, ${fmt2(s.totals.floor_area_m2)} m² total${list}`;
+  let out = `${named} ${s.totals.rooms}-room floor plan, ${area(s.totals.floor_area_m2)} total${list}`;
   if (counts.length > 0) out += `; ${counts.join(", ")}`;
   if (entrance) out += `${counts.length > 0 ? ", " : "; "}${entrance}`;
   return `${out}.`;
@@ -429,7 +432,10 @@ const buildingFloorArea = (storeys: readonly CaptionSource[]): number =>
   r2(storeys.reduce((n, s) => n + s.totals.floor_area_m2, 0));
 
 /** Each storey's {@link buildCaption}, led by the building's figures. */
-function storeyCaptions(storeys: readonly { level: number; name?: string; s: CaptionSource }[]): string[] {
+function storeyCaptions(
+  storeys: readonly { level: number; name?: string; s: CaptionSource }[],
+  nameAreaBasis = false,
+): string[] {
   const all = storeys.map((x) => x.s);
   const building = {
     levels: storeys.length,
@@ -437,13 +443,16 @@ function storeyCaptions(storeys: readonly { level: number; name?: string; s: Cap
     floor_area_m2: buildingFloorArea(all),
   };
   return storeys.map(({ level, name, s }) =>
-    buildCaption({
-      plan: s.plan,
-      rooms: s.rooms,
-      totals: s.totals,
-      entrances: s.access.entrances,
-      building: { ...building, level, ...(name !== undefined ? { name } : {}) },
-    }),
+    buildCaption(
+      {
+        plan: s.plan,
+        rooms: s.rooms,
+        totals: s.totals,
+        entrances: s.access.entrances,
+        building: { ...building, level, ...(name !== undefined ? { name } : {}) },
+      },
+      nameAreaBasis,
+    ),
   );
 }
 
@@ -562,6 +571,7 @@ function summarizeStorey(
   /** The storey's doors over a lower storey's footprint that are no way in (RM9.10,
    *  `buildingGround().notWayIn`): `access` counts no room from them. */
   notWayIn: ReadonlyMap<string, number> = NO_DOORS,
+  nameAreaBasis = false,
 ): Omit<SceneSummary, "ok" | "diagnostics"> {
   const roomEls = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const doorEls = ir.elements.filter((e): e is RDoor => e.kind === "door");
@@ -856,7 +866,7 @@ function summarizeStorey(
 
   return {
     plan: ir.name,
-    caption: buildCaption({ plan: ir.name, rooms, totals, entrances: access.entrances }),
+    caption: buildCaption({ plan: ir.name, rooms, totals, entrances: access.entrances }, nameAreaBasis),
     ...(ir.accTitle !== undefined ? { accTitle: ir.accTitle } : {}),
     ...(ir.accDescr !== undefined ? { accDescr: ir.accDescr } : {}),
     units: ir.units,
@@ -1071,6 +1081,7 @@ function summarizeResolved(
             true,
             arrivalRoomsOn(l.level),
             notWayInOn(l.level),
+            opts.captionAreaBasis,
           );
           return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), ...facts };
         })
@@ -1087,12 +1098,16 @@ function summarizeResolved(
     true,
     levels.length > 0 ? arrivalRoomsOn(levels[0]!.level) : [],
     levels.length > 0 ? notWayInOn(levels[0]!.level) : NO_DOORS,
+    opts.captionAreaBasis,
   );
   // RM9.2: on two or more storeys every caption leads with the building's figures; the top level
   // repeats the lowest storey's, as every top-level fact does. Assigned in place, so the key keeps
   // its position.
   if (perLevel && perLevel.length > 1) {
-    const caps = storeyCaptions(perLevel.map((l) => ({ level: l.level, name: l.name, s: l })));
+    const caps = storeyCaptions(
+      perLevel.map((l) => ({ level: l.level, name: l.name, s: l })),
+      opts.captionAreaBasis,
+    );
     perLevel.forEach((l, i) => {
       l.caption = caps[i]!;
     });

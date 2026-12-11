@@ -594,7 +594,6 @@ export function cmdTakeoff(args: Args, io: CliIo): number {
       }
       return EXIT.USER;
     }
-    const storeys = takeoffStoreys(s);
     if (args.json) {
       emitJson(io, {
         ok: true,
@@ -603,10 +602,10 @@ export function cmdTakeoff(args: Args, io: CliIo): number {
         quantities: s.quantities,
         ...(s.levels
           ? {
-              levels: storeys.map((st) => ({
+              levels: s.levels.map((st) => ({
                 level: st.level,
                 ...(st.name !== undefined ? { name: st.name } : {}),
-                quantities: st.q,
+                quantities: st.quantities,
               })),
             }
           : {}),
@@ -618,7 +617,7 @@ export function cmdTakeoff(args: Args, io: CliIo): number {
       io.stdout.write(
         takeoffMd(
           s.plan,
-          storeys.map((st) => ({
+          takeoffStoreys(s).map((st) => ({
             ...(st.level !== undefined ? { title: `Level ${st.level}${st.name ? ` (${st.name})` : ""}` } : {}),
             q: st.q,
           })),

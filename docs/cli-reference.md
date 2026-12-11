@@ -388,7 +388,7 @@ quantities as csv or md
 
 | Flag | Does |
 | --- | --- |
-| `--format, -f <csv\|md>` | csv: one row per figure (`level,section,item,width_mm,field,value`, the field named as in `describe`); md: one table per section and storey (default md) |
+| `--format, -f <csv\|md>` | csv: one row per figure (`level,section,item,width_mm,field,value`); md: one table per section and storey (default md). Both report room area to wall centrelines (area_centreline_m2) and net floor area (area_net_m2) when available |
 | `--waste <pct>` | with the `quantities` fact, also report `floor_area_with_waste_m2` = the net floor area × (1 + pct/100), pct from 0 to 100; absent unless given |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
 | `--json` | structured result on stdout, messages on stderr |
@@ -733,7 +733,7 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 | Flag | Does |
 | --- | --- |
 | `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 188 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 188 KB of it (spec = the language, 30 KB; workflow = the agent loop, 36 KB; cli = every command, 39 KB; errors = the diagnostic catalog, 81 KB) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 188 KB of it (spec = the language, 30 KB; workflow = the agent loop, 36 KB; cli = every command, 40 KB; errors = the diagnostic catalog, 81 KB) |
 | `--json` | structured result on stdout, messages on stderr |
 
 **Examples**

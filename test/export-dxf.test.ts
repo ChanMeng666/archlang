@@ -37,6 +37,18 @@ function dxfOf(src: string): string {
 }
 
 describe("DXF export", () => {
+  it("qualifies only centreline stamps, even when the room name looks like an area", () => {
+    const room = 'room at (0,0) size 4500x8000 label "36.0 m²"';
+    const shell = "wall exterior thickness 200 { (0,0) (4500,0) (4500,8000) (0,8000) close }";
+    const texts = (settings: string) =>
+      dxfEntities(dxfOf(`plan "P" { ${settings}\n${shell}\n${room} }`))
+        .filter((e) => e.type === "TEXT" && e.layer === "A-ANNO-TEXT")
+        .flatMap((e) => e.body.filter(([code]) => code === 1).map(([, value]) => value));
+    const area = "36.0 m\\U+00B2";
+    expect(texts("")).toEqual([area, `${area} centreline`]);
+    expect(texts("schedule rooms net")).toEqual([area, "33.5 m\\U+00B2 net"]);
+  });
+
   it("emits a well-formed ASCII DXF document", () => {
     const dxf = dxfOf(studio);
     expect(dxf.startsWith("0\nSECTION")).toBe(true);

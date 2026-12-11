@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `takeoff` reports centreline and net room areas together in CSV and Markdown. The `compile --json` summary and MCP `describe` caption name the wall-centreline basis. DXF room labels identify centreline areas beside their values.
+
 - Lint measures how far an interior wall extends beyond the building shell (`W_WALL_OUTSIDE_SHELL`). Two new public `LintSkipReason` values explain skipped measurements. If either drawn end of any standing exterior wall meets no wall, `open-exterior-run` skips the whole storey, even when another part closes. `unmeasured-floor` records an unavailable supporting-floor measurement. When a door, window or cased opening exceeds its straight wall run or host arc, `W_OPENING_LONGER_THAN_WALL` gives the drawn width, host length and widest opening that fits at its centre.
 
 - `arch repair --import-root <dir>` sets the root for resolving imports.

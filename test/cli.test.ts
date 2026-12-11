@@ -33,6 +33,19 @@ const WARN =
   'plan "W" { units mm wall exterior thickness 200 { (0,0) (2000,0) (2000,2000) (0,2000) close } room id=r at (0,0) size 2000x2000 label "R" }';
 
 describe("CLI — agent contract", () => {
+  it("compile --json qualifies the area in the caption on every storey", async () => {
+    const room = 'room at (0,0) size 4500x8000 label "Bedroom (2 m²)"';
+    for (const body of [room, `level 1 { ${room} } level 2 { ${room} }`]) {
+      const r = await run(["compile", "-", "--json"], `plan "P" { ${body} }`);
+      expect(r.status).toBe(0);
+      const { summary } = JSON.parse(r.stdout);
+      for (const s of [summary, ...(summary.levels ?? [])]) {
+        expect(s.caption).toContain("Bedroom (2 m²) (36 m² to wall centrelines)");
+        expect(s.caption).toContain(`${summary.levels ? 72 : 36} m² to wall centrelines total`);
+      }
+    }
+  });
+
   it("`spec` prints the one-prompt spec, exit 0", async () => {
     const r = await run(["spec"]);
     expect(r.status).toBe(0);

@@ -636,7 +636,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     },
     hashingSource(
       guarded(async ({ source }) => {
-        const s = describe(source);
+        const s = describe(source, { captionAreaBasis: true });
         const diagnostics = toJson(source, s.diagnostics);
         // A failure: `error_kind` right after `ok`, then the empty facts, as before.
         if (s.ok) return json({ ...s, diagnostics });

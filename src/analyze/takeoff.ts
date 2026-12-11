@@ -44,14 +44,28 @@ export const cell = (v: number | string | undefined): string =>
 /** RFC 4180: quote a field holding a comma, a quote or a line break. */
 const csvField = (s: string): string => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
+/** Join the drawing's already-rounded areas to this storey's table. A quantities-only CSV input
+ * predates the centreline column and has no centreline figures to report. */
+function tableQuantities(
+  storey: Pick<SceneSummary, "quantities"> & Partial<Pick<SceneSummary, "rooms">>,
+): QuantityFacts {
+  const q = storey.quantities!;
+  if (!storey.rooms) return q;
+  const areas = new Map(storey.rooms.map((r) => [r.id, r.area_m2]));
+  const rooms = q.rooms.map((r) => {
+    const area = areas.get(r.id);
+    return area === undefined ? r : { ...r, area_centreline_m2: area };
+  });
+  return { ...q, rooms };
+}
+
 /** The storeys of a summary read with the `quantities` fact, lowest first; one with no `level`. */
 export function takeoffStoreys(
   s: Pick<SceneSummary, "quantities" | "levels">,
 ): Array<{ level: number | undefined; name: string | undefined; q: QuantityFacts }> {
-  // A multi-storey plan is taken off storey by storey; the top-level block repeats the lowest.
   return s.levels
-    ? s.levels.map((l) => ({ level: l.level, name: l.name, q: l.quantities! }))
-    : [{ level: undefined, name: undefined, q: s.quantities! }];
+    ? s.levels.map((l) => ({ level: l.level, name: l.name, q: tableQuantities(l) }))
+    : [{ level: undefined, name: undefined, q: tableQuantities(s) }];
 }
 
 /** The whole plan as `arch takeoff --format csv` writes it, from a summary read with `quantities`. */

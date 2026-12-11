@@ -278,7 +278,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
 
   const warnings = diagnostics.filter((d) => d.severity === "warning");
   if (args.json) {
-    const s = describe(source, { world: makeNodeWorld(baseDirOf(io, input)) });
+    const s = describe(source, { world: makeNodeWorld(baseDirOf(io, input)), captionAreaBasis: true });
     const { ok: _ok, diagnostics: _d, ...summary } = s;
     emitJson(io, {
       ok: true,
@@ -346,7 +346,7 @@ function writePages(
   // set exactly once — a page is not a separate compile.
   const warnings = diagnostics.filter((d) => d.severity === "warning");
   if (args.json) {
-    const s = describe(source, { world: makeNodeWorld(baseDirOf(io, input)) });
+    const s = describe(source, { world: makeNodeWorld(baseDirOf(io, input)), captionAreaBasis: true });
     const { ok: _ok, diagnostics: _d, ...summary } = s;
     emitJson(io, {
       ok: true,

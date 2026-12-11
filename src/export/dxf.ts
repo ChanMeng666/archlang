@@ -1356,7 +1356,10 @@ function emit(b: DxfBuilder, node: SceneNode): void {
     case "text":
       // A TEXT entity is one line, so a wrapped name is one entity per line, at the
       // positions every backend reads from `textLines`.
-      for (const line of textLines(prim)) b.text(layer, line.at, prim.size, line.value, prim, lt);
+      for (const line of textLines(prim)) {
+        const value = node.centrelineArea ? `${line.value} centreline` : line.value;
+        b.text(layer, line.at, prim.size, value, prim, lt);
+      }
       break;
   }
 }

@@ -76,7 +76,8 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
  * with that undone it reproduces the previous pin `90e952c9…` (`test/dxf-pin-projection.test.ts`).
  */
 const PLAN_JSON_PIN = "9d3161b4b9811e0c95e4a7a969c6c9599740456df001424b4e436095a5dbc024";
-const DXF_PIN = "6d9f136e9c8a51f8a55919edb411e332a2ad1746b716b1282bc704c9374857dc";
+// RM9.45 appended " centreline" to ten Bay Bungalow DXF stamps (dxf-pin-projection.test.ts).
+const DXF_PIN = "cd6b0656d8cc6478346c8af176fb0fb207724f1937eb1e0eaff79be8bbf7e40c";
 
 /** An `arc` clause inside a `room … polygon` statement (one line, as every corpus room is written). */
 const ARC_IN_RING = /\broom\b[^\n]*\bpolygon\b[^\n]*\barc\s*\(/;

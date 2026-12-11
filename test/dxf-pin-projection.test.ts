@@ -24,11 +24,14 @@ import { STRAIGHT_ROWS } from "./tables/arc-openings-plans.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Today's DXF with the RM4.3f change undone. */
+/** Remove just RM9.45's ASCII suffix from these fixtures' numeric group-1 area values. */
+const withoutAreaBasis = (dxf: string): string => dxf.replace(/(\n1\n[\d.]+ m\\U\+00B2) centreline\n/g, "$1\n");
+
+/** Restore the DXF from before RM9.45 and RM4.3f to check the older pins. */
 function undone(dxf: string): string {
   // The rebuild from records gives this very file back, so the hash below compares only the undo.
   expect(undoDxf(dxf, []).text).toBe(dxf);
-  return undoDxf(dxf, UNDO_RESERVED_BLOCKS_ON_LAYER_0).text;
+  return undoDxf(withoutAreaBasis(dxf), UNDO_RESERVED_BLOCKS_ON_LAYER_0).text;
 }
 
 /** The digests pinned before RM4.3f, in `test/wall-status-drawing.test.ts`, `test/room-arc-edges.test.ts`
@@ -61,6 +64,32 @@ const arcApi = (dxf: (s: Scene) => string): ArcOpeningsLawApi => ({
 
 const remodel = (): Scene =>
   compile(readFileSync(join(ROOT, "examples/remodel.arch"), "utf8"), { noCache: true }).scene!;
+
+describe("RM9.45: only the DXF room-area suffix moved", () => {
+  it("stripping it recovers the remodel files and Bay Bungalow byte for byte", () => {
+    const scene = remodel();
+    const bay = compile(readFileSync(join(ROOT, "test/floor-unassigned/bay-bungalow-arc-living.arch"), "utf8")).scene!;
+    expect(sha256(withoutAreaBasis(toDxf(scene)))).toBe(
+      "9f2cbeae73c2d1661911a76451af2e5b3dc54a76dcb66d9ac8781ef5e718f241",
+    );
+    expect(sha256(withoutAreaBasis(toDxf({ ...scene })))).toBe(
+      "71eb6ba3ddfb7ac646304dc6cb95740d8d5bb7ccfc7ec36e35d568fa6f4946c5",
+    );
+    expect(sha256(withoutAreaBasis(toDxf(bay)))).toBe(
+      "6d9f136e9c8a51f8a55919edb411e332a2ad1746b716b1282bc704c9374857dc",
+    );
+  });
+
+  it("stripping it recovers every pre-RM9.45 arc-openings law digest", () => {
+    const api = arcApi((scene) => withoutAreaBasis(toDxf(scene)));
+    expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
+      "7eea3c863ea8fed3928fd443f3116d3e8ad97627f83c79e0e3704041eed90bb4",
+      "dd3c62b22b358cf79b4cacd9d6eee00832a811df5727cc41be1ce18ef9b6643d",
+      "d5065369fbd25a54806aec9be6a370d8a37649fbc9bf70ab8938521383e1edbc",
+      "3ed1c9ef525162741f7615044430bb47aa544c25398f956692afb1b0304121e5",
+    ]);
+  });
+});
 
 describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone", () => {
   it("the undo gives a file back byte for byte when there is nothing to undo, and touches the four reserved records", () => {
