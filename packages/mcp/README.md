@@ -74,7 +74,7 @@ value given (`E_STALE_SOURCE`): write the returned `source` to the file, then pa
 ends included) the MCP hash and the CLI's agree.
 
 A failure a tool returns is `ok:false` with `error_kind`, which says what to change before calling
-again: `source` (the plan has error diagnostics), `arguments` (a call argument is wrong),
+again: `source` (the plan has error diagnostics, or `compile` found a warning with `strict:true`), `arguments` (a call argument is wrong),
 `environment` (this server cannot produce that output) or `internal` (a bug in the tool; an exception
 that escapes a tool's own code is flagged `isError` as well). The tools are deterministic, so the same call fails the
 same way. Two refusals come before any tool runs and carry no `error_kind`: an argument the tool's

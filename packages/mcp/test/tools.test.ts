@@ -967,6 +967,9 @@ describe("compile tool: what a failure says (RM9.18)", () => {
     const client = await connect();
     const { tools } = await client.listTools();
     const description = tools.find((t) => t.name === "compile")?.description ?? "";
+    expect(description).toContain(
+      'With `strict:true` that warning returns `ok:false`, `error_kind:"source"` and no output.',
+    );
     const example = /Example: (\{.*?\})\. /.exec(description)?.[1];
     expect(example, "compile's description carries an example call").toBeDefined();
     const out = await call(client, "compile", JSON.parse(example as string));

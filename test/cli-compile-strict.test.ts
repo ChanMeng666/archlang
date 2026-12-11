@@ -43,6 +43,7 @@ it.each(EXPORT_FORMATS)("compile --strict checks P3 before writing any $id outpu
       const result = JSON.parse(r.stdout);
       expect(result).toMatchObject({
         ok: false,
+        strict: true,
         diagnostics: expect.arrayContaining([
           expect.objectContaining({ code: "W_WALL_OUTSIDE_SHELL", message: expect.stringContaining("3900 mm") }),
         ]),
@@ -55,6 +56,33 @@ it.each(EXPORT_FORMATS)("compile --strict checks P3 before writing any $id outpu
     expect(readdirSync(cwd).sort()).toEqual([sentinel, "multi.arch", "single.arch"]);
     expect(readFileSync(join(cwd, sentinel), "utf8")).toBe("prior output");
   }
+});
+
+it("reports bad storey usage before strict warnings", async () => {
+  const cwd = workspace();
+  const input = `plan "Usage" { level 1 { ${clean} } level 2 { ${p3} } }`;
+  for (const [flags, message] of [
+    [["--level", "9"], "unknown --level 9"],
+    [["-o", "-"], "streams a single drawing"],
+  ] as const) {
+    const r = await runArch(["compile", "-", "--strict", ...flags], { cwd, input });
+    expect(r.status).toBe(3);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain(message);
+    expect(readdirSync(cwd)).toEqual([]);
+  }
+});
+
+it("includes the same lint rule provenance as validate on strict failure", async () => {
+  const input = `plan "P3" { ${p3} }`;
+  const rule = async (command: string) => {
+    const result = await runArch([command, "-", "--strict", "--json"], { input });
+    expect(result.status).toBe(2);
+    return JSON.parse(result.stdout).diagnostics.find((d: { code: string }) => d.code === "W_BOUNDARY_NO_WALL").rule;
+  };
+  const expected = await rule("validate");
+  expect(expected).toMatchObject({ key: "maxBoundaryGapMm", units: "mm", from: "default" });
+  expect(await rule("compile")).toEqual(expected);
 });
 
 it.each(EXPORT_FORMATS)("a clean $id has identical bytes with and without --strict", async ({ id }) => {
@@ -92,4 +120,7 @@ window at (0,2000) width 1200 wall exterior`;
   expect(r.status).toBe(2);
   expect(JSON.parse(r.stdout).diagnostics.map((d: { code: string }) => d.code)).toEqual(["W_GLYPH_UNSUPPORTED"]);
   expect(readdirSync(cwd)).toEqual([]);
+  const selected = await runArch(["compile", "-", "-f", format, "--level", "1", "--strict", "--json"], { input, cwd });
+  expect(selected.status).toBe(0);
+  expect(JSON.parse(selected.stdout)).toMatchObject({ written: false, diagnostics: [] });
 });

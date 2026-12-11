@@ -401,6 +401,9 @@ const THEME_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
 
 /**
  * Render flags shared by `compile` and `watch`, which re-enters `cmdCompile` on every save.
+ * `--view` stays in {@link COMPILE_ONLY_FLAGS}: a watcher re-renders the plan being edited,
+ * while an axonometric is a separate illustration. `--strict` gates an export; a watcher
+ * keeps drawing the work in progress so the author can see and correct its warnings.
  */
 const COMPILE_FLAGS: ManifestFlag[] = [
   OUT_FLAG,
@@ -432,7 +435,8 @@ const COMPILE_ONLY_FLAGS: ManifestFlag[] = /* @__PURE__ */ pure(() => [
   VIEW_FLAG,
   {
     ...STRICT_FLAG,
-    description: "check compile and lint diagnostics before output; any warning exits 2 and writes nothing",
+    description:
+      "check compile and lint warnings across the whole plan and export warnings on the storeys it renders; a warning exits 2 before writing",
   },
 ]);
 

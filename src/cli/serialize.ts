@@ -310,6 +310,8 @@ export interface Rendered {
   /** The caller asked for a `--level` this plan does not declare — a usage error (exit 3),
    *  raised by the command so the message can name the command. */
   badLevel?: boolean;
+  /** A compile output target that cannot name the requested sheet(s). */
+  badTarget?: "multiPageStdout" | "singlePageTemplate";
   diagnostics: Diagnostic[];
   /** Serialize/dependency error message (compile errors are in `diagnostics`). */
   error?: string;
@@ -375,17 +377,27 @@ export async function renderArtifact(
     ...(args.theme !== undefined && Object.hasOwn(THEMES, args.theme) ? { theme: THEMES[args.theme]! } : {}),
   });
   const levels = pages?.map((p) => p.level) ?? [];
-  // Gate the whole plan before selecting storeys, projecting Plan JSON or loading a renderer.
+  const errored = hasErrors(diagnostics);
+  if (!errored && scene && typeof page === "object" && !levels.includes(page.level))
+    return { diagnostics, levels, badLevel: true };
+  // Only compile (and watch) asks for "all". Once the sheet count is known, reject a
+  // target that cannot name it before strict lint or a renderer can mask the usage error.
+  const errorCard = !args.strict && args.errorSvg && svg && (format === "svg" || format === "png");
+  if (page === "all" && ((!errored && scene) || errorCard)) {
+    if (levels.length && args.o === "-") return { diagnostics, levels, badTarget: "multiPageStdout" };
+    if (!levels.length && args.o?.includes("{level}")) return { diagnostics, levels, badTarget: "singlePageTemplate" };
+  }
+  // Gate the whole plan before projecting Plan JSON or loading a renderer.
   if (args.strict) {
-    const checked = hasErrors(diagnostics) ? diagnostics : [...diagnostics, ...lint(source, { world })];
+    const checked = errored ? diagnostics : [...diagnostics, ...lint(source, { world })];
     if (checked.length) return { diagnostics: checked, levels };
   }
-  if (hasErrors(diagnostics) || !scene) {
+  if (errored || !scene) {
     // A broken plan. With `--error-svg`, `svg` holds the error card — serialize it
     // (as SVG, or rasterized to PNG) so the caller still gets an image; the
     // diagnostics ride along, so the exit code stays a user-source error. Only SVG
     // and PNG cards are meaningful (DXF/PDF error cards are not).
-    if (args.errorSvg && svg && (format === "svg" || format === "png")) {
+    if (errorCard) {
       try {
         const bytes =
           format === "png"

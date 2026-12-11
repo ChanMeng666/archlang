@@ -78,7 +78,7 @@ render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
 | `--json` | structured result on stdout, messages on stderr |
 | `--quiet, -q` | suppress human messages on stderr |
 | `--view <iso\|axon>` | DEPRECATED (removed in 2.0; ArchLang draws plans) — render an illustrative axonometric of the building instead of the plan (iso = true isometric, axon = the 30/60 plan oblique) — a picture, never a measured drawing: no scale, no title block, no dimensions, and `describe`/`lint` are unaffected |
-| `--strict, --fail-on-warning` | check compile and lint diagnostics before output; any warning exits 2 and writes nothing |
+| `--strict, --fail-on-warning` | check compile and lint warnings across the whole plan and export warnings on the storeys it renders; a warning exits 2 before writing |
 
 **Examples**
 

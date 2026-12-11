@@ -26,8 +26,7 @@ This skill is a workflow, not a language reference. Run `archlang spec` for the 
 
 1. **Record the starting state.** Run `archlang validate plan.arch --json` and
    `archlang describe plan.arch --select rooms,totals --json`. Keep both results and the file's
-   text: the results are what you compare against at the end, the text is what you restore if the
-   request turns out to contradict the plan. If the plan already has errors, tell the user before you edit.
+   text as the baseline for the final comparison. If the plan already has errors, tell the user before you edit.
 2. **Choose the locks, then check the edit.** Before you edit, list the ids the request does not
    name: those are the locks. For a change to one top-level `let`, ask first, with nothing written:
    `archlang impact plan.arch --set NAME=value --lock <ids> --json`. For any other edit, make it in a
@@ -36,6 +35,7 @@ This skill is a workflow, not a language reference. Run `archlang spec` for the 
    edit, not the lock. If no edit does what was asked with the locks still, the request
    contradicts the plan: see "When the request contradicts the plan" below. A lock names elements
    by the `id=` written in the source (an unnamed one is refused with `E_LOCK_UNNAMED`).
+   Keep `new.arch` next to `plan.arch` so relative imports resolve from the same directory.
    Read `diagnostics.broke` even when impact exits 0. If `diagnostics.broke` contains a validity warning
    introduced by this edit, stop. Examples include a room with no route or door (`W_ROOM_UNREACHABLE`,
    `W_ROOM_DISCONNECTED`), a room or wall outside the shell (`W_ROOM_OUTSIDE_SHELL`, `W_WALL_OUTSIDE_SHELL`),
@@ -53,7 +53,7 @@ This skill is a workflow, not a language reference. Run `archlang spec` for the 
    are: same ids, same order, same comments. Do not reformat the file and do not rewrite
    statements you were not asked to change. When a room changes size, check the walls, doors,
    windows and neighbouring rooms that share its edges.
-6. **Compile the copy.** `archlang compile new.arch -o plan.svg --json`. If `ok` is false, preview the
+6. **Check the copy without writing a drawing.** Run `archlang compile new.arch --json`. If `ok` is false, preview the
    mechanical fixes with `archlang fix new.arch --dry-run --json` and read the diff before you apply
    them with `archlang fix new.arch --backup`.
 7. **Move furniture out of the way if needed.** If the edit pushed a piece into a wall, a doorway
@@ -65,7 +65,9 @@ This skill is a workflow, not a language reference. Run `archlang spec` for the 
    intended. Every other room has the same area and the same connections. No diagnostic is new
    unless the request causes it; if one is, tell the user. A new diagnostic that means the request
    cannot hold (a room outside the outline, a door that does not fit its wall) is a contradiction:
-   see "When the request contradicts the plan" below.
+   see "When the request contradicts the plan" below. After writing the checked copy back to `plan.arch`,
+   run `archlang compile plan.arch -o plan.svg`. For a warning-free export, `compile --strict` checks
+   compile and lint warnings across the whole plan and export warnings on the storeys it renders.
 9. **Refresh the sheet if the drawing grew.** `archlang finish plan.arch --dry-run --json` shows what
    is missing. If it reports that the drawing no longer fits the authored `paper` or `scale`,
    `archlang finish plan.arch --reissue -o issued.arch` writes a copy in which only those two
@@ -92,9 +94,9 @@ This skill is a workflow, not a language reference. Run `archlang spec` for the 
 ## When the request contradicts the plan
 
 If the request cannot hold with the plan (the numbers do not add up, a room would leave the
-outline, a door does not fit its wall), stop before you edit. If you have already edited, first
-restore `plan.arch` to the text you kept at step 1 (not the `.bak`, which already holds your
-edit), so the file is unchanged while you ask. Tell the user which two numbers clash and by how
+outline, a door does not fit its wall), stop before you edit. If you have already edited `new.arch`,
+leave `plan.arch` at its step-1 text while you ask. Discard the proposed edit. The backup `new.arch.bak`
+belongs to the working copy and may already contain the edit. Tell the user which two numbers clash and by how
 much, for example "a 6 m and a 7 m room do not fit a 12 m outline (on centrelines): 1 m short",
 and offer the choices, for example shrink one room, enlarge the outline or drop a room; for a door,
 a narrower door or another wall. Change nothing until the user picks one. If the user skips the
