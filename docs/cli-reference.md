@@ -78,6 +78,7 @@ render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
 | `--json` | structured result on stdout, messages on stderr |
 | `--quiet, -q` | suppress human messages on stderr |
 | `--view <iso\|axon>` | DEPRECATED (removed in 2.0; ArchLang draws plans) — render an illustrative axonometric of the building instead of the plan (iso = true isometric, axon = the 30/60 plan oblique) — a picture, never a measured drawing: no scale, no title block, no dimensions, and `describe`/`lint` are unaffected |
+| `--strict, --fail-on-warning` | check compile and lint warnings across the whole plan and export warnings on the storeys it renders; a warning exits 2 before writing |
 
 **Examples**
 
@@ -90,6 +91,9 @@ $ archlang compile plan.arch --json
 
 # render SVG next to the input (plan.svg)
 $ archlang compile plan.arch
+
+# write the drawing only if the plan passes without warnings
+$ archlang compile plan.arch --strict -o plan.svg
 
 # compile source from stdin straight to SVG on stdout
 $ archlang compile - -o - < plan.arch
@@ -732,8 +736,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 188 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 188 KB of it (spec = the language, 30 KB; workflow = the agent loop, 36 KB; cli = every command, 39 KB; errors = the diagnostic catalog, 81 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 189 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 189 KB of it (spec = the language, 30 KB; workflow = the agent loop, 37 KB; cli = every command, 40 KB; errors = the diagnostic catalog, 81 KB) |
 | `--json` | structured result on stdout, messages on stderr |
 
 **Examples**
@@ -745,7 +749,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (81 KB) — read one section instead of paying for the whole 188 KB bundle
+# just the diagnostic catalog (81 KB) — read one section instead of paying for the whole 189 KB bundle
 $ archlang context --section errors
 ```
 

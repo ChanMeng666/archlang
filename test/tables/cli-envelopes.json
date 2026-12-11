@@ -1,8 +1,9 @@
 {
-  "_reason": "RM9.46: impact --json gains an additive totals key (PR #1428)",
+  "_reason": "RM9.43 after 8b736bfe1: record strict on compile warning failures alongside the ordinary source-error envelope",
   "rows": {
     "compile ok": ["bytes", "diagnostics", "format", "ok", "output", "summary"],
     "compile user": ["diagnostics", "format", "ok"],
+    "compile strict": ["diagnostics", "format", "ok", "strict"],
     "batch ok": ["ok", "results"],
     "batch user": ["ok", "results"],
     "md ok": ["blocks", "images", "ok", "output"],

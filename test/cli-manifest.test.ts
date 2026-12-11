@@ -50,6 +50,15 @@ describe("package.json bins", () => {
 describe("manifest — content", () => {
   const m = buildManifest("9.9.9");
 
+  it("declares the strict warning gate on compile, validate and lint", () => {
+    expect(
+      m.commands
+        .filter((c) => c.flags.some((f) => f.flag === "--strict"))
+        .map((c) => c.name)
+        .sort(),
+    ).toEqual(["compile", "lint", "validate"]);
+  });
+
   it("injects the version and advertises the formats with their optional deps", () => {
     expect(m.version).toBe("9.9.9");
     expect(m.formats.map((f) => f.id)).toEqual(["svg", "dxf", "txt", "json", "pdf", "png"]);

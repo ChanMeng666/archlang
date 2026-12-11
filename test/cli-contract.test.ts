@@ -75,6 +75,13 @@ describe.each(COMMANDS)("%s", (cmd) => {
   });
 });
 
+it("records the strict compile failure alongside ordinary source failures", async () => {
+  const o = (await observe(runArch, dir, "compile", "strict"))!;
+  expect(o.status).toBe(EXIT.USER);
+  expect(JSON.parse(o.stdout)).toMatchObject({ ok: false, strict: true });
+  expectEnvelope(o.key, o.keys);
+});
+
 function expectEnvelope(key: string, keys: string[] | null): void {
   const want = TABLE.rows[key];
   expect(keys, `${key}: stdout is not one JSON object`).not.toBeNull();

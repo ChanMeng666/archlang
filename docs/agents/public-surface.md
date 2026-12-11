@@ -758,7 +758,7 @@ Totals: 672 exports (233 values, 439 types), 429 flagged (76 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `diagnosticRule` | value | `test` |
+| `diagnosticRule` | value | `src/cli`, `test` |
 
 ## `src/lint/report.ts`
 
