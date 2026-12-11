@@ -941,10 +941,18 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Suggest topology fixes (advisory)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Suggest topology fixes (advisory)" },
       description:
-        "Suggest the doors and windows a plan's room graph needs, as data; nothing is applied. For a room with no path back, a building with no entrance, a bath reachable only through a bedroom, or a windowless bedroom, it returns ready-to-paste `door`/`window` statements with a rationale, for you to choose among and insert. Each names its wall by an authored id or a unique wall category, else by absolute `at (x, y)` coordinates. Door candidates avoid furniture in the door's approach; window candidates do not consider furniture. On a plan of `level` blocks each suggestion also carries `level` (its storey) and `insertAt` (the offset of that storey's closing `}`, where its statements go), and no door to the outside is offered on a storey reached only by a stair or lift, nor onto the roof of a storey below.",
+        "Suggest the doors and windows a plan's room graph needs, as data; nothing is applied. For a room with no path back, a building with no entrance, a bath reachable only through a bedroom, or a windowless bedroom, it returns ready-to-paste `door`/`window` statements with a rationale, for you to choose among and insert. Each names its wall by an authored id or a unique wall category, else by absolute `at (x, y)` coordinates. Door candidates avoid furniture in the door's approach; window candidates do not consider furniture. On a plan of `level` blocks each suggestion also carries `level` (its storey) and `insertAt` (the offset of that storey's closing `}`, where its statements go), and no door to the outside is offered on a storey reached only by a stair or lift, nor onto the roof of a storey below. " +
+        "Use it when `lint` reports an unreachable room, no entrance, a bath through a bedroom or a windowless bedroom; `repair` moves furniture and never adds an opening. " +
+        'Example: { "source": "plan \\"R\\" { wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
+        'Returns { ok, suggestions }; `ok:true` with an empty list means there is no fault it can place an opening for: openings need walls, so a plan without walls gets none even where `lint` warns. A plan that does not resolve is `ok:false` with `error_kind` "source" and its errors in `diagnostics`, never an empty all-clear. The same call returns the same result.',
       inputSchema: { source: z.string().describe("ArchLang source.") },
     },
-    hashingSource(async ({ source }) => json({ ok: true, suggestions: suggestTopology(source) })),
+    hashingGuarded(async ({ source }) => {
+      // `suggestTopology()` is silent on a plan that does not resolve: say why, as data.
+      const errors = resolvePlan(source).diagnostics.filter((d) => d.severity === "error");
+      if (errors.length > 0) return failed("source", { suggestions: [], diagnostics: toJson(source, errors) });
+      return json({ ok: true, suggestions: suggestTopology(source) });
+    }),
   );
 
   server.registerTool(

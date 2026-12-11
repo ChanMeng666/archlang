@@ -215,6 +215,22 @@ describe("suggest tool", () => {
     expect(out.source).toBeUndefined();
   });
 
+  it("a plan that does not compile is a source failure, never an empty all-clear; the example gets an entrance (RM9.18)", async () => {
+    const client = await connect();
+    const out = await call(client, "suggest", { source: 'plan "Bad" { room at (0,0) size 0x0 }' });
+    expect(out).toMatchObject({ ok: false, error_kind: "source", suggestions: [] });
+    expect(codes(out)).toEqual(["E_ROOM_SIZE"]);
+    const example = /Example: (\{.*?\})\. /.exec(
+      (await client.listTools()).tools.find((t) => t.name === "suggest")?.description ?? "",
+    )?.[1];
+    expect(example, "suggest's description carries an example call").toBeDefined();
+    const answer = await call(client, "suggest", JSON.parse(example as string));
+    expect(answer.ok).toBe(true);
+    // A walled room with no door: an entrance, ready to paste.
+    const found = answer.suggestions as Array<{ code: string }>;
+    expect(found.map((x) => x.code)).toContain("W_NO_ENTRANCE");
+  });
+
   it("returns an empty list for a plan with nothing to suggest", async () => {
     const out = await call(await connect(), "suggest", { source: CLEAN });
     expect(out.suggestions).toEqual([]);
