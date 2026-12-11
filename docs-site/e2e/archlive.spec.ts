@@ -73,6 +73,26 @@ test.describe("the widget hydrates into a live compiler", { tag: "@prod" }, () =
 });
 
 test.describe("editing recompiles", () => {
+  test("gallery facts follow the edited text and return with the original", async ({ page }) => {
+    const { describe } = await import("../../dist/index.js");
+    const { factsText } = await import("../.vitepress/theme/facts-text.js");
+    await page.goto("/examples");
+    const widget = page.locator(".archlive").first();
+    const editor = widget.locator("textarea");
+    await editor.scrollIntoViewIfNeeded();
+    await expect(widget.locator(".archlive-open")).toHaveAttribute("href", /#z=/);
+    const facts = widget.locator(".archlive-facts");
+    const original = await editor.inputValue();
+    const initial = factsText(describe(original).totals);
+    await expect(facts).toHaveText(initial);
+    await editor.fill(RESIZED_PLAN);
+    const resized = factsText(describe(RESIZED_PLAN).totals);
+    expect(resized).not.toEqual(initial);
+    await expect(facts).toHaveText(resized);
+    await editor.fill(original);
+    await expect(facts).toHaveText(initial);
+  });
+
   test("replacing the source redraws the plan", async ({ page }) => {
     const problems = watchForProblems(page);
     await page.goto(EXPLICIT_PAGE);

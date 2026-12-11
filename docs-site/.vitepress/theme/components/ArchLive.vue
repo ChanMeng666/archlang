@@ -6,7 +6,7 @@
 // CodeMirror. The source pane is TWO layers in register: a coloured <pre> underneath and
 // a transparent-text <textarea> on top, sharing every metric that can move a glyph. That
 // is what makes the code readable AND editable without shipping an editor.
-import { ref, computed, onMounted, onBeforeUnmount, shallowRef, useSlots, watch } from "vue";
+import { ref, computed, inject, onMounted, onBeforeUnmount, shallowRef, useSlots, watch } from "vue";
 import { compile, describe, THEMES } from "archlang";
 import { PLAYGROUND_EDIT_FLAG, toBase64Url } from "archlang/share";
 // The tokenizer is GENERATED from src/grammar/tokens.ts by scripts/gen-grammars.ts, from
@@ -73,12 +73,15 @@ const result = computed(() =>
 // The last drawing that compiled, and its facts (U10): a typing error keeps it on screen, dimmed
 // (`is-stale`), and says what is wrong in the strip under it, as the playground and the embed do,
 // so the widget never changes height under the reader.
+// Only /examples provides this fixed table. Never store edits or key by page
+// name: any change to the compiled text must get its own facts.
+const exampleTotals = inject<ReadonlyMap<string, Parameters<typeof factsText>[0]> | null>("archlang:example-totals", null);
 function factsOf(src: string): string | null {
   try {
     // No `noCache`: `describe()` takes `DescribeOptions` (plugins/world/tolerance) and
     // has no result cache to bypass — it re-derives from `parse()`, whose memo is keyed
     // on the source text. The option was an ignored excess property (caught by vue-tsc).
-    const t = describe(src).totals;
+    const t = exampleTotals?.get(src) ?? describe(src).totals;
     return t ? factsText(t) : null;
   } catch {
     return null;

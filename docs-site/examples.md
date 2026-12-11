@@ -1,5 +1,8 @@
 <script setup>
-import { EXAMPLES } from "./.vitepress/theme/examples-sources.js";
+import { provide } from "vue";
+import { EXAMPLES, TOTALS } from "./.vitepress/theme/examples-sources.js";
+
+provide("archlang:example-totals", new Map(Object.entries(EXAMPLES).map(([name, src]) => [src.trim(), TOTALS[name]])));
 </script>
 
 # Examples

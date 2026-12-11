@@ -353,10 +353,6 @@ writeFileSync(
     `export const EXAMPLES = ${JSON.stringify(subset(sources, [factsPlan, ...guidePlans]), null, 2)};\n\n` +
     `export const EXAMPLE_LINKS = ${JSON.stringify(subset(links, [factsPlan, ...galleryPlans, ...sheets]), null, 2)};\n`,
 );
-writeFileSync(
-  join(themeDir, "examples-sources.js"),
-  generated + `export const EXAMPLES = ${JSON.stringify(subset(sources, planRows), null, 2)};\n`,
-);
 console.log(`  ${planCount} example sources for /examples + featured sources and permalinks for the theme`);
 
 // The 3D preview (public-surfaces card X6): the package's PS-D12 and limits lines and the plans
@@ -479,6 +475,15 @@ if (failures.length > 0) {
   );
   process.exit(1);
 }
+// ArchLive trims the initial text. Analyse those exact bytes once, even when a
+// client-side visit mounts the whole gallery again.
+const exampleTotals = Object.fromEntries(planRows.map((name) => [name, describe(sources[name].trim()).totals]));
+writeFileSync(
+  join(themeDir, "examples-sources.js"),
+  generated +
+    `export const EXAMPLES = ${JSON.stringify(subset(sources, planRows), null, 2)};\n` +
+    `export const TOTALS = ${JSON.stringify(exampleTotals)};\n`,
+);
 console.log(
   `  ${published.length} example SVGs + sources (${showcase.length} showcase; + ${levelSvgCount} per-storey pages) → public/examples/`,
 );
