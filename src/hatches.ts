@@ -15,6 +15,8 @@
  * the unparameterised hatch.
  */
 
+import type { Point } from "./ast.js";
+import { fmt2, fmt4 } from "./num-format.js";
 import { EXTRA_THIN_RATIO } from "./scene.js";
 
 export interface HatchCtx {
@@ -850,6 +852,153 @@ const META: Record<string, HatchMeta> = {
   },
 };
 
+/**
+ * A `floor boards` field as the drawing needs it: the seams of straight boards in plan
+ * millimetres, never the sheet's hatch module. The seams run in direction `angle` (degrees clockwise
+ * from +x, y down) and lie half a pitch either side of every board centre line through `origin`.
+ * Two rooms with the same field share one `<pattern>`, which is what carries the seams on through
+ * an opening between them.
+ */
+export interface BoardsField {
+  /** Board face width, mm. */
+  width: number;
+  /** Clear gap between long edges, mm: the pitch is `width + joint`. */
+  joint: number;
+  /** Board direction, degrees in [0, 180). */
+  angle: number;
+  /** A point on a board's centre line. */
+  origin: Point;
+}
+
+/** The material word a board field's hatch primitive carries. */
+export const BOARDS_MATERIAL = "boards";
+
+/**
+ * The clauses of `floor boards <w>x<l> …`, in canonical order. The parser, the printer and the GBNF
+ * generator read this one list.
+ */
+export const BOARDS_CLAUSE_WORDS = ["joint", "along", "origin"] as const;
+
+/**
+ * The words that never begin a board size after `floor boards`: the room clauses a room line goes on
+ * with after its `floor` clause, and the board clauses. A size whose first word is one of these is
+ * printed in parentheses, so it reads back as the size.
+ */
+export const BOARDS_SIZE_STOP_WORDS: ReadonlySet<string> = new Set<string>([
+  "label",
+  "uses",
+  "size",
+  "floor",
+  ...BOARDS_CLAUSE_WORDS,
+]);
+
+/**
+ * The spacing of the `acadiso.pat` `LINE` family a board field's DXF HATCH is written with, mm. The
+ * DXF pattern table reads it from here, so the resolver can hold a pitch to the DXF's precision
+ * without loading that table.
+ */
+export const ACAD_LINE_SPACING_MM = 3.175;
+
+/**
+ * Does a board pitch print as more than 0 in every backend that draws it? The SVG tile is
+ * `pitch` wide with its seam at `pitch / 2`, at two decimals; the DXF HATCH scales `LINE` by
+ * `pitch / ACAD_LINE_SPACING_MM`, at four. A pitch that prints as 0 in either draws no field.
+ */
+export function boardsPitchPrints(pitch: number): boolean {
+  return fmt2(pitch / 2) !== "0" && fmt4(pitch / ACAD_LINE_SPACING_MM) !== "0";
+}
+
+/** The finest board pitch every backend prints ({@link boardsPitchPrints}): the SVG's 0.01 mm. */
+export const MIN_BOARDS_PITCH_MM = 0.01;
+
+/**
+ * A seam of a board field on the y-down page: half a pitch from the origin (a board's centre line)
+ * along the normal of the boards' direction. The DXF HATCH lays its lines from it, so the resolver
+ * holds it to the modelling range beside the origin.
+ */
+export function boardsSeamPoint(b: { angle: number; origin: Point }, pitch: number): Point {
+  const r = (b.angle * Math.PI) / 180;
+  return { x: b.origin.x - (Math.sin(r) * pitch) / 2, y: b.origin.y + (Math.cos(r) * pitch) / 2 };
+}
+
+/** The `<pattern>` id of a board field: every measure in it, so equal fields share one pattern. */
+export function boardsPatternId(b: BoardsField): string {
+  const tag = (n: number): string => String(n).replace(/-/g, "n").replace(/\./g, "_");
+  return `boards-w${tag(b.width)}-j${tag(b.joint)}-a${tag(b.angle)}-x${tag(b.origin.x)}-y${tag(b.origin.y)}`;
+}
+
+/**
+ * About how many seams a board field draws over a floor ring: the ring's extent across the boards
+ * over the pitch. The count a DXF reader makes of the field's HATCH (`hatchSegments`,
+ * `src/export/dxf-patterns.ts`, for one continuous line family), position-free.
+ */
+export function boardsSeamCount(b: Pick<BoardsField, "width" | "joint" | "angle">, ring: readonly Point[]): number {
+  const r = (b.angle * Math.PI) / 180;
+  const [c, s] = [Math.cos(r), Math.sin(r)];
+  let lo = Number.POSITIVE_INFINITY;
+  let hi = Number.NEGATIVE_INFINITY;
+  for (const p of ring) {
+    const n = -p.x * s + p.y * c;
+    lo = Math.min(lo, n);
+    hi = Math.max(hi, n);
+  }
+  return ring.length === 0 ? 0 : (hi - lo) / (b.width + b.joint);
+}
+
+/** The distinct board fields of a set of rooms, in first-appearance order. */
+export function boardsFieldsUsed(rooms: readonly { boards?: BoardsField }[]): BoardsField[] {
+  const out = new Map<string, BoardsField>();
+  for (const r of rooms) {
+    if (r.boards === undefined) continue;
+    const { width, joint, angle, origin } = r.boards;
+    const f = { width, joint, angle, origin: { x: origin.x, y: origin.y } };
+    const id = boardsPatternId(f);
+    if (!out.has(id)) out.set(id, f);
+  }
+  return [...out.values()];
+}
+
+/** A board field's legend row: the field one of its rooms draws with, and its stock length. */
+export interface BoardsLegendField {
+  field: BoardsField;
+  length: number;
+}
+
+/**
+ * The legend rows the board fields of a set of rooms take, in first-appearance order: one per
+ * width, length, joint and direction, whatever the origins, each with the first such
+ * room's field, whose `<pattern>` the swatch re-frames.
+ */
+export function boardsLegendFields(
+  rooms: readonly { boards?: BoardsField & { length: number } }[],
+): BoardsLegendField[] {
+  const out = new Map<string, BoardsLegendField>();
+  for (const r of rooms) {
+    if (r.boards === undefined) continue;
+    const { width, joint, angle, origin, length } = r.boards;
+    const key = `${width}|${length}|${joint}|${angle}`;
+    if (!out.has(key)) out.set(key, { field: { width, joint, angle, origin: { x: origin.x, y: origin.y } }, length });
+  }
+  return [...out.values()];
+}
+
+/**
+ * A board field's `<pattern>`: one tile a pitch wide, its seam a hairline at half a pitch, in plan
+ * millimetres (`userSpaceOnUse`, no hatch module, so the pitch holds at every paper scale). The tile
+ * is laid out for boards along y and turned to the field's `angle` about its `origin`, which puts a
+ * board centre line on the origin and the seams at `origin ± pitch * (k + 1/2)` across the boards.
+ */
+export function boardsPattern(b: BoardsField, c: Pick<HatchCtx, "fmt" | "thin" | "line">): string {
+  const pitch = b.width + b.joint;
+  const turn = b.angle - 90;
+  const xf = `translate(${c.fmt(b.origin.x)} ${c.fmt(b.origin.y)})` + (turn === 0 ? "" : ` rotate(${c.fmt(turn)})`);
+  return (
+    `<pattern id="${boardsPatternId(b)}" patternUnits="userSpaceOnUse" width="${c.fmt(pitch)}" height="${c.fmt(pitch)}" patternTransform="${xf}">` +
+    `<line x1="${c.fmt(pitch / 2)}" y1="0" x2="${c.fmt(pitch / 2)}" y2="${c.fmt(pitch)}" stroke="${c.line}" stroke-width="${c.fmt(hairline(c.thin))}"/>` +
+    `</pattern>`
+  );
+}
+
 /** Is `name` one of the patterns a room's `floor` takes? */
 export function isFloorMaterial(name: string): name is FloorMaterial {
   return (FLOOR_MATERIALS as readonly string[]).includes(name);
@@ -989,3 +1138,15 @@ export function groundSwatchFrame(
     zoom: f.zoom,
   };
 }
+
+/**
+ * The most short lines one pattern HATCH may draw ({@link hatchSegments}): half the fewest at which
+ * Autodesk Viewer was seen to drop a hatch, rounded down. Its translator leaves out, without a word,
+ * a hatch denser than it takes, though AutoCAD opens and plots it.
+ *
+ * Measured 2026-12-07 (card RM4.3e): one `AR-RSHKE` floor hatch in a 10 m room, its definition scaled
+ * down step by step, each step uploaded on its own. Drawn at 24,088 and 96,351; left out at 104,999,
+ * 114,999, 135,999, 192,651 and 385,405 (the rest of the page drawn). Two such hatches of 59,997 in
+ * one file were both drawn, so the limit is per hatch. Half of 104,999, rounded down to 50,000.
+ */
+export const MAX_HATCH_SEGMENTS = 50_000;

@@ -13,7 +13,7 @@ import type { NorthDir, Point } from "../ast.js";
 import type { CompileOptions } from "../types.js";
 import type { LineType, Paint, PathLoop, RenderSizes, Scene, SceneNode } from "../scene.js";
 import { AREA_BASIS_NOTE, RENDER_PASSES, layerOf, weightWidth } from "../scene.js";
-import { hatchPattern } from "../hatches.js";
+import { boardsPattern, hatchPattern } from "../hatches.js";
 import type { Theme } from "../theme.js";
 import {
   areaNoteFooter,
@@ -485,7 +485,9 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
   // Defs: a hatch <pattern> for each distinct hatch spec in use (material + scale
   // + angle). The default spec (poché, scale 1, angle 0) keeps the bare "poche" id.
   const hatchCtx = { fmt, gap: hatchGap, thin, base: THEME.pocheBase, line: THEME.pocheHatch };
-  const patterns = scene.hatches.map((h) => hatchPattern(h, hatchCtx)).join("");
+  const patterns =
+    scene.hatches.map((h) => hatchPattern(h, hatchCtx)).join("") +
+    (scene.boards ?? []).map((b) => boardsPattern(b, hatchCtx)).join("");
   // The knock-out (card SR7.37): a `<mask>` the floor and ground hatches under a label are drawn
   // through, so their pattern stops short of the text while every wall, fixture and swing drawn
   // above them stays whole. An axonometric draws no plan label, so it takes none.

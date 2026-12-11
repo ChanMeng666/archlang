@@ -15,6 +15,7 @@
 
 import type {
   ExprPoint,
+  FloorClause,
   FurnitureNode,
   FurniturePlace,
   KeepNode,
@@ -30,6 +31,7 @@ import type {
 import type { Expr } from "./expr.js";
 import { concat, type Doc, group, hardline, indent, join, line } from "./doc.js";
 import { segmentExprText, segmentSelectText } from "./segment-select.js";
+import { BOARDS_SIZE_STOP_WORDS } from "./hatches.js";
 // Expression re-emission lives in one place (shared with the fix producers) so
 // the formatter and `arch fix` render an expression byte-identically. A bare number
 // prints through the same literal printer (`fmtSource`, lossless inside `arch fmt`).
@@ -52,6 +54,31 @@ function sizeStr(size: { w: Expr; h: Expr }): string {
   // A `WxH` literal when both are plain numbers; `<expr> x <expr>` otherwise.
   if (size.w.t === "num" && size.h.t === "num") return `${numStr(size.w.value)}x${numStr(size.h.value)}`;
   return `${exprStr(size.w)} x ${exprStr(size.h)}`;
+}
+
+/**
+ * A board size, with a width whose first word the parser would read as a room or board clause
+ * (`floor boards (joint) x 7000`) kept in parentheses, so the printed size reads back as the size.
+ */
+function boardsSizeStr(size: { w: Expr; h: Expr }): string {
+  const lead = /^[A-Za-z_]\w*/.exec(exprStr(size.w))?.[0];
+  if (lead === undefined || !BOARDS_SIZE_STOP_WORDS.has(lead)) return sizeStr(size);
+  return `(${exprStr(size.w)}) x ${exprStr(size.h)}`;
+}
+
+/**
+ * A room's `floor` clause with its leading space, or nothing: the word, and for `floor boards` its
+ * measures in the canonical order `<w>x<l> joint along origin`.
+ */
+function floorStr(f: FloorClause | undefined): string {
+  if (f === undefined) return "";
+  const b = f.boards;
+  if (b === undefined) return ` floor ${f.word}`;
+  let out = ` floor ${f.word} ${boardsSizeStr(b.size)}`;
+  if (b.joint !== undefined) out += ` joint ${exprStr(b.joint)}`;
+  if (b.along !== undefined) out += ` along ${typeof b.along === "string" ? b.along : exprStr(b.along)}`;
+  if (b.origin !== undefined) out += ` origin ${ptStr(b.origin)}`;
+  return out;
 }
 
 /** A fixture's wall-anchored clause: `against wall <id> [segment n] [offset d] [side l|r]`. */
@@ -129,7 +156,7 @@ function stripRoomStr(r: StripRoomChild): string {
   }
   const label = r.label ? ` label ${exprStr(r.label)}` : "";
   const uses = r.uses?.length ? ` uses ${r.uses.join(" ")}` : "";
-  return `room ${id}size ${size}${label}${uses}${r.floor ? ` floor ${r.floor.word}` : ""}`;
+  return `room ${id}size ${size}${label}${uses}${floorStr(r.floor)}`;
 }
 
 /** A room's relational placement clause: `DIR ref [align E] [gap n]`.
@@ -219,7 +246,7 @@ export function statementText(s: LeafStatement): Doc {
           ? `circle at ${ptStr(s.circle.c)} radius ${exprStr(s.circle.r)}`
           : `${s.at ? `at ${ptStr(s.at)}` : relStr(s.rel!)} size ${sizeStr(s.size!)}`;
       const label = s.label ? ` label ${exprStr(s.label)}${s.labelAt ? ` at ${ptStr(s.labelAt)}` : ""}` : "";
-      return `room ${id}${shape}${label}${s.uses?.length ? ` uses ${s.uses.join(" ")}` : ""}${s.floor ? ` floor ${s.floor.word}` : ""}`;
+      return `room ${id}${shape}${label}${s.uses?.length ? ` uses ${s.uses.join(" ")}` : ""}${floorStr(s.floor)}`;
     }
     case "door": {
       // The KIND word leads the placement (`door id=d pocket on w1 …`) and the

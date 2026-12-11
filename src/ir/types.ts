@@ -314,10 +314,30 @@ export type FurnitureAuthored =
     }
   | { mode: "against-edge"; edge: string; offset?: number };
 
+/**
+ * A room's resolved `floor boards` field: straight boards, one seam per joint, in plan mm. The
+ * seams lie at `origin + (width + joint) * (k + 1/2)` across the boards (a board's centre line
+ * runs through `origin`), in the direction `angle`.
+ */
+export interface RBoards {
+  /** Board face width, mm (> 0). */
+  width: number;
+  /** Stock length, mm (> 0): the legend's, no end joints are drawn. */
+  length: number;
+  /** Clear gap between long edges, mm (>= 0). */
+  joint: number;
+  /** Board direction, degrees clockwise from +x in the plan's y-down frame, in [0, 180). */
+  angle: number;
+  /** A point on a board's centre line. */
+  origin: Point;
+}
+
 export interface RRoom extends RBase {
   kind: "room";
   /** `floor <pattern>`, read only by the drawing and the legend. Never reaches `describe()` or `lint()`. */
   floor?: FloorMaterial;
+  /** `floor boards …`, read only by the drawing and the legend, as {@link RRoom.floor}. */
+  boards?: RBoards;
   /** Top-left of the room. For a {@link RRoom.poly} room this is the ring's BOUNDING
    *  BOX corner, so a rect-shaped consumer still reads a truthful extent. */
   at: Point;

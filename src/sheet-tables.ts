@@ -48,8 +48,18 @@ import type { ResolvedElement } from "./ir/types.js";
 import type { Point } from "./ast.js";
 import type { Bounds } from "./geometry.js";
 import type { BandWall } from "./geometry/band.js";
-import type { HatchSpec } from "./hatches.js";
-import { floorMaterialsUsed, groundSwatchFrame, hatchedWalls, hatchesUsed, hatchId, NEW_WORK_FILL } from "./hatches.js";
+import type { BoardsLegendField, HatchSpec } from "./hatches.js";
+import {
+  BOARDS_MATERIAL,
+  boardsLegendFields,
+  boardsPatternId,
+  floorMaterialsUsed,
+  groundSwatchFrame,
+  hatchedWalls,
+  hatchesUsed,
+  hatchId,
+  NEW_WORK_FILL,
+} from "./hatches.js";
 import type { ROutdoor, RFurniture, RRoom } from "./ir.js";
 import { WINDOW_KINDS, type WindowKind } from "./grammar/tokens.js";
 import { groundMaterialsUsed, groundTintUnder } from "./elements/outdoor.js";
@@ -337,13 +347,15 @@ export interface LegendEntry {
    *  `demolished` draws a dashed wall outline (a `status demolish` wall, as the plan draws it);
    *  `new` a solid swatch in the wall pen (a `status new` wall, as the plan draws it);
    *  `opening` draws a window kind's or a `glazed_sliding` door's own symbol. */
-  kind: "material" | "fixture" | "demolished" | "new" | "opening";
+  kind: "material" | "fixture" | "demolished" | "new" | "opening" | "boards";
   /** Stable identity (the hatch pattern id, the fixture category, `demolish`, `new`, or the kind word). */
   key: string;
   /** The printed name. */
   name: string;
   /** The hatch to fill the swatch with (`material` entries only). */
   hatch?: HatchSpec;
+  /** The board field whose seams fill the swatch (`boards` entries only). */
+  boards?: BoardsLegendField;
   /** The fixture category whose glyph fills the swatch (`fixture` entries only). */
   category?: string;
   /** The window kind whose symbol fills the swatch; absent on the door's row (`opening` entries). */
@@ -354,6 +366,15 @@ export interface LegendEntry {
    * theme's `wallStroke`.
    */
   pen?: string;
+}
+
+/** A board row's printed name: `boards 240x7000, joint 1, along y`, the joint left out at 0. */
+function boardsName(b: BoardsLegendField, text: SheetText): string {
+  const { width, joint, angle } = b.field;
+  let s = `${text.word(BOARDS_MATERIAL)} ${text.mm(width)}x${text.mm(b.length)}`;
+  if (joint !== 0) s += `, joint ${text.mm(joint)}`;
+  s += `, along ${angle === 0 ? "x" : angle === 90 ? "y" : `${text.num(fmt2(angle))}°`}`;
+  return s;
 }
 
 /** A hatch spec's printed name: the material, qualified only when it is not the default
@@ -412,10 +433,21 @@ export function legendEntries(
   text: SheetText = PLAIN_SHEET_TEXT,
   newWalls = false,
   fixtures = true,
+  boards: readonly BoardsLegendField[] = [],
 ): LegendEntry[] {
   const out: LegendEntry[] = [];
   for (const h of hatches) {
     out.push({ kind: "material", key: hatchId(h), name: hatchName(h, text), hatch: h });
+  }
+  // After the patterns: one row per board size, joint and direction.
+  for (const b of boards) {
+    const { width, joint, angle } = b.field;
+    out.push({
+      kind: "boards",
+      key: `boards-${width}-${b.length}-${joint}-${angle}`,
+      name: boardsName(b, text),
+      boards: b,
+    });
   }
   if (demolished) out.push({ kind: "demolished", key: "demolish", name: text.word("demolished") });
   if (newWalls) out.push({ kind: "new", key: "new", name: text.word("new") });
@@ -599,7 +631,11 @@ const wordsColumn = (chars: number): number => FONT + chars * textWidth("x", FON
  *  may widen the column, as a long TYPE word does; no other row's does, so a legend with none
  *  keeps its width. */
 function legendNameColumn(entries: readonly LegendEntry[]): number {
-  const longest = entries.reduce((n, e) => (e.kind === "opening" ? Math.max(n, e.name.length) : n), 0);
+  // A board row's name is built from its numbers (bounded by the modelling range), so it widens too.
+  const longest = entries.reduce(
+    (n, e) => (e.kind === "opening" || e.kind === "boards" ? Math.max(n, e.name.length) : n),
+    0,
+  );
   return Math.max(LEGEND_NAME, wordsColumn(longest));
 }
 
@@ -857,6 +893,7 @@ export function planLegend(input: {
       PLAIN_SHEET_TEXT,
       hatched.length < standing.length,
       all,
+      boardsLegendFields(input.rooms),
     ),
     all,
   );
@@ -1371,6 +1408,27 @@ function legendNodes(
         paint: { fill: `url(#${hatchId(hp)})`, fillRule: "nonzero" },
       });
       if (tint === undefined) d.frame(box.x, box.y, box.w, box.h);
+    } else if (e.kind === "boards" && e.boards) {
+      // The seams of the pattern a room of this field draws with, re-framed (as a ground swatch is)
+      // so a board is centred in the swatch and three boards span it, never magnified: no second
+      // pattern is made. The frame's origin `o` and zoom `z` put the field's origin on the centre.
+      const f = e.boards.field;
+      const z = Math.min(1, box.w / (3 * (f.width + f.joint)));
+      out.push({
+        layer: "annotations",
+        prim: {
+          t: "hatch",
+          region: [loop],
+          material: BOARDS_MATERIAL,
+          scale: 1,
+          angle: f.angle,
+          origin: { x: box.x + box.w / 2 - z * f.origin.x, y: box.y + box.h / 2 - z * f.origin.y },
+          ...(z !== 1 ? { zoom: z } : {}),
+          boards: f,
+        },
+        paint: { fill: `url(#${boardsPatternId(f)})`, fillRule: "nonzero" },
+      });
+      d.frame(box.x, box.y, box.w, box.h);
     } else if (e.kind === "fixture" && e.category) {
       // The real plan symbol, drawn into the swatch box and re-tagged onto the annotation
       // pass — so the legend can never drift from what the drawing actually paints.

@@ -97,7 +97,8 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     // vocabulary cards (`docs/plans/product-roadmap/cards.md`), so the next form still pays by
     // cuts or names its cost in a raise.
     // RM9.69 (29,995 → 29,705) folded the placement advice into Elements and removed
-    // the duplicate `suggest` row, freeing room for RM9.68.
+    // the duplicate `suggest` row, freeing room for RM9.68, which spent it on the room line's
+    // `floor boards` form and lifted the reserve it held.
     //
     // The cap is asserted on the in-memory render, in UTF-16 code units, so neither a CRLF
     // checkout nor multi-byte characters count against it. Headroom came from trimming
@@ -117,12 +118,5 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     expect(spec).not.toMatch(/\bin a shell\b/i);
     expect(spec).not.toMatch(/\brun `(?:npm|npx|arch|archlang)\b/i);
     expect(spec).not.toMatch(/^```(?:bash|sh|shell)$/m);
-  });
-
-  it("reserves at least 150 UTF-16 units for RM9.68", () => {
-    const spec = renderLlmSpec(exampleSources());
-    // RM9.68 (`floor boards`, #1323, RM-D180) owns this reserve. Only RM9.68 may lift
-    // this tighter bound. The strict 30,000-unit cap above still applies.
-    expect(spec.length).toBeLessThanOrEqual(30_000 - 1 - 150);
   });
 });

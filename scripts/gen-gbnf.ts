@@ -77,7 +77,7 @@ import {
   RAIL_EDGES,
   RAIL_SIDES,
 } from "../src/ast.js";
-import { FLOOR_MATERIALS } from "../src/hatches.js";
+import { BOARDS_CLAUSE_WORDS, FLOOR_MATERIALS } from "../src/hatches.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../src/sheet.js";
 import { EDGE_WORDS } from "../src/room-datums.js";
 import { SEGMENT_COMPASS_WORDS } from "../src/segment-select.js";
@@ -324,6 +324,17 @@ function keepRules(): [string, string][] {
  * recursion), and repetition uses `*` / `+` / `?` / `{0,N}` bounds (never `x? x? x?`
  * chains). Every rule is one line so the drift test's tiny recognizer can read it.
  */
+/**
+ * What follows each `floor boards` clause word. Keyed by the parser's own list
+ * (`BOARDS_CLAUSE_WORDS`), so a clause the parser learns is a type error here until the grammar
+ * learns it too.
+ */
+const BOARDS_CLAUSE_VALUES: Readonly<Record<(typeof BOARDS_CLAUSE_WORDS)[number], string>> = {
+  joint: "ws expr",
+  along: `rws ( "x" | "y" | expr )`,
+  origin: "ws point",
+};
+
 function rules(): [string, string][] {
   const elementKw = litAlt(KEYWORDS.element);
   const useKind = litAlt(USE_KINDS);
@@ -540,7 +551,12 @@ function rules(): [string, string][] {
     ["rel-dir", `"right-of" | "left-of" | "below" | "above"`],
     ["room-label", `"label" ws string ( ws "at" ws point )?`],
     ["room-uses", `"uses" rws use-kind ( rws use-kind )*`],
-    ["room-floor", `"floor" rws ( ${FLOOR_MATERIALS.map((m) => `"${m}"`).join(" | ")} )`],
+    // `floor boards <w>x<l>` and its clauses in any order, beside the pattern words.
+    [
+      "room-floor",
+      `"floor" rws ( ${FLOOR_MATERIALS.map((m) => `"${m}"`).join(" | ")} | "boards" rws dims ( rws boards-clause )* )`,
+    ],
+    ["boards-clause", BOARDS_CLAUSE_WORDS.map((w) => `"${w}" ${BOARDS_CLAUSE_VALUES[w]}`).join(" | ")],
     ["use-kind", useKind],
     // The KIND word leads, after any `id=` (and an `id=` may follow it) — the shipped
     // `room polygon` / `room circle` / `dim faces` shape. Its alternation is INJECTED from
