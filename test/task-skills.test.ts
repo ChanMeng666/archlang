@@ -258,10 +258,15 @@ describe("a request that contradicts the plan (RM9.44)", () => {
   it("the edit skill names the clash, changes nothing until the user picks, and reports it open", () => {
     const body = flat("archlang-edit-plan");
     expect(body).toContain("Tell the user which two numbers clash and by how much");
+    expect(body).toContain("stop before you edit.");
+    expect(body).toContain("and offer the choices");
     expect(body).toContain("Change nothing until the user picks one.");
     expect(body).toContain(
-      "If the user skips the question, does not pick or does not answer, leave the file as it is and list the contradiction as open in your report.",
+      "If the user skips the question, does not pick or does not answer, leave `plan.arch` as it was at step 1 (undo any edit already made) and list the contradiction as open in your report.",
     );
+    // The earlier steps hand a contradiction to that section instead of resolving it.
+    expect(body).toContain("If no edit does what was asked with the locks still, the request contradicts the plan");
+    expect(body).toContain("is a contradiction: see \"When the request contradicts the plan\"");
     expect(body).toContain("Do not pick a default for them.");
     expect(body).toContain("- Any contradiction the user has not settled");
   });
@@ -269,7 +274,13 @@ describe("a request that contradicts the plan (RM9.44)", () => {
   it("the umbrella skill says the same", () => {
     const body = flat(UMBRELLA);
     expect(body).toContain("A request that contradicts the plan changes nothing.");
+    expect(body).toContain("a room would leave the outline or a door does not fit its wall");
+    expect(body).toContain("name the two numbers and the gap and offer the choices.");
     expect(body).toContain("Change nothing until the user picks one;");
+    expect(body).toContain(
+      "if they skip or do not answer, leave the file as it was (undo any edit already made) and report the contradiction as open.",
+    );
+    expect(body).toContain("if no edit keeps the locks still, the request contradicts the plan");
     expect(body).toContain("Do not pick a default for them.");
   });
 });

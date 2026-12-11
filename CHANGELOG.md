@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The `archlang-edit-plan` skill and the umbrella `archlang` skill stop on an edit request that contradicts the plan (numbers that do not add up, a room outside the outline, a door that does not fit its wall): they name the two numbers and the gap, offer the choices, and change nothing until the user picks one. A skipped question leaves the file as it was and is reported as open (RM9.44).
 - The playground loads about 14.5 KB less compressed JavaScript on each of its three paths (backlog 3.20). The compiler path fell from 333,610 to 319,079 B gzip, the embed page from 319,648 to 305,127 B, and a first use from 438,247 to 423,739 B. Door and circulation diagnostics load with lint, and features such as the 3D preview load the Plan JSON exporter when they need it.
 - The README's animated card now matches the profile card and shows room areas, preliminary electrical and plumbing sheets from the independent `archlang-mep` package, and a turning 3D preview.
 

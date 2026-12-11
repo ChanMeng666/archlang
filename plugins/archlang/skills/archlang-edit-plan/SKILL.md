@@ -32,7 +32,8 @@ This skill is a workflow, not a language reference. Run `archlang spec` for the 
    `archlang impact plan.arch --set NAME=value --lock <ids> --json`. For any other edit, make it in a
    copy `new.arch` and check it after: `archlang impact new.arch --against plan.arch --lock <ids>
    --json`. Exit `2` with `E_LOCKED_ELEMENT_CHANGED` names a locked element the edit moves: change the
-   edit, not the lock. A lock names elements by the `id=` written in the source (an unnamed one is
+   edit, not the lock. If no edit does what was asked with the locks still, the request
+   contradicts the plan: see "When the request contradicts the plan" below. A lock names elements by the `id=` written in the source (an unnamed one is
    refused with `E_LOCK_UNNAMED`).
 3. **Read only what the change touches.** `archlang describe plan.arch --room <ids> --json` returns
    those rooms with the doors, windows and furniture that touch them.
@@ -52,7 +53,9 @@ This skill is a workflow, not a language reference. Run `archlang spec` for the 
    it could not move.
 8. **Verify the change and nothing else.** Run the two commands from step 1 again, and
    the `impact` check from step 2 on the edited file. The rooms you meant to change differ as
-   intended. Every other room has the same area and the same connections. No diagnostic is new unless the request causes it; if one is, tell the user.
+   intended. Every other room has the same area and the same connections. No diagnostic is new unless the request causes it; if one is, tell the user. A new
+   diagnostic that means the request cannot hold (a room outside the shell, a door that does not
+   fit its wall) is a contradiction: see "When the request contradicts the plan" below.
 9. **Refresh the sheet if the drawing grew.** `archlang finish plan.arch --dry-run --json` shows what
    is missing. If it reports that the drawing no longer fits the authored `paper` or `scale`,
    `archlang finish plan.arch --reissue -o issued.arch` writes a copy in which only those two
@@ -80,10 +83,11 @@ This skill is a workflow, not a language reference. Run `archlang spec` for the 
 
 If the request cannot hold with the plan (the numbers do not add up, a room would leave the
 outline, a door does not fit its wall), stop before you edit. Tell the user which two numbers
-clash and by how much, for example "a 6 m and a 7 m room do not fit a 12 m outline: 1 m short",
+clash and by how much, for example "a 6 m and a 7 m room do not fit a 12 m outline (on
+centrelines): 1 m short",
 and offer the choices (shrink one room, enlarge the outline, drop a room). Change nothing until
-the user picks one. If the user skips the question, does not pick or does not answer, leave the
-file as it is and list the contradiction as open in your report. Do not pick a default for them.
+the user picks one. If the user skips the question, does not pick or does not answer, leave
+`plan.arch` as it was at step 1 (undo any edit already made) and list the contradiction as open in your report. Do not pick a default for them.
 
 ## When another agent may edit the same file
 
