@@ -298,9 +298,25 @@ describe("explain tool", () => {
 
   it("an unknown code is data, never an exception", async () => {
     const client = await connect();
-    expect(await call(client, "explain", { code: "E_NOPE" })).toEqual({ ok: false, code: "E_NOPE" });
+    expect(await call(client, "explain", { code: "E_NOPE" })).toEqual({
+      ok: false,
+      error_kind: "arguments",
+      code: "E_NOPE",
+    });
     // A name the prototype chain carries is not an entry either.
-    expect(await call(client, "explain", { code: "constructor" })).toEqual({ ok: false, code: "CONSTRUCTOR" });
+    expect(await call(client, "explain", { code: "constructor" })).toEqual({
+      ok: false,
+      error_kind: "arguments",
+      code: "CONSTRUCTOR",
+    });
+    const example = /Example: (\{.*?\})\. /.exec(
+      (await client.listTools()).tools.find((t) => t.name === "explain")?.description ?? "",
+    )?.[1];
+    expect(example, "explain's description carries an example call").toBeDefined();
+    expect(await call(client, "explain", JSON.parse(example as string))).toMatchObject({
+      ok: true,
+      code: "E_ROOM_SIZE",
+    });
   });
 
   it("a malformed argument is an error result", async () => {

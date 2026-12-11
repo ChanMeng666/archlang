@@ -236,6 +236,7 @@ describe("hosted MCP over Streamable HTTP", () => {
     expect(typeof out.entry.fixed).toBe("string");
     expect(toolText(await rpc("tools/call", { name: "explain", arguments: { code: "W_NOPE" } }))).toEqual({
       ok: false,
+      error_kind: "arguments",
       code: "W_NOPE",
     });
   });
