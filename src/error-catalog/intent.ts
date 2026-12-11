@@ -38,6 +38,12 @@ export const INTENT_ENTRIES = defineEntries({
     "Declare `site { street … }` in the plan, or add the `street` to a site that has none (that is what gives the derived names their letters), or assert a plain compass letter instead. Gating tier: this failure fails `validateIntent`'s `ok` — it is a refusal, never a silent pass and never a silent miss.",
     'plan "H" {\n  units mm\n  site { street south }   # now `facing: "equator_side"` resolves to "S"\n}',
   ),
+  E_INTENT_FIXTURE_COUNT: e(
+    "A room the brief counts fixtures in holds too many or too few.",
+    "An intent `roomsInclude[].fixtures` entry gives a count band for a furniture category in a concept's room(s) (e.g. \"a bathroom with one WC\"), and the plan's pieces of that category's family (`wc` counts a `toilet` too) in the rooms credited to the concept fall outside it. A piece counts in the room it is declared `in`, else in the room whose floor holds its footprint's centre. How many fixtures a room should hold is the brief's to say: lint never reports it.",
+    "Add or remove `furniture` pieces of that category in the concept's room(s) until the count is in the band. Gating tier: this failure fails `validateIntent`'s `ok`. Assert a count only where the brief states one; lint never judges how many fixtures a room holds.",
+    '# brief: "a bathroom with one WC"; the bathroom draws two\nfurniture wc against r_bath.top offset 600 in r_bath\nfurniture wc against r_bath.top offset 1400 in r_bath',
+  ),
   E_INTENT_NO_WINDOW: e(
     "A room the brief wants a window in has too few.",
     'An intent `roomsInclude[].windows` requires at least one window in a concept\'s room(s) (e.g. "give the bedroom a window"), but the plan places fewer than the required count.',

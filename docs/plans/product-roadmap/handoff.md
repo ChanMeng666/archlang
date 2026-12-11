@@ -11,7 +11,7 @@
 
 ## 2. 下一步（按车道）
 
-首次使用走查从 [PS-F1](cards.md#ps-f1) 开始。把页面实测、代理走查和真人观察分栏记录，先核实第一次操作的阻塞，再按 [PS-F2](cards.md#ps-f2) 逐页复测。排期见 [v3](v3.md) §3。
+**首次使用（2026-12-11）。** [PS-F1](cards.md#ps-f1) 已有[入口清单、代理计时和真人记录表](../public-surfaces/first-use.md)。代理知道操作路径，12 条路径均能改尺寸、从错误恢复、重开分享链接并撤销。真人样本为 0。先核对入口是否变化，保留原对照。得到观察授权后，记录新访客第一次误读和卡住的位置，完成原任务后再做下段的读图追问。只有阻塞证据成立才按 [PS-F2](cards.md#ps-f2) 逐页复测。排期见 [v3](v3.md) §3。
 
 **SVG 与改图解释（[RM-D195](rulings.md#rm-d195)）。** 下一步在原走查完成后问读者如何判断连带变化，并按 [SR7.66](../showcase-redesign/README.md#svg-isolation) 核对 ArchLive 普通图、配色图和旧图的实际隔离。先记录受影响的宿主，别从合成样例推断线上受影响。按 [v3 §3](v3.md#svg-work) 取卡。RM9.46 提供面积字段后做 [RM9.49](cards.md#rm9-49)，不等通用差异命令。调序、换铰侧、移门和吸附的反例归 RM2.2。[RM9.49a](cards.md#rm9-49a) 仍需读者误判的证据。
 
@@ -30,7 +30,7 @@
 
 | 车道 | 在哪做 | 卡（按顺序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云 A 文档 | 云端 thread | RM9.53 第一步 → RM9.52 → RM9.44 → RM9.27 | `editors/vscode/README.md`、`skills/`、公开文档 | low 绿即合；medium 先评审，再按 `cloud.md` 用 REST 合 |
+| 云 A 文档 | 云端 thread | RM9.53 第一步 → RM9.52 → RM9.44 → RM9.27（已做）→ 分发轨 [EMB.4](cards.md#emb-4) → EMB.1 → EMB.2 → EMB.3（RM-D201；新建仓库、提交目录、发新包前问所有者） | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/` | low 绿即合；medium 先评审，再按 `cloud.md` 用 REST 合 |
 | 云 B 设计稿 | 云端 thread | RM9.23 → RM9.30 → RM9.34 → RM9.65 设计稿 → RM9.66 审计 | `docs/plans/**/design/` | 同上 |
 | 云 C 小卡与安全 | 云端 thread | O.20（high，评审后交本地列车）→ HX.5（先出两个方案给所有者选）→ RM9.18（每个工具一张 PR） | `.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | high 交本地列车 |
 | 本地核心 | 本机，Codex 执行者 1 | RM9.41 → RM9.54 → RM9.42 → RM9.43 → RM9.45 → RM9.62(1) → RM9.67 阶段 A | `src/` | 列车 |

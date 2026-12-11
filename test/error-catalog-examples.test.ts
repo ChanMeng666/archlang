@@ -92,6 +92,7 @@ const FRAGMENT =
  * illustrate, which is the opposite of what `arch explain` is for.
  */
 const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
+  ["E_INTENT_FIXTURE_COUNT", INTENT],
   ["E_INTENT_GROSS_AREA", INTENT],
   ["E_INTENT_INFEASIBLE", INTENT],
   ["E_INTENT_NO_DOOR", INTENT],
@@ -262,8 +263,9 @@ suite("error catalog — every example that can raise its code does", () => {
     // the plan resolves, and no source compiled here carries one; raised in
     // test/lint-ruleset-values.test.ts. E_INTENT_INFEASIBLE took it to 67: like every E_INTENT_*
     // code, `validateIntent()` raises it on the intent channel, from the contract alone; raised
-    // in test/intent-infeasible.test.ts.
-    expect(NOT_REPRODUCED.size).toBeLessThanOrEqual(67);
+    // in test/intent-infeasible.test.ts. E_INTENT_FIXTURE_COUNT took it to 68: the same channel;
+    // raised in test/intent-fixtures.test.ts.
+    expect(NOT_REPRODUCED.size).toBeLessThanOrEqual(68);
   });
 });
 

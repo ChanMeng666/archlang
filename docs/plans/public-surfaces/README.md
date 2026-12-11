@@ -301,6 +301,8 @@ Starting from a photo or PDF? → /from-an-image · Change one room only? → /e
 
 ## 7. Definition of done
 
+See the [first-use observations](first-use.md) for the route inventory, operator timings and open visitor checks.
+
 - **First-contact test.** Three fresh-context reviewers per surface (README/npm, docs home,
   playground, showcase), one of them an HN sceptic armed with
   `marketing/launches/show-hn/anticipated-comments.md`. Each gets the URL and 10 seconds and must

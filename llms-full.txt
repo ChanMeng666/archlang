@@ -882,7 +882,7 @@ from a file or stdin (`-`). This CLI is the primary agent interface; an optional
 
 **`archlang context`** — print the full bundled agent context (spec + workflow + CLI + errors)
   - input: none → output: the full agent context (llms-full.txt), one --section of it, or the one-screen --level starter
-  - flags: `--level <starter|full>` starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 189 KB bundle (default, unchanged) · `--section <spec|workflow|cli|errors>` print only one section of the bundle instead of all 189 KB of it (spec = the language, 30 KB; workflow = the agent loop, 37 KB; cli = every command, 40 KB; errors = the diagnostic catalog, 81 KB) · `--json` structured result on stdout, messages on stderr
+  - flags: `--level <starter|full>` starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 189 KB bundle (default, unchanged) · `--section <spec|workflow|cli|errors>` print only one section of the bundle instead of all 189 KB of it (spec = the language, 30 KB; workflow = the agent loop, 37 KB; cli = every command, 40 KB; errors = the diagnostic catalog, 82 KB) · `--json` structured result on stdout, messages on stderr
   - example: `archlang context` — the cold-start bundle: spec + workflow + CLI reference + every diagnostic
 
 **`archlang new`** (aliases: `init`) — scaffold a starter .arch
@@ -905,7 +905,7 @@ from a file or stdin (`-`). This CLI is the primary agent interface; an optional
 ## 4. Diagnostic catalog
 
 Every diagnostic carries a stable code and a `fix`. Look one up with `archlang explain <CODE>`.
-**172 errors** (abort rendering) · **116 warnings** (advisory; `validate --strict` fails on them too).
+**173 errors** (abort rendering) · **116 warnings** (advisory; `validate --strict` fails on them too).
 
 ### Errors
 
@@ -969,6 +969,7 @@ Every diagnostic carries a stable code and a `fix`. Look one up with `archlang e
 - `E_INDEX` — Array index out of range. **Fix:** Clamp or check the index against `len(arr)`.
 - `E_INPUT_TOO_LARGE` — The source is larger than this host accepts. **Fix:** Compile it locally, where there is no cap: `npx -y @chanmeng666/archlang compile plan.arch`, or the stdio MCP server `npx -y @chanmeng666/archlang-mcp`. Or send a smaller plan.
 - `E_INSTANCE_NO_TRANSFORM` — A plugin element inside a `place`d component has no `transform()`. **Fix:** Give the plugin's `ElementDef` a `transform(el, t)` that maps its geometry with the `TransformCtx` it is handed (`t.point`, `t.rect`, `t.side`, `t.id`, …) — or write the element at plan level instead of inside the component.
+- `E_INTENT_FIXTURE_COUNT` — A room the brief counts fixtures in holds too many or too few. **Fix:** Add or remove `furniture` pieces of that category in the concept's room(s) until the count is in the band. Gating tier: this failure fails `validateIntent`'s `ok`. Assert a count only where the brief states one; lint never judges how many fixtures a room holds.
 - `E_INTENT_GROSS_AREA` — The plan's gross internal area is outside the brief's band. **Fix:** Grow or shrink the shell so the enclosed floor lands in the band; partitions inside the shell do not change the figure. Gating tier: this failure fails `validateIntent`'s `ok`. Assert a band only where the brief states a number.
 - `E_INTENT_INFEASIBLE` — The brief's numbers cannot all hold, whatever the plan. **Fix:** Relax one of the numbers the message names (ask whoever wrote the brief which one gives); no edit to the plan clears it. Gating tier: listed first, and the plan already fails `validateIntent`'s `ok`.
 - `E_INTENT_NOT_ADJACENT` — Two rooms the brief wants adjacent share no interior door. **Fix:** Add a `door` (or `opening`) on the wall the two rooms share so they are directly connected. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.
