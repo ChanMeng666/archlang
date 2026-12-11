@@ -260,6 +260,17 @@ describe("complete tool", () => {
     }
   });
 
+  it("the example in its description is a valid call that offers the statement keywords (RM9.18)", async () => {
+    const client = await connect();
+    const example = /Example: (\{.*?\})\. /.exec(
+      (await client.listTools()).tools.find((t) => t.name === "complete")?.description ?? "",
+    )?.[1];
+    expect(example, "complete's description carries an example call").toBeDefined();
+    const out = await call(client, "complete", JSON.parse(example as string));
+    expect(out.ok).toBe(true);
+    expect((out.items as Array<{ label: string }>).map((i) => i.label)).toContain("room");
+  });
+
   it("completes against an unparseable source without throwing", async () => {
     const out = await call(await connect(), "complete", { source: 'plan "X" { room at (', at: 20 });
     expect(out.ok).toBe(true);
