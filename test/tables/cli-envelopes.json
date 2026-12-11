@@ -1,8 +1,9 @@
 {
-  "_reason": "RM9.54 (#1419): fix --json reports warnings it left unfixed as unfixedWarnings",
+  "_reason": "RM9.43 after 8b736bfe1: record strict on compile warning failures alongside the ordinary source-error envelope",
   "rows": {
     "compile ok": ["bytes", "diagnostics", "format", "ok", "output", "summary"],
     "compile user": ["diagnostics", "format", "ok"],
+    "compile strict": ["diagnostics", "format", "ok", "strict"],
     "batch ok": ["ok", "results"],
     "batch user": ["ok", "results"],
     "md ok": ["blocks", "images", "ok", "output"],
@@ -116,7 +117,7 @@
     ],
     "reroll ok": ["ok", "source_hash", "suggestions"],
     "reroll user": ["ok", "source_hash", "suggestions"],
-    "impact ok": ["changed", "diagnostics", "held", "lets", "ok", "summary"],
+    "impact ok": ["changed", "diagnostics", "held", "lets", "ok", "summary", "totals"],
     "impact user": ["diagnostics", "ok"],
     "suggest ok": ["ok", "suggestions"],
     "suggest user": ["ok", "suggestions"],

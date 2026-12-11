@@ -115,6 +115,9 @@ came from a height the agent assumed and wrote. The rule for a record follows fr
 
 ## 6. Decisions for the owner
 
+Decided by owner-delegated ruling RM-D198 (`../rulings.md` §6.83): adopt the form (waiting on spec
+headroom from an RM-D124 deletion card, since RM9.17 is done, and on RM9.29), keep the §1 split, keep `E_OPENING_NIB` a refusal.
+
 1. Whether to add `record as-built` as a language form (recommended), which needs an ADR.
 2. Whether the observation column in §1 is the right split.
 3. Whether to keep `E_OPENING_NIB` a refusal in a record (recommended) or take the §4 option.

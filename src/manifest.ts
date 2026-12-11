@@ -400,12 +400,10 @@ const THEME_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
 }));
 
 /**
- * The render pipeline's flag set. `compile` and `watch` share it byte-for-byte
- * because `cmdWatch` re-enters `cmdCompile` on every save — it honors literally
- * everything compile does, so it must declare it (the parser rejects the rest).
- *
- * `--view` is the ONE exception and therefore lives in {@link COMPILE_ONLY_FLAGS}: a
- * watcher exists to re-render a plan you are editing, and an axonometric is not that.
+ * Render flags shared by `compile` and `watch`, which re-enters `cmdCompile` on every save.
+ * `--view` stays in {@link COMPILE_ONLY_FLAGS}: a watcher re-renders the plan being edited,
+ * while an axonometric is a separate illustration. `--strict` gates an export; a watcher
+ * keeps drawing the work in progress so the author can see and correct its warnings.
  */
 const COMPILE_FLAGS: ManifestFlag[] = [
   OUT_FLAG,
@@ -427,8 +425,20 @@ const COMPILE_FLAGS: ManifestFlag[] = [
   QUIET_FLAG,
 ];
 
-/** {@link COMPILE_FLAGS} plus `--view`, which `watch` deliberately does not take. */
-const COMPILE_ONLY_FLAGS: ManifestFlag[] = /* @__PURE__ */ pure(() => [...COMPILE_FLAGS, VIEW_FLAG]);
+const STRICT_FLAG: ManifestFlag = {
+  flag: "--strict",
+  alias: "--fail-on-warning",
+  description: "advisory warnings fail too (exit 2)",
+};
+const COMPILE_ONLY_FLAGS: ManifestFlag[] = /* @__PURE__ */ pure(() => [
+  ...COMPILE_FLAGS,
+  VIEW_FLAG,
+  {
+    ...STRICT_FLAG,
+    description:
+      "check compile and lint warnings across the whole plan and export warnings on the storeys it renders; a warning exits 2 before writing",
+  },
+]);
 
 /**
  * The command table. Keys MUST cover exactly the verbs the CLI's `main()`
@@ -454,6 +464,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         note: "check it compiles and WRITE NOTHING (no -o names a file) — reports written:false, bytes, diagnostics, summary",
       },
       { cmd: "archlang compile plan.arch", note: "render SVG next to the input (plan.svg)" },
+      {
+        cmd: "archlang compile plan.arch --strict -o plan.svg",
+        note: "write the drawing only if the plan passes without warnings",
+      },
       { cmd: "archlang compile - -o - < plan.arch", note: "compile source from stdin straight to SVG on stdout" },
       {
         cmd: "archlang compile plan.arch -f json -o plan.json",
@@ -537,6 +551,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         description: "rewritten Markdown file, or '-' for stdout (default: <name>.out.md)",
       },
       { flag: "--format", alias: "-f", arg: "<svg|png>", description: "image format for the blocks (default svg)" },
+      {
+        flag: "--keep-source",
+        description: "keep each rendered block's source after its image, folded in a <details> element",
+      },
       WIDTH_FLAG,
       SCALE_FLAG,
       OVERLAY_FLAG,
@@ -559,6 +577,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang md doc.md -f png --error-svg --json",
         note: "PNG images; a broken block still yields an error card",
+      },
+      {
+        cmd: "archlang md doc.md --keep-source",
+        note: "each image followed by its source, folded, so readers can copy the plan",
       },
     ],
   },
@@ -655,7 +677,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     name: "validate",
     summary: "parse + resolve + lint, no render (is it valid & sound?)",
     flags: [
-      { flag: "--strict", alias: "--fail-on-warning", description: "advisory warnings fail too (exit 2)" },
+      STRICT_FLAG,
       GRAPH_FLAG,
       INTENT_FLAG,
       FEEDBACK_FLAG,
@@ -1072,7 +1094,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "{ ok, set?, lets, changed[] (each with its `why` dependency chain and `root`), held[], diagnostics: { broke, healed, unchanged_count }, keeps? (when either side declares a keep: { broke, held, healed, added, removed, unchanged_count }, each { keep, grade (or { before, after } when an edit changed it), level?, occurrence, residual_mm: { before, after }, at?, changed, span }; a broken hard keep is reported here, never also under diagnostics), lock? (with --lock: { ok, checked, locked, violations[] { code, id, kind, change, detail, message, before?, after? (each { span, file? }) }, refused[] { code, id, message, hint, before?, after? } }), summary } (exit 0 on a report, 2 on a plan that does not parse (`{ ok: false, diagnostics }`), a refused --set, or a lock that changed, was refused or could not be checked)",
+      "{ ok, set?, lets, changed[] (each with its `why` dependency chain and `root`; a room also with area_m2 and net_area_m2 { before?, after?, delta } in m² as `describe` gives them, `before` absent when added and `after` when removed, net only when `describe` gives it on each side it is on; the figures follow the row's id, so on a plan whose assigned ids shifted they need not sum to totals.delta), held[], diagnostics: { broke, healed, unchanged_count }, keeps? (when either side declares a keep: { broke, held, healed, added, removed, unchanged_count }, each { keep, grade (or { before, after } when an edit changed it), level?, occurrence, residual_mm: { before, after }, at?, changed, span }; a broken hard keep is reported here, never also under diagnostics), lock? (with --lock: { ok, checked, locked, violations[] { code, id, kind, change, detail, message, before?, after? (each { span, file? }) }, refused[] { code, id, message, hint, before?, after? } }), totals? (when both sides resolve: the lowest storey's area_m2 and net_area_m2? { before, after, delta }, as changed[] reads that storey), summary } (exit 0 on a report, 2 on a plan that does not parse (`{ ok: false, diagnostics }`), a refused --set, or a lock that changed, was refused or could not be checked)",
     examples: [
       {
         cmd: "archlang impact plan.arch --set W=4500 --json",

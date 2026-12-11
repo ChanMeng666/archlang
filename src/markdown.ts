@@ -104,3 +104,29 @@ export function rewriteMarkdown(
   }
   return out;
 }
+
+/**
+ * The replacement `archlang md --keep-source` writes for a rendered block: the image first, then
+ * the block's own text (its fences and info string verbatim) folded in a `<details>` element, so
+ * the rendered document shows the plan and keeps the source a reader can copy.
+ *
+ * Two CommonMark rules shape it. An HTML block (`<details>`, `</details>`) ends only at a blank
+ * line, so blank lines stand around the fence and, when a line follows the block directly, after
+ * `</details>`: otherwise that line would be swallowed as raw HTML. And the block keeps its
+ * indentation: every line written is prefixed with the opening fence's indentation, so a block in
+ * a list item stays in it (a fence indented four spaces at the top level is a code block).
+ */
+export function keepSourceReplacement(md: string, block: ArchBlock, image: string): string {
+  // A byte-order mark the document opens with stays at byte 0: in front of the fence it would
+  // stop the fence being one, and the closing fence would then swallow the rest of the document.
+  const raw = md.slice(block.range[0], block.range[1]);
+  const bom = block.range[0] === 0 && raw.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const fence = raw.slice(bom.length);
+  const indent = /^[ \t]*/.exec(fence)![0];
+  const at = (line: string): string => (line === "" ? "" : indent + line);
+  const head = [image, "", "<details>", "<summary>ArchLang source</summary>", ""].map(at).join("\n");
+  const after = md.slice(block.range[1]);
+  // A line right after the closing fence would continue the `</details>` HTML block.
+  const followed = after.startsWith("\n") && after.length > 1 && after[1] !== "\n";
+  return `${bom}${head}\n${fence}\n\n${at("</details>")}${followed ? "\n" : ""}`;
+}
