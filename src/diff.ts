@@ -528,13 +528,17 @@ export interface AreaFact {
 }
 
 /**
- * @internal The areas behind a diff (RM9.46), for `impact --json`: each side's rooms by id (the
- * first of a repeated id, as `impact` reads elements) and each side's totals, all `describe()`'s own
- * figures (rounded to 0.01 m²), read off the lowest storey as `changed[]` is. Kept per side, never
- * per {@link matchRooms} pair: an assigned id can name one room before and another after, and a
- * pair's id is not the element id `impact` reports.
+ * @internal The areas behind a diff (RM9.46), for `impact --json`, all `describe()`'s own figures
+ * (rounded to 0.01 m²) off the lowest storey, as `changed[]` reads it:
+ * - `pairs`: for each {@link RoomChange} this diff reports (by the object itself), the two rooms
+ *   {@link matchRooms} paired for it. A room row `impact` takes from the diff reads these, so its
+ *   areas are the very rooms its `detail` describes, however assigned ids shifted.
+ * - `rooms`: each side's rooms by id (the first of a repeated id, as `impact` reads elements), for
+ *   a room row `impact` classifies itself (added or removed by id, or changed in another field).
+ * - `totals`: each side's floor area and net floor area.
  */
 export interface DiffAreas {
+  pairs: Map<RoomChange, { before?: AreaFact; after?: AreaFact }>;
   rooms: { before: Map<string, AreaFact>; after: Map<string, AreaFact> };
   totals: { before: AreaFact; after: AreaFact };
 }
@@ -593,6 +597,15 @@ export function diffSides(
       for (const r of rooms) if (!side.has(r.id)) side.set(r.id, roomArea(r));
   }
   for (const [a, b] of pairs) {
+    const pushed = base.rooms.length;
+    pushRoomChange(a, b);
+    if (areas && base.rooms.length > pushed)
+      areas.pairs.set(base.rooms[pushed]!, {
+        ...(a ? { before: roomArea(a) } : {}),
+        ...(b ? { after: roomArea(b) } : {}),
+      });
+  }
+  function pushRoomChange(a: RoomSummary | null, b: RoomSummary | null): void {
     if (a && !b) base.rooms.push({ id: a.id, label: a.label, change: "removed", areaBeforeM2: a.area_m2 });
     else if (!a && b) base.rooms.push({ id: b.id, label: b.label, change: "added", areaAfterM2: b.area_m2 });
     else if (a && b) {

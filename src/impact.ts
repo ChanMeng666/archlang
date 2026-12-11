@@ -727,6 +727,7 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
   };
   // The areas behind the diff (RM9.46), filled by `diffSides` when both sides resolve.
   const areas: DiffAreas = {
+    pairs: new Map(),
     rooms: { before: new Map(), after: new Map() },
     totals: { before: { area_m2: 0 }, after: { area_m2: 0 } },
   };
@@ -767,17 +768,19 @@ function areaDeltaOf(before: number | undefined, after: number | undefined): Imp
 }
 
 /**
- * A changed room's `area_m2` and `net_area_m2` (RM9.46), read by its id on each side it is on, as
- * its `change` says: an added room has no before, a removed one no after (even when an assigned id
- * now names another room). Net only when every side it is on has one.
+ * A changed room's `area_m2` and `net_area_m2` (RM9.46). A row the diff reported reads the two
+ * rooms the diff paired for it (`pair`), so the figures are those its `detail` describes; a row
+ * `impact` classified itself reads its id on each side, as its `change` says (an added room has no
+ * before, a removed one no after). Net only when every side it is on has one.
  */
 function roomAreas(
   id: string,
   change: ImpactChange["change"],
+  pair: { before?: AreaFact; after?: AreaFact } | undefined,
   areas: DiffAreas,
 ): Pick<ImpactChange, "area_m2" | "net_area_m2"> {
-  const before = change === "added" ? undefined : areas.rooms.before.get(id);
-  const after = change === "removed" ? undefined : areas.rooms.after.get(id);
+  const before = pair ? pair.before : change === "added" ? undefined : areas.rooms.before.get(id);
+  const after = pair ? pair.after : change === "removed" ? undefined : areas.rooms.after.get(id);
   if (!before && !after) return {};
   const sides = [before, after].filter((f): f is AreaFact => f !== undefined);
   const net = sides.every((f) => f.net_area_m2 !== undefined);
@@ -827,6 +830,11 @@ function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport, ar
   const nodes = new Map<string, Node>();
   const detail = new Map<string, string>();
   const roomById = new Map(diff.rooms.map((r) => [r.id, r]));
+  // The rooms the diff paired for a room row it reported (RM9.46): the row's own two rooms.
+  const pairOf = (id: string) => {
+    const r = roomById.get(id);
+    return r ? areas.pairs.get(r) : undefined;
+  };
   const openingById = new Map(diff.openings.map((o) => [`${o.kind}\u0000${o.id}`, o]));
   const wallByKey = new Map<string, WallChange>();
   for (const w of diff.walls) wallByKey.set(w.id ?? `\u0000${w.name}`, w);
@@ -1026,7 +1034,7 @@ function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport, ar
       root,
       ...(truncated ? { truncated: true as const } : {}),
       // A room's areas (RM9.46), appended after every earlier key.
-      ...(kind === "room" ? roomAreas(id, n.change, areas) : {}),
+      ...(kind === "room" ? roomAreas(id, n.change, pairOf(id), areas) : {}),
     });
   }
 

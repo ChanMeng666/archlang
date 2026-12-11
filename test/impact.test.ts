@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { applyLetOverride, describe, ERROR_CATALOG, impact, MAX_WHY_DEPTH, type ImpactReport } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
+import { withoutImpactAreas } from "./helpers/keep-weak-law.js";
 
 const REPRO = "test/plans/plan-soundness/repro";
 const read = (p: string): string => readFileSync(p, "utf8");
@@ -846,7 +847,8 @@ suite("RM9.46 — the areas behind `impact --json`", () => {
   });
 
   it("an assigned id that names another room after the edit never borrows that room's area (red team S1)", () => {
-    // `room_1` is the Hall before and the Kitchen after: the report keeps each figure to its own side.
+    // `room_1` is the Hall before and the Kitchen after: a removed room has no after, and each
+    // figure is that room's own.
     const two = plan(
       [
         box(7000),
@@ -855,28 +857,58 @@ suite("RM9.46 — the areas behind `impact --json`", () => {
       ].join("\n"),
     );
     const one = plan([box(7000), '  room at (3000,0) size 4000x4000 label "Kitchen"'].join("\n"));
-    const r = impact(two, one);
-    const [a, b] = [describe(two).rooms, describe(one).rooms];
-    for (const c of r.changed.filter((x) => x.kind === "room")) {
-      const before = c.change === "added" ? undefined : a.find((x) => x.id === c.id)?.area_m2;
-      const after = c.change === "removed" ? undefined : b.find((x) => x.id === c.id)?.area_m2;
-      expect(c.area_m2, c.name).toEqual({
-        ...(before !== undefined ? { before } : {}),
-        ...(after !== undefined ? { after } : {}),
-        delta: Math.round(((after ?? 0) - (before ?? 0)) * 100) / 100,
-      });
-      if (c.change === "removed") expect(c.area_m2, c.name).not.toHaveProperty("after");
-    }
+    const rows = impact(two, one).changed.filter((c) => c.kind === "room");
+    for (const c of rows.filter((x) => x.change === "removed")) expect(c.area_m2, c.name).not.toHaveProperty("after");
+    for (const c of rows)
+      for (const v of [c.area_m2?.before, c.area_m2?.after]) expect([undefined, 9, 16]).toContain(v);
   });
 
-  it("totals read the lowest storey, as `changed[]` does", () => {
+  it("a row the diff paired reads the two rooms its detail describes, however ids shifted (red team round 2)", () => {
+    // A room inserted first shifts every assigned id: before `room_3` is the Study, after it is
+    // the Kitchen, which the diff pairs with the Kitchen before (9 → 12 m²).
+    const shell = "  wall id=shell exterior thickness 200 { (0,0) (20000,0) (20000,8000) (0,8000) close }";
+    const hall = '  room at (0,0) size 3000x3000 label "Hall"';
+    const study = '  room at (6000,0) size 5000x5000 label "Study"';
+    const before = plan([shell, hall, '  room at (3000,0) size 3000x3000 label "Kitchen"', study].join("\n"));
+    const bath = '  room at (15000,0) size 2000x2000 label "Bath"';
+    const resized = plan([shell, bath, hall, '  room at (3000,0) size 3000x4000 label "Kitchen"', study].join("\n"));
+    const kitchen = changed(impact(before, resized), "room_3")!;
+    expect(kitchen.detail).toBe("resized (9 m² → 12 m²; bottom edge +1000 mm)");
+    expect(kitchen.area_m2).toEqual({ before: 9, after: 12, delta: 3 });
+    const moved = plan([shell, bath, hall, '  room at (3000,1000) size 3000x3000 label "Kitchen"', study].join("\n"));
+    const m = changed(impact(before, moved), "room_3")!;
+    expect(m.change).toBe("moved");
+    expect(m.area_m2).toEqual({ before: 9, after: 9, delta: 0 });
+  });
+
+  it("totals read the lowest storey, as `changed[]` does: an upper storey's edit leaves them still", () => {
     const src = read("examples/two-storey.arch");
-    const r = impact(src, src);
-    expect(r.totals!.area_m2).toEqual({
-      before: describe(src).totals.floor_area_m2,
-      after: describe(src).totals.floor_area_m2,
-      delta: 0,
+    const grown = src.replace(
+      "room id=bed2 at (2200,3600) size 5800x3400",
+      "room id=bed2 at (2200,3600) size 5800x5400",
+    );
+    expect(grown).not.toBe(src);
+    const r = impact(src, grown);
+    const lowest = describe(src).totals;
+    expect(r.totals).toEqual({
+      area_m2: { before: lowest.floor_area_m2, after: lowest.floor_area_m2, delta: 0 },
+      net_area_m2: { before: lowest.net_floor_area_m2, after: lowest.net_floor_area_m2, delta: 0 },
     });
+  });
+
+  it("the keep law's strip removes exactly the areas, and nothing when there are none", () => {
+    const out = `exit 0\n${JSON.stringify(impact(before, after), null, 2)}\n`;
+    const stripped = withoutImpactAreas(out);
+    expect(stripped).not.toBe(out);
+    expect(stripped).not.toMatch(/area_m2|"totals"/);
+    const j = JSON.parse(out.slice(out.indexOf("\n") + 1));
+    delete j.totals;
+    for (const c of j.changed) {
+      delete c.area_m2;
+      delete c.net_area_m2;
+    }
+    expect(stripped).toBe(`exit 0\n${JSON.stringify(j, null, 2)}\n`);
+    expect(withoutImpactAreas(stripped)).toBe(stripped);
   });
 
   it("no totals when a side does not resolve", () => {
