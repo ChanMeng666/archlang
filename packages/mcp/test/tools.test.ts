@@ -156,10 +156,35 @@ describe("lint tool", () => {
     }
   });
 
-  it("an unknown profile falls back to the default ruleset rather than failing", async () => {
+  it("an unknown profile is an arguments failure naming the real ones, as the CLI refuses it (RM9.18)", async () => {
     const out = await call(await connect(), "lint", { source: NARROW_DOOR, profile: "no-such-profile" });
+    expect(out).toMatchObject({ ok: false, error_kind: "arguments", diagnostics: [] });
+    expect(out.error as string).toContain('unknown lint profile "no-such-profile"');
+    expect(out.error as string).toContain("residential-basic");
+  });
+
+  it("a plan that does not compile is a source failure with its errors, never an empty all-clear (RM9.18)", async () => {
+    const client = await connect();
+    const out = await call(client, "lint", { source: 'plan "Bad" { room at (0,0) size 0x0 }' });
+    expect(out).toMatchObject({ ok: false, error_kind: "source" });
+    expect(codes(out)).toEqual(["E_ROOM_SIZE"]);
+    const example = /Example: (\{.*?\})\. /.exec(
+      (await client.listTools()).tools.find((t) => t.name === "lint")?.description ?? "",
+    )?.[1];
+    expect(example, "lint's description carries an example call").toBeDefined();
+    expect(await call(client, "lint", JSON.parse(example as string))).toMatchObject({ ok: true });
+  });
+
+  it("a plan that resolves but overruns the drawing budget still gets its warnings, as `arch lint` gives them", async () => {
+    // 210 `notes` lines: over the note-line budget, an error only `compile()` raises (E_DRAWING_LIMIT).
+    const notes = Array.from({ length: 210 }, (_, i) => `  notes "Note ${i}."`).join("\n");
+    const source = CLEAN.replace(/\}\n$/, `${notes}\n}\n`);
+    const client = await connect();
+    expect(codes(await call(client, "compile", { source }))).toContain("E_DRAWING_LIMIT");
+    const out = await call(client, "lint", { source });
     expect(out.ok).toBe(true);
-    expect(codes(out)).toEqual([]);
+    expect("error_kind" in out).toBe(false);
+    expect(codes(out)).not.toContain("E_DRAWING_LIMIT");
   });
 });
 

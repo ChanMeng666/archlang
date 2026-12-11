@@ -34,6 +34,7 @@ import {
   renderAscii,
   renderPng,
   repair,
+  resolvePlan,
   type Scene,
   suggestTopology,
   TASTE_PROFILE_NAMES,
@@ -647,14 +648,29 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Lint architectural soundness",
       annotations: { ...TOOL_ANNOTATIONS, title: "Lint architectural soundness" },
       description:
-        'List advisory architectural-soundness warnings (`W_*` codes) as data: unreachable room, windowless bedroom, too-narrow door, blocked doorway, furniture through a wall, circuitous path, and more. `profile` selects a ruleset ("residential-basic", "accessibility-advisory", …).',
+        'List advisory architectural-soundness warnings (`W_*` codes) as data: unreachable room, windowless bedroom, too-narrow door, blocked doorway, furniture through a wall, circuitous path, and more. `profile` selects a ruleset ("residential-basic", "accessibility-advisory", …). ' +
+        "Use it for the warnings alone; `validate` runs compile and lint together and says pass or fail, and `suggest` proposes the doors and windows some warnings ask for. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }", "profile": "residential-basic" }. ' +
+        'Returns { ok, diagnostics }; `ok:true` with an empty list means no warning. A plan that does not resolve is `ok:false` with `error_kind` "source" and its errors alone, as the CLI reports it; an unknown `profile` is `ok:false` with `error_kind` "arguments" and the real names. The same call returns the same result, so change the plan or the call before calling again.',
       inputSchema: {
         source: z.string().describe("ArchLang source."),
         profile: z.string().optional().describe("Advisory ruleset name (default: the built-in ruleset)."),
       },
     },
-    hashingSource(async ({ source, profile }) =>
-      json({ ok: true, diagnostics: toJsonWithRule(source, lint(source, { profile })) }),
+    hashingSource(
+      guarded(async ({ source, profile }) => {
+        // As the CLI's `lint --profile` refuses an unknown name, and `validate` here does.
+        if (profile !== undefined && !LINT_PROFILE_NAMES.includes(profile))
+          return failed("arguments", {
+            error: `unknown lint profile "${echoName(profile)}" (available: ${LINT_PROFILE_NAMES.join(", ")})`,
+            diagnostics: [],
+          });
+        // `lint()` is silent on a plan that does not resolve: report the resolve errors alone, as `arch lint`
+        // and `POST /check` do (`lintFindings`). Resolve, never compile: a drawing-budget error is not lint's.
+        const errors = resolvePlan(source).diagnostics.filter((d) => d.severity === "error");
+        if (errors.length > 0) return failed("source", { diagnostics: toJson(source, errors) });
+        return json({ ok: true, diagnostics: toJsonWithRule(source, lint(source, { profile })) });
+      }),
     ),
   );
 
