@@ -74,6 +74,19 @@ describe("RM9.53 — reference completion", () => {
     expect(completion(own, own.length).map((i) => i.label)).toEqual(["inner"]);
   });
 
+  it("statements sharing a line are each read; a signature split over lines still opens a component", () => {
+    const one = 'plan "O" { room id=a at (0,0) size 3000x3000 room id=b at (3000,0) size 3000x3000 door between ';
+    expect(completion(one, one.length).map((i) => i.label)).toEqual(["a", "b"]);
+    const sig =
+      'plan "S" {\n  room id=outer at (0,0) size 1x1\n  component x(\n    a,\n    b\n  ) {\n    room id=inner at (0,0) size 1x1\n    door between ';
+    expect(completion(sig, sig.length).map((i) => i.label)).toEqual(["inner"]);
+  });
+
+  it("a half-typed `wall` reads no category from the next line", () => {
+    const head = 'plan "H" {\n  wall\n  room id=a at (0,0) size 3000x3000';
+    expect(labelsAfter("  door at (0,0) width 900 wall ", head)).toEqual([]);
+  });
+
   it("a slot word that ended the line before is not a slot: a new statement starts here", () => {
     expect(labelsAfter("  door between\n  ")).toContain("room");
     expect(labelsAfter("  door between\n  ")).not.toContain("living");

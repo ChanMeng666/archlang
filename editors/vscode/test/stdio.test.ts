@@ -186,14 +186,16 @@ describe("LSP server bundle — stdio round trip", () => {
  * turns them off and on, an `E_UNKNOWN_REF` carries the did-you-mean, and completion after
  * `door between ` lists the file's room ids.
  */
-const UNREACHED = [
+/** Resolves, and lint warns: no door at all. */
+const FIXED = [
   'plan "L" {',
   "  room id=living at (0,0) size 4000x3000",
   "  room id=hall at (4000,0) size 2000x3000",
   "  walls from rooms exterior 200 partition 100",
-  "  door between livng and hall at center width 800",
   "}",
 ].join("\n");
+/** Does not resolve: a misspelt room, so lint is silent whatever the setting. */
+const UNREACHED = `${FIXED.slice(0, -1)}  door between livng and hall at center width 800\n}`;
 
 describe("LSP server bundle — lint, hints and reference completion (RM9.53)", () => {
   if (gated()) return;
@@ -247,23 +249,41 @@ describe("LSP server bundle — lint, hints and reference completion (RM9.53)", 
       expect(off.uri).toBe(DOC_URI);
       expect(codes(off)).toEqual(["E_UNKNOWN_REF"]);
       expect(off.diagnostics[0]!.message).toContain('\nhelp: did you mean "living"?');
+      // A plan that resolves and would lint: with the setting off, nothing is published for it.
+      const fixedUri = `${DOC_URI}.fixed.arch`;
+      connection.sendNotification(DidOpenTextDocumentNotification.type, {
+        textDocument: { uri: fixedUri, languageId: "arch", version: 1, text: FIXED },
+      });
+      const quiet = await next();
+      expect(quiet.uri).toBe(fixedUri);
+      expect(quiet.diagnostics).toEqual([]);
 
-      // Turned on: the open document is published again, with lint's warnings after the compile's.
+      // A configuration change without the `archlang` section leaves the setting alone: a third
+      // resolving document is still published with no warning.
+      connection.sendNotification(DidChangeConfigurationNotification.type, { settings: {} });
+      connection.sendNotification(DidOpenTextDocumentNotification.type, {
+        textDocument: { uri: `${DOC_URI}.third.arch`, languageId: "arch", version: 1, text: FIXED },
+      });
+      const third = await next();
+      expect(third.uri).toBe(`${DOC_URI}.third.arch`);
+      expect(third.diagnostics).toEqual([]);
+
+      // Turned on: every open document is published again, lint's warnings after the compile's.
       connection.sendNotification(DidChangeConfigurationNotification.type, {
         settings: { archlang: { lint: { enabled: true } } },
       });
-      const on = await next();
-      // lint() is silent on a plan that does not resolve, as `validate` is: fix the typo first.
-      expect(codes(on)).toEqual(["E_UNKNOWN_REF"]);
-      const fixed = UNREACHED.replace("  door between livng and hall at center width 800\n", "");
-      connection.sendNotification(DidOpenTextDocumentNotification.type, {
-        textDocument: { uri: `${DOC_URI}.fixed.arch`, languageId: "arch", version: 1, text: fixed },
-      });
-      const linted = await next();
-      expect(linted.uri).toBe(`${DOC_URI}.fixed.arch`);
+      const again = new Map<string, PublishDiagnosticsParams>();
+      for (let k = 0; k < 3; k++) {
+        const p = await next();
+        again.set(p.uri, p);
+      }
+      // lint() is silent on a plan that does not resolve, as `validate` is.
+      expect(codes(again.get(DOC_URI)!)).toEqual(["E_UNKNOWN_REF"]);
+      const linted = again.get(fixedUri)!;
       expect(linted.diagnostics.length).toBeGreaterThan(0);
       expect(codes(linted).every((c) => c.startsWith("W_"))).toBe(true);
       expect(codes(linted)).toContain("W_NO_ENTRANCE");
+      const fixed = FIXED;
 
       // Completion after `door between ` lists the rooms this file declares.
       const typed = `${fixed.slice(0, fixed.lastIndexOf("}"))}  door between `;

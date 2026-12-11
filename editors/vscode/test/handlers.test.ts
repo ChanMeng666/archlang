@@ -691,7 +691,7 @@ describe("RM9.53 — Problems lists what `archlang validate` lists", () => {
   });
 
   it("an E_UNKNOWN_REF carries the CLI's did-you-mean, one `help:` line per hint", () => {
-    const src = UNREACHED.replace("}", "  door between livng and hall at center width 800\n}");
+    const src = `${UNREACHED.slice(0, -1)}  door between livng and hall at center width 800\n}`;
     const core = archlang.compile(src).diagnostics.find((d) => d.code === "E_UNKNOWN_REF");
     expect(core?.hints).toEqual(['did you mean "living"?']);
     const err = h.diagnostics(src).find((d) => d.code === "E_UNKNOWN_REF");
@@ -699,7 +699,7 @@ describe("RM9.53 — Problems lists what `archlang validate` lists", () => {
   });
 
   it("completion after `door between ` lists the file's room ids", () => {
-    const src = UNREACHED.replace("}", "  door between ");
+    const src = `${UNREACHED.slice(0, -1)}  door between `;
     const items = h.completion(src, pos(src, src.length));
     expect(items.map((i) => i.label)).toEqual(["living", "hall"]);
     expect(items[0]!.kind).toBe(CompletionItemKind.Variable);

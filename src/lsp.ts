@@ -471,6 +471,8 @@ interface Declared {
   line: number;
   /** Index of the `{` opening the `component` or `level` body it is declared in; -1 at plan level. */
   scope: number;
+  /** Index of its statement's `room`/`wall`/`walls` token. */
+  at: number;
 }
 
 /** `id = <name>` starting at `tokens[i]`: the name token's index, or -1. */
@@ -484,41 +486,56 @@ const DERIVED_WALL_CATEGORIES = ["exterior", "partition"] as const;
  * Every authored room and wall id and every wall category word in `tokens`, with the body it is
  * visible in, and the body enclosing `offset`. Read off the TOKENS, not the AST: completion runs on
  * the source being typed, which mostly does not parse. A `component` body and a `level` body are
- * each their own id space (a `{` whose statement starts with that word, on its line or, for a `{`
- * opening a line, the line before). One pass, carrying the head token of the current line and of
- * the line before, so the cost is linear in the tokens.
+ * each their own id space: a `{` owned by a statement starting with that word, where the owner is
+ * the head of the `{`'s line, of the line before for a `{` opening its line, or of the line of the
+ * `(` a `)` just before the `{` closes (a signature split over lines). A declaration is the
+ * statement's shape, wherever it stands on its line: `room id=<a>`, `wall id=<w>`, `wall <category>
+ * id=<w>` or `wall <category> thickness`, the category on the `wall`'s own line; never after `set`
+ * or `against`. One pass, so the cost is linear in the tokens.
  */
 function declaredNames(tokens: Token[], offset: number): { names: Declared[]; scope: number } {
   const names: Declared[] = [];
   const stack: number[] = []; // per open `{`: the body it belongs to, or -1
+  const heads: number[] = []; // per token: the first token of its line
+  const parens: number[] = []; // open `(`
+  const opener = new Map<number, number>(); // `)` → its `(`
   let scope = -1;
-  let head = 0;
-  let prevHead = -1;
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]!;
     if (t.type === "eof") break;
-    if (i > 0 && t.line !== tokens[i - 1]!.line) [prevHead, head] = [head, i];
+    heads.push(i > 0 && t.line === tokens[i - 1]!.line ? heads[i - 1]! : i);
     const current = stack[stack.length - 1] ?? -1;
-    if (t.type === "lcurly") {
-      const owner = head === i ? prevHead : head;
+    const prev = tokens[i - 1];
+    if (t.type === "lparen") parens.push(i);
+    else if (t.type === "rparen") {
+      const o = parens.pop();
+      if (o !== undefined) opener.set(i, o);
+    } else if (t.type === "lcurly") {
+      const before = opener.get(i - 1);
+      const owner = before !== undefined ? heads[before]! : heads[i] === i ? (i > 0 ? heads[i - 1]! : -1) : heads[i]!;
       const opens = owner >= 0 && (isIdentTok(tokens[owner], "component") || isIdentTok(tokens[owner], "level"));
       stack.push(opens ? i : current);
     } else if (t.type === "rcurly") stack.pop();
     else if (
       (isIdentTok(t, "room") || isIdentTok(t, "wall")) &&
-      (head === i || tokens[i - 1]?.type === "lcurly" || tokens[i - 1]?.type === "rcurly")
+      !isIdentTok(prev, "set") &&
+      !isIdentTok(prev, "against")
     ) {
-      // `room id=a …`, `wall id=w …`, `wall exterior id=w …` (an id may follow a wall's category).
-      const lead = idAt(tokens, i + 1);
       const what = t.value as "room" | "wall";
-      const cat = what === "wall" ? (lead >= 0 ? lead + 1 : i + 1) : -1;
-      const id = lead >= 0 ? lead : cat >= 0 ? idAt(tokens, cat + 1) : -1;
-      if (id >= 0) names.push({ name: tokens[id]!.value, what, line: t.line, scope: current });
+      const lead = idAt(tokens, i + 1);
+      const cat = what === "wall" && lead < 0 ? i + 1 : what === "wall" ? lead + 1 : -1;
       const word = tokens[cat];
-      if (cat >= 0 && isIdentTok(word) && !["id", "between", "around", "thickness"].includes(word!.value))
-        names.push({ name: word!.value, what: "category", line: t.line, scope: current });
+      const isCategory =
+        cat >= 0 &&
+        isIdentTok(word) &&
+        word!.line === t.line &&
+        (isIdentTok(tokens[cat + 1], "thickness") || idAt(tokens, cat + 1) >= 0);
+      const id = lead >= 0 ? lead : isCategory ? idAt(tokens, cat + 1) : -1;
+      if (id >= 0) names.push({ name: tokens[id]!.value, what, line: t.line, scope: current, at: i });
+      if (isCategory) names.push({ name: word!.value, what: "category", line: t.line, scope: current, at: i });
     } else if (isIdentTok(t, "walls") && isIdentTok(tokens[i + 1], "from") && isIdentTok(tokens[i + 2], "rooms"))
-      for (const c of DERIVED_WALL_CATEGORIES) names.push({ name: c, what: "category", line: t.line, scope: current });
+      for (const c of DERIVED_WALL_CATEGORIES)
+        names.push({ name: c, what: "category", line: t.line, scope: current, at: i });
     if (t.end <= offset) scope = stack[stack.length - 1] ?? -1;
   }
   return { names, scope };
@@ -579,8 +596,8 @@ function referenceSlot(
 /**
  * The completion list of a reference slot (see {@link referenceSlot}): the room and wall ids this
  * file declares where the cursor can see them (a `component` or `level` body its own, the plan its
- * own), wall ids first after `on`, and after a `wall` clause the wall categories the file uses; a
- * room being declared on the cursor's line is not its own neighbour. An id is a `variable` (a name
+ * own), wall ids first after `on`, and after a `wall` clause the wall categories the file uses; the
+ * room a relational `room` statement declares is not its own neighbour. An id is a `variable` (a name
  * the plan binds) and a category an `enum` (a word from a vocabulary): a new {@link COMPLETION_KINDS}
  * member is a public-surface commitment bought for an icon.
  */
@@ -588,9 +605,10 @@ function referenceItems(source: string, tokens: Token[], anchor: number, offset:
   const slot = referenceSlot(source, tokens, anchor, offset);
   if (slot === null) return null;
   const { names, scope } = declaredNames(tokens, offset);
-  const line = tokens[anchor]!.line;
-  const own = new Set(names.filter((d) => d.line === line && d.what === "room").map((d) => d.name));
-  const visible = names.filter((d) => d.scope === scope && !own.has(d.name));
+  // `room id=study right-of ▸`: the room being declared is not its own neighbour.
+  const relational = ["right-of", "left-of", "below", "above"].includes(tokens[anchor]!.value);
+  const own = relational ? names.filter((d) => d.what === "room" && d.at < anchor).pop() : undefined;
+  const visible = names.filter((d) => d.scope === scope && !(d.what === "room" && d.name === own?.name));
   const of = (what: Declared["what"]): CompletionItem[] =>
     visible
       .filter((d) => d.what === what)

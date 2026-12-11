@@ -85,7 +85,7 @@ describe("LSP diagnostics = `archlang validate` (RM9.53)", () => {
     "  walls from rooms exterior 200 partition 100",
     "}",
   ].join("\n");
-  const TYPO = PLAN.replace("}", "  door between livng and hall at center width 800\n}");
+  const TYPO = `${PLAN.slice(0, -1)}  door between livng and hall at center width 800\n}`;
 
   const validate = async (src: string) => {
     const run = await runArch(["validate", "-", "--json"], { input: src });
