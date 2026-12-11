@@ -8,7 +8,9 @@ settles the open question of backlog UF.13, which ruling RM-D149 left under this
 
 A first draft converted each length to millimetres at resolve. An Opus red-team review showed
 that this fails: the compiler adds lengths again after resolve and decides shared edges with
-`===`. §2.1 keeps that result, because it is the reason for the design that replaced it.
+`===`. §2.1 keeps that result, because it is the reason for the design that replaced it. A second
+Opus round found no blocker. It found gaps, which are fixed below, and the open problems listed in
+§9. Those open problems are why this card is larger than it looked.
 
 ## 0. What exists today
 
@@ -94,16 +96,18 @@ plan written in whole millimetres today. `MODEL_RANGE_MM` is about 2.1 × 10⁷ 
 inside 2²⁵ units, so two existing guarantees still hold: ADR 0020's integer `orient2d` bound, and
 `frame.ts`'s law that a transform followed by its inverse returns the same bytes.
 
-Millimetres appear at two seams only:
+Millimetres appear only at the seams below:
 
 | Seam | What crosses it |
 |---|---|
-| **In:** compiler constants | Every millimetre constant the compiler applies to a plan passes through one function, `planLen(mm)`. It is the identity in a metric plan and `mm × 80/127` in an imperial one. This covers catalogue footprints, glyph and symbol sizes, default thicknesses and clearances, and lint thresholds. These are compiler values, not authored ones, so a fraction is fine, as `W / 3` is in a metric plan. A rough count on `8c9f537`: 69 named `*_MM` constants across 41 files under `src/`, plus the fixture catalogue (`src/fixtures-catalog.ts`) and unnamed inline numbers. This seam is most of the card's cost (§7). |
-| **Out:** reported numbers | `describe()`, Plan JSON, lint messages and the `MODEL_RANGE_MM` check read the plan's numbers through `mmOf(units)` (`× 127/80`) and format them with `src/num-format.ts`, as today. SVG geometry can stay in plan units under a once-scaled viewBox. The implementing PR picks whichever keeps the backends simplest. |
+| **In:** compiler constants | Every millimetre constant the compiler applies to a plan passes through one function, `planLen(mm)`. It is the identity in a metric plan and `mm × 80/127` in an imperial one. This covers catalogue footprints, glyph and symbol sizes, default thicknesses and clearances, and lint thresholds. `mm × 80/127` is not dyadic, so sums of such constants would depend on the order of addition (the second review measured 28.3 % of cases for common footprints). `planLen` therefore rounds its result to 1/1024 of a sixteenth, a dyadic lattice: sums stay exact and order-free, and each constant moves by under 0.002 mm. A count on `8c9f537`: 74 `const *_MM` definitions in 42 files under `src/`, the fixture catalogue (`src/fixtures-catalog.ts`), unnamed tolerances (`EPS = 0.5` in `src/furnish.ts:231`, `DEFAULT_TOL = 200` in `src/analyze/rooms.ts:18`, `DIM_INSIDE_EPS = 1` in `src/geometry.ts:108`) and hundreds of inline literals. This seam is most of the card's cost (§7). |
+| **Out:** reported numbers | `describe()`, Plan JSON, lint messages and the `MODEL_RANGE_MM` check read the plan's numbers through `mmOf(units)` (`× 127/80`) and format them with `src/num-format.ts`, as today. The exports declare millimetres and must convert too: DXF's `$INSUNITS` 4 (`src/export/dxf.ts:888-889`), PDF's 1 mm = 1 pt (`src/export/pdf.ts:16-18`) and the SVG sheet's `width="…mm"` (`src/backends/svg.ts:461`). So does `resolvePlan`, the public export that `archlang-3d` reads (ADR 0031, `packages/archlang-3d/src/adapter/adapt.ts:83`): its numbers stay millimetres, or the 3D preview comes out 1.5875× small. |
+| **Out:** source the compiler writes | Every emitter of `.arch` text writes imperial literals in an imperial plan, never bare numbers that the plan would then refuse or misread. That covers `finish` (`src/furnish.ts:1681`), Plan JSON to source (`src/plan-json/emit.ts`), fix producers and `reroll`. |
+| **Synthesized AST nodes** | Some mm constants enter as AST numbers at parse time, not through a constant: a `dim` without `offset` gets `{ t: "num", value: 300 }` (`src/elements/dim.ts:313`), and `src/ir/expand.ts:868` and `src/reroll.ts:228-229` do the same. Their provenance (§2.3) is a third kind, "compiler mm", read through `planLen`. |
 
 If the seam misses a constant, that value ends up 1.5875 times too large or too small, and
-nothing reports it. Two laws catch this (§7): the metric corpus is byte-identical through the
-seam, and an imperial plan describes to the same millimetres as its metric twin.
+nothing reports it. §7 lists three guards. None of them alone covers drawing-only constants, so
+the static gate is the one that matters most.
 
 **Quotients and midpoints stay fractional sixteenths,** just as `W / 3` and centres stay
 fractional millimetres in a metric plan. Nothing rounds inside the domain. A tiling built from
@@ -120,6 +124,7 @@ still records only source; it stays memoised as today, and no `PlanNode` is muta
 The evaluator reads that record:
 
 - **Metric root:** today's value, so no byte changes.
+- **Synthesized node** (a parser default, §2.2): read as compiler millimetres through `planLen`.
 - **Imperial root:** `12ft` is 2304 and `6in` is 96, computed exactly from the digits.
 - **Imperial root, off the lattice:** a literal that is not a whole number of sixteenths, such as
   `0.03in`, is refused with a fix offering the nearest sixteenth.
@@ -132,19 +137,23 @@ residue (4) for imperial plans.
 ### 2.4 Bare numbers
 
 In an imperial plan, a bare number is a count of sixteenths. That keeps `3 * 2ft` (6 ft) and
-`W / 2` right without the evaluator tracking dimensions, which it does not do today
-(`W_AREA_AS_LENGTH`, `src/expr.ts:89`, looks for one shape). Because the record says which
-literals were bare, the rule is stated per literal:
+`W / 2` right without the evaluator tracking dimensions. The evaluator does not track dimensions
+today: `W_AREA_AS_LENGTH` (`src/expr.ts:89`) looks for one shape only. Because the record says
+which literals were bare, a syntactic rule is possible. It is deliberately narrow:
 
-- **Refused** (`E_UNITLESS_LENGTH`, a working name): a bare non-zero literal that is a whole length
-  slot, or an operand of `+` or `-` with a length. Examples: `thickness 6`, `size 4000x3000`,
-  `W - 6`, `2ft + 100`. The fixes offer the inch reading (`6in`) and the sixteenth nearest to the
+- **Refused** (`E_UNITLESS_LENGTH`, a working name): a bare non-zero literal that is the whole of a
+  length slot or of one coordinate of a point. Examples: `thickness 6`, `size 4000x3000`,
+  `at (1200, 0)`. The fixes offer the inch reading (`6in`) and the sixteenth nearest to the
   millimetre reading.
-- **Allowed:** `0` anywhere, which covers `at (0,0)` and `(0,24ft)`. Also a bare factor or divisor
-  (`3 * 2ft`, `W / 2`), and any slot that is not a length (`rotate 90`, `open 0.5`, counts).
-- **Known gap:** `let T = 6` followed by `thickness T`, or a function parameter bound to a bare
-  number. A use-site check could follow one level of `let`, and the implementing PR may add it.
-  Closing the gap fully needs AF10's dimension work. The ADR records it as an accepted gap (D2).
+- **Allowed:** `0` anywhere. Also any bare literal inside a larger expression, and any slot that
+  is not a length (`rotate 90`, `open 0.5`, counts).
+- **The gap is wide.** A rule that refused `W - 6` would have to know that `W` is a length, and
+  that is dimension tracking. So `W - 6`, `2ft + 100`, `let T = 6` then `thickness T`, and the
+  corpus idiom `at (10800 + i * 3600, 0)` (`examples/classroom-block.arch:95`, `clinic.arch:131`,
+  `corner-cafe.arch:76`, `practice-office.arch:86`) all pass silently as sixteenths. A metric plan
+  pasted under `units imperial` is caught only where a coordinate is a single bare literal. This is
+  the strongest argument for D2(b): bare numbers become a type error once AF10's dimension work
+  lands. The ADR puts the choice to the owner.
 
 ### 2.5 Modules
 
@@ -157,18 +166,27 @@ An imperial module's `units` line is ignored, as today. Its literals take the ro
 
 A module that declares a different `units` from its root is reported once, naming both. Today the
 setting is ignored, but with only `mm` possible the two could never disagree. This is decision D7.
-The gap in §2.4 also applies inside a metric module, through a `let` bound to a bare number.
+In practice a metric library is unusable under an imperial root: its single-literal coordinates
+are refused, and its other bare numbers are misread (§2.4). D7 says so.
+
+**UF.13's machinery is off in an imperial root.** The lexer's imperial-literal count
+(`src/lexer.ts:84`, `src/import.ts:360`) and the near-miss bound of half a millimetre per literal
+(`src/opening-relation.ts:854`) assume per-literal rounding. In an imperial root no literal rounds,
+so the count is not used and the hint does not fire.
 
 ## 3. Budgets and range
 
-Each `planLen` and `mmOf` multiplication is charged to the step meter before it allocates
-(`MAX_EVAL_STEPS`, `src/expr.ts`). Only imperial plans pay, so a metric plan's step count does not
-move by a byte.
+Literal conversion in the evaluator is charged to the step meter before it allocates
+(`MAX_EVAL_STEPS`, `src/expr.ts`). `planLen` and `mmOf` mostly run in resolve, render, `describe`
+and lint, which have no evaluator meter. Each call is one multiplication per value that the stage
+already handles, so it adds no new loop. The implementing PR must still show that every such site
+sits inside work the existing budgets already bound. Only imperial plans pay, so a metric plan's
+step count does not move by a byte.
 
 `MODEL_RANGE_MM` is checked on `mmOf` of each coordinate, at the same statements as today.
 
-`drawCost` changes only where text gets longer (`12'-6 15/16"` against `3827`). The PR re-measures
-the text extents in `bounds()`.
+`drawCost` counts primitives, not characters (`src/draw-budget.ts:2-10`), so it does not change.
+Text gets longer (`12'-6 15/16"` against `3827`), so the PR re-measures text extents in `bounds()`.
 
 ## 4. Display
 
@@ -176,12 +194,12 @@ the text extents in `bounds()`.
 |---|---|
 | Dimension text | The measured length in sixteenths, rounded half away from zero to a whole sixteenth: `12'-6"`, `12'-6 1/2"`, `7 3/4"` (under a foot, inches only), `3/4"` (under an inch, the fraction only). Fractions are reduced. Authored lengths are integers, so they print exactly. |
 | `W_DIM_TEXT_MISMATCH` | It reads the author's `text` (`src/lint/rules/dims.ts:269-300`). In an imperial plan it also parses the feet-and-inches notation. That depends on the source, not the display. Because it is a change in `src/lint/**`, which the local core lane owns, sequence it there. |
-| Room area label and schedule | Square feet. The unrounded area in plan units² is multiplied by (127/80)² and divided by 92,903.04 (exact, since 1 sq ft = 0.09290304 m²). It is rounded once, to whole square feet (D3). Totals are summed unrounded and rounded once (RM9.1). RM9.45's area-basis label applies unchanged. |
+| Room area label and schedule | Square feet: the area in sixteenths² divided by 36,864 (16² × 144), which is exact on authored geometry. The route through m² misrounds exact half square feet (a 7ft × 6ft6in room is 45.5 sq ft but computes to 45.49999999999999). It is rounded once, to whole square feet (D3). Totals are summed unrounded and rounded once (RM9.1). RM9.45's area-basis label applies unchanged. |
 | Scale | The architectural series 1:48, 1:96 and 1:192, printed as `1/4" = 1'-0"` and so on, for both auto-fit and the title block (D5). An explicit `scale 1:50` still works. |
 | Scale bar | Feet above and metres below (HABS probe item 28). |
 | `describe()`, Plan JSON | Millimetres and m², as the existing `units: "mm"` already says. ADR 0027's area basis is unchanged. An imperial plan gains one additive key, `display_units: "imperial"`. The existing `units` field keeps its `"mm"` type and its schema `const` (D4). |
 | `lint()` messages | Millimetres, through `mmOf`, in the first step. Feet-and-inches wording would be a later card (D4). |
-| Plan JSON round trip | Authored lengths come back exactly: `mm × 80/127` returns the integer. Compiler-derived values, such as a catalogue footprint (`src/plan-json/to-json.ts:282`), come back only to within the formatter's 0.0005 mm. The imperial round-trip law is therefore stated on authored values (D4). |
+| Plan JSON round trip | Authored lengths come back exactly: `mm × 80/127` returns the integer. Plan JSON writes raw doubles (`src/plan-json/to-json.ts:280-283`, `src/plan-json/source-tokens.ts:10`), and `n × 127/80 × 80/127 === n` held for every n ≤ 2 × 10⁶ tested. Compiler-derived values, such as a catalogue footprint, sit on `planLen`'s lattice, so the law must be shown for them too, or stated on authored values only (D4). |
 
 ## 5. UF.13: `units mm` plans with imperial literals
 
@@ -198,10 +216,12 @@ Cases 1 and 2 come from RM9.61. Case 3 is UF.13's own repro, and case 4 is the r
 counterexample.
 
 1. **No half millimetres.** An imperial plan has `size 12ft6in x 10ft` rooms, a centred door and
-   `dims`. Every dimension string matches `^((\d+'-)?\d+( \d+/\d+)?|\d+/\d+)"$`, and none shows a
-   decimal millimetre. Room areas are in square feet.
+   `dims`. Every dimension string is normalised: feet, then inches 0–11, then a reduced
+   fraction with an odd numerator, as in `12'-6 1/2"`, `7 3/4"` or `3/4"`. The test parses each
+   string back to sixteenths and compares it with the measured length. A pattern match alone would
+   pass `1524"` or `12'-15"`. No string shows a decimal millimetre. Room areas are in square feet.
 2. **The grid respects imperial sizes.** In an imperial plan, `grid 50` is `E_UNITLESS_LENGTH`, and
-   its two fixes, from §2.4, are `grid 50in` and `grid 1.96875in` (the sixteenth nearest 50 mm). With
+   its two fixes, from §2.4, are `grid 50in` and `grid 1.9375in` (1 15/16 in, the sixteenth nearest 50 mm, which is 31.496 sixteenths). With
    `grid 1in`, `12ft6in` sizes are not snapped. Under `units mm`, `grid 50` behaves as today, byte for
    byte.
 3. **UF.13 #1273.** A `24ft` shell around two stacked `12ft` rooms, with a door on `b.bottom`,
@@ -218,25 +238,32 @@ counterexample.
   `describe()` and `lint()` SHA-256 and its step counts (the new-form law, pinned by test). The
   one listed exception: the `E_PARSE` text and `expected` list for `units <other>`
   (`src/parser.ts:1332`) change, in files that write an unsupported unit.
-- **Seam laws.** (1) The metric corpus passes through `planLen` and `mmOf` byte-identical. (2) The
-  twin law: take an imperial plan and its metric twin, with every authored length written as its
-  exact millimetres in decimals. Their `describe()` numbers agree to within 0.001 mm.
+- **Seam guards.** (1) The metric corpus passes through `planLen` and `mmOf` byte-identical. (2) A
+  static gate: a test that fails when a `*_MM` constant, or a numeric literal on a geometry path, is
+  read without `planLen`. This is the guard for drawing-only constants (sheet sizes, glyphs, hatch
+  pitch) and lint thresholds. (3) The twin law, limited to plans with no sums of authored
+  lengths. An imperial plan and its metric twin, written in exact-mm decimals, agree in
+  `describe()` to within 0.01 mm (a millimetre twin with sums has §2.1's drift itself).
 - **Exact predicates.** The exact-predicate tests run on imperial fixtures:
-  `test/arc-radius-exact.test.ts` and the joinery and tiling laws. In plan units their coordinates
-  are integers and halves, which ADR 0020's bound covers.
+  `test/arc-radius-exact.test.ts` and the joinery and tiling laws. Authored coordinates in
+  plan units are integers and halves. Constants on `planLen`'s 1/1024 lattice are dyadic, but they
+  are not integers, so the implementing PR must check that `orient2d` stays exact at that
+  resolution within the range (ADR 0022 §1 notes which tests are exact only on whole-mm geometry).
 - **`size:embed`.** Report the number on `main` and on the branch. If the budget would need raising,
   stop: that is the owner's call.
 - **Spec.** On `main` `8c9f537`, the rendered `spec.llm.md` is 29,758 UTF-16 units. The
-  `test/llm-spec-drift.test.ts:115` bound (`30_000 - 1 - 150`, the RM9.68 reserve) leaves 91 free.
+  `test/llm-spec-drift.test.ts:126` bound (`30_000 - 1 - 150`, the RM9.68 reserve) leaves 91 free.
   Adding `` `units imperial`: lengths exact in 1/16in, need ft/in; shown ft-in, areas sq ft.`` to
   rule 1 measures 81 units. The generated `units` line in the Structure block
   (`scripts/gen-llm-spec.ts`, from `SETTING_GRAMMAR`) adds about 9 more. That fits on its own, but
   not alongside RM9.86 (about 80, proposed in open PR #1426). Whichever lands second needs a trim
   card first (RM-D124). The cap and the 150-unit reserve are not raised.
 - **Generated artifacts.** The keyword set, grammar, spec and reference all come from `gen:*`.
-- **Size.** The card estimates 4 days. With the §2.2 seam we estimate 8–10 days (±50 %). Most of
-  the extra time goes to threading `planLen` through every millimetre constant and proving it with
-  the twin law. That extra cost is decision D0.
+- **Size.** The card estimates 4 days. With the §2.2 seams we estimate 10–15 days (±50 %). Most of
+  that time goes to threading `planLen` through every millimetre constant, inline ones included,
+  building the static gate, and moving the exports and source emitters. That extra cost is
+  decision D0. One way to split the card: first the seams with no syntax (a test-only unit factor,
+  so the metric corpus proves byte identity), then the syntax and the display.
 
 ## 8. Not proposed
 
@@ -245,3 +272,18 @@ counterexample.
 - Imperial display of a metric plan, or metric display of an imperial plan.
 - Imperial lint thresholds. Rules keep their sourced numbers, which enter through `planLen`.
 - A second imperial card (RM-D160).
+
+## 9. Open problems (second review, left for the implementing card)
+
+The review cap of two rounds is reached. These items are known and not yet designed:
+
+1. **The static gate's reach.** Inline numeric literals on geometry paths number in the hundreds.
+   Before any syntax lands, someone has to decide which of them are lengths and which are counts
+   or ratios.
+2. **Exactness at the 1/1024 lattice.** `orient2d` and the swing test need checking on non-integer
+   dyadic coordinates within the range (ADR 0022 §1).
+3. **Bare numbers.** D2(a) catches only single-literal coordinates and slots. Choosing D2(b) makes
+   AF10's dimension work a dependency.
+4. **Plan JSON round trip** for compiler-derived values on the `planLen` lattice.
+5. **Budgets.** Show, site by site, that seam calls in resolve, render, `describe` and lint sit
+   inside existing budgets.
