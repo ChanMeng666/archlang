@@ -28,6 +28,7 @@ import {
   type SceneSummary,
 } from "./describe.js";
 import type { Diagnostic } from "./diagnostics.js";
+import { r2 } from "./describe/shared.js";
 
 type Pt = { x: number; y: number };
 
@@ -520,11 +521,47 @@ export function diffPlans(sourceA: string, sourceB: string, opts: DescribeOption
   return diffSides(sourceA, sourceB, opts, opts);
 }
 
+/** A room's (or the plan's) area and net area on one side, as `describe()` gives them (m²). */
+export interface AreaFact {
+  area_m2: number;
+  net_area_m2?: number;
+}
+
+/**
+ * @internal The areas behind a diff (RM9.46), for `impact --json`: each room of either side by the
+ * id its {@link RoomChange} would carry (the after side's when the two sides pair), with the side(s)
+ * it is on, and the plan's totals on each side. Every figure is `describe()`'s own (rounded to
+ * 0.01 m²), so the report never disagrees with `describe` on either side.
+ */
+export interface DiffAreas {
+  rooms: Map<string, { before?: AreaFact; after?: AreaFact }>;
+  totals: { before: AreaFact; after: AreaFact };
+}
+
+const roomArea = (r: RoomSummary): AreaFact => ({
+  area_m2: r.area_m2,
+  ...(r.net_area_m2 !== undefined ? { net_area_m2: r.net_area_m2 } : {}),
+});
+const totalArea = (s: SceneSummary): AreaFact => ({
+  area_m2: s.totals?.floor_area_m2 ?? 0,
+  ...(s.totals?.net_floor_area_m2 !== undefined ? { net_area_m2: s.totals.net_floor_area_m2 } : {}),
+});
+
+/** `after − before`, rounded as `describe()` rounds an area, so `0.1 + 0.2` reads `0.3`. */
+export const areaDelta = (before: number, after: number): number => r2(after - before);
+
 /**
  * @internal {@link diffPlans} with each side read under its own options: `arch impact --against`
- * resolves each file's `import`s against its own directory. Not public API.
+ * resolves each file's `import`s against its own directory. With `areas`, also fills in the
+ * areas behind the diff ({@link DiffAreas}) when both sides resolve. Not public API.
  */
-export function diffSides(sourceA: string, sourceB: string, optsA: DescribeOptions, optsB: DescribeOptions): PlanDiff {
+export function diffSides(
+  sourceA: string,
+  sourceB: string,
+  optsA: DescribeOptions,
+  optsB: DescribeOptions,
+  areas?: DiffAreas,
+): PlanDiff {
   const { summary: before, autoRoomIds: autoBefore, fabric: fabricBefore } = describeWithAutoIds(sourceA, optsA);
   const { summary: after, autoRoomIds: autoAfter, fabric: fabricAfter } = describeWithAutoIds(sourceB, optsB);
   const base: PlanDiff = {
@@ -546,6 +583,16 @@ export function diffSides(sourceA: string, sourceB: string, optsA: DescribeOptio
   if (!base.ok) return base;
 
   const pairs = matchRooms(before.rooms, after.rooms, autoBefore, autoAfter);
+  if (areas) {
+    areas.totals = { before: totalArea(before), after: totalArea(after) };
+    for (const [a, b] of pairs) {
+      const key = (b ?? a)!.id;
+      const row = areas.rooms.get(key) ?? {};
+      if (a) row.before = roomArea(a);
+      if (b) row.after = roomArea(b);
+      areas.rooms.set(key, row);
+    }
+  }
   for (const [a, b] of pairs) {
     if (a && !b) base.rooms.push({ id: a.id, label: a.label, change: "removed", areaBeforeM2: a.area_m2 });
     else if (!a && b) base.rooms.push({ id: b.id, label: b.label, change: "added", areaAfterM2: b.area_m2 });
