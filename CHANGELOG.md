@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `schedule openings sizes` adds the width in centimetres to each door and window tag, for example `D01 90` and `W01 151`.
 
 - A plan that declares `scale` without `paper` now prints `NOT TO SCALE` in its title block. Lint reports `W_SCALE_WITHOUT_PAPER`, and `compile --json` reports whether the scale is physical in `summary.scale_true`.
+- The MCP `link` tool's answer where the installed core cannot make links carries `error_kind: "environment"`, and its description says when to use `compile` instead, that `ok:false` with `errors` still links, and gives an example call (card RM9.18).
 - The MCP `explain` tool's answer for an unknown code carries `error_kind: "arguments"`, and its description says when to use `fix` instead and gives an example call (card RM9.18).
 - The MCP `complete` tool's description says when to read the spec or `compile` instead, what an empty list and an offset past the end mean, and gives an example call (card RM9.18).
 - The MCP `finish` tool's `ok:false` (a plan that does not compile) carries `error_kind: "source"` and the errors in `diagnostics`. Its description says when to use `repair` or `compile` instead and gives an example call (card RM9.18).

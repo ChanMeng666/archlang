@@ -29,7 +29,10 @@ import { decodePlanHash, PLAYGROUND_ORIGIN, planLinks } from "@chanmeng666/archl
 import { describe, expect, it } from "vitest";
 import pkg from "../package.json" with { type: "json" };
 import { loadPlanLinks } from "../src/server.js";
-import { sha256Hex } from "../src/tools.js";
+import { registerTools, sha256Hex } from "../src/tools.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import {
   call,
   CLEAN,
@@ -1080,6 +1083,24 @@ describe("link tool", () => {
     const out = await call(client, "link", { source: broken });
     expect(out).toEqual({ ok: false, errors: 1, ...planLinks(broken), source_hash: sha256(broken) });
     expect(decodePlanHash(payloadOf(out.embed))).toBe(broken);
+  });
+
+  it("a host whose core cannot make links says so as an environment failure; the example links (RM9.18)", async () => {
+    const server = new McpServer({ name: "archlang-test", version: "0.0.0" });
+    registerTools(server, { loadLinks: async () => ({ ok: false, error: "no ./link here" }) });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    const client = new Client({ name: "archlang-mcp-test", version: "0.0.0" });
+    await client.connect(clientTransport);
+    const out = await call(client, "link", { source: TINY });
+    expect(out).toMatchObject({ ok: false, error_kind: "environment", error: "no ./link here" });
+    expect(out.playground).toBeUndefined();
+    const real = await connect();
+    const example = /Example: (\{.*?\})\. /.exec(
+      (await real.listTools()).tools.find((t) => t.name === "link")?.description ?? "",
+    )?.[1];
+    expect(example, "link's description carries an example call").toBeDefined();
+    expect(await call(real, "link", JSON.parse(example as string))).toMatchObject({ ok: true });
   });
 
   it("an installed core without the ./link export is reported as data, not a dead server", async () => {
