@@ -15,7 +15,11 @@ import { fileURLToPath } from "node:url";
 export const RULES = [
   // The rules that decide review depth, and everything that decides what CI checks.
   ["high", /^(scripts\/risk-tier\.mjs|REVIEW\.md|docs\/agents\/(commands|cloud)\.md)$/, "the review policy itself"],
-  ["high", /^\.github\/(workflows|actions)\/|^\.github\/(CODEOWNERS|dependabot\.yml)$/, "CI, release or ownership"],
+  [
+    "high",
+    /^\.github\/(workflows|actions|publish-tools)\/|^\.github\/(CODEOWNERS|dependabot\.yml)$/,
+    "CI, release or ownership",
+  ],
   ["high", /^(package\.json|vitest\.config\.ts|scripts\/check-[^/]+)$/, "what CI runs and checks"],
   [
     "high",

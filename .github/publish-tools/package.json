@@ -1,0 +1,8 @@
+{
+  "name": "archlang-publish-tools",
+  "private": true,
+  "description": "Open VSX publisher for .github/workflows/publish-openvsx.yml, installed from this lockfile with npm ci --ignore-scripts (backlog O.20).",
+  "dependencies": {
+    "ovsx": "1.3.0"
+  }
+}
