@@ -335,7 +335,21 @@ class DxfBuilder {
    */
   hatch(layer: string, loops: Point[][], fill: DxfFill): void {
     if (fill.boards) {
-      this.boardsHatch(layer, loops, fill.boards);
+      // A legend swatch re-frames the field as the SVG does: page = origin + zoom * field, so the
+      // seams fall where the swatch's tile draws them, not where the room's do.
+      const z = fill.zoom ?? 1;
+      const o = fill.origin ?? { x: 0, y: 0 };
+      const b = fill.boards;
+      const field =
+        fill.origin === undefined && z === 1
+          ? b
+          : {
+              width: z * b.width,
+              joint: z * b.joint,
+              angle: b.angle,
+              origin: { x: o.x + z * b.origin.x, y: o.y + z * b.origin.y },
+            };
+      this.boardsHatch(layer, loops, field);
       return;
     }
     const solid = isSolidFill(fill.material);

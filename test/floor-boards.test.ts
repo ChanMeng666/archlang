@@ -361,6 +361,22 @@ suite("floor boards — the legend", () => {
     expect(rows(compile(src, { noCache: true }).svg)).toEqual(["boards 240x7000, joint 1, along y"]);
   });
 
+  it("puts a seam through the DXF swatch, re-framed as the SVG's is", () => {
+    // Boards 2000 wide from x = 1845: in the plan the seams fall at 845 + 2000 k, none of them
+    // inside a swatch some 140 mm wide, so the swatch must carry its own frame and zoom.
+    const src = withLegend(boarded("floor boards 2000x7000 along y origin (1845,0)"));
+    const hatches = boardsHatches(toDxf(compile(src, { noCache: true }).scene!));
+    expect(hatches).toHaveLength(3);
+    for (const h of hatches) {
+      // Seams along y: vertical lines x = x0 + k * pitch over the hatch's loop.
+      const xs = group(h, "10").slice(1).map(Number);
+      const [x0, pitch] = [Number(group(h, "43")[0]), Number(group(h, "45")[0])];
+      const [lo, hi] = [Math.min(...xs), Math.max(...xs)];
+      const k = Math.ceil((lo - x0) / pitch);
+      expect(x0 + k * pitch).toBeLessThan(hi);
+    }
+  });
+
   it("gives a different joint its own row, and leaves a zero joint out of the name", () => {
     const src = withLegend(boarded()).replace(
       'label "Wohnzimmer" uses living floor boards 240x7000 joint 1 along y origin (1845,0)',
