@@ -108,11 +108,11 @@ describe("validate · next", () => {
   it("refuses an unknown lint or taste profile as data, naming the real ones", async () => {
     const client = await connect();
     const lint = await call(client, "validate", { source: CLEAN, profile: "no-such" });
-    expect(lint).toMatchObject({ ok: false });
+    expect(lint).toMatchObject({ ok: false, error_kind: "arguments" });
     expect(lint.error).toContain('unknown lint profile "no-such"');
     for (const p of LINT_PROFILE_NAMES) expect(lint.error).toContain(p);
     const taste = await call(client, "validate", { source: CLEAN, taste: "no-such" });
-    expect(taste).toMatchObject({ ok: false });
+    expect(taste).toMatchObject({ ok: false, error_kind: "arguments" });
     expect(taste.error).toContain('unknown taste profile "no-such"');
     for (const p of TASTE_PROFILE_NAMES) expect(taste.error).toContain(p);
   });

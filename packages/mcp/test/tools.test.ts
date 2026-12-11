@@ -928,6 +928,22 @@ describe("validate tool", () => {
     expect(gated.ok).toBe(false);
   });
 
+  it("a failed gate is a verdict, without error_kind, as is the example in its description (RM9.18)", async () => {
+    const client = await connect();
+    const verdict = await call(client, "validate", { source: 'plan "Bad" { room at (0,0) size 0x0 }' });
+    expect(verdict.ok).toBe(false);
+    expect("error_kind" in verdict).toBe(false);
+    expect(verdict.next).not.toBeNull();
+    const example = /Example: (\{.*?\})\. /.exec(
+      (await client.listTools()).tools.find((t) => t.name === "validate")?.description ?? "",
+    )?.[1];
+    expect(example, "validate's description carries an example call").toBeDefined();
+    // A shell-less room: strict fails it on its warnings, a verdict with `next`, not a wrong call.
+    const out = await call(client, "validate", JSON.parse(example as string));
+    expect(out).toMatchObject({ ok: false, strict: true });
+    expect("error_kind" in out).toBe(false);
+  });
+
   it("strict:true makes an advisory warning fail the gate", async () => {
     const client = await connect();
     expect((await call(client, "validate", { source: TINY })).ok).toBe(true);
