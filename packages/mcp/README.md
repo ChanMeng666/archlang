@@ -73,6 +73,14 @@ value given (`E_STALE_SOURCE`): write the returned `source` to the file, then pa
 `output_hash`. For a file that is valid UTF-8 and holds the text unchanged (a BOM and CRLF line
 ends included) the MCP hash and the CLI's agree.
 
+A failure a tool returns is `ok:false` with `error_kind`, which says what to change before calling
+again: `source` (the plan has error diagnostics), `arguments` (a call argument is wrong),
+`environment` (this server cannot produce that output) or `internal` (a bug in the tool; an exception
+the tool caught is also flagged `isError`). The tools are deterministic, so the same call fails the
+same way. Two refusals come before any tool runs and carry no `error_kind`: an argument the tool's
+schema refuses (`isError` text), and on the hosted server `E_INPUT_TOO_LARGE` or `E_RATE_LIMITED`.
+`compile` carries it now; the other tools follow (card RM9.18).
+
 | Tool | What it does |
 |------|--------------|
 | `compile` | Render source (or `plan_json`) to SVG, or to zero-dep ASCII (`format:"txt"`), Plan JSON as an object (`format:"json"`, the shape `plan_json` takes) or a PNG image (`format:"png"`, at `archlang preview`'s width unless `width` overrides it, within a clamped range; needs the optional `@resvg/resvg-js`, which the `.mcpb` bundle leaves out). `accessible`, `overlay:"circulation"` opt-ins. Returns output + diagnostics. A multi-storey plan returns every storey in `pages[]`; `level` renders one. |

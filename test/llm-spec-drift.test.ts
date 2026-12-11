@@ -108,6 +108,17 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     expect(spec.length).toBeLessThan(30_000);
   });
 
+  it("gives no shell or npx direction: both MCP servers serve it as archlang://spec (HX.5)", () => {
+    // Anthropic's MCP Directory review: the hosted server's text describes the tools and the
+    // authoring loop and never tells the assistant to run npx or the CLI from a shell. The
+    // instructions and `read_me` carry their own guards; this one covers the spec resource.
+    const spec = renderLlmSpec(exampleSources());
+    expect(spec).not.toMatch(/\bnpx\b/);
+    expect(spec).not.toMatch(/\bin a shell\b/i);
+    expect(spec).not.toMatch(/\brun `(?:npm|npx|arch|archlang)\b/i);
+    expect(spec).not.toMatch(/^```(?:bash|sh|shell)$/m);
+  });
+
   it("reserves at least 150 UTF-16 units for RM9.68", () => {
     const spec = renderLlmSpec(exampleSources());
     // RM9.68 (`floor boards`, #1323, RM-D180) owns this reserve. Only RM9.68 may lift
