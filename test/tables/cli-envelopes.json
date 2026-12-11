@@ -1,5 +1,5 @@
 {
-  "_reason": "RM9.54 (#1419): fix --json reports warnings it left unfixed as unfixedWarnings",
+  "_reason": "RM9.46: impact --json gains an additive totals key (PR #1428)",
   "rows": {
     "compile ok": ["bytes", "diagnostics", "format", "ok", "output", "summary"],
     "compile user": ["diagnostics", "format", "ok"],
@@ -116,7 +116,7 @@
     ],
     "reroll ok": ["ok", "source_hash", "suggestions"],
     "reroll user": ["ok", "source_hash", "suggestions"],
-    "impact ok": ["changed", "diagnostics", "held", "lets", "ok", "summary"],
+    "impact ok": ["changed", "diagnostics", "held", "lets", "ok", "summary", "totals"],
     "impact user": ["diagnostics", "ok"],
     "suggest ok": ["ok", "suggestions"],
     "suggest user": ["ok", "suggestions"],
