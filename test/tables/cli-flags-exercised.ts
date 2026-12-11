@@ -164,6 +164,7 @@ export const EXERCISED: Record<string, string> = {
   "fmt --json": "test/cli-commands.test.ts",
   "fmt --quiet": "TODO: no test passes --quiet to this command and asserts the stderr summary is gone",
   "repair --out": "test/cli-flag-matrix.test.ts",
+  "repair --import-root": "test/cli-fix-suggest.test.ts",
   "repair --expected-hash": "TODO: no test passes this flag to this command and asserts its effect",
   "repair --json": "test/cli.test.ts",
   "repair --quiet": "test/cli-flag-matrix.test.ts",

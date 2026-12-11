@@ -902,12 +902,13 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         description: "output file for the corrected source, or '-' for stdout (default: stdout)",
       },
       EXPECTED_HASH_FLAG,
+      IMPORT_ROOT_FLAG,
       JSON_FLAG,
       QUIET_FLAG,
     ],
     input: "<file.arch|->",
     output:
-      "corrected source + change log on stderr; exits 0 on a plan that does not parse (nothing is changed; the reason is in `unresolved[]` of --json)",
+      "corrected source + change log on stderr. If compilation fails at the destination, exits 2 and leaves the output file untouched, or echoes the original source on stdout. While isolating a failed batch, repair can leave moves that only work together in place. A stationary piece facing a moved target is reported even when its direction still works. --json reports the original source and unresolved reasons on an unparseable input (exit 0)",
     examples: [
       {
         cmd: "archlang repair plan.arch --json",
@@ -937,7 +938,8 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       QUIET_FLAG,
     ],
     input: "<file.arch|->",
-    output: "fixed source (to the input file or -o) + a unified diff and change log on stderr",
+    output:
+      "fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json)",
     examples: [
       {
         cmd: "archlang fix plan.arch --dry-run",

@@ -524,12 +524,13 @@ $ archlang fmt plan.arch --write
 
 explicit source-to-source corrector (furniture out of walls) + change log
 
-**Input:** `<file.arch|->` · **Output:** corrected source + change log on stderr; exits 0 on a plan that does not parse (nothing is changed; the reason is in `unresolved[]` of --json)
+**Input:** `<file.arch|->` · **Output:** corrected source + change log on stderr. If compilation fails at the destination, exits 2 and leaves the output file untouched, or echoes the original source on stdout. While isolating a failed batch, repair can leave moves that only work together in place. A stationary piece facing a moved target is reported even when its direction still works. --json reports the original source and unresolved reasons on an unparseable input (exit 0)
 
 | Flag | Does |
 | --- | --- |
 | `--out, -o <file\|->` | output file for the corrected source, or '-' for stdout (default: stdout) |
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
+| `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
 | `--json` | structured result on stdout, messages on stderr |
 | `--quiet, -q` | suppress human messages on stderr |
 
@@ -547,7 +548,7 @@ $ archlang repair plan.arch -o repaired.arch
 
 apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fixpoint)
 
-**Input:** `<file.arch|->` · **Output:** fixed source (to the input file or -o) + a unified diff and change log on stderr
+**Input:** `<file.arch|->` · **Output:** fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json)
 
 | Flag | Does |
 | --- | --- |
@@ -727,8 +728,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 186 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 186 KB of it (spec = the language, 30 KB; workflow = the agent loop, 36 KB; cli = every command, 38 KB; errors = the diagnostic catalog, 81 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 187 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 187 KB of it (spec = the language, 30 KB; workflow = the agent loop, 36 KB; cli = every command, 39 KB; errors = the diagnostic catalog, 81 KB) |
 | `--json` | structured result on stdout, messages on stderr |
 
 **Examples**
@@ -740,7 +741,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (81 KB) — read one section instead of paying for the whole 186 KB bundle
+# just the diagnostic catalog (81 KB) — read one section instead of paying for the whole 187 KB bundle
 $ archlang context --section errors
 ```
 

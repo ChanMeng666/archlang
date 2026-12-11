@@ -195,6 +195,18 @@ describe("arch repair", () => {
     );
   });
 
+  it("keeps the cycle fault alongside the facing error that refused its proposed seat", () => {
+    const source = SANDWICH.replace(
+      "\n  }",
+      "\n    furniture chair id=reader at (2000,700) size 100x100 facing b\n  }",
+    );
+    const r = repair(source);
+    expect(r.source).toBe(source);
+    const reasons = r.unresolved.filter((u) => u.id === "b").map((u) => u.reason);
+    expect(reasons).toContainEqual(expect.stringMatching(/during the proposed edit: .*cycles between 2 positions/));
+    expect(reasons).toContainEqual(expect.stringMatching(/left in place: moving b would produce E_FACING_MISS/));
+  });
+
   it("keeps the canonical seat of a cycle, whichever end it is handed", () => {
     // Both ends of the SQUEEZE cycle repair to the same arrangement. Before, each
     // repaired to the OTHER — which is what made the shipped plan a function of the

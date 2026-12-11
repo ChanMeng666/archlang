@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `arch repair --import-root <dir>` sets the root for resolving imports.
+- When `arch fix` applies no fixes and warnings remain, `--json` includes `unfixedWarnings` with the reason for each warning instance.
 - `schedule openings sizes` adds the width in centimetres to each door and window tag, for example `D01 90` and `W01 151`.
 
 - A plan that declares `scale` without `paper` now prints `NOT TO SCALE` in its title block. Lint reports `W_SCALE_WITHOUT_PAPER`, and `compile --json` reports whether the scale is physical in `summary.scale_true`.
@@ -16,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `arch repair` checks that its output compiles at the destination before a non-`--json` write. On refusal it exits 2, explains the cause on stderr and leaves the `-o` file untouched. In human stdout mode it echoes the original source unchanged. Core and MCP `repair` can hold back a furniture move that would introduce an error and report the piece and cause in `unresolved`.
 - The playground loads about 14.5 KB less compressed JavaScript on each of its three paths (backlog 3.20). The compiler path fell from 333,610 to 319,079 B gzip, the embed page from 319,648 to 305,127 B, and a first use from 438,247 to 423,739 B. Door and circulation diagnostics load with lint, and features such as the 3D preview load the Plan JSON exporter when they need it.
 - The README's animated card now matches the profile card and shows room areas, preliminary electrical and plumbing sheets from the independent `archlang-mep` package, and a turning 3D preview.
 

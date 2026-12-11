@@ -8,14 +8,14 @@
  * tool re-implements geometry and both stay byte-stable.
  */
 
-import { parse } from "./parser.js";
+import { parse, type ParseOutcome } from "./parser.js";
 import { link } from "./import.js";
 import { resolveAll } from "./ir.js";
-import type { ResolvedLevel, ResolvedPlan, RDoor, ROutdoor, RRoom, ROpening } from "./ir.js";
+import type { PlanResolution, ResolvedLevel, ResolvedPlan, RDoor, ROutdoor, RRoom, ROpening } from "./ir.js";
 import type { OutdoorKind, PlanNode, UseKind } from "./ast.js";
-import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
+import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
 import { groundWalkable, outdoorRing } from "./elements/outdoor.js";
-import { NULL_WORLD } from "./world.js";
+import { NULL_WORLD, type World } from "./world.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { capDiagnostics } from "./diagnostics.js";
 import type { Point } from "./ast.js";
@@ -175,11 +175,20 @@ export function resolvePlan(
   opts: AnalyzeOptions = {},
 ): { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode } {
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
-  const world = opts.world ?? NULL_WORLD;
+  return resolveParsed(source, parse(source, registry), registry, opts.world ?? NULL_WORLD, resolveAll);
+}
 
-  const { plan, diagnostics: parseDiags } = parse(source, registry);
-  const linked = plan ? link(plan, world, registry) : null;
-  const resolved = linked ? resolveAll(linked.plan, registry, world) : null;
+/** Shared link, resolve and diagnostic handling for analysis and unmemoised repair trials. */
+export function resolveParsed(
+  source: string,
+  { plan, diagnostics: parseDiags }: ParseOutcome,
+  registry: Registry,
+  world: World,
+  resolve: (ast: PlanNode, registry: Registry, world: World) => PlanResolution,
+  parseModule = parse,
+): ReturnType<typeof resolvePlan> {
+  const linked = plan ? link(plan, world, registry, parseModule) : null;
+  const resolved = linked ? resolve(linked.plan, registry, world) : null;
   // Capped as `compile()` caps them (EH-D8): at most MAX_DIAGNOSTICS, then one `E_DIAGNOSTIC_LIMIT`.
   const diagnostics: Diagnostic[] = capDiagnostics(
     [...parseDiags, ...(linked?.diagnostics ?? []), ...(resolved?.diagnostics ?? [])],
