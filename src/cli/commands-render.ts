@@ -190,24 +190,29 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   // ---- multi-storey: one sheet per level -----------------------------------------
   // `-o -` cannot mean "several drawings on one stream", so it is a usage error (exit 3)
   // unless `--level` picked a single storey — the same doctrine as `-o -` + `--json`.
-  if (r.pages) {
+  // A PDF or PNG may acquire a font warning during serialization, even on the last storey.
+  // Check before any write, including the first sheet of a multi-storey export.
+  const { pages, bytes } = args.strict && r.diagnostics.length ? {} : r;
+  if (pages) {
     if (args.o === "-") return stdoutMultiPage(io, "compile", r.levels);
-    return noted(await writePages(io, r.pages, r.diagnostics, source, input, format, args, r.dropped));
+    return noted(await writePages(io, pages, r.diagnostics, source, input, format, args, r.dropped));
   }
 
-  if (r.bytes === undefined) {
+  if (bytes === undefined) {
     const diagnostics = r.diagnostics;
     if (args.json) {
       emitJson(io, { ok: false, format, diagnostics: diagnostics.map((d) => diagnosticToJson(source, d)) });
     } else {
       emitDiagnosticsHuman(io, source, diagnostics, args.quiet);
       const n = diagnostics.filter((d) => d.severity === "error").length;
-      if (!args.quiet) io.stderr.write(`✗ compilation failed (${n} error${n === 1 ? "" : "s"})\n`);
+      if (!args.quiet) {
+        const reason = n ? `${n} error${n === 1 ? "" : "s"}` : "warnings under --strict";
+        io.stderr.write(`✗ compilation failed (${reason})\n`);
+      }
     }
     return EXIT.USER;
   }
 
-  const bytes = r.bytes;
   const diagnostics = r.diagnostics;
 
   // `--json` with no `-o` asked for no file — see {@link jsonNamesNoFile}.

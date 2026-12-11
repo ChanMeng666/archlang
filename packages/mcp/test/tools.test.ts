@@ -577,6 +577,37 @@ describe("fix tool (bounded fixpoint)", () => {
 // ---------------------------------------------------------------------------
 
 describe("compile tool", () => {
+  it.runIf(HAS_RESVG)("strict withholds the image on a PNG-only glyph warning", async () => {
+    const source = CLEAN.replace('label "Living"', 'label "ห้องครัว"');
+    const client = await connect();
+    const result = await pngCall(client, { source, format: "png", strict: true });
+    expect(result.content.map((block) => block.type)).toEqual(["text"]);
+    expect(payload(result)).toMatchObject({ ok: false, error_kind: "source" });
+    expect(codes(payload(result))).toEqual(["W_GLYPH_UNSUPPORTED"]);
+  });
+  it("strict refuses new output on compile and lint warnings, while clean output is identical", async () => {
+    const client = await connect();
+    for (const [source, code] of [
+      [TINY, "W_ROOM_DISCONNECTED"],
+      ['plan "Empty" {}', "W_EMPTY_PLAN"],
+    ] as const) {
+      const plain = await call(client, "compile", { source });
+      expect(plain.ok).toBe(true);
+      expect(await call(client, "compile", { source, strict: false })).toEqual(plain);
+      for (const format of ["svg", "txt", "json", "png"]) {
+        const result = await pngCall(client, { source, format, strict: true });
+        const out = payload(result);
+        expect(out).toMatchObject({ ok: false, format, error_kind: "source" });
+        expect(codes(out)).toContain(code);
+        expect(out).not.toHaveProperty("output");
+        expect(out).not.toHaveProperty("pages");
+        expect(result.content.map((block) => block.type)).toEqual(["text"]);
+      }
+    }
+    const plain = await call(client, "compile", { source: CLEAN });
+    expect(plain.ok).toBe(true);
+    expect(await call(client, "compile", { source: CLEAN, strict: true })).toEqual(plain);
+  });
   it("accepts `plan_json` instead of `source`", async () => {
     const out = await call(await connect(), "compile", {
       plan_json: {

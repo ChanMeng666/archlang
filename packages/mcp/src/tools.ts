@@ -290,6 +290,7 @@ async function pngResult(
   meta: Record<string, unknown>,
   diagnostics: ReturnType<typeof diagnosticToJson>[],
   requestedWidth: number | undefined,
+  strict: boolean | undefined,
 ) {
   // The catalogued code rides INSIDE `diagnostics`, as the CLI reports it; `code` repeats it at
   // the top level for a caller that reads only that.
@@ -317,6 +318,8 @@ async function pngResult(
     if (isOptionalDepError(e)) return unavailable();
     return failed("internal", { format: "png", error: (e as Error).message ?? String(e), ...meta, diagnostics });
   }
+  if (strict && warnings.length)
+    return failed("source", { format: "png", ...meta, diagnostics: [...diagnostics, ...toJson(source, warnings)] });
   // The size the image actually has, read from its IHDR chunk rather than restated.
   const png = Buffer.from(bytes);
   const text = JSON.stringify(
@@ -457,6 +460,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     };
 
   const compileInput = {
+    strict: z
+      .boolean()
+      .optional()
+      .describe(
+        "Check the whole plan with lint. Any warning returns a source failure with diagnostics and no output. Defaults to false.",
+      ),
     source: z.string().optional().describe('ArchLang source (a `plan "…" { … }`). Provide this OR plan_json.'),
     plan_json: z
       .record(z.string(), z.any())
@@ -538,6 +547,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       });
       const diags = toJson(r.source, diagnostics);
       if (errorCount(diagnostics) > 0 || !scene) return failed("source", { format, diagnostics: diags });
+      if (a.strict) {
+        const checked = [...diags, ...toJsonWithRule(r.source, lint(r.source))];
+        if (checked.length) return failed("source", { format, diagnostics: checked });
+      }
       // `json` is the plan's model, not a drawing of the Scene: the same projection `plan_json`
       // reads back, one document per storey exactly as the drawing formats have one page each.
       const projection = format === "json" ? planToJson(r.source) : undefined;
@@ -581,7 +594,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         if (!want)
           return failed("arguments", { format, error: `no level ${a.level} in this plan`, levels, diagnostics: diags });
         if (format === "png")
-          return pngResult(r.source, want.scene, want.svg, { level: want.level, levels }, diags, a.width);
+          return pngResult(r.source, want.scene, want.svg, { level: want.level, levels }, diags, a.width, a.strict);
         return json({
           ok: true,
           format,
@@ -595,7 +608,15 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       }
       // One image per call: a multi-storey plan draws its lowest storey and names the rest.
       if (format === "png")
-        return pngResult(r.source, scene, svg, pages ? { levels: pages.map((p) => p.level) } : {}, diags, a.width);
+        return pngResult(
+          r.source,
+          scene,
+          svg,
+          pages ? { levels: pages.map((p) => p.level) } : {},
+          diags,
+          a.width,
+          a.strict,
+        );
       return json({
         ok: true,
         format,

@@ -18,7 +18,7 @@ This skill is a workflow, not a language reference. Run `archlang spec` for the 
 
 - Run the `archlang` CLI commands below and no other program.
 - Change the one `.arch` file the user asked you to edit (`plan.arch` below). If the user has not
-  named it, ask. Besides it, write only the drawings the CLI renders and the `.bak` copy that
+  named it, ask. Besides it, write only the working copy `new.arch`, the drawings the CLI renders and the `.bak` copy that
   `--backup` keeps.
 - The user's explicit instructions take priority over these steps.
 
@@ -36,24 +36,32 @@ This skill is a workflow, not a language reference. Run `archlang spec` for the 
    edit, not the lock. If no edit does what was asked with the locks still, the request
    contradicts the plan: see "When the request contradicts the plan" below. A lock names elements
    by the `id=` written in the source (an unnamed one is refused with `E_LOCK_UNNAMED`).
+   Read `diagnostics.broke` even when impact exits 0. If `diagnostics.broke` contains a validity warning
+   introduced by this edit, stop. Examples include a room with no route or door (`W_ROOM_UNREACHABLE`,
+   `W_ROOM_DISCONNECTED`), a room or wall outside the shell (`W_ROOM_OUTSIDE_SHELL`, `W_WALL_OUTSIDE_SHELL`),
+   an opening longer than its wall (`W_OPENING_LONGER_THAN_WALL`) or floor area with no owner
+   (`W_FLOOR_UNASSIGNED`). Do not write the copy back to `plan.arch`. In your report, name the affected
+   element, give the measured gap and the nearest valid change (for access, say which route or connection
+   is missing). Wait for the user to decide.
 3. **Read only what the change touches.** `archlang describe plan.arch --room <ids> --json` returns
    those rooms with the doors, windows and furniture that touch them.
    `archlang describe plan.arch --select freedom --json` says which positions the author typed
    (`absolute`) and which the compiler derives. Change a typed number; a derived one moves by
    itself when the thing it depends on moves.
 4. **Read the language for the forms you will write.** `archlang spec`.
-5. **Make the smallest edit.** Change the statements the request names and leave the rest as they
+5. **Make the smallest edit in `new.arch`.** Change the statements the request names and leave the rest as they
    are: same ids, same order, same comments. Do not reformat the file and do not rewrite
    statements you were not asked to change. When a room changes size, check the walls, doors,
    windows and neighbouring rooms that share its edges.
-6. **Compile.** `archlang compile plan.arch -o plan.svg --json`. If `ok` is false, preview the
-   mechanical fixes with `archlang fix plan.arch --dry-run --json` and read the diff before you apply
-   them with `archlang fix plan.arch --backup`.
+6. **Compile the copy.** `archlang compile new.arch -o plan.svg --json`. If `ok` is false, preview the
+   mechanical fixes with `archlang fix new.arch --dry-run --json` and read the diff before you apply
+   them with `archlang fix new.arch --backup`.
 7. **Move furniture out of the way if needed.** If the edit pushed a piece into a wall, a doorway
-   or a door swing, `archlang repair plan.arch -o plan.arch` moves it. Read `unresolved` for the pieces
+   or a door swing, `archlang repair new.arch -o new.arch` moves it. Read `unresolved` for the pieces
    it could not move.
-8. **Verify the change and nothing else.** Run the two commands from step 1 again, and
-   the `impact` check from step 2 on the edited file. The rooms you meant to change differ as
+8. **Verify the change and nothing else.** Run the two commands from step 1 on `new.arch`, then compare
+   the final copy with the original using `impact` with `--against plan.arch` and the same locks.
+   Apply the stop rule from step 2 before copying the checked text to `plan.arch`. The rooms you meant to change differ as
    intended. Every other room has the same area and the same connections. No diagnostic is new
    unless the request causes it; if one is, tell the user. A new diagnostic that means the request
    cannot hold (a room outside the outline, a door that does not fit its wall) is a contradiction:

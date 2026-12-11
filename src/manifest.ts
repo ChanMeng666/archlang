@@ -400,12 +400,7 @@ const THEME_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
 }));
 
 /**
- * The render pipeline's flag set. `compile` and `watch` share it byte-for-byte
- * because `cmdWatch` re-enters `cmdCompile` on every save — it honors literally
- * everything compile does, so it must declare it (the parser rejects the rest).
- *
- * `--view` is the ONE exception and therefore lives in {@link COMPILE_ONLY_FLAGS}: a
- * watcher exists to re-render a plan you are editing, and an axonometric is not that.
+ * Render flags shared by `compile` and `watch`, which re-enters `cmdCompile` on every save.
  */
 const COMPILE_FLAGS: ManifestFlag[] = [
   OUT_FLAG,
@@ -427,8 +422,19 @@ const COMPILE_FLAGS: ManifestFlag[] = [
   QUIET_FLAG,
 ];
 
-/** {@link COMPILE_FLAGS} plus `--view`, which `watch` deliberately does not take. */
-const COMPILE_ONLY_FLAGS: ManifestFlag[] = /* @__PURE__ */ pure(() => [...COMPILE_FLAGS, VIEW_FLAG]);
+const STRICT_FLAG: ManifestFlag = {
+  flag: "--strict",
+  alias: "--fail-on-warning",
+  description: "advisory warnings fail too (exit 2)",
+};
+const COMPILE_ONLY_FLAGS: ManifestFlag[] = /* @__PURE__ */ pure(() => [
+  ...COMPILE_FLAGS,
+  VIEW_FLAG,
+  {
+    ...STRICT_FLAG,
+    description: "check compile and lint diagnostics before output; any warning exits 2 and writes nothing",
+  },
+]);
 
 /**
  * The command table. Keys MUST cover exactly the verbs the CLI's `main()`
@@ -454,6 +460,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         note: "check it compiles and WRITE NOTHING (no -o names a file) — reports written:false, bytes, diagnostics, summary",
       },
       { cmd: "archlang compile plan.arch", note: "render SVG next to the input (plan.svg)" },
+      {
+        cmd: "archlang compile plan.arch --strict -o plan.svg",
+        note: "write the drawing only if the plan passes without warnings",
+      },
       { cmd: "archlang compile - -o - < plan.arch", note: "compile source from stdin straight to SVG on stdout" },
       {
         cmd: "archlang compile plan.arch -f json -o plan.json",
@@ -655,7 +665,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     name: "validate",
     summary: "parse + resolve + lint, no render (is it valid & sound?)",
     flags: [
-      { flag: "--strict", alias: "--fail-on-warning", description: "advisory warnings fail too (exit 2)" },
+      STRICT_FLAG,
       GRAPH_FLAG,
       INTENT_FLAG,
       FEEDBACK_FLAG,

@@ -288,3 +288,27 @@ describe("a request that contradicts the plan (RM9.44)", () => {
     expect(body).toContain("Do not pick a default for them.");
   });
 });
+
+it("checks new validity warnings on the copy before writing the edit (RM9.43)", () => {
+  const body = frontmatter(read("archlang-edit-plan")).body;
+  const beforeWrite = body
+    .slice(body.indexOf("2. **Choose the locks"), body.indexOf("8. **Verify"))
+    .replace(/\s+/g, " ");
+  for (const code of [
+    "W_ROOM_UNREACHABLE",
+    "W_ROOM_OUTSIDE_SHELL",
+    "W_WALL_OUTSIDE_SHELL",
+    "W_OPENING_LONGER_THAN_WALL",
+    "W_FLOOR_UNASSIGNED",
+  ]) {
+    expect(beforeWrite).toContain(code);
+  }
+  expect(beforeWrite).toContain("If `diagnostics.broke` contains a validity warning introduced by this edit");
+  expect(beforeWrite).toContain("Do not write the copy back to `plan.arch`.");
+  expect(beforeWrite).toContain("name the affected element, give the measured gap and the nearest valid change");
+  expect(beforeWrite).toContain("Wait for the user to decide.");
+  const umbrella = frontmatter(read(UMBRELLA)).body.replace(/\s+/g, " ");
+  expect(umbrella).toContain(
+    "If `diagnostics.broke` shows a new validity warning, follow the edit-plan skill: keep the copy separate",
+  );
+});

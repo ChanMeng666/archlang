@@ -11,6 +11,7 @@ import { resolve as resolvePath } from "node:path";
 import { spawnSync } from "node:child_process";
 import {
   compile,
+  lint,
   renderPng,
   renderPngFromSvg,
   renderAscii,
@@ -374,6 +375,11 @@ export async function renderArtifact(
     ...(args.theme !== undefined && Object.hasOwn(THEMES, args.theme) ? { theme: THEMES[args.theme]! } : {}),
   });
   const levels = pages?.map((p) => p.level) ?? [];
+  // Gate the whole plan before selecting storeys, projecting Plan JSON or loading a renderer.
+  if (args.strict) {
+    const checked = hasErrors(diagnostics) ? diagnostics : [...diagnostics, ...lint(source, { world })];
+    if (checked.length) return { diagnostics: checked, levels };
+  }
   if (hasErrors(diagnostics) || !scene) {
     // A broken plan. With `--error-svg`, `svg` holds the error card — serialize it
     // (as SVG, or rasterized to PNG) so the caller still gets an image; the
