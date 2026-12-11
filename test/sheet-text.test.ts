@@ -333,6 +333,7 @@ suite("sheet text: the decimal mark", () => {
     // Nothing the plan did not write still has a point in a number.
     const rest = b.filter((t) => /\d\.\d/.test(t) && !authored.some((s) => t.includes(s)));
     expect(rest).toEqual([]);
+    expect(drawn(COMMA.replace("  scale 1:12.5", "  paper A0\n  scale 1:12.5"))).toContain("1:12,5");
     // Every site is in this plan: stamps, cells, dims, the scale row, the legend, the width cell.
     for (const t of [
       "3,6 m²",
@@ -342,7 +343,7 @@ suite("sheet text: the decimal mark", () => {
       "1000,5",
       "300,5",
       "900,5",
-      "1:12,5",
+      "NOT TO SCALE",
       "brick x1,5 @22,5°",
     ])
       expect(b, t).toContain(t);

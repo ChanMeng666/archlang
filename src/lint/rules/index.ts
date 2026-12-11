@@ -6,7 +6,7 @@
 
 import type { LintRule } from "../context.js";
 import { aliasMatch } from "./alias-match.js";
-import { annotationOverlap, thicknessUnplaced, titleOverflow } from "./annotations.js";
+import { annotationOverlap, scaleWithoutPaper, thicknessUnplaced, titleOverflow } from "./annotations.js";
 import { roomNoClearPath } from "./circulation.js";
 import { dimInside, dimOverlap, dimTextMismatch, openingNotDimensioned } from "./dims.js";
 import { circuitousPath, pathTooNarrow } from "./circulation-facts.js";
@@ -235,6 +235,7 @@ export const LINT_RULES: readonly LintRule[] = [
   // A hob without the worktop NKBA guideline 17 asks either side of it (product roadmap RM9.6,
   // coverage class CV11). Appended LAST, so no existing diagnostic moves within the array.
   hobNoLanding,
+  scaleWithoutPaper,
 ];
 
 export type { LintContext, LintRule } from "../context.js";

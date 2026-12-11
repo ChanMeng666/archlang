@@ -65,6 +65,7 @@
  */
 
 import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { inflateSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { historicalNorth, layoutChrome } from "../src/chrome-layout.js";
@@ -80,6 +81,8 @@ import { FLOOR_TINT_MATERIAL, roomFloorFill } from "../src/elements/room.js";
 import { groundMaterial, groundTintUnder, isGroundSurfacePattern } from "../src/elements/outdoor.js";
 import { tintUnderPattern } from "../src/sheet-tables.js";
 import { DEFAULT_THEME, mergeTheme, THEMES, type Theme } from "../src/theme.js";
+import { examples } from "./helpers/corpus.js";
+import { worldFor } from "./helpers/world.js";
 
 async function hasPdfkit(): Promise<boolean> {
   try {
@@ -302,6 +305,31 @@ describe("PDF export", () => {
   }
 
   const scene = sceneOf(ROOM);
+
+  for (const file of examples()) {
+    const source = readFileSync(file, "utf8");
+    const plan = parse(source).plan;
+    if (!plan?.scale) continue;
+    const scale = plan.scale;
+    it(`prints an accurate scale on every page of ${file}`, async () => {
+      const result = compile(source, { world: worldFor(dirname(file)) });
+      expect(result.errors).toEqual([]);
+      for (const page of result.pages?.map((p) => p.scene) ?? [result.scene!]) {
+        const pdf = await toPdf(page);
+        const strings = pdfStrings(pdf);
+        const row = strings.indexOf("SCALE");
+        expect(row).toBeGreaterThanOrEqual(0);
+        expect(strings[row + 1]).toBe(plan.paper ? scale : "NOT TO SCALE");
+        if (plan.paper) {
+          const [width, height] = mediaBox(pdf);
+          const pointsPerMm = 72 / 25.4 / Number(scale.split(":")[1]);
+          for (const measured of [width / page.width, height / page.height]) {
+            expect(Math.abs(measured / pointsPerMm - 1)).toBeLessThanOrEqual(0.001);
+          }
+        }
+      }
+    });
+  }
 
   it("produces a valid PDF (magic header + EOF trailer)", async () => {
     const pdf = await toPdf(scene);

@@ -227,7 +227,7 @@ describe("a wide summary and a failing later tier", () => {
     try {
       const graph = join(dir, "g.json");
       writeFileSync(graph, JSON.stringify({ "no-such-room": ["hall"] }));
-      const r = runIn(cmdValidate, ["examples/two-bed.arch", "--json", "--graph", graph]);
+      const r = runIn(cmdValidate, ["examples/one-room.arch", "--json", "--graph", graph]);
       const j = JSON.parse(r.stdout) as { summary: string; ok: boolean; diagnostics: unknown[] };
       expect(r.exit).toBe(2);
       expect(j.ok).toBe(false);
@@ -275,7 +275,7 @@ describe("the text report opens with the line", () => {
 
   it("--quiet drops it, and a clean plan prints no summary line (the ok line says it)", async () => {
     expect((await cli(["lint", "-", "--quiet"], WARN)).stderr).toBe("");
-    const clean = await cli(["lint", "examples/two-bed.arch"]);
+    const clean = await cli(["lint", "examples/one-room.arch"]);
     expect(clean.stderr).not.toMatch(/warning/);
     expect(clean.stdout).toBe("✓ ok\n");
   }, 60_000);

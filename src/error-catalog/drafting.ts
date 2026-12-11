@@ -166,6 +166,13 @@ export const DRAFTING_ENTRIES = defineEntries({
     "dims auto all\nwall id=w1 exterior thickness 200 { (0,0) (6000,0) (6000,4000) (2000,6000) (0,4000) close }\nwindow on w1 at 12000 width 1200   # lint: on the angled wall, no chain can measure it",
     "dims auto all\nwall id=w1 exterior thickness 200 { (0,0) (6000,0) (6000,3000) (2000,6000) (0,4000) close }\nwindow on w1 at 11500 width 1200\ndim (4360,4230)->(3640,5190) offset 0   # fixed: a hand dim, jamb to jamb, on the angled wall",
   ),
+  W_SCALE_WITHOUT_PAPER: w(
+    "The declared scale has no paper size.",
+    "Without a paper size the page follows the drawing's extent. The title block reads NOT TO SCALE and the scale bar still measures model distances.",
+    "Add `paper A3` to print at the declared scale, or use `archlang finish` to choose a sheet.",
+    "scale 1:50\nroom at (0,0) size 4000x3000",
+    "paper A3\nscale 1:50\nroom at (0,0) size 4000x3000",
+  ),
   W_SCALE_OVERFLOW: w(
     "The drawing does not fit the declared paper at the declared scale.",
     "The plan declares a `paper` size, so `scale` is operative: the building's outer-face extent has to fit the sheet minus the margins the page keeps around it: the sheet margin on each side, grown where the `dims auto` chains (on the sides that mode draws them) or the positioning-axis bubbles stand further out, and at the bottom grown to hold the chrome band (scale bar + title block) and the margin-table row that `schedule rooms` / `legend` occupy below it. At the scale in force it does not. Your scale is NEVER silently overridden — a drawing is issued at the scale printed in its own title block — so nothing is clipped: the page keeps its margins and grows past the paper where the drawing needs the room. It can grow by less than the overflow quoted, or not at all, where the fit reserves room the page does not draw: a `dims auto` band no chain runs along, or another storey's deeper margin tables. Note that the SHEET FURNITURE counts, not just the building: adding a schedule to a tight sheet can raise this with no change to the plan's geometry. Advisory: an oversize sheet you intend to trim or tile is legitimate.",
