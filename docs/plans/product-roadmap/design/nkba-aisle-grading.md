@@ -15,7 +15,8 @@ the numbers do not carry across:
 | Unnamed; its foreword bases the code references on the 2015 IRC | *Kitchen Planning Guidelines with Access Standards*, NKBA's own PDF, `kb.nkba.org/uploads/2022/05/Kitchen-Planning-Guidelines.pdf` (36 pages; SHA-256 `13fc8e06…4a1a4380`) | **Guideline 6, Work Aisle** (p. 6): "at least 42″ (1067 mm) for one cook and at least 48″ (1219 mm) for multiple cooks. Measure between the counter frontage, tall cabinets, and/or appliances." | **Guideline 7, Walkway** (p. 8): "at least 36″ (914 mm)" |
 | Fourth edition, © 2022 | *Kitchen & Bath Planning Guidelines With Support Spaces and Accessibility*, Fourth Edition: NKBA's own extract for its design competition, `kb.nkba.org/uploads/2023/05/2023-DC-Guidelines-1.pdf` (47 pages; SHA-256 `7462fded…07e44141`) | **1.6, Work Zone Clearances at Activity Centers** (p. 17): "between 48″ (1 220 mm) to 52″ (1 320 mm) wide", "measured from the edge of each obstacle, work surface edge, and/or equipment handle"; "Clearances at activity centers do not include passageways." | **1.7, Passageways** (p. 22): "a minimum 36″ (915 mm) wide unobstructed clear floor area with a minimum ceiling height of 80″ (2 030 mm) that is not planned within a circulation zone at activity centers"; "No obstacle should project into the passageway by more than 4″ (100 mm)." |
 
-Page numbers are the PDFs' printed page numbers, which equal their page indexes. Both files
+For the cited pages, the printed page number equals the PDF's page index (the extract mixes summary
+pages with the book's own pages elsewhere). Both files
 were read on 2026-12-11. The shipped `hobLandingMm` source (`src/lint/provenance.ts`, guideline
 17) is the first PDF; this card does not touch it.
 
@@ -47,10 +48,15 @@ entrance into a room on the circulation grid and reports its unavoidable pinch, 
 (`convention`). It is a route between rooms. It does not measure the floor between two runs of
 units inside a kitchen, and it does not know which pieces are activity centers.
 
-- **1.6** measures what no rule measures today: the clear width in front of an activity center
-  (sink, hob, fridge, dishwasher, worktop), from the front of the run to the opposite run, an
-  island or a wall. No overlap with `W_PATH_TOO_NARROW`, which would still report a kitchen whose
-  aisle is 1000 mm as passable.
+- **1.6** measures the clear width in front of an activity center (sink, hob, fridge,
+  dishwasher, worktop), from the front of the run to the opposite run, an island or a wall.
+  `W_PATH_TOO_NARROW` does not take that measure: it would pass a kitchen whose aisle is 1000 mm.
+  `W_FURN_CLEARANCE` (`src/error-catalog/furniture-checks.ts`) comes nearest: it checks the
+  catalogue's use-space in front of a fixture (550 mm for the kitchen pieces) against
+  free-standing pieces only, so a fixed run or a wall opposite is not measured, and its depth is
+  the catalogue's, not NKBA's. A 1.6 rule would measure the gap to anything solid opposite; where
+  both report, the 1.6 rule's depth contains the use-space, so the rule card must say whether one
+  silences the other.
 - **1.7** is a route width. Inside a kitchen it is the same kind of measure `W_PATH_TOO_NARROW`
   takes, with a larger number (915 mm against 700 mm) and a rule the grid cannot read (the 4 in
   projection). A second rule would report the same pinch twice under two codes.
@@ -74,7 +80,8 @@ units inside a kitchen, and it does not know which pieces are activity centers.
 3. **The UK has its own figure.** Approved Document M, Volume 1 (2015 edition incorporating 2016
    amendments, the gov.uk PDF), M4(2) paragraph 2.24(b), printed p. 18: "A minimum 1200mm clear
    space is provided in front of and between all kitchen units and appliances." Read in the
-   official PDF: `V`. It measures the same thing as 1.6, so the same rule can carry it in
+   official PDF: `V`. It measures a similar width (in front of and between all units and
+   appliances, where 1.6 names activity centers), so the same rule can carry it in
    `uk-residential-advisory` with its own source. M4(2) is an optional requirement, so it stays
    advisory there too.
 

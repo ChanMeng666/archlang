@@ -24,8 +24,11 @@ a hot water cylinder, boiler or heat exchanger." What counts toward it:
 - 10(h): a built-in wardrobe counts toward the bedroom area, and only "the built-in area in excess
   of 0.72m2 in a double bedroom and 0.36m2 in a single bedroom counts towards the built-in storage
   requirement".
-- 10(f), 10(g): storage under 1.5 m headroom is counted, at 50 % between 900 and 1500 mm and not
-  at all under 900 mm; the area under a stair used for storage is taken as 1 m².
+- 10(f), 10(g) are written about the Gross Internal Area, not about Table 1's storage column:
+  an area under 1.5 m headroom used solely for storage is counted in the GIA, at 50 % between 900
+  and 1500 mm and not at all under 900 mm, and the area under a stair used for storage is taken as
+  1 m² of the GIA. Reading the same weights into the storage figure is an inference this record
+  makes, not the text; a rule must say so or not rely on it.
 
 The figure is per dwelling, not per bedspace: the card's wording "per bedspace" (and the audit's)
 should read "per dwelling, by bedrooms". The 2014 draft's methodology (Annex A ¶10) allows 0.5 m²
@@ -68,18 +71,24 @@ not a clearance a dwelling must meet. Neither gives a rule a threshold.
   side and the foot of the bed. (d) All single and twin bedrooms can provide a clear access zone a
   minimum 750mm wide to one side of each bed." 2.25(a) adds a 750 mm route from the doorway to the
   window. The note: beds are taken at the sizes of the furniture schedule in Appendix D.
-- M4(3), paragraph 3.35 (printed p. 38): a 1000 mm zone to both sides and the foot of the
-  principal double bed, one side and the foot of every other double, one side of each single or
-  twin bed, plus 1200 × 1200 mm manoeuvring space; this is the wheelchair category.
+- M4(3), paragraph 3.35 (it starts on printed p. 38; items (e)–(h) are on p. 39): a 1000 mm zone
+  to both sides and the foot of the principal double bed and a 1200 × 1200 mm manoeuvring space on
+  both sides of it (e), one side and the foot of every other double (g), one side of each single
+  or twin bed (h). Item (b) is a separate 1200 × 1200 mm space inside the doorway. This is the
+  wheelchair category.
 
 **Grade: `V`** for both (the official PDF). M4(2) and M4(3) are optional requirements in England:
 they bind only where a planning condition invokes them.
 
 **Verdict: can be a rule card**, `uk-residential-advisory` only, from M4(2) 2.25(b)–(d): 750 mm
 measured from the bed's long sides and foot on the bed's own axes, to the nearest wall face or
-solid piece. The principal bedroom is the one double bedroom the rule tests on both sides; with
-several doubles and no way to say which is principal, the rule tests one side and the foot of
-each, which is what 2.25(c) asks of every double, so it cannot over-report. The M4(3) 1000 mm
+solid piece. The rule asks the weaker of the two tests of every double, one side (either) and
+the foot, because nothing in a plan says which double is the principal bedroom; it does not
+report the principal bedroom's second side. 2.25 asks that a bedroom "can provide" the zone, with
+beds at Appendix D's sizes, and the rule measures the bed as drawn. A room that fails as drawn
+may comply once the bed is moved, so the message reports the drawn layout ("the bed as drawn
+leaves less than 750 mm beside it"), never that the room fails 2.25, and it stays advice. The
+M4(3) 1000 mm
 figure is not for the default or a universal profile: it is one country's wheelchair category.
 It stays recorded here and unchecked.
 
