@@ -14,6 +14,7 @@ import {
   format,
   lint,
 } from "../src/index.js";
+import { fmtTenthsOf2dp } from "../src/num-format.js";
 import { parse } from "../src/parser.js";
 import { PAPER_SIZES } from "../src/sheet.js";
 import { AUTHORS_HEIGHT, BASELINE, SEMANTIC_BASELINE } from "./byte-identity-baseline.js";
@@ -104,6 +105,36 @@ suite("finish — fill only what is missing, delete nothing", () => {
       scale_auto: false,
       fits: true,
     });
+  });
+
+  it("adds plain schedule rooms when the room stamps already show the schedule's net areas", () => {
+    const { source } = finish(`plan "Room schedule" {
+  wall exterior thickness 300 { (0,0) (6500,0) (6500,3800) (0,3800) close }
+  wall interior thickness 300 { (3000,0) (3000,3800) }
+  room id=a at (0,0) size 3000x3800 label "West"
+  room id=b at (3000,0) size 3500x3800 label "East"
+}`);
+    expect(
+      source
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.startsWith("schedule ")),
+    ).toEqual(["schedule rooms"]);
+
+    const { svg } = compile(source);
+    const text = [...svg.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]!);
+    const heading = text.indexOf("NET AREA (m²)");
+    expect(heading).toBeGreaterThan(-1);
+    for (const [room, expectedNet] of [
+      ["West", "9.45"],
+      ["East", "11.20"],
+    ] as const) {
+      // Each schedule row prints the room name, centreline area, then net area.
+      const net = text[text.indexOf(room, heading) + 2];
+      expect(net).toBe(expectedNet);
+      expect(text[text.indexOf(room) + 1]).toBe(`${fmtTenthsOf2dp(Number(net))} m²`);
+    }
+    expect(text.filter((value) => value === "Room areas net of walls (* room outline)")).toHaveLength(1);
   });
 
   for (const name of NAMES)
