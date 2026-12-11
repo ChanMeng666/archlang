@@ -7,9 +7,9 @@
 - **Relates to:** [ADR 0006](0006-solver-as-explicit-transform.md) (an arranger exists only as
   an explicit command that returns new source and a change log),
   [ADR 0024](0024-finish-as-explicit-transform.md) (`finish` and its stages)
-- **Proposed amendment (2026-12-11):** decision 5, a kitchen's wall run beside walls that have
-  no id. Status: Proposed, awaiting the owner. Not built; the text of the decision below binds
-  until it is accepted.
+- **Amended (owner ruling, 2026-12-11):** decision 5, a kitchen's wall run beside walls that have
+  no id. Accepted, not built yet: until the stage implements it, `finish` behaves as decision 5's
+  own text says.
 - **Scope:** the `furnish` stage of `finish()` / `arch finish`. No language syntax, no change to
   `compile()`, `describe()` or `lint()`, no new fixture category and no new symbol.
 
@@ -81,7 +81,7 @@ the stove, on the same wall, and the sink is placed only where the stove can fol
 a run. When a use's required pieces cannot be placed together, that use is left out whole and
 reported; its pieces are never scattered round the other uses.
 
-> *Proposed amendment, 2026-12-11. Status: Proposed, awaiting the owner; not built.* Under
+> *Amended 2026-12-11 (owner ruling). Accepted; not built yet.* Under
 > `walls from rooms`, the recommended way to write a plan, no derived wall has an id, so the
 > paragraph above gives no kitchen a run there: a room whose only use is a kitchen is left empty,
 > and a room with several uses (`uses kitchen living`) gets its other pieces with the kitchen left
@@ -117,7 +117,7 @@ reported; its pieces are never scattered round the other uses.
 >   `in <room> anchor`, never `at (x,y)`. In "Run", a room edge stands where a wall does; the law
 >   is otherwise unchanged. The compile-check bound is unchanged. Where this decision or its
 >   amendments say "the two forms" or "both forms", read the three forms above once this amendment
->   is accepted.
+>   is built.
 >
 > What it moves: only `finish()`'s result, and only for a kitchen use in a room with a wall that
 > has no id. A kitchen the stage leaves out today for that reason gains its run where the gate
