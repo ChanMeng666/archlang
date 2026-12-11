@@ -94,7 +94,7 @@ archlang lint plan.arch --json
     },
     {
       "code": "W_OPENING_LONGER_THAN_WALL",
-      "message": "The opening is 20000 mm wide, longer than its 8000 mm host wall segment. At this centre the widest opening that fits with its jambs is 8000 mm.",
+      "message": "The opening is 20000 mm wide, longer than its 8000 mm host wall run. At this centre the widest opening that fits is 8000 mm.",
       "line": 5,
       "col": 3
     }

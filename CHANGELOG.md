@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Lint measures how far an interior wall extends beyond the building shell (`W_WALL_OUTSIDE_SHELL`). When a door, window or cased opening exceeds its host segment, `W_OPENING_LONGER_THAN_WALL` gives the drawn width, segment length and widest opening that fits at its centre.
+- Lint measures how far an interior wall extends beyond the building shell (`W_WALL_OUTSIDE_SHELL`), skipping storeys with open exterior runs. When a door, window or cased opening exceeds its straight wall run or host arc, `W_OPENING_LONGER_THAN_WALL` gives the drawn width, run length and widest opening that fits at its centre.
 
 - `schedule openings sizes` adds the width in centimetres to each door and window tag, for example `D01 90` and `W01 151`.
 

@@ -1383,11 +1383,13 @@ room most of whose floor is inside walls: with no closed shell around it, it say
 measured exactly.
 
 `W_WALL_OUTSIDE_SHELL` measures a partition or interior wall against the outer face of the
-closed exterior shell on its storey. A section standing on an explicit outdoor surface or
+closed exterior shell on its storey. An open exterior run leaves that storey's shell
+incomplete, so the rule records a coverage skip. A section standing on an explicit outdoor surface or
 on a room enclosed by mixed wall categories can belong to a deck or a screened wing.
 `W_OPENING_LONGER_THAN_WALL` compares the width of a door, window or cased opening with
-its host segment, measured along the arc for a curved wall. It gives the maximum width
-at the drawn centre under the jamb rules used by `E_OPENING_NIB`.
+its continuous straight wall run, or the length along its host arc. It gives the maximum
+width at the drawn centre, allowing for the jamb clearance `E_OPENING_NIB` requires at
+meeting walls. An opening can reach a free end.
 
 Two clearance rules read furniture against its surroundings, from the drawn shapes.
 `W_WC_SIDE_CLEARANCE` fires when a WC's centreline is nearer than the ruleset's

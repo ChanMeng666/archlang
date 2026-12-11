@@ -43,7 +43,7 @@
  */
 
 import type { Point } from "../../ast.js";
-import { buildingOutlines, MAX_GROSS_AREA_TESTS } from "../../analyze/gross-area.js";
+import { buildingOutlines, exteriorRuns, MAX_GROSS_AREA_TESTS } from "../../analyze/gross-area.js";
 import { arcCurve, curvesOfLoop, lineBox, shellCrossings } from "../../analyze/net-area.js";
 import {
   type AccessConnector,
@@ -603,13 +603,16 @@ const FACES = new WeakMap<ResolvedPlan, WallFaces | WallFacesRefused | null>();
  * ({@link WallFacesRefused}: past `MAX_FACE_WALL_SEGMENTS` or `MAX_ENCLOSURE_FACES`), in which
  * case both face rules are silent on the storey.
  */
-const facesOf = (ctx: LintContext): WallFaces | null => {
+const facesOf = (ctx: LintContext, requireFloor = false): WallFaces | null => {
   const ir = ctx.ir;
   // The budget is charged against everything the two rules will measure: the cover each face is
   // measured against (rooms, surfaces, voids, runs) and the rooms measured against the faces.
   if (!FACES.has(ir)) FACES.set(ir, wallFaces(ir.walls, [...ctx.rooms, ...nonRoomCover(ctx)], ctx.rooms));
   const wf = FACES.get(ir) ?? null;
-  if (wf === null) return null;
+  if (wf === null) {
+    if (requireFloor) ctx.skip("unmeasured-floor");
+    return null;
+  }
   if ("refused" in wf) {
     // Over a counted budget: the rule asking judges nothing on this storey, and says so in the
     // coverage report (filed under its own family by the fold).
@@ -923,11 +926,14 @@ export const roomOutsideShell: LintRule = {
 function supportedFloors(ctx: LintContext): EdgeLoop[] | null {
   const out = ctx.ir.elements.flatMap((e) => (e.kind === "outdoor" ? [roomEdges(e)] : []));
   if (!ctx.rooms.length) return out;
-  const faces = facesOf(ctx);
+  const faces = facesOf(ctx, true);
   if (!faces) return null;
   for (const room of ctx.rooms) {
     const floor = roomOutside(faces, room);
-    if (!floor) return null;
+    if (!floor) {
+      ctx.skip("unmeasured-floor", room);
+      return null;
+    }
     if (floor.inFaces > 0 && floor.area <= EPS) out.push(roomEdges(room));
   }
   return out;
@@ -964,6 +970,17 @@ export const wallOutsideShell: LintRule = {
   check(ctx) {
     const walls = ctx.ir.walls.filter((w) => w.category === "partition" || w.category === "interior");
     if (!walls.length) return [];
+    const exterior = exteriorRuns(ctx.ir.walls);
+    if (exterior === "too-much-work") {
+      ctx.skip("enclosure-budget");
+      return [];
+    }
+    // A closed loop can be a different building. An open run gives no outer
+    // face against which to measure the partitions belonging to that building.
+    if (exterior.runs.some((r) => !r.closes)) {
+      ctx.skip("open-exterior-run");
+      return [];
+    }
     const loops = buildingOutlines(ctx.ir.walls);
     if (!loops.length) return [];
     const edges = loops.flatMap(curvesOfLoop);

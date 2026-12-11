@@ -86,6 +86,10 @@ export type LintSkipReason =
   /** The storey's walls enclose more regions, or more nested or crowded ones, than the face
    *  rules' counted budget measures (`src/analyze/wall-faces.ts`, charged before the work). */
   | "enclosure-budget"
+  /** A partition could belong to an open exterior run on this storey. */
+  | "open-exterior-run"
+  /** The floor supporting a partition beyond the exterior shell could not be measured. */
+  | "unmeasured-floor"
   /** The storey has more than one way in and names no main entrance (PS0.10: a tie, no
    *  candidate, or an upper storey), so a route is judged from every exterior door. */
   | "no-main-entrance"
@@ -187,6 +191,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "unsupported-host-geometry": "the door's wall is angled or curved",
   "no-kitchen-fixtures": "the room holds no kitchen fixtures to locate the kitchen",
   "enclosure-budget": "too much wall geometry to measure",
+  "open-exterior-run": "an open exterior run leaves the building shell incomplete",
+  "unmeasured-floor": "the supporting floor beyond the exterior shell could not be measured",
   "no-main-entrance": "no main entrance could be named",
   "hint-budget": "the run checked as many quoted fixture placements as it may, so later hints quote none",
   "non-dwelling": "the plan reads as non-residential",

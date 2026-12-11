@@ -1,6 +1,13 @@
 /** A partition outside the shell and an opening wider than its host (RM9.42). */
-import { describe, expect, it } from "vitest";
-import { compile, lint } from "../src/index.js";
+import { describe, expect, it, vi } from "vitest";
+import { resolvePlan } from "../src/analyze.js";
+import * as wallFaces from "../src/analyze/wall-faces.js";
+import { compile, lint, lintWithCoverage } from "../src/index.js";
+import { buildLintContext } from "../src/lint/context.js";
+import { wallOutsideShell } from "../src/lint/rules/enclosure.js";
+import { openingLongerThanWall } from "../src/lint/rules/openings.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import * as junctions from "../src/opening-junctions.js";
 
 const shell = "wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }";
 const plan = (body: string) => `plan "Wall extents" { units mm\n${body}\n}`;
@@ -75,6 +82,48 @@ describe("wall and opening extents", () => {
     expect(warnings(draw(12000), openingCode)[0]!.message).toContain("9424.778 mm host wall segment");
   });
 
+  const splitShell = shell.replace("wall exterior", "wall id=s exterior").replace("(0,0)", "(0,0) (3000,0)");
+  const splitWindow = (at: number, width: number) => plan(`${splitShell}\nwindow on s at ${at} width ${width}`);
+  it.each([2900, 3000])("allows 4000 mm of glazing across the in-line vertex from %i", (at) => {
+    expect(warnings(splitWindow(at, 4000), openingCode)).toEqual([]);
+  });
+
+  it("measures to the ends of the straight run and quotes a usable maximum", () => {
+    const [d] = warnings(splitWindow(2900, 13000), openingCode);
+    expect(d!.message).toContain("12000 mm host wall run");
+    expect(d!.hints![0]).toContain("Use width 5400 ");
+    expect(warnings(splitWindow(2900, 5400), "W_OPENING_AT_JUNCTION")).toEqual([]);
+    expect(warnings(splitWindow(2900, 5401), "W_OPENING_AT_JUNCTION")).toHaveLength(1);
+    // From the second segment, the limiting corner lies beyond its in-line start.
+    expect(warnings(splitWindow(4100, 13000), openingCode)[0]!.hints![0]).toContain("Use width 7800 ");
+  });
+
+  it("joins the last and first in-line segments of a closed wall and stops at a turn", () => {
+    const wrapped = "wall id=p exterior thickness 200 { (3000,0) (12000,0) (12000,8000) (0,8000) (0,0) close }";
+    expect(warnings(plan(`${wrapped}\nwindow on p at 100 width 11500`), openingCode)).toEqual([]);
+    const gap = "wall id=p partition thickness 100 { (0,0) (3000,0) (3000,1000) (5000,1000) (5000,0) (9000,0) }";
+    expect(warnings(plan(`${gap}\nwindow on p at 1500 width 4000`), openingCode)[0]!.message).toContain("3000 mm");
+  });
+
+  it("reads junctions once for overlong openings on different segments of one free-standing run", () => {
+    const src = plan(`wall id=p partition thickness 100 { (0,0) (3000,0) (8000,0) }
+window on p at 2500 width 9000
+window on p at 4000 width 9000`);
+    const ctx = buildLintContext(resolvePlan(src).ir!, DEFAULT_RULESET, [openingLongerThanWall]);
+    const scan = vi.spyOn(junctions, "standingJunctionSpans");
+    try {
+      const ds = openingLongerThanWall.check(ctx);
+      expect(scan).toHaveBeenCalledTimes(1);
+      expect(ds.map((d) => d.hints![0])).toEqual([
+        "Use width 5000 here, or choose a longer clear wall run.",
+        "Use width 8000 here, or choose a longer clear wall run.",
+      ]);
+      expect(ds[1]!.message).toContain("the widest opening that fits is 8000 mm.");
+    } finally {
+      scan.mockRestore();
+    }
+  });
+
   it("reports no width at a crossing, and leaves off-host openings to the placement diagnostic", () => {
     const tee = plan(`${partition(4500)}
 wall partition thickness 100 { (0,4000) (6000,4000) }
@@ -99,12 +148,85 @@ opening on divider at 4000 width 20000`);
     "outdoor lawn at (-5000,0) size 2000x2000",
     'outdoor paving at (-5000,0) size 2000x2000 label "Terrace"',
     "outdoor deck at (-5000,0) size 2000x2000",
+  ])("accepts a partition on %s", (outside) => {
+    const edge = "wall partition thickness 100 { (-4000,500) (-4000,1500) }";
+    expect(warnings(plan(`${shell}\n${outside}`), wallCode)).toEqual([]);
+    expect(warnings(plan(`${shell}\n${outside}\n${edge}`), wallCode)).toEqual([]);
+    expect(warnings(plan(`${shell}\n${edge}`), wallCode)).toHaveLength(1);
+  });
+
+  it.each([
     "fence panel { (-5000,0) (-5000,8000) }",
     "site { street north boundary (-5000,-1000) (13000,-1000) (13000,9000) (-5000,9000) }",
     "wall garden thickness 200 { (-5000,0) (-5000,8000) }",
     "wall exterior thickness 200 { (-5000,0) (-5000,8000) }",
   ])("leaves deliberate exterior work alone: %s", (outside) => {
     expect(warnings(plan(`${shell}\n${outside}`), wallCode)).toEqual([]);
+    expect(warnings(plan(`${shell}\n${outside}\n${partition(4500)}`), wallCode)).toEqual([]);
+  });
+
+  it.each([
+    "fence panel { (-5000,0) (-5000,8000) }",
+    "site { street north boundary (-5000,0) (13000,0) (13000,9000) (-5000,9000) }",
+  ])("still reports the indoor wall placed along %s", (outside) => {
+    const src = plan(`${shell}\n${outside}\n${partition(-5000)}`);
+    expect(warnings(src, wallCode).map((d) => src.slice(d.span!.start, d.span!.end))).toEqual([partition(-5000)]);
+  });
+
+  it.each([
+    [
+      shell,
+      `wall exterior thickness 200 { (14000,8000) (14000,0) (20000,0) (20000,8000) }
+wall partition thickness 100 { (17000,0) (17000,3000) }
+room id=g at (14000,0) size 6000x8000 label "Garage" uses garage`,
+    ],
+    [
+      "wall exterior thickness 150 { (14000,0) (16000,0) (16000,2000) (14000,2000) close }",
+      "wall exterior thickness 200 { (1000,0) (10000,0) (10000,8000) (0,8000) (0,0) }",
+    ],
+    [
+      "wall exterior thickness 300 { (2000,2000) (2600,2000) (2600,2600) (2000,2600) close }",
+      `wall exterior thickness 200 { (0,0) (10000,0) (10000,8000) (0,8000) }
+wall exterior thickness 200 { (0,0) (0,3000) }
+wall exterior thickness 200 { (0,4000) (0,8000) }`,
+    ],
+  ])("declines to measure an open building's partition against another closed ring", (closed, open) => {
+    const src = plan(`${closed}\n${partition(5000)}\n${open}`);
+    expect(warnings(src, wallCode)).toEqual([]);
+    const family = lintWithCoverage(src).coverage!.families.find((f) => f.family === "enclosure");
+    expect(family?.skipped).toContainEqual(expect.objectContaining({ reason: "open-exterior-run" }));
+  });
+
+  it.each(["exterior", "partition"])(
+    "records an enclosure refusal when too many %s segments need measuring",
+    (kind) => {
+      const n = Math.ceil(Math.sqrt(wallFaces.MAX_WALL_CONTACTS)) + 1;
+      const src = plan(`${shell}\n${partition(-4000)}
+room at (0,0) size 12000x8000 label "Hall"
+for i in 1..${n} {
+  wall ${kind} thickness 10 { (i * 100,0) (i * 100,8000) }
+  wall ${kind} thickness 10 { (0,i * 100) (12000,i * 100) }
+}`);
+      const skip = vi.fn();
+      const ctx = buildLintContext(resolvePlan(src).ir!, DEFAULT_RULESET, [wallOutsideShell], undefined, skip);
+      expect(wallOutsideShell.check(ctx)).toEqual([]);
+      expect(skip.mock.calls).toEqual(
+        kind === "exterior" ? [["enclosure-budget"]] : [["enclosure-budget", undefined, "regions"]],
+      );
+    },
+  );
+
+  it("records the room when its supporting floor could not be measured", () => {
+    const src = probe(-4000, 900);
+    const skip = vi.fn();
+    const ctx = buildLintContext(resolvePlan(src).ir!, DEFAULT_RULESET, [wallOutsideShell], undefined, skip);
+    const floor = vi.spyOn(wallFaces, "roomOutside").mockReturnValueOnce(null);
+    try {
+      expect(wallOutsideShell.check(ctx)).toEqual([]);
+      expect(skip).toHaveBeenCalledWith("unmeasured-floor", ctx.rooms[0]);
+    } finally {
+      floor.mockRestore();
+    }
   });
 
   it("recognises a partition edging a deck and a screen completing a mixed-wall annex", () => {

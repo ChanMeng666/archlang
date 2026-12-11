@@ -181,11 +181,11 @@ export const OPENINGS_ENTRIES = defineEntries({
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nwall partition thickness 100 { (4000,0) (4000,5000) }\nwindow on shell at 6000 width 2000   # fixed: clear of the partition",
   ),
   W_OPENING_LONGER_THAN_WALL: w(
-    "An opening is wider than its host wall segment.",
-    "A door, window or cased opening spans more than the length of the segment hosting it. A curved host is measured along its arc. The maximum at the current centre respects the run ends and the meeting-wall jamb clearances used by E_OPENING_NIB, including a flush cased jamb.",
+    "An opening is wider than its host wall run.",
+    "A door, window or cased opening spans more than its continuous straight wall run or its host arc. The maximum at the current centre keeps both ends on the run and allows the clearance E_OPENING_NIB requires where a jamb meets another wall, including a flush cased jamb. At a free end the opening can reach the end of the wall.",
     "Use the maximum width quoted for this centre or choose a longer host. If no positive width fits, move the opening to a clear stretch of wall.",
-    "wall id=p partition thickness 100 { (0,0) (0,8000) }\ndoor on p at 4000 width 20000",
-    "wall id=p partition thickness 100 { (0,0) (0,8000) }\ndoor on p at 4000 width 8000",
+    "wall id=p partition thickness 100 { (0,0) (0,3000) (0,8000) }\ndoor on p at 4000 width 20000",
+    "wall id=p partition thickness 100 { (0,0) (0,3000) (0,8000) }\ndoor on p at 4000 width 8000   # both ends are free",
   ),
   W_OPENING_OVERLAP: w(
     "Two openings on one wall run overlap, or leave a pier thinner than a mullion.",

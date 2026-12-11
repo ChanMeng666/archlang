@@ -104,8 +104,7 @@ const unitOf = (v: Point): Point | null => {
  * element off its wall is `W_*_OFF_WALL`'s report). The on-host tolerance is the access
  * graph's own (`connectorConnection`).
  */
-export function onRun(el: Hosted, order: number): OnRun | null {
-  const seg = el.host;
+export function onRun(el: Hosted, order: number, seg = el.host): OnRun | null {
   if (!seg) return null;
   if (seg.arc) {
     const span = arcOpeningVoid(seg.arc, el.at, el.width, seg.thickness);
@@ -128,6 +127,39 @@ export function openingsOnRuns(ctx: LintContext): OnRun[] {
     if (r) out.push(r);
   });
   return out;
+}
+
+/** Extend a candidate host across consecutive in-line vertices, including the closing
+ * vertex. Collinear stretches separated by a turn or a gap are distinct hosts. */
+function fullHostRun(host: WallSegment, all: readonly WallSegment[], cache: Map<string, WallSegment>): WallSegment {
+  const key = (i: number) => `${host.wallId}#${i}`;
+  const hit = cache.get(key(host.index));
+  if (hit) return hit;
+  const u = unitOf(sub(host.b, host.a));
+  if (!u || host.arc) {
+    cache.set(key(host.index), host);
+    return host;
+  }
+  const wall = all.filter((s) => s.wallId === host.wallId);
+  const members = new Set([host.index]);
+  const extend = (step: 1 | -1): Point => {
+    const end = step === 1 ? "b" : "a";
+    const start = step === 1 ? "a" : "b";
+    let seg = host;
+    while (true) {
+      const i = (seg.index + step + wall.length) % wall.length;
+      const next = wall[i];
+      if (!next || members.has(i) || seg[end].x !== next[start].x || seg[end].y !== next[start].y) break;
+      if (!sameRun(host, next) || Math.abs(cross(u, sub(next[end], host.a))) > EPS) break;
+      if (dot(u, sub(next.b, next.a)) <= 0) break;
+      members.add(i);
+      seg = next;
+    }
+    return seg[end];
+  };
+  const run = { ...host, a: extend(-1), b: extend(1) };
+  for (const i of members) cache.set(key(i), run);
+  return run;
 }
 
 /** Widest writable width at the existing centre. E_OPENING_NIB permits a cased jamb
@@ -160,31 +192,39 @@ export const openingLongerThanWall: LintRule = {
   codes: ["W_OPENING_LONGER_THAN_WALL"],
   check(ctx) {
     const out: Diagnostic[] = [];
+    const runs = new Map<string, WallSegment>();
+    const junctions = new Map<WallSegment, JunctionSpan[]>();
     let open: ReadonlySet<string> | undefined;
     for (const [i, el] of ctx.ir.elements.entries()) {
       if ((el.kind !== "door" && el.kind !== "window" && el.kind !== "opening") || !el.host) continue;
-      const length = segmentLength(el.host);
+      if (el.width <= segmentLength(el.host) + EPS) continue;
+      const run = fullHostRun(el.host, ctx.wallSegs, runs);
+      const length = segmentLength(run);
       if (el.width <= length + EPS) continue;
-      const o = onRun(el, i);
+      const o = onRun(el, i, run);
       if (!o) continue;
       // A nearest segment may have been assigned even beyond its end (W_*_OFF_WALL).
       const centre = (o.lo + o.hi) / 2;
       if (centre < -EPS || centre > length + EPS) continue;
-      open ??= openBoundaryIds(ctx.ir.walls);
-      const js = standingJunctionSpans(o.seg, ctx.wallSegs, open);
+      let js = junctions.get(run);
+      if (!js) {
+        open ??= openBoundaryIds(ctx.ir.walls);
+        js = standingJunctionSpans(run, ctx.wallSegs, open);
+        junctions.set(run, js);
+      }
       const max = widestAtCentre(o, length, js, ctx.ir.grid);
       const remedy =
         max > 0
-          ? `At this centre the widest opening that fits with its jambs is ${fmt3(max)} mm.`
-          : "No positive width fits at this centre with its jambs.";
+          ? `At this centre the widest opening that fits is ${fmt3(max)} mm.`
+          : "No positive width fits at this centre.";
       out.push({
         severity: "warning",
         code: "W_OPENING_LONGER_THAN_WALL",
         ...ctx.at(o.el),
-        message: `The ${KIND_WORD[o.el.kind]} is ${fmt3(o.el.width)} mm wide, longer than its ${fmt3(length)} mm host wall segment. ${remedy}`,
+        message: `The ${KIND_WORD[o.el.kind]} is ${fmt3(o.el.width)} mm wide, longer than its ${fmt3(length)} mm host wall ${run.arc ? "segment" : "run"}. ${remedy}`,
         hints: [
           max > 0
-            ? `Use width ${fmt3(max)} here, or choose a longer clear wall segment.`
+            ? `Use width ${fmt3(max)} here, or choose a longer clear wall run.`
             : "Move the opening to a clear stretch of wall.",
         ],
       });
@@ -352,7 +392,7 @@ export function keepouts(
   ];
   for (const j of js) out.push({ lo: j.lo - need, hi: j.hi + need });
   for (const p of all) {
-    if (u.leaves.includes(p) || !sameRun(o, p)) continue;
+    if (u.leaves.includes(p) || !sameRun(o.seg, p.seg)) continue;
     const q = alongOf(o, p);
     out.push({ lo: q.lo - ctx.rules.minMullionMm, hi: q.hi + ctx.rules.minMullionMm });
   }
@@ -737,13 +777,13 @@ export const openingAtJunction: LintRule = {
 // ─── PS2.2 ─────────────────────────────────────────────────────────────────────────────
 
 /** Do two openings sit on one run: one segment, or collinear straight segments of one wall? */
-function sameRun(p: OnRun, q: OnRun): boolean {
-  if (sameSeg(p.seg, q.seg)) return true;
-  if (p.seg.wallId !== q.seg.wallId || p.seg.arc || q.seg.arc) return false;
-  const u = unitOf(sub(p.seg.b, p.seg.a));
-  const v = unitOf(sub(q.seg.b, q.seg.a));
+function sameRun(p: WallSegment, q: WallSegment): boolean {
+  if (sameSeg(p, q)) return true;
+  if (p.wallId !== q.wallId || p.arc || q.arc) return false;
+  const u = unitOf(sub(p.b, p.a));
+  const v = unitOf(sub(q.b, q.a));
   if (!u || !v || Math.abs(cross(u, v)) >= PARALLEL_SIN) return false;
-  return Math.abs(cross(u, sub(q.seg.a, p.seg.a))) <= MEET_TOL_MM;
+  return Math.abs(cross(u, sub(q.a, p.a))) <= MEET_TOL_MM;
 }
 
 /** `q`'s span in `p`'s along-run coordinates (the two are on one run). */
@@ -782,7 +822,7 @@ export const openingOverlap: LintRule = {
       const later = all[j]!;
       for (let i = 0; i < j; i++) {
         const earlier = all[i]!;
-        if (!sameRun(later, earlier)) continue;
+        if (!sameRun(later.seg, earlier.seg)) continue;
         const e = alongOf(later, earlier);
         const overlap = Math.min(later.hi, e.hi) - Math.max(later.lo, e.lo);
         if (overlap <= EPS && -overlap >= min - EPS) continue;

@@ -244,7 +244,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_LENGTH_IN_METRES`](#w_length_in_metres) | warning | A length reads as metres where millimetres are the unit. |
 | [`W_NO_ENTRANCE`](#w_no_entrance) | warning | The plan has no exterior door. |
 | [`W_OPENING_AT_JUNCTION`](#w_opening_at_junction) | warning | An opening runs into a wall junction, or leaves too short a nib of wall beside a jamb. |
-| [`W_OPENING_LONGER_THAN_WALL`](#w_opening_longer_than_wall) | warning | An opening is wider than its host wall segment. |
+| [`W_OPENING_LONGER_THAN_WALL`](#w_opening_longer_than_wall) | warning | An opening is wider than its host wall run. |
 | [`W_OPENING_NOT_DIMENSIONED`](#w_opening_not_dimensioned) | warning | An opening on the outside of the building is on no `dims auto all` chain. |
 | [`W_OPENING_OFF_WALL`](#w_opening_off_wall) | warning | Opening does not lie on any wall. |
 | [`W_OPENING_OVERLAP`](#w_opening_overlap) | warning | Two openings on one wall run overlap, or leave a pier thinner than a mullion. |
@@ -4675,22 +4675,22 @@ window on shell at 6000 width 2000   # fixed: clear of the partition
 
 ## W_OPENING_LONGER_THAN_WALL
 
-*warning* — An opening is wider than its host wall segment.
+*warning* — An opening is wider than its host wall run.
 
-**Cause.** A door, window or cased opening spans more than the length of the segment hosting it. A curved host is measured along its arc. The maximum at the current centre respects the run ends and the meeting-wall jamb clearances used by E_OPENING_NIB, including a flush cased jamb.
+**Cause.** A door, window or cased opening spans more than its continuous straight wall run or its host arc. The maximum at the current centre keeps both ends on the run and allows the clearance E_OPENING_NIB requires where a jamb meets another wall, including a flush cased jamb. At a free end the opening can reach the end of the wall.
 
 **Fix.** Use the maximum width quoted for this centre or choose a longer host. If no positive width fits, move the opening to a clear stretch of wall.
 
 ```arch static
-wall id=p partition thickness 100 { (0,0) (0,8000) }
+wall id=p partition thickness 100 { (0,0) (0,3000) (0,8000) }
 door on p at 4000 width 20000
 ```
 
 **Fixed.**
 
 ```arch static
-wall id=p partition thickness 100 { (0,0) (0,8000) }
-door on p at 4000 width 8000
+wall id=p partition thickness 100 { (0,0) (0,3000) (0,8000) }
+door on p at 4000 width 8000   # both ends are free
 ```
 
 ## W_OPENING_NOT_DIMENSIONED
@@ -5616,7 +5616,7 @@ wall id=p partition thickness 100 { (4000,0) (4000,5000) }   # fixed: it meets t
 
 *warning* — An interior wall extends outside the building shell.
 
-**Cause.** Part of a partition or interior wall's centreline lies beyond the outer face of a closed exterior shell. The distance is measured to the nearest shell face. Outdoor surfaces, fences, site boundaries and garden walls are outside this check.
+**Cause.** Part of a partition or interior wall's centreline lies beyond the outer face of a closed exterior shell. The distance is measured to the nearest shell face. A storey with an open exterior run has an incomplete shell and is skipped. Outdoor surfaces, fences, site boundaries and garden walls are outside this check.
 
 **Fix.** Move the wall inside the shell or extend the shell to enclose it. Use a garden wall category or a fence for an intentional site boundary.
 
