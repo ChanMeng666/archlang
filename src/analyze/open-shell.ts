@@ -120,7 +120,7 @@ export const isStraightRun = (run: readonly RWall[]): boolean =>
 const END_ALONG: readonly number[] = [0, 0.5, 1];
 const END_ACROSS: readonly number[] = [-1, 0, 1];
 /** The stations of one drawn end, each tested against every segment: the count charged for it. */
-const END_STATIONS = END_ALONG.length * END_ACROSS.length;
+export const END_STATIONS = END_ALONG.length * END_ACROSS.length;
 
 /**
  * Does the drawn end of `w` touch another wall of any kind? The end is the square of its cap,
@@ -143,6 +143,12 @@ function endMeetsWall(segs: readonly WallSegment[], w: RWall, end: WallEnd, own:
     }
   }
   return false;
+}
+
+/** Both shell checks read the same drawn cap against the same storey's standing walls. */
+export function isFreeWallEnd(segs: readonly WallSegment[], wall: RWall, end: WallEnd): boolean {
+  const own = segs.find((s) => s.wallId === wall.id && s.index === end.seg);
+  return own !== undefined && !endMeetsWall(segs, wall, end, own);
 }
 
 /** The straight pieces and whole curves of a wall from a free end to where the walk stopped. */
@@ -286,8 +292,7 @@ export function openShells(input: StoreyShellInput): OpenShells | OpenShellsRefu
     for (const w of run.walls) {
       if (w.height < DOOR_HEAD) continue;
       for (const end of endsOfWall(w)) {
-        const own = segs.find((s) => s.wallId === w.id && s.index === end.seg);
-        if (!own || endMeetsWall(segs, w, end, own)) continue;
+        if (!isFreeWallEnd(segs, w, end)) continue;
         const st = lastStretch(w, end.which, exterior);
         if (!leftRings.some((ring) => standsOn(st, ring))) continue;
         found.push({ wall: w, at: end.e, which: end.which, shell: runs.length });

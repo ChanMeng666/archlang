@@ -34,6 +34,7 @@ import {
   renderAscii,
   renderPng,
   repair,
+  resolvePlan,
   type Scene,
   suggestTopology,
   TASTE_PROFILE_NAMES,
@@ -119,6 +120,51 @@ function json(obj: unknown) {
 }
 
 /**
+ * Why a call failed (card RM9.18), carried as `error_kind` on a tool's `ok:false` result, so a
+ * caller can tell what to change before it calls again:
+ *   - `arguments`: a call argument is wrong or missing (an undeclared `level`, `width` off png);
+ *     change the call.
+ *   - `source`: the plan has error diagnostics (or compile warnings that fail under `strict:true`,
+ *     including lint and export warnings), or the asked-for output refuses a part of it with a
+ *     catalogued diagnostic (`E_JSON_DERIVED_IN_INSTANCE`); read `diagnostics` and edit the plan
+ *     or ask for another output.
+ *   - `environment`: this server's install cannot do it (no png renderer, a core older than the
+ *     shim); ask for another output, or call again once the install changes.
+ *   - `internal`: the tool failed on input it should have handled; a bug to report.
+ * Every tool is deterministic, so on an unchanged server the same call fails the same way: retrying
+ * it unchanged never helps. Two failures never reach a handler and carry no `error_kind`: a call the
+ * input schema refuses (the host gets the SDK's `isError` text naming the argument), and the hosted
+ * server's own refusals (`E_INPUT_TOO_LARGE`, `E_RATE_LIMITED`, in `packages/mcp-worker`). An empty
+ * answer is not a failure: it is `ok:true` with an empty list, and each tool's description says so.
+ */
+export type ErrorKind = "arguments" | "source" | "environment" | "internal";
+
+/**
+ * An `ok:false` result: `error_kind` right after `ok`, then the tool's own fields. A tool whose
+ * results carry `diagnostics` passes them (`[]` when there are none), so a failure has the shape of
+ * that tool's other results.
+ */
+function failed(kind: ErrorKind, fields: Record<string, unknown>) {
+  return json({ ok: false, error_kind: kind, ...fields });
+}
+
+/**
+ * A handler whose exception comes back as an `internal` failure with the message, flagged
+ * `isError`, rather than as the SDK's bare error text: `compile()` returns a user-source fault as a
+ * diagnostic and never throws on one, so whatever escapes is the tool's fault, not the plan's.
+ */
+const guarded =
+  <A, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
+  async (a: A): Promise<R | (ReturnType<typeof json> & { isError: true })> => {
+    try {
+      return await handler(a);
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      return { ...failed("internal", { error, diagnostics: [] }), isError: true };
+    }
+  };
+
+/**
  * SHA-256 of `text`'s UTF-8 encoding, as lowercase hex: the `source_hash` every result of a call
  * that passed `source` carries. These tools never write a file, so there is nothing to guard here;
  * the field is the revision an agent hands to the CLI's `--expected-hash` (`src/cli/source-hash.ts`
@@ -165,6 +211,10 @@ const hashingSource =
     const result = await handler(a);
     return typeof a.source === "string" ? withHashFields(result, a.source) : result;
   };
+
+/** {@link hashingSource} around {@link guarded}: `source_hash` on every result, a fault as `internal`. */
+const hashingGuarded = <A extends { source?: string }, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
+  hashingSource(guarded(handler));
 
 /** The longest refused name echoed back in an error: a stray paste stays a short message. */
 export const ECHO_NAME_MAX = 200;
@@ -246,12 +296,12 @@ async function pngResult(
   meta: Record<string, unknown>,
   diagnostics: ReturnType<typeof diagnosticToJson>[],
   requestedWidth: number | undefined,
+  strict: boolean | undefined,
 ) {
   // The catalogued code rides INSIDE `diagnostics`, as the CLI reports it; `code` repeats it at
   // the top level for a caller that reads only that.
   const unavailable = () =>
-    json({
-      ok: false,
+    failed("environment", {
       format: "png",
       error: pngUnavailable(),
       code: "E_PNG_DEPENDENCY",
@@ -261,7 +311,7 @@ async function pngResult(
   if (IN_MCPB_BUNDLE) return unavailable();
   const { PNG_PREVIEW_WIDTH, isOptionalDepError } = newerCore;
   if (PNG_PREVIEW_WIDTH === undefined || isOptionalDepError === undefined)
-    return json({ ok: false, format: "png", error: PNG_NEEDS_NEWER_CORE, ...meta, diagnostics });
+    return failed("environment", { format: "png", error: PNG_NEEDS_NEWER_CORE, ...meta, diagnostics });
   // A model's vision input and a host's tool-result cap both bound an image; the native render
   // is thousands of pixels wide, so png renders at the preview width unless `width` says
   // otherwise, and a tall page renders narrower so its height is bounded too.
@@ -272,8 +322,10 @@ async function pngResult(
     bytes = await renderPng(pageScene, { width, scale: 1, onDiagnostic: (d) => warnings.push(d) });
   } catch (e) {
     if (isOptionalDepError(e)) return unavailable();
-    return json({ ok: false, format: "png", error: (e as Error).message ?? String(e), ...meta, diagnostics });
+    return failed("internal", { format: "png", error: (e as Error).message ?? String(e), ...meta, diagnostics });
   }
+  if (strict && warnings.length)
+    return failed("source", { format: "png", ...meta, diagnostics: [...diagnostics, ...toJson(source, warnings)] });
   // The size the image actually has, read from its IHDR chunk rather than restated.
   const png = Buffer.from(bytes);
   const text = JSON.stringify(
@@ -402,15 +454,24 @@ export const TOOL_ANNOTATIONS = {
 
 /** Register every ArchLang tool on `server`. */
 export function registerTools(server: McpServer, opts: ToolOptions): void {
-  /** `compile`'s handler with `source_hash` ({@link hashingSource}) and, when set, `opts.compileMeta` on every result. */
+  /**
+   * `compile`'s handler, {@link guarded}, with `source_hash` ({@link hashingSource}) and, when set,
+   * `opts.compileMeta` on every result.
+   */
   const withCompileMeta =
     <A extends { source?: string }, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
-    async (a: A): Promise<R> => {
-      const result = await hashingSource(handler)(a);
+    async (a: A) => {
+      const result = await hashingSource(guarded(handler))(a);
       return opts.compileMeta ? { ...result, _meta: opts.compileMeta } : result;
     };
 
   const compileInput = {
+    strict: z
+      .boolean()
+      .optional()
+      .describe(
+        "Check compile and lint warnings across the whole plan and export warnings on the storeys it renders. A warning returns a source failure with diagnostics and no output. Defaults to false.",
+      ),
     source: z.string().optional().describe('ArchLang source (a `plan "…" { … }`). Provide this OR plan_json.'),
     plan_json: z
       .record(z.string(), z.any())
@@ -462,20 +523,24 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       annotations: { ...TOOL_ANNOTATIONS, title: "Compile a floor plan to a drawing" },
       description:
         `Compile ArchLang \`.arch\` source (or a Plan-JSON object) to an SVG floor plan, or with \`format\` to ${compileFormats}. ` +
-        'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, unless the plan uses a part of the language Plan JSON does not carry (sheet tables, styles, circular rooms, roofs, storeys, `place`, accessibility metadata). Returns the output plus diagnostics; a diagnostic usually carries a byte span with line/col and an E_/W_ code, and often a fix, sometimes one the `fix` tool can apply. Errors come back as data, never as exceptions: read `diagnostics` and correct the source. A multi-storey plan (`level <n> { … }`) returns the lowest storey in `output` and every storey in `pages[]` ({ level, name, output }); pass `level` to render just one.' +
-        (noPng ? "" : ` ${compilePngSentence()}`),
+        "Use it for the drawing; to check a plan's facts without one, use `describe`, and to gate a plan before it ships, `validate`. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
+        'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, unless the plan uses a part of the language Plan JSON does not carry (sheet tables, styles, circular rooms, roofs, storeys, `place`, accessibility metadata). Returns the output plus diagnostics; a diagnostic usually carries a byte span with line/col and an E_/W_ code, and often a fix, sometimes one the `fix` tool can apply. Errors come back as data, never as exceptions: read `diagnostics` and correct the source. A multi-storey plan (`level <n> { … }`) returns the lowest storey in `output` and every storey in `pages[]` ({ level, name, output }); pass `level` to render just one. By default a plan with nothing in it still compiles: `ok:true` with a `W_EMPTY_PLAN` warning. With `strict:true` that warning returns `ok:false`, `error_kind:"source"` and no output.' +
+        (noPng ? "" : ` ${compilePngSentence()}`) +
+        ' A failure this tool returns is `ok:false` with `error_kind`: "source" (the plan has error diagnostics, warnings with `strict:true`, or a placed component whose derived walls Plan JSON refuses, `E_JSON_DERIVED_IN_INSTANCE`), "arguments" (a call argument is wrong, such as a `level` the plan lacks), "environment" (this server cannot produce that format) or "internal" (a bug in the tool). The same call fails the same way, so change the plan or the call before calling again.',
       inputSchema: (noPng ? noPngInput : compileInput) as typeof compileInput,
       ...(opts.compileMeta ? { _meta: opts.compileMeta } : {}),
     },
     withCompileMeta(async (a) => {
+      if (a.source === undefined && a.plan_json === undefined)
+        return failed("arguments", { error: "pass `source` (ArchLang text) or `plan_json`", diagnostics: [] });
       const r = resolveSource(a);
-      if ("diagnostics" in r) return json({ ok: false, diagnostics: r.diagnostics });
+      if ("diagnostics" in r) return failed("source", { diagnostics: r.diagnostics });
       const format = a.format ?? "svg";
       // `width` sizes an image; on any other format it would do nothing, so it is refused, not ignored.
       // (On a host with no png the schema has no `width`, so the SDK strips one before this runs.)
       if (a.width !== undefined && format !== "png")
-        return json({
-          ok: false,
+        return failed("arguments", {
           format,
           error: `width applies only to format "png"; drop it for format "${format}"`,
           diagnostics: [],
@@ -487,17 +552,26 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         ...(format === "txt" ? { annotate: true } : {}),
       });
       const diags = toJson(r.source, diagnostics);
-      if (errorCount(diagnostics) > 0 || !scene) return json({ ok: false, format, diagnostics: diags });
+      if (errorCount(diagnostics) > 0 || !scene) return failed("source", { format, diagnostics: diags });
+      if (a.strict) {
+        const checked = [...diags, ...toJsonWithRule(r.source, lint(r.source))];
+        if (checked.length) return failed("source", { format, diagnostics: checked });
+      }
       // `json` is the plan's model, not a drawing of the Scene: the same projection `plan_json`
       // reads back, one document per storey exactly as the drawing formats have one page each.
       const projection = format === "json" ? planToJson(r.source) : undefined;
-      if (projection && !projection.json)
-        return json({ ok: false, format, error: "Plan JSON projection failed", diagnostics: diags });
+      // After a clean compile only a refused projection gets here, `E_JSON_DERIVED_IN_INSTANCE`: a fact
+      // of the plan that Plan JSON cannot carry, reported as the CLI's `compile -f json` reports it.
+      if (projection && !projection.json) {
+        const refused = projection.diagnostics.filter((d) => d.code === "E_JSON_DERIVED_IN_INSTANCE");
+        if (refused.length > 0)
+          return failed("source", { format, diagnostics: [...diags, ...toJson(r.source, refused)] });
+        return failed("internal", { format, error: "Plan JSON projection failed", diagnostics: diags });
+      }
       // A core older than this shim projects only the lowest storey (no `pages`): say so as data
       // rather than hand back the ground floor once per storey.
       if (projection && pages && !projection.pages)
-        return json({
-          ok: false,
+        return failed("environment", {
           format,
           error: JSON_PAGES_NEED_NEWER_CORE,
           diagnostics: diags,
@@ -524,9 +598,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         const levels = pages?.map((p) => p.level) ?? [];
         const want = pages?.find((p) => p.level === a.level);
         if (!want)
-          return json({ ok: false, format, error: `no level ${a.level} in this plan`, levels, diagnostics: diags });
+          return failed("arguments", { format, error: `no level ${a.level} in this plan`, levels, diagnostics: diags });
         if (format === "png")
-          return pngResult(r.source, want.scene, want.svg, { level: want.level, levels }, diags, a.width);
+          return pngResult(r.source, want.scene, want.svg, { level: want.level, levels }, diags, a.width, a.strict);
         return json({
           ok: true,
           format,
@@ -540,7 +614,15 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       }
       // One image per call: a multi-storey plan draws its lowest storey and names the rest.
       if (format === "png")
-        return pngResult(r.source, scene, svg, pages ? { levels: pages.map((p) => p.level) } : {}, diags, a.width);
+        return pngResult(
+          r.source,
+          scene,
+          svg,
+          pages ? { levels: pages.map((p) => p.level) } : {},
+          diags,
+          a.width,
+          a.strict,
+        );
       return json({
         ok: true,
         format,
@@ -568,13 +650,22 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Describe a plan (facts, no render)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Describe a plan (facts, no render)" },
       description:
-        "Report a plan's facts without rendering, so you can check it against the brief without looking at an image. Returns rooms (`area_m2`, measured on the wall centrelines; `net_area_m2`, the floor no wall stands on, absent when it cannot be computed exactly; bbox, adjacency, use, and the exact shape: `floor_polygon` for a `room polygon`, `floor_circle` for a `room circle`, whose area is exactly πR²), doors (what each connects), windows, circulation (walk distance, bottleneck width, detour), zones, storeys (`levels[i]` carries the same facts per floor) with the shafts that join them and which storeys stay reachable (`vertical`), the drawing extent (`bbox`, `bbox_outer`), `freedom` (which positions are hand-authored and which are derived), and totals (`floor_area_m2` on centrelines, `net_floor_area_m2` beside it, absent when any room's net area is).",
+        "Report a plan's facts without rendering, so you can check it against the brief without looking at an image. Returns rooms (`area_m2`, measured on the wall centrelines; `net_area_m2`, the floor no wall stands on, absent when it cannot be computed exactly; bbox, adjacency, use, and the exact shape: `floor_polygon` for a `room polygon`, `floor_circle` for a `room circle`, whose area is exactly πR²), doors (what each connects), windows, circulation (walk distance, bottleneck width, detour), zones, storeys (`levels[i]` carries the same facts per floor) with the shafts that join them and which storeys stay reachable (`vertical`), the drawing extent (`bbox`, `bbox_outer`), `freedom` (which positions are hand-authored and which are derived), and totals (`floor_area_m2` on centrelines, `net_floor_area_m2` beside it, absent when any room's net area is). " +
+        "Use it to confirm a plan says what the brief asks; for the drawing use `compile`, for soundness warnings `lint`, and for the pass/fail gate `validate`. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
+        'A plan with nothing in it is `ok:true` with empty lists. A plan with error diagnostics is `ok:false` with `error_kind` "source" and empty facts: fix `diagnostics` first. The same call returns the same result, so change the plan before calling again.',
       inputSchema: { source: z.string().describe("ArchLang source.") },
     },
-    hashingSource(async ({ source }) => {
-      const s = describe(source);
-      return json({ ...s, diagnostics: toJson(source, s.diagnostics) });
-    }),
+    hashingSource(
+      guarded(async ({ source }) => {
+        const s = describe(source);
+        const diagnostics = toJson(source, s.diagnostics);
+        // A failure: `error_kind` right after `ok`, then the empty facts, as before.
+        if (s.ok) return json({ ...s, diagnostics });
+        const { ok: _ok, ...facts } = s;
+        return failed("source", { ...facts, diagnostics });
+      }),
+    ),
   );
 
   server.registerTool(
@@ -583,14 +674,29 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Lint architectural soundness",
       annotations: { ...TOOL_ANNOTATIONS, title: "Lint architectural soundness" },
       description:
-        'List advisory architectural-soundness warnings (`W_*` codes) as data: unreachable room, windowless bedroom, too-narrow door, blocked doorway, furniture through a wall, circuitous path, and more. `profile` selects a ruleset ("residential-basic", "accessibility-advisory", …).',
+        'List advisory architectural-soundness warnings (`W_*` codes) as data: unreachable room, windowless bedroom, too-narrow door, blocked doorway, furniture through a wall, circuitous path, and more. `profile` selects a ruleset ("residential-basic", "accessibility-advisory", …). ' +
+        "Use it for the warnings alone; `validate` runs compile and lint together and says pass or fail, and `suggest` proposes the doors and windows some warnings ask for. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }", "profile": "residential-basic" }. ' +
+        'Returns { ok, diagnostics }; `ok:true` with an empty list means no warning. A plan that does not resolve is `ok:false` with `error_kind` "source" and its errors alone, as the CLI reports it; an unknown `profile` is `ok:false` with `error_kind` "arguments" and the real names. The same call returns the same result, so change the plan or the call before calling again.',
       inputSchema: {
         source: z.string().describe("ArchLang source."),
         profile: z.string().optional().describe("Advisory ruleset name (default: the built-in ruleset)."),
       },
     },
-    hashingSource(async ({ source, profile }) =>
-      json({ ok: true, diagnostics: toJsonWithRule(source, lint(source, { profile })) }),
+    hashingSource(
+      guarded(async ({ source, profile }) => {
+        // As the CLI's `lint --profile` refuses an unknown name, and `validate` here does.
+        if (profile !== undefined && !LINT_PROFILE_NAMES.includes(profile))
+          return failed("arguments", {
+            error: `unknown lint profile "${echoName(profile)}" (available: ${LINT_PROFILE_NAMES.join(", ")})`,
+            diagnostics: [],
+          });
+        // `lint()` is silent on a plan that does not resolve: report the resolve errors alone, as `arch lint`
+        // and `POST /check` do (`lintFindings`). Resolve, never compile: a drawing-budget error is not lint's.
+        const errors = resolvePlan(source).diagnostics.filter((d) => d.severity === "error");
+        if (errors.length > 0) return failed("source", { diagnostics: toJson(source, errors) });
+        return json({ ok: true, diagnostics: toJsonWithRule(source, lint(source, { profile })) });
+      }),
     ),
   );
 
@@ -600,7 +706,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Validate (parse + resolve + lint)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Validate (parse + resolve + lint)" },
       description:
-        "Check a plan in one pass without returning a drawing (parse, resolve and lint): the gate a plan passes before it ships. `strict:true` makes advisory warnings fail too. Optional `graph` checks the plan's interior-door adjacency against an intended room graph (`{ room: [neighbours] }`); a mismatch fails. Optional `intent` (a brief's expectations, shaped as the `archlang://intent-schema` resource describes) is checked against the plan: a missed gating assertion (room count, existence, area, total area, windows) fails, while adjacency and reachability are advisory and only score. `profile` lints under a named ruleset as well, and its warnings are the ones reported; `taste` scores the plan under a taste profile, which never fails it. `next` is the one item to fix first, chosen in a fixed order (an error, a compile warning, a validity warning, a drafting warning, the brief and the graph, a profile-only warning, then the lowest taste score), or null when nothing is left; a broken `soft` keep is not weighed here yet, so where the CLI's `validate` names it this returns a later item, or null. A malformed intent returns `{ ok:false, intentErrors }` and an unknown profile `{ ok:false, error }` as data, never an exception. Returns { ok, diagnostics, graph?, intent?, next }.",
+        "Check a plan in one pass without returning a drawing (parse, resolve and lint): the gate a plan passes before it ships. `strict:true` makes advisory warnings fail too. Optional `graph` checks the plan's interior-door adjacency against an intended room graph (`{ room: [neighbours] }`); a mismatch fails. Optional `intent` (a brief's expectations, shaped as the `archlang://intent-schema` resource describes) is checked against the plan: a missed gating assertion (room count, existence, area, total area, windows) fails, while adjacency and reachability are advisory and only score. `profile` lints under a named ruleset as well, and its warnings are the ones reported; `taste` scores the plan under a taste profile, which never fails it. `next` is the one item to fix first, chosen in a fixed order (an error, a compile warning, a validity warning, a drafting warning, the brief and the graph, a profile-only warning, then the lowest taste score), or null when nothing is left; a broken `soft` keep is not weighed here yet, so where the CLI's `validate` names it this returns a later item, or null. Returns { ok, diagnostics, graph?, intent?, next }. " +
+        "Use it as the gate before export; `lint` lists the warnings alone, `describe` the facts, and `score` measures a brief without failing. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }", "strict": true }. ' +
+        '`ok:false` without `error_kind` is the verdict: the plan does not pass, and `next` names what to fix first. `ok:false` with `error_kind` "arguments" means the call was wrong and no verdict is given: a malformed intent (`intentErrors`) or an unknown profile or taste (`error`, with the real names). The same call returns the same result, so change the plan or the call before calling again.',
       inputSchema: {
         source: z.string().describe("ArchLang source."),
         strict: z.boolean().optional().describe("Advisory warnings fail too."),
@@ -624,17 +733,17 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           .describe('Taste profile that ranks `next`\'s taste tier (for example "generic"); it never fails the plan.'),
       },
     },
-    hashingSource(async ({ source, strict, graph, intent, profile, taste: tasteProfile }) => {
+    hashingGuarded(async ({ source, strict, graph, intent, profile, taste: tasteProfile }) => {
       // Unknown names are refused before any work, as the CLI's `validate --profile/--taste` refuses them.
       if (profile !== undefined && !LINT_PROFILE_NAMES.includes(profile))
-        return json({
-          ok: false,
+        return failed("arguments", {
           error: `unknown lint profile "${echoName(profile)}" (available: ${LINT_PROFILE_NAMES.join(", ")})`,
+          diagnostics: [],
         });
       if (tasteProfile !== undefined && !TASTE_PROFILE_NAMES.includes(tasteProfile))
-        return json({
-          ok: false,
+        return failed("arguments", {
           error: `unknown taste profile "${echoName(tasteProfile)}" (available: ${TASTE_PROFILE_NAMES.join(", ")})`,
+          diagnostics: [],
         });
       const { diagnostics } = compile(source, { noCache: true });
       const lintDiags = lint(source);
@@ -690,7 +799,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         }
       }
       const ok = errs === 0 && (!strict || warns === 0) && graphOk && intentOk;
-      if (intentErrors) return json({ ok: false, strict: strict ?? false, intentErrors });
+      if (intentErrors) return failed("arguments", { strict: strict ?? false, intentErrors, diagnostics: [] });
       return json({
         ok,
         strict: strict ?? false,
@@ -709,7 +818,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Score a plan against a brief (intent meter)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Score a plan against a brief (intent meter)" },
       description:
-        "Measure how much of a brief's intent JSON a plan satisfies, without gating. Returns { ok, satisfied, total, score, subscores, violations }, where `score` is satisfied/total in [0,1] (an empty intent scores 1); call it across edits to watch a plan approach the brief. The intent's shape is the `archlang://intent-schema` resource. A malformed intent returns `{ ok:false, intentErrors }` as data, never an exception.",
+        "Measure how much of a brief's intent JSON a plan satisfies, without gating. Returns { ok, satisfied, total, score, subscores, violations }, where `score` is satisfied/total in [0,1] (an empty intent scores 1); call it across edits to watch a plan approach the brief. The intent's shape is the `archlang://intent-schema` resource. " +
+        "Use it to measure progress; `validate` with `intent` is the gate that fails a plan on a missed assertion. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }", "brief": { "rooms": 1 } }. ' +
+        '`ok` is whether every gating assertion holds, a verdict. A malformed brief is `ok:false` with `error_kind` "arguments" and `intentErrors`, and a plan that does not resolve `ok:false` with `error_kind` "source" and its errors in `diagnostics`; neither is scored. The same call returns the same result, so change the plan or the brief before calling again.',
       inputSchema: {
         source: z.string().describe("ArchLang source."),
         brief: z
@@ -717,9 +829,13 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           .describe("A brief's intent JSON (shape: the archlang://intent-schema resource) to measure against."),
       },
     },
-    hashingSource(async ({ source, brief }) => {
+    hashingGuarded(async ({ source, brief }) => {
       const checked = checkIntent(source, brief);
-      if ("intentErrors" in checked) return json({ ok: false, intentErrors: checked.intentErrors });
+      if ("intentErrors" in checked) return failed("arguments", { intentErrors: checked.intentErrors });
+      // A plan that does not resolve is not scored: its rooms read as none, which would pass for a missed
+      // assertion. Say why, as data.
+      const errors = resolvePlan(source).diagnostics.filter((d) => d.severity === "error");
+      if (errors.length > 0) return failed("source", { diagnostics: toJson(source, errors) });
       const { result } = checked;
       const score = result.total === 0 ? 1 : Math.round((result.satisfied / result.total) * 10000) / 10000;
       return json({
@@ -739,12 +855,19 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Repair furniture placement",
       annotations: { ...TOOL_ANNOTATIONS, title: "Repair furniture placement" },
       description:
-        "Correct furniture placement and return the corrected `.arch` source with a change log. It pushes furniture out of walls, doorways and door swings, separates overlapping pieces, moves fixtures that sit in the wrong room, and snaps floating pieces to walls. A piece it may not rewrite is listed in `unresolved` with the reason. It never adds doors or windows (that is a design choice); use `suggest` for those.",
+        "Correct furniture placement and return the corrected `.arch` source with a change log. It pushes furniture out of walls, doorways and door swings, separates overlapping pieces, moves fixtures that sit in the wrong room, and snaps floating pieces to walls. A piece it may not rewrite is listed in `unresolved` with the reason. It never adds doors or windows (that is a design choice); use `suggest` for those. " +
+        "For a diagnostic's own fix (an opening off its wall, a value out of range) use `fix`; to add the furniture and sheet a plan lacks, `finish`. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
+        'Returns { ok, changed, changes, unresolved, source }; `changed:false` with empty lists means nothing needed moving. A plan that does not resolve comes back untouched as `ok:false` with `error_kind` "source" and its `diagnostics`: fix those first. The same call returns the same result.',
       inputSchema: { source: z.string().describe("ArchLang source to correct.") },
     },
-    hashingSource(async ({ source }) => {
+    hashingGuarded(async ({ source }) => {
       const r = repair(source);
-      return json({ ok: true, changed: r.changed, changes: r.changes, unresolved: r.unresolved, source: r.source });
+      const fields = { changed: r.changed, changes: r.changes, unresolved: r.unresolved, source: r.source };
+      // `repair()` declines a plan that does not resolve (named in `unresolved`); say why, as data.
+      const errors = resolvePlan(source).diagnostics.filter((d) => d.severity === "error");
+      if (errors.length > 0) return failed("source", { ...fields, diagnostics: toJson(source, errors) });
+      return json({ ok: true, ...fields });
     }),
   );
 
@@ -754,7 +877,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Apply machine-applicable diagnostic fixes",
       annotations: { ...TOOL_ANNOTATIONS, title: "Apply machine-applicable diagnostic fixes" },
       description:
-        "Apply the machine-applicable fixes attached to a plan's compile diagnostics and return the edited source. It corrects source-level faults (an opening off its wall becomes the attachment form, an out-of-range position is clamped, …); furniture geometry is `repair`'s job. It runs at most 4 passes and rolls back a pass that raises the error count. `unsafe:true` also applies `maybe-incorrect` fixes. Of several alternative fixes on one diagnostic it applies the one `archlang fix` takes. Returns { ok, passes, applied, skipped, source }.",
+        "Apply the machine-applicable fixes attached to a plan's compile diagnostics and return the edited source. It corrects source-level faults (an opening off its wall becomes the attachment form, an out-of-range position is clamped, …); furniture geometry is `repair`'s job. It runs at most 4 passes and rolls back a pass that raises the error count. `unsafe:true` also applies `maybe-incorrect` fixes. Of several alternative fixes on one diagnostic it applies the one `archlang fix` takes. Returns { ok, passes, applied, skipped, source }. " +
+        "Use it after `compile` reports fixable diagnostics; `repair` moves furniture, and `suggest` proposes doors and windows. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
+        '`passes:0` with an empty `applied` means nothing was applied: no fix was machine-applicable, or applying one would have added an error and the pass was rolled back. When errors remain the result is `ok:false` with `error_kind` "source" and those errors in `diagnostics`, beside the edited `source`: they need a hand edit. The same call returns the same result.',
       inputSchema: {
         source: z.string().describe("ArchLang source to fix."),
         unsafe: z
@@ -763,7 +889,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           .describe("Also apply `maybe-incorrect` fixes (default: machine-applicable only)."),
       },
     },
-    hashingSource(async ({ source, unsafe }) => {
+    hashingGuarded(async ({ source, unsafe }) => {
       const maxApplicability = unsafe ? ("maybe-incorrect" as const) : ("machine-applicable" as const);
       const applied: Array<{ code?: string; title: string; applicability: string }> = [];
       const skipped: Array<{ code?: string; reason: string }> = [];
@@ -793,8 +919,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           applied.push({ code: codeOf.get(f), title: f.title, applicability: f.applicability });
         for (const s of report.skipped) skipped.push({ code: codeOf.get(s.suggestion), reason: s.reason });
       }
-      const ok = errorCount(compile(current, { noCache: true }).diagnostics) === 0;
-      return json({ ok, passes, applied, skipped, source: current });
+      const remaining = compile(current, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
+      const fields = { passes, applied, skipped, source: current };
+      if (remaining.length > 0) return failed("source", { ...fields, diagnostics: toJson(current, remaining) });
+      return json({ ok: true, ...fields });
     }),
   );
 
@@ -804,7 +932,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Finish the drawing",
       annotations: { ...TOOL_ANNOTATIONS, title: "Finish the drawing" },
       description:
-        "Complete a plan for export by adding what it lacks; run it once `lint` is clean. Two stages. `furnish` puts furniture, by room use, in each rectangular room that holds none, on every storey (a furnished room is never touched, and one that lacks a piece its use requires is named in `unresolved` with the missing pieces, not filled; placement is `against wall` / `in <room> anchor`, never absolute). `sheet` adds the sheet statements the plan lacks (`paper`, `scale`, `dims auto`, `title`, `schedule rooms`, `legend`), choosing the finest standard scale on the smallest sheet that holds the drawing. It fills only what is missing and deletes nothing; `only` runs one stage; `reissue:true` may replace `paper`/`scale` (only those) when the drawing does not fit them. Returns { ok, changed, changes, unresolved, source }; a plan that does not compile comes back untouched with `ok:false`, and every room left empty (its use has no furniture row or is unknown, or furnishing it would raise a new diagnostic) and every sheet statement left out is named in `unresolved` with the reason; a note with `scope` set (`outside-table`) asks nothing of you unless that room should hold furniture.",
+        "Complete a plan for export by adding what it lacks; run it once `lint` is clean. Two stages. `furnish` puts furniture, by room use, in each rectangular room that holds none, on every storey (a furnished room is never touched, and one that lacks a piece its use requires is named in `unresolved` with the missing pieces, not filled; placement is `against wall` / `in <room> anchor`, never absolute). `sheet` adds the sheet statements the plan lacks (`paper`, `scale`, `dims auto`, `title`, `schedule rooms`, `legend`), choosing the finest standard scale on the smallest sheet that holds the drawing. It fills only what is missing and deletes nothing; `only` runs one stage; `reissue:true` may replace `paper`/`scale` (only those) when the drawing does not fit them. Returns { ok, changed, changes, unresolved, source }; a plan that does not compile comes back untouched with `ok:false`, and every room left empty (its use has no furniture row or is unknown, or furnishing it would raise a new diagnostic) and every sheet statement left out is named in `unresolved` with the reason; a note with `scope` set (`outside-table`) asks nothing of you unless that room should hold furniture. " +
+        "Use it last, once `validate` passes; `repair` corrects furniture already placed, and `compile` draws the result. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" uses living }", "only": "sheet" }. ' +
+        '`changed:false` with an empty `unresolved` means nothing was missing. A plan that does not compile is `ok:false` with `error_kind` "source" and its errors in `diagnostics`. The same call returns the same result.',
       inputSchema: {
         source: z.string().describe("ArchLang source to finish."),
         only: z
@@ -817,10 +948,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           .describe("Allow `paper` and `scale` to be replaced when the drawing does not fit the authored sheet."),
       },
     },
-    hashingSource(async ({ source, only, reissue }) => {
+    hashingGuarded(async ({ source, only, reissue }) => {
       const r = finish(source, { ...(only ? { only } : {}), ...(reissue ? { reissue: true } : {}) });
-      const ok = errorCount(compile(source, { noCache: true }).diagnostics) === 0;
-      return json({ ok, changed: r.changed, changes: r.changes, unresolved: r.unresolved, source: r.source });
+      const fields = { changed: r.changed, changes: r.changes, unresolved: r.unresolved, source: r.source };
+      const errors = compile(source, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
+      if (errors.length > 0) return failed("source", { ...fields, diagnostics: toJson(source, errors) });
+      return json({ ok: true, ...fields });
     }),
   );
 
@@ -830,10 +963,18 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Suggest topology fixes (advisory)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Suggest topology fixes (advisory)" },
       description:
-        "Suggest the doors and windows a plan's room graph needs, as data; nothing is applied. For a room with no path back, a building with no entrance, a bath reachable only through a bedroom, or a windowless bedroom, it returns ready-to-paste `door`/`window` statements with a rationale, for you to choose among and insert. Each names its wall by an authored id or a unique wall category, else by absolute `at (x, y)` coordinates. Door candidates avoid furniture in the door's approach; window candidates do not consider furniture. On a plan of `level` blocks each suggestion also carries `level` (its storey) and `insertAt` (the offset of that storey's closing `}`, where its statements go), and no door to the outside is offered on a storey reached only by a stair or lift, nor onto the roof of a storey below.",
+        "Suggest the doors and windows a plan's room graph needs, as data; nothing is applied. For a room with no path back, a building with no entrance, a bath reachable only through a bedroom, or a windowless bedroom, it returns ready-to-paste `door`/`window` statements with a rationale, for you to choose among and insert. Each names its wall by an authored id or a unique wall category, else by absolute `at (x, y)` coordinates. Door candidates avoid furniture in the door's approach; window candidates do not consider furniture. On a plan of `level` blocks each suggestion also carries `level` (its storey) and `insertAt` (the offset of that storey's closing `}`, where its statements go), and no door to the outside is offered on a storey reached only by a stair or lift, nor onto the roof of a storey below. " +
+        "Use it when `lint` reports an unreachable room, no entrance, a bath through a bedroom or a windowless bedroom; `repair` moves furniture and never adds an opening. " +
+        'Example: { "source": "plan \\"R\\" { wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
+        'Returns { ok, suggestions }; `ok:true` with an empty list means there is no fault it can place an opening for: openings need walls, so a plan without walls gets none even where `lint` warns. A plan that does not resolve is `ok:false` with `error_kind` "source" and its errors in `diagnostics`, never an empty all-clear. The same call returns the same result.',
       inputSchema: { source: z.string().describe("ArchLang source.") },
     },
-    hashingSource(async ({ source }) => json({ ok: true, suggestions: suggestTopology(source) })),
+    hashingGuarded(async ({ source }) => {
+      // `suggestTopology()` is silent on a plan that does not resolve: say why, as data.
+      const errors = resolvePlan(source).diagnostics.filter((d) => d.severity === "error");
+      if (errors.length > 0) return failed("source", { suggestions: [], diagnostics: toJson(source, errors) });
+      return json({ ok: true, suggestions: suggestTopology(source) });
+    }),
   );
 
   server.registerTool(
@@ -842,13 +983,16 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Completions at a source offset",
       annotations: { ...TOOL_ANNOTATIONS, title: "Completions at a source offset" },
       description:
-        "List the completion items in scope at a source byte offset: keywords, element names, ids and enum values, the same items an editor's language server offers. For structured or assisted authoring.",
+        "List the completion items in scope at a source byte offset: keywords, element names, ids and enum values, the same items an editor's language server offers. For structured or assisted authoring. " +
+        "Use it for the vocabulary in scope (most offsets give the same keyword list; a `furniture` kind or a `stair` block narrows it); the whole language is the `archlang://spec` resource, and `compile` checks the result. " +
+        'Example: { "source": "plan \\"Room\\" {\\n  \\n}", "at": 16 }. ' +
+        "Returns { ok:true, items } even for source that does not parse. An offset past the end answers for the end. The same call returns the same result.",
       inputSchema: {
         source: z.string().describe("ArchLang source."),
         at: z.number().int().nonnegative().describe("Source byte offset to complete at."),
       },
     },
-    hashingSource(async ({ source, at }) => json({ ok: true, items: completion(source, at) })),
+    hashingGuarded(async ({ source, at }) => json({ ok: true, items: completion(source, at) })),
   );
 
   server.registerTool(
@@ -857,14 +1001,17 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Explain a diagnostic code",
       annotations: { ...TOOL_ANNOTATIONS, title: "Explain a diagnostic code" },
       description:
-        "Look up an E_/W_ diagnostic code in the catalogue: what it means, why it is raised and how to resolve it, with an example that raises it and, for most codes when the installed core has them, `fixed`, the same example corrected. Returns { ok:true, code, entry: { code, severity, message, cause, fix, example, fixed? } }, the `explain --json` of the CLI; an unknown code returns { ok:false, code }. The code is matched case-insensitively.",
+        "Look up an E_/W_ diagnostic code in the catalogue: what it means, why it is raised and how to resolve it, with an example that raises it and, for most codes when the installed core has them, `fixed`, the same example corrected. Returns { ok:true, code, entry: { code, severity, message, cause, fix, example, fixed? } }, the `explain --json` of the CLI. The code is matched case-insensitively. " +
+        "Use it for a code's cause, an example that raises it and the corrected example; a diagnostic already carries the fix sentence, and the `fix` tool applies the machine-applicable fixes. " +
+        'Example: { "code": "E_ROOM_SIZE" }. ' +
+        'An unknown code is `ok:false` with `error_kind` "arguments" and the code as given, upper-cased (a long one cut short). The same call returns the same result.',
       inputSchema: { code: z.string().describe("A diagnostic code, e.g. E_ROOM_SIZE or W_DOOR_CLEARANCE.") },
     },
-    async ({ code }) => {
+    guarded(async ({ code }) => {
       const upper = code.toUpperCase();
       const entry = Object.hasOwn(ERROR_CATALOG, upper) ? ERROR_CATALOG[upper] : undefined;
-      return json(entry ? { ok: true, code: upper, entry } : { ok: false, code: upper });
-    },
+      return entry ? json({ ok: true, code: upper, entry }) : failed("arguments", { code: echoName(upper) });
+    }),
   );
 
   server.registerTool(
@@ -873,12 +1020,15 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Share link to the rendered plan",
       annotations: { ...TOOL_ANNOTATIONS, title: "Share link to the rendered plan" },
       description:
-        "Make two URLs that show a plan in the browser with nothing to install, for handing to a person. `playground` opens it in the hosted editor, rendered; `embed` draws it alone, for an iframe. The plan travels inside the URL, after the `#`, so it is never sent to a server and the URL carries nothing else. A plan that does not compile still gets links, and the page shows its diagnostics; `ok` says whether it compiles, and `errors` counts the errors when it does not. `bytes` is the size of the compressed plan in the URL.",
+        "Make two URLs that show a plan in the browser with nothing to install, for handing to a person. `playground` opens it in the hosted editor, rendered; `embed` draws it alone, for an iframe. The plan travels inside the URL, after the `#`, so it is never sent to a server and the URL carries nothing else. A plan that does not compile still gets links, and the page shows its diagnostics; `ok` says whether it compiles, and `errors` counts the errors when it does not. `bytes` is the size of the compressed plan in the URL. " +
+        "Use it to show a person the plan; `compile` returns the drawing itself to you. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
+        '`ok:false` with `errors` is still an answer: the links work and show the errors. Where the installed core cannot make links the result is `ok:false` with `error_kind` "environment" and `error`, and no URL. The same call returns the same result.',
       inputSchema: { source: z.string().describe("ArchLang source.") },
     },
-    hashingSource(async ({ source }) => {
+    hashingGuarded(async ({ source }) => {
       const link = await opts.loadLinks();
-      if ("error" in link) return json(link);
+      if ("error" in link) return failed("environment", { error: link.error });
       return json(link.linkResult(source, compile(source, { noCache: true }).diagnostics));
     }),
   );

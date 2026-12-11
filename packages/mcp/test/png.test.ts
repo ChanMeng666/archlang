@@ -37,7 +37,13 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
 describe("compile png without the renderer", () => {
   it("returns the error as data, in the shared sentence, never an exception", async () => {
     const out = await call(await connect(), "compile", { source: TWO_ROOMS, format: "png" });
-    expect(out).toMatchObject({ ok: false, format: "png", error: PNG_NEEDS_RENDERER, code: "E_PNG_DEPENDENCY" });
+    expect(out).toMatchObject({
+      ok: false,
+      error_kind: "environment",
+      format: "png",
+      error: PNG_NEEDS_RENDERER,
+      code: "E_PNG_DEPENDENCY",
+    });
     expect(out.error).toContain(`npm i ${PNG_RENDERER}`);
     // The catalogued code inside `diagnostics`, as the CLI reports it, with THIS build's fix.
     const diags = out.diagnostics as Array<{ code?: string; severity?: string; message?: string; fix?: string }>;

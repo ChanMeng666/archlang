@@ -38,10 +38,17 @@ import {
   furnitureOverlap,
   furnitureWallCollision,
 } from "./furniture.js";
-import { boundaryNoWall, exteriorRingOpen, floorUnassigned, roomOutsideShell, wallEndShort } from "./enclosure.js";
+import {
+  boundaryNoWall,
+  exteriorRingOpen,
+  floorUnassigned,
+  roomOutsideShell,
+  wallEndShort,
+  wallOutsideShell,
+} from "./enclosure.js";
 import { furnitureOnVoid } from "./floor-gaps.js";
 import { furnClearDeclared, seatDrawnTwice, seatFacingAway, seatFacingWall } from "./furniture-relations.js";
-import { connectorAmbiguous, openingAtJunction, openingOverlap } from "./openings.js";
+import { connectorAmbiguous, openingAtJunction, openingLongerThanWall, openingOverlap } from "./openings.js";
 import { perRoomRules } from "./per-room.js";
 import { corridorDrawnInside, entranceIntoPrivate, roomViaPrivate, wetRoomDoor } from "./privacy.js";
 import { reachability } from "./reachability.js";
@@ -236,6 +243,8 @@ export const LINT_RULES: readonly LintRule[] = [
   // coverage class CV11). Appended LAST, so no existing diagnostic moves within the array.
   hobNoLanding,
   scaleWithoutPaper,
+  wallOutsideShell,
+  openingLongerThanWall,
 ];
 
 export type { LintContext, LintRule } from "../context.js";

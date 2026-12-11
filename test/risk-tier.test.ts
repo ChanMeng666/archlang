@@ -35,6 +35,7 @@ describe("scripts/risk-tier.mjs", () => {
   it("rates what CI runs and checks high", () => {
     expect(tier(".github/workflows/ci.yml")).toBe("high");
     expect(tier(".github/dependabot.yml")).toBe("high");
+    expect(tier(".github/publish-tools/package-lock.json")).toBe("high");
     expect(tier("package.json")).toBe("high");
     expect(tier("vitest.config.ts")).toBe("high");
     expect(tier("scripts/check-test-wiring.mjs")).toBe("high");

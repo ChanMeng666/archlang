@@ -258,6 +258,8 @@ suite("W_FURNITURE_ON_VOID", () => {
       "seat-drawn-twice",
       "hob-no-landing",
       "scale-without-paper",
+      "wall-outside-shell",
+      "opening-longer-than-wall",
     ]);
     expect(LINT_RULES[at]!.codes).toEqual([CODE]);
   });

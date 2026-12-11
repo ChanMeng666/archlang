@@ -26,6 +26,7 @@ export const DECIDED: Record<AuthoringStage, string[]> = {
     "W_ROOM_TOO_NARROW",
     "W_STAIR_NO_LANDING",
     "W_WALL_END_SHORT",
+    "W_WALL_OUTSIDE_SHELL",
   ],
   openings: [
     "W_BALCONY_NO_DOOR",
@@ -45,6 +46,7 @@ export const DECIDED: Record<AuthoringStage, string[]> = {
     "W_LEAF_TOO_WIDE",
     "W_NO_ENTRANCE",
     "W_OPENING_AT_JUNCTION",
+    "W_OPENING_LONGER_THAN_WALL",
     "W_OPENING_OVERLAP",
     "W_PATH_TOO_NARROW",
     "W_POCKET_RUN",

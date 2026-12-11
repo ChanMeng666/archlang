@@ -38,6 +38,13 @@
  * a number over an `outdoor` surface's name (alone or with its area figure) and over its area figure alone. The
  * warning (code, span, message, hints) and every keep row are unchanged; with the SR7.71a Fix text back both rows
  * give their old digests. K3b did not move.
+ *
+ * Re-measured for RM9.42, `min-clear-t45`: partition `o` ends at y = 9000, 900 mm beyond the
+ * shell's outer face at y = 8100. The min-clear keep skips this oblique wall and still measures
+ * 4800 mm. Removing just `W_WALL_OUTSIDE_SHELL` from the K3 validate view, with the same
+ * `describe().keeps`, `compile().diagnostics` and exit code, gives main's old digest
+ * `da04ce990baae33b4b2fd03d392030fdfbf90c9e425fefe45620ca2d7a46cc8d`. There is no
+ * `AF7_MAIN` row for this plan, and its K3b digest still matches.
  */
 
 import { describe as suite, expect, it } from "vitest";
@@ -53,7 +60,7 @@ const K3_DIGESTS: [string, string][] = [
   ["min-clear-joins", "27c1b91ad0d9fb4f7c0368fb8831fda06c2e99dfdb6c6d7f557bb190a1721ea3"], // round 2: the `skipped` reasons; #367 and AL3b, see the header // AF7 (RM-D69): only added related notes (was b3c96b56, AF7_MAIN); SR7.71a: catalogue Fix text for W_ANNOTATION_OVERLAP reworded; lint verdicts unchanged (was 4b5fb812); SR7.71c: the same Fix text gives the remedies for a number over the outdoor name (alone or with the area figure) and over the area figure alone apart; lint verdicts unchanged (was f558bdfa)
   ["min-clear-lining300", "1a329c0703b658bb4e2f7c5cfd5b83e29bb8f946dbfb684945119ca5327b9f83"], // AF7 (RM-D69): only added related notes (was 6e792240, AF7_MAIN)
   ["min-clear-nib100", "d608f87f1e5714bcf85eea6539857d4d10fb49a4c579d1f44a4421e3cd5b9bdf"], // AF7 (RM-D69): only added related notes (was 4db5ed0e, AF7_MAIN)
-  ["min-clear-t45", "da04ce990baae33b4b2fd03d392030fdfbf90c9e425fefe45620ca2d7a46cc8d"],
+  ["min-clear-t45", "ba59d9df18d1acd9be9599080f037b4d3c8ba9ac0677db9c067745086251cb67"],
   ["min-clear-thick2face", "7c3bc7cfb07f92a2a2819275f8f8e17b52b906b0b924d1b516fbee79c0fa5e61"], // AF7 (RM-D69): only added related notes (was a27d860c, AF7_MAIN)
   ["min-clear-thick2full", "7c3bc7cfb07f92a2a2819275f8f8e17b52b906b0b924d1b516fbee79c0fa5e61"], // AF7 (RM-D69): only added related notes (was a27d860c, AF7_MAIN)
   ["min-clear-thick4b", "a675bb5727c99cab6f817a8b87f70dc323b8917094a891ed884a79c84d4defdd"], // AF7 (RM-D69): only added related notes (was 9a2208ab, AF7_MAIN)
