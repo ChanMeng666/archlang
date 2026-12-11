@@ -117,12 +117,16 @@ export function rewriteMarkdown(
  * a list item stays in it (a fence indented four spaces at the top level is a code block).
  */
 export function keepSourceReplacement(md: string, block: ArchBlock, image: string): string {
-  const fence = md.slice(block.range[0], block.range[1]);
+  // A byte-order mark the document opens with stays at byte 0: in front of the fence it would
+  // stop the fence being one, and the closing fence would then swallow the rest of the document.
+  const raw = md.slice(block.range[0], block.range[1]);
+  const bom = block.range[0] === 0 && raw.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const fence = raw.slice(bom.length);
   const indent = /^[ \t]*/.exec(fence)![0];
   const at = (line: string): string => (line === "" ? "" : indent + line);
   const head = [image, "", "<details>", "<summary>ArchLang source</summary>", ""].map(at).join("\n");
   const after = md.slice(block.range[1]);
   // A line right after the closing fence would continue the `</details>` HTML block.
   const followed = after.startsWith("\n") && after.length > 1 && after[1] !== "\n";
-  return `${head}\n${fence}\n\n${at("</details>")}${followed ? "\n" : ""}`;
+  return `${bom}${head}\n${fence}\n\n${at("</details>")}${followed ? "\n" : ""}`;
 }

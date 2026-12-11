@@ -176,6 +176,23 @@ describe("CLI — md --keep-source (RM9.60)", () => {
     );
   });
 
+  it("the pure splice adds no blank line where one already follows or the document ends", () => {
+    const tail = "\n\n</details>";
+    for (const md of ["```arch\nplan x\n```\n\nnext\n", "```arch\nplan x\n```\n", "```arch\nplan x\n```"]) {
+      const [b] = extractArchBlocks(md);
+      expect(keepSourceReplacement(md, b!, "I").endsWith(`\`\`\`${tail}`), JSON.stringify(md)).toBe(true);
+    }
+  });
+
+  it("a byte-order mark stays at byte 0, ahead of the image, not in front of the fence", () => {
+    const md = "\uFEFF```arch\nplan x\n```\n\nafter\n";
+    const [b] = extractArchBlocks(md);
+    const rep = keepSourceReplacement(md, b!, "I");
+    expect(rep.startsWith("\uFEFFI\n")).toBe(true);
+    expect(rep).toContain("\n```arch\nplan x\n```\n");
+    expect(rep.indexOf("\uFEFF", 1)).toBe(-1);
+  });
+
   it("a line right after the block is kept out of the `</details>` HTML block by a blank line", async () => {
     const dir = mkdtempSync(join(tmpdir(), "arch-md-"));
     const doc = join(dir, "next.md");
