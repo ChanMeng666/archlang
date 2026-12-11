@@ -1885,7 +1885,7 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 **现象：** 不少人用 Obsidian 记装修和自建笔记，它的社区插件目录免费，面向的多半不是开发者。
 
-**内容：** `arch` 代码块在阅读视图与实时预览里渲染成户型图，显示诊断；打包核心，离线可用，不发网络请求；可关的"在 playground 打开"链接。按 Obsidian 的提交要求准备单独仓库、manifest 与 release 资产；新建仓库和向 Obsidian 插件目录提交前问所有者。
+**内容：** `arch` 代码块在阅读视图与实时预览里渲染成户型图，显示诊断；打包核心，离线可用，不发网络请求；可关的"在 playground 打开"链接。按 Obsidian 的提交要求准备单独仓库、README、`manifest.json` 与 release 资产（`main.js`、可选 `styles.css`）；提交走 Obsidian 的社区目录网页（community.obsidian.md），要所有者的 Obsidian 账号关联 GitHub，提交后有自动审核。开工前重读现行要求（docs.obsidian.md 的 submission requirements 与 developer policies）。新建仓库和提交前问所有者。
 
 **证明：** Obsidian 桌面版手动走查（截图存私有证据库）；插件体积；网络面板里没有请求。
 
