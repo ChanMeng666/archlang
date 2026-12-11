@@ -77,7 +77,7 @@ import { primBBox } from "./label-placement.js";
 import { ROOF_LAYER } from "./elements/roof.js";
 import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
 import { SILL_PROJECTION } from "./elements/window.js";
-import { fmt2 } from "./num-format.js";
+import { fmt2, fmtWidthCm } from "./num-format.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 
 /** One DOOR & WINDOW SCHEDULE line. Every cell is the string drawn, in English; `sheet-tables.ts`
@@ -194,7 +194,7 @@ export const TAG_PRIMITIVES = 2;
 /** A tag's text size: the dimension font, so a tag reads at the weight a dimension does. */
 const tagFont = (sizes: RenderSizes): number => sizes.dimFont;
 
-const sizedTag = (id: string, width: number, wording: SheetText): string => `${id} ${wording.num(fmt2(width / 10))}`;
+const sizedTag = (id: string, width: number, wording: SheetText): string => `${id} ${wording.num(fmtWidthCm(width))}`;
 
 /** The tag frame's half-extents: a door's circle radius / a window's box half-width and
  *  half-height, sized to the text so it never crosses it. */

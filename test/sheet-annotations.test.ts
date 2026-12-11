@@ -125,10 +125,14 @@ describe("schedule openings sizes", () => {
     expect(
       texts(sceneOf(source.replace('decimal ","', 'decimal "."').replace("width 900", "width 3ft")).nodes),
     ).toContain("D01 91.4");
+    expect(
+      texts(sceneOf(source.replace('decimal ","', 'decimal "."').replace("width 900", "width 1001.05")).nodes),
+    ).toContain("D01 100.11");
     for (const [width, cm] of [
       ["3ft", "91,4"],
       ["1001.25", "100,13"],
-      ["1001.05", "100,1"],
+      ["1001.05", "100,11"],
+      ["1001.049", "100,1"],
     ]) {
       expect(texts(sceneOf(source.replace("width 900", `width ${width}`)).nodes)).toContain(`D01 ${cm}`);
     }
