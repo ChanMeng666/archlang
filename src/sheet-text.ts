@@ -37,6 +37,7 @@ export const SHEET_WORDS = {
   number: "DRAWING NO.",
   revision: "REVISION",
   scale: "SCALE",
+  not_to_scale: "NOT TO SCALE",
   level: "LEVEL",
   room_schedule: "ROOM SCHEDULE",
   no: "NO.",

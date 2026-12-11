@@ -257,7 +257,7 @@ export async function renderSaysNo(md: string): Promise<{ text: string; demos: D
     "for that setting and falls back to the generic floor where one exists. For example, default",
     `kitchens use the generic ${DEFAULT_RULESET.minRoomAreaM2} m² floor.`,
     "The `residential-basic` profile uses the default numbers and treats every plan as a dwelling.",
-    "The warning above comes from the double-bedroom area row.",
+    "The UK profile's bedroom warning comes from the double-bedroom area row.",
     "",
     renderProfileTable(),
   ].join("\n");
