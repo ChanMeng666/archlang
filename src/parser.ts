@@ -1777,7 +1777,9 @@ class Parser {
     const after = this.peek(2);
     const kw = this.toks[this.pos - 1];
     if (kw?.type !== "ident" || kw.value !== "room") return false;
-    if (name.type !== "ident" || after.type !== "ident" || after.line !== name.line) return false;
+    // One line (comments run to the line's end, so none stands between): the fix rewrites `id ` alone.
+    if (name.type !== "ident" || name.line !== id.line) return false;
+    if (after.type !== "ident" || after.line !== name.line) return false;
     if (this.statementStarts.has(after.value)) return false;
     const w = name.value;
     // `id at right-of …`: the name is what was left out, not the `=`.

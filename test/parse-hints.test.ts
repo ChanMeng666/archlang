@@ -193,7 +193,7 @@ describe("`id <name>` without the `=`", () => {
     expect(src.slice(d!.expectedAt!, d!.expectedAt! + "living".length)).toBe("living");
   });
 
-  it("an E_DUP_ID on the recovered name is spanned as it is for `id=`", () => {
+  it("the recovered plan resolves as the `id=` form does (its E_DUP_ID, spanned alike)", () => {
     const dup = (src: string) => {
       const d = compile(src).diagnostics.find((x) => x.code === "E_DUP_ID");
       return d && [d.span!.start, d.span!.end];
@@ -223,6 +223,8 @@ describe("`id <name>` without the `=`", () => {
   it("looks no further than its line, nor past a statement word", () => {
     for (const body of [
       "  room id living\n  room id=k at (0,0) size 3000x3000", // the next line's `room`
+      "  room id living\n    at (0,0) size 3000x3000", // the word after the name is on the next line
+      "  room id # note\n    living at (0,0) size 3000x3000", // the fix would delete the comment
       "  room id living room id=k at (0,0) size 3000x3000", // a statement word after the name
     ]) {
       for (const d of parseErrors(plan(body))) expect(d.message, body).not.toContain("after `id`");
