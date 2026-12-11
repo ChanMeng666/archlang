@@ -68,20 +68,23 @@ import {
   polygonLabelPoint,
   polygonSelfIntersects,
 } from "../geometry/polygon.js";
-import { fmt3, fmtMessage, fmtTenthsOf2dp, MODEL_RANGE_MM } from "../num-format.js";
+import { fmt3, fmtMessage, fmtTenthsOf2dp, MODEL_RANGE_MM, outOfRangeDiagnostic } from "../num-format.js";
 import { noteMetres, noteSnap, noteSquare, roomSizeLooksMetric } from "../ir/silent-accepts.js";
 import {
   BOARDS_CLAUSE_WORDS,
   BOARDS_MATERIAL,
   BOARDS_SIZE_STOP_WORDS,
   boardsPatternId,
+  boardsPitchPrints,
   boardsSeamCount,
+  boardsSeamPoint,
   FLOOR_MATERIALS,
   type FloorMaterial,
   floorHatch,
   hatchId,
   isFloorMaterial,
   MAX_HATCH_SEGMENTS,
+  MIN_BOARDS_PITCH_MM,
 } from "../hatches.js";
 import { LABEL_AREA_DROP, LABEL_NAME_RISE } from "../text-layout.js";
 import type { Theme } from "../theme.js";
@@ -495,8 +498,25 @@ function boardsOf(b: FloorBoards, ctx: ResolveCtx): RBoards | undefined {
     return bad("the joint, which must be zero or more,", joint, b.jointSpan ?? b.sizeSpan);
   if (!Number.isFinite(along))
     return bad("the direction, which must be a finite angle,", along, b.alongSpan ?? b.sizeSpan);
+  // A pitch the SVG's two or the DXF's four decimals print as 0 draws no field.
+  if (!boardsPitchPrints(width + joint))
+    return bad(`the pitch, which must be at least ${MIN_BOARDS_PITCH_MM} mm to print,`, width + joint, b.sizeSpan);
   // A half-turn draws the same parallel lines: one angle in [0, 180).
   const angle = ((along % 180) + 180) % 180;
+  // The origin, and the seam the DXF lays its lines from half a pitch off it, stay in the range
+  // here, in the room's own frame: a component placed back into range does not excuse them.
+  const seam = boardsSeamPoint({ angle, origin }, width + joint);
+  const inRange = (p: Point): boolean => Math.abs(p.x) <= limit && Math.abs(p.y) <= limit;
+  if (!inRange(origin) || !inRange(seam)) {
+    const off = [origin.x, origin.y, seam.x, seam.y].reduce((m, v) => (Math.abs(v) > Math.abs(m) ? v : m), 0);
+    ctx.diag(
+      outOfRangeDiagnostic(
+        `Floor boards: the origin, or the seam half a pitch beside it, reaches ${fmt3(off)} mm, outside the modelling range of ±${fmt3(limit)} mm`,
+        b.originSpan ?? b.sizeSpan,
+      ),
+    );
+    return undefined;
+  }
   return { width, length, joint, angle, origin };
 }
 
@@ -504,15 +524,14 @@ function boardsOf(b: FloorBoards, ctx: ResolveCtx): RBoards | undefined {
  * A board field that would draw more seams over its room than a DXF reader takes in one HATCH
  * (`MAX_HATCH_SEGMENTS`) is refused, `E_FLOOR_BOARDS` at its size, never thinned: the room then draws
  * no boards. The count is the ring's extent across the boards over the pitch, so a relational room,
- * whose corner is not yet known, is counted the same. A pitch the file's four decimals print as 0
- * is refused the same way. Returns the room it was given.
+ * whose corner is not yet known, is counted the same. Returns the room it was given.
  */
 function boardsWithinBound(room: RRoom, n: RoomNode, ctx: ResolveCtx): RRoom {
   const b = room.boards;
   if (b === undefined) return room;
   const pitch = b.width + b.joint;
   const seams = boardsSeamCount(b, roomRing(room));
-  if (pitch >= MIN_BOARDS_PITCH_MM && seams <= MAX_HATCH_SEGMENTS) return room;
+  if (seams <= MAX_HATCH_SEGMENTS) return room;
   ctx.diag({
     severity: "error",
     code: "E_FLOOR_BOARDS",
@@ -539,9 +558,6 @@ function boardsAngleThrough(angle: number, t: TransformCtx): number {
   const deg = dy === 0 ? 0 : dx === 0 ? 90 : (Math.atan2(dy, dx) * 180) / Math.PI;
   return ((deg % 180) + 180) % 180;
 }
-
-/** The finest pitch a DXF pattern prints (four decimals) as more than 0. */
-const MIN_BOARDS_PITCH_MM = 0.0001;
 
 /** A room's resolved relational clause, its reference id's span kept beside it (AF2), so the
  *  resolved room (and `resolve()`'s output) carries no new key. */
@@ -840,7 +856,11 @@ export const room: ElementDef = {
     const out = r.labelAt ? [r.labelAt.x, r.labelAt.y] : [];
     for (const e of r.edges ?? []) if (e.t === "arc") out.push(e.arc.center.x, e.arc.center.y, e.arc.r);
     // A board field's origin need not lie on the floor, and its pitch is a length no point carries.
-    if (r.boards) out.push(r.boards.origin.x, r.boards.origin.y, r.boards.width + r.boards.joint);
+    // The seam the DXF lays its lines from is a point the field writes, half a pitch off the origin.
+    if (r.boards) {
+      const seam = boardsSeamPoint(r.boards, r.boards.width + r.boards.joint);
+      out.push(r.boards.origin.x, r.boards.origin.y, seam.x, seam.y, r.boards.width + r.boards.joint);
+    }
     return out;
   },
 

@@ -69,6 +69,7 @@ import { VOID_RAIL_LAYER } from "../elements/void.js";
 import { minorArcDegrees } from "../geometry.js";
 import {
   type BoardsField,
+  boardsSeamPoint,
   DEFAULT_MATERIAL,
   dxfPatternName,
   type HatchSpec,
@@ -79,7 +80,6 @@ import {
 import {
   BOARDS_DXF_PATTERN,
   boardsDxfLines,
-  boardsSeamPoint,
   boardsDxfScale,
   dxfHatchPenMm,
   dxfPatternLines,

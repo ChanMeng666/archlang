@@ -16,6 +16,7 @@
  */
 
 import type { Point } from "./ast.js";
+import { fmt2, fmt4 } from "./num-format.js";
 import { EXTRA_THIN_RATIO } from "./scene.js";
 
 export interface HatchCtx {
@@ -890,6 +891,35 @@ export const BOARDS_SIZE_STOP_WORDS: ReadonlySet<string> = new Set<string>([
   "floor",
   ...BOARDS_CLAUSE_WORDS,
 ]);
+
+/**
+ * The spacing of the `acadiso.pat` `LINE` family a board field's DXF HATCH is written with, mm. The
+ * DXF pattern table reads it from here, so the resolver can hold a pitch to the DXF's precision
+ * without loading that table.
+ */
+export const ACAD_LINE_SPACING_MM = 3.175;
+
+/**
+ * Does a board pitch print as more than 0 in every backend that draws it? The SVG tile is
+ * `pitch` wide with its seam at `pitch / 2`, at two decimals; the DXF HATCH scales `LINE` by
+ * `pitch / ACAD_LINE_SPACING_MM`, at four. A pitch that prints as 0 in either draws no field.
+ */
+export function boardsPitchPrints(pitch: number): boolean {
+  return fmt2(pitch / 2) !== "0" && fmt4(pitch / ACAD_LINE_SPACING_MM) !== "0";
+}
+
+/** The finest board pitch every backend prints ({@link boardsPitchPrints}): the SVG's 0.01 mm. */
+export const MIN_BOARDS_PITCH_MM = 0.01;
+
+/**
+ * A seam of a board field on the y-down page: half a pitch from the origin (a board's centre line)
+ * along the normal of the boards' direction. The DXF HATCH lays its lines from it, so the resolver
+ * holds it to the modelling range beside the origin.
+ */
+export function boardsSeamPoint(b: { angle: number; origin: Point }, pitch: number): Point {
+  const r = (b.angle * Math.PI) / 180;
+  return { x: b.origin.x - (Math.sin(r) * pitch) / 2, y: b.origin.y + (Math.cos(r) * pitch) / 2 };
+}
 
 /** The `<pattern>` id of a board field: every measure in it, so equal fields share one pattern. */
 export function boardsPatternId(b: BoardsField): string {

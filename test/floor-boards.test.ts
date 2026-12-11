@@ -108,6 +108,35 @@ suite("floor boards — the measures' domains", () => {
     expect(codes(oneRoom("floor boards 240x7000 origin (100000000, 0)"))).toContain("E_OUT_OF_RANGE");
   });
 
+  it("holds the seam half a pitch beside the origin to the modelling range, at the origin", () => {
+    // Along y the seam the DXF lays its lines from is 120 mm left of x = -33554432.
+    const src = oneRoom("floor boards 240x7000 along y origin (-33554432, 0)");
+    const out = compile(src, { noCache: true });
+    expect(out.diagnostics.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
+    const d = out.diagnostics[0]!;
+    expect(src.slice(d.span!.start, d.span!.end)).toBe("(-33554432, 0)");
+  });
+
+  it.each(["0.0001", "0.009"])("refuses a pitch of %s mm, which the SVG prints as 0", (w) => {
+    // 5 mm across: few enough seams for the density bound, so only the printed pitch refuses it.
+    const src = `plan "p" {\n  units mm\n  room id=a at (0,0) size 2000x5 floor boards ${w}x7000\n}\n`;
+    const out = compile(src, { noCache: true });
+    expect(out.diagnostics.map((d) => d.code)).toEqual(["E_FLOOR_BOARDS"]);
+    const d = out.diagnostics[0]!;
+    expect(src.slice(d.span!.start, d.span!.end)).toBe(`${w}x7000`);
+    expect(boardPatterns(out.svg).size).toBe(0);
+  });
+
+  it("draws the finest pitch every backend prints", () => {
+    const src = `plan "p" {\n  units mm\n  room id=a at (0,0) size 2000x5 floor boards 0.01x7000\n}\n`;
+    const out = compile(src, { noCache: true });
+    expect(out.diagnostics).toEqual([]);
+    const [pattern] = [...boardPatterns(out.svg).values()];
+    expect(pattern).toContain(' width="0.01"');
+    const [h] = boardsHatches(toDxf(out.scene!));
+    expect(Number(group(h!, "41")[0])).toBeGreaterThan(0);
+  });
+
   it("puts the diagnostic on the measure that is out of its domain", () => {
     const src = oneRoom("floor boards 240x7000 joint -1");
     const d = compile(src, { noCache: true }).diagnostics[0]!;
@@ -239,6 +268,21 @@ suite("floor boards — inside a placed component", () => {
   place bay() as p3 at (10000,5000) rotate 90
 }
 `;
+
+  it("holds a component's origin to the range in its own frame, wherever it is placed", () => {
+    // (33554532, 0) is past the range; placed at (-1000, 0) it would land back inside it.
+    const src = `plan "far" {
+  units mm
+  component bay() {
+    room id=r at (0,0) size 3000x2000 floor boards 240x4000 origin (33554532,0)
+  }
+  place bay() as p1 at (-1000,0)
+}
+`;
+    const out = compile(src, { noCache: true });
+    expect(out.diagnostics.map((d) => d.code)).toContain("E_OUT_OF_RANGE");
+    expect(boardPatterns(out.svg).size).toBe(0);
+  });
 
   it("moves the origin and turns and mirrors the direction with the frame", () => {
     const ids = [...boardPatterns(compile(placed, { noCache: true }).svg).keys()].sort();
