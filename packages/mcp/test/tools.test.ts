@@ -836,6 +836,29 @@ describe("compile tool: what a failure says (RM9.18)", () => {
   });
 });
 
+describe("describe tool: what a failure says (RM9.18)", () => {
+  it("a plan with errors is a source failure with empty facts; an empty plan is ok with empty lists", async () => {
+    const client = await connect();
+    const broken = await call(client, "describe", { source: 'plan "Bad" { room at (0,0) size 0x0 }' });
+    expect(Object.keys(broken).slice(0, 2)).toEqual(["ok", "error_kind"]);
+    expect(broken).toMatchObject({ ok: false, error_kind: "source", rooms: [] });
+    expect(codes(broken)).toContain("E_ROOM_SIZE");
+    const empty = await call(client, "describe", { source: 'plan "E" { }' });
+    expect(empty).toMatchObject({ ok: true, rooms: [], doors: [] });
+    expect("error_kind" in empty).toBe(false);
+  });
+
+  it("the example in its description describes a one-room plan", async () => {
+    const client = await connect();
+    const { tools } = await client.listTools();
+    const description = tools.find((t) => t.name === "describe")?.description ?? "";
+    const example = /Example: (\{.*?\})\. /.exec(description)?.[1];
+    expect(example, "describe's description carries an example call").toBeDefined();
+    const out = await call(client, "describe", JSON.parse(example as string));
+    expect(out).toMatchObject({ ok: true, totals: { rooms: 1 } });
+  });
+});
+
 // ---------------------------------------------------------------------------
 // validate — the `graph` projection
 // ---------------------------------------------------------------------------
