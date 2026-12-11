@@ -4358,6 +4358,9 @@ The sheet stage fills only what is missing and deletes nothing:
 | `legend` | the plan has no `legend` and has a material, a wall status or a window kind to list | `legend` |
 | `title` | the plan has no `title` and has a name | `title { project "<the plan's name>" }`, with no date and no author; a name wider than the title block's row (`W_TITLE_OVERFLOW`) is cut at a word, with `…` after it |
 
+`finish` adds plain `schedule rooms` because room stamps already show net area and the sheet
+states the basis whenever a deduction changes a printed figure.
+
 An authored `dim`, `axes`, `north` or title block is never rewritten. The fit is the compiler's
 own rule (the one behind `describe().sheet.fits`), measured on the largest storey of a
 multi-storey plan. Comments and formatting survive, because the statements are inserted into
