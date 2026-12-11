@@ -9,6 +9,7 @@ import { resolve as resolvePath, dirname, basename } from "node:path";
 import { cpus } from "node:os";
 import {
   describe,
+  diagnosticRule,
   diagnosticToJson,
   ERROR_CATALOG,
   extractArchBlocks,
@@ -113,6 +114,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
 
   const format = parseFormat({ ...args, format: args.format ?? formatOfOutput(args.o) });
   if (!format) return usageError(io, `unknown format "${args.format}" (use ${FORMAT_LIST})`);
+  const failureFields = { format, ...(args.strict ? { strict: true } : {}) };
   const jsonRefusal = refuseJsonDrawingFlags(io, args, format, "compile");
   if (jsonRefusal !== undefined) return jsonRefusal;
   const th = resolveTheme(io, args, format, "compile");
@@ -123,13 +125,13 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   // `-o dir/` names a directory; a multi-storey compile would otherwise derive `dir/.L1.svg`-style
   // names from it, so it is refused here, before anything is read or written.
   if (args.o !== undefined && args.o !== "-" && endsInSeparator(args.o))
-    return ioError(io, separatorRefusal(args.o), args.json, { format });
+    return ioError(io, separatorRefusal(args.o), args.json, failureFields);
 
   let source: string;
   try {
     source = readInput(io, input);
   } catch {
-    return ioError(io, `cannot read ${input}`, args.json, { format });
+    return ioError(io, `cannot read ${input}`, args.json, failureFields);
   }
 
   // `--from-json`: the input is Plan JSON (RPLAN shape), not `.arch`. Convert it to
@@ -140,7 +142,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
     if ("error" in conv) {
       const projSrc = conv.generated ?? source;
       if (args.json) {
-        emitJson(io, { ok: false, format, diagnostics: conv.error.map((d) => diagnosticToJson(projSrc, d)) });
+        emitJson(io, { ok: false, ...failureFields, diagnostics: conv.error.map((d) => diagnosticToJson(projSrc, d)) });
       } else {
         emitDiagnosticsHuman(io, projSrc, conv.error, args.quiet);
         if (!args.quiet) io.stderr.write("✗ plan JSON is invalid\n");
@@ -162,12 +164,19 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   // narrows it to one; a single-storey plan is unaffected by either.
   const r = await renderArtifact(source, format, args, baseDirOf(io, input), pageSelect(args, "all"), rv.view, io);
   if (r.badLevel) return unknownLevel(io, "compile", args.level!, r.levels);
+  if (r.badTarget === "multiPageStdout") return stdoutMultiPage(io, "compile", r.levels);
+  if (r.badTarget === "singlePageTemplate")
+    return usageErrorFor(
+      io,
+      "compile",
+      "`{level}` in -o names a storey's file, and this compile writes one drawing of no storey (no `level` blocks, or --view): name the file",
+    );
 
   if (r.error) {
     // A serialize / missing-optional-dependency failure (compile succeeded). In
     // --json carry the catalog code + fix so the agent knows exactly what to do.
     if (args.json) {
-      const o: Record<string, unknown> = { ok: false, format, error: r.error };
+      const o: Record<string, unknown> = { ok: false, ...failureFields, error: r.error };
       if (r.errorCode) {
         o.code = r.errorCode;
         const fix = ERROR_CATALOG[r.errorCode]?.fix;
@@ -189,37 +198,37 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   };
 
   // ---- multi-storey: one sheet per level -----------------------------------------
-  // `-o -` cannot mean "several drawings on one stream", so it is a usage error (exit 3)
-  // unless `--level` picked a single storey — the same doctrine as `-o -` + `--json`.
-  if (r.pages) {
-    if (args.o === "-") return stdoutMultiPage(io, "compile", r.levels);
-    return noted(await writePages(io, r.pages, r.diagnostics, source, input, format, args, r.dropped));
+  // A PDF or PNG may acquire a font warning during serialization, even on the last storey.
+  // Check before any write, including the first sheet of a multi-storey export.
+  const { pages, bytes } = args.strict && r.diagnostics.length ? {} : r;
+  if (pages) {
+    return noted(await writePages(io, pages, r.diagnostics, source, input, format, args, r.dropped));
   }
 
-  if (r.bytes === undefined) {
+  if (bytes === undefined) {
     const diagnostics = r.diagnostics;
     if (args.json) {
-      emitJson(io, { ok: false, format, diagnostics: diagnostics.map((d) => diagnosticToJson(source, d)) });
+      const options = args.strict ? { rule: diagnosticRule } : undefined;
+      emitJson(io, {
+        ok: false,
+        ...failureFields,
+        diagnostics: diagnostics.map((d) => diagnosticToJson(source, d, options)),
+      });
     } else {
       emitDiagnosticsHuman(io, source, diagnostics, args.quiet);
       const n = diagnostics.filter((d) => d.severity === "error").length;
-      if (!args.quiet) io.stderr.write(`✗ compilation failed (${n} error${n === 1 ? "" : "s"})\n`);
+      if (!args.quiet) {
+        const reason = n ? `${n} error${n === 1 ? "" : "s"}` : "warnings under --strict";
+        io.stderr.write(`✗ compilation failed (${reason})\n`);
+      }
     }
     return EXIT.USER;
   }
 
-  const bytes = r.bytes;
   const diagnostics = r.diagnostics;
 
   // `--json` with no `-o` asked for no file — see {@link jsonNamesNoFile}.
   const noWrite = jsonNamesNoFile(args);
-  // A plan past the multi-storey branch above with no `--level` draws one drawing, of no storey.
-  if (args.level === undefined && args.o?.includes("{level}"))
-    return usageErrorFor(
-      io,
-      "compile",
-      "`{level}` in -o names a storey's file, and this compile writes one drawing of no storey (no `level` blocks, or --view): name the file",
-    );
   const out = args.o ?? defaultOut(input, format);
   // `--level 2 -o plan-{level}.svg`: the one storey still fills in the word; the plain target stays plain.
   const target = args.level !== undefined && out.includes("{level}") ? storeyTarget(out, args.level) : out;
@@ -238,7 +247,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
       try {
         writeOutput(target, bytes);
       } catch (e) {
-        return ioError(io, (e as Error).message, args.json, { format });
+        return ioError(io, (e as Error).message, args.json, failureFields);
       }
     }
     if (args.json) {
@@ -272,7 +281,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
     try {
       writeOutput(target, bytes);
     } catch (e) {
-      return ioError(io, (e as Error).message, args.json, { format });
+      return ioError(io, (e as Error).message, args.json, failureFields);
     }
   }
 
@@ -331,7 +340,7 @@ function writePages(
       try {
         writeOutput(target, p.bytes);
       } catch (e) {
-        return ioError(io, (e as Error).message, args.json, { format });
+        return ioError(io, (e as Error).message, args.json, { format, ...(args.strict ? { strict: true } : {}) });
       }
     }
     written.push({

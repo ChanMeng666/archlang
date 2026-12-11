@@ -197,6 +197,9 @@ RM9.78's compound roofs follow single-roof acceptance.
 
 ## 9. Decisions
 
+Decided by owner-delegated ruling RM-D197 (`../rulings.md` §6.83): R1 no, R2 (A), R3 names the two
+declared forms (final sentence in RM9.77's PR), R4 not in the first step.
+
 These are for the owner:
 
 | # | Question | Recommended |

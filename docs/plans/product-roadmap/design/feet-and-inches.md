@@ -2,7 +2,8 @@
 
 Design note for card RM9.8, written by cloud lane B on 2026-12-11 against `main` `8c9f537`. It
 changes no source byte. The decisions it needs from the owner are in the draft ADR
-[`adr-draft-feet-and-inches.md`](adr-draft-feet-and-inches.md), marked **awaiting the owner**.
+[`adr-draft-feet-and-inches.md`](adr-draft-feet-and-inches.md), decided by owner-delegated
+ruling RM-D196 (`../rulings.md` §6.83).
 RM9.8 also takes in RM3.4 (feet-and-inches display) and RM9.61 (two acceptance cases), and it
 settles the open question of backlog UF.13, which ruling RM-D149 left under this card.
 
