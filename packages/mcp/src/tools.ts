@@ -855,7 +855,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Apply machine-applicable diagnostic fixes",
       annotations: { ...TOOL_ANNOTATIONS, title: "Apply machine-applicable diagnostic fixes" },
       description:
-        "Apply the machine-applicable fixes attached to a plan's compile diagnostics and return the edited source. It corrects source-level faults (an opening off its wall becomes the attachment form, an out-of-range position is clamped, …); furniture geometry is `repair`'s job. It runs at most 4 passes and rolls back a pass that raises the error count. `unsafe:true` also applies `maybe-incorrect` fixes. Of several alternative fixes on one diagnostic it applies the one `archlang fix` takes. Returns { ok, passes, applied, skipped, source }.",
+        "Apply the machine-applicable fixes attached to a plan's compile diagnostics and return the edited source. It corrects source-level faults (an opening off its wall becomes the attachment form, an out-of-range position is clamped, …); furniture geometry is `repair`'s job. It runs at most 4 passes and rolls back a pass that raises the error count. `unsafe:true` also applies `maybe-incorrect` fixes. Of several alternative fixes on one diagnostic it applies the one `archlang fix` takes. Returns { ok, passes, applied, skipped, source }. " +
+        "Use it after `compile` reports fixable diagnostics; `repair` moves furniture, and `suggest` proposes doors and windows. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
+        '`passes:0` with an empty `applied` means nothing was applied: no fix was machine-applicable, or applying one would have added an error and the pass was rolled back. When errors remain the result is `ok:false` with `error_kind` "source" and those errors in `diagnostics`, beside the edited `source`: they need a hand edit. The same call returns the same result.',
       inputSchema: {
         source: z.string().describe("ArchLang source to fix."),
         unsafe: z
@@ -864,7 +867,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           .describe("Also apply `maybe-incorrect` fixes (default: machine-applicable only)."),
       },
     },
-    hashingSource(async ({ source, unsafe }) => {
+    hashingGuarded(async ({ source, unsafe }) => {
       const maxApplicability = unsafe ? ("maybe-incorrect" as const) : ("machine-applicable" as const);
       const applied: Array<{ code?: string; title: string; applicability: string }> = [];
       const skipped: Array<{ code?: string; reason: string }> = [];
@@ -894,8 +897,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           applied.push({ code: codeOf.get(f), title: f.title, applicability: f.applicability });
         for (const s of report.skipped) skipped.push({ code: codeOf.get(s.suggestion), reason: s.reason });
       }
-      const ok = errorCount(compile(current, { noCache: true }).diagnostics) === 0;
-      return json({ ok, passes, applied, skipped, source: current });
+      const remaining = compile(current, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
+      const fields = { passes, applied, skipped, source: current };
+      if (remaining.length > 0) return failed("source", { ...fields, diagnostics: toJson(current, remaining) });
+      return json({ ok: true, ...fields });
     }),
   );
 
