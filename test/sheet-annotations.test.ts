@@ -161,8 +161,10 @@ describe("schedule openings sizes", () => {
     // Four wall segments, three opening obstacles, and each of the two frames in both grids.
     const insertions = 4 + 3 + 2 * 2;
     const queries = 2 * 7 * 2;
+    // Each search can visit 256 cells and read the entry that trips its 4096-entry cap.
+    const perQuery = 256 + 4096 + 1;
     expect(steps(src.replace("schedule openings", "schedule openings sizes")) - steps(src)).toBeGreaterThanOrEqual(
-      insertions * 256 + queries * 4096,
+      insertions * 256 + queries * perQuery,
     );
   });
 
