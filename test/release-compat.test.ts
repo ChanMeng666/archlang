@@ -156,6 +156,10 @@ describe("release compatibility: the comparisons are not vacuous", () => {
     expect(compat.compatible("{a: string;}[]", "{a: number;}[]", "input")).toBe(false);
     expect(compat.compatible("readonly {a: string;}[]", "{a: string;}[]", "input")).toBe(false);
     expect(compat.compatible("{a: string; b: number;}[]", "{a: string;}[]", "output")).toBe(false);
+    // An input member dropped from the element (the element is judged with no extra members allowed),
+    // and an enum narrowed inside an input element, still fail.
+    expect(compat.compatible("{a: string; b?: number | undefined;}[]", "{a: string;}[]", "input")).toBe(false);
+    expect(compat.compatible('{k: "a" | "b";}[]', '{k: "a";}[]', "input")).toBe(false);
   });
 
   const dir = mkdtempSync(join(tmpdir(), "archlang-compat-"));
