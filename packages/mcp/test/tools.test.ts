@@ -514,9 +514,24 @@ describe("fix tool (bounded fixpoint)", () => {
     // A plan whose ONLY fix is `has-placeholders` — offered, never applied.
     const placeholder = await call(client, "fix", { source: PLACEHOLDER_ONLY });
     expect(placeholder.ok).toBe(false); // E_DOOR_WIDTH survives, honestly reported
+    expect(placeholder.error_kind).toBe("source"); // RM9.18: the surviving error, for a hand edit
+    expect(codes(placeholder)).toEqual(["E_DOOR_WIDTH"]);
     expect(placeholder.passes).toBe(0);
     expect(placeholder.applied).toEqual([]);
     expect(placeholder.source).toBe(PLACEHOLDER_ONLY);
+  });
+
+  it("the example in its description is a structured no-op (RM9.18)", async () => {
+    const client = await connect();
+    const example = /Example: (\{.*?\})\. /.exec(
+      (await client.listTools()).tools.find((t) => t.name === "fix")?.description ?? "",
+    )?.[1];
+    expect(example, "fix's description carries an example call").toBeDefined();
+    expect(await call(client, "fix", JSON.parse(example as string))).toMatchObject({
+      ok: true,
+      passes: 0,
+      applied: [],
+    });
   });
 
   it("(iii) `unsafe` widens the gate to the maybe-incorrect tier", async () => {
