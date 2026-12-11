@@ -222,7 +222,8 @@ export function resultCodes(diagnostics: unknown): string[] {
 
 /**
  * A JSON-RPC reply to a diagnosing call, read as its outcome and codes: a protocol error, or a
- * result the SDK marked `isError` (arguments the tool's schema refused), never ran; otherwise the
+ * result marked `isError` (arguments the tool's schema refused, or since RM9.18 a fault `guarded`
+ * caught, whose payload says `error_kind: "internal"`), counts as refused; otherwise the
  * JSON payload's `ok: false`, or an error-severity diagnostic in it, is an error.
  */
 export function readResult(reply: unknown): { outcome: ResultOutcome; codes: string[] } {

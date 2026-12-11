@@ -810,6 +810,19 @@ describe("compile tool: what a failure says (RM9.18)", () => {
     expect(noLevel).toMatchObject({ ok: false, error_kind: "arguments", levels: [1, 2] });
   });
 
+  it("a plan Plan JSON cannot carry is a source fact with its diagnostic, not an internal failure", async () => {
+    // A nested `place` of a component that derives its walls: Plan JSON carries one body per
+    // component and refuses it (`E_JSON_DERIVED_IN_INSTANCE`), as the CLI's `compile -f json` does.
+    const derives = "    room id=a at (0,0) size 4000x3000\n    walls from rooms exterior 200 partition 100\n";
+    const source = `plan "Nested" {\n  units mm\n  component inner() {\n${derives}  }\n  component outer() {\n    place inner() as i at (0,0)\n  }\n  place outer() as o at (0,0)\n}\n`;
+    const client = await connect();
+    expect((await call(client, "compile", { source })).ok).toBe(true);
+    const out = await call(client, "compile", { source, format: "json" });
+    expect(out).toMatchObject({ ok: false, error_kind: "source", format: "json" });
+    expect(codes(out)).toEqual(["E_JSON_DERIVED_IN_INSTANCE"]);
+    expect(out.error).toBeUndefined();
+  });
+
   it("the example in its description compiles", async () => {
     const client = await connect();
     const { tools } = await client.listTools();

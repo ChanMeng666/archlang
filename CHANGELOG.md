@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The MCP `compile` tool's failures carry `error_kind` (`source`, `arguments`, `environment` or `internal`) after `ok:false`, so a caller can tell what to change before calling again (card RM9.18). A call with neither `source` nor `plan_json` now says so in `error`. An exception inside the tool comes back as an `internal` failure flagged `isError`. Its description says when to use `describe` or `validate` instead, and gives an example call.
+- The failures the MCP `compile` tool returns carry `error_kind` (`source`, `arguments`, `environment` or `internal`) after `ok:false`, so a caller can tell what to change before calling again (card RM9.18). A call with neither `source` nor `plan_json` now says so in `error`. A plan Plan JSON cannot carry (`format:"json"`) now returns its `E_JSON_DERIVED_IN_INSTANCE` diagnostic, as `compile -f json` does, instead of a bare "Plan JSON projection failed". An exception inside the tool comes back as an `internal` failure flagged `isError`. Its description says when to use `describe` or `validate` instead, and gives an example call.
 - The nightly report shows whether the independent `archlang-mep` package can produce SVG and DXF sheets with the current ArchLang checkout. The result is advisory.
 
 ### Changed
