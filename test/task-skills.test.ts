@@ -266,7 +266,7 @@ describe("a request that contradicts the plan (RM9.44)", () => {
     );
     // The earlier steps hand a contradiction to that section instead of resolving it.
     expect(body).toContain("If no edit does what was asked with the locks still, the request contradicts the plan");
-    expect(body).toContain("is a contradiction: see \"When the request contradicts the plan\"");
+    expect(body).toContain('is a contradiction: see "When the request contradicts the plan"');
     expect(body).toContain("Do not pick a default for them.");
     expect(body).toContain("- Any contradiction the user has not settled");
   });
