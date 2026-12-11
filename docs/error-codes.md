@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**172 errors** · **114 warnings**
+**172 errors** · **116 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -244,6 +244,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_LENGTH_IN_METRES`](#w_length_in_metres) | warning | A length reads as metres where millimetres are the unit. |
 | [`W_NO_ENTRANCE`](#w_no_entrance) | warning | The plan has no exterior door. |
 | [`W_OPENING_AT_JUNCTION`](#w_opening_at_junction) | warning | An opening runs into a wall junction, or leaves too short a nib of wall beside a jamb. |
+| [`W_OPENING_LONGER_THAN_WALL`](#w_opening_longer_than_wall) | warning | An opening is wider than its host wall run. |
 | [`W_OPENING_NOT_DIMENSIONED`](#w_opening_not_dimensioned) | warning | An opening on the outside of the building is on no `dims auto all` chain. |
 | [`W_OPENING_OFF_WALL`](#w_opening_off_wall) | warning | Opening does not lie on any wall. |
 | [`W_OPENING_OVERLAP`](#w_opening_overlap) | warning | Two openings on one wall run overlap, or leave a pier thinner than a mullion. |
@@ -291,6 +292,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_UNKNOWN_THEME`](#w_unknown_theme) | warning | Unknown theme name; the plan is drawn in the default theme. |
 | [`W_UNKNOWN_THEME_KEY`](#w_unknown_theme_key) | warning | Unknown theme key. |
 | [`W_WALL_END_SHORT`](#w_wall_end_short) | warning | A wall stops a few millimetres short of the wall it runs toward. |
+| [`W_WALL_OUTSIDE_SHELL`](#w_wall_outside_shell) | warning | An interior wall extends outside the building shell. |
 | [`W_WC_SIDE_CLEARANCE`](#w_wc_side_clearance) | warning | A WC's centreline is too close to a wall or fixture at its side. |
 | [`W_WET_ROOM_DOOR`](#w_wet_room_door) | warning | A bathroom or WC has no door, opens onto a kitchen, or is a passage. |
 | [`W_WHILE_DEPRECATED`](#w_while_deprecated) | warning | `while` is deprecated and will be removed in a future major version. |
@@ -4671,6 +4673,26 @@ wall partition thickness 100 { (4000,0) (4000,5000) }
 window on shell at 6000 width 2000   # fixed: clear of the partition
 ```
 
+## W_OPENING_LONGER_THAN_WALL
+
+*warning* — An opening is wider than its host wall run.
+
+**Cause.** A door, window or cased opening spans more than its continuous straight wall run or its host arc. The maximum at the current centre keeps both ends on the run and allows the clearance E_OPENING_NIB requires where a jamb meets another wall, including a flush cased jamb. At a free end the opening can reach the end of the wall.
+
+**Fix.** Use the maximum width quoted for this centre or choose a longer host. If no positive width fits, move the opening to a clear stretch of wall.
+
+```arch static
+wall id=p partition thickness 100 { (0,0) (0,3000) (0,8000) }
+door on p at 4000 width 20000
+```
+
+**Fixed.**
+
+```arch static
+wall id=p partition thickness 100 { (0,0) (0,3000) (0,8000) }
+door on p at 4000 width 8000   # both ends are free
+```
+
 ## W_OPENING_NOT_DIMENSIONED
 
 *warning* — An opening on the outside of the building is on no `dims auto all` chain.
@@ -5588,6 +5610,26 @@ wall id=p partition thickness 100 { (4000,230) (4000,5000) }   # lint: drawn end
 grid 10
 wall id=a exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
 wall id=p partition thickness 100 { (4000,0) (4000,5000) }   # fixed: it meets the top wall
+```
+
+## W_WALL_OUTSIDE_SHELL
+
+*warning* — An interior wall extends outside the building shell.
+
+**Cause.** Part of a partition or interior wall's centreline lies beyond the outer face of a closed exterior shell. The distance is measured to the nearest shell face. If either drawn end of any standing exterior wall meets no wall, the rule skips the whole storey, even when another part closes. Sections on outdoor surfaces or fully enclosed room floors are exempt. Fences, site boundaries and garden walls are outside this check.
+
+**Fix.** Move the wall inside the shell or extend the shell to enclose it. Use a garden wall category or a fence for an intentional site boundary.
+
+```arch static
+wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+wall partition thickness 100 { (-4000,0) (-4000,8000) }
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+wall partition thickness 100 { (4500,0) (4500,8000) }
 ```
 
 ## W_WC_SIDE_CLEARANCE

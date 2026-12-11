@@ -50,6 +50,7 @@ import {
   FLUSH_MM,
   JUNCTION_EPS,
   JUNCTION_NIB_DEFAULTS,
+  requiredOpeningNib,
   type JunctionSpan,
   openBoundaryIds,
   sameSeg,
@@ -925,10 +926,7 @@ function hostFit(host: WallSegment, run: Run, { segs, voided }: ReturnType<typeo
     const q = a0 + sign * j.hi;
     return { ...j, lo: Math.min(p, q), hi: Math.max(p, q) };
   });
-  const need = Math.max(
-    JUNCTION_NIB_DEFAULTS.minJunctionNibMm,
-    host.thickness * JUNCTION_NIB_DEFAULTS.junctionNibThicknessRatio,
-  );
+  const need = requiredOpeningNib(host.thickness);
   return { R0: Math.max(run.r0, bl), R1: Math.min(run.r1, bh), js, need };
 }
 

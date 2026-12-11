@@ -519,6 +519,8 @@ export const RULE_CLASS: Readonly<Record<string, RuleClass>> = {
   // the straight wall bodies turned or mirrored together; no compass, no sheet.
   "hob-no-landing": "invariant",
   "scale-without-paper": "invariant",
+  "wall-outside-shell": "invariant",
+  "opening-longer-than-wall": "invariant",
 };
 
 /**
