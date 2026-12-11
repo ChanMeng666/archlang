@@ -249,3 +249,42 @@ describe.each(names)("skills/%s/SKILL.md", (name) => {
     expect(body).not.toContain("npx -y @chanmeng666/archlang");
   });
 });
+
+describe("a request that contradicts the plan (RM9.44)", () => {
+  // Competitor trial, cycle 3: asked "6 m + 7 m do not fit 12 m, which do I change?", the user
+  // skipped, and the tool lengthened the building anyway. The edit skills stop instead.
+  const flat = (name: string) => frontmatter(read(name)).body.replace(/\s+/g, " ");
+
+  it("the edit skill names the clash, changes nothing until the user picks, and reports it open", () => {
+    const body = flat("archlang-edit-plan");
+    expect(body).toContain("Tell the user which two numbers clash and by how much");
+    expect(body).toContain("stop before you edit.");
+    expect(body).toContain("and offer the choices");
+    expect(body).toContain("Change nothing until the user picks one.");
+    expect(body).toContain(
+      "If the user skips the question, does not pick or does not answer, `plan.arch` stays as it was at step 1: list the contradiction as open in your report.",
+    );
+    expect(body).toContain(
+      "If you have already edited, first restore `plan.arch` to the text you kept at step 1 (not the `.bak`, which already holds your edit), so the file is unchanged while you ask.",
+    );
+    // The earlier steps hand a contradiction to that section instead of resolving it.
+    expect(body).toContain("If no edit does what was asked with the locks still, the request contradicts the plan");
+    expect(body).toContain('is a contradiction: see "When the request contradicts the plan"');
+    expect(body).toContain("Do not pick a default for them.");
+    expect(body).toContain("- Any contradiction the user has not settled");
+  });
+
+  it("the umbrella skill says the same", () => {
+    const body = flat(UMBRELLA);
+    expect(body).toContain("A request that contradicts the plan changes nothing.");
+    expect(body).toContain("a room would leave the outline or a door does not fit its wall");
+    expect(body).toContain("When the numbers do not add up");
+    expect(body).toContain("undo any edit already made, then name the two numbers and the gap and offer the choices.");
+    expect(body).toContain("Change nothing until the user picks one;");
+    expect(body).toContain(
+      "if they skip or do not answer, the file stays as it was and you report the contradiction as open.",
+    );
+    expect(body).toContain("if no edit keeps the locks still, the request contradicts the plan");
+    expect(body).toContain("Do not pick a default for them.");
+  });
+});
