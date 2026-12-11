@@ -33,7 +33,7 @@ import { doorPose, HANDLERS, parseFlags, Usage } from "./commands.js";
 
 export const VIEW_USAGE =
   "usage: archlang3d view <plan.arch|-> --replay -o <out.html> [--video <out.mp4>] [--seconds <n>] [--fps <n>] [--size <W>x<H>] [--theme light|dark] [--storey <n>|all] [--curve-tol <mm>] [--doors closed|plan] [--json]";
-const USAGE = `usage: archlang3d <build|check|view|manifest|schema|doctor> … (archlang3d manifest --json lists every flag)\n${VIEW_USAGE}\n       archlang3d --version`;
+const USAGE = `usage: archlang3d <build|check|view|manifest|schema|doctor> … (archlang3d manifest --json lists every flag)\n${VIEW_USAGE}\n       archlang3d --version | -V`;
 
 interface Args {
   input: string;

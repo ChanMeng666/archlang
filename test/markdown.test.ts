@@ -168,11 +168,22 @@ describe("CLI — md --keep-source (RM9.60)", () => {
     expect(readFileSync(out, "utf8")).toBe(bad);
   }, 60000);
 
-  it("the pure splice: keepSourceReplacement puts the image first and the block verbatim after", () => {
-    const md = "x\n\n  ~~~arch title=a\n  plan x\n  ~~~\n";
+  it("the pure splice keeps the block's indentation on every line it writes (a list item stays one)", () => {
+    const md = "- item\n\n    ~~~arch title=a\n    plan x\n    ~~~\n";
     const [b] = extractArchBlocks(md);
     expect(keepSourceReplacement(md, b!, "![p](p.svg)")).toBe(
-      "![p](p.svg)\n\n<details>\n<summary>ArchLang source</summary>\n\n  ~~~arch title=a\n  plan x\n  ~~~\n\n</details>",
+      "    ![p](p.svg)\n\n    <details>\n    <summary>ArchLang source</summary>\n\n    ~~~arch title=a\n    plan x\n    ~~~\n\n    </details>",
     );
   });
+
+  it("a line right after the block is kept out of the `</details>` HTML block by a blank line", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "arch-md-"));
+    const doc = join(dir, "next.md");
+    writeFileSync(doc, `${FENCE}\n## Next\nSee **bold**.\n`, "utf8");
+    const out = join(dir, "next.out.md");
+    expect((await run(["md", doc, "-o", out, "--keep-source", "--quiet"])).status).toBe(0);
+    expect(readFileSync(out, "utf8")).toBe(
+      `![Floor plan 1](next.out-1.svg)\n\n<details>\n<summary>ArchLang source</summary>\n\n${FENCE}\n\n</details>\n\n## Next\nSee **bold**.\n`,
+    );
+  }, 60000);
 });
