@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { renderLlmSpec, SPEC_CLI_ROWS, SPEC_EXAMPLES } from "../scripts/gen-llm-spec.js";
+import { assertNoStrayFence, renderLlmSpec, SPEC_CLI_ROWS, SPEC_EXAMPLES } from "../scripts/gen-llm-spec.js";
 import { FURNITURE_ANCHORS } from "../src/ast.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";
 import { buildManifest } from "../src/manifest.js";
@@ -99,9 +99,9 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     // cuts or names its cost in a raise.
     // RM9.69 (29,995 → 29,705) folded the placement advice into Elements and removed
     // the duplicate `suggest` row, freeing room for RM9.68.
-    // The second duplicate trim (29,834 → 29,077) kept CLI summaries for the authoring loop only:
-    // every other command is named on one line, its summary served by `context --section cli`
-    // and `archlang://capabilities` (pinned below), freeing room for BW15.
+    // The second trim (29,834 → 29,197) kept CLI summaries for the authoring loop plus `watch` and
+    // `import` only: every other command is named on one line, its summary served on demand by
+    // `context --section cli` and `archlang://capabilities` (pinned below), freeing room for BW15.
     //
     // The cap is asserted on the in-memory render, in UTF-16 code units, so neither a CRLF
     // checkout nor multi-byte characters count against it. Headroom came from trimming
@@ -136,24 +136,44 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     const llmsFull = readFileSync("llms-full.txt", "utf8").replace(/\r\n/g, "\n");
     const cliReference = llmsFull.slice(llmsFull.indexOf("\n## 3. CLI reference\n"));
     const capabilities = readFileSync("packages/mcp/capabilities.md", "utf8").replace(/\r\n/g, "\n");
-    const commands = buildManifest("0.0.0").commands;
-    expect(SPEC_CLI_ROWS.every((name) => commands.some((c) => c.name === name))).toBe(true);
-    for (const { name, summary } of commands) {
+    // `archlang://capabilities` lists a command under "CLI commands no tool serves" only when no MCP
+    // tool of that name serves it; `link` and `complete` are tools there instead. Each section is
+    // sliced by its own heading, so a tool line can never stand in for a CLI line or the reverse.
+    const cliOnly = capabilities.slice(capabilities.indexOf("\n## CLI commands no tool serves\n"));
+    const tools = capabilities.slice(
+      capabilities.indexOf("\n## Tools on both servers"),
+      capabilities.indexOf("\n## The loop\n"),
+    );
+    for (const { name, summary } of buildManifest("0.0.0").commands) {
+      const brief = summary.split(". ")[0]!.replace(/\.$/, "");
       if ((SPEC_CLI_ROWS as readonly string[]).includes(name)) {
-        expect(loop, name).toContain(`\narch ${name}  # `);
+        expect(loop, name).toContain(`\narch ${name}  # ${brief}\n`);
       } else if (name === "suggest") {
         expect(loop).toContain("`suggest` (`arch suggest --json`, or the MCP tool)");
       } else {
         expect(also, name).toContain(`\`${name}\``);
-        expect(cliReference, name).toContain(`**\`archlang ${name}\`**`);
-        expect(cliReference, name).toContain(summary.split(". ")[0]!.replace(/\.$/, ""));
-        const servedAs = [`- \`archlang ${name}\`: `, `- \`${name}\`: `];
-        expect(
-          servedAs.some((head) => capabilities.includes(head)),
-          name,
-        ).toBe(true);
+        // The CLI entry itself, holding the summary the spec no longer prints.
+        const head = `**\`archlang ${name}\`**`;
+        const at = cliReference.indexOf(head);
+        expect(at, name).toBeGreaterThan(-1);
+        // The entry's own first line: `**`archlang <name>`** [(aliases: …)] — <summary>`.
+        expect(cliReference.slice(at, cliReference.indexOf("\n", at)), name).toContain(` — ${brief}`);
+        if (tools.includes(`\n- \`${name}\`: `)) expect(cliOnly, name).not.toContain(`- \`archlang ${name}\`: `);
+        else expect(cliOnly, name).toContain(`- \`archlang ${name}\`: ${brief}`);
       }
     }
+  });
+
+  it("refuses a stray triple backtick, which would break the fence pairing the keyword checks read", () => {
+    const sources = exampleSources();
+    expect(() => renderLlmSpec(sources)).not.toThrow();
+    // Inside a fenced body: the embedded example gains a comment quoting a fence.
+    const planted = { ...sources, "parametric.arch": `# render every \`\`\`arch block\n${sources["parametric.arch"]}` };
+    expect(() => renderLlmSpec(planted)).toThrow(/holds a "```" inside the fence opened on line/);
+    // In prose, outside any fence, and a fence left open.
+    expect(() => assertNoStrayFence("x\nsee ```arch here\n")).toThrow(/outside any fence/);
+    expect(() => assertNoStrayFence("```text\na\n")).toThrow(/never closes/);
+    expect(() => assertNoStrayFence("```text\na\n```\n")).not.toThrow();
   });
 
   it("reserves at least 150 UTF-16 units for RM9.68", () => {

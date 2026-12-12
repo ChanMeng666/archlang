@@ -79,14 +79,16 @@ export const SPEC_EXAMPLES = ["parametric.arch"] as const;
 
 /**
  * The CLI commands the `## CLI loop` table prints with their summary: the authoring loop
- * (compile, check, read the facts, correct, finish) plus the two lookups it points to. The
- * rest of the manifest is named on one line after the table, and each summary is read on
- * demand from `archlang context --section cli` or `archlang://capabilities`
- * (`docs/plans/product-roadmap/design/spec-context-audit.md` §2). `test/llm-spec-drift.test.ts`
- * holds every manifest command to one of the two.
+ * (compile, check, read the facts, correct, finish), the two lookups it points to, and two
+ * whose bare name would mislead: `watch` (interactive) and `import` (a CLI converter, not the
+ * language's `import` statement). The rest of the manifest is named on one line after the
+ * table, and each summary is read on demand from `archlang context --section cli` or
+ * `archlang://capabilities` (`docs/plans/product-roadmap/design/spec-context-audit.md` §2).
+ * `test/llm-spec-drift.test.ts` holds every manifest command to one of the two.
  */
 export const SPEC_CLI_ROWS = [
   "compile",
+  "watch",
   "validate",
   "describe",
   "score",
@@ -96,6 +98,7 @@ export const SPEC_CLI_ROWS = [
   "finish",
   "impact",
   "context",
+  "import",
   "explain",
 ] as const;
 
@@ -526,6 +529,34 @@ function codeContext(doc: string): string {
   ].join("\n");
 }
 
+/**
+ * Throw when a triple backtick appears anywhere but a fence's own opening or closing line.
+ *
+ * {@link codeContext} pairs fences with a lazy match, so a "```" inside a fenced body or a
+ * line of prose (the `arch md` summary's "```arch block" did it) closes the fence early and
+ * shifts every later pairing: prose is then read as code and a keyword passes as taught. A fence
+ * opens on a line that starts with "```" and closes on a line that is exactly "```". Exported so
+ * `test/llm-spec-drift.test.ts` can prove it fires.
+ */
+export function assertNoStrayFence(doc: string): void {
+  const lines = doc.split("\n");
+  let openedAt = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const opens = openedAt < 0 && line.startsWith("```");
+    const closes = openedAt >= 0 && line === "```";
+    if (opens) openedAt = i;
+    else if (closes) openedAt = -1;
+    else if (line.includes("```")) {
+      throw new Error(
+        `spec line ${i + 1} holds a "\`\`\`" ${openedAt >= 0 ? `inside the fence opened on line ${openedAt + 1}` : "outside any fence"}, ` +
+          `which breaks the fence pairing the keyword checks read. Reword it (e.g. "an arch fence").\n  ${line.slice(0, 200)}`,
+      );
+    }
+  }
+  if (openedAt >= 0) throw new Error(`the fence opened on spec line ${openedAt + 1} never closes.`);
+}
+
 /** Hyphen-aware whole-word test of one keyword against {@link codeContext}'s text. */
 const inCode = (code: string, k: string): boolean => new RegExp(`(?<![\\w-])${k}(?![\\w-])`).test(code);
 
@@ -904,6 +935,7 @@ ${exampleBlocks}
   // ~650 characters of a hard budget for words the grammar lines spell out in context. The
   // remainder is DERIVED from the rendered draft, so a new enum word that no line teaches
   // lands here automatically and an enum word that is taught stops costing a character.
+  assertNoStrayFence(draft);
   const code = codeContext(draft);
   const untaughtEnums = KEYWORDS.enum.filter((k) => !inCode(code, k));
   // The control keywords the same way: a bullet re-listing all twenty-one was ~200 characters

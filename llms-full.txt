@@ -152,6 +152,7 @@ Every `arch` in this spec means the `archlang` CLI: coreutils owns `arch` on Lin
 
 ```text
 arch compile  # render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
+arch watch  # recompile on save (interactive)
 arch validate  # parse + resolve + lint, no render (is it valid & sound?)
 arch describe  # semantic facts: rooms, areas, adjacency, what doors connect
 arch score  # continuous intent satisfaction (satisfied/total) as data — the refine-loop reward — or, with --taste, the plan's taste score
@@ -161,10 +162,11 @@ arch fix  # apply the machine-applicable fix suggestions on a plan's diagnostics
 arch finish  # furnish the rooms that hold no furniture, then add the sheet statements a plan lacks (paper, scale, dims auto, title, schedule rooms, legend); deletes nothing
 arch impact  # change one number: what moved and why, what held, what broke
 arch context  # print the full bundled agent context (spec + workflow + CLI + errors)
+arch import  # convert an OpenPlan3D plan (JSON) to .arch source, reporting what it left out
 arch explain  # look up an error code (cause / fix / example / fixed)
 ```
 
-Also `batch`, `md`, `preview`, `link`, `watch`, `takeoff`, `ast`, `complete`, `fmt`, `reroll`, `manifest`, `spec`, `new`, `import`: each in `archlang context --section cli` (MCP: `archlang://capabilities`).
+Also `batch`, `md`, `preview`, `link`, `takeoff`, `ast`, `complete`, `fmt`, `reroll`, `manifest`, `spec`, `new`: each in `archlang context --section cli` (MCP: `archlang://capabilities`).
 
 The flags that matter:
 
