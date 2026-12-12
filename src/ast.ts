@@ -75,7 +75,8 @@ export type ElementKind =
   | "outdoor"
   | "fence"
   | "walls"
-  | "section";
+  | "section"
+  | "route";
 
 /** Fields every element AST node carries. */
 export interface NodeBase {
@@ -998,6 +999,31 @@ export interface FenceNode extends NodeBase {
   arcSpan?: Span;
 }
 
+/**
+ * The `route` kinds (DS16, RM9.79): a pedestrian, vehicle, fire-access or service route. A kind is
+ * data: it picks the line type, the CAD layer and the legend row, and `show route <kind>` names it.
+ */
+export const ROUTE_KINDS = Object.freeze(["ped", "veh", "fire", "service"] as const);
+/** One `route <kind>` word. */
+export type RouteKind = (typeof ROUTE_KINDS)[number];
+
+/**
+ * `route [id=…] <ped|veh|fire|service> (x,y) (x,y) … [label "…"]` — a route across the plan
+ * (DS16; RM9.79). Hidden by default: it draws only when the plan writes `show route <kind>` for
+ * its kind ({@link PlanNode.showRoutes}), and `describe().routes[]` reports it either way. It is
+ * a line and nothing else: it hosts nothing, joins no graph and implies no right, capacity or
+ * other fact beyond its points.
+ */
+export interface RouteNode extends NodeBase {
+  kind: "route";
+  /** The kind word, which leads (as a `fence` style does). */
+  routeKind: RouteKind;
+  /** Polyline vertices in order (at least two). */
+  points: ExprPoint[];
+  /** `label "…"`: the route's printed name, drawn along its longest segment (a string expression). */
+  label?: Expr;
+}
+
 /** One room child of a `strip` block. It carries its main-axis extent and an
  *  optional cross-axis override; the strip supplies the shared cross dimension
  *  when the child omits it. Expanded into an ordinary absolute {@link RoomNode}
@@ -1141,7 +1167,8 @@ export type AstElement =
   | OutdoorNode
   | FenceNode
   | WallsFromRoomsNode
-  | SectionNode;
+  | SectionNode
+  | RouteNode;
 
 /**
  * `section <id|int> (x,y)->(x,y) look <compass>` — a plan's section mark (RM6.1; design
@@ -1798,6 +1825,12 @@ export interface PlanNode {
    * together with {@link PlanNode.legend}; absent unless written.
    */
   legendAll?: boolean;
+  /**
+   * `show route <kind>` — draw every `route` of that kind on the plan (RM9.79), in the order the
+   * kinds were first written; a repeat is idempotent. A drawing switch only: `describe()` and
+   * `lint()` never read it. Absent unless written, so a plan without it is byte-identical.
+   */
+  showRoutes?: RouteKind[];
   /**
    * `notes "…" ["…" …]` — the sheet's general NOTES, one entry per string in source
    * order (repeated statements append). Drawn as a numbered NOTES table in the sheet's

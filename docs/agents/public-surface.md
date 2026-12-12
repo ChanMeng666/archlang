@@ -20,7 +20,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
+Totals: 678 exports (234 values, 444 types), 434 flagged (76 values).
 
 ## `src/algebra/d4.ts`
 
@@ -196,6 +196,7 @@ Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
 | `REL_DIRS` | value | none |
 | `REL_DIR_AXIS` | value | none |
 | `REPEATED_SETTING_SLOTS` | value | none |
+| `ROUTE_KINDS` | value | none |
 | `RailEdge` | type | none |
 | `RailSide` | type | none |
 | `RelAlign` | type | none |
@@ -204,6 +205,8 @@ Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
 | `RoofNode` | type | none |
 | `RoomNode` | type | none |
 | `RoomRel` | type | none |
+| `RouteKind` | type | none |
+| `RouteNode` | type | none |
 | `SCHEDULE_SUBJECTS` | value | none |
 | `SITE_FIELDS` | value | none |
 | `STRIP_DIRS` | value | none |
@@ -350,6 +353,7 @@ Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
 | `OpeningSummary` | type | none |
 | `OutdoorSummary` | type | none |
 | `RoomSummary` | type | `eval`, `playground`, `test` |
+| `RouteSummary` | type | none |
 | `SceneSummary` | type | `eval`, `playground`, `src/cli`, `test` |
 | `SectionSummary` | type | none |
 | `SheetSummary` | type | none |
@@ -682,6 +686,7 @@ Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
 | `ROutdoor` | type | `packages/archlang-3d` |
 | `RRoof` | type | `packages/archlang-3d` |
 | `RRoom` | type | `packages/archlang-3d`, `test` |
+| `RRoute` | type | none |
 | `RSection` | type | none |
 | `RStair` | type | `packages/archlang-3d` |
 | `RStairPiece` | type | `packages/archlang-3d`, `test` |

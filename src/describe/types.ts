@@ -8,7 +8,7 @@
  */
 
 import type { DerivedWallRow, RoomPlacement, OpeningPlacement, FurniturePlacement } from "../ir.js";
-import type { CompassWord, FenceStyle, OutdoorKind, Point, RailSide, VerticalDir } from "../ast.js";
+import type { CompassWord, FenceStyle, OutdoorKind, Point, RailSide, RouteKind, VerticalDir } from "../ast.js";
 import type { GrossAreaReason } from "../analyze/gross-area.js";
 import type { DoorKind, WallStatus, WindowKind } from "../grammar/tokens.js";
 import type { Diagnostic } from "../diagnostics.js";
@@ -439,6 +439,22 @@ export interface FenceSummary {
 }
 
 /**
+ * One `route` (RM9.79): its kind, its label, its points as written and its length. Every route is
+ * listed whether or not the plan shows its kind. A route states its line and nothing else: no
+ * easement, right of way or capacity is read from it.
+ */
+export interface RouteSummary {
+  id: string;
+  kind: RouteKind;
+  /** The `label "…"`, when written. */
+  label?: string;
+  /** The polyline's vertices in plan mm, as written (never grid-snapped). */
+  points: { x: number; y: number }[];
+  /** The polyline's length in mm, summed along its segments. */
+  length_mm: number;
+}
+
+/**
  * One `section` mark (RM6.1): the cut line as written and the way it looks. Plan-wide, as the mark
  * is: present on the top-level summary only, whichever storey `describeLevel` narrows to.
  */
@@ -750,6 +766,8 @@ export interface SceneSummary {
   /** The fence runs. Absent when the storey declares none. A fence is not a
    *  wall: it hosts nothing and joins no graph. */
   fences?: FenceSummary[];
+  /** The storey's routes (RM9.79), shown or not. Absent when the storey writes none. */
+  routes?: RouteSummary[];
   /**
    * The walls `walls from rooms` derived (ADR 0028 §6): one row per derived wall, with its
    * internal name (`exterior`, `exterior#2`, `A|B`, `A|B#2`; never an id an author can type) and

@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `route [id=…] ped|veh|fire|service (x,y) (x,y) … [label "…"]` records a way across the site: a pedestrian, vehicle or fire access route, or a service trench. A route is hidden until the plan says `show route <kind>`. Shown, `service` draws dashed with no arrows and the other kinds draw arrows along their direction, with the label on the longest segment, the page grown to hold it, and, when the plan writes `legend`, one legend row per kind worded by the `sheet text` keys `route_ped`, `route_veh`, `route_fire` and `route_service`. DXF puts each kind on its own layer (`L-SITE-PEDS`, `L-SITE-VEHS`, `L-SITE-FIRE`, `L-SITE-SERV`). `describe --json` lists every route in `routes[]` with its points and `length_mm`, whether it is shown or not.
+
 - `takeoff` reports centreline and net room areas together in CSV, Markdown and JSON. CLI and MCP report captions name the basis of room areas. Sheets explain the room area basis in one note, translatable with `sheet text { area_basis "…" }`.
 - `archlang compile --strict` checks compile and lint warnings across the whole plan and export warnings on the storeys it renders. A warning exits 2 before any file is written. Strict JSON failures include `strict: true` and lint diagnostics carry their rule provenance when available. MCP `compile` accepts `strict: true` and returns the diagnostics with `error_kind: "source"` on a warning. The edit skill checks the edited copy for new validity warnings and gives the user the measured gap and the nearest valid change before writing back.
 

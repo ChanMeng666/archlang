@@ -3073,6 +3073,39 @@ enclosure round the pool — which is the drawing saying what the model does not
 obstructs nothing, water included — and a `picket` street frontage that stops either side of
 the path and the drive.
 
+### Route — a way across the site
+
+```
+route [id=<id>] ped|veh|fire|service (x,y) (x,y) … [label "…"]
+show route ped|veh|fire|service
+```
+
+A polyline of two or more points that says how something crosses the site: people (`ped`),
+vehicles (`veh`), fire appliances (`fire`) or buried services (`service`, a trench or a duct).
+A route is **hidden by default**: it draws nothing and does not grow the page until the plan
+says `show route <kind>` at plan level, once per kind it wants drawn. Shown, `ped`, `veh` and
+`fire` draw as thin, medium and heavy lines with a direction arrow at the middle of each
+segment, pointing the way the points are written; `service` draws dashed, with no arrows. The
+label runs along the longest segment (the first, when two tie), and the page grows to hold it
+when it is longer than its segment. When the plan also writes `legend`, the legend gains one row
+per kind shown, its swatch the kind's line and arrowhead; the row's words are the `sheet text`
+keys `route_ped`, `route_veh`, `route_fire` and `route_service`. In DXF each kind has its own
+layer: `L-SITE-PEDS`, `L-SITE-VEHS`, `L-SITE-FIRE` and `L-SITE-SERV`, the last with the `DASHED`
+linetype.
+
+`describe --json` reports every route, shown or not, so the drawing switch never changes what
+the plan says:
+
+```json
+"routes": [ { "id": "trench", "kind": "service", "label": "Water, sewage, power, Ethernet (planned)",
+  "points": [ { "x": 60900, "y": 9000 }, { "x": 60900, "y": 13500 }, { "x": 57400, "y": 13500 },
+    { "x": 57400, "y": 15230 } ], "length_mm": 9730 } ]
+```
+
+`length_mm` is the sum of the segment lengths. A route records a line and nothing else: it
+claims no easement or right of way, and no capacity. A route may stand inside a `level`; the
+plan-level `show route <kind>` draws that kind on every storey that has one.
+
 ### Section mark — where a section cuts the plan
 
 ```
@@ -3537,6 +3570,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 | `legend` `demolished` `new` `floor` `notes` | `LEGEND` `demolished` `new` `floor` `NOTES` | The legend's and the notes' captions, the rows of a demolished and a new wall, and the word after a `tile` or `concrete` floor's row |
 | `area_basis` | `Room areas net of walls (* room outline)` | One note per sheet, including DXF, when a wall deduction changes a printed figure or a stamp carries an asterisk. An asterisk identifies an outline measurement where exact net area is unavailable |
 | `net` `up` `down` `north` | `net` `UP` `DN` `N` | In the drawing: the net stamp's word, a stair's or escalator's word, the north arrow's letter |
+| `route_ped` `route_veh` `route_fire` `route_service` | `pedestrian route` `vehicle route` `fire access route` `service route` | The legend's row for each route kind the plan shows |
 
 The door and window tags (`D01`, `W01`), the axis bubbles and `m²` are handles and units, and have
 no key. What you wrote yourself, such as a room's `label`, a `notes` line or a title value, is
@@ -3775,7 +3809,7 @@ stays outside (and applies to **every** level):
 
 - every plan **setting** — `units`, `grid`, `paper`, `scale`, `height`, `north`, `site`,
   `dims`, `title`, `axes`, `schedule`, `legend`, `notes`, `accTitle`/`accDescr`,
-  `theme`/`style` and `sheet text`;
+  `theme`/`style`, `show route` and `sheet text`;
 - **declarations** — `component` and `import`;
 - the **plan-global scope** — `let` bindings and `set` defaults;
 - a `keep stacked`, and a plan-level `section` mark (drawn on the lowest storey).
@@ -4133,8 +4167,8 @@ style wall { stroke: "#1f2a24" }
 style room { fill: "#f6f4ef" }
 ```
 
-`<kind>` is any element kind except `opening` (a hole, with no ink) and `walls` (walls derived by
-`walls from rooms` take `style wall`). `style` is a plan-level statement; a `level` or `component`
+`<kind>` is any element kind except `opening` (a hole, with no ink), `walls` (walls derived by
+`walls from rooms` take `style wall`) and `route` (drawn by its kind's convention). `style` is a plan-level statement; a `level` or `component`
 body does not take it. The keys are friendly attributes, and each kind takes its own: `room` takes
 `fill`, `label` and `area`; `wall` takes `stroke`, `fill` and `hatch`; `door` takes `leaf` and `opening`; `window`
 takes `pane` and `opening`; every other kind takes a subset of `fill`, `stroke` and `label`. A

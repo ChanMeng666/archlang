@@ -183,7 +183,11 @@ const VOCABULARY: Record<string, readonly string[]> = {
  * its quayside loggia (`floor paving`), decks the viewing deck above it (`floor deck`) and edges
  * that deck with a glass balustrade drawn plain, with no hatch (`material none`).
  */
-const KNOWN_GAPS: Record<string, string> = {};
+const KNOWN_GAPS: Record<string, string> = {
+  // RM9.79 ships the form; a showcase site plan that draws its routes is a follow-up, since writing one
+  // into a showcase plan re-measures that plan's row in every corpus byte-identity law.
+  "element:route": "RM9.79: add to a showcase plan",
+};
 
 const missing = (category: string): string[] => {
   const used = seen.get(category) ?? new Map();

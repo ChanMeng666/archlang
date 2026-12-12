@@ -101,6 +101,7 @@ suite("DESCRIBE_KEYS — no drift vs the real describe() result", () => {
       component unit() { room id=main at (0,0) size 3000x3000 }
       place unit() as west at (12000,0)
       section A (4000,-1000)->(4000,7000) look east
+      route id=trench service (0,7000) (8000,7000)
       zone core "Core" {
         wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
         room id=r1 at (0,0) size 8000x6000 label "Hall" uses hall
@@ -150,6 +151,8 @@ suite("DESCRIBE_KEYS — no drift vs the real describe() result", () => {
       "derived_walls",
       // The `section A` line above (RM6.1).
       "sections",
+      // The `route id=trench` line above (RM9.79).
+      "routes",
       "symmetry",
       "syntax",
     ]) {

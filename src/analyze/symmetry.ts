@@ -701,6 +701,8 @@ function drawnRecs(ir: ResolvedPlan): Rec<Point>[] {
       case "escalator":
       case "walls":
       case "section":
+      // A route is no part of the building: it is drawn only when shown, and never read here.
+      case "route":
         break;
       default: {
         // A new element kind with no case fails the typecheck here.

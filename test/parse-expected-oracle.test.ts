@@ -40,7 +40,7 @@ it("expected leaves out nothing the parser accepts at the position (replace and 
 });
 
 it("expected lists nothing the parser rejects at the position, but for the named blind spots", () => {
-  expect([...NEEDS_WHAT_FOLLOWS.keys()]).toEqual(["section", "floor"]);
+  expect([...NEEDS_WHAT_FOLLOWS.keys()]).toEqual(["section", "floor", "route"]);
   const wrong = sites
     .filter((s) => s.rejected.length > 0)
     .map((s) => line(s, `listed, rejected: ${s.rejected.join(" ")}`));

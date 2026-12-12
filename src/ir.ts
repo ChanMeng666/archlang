@@ -184,6 +184,7 @@ export type {
   DerivedWallRow,
   RWallsFromRooms,
   RSection,
+  RRoute,
   RAxis,
   ResolvedPlan,
   ResolvedLevel,
@@ -1297,6 +1298,7 @@ function resolveBody(
           : rooms.some((x) => r.rooms.has(x)),
       )?.cause,
     north: ast.north,
+    ...(ast.showRoutes ? { shownRoutes: ast.showRoutes } : {}),
     squaredName: (e) => squaredName(e, activeEnv),
     ...(ast.imperial ? { imperial: ast.imperial } : {}),
   };

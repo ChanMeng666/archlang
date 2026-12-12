@@ -24,6 +24,7 @@ import {
   HEMISPHERES,
   AXIS_ALIGNS,
   FENCE_STYLES,
+  ROUTE_KINDS,
   NORTH_DIRS,
   OUTDOOR_KINDS,
   RAIL_EDGES,
@@ -156,7 +157,7 @@ export function doorKindClauses(
  */
 export const ELEMENT_GRAMMAR: Record<string, string> = {
   wall: `wall [id=…] <category> thickness <mm> [material ${KNOWN_MATERIALS.join("|")} [scale <n>] [angle <deg>]] [height <mm>] [status ${WALL_STATUSES.join("|")}] { (x,y) (x,y) … [arc (x,y) radius <mm> [${ARC_DIRS.join("|")}] [major]] … [close] } | between <A> and <B> | around [<A> …]   # category e.g. exterior/partition. An unlisted material is W_UNKNOWN_MATERIAL; \`scale\`/\`angle\`: either order, each once. \`close\` makes a loop. An \`arc\` clause makes THAT edge a circular arc from the PREVIOUS vertex (default: the minor arc turning \`ccw\` AS DRAWN, bulging left of travel; \`cw\`/\`major\` pick the other circle / the long way round; R < chord/2 = E_ARC_RADIUS). A closed curve is two arcs. Openings work: \`on <wall> at <pos>\` walks RUN length (an arc contributes R·θ, not its chord); \`furniture … against wall\` on an arc = E_FURN_AGAINST (use at+rotate). \`between\`/\`around\`: points from rooms (their shared edge; their outline, one ring cw from top-left vertex, no hole). \`status demolish\`: drawn; encloses, hosts (E_OPENING_ON_DEMOLISHED_WALL), measures nothing`,
-  room: `room [id=…] at (x,y) size <W>x<H> [label "…" [at (x,y)]] [uses ${USE_KINDS.join("|")} …] [floor ${FLOOR_MATERIALS.join("|")}]   # \`floor\`: a hatch, drawn only. OR relational: room [id=…] (${REL_DIRS.join("|")}) <roomId> [align <edge>] [gap <mm>] size <W>x<H> — align: ${AXIS_ALIGNS.v.join("|")} after ${dirsOn("v")}, ${AXIS_ALIGNS.h.join("|")} after ${dirsOn("h")} (middle=center, both OK); wrong axis = E_ROOM_ALIGN_AXIS +fix, non-edge = E_ROOM_ALIGN. OR POLYGONAL: room [id=…] polygon (x,y)… — an implicitly-closed SIMPLE polygon (>=3 vertices): exact area. A vertex may be \`arc (x,y) radius <mm> [cw|ccw] [major]\` as in a wall (end \`arc (x0,y0) …\` to curve the closing edge): area exact, \`floor_arcs\`; R < chord/2 = E_ROOM_ARC_RADIUS. A crossing or all-collinear ring errors (E_ROOM_POLY_SELF_INTERSECT/E_ROOM_POLY_DEGENERATE); a slanted one REFUSES relational placement and \`anchor\` (E_PLACE_POLY): \`at (x,y)\` [+ rotate]. OR CIRCULAR: room [id=…] circle at (cx,cy) radius <mm> — area is EXACT πR², reported as \`floor_circle\`. DATUMS: a rectangular room r has r.${DATUM_WORDS.join("|")}: numbers for walls, openings, furniture, dims; not in a \`let\` or a room's own at/size (E_DATUM_BEFORE_ROOMS). ${Object.keys(COMPASS_DATUM_ALIASES).join("|")} only at a \`north up\` root (E_DATUM_COMPASS); circle, slanted polygon: E_ROOM_NOT_RECTANGLE`,
+  room: `room [id=…] at (x,y) size <W>x<H> [label "…" [at (x,y)]] [uses ${USE_KINDS.join("|")} …] [floor ${FLOOR_MATERIALS.join("|")}]   # \`floor\`: a hatch, drawn only. OR relational: room [id=…] (${REL_DIRS.join("|")}) <roomId> [align <edge>] [gap <mm>] size <W>x<H> — align: ${AXIS_ALIGNS.v.join("|")} after ${dirsOn("v")}, ${AXIS_ALIGNS.h.join("|")} after ${dirsOn("h")} (middle=center, both OK); wrong axis = E_ROOM_ALIGN_AXIS +fix, non-edge = E_ROOM_ALIGN. OR POLYGONAL: room [id=…] polygon (x,y)… — an implicitly-closed SIMPLE polygon (>=3 vertices): exact area. A vertex may be an \`arc\` clause as in a wall (end \`arc (x0,y0) …\` to curve the closing edge): area exact, \`floor_arcs\`; R < chord/2 = E_ROOM_ARC_RADIUS. A crossing or all-collinear ring errors (E_ROOM_POLY_SELF_INTERSECT/E_ROOM_POLY_DEGENERATE); a slanted one REFUSES relational placement and \`anchor\` (E_PLACE_POLY): \`at (x,y)\` [+ rotate]. OR CIRCULAR: room [id=…] circle at (cx,cy) radius <mm> — area is EXACT πR², reported as \`floor_circle\`. DATUMS: a rectangular room r has r.${DATUM_WORDS.join("|")}: numbers for walls, openings, furniture, dims; not in a \`let\` or a room's own at/size (E_DATUM_BEFORE_ROOMS). ${Object.keys(COMPASS_DATUM_ALIASES).join("|")} only at a \`north up\` root (E_DATUM_COMPASS); circle, slanted polygon: E_ROOM_NOT_RECTANGLE`,
   // The two value lists are INTERPOLATED from `DOOR_ENUMS` (+ `DOOR_HINGE_NEAR`), never
   // typed out: this line is prose inside a generator, so a retyped list would document a
   // language that no longer exists while `check:drift` stayed green. `assertDoorEnumsRendered`
@@ -175,6 +176,7 @@ export const ELEMENT_GRAMMAR: Record<string, string> = {
   outdoor: `outdoor [id=…] ${OUTDOOR_KINDS.join("|")} (at (x,y) size <W>x<H> | polygon (x,y) (x,y) (x,y) …) [label "…"] [rail ${RAIL_EDGES.join("|")} …]   # GROUND outside the building. NOT a room — absent from \`rooms[]\`, \`totals.floor_area_m2\`, \`schedule rooms\` and the access graph — and it obstructs NOTHING (water included). Its facts are \`describe --json\`'s \`outdoor[]\` + \`totals.outdoor_area_m2\`, area by exact shoelace on the ring form. \`rail\` is \`balcony\`-only (E_OUTDOOR_RAIL) and rectangle-only (E_OUTDOOR_POLY_DEGENERATE); omitted, it is DERIVED — every edge with no wall one thickness behind it. W_OUTDOOR_OVERLAPS_ROOM covers a surface over a room's floor, W_BALCONY_NO_DOOR a balcony with no opening within a wall thickness. It grows the page, so a site plan wants \`paper\` (E_OUTDOOR_SIZE, E_OUTDOOR_POLY_SELF_INTERSECT)`,
   fence: `fence [id=…] [${FENCE_STYLES.join("|")}] { (x,y) (x,y) … [close] }   # a posted boundary line; the style word defaults to the first. NOT a thin wall: no thickness, no poché, hosts NO opening, absent from \`describe().walls\` and the access graph (a gate is deferred by name). It measures (\`fences[]\`: \`length_mm\` + \`closed\`) and grows the page. An \`arc\` edge is E_FENCE_CURVED — write short straight runs`,
   walls: `walls from rooms exterior <mm> partition <mm> [status <s>] [{ except <room>… | open [id=] between <A> and <B> [width <mm>] | between … thickness <mm> }]   # a ring + a partition per shared edge (\`open\`: an opening across it, centred; else \`opening between\`); rooms: rectangles or rectilinear polygons tiling one floor. Openings: never \`on <wall>\``,
+  route: `route [id=…] ${ROUTE_KINDS.join("|")} (x,y)… [label "…"]   # drawn by \`show route <kind>\``,
   section: `section <name|int> (x,y)->(x,y) look ${COMPASS_DIRECTIONS.join("|")}   # plan level only, drawn on the lowest storey: a horizontal or vertical cut, looking across it. \`describe\` adds \`sections[]\` (\`toward\`: the page direction)`,
 };
 
@@ -379,6 +381,8 @@ export const CLAUSE_ATTRIBUTES: readonly string[] = [
   "datum",
   // `section … look <compass>` (RM6.1), taught by `ELEMENT_GRAMMAR.section`.
   "look",
+  // `show route <kind>` (RM9.79), a plan setting taught by `ELEMENT_GRAMMAR.route`.
+  "show",
 ];
 
 /**
@@ -713,15 +717,15 @@ export function renderLlmSpec(examples: Record<string, string>): string {
   });
   const settingLines = settingParts.map((p) => `  ${p.form}  # ${p.note}`).join("\n");
 
-  // `style <kind>` takes every element kind but two (`opening`, and `walls`, whose derived walls
-  // take `style wall`). Printing the RULE rather than the
+  // `style <kind>` takes every element kind but three (`opening`; `walls`, whose derived walls
+  // take `style wall`; and `route`, drawn by its kind's convention, RM9.79). Printing the RULE rather than the
   // ten-item list is both shorter (this page has a hard budget) and more useful — and it
-  // is still derived: the exception is computed, and asserted to be exactly the set {opening, walls}, so
-  // giving `opening` a palette (or taking another element's away) throws here.
+  // is still derived: the exception is computed, and asserted to be exactly the set {opening, walls,
+  // route}, so giving `opening` a palette (or taking another element's away) throws here.
   const styleless = KEYWORDS.element.filter((k) => !STYLE_KINDS.includes(k));
-  if (styleless.length !== 2 || !styleless.includes("opening") || !styleless.includes("walls")) {
+  if (styleless.join(" ") !== "opening walls route") {
     throw new Error(
-      `The Scripting section says \`style\` takes any element kind but two (\`opening\`, \`walls\`), and ${styleless.length} ` +
+      `The Scripting section says \`style\` takes any element kind but three (\`opening\`, \`walls\`, \`route\`), and ${styleless.length} ` +
         `element(s) now have no STYLE_KEYS entry (${styleless.join(", ") || "none"}). Rewrite the ` +
         `bullet to state the real rule — do not let the page keep asserting a shape the table lost.`,
     );
