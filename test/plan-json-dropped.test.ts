@@ -55,6 +55,7 @@ const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level" | "datum"
   ["site hemisphere", "site { hemisphere south }"],
   ["schedule rooms", "schedule rooms"],
   ["schedule openings", "schedule openings"],
+  ["schedule outdoor", "schedule outdoor"],
   ["legend", "legend"],
   ["hidden", "north hidden"],
   ["notes", 'notes "one" "two"'],

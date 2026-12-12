@@ -560,6 +560,13 @@ const POSITIVE: Snippet[] = [
     ),
   },
   {
+    keyword: "schedule",
+    note: "`outdoor` subject, beside `rooms` and `openings`: named surfaces grouped by zone",
+    src: plan(
+      `  paper A3\n  schedule outdoor\n  schedule rooms\n  room id=r1 at (0,0) size 4000x3000 label "Hall"\n  zone u8 "Unit 8" {\n    outdoor paving at (0,4000) size 2500x5000 label "S12"\n  }\n  outdoor driveway id=aisle at (2500,4000) size 6000x5000`,
+    ),
+  },
+  {
     keyword: "notes",
     note: "one or more strings; repeats append",
     src: plan(
@@ -1308,7 +1315,7 @@ const PARSE_ERRORS: { note: string; src: string }[] = [
     src: plan(`  furniture bed size 1600x2000 at (0,0)`),
   },
   {
-    note: "`rooms` is the only `schedule` subject",
+    note: "`schedule` takes only its closed subjects (`rooms`, `openings`, `outdoor`)",
     src: plan(`  schedule doors`),
   },
   {

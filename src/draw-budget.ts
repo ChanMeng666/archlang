@@ -40,6 +40,7 @@ import {
   NOTE_LINE_CHARS,
   noteLineCount,
   notesRowCount,
+  outdoorSchedule,
   roomScheduleFromAreas,
 } from "./sheet-tables.js";
 import { openingCount, TAG_PRIMITIVES } from "./opening-schedule.js";
@@ -103,7 +104,7 @@ const AXIS_PRIMITIVES = 3;
  * `dim`, estimated as the `dim` kind is), the axis bubbles, the lot line and the margin
  * tables (`sheet-tables.ts`: a flat schedule is 11 + 4 per room, a grouped one adds 7 per
  * zone; a legend row is a rule, a swatch and a name, a fixture's swatch its glyph; the
- * opening tags and their schedule; the NOTES).
+ * opening tags and their schedule; the OUTDOOR SCHEDULE; the NOTES).
  */
 export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number {
   // The storey as drawn: a `status demolish` wall (B3a) is drawn, so it is charged.
@@ -159,6 +160,11 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
     // A tag per door/window (`TAG_PRIMITIVES`), and the table: 13 + 6 per row.
     const openings = openingCount(ir.elements);
     n += TAG_PRIMITIVES * openings + 13 + 6 * openings;
+  }
+  if (ir.outdoorSchedule) {
+    // The OUTDOOR SCHEDULE (`outdoorTableNodes`): 15 + 4 per row + 7 per zone group.
+    const s = outdoorSchedule(ir.elements, ir.zones);
+    n += 15 + 4 * s.rows.length + 7 * s.groups.length;
   }
   // The NOTES table: frame, caption and rule, then a number and a text per drawn line.
   if (ir.notes) n += 3 + 2 * notesRowCount(ir.notes);

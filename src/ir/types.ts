@@ -824,6 +824,9 @@ export interface ROutdoor extends RBase {
   /** True when the rail set above was DERIVED rather than written. `describe()` does not
    *  report this — it is what `arch fmt` reads to decide whether to re-emit the clause. */
   railDerived?: boolean;
+  /** The author wrote this surface's `id=` (set only then). Read by `schedule outdoor`, which
+   *  lists a surface only when it has a written id or a label. Internal. */
+  _idAuthored?: true;
 }
 
 /**
@@ -983,6 +986,9 @@ export interface ResolvedPlan {
   openingSchedule?: boolean;
   /** Show the width in centimetres on the opening tags. */
   openingScheduleSizes?: true;
+  /** `schedule outdoor` — draw the OUTDOOR SCHEDULE of the named ground surfaces.
+   *  Presentation only, copied from the AST, absent unless the plan opts in. */
+  outdoorSchedule?: boolean;
   /** The storey's sized frames as measured for its issued paper sheet. */
   _openingTags?: PaperOpeningTags;
   /** `legend` — draw the derived legend (hatches, wall status, opening kinds). Presentation only. */
