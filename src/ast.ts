@@ -1898,8 +1898,9 @@ export interface PlanNode {
   legendAll?: boolean;
   /**
    * `show route <kind>` — draw every `route` of that kind on the plan (RM9.79), in the order the
-   * kinds were first written; a repeat is idempotent. A drawing switch only: `describe()` and
-   * `lint()` never read it. Absent unless written, so a plan without it is byte-identical.
+   * kinds were first written; a repeat is idempotent. A drawing switch only: `lint()` never moves
+   * with it, and of `describe()` only the sheet-fit verdict may (SR-D10). Absent unless written, so
+   * a plan without it is byte-identical.
    */
   showRoutes?: RouteKind[];
   /**

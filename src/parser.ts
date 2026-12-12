@@ -1092,7 +1092,8 @@ class Parser {
    * `show route <kind>` (RM9.79) — draw every `route` of that kind on the plan. The kind is closed
    * (`ROUTE_KINDS`); an unknown word fails with the list and a did-you-mean, on the word. Repeats
    * are idempotent, and each kind is its own switch, so `show route ped` and `show route fire`
-   * compose. A drawing switch only: `describe()` and `lint()` never read it.
+   * compose. A drawing switch only: `lint()` never moves with it, and of `describe()` only the
+   * sheet-fit verdict may (SR-D10).
    */
   private parseShowRoute(plan: PlanNode): void {
     this.next();
