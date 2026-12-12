@@ -623,6 +623,13 @@ const POSITIVE: Snippet[] = [
   room id=r1 at (0,0) size 4000x3000`),
   },
   {
+    keyword: "site",
+    // BW15.2: the ground as surveyed triangles, whole mm, z against ±0; two faces sharing an edge.
+    note: "`terrain { tri (x,y,z) (x,y,z) (x,y,z) … }` alone",
+    src: plan(`  site { terrain { tri (0,0,0) (4000,0,0) (0,3000,-120) tri (4000,0,0) (4000,3000,0) (0,3000,-120) } }
+  room id=r1 at (0,0) size 4000x3000`),
+  },
+  {
     keyword: "place",
     note: "as + at required; rotate and mirror",
     src: plan(
@@ -845,6 +852,18 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "a site `datum` with no vertical datum named (BW15.1): the spec's `<system>` is not optional",
     src: plan(`  site { datum 680960 }`),
+  },
+  {
+    code: "E_TERRAIN_POINT",
+    channel: "compile",
+    note: "a terrain point written in metres (BW15.2): the spec says whole mm",
+    src: plan(`  site { terrain { tri (0,0,0) (4,0,0) (0,3,0.12) } }`),
+  },
+  {
+    code: "E_TERRAIN_OVERLAP",
+    channel: "compile",
+    note: "two terrain faces over the same ground (BW15.2): they are surveyed faces, one surface",
+    src: plan(`  site { terrain { tri (0,0,0) (4000,0,0) (0,3000,0) tri (100,100,0) (5000,100,0) (100,5000,0) } }`),
   },
   {
     code: "E_RETAINING_SIDE",

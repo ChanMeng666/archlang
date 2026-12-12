@@ -151,6 +151,7 @@ import {
   registerOpenings,
 } from "./ir/groups.js";
 import { siteBlock } from "./site-block.js";
+import { checkTerrain } from "./terrain.js";
 
 export type {
   RBase,
@@ -271,6 +272,12 @@ interface ResolveExtras {
   keepsLimited?: boolean;
   rootKeeps?: readonly KeepNode[];
   keepAuthored?: boolean;
+  /**
+   * Check the site's `terrain` in this pass (BW15.2): set on a multi-storey plan's lowest storey's
+   * drawn pass only, so the triangles are checked, and charged, once for the building. A
+   * single-storey resolution (no `level`) always checks them.
+   */
+  terrain?: boolean;
 }
 
 /** A value-based key for {@link ResolveExtras}, so the memo hits across calls (an
@@ -288,7 +295,7 @@ function extrasKey(extras: ResolveExtras | undefined): string {
   // Where the step counter starts decides whether the storey crosses the budget, so it is
   // part of what the resolution is a function of.
   // The keep seam: absent on a plan with no keep, so its keys are what they were.
-  const k = `${extras.probe ? "|P" : ""}${extras.keepsBefore ? `|K${extras.keepsBefore}${extras.keepsLimited ? "!" : ""}` : ""}${extras.rootKeeps ? `|R${extras.rootKeeps.length}` : ""}${extras.keepAuthored ? "|A" : ""}`;
+  const k = `${extras.probe ? "|P" : ""}${extras.keepsBefore ? `|K${extras.keepsBefore}${extras.keepsLimited ? "!" : ""}` : ""}${extras.rootKeeps ? `|R${extras.rootKeeps.length}` : ""}${extras.keepAuthored ? "|A" : ""}${extras.terrain ? "|G" : ""}`;
   return `${l}|${s}|${h}|T${extras.stepsBefore ?? 0}${extras.storeyCount ? `|N${extras.storeyCount}` : ""}${k}`;
 }
 
@@ -618,6 +625,7 @@ function resolveLevelsImpl(
       ...keepsBeforeOf(keeps),
       ...(rootStacked.length > 0 ? { keepAuthored: true } : {}),
       ...(rootStacked.length > 0 && i === blocks.length - 1 ? { rootKeeps: rootStacked } : {}),
+      ...(i === 0 && siteBlock(ast)?.terrain ? { terrain: true } : {}),
     };
     const { ir, diagnostics } = resolveStorey(storeyPlan(ast, b, false, registry), registry, world, extras);
     const read = stampReads[i] ?? stampPlan?.register(ir.elements, ir.walls);
@@ -2105,6 +2113,17 @@ function resolveBody(
     } else {
       siteBoundary = ring;
     }
+  }
+
+  // 5c. The terrain (BW15.2): checked once per plan, under the step meter (`checkTerrain` charges
+  //     before it allocates, each report included), its reports in source order. It draws nothing
+  //     and sets nothing.
+  const terrain = siteNode?.terrain;
+  if (terrain && (extras.level === undefined || extras.terrain)) {
+    stepSite(terrain.span);
+    const found: Diagnostic[] = [];
+    checkTerrain(terrain, (d) => found.push(d));
+    for (const d of found.sort((a, b) => a.span!.start - b.span!.start)) diagnostics.push(d);
   }
 
   // `schedule outdoor`: the sheet fit, the drawing budget, `toScene` and `describe()` each derive the

@@ -17,7 +17,7 @@ export const SITE_ENTRIES = defineEntries({
   ),
   E_SITE_NO_STREET: e(
     "A `site` block declares nothing.",
-    "A `site` writes at least one of `street`, `hemisphere`, `boundary`, `ground` and `datum` (RM-D144): an empty block says nothing, and refusing beats defaulting — there is no direction a building's frontage faces by default. Any one field is enough. Without a `street`, `describe --json` has no `site` (no direction name; a `boundary`'s lot facts are `lot`); a `hemisphere` still orients the plan for `W_ROOM_NOT_EQUATOR_FACING`, and with neither a `street` nor a `hemisphere` no orientation rule runs.",
+    "A `site` writes at least one of `street`, `hemisphere`, `boundary`, `ground`, `datum` and `terrain` (RM-D144): an empty block says nothing, and refusing beats defaulting — there is no direction a building's frontage faces by default. Any one field is enough. Without a `street`, `describe --json` has no `site` (no direction name; a `boundary`'s lot facts are `lot`); a `hemisphere` still orients the plan for `W_ROOM_NOT_EQUATOR_FACING`, and with neither a `street` nor a `hemisphere` no orientation rule runs.",
     "Write the field the site is for inside the block: `street north`, `south`, `east` or `west` (the direction names), a `hemisphere`, a `boundary`, a `ground` or a `datum`; or delete the empty block.",
     'plan "H" {\n  units mm\n  site { }   # error: the block declares nothing\n}',
     'plan "H" {\n  units mm\n  site { street south }   # fixed: the street named\n}',
@@ -35,6 +35,34 @@ export const SITE_ENTRIES = defineEntries({
     'Write `datum <mm> "<name>"`: a number literal within ±10 km with at most 3 decimals, then the vertical datum\'s name of 1–64 code points.',
     "site { street south datum 680960 }   # error: no vertical datum named",
     'site { street south datum 680960 "DHHN2016" }   # fixed: the system named',
+  ),
+  E_TERRAIN_POINT: e(
+    "A terrain point is not three whole-millimetre literals in range.",
+    "Each point of a `terrain`'s `tri` is `(x,y,z)`: three whole-millimetre number literals, signed, with no expression, unit or decimal, because the core takes the surveyor's ground as written and never rounds or snaps it. `x` and `y` lie within the modelling range of ±33 554 432 mm; `z` is the ground's height relative to ±0 (the datum storey's finished floor) and lies within ±100 000 mm, as a site's `ground` does. A refused point drops its whole `tri`; the block's other triangles still count.",
+    "Write each point as `(x,y,z)` in whole millimetres within range: a survey in metres is ×1000.",
+    "site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,1.5) } }   # error: 1.5 mm is no whole mm",
+    "site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,2) } }   # fixed: whole millimetres",
+  ),
+  E_TERRAIN_DEGENERATE: e(
+    "A terrain triangle's three corners are on one line.",
+    "A `tri` of a site's `terrain` is one face of the ground. Three corners on one line (or two at the same `(x,y)`) enclose no area, so the triangle says nothing about the ground between them and is refused. The test is exact: whole-millimetre coordinates within the modelling range make the orientation test exact in double arithmetic.",
+    "Move a corner off the line through the other two, or delete the `tri`: the faces beside it already cover its line.",
+    "site { street south terrain { tri (0,0,0) (2000,0,0) (4000,0,100) } }   # error: the corners lie on y = 0",
+    "site { street south terrain { tri (0,0,0) (2000,0,0) (4000,3000,100) } }   # fixed: a corner off the line",
+  ),
+  E_TERRAIN_VERTEX_CONFLICT: e(
+    "One terrain position is written with two ground heights.",
+    "Two corners of a site's `terrain` stand at the same `(x,y)` with different `z`: the ground would have two heights at one point, a cliff the triangles cannot draw. The later point is reported, and the message names the line of the earlier one. Corners shared by neighbouring triangles must repeat the same `z`.",
+    "Give the point the same `z` everywhere it is written; the survey has one height for it.",
+    "site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,0) tri (4000,0,50) (4000,3000,0) (0,3000,0) } }   # error: (4000,0) at z 0 and 50",
+    "site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,0) tri (4000,0,0) (4000,3000,0) (0,3000,0) } }   # fixed: one height",
+  ),
+  E_TERRAIN_OVERLAP: e(
+    "Two terrain triangles overlap, or meet at a T-junction.",
+    "The triangles of a site's `terrain` tile the ground: two may share an edge or a corner, never part of their interiors, or the ground would have two heights. A corner of one inside an edge of another (a T-junction) is refused too: the ground on the two sides of that edge would not meet. The later `tri` is reported, and the message names the line of the other. The core never re-triangulates the author's faces, so the fix is the author's: split the long edge at the corner, or move the corner onto a shared one.",
+    "Make neighbouring triangles share whole edges: split the edge at the corner that lies on it, or remove the doubled face.",
+    "site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,0) tri (2000,0,0) (4000,3000,0) (0,3000,0) } }   # error: (2000,0) lies on the first one's edge",
+    "site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,0) tri (4000,0,0) (4000,3000,0) (0,3000,0) } }   # fixed: a shared edge",
   ),
   E_OUTDOOR_SIZE: e(
     "An outdoor surface must have a positive size.",

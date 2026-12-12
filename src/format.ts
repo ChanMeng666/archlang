@@ -221,6 +221,11 @@ function siteDoc(site: SiteNode | SiteNodeWithoutStreet): Doc {
   if (site.ground !== undefined) rows.push(`ground ${numStr(site.ground)}`);
   // ±0's absolute elevation and its vertical datum (BW15.1), after it, in `SITE_FIELDS` order.
   if (site.datum !== undefined) rows.push(`datum ${numStr(site.datum.mm)} ${quote(site.datum.system)}`);
+  // The terrain (BW15.2), last: one `tri` per line, its points in the order written.
+  if (site.terrain) {
+    const tris = site.terrain.tris.map((t) => `tri ${t.pts.map((p) => `(${p.x}, ${p.y}, ${p.z})`).join(" ")}`);
+    rows.push(concat(["terrain {", indent(concat([hardline, join(hardline, tris)])), hardline, "}"]));
+  }
   return concat(["site {", indent(concat([hardline, join(hardline, rows)])), hardline, "}"]);
 }
 

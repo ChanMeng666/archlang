@@ -329,6 +329,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `stages.ts` | The authoring stages (plan-soundness PS7.1): the order in which a plan's decisions are taken, lowest frequency first, and which findings mean anything at each. | none |
 | `statement-print.ts` | Text printers for the LEAF (non-block) statement kinds — the element statements and the `set …` settings line. This is the one place `format.ts`'s pretty-printer, an element's own `resolve()` (a lint fix's replacement text) and Plan… | none |
 | `suggest.ts` | `suggestTopology(source)` — topology repair suggestions as DATA, never applied. | none |
+| `terrain.ts` | The checks of a site's `terrain { tri … }` (BW15.2, design `docs/plans/product-roadmap/design/terrain-and-retaining.md` § 3.1): the author's triangles are taken as written, never re-triangulated, snapped or rounded, and refused when they… | charges the step meter |
 | `text-layout.ts` | Line breaking for a drawn name, and where each line of a multi-line text is drawn. | none |
 | `text-metrics.ts` | The closed-form text widths in the tree: {@link textWidth}, the one shared estimate, and {@link inkWidth}, from the advances of the two faces a label is drawn in, for a test a label stands right up against. | none |
 | `text-safe.ts` | Output-text safety — the single place a string that came from user source is made safe to embed in a **container format**. | none |

@@ -169,6 +169,10 @@ export const ATTRIBUTE_KEYWORDS = [
   // `status`, so contextual: `room id=retaining` and `let retaining = 1` keep parsing. Its values
   // (`RETAINING_SIDES`) are the `enum` words `left` and `right`.
   "retaining",
+  // `site { … terrain { tri (x,y,z) … } }` (BW15.2): `terrain` leads a field of the `site` block and
+  // `tri` a line inside it, read only there, so `room id=terrain` and `let tri = 1` keep parsing.
+  "terrain",
+  "tri",
 ] as const;
 
 /** Each schedule subject's optional modifier, shared by the parser, grammar and completion. */
@@ -666,7 +670,8 @@ export const RULES = {
  * an importer keeps an id spelled `sand` or `soil` as it did before them
  * (`test/import-openplan3d.test.ts`). The three floor words of RM8.7 are not keywords at all.
  *
- * `retaining` (BW15.4) is read only after a wall's head clauses, so it is no reserved word either.
+ * `retaining` (BW15.4) is read only after a wall's head clauses, so it is no reserved word either;
+ * nor are `terrain` and `tri` (BW15.2), read only inside a `site` block.
  */
 export const UNRESERVED_KEYWORDS: readonly string[] = [
   "section",
@@ -681,6 +686,8 @@ export const UNRESERVED_KEYWORDS: readonly string[] = [
   "fire",
   "service",
   "retaining",
+  "terrain",
+  "tri",
 ];
 
 /**

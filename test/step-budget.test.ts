@@ -17,6 +17,8 @@ import * as A from "../src/index.js";
 import { compile, describe, ERROR_CATALOG, lint, makeVirtualWorld } from "../src/index.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { polygonsOverlapCost, RING_READS_PER_STEP } from "../src/geometry/polygon.js";
+import { siteBlock } from "../src/site-block.js";
+import { terrainUpfrontSteps } from "../src/terrain.js";
 import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
@@ -596,6 +598,72 @@ suite("the bound against the corpus", () => {
     expect(cleanMax * 100).toBeLessThanOrEqual(MAX_EVAL_STEPS);
     expect(demoMax * 10).toBeLessThanOrEqual(MAX_EVAL_STEPS);
   }, 300_000);
+});
+
+suite("a site's terrain is charged by its triangles and the pairs its sweep reads (BW15.2)", () => {
+  /** The source with its `terrain { … }` blanked (newlines kept), for the steps the rest spends. */
+  const withoutTerrain = (src: string): string => {
+    const t = siteBlock(parse(src, BUILTIN_REGISTRY).plan!)!.terrain!;
+    const { start, end } = t.span;
+    return src.slice(0, start) + src.slice(start, end).replace(/[^\n]/g, " ") + src.slice(end);
+  };
+  /** The charge `checkTerrain` documents, counted here by brute force over every pair's boxes: up
+   *  front, one step per 14 pairs whose x-extents meet, one per pair whose boxes meet. */
+  const documented = (src: string): number => {
+    const tris = siteBlock(parse(src, BUILTIN_REGISTRY).plan!)!.terrain!.tris;
+    const boxes = tris.map((t) => {
+      const xs = t.pts.map((p) => p.x);
+      const ys = t.pts.map((p) => p.y);
+      return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] as const;
+    });
+    let xPairs = 0;
+    let boxPairs = 0;
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const [a, b] = [boxes[i]!, boxes[j]!];
+        if (a[0] > b[1] || b[0] > a[1]) continue;
+        xPairs++;
+        if (a[2] <= b[3] && b[2] <= a[3]) boxPairs++;
+      }
+    return terrainUpfrontSteps(tris.length) + Math.ceil(xPairs / RING_READS_PER_STEP) + boxPairs;
+  };
+  const terrainSteps = (src: string): number => stepsOf(src) - stepsOf(withoutTerrain(src));
+  const sited = (tris: string[]): string =>
+    plan(
+      `  site {\n    street south\n    terrain {\n${tris.map((t) => `      tri ${t}`).join("\n")}\n    }\n  }\n${ROOM}`,
+    );
+
+  it("the #1106 sample (271 faces) costs 4,919 steps, under a tenth of a percent of the budget", () => {
+    const src = readFileSync(join(ROOT, "test/terrain-fixtures/slope-1106.arch"), "utf8");
+    // 271 + 271 × ⌈log₂ 271⌉ = 2,710 up front; 6,578 pairs whose x-extents meet, 470 steps; 1,739
+    // whose boxes meet (the design's estimate of 4,449 counted these alone after the up-front charge).
+    expect(terrainUpfrontSteps(271)).toBe(2710);
+    expect(documented(src)).toBe(2710 + 470 + 1739);
+    expect(terrainSteps(src)).toBe(4919);
+    expect(codes(src)).toEqual([]);
+  });
+
+  it("an honest 800-face grid, about the 64 KiB a share link holds, costs what the charge says", () => {
+    const tris: string[] = [];
+    const p = (a: number, b: number): string => `(${a * 1000},${b * 1000},${(a * 37 + b * 53) % 900})`;
+    for (let i = 0; i < 20; i++)
+      for (let j = 0; j < 20; j++)
+        tris.push(`${p(i, j)} ${p(i + 1, j)} ${p(i + 1, j + 1)}`, `${p(i, j)} ${p(i + 1, j + 1)} ${p(i, j + 1)}`);
+    const src = sited(tris);
+    expect(terrainSteps(src)).toBe(documented(src));
+    expect(codes(src)).toEqual([]);
+    // A 180 × 180 grid (64,800 faces, 4.6 MB) measured 4.1 M steps: it still fits.
+    expect(terrainSteps(src) * 100).toBeLessThan(MAX_EVAL_STEPS);
+  });
+
+  it("pairs the box test rejects are still read, and charged: 200 faces stacked in one column", () => {
+    const src = sited(
+      Array.from({ length: 200 }, (_, i) => `(0,${i * 10},0) (100000,${i * 10},0) (50000,${i * 10 + 5},0)`),
+    );
+    // 200 × 9 up front, ⌈19,900 / 14⌉ = 1,422 for the pairs read, none whose boxes meet.
+    expect(terrainSteps(src)).toBe(1800 + 1422);
+    expect(documented(src)).toBe(3222);
+  });
 });
 
 suite("the prose quotes the bound it describes", () => {

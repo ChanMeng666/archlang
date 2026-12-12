@@ -42,6 +42,9 @@ import type {
   ScheduleSubject,
   SiteDatum,
   SiteField,
+  SiteTerrain,
+  TerrainPoint,
+  TerrainTri,
   StripDir,
 } from "./ast.js";
 import {
@@ -1684,6 +1687,9 @@ class Parser {
     // (`E_SITE_DATUM`) values set nothing; like a refused `ground`, they still make the block non-empty.
     let datum: SiteDatum | undefined;
     let datumWritten = false;
+    // `terrain { tri … }` (BW15.2): the ground's triangles. A block always sets the field (a refused
+    // point drops only its own `tri`), so a second block overrides the first (RM-D145).
+    let terrain: SiteTerrain | undefined;
     const FIELDS: string[] = [...SITE_FIELDS];
     // A field written twice in one block: the later one wins (RM-D145).
     const fields = new Map<RepeatedSettingSlot, SettingWrite>();
@@ -1748,6 +1754,10 @@ class Parser {
           datum = d;
           written("datum", f);
         }
+      } else if (f.value === "terrain") {
+        this.next();
+        terrain = this.parseTerrain(f);
+        written("terrain", f);
       } else {
         const hint = closest(f.value, FIELDS);
         this.fail(
@@ -1761,7 +1771,14 @@ class Parser {
     this.eat("rcurly");
     const span = this.spanFrom(t.start);
     // RM-D144: any one field makes a site; only an empty block declares nothing.
-    if (street === undefined && !hemisphereWritten && boundary === undefined && !groundWritten && !datumWritten) {
+    if (
+      street === undefined &&
+      !hemisphereWritten &&
+      boundary === undefined &&
+      !groundWritten &&
+      !datumWritten &&
+      terrain === undefined
+    ) {
       this.report({
         severity: "error",
         code: "E_SITE_NO_STREET",
@@ -1788,6 +1805,7 @@ class Parser {
       ...(boundarySpan ? { boundarySpan } : {}),
       ...(ground !== undefined ? { ground, groundSpan } : {}),
       ...(datum !== undefined ? { datum } : {}),
+      ...(terrain !== undefined ? { terrain } : {}),
       line: t.line,
       span,
     };
@@ -1876,6 +1894,72 @@ class Parser {
       );
     }
     return { mm, system, span: { start: kw.start, end: this.peek(-1).end } };
+  }
+
+  /**
+   * The rest of a site's `terrain { tri (x,y,z) (x,y,z) (x,y,z) … }` (BW15.2), its `terrain` word
+   * already read: one triangle per `tri`. A point that is not three whole-mm literals in range is
+   * `E_TERRAIN_POINT` on that point and drops its `tri`. Nothing evaluates, so nothing is charged
+   * here; what needs the whole set (degenerate, conflicting and overlapping triangles) is checked
+   * once by the resolver, under the step meter (`checkTerrain`, `src/terrain.ts`).
+   */
+  private parseTerrain(kw: Token): SiteTerrain {
+    this.eat("lcurly");
+    const tris: TerrainTri[] = [];
+    if (this.isType("rcurly")) this.fail("A `terrain` block needs at least one `tri (x,y,z) (x,y,z) (x,y,z)`");
+    while (!this.isType("rcurly") && !this.isType("eof")) {
+      const t = this.peek();
+      if (t.type !== "ident" || t.value !== "tri") {
+        this.fail(`Expected \`tri\` or \`}\` in a \`terrain\` block but found ${describe(t)}`, t, {
+          near: ["tri"],
+          expected: ["tri", TOKEN_TEXT.rcurly],
+        });
+      }
+      this.next();
+      const a = this.parseTerrainPoint();
+      const b = this.parseTerrainPoint();
+      const c = this.parseTerrainPoint();
+      if (a && b && c) tris.push({ pts: [a, b, c], line: t.line, span: { start: t.start, end: this.peek(-1).end } });
+    }
+    this.eat("rcurly");
+    return { tris, span: { start: kw.start, end: this.peek(-1).end } };
+  }
+
+  /** One `(x,y,z)` of a `tri` (BW15.2): three signed whole-mm literals, never an expression, a unit
+   *  or a decimal, and never snapped or rounded. A refused point is reported and returns nothing. */
+  private parseTerrainPoint(): TerrainPoint | undefined {
+    const open = this.peek();
+    if (open.type !== "lparen")
+      this.fail("A `tri` takes three points `(x,y,z)`", open, { expected: [TOKEN_TEXT.lparen] });
+    this.next();
+    const v: number[] = [];
+    let literal = true;
+    while (literal && v.length < 3) {
+      if (v.length > 0 && !this.isType("comma")) break;
+      if (v.length > 0) this.next();
+      const neg = this.isType("minus");
+      if (neg) this.next();
+      const n = this.peek();
+      literal = n.type === "number" && /^\d+$/.test(n.value);
+      if (literal) v.push((neg ? -this.next().num! : this.next().num!) + 0);
+    }
+    literal &&= v.length === 3 && this.isType("rparen");
+    // A refused point is skipped to its `)` on its line, so the block goes on at the next point.
+    while (!this.isType("rparen") && !this.isType("rcurly") && !this.isType("eof") && this.peek().line === open.line)
+      this.next();
+    this.eat("rparen");
+    const span = { start: open.start, end: this.peek(-1).end };
+    const [x = 0, y = 0, z = 0] = v;
+    const message = !literal
+      ? "A terrain point is `(x,y,z)`: three whole-mm number literals, no expression, unit or decimal"
+      : Math.abs(x) > MODEL_RANGE_MM || Math.abs(y) > MODEL_RANGE_MM
+        ? `A terrain point's x and y lie within ±${plainDigits(MODEL_RANGE_MM)} mm`
+        : Math.abs(z) > MAX_HEIGHT
+          ? `A terrain point's z lies within ±${plainDigits(MAX_HEIGHT)} mm (100 m) of ±0`
+          : undefined;
+    if (message === undefined) return { x, y, z, span };
+    this.report({ severity: "error", code: "E_TERRAIN_POINT", message, span });
+    return undefined;
   }
 
   /** Optional `id=<ident>` prefix; returns "" when absent. */

@@ -243,6 +243,17 @@ export const SETTING_REPEATS: readonly RepeatRow[] = [
     later: 'datum 680960 "DHHN2016"',
     once: 'site { street north datum 680960 "DHHN2016" }',
   },
+  {
+    // BW15.2: a second block replaces the first whole; its triangles do not append.
+    word: "terrain",
+    where: "site",
+    twice:
+      "site { street north terrain { tri (0,0,0) (1000,0,0) (0,1000,0) } terrain { tri (0,0,5) (2000,0,5) (0,2000,5) } }",
+    slot: "site … terrain",
+    earlier: "terrain { tri (0,0,0) (1000,0,0) (0,1000,0) }",
+    later: "terrain { tri (0,0,5) (2000,0,5) (0,2000,5) }",
+    once: "site { street north terrain { tri (0,0,5) (2000,0,5) (0,2000,5) } }",
+  },
   // ---- the fields of one `title` block --------------------------------------------------------
   ...TITLE_FIELDS.map(
     (f): RepeatRow => ({
