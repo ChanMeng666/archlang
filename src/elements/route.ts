@@ -213,7 +213,7 @@ function zeroLengthDiagnostics(ctx: ResolveCtx, n: RouteNode, points: readonly P
   }
   for (let i = 1; i < points.length; i++) {
     if (!same(points[i - 1]!, points[i]!)) continue;
-    const span = n.pointSpans?.[i] ?? n.span;
+    const span = n.pointsSpan?.[i] ?? n.span;
     ctx.diag({
       severity: "warning",
       code: "W_ROUTE_ZERO_LENGTH",
@@ -269,11 +269,11 @@ export const route: ElementDef = {
     }
     ctx.next();
     const points: ExprPoint[] = [];
-    const pointSpans: Span[] = [];
+    const pointsSpan: Span[] = [];
     while (ctx.isType("lparen")) {
       const start = ctx.peek().start;
       points.push(ctx.parsePoint());
-      pointSpans.push(ctx.spanFrom(start));
+      pointsSpan.push(ctx.spanFrom(start));
     }
     if (points.length < 2) ctx.fail("A route needs at least two points", kw);
     const node: RouteNode = {
@@ -281,7 +281,7 @@ export const route: ElementDef = {
       id,
       routeKind: word.value as RouteKind,
       points,
-      pointSpans,
+      pointsSpan,
       line: kw.line,
     };
     if (ctx.isKeyword("label")) {

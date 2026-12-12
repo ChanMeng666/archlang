@@ -18,7 +18,7 @@ import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { NULL_WORLD } from "../src/world.js";
 import { KEYWORDS, UNRESERVED_KEYWORDS } from "../src/grammar/tokens.js";
 import { ROUTE_KINDS } from "../src/ast.js";
-import { ROUTE_LAYERS, ROUTE_STYLES } from "../src/elements/route.js";
+import { ROUTE_LAYERS, ROUTE_STYLES, routeSegmentNodes, swatchArrow } from "../src/elements/route.js";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
 import { legendSwatchBox, sheetTableNodes } from "../src/sheet-tables.js";
 import { PLAIN_SHEET_TEXT, SHEET_WORDS } from "../src/sheet-text.js";
@@ -250,6 +250,29 @@ suite("a shown route draws by its kind", () => {
     }
   });
 
+  it("each cap of `swatchArrow` binds alone, and the wings it sizes stay in a swatch of that size", () => {
+    const base = sceneOf(showing(KINDS, "ped")).sizes;
+    // [dimFont, swatch w, swatch h, the cap that binds, the arrow it gives]
+    for (const [font, w, h, cap, arrow] of [
+      [100, 1000, 1000, "font", 100],
+      [1000, 400, 1000, "width", 200],
+      [1000, 1000, 150, "height", 150],
+    ] as const) {
+      const sizes = { ...base, dimFont: font };
+      expect(swatchArrow(sizes, w, h), cap).toBe(arrow);
+      for (const k of ROUTE_KINDS.filter((kind) => ROUTE_STYLES[kind].arrows)) {
+        const lines = routeSegmentNodes(k, { x: 0, y: h / 2 }, { x: w, y: h / 2 }, DEFAULT_THEME, sizes, arrow).map(
+          (n) => n.prim as { a: { x: number; y: number }; b: { x: number; y: number } },
+        );
+        // The line and both wings, every end inside the w × h swatch.
+        expect(lines, `${cap}: ${k}`).toHaveLength(3);
+        for (const p of lines.flatMap((l) => [l.a, l.b])) {
+          expect(p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h, `${cap}: ${k} (${p.x}, ${p.y})`).toBe(true);
+        }
+      }
+    }
+  });
+
   it("the legend rows are `sheet text` words: the English by default, the plan's when written", () => {
     expect([SHEET_WORDS.route_ped, SHEET_WORDS.route_veh, SHEET_WORDS.route_fire, SHEET_WORDS.route_service]).toEqual([
       "pedestrian route",
@@ -428,16 +451,21 @@ suite("a zero-length segment or route is W_ROUTE_ZERO_LENGTH, shown or hidden", 
     expect(warningsOf(plan(`  let b = 1000000000\n  route id=r veh (${big},0) (${big},0)`, ""))).toEqual([]);
   });
 
-  it("a placed component's route is reported at its own source", () => {
+  it("a placed component's route: one warning per placement, at the body's point, stamped with its instance", () => {
     const src = plan(
       `  component path() { route id=p ped (0,0) (1000,0) (1000,0) }
-  place path() as a at (5000,2000) rotate 90`,
+  place path() as a at (5000,2000) rotate 90
+  place path() as b at (9000,2000)`,
       "",
     );
-    const w = warningsOf(src);
-    expect(w.length).toBeGreaterThan(0);
     const third = src.indexOf("(1000,0)", src.indexOf("(1000,0)") + 1);
-    for (const d of w) expect(d.span).toEqual({ start: third, end: third + "(1000,0)".length });
+    const span = { start: third, end: third + "(1000,0)".length };
+    // The point as the body writes it: the instance frame is applied after resolve.
+    const message = 'Route "p" repeats the point (1000, 0): its points 2 and 3 coincide, a segment of zero length';
+    expect(warningsOf(src).map((d) => [d.instance, d.component, d.span, d.message])).toEqual([
+      ["a", "path", span, message],
+      ["b", "path", span, message],
+    ]);
   });
 });
 

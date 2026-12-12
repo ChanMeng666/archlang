@@ -5127,7 +5127,7 @@ plan "Living with a door of its own" {
 
 *warning* — A route repeats a point, or has no length at all.
 
-**Cause.** `route <kind> (x,y) (x,y) …` is a polyline in plan millimetres, its points taken as written. Two points in a row that are the same point make a segment of zero length, which draws nothing (no line, no arrowhead) and is usually a point that was meant to move: the warning points at the repeat. When every point is the same, the route has no line at all: `describe().routes` lists it with `length_mm` 0, and it draws nothing when its kind is shown; one warning then covers the whole statement. Read off the points alone, so it is reported whether or not the plan writes `show route`.
+**Cause.** `route <kind> (x,y) (x,y) …` is a polyline in plan millimetres, its points taken as written. Two points in a row that are the same point make a segment of zero length, which draws nothing (no line, no arrowhead) and is usually a point that was meant to move: the warning points at the repeat. When every point is the same, the route has no line at all: `describe().routes` lists it with `length_mm` 0, and it draws nothing when its kind is shown; one warning then covers the whole statement. Two points are the same only when their coordinates are exactly equal as evaluated, with no tolerance: `(4000,0)` then `(4000.001,0)` is a segment 0.001 mm long, not a repeat. Read off the points alone, so it is reported whether or not the plan writes `show route`.
 
 **Fix.** Delete the repeated point, or give it the coordinates it was meant to have.
 
