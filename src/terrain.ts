@@ -197,10 +197,13 @@ export interface GroundWall {
 /**
  * Steps charged for each face whose box meets a query's box, before its exact test: the
  * point-in-triangle test and plane height, or the clip of a wall edge to the face with the heights
- * at both ends of the run. On wall points that are not whole millimetres the test is all BigInt,
- * about 2 µs on a desktop machine, so 16 steps keep a step near 130 ns, within the 20–165 ns the
- * rest of the meter's steps take (`RING_READS_PER_STEP`); whole-mm points test in doubles, near 30 ns
- * a step. A count, never a time.
+ * at both ends of the run. Whole-mm points test in doubles. Any other point is scaled by `2^K`, `K`
+ * its binary fraction digits (up to 1,074), and tested in BigInt, whose operands grow with `K`: the
+ * test is charged these steps once more for every 64 of them (`testSteps`). Measured on a desktop
+ * machine over 10,000 points on one face, a step took 50 ns at whole millimetres and 37–74 ns at
+ * `K` from 2 to 1,074, within the 20–165 ns the rest of the meter's steps take
+ * (`RING_READS_PER_STEP`); at a flat 16 steps the `2⁻¹⁰⁷⁴` points took 1.5 µs a step. A count, never
+ * a time.
  */
 export const GROUND_TEST_STEPS = 16;
 
@@ -217,11 +220,12 @@ export const GROUND_TEST_STEPS = 16;
  * The charge (every count is of a set, so the order the faces are written in moves none of it):
  * - once, before the first wall: one step per face, for its box;
  * - each wall point, and the middle of each curved edge, is located: ⌈T / 14⌉ for reading every
- *   face's box, then {@link GROUND_TEST_STEPS} for each face whose box holds the point, before any
- *   is tested;
+ *   face's box, then {@link GROUND_TEST_STEPS} × (1 + ⌈K / 64⌉) for each face whose box holds the
+ *   point, `K` its binary fraction digits, before any is tested;
  * - each straight edge, once every point of its wall is on the terrain, is clipped to the faces:
- *   ⌈T / 14⌉ for the boxes, {@link GROUND_TEST_STEPS} per face whose box meets the edge's, then
- *   k·⌈log₂ k⌉ for sorting the k runs it found, to see that they cover the edge;
+ *   ⌈T / 14⌉ for the boxes, {@link GROUND_TEST_STEPS} × (1 + ⌈K / 64⌉) per face whose box meets the
+ *   edge's, `K` the most digits of its two ends, then k·⌈log₂ k⌉ × (1 + ⌈K / 64⌉) for sorting the k
+ *   runs it found, to see that they cover the edge;
  * - a curved edge is tested against the terrain's outline: the outline is found once, one step for
  *   each of the 3·T face edges, then one step per outline edge for each curved edge.
  *
@@ -302,7 +306,10 @@ function wallGround(mesh: Mesh, w: GroundWall): WallGround {
     if (top === undefined) return { omitted: "outside-terrain", touches };
     if (less(max, top)) max = top;
   }
-  const rounded = at.map(round3);
+  // A closed wall that writes its first point again as its last reports that point once.
+  const last = w.points[n - 1]!;
+  const repeated = w.closed && n > 1 && last.x === w.points[0]!.x && last.y === w.points[0]!.y;
+  const rounded = (repeated ? at.slice(0, -1) : at).map(round3);
   if (curved) return { at: rounded, omitted: "arc", touches };
   return { at: rounded, max: round3(max), maxExact: max, touches };
 }
@@ -313,21 +320,39 @@ interface Scaled {
   Y: bigint;
 }
 
-/** A double as `m / 2^k`, exactly (every finite double is one). */
+/** One double's bits, read without allocating per call. */
+const BITS = new DataView(new ArrayBuffer(8));
+const ctz32 = (x: number): number => 31 - Math.clz32(x & -x);
+
+/**
+ * The fewest binary fraction digits of `v`: the least `k` with `v · 2^k` an integer. Read off the
+ * bits (the exponent, less the significand's trailing zeros), so it costs the same for `0.5` as for
+ * `2⁻¹⁰⁷⁴` and allocates nothing: the charge is sized from it before any BigInt is made.
+ */
+function fractionBits(v: number): number {
+  if (Number.isInteger(v)) return 0;
+  BITS.setFloat64(0, v);
+  const hi = BITS.getUint32(0);
+  const lo = BITS.getUint32(4);
+  const biased = (hi >>> 20) & 0x7ff;
+  // The 53-bit significand's top word (the hidden bit unless subnormal); not an integer, so not 0.
+  const top = (hi & 0xfffff) | (biased === 0 ? 0 : 0x100000);
+  const zeros = lo !== 0 ? ctz32(lo) : 32 + ctz32(top);
+  return (biased === 0 ? 1074 : 1075 - biased) - zeros;
+}
+
+/** A double as `m / 2^k`, exactly (every finite double is one): `|m| < 2⁵³`, so scaling by powers
+ *  of two is exact, in two factors where `2^k` alone would overflow. */
 function dyadic(v: number): { m: bigint; k: number } {
-  let k = 0;
-  let x = v;
-  while (!Number.isInteger(x)) {
-    x *= 2;
-    k++;
-  }
-  return { m: BigInt(x), k };
+  const k = fractionBits(v);
+  const first = Math.min(k, 1000);
+  return { m: BigInt(v * 2 ** first * 2 ** (k - first)), k };
 }
 
 /** The exponent that makes every given coordinate an integer. */
 function commonExponent(...vs: number[]): bigint {
   let k = 0;
-  for (const v of vs) k = Math.max(k, dyadic(v).k);
+  for (const v of vs) k = Math.max(k, fractionBits(v));
   return BigInt(k);
 }
 
@@ -367,23 +392,27 @@ function holds(t: TerrainTri, p: Point): boolean {
   return (sa >= 0 && sb >= 0 && sc >= 0) || (sa <= 0 && sb <= 0 && sc <= 0);
 }
 
+/** The steps for one exact test, or one sort comparison, on coordinates scaled by `2^K`: the BigInt
+ *  operands grow by `K` bits, so a test costs {@link GROUND_TEST_STEPS} once more per 64 of them. */
+const testSteps = (K: bigint): number => GROUND_TEST_STEPS * (1 + Math.ceil(Number(K) / 64));
+
 /** Find the faces whose boxes meet `[x0,x1] × [y0,y1]` into `mesh.hit`, and return how many, charged:
- *  a step per 14 boxes, before they are read, then {@link GROUND_TEST_STEPS} per face found. */
-function candidates(mesh: Mesh, x0: number, x1: number, y0: number, y1: number): number {
+ *  a step per 14 boxes, before they are read, then {@link testSteps} per face found. */
+function candidates(mesh: Mesh, K: bigint, x0: number, x1: number, y0: number, y1: number): number {
   const T = mesh.tris.length;
   chargeSteps(Math.ceil(T / RING_READS_PER_STEP));
   const box = mesh.box;
   let n = 0;
   for (let i = 0; i < T; i++)
     if (box[4 * i]! <= x1 && x0 <= box[4 * i + 1]! && box[4 * i + 2]! <= y1 && y0 <= box[4 * i + 3]!) mesh.hit[n++] = i;
-  chargeSteps(n * GROUND_TEST_STEPS);
+  chargeSteps(n * testSteps(K));
   return n;
 }
 
 /** The ground height at `p`, exactly, or `undefined` off the terrain. */
 function heightAt(mesh: Mesh, p: Point): Ratio | undefined {
-  const n = candidates(mesh, p.x, p.x, p.y, p.y);
   const K = commonExponent(p.x, p.y);
+  const n = candidates(mesh, K, p.x, p.x, p.y, p.y);
   const s = scaled(p, K);
   for (let i = 0; i < n; i++) {
     const t = mesh.tris[mesh.hit[i]!]!;
@@ -411,8 +440,8 @@ function sortSteps(k: number): number {
  * the edge's own ends and where it crosses the faces' edges.
  */
 function edgeMax(mesh: Mesh, p: Point, q: Point): Ratio | undefined {
-  const found = candidates(mesh, Math.min(p.x, q.x), Math.max(p.x, q.x), Math.min(p.y, q.y), Math.max(p.y, q.y));
   const K = commonExponent(p.x, p.y, q.x, q.y);
+  const found = candidates(mesh, K, Math.min(p.x, q.x), Math.max(p.x, q.x), Math.min(p.y, q.y), Math.max(p.y, q.y));
   const P = scaled(p, K);
   const Q = scaled(q, K);
   // Whole-mm ends: each side's value is an exact double (ADR 0020), made a BigInt only where a run
@@ -448,7 +477,7 @@ function edgeMax(mesh: Mesh, p: Point, q: Point): Ratio | undefined {
     }
     if (!empty && !less(hi, lo)) runs.push({ lo, hi, t });
   }
-  chargeSteps(sortSteps(runs.length));
+  chargeSteps(sortSteps(runs.length) * (testSteps(K) / GROUND_TEST_STEPS));
   runs.sort((x, y) => (less(x.lo, y.lo) ? -1 : less(y.lo, x.lo) ? 1 : 0));
   let reach: Ratio = { n: 0n, d: 1n };
   let top: Ratio | undefined;
@@ -496,8 +525,10 @@ const ARC_END_EPS = 1e-9;
  * Does the curved edge stay on the terrain? Its ends are already on it. It does when its middle is on
  * it and it meets the terrain's outline nowhere between its ends: then the open arc is one piece of
  * the plane less the outline, and its middle says which. The arc's centre and radius are the doubles
- * the resolver solved, so this one test is in floating point; it is conservative, an arc touching the
- * outline (a tangent included) being taken as leaving it.
+ * the resolver solved, so this one test is float arc geometry, as every other arc test in the
+ * compiler is, and is not exact: a meeting within {@link ARC_END_EPS} of an end is not counted, and
+ * where the outline only grazes the arc (a tangent, or nearly one) the float root-finding decides
+ * whether they meet, so such an arc may be reported either way.
  */
 function arcOnTerrain(mesh: Mesh, arc: Arc): boolean {
   if (heightAt(mesh, arcPointAt(arc, 0.5)) === undefined) return false;

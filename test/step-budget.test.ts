@@ -667,6 +667,40 @@ suite("a site's terrain is charged by its triangles and the pairs its sweep read
     expect(terrainSteps(src)).toBe(1800 + 1422);
     expect(documented(src)).toBe(3222);
   });
+
+  /** `2⁻¹⁰⁷⁴`, the least double: the most binary fraction digits a wall point can carry. */
+  const TINY = `1${"/1024".repeat(107)}/16`;
+  const onOneFace = (walls: string[]): string =>
+    plan(
+      `${walls.join("\n")}`,
+      `  let t = ${TINY}\n  site {\n    street south\n    terrain {\n      tri (0,0,0) (4000,0,0) (0,4000,0)\n    }\n  }\n`,
+    );
+
+  it("a wall point's exact ground test is charged by its binary exponent: 17 times more at 2⁻¹⁰⁷⁴", () => {
+    // Two points and their edge, each read against the one face: ⌈1 / 14⌉ for its box, then
+    // GROUND_TEST_STEPS × (1 + ⌈K / 64⌉) for the test. Whole millimetres (K = 0): 1 + 16 each.
+    // At t = 2⁻¹⁰⁷⁴ and 2t (K = 1,074 and 1,073): 1 + 16 × 18 each, 3 × 16 × 17 = 816 more.
+    const whole = onOneFace(["  wall id=w exterior thickness 100 { (1, 100) (2, 101) }"]);
+    const tiny = onOneFace(["  wall id=w exterior thickness 100 { (t, 100) (t*2, 101) }"]);
+    expect(terrainSteps(tiny) - terrainSteps(whole)).toBe(816);
+    expect(codes(tiny)).toEqual([]);
+  });
+
+  it("10,000 wall points at multiples of 2⁻¹⁰⁷⁴ stop with ONE E_STEP_LIMIT on the terrain (was: 8.9 s, no stop)", () => {
+    // 200 walls × 50 points, every one at x = k · 2⁻¹⁰⁷⁴ on one face: each point and edge is charged
+    // 289 steps, 28,611 a wall, so the 175th wall crosses the budget. At a flat 16 steps a test
+    // (17 a point) the same plan charged 1,683 a wall and spent seconds in BigInt arithmetic.
+    const walls = Array.from(
+      { length: 200 },
+      (_, w) =>
+        `  wall id=w${w} exterior thickness 100 { ${Array.from({ length: 50 }, (_, k) => `(t*${k + 1}, ${100 + k})`).join(" ")} }`,
+    );
+    const src = onOneFace(walls);
+    const r = compile(src, { noCache: true });
+    const limits = r.diagnostics.filter((d) => d.code === "E_STEP_LIMIT");
+    expect(limits).toHaveLength(1);
+    expect(src.slice(limits[0]!.span!.start).startsWith("terrain {")).toBe(true);
+  });
 });
 
 suite("the prose quotes the bound it describes", () => {
