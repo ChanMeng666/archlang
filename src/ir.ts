@@ -63,8 +63,8 @@ import type { WallSegment } from "./geometry.js";
 import { hostInfoForWalls, WallGrid } from "./geometry.js";
 import type { LevelStamp } from "./chrome-layout.js";
 import { titleRows } from "./chrome-layout.js";
-import type { DrawnAt, ResolvedSheet, SheetFitInput } from "./sheet.js";
-import { resolveSheetDrawn, resolveSheetScale } from "./sheet.js";
+import type { ResolvedSheet, SheetFitInput } from "./sheet.js";
+import { resolveSheetDrawn, resolveSheetScale, SHEET_MM } from "./sheet.js";
 import {
   type CeilingFacts,
   deriveCeilings,
@@ -77,7 +77,8 @@ import {
   STOREY_HEIGHT,
 } from "./datum.js";
 import { StampAreaPlan, type StampAreas, stampAreasOf } from "./analyze/stamp-areas.js";
-import { chargeOutdoorSchedule, measureRoomUnions, planTableRows } from "./sheet-tables.js";
+import { chargeOutdoorSchedule, measureRoomUnions, planTableRows, planTableWidth } from "./sheet-tables.js";
+import { sheetText } from "./sheet-text.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
 import { idSpanOf } from "./id-spans.js";
@@ -123,6 +124,7 @@ import {
   scaleInRange,
   scaleOverflowDiagnostic,
   drawingOverflowDiagnostic,
+  withTableRows,
 } from "./ir/sheet.js";
 import {
   farthest,
@@ -420,11 +422,12 @@ function makeLevelPlan(ast: PlanNode, block: LevelNode, dropPaper: boolean, regi
   };
 }
 
-/** The margin-table row count one resolved storey will draw — the second thing (after the
- *  extent) a shared sheet has to be the maximum of. */
-function tableRowsOf(plan: ResolvedPlan): number {
+/** The margin-table row one resolved storey will draw: how many rows deep, which a shared sheet
+ *  reserves the maximum of (the second thing after the extent), and how wide (sheet mm), which is
+ *  measured on the storey's own page. */
+function tableRowOf(plan: ResolvedPlan): { rows: number; width: number } {
   const ir = drawnView(plan);
-  return planTableRows({
+  const tables = {
     schedule: ir.schedule,
     legend: ir.legend,
     legendAll: ir.legendAll,
@@ -437,7 +440,9 @@ function tableRowsOf(plan: ResolvedPlan): number {
     outdoorSchedule: ir.outdoorSchedule,
     elements: ir.elements,
     notes: ir.notes,
-  });
+    text: sheetText(ir.sheetText?.entries),
+  };
+  return { rows: planTableRows(tables), width: planTableWidth(tables, SHEET_MM.ref) };
 }
 
 /** The outer-wall-face extent of a resolved plan (what a sheet fit is measured on). */
@@ -503,6 +508,8 @@ function resolveLevelsImpl(
     // largest any page occupies. Reserving the ground floor's would let a taller schedule
     // upstairs run off the paper the fit rule just approved.
     let tableRows = 0;
+    // …but each page draws its own row across the paper, so each is measured on its own page.
+    const tableWidths: number[] = [];
     // A probe that crosses the step budget is where the plan stops: it is refused with what
     // the geometry pass found (every storey up to and including the crossing; the sheet,
     // which needs every storey, is never derived), rather than evaluated again.
@@ -526,7 +533,9 @@ function resolveLevelsImpl(
       w = Math.max(w, e.building.w);
       h = Math.max(h, e.building.h);
       extents.push(e);
-      tableRows = Math.max(tableRows, tableRowsOf(probe.ir));
+      const row = tableRowOf(probe.ir);
+      tableRows = Math.max(tableRows, row.rows);
+      tableWidths.push(row.width);
     }
     const fit: SheetFitInput = {
       extent: { w, h },
@@ -539,7 +548,10 @@ function resolveLevelsImpl(
       ...axesDrawn(probes.flatMap((p) => p.ir.axes ?? [])),
       tableRows,
     };
-    const at: DrawnAt = (denom) => extents.map((e) => e.drawn(denom));
+    const at = withTableRows(
+      extents.map((e) => e.drawn),
+      tableWidths,
+    );
     const scale = resolveSheetScale(ast.paper, scaleInRange(ast, shared), fit);
     // The geometry probes have finished. Reserve each page's frames at the shared
     // denominator on the same building-wide meter, even when the building overflows.
@@ -567,7 +579,7 @@ function resolveLevelsImpl(
       }
     }
     sheet = resolveSheetDrawn(scale, fit, at);
-    if (!sheet.fits) shared.push(scaleOverflowDiagnostic(ast, sheet, fit));
+    if (!sheet.fits) shared.push(scaleOverflowDiagnostic(ast, sheet, fit, at));
     else if (!sheet.drawingFits) shared.push(drawingOverflowDiagnostic(ast, sheet, fit, at));
   }
 

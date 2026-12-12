@@ -20,7 +20,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 679 exports (234 values, 445 types), 435 flagged (76 values).
+Totals: 681 exports (234 values, 447 types), 437 flagged (76 values).
 
 ## `src/algebra/d4.ts`
 
@@ -353,6 +353,7 @@ Totals: 679 exports (234 values, 445 types), 435 flagged (76 values).
 | `LevelSummary` | type | none |
 | `OpeningSummary` | type | none |
 | `OutdoorSummary` | type | none |
+| `RetainingWall` | type | none |
 | `RoomSummary` | type | `eval`, `playground`, `test` |
 | `RouteSummary` | type | none |
 | `SceneSummary` | type | `eval`, `playground`, `src/cli`, `test` |
@@ -552,6 +553,7 @@ Totals: 679 exports (234 values, 445 types), 435 flagged (76 values).
 | `PAPER_SIZES` | value | none |
 | `PaperOrientation` | type | none |
 | `PaperSize` | type | none |
+| `RetainingSide` | type | none |
 | `WallStatus` | type | none |
 | `WindowKind` | type | none |
 

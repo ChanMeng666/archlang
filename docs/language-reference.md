@@ -135,9 +135,15 @@ The fit test is closed-form: the building's **outer-face** extent has to fit the
 minus the page margins, each grown where something stands further out than it — the
 `dims auto` chains (on the sides that mode draws them), the `axes` bubbles — and the bottom
 one grown to hold the chrome band (scale bar and title block) and the **margin-table row**
-that `schedule rooms` / `legend` occupy below that band. The tables are part of the sheet, so
-asking for a schedule can legitimately be what makes a scale stop fitting — auto-fit then
-steps out to the next coarser one instead of quietly running the table off the paper.
+that `schedule rooms` / `legend` occupy below that band. That row, its tables side by side
+from the drawing's left edge, has to fit across the paper too, beside the left margin the
+building and its chains ask for. The tables are part of the sheet, so asking for a schedule can
+legitimately be what makes a scale stop fitting — auto-fit then steps out to the next coarser
+one instead of quietly running the table off the paper. A row too wide for the paper beside
+that margin is no narrower at a coarser scale, so auto-fit keeps the building's scale and the
+sheet reports that it does not fit. Where hand-written dimensions or an axis drawn left of the
+building push the row out, the drawing is what does not fit
+([`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow)), and a coarser scale can help.
 
 #### When it does not fit
 
@@ -151,7 +157,8 @@ drawing area's), or not at all, where the fit reserves room the page does not dr
 storey's deeper margin tables (every storey reserves the deepest).
 It can also grow by more, since what is drawn beyond the building (ground, say) grows the
 page too. Fix it by choosing a coarser scale, a larger sheet, or by dropping the `scale` line
-and letting auto-fit choose.
+and letting auto-fit choose; a row of tables too wide for the paper wants a wider sheet or one
+table fewer.
 
 #### What paper mode changes in the output
 
@@ -1030,6 +1037,24 @@ no material or `material none`; an `existing` wall, or one with no status, stays
 wall id=shell exterior thickness 250 { (0,0) (8000,0) (8000,5000) (0,5000) close }
 wall id=x_kitchen partition thickness 100 status demolish { (3000,0) (3000,5000) }
 wall id=n_study partition thickness 100 status new { (6000,0) (6000,5000) }
+```
+
+**Retaining** (an annotation): `retaining left|right`, after `status` and before the points, marks
+the side of the wall that earth lies on. The side is `left` or `right` of the wall's drawn
+direction, walking from its first point toward the next, the same rule as a door's `swing in`
+(`right`). The page's y axis points down, so on a wall drawn toward +x, `right` is the lower side
+of the page. The side is required: `retaining` alone is `E_RETAINING_SIDE`, and so is a marker on
+a `between` or `around` wall, whose drawn direction comes from the rooms rather than from the
+source (write that wall by its points instead). The marker is not a structural or
+retaining-capacity check: the compiler infers nothing from it, no lint reads it, and it does not
+change the drawing. `describe --json` lists each marked wall of a storey under `retaining`
+(`{ "id", "side" }`, in the order `describe` lists the storey's walls, as `wall_status` does: a placed component's
+walls first, then the storey's own in source order); a wall of a component placed with `mirror` reports the
+mirrored side, since the earth stays on the same face. Plan JSON has no field for it and lists it
+under `dropped` as `wall retaining`.
+
+```arch static
+wall id=terrace garden thickness 300 retaining right { (0,0) (8000,0) }   # earth below, on the page
 ```
 
 ### Walls from rooms

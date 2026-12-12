@@ -91,7 +91,8 @@ site {
 | `ground_max` | 同上，且墙没有弧边 | 沿整条走线的最高地面：候选点是墙的顶点与墙边穿过网边的交点（有理数），精确比较 |
 | `embedment` | 与 `ground_max` 同时 | `max(0, ground_max − elevation)`：沿墙高出本层完成面的最大土深 |
 | `ground_omitted` | 给不出时 | 原因词：`outside-terrain`（走线有一部分在网外，包括压在建筑凹口里的墙）；`arc`（有弧边：`ground_at` 照报，`ground_max` 与 `embedment` 不报） |
-| `retaining` | 墙写了 `retaining` | `"left"` 或 `"right"`（与地形无关，见 §3.4） |
+
+**`retaining` 不在 `walls[]` 行里（BW15.4 实现，#1479）：** 它是每层一个独立的键 `retaining: [{ id, side }]`，与 `wall_status` 同类，只在该层有墙写了标记时出现，`side` 为 `"left"` 或 `"right"`（与地形无关，见 §3.4）。理由：`heights` 块只由竖向子句打开；标记若放进 `walls[]` 行又不打开块，没有竖向子句的平面就回报不出侧向，若打开块，`describe()` 就多出整个 `heights` 块而不只是 `retaining` 键（违反 §5 第 3 条）。BW15.3 不要把它加进墙行。
 
 - **在哪里取样。** 墙的中心线，也就是作者写下的点（或推导墙的段）。土一侧的墙面离中心线半个墙厚，在横向坡度上会差 坡度 × t/2；那一步由消费者按自己的需要算。核心不为了这个问题去建墙体连接（铁律"Never build the wall joinery to answer a `describe()` question"）。
 - **舍入。** 地面高先作为有理数精确算出，再在 0.001 mm 上四舍六入五成双（在 BigInt 里做），然后才变成双精度，由 `fmt3` 打印。`embedment` 由精确的 `ground_max` 减去 `elevation` 的精确二进制值后只舍入一次。各平台逐字节相同。

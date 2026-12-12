@@ -66,7 +66,7 @@ import { fmt2 } from "./num-format.js";
 import { roomAreaMm2 } from "./analyze/rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.js";
 import { r2 } from "./describe/shared.js";
-import { openingCount, type OpeningRow } from "./opening-schedule.js";
+import { openingCount, openingTypeRows, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { inkWidth, textWidth } from "./text-metrics.js";
 import { rectRing } from "./geometry/polygon.js";
@@ -382,8 +382,10 @@ const rowSum = (rows: readonly OutdoorScheduleRow[]): number => r2(rows.reduce((
  * The work {@link outdoorSchedule} does on a storey, as a step count: a pass over the elements, the
  * rings it measures, and the zone grouping ({@link groupRoomsByZone}): one pass over the zones, and per
  * listed surface its walk out through the zone path's segments plus its bucket. Linear, never zones ×
- * surfaces. `resolve()` charges it to the step meter BEFORE any of it runs, once per storey, since the
- * sheet fit, the drawing budget, `toScene` and `describe()` each derive the table again.
+ * surfaces. `resolve()` charges it to the step meter BEFORE any of it runs, once per storey: one
+ * derivation's work. The table is derived again a fixed number of times per storey (the sheet fit's
+ * row depth, {@link planTableRows}, and row width, {@link planTableWidth}; the drawing budget;
+ * `toScene`; `describe()`), so the work is a constant multiple of the charge, never a larger order.
  */
 export function outdoorScheduleSteps(
   elements: readonly { kind: string }[],
@@ -680,6 +682,19 @@ export interface SheetTablesInput {
   notes?: readonly string[] | null;
   /** The plan's `sheet text`, absent for the English. */
   text?: SheetText;
+  /**
+   * Measure the DOOR & WINDOW SCHEDULE's ROOM(S) column from these instead of from the rows' cells,
+   * which are then not read: an upper bound for a fit that probes no opening ({@link planTableWidth}).
+   * `toScene()` never passes it, so what is drawn is read from the cells, as it always was.
+   */
+  roomNames?: RoomCellNames;
+}
+
+/** What bounds the ROOM(S) cells without probing an opening: the storey's room names, and whether a
+ *  door stands on an exterior wall (only such a door can open onto the outside). */
+export interface RoomCellNames {
+  names: readonly string[];
+  exteriorDoor: boolean;
 }
 
 /** Table metrics as fractions of the drawing's reference dimension (see `RenderSizes`). */
@@ -1006,6 +1021,8 @@ export function planLegend(input: {
   furniture: readonly RFurniture[];
   outdoor?: readonly ROutdoor[];
   elements?: readonly { kind: string; windowKind?: string; doorKind?: string; routeKind?: string; _shown?: true }[];
+  /** The plan's `sheet text`, which words the rows' names ({@link planTableWidth} reads them). */
+  text?: SheetText;
 }): LegendEntry[] | null {
   // The storey as drawn (B3b): a `status demolish` wall draws no poché, and adds the legend's
   // `demolished` row; a `status new` one draws the solid wall pen and adds the `new` row
@@ -1019,12 +1036,94 @@ export function planLegend(input: {
       input.furniture,
       standing.length < input.walls.length,
       input.elements,
-      PLAIN_SHEET_TEXT,
+      input.text ?? PLAIN_SHEET_TEXT,
       hatched.length < standing.length,
       all,
     ),
     all,
   );
+}
+
+/**
+ * How wide the margin-table ROW a resolved storey draws is, at the reference dimension `refDim`:
+ * the tables side by side, as {@link layoutSheetTables} lays them out, from its first table's left
+ * edge to its last table's right one. `0` when the plan draws none.
+ *
+ * {@link planTableRows} is how deep the row is; this is how wide, and the sheet fit needs both
+ * (`DrawnExtent.tableWidth`, `src/sheet.ts`). The row starts at the drawing's left edge and the
+ * page's right margin grows to hold it (`layoutChrome`), so a row wider than the paper leaves it
+ * issues a page wider than the paper while `sheet.fits` says `true`, which is the bug this exists
+ * for. It is the LAYOUT's own arithmetic, on the inputs `toScene()` hands it, so the two cannot
+ * disagree; only the inputs a width never reads are left out. A table's rows add height, never
+ * width, except the words a column holds: the DOOR & WINDOW SCHEDULE's TYPE words
+ * ({@link openingTypeRows}); the OUTDOOR SCHEDULE's KIND words; the LEGEND's names. The NOTES column
+ * is FIXED (each note wraps to it), so one empty note stands for them all and no note is wrapped
+ * here. The one column read otherwise is ROOM(S) under the plan's own word for the outside, whose
+ * cells name the rooms each opening serves: no opening is probed for them (that is geometry, and
+ * the drawing reads it unmetered), so the column is bounded from the room names instead
+ * (`roomsColumnBound`), never narrower than drawn. Every other column is exact.
+ */
+export function planTableWidth(
+  input: Omit<Parameters<typeof planTableRows>[0], "elements"> & {
+    elements?: readonly ResolvedElement[];
+    text?: SheetText;
+  },
+  refDim: number,
+): number {
+  const text = input.text ?? PLAIN_SHEET_TEXT;
+  const t = layoutSheetTables({
+    bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
+    refDim,
+    top: 0,
+    schedule: input.schedule === "rooms" ? roomScheduleFromAreas(input.rooms, input.zones, new Map()) : null,
+    legend: input.legend ? planLegend({ ...input, text }) : null,
+    openings: input.openingSchedule ? openingTypeRows(input.elements ?? []) : null,
+    outdoor: input.outdoorSchedule ? outdoorSchedule(input.elements ?? [], input.zones) : null,
+    notes: input.notes && input.notes.length > 0 ? [""] : null,
+    text,
+    roomNames: {
+      names: input.rooms.map((r) => r.label ?? r.id),
+      exteriorDoor: (input.elements ?? []).some((e) => e.kind === "door" && e.host?.category === "exterior"),
+    },
+  });
+  return t ? t.right - t.left : 0;
+}
+
+/** Past this many name pairs a ROOM(S) column's bound is not read cell by cell ({@link roomsColumnBound}). */
+const MAX_ROOM_PAIRS = 4096;
+
+/**
+ * An upper bound on the ROOM(S) column `layoutSheetTables` draws under the plan's own word for the
+ * outside, from the storey's room names alone: no opening is probed. A cell names the one or two
+ * spaces an opening joins, joined by ` / `, the outside first; it holds the word only as a door's
+ * outside (a door on an exterior wall), inside a room's name, or across the join (a word with a
+ * slash or an end space). Each cell that can hold it is measured as `at` measures a drawn one (the
+ * same clip), both orders of a pair, so the bound is the column drawn whenever the cells it reads
+ * are the cells drawn. Past {@link MAX_ROOM_PAIRS} pairs it is the two widest names joined and
+ * clipped instead (a clip never widens a cell by more than its `...`), still never narrower.
+ */
+function roomsColumnBound(
+  b: RoomCellNames,
+  outside: string,
+  at: (n: number, raw: string) => number,
+  plain: number,
+  fs: number,
+): number {
+  let n = plain;
+  if (b.exteriorDoor) {
+    n = at(n, outside);
+    for (const r of b.names) n = at(n, `${outside} / ${r}`);
+  }
+  const held = /\/|^ | $/.test(outside) ? b.names : b.names.filter((r) => r.includes(outside));
+  if (held.length * b.names.length > MAX_ROOM_PAIRS) {
+    const widest = b.names.reduce((m, r) => Math.max(m, inkWidth(r, fs)), inkWidth(outside, fs));
+    return Math.max(n, 2 * widest + inkWidth(" / ...", fs) + fs);
+  }
+  for (const h of held) {
+    n = at(n, h);
+    for (const r of b.names) n = at(at(n, `${h} / ${r}`), `${r} / ${h}`);
+  }
+  return n;
 }
 
 /**
@@ -1111,13 +1210,15 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     // the cell. A row that reads no authored word keeps its clip and leaves the column alone.
     const outside = text.word("exterior");
     const gained = Math.max(0, outside.length - PLAIN_SHEET_TEXT.word("exterior").length);
-    const roomCells = openingData.map((r) =>
-      clip(r.rooms, ROOMS_CELL_CHARS + gained * (r.rooms.split(outside).length - 1)),
-    );
-    const roomsW = roomCells.reduce(
-      (n, c) => (text.has("exterior") && c.includes(outside) ? Math.max(n, inkWidth(c, fs) + fs) : n),
-      holds(refDim * COL_ROOMS, ["rooms"]),
-    );
+    const cell = (rooms: string): string => clip(rooms, ROOMS_CELL_CHARS + gained * (rooms.split(outside).length - 1));
+    const roomCells = openingData.map((r) => cell(r.rooms));
+    const at = (n: number, c: string): number =>
+      text.has("exterior") && c.includes(outside) ? Math.max(n, inkWidth(c, fs) + fs) : n;
+    const plain = holds(refDim * COL_ROOMS, ["rooms"]);
+    const roomsW =
+      input.roomNames && text.has("exterior")
+        ? roomsColumnBound(input.roomNames, outside, (n, raw) => at(n, cell(raw)), plain, fs)
+        : roomCells.reduce(at, plain);
     const cols: TableColumn[] = [
       { heading: text.word("tag"), w: holds(refDim * COL_TAG, ["tag"]), align: "middle" },
       { heading: text.word("rooms"), w: roomsW, align: "start" },
