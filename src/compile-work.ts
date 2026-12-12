@@ -48,8 +48,10 @@ export interface CompileWork {
   labelLeaders: number;
   /**
    * The soil band's rays (`byRays`, `src/elements/wall-soil-band.ts`; card RM9.113): every distance
-   * from a ray's point to a neighbouring edge, counted before it is read, over every band of a
-   * `retaining` wall the drawing cuts ray by ray (the extent passes repeat that work uncounted). A band
+   * from a ray's point to a neighbouring edge, over every band of a `retaining` wall the drawing cuts
+   * ray by ray. A wall's bands are computed once per compile (the resolver's range check reads them
+   * first, under the step meter, which charges each test one step before it is read, once); the
+   * drawing counts that one computation's tests, and every other pass reads the memo for free. A band
    * the closed-form corners cut reads none, so a plan without such a corner, or without `retaining`,
    * counts 0.
    */
