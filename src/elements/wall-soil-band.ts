@@ -76,9 +76,12 @@ export function soilBands(w: RWall): SoilBand[] {
       const pi = arcPieces(inner);
       const po = outer.r > 0 ? arcPieces(outer) : [];
       const start = pi[0]!.start;
-      const edges: PathEdge[] = pi.map((p): PathEdge => ({ t: "arc", to: p.end, center: p.center, r: p.r, sweep: p.sweep }));
+      const edges: PathEdge[] = pi.map(
+        (p): PathEdge => ({ t: "arc", to: p.end, center: p.center, r: p.r, sweep: p.sweep }),
+      );
       edges.push({ t: "line", to: po.at(-1)?.end ?? outer.b });
-      for (const p of po.reverse()) edges.push({ t: "arc", to: p.start, center: p.center, r: p.r, sweep: p.sweep ? 0 : 1 });
+      for (const p of po.reverse())
+        edges.push({ t: "arc", to: p.start, center: p.center, r: p.r, sweep: p.sweep ? 0 : 1 });
       edges.push({ t: "line", to: start });
       out.push({
         ring: [...arcTessellate(inner), ...arcTessellate(outer).reverse()],

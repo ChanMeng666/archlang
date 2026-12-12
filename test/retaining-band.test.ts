@@ -49,7 +49,11 @@ const off = (p: Point, n: Point, side: Side, d: number): Point => {
 const near = (p: Point, q: Point): boolean => Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6;
 const sameSet = (got: Point[], want: Point[]): void => {
   expect(got.length, JSON.stringify(got)).toBe(want.length);
-  for (const w of want) expect(got.some((g) => near(g, w)), `${JSON.stringify(w)} in ${JSON.stringify(got)}`).toBe(true);
+  for (const w of want)
+    expect(
+      got.some((g) => near(g, w)),
+      `${JSON.stringify(w)} in ${JSON.stringify(got)}`,
+    ).toBe(true);
 };
 const numbers = (s: string): number[] => (s.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
 const pairs = (v: number[]): Point[] => v.flatMap((x, i) => (i % 2 === 0 ? [{ x, y: v[i + 1]! }] : []));
@@ -98,7 +102,9 @@ const DIRECTIONS: Array<[string, Point, Point]> = [
 const T = 200;
 
 suite("a straight wall: one band, one thickness wide, on the written side only", () => {
-  const cases = DIRECTIONS.flatMap(([name, a, b]) => (["left", "right"] as Side[]).map((side) => ({ name, a, b, side })));
+  const cases = DIRECTIONS.flatMap(([name, a, b]) =>
+    (["left", "right"] as Side[]).map((side) => ({ name, a, b, side })),
+  );
   it.each(cases)("drawn $name, `retaining $side`", ({ a, b, side }) => {
     const src = plan(`  wall id=w garden thickness ${T} retaining ${side} { (${a.x},${a.y}) (${b.x},${b.y}) }`);
     const n = rightNormal(a, b);
@@ -155,7 +161,11 @@ suite("read back from the SVG, the DXF and the PDF: the same segments and the so
       { x: Number(grp(e, 10)), y: -Number(grp(e, 20)) },
       { x: Number(grp(e, 11)), y: -Number(grp(e, 21)) },
     ]);
-    for (const p of ends) expect(RING.some((q) => near(p, q)), JSON.stringify(p)).toBe(true);
+    for (const p of ends)
+      expect(
+        RING.some((q) => near(p, q)),
+        JSON.stringify(p),
+      ).toBe(true);
     const hatches = ents.filter((e) => e.type === "HATCH");
     expect(hatches).toHaveLength(1);
     sameSet(dxfPoints(hatches[0]!), RING);
@@ -172,8 +182,7 @@ suite("read back from the SVG, the DXF and the PDF: the same segments and the so
     // Drawn once: the outline fills and strokes it (`B`); the pattern has no flat stand-in over the tint.
     expect(ops.split(ring)).toHaveLength(2);
     const after = ops.slice(ops.indexOf(ring) + ring.length, ops.indexOf("\nB\n", ops.indexOf(ring)));
-    const rgb = (hex: string) =>
-      [1, 3, 5].map((i) => String(parseInt(hex.slice(i, i + 2), 16) / 255)).join(" ");
+    const rgb = (hex: string) => [1, 3, 5].map((i) => String(parseInt(hex.slice(i, i + 2), 16) / 255)).join(" ");
     expect(after).toContain(`${rgb(s.theme.paving)} scn`);
     expect(after).toContain(`${rgb(s.theme.outdoorStroke)} SCN`);
   });
@@ -293,7 +302,11 @@ suite("a mirrored placement: the band mirrors with the wall, the soil on the sam
 
   it("each instance's band lies over its own soil room, never on the other side of its wall", () => {
     const s = sceneOf(SRC);
-    const rooms = resolvePlan(SRC).ir!.elements.filter((e) => e.kind === "room") as Array<{ id: string; at: Point; size: { w: number; h: number } }>;
+    const rooms = resolvePlan(SRC).ir!.elements.filter((e) => e.kind === "room") as Array<{
+      id: string;
+      at: Point;
+      size: { w: number; h: number };
+    }>;
     const bands = hatchesOf(s);
     expect(bands).toHaveLength(3);
     const walls = wallsOf(SRC);
@@ -321,8 +334,14 @@ suite("a mirrored placement: the band mirrors with the wall, the soil on the sam
       .map(dxfPoints);
     expect(hatches).toHaveLength(3);
     const [plain, mx, my] = hatches as [Point[], Point[], Point[]];
-    sameSet(mx, plain.map((p) => ({ x: 10000 - p.x, y: p.y })));
-    sameSet(my, plain.map((p) => ({ x: 20000 + p.x, y: 10000 - p.y })));
+    sameSet(
+      mx,
+      plain.map((p) => ({ x: 10000 - p.x, y: p.y })),
+    );
+    sameSet(
+      my,
+      plain.map((p) => ({ x: 20000 + p.x, y: 10000 - p.y })),
+    );
   });
 });
 
@@ -340,7 +359,9 @@ suite("what the band is not", () => {
     expect(text(marked)).toEqual(text(plain));
     expect(text(plain).length).toBeGreaterThan(1);
     // The scene still defines the pattern its band fills with.
-    expect(marked.hatches.map((h) => h.material).sort()).toEqual([...plain.hatches.map((h) => h.material), "soil"].sort());
+    expect(marked.hatches.map((h) => h.material).sort()).toEqual(
+      [...plain.hatches.map((h) => h.material), "soil"].sort(),
+    );
   });
 
   it("nothing from terrain: a surveyed site leaves the band where the wall and the side put it", () => {
