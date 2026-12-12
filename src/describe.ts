@@ -668,9 +668,11 @@ function summarizeStorey(
   // the one constant ground level.
   const datumElevation = datumElevationOf(ir);
   const ground = siteBlock(ir)?.ground;
-  // The site's `datum <mm> "<system>"` (BW15.1) opens it the same way (its keys: `siteDatum`, below).
+  // The site's `datum <mm> "<system>"` (BW15.1) opens it the same way: a label, reported as written
+  // and added to nothing (a storey's absolute level is the consumer's `datum_absolute + elevation`).
+  const siteDatum = siteBlock(ir)?.datum;
   const heightsBlock =
-    heights || ceiling !== undefined || datumElevation !== undefined || ground !== undefined || !!siteBlock(ir)?.datum;
+    heights || ceiling !== undefined || datumElevation !== undefined || ground !== undefined || siteDatum !== undefined;
   // The walls' remodel status (B3a): a per-storey block, absent unless a wall here writes one.
   const wallStatus = wallStatusFacts(ir);
 
@@ -927,10 +929,6 @@ function summarizeStorey(
           };
         })
       : undefined;
-  // The site's `datum <mm> "<system>"` (BW15.1): a label, reported as written and added to nothing (a
-  // storey's absolute floor level is the consumer's `datum_absolute + elevation`). Declared last, so
-  // the minified locals above keep their names (the playground's embed path is gzip-budgeted).
-  const siteDatum = siteBlock(ir)?.datum;
 
   return {
     plan: ir.name,
@@ -1007,7 +1005,7 @@ function summarizeStorey(
             storey_height: ir.storeyHeight,
             elevation: datumElevation ?? ir.elevation,
             // Only when the site writes a `datum` (BW15.1), right after the elevation it labels.
-            ...(siteDatum ? { datum_absolute: siteDatum.mm, datum_system: siteDatum.system } : {}),
+            ...(siteDatum !== undefined ? { datum_absolute: siteDatum.mm, datum_system: siteDatum.system } : {}),
             // Only when the site writes a `ground` (BW11).
             ...(ground !== undefined ? { ground } : {}),
             // Only when the plan writes a `slab` or a `clear` (MF-D1, RM-D17).
