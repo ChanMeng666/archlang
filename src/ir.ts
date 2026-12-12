@@ -747,10 +747,14 @@ function resolveLevelsImpl(
     }
     const grid = axesDiffer(levels, ast);
     if (grid) planWide.push(grid);
-    // BW15.3: a terrain that no storey's wall stands on, reported once for the building.
+    // BW15.3: a terrain that no storey's wall stands on, reported once for the building, and not
+    // when the building already has an error (its knock-on; see `resolveBody`).
     const terrain = siteBlock(ast)?.terrain;
+    const erred = (ds: readonly Diagnostic[]): boolean => ds.some((d) => d.severity === "error");
+    const clean = !erred(shared) && !levels.some((l) => erred(l.diagnostics)) && !erred(planKeeps) && !erred(planWide);
     const misses =
       terrain &&
+      clean &&
       terrainMissesPlan(
         terrain.span,
         levels.map((l) => groundOfIr.get(l.ir)),
@@ -2164,10 +2168,6 @@ function resolveBody(
     stepSite(terrain.span);
     grounds = wallGrounds(terrain, walls);
     stepSite(siteBeforeGround?.span, siteBeforeGround?.file, siteBeforeGround?.frame);
-    if (extras.level === undefined) {
-      const misses = terrainMissesPlan(terrain.span, [grounds]);
-      if (misses) diagnostics.push(misses);
-    }
   }
 
   // `schedule outdoor`: the sheet fit, the drawing budget, `toScene` and `describe()` each derive the
@@ -2204,6 +2204,14 @@ function resolveBody(
   //    (`checkStoreyDrawnSizes`). A geometry probe keeps measuring here, with the lot.
   if (extras.level === undefined || extras.probe)
     checkDrawnSizes(ast, elements, walls, siteBoundary, sheet, registry, diagnostics, extras.level === undefined);
+
+  // A single storey's terrain that no wall stands on (BW15.3), once the storey has resolved: not on a
+  // storey that already has an error, which may have dropped or misplaced the walls it would judge,
+  // so the warning would be that error's knock-on (as `axesMeasured` does for the sheet).
+  if (grounds && terrain && extras.level === undefined && !diagnostics.some((d) => d.severity === "error")) {
+    const misses = terrainMissesPlan(terrain.span, [grounds]);
+    if (misses) diagnostics.push(misses);
+  }
 
   const ir: ResolvedPlan = {
     name: ast.name,

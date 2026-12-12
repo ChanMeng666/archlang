@@ -201,6 +201,23 @@ suite("the #1106 garage (design § 6)", () => {
     expect(diagnosticsOf(flipped)).toEqual([]);
     expect(rowsOf(flipped).map((r) => r.ground_omitted)).toEqual(["outside-terrain", "outside-terrain"]);
   });
+
+  it("a plan that already has an error does not also warn that the terrain misses it", () => {
+    // Wall a would stand on the survey but its point divides by zero; wall b is off it. The warning
+    // would be the error's knock-on, so only the error is reported, on one storey or across two.
+    const site = "  site {\n    terrain {\n      tri (0,0,0) (4000,0,0) (0,4000,0)\n    }\n  }\n";
+    const a = (p: string) => `  wall id=a exterior thickness 100 { ${p} }`;
+    const b = "  wall id=b exterior thickness 100 { (90000,100) (90200,100) }";
+    const one = (p: string) => `plan "P" {\n  units mm\n${site}${a(p)}\n${b}\n}\n`;
+    const two = (p: string) =>
+      `plan "P" {\n  units mm\n${site}  level 1 {\n  ${a(p)}\n  }\n  level 2 {\n  ${b}\n  }\n}\n`;
+    for (const plan of [one, two]) {
+      expect(diagnosticsOf(plan("(1/0,100) (200,100)")).map((d) => d.code)).toEqual(["E_DIV_ZERO"]);
+      // The controls: wall a off the survey too is the warning; on it, nothing.
+      expect(diagnosticsOf(plan("(100000,100) (100200,100)")).map((d) => d.code)).toEqual(["W_TERRAIN_MISSES_PLAN"]);
+      expect(diagnosticsOf(plan("(100,100) (200,100)"))).toEqual([]);
+    }
+  });
 });
 
 suite("the ridge, the rounding and the gate", () => {
@@ -318,6 +335,21 @@ ${PLANE.map((t) => `      tri ${t}`).join("\n")}
     });
     expect(walls.find((w) => w.id === "c")).toEqual({ id: "c", height: 3000, ground_omitted: "outside-terrain" });
     expect(walls.find((w) => w.id === "o")).toEqual({ id: "o", height: 3000, ground_omitted: "outside-terrain" });
+  });
+
+  it("a closed wall that writes its first point again reports that point once", () => {
+    // z = 0.4·x + 0.2·y: (1000,5000) is 1400, (9000,5000) 4600; (1000,1000) 600, (9000,1000) 3800,
+    // (9000,9000) 5400. Both rings repeat their first point before `close`.
+    const src = sited(
+      PLANE,
+      [
+        "  wall id=k exterior thickness 200 { (1000,5000) arc (9000,5000) radius 4000 arc (1000,5000) radius 4000 close }",
+        "  wall id=q exterior thickness 200 { (1000,1000) (9000,1000) (9000,9000) (1000,1000) close }",
+      ].join("\n"),
+    );
+    expect(diagnosticsOf(src).map((d) => d.code)).toEqual([]);
+    expect(rowOf(src, "k")).toEqual({ id: "k", height: 3000, ground_at: [1400, 4600], ground_omitted: "arc" });
+    expect(rowOf(src, "q")).toMatchObject({ ground_at: [600, 3800, 5400], ground_max: 5400 });
   });
 
   it("`describe --json --select heights --level 2` reads that storey's ground facts", async () => {
