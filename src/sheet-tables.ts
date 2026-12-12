@@ -1650,6 +1650,17 @@ export function tintUnderPattern(material: string, themes: SwatchThemes): string
   return floorWash(themes.room, material) ?? groundTintUnder(themes.outdoor, material);
 }
 
+/**
+ * The swatch box of the LEGEND's row `i` (0 = the first entry, under the caption): inset inside the
+ * swatch column so adjacent rows never touch. Every swatch draws inside it.
+ */
+export function legendSwatchBox(t: LegendTableBox, i: number): { x: number; y: number; w: number; h: number } {
+  const { x0, y0, rowH, pad, swatchW } = t;
+  const inset = rowH * 0.2;
+  const top = y0 + rowH * (1 + i);
+  return { x: x0 + pad, y: top + inset, w: swatchW - pad * 2, h: rowH - inset * 2 };
+}
+
 /** The LEGEND table's primitives — each row a real swatch beside its name. */
 function legendNodes(
   t: LegendTableBox,
@@ -1664,12 +1675,10 @@ function legendNodes(
   d.text({ x: x0 + pad, y: y0 + rowH * 0.5 }, t.caption, fs, "start", { weight: BOLD });
   d.rule({ x: x0, y: y0 + rowH }, { x: x0 + w, y: y0 + rowH });
 
-  // The swatch box, inset inside the swatch column so adjacent rows never touch.
-  const inset = rowH * 0.2;
   t.entries.forEach((e, i) => {
     const top = y0 + rowH * (1 + i);
     if (i > 0) d.rule({ x: x0, y: top }, { x: x0 + w, y: top }, true);
-    const box = { x: x0 + pad, y: top + inset, w: swatchW - pad * 2, h: rowH - inset * 2 };
+    const box = legendSwatchBox(t, i);
     const loop: Point[] = rectRing(box);
     if (e.kind === "material" && e.hatch) {
       // Fill with the very pattern the walls use (the id is already in `scene.hatches`,

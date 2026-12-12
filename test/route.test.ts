@@ -20,7 +20,7 @@ import { KEYWORDS, UNRESERVED_KEYWORDS } from "../src/grammar/tokens.js";
 import { ROUTE_KINDS } from "../src/ast.js";
 import { ROUTE_LAYERS, ROUTE_STYLES } from "../src/elements/route.js";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
-import { sheetTableNodes } from "../src/sheet-tables.js";
+import { legendSwatchBox, sheetTableNodes } from "../src/sheet-tables.js";
 import { PLAIN_SHEET_TEXT, SHEET_WORDS } from "../src/sheet-text.js";
 import { DEFAULT_THEME } from "../src/theme.js";
 import { inkExtent, textBox } from "../src/text-layout.js";
@@ -215,6 +215,41 @@ suite("a shown route draws by its kind", () => {
     expect(swatch.filter((n) => n.lineType === "dashed")).toHaveLength(1);
   });
 
+  it("each arrowed kind's LEGEND swatch draws both arrowhead wings, inside the swatch box, on every sheet", () => {
+    const arrowed = ROUTE_KINDS.filter((k) => ROUTE_STYLES[k].arrows);
+    expect(arrowed).toEqual(["ped", "veh", "fire"]);
+    // A fixed sheet at two scales, and no paper (the sizes then follow the drawing's extent).
+    for (const head of ["  paper A3 landscape\n  scale 1:200", "  paper A4 portrait\n  scale 1:50", ""]) {
+      const src = KINDS.replace("  paper A3 landscape\n  scale 1:200\n", head ? `${head}\n` : "");
+      const s = sceneOf(showing(src.replace(/\n}\n$/, "\n  legend\n}\n"), ...ROUTE_KINDS));
+      const legend = s.chrome!.tables!.legend!;
+      const nodes = sheetTableNodes(s.chrome!.tables!, DEFAULT_THEME, s.sizes, PLAIN_SHEET_TEXT, {
+        room: DEFAULT_THEME,
+        outdoor: DEFAULT_THEME,
+      });
+      const inBox = (p: { x: number; y: number }, b: { x: number; y: number; w: number; h: number }) =>
+        p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+      let rows = 0;
+      legend.entries.forEach((e, i) => {
+        if (e.kind !== "route" || !ROUTE_STYLES[e.routeKind!].arrows) return;
+        rows++;
+        const box = legendSwatchBox(legend, i);
+        const row = { x: legend.x0, y: legend.y0 + legend.rowH * (1 + i), w: legend.w, h: legend.rowH };
+        // A wing is a slanted stroke in a route pen; this row's are the ones that start in its band.
+        const wings = nodes
+          .filter((n) => n.lineWeight === ROUTE_STYLES[e.routeKind!].weight && n.prim.t === "line")
+          .map((n) => n.prim as { a: { x: number; y: number }; b: { x: number; y: number } })
+          .filter((l) => l.a.x !== l.b.x && l.a.y !== l.b.y && inBox(l.a, row));
+        expect(wings, `${head || "no paper"}: ${e.routeKind}`).toHaveLength(2);
+        for (const l of wings) {
+          expect(inBox(l.a, box), `${head || "no paper"}: ${e.routeKind} tip in its swatch`).toBe(true);
+          expect(inBox(l.b, box), `${head || "no paper"}: ${e.routeKind} wing end in its swatch`).toBe(true);
+        }
+      });
+      expect(rows).toBe(arrowed.length);
+    }
+  });
+
   it("the legend rows are `sheet text` words: the English by default, the plan's when written", () => {
     expect([SHEET_WORDS.route_ped, SHEET_WORDS.route_veh, SHEET_WORDS.route_fire, SHEET_WORDS.route_service]).toEqual([
       "pedestrian route",
@@ -336,6 +371,73 @@ suite("the drawing budget and the modelling range", () => {
     const shown = compile(showing(inf, "veh"), { noCache: true }).diagnostics.filter((d) => d.severity === "error");
     expect(hidden.map((d) => d.code)).toEqual(["E_NON_FINITE"]);
     expect(shown.map((d) => [d.code, d.message])).toEqual(hidden.map((d) => [d.code, d.message]));
+  });
+});
+
+suite("a zero-length segment or route is W_ROUTE_ZERO_LENGTH, shown or hidden", () => {
+  const warningsOf = (src: string) =>
+    compile(src, { noCache: true }).diagnostics.filter((d) => d.code === "W_ROUTE_ZERO_LENGTH");
+
+  it("a repeated point: one warning per zero-length segment, on the point that repeats", () => {
+    const line = "  route id=r ped (0,0) (1000,0) (1000, 0) (1000,2000) (1000,2000)";
+    const src = plan(line, "");
+    const w = warningsOf(src);
+    expect(w.map((d) => [d.severity, d.message])).toEqual([
+      ["warning", 'Route "r" repeats the point (1000, 0): its points 2 and 3 coincide, a segment of zero length'],
+      ["warning", 'Route "r" repeats the point (1000, 2000): its points 4 and 5 coincide, a segment of zero length'],
+    ]);
+    const at = (text: string, from = 0) => ({
+      start: src.indexOf(text, from),
+      end: src.indexOf(text, from) + text.length,
+    });
+    expect(w.map((d) => d.span)).toEqual([at("(1000, 0)"), at("(1000,2000)", src.indexOf("(1000,2000)") + 1)]);
+    // Still a route: its length is the polyline's.
+    expect(describe(src).routes?.[0]?.length_mm).toBe(3000);
+  });
+
+  it("a route of zero length: one warning on the whole statement, not one per point", () => {
+    for (const line of ["  route id=r veh (500,500) (500,500)", "  route id=r veh (500,500) (500,500) (500,500)"]) {
+      const src = plan(line, "");
+      const w = warningsOf(src);
+      expect(w.map((d) => d.message)).toEqual([
+        'Route "r" has zero length: every one of its points is (500, 500), so it has no line to draw',
+      ]);
+      expect(w[0]!.span).toEqual({
+        start: src.indexOf("route id=r"),
+        end: src.indexOf("route id=r") + line.length - 2,
+      });
+      expect(describe(src).routes?.[0]?.length_mm).toBe(0);
+    }
+  });
+
+  it("is reported whether or not the kind is shown, and `show` changes neither describe() nor lint()", () => {
+    const src = plan(`  ${TRENCH}\n  route id=z fire (0,0) (0,0) (0,4000)`);
+    for (const kinds of [["fire"], ["service", "fire"], ROUTE_KINDS]) {
+      const shown = showing(src, ...kinds);
+      expect(warningsOf(shown)).toEqual(warningsOf(src));
+      expect(lint(shown)).toEqual(lint(src));
+      expect(describe(shown)).toEqual(describe(src));
+    }
+    expect(warningsOf(src)).toHaveLength(1);
+  });
+
+  it("a route with no repeated point has none, and neither does a non-finite one (E_NON_FINITE says it)", () => {
+    expect(warningsOf(plan(`  ${TRENCH}`))).toEqual([]);
+    expect(warningsOf(KINDS)).toEqual([]);
+    const big = Array.from({ length: 36 }, () => "b").join(" * ");
+    expect(warningsOf(plan(`  let b = 1000000000\n  route id=r veh (${big},0) (${big},0)`, ""))).toEqual([]);
+  });
+
+  it("a placed component's route is reported at its own source", () => {
+    const src = plan(
+      `  component path() { route id=p ped (0,0) (1000,0) (1000,0) }
+  place path() as a at (5000,2000) rotate 90`,
+      "",
+    );
+    const w = warningsOf(src);
+    expect(w.length).toBeGreaterThan(0);
+    const third = src.indexOf("(1000,0)", src.indexOf("(1000,0)") + 1);
+    for (const d of w) expect(d.span).toEqual({ start: third, end: third + "(1000,0)".length });
   });
 });
 

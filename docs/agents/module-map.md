@@ -471,7 +471,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `circulation.ts` | Error catalogue: the circulation family. Moving through the plan: the `doors`, `reachability`, `circulation` and `privacy` lint families. | none |
-| `drafting.ts` | Error catalogue: the drafting family. The drawing and its sheet: dimensions, section marks, the title block, scale, and the render config (themes, styles, materials, fonts, PNG), and the `annotation` lint family. | none |
+| `drafting.ts` | Error catalogue: the drafting family. The drawing and its sheet: dimensions, section marks, route lines, the title block, scale, and the render config (themes, styles, materials, fonts, PNG), and the `annotation` lint family. | none |
 | `entry.ts` | The helpers every error-catalogue family module writes its entries with. A family is one `defineEntries({ E_X: e(message, cause, fix, example, fixed?), … })`: the code is written once, as the key, and `defineEntries` copies it into the… | none |
 | `furniture-checks.ts` | Error catalogue: the furniture-checks family. The `furniture` lint family: overlaps, clearances, fixtures against walls, windows, stairs and voids. | none |
 | `furniture.ts` | Error catalogue: the furniture family. Furniture and fixture statements: sizes, rooms, `against`/`flush`/`clear` and `facing`. | none |

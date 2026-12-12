@@ -1,5 +1,5 @@
 /**
- * Error catalogue: the drafting family. The drawing and its sheet: dimensions, section marks, the title block,
+ * Error catalogue: the drafting family. The drawing and its sheet: dimensions, section marks, route lines, the title block,
  * scale, and the render config (themes, styles, materials, fonts, PNG), and the `annotation`
  * lint family.
  *
@@ -49,6 +49,13 @@ export const DRAFTING_ENTRIES = defineEntries({
     "Move the line out to the plan level, beside the `level` blocks.",
     'level 1 "Ground" {\n    section A (3000,-1000)->(3000,7000) look east   # error: inside a level\n  }',
     'section A (3000,-1000)->(3000,7000) look east   # fixed: at plan level\n  level 1 "Ground" { }',
+  ),
+  W_ROUTE_ZERO_LENGTH: w(
+    "A route repeats a point, or has no length at all.",
+    "`route <kind> (x,y) (x,y) …` is a polyline in plan millimetres, its points taken as written. Two points in a row that are the same point make a segment of zero length, which draws nothing (no line, no arrowhead) and is usually a point that was meant to move: the warning points at the repeat. When every point is the same, the route has no line at all: `describe().routes` lists it with `length_mm` 0, and it draws nothing when its kind is shown; one warning then covers the whole statement. Read off the points alone, so it is reported whether or not the plan writes `show route`.",
+    "Delete the repeated point, or give it the coordinates it was meant to have.",
+    "route id=walk ped (0,0) (4000,0) (4000,0) (4000,3000)   # warning: (4000,0) is written twice in a row",
+    "route id=walk ped (0,0) (4000,0) (4000,3000)   # fixed: each corner once",
   ),
   W_CJK_FONT_MISSING: w(
     "PDF/PNG text has CJK characters, but the optional CJK font package is not installed.",

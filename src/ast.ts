@@ -1029,6 +1029,8 @@ export interface RouteNode extends NodeBase {
   routeKind: RouteKind;
   /** Polyline vertices in order (at least two). */
   points: ExprPoint[];
+  /** Byte span of each written point, `(` to `)`, in {@link points} order: `W_ROUTE_ZERO_LENGTH` points at a repeat. */
+  pointSpans?: Span[];
   /** `label "…"`: the route's printed name, drawn along its longest segment (a string expression). */
   label?: Expr;
 }
