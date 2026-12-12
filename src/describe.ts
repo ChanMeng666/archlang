@@ -668,7 +668,11 @@ function summarizeStorey(
   // the one constant ground level.
   const datumElevation = datumElevationOf(ir);
   const ground = siteBlock(ir)?.ground;
-  const heightsBlock = heights || ceiling !== undefined || datumElevation !== undefined || ground !== undefined;
+  // The site's `datum <mm> "<system>"` (BW15.1) opens it the same way: a label, reported as written
+  // and added to nothing (a storey's absolute level is the consumer's `datum_absolute + elevation`).
+  const siteDatum = siteBlock(ir)?.datum;
+  const heightsBlock =
+    heights || ceiling !== undefined || datumElevation !== undefined || ground !== undefined || siteDatum !== undefined;
   // The walls' remodel status (B3a): a per-storey block, absent unless a wall here writes one.
   const wallStatus = wallStatusFacts(ir);
 
@@ -1000,6 +1004,8 @@ function summarizeStorey(
           heights: {
             storey_height: ir.storeyHeight,
             elevation: datumElevation ?? ir.elevation,
+            // Only when the site writes a `datum` (BW15.1), right after the elevation it labels.
+            ...(siteDatum !== undefined ? { datum_absolute: siteDatum.mm, datum_system: siteDatum.system } : {}),
             // Only when the site writes a `ground` (BW11).
             ...(ground !== undefined ? { ground } : {}),
             // Only when the plan writes a `slab` or a `clear` (MF-D1, RM-D17).

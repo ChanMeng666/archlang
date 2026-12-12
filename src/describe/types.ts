@@ -229,7 +229,7 @@ export interface OpeningSummary {
  *
  * The block is present **only when the source authored at least one `height`, `sill` or
  * `head` clause**, anywhere in the plan: a wall, a storey, an opening, an imported module —
- * or a `slab`, a `clear`, a `datum level` or a site's `ground`, which open this block and
+ * or a `slab`, a `clear`, a `datum level` or a site's `ground` or `datum`, which open this block and
  * nothing else. That is the `doors[].kind` rule (present only when it is not the default) applied to a
  * whole block, and it is what makes the byte-identity law total — every plan written
  * before this layer existed describes exactly as it did.
@@ -266,6 +266,13 @@ export interface HeightFacts {
    * plans that bothered to declare per-storey heights.
    */
   elevation: number;
+  /** ±0's absolute elevation in mm, the site's `datum <mm> "<system>"` (BW15.1), the same on every
+   *  storey. Present only when written. A label: nothing in the summary is measured from it, and a
+   *  storey's absolute floor level is `datum_absolute + elevation`, for the consumer to add. */
+  datum_absolute?: number;
+  /** The vertical datum {@link datum_absolute} is measured in, as written (`"DHHN2016"`, an EPSG
+   *  code). Present exactly when {@link datum_absolute} is. */
+  datum_system?: string;
   /** The site's one constant outdoor ground level, `site { … ground <mm> }` (BW11), in mm relative
    *  to the datum storey's floor (up is positive), the same on every storey. Present only when
    *  written; the storey's floor stands `elevation - ground` above the ground. */

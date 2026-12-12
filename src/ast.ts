@@ -1608,7 +1608,7 @@ export type Hemisphere = (typeof HEMISPHERES)[number];
 
 /** The field words of a `site { … }` block, in the order `arch fmt` prints them; the one list the
  *  parser reads them by and `W_SETTING_REPEATED` names them from (RM-D145). */
-export const SITE_FIELDS = Object.freeze(["street", "hemisphere", "boundary", "ground"] as const);
+export const SITE_FIELDS = Object.freeze(["street", "hemisphere", "boundary", "ground", "datum"] as const);
 export type SiteField = (typeof SITE_FIELDS)[number];
 
 /**
@@ -1674,6 +1674,12 @@ export interface SiteNode {
   ground?: number;
   /** Byte span of the `ground` clause. */
   groundSpan?: Span;
+  /**
+   * `datum <mm> "<system>"` (BW15.1) — the absolute elevation of ±0 in mm and the name of the
+   * vertical datum it is measured in. A pure label: the core never adds it to any other number.
+   * Reported on every storey's `describe().heights`; it draws nothing.
+   */
+  datum?: SiteDatum;
   line: number;
   /** Byte span of the whole `site { … }` block, for the site diagnostics. */
   span?: Span;
@@ -1693,9 +1699,29 @@ export interface SiteNodeWithoutStreet {
   boundarySpan?: Span;
   ground?: number;
   groundSpan?: Span;
+  datum?: SiteDatum;
   line: number;
   span?: Span;
 }
+
+/**
+ * A site's `datum <mm> "<system>"` (BW15.1): ±0's absolute elevation and its vertical datum's name,
+ * both as written. A literal within ±{@link SITE_DATUM_MAX_MM} mm with at most three decimals, and a
+ * name of 1–{@link SITE_DATUM_NAME_MAX} characters (`E_SITE_DATUM`).
+ */
+export interface SiteDatum {
+  /** The absolute elevation of ±0, in mm. */
+  mm: number;
+  /** The vertical datum's name, free text (`"DHHN2016"`, an EPSG code). */
+  system: string;
+  /** Byte span of the `datum` clause. */
+  span: Span;
+}
+
+/** The largest `|datum|` a site writes: 10 km, every land elevation, within `MODEL_RANGE_MM`. */
+export const SITE_DATUM_MAX_MM = 10_000_000;
+/** The longest vertical datum name a site writes, in characters (code points). */
+export const SITE_DATUM_NAME_MAX = 64;
 
 /**
  * Which marks of a sheet a plan does not draw. The fact stays: a hidden north keeps its bearing and a

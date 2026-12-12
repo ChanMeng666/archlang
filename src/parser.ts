@@ -40,6 +40,7 @@ import type {
   RepeatedSettingSlot,
   RouteKind,
   ScheduleSubject,
+  SiteDatum,
   SiteField,
   StripDir,
 } from "./ast.js";
@@ -51,6 +52,8 @@ import {
   NORTH_DIRS,
   ROUTE_KINDS,
   SCHEDULE_SUBJECTS,
+  SITE_DATUM_MAX_MM,
+  SITE_DATUM_NAME_MAX,
   SITE_FIELDS,
   STRIP_DIRS,
   REL_DIRS,
@@ -1679,6 +1682,10 @@ class Parser {
     let groundSpan: Span | undefined;
     // A `ground` the range check refused was still written: the block is not empty for it.
     let groundWritten = false;
+    // `datum <mm> "<system>"` (BW15.1): ±0's absolute elevation, a label nothing adds to. Refused
+    // (`E_SITE_DATUM`) values set nothing; like a refused `ground`, they still make the block non-empty.
+    let datum: SiteDatum | undefined;
+    let datumWritten = false;
     const FIELDS: string[] = [...SITE_FIELDS];
     // A field written twice in one block: the later one wins (RM-D145).
     const fields = new Map<RepeatedSettingSlot, SettingWrite>();
@@ -1734,6 +1741,15 @@ class Parser {
             hints: ["write the ground level in millimetres relative to the datum storey's floor, e.g. `ground -450`"],
           });
         }
+      } else if (f.value === "datum") {
+        this.next();
+        datumWritten = true;
+        const d = this.parseSiteDatum(f);
+        // A refused value (`E_SITE_DATUM`) sets nothing, so it overrides nothing (RM-D145).
+        if (d !== undefined) {
+          datum = d;
+          written("datum", f);
+        }
       } else {
         const hint = closest(f.value, FIELDS);
         this.fail(
@@ -1747,7 +1763,7 @@ class Parser {
     this.eat("rcurly");
     const span = this.spanFrom(t.start);
     // RM-D144: any one field makes a site; only an empty block declares nothing.
-    if (street === undefined && !hemisphereWritten && boundary === undefined && !groundWritten) {
+    if (street === undefined && !hemisphereWritten && boundary === undefined && !groundWritten && !datumWritten) {
       this.report({
         severity: "error",
         code: "E_SITE_NO_STREET",
@@ -1773,6 +1789,7 @@ class Parser {
       ...(boundary ? { boundary } : {}),
       ...(boundarySpan ? { boundarySpan } : {}),
       ...(ground !== undefined ? { ground, groundSpan } : {}),
+      ...(datum !== undefined ? { datum } : {}),
       line: t.line,
       span,
     };
@@ -1788,9 +1805,79 @@ class Parser {
       ...(boundary ? { boundary } : {}),
       ...(boundarySpan ? { boundarySpan } : {}),
       ...(ground !== undefined ? { ground, groundSpan } : {}),
+      ...(datum !== undefined ? { datum } : {}),
       line: t.line,
       span,
     };
+  }
+
+  /**
+   * The rest of a site's `datum <mm> "<system>"` clause (BW15.1), its `datum` word already read:
+   * a signed literal of millimetres and the vertical datum's name. Every refusal is one
+   * `E_SITE_DATUM` on the clause, never thrown: a value that is not a literal, one beyond
+   * ±{@link SITE_DATUM_MAX_MM} mm or finer than 0.001 mm, a missing or blank name, a name longer
+   * than {@link SITE_DATUM_NAME_MAX} characters. Nothing here evaluates, so no step is charged.
+   */
+  private parseSiteDatum(kw: Token): SiteDatum | undefined {
+    let sign = 1;
+    if (this.isType("minus")) {
+      this.next();
+      sign = -1;
+    }
+    const n = this.peek();
+    const after = this.peek(1).type;
+    // A literal is one number token that no operator, bracket or second operand continues.
+    const literal =
+      n.type === "number" && (after === "string" || after === "ident" || after === "rcurly" || after === "eof");
+    const refuse = (message: string): undefined => {
+      this.report({
+        severity: "error",
+        code: "E_SITE_DATUM",
+        message,
+        span: { start: kw.start, end: this.peek(-1).end },
+        hints: [
+          "write ±0's absolute elevation in millimetres, then its vertical datum's name: `datum 680960 \"DHHN2016\"`",
+        ],
+      });
+      return undefined;
+    };
+    if (!literal) {
+      // Skip the rest of the clause on its line, through its name if one is written, so the block
+      // goes on at the next field. A field word ends the skip, unless it is the value itself and a
+      // name follows it (`datum ground "X"` reads a binding named `ground`; `datum street south` is a
+      // value left out before the next field).
+      const isField = (x: Token): boolean => x.type === "ident" && (SITE_FIELDS as readonly string[]).includes(x.value);
+      if (isField(n) && after === "string") this.next();
+      while (!this.isType("rcurly") && !this.isType("eof") && this.peek().line === kw.line && !isField(this.peek())) {
+        if (this.next().type === "string") break;
+      }
+      return refuse("A site's `datum` takes a literal number of millimetres, not an expression or a name");
+    }
+    this.next();
+    const mm = sign * n.num! + 0; // `+ 0` folds `-0` into 0
+    const shown = `datum ${plainDigits(mm)}`;
+    if (!this.isType("string")) {
+      return refuse(`The site's \`${shown}\` names no vertical datum: an absolute elevation needs its system's name`);
+    }
+    const system = this.eatString();
+    if (Math.abs(mm) > SITE_DATUM_MAX_MM) {
+      return refuse(`The site's \`${shown}\` is outside ±${plainDigits(SITE_DATUM_MAX_MM)} mm (10 km)`);
+    }
+    if (mmDecimals(n.value, n.num!) > 3) {
+      return refuse(
+        `The site's \`datum ${sign < 0 ? "-" : ""}${n.value}\` is finer than 0.001 mm: write at most three decimals of a millimetre`,
+      );
+    }
+    if (system.trim() === "") {
+      return refuse(`The site's \`${shown}\` names no vertical datum: its name is blank`);
+    }
+    const chars = [...system].length;
+    if (chars > SITE_DATUM_NAME_MAX) {
+      return refuse(
+        `The site's \`datum\` names a vertical datum of ${chars} characters: at most ${SITE_DATUM_NAME_MAX}`,
+      );
+    }
+    return { mm, system, span: { start: kw.start, end: this.peek(-1).end } };
   }
 
   /** Optional `id=<ident>` prefix; returns "" when absent. */
@@ -2934,6 +3021,22 @@ let LANGUAGE_WORDS: Set<string> | undefined;
  * rule): `0` same, `-1` left of (a proper prefix), `1` right of (extends it), `undefined`
  * when neither is a prefix of the other — a tab against spaces has no column order.
  */
+/**
+ * How many decimals of a millimetre a number literal writes (BW15.1's `site datum`), read off its
+ * source text so no float rounding decides it: `680960.125` has 3, `680.96m` has 0 (the `m` shifts
+ * three places), `1.5000` has 1 (trailing zeros say nothing). A literal of another shape (an
+ * imperial one, folded to whole mm by the lexer) counts 0 when its value is whole and 4 otherwise.
+ */
+function mmDecimals(raw: string, value: number): number {
+  const m = /^\d*(?:\.(\d+))?(mm|cm|m)?$/.exec(raw);
+  if (m === null) return Number.isInteger(value) ? 0 : 4;
+  const digits = m[1] ?? "";
+  let frac = digits.length;
+  while (frac > 0 && digits[frac - 1] === "0") frac--;
+  const shift = m[2] === "m" ? 3 : m[2] === "cm" ? 1 : 0;
+  return Math.max(0, frac - shift);
+}
+
 function compareIndent(a: string, b: string): -1 | 0 | 1 | undefined {
   if (a === b) return 0;
   if (b.startsWith(a)) return -1;

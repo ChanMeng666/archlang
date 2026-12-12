@@ -384,10 +384,11 @@ function rules(): [string, string][] {
     ["site-stmt", `"site" ws "{" ws ( site-field ws )* "}"`],
     // `boundary` (v1.31) is a third field of the same block, in the same either-order
     // shape. Three vertices minimum, the parser's own floor. `ground` (BW11) is a fourth: a
-    // signed literal, as the parser reads it.
+    // signed literal, as the parser reads it. `datum` (BW15.1) is a fifth: a signed literal and the
+    // vertical datum's name, which the parser requires.
     [
       "site-field",
-      `"street" rws compass-dir | "hemisphere" rws hemisphere | "boundary" ws point ws point ws point ( ws point )* | "ground" rws ( "-" ws )? number`,
+      `"street" rws compass-dir | "hemisphere" rws hemisphere | "boundary" ws point ws point ws point ( ws point )* | "ground" rws ( "-" ws )? number | "datum" rws ( "-" ws )? number rws string`,
     ],
     ["compass-dir", litAlt(COMPASS_DIRECTIONS)],
     ["hemisphere", litAlt(HEMISPHERES)],

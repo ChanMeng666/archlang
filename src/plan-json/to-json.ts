@@ -380,7 +380,7 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
     // Emitted only when declared, so every payload a pre-site plan produced is unchanged.
     // A `site` with no `street` (RM-D144) is `siteWithoutStreet`, left out: version 1's `site`
     // requires `street` (the schema is kept), and what the block holds is reported in `dropped`
-    // (`site boundary`, `site ground`, `site hemisphere`), never lost silently.
+    // (`site boundary`, `site ground`, `site datum`, `site hemisphere`), never lost silently.
     ...(ir.site ? { site: { street: ir.site.street, hemisphere: ir.site.hemisphere } } : {}),
     // Same rule as `site`: emitted only when declared, so a plan that never asked for
     // automatic dimensioning produces exactly the payload it always did.
@@ -458,6 +458,7 @@ export type PlanJsonDroppedClause =
   | "axes"
   | "site boundary"
   | "site ground"
+  | "site datum"
   | "site hemisphere"
   | "datum"
   | "schedule rooms"
@@ -587,6 +588,10 @@ function droppedFromPlan(ir: ResolvedPlan): PlanJsonDropped[] {
   // hemisphere only.
   const ground = siteBlock(ir)?.ground;
   if (ground !== undefined) rows.push({ clause: "site ground", count: 1, text: `ground ${num(ground)}` });
+  // ±0's absolute elevation and its vertical datum (BW15.1): the document has no field for it.
+  const siteDatum = siteBlock(ir)?.datum;
+  if (siteDatum !== undefined)
+    rows.push({ clause: "site datum", count: 1, text: `datum ${num(siteDatum.mm)} ${q(siteDatum.system)}` });
   // A `site` with no `street` (RM-D144) is left out of the document (version 1's `site` requires
   // one), so a `hemisphere` it writes goes with it.
   if (ir.siteWithoutStreet?.hemisphere !== undefined)

@@ -17,8 +17,8 @@ export const SITE_ENTRIES = defineEntries({
   ),
   E_SITE_NO_STREET: e(
     "A `site` block declares nothing.",
-    "A `site` writes at least one of `street`, `hemisphere`, `boundary` and `ground` (RM-D144): an empty block says nothing, and refusing beats defaulting — there is no direction a building's frontage faces by default. Any one field is enough. Without a `street`, `describe --json` has no `site` (no direction name; a `boundary`'s lot facts are `lot`); a `hemisphere` still orients the plan for `W_ROOM_NOT_EQUATOR_FACING`, and with neither a `street` nor a `hemisphere` no orientation rule runs.",
-    "Write the field the site is for inside the block: `street north`, `south`, `east` or `west` (the direction names), a `hemisphere`, a `boundary` or a `ground`; or delete the empty block.",
+    "A `site` writes at least one of `street`, `hemisphere`, `boundary`, `ground` and `datum` (RM-D144): an empty block says nothing, and refusing beats defaulting — there is no direction a building's frontage faces by default. Any one field is enough. Without a `street`, `describe --json` has no `site` (no direction name; a `boundary`'s lot facts are `lot`); a `hemisphere` still orients the plan for `W_ROOM_NOT_EQUATOR_FACING`, and with neither a `street` nor a `hemisphere` no orientation rule runs.",
+    "Write the field the site is for inside the block: `street north`, `south`, `east` or `west` (the direction names), a `hemisphere`, a `boundary`, a `ground` or a `datum`; or delete the empty block.",
     'plan "H" {\n  units mm\n  site { }   # error: the block declares nothing\n}',
     'plan "H" {\n  units mm\n  site { street south }   # fixed: the street named\n}',
   ),
@@ -28,6 +28,13 @@ export const SITE_ENTRIES = defineEntries({
     "Write the ground level in millimetres relative to the datum storey's floor (`ground -450` is 450 mm below ±0).",
     "site { street south ground -450000 }   # error: 450 m below the datum",
     "site { street south ground -450 }   # fixed: 450 mm below the datum",
+  ),
+  E_SITE_DATUM: e(
+    "A site's `datum` is not a literal elevation with its vertical datum's name.",
+    '`site { … datum <mm> "<system>" }` labels ±0 (the datum storey\'s finished floor) with its absolute elevation in millimetres and the name of the vertical datum that elevation is measured in, such as `"DHHN2016"` or an EPSG code. It is a label: the compiler adds it to no other number, and every other height stays relative to ±0. The name is required, because an absolute elevation without its system is the classic survey mistake (one point differs by centimetres between two national datums). Refused: a value that is not one literal number (an expression or a name), beyond ±10 000 000 mm (10 km), or finer than 0.001 mm; a missing or blank name; a name longer than 64 characters. A refused clause sets nothing.',
+    "Write ±0's absolute elevation in millimetres as a literal, then its vertical datum's name in quotes: `datum 680960 \"DHHN2016\"`.",
+    "site { street south datum 680960 }   # error: no vertical datum named",
+    'site { street south datum 680960 "DHHN2016" }   # fixed: the system named',
   ),
   E_OUTDOOR_SIZE: e(
     "An outdoor surface must have a positive size.",
