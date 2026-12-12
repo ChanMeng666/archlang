@@ -149,7 +149,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_STAIR_PIECES: "Check the order of the pieces and that each one ends exactly where the next begins. A landing may be wider or longer than the flights it joins.",
   E_STAIR_WIDTH: "Drop `width` to fill the footprint, or give a value between 0 and the footprint's short side.",
   E_STALE_SOURCE: "Re-read the file, re-apply your edit to what is there now, and pass the new hash: the `source_hash` a `--json` run of the command reports (or the `written_hash` of your own last write).",
-  E_STEP_LIMIT: "Remove the inner loop or the doubling, compute the value directly, draw long outlines with fewer vertices, keep the boxes of polygon rooms apart, or split the plan.",
+  E_STEP_LIMIT: "Remove the inner loop or the doubling, compute the value directly, draw long outlines with fewer vertices, keep the boxes of polygon rooms apart, give a `retaining` wall's arc corners room or mark fewer such walls, or split the plan.",
   E_STRIP_NEST: "Move the `strip` to the plan body, alongside the other elements.",
   E_STRIP_SIZE: "Give the room a `size <main>` (main-axis extent) plus either a strip `height`/`width` or its own `size <main>x<cross>`.",
   E_SWING_SIDE: "Name the room the leaf opens into with `swing into <room>`, or write the wall-relative `swing in|out` (`in` is the right-hand side of the wall's drawn direction on the page, `out` the left).",

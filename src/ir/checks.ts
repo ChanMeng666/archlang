@@ -5,9 +5,11 @@
  * (`W_ROOM_OVERLAP`) and furniture room references (`E_FURN_ROOM`).
  *
  * Invariant: a check reads resolved elements and reports; it never edits one (the number domain
- * returns what the caller drops). Step meter: nothing here calls `chargeSteps`. The one metered
- * cost is the exact polygon test in {@link checkRoomOverlaps}: `polygonsOverlap`
- * (`src/geometry/polygon.ts`) charges its edge reads, with the pair under test as the step site.
+ * returns what the caller drops). Step meter: nothing here calls `chargeSteps`. The metered
+ * costs are the exact polygon test in {@link checkRoomOverlaps}: `polygonsOverlap`
+ * (`src/geometry/polygon.ts`) charges its edge reads, with the pair under test as the step site;
+ * and a `retaining` wall's `bounds()` in {@link checkNumberDomain}, whose soil band charges its
+ * distance tests with the wall as the step site (`src/elements/wall-soil-band.ts`).
  */
 
 import type { PlanNode, Point } from "../ast.js";
