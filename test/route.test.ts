@@ -201,7 +201,8 @@ suite("a shown route draws by its kind", () => {
     const src = showing(KINDS.replace(/\n}\n$/, "\n  legend\n}\n"), "ped", "service");
     const s = sceneOf(src);
     const legend = s.chrome!.tables!.legend!;
-    expect(legend.entries.map((e) => e.key)).toEqual(["route_ped", "route_service"]);
+    // The shell's `poche` row first, then the two route rows.
+    expect(legend.entries.map((e) => e.key)).toEqual(["poche", "route_ped", "route_service"]);
     const inSwatch = (x: number) => x >= legend.x0 && x <= legend.x0 + legend.swatchW;
     const swatch = sheetTableNodes(s.chrome!.tables!, DEFAULT_THEME, s.sizes, PLAIN_SHEET_TEXT, {
       room: DEFAULT_THEME,
@@ -227,7 +228,8 @@ suite("a shown route draws by its kind", () => {
       "service",
     );
     expect(errorsOf(src)).toEqual([]);
-    expect(sceneOf(src).chrome!.tables!.legend!.entries.map((e) => e.name)).toEqual(["Fußweg", "Leitungsgraben"]);
+    const rows = sceneOf(src).chrome!.tables!.legend!.entries.filter((e) => e.kind === "route");
+    expect(rows.map((e) => e.name)).toEqual(["Fußweg", "Leitungsgraben"]);
   });
 
   it("a label longer than its segment grows the page to hold its ink; hidden, it adds nothing", () => {
