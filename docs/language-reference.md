@@ -4105,8 +4105,9 @@ the `tri` lines. They are facts, not a structural check: no rule decides from th
 wall retains earth (that is the author's [`retaining`](#wall) mark). When the plan has walls
 but no point of any of them lies on the terrain, the compile warns
 [`W_TERRAIN_MISSES_PLAN`](error-codes.md#w_terrain_misses_plan): a survey still in metres, or
-with y pointing up the page. A plan that already has an error does not get it: the error may have
-dropped or moved the walls it would judge. Reading the ground is charged to the step budget like
+with y pointing up the page. A plan whose walls or storeys already raised an error while resolving
+does not get it, as that error may have dropped or moved the walls it would judge; a parse error
+that drops a wall can still leave it. Reading the ground is charged to the step budget like
 the checks.
 
 ### The gate: heights are reported only when you write one

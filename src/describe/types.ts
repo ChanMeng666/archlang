@@ -304,8 +304,9 @@ export interface HeightFacts {
   clear_height_omitted?: import("../datum.js").ClearHeightOmitted;
   /** Every wall on this storey, in source order, with the height it resolved to, and, on a plan whose
    *  site writes a `terrain` (BW15.3), its ground facts: see {@link WallHeightRow}. The row is written
-   *  inline so the release-compatibility check reads it field by field against the `{ id; height }`
-   *  row it gained optional fields over (`scripts/compat-check.mjs`), as it does not a named one. */
+   *  inline because the release-compatibility check (`scripts/compat-check.mjs`) compares a named
+   *  type only by its name: inline, it reads the row field by field against the published
+   *  `{ id; height }` row, which this one extends with optional fields. */
   walls: {
     id: string;
     height: number;
