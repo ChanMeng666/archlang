@@ -219,6 +219,8 @@ export type {
   HeightFacts,
   WallStatusFacts,
   WallStatus,
+  RetainingWall,
+  RetainingSide,
   FurnitureSummary,
   ClearFact,
   InstanceSummary,

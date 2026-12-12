@@ -111,6 +111,7 @@ suite("expected at each kind of failure", () => {
       "material",
       "height",
       "status",
+      "retaining",
       "between",
       "around",
       ...OPS,

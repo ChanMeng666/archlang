@@ -102,8 +102,10 @@ suite("DESCRIBE_KEYS — no drift vs the real describe() result", () => {
       place unit() as west at (12000,0)
       section A (4000,-1000)->(4000,7000) look east
       route id=trench service (0,7000) (8000,7000)
+      outdoor id=lawn lawn at (9000,0) size 2000x2000
+      fence id=edge { (9000,3000) (11000,3000) }
       zone core "Core" {
-        wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+        wall id=shell exterior thickness 200 status existing retaining left { (0,0) (8000,0) (8000,6000) (0,6000) close }
         room id=r1 at (0,0) size 8000x6000 label "Hall" uses hall
         door id=front on shell at 4000 width 900
         stair id=s at (500,500) size 900x2600 dir up
@@ -153,6 +155,12 @@ suite("DESCRIBE_KEYS — no drift vs the real describe() result", () => {
       "sections",
       // The `route id=trench` line above (RM9.79).
       "routes",
+      // The `outdoor id=lawn` and `fence id=edge` lines above (RM3.1).
+      "outdoor",
+      "fences",
+      // `status existing` and `retaining left` on `shell` (B3a, BW15.4).
+      "wall_status",
+      "retaining",
       "symmetry",
       "syntax",
     ]) {

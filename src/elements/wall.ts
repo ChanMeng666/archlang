@@ -108,7 +108,6 @@ export const wall: ElementDef = {
           code: "E_RETAINING_SIDE",
           message: `\`retaining\` cannot mark a \`${ctx.peek().value}\` wall: its points come from the rooms, so the drawn direction its side is read against is not written in the source`,
           span: retaining.span,
-          hints: ["write the wall by its points, then `retaining left|right` of the direction they are drawn in"],
         });
       }
       return {
@@ -528,11 +527,8 @@ function parseRetaining(ctx: ParseCtx): { side: RetainingSide; span: Span } | un
   ctx.diag({
     severity: "error",
     code: "E_RETAINING_SIDE",
-    message: wrong
-      ? `\`retaining\` takes the side the earth is on, \`left\` or \`right\` of the wall's drawn direction, not \`${wrong.value}\``
-      : "`retaining` needs the side the earth is on: `left` or `right` of the wall's drawn direction",
+    message: `\`retaining\` needs the side the earth is on: \`left\` or \`right\` of the wall's drawn direction${wrong ? `, not \`${wrong.value}\`` : ""}`,
     span: { start: kw.start, end: (wrong ?? kw).end },
-    hints: ["write `retaining right` when the earth is on the right walking from the wall's first point to its next"],
   });
   return undefined;
 }

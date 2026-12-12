@@ -190,6 +190,8 @@ export type { AccessEdge, AccessGraph, AccessRoomNode, MainEntranceBasis, MainEn
 export type { DoorKind, WindowKind } from "./grammar/tokens.js";
 // And for the wall status (B3a): {@link WallStatusFacts} is where a consumer meets it.
 export type { WallStatus } from "./grammar/tokens.js";
+// And for the `retaining` marker's side (BW15.4): {@link RetainingWall} is where a consumer meets it.
+export type { RetainingSide } from "./grammar/tokens.js";
 
 export type {
   RoomSummary,
@@ -198,6 +200,7 @@ export type {
   WindowSummary,
   OpeningSummary,
   WallStatusFacts,
+  RetainingWall,
   HeightFacts,
   FurnitureSummary,
   ClearFact,
@@ -288,8 +291,9 @@ function wallStatusFacts(ir: ResolvedPlan): WallStatusFacts | undefined {
 }
 
 /**
- * {@link DescribeSummary.retaining}: each wall of the storey that writes `retaining left|right`, in
- * source order, with the side as written (mirrored with a mirrored `place`). Its own key rather than
+ * {@link SceneSummary.retaining}: each wall of the storey that writes `retaining left|right`, in the
+ * order the storey's walls are listed (`drawnView`, as `wall_status` lists them), with the side as
+ * written (mirrored with a mirrored `place`). Its own key rather than
  * a key of `heights.walls[]`: that block opens only on a vertical clause, and a marker must not open
  * it, or the summary would gain more than the marker.
  */

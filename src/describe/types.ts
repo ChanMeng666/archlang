@@ -250,7 +250,7 @@ export interface WallStatusFacts {
   walls: Array<{ id: string; category: string; status: WallStatus }>;
 }
 
-/** One row of {@link DescribeSummary.retaining}: a wall's id and the side its marker names. */
+/** One row of {@link SceneSummary.retaining}: a wall's id and the side its marker names. */
 export interface RetainingWall {
   id: string;
   side: import("../grammar/tokens.js").RetainingSide;
@@ -812,8 +812,9 @@ export interface SceneSummary {
    */
   wall_status?: WallStatusFacts;
   /**
-   * `wall … retaining left|right` (BW15.4): each wall of the storey that writes the marker, in source
-   * order, with the side as written: `left` or `right` of the wall's drawn direction (first point
+   * `wall … retaining left|right` (BW15.4): each wall of the storey that writes the marker, in the
+   * order `describe` lists the storey's walls (as `wall_status` does: a placed component's walls come
+   * first, then the storey's own in source order), with the side as written: `left` or `right` of the wall's drawn direction (first point
    * toward the next), the side earth lies on. A mirrored `place` reports the mirrored side. **An
    * annotation, not a structural or retaining-capacity check**: nothing is inferred from it, and no
    * other fact of the summary reads it. Absent unless a wall on the storey writes it.

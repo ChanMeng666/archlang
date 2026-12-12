@@ -1041,7 +1041,8 @@ a `between` or `around` wall, whose drawn direction comes from the rooms rather 
 source (write that wall by its points instead). The marker is not a structural or
 retaining-capacity check: the compiler infers nothing from it, no lint reads it, and it does not
 change the drawing. `describe --json` lists each marked wall of a storey under `retaining`
-(`{ "id", "side" }`, in source order); a wall of a component placed with `mirror` reports the
+(`{ "id", "side" }`, in the order `describe` lists the storey's walls, as `wall_status` does: a placed component's
+walls first, then the storey's own in source order); a wall of a component placed with `mirror` reports the
 mirrored side, since the earth stays on the same face. Plan JSON has no field for it and lists it
 under `dropped` as `wall retaining`.
 

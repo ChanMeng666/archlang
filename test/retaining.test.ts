@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, format, lint } from "../src/index.js";
+import { compile, describe, ERROR_CATALOG, format, lint } from "../src/index.js";
 import { resolvePlan } from "../src/analyze.js";
 import { doorSwing } from "../src/geometry.js";
 import { pointInPolygon } from "../src/geometry/polygon.js";
@@ -235,15 +235,20 @@ suite("retaining: the refusals (E_RETAINING_SIDE), reported and never thrown", (
     expect(kept(src)).toEqual(["wall", "room"]);
   });
 
-  it.each(["between a and b", "around [a b]"])("on a `%s` wall: refused, with the hint to write points", (form) => {
-    const rooms = "  room id=a at (0,0) size 4000x3000\n  room id=b at (4000,0) size 4000x3000";
-    const src = plan(`${rooms}\n  wall id=p partition thickness 100 retaining left ${form}\n${AFTER}`);
-    const d = refusal(src, "retaining left");
-    expect(d.message).toContain(`\`${form.split(" ")[0]}\``);
-    expect(d.hints?.join(" ")).toContain("by its points");
-    expect(kept(src)).toEqual(["room", "room", "wall", "room"]);
-    expect(parse(src, BUILTIN_REGISTRY).plan!.body[2]).not.toHaveProperty("retaining");
-  });
+  it.each(["between a and b", "around [a b]"])(
+    "on a `%s` wall: refused, the catalogue saying to write points",
+    (form) => {
+      const rooms = "  room id=a at (0,0) size 4000x3000\n  room id=b at (4000,0) size 4000x3000";
+      const src = plan(`${rooms}\n  wall id=p partition thickness 100 retaining left ${form}\n${AFTER}`);
+      const d = refusal(src, "retaining left");
+      expect(d.message).toContain(`\`${form.split(" ")[0]}\``);
+      // The remedy is the catalogue's, which the CLI attaches as `fix`; the diagnostic repeats none.
+      expect(d.hints).toBeUndefined();
+      expect(ERROR_CATALOG.E_RETAINING_SIDE!.fix).toContain("by its points");
+      expect(kept(src)).toEqual(["room", "room", "wall", "room"]);
+      expect(parse(src, BUILTIN_REGISTRY).plan!.body[2]).not.toHaveProperty("retaining");
+    },
+  );
 
   it("a missing side on a pairwise wall is one refusal, not two", () => {
     const rooms = "  room id=a at (0,0) size 4000x3000\n  room id=b at (4000,0) size 4000x3000";

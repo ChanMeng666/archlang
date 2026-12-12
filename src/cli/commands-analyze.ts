@@ -169,6 +169,13 @@ export const DESCRIBE_KEYS: readonly string[] = [
   "voids",
   // `walls from rooms` (ADR 0028 §6): present only on a storey that derived a wall.
   "derived_walls",
+  // The walls' remodel status (B3a): present only on a storey whose wall writes `status`.
+  "wall_status",
+  // `wall … retaining left|right` (BW15.4): present only on a storey whose wall writes it.
+  "retaining",
+  // The ground surfaces and fences (RM3.1): present only on a storey that writes one.
+  "outdoor",
+  "fences",
   // The routes (RM9.79): present only on a storey that writes one.
   "routes",
   // The plan's section marks (RM6.1): present only on a plan that marks one.
