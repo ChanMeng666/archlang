@@ -241,7 +241,10 @@ describe("`id <name>` without the `=`", () => {
       expect(src.slice(errs[0]!.span!.start, errs[0]!.span!.end)).toBe(`id ${w}`);
       const after = fixed(src, errs[0]!);
       expect(after).toBe(plan(`  room id=${w} at (0,0) size 3000x3000`));
-      expect(compile(after).diagnostics.filter((x) => x.severity === "error"), w).toEqual([]);
+      expect(
+        compile(after).diagnostics.filter((x) => x.severity === "error"),
+        w,
+      ).toEqual([]);
     }
   });
 

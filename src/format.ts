@@ -223,7 +223,9 @@ function siteDoc(site: SiteNode | SiteNodeWithoutStreet): Doc {
   if (site.datum !== undefined) rows.push(`datum ${numStr(site.datum.mm)} ${quote(site.datum.system)}`);
   // The terrain (BW15.2), last: one `tri` per line, its points in the order written.
   if (site.terrain) {
-    const tris = site.terrain.tris.map((t) => `tri ${t.pts.map((p) => `(${numStr(p.x)}, ${numStr(p.y)}, ${numStr(p.z)})`).join(" ")}`);
+    const tris = site.terrain.tris.map(
+      (t) => `tri ${t.pts.map((p) => `(${numStr(p.x)}, ${numStr(p.y)}, ${numStr(p.z)})`).join(" ")}`,
+    );
     rows.push(concat(["terrain {", indent(concat([hardline, join(hardline, tris)])), hardline, "}"]));
   }
   return concat(["site {", indent(concat([hardline, join(hardline, rows)])), hardline, "}"]);
