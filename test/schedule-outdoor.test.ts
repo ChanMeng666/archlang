@@ -4,7 +4,7 @@
  * and a common aisle drawn as `outdoor driveway|paving … label "S12"` inside `zone unit8 { … }`.
  * The byte-identity law for plans that do not write it is `test/schedule-outdoor-byte-identity.test.ts`.
  */
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan } from "../src/index.js";
 import { format } from "../src/format.js";
 import { parse } from "../src/parser.js";
@@ -277,8 +277,11 @@ describe("the table is bounded and counted", () => {
 
   it("the zone grouping's measured work is linear in zones and in surfaces, never their product", () => {
     // `outdoorScheduleSteps` is a formula the code is not held to, so this counts what `outdoorSchedule`
-    // does: every property read on a surface, a zone, and every Map get/has/set. Zones × surfaces
-    // (a filter per zone) quadruples when both double; a linear pass doubles.
+    // does: every property read on a surface or a zone, every Map get/has/set, `this.length` per call of
+    // an Array scanning method, and every sort comparator call. A scan per zone (or per surface) over the
+    // other side multiplies; a linear pass does not. The `both < 2.5` check carries the product law (a
+    // product quadruples when both double); the single-axis `< 2.2` checks guard zones² and surfaces².
+    // Blind spot: a hand-written index loop over a plain array reads nothing this counter sees.
     const lot = (zones: number, faces: number) => {
       const src = `plan "Lot" {\n  units mm\n  schedule outdoor\n${Array.from(
         { length: zones },
@@ -299,18 +302,74 @@ describe("the table is bounded and counted", () => {
         });
       const elements = ir.elements.map((e) => (e.kind === "outdoor" ? count(e) : e));
       const zs = ir.zones!.map((z) => count(z));
-      const spies = (["get", "has", "set"] as const).map((m) => {
-        const orig = Map.prototype[m] as (...a: unknown[]) => unknown;
-        return vi.spyOn(Map.prototype, m).mockImplementation(function (this: Map<unknown, unknown>, ...a: unknown[]) {
-          reads++;
-          return orig.apply(this, a);
-        } as never);
-      });
+      const restore: (() => void)[] = [];
+      const patch = (
+        target: object,
+        name: string,
+        wrap: (orig: (...a: unknown[]) => unknown) => (...a: unknown[]) => unknown,
+      ) => {
+        const t = target as Record<string, (...a: unknown[]) => unknown>;
+        const orig = t[name]!;
+        t[name] = wrap(orig);
+        restore.push(() => {
+          t[name] = orig;
+        });
+      };
+      let rows: unknown[] = [];
       try {
-        expect(outdoorSchedule(elements, zs).rows).toHaveLength(faces);
+        for (const m of ["get", "has", "set"])
+          patch(
+            Map.prototype,
+            m,
+            (orig) =>
+              function (this: unknown, ...a) {
+                reads++;
+                return orig.apply(this, a);
+              },
+          );
+        for (const m of [
+          "filter",
+          "find",
+          "findIndex",
+          "indexOf",
+          "includes",
+          "some",
+          "every",
+          "map",
+          "forEach",
+          "flatMap",
+          "reduce",
+        ])
+          patch(
+            Array.prototype,
+            m,
+            (orig) =>
+              function (this: unknown[], ...a) {
+                reads += this.length;
+                return orig.apply(this, a);
+              },
+          );
+        patch(
+          Array.prototype,
+          "sort",
+          (orig) =>
+            function (this: unknown[], ...a) {
+              const cmp = a[0] as ((x: unknown, y: unknown) => number) | undefined;
+              return orig.call(
+                this,
+                cmp &&
+                  ((x: unknown, y: unknown) => {
+                    reads++;
+                    return cmp(x, y);
+                  }),
+              );
+            },
+        );
+        rows = outdoorSchedule(elements, zs).rows;
       } finally {
-        for (const s of spies) s.mockRestore();
+        for (const r of restore.reverse()) r();
       }
+      expect(rows).toHaveLength(faces);
       return reads;
     };
     const base = work(100, 200);
