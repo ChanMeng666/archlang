@@ -63,6 +63,8 @@ const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level" | "datum"
   ["schedule openings", "schedule openings"],
   ["schedule outdoor", "schedule outdoor"],
   ["legend", "legend"],
+  // RM9.103: a plan-level drawing switch the document has no field for, reported with no route too.
+  ["show route", "show route ped"],
   ["hidden", "north hidden"],
   ["notes", 'notes "one" "two"'],
   ["sheet text", 'sheet text { total "SUMME" }'],
@@ -137,6 +139,29 @@ describe("every clause is reported on the plan that has it, and alone", () => {
     const r = await renderArtifact(planWith(stairs.join("\n  ")), "json", ARGS, ".", "all");
     expect(r.notes?.[0]).toContain("leaves out 7 stairs: s0, s1, s2, s3, s4 and 2 more (");
     expect(r.dropped?.[0]?.ids).toHaveLength(7);
+  });
+
+  // RM9.103: with no route in the plan the line used to vanish from the export without a word.
+  it("`show route` is reported by the kinds it names, with or without a route", async () => {
+    const bare = planToJson(planWith("show route ped\n  show route fire"));
+    expect(bare.dropped).toEqual([{ clause: "show route", count: 2, ids: ["ped", "fire"] }]);
+    // The report is beside the document: the line adds nothing to it.
+    expect(bare.json).toEqual(planToJson(planWith("")).json);
+    expect((await renderArtifact(planWith("show route ped"), "json", ARGS, ".", "all")).notes).toEqual([
+      "note: Plan JSON carries no `show route` switches; this export leaves out 1 kind shown by `show route`: ped (the .arch source still holds it)",
+    ]);
+    // The parser keeps a kind once, so a repeated line counts as one kind, in the order first written.
+    const repeated = planWith("show route ped\n  show route service\n  show route ped");
+    expect(planToJson(repeated).dropped).toEqual([{ clause: "show route", count: 2, ids: ["ped", "service"] }]);
+    expect((await renderArtifact(repeated, "json", ARGS, ".", "all")).notes).toEqual([
+      "note: Plan JSON carries no `show route` switches; this export leaves out 2 kinds shown by `show route`: ped, service (the .arch source still holds them)",
+    ]);
+    // With a route, the route and the switch are each their own row.
+    const routed = planToJson(planWith("route id=w ped (0,-500) (4000,-500)\n  show route ped"));
+    expect(routed.dropped).toEqual([
+      { clause: "route", count: 1, ids: ["w"] },
+      { clause: "show route", count: 1, ids: ["ped"] },
+    ]);
   });
 
   it("an empty block drops nothing, so it says nothing", () => {
