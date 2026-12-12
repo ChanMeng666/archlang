@@ -316,17 +316,26 @@ function groupRoomsByZone<T extends { _zone?: string }>(
   const declared = new Map(zones.map((z) => [z.path, z]));
   const groupOf = new Map(rooms.map((r) => [r, groupingZone(r._zone, declared)]));
   if (![...groupOf.values()].some((g) => g !== undefined)) return null;
+  // One pass buckets the rooms by grouping zone, in source order; the headings then follow the
+  // zone-declaration order. Linear in rooms + zones: a filter per zone was zones × rooms.
+  const buckets = new Map<string | undefined, T[]>();
+  for (const r of rooms) {
+    const g = groupOf.get(r);
+    const bucket = buckets.get(g);
+    if (bucket) bucket.push(r);
+    else buckets.set(g, [r]);
+  }
   const out: { path?: string; name: string; rooms: T[] }[] = [];
   for (const z of zones) {
     if (z.instance === true) continue; // never its own heading — its rooms sit in an ancestor
-    const members = rooms.filter((r) => groupOf.get(r) === z.path);
-    if (members.length > 0) out.push({ path: z.path, name: z.label ?? z.path, rooms: members });
+    const members = buckets.get(z.path);
+    if (members) out.push({ path: z.path, name: z.label ?? z.path, rooms: [...members] });
   }
   // A room whose declared zone is not in `zones` cannot exist (the ledger is filled by the
   // very expansion that stamps membership), so the remainder is exactly the rooms no
   // written `zone` encloses — un-zoned, or inside nothing but instances.
-  const loose = rooms.filter((r) => groupOf.get(r) === undefined);
-  if (loose.length > 0) out.push({ name: "(no zone)", rooms: loose });
+  const loose = buckets.get(undefined);
+  if (loose) out.push({ name: "(no zone)", rooms: loose });
   return out;
 }
 
@@ -369,9 +378,10 @@ const rowSum = (rows: readonly OutdoorScheduleRow[]): number => r2(rows.reduce((
 
 /**
  * The work {@link outdoorSchedule} does on a storey, as a step count: a pass over the elements, the
- * rings it measures, and the zone grouping, which reads every listed surface once per zone
- * ({@link groupRoomsByZone}). `resolve()` charges it to the step meter BEFORE any of it runs, once per
- * storey, since the sheet fit, the drawing budget, `toScene` and `describe()` each derive the table again.
+ * rings it measures, and the zone grouping ({@link groupRoomsByZone}): one pass over the zones, and per
+ * listed surface its walk out through the zone path's segments plus its bucket. Linear, never zones ×
+ * surfaces. `resolve()` charges it to the step meter BEFORE any of it runs, once per storey, since the
+ * sheet fit, the drawing budget, `toScene` and `describe()` each derive the table again.
  */
 export function outdoorScheduleSteps(
   elements: readonly { kind: string }[],
@@ -379,12 +389,16 @@ export function outdoorScheduleSteps(
 ): number {
   let listed = 0;
   let vertices = 0;
+  let segments = 0;
   for (const e of elements) {
     if (!listedOutdoor(e)) continue;
     listed++;
     vertices += e.poly?.length ?? 4;
+    if (e._zone === undefined) continue;
+    segments++;
+    for (let i = e._zone.indexOf("."); i >= 0; i = e._zone.indexOf(".", i + 1)) segments++;
   }
-  return elements.length + vertices + (zones?.length ?? 0) * (1 + listed) + listed;
+  return elements.length + vertices + 2 * (zones?.length ?? 0) + 3 * listed + segments;
 }
 
 /** Charge {@link outdoorScheduleSteps} to the active step meter (a no-op outside one). */

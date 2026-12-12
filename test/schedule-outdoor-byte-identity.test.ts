@@ -8,7 +8,8 @@
  * The second law writes `schedule outdoor` into each example and compares it with an equal-length twin
  * that writes spaces: `lint()` and `compile().diagnostics` minus the sheet-fit warnings stay equal, and
  * `describe()` only gains `schedule_outdoor` (on the summary and each level) and, on paper, a sheet-fit
- * verdict (SR-D10: the table's rows count toward the sheet). Rooms, the room schedule and every total stay put.
+ * verdict (SR-D10: the table's rows count toward the sheet), on exactly the examples `FIT_MOVES` names.
+ * Rooms, the room schedule and every total stay put.
  */
 import { expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
@@ -127,9 +128,33 @@ function withoutTable(summary: unknown): unknown {
   return s;
 }
 
+/**
+ * The examples whose sheet fit moves when the table is added: every one of them, exactly. A plan that
+ * newly loses (or gains) its fit fails here, so the SR-D10 exception never widens unseen. Measured on
+ * this branch: A3 portrait at 1:100 has no room left for garden-cottage's twenty named surfaces.
+ */
+const FIT_MOVES = new Set(["examples/showcase/garden-cottage.arch"]);
+
+/** Every sheet-fit verdict a plan carries: each summary's `fits`, `drawing_fits` and auto scale, and
+ *  the fit warnings `compile()` raises. */
+function fitVerdicts(summary: unknown, diagnostics: readonly { code?: string; message: string }[]): unknown {
+  const sheetOf = (s: Json): unknown => {
+    const sheet = s.sheet as Json | undefined;
+    return [
+      sheet && [sheet.fits, sheet.drawing_fits, sheet.scale_auto === true ? sheet.scale_denominator : null],
+      Array.isArray(s.levels) ? (s.levels as Json[]).map(sheetOf) : null,
+    ];
+  };
+  return [
+    sheetOf(summary as Json),
+    diagnostics.filter((d) => FIT_CODES.has(d.code ?? "")).map((d) => [d.code, d.message]),
+  ];
+}
+
 const rows = legendLawRows(ROOT);
 it("pins every shipped example, including the showcase and imported plans", () => {
   expect(rows.map((row) => row.name)).toEqual(pins.map(([name]) => name));
+  for (const name of FIT_MOVES) expect(pins.map(([n]) => n as string)).toContain(name);
 });
 
 for (const [i, [name, digest]] of pins.entries()) {
@@ -154,6 +179,11 @@ for (const [i, [name, digest]] of pins.entries()) {
     const withRows = describe(on, opts);
     expect(withRows.schedule_outdoor).toBeDefined();
     expect(describe(off, opts).schedule_outdoor).toBeUndefined();
-    expect(withoutTable(withRows)).toEqual(withoutTable(describe(off, opts)));
+    const without = describe(off, opts);
+    expect(withoutTable(withRows)).toEqual(withoutTable(without));
+    const moved =
+      JSON.stringify(fitVerdicts(withRows, compiled.diagnostics)) !==
+      JSON.stringify(fitVerdicts(without, compile(off, opts).diagnostics));
+    expect(moved, `the sheet fit of ${name} ${moved ? "moved" : "stayed"} with the table`).toBe(FIT_MOVES.has(name));
   });
 }

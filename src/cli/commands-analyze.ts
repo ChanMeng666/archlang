@@ -186,6 +186,8 @@ export const DESCRIBE_KEYS: readonly string[] = [
   "input_graph",
   "freedom",
   "schedule",
+  // `schedule outdoor` (RM9.80): present only on a plan that selects it.
+  "schedule_outdoor",
   "zones",
   "levels",
   "vertical",

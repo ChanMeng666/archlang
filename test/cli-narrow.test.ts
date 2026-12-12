@@ -97,6 +97,7 @@ suite("DESCRIBE_KEYS — no drift vs the real describe() result", () => {
       site { street north }
       axes { x at 0 y at 0 }
       schedule rooms
+      schedule outdoor
       component unit() { room id=main at (0,0) size 3000x3000 }
       place unit() as west at (12000,0)
       section A (4000,-1000)->(4000,7000) look east
@@ -137,6 +138,8 @@ suite("DESCRIBE_KEYS — no drift vs the real describe() result", () => {
       "site",
       "axes",
       "schedule",
+      // The `schedule outdoor` line above (RM9.80).
+      "schedule_outdoor",
       "zones",
       "instances",
       "verticals",
