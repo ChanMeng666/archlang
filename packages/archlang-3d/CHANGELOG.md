@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-13
+
+The core peer range stays `^1.61.0` (`MIN_CORE`): nothing below reads a core export that 1.61.0 lacks.
+
 ### Added
 
 - `archlang3d --version` (and `-V`) prints the package version, in the same format as `archlang --version`.

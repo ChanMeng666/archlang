@@ -7,13 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
+## [1.74.0] - 2026-12-13
 
-- Overlapping rooms count once in floor-area totals. The caption, room schedule, building total, Plan JSON and takeoff keep their respective outline and net bases. `compile --strict` and `validate --strict` report `W_ROOM_OVERLAP` as an error and exit 2. Default compilation keeps the warning. A cluster past its measurement allowance contributes its rounded row sums.
+This is a minor release for new language forms and diagnostics. The new forms are `site { … datum … }`, `site { … terrain { tri … } }`, `wall … retaining left|right`, `route …` with `show route <kind>`, `schedule outdoor` and the `sizes` modifier of `schedule openings`. The diagnostic catalogue grows from 285 to 297 codes (`E_INTENT_FIXTURE_COUNT`, `E_RETAINING_SIDE`, `E_SITE_DATUM`, `E_TERRAIN_DEGENERATE`, `E_TERRAIN_OVERLAP`, `E_TERRAIN_POINT`, `E_TERRAIN_VERTEX_CONFLICT`, `W_OPENING_LONGER_THAN_WALL`, `W_ROUTE_ZERO_LENGTH`, `W_SCALE_WITHOUT_PAPER`, `W_TERRAIN_MISSES_PLAN`, `W_WALL_OUTSIDE_SHELL`), and `src/index.ts` from 670 to 686 exports. `node scripts/compat-check.mjs` against 1.73.0 reads every change to the public types, the MCP tool schemas, the Plan JSON schema and the code set as additive.
 
-- **Behaviour change.** Room labels now show net area by default on SVG, PDF, PNG and DXF sheets. The default room stamp rounds its two-decimal net figure half up, as the explicit net stamp already did. The sheet explains the basis when a wall deduction changes a printed figure or a stamp carries an asterisk. An asterisk marks an outline measurement when exact net area is unavailable. The room schedule and takeoff retain both figures.
+Plans that compiled before can draw, measure or warn differently; each entry below gives the detail. Room labels show net area by default, rounded half up, and overlapping rooms count once in floor-area totals. The sheet fit counts the width of the margin-table row, so a `paper` plan whose tables run past the paper now reports `fits: false` (or `drawing_fits: false`) with `W_SCALE_OVERFLOW` or `W_DRAWING_OVERFLOW`, and `finish` may choose a larger or turned sheet. A plan with `scale` and no `paper` prints `NOT TO SCALE` in its title block and gets `W_SCALE_WITHOUT_PAPER`. Lint adds `W_WALL_OUTSIDE_SHELL` and `W_OPENING_LONGER_THAN_WALL`, and `open-exterior-run` skips a storey where either end of any standing exterior wall meets no wall. `describe --level` no longer reports the lowest storey's outdoor surfaces or fences on a storey that writes none. The MCP `suggest`, `repair` and `lint` tools return `ok:false` with `error_kind: "source"` for a plan that does not compile, and `lint` refuses an unknown `profile`.
 
-- `archlang spec` is 637 UTF-16 units shorter. Its CLI table keeps a summary for the authoring commands, `watch` and `import`, and names the other commands on one line. Read their summaries with `archlang context --section cli` or the MCP `archlang://capabilities` resource.
+New sheet-level output, for a consumer that strips or owns the sheet layer: `show route <kind>` draws routes and, with `legend`, one legend row per kind; `schedule outdoor` draws an OUTDOOR SCHEDULE; `schedule openings sizes` adds the width to each opening tag; a note explains the room area basis; and `sheet text` gains the keys `route_ped`, `route_veh`, `route_fire`, `route_service`, `outdoor_schedule`, `kind`, `outdoor_area`, `lawn`, `driveway`, `patio`, `balcony` and `area_basis`. A wall marked `retaining left|right` draws a soil band on its written side (no legend row; DXF layer `L-PLNT`), except a `status demolish` wall, which draws none. Its ray work is charged to the step budget, so a plan with very many such arc corners can stop with `E_STEP_LIMIT`, whose message and catalogue entry now name the soil band as a cause; a terrain's check and its ground reading are charged the same way.
 
 ### Added
 
@@ -37,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Lint measures how far an interior wall extends beyond the building shell (`W_WALL_OUTSIDE_SHELL`). Two new public `LintSkipReason` values explain skipped measurements. If either drawn end of any standing exterior wall meets no wall, `open-exterior-run` skips the whole storey, even when another part closes. `unmeasured-floor` records an unavailable supporting-floor measurement. When a door, window or cased opening exceeds its straight wall run or host arc, `W_OPENING_LONGER_THAN_WALL` gives the drawn width, host length and widest opening that fits at its centre.
 
 - `arch repair --import-root <dir>` sets the root for resolving imports.
-- `completion()` lists the room and wall ids the file declares where a clause names one, such as after `door between`, `window on`, `swing into` or `against wall`. The VS Code extension and the playground editor use it.
+- `completion()` lists the room and wall ids the file declares where a clause names one, such as after `door between`, `window on`, `swing into` or `against wall`, and offers a schedule subject's optional modifier after it (`net` after `schedule rooms`, `sizes` after `schedule openings`). The VS Code extension and the playground editor use it.
 - `archlang md --keep-source` keeps each rendered block's source after its image, folded in a `<details>` element. Without the flag the output is unchanged.
 - When `arch fix` applies no fixes and warnings remain, `--json` includes `unfixedWarnings` with the reason for each warning instance.
 - `schedule openings sizes` adds the width in centimetres to each door and window tag, for example `D01 90` and `W01 151`.
@@ -59,6 +59,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Overlapping rooms count once in floor-area totals. The caption, room schedule, building total, Plan JSON and takeoff keep their respective outline and net bases. `compile --strict` and `validate --strict` report `W_ROOM_OVERLAP` as an error and exit 2. Default compilation keeps the warning. A cluster past its measurement allowance contributes its rounded row sums.
+
+- **Behaviour change.** Room labels now show net area by default on SVG, PDF, PNG and DXF sheets. The default room stamp rounds its two-decimal net figure half up, as the explicit net stamp already did. The sheet explains the basis when a wall deduction changes a printed figure or a stamp carries an asterisk. An asterisk marks an outline measurement when exact net area is unavailable. The room schedule and takeoff retain both figures.
+
+- `archlang spec` is 637 UTF-16 units shorter. Its CLI table keeps a summary for the authoring commands, `watch` and `import`, and names the other commands on one line. Read their summaries with `archlang context --section cli` or the MCP `archlang://capabilities` resource.
+
 - The MCP `suggest` tool returns a plan that does not compile as `ok:false` with `error_kind: "source"` and its errors, instead of an empty list that read as nothing to suggest. Its description says when to use it rather than `repair` and gives an example call (card RM9.18).
 - The MCP `repair` tool returns a plan that does not compile as `ok:false` with `error_kind: "source"` and its error diagnostics, instead of `ok:true` with only an `unresolved` note. Its description says when to use `fix` or `finish` instead and gives an example call (card RM9.18).
 - The MCP `score` tool marks a malformed brief with `error_kind: "arguments"`, and its description says when to use `validate` instead and gives an example call (card RM9.18).
@@ -73,6 +79,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The language reference now says which table each `sheet text` key reaches. The legend names ground materials, not `outdoor` kinds, so a driveway's legend row is translated by `tarmac`, and the `driveway` key changes only the outdoor schedule's KIND column. Drawing is unchanged (#1383).
 - **Behaviour change.** The sheet fit now counts how wide the margin-table row is. A `paper` plan's tables (`schedule rooms`, `schedule openings`, `schedule outdoor`, `legend`, `notes`) stand side by side from the drawing's left edge, and the page grows to the right to hold them. A row wider than the paper leaves it used to issue a page wider than the declared paper while `describe().sheet.fits` said `true` and nothing warned (on A4 portrait at 1:50, four tables made a 219.32 mm page). Now each page's row is measured against the paper less that page's left margin and a gap. A row that runs past the paper beside the margin the building and its `dims auto` chains ask for makes `fits` (and `drawing_fits`) `false` and raises `W_SCALE_OVERFLOW`, a new case of that warning which quotes the row's width and the width it has, in sheet mm; that row is no narrower at a coarser scale, so auto-fit keeps the scale it chose for the building. A row that hand-written dimensions or an axis drawn left of the building push past the paper makes `drawing_fits` `false` and raises `W_DRAWING_OVERFLOW`, quoted the same way. `finish` asks the same question, so it may choose a larger or turned sheet where the tables need it. Under `sheet text { exterior "…" }` the DOOR & WINDOW SCHEDULE's ROOM(S) column is bounded from the room names, never narrower than drawn. For library callers, `DrawnExtent.tableWidth` (sheet mm) and `tableRowOverrun()` are added to `src/sheet.ts`, and `planTableWidth()` to `src/sheet-tables.ts`; `fitsOnSheet()` and `drawingOverrun()` are unchanged.
+- `describe --level <n>` (and `describeLevel()`) no longer reports the lowest storey's `outdoor` and `fences` on a storey that writes none of its own; the new `routes` follow the same rule. Whole-plan `describe()`, `lint()` and the drawing are unchanged (card RM9.101).
+
+### Shipped alongside
+
+- **`@chanmeng666/archlang-mcp` 0.2.61** depends on core `^1.74.0` and ships the MCP tool changes above (`error_kind` on failures, `lint`'s profile check, and each tool's description and example; card RM9.18).
+- **`@chanmeng666/archlang-3d` 0.12.0** (`packages/archlang-3d/CHANGELOG.md`) adds `archlang3d --version`. Its core peer range stays `^1.61.0`.
+- **VS Code extension 0.60.0** (`editors/vscode/CHANGELOG.md`) rebundles this core and adds lint warnings in the Problems panel and room and wall id completion. The extension is published from the release tag to the VS Code Marketplace and Open VSX through trusted publishing (OIDC).
+- This release keeps `@chanmeng666/arch-plan` at 0.1.3 and `@chanmeng666/archlang-font-cjk` at 1.0.1.
 
 ## [1.73.0] - 2026-12-11
 
