@@ -2,7 +2,7 @@
 
 **状态：** 草案，2026-12-12 写成，基线 `main@879997dc9`。对应卡 BW15（[`../../borrow-archify-section/README.md`](../../borrow-archify-section/README.md) 波次 D）。所有者 2026-12-12 裁定现在开稿（RM-D204，[`../rulings.md`](../rulings.md) §6.86）；本稿只写设计，不改代码；所有者的四问已答（RM-D205…RM-D208），实现卡按 RM-D209 进阶段 4 的空档。`file:line` 在基线上读过，动手前重新确认。
 
-**一句话：** `site` 块加两个字段：`datum <mm> "<高程系>"` 写出 ±0 的绝对高程，`terrain { tri (x,y,z) (x,y,z) (x,y,z) … }` 收作者（或 BW16 导入器）给出的三角网，坐标是整数毫米，z 相对 ±0；`wall … retaining [left|right]` 是作者写的标记，写了侧向才在那一侧画土壤填充。地形一笔不画；`describe().heights.walls[]` 多出每个墙顶点处的地面高、沿墙的最高地面与埋深。挖填方不报。点高程加精确 Delaunay 这一形式设计在本稿里，但停放，等有人要。
+**一句话：** `site` 块加两个字段：`datum <mm> "<高程系>"` 写出 ±0 的绝对高程，`terrain { tri (x,y,z) (x,y,z) (x,y,z) … }` 收作者（或 BW16 导入器）给出的三角网，坐标是整数毫米，z 相对 ±0；`wall … retaining left|right` 是作者写的标记（侧向必填，RM-D205），在写出的那一侧画土壤填充。地形一笔不画；`describe().heights.walls[]` 多出每个墙顶点处的地面高、沿墙的最高地面与埋深。挖填方不报。点高程加精确 Delaunay 这一形式设计在本稿里，但停放，等有人要。
 
 ## 1. 今天的事实
 
@@ -140,7 +140,7 @@ site {
 
 1. **不用就不变。** 没写 `terrain`、`site datum`、`retaining` 的平面，四者逐字节不变（语料全扫）。
 2. **地形不画。** 写了 `terrain`/`site datum` 的夹具，SVG 与 `lint()` 等于删掉这两处之后的同一源码；`describe()` 只在 `heights` 上不同（块出现，加 §3.2、§3.3 的键）；`diagnostics` 只多出 §4 的地形码。
-3. **`retaining` 只多出它自己。** SVG 只多出土壤带那一组；`describe()` 只多 `retaining` 键；`lint()` 不变。
+3. **`retaining` 只多出它自己。** SVG 只多出土壤带那一组（不加图例行：铁律列出的效果里没有图例）；`describe()` 只多 `retaining` 键；`lint()` 不变，绘图层规则与图纸适配判定除外（ADR 0032、SR-D10：带让 `bounds()` 变宽，可能移动它们）。
 4. **置换律。** 打乱 `tri` 行的顺序、轮换每行三个点的顺序，`describe()` 逐字节不变（精确算术的直接推论，钉成测试）。
 
 ## 6. 验收样例（#1106）
@@ -230,7 +230,7 @@ plan "Garage in the slope" {
 内容：§3.4 的子句、`describe` 的 `retaining`、`E_RETAINING_SIDE`（不加 lint，RM-D205）。证明：§5 第 1、3 条；画向与侧向的表格测试（四个方向、闭合墙、镜像组件）；消息里没有 id（`test/lint-messages-id-free.test.ts`）。不许：从地形推出这个标记；在文字或输出里写任何结构上的说法。
 
 **BW15.5 · 土壤带** — 2–3 日 · 高档 · 依赖 BW15.4（RM-D205 已批准）
-内容：§3.4 的带、`drawCost`、`bounds()`、DXF 图层与 PDF。证明：§5 第 3 条；从导出的 SVG、DXF、PDF 读回带的线段与填充；镜像例；绘图类 lint 有变化的语料逐个列出（ADR 0032）。不许：在没写侧向的墙上画；让带的任何尺寸取自地形；动别的图元。
+内容：§3.4 的带、`drawCost`、`bounds()`、DXF 图层与 PDF。证明：§5 第 3 条；从导出的 SVG、DXF、PDF 读回带的线段与填充；镜像例；绘图类 lint 有变化的语料逐个列出（ADR 0032）。不许：在作者写出的那一侧以外画；给土壤带加图例行（要加须所有者另行批准）；让带的任何尺寸取自地形；动别的图元。
 
 **BW15.6 · 点高程与精确 Delaunay（停放）** — 3–4 日 · 高档 · `[语法]` · 触发见 §3.1 末 · 继续停放（RM-D208）
 内容：`spot`、BigInt 谓词、字典序符号扰动、`W_TERRAIN_COCIRCULAR`、`E_TERRAIN_MIXED`。证明：矩形四角的共圆例报警告；任意点序给出同一三角网（置换律）；样例的 158 个顶点重做后，与另一个独立实现（如 CGAL）对同一点集的结果逐个三角形相同。不许：用浮点 `incircle`；让结果依赖源码顺序。

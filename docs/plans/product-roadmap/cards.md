@@ -1909,7 +1909,7 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 ### RM9.105 · spec 几乎满了：开放的所有者问题 — `done`（RM-D206） · 决策
 
-`spec.llm.md` 渲染后还余 15 个 UTF-16 码元（另有 RM9.68 的 150 个预留）。BW15 的实施约需 327 个（见 [terrain-and-retaining.md](design/terrain-and-retaining.md)）。两条路：按 RM9.69 的做法再删减 spec 文字，或提高上限（上限属所有者）。本卡记录这个问题；答复见 [RM-D206](rulings.md)：现在不抬上限，先做 RM9.106 的第二轮删减，BW15 的 spec 行写紧凑，BW15.2 实测仍有缺口时再带数字问所有者。
+`spec.llm.md` 渲染后还余 15 个 UTF-16 码元（另有 RM9.68 的 150 个预留）。BW15 的实施约需 325 个（设计稿 §7 以 `main@879997dc9` 为基线量得可用 85、差约 240；见 [terrain-and-retaining.md](design/terrain-and-retaining.md)）。两条路：按 RM9.69 的做法再删减 spec 文字，或提高上限（上限属所有者）。本卡记录这个问题；答复见 [RM-D206](rulings.md)：现在不抬上限，先做 RM9.106 的第二轮删减，BW15 的 spec 行写紧凑，BW15.2 实测仍有缺口时再带数字问所有者。
 
 **证明：** RM-D206 已写入 `rulings.md`；实施卡是 RM9.106。
 
