@@ -217,6 +217,8 @@ export type {
   WindowSummary,
   OpeningSummary,
   HeightFacts,
+  WallHeightRow,
+  GroundOmitted,
   WallStatusFacts,
   WallStatus,
   RetainingWall,

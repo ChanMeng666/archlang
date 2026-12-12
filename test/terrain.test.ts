@@ -5,9 +5,10 @@
  *
  * The sample is the issue's survey, `test/terrain-fixtures/slope-1106.arch` (271 faces): it raises
  * nothing, and its facts (§ 1.1) are read back off the parse. Then one plan per code with its span
- * pinned, the charge-before-allocate proof, law 2 (with the field, SVG, `--view`, `lint()` and
- * `describe()` equal the same source with the block blanked out, and the diagnostics differ only by
- * terrain codes), law 4 (shuffled lines and turned triangles describe alike, and a defective
+ * pinned, the charge-before-allocate proof, law 2 (with the field, SVG, `--view` and `lint()` equal the
+ * same source with the block blanked out, `describe()` differs only by the walls' ground keys of
+ * BW15.3 in `heights`, and the diagnostics differ only by terrain codes), law 4 (shuffled lines and
+ * turned triangles describe alike, the walls' ground facts included, and a defective
  * terrain is found to hold the same defects, named by its triangles), the words, the repeat, the printer and Plan JSON. The byte-identity law for plans without
  * the field is `test/terrain-byte-identity.test.ts`; the step counts are pinned in
  * `test/step-budget.test.ts`.
@@ -53,7 +54,27 @@ const blanked = (src: string): string => {
   const { start, end } = t.span;
   return src.slice(0, start) + src.slice(start, end).replace(/[^\n]/g, " ") + src.slice(end);
 };
-const isTerrainCode = (code: string | undefined): boolean => code?.startsWith("E_TERRAIN_") ?? false;
+const isTerrainCode = (code: string | undefined): boolean =>
+  (code?.startsWith("E_TERRAIN_") || code?.startsWith("W_TERRAIN_")) ?? false;
+
+/** The BW15.3 keys a wall's `heights` row gains from a terrain. */
+const GROUND_KEYS = ["ground_at", "ground_max", "embedment", "ground_omitted"];
+/** A summary with every wall row's ground keys taken out of each storey's `heights`, and the block
+ *  itself where only the terrain opened it (`opened`), so it reads as the source without the field. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const withoutGround = (summary: any, opened: boolean): unknown => {
+  const strip = (s: { heights?: { walls: Record<string, unknown>[] } }) => {
+    if (!s.heights) return;
+    if (opened) delete s.heights;
+    else for (const w of s.heights.walls) for (const k of GROUND_KEYS) delete w[k];
+  };
+  const copy = JSON.parse(JSON.stringify(summary));
+  strip(copy);
+  for (const l of copy.levels ?? []) strip(l);
+  return copy;
+};
+const groundKeysIn = (summary: unknown): number =>
+  (JSON.stringify(summary).match(/"(ground_at|ground_max|embedment|ground_omitted)"/g) ?? []).length;
 
 suite("terrain: the #1106 sample", () => {
   it("raises nothing on compile(), and its facts are the design's (§ 1.1)", () => {
@@ -207,7 +228,7 @@ suite("terrain: charged before anything is allocated", () => {
   });
 });
 
-suite("terrain: draws nothing, lints nothing, describes nothing (design § 5, law 2)", () => {
+suite("terrain: draws nothing, lints nothing, describes only the walls' ground (design § 5, law 2)", () => {
   const CASES: [string, string][] = [
     ["the #1106 sample", SAMPLE],
     [
@@ -233,13 +254,32 @@ suite("terrain: draws nothing, lints nothing, describes nothing (design § 5, la
     ],
   ];
 
-  it.each(CASES)("%s: SVG, `--view`, lint and describe equal the block blanked out", (_name, src) => {
+  it.each(CASES)("%s: SVG, `--view` and lint equal the block blanked out", (_name, src) => {
     const without = blanked(src);
     expect(terrainOf(without)).toBeUndefined();
     expect(pagesOf(src)).toEqual(pagesOf(without));
     expect(pagesOf(src, { view: "iso" })).toEqual(pagesOf(without, { view: "iso" }));
     expect(JSON.stringify(lint(src))).toBe(JSON.stringify(lint(without)));
-    expect(JSON.stringify(describe(src))).toBe(JSON.stringify(describe(without)));
+  });
+
+  // Until BW15.3 this was `describe(src)` equal to `describe(without)` byte for byte; the walls' ground
+  // facts are what the field now adds (design § 5, law 2: `describe()` differs only in `heights`).
+  it.each(CASES)("%s: describe differs only by the walls' ground keys in `heights`", (_name, src) => {
+    const without = blanked(src);
+    const opened = (describe(without) as { heights?: unknown }).heights === undefined;
+    expect(groundKeysIn(describe(src))).toBeGreaterThan(0);
+    expect(groundKeysIn(describe(without))).toBe(0);
+    expect(JSON.stringify(withoutGround(describe(src), opened))).toBe(JSON.stringify(describe(without)));
+  });
+
+  it("a plan whose only vertical clause is the terrain gains the `heights` block, and nothing else", () => {
+    const src = single(block("(-1000,-1000,0) (6000,-1000,500) (-1000,6000,900)"));
+    const without = blanked(src);
+    expect((describe(without) as { heights?: unknown }).heights).toBeUndefined();
+    expect(groundKeysIn(describe(src))).toBeGreaterThan(0);
+    expect(JSON.stringify(withoutGround(describe(src), true))).toBe(JSON.stringify(describe(without)));
+    expect(pagesOf(src)).toEqual(pagesOf(without));
+    expect(JSON.stringify(lint(src))).toBe(JSON.stringify(lint(without)));
   });
 
   it.each([...CASES, ...REFUSED])("%s: the diagnostics differ only by terrain codes", (_name, src) => {
@@ -287,13 +327,44 @@ suite("terrain: the order lines and corners are written in changes nothing found
     return src.slice(0, lineStart) + turned.join("\n") + src.slice(last);
   };
 
-  // The describe() half is a placeholder: terrain adds nothing to describe() yet, and the sample is in
-  // the printer's form, so no offset moves. It starts to bite when describe() reads the terrain (BW15.3).
+  // Since BW15.3 the describe() half bites: the walls' ground facts are read off the triangles (the
+  // sample is in the printer's form, so no offset moves and only those can).
   it.each([1, 7, 1106])("seed %i: the sample describes byte for byte alike and raises nothing", (seed) => {
     const p = permuted(SAMPLE, seed);
     expect(p).not.toBe(SAMPLE);
     expect(terrainOf(p)!.tris).toHaveLength(271);
+    expect(groundKeysIn(describe(SAMPLE))).toBeGreaterThan(0);
     expect(JSON.stringify(describe(p))).toBe(JSON.stringify(describe(SAMPLE)));
+    expect(diagnosticsOf(p)).toEqual([]);
+  });
+
+  // The same with walls whose points are no whole mm (the BigInt path), a curved edge, a wall off the
+  // survey and a closed one, over a small terrain, on two storeys.
+  const MIXED = `plan "M" {
+  units mm
+  site {
+    terrain {
+      tri (0, 0, 0) (10000, 0, 4000) (10000, 10000, 6000)
+      tri (0, 0, 0) (10000, 10000, 6000) (0, 10000, 2000)
+      tri (10000, 0, 4000) (20000, 5000, 900) (10000, 10000, 6000)
+    }
+  }
+  level 1 {
+    wall id=a exterior thickness 200 { (1000.25, 1000) (15000.5, 5000.125) (9000, 9000) close }
+    wall id=b exterior thickness 200 { (1000, 1000) arc (9000, 1000) radius 5000 }
+  }
+  level 2 {
+    wall id=c exterior thickness 200 { (500.75, 9500) (19000, 5000) }
+    wall id=o exterior thickness 200 { (9000, 9000) (12000, 9000.5) }
+  }
+}
+`;
+  it.each([1, 7, 1106])("seed %i: walls off the whole mm, curved and closed describe alike too", (seed) => {
+    const p = permuted(MIXED, seed);
+    expect(p).not.toBe(MIXED);
+    expect(diagnosticsOf(MIXED)).toEqual([]);
+    expect(groundKeysIn(describe(MIXED))).toBeGreaterThan(6);
+    expect(JSON.stringify(describe(p))).toBe(JSON.stringify(describe(MIXED)));
     expect(diagnosticsOf(p)).toEqual([]);
   });
 
