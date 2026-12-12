@@ -607,6 +607,13 @@ const POSITIVE: Snippet[] = [
   room id=r1 at (0,0) size 4000x3000`),
   },
   {
+    keyword: "site",
+    // BW15.1: ±0's absolute elevation and its vertical datum's name, a label.
+    note: '`datum <mm> "<system>"` alone',
+    src: plan(`  site { datum 680960 "DHHN2016" }
+  room id=r1 at (0,0) size 4000x3000`),
+  },
+  {
     keyword: "place",
     note: "as + at required; rotate and mirror",
     src: plan(
@@ -823,6 +830,12 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "a site `ground` more than 100 m from the datum (BW11)",
     src: plan(`  site { street south ground -450000 }`),
+  },
+  {
+    code: "E_SITE_DATUM",
+    channel: "compile",
+    note: "a site `datum` with no vertical datum named (BW15.1): the spec's `<system>` is not optional",
+    src: plan(`  site { datum 680960 }`),
   },
   {
     code: "W_CLEAR_HEIGHT_MISMATCH",

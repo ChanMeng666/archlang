@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**173 errors** · **116 warnings**
+**174 errors** · **116 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -152,6 +152,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_SILL_ABOVE_HEAD`](#e_sill_above_head) | error | A window's sill sits at or above its head. |
 | [`E_SITE_BOUNDARY_DEGENERATE`](#e_site_boundary_degenerate) | error | The site `boundary` encloses no lot. |
 | [`E_SITE_BOUNDARY_SELF_INTERSECT`](#e_site_boundary_self_intersect) | error | The site `boundary` crosses itself. |
+| [`E_SITE_DATUM`](#e_site_datum) | error | A site's `datum` is not a literal elevation with its vertical datum's name. |
 | [`E_SITE_DUP`](#e_site_dup) | error | Two `site` blocks in one plan. |
 | [`E_SITE_NO_STREET`](#e_site_no_street) | error | A `site` block declares nothing. |
 | [`E_STAIR_PIECES`](#e_stair_pieces) | error | A stair's flights and landings do not make one stair. |
@@ -2822,6 +2823,24 @@ site { street north
   boundary (0,0) (10000,0) (10000,10000) (0,10000) }   # fixed: traced once around
 ```
 
+## E_SITE_DATUM
+
+*error* — A site's `datum` is not a literal elevation with its vertical datum's name.
+
+**Cause.** `site { … datum <mm> "<system>" }` labels ±0 (the datum storey's finished floor) with its absolute elevation in millimetres and the name of the vertical datum that elevation is measured in, such as `"DHHN2016"` or an EPSG code. It is a label: the compiler adds it to no other number, and every other height stays relative to ±0. The name is required, because an absolute elevation without its system is the classic survey mistake (one point differs by centimetres between two national datums). Refused: a value that is not one literal number (an expression, a name, or a number with a word glued to it such as `1e3`), beyond ±10 000 000 mm (10 km), or finer than 0.001 mm; a missing or blank name; a name longer than 64 code points. A refused clause sets nothing.
+
+**Fix.** Write `datum <mm> "<name>"`: a number literal within ±10 km with at most 3 decimals, then the vertical datum's name of 1–64 code points.
+
+```arch static
+site { street south datum 680960 }   # error: no vertical datum named
+```
+
+**Fixed.**
+
+```arch static
+site { street south datum 680960 "DHHN2016" }   # fixed: the system named
+```
+
 ## E_SITE_DUP
 
 *error* — Two `site` blocks in one plan.
@@ -2851,9 +2870,9 @@ plan "H" {
 
 *error* — A `site` block declares nothing.
 
-**Cause.** A `site` writes at least one of `street`, `hemisphere`, `boundary` and `ground` (RM-D144): an empty block says nothing, and refusing beats defaulting — there is no direction a building's frontage faces by default. Any one field is enough. Without a `street`, `describe --json` has no `site` (no direction name; a `boundary`'s lot facts are `lot`); a `hemisphere` still orients the plan for `W_ROOM_NOT_EQUATOR_FACING`, and with neither a `street` nor a `hemisphere` no orientation rule runs.
+**Cause.** A `site` writes at least one of `street`, `hemisphere`, `boundary`, `ground` and `datum` (RM-D144): an empty block says nothing, and refusing beats defaulting — there is no direction a building's frontage faces by default. Any one field is enough. Without a `street`, `describe --json` has no `site` (no direction name; a `boundary`'s lot facts are `lot`); a `hemisphere` still orients the plan for `W_ROOM_NOT_EQUATOR_FACING`, and with neither a `street` nor a `hemisphere` no orientation rule runs.
 
-**Fix.** Write the field the site is for inside the block: `street north`, `south`, `east` or `west` (the direction names), a `hemisphere`, a `boundary` or a `ground`; or delete the empty block.
+**Fix.** Write the field the site is for inside the block: `street north`, `south`, `east` or `west` (the direction names), a `hemisphere`, a `boundary`, a `ground` or a `datum`; or delete the empty block.
 
 ```arch static
 plan "H" {
@@ -5200,7 +5219,7 @@ furniture loveseat at (750,-900) size 1500x850 rotate 180   # fixed: its back on
 
 *warning* — A setting written twice: the later one silently overrides its value.
 
-**Cause.** A plan-level setting that takes one value (`units`, `grid`, `paper`, `scale`, `height`, `datum level`, `north`, `dims auto`, `title`, `theme`, `theme from`), or a field of one `site { … }` or `title { … }` block, is written a second time. Only one value applies, so the later statement overrides the earlier one's value with no other report: a slip a second line can hide (RM-D145). The later value still wins; the warning sits on it, and names the earlier one. A clause of the earlier statement the later one does not write still applies, and the warning names it: a `height`'s `clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys the later block does not set (they merge key by key). A refused value (`E_GROUND_RANGE`, a `grid` out of range) overrides nothing and is not reported here. Lists that append (`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and keyed maps that merge (`theme { … }` keys, `style`) are not repeats; `accTitle`/`accDescr` are `W_DUP_ACC_METADATA`, and a second `site` block is `E_SITE_DUP`.
+**Cause.** A plan-level setting that takes one value (`units`, `grid`, `paper`, `scale`, `height`, `datum level`, `north`, `dims auto`, `title`, `theme`, `theme from`), or a field of one `site { … }` or `title { … }` block, is written a second time. Only one value applies, so the later statement overrides the earlier one's value with no other report: a slip a second line can hide (RM-D145). The later value still wins; the warning sits on it, and names the earlier one. A clause of the earlier statement the later one does not write still applies, and the warning names it: a `height`'s `clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys the later block does not set (they merge key by key). A refused value (`E_GROUND_RANGE`, `E_SITE_DATUM`, a `grid` out of range) overrides nothing and is not reported here. Lists that append (`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and keyed maps that merge (`theme { … }` keys, `style`) are not repeats; `accTitle`/`accDescr` are `W_DUP_ACC_METADATA`, and a second `site` block is `E_SITE_DUP`.
 
 **Fix.** Keep one statement of the setting. When the earlier one carries a clause the warning names as still applying, move that clause onto the one you keep rather than deleting its line, which would change the plan; otherwise delete the earlier or the later line.
 

@@ -12,9 +12,9 @@
  * Four conditions, each carrying its reason:
  *
  *  - **Fires only when the plan declares a `site` with a `street` or a `hemisphere`.** No
- *    `site`, or a `site` with only a `boundary` or a `ground` (RM-D144, no orientation) ⇒ the
- *    rule returns before it looks at anything ⇒ every existing plan lints byte-identically,
- *    order included.
+ *    `site`, or a `site` with only a `boundary`, a `ground` or a `datum` (RM-D144, no
+ *    orientation) ⇒ the rule returns before it looks at anything ⇒ every existing plan lints
+ *    byte-identically, order included.
  *  - **Requires ≥ 1 window.** A zero-window bedroom is already `W_BEDROOM_NO_WINDOW`'s
  *    report; double-reporting one defect under two codes makes a `--code`-filtered read
  *    misleading.
