@@ -234,6 +234,15 @@ export const SETTING_REPEATS: readonly RepeatRow[] = [
     later: "ground -450",
     once: "site { street north ground -450 }",
   },
+  {
+    word: "datum",
+    where: "site",
+    twice: 'site { street north datum 100 "DHHN92" datum 680960 "DHHN2016" }',
+    slot: "site … datum",
+    earlier: 'datum 100 "DHHN92"',
+    later: 'datum 680960 "DHHN2016"',
+    once: 'site { street north datum 680960 "DHHN2016" }',
+  },
   // ---- the fields of one `title` block --------------------------------------------------------
   ...TITLE_FIELDS.map(
     (f): RepeatRow => ({

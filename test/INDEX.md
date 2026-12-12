@@ -557,6 +557,8 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/showcase-sync.test.ts` — The `/showcase` page, its pictures and its playground links agree with `docs/showcase.json`, the manifest `npm run sync:showcase` writes from a checkout of the archlang-showcase repository (card SR5d). Imports `test/helpers/digest.ts`.
 - `test/silent-accepts.test.ts` — Silent accepts made audible (product-roadmap RM1.4 and RM1.4b, then AF10 step 2): six warnings, never errors, for what the compiler used to take without a word. Imports `src/cli/io.ts`, `src/elements/defs.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/next.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/cli.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
 - `test/site-boundary.test.ts` — The `site { … boundary … }` lot line. Imports `src/format.ts`, `src/index.ts`.
+- `test/site-datum-byte-identity.test.ts` — `site { … datum <mm> "<system>" }` (BW15.1, issue #1106): the byte-identity law (design `docs/plans/product-roadmap/design/terrain-and-retaining.md` § 5, law 1). Imports `src/index.ts`, `src/parser.ts`, `src/registry.ts`, `src/site-block.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/site-datum-plans.ts`.
+- `test/site-datum.test.ts` — `site { … datum <mm> "<system>" }` (BW15.1, issue #1106): ±0's absolute elevation and its vertical datum's name, a label. Imports `src/index.ts`, `src/parser.ts`, `src/plan-json.ts`, `src/registry.ts`, `test/helpers/rectilinear-rooms-law.ts`.
 - `test/site-doors.test.ts` — `site-shared/doors.json` is the single source of every door (ChatGPT, claude.ai connector, coding agent, VS Code, playground). Imports `src/manifest.ts`.
 - `test/site-lockstep.test.ts` — Site lockstep gate — the "change one, change the other" laws for the two sites.
 - `test/site-markdown.test.ts` — The raw-markdown copies of the hand-written docs pages (`/<route>.md`) are produced by `docs-site/site-markdown.mjs`. Imports `src/index.ts`.
@@ -713,6 +715,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/tables/setting-repeats.ts` — imports `src/grammar/tokens.ts`.
 - `test/tables/shared-grid-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
 - `test/tables/sheet-text-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
+- `test/tables/site-datum-plans.ts` — imports `test/helpers/corpus.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/tables/datum-ground-plans.ts`, `test/tables/site-street-optional-plans.ts`.
 - `test/tables/site-street-optional-plans.ts` — imports `test/helpers/law-digest.ts`.
 - `test/tables/slab-clear-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
 - `test/tables/stage-decisions.ts` — imports `src/index.ts`.
