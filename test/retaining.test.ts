@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, ERROR_CATALOG, format, lint } from "../src/index.js";
 import { resolvePlan } from "../src/analyze.js";
-import { doorSwing } from "../src/geometry.js";
+import { doorSwing, segmentsOfWall } from "../src/geometry.js";
 import { pointInPolygon } from "../src/geometry/polygon.js";
 import { KEYWORDS, RETAINING_SIDES, UNRESERVED_KEYWORDS } from "../src/grammar/tokens.js";
 import type { RWall } from "../src/ir.js";
@@ -321,7 +321,8 @@ suite("retaining: the printer and Plan JSON", () => {
  * band mask renames the others while their content stays byte-equal, which this compares. The ADR 0032
  * and SR-D10 exceptions would let a drafting-layer lint rule or a sheet-fit verdict move; over this
  * corpus none does, so the assertions are exact, and a change that moves one fails here and must be
- * listed.
+ * listed. The band count is exact too (RM9.113): one band per edge of every marked wall that stands
+ * (a demolished wall draws none, RM-D210).
  */
 suite("retaining: an annotation and its band only (design § 5, law 3)", () => {
   /** Insert ` retaining left|right` before the body of every one-line `wall … {` head. */
@@ -348,6 +349,15 @@ suite("retaining: an annotation and its band only (design § 5, law 3)", () => {
         .map(([k, v]) => [k, k === "levels" ? (v as Summary[]).map(withoutRetaining) : v]),
     ) as Summary;
   const markedCount = (d: Summary): number => (d.levels ?? [d]).reduce((n, l) => n + (l.retaining?.length ?? 0), 0);
+  /** The edges of every marked wall as drawn, on every storey, less a demolished wall's. */
+  const markedEdges = (src: string): number => {
+    const r = resolvePlan(src);
+    const plans = r.levels.length > 0 ? r.levels.map((l) => l.ir) : r.ir ? [r.ir] : [];
+    return plans
+      .flatMap((ir) => (ir.drawn ?? ir).walls)
+      .filter((w) => w.retaining !== undefined && w.status !== "demolish")
+      .reduce((n, w) => n + segmentsOfWall(w).length, 0);
+  };
   /** The sheet pinned: any `paper`/`scale` line out, A3 at 1:100 in. */
   const pin = (src: string): string =>
     src
@@ -452,6 +462,10 @@ suite("retaining: an annotation and its band only (design § 5, law 3)", () => {
     });
     // Not vacuous: a plan that reports markers draws their bands.
     if (withMark.ok !== false && markedCount(withMark) > 0) expect(bands).toBeGreaterThan(0);
+    // And every marked edge draws one (RM9.113 (3)): one band per edge of each marked wall on every
+    // storey, a demolished wall's none (RM-D210). A corner closes a band off only on an edge too short
+    // to reach past it, at an angle sharper than any corner of this corpus has: no edge here is excused.
+    expect(bands, `${file}: one band per marked edge`).toBe(markedEdges(src));
   });
 
   it("the sweep marks walls in most of the corpus", () => {

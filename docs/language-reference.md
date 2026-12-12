@@ -1055,9 +1055,12 @@ straight or arc. On the inside of a corner (where the wall turns toward the eart
 stop where they are as far from both edges, the mitre between two straight edges, however sharp the
 corner, so neither reaches onto the other edge's earth-free side. A straight edge too short for its
 band to reach past the corner draws none. Where an arc meets another edge at a sharp inside corner
-and the band's outer edges cannot be joined, neither edge at that corner draws a band, along its
-whole length (a known limit). On the outside, two straight edges share the mitre when it stays within the
-mitre limit; every other end is cut square to its edge (radially on an arc). The band has no legend row, and nothing about it
+and the bands' outer edges cannot be joined, each band is cut along its edge where the other edge
+becomes the nearer, so both still end where they are as far from both edges, narrowing to a point
+where the corner leaves no more room; an edge whose band such a corner leaves no room for draws
+none. On the outside, two straight edges share the mitre when it stays within the
+mitre limit; every other end is cut square to its edge (radially on an arc). A `status demolish`
+wall draws no band, since it no longer holds the earth; `describe` still lists its side. The band has no legend row, and nothing about it
 comes from `terrain`: its place and width come only from the wall and the side. SVG, PDF and DXF
 draw the same outline (in a DXF, on `L-PLNT` with a `HATCH` of the soil pattern, as an
 `outdoor soil` surface is). It widens the wall's extent, so a plan with no `paper` grows its page to
