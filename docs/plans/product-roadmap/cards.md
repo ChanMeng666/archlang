@@ -1645,17 +1645,17 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 逐项画出四坡与半四坡、不同檐高的翼部双谷、老虎窗侧壁与墙身、斜屋窗及检修口的洞壁、烟囱穿屋面与顶标高。记录每处室内完成面的归属和覆盖，单独判断烟囱的地面扣除。验收时逐项给测量输入和实施卡；#405 的屋顶窗归此卡。M.16 的推断屋脊不作前置。
 
-### RM9.79 · `route` 元素首片，可显式显示在平面图上（#1382，RM-D190） — `todo` · 2–3 日 · 高档 · `[语法]` · 依赖 spec 余量
+### RM9.79 · `route` 元素首片，可显式显示在平面图上（#1382，RM-D190） — `done`（2026-12-12, #1465）· 2–3 日 · 高档 · `[语法]` · 依赖 spec 余量
 
 照 `src/elements/fence.ts` 把 DS16 的首片做成一个注册在 `defs.ts` 的元素模块。写法是 `route id=… <ped|veh|fire|service> (x,y) (x,y) … [label "…"]`。默认不画，也不进 `drawingBounds`。平面级 `show route <kind>` 在普通图纸上画所选种类，DS17 在 `diagram` 内复用同一写法。
 
-按平面的毫米坐标画折线，按种类定线型。`service` 用虚线，无箭头。其余种类沿折线段画箭头，遵循 DS16。标签沿最长段排布，等长时取第一段。每个显示的种类有一条图例。DXF 按既有大写连字符的专业、主体与修饰符命名规则，每种一层，沿用场地层前缀（`L-SITE-PED`、`L-SITE-VEH`、`L-SITE-FIRE`、`L-SITE-SERVICE`）。`service` 用现有的 `DASHED` 线型。
+按平面的毫米坐标画折线，按种类定线型。`service` 用虚线，无箭头。其余种类沿折线段画箭头，遵循 DS16。标签沿最长段排布，等长时取第一段。每个显示的种类有一条图例。DXF 按既有大写连字符的专业、主体与修饰符命名规则，每种一层，沿用场地层前缀（实际层名为 `L-SITE-PEDS`、`L-SITE-VEHS`、`L-SITE-FIRE`、`L-SITE-SERV`：仓库的层名规则 `^[ACL]-[A-Z]{4}(-[A-Z]{4})?$` 要求四个字母，由协调者裁定保留规则）。`service` 用现有的 `DASHED` 线型。
 
-有路线时，`describe().routes[]` 给出 `id`、`kind`、可选 `label`、`points`、`length_mm`，含未显示的路线。验收用报告人的管线沟样例和含多种路线的对照图，核对启闭选项、等长段标签、图例、DXF 独立图层与虚线。核对 `drawCost` 和图纸适配，切换显示时 `describe()` 与 `lint()` 的事实相同，仅图纸适配判定可变（SR-D10）。无 `route` 的示例语料用字节恒等测试守住。生成 spec 语法行前重测余量，当前可用 144 个 UTF-16 码元，留给 RM9.68 的 150 个不得占用。新行放不下时先按 RM9.69 删减。
+有路线时，`describe().routes[]` 给出 `id`、`kind`、可选 `label`、`points`、`length_mm`，含未显示的路线。验收用报告人的管线沟样例和含多种路线的对照图，核对启闭选项、等长段标签、图例、DXF 独立图层与虚线。核对 `drawCost` 和图纸适配，切换显示时 `describe()` 与 `lint()` 的事实相同，仅图纸适配判定可变（SR-D10）。无 `route` 的示例语料用字节恒等测试守住。spec 语法行已写入，余量现为 15 个 UTF-16 码元（另有 RM9.68 的 150 个预留，不得占用；卡里原写的 144 个有误，实测为 85）。
 
 不许：从路线推断地役权等法律权利、容量或其他事实，或加入 `diagram` 与底图降调（归 DS17）。
 
-### RM9.80 · `schedule outdoor`（#1383，RM-D191） — `todo` · 1.5–2 日 · 中档 · `[语法]` · 依赖 spec 余量
+### RM9.80 · `schedule outdoor`（#1383，RM-D191） — `done`（2026-12-12, #1464, train #1466）· 1.5–2 日 · 中档 · `[语法]` · 依赖 spec 余量
 
 在 `SCHEDULE_SUBJECTS` 加 `outdoor`，沿用 `schedule openings` 的独立开关做法。`schedule rooms` 与 `schedule openings` 已可共存，同一平面也可同时列室外表、房间表和开口表，顺序和重复声明不改变选中的表。`describe().schedule` 继续只载房间表行。只有显式选用 `schedule outdoor` 才单列室外表行。
 
@@ -1860,6 +1860,60 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 ### RM9.99 · 房间重叠总数（RM9.67 阶段 A）的余项 — `todo` · 0.5 日 · opus · 依赖无
 
 **出自 #1458 的第二轮评审。** (1) 公开的 `roomSchedule()` 按单层给计量，图上的表按层数分摊，多层平面里同一层的总数可能不同（250 间的斜叠堆加一层 1 m² 的房间：图上 3000，`roomSchedule` 13.74）；让包装函数接受层数，或在 ADR 0027 写明；(2) strict 升级的映射在 `packages/mcp/src/tools.ts` 与 `src/cli/io.ts` 各写一份，合成一处，并补 MCP `strict:true` 报 `error`、`validate --strict` 下 `--taste` 仍打分的测试；(3) `test/schedule.test.ts:206-207` 恢复 main 的单行断言（`total_m2` 又是 `number`）；(4) CHANGELOG 写成“只改了严重度标签”（strict 原本就退出 2）；(5) `src/lint/rules/outdoor.ts:117-118` 的注释已过时（现在有 `src/analyze/room-union.ts`）。
+
+### RM9.100 · 图纸适配没算并排表带的宽度 — `todo` · 1 日 · opus · 依赖无
+
+**现象（已在 `main`）：** `planTableRows`（`src/sheet-tables.ts`）只预留表带的高度，`chrome-layout` 却把边距加宽，适配判定看不到宽度。复现 1：A4 竖放、1:50，`schedule rooms` + `schedule openings` + `legend` 再加 `schedule outdoor`，宽 219.32 mm，`fits:true`，无警告。复现 2：同样不带 outdoor、带 `notes`，宽 247.5 mm。
+
+**内容：** 让适配判定把并排表带加宽的边距算进去，超出图纸时按现有判定报出。判定属图纸适配，可随绘图变（SR-D10）。
+
+**证明：** 两个复现各一条测试，先红后绿；语料的 `describe()`、`lint()` 哈希不动，SVG 只允许原本放不下的图纸变；每个变动的图逐个解释。
+
+**不许：** 为过测试改黄金文件；动 `describe()` 的事实。
+
+### RM9.101 · `describe --level N` 漏出别的楼层的 `routes`、`outdoor`、`fences` — `todo` · 0.5 日 · opus · 依赖无
+
+**现象：** 这三个键不在 `src/describe.ts` 的 `PER_STOREY_OPTIONAL_KEYS` 里，按层取 `describe` 时带出其他楼层的内容。
+
+**内容：** 把三键加入该表。扩展 `test/cli-levels.test.ts` 与 `test/describe-level.test.ts` 的夹具，使每个键在两层上各有一项。
+
+**证明：** 夹具先红后绿；无这三个键的平面，`describe()` 逐字节不变。
+
+**不许：** 只补键而不扩夹具。
+
+### RM9.102 · `schedule outdoor` 的线性测试查的是步数公式，不是代码 — `todo` · 0.5 日 · opus · 依赖无
+
+**现象：** 线性测试核对的是步数的公式。`groupRoomsByZone` 若退化成分区数 × 面数，测试仍然绿。
+
+**内容：** 改为数实际计步：分区数与室外面数各自加倍，计步随之线性变，不是乘积变。
+
+**证明：** 把 `groupRoomsByZone` 临时改成二次，测试变红；改回后变绿。
+
+**不许：** 放宽现有预算。
+
+### RM9.103 · `route` 的余项 — `todo` · 1.5 日 · opus · 依赖无
+
+**出自 RM9.79（#1465）。** (1) 指北针可能压住落在边距里的路线标签：`northArrowBox` 的 `clearOf` 不看 `marginInk` 节点；(2) 图例样块的测试没有钉翼部的边界；(3) 语言参考写着切换 `show` 不改变图纸所说的内容，但图纸适配判定可以变（SR-D10），补上这句；(4) 有 `show route` 而没有路线的平面，Plan JSON 里悄悄丢掉这一行；(5) 零长度路线被默默接受；(6) 路线标签越界或被压住没有 lint：任何 lint 都要守住"切换 `show` 时 `lint()` 不变"的卡规则，需要先出设计，再动手；(7) 用 `route` 写一张展示平面，关掉 KNOWN_GAPS 里的 `element:route` 条目。
+
+**证明：** (1)–(5) 各一条先红后绿的测试；无 `route` 的语料哈希不动；(6) 先出设计；(7) 展示平面通过 `check:quick`。
+
+**不许：** 让切换 `show` 改变 `lint()`；(6) 未设计就加规则。
+
+### RM9.104 · `schedule outdoor` 的小余项 — `todo` · 0.5 日 · opus · 依赖无
+
+**出自 RM9.80（#1464）。** (1) `describe()` 没有图上 SUBTOTAL/TOTAL 的数值：TOTAL 只计有名字的行，`totals.outdoor_area_m2` 计全部，两者口径不同，补一个明示口径的字段；(2) spec 里的那一行提到 `outdoor` 却没有解释，改写时遵守余量；(3) 弧边的室外区等 DS6。
+
+**证明：** (1) 字段与图上数字一致的测试；未选用时语料哈希不动。
+
+**不许：** 改 `totals.outdoor_area_m2` 的口径；占用 RM9.68 的 150 个预留。
+
+### RM9.105 · spec 几乎满了：开放的所有者问题 — `todo` · 决策 · 依赖所有者
+
+`spec.llm.md` 渲染后还余 15 个 UTF-16 码元（另有 RM9.68 的 150 个预留）。BW15 的实施约需 327 个（见 [terrain-and-retaining.md](design/terrain-and-retaining.md)）。两条路：按 RM9.69 的做法再删减 spec 文字，或提高上限（上限属所有者）。本卡只记录这个问题，不替所有者答。
+
+**证明：** 所有者的答复写入 `rulings.md` 后，再立实施卡。
+
+**不许：** 未经所有者提高上限；占用 RM9.68 的预留。
 
 <a id="emb"></a>
 
