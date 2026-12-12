@@ -396,3 +396,51 @@ describe("sheet text words the table; describe() never reads it", () => {
     expect(describePlan(src).schedule_outdoor).toEqual(describePlan(LOT).schedule_outdoor);
   });
 });
+
+/**
+ * RM9.114 item (1), issue #1383: the legend names ground MATERIALS, not places, so a kind key and a
+ * material key reach different tables (`docs/language-reference.md` § Sheet text, "The keys"). This
+ * pins behaviour that already held when the reference was corrected (ruling RM-D215, reading B): it
+ * was never red. A driveway is drawn in `tarmac` and a lawn in `grass`.
+ */
+describe("a kind key words the KIND column; the legend row takes its material's key", () => {
+  const LEGEND_LOT = LOT.replace(`  ${WORD}\n`, `  ${WORD}\n  legend\n`);
+  const withWords = (entries: string): string =>
+    LEGEND_LOT.replace(`  ${WORD}\n`, `  ${WORD}\n  sheet text {\n${entries}  }\n`);
+  /** The strings drawn after the LEGEND caption: its rows, then sheet marks no key here changes. */
+  const legend = (src: string): string[] => {
+    const texts = drawn(src);
+    const from = texts.indexOf("LEGEND");
+    expect(from).toBeGreaterThanOrEqual(0);
+    return texts.slice(from + 1);
+  };
+
+  it("draws the materials in the legend and the kinds in the schedule, untranslated", () => {
+    expect(legend(LEGEND_LOT)).toEqual(expect.arrayContaining(["tarmac", "grass"]));
+    expect(legend(LEGEND_LOT)).not.toContain("driveway");
+    expect(table(LEGEND_LOT)).toContain("driveway");
+    expect(table(LEGEND_LOT)).not.toContain("tarmac");
+  });
+
+  it("translating `driveway` changes the KIND cell, not the legend row", () => {
+    const src = withWords(`    driveway "Fahrgasse"\n`);
+    expect(table(src)).toContain("Fahrgasse");
+    expect(table(src)).not.toContain("driveway");
+    expect(legend(src)).toEqual(legend(LEGEND_LOT));
+  });
+
+  it("translating `tarmac` changes the legend row, not the KIND cell", () => {
+    const src = withWords(`    tarmac "Asphalt"\n`);
+    expect(legend(src)).toContain("Asphalt");
+    expect(legend(src)).not.toContain("tarmac");
+    expect(table(src)).toEqual(table(LEGEND_LOT));
+  });
+
+  it("writing both translates both tables, as the reference's example says", () => {
+    const src = withWords(`    driveway "Zufahrt"\n    tarmac "Asphalt"\n`);
+    expect(table(src)).toContain("Zufahrt");
+    expect(legend(src)).toContain("Asphalt");
+    expect(table(src)).not.toContain("driveway");
+    expect(legend(src)).not.toContain("tarmac");
+  });
+});
