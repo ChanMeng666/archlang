@@ -22,6 +22,13 @@ export const WALLS_ENTRIES = defineEntries({
     "room id=a at (0,0) size 4000x3000\nroom id=b at (4000,2950) size 3000x3000\nwalls from rooms exterior 200 partition 100   # error: a and b share 50 mm\nwall partition thickness 100 between a and b   # error: the same run",
     "room id=a at (0,0) size 4000x3000\nroom id=b at (4000,0) size 3000x3000\nwalls from rooms exterior 200 partition 100   # fixed: a and b share 3000 mm\nwall partition thickness 100 between a and b   # fixed: the same run",
   ),
+  E_RETAINING_SIDE: e(
+    "A wall's `retaining` marker has no side, or stands on a `between`/`around` wall.",
+    "`wall … retaining left|right` is an annotation: earth lies on that side of the wall, `left` or `right` of its drawn direction (from its first point toward the next; `right` is the side a door's `swing in` opens to). It is not a structural or retaining-capacity check, and the compiler infers nothing from it; `describe` echoes the side. The side is required, because a marker without one says nothing about where the earth is. A `between` or `around` wall takes its points, and so its direction, from the rooms, where the author cannot see it, so the marker is refused there. A refused marker sets nothing, and the plan goes on parsing.",
+    "Write the side the earth is on, `retaining left` or `retaining right`; on a `between`/`around` wall, write the wall by its points first.",
+    "wall exterior thickness 300 retaining { (0,0) (6000,0) }   # error: no side",
+    "wall exterior thickness 300 retaining right { (0,0) (6000,0) }   # fixed: earth below, on the page",
+  ),
   E_ROOF_AMBIGUOUS: e(
     "`roof overhang` cannot tell which wall ring to follow.",
     "The `overhang` sugar offsets ONE closed wall ring, and with no `wall <id>` clause it infers that ring as the plan's single closed `exterior` wall. The plan has none (a ring marked `status demolish` is coming out, so it does not count), or has more than one, so there is nothing to infer — and picking the first would silently draw a roof over part of the building.",

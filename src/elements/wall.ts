@@ -19,7 +19,14 @@ import { fmt3, MAX_ANGLE_DEG, outOfRangeDiagnostic } from "../num-format.js";
 import { noteSquare, noteThickness } from "../ir/silent-accepts.js";
 import { exprSpan } from "../expr.js";
 import { resolveWallRelation } from "../wall-relation.js";
-import { enumList, TOKEN_TEXT, WALL_STATUSES, type WallStatus } from "../grammar/tokens.js";
+import {
+  enumList,
+  RETAINING_SIDES,
+  type RetainingSide,
+  TOKEN_TEXT,
+  WALL_STATUSES,
+  type WallStatus,
+} from "../grammar/tokens.js";
 
 export const wall: ElementDef = {
   kind: "wall",
@@ -88,9 +95,21 @@ export const wall: ElementDef = {
     // `status existing|demolish|new` (preview-and-remodel B3a), after `height` and before the
     // body: a fact about the wall; `toScene` draws a `demolish` wall dashed (B3b).
     const status = parseWallStatus(ctx);
+    // `retaining left|right` (BW15.4), after `status`: an annotation of where earth lies.
+    const retaining = parseRetaining(ctx);
     // The pairwise forms (ADR 0028 §4) stand where the point list would: the wall's points
     // are derived from the rooms at resolve.
     if (ctx.isKeyword("between") || ctx.isKeyword("around")) {
+      // Their drawn direction comes from a rule the author never sees, so a side of it would be a
+      // guess: refused, and the marker set on nothing.
+      if (retaining) {
+        ctx.diag({
+          severity: "error",
+          code: "E_RETAINING_SIDE",
+          message: `\`retaining\` cannot mark a \`${ctx.peek().value}\` wall: its points come from the rooms, so the drawn direction its side is read against is not written in the source`,
+          span: retaining.span,
+        });
+      }
       return {
         kind: "wall",
         id,
@@ -155,6 +174,7 @@ export const wall: ElementDef = {
       ...(height !== undefined ? { height } : {}),
       ...(heightSpan !== undefined ? { heightSpan } : {}),
       ...(status !== undefined ? { status } : {}),
+      ...(retaining !== undefined ? { retaining } : {}),
       points,
       ...(arcs.some((a) => a !== undefined) ? { arcs } : {}),
       closed,
@@ -256,6 +276,8 @@ export const wall: ElementDef = {
       ...(hatchScaleSpan ? { _hatchScaleSpan: hatchScaleSpan } : {}),
       // Only when written, so an IR without the clause is the IR it always was.
       ...(n.status !== undefined ? { status: n.status } : {}),
+      // An annotation (BW15.4): echoed by `describe()`, read by nothing else.
+      ...(n.retaining !== undefined ? { retaining: n.retaining.side } : {}),
       points,
       ...(arcs ? { arcs } : {}),
       closed: related?.closed ?? n.closed,
@@ -349,6 +371,9 @@ export const wall: ElementDef = {
       // being silently dropped the way these four would have been.
       openings: el.openings.map((o) => ({ ...o, at: t.point(o.at) })),
     };
+    // A reflection reverses the drawn direction's sense, so the earth, on the same face of the same
+    // wall, lies on the other side of it (BW15.4).
+    if (el.retaining && t.reflected) w.retaining = el.retaining === "left" ? "right" : "left";
     // Curved edges ride along exactly (see `transformArc`): a placed component's
     // curved facade is the same curve, turned or mirrored, never a re-fitted one.
     if (el.arcs) w.arcs = el.arcs.map((arc) => (arc ? t.arc(arc) : undefined));
@@ -481,6 +506,31 @@ export function parseWallStatus(ctx: ParseCtx): WallStatus | undefined {
     failNear(ctx, `Expected ${enumList(WALL_STATUSES)} after \`status\` but found ${describe(ctx)}`, WALL_STATUSES, t);
   }
   return ctx.next().value as WallStatus;
+}
+
+/**
+ * `retaining left|right` when the next word is `retaining` (BW15.4), else undefined. The side is
+ * required: without one, or with another word, it is `E_RETAINING_SIDE`, reported and parsing goes
+ * on with the marker unset. A wrong word is read only on the clause's own line, and never a word that
+ * starts the wall's pairwise form, so nothing after the clause is swallowed.
+ */
+function parseRetaining(ctx: ParseCtx): { side: RetainingSide; span: Span } | undefined {
+  if (!ctx.isKeyword("retaining")) return undefined;
+  const kw = ctx.next();
+  const t = ctx.peek();
+  if (t.type === "ident" && (RETAINING_SIDES as readonly string[]).includes(t.value)) {
+    ctx.next();
+    return { side: t.value as RetainingSide, span: { start: kw.start, end: t.end } };
+  }
+  const wrong =
+    t.type === "ident" && t.line === kw.line && t.value !== "between" && t.value !== "around" ? ctx.next() : undefined;
+  ctx.diag({
+    severity: "error",
+    code: "E_RETAINING_SIDE",
+    message: `\`retaining\` needs the side the earth is on: \`left\` or \`right\` of the wall's drawn direction${wrong ? `, not \`${wrong.value}\`` : ""}`,
+    span: { start: kw.start, end: (wrong ?? kw).end },
+  });
+  return undefined;
 }
 
 /** `between <A> and <B>` or `around [<A> <B> …]` (at least one room), from the keyword. */

@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**174 errors** · **116 warnings**
+**175 errors** · **116 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -123,6 +123,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_RATE_LIMITED`](#e_rate_limited) | error | This address sent more requests than the host answers per minute. |
 | [`E_RECURSION`](#e_recursion) | error | Component recursion too deep. |
 | [`E_REDEF`](#e_redef) | error | Name already defined in this scope. |
+| [`E_RETAINING_SIDE`](#e_retaining_side) | error | A wall's `retaining` marker has no side, or stands on a `between`/`around` wall. |
 | [`E_ROOF_AMBIGUOUS`](#e_roof_ambiguous) | error | `roof overhang` cannot tell which wall ring to follow. |
 | [`E_ROOF_CURVED`](#e_roof_curved) | error | `roof overhang` on a wall with a curved edge. |
 | [`E_ROOF_OVERHANG`](#e_roof_overhang) | error | `roof overhang` is zero or negative. |
@@ -2274,6 +2275,24 @@ let x = 2   # error: redefinition
 ```arch static
 let x = 1
 let y = 2   # fixed: a new name
+```
+
+## E_RETAINING_SIDE
+
+*error* — A wall's `retaining` marker has no side, or stands on a `between`/`around` wall.
+
+**Cause.** `wall … retaining left|right` is an annotation: earth lies on that side of the wall, `left` or `right` of its drawn direction (from its first point toward the next; `right` is the side a door's `swing in` opens to). It is not a structural or retaining-capacity check, and the compiler infers nothing from it; `describe` echoes the side. The side is required, because a marker without one says nothing about where the earth is. A `between` or `around` wall takes its points, and so its direction, from the rooms, where the author cannot see it, so the marker is refused there. A refused marker sets nothing, and the plan goes on parsing.
+
+**Fix.** Write the side the earth is on, `retaining left` or `retaining right`; on a `between`/`around` wall, write the wall by its points first.
+
+```arch static
+wall exterior thickness 300 retaining { (0,0) (6000,0) }   # error: no side
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 300 retaining right { (0,0) (6000,0) }   # fixed: earth below, on the page
 ```
 
 ## E_ROOF_AMBIGUOUS

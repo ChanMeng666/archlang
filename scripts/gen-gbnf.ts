@@ -64,6 +64,7 @@ import {
   OPERATORS,
   TITLE_FIELDS,
   WALL_STATUSES,
+  RETAINING_SIDES,
   WINDOW_KINDS,
 } from "../src/grammar/tokens.js";
 import {
@@ -503,10 +504,13 @@ function rules(): [string, string][] {
     // ---- elements --------------------------------------------------------
     [
       "wall-stmt",
-      `"wall" rws id-opt ident rws id-after "thickness" ws expr ( ws wall-material )? ( ws "height" ws expr )? ( ws wall-status )? ws ( wall-body | wall-relation )`,
+      `"wall" rws id-opt ident rws id-after "thickness" ws expr ( ws wall-material )? ( ws "height" ws expr )? ( ws wall-status )? ( ( ws wall-retaining )? ws wall-body | ws wall-relation )`,
     ],
     // `status existing|demolish|new` (B3a): after `height`, before the body, as the parser reads it.
     ["wall-status", `"status" rws ( ${litAlt(WALL_STATUSES)} )`],
+    // `retaining left|right` (BW15.4): after `status`, side required, and only before a point body
+    // (a `between`/`around` wall's direction is not the author's, so the parser refuses it there).
+    ["wall-retaining", `"retaining" rws ( ${litAlt(RETAINING_SIDES)} )`],
     ["wall-body", `"{" ws point ws ( wall-vertex ws )+ ( "close" ws )? "}"`],
     // The pairwise forms (ADR 0028 §4) stand where the point list would: the rooms' shared
     // edge, or one ring on the outline of at least one listed room.
