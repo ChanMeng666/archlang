@@ -250,6 +250,20 @@ export interface SheetFitInput {
    */
   tableRows: number;
   /**
+   * How WIDE that margin-table row is, in sheet mm: the tables side by side, counted by
+   * {@link import("./sheet-tables.js").planTableWidth} at the sheet's reference dimension. Absent
+   * or `0`: no row, and no width is asked of the paper.
+   *
+   * The row starts at the drawing's left edge, under it, and the page's right margin grows to hold
+   * it (`layoutChrome`, `src/chrome-layout.ts`), so it needs the paper's width less the left margin
+   * and a gap, however narrow the building is. A row is a fixed number of sheet millimetres at every
+   * scale, as the margins are, so no denominator makes it fit: auto-fit chooses on the building
+   * alone, and the row decides {@link ResolvedSheet.fits} beside the building's left margin
+   * ({@link fitsOnSheet}) and {@link ResolvedSheet.drawingFits} beside each storey's drawn one
+   * ({@link drawingOverrun}), never the denominator.
+   */
+  tableWidth?: number;
+  /**
    * Does the plan draw `x` positioning axes (bubbles below the drawing, the line's lead above
    * it) and `y` ones (bubbles left, lead right)? Absent: none. The bubbles stand past the
    * dimensions, and the page margin grows to hold them, so the fit reserves them too.
@@ -335,10 +349,34 @@ export function usablePlanMm(
   return { w: Math.max(0, a.w), h: Math.max(0, a.h) };
 }
 
-/** Does the building fit the sheet at this denominator? (See {@link usablePlanMm}.) */
+/**
+ * Does the building fit the sheet at this denominator, and the margin-table row across it?
+ * (See {@link usablePlanMm} and {@link SheetFitInput.tableWidth}.)
+ */
 export function fitsOnSheet(widthMm: number, heightMm: number, denom: number, input: SheetFitInput): boolean {
+  return buildingFits(widthMm, heightMm, denom, input) && tableRowOverrun(widthMm, heightMm, denom, input) <= 0;
+}
+
+/** Does the building's outer-face extent fit the drawing area {@link usablePlanMm} leaves? */
+function buildingFits(widthMm: number, heightMm: number, denom: number, input: SheetFitInput): boolean {
   const u = usablePlanMm(widthMm, heightMm, denom, input);
   return input.extent.w <= u.w && input.extent.h <= u.h;
+}
+
+/**
+ * How far, in plan mm, the margin-table row runs past the paper's right edge at `denom`, with the
+ * left margin the page keeps beside the building (`d`: beside a storey's drawn extent); `<= 0` when
+ * it fits, and `-Infinity` when the plan draws no row.
+ */
+export function tableRowOverrun(
+  widthMm: number,
+  heightMm: number,
+  denom: number,
+  input: Pick<SheetFitInput, "autoDims" | "titleRows" | "tableRows" | "scaleBarHidden" | "axes" | "tableWidth">,
+  d: Omit<DrawnExtent, "w" | "h"> = NOTHING_DRAWN,
+): number {
+  if (!input.tableWidth) return -Infinity;
+  return input.tableWidth * denom - drawingArea(widthMm, heightMm, denom, input, d).tables;
 }
 
 /**
@@ -374,7 +412,7 @@ function drawingArea(
   denom: number,
   input: Pick<SheetFitInput, "autoDims" | "titleRows" | "tableRows" | "scaleBarHidden" | "axes">,
   d: Omit<DrawnExtent, "w" | "h">,
-): { w: number; h: number } {
+): { w: number; h: number; tables: number } {
   const ref = SHEET_MM.ref * denom;
   const gap = ref * GAP_F;
   const [lo, hi] = chainBand(input.autoDims);
@@ -403,11 +441,9 @@ function drawingArea(
       Math.max(ink, across)
     );
   };
+  const left = side(lo, b.left, i.left, c.left, y ? ax.tag : 0, 0, gap);
   return {
-    w:
-      widthMm * denom -
-      (side(lo, b.left, i.left, c.left, y ? ax.tag : 0, 0, gap) +
-        side(hi, b.right, i.right, c.right, 0, y ? ax.lead : 0, gap)),
+    w: widthMm * denom - (left + side(hi, b.right, i.right, c.right, 0, y ? ax.lead : 0, gap)),
     h:
       heightMm * denom -
       (side(hi, b.top, i.top, c.top, 0, x ? ax.lead : 0, gap) +
@@ -415,6 +451,10 @@ function drawingArea(
           side(lo, b.bottom, i.bottom, c.bottom, x ? ax.tag : 0, 0, below),
           d.footerReach === undefined ? 0 : d.footerReach + 1.5 * gap - Math.max(i.bottom, c.bottom),
         )),
+    // The margin-table row starts at the drawing's left edge, which the ink or an axis across given
+    // back above stands past, and the right margin grows to hold it and a gap (`layoutChrome`): the
+    // width it has is the paper less the page's whole left margin and that gap.
+    tables: widthMm * denom - (left + Math.max(i.left, c.left) + gap),
   };
 }
 
@@ -424,7 +464,8 @@ function drawingArea(
  * the storey that overruns it the most (the first on a tie; on an axis nothing overruns, the
  * storey that comes closest) — what `W_DRAWING_OVERFLOW` quotes. With one storey that is its
  * extent and area. `input.extent` (the building) is not read. `d − a > 0` is `d > a`
- * exactly: a float difference rounds to zero only when it is zero.
+ * exactly: a float difference rounds to zero only when it is zero. A storey's margin-table row
+ * that runs past the paper beside what it draws ({@link tableRowOverrun}) overruns too.
  */
 export function drawingOverrun(
   widthMm: number,
@@ -432,9 +473,10 @@ export function drawingOverrun(
   denom: number,
   input: SheetFitInput,
   drawn: readonly DrawnExtent[],
-): { drawn: { w: number; h: number }; area: { w: number; h: number } } | undefined {
+): DrawingOverrun | undefined {
   const worst = { w: -Infinity, h: -Infinity };
-  const out = { drawn: { w: 0, h: 0 }, area: { w: 0, h: 0 } };
+  const out: DrawingOverrun = { drawn: { w: 0, h: 0 }, area: { w: 0, h: 0 } };
+  let tables = -Infinity;
   for (const d of drawn) {
     const area = drawingArea(widthMm, heightMm, denom, input, d);
     for (const k of ["w", "h"] as const)
@@ -443,8 +485,25 @@ export function drawingOverrun(
         out.drawn[k] = d[k];
         out.area[k] = area[k];
       }
+    const over = tableRowOverrun(widthMm, heightMm, denom, input, d);
+    if (over > 0 && over > tables) {
+      tables = over;
+      out.tables = { w: input.tableWidth! * denom, room: area.tables };
+    }
   }
-  return worst.w > 0 || worst.h > 0 ? out : undefined;
+  return worst.w > 0 || worst.h > 0 || tables > 0 ? out : undefined;
+}
+
+/**
+ * What {@link drawingOverrun} quotes: on each axis the drawn extent and drawing area of the storey
+ * that overruns it the most, and, when a storey's margin-table row runs past the paper beside what
+ * that storey draws (an ink or an axis standing left of the building pushes the row out with the
+ * left margin), the row's width and the width it has there, for the storey it overruns the most.
+ */
+export interface DrawingOverrun {
+  drawn: { w: number; h: number };
+  area: { w: number; h: number };
+  tables?: { w: number; room: number };
 }
 
 /**
@@ -452,15 +511,21 @@ export function drawingOverrun(
  * {@link AUTO_SCALE_DENOMINATORS} (a smaller denominator draws the building bigger).
  * Closed form — four fit tests, no search. When even the coarsest candidate overflows
  * it returns that coarsest one with `fits: false`, so the drawing is still produced
- * (and `W_SCALE_OVERFLOW` explains why it is tight).
+ * (and `W_SCALE_OVERFLOW` explains why it is tight). The candidates are tried on the
+ * building alone; at the one chosen, a margin-table row wider than the paper leaves it
+ * makes `fits` false too ({@link SheetFitInput.tableWidth}).
  */
 export function chooseScaleDenominator(
   widthMm: number,
   heightMm: number,
   input: SheetFitInput,
 ): { denom: number; fits: boolean } {
+  // The finest scale the BUILDING fits at. A margin-table row too wide for the paper is as wide
+  // at every scale (`SheetFitInput.tableWidth`), so it is reported at that scale, never chased to
+  // a coarser one that draws the building smaller and holds the row no better.
   for (const denom of AUTO_SCALE_DENOMINATORS) {
-    if (fitsOnSheet(widthMm, heightMm, denom, input)) return { denom, fits: true };
+    if (buildingFits(widthMm, heightMm, denom, input))
+      return { denom, fits: tableRowOverrun(widthMm, heightMm, denom, input) <= 0 };
   }
   return { denom: AUTO_SCALE_DENOMINATORS[AUTO_SCALE_DENOMINATORS.length - 1]!, fits: false };
 }

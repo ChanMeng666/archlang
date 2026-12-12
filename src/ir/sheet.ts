@@ -23,7 +23,9 @@ import {
   resolveSheetDrawn,
   resolveSheetScale,
   scaleDenominator,
+  SHEET_MM,
   sizesAtScale,
+  tableRowOverrun,
   usablePlanMm,
 } from "../sheet.js";
 import { sheetText } from "../sheet-text.js";
@@ -34,7 +36,7 @@ import { chargeSteps } from "../expr.js";
 import { stampNeedsBasis } from "../room-stamp.js";
 import { type StampAreas, StampAreaPlan } from "../analyze/stamp-areas.js";
 import { withNetAreaBudget } from "../analyze/net-area-memo.js";
-import { measureRoomAreas, planTableRows } from "../sheet-tables.js";
+import { measureRoomAreas, planTableRows, planTableWidth } from "../sheet-tables.js";
 import { axisPrims, NO_REACH } from "../axes.js";
 import type {
   RAxis,
@@ -285,6 +287,20 @@ export function resolveSheet(
     stampAreas,
   );
   const at: DrawnAt = (denom) => [drawn(denom)];
+  const tables = {
+    schedule: ast.schedule,
+    legend: ast.legend,
+    legendAll: ast.legendAll,
+    rooms,
+    zones,
+    walls,
+    furniture: elements.filter((e): e is RFurniture => e.kind === "furniture"),
+    outdoor: elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
+    openingSchedule: ast.openingSchedule,
+    outdoorSchedule: ast.outdoorSchedule,
+    elements,
+    notes: ast.notes,
+  };
   // A sheet always carries a SCALE row (the effective scale is stamped in below), so the
   // row count is scale-independent — pass a placeholder so the band reserved for the
   // title block does not depend on which denominator we are testing.
@@ -297,20 +313,9 @@ export function resolveSheet(
     // here or the page can be issued taller than the paper it declares. Counted from the
     // same derivation `toScene()` draws them with (`planTableRows`), never re-derived.
     ...axesDrawn(axes),
-    tableRows: planTableRows({
-      schedule: ast.schedule,
-      legend: ast.legend,
-      legendAll: ast.legendAll,
-      rooms,
-      zones,
-      walls,
-      furniture: elements.filter((e): e is RFurniture => e.kind === "furniture"),
-      outdoor: elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
-      openingSchedule: ast.openingSchedule,
-      outdoorSchedule: ast.outdoorSchedule,
-      elements,
-      notes: ast.notes,
-    }),
+    tableRows: planTableRows(tables),
+    // …and as wide as the tables side by side, which the paper's width has to hold too.
+    tableWidth: planTableWidth({ ...tables, text: sheetText(ast.sheetText?.entries) }, SHEET_MM.ref),
   };
   const sheet = resolveSheetDrawn(resolveSheetScale(ast.paper, scaleInRange(ast, diagnostics), fit), fit, at);
   // Exactly one of the two, never both. The drawn extent CONTAINS the building, so
@@ -366,18 +371,40 @@ export function scaleInRange(ast: PlanNode, diagnostics: Diagnostic[]): string |
 export function scaleOverflowDiagnostic(ast: PlanNode, sheet: ResolvedSheet, fit: SheetFitInput): Diagnostic {
   const { extent } = fit;
   const usable = usablePlanMm(sheet.widthMm, sheet.heightMm, sheet.denom, fit);
+  const paper = `The drawing does not fit ${sheet.size} ${sheet.orientation} at 1:${fmtDenom(sheet.denom)} — `;
+  const clipped = `Nothing is clipped: where the drawing needs the room, the page grows past the paper. `;
+  // The margin-table row runs past the paper's right edge (`SheetFitInput.tableWidth`).
+  const over = tableRowOverrun(sheet.widthMm, sheet.heightMm, sheet.denom, fit);
+  const row = over > 0 ? tableRowQuote(fit.tableWidth! * sheet.denom, fit.tableWidth! * sheet.denom - over) : "";
+  const building =
+    `the building measures ${Math.round(extent.w)}×${Math.round(extent.h)} mm on its outer faces, ` +
+    `against ${Math.round(usable.w)}×${Math.round(usable.h)} mm of drawing area once the margins, ` +
+    `dimension bands, title block and margin tables are taken out. `;
   return {
     severity: "warning",
     code: "W_SCALE_OVERFLOW",
     message:
-      `The drawing does not fit ${sheet.size} ${sheet.orientation} at 1:${fmtDenom(sheet.denom)} — ` +
-      `the building measures ${Math.round(extent.w)}×${Math.round(extent.h)} mm on its outer faces, ` +
-      `against ${Math.round(usable.w)}×${Math.round(usable.h)} mm of drawing area once the margins, ` +
-      `dimension bands, title block and margin tables are taken out. ` +
-      `Nothing is clipped: where the drawing needs the room, the page grows past the paper. ` +
-      `Use a larger sheet, a coarser scale, or one fewer margin table.`,
+      extent.w <= usable.w && extent.h <= usable.h
+        ? paper +
+          row +
+          clipped +
+          `Use a wider sheet, or one fewer margin table: the tables keep their size on the sheet at every ` +
+          `scale, so a coarser scale does not help.`
+        : paper +
+          building +
+          (row ? `Beside it, ${row}` : "") +
+          clipped +
+          `Use a larger sheet, a coarser scale, or one fewer margin table.`,
     span: ast.scaleSpan ?? ast.paperSpan,
   };
+}
+
+/** The margin-table row's width and the paper's width it has, as the overflow warnings quote them. */
+function tableRowQuote(width: number, room: number): string {
+  return (
+    `the margin tables, side by side, measure ${Math.round(width)} mm across, against ` +
+    `${Math.round(room)} mm of the paper's width once the left margin and a gap are taken out. `
+  );
 }
 
 /**
@@ -425,18 +452,21 @@ export function drawingOverflowDiagnostic(
   drawnAt: DrawnAt,
 ): Diagnostic {
   // Raised only when `drawingFits` is false and `fits` true, which is exactly when a storey overruns.
-  const { drawn, area: usable } = drawingOverrun(
-    sheet.widthMm,
-    sheet.heightMm,
-    sheet.denom,
-    fit,
-    drawnAt(sheet.denom),
-  )!;
+  const {
+    drawn,
+    area: usable,
+    tables,
+  } = drawingOverrun(sheet.widthMm, sheet.heightMm, sheet.denom, fit, drawnAt(sheet.denom))!;
   const over = (d: number, u: number): string => (d > u ? `${Math.round(d - u)} mm` : "none");
+  // A storey's margin-table row alone can overrun, pushed out with the left margin by what is drawn
+  // left of the building: then the drawn extent fits, and only the row is quoted.
+  const row = tables ? tableRowQuote(tables.w, tables.room) : "";
   const measured =
-    `everything drawn measures ${Math.round(drawn.w)}×${Math.round(drawn.h)} mm ` +
-    `against ${Math.round(usable.w)}×${Math.round(usable.h)} mm of drawing area, over by ` +
-    `${over(drawn.w, usable.w)} across and ${over(drawn.h, usable.h)} down. `;
+    (tables && drawn.w <= usable.w && drawn.h <= usable.h
+      ? ""
+      : `everything drawn measures ${Math.round(drawn.w)}×${Math.round(drawn.h)} mm ` +
+        `against ${Math.round(usable.w)}×${Math.round(usable.h)} mm of drawing area, over by ` +
+        `${over(drawn.w, usable.w)} across and ${over(drawn.h, usable.h)} down. `) + row;
   const paper = `${sheet.size} ${sheet.orientation} at 1:${fmtDenom(sheet.denom)}`;
   // No storey has a room or a wall (only ground, say): the building's outer-face extent is 0 × 0
   // (`sheetExtents`), so there is no building to fit, and nothing is drawn "beyond" it.

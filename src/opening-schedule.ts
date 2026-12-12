@@ -168,7 +168,7 @@ export function openingRows(elements: readonly ResolvedElement[], text: SheetTex
     id: d.id,
     rooms: named(connectorConnection(d, roomRects, DEFAULT_TOL).between),
     width: fmt2(d.width),
-    type: d.doorKind ?? "hinged",
+    type: openingType(d),
     hand: doorHand(d) ?? "-",
   }));
   windows.forEach((w, i) => {
@@ -183,11 +183,53 @@ export function openingRows(elements: readonly ResolvedElement[], text: SheetTex
       id: w.id,
       rooms: named(between),
       width: fmt2(w.width),
-      type: w.windowKind ?? "window",
+      type: openingType(w),
       hand: "-",
     });
   });
   return rows;
+}
+
+/** A row's TYPE word: a door's kind (`hinged` when none was written); a window's, or `window`. */
+function openingType(e: RDoor | RWindow): string {
+  return e.kind === "door" ? (e.doorKind ?? "hinged") : (e.windowKind ?? "window");
+}
+
+/**
+ * The schedule rows as far as the table's WIDTH reads them (`planTableWidth`, `src/sheet-tables.ts`):
+ * a row widens the TYPE column by its word, and the ROOM(S) column only by a cell that holds the
+ * plan's own word for the outside (`sheet text { exterior "…" }`). So without that word the rows
+ * carry their TYPE alone, and no room is probed; with it they are {@link openingRows}, which the
+ * resolver prepays ({@link chargeOpeningRows}).
+ */
+export function openingWidthRows(elements: readonly ResolvedElement[], text: SheetText): OpeningRow[] {
+  if (text.has("exterior")) return openingRows(elements, text);
+  const { doors, windows } = taggable(elements);
+  return [...doors, ...windows].map((e) => ({
+    tag: "",
+    kind: e.kind,
+    id: e.id,
+    rooms: "",
+    width: "",
+    type: openingType(e),
+    hand: "-",
+  }));
+}
+
+/**
+ * Prepay {@link openingRows} on the active step meter: the two scans and one floor box per room
+ * and void, then for each door and window its connection, which reads every floor's edges from
+ * its point, its two faces and its jambs (a dozen reads at most).
+ */
+export function chargeOpeningRows(elements: readonly ResolvedElement[]): void {
+  chargeSteps(elements.length);
+  let floorEdges = 0;
+  let tags = 0;
+  for (const e of elements) {
+    if (e.kind === "room" || e.kind === "void") floorEdges += e.poly?.length ?? 4;
+    if (e.kind === "door" || e.kind === "window") tags++;
+  }
+  chargeSteps(2 * elements.length + floorEdges + tags * (1 + 12 * floorEdges));
 }
 
 /** Primitives one tag draws: its frame (a door's circle, a window's box) and its text. */

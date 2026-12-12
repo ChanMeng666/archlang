@@ -76,9 +76,10 @@ import {
   type PaperSpec,
   paperMm,
   scaleDenominator,
+  SHEET_MM,
 } from "./sheet.js";
 import { storeyStampAreas } from "./analyze/stamp-areas.js";
-import { planLegend, planTableRows } from "./sheet-tables.js";
+import { planLegend, planTableRows, planTableWidth } from "./sheet-tables.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
 
 /** The stages `finish` is made of, as `--only` names them. */
@@ -371,30 +372,32 @@ function measure(plans: ResolvedPlan[], multiStorey: boolean, registry: Registry
   return { building, drawnAt: (denom) => drawn.map((d) => d(denom)), storeys, multiStorey };
 }
 
-/** The deepest margin-table band any storey would draw with these two tables on or off. */
-function tableRows(m: Measured, schedule: boolean, legend: boolean): number {
+/** The deepest margin-table band any storey would draw with these two tables on or off, and the
+ *  widest (sheet mm), as `resolve()` reserves them. */
+function tableRows(m: Measured, schedule: boolean, legend: boolean): { tableRows: number; tableWidth: number } {
   let rows = 0;
-  for (const ir of m.storeys)
-    rows = Math.max(
-      rows,
-      planTableRows({
-        schedule: schedule ? "rooms" : undefined,
-        legend,
-        // A `legend all` the plan writes; the `legend` this stage adds is the plain one.
-        legendAll: ir.legendAll,
-        rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
-        zones: ir.zones,
-        walls: ir.walls,
-        furniture: ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
-        outdoor: ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
-        // Authored tables the drawing will carry in the same band, counted as `resolve()` counts them.
-        openingSchedule: ir.openingSchedule,
-        outdoorSchedule: ir.outdoorSchedule,
-        elements: ir.elements,
-        notes: ir.notes,
-      }),
-    );
-  return rows;
+  let width = 0;
+  for (const ir of m.storeys) {
+    const tables = {
+      schedule: schedule ? ("rooms" as const) : undefined,
+      legend,
+      // A `legend all` the plan writes; the `legend` this stage adds is the plain one.
+      legendAll: ir.legendAll,
+      rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
+      zones: ir.zones,
+      walls: ir.walls,
+      furniture: ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
+      outdoor: ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
+      // Authored tables the drawing will carry in the same band, counted as `resolve()` counts them.
+      openingSchedule: ir.openingSchedule,
+      outdoorSchedule: ir.outdoorSchedule,
+      elements: ir.elements,
+      notes: ir.notes,
+    };
+    rows = Math.max(rows, planTableRows(tables));
+    width = Math.max(width, planTableWidth({ ...tables, text: sheetText(ir.sheetText?.entries) }, SHEET_MM.ref));
+  }
+  return { tableRows: rows, tableWidth: width };
 }
 
 /**
@@ -644,7 +647,7 @@ export function sheetStage(
       titleRows: plan.hide?.title ? 0 : titleRows(title, "1:1", m.multiStorey ? { level: 0 } : undefined).length,
       ...(plan.hide?.scale ? { scaleBarHidden: true } : {}),
       ...axesDrawn(m.storeys.flatMap((ir) => ir.axes ?? [])),
-      tableRows: tableRows(m, has.schedule || add.schedule, has.legend || add.legend),
+      ...tableRows(m, has.schedule || add.schedule, has.legend || add.legend),
     };
     // `drawn` contains `building`; both are asked so the two warnings are both ruled out, each
     // with the rule `resolve()` decides it with (the drawing storey by storey).

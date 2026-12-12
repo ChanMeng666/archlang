@@ -66,7 +66,7 @@ import { fmt2 } from "./num-format.js";
 import { roomAreaMm2 } from "./analyze/rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.js";
 import { r2 } from "./describe/shared.js";
-import { openingCount, type OpeningRow } from "./opening-schedule.js";
+import { openingCount, openingWidthRows, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { inkWidth, textWidth } from "./text-metrics.js";
 import { rectRing } from "./geometry/polygon.js";
@@ -1006,6 +1006,8 @@ export function planLegend(input: {
   furniture: readonly RFurniture[];
   outdoor?: readonly ROutdoor[];
   elements?: readonly { kind: string; windowKind?: string; doorKind?: string; routeKind?: string; _shown?: true }[];
+  /** The plan's `sheet text`, which words the rows' names ({@link planTableWidth} reads them). */
+  text?: SheetText;
 }): LegendEntry[] | null {
   // The storey as drawn (B3b): a `status demolish` wall draws no poché, and adds the legend's
   // `demolished` row; a `status new` one draws the solid wall pen and adds the `new` row
@@ -1019,12 +1021,50 @@ export function planLegend(input: {
       input.furniture,
       standing.length < input.walls.length,
       input.elements,
-      PLAIN_SHEET_TEXT,
+      input.text ?? PLAIN_SHEET_TEXT,
       hatched.length < standing.length,
       all,
     ),
     all,
   );
+}
+
+/**
+ * How wide the margin-table ROW a resolved storey draws is, at the reference dimension `refDim`:
+ * the tables side by side, as {@link layoutSheetTables} lays them out, from its first table's left
+ * edge to its last table's right one. `0` when the plan draws none.
+ *
+ * {@link planTableRows} is how deep the row is; this is how wide, and the sheet fit needs both
+ * (`tableWidth`, `src/sheet.ts`). The row starts at the drawing's left edge and the page's right
+ * margin grows to hold it (`layoutChrome`), so a row wider than the paper leaves it issues a page
+ * wider than the paper while `sheet.fits` says `true`, which is the bug this exists for. It is the
+ * LAYOUT's own arithmetic, on the inputs `toScene()` hands it, so the two cannot disagree; only the
+ * inputs a width never reads are left out. A table's rows add height, never width, except the
+ * words a column holds: the DOOR & WINDOW SCHEDULE's TYPE words and, under the plan's own word for
+ * the outside, its ROOM(S) cells ({@link openingWidthRows}); the OUTDOOR SCHEDULE's KIND words; the
+ * LEGEND's names. The NOTES column is FIXED (each note wraps to it), so one empty note stands for
+ * them all and no note is wrapped here.
+ */
+export function planTableWidth(
+  input: Omit<Parameters<typeof planTableRows>[0], "elements"> & {
+    elements?: readonly ResolvedElement[];
+    text?: SheetText;
+  },
+  refDim: number,
+): number {
+  const text = input.text ?? PLAIN_SHEET_TEXT;
+  const t = layoutSheetTables({
+    bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
+    refDim,
+    top: 0,
+    schedule: input.schedule === "rooms" ? roomScheduleFromAreas(input.rooms, input.zones, new Map()) : null,
+    legend: input.legend ? planLegend({ ...input, text }) : null,
+    openings: input.openingSchedule ? openingWidthRows(input.elements ?? [], text) : null,
+    outdoor: input.outdoorSchedule ? outdoorSchedule(input.elements ?? [], input.zones) : null,
+    notes: input.notes && input.notes.length > 0 ? [""] : null,
+    text,
+  });
+  return t ? t.right - t.left : 0;
 }
 
 /**

@@ -26,11 +26,12 @@ import { chromeBandDepth, GAP_F, tableBandDepth } from "../src/chrome-layout.js"
 import {
   legendRowCount,
   planTableRows,
+  planTableWidth,
   scheduleRowCount,
   tableBandRows,
   tableRowsHeight,
 } from "../src/sheet-tables.js";
-import type { RFurniture, RRoom } from "../src/ir.js";
+import type { RFurniture, ROutdoor, RRoom } from "../src/ir.js";
 import {
   AUTO_SCALE_DENOMINATORS,
   chooseScaleDenominator,
@@ -44,6 +45,7 @@ import {
   scaleDenominator,
   SHEET_MM,
   sizesFromPaper,
+  tableRowOverrun,
   usablePlanMm,
 } from "../src/sheet.js";
 
@@ -509,6 +511,158 @@ ${rooms}
     expect(without.sheet!.scale_auto).toBe(true);
     expect(withTables.sheet!.scale_auto).toBe(true);
     expect(withTables.sheet!.scale_denominator).toBeGreaterThanOrEqual(without.sheet!.scale_denominator);
+  });
+});
+
+/**
+ * **The margin tables' WIDTH is inside the fit rule too (RM9.100).**
+ *
+ * The tables stand side by side in one row from the drawing's left edge, and `layoutChrome` grows
+ * the page's right margin to hold the row however narrow the building is. The fit rule reserved
+ * the row's depth and never its width, so a 6 m house on A4 portrait at 1:50 with four tables came
+ * out on a page 219.32 mm wide (with `notes`, 247.5 mm) while `sheet.fits` said `true` and nothing
+ * warned. The row is a fixed size on the sheet at every scale, so the verdict reports it at the
+ * scale in force and auto-fit does not chase it.
+ */
+suite("sheet — the margin-table row's width is inside the fit rule", () => {
+  /** A 6 × 4 m house with a patio below it, on A4 portrait, with the tables `settings` names. */
+  const house = (settings: string) => `plan "Row" {
+  units mm
+  paper A4 portrait
+  ${settings}
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=r at (0,0) size 6000x4000 label "Room" uses living
+  door on shell at 40% width 900
+  outdoor id=p patio at (0,4200) size 6000x2000 label "Patio"
+}`;
+  const TABLES = "schedule rooms\n  schedule openings\n  legend";
+  const overflow = (src: string) =>
+    compile(src, { noCache: true }).diagnostics.filter((d) => d.code === "W_SCALE_OVERFLOW" || d.code === "W_DRAWING_OVERFLOW");
+  /** The row's width and the width it has, in plan mm, as the warning quotes them. */
+  const quoted = (message: string): [number, number] => {
+    const m = /measure (\d+) mm across, against (\d+) mm/.exec(message);
+    if (!m) throw new Error(`no margin-table row quoted in: ${message}`);
+    return [Number(m[1]), Number(m[2])];
+  };
+
+  it("REPRODUCES repro 1: rooms, openings, legend and outdoor schedules overrun A4 portrait at 1:50", () => {
+    const src = house(`scale 1:50\n  ${TABLES}\n  schedule outdoor`);
+    const r = compile(src, { noCache: true });
+    // The bytes: the page really is wider than the A4 it declares.
+    expect(r.scene!.sheet!.grown).toBe(true);
+    expect(r.scene!.width / 50).toBeCloseTo(219.32, 2);
+    expect(describePlan(src).sheet!.fits).toBe(false);
+    const warned = overflow(src);
+    expect(warned.map((d) => d.code)).toEqual(["W_SCALE_OVERFLOW"]);
+    // It quotes the row, and the overrun it quotes is how far the page grew (each figure is rounded).
+    const [w, room] = quoted(warned[0]!.message);
+    expect(Math.abs(w - room - (r.scene!.width - 210 * 50))).toBeLessThanOrEqual(1);
+    expect(warned[0]!.message).toContain("a coarser scale does not help");
+    // Nothing about the building changed — only the sheet furniture the plan asked for.
+    expect(describePlan(src).bbox).toEqual(describePlan(house("scale 1:50")).bbox);
+  });
+
+  it("REPRODUCES repro 2: the same tables with `notes` and no outdoor schedule", () => {
+    const src = house(`scale 1:50\n  ${TABLES}\n  notes "All dimensions in millimetres."`);
+    const r = compile(src, { noCache: true });
+    expect(r.scene!.width / 50).toBeCloseTo(247.5, 2);
+    expect(describePlan(src).sheet!.fits).toBe(false);
+    const warned = overflow(src);
+    expect(warned.map((d) => d.code)).toEqual(["W_SCALE_OVERFLOW"]);
+    const [w, room] = quoted(warned[0]!.message);
+    expect(Math.abs(w - room - (r.scene!.width - 210 * 50))).toBeLessThanOrEqual(1);
+  });
+
+  it("a row the paper holds is no overflow: three tables fit A4 portrait at 1:50", () => {
+    const src = house(`scale 1:50\n  ${TABLES}`);
+    const r = compile(src, { noCache: true });
+    expect(r.scene!.sheet!.grown).toBe(false);
+    expect(r.scene!.width / 50).toBe(210);
+    expect(describePlan(src).sheet!.fits).toBe(true);
+    expect(overflow(src)).toEqual([]);
+  });
+
+  it("counts the width the LAYOUT draws — one arithmetic, not two", () => {
+    const src = house(`scale 1:50\n  ${TABLES}\n  schedule outdoor\n  notes "One."`);
+    const ir = resolve(parse(src).plan!).ir;
+    const t = toScene(ir).chrome!.tables!;
+    const width = planTableWidth(
+      {
+        schedule: ir.schedule,
+        legend: ir.legend,
+        legendAll: ir.legendAll,
+        rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
+        zones: ir.zones,
+        walls: ir.walls,
+        furniture: ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
+        outdoor: ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
+        openingSchedule: ir.openingSchedule,
+        outdoorSchedule: ir.outdoorSchedule,
+        elements: ir.elements,
+        notes: ir.notes,
+      },
+      SHEET_MM.ref * 50,
+    );
+    expect(width).toBeCloseTo(t.right - t.left, 6);
+    expect(t.outdoor).toBeDefined();
+    expect(t.notes).toBeDefined();
+  });
+
+  it("decides at the row's own edge, whatever the building", () => {
+    // At 1:1 the fit is in sheet mm: the row has the paper less the left margin and a gap.
+    const input = { extent: { w: 10, h: 10 }, autoDims: false, titleRows: 4, tableRows: 3 } as const;
+    const room = -tableRowOverrun(210, 297, 1, { ...input, tableWidth: Number.MIN_VALUE });
+    expect(room).toBeCloseTo(210 - SHEET_MM.margin - SHEET_MM.ref * GAP_F, 9);
+    expect(fitsOnSheet(210, 297, 1, { ...input, tableWidth: room })).toBe(true);
+    expect(fitsOnSheet(210, 297, 1, { ...input, tableWidth: room + 0.01 })).toBe(false);
+    // No row: nothing is asked of the paper's width.
+    expect(tableRowOverrun(210, 297, 1, input)).toBe(-Infinity);
+    expect(tableRowOverrun(210, 297, 1, { ...input, tableWidth: 0 })).toBe(-Infinity);
+  });
+
+  it("auto-fit keeps the building's scale: no denominator holds the row better", () => {
+    const auto = describePlan(house(`${TABLES}\n  schedule outdoor`));
+    const plain = describePlan(house(TABLES));
+    expect(auto.sheet!.scale_auto).toBe(true);
+    expect(auto.sheet!.scale_denominator).toBe(plain.sheet!.scale_denominator);
+    expect(plain.sheet!.fits).toBe(true);
+    expect(auto.sheet!.fits).toBe(false);
+  });
+
+  it("a row pushed out with the left margin by what is drawn there is a DRAWING overflow", () => {
+    // A hand dimension's line stands 2.5 m left of the building: the left margin grows to hold it,
+    // and the row, which starts at the drawing's edge, runs past the paper with it.
+    const src = house(`scale 1:50\n  ${TABLES}\n  dim (0,0)->(0,4000) offset 2500`);
+    const r = compile(src, { noCache: true });
+    expect(r.scene!.sheet!.grown).toBe(true);
+    const sheet = describePlan(src).sheet!;
+    expect(sheet.fits).toBe(true);
+    expect(sheet.drawing_fits).toBe(false);
+    const warned = overflow(src);
+    expect(warned.map((d) => d.code)).toEqual(["W_DRAWING_OVERFLOW"]);
+    const [w, room] = quoted(warned[0]!.message);
+    expect(Math.abs(w - room - (r.scene!.width - 210 * 50))).toBeLessThanOrEqual(1);
+  });
+
+  it("a shared sheet reserves the widest row any storey draws, and warns once", () => {
+    const src = `plan "Two" {
+  units mm
+  paper A4 portrait
+  scale 1:50
+  ${TABLES}
+  level 0 { wall id=a exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room at (0,0) size 6000x4000 label "Low" uses living
+    door on a at 40% width 900 }
+  level 1 { wall id=b exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room at (0,0) size 6000x4000 label "High" uses living
+    door on b at 40% width 900
+    outdoor patio at (0,4200) size 6000x2000 label "Terrace" }
+  schedule outdoor
+}`;
+    const r = compile(src, { noCache: true });
+    expect(r.diagnostics.filter((d) => d.code === "W_SCALE_OVERFLOW")).toHaveLength(1);
+    expect(describePlan(src).sheet!.fits).toBe(false);
+    expect(r.pages!.some((p) => p.scene!.sheet!.grown)).toBe(true);
   });
 });
 

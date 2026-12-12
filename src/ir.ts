@@ -64,7 +64,7 @@ import { hostInfoForWalls, WallGrid } from "./geometry.js";
 import type { LevelStamp } from "./chrome-layout.js";
 import { titleRows } from "./chrome-layout.js";
 import type { DrawnAt, ResolvedSheet, SheetFitInput } from "./sheet.js";
-import { resolveSheetDrawn, resolveSheetScale } from "./sheet.js";
+import { resolveSheetDrawn, resolveSheetScale, SHEET_MM } from "./sheet.js";
 import {
   type CeilingFacts,
   deriveCeilings,
@@ -77,7 +77,9 @@ import {
   STOREY_HEIGHT,
 } from "./datum.js";
 import { StampAreaPlan, type StampAreas, stampAreasOf } from "./analyze/stamp-areas.js";
-import { chargeOutdoorSchedule, measureRoomUnions, planTableRows } from "./sheet-tables.js";
+import { chargeOutdoorSchedule, measureRoomUnions, planTableRows, planTableWidth } from "./sheet-tables.js";
+import { chargeOpeningRows } from "./opening-schedule.js";
+import { sheetText } from "./sheet-text.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
 import { idSpanOf } from "./id-spans.js";
@@ -420,11 +422,11 @@ function makeLevelPlan(ast: PlanNode, block: LevelNode, dropPaper: boolean, regi
   };
 }
 
-/** The margin-table row count one resolved storey will draw — the second thing (after the
- *  extent) a shared sheet has to be the maximum of. */
-function tableRowsOf(plan: ResolvedPlan): number {
+/** The margin-table row one resolved storey will draw, how many rows deep and how wide (sheet mm)
+ *  — the second thing (after the extent) a shared sheet has to be the maximum of. */
+function tableRowOf(plan: ResolvedPlan): { rows: number; width: number } {
   const ir = drawnView(plan);
-  return planTableRows({
+  const tables = {
     schedule: ir.schedule,
     legend: ir.legend,
     legendAll: ir.legendAll,
@@ -437,7 +439,11 @@ function tableRowsOf(plan: ResolvedPlan): number {
     outdoorSchedule: ir.outdoorSchedule,
     elements: ir.elements,
     notes: ir.notes,
-  });
+  };
+  return {
+    rows: planTableRows(tables),
+    width: planTableWidth({ ...tables, text: sheetText(ir.sheetText?.entries) }, SHEET_MM.ref),
+  };
 }
 
 /** The outer-wall-face extent of a resolved plan (what a sheet fit is measured on). */
@@ -503,6 +509,8 @@ function resolveLevelsImpl(
     // largest any page occupies. Reserving the ground floor's would let a taller schedule
     // upstairs run off the paper the fit rule just approved.
     let tableRows = 0;
+    // …and as wide as the widest any page draws, for the same reason.
+    let tableWidth = 0;
     // A probe that crosses the step budget is where the plan stops: it is refused with what
     // the geometry pass found (every storey up to and including the crossing; the sheet,
     // which needs every storey, is never derived), rather than evaluated again.
@@ -526,7 +534,9 @@ function resolveLevelsImpl(
       w = Math.max(w, e.building.w);
       h = Math.max(h, e.building.h);
       extents.push(e);
-      tableRows = Math.max(tableRows, tableRowsOf(probe.ir));
+      const row = tableRowOf(probe.ir);
+      tableRows = Math.max(tableRows, row.rows);
+      tableWidth = Math.max(tableWidth, row.width);
     }
     const fit: SheetFitInput = {
       extent: { w, h },
@@ -538,6 +548,7 @@ function resolveLevelsImpl(
       // Every page draws the bubbles its own storey resolved; reserve them where any does.
       ...axesDrawn(probes.flatMap((p) => p.ir.axes ?? [])),
       tableRows,
+      tableWidth,
     };
     const at: DrawnAt = (denom) => extents.map((e) => e.drawn(denom));
     const scale = resolveSheetScale(ast.paper, scaleInRange(ast, shared), fit);
@@ -2099,6 +2110,11 @@ function resolveBody(
   // OUTDOOR SCHEDULE from this storey's elements and zones; that work is charged here, before any runs.
   if (ast.outdoorSchedule)
     chargeOutdoorSchedule(elements, zoneFrame.declared.size > 0 ? [...zoneFrame.declared.values()] : undefined);
+  // `schedule openings` under the plan's own word for the outside: the sheet fit reads the DOOR &
+  // WINDOW SCHEDULE's room cells for the table's width (`planTableWidth`), so on a `paper` plan (a
+  // geometry probe is one) that work is charged here too.
+  if (ast.openingSchedule && (ast.paper || extras.probe) && sheetText(ast.sheetText?.entries).has("exterior"))
+    chargeOpeningRows(elements);
 
   // 6. The sheet: resolve `paper` (+ the authored `scale`) into an operative scale
   //    denominator, and report an overflow. Purely arithmetic over the extent already
