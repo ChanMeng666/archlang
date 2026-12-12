@@ -309,13 +309,19 @@ suite("retaining: the printer and Plan JSON", () => {
  * drawing gains only the soil band (BW15.5). Swept over the shipped corpus with the clause inserted on
  * every wall written by points, alternating the side.
  *
- * The band widens the wall's `bounds()`, which moves the page of a plan with no `paper` (and so every
- * size read off it), so the drawing is compared with the same ground surface laid far round both
- * sources: the page is then the ground's on both. With that, the blanked drawing's lines are the marked
- * one's in order, less the band's two elements per edge; the `<defs>` line adds the `soil` pattern (and
- * a knock-out for a label standing on a band, which renames the masks' content hash). The ADR 0032 and
- * SR-D10 exceptions would let a drafting-layer lint rule or a sheet-fit verdict move; over this corpus
- * none does, so the assertions are exact, and a change that moves one fails here and must be listed.
+ * The band widens the wall's `bounds()`, so a drawing whose page follows its extent moves: the page,
+ * and on a sheet every mark placed from the extent (north arrow, scale bar, title block, grid axes).
+ * The drawing is therefore compared on a pinned sheet (`paper A3 landscape`, `scale 1:100`, so every
+ * size is the ordinary one) with a lawn laid 1 m round the marked drawing's own extent on every
+ * storey, which fixes that extent for both sources. Then the blanked SVG is the marked one, line for
+ * line and byte for byte, less the band's two elements per edge (and the planting group they alone
+ * open); the `<defs>` line less the `soil` pattern and the band's own knock-out masks is the blanked
+ * one byte for byte, every other pattern and mask included. The one renaming allowed is the masks' id
+ * hash: an id is an FNV-1a hash of every mask's content (`knockoutMasks`, `src/backends/svg.ts`), so a
+ * band mask renames the others while their content stays byte-equal, which this compares. The ADR 0032
+ * and SR-D10 exceptions would let a drafting-layer lint rule or a sheet-fit verdict move; over this
+ * corpus none does, so the assertions are exact, and a change that moves one fails here and must be
+ * listed.
  */
 suite("retaining: an annotation and its band only (design § 5, law 3)", () => {
   /** Insert ` retaining left|right` before the body of every one-line `wall … {` head. */
@@ -342,14 +348,65 @@ suite("retaining: an annotation and its band only (design § 5, law 3)", () => {
         .map(([k, v]) => [k, k === "levels" ? (v as Summary[]).map(withoutRetaining) : v]),
     ) as Summary;
   const markedCount = (d: Summary): number => (d.levels ?? [d]).reduce((n, l) => n + (l.retaining?.length ?? 0), 0);
-  /** A lawn far round the drawing, on every storey: the page is its, marked or not. */
-  const R = 1_000_000;
-  const LAWN = `\n  outdoor lawn polygon (${-R},${-R}) (${R},${-R}) (${R},${R}) (${-R},${R})`;
-  const enclose = (src: string): string =>
-    /^[ \t]*level\b[^\n]*\{[ \t]*$/m.test(src)
-      ? src.replace(/^([ \t]*level\b[^\n]*\{)[ \t]*$/gm, (l) => l + LAWN)
-      : src.replace(/^(plan\b[^\n]*\{)[ \t]*$/m, (l) => l + LAWN);
+  /** The sheet pinned: any `paper`/`scale` line out, A3 at 1:100 in. */
+  const pin = (src: string): string =>
+    src
+      .replace(/^[ \t]*(paper|scale)\b[^\n]*$/gm, "")
+      .replace(/^(plan\b[^\n]*\{)[ \t]*$/m, (l) => `${l}\n  paper A3 landscape\n  scale 1:100`);
+  /** A lawn 1 m round `b`, on every storey: the drawing's extent is then the lawn's, marked or not. */
+  const enclose = (src: string, b: { minX: number; minY: number; maxX: number; maxY: number }): string => {
+    const [x0, y0, x1, y1] = [
+      Math.floor(b.minX) - 1000,
+      Math.floor(b.minY) - 1000,
+      Math.ceil(b.maxX) + 1000,
+      Math.ceil(b.maxY) + 1000,
+    ];
+    const lawn = `\n  outdoor lawn polygon (${x0},${y0}) (${x1},${y0}) (${x1},${y1}) (${x0},${y1})`;
+    return /^[ \t]*level\b[^\n]*\{[ \t]*$/m.test(src)
+      ? src.replace(/^([ \t]*level\b[^\n]*\{)[ \t]*$/gm, (l) => l + lawn)
+      : src.replace(/^(plan\b[^\n]*\{)[ \t]*$/m, (l) => l + lawn);
+  };
   const unhash = (svg: string): string => svg.replace(/-knockout-[0-9a-z]+-[0-9a-z]+-/g, "-knockout-#-");
+  /** The `<defs>` line's patterns and masks, each whole. */
+  const defsParts = (line: string): string[] =>
+    line
+      .replace(/^<defs>|<\/defs>$/g, "")
+      .split(/(?=<pattern |<mask )/)
+      .filter((p) => p.length > 0);
+  const idOf = (part: string): string => /^<\w+ id="([^"]+)"/.exec(part)?.[1] ?? "";
+  /**
+   * The marked page less the band, as the blanked page should read it, and the band's line count. The
+   * band's lines are its outline (the soil tint, outdoor stroke) and its pattern fill; the masks they
+   * name and the `hatch-soil` pattern leave `<defs>`, and a planting group they alone opened goes.
+   */
+  const lessBand = (svg: string, theme: { paving: string; outdoorStroke: string }) => {
+    const lines = svg.split("\n");
+    const outline = `fill="${theme.paving}" stroke="${theme.outdoorStroke}"`;
+    const isOutline = (l: string) => l.includes(outline);
+    const isFill = (l: string) => l.includes('fill="url(#hatch-soil)"');
+    const masks = new Set(
+      lines.filter(isFill).flatMap((l) => [...l.matchAll(/mask="url\(#([^)]+)\)"/g)].map((m) => m[1]!)),
+    );
+    const kept = lines.filter((l) => !isOutline(l) && !isFill(l));
+    const rest = kept
+      .filter(
+        (l, i) =>
+          !(l.startsWith('<g id="L-PLNT"') && kept[i + 1] === "</g>") &&
+          !(l === "</g>" && kept[i - 1]?.startsWith('<g id="L-PLNT"')),
+      )
+      .map((l) =>
+        l.startsWith("<defs>")
+          ? `<defs>${defsParts(l)
+              .filter((p) => idOf(p) !== "hatch-soil" && !masks.has(idOf(p)))
+              .join("")}</defs>`
+          : l,
+      );
+    return {
+      text: unhash(rest.join("\n")),
+      outlines: lines.filter(isOutline).length,
+      fills: lines.filter(isFill).length,
+    };
+  };
 
   const FILES = corpusFiles({ dirs: ["examples"] }).filter((f) => !f.includes("/lib/"));
 
@@ -367,40 +424,31 @@ suite("retaining: an annotation and its band only (design § 5, law 3)", () => {
     // The law is not vacuous: a plan that resolves reports markers.
     if (withMark.ok !== false) expect(markedCount(withMark)).toBeGreaterThan(0);
 
-    const marks = pagesOf(enclose(src));
-    const plain = pagesOf(enclose(blanked));
-    expect(marks.length).toBe(plain.length);
-    const scenes = (() => {
-      const o = compile(enclose(src), { noCache: true });
-      return o.pages ? o.pages.map((p) => p.scene) : [o.scene];
-    })();
+    const pre = compile(pin(src), { noCache: true });
+    const bounds = (pre.pages ? pre.pages.map((p) => p.scene) : [pre.scene]).flatMap((sc) => (sc ? [sc.bounds] : []));
+    const box = {
+      minX: Math.min(0, ...bounds.map((b) => b.minX)),
+      minY: Math.min(0, ...bounds.map((b) => b.minY)),
+      maxX: Math.max(0, ...bounds.map((b) => b.maxX)),
+      maxY: Math.max(0, ...bounds.map((b) => b.maxY)),
+    };
+    const marks = compile(enclose(pin(src), box), { noCache: true });
+    const marksSvg = marks.pages ? marks.pages.map((p) => p.svg) : [marks.svg];
+    const scenes = marks.pages ? marks.pages.map((p) => p.scene) : [marks.scene];
+    const plain = pagesOf(enclose(pin(blanked), box));
+    expect(marksSvg.length).toBe(plain.length);
     let bands = 0;
-    marks.forEach((svg, k) => {
-      // A source that does not compile here (an `import` with no world) draws no scene, marked or not.
+    marksSvg.forEach((svg, k) => {
       const theme = scenes[k]?.theme;
-      const a = unhash(svg).split("\n");
-      const b = unhash(plain[k]!).split("\n");
-      const extra: string[] = [];
-      let i = 0;
-      for (const line of a) {
-        if (i < b.length && line === b[i]) i++;
-        else if (line.startsWith("<defs>") && b[i]?.startsWith("<defs>")) {
-          // The marked `<defs>` holds the blanked one's patterns, plus `soil`.
-          const ids = (l: string) => [...l.matchAll(/<pattern id="([^"]+)"/g)].map((m) => m[1]!).sort();
-          expect(ids(line)).toEqual([...new Set([...ids(b[i]!), "hatch-soil"])].sort());
-          i++;
-        } else extra.push(line);
-      }
-      expect(i, `${file} page ${k}: every blanked line, in order`).toBe(b.length);
+      // A source that does not compile here (an `import` with no world) draws no scene, marked or not.
       if (!theme) {
-        expect(extra).toEqual([]);
+        expect(svg).toBe(plain[k]);
         return;
       }
-      const outlines = extra.filter((l) => l.includes(`fill="${theme.paving}" stroke="${theme.outdoorStroke}"`));
-      const fills = extra.filter((l) => l.includes('fill="url(#hatch-soil)"'));
-      expect(outlines.length + fills.length, `${file} page ${k}: only band elements`).toBe(extra.length);
-      expect(outlines.length).toBe(fills.length);
-      bands += fills.length;
+      const less = lessBand(svg, theme);
+      expect(less.text, `${file} page ${k}: the blanked page, byte for byte, less the band`).toBe(unhash(plain[k]!));
+      expect(less.outlines).toBe(less.fills);
+      bands += less.fills;
     });
     // Not vacuous: a plan that reports markers draws their bands.
     if (withMark.ok !== false && markedCount(withMark) > 0) expect(bands).toBeGreaterThan(0);

@@ -7,9 +7,18 @@
  * label passes skip it like any ground. Its position and width come only from the wall and the side
  * the author wrote; nothing comes from terrain, and it has no legend row.
  *
- * Joins: two straight edges share their vertex's mitre when it stays short (within `MITER_LIMIT`, and
- * moving neither end past half its edge); every other end (a free end, or one meeting an arc) is cut
- * square to its edge, radially on an arc, which is the mitre itself where the two edges meet tangent.
+ * Joins, where two edges meet at an angle (an arc's tangent there standing for its direction):
+ * - on the INSIDE of the turn (the next edge heads into the written side), both bands stop on the
+ *   points as far from the two edges: at half a thickness off both, and at 1.5 thicknesses off both
+ *   (the mitre, between two straight edges), however sharp the corner. A band therefore never reaches
+ *   past the point where its neighbour is the nearer edge, so it never lies on that neighbour's earth-
+ *   free side. A straight band its two cuts close off short of the outer offset ends in a point;
+ *   one closed off before the inner offset, an arc band a cut empties, or a corner whose offsets do
+ *   not meet, draws nothing;
+ * - on the OUTSIDE, two straight edges share the mitre within `MITER_LIMIT`, however short the edges;
+ *   past it, or where an arc meets the corner, each end is cut square to its edge (radially on an
+ *   arc), leaving the corner's notch open rather than reaching round it.
+ * A free end is cut square. Where two edges meet tangent every cut is that same square one.
  */
 
 import type { Point } from "../ast.js";
@@ -18,7 +27,7 @@ import type { RenderCtx } from "../registry.js";
 import type { PathEdge, PathLoop, SceneNode } from "../scene.js";
 import { MITER_LIMIT, weightWidth } from "../scene.js";
 import { normal, segmentsOfWall, type WallSegment } from "../geometry.js";
-import { arcExtremes, arcOffset, arcPieces, arcTessellate } from "../geometry/arc.js";
+import { type Arc, arcExtremes, arcOffset, arcPieces, arcTangentAt, arcTessellate } from "../geometry/arc.js";
 import { patternId } from "../hatches.js";
 import { groundTintUnder, PLANTING_LAYER } from "./outdoor.js";
 
@@ -30,11 +39,99 @@ export interface SoilBand {
   extent: Point[];
 }
 
+const TAU = 2 * Math.PI;
+
 /** A straight segment's unit direction, or undefined when it has no length. */
-function dirOf(g: WallSegment | undefined): Point | undefined {
-  if (!g || g.arc) return undefined;
+function dirOf(g: WallSegment): Point | undefined {
   const l = Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y);
   return l > 0 ? { x: (g.b.x - g.a.x) / l, y: (g.b.y - g.a.y) / l } : undefined;
+}
+
+/** The unit direction of travel where a segment starts (`end` false) or ends (`end` true). */
+function tangentOf(g: WallSegment | undefined, end: boolean): Point | undefined {
+  if (!g) return undefined;
+  if (!g.arc) return dirOf(g);
+  return g.arc.r > 0 ? arcTangentAt(g.arc, end ? g.arc.b : g.arc.a) : undefined;
+}
+
+/** A segment's offset curve, `k` mm onto the written side (`s` = +1 right): a line, or a circle. */
+type Offset = { line: { p: Point; u: Point } } | { circle: { c: Point; r: number } };
+
+/** The point of `pts` nearest `g`. */
+function nearest(pts: Point[], g: Point): Point | undefined {
+  let best: Point | undefined;
+  let bd = Number.POSITIVE_INFINITY;
+  for (const p of pts) {
+    const d = Math.hypot(p.x - g.x, p.y - g.y);
+    if (d < bd) {
+      bd = d;
+      best = p;
+    }
+  }
+  return best;
+}
+
+/** Where two offset curves cross, the crossing nearest `g`; undefined where they do not. */
+function meet(o1: Offset, o2: Offset, g: Point): Point | undefined {
+  if ("line" in o1 && "line" in o2) return undefined;
+  if ("circle" in o1 && "line" in o2) return meet(o2, o1, g);
+  if ("line" in o1 && "circle" in o2) {
+    const { p, u } = o1.line;
+    const { c, r } = o2.circle;
+    const fx = p.x - c.x;
+    const fy = p.y - c.y;
+    const b = fx * u.x + fy * u.y;
+    const disc = b * b - (fx * fx + fy * fy - r * r);
+    // A line that only grazes the circle meets it once; float noise must not lose that point.
+    if (!(r > 0) || disc < -1e-9 * r * r) return undefined;
+    const q = Math.sqrt(Math.max(0, disc));
+    return nearest(
+      [-b - q, -b + q].map((t) => ({ x: p.x + t * u.x, y: p.y + t * u.y })),
+      g,
+    );
+  }
+  if (!("circle" in o1 && "circle" in o2)) return undefined;
+  const { c: c1, r: r1 } = o1.circle;
+  const { c: c2, r: r2 } = o2.circle;
+  const dx = c2.x - c1.x;
+  const dy = c2.y - c1.y;
+  const dd = Math.hypot(dx, dy);
+  const tol = 1e-9 * (r1 + r2);
+  if (!(r1 > 0) || !(r2 > 0) || !(dd > 0) || dd > r1 + r2 + tol || dd < Math.abs(r1 - r2) - tol) return undefined;
+  const a = (r1 * r1 - r2 * r2 + dd * dd) / (2 * dd);
+  const hh = Math.sqrt(Math.max(0, r1 * r1 - a * a));
+  const mx = c1.x + (a * dx) / dd;
+  const my = c1.y + (a * dy) / dd;
+  return nearest(
+    [
+      { x: mx - (hh * dy) / dd, y: my + (hh * dx) / dd },
+      { x: mx + (hh * dy) / dd, y: my - (hh * dx) / dd },
+    ],
+    g,
+  );
+}
+
+/** The arc `o` with its start (`a`) or end (`b`) moved to `p` on its circle, or undefined when that
+ *  empties it. The move is read within half a turn of the old end. */
+function trimArc(o: Arc, p: Point, end: boolean): Arc | undefined {
+  const dir = o.sweep >= 0 ? 1 : -1;
+  const mag = Math.abs(o.sweep);
+  const th = Math.atan2(p.y - o.center.y, p.x - o.center.x);
+  const wrap = (x: number): number => x - TAU * Math.round(x / TAU);
+  if (end) {
+    const off = mag + wrap(dir * (th - o.start) - mag);
+    return off > 0 && off <= mag ? { ...o, b: p, sweep: dir * off } : undefined;
+  }
+  const off = wrap(dir * (th - o.start));
+  return off >= 0 && off < mag ? { ...o, a: p, start: th, sweep: dir * (mag - off) } : undefined;
+}
+
+/** Where two lines cross (`p1 + t·u1`, `p2 + t·u2`), or undefined when they are parallel. */
+function lineCross(p1: Point, u1: Point, p2: Point, u2: Point): Point | undefined {
+  const den = u1.x * u2.y - u1.y * u2.x;
+  if (den === 0) return undefined;
+  const t = ((p2.x - p1.x) * u2.y - (p2.y - p1.y) * u2.x) / den;
+  return { x: p1.x + t * u1.x, y: p1.y + t * u1.y };
 }
 
 /** Every band a wall's `retaining` side draws, in edge order; none without the marker. */
@@ -45,34 +142,68 @@ export function soilBands(w: RWall): SoilBand[] {
   const segs = segmentsOfWall(w);
   const n = segs.length;
   const closed = w.closed && w.points.length > 2;
-  const len = (g: WallSegment): number => Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y);
-  // The vector m at vertex v (the start of segment v) such that offset k lies at V + s·k·m: the
-  // shared mitre, or undefined for a square cut.
-  const joint = (v: number): Point | undefined => {
+  const offsetOf = (g: WallSegment, k: number): Offset | undefined => {
+    if (g.arc) {
+      const d = (g.arc.sweep >= 0 ? -1 : 1) * s;
+      return { circle: { c: g.arc.center, r: g.arc.r + d * k } };
+    }
+    const u = dirOf(g);
+    if (!u) return undefined;
+    const nn = normal(u);
+    return { line: { p: { x: g.a.x + nn.x * s * k, y: g.a.y + nn.y * s * k }, u } };
+  };
+  // The cut at vertex v (the start of segment v): its points at offsets h and 3h, or undefined for a
+  // square cut. `null`: an inside corner whose offsets do not meet, where the bands draw nothing.
+  const joint = (v: number): { ph: Point; p3: Point } | undefined | null => {
     const p = v > 0 ? segs[v - 1] : closed ? segs[n - 1] : undefined;
     const q = v < n ? segs[v] : closed ? segs[0] : undefined;
-    const d1 = dirOf(p);
-    const d2 = dirOf(q);
+    const d1 = tangentOf(p, true);
+    const d2 = tangentOf(q, false);
     if (!d1 || !d2) return undefined;
     const c = 1 + d1.x * d2.x + d1.y * d2.y;
     if (!(c > 0)) return undefined;
     const n1 = normal(d1);
     const n2 = normal(d2);
     const m = { x: (n1.x + n2.x) / c, y: (n1.y + n2.y) / c };
-    const f = Math.hypot(m.x, m.y);
-    const shift = 3 * h * Math.sqrt(Math.max(0, f * f - 1));
-    return f <= MITER_LIMIT && 2 * shift <= Math.min(len(p!), len(q!)) ? m : undefined;
+    const vtx = q!.a;
+    const at = (k: number): Point => ({ x: vtx.x + m.x * s * k, y: vtx.y + m.y * s * k });
+    const inside = s * (n1.x * d2.x + n1.y * d2.y) > 0;
+    if (!p!.arc && !q!.arc) {
+      // Two straight edges: the mitre, on the inside always, on the outside within the limit.
+      return inside || Math.hypot(m.x, m.y) <= MITER_LIMIT ? { ph: at(h), p3: at(3 * h) } : undefined;
+    }
+    if (!inside) return undefined;
+    const meetAt = (k: number): Point | undefined => {
+      const o1 = offsetOf(p!, k);
+      const o2 = offsetOf(q!, k);
+      return o1 && o2 ? meet(o1, o2, at(k)) : undefined;
+    };
+    const ph = meetAt(h);
+    const p3 = meetAt(3 * h);
+    return ph && p3 ? { ph, p3 } : null;
   };
   const out: SoilBand[] = [];
   for (let i = 0; i < n; i++) {
     const g = segs[i]!;
+    const ca = joint(i);
+    const cb = joint(i + 1);
+    if (ca === null || cb === null) continue;
     if (g.arc) {
       // `d` is +1 where the written side is away from the centre (`src/geometry/band.ts`'s sign rule).
       const d = (g.arc.sweep >= 0 ? -1 : 1) * s;
       if (!(g.arc.r + d * h > 0)) continue;
-      const inner = arcOffset(g.arc, d * h);
+      // Each offset arc runs radially to its ends, or from and to a corner's cut points.
+      const cut = (o: Arc, outer: boolean): Arc | undefined => {
+        let t: Arc | undefined = o;
+        if (ca && t) t = trimArc(t, outer ? ca.p3 : ca.ph, false);
+        if (cb && t) t = trimArc(t, outer ? cb.p3 : cb.ph, true);
+        return t;
+      };
+      const inner = cut(arcOffset(g.arc, d * h), false);
       // Past the centre the band stops at it.
-      const outer = arcOffset(g.arc, Math.max(d * 3 * h, -g.arc.r));
+      const outerRaw = arcOffset(g.arc, Math.max(d * 3 * h, -g.arc.r));
+      const outer = outerRaw.r > 0 ? cut(outerRaw, true) : ca || cb ? undefined : outerRaw;
+      if (!inner || !outer) continue;
       const pi = arcPieces(inner);
       const po = outer.r > 0 ? arcPieces(outer) : [];
       const start = pi[0]!.start;
@@ -93,10 +224,21 @@ export function soilBands(w: RWall): SoilBand[] {
     const u = dirOf(g);
     if (!u) continue;
     const nn = normal(u);
-    const ma = joint(i) ?? nn;
-    const mb = joint(i + 1) ?? nn;
-    const at = (p: Point, m: Point, k: number): Point => ({ x: p.x + m.x * s * k, y: p.y + m.y * s * k });
-    const ring = [at(g.a, ma, h), at(g.b, mb, h), at(g.b, mb, 3 * h), at(g.a, ma, 3 * h)];
+    const sq = (p: Point, k: number): Point => ({ x: p.x + nn.x * s * k, y: p.y + nn.y * s * k });
+    const ah = ca ? ca.ph : sq(g.a, h);
+    const a3 = ca ? ca.p3 : sq(g.a, 3 * h);
+    const bh = cb ? cb.ph : sq(g.b, h);
+    const b3 = cb ? cb.p3 : sq(g.b, 3 * h);
+    // How far along the edge the band runs at each offset: its two cuts close it off where that
+    // reaches 0, in a point when only the outer offset is closed off.
+    const run = (p: Point, q: Point): number => (q.x - p.x) * u.x + (q.y - p.y) * u.y;
+    if (!(run(ah, bh) > 0)) continue;
+    let ring = [ah, bh, b3, a3];
+    if (run(a3, b3) < 0) {
+      const apex = lineCross(ah, { x: a3.x - ah.x, y: a3.y - ah.y }, bh, { x: b3.x - bh.x, y: b3.y - bh.y });
+      if (!apex) continue;
+      ring = [ah, bh, apex];
+    }
     out.push({ ring, extent: ring });
   }
   return out;

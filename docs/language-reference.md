@@ -1051,12 +1051,16 @@ source (write that wall by its points instead). The marker is not a structural o
 retaining-capacity check: the compiler infers nothing from it and no lint reads it. It draws a soil
 band on the side it names, along that face: one wall thickness wide (from half a thickness to 1.5
 thicknesses off the centreline), the `soil` pattern over the soil tint, one band per wall edge,
-straight or arc. Two straight edges share their corner's mitre when it stays short; every other end
-is cut square to its edge (radially on an arc). The band has no legend row, and nothing about it
+straight or arc. On the inside of a corner (where the wall turns toward the earth) the two bands
+stop where they are as far from both edges, the mitre between two straight edges, however sharp the
+corner, so neither reaches onto the other edge's earth-free side; a band the corner closes off
+draws nothing there. On the outside, two straight edges share the mitre when it stays within the
+mitre limit; every other end is cut square to its edge (radially on an arc). The band has no legend row, and nothing about it
 comes from `terrain`: its place and width come only from the wall and the side. SVG, PDF and DXF
 draw the same outline (in a DXF, on `L-PLNT` with a `HATCH` of the soil pattern, as an
 `outdoor soil` surface is). It widens the wall's extent, so a plan with no `paper` grows its page to
-hold it, and on a sheet it counts toward `W_DRAWING_OVERFLOW`. `describe --json` lists each marked wall of a storey under `retaining`
+hold it, and on a sheet it counts toward whether the drawing fits (`describe().sheet.drawing_fits`,
+`W_DRAWING_OVERFLOW`). `describe --json` lists each marked wall of a storey under `retaining`
 (`{ "id", "side" }`, in the order `describe` lists the storey's walls, as `wall_status` does: a placed component's
 walls first, then the storey's own in source order); a wall of a component placed with `mirror` reports the
 mirrored side, since the earth stays on the same face, and the band mirrors with the wall. Plan JSON has no field for it and lists it
