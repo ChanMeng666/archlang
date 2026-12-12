@@ -51,6 +51,7 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   { form: "axes", status: "dropped", dropped: ["axes"], note: "an `at axis …` opening is exported by its coordinates" },
   { form: "schedule rooms", status: "dropped", dropped: ["schedule rooms"], note: "sheet layer" },
   { form: "schedule openings", status: "dropped", dropped: ["schedule openings"], note: "sheet layer" },
+  { form: "schedule outdoor", status: "dropped", dropped: ["schedule outdoor"], note: "sheet layer" },
   { form: "legend", status: "dropped", dropped: ["legend"], note: "sheet layer" },
   { form: "notes", status: "dropped", dropped: ["notes"], note: "sheet layer" },
   { form: "sheet text { … }", status: "dropped", dropped: ["sheet text"], note: "sheet layer" },
