@@ -175,14 +175,12 @@ suite("the #1106 garage (design § 6)", () => {
     );
     expect(diagnosticsOf(src)).toEqual([]);
     expect(rowOf(src, "o")).toEqual({ id: "o", height: 3000, ground_omitted: "outside-terrain" });
-    // The notch's point alone is off the survey (anti-vacuity: the wall's other end is on it).
-    const one = (p: string) =>
-      rowOf(
-        SAMPLE.replace("  wall id=f", `  wall id=o exterior thickness 200 { ${p} (24000, 11000) }\n  wall id=f`),
-        "o",
-      );
-    expect(one("(23000, 11000)").ground_at).toHaveLength(2);
-    expect(one("(22000, 11000)").ground_omitted).toBe("outside-terrain");
+    // The notch's point itself is off the survey, a garage corner on it (anti-vacuity): one point each.
+    const touches = (x: number, y: number) =>
+      wallGrounds(terrainOf(SAMPLE), [{ points: [{ x, y }], closed: false }])
+        .values()
+        .next().value!.touches;
+    expect([touches(22000, 11000), touches(32000, 8000)]).toEqual([false, true]);
   });
 
   it("the survey in metres misses the plan: `W_TERRAIN_MISSES_PLAN` on the block, and no wall has a ground", () => {
@@ -339,8 +337,12 @@ ${PLANE.map((t) => `      tri ${t}`).join("\n")}
     const t = terrainOf(src);
     const without =
       src.slice(0, t.span.start) + src.slice(t.span.start, t.span.end).replace(/[^\n]/g, " ") + src.slice(t.span.end);
-    const pages = (s: string, view?: "iso") =>
-      compile(s, { noCache: true, ...(view ? { view } : {}) }).pages!.map((p) => p.svg);
+    // Every storey's page; the `--view iso` drawing is one SVG of the building.
+    const pages = (s: string, view?: "iso") => {
+      const o = compile(s, { noCache: true, ...(view ? { view } : {}) });
+      return o.pages ? o.pages.map((p) => p.svg) : [o.svg];
+    };
+    expect(pages(src)).toHaveLength(2);
     expect(pages(src)).toEqual(pages(without));
     expect(pages(src, "iso")).toEqual(pages(without, "iso"));
     expect(JSON.stringify(lint(src))).toBe(JSON.stringify(lint(without)));
