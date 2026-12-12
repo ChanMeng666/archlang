@@ -1,8 +1,8 @@
 # 设计稿：地形与挡土墙（BW15，#1106）
 
-**状态：** 草案，2026-12-12 写成，基线 `main@879997dc9`。对应卡 BW15（[`../../borrow-archify-section/README.md`](../../borrow-archify-section/README.md) 波次 D）。所有者 2026-12-12 裁定现在开稿（RM-D204，[`../rulings.md`](../rulings.md) §6.86）；本稿只写设计，不改代码；实现卡等所有者读过本稿再排。`file:line` 在基线上读过，动手前重新确认。
+**状态：** 草案，2026-12-12 写成，基线 `main@879997dc9`。对应卡 BW15（[`../../borrow-archify-section/README.md`](../../borrow-archify-section/README.md) 波次 D）。所有者 2026-12-12 裁定现在开稿（RM-D204，[`../rulings.md`](../rulings.md) §6.86）；本稿只写设计，不改代码；所有者的四问已答（RM-D205…RM-D208），实现卡按 RM-D209 进阶段 4 的空档。`file:line` 在基线上读过，动手前重新确认。
 
-**一句话：** `site` 块加两个字段：`datum <mm> "<高程系>"` 写出 ±0 的绝对高程，`terrain { tri (x,y,z) (x,y,z) (x,y,z) … }` 收作者（或 BW16 导入器）给出的三角网，坐标是整数毫米，z 相对 ±0；`wall … retaining [left|right]` 是作者写的标记，写了侧向才在那一侧画土壤填充。地形一笔不画；`describe().heights.walls[]` 多出每个墙顶点处的地面高、沿墙的最高地面与埋深。挖填方不报。点高程加精确 Delaunay 这一形式设计在本稿里，但停放，等有人要。
+**一句话：** `site` 块加两个字段：`datum <mm> "<高程系>"` 写出 ±0 的绝对高程，`terrain { tri (x,y,z) (x,y,z) (x,y,z) … }` 收作者（或 BW16 导入器）给出的三角网，坐标是整数毫米，z 相对 ±0；`wall … retaining left|right` 是作者写的标记（侧向必填，RM-D205），在写出的那一侧画土壤填充。地形一笔不画；`describe().heights.walls[]` 多出每个墙顶点处的地面高、沿墙的最高地面与埋深。挖填方不报。点高程加精确 Delaunay 这一形式设计在本稿里，但停放，等有人要。
 
 ## 1. 今天的事实
 
@@ -91,7 +91,7 @@ site {
 | `ground_max` | 同上，且墙没有弧边 | 沿整条走线的最高地面：候选点是墙的顶点与墙边穿过网边的交点（有理数），精确比较 |
 | `embedment` | 与 `ground_max` 同时 | `max(0, ground_max − elevation)`：沿墙高出本层完成面的最大土深 |
 | `ground_omitted` | 给不出时 | 原因词：`outside-terrain`（走线有一部分在网外，包括压在建筑凹口里的墙）；`arc`（有弧边：`ground_at` 照报，`ground_max` 与 `embedment` 不报） |
-| `retaining` | 墙写了 `retaining` | `"left"`、`"right"` 或 `"unspecified"`（与地形无关，见 §3.4） |
+| `retaining` | 墙写了 `retaining` | `"left"` 或 `"right"`（与地形无关，见 §3.4） |
 
 - **在哪里取样。** 墙的中心线，也就是作者写下的点（或推导墙的段）。土一侧的墙面离中心线半个墙厚，在横向坡度上会差 坡度 × t/2；那一步由消费者按自己的需要算。核心不为了这个问题去建墙体连接（铁律"Never build the wall joinery to answer a `describe()` question"）。
 - **舍入。** 地面高先作为有理数精确算出，再在 0.001 mm 上四舍六入五成双（在 BigInt 里做），然后才变成双精度，由 `fmt3` 打印。`embedment` 由精确的 `ground_max` 减去 `elevation` 的精确二进制值后只舍入一次。各平台逐字节相同。
@@ -101,21 +101,21 @@ site {
 - **挖填方不报。** 体积要有实体模型：基础、垫层、工作面、放坡，核心一样都没有。拿三角网对一个平面算出的体积会被当作土方量来读，而它不是（卡的原文"要体积就要实体模型"）。
 - **哪些墙挡土，只看作者的标记。** 核心不从地形推出"这面墙在挡土"，lint 也不推（§3.4）。
 
-### 3.4 `wall … retaining [left|right]`
+### 3.4 `wall … retaining left|right`
 
 **决定：** `retaining` 是墙头部的一个可选子句（与 `status` 同列）：`wall exterior thickness 300 retaining right { … }`。
 
 - **侧向按画向。** `left`/`right` 是沿墙的画向（从第一个点走向下一个点）看的左右，与门的 `swing in` = 右侧同一规则；页面 y 向下，所以向 +x 画时 `right` 是页面下方。土在写出的那一侧。
-- **不写侧向也合法。** 只写 `retaining` 是一个标记：`describe` 报 `"unspecified"`，图上什么都不画。写了侧向才画填充。
+- **侧向必填（RM-D205）。** 只写 `retaining` 不收，报 `E_RETAINING_SIDE`：所有者批准的是带侧向的标记，不是一个不画东西的挡土属性。
 - **画什么。** 只在写出的那一侧，沿该侧墙面画一条宽一个墙厚的带，用已有的 `soil` 填充图案；每条墙边（直边或弧边）一个图元，计入墙的 `drawCost`，`bounds()` 包到中心线外 1.5 倍墙厚。SVG、DXF、PDF 画同样的线段。**图上的东西没有一样从地形推出**：带的位置与宽度只来自墙本身和作者写的侧向。
-- **`between`/`around` 墙。** 它们的点由房间推出，画向是规则定的（`around` 从左上顶点起顺时针一圈），作者看不见。这类墙上写侧向报 `E_RETAINING_SIDE`，提示改用点写墙；只写 `retaining` 照收。
+- **`between`/`around` 墙。** 它们的点由房间推出，画向是规则定的（`around` 从左上顶点起顺时针一圈），作者看不见。这类墙上写 `retaining` 报 `E_RETAINING_SIDE`，提示改用点写墙。
 - **镜像。** 组件被 `place … mirror` 时，带随几何一起镜像（土仍在同一面墙的同一侧），`describe` 报镜像后的侧向。带不是图块，不受"图块不得获得手性"的限制，但实现卡在 `test/glyph-chirality.test.ts` 旁边加一条镜像的例子。
-- **一条只看平面的检查。** `W_RETAINING_SIDE_FLOOR`（lint）：写出的土一侧，离墙面一个墙厚处是某个房间的地面（用 `pointInRoomBox`/`pointInPolygon` 探一下），说明侧向多半写反了。消息按铁律称"沿某线的外墙"，不引用 id。它只读平面，不读地形。
-- **与 D25 的关系，要所有者确认（§10 第 1 问）。** 本稿把 `retaining` 当作纯标注：它说的是"土在这一侧"这个场地事实，与 `outdoor soil` 同类，不声称任何承载能力；编译器不从它推出任何东西，文档与输出写明它是标注，不是结构验算。但 D25 规定墙上的结构属性只能由所有者亲口开例外（`load_bearing` 就是这样批的），所以在所有者确认之前，BW15.4、BW15.5 不开工。
+- **不加 lint（RM-D205）。** 所有者只批了标注本身。原稿设想的 `W_RETAINING_SIDE_FLOOR`（写出的土一侧有房间地面，侧向多半写反）从标记推出结论，不做；要做须所有者另行批准。
+- **与 D25 的关系，要所有者确认（§10 第 1 问，已答 RM-D205）。** 本稿把 `retaining` 当作纯标注：它说的是"土在这一侧"这个场地事实，与 `outdoor soil` 同类，不声称任何承载能力；编译器不从它推出任何东西，文档与输出写明它是标注，不是结构验算。D25 规定墙上的结构属性只能由所有者亲口开例外（`load_bearing` 就是这样批的）；所有者已于 RM-D205 亲口批准，这是 D25 的第二个只作标注的例外，BW15.4、BW15.5 解除阻塞。
 
 ### 3.5 地形在图上：不画
 
-地形、等高线、点高程都不画；平面图上标点高程（高程标注）属于"画出高度"，超出 RM-D188 的范围，要另一条裁定（§10 第 3 问）。本稿唯一画出的东西是 §3.4 中作者写了侧向的土壤带，它不是高度。
+地形、等高线、点高程都不画；平面图上标点高程（高程标注）属于"画出高度"，超出 RM-D188 的范围，要另一条裁定（§10 第 3 问，已答 RM-D207：不印）。本稿唯一画出的东西是 §3.4 中作者写了侧向的土壤带，它不是高度。
 
 ## 4. 诊断
 
@@ -129,8 +129,7 @@ site {
 | `E_TERRAIN_OVERLAP` | 两个三角形的内部重叠，或一个顶点落在另一三角形一条边的内部（T 形接点） | 后写的 `tri`；消息给出另一行 |
 | `W_TERRAIN_MISSES_PLAN` | 写了地形，但没有任何一层的任何墙顶点落在它里面 | `terrain` 块。最常见的原因是单位还是米，或 y 没有翻转，提示里写这两条 |
 | `E_SITE_DATUM` | `site datum` 超出 ±10 km、不是字面数、缺高程系名称或名称超过 64 个字符 | `datum` 子句 |
-| `E_RETAINING_SIDE` | `between`/`around` 墙上写了 `left`/`right` | 侧向词 |
-| `W_RETAINING_SIDE_FLOOR`（lint） | 写出的土一侧有房间地面 | 墙的 span |
+| `E_RETAINING_SIDE` | `retaining` 缺侧向，或写在 `between`/`around` 墙上 | `retaining` 子句 |
 | `W_TERRAIN_COCIRCULAR`、`E_TERRAIN_MIXED` | 只属于停放的 BW15.6 | — |
 
 一个 `site` 里第二个 `terrain` 块或第二个 `datum`：报 `W_SETTING_REPEATED`，后写的生效（RM-D145 对 `site` 字段的规则）。`terrain`、`tri`、`retaining` 都是上下文词，进 `UNRESERVED_KEYWORDS`，所以 `room id=terrain`、`let tri = 1` 照旧解析（实现卡加测试）。
@@ -141,7 +140,7 @@ site {
 
 1. **不用就不变。** 没写 `terrain`、`site datum`、`retaining` 的平面，四者逐字节不变（语料全扫）。
 2. **地形不画。** 写了 `terrain`/`site datum` 的夹具，SVG 与 `lint()` 等于删掉这两处之后的同一源码；`describe()` 只在 `heights` 上不同（块出现，加 §3.2、§3.3 的键）；`diagnostics` 只多出 §4 的地形码。
-3. **只写 `retaining` 不画。** 不带侧向时 SVG 等于删掉它；带侧向时 SVG 只多出土壤带那一组；`describe()` 只多 `retaining` 键；`lint()` 只多 `W_RETAINING_SIDE_FLOOR`。
+3. **`retaining` 只多出它自己。** SVG 只多出土壤带那一组（不加图例行：铁律列出的效果里没有图例）；`describe()` 只多 `retaining` 键；`lint()` 不变，绘图层规则与图纸适配判定除外（ADR 0032、SR-D10：带让 `bounds()` 变宽，可能移动它们）。
 4. **置换律。** 打乱 `tri` 行的顺序、轮换每行三个点的顺序，`describe()` 逐字节不变（精确算术的直接推论，钉成测试）。
 
 ## 6. 验收样例（#1106）
@@ -193,11 +192,11 @@ plan "Garage in the slope" {
 |---|---|---|
 | `site` 语法 | `[datum <mm> "<vertical datum>"] [terrain { tri (x,y,z) (x,y,z) (x,y,z) … }]` | 76 |
 | `site` 说明 | `` `datum`: ±0 above sea level; `terrain`: integer-mm triangles, z vs ±0, draw nothing (`heights.walls[].ground`) `` | 112 |
-| `wall` 语法 | `[retaining [left\|right]]` | 25 |
+| `wall` 语法 | `[retaining left\|right]` | 23 |
 | `wall` 说明 | `` `retaining`: a mark (no structural check); its side holds soil, by drawn direction (right = `swing in`), hatched `` | 114 |
-| **合计** | | **约 327**，差约 242 |
+| **合计** | | **约 325**，差约 240（删去 `wall` 语法里可选侧向的方括号后） |
 
-按铁律，先删掉能证明重复的文字再谈抬上限；删不够，差额是所有者的事（§10 第 2 问）。其他排队的 `[语法]` 卡也要用这块余量，实现卡在自己的基线上重新量。生成的关键字表若因新词变长，一并计入。
+按铁律，先删掉能证明重复的文字再谈抬上限；删不够，差额是所有者的事（§10 第 2 问，已答 RM-D206：现在不抬上限，先做第二轮删减 RM9.106，BW15 的 spec 行写紧凑，BW15.2 实测仍有缺口再带数字问所有者）。其他排队的 `[语法]` 卡也要用这块余量，实现卡在自己的基线上重新量。生成的关键字表若因新词变长，一并计入。
 
 ## 8. BW16 的 DXF 导入怎样落到这些形式上
 
@@ -208,39 +207,39 @@ plan "Garage in the slope" {
 | `POINT`（`SPOT_HEIGHT`） | 丢弃，报 `W_IMPORT_DROPPED`；BW15.6 开工后，也只在显式选项下写成 `spot` | 116 |
 | `POLYLINE` 等高线 | 丢弃：它们由网推出，画出来就是画高度 | 90（含 30 412 个 `VERTEX`、90 个 `SEQEND`） |
 | 闭合宗地线、建筑轮廓 | `site boundary`、`wall … status existing`（BW16 卡原文） | 2 条建筑轮廓 |
-| `RETAINING_WALL` | 墙（面线配对出中心线与厚度，BW16 定）；最多加一个无侧向的 `retaining`，而且要显式选项；侧向永远由作者写 | 4 条面线 |
+| `RETAINING_WALL` | 墙（面线配对出中心线与厚度，BW16 定）；不写 `retaining`（RM-D205：侧向只由作者写，导入器不写它） | 4 条面线 |
 | 高程系与原点高程 | `site datum <mm> "<名称>"`，由导入选项给出，不从文件猜 | 样例已匿名，无 |
 | `TEXT` | 丢弃；导入报告原样列出文字，供人确认单位与基准 | 1 |
 
 裁剪：导入器按窗口取三角形时，只整块保留或整块丢弃，不切三角形（切出来的顶点不是整数毫米）。
 
-## 9. 实现卡（等所有者读过本稿再排）
+## 9. 实现卡（所有者已答 §10 的四问，见各卡的依赖）
 
 规模是 AI 协作日，±50%。每张卡的门禁：本地 `check:quick`（改 docs 加 `docs:build`），其余交 CI。
 
 **BW15.1 · `site { datum <mm> "<名称>" }`** — 0.5–1 日 · 中档 · `[语法]`
 内容：§3.2 的字段、`heights.datum_absolute`/`datum_system`、`E_SITE_DATUM`、`fmt` 往返、Plan JSON 的 `dropped` 新增 `site datum`。证明：§5 第 1、2 条；`fmt` 两次不变；`|datum|` 恰在界上与越界各一例。不许：把绝对高程加到任何别的数上；接受没有高程系名称的值。
 
-**BW15.2 · `terrain { tri … }` 的解析与校验** — 3–4 日 · 高档 · `[语法]` · 依赖 spec 余量（§7）
+**BW15.2 · `terrain { tri … }` 的解析与校验** — 3–4 日 · 高档 · `[语法]` · 依赖 spec 余量（§7；RM-D206：先做 RM9.106 的删减，实测仍缺则带数字问所有者）
 内容：§3.1 的形式与四项校验、§4 的地形码、上下文词、步数计费、`fmt`、Plan JSON `dropped`（`site terrain`）、样例夹具（署名，按作者许可）。证明：样例零诊断；每个码一例并钉住 span；先计费后分配的测试；§5 第 4 条置换律；用 CLI 读 `describe --json`，不看图。不许：重新三角化；把点吸附或取整；收小数坐标或表达式；为装下样例放宽 `MAX_HEIGHT`。
 
 **BW15.3 · 墙的地面事实** — 2–3 日 · 高档 · 依赖 BW15.2
 内容：§3.3 的四个键与原因词、`W_TERRAIN_MISSES_PLAN`，在解析阶段计费计算。证明：§6 的车库四个数、土脊例 500/500/1000、网外例、忘换单位例；§5 第 2 条；多层平面上的楼层埋深。不许：画任何东西；从地形推出 lint 或"挡土"；网外的部分猜一个值；在 `describe()` 里做未计费的几何。
 
-**BW15.4 · `retaining [left|right]` 标记** — 1.5–2 日 · 中档 · `[语法]` · 依赖所有者对 §10 第 1 问的回答
-内容：§3.4 的子句、`describe` 的 `retaining`、`E_RETAINING_SIDE`、lint `W_RETAINING_SIDE_FLOOR`。证明：§5 第 1、3 条；画向与侧向的表格测试（四个方向、闭合墙、镜像组件）；消息里没有 id（`test/lint-messages-id-free.test.ts`）。不许：从地形推出这个标记；在文字或输出里写任何结构上的说法。
+**BW15.4 · `retaining left|right` 标记** — 1.5–2 日 · 中档 · `[语法]` · RM-D205 已批准，不再等所有者
+内容：§3.4 的子句、`describe` 的 `retaining`、`E_RETAINING_SIDE`（不加 lint，RM-D205）。证明：§5 第 1、3 条；画向与侧向的表格测试（四个方向、闭合墙、镜像组件）；消息里没有 id（`test/lint-messages-id-free.test.ts`）。不许：从地形推出这个标记；在文字或输出里写任何结构上的说法。
 
-**BW15.5 · 土壤带** — 2–3 日 · 高档 · 依赖 BW15.4
-内容：§3.4 的带、`drawCost`、`bounds()`、DXF 图层与 PDF。证明：§5 第 3 条；从导出的 SVG、DXF、PDF 读回带的线段与填充；镜像例；绘图类 lint 有变化的语料逐个列出（ADR 0032）。不许：在没写侧向的墙上画；让带的任何尺寸取自地形；动别的图元。
+**BW15.5 · 土壤带** — 2–3 日 · 高档 · 依赖 BW15.4（RM-D205 已批准）
+内容：§3.4 的带、`drawCost`、`bounds()`、DXF 图层与 PDF。证明：§5 第 3 条；从导出的 SVG、DXF、PDF 读回带的线段与填充；镜像例；绘图类 lint 有变化的语料逐个列出（ADR 0032）。不许：在作者写出的那一侧以外画；给土壤带加图例行（要加须所有者另行批准）；让带的任何尺寸取自地形；动别的图元。
 
-**BW15.6 · 点高程与精确 Delaunay（停放）** — 3–4 日 · 高档 · `[语法]` · 触发见 §3.1 末
+**BW15.6 · 点高程与精确 Delaunay（停放）** — 3–4 日 · 高档 · `[语法]` · 触发见 §3.1 末 · 继续停放（RM-D208）
 内容：`spot`、BigInt 谓词、字典序符号扰动、`W_TERRAIN_COCIRCULAR`、`E_TERRAIN_MIXED`。证明：矩形四角的共圆例报警告；任意点序给出同一三角网（置换律）；样例的 158 个顶点重做后，与另一个独立实现（如 CGAL）对同一点集的结果逐个三角形相同。不许：用浮点 `incircle`；让结果依赖源码顺序。
 
 合计（不含停放的 BW15.6）约 9–13 日。
 
 ## 10. 问所有者（简短）
 
-1. **D25：** `retaining [left|right]` 按纯标注收（与 `load_bearing` 同样：不做结构验算，编译器不从它推出任何东西），写了侧向就画那一侧的土壤带，可以吗？不行的话，BW15.4/BW15.5 撤掉，其余照做。
-2. **spec 余量：** 约差 242 个单位（§7）。先删能证明的重复；删不够时，抬上限还是砍掉 `retaining` 的说明？
-3. **高程标注：** 平面图上要不要另开卡画点高程（如 +1.04）？那是画出的高度，需要 RM-D188 之外的新裁定。本稿默认不画。
-4. **点高程形式停放**到有用户要再做（BW15.6），同意吗？
+1. **（已答 RM-D205：批准）D25：** `retaining [left|right]` 按纯标注收（与 `load_bearing` 同样：不做结构验算，编译器不从它推出任何东西），写了侧向就画那一侧的土壤带，可以吗？不行的话，BW15.4/BW15.5 撤掉，其余照做。
+2. **（已答 RM-D206：现在不抬上限）spec 余量：** 约差 242 个单位（§7）。先删能证明的重复；删不够时，抬上限还是砍掉 `retaining` 的说明？
+3. **（已答 RM-D207：不印）高程标注：** 平面图上要不要另开卡画点高程（如 +1.04）？那是画出的高度，需要 RM-D188 之外的新裁定。本稿默认不画。
+4. **（已答 RM-D208：继续停放）点高程形式停放**到有用户要再做（BW15.6），同意吗？

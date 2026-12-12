@@ -84,11 +84,15 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
 - **The modelling range is 2^25 mm** (ADR 0022): never widen it to suit an input.
 - **Ring work is charged** (`polygonSelfIntersects`, `polygonsOverlap`), after a 376 s measurement.
   The label-placement residual stays kept.
-- **No structural attribute on walls and no load-bearing check** (D25), with one exception the owner
-  approved in person: an annotation-only `load_bearing` marker on a wall. The marker affects only how
-  the wall is drawn, the legend and, optionally, a separate DXF layer. The compiler infers nothing from
-  it and claims nothing about structure. Docs and any output wording say it is an annotation, not a
-  structural verification. `shear` and `fire-rated` stay out. Cross-storey wall checks go through
+- **No structural attribute on walls and no load-bearing check** (D25), with two exceptions the owner
+  approved in person, both annotation-only. (1) A `load_bearing` marker on a wall: it affects only how
+  the wall is drawn, the legend and, optionally, a separate DXF layer. (2) `wall … retaining left|right`
+  (RM-D205), side required: it marks only the site fact that earth lies on that side. Its only effects
+  are `describe()` echoing the written side, a soil band on that side (SVG, DXF, PDF) and a parse
+  diagnostic for a malformed or misplaced marker; no lint reads it, and no importer writes it. The
+  compiler infers nothing from either and claims nothing about structure.
+  Docs and any output wording say it is an annotation, not a structural or retaining-capacity
+  verification. `shear` and `fire-rated` stay out. Cross-storey wall checks go through
   `keep stacked`, geometry only.
 - **Not built yet, and open on their merit**: names for a polygon's notch edges, winders, `shape`
   shortcuts, an `entry` clause, `locale`. A German profile waits until its rules are read from the
