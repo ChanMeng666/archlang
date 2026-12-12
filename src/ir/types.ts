@@ -213,8 +213,8 @@ export interface RWall extends RBase {
   status?: WallStatus;
   /**
    * `retaining left|right` as written (BW15.4): the side of the drawn direction on which earth lies,
-   * in plan terms (a mirrored `place` flips it with the geometry). An annotation: only `describe()`
-   * reads it. Absent unless written.
+   * in plan terms (a mirrored `place` flips it with the geometry). An annotation: `describe()` echoes
+   * it and the soil band (BW15.5, `src/elements/wall-soil-band.ts`) draws on it. Absent unless written.
    */
   retaining?: RetainingSide;
   /** Byte span of an authored hatch `scale` EXPRESSION (a bare literal has none), so the

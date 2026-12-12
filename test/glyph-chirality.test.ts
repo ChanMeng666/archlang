@@ -265,6 +265,47 @@ describe("a symbol with no handedness is not perturbed", () => {
   });
 });
 
+/**
+ * A `wall … retaining` soil band (BW15.5) is no glyph: it gains no handedness and carries none, it
+ * follows its wall. Placed mirrored, the band mirrors with the geometry and stays on the face the
+ * earth is on (design `docs/plans/product-roadmap/design/terrain-and-retaining.md` § 3.4), on the same
+ * pairing trick as above: the wall runs along the box's top edge, the earth (room `soil`) below it.
+ */
+describe("a retaining wall's soil band mirrors with its wall", () => {
+  const bank = (mirror: "" | "x" | "y"): string => {
+    const at = mirror === "x" ? `(${W},0)` : mirror === "y" ? `(0,${H})` : "(0,0)";
+    return `plan "chirality" {
+  component c() {
+    wall id=w garden thickness 200 retaining right { (0,0) (${W},0) }
+    room id=soil at (0,0) size ${W}x2000 label "Soil"
+  }
+  place c() as a at ${at}${mirror ? ` mirror ${mirror}` : ""}
+}`;
+  };
+  const band = (src: string) => {
+    const out = compile(src);
+    expect(out.errors, `compile errors: ${out.errors.join(" | ")}`).toEqual([]);
+    const rings = out.scene!.nodes.flatMap((n) =>
+      n.layerName === "L-PLNT" && n.prim.t === "hatch" ? [n.prim.region[0]!] : [],
+    );
+    expect(rings).toHaveLength(1);
+    return rings[0]!.map((p) => `${p.x},${p.y}`).sort();
+  };
+
+  it("`mirror x` onto the same box draws the same band (its ring, as a set of points)", () => {
+    expect(band(bank("x"))).toEqual(band(bank("")));
+  });
+
+  it("`mirror y` draws the plain band reflected: below the wall becomes above it, over the soil", () => {
+    const reflected = band(bank(""))
+      .map((s) => s.split(",").map(Number) as [number, number])
+      .map(([x, y]) => `${x},${H - y}`)
+      .sort();
+    expect(band(bank("y"))).toEqual(reflected);
+    expect(band(bank("y"))).not.toEqual(band(bank("")));
+  });
+});
+
 describe("mirrorNode", () => {
   it("reverses an arc's sweep — a reflection reverses orientation", () => {
     const node: SceneNode = {

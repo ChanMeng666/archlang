@@ -42,6 +42,7 @@ import type { Point } from "./ast.js";
 import { facetsOf } from "./elements/facets.js";
 import { floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
+import { soilBandNodes } from "./elements/wall-soil-band.js";
 import { openBoundaryIds } from "./opening-junctions.js";
 import type { FacadeOpening, Side, SideGeom } from "./facade.js";
 import {
@@ -1548,16 +1549,18 @@ export function drawScene(
     wallTheme && (wallTheme.pocheBase !== theme.pocheBase || wallTheme.pocheHatch !== theme.pocheHatch)
       ? { base: wallTheme.pocheBase, line: wallTheme.pocheHatch }
       : undefined;
-  const hatches = hatchesUsed(
-    hatched,
-    groundMaterialsUsed(outdoorEls),
-    floorMaterialsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room")),
-    wallInk,
-  );
+  const ground = groundMaterialsUsed(outdoorEls);
+  const floors = floorMaterialsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room"));
+  const hatches = hatchesUsed(hatched, ground, floors, wallInk);
   for (const pushed of lowerWallSet(demolished, [], ctxFor("wall"), "dashed", work)) {
     nodes.push({ ...pushed, layer: "wallFill" });
   }
   for (const pushed of lowerWallSet(standing, wallHatches, ctxFor("wall"), undefined, work)) nodes.push(pushed);
+  // A `retaining` wall's soil band (BW15.5), every marked wall in source order. Its pattern is in the
+  // scene's list, so the SVG defines it, but not in the legend's: the band has no legend row (RM-D205).
+  const retaining = ir.walls.filter((w) => w.retaining !== undefined);
+  for (const w of retaining) for (const pushed of soilBandNodes(w, ctxFor("wall"))) nodes.push(pushed);
+  const sceneHatches = retaining.length > 0 ? hatchesUsed(hatched, [...ground, "soil"], floors, wallInk) : hatches;
 
   // `dims auto …` — synthesize dimension strings (presentation only; never touches
   // the IR, bounds, describe() or lint()). Every chain sits OUTSIDE the building,
@@ -1854,7 +1857,7 @@ export function drawScene(
     scale: ir.scale,
     title: ir.title,
     name: ir.name,
-    hatches,
+    hatches: sceneHatches,
     chrome,
     ...(sheet ? { sheet } : {}),
     // Opt-in accessibility metadata (ADR 0007 pattern): carry the accessible

@@ -38,6 +38,7 @@ import { type StampAreas, StampAreaPlan } from "../analyze/stamp-areas.js";
 import { withNetAreaBudget } from "../analyze/net-area-memo.js";
 import { measureRoomAreas, planTableRows, planTableWidth } from "../sheet-tables.js";
 import { axisPrims, NO_REACH } from "../axes.js";
+import { soilBands } from "../elements/wall-soil-band.js";
 import type {
   RAxis,
   RDim,
@@ -95,6 +96,8 @@ export function sheetExtents(
     if (!def) continue;
     for (const p of def.bounds(el)) extendBounds(db, p.x, p.y);
   }
+  // A `retaining` wall's soil band (BW15.5) is drawn past its face: drawn, not the building.
+  for (const w of walls) for (const b of soilBands(w)) for (const p of b.extent) extendBounds(db, p.x, p.y);
   for (const p of siteBoundary ?? []) extendBounds(db, p.x, p.y);
   // A hand-written `dim`'s `bounds()` are its two measured points, but its offset line, ticks and
   // number are drawn past them, into the page margin, which grows to hold them (`dimReach`,
