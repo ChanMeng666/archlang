@@ -1706,8 +1706,8 @@ export interface SiteNodeWithoutStreet {
 
 /**
  * A site's `datum <mm> "<system>"` (BW15.1): ±0's absolute elevation and its vertical datum's name,
- * both as written. A literal within ±{@link SITE_DATUM_MAX_MM} mm with at most three decimals, and a
- * name of 1–{@link SITE_DATUM_NAME_MAX} characters (`E_SITE_DATUM`).
+ * both as written. A literal within ±10 000 000 mm (10 km) with at most three decimals, and a name of
+ * 1–64 code points (`E_SITE_DATUM`).
  */
 export interface SiteDatum {
   /** The absolute elevation of ±0, in mm. */
@@ -1717,11 +1717,6 @@ export interface SiteDatum {
   /** Byte span of the `datum` clause. */
   span: Span;
 }
-
-/** The largest `|datum|` a site writes: 10 km, every land elevation, within `MODEL_RANGE_MM`. */
-export const SITE_DATUM_MAX_MM = 10_000_000;
-/** The longest vertical datum name a site writes, in characters (code points). */
-export const SITE_DATUM_NAME_MAX = 64;
 
 /**
  * Which marks of a sheet a plan does not draw. The fact stays: a hidden north keeps its bearing and a

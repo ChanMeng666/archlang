@@ -31,8 +31,8 @@ export const SITE_ENTRIES = defineEntries({
   ),
   E_SITE_DATUM: e(
     "A site's `datum` is not a literal elevation with its vertical datum's name.",
-    '`site { … datum <mm> "<system>" }` labels ±0 (the datum storey\'s finished floor) with its absolute elevation in millimetres and the name of the vertical datum that elevation is measured in, such as `"DHHN2016"` or an EPSG code. It is a label: the compiler adds it to no other number, and every other height stays relative to ±0. The name is required, because an absolute elevation without its system is the classic survey mistake (one point differs by centimetres between two national datums). Refused: a value that is not one literal number (an expression or a name), beyond ±10 000 000 mm (10 km), or finer than 0.001 mm; a missing or blank name; a name longer than 64 characters. A refused clause sets nothing.',
-    "Write ±0's absolute elevation in millimetres as a literal, then its vertical datum's name in quotes: `datum 680960 \"DHHN2016\"`.",
+    '`site { … datum <mm> "<system>" }` labels ±0 (the datum storey\'s finished floor) with its absolute elevation in millimetres and the name of the vertical datum that elevation is measured in, such as `"DHHN2016"` or an EPSG code. It is a label: the compiler adds it to no other number, and every other height stays relative to ±0. The name is required, because an absolute elevation without its system is the classic survey mistake (one point differs by centimetres between two national datums). Refused: a value that is not one literal number (an expression, a name, or a number with a word glued to it such as `1e3`), beyond ±10 000 000 mm (10 km), or finer than 0.001 mm; a missing or blank name; a name longer than 64 code points. A refused clause sets nothing.',
+    'Write `datum <mm> "<name>"`: a number literal within ±10 km with at most 3 decimals, then the vertical datum\'s name of 1–64 code points.',
     "site { street south datum 680960 }   # error: no vertical datum named",
     'site { street south datum 680960 "DHHN2016" }   # fixed: the system named',
   ),

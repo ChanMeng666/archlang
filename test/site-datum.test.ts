@@ -29,6 +29,8 @@ const single = (site: string): string =>
   `plan "P" {\n  units mm\n  site { ${site} }\n  wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }\n  room id=a at (0,0) size 4000x3000 label "Garage" uses garage\n  door id=d at (2000,3000) width 900 wall w\n}\n`;
 
 const CLAUSE = 'datum 680960 "DHHN2016"';
+/** `E_SITE_DATUM`'s one message; the catalogue's `fix` spells out the rules. */
+const MESSAGE = 'Site `datum` needs `<mm> "<name>"`';
 
 type Heights = Record<string, unknown>;
 type Summary = { heights?: Heights; levels?: { heights?: Heights }[] } & Record<string, unknown>;
@@ -180,7 +182,7 @@ suite("site datum: the refusals", () => {
     expect(refusals('datum -10000001 "X"')).toEqual(['datum -10000001 "X"']);
     const d = diagnosticsOf(single('datum 10000000.001 "X"')).find((x) => x.code === "E_SITE_DATUM")!;
     expect(d.severity).toBe("error");
-    expect(d.message).toContain("outside ±10000000 mm");
+    expect(d.message).toBe(MESSAGE);
     expect(describe(single('datum 10000000.001 "X"')).ok).toBe(false);
   });
 
@@ -188,10 +190,12 @@ suite("site datum: the refusals", () => {
     expect(refusals("datum 680960")).toEqual(["datum 680960"]);
     expect(refusals('datum 680960 ""')).toEqual(['datum 680960 ""']);
     expect(refusals('datum 680960 "   "')).toEqual(['datum 680960 "   "']);
-    // A site with nothing else is still a site (no `E_SITE_NO_STREET` on top), and the field after
-    // a nameless value is still read.
+    for (const site of ["datum 680960", 'datum 680960 ""'])
+      expect(diagnosticsOf(single(site))[0]!.message).toBe(MESSAGE);
+    // A site with nothing else is still a site (no `E_SITE_NO_STREET` on top), and the field on the
+    // next line after a nameless value is still read.
     expect(codesOf(single("datum 680960"))).toEqual(["E_SITE_DATUM"]);
-    const next = single("datum 680960 street north");
+    const next = single("datum 680960\n    street north");
     expect(codesOf(next)).toEqual(["E_SITE_DATUM"]);
     expect(parse(next, BUILTIN_REGISTRY).plan?.site?.street).toBe("north");
   });
@@ -206,11 +210,14 @@ suite("site datum: the refusals", () => {
       'datum datum "X"',
       'datum "X"',
       'datum 5x3 "X"',
+      // A number with a word glued to it is no literal.
+      'datum 1e3 "X"',
+      'datum 1_000 "X"',
     ]) {
       const src = bound(clause);
       const ds = diagnosticsOf(src).filter((d) => d.code === "E_SITE_DATUM");
       expect(ds.map((d) => src.slice(d.span!.start, d.span!.end))).toEqual([clause]);
-      expect(ds[0]!.message).toContain("literal number");
+      expect(ds[0]!.message).toBe(MESSAGE);
       expect(codesOf(src)).toEqual(["E_SITE_DATUM"]);
     }
   });
@@ -222,9 +229,11 @@ suite("site datum: the refusals", () => {
     expect(codesOf(single('datum 680.960123m "X"'))).toEqual([]);
   });
 
-  it("a name of 1–64 characters, counted in code points", () => {
+  it("a name of 1–64 code points", () => {
     expect(codesOf(single(`datum 1 "${"a".repeat(64)}"`))).toEqual([]);
-    expect(codesOf(single(`datum 1 "${"é".repeat(64)}"`))).toEqual([]);
+    // Counted in code points: 64 astral characters are 128 UTF-16 units, and legal.
+    expect(codesOf(single(`datum 1 "${"\u{1D538}".repeat(64)}"`))).toEqual([]);
+    expect(refusals(`datum 1 "${"\u{1D538}".repeat(65)}"`)).toHaveLength(1);
     expect(refusals(`datum 1 "${"a".repeat(65)}"`)).toEqual([`datum 1 "${"a".repeat(65)}"`]);
   });
 
