@@ -655,12 +655,13 @@ export function sheetStage(
     // `drawn` contains `building`; both are asked so the two warnings are both ruled out, each
     // with the rule `resolve()` decides it with (the drawing storey by storey).
     const building = { ...input, extent: m.building };
-    // Each page's margin-table row across the paper, as `resolveSheetDrawn` asks it (`tableRowOverrun`).
+    // Each page's margin-table row across the paper beside its whole left margin, as `resolveSheetDrawn`
+    // asks it for `drawingFits` (`tableRowOverrun` with `ink`, which holds whenever its `fits` question does).
     const drawn = m.drawnAt(denom).map((d, i) => (row.widths[i] ? { ...d, tableWidth: row.widths[i] } : d));
     return (
       fitsOnSheet(w, h, denom, building) &&
-      !tableRowOverrun(w, h, denom, building, drawn) &&
-      !drawingOverrun(w, h, denom, building, drawn)
+      !drawingOverrun(w, h, denom, building, drawn) &&
+      !tableRowOverrun(w, h, denom, building, drawn, true)
     );
   };
   /** The smallest sheet that holds the drawing at `denom`: A4→A1 (or A0 alone), landscape first. */

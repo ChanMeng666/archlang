@@ -440,11 +440,9 @@ function tableRowOf(plan: ResolvedPlan): { rows: number; width: number } {
     outdoorSchedule: ir.outdoorSchedule,
     elements: ir.elements,
     notes: ir.notes,
+    text: sheetText(ir.sheetText?.entries),
   };
-  return {
-    rows: planTableRows(tables),
-    width: planTableWidth({ ...tables, text: sheetText(ir.sheetText?.entries) }, SHEET_MM.ref),
-  };
+  return { rows: planTableRows(tables), width: planTableWidth(tables, SHEET_MM.ref) };
 }
 
 /** The outer-wall-face extent of a resolved plan (what a sheet fit is measured on). */

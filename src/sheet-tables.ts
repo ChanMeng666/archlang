@@ -382,8 +382,10 @@ const rowSum = (rows: readonly OutdoorScheduleRow[]): number => r2(rows.reduce((
  * The work {@link outdoorSchedule} does on a storey, as a step count: a pass over the elements, the
  * rings it measures, and the zone grouping ({@link groupRoomsByZone}): one pass over the zones, and per
  * listed surface its walk out through the zone path's segments plus its bucket. Linear, never zones ×
- * surfaces. `resolve()` charges it to the step meter BEFORE any of it runs, once per storey, since the
- * sheet fit, the drawing budget, `toScene` and `describe()` each derive the table again.
+ * surfaces. `resolve()` charges it to the step meter BEFORE any of it runs, once per storey: one
+ * derivation's work. The table is derived again a fixed number of times per storey (the sheet fit's
+ * row depth, {@link planTableRows}, and row width, {@link planTableWidth}; the drawing budget;
+ * `toScene`; `describe()`), so the work is a constant multiple of the charge, never a larger order.
  */
 export function outdoorScheduleSteps(
   elements: readonly { kind: string }[],
@@ -1087,50 +1089,41 @@ export function planTableWidth(
   return t ? t.right - t.left : 0;
 }
 
+/** Past this many name pairs a ROOM(S) column's bound is not read cell by cell ({@link roomsColumnBound}). */
+const MAX_ROOM_PAIRS = 4096;
+
 /**
- * An upper bound on the ROOM(S) column `layoutSheetTables` draws, from the storey's room names
- * alone. The column is `plain` unless a cell holds the plan's own word for the outside
- * (`sheet text { exterior "…" }`); a cell names at most two spaces, joined by ` / `, so one holds it
- * only as a door's outside (a door on an exterior wall) or inside a room's name, or, when the word
- * holds a space or a slash, across the join. A cell is clipped at no fewer than the characters it
- * keeps with one such word, so two names that fit them are drawn whole, and otherwise the `...`
- * a clip ends with is allowed for. Never narrower than the column drawn; no opening is probed.
+ * An upper bound on the ROOM(S) column `layoutSheetTables` draws under the plan's own word for the
+ * outside, from the storey's room names alone: no opening is probed. A cell names the one or two
+ * spaces an opening joins, joined by ` / `, the outside first; it holds the word only as a door's
+ * outside (a door on an exterior wall), inside a room's name, or across the join (a word with a
+ * slash or an end space). Each cell that can hold it is measured as `at` measures a drawn one (the
+ * same clip), both orders of a pair, so the bound is the column drawn whenever the cells it reads
+ * are the cells drawn. Past {@link MAX_ROOM_PAIRS} pairs it is the two widest names joined and
+ * clipped instead (a clip never widens a cell by more than its `...`), still never narrower.
  */
 function roomsColumnBound(
   b: RoomCellNames,
-  text: SheetText,
   outside: string,
-  gained: number,
-  fs: number,
+  at: (n: number, raw: string) => number,
   plain: number,
+  fs: number,
 ): number {
-  if (!text.has("exterior")) return plain;
-  const ink = (s: string): number => inkWidth(s, fs);
-  const sep = ink(" / ");
-  const keep = ROOMS_CELL_CHARS + gained;
-  let widest = 0;
-  let longest = 0;
-  let holding = -1;
-  let holdingLength = 0;
-  for (const name of b.names) {
-    const w = ink(name);
-    widest = Math.max(widest, w);
-    longest = Math.max(longest, name.length);
-    if (name.includes(outside)) {
-      holding = Math.max(holding, w);
-      holdingLength = Math.max(holdingLength, name.length);
-    }
+  let n = plain;
+  if (b.exteriorDoor) {
+    n = at(n, outside);
+    for (const r of b.names) n = at(n, `${outside} / ${r}`);
   }
-  if (outside.includes(" ") || outside.includes("/")) {
-    holding = Math.max(holding, widest);
-    holdingLength = Math.max(holdingLength, longest);
+  const held = /\/|^ | $/.test(outside) ? b.names : b.names.filter((r) => r.includes(outside));
+  if (held.length * b.names.length > MAX_ROOM_PAIRS) {
+    const widest = b.names.reduce((m, r) => Math.max(m, inkWidth(r, fs)), inkWidth(outside, fs));
+    return Math.max(n, 2 * widest + inkWidth(" / ...", fs) + fs);
   }
-  const pair = (aw: number, al: number, bw: number, bl: number): number =>
-    aw + sep + bw + (al + 3 + bl <= keep ? 0 : ink("..."));
-  let cell = -Infinity;
-  if (b.exteriorDoor) cell = pair(widest, longest, ink(outside), outside.length);
-  if (holding >= 0) cell = Math.max(cell, pair(holding, holdingLength, widest, longest));
-  return cell === -Infinity ? plain : Math.max(plain, cell + fs);
+  for (const h of held) {
+    n = at(n, h);
+    for (const r of b.names) n = at(at(n, `${h} / ${r}`), `${r} / ${h}`);
+  }
+  return n;
 }
 
 /**
@@ -1217,15 +1210,15 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     // the cell. A row that reads no authored word keeps its clip and leaves the column alone.
     const outside = text.word("exterior");
     const gained = Math.max(0, outside.length - PLAIN_SHEET_TEXT.word("exterior").length);
-    const roomCells = openingData.map((r) =>
-      clip(r.rooms, ROOMS_CELL_CHARS + gained * (r.rooms.split(outside).length - 1)),
-    );
-    const roomsW = input.roomNames
-      ? roomsColumnBound(input.roomNames, text, outside, gained, fs, holds(refDim * COL_ROOMS, ["rooms"]))
-      : roomCells.reduce(
-          (n, c) => (text.has("exterior") && c.includes(outside) ? Math.max(n, inkWidth(c, fs) + fs) : n),
-          holds(refDim * COL_ROOMS, ["rooms"]),
-        );
+    const cell = (rooms: string): string => clip(rooms, ROOMS_CELL_CHARS + gained * (rooms.split(outside).length - 1));
+    const roomCells = openingData.map((r) => cell(r.rooms));
+    const at = (n: number, c: string): number =>
+      text.has("exterior") && c.includes(outside) ? Math.max(n, inkWidth(c, fs) + fs) : n;
+    const plain = holds(refDim * COL_ROOMS, ["rooms"]);
+    const roomsW =
+      input.roomNames && text.has("exterior")
+        ? roomsColumnBound(input.roomNames, outside, (n, raw) => at(n, cell(raw)), plain, fs)
+        : roomCells.reduce(at, plain);
     const cols: TableColumn[] = [
       { heading: text.word("tag"), w: holds(refDim * COL_TAG, ["tag"]), align: "middle" },
       { heading: text.word("rooms"), w: roomsW, align: "start" },

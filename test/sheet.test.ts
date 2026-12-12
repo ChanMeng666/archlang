@@ -524,8 +524,10 @@ ${rooms}
  * the page's right margin to hold the row however narrow the building is. The fit rule reserved
  * the row's depth and never its width, so a 6 m house on A4 portrait at 1:50 with four tables came
  * out on a page 219.32 mm wide (with `notes`, 247.5 mm) while `sheet.fits` said `true` and nothing
- * warned. The row is a fixed size on the sheet at every scale, so the verdict reports it at the
- * scale in force and auto-fit does not chase it.
+ * warned. Beside the margin the building and its chains ask for, the row is no narrower at a
+ * coarser scale, so the verdict reports it at the scale in force and auto-fit does not chase it; a
+ * row that hand-written dimensions or an axis push out is the drawing's overrun, which a coarser
+ * scale can cure.
  */
 suite("sheet — the margin-table row's width is inside the fit rule", () => {
   /** A 6 × 4 m house with a patio below it, on A4 portrait, with the tables `settings` names. */
@@ -573,7 +575,8 @@ suite("sheet — the margin-table row's width is inside the fit rule", () => {
     // It quotes the row on the sheet, and the overrun it quotes is how far the page grew.
     const [w, room] = quoted(warned[0]!.message);
     expect(Math.abs(w - room - grewBy(r.scene!.width, 50, 210))).toBeLessThanOrEqual(0.01);
-    expect(warned[0]!.message).toContain("a coarser scale does not help");
+    expect(warned[0]!.message).toContain("Use a larger sheet or one fewer margin table.");
+    expect(warned[0]!.message).not.toContain("coarser");
     // Nothing about the building changed — only the sheet furniture the plan asked for.
     expect(describePlan(src).bbox).toEqual(describePlan(house("scale 1:50")).bbox);
   });
@@ -619,7 +622,7 @@ suite("sheet — the margin-table row's width is inside the fit rule", () => {
     expect(tableRowOverrun(210, 297, 1, input, [page(), page(0)])).toBeUndefined();
   });
 
-  it("auto-fit keeps the building's scale: no denominator holds the row better", () => {
+  it("auto-fit keeps the building's scale: a coarser one holds the row no better", () => {
     const auto = describePlan(house(`${TABLES}\n  schedule outdoor`));
     const plain = describePlan(house(TABLES));
     expect(auto.sheet!.scale_auto).toBe(true);
@@ -628,15 +631,15 @@ suite("sheet — the margin-table row's width is inside the fit rule", () => {
     expect(auto.sheet!.fits).toBe(false);
   });
 
-  it("a row pushed out with the left margin by what is drawn there runs off the paper", () => {
+  it("a row pushed out with the left margin by a hand dimension is a DRAWING overflow", () => {
     // A hand dimension's line stands 2.5 m left of the building: the left margin grows to hold it,
     // and the row, which starts at the drawing's edge, runs past the paper with it.
     const src = house(`scale 1:50\n  ${TABLES}\n  dim (0,0)->(0,4000) offset 2500`);
     const r = compile(src, { noCache: true });
     expect(r.scene!.sheet!.grown).toBe(true);
-    expect(describePlan(src).sheet!.fits).toBe(false);
+    expect(describePlan(src).sheet).toMatchObject({ fits: true, drawing_fits: false });
     const warned = overflow(src);
-    expect(warned.map((d) => d.code)).toEqual(["W_SCALE_OVERFLOW"]);
+    expect(warned.map((d) => d.code)).toEqual(["W_DRAWING_OVERFLOW"]);
     const [w, room] = quoted(warned[0]!.message);
     expect(Math.abs(w - room - grewBy(r.scene!.width, 50, 210))).toBeLessThanOrEqual(0.01);
   });
@@ -732,9 +735,10 @@ suite("sheet — the margin-table row's width is inside the fit rule", () => {
     const t = r.scene!.chrome!.tables!;
     expect(t.openings!.rows[0]!.rooms).toContain(word);
     expect(r.scene!.sheet!.grown).toBe(true);
-    expect(describePlan(src).sheet!.fits).toBe(false);
+    // The dimension pushes the row out, so it is the drawing that does not fit.
+    expect(describePlan(src).sheet).toMatchObject({ fits: true, drawing_fits: false });
     const warned = overflow(src);
-    expect(warned.map((d) => d.code)).toEqual(["W_SCALE_OVERFLOW"]);
+    expect(warned.map((d) => d.code)).toEqual(["W_DRAWING_OVERFLOW"]);
     const [w, room] = quoted(warned[0]!.message);
     expect(Math.abs(w - room - grewBy(r.scene!.width, 50, 210))).toBeLessThanOrEqual(0.01);
     // The bound is never narrower than the row drawn; here, two names that fit their cell, it is exact.
@@ -742,6 +746,93 @@ suite("sheet — the margin-table row's width is inside the fit rule", () => {
     const bound = planTableWidth({ ...tablesOf(ir), text: sheetText(ir.sheetText?.entries) }, SHEET_MM.ref * 50);
     expect(bound).toBeGreaterThanOrEqual(t.right - t.left - 1e-6);
     expect(bound).toBeCloseTo(t.right - t.left, 6);
+  });
+
+  it("bounds the ROOM(S) column tightly: a word no cell can hold widens nothing", () => {
+    // Review round 2 of RM9.100: a word with a space in it, two long room names and one interior
+    // door. No cell names the outside or holds the word, so the column is the plain one; the
+    // bound read every name pair as holding it and said `fits: false` on a page that is A4.
+    const src = `plan "Ext" {
+  units mm
+  paper A4 portrait
+  scale 1:50
+  ${TABLES}
+  sheet text { exterior "the outdoors" }
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }
+  wall id=mid interior thickness 100 { (4000,0) (4000,4000) }
+  room id=r1 at (0,0) size 4000x4000 label "A very long living room name indeed" uses living
+  room id=r2 at (4000,0) size 4000x4000 label "Kitchen and dining area combined" uses kitchen
+  door on mid at 50% width 900
+}`;
+    const r = compile(src, { noCache: true });
+    const t = r.scene!.chrome!.tables!;
+    expect(r.scene!.width / 50).toBe(210);
+    expect(describePlan(src).sheet!.fits).toBe(true);
+    expect(overflow(src)).toEqual([]);
+    const ir = resolve(parse(src).plan!).ir;
+    const bound = planTableWidth({ ...tablesOf(ir), text: sheetText(ir.sheetText?.entries) }, SHEET_MM.ref * 50);
+    expect(bound).toBeCloseTo(t.right - t.left, 6);
+    // With a door onto the outside, its cell holds the word, clipped as drawn: still exact here.
+    const door = src.replace("door on mid", "door on shell at 10% width 900\n  door on mid");
+    const d = compile(door, { noCache: true }).scene!.chrome!.tables!;
+    const dir = resolve(parse(door).plan!).ir;
+    const dBound = planTableWidth({ ...tablesOf(dir), text: sheetText(dir.sheetText?.entries) }, SHEET_MM.ref * 50);
+    expect(d.openings!.rows.some((row) => row.rooms.includes("the outdoors"))).toBe(true);
+    expect(dBound).toBeCloseTo(d.right - d.left, 6);
+  });
+
+  it("a hand dimension that pushes the row out is cured by a coarser scale: auto-fit and 1:100", () => {
+    // Review round 2 of RM9.100: the dimension's line stands 1.5 m left of the building. At 1:50 it
+    // pushes the row 0.25 mm past A4; at 1:100 it stands half as far out on the sheet and the row fits.
+    const src = (scale: string) => `plan "Row" {
+  units mm
+  paper A4 portrait
+  ${scale}
+  schedule rooms
+  legend
+  notes "One note."
+  wall id=shell exterior thickness 200 { (0,0) (3000,0) (3000,4000) (0,4000) close }
+  room id=r at (0,0) size 3000x4000 label "Room" uses living
+  door on shell at 40% width 900
+  window on shell at 80% width 1200
+  outdoor id=p patio at (0,4200) size 3000x2000 label "Patio"
+  dim (0,0)->(0,4000) offset 1500
+}`;
+    const auto = compile(src(""), { noCache: true });
+    expect(describePlan(src("")).sheet).toMatchObject({ scale_denominator: 50, scale_auto: true, fits: true });
+    expect(describePlan(src("")).sheet!.drawing_fits).toBe(false);
+    const warned = overflow(src(""));
+    expect(warned.map((d) => d.code)).toEqual(["W_DRAWING_OVERFLOW"]);
+    const [w, room] = quoted(warned[0]!.message);
+    expect(Math.abs(w - room - grewBy(auto.scene!.width, 50, 210))).toBeLessThanOrEqual(0.01);
+    const coarser = compile(src("scale 1:100"), { noCache: true });
+    expect(coarser.scene!.width / 100).toBe(210);
+    expect(describePlan(src("scale 1:100")).sheet).toMatchObject({ fits: true });
+    expect(describePlan(src("scale 1:100")).sheet!.drawing_fits).toBeUndefined();
+    expect(overflow(src("scale 1:100"))).toEqual([]);
+  });
+
+  it("a dimension far left of the building is the drawing's overflow, quoted as the drawing", () => {
+    // Review round 2 of RM9.100: with the line 15 m out the row's room went negative and was quoted.
+    const src = `plan "Row" {
+  units mm
+  paper A4 portrait
+  scale 1:50
+  schedule rooms
+  legend
+  notes "One note."
+  wall id=shell exterior thickness 200 { (0,0) (3000,0) (3000,4000) (0,4000) close }
+  room id=r at (0,0) size 3000x4000 label "Room" uses living
+  door on shell at 40% width 900
+  window on shell at 80% width 1200
+  outdoor id=p patio at (0,4200) size 3000x2000 label "Patio"
+  dim (0,0)->(0,4000) offset 15000
+}`;
+    expect(describePlan(src).sheet).toMatchObject({ fits: true, drawing_fits: false });
+    const warned = overflow(src);
+    expect(warned.map((d) => d.code)).toEqual(["W_DRAWING_OVERFLOW"]);
+    expect(warned[0]!.message).toContain("everything drawn measures");
+    expect(warned[0]!.message).not.toContain("margin tables measure");
   });
 });
 
