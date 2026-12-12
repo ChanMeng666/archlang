@@ -169,6 +169,8 @@ export const DESCRIBE_KEYS: readonly string[] = [
   "voids",
   // `walls from rooms` (ADR 0028 §6): present only on a storey that derived a wall.
   "derived_walls",
+  // The routes (RM9.79): present only on a storey that writes one.
+  "routes",
   // The plan's section marks (RM6.1): present only on a plan that marks one.
   "sections",
   // The vertical datum. Conditional like `voids` — present only when the plan

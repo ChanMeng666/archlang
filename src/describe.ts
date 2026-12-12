@@ -33,6 +33,7 @@ import type {
   RFence,
   RWallsFromRooms,
   RSection,
+  RRoute,
   DerivedWallRow,
   RWall as RWallFact,
   OpeningPlacement,
@@ -104,6 +105,7 @@ import type {
   VoidSummary,
   OutdoorSummary,
   FenceSummary,
+  RouteSummary,
   SectionSummary,
   InstanceSummary,
   FreedomElement,
@@ -203,6 +205,7 @@ export type {
   VoidSummary,
   OutdoorSummary,
   FenceSummary,
+  RouteSummary,
   SectionSummary,
   VerticalReport,
   InstanceSummary,
@@ -765,6 +768,26 @@ function summarizeStorey(
     return { id: f.id, style: f.style, length_mm: r2(len), closed: f.closed };
   });
 
+  // The routes (RM9.79), every one whether or not the plan shows its kind: `show` is a drawing
+  // switch, so it never reaches the summary. The length is summed along the polyline as written.
+  const routes: RouteSummary[] = ir.elements.flatMap((e): RouteSummary[] => {
+    if (e.kind !== "route") return [];
+    const r = e as RRoute;
+    let len = 0;
+    for (let i = 0; i + 1 < r.points.length; i++) {
+      len += Math.hypot(r.points[i + 1]!.x - r.points[i]!.x, r.points[i + 1]!.y - r.points[i]!.y);
+    }
+    return [
+      {
+        id: r.id,
+        kind: r.routeKind,
+        ...(r.label !== undefined ? { label: r.label } : {}),
+        points: r.points.map((p) => ({ x: p.x, y: p.y })),
+        length_mm: r2(len),
+      },
+    ];
+  });
+
   // The section marks (RM6.1), as written: a resolved plan holds only marks that resolved clean,
   // since a refused one (`E_SECTION_AXIS`, `E_SECTION_LOOK`) stops the summary.
   const sections: SectionSummary[] = ir.elements.flatMap((e): SectionSummary[] => {
@@ -960,6 +983,8 @@ function summarizeStorey(
     ...(voids.length > 0 ? { voids } : {}),
     ...(outdoor.length > 0 ? { outdoor } : {}),
     ...(fences.length > 0 ? { fences } : {}),
+    // Append-only: present only on a storey that writes a `route` (RM9.79), shown or not.
+    ...(routes.length > 0 ? { routes } : {}),
     // Append-only: present only on a storey that `walls from rooms` derived walls for.
     ...(derivedRows.length > 0 ? { derived_walls: derivedRows } : {}),
     // Append-only: present only on a plan that marks a section. Whole-plan: `summarizeResolved`

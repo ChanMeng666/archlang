@@ -235,6 +235,7 @@ export const ELEMENT_KIND_STAGES: Readonly<Record<ResolvedElement["kind"], Autho
     furniture: "fixtures",
     dim: "drafting",
     section: "drafting",
+    route: "drafting",
   });
 
 /** What {@link keepStage} needs: the kind of the element an id names, if any. */

@@ -1,0 +1,289 @@
+/**
+ * `route [id=…] <ped|veh|fire|service> (x,y) (x,y) … [label "…"]` — a route across the plan
+ * (DS16; RM9.79, #1382): a pedestrian, vehicle, fire-access or service route, as a polyline in plan
+ * millimetres.
+ *
+ * ## Hidden unless its kind is shown
+ *
+ * A route draws nothing by default. The plan-level `show route <kind>` (`PlanNode.showRoutes`) draws
+ * every route of that kind on the ordinary sheet; a DS17 `diagram` will reuse the same words. A
+ * route that is not shown reports no {@link ElementDef.bounds} (so it stays out of `drawingBounds`,
+ * the sheet fit and the drawing budget) and hands its points to {@link ElementDef.measures} instead,
+ * so the resolver still holds every coordinate to the modelling range. `describe().routes[]` lists
+ * every route, shown or not, and `show` is never read by `describe()` or `lint()`: switching it moves
+ * the drawing and the sheet-fit verdicts only (SR-D10).
+ *
+ * ## What it draws
+ *
+ * Per kind ({@link ROUTE_STYLES}): `service` a thin dashed line with no arrows; `ped`, `veh` and
+ * `fire` a solid line in a thin, medium and heavy pen, with an arrowhead at the middle of each
+ * segment pointing the way the points are written (DS16: the arrow takes its direction from the
+ * segment). The label runs along the longest segment (the first, on a tie), upright, beside the line.
+ * Each kind lands on its own CAD layer under the site prefix (`L-SITE-PED`, `-VEH`, `-FIRE`,
+ * `-SERVICE`); the LEGEND gets one row per kind shown. It draws on the `annotations` pass, over the
+ * building, and the label placer reads it as ground (`underLabels`): a shown route never moves a
+ * room's name.
+ *
+ * ## What it is not
+ *
+ * A line and nothing else. It hosts no opening, joins no graph, takes no part in any clearance rule
+ * and implies no easement, right of way, capacity or other fact beyond its points. Its points are
+ * taken as written, never grid-snapped (as a `dim`'s or a `section`'s), so `length_mm` is the length
+ * of the polyline the author wrote.
+ */
+
+import type { ExprPoint, Point, RouteKind, RouteNode } from "../ast.js";
+import { ROUTE_KINDS } from "../ast.js";
+import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
+import type { LineWeight, RenderSizes, SceneNode } from "../scene.js";
+import { weightWidth } from "../scene.js";
+import type { RRoute } from "../ir.js";
+import type { Theme } from "../theme.js";
+import { add, length, mul, normal, sub } from "../geometry.js";
+import { dashedPattern } from "./glyph-lib.js";
+import { failExpected } from "../clause-order.js";
+
+/** How one route kind draws: its pen, its dash, whether it carries arrows, and its CAD layer. */
+export interface RouteStyle {
+  weight: LineWeight;
+  dashed: boolean;
+  arrows: boolean;
+  layer: string;
+  /** The LEGEND row's name. */
+  legend: string;
+}
+
+/** The kinds' drawing conventions, in {@link ROUTE_KINDS} order. */
+export const ROUTE_STYLES: Readonly<Record<RouteKind, RouteStyle>> = Object.freeze({
+  ped: { weight: "thin", dashed: false, arrows: true, layer: "L-SITE-PED", legend: "pedestrian route" },
+  veh: { weight: "medium", dashed: false, arrows: true, layer: "L-SITE-VEH", legend: "vehicle route" },
+  fire: { weight: "heavy", dashed: false, arrows: true, layer: "L-SITE-FIRE", legend: "fire access route" },
+  service: { weight: "thin", dashed: true, arrows: false, layer: "L-SITE-SERVICE", legend: "service route" },
+});
+
+/** Every CAD layer a route can land on, in {@link ROUTE_KINDS} order: the label placer skips them. */
+export const ROUTE_LAYERS: readonly string[] = ROUTE_KINDS.map((k) => ROUTE_STYLES[k].layer);
+
+/** An arrowhead's length along its segment, in dimension-font heights; its half-width is half that. */
+const ARROW = 1;
+/** The label's centre off the line, in dimension-font heights: clear of an arrowhead's wing. */
+const LABEL_GAP = 1.2;
+
+/** A segment shorter than this many arrowhead lengths draws no arrowhead. */
+const ARROW_MIN_RUN = 2;
+
+/** The primitives one segment draws at most: its line and an arrowhead's two strokes. */
+const SEGMENT_PRIMITIVES = 3;
+
+/** The paint of a route stroke of `kind`: the pen, and the dash a dashed kind both names and carries. */
+function strokeNode(kind: RouteKind, a: Point, b: Point, theme: Theme, sizes: RenderSizes, dashed: boolean): SceneNode {
+  const st = ROUTE_STYLES[kind];
+  return {
+    layer: "annotations",
+    prim: { t: "line", a, b },
+    lineWeight: st.weight,
+    // A dashed stroke names its line type AND carries the pattern it resolves to, so the SVG
+    // (which follows the name) and the PDF (which follows the number) draw one dash.
+    ...(dashed ? { lineType: "dashed" as const } : {}),
+    paint: {
+      fill: "none",
+      stroke: theme.annotation,
+      width: weightWidth(st.weight, sizes),
+      ...(dashed ? { dash: dashedPattern(sizes) } : {}),
+    },
+  };
+}
+
+/**
+ * One segment `a`→`b` of a `kind` route as drawn: its line and, for a kind with arrows on a segment
+ * long enough to hold one, an arrowhead at its middle pointing from `a` to `b`. On the annotations
+ * pass with no CAD layer; {@link route}'s `render` puts it on its kind's layer, and the LEGEND swatch
+ * draws it as it is. Empty for a segment of zero length.
+ */
+export function routeSegmentNodes(kind: RouteKind, a: Point, b: Point, theme: Theme, sizes: RenderSizes): SceneNode[] {
+  const run = length(sub(b, a));
+  if (!(run > 0)) return [];
+  const st = ROUTE_STYLES[kind];
+  const nodes = [strokeNode(kind, a, b, theme, sizes, st.dashed)];
+  const h = ARROW * sizes.dimFont;
+  if (st.arrows && run >= ARROW_MIN_RUN * h) {
+    const u = mul(sub(b, a), 1 / run);
+    const n = normal(u);
+    const tip = add(add(a, mul(sub(b, a), 0.5)), mul(u, h / 2));
+    const back = add(tip, mul(u, -h));
+    nodes.push(
+      strokeNode(kind, tip, add(back, mul(n, h / 2)), theme, sizes, false),
+      strokeNode(kind, tip, add(back, mul(n, -h / 2)), theme, sizes, false),
+    );
+  }
+  return nodes;
+}
+
+/** The index of the longest segment of `points` (the first on a tie), or -1 when every one is zero. */
+export function longestSegment(points: readonly Point[]): number {
+  let best = -1;
+  let bestLen = 0;
+  for (let i = 0; i + 1 < points.length; i++) {
+    const len = length(sub(points[i + 1]!, points[i]!));
+    if (len > bestLen) {
+      best = i;
+      bestLen = len;
+    }
+  }
+  return best;
+}
+
+/** The label of a route drawn along segment `a`→`b`: upright, centred beside the line's middle. */
+function labelNode(value: string, a: Point, b: Point, theme: Theme, sizes: RenderSizes): SceneNode {
+  const run = length(sub(b, a));
+  let dir = mul(sub(b, a), 1 / run);
+  // Upright: a run that reads right-to-left (or bottom-to-top past the vertical) is read from its
+  // other end, as a dimension's number is.
+  let angle = (Math.atan2(dir.y, dir.x) * 180) / Math.PI;
+  if (angle > 90) {
+    angle -= 180;
+    dir = mul(dir, -1);
+  } else if (angle < -90) {
+    angle += 180;
+    dir = mul(dir, -1);
+  }
+  // Above the line as the text reads: the reading direction turned a quarter anticlockwise on the page.
+  const above = { x: dir.y, y: -dir.x };
+  const mid = add(a, mul(sub(b, a), 0.5));
+  return {
+    layer: "annotations",
+    prim: {
+      t: "text",
+      at: add(mid, mul(above, LABEL_GAP * sizes.dimFont)),
+      value,
+      size: sizes.dimFont,
+      anchor: "middle",
+      baseline: "central",
+      ...(angle !== 0 ? { rotate: angle } : {}),
+    },
+    paint: { fill: theme.annotation },
+  };
+}
+
+export const route: ElementDef = {
+  kind: "route",
+  keyword: "route",
+  // `set` applies no bare word to this kind: its resolver reads nothing from `ctx.defaults`.
+  setWords: {},
+  doc: "A route across the plan (pedestrian, vehicle, fire access or service). Drawn only when the plan writes `show route <kind>`.",
+  params: [
+    {
+      name: "kind",
+      type: ROUTE_KINDS.join("|"),
+      doc: "What the route is: it picks the line, the CAD layer and the legend row.",
+    },
+    { name: "points", type: "point…", doc: "The polyline's vertices (x, y) in mm, at least two, in travel order." },
+    {
+      name: "label",
+      type: "string",
+      optional: true,
+      doc: "Printed along the longest segment when the route is shown.",
+    },
+  ],
+
+  /**
+   * `route` starts a statement only before a kind word, or before `id=`: `room id=route`,
+   * `let route = 1`, a component named `route` and its call parse as they always did.
+   */
+  contextual(ctx: ParseCtx): boolean {
+    const next = ctx.peek(1);
+    if (next.type !== "ident") return false;
+    if ((ROUTE_KINDS as readonly string[]).includes(next.value)) return true;
+    return next.value === "id" && ctx.peek(2).type === "equals";
+  },
+
+  parse(ctx: ParseCtx): RouteNode {
+    const kw = ctx.eatKeyword("route");
+    const id = ctx.parseIdOpt();
+    const word = ctx.peek();
+    if (word.type !== "ident" || !(ROUTE_KINDS as readonly string[]).includes(word.value)) {
+      failExpected(
+        ctx,
+        `Expected a route kind (${ROUTE_KINDS.join("|")}) but found ${word.value ? `"${word.value}"` : word.type}`,
+        ROUTE_KINDS,
+        { t: word, near: ROUTE_KINDS },
+      );
+    }
+    ctx.next();
+    const points: ExprPoint[] = [];
+    while (ctx.isType("lparen")) points.push(ctx.parsePoint());
+    if (points.length < 2) ctx.fail("A route needs at least two points", kw);
+    const node: RouteNode = { kind: "route", id, routeKind: word.value as RouteKind, points, line: kw.line };
+    if (ctx.isKeyword("label")) {
+      ctx.next();
+      node.label = ctx.parseStringExpr();
+    }
+    return node;
+  },
+
+  idPrefix: () => "route",
+
+  resolve(node, ctx: ResolveCtx): RRoute {
+    const n = node as RouteNode;
+    // Taken as written, never snapped: the route's length is the polyline the author wrote.
+    const points = n.points.map((p) => ctx.evalPt(p));
+    const out: RRoute = {
+      kind: "route",
+      id: ctx.id,
+      routeKind: n.routeKind,
+      points,
+      ...(n.label !== undefined ? { label: ctx.evalStr(n.label) } : {}),
+      span: n.span,
+    };
+    // A non-finite point draws nothing, so it is never shown: the range check then reads every
+    // point through `measures()` whether or not the kind is shown, and reports it in one wording.
+    const finite = points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+    if (finite && ctx.shownRoutes?.includes(n.routeKind)) out._shown = true;
+    return out;
+  },
+
+  /** A shown route's points: they join the drawing's extent. A hidden route contributes none. */
+  bounds(resolved): Point[] {
+    const r = resolved as RRoute;
+    return r._shown ? r.points.map((p) => ({ ...p })) : [];
+  },
+
+  /**
+   * A hidden route's coordinates, held to the modelling range though nothing draws them. A shown
+   * route lists them in {@link route}'s `bounds` instead; its arrowheads and label are a fixed
+   * paper size off its points.
+   */
+  measures(resolved): number[] {
+    const r = resolved as RRoute;
+    return r._shown ? [] : r.points.flatMap((p) => [p.x, p.y]);
+  },
+
+  /** Nothing when hidden; shown, per segment its line and an arrowhead's two strokes, and the label. */
+  drawCost(resolved): number {
+    const r = resolved as RRoute;
+    if (!r._shown) return 0;
+    return SEGMENT_PRIMITIVES * Math.max(0, r.points.length - 1) + (r.label !== undefined ? 1 : 0);
+  },
+
+  render(resolved, ctx: RenderCtx): SceneNode[] {
+    const r = resolved as RRoute;
+    if (!r._shown) return [];
+    const { theme, sizes } = ctx;
+    const layerName = ROUTE_STYLES[r.routeKind].layer;
+    const nodes: SceneNode[] = [];
+    for (let i = 0; i + 1 < r.points.length; i++) {
+      nodes.push(...routeSegmentNodes(r.routeKind, r.points[i]!, r.points[i + 1]!, theme, sizes));
+    }
+    const at = longestSegment(r.points);
+    if (r.label !== undefined && r.label !== "" && at >= 0) {
+      nodes.push(labelNode(r.label, r.points[at]!, r.points[at + 1]!, theme, sizes));
+    }
+    return nodes.map((n) => ({ ...n, layerName }));
+  },
+
+  /** The frame's action on a route: its points map; it has no handed fact. */
+  transform(resolved, t: TransformCtx): RRoute {
+    const el = resolved as RRoute;
+    return { ...el, id: t.id, points: el.points.map((p) => t.point(p)) };
+  },
+};

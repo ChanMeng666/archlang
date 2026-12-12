@@ -730,6 +730,21 @@ const POSITIVE: Snippet[] = [
       `  room id=a at (0,0) size 6000x4000\n  section B (2000,-1000)->(2000,5000) look west\n  section 2 (-1000,1000)->(7000,1000) look south`,
     ),
   },
+  // --- route (RM9.79) ----------------------------------------------------------
+  {
+    keyword: "route",
+    note: "the id, a kind word, a point list and a label; drawn by `show route <kind>`",
+    src: plan(
+      `  room id=a at (0,0) size 6000x4000\n  route id=t service (0,5000) (6000,5000) (6000,6000) label "Trench"\n  show route service`,
+    ),
+  },
+  {
+    keyword: "route",
+    note: "the other three kinds, hidden: no `show`",
+    src: plan(
+      `  room id=a at (0,0) size 6000x4000\n  route ped (0,-500) (6000,-500)\n  route veh (0,-1000) (6000,-1000)\n  route fire (0,-1500) (6000,-1500)`,
+    ),
+  },
   // --- site boundary ---------------------------------------------------------
   {
     keyword: "site",

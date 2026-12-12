@@ -52,6 +52,8 @@ import type { HatchSpec } from "./hatches.js";
 import { floorMaterialsUsed, groundSwatchFrame, hatchedWalls, hatchesUsed, hatchId, NEW_WORK_FILL } from "./hatches.js";
 import type { ROutdoor, RFurniture, RRoom } from "./ir.js";
 import { WINDOW_KINDS, type WindowKind } from "./grammar/tokens.js";
+import { ROUTE_KINDS, type RouteKind } from "./ast.js";
+import { ROUTE_STYLES, routeSegmentNodes } from "./elements/route.js";
 import { groundMaterialsUsed, groundTintUnder } from "./elements/outdoor.js";
 import { floorWash } from "./elements/room.js";
 import { doorSwatch } from "./elements/door-panels.js";
@@ -336,8 +338,9 @@ export interface LegendEntry {
   /** `material` draws the wall hatch pattern; `fixture` draws the fixture plan symbol;
    *  `demolished` draws a dashed wall outline (a `status demolish` wall, as the plan draws it);
    *  `new` a solid swatch in the wall pen (a `status new` wall, as the plan draws it);
-   *  `opening` draws a window kind's or a `glazed_sliding` door's own symbol. */
-  kind: "material" | "fixture" | "demolished" | "new" | "opening";
+   *  `opening` draws a window kind's or a `glazed_sliding` door's own symbol;
+   *  `route` draws a shown route kind's line, as the plan draws it (RM9.79). */
+  kind: "material" | "fixture" | "demolished" | "new" | "opening" | "route";
   /** Stable identity (the hatch pattern id, the fixture category, `demolish`, `new`, or the kind word). */
   key: string;
   /** The printed name. */
@@ -348,6 +351,8 @@ export interface LegendEntry {
   category?: string;
   /** The window kind whose symbol fills the swatch; absent on the door's row (`opening` entries). */
   windowKind?: WindowKind;
+  /** The route kind whose line fills the swatch (`route` entries only). */
+  routeKind?: RouteKind;
   /**
    * The pen a `demolished` or `new` swatch is drawn in, when the walls are drawn in a pen other than
    * the drawing's (`style wall { stroke }`), so the swatch is the wall as drawn. Absent, the
@@ -396,6 +401,10 @@ function hatchName(h: HatchSpec, text: SheetText): string {
  *    who has no row for them. A plan that writes none has no such row, and the older door kinds
  *    have none, which keeps their legends where they are.
  *
+ * 5. **Routes** — one row per route kind the storey draws (a `route` whose kind the plan shows,
+ *    RM9.79), in {@link ROUTE_KINDS} order, after the opening rows. A plan that shows none has no
+ *    such row.
+ *
  * `text` words each row. An opening row with an authored kind is that word alone: German compounds,
  * so a word + ` window` would be wrong, and the row's swatch already shows which it is.
  *
@@ -408,7 +417,7 @@ export function legendEntries(
   hatches: readonly HatchSpec[],
   furniture: readonly RFurniture[],
   demolished = false,
-  openings: readonly { kind: string; windowKind?: string; doorKind?: string }[] = [],
+  openings: readonly { kind: string; windowKind?: string; doorKind?: string; routeKind?: string; _shown?: true }[] = [],
   text: SheetText = PLAIN_SHEET_TEXT,
   newWalls = false,
   fixtures = true,
@@ -434,6 +443,10 @@ export function legendEntries(
   if (openings.some((o) => o.doorKind === "glazed_sliding")) {
     const name = text.has("glazed_sliding") ? text.word("glazed_sliding") : "glazed_sliding door";
     out.push({ kind: "opening", key: "glazed_sliding", name });
+  }
+  const routes = new Set(openings.filter((o) => o.kind === "route" && o._shown).map((o) => o.routeKind));
+  for (const k of ROUTE_KINDS) {
+    if (routes.has(k)) out.push({ kind: "route", key: `route ${k}`, name: ROUTE_STYLES[k].legend, routeKind: k });
   }
   return out;
 }
@@ -595,11 +608,14 @@ function typeColumn(rows: readonly OpeningRow[]): number {
 /** The column a word of `chars` characters fills, with one font of padding: {@link charsIn} undone. */
 const wordsColumn = (chars: number): number => FONT + chars * textWidth("x", FONT);
 
-/** The LEGEND's name column. An opening row's name comes from the closed kind vocabulary, so it
- *  may widen the column, as a long TYPE word does; no other row's does, so a legend with none
- *  keeps its width. */
+/** The LEGEND's name column. An opening or route row's name comes from a closed kind vocabulary,
+ *  so it may widen the column, as a long TYPE word does; no other row's does, so a legend with
+ *  neither keeps its width. */
 function legendNameColumn(entries: readonly LegendEntry[]): number {
-  const longest = entries.reduce((n, e) => (e.kind === "opening" ? Math.max(n, e.name.length) : n), 0);
+  const longest = entries.reduce(
+    (n, e) => (e.kind === "opening" || e.kind === "route" ? Math.max(n, e.name.length) : n),
+    0,
+  );
   return Math.max(LEGEND_NAME, wordsColumn(longest));
 }
 
@@ -840,7 +856,7 @@ export function planLegend(input: {
   walls: readonly { material: string; hatchScale: number; hatchAngle: number; status?: string }[];
   furniture: readonly RFurniture[];
   outdoor?: readonly ROutdoor[];
-  elements?: readonly { kind: string; windowKind?: string; doorKind?: string }[];
+  elements?: readonly { kind: string; windowKind?: string; doorKind?: string; routeKind?: string; _shown?: true }[];
 }): LegendEntry[] | null {
   // The storey as drawn (B3b): a `status demolish` wall draws no poché, and adds the legend's
   // `demolished` row; a `status new` one draws the solid wall pen and adds the `new` row
@@ -1381,6 +1397,11 @@ function legendNodes(
       // As a fixture's: the drawing's own symbol, re-tagged onto the annotation pass.
       const glyph = e.windowKind ? windowSwatch(e.windowKind, box, theme, sizes) : doorSwatch(box, theme, sizes);
       out.push(...glyph.map((n) => ({ ...n, layer: "annotations" as const })));
+    } else if (e.kind === "route" && e.routeKind) {
+      // The route's own line across the swatch, as `route.render` draws a segment: the pen, the
+      // dash, and an arrowhead for a kind that carries one. On the annotation layer, like the table.
+      const y = box.y + box.h / 2;
+      out.push(...routeSegmentNodes(e.routeKind, { x: box.x, y }, { x: box.x + box.w, y }, theme, sizes));
     } else if (e.kind === "demolished") {
       // A wall drawn as the plan draws a demolished one: its outline in the wall pen, dashed,
       // with no poché (`toScene`'s second `lowerWallSet` call).

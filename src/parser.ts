@@ -38,6 +38,7 @@ import type {
   Hemisphere,
   NorthCardinal,
   RepeatedSettingSlot,
+  RouteKind,
   ScheduleSubject,
   SiteField,
   StripDir,
@@ -48,6 +49,7 @@ import {
   HEMISPHERES,
   LEVEL_SHARED_KINDS,
   NORTH_DIRS,
+  ROUTE_KINDS,
   SCHEDULE_SUBJECTS,
   SITE_FIELDS,
   STRIP_DIRS,
@@ -860,6 +862,10 @@ class Parser {
           this.parseDatumSetting(plan, start);
           continue;
         }
+        if (this.atShowRoute()) {
+          this.parseShowRoute(plan);
+          continue;
+        }
         switch (t.value) {
           case "units":
             this.parseUnitsSetting(plan);
@@ -1060,6 +1066,46 @@ class Parser {
       (n.type === "number" || n.type === "minus") &&
       n.line === kw.line
     );
+  }
+
+  /**
+   * Does `show route` start here? `show` is contextual, never a `STATEMENT_STARTS` word: `room
+   * id=show`, `let show = 1` and a macro call `show()` keep parsing. `route` must follow on the line.
+   */
+  private atShowRoute(): boolean {
+    const [kw, route] = [this.peek(), this.peek(1)];
+    return (
+      kw.type === "ident" &&
+      kw.value === "show" &&
+      route.type === "ident" &&
+      route.value === "route" &&
+      route.line === kw.line
+    );
+  }
+
+  /**
+   * `show route <kind>` (RM9.79) — draw every `route` of that kind on the plan. The kind is closed
+   * (`ROUTE_KINDS`); an unknown word fails with the list and a did-you-mean, on the word. Repeats
+   * are idempotent, and each kind is its own switch, so `show route ped` and `show route fire`
+   * compose. A drawing switch only: `describe()` and `lint()` never read it.
+   */
+  private parseShowRoute(plan: PlanNode): void {
+    this.next();
+    this.next();
+    const word = this.peek();
+    if (word.type !== "ident" || !(ROUTE_KINDS as readonly string[]).includes(word.value)) {
+      const hint = word.type === "ident" ? closest(word.value, [...ROUTE_KINDS]) : undefined;
+      this.fail(
+        `Expected a route kind after \`show route\` but found ${describe(word)}${hint ? ` — did you mean "${hint}"?` : ""}` +
+          ` (available: ${ROUTE_KINDS.join(", ")})`,
+        word,
+        { expected: ROUTE_KINDS },
+      );
+    }
+    this.next();
+    const kind = word.value as RouteKind;
+    const shown = plan.showRoutes ?? [];
+    if (!shown.includes(kind)) plan.showRoutes = [...shown, kind];
   }
 
   /** The storey number after `datum level`: a whole number, negative allowed, as `level <n>` reads it. */
@@ -2435,6 +2481,16 @@ class Parser {
       while (!this.isType("rcurly") && !this.isType("eof")) this.next();
       if (this.isType("rcurly")) this.next();
       const msg = "`sheet text` is a plan-level statement: write it once, outside any `level`, `component` or block";
+      this.report({ severity: "error", message: msg, code: "E_PARSE", span: this.spanFrom(start) });
+      return { kind: "error", id: "", line: t.line, message: msg };
+    }
+    // `show route <kind>` switches the whole sheet's drawing (RM9.79), so it is plan-level only, as
+    // `sheet text` is: inside a `level`, a component or a block it is read and refused.
+    if (this.atShowRoute()) {
+      this.next();
+      this.next();
+      if (this.isType("ident") && this.peek().line === t.line) this.next();
+      const msg = "`show route` is a plan-level statement: write it outside any `level`, `component` or block";
       this.report({ severity: "error", message: msg, code: "E_PARSE", span: this.spanFrom(start) });
       return { kind: "error", id: "", line: t.line, message: msg };
     }

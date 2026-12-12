@@ -96,6 +96,7 @@ import { GridIndex } from "./geometry/grid-index.js";
 import { pointInPolygon, polygonBounds, rectAreaOutside, rectInsidePolygon } from "./geometry/polygon.js";
 import { ROOF_LAYER } from "./elements/roof.js";
 import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
+import { ROUTE_LAYERS } from "./elements/route.js";
 import type { ResolvedPlan } from "./ir.js";
 import type { RenderSizes, SceneNode, ScenePrim } from "./scene.js";
 import { textWidth } from "./text-metrics.js";
@@ -725,6 +726,10 @@ export function wrapLabels(
  * is something a room name can collide with. The surfaces themselves ride the `floor` pass; the
  * last test catches the rails and the fences, which ride `furniture`.
  *
+ * A shown `route` (RM9.79) is read the same way, its label included: it is an overlay on the
+ * drawing, and showing it must not move a room's name (`show` moves no `lint()` fact but the
+ * sheet fit's).
+ *
  * Note what is NOT skipped: an `outdoor` LABEL, which rides `labels` like a room's. Two names
  * printed on top of each other is exactly the collision this pass exists for, so a room label
  * does move off a terrace's name.
@@ -732,6 +737,7 @@ export function wrapLabels(
 export function underLabels(n: SceneNode): boolean {
   if (n.layer === "floor" || n.layer === "wallFill" || n.layer === "wallFace") return true;
   if (n.layerName === ROOF_LAYER) return true;
+  if (n.layerName !== undefined && ROUTE_LAYERS.includes(n.layerName)) return true;
   return n.layer !== "labels" && n.layerName !== undefined && OUTDOOR_LAYERS.includes(n.layerName);
 }
 

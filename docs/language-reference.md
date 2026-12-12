@@ -3072,6 +3072,35 @@ enclosure round the pool — which is the drawing saying what the model does not
 obstructs nothing, water included — and a `picket` street frontage that stops either side of
 the path and the drive.
 
+### Route — a way across the site
+
+```
+route [id=<id>] ped|veh|fire|service (x,y) (x,y) … [label "…"]
+show route ped|veh|fire|service
+```
+
+A polyline of two or more points that says how something crosses the site: people (`ped`),
+vehicles (`veh`), fire appliances (`fire`) or buried services (`service`, a trench or a duct).
+A route is **hidden by default**: it draws nothing and does not grow the page until the plan
+says `show route <kind>` at plan level, once per kind it wants drawn. Shown, `ped`, `veh` and
+`fire` draw as thin, medium and heavy lines with a direction arrow at the middle of each
+segment, pointing the way the points are written; `service` draws dashed, with no arrows. The
+label runs along the longest segment (the first, when two tie), and the legend gains one row
+per kind shown. In DXF each kind has its own layer: `L-SITE-PED`, `L-SITE-VEH`, `L-SITE-FIRE`
+and `L-SITE-SERVICE`, the last with the `DASHED` linetype.
+
+`describe --json` reports every route, shown or not, so the drawing switch never changes what
+the plan says:
+
+```json
+"routes": [ { "id": "trench", "kind": "service", "label": "Water, sewage, power, Ethernet (planned)",
+  "points": [ { "x": 60900, "y": 9000 }, { "x": 60900, "y": 13500 }, { "x": 57400, "y": 13500 },
+    { "x": 57400, "y": 15230 } ], "length_mm": 9730 } ]
+```
+
+`length_mm` is the sum of the segment lengths. A route records a line and nothing else: it
+claims no easement or right of way, and no capacity.
+
 ### Section mark — where a section cuts the plan
 
 ```
@@ -3733,7 +3762,7 @@ stays outside (and applies to **every** level):
 
 - every plan **setting** — `units`, `grid`, `paper`, `scale`, `height`, `north`, `site`,
   `dims`, `title`, `axes`, `schedule`, `legend`, `notes`, `accTitle`/`accDescr`,
-  `theme`/`style` and `sheet text`;
+  `theme`/`style`, `show route` and `sheet text`;
 - **declarations** — `component` and `import`;
 - the **plan-global scope** — `let` bindings and `set` defaults;
 - a `keep stacked`, and a plan-level `section` mark (drawn on the lowest storey).

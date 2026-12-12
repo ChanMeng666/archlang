@@ -6,7 +6,7 @@
  */
 
 import type { Token } from "./lexer.js";
-import type { AstElement, ElementKind, ExprPoint, NorthDir, Point } from "./ast.js";
+import type { AstElement, ElementKind, ExprPoint, NorthDir, Point, RouteKind } from "./ast.js";
 import type { Expr, ParseExprOpts, Value } from "./expr.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import type { ResolvedElement, RWall, RRoom } from "./ir.js";
@@ -189,6 +189,11 @@ export interface ResolveCtx {
    * `section`'s `look`). Optional (append-only); absent means `up`.
    */
   north?: NorthDir;
+  /**
+   * The route kinds the plan shows (`show route <kind>`, RM9.79), for a `route` that draws only
+   * when its kind is shown. Optional (append-only); absent means none.
+   */
+  shownRoutes?: readonly RouteKind[];
   /**
    * The binding a length expression squares (`W*W`, or a name bound to a value `W*W` made), read
    * off the current environment without evaluating anything (`squaredName`, `src/expr.ts`); for

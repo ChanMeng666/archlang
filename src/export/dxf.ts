@@ -66,6 +66,8 @@ import { AREA_BASIS_NOTE, DIM_TICK, doorLeafPen, layerOf, weightWidth } from "..
 import { sizesAtScale } from "../sheet.js";
 import { VIEW_LAYER_NAMES } from "../view/paint.js";
 import { VOID_RAIL_LAYER } from "../elements/void.js";
+import { ROUTE_STYLES } from "../elements/route.js";
+import { ROUTE_KINDS, type RouteKind } from "../ast.js";
 import { minorArcDegrees } from "../geometry.js";
 import { DEFAULT_MATERIAL, dxfPatternName, type HatchSpec, isSolidFill, NEW_WORK_FILL } from "../hatches.js";
 import {
@@ -452,6 +454,8 @@ interface DxfLayer {
   name: string;
   color: number;
   pen: LayerPen;
+  /** The layer's own linetype (group 6); absent, `CONTINUOUS`. */
+  ltype?: string;
 }
 
 /** A layer's pen: a step of the {@link LineWeight} ramp, or the door pen ({@link doorLeafPen}). */
@@ -584,6 +588,20 @@ const RAIL_LAYER: DxfLayer = { name: VOID_RAIL_LAYER, color: 8, pen: "extraThin"
  *  {@link wallLayerOf} (an `existing` wall, or one with no status, where it always was). */
 const standingLayerOf = (w: SceneWall): string => (w.status === "new" ? NEW_WALL_LAYER.name : wallLayerOf(w));
 
+/**
+ * The route layers (RM9.79), one per kind under the site prefix, declared only on a drawing that
+ * draws a route of that kind, so every other DXF is byte-identical. The pen is the kind's own; a
+ * `service` route's layer takes the `DASHED` linetype its entities are drawn in. Colours: green for
+ * people, grey for vehicles, red for fire access, blue for services.
+ */
+const ROUTE_LAYER_COLORS: Readonly<Record<RouteKind, number>> = { ped: 3, veh: 8, fire: 1, service: 5 };
+const ROUTE_DXF_LAYERS: DxfLayer[] = ROUTE_KINDS.map((k) => ({
+  name: ROUTE_STYLES[k].layer,
+  color: ROUTE_LAYER_COLORS[k],
+  pen: ROUTE_STYLES[k].weight,
+  ...(ROUTE_STYLES[k].dashed ? { ltype: "DASHED" } : {}),
+}));
+
 /** The LAYER rows this drawing declares: the static AIA set, plus `A-WALL`, the remodel wall
  *  layers, the railing layer and any `V-` view layer only when an entity actually references it (see
  *  {@link VIEW_LAYER_STYLES}). */
@@ -595,6 +613,7 @@ function layerRows(used: ReadonlySet<string>): DxfLayer[] {
   const [extr, intr, ...rest] = AIA_LAYERS;
   const remodel = [NEW_WALL_LAYER, DEMO_WALL_LAYER].filter((l) => used.has(l.name));
   const rail = used.has(RAIL_LAYER.name) ? [RAIL_LAYER] : [];
+  const routes = ROUTE_DXF_LAYERS.filter((l) => used.has(l.name));
   return [
     ...(used.has(PLAIN_WALL_LAYER.name) ? [PLAIN_WALL_LAYER] : []),
     extr!,
@@ -602,6 +621,7 @@ function layerRows(used: ReadonlySet<string>): DxfLayer[] {
     ...remodel,
     ...rest,
     ...rail,
+    ...routes,
     ...extra,
   ];
 }
@@ -1020,18 +1040,18 @@ function tablesSection(ids: FixedHandles, rows: TableRows): string {
   // LAYER table (AIA names, colours and lineweights) so entities reference real layers. Layer `0`
   // is the format's own; every row names the `Normal` plot style (390).
   tableHead(p, "LAYER", ids.layerTable, 1 + rows.layers.length);
-  const layerRow = (handle: string, name: string, color: number, lineweight: number): void => {
+  const layerRow = (handle: string, name: string, color: number, lineweight: number, ltype = "CONTINUOUS"): void => {
     rowHead(p, "LAYER", handle, ids.layerTable, "AcDbLayerTableRecord");
     p(2, name);
     p(70, 0);
     p(62, color);
-    p(6, "CONTINUOUS");
+    p(6, ltype);
     p(370, lineweight);
     p(390, ids.plotStyleNormal);
   };
   layerRow(ids.layerZero, "0", 7, -3);
   for (const { layer, handle } of rows.layers) {
-    layerRow(handle, layer.name, layer.color, dxfLineweight(layerPenMm(layer.pen)));
+    layerRow(handle, layer.name, layer.color, dxfLineweight(layerPenMm(layer.pen)), layer.ltype);
   }
   p(0, "ENDTAB");
   // STYLE table: `Standard` (the style every TEXT uses by default) on Arial. With no STYLE

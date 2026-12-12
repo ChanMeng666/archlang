@@ -20,6 +20,7 @@ import type {
   Point,
   RelAlign,
   RelDir,
+  RouteKind,
   SiteNode,
   SiteNodeWithoutStreet,
   SheetTextNode,
@@ -837,6 +838,21 @@ export interface RFence extends RBase {
   closed: boolean;
 }
 
+/**
+ * A resolved `route` (DS16; RM9.79): a polyline of plan points with a kind and an optional label.
+ * Not drawn, and kept out of the drawing's extent, unless the plan shows its kind
+ * ({@link RRoute._shown}); `describe().routes[]` reports it either way.
+ */
+export interface RRoute extends RBase {
+  kind: "route";
+  routeKind: RouteKind;
+  points: Point[];
+  label?: string;
+  /** Set when the plan writes `show route <kind>` for this route's kind: it draws, and its points
+   *  join the drawing's extent. Absent otherwise; never read by `describe()` or `lint()`. */
+  _shown?: true;
+}
+
 export type ResolvedElement =
   | RWall
   | RRoom
@@ -854,7 +870,8 @@ export type ResolvedElement =
   | ROutdoor
   | RFence
   | RWallsFromRooms
-  | RSection;
+  | RSection
+  | RRoute;
 
 /** One `describe().derived_walls[]` row: a derived wall before coexistence (ADR 0028 §6). */
 export interface DerivedWallRow {

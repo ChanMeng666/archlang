@@ -349,6 +349,10 @@ export function statementText(s: LeafStatement): Doc {
       }
     case "section":
       return `section ${s.name} ${ptStr(s.from)}->${ptStr(s.to)} look ${s.look}`;
+    case "route": {
+      const label = s.label ? ` label ${exprStr(s.label)}` : "";
+      return `route ${id}${s.routeKind} ${s.points.map(ptStr).join(" ")}${label}`;
+    }
     case "let":
       return s.value.t === "fnlit"
         ? `let ${s.name}(${s.value.params.join(", ")}) = ${exprStr(s.value.body)}`

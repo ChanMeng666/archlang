@@ -115,6 +115,7 @@ export {
   REL_DIRS,
   REL_DIR_AXIS,
   REPEATED_SETTING_SLOTS,
+  ROUTE_KINDS,
   SCHEDULE_SUBJECTS,
   SITE_FIELDS,
   STRIP_DIRS,
@@ -207,6 +208,7 @@ export type {
   OutdoorSummary,
   FenceSummary,
   SectionSummary,
+  RouteSummary,
   RoomSummary,
   FloorArcSummary,
   DoorSummary,
@@ -602,6 +604,7 @@ export type {
   ROutdoor,
   RFence,
   RSection,
+  RRoute,
 } from "./ir.js";
 // Scene IR (the backend-neutral drawing target) + its builder. Backends consume
 // a Scene: `toDxf(scene)` / `toPdf(scene)`; build one with `toScene(ir)` or read
