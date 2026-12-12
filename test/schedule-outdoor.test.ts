@@ -249,6 +249,31 @@ describe("the table is bounded and counted", () => {
     const bare = resolveAll(parse(off(LOT)).plan!);
     expect(evaluationSteps(on) - evaluationSteps(bare)).toBe(outdoorScheduleSteps(on.ir.elements, on.ir.zones));
   });
+
+  it("the zone grouping is linear: thousands of zones, each with a named surface, stay in the step budget", () => {
+    // A filter per zone made this zones × surfaces (5.76M steps), stopping at E_STEP_LIMIT.
+    const zoned = (n: number) =>
+      `plan "Zones" {\n  units mm\n  schedule outdoor\n${Array.from(
+        { length: n },
+        (_, i) =>
+          `  zone z${i} { outdoor paving id=p${i} at (${(i % 60) * 1000},${Math.floor(i / 60) * 1000}) size 900x900 }`,
+      ).join("\n")}\n}\n`;
+    const summary = describePlan(zoned(2400));
+    expect(summary.diagnostics.map((d) => d.code)).not.toContain("E_STEP_LIMIT");
+    expect(summary.schedule_outdoor).toHaveLength(2400);
+    expect(summary.schedule_outdoor?.[2399]).toEqual({
+      id: "p2399",
+      name: "p2399",
+      kind: "paving",
+      area_m2: 0.81,
+      zone: "z2399",
+    });
+    const steps = (n: number) => {
+      const { ir } = resolveAll(parse(zoned(n)).plan!);
+      return outdoorScheduleSteps(ir.elements, ir.zones);
+    };
+    expect(steps(2400)).toBe(2 * steps(1200));
+  });
 });
 
 describe("sheet text words the table; describe() never reads it", () => {
