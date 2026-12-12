@@ -19,6 +19,7 @@ import { fmt3, MAX_ANGLE_DEG, outOfRangeDiagnostic } from "../num-format.js";
 import { noteSquare, noteThickness } from "../ir/silent-accepts.js";
 import { exprSpan } from "../expr.js";
 import { resolveWallRelation } from "../wall-relation.js";
+import { soilBandNodes, soilBands } from "./wall-soil-band.js";
 import {
   enumList,
   RETAINING_SIDES,
@@ -276,7 +277,7 @@ export const wall: ElementDef = {
       ...(hatchScaleSpan ? { _hatchScaleSpan: hatchScaleSpan } : {}),
       // Only when written, so an IR without the clause is the IR it always was.
       ...(n.status !== undefined ? { status: n.status } : {}),
-      // An annotation (BW15.4): echoed by `describe()`, read by nothing else.
+      // An annotation (BW15.4): echoed by `describe()` and drawn as the soil band (BW15.5), read by nothing else.
       ...(n.retaining !== undefined ? { retaining: n.retaining.side } : {}),
       points,
       ...(arcs ? { arcs } : {}),
@@ -316,22 +317,26 @@ export const wall: ElementDef = {
     const loops = wallBand(w, new PointInterner());
     // A wall of non-positive thickness, or with no non-degenerate segment, has no band.
     // It still occupies its centreline, so fall back rather than contributing nothing.
-    if (loops.length === 0) return segmentsOfWall(w).flatMap((s) => segmentFaceExtremes(s, s.thickness));
-    const pts: Point[] = [];
+    const pts: Point[] =
+      loops.length === 0 ? segmentsOfWall(w).flatMap((s) => segmentFaceExtremes(s, s.thickness)) : [];
     for (const loop of loops) {
       for (const e of loop) {
         if (e.t === "line") pts.push(e.a, e.b);
         else pts.push(...arcExtremes(e.arc));
       }
     }
+    // A `retaining` wall's soil band (BW15.5), out to 1.5 thicknesses off the centreline.
+    for (const b of soilBands(w)) pts.push(...b.extent);
     return pts;
   },
 
-  /** Its thickness and every arc radius: lengths the band's points do not carry as values. */
+  /** Its thickness and every arc radius: lengths the band's points do not carry as values. A
+   *  `retaining` wall adds its soil band's reach, 1.5 thicknesses, beyond each radius. */
   measures(resolved): number[] {
     const w = resolved as RWall;
     const out = [w.thickness];
     for (const a of w.arcs ?? []) if (a) out.push(a.r);
+    if (w.retaining) for (const v of [...out]) out.push(v + 1.5 * w.thickness);
     return out;
   },
 
@@ -348,12 +353,16 @@ export const wall: ElementDef = {
    * segment. Those drew a face straight through the wall's own corners, and through any
    * neighbouring wall's solid, and subtracted no opening. See ADR 0018.
    */
-  /** At most 2 primitives (the drawing budget, `MAX_DRAW_UNITS`): a wall shares the plan's one poche pass, so at most its material's fill and the face line. */
-  drawCost: () => 2,
+  /** At most 2 primitives (the drawing budget, `MAX_DRAW_UNITS`): a wall shares the plan's one poche pass, so at most its material's fill and the face line;
+   *  a `retaining` wall adds its soil band's two per edge (BW15.5). */
+  drawCost: (resolved) => {
+    const w = resolved as RWall;
+    return 2 + (w.retaining ? 2 * segmentsOfWall(w).length : 0);
+  },
 
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const w = resolved as RWall;
-    return lowerWallSet([w], hatchesUsed(hatchedWalls([w])), ctx);
+    return [...lowerWallSet([w], hatchesUsed(hatchedWalls([w])), ctx), ...soilBandNodes(w, ctx)];
   },
   /** The frame's action on a wall (`frame.ts`'s `transformElement` calls this). */
   transform(resolved, t: TransformCtx): RWall {

@@ -1048,11 +1048,18 @@ direction, walking from its first point toward the next, the same rule as a door
 of the page. The side is required: `retaining` alone is `E_RETAINING_SIDE`, and so is a marker on
 a `between` or `around` wall, whose drawn direction comes from the rooms rather than from the
 source (write that wall by its points instead). The marker is not a structural or
-retaining-capacity check: the compiler infers nothing from it, no lint reads it, and it does not
-change the drawing. `describe --json` lists each marked wall of a storey under `retaining`
+retaining-capacity check: the compiler infers nothing from it and no lint reads it. It draws a soil
+band on the side it names, along that face: one wall thickness wide (from half a thickness to 1.5
+thicknesses off the centreline), the `soil` pattern over the soil tint, one band per wall edge,
+straight or arc. Two straight edges share their corner's mitre when it stays short; every other end
+is cut square to its edge (radially on an arc). The band has no legend row, and nothing about it
+comes from `terrain`: its place and width come only from the wall and the side. SVG, PDF and DXF
+draw the same outline (in a DXF, on `L-PLNT` with a `HATCH` of the soil pattern, as an
+`outdoor soil` surface is). It widens the wall's extent, so a plan with no `paper` grows its page to
+hold it, and on a sheet it counts toward `W_DRAWING_OVERFLOW`. `describe --json` lists each marked wall of a storey under `retaining`
 (`{ "id", "side" }`, in the order `describe` lists the storey's walls, as `wall_status` does: a placed component's
 walls first, then the storey's own in source order); a wall of a component placed with `mirror` reports the
-mirrored side, since the earth stays on the same face. Plan JSON has no field for it and lists it
+mirrored side, since the earth stays on the same face, and the band mirrors with the wall. Plan JSON has no field for it and lists it
 under `dropped` as `wall retaining`.
 
 ```arch static
