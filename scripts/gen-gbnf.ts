@@ -386,11 +386,15 @@ function rules(): [string, string][] {
     // `boundary` (v1.31) is a third field of the same block, in the same either-order
     // shape. Three vertices minimum, the parser's own floor. `ground` (BW11) is a fourth: a
     // signed literal, as the parser reads it. `datum` (BW15.1) is a fifth: a signed literal and the
-    // vertical datum's name, which the parser requires.
+    // vertical datum's name, which the parser requires. `terrain` (BW15.2) is a sixth: one or more
+    // `tri` lines of three points, each three signed whole-mm literals (no unit, no decimal).
     [
       "site-field",
-      `"street" rws compass-dir | "hemisphere" rws hemisphere | "boundary" ws point ws point ws point ( ws point )* | "ground" rws ( "-" ws )? number | "datum" rws ( "-" ws )? number rws string`,
+      `"street" rws compass-dir | "hemisphere" rws hemisphere | "boundary" ws point ws point ws point ( ws point )* | "ground" rws ( "-" ws )? number | "datum" rws ( "-" ws )? number rws string | "terrain" ws "{" ws ( terrain-tri ws )+ "}"`,
     ],
+    ["terrain-tri", `"tri" ws terrain-point ws terrain-point ws terrain-point`],
+    ["terrain-point", `"(" ws terrain-mm ws "," ws terrain-mm ws "," ws terrain-mm ws ")"`],
+    ["terrain-mm", `( "-" ws )? digits`],
     ["compass-dir", litAlt(COMPASS_DIRECTIONS)],
     ["hemisphere", litAlt(HEMISPHERES)],
     ["dims-stmt", `"dims" rws "auto" ( rws dims-mode )?`],

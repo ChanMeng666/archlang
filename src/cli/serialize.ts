@@ -176,6 +176,7 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
   "site boundary": ["site boundaries", "site boundary", "site boundaries"],
   "site ground": ["site ground levels", "site ground level", "site ground levels"],
   "site datum": ["site absolute datums", "site absolute datum", "site absolute datums"],
+  "site terrain": ["site terrains", "terrain triangle", "terrain triangles"],
   "site hemisphere": ["hemisphere on a site without a street", "site hemisphere", "site hemispheres"],
   datum: ["datums", "`datum` line", "`datum` lines"],
   "schedule rooms": ["schedules", "`schedule rooms` statement", "`schedule rooms` statements"],

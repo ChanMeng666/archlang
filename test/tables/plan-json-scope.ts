@@ -36,7 +36,7 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   {
     form: "site { street … hemisphere … }",
     status: "partial",
-    dropped: ["site boundary", "site ground", "site datum", "site hemisphere"],
+    dropped: ["site boundary", "site ground", "site datum", "site terrain", "site hemisphere"],
     note: "`site`; a site with no `street` (RM-D144) is left out, its `hemisphere` reported",
   },
   { form: "dims auto", status: "round-trips", note: "`dims_auto`" },

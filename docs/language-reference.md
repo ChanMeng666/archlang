@@ -54,7 +54,7 @@ plan "My Home" {
 | `paper A4\|A3\|A2\|A1\|A0 [landscape\|portrait]` | The sheet the drawing is issued on. Declaring it makes `scale` **operative** — every annotation size becomes a fixed number of millimetres on that sheet (see [Paper and scale](#paper-and-scale-the-sheet)). Orientation defaults to `landscape`. | none |
 | `scale 1:50 [hidden]` | Drawing scale. On its own, the title block reads `NOT TO SCALE`. **With `paper`, it is the operative scale** every size derives from; omit it and the sheet auto-fits one. `hidden` draws no scale bar: see [Hiding the sheet marks](#hiding-the-sheet-marks). | none |
 | `north up\|down\|left\|right\|<deg> [hidden]` | North direction — where compass north points on the page. Draws the north arrow, and orients the **compass facing** [`describe()` reports for every window](analysis.md#describe--the-semantic-summary) (and therefore what an intent `windows.facing` assertion means): with `north right`, a window on the page's right edge faces `N`. A `<deg>` bearing (clockwise from the top of the page) snaps to the nearest cardinal for that facing — an exact 45° tie rounds clockwise — while the arrow is drawn at the exact bearing. `hidden` draws no arrow and keeps the bearing: see [Hiding the sheet marks](#hiding-the-sheet-marks). | `up` |
-| `site { [street north\|south\|east\|west] [hemisphere north\|south] [boundary …] [ground <mm>] [datum <mm> "<system>"] }` | Where the building sits relative to its **street**, so a brief can name a direction instead of a letter. Only a `boundary` draws (the lot line); the other fields draw nothing and move nothing. It gives five directions a name (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) that `describe()`, `lint` and an intent's `windows.facing` can all use. Any one field makes a site. Without a `street` it names no direction (no `describe().site`, no intent name); a `hemisphere` alone still orients `W_ROOM_NOT_EQUATOR_FACING` and the taste aspect criterion. See [Site and orientation](#site-and-orientation). | none |
+| `site { [street north\|south\|east\|west] [hemisphere north\|south] [boundary …] [ground <mm>] [datum <mm> "<system>"] [terrain { tri … }] }` | Where the building sits relative to its **street**, so a brief can name a direction instead of a letter. Only a `boundary` draws (the lot line); the other fields draw nothing and move nothing. It gives five directions a name (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) that `describe()`, `lint` and an intent's `windows.facing` can all use. Any one field makes a site. Without a `street` it names no direction (no `describe().site`, no intent name); a `hemisphere` alone still orients `W_ROOM_NOT_EQUATOR_FACING` and the taste aspect criterion. See [Site and orientation](#site-and-orientation). | none |
 | `dims auto [overall\|rooms\|walls\|all]` | Auto-draw dimension **chains** without hand-placing each `dim`, in the GB/T 50104 exterior convention — every chain outside the building, measured from the outer wall faces (see [Automatic dimension chains](#automatic-dimension-chains)): `overall` (one outer-face-to-outer-face span per dimensioned facade), `rooms` (the room/partition axis chain), `walls` (a walls chain on each facade, ticking both faces of every wall that meets it, plus a thickness call-out for each distinct wall thickness no walls chain states), or `all` (the openings chain + the axis chain + the overall span, and the default when no scope is given). | off |
 | `axes { x at … y at … }` | The plan's **positioning axes** (定位轴线) — declared structural datum lines, drawn dash-dot with a labelled bubble and used as the ticks of the middle dimension chain. See [Positioning axes](#positioning-axes-定位轴线). | none |
 | `schedule rooms` | Draw the **ROOM SCHEDULE** table in the sheet's bottom band — number, name and area per room, closed by a total. Rows are derived from the rooms, never authored. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
@@ -221,7 +221,7 @@ habitable room whose windows all miss the equator-facing aspect.
 
 Rules, all of them refusals rather than defaults:
 
-- A site writes at least one of `street`, `hemisphere`, `boundary`, `ground` and `datum`: an empty block
+- A site writes at least one of `street`, `hemisphere`, `boundary`, `ground`, `datum` and `terrain`: an empty block
   declares nothing ([`E_SITE_NO_STREET`](error-codes.md#e_site_no_street)).
 - The five names come only with a `street`. A site without one (only a `hemisphere`, a
   `boundary`, a `ground` or a `datum`) has no `site` key in `describe --json`; its lot, if it writes a
@@ -241,6 +241,8 @@ Rules, all of them refusals rather than defaults:
   `describe --json`'s `heights` and drawn nowhere ([§ The datum storey and the ground level](#the-datum-storey-and-the-ground-level)).
 - `datum <mm> "<system>"` is a fifth: the absolute elevation of ±0 and its vertical datum's name,
   reported in `heights` and drawn nowhere ([§ The absolute elevation of the datum](#the-absolute-elevation-of-the-datum)).
+- `terrain { tri (x,y,z) … }` is a sixth: the ground as surveyed triangles, checked and drawn
+  nowhere ([§ The terrain](#the-terrain)).
 
 #### The lot line — `boundary` (v1.31)
 
@@ -4033,6 +4035,49 @@ draws nothing, `lint()` never reads it, and it opens the `heights` block on its 
   later one wins.
 - `archlang fmt` prints it after `ground`. Plan JSON has no field for it: `compile -f json` lists
   it under `dropped` as `site datum`.
+
+#### The terrain
+
+The `site` block takes the ground itself as a surveyor delivers it: a triangulated surface, one
+`tri` per face, each corner `(x,y,z)` in whole millimetres, with `x` and `y` in the plan's own
+coordinates and `z` relative to ±0 (up is positive).
+
+```arch
+plan "Garage in the slope" {
+  units mm
+  site {
+    ground -130
+    terrain {
+      tri (0, 0, 0) (6000, 0, 1200) (0, 6000, 400)
+      tri (6000, 0, 1200) (6000, 6000, 1500) (0, 6000, 400)
+    }
+  }
+  room id=g at (500,500) size 5000x5000 label "Garage" uses garage
+}
+```
+
+The triangles are taken as written: never re-triangulated, snapped or rounded, so the
+surveyor's break lines stay where they were measured. They draw nothing, `describe()` and
+`lint()` do not read them yet, and they are checked once, exactly:
+
+- A corner is three whole-millimetre number literals (no expression, unit or decimal), `x` and
+  `y` within ±33 554 432 mm and `z` within ±100 000 mm; anything else is
+  [`E_TERRAIN_POINT`](error-codes.md#e_terrain_point), and its `tri` is dropped.
+- Three corners on one line are no face: [`E_TERRAIN_DEGENERATE`](error-codes.md#e_terrain_degenerate).
+- One `(x,y)` with two different `z` is [`E_TERRAIN_VERTEX_CONFLICT`](error-codes.md#e_terrain_vertex_conflict):
+  neighbouring faces repeat a shared corner's height.
+- Two faces whose interiors overlap, or a corner of one inside another's edge (a T-junction), is
+  [`E_TERRAIN_OVERLAP`](error-codes.md#e_terrain_overlap): faces share whole edges.
+
+For a valid terrain, the order of the `tri` lines, and of the corners within one, changes
+nothing. With defects, what is found does not depend on it either: each overlapping pair is
+reported once, on the later line, naming the other. Which point a height conflict is reported on
+can depend on the order. The check is
+charged to the step budget by the triangles and the pairs it compares, so even a very large
+survey stays bounded. A second `terrain` in one `site` is
+[`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated) and replaces the first whole.
+`archlang fmt` prints it last in the `site` block, one `tri` per line. Plan JSON has no field for
+it: `compile -f json` counts its triangles under `dropped` as `site terrain`.
 
 ### The gate: heights are reported only when you write one
 

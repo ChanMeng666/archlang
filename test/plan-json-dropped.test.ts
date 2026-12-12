@@ -55,6 +55,8 @@ const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level" | "datum"
   ["site ground", "site { street south ground -450 }"],
   // BW15.1: ±0's absolute elevation and its vertical datum, a label the document has no field for.
   ["site datum", 'site { street south datum 680960 "DHHN2016" }'],
+  // BW15.2: the ground's triangles, which the document has no field for.
+  ["site terrain", "site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,0) } }"],
   // RM-D144: a site with no `street` is left out of the document, its `hemisphere` with it.
   ["site hemisphere", "site { hemisphere south }"],
   ["schedule rooms", "schedule rooms"],
