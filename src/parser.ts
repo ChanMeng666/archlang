@@ -1907,6 +1907,7 @@ class Parser {
   private parseTerrain(kw: Token): SiteTerrain {
     this.eat("lcurly");
     const tris: TerrainTri[] = [];
+    let refused = false;
     if (this.isType("rcurly")) this.fail("A `terrain` block needs at least one `tri (x,y,z) (x,y,z) (x,y,z)`");
     while (!this.isType("rcurly") && !this.isType("eof")) {
       const t = this.peek();
@@ -1921,9 +1922,10 @@ class Parser {
       const b = this.parseTerrainPoint();
       const c = this.parseTerrainPoint();
       if (a && b && c) tris.push({ pts: [a, b, c], line: t.line, span: { start: t.start, end: this.peek(-1).end } });
+      else refused = true;
     }
     this.eat("rcurly");
-    return { tris, span: { start: kw.start, end: this.peek(-1).end } };
+    return { tris, span: { start: kw.start, end: this.peek(-1).end }, ...(refused ? { refused: true as const } : {}) };
   }
 
   /** One `(x,y,z)` of a `tri` (BW15.2): three signed whole-mm literals, never an expression, a unit

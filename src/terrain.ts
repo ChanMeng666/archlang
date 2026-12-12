@@ -18,8 +18,10 @@
  * T·⌈log₂T⌉ for the sort by left edge, up front; then, as the sweep goes, one step per
  * `RING_READS_PER_STEP` pairs it reads (two triangles whose x-extents meet: one box read each) and
  * one per candidate pair (their boxes meet), before the exact test, as `polygonsOverlap` charges
- * one per pair. Each report costs `DIAGNOSTIC_STEPS`, charged before it is built. Triangles that all
- * overlap one another therefore end in `E_STEP_LIMIT` (at about 3,000), never in a hang.
+ * one per pair. Each report costs `DIAGNOSTIC_STEPS`, charged before it is built. Every overlapping
+ * pair is reported, so such a pair costs 65 steps (its candidate step and its report's 64): triangles
+ * that all overlap one another end in `E_STEP_LIMIT` once overlapping pairs × 65 passes the budget,
+ * at about 77,000 pairs (about 400 triangles), never in a hang.
  *
  * Order: for a valid terrain the order the lines and corners are written in changes nothing, the
  * charge included (every count above is of a set of triangles or pairs). With defects, what is
@@ -30,9 +32,11 @@
  * `DIAGNOSTIC_STEPS` charged.
  */
 
-import type { SiteTerrain, TerrainPoint, TerrainTri } from "./ast.js";
+import type { Point, SiteTerrain, TerrainPoint, TerrainTri } from "./ast.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { chargeSteps, DIAGNOSTIC_STEPS } from "./expr.js";
+import { type Arc, arcAngleOffset, arcPointAt } from "./geometry/arc.js";
+import { lineCircleParams } from "./geometry/intersect.js";
 import { cross3, RING_READS_PER_STEP } from "./geometry/polygon.js";
 import { MODEL_RANGE_MM } from "./num-format.js";
 
@@ -152,4 +156,404 @@ function tJunction(p: Corners, q: Corners): boolean {
 function between(u: TerrainPoint, v: TerrainPoint, w: TerrainPoint): boolean {
   const [a, b, c] = u.x !== v.x ? [u.x, v.x, w.x] : [u.y, v.y, w.y];
   return Math.min(a, b) < c && c < Math.max(a, b);
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The walls' ground facts (BW15.3, design § 3.3)
+// ---------------------------------------------------------------------------------------------------
+
+/** An exact rational `n / d`, `d > 0`. */
+export interface Ratio {
+  n: bigint;
+  d: bigint;
+}
+
+/** Why a wall reports no `ground_max` (design § 3.3): part of its route lies off the terrain, or it
+ *  has a curved edge (its `ground_at` is still reported). */
+export type GroundOmitted = "outside-terrain" | "arc";
+
+/** One wall's ground facts as the resolver found them (BW15.3); `describe()` only prints them. */
+export interface WallGround {
+  /** The ground height under each wall point, in order (a closed wall's first point once), in mm
+   *  relative to ±0, rounded half-to-even to 0.001 mm. Absent when the route leaves the terrain. */
+  at?: number[];
+  /** The highest ground along the whole route, rounded as {@link at}: only on a wall with no curved
+   *  edge wholly on the terrain. */
+  max?: number;
+  /** {@link max} before rounding, for the embedment `describe()` measures from the storey's floor. */
+  maxExact?: Ratio;
+  omitted?: GroundOmitted;
+  /** Some point of the wall lies on the terrain (what `W_TERRAIN_MISSES_PLAN` reads). */
+  touches: boolean;
+}
+
+/** The part of a resolved wall the ground facts read: its centreline. */
+export interface GroundWall {
+  points: readonly Point[];
+  closed: boolean;
+  arcs?: ReadonlyArray<Arc | undefined>;
+}
+
+/**
+ * Steps charged for each face whose box meets a query's box, before its exact test: the
+ * point-in-triangle test and plane height, or the clip of a wall edge to the face with the heights
+ * at both ends of the run. On wall points that are not whole millimetres the test is all BigInt,
+ * about 2 µs on a desktop machine, so 16 steps keep a step near 130 ns, within the 20–165 ns the
+ * rest of the meter's steps take (`RING_READS_PER_STEP`); whole-mm points test in doubles, near 30 ns
+ * a step. A count, never a time.
+ */
+export const GROUND_TEST_STEPS = 16;
+
+/**
+ * The ground facts of each wall, in order (design § 3.3), charged to the step meter before anything
+ * is allocated or tested. Exact throughout: a wall point is a double, which is a dyadic rational, so
+ * the point-in-triangle tests, the clips and the plane heights are done on the values as they are
+ * (in doubles where they are exact: whole-mm points, whose `orient2d` terms stay within 2⁵², ADR 0020;
+ * in BigInt otherwise, and for every plane height); nothing is rounded until the 0.001 mm of the
+ * report. `terrain` must have passed {@link checkTerrain}: one height per position, faces that meet
+ * only at whole edges, so the ground is one continuous surface and its height at a point is the same
+ * in every face holding it.
+ *
+ * The charge (every count is of a set, so the order the faces are written in moves none of it):
+ * - once, before the first wall: one step per face, for its box;
+ * - each wall point, and the middle of each curved edge, is located: ⌈T / 14⌉ for reading every
+ *   face's box, then {@link GROUND_TEST_STEPS} for each face whose box holds the point, before any
+ *   is tested;
+ * - each straight edge, once every point of its wall is on the terrain, is clipped to the faces:
+ *   ⌈T / 14⌉ for the boxes, {@link GROUND_TEST_STEPS} per face whose box meets the edge's, then
+ *   k·⌈log₂ k⌉ for sorting the k runs it found, to see that they cover the edge;
+ * - a curved edge is tested against the terrain's outline: the outline is found once, one step for
+ *   each of the 3·T face edges, then one step per outline edge for each curved edge.
+ *
+ * A wall with a point off the terrain stops after its points. Every value is a set's maximum or a
+ * height that is the same in every face holding the point, so shuffled `tri` lines and turned corners
+ * describe byte for byte alike (design § 5, law 4).
+ */
+export function wallGrounds<W extends GroundWall>(terrain: SiteTerrain, walls: readonly W[]): Map<W, WallGround> {
+  const out = new Map<W, WallGround>();
+  if (walls.length === 0) return out;
+  const mesh = meshOf(terrain.tris);
+  for (const w of walls) out.set(w, wallGround(mesh, w));
+  return out;
+}
+
+/** `max(0, ground_max − elevation)`, from the exact maximum and the elevation's exact binary value,
+ *  rounded once (half to even, to 0.001 mm). */
+export function embedmentOf(max: Ratio, elevation: number): number {
+  const e = dyadic(elevation);
+  const scale = 1n << BigInt(e.k);
+  const n = max.n * scale - e.m * max.d;
+  return n <= 0n ? 0 : round3({ n, d: max.d * scale });
+}
+
+type Edge = readonly [TerrainPoint, TerrainPoint];
+
+/** The faces, their boxes, a scratch list of the faces a query found, and the outline on demand. */
+interface Mesh {
+  tris: readonly TerrainTri[];
+  /** `[minX, maxX, minY, maxY]` per face. */
+  box: Float64Array;
+  /** The faces the last query's box met, by index (the first `n` entries). */
+  hit: Int32Array;
+  outline: () => Edge[];
+}
+
+/** The mesh a call reads, its boxes charged before they are built: one step per face. */
+function meshOf(tris: readonly TerrainTri[]): Mesh {
+  chargeSteps(tris.length);
+  const box = new Float64Array(4 * tris.length);
+  tris.forEach((t, i) => {
+    const [a, b, c] = t.pts;
+    box[4 * i] = Math.min(a.x, b.x, c.x);
+    box[4 * i + 1] = Math.max(a.x, b.x, c.x);
+    box[4 * i + 2] = Math.min(a.y, b.y, c.y);
+    box[4 * i + 3] = Math.max(a.y, b.y, c.y);
+  });
+  return { tris, box, hit: new Int32Array(tris.length), outline: lazyOutline(tris) };
+}
+
+function wallGround(mesh: Mesh, w: GroundWall): WallGround {
+  const at: Ratio[] = [];
+  let touches = false;
+  let off = false;
+  for (const p of w.points) {
+    const z = heightAt(mesh, p);
+    if (z === undefined) off = true;
+    else {
+      touches = true;
+      at.push(z);
+    }
+  }
+  if (off || at.length === 0) return { omitted: "outside-terrain", touches };
+  const n = w.points.length;
+  const edges = w.closed && n > 2 ? n : n - 1;
+  let max = at.reduce((m, z) => (less(m, z) ? z : m));
+  let curved = false;
+  for (let k = 0; k < edges; k++) {
+    const p = w.points[k]!;
+    const q = w.points[(k + 1) % n]!;
+    const arc = w.arcs?.[k];
+    if (arc) {
+      curved = true;
+      if (!arcOnTerrain(mesh, arc)) return { omitted: "outside-terrain", touches };
+      continue;
+    }
+    const top = edgeMax(mesh, p, q);
+    if (top === undefined) return { omitted: "outside-terrain", touches };
+    if (less(max, top)) max = top;
+  }
+  const rounded = at.map(round3);
+  if (curved) return { at: rounded, omitted: "arc", touches };
+  return { at: rounded, max: round3(max), maxExact: max, touches };
+}
+
+/** A point as exact integers over a common power of two: `x = X / 2^K`. */
+interface Scaled {
+  X: bigint;
+  Y: bigint;
+}
+
+/** A double as `m / 2^k`, exactly (every finite double is one). */
+function dyadic(v: number): { m: bigint; k: number } {
+  let k = 0;
+  let x = v;
+  while (!Number.isInteger(x)) {
+    x *= 2;
+    k++;
+  }
+  return { m: BigInt(x), k };
+}
+
+/** The exponent that makes every given coordinate an integer. */
+function commonExponent(...vs: number[]): bigint {
+  let k = 0;
+  for (const v of vs) k = Math.max(k, dyadic(v).k);
+  return BigInt(k);
+}
+
+const scaled = (p: Point, K: bigint): Scaled => {
+  const x = dyadic(p.x);
+  const y = dyadic(p.y);
+  return { X: x.m << (K - BigInt(x.k)), Y: y.m << (K - BigInt(y.k)) };
+};
+const corner = (p: TerrainPoint, K: bigint): Scaled => ({ X: BigInt(p.x) << K, Y: BigInt(p.y) << K });
+
+/** Twice the signed area of `u v x`, `x` homogeneous (`X / W`, `Y / W`), times `W`. */
+const crossH = (u: Scaled, v: Scaled, X: bigint, Y: bigint, W: bigint): bigint =>
+  (v.X - u.X) * (Y - u.Y * W) - (v.Y - u.Y) * (X - u.X * W);
+
+/** The plane height of `t` at the homogeneous point, or `undefined` when the point is outside the
+ *  closed triangle. The weights are design § 6's `s_a, s_b, s_c`: twice the areas opposite each corner. */
+function heightIn(t: TerrainTri, K: bigint, X: bigint, Y: bigint, W: bigint): Ratio | undefined {
+  const [a, b, c] = t.pts;
+  const A = corner(a, K);
+  const B = corner(b, K);
+  const C = corner(c, K);
+  const sa = crossH(B, C, X, Y, W);
+  const sb = crossH(C, A, X, Y, W);
+  const sc = crossH(A, B, X, Y, W);
+  if (!((sa >= 0n && sb >= 0n && sc >= 0n) || (sa <= 0n && sb <= 0n && sc <= 0n))) return undefined;
+  const d = sa + sb + sc;
+  const n = sa * BigInt(a.z) + sb * BigInt(b.z) + sc * BigInt(c.z);
+  return d < 0n ? { n: -n, d: -d } : { n, d };
+}
+
+/** Is the whole-mm point `p` in the closed triangle `t`? Exact in doubles (ADR 0020). */
+function holds(t: TerrainTri, p: Point): boolean {
+  const [a, b, c] = t.pts;
+  const sa = cross3(b, c, p);
+  const sb = cross3(c, a, p);
+  const sc = cross3(a, b, p);
+  return (sa >= 0 && sb >= 0 && sc >= 0) || (sa <= 0 && sb <= 0 && sc <= 0);
+}
+
+/** Find the faces whose boxes meet `[x0,x1] × [y0,y1]` into `mesh.hit`, and return how many, charged:
+ *  a step per 14 boxes, before they are read, then {@link GROUND_TEST_STEPS} per face found. */
+function candidates(mesh: Mesh, x0: number, x1: number, y0: number, y1: number): number {
+  const T = mesh.tris.length;
+  chargeSteps(Math.ceil(T / RING_READS_PER_STEP));
+  const box = mesh.box;
+  let n = 0;
+  for (let i = 0; i < T; i++)
+    if (box[4 * i]! <= x1 && x0 <= box[4 * i + 1]! && box[4 * i + 2]! <= y1 && y0 <= box[4 * i + 3]!) mesh.hit[n++] = i;
+  chargeSteps(n * GROUND_TEST_STEPS);
+  return n;
+}
+
+/** The ground height at `p`, exactly, or `undefined` off the terrain. */
+function heightAt(mesh: Mesh, p: Point): Ratio | undefined {
+  const n = candidates(mesh, p.x, p.x, p.y, p.y);
+  const K = commonExponent(p.x, p.y);
+  const s = scaled(p, K);
+  for (let i = 0; i < n; i++) {
+    const t = mesh.tris[mesh.hit[i]!]!;
+    if (K === 0n && !holds(t, p)) continue;
+    const z = heightIn(t, K, s.X, s.Y, 1n);
+    if (z !== undefined) return z;
+  }
+  return undefined;
+}
+
+const less = (a: Ratio, b: Ratio): boolean => a.n * b.d < b.n * a.d;
+
+/** The steps for sorting `k` runs: k·⌈log₂ k⌉ comparisons, a step each. */
+function sortSteps(k: number): number {
+  let log = 0;
+  while (2 ** log < k) log++;
+  return k * log;
+}
+
+/**
+ * The highest ground along the straight edge `p → q`, or `undefined` when part of it lies off the
+ * terrain. The edge is clipped to every face it meets: a face's closed half-planes cut the edge's
+ * parameter `t ∈ [0, 1]` to one run `[lo, hi]` (exact rationals). The runs must cover `[0, 1]`; the
+ * ground along the edge is linear within each run, so its highest point is one of the runs' ends:
+ * the edge's own ends and where it crosses the faces' edges.
+ */
+function edgeMax(mesh: Mesh, p: Point, q: Point): Ratio | undefined {
+  const found = candidates(mesh, Math.min(p.x, q.x), Math.max(p.x, q.x), Math.min(p.y, q.y), Math.max(p.y, q.y));
+  const K = commonExponent(p.x, p.y, q.x, q.y);
+  const P = scaled(p, K);
+  const Q = scaled(q, K);
+  // Whole-mm ends: each side's value is an exact double (ADR 0020), made a BigInt only where a run
+  // ends on it.
+  const sideOf = (u: TerrainPoint, v: TerrainPoint, x: Point, X: Scaled): bigint =>
+    K === 0n ? BigInt(cross3(u, v, x)) : crossH(corner(u, K), corner(v, K), X.X, X.Y, 1n);
+  const runs: { lo: Ratio; hi: Ratio; t: TerrainTri }[] = [];
+  for (let i = 0; i < found; i++) {
+    const t = mesh.tris[mesh.hit[i]!]!;
+    const [a, b, c] = t.pts;
+    const sign = cross3(a, b, c) > 0 ? 1n : -1n;
+    let lo: Ratio = { n: 0n, d: 1n };
+    let hi: Ratio = { n: 1n, d: 1n };
+    let empty = false;
+    for (const [u, v] of [
+      [a, b],
+      [b, c],
+      [c, a],
+    ] as const) {
+      const fp = sign * sideOf(u, v, p, P);
+      const fq = sign * sideOf(u, v, q, Q);
+      if (fp < 0n && fq < 0n) {
+        empty = true;
+        break;
+      }
+      if (fp >= 0n && fq < 0n) {
+        const r = { n: fp, d: fp - fq };
+        if (less(r, hi)) hi = r;
+      } else if (fp < 0n && fq >= 0n) {
+        const r = { n: -fp, d: fq - fp };
+        if (less(lo, r)) lo = r;
+      }
+    }
+    if (!empty && !less(hi, lo)) runs.push({ lo, hi, t });
+  }
+  chargeSteps(sortSteps(runs.length));
+  runs.sort((x, y) => (less(x.lo, y.lo) ? -1 : less(y.lo, x.lo) ? 1 : 0));
+  let reach: Ratio = { n: 0n, d: 1n };
+  let top: Ratio | undefined;
+  for (const r of runs) {
+    if (less(reach, r.lo)) return undefined;
+    if (less(reach, r.hi)) reach = r.hi;
+    for (const s of [r.lo, r.hi]) {
+      const z = heightIn(r.t, K, P.X * s.d + s.n * (Q.X - P.X), P.Y * s.d + s.n * (Q.Y - P.Y), s.d);
+      if (z !== undefined && (top === undefined || less(top, z))) top = z;
+    }
+  }
+  return less(reach, { n: 1n, d: 1n }) ? undefined : top;
+}
+
+/** The terrain's outline, found on first use: the face edges that belong to one face only. One step
+ *  per face edge, charged before the map is built. */
+function lazyOutline(tris: readonly TerrainTri[]): () => Edge[] {
+  let edges: Edge[] | undefined;
+  return () => {
+    if (edges) return edges;
+    chargeSteps(3 * tris.length);
+    const side = 2 * MODEL_RANGE_MM + 1;
+    const key = (p: TerrainPoint): number => (p.x + MODEL_RANGE_MM) * side + (p.y + MODEL_RANGE_MM);
+    const seen = new Map<string, { e: Edge; n: number }>();
+    for (const t of tris) {
+      for (let k = 0; k < 3; k++) {
+        const u = t.pts[k]!;
+        const v = t.pts[(k + 1) % 3]!;
+        const [i, j] = [key(u), key(v)];
+        const id = i < j ? `${i},${j}` : `${j},${i}`;
+        const s = seen.get(id);
+        if (s) s.n++;
+        else seen.set(id, { e: [u, v], n: 1 });
+      }
+    }
+    edges = [...seen.values()].filter((s) => s.n === 1).map((s) => s.e);
+    return edges;
+  };
+}
+
+/** How far inside an arc's ends a meeting with the outline must be to count (radians). */
+const ARC_END_EPS = 1e-9;
+
+/**
+ * Does the curved edge stay on the terrain? Its ends are already on it. It does when its middle is on
+ * it and it meets the terrain's outline nowhere between its ends: then the open arc is one piece of
+ * the plane less the outline, and its middle says which. The arc's centre and radius are the doubles
+ * the resolver solved, so this one test is in floating point; it is conservative, an arc touching the
+ * outline (a tangent included) being taken as leaving it.
+ */
+function arcOnTerrain(mesh: Mesh, arc: Arc): boolean {
+  if (heightAt(mesh, arcPointAt(arc, 0.5)) === undefined) return false;
+  const edges = mesh.outline();
+  chargeSteps(edges.length);
+  const sweep = Math.abs(arc.sweep);
+  for (const [u, v] of edges) {
+    const d = { x: v.x - u.x, y: v.y - u.y };
+    for (const s of lineCircleParams(u, d, arc.center, arc.r)) {
+      if (s < 0 || s > 1) continue;
+      const off = arcAngleOffset(arc, { x: u.x + s * d.x, y: u.y + s * d.y });
+      if (off > ARC_END_EPS && off < sweep - ARC_END_EPS) return false;
+    }
+  }
+  return true;
+}
+
+/** `n / d` to the nearest 0.001, ties to even, in BigInt, then the double nearest that. */
+function round3(r: Ratio): number {
+  const num = r.n * 1000n;
+  let q = num / r.d;
+  let rem = num % r.d;
+  if (rem < 0n) {
+    q -= 1n;
+    rem += r.d;
+  }
+  const twice = 2n * rem;
+  if (twice > r.d || (twice === r.d && (q & 1n) === 1n)) q += 1n;
+  return Number(q) / 1000;
+}
+
+/**
+ * `W_TERRAIN_MISSES_PLAN` (design § 4): the plan has walls and the terrain was read for every
+ * storey, but no point of any wall lies on it, which is most often a survey still in metres or one
+ * whose y was not turned to point down the page. Nothing when a storey did not read its walls (a
+ * terrain the checks refused) or the plan has no wall. Charged as a report is, before it is built.
+ */
+export function terrainMissesPlan(
+  span: Diagnostic["span"],
+  storeys: ReadonlyArray<ReadonlyMap<unknown, WallGround> | undefined>,
+): Diagnostic | undefined {
+  let walls = 0;
+  for (const g of storeys) {
+    if (g === undefined) return undefined;
+    for (const w of g.values()) {
+      if (w.touches) return undefined;
+      walls++;
+    }
+  }
+  if (walls === 0) return undefined;
+  chargeSteps(DIAGNOSTIC_STEPS);
+  return {
+    severity: "warning",
+    code: "W_TERRAIN_MISSES_PLAN",
+    message:
+      "No point of any wall lies on this `terrain`: are its coordinates still in metres, or is y not turned to point down the page?",
+    span,
+  };
 }

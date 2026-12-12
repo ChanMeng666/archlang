@@ -633,13 +633,16 @@ suite("a site's terrain is charged by its triangles and the pairs its sweep read
       `  site {\n    street south\n    terrain {\n${tris.map((t) => `      tri ${t}`).join("\n")}\n    }\n  }\n${ROOM}`,
     );
 
-  it("the #1106 sample (271 faces) costs 4,919 steps, under a tenth of a percent of the budget", () => {
+  it("the #1106 sample (271 faces) costs 6,147 steps, about a tenth of a percent of the budget", () => {
     const src = readFileSync(join(ROOT, "test/terrain-fixtures/slope-1106.arch"), "utf8");
-    // 271 + 271 × ⌈log₂ 271⌉ = 2,710 up front; 6,578 pairs whose x-extents meet, 470 steps; 1,739
-    // whose boxes meet (the design's estimate of 4,449 counted these alone after the up-front charge).
+    // The check: 271 + 271 × ⌈log₂ 271⌉ = 2,710 up front; 6,578 pairs whose x-extents meet, 470
+    // steps; 1,739 whose boxes meet (the design's estimate of 4,449 counted these alone after the
+    // up-front charge). Then the garage's two walls read their ground (BW15.3): 1,228 steps, the
+    // count `test/terrain-ground.test.ts` derives (the design estimated 173 for its three-edge wall,
+    // reading the boxes alone). Until BW15.3 the whole was the check's 4,919.
     expect(terrainUpfrontSteps(271)).toBe(2710);
     expect(documented(src)).toBe(2710 + 470 + 1739);
-    expect(terrainSteps(src)).toBe(4919);
+    expect(terrainSteps(src)).toBe(4919 + 1228);
     expect(codes(src)).toEqual([]);
   });
 

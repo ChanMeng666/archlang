@@ -105,6 +105,7 @@ import {
   datumElevationOfIr,
   datumTablesOfIr,
   droppedForErrorValueOfIr,
+  groundOfIr,
   instanceBodiesOfIr,
   lotLineOffIr,
   stepsSpent,
@@ -151,7 +152,7 @@ import {
   registerOpenings,
 } from "./ir/groups.js";
 import { siteBlock } from "./site-block.js";
-import { checkTerrain } from "./terrain.js";
+import { checkTerrain, terrainMissesPlan, type WallGround, wallGrounds } from "./terrain.js";
 
 export type {
   RBase,
@@ -200,6 +201,7 @@ export {
   datumElevationOf,
   datumTablesOf,
   droppedForErrorValue,
+  groundOf,
   instanceBodiesOf,
   keepResultsOf,
   evaluationSteps,
@@ -278,6 +280,12 @@ interface ResolveExtras {
    * single-storey resolution (no `level`) always checks them.
    */
   terrain?: boolean;
+  /**
+   * The lowest storey's check found the site's `terrain` sound (BW15.3): set on the drawn pass of
+   * every storey above it, so each reads its walls' ground off the triangles without checking them
+   * again. The lowest storey (and a single-storey resolution) decides from its own check.
+   */
+  terrainSound?: boolean;
 }
 
 /** A value-based key for {@link ResolveExtras}, so the memo hits across calls (an
@@ -295,7 +303,7 @@ function extrasKey(extras: ResolveExtras | undefined): string {
   // Where the step counter starts decides whether the storey crosses the budget, so it is
   // part of what the resolution is a function of.
   // The keep seam: absent on a plan with no keep, so its keys are what they were.
-  const k = `${extras.probe ? "|P" : ""}${extras.keepsBefore ? `|K${extras.keepsBefore}${extras.keepsLimited ? "!" : ""}` : ""}${extras.rootKeeps ? `|R${extras.rootKeeps.length}` : ""}${extras.keepAuthored ? "|A" : ""}${extras.terrain ? "|G" : ""}`;
+  const k = `${extras.probe ? "|P" : ""}${extras.keepsBefore ? `|K${extras.keepsBefore}${extras.keepsLimited ? "!" : ""}` : ""}${extras.rootKeeps ? `|R${extras.rootKeeps.length}` : ""}${extras.keepAuthored ? "|A" : ""}${extras.terrain ? "|G" : ""}${extras.terrainSound ? "|g" : ""}`;
   return `${l}|${s}|${h}|T${extras.stepsBefore ?? 0}${extras.storeyCount ? `|N${extras.storeyCount}` : ""}${k}`;
 }
 
@@ -610,6 +618,9 @@ function resolveLevelsImpl(
   let steps = probeSteps;
   let stopped = false;
   let keeps: KeepState | undefined;
+  // Whether the lowest storey found the site's terrain sound and read its walls' ground off it
+  // (BW15.3): the storeys above then read theirs without a second check.
+  let terrainSound = false;
   // A report about a root keep is the plan's, not the storey's that happened to expand it.
   const inRootKeep = (d: Diagnostic): boolean =>
     d.span !== undefined && rootKeepSpans.some((sp) => d.span!.start >= sp.start && d.span!.end <= sp.end);
@@ -626,8 +637,10 @@ function resolveLevelsImpl(
       ...(rootStacked.length > 0 ? { keepAuthored: true } : {}),
       ...(rootStacked.length > 0 && i === blocks.length - 1 ? { rootKeeps: rootStacked } : {}),
       ...(i === 0 && siteBlock(ast)?.terrain ? { terrain: true } : {}),
+      ...(i > 0 && terrainSound ? { terrainSound: true } : {}),
     };
     const { ir, diagnostics } = resolveStorey(storeyPlan(ast, b, false, registry), registry, world, extras);
+    if (i === 0) terrainSound = groundOfIr.has(ir);
     const read = stampReads[i] ?? stampPlan?.register(ir.elements, ir.walls);
     if (read) stampAreasOf.set(ir, read);
     const spent = stepsOf(ir);
@@ -734,6 +747,10 @@ function resolveLevelsImpl(
     }
     const grid = axesDiffer(levels, ast);
     if (grid) planWide.push(grid);
+    // BW15.3: a terrain that no storey's wall stands on, reported once for the building.
+    const terrain = siteBlock(ast)?.terrain;
+    const misses = terrain && terrainMissesPlan(terrain.span, levels.map((l) => groundOfIr.get(l.ir)));
+    if (misses) planWide.push(misses);
   }
 
   return {
@@ -2120,6 +2137,7 @@ function resolveBody(
   //     and sets nothing. The step site is put back after it, as around the overlap check above,
   //     so a later crossing is reported where it was without the block.
   const terrain = siteNode?.terrain;
+  let terrainSound = extras.terrainSound === true;
   if (terrain && (extras.level === undefined || extras.terrain)) {
     const siteBeforeTerrain = currentStepSite();
     stepSite(terrain.span);
@@ -2127,6 +2145,24 @@ function resolveBody(
     checkTerrain(terrain, (d) => found.push(d));
     for (const d of found.sort((a, b) => a.span!.start - b.span!.start)) diagnostics.push(d);
     stepSite(siteBeforeTerrain?.span, siteBeforeTerrain?.file, siteBeforeTerrain?.frame);
+    terrainSound = found.length === 0;
+  }
+  // 5d. The walls' ground (BW15.3, design § 3.3): each wall's height of ground at its points, the
+  //     highest along it, read off a terrain the checks passed (one with a refused point is not whole,
+  //     and is read by nothing), on the drawn pass only, charged as `wallGrounds` documents. Every
+  //     wall as drawn, a demolished one included, as `describe().heights.walls[]` lists them. Nothing
+  //     is drawn and nothing else reads them. A single storey reports a terrain no wall stands on
+  //     here; a building does once every storey has resolved (`resolveLevelsImpl`).
+  let grounds: Map<RWall, WallGround> | undefined;
+  if (terrain && !terrain.refused && !extras.probe && terrainSound) {
+    const siteBeforeGround = currentStepSite();
+    stepSite(terrain.span);
+    grounds = wallGrounds(terrain, walls);
+    stepSite(siteBeforeGround?.span, siteBeforeGround?.file, siteBeforeGround?.frame);
+    if (extras.level === undefined) {
+      const misses = terrainMissesPlan(terrain.span, [grounds]);
+      if (misses) diagnostics.push(misses);
+    }
   }
 
   // `schedule outdoor`: the sheet fit, the drawing budget, `toScene` and `describe()` each derive the
@@ -2231,6 +2267,7 @@ function resolveBody(
   }
   if (paper && "stampAreas" in paper && paper.stampAreas) stampAreasOf.set(ir, paper.stampAreas);
   datumTablesOfIr.set(ir, datumTables);
+  if (grounds) groundOfIr.set(ir, grounds);
   if (instanceBodies.size > 0) instanceBodiesOfIr.set(ir, instanceBodies);
   // Only on a storey the AF3 sweep dropped something from, so every other IR is the one it was.
   if (poisoned.size > 0)

@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**179 errors** · **117 warnings**
+**179 errors** · **118 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -293,6 +293,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_SWING_OVER_STAIR`](#w_swing_over_stair) | warning | A door's swing sweeps a stair or the landing at its end. |
 | [`W_SWING_ROOM_NOT_ADJACENT`](#w_swing_room_not_adjacent) | warning | `swing into <room>` names a room the door does not border. |
 | [`W_TABLE_NO_SEAT`](#w_table_no_seat) | warning | A dining table stands in a home's day room with no seat lint counts for it. |
+| [`W_TERRAIN_MISSES_PLAN`](#w_terrain_misses_plan) | warning | No wall of the plan stands on its terrain. |
 | [`W_TITLE_OVERFLOW`](#w_title_overflow) | warning | A title-block value, or a `sheet text` caption with its value, is wider than its row. |
 | [`W_UNKNOWN_FURNITURE`](#w_unknown_furniture) | warning | A furniture word is not a catalogued kind but is close to one. |
 | [`W_UNKNOWN_MATERIAL`](#w_unknown_material) | warning | Unknown wall material or room floor; the wall takes the default hatch, the room none. |
@@ -5624,6 +5625,26 @@ furniture table in r_din centered size 1400x900   # lint: a table and no seat
 room id=r_din at (0,0) size 4000x3500 label "Dining"
 furniture table in r_din centered size 1400x900
 furniture chair at (1775,800) size 450x450 in r_din   # fixed: a chair north of the table, facing it
+```
+
+## W_TERRAIN_MISSES_PLAN
+
+*warning* — No wall of the plan stands on its terrain.
+
+**Cause.** A site's `terrain` is read under the walls: `describe --json` gives each wall the ground at its points and the highest ground along it (`heights.walls[]`). Here the plan has walls and the terrain passed its checks, yet not one wall point of any storey lies on a triangle, so no wall has a ground. The usual cause is a survey pasted in its own units or axes: coordinates still in metres (the triangles a few millimetres across), or y pointing up the page where the plan's points down. A wall that only partly leaves the terrain is not this warning: its row says `ground_omitted` instead.
+
+**Fix.** Write the triangles in the plan's millimetres and axes: multiply metres by 1000, and turn y to point down the page (`Y = c − 1000·y` for some constant c), so the survey lies under the building.
+
+```arch static
+site { street south terrain { tri (32,8,0) (38,8,1) (32,2,2) } }
+wall id=g exterior thickness 300 { (32000,8000) (38000,8000) (38000,2000) }   # warning: the survey is in metres
+```
+
+**Fixed.**
+
+```arch static
+site { street south terrain { tri (32000,8000,0) (38000,8000,1000) (32000,2000,2000) tri (38000,8000,1000) (38000,2000,1500) (32000,2000,2000) } }
+wall id=g exterior thickness 300 { (32000,8000) (38000,8000) (38000,2000) }   # fixed: in millimetres
 ```
 
 ## W_TITLE_OVERFLOW

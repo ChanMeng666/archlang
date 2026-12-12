@@ -88,7 +88,8 @@ import {
 } from "./vertical.js";
 import { fmt2 } from "./num-format.js";
 import { keepSummary } from "./keep.js";
-import { ceilingOf, datumElevationOf, drawnView, keepResultsOf } from "./ir.js";
+import { ceilingOf, datumElevationOf, drawnView, groundOf, keepResultsOf } from "./ir.js";
+import { embedmentOf } from "./terrain.js";
 import { type D4, fromSpelling, northQuarterTurns } from "./algebra/d4.js";
 import { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
@@ -202,6 +203,7 @@ export type {
   WallStatusFacts,
   RetainingWall,
   HeightFacts,
+  WallHeightRow,
   FurnitureSummary,
   ClearFact,
   VerticalSummary,
@@ -288,6 +290,28 @@ function wallStatusFacts(ir: ResolvedPlan): WallStatusFacts | undefined {
     return { id: w.id, category: w.category, status };
   });
   return { counts, walls: rows };
+}
+
+/**
+ * {@link HeightFacts.walls}: every wall as drawn, in source order, with the height it resolved to and,
+ * on a plan whose site writes a sound `terrain`, its ground facts (BW15.3, design § 3.3) as the
+ * resolver found them: `ground_at` and `ground_max` already rounded, and `embedment`, the highest
+ * ground above this storey's floor, `max(0, ground_max − elevation)` from the exact maximum, rounded
+ * once. A wall whose route leaves the terrain, or that has a curved edge, says why it reports less
+ * (`ground_omitted`).
+ */
+function wallHeightRows(ir: ResolvedPlan, elevation: number): HeightFacts["walls"] {
+  const grounds = groundOf(ir);
+  return drawnView(ir).walls.map((w) => {
+    const g = grounds?.get(w);
+    return {
+      id: w.id,
+      height: w.height,
+      ...(g?.at ? { ground_at: g.at } : {}),
+      ...(g?.max !== undefined && g.maxExact ? { ground_max: g.max, embedment: embedmentOf(g.maxExact, elevation) } : {}),
+      ...(g?.omitted ? { ground_omitted: g.omitted } : {}),
+    };
+  });
 }
 
 /**
@@ -686,8 +710,17 @@ function summarizeStorey(
   // The site's `datum <mm> "<system>"` (BW15.1) opens it the same way: a label, reported as written
   // and added to nothing (a storey's absolute level is the consumer's `datum_absolute + elevation`).
   const siteDatum = siteBlock(ir)?.datum;
+  // The site's `terrain` (BW15.3) opens it too: each wall's row then carries its ground facts, which
+  // the resolver found (`groundOf`); here they are only printed, the embedment measured from this
+  // storey's elevation by one exact subtraction.
+  const terrain = siteBlock(ir)?.terrain;
   const heightsBlock =
-    heights || ceiling !== undefined || datumElevation !== undefined || ground !== undefined || siteDatum !== undefined;
+    heights ||
+    ceiling !== undefined ||
+    datumElevation !== undefined ||
+    ground !== undefined ||
+    siteDatum !== undefined ||
+    terrain !== undefined;
   // The walls' remodel status (B3a): a per-storey block, absent unless a wall here writes one.
   const wallStatus = wallStatusFacts(ir);
   // `wall … retaining left|right` (BW15.4), echoed as written: an annotation, read by nothing else.
@@ -1028,7 +1061,7 @@ function summarizeStorey(
             // Only when the plan writes a `slab` or a `clear` (MF-D1, RM-D17).
             ...(ceiling ? ceilingRows(ceiling) : {}),
             // Every wall as drawn: a demolished wall (B3a) still has a height.
-            walls: drawnView(ir).walls.map((w) => ({ id: w.id, height: w.height })),
+            walls: wallHeightRows(ir, datumElevation ?? ir.elevation),
           },
         }
       : {}),

@@ -1752,6 +1752,9 @@ export interface SiteTerrain {
   tris: TerrainTri[];
   /** Byte span of the `terrain { … }` field. */
   span: Span;
+  /** Some point was refused (`E_TERRAIN_POINT`) and its `tri` dropped: the surface is incomplete, so
+   *  no wall's ground is read off it (BW15.3). Absent otherwise. */
+  refused?: true;
 }
 
 /**

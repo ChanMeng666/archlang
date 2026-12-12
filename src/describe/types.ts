@@ -256,6 +256,28 @@ export interface RetainingWall {
   side: import("../grammar/tokens.js").RetainingSide;
 }
 
+/**
+ * One row of {@link HeightFacts.walls}. The ground keys appear only on a plan whose site writes a
+ * `terrain` the checks pass (BW15.3), sampled on the wall's centreline (the points as written, or as
+ * derived), in mm relative to ±0, each computed exactly and rounded half-to-even to 0.001 mm.
+ */
+export interface WallHeightRow {
+  id: string;
+  height: number;
+  /** The ground under each wall point, in order (a closed wall's first point once). Present when
+   *  the whole route lies on the terrain. */
+  ground_at?: number[];
+  /** The highest ground along the whole route: at a point, or where the route crosses a triangle's
+   *  edge. Present with {@link ground_at} on a wall with no curved edge. */
+  ground_max?: number;
+  /** `max(0, ground_max − elevation)`: the most earth above this storey's floor along the wall.
+   *  Present exactly when {@link ground_max} is. Per-point depths are `ground_at[i] − elevation`. */
+  embedment?: number;
+  /** Why the row reports less: `outside-terrain` (part of the route lies off the terrain; no ground
+   *  key at all) or `arc` (a curved edge: {@link ground_at} only). */
+  ground_omitted?: import("../terrain.js").GroundOmitted;
+}
+
 export interface HeightFacts {
   /** This storey's floor-to-floor height in mm: the `level`'s own `height`, else the
    *  plan's, else 3000. What a wall inherits when it declares none. */
@@ -295,8 +317,9 @@ export interface HeightFacts {
   /** Why a storey of a multi-storey plan has no {@link clear_height}: `top-storey` (no `clear`
    *  written), `no-slab-above`, `default-storey-height` (no `height` written), `slab-above-too-thick`. */
   clear_height_omitted?: import("../datum.js").ClearHeightOmitted;
-  /** Every wall on this storey, in source order, with the height it resolved to. */
-  walls: { id: string; height: number }[];
+  /** Every wall on this storey, in source order, with the height it resolved to, and, on a plan whose
+   *  site writes a `terrain` (BW15.3), its ground facts: see {@link WallHeightRow}. */
+  walls: WallHeightRow[];
 }
 
 export interface FurnitureSummary {

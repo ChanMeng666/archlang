@@ -64,6 +64,13 @@ export const SITE_ENTRIES = defineEntries({
     "site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,0) tri (2000,1500,0) (4000,3000,0) (0,3000,0) } }   # error: (2000,1500) lies inside the first one's edge",
     "site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,0) tri (4000,0,0) (4000,3000,0) (0,3000,0) } }   # fixed: a shared edge",
   ),
+  W_TERRAIN_MISSES_PLAN: w(
+    "No wall of the plan stands on its terrain.",
+    "A site's `terrain` is read under the walls: `describe --json` gives each wall the ground at its points and the highest ground along it (`heights.walls[]`). Here the plan has walls and the terrain passed its checks, yet not one wall point of any storey lies on a triangle, so no wall has a ground. The usual cause is a survey pasted in its own units or axes: coordinates still in metres (the triangles a few millimetres across), or y pointing up the page where the plan's points down. A wall that only partly leaves the terrain is not this warning: its row says `ground_omitted` instead.",
+    "Write the triangles in the plan's millimetres and axes: multiply metres by 1000, and turn y to point down the page (`Y = c − 1000·y` for some constant c), so the survey lies under the building.",
+    "site { street south terrain { tri (32,8,0) (38,8,1) (32,2,2) } }\nwall id=g exterior thickness 300 { (32000,8000) (38000,8000) (38000,2000) }   # warning: the survey is in metres",
+    "site { street south terrain { tri (32000,8000,0) (38000,8000,1000) (32000,2000,2000) tri (38000,8000,1000) (38000,2000,1500) (32000,2000,2000) } }\nwall id=g exterior thickness 300 { (32000,8000) (38000,8000) (38000,2000) }   # fixed: in millimetres",
+  ),
   E_OUTDOOR_SIZE: e(
     "An outdoor surface must have a positive size.",
     "An `outdoor … at (x,y) size WxH` statement's width or height evaluated to zero or a negative number, so there is no ground to draw, hatch or measure.",

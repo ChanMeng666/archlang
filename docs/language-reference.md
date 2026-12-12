@@ -4057,8 +4057,8 @@ plan "Garage in the slope" {
 ```
 
 The triangles are taken as written: never re-triangulated, snapped or rounded, so the
-surveyor's break lines stay where they were measured. They draw nothing, `describe()` and
-`lint()` do not read them yet, and they are checked once, exactly:
+surveyor's break lines stay where they were measured. They draw nothing, `lint()` never reads
+them, and they are checked once, exactly:
 
 - A corner is three whole-millimetre number literals (no expression, unit or decimal), `x` and
   `y` within ±33 554 432 mm and `z` within ±100 000 mm; anything else is
@@ -4078,6 +4078,29 @@ survey stays bounded. A second `terrain` in one `site` is
 [`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated) and replaces the first whole.
 `archlang fmt` prints it last in the `site` block, one `tri` per line. Plan JSON has no field for
 it: `compile -f json` counts its triangles under `dropped` as `site terrain`.
+
+A terrain opens the `heights` block of `describe --json`, and every wall's row in
+`heights.walls[]` gains the ground under it, read on its centreline (the points as written, or
+as derived), in mm relative to ±0:
+
+- `ground_at`: the ground at each wall point, in order (a closed wall's first point once).
+- `ground_max`: the highest ground along the whole wall, at a point or where the wall crosses
+  a triangle's edge. A wall on a slope can be in the ground in the middle and at grade at both
+  ends, so this is not the larger of `ground_at`.
+- `embedment`: `max(0, ground_max − elevation)`, the most earth above the storey's floor along
+  the wall. Each storey measures it from its own `elevation`; the depth at one point is
+  `ground_at[i] − elevation`, for you to subtract.
+- `ground_omitted`: why a row says less. `outside-terrain`: part of the wall lies off the
+  triangles, and the row has no ground key (nothing is guessed). `arc`: the wall has a curved
+  edge, so it has `ground_at` but no `ground_max` or `embedment`.
+
+Every height is computed exactly from the triangles and the wall's coordinates, then rounded
+to 0.001 mm (half to even), so the figures are the same on every platform and in any order of
+the `tri` lines. They are facts, not a structural check: no rule decides from them whether a
+wall retains earth (that is the author's [`retaining`](#wall) mark). When the plan has walls
+but no point of any of them lies on the terrain, the compile warns
+[`W_TERRAIN_MISSES_PLAN`](error-codes.md#w_terrain_misses_plan): a survey still in metres, or
+with y pointing up the page. Reading the ground is charged to the step budget like the checks.
 
 ### The gate: heights are reported only when you write one
 
