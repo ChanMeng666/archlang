@@ -19,6 +19,7 @@ import { AREA_BASIS_NOTE, type Scene, type SceneNode } from "./scene.js";
 import type { LegendEntry, RoomSchedule, SheetTables } from "./sheet-tables.js";
 import { layoutSheetTables, tableRowsHeight, translateSheetTables } from "./sheet-tables.js";
 import type { OpeningRow } from "./opening-schedule.js";
+import type { OutdoorSchedule } from "./sheet-tables.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { inkExtent, textBox } from "./text-layout.js";
 import { inkWidth, textWidth } from "./text-metrics.js";
@@ -224,6 +225,8 @@ export interface ChromeInput {
   legend?: readonly LegendEntry[] | null;
   /** DOOR & WINDOW SCHEDULE rows when the plan set `schedule openings`. */
   openings?: readonly OpeningRow[] | null;
+  /** The OUTDOOR SCHEDULE when the plan set `schedule outdoor`. */
+  outdoor?: OutdoorSchedule | null;
   /** The plan's `notes`, when it wrote any. */
   notes?: readonly string[] | null;
   /** Which storey this page draws, for a multi-storey plan (see {@link titleRows}). */
@@ -415,6 +418,7 @@ export function layoutChrome(input: ChromeInput): ChromeLayout {
     schedule: input.schedule ?? null,
     legend: input.legend ?? null,
     openings: input.openings ?? null,
+    ...(input.outdoor ? { outdoor: input.outdoor } : {}),
     notes: input.notes ?? null,
     text,
   });

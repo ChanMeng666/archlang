@@ -97,6 +97,7 @@ import {
   drawnLegend,
   legendEntries,
   measureRoomAreas,
+  outdoorSchedule,
   roomScheduleFromAreas,
   sheetTableNodes,
 } from "./sheet-tables.js";
@@ -1732,6 +1733,7 @@ export function drawScene(
     schedule: furnished && areas ? roomScheduleFromAreas(rooms, ir.zones, areas, plan._roomUnions) : null,
     legend: legendData,
     ...(furnished && ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
+    ...(furnished && ir.outdoorSchedule ? { outdoor: outdoorSchedule(ir.elements, ir.zones) } : {}),
     ...(furnished && ir.notes ? { notes: ir.notes } : {}),
     ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),
     ...(ir.hide ? { hide: ir.hide } : {}),
