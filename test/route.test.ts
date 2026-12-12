@@ -1,9 +1,10 @@
 /**
  * `route [id=…] <ped|veh|fire|service> (x,y) (x,y) … [label "…"]` and `show route <kind>` (RM9.79,
  * the first slice of DS16, #1382): what `describe().routes` reports, what a shown route draws (the
- * line per kind, the arrows, the label on the longest segment, the legend row, the DXF layer), that a
- * hidden one draws nothing and stays out of the extent, the parse refusals, the printer, the range
- * check and the drawing budget. The corpus law is `test/route-byte-identity.test.ts`.
+ * line per kind, the arrows, the label on the longest segment and the page it grows, the legend row
+ * and its `sheet text` words, the DXF layer), that a hidden one draws nothing and stays out of the
+ * extent, a route inside a `level`, the parse refusals, the printer, the range check and the drawing
+ * budget. The corpus law is `test/route-byte-identity.test.ts`.
  */
 
 import { describe as suite, expect, it } from "vitest";
@@ -19,6 +20,11 @@ import { KEYWORDS, UNRESERVED_KEYWORDS } from "../src/grammar/tokens.js";
 import { ROUTE_KINDS } from "../src/ast.js";
 import { ROUTE_LAYERS, ROUTE_STYLES } from "../src/elements/route.js";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
+import { sheetTableNodes } from "../src/sheet-tables.js";
+import { PLAIN_SHEET_TEXT, SHEET_WORDS } from "../src/sheet-text.js";
+import { DEFAULT_THEME } from "../src/theme.js";
+import { inkExtent, textBox } from "../src/text-layout.js";
+import { sheetExtents } from "../src/ir/sheet.js";
 
 /** The reporter's trench (#1382), on a site with the garage it leaves and the house it reaches. */
 const TRENCH = `route id=trench service (60900,9000) (60900,13500) (57400,13500) (57400,15230) label "Water, sewage, power, Ethernet (planned)"`;
@@ -116,10 +122,10 @@ suite("a hidden route draws nothing and leaves the page alone", () => {
   it("no route layer and no legend row for a kind the plan does not show", () => {
     const src = showing(KINDS.replace(/\n}\n$/, "\n  legend\n}\n"), "ped");
     const s = sceneOf(src);
-    expect(ROUTE_LAYERS.filter((l) => onLayer(s.nodes, l).length > 0)).toEqual(["L-SITE-PED"]);
+    expect(ROUTE_LAYERS.filter((l) => onLayer(s.nodes, l).length > 0)).toEqual(["L-SITE-PEDS"]);
     const dxf = toDxf(s);
-    expect(dxf).toContain("L-SITE-PED");
-    for (const l of ["L-SITE-VEH", "L-SITE-FIRE", "L-SITE-SERVICE"]) expect(dxf).not.toContain(l);
+    expect(dxf).toContain("L-SITE-PEDS");
+    for (const l of ["L-SITE-VEHS", "L-SITE-FIRE", "L-SITE-SERV"]) expect(dxf).not.toContain(l);
     const texts = s.nodes.flatMap((n) => (n.prim.t === "text" ? [n.prim.value] : []));
     expect(texts).toContain("pedestrian route");
     expect(texts).not.toContain("vehicle route");
@@ -129,7 +135,7 @@ suite("a hidden route draws nothing and leaves the page alone", () => {
 suite("a shown route draws by its kind", () => {
   it("service: a dashed line per segment, no arrows, the label on the longest segment", () => {
     const s = sceneOf(showing(plan(`  ${TRENCH}`), "service"));
-    const nodes = onLayer(s.nodes, "L-SITE-SERVICE");
+    const nodes = onLayer(s.nodes, "L-SITE-SERV");
     const lines = nodes.filter((n) => n.prim.t === "line");
     expect(lines.map((n) => n.prim)).toEqual([
       { t: "line", a: { x: 60900, y: 9000 }, b: { x: 60900, y: 13500 } },
@@ -151,8 +157,8 @@ suite("a shown route draws by its kind", () => {
   it("ped, veh, fire: a solid line in the kind's pen and an arrowhead along each segment", () => {
     const s = sceneOf(showing(KINDS, "ped", "veh", "fire"));
     for (const [layer, segments] of [
-      ["L-SITE-PED", 2],
-      ["L-SITE-VEH", 1],
+      ["L-SITE-PEDS", 2],
+      ["L-SITE-VEHS", 1],
       ["L-SITE-FIRE", 1],
     ] as const) {
       const lines = onLayer(s.nodes, layer).filter((n) => n.prim.t === "line");
@@ -160,10 +166,10 @@ suite("a shown route draws by its kind", () => {
       expect(lines).toHaveLength(segments * 3);
       for (const n of lines) expect(n.lineType).toBeUndefined();
     }
-    expect(onLayer(s.nodes, "L-SITE-VEH")[0]!.lineWeight).toBe("medium");
+    expect(onLayer(s.nodes, "L-SITE-VEHS")[0]!.lineWeight).toBe("medium");
     expect(onLayer(s.nodes, "L-SITE-FIRE")[0]!.lineWeight).toBe("heavy");
     // The veh arrowhead points the way the points run: (12000,8000) → (12000,-3000), up the page.
-    const veh = onLayer(s.nodes, "L-SITE-VEH").filter((n) => n.prim.t === "line");
+    const veh = onLayer(s.nodes, "L-SITE-VEHS").filter((n) => n.prim.t === "line");
     const tip = (veh[1]!.prim as { a: { y: number } }).a;
     const wing = (veh[1]!.prim as { b: { y: number } }).b;
     expect(tip.y).toBeLessThan(wing.y);
@@ -171,7 +177,7 @@ suite("a shown route draws by its kind", () => {
 
   it("the label takes the FIRST of two equal longest segments", () => {
     const s = sceneOf(showing(KINDS, "ped"));
-    const label = onLayer(s.nodes, "L-SITE-PED").find((n) => n.prim.t === "text")!.prim as {
+    const label = onLayer(s.nodes, "L-SITE-PEDS").find((n) => n.prim.t === "text")!.prim as {
       at: { x: number; y: number };
       rotate?: number;
     };
@@ -191,12 +197,86 @@ suite("a shown route draws by its kind", () => {
     ]);
   });
 
+  it("each LEGEND swatch is its kind's line: an arrowhead sized to the swatch, `service` dashed and bare", () => {
+    const src = showing(KINDS.replace(/\n}\n$/, "\n  legend\n}\n"), "ped", "service");
+    const s = sceneOf(src);
+    const legend = s.chrome!.tables!.legend!;
+    expect(legend.entries.map((e) => e.key)).toEqual(["route_ped", "route_service"]);
+    const inSwatch = (x: number) => x >= legend.x0 && x <= legend.x0 + legend.swatchW;
+    const swatch = sheetTableNodes(s.chrome!.tables!, DEFAULT_THEME, s.sizes, PLAIN_SHEET_TEXT, {
+      room: DEFAULT_THEME,
+      outdoor: DEFAULT_THEME,
+    }).filter((n) => n.prim.t === "line" && n.lineWeight !== undefined && inSwatch(n.prim.a.x) && inSwatch(n.prim.b.x));
+    const lines = swatch.map((n) => n.prim as { a: { y: number }; b: { y: number } });
+    // ped: its line and the arrowhead's two (slanted) strokes; service: one dashed line.
+    expect(swatch).toHaveLength(4);
+    expect(lines.filter((l) => l.a.y !== l.b.y)).toHaveLength(2);
+    expect(swatch.filter((n) => n.lineType === "dashed")).toHaveLength(1);
+  });
+
+  it("the legend rows are `sheet text` words: the English by default, the plan's when written", () => {
+    expect([SHEET_WORDS.route_ped, SHEET_WORDS.route_veh, SHEET_WORDS.route_fire, SHEET_WORDS.route_service]).toEqual([
+      "pedestrian route",
+      "vehicle route",
+      "fire access route",
+      "service route",
+    ]);
+    const src = showing(
+      KINDS.replace(/\n}\n$/, '\n  legend\n  sheet text { route_ped "Fußweg" route_service "Leitungsgraben" }\n}\n'),
+      "ped",
+      "service",
+    );
+    expect(errorsOf(src)).toEqual([]);
+    expect(sceneOf(src).chrome!.tables!.legend!.entries.map((e) => e.name)).toEqual(["Fußweg", "Leitungsgraben"]);
+  });
+
+  it("a label longer than its segment grows the page to hold its ink; hidden, it adds nothing", () => {
+    const body = `  room id=a at (0,0) size 4000x3000
+  route id=r ped (4000,-100) (4600,-100) label "A very long label for a very short segment of route"`;
+    const src = plan(body, "");
+    const right = (svg: string): number => {
+      const [x, , w] = svg
+        .match(/viewBox="([^"]+)"/)![1]!
+        .split(" ")
+        .map(Number);
+      return x! + w!;
+    };
+    const shown = compile(showing(src, "ped"), { noCache: true });
+    const label = onLayer(shown.scene!.nodes, "L-SITE-PEDS").find((n) => n.prim.t === "text")!;
+    expect(label.marginInk).toBe(true);
+    const ink = textBox(label.prim as Extract<SceneNode["prim"], { t: "text" }>, inkExtent(label.prim as never).w).box;
+    // The route's points end at x = 4600; the label's ink runs well past them, and the page holds it.
+    expect(ink.maxX).toBeGreaterThan(5000);
+    expect(right(shown.svg)).toBeGreaterThan(ink.maxX);
+    // Hidden, the page is the page without the route.
+    const bare = plan("  room id=a at (0,0) size 4000x3000", "");
+    expect(compile(src, { noCache: true }).svg).toBe(compile(bare, { noCache: true }).svg);
+  });
+
+  it("the sheet fit measures the label's ink as the page does, only when shown", () => {
+    const body = `  room id=a at (0,0) size 4000x3000
+  route id=r ped (4000,-100) (4600,-100) label "A very long label for a very short segment of route"`;
+    for (const [src, shown] of [
+      [plan(body, ""), false],
+      [showing(plan(body, ""), "ped"), true],
+    ] as const) {
+      const ir = (() => {
+        const { plan: ast } = parse(src, BUILTIN_REGISTRY);
+        return resolveAll(link(ast!, NULL_WORLD, BUILTIN_REGISTRY).plan, BUILTIN_REGISTRY, NULL_WORLD).ir;
+      })();
+      const fit = sheetExtents(ir.elements, ir.walls, undefined, BUILTIN_REGISTRY, undefined, undefined, undefined);
+      const drawn = fit.drawn(100);
+      if (shown) expect(drawn.ink.right).toBeGreaterThan(0);
+      else expect(drawn.ink.right).toBe(0);
+    }
+  });
+
   it("DXF: one layer per kind shown, `service` on the DASHED linetype", () => {
     const dxf = toDxf(sceneOf(showing(KINDS, ...ROUTE_KINDS)));
     for (const k of ROUTE_KINDS) expect(dxf).toContain(`\n2\n${ROUTE_STYLES[k].layer}\n`);
-    const row = dxf.slice(dxf.indexOf("\n2\nL-SITE-SERVICE\n"), dxf.indexOf("\n2\nL-SITE-SERVICE\n") + 60);
+    const row = dxf.slice(dxf.indexOf("\n2\nL-SITE-SERV\n"), dxf.indexOf("\n2\nL-SITE-SERV\n") + 60);
     expect(row).toContain("\n6\nDASHED\n");
-    const ped = dxf.slice(dxf.indexOf("\n2\nL-SITE-PED\n"), dxf.indexOf("\n2\nL-SITE-PED\n") + 60);
+    const ped = dxf.slice(dxf.indexOf("\n2\nL-SITE-PEDS\n"), dxf.indexOf("\n2\nL-SITE-PEDS\n") + 60);
     expect(ped).toContain("\n6\nCONTINUOUS\n");
   });
 
@@ -299,6 +379,30 @@ suite("parsing, the words, the printer", () => {
     expect(once).toContain("show route ped\n");
     expect(format(once)).toBe(once);
     expect(describe(once).routes).toEqual(describe(src).routes);
+  });
+
+  it("a route inside a `level` is drawn on that storey by the plan-level `show route`", () => {
+    const src = plan(
+      `  level 1 {
+    room id=a at (0,0) size 4000x3000 label "A"
+    route id=w ped (0,-1000) (4000,-1000) label "Walk"
+  }
+  level 2 {
+    room id=b at (0,0) size 4000x3000 label "B"
+  }`,
+      "",
+    );
+    const shown = showing(src, "ped");
+    expect(errorsOf(shown)).toEqual([]);
+    const pages = compile(shown, { noCache: true }).pages!;
+    expect(onLayer(pages[0]!.scene.nodes, "L-SITE-PEDS").length).toBe(4);
+    expect(onLayer(pages[1]!.scene.nodes, "L-SITE-PEDS")).toEqual([]);
+    const hiddenPages = compile(src, { noCache: true }).pages!;
+    expect(onLayer(hiddenPages[0]!.scene.nodes, "L-SITE-PEDS")).toEqual([]);
+    const d = describe(shown);
+    expect(d.levels?.[0]?.routes?.map((r) => [r.id, r.length_mm])).toEqual([["w", 4000]]);
+    expect(d).toEqual(describe(src));
+    expect(lint(shown)).toEqual(lint(src));
   });
 
   it("a route in a placed component is carried into plan coordinates", () => {

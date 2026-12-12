@@ -318,6 +318,9 @@ export function aiaLayer(pass: RenderPass): string {
 export interface SceneNode {
   /** This opening tag frame contributes to page-margin reach. */
   sizedTagFrame?: true;
+  /** This text's ink, by its turned box at the width it draws, contributes to page-margin reach
+   *  (a shown route's label, which can run past the points that bound the drawing). */
+  marginInk?: true;
   layer: RenderPass;
   prim: ScenePrim;
   paint: Paint;

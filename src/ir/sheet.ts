@@ -15,7 +15,7 @@ import { fmt3, MODEL_RANGE_MM, maxScaleDenominator, outOfRangeDiagnostic } from 
 import type { Registry } from "../registry.js";
 import { extendBounds, outerFaceBounds } from "../geometry.js";
 import { LABEL_AREA_DROP } from "../text-layout.js";
-import { reachPoints, titleRows } from "../chrome-layout.js";
+import { reachPoints, textInkPoints, titleRows } from "../chrome-layout.js";
 import type { DrawnAt, DrawnExtent, ResolvedSheet, SheetFitInput } from "../sheet.js";
 import {
   drawingOverrun,
@@ -28,6 +28,7 @@ import {
 } from "../sheet.js";
 import { sheetText } from "../sheet-text.js";
 import { dimStrokes, dimTextPrim, synthCurveDims } from "../elements/dim.js";
+import { routeLabelPrim } from "../elements/route.js";
 import { chargeOpeningTagSetup, openingTagFrames, type PaperOpeningTags } from "../opening-schedule.js";
 import { chargeSteps } from "../expr.js";
 import { stampNeedsBasis } from "../room-stamp.js";
@@ -35,7 +36,18 @@ import { type StampAreas, StampAreaPlan } from "../analyze/stamp-areas.js";
 import { withNetAreaBudget } from "../analyze/net-area-memo.js";
 import { measureRoomAreas, planTableRows } from "../sheet-tables.js";
 import { axisPrims, NO_REACH } from "../axes.js";
-import type { RAxis, RDim, RZone, RWall, RRoom, RFurniture, ROutdoor, ResolvedElement, ResolvedPlan } from "./types.js";
+import type {
+  RAxis,
+  RDim,
+  RZone,
+  RWall,
+  RRoom,
+  RRoute,
+  RFurniture,
+  ROutdoor,
+  ResolvedElement,
+  ResolvedPlan,
+} from "./types.js";
 
 /**
  * The two extents a sheet is decided from.
@@ -90,6 +102,10 @@ export function sheetExtents(
   // (`dims auto` chains are not elements; their band is reserved.) Its `R`/`φ` call-out on a
   // curve is drawn the same way, from the arc's centre, which can stand well past the building.
   const dims = elements.filter((e): e is RDim => e.kind === "dim");
+  // A shown route's label (RM9.79) is drawn beside its longest segment at the dimension font, and can
+  // run past the route's points: measured at the denominator being tested, by the box `dimReach`
+  // grows the page margin with (`textInkPoints`), as ink.
+  const routes = elements.filter((e): e is RRoute => e.kind === "route" && e._shown === true && e.label !== undefined);
   if (autoDims && autoDims !== "walls") synthCurveDims({ walls, elements, sheetText: text }, dims);
   const wording = sheetText(text?.entries);
   const fmt = wording.mm;
@@ -140,6 +156,10 @@ export function sheetExtents(
       const s = dimStrokes(dm, sizes);
       for (const l of [...s.witnesses, s.line, ...s.ticks]) reachPoints({ t: "line", ...l }, ext);
       reachPoints(dimTextPrim(dm, sizes, fmt), ext);
+    }
+    for (const r of routes) {
+      const label = routeLabelPrim(r, sizes);
+      if (label) textInkPoints(label, ext);
     }
     // `across`: an axis draws its line, bubble and label at its own position, which can stand past
     // the building (and the page grows to hold them: `layoutChrome` reads the `axes` pass). They are

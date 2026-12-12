@@ -307,6 +307,14 @@ const allPasses = `plan "Layers" {
   outdoor paving at (9000,0) size 3000x3000
   outdoor balcony at (0,6000) size 3000x1500
   fence post { (-4000,-4000) (14000,-4000) }
+  route id=walk ped (-3500,-3500) (-3500,500) label "Path"
+  route id=drive veh (13500,-3500) (13500,4000)
+  route id=lane fire (-3500,10500) (13500,10500)
+  route id=trench service (9000,7000) (13000,7000)
+  show route ped
+  show route veh
+  show route fire
+  show route service
   dims auto
   schedule rooms
   legend

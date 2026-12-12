@@ -93,10 +93,22 @@ suite("sheet text: the keys", () => {
   it("every fixed word draws: a key that drew nothing would be a promise the sheet breaks", () => {
     // `floor` and `new` are the words no row of `everyWord` reaches: that plan is pinned by two byte
     // laws. A tile floor draws `floor`; a `status new` wall draws the legend's `new` row (SR7.32).
+    // Nor are the route rows (RM9.79): a route of each kind, each kind shown, draws all four.
     const every = (head: string): string =>
       everyWord(head)
         .replace('label "Living"', 'label "Living" floor tile')
-        .replace("wall id=pa partition thickness 100 {", "wall id=pa partition thickness 100 status new {");
+        .replace("wall id=pa partition thickness 100 {", "wall id=pa partition thickness 100 status new {")
+        .replace(
+          '    room id=b at (4000.5,0) size 5000x6000 label "Bed 1.5"\n',
+          '    room id=b at (4000.5,0) size 5000x6000 label "Bed 1.5"\n' +
+            ["ped", "veh", "fire", "service"]
+              .map((k, i) => `    route ${k} (-2000,${i * 1000}) (-1000,${i * 1000})\n`)
+              .join(""),
+        )
+        .replace(
+          "  legend\n",
+          `  legend\n${["ped", "veh", "fire", "service"].map((k) => `  show route ${k}\n`).join("")}`,
+        );
     const svgEnglish = drawn(every(""));
     for (const [key, word] of Object.entries(SHEET_WORDS)) {
       const sentinel = "Q@Q";

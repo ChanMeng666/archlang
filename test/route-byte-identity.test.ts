@@ -9,7 +9,8 @@
  * The second test per example is the toggle law: `show route` is a drawing switch, so a plan with a
  * route has the same `describe()` and `lint()` whether its kind is shown or not. The twins are of
  * equal length (the `show` line against as many spaces), so every span compares. A multi-storey plan
- * takes no route beside its levels (that is `E_LEVEL_MIX`), only the `show` line.
+ * takes no route beside its levels (that is `E_LEVEL_MIX`): the route goes into its first `level`'s
+ * body, and the plan-level `show` line draws it on that storey.
  */
 import { expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
@@ -124,13 +125,25 @@ for (const [i, [name, digest]] of pins.entries()) {
   });
 
   it(`keeps describe and lint equal with a route shown and hidden in ${name}`, () => {
-    const end = src.lastIndexOf("}");
-    const route = /^\s*level\s/m.test(src) ? "" : ROUTE;
-    const twin = (line: string) => `${src.slice(0, end)}${route}\n  ${line}\n${src.slice(end)}`;
+    const level = /^[ \t]*level[ \t]+-?\d[^\n{]*\{/m.exec(src);
+    const withRoute = level
+      ? `${src.slice(0, level.index + level[0].length)}${ROUTE}${src.slice(level.index + level[0].length)}`
+      : `${src.slice(0, src.lastIndexOf("}"))}${ROUTE}${src.slice(src.lastIndexOf("}"))}`;
+    const end = withRoute.lastIndexOf("}");
+    const twin = (line: string) => `${withRoute.slice(0, end)}\n  ${line}\n${withRoute.slice(end)}`;
     const shown = twin(SHOW);
     const hidden = twin(" ".repeat(SHOW.length));
     expect(compile(shown, opts).errors).toEqual([]);
     expect(compile(hidden, opts).errors).toEqual([]);
+    // Not vacuous: the route is in the plan, and shown it draws.
+    const pages = (src: string) => {
+      const o = compile(src, opts);
+      return o.pages ? o.pages.map((p) => p.scene) : [o.scene!];
+    };
+    const routeNodes = (src: string) =>
+      pages(src).flatMap((s) => s.nodes.filter((n) => n.layerName === "L-SITE-PEDS")).length;
+    expect(routeNodes(shown)).toBeGreaterThan(0);
+    expect(routeNodes(hidden)).toBe(0);
     expect(describe(shown, opts)).toEqual(describe(hidden, opts));
     expect(lint(shown, opts)).toEqual(lint(hidden, opts));
   });

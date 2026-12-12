@@ -1,6 +1,6 @@
 /**
  * `route [id=…] <ped|veh|fire|service> (x,y) (x,y) … [label "…"]` — a route across the plan
- * (DS16; RM9.79, #1382): a pedestrian, vehicle, fire-access or service route, as a polyline in plan
+ * (DS16; RM9.79): a pedestrian, vehicle, fire-access or service route, as a polyline in plan
  * millimetres.
  *
  * ## Hidden unless its kind is shown
@@ -19,10 +19,13 @@
  * `fire` a solid line in a thin, medium and heavy pen, with an arrowhead at the middle of each
  * segment pointing the way the points are written (DS16: the arrow takes its direction from the
  * segment). The label runs along the longest segment (the first, on a tie), upright, beside the line.
- * Each kind lands on its own CAD layer under the site prefix (`L-SITE-PED`, `-VEH`, `-FIRE`,
- * `-SERVICE`); the LEGEND gets one row per kind shown. It draws on the `annotations` pass, over the
- * building, and the label placer reads it as ground (`underLabels`): a shown route never moves a
- * room's name.
+ * Its ink, measured at the width it draws, grows the page margin (`marginInk`, `dimReach`) and the
+ * sheet fit (`sheetExtents`) as a dimension's number does, so a label longer than its segment is
+ * never clipped off the page. Each kind lands on its own CAD layer under the site prefix, named by
+ * the four-letter minor groups every other layer uses (`L-SITE-PEDS`, `-VEHS`, `-FIRE`, `-SERV`);
+ * a plan that writes `legend` gets one LEGEND row per kind shown, worded through `sheet text`
+ * (`route_ped` …). It draws on the `annotations` pass, over the building, and the label placer reads
+ * it as ground (`underLabels`): a shown route never moves a room's name.
  *
  * ## What it is not
  *
@@ -35,7 +38,7 @@
 import type { ExprPoint, Point, RouteKind, RouteNode } from "../ast.js";
 import { ROUTE_KINDS } from "../ast.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
-import type { LineWeight, RenderSizes, SceneNode } from "../scene.js";
+import type { LineWeight, RenderSizes, SceneNode, ScenePrim } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { RRoute } from "../ir.js";
 import type { Theme } from "../theme.js";
@@ -49,16 +52,16 @@ export interface RouteStyle {
   dashed: boolean;
   arrows: boolean;
   layer: string;
-  /** The LEGEND row's name. */
-  legend: string;
+  /** The `sheet text` key that words the kind's LEGEND row; its English is in `SHEET_WORDS`. */
+  legendKey: "route_ped" | "route_veh" | "route_fire" | "route_service";
 }
 
 /** The kinds' drawing conventions, in {@link ROUTE_KINDS} order. */
 export const ROUTE_STYLES: Readonly<Record<RouteKind, RouteStyle>> = Object.freeze({
-  ped: { weight: "thin", dashed: false, arrows: true, layer: "L-SITE-PED", legend: "pedestrian route" },
-  veh: { weight: "medium", dashed: false, arrows: true, layer: "L-SITE-VEH", legend: "vehicle route" },
-  fire: { weight: "heavy", dashed: false, arrows: true, layer: "L-SITE-FIRE", legend: "fire access route" },
-  service: { weight: "thin", dashed: true, arrows: false, layer: "L-SITE-SERVICE", legend: "service route" },
+  ped: { weight: "thin", dashed: false, arrows: true, layer: "L-SITE-PEDS", legendKey: "route_ped" },
+  veh: { weight: "medium", dashed: false, arrows: true, layer: "L-SITE-VEHS", legendKey: "route_veh" },
+  fire: { weight: "heavy", dashed: false, arrows: true, layer: "L-SITE-FIRE", legendKey: "route_fire" },
+  service: { weight: "thin", dashed: true, arrows: false, layer: "L-SITE-SERV", legendKey: "route_service" },
 });
 
 /** Every CAD layer a route can land on, in {@link ROUTE_KINDS} order: the label placer skips them. */
@@ -96,16 +99,24 @@ function strokeNode(kind: RouteKind, a: Point, b: Point, theme: Theme, sizes: Re
 
 /**
  * One segment `a`→`b` of a `kind` route as drawn: its line and, for a kind with arrows on a segment
- * long enough to hold one, an arrowhead at its middle pointing from `a` to `b`. On the annotations
- * pass with no CAD layer; {@link route}'s `render` puts it on its kind's layer, and the LEGEND swatch
- * draws it as it is. Empty for a segment of zero length.
+ * long enough to hold one, an arrowhead `arrow` long at its middle pointing from `a` to `b`. On the
+ * annotations pass with no CAD layer; {@link route}'s `render` puts it on its kind's layer at the
+ * drawing's arrowhead size, and the LEGEND swatch draws it with one small enough for the swatch.
+ * Empty for a segment of zero length.
  */
-export function routeSegmentNodes(kind: RouteKind, a: Point, b: Point, theme: Theme, sizes: RenderSizes): SceneNode[] {
+export function routeSegmentNodes(
+  kind: RouteKind,
+  a: Point,
+  b: Point,
+  theme: Theme,
+  sizes: RenderSizes,
+  arrow: number = ARROW * sizes.dimFont,
+): SceneNode[] {
   const run = length(sub(b, a));
   if (!(run > 0)) return [];
   const st = ROUTE_STYLES[kind];
   const nodes = [strokeNode(kind, a, b, theme, sizes, st.dashed)];
-  const h = ARROW * sizes.dimFont;
+  const h = arrow;
   if (st.arrows && run >= ARROW_MIN_RUN * h) {
     const u = mul(sub(b, a), 1 / run);
     const n = normal(u);
@@ -133,8 +144,26 @@ export function longestSegment(points: readonly Point[]): number {
   return best;
 }
 
+/**
+ * The arrowhead that fits a LEGEND swatch `w` × `h`: the drawing's, unless the swatch is too short
+ * to hold one ({@link ARROW_MIN_RUN} of them along its width) or too low for its wings.
+ */
+export const swatchArrow = (sizes: RenderSizes, w: number, h: number): number =>
+  Math.min(ARROW * sizes.dimFont, w / ARROW_MIN_RUN, h);
+
+/**
+ * The label `r` draws when shown, or `undefined` for none: upright, centred beside the middle of
+ * its longest segment. Read by `render` and by the page margin and sheet fit, so all three measure
+ * one text.
+ */
+export function routeLabelPrim(r: RRoute, sizes: RenderSizes): Extract<ScenePrim, { t: "text" }> | undefined {
+  if (!r._shown || r.label === undefined || r.label === "") return undefined;
+  const at = longestSegment(r.points);
+  return at < 0 ? undefined : labelPrim(r.label, r.points[at]!, r.points[at + 1]!, sizes);
+}
+
 /** The label of a route drawn along segment `a`→`b`: upright, centred beside the line's middle. */
-function labelNode(value: string, a: Point, b: Point, theme: Theme, sizes: RenderSizes): SceneNode {
+function labelPrim(value: string, a: Point, b: Point, sizes: RenderSizes): Extract<ScenePrim, { t: "text" }> {
   const run = length(sub(b, a));
   let dir = mul(sub(b, a), 1 / run);
   // Upright: a run that reads right-to-left (or bottom-to-top past the vertical) is read from its
@@ -151,17 +180,13 @@ function labelNode(value: string, a: Point, b: Point, theme: Theme, sizes: Rende
   const above = { x: dir.y, y: -dir.x };
   const mid = add(a, mul(sub(b, a), 0.5));
   return {
-    layer: "annotations",
-    prim: {
-      t: "text",
-      at: add(mid, mul(above, LABEL_GAP * sizes.dimFont)),
-      value,
-      size: sizes.dimFont,
-      anchor: "middle",
-      baseline: "central",
-      ...(angle !== 0 ? { rotate: angle } : {}),
-    },
-    paint: { fill: theme.annotation },
+    t: "text",
+    at: add(mid, mul(above, LABEL_GAP * sizes.dimFont)),
+    value,
+    size: sizes.dimFont,
+    anchor: "middle",
+    baseline: "central",
+    ...(angle !== 0 ? { rotate: angle } : {}),
   };
 }
 
@@ -250,8 +275,8 @@ export const route: ElementDef = {
 
   /**
    * A hidden route's coordinates, held to the modelling range though nothing draws them. A shown
-   * route lists them in {@link route}'s `bounds` instead; its arrowheads and label are a fixed
-   * paper size off its points.
+   * route lists them in {@link route}'s `bounds` instead; its arrowheads are a fixed paper size off
+   * its points, and its label's ink is measured on the page ({@link routeLabelPrim}).
    */
   measures(resolved): number[] {
     const r = resolved as RRoute;
@@ -274,10 +299,9 @@ export const route: ElementDef = {
     for (let i = 0; i + 1 < r.points.length; i++) {
       nodes.push(...routeSegmentNodes(r.routeKind, r.points[i]!, r.points[i + 1]!, theme, sizes));
     }
-    const at = longestSegment(r.points);
-    if (r.label !== undefined && r.label !== "" && at >= 0) {
-      nodes.push(labelNode(r.label, r.points[at]!, r.points[at + 1]!, theme, sizes));
-    }
+    const label = routeLabelPrim(r, sizes);
+    // `marginInk`: the label can run past the points that bound the drawing, so the page grows to it.
+    if (label) nodes.push({ layer: "annotations", prim: label, paint: { fill: theme.annotation }, marginInk: true });
     return nodes.map((n) => ({ ...n, layerName }));
   },
 

@@ -309,6 +309,8 @@ export function dimReach(
   for (const n of nodes) {
     if (!layers && n.sizedTagFrame && n.prim.t === "polygon") {
       for (const p of n.prim.pts) ext(p.x, p.y);
+    } else if (!layers && n.marginInk && n.prim.t === "text") {
+      textInkPoints(n.prim, ext);
     } else if ((layers ?? REACH_LAYERS).includes(n.layer)) reachPoints(n.prim, ext);
   }
   return { top: Math.max(0, top), right: Math.max(0, right), bottom: Math.max(0, bottom), left: Math.max(0, left) };
@@ -331,6 +333,15 @@ export function reachPoints(p: SceneNode["prim"], ext: (x: number, y: number) =>
     ext(p.center.x - p.r, p.center.y - p.r);
     ext(p.center.x + p.r, p.center.y + p.r);
   }
+}
+
+/**
+ * The four corners of the box a text's ink fills, turned with the text, passed to `ext`: what a
+ * {@link SceneNode.marginInk} node grows the page margin by in {@link dimReach}, and what the sheet
+ * fit measures a shown route's label with (`sheetExtents`, `src/ir/sheet.ts`), so both read one box.
+ */
+export function textInkPoints(p: Extract<SceneNode["prim"], { t: "text" }>, ext: (x: number, y: number) => void): void {
+  for (const c of textBox(p, inkExtent(p).w).rect) ext(c.x, c.y);
 }
 
 /** The bottom gutter below the plan sheet's scale, title and tables. */

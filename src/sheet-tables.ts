@@ -53,7 +53,7 @@ import { floorMaterialsUsed, groundSwatchFrame, hatchedWalls, hatchesUsed, hatch
 import type { ROutdoor, RFurniture, RRoom } from "./ir.js";
 import { WINDOW_KINDS, type WindowKind } from "./grammar/tokens.js";
 import { ROUTE_KINDS, type RouteKind } from "./ast.js";
-import { ROUTE_STYLES, routeSegmentNodes } from "./elements/route.js";
+import { ROUTE_STYLES, routeSegmentNodes, swatchArrow } from "./elements/route.js";
 import { groundMaterialsUsed, groundTintUnder } from "./elements/outdoor.js";
 import { floorWash } from "./elements/room.js";
 import { doorSwatch } from "./elements/door-panels.js";
@@ -402,7 +402,8 @@ function hatchName(h: HatchSpec, text: SheetText): string {
  *    have none, which keeps their legends where they are.
  *
  * 5. **Routes** — one row per route kind the storey draws (a `route` whose kind the plan shows,
- *    RM9.79), in {@link ROUTE_KINDS} order, after the opening rows. A plan that shows none has no
+ *    RM9.79), in {@link ROUTE_KINDS} order, after the opening rows, each worded by its `sheet text`
+ *    key (`route_ped`, `route_veh`, `route_fire`, `route_service`). A plan that shows none has no
  *    such row.
  *
  * `text` words each row. An opening row with an authored kind is that word alone: German compounds,
@@ -446,7 +447,8 @@ export function legendEntries(
   }
   const routes = new Set(openings.filter((o) => o.kind === "route" && o._shown).map((o) => o.routeKind));
   for (const k of ROUTE_KINDS) {
-    if (routes.has(k)) out.push({ kind: "route", key: `route ${k}`, name: ROUTE_STYLES[k].legend, routeKind: k });
+    const key = ROUTE_STYLES[k].legendKey;
+    if (routes.has(k)) out.push({ kind: "route", key, name: text.word(key), routeKind: k });
   }
   return out;
 }
@@ -1399,9 +1401,11 @@ function legendNodes(
       out.push(...glyph.map((n) => ({ ...n, layer: "annotations" as const })));
     } else if (e.kind === "route" && e.routeKind) {
       // The route's own line across the swatch, as `route.render` draws a segment: the pen, the
-      // dash, and an arrowhead for a kind that carries one. On the annotation layer, like the table.
+      // dash, and for a kind that carries one an arrowhead, sized down to fit the swatch
+      // (`swatchArrow`). On the annotation layer, like the table.
       const y = box.y + box.h / 2;
-      out.push(...routeSegmentNodes(e.routeKind, { x: box.x, y }, { x: box.x + box.w, y }, theme, sizes));
+      const arrow = swatchArrow(sizes, box.w, box.h);
+      out.push(...routeSegmentNodes(e.routeKind, { x: box.x, y }, { x: box.x + box.w, y }, theme, sizes, arrow));
     } else if (e.kind === "demolished") {
       // A wall drawn as the plan draws a demolished one: its outline in the wall pen, dashed,
       // with no poché (`toScene`'s second `lowerWallSet` call).
