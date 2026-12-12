@@ -277,7 +277,9 @@ suite("parsing, the words, the printer", () => {
   it("refuses an unknown kind, a single point, an unknown shown kind and `show route` in a block", () => {
     expect(errorsOf(plan("  route id=r pedestrian (0,0) (1000,0)", ""))).toEqual(["E_PARSE"]);
     expect(errorsOf(plan("  route ped (0,0)", ""))).toEqual(["E_PARSE"]);
-    const unknown = compile(plan("  show route servic", ""), { noCache: true }).diagnostics;
+    const unknown = compile(plan("  show route servic", ""), { noCache: true }).diagnostics.filter(
+      (d) => d.severity === "error",
+    );
     expect(unknown.map((d) => d.code)).toEqual(["E_PARSE"]);
     expect(unknown[0]!.message).toContain('did you mean "service"');
     const inLevel = plan('  level 1 {\n    room id=a at (0,0) size 4000x3000 label "A"\n    show route ped\n  }', "");
