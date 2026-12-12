@@ -1053,8 +1053,10 @@ band on the side it names, along that face: one wall thickness wide (from half a
 thicknesses off the centreline), the `soil` pattern over the soil tint, one band per wall edge,
 straight or arc. On the inside of a corner (where the wall turns toward the earth) the two bands
 stop where they are as far from both edges, the mitre between two straight edges, however sharp the
-corner, so neither reaches onto the other edge's earth-free side; a band the corner closes off
-draws nothing there. On the outside, two straight edges share the mitre when it stays within the
+corner, so neither reaches onto the other edge's earth-free side. A straight edge too short for its
+band to reach past the corner draws none. Where an arc meets another edge at a sharp inside corner
+and the band's outer edges cannot be joined, neither edge at that corner draws a band, along its
+whole length (a known limit). On the outside, two straight edges share the mitre when it stays within the
 mitre limit; every other end is cut square to its edge (radially on an arc). The band has no legend row, and nothing about it
 comes from `terrain`: its place and width come only from the wall and the side. SVG, PDF and DXF
 draw the same outline (in a DXF, on `L-PLNT` with a `HATCH` of the soil pattern, as an

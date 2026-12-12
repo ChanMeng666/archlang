@@ -187,6 +187,7 @@ export function soilBands(w: RWall): SoilBand[] {
     const g = segs[i]!;
     const ca = joint(i);
     const cb = joint(i + 1);
+    // Known limit: an inside arc corner whose 1.5-thickness offsets never meet drops BOTH neighbouring bands whole.
     if (ca === null || cb === null) continue;
     if (g.arc) {
       // `d` is +1 where the written side is away from the centre (`src/geometry/band.ts`'s sign rule).
