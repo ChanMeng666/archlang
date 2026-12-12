@@ -14,6 +14,11 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-13
+
+Bundles core 1.74.0: the new `site` `datum` and `terrain`, `wall … retaining left|right`, `route`,
+`schedule outdoor` and `schedule openings sizes` forms, and their diagnostics, reach the editor.
+
 ### Added
 
 - **Lint warnings in the Problems panel**: the warnings `archlang validate` adds to the compiler's,
