@@ -148,7 +148,13 @@ describe("every clause is reported on the plan that has it, and alone", () => {
     // The report is beside the document: the line adds nothing to it.
     expect(bare.json).toEqual(planToJson(planWith("")).json);
     expect((await renderArtifact(planWith("show route ped"), "json", ARGS, ".", "all")).notes).toEqual([
-      "note: Plan JSON carries no `show route` switches; this export leaves out 1 `show route` line: ped (the .arch source still holds it)",
+      "note: Plan JSON carries no `show route` switches; this export leaves out 1 kind shown by `show route`: ped (the .arch source still holds it)",
+    ]);
+    // The parser keeps a kind once, so a repeated line counts as one kind, in the order first written.
+    const repeated = planWith("show route ped\n  show route service\n  show route ped");
+    expect(planToJson(repeated).dropped).toEqual([{ clause: "show route", count: 2, ids: ["ped", "service"] }]);
+    expect((await renderArtifact(repeated, "json", ARGS, ".", "all")).notes).toEqual([
+      "note: Plan JSON carries no `show route` switches; this export leaves out 2 kinds shown by `show route`: ped, service (the .arch source still holds them)",
     ]);
     // With a route, the route and the switch are each their own row.
     const routed = planToJson(planWith("route id=w ped (0,-500) (4000,-500)\n  show route ped"));

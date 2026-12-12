@@ -3127,8 +3127,8 @@ the drawing switch changes no fact about the plan. Only the sheet-fit verdict ma
 route and its label are drawn, so on a `paper` sheet they can make the drawing outgrow its drawing
 area, and `describe().sheet` then says `drawing_fits: false` and the compile reports
 [`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow), as for anything else drawn beyond the
-building. `compile -f json` lists each `show route` line under `dropped` as `show route`. The
-routes as `describe --json` lists them:
+building. `compile -f json` lists the kinds the plan shows under `dropped` as `show route`, each
+kind once. The routes as `describe --json` lists them:
 
 ```json
 "routes": [ { "id": "trench", "kind": "service", "label": "Water, sewage, power, Ethernet (planned)",

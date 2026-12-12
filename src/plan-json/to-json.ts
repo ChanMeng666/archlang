@@ -711,8 +711,10 @@ export function planToJson(
       : []),
     // The plan's `datum level <n>` (BW11): a storey's document is one storey, with no datum to name.
     ...(plan?.datum ? [{ clause: "datum" as const, count: 1, text: `datum level ${num(plan.datum.level)}` }] : []),
-    // The plan's `show route <kind>` lines (RM9.79), a drawing switch the document has no field for:
-    // reported whether or not the plan has a route of that kind (RM9.103), its kinds as written.
+    // The kinds the plan's `show route <kind>` lines show (RM9.79; the parser keeps a repeated kind
+    // once), a drawing switch the document has no field for: reported whether or not the plan has a
+    // route of that kind (RM9.103), in the order first written. Read off the linked plan, like the
+    // `datum` row above: the resolved plan keeps no record of the switch, only each route's `_shown`.
     ...(plan?.showRoutes && plan.showRoutes.length > 0
       ? [{ clause: "show route" as const, count: plan.showRoutes.length, ids: [...plan.showRoutes] }]
       : []),
