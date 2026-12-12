@@ -3,7 +3,7 @@
 **状态：** 只做了规划，代码零改动；§5 的四问已裁定（RM-D119…RM-D122，`../product-roadmap/rulings.md` §6.50）。规划于 2026-12-02，基线 `main@a35c42a5`（core 1.69.0，以 `npm view` 为准）。
 排期不在这里：唯一排期仍是 `docs/plans/product-roadmap/v3.md` §3，BW 卡已按 RM-D123 排进去。
 
-**卡的状态：** BW1 `doing`（#1108）；BW1 `done`（#1108）；BW2 `done`（`llms-install.md` 的技能安装一节，`llms.txt` 指向它）；BW3 `done`，不改：`archlang-brief-to-plan` 的 Scope 已规定只写一个平面文件、图纸在旁边、同名先问，另设隐藏目录反而与它冲突；BW4 `done`，缩小为 `docs/analysis.md` 的一张表（读哪个键、多层读 `levels[]`），不另开页面，表里的键用 CLI 在测试平面上逐个核对过，没有取 `examples/` 的数字；BW8 `done`（#1110）（只新增 `package-lock.json` 工作区条目对各 `package.json` 的核对：`scripts/check-version-identity.ts` + `test/version-identity.test.ts`，其余各对已有测试覆盖，表在脚本头注释）；BW13 `done`（#1156，`describe --facts stairs`）；BW11 `done`（#1158，`datum level <n>` 与 `site { … ground <mm> }`，设计记在 BW11 卡末）；BW19 `done`（#1163）、BW20 `done`（#1164），由 RM-D144、RM-D145 裁定（`../product-roadmap/rulings.md` §6.57）；BW21 `todo`（RM-D146）；其余 `todo`，或照 §5.1 并入、撤销、暂缓。排期以 RM-D123 为准，它取代 RM-D122 里的先后。
+**卡的状态：** BW1 `doing`（#1108）；BW1 `done`（#1108）；BW2 `done`（`llms-install.md` 的技能安装一节，`llms.txt` 指向它）；BW3 `done`，不改：`archlang-brief-to-plan` 的 Scope 已规定只写一个平面文件、图纸在旁边、同名先问，另设隐藏目录反而与它冲突；BW4 `done`，缩小为 `docs/analysis.md` 的一张表（读哪个键、多层读 `levels[]`），不另开页面，表里的键用 CLI 在测试平面上逐个核对过，没有取 `examples/` 的数字；BW8 `done`（#1110）（只新增 `package-lock.json` 工作区条目对各 `package.json` 的核对：`scripts/check-version-identity.ts` + `test/version-identity.test.ts`，其余各对已有测试覆盖，表在脚本头注释）；BW13 `done`（#1156，`describe --facts stairs`）；BW11 `done`（#1158，`datum level <n>` 与 `site { … ground <mm> }`，设计记在 BW11 卡末）；BW19 `done`（#1163）、BW20 `done`（#1164），由 RM-D144、RM-D145 裁定（`../product-roadmap/rulings.md` §6.57）；BW21 `todo`（RM-D146）；BW15 `doing`：设计稿已写（[`terrain-and-retaining.md`](../product-roadmap/design/terrain-and-retaining.md)），按所有者裁定 RM-D204 提前开稿，实现卡等所有者读过再排；其余 `todo`，或照 §5.1 并入、撤销、暂缓。排期以 RM-D123 为准，它取代 RM-D122 里的先后。
 
 **一句话：** archlang-section 是一位真实用户在 ArchLang 输出之上补出来的下游工具。它用注释指令补齐了核心缺的数据，所以它的每条 `# @…` 指令都是一张"上游该给的事实"卡。archify 是同类的"代理生成 + 编译器校验"产品，README 徽章自报 skills.sh 安装 130K+。值得借的是它的**交付闭环**：一条命令过完所有门，输出带哈希回执，安装有自检，有升级提醒。它的渲染器、视频与代码分析和平面图无关，不借。
 
@@ -153,7 +153,7 @@ DS12（Scene3D 补缺）→ RM6.1b（3D 读 slab）→ DS13（Band Envelope `arc
 
 ### 波次 D · 大件，先出设计稿
 
-**BW15 · 地形与挡土墙（#1106）设计稿** — 2 日 · opus · 依赖 BW11
+**BW15 · 地形与挡土墙（#1106）设计稿** — 2 日 · opus · 依赖 BW11 · `doing`：[设计稿](../product-roadmap/design/terrain-and-retaining.md)已写，等所有者读（RM-D204 提前开稿，只限设计稿）
 `site ground (x,y,z) …` 点高程，Delaunay 用整数/有理数精确实现，或只收作者给的三角网（量级：#1106 的样例约 270 个 3DFACE）。`describe()` 报每面墙两端的地面高、埋深、哪面墙挡土，挖填方暂不报（要体积就要实体模型）。`wall … retaining <side>` 只能是作者写的显式标记，**连同土在哪一侧**（例如 `retaining left|right`，按墙的画向），可以画那一侧的土壤填充，因为那是作者写下的平面事实；侧向不写就不画填充。**不从地形推导任何画出的东西**：哪面墙埋了多深，只进 `describe()`，与"高度一笔不画"（`docs/agents/iron-laws.md`）一致。步数预算与 `MODEL_RANGE_MM` 要先算清楚。
 
 **BW16 · `archlang import --from dxf`（测量图子集）设计稿** — 2 日 · opus · 依赖 BW15
