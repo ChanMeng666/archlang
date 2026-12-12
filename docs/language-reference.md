@@ -3597,10 +3597,15 @@ plan "Haus" {
 }
 ```
 
-**The keys.** A door kind (`hinged`, `glazed_sliding`), a window kind (`casement`), a wall or ground
-material (`brick`, `grass`), an `outdoor` kind (`driveway`, `lawn`) and a fixture category (`sofa`,
-`bed`) are each their own key, in the spelling the language uses, and replace that word in the door
-and window schedule, the outdoor schedule and the legend. An
+**The keys.** A word the language spells is its own key, in that spelling, and replaces that word
+where the sheet draws it. A door kind (`hinged`, `glazed_sliding`) and a window kind (`casement`) reach
+the door and window schedule, and the legend's rows for window kinds and `glazed_sliding`. An `outdoor`
+kind (`driveway`, `lawn`) reaches the outdoor schedule's KIND column. A wall, floor or ground material
+(`brick`, `tarmac`, `grass`) reaches the legend, whose rows name materials, not places: a driveway's row
+is `tarmac`, a lawn's `grass`. A fixture category (`sofa`, `bed`) reaches its `legend all` row. Where a
+kind and its material share a word (`planting`, `paving`, `deck`, `gravel`, `water`, `sand`, `soil`),
+one key words both tables. The kinds that differ are `driveway` (`tarmac`), `lawn` (`grass`) and `patio`
+(`paving`), and those need both keys: `driveway "Zufahrt"` and `tarmac "Asphalt"`. An
 authored window kind or `glazed_sliding` stands alone in the legend, where the English reads
 `casement window`: German compounds, so a word and a word would be wrong. The other keys:
 
