@@ -24,8 +24,8 @@ import type { SceneSummary } from "../src/index.js";
 
 /**
  * Level 1 declares every per-storey optional key (a `stair` → `verticals`, a `void` →
- * `voids`, `walls from rooms` → `derived_walls`, its ring taken over by `shell`, and a `status` on
- * `shell` → `wall_status`); level 2
+ * `voids`, `walls from rooms` → `derived_walls`, its ring taken over by `shell`, a `status` on
+ * `shell` → `wall_status`, and `outdoor`/`fence`/`route` → `outdoor`/`fences`/`routes`); level 2
  * declares none. That asymmetry is the whole point: level 2's
  * narrowed read must not inherit level 1's.
  */
@@ -38,11 +38,46 @@ const ASYMMETRIC = `plan "P" {
     stair id=s at (500,500) size 900x2600 dir up
     void id=well at (5000,1000) size 1200x1200
     walls from rooms exterior 200 partition 100
+    outdoor id=lawn lawn at (9000,0) size 2000x2000
+    fence id=edge { (9000,3000) (11000,3000) }
+    route id=path ped (9000,4000) (11000,4000)
   }
   level 2 "Loft" {
     wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
     room id=r2 at (0,0) size 8000x6000 label "Loft" uses storage
     door id=hatch on shell at 4000 width 900
+  }
+}`;
+
+/**
+ * RM9.101: the ground, fence and route keys, NAMED here rather than read off
+ * `PER_STOREY_OPTIONAL_KEYS`, so this fixture fails when the table forgets one. Levels 1 and 2
+ * each declare one of every kind under their own ids; level 3 declares none. Each storey's
+ * narrowed read must carry its own items and nothing from another storey.
+ */
+const GROUND_KEYS = ["outdoor", "fences", "routes"] as const;
+const OWN_GROUND = `plan "P" {
+  units mm
+  level 1 {
+    wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=r1 at (0,0) size 8000x6000 label "Hall" uses hall
+    door id=front on shell at 4000 width 900
+    outdoor id=lawn1 lawn at (9000,0) size 2000x2000
+    fence id=fence1 { (9000,3000) (11000,3000) }
+    route id=path1 ped (9000,4000) (11000,4000)
+  }
+  level 2 {
+    wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=r2 at (0,0) size 8000x6000 label "Loft" uses storage
+    door id=hatch on shell at 4000 width 900
+    outdoor id=deck2 deck at (9000,0) size 1500x1500
+    fence id=fence2 { (9000,2500) (10500,2500) }
+    route id=path2 fire (9000,3500) (10500,3500)
+  }
+  level 3 {
+    wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=r3 at (0,0) size 8000x6000 label "Attic" uses storage
+    door id=hatch3 on shell at 4000 width 900
   }
 }`;
 
@@ -84,6 +119,24 @@ suite("describeLevel — narrowing a summary to one storey", () => {
     for (const k of PER_STOREY_OPTIONAL_KEYS) {
       expect(one[k], `level 1 declares a ${k} and the narrowed read lost it`).toBeDefined();
       expect(k in two, `level 2 declares no ${k}, so the narrowed read must not carry the key at all`).toBe(false);
+    }
+  });
+
+  it("reports each storey's own outdoor, fences and routes, and none of another storey's", () => {
+    const whole = describePlan(OWN_GROUND);
+    expect(whole.ok).toBe(true);
+    const ids = (s: SceneSummary, k: (typeof GROUND_KEYS)[number]) => s[k]?.map((x) => x.id);
+    const own: Record<number, Record<(typeof GROUND_KEYS)[number], string[] | undefined>> = {
+      1: { outdoor: ["lawn1"], fences: ["fence1"], routes: ["path1"] },
+      2: { outdoor: ["deck2"], fences: ["fence2"], routes: ["path2"] },
+      3: { outdoor: undefined, fences: undefined, routes: undefined },
+    };
+    for (const n of [1, 2, 3]) {
+      const narrowed = describeLevel(whole, n);
+      for (const k of GROUND_KEYS) {
+        expect(ids(narrowed, k), `level ${n}'s ${k}`).toEqual(own[n]![k]);
+        if (own[n]![k] === undefined) expect(k in narrowed, `level ${n} declares no ${k}`).toBe(false);
+      }
     }
   });
 
