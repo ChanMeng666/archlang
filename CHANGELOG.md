@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Behaviour change.** Room labels now show net area by default on SVG, PDF, PNG and DXF sheets. The default room stamp rounds its two-decimal net figure half up, as the explicit net stamp already did. The sheet explains the basis when a wall deduction changes a printed figure or a stamp carries an asterisk. An asterisk marks an outline measurement when exact net area is unavailable. The room schedule and takeoff retain both figures.
 
+- `archlang spec` is 637 UTF-16 units shorter. Its CLI table keeps a summary for the authoring commands, `watch` and `import`, and names the other commands on one line. Read their summaries with `archlang context --section cli` or the MCP `archlang://capabilities` resource.
+
 ### Added
 
 - `route [id=…] ped|veh|fire|service (x,y) (x,y) … [label "…"]` records a way across the site: a pedestrian, vehicle or fire access route, or a service trench. A route is hidden until the plan says `show route <kind>`. Shown, `service` draws dashed with no arrows and the other kinds draw arrows along their direction, with the label on the longest segment, the page grown to hold it, and, when the plan writes `legend`, one legend row per kind worded by the `sheet text` keys `route_ped`, `route_veh`, `route_fire` and `route_service`. DXF puts each kind on its own layer (`L-SITE-PEDS`, `L-SITE-VEHS`, `L-SITE-FIRE`, `L-SITE-SERV`). `describe --json` lists every route in `routes[]` with its points and `length_mm`, whether it is shown or not.
