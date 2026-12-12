@@ -253,6 +253,15 @@ const COMPILER_OPTIONS = {
 };
 
 /**
+ * A symbol-keyed member name without the checker's per-program symbol id: `__@iterator@12` and
+ * `__@AREA_BASIS_NOTE@5685` become `[Symbol.iterator]` / `[Symbol.AREA_BASIS_NOTE]`. The name is any
+ * identifier (a `unique symbol` export may contain `_` or `$`), not only letters.
+ */
+export function symbolKeyName(name) {
+  return name.replace(/^__@([A-Za-z_$][\w$]*)@\d+$/, "[Symbol.$1]");
+}
+
+/**
  * A printed type in canonical form: bundler renames (`Point$1`) and `import("…").` qualifiers
  * removed, well-known symbol keys named stably, and every union's members sorted at every nesting
  * level (the checker prints a union in type-id order, which differs from program to program).
@@ -262,7 +271,7 @@ export function normType(s) {
     s
       .replace(/import\("[^"]*"\)\./g, "")
       .replace(/\b([A-Za-z_][A-Za-z0-9_]*)\$\d+\b/g, "$1")
-      .replace(/__@([A-Za-z]+)@\d+/g, "[Symbol.$1]"),
+      .replace(/__@([A-Za-z_$][\w$]*)@\d+/g, "[Symbol.$1]"),
   );
 }
 
@@ -601,7 +610,7 @@ export function typeSurface(entryFile) {
     }
     for (const p of type.getProperties()) {
       const optional = !!(p.flags & ts.SymbolFlags.Optional);
-      const key = `${prefix}.${optional ? "?" : ""}${p.getName().replace(/^__@([A-Za-z]+)@\d+$/, "[Symbol.$1]")}`;
+      const key = `${prefix}.${optional ? "?" : ""}${symbolKeyName(p.getName())}`;
       leaf(out, key, checker.getTypeOfSymbol(p), depth + 1, next);
     }
   }

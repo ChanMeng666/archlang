@@ -54,6 +54,8 @@ const compat = compatModule as {
   parseWaiver: (line: string) => { surface: string; all: boolean; items: string[] } | null;
   applyOverrides: (f: Finding[], lines: string[]) => { failures: Finding[]; accepted: (Finding & { by: string })[] };
   formatFinding: (f: Finding) => string;
+  symbolKeyName: (name: string) => string;
+  normType: (s: string) => string;
   typeSurface: (entry: string) => Record<string, Record<string, string>>;
   compareTypeSurfaces: (o: unknown, n: unknown) => Finding[];
   compareMcpTools: (o: unknown, n: unknown) => Finding[];
@@ -160,6 +162,19 @@ describe("release compatibility: the comparisons are not vacuous", () => {
     // and an enum narrowed inside an input element, still fail.
     expect(compat.compatible("{a: string; b?: number | undefined;}[]", "{a: string;}[]", "input")).toBe(false);
     expect(compat.compatible('{k: "a" | "b";}[]', '{k: "a";}[]', "input")).toBe(false);
+  });
+
+  it("symbol-keyed member names drop the per-program symbol id, underscores and all", () => {
+    // `AREA_BASIS_NOTE` is a `unique symbol` export; its checker id (`@5685`) differs between the
+    // published .d.ts program and the source build, so the same member read as removed.
+    expect(compat.symbolKeyName("__@AREA_BASIS_NOTE@5685")).toBe(compat.symbolKeyName("__@AREA_BASIS_NOTE@17"));
+    expect(compat.symbolKeyName("__@AREA_BASIS_NOTE@5685")).toBe("[Symbol.AREA_BASIS_NOTE]");
+    expect(compat.symbolKeyName("__@iterator@12")).toBe("[Symbol.iterator]");
+    expect(compat.symbolKeyName("plain_name")).toBe("plain_name");
+    expect(compat.normType("{ [__@AREA_BASIS_NOTE@5685]?: string }")).toBe(
+      compat.normType("{ [__@AREA_BASIS_NOTE@17]?: string }"),
+    );
+    expect(compat.normType("() => __@iterator@12")).toBe("() => [Symbol.iterator]");
   });
 
   const dir = mkdtempSync(join(tmpdir(), "archlang-compat-"));
