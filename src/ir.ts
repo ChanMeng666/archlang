@@ -1035,7 +1035,7 @@ function stepLimitDiagnostic(signal: StepLimitSignal): Diagnostic {
       message:
         `Evaluation stopped after ${MAX_EVAL_STEPS} steps — the plan does more work than any plan needs ` +
         "(a loop nested in a loop, recursion that branches, a string that doubles, a polygon of thousands of vertices, " +
-        "or many polygon or round rooms whose boxes overlap?)",
+        "many polygon or round rooms whose boxes overlap, or many `retaining` walls whose soil bands are cut at arc corners?)",
       code: "E_STEP_LIMIT",
       ...(at.span ? { span: at.span } : {}),
     },

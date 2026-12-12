@@ -1062,8 +1062,8 @@ becomes the nearer, so both still end where they are as far from both edges, nar
 where the corner leaves no more room; an edge whose band such a corner leaves no room for draws
 none. Where a wall's own edges touch or come close, a band cut this way can be broken along its
 edge, and only its first unbroken stretch draws. Each distance that cut tests is one step of the
-evaluation budget, in `describe` and `lint` too, so a plan of very many such corners can stop with
-`E_STEP_LIMIT` at a wall. On the outside, two straight edges share the mitre when it stays within the
+evaluation budget, charged once per wall however often the band is read, in `describe` and `lint`
+too, so a plan of very many such corners can stop with `E_STEP_LIMIT` at a wall. On the outside, two straight edges share the mitre when it stays within the
 mitre limit; every other end is cut square to its edge (radially on an arc). A `status demolish`
 wall draws no band, since it no longer holds the earth; `describe` still lists its side. The band has no legend row, and nothing about it
 comes from `terrain`: its place and width come only from the wall and the side. SVG, PDF and DXF

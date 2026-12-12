@@ -613,6 +613,10 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
     expect(tests).toBeLessThanOrEqual(150_000);
     // Charged once in the resolution (the range check reads the wall's bounds), one step a test.
     expect(stepsOf(one) - stepsOf(one.replace(" retaining right", ""))).toBe(tests);
+    // A `paper` plan reads the bands a second time under the same meter, for the sheet's extent:
+    // that read is the memo's, and charges nothing.
+    const paper = plan(`  paper A1 landscape\n${WORST(0)}`);
+    expect(stepsOf(paper) - stepsOf(paper.replace(" retaining right", ""))).toBe(tests);
     // The drawing counts that one computation per wall; every later read is the same bands.
     expect(compileWork(plan(`${WORST(0)}\n${WORST(1)}`)).soilBandTests).toBe(2 * tests);
     const w = wallsOf(one)[0]!;

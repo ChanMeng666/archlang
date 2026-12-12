@@ -31,8 +31,9 @@
  * Its rays' distance tests are charged to the step meter (`src/expr.ts`), one step each, before each
  * is read, at the wall: the range check every resolution runs reads a wall's bounds, so `describe()`
  * and `lint()` do this work too. A wall's bands are computed once (a pure memo, keyed by the wall
- * object); each later read under a meter charges the same tests again, so what a resolution spends
- * never depends on whether a read hit.
+ * object) and charged once; every later read is free. Each resolution builds its own wall objects
+ * and its range check reads them first, so the computation, and its charge, always falls in the
+ * resolution that made the wall, and what a resolution spends never depends on an earlier compile.
  */
 
 import type { Point } from "../ast.js";
@@ -157,15 +158,14 @@ const BANDS = new WeakMap<RWall, [SoilBand[], number]>();
  *  the tests of the wall's one computation. */
 export function soilBands(w: RWall, work?: CompileWork): SoilBand[] {
   if (w.retaining === undefined || w.status === "demolish" || !(w.thickness > 0)) return [];
-  const site = currentStepSite();
-  stepSite(w.span, w._file);
   let m = BANDS.get(w);
-  if (m) chargeSteps(m[1]);
-  else {
+  if (!m) {
+    const site = currentStepSite();
+    stepSite(w.span, w._file);
     m = bandsOf(w, w.retaining === "right" ? 1 : -1);
+    stepSite(site?.span, site?.file, site?.frame);
     BANDS.set(w, m);
   }
-  stepSite(site?.span, site?.file, site?.frame);
   if (work) work.soilBandTests += m[1];
   return m[0];
 }
