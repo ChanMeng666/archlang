@@ -2287,7 +2287,7 @@ let y = 2   # fixed: a new name
 
 *error* — A wall's `retaining` marker has no side, or stands on a `between`/`around` wall.
 
-**Cause.** `wall … retaining left|right` is an annotation: earth lies on that side of the wall, `left` or `right` of its drawn direction (from its first point toward the next; `right` is the side a door's `swing in` opens to). It is not a structural or retaining-capacity check, and the compiler infers nothing from it; `describe` echoes the side. The side is required, because a marker without one says nothing about where the earth is. A `between` or `around` wall takes its points, and so its direction, from the rooms, where the author cannot see it, so the marker is refused there. A refused marker sets nothing, and the plan goes on parsing.
+**Cause.** `wall … retaining left|right` is an annotation: earth lies on that side of the wall, `left` or `right` of its drawn direction (from its first point toward the next; `right` is the side a door's `swing in` opens to). It is not a structural or retaining-capacity check, and the compiler infers nothing from it; `describe` echoes the side, and a soil band is drawn along that face. The side is required, because a marker without one says nothing about where the earth is. A `between` or `around` wall takes its points, and so its direction, from the rooms, where the author cannot see it, so the marker is refused there. A refused marker sets nothing, and the plan goes on parsing.
 
 **Fix.** Write the side the earth is on, `retaining left` or `retaining right`; on a `between`/`around` wall, write the wall by its points first.
 

@@ -726,7 +726,7 @@ function summarizeStorey(
     terrain !== undefined;
   // The walls' remodel status (B3a): a per-storey block, absent unless a wall here writes one.
   const wallStatus = wallStatusFacts(ir);
-  // `wall … retaining left|right` (BW15.4), echoed as written: an annotation, read by nothing else.
+  // `wall … retaining left|right` (BW15.4), echoed as written: an annotation no other fact reads.
   const retaining = retainingFacts(ir);
 
   const doors: DoorSummary[] = doorSummaries(doorEls, roomRects, tol, heights);

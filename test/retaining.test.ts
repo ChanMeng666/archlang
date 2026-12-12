@@ -1,10 +1,10 @@
 /**
  * `wall … retaining left|right` (BW15.4, issue #1106; owner ruling RM-D205): an annotation of the side
- * earth lies on, `left` or `right` of the wall's drawn direction. Its only effects here are
- * `describe()` echoing the side and `E_RETAINING_SIDE` refusing a marker with no side or on a
- * `between`/`around` wall (design `docs/plans/product-roadmap/design/terrain-and-retaining.md` §3.4,
- * §4, §5 law 3). It draws nothing and no lint reads it, which the law below holds over the corpus
- * with the clause inserted on every wall written by points.
+ * earth lies on, `left` or `right` of the wall's drawn direction. Its only effects are `describe()`
+ * echoing the side, `E_RETAINING_SIDE` refusing a marker with no side or on a `between`/`around` wall,
+ * and (BW15.5) a soil band on that side (design `docs/plans/product-roadmap/design/terrain-and-retaining.md`
+ * §3.4, §4, §5 law 3). No lint reads it, which the law below holds over the corpus with the clause
+ * inserted on every wall written by points; the band itself is `test/retaining-band.test.ts`'s.
  */
 
 import { readFileSync } from "node:fs";
@@ -304,12 +304,26 @@ suite("retaining: the printer and Plan JSON", () => {
 });
 
 /**
- * Law 3, this card's part: with the marker, the drawing, `lint()` and the diagnostics are those of
- * the same source with the clause overwritten by spaces (byte offsets hold), and `describe()` differs
- * only by its `retaining` key. Swept over the shipped corpus with the clause inserted on every wall
- * written by points, alternating the side.
+ * Law 3: with the marker, `lint()` and the diagnostics are those of the same source with the clause
+ * overwritten by spaces (byte offsets hold), `describe()` differs only by its `retaining` key, and the
+ * drawing gains only the soil band (BW15.5). Swept over the shipped corpus with the clause inserted on
+ * every wall written by points, alternating the side.
+ *
+ * The band widens the wall's `bounds()`, so a drawing whose page follows its extent moves: the page,
+ * and on a sheet every mark placed from the extent (north arrow, scale bar, title block, grid axes).
+ * The drawing is therefore compared on a pinned sheet (`paper A3 landscape`, `scale 1:100`, so every
+ * size is the ordinary one) with a lawn laid 1 m round the marked drawing's own extent on every
+ * storey, which fixes that extent for both sources. Then the blanked SVG is the marked one, line for
+ * line and byte for byte, less the band's two elements per edge (and the planting group they alone
+ * open); the `<defs>` line less the `soil` pattern and the band's own knock-out masks is the blanked
+ * one byte for byte, every other pattern and mask included. The one renaming allowed is the masks' id
+ * hash: an id is an FNV-1a hash of every mask's content (`knockoutMasks`, `src/backends/svg.ts`), so a
+ * band mask renames the others while their content stays byte-equal, which this compares. The ADR 0032
+ * and SR-D10 exceptions would let a drafting-layer lint rule or a sheet-fit verdict move; over this
+ * corpus none does, so the assertions are exact, and a change that moves one fails here and must be
+ * listed.
  */
-suite("retaining: an annotation only (design § 5, law 3)", () => {
+suite("retaining: an annotation and its band only (design § 5, law 3)", () => {
   /** Insert ` retaining left|right` before the body of every one-line `wall … {` head. */
   const marked = (src: string): { src: string; clauses: string[] } => {
     const clauses: string[] = [];
@@ -334,6 +348,65 @@ suite("retaining: an annotation only (design § 5, law 3)", () => {
         .map(([k, v]) => [k, k === "levels" ? (v as Summary[]).map(withoutRetaining) : v]),
     ) as Summary;
   const markedCount = (d: Summary): number => (d.levels ?? [d]).reduce((n, l) => n + (l.retaining?.length ?? 0), 0);
+  /** The sheet pinned: any `paper`/`scale` line out, A3 at 1:100 in. */
+  const pin = (src: string): string =>
+    src
+      .replace(/^[ \t]*(paper|scale)\b[^\n]*$/gm, "")
+      .replace(/^(plan\b[^\n]*\{)[ \t]*$/m, (l) => `${l}\n  paper A3 landscape\n  scale 1:100`);
+  /** A lawn 1 m round `b`, on every storey: the drawing's extent is then the lawn's, marked or not. */
+  const enclose = (src: string, b: { minX: number; minY: number; maxX: number; maxY: number }): string => {
+    const [x0, y0, x1, y1] = [
+      Math.floor(b.minX) - 1000,
+      Math.floor(b.minY) - 1000,
+      Math.ceil(b.maxX) + 1000,
+      Math.ceil(b.maxY) + 1000,
+    ];
+    const lawn = `\n  outdoor lawn polygon (${x0},${y0}) (${x1},${y0}) (${x1},${y1}) (${x0},${y1})`;
+    return /^[ \t]*level\b[^\n]*\{[ \t]*$/m.test(src)
+      ? src.replace(/^([ \t]*level\b[^\n]*\{)[ \t]*$/gm, (l) => l + lawn)
+      : src.replace(/^(plan\b[^\n]*\{)[ \t]*$/m, (l) => l + lawn);
+  };
+  const unhash = (svg: string): string => svg.replace(/-knockout-[0-9a-z]+-[0-9a-z]+-/g, "-knockout-#-");
+  /** The `<defs>` line's patterns and masks, each whole. */
+  const defsParts = (line: string): string[] =>
+    line
+      .replace(/^<defs>|<\/defs>$/g, "")
+      .split(/(?=<pattern |<mask )/)
+      .filter((p) => p.length > 0);
+  const idOf = (part: string): string => /^<\w+ id="([^"]+)"/.exec(part)?.[1] ?? "";
+  /**
+   * The marked page less the band, as the blanked page should read it, and the band's line count. The
+   * band's lines are its outline (the soil tint, outdoor stroke) and its pattern fill; the masks they
+   * name and the `hatch-soil` pattern leave `<defs>`, and a planting group they alone opened goes.
+   */
+  const lessBand = (svg: string, theme: { paving: string; outdoorStroke: string }) => {
+    const lines = svg.split("\n");
+    const outline = `fill="${theme.paving}" stroke="${theme.outdoorStroke}"`;
+    const isOutline = (l: string) => l.includes(outline);
+    const isFill = (l: string) => l.includes('fill="url(#hatch-soil)"');
+    const masks = new Set(
+      lines.filter(isFill).flatMap((l) => [...l.matchAll(/mask="url\(#([^)]+)\)"/g)].map((m) => m[1]!)),
+    );
+    const kept = lines.filter((l) => !isOutline(l) && !isFill(l));
+    const rest = kept
+      .filter(
+        (l, i) =>
+          !(l.startsWith('<g id="L-PLNT"') && kept[i + 1] === "</g>") &&
+          !(l === "</g>" && kept[i - 1]?.startsWith('<g id="L-PLNT"')),
+      )
+      .map((l) =>
+        l.startsWith("<defs>")
+          ? `<defs>${defsParts(l)
+              .filter((p) => idOf(p) !== "hatch-soil" && !masks.has(idOf(p)))
+              .join("")}</defs>`
+          : l,
+      );
+    return {
+      text: unhash(rest.join("\n")),
+      outlines: lines.filter(isOutline).length,
+      fills: lines.filter(isFill).length,
+    };
+  };
 
   const FILES = corpusFiles({ dirs: ["examples"] }).filter((f) => !f.includes("/lib/"));
 
@@ -344,13 +417,41 @@ suite("retaining: an annotation only (design § 5, law 3)", () => {
     const blanked = blank(src, clauses);
     expect(blanked.length).toBe(src.length);
     expect(diagnosticsOf(src)).toEqual(diagnosticsOf(blanked));
-    expect(pagesOf(src)).toEqual(pagesOf(blanked));
     expect(JSON.stringify(lint(src))).toBe(JSON.stringify(lint(blanked)));
     const withMark = summary(src);
     const without = summary(blanked);
     expect(JSON.stringify(withoutRetaining(withMark))).toBe(JSON.stringify(without));
     // The law is not vacuous: a plan that resolves reports markers.
     if (withMark.ok !== false) expect(markedCount(withMark)).toBeGreaterThan(0);
+
+    const pre = compile(pin(src), { noCache: true });
+    const bounds = (pre.pages ? pre.pages.map((p) => p.scene) : [pre.scene]).flatMap((sc) => (sc ? [sc.bounds] : []));
+    const box = {
+      minX: Math.min(0, ...bounds.map((b) => b.minX)),
+      minY: Math.min(0, ...bounds.map((b) => b.minY)),
+      maxX: Math.max(0, ...bounds.map((b) => b.maxX)),
+      maxY: Math.max(0, ...bounds.map((b) => b.maxY)),
+    };
+    const marks = compile(enclose(pin(src), box), { noCache: true });
+    const marksSvg = marks.pages ? marks.pages.map((p) => p.svg) : [marks.svg];
+    const scenes = marks.pages ? marks.pages.map((p) => p.scene) : [marks.scene];
+    const plain = pagesOf(enclose(pin(blanked), box));
+    expect(marksSvg.length).toBe(plain.length);
+    let bands = 0;
+    marksSvg.forEach((svg, k) => {
+      const theme = scenes[k]?.theme;
+      // A source that does not compile here (an `import` with no world) draws no scene, marked or not.
+      if (!theme) {
+        expect(svg).toBe(plain[k]);
+        return;
+      }
+      const less = lessBand(svg, theme);
+      expect(less.text, `${file} page ${k}: the blanked page, byte for byte, less the band`).toBe(unhash(plain[k]!));
+      expect(less.outlines).toBe(less.fills);
+      bands += less.fills;
+    });
+    // Not vacuous: a plan that reports markers draws their bands.
+    if (withMark.ok !== false && markedCount(withMark) > 0) expect(bands).toBeGreaterThan(0);
   });
 
   it("the sweep marks walls in most of the corpus", () => {
