@@ -12,6 +12,9 @@
 import { inflateSync } from "node:zlib";
 import { describe as suite, expect, it } from "vitest";
 import { compile } from "../src/index.js";
+import { resolve } from "../src/ir.js";
+import { parse } from "../src/parser.js";
+import { toScene } from "../src/scene-build.js";
 import { resolvePlan } from "../src/analyze.js";
 import { drawUnits } from "../src/draw-budget.js";
 import { toDxf } from "../src/export/dxf.js";
@@ -377,7 +380,12 @@ suite("what the band is not", () => {
       "  room id=a at (0,0) size 4000x3000\n  room id=b at (4000,0) size 4000x3000\n  wall id=p partition thickness 100 retaining left between a and b",
     );
     expect(compile(pair, { noCache: true }).diagnostics.map((d) => d.code)).toContain("E_RETAINING_SIDE");
-    expect(bandOf(compile(pair, { noCache: true }).scene!)).toEqual([]);
+    // `compile()` draws nothing past an error, so the refused wall is drawn the way the scene builder
+    // takes it, past the gate: its marker set nothing, and it draws no band.
+    const ir = resolve(parse(pair).plan!).ir;
+    expect(ir.walls.map((w) => w.retaining)).toEqual([undefined]);
+    expect(ir.walls).toHaveLength(1);
+    expect(bandOf(toScene(ir))).toEqual([]);
   });
 });
 

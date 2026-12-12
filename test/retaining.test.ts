@@ -376,7 +376,8 @@ suite("retaining: an annotation and its band only (design § 5, law 3)", () => {
     })();
     let bands = 0;
     marks.forEach((svg, k) => {
-      const theme = scenes[k]!.theme;
+      // A source that does not compile here (an `import` with no world) draws no scene, marked or not.
+      const theme = scenes[k]?.theme;
       const a = unhash(svg).split("\n");
       const b = unhash(plain[k]!).split("\n");
       const extra: string[] = [];
@@ -391,6 +392,10 @@ suite("retaining: an annotation and its band only (design § 5, law 3)", () => {
         } else extra.push(line);
       }
       expect(i, `${file} page ${k}: every blanked line, in order`).toBe(b.length);
+      if (!theme) {
+        expect(extra).toEqual([]);
+        return;
+      }
       const outlines = extra.filter((l) => l.includes(`fill="${theme.paving}" stroke="${theme.outdoorStroke}"`));
       const fills = extra.filter((l) => l.includes('fill="url(#hatch-soil)"'));
       expect(outlines.length + fills.length, `${file} page ${k}: only band elements`).toBe(extra.length);
