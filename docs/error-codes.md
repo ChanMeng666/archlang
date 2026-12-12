@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**175 errors** · **116 warnings**
+**175 errors** · **117 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -268,6 +268,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_ROOM_TOO_SMALL`](#w_room_too_small) | warning | Room is implausibly small. |
 | [`W_ROOM_UNREACHABLE`](#w_room_unreachable) | warning | Room cannot be reached from the entrance. |
 | [`W_ROOM_VIA_PRIVATE`](#w_room_via_private) | warning | Every route to a room passes through one particular bedroom, bathroom or WC. |
+| [`W_ROUTE_ZERO_LENGTH`](#w_route_zero_length) | warning | A route repeats a point, or has no length at all. |
 | [`W_SANITIZED_CONFIG`](#w_sanitized_config) | warning | A disallowed config value was stripped. |
 | [`W_SCALE_OVERFLOW`](#w_scale_overflow) | warning | The drawing does not fit the declared paper at the declared scale. |
 | [`W_SCALE_WITHOUT_PAPER`](#w_scale_without_paper) | warning | The declared scale has no paper size. |
@@ -5120,6 +5121,24 @@ plan "Living with a door of its own" {
   door at (6000,2000) width 900 wall p2
   door at (7500,4000) width 1000 wall exterior   # fixed: Living has a way in that passes no bedroom
 }
+```
+
+## W_ROUTE_ZERO_LENGTH
+
+*warning* — A route repeats a point, or has no length at all.
+
+**Cause.** `route <kind> (x,y) (x,y) …` is a polyline in plan millimetres, its points taken as written. Two points in a row that are the same point make a segment of zero length, which draws nothing (no line, no arrowhead) and is usually a point that was meant to move: the warning points at the repeat. When every point is the same, the route has no line at all: `describe().routes` lists it with `length_mm` 0, and it draws nothing when its kind is shown; one warning then covers the whole statement. Two points are the same only when their coordinates are exactly equal as evaluated, with no tolerance: `(4000,0)` then `(4000.001,0)` is a segment 0.001 mm long, not a repeat. Read off the points alone, so it is reported whether or not the plan writes `show route`.
+
+**Fix.** Delete the repeated point, or give it the coordinates it was meant to have.
+
+```arch static
+route id=walk ped (0,0) (4000,0) (4000,0) (4000,3000)   # warning: (4000,0) is written twice in a row
+```
+
+**Fixed.**
+
+```arch static
+route id=walk ped (0,0) (4000,0) (4000,3000)   # fixed: each corner once
 ```
 
 ## W_SANITIZED_CONFIG

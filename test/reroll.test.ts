@@ -378,6 +378,17 @@ describe("reroll — exact arithmetic progression (MINOR 5)", () => {
     }`);
     expect(reroll(src).length).toBe(1);
   });
+
+  it("offers a loop for a run of routes: a route's point spans are position, never compared", () => {
+    const src = `plan "t" {\n  units mm\n  grid 50\n  room id=a at (0,0) size 4000x3000 label "A"\n${[
+      0, 1000, 2000, 3000,
+    ]
+      .map((k) => `  route ped (0,${k}) (1000,${k})`)
+      .join("\n")}\n}\n`;
+    const offered = reroll(src);
+    expect(offered.map((s) => [s.count, s.loopVar])).toEqual([[4, "i"]]);
+    expect(compile(applyOne(src, offered[0]!)).errors).toEqual([]);
+  });
 });
 
 describe("reroll — CRLF (MINOR 7)", () => {

@@ -32,7 +32,8 @@
  * A line and nothing else. It hosts no opening, joins no graph, takes no part in any clearance rule
  * and implies no easement, right of way, capacity or other fact beyond its points. Its points are
  * taken as written, never grid-snapped (as a `dim`'s or a `section`'s), so `length_mm` is the length
- * of the polyline the author wrote.
+ * of the polyline the author wrote. A point written twice in a row, or a route of one point, is kept
+ * and warned (`W_ROUTE_ZERO_LENGTH`), shown or not.
  */
 
 import type { ExprPoint, Point, RouteKind, RouteNode } from "../ast.js";
@@ -45,6 +46,8 @@ import type { Theme } from "../theme.js";
 import { add, length, mul, normal, sub } from "../geometry.js";
 import { dashedPattern } from "./glyph-lib.js";
 import { failExpected } from "../clause-order.js";
+import type { Span } from "../diagnostics.js";
+import { fmt3 } from "../num-format.js";
 
 /** How one route kind draws: its pen, its dash, whether it carries arrows, and its CAD layer. */
 export interface RouteStyle {
@@ -190,6 +193,36 @@ function labelPrim(value: string, a: Point, b: Point, sizes: RenderSizes): Extra
   };
 }
 
+/**
+ * `W_ROUTE_ZERO_LENGTH` (RM9.103): a route whose consecutive points are the same point has a segment
+ * of zero length, which draws nothing; one on the repeat for each such segment, or, when every point
+ * is the same, one on the whole statement. Read off the points alone, never off `show`, so switching
+ * a kind on or off moves no diagnostic.
+ */
+function zeroLengthDiagnostics(ctx: ResolveCtx, n: RouteNode, points: readonly Point[]): void {
+  const pt = (p: Point) => `(${fmt3(p.x)}, ${fmt3(p.y)})`;
+  const same = (a: Point, b: Point) => a.x === b.x && a.y === b.y;
+  if (points.every((p) => same(p, points[0]!))) {
+    ctx.diag({
+      severity: "warning",
+      code: "W_ROUTE_ZERO_LENGTH",
+      message: `Route "${ctx.id}" has zero length: every one of its points is ${pt(points[0]!)}, so it has no line to draw`,
+      ...(n.span ? { span: n.span } : {}),
+    });
+    return;
+  }
+  for (let i = 1; i < points.length; i++) {
+    if (!same(points[i - 1]!, points[i]!)) continue;
+    const span = n.pointsSpan?.[i] ?? n.span;
+    ctx.diag({
+      severity: "warning",
+      code: "W_ROUTE_ZERO_LENGTH",
+      message: `Route "${ctx.id}" repeats the point ${pt(points[i]!)}: its points ${i} and ${i + 1} coincide, a segment of zero length`,
+      ...(span ? { span } : {}),
+    });
+  }
+}
+
 export const route: ElementDef = {
   kind: "route",
   keyword: "route",
@@ -236,9 +269,21 @@ export const route: ElementDef = {
     }
     ctx.next();
     const points: ExprPoint[] = [];
-    while (ctx.isType("lparen")) points.push(ctx.parsePoint());
+    const pointsSpan: Span[] = [];
+    while (ctx.isType("lparen")) {
+      const start = ctx.peek().start;
+      points.push(ctx.parsePoint());
+      pointsSpan.push(ctx.spanFrom(start));
+    }
     if (points.length < 2) ctx.fail("A route needs at least two points", kw);
-    const node: RouteNode = { kind: "route", id, routeKind: word.value as RouteKind, points, line: kw.line };
+    const node: RouteNode = {
+      kind: "route",
+      id,
+      routeKind: word.value as RouteKind,
+      points,
+      pointsSpan,
+      line: kw.line,
+    };
     if (ctx.isKeyword("label")) {
       ctx.next();
       node.label = ctx.parseStringExpr();
@@ -263,6 +308,7 @@ export const route: ElementDef = {
     // A non-finite point draws nothing, so it is never shown: the range check then reads every
     // point through `measures()` whether or not the kind is shown, and reports it in one wording.
     const finite = points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+    if (finite) zeroLengthDiagnostics(ctx, n, points);
     if (finite && ctx.shownRoutes?.includes(n.routeKind)) out._shown = true;
     return out;
   },

@@ -147,6 +147,8 @@ describe("the stage ladder and the per-rule table", () => {
       W_UNKNOWN_THEME: "drafting",
       W_ROOM_LABEL_OUTSIDE: "drafting",
       W_DIM_NO_WALL: "drafting",
+      // RM9.103: a route's zero-length segment, a line on the sheet like a dimension's.
+      W_ROUTE_ZERO_LENGTH: "drafting",
       W_SCALE_OVERFLOW: "drafting",
       W_DRAWING_OVERFLOW: "drafting",
     });
