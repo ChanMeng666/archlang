@@ -183,6 +183,7 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
   "schedule openings": ["schedules", "`schedule openings` statement", "`schedule openings` statements"],
   "schedule outdoor": ["schedules", "`schedule outdoor` statement", "`schedule outdoor` statements"],
   legend: ["legends", "legend", "legends"],
+  "show route": ["`show route` switches", "kind shown by `show route`", "kinds shown by `show route`"],
   hidden: ["hidden sheet marks", "`hidden` mark", "`hidden` marks"],
   notes: ["sheet notes", "sheet note", "sheet notes"],
   "sheet text": ["sheet words", "sheet word", "sheet words"],
