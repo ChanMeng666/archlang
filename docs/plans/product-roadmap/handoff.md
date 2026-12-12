@@ -15,7 +15,7 @@
 
 **SVG 与改图解释（[RM-D195](rulings.md#rm-d195)）。** 下一步在原走查完成后问读者如何判断连带变化，并按 [SR7.66](../showcase-redesign/README.md#svg-isolation) 核对 ArchLive 普通图、配色图和旧图的实际隔离。先记录受影响的宿主，别从合成样例推断线上受影响。按 [v3 §3](v3.md#svg-work) 取卡。RM9.46 提供面积字段后做 [RM9.49](cards.md#rm9-49)，不等通用差异命令。调序、换铰侧、移门和吸附的反例归 RM2.2。[RM9.49a](cards.md#rm9-49a) 仍需读者误判的证据。
 
-**2026-12-10/11 恢复点。** 1.73.0 已发布（§3）。下次发布等所有者另行决定。eval 暂不复测（RM-D185），ArchCanvas 的核心升级仍由所有者暂缓。
+**2026-12-10/11 恢复点。** 1.74.0 已发布（§3）。下次发布等所有者另行决定。eval 暂不复测（RM-D185），ArchCanvas 的核心升级仍由所有者暂缓。
 
 - 独立社区包 `archlang-mep` 的静态样图已上 README、文档首页、扩展页与 playground（#1373，RM-D184）。夜间兼容哨兵已落地（#1374，RM9.70、RM-D186）。发布检查读取提示性结果。只按包的最新发布版计算连续不兼容，超过 30 天或作者放弃维护时按 RM-D186 派生接管。
 - #1323 的贡献者已确认放线、提供两房样图并接受原生 PDF 平涂。RM-D192 定了洞口铺板条件，见[地板纵缝设计稿](design/floor-boards.md)。#1369 为 RM9.68 在 spec 留了 150 个 UTF-16 码元，测试守住余量。贡献者的实现是 [PR #1381](https://github.com/ChanMeng666/archlang/pull/1381)（fork，可由维护者推送）。独立复核后已[要求修改](https://github.com/ChanMeng666/archlang/pull/1381#pullrequestreview-6290402345)六项：同一行两条语句的解析回退与 `fmt` 往返、原点和派生基点超出 `MODEL_RANGE_MM`、按各后端打印精度为零的节距、密度扫描未计步、DXF 图例样块可能无缝线、发布的 schema 未写 `floor` 与 `floor_boards` 互斥。洞口做法被接受：各房间铺满自己的轴线框，相同铺法在墙轴处相接，与所有地面填充现状一致。PR #1381 已合入 `main`，第二轮要求一处 `arch fmt` 修改，等贡献者推送后再复核。
@@ -44,7 +44,7 @@
 
 **本地两条车道第二轮（2026-12-12，BW15 与 RM9.100–RM9.103）。** 核心车道：RM9.101（#1471，train #1472）；BW15.1 `site datum`（#1476）；BW15.4 `retaining left|right`（#1479，train #1480）；BW15.2 `terrain { tri … }`（#1482，train #1484）；BW15.3 墙的地面事实（#1488，train #1489，#1106 的车库值逐位相符）；BW15.5 土壤带（#1490）。BW15 的五张实现卡都已合并，BW15.6 继续停放（RM-D208）。第二车道：RM9.102（#1474，train #1475）；RM9.100 图纸适配只算表带高度（#1473，train #1480，只动适配判定，SR-D10）；RM9.103 第 (2)(5) 项（#1481，新警告 `W_ROUTE_ZERO_LENGTH`）与第 (3)(4) 项（#1486，train #1487）。#1382、#1383 经 gerontec 用自己的平面验收后关闭，他提的三点见 RM9.114。按 RM-D57/RM-D165 各开一个 PR 重定路径预算：嵌入路径 313,000→321,000（#1477），编译器路径 328,000→336,000（#1478），首次使用路径 435,000→445,000（#1483）。余项见 RM9.107–RM9.114；RM9.113 第 (1) 项（弧边内角整条丢带）要在下次发布前做。
 
-**本地第三轮（2026-12-13，RM9.113 与 RM9.114 第 (1) 项，发版 1.74.0）。** RM9.113 第 (1)(2)(3)(5) 项（#1497，train #1498；拆除的墙不画带，RM-D210）；评审后的余项：土壤带的射线工作量计入求值步数、每道墙只算一次（#1499，train #1501），嵌入路径预算 321,000→329,000（#1500，RM-D57/RM-D212）。RM9.114 第 (1) 项（#1495，train #1496）按受托裁定 RM-D215 取读法 B：图例保留材料词，改语言参考，不改行为；gerontec 的停车平面作测试夹具（RM-D214）。1.74.0 已发（#1502，train #1503，RM-D213）：tag `v1.74.0`；核心 1.74.0、`@chanmeng666/archlang-mcp` 0.2.61、`@chanmeng666/archlang-3d` 0.12.0 已带来源证明发到 npm；MCP 注册表显示 0.2.61；jsDelivr 返回 200；线上 arch-plan 演示的 @prod 检查通过；VS Code 0.60.0 的发布已派发，结果另行确认。余项立为 RM9.115（普通弧带的填充弦垂）与 RM9.116（土壤带第二轮余项，含编译器路径余量约 962 B）；RM9.113 第 (4)(6) 项与 RM9.114 第 (2)(3) 项仍开着。
+**本地第三轮（2026-12-13，RM9.113 与 RM9.114 第 (1) 项，发版 1.74.0）。** RM9.113 第 (1)(2)(3)(5) 项（#1497，train #1498；拆除的墙不画带，RM-D210）；评审后的余项：土壤带的射线工作量计入求值步数、每道墙只算一次（#1499，train #1501），嵌入路径预算 321,000→329,000（#1500，RM-D57/RM-D212）。RM9.114 第 (1) 项（#1495，train #1496）按受托裁定 RM-D215 取读法 B：图例保留材料词，改语言参考，不改行为；gerontec 的停车平面作测试夹具（RM-D214）。1.74.0 已发（#1502，train #1503，RM-D213）：tag `v1.74.0`；核心 1.74.0、`@chanmeng666/archlang-mcp` 0.2.61、`@chanmeng666/archlang-3d` 0.12.0 已带来源证明发到 npm；MCP 注册表显示 0.2.61；jsDelivr 返回 200；线上 arch-plan 演示的 @prod 检查通过；VS Code `ChanMeng.archlang` 0.60.0 已在 Marketplace（包内核对：Identity 0.60.0、`ARCHLANG_CORE_VERSION` 1.74.0）与 Open VSX 上线；OpenAI 插件目录 1.74.0 已 Published（六项声明，审核即批），已按 Rescan；ClawHub `archlang` 1.74.0 为 latest（扫描干净）；Docker MCP 目录 PR docker/mcp-registry#6704 仍开着，其分支的 `source.commit` 已改到 `d8ea90c5322fa2ee86588e97b806f624c52eaec3`。发布后 #1505（train #1506）修了 `scripts/compat-check.mjs` 的误报：下划线开头的 `unique symbol` 成员名（如 `__@AREA_BASIS_NOTE@5685`）带着 TypeScript 每个 program 各自的符号 id，使 `test/release-compat.test.ts` 在打 tag 后的每个 PR 上都失败；记录 PR #1504 随后合并。RM-D213 的批准已用完，下一次发布要所有者新的决定，ArchCanvas 升级仍暂缓。余项立为 RM9.115（普通弧带的填充弦垂）与 RM9.116（土壤带第二轮余项，含编译器路径余量约 962 B）；RM9.113 第 (4)(6) 项与 RM9.114 第 (2)(3) 项仍开着。
 
 **首次使用与交付。** 按 [v3 §3](v3.md) 的阶段 0 记录一次从示例到第一次成功修改的路径。图纸辨识度查 RM9.23 已完成的审计，厨房缺件查 RM9.82，Codex 和聊天客户端的入口并入 RM9.25 的设计稿。实现仍按各卡在阶段 1b 和视觉轨的位置。核对新 issue 时先检查是否来自同一项目，再决定是否满足独立来源触发条件。
 
@@ -98,9 +98,9 @@
 
 | 日期 | 事 | 规则 |
 |---|---|---|
-| 2026-12-11 | [1.73.0 已发布](https://github.com/ChanMeng666/archlang/releases/tag/v1.73.0)（`v1.73.0` → `276d07dc5`） | 核心 1.73.0、MCP 0.2.60、VS Code 0.59.0（Marketplace 与 Open VSX）。`archlang-3d` 0.11.1、`arch-plan` 0.1.3、`archlang-font-cjk` 1.0.1 沿用 |
+| 2026-12-13 | [1.74.0 已发布](https://github.com/ChanMeng666/archlang/releases/tag/v1.74.0)（`v1.74.0` → `d8ea90c53`） | 核心 1.74.0、MCP 0.2.61、`archlang-3d` 0.12.0、VS Code 0.60.0（Marketplace 与 Open VSX）。`arch-plan` 0.1.3、`archlang-font-cjk` 1.0.1 沿用 |
 | 约 2026-12-22 | Claude 插件目录申诉 CASE-E4AEBBE0 的期限 | 先在 Chrome 里读案件页；仍无回复就撤回提交（Settings → Withdraw，会关闭申诉）并用同一仓库、路径 `plugins/archlang` 重交（RM-D154，所有者已同意） |
-| 待定 | 1.73.0 之后的下一个版本 | 由所有者对那一次另行决定 |
+| 待定 | 1.74.0 之后的下一个版本 | 由所有者对那一次另行决定 |
 
 | 2027-01-06 → 01-08 | RM1.1b 首次接触复测（第二次） | 版本照 `cards.md` RM1.1b（在别的版本上量要写明）；离线的部分（brief、计数、审计）代理可做；**付费的运行归所有者**（`eval:live` 等，iron-laws）；数字附在 01-09 的 agent-reach 读数里，结果记在 §6 |
 | 2027-01-09 | agent-reach 读数（窗口到 01-05） | 附 RM7.3 的三项自检 |
@@ -154,6 +154,7 @@ RM1.1a 的兜底：1.59.0 到 2026-11-23 还没打 tag，就量当时 `main` 的
 ## 8. 外部贡献者
 
 - **gerontec**（#532、#533、#544）：PR #533（`winders`）已合并（`0617d272`）并随 1.58.0 发布。#544 的回复已发出（<https://github.com/ChanMeng666/archlang/issues/544#issuecomment-6782842533>，2026-11-11T00:06:55Z）：`winders` 已发布；两个事实排在 2027-01-10 起的批次首位，设计稿在 11 月最后一周，会在 #544 贴链接请他看；欢迎 ST.2 的 PR；`archlang-section` 列进 docs（随 #693 合并）。**承诺了要做的：** ~~设计稿 `slab-and-section.md` 写成后在 #544 贴链接~~（已于 2026-11-11T12:36:10Z 贴出：<https://github.com/ChanMeng666/archlang/issues/544#issuecomment-6795980962>）；RM6.1 的剖切符号那一半开 PR 时在 #532 留言（#721 不算）。他以 MIT 给的 `haus_winders.arch` 还没有当夹具用。跟进项 backlog ST.2（行走线画成弧）、ST.3（3D 把 winder 平台建成平的）。2026-11-13 他又报两件，所有者 2026-11-14 在 #532 答复（RM-D38、RM-D39，`rulings.md` §6.12）：到达 winder 平台进核心（卡 ST.4，**承诺：** 他不提 PR 就排进下一批并在 #532 贴链接）；`stair_check.py` 留在下游，docs 已链接（#767）。fork PR 的每次推送都要 `gh api -X POST .../actions/runs/<id>/approve` 才跑 CI。
+- **gerontec #1381（RM9.68，fork PR）：** 不轮询。他推送后只核两处 `arch fmt` 修改与 CI，绿就合并，不做第三轮评审。若落后于 `main`，列车拒收 fork，按 `docs/agents/commands.md` 的 fork PR 流程同步。
 - **bobsch-io（Daniel）**：#362 的事实说明已发出（<https://github.com/ChanMeng666/archlang/issues/362#issuecomment-6782843000>，00:06:56Z），没有提问。按 Daniel 规则不再发第二条，不向他提问，不按他的答复排期；RM4.4 的触发只有他的下一批 issue 或所有者一句话。
 - **#405**：补记已发出（<https://github.com/ChanMeng666/archlang/issues/405#issuecomment-6784462072>，2026-11-11T01:40:06Z，01:45Z 读）：L 形洞口栏杆已在 1.55.0 交付；清单其余各项是卡 RM4.4。RM0.4 至此做完。
 - **#344**：在等提问者给样本 mask 和类别名，不是欠。
