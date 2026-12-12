@@ -4,7 +4,7 @@
  * and a common aisle drawn as `outdoor driveway|paving … label "S12"` inside `zone unit8 { … }`.
  * The byte-identity law for plans that do not write it is `test/schedule-outdoor-byte-identity.test.ts`.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { compile, describe as describePlan } from "../src/index.js";
 import { format } from "../src/format.js";
 import { parse } from "../src/parser.js";
@@ -12,7 +12,7 @@ import { evaluationSteps, resolve, resolveAll } from "../src/ir.js";
 import { planToJson } from "../src/plan-json.js";
 import { storeyPassUnits } from "../src/draw-budget.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
-import { outdoorScheduleSteps } from "../src/sheet-tables.js";
+import { outdoorSchedule, outdoorScheduleSteps } from "../src/sheet-tables.js";
 
 const WORD = "schedule outdoor";
 /** The same plan with the statement's bytes blanked, so every span and step stays comparable. */
@@ -273,6 +273,55 @@ describe("the table is bounded and counted", () => {
       return outdoorScheduleSteps(ir.elements, ir.zones);
     };
     expect(steps(2400)).toBe(2 * steps(1200));
+  });
+
+  it("the zone grouping's measured work is linear in zones and in surfaces, never their product", () => {
+    // `outdoorScheduleSteps` is a formula the code is not held to, so this counts what `outdoorSchedule`
+    // does: every property read on a surface, a zone, and every Map get/has/set. Zones × surfaces
+    // (a filter per zone) quadruples when both double; a linear pass doubles.
+    const lot = (zones: number, faces: number) => {
+      const src = `plan "Lot" {\n  units mm\n  schedule outdoor\n${Array.from(
+        { length: zones },
+        (_, z) =>
+          `  zone z${z} {\n${Array.from({ length: faces / zones }, (_, k) => `    outdoor paving id=p${z}_${k} at (${k * 1000},${z * 1000}) size 900x900\n`).join("")}  }`,
+      ).join("\n")}\n}\n`;
+      return resolveAll(parse(src).plan!).ir;
+    };
+    const work = (zones: number, faces: number): number => {
+      const ir = lot(zones, faces);
+      let reads = 0;
+      const count = <T extends object>(o: T): T =>
+        new Proxy(o, {
+          get(t, k, r) {
+            reads++;
+            return Reflect.get(t, k, r);
+          },
+        });
+      const elements = ir.elements.map((e) => (e.kind === "outdoor" ? count(e) : e));
+      const zs = ir.zones!.map((z) => count(z));
+      const spies = (["get", "has", "set"] as const).map((m) => {
+        const orig = Map.prototype[m] as (...a: unknown[]) => unknown;
+        return vi.spyOn(Map.prototype, m).mockImplementation(function (this: Map<unknown, unknown>, ...a: unknown[]) {
+          reads++;
+          return orig.apply(this, a);
+        } as never);
+      });
+      try {
+        expect(outdoorSchedule(elements, zs).rows).toHaveLength(faces);
+      } finally {
+        for (const s of spies) s.mockRestore();
+      }
+      return reads;
+    };
+    const base = work(100, 200);
+    expect(base).toBeGreaterThan(1000); // the counter really sees the work
+    const moreZones = work(200, 200);
+    const moreFaces = work(100, 400);
+    const both = work(200, 400);
+    expect(moreZones / base).toBeLessThan(2.2);
+    expect(moreFaces / base).toBeLessThan(2.2);
+    expect(both / base).toBeLessThan(2.5); // a product would be ~4
+    expect(both / base).toBeGreaterThan(1.5);
   });
 });
 
