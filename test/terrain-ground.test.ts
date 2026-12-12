@@ -29,7 +29,14 @@ import { ROOT } from "./helpers/rectilinear-rooms-law.js";
 
 const SAMPLE = readFileSync(join(ROOT, "test/terrain-fixtures/slope-1106.arch"), "utf8");
 
-type Row = { id: string; height: number; ground_at?: number[]; ground_max?: number; embedment?: number; ground_omitted?: string };
+type Row = {
+  id: string;
+  height: number;
+  ground_at?: number[];
+  ground_max?: number;
+  embedment?: number;
+  ground_omitted?: string;
+};
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const heightsOf = (src: string): any => (describe(src) as any).heights;
 const rowsOf = (src: string): Row[] => heightsOf(src).walls;
@@ -46,7 +53,8 @@ const sited = (tris: string[], body: string): string =>
 const handCheck = (p: [number, number], tri: [number, number, number][]) => {
   const [a, b, c] = tri.map(([x, y, z]) => [BigInt(x), BigInt(y), BigInt(z)] as const);
   const [px, py] = [BigInt(p[0]), BigInt(p[1])];
-  const s = (u: readonly bigint[], v: readonly bigint[]) => (v[0]! - u[0]!) * (py - u[1]!) - (v[1]! - u[1]!) * (px - u[0]!);
+  const s = (u: readonly bigint[], v: readonly bigint[]) =>
+    (v[0]! - u[0]!) * (py - u[1]!) - (v[1]! - u[1]!) * (px - u[0]!);
   const w = [s(b!, c!), s(c!, a!), s(a!, b!)];
   const n = w[0]! * a![2]! + w[1]! * b![2]! + w[2]! * c![2]!;
   const d = w[0]! + w[1]! + w[2]!;
@@ -73,23 +81,34 @@ suite("the #1106 garage (design § 6)", () => {
   });
 
   it("the two corners the design works by hand come out of its triangles, in BigInt, as reported", () => {
-    const sw = handCheck([32000, 8000], [
-      [31264, 8390, 592],
-      [33805, 6899, 2123],
-      [33576, 10269, 2058],
-    ]);
+    const sw = handCheck(
+      [32000, 8000],
+      [
+        [31264, 8390, 592],
+        [33805, 6899, 2123],
+        [33576, 10269, 2058],
+      ],
+    );
     expect(sw.weights).toEqual([5830721n, 2284624n, 106386n]);
     expect([sw.n, sw.d]).toEqual([8520985972n, 8221731n]);
-    const se = handCheck([38000, 8000], [
-      [37530, 4395, 5002],
-      [40243, 6664, 7076],
-      [37904, 8776, 5407],
-    ]);
+    const se = handCheck(
+      [38000, 8000],
+      [
+        [37530, 4395, 5002],
+        [40243, 6664, 7076],
+        [37904, 8776, 5407],
+      ],
+    );
     expect(se.weights).toEqual([1612312n, 710800n, 8713935n]);
     expect([se.n, se.d]).toEqual([60210651969n, 11037047n]);
     // Those triangles are faces of the survey as written (corners in any order).
     const faces = new Set(
-      terrainOf(SAMPLE).tris.map((t) => t.pts.map((p) => `${p.x},${p.y},${p.z}`).sort().join(" ")),
+      terrainOf(SAMPLE).tris.map((t) =>
+        t.pts
+          .map((p) => `${p.x},${p.y},${p.z}`)
+          .sort()
+          .join(" "),
+      ),
     );
     expect(faces.has(["31264,8390,592", "33805,6899,2123", "33576,10269,2058"].sort().join(" "))).toBe(true);
     expect(faces.has(["37530,4395,5002", "40243,6664,7076", "37904,8776,5407"].sort().join(" "))).toBe(true);
@@ -122,7 +141,13 @@ suite("the #1106 garage (design § 6)", () => {
         const [d1, d2, d3, d4] = [cross(p, q, u), cross(p, q, v), cross(u, v, p), cross(u, v, q)];
         if (d1 * d2 < 0 && d3 * d4 < 0) zs.push(u.z + (d1 / (d1 - d2)) * (v.z - u.z));
         // No face corner lies on the wall's edge, so the proper crossings are all of them.
-        expect(d1 === 0 && Math.min(p.x, q.x) <= u.x && u.x <= Math.max(p.x, q.x) && Math.min(p.y, q.y) <= u.y && u.y <= Math.max(p.y, q.y)).toBe(false);
+        expect(
+          d1 === 0 &&
+            Math.min(p.x, q.x) <= u.x &&
+            u.x <= Math.max(p.x, q.x) &&
+            Math.min(p.y, q.y) <= u.y &&
+            u.y <= Math.max(p.y, q.y),
+        ).toBe(false);
       }
       return zs;
     });
@@ -144,11 +169,18 @@ suite("the #1106 garage (design § 6)", () => {
   });
 
   it("a wall ending in the survey's notch (22000, 11000) is `outside-terrain`, and says nothing else", () => {
-    const src = SAMPLE.replace("  wall id=f", "  wall id=o exterior thickness 200 { (22000, 11000) (24000, 11000) }\n  wall id=f");
+    const src = SAMPLE.replace(
+      "  wall id=f",
+      "  wall id=o exterior thickness 200 { (22000, 11000) (24000, 11000) }\n  wall id=f",
+    );
     expect(diagnosticsOf(src)).toEqual([]);
     expect(rowOf(src, "o")).toEqual({ id: "o", height: 3000, ground_omitted: "outside-terrain" });
     // The notch's point alone is off the survey (anti-vacuity: the wall's other end is on it).
-    const one = (p: string) => rowOf(SAMPLE.replace("  wall id=f", `  wall id=o exterior thickness 200 { ${p} (24000, 11000) }\n  wall id=f`), "o");
+    const one = (p: string) =>
+      rowOf(
+        SAMPLE.replace("  wall id=f", `  wall id=o exterior thickness 200 { ${p} (24000, 11000) }\n  wall id=f`),
+        "o",
+      );
     expect(one("(23000, 11000)").ground_at).toHaveLength(2);
     expect(one("(22000, 11000)").ground_omitted).toBe("outside-terrain");
   });
@@ -156,7 +188,10 @@ suite("the #1106 garage (design § 6)", () => {
   it("the survey in metres misses the plan: `W_TERRAIN_MISSES_PLAN` on the block, and no wall has a ground", () => {
     // The design's case is the same 271 faces not multiplied by 1000; those are decimals, which a
     // terrain refuses (`E_TERRAIN_POINT`, BW15.2), so the survey here is the garage's square in metres.
-    const src = SAMPLE.replace(/terrain \{[^}]*\}/, "terrain {\n      tri (32, 2, 0) (38, 2, 0) (38, 8, 0)\n      tri (32, 2, 0) (38, 8, 0) (32, 8, 0)\n    }");
+    const src = SAMPLE.replace(
+      /terrain \{[^}]*\}/,
+      "terrain {\n      tri (32, 2, 0) (38, 2, 0) (38, 8, 0)\n      tri (32, 2, 0) (38, 8, 0) (32, 8, 0)\n    }",
+    );
     const ds = diagnosticsOf(src);
     expect(ds.map((d) => [d.code, d.severity])).toEqual([["W_TERRAIN_MISSES_PLAN", "warning"]]);
     expect(src.slice(ds[0]!.span!.start, ds[0]!.span!.end).startsWith("terrain {")).toBe(true);
@@ -176,13 +211,22 @@ suite("the ridge, the rounding and the gate", () => {
   it("a wall across a ridge: both ends at 500, the maximum 1000 on the ridge between them (design § 6)", () => {
     const src = sited(RIDGE, "  wall id=r exterior thickness 200 { (2000,-1000) (2000,1000) }");
     expect(diagnosticsOf(src)).toEqual([]);
-    expect(rowOf(src, "r")).toEqual({ id: "r", height: 3000, ground_at: [500, 500], ground_max: 1000, embedment: 1000 });
+    expect(rowOf(src, "r")).toEqual({
+      id: "r",
+      height: 3000,
+      ground_at: [500, 500],
+      ground_max: 1000,
+      embedment: 1000,
+    });
   });
 
   it("heights round half to even at 0.001 mm, in exact arithmetic, and never print -0", () => {
     // z = x / 8000 and z = -x / 8000: at x = 4, 12, 20 the exact heights are ±0.0005, ±0.0015, ±0.0025.
     const at = (z: number) => {
-      const src = sited([`(0,0,0) (8000,0,${z}) (0,8000,0)`], "  wall id=t exterior thickness 100 { (4,100) (12,100) (20,100) }");
+      const src = sited(
+        [`(0,0,0) (8000,0,${z}) (0,8000,0)`],
+        "  wall id=t exterior thickness 100 { (4,100) (12,100) (20,100) }",
+      );
       return rowOf(src, "t");
     };
     expect(at(1).ground_at).toEqual([0, 0.002, 0.002]);
@@ -258,14 +302,21 @@ ${PLANE.map((t) => `      tri ${t}`).join("\n")}
     ]);
     // An upper storey above the ground: the embedment stops at 0.
     const high = TWO("").replace("level 1 {", "level 1 height 6000 {");
-    expect((describe(high) as { levels: { heights: { walls: Row[] } }[] }).levels[1]!.heights.walls[0]!.embedment).toBe(0);
+    expect((describe(high) as { levels: { heights: { walls: Row[] } }[] }).levels[1]!.heights.walls[0]!.embedment).toBe(
+      0,
+    );
   });
 
   it("a curved edge reports its points' ground and `arc`; one that bulges off the survey is `outside-terrain`", () => {
     const walls = (describe(TWO("")) as { levels: { heights: { walls: Row[] } }[] }).levels[1]!.heights.walls;
     // The default bulges down the page, to y = 3000, on the survey; `cw` bulges up, to y = -1000, off it,
     // though both its ends are on it.
-    expect(walls.find((w) => w.id === "d")).toEqual({ id: "d", height: 3000, ground_at: [600, 3800], ground_omitted: "arc" });
+    expect(walls.find((w) => w.id === "d")).toEqual({
+      id: "d",
+      height: 3000,
+      ground_at: [600, 3800],
+      ground_omitted: "arc",
+    });
     expect(walls.find((w) => w.id === "c")).toEqual({ id: "c", height: 3000, ground_omitted: "outside-terrain" });
     expect(walls.find((w) => w.id === "o")).toEqual({ id: "o", height: 3000, ground_omitted: "outside-terrain" });
   });
@@ -286,8 +337,10 @@ ${PLANE.map((t) => `      tri ${t}`).join("\n")}
   it("nothing is drawn or linted: SVG pages and lint() equal the plan without its terrain", () => {
     const src = TWO("");
     const t = terrainOf(src);
-    const without = src.slice(0, t.span.start) + src.slice(t.span.start, t.span.end).replace(/[^\n]/g, " ") + src.slice(t.span.end);
-    const pages = (s: string, view?: "iso") => compile(s, { noCache: true, ...(view ? { view } : {}) }).pages!.map((p) => p.svg);
+    const without =
+      src.slice(0, t.span.start) + src.slice(t.span.start, t.span.end).replace(/[^\n]/g, " ") + src.slice(t.span.end);
+    const pages = (s: string, view?: "iso") =>
+      compile(s, { noCache: true, ...(view ? { view } : {}) }).pages!.map((p) => p.svg);
     expect(pages(src)).toEqual(pages(without));
     expect(pages(src, "iso")).toEqual(pages(without, "iso"));
     expect(JSON.stringify(lint(src))).toBe(JSON.stringify(lint(without)));
@@ -295,8 +348,22 @@ ${PLANE.map((t) => `      tri ${t}`).join("\n")}
 });
 
 suite("the charge (design § 3.1): counted before anything is allocated, and bounded", () => {
-  const W = { points: [{ x: 32000, y: 8000 }, { x: 38000, y: 8000 }, { x: 38000, y: 2000 }, { x: 32000, y: 2000 }], closed: false };
-  const F = { points: [{ x: 32000, y: 2000 }, { x: 32000, y: 8000 }], closed: false };
+  const W = {
+    points: [
+      { x: 32000, y: 8000 },
+      { x: 38000, y: 8000 },
+      { x: 38000, y: 2000 },
+      { x: 32000, y: 2000 },
+    ],
+    closed: false,
+  };
+  const F = {
+    points: [
+      { x: 32000, y: 2000 },
+      { x: 32000, y: 8000 },
+    ],
+    closed: false,
+  };
 
   /** The charge `wallGrounds` documents, counted here by brute force: a step per face for its box;
    *  per query (each point, each straight edge) ⌈T / 14⌉ and GROUND_TEST_STEPS per face whose box meets
@@ -317,7 +384,12 @@ suite("the charge (design § 3.1): counted before anything is allocated, and bou
     const meets = (p: P, q: P, t: TerrainTri) => {
       const [a, b, c] = t.pts;
       const s = Math.sign(cross(a, b, c));
-      for (const [u, v] of [[a, b], [b, c], [c, a]] as const) if (s * cross(u, v, p) < 0 && s * cross(u, v, q) < 0) return false;
+      for (const [u, v] of [
+        [a, b],
+        [b, c],
+        [c, a],
+      ] as const)
+        if (s * cross(u, v, p) < 0 && s * cross(u, v, q) < 0) return false;
       const side = t.pts.map((x) => Math.sign(cross(p, q, x)));
       if (side.every((x) => x > 0) || side.every((x) => x < 0)) return false;
       const along = t.pts.map((x) => dot(p, q, x));
@@ -331,7 +403,9 @@ suite("the charge (design § 3.1): counted before anything is allocated, and bou
       for (const p of w.points) steps += read + GROUND_TEST_STEPS * hits(p.x, p.x, p.y, p.y);
       for (let k = 0; k + 1 < w.points.length; k++) {
         const [p, q] = [w.points[k]!, w.points[k + 1]!];
-        steps += read + GROUND_TEST_STEPS * hits(Math.min(p.x, q.x), Math.max(p.x, q.x), Math.min(p.y, q.y), Math.max(p.y, q.y));
+        steps +=
+          read +
+          GROUND_TEST_STEPS * hits(Math.min(p.x, q.x), Math.max(p.x, q.x), Math.min(p.y, q.y), Math.max(p.y, q.y));
         steps += sortSteps(terrain.tris.filter((t) => meets(p, q, t)).length);
       }
     }
@@ -372,8 +446,12 @@ suite("the charge (design § 3.1): counted before anything is allocated, and bou
     const p = (a: number, b: number) => `(${a * 500},${b * 500},${(a * 37 + b * 53) % 900})`;
     const tris: string[] = [];
     for (let i = 0; i < 40; i++)
-      for (let j = 0; j < 40; j++) tris.push(`${p(i, j)} ${p(i + 1, j)} ${p(i + 1, j + 1)}`, `${p(i, j)} ${p(i + 1, j + 1)} ${p(i, j + 1)}`);
-    return sited(tris, `  for i in 0..${n} {\n    wall exterior thickness 50 { (100 + i * 10, 100) (19900, 19900 - i * 10) }\n  }`);
+      for (let j = 0; j < 40; j++)
+        tris.push(`${p(i, j)} ${p(i + 1, j)} ${p(i + 1, j + 1)}`, `${p(i, j)} ${p(i + 1, j + 1)} ${p(i, j + 1)}`);
+    return sited(
+      tris,
+      `  for i in 0..${n} {\n    wall exterior thickness 50 { (100 + i * 10, 100) (19900, 19900 - i * 10) }\n  }`,
+    );
   };
 
   it("a worst case ends in ONE `E_STEP_LIMIT`, on the terrain block; fewer walls fit", () => {

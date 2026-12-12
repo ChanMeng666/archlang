@@ -749,7 +749,12 @@ function resolveLevelsImpl(
     if (grid) planWide.push(grid);
     // BW15.3: a terrain that no storey's wall stands on, reported once for the building.
     const terrain = siteBlock(ast)?.terrain;
-    const misses = terrain && terrainMissesPlan(terrain.span, levels.map((l) => groundOfIr.get(l.ir)));
+    const misses =
+      terrain &&
+      terrainMissesPlan(
+        terrain.span,
+        levels.map((l) => groundOfIr.get(l.ir)),
+      );
     if (misses) planWide.push(misses);
   }
 

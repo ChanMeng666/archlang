@@ -308,7 +308,9 @@ function wallHeightRows(ir: ResolvedPlan, elevation: number): HeightFacts["walls
       id: w.id,
       height: w.height,
       ...(g?.at ? { ground_at: g.at } : {}),
-      ...(g?.max !== undefined && g.maxExact ? { ground_max: g.max, embedment: embedmentOf(g.maxExact, elevation) } : {}),
+      ...(g?.max !== undefined && g.maxExact
+        ? { ground_max: g.max, embedment: embedmentOf(g.maxExact, elevation) }
+        : {}),
       ...(g?.omitted ? { ground_omitted: g.omitted } : {}),
     };
   });
