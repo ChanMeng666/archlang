@@ -844,11 +844,12 @@ while i < COUNT {
   whole (every storey, component and import together) is held to 5,000,000 steps,
   where a step is an expression evaluated, a statement run, a loop iteration, a value
   or character produced (charged before it is built), a binding copied, a diagnostic
-  raised, a pair of a polygon ring's edges tested, or a few edges read when two polygon
-  or round rooms have overlapping boxes: loops nested in loops, a recursion that
+  raised, a pair of a polygon ring's edges tested, a few edges read when two polygon
+  or round rooms have overlapping boxes, or a distance tested to cut a `retaining` wall's
+  soil band at an arc corner: loops nested in loops, a recursion that
   calls itself twice, a string that doubles, a polygon of thousands of vertices, or many
   polygon or round rooms whose boxes overlap stop with `E_STEP_LIMIT` at the statement
-  or the pair of rooms that crossed the budget, in about a second or two. And before
+  or the pair of rooms or the wall that crossed the budget, in about a second or two. And before
   anything is drawn, `compile` estimates the drawing over every
   storey (an upper bound per kind: a room 3 primitives, 4 with a floor finish and 2 more
   for a leader's line and dot when it is named and its label is not pinned; a door 5; a run one or two lines
@@ -1050,15 +1051,19 @@ a `between` or `around` wall, whose drawn direction comes from the rooms rather 
 source (write that wall by its points instead). The marker is not a structural or
 retaining-capacity check: the compiler infers nothing from it and no lint reads it. It draws a soil
 band on the side it names, along that face: one wall thickness wide (from half a thickness to 1.5
-thicknesses off the centreline), the `soil` pattern over the soil tint, one band per wall edge,
-straight or arc. On the inside of a corner (where the wall turns toward the earth) the two bands
+thicknesses off the centreline), the `soil` pattern over the soil tint, at most one band per wall
+edge, straight or arc. On the inside of a corner (where the wall turns toward the earth) the two bands
 stop where they are as far from both edges, the mitre between two straight edges, however sharp the
 corner, so neither reaches onto the other edge's earth-free side. A straight edge too short for its
-band to reach past the corner draws none. Where an arc meets another edge at a sharp inside corner
+band to reach past the corner draws none, and an edge, straight or arc, whose two corner cuts
+close its band off short of the outer offset ends the band in a point. Where an arc meets another edge at a sharp inside corner
 and the bands' outer edges cannot be joined, each band is cut along its edge where the other edge
 becomes the nearer, so both still end where they are as far from both edges, narrowing to a point
 where the corner leaves no more room; an edge whose band such a corner leaves no room for draws
-none. On the outside, two straight edges share the mitre when it stays within the
+none. Where a wall's own edges touch or come close, a band cut this way can be broken along its
+edge, and only its first unbroken stretch draws. Each distance that cut tests is one step of the
+evaluation budget, in `describe` and `lint` too, so a plan of very many such corners can stop with
+`E_STEP_LIMIT` at a wall. On the outside, two straight edges share the mitre when it stays within the
 mitre limit; every other end is cut square to its edge (radially on an arc). A `status demolish`
 wall draws no band, since it no longer holds the earth; `describe` still lists its side. The band has no legend row, and nothing about it
 comes from `terrain`: its place and width come only from the wall and the side. SVG, PDF and DXF

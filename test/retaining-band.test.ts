@@ -12,7 +12,11 @@
 import { inflateSync } from "node:zlib";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe } from "../src/index.js";
-import { resolve } from "../src/ir.js";
+import { evaluationSteps, resolve, resolveAll } from "../src/ir.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
+import { link } from "../src/import.js";
+import { NULL_WORLD } from "../src/world.js";
+import { soilBands } from "../src/elements/wall-soil-band.js";
 import { parse } from "../src/parser.js";
 import { toScene } from "../src/scene-build.js";
 import { resolvePlan } from "../src/analyze.js";
@@ -586,6 +590,46 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
     expect(work("thickness 300 retaining right { (0,0) (4000,0) arc (2761,391) radius 3000 cw }")).toBeLessThan(5000);
     expect(work("thickness 200 retaining left { (0,0) (4000,0) arc (8000,0) radius 2500 (8000,3000) }")).toBe(0);
     expect(work("thickness 200 { (0,0) (4000,0) arc (2761,391) radius 3000 cw }")).toBe(0);
+  });
+
+  // The review's worst case (RM9.113 follow-up): a 20 m edge and a 1 km-radius arc folded back 95 mm
+  // under it, 10 thick, so the rays of both bands are cut along their whole length at h/2 apart, up to
+  // the 4,096-ray cap.
+  const WORST = (k: number): string => {
+    const y = (v: number): number => Math.round((v + 500 * k) * 1000) / 1000;
+    return `  wall id=w${k} garden thickness 10 retaining right { (-16000,${y(0)}) (4000,${y(0)}) arc (-15999.44,${y(-95.278)}) radius 1000000 cw }`;
+  };
+  /** The steps a source's whole resolution spends (`test/step-budget.test.ts`'s reading). */
+  const stepsOf = (src: string): number =>
+    evaluationSteps(
+      resolveAll(link(parse(src).plan!, NULL_WORLD, BUILTIN_REGISTRY).plan, BUILTIN_REGISTRY, NULL_WORLD),
+    );
+
+  it("the rays are charged to the step meter, a step a test, and a wall's bands are computed once", () => {
+    const one = plan(WORST(0));
+    const tests = compileWork(one).soilBandTests;
+    // The ceiling a wall's tests are held to: this worst case found, with room for nothing more.
+    expect(tests).toBeGreaterThan(100_000);
+    expect(tests).toBeLessThanOrEqual(150_000);
+    // Charged once in the resolution (the range check reads the wall's bounds), one step a test.
+    expect(stepsOf(one) - stepsOf(one.replace(" retaining right", ""))).toBe(tests);
+    // The drawing counts that one computation per wall; every later read is the same bands.
+    expect(compileWork(plan(`${WORST(0)}\n${WORST(1)}`)).soilBandTests).toBe(2 * tests);
+    const w = wallsOf(one)[0]!;
+    expect(soilBands(w)).toBe(soilBands(w));
+  });
+
+  it("a plan of many such walls stops at the step budget, at the wall that crossed it, in describe() too", () => {
+    const n = 40;
+    const src = plan(Array.from({ length: n }, (_, k) => WORST(k)).join("\n"));
+    const tests = compileWork(plan(WORST(0))).soilBandTests;
+    const base = stepsOf(src.replaceAll(" retaining right", ""));
+    const k = Math.floor((MAX_EVAL_STEPS - base) / tests);
+    expect(k).toBeLessThan(n);
+    expect(describe(src).ok).toBe(false);
+    const errs = compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
+    expect(errs.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
+    expect(src.slice(errs[0]!.span!.start)).toMatch(new RegExp(`^wall id=w${k} `));
   });
 
   it("no NaN or Infinity at a tangent, near-tangent, collinear or reversing joint", () => {

@@ -27,6 +27,12 @@
  * `status demolish` wall holds no soil and draws no band (RM-D210); `describe()` still echoes its side.
  * A band cut ray by ray follows an arc by points close enough that no chord between them sags more
  * than a sixteenth of half a thickness.
+ *
+ * Its rays' distance tests are charged to the step meter (`src/expr.ts`), one step each, before each
+ * is read, at the wall: the range check every resolution runs reads a wall's bounds, so `describe()`
+ * and `lint()` do this work too. A wall's bands are computed once (a pure memo, keyed by the wall
+ * object); each later read under a meter charges the same tests again, so what a resolution spends
+ * never depends on whether a read hit.
  */
 
 import type { Point } from "../ast.js";
@@ -37,6 +43,7 @@ import { MITER_LIMIT, weightWidth } from "../scene.js";
 import { distPointToWallSegment, normal, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { type Arc, arcExtremes, arcOffset, arcPieces, arcTangentAt, arcTessellate } from "../geometry/arc.js";
 import type { CompileWork } from "../compile-work.js";
+import { chargeSteps, currentStepSite, stepSite } from "../expr.js";
 import { patternId } from "../hatches.js";
 import { groundTintUnder, PLANTING_LAYER } from "./outdoor.js";
 
@@ -143,10 +150,28 @@ function lineCross(p1: Point, u1: Point, p2: Point, u2: Point): Point | undefine
   return { x: p1.x + t * u1.x, y: p1.y + t * u1.y };
 }
 
-/** Every band a wall's `retaining` side draws, in edge order; none without the marker. */
+/** Each wall's bands and the distance tests they took. */
+const BANDS = new WeakMap<RWall, [SoilBand[], number]>();
+
+/** Every band a wall's `retaining` side draws, in edge order; none without the marker. `work` counts
+ *  the tests of the wall's one computation. */
 export function soilBands(w: RWall, work?: CompileWork): SoilBand[] {
   if (w.retaining === undefined || w.status === "demolish" || !(w.thickness > 0)) return [];
-  const s = w.retaining === "right" ? 1 : -1;
+  const site = currentStepSite();
+  stepSite(w.span, w._file);
+  let m = BANDS.get(w);
+  if (m) chargeSteps(m[1]);
+  else {
+    m = bandsOf(w, w.retaining === "right" ? 1 : -1);
+    BANDS.set(w, m);
+  }
+  stepSite(site?.span, site?.file, site?.frame);
+  if (work) work.soilBandTests += m[1];
+  return m[0];
+}
+
+function bandsOf(w: RWall, s: number): [SoilBand[], number] {
+  let tests = 0;
   const h = w.thickness / 2;
   const segs = segmentsOfWall(w);
   const n = segs.length;
@@ -229,7 +254,8 @@ export function soilBands(w: RWall, work?: CompileWork): SoilBand[] {
       let m = 1 / 0;
       nbs.forEach((q, e) => {
         if (!q) return;
-        if (work) work.soilBandTests++;
+        chargeSteps(1);
+        tests++;
         const dn = distPointToWallSegment(p, q);
         const far = (v: Point): boolean => Math.hypot(p.x - v.x, p.y - v.y) - dn < 1e-6;
         // + on the neighbour's earth side.
@@ -357,7 +383,7 @@ export function soilBands(w: RWall, work?: CompileWork): SoilBand[] {
     }
     out.push({ ring, extent: ring });
   }
-  return out;
+  return [out, tests];
 }
 
 /** A wall's soil band as drawn: per edge, the tinted outline, then the `soil` pattern over it. */
