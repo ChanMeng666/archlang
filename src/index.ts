@@ -218,6 +218,7 @@ export type {
   OpeningSummary,
   HeightFacts,
   WallHeightRow,
+  GroundOmitted,
   WallStatusFacts,
   WallStatus,
   RetainingWall,

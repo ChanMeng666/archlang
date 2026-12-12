@@ -193,6 +193,7 @@ export type { DoorKind, WindowKind } from "./grammar/tokens.js";
 export type { WallStatus } from "./grammar/tokens.js";
 // And for the `retaining` marker's side (BW15.4): {@link RetainingWall} is where a consumer meets it.
 export type { RetainingSide } from "./grammar/tokens.js";
+export type { GroundOmitted } from "./terrain.js";
 
 export type {
   RoomSummary,
