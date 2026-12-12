@@ -25,6 +25,8 @@
  *   arc), leaving the corner's notch open rather than reaching round it.
  * A free end is cut square. Where two edges meet tangent every cut is that same square one. A
  * `status demolish` wall holds no soil and draws no band (RM-D210); `describe()` still echoes its side.
+ * A band cut ray by ray follows an arc by points close enough that no chord between them sags more
+ * than a sixteenth of half a thickness.
  */
 
 import type { Point } from "../ast.js";
@@ -34,6 +36,7 @@ import type { PathEdge, PathLoop, SceneNode } from "../scene.js";
 import { MITER_LIMIT, weightWidth } from "../scene.js";
 import { distPointToWallSegment, normal, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { type Arc, arcExtremes, arcOffset, arcPieces, arcTangentAt, arcTessellate } from "../geometry/arc.js";
+import type { CompileWork } from "../compile-work.js";
 import { patternId } from "../hatches.js";
 import { groundTintUnder, PLANTING_LAYER } from "./outdoor.js";
 
@@ -141,17 +144,18 @@ function lineCross(p1: Point, u1: Point, p2: Point, u2: Point): Point | undefine
 }
 
 /** Every band a wall's `retaining` side draws, in edge order; none without the marker. */
-export function soilBands(w: RWall): SoilBand[] {
+export function soilBands(w: RWall, work?: CompileWork): SoilBand[] {
   if (w.retaining === undefined || w.status === "demolish" || !(w.thickness > 0)) return [];
   const s = w.retaining === "right" ? 1 : -1;
   const h = w.thickness / 2;
   const segs = segmentsOfWall(w);
   const n = segs.length;
   const closed = w.closed && w.points.length > 2;
+  // +1 where an arc's written side is away from its centre (`src/geometry/band.ts`'s sign rule).
+  const dOf = (c: Arc): number => (c.sweep >= 0 ? -1 : 1) * s;
   const offsetOf = (g: WallSegment, k: number): Offset | undefined => {
     if (g.arc) {
-      const d = (g.arc.sweep >= 0 ? -1 : 1) * s;
-      return { circle: { c: g.arc.center, r: g.arc.r + d * k } };
+      return { circle: { c: g.arc.center, r: g.arc.r + dOf(g.arc) * k } };
     }
     const u = dirOf(g);
     if (!u) return undefined;
@@ -188,19 +192,23 @@ export function soilBands(w: RWall): SoilBand[] {
     const p3 = meetAt(3 * h);
     return ph && p3 ? { ph, p3 } : null;
   };
-  // Segment i's band cut ray by ray: on each of its normals (radials on an arc), from h out to the
-  // level where a neighbouring edge is as near, at most 3h (and never past an arc's centre). A
-  // distance moves no faster than the ray, so each ray keeps one interval, found by halving. Of the
-  // rays that keep one, the longest unbroken run draws, its ends found on the offset h and its outer
-  // edge's meeting with 3h found too, so the band ends on the points as far from both edges. Where a
-  // neighbour's FAR end is the nearer point, the cut stands h/16 back: the rays are h/2 apart (up to
-  // 4096 of them), and a chord across the curve round a point sags less than that into its side.
-  const byRays = (i: number): SoilBand | undefined => {
+  // Segment i's band cut ray by ray: on each normal (radial on an arc), from h out to the level where
+  // a neighbouring edge is as near, at most 3h (never past an arc's centre). A distance moves no
+  // faster than the ray, so each ray keeps one interval, found by 24 halvings (to 2h/2^24, far below
+  // what any page prints; every point kept is on the safe side). The rays: the edge's ends, on an arc
+  // enough that a chord at 3h sags at most h/16, and the middle of any span w whose end rays at 3h
+  // stand within w/2 + h/8 of a neighbour (a farther pair leaves the whole span uncut), down to spans
+  // of h/2, at most 4096 rays. Where a point lies on a neighbour's earth-free side, or nearest its
+  // far end, the cut stands h/16 back: a chord h/2 long across the curve there sags less than that.
+  // The first unbroken run of rays that keep an interval draws, its ends found on the offset h and
+  // its outer edge's meeting with 3h found too, so the band ends on the points as far from both.
+  const out: SoilBand[] = [];
+  const byRays = (i: number): void => {
     const g = segs[i]!;
     const a = g.arc;
     const u = dirOf(g);
-    if (!a && !u) return undefined;
-    const d = a ? (a.sweep >= 0 ? -1 : 1) * s : 0;
+    if (!a && !u) return;
+    const d = a ? dOf(a) : 0;
     const nbs = [
       i > 0 ? segs[i - 1] : closed ? segs[n - 1] : undefined,
       i < n - 1 ? segs[i + 1] : closed ? segs[0] : undefined,
@@ -215,18 +223,27 @@ export function soilBands(w: RWall): SoilBand[] {
       const nn = normal(u!);
       return { x: g.a.x + (g.b.x - g.a.x) * t + nn.x * s * k, y: g.a.y + (g.b.y - g.a.y) * t + nn.y * s * k };
     };
-    const ok = (t: number, k: number): boolean => {
+    // How much farther than `k` the point of ray t at level k stands from its nearer neighbour.
+    const gap = (t: number, k: number): number => {
       const p = at(t, k);
-      return nbs.every((q, e) => {
-        if (!q) return true;
+      let m = 1 / 0;
+      nbs.forEach((q, e) => {
+        if (!q) return;
+        if (work) work.soilBandTests++;
         const dn = distPointToWallSegment(p, q);
-        const f = e ? q.b : q.a;
-        return dn >= k + (Math.hypot(p.x - f.x, p.y - f.y) - dn > 1e-6 ? -1e-6 : h / 16);
+        const far = (v: Point): boolean => Math.hypot(p.x - v.x, p.y - v.y) - dn < 1e-6;
+        // + on the neighbour's earth side.
+        const side = q.arc
+          ? dOf(q.arc) * (Math.hypot(p.x - q.arc.center.x, p.y - q.arc.center.y) - q.arc.r)
+          : s * ((q.b.x - q.a.x) * (p.y - q.a.y) - (q.b.y - q.a.y) * (p.x - q.a.x));
+        m = Math.min(m, dn - k - (!far(e ? q.a : q.b) && (far(e ? q.b : q.a) || !(side > 0)) ? h / 16 : -1e-6));
       });
+      return m;
     };
-    // `f` holds at `lo` and not at `hi`: the last point where it holds, to float precision.
+    const ok = (t: number, k: number): boolean => gap(t, k) >= 0;
+    // `f` holds at `lo` and not at `hi`: where it stops holding, to 2^-24 of the span.
     const half = (lo: number, hi: number, f: (x: number) => boolean): number => {
-      for (let j = 0; j < 52; j++) {
+      for (let j = 0; j < 24; j++) {
         const m = (lo + hi) / 2;
         if (f(m)) lo = m;
         else hi = m;
@@ -234,69 +251,60 @@ export function soilBands(w: RWall): SoilBand[] {
       return lo;
     };
     const len = a ? Math.abs(a.sweep) * (a.r + 3 * h) : Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y);
-    const N = Math.max(8, Math.min(4096, Math.ceil((2 * len) / h)));
-    const K: number[] = [];
-    for (let j = 0; j <= N; j++) {
-      const t = j / N;
-      K.push(ok(t, top) ? top : ok(t, h) ? half(h, top, (k) => ok(t, k)) : -1);
+    const T = [0];
+    const S = new Set([0]);
+    const span = (t0: number, t1: number): void => {
+      const w = (t1 - t0) * len;
+      if (w > h / 2 && T.length < 4096 && Math.min(gap(t0, top), gap(t1, top)) < w / 2 + h / 8) {
+        span(t0, (t0 + t1) / 2);
+        span((t0 + t1) / 2, t1);
+      } else T.push(t1);
+    };
+    // Stations: on an arc, chords enough that one at 3h sags at most h/16 (r·φ²/8, φ² = h/2r).
+    const n0 = a ? Math.min(4096, Math.ceil(Math.abs(a.sweep) * Math.sqrt((2 * (a.r + 3 * h)) / h))) : 1;
+    for (let j = 0; j < n0; j++) {
+      span(j / n0, (j + 1) / n0);
+      S.add(T.length - 1);
     }
-    let [i0, i1, from] = [0, -1, -1];
-    for (let j = 0; j <= N + 1; j++) {
-      if (j <= N && K[j]! >= h) {
-        if (from < 0) from = j;
-      } else if (from >= 0) {
-        if (j - 1 - from > i1 - i0) [i0, i1] = [from, j - 1];
-        from = -1;
-      }
-    }
-    if (!(i1 > i0)) return undefined;
-    // Vertices only where the outline bends: a straight band's inner edge is one line, and where
-    // the band is whole its outer edge is too (an arc's, every 7.5° as `arcTessellate` steps).
-    const m = a ? Math.max(1, Math.floor((N * Math.PI) / 24 / Math.abs(a.sweep))) : N + 1;
-    const inner: Point[] = [];
-    const outer: Point[] = [];
-    if (i0 > 0)
-      inner.push(
-        at(
-          half(i0 / N, (i0 - 1) / N, (t) => ok(t, h)),
-          h,
-        ),
-      );
+    const N = T.length - 1;
+    const K = T.map((t) => (ok(t, top) ? top : ok(t, h) ? half(h, top, (k) => ok(t, k)) : -1));
+    const i0 = K.findIndex((k) => k >= h);
+    let i1 = i0;
+    while (K[i1 + 1]! >= h) i1++;
+    if (!(i1 > i0)) return;
+    // The outer edge as (t, level) pairs, a station's or an end's kept; between, a pair is kept only
+    // where the chord past it would pass above some ray's level, so the outline bends only where the
+    // cut does. The inner edge, on the offset h, needs only the stations and the ends.
+    const inner = [at(i0 ? half(T[i0]!, T[i0 - 1]!, (t) => ok(t, h)) : 0, h)];
+    const O: [number, number, boolean][] = [];
     for (let j = i0; j <= i1; j++) {
-      const t = j / N;
-      const end = j === i0 || j === i1 || j % m === 0;
+      const [t, t0] = [T[j]!, T[j - 1]!];
       if (j > i0 && (K[j] === top) !== (K[j - 1] === top))
-        outer.unshift(
-          at(K[j] === top ? half(t, t - 1 / N, (v) => ok(v, top)) : half(t - 1 / N, t, (v) => ok(v, top)), top),
-        );
-      if (end) inner.push(at(t, h));
-      if (end || K[j - 1] !== top || K[j] !== top || K[j + 1] !== top) outer.unshift(at(t, K[j]!));
+        O.push([K[j] === top ? half(t, t0, (v) => ok(v, top)) : half(t0, t, (v) => ok(v, top)), top, false]);
+      O.push([t, K[j]!, S.has(j)]);
+      if (S.has(j) && j > i0 && j < i1) inner.push(at(t, h));
     }
-    if (i1 < N)
-      inner.push(
-        at(
-          half(i1 / N, (i1 + 1) / N, (t) => ok(t, h)),
-          h,
-        ),
-      );
+    inner.push(at(i1 < N ? half(T[i1]!, T[i1 + 1]!, (t) => ok(t, h)) : 1, h));
+    const outer: Point[] = [];
+    for (let p = 0, q = 0; p < O.length; p = q) {
+      const sl = (r: number): number => (O[r]![1] - O[p]![1]) / (O[r]![0] - O[p]![0]);
+      let lo = 1 / 0;
+      for (q = p + 1; q < O.length - 1 && !O[q]![2] && sl(q + 1) <= Math.min(lo, sl(q)); q++) lo = Math.min(lo, sl(q));
+      outer.unshift(at(O[p]![0], O[p]![1]));
+    }
     const ring = [...inner, ...outer];
-    return { ring, extent: ring };
-  };
-  const out: SoilBand[] = [];
-  const push = (b: SoilBand | undefined): void => {
-    if (b) out.push(b);
+    out.push({ ring, extent: ring });
   };
   for (let i = 0; i < n; i++) {
     const g = segs[i]!;
     const ca = joint(i);
     const cb = joint(i + 1);
     if (ca === null || cb === null) {
-      push(byRays(i));
+      byRays(i);
       continue;
     }
     if (g.arc) {
-      // `d` is +1 where the written side is away from the centre (`src/geometry/band.ts`'s sign rule).
-      const d = (g.arc.sweep >= 0 ? -1 : 1) * s;
+      const d = dOf(g.arc);
       if (!(g.arc.r + d * h > 0)) continue;
       // Each offset arc runs radially to its ends, or from and to a corner's cut points.
       const cut = (o: Arc, outer: boolean): Arc | undefined => {
@@ -310,7 +318,7 @@ export function soilBands(w: RWall): SoilBand[] {
       const outerRaw = arcOffset(g.arc, Math.max(d * 3 * h, -g.arc.r));
       const outer = outerRaw.r > 0 ? cut(outerRaw, true) : ca || cb ? undefined : outerRaw;
       // A cut that empties the outer offset but not the inner closes the band off, as on a straight edge.
-      if (!outer && inner) push(byRays(i));
+      if (!outer && inner) byRays(i);
       if (!inner || !outer) continue;
       const pi = arcPieces(inner);
       const po = outer.r > 0 ? arcPieces(outer) : [];
@@ -353,14 +361,14 @@ export function soilBands(w: RWall): SoilBand[] {
 }
 
 /** A wall's soil band as drawn: per edge, the tinted outline, then the `soil` pattern over it. */
-export function soilBandNodes(w: RWall, ctx: RenderCtx): SceneNode[] {
+export function soilBandNodes(w: RWall, ctx: RenderCtx, work?: CompileWork): SceneNode[] {
   const { theme, sizes } = ctx;
   const paint = {
     fill: groundTintUnder(theme, "soil") ?? theme.paving,
     stroke: theme.outdoorStroke,
     width: weightWidth("extraThin", sizes),
   };
-  return soilBands(w).flatMap((b): SceneNode[] => [
+  return soilBands(w, work).flatMap((b): SceneNode[] => [
     {
       layer: "floor",
       layerName: PLANTING_LAYER,

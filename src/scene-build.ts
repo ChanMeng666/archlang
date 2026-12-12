@@ -1560,7 +1560,7 @@ export function drawScene(
   // which holds no soil (RM-D210). Its pattern is in the scene's list, so the SVG defines it, but not
   // in the legend's: the band has no legend row (RM-D205).
   const retaining = ir.walls.filter((w) => w.retaining !== undefined && w.status !== "demolish");
-  for (const w of retaining) for (const pushed of soilBandNodes(w, ctxFor("wall"))) nodes.push(pushed);
+  for (const w of retaining) for (const pushed of soilBandNodes(w, ctxFor("wall"), work)) nodes.push(pushed);
   const sceneHatches = retaining.length > 0 ? hatchesUsed(hatched, [...ground, "soil"], floors, wallInk) : hatches;
 
   // `dims auto …` — synthesize dimension strings (presentation only; never touches

@@ -17,6 +17,7 @@ import { parse } from "../src/parser.js";
 import { toScene } from "../src/scene-build.js";
 import { resolvePlan } from "../src/analyze.js";
 import { drawUnits } from "../src/draw-budget.js";
+import { compileWork } from "../src/pipeline.js";
 import { toDxf } from "../src/export/dxf.js";
 import { toPdf } from "../src/export/pdf.js";
 import { arcContainsRay, distPointToArc } from "../src/geometry/arc.js";
@@ -258,12 +259,16 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
   const V = { x: 4000, y: 0 };
   /** The second edge's direction at the vertex: `theta` between the two edges, turning down the page. */
   const second = (theta: number): Point => ({ x: -Math.cos(rad(theta)), y: Math.sin(rad(theta)) });
-  /** Points along a ring's edges, and every point of a 41 × 41 grid over its box that is inside it. */
-  const samples = (ring: Point[]): Point[] => {
+  /**
+   * Points along a ring's edges (41 on each, or one every `step` mm), and every point of a 41 × 41
+   * grid over its box that is inside it.
+   */
+  const samples = (ring: Point[], step = 0): Point[] => {
     const out: Point[] = [];
     for (let i = 0; i < ring.length; i++) {
       const [a, b] = [ring[i]!, ring[(i + 1) % ring.length]!];
-      for (let j = 0; j <= 40; j++) out.push({ x: a.x + ((b.x - a.x) * j) / 40, y: a.y + ((b.y - a.y) * j) / 40 });
+      const k = step > 0 ? Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step)) : 40;
+      for (let j = 0; j <= k; j++) out.push({ x: a.x + ((b.x - a.x) * j) / k, y: a.y + ((b.y - a.y) * j) / k });
     }
     const xs = ring.map((p) => p.x);
     const ys = ring.map((p) => p.y);
@@ -290,10 +295,10 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
     const d = (p.x - g.a.x) * n.x + (p.y - g.a.y) * n.y;
     return w.retaining === "right" ? d : -d;
   };
-  const anyEdgeCrossings = (w: RWall, rings: Point[][]): string[] => {
+  const anyEdgeCrossings = (w: RWall, rings: Point[][], step = 0): string[] => {
     const segs = segmentsOfWall(w);
     return rings.flatMap((ring, bi) =>
-      samples(ring).flatMap((p) =>
+      samples(ring, step).flatMap((p) =>
         segs.flatMap((g, ei) => {
           const d = earthward(w, g, p);
           return d !== undefined && d < -1e-6 && d >= -1.5 * w.thickness
@@ -303,10 +308,10 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
       ),
     );
   };
-  const nearestCrossings = (w: RWall, rings: Point[][]): string[] => {
+  const nearestCrossings = (w: RWall, rings: Point[][], step = 0): string[] => {
     const segs = segmentsOfWall(w);
     return rings.flatMap((ring, bi) =>
-      samples(ring).flatMap((p) => {
+      samples(ring, step).flatMap((p) => {
         const dist = segs.map((g) => (g.arc ? distPointToArc(p, g.arc) : distPointToSegment(p, g.a, g.b)));
         const min = Math.min(...dist);
         const ok = segs.some((g, ei) => {
@@ -529,6 +534,58 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
     const chord = hatchesOf(sceneOf(pts("(4147.334,315.96)")));
     expect(chord).toHaveLength(3);
     expect(chord[1]).toHaveLength(3);
+  });
+
+  // Long, flat arcs, the outline sampled every 4 mm (RM9.113 review): a chord across 7.5° of a 100 m
+  // arc sags 214 mm, past the centreline of a 200 wall, so a band cut ray by ray keeps a point often
+  // enough that no chord sags more than h/16. `any`: every corner inside, so the any-edge check holds
+  // too; a hairpin, or a closed ring with an outside corner, holds the nearest-edge one only.
+  it.each<[string, string, number, boolean]>([
+    [
+      "the review's R 100 m repro",
+      "thickness 200 retaining right { (-13364.818,-1519.225) arc (4000,0) radius 100000 ccw arc (3517.037,129.41) radius 500 cw }",
+      1,
+      true,
+    ],
+    [
+      "R 50 m into a straight edge at 4°",
+      "thickness 100 retaining right { (0,0) (4000,0) arc (-360.444,114.182) radius 50000 cw }",
+      2,
+      true,
+    ],
+    [
+      "R 100 m into a straight edge at 3°",
+      "thickness 200 retaining right { (0,0) (4000,0) arc (-2978.836,121.816) radius 100000 cw }",
+      1,
+      true,
+    ],
+    [
+      "a hairpin from R 50 m into R 500",
+      "thickness 100 retaining right { (-4682.409,-759.612) arc (4000,0) radius 50000 ccw arc (3745.936,-49.385) radius 500 cw }",
+      2,
+      false,
+    ],
+    [
+      "the review's closed R 800 / R 25 m ring",
+      "thickness 500 retaining left { (3861.081,-1587.846) arc (4000,0) radius 800 ccw arc (3436.008,546.546) radius 25000 cw close }",
+      3,
+      false,
+    ],
+  ])("%s: no point of the drawn outline crosses its wall", (_name, wall, count, any) => {
+    const src = plan(`  wall id=w garden ${wall}`);
+    const w = wallsOf(src)[0]!;
+    const { rings } = drawn(src);
+    expect(rings).toHaveLength(count);
+    expect(nearestCrossings(w, rings, 4)).toEqual([]);
+    if (any) expect(anyEdgeCrossings(w, rings, 4)).toEqual([]);
+  });
+
+  it("the rays are counted as drawing work, and a plan whose corners all meet counts none", () => {
+    const work = (wall: string): number => compileWork(plan(`  wall id=w garden ${wall}`)).soilBandTests;
+    expect(work("thickness 300 retaining right { (0,0) (4000,0) arc (2761,391) radius 3000 cw }")).toBeGreaterThan(0);
+    expect(work("thickness 300 retaining right { (0,0) (4000,0) arc (2761,391) radius 3000 cw }")).toBeLessThan(5000);
+    expect(work("thickness 200 retaining left { (0,0) (4000,0) arc (8000,0) radius 2500 (8000,3000) }")).toBe(0);
+    expect(work("thickness 200 { (0,0) (4000,0) arc (2761,391) radius 3000 cw }")).toBe(0);
   });
 
   it("no NaN or Infinity at a tangent, near-tangent, collinear or reversing joint", () => {
@@ -776,6 +833,7 @@ suite("the drawing budget and the extent cover the band", () => {
     "  wall id=w garden thickness 300 retaining right { (0,0) (4000,0) arc (2761,391) radius 3000 cw }",
     "  wall id=w garden thickness 300 retaining right { (-3946.773,797.337) arc (4000,0) radius 40000 cw arc (2538.893,526.031) radius 3000 ccw }",
     "  wall id=w garden thickness 300 retaining right { (0,0) (4000,0) arc (4147.334,315.96) radius 2000 cw (3626.389,3270.383) }",
+    "  wall id=w garden thickness 200 retaining right { (-13364.818,-1519.225) arc (4000,0) radius 100000 ccw arc (3517.037,129.41) radius 500 cw }",
   ];
   const def = BUILTIN_REGISTRY.byKind.get("wall")!;
 
