@@ -1271,6 +1271,10 @@ export const PER_STOREY_OPTIONAL_KEYS = [
   "derived_walls",
   // B3a: a storey's walls' remodel status, present only on a storey that writes one.
   "wall_status",
+  // RM9.101: a storey's ground surfaces, fences and routes, present only on a storey that writes one.
+  "outdoor",
+  "fences",
+  "routes",
 ] as const satisfies readonly (keyof SceneSummary)[];
 
 /**

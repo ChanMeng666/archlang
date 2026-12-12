@@ -186,8 +186,8 @@ suite("v1.21 CLI — describe --level is a display filter", () => {
   it("a per-storey key absent from the selected storey is DROPPED, not inherited", async () => {
     const dir = mkdtempSync(join(tmpdir(), "archlang-levels-"));
     const plan = join(dir, "perstorey.arch");
-    // Level 1 has every optional per-storey key (`derived_walls` from `walls from rooms`);
-    // level 2 has none.
+    // Level 1 has every optional per-storey key (`derived_walls` from `walls from rooms`,
+    // `outdoor`/`fences`/`routes` from `outdoor`/`fence`/`route`); level 2 has none.
     writeFileSync(
       plan,
       `plan "P" {
@@ -199,6 +199,9 @@ suite("v1.21 CLI — describe --level is a display filter", () => {
     stair id=s at (500,500) size 900x2600 dir up
     void id=well at (5000,1000) size 1200x1200
     walls from rooms exterior 200 partition 100
+    outdoor id=lawn lawn at (9000,0) size 2000x2000
+    fence id=edge { (9000,3000) (11000,3000) }
+    route id=path ped (9000,4000) (11000,4000)
   }
   level 2 {
     wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
@@ -213,6 +216,60 @@ suite("v1.21 CLI — describe --level is a display filter", () => {
     for (const k of PER_STOREY_OPTIONAL_KEYS) {
       expect(one[k], `level 1 declares a ${k} and the narrowed read lost it`).toBeDefined();
       expect(two[k], `level 2 declares no ${k}, so the narrowed read must not report one`).toBeUndefined();
+    }
+  });
+
+  /**
+   * RM9.101: `outdoor`, `fences` and `routes` NAMED rather than read off the table, so this
+   * fails when the table forgets one. Levels 1 and 2 each declare one of every kind under
+   * their own ids; level 3 declares none, and must not report level 1's.
+   */
+  it("--level reports each storey's own outdoor, fences and routes, and none of another storey's", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "archlang-levels-"));
+    const plan = join(dir, "ground.arch");
+    writeFileSync(
+      plan,
+      `plan "P" {
+  units mm
+  level 1 {
+    wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=r1 at (0,0) size 8000x6000 label "Hall" uses hall
+    door id=front on shell at 4000 width 900
+    outdoor id=lawn1 lawn at (9000,0) size 2000x2000
+    fence id=fence1 { (9000,3000) (11000,3000) }
+    route id=path1 ped (9000,4000) (11000,4000)
+  }
+  level 2 {
+    wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=r2 at (0,0) size 8000x6000 label "Loft" uses storage
+    door id=hatch on shell at 4000 width 900
+    outdoor id=deck2 deck at (9000,0) size 1500x1500
+    fence id=fence2 { (9000,2500) (10500,2500) }
+    route id=path2 fire (9000,3500) (10500,3500)
+  }
+  level 3 {
+    wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=r3 at (0,0) size 8000x6000 label "Attic" uses storage
+    door id=hatch3 on shell at 4000 width 900
+  }
+}`,
+      "utf8",
+    );
+    const own: Record<string, Record<string, string[] | undefined>> = {
+      "1": { outdoor: ["lawn1"], fences: ["fence1"], routes: ["path1"] },
+      "2": { outdoor: ["deck2"], fences: ["fence2"], routes: ["path2"] },
+      "3": { outdoor: undefined, fences: undefined, routes: undefined },
+    };
+    for (const n of ["1", "2", "3"]) {
+      const r = await run(["describe", plan, "--level", n, "--json"]);
+      expect(r.status).toBe(0);
+      const s = JSON.parse(r.stdout);
+      for (const k of ["outdoor", "fences", "routes"]) {
+        expect(
+          s[k]?.map((x: { id: string }) => x.id),
+          `level ${n}'s ${k}`,
+        ).toEqual(own[n]![k]);
+      }
     }
   });
 });
