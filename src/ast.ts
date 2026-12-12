@@ -1623,7 +1623,7 @@ export type Hemisphere = (typeof HEMISPHERES)[number];
 
 /** The field words of a `site { … }` block, in the order `arch fmt` prints them; the one list the
  *  parser reads them by and `W_SETTING_REPEATED` names them from (RM-D145). */
-export const SITE_FIELDS = Object.freeze(["street", "hemisphere", "boundary", "ground", "datum"] as const);
+export const SITE_FIELDS = Object.freeze(["street", "hemisphere", "boundary", "ground", "datum", "terrain"] as const);
 export type SiteField = (typeof SITE_FIELDS)[number];
 
 /**
@@ -1695,6 +1695,12 @@ export interface SiteNode {
    * Reported on every storey's `describe().heights`; it draws nothing.
    */
   datum?: SiteDatum;
+  /**
+   * `terrain { tri (x,y,z) (x,y,z) (x,y,z) … }` (BW15.2) — the ground as the author's (or a
+   * surveyor's) triangles, integer mm, z relative to ±0. Validated once by the resolver
+   * (`checkTerrain`, `src/terrain.ts`); it draws nothing.
+   */
+  terrain?: SiteTerrain;
   line: number;
   /** Byte span of the whole `site { … }` block, for the site diagnostics. */
   span?: Span;
@@ -1715,8 +1721,37 @@ export interface SiteNodeWithoutStreet {
   ground?: number;
   groundSpan?: Span;
   datum?: SiteDatum;
+  terrain?: SiteTerrain;
   line: number;
   span?: Span;
+}
+
+/** One point of a `tri` (BW15.2): whole mm as written, `|x|, |y| ≤ MODEL_RANGE_MM`, `|z| ≤ MAX_HEIGHT`. */
+export interface TerrainPoint {
+  x: number;
+  y: number;
+  z: number;
+  /** Byte span of the `(x,y,z)`. */
+  span: Span;
+}
+
+/** One `tri` line (BW15.2): its three points in the order written. */
+export interface TerrainTri {
+  pts: [TerrainPoint, TerrainPoint, TerrainPoint];
+  /** The line its `tri` word stands on, which a diagnostic about another triangle names. */
+  line: number;
+  /** Byte span from `tri` to its third point. */
+  span: Span;
+}
+
+/**
+ * A site's `terrain { … }` block (BW15.2): the triangles whose points all passed
+ * `E_TERRAIN_POINT`, in source order. Nothing re-triangulates, snaps or rounds them.
+ */
+export interface SiteTerrain {
+  tris: TerrainTri[];
+  /** Byte span of the `terrain { … }` field. */
+  span: Span;
 }
 
 /**

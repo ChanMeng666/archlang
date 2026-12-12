@@ -221,7 +221,7 @@ export const STATEMENT_GRAMMAR: Record<string, string> = {
   legend: "legend [all]   # LEGEND: hatches, status, window kinds (`all`: + fixtures)",
   notes:
     'notes "…" ["…" …]   # a numbered NOTES table; repeats append. Drawing-only, like `legend` and title `number`/`revision`',
-  site: `site { [street ${COMPASS_DIRECTIONS.join("|")}] [hemisphere ${HEMISPHERES.join("|")}] [boundary (x,y) (x,y) (x,y) …] [ground <mm>] [datum <mm> "<system>"] }   # ONLY \`boundary\` draws; \`ground\`: outdoor level vs ±0, up + (\`heights.ground\`); \`datum\`: ±0 above sea level (\`heights.datum_*\`); \`boundary\` is the LOT LINE (grows the page), adding \`site.lot_area_m2\` + \`site.lot_bbox\` (E_SITE_BOUNDARY_DEGENERATE, E_SITE_BOUNDARY_SELF_INTERSECT). \`street\` is a TRUE compass direction (read WITH \`north\`) naming five on \`describe --json\`'s \`site\`: \`street\`, \`back\` (opposite), \`equator_side\` (S north of the equator, N south of it), \`sunrise_side\` (E), \`sunset_side\` (W). An intent's \`windows.facing\` may assert those NAMES (no \`street\` = E_INTENT_NO_SITE). A DRAFTING HEURISTIC: no sun model. ≥1 field (E_SITE_NO_STREET); no \`street\`: no \`site\` key (lot in \`lot\`), \`hemisphere\` feeds lint+taste only, one block (E_SITE_DUP), plan-level only`,
+  site: `site { [street ${COMPASS_DIRECTIONS.join("|")}] [hemisphere ${HEMISPHERES.join("|")}] [boundary (x,y) (x,y) (x,y) …] [ground <mm>] [datum <mm> "<system>"] [terrain { tri (x,y,z) (x,y,z) (x,y,z) … }] }   # ONLY \`boundary\` draws; \`ground\`: outdoor level vs ±0, up + (\`heights.ground\`); \`datum\`: ±0 above sea level (\`heights.datum_*\`); \`terrain\`: surveyed faces, whole mm, z vs ±0; \`boundary\` is the LOT LINE (grows the page), adding \`site.lot_area_m2\` + \`site.lot_bbox\` (E_SITE_BOUNDARY_DEGENERATE, E_SITE_BOUNDARY_SELF_INTERSECT). \`street\` is a TRUE compass direction (read WITH \`north\`) naming five on \`describe --json\`'s \`site\`: \`street\`, \`back\` (opposite), \`equator_side\` (S north of the equator, N south of it), \`sunrise_side\` (E), \`sunset_side\` (W). An intent's \`windows.facing\` may assert those NAMES (no \`street\` = E_INTENT_NO_SITE). A DRAFTING HEURISTIC: no sun model. ≥1 field (E_SITE_NO_STREET); no \`street\`: no \`site\` key (lot in \`lot\`), \`hemisphere\` feeds lint+taste only, one block (E_SITE_DUP), plan-level only`,
   // ADR 0033: every form, measure, level and grade word interpolated from `KEEP_WORDS`/`KEEP_GRADES`
   // (guarded in `renderLlmSpec`). The spec says what each grade does; the measures are the reference's.
   keep: `keep (${KEEP_WORDS.forms.align[0]} <d>… | ${KEEP_WORDS.forms.equal[0]} ${KEEP_WORDS.measures.join("|")} <id>… | ${KEEP_WORDS.forms.offset[0]} <d|id> from <d> <mm> | ${KEEP_WORDS.forms["min-clear"].join(" ")} <room> <mm> | ${KEEP_WORDS.forms["on-axis"].join(" ")} <label> <wall|column> | ${KEEP_WORDS.forms.stacked[0]} <room|stair|elevator|void> ${KEEP_WORDS.levels.join(" ")} <n>… | ${KEEP_WORDS.forms.fixed[0]} <d> at <mm>) [${KEEP_GRADES.join("|")}]   # CHECKED, never solved: draws/moves nothing. <d>: r.left…, axis <label>, straight wall; authored ids; stacked: plan root; others in their level. Broken: hard (default) W_KEEP_VIOLATED ±mm, fails --strict; soft in next; advisory in describe/validate/impact`,
@@ -412,6 +412,9 @@ export const CLAUSE_ATTRIBUTES: readonly string[] = [
   "show",
   // `wall … retaining left|right` (BW15.4), taught by `ELEMENT_GRAMMAR.wall`.
   "retaining",
+  // `site { … terrain { tri … } }` (BW15.2), taught by `STATEMENT_GRAMMAR.site`.
+  "terrain",
+  "tri",
 ];
 
 /**
@@ -622,7 +625,7 @@ export function assertScriptingKeywordsTaught(
  * Pure and exported so `test/spec-forms.test.ts` can hold every rendered clause to an
  * exercised one. Reads ONLY the syntax half (the generator separates syntax from prose
  * with three spaces and a `#`), then drops everything that is not a literal:
- * `<placeholders>`, quoted strings, `(x,y)` coordinate templates, `->`, brackets/braces
+ * `<placeholders>`, quoted strings, `(x,y)`/`(x,y,z)` coordinate templates, `->`, brackets/braces
  * /parens, ellipses, bare digits, and a three-word allowlist — the leading `keyword`
  * itself, `id` (from `[id=<name>]`, universal and already ruled by rule 6) and the `x`
  * of `WxH`.
@@ -637,7 +640,7 @@ export function clauseAtoms(line: string, keyword: string): string[] {
   const stripped = syntax
     .replace(/"[^"]*"/g, " ") // quoted string literals (`label "…"`)
     .replace(/<[^>]*>/g, " ") // <placeholders>, incl. <id|category> and <0..1>
-    .replace(/\(\s*c?x\s*,\s*c?y\s*\)/g, " ") // (x,y) / (cx,cy) coordinate templates
+    .replace(/\(\s*c?x\s*,\s*c?y\s*(?:,\s*z\s*)?\)/g, " ") // (x,y) / (cx,cy) / (x,y,z) coordinate templates
     .replace(/->/g, " ")
     .replace(/[{}[\]()…]/g, " ");
   const allow = new Set([keyword, "id", "x"]);
