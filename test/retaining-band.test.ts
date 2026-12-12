@@ -11,7 +11,7 @@
 
 import { inflateSync } from "node:zlib";
 import { describe as suite, expect, it } from "vitest";
-import { compile } from "../src/index.js";
+import { compile, describe } from "../src/index.js";
 import { resolve } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { toScene } from "../src/scene-build.js";
@@ -248,25 +248,31 @@ suite("a closed wall: a band on every edge, mitred where two edges meet", () => 
  *   earth side and the other's earth-free side, within its reach, by design: at 60°, the point
  *   100 mm off the second edge, 200 mm along it, is 223 mm off the first edge's earth-free side.
  * Points are read densely: along every edge of each band's ring (an arc's vertices are on the true
- * arc), and, on a straight band, on every chord between two corners, which covers the whole convex
- * piece.
+ * arc), and on a 41 × 41 grid over the ring's box, every grid point inside the ring. A band cut ray
+ * by ray (RM9.113) need not be convex, so the grid, not the chords between corners, covers its inside.
  */
 suite("corners: no band crosses onto a neighbour's earth-free side", () => {
   const T = 200;
-  const H = T / 2;
   const rad = (deg: number): number => (deg * Math.PI) / 180;
   const r3 = (v: number): number => Math.round(v * 1000) / 1000;
   const V = { x: 4000, y: 0 };
   /** The second edge's direction at the vertex: `theta` between the two edges, turning down the page. */
   const second = (theta: number): Point => ({ x: -Math.cos(rad(theta)), y: Math.sin(rad(theta)) });
-  /** Points along a ring's edges and, for a convex ring, its chords. */
-  const samples = (ring: Point[], chords: boolean): Point[] => {
+  /** Points along a ring's edges, and every point of a 41 × 41 grid over its box that is inside it. */
+  const samples = (ring: Point[]): Point[] => {
     const out: Point[] = [];
-    const seg = (a: Point, b: Point) => {
+    for (let i = 0; i < ring.length; i++) {
+      const [a, b] = [ring[i]!, ring[(i + 1) % ring.length]!];
       for (let j = 0; j <= 40; j++) out.push({ x: a.x + ((b.x - a.x) * j) / 40, y: a.y + ((b.y - a.y) * j) / 40 });
-    };
-    for (let i = 0; i < ring.length; i++) seg(ring[i]!, ring[(i + 1) % ring.length]!);
-    if (chords) for (const a of ring) for (const b of ring) seg(a, b);
+    }
+    const xs = ring.map((p) => p.x);
+    const ys = ring.map((p) => p.y);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    for (let i = 0; i <= 40; i++)
+      for (let j = 0; j <= 40; j++) {
+        const p = { x: x0 + ((x1 - x0) * i) / 40, y: y0 + ((y1 - y0) * j) / 40 };
+        if (pointInPolygon(p.x, p.y, ring)) out.push(p);
+      }
     return out;
   };
   /** The signed distance off an edge's centreline, + on the earth side; undefined beyond its foot. */
@@ -284,23 +290,23 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
     const d = (p.x - g.a.x) * n.x + (p.y - g.a.y) * n.y;
     return w.retaining === "right" ? d : -d;
   };
-  const anyEdgeCrossings = (w: RWall, rings: Point[][], arcBand: boolean[]): string[] => {
+  const anyEdgeCrossings = (w: RWall, rings: Point[][]): string[] => {
     const segs = segmentsOfWall(w);
     return rings.flatMap((ring, bi) =>
-      samples(ring, !arcBand[bi]).flatMap((p) =>
+      samples(ring).flatMap((p) =>
         segs.flatMap((g, ei) => {
           const d = earthward(w, g, p);
-          return d !== undefined && d < -1e-6 && d >= -3 * H
+          return d !== undefined && d < -1e-6 && d >= -1.5 * w.thickness
             ? [`band ${bi} at ${JSON.stringify(p)}: ${d} off edge ${ei}`]
             : [];
         }),
       ),
     );
   };
-  const nearestCrossings = (w: RWall, rings: Point[][], arcBand: boolean[]): string[] => {
+  const nearestCrossings = (w: RWall, rings: Point[][]): string[] => {
     const segs = segmentsOfWall(w);
     return rings.flatMap((ring, bi) =>
-      samples(ring, !arcBand[bi]).flatMap((p) => {
+      samples(ring).flatMap((p) => {
         const dist = segs.map((g) => (g.arc ? distPointToArc(p, g.arc) : distPointToSegment(p, g.a, g.b)));
         const min = Math.min(...dist);
         const ok = segs.some((g, ei) => {
@@ -335,12 +341,12 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
       const end = { x: r3(V.x + len * d.x), y: r3(V.y + len * d.y) };
       const src = plan(`  wall id=w garden thickness ${T} retaining ${side} { (0,0) (4000,0) (${end.x},${end.y}) }`);
       const w = wallsOf(src)[0]!;
-      const { rings, arcBand } = drawn(src);
+      const { rings } = drawn(src);
       // Both draw, but for a short edge in a sharp inside corner, which the corner closes off: at 10°
       // its band would start 300/tan(5°) ≈ 3.4 m along a 500 mm edge.
       expect(rings).toHaveLength(where === "inside" && theta === 10 && len === 500 ? 1 : 2);
-      if (where === "inside") expect(anyEdgeCrossings(w, rings, arcBand)).toEqual([]);
-      expect(nearestCrossings(w, rings, arcBand)).toEqual([]);
+      if (where === "inside") expect(anyEdgeCrossings(w, rings)).toEqual([]);
+      expect(nearestCrossings(w, rings)).toEqual([]);
     }
   });
 
@@ -371,11 +377,15 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
           expect(segmentsOfWall(w).filter((g) => g.arc)).toHaveLength(1);
           const { rings, arcBand } = drawn(src);
           // An arc curling into a sharp inside corner whose 1.5-thickness offset never meets the straight
-          // edge's (at 30° the offset circle, r 2700, stands 2898 from that offset line) leaves no point
-          // as far from both: neither band at that corner draws.
-          expect(rings).toHaveLength(where === "inside" && dir === "cw" && theta <= 30 ? 0 : 2);
-          if (where === "inside") expect(anyEdgeCrossings(w, rings, arcBand)).toEqual([]);
-          expect(nearestCrossings(w, rings, arcBand)).toEqual([]);
+          // edge's (at 30° the offset circle, r 2700, stands 2898 from that offset line) is cut ray by ray
+          // (RM9.113): both bands still draw. At 10° the 5° arc's earth wedge is never 200 wide (its circle
+          // dips R(1 − cos 10°) ≈ 46 below the first edge), so every point of its band is inside the first
+          // wall or on that wall's earth-free side: the arc's band draws nothing, the straight one draws.
+          const closed = where === "inside" && dir === "cw" && theta === 10;
+          expect(rings).toHaveLength(closed ? 1 : 2);
+          if (closed) expect(arcBand).toEqual([false]);
+          if (where === "inside") expect(anyEdgeCrossings(w, rings)).toEqual([]);
+          expect(nearestCrossings(w, rings)).toEqual([]);
         }
       }
     },
@@ -399,9 +409,146 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
     // A 60° corner, 300 thick: no point of either band past the other edge's face.
     const src = plan("  wall id=w exterior thickness 300 retaining right { (0,3000) (4000,3000) (3500,3866) }");
     const w = wallsOf(src)[0]!;
+    const { rings } = drawn(src);
+    expect(rings).toHaveLength(2);
+    expect(anyEdgeCrossings(w, rings)).toEqual([]);
+  });
+
+  /** `(0,0) (4000,0)`, then a `cw` arc of radius `R` sweeping `sweep`° from the corner at `theta`°. */
+  const lineArc = (t: number, R: number, theta: number, sweep: number): string => {
+    const d = second(theta);
+    const c = { x: V.x - d.y * R, y: V.y + d.x * R };
+    const a0 = Math.atan2(V.y - c.y, V.x - c.x) + rad(sweep);
+    const end = `(${r3(c.x + R * Math.cos(a0))},${r3(c.y + R * Math.sin(a0))})`;
+    return plan(`  wall id=w garden thickness ${t} retaining right { (0,0) (4000,0) arc ${end} radius ${R} cw }`);
+  };
+
+  it("an arc corner whose 1.5-thickness offsets never meet: both bands end on the point as far from both (RM9.113)", () => {
+    // The card's repro, which drew no band at all: the arc's circle dips only 402 below the first edge.
+    const src = plan(
+      "  wall id=w garden thickness 300 retaining right { (0,0) (4000,0) arc (2761,391) radius 3000 cw }",
+    );
+    const w = wallsOf(src)[0]!;
     const { rings, arcBand } = drawn(src);
     expect(rings).toHaveLength(2);
-    expect(anyEdgeCrossings(w, rings, arcBand)).toEqual([]);
+    expect(arcBand).toEqual([false, false]);
+    expect(anyEdgeCrossings(w, rings)).toEqual([]);
+    expect(nearestCrossings(w, rings)).toEqual([]);
+    // The straight band keeps its whole width at its free end, and both bands end where the two inner
+    // offsets cross (150 off the first edge and 150 inside the arc), the crossing nearer the corner.
+    const arc = segmentsOfWall(w)[1]!.arc!;
+    const { center: c, r } = arc;
+    const ph = { x: c.x + Math.sqrt((r - 150) ** 2 - (150 - c.y) ** 2), y: 150 };
+    const close = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y) < 1e-3;
+    expect(rings[0]!.some((p) => near(p, { x: 0, y: 150 })) && rings[0]!.some((p) => near(p, { x: 0, y: 450 }))).toBe(
+      true,
+    );
+    for (const ring of rings)
+      expect(
+        ring.some((p) => close(p, ph)),
+        JSON.stringify(ph),
+      ).toBe(true);
+  });
+
+  it.each<[number, number, number]>([
+    [3000, 30, 2],
+    [3000, 45, 2],
+    [3000, 45.6, 2],
+    [3000, 46, 2],
+    [3000, 60, 2],
+    [1500, 45, 2],
+    [1500, 45.6, 2],
+    [1500, 46, 2],
+    [1500, 60, 2],
+    // The arc's circle dips R(1 − cos 30°) ≈ 201 below the first edge, less than a thickness: no point
+    // of the arc's band is outside the first wall and on its earth side, so only the straight one draws.
+    [1500, 30, 1],
+  ])("either side of the threshold: R %i, %f°, 300 thick, a 25° arc draws %i bands", (R, theta, count) => {
+    const src = lineArc(300, R, theta, 25);
+    const w = wallsOf(src)[0]!;
+    const { rings, arcBand } = drawn(src);
+    expect(rings).toHaveLength(count);
+    if (count === 1) expect(arcBand).toEqual([false]);
+    expect(anyEdgeCrossings(w, rings)).toEqual([]);
+    expect(nearestCrossings(w, rings)).toEqual([]);
+  });
+
+  /** A `d1` arc of radius `R1` sweeping `s1`° into the corner (4000,0), heading +x there; then a `d2`
+   *  arc of `R2` sweeping `s2`° from it at `theta`°. */
+  const arcArc = (R1: number, s1: number, d1: string, theta: number, R2: number, s2: number, d2: string): string => {
+    const k1 = d1 === "cw" ? 1 : -1;
+    const c1 = { x: V.x, y: V.y + k1 * R1 };
+    const a1 = Math.atan2(V.y - c1.y, V.x - c1.x) - k1 * rad(s1);
+    const start = `(${r3(c1.x + R1 * Math.cos(a1))},${r3(c1.y + R1 * Math.sin(a1))})`;
+    const d = second(theta);
+    const k2 = d2 === "cw" ? 1 : -1;
+    const c2 = { x: V.x - d.y * k2 * R2, y: V.y + d.x * k2 * R2 };
+    const a2 = Math.atan2(V.y - c2.y, V.x - c2.x) + k2 * rad(s2);
+    const end = `(${r3(c2.x + R2 * Math.cos(a2))},${r3(c2.y + R2 * Math.sin(a2))})`;
+    return plan(
+      `  wall id=w garden thickness 300 retaining right { ${start} arc (4000,0) radius ${R1} ${d1} arc ${end} radius ${R2} ${d2} }`,
+    );
+  };
+
+  it.each<[number, string, number, string]>([
+    [40000, "cw", 3000, "ccw"],
+    [40000, "ccw", 3000, "ccw"],
+    [3000, "ccw", 40000, "cw"],
+    [3000, "ccw", 40000, "ccw"],
+    [40000, "cw", 40000, "ccw"],
+    [40000, "ccw", 40000, "cw"],
+  ])("two arcs at a 4.8° inside corner: R %i %s into R %i %s, both draw", (R1, d1, R2, d2) => {
+    const sweep = (R: number) => Math.min(30, (8000 / R) * (180 / Math.PI));
+    const src = arcArc(R1, sweep(R1), d1, 4.8, R2, sweep(R2), d2);
+    const w = wallsOf(src)[0]!;
+    expect(segmentsOfWall(w).filter((g) => g.arc)).toHaveLength(2);
+    const { rings } = drawn(src);
+    expect(rings).toHaveLength(2);
+    expect(anyEdgeCrossings(w, rings)).toEqual([]);
+    expect(nearestCrossings(w, rings)).toEqual([]);
+  });
+
+  it("an arc band a cut closes off short of its outer offset ends in a point, as a straight one does (RM9.113 (2))", () => {
+    // A 349 mm arc between two inside corners (turning 60° and 30°): both cuts meet, but the outer
+    // offset's two cuts cross. It used to draw nothing; its straight chord drew a triangle.
+    const pts = (mid: string) =>
+      plan(`  wall id=w garden thickness 300 retaining right { (0,0) (4000,0) ${mid} (3626.389,3270.383) }`);
+    const src = pts("arc (4147.334,315.96) radius 2000 cw");
+    const w = wallsOf(src)[0]!;
+    const { rings, arcBand } = drawn(src);
+    expect(rings).toHaveLength(3);
+    expect(arcBand).toEqual([false, false, false]);
+    expect(anyEdgeCrossings(w, rings)).toEqual([]);
+    expect(nearestCrossings(w, rings)).toEqual([]);
+    // Every point of the arc's band is between its inner offset and its outer one, short of the outer.
+    const { center: c, r } = segmentsOfWall(w)[1]!.arc!;
+    const depth = rings[1]!.map((p) => r - Math.hypot(p.x - c.x, p.y - c.y));
+    expect(Math.min(...depth)).toBeGreaterThan(150 - 1e-6);
+    expect(Math.max(...depth)).toBeLessThan(450 - 1);
+    // The chord's band, drawn the closed-form way, is a triangle.
+    const chord = hatchesOf(sceneOf(pts("(4147.334,315.96)")));
+    expect(chord).toHaveLength(3);
+    expect(chord[1]).toHaveLength(3);
+  });
+
+  it("no NaN or Infinity at a tangent, near-tangent, collinear or reversing joint", () => {
+    const shapes = [
+      "(0,0) (4000,0) arc (5500,401.924) radius 3000 cw",
+      "(0,0) (4000,0) (8000,0)",
+      "(0,0) (4000,0) (1000,0)",
+    ];
+    for (const side of ["right", "left"] as Side[]) {
+      const srcs = [
+        ...shapes.map((p) => plan(`  wall id=w garden thickness 300 retaining ${side} { ${p} }`)),
+        ...[179.99, 180.01, 0.01, 0.5].map((theta) => lineArc(300, 3000, theta, 25).replace("right {", `${side} {`)),
+      ];
+      for (const src of srcs) {
+        const r = compile(src, { noCache: true });
+        expect(r.svg, src).not.toMatch(/NaN|Infinity/);
+        for (const ring of hatchesOf(r.scene!))
+          for (const p of ring) expect(Number.isFinite(p.x) && Number.isFinite(p.y), src).toBe(true);
+      }
+    }
   });
 
   it("an outside corner mitres within the limit however short the edge (review NIT5)", () => {
@@ -556,6 +703,49 @@ suite("what the band is not", () => {
     expect(withTerrain).toBe(without);
   });
 
+  it("a demolished wall draws no band, and `describe()` still lists its side (RM-D210)", () => {
+    const src = plan(
+      [
+        "  wall id=d garden thickness 300 status demolish retaining right { (0,0) (4000,0) }",
+        "  wall id=e garden thickness 300 status existing retaining right { (0,3000) (4000,3000) }",
+        "  wall id=n garden thickness 300 status new retaining left { (0,6000) (4000,6000) }",
+      ].join("\n"),
+    );
+    const bands = hatchesOf(sceneOf(src));
+    expect(bands).toHaveLength(2);
+    sameSet(bands[0]!, [
+      { x: 0, y: 3150 },
+      { x: 4000, y: 3150 },
+      { x: 4000, y: 3450 },
+      { x: 0, y: 3450 },
+    ]);
+    sameSet(bands[1]!, [
+      { x: 0, y: 5850 },
+      { x: 4000, y: 5850 },
+      { x: 4000, y: 5550 },
+      { x: 0, y: 5550 },
+    ]);
+    expect((describe(src) as unknown as { retaining: unknown }).retaining).toEqual([
+      { id: "d", side: "right" },
+      { id: "e", side: "right" },
+      { id: "n", side: "left" },
+    ]);
+    // Its extent stops at its face, and a plan whose only marked wall is demolished draws as unmarked.
+    const d = resolvePlan(src).ir!.drawn!.walls.find((w) => w.id === "d")!;
+    expect(
+      Math.max(
+        ...BUILTIN_REGISTRY.byKind
+          .get("wall")!
+          .bounds(d)
+          .map((p) => p.y),
+      ),
+    ).toBe(150);
+    const only = "  wall id=d garden thickness 300 status demolish retaining right { (0,0) (4000,0) }";
+    const svg = compile(plan(only), { noCache: true }).svg;
+    expect(svg).toBe(compile(plan(only.replace(" retaining right", " ".repeat(16))), { noCache: true }).svg);
+    expect(svg).not.toContain("hatch-soil");
+  });
+
   it("a wall without the marker, or whose marker was refused, draws no band", () => {
     expect(bandOf(sceneOf(plan("  wall id=w garden thickness 200 { (0,0) (4000,0) }")))).toEqual([]);
     const pair = plan(
@@ -581,6 +771,11 @@ suite("the drawing budget and the extent cover the band", () => {
     "  wall id=w garden thickness 200 retaining right { (0,0) arc (4000,0) radius 2500 (4000,3000) }",
     "  wall id=w garden thickness 1200 retaining right { (0,0) arc (2000,0) radius 1000 }",
     "  wall id=w garden thickness 200 retaining left { (0,0) (6000,0) (0,1050) }",
+    // Bands cut ray by ray (RM9.113): an arc corner whose outer offsets never meet, two arcs at 4.8°,
+    // and an arc band its corners close off short of the outer offset.
+    "  wall id=w garden thickness 300 retaining right { (0,0) (4000,0) arc (2761,391) radius 3000 cw }",
+    "  wall id=w garden thickness 300 retaining right { (-3946.773,797.337) arc (4000,0) radius 40000 cw arc (2538.893,526.031) radius 3000 ccw }",
+    "  wall id=w garden thickness 300 retaining right { (0,0) (4000,0) arc (4147.334,315.96) radius 2000 cw (3626.389,3270.383) }",
   ];
   const def = BUILTIN_REGISTRY.byKind.get("wall")!;
 

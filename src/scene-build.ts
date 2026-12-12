@@ -1556,9 +1556,10 @@ export function drawScene(
     nodes.push({ ...pushed, layer: "wallFill" });
   }
   for (const pushed of lowerWallSet(standing, wallHatches, ctxFor("wall"), undefined, work)) nodes.push(pushed);
-  // A `retaining` wall's soil band (BW15.5), every marked wall in source order. Its pattern is in the
-  // scene's list, so the SVG defines it, but not in the legend's: the band has no legend row (RM-D205).
-  const retaining = ir.walls.filter((w) => w.retaining !== undefined);
+  // A `retaining` wall's soil band (BW15.5), every marked wall in source order but a demolished one,
+  // which holds no soil (RM-D210). Its pattern is in the scene's list, so the SVG defines it, but not
+  // in the legend's: the band has no legend row (RM-D205).
+  const retaining = ir.walls.filter((w) => w.retaining !== undefined && w.status !== "demolish");
   for (const w of retaining) for (const pushed of soilBandNodes(w, ctxFor("wall"))) nodes.push(pushed);
   const sceneHatches = retaining.length > 0 ? hatchesUsed(hatched, [...ground, "soil"], floors, wallInk) : hatches;
 
