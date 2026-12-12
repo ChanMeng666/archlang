@@ -1861,7 +1861,7 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 **出自 #1458 的第二轮评审。** (1) 公开的 `roomSchedule()` 按单层给计量，图上的表按层数分摊，多层平面里同一层的总数可能不同（250 间的斜叠堆加一层 1 m² 的房间：图上 3000，`roomSchedule` 13.74）；让包装函数接受层数，或在 ADR 0027 写明；(2) strict 升级的映射在 `packages/mcp/src/tools.ts` 与 `src/cli/io.ts` 各写一份，合成一处，并补 MCP `strict:true` 报 `error`、`validate --strict` 下 `--taste` 仍打分的测试；(3) `test/schedule.test.ts:206-207` 恢复 main 的单行断言（`total_m2` 又是 `number`）；(4) CHANGELOG 写成“只改了严重度标签”（strict 原本就退出 2）；(5) `src/lint/rules/outdoor.ts:117-118` 的注释已过时（现在有 `src/analyze/room-union.ts`）。
 
-### RM9.100 · 图纸适配没算并排表带的宽度 — `todo` · 1 日 · opus · 依赖无
+### RM9.100 · 图纸适配没算并排表带的宽度 — `done`（2026-12-12, #1473, train #1480） · 1 日 · opus · 依赖无
 
 **现象（已在 `main`）：** `planTableRows`（`src/sheet-tables.ts`）只预留表带的高度，`chrome-layout` 却把边距加宽，适配判定看不到宽度。复现 1：A4 竖放、1:50，`schedule rooms` + `schedule openings` + `legend` 再加 `schedule outdoor`，宽 219.32 mm，`fits:true`，无警告。复现 2：同样不带 outdoor、带 `notes`，宽 247.5 mm。
 
@@ -1871,7 +1871,7 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 **不许：** 为过测试改黄金文件；动 `describe()` 的事实。
 
-### RM9.101 · `describe --level N` 漏出别的楼层的 `routes`、`outdoor`、`fences` — `todo` · 0.5 日 · opus · 依赖无
+### RM9.101 · `describe --level N` 漏出别的楼层的 `routes`、`outdoor`、`fences` — `done`（2026-12-12, #1471, train #1472） · 0.5 日 · opus · 依赖无
 
 **现象：** 这三个键不在 `src/describe.ts` 的 `PER_STOREY_OPTIONAL_KEYS` 里，按层取 `describe` 时带出其他楼层的内容。
 
@@ -1881,7 +1881,7 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 **不许：** 只补键而不扩夹具。
 
-### RM9.102 · `schedule outdoor` 的线性测试查的是步数公式，不是代码 — `todo` · 0.5 日 · opus · 依赖无
+### RM9.102 · `schedule outdoor` 的线性测试查的是步数公式，不是代码 — `done`（2026-12-12, #1474, train #1475） · 0.5 日 · opus · 依赖无
 
 **现象：** 线性测试核对的是步数的公式。`groupRoomsByZone` 若退化成分区数 × 面数，测试仍然绿。
 
@@ -1891,7 +1891,7 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 **不许：** 放宽现有预算。
 
-### RM9.103 · `route` 的余项 — `todo` · 1.5 日 · opus · 依赖无
+### RM9.103 · `route` 的余项 — `doing`（第 (2)(5) 项 #1481；第 (3)(4) 项待做） · 1.5 日 · opus · 依赖无
 
 **出自 RM9.79（#1465）。** (1) 指北针可能压住落在边距里的路线标签：`northArrowBox` 的 `clearOf` 不看 `marginInk` 节点；(2) 图例样块的测试没有钉翼部的边界；(3) 语言参考写着切换 `show` 不改变图纸所说的内容，但图纸适配判定可以变（SR-D10），补上这句；(4) 有 `show route` 而没有路线的平面，Plan JSON 里悄悄丢掉这一行；(5) 零长度路线被默默接受；(6) 路线标签越界或被压住没有 lint：任何 lint 都要守住"切换 `show` 时 `lint()` 不变"的卡规则，需要先出设计，再动手；(7) 用 `route` 写一张展示平面，关掉 KNOWN_GAPS 里的 `element:route` 条目。
 
@@ -1915,7 +1915,7 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 **不许：** 未经所有者提高上限；占用 RM9.68 的预留。
 
-### RM9.106 · 第二轮删 spec 里能证明重复的文字，为 BW15 留余量（RM-D206） — `doing` · 0.5 日 · sonnet · 依赖 RM9.69（已完成）
+### RM9.106 · 第二轮删 spec 里能证明重复的文字，为 BW15 留余量（RM-D206） — `done`（2026-12-12, #1469, train #1470） · 0.5 日 · sonnet · 依赖 RM9.69（已完成）
 
 按 RM9.69 的做法再删一轮 `spec.llm.md` 里能证明重复的文字，为 BW15.2 腾出余量。实施：#1469。
 
@@ -2036,3 +2036,33 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 | RM8.1 后的同类位置（楼梯梯段与平台、地面在门洞下的交界） | RM8.1 合并后仍有人指出 3D 的线或缝（`README.md` §5） |
 
 残留卡（CRF3–CRF13、RM4.4、v1 波次 3 的既定项）的去向表在 `README.md` §7.1。
+
+### RM9.107 · `describe --level N`（RM9.101）的余项 — `todo` · 0.5 日 · opus · 依赖无
+
+RM9.101（#1471）只收了 `routes`、`outdoor`、`fences`。评审另见：(1) `zones` 在 `--level N` 下仍带出别的楼层的分区，与 [PS0.17](../plan-soundness/cards.md) 重叠，先读那张卡再定归属；(2) #1471 没有写 CHANGELOG 的 Fixed 行，补一行。
+
+**证明：** 双层平面每层一个分区，`--level 1` 只见本层；不带 `--level` 的 `describe()` 对语料逐字节不变。
+
+### RM9.108 · `schedule outdoor` 线性守卫（RM9.102）的盲区 — `todo` · 0.5 日 · opus · 依赖无
+
+#1474 的守卫数 `Array.prototype` 的扫描和排序比较，看不见 `Map`/`for…of` 迭代，也看不见 `findLast`、`findLastIndex`、`lastIndexOf`、`reduceRight`。把这些纳入计数，并把 `outdoorScheduleSteps` 的公式和实测工作量绑在一起（同一测试里两者成比例）。
+
+**证明：** 用这几种写法各做一次平方级改写，守卫都变红；当前代码绿。
+
+### RM9.109 · 图纸适配（RM9.100）的余项 — `todo` · 0.5 日 · opus · 依赖无
+
+(1) 房间名一栏的宽度上界在外门属于另一房间时仍略多报（实测 175.94 mm 对 175.41 mm），只会多报适配不足，不会漏报；收紧或写明。(2) `src/ir/checks.ts` 里有两个分支完全相同的 `if`，删掉死代码。(3) RM9.80（#1466）的 PR 没写路径字节数，补记到该卡。
+
+**证明：** 5,040 例扫描与外墙扫描都不出现假阳性或假阴性；语料的 `describe()`/`lint()` 逐字节不变（适配判定按 SR-D10 可动，须列出）。
+
+### RM9.110 · BW15.1 与 BW15.4 的余项 — `todo` · 0.5 日 · sonnet · 依赖 BW15.5
+
+(1) `test/.durations.json` 补上 BW15.1、BW15.4 新测试文件的行（等它们在 CI 跑过一次后用生成器写）。(2) 缺侧向或写错词的 `retaining` 补一条断言：诊断不带提示（hints-free）。(3) `test/retaining.test.ts` 第 57 行的标题还写 "in source order"，改成实际断言的内容。(4) CHANGELOG、语言参考和 `E_RETAINING_SIDE` 的原因文字里"什么都不画"的说法，在 BW15.5 画土壤带时一并改。(5) `retaining` 子句只能写在 `status` 之后、点之前；评估是否放宽顺序（放宽是语法改动，先量 spec）。
+
+**证明：** 每一项一条测试或一处可指的文字改动。
+
+### RM9.111 · `terrain`（BW15.2）的余项 — `todo` · 0.5 日 · opus · 依赖无
+
+(1) 〔随 BW15.3 改〕`src/terrain.ts` 头注释说全部互相重叠的三角形"约 3,000 个"才到 `E_STEP_LIMIT`；改为每对都报以后，每对另记 `DIAGNOSTIC_STEPS`（64），实测约 400 个就到。改注释，写成"重叠对数 × 65"。(2) 报告数过了 `MAX_DIAGNOSTICS` 以后不再生成报告对象（现在最多约 77k 个对象生成、排序后才截到 500）；是否同时停止计步要先想清楚：停止计步会让判定依赖上限。(3) 缺 `=` 的 `id` 修复：`datum`、`ground`、`sheet`、`status` 也是可作名字的上下文词，却不在 `UNRESERVED_KEYWORDS` 里，仍没有修复；`slab`、`look`、`show` 的新修复没有测试，也没有 CHANGELOG 行。(4) 地形检查后恢复步数计量的当前位置（`src/ir.ts`）没有测试。(5) 两个 `tri` 写在同一行时，重叠消息只说"第 N 行"，指不出是哪一个；改为同时给列，或给三角形的序号。
+
+**证明：** 每项一条测试；没有 `terrain` 的语料逐字节不变。
