@@ -119,7 +119,7 @@ keep (align <d>… | equal width|depth <id>… | offset <d|id> from <d> <mm> | m
 
 ## Keyword reference
 
-- **Enums / values not shown above:** `true`
+- **Enums / values not shown above:** `true`, `false`
 
 ## CLI loop
 
@@ -129,31 +129,19 @@ Every `arch` in this spec means the `archlang` CLI: coreutils owns `arch` on Lin
 
 ```text
 arch compile  # render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
-arch batch  # render many .arch files in one call, concurrently
-arch md  # render every ```arch block in a Markdown file and rewrite to image links
-arch preview  # render a PNG you can look at (zero-install where the optional binary is present)
-arch link  # print a playground URL that opens the plan, rendered, with nothing to install
-arch watch  # recompile on save (interactive)
 arch validate  # parse + resolve + lint, no render (is it valid & sound?)
 arch describe  # semantic facts: rooms, areas, adjacency, what doors connect
-arch takeoff  # quantities as csv or md
 arch score  # continuous intent satisfaction (satisfied/total) as data — the refine-loop reward — or, with --taste, the plan's taste score
 arch lint  # architectural soundness warnings
-arch ast  # parse only (no resolve/render) and print the span-bearing AST as JSON
-arch complete  # completion items in scope at a source byte offset (the LSP completion() core)
-arch fmt  # canonical formatting
 arch repair  # explicit source-to-source corrector (furniture out of walls) + change log
 arch fix  # apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fixpoint)
 arch finish  # furnish the rooms that hold no furniture, then add the sheet statements a plan lacks (paper, scale, dims auto, title, schedule rooms, legend); deletes nothing
-arch reroll  # offer a proven-equivalent `for` loop for a repeated statement run
 arch impact  # change one number: what moved and why, what held, what broke
-arch manifest  # this document: the whole CLI API as structured data
-arch spec  # print the one-prompt language spec (spec.llm.md)
 arch context  # print the full bundled agent context (spec + workflow + CLI + errors)
-arch new  # scaffold a starter .arch
-arch import  # convert an OpenPlan3D plan (JSON) to .arch source, reporting what it left out
 arch explain  # look up an error code (cause / fix / example / fixed)
 ```
+
+Also `batch`, `md`, `preview`, `link`, `watch`, `takeoff`, `ast`, `complete`, `fmt`, `reroll`, `manifest`, `spec`, `new`, `import`: each in `archlang context --section cli` (MCP: `archlang://capabilities`).
 
 The flags that matter:
 

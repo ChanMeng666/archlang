@@ -11,9 +11,10 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { renderLlmSpec, SPEC_EXAMPLES } from "../scripts/gen-llm-spec.js";
+import { renderLlmSpec, SPEC_CLI_ROWS, SPEC_EXAMPLES } from "../scripts/gen-llm-spec.js";
 import { FURNITURE_ANCHORS } from "../src/ast.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";
+import { buildManifest } from "../src/manifest.js";
 
 function exampleSources(): Record<string, string> {
   const out: Record<string, string> = {};
@@ -98,6 +99,9 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     // cuts or names its cost in a raise.
     // RM9.69 (29,995 → 29,705) folded the placement advice into Elements and removed
     // the duplicate `suggest` row, freeing room for RM9.68.
+    // The second duplicate trim (29,834 → 29,077) kept CLI summaries for the authoring loop only:
+    // every other command is named on one line, its summary served by `context --section cli`
+    // and `archlang://capabilities` (pinned below), freeing room for BW15.
     //
     // The cap is asserted on the in-memory render, in UTF-16 code units, so neither a CRLF
     // checkout nor multi-byte characters count against it. Headroom came from trimming
@@ -117,6 +121,39 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     expect(spec).not.toMatch(/\bin a shell\b/i);
     expect(spec).not.toMatch(/\brun `(?:npm|npx|arch|archlang)\b/i);
     expect(spec).not.toMatch(/^```(?:bash|sh|shell)$/m);
+  });
+
+  it("names every CLI command: a table row, the on-demand line, or the topology recipe (`suggest`)", () => {
+    // The second duplicate trim printed summaries only for the authoring loop (`SPEC_CLI_ROWS`). Each
+    // other command stays NAMED in the spec, and its summary must still be served on demand by the
+    // two entries the line points to: `archlang context --section cli` (the manifest-derived CLI
+    // reference of `llms-full.txt`) and the MCP `archlang://capabilities` resource.
+    const spec = renderLlmSpec(exampleSources());
+    const loop = spec.slice(spec.indexOf("\n## CLI loop\n"), spec.indexOf("\n## Worked examples\n"));
+    const also = loop.split("\n").find((line) => line.startsWith("Also `"));
+    expect(also).toBeDefined();
+    expect(also).toContain("each in `archlang context --section cli` (MCP: `archlang://capabilities`)");
+    const llmsFull = readFileSync("llms-full.txt", "utf8").replace(/\r\n/g, "\n");
+    const cliReference = llmsFull.slice(llmsFull.indexOf("\n## 3. CLI reference\n"));
+    const capabilities = readFileSync("packages/mcp/capabilities.md", "utf8").replace(/\r\n/g, "\n");
+    const commands = buildManifest("0.0.0").commands;
+    expect(SPEC_CLI_ROWS.every((name) => commands.some((c) => c.name === name))).toBe(true);
+    for (const { name, summary } of commands) {
+      if ((SPEC_CLI_ROWS as readonly string[]).includes(name)) {
+        expect(loop, name).toContain(`\narch ${name}  # `);
+      } else if (name === "suggest") {
+        expect(loop).toContain("`suggest` (`arch suggest --json`, or the MCP tool)");
+      } else {
+        expect(also, name).toContain(`\`${name}\``);
+        expect(cliReference, name).toContain(`**\`archlang ${name}\`**`);
+        expect(cliReference, name).toContain(summary.split(". ")[0]!.replace(/\.$/, ""));
+        const servedAs = [`- \`archlang ${name}\`: `, `- \`${name}\`: `];
+        expect(
+          servedAs.some((head) => capabilities.includes(head)),
+          name,
+        ).toBe(true);
+      }
+    }
   });
 
   it("reserves at least 150 UTF-16 units for RM9.68", () => {

@@ -78,6 +78,28 @@ const ROOT = resolve(HERE, "..");
 export const SPEC_EXAMPLES = ["parametric.arch"] as const;
 
 /**
+ * The CLI commands the `## CLI loop` table prints with their summary: the authoring loop
+ * (compile, check, read the facts, correct, finish) plus the two lookups it points to. The
+ * rest of the manifest is named on one line after the table, and each summary is read on
+ * demand from `archlang context --section cli` or `archlang://capabilities`
+ * (`docs/plans/product-roadmap/design/spec-context-audit.md` §2). `test/llm-spec-drift.test.ts`
+ * holds every manifest command to one of the two.
+ */
+export const SPEC_CLI_ROWS = [
+  "compile",
+  "validate",
+  "describe",
+  "score",
+  "lint",
+  "repair",
+  "fix",
+  "finish",
+  "impact",
+  "context",
+  "explain",
+] as const;
+
+/**
  * The room-graph example the spec leads with (ADR 0028 §7, card PS3.6): rooms (absolute, then
  * relational), `walls from rooms` with an `open between`, then openings hosted by the rooms they
  * join, then one piece of furniture. It is the shortest plan that shows that whole chain, and it
@@ -731,19 +753,32 @@ export function renderLlmSpec(examples: Record<string, string>): string {
     );
   }
 
-  // The CLI table follows the manifest. Omit the duplicate `suggest` row to save prompt space.
-  // The topology recipe below shows when to use it. The full entry is in
-  // `archlang context --section cli`, the website CLI reference and the MCP capabilities resource.
-  // Only `commands` + `exitCodes` are read, and the spec never emits a version — pass a
-  // constant so this stays pure (no package.json read) for the in-memory drift test.
+  // The CLI table follows the manifest, in its order, but prints a row only for the
+  // authoring-loop commands (`SPEC_CLI_ROWS`). Every other command is NAMED on one line after
+  // the table, derived from the manifest, and its summary is read on demand: the same entry
+  // is in `archlang context --section cli`, the website CLI reference and the MCP capabilities
+  // resource (`spec-context-audit.md` §2, CLI loop). `suggest` is neither: the topology recipe
+  // below teaches it. Only `commands` + `exitCodes` are read, and the spec never emits a
+  // version — pass a constant so this stays pure (no package.json read) for the drift test.
   const manifest = buildManifest("0.0.0");
+  const unknownRows = SPEC_CLI_ROWS.filter((n) => !manifest.commands.some((c) => c.name === n));
+  if (unknownRows.length > 0) {
+    throw new Error(`SPEC_CLI_ROWS names ${unknownRows.join(", ")}, which the CLI manifest does not have.`);
+  }
   // First sentence only: the spec has a hard size budget (it goes in a system prompt),
   // so a long manifest summary must not silently eat into it.
   const brief = (s: string): string => s.split(". ")[0]!.replace(/\.$/, "");
   const cliRows = manifest.commands
-    .filter((c) => c.name !== "suggest")
+    .filter((c) => (SPEC_CLI_ROWS as readonly string[]).includes(c.name))
     .map((c) => `arch ${c.name}  # ${brief(c.summary)}`);
-  const cliLines = "```text\n" + cliRows.join("\n") + "\n```";
+  const cliNamed = manifest.commands
+    .filter((c) => c.name !== "suggest" && !(SPEC_CLI_ROWS as readonly string[]).includes(c.name))
+    .map((c) => `\`${c.name}\``);
+  const cliLines =
+    "```text\n" +
+    cliRows.join("\n") +
+    "\n```\n\n" +
+    `Also ${cliNamed.join(", ")}: each in \`archlang context --section cli\` (MCP: \`archlang://capabilities\`).`;
   const exitLines = Object.entries(manifest.exitCodes)
     .map(([code, meaning]) => `\`${code}\` ${meaning}`)
     .join(" · ");
