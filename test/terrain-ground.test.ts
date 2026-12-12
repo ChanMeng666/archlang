@@ -266,6 +266,7 @@ suite("storeys, curved edges and the narrowed reads", () => {
   const TWO = (datum: string) => `plan "Two" {
   units mm
 ${datum}  site {
+    street south
     terrain {
 ${PLANE.map((t) => `      tri ${t}`).join("\n")}
     }
@@ -342,6 +343,8 @@ ${PLANE.map((t) => `      tri ${t}`).join("\n")}
       const o = compile(s, { noCache: true, ...(view ? { view } : {}) });
       return o.pages ? o.pages.map((p) => p.svg) : [o.svg];
     };
+    // The site keeps its `street`, so the blanked source still declares a site and compiles.
+    expect(diagnosticsOf(without)).toEqual([]);
     expect(pages(src)).toHaveLength(2);
     expect(pages(src)).toEqual(pages(without));
     expect(pages(src, "iso")).toEqual(pages(without, "iso"));
