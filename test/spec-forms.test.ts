@@ -1625,6 +1625,8 @@ describe("spec.llm.md — the gate is not vacuous", () => {
     // The leading keyword itself is dropped; a DIFFERENT keyword would not be.
     expect(clauseAtoms("widget foo bar", "widget")).toEqual(["foo", "bar"]);
     expect(clauseAtoms("widget foo bar", "gadget")).toEqual(["widget", "foo", "bar"]);
+    // A 3D point template is a coordinate template too; its clause word is not.
+    expect(clauseAtoms("widget { tri (x,y,z) (x, y, z) … }", "widget")).toEqual(["tri"]);
   });
 
   it("a planted new clause with no snippet is actually caught", () => {

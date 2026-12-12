@@ -6,6 +6,7 @@
 # nothing was rounded, snapped or re-triangulated. The garage is the design's § 6 case.
 plan "Garage in the slope" {
   units mm
+  north up
   site {
     datum 680960 "DHHN2016"
     terrain {
@@ -282,8 +283,14 @@ plan "Garage in the slope" {
       tri (27203, 2208, -160) (29371, 1854, 184) (30648, 1688, -73)
     }
   }
-  wall id=w exterior thickness 300 retaining right { (32000,8000) (38000,8000) (38000,2000) (32000,2000) }
-  wall id=f exterior thickness 300 { (32000,2000) (32000,8000) }
-  room id=garage at (32150,2150) size 5700x5700 label "Garage" uses garage
-  door id=d at (32000,5000) width 2500 wall f
+
+  wall id=w exterior thickness 300 retaining right {
+    (32000, 8000)
+    (38000, 8000)
+    (38000, 2000)
+    (32000, 2000)
+  }
+  wall id=f exterior thickness 300 { (32000, 2000) (32000, 8000) }
+  room id=garage at (32150, 2150) size 5700x5700 label "Garage" uses garage
+  door id=d at (32000, 5000) width 2500 wall f
 }

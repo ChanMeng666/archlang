@@ -43,9 +43,9 @@ export function checkTerrain(terrain: SiteTerrain, report: (d: Diagnostic) => vo
   const n = tris.length;
   chargeSteps(terrainUpfrontSteps(n));
   // A report is charged before it is built, as every evaluator report is.
-  const err = (code: string, message: () => string, at: { span: Diagnostic["span"] }): void => {
+  const err = (d: { code: string; message: () => string; span: Diagnostic["span"] }): void => {
     chargeSteps(DIAGNOSTIC_STEPS);
-    report({ severity: "error", code, message: message(), span: at.span });
+    report({ severity: "error", code: d.code, message: d.message(), span: d.span });
   };
 
   // Collinear corners: no surface. Such a triangle takes no further part.
@@ -53,7 +53,11 @@ export function checkTerrain(terrain: SiteTerrain, report: (d: Diagnostic) => vo
   for (let i = 0; i < n; i++) {
     const [a, b, c] = tris[i]!.pts;
     if (cross3(a, b, c) === 0)
-      err("E_TERRAIN_DEGENERATE", () => "This `tri` has collinear corners: it is no surface", tris[i]!);
+      err({
+        code: "E_TERRAIN_DEGENERATE",
+        message: () => "This `tri` has collinear corners: it is no surface",
+        span: tris[i]!.span,
+      });
     else live.push(i);
   }
 
@@ -67,11 +71,11 @@ export function checkTerrain(terrain: SiteTerrain, report: (d: Diagnostic) => vo
       const seen = first.get(key);
       if (seen === undefined) first.set(key, { z: p.z, line: tris[i]!.line });
       else if (seen.z !== p.z)
-        err(
-          "E_TERRAIN_VERTEX_CONFLICT",
-          () => `This point's (x,y) has z ${seen.z} on line ${seen.line}: one position, one ground height`,
-          p,
-        );
+        err({
+          code: "E_TERRAIN_VERTEX_CONFLICT",
+          message: () => `This point's (x,y) has z ${seen.z} on line ${seen.line}: one position, one ground height`,
+          span: p.span,
+        });
     }
   }
 
@@ -102,14 +106,14 @@ export function checkTerrain(terrain: SiteTerrain, report: (d: Diagnostic) => vo
       const tee = tJunction(a.pts, b.pts) || tJunction(b.pts, a.pts);
       if (tee || !(separates(a.pts, b.pts) || separates(b.pts, a.pts))) {
         reported[late] = 1;
-        err(
-          "E_TERRAIN_OVERLAP",
-          () =>
+        err({
+          code: "E_TERRAIN_OVERLAP",
+          message: () =>
             tee
               ? `This \`tri\` and the one on line ${b.line} meet at a T-junction: a corner inside the other's edge`
               : `This \`tri\` overlaps the one on line ${b.line}: the ground would have two heights`,
-          a,
-        );
+          span: a.span,
+        });
       }
     }
     active.length = kept;

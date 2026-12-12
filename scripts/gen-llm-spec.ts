@@ -625,7 +625,7 @@ export function assertScriptingKeywordsTaught(
  * Pure and exported so `test/spec-forms.test.ts` can hold every rendered clause to an
  * exercised one. Reads ONLY the syntax half (the generator separates syntax from prose
  * with three spaces and a `#`), then drops everything that is not a literal:
- * `<placeholders>`, quoted strings, `(x,y)` coordinate templates, `->`, brackets/braces
+ * `<placeholders>`, quoted strings, `(x,y)`/`(x,y,z)` coordinate templates, `->`, brackets/braces
  * /parens, ellipses, bare digits, and a three-word allowlist — the leading `keyword`
  * itself, `id` (from `[id=<name>]`, universal and already ruled by rule 6) and the `x`
  * of `WxH`.
@@ -640,7 +640,7 @@ export function clauseAtoms(line: string, keyword: string): string[] {
   const stripped = syntax
     .replace(/"[^"]*"/g, " ") // quoted string literals (`label "…"`)
     .replace(/<[^>]*>/g, " ") // <placeholders>, incl. <id|category> and <0..1>
-    .replace(/\(\s*c?x\s*,\s*c?y\s*\)/g, " ") // (x,y) / (cx,cy) coordinate templates
+    .replace(/\(\s*c?x\s*,\s*c?y\s*(?:,\s*z\s*)?\)/g, " ") // (x,y) / (cx,cy) / (x,y,z) coordinate templates
     .replace(/->/g, " ")
     .replace(/[{}[\]()…]/g, " ");
   const allow = new Set([keyword, "id", "x"]);

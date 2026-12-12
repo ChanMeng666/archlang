@@ -198,7 +198,8 @@ suite("terrain: charged before anything is allocated", () => {
   });
 
   it("triangles that all overlap one another end in ONE `E_STEP_LIMIT`, on the block", () => {
-    const lines = Array.from({ length: 3200 }, (_, i) => `(${-i},0,0) (1000000,${i + 1},0) (${i + 1},1000000,0)`);
+    const far = 1_000_000;
+    const lines = Array.from({ length: 3200 }, (_, i) => `(${-i},0,0) (${far},${i + 1},0) (${i + 1},${far},0)`);
     const src = single(block(...lines));
     const ds = diagnosticsOf(src);
     expect(ds.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
