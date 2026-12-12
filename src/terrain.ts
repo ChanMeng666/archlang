@@ -18,9 +18,16 @@
  * T·⌈log₂T⌉ for the sort by left edge, up front; then, as the sweep goes, one step per
  * `RING_READS_PER_STEP` pairs it reads (two triangles whose x-extents meet: one box read each) and
  * one per candidate pair (their boxes meet), before the exact test, as `polygonsOverlap` charges
- * one per pair. Every count is of a set of pairs, so the charge does not depend on the order the
- * lines are written in. Each report costs `DIAGNOSTIC_STEPS`, charged before it is built. Triangles that all
+ * one per pair. Each report costs `DIAGNOSTIC_STEPS`, charged before it is built. Triangles that all
  * overlap one another therefore end in `E_STEP_LIMIT` (at about 3,000), never in a hang.
+ *
+ * Order: for a valid terrain the order the lines and corners are written in changes nothing, the
+ * charge included (every count above is of a set of triangles or pairs). With defects, what is
+ * found does not depend on it either: the degenerate triangles, the positions written with two
+ * heights, and every overlapping pair (each reported once, on the later-written line, naming the
+ * earlier). What can move is which point a height conflict is spanned on and how many of them are
+ * reported (each point whose `z` differs from the first-written one there), and with them the
+ * `DIAGNOSTIC_STEPS` charged.
  */
 
 import type { SiteTerrain, TerrainPoint, TerrainTri } from "./ast.js";
@@ -36,8 +43,8 @@ export function terrainUpfrontSteps(n: number): number {
   return n + n * log;
 }
 
-/** Report each defect of the triangles (see the module header), in no particular order. A triangle
- *  overlapping others is reported once, naming the first earlier-written one the sweep meets. */
+/** Report each defect of the triangles (see the module header), in no particular order. Every
+ *  overlapping pair is reported once, on its later-written triangle, naming the earlier one. */
 export function checkTerrain(terrain: SiteTerrain, report: (d: Diagnostic) => void): void {
   const tris = terrain.tris;
   const n = tris.length;
@@ -87,7 +94,6 @@ export function checkTerrain(terrain: SiteTerrain, report: (d: Diagnostic) => vo
     box.set([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], 4 * i);
   }
   const order = live.sort((i, j) => box[4 * i]! - box[4 * j]! || i - j);
-  const reported = new Uint8Array(n);
   const active: number[] = [];
   let visits = 0;
   for (const i of order) {
@@ -100,12 +106,10 @@ export function checkTerrain(terrain: SiteTerrain, report: (d: Diagnostic) => vo
       chargeSteps(1);
       const late = Math.max(i, j);
       const early = i + j - late;
-      if (reported[late]) continue;
       const a = tris[late]!;
       const b = tris[early]!;
       const tee = tJunction(a.pts, b.pts) || tJunction(b.pts, a.pts);
       if (tee || !(separates(a.pts, b.pts) || separates(b.pts, a.pts))) {
-        reported[late] = 1;
         err({
           code: "E_TERRAIN_OVERLAP",
           message: () =>

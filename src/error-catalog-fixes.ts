@@ -145,7 +145,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_SITE_BOUNDARY_SELF_INTERSECT: "Reorder the vertices so the boundary walks the lot line once without crossing back over itself.",
   E_SITE_DATUM: "Write `datum <mm> \"<name>\"`: a number literal within ±10 km with at most 3 decimals, then the vertical datum's name of 1–64 code points.",
   E_SITE_DUP: "Delete one of the blocks, or merge their fields into a single `site { … }`. The first block is the one that takes effect.",
-  E_SITE_NO_STREET: "Write the field the site is for inside the block: `street north`, `south`, `east` or `west` (the direction names), a `hemisphere`, a `boundary`, a `ground` or a `datum`; or delete the empty block.",
+  E_SITE_NO_STREET: "Write the field the site is for inside the block: `street north`, `south`, `east` or `west` (the direction names), a `hemisphere`, a `boundary`, a `ground`, a `datum` or a `terrain`; or delete the empty block.",
   E_STAIR_PIECES: "Check the order of the pieces and that each one ends exactly where the next begins. A landing may be wider or longer than the flights it joins.",
   E_STAIR_WIDTH: "Drop `width` to fill the footprint, or give a value between 0 and the footprint's short side.",
   E_STALE_SOURCE: "Re-read the file, re-apply your edit to what is there now, and pass the new hash: the `source_hash` a `--json` run of the command reports (or the `written_hash` of your own last write).",

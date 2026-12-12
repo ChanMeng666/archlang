@@ -2117,13 +2117,16 @@ function resolveBody(
 
   // 5c. The terrain (BW15.2): checked once per plan, under the step meter (`checkTerrain` charges
   //     before it allocates, each report included), its reports in source order. It draws nothing
-  //     and sets nothing.
+  //     and sets nothing. The step site is put back after it, as around the overlap check above,
+  //     so a later crossing is reported where it was without the block.
   const terrain = siteNode?.terrain;
   if (terrain && (extras.level === undefined || extras.terrain)) {
+    const siteBeforeTerrain = currentStepSite();
     stepSite(terrain.span);
     const found: Diagnostic[] = [];
     checkTerrain(terrain, (d) => found.push(d));
     for (const d of found.sort((a, b) => a.span!.start - b.span!.start)) diagnostics.push(d);
+    stepSite(siteBeforeTerrain?.span, siteBeforeTerrain?.file, siteBeforeTerrain?.frame);
   }
 
   // `schedule outdoor`: the sheet fit, the drawing budget, `toScene` and `describe()` each derive the

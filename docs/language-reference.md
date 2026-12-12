@@ -4069,7 +4069,10 @@ surveyor's break lines stay where they were measured. They draw nothing, `descri
 - Two faces whose interiors overlap, or a corner of one inside another's edge (a T-junction), is
   [`E_TERRAIN_OVERLAP`](error-codes.md#e_terrain_overlap): faces share whole edges.
 
-The order of the `tri` lines, and of the corners within one, changes nothing. The check is
+For a valid terrain, the order of the `tri` lines, and of the corners within one, changes
+nothing. With defects, what is found does not depend on it either: each overlapping pair is
+reported once, on the later line, naming the other. Which point a height conflict is reported on
+can depend on the order. The check is
 charged to the step budget by the triangles and the pairs it compares, so even a very large
 survey stays bounded. A second `terrain` in one `site` is
 [`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated) and replaces the first whole.

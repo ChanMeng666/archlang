@@ -7,8 +7,8 @@
  * nothing, and its facts (§ 1.1) are read back off the parse. Then one plan per code with its span
  * pinned, the charge-before-allocate proof, law 2 (with the field, SVG, `--view`, `lint()` and
  * `describe()` equal the same source with the block blanked out, and the diagnostics differ only by
- * terrain codes), law 4 (shuffled lines and turned triangles describe alike and raise the same
- * codes), the words, the repeat, the printer and Plan JSON. The byte-identity law for plans without
+ * terrain codes), law 4 (shuffled lines and turned triangles describe alike, and a defective
+ * terrain is found to hold the same defects, named by its triangles), the words, the repeat, the printer and Plan JSON. The byte-identity law for plans without
  * the field is `test/terrain-byte-identity.test.ts`; the step counts are pinned in
  * `test/step-budget.test.ts`.
  */
@@ -264,7 +264,7 @@ suite("terrain: draws nothing, lints nothing, describes nothing (design § 5, la
   });
 });
 
-suite("terrain: the order lines and corners are written in changes nothing (design § 5, law 4)", () => {
+suite("terrain: the order lines and corners are written in changes nothing found (design § 5, law 4)", () => {
   /** A fixed shuffle of the `tri` lines (a seeded LCG), each triangle's corners turned by its index. */
   const permuted = (src: string, seed: number): string => {
     const t = terrainOf(src)!;
@@ -287,6 +287,8 @@ suite("terrain: the order lines and corners are written in changes nothing (desi
     return src.slice(0, lineStart) + turned.join("\n") + src.slice(last);
   };
 
+  // The describe() half is a placeholder: terrain adds nothing to describe() yet, and the sample is in
+  // the printer's form, so no offset moves. It starts to bite when describe() reads the terrain (BW15.3).
   it.each([1, 7, 1106])("seed %i: the sample describes byte for byte alike and raises nothing", (seed) => {
     const p = permuted(SAMPLE, seed);
     expect(p).not.toBe(SAMPLE);
@@ -295,14 +297,84 @@ suite("terrain: the order lines and corners are written in changes nothing (desi
     expect(diagnosticsOf(p)).toEqual([]);
   });
 
-  it.each([1, 7, 1106])("seed %i: a defective terrain raises the same set of codes", (seed) => {
+  /** What a defective terrain is found to hold, named so the order written cannot move it: a triangle
+   *  by its sorted corners, an overlap by its unordered pair (one entry per report), a height
+   *  conflict by its `(x,y)` (a set: how many points of one position are reported depends on order). */
+  const defects = (src: string): string[] => {
+    const t = terrainOf(src)!;
+    const key = (tri: TerrainTri) =>
+      tri.pts
+        .map((p) => `${p.x},${p.y},${p.z}`)
+        .sort()
+        .join(" ");
+    const at = (start: number) => t.tris.find((x) => x.span.start <= start && start < x.span.end)!;
+    const onLine = (line: number) => t.tris.find((x) => x.line === line)!;
+    const found: string[] = [];
+    const heights = new Set<string>();
+    for (const d of diagnosticsOf(src)) {
+      const start = d.span!.start;
+      if (d.code === "E_TERRAIN_DEGENERATE") found.push(`degenerate ${key(at(start))}`);
+      else if (d.code === "E_TERRAIN_VERTEX_CONFLICT") {
+        const p = at(start).pts.find((q) => q.span.start === start)!;
+        heights.add(`two heights at ${p.x},${p.y}`);
+      } else if (d.code === "E_TERRAIN_OVERLAP") {
+        const other = onLine(Number(/on line (\d+)/.exec(d.message)![1]));
+        const kind = d.message.includes("T-junction") ? "T-junction" : "overlap";
+        found.push(`${kind} ${[key(at(start)), key(other)].sort().join(" | ")}`);
+      }
+    }
+    return [...found, ...heights].sort();
+  };
+
+  // A big face over two small ones, a T-junction, a height conflict and a collinear `tri`.
+  const A = "(0,0,0) (9000,0,0) (0,9000,0)";
+  const B = "(1000,1000,0) (2000,1000,0) (1000,2000,0)";
+  const C = "(3000,1000,0) (4000,1000,0) (3000,2000,0)";
+  const DEFECTIVE = single(
+    block(
+      A,
+      B,
+      C,
+      "(20000,0,0) (24000,0,0) (20000,4000,0)",
+      "(22000,0,0) (24000,-3000,0) (20000,-3000,0)",
+      "(30000,0,0) (32000,0,0) (30000,2000,0)",
+      "(32000,0,50) (34000,0,0) (32000,2000,0)",
+      "(40000,0,0) (41000,0,0) (42000,0,0)",
+    ),
+  );
+
+  it("every overlapping pair is reported once, on its later line, whichever line comes first", () => {
+    const overlaps = (src: string) => codesOf(src).filter((c) => c === "E_TERRAIN_OVERLAP");
+    // A before B and C, and after them: two pairs, two reports either way.
+    expect(overlaps(single(block(A, B, C)))).toHaveLength(2);
+    expect(overlaps(single(block(B, C, A)))).toHaveLength(2);
+    expect(defects(single(block(B, C, A)))).toEqual(defects(single(block(A, B, C))));
+  });
+
+  it("the defects found are named alike in written order (anti-vacuity: each kind is there)", () => {
+    expect(defects(DEFECTIVE)).toEqual([
+      "T-junction 20000,-3000,0 22000,0,0 24000,-3000,0 | 20000,0,0 20000,4000,0 24000,0,0",
+      "degenerate 40000,0,0 41000,0,0 42000,0,0",
+      "overlap 0,0,0 0,9000,0 9000,0,0 | 1000,1000,0 1000,2000,0 2000,1000,0",
+      "overlap 0,0,0 0,9000,0 9000,0,0 | 3000,1000,0 3000,2000,0 4000,1000,0",
+      "two heights at 32000,0",
+    ]);
+  });
+
+  it.each([1, 7, 1106])("seed %i: shuffled and turned, the same defects are found", (seed) => {
+    const p = permuted(DEFECTIVE, seed);
+    expect(p).not.toBe(DEFECTIVE);
+    expect(defects(p)).toEqual(defects(DEFECTIVE));
+  });
+
+  it.each([1, 7, 1106])("seed %i: defects among the sample's faces are found alike", (seed) => {
     const src = SAMPLE.replace(
       "      tri (38517, 12640, 5659)",
       "      tri (0, 0, 0) (1000, 1000, 0) (2000, 2000, 0)\n      tri (38517, 12640, 5000) (39245, 14637, 6154) (40000, 13000, 7000)\n      tri (38517, 12640, 5659)",
     );
-    const codes = (s: string) => [...new Set(codesOf(s))].sort();
-    expect(codes(src)).toEqual(["E_TERRAIN_DEGENERATE", "E_TERRAIN_OVERLAP", "E_TERRAIN_VERTEX_CONFLICT"]);
-    expect(codes(permuted(src, seed))).toEqual(codes(src));
+    const found = defects(src);
+    expect(new Set(found.map((f) => f.split(" ")[0]))).toEqual(new Set(["degenerate", "overlap", "two"]));
+    expect(defects(permuted(src, seed))).toEqual(found);
   });
 });
 

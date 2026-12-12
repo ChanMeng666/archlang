@@ -87,6 +87,7 @@ import {
   TITLE_FIELDS,
   TOKEN_TEXT,
   type TitleField,
+  UNRESERVED_KEYWORDS,
 } from "./grammar/tokens.js";
 import type { KeepGrade, KeepNode, KeepRef } from "./ast.js";
 import { splitDatum } from "./room-datums.js";
@@ -1985,7 +1986,9 @@ class Parser {
    * wall's or furniture's next word after `id` may be its kind (`door id sliding on …`), where the
    * name, not the `=`, was left out, and a fix to `id=sliding` would compile into a hinged door
    * named `sliding`. Anything else (`id at (0,0)`, `id = x`) is left to {@link parseIdOpt}'s own
-   * `E_PARSE`, as is a statement or clause word in the name's place (`id at right-of …`). It
+   * `E_PARSE`, as is a statement or clause word in the name's place (`id at right-of …`), save a
+   * contextual one ({@link UNRESERVED_KEYWORDS}: `terrain`, `tri`, `retaining`, …), which a room's
+   * head never reads and a name may spell (`id terrain at …` is `id=terrain` without its `=`). It
    * reports an `E_PARSE` whose fix writes `id=<name>`, consumes `id`, and leaves the name at the
    * cursor, so the statement parses on as if the `=` were there: one error, never a legal form.
    */
@@ -2003,7 +2006,7 @@ class Parser {
     // `id at right-of …`: the name is what was left out, not the `=`.
     if (
       this.statementStarts.has(w) ||
-      (ATTRIBUTE_KEYWORDS as readonly string[]).includes(w) ||
+      ((ATTRIBUTE_KEYWORDS as readonly string[]).includes(w) && !UNRESERVED_KEYWORDS.includes(w)) ||
       (REL_DIRS as readonly string[]).includes(w)
     )
       return false;
