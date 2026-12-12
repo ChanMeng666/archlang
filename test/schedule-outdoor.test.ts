@@ -436,6 +436,14 @@ describe("a kind key words the KIND column; the legend row takes its material's 
     expect(table(src)).toEqual(table(LEGEND_LOT));
   });
 
+  it("a kind that shares its material's word (`paving`) is one key for both tables", () => {
+    const src = withWords(`    paving "Pflaster"\n`);
+    expect(table(src)).toContain("Pflaster");
+    expect(table(src)).not.toContain("paving");
+    expect(legend(src)).toContain("Pflaster");
+    expect(legend(src)).not.toContain("paving");
+  });
+
   it("writing both translates both tables, as the reference's example says", () => {
     const src = withWords(`    driveway "Zufahrt"\n    tarmac "Asphalt"\n`);
     expect(table(src)).toContain("Zufahrt");
