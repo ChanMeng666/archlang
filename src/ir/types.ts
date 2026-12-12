@@ -859,7 +859,8 @@ export interface RRoute extends RBase {
   points: Point[];
   label?: string;
   /** Set when the plan writes `show route <kind>` for this route's kind: it draws, and its points
-   *  join the drawing's extent. Absent otherwise; never read by `describe()` or `lint()`. */
+   *  join the drawing's extent. Absent otherwise. `lint()` never moves with it; of `describe()`
+   *  only the sheet-fit verdict may (`drawing_fits`, through the route's bounds; SR-D10). */
   _shown?: true;
 }
 
