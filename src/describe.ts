@@ -71,7 +71,8 @@ import { dependsFacts, indexStatements, type StatementIndex } from "./analyze/de
 import { keepFacts } from "./analyze/keep-facts.js";
 import { buildInputGraph } from "./plan-json/input-graph.js";
 import { inZone, netRoomTotal, outlineRoomTotal } from "./analyze/room-union.js";
-import { measureRoomAreas, roomScheduleFromAreas } from "./sheet-tables.js";
+import { measureRoomAreas, outdoorSchedule, roomScheduleFromAreas } from "./sheet-tables.js";
+import { outdoorAreaMm2 } from "./elements/outdoor.js";
 // The page→compass conversion and the `site` derivation live in ONE module: the site
 // layer's lint rule asks the same question of the same windows, and a second place to
 // apply the north rotation is a second place to get it wrong.
@@ -122,7 +123,7 @@ import type { DiffFabric } from "./describe/fabric.js";
 import { diffFabricOf } from "./describe/fabric.js";
 import { siteBlock } from "./site-block.js";
 
-export type { ScheduleRow } from "./sheet-tables.js";
+export type { OutdoorScheduleRow, ScheduleRow } from "./sheet-tables.js";
 
 export type { VerticalConnection, VerticalKind, VerticalStop } from "./vertical.js";
 
@@ -744,7 +745,7 @@ function summarizeStorey(
     id: o.id,
     kind: o.surface,
     ...(o.label !== undefined ? { label: o.label } : {}),
-    area_m2: r2((o.poly ? polygonArea(o.poly) : o.size.w * o.size.h) / 1_000_000),
+    area_m2: r2(outdoorAreaMm2(o) / 1_000_000),
     bbox: { x: o.at.x, y: o.at.y, w: o.size.w, h: o.size.h },
     // Present on a balcony and absent on every other kind, INCLUDING when the list is
     // empty: `rail: []` on a balcony means "no railing", which is a different fact from
@@ -1000,6 +1001,9 @@ function summarizeStorey(
     ...(ir.schedule === "rooms"
       ? { schedule: roomScheduleFromAreas(roomEls, ir.zones, measureRoomAreas(roomEls, ir.walls), union).rows }
       : {}),
+    // `schedule outdoor`: the OUTDOOR SCHEDULE's rows as drawn, from the same derivation, zone order
+    // included. Opt-in only, and never in `schedule`, which stays the room schedule's.
+    ...(ir.outdoorSchedule ? { schedule_outdoor: outdoorSchedule(ir.elements, ir.zones).rows } : {}),
     ...(zones ? { zones } : {}),
     // Opt-in derived facts: computed and present ONLY when requested, so the default
     // summary is byte-identical. The logic lives in `analyze/symmetry.ts`/`analyze/syntax.ts`.

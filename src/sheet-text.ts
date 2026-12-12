@@ -18,6 +18,7 @@
 
 import type { Span } from "./diagnostics.js";
 import { DOOR_KINDS, WINDOW_KINDS } from "./grammar/tokens.js";
+import { OUTDOOR_KINDS } from "./ast.js";
 import { FIXTURE_CATEGORIES } from "./elements/fixtures-glyphs.js";
 import { FLOOR_PATTERNS, GROUND_MATERIALS, KNOWN_MATERIALS } from "./hatches.js";
 import { type DecimalMark, drawnDecimal, fmt2, plainDecimal } from "./num-format.js";
@@ -53,6 +54,9 @@ export const SHEET_WORDS = {
   width: "WIDTH",
   type: "TYPE",
   hand: "HAND",
+  outdoor_schedule: "OUTDOOR SCHEDULE",
+  kind: "KIND",
+  outdoor_area: "AREA (m²)",
   left: "left",
   right: "right",
   exterior: "exterior",
@@ -79,7 +83,11 @@ export const MAX_SHEET_WORD = 40;
 const SHORT_WORDS: ReadonlySet<string> = new Set(["north", "up", "down"]);
 const MAX_SHORT_WORD = 6;
 
-/** The closed words of the language that a sheet also draws: each is its own key. */
+/**
+ * The closed words of the language that a sheet also draws: each is its own key. An `outdoor` kind
+ * is drawn in the OUTDOOR SCHEDULE's KIND column; most are already ground materials, so only the
+ * others are added, and a word such as `deck` stays one key wherever it is drawn.
+ */
 const vocabularyKeys = (): readonly string[] => [
   ...DOOR_KINDS,
   ...WINDOW_KINDS,
@@ -87,6 +95,7 @@ const vocabularyKeys = (): readonly string[] => [
   ...GROUND_MATERIALS,
   ...FLOOR_PATTERNS,
   ...FIXTURE_CATEGORIES,
+  ...OUTDOOR_KINDS.filter((k) => !(GROUND_MATERIALS as readonly string[]).includes(k)),
 ];
 
 /** Every key a `sheet text` block may write. A function, for the load order: see `parser.ts`. */

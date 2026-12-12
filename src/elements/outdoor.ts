@@ -225,6 +225,13 @@ export function groundWalkable(kind: OutdoorKind): boolean {
  * DANGLING `url(#…)` — the reference present, the pattern never emitted — and the surface
  * would render as nothing at all in every viewer.
  */
+/**
+ * A ground surface's own area in mm²: the exact shoelace of its ring, or `w x h` for a rectangle, never
+ * its bounding box. `describe().outdoor[].area_m2` and the `schedule outdoor` rows both read it, so the
+ * table and the JSON quote one figure.
+ */
+export const outdoorAreaMm2 = (o: ROutdoor): number => (o.poly ? polygonArea(o.poly) : o.size.w * o.size.h);
+
 export function groundMaterialsUsed(outdoors: readonly ROutdoor[]): string[] {
   const out: string[] = [];
   for (const o of outdoors) {

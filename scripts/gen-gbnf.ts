@@ -396,7 +396,14 @@ function rules(): [string, string][] {
     // Sheet tables: `schedule <subject>` (subjects injected from SCHEDULE_SUBJECTS, the
     // parser's own closed list) and the `legend` flag, whose `all` adds the fixture symbols.
     ["schedule-stmt", `"schedule" rws schedule-subject`],
-    ["schedule-subject", SCHEDULE_SUBJECTS.map((s) => `${lit(s)} ( rws ${lit(SCHEDULE_MODIFIERS[s])} )?`).join(" | ")],
+    [
+      "schedule-subject",
+      SCHEDULE_SUBJECTS.map((s) =>
+        s in SCHEDULE_MODIFIERS
+          ? `${lit(s)} ( rws ${lit(SCHEDULE_MODIFIERS[s as keyof typeof SCHEDULE_MODIFIERS])} )?`
+          : lit(s),
+      ).join(" | "),
+    ],
     ["legend-stmt", `"legend" ( rws "all" )?`],
     // `notes "…" ["…" …]` — one or more note strings for the sheet's NOTES table.
     ["notes-stmt", `"notes" ( rws string )+`],

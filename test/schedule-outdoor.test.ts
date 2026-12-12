@@ -1,0 +1,265 @@
+/**
+ * `schedule outdoor` (card RM9.80, ruling RM-D191, issue #1383): a table of the authored outdoor
+ * areas, grouped by zone, outside the floor area. The acceptance case is the reporter's: parking bays
+ * and a common aisle drawn as `outdoor driveway|paving … label "S12"` inside `zone unit8 { … }`.
+ * The byte-identity law for plans that do not write it is `test/schedule-outdoor-byte-identity.test.ts`.
+ */
+import { describe, expect, it } from "vitest";
+import { compile, describe as describePlan } from "../src/index.js";
+import { format } from "../src/format.js";
+import { parse } from "../src/parser.js";
+import { evaluationSteps, resolve, resolveAll } from "../src/ir.js";
+import { planToJson } from "../src/plan-json.js";
+import { storeyPassUnits } from "../src/draw-budget.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { outdoorScheduleSteps } from "../src/sheet-tables.js";
+
+const WORD = "schedule outdoor";
+/** The same plan with the statement's bytes blanked, so every span and step stays comparable. */
+const off = (src: string): string => src.replace(WORD, " ".repeat(WORD.length));
+
+/** The reporter's lot, small: two bays of Unit 8, a bay of Unit 9 and one in its carport, the aisle, a lawn. */
+const LOT = `plan "Lot" {
+  units mm
+  paper A2 landscape
+  schedule outdoor
+  room id=house at (0,16000) size 6000x5000 label "House 8"
+  walls from rooms exterior 300 partition 100
+  zone unit8 "Unit 8" {
+    outdoor driveway polygon (0,0) (2500,0) (2500,5000) (0,5000) label "S12"
+    outdoor paving id=s13 at (2500,0) size 2500x5000
+  }
+  zone unit9 "Unit 9" {
+    outdoor paving id=s15 at (7500,0) size 2500x5000 label "S15"
+    zone carport "Carport" {
+      outdoor paving id=s14 at (5000,0) size 2500x5000 label "S14"
+    }
+  }
+  outdoor driveway at (0,5000) size 10000x6000 label "Aisle"
+  outdoor lawn at (0,11000) size 3000x3000
+}
+`;
+
+/** Every string a compile draws, in drawing order. */
+function drawn(src: string): string[] {
+  const out = compile(src, { noCache: true });
+  expect(out.errors).toEqual([]);
+  return [...out.svg.matchAll(/<text\b[^>]*>([^<]*)</g)].map((m) => m[1]!.replaceAll("&amp;", "&"));
+}
+
+/** The OUTDOOR SCHEDULE's drawn strings: from its caption to its TOTAL's value. */
+function table(src: string, caption = "OUTDOOR SCHEDULE", total = "TOTAL"): string[] {
+  const texts = drawn(src);
+  const from = texts.indexOf(caption);
+  expect(from).toBeGreaterThanOrEqual(0);
+  const end = texts.indexOf(total, from);
+  return texts.slice(from, end + 2);
+}
+
+describe("schedule outdoor parses as a subject of its own", () => {
+  it("sets its own flag and nothing else", () => {
+    const plan = parse(LOT).plan!;
+    expect(plan.outdoorSchedule).toBe(true);
+    expect(plan.schedule).toBeUndefined();
+    expect(plan.openingSchedule).toBeUndefined();
+  });
+
+  it("a mistyped subject names it in the did-you-mean and the list", () => {
+    const { diagnostics } = parse(LOT.replace(WORD, "schedule outdor"));
+    expect(diagnostics[0]!.message).toMatch(/did you mean "outdoor"\?/);
+    expect(diagnostics[0]!.message).toContain("(available: rooms, openings, outdoor)");
+  });
+
+  it("`arch fmt` keeps it, and Plan JSON reports it as a clause it cannot carry", () => {
+    expect(format(LOT)).toMatch(/^ {2}schedule outdoor$/m);
+    expect(planToJson(LOT).dropped).toContainEqual({ clause: "schedule outdoor", count: 1 });
+  });
+});
+
+describe("the reporter's bays and aisle (acceptance)", () => {
+  it("lists one row per named surface, label first, grouped by the innermost zone", () => {
+    const summary = describePlan(LOT);
+    expect(summary.schedule_outdoor).toEqual([
+      // Label first: no id was written, so the row keeps the auto id as its handle.
+      { id: "driveway_1", name: "S12", kind: "driveway", area_m2: 12.5, zone: "unit8" },
+      // An explicit id only: the id is the name.
+      { id: "s13", name: "s13", kind: "paving", area_m2: 12.5, zone: "unit8" },
+      // Both written: the label wins.
+      { id: "s15", name: "S15", kind: "paving", area_m2: 12.5, zone: "unit9" },
+      // A nested zone is its own group, not its parent's.
+      { id: "s14", name: "S14", kind: "paving", area_m2: 12.5, zone: "unit9.carport" },
+      // No zone: the trailing group.
+      { id: "driveway_5", name: "Aisle", kind: "driveway", area_m2: 60 },
+    ]);
+    // The unnamed lawn (an auto id only) is no row, and every area is the surface's own figure.
+    const outdoor = new Map(summary.outdoor!.map((o) => [o.id, o.area_m2]));
+    expect(outdoor.has("lawn_6")).toBe(true);
+    for (const row of summary.schedule_outdoor!) expect(row.area_m2).toBe(outdoor.get(row.id));
+  });
+
+  it("draws the groups with their SUBTOTALs and a TOTAL of the listed rows", () => {
+    expect(table(LOT)).toEqual([
+      ..."OUTDOOR SCHEDULE|NAME|KIND|AREA (m²)".split("|"),
+      ..."Unit 8|S12|driveway|12.50|s13|paving|12.50|SUBTOTAL|25.00".split("|"),
+      ..."Unit 9|S15|paving|12.50|SUBTOTAL|12.50".split("|"),
+      ..."Carport|S14|paving|12.50|SUBTOTAL|12.50".split("|"),
+      ..."(no zone)|Aisle|driveway|60.00|SUBTOTAL|60.00".split("|"),
+      "TOTAL",
+      "110.00",
+    ]);
+  });
+
+  it("puts nothing into the floor area or the room schedule, and infers nothing", () => {
+    const on = describePlan(LOT);
+    const without = describePlan(off(LOT));
+    expect(on.totals).toEqual(without.totals);
+    expect(on.rooms).toEqual(without.rooms);
+    expect(on.schedule).toBeUndefined();
+    expect(without.schedule_outdoor).toBeUndefined();
+    // No inference: a row carries exactly its five facts (the `toEqual` above), never a count or a use.
+  });
+});
+
+describe("the table's shapes", () => {
+  it("a plan with no zone draws the flat table: no heading, no SUBTOTAL", () => {
+    const src = LOT.replace(/ {2}zone \w+ "[^"]*" \{\n|^ {2}\}\n/gm, "").replace(
+      /^ {4}zone carport[^\n]*\n|^ {4}\}\n/gm,
+      "",
+    );
+    expect(parse(src).diagnostics).toEqual([]);
+    expect(describePlan(src).schedule_outdoor!.every((r) => r.zone === undefined)).toBe(true);
+    expect(table(src)).toEqual([
+      ..."OUTDOOR SCHEDULE|NAME|KIND|AREA (m²)".split("|"),
+      ..."S12|driveway|12.50|s13|paving|12.50|S15|paving|12.50|S14|paving|12.50|Aisle|driveway|60.00".split("|"),
+      "TOTAL",
+      "110.00",
+    ]);
+  });
+
+  it("a plan whose surfaces are all unnamed draws the empty table, closed by a zero TOTAL", () => {
+    const src = `plan "P" {\n  units mm\n  schedule outdoor\n  outdoor lawn at (0,0) size 3000x3000\n}\n`;
+    expect(describePlan(src).schedule_outdoor).toEqual([]);
+    expect(table(src)).toEqual([..."OUTDOOR SCHEDULE|NAME|KIND|AREA (m²)|TOTAL|0.00".split("|")]);
+  });
+
+  it("a `place`d instance is no heading: its surfaces fall to the flat table, as its rooms do", () => {
+    const src = `plan "P" {
+  units mm
+  schedule outdoor
+  component bay() {
+    outdoor paving id=b at (0,0) size 2500x5000 label "S1"
+  }
+  place bay() as u at (0,0)
+}
+`;
+    expect(describePlan(src).schedule_outdoor).toEqual([
+      { id: "u.b", name: "S1", kind: "paving", area_m2: 12.5, zone: "u" },
+    ]);
+    expect(table(src)).toEqual([..."OUTDOOR SCHEDULE|NAME|KIND|AREA (m²)|S1|paving|12.50|TOTAL|12.50".split("|")]);
+  });
+});
+
+describe("rooms, openings and outdoor tables together", () => {
+  const head = (lines: string[]) => `plan "Mix" {
+  units mm
+${lines.map((l) => `  ${l}\n`).join("")}  room id=a at (0,0) size 4000x3000 label "Living"
+  room id=b right-of a size 3000x3000 label "Bed"
+  walls from rooms exterior 300 partition 100
+  door on a.bottom at center width 900
+  door between a and b at center width 800
+  window on a.top width 1200
+  zone yard "Yard" {
+    outdoor patio id=terrace at (0,-3000) size 4000x2500
+  }
+  outdoor lawn at (4000,-3000) size 3000x2500 label "Garden"
+}
+`;
+  const all = ["schedule rooms", "schedule openings", "schedule outdoor"];
+
+  it("draws all three, and the order and repetition of the statements change nothing", () => {
+    const base = compile(head(all), { noCache: true });
+    expect(base.errors).toEqual([]);
+    const texts = drawn(head(all));
+    for (const caption of ["ROOM SCHEDULE", "DOOR & WINDOW SCHEDULE", "OUTDOOR SCHEDULE"])
+      expect(texts).toContain(caption);
+    const summary = describePlan(head(all));
+    for (const lines of [[...all].reverse(), [all[2]!, all[0]!, all[1]!, all[2]!, all[0]!]]) {
+      const other = head(lines);
+      expect(compile(other, { noCache: true }).svg).toBe(base.svg);
+      // Written in another order the spans move; the facts do not.
+      expect(describePlan(other).schedule).toEqual(summary.schedule);
+      expect(describePlan(other).schedule_outdoor).toEqual(summary.schedule_outdoor);
+    }
+  });
+
+  it("the room schedule and the totals are those of the plan without the outdoor table", () => {
+    const on = describePlan(head(all));
+    const without = describePlan(off(head(all)));
+    expect(on.schedule).toEqual(without.schedule);
+    expect(on.totals).toEqual(without.totals);
+    expect(on.schedule_outdoor).toEqual([
+      { id: "terrace", name: "terrace", kind: "patio", area_m2: 10, zone: "yard" },
+      { id: "lawn_2", name: "Garden", kind: "lawn", area_m2: 7.5 },
+    ]);
+    expect(table(head(all))).toEqual([
+      ..."OUTDOOR SCHEDULE|NAME|KIND|AREA (m²)".split("|"),
+      ..."Yard|terrace|patio|10.00|SUBTOTAL|10.00".split("|"),
+      ..."(no zone)|Garden|lawn|7.50|SUBTOTAL|7.50".split("|"),
+      "TOTAL",
+      "17.50",
+    ]);
+  });
+});
+
+describe("the table is bounded and counted", () => {
+  /** A fixed sheet whose drawing is the same size whatever the table holds: the bays share one spot. */
+  const bays = (n: number) => `plan "Bays" {
+  units mm
+  paper A4 portrait
+  scale 1:50
+  schedule outdoor
+  room id=r at (0,0) size 4000x3000
+  walls from rooms exterior 200 partition 100
+  for i in 0..${n} { outdoor paving at (0,-1000) size 100x500 label "S{i}" }
+}
+`;
+
+  it("every row counts toward the sheet fit", () => {
+    expect(describePlan(bays(2)).sheet?.fits).toBe(true);
+    // Sixty bays in one spot: the same drawing, which fits A4 at 1:50 until the table must fit too.
+    const without = describePlan(off(bays(60)));
+    expect(without.sheet?.fits).toBe(true);
+    expect(without.diagnostics).toEqual([]);
+    const many = describePlan(bays(60));
+    expect(many.schedule_outdoor).toHaveLength(60);
+    expect(many.sheet?.fits).toBe(false);
+    expect(many.diagnostics.map((d) => d.code)).toEqual(["W_SCALE_OVERFLOW"]);
+  });
+
+  it("the drawing budget counts at least what the table draws, flat and grouped", () => {
+    for (const src of [bays(12), LOT]) {
+      const units = (s: string) => storeyPassUnits(resolve(parse(s).plan!).ir, BUILTIN_REGISTRY);
+      const nodes = (s: string) => compile(s, { noCache: true }).scene!.nodes.length;
+      expect(units(src) - units(off(src))).toBeGreaterThanOrEqual(nodes(src) - nodes(off(src)));
+    }
+  });
+
+  it("resolve charges the table's work to the step meter, once, before it is derived", () => {
+    const on = resolveAll(parse(LOT).plan!);
+    const bare = resolveAll(parse(off(LOT)).plan!);
+    expect(evaluationSteps(on) - evaluationSteps(bare)).toBe(outdoorScheduleSteps(on.ir.elements, on.ir.zones));
+  });
+});
+
+describe("sheet text words the table; describe() never reads it", () => {
+  it("renames the caption, the KIND and AREA headings and a kind word", () => {
+    const words = `  sheet text {\n    outdoor_schedule "AUSSENFLÄCHEN"\n    kind "ART"\n    outdoor_area "FLÄCHE (m²)"\n    driveway "Zufahrt"\n    subtotal "ZWISCHENSUMME"\n  }\n`;
+    const src = LOT.replace(`  ${WORD}\n`, `  ${WORD}\n${words}`);
+    const texts = table(src, "AUSSENFLÄCHEN");
+    expect(texts.slice(0, 4)).toEqual(["AUSSENFLÄCHEN", "NAME", "ART", "FLÄCHE (m²)"]);
+    expect(texts).toContain("Zufahrt");
+    expect(texts).toContain("ZWISCHENSUMME");
+    expect(texts).not.toContain("driveway");
+    expect(describePlan(src).schedule_outdoor).toEqual(describePlan(LOT).schedule_outdoor);
+  });
+});
