@@ -12,7 +12,7 @@ import { evaluationSteps, resolve, resolveAll } from "../src/ir.js";
 import { planToJson } from "../src/plan-json.js";
 import { storeyPassUnits } from "../src/draw-budget.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
-import { outdoorScheduleSteps } from "../src/sheet-tables.js";
+import { outdoorSchedule, outdoorScheduleSteps } from "../src/sheet-tables.js";
 
 const WORD = "schedule outdoor";
 /** The same plan with the statement's bytes blanked, so every span and step stays comparable. */
@@ -273,6 +273,114 @@ describe("the table is bounded and counted", () => {
       return outdoorScheduleSteps(ir.elements, ir.zones);
     };
     expect(steps(2400)).toBe(2 * steps(1200));
+  });
+
+  it("the zone grouping's measured work is linear in zones and in surfaces, never their product", () => {
+    // `outdoorScheduleSteps` is a formula the code is not held to, so this counts what `outdoorSchedule`
+    // does: every property read on a surface or a zone, every Map get/has/set, `this.length` per call of
+    // an Array scanning method, and every sort comparator call. A scan per zone (or per surface) over the
+    // other side multiplies; a linear pass does not. The `both < 2.5` check carries the product law (a
+    // product quadruples when both double); the single-axis `< 2.2` checks guard zones² and surfaces².
+    // Blind spot: a hand-written index loop over a plain array reads nothing this counter sees.
+    const lot = (zones: number, faces: number) => {
+      const src = `plan "Lot" {\n  units mm\n  schedule outdoor\n${Array.from(
+        { length: zones },
+        (_, z) =>
+          `  zone z${z} {\n${Array.from({ length: faces / zones }, (_, k) => `    outdoor paving id=p${z}_${k} at (${k * 1000},${z * 1000}) size 900x900\n`).join("")}  }`,
+      ).join("\n")}\n}\n`;
+      return resolveAll(parse(src).plan!).ir;
+    };
+    const work = (zones: number, faces: number): number => {
+      const ir = lot(zones, faces);
+      let reads = 0;
+      const count = <T extends object>(o: T): T =>
+        new Proxy(o, {
+          get(t, k, r) {
+            reads++;
+            return Reflect.get(t, k, r);
+          },
+        });
+      const elements = ir.elements.map((e) => (e.kind === "outdoor" ? count(e) : e));
+      const zs = ir.zones!.map((z) => count(z));
+      const restore: (() => void)[] = [];
+      const patch = (
+        target: object,
+        name: string,
+        wrap: (orig: (...a: unknown[]) => unknown) => (...a: unknown[]) => unknown,
+      ) => {
+        const t = target as Record<string, (...a: unknown[]) => unknown>;
+        const orig = t[name]!;
+        t[name] = wrap(orig);
+        restore.push(() => {
+          t[name] = orig;
+        });
+      };
+      let rows: unknown[] = [];
+      try {
+        for (const m of ["get", "has", "set"])
+          patch(
+            Map.prototype,
+            m,
+            (orig) =>
+              function (this: unknown, ...a) {
+                reads++;
+                return orig.apply(this, a);
+              },
+          );
+        for (const m of [
+          "filter",
+          "find",
+          "findIndex",
+          "indexOf",
+          "includes",
+          "some",
+          "every",
+          "map",
+          "forEach",
+          "flatMap",
+          "reduce",
+        ])
+          patch(
+            Array.prototype,
+            m,
+            (orig) =>
+              function (this: unknown[], ...a) {
+                reads += this.length;
+                return orig.apply(this, a);
+              },
+          );
+        patch(
+          Array.prototype,
+          "sort",
+          (orig) =>
+            function (this: unknown[], ...a) {
+              const cmp = a[0] as ((x: unknown, y: unknown) => number) | undefined;
+              return orig.call(
+                this,
+                cmp &&
+                  ((x: unknown, y: unknown) => {
+                    reads++;
+                    return cmp(x, y);
+                  }),
+              );
+            },
+        );
+        rows = outdoorSchedule(elements, zs).rows;
+      } finally {
+        for (const r of restore.reverse()) r();
+      }
+      expect(rows).toHaveLength(faces);
+      return reads;
+    };
+    const base = work(100, 200);
+    expect(base).toBeGreaterThan(1000); // the counter really sees the work
+    const moreZones = work(200, 200);
+    const moreFaces = work(100, 400);
+    const both = work(200, 400);
+    expect(moreZones / base).toBeLessThan(2.2);
+    expect(moreFaces / base).toBeLessThan(2.2);
+    expect(both / base).toBeLessThan(2.5); // a product would be ~4
+    expect(both / base).toBeGreaterThan(1.5);
   });
 });
 
