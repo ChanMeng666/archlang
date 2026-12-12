@@ -33,8 +33,9 @@
  *      raises neither `W_SCALE_OVERFLOW` nor `W_DRAWING_OVERFLOW`.
  *   4. **A source that does not compile is returned untouched.**
  *
- * The fit is decided with the compiler's own rule ({@link fitsOnSheet} and {@link drawingOverrun}, on
- * {@link sheetExtents}, {@link planTableRows} and {@link titleRows}) — the numbers
+ * The fit is decided with the compiler's own rule ({@link fitsOnSheet}, {@link tableRowOverrun} and
+ * {@link drawingOverrun}, on {@link sheetExtents}, {@link planTableRows}, {@link planTableWidth} and
+ * {@link titleRows}) — the numbers
  * `resolve()` decides `sheet.fits` with — never by reading a diagnostic's message.
  *
  * It runs the stages in `FINISH_STAGE_ORDER` until a round changes nothing; the sheet stage inserts
@@ -71,14 +72,16 @@ import {
   type DrawnExtent,
   drawingOverrun,
   fitsOnSheet,
+  tableRowOverrun,
   PAPER_ORIENTATIONS,
   PAPER_SIZES,
   type PaperSpec,
   paperMm,
   scaleDenominator,
+  SHEET_MM,
 } from "./sheet.js";
 import { storeyStampAreas } from "./analyze/stamp-areas.js";
-import { planLegend, planTableRows } from "./sheet-tables.js";
+import { planLegend, planTableRows, planTableWidth } from "./sheet-tables.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
 
 /** The stages `finish` is made of, as `--only` names them. */
@@ -371,30 +374,32 @@ function measure(plans: ResolvedPlan[], multiStorey: boolean, registry: Registry
   return { building, drawnAt: (denom) => drawn.map((d) => d(denom)), storeys, multiStorey };
 }
 
-/** The deepest margin-table band any storey would draw with these two tables on or off. */
-function tableRows(m: Measured, schedule: boolean, legend: boolean): number {
+/** The deepest margin-table band any storey would draw with these two tables on or off, and each
+ *  storey's row width (sheet mm, in storey order), as `resolve()` reserves and measures them. */
+function tableRows(m: Measured, schedule: boolean, legend: boolean): { tableRows: number; widths: number[] } {
   let rows = 0;
-  for (const ir of m.storeys)
-    rows = Math.max(
-      rows,
-      planTableRows({
-        schedule: schedule ? "rooms" : undefined,
-        legend,
-        // A `legend all` the plan writes; the `legend` this stage adds is the plain one.
-        legendAll: ir.legendAll,
-        rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
-        zones: ir.zones,
-        walls: ir.walls,
-        furniture: ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
-        outdoor: ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
-        // Authored tables the drawing will carry in the same band, counted as `resolve()` counts them.
-        openingSchedule: ir.openingSchedule,
-        outdoorSchedule: ir.outdoorSchedule,
-        elements: ir.elements,
-        notes: ir.notes,
-      }),
-    );
-  return rows;
+  const widths: number[] = [];
+  for (const ir of m.storeys) {
+    const tables = {
+      schedule: schedule ? ("rooms" as const) : undefined,
+      legend,
+      // A `legend all` the plan writes; the `legend` this stage adds is the plain one.
+      legendAll: ir.legendAll,
+      rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
+      zones: ir.zones,
+      walls: ir.walls,
+      furniture: ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
+      outdoor: ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
+      // Authored tables the drawing will carry in the same band, counted as `resolve()` counts them.
+      openingSchedule: ir.openingSchedule,
+      outdoorSchedule: ir.outdoorSchedule,
+      elements: ir.elements,
+      notes: ir.notes,
+    };
+    rows = Math.max(rows, planTableRows(tables));
+    widths.push(planTableWidth({ ...tables, text: sheetText(ir.sheetText?.entries) }, SHEET_MM.ref));
+  }
+  return { tableRows: rows, widths };
 }
 
 /**
@@ -638,18 +643,26 @@ export function sheetStage(
   const fits = (paper: PaperSpec, denom: number, add: Extras): boolean => {
     const { w, h } = paperMm(paper.size, paper.orientation);
     const title = plan.title ?? (add.title ? newTitle : undefined);
+    const row = tableRows(m, has.schedule || add.schedule, has.legend || add.legend);
     const input = {
       autoDims: plan.autoDims ?? add.dims,
       // The same placeholder scale `resolve()` passes: a sheet always carries a SCALE row.
       titleRows: plan.hide?.title ? 0 : titleRows(title, "1:1", m.multiStorey ? { level: 0 } : undefined).length,
       ...(plan.hide?.scale ? { scaleBarHidden: true } : {}),
       ...axesDrawn(m.storeys.flatMap((ir) => ir.axes ?? [])),
-      tableRows: tableRows(m, has.schedule || add.schedule, has.legend || add.legend),
+      tableRows: row.tableRows,
     };
     // `drawn` contains `building`; both are asked so the two warnings are both ruled out, each
     // with the rule `resolve()` decides it with (the drawing storey by storey).
     const building = { ...input, extent: m.building };
-    return fitsOnSheet(w, h, denom, building) && !drawingOverrun(w, h, denom, building, m.drawnAt(denom));
+    // Each page's margin-table row across the paper beside its whole left margin, as `resolveSheetDrawn`
+    // asks it for `drawingFits` (`tableRowOverrun` with `ink`, which holds whenever its `fits` question does).
+    const drawn = m.drawnAt(denom).map((d, i) => (row.widths[i] ? { ...d, tableWidth: row.widths[i] } : d));
+    return (
+      fitsOnSheet(w, h, denom, building) &&
+      !drawingOverrun(w, h, denom, building, drawn) &&
+      !tableRowOverrun(w, h, denom, building, drawn, true)
+    );
   };
   /** The smallest sheet that holds the drawing at `denom`: A4→A1 (or A0 alone), landscape first. */
   const smallestSheet = (denom: number, add: Extras, sizes: readonly PaperSpec["size"][]): PaperSpec | null => {

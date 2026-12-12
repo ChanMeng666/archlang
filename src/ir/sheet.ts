@@ -11,7 +11,7 @@
 
 import type { AutoDimsMode, PlanNode, Point, SheetTextNode } from "../ast.js";
 import type { Diagnostic } from "../diagnostics.js";
-import { fmt3, MODEL_RANGE_MM, maxScaleDenominator, outOfRangeDiagnostic } from "../num-format.js";
+import { fmt2, fmt3, MODEL_RANGE_MM, maxScaleDenominator, outOfRangeDiagnostic } from "../num-format.js";
 import type { Registry } from "../registry.js";
 import { extendBounds, outerFaceBounds } from "../geometry.js";
 import { LABEL_AREA_DROP } from "../text-layout.js";
@@ -23,7 +23,9 @@ import {
   resolveSheetDrawn,
   resolveSheetScale,
   scaleDenominator,
+  SHEET_MM,
   sizesAtScale,
+  tableRowOverrun,
   usablePlanMm,
 } from "../sheet.js";
 import { sheetText } from "../sheet-text.js";
@@ -34,7 +36,7 @@ import { chargeSteps } from "../expr.js";
 import { stampNeedsBasis } from "../room-stamp.js";
 import { type StampAreas, StampAreaPlan } from "../analyze/stamp-areas.js";
 import { withNetAreaBudget } from "../analyze/net-area-memo.js";
-import { measureRoomAreas, planTableRows } from "../sheet-tables.js";
+import { measureRoomAreas, planTableRows, planTableWidth } from "../sheet-tables.js";
 import { axisPrims, NO_REACH } from "../axes.js";
 import type {
   RAxis,
@@ -284,7 +286,24 @@ export function resolveSheet(
     ast.openingScheduleSizes,
     stampAreas,
   );
-  const at: DrawnAt = (denom) => [drawn(denom)];
+  const tables = {
+    schedule: ast.schedule,
+    legend: ast.legend,
+    legendAll: ast.legendAll,
+    rooms,
+    zones,
+    walls,
+    furniture: elements.filter((e): e is RFurniture => e.kind === "furniture"),
+    outdoor: elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
+    openingSchedule: ast.openingSchedule,
+    outdoorSchedule: ast.outdoorSchedule,
+    elements,
+    notes: ast.notes,
+    text: sheetText(ast.sheetText?.entries),
+  };
+  // The page's margin-table row is as wide as its tables side by side, which the paper's width has
+  // to hold too (`tableRowOverrun`); measured once, in sheet mm, as `toScene()` lays it out.
+  const at = withTableRows([drawn], [planTableWidth(tables, SHEET_MM.ref)]);
   // A sheet always carries a SCALE row (the effective scale is stamped in below), so the
   // row count is scale-independent — pass a placeholder so the band reserved for the
   // title block does not depend on which denominator we are testing.
@@ -297,20 +316,7 @@ export function resolveSheet(
     // here or the page can be issued taller than the paper it declares. Counted from the
     // same derivation `toScene()` draws them with (`planTableRows`), never re-derived.
     ...axesDrawn(axes),
-    tableRows: planTableRows({
-      schedule: ast.schedule,
-      legend: ast.legend,
-      legendAll: ast.legendAll,
-      rooms,
-      zones,
-      walls,
-      furniture: elements.filter((e): e is RFurniture => e.kind === "furniture"),
-      outdoor: elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
-      openingSchedule: ast.openingSchedule,
-      outdoorSchedule: ast.outdoorSchedule,
-      elements,
-      notes: ast.notes,
-    }),
+    tableRows: planTableRows(tables),
   };
   const sheet = resolveSheetDrawn(resolveSheetScale(ast.paper, scaleInRange(ast, diagnostics), fit), fit, at);
   // Exactly one of the two, never both. The drawn extent CONTAINS the building, so
@@ -318,9 +324,17 @@ export function resolveSheet(
   // the first on every plan it already covers — noise, and `W_SCALE_OVERFLOW` already names
   // the same remedies. What `W_DRAWING_OVERFLOW` reports is the case nothing else could
   // see: the building fits and the drawing still does not.
-  if (!sheet.fits) diagnostics.push(scaleOverflowDiagnostic(ast, sheet, fit));
+  if (!sheet.fits) diagnostics.push(scaleOverflowDiagnostic(ast, sheet, fit, at));
   else if (!sheet.drawingFits) diagnostics.push(drawingOverflowDiagnostic(ast, sheet, fit, at));
   return { sheet, openingTags: tagsAt(sheet.denom), stampAreas };
+}
+
+/**
+ * Each storey's drawn extent with the width of the margin-table row its page draws (sheet mm, in
+ * storey order; `0` for a page that draws none, which is left off so the extent is as it was).
+ */
+export function withTableRows(drawn: readonly ((denom: number) => DrawnExtent)[], widths: readonly number[]): DrawnAt {
+  return (denom) => drawn.map((d, i) => (widths[i] ? { ...d(denom), tableWidth: widths[i] } : d(denom)));
 }
 
 /**
@@ -346,6 +360,19 @@ export function scaleInRange(ast: PlanNode, diagnostics: Diagnostic[]): string |
 }
 
 /**
+ * The sentence quoting a page's margin-table row that runs past the paper (`tableRowOverrun`), in
+ * sheet mm, or `""`. Without `ink` beside the margin the building asks for (`W_SCALE_OVERFLOW`),
+ * with it beside the page's whole left margin (`W_DRAWING_OVERFLOW`).
+ */
+function rowQuote(sheet: ResolvedSheet, fit: SheetFitInput, drawnAt: DrawnAt, ink?: boolean): string {
+  const o = tableRowOverrun(sheet.widthMm, sheet.heightMm, sheet.denom, fit, drawnAt(sheet.denom), ink);
+  return o
+    ? `the margin tables measure ${fmt2(o.w / sheet.denom)} mm across on the sheet, against ` +
+        `${fmt2(o.room / sheet.denom)} mm of paper beside the left margin. `
+    : "";
+}
+
+/**
  * The advisory `W_SCALE_OVERFLOW`, built in one place so the single-storey path and the
  * multi-storey shared-sheet pass word it identically.
  *
@@ -363,19 +390,30 @@ export function scaleInRange(ast: PlanNode, diagnostics: Diagnostic[]): string |
  * grows the page too. How much it grows is `SceneSheet.grown`'s question, which needs a
  * laid-out Scene.
  */
-export function scaleOverflowDiagnostic(ast: PlanNode, sheet: ResolvedSheet, fit: SheetFitInput): Diagnostic {
+export function scaleOverflowDiagnostic(
+  ast: PlanNode,
+  sheet: ResolvedSheet,
+  fit: SheetFitInput,
+  drawnAt: DrawnAt,
+): Diagnostic {
   const { extent } = fit;
   const usable = usablePlanMm(sheet.widthMm, sheet.heightMm, sheet.denom, fit);
+  const paper = `The drawing does not fit ${sheet.size} ${sheet.orientation} at 1:${fmtDenom(sheet.denom)} — `;
+  const clipped = `Nothing is clipped: where the drawing needs the room, the page grows past the paper. `;
+  const row = rowQuote(sheet, fit, drawnAt);
   return {
     severity: "warning",
     code: "W_SCALE_OVERFLOW",
     message:
-      `The drawing does not fit ${sheet.size} ${sheet.orientation} at 1:${fmtDenom(sheet.denom)} — ` +
-      `the building measures ${Math.round(extent.w)}×${Math.round(extent.h)} mm on its outer faces, ` +
-      `against ${Math.round(usable.w)}×${Math.round(usable.h)} mm of drawing area once the margins, ` +
-      `dimension bands, title block and margin tables are taken out. ` +
-      `Nothing is clipped: where the drawing needs the room, the page grows past the paper. ` +
-      `Use a larger sheet, a coarser scale, or one fewer margin table.`,
+      extent.w <= usable.w && extent.h <= usable.h
+        ? `${paper}${row}${clipped}Use a larger sheet or one fewer margin table.`
+        : paper +
+          `the building measures ${Math.round(extent.w)}×${Math.round(extent.h)} mm on its outer faces, ` +
+          `against ${Math.round(usable.w)}×${Math.round(usable.h)} mm of drawing area once the margins, ` +
+          `dimension bands, title block and margin tables are taken out. ` +
+          row +
+          clipped +
+          `Use a larger sheet, a coarser scale, or one fewer margin table.`,
     span: ast.scaleSpan ?? ast.paperSpan,
   };
 }
@@ -424,19 +462,15 @@ export function drawingOverflowDiagnostic(
   fit: SheetFitInput,
   drawnAt: DrawnAt,
 ): Diagnostic {
-  // Raised only when `drawingFits` is false and `fits` true, which is exactly when a storey overruns.
-  const { drawn, area: usable } = drawingOverrun(
-    sheet.widthMm,
-    sheet.heightMm,
-    sheet.denom,
-    fit,
-    drawnAt(sheet.denom),
-  )!;
+  // Raised only when `drawingFits` is false and `fits` true: a storey overruns, or else a page's
+  // margin-table row, pushed past the paper by what is drawn left of the building, is quoted.
+  const o = drawingOverrun(sheet.widthMm, sheet.heightMm, sheet.denom, fit, drawnAt(sheet.denom));
   const over = (d: number, u: number): string => (d > u ? `${Math.round(d - u)} mm` : "none");
-  const measured =
-    `everything drawn measures ${Math.round(drawn.w)}×${Math.round(drawn.h)} mm ` +
-    `against ${Math.round(usable.w)}×${Math.round(usable.h)} mm of drawing area, over by ` +
-    `${over(drawn.w, usable.w)} across and ${over(drawn.h, usable.h)} down. `;
+  const measured = o
+    ? `everything drawn measures ${Math.round(o.drawn.w)}×${Math.round(o.drawn.h)} mm ` +
+      `against ${Math.round(o.area.w)}×${Math.round(o.area.h)} mm of drawing area, over by ` +
+      `${over(o.drawn.w, o.area.w)} across and ${over(o.drawn.h, o.area.h)} down. `
+    : rowQuote(sheet, fit, drawnAt, true);
   const paper = `${sheet.size} ${sheet.orientation} at 1:${fmtDenom(sheet.denom)}`;
   // No storey has a room or a wall (only ground, say): the building's outer-face extent is 0 × 0
   // (`sheetExtents`), so there is no building to fit, and nothing is drawn "beyond" it.

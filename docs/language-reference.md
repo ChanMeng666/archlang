@@ -135,9 +135,15 @@ The fit test is closed-form: the building's **outer-face** extent has to fit the
 minus the page margins, each grown where something stands further out than it — the
 `dims auto` chains (on the sides that mode draws them), the `axes` bubbles — and the bottom
 one grown to hold the chrome band (scale bar and title block) and the **margin-table row**
-that `schedule rooms` / `legend` occupy below that band. The tables are part of the sheet, so
-asking for a schedule can legitimately be what makes a scale stop fitting — auto-fit then
-steps out to the next coarser one instead of quietly running the table off the paper.
+that `schedule rooms` / `legend` occupy below that band. That row, its tables side by side
+from the drawing's left edge, has to fit across the paper too, beside the left margin the
+building and its chains ask for. The tables are part of the sheet, so asking for a schedule can
+legitimately be what makes a scale stop fitting — auto-fit then steps out to the next coarser
+one instead of quietly running the table off the paper. A row too wide for the paper beside
+that margin is no narrower at a coarser scale, so auto-fit keeps the building's scale and the
+sheet reports that it does not fit. Where hand-written dimensions or an axis drawn left of the
+building push the row out, the drawing is what does not fit
+([`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow)), and a coarser scale can help.
 
 #### When it does not fit
 
@@ -151,7 +157,8 @@ drawing area's), or not at all, where the fit reserves room the page does not dr
 storey's deeper margin tables (every storey reserves the deepest).
 It can also grow by more, since what is drawn beyond the building (ground, say) grows the
 page too. Fix it by choosing a coarser scale, a larger sheet, or by dropping the `scale` line
-and letting auto-fit choose.
+and letting auto-fit choose; a row of tables too wide for the paper wants a wider sheet or one
+table fewer.
 
 #### What paper mode changes in the output
 

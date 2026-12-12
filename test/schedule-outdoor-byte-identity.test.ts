@@ -132,8 +132,25 @@ function withoutTable(summary: unknown): unknown {
  * The examples whose sheet fit moves when the table is added: every one of them, exactly. A plan that
  * newly loses (or gains) its fit fails here, so the SR-D10 exception never widens unseen. Measured on
  * this branch: A3 portrait at 1:100 has no room left for garden-cottage's twenty named surfaces.
+ *
+ * RM9.100 (SR-D10): the sheet fit counts the margin-table row's WIDTH. The drafting-sheets plans and
+ * their eight theme twins (A3 portrait, 1:100) already draw rooms, openings and a legend; the
+ * OUTDOOR SCHEDULE beside them makes the row 288.5 mm across against the 277 mm the paper holds
+ * beside the left margin, and the page comes out 308.5 mm wide against A3's 297 on main and here
+ * alike. Main reported `fits: true` with no warning; this reports `W_SCALE_OVERFLOW`.
  */
-const FIT_MOVES = new Set(["examples/showcase/garden-cottage.arch"]);
+const FIT_MOVES = new Set([
+  "examples/showcase/garden-cottage.arch",
+  "examples/showcase/drafting-sheets.arch",
+  "examples/showcase/drafting-sheets.blueprint.arch",
+  "examples/showcase/drafting-sheets.dark.arch",
+  "examples/showcase/drafting-sheets.materials.arch",
+  "examples/showcase/drafting-sheets.mono.arch",
+  "examples/showcase/drafting-sheets.presentation.arch",
+  "examples/showcase/drafting-sheets.rendered.arch",
+  "examples/showcase/drafting-sheets.theme-from.arch",
+  "examples/showcase/drafting-sheets.theme-override.arch",
+]);
 
 /** Every sheet-fit verdict a plan carries: each summary's `fits`, `drawing_fits` and auto scale, and
  *  the fit warnings `compile()` raises. */
