@@ -229,7 +229,7 @@ on a real sheet at a real scale, and `describe()` reports which:
 | `paper` / `orientation` | the declared sheet (`A4`…`A0`, `landscape` or `portrait`) |
 | `scale_denominator` | the **operative** denominator — the `200` of `1:200`. Every annotation size is a fixed sheet-millimetre value times this |
 | `scale_auto` | `true` when the plan declared no `scale` and the sheet auto-fitted one (the finest of 1:50 / 1:100 / 1:200 / 1:500 that fits) |
-| `fits` | does the building's `bbox_outer` fit the sheet at this scale, after the margins the page keeps around it — each grown where the `dims auto` chains or the axis bubbles stand further out, the bottom one to hold the chrome band **and the margin-table row `schedule rooms` / `legend` add below it**? `false` is the [`W_SCALE_OVERFLOW`](error-codes.md#w_scale_overflow) condition — the drawing is still produced, and the page grows past the sheet where the drawing needs the room, rather than clip it |
+| `fits` | does the building's `bbox_outer` fit the sheet at this scale, after the margins the page keeps around it — each grown where the `dims auto` chains or the axis bubbles stand further out, the bottom one to hold the chrome band **and the margin-table row the schedules, `legend` and `notes` add below it**? `false` is the [`W_SCALE_OVERFLOW`](error-codes.md#w_scale_overflow) condition — the drawing is still produced, and the page grows past the sheet where the drawing needs the room, rather than clip it |
 | `drawing_fits` | the same question about **everything the plan draws** — the building plus whatever is drawn beyond its outer faces, which `bbox_outer` does not contain: ground, a fence, a lot line, eaves, a fixture outside the shell, hand-written dimensions, and the axis bubbles those can push out. **Present only when it is `false`**, so an existing summary is unchanged; absent means the whole drawing fits. `false` with `fits: true` is the [`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow) condition |
 
 `fits` is a question about the **sheet**, not only about the building: a plan whose walls
@@ -528,6 +528,29 @@ exactly once. Each group measures the union of its own rooms. The `TOTAL` counts
   { "no": "02", "id": "gal_a", "name": "Gallery A", "area_m2": 16, "zone": "west.galleries" }
 ]
 ```
+
+## The outdoor schedule — named ground, as data
+
+When the plan sets [`schedule outdoor`](language-reference.md#sheet-tables--room-schedule--legend),
+`describe().schedule_outdoor` reports the OUTDOOR SCHEDULE exactly as the sheet draws it: one
+row for each `outdoor` with a written `id` or a `label`, in the drawn order. The key is
+**absent entirely** when the plan does not opt in, and `schedule` stays the room schedule's.
+
+```json
+"schedule_outdoor": [
+  { "id": "paving_1", "name": "S12",   "kind": "paving",   "area_m2": 12.5, "zone": "unit8" },
+  { "id": "s13",      "name": "s13",   "kind": "paving",   "area_m2": 12.5, "zone": "unit8" },
+  { "id": "driveway_3", "name": "Aisle", "kind": "driveway", "area_m2": 30 }
+]
+```
+
+- `id` is the surface's id in `outdoor[]`: the one you wrote, or the compiler's when you wrote
+  only a `label`. `name` is the `label`, falling back to the written `id`.
+- `area_m2` is byte-identical to that surface's `outdoor[].area_m2`. The drawn `SUBTOTAL` and
+  `TOTAL` rows are these rows' areas summed and rounded to 2 dp; none of it enters
+  `totals.floor_area_m2`, and `totals.outdoor_area_m2` still sums every surface, named or not.
+- `zone` is the dotted path of the innermost zone, present only inside one. Rows group by zone
+  in declaration order, as the room schedule's do, with the unzoned rows last.
 
 ## Zones — the declared grouping
 

@@ -307,6 +307,7 @@ export function resolveSheet(
       furniture: elements.filter((e): e is RFurniture => e.kind === "furniture"),
       outdoor: elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
       openingSchedule: ast.openingSchedule,
+      outdoorSchedule: ast.outdoorSchedule,
       elements,
       notes: ast.notes,
     }),

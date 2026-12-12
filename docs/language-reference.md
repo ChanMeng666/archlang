@@ -59,6 +59,7 @@ plan "My Home" {
 | `axes { x at … y at … }` | The plan's **positioning axes** (定位轴线) — declared structural datum lines, drawn dash-dot with a labelled bubble and used as the ticks of the middle dimension chain. See [Positioning axes](#positioning-axes-定位轴线). | none |
 | `schedule rooms` | Draw the **ROOM SCHEDULE** table in the sheet's bottom band — number, name and area per room, closed by a total. Rows are derived from the rooms, never authored. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `schedule openings` | Tag every door (`D01`…) and window (`W01`…) beside it and draw the **DOOR & WINDOW SCHEDULE** — tag, room(s), width, kind and a hinged door's hand. Derived; composes with `schedule rooms`. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
+| `schedule outdoor` | Draw the **OUTDOOR SCHEDULE** — name, kind and area of every `outdoor` with a written id or a label, grouped by zone with subtotals and a total. Outside the floor area; composes with the other two. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `legend [all]` | Draw the **LEGEND** table beside the schedule — one row per hatch (wall, ground or room `floor`), wall `status` and window kind the drawing actually uses, each with a real swatch. Furniture symbols explain themselves and get no row; `legend all` lists them too. Fully derived. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `notes "…" ["…" …]` | The sheet's general **NOTES**, drawn as a numbered table in the same band. Repeated statements append. See [Sheet tables](#sheet-tables--room-schedule--legend). | none |
 | `sheet text { … }` | The sheet's fixed **words** and the **decimal mark** of its drawn numbers, as the plan writes them. See [Sheet text](#sheet-text). | none |
@@ -3316,6 +3317,7 @@ plan "Clinic" {
   dims auto all
   schedule rooms      # the ROOM SCHEDULE table
   schedule openings   # door/window tags + the DOOR & WINDOW SCHEDULE
+  schedule outdoor    # the OUTDOOR SCHEDULE of the named ground surfaces
   legend              # the LEGEND table, derived from the plan (`legend all`: + fixtures)
   notes "Do not scale from this drawing."   # the NOTES table
   # … walls, rooms, fixtures …
@@ -3340,9 +3342,9 @@ renders exactly as before.
 A final **`TOTAL`** row closes the table with the same numbers as
 `describe().totals.floor_area_m2` and `.net_floor_area_m2`, so the drawn table and the JSON
 can never disagree.
-The keyword takes a subject — `rooms` or `openings` — and an unknown one is a parse error
-with a did-you-mean, never a silently ignored word. The two subjects compose: write both
-and both tables draw.
+The keyword takes a subject — `rooms`, `openings` or `outdoor` — and an unknown one is a parse
+error with a did-you-mean, never a silently ignored word. The subjects compose: write any of
+them, in any order, as often as you like, and each table you named draws once.
 
 Room labels show the net floor area by default, even without a schedule. When a wall covers part of the room, the label rounds the schedule’s two-decimal net figure half up to one decimal (9.45 prints as 9.5). With no deduction it keeps the original outline figure. The calculation deducts walls standing on the floor and follows the room outline along open edges. When the net figure is unavailable, the schedule shows `-` and the label prints the outline area with an asterisk. The sheet states the basis whenever a wall deduction changes a printed figure or an outline figure is marked. The note also explains the asterisk.
 
@@ -3394,6 +3396,43 @@ the outside face of an exterior wall only when that place is clear of the dimens
 and everything else. A room's name
 under a tag is moved by the label pass instead, once it is buried far enough.
 
+**`schedule outdoor`** draws the **OUTDOOR SCHEDULE**: a table of the ground surfaces you
+named, such as parking bays and a driving aisle, kept out of the floor area. One row for each
+[`outdoor`](#outdoor--ground-outside-the-building-v131) that has an `id=` you wrote or a `label`.
+A surface with neither is left out, since its id was made by the compiler and names nothing a
+reader wrote.
+
+| Column | Contents |
+|--------|----------|
+| `NAME` | The surface's `label`, falling back to its written `id`. Clipped to the column with `...`. |
+| `KIND` | The `outdoor` kind (`driveway`, `paving`, `lawn`, …). |
+| `AREA (m²)` | The surface's own area, to two decimals: the same number as `describe().outdoor[].area_m2` (the exact shoelace of a ring, `w × h` of a rectangle). |
+
+The rows group by zone exactly as the room schedule's do: under the **innermost** `zone` you
+wrote, in the order the zones are declared, each group under a heading and closed by a
+`SUBTOTAL`, with surfaces in no zone in a trailing `(no zone)` group. A `place`d instance is no
+heading. A **`TOTAL`** row closes the table. A subtotal and the total add up the rows' rounded
+areas, so a reader can check them from the drawn cells, and two surfaces that overlap are each
+counted whole.
+
+```arch
+plan "Parking" {
+  units mm
+  schedule outdoor
+  zone unit8 "Unit 8" {
+    outdoor paving at (0,0) size 2500x5000 label "S12"
+    outdoor paving id=s13 at (2500,0) size 2500x5000
+  }
+  outdoor driveway at (0,5000) size 5000x6000 label "Aisle"
+  outdoor lawn at (0,11000) size 5000x2000
+}
+```
+
+Here `S12` and `s13` sit under `Unit 8` with a subtotal of 25.00, `Aisle` sits under
+`(no zone)`, the unnamed lawn has no row, and the total is 55.00. Nothing in the table reaches
+`totals.floor_area_m2`, the room schedule or any room, and nothing is inferred from a kind: a
+row says nothing about parking duty or a count of cars.
+
 **`notes "…"`** draws the sheet's general notes as a numbered **NOTES** table in source
 order; a statement may carry several strings and repeated statements append. The text
 column is a fixed width: a note wraps onto further unnumbered lines at its spaces (a `\n`
@@ -3425,13 +3464,14 @@ ground or floor pattern, status or window kind) draws no table; a `legend all` w
 list draws its caption alone. There is nothing to configure beyond its words
 ([`sheet text`](#sheet-text)) — which is the point: the legend cannot drift from the drawing.
 
-The tables sit side by side in one row — room schedule, door & window schedule, legend,
-notes — and the sheet fit reserves the tallest. All of them, and the tags, are ordinary
+The tables sit side by side in one row — room schedule, door & window schedule, outdoor
+schedule, legend, notes — and the sheet fit reserves the tallest, every row of it. All of them, and the tags, are ordinary
 `annotations`-pass primitives on the CAD layer **`A-ANNO`**, so
 SVG, PNG, PDF and DXF all draw them from one implementation; the ASCII plan (`-f txt`)
 has no sheet chrome and still has none. Every size derives from the drawing's size
 system, so the tables scale with the sheet. `describe()` reports the room schedule as
-`schedule[]` (see [Analysis](analysis.md)); `legend`, `schedule openings` and `notes` are
+`schedule[]` and the outdoor schedule as `schedule_outdoor[]` (see [Analysis](analysis.md)),
+each only when the plan asks for it; `legend`, `schedule openings` and `notes` are
 pure rendering and add no field — every fact they show is already in `describe()`
 (`furniture`, `doors`, `windows`) or the source.
 
@@ -3511,8 +3551,9 @@ plan "Haus" {
 ```
 
 **The keys.** A door kind (`hinged`, `glazed_sliding`), a window kind (`casement`), a wall or ground
-material (`brick`, `grass`) and a fixture category (`sofa`, `bed`) are each their own key, in the
-spelling the language uses, and replace that word in the door and window schedule and the legend. An
+material (`brick`, `grass`), an `outdoor` kind (`driveway`, `lawn`) and a fixture category (`sofa`,
+`bed`) are each their own key, in the spelling the language uses, and replace that word in the door
+and window schedule, the outdoor schedule and the legend. An
 authored window kind or `glazed_sliding` stands alone in the legend, where the English reads
 `casement window`: German compounds, so a word and a word would be wrong. The other keys:
 
@@ -3524,6 +3565,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 | `room_schedule` `no` `name` `area` `net_area` | `ROOM SCHEDULE` `NO.` `NAME` `AREA (CENTRELINE, m²)` `NET AREA (m²)` | The room schedule's caption and headings |
 | `subtotal` `total` `no_zone` | `SUBTOTAL` `TOTAL` `(no zone)` | Its closing rows, and the heading over rooms in no `zone` |
 | `opening_schedule` `tag` `rooms` `width` `type` `hand` | `DOOR & WINDOW SCHEDULE` `TAG` `ROOM(S)` `WIDTH` `TYPE` `HAND` | The door and window schedule's caption and headings |
+| `outdoor_schedule` `kind` `outdoor_area` | `OUTDOOR SCHEDULE` `KIND` `AREA (m²)` | The outdoor schedule's caption and headings. Its `NAME` heading and its closing rows use `name`, `subtotal`, `total` and `no_zone` |
 | `left` `right` `exterior` `window` | `left` `right` `exterior` `window` | Its cells: a hand, the outside, a window with no kind |
 | `legend` `demolished` `new` `floor` `notes` | `LEGEND` `demolished` `new` `floor` `NOTES` | The legend's and the notes' captions, the rows of a demolished and a new wall, and the word after a `tile` or `concrete` floor's row |
 | `area_basis` | `Room areas net of walls (* room outline)` | One note per sheet, including DXF, when a wall deduction changes a printed figure or a stamp carries an asterisk. An asterisk identifies an outline measurement where exact net area is unavailable |
@@ -3694,7 +3736,7 @@ no ground, because it ignores keys it does not know.
 | `stair`, `elevator`, `escalator`, `roof`, `void`, `section` | the whole element |
 | `zone` | a `zone` block (its contents are exported) |
 | `level` | a storey's number and name: each storey is its own document |
-| `axes`, `site boundary`, `schedule rooms`, `schedule openings`, `legend`, `notes` | the statement |
+| `axes`, `site boundary`, `schedule rooms`, `schedule openings`, `schedule outdoor`, `legend`, `notes` | the statement |
 | `theme`, `style` | paint |
 | `accTitle`, `accDescr` | the accessible title and description |
 
@@ -4081,7 +4123,7 @@ zone, a `SUBTOTAL` closing each group, and the usual `TOTAL` closing the table. 
 groups on the **innermost** zone, so every room appears exactly once. Each subtotal counts
 the group's floor once. The total also counts floor shared by different groups once. Rooms outside every zone get a
 trailing `(no zone)` group. A plan with no zones draws the flat table, byte for byte as
-before.
+before. **`schedule outdoor`** groups its named ground surfaces by the same rule.
 
 ## Theming
 

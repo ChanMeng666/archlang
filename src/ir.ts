@@ -77,7 +77,7 @@ import {
   STOREY_HEIGHT,
 } from "./datum.js";
 import { StampAreaPlan, type StampAreas, stampAreasOf } from "./analyze/stamp-areas.js";
-import { measureRoomUnions, planTableRows } from "./sheet-tables.js";
+import { chargeOutdoorSchedule, measureRoomUnions, planTableRows } from "./sheet-tables.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
 import { idSpanOf } from "./id-spans.js";
@@ -434,6 +434,7 @@ function tableRowsOf(plan: ResolvedPlan): number {
     furniture: ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
     outdoor: ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
     openingSchedule: ir.openingSchedule,
+    outdoorSchedule: ir.outdoorSchedule,
     elements: ir.elements,
     notes: ir.notes,
   });
@@ -1476,6 +1477,9 @@ function resolveBody(
         } else if (r.kind === "window") {
           // The same, for `W_HOB_UNDER_WINDOW`'s hint (plan-soundness PS2.46).
           if (e.idAuthored === true) r._idAuthored = true;
+        } else if (r.kind === "outdoor") {
+          // The same, for `schedule outdoor`, which lists a surface with a written id or a label.
+          if (e.idAuthored === true) r._idAuthored = true;
         } else if (def.yieldsWalls) {
           // Derived walls join the group's wall list at once, before any opening resolves
           // (ADR 0028 §3); they carry the statement's zone and file, never an authored id.
@@ -2091,6 +2095,11 @@ function resolveBody(
     }
   }
 
+  // `schedule outdoor`: the sheet fit, the drawing budget, `toScene` and `describe()` each derive the
+  // OUTDOOR SCHEDULE from this storey's elements and zones; that work is charged here, before any runs.
+  if (ast.outdoorSchedule)
+    chargeOutdoorSchedule(elements, zoneFrame.declared.size > 0 ? [...zoneFrame.declared.values()] : undefined);
+
   // 6. The sheet: resolve `paper` (+ the authored `scale`) into an operative scale
   //    denominator, and report an overflow. Purely arithmetic over the extent already
   //    computed above — no rendering, so `describe()` and `toScene()` both just read it.
@@ -2145,6 +2154,7 @@ function resolveBody(
     ...(ast.scheduleNet ? { scheduleNet: true } : {}),
     ...(ast.openingSchedule ? { openingSchedule: true } : {}),
     ...(ast.openingScheduleSizes ? { openingScheduleSizes: true } : {}),
+    ...(ast.outdoorSchedule ? { outdoorSchedule: true } : {}),
     ...(paper?.openingTags ? { _openingTags: paper.openingTags } : {}),
     ...(ast.legend ? { legend: true } : {}),
     ...(ast.legend && ast.legendAll ? { legendAll: true } : {}),

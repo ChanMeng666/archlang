@@ -230,6 +230,7 @@ export type {
   AxesSummary,
   AxisSummary,
   ScheduleRow,
+  OutdoorScheduleRow,
   ZoneSummary,
   FreedomReport,
   FreedomElement,

@@ -18,7 +18,7 @@ import type { CirculationModel } from "../analyze/circulation.js";
 import type { SymmetryFacts } from "../analyze/symmetry.js";
 import type { SyntaxFacts } from "../analyze/syntax.js";
 import type { DependsFacts } from "../analyze/depends.js";
-import type { ScheduleRow } from "../sheet-tables.js";
+import type { OutdoorScheduleRow, ScheduleRow } from "../sheet-tables.js";
 import type { SiteFacts, SiteLotFacts } from "../site.js";
 import type { StairTurn, VerticalConnection, VerticalKind } from "../vertical.js";
 import type { RectEdge } from "../fixture-orientation.js";
@@ -924,6 +924,14 @@ export interface SceneSummary {
    * and the source.
    */
   schedule?: ScheduleRow[];
+  /**
+   * The OUTDOOR SCHEDULE exactly as the sheet draws it: `{ id, name, kind, area_m2, zone? }` per
+   * `outdoor` that has a written id or a label, in drawn (zone-grouped, then source) order. Present
+   * **only when the plan sets `schedule outdoor`**. `area_m2` matches {@link OutdoorSummary.area_m2};
+   * the drawn SUBTOTALs and TOTAL are these rows' areas summed and rounded to 2dp. Nothing here enters
+   * {@link schedule} or `totals.floor_area_m2`.
+   */
+  schedule_outdoor?: OutdoorScheduleRow[];
   /**
    * The plan's declared **zones** — wings, departments, phases — in
    * first-declaration order, with the rooms each groups. Present **only** when the plan

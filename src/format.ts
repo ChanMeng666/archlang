@@ -354,6 +354,7 @@ export function formatPlan(plan: PlanNode, source: string): string {
   if (plan.autoDims) settings.push(`dims auto ${plan.autoDims}`);
   if (plan.schedule) settings.push(`schedule ${plan.schedule}${plan.scheduleNet ? " net" : ""}`);
   if (plan.openingSchedule) settings.push(plan.openingScheduleSizes ? "schedule openings sizes" : "schedule openings");
+  if (plan.outdoorSchedule) settings.push("schedule outdoor");
   if (plan.legend) settings.push(plan.legendAll ? "legend all" : "legend");
   // One line per shown route kind, in the order first written (RM9.79).
   for (const k of plan.showRoutes ?? []) settings.push(`show route ${k}`);
