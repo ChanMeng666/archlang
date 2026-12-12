@@ -149,6 +149,15 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "wall",
+    // BW15.4: an annotation of the side earth lies on, after `status`, before the point body.
+    note: "`retaining left|right` after `status`, and alone",
+    src: plan(
+      `  wall id=t garden thickness 300 status new retaining right { (0,6000) (6000,6000) }\n` +
+        `  wall id=u garden thickness 300 retaining left { (0,7000) (6000,7000) }`,
+    ),
+  },
+  {
+    keyword: "wall",
     note: "the pairwise forms (ADR 0028 §4): `between <A> and <B>`, `around [<A> …]`",
     src: plan(
       `  room id=a at (0,0) size 4000x5000\n  room id=b at (4000,0) size 4000x5000\n` +
@@ -836,6 +845,21 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "a site `datum` with no vertical datum named (BW15.1): the spec's `<system>` is not optional",
     src: plan(`  site { datum 680960 }`),
+  },
+  {
+    code: "E_RETAINING_SIDE",
+    channel: "compile",
+    note: "`retaining` with no side (BW15.4): the spec's `left|right` is not optional",
+    src: plan(`  wall id=t garden thickness 300 retaining { (0,6000) (6000,6000) }`),
+  },
+  {
+    code: "E_RETAINING_SIDE",
+    channel: "compile",
+    note: "`retaining` on a pairwise wall (BW15.4): its direction comes from the rooms",
+    src: plan(
+      `  room id=a at (0,0) size 4000x5000\n  room id=b at (4000,0) size 4000x5000\n` +
+        `  wall id=p partition thickness 100 retaining left between a and b`,
+    ),
   },
   {
     code: "W_CLEAR_HEIGHT_MISMATCH",

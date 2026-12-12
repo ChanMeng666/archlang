@@ -250,6 +250,12 @@ export interface WallStatusFacts {
   walls: Array<{ id: string; category: string; status: WallStatus }>;
 }
 
+/** One row of {@link DescribeSummary.retaining}: a wall's id and the side its marker names. */
+export interface RetainingWall {
+  id: string;
+  side: import("../grammar/tokens.js").RetainingSide;
+}
+
 export interface HeightFacts {
   /** This storey's floor-to-floor height in mm: the `level`'s own `height`, else the
    *  plan's, else 3000. What a wall inherits when it declares none. */
@@ -805,6 +811,14 @@ export interface SceneSummary {
    * (`access.edges` carries the run, named by the wall's id).
    */
   wall_status?: WallStatusFacts;
+  /**
+   * `wall … retaining left|right` (BW15.4): each wall of the storey that writes the marker, in source
+   * order, with the side as written: `left` or `right` of the wall's drawn direction (first point
+   * toward the next), the side earth lies on. A mirrored `place` reports the mirrored side. **An
+   * annotation, not a structural or retaining-capacity check**: nothing is inferred from it, and no
+   * other fact of the summary reads it. Absent unless a wall on the storey writes it.
+   */
+  retaining?: RetainingWall[];
   /**
    * The modeled access graph: entrances, room reachability/depth from the exterior,
    * and connector edges (doors and cased openings) with estimated clear widths.

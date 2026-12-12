@@ -34,6 +34,8 @@ const REPORTED = planWith("legend\n  axes { x at 0, 4000 y at 0 }");
 /** One line per clause: each is the only thing its plan drops. */
 const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level" | "datum">, string]> = [
   ["poche hatch", "wall id=h exterior thickness 200 material poche scale 2 { (0,4000) (4000,4000) }"],
+  // BW15.4: an annotation the document has no field for.
+  ["wall retaining", "wall id=k garden thickness 250 retaining left { (0,4000) (4000,4000) }"],
   ["circle", "room id=c circle at (9000,1500) radius 1000"],
   ["label at", 'room id=l at (5000,0) size 2000x2000 label "L" at (5500,500)'],
   ["column order", "column id=k at (5000,0) size 300x300\n  furniture id=b bed at (5500,0) size 1000x2000"],

@@ -113,6 +113,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_RATE_LIMITED: "Wait a minute and retry, or compile locally, where there is no limit: `npx -y @chanmeng666/archlang compile plan.arch`, or the stdio MCP server `npx -y @chanmeng666/archlang-mcp`.",
   E_RECURSION: "Add a base case so the recursion terminates.",
   E_REDEF: "Rename one binding, or use `NAME = …` to reassign instead of redeclaring.",
+  E_RETAINING_SIDE: "Write the side the earth is on, `retaining left` or `retaining right`; on a `between`/`around` wall, write the wall by its points first.",
   E_ROOF_AMBIGUOUS: "Name the ring (`roof overhang 600 wall <id>`), or state the outline yourself with `roof polygon (x,y) (x,y) (x,y) …`.",
   E_ROOF_CURVED: "State the outline explicitly with `roof polygon …`, or follow a straight-edged wall ring instead.",
   E_ROOF_OVERHANG: "Give a positive projection in mm, e.g. `roof overhang 600`.",

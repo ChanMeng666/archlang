@@ -94,6 +94,12 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     dropped: ["poche hatch"],
     note: "a non-default material carries its scale and angle",
   },
+  {
+    form: "wall … retaining left|right",
+    status: "partial",
+    dropped: ["wall retaining"],
+    note: "BW15.4: the wall travels; its annotation, which the document has no field for, does not",
+  },
   { form: "walls from rooms", status: "round-trips", note: "`walls_from_rooms`, never the walls it derives" },
   {
     form: "wall … between|around (a relational wall)",

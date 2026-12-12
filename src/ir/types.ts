@@ -34,6 +34,7 @@ import type {
   DoorSlideDir,
   DoorSwingBuilding,
   DoorSwingDir,
+  RetainingSide,
   WallStatus,
   WindowKind,
 } from "../grammar/tokens.js";
@@ -210,6 +211,12 @@ export interface RWall extends RBase {
    * {@link ResolvedPlan.elements}: it encloses nothing, hosts nothing and counts in no area.
    */
   status?: WallStatus;
+  /**
+   * `retaining left|right` as written (BW15.4): the side of the drawn direction on which earth lies,
+   * in plan terms (a mirrored `place` flips it with the geometry). An annotation: only `describe()`
+   * reads it. Absent unless written.
+   */
+  retaining?: RetainingSide;
   /** Byte span of an authored hatch `scale` EXPRESSION (a bare literal has none), so the
    *  drawn-tile range check (`checkDrawnSizes`) blames the clause. Internal; never in the
    *  Scene/SVG/exports (the `_` prefix keeps it out). */

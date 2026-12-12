@@ -165,6 +165,10 @@ export const ATTRIBUTE_KEYWORDS = [
   // `show route <kind>` (RM9.79): a plan setting read only when `route` follows it, so contextual
   // like `sheet`, never a `STATEMENT_STARTS` word: `room id=show` and `let show = 1` keep parsing.
   "show",
+  // `wall … retaining left|right` (BW15.4): leads a wall-head clause, read only after a wall's
+  // `status`, so contextual: `room id=retaining` and `let retaining = 1` keep parsing. Its values
+  // (`RETAINING_SIDES`) are the `enum` words `left` and `right`.
+  "retaining",
 ] as const;
 
 /** Each schedule subject's optional modifier, shared by the parser, grammar and completion. */
@@ -381,6 +385,12 @@ export const KEYWORDS = {
 export const WALL_STATUSES = ["existing", "demolish", "new"] as const;
 /** One of {@link WALL_STATUSES}. */
 export type WallStatus = (typeof WALL_STATUSES)[number];
+
+/** The sides of `wall … retaining left|right` (BW15.4), relative to the wall's drawn direction. An
+ *  annotation: earth lies on that side; nothing is checked or inferred from it. */
+export const RETAINING_SIDES = ["left", "right"] as const;
+/** One of {@link RETAINING_SIDES}. */
+export type RetainingSide = (typeof RETAINING_SIDES)[number];
 
 /**
  * Door clause value sets — the ONE source for the `hinge` / `swing` / `slide`
@@ -655,6 +665,8 @@ export const RULES = {
  * `outdoor` (and the closed set refuses any other word there), so they are no reserved words either:
  * an importer keeps an id spelled `sand` or `soil` as it did before them
  * (`test/import-openplan3d.test.ts`). The three floor words of RM8.7 are not keywords at all.
+ *
+ * `retaining` (BW15.4) is read only after a wall's head clauses, so it is no reserved word either.
  */
 export const UNRESERVED_KEYWORDS: readonly string[] = [
   "section",
@@ -668,6 +680,7 @@ export const UNRESERVED_KEYWORDS: readonly string[] = [
   "veh",
   "fire",
   "service",
+  "retaining",
 ];
 
 /**

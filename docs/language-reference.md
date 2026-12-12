@@ -1032,6 +1032,23 @@ wall id=x_kitchen partition thickness 100 status demolish { (3000,0) (3000,5000)
 wall id=n_study partition thickness 100 status new { (6000,0) (6000,5000) }
 ```
 
+**Retaining** (an annotation): `retaining left|right`, after `status` and before the points, marks
+the side of the wall that earth lies on. The side is `left` or `right` of the wall's drawn
+direction, walking from its first point toward the next, the same rule as a door's `swing in`
+(`right`). The page's y axis points down, so on a wall drawn toward +x, `right` is the lower side
+of the page. The side is required: `retaining` alone is `E_RETAINING_SIDE`, and so is a marker on
+a `between` or `around` wall, whose drawn direction comes from the rooms rather than from the
+source (write that wall by its points instead). The marker is not a structural or
+retaining-capacity check: the compiler infers nothing from it, no lint reads it, and it does not
+change the drawing. `describe --json` lists each marked wall of a storey under `retaining`
+(`{ "id", "side" }`, in source order); a wall of a component placed with `mirror` reports the
+mirrored side, since the earth stays on the same face. Plan JSON has no field for it and lists it
+under `dropped` as `wall retaining`.
+
+```arch static
+wall id=terrace garden thickness 300 retaining right { (0,0) (8000,0) }   # earth below, on the page
+```
+
 ### Walls from rooms
 
 ```

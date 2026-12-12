@@ -442,6 +442,7 @@ export const UNPROJECTED_KINDS: readonly KindsWith<"unprojected">[] = kindsWith(
 export type PlanJsonDroppedClause =
   | "keep"
   | "poche hatch"
+  | "wall retaining"
   | "circle"
   | "label at"
   | "floor"
@@ -512,6 +513,9 @@ function droppedFromStorey(storey: ResolvedPlan, level: number | undefined, carr
     )
     .map((w) => w.id);
   add("poche hatch", hatched.length, hatched);
+  // `retaining left|right` (BW15.4): an annotation the document has no field for.
+  const retained = walls.filter((w) => w.retaining !== undefined).map((w) => w.id);
+  add("wall retaining", retained.length, retained);
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
   const circles = rooms.filter((r) => r.circle !== undefined).map((r) => r.id);
   add("circle", circles.length, circles);

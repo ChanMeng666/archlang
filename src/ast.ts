@@ -11,6 +11,7 @@ import type {
   DoorSlideDir,
   DoorSwingBuilding,
   DoorSwingDir,
+  RetainingSide,
   TitleField,
   WallStatus,
   WindowKind,
@@ -128,6 +129,14 @@ export interface WallNode extends NodeBase {
    * wall is drawn solid in the wall pen (SR7.32).
    */
   status?: WallStatus;
+  /**
+   * `retaining left|right` (BW15.4), after `status`: the side of the wall's drawn direction (first
+   * point toward the next) on which earth lies. An annotation the author writes, not a structural or
+   * retaining-capacity check: the compiler infers nothing from it, no lint reads it, and only
+   * `describe()` echoes it. Absent unless written with a side (`E_RETAINING_SIDE` otherwise, and on
+   * a `between`/`around` wall).
+   */
+  retaining?: { side: RetainingSide; span: Span };
   /** Whether the polyline closes back to its first vertex. */
   closed: boolean;
   /**

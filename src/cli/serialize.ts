@@ -142,6 +142,7 @@ type CarriedClause = "floor" | "outdoor" | "fence";
 /** The note's words for one dropped clause: what the format lacks, the thing counted, its plural. */
 export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | CarriedClause>, [string, string, string]> = {
   "poche hatch": ["hatch scale or angle on `poche` walls", "wall's hatch setting", "walls' hatch settings"],
+  "wall retaining": ["`retaining` markers on walls", "wall's `retaining` marker", "walls' `retaining` markers"],
   circle: ["circular rooms", "circular room", "circular rooms"],
   "label at": ["room label positions", "`label … at` position", "`label … at` positions"],
   "column order": [

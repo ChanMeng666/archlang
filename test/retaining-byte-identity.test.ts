@@ -16,9 +16,10 @@
  * plans, and every `plan "…"` source the `test/tables/*.ts` modules export (304 rows in all).
  *
  * The sweep was proved able to fail before it was trusted: with `describe()` planted to report an
- * empty `retaining` list on every storey, every row whose plan resolves went red; the rows that stay
- * green are the ones that stop at a parse or resolve error (or `import` a module, which this body
- * compiles without a world) and so describe nothing.
+ * empty `retaining` list on every storey, 257 of the 304 rows went red. The other 47 describe nothing
+ * to plant into: three `import` a module, which this body compiles without a world, and the rest
+ * are the tables' refusal rows, which stop at a parse or resolve error. After the change, before this
+ * plant, all 304 rows matched.
  *
  * Why the rows hold: `retaining` is read only after a wall's head clauses, where no plan could write
  * it before; the `describe()` key appears only on a storey whose wall writes it; nothing is evaluated,
