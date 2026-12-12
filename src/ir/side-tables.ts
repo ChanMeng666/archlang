@@ -12,7 +12,8 @@
 import type { CeilingFacts } from "../datum.js";
 import type { DatumTable } from "../room-datums.js";
 import type { KeepRecord, KeepResult } from "../keep.js";
-import type { ResolvedElement, ResolvedPlan, ResolvedLevel, PlanResolution } from "./types.js";
+import type { WallGround } from "../terrain.js";
+import type { ResolvedElement, ResolvedPlan, ResolvedLevel, PlanResolution, RWall } from "./types.js";
 
 /** Each resolved storey's frozen datum tables (ADR 0028 §1), by instance prefix. */
 export const datumTablesOfIr = new WeakMap<ResolvedPlan, ReadonlyMap<string, DatumTable>>();
@@ -120,6 +121,18 @@ export const ceilingOfIr = new WeakMap<ResolvedPlan, CeilingFacts>();
  * plan that writes a `datum`.
  */
 export const datumElevationOfIr = new WeakMap<ResolvedPlan, number>();
+
+/**
+ * Each storey's walls' ground facts (BW15.3, `wallGrounds`, `src/terrain.ts`), keyed by the wall as
+ * drawn: found once, under the step meter, on the storey's drawn pass of a plan whose site writes a
+ * `terrain` the checks passed. `describe()` only prints them.
+ */
+export const groundOfIr = new WeakMap<ResolvedPlan, ReadonlyMap<RWall, WallGround>>();
+
+/** One storey's walls' ground facts; `undefined` when the plan has no (valid) terrain. */
+export function groundOf(ir: ResolvedPlan): ReadonlyMap<RWall, WallGround> | undefined {
+  return groundOfIr.get(ir);
+}
 
 /** One storey's elevation above its plan's `datum` storey, in mm; `undefined` on a plan that writes
  *  no `datum` (its elevations are then measured from the lowest storey, `ResolvedPlan.elevation`). */
