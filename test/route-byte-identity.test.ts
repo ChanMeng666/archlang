@@ -55,14 +55,32 @@ const pins = [
   ["examples/showcase/city-apartment.arch", "ce3110e0e7ecf9203d1200c1a2d1bfe62b64ebe1671bef90363dd5e7f8705328"],
   ["examples/showcase/courtyard-home.arch", "310ea14886b6979f8457d33be7aab67fb7830125bd572470266b98b21f819e9c"],
   ["examples/showcase/drafting-sheets.arch", "91c3a002f4b6042b31c5bb58267716e4bda0465b80c053bb73b5021ac6baeff6"],
-  ["examples/showcase/drafting-sheets.blueprint.arch", "cd4f536220d6be290724d20a5b7ff775fb2590471ad02dc9fc62288180ba97ee"],
+  [
+    "examples/showcase/drafting-sheets.blueprint.arch",
+    "cd4f536220d6be290724d20a5b7ff775fb2590471ad02dc9fc62288180ba97ee",
+  ],
   ["examples/showcase/drafting-sheets.dark.arch", "fce3b93f7bd94fd6612cc9187f2ac9e98fc1f374ced0ee7e4e6dd37643e751c1"],
-  ["examples/showcase/drafting-sheets.materials.arch", "6fa2e562a87275fe61ace08f84b31ef19f814c7e068a5e4236369d313c9f88a8"],
+  [
+    "examples/showcase/drafting-sheets.materials.arch",
+    "6fa2e562a87275fe61ace08f84b31ef19f814c7e068a5e4236369d313c9f88a8",
+  ],
   ["examples/showcase/drafting-sheets.mono.arch", "4678d85d12454567991bdc1b416b25e26c9b2d5f76ab12bf8beb223434c6c5b0"],
-  ["examples/showcase/drafting-sheets.presentation.arch", "16efdcc42a66197d967b4ad4d0ae99212385850b204f9950b6b9c659444a74f3"],
-  ["examples/showcase/drafting-sheets.rendered.arch", "6aba76a8083c6d77d3980c16c0f2eaeec6a30f859127a64e1972e92778e09de7"],
-  ["examples/showcase/drafting-sheets.theme-from.arch", "a749d4c01a35b65e2747faa582b7059f4034ef33542258890513d6477b8faef3"],
-  ["examples/showcase/drafting-sheets.theme-override.arch", "b24128d3093a0ed5ba3cea10ea7f1dadeecbbced0cb5f9129ace6d887643518e"],
+  [
+    "examples/showcase/drafting-sheets.presentation.arch",
+    "16efdcc42a66197d967b4ad4d0ae99212385850b204f9950b6b9c659444a74f3",
+  ],
+  [
+    "examples/showcase/drafting-sheets.rendered.arch",
+    "6aba76a8083c6d77d3980c16c0f2eaeec6a30f859127a64e1972e92778e09de7",
+  ],
+  [
+    "examples/showcase/drafting-sheets.theme-from.arch",
+    "a749d4c01a35b65e2747faa582b7059f4034ef33542258890513d6477b8faef3",
+  ],
+  [
+    "examples/showcase/drafting-sheets.theme-override.arch",
+    "b24128d3093a0ed5ba3cea10ea7f1dadeecbbced0cb5f9129ace6d887643518e",
+  ],
   ["examples/showcase/ferry-terminal.arch", "ae036a3e96bee6a530dceb73e810b288977ea9bb255dfbe660f26f6f9c66e24a"],
   ["examples/showcase/first-room.arch", "bbf1c984ff87b61236077b584152d045d54400aed0187bc237b2159056811613"],
   ["examples/showcase/garden-cottage.arch", "835da8c926c1e2d96fb0fba8be12be3dc25625c1315991f41f6675c17d85a850"],
@@ -87,7 +105,6 @@ const pins = [
   ["examples/turning-stair.arch", "96bc8c1a796d342ba4815ffec3efe494ac9bef300ccfa4f80a2815d994ebe4af"],
   ["examples/two-bed.arch", "faa904f4f51d7e3ffe0e29e3d4fa8a01cd613a77c7e7966d6fe7a1447014ae8e"],
   ["examples/two-storey.arch", "b021c696cf39acdfaac49040d3144fd084f046d9424446d28725e80e2a6dc766"],
-]
 ] as const;
 
 const rows = legendLawRows(ROOT);
