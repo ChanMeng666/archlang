@@ -537,7 +537,9 @@ suite("sheet — the margin-table row's width is inside the fit rule", () => {
 }`;
   const TABLES = "schedule rooms\n  schedule openings\n  legend";
   const overflow = (src: string) =>
-    compile(src, { noCache: true }).diagnostics.filter((d) => d.code === "W_SCALE_OVERFLOW" || d.code === "W_DRAWING_OVERFLOW");
+    compile(src, { noCache: true }).diagnostics.filter(
+      (d) => d.code === "W_SCALE_OVERFLOW" || d.code === "W_DRAWING_OVERFLOW",
+    );
   /** The row's width and the width it has, in plan mm, as the warning quotes them. */
   const quoted = (message: string): [number, number] => {
     const m = /measure (\d+) mm across, against (\d+) mm/.exec(message);
